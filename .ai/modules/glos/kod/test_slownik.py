@@ -9,10 +9,10 @@
 
 Wymaga PyYAML, hassil i home-assistant-intents. Brak: skrypt sam tworzy venv w
 ~/.cache/homelab-glos-venv (albo $HOMELAB_GLOS_VENV) i uruchamia się w nim ponownie.
-Gdy venv nie powstaje (brak python3-venv, brak sieci dla pip), a `deploy/glos/` nie różni się
+Gdy venv nie powstaje (brak python3-venv, brak sieci dla pip), a `.ai/modules/glos/kod/` nie różni się
 od bazy ($CEZ_BASE, inaczej origin/main), test kończy się wierszem
-`SKIP deploy/glos/test_slownik.py: …` i kodem 0, żeby środowisko nie dawało czerwonego wyniku
-(HOM-731). Gdy `deploy/glos/` się zmienił albo różnicy nie da się odczytać, brak venv jest błędem.
+`SKIP .ai/modules/glos/kod/test_slownik.py: …` i kodem 0, żeby środowisko nie dawało czerwonego wyniku
+(HOM-731). Gdy `.ai/modules/glos/kod/` się zmienił albo różnicy nie da się odczytać, brak venv jest błędem.
 """
 import os
 import shutil
@@ -27,10 +27,10 @@ WYMAGANE = ("pyyaml==6.0.3", "hassil==3.12.1", "home-assistant-intents==2026.10.
 
 
 def _glos_bez_zmian():
-    """HOM-731: True only when git shows deploy/glos/ equal to the base and clean in the tree.
+    """HOM-731: True only when git shows .ai/modules/glos/kod/ equal to the base and clean in the tree.
     Any git error counts as a change, so a broken dictionary never skips its own test."""
     baza = os.environ.get("CEZ_BASE") or "origin/main"
-    repo = os.path.dirname(os.path.dirname(HERE))
+    repo = os.path.abspath(os.path.join(HERE, "..", "..", "..", ".."))
     for cmd in (["git", "diff", "--quiet", baza, "--", HERE],  # committed and uncommitted changes
                 ["git", "ls-files", "--others", "--exclude-standard", "--error-unmatch", HERE]):
         try:
@@ -63,8 +63,8 @@ def _w_venv():
             if not _glos_bez_zmian():
                 raise
             # HOM-731: an environment gap (no python3-venv, no network) on an unchanged
-            # deploy/glos/ is not a red check; a changed one must be tested.
-            print("SKIP deploy/glos/test_slownik.py: no venv with %s (%s)" % (", ".join(WYMAGANE), e),
+            # .ai/modules/glos/kod/ is not a red check; a changed one must be tested.
+            print("SKIP .ai/modules/glos/kod/test_slownik.py: no venv with %s (%s)" % (", ".join(WYMAGANE), e),
                   flush=True)
             sys.exit(0)
         finally:
@@ -148,7 +148,7 @@ def kontekst_przykladu(s, p):
 
 
 class TestBrakVenv(unittest.TestCase):
-    """HOM-731: without a venv the test skips only an unchanged deploy/glos/."""
+    """HOM-731: without a venv the test skips only an unchanged .ai/modules/glos/kod/."""
 
     def uruchom(self, baza):
         env = dict(os.environ, HOMELAB_GLOS_VENV="/proc/nope/venv", CEZ_BASE=baza)
@@ -165,13 +165,13 @@ class TestBrakVenv(unittest.TestCase):
         if subprocess.run(
                 ["git", "status", "--porcelain", "--", HERE], cwd=HERE,
                 capture_output=True, text=True).stdout.strip():
-            self.skipTest("deploy/glos/ has uncommitted changes")
+            self.skipTest(".ai/modules/glos/kod/ has uncommitted changes")
         r = self.uruchom("HEAD")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("SKIP deploy/glos/test_slownik.py:", r.stdout)
+        self.assertIn("SKIP .ai/modules/glos/kod/test_slownik.py:", r.stdout)
 
     def test_zmiana_blad(self):
-        r = self.uruchom(self.ostatnia_zmiana() + "~1")  # deploy/glos/ differs from this base
+        r = self.uruchom(self.ostatnia_zmiana() + "~1")  # .ai/modules/glos/kod/ differs from this base
         self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertNotIn("SKIP", r.stdout)
 

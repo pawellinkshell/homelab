@@ -1,5 +1,5 @@
 # Invariants of module glos (HOM-867 T6.4, HOM-959), kinds as in Service folders
-# (.ai/okf-format.md). All read deploy/glos/docker-compose.yml. service_facts.py checks the rules
+# (.ai/okf-format.md). All read .ai/modules/glos/kod/docker-compose.yml. service_facts.py checks the rules
 # of this file (HOM-992). The domain-level rule (phrases only through a PR) is also in the domain
 # wiring.yaml.
 service: glos
@@ -12,10 +12,10 @@ invariants:
 documented:
   - id: phrases-only-through-pr
     rule: New voice phrases reach the dictionary only through a PR that passes test_slownik.py.
-    enforced_by: deploy/glos/test_slownik.py in run_checks.py, przejecia.py (hassil check before the PR)
+    enforced_by: .ai/modules/glos/kod/test_slownik.py in run_checks.py, przejecia.py (hassil check before the PR)
   - id: generated-files-from-dictionary
     rule: zdania/ and ha-zdania/ are written only by generuj.py from slownik/pl.yaml.
-    enforced_by: deploy/glos/test_slownik.py (generuj.py --check)
+    enforced_by: .ai/modules/glos/kod/test_slownik.py (generuj.py --check)
   - id: s2p-pinned-1-4
     rule: Speech-to-Phrase stays on 1.4.x until a newer line ships a Polish model.
     enforced_by: renovate.json allowedVersions <1.5; compose label wud.tag.include ^1\.4\.\d+$

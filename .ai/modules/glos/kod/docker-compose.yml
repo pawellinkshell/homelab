@@ -1,4 +1,4 @@
-# Asystent głosowy po polsku (HOM-259). CT 101: /opt/glos. Opis: deploy/glos/README.md.
+# Asystent głosowy po polsku (HOM-259). CT 101: /opt/glos. Opis: .ai/modules/glos/kod/README.md.
 # Usługi Wyoming dla Home Assistanta (VM 100, integracja Wyoming), porty tylko w LAN:
 #   piper            tekst na mowę   192.168.51.12:10200
 #   speech-to-phrase mowa na tekst   192.168.51.12:10300

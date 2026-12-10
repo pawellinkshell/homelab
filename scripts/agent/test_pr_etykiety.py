@@ -335,7 +335,7 @@ class NeverInstalled(unittest.TestCase):  # HOM-1379
 
     def test_reconcile_marks_installed_and_never_installed_files_as_deployed(self):  # A1
         paths = ["deploy/homepage/config/services.yaml", "deploy/homepage/.env.example",
-                 "deploy/bramka/utworz-ct.sh", "deploy/bramka/ct/setup.sh", "deploy/glos/przejecia.py",
+                 "deploy/bramka/utworz-ct.sh", "deploy/bramka/ct/setup.sh", ".ai/modules/glos/kod/przejecia.py",
                  "deploy/cezar/managed-settings.json"]  # a stack dir that no longer exists
         self.assertEqual(self.run_fake(["do-wdrożenia"], paths, ["--uzgodnij"]), "#7 +wdrożone -do-wdrożenia")
 

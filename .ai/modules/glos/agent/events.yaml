@@ -5,7 +5,7 @@
 service: glos
 emits:
   - name: voice.dictionary.extended
-    carrier: weekly HOM issue + PR `Closes HOM-n` with slownik/pl.yaml and generated files (deploy/glos/przejecia.py --cron, CT 103 Monday 06:40)
+    carrier: weekly HOM issue + PR `Closes HOM-n` with slownik/pl.yaml and generated files (.ai/modules/glos/kod/przejecia.py --cron, CT 103 Monday 06:40)
   - name: voice.command.recognised
     status: proposed
     carrier: none; Speech-to-Phrase and HA Assist match inside Home Assistant, no log we read

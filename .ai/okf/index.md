@@ -232,7 +232,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [pytania](../modules/pytania/card.md) - Module pytania - stack in CT 101 that gives Home Assistant a Claude conversation agent (fake Ollama API, tool takeovers, daily limit, cost log) and Parakeet speech to text, context voice of home.
 * [voice-to-dictionary](../platform/flows/voice-to-dictionary/card.md) - Flow from an unrecognised voice command in Home Assistant through Claude takeover and cost tracking to a weekly dictionary PR and glos redeploy.
 * [ezviz-proxy](../cezar/services/ezviz-proxy/card.md) - EZVIZ doorbell proxy in CT 101 (.ai/modules/ezviz-proxy/kod): cloud stream to a password web player via go2rtc.
-* [glos](../cezar/services/glos/card.md) - Voice stack service card (deploy/glos): Polish dictionary and takeover events, rules and agent profile; facts stay in OKF card smart-home-voice.
+* [glos](../cezar/services/glos/card.md) - Voice stack service card (.ai/modules/glos/kod): Polish dictionary and takeover events, rules and agent profile; facts stay in OKF card smart-home-voice.
 * [ha-asus-ladowanie](../cezar/services/ha-asus-ladowanie/card.md) - Proposed Home Assistant package (deploy/ha-asus-ladowanie) that powers the ASUS charger through an Aqara plug around the backup window; not deployed.
 * [homeassistant](../cezar/services/homeassistant/card.md) - VM 100 Home Assistant OS (192.168.51.11, port 80; tailnet `ha`): the home's automation host; agent for HA as a whole.
 * [pytania](../cezar/services/pytania/card.md) - Voice questions stack in CT 101 (.ai/modules/pytania/kod): fake Ollama API for HA backed by Claude, Parakeet v3 STT (service `whisper`), daily limit.

@@ -55,7 +55,7 @@ Service card: [metryki](card.md).
 ## Homepage tiles
 
 - „Pliki” → „Wymiana plików (FileBrowser)”: https://wymiana.tail5ef6d5.ts.net
-- „Dom” → „Asystent głosowy”: https://github.com/pawellinkshell/homelab/blob/main/deploy/glos/README.md
+- „Dom” → „Asystent głosowy”: https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/glos/kod/README.md
 - „Import z banków” → „Importer danych”: https://finanse.tail5ef6d5.ts.net:8443
 - „Monitoring” → „Metryki stosów CT 101”: https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/metryki/kod/README.md
 

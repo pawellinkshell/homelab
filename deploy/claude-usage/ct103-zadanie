@@ -33,7 +33,7 @@ cd "$WT" || exit 1
 echo "ct103-zadanie $1 @ $(git rev-parse --short HEAD)"
 case "$1" in
   node-update)      cd "$WT" && exec scripts/agent/node-update ;;
-  glos-przejecia)   cd "$WT" && exec python3 deploy/glos/przejecia.py --cron ;;
+  glos-przejecia)   cd "$WT" && exec python3 .ai/modules/glos/kod/przejecia.py --cron ;;
   zdarzenia-hostow) cd "$WT" && exec scripts/agent/zdarzenia-hostow cykl ;;
   pojemnosc)        cd "$WT" && { scripts/agent/pojemnosc zasoby --zapisz || echo "ct103-zadanie: zasoby failed" >&2; exec scripts/agent/pojemnosc zapisz; } ;;
   owner-inbox)      cd "$WT" && exec scripts/agent/owner-inbox ensure ;;

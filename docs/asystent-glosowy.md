@@ -1,6 +1,6 @@
 # Asystent głosowy po polsku
 
-> **Stan:** 16 listopada 2026 r. Analiza i rekomendacja: [HOM-13](https://linear.app/pawel-linkshell-homelab/issue/HOM-13). Pilot wariantu A: [HOM-259](https://linear.app/pawel-linkshell-homelab/issue/HOM-259), stos [`deploy/glos`](https://github.com/pawellinkshell/homelab/blob/main/deploy/glos/README.md) (Piper i Speech-to-Phrase w CT 101) wdrożony 16.11.2026: Piper (`:10200`) i Speech-to-Phrase (`:10300`, polskie zdania wytrenowane z encji HA) działają, `smoke glos` zielony; czekają kliknięcia w HA i test 20 zdań. Fakty o produktach sprawdzone w sieci 14.11.2026 (źródła na końcu). Czasy odpowiedzi i zużycie RAM to szacunki: pilot je zmierzy.
+> **Stan:** 16 listopada 2026 r. Analiza i rekomendacja: [HOM-13](https://linear.app/pawel-linkshell-homelab/issue/HOM-13). Pilot wariantu A: [HOM-259](https://linear.app/pawel-linkshell-homelab/issue/HOM-259), stos [`.ai/modules/glos/kod`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/glos/kod/README.md) (Piper i Speech-to-Phrase w CT 101) wdrożony 16.11.2026: Piper (`:10200`) i Speech-to-Phrase (`:10300`, polskie zdania wytrenowane z encji HA) działają, `smoke glos` zielony; czekają kliknięcia w HA i test 20 zdań. Fakty o produktach sprawdzone w sieci 14.11.2026 (źródła na końcu). Czasy odpowiedzi i zużycie RAM to szacunki: pilot je zmierzy.
 
 ## Stan dziś
 
@@ -36,7 +36,7 @@ Usługi STT i TTS mogą działać jako dodatki w VM 100 albo jako kontenery Dock
 
 | Opcja | Gdzie liczy | Polski | Czas (szacunek, i7-8550U) | RAM | Prywatność |
 |---|---|---|---|---|---|
-| **Speech-to-Phrase** | lokalnie | rozpoznaje tylko gotowe zdania („włącz …”, „jaka temperatura …”) i nazwy z HA. Polski jest w wersji 1.4 (model Coqui STT `pl_PL-coqui`). Nowa wersja na razie go nie obsługuje. Wbudowanych polskich zdań jest mało, więc stos ma własne (`deploy/glos/zdania`) | poniżej 1 s | ok. 0,3 GB | nagranie nie wychodzi z domu |
+| **Speech-to-Phrase** | lokalnie | rozpoznaje tylko gotowe zdania („włącz …”, „jaka temperatura …”) i nazwy z HA. Polski jest w wersji 1.4 (model Coqui STT `pl_PL-coqui`). Nowa wersja na razie go nie obsługuje. Wbudowanych polskich zdań jest mało, więc stos ma własne (`.ai/modules/glos/kod/zdania`) | poniżej 1 s | ok. 0,3 GB | nagranie nie wychodzi z domu |
 | **faster-whisper `small` (int8)** | lokalnie | rozumie dowolne zdania, ale myli odmiany i nazwy | 2–4 s | ok. 1 GB | nie wychodzi z domu |
 | faster-whisper `large-v3-turbo` (int8) | lokalnie | najlepszy lokalnie, dobrze radzi sobie z polskim | 6–12 s | ok. 2,5 GB | nie wychodzi z domu |
 | **Parakeet TDT 0.6B v3** (NVIDIA, int8, sherpa-onnx) | lokalnie | dowolne zdania, 25 języków europejskich, w tym polski; drobne literówki | 0,5–1 s | ok. 1,3 GB | nie wychodzi z domu |
@@ -119,7 +119,7 @@ Odpowiedzi z 15.11.2026 (komentarz w HOM-259):
 
 ## Wyniki pilota
 
-Uzupełnimy po teście 20 poleceń z [README stosu](https://github.com/pawellinkshell/homelab/blob/main/deploy/glos/README.md#test-pilota): odsetek trafień, czas odpowiedzi, wybrany głos Piper i zdania, których brakowało. Próg: 80% trafień.
+Uzupełnimy po teście 20 poleceń z [README stosu](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/glos/kod/README.md#test-pilota): odsetek trafień, czas odpowiedzi, wybrany głos Piper i zdania, których brakowało. Próg: 80% trafień.
 
 ## Claude dla pytań { #claude-dla-pytan }
 
