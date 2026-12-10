@@ -3,9 +3,9 @@ type: Module
 description: Stack tailnet in CT 101: Tailscale Serve nodes immich, ha, pliki, status, kontenery for apps without their own sidecar.
 service: tailnet
 domain: foundations
-code_refs: [deploy/tailnet/**, .ai/cezar/services/tailnet/events.yaml, .ai/cezar/services/tailnet/invariants.yaml, .ai/cezar/services/tailnet/agent.yaml]
-docs: [deploy/tailnet/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T02:30:00Z}
+code_refs: [.ai/modules/tailnet/kod/**, .ai/cezar/services/tailnet/events.yaml, .ai/cezar/services/tailnet/invariants.yaml, .ai/cezar/services/tailnet/agent.yaml]
+docs: [.ai/modules/tailnet/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-10T09:15:00Z}
 stale_after: "2027-02-18"
 ---
 # Tailnet (service card)
