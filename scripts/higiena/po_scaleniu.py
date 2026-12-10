@@ -6,14 +6,17 @@ Finds three kinds of findings and reports each new one as one Linear issue:
                        `cezar-pr-review`/`orca-pr-review` comment marker with verdict=pass for that
                        SHA from a trusted publisher (the repo owner, env AUDYT_RECENZENCI), and no
                        passing `pr-review` run for that PR and SHA in the Orca registry, recorded
-                       at or before mergedAt (PRs by the Renovate App are exempt: no pr-review)
+                       at or before mergedAt (PRs by the Renovate App are exempt: no pr-review;
+                       so is a SHA automerge merged as docs-only: ledger `PR_MERGED` with
+                       `review_run: docs-only`, HOM-866)
   (b) niewdrozony      a PR merged more than 24 h ago that still has the label `do-wdrożenia`
   (c) sprzeczna-etykieta  a `recenzja:pass|fail` label that disagrees with the latest review
                        verdict for the PR head (registry, else trusted marker; e.g. `recenzja:pass` after a later FAIL), or such a
                        label on a merged PR whose head has no review marker at all
 
-Reads only: GitHub (`gh pr list`, never a write call), the Orca run registry
-(`rejestr.runs()`, never start/archive) and the factory event ledger (REVIEW_PASS/FAIL lines). Writes only to Linear (`linear create --key`, one issue
+Reads only: GitHub (`gh pr list` and `gh pr view`, never a write call), the Orca run registry
+(`rejestr.runs()`, never start/archive) and the factory event ledger (REVIEW_PASS/FAIL and
+PR_MERGED lines). A queued finding is rechecked before its issue is created. Writes only to Linear (`linear create --key`, one issue
 per finding key, so a later run never duplicates it) and once per ISO week one summary comment
 (`linear comment --key`), plus its own state file. Fixing a finding is a separate task.
 
@@ -321,9 +324,9 @@ def summary_body(week, findings, created, known):
 # ---------- reads: GitHub and the registry ----------
 
 def gh_read(*args):
-    """Run a read-only gh command; refuses anything that is not `pr list`."""
-    if args[:2] != ("pr", "list"):
-        raise ValueError("po_scaleniu: only `gh pr list` is allowed, got %r" % (args[:2],))
+    """Run a read-only gh command; refuses anything that is not `pr list` or `pr view`."""
+    if args[:2] not in (("pr", "list"), ("pr", "view")):
+        raise ValueError("po_scaleniu: only `gh pr list|view` is allowed, got %r" % (args[:2],))
     r = subprocess.run([GH, *args], capture_output=True, text=True, timeout=180)
     if r.returncode:
         raise RuntimeError("gh %s: %s" % (" ".join(args[:3]), r.stderr.strip()[:300]))
@@ -428,17 +431,43 @@ def linear(*args, body):
     return m.group(0) if m else ""
 
 
-def report(findings, st, now, max_new, proba):
+def recheck_pending(pending, findings, known, seen, recheck):
+    """Which queued findings still hold (HOM-1441): current ones get today's text; one the scan no
+    longer yields is dropped if the scan saw its PR, else checked live with `recheck(number)`.
+    Returns the confirmed ones; one that cannot be checked stays queued, unfiled."""
+    current, ok = {f["key"]: f for f in findings}, []
+    for key, old in list(pending.items()):
+        if key in known:
+            continue
+        found = current.get(key)
+        if not found and old["pr"] not in seen:
+            if not recheck:
+                continue
+            try:
+                found = {f["key"]: f for f in recheck(old["pr"])}.get(key)
+            except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as e:
+                print("po_scaleniu: #%d not rechecked, stays queued: %s" % (old["pr"], e), file=sys.stderr)
+                continue
+        if found:
+            pending[key] = found
+            ok.append(found)
+        else:
+            del pending[key]
+    return ok
+
+
+def report(findings, st, now, max_new, proba, seen=frozenset(), recheck=None):
     """New findings → one Linear issue each (key = idempotency); weekly summary once per week.
     A new finding is saved as pending first and stays pending until its issue is created, so one
-    left over by the cap (or a failed create) is not lost when it drops out of the scan window."""
+    left over by the cap (or a failed create) is not lost when it drops out of the scan window;
+    it is filed only while it still holds (`recheck_pending`)."""
     known, created, rc = st.setdefault("znane", {}), {}, 0
     pending = st.setdefault("oczekujace", {})
     for f in findings:
         if not f["zalegle"] and f["key"] not in known:
             pending.setdefault(f["key"], f)
-    new = [f for k, f in pending.items() if k not in known]
-    if new and not proba:
+    new = recheck_pending(pending, findings, known, seen, recheck)
+    if pending and not proba:
         save_state(st)   # pending survives a run that stops before the end
     for f in new[:max_new]:
         title = "Audyt po scaleniu: %s (#%d)" % (KIND_TITLE[f["kind"]], f["pr"])
@@ -504,7 +533,11 @@ def main(argv=None):
             print("znaleziska: %d (zaległe sprzed %s: %d)"
                   % (len(findings), START[:10], sum(f["zalegle"] for f in findings)))
         return 0
-    return report(findings, load_state(), now, a.max_nowych, a.proba)
+    def recheck(number):
+        pr = gh_read("pr", "view", str(number), "--json", PR_FIELDS)
+        return all_findings([pr], [pr], [], runs, now, docs_only)
+    seen = {p["number"] for p in merged + labelled + open_prs}
+    return report(findings, load_state(), now, a.max_nowych, a.proba, seen, recheck)
 
 
 if __name__ == "__main__":

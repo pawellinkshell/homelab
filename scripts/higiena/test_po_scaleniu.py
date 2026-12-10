@@ -264,7 +264,7 @@ class Reporting(unittest.TestCase):
                                pr(902, comments=[marker(SHA, "fail")])], [], [], [], NOW)
         ps.report(two, ps.load_state(), NOW, 1, False)
         self.calls.clear()
-        ps.report([], ps.load_state(), NOW + dt.timedelta(days=20), 1, False)
+        ps.report([], ps.load_state(), NOW + dt.timedelta(days=20), 1, False, recheck=lambda n: two)
         creates = [c for c in self.calls if c[0] == "create"]
         self.assertEqual(len(creates), 1)
         self.assertEqual(creates[0][creates[0].index("--key") + 1], two[1]["key"])
@@ -409,7 +409,7 @@ class ReadOnly(unittest.TestCase):
             self.assertEqual((ledger.read_bytes(), ledger.stat().st_mtime_ns), before)
         self.assertTrue(seen)
         for cmd in seen:
-            self.assertEqual(cmd[1:3], ["pr", "list"], cmd)
+            self.assertEqual(cmd[1:3], ["pr", "list"], cmd)  # `scan` needs no live recheck
         self.assertEqual([c[0] for c in reg.method_calls], ["runs"])
 
     def test_source_has_no_write_calls(self):
