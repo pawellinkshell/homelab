@@ -20,7 +20,7 @@ wizjer → chmura EZVIZ (VTM) → ezviz-proxy (pyezvizapi, MPEG-TS :8558, tylko 
 ## Ograniczenia
 
 - **Tylko na żądanie.** Każde połączenie z proxy otwiera strumień w chmurze i budzi wizjer, a to zużywa baterię. go2rtc pobiera źródło tylko, gdy ktoś ogląda. Bez nagrywania 24/7 i bez Frigate.
-- **Home Assistant nie ma dostępu do obrazu** ([HOM-1422](https://linear.app/pawel-linkshell-homelab/issue/HOM-1422)): kamera Generic budziła wizjer co ~20 min. RTSP nasłuchuje tylko na `127.0.0.1` w kontenerze go2rtc i port `8554` nie jest publikowany. Integrację Generic Camera w HA usuwa właściciel.
+- **Home Assistant nie ma dostępu do obrazu** ([HOM-1422](https://linear.app/pawel-linkshell-homelab/issue/HOM-1422)): kamera Generic budziła wizjer co ~20 min. RTSP nasłuchuje tylko na `127.0.0.1` w kontenerze go2rtc i port `8554` nie jest publikowany. Integrację Generic Camera w HA usunięto 2026-12-10 ([HOM-1425](https://linear.app/pawel-linkshell-homelab/issue/HOM-1425)).
 - Proxy nie ma uwierzytelniania, więc nie publikuje portu. Z LAN dostępny jest tylko odtwarzacz go2rtc, z hasłem.
 - Odtwarzacz (port `1984`): `api.allow_paths` rejestruje tylko pliki strony, `/api/ws` i HLS. Panel go2rtc, `/api/streams`, `/api/config`, `/api/frame.jpeg` zwracają `404`. Źródło podane w `?src=` przechodzi przez `streams.Validate`, które w go2rtc 1.9.15 odrzuca `exec:`, `echo:` i `expr:`; dodatkowo `exec.allow_paths: [ffmpeg]`. Przy aktualizacji go2rtc sprawdź, czy tak zostało (w 1.10.0 sprawdzone 2026-12-09: te ścieżki nadal `404`).
 - **Wizjer offline** (np. rozładowana bateria, [HOM-1335](https://linear.app/pawel-linkshell-homelab/issue/HOM-1335)): proxy odpowiada `502` z „could not find codec parameters”, a odtwarzacz pokazuje `DESCRIBE failed: 404`. Sprawdź stan: `docker exec ezviz-proxy-ezviz-proxy-1 pyezvizapi --token-file ezviz_token.json devices --no-refresh status` (kolumna `status`: `1` online, `2` offline). Gdy jest `2`, naładuj wizjer. Wycofanie wersji nic tu nie da.
@@ -74,7 +74,7 @@ Jeśli w aplikacji EZVIZ włączysz „Szyfrowanie obrazu”, ustaw `EZVIZ_DECRY
 
 ## Test (2026-11-09)
 
-Wpisy o RTSP z LAN i o kamerze w HA opisują stan sprzed [HOM-1422](https://linear.app/pawel-linkshell-homelab/issue/HOM-1422).
+Wpisy o RTSP z LAN i o kamerze w HA opisują stan sprzed [HOM-1422](https://linear.app/pawel-linkshell-homelab/issue/HOM-1422); kamerę w HA usunięto 2026-12-10 ([HOM-1425](https://linear.app/pawel-linkshell-homelab/issue/HOM-1425)).
 
 - Proxy bez deszyfrowania: 180 klatek w 12 s, bez błędów dekodowania, na klatce widać korytarz z datą i godziną.
 - RTSP z `192.168.51.12:8554` (jak HA): HEVC 1920×1080, 150 klatek w 10 s, dźwięk AAC. Bez hasła lub ze złym hasłem: `401`.
