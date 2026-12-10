@@ -331,9 +331,9 @@ class DocsOnly(unittest.TestCase):
 class PendingRecheck(unittest.TestCase):
     """HOM-1441 A4: a queued finding is filed only if it still holds when the issue is created."""
 
-    def cykl(self, queued, merged=(), view=None):
+    def cykl(self, queued, merged=(), view=None, labelled=()):
         """`cykl` with `queued` waiting in the state: (titles of created issues, keys still waiting).
-        `merged` = PRs the scan sees, `view` = what `gh pr view` answers (None: it fails)."""
+        `merged`/`labelled` = PRs the scan lists, `view` = what `gh pr view` answers (None: it fails)."""
         bodies = []
 
         def fake_gh(*args):
@@ -341,6 +341,8 @@ class PendingRecheck(unittest.TestCase):
                 if view is None:
                     raise RuntimeError("boom")
                 return view
+            if "--label" in args:
+                return list(labelled)
             return list(merged) if "merged:>=" in " ".join(args) else []
 
         def fake_linear(*args, body):
@@ -375,6 +377,13 @@ class PendingRecheck(unittest.TestCase):
         old[0]["detail"] = "stary opis"
         bodies, _ = self.cykl(old, view=pr(labels=["do-wdrożenia"]))
         self.assertNotIn("stary opis", bodies[0])
+
+    def test_older_pr_seen_only_as_undeployed_is_checked_live(self):
+        # HOM-1445: (a) never scans the do-wdrożenia list, so being on it proves nothing
+        old = pr(labels=["do-wdrożenia"], comments=[marker(SHA, "fail")])
+        bodies, waiting = self.cykl(ps.find_unreviewed([old], []), labelled=[old], view=old)
+        self.assertTrue(any("`bez-recenzji`" in b for b in bodies), bodies)
+        self.assertEqual(waiting, [])
 
     def test_failed_live_read_keeps_the_finding_unfiled(self):
         queued = self.queued()
