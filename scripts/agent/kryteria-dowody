@@ -304,8 +304,10 @@ def parse_diff(diff):
     return out
 
 
-# A top-level YAML key line of a card (any key: review B B5), used only inside the front matter.
-FM_KEY = re.compile(r"^([a-z_][a-z0-9_]*):(?:\s|$)")
+# A `key:` line of YAML in any notation, as _split_key of scripts/okf/miniyaml.py reads it (HOM-1131;
+# not imported: pr-review exec()s this source alone). The unit test keeps the two in step.
+KEY_LINE = re.compile(r"""(?:"([^"]*)"|'([^']*)'|([^\s#"'][^:]*?))\s*:(?=\s|$)""")
+PLAIN_KEY = re.compile(r"\w+(?:-+\w+)*", re.ASCII)  # only such a name is copied into a finding
 FM_IGNORED = ("generated", "stale_after", "verified")  # bookkeeping, not card content
 FACT = re.compile(r"^\s*[*+-]\s+\S")
 
@@ -317,18 +319,27 @@ def shown(name):
     return name if short else "(long name, see diff)"
 
 
+def key_of(line):
+    """The key of a stripped YAML line, else None; `- a: b` is a list item, not a key."""
+    m = None if line.startswith("- ") else KEY_LINE.match(line)
+    return m.group(m.lastindex).strip() if m else None
+
+
 def front_matter_keys(lines):
-    """{line number: top-level key} for the lines between the opening and closing `---` of a
-    card; multi-line values belong to their key."""
-    out, key = {}, None
+    """{line number: (top-level key, is the key's own line)} for the lines between the opening and
+    closing `---` of a card; nested and multi-line values belong to their key. Top level is the
+    indent of the first key, so a uniformly indented map has keys too."""
+    out, key, top = {}, None, None
     if not lines or lines[0].strip() != "---":
         return {}
     for n, line in enumerate(lines[1:], 2):
         if line.strip() == "---":
             return out
-        m = FM_KEY.match(line)
-        key = m.group(1) if m else key
-        out[n] = key
+        indent, head = len(line) - len(line.lstrip()), key_of(line.strip())
+        top = indent if top is None and head is not None else top
+        head = head if indent == top else None
+        key = key if head is None else head
+        out[n] = (key, head is not None)
     return {}  # no closing line: not front matter
 
 
@@ -357,7 +368,7 @@ def file_hunks(diff, path):
 
 
 def locate(hunks, text):
-    """[(sign, key or None, line text)] of every changed line, the key taken from the front
+    """[(sign, key or None, line text, is a key line)] of every changed line, the key taken from the front
     matter of its own side (review B B5). `text` is the card before the change, or after it
     (CLI on the PR branch); None when the hunks fit neither."""
     lines = (text or "").split("\n")
@@ -384,7 +395,8 @@ def locate(hunks, text):
                 shift += (sign == "+") - (sign == "-")
         other += lines[pos:]
         mine, theirs = front_matter_keys(lines), front_matter_keys(other)
-        return [(sign, (mine if sign == have else theirs).get(n), t) for sign, n, t in marks]
+        return [(sign, key, t, head) for sign, n, t in marks
+                for key, head in [(mine if sign == have else theirs).get(n, (None, False))]]
 
     found = walk("-")
     return found if found is not None else walk("+")
@@ -397,12 +409,12 @@ def positioned_keys(hunks, text):
     if marks is None:
         return None
     keys, facts = [], 0
-    for sign, k, line in marks:
+    for sign, k, line, _ in marks:
         if k and FACT.match(line):  # a YAML list item, not a card fact
             facts += 1 if sign == "+" else -1
         if k and k not in FM_IGNORED and k not in keys:
             keys.append(k)
-    heads = {sign: {k for s, k, line in marks if s == sign and k and FM_KEY.match(line)} for sign in "+-"}
+    heads = {sign: {k for s, k, _, head in marks if s == sign and head and k} for sign in "+-"}
     return keys, facts, heads["+"] - heads["-"]
 
 
@@ -520,9 +532,10 @@ def card_diff_findings(entry, card, removed, added, keys=(), fm_facts=0, new_key
                                    entry, re.I | re.S))
     for k in keys:  # a new key may also stand under „Dodane” (HOM-784)
         text = parts("zmienione") + (" " + parts("dodane") if k in new_keys else "")
-        if not re.search(r"(?<![\w/-])%s(?![\w/-])" % k, text):
+        if not re.search(r"(?<![\w/-])%s(?![\w/-])" % re.escape(k), text):
             out.append("E: card delta for %s does not name the changed front-matter key %s "
-                       "under „Zmienione”" % (card, shown(k)))
+                       "under „Zmienione”" % (card, shown(k) if PLAIN_KEY.fullmatch(k)
+                                              else "(name not shown, see diff)"))
     gained = sum(1 for x in added if FACT.match(x)) - sum(1 for x in removed if FACT.match(x)) - fm_facts
     if gained > 0 and not filled(entry, "dodane"):
         out.append("E: card delta for %s has no „Dodane” entry but the card gained fact lines" % card)
