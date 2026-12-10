@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for daty.py (HOM-414): python3 deploy/paperless/terminy/test_daty.py
+"""Unit tests for daty.py (HOM-414): python3 .ai/modules/paperless/kod/terminy/test_daty.py
 File names and documents are made up."""
 import datetime
 import os

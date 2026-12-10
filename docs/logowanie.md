@@ -95,7 +95,7 @@ Sidecary Tailscale (`docs`, `finanse`, `poczta`, …) zostają do czasu przełą
 | Immich | `http://192.168.51.12:2283` | `pawel.linkshell@gmail.com` (Immich loguje e-mailem) | `Immich — admin` | nie (OIDC następny, HOM-321) | rejestr sekretów |
 | Jellyfin | `http://192.168.51.12:8096` | `admin` | `Jellyfin — admin` | nie | `.ai/modules/jellyfin/kod/README.md` |
 | Navidrome | `http://192.168.51.12:4533` | `admin` | `Navidrome — admin` | nie | `.ai/modules/navidrome/kod/README.md` |
-| Paperless-ngx | `http://192.168.51.12:8000` | `admin` | `Paperless — admin` | nie | `deploy/paperless/README.md` |
+| Paperless-ngx | `http://192.168.51.12:8000` | `admin` | `Paperless — admin` | nie | `.ai/modules/paperless/kod/README.md` |
 | Firefly III | `http://192.168.51.12:8100` | e-mail właściciela | `Firefly — admin` | nie | `.ai/modules/firefly/kod/README.md` |
 | Vaultwarden | `https://vault.tail5ef6d5.ts.net` | `pawel.linkshell@gmail.com` | — (hasło główne tylko w głowie i na papierze) | nie, celowo | `docs/sejf-awaryjnie.md` |
 | Home Assistant | `http://192.168.51.11` | `pawel.linkshell` | `Home Assistant — pawel.linkshell` | nie | rejestr sekretów |

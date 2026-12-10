@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for konwerter.py (HOM-109): python3 deploy/paperless/konwerter/test_konwerter.py"""
+"""Unit tests for konwerter.py (HOM-109): python3 .ai/modules/paperless/kod/konwerter/test_konwerter.py"""
 import http.server
 import importlib.util
 import io

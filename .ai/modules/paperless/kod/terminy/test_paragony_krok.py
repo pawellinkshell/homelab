@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Unit tests for paragony_krok.py and paragon_odczyt.py (HOM-331):
-python3 deploy/paperless/terminy/test_paragony_krok.py
+python3 .ai/modules/paperless/kod/terminy/test_paragony_krok.py
 Claude, Paperless, pdfinfo and pdftoppm are fakes; receipts are made up. No live calls."""
 import datetime
 import json

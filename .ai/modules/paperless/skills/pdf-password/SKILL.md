@@ -5,10 +5,10 @@ description: Adds or removes a password tried by the Paperless workflow „PDF: 
 
 # Procedure: PDF passwords
 
-Unit of work: `deploy/paperless/pdf-haslo` (in CT 101 as `/opt/paperless/pdf-haslo`, outside the manifest: a deploy never installs or runs it). Module card: [card.md](@/card.md); host: [CT 101](okf:infra/compute/docker).
+Unit of work: `.ai/modules/paperless/kod/pdf-haslo` (in CT 101 as `/opt/paperless/pdf-haslo`, outside the manifest: a deploy never installs or runs it). Module card: [card.md](@/card.md); host: [CT 101](okf:infra/compute/docker).
 
 ## When
-- A password-protected PDF arrived without text and `docker compose logs webserver` shows `could not unlock document`. [`deploy/paperless/README.md` „PDF-y z hasłem”]
+- A password-protected PDF arrived without text and `docker compose logs webserver` shows `could not unlock document`. [`.ai/modules/paperless/kod/README.md` „PDF-y z hasłem”]
 - The owner wants a password added to or removed from the list.
 
 ## Steps

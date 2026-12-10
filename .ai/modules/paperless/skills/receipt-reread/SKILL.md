@@ -5,7 +5,7 @@ description: Reads one receipt document again with the receipt step of the termi
 
 # Procedure: re-read a receipt
 
-Unit of work: `deploy/paperless/terminy/paragony_krok.py` (reading rules and schema in the shared core `paragon_odczyt.py`). Output is event `paperless.receipt.read` ([events.yaml](@/agent/events.yaml)). Module card: [card.md](@/card.md); detail facts: [paperless-terminy](../../../../okf/paperless-terminy.md); host: [CT 101](okf:infra/compute/docker). Commands run in CT 101 in `/opt/paperless`.
+Unit of work: `.ai/modules/paperless/kod/terminy/paragony_krok.py` (reading rules and schema in the shared core `paragon_odczyt.py`). Output is event `paperless.receipt.read` ([events.yaml](@/agent/events.yaml)). Module card: [card.md](@/card.md); detail facts: [paperless-terminy](../../../../okf/paperless-terminy.md); host: [CT 101](okf:infra/compute/docker). Commands run in CT 101 in `/opt/paperless`.
 
 ## When
 - The owner says items or the total of receipt document ID are wrong, or the receipt never appeared (skipped after 3 tries: `proby` in `stan/paragony/paragony.json`). [README „Krok paragony”]
@@ -19,5 +19,5 @@ Unit of work: `deploy/paperless/terminy/paragony_krok.py` (reading rules and sch
 6. `stan/paragony` must stay at uid 1000; other stacks mount it read-only ([DEPLOY.md](@/deploy/DEPLOY.md)).
 
 ## Check
-- `python3 deploy/paperless/terminy/test_paragony_krok.py` (Claude faked) after any change.
+- `python3 .ai/modules/paperless/kod/terminy/test_paragony_krok.py` (Claude faked) after any change.
 - The Paperless note of the document shows the new summary; never copy items, amounts or shop names into Linear or a PR.

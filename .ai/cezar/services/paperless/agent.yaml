@@ -2,7 +2,7 @@
 # Injected into handoff and Cezar homelab-pr by scripts/agent/kontekst (HOM-381).
 service: paperless
 kind: service
-domain: documents
+domain: papers-and-money
 model: sonnet          # pinned (skill model-routing); opus for design work
 effort: medium
 context:
@@ -17,11 +17,10 @@ tools:
     - bramka            # agent gate 192.168.51.25:8202 (Paperless API, read only)
     - smoke             # python3 scripts/smoke/smoke.py paperless
   host:
-    - ssh pve-op app-diff paperless
-    - ssh pve-op app-deploy paperless
-    - ssh pve-op logs
-write_paths: [deploy/paperless/**, docs/dokumenty.md, .ai/cezar/services/paperless/card.md, .ai/cezar/services/paperless/generated.md]
+    - ssh pve-op        # app-diff paperless, app-deploy paperless, logs
+write_paths: [docs/dokumenty.md, .ai/okf/paperless-terminy.md, .ai/modules/paperless/**]
 never:
   - send document text to Jev or any non-Claude model
   - add write tools to MCP or change/add/delete perms to the mcp account
   - read or print .env, sekrety/ or the PDF password list
+  - let the Claude step overwrite a value set by the owner or the rules

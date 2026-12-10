@@ -138,7 +138,7 @@ Kontener `nakladka` (nginx, [`nakladka/nginx.conf`](nakladka/nginx.conf)) słuch
 Tokeny (sam token w pliku, 600, właściciel `claude`):
 
 - Firefly: `/opt/firefly/sekrety/dokumenty-dopasowanie`, Personal Access Token ze strony [/profile/oauth](http://192.168.51.12:8100/profile/oauth) (**Personal Access Tokens → Create new token**); wartość trafia do pliku przez `read -rs`, bez wyświetlania. Plik istnieje od 2026-11-13. Konto `claude` w CT 101 to uid 1000, czyli użytkownik kontenera.
-- Paperless: `/opt/firefly/sekrety/paperless-dopasowanie`, konto `dopasowanie` z prawem podglądu i zmiany dokumentów (zmiana tylko dla pola „Firefly” i tagu `firefly`) ([`deploy/paperless/konto-podgladu.py`](../../../../deploy/paperless/konto-podgladu.py) z `KONTO=dopasowanie`, pole i tag: [`dopasowanie-schemat.py`](../../../../deploy/paperless/dopasowanie-schemat.py)).
+- Paperless: `/opt/firefly/sekrety/paperless-dopasowanie`, konto `dopasowanie` z prawem podglądu i zmiany dokumentów (zmiana tylko dla pola „Firefly” i tagu `firefly`) ([`.ai/modules/paperless/kod/konto-podgladu.py`](../../paperless/kod/konto-podgladu.py) z `KONTO=dopasowanie`, pole i tag: [`dopasowanie-schemat.py`](../../paperless/kod/dopasowanie-schemat.py)).
 
 Wdrożenie (agent, `ssh docker`; katalogi przed pierwszym `up`, inaczej Docker założy je jako root):
 

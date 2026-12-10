@@ -4,7 +4,7 @@
 #   docker compose -f /opt/paperless/docker-compose.yml exec -T webserver python3 manage.py shell < terminy-schemat.py
 # Idempotent: creates missing items only. Existing items (also ones the owner edited in the UI) stay untouched,
 # except the service account's permissions, which are reset to PERMS on every run.
-# The token for the account is created separately (deploy/paperless/README.md, „Terminy z dokumentów”).
+# The token for the account is created separately (.ai/modules/paperless/kod/README.md, „Terminy z dokumentów”).
 import json
 
 from django.contrib.auth.models import Permission, User

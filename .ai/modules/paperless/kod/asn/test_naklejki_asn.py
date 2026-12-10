@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for the ASN label generator (HOM-162): python3 deploy/paperless/asn/test_naklejki_asn.py
+"""Unit tests for the ASN label generator (HOM-162): python3 .ai/modules/paperless/kod/asn/test_naklejki_asn.py
 
 Only the pure parts (numbering, layout, state file). Rendering needs zxingcpp and Pillow, which
 exist only in the Paperless container; it is checked there by decoding the generated PDF.

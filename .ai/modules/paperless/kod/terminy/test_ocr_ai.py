@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for ocr_ai.py (HOM-167): python3 deploy/paperless/terminy/test_ocr_ai.py
+"""Unit tests for ocr_ai.py (HOM-167): python3 .ai/modules/paperless/kod/terminy/test_ocr_ai.py
 Claude, Paperless and pdftoppm are fakes; no live calls."""
 import base64
 import datetime

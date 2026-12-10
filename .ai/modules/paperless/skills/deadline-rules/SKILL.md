@@ -5,10 +5,10 @@ description: Changes the static deadline rules of the terminy sidecar (terminy.p
 
 # Procedure: deadline rules
 
-Unit of work: `deploy/paperless/terminy/terminy.py` (rules, `raport`, `raz`) and its schema script `deploy/paperless/terminy-schemat.py`. Module card: [card.md](@/card.md); detail facts: [paperless-terminy](../../../../okf/paperless-terminy.md); host: [CT 101](okf:infra/compute/docker). Commands run in CT 101 in `/opt/paperless`.
+Unit of work: `.ai/modules/paperless/kod/terminy/terminy.py` (rules, `raport`, `raz`) and its schema script `.ai/modules/paperless/kod/terminy-schemat.py`. Module card: [card.md](@/card.md); detail facts: [paperless-terminy](../../../../okf/paperless-terminy.md); host: [CT 101](okf:infra/compute/docker). Commands run in CT 101 in `/opt/paperless`.
 
 ## When
-- A document kind that usually has a deadline got none, or a wrong one; the owner asks for a new phrase or kind. [`deploy/paperless/README.md` „Terminy z dokumentów”]
+- A document kind that usually has a deadline got none, or a wrong one; the owner asks for a new phrase or kind. [`.ai/modules/paperless/kod/README.md` „Terminy z dokumentów”]
 - A new field, tag or workflow is needed by the sidecar (schema change).
 
 ## Steps
@@ -19,5 +19,5 @@ Unit of work: `deploy/paperless/terminy/terminy.py` (rules, `raport`, `raz`) and
 5. Preview, no writes: `docker compose exec -T terminy python /app/terminy.py raport` (what the rules would set, the coverage measure, the list left for Claude). Then one pass with writes: `… terminy.py raz`, or wait for the 10-minute loop. [README]
 
 ## Check
-- `python3 deploy/paperless/terminy/test_terminy.py` green; `raport` shows the changed coverage; the Homepage tile „Terminy z dokumentów” shows no ⚠️ error.
+- `python3 .ai/modules/paperless/kod/terminy/test_terminy.py` green; `raport` shows the changed coverage; the Homepage tile „Terminy z dokumentów” shows no ⚠️ error.
 - Event `paperless.deadline.updated` keeps its carrier `stan/terminy.json` ([events.yaml](@/agent/events.yaml)); a format change there is an event change.

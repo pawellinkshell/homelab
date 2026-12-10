@@ -1,6 +1,6 @@
 # Invariants of module paperless (HOM-867 T4.3a), kinds as in Service folders (.ai/okf-format.md).
 # Checked rules copied from .ai/cezar/services/paperless/invariants.yaml; service_facts.py checks
-# the rules of this file against deploy/paperless/docker-compose.yml (HOM-992).
+# the rules of this file against .ai/modules/paperless/kod/docker-compose.yml (HOM-992).
 # scripts/agent/kontekst puts the rules of this file into the prompt (HOM-928). The document rules
 # of .ai/cezar/domains/papers-and-money.yaml (import-through-shrink, paperless-mcp-read-only) are
 # the checked rules pre-consume-shrink and mcp-read-only below; the rules of the Claude step are
@@ -48,10 +48,10 @@ invariants:
 documented:
   - id: claude-fills-only-empty
     rule: The Claude step fills only empty values (custom field, correspondent, type, a title equal to the file name) adds only existing tags, creates only a missing correspondent; it never overwrites the owner or the rules.
-    enforced_by: deploy/paperless/terminy/uzupelnij.py (tests deploy/paperless/terminy/test_uzupelnij.py)
+    enforced_by: .ai/modules/paperless/kod/terminy/uzupelnij.py (tests .ai/modules/paperless/kod/terminy/test_uzupelnij.py)
   - id: originals-untouched
     rule: Stored originals are never changed on disk; scans are shrunk only at import, fail-open.
-    enforced_by: deploy/paperless/pre-consume/zmniejsz.py (PAPERLESS_PRE_CONSUME_SCRIPT)
+    enforced_by: .ai/modules/paperless/kod/pre-consume/zmniejsz.py (PAPERLESS_PRE_CONSUME_SCRIPT)
   - id: postgres-major-by-hand
     rule: A Postgres major version changes only by hand (dump and restore), never by an image update.
-    enforced_by: deploy/paperless/README.md „Kopia i aktualizacje”; Renovate marks majors for approval
+    enforced_by: .ai/modules/paperless/kod/README.md „Kopia i aktualizacje”; Renovate marks majors for approval

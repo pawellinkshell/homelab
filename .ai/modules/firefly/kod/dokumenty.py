@@ -560,7 +560,7 @@ def text_currencies(text):
 
 def field_currency(doc, field_id):
     """Currency of the Paperless monetary field (`EUR12.00` -> EUR); bare number = PLN, the
-    field's default_currency (deploy/paperless/terminy-schemat.py)."""
+    field's default_currency (.ai/modules/paperless/kod/terminy-schemat.py)."""
     raw = str(field_value(doc, field_id) or "") if field_id is not None else ""
     m = re.match(r"[A-Z]{3}", raw)
     return m.group(0) if m else "PLN"

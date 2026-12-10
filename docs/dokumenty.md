@@ -1,6 +1,6 @@
 # Dokumenty: jak dodawać i znajdować
 
-Wszystkie dokumenty (PDF-y, skany, zdjęcia dokumentów, TXT, Word/Excel, e-maile) trzymasz w **Paperless-ngx** na serwerze ([HOM-105](https://linear.app/pawel-linkshell-homelab/issue/HOM-105), [HOM-106](https://linear.app/pawel-linkshell-homelab/issue/HOM-106)). Paperless rozpoznaje tekst (także po polsku), więc każdy dokument znajdziesz po słowie z treści. Szczegóły techniczne: [`deploy/paperless`](https://github.com/pawellinkshell/homelab/tree/main/deploy/paperless).
+Wszystkie dokumenty (PDF-y, skany, zdjęcia dokumentów, TXT, Word/Excel, e-maile) trzymasz w **Paperless-ngx** na serwerze ([HOM-105](https://linear.app/pawel-linkshell-homelab/issue/HOM-105), [HOM-106](https://linear.app/pawel-linkshell-homelab/issue/HOM-106)). Paperless rozpoznaje tekst (także po polsku), więc każdy dokument znajdziesz po słowie z treści. Szczegóły techniczne: [`.ai/modules/paperless/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/modules/paperless/kod).
 
 ## Adresy
 
@@ -144,7 +144,7 @@ Dobrze wiedzieć:
 - Nowy dokument dostaje termin do 10 minut po dodaniu.
 - Termin starszy niż 14 dni w chwili pierwszego odczytu (stare polisy, spłacone raty) jest zapisywany od razu jako „Załatwione”: widać go w dokumencie, ale nie robi alarmu.
 - Jeden dokument ma jeden termin. Z harmonogramu rat reguły biorą najbliższą ratę w dniu odczytu, kolejnych nie przestawiają.
-- Reguły szukają daty tuż przy zwrocie, np. „okres ubezpieczenia od … do …”, „termin płatności”, „płatne do”, „oferta ważna do”, „obowiązuje do”, „w terminie do dnia”. Ogólne warunki umów („w terminie 30 dni od…”) nie tworzą terminu. Lista reguł: [`deploy/paperless`](https://github.com/pawellinkshell/homelab/tree/main/deploy/paperless#terminy-z-dokumentów-hom-163).
+- Reguły szukają daty tuż przy zwrocie, np. „okres ubezpieczenia od … do …”, „termin płatności”, „płatne do”, „oferta ważna do”, „obowiązuje do”, „w terminie do dnia”. Ogólne warunki umów („w terminie 30 dni od…”) nie tworzą terminu. Lista reguł: [`.ai/modules/paperless/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/modules/paperless/kod#terminy-z-dokumentów-hom-163).
 
 ### Co robi Claude
 
