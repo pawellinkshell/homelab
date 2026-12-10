@@ -88,7 +88,9 @@ def mixed(files):
 def wskazowka(files, how):
     """One line for handoff and pr-review, or None when the change is not mixed."""
     owner, agent, _ = podziel(files)
-    if not (owner and agent):
+    # HOM-1406 p. 4: a moved class C file goes with the A/B files that fix references to it
+    if not (owner and agent) or any(f.get("status") == "renamed" or f.get("changeType") == "RENAMED"
+                                    for f in owner):
         return None
     return ("mixes %d owner-only file(s) (class C, e.g. %s) with %d file(s) automerge accepts: "
             "split it so the A/B part merges without the owner: %s"

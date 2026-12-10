@@ -56,8 +56,11 @@ PR ze ścieżkami typu `model-prompt` potrzebuje przed scaleniem zaliczonej ewal
 | FAIL, głowica za `main` albo trzy przebiegi bez oceny | kod 8 z powodem, bez recenzji |
 | nieczytelna macierz, rejestr albo GitHub; reguł z `main` nie da się pobrać ani przez git, ani jako archiwum z GitHuba (dotyczy każdego PR); głowica zmieniła się w trakcie sprawdzania | kod 3, bez recenzji |
 | zaliczona | recenzja startuje, w nagłówku zadania jest wiersz `M9` z id przebiegu |
+| przepuszczona wyjątkiem właściciela (`/etc/homelab/eval-override`) | recenzja startuje, wiersz `M9: pass for head … by the owner's eval override`; tak samo w recenzjach A i B uruchamianych przez `merge-guard` (HOM-1406) |
 
 Po kodzie 11 uruchom to samo polecenie jeszcze raz, gdy ewaluacja się skończy; PR bez żadnej recenzji bierze wtedy `merge-guard`. Po FAIL skrypt niczego nie powtarza: jedną powtórkę uruchamia agent (`rejestr.py start-eval`), a po niej sam wywołuje `pr-review`. Przypadek, który pada też na `main`, nie blokuje, chyba że PR ma plik klasy C albo spoza klas. Druga recenzja (`--drugi`) nie sprawdza ewaluacji, `--owner-approved` jej nie pomija. Reguły pochodzą z `automerge` z `main` (`scripts/agent/ewaluacja_pr.py`), więc PR ich nie osłabi.
+
+Plik wyjątku istnieje tylko w CT 103 (tam działa `merge-guard`). `pr-review` uruchomiony w CT 104 go nie widzi i przy odmowie lub czekaniu dopisuje to do komunikatu: recenzję głowicy z wyjątkiem uruchom w CT 103 albo zostaw ją `merge-guard`.
 
 ## Limit przebiegów i recenzja przyrostowa (HOM-180)
 

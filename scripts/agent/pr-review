@@ -94,7 +94,7 @@ PR_REVIEW_EWALUACJA=none: its eval stage runs before the review. HOM-1206: with
 MERGE_GUARD_EXECUTOR=1 (only merge-guard's executor sets it) and MERGE_GUARD_EWALUACJA=<detail> of
 that eval's PASS for the head, both reviews (also --drugi) get one more header line
 `V: model-prompt | M9: pass for head …`, which supersedes the PR body's eval claim;
-only a graded run id gives it, never the owner's override or `niepotrzebna`.
+a graded run id or the owner's override (HOM-1406) gives it, never `niepotrzebna`.
 HOM-1250: with MERGE_GUARD_EXECUTOR=1, PR_REVIEW_LIMIT=<n> is the run limit instead of MAX_RUNS
 (merge-guard's round budget + final head + syncs; never below MAX_RUNS; HOM-1203: no cap); the
 same-SHA refusal (exit 6) still holds. A manual run keeps MAX_RUNS.
@@ -719,14 +719,28 @@ def stage2(number, pr):
     return mod.naglowek(res)
 
 
+# automerge's OVERRIDE_FILE (root-owned, CT 103 only) and the M9 line of an overridden head, in the
+# form review B's B5 rule takes as evidence (`M9: pass for head <Head> ...`)
+OVERRIDE_FILE = os.environ.get("AUTOMERGE_EVAL_OVERRIDE", "/etc/homelab/eval-override")
+OVERRIDE_M9 = ("V: model-prompt | M9: pass for head %s by the owner's eval override "
+               "(/etc/homelab/eval-override in CT 103, no graded run); it supersedes any eval "
+               "claim of the PR body\n")
+
+
 def m9_guard(head):
     """HOM-1206: the M9 line from the eval merge-guard ran for this head before the review, "" when
     merge-guard handed none over (no model-prompt paths, or a review started by hand), and also for
-    a PASS that is no graded run: the owner's override and `niepotrzebna`. A run with cases that
-    fail on main too is credited with those cases named, like eval_row does (review B of #1090)."""
+    `niepotrzebna`. The owner's override gets its own line (HOM-1406 p. 1: automerge merges it, so
+    the reviews must not fail M9 on it). A run with cases that fail on main too is credited with
+    those cases named, like eval_row does (review B of #1090)."""
+    detail = os.environ.get("MERGE_GUARD_EWALUACJA", "")
     run = re.fullmatch(r"ewaluacja %s: ([0-9a-f]{8,40})(?:; fails on main too: (.+))?"
-                       % ewaluacja_pr.PRZESZLA, os.environ.get("MERGE_GUARD_EWALUACJA", ""))
-    if os.environ.get("MERGE_GUARD_EXECUTOR") != "1" or not run:
+                       % ewaluacja_pr.PRZESZLA, detail)
+    if os.environ.get("MERGE_GUARD_EXECUTOR") != "1":
+        return ""
+    if detail == "ewaluacja %s: override" % ewaluacja_pr.PRZESZLA:
+        return OVERRIDE_M9 % head
+    if not run:
         return ""
     return ("V: model-prompt | M9: pass for head %s by merge-guard's eval stage (agent-eval-rfc run %s%s); "
             "it supersedes any eval claim of the PR body, which may name an older head\n"
@@ -742,9 +756,12 @@ def eval_row(number, head):
     if w.stan == ewaluacja_pr.NIEPOTRZEBNA:
         return ""
     what = "PR #%d head %s ewaluacja: %s" % (number, head[:7], w.opis)
+    if not os.path.exists(OVERRIDE_FILE):  # HOM-1406 p. 2: CT 104 has no override file
+        what += (" (no %s on this host: the owner's eval override is read only in CT 103, where "
+                 "merge-guard runs; review an overridden head there)" % OVERRIDE_FILE)
     if w.stan == ewaluacja_pr.PRZESZLA:
         if w.opis == "override":
-            return "V: model-prompt | M9: pass by the owner's override for head %s\n" % head
+            return OVERRIDE_M9 % head
         return "V: model-prompt | M9: pass run %s head %s (agent-eval-rfc, checked by pr-review%s)\n" % (
             w.opis, head, "; fails on main too: " + ", ".join(w.na_main) if w.na_main else "")
     if w.stan == ewaluacja_pr.TRWA:
