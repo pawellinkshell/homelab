@@ -375,21 +375,24 @@ class HostEvidence(unittest.TestCase):  # HOM-1384: files outside a manifest tha
     SAME = "nothing to do: pve-op and policy match origin/main"
     DIFFERS = "  changed  pve:/usr/local/sbin/pve-op (0755)"
 
-    def uzgodnij(self, paths, self_diff=SAME, rc=0, gate="ok"):
+    def uzgodnij(self, paths, self_diff=SAME, rc=0, gate="ok", built=None, compare="ahead"):
         """--uzgodnij against a fake gh and ssh that answers `drift json` and `self-update-diff`."""
         pr = {"number": 7, "state": "MERGED", "headRefOid": SHA, "body": "",
               "labels": [{"name": "do-wdrożenia"}]}
-        drift = {"components": [{"name": "homepage", "state": "ok"}, {"name": "claude-gate", "state": gate}]}
+        drift = {"components": [{"name": "homepage", "state": "ok"}, {"name": "claude-gate", "state": gate},
+                                {"name": "beets", "state": "ok", **({"built": built} if built else {})}]}
         with tempfile.TemporaryDirectory() as d:
             gh, ssh = Path(d) / "gh", Path(d) / "ssh"
             gh.write_text("#!%s\nimport sys\na = ' '.join(sys.argv[1:])\n"
                           "if a.startswith('pr list'):\n    print(%r)\n"
                           "elif a.startswith('pr view'):\n    print(%r)\n"
                           "elif a.startswith('label list'):\n    print('[]')\n"
+                          "elif '/compare/%s...%s' in a:\n    if %r == 'error':\n        sys.exit(1)\n    print(%r)\n"
                           "elif '/files' in a:\n    print(%r)\n"
                           "elif a.endswith('pulls/7'):\n    print(%r)\n"
                           % (sys.executable, json.dumps([{"number": 7}]), json.dumps(pr),
-                             "\n".join(json.dumps(f(p)) for p in paths), json.dumps({"base": {"sha": "b" * 40}})))
+                             "c" * 40, "d" * 40, compare, compare,
+                             "\n".join(json.dumps(f(p)) for p in paths), json.dumps({"base": {"sha": "b" * 40}, "merge_commit_sha": "c" * 40})))
             ssh.write_text("#!%s\nimport sys\nif 'self-update-diff' in sys.argv:\n"
                            "    print(%r)\n    sys.exit(%d)\nprint(%r)\n"
                            % (sys.executable, self_diff, rc, json.dumps(drift)))
@@ -426,6 +429,27 @@ class HostEvidence(unittest.TestCase):  # HOM-1384: files outside a manifest tha
         drift = {"components": [{"name": "claude-gate", "state": "ok"}]}
         got = pe.desired(pr, [f("deploy/claude-gate/claude-gate-check")], [], [], drift=drift)
         self.assertEqual(got["wdrozenie"], {"do-wdrożenia"})
+
+    BEETS = ".ai/modules/beets/kod/Dockerfile"
+    ESSENTIA = ".ai/modules/beets/kod/essentia/Dockerfile"
+
+    def test_rebuild_containing_the_merge_marks_an_image_change_deployed(self):  # HOM-1400 A1
+        for paths, built, compare in (([self.BEETS], ["beets"], "ahead"),
+                                      ([self.BEETS], ["beets"], "identical"),
+                                      ([self.BEETS, self.ESSENTIA], ["beets", "essentia"], "ahead")):
+            got = self.uzgodnij(paths, built={s: "d" * 40 for s in built}, compare=compare)
+            self.assertEqual(got, "#7 +wdrożone -do-wdrożenia", (paths, compare))
+
+    def test_missing_or_older_rebuild_keeps_the_waiting_label(self):  # HOM-1400 A2
+        both = {"beets": "d" * 40, "essentia": "d" * 40}
+        for paths, kw in (([self.BEETS], {}),
+                          ([self.BEETS, self.ESSENTIA], {"built": {"beets": "d" * 40}}),
+                          ([self.BEETS], {"built": both, "compare": "behind"}),
+                          ([self.BEETS], {"built": both, "compare": "diverged"}),
+                          ([self.BEETS], {"built": both, "compare": "error"}),
+                          ([self.BEETS, ".ai/modules/beets/kod/extra.conf"], {"built": both})):
+            self.assertEqual(self.uzgodnij(paths, **kw), "#7 bez zmian", (paths, kw))
+
 
 class BaseSha(unittest.TestCase):  # HOM-1329: the runner gh has no baseRefOid field in `pr view --json`
     def test_a1_base_sha_comes_from_the_pulls_api(self):
