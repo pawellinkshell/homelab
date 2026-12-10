@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Tests for scripts/higiena/po_scaleniu.py (HOM-799): findings (a)-(c), idempotency, read-only."""
+import contextlib
 import datetime as dt
 import importlib.util
+import io
 import json
 import subprocess
 import tempfile
@@ -295,6 +297,35 @@ class Reporting(unittest.TestCase):
         ps.report(self.findings(), ps.load_state(), NOW, 10, True)
         self.assertEqual(self.calls, [])
         self.assertFalse(self.state.exists())
+
+
+class DocsOnly(unittest.TestCase):
+    """HOM-1441 A1/A2: a docs-only automerge (HOM-866) has no review by design."""
+
+    def scan(self, *events):
+        out = io.StringIO()
+
+        def fake_gh(*args):
+            return [pr()] if "merged:>=" in " ".join(args) else []
+        with tempfile.TemporaryDirectory() as d:
+            ledger = Path(d) / "zdarzenia.jsonl"
+            ledger.write_text("".join(e + "\n" for e in events))
+            with mock.patch.object(ps, "gh_read", fake_gh), mock.patch.object(ps, "LEDGER", ledger), \
+                    mock.patch.object(ps, "registry_runs", lambda: []), contextlib.redirect_stdout(out):
+                self.assertEqual(ps.main(["skanuj", "--json"]), 0)
+        return [f["kind"] for f in json.loads(out.getvalue())]
+
+    def merged_event(self, sha, review_run):
+        return json.dumps({"type": "PR_MERGED", "ts": "2026-12-08T11:00:01+01:00", "source": "automerge",
+                           "data": {"pr": 900, "sha": sha, "cls": "A", "review_run": review_run}})
+
+    def test_docs_only_merge_is_not_reported(self):
+        self.assertEqual(self.scan(self.merged_event(SHA, "docs-only")), [])
+
+    def test_merge_without_pass_or_docs_only_entry_is_reported(self):
+        self.assertEqual(self.scan(), ["bez-recenzji"])
+        self.assertEqual(self.scan(self.merged_event(SHA, "r1")), ["bez-recenzji"])
+        self.assertEqual(self.scan(self.merged_event(OLD, "docs-only")), ["bez-recenzji"])
 
 
 class ReadOnly(unittest.TestCase):
