@@ -4,7 +4,7 @@ description: Flow from incoming mail and scanned documents through Paperless OCR
 domain: papers-and-money
 code_refs: []
 docs: [docs/event-storming.md, docs/finanse.md]
-generated: {by: gemini/homelab, at: 2026-12-09T18:30:31Z}
+generated: {by: gemini/homelab, at: 2026-12-10T15:00:00Z}
 stale_after: "2027-03-06"
 ---
 # Flow: paper → money (Papier → pieniądze)
@@ -17,7 +17,7 @@ Crosses `papers-and-money`, `personal-data` (`filebrowser`), `platform` (`metryk
 - 3. **Archive, deadlines & receipts:** `paperless` ingests documents (`paperless.document.consumed`), extracts deadlines (`paperless.deadline.updated`) and receipts (`paperless.receipt.read`), and exports for backup (`paperless.export.done`) — [paperless](okf:modules/paperless), [nightly-backup](okf:platform/flows/nightly-backup).
 - 4. **Bank pull & matching:** `firefly` imports bank transactions (`bank.transactions.provided` → `finance.transactions.imported`) and matches mail/receipt items (`finance.transaction.matched`, including the three `papers-and-money` dependency cycles) — [firefly](okf:modules/firefly), [papers-and-money](okf:domains/papers-and-money).
 - 5. **Shared settlement:** `firefly` pushes shared expenses (`finance.expense.shared`) to `spliit` and pulls partner balances (`finance.settlement.computed`) — [spliit](okf:modules/spliit).
-- 6. **Read models:** `metryki` mirrors `spliit.json`, `eb-sync.json` and `terminy.json` to `homepage` tiles and HA deadline sensors (`monitoring.summary.published`) — [metryki](okf:modules/metryki), [homepage](okf:platform/services/homepage), [monitoring-and-alerts](okf:platform/flows/monitoring-and-alerts).
+- 6. **Read models:** `metryki` mirrors `spliit.json`, `eb-sync.json` and `terminy.json` to `homepage` tiles and HA deadline sensors (`monitoring.summary.published`) — [metryki](okf:modules/metryki), [homepage](okf:modules/homepage), [monitoring-and-alerts](okf:platform/flows/monitoring-and-alerts).
 
 ## Do
 - Keep partner shares computed only in `spliit` and avoid naming another module inside any module file — [papers-and-money](okf:domains/papers-and-money).

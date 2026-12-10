@@ -4,7 +4,7 @@ description: Flow of the nightly backup chain across Lenovo PVE, ASUS PBS, Home 
 domain: data-continuity
 code_refs: []
 docs: [docs/event-storming.md, docs/asus-pve-pbs.md, docs/kopia-poza-domem.md]
-generated: {by: gemini/homelab, at: 2026-12-06T13:18:00Z}
+generated: {by: gemini/homelab, at: 2026-12-10T15:00:00Z}
 stale_after: "2027-03-06"
 ---
 # Flow: nightly backup (Noc kopii)
@@ -17,7 +17,7 @@ Crosses `infra` (`lenovo`, `asus`, `nas`), `data-continuity`, `platform`, `paper
 - 3. **Data `pxar` & iPhone:** `paperless.export.done` precedes Crucial and `nas` `pxar` copies across `papers-and-money` and `personal-data`; `iphone-kopia` backs up on ASUS/CT 201 and posts `backup.iphone.done` to HA — [data-continuity](okf:domains/data-continuity), [paperless](okf:modules/paperless), [personal-data](okf:domains/personal-data), [nas](okf:infra/nodes/nas), [iphone-kopia](okf:modules/iphone-kopia), [iphone-kopia ct](okf:infra/compute/iphone-kopia).
 - 4. **Power-off:** `pbs-poweroff` (waiting for `iphone-kopia`) shuts down ASUS and triggers strip-off; the ASUS window ends here — [data-continuity](okf:domains/data-continuity), [backup standard](okf:platform/standards/backup).
 - 5. **Offsite (separate timer, after the ASUS window; schedule in the owning card):** the `kopia-poza-domem` timer on `pve` sends restic snapshots offsite and emits `backup.offsite.sent`; its state feeds `vzdump-check` — owner: [backup](../../../okf/backup.md) („Offsite”), [backup standard](okf:platform/standards/backup).
-- 6. **Verdict & alerts:** `vzdump-check` judges the night (`pve-control`); `zdarzenia-hostow` imports `backup.step.*` to the ledger, opens a Linear bug on invariant failure, and `homepage` renders tiles — [vzdump-check](okf:platform/services/vzdump-check), [pve-control](okf:infra/compute/pve-control), [homepage](okf:platform/services/homepage), [claude](okf:infra/compute/claude).
+- 6. **Verdict & alerts:** `vzdump-check` judges the night (`pve-control`); `zdarzenia-hostow` imports `backup.step.*` to the ledger, opens a Linear bug on invariant failure, and `homepage` renders tiles — [vzdump-check](okf:platform/services/vzdump-check), [pve-control](okf:infra/compute/pve-control), [homepage](okf:modules/homepage), [claude](okf:infra/compute/claude).
 - 7. **Manual ASUS power:** owner buttons in `claude-gate` emit `host-access.power.requested` for `asus-zasilanie` — [claude-gate](okf:platform/engine/claude-gate), [host-access](okf:platform/standards/host-access).
 
 ## Do

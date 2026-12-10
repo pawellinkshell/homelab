@@ -10,7 +10,6 @@ context:
   - .ai/modules/metryki/generated.md
   - .ai/modules/metryki/deploy/DEPLOY.md
   - .ai/okf/monitoring.md
-  - .ai/platform/services/homepage/card.md
   - .ai/domains/foundations/card.md
   - .ai/domains/foundations/wiring.yaml
 workflows: [homelab-pr, pr-review]

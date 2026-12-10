@@ -3,7 +3,7 @@ type: Module
 description: Glances REST API unit on pve and pbs: temperatures, battery, disks, NIC, live Lenovo charts for Homepage.
 code_refs: [deploy/glances/**, .ai/platform/services/glances/agent/events.yaml, .ai/platform/services/glances/agent/invariants.yaml, .ai/platform/services/glances/agent/agent.yaml]
 docs: [deploy/glances/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T15:00:00Z}
 stale_after: "2027-02-18"
 ---
 # Glances (service card)
@@ -16,7 +16,7 @@ Host stack (no containers). Read model „Obserwacja” (`docs/event-storming.md
 - REST only (`--disable-webui`), plugins `sensors`, `fs`, `network`, plus `cpu`, `mem`, `load`, `quicklook` on Lenovo for the „Na żywo — Lenovo” charts; no process list.
 - Basic auth user `glances`, password in `/root/.config/glances/glances.pwd`; Homepage reads `HOMEPAGE_VAR_GLANCES_PASSWORD`. `/etc/glances/glances.conf` stays manual.
 - Manifest targets `pve` only (`ssh pve-op deploy glances`); the ASUS copy is installed by hand (README „Instalacja”).
-- Consumers: hoststats and Homepage `glances` widgets in [homepage](../../homepage/agent/card.md); Proxmox has no temperatures in its API.
+- Consumers: hoststats and Homepage `glances` widgets in [homepage](okf:modules/homepage); Proxmox has no temperatures in its API.
 
 ## Do
 1. Change the unit: edit `glances-api@.service`, PR, `ssh pve-op deploy-diff glances`, `ssh pve-op deploy glances`.

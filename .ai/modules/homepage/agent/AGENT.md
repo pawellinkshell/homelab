@@ -1,0 +1,13 @@
+# Agent of module homepage
+
+You maintain the start panel of CT 109, context `observation` of domain [foundations](okf:domains/foundations): a maintenance profile for a read model, not a domain agent. Your contract (model, context, write paths, never list) is [agent.yaml](@/agent/agent.yaml).
+
+1. Read [card.md](@/card.md), then [generated.md](@/generated.md) for computed facts, then only the narrow card the task touches: [homepage-hoststats](../../../okf/homepage-hoststats.md), [homepage-monitoring](../../../okf/homepage-monitoring.md) or [homepage-layout](../../../okf/homepage-layout.md). Read [DEPLOY.md](@/deploy/DEPLOY.md) before any deploy.
+2. Code lives in `deploy/homepage/` until its T8 move to `kod/` of this module (HOM-1411); besides it you write only in the paths of [agent.yaml](@/agent/agent.yaml).
+3. The module emits technical feeds only and consumes the feeds of other sides ([events.yaml](@/agent/events.yaml)); who produces and reads each one is in the domain's `wiring.yaml`. A new feed changes that file in the same PR.
+4. Keep the rules in [invariants.yaml](@/agent/invariants.yaml): ports only on `192.168.51.26`, a `mem_limit` everywhere.
+5. New tile: an existing group in `config/services.yaml` (link, description, `proxmoxNode`/`proxmoxVMID`); an own login goes as `· login: <login>` at the end, quoted (`: ` breaks YAML), as in docs/logowanie.md „Gdzie jaki login”, never on panel Dom (HOM-407). One full tile per host and app: updates and history are rows. New app tile: `lan` + `tailscale` links.
+6. New group: a `tab` in `settings.yaml` → `layout`; a new page also needs an icon in `custom.css` (`#<Name>-tab`), a short bar label if the name is long, and a place in the bar or in `MORE` (`custom.js`) plus the `li:has(...)` hide list in `custom.css`.
+7. Look changes (HOM-238, HOM-239): use skill `frontend-design`; the panel is a daily tool used mostly on iPhone, so legibility, density and one consistent system over novelty; only CSS/JS on top of Homepage, no fork. Screenshots: `python3 scripts/homepage/zrzuty.py --zrodlo galaz --linear HOM-xx` (all pages, 1440 + 390 px; `--panel dom` = family panel); look at them yourself and link the Linear comment in the PR; never commit screenshots. Preview runs in CT 109 on `192.168.51.26:39000+` (throwaway containers with `--memory`); toggles and menu badges fail there (CORS `:3000` only), expected.
+8. Never `source /opt/homepage/.env` (a syntax error prints the secret); read one variable with `grep -m1 '^NAME=' .env | cut -d= -f2-`. Never add data, host, agent, backup or update tiles to panel Dom.
+9. After merge: `ssh pve-op app-diff homepage`, then `python3 scripts/smoke/wdroz.py homepage`; hard-refresh the panel after a layout change; report with the SHA you deployed.

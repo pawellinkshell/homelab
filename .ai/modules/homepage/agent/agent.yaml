@@ -1,16 +1,18 @@
-# Homepage domain agent (HOM-385). Class A (HOM-584): the agent merges it; its `mcp:` list narrows the session's MCP servers.
-# Not wired into Cezar yet; context injection is a separate issue.
+# Agent contract of module homepage (HOM-1412, T8 of HOM-867). Moved from .ai/platform/services/homepage/agent/;
+# the old .ai/cezar/services/homepage/agent.yaml stays until T7 and this file wins over it (HOM-928).
 service: homepage
 kind: service
-domain: platform
+domain: foundations
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/platform/services/homepage/agent/card.md
-  - .ai/platform/services/homepage/agent/generated.md
+  - .ai/modules/homepage/card.md
+  - .ai/modules/homepage/generated.md
+  - .ai/modules/homepage/deploy/DEPLOY.md
   - .ai/okf/monitoring.md
   - .ai/okf/updates.md
-  - .ai/cezar/domains/platform.yaml
+  - .ai/domains/foundations/card.md
+  - .ai/domains/foundations/wiring.yaml
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
@@ -20,7 +22,7 @@ tools:
   host:
     - ssh pve-op app-diff homepage
     - ssh pve-op app-deploy homepage
-write_paths: [deploy/homepage/**, scripts/homepage/**, scripts/audyt/**, docs/service-addresses.md, .ai/platform/services/homepage/agent/card.md, .ai/platform/services/homepage/agent/generated.md]
+write_paths: [deploy/homepage/**, scripts/homepage/**, scripts/audyt/**, docs/service-addresses.md, .ai/modules/homepage/**]
 never:
   - source /opt/homepage/.env or paste a quoted value into it
   - put shell commands or addresses into tile descriptions

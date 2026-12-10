@@ -4,7 +4,7 @@ description: Flow of container image updates (Renovate, Jev release-notes gate, 
 domain: platform
 code_refs: []
 docs: [docs/event-storming.md, docs/aktualizacje.md, deploy/smoke/README.md]
-generated: {by: gemini/homelab, at: 2026-12-09T18:30:31Z}
+generated: {by: gemini/homelab, at: 2026-12-10T15:00:00Z}
 stale_after: "2027-03-06"
 ---
 # Flow: image & OS updates
@@ -16,7 +16,7 @@ Crosses `platform` (`updates`, `metryki`, `smoke`, `homepage`, `jev`, `gh-runner
 - 2. **Jev gate & CI:** `notatki.py` scores `automerge` Renovate PRs with Jev (`jev/informacje-o-wydaniu`) while `pr-checks.yml` runs on CT 105 — [jev](okf:platform/engine/jev), [gh-runner](okf:platform/engine/gh-runner), [smoke](okf:platform/services/smoke).
 - 3. **Merge:** Renovate never merges itself (since HOM-1191); [merge-guard](okf:platform/engine/pr-flow) is the only merger and the owner-merge rules by class stay as in the owning card — merge eligibility and the manual deploy of stacks outside `AUTO` (major versions, Dockerfile) are in [updates](../../../okf/updates.md) and [updates-deploy](../../../okf/updates-deploy.md); owner asks follow [owner-asks](okf:platform/policies/owner-asks).
 - 4. **Deploy, rollback & cleanup:** `homelab-renowacja` runs `wdroz.py` → `pve-op` → `smoke` (failure rolls back, opens revert PR + Linear issue); `homelab-sprzatanie` prunes old images — [pr-to-deploy](okf:platform/flows/pr-to-deploy), [smoke](okf:platform/services/smoke), [host-access](okf:platform/standards/host-access).
-- 5. **OS updates & tiles:** `unattended-upgrades` patches CTs after the backup window (`updates.package.installed`); `update-report` POSTs host/CT status (`updates.report.sent`) to `hoststats` tiles — [updates](okf:platform/services/updates), [homepage](okf:platform/services/homepage), [monitoring-and-alerts](okf:platform/flows/monitoring-and-alerts).
+- 5. **OS updates & tiles:** `unattended-upgrades` patches CTs after the backup window (`updates.package.installed`); `update-report` POSTs host/CT status (`updates.report.sent`) to `hoststats` tiles — [updates](okf:platform/services/updates), [homepage](okf:modules/homepage), [monitoring-and-alerts](okf:platform/flows/monitoring-and-alerts).
 
 ## Do
 - Keep `module.yaml` (`deploy.mode`, `smoke`) in sync via `module_contracts.py` when changing a stack's update/deploy path — [smoke](okf:platform/services/smoke).
@@ -25,4 +25,4 @@ Crosses `platform` (`updates`, `metryki`, `smoke`, `homepage`, `jev`, `gh-runner
 - Never deploy or run OS upgrades inside the nightly backup window — [updates](okf:platform/services/updates), [backup standard](okf:platform/standards/backup).
 
 ## Check
-- Update tiles in [homepage](okf:platform/services/homepage) and `smoke.json` (detail in [updates-checks](../../../okf/updates-checks.md)).
+- Update tiles in [homepage](okf:modules/homepage) and `smoke.json` (detail in [updates-checks](../../../okf/updates-checks.md)).

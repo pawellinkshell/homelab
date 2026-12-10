@@ -3,7 +3,7 @@ type: Module
 description: straznik-lacza on pve: pings the router every minute; a failing USB bond primary leaves bond0 for good (manual return), other ports recover step by step; never reboots.
 code_refs: [deploy/straznik-lacza/**, .ai/platform/services/straznik-lacza/agent/events.yaml, .ai/platform/services/straznik-lacza/agent/invariants.yaml, .ai/platform/services/straznik-lacza/agent/agent.yaml]
 docs: [deploy/straznik-lacza/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T15:00:00Z}
 stale_after: "2027-02-18"
 ---
 # Link guard (service card)
@@ -17,7 +17,7 @@ Host stack on `pve` (HOM-475). Addressing facts stay in card [network-ip](../../
 - Bond (HOM-478): if the bridge port is a bond, cards = its `bond-slaves`; router silent = ladder on all cards that are not disabled (exit 1). Target config in `docs/lenovo-pve.md` „Łącze zapasowe”.
 - No ladder for the bond primary (USB) any more (HOM-649, owner decision 2026-11-25): problem = ≥10 `<card>: Tx status -71` in the kernel log within 2 min, Link Failure Count +3 since the last run, or backup active for 3 runs (exit 3 until then). Then `-<card>` to `bonding/slaves` (only if another slave has carrier), state `usb_wylaczona` in `stan.json`, one alert (HA webhook URL from `/etc/straznik-lacza/webhook`, else journal only). In that state: router OK = exit 0, quiet; a re-enslaved card (reboot, ifreload) is removed again. Each run sets `primary_reselect failure`.
 - Manual return only: `ssh pve-op run-unit pve straznik-lacza-usb-wroc.service` (pve `run_units` since PR #698; holds the pve-op lock ~5 min; on the host `systemctl start` of the unit) = `straznik-lacza --usb-wroc`: clears the state, enslaves, makes the card active, watches 5 min (any -71, Link Failure Count, active slave); on error removes it again (exit 1). A flock makes the timer skip runs meanwhile.
-- Owner alert is Gatus probe „Router” (5 × 2 min) → HA webhook ([homepage](../../homepage/agent/card.md)); during the outage only the HA bell gets it.
+- Owner alert is Gatus probe „Router” (5 × 2 min) → HA webhook ([homepage](okf:modules/homepage)); during the outage only the HA bell gets it.
 - Cause on 2026-11-22: USB 2.5 GbE RTL8156B stopped forwarding without losing carrier; cable follow-up HOM-478.
 
 ## Do

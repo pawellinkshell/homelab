@@ -3,7 +3,7 @@ type: Module
 description: update-report on pve (and by hand on ASUS): pending host/CT packages, kernels, AdGuard/HAOS versions, agent lane counters for hoststats.
 code_refs: [deploy/update-report/**, .ai/platform/services/update-report/agent/events.yaml, .ai/platform/services/update-report/agent/invariants.yaml, .ai/platform/services/update-report/agent/agent.yaml]
 docs: [deploy/update-report/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T15:00:00Z}
 stale_after: "2027-02-18"
 ---
 # update-report (service card)
@@ -15,7 +15,7 @@ Context „Aktualizacje” (`updates`) of domain platform. Shared update facts s
 - `/usr/local/sbin/update-report` on `pve`, `update-report.timer` hourly (`OnUnitActiveSec=1h`); ASUS `pbs` copy installed by hand (host awake only at night).
 - Never installs anything: refreshes apt lists older than 12 h, then reads `apt list --upgradable`, `dpkg-query`, running vs newest kernel, CT packages and the last `unattended-upgrades` run via `pct exec`, AdGuard (`pct exec 102`) and HAOS (`qm agent 100`) versions.
 - Agent block: 7-day counters of lanes 1–3 from `/var/log/pve-op.jsonl` and `/var/lib/claude-gate/decisions.jsonl` (no command text) → tile „Czynności agentów”.
-- POSTs JSON to hoststats `http://192.168.51.26:8080/api/report/<hostname>` ([homepage](../../homepage/agent/card.md)); `pve` accepted only from `.10`, `pbs` only from `.14`.
+- POSTs JSON to hoststats `http://192.168.51.26:8080/api/report/<hostname>` ([homepage](okf:modules/homepage)); `pve` accepted only from `.10`, `pbs` only from `.14`.
 
 ## Do
 1. Change: edit, `python3 deploy/update-report/test_update_report.py`, PR, `ssh pve-op deploy update-report`; ASUS copy by the owner in a window.
