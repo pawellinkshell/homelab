@@ -731,7 +731,7 @@ class DeployBase(unittest.TestCase):
         self.src = po.REPO_URL
         self.sh("git", "init", "-q", "-b", "main", self.src)
         self.sh("git", "init", "-q", "--bare", po.REPO_DIR)
-        self.calls, self.ct, self.fail = [], {}, set()
+        self.calls, self.ct, self.failing = [], {}, set()
         self.dirs, self.links, self.state = {}, {}, {}
         self.timeouts = []
         self.services = ["homepage", "hoststats"]
@@ -817,8 +817,8 @@ class DeployBase(unittest.TestCase):
                     out = "\n".join(self.services) + "\n"
                 elif sub[0] == "ps":
                     out = "".join(f"{x} {self.state.get(x, 'running')}\n" for x in self.services)
-        if any(" ".join(argv).endswith(x) for x in self.fail):
-            rc = getattr(self, "fail_rc", 1)
+        if any(" ".join(argv).endswith(x) for x in self.failing):
+            rc = getattr(self, "failing_rc", 1)
         if not text and isinstance(out, str):
             out = out.encode()
         return mock.Mock(returncode=rc, stdout=out, stderr="" if text else b"")
@@ -1071,7 +1071,7 @@ class Deploy(DeployBase):
             fe("/etc/caddy/Caddyfile", src="Caddyfile", restart=["caddy.service"])]}
         self.commit({"deploy/orca/manifest.json": m, "deploy/orca/Caddyfile": ":80\n"})
         self.ct[("104", "/etc/caddy/Caddyfile")] = (b"old\n", "0644")
-        self.fail = {"is-active --quiet -- caddy.service"}
+        self.failing = {"is-active --quiet -- caddy.service"}
         rc, out = self.main("deploy", "orca")
         self.assertNotEqual(rc, 0)
         self.assertIn("previous files in", out)
@@ -1085,7 +1085,7 @@ class Deploy(DeployBase):
         for i, rc_fail in enumerate((3, 4)):
             self.commit({"deploy/orca/manifest.json": m,
                          "deploy/orca/Caddyfile": f":80{i}\n"})
-            self.fail, self.fail_rc = {"is-active --quiet -- caddy.service"}, rc_fail
+            self.failing, self.failing_rc = {"is-active --quiet -- caddy.service"}, rc_fail
             rc, out = self.main("deploy", "orca")
             self.assertEqual(rc, rc_fail, out)
             self.assertEqual(self.last()["decision"], "executed")
@@ -1269,7 +1269,7 @@ class Drift(DeployBase):
         self.assertEqual(rows["homepage"]["state"], "error")
         self.assertIn("symlink", rows["homepage"]["error"])
         self.links.clear()
-        self.fail_rc, self.fail = 1, {"/opt/homepage/f5.yml"}      # every batch call fails
+        self.failing_rc, self.failing = 1, {"/opt/homepage/f5.yml"}      # every batch call fails
         _, rows = self.rows()
         self.assertEqual(rows["homepage"]["state"], "error")
         self.assertIn("CT 101", rows["homepage"]["error"])
@@ -1708,7 +1708,7 @@ class AppDeploy(DeployBase):
     def test_bad_compose_restores_previous_files(self):
         self.ct[("101", "/opt/homepage/config/services.yaml")] = (b"- old\n", "0644", "1000")
         self.hp_commit()
-        self.fail = {"config -q"}
+        self.failing = {"config -q"}
         rc, out = self.main("app-deploy", "homepage")
         self.assertEqual(rc, 1, out)
         self.assertIn("restored", out)
@@ -1860,7 +1860,7 @@ class AppDeploy(DeployBase):
                                               ["up", "-d"]])
         # a failed build stops before up -d and points at app-rollback
         zd(dockerfile="FROM c\n", compose="services: {a: {}}\n")
-        self.fail = {"build --pull zbieracz"}
+        self.failing = {"build --pull zbieracz"}
         self.calls.clear()
         rc, out = self.main("app-deploy", "zdrowie")
         self.assertEqual(rc, 1, out)
@@ -1888,11 +1888,11 @@ class AppDeploy(DeployBase):
         self.assertEqual(self.main("app-deploy", "zdrowie")[0], 0)
         self.assertEqual(built(), {"zbieracz": first})
         zd("FROM b\n")
-        self.fail = {"build --pull zbieracz"}
+        self.failing = {"build --pull zbieracz"}
         later = NOON + dt.timedelta(minutes=5)   # backups are named by time
         self.assertEqual(self.main("app-deploy", "zdrowie", now=later)[0], 1)
         self.assertEqual(built(), {"zbieracz": first})   # still the old image
-        self.fail = set()
+        self.failing = set()
         third = zd("FROM c\n")
         later += dt.timedelta(minutes=5)
         self.assertEqual(self.main("app-deploy", "zdrowie", now=later)[0], 0)
@@ -2021,23 +2021,23 @@ class AppDeploy(DeployBase):
 
     def test_failed_up_reports_backup(self):
         self.hp_commit()
-        self.fail = {"up -d"}
+        self.failing = {"up -d"}
         rc, out = self.main("app-deploy", "homepage")
         self.assertEqual(rc, 1, out)
         self.assertIn("docker compose up -d", out)
 
     def test_failed_up_with_rc_3_is_executed_not_denied(self):
         self.hp_commit()
-        self.fail, self.fail_rc = {"up -d"}, 3
+        self.failing, self.failing_rc = {"up -d"}, 3
         rc, out = self.main("app-deploy", "homepage")
         self.assertEqual(rc, 3, out)
         self.assertEqual(self.last()["decision"], "executed")
         self.deployed_rollback_rc3()
 
     def deployed_rollback_rc3(self):
-        self.fail = set()
+        self.failing = set()
         self.assertEqual(self.main("app-deploy", "homepage")[0], 0)
-        self.fail, self.fail_rc = {"up -d"}, 3
+        self.failing, self.failing_rc = {"up -d"}, 3
         rc, out = self.main("app-rollback", "homepage")
         self.assertEqual(rc, 3, out)
         self.assertEqual(self.last()["decision"], "executed")
@@ -2167,7 +2167,7 @@ class SelfUpdate(DeployBase):
     def test_failing_tests_install_nothing(self):
         self.old_install()
         self.self_commit()
-        self.fail.add(self.TESTS)
+        self.failing.add(self.TESTS)
         rc, out = self.main("self-update")
         self.assertEqual(rc, 1, out)
         self.assertIn("tests failed", self.last()["msg"])
@@ -2179,7 +2179,7 @@ class SelfUpdate(DeployBase):
     def test_failing_help_rolls_back(self):
         self.put(self.BIN, "#!/usr/bin/python3 -I\nprint('v1')\n", 0o700)  # policy was missing
         self.self_commit()
-        self.fail.add(" help")
+        self.failing.add(" help")
         rc, out = self.main("self-update")
         self.assertEqual(rc, 1, out)
         last = self.last()
