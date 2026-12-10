@@ -5,7 +5,7 @@ description: Previews, resends or repairs the mail reports of odsiew.py - the da
 
 # Procedure: daily report, weekly summary, subscriptions
 
-Unit of work: `raport`, `zestawienie`, `subskrypcje` in `deploy/poczta/odsiew.py` and the page `deploy/poczta/roundcube-plugin/raport_poczty/` (event `mail.report.sent`, carriers in [events.yaml](@/agent/events.yaml)). Module card: [card.md](@/card.md); detail facts: [mail-odsiew](../../../../okf/mail-odsiew.md); host: [CT 101](okf:infra/compute/docker). Commands run as `docker exec poczta-odsiew python /app/odsiew.py …`.
+Unit of work: `raport`, `zestawienie`, `subskrypcje` in `.ai/modules/poczta/kod/odsiew.py` and the page `.ai/modules/poczta/kod/roundcube-plugin/raport_poczty/` (event `mail.report.sent`, carriers in [events.yaml](@/agent/events.yaml)). Module card: [card.md](@/card.md); detail facts: [mail-odsiew](../../../../okf/mail-odsiew.md); host: [CT 101](okf:infra/compute/docker). Commands run as `docker exec poczta-odsiew python /app/odsiew.py …`.
 
 ## When
 - No daily report after 07:00 (`ODSIEW_RAPORT_GODZINA`) or no weekly summary on the summary day (`ODSIEW_PROBKA_DZIEN`), or the tile row „Odsiew” shows ⚠️ failed send. [`docs/poczta.md` „Raport”, „Kafelek”]
@@ -16,10 +16,10 @@ Unit of work: `raport`, `zestawienie`, `subskrypcje` in `deploy/poczta/odsiew.py
 1. Preview without sending: `raport`, `zestawienie`, `subskrypcje`; send now: `raport --wyslij`, `zestawienie --wyslij`. Files: `stan/raport.txt`, `stan/zestawienie.txt`. A failed send retries every 10 min; the summary goes once per ISO week (meta `zestawienie_tydzien`). [`odsiew.py` docstring; `docs/poczta.md`]
 2. No send at all: the webhook file `sekrety/odsiew/ha.webhook` is missing (report only in the file) or the Jev key is missing (no report). Both are owner steps („Dla właściciela” in Linear, value only by `read -rs`); never read or print them. [`docs/poczta.md` „Raport”]
 3. Deadline lines and the 🧾 footer come from read-only carriers of events `paperless.deadline.updated` and `finance.transaction.matched` (mounts `/terminy-stan`, `/finanse-stan`); a file older than 26 h drops its section. A missing section is a producer problem: report the event, do not patch the reader. [events.yaml `consumes`]
-4. Full page: odsiew writes `stan/raport/pelny.json` with every daily report; webmail mounts only `stan/raport`, read-only, and the plugin escapes every value and looks messages up by Message-ID. A page change edits `raport_poczty.php` and restarts `webmail` on deploy. [plugin header; `deploy/poczta/manifest.json`]
+4. Full page: odsiew writes `stan/raport/pelny.json` with every daily report; webmail mounts only `stan/raport`, read-only, and the plugin escapes every value and looks messages up by Message-ID. A page change edits `raport_poczty.php` and restarts `webmail` on deploy. [plugin header; `.ai/modules/poczta/kod/manifest.json`]
 5. New subscription service: one row in `SUBSKRYPCJE` (service, sender regex, subject filter) and an example in test class `Subscriptions`; a multi-product sender also goes into `WIELE`. Rescan: `subskrypcje --skanuj [DNI]` (default 3 years). [`docs/poczta.md` „Subskrypcje”; `odsiew.py:1267,1321`]
 6. Code change: tests, PR, deploy per [DEPLOY.md](@/deploy/DEPLOY.md).
 
 ## Check
-- `python3 deploy/poczta/test_odsiew.py` (classes `Report`, `WeeklySummary`, `Subscriptions`, `FullReport`, `ReportPlugin`).
+- `python3 .ai/modules/poczta/kod/test_odsiew.py` (classes `Report`, `WeeklySummary`, `Subscriptions`, `FullReport`, `ReportPlugin`).
 - The report arrives on the phone; never paste report text (senders, subjects) into Linear or a PR.

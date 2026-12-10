@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Unit tests for wyjazdy.py and its odsiew wiring (HOM-283).
-Run: python3 deploy/poczta/test_noclegi.py
+Run: python3 .ai/modules/poczta/kod/test_noclegi.py
 No network and no real Claude: a fake `claude` script answers and records what it was given."""
 import json
 import os

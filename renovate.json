@@ -9,12 +9,12 @@
   "timezone": "Europe/Warsaw",
   "schedule": ["* 6-13 * * 6"],
   "enabledManagers": ["docker-compose", "dockerfile", "pip_requirements", "custom.regex"],
-  "dockerfile": { "managerFilePatterns": ["/^(?:deploy/ezviz-proxy|\\.ai/modules/ezviz-proxy/kod)/Dockerfile$/", "/^(?:deploy/beets|\\.ai/modules/beets/kod)/Dockerfile$/", "/^(?:deploy/beets|\\.ai/modules/beets/kod)/essentia/Dockerfile$/", "/^(?:deploy/poczta|\\.ai/modules/poczta/kod)/Dockerfile$/", "/^(?:deploy/paperless|\\.ai/modules/paperless/kod)/terminy/Dockerfile$/", "/^(?:deploy/zdrowie|\\.ai/modules/zdrowie/kod)/Dockerfile$/", "/^(?:deploy/pytania|\\.ai/modules/pytania/kod)/Dockerfile$/"] },
+  "dockerfile": { "managerFilePatterns": ["/^(?:deploy/ezviz-proxy|\\.ai/modules/ezviz-proxy/kod)/Dockerfile$/", "/^(?:deploy/beets|\\.ai/modules/beets/kod)/Dockerfile$/", "/^(?:deploy/beets|\\.ai/modules/beets/kod)/essentia/Dockerfile$/", "/^\\.ai/modules/poczta/kod/Dockerfile$/", "/^(?:deploy/paperless|\\.ai/modules/paperless/kod)/terminy/Dockerfile$/", "/^(?:deploy/zdrowie|\\.ai/modules/zdrowie/kod)/Dockerfile$/", "/^(?:deploy/pytania|\\.ai/modules/pytania/kod)/Dockerfile$/"] },
   "customManagers": [
     {
       "description": "Claude Code w obrazach terminy Paperlessa (HOM-215), poczty (przegląd reguł odsiewu, HOM-224) i pytań asystenta głosowego (HOM-315): ARG z komentarzem renovate.",
       "customType": "regex",
-      "managerFilePatterns": ["/^(?:deploy/paperless|\\.ai/modules/paperless/kod)/terminy/Dockerfile$/", "/^(?:deploy/poczta|\\.ai/modules/poczta/kod)/Dockerfile$/", "/^(?:deploy/pytania|\\.ai/modules/pytania/kod)/Dockerfile$/"],
+      "managerFilePatterns": ["/^(?:deploy/paperless|\\.ai/modules/paperless/kod)/terminy/Dockerfile$/", "/^\\.ai/modules/poczta/kod/Dockerfile$/", "/^(?:deploy/pytania|\\.ai/modules/pytania/kod)/Dockerfile$/"],
       "matchStrings": ["# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+ARG \\w+=(?<currentValue>\\S+)"]
     },
     {
@@ -57,7 +57,7 @@
         "deploy/navidrome/docker-compose.yml", ".ai/modules/navidrome/kod/docker-compose.yml",
         "deploy/jellyfin/docker-compose.yml", ".ai/modules/jellyfin/kod/docker-compose.yml",
         "deploy/paperless/docker-compose.yml", ".ai/modules/paperless/kod/docker-compose.yml",
-        "deploy/poczta/docker-compose.yml", ".ai/modules/poczta/kod/docker-compose.yml",
+        ".ai/modules/poczta/kod/docker-compose.yml",
         "deploy/ezviz-proxy/docker-compose.yml", ".ai/modules/ezviz-proxy/kod/docker-compose.yml",
         ".ai/modules/glos/kod/docker-compose.yml",
         "deploy/pytania/docker-compose.yml", ".ai/modules/pytania/kod/docker-compose.yml",
@@ -106,7 +106,7 @@
     {
       "description": "hoststats, konwerter Paperlessa, archiwum poczty, cron Firefly III, zbieracz zdrowia i metryki stosów: tylko wydania poprawkowe Pythona 3.13.",
       "matchPackageNames": ["python"],
-      "matchFileNames": ["deploy/homepage/**", ".ai/modules/homepage/kod/**", "deploy/paperless/**", ".ai/modules/paperless/kod/**", "deploy/poczta/**", ".ai/modules/poczta/kod/**", "deploy/firefly/**", ".ai/modules/firefly/kod/**", "deploy/zdrowie/**", ".ai/modules/zdrowie/kod/**", "deploy/pytania/**", ".ai/modules/pytania/kod/**", "deploy/metryki/**", ".ai/modules/metryki/kod/**"],
+      "matchFileNames": ["deploy/homepage/**", ".ai/modules/homepage/kod/**", "deploy/paperless/**", ".ai/modules/paperless/kod/**", ".ai/modules/poczta/kod/**", "deploy/firefly/**", ".ai/modules/firefly/kod/**", "deploy/zdrowie/**", ".ai/modules/zdrowie/kod/**", "deploy/pytania/**", ".ai/modules/pytania/kod/**", "deploy/metryki/**", ".ai/modules/metryki/kod/**"],
       "allowedVersions": "/^3\\.13\\./"
     },
     {

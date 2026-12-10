@@ -1059,7 +1059,7 @@
      "trigger": "container",
      "schedule": "co 5 min na konto (POCZTA_CO_ILE=300)",
      "host": "CT 101",
-     "source": "deploy/poczta/poczta.py, mbsyncrc",
+     "source": ".ai/modules/poczta/kod/poczta.py, mbsyncrc",
      "steps": [
       {
        "name": "mbsync Pull (bez Remove/Expunge) do Maildir",
@@ -1079,7 +1079,7 @@
      "trigger": "container",
      "schedule": "co 10 min (ODSIEW_CO_ILE=600)",
      "host": "CT 101",
-     "source": "deploy/poczta/odsiew.py, drzewo-regul.txt, jev.py",
+     "source": ".ai/modules/poczta/kod/odsiew.py, drzewo-regul.txt, jev.py",
      "steps": [
       {
        "name": "Etykiety: reguly.json, drzewo regul, potem Jev (OpenRouter)",
@@ -1104,7 +1104,7 @@
      "trigger": "container",
      "schedule": "codziennie po 07:00; tydzień: ODSIEW_PROBKA_DZIEN",
      "host": "CT 101",
-     "source": "deploy/poczta/odsiew.py",
+     "source": ".ai/modules/poczta/kod/odsiew.py",
      "steps": [
       {
        "name": "Webhook do Home Assistant z podsumowaniem",
@@ -1129,7 +1129,7 @@
      "trigger": "manual",
      "schedule": "ręcznie, profil reczne",
      "host": "CT 101",
-     "source": "deploy/poczta/sprzatanie.py",
+     "source": ".ai/modules/poczta/kod/sprzatanie.py",
      "steps": [
       {
        "name": "plan, przenies do Kosza, sprawdz",
@@ -1144,7 +1144,7 @@
      "trigger": "pr",
      "schedule": "po merge; kopia nocą",
      "host": "CT 101",
-     "source": "deploy/poczta/manifest.json, immich-pbs-backup",
+     "source": ".ai/modules/poczta/kod/manifest.json, immich-pbs-backup",
      "steps": [
       {
        "name": "pve-op app-diff i app-deploy poczta (restart odsiew)",
@@ -3294,7 +3294,7 @@
   },
   {
    "kind": "manual-to-automate",
-   "desc": "jev.py w deploy/poczta musi być ręcznie identyczny z scripts/jev/jev.py (tylko test pilnuje).",
+   "desc": "jev.py w .ai/modules/poczta/kod musi być ręcznie identyczny z scripts/jev/jev.py (tylko test pilnuje).",
    "severity": "low",
    "area": "poczta",
    "id": "R34"
@@ -4486,7 +4486,7 @@
    "area": "poczta",
    "kind": "auto",
    "host": "CT 101 (kontener)",
-   "source": "deploy/poczta",
+   "source": ".ai/modules/poczta/kod",
    "when": "co 10 min",
    "every": 10
   },
@@ -4496,7 +4496,7 @@
    "area": "poczta",
    "kind": "auto",
    "host": "CT 101 (kontener)",
-   "source": "deploy/poczta",
+   "source": ".ai/modules/poczta/kod",
    "when": "co 30 min",
    "every": 30
   },

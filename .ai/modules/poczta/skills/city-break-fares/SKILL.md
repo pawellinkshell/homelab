@@ -5,7 +5,7 @@ description: Runs or repairs the weekly city break fare pass loty.py (Travelpayo
 
 # Procedure: city break fares
 
-Unit of work: `deploy/poczta/loty.py` with `deploy/poczta/kierunki.json` (run by the `odsiew` loop on the summary day before the summary; state key `loty`). Module card: [card.md](@/card.md); detail facts: [mail-travel](../../../../okf/mail-travel.md); host: [CT 101](okf:infra/compute/docker).
+Unit of work: `.ai/modules/poczta/kod/loty.py` with `.ai/modules/poczta/kod/kierunki.json` (run by the `odsiew` loop on the summary day before the summary; state key `loty`). Module card: [card.md](@/card.md); detail facts: [mail-travel](../../../../okf/mail-travel.md); host: [CT 101](okf:infra/compute/docker).
 
 ## When
 - `stan/city-break.json` has no fresh candidates after the summary day, or the state shows a 401 or the third failed attempt (meta `loty_proby`). [`docs/city-break.md`]
@@ -19,5 +19,5 @@ Unit of work: `deploy/poczta/loty.py` with `deploy/poczta/kierunki.json` (run by
 5. Only airport codes and months leave home; nothing is ever bought. Code or table change: PR, deploy per [DEPLOY.md](@/deploy/DEPLOY.md) (restarts `odsiew`). Hotels for the candidates: [city-break-hotels](@/skills/city-break-hotels/SKILL.md).
 
 ## Check
-- `python3 deploy/poczta/test_loty.py`, `python3 deploy/poczta/test_wyjazdy.py`.
+- `python3 .ai/modules/poczta/kod/test_loty.py`, `python3 .ai/modules/poczta/kod/test_wyjazdy.py`.
 - `loty.py raz` ends without a token error and `city-break.json` holds up to 6 candidates with `mediany`.

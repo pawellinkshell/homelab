@@ -2,7 +2,7 @@
 
 mbsync pobiera tylko do odczytu prywatne skrzynki (WP, Gmail, Outlook, Hotmail oraz opcjonalnie Gmail 2 i Gmail 3, HOM-139) do Maildir w `/mnt/crucial/poczta/<konto>/`. CT 101, katalog `/opt/poczta`. Webmail (Roundcube nad Dovecotem, tylko do odczytu, wyszukiwanie w treści): http://192.168.51.12:8110 i https://poczta.tail5ef6d5.ts.net.
 
-Pełny opis, wdrożenie i kroki właściciela (hasła aplikacji, zgoda OAuth): [docs/poczta.md](../../docs/poczta.md).
+Pełny opis, wdrożenie i kroki właściciela (hasła aplikacji, zgoda OAuth): [docs/poczta.md](../../../../docs/poczta.md).
 
 | Plik | Rola |
 |---|---|
@@ -18,11 +18,11 @@ Pełny opis, wdrożenie i kroki właściciela (hasła aplikacji, zgoda OAuth): [
 | `mbsyncrc` | konta i kanały, wyłącznie pobieranie |
 | `poczta.py` | pętla synchronizacji, pliki stanu dla kafelka, token i logowanie Microsoft |
 | `odsiew.py` | usługa `odsiew`: etykiety dla nowej poczty (listy właściciela + Jev), raport dzienny i zestawienie tygodniowe przez webhook Home Assistanta, lista subskrypcji z poczty, cotygodniowy przegląd drzewa reguł przez Claude (komentarz w Linear), pełny raport dla webmaila, cotygodniowa próbka i historia ocen; sekrety tylko z `sekrety/odsiew/` |
-| (odsiew, HOM-171) | paragony i rachunki od znanych nadawców (oraz od HOM-108 PDF-y od firm wyglądające na dokument, podkatalog `zalaczniki`) do `/mnt/crucial/dokumenty/consume/poczta` (montowanie do zapisu, tylko ten katalog) i kolejka `stan/dokumenty/dokumenty.json` dla stosu Firefly; w raporcie liczba i lista dokumentów do decyzji z `/opt/firefly/stan` (tylko odczyt, HOM-217); opis: [Finanse: paragony z poczty](../../docs/finanse-dokumenty.md) |
+| (odsiew, HOM-171) | paragony i rachunki od znanych nadawców (oraz od HOM-108 PDF-y od firm wyglądające na dokument, podkatalog `zalaczniki`) do `/mnt/crucial/dokumenty/consume/poczta` (montowanie do zapisu, tylko ten katalog) i kolejka `stan/dokumenty/dokumenty.json` dla stosu Firefly; w raporcie liczba i lista dokumentów do decyzji z `/opt/firefly/stan` (tylko odczyt, HOM-217); opis: [Finanse: paragony z poczty](../../../../docs/finanse-dokumenty.md) |
 | `jev.py` | klient Jev dla odsiewu: kopia `scripts/jev/jev.py` (test pilnuje zgodności), instalowana z manifestu |
 | `claude_koszty.py` | dziennik kosztów Claude (`stan/claude-koszty.jsonl`): kopia `.ai/modules/pytania/kod/claude_koszty.py` (test pilnuje zgodności, HOM-630), instalowana z manifestu |
-| `test_odsiew.py` | testy: `python3 deploy/poczta/test_odsiew.py` |
-| `test_poczta.py` | testy: `python3 deploy/poczta/test_poczta.py` |
-| `test_konfiguruj.py` | testy `konfiguruj.sh` z atrapą `docker`: `python3 deploy/poczta/test_konfiguruj.py` |
+| `test_odsiew.py` | testy: `python3 .ai/modules/poczta/kod/test_odsiew.py` |
+| `test_poczta.py` | testy: `python3 .ai/modules/poczta/kod/test_poczta.py` |
+| `test_konfiguruj.py` | testy `konfiguruj.sh` z atrapą `docker`: `python3 .ai/modules/poczta/kod/test_konfiguruj.py` |
 | `konfiguruj.sh` | konfiguracja dla właściciela (root w CT 101): loginy, hasła, ID Microsoft, logowanie Outlook/Hotmail; w CT 101 `/usr/local/sbin/poczta-konfiguruj`, właściciel root |
 | `.env.example` | wzór `/opt/poczta/.env` (loginy, ID aplikacji Microsoft; bez haseł) |

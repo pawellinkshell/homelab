@@ -17,7 +17,7 @@ service `sprzatanie` (profile `reczne`, never started by `up -d`):
 
 Lists approved by the owner (HOM-173, 2026-11-15), only the sender domains named in the
 approved list (ZATWIERDZONE_A/B; an exact domain, not its subdomains):
-  A  noise: the rule tree (deploy/poczta/drzewo-regul.txt) still labels the message "szum"
+  A  noise: the rule tree (.ai/modules/poczta/kod/drzewo-regul.txt) still labels the message "szum"
   B  dead sources: the domain is not in the tree at all, the message is bulk
      (List-Unsubscribe/List-Id/Precedence) and was never read
 A domain joins only through a new owner approval in Linear and a change of these lists.

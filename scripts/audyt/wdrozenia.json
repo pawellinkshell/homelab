@@ -31,8 +31,8 @@
   {"wzor": ".ai/cezar/services/*/invariants.yaml", "przyklad": ".ai/cezar/services/paperless/invariants.yaml", "docelowo": "A", "powod": "reguły domeny, nic nie uruchamia"},
   {"wzor": ".ai/okf/decisions, policies", "przyklad": ".ai/okf/decisions/review-limit.md", "docelowo": "C", "powod": "Twoje decyzje i reguły pracy"},
   {"wzor": "deploy/<komponent hosta>/**", "przyklad": "deploy/nightly-backup/wait-for-vzdump", "docelowo": "B", "powod": "po zadaniach 1 i 3: smoke i wycofanie"},
-  {"wzor": "deploy/<stos>/docker-compose.yml", "przyklad": "deploy/poczta/docker-compose.yml", "docelowo": "B", "powod": "po zadaniach 1 i 3: smoke i wycofanie"},
-  {"wzor": "deploy/<stos>/** (reszta)", "przyklad": "deploy/poczta/roundcube-plugin", "docelowo": "B", "powod": "bez zmian"},
+  {"wzor": "deploy/<stos>/docker-compose.yml", "przyklad": ".ai/modules/poczta/kod/docker-compose.yml", "docelowo": "B", "powod": "po zadaniach 1 i 3: smoke i wycofanie"},
+  {"wzor": "deploy/<stos>/** (reszta)", "przyklad": ".ai/modules/poczta/kod/roundcube-plugin", "docelowo": "B", "powod": "bez zmian"},
   {"wzor": "docs/**, karty OKF", "przyklad": "docs/dokumenty.md", "docelowo": "A", "powod": "bez zmian"}
  ],
  "diagram": "flowchart LR\n  scal([\"Scalenie PR\"]):::auto --> wdr[\"Wdrożenie<br/>app-deploy albo deploy\"]:::auto\n  wdr --> smoke{\"Smoke\"}:::auto\n  smoke -->|\"zielone\"| ok([\"Zdarzenie: wdrożone\"]):::auto\n  smoke -->|\"❌\"| wyc[\"Wycofanie<br/>do poprzedniej kopii\"]:::auto\n  wyc --> smoke2{\"Smoke po wycofaniu\"}:::auto\n  smoke2 -->|\"zielone\"| zad[\"Zdarzenie: wycofane<br/>i zadanie w Linear\"]:::hybrid\n  smoke2 -->|\"❌\"| ty[\"Prośba do Ciebie\"]:::manual"

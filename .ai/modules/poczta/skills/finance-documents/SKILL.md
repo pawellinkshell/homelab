@@ -5,7 +5,7 @@ description: Adds or repairs a known receipt or bill source in odsiew.py (tuple 
 
 # Procedure: receipt and bill sources
 
-Unit of work: `DOKUMENTY`, `DOK_WERSJA` and the command `dokumenty` in `deploy/poczta/odsiew.py` (events `mail.attachment.saved`, `mail.document.queued`; carriers in [events.yaml](@/agent/events.yaml)). Module card: [card.md](@/card.md); detail facts: [mail-odsiew](../../../../okf/mail-odsiew.md); host: [CT 101](okf:infra/compute/docker). Commands run as `docker exec poczta-odsiew python /app/odsiew.py …`.
+Unit of work: `DOKUMENTY`, `DOK_WERSJA` and the command `dokumenty` in `.ai/modules/poczta/kod/odsiew.py` (events `mail.attachment.saved`, `mail.document.queued`; carriers in [events.yaml](@/agent/events.yaml)). Module card: [card.md](@/card.md); detail facts: [mail-odsiew](../../../../okf/mail-odsiew.md); host: [CT 101](okf:infra/compute/docker). Commands run as `docker exec poczta-odsiew python /app/odsiew.py …`.
 
 ## When
 - A new sender of receipts or bills should be matched to transactions (sources today: bolt, uber, enea, przelewy24, tpay, zec, ikano, curve). [`odsiew.py:1480-1493`]
@@ -19,5 +19,5 @@ Unit of work: `DOKUMENTY`, `DOK_WERSJA` and the command `dokumenty` in `deploy/p
 5. PR, then deploy per [DEPLOY.md](@/deploy/DEPLOY.md) (restarts `odsiew`).
 
 ## Check
-- `python3 deploy/poczta/test_odsiew.py` (class `Documents`).
+- `python3 .ai/modules/poczta/kod/test_odsiew.py` (class `Documents`).
 - After the next pass `dokumenty` lists the new source with a count; the queue file has its rows (check counts, never print amounts or file names into Linear).

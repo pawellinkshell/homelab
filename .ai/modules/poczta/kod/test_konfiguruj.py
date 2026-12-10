@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests for konfiguruj.sh (HOM-123) with a fake `docker`.
-Run: python3 deploy/poczta/test_konfiguruj.py"""
+Run: python3 .ai/modules/poczta/kod/test_konfiguruj.py"""
 import os
 import shutil
 import stat

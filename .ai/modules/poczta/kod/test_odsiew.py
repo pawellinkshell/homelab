@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for odsiew.py (HOM-135). Run: python3 deploy/poczta/test_odsiew.py"""
+"""Unit tests for odsiew.py (HOM-135). Run: python3 .ai/modules/poczta/kod/test_odsiew.py"""
 import csv
 import importlib.util
 import io
@@ -1821,7 +1821,7 @@ class StatusAndSample(Base):
     def test_long_pass_keeps_the_tile_alive(self):
         """A pass of 3 hours (slow Jev): the status file is refreshed inside the pass, so the
         hoststats tile never says the service is down (HOM-141)."""
-        sys.path.insert(0, os.path.join(HERE, "..", "..", ".ai", "modules", "homepage", "kod", "hoststats"))
+        sys.path.insert(0, os.path.join(HERE, "..", "..", "homepage", "kod", "hoststats"))
         import laduj  # hoststats.py i dziedziny/ (HOM-448)
         h = laduj.hoststats({"HOSTSTATS_DB": os.path.join(self.tmp, "h.db")})
         plik = os.path.join(self.o.STAN, "odsiew.json")
@@ -2081,15 +2081,15 @@ class Deployment(unittest.TestCase):
 
     def test_jev_copy_matches_the_source(self):
         with open(os.path.join(HERE, "jev.py"), "rb") as a, \
-                open(os.path.join(HERE, "..", "..", "scripts", "jev", "jev.py"), "rb") as b:
-            self.assertEqual(a.read(), b.read(), "run: cp scripts/jev/jev.py deploy/poczta/jev.py")
+                open(os.path.join(HERE, "..", "..", "..", "..", "scripts", "jev", "jev.py"), "rb") as b:
+            self.assertEqual(a.read(), b.read(), "run: cp scripts/jev/jev.py .ai/modules/poczta/kod/jev.py")
 
     def test_claude_koszty_copy_matches_the_source(self):
         # HOM-630: one cost logger for 3 services; installed and mounted wherever odsiew.py is
         with open(os.path.join(HERE, "claude_koszty.py"), "rb") as a, \
-                open(os.path.join(HERE, "..", "..", ".ai", "modules", "pytania", "kod", "claude_koszty.py"), "rb") as b:
+                open(os.path.join(HERE, "..", "..", "pytania", "kod", "claude_koszty.py"), "rb") as b:
             self.assertEqual(a.read(), b.read(),
-                             "run: cp .ai/modules/pytania/kod/claude_koszty.py deploy/poczta/claude_koszty.py")
+                             "run: cp .ai/modules/pytania/kod/claude_koszty.py .ai/modules/poczta/kod/claude_koszty.py")
         with open(os.path.join(HERE, "manifest.json"), encoding="utf-8") as f:
             pliki = {p["src"]: p for p in json.load(f)["files"]}
         self.assertEqual(pliki["claude_koszty.py"].get("restart"), ["odsiew"])

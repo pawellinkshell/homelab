@@ -4,9 +4,9 @@ Zadanie [HOM-172](https://linear.app/pawel-linkshell-homelab/issue/HOM-172), cz�
 
 | Pole | Wartość |
 |---|---|
-| Kod | [`deploy/poczta/wyjazdy.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/wyjazdy.py) (ocena i sekcja), [`loty.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/loty.py) (ceny lotów); noclegi i przegląd tabeli dojazdów też w `wyjazdy.py`, testy [`test_wyjazdy.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/test_wyjazdy.py), [`test_loty.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/test_loty.py), [`test_noclegi.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/test_noclegi.py) |
-| Tabela dojazdów | [`deploy/poczta/dojazdy.json`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/dojazdy.json), sprawdzona 2026-11-15 |
-| Kierunki | [`deploy/poczta/kierunki.json`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/kierunki.json): 20 miast |
+| Kod | [`.ai/modules/poczta/kod/wyjazdy.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/poczta/kod/wyjazdy.py) (ocena i sekcja), [`loty.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/poczta/kod/loty.py) (ceny lotów); noclegi i przegląd tabeli dojazdów też w `wyjazdy.py`, testy [`test_wyjazdy.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/poczta/kod/test_wyjazdy.py), [`test_loty.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/poczta/kod/test_loty.py), [`test_noclegi.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/poczta/kod/test_noclegi.py) |
+| Tabela dojazdów | [`.ai/modules/poczta/kod/dojazdy.json`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/poczta/kod/dojazdy.json), sprawdzona 2026-11-15 |
+| Kierunki | [`.ai/modules/poczta/kod/kierunki.json`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/poczta/kod/kierunki.json): 20 miast |
 | Gdzie działa | kontener `poczta-odsiew` w CT 101 (ten sam co zestawienie tygodniowe) |
 | Wynik | `/opt/poczta/stan/city-break.json`, sekcja „✈️ City break” w zestawieniu tygodniowym; odpowiedzi Travelpayouts: `/opt/poczta/stan/travelpayouts.json`; kwartalny przegląd dojazdów: `/opt/poczta/stan/dojazdy-przeglad.json` |
 | Tokeny | `/opt/poczta/sekrety/odsiew/travelpayouts` (Travelpayouts, bezpłatne konto partnera); `/opt/poczta/sekrety/odsiew/claude` (subskrypcja Claude, ten sam co przegląd reguł) |
@@ -43,7 +43,7 @@ suma = lot (cena w obie strony × 2)
 - **Bagaż:** jedna walizka kabinowa 10 kg na dwie osoby, w obie strony, 150 zł. Mały plecak jest w cenie biletu.
 - **Transfer na miejscu:** 30 zł za osobę w jedną stronę; dla dalekich lotnisk (Beauvais, Charleroi, Skavsta, Torp, Stansted, Luton, Bergamo, Ciampino) więcej, według tabeli `lotniska_docelowe`.
 
-Dojazd z centrum Wrocławia i powrót dla dwóch osób, 3 noce (`python3 deploy/poczta/wyjazdy.py dojazdy`):
+Dojazd z centrum Wrocławia i powrót dla dwóch osób, 3 noce (`python3 .ai/modules/poczta/kod/wyjazdy.py dojazdy`):
 
 | Lotnisko | Koszt | Sposób |
 |---|---|---|

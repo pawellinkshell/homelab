@@ -114,7 +114,7 @@ class UnitTest(unittest.TestCase):
         # live with a deploy pipeline, smoke and rollback (HOM-581/583/584)
         for p in ("deploy/homepage/config/services.yaml", "deploy/homepage/hoststats/hoststats.py",
                   "deploy/homepage/manifest.json", "deploy/navidrome/README.md",
-                  "deploy/poczta/Dockerfile", "deploy/immich/docker-compose.yml",
+                  ".ai/modules/poczta/kod/Dockerfile", "deploy/immich/docker-compose.yml",
                   "deploy/navidrome/compose.override.yml", "deploy/firefly/.env.example",
                   "deploy/nightly-backup/wait-for-vzdump", "deploy/claude-usage/x", "deploy/smoke/x",
                   "deploy/glances/manifest.json", "scripts/jev/triage.py",
@@ -144,7 +144,7 @@ class UnitTest(unittest.TestCase):
                   "deploy/claude-code/managed-settings.json", "deploy/bramka/manifest.json",
                   "deploy/zapora-agentow/README.md", "renovate.json", ".gitmodules",
                   "docs/CLAUDE.md", "deploy/homepage/CLAUDE.md", "scripts/finanse/CLAUDE.local.md",
-                  "deploy/poczta/.claude/settings.json", "docs/.claude/skills/x/SKILL.md",
+                  ".ai/modules/poczta/kod/.claude/settings.json", "docs/.claude/skills/x/SKILL.md",
                   ".ai/cezar/services/paperless/CLAUDE.md",
                   "docs/../deploy/pve-op/x", "deploy/homepage/../pve-op/pve-op", "/etc/passwd",
                   "deploy//homepage/x", "./scripts/agent/automerge", "docs/./x.md", ".ai/okf/"):
@@ -263,7 +263,7 @@ class UnitTest(unittest.TestCase):
 
     def test_b_ts_config_and_env_go_to_the_owner(self):
         # exposure beyond the LAN is not undone by a rollback
-        for p in ("deploy/poczta/ts-config/serve.json", "deploy/navidrome/ts-config/new.json"):
+        for p in (".ai/modules/poczta/kod/ts-config/serve.json", "deploy/navidrome/ts-config/new.json"):
             for status in ("modified", "added"):
                 self.assertEqual(am.file_reasons([mod(p, status)]),
                                  ["Tailscale config, exposure beyond the LAN (the owner merges): " + p])

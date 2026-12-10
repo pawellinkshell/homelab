@@ -10,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import claude_koszty as k  # noqa: E402
 
-KOPIE = ("deploy/poczta/claude_koszty.py", ".ai/modules/paperless/kod/terminy/claude_koszty.py")
+KOPIE = (".ai/modules/poczta/kod/claude_koszty.py", ".ai/modules/paperless/kod/terminy/claude_koszty.py")
 RES = {"is_error": False, "result": "{}", "total_cost_usd": 0.02,
        "usage": {"input_tokens": 10, "cache_creation_input_tokens": 100,
                  "cache_read_input_tokens": 9999, "output_tokens": 5},

@@ -119,7 +119,7 @@ Pliki i instalacja: [`deploy/unattended-upgrades`](https://github.com/pawellinks
 
 | Ustawienie | Wartość |
 |---|---|
-| Zakres | Pliki compose w `deploy/` (menedżer `docker-compose`); dla obrazów budowanych lokalnie także `Dockerfile` (`dockerfile`: `.ai/modules/ezviz-proxy/kod`, `.ai/modules/beets/kod`, `.ai/modules/beets/kod/essentia`, `deploy/poczta`, `.ai/modules/paperless/kod/terminy`, `.ai/modules/pytania/kod`, w nich też wersja Claude Code przez menedżer `custom.regex`) i `requirements*.txt` (`pip_requirements`: pyezvizapi, essentia-tensorflow, shazamio) |
+| Zakres | Pliki compose w `deploy/` (menedżer `docker-compose`); dla obrazów budowanych lokalnie także `Dockerfile` (`dockerfile`: `.ai/modules/ezviz-proxy/kod`, `.ai/modules/beets/kod`, `.ai/modules/beets/kod/essentia`, `.ai/modules/poczta/kod`, `.ai/modules/paperless/kod/terminy`, `.ai/modules/pytania/kod`, w nich też wersja Claude Code przez menedżer `custom.regex`) i `requirements*.txt` (`pip_requirements`: pyezvizapi, essentia-tensorflow, shazamio) |
 | Harmonogram | Sobota 06:00–13:59 (od HOM-213 dłużej, żeby po każdym merge'u zdążyć z rebase'em następnych). PR-y stosów z etykietą `automerge` powstają 06:00–08:59, żeby Jev zdążył przeczytać informacje o wydaniu ([HOM-302](https://linear.app/pawel-linkshell-homelab/issue/HOM-302)) |
 | Przypinanie | Tag + `@sha256`. Obrazy bez skrótu (Homepage, Immich Power Tools, Python) dostaną go w pierwszym PR „Pin dependencies” |
 | Grupy | Immich (serwer + ML, zawsze ta sama wersja), Vaultwarden (z Tailscale), proxy wizjera EZVIZ (obraz bazowy + pyezvizapi), Firefly III (z Data Importerem; tagi `version-X.Y.Z`) |

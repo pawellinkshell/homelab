@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for loty.py (HOM-282). Run: python3 deploy/poczta/test_loty.py
+"""Unit tests for loty.py (HOM-282). Run: python3 .ai/modules/poczta/kod/test_loty.py
 No network: requests go to a fake that answers in the Travelpayouts v3 format."""
 import datetime
 import json

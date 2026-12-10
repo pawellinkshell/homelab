@@ -2,9 +2,9 @@
 type: Module
 description: Read-only local archive of private mailboxes: mbsync, accounts, webmail, deploy; triage, city break and cleanup in narrower cards.
 domain: papers-and-money
-code_refs: [deploy/poczta/docker-compose.yml, deploy/poczta/Dockerfile, deploy/poczta/.env.example, deploy/poczta/manifest.json, deploy/poczta/README.md, deploy/poczta/poczta.py, deploy/poczta/mbsyncrc, deploy/poczta/konfiguruj.sh, deploy/poczta/webmail-haslo, deploy/poczta/dovecot.conf, deploy/poczta/roundcube.php, deploy/poczta/roundcube-plugin/wszystkie_foldery/**, deploy/poczta/nginx.conf, deploy/poczta/ts-config/**, deploy/poczta/test_poczta.py, deploy/poczta/test_konfiguruj.py, docs/poczta.md]
-docs: [docs/poczta.md, deploy/poczta/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T19:30:00Z}
+code_refs: [.ai/modules/poczta/kod/docker-compose.yml, .ai/modules/poczta/kod/Dockerfile, .ai/modules/poczta/kod/.env.example, .ai/modules/poczta/kod/manifest.json, .ai/modules/poczta/kod/README.md, .ai/modules/poczta/kod/poczta.py, .ai/modules/poczta/kod/mbsyncrc, .ai/modules/poczta/kod/konfiguruj.sh, .ai/modules/poczta/kod/webmail-haslo, .ai/modules/poczta/kod/dovecot.conf, .ai/modules/poczta/kod/roundcube.php, .ai/modules/poczta/kod/roundcube-plugin/wszystkie_foldery/**, .ai/modules/poczta/kod/nginx.conf, .ai/modules/poczta/kod/ts-config/**, .ai/modules/poczta/kod/test_poczta.py, .ai/modules/poczta/kod/test_konfiguruj.py, docs/poczta.md]
+docs: [docs/poczta.md, .ai/modules/poczta/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-10T18:20:06Z}
 stale_after: "2027-02-11"
 ---
 # Mail: private mailbox archive, webmail, triage
@@ -23,10 +23,10 @@ Narrower cards: [mail-odsiew](mail-odsiew.md) (triage, reports, summaries, subsc
 - Backup: `/mnt/crucial/poczta` nightly to PBS `host/mail-auto` (daily 14, weekly 8, monthly 12; HOM-26).
 
 ## Do
-1. Tests: `python3 deploy/poczta/test_odsiew.py` (also checks the shipped rule tree), `test_poczta.py`, `test_konfiguruj.py`, `test_wyjazdy.py`, `test_loty.py`, `test_noclegi.py` (fake `claude` binary), `test_sprzatanie.py`.
+1. Tests: `python3 .ai/modules/poczta/kod/test_odsiew.py` (also checks the shipped rule tree), `test_poczta.py`, `test_konfiguruj.py`, `test_wyjazdy.py`, `test_loty.py`, `test_noclegi.py` (fake `claude` binary), `test_sprzatanie.py`.
 2. New account in one PR: `mbsyncrc` block, `ACCOUNTS` in `poczta.py`, login in `.env.example`, `MAIL_ACCOUNTS` in `hoststats.py` + Homepage tile row, `namespace` in `dovecot.conf`, docs.
 3. Deploy after merge: `ssh pve-op app-diff poczta`, `ssh pve-op app-deploy poczta` (restarts `odsiew`; create `sekrety/odsiew`, `stan/raport`, `stan/dokumenty`, `/mnt/crucial/dokumenty/consume/poczta` and `jev.py` first, else Docker makes them root dirs).
-4. `deploy/poczta/jev.py` must stay identical to `scripts/jev/jev.py` (a test checks).
+4. `.ai/modules/poczta/kod/jev.py` must stay identical to `scripts/jev/jev.py` (a test checks).
 
 ## Don't
 - Never add a sender to szum/paragon/praca without the safety exceptions passing.

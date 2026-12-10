@@ -475,7 +475,7 @@ def odpowiedz_dojazdow(tekst, dane):
 
 
 def komentarz_dojazdow(kw, zmiany, model):
-    lines = [f"Kwartalny przegląd tabeli dojazdów `deploy/poczta/dojazdy.json`, {kw} "
+    lines = [f"Kwartalny przegląd tabeli dojazdów `.ai/modules/poczta/kod/dojazdy.json`, {kw} "
              f"(HOM-283, model `{model}`)."]
     if not zmiany:
         return "\n".join(lines + ["", "Brak propozycji: tabela wygląda na aktualną."])

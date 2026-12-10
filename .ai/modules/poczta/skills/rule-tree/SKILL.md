@@ -5,7 +5,7 @@ description: Adds or changes a sender rule in the mail triage rule tree drzewo-r
 
 # Procedure: rule tree
 
-Unit of work: `deploy/poczta/drzewo-regul.txt` (read by `odsiew.py` before Jev; syntax in its header). Module card: [card.md](@/card.md); detail facts: [mail-odsiew](../../../../okf/mail-odsiew.md); host: [CT 101](okf:infra/compute/docker). Container commands run in CT 101 as `docker exec poczta-odsiew python /app/odsiew.py …`.
+Unit of work: `.ai/modules/poczta/kod/drzewo-regul.txt` (read by `odsiew.py` before Jev; syntax in its header). Module card: [card.md](@/card.md); detail facts: [mail-odsiew](../../../../okf/mail-odsiew.md); host: [CT 101](okf:infra/compute/docker). Container commands run in CT 101 as `docker exec poczta-odsiew python /app/odsiew.py …`.
 
 ## When
 - The weekly rule review comment (HOM-203) or the 🆕 section of the weekly summary names a domain for the tree. [`docs/poczta.md` „Przegląd reguł”, „Zestawienie tygodniowe”]
@@ -19,5 +19,5 @@ Unit of work: `deploy/poczta/drzewo-regul.txt` (read by `odsiew.py` before Jev; 
 5. Never put sender addresses of people or message text into Linear or the PR; name domains and counts only ([invariants.yaml](@/agent/invariants.yaml)).
 
 ## Check
-- `python3 deploy/poczta/test_odsiew.py` (class `Tree` parses the shipped file and enforces the safety exceptions).
+- `python3 .ai/modules/poczta/kod/test_odsiew.py` (class `Tree` parses the shipped file and enforces the safety exceptions).
 - After `ponow` and the next pass: the tile row „Odsiew” has no tree error; `odsiew.py raport` prints the expected label counts.

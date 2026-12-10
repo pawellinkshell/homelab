@@ -5,7 +5,7 @@ description: Runs or tunes the mail PDF export of odsiew.py (command zalaczniki)
 
 # Procedure: mail PDF attachments
 
-Unit of work: `zalaczniki` in `deploy/poczta/odsiew.py` (constants `ZAL_*`, table `zalaczniki`; event `mail.attachment.saved`, carrier in [events.yaml](@/agent/events.yaml)). Module card: [card.md](@/card.md); detail facts: [mail-odsiew](../../../../okf/mail-odsiew.md); host: [CT 101](okf:infra/compute/docker). Commands run as `docker exec poczta-odsiew python /app/odsiew.py …`.
+Unit of work: `zalaczniki` in `.ai/modules/poczta/kod/odsiew.py` (constants `ZAL_*`, table `zalaczniki`; event `mail.attachment.saved`, carrier in [events.yaml](@/agent/events.yaml)). Module card: [card.md](@/card.md); detail facts: [mail-odsiew](../../../../okf/mail-odsiew.md); host: [CT 101](okf:infra/compute/docker). Commands run as `docker exec poczta-odsiew python /app/odsiew.py …`.
 
 ## When
 - The owner wants older archive PDFs imported, or a document PDF from mail is missing, or noise PDFs arrive.
@@ -20,5 +20,5 @@ Unit of work: `zalaczniki` in `deploy/poczta/odsiew.py` (constants `ZAL_*`, tabl
 6. Pause: `ODSIEW_ZALACZNIKI=0` in `/opt/poczta/.env` (owner, never read `.env`), then `docker compose up -d odsiew`. [`docs/poczta.md`]
 
 ## Check
-- `python3 deploy/poczta/test_odsiew.py` (class `Attachments`) after a code change; deploy per [DEPLOY.md](@/deploy/DEPLOY.md).
+- `python3 .ai/modules/poczta/kod/test_odsiew.py` (class `Attachments`) after a code change; deploy per [DEPLOY.md](@/deploy/DEPLOY.md).
 - `zalaczniki` counts grow by about N a day during a backfill; report counts per sender domain only, never file names of people's mail.
