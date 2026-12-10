@@ -22,7 +22,7 @@ from . import engine, tryb
 from .model import Action, Stage
 
 SNAPSHOT = "state.json"
-SHOWN = (Stage.INTAKE, Stage.CI, Stage.CHECKS, Stage.REVIEW_CLAUDE, Stage.REVIEW_B, Stage.EVAL)
+SHOWN = (Stage.INTAKE, Stage.CI, Stage.CHECKS, Stage.EVAL, Stage.REVIEW_CLAUDE, Stage.REVIEW_B)
 NOT_NEEDED = "nie_dotyczy"  # the eval without model-prompt paths, review B outside class B
 
 

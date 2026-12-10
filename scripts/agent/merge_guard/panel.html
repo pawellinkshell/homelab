@@ -267,8 +267,8 @@
     <div class="scroll" id="table">
       <table>
         <thead><tr><th>PR</th><th class="step w1">Wejście</th>
-          <th class="step w2">CI i run_checks</th><th class="step w2">Recenzenci</th>
-          <th class="step w1">Ewaluacja</th><th>Rundy</th><th>Następny krok</th></tr></thead>
+          <th class="step w2">CI i run_checks</th><th class="step w1">Ewaluacja</th>
+          <th class="step w2">Recenzenci</th><th>Rundy</th><th>Następny krok</th></tr></thead>
         <tbody id="prs"></tbody>
       </table>
     </div>
@@ -313,8 +313,8 @@
     <details id="history"><summary>Czasy etapów scalonych PR-ów (≈, z dziennika decyzji)</summary>
       <div class="scroll"><table>
         <thead><tr><th>PR</th><th>Scalono</th><th class="num">Całość</th><th class="num">Wejście</th>
-          <th class="num">CI</th><th class="num">run_checks</th><th class="num">Claude</th>
-          <th class="num">Recenzja B</th><th class="num">Ewaluacja</th><th class="num">Scalenie</th></tr></thead>
+          <th class="num">CI</th><th class="num">run_checks</th><th class="num">Ewaluacja</th>
+          <th class="num">Claude</th><th class="num">Recenzja B</th><th class="num">Scalenie</th></tr></thead>
         <tbody id="history-rows"></tbody></table></div></details>
   </section>
 
@@ -366,8 +366,8 @@ const ACTIONS = {
 const STEPS = [
   ["Wejście", [["wejscie", ""]]],
   ["CI i run_checks", [["ci", "CI"], ["run_checks", "run_checks"]]],
-  ["Recenzenci", [["recenzja_claude", "Claude"], ["recenzja_b", "B"]]],
-  ["Ewaluacja", [["ewaluacja", ""]]]
+  ["Ewaluacja", [["ewaluacja", ""]]],
+  ["Recenzenci", [["recenzja_claude", "Claude"], ["recenzja_b", "B"]]]
 ];
 // HOM-852: one upcoming action per live PR (web.py `upcoming`); [label, badge colour]
 const KINDS = {
@@ -935,7 +935,7 @@ function matrixView(m) {
 function historyRows() {
   const list = data.historia || [];
   if (!changed("historia", list)) return;
-  const stages = ["wejscie", "ci", "run_checks", "recenzja_claude", "recenzja_b", "ewaluacja", "scalenie"];
+  const stages = ["wejscie", "ci", "run_checks", "ewaluacja", "recenzja_claude", "recenzja_b", "scalenie"];
   $("history-rows").replaceChildren(...list.map(h => el("tr", "", cell("#" + h.pr + " · " + (h.klasa || "?")),
     cell(h.merged_at ? when(h.merged_at) : "–"),
     ...(h.w_dzienniku ? [el("td", "num", "≈ " + ago(h.calosc_s)),

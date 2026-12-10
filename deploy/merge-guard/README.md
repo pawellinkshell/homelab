@@ -18,7 +18,7 @@ Kod: [`scripts/agent/merge_guard/`](../../scripts/agent/merge_guard/), jednostki
 ## Przepływ
 
 ```
-wejscie -> [ci | run_checks] -> [recenzja_claude | recenzja_b**] -> ewaluacja* -> scalenie -> wdrozenie**
+wejscie -> [ci | run_checks] -> ewaluacja* -> [recenzja_claude | recenzja_b**] -> scalenie -> wdrozenie**
 ```
 
 \* tylko PR ze ścieżkami typu `model-prompt`; \*\* tylko klasa B.
@@ -39,7 +39,9 @@ wejscie -> [ci | run_checks] -> [recenzja_claude | recenzja_b**] -> ewaluacja* -
   poza `.ai/`) nie ma kroku recenzji: po CI i `run_checks` idzie prosto do scalenia, a panel i
   checklista pokazują obie recenzje jako „nie dotyczy” (decyzja D5, HOM-882). Gdy reguły nie da się
   odczytać, PR jest recenzowany.
-* Ewaluacja rusza dopiero po PASS wymaganych recenzji, nigdy obok nich.
+* Ewaluacja rusza po PASS CI i `run_checks`, przed recenzjami, które czytają jej wynik dla tej
+  głowy (HOM-1206). Obok trwającej ewaluacji nie rusza żadna recenzja; recenzja, która dla tej
+  głowy już trwa albo ma FAIL, idzie przed ewaluacją.
 * Nowy SHA: wyniki poprzedniego SHA przestają się liczyć. Licznik spalonych rund zostaje.
 * PR-y Renovate (HOM-1185) idą krótszą drogą: bramy wejściowe → CI → scalenie, bez recenzji
   modelu, bez ewaluacji i bez `Closes HOM-xx`. CI to „Sprawdzenia PR” razem ze statusami głowy:
@@ -65,9 +67,9 @@ Co robi efektor (`executor.py`) na każdym etapie:
 | Etap | Akcja |
 |---|---|
 | `run_checks` | `scripts/agent/etap2 <PR>` w tle (jeden wynik na SHA) |
+| `ewaluacja` | `ewaluacja_pr.zapewnij`; stan czytany w każdym przebiegu |
 | `recenzja_claude` | `pr-review <PR> --no-wait` bez ewaluacji, potem `pr-review --result` w tle |
 | `recenzja_b` (klasa B) | w tym samym przebiegu: `pr-review <PR> --no-wait --drugi` (Orca `pr-review-b`), potem `--result` |
-| `ewaluacja` | `ewaluacja_pr.zapewnij`; stan czytany w każdym przebiegu |
 | `scalenie` A/B | najpierw status `success`, zaraz po jego zapisie, w tym samym przebiegu, `scripts/agent/automerge <PR>` z `MERGE_GUARD_EXECUTOR=1` (te same bramy, squash przypięty do SHA); gdy zapis statusu się nie uda, w następnym przebiegu |
 | `scalenie` C | status `success` „czeka na scalenie przez właściciela” i w checkliście „Dla właściciela”; nigdy automerge |
 
