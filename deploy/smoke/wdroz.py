@@ -21,7 +21,10 @@ and smoke again, and the exit code is 1. Exit 0: deployed (or nothing to do) and
 no ❌. Exit 1 = smoke ❌ (rolled back, or the stack was broken before). Exit 6 (only with --renovate):
 app-diff lists a file besides docker-compose.yml, nothing was deployed. Any other app-deploy
 failure (denied, busy, fetch failed, files restored by pve-op) is not a smoke result: its pve-op
-code passes through, and a pve-op code of 1 becomes DEPLOY_FAILED (5). Stacks without smoke
+code passes through, and a pve-op code of 1 becomes DEPLOY_FAILED (5). An app-deploy, deploy or
+rollback SSH call with no answer in its limit leaves the host in an unknown state (HOM-1265):
+UNKNOWN_STATE is printed and the exit code is 1 (renowacja holds the stack). A smoke pass still
+running after PASS_MAX is a ❌. Stacks without smoke
 checks only get a warning. The agent runs this instead of a bare
 app-deploy (CLAUDE.md: class B → deploy and verify).
 
@@ -43,6 +46,7 @@ import re
 import shlex
 import subprocess
 import sys
+import threading
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I skips it (HOM-304)
@@ -56,7 +60,7 @@ DEPLOY_FAILED = 5
 MANUAL_FILES = 6  # not a pve-op exit (1-4), not DEPLOY_FAILED; --renovate: app-diff lists files besides docker-compose.yml, nothing deployed (HOM-1192)
 WAIT = 30
 # app-deploy and app-rollback: pve-op compose_up = build (900 s) + up -d (600 s) + state check (60 s),
-# with margin; shortcut: restarts (600 s each) are not counted, HOM-1265
+# with margin; shortcut: restarts (600 s each) are not counted until pve-op limits them, HOM-1448
 SSH_TIMEOUT = 1800
 HERE = os.path.dirname(os.path.abspath(__file__))
 DOCKER_TIMEOUT = 180
@@ -65,9 +69,10 @@ DOCKER_TIMEOUT = 180
 # and AFTER_DEPLOY left: a smoke pass, the rollback (ROLLBACK_RESERVE) and a smoke pass after it.
 BUDGET = 5100
 ROLLBACK_RESERVE = SSH_TIMEOUT
-# shortcut: one run_checks pass is not cut (HOM-1265); 600 s covers smoke + e2e (BUDGET 150) + docker ps and
-# probe (DOCKER_TIMEOUT 180 each); raise it with those timeouts
+# hard limit of one run_checks pass (run_pass, HOM-1265): smoke + e2e (BUDGET 150) + docker ps and
+# probe (DOCKER_TIMEOUT 180 each) fit in it; raise it with those timeouts
 PASS_MAX = 600
+UNKNOWN_STATE = "stan nieznany po limicie SSH"  # renowacja.py has the same marker
 AFTER_DEPLOY = PASS_MAX + ROLLBACK_RESERVE + PASS_MAX
 _deadline = time.monotonic() + BUDGET
 # stack: (container, probe file next to this script, check label)
@@ -79,7 +84,8 @@ NO_SMOKE = {}
 
 
 def pve_op(op, stack):
-    """Run one lane-1 op; echo its output; return (rc, stdout + stderr). rc 124 = no answer."""
+    """Run one lane-1 op; echo its output; return (rc, stdout + stderr). rc 124 = no answer; for
+    an op that changes the host the output then carries UNKNOWN_STATE."""
     reserve = PASS_MAX if op.endswith("rollback") else AFTER_DEPLOY
     timeout = min(SSH_TIMEOUT, int(_deadline - time.monotonic() - reserve))
     if timeout <= 0 or (op in ("app-deploy", "deploy") and timeout < SSH_TIMEOUT):  # a cut deploy = unknown state
@@ -90,9 +96,12 @@ def pve_op(op, stack):
         r = subprocess.run(["ssh", "pve-op", op, stack], capture_output=True, text=True,
                            timeout=timeout)
     except subprocess.TimeoutExpired:
-        print(f"wdroz: {op} {stack} bez odpowiedzi po {timeout} s; stan nieznany: "
-              f"sprawdź `ssh pve-op recent 5` i `ssh pve-op app-diff {stack}`", file=sys.stderr)
-        return 124, ""
+        changes = not op.endswith("diff")
+        msg = (f"wdroz: {op} {stack} bez odpowiedzi po {timeout} s; "
+               f"{UNKNOWN_STATE if changes else 'nic nie zmieniono'}: "
+               f"sprawdź `ssh pve-op recent 5` i `ssh pve-op app-diff {stack}`")
+        print(msg, file=sys.stderr)
+        return 124, msg if changes else ""
     out = (r.stdout or "") + (r.stderr or "")
     print(out.rstrip(), flush=True)
     return r.returncode, out
@@ -183,6 +192,28 @@ def run_checks(stack):
     return results
 
 
+def run_pass(stack):
+    """run_checks cut after PASS_MAX (HOM-1265): (results, cut). A hung pass is a ❌."""
+    box = []
+
+    def work():
+        try:
+            box.append((run_checks(stack), None))
+        except BaseException as e:  # noqa: BLE001 - raised again in the caller
+            box.append((None, e))
+    # shortcut: the cut thread is not killed (it dies with the process); a process per pass if it
+    # ever disturbs the pass after the rollback
+    t = threading.Thread(target=work, daemon=True)
+    t.start()
+    t.join(PASS_MAX)
+    if t.is_alive():
+        return [result(stack, "przebieg testów", "FAIL", f"nie skończył się w {PASS_MAX} s")], True
+    results, error = box[0]
+    if error:
+        raise error
+    return results, False
+
+
 def check(stack, attempts=ATTEMPTS, wait=WAIT, reserve=ROLLBACK_RESERVE + PASS_MAX):
     """Smoke the stack until it has no FAIL; return the last results. No retry starts that would
     end within `reserve` of the deadline (after a deploy: the rollback and its smoke pass)."""
@@ -191,10 +222,10 @@ def check(stack, attempts=ATTEMPTS, wait=WAIT, reserve=ROLLBACK_RESERVE + PASS_M
         if i:
             time.sleep(wait)
         t0 = time.monotonic()
-        results = run_checks(stack)
+        results, cut = run_pass(stack)
         last = max(time.monotonic() - t0, PASS_MAX)  # the next pass may take its worst case
         i += 1
-        if not failed(results):
+        if cut or not failed(results):  # no second pass beside a hung one
             break
         if i >= attempts + (STARTING_EXTRA if only_starting(results) else 0):
             break
@@ -223,6 +254,8 @@ def rollback(stack, why, ev):
     rc, out = pve_op(op, stack)
     if rc != 0:
         ev["wycofano"] = False
+        if UNKNOWN_STATE in out:
+            return 1
         hint = ("pve-op nie zna jeszcze deploy-rollback (HOM-581, klasa C): poprzednie pliki "
                 "podaje `deploy`" if op == "deploy-rollback" and "unknown operation" in out
                 else "kopie poprzednich plików podaje " + ("deploy" if op == "deploy-rollback"
@@ -312,6 +345,9 @@ def deploy(stack, ev, renovate=False):
     if not comp or installed:
         rc, out = pve_op(op, stack)
         ev["sha"] = sha_of(out) or ev.get("sha")
+        if UNKNOWN_STATE in out:  # HOM-1265: it may still be running; no rollback, no retry
+            ev.update(etap=op, powod=f"{op}: {UNKNOWN_STATE}")
+            return 1
         if rc != 0:
             if "files installed, then" in out:
                 ev["wdrozono"] = True

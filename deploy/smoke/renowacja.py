@@ -40,6 +40,8 @@ One pass:
      the issue is missing;
    - wdroz.py killed at WDROZ_TIMEOUT (HOM-1241, a safety net: its own budget ends earlier) →
      state unknown, handled as a smoke ❌ without a rollback claim: hold + owner issue;
+     the same for wdroz.py exit 1 with UNKNOWN_STATE (deploy or rollback SSH call with no
+     answer in its limit, HOM-1265);
    - wdroz.py exit other than 0/1/6 (pve-op busy, denied, silent, fetch failed: not a smoke
      result) → the stack stays pending; after MAX_TRIES such passes a PR comment and a Linear
      issue for the agent (no hold, no owner label), and the stack leaves the queue.
@@ -141,6 +143,7 @@ ROLLED = "→ wycofuję"                    # wdroz.py started app-rollback or d
 ROLLBACK_FAILED = "rollback nie zadziałał"  # ... and it failed (app- or deploy-, HOM-582): the
                                             # host runs the new files
 KILLED = f"renowacja: wdroz.py przerwany po {WDROZ_TIMEOUT} s, stan nieznany"  # HOM-1241
+UNKNOWN_STATE = "stan nieznany po limicie SSH"  # HOM-1265: wdroz.py has the same marker
 OUT_LIMIT = 3500
 JEV_CONTEXT = "jev/informacje-o-wydaniu"  # commit status Renovate's automerge waits for
 AUTOMERGE_LABEL = "automerge"             # renovate.json adds it to the automerge rule
@@ -320,7 +323,9 @@ def linear_issue(title, description, ask=None, labels=None, key=None):
     i = linear("""mutation($i: IssueCreateInput!) { issueCreate(input: $i) {
         issue { id identifier url } } }""", {"i": {
         "teamId": t["id"], "title": title, "description": description, "labelIds": ids}})
-    i = i["issueCreate"]["issue"]
+    i = (i.get("issueCreate") or {}).get("issue")
+    if not i:  # HOM-1260: no GraphQL error, no issue: the callers' „Linear down” path
+        raise Fail("Linear: issueCreate bez zgłoszenia")
     if ask:
         linear_comment(i["id"], ask)
     return i["identifier"], i["url"]
@@ -495,7 +500,7 @@ def block(out):
 
 def rollback_state(out):
     """'ok' (the rollback restored the old files), 'failed' (the host runs the new ones), None."""
-    if KILLED in out:  # a rollback cut short proves nothing
+    if KILLED in out or UNKNOWN_STATE in out:  # a rollback cut short proves nothing
         return None
     if ROLLBACK_FAILED in out:
         return "failed"
@@ -521,6 +526,9 @@ def fail_report(stack, entry, out, head, dry):
     prs = ", ".join(f"#{n}" for n in entry["prs"]) or "(bez numeru PR)"
     state = rollback_state(out)
     rolled = state == "ok"
+    unknown = KILLED in out or UNKNOWN_STATE in out
+    cut = (f"`wdroz.py` przerwany po {WDROZ_TIMEOUT} s" if KILLED in out
+           else "`pve-op` nie odpowiedział w limicie SSH")
     try:
         revert = revert_pr(stack, entry, head, dry) if rolled else None
     except Fail as e:
@@ -531,17 +539,17 @@ def fail_report(stack, entry, out, head, dry):
             f"nie przeszedł testu działania"
     desc = (f"Automat `renowacja` (HOM-213, HOM-582) wdrożył "
             f"{'scalenia' if entry.get('inne') else 'aktualizacje Renovate'} {prs} `{stack}`. "
-            + (f"`wdroz.py` przerwany po {WDROZ_TIMEOUT} s: stan nieznany, sprawdź "
-               f"`ssh pve-op recent 10`. " if KILLED in out else "Test działania miał ❌. ")
+            + (f"{cut}: stan nieznany, sprawdź `ssh pve-op recent 10`. " if unknown
+               else "Test działania miał ❌. ")
             + (f"`{rollback_op(stack)}` przywrócił poprzednie pliki {host_of(stack)}. "
                if rolled else
                f"`{rollback_op(stack)}` się nie udał: {host_of(stack)} działa nowa wersja. "
-               if state == "failed" else "" if KILLED in out else
+               if state == "failed" else "" if unknown else
                "Wycofania nie było (nic nowego nie wdrożono albo stos był zepsuty wcześniej). ")
             + (f"PR cofający wersję w repo: {revert}. " if revert else
                f"PR cofającego nie ma: `main` zgadza się z tym, co działa {host_of(stack)}. "
                if state == "failed" else
-               "PR cofającego nie ma: stan po przerwaniu jest nieznany. " if KILLED in out else
+               "PR cofającego nie ma: stan po przerwaniu jest nieznany. " if unknown else
                "PR cofającego nie ma (kilka commitów albo pliki zmieniły się później). ")
             + f"Kolejne scalenia `{stack}` czekają z wdrożeniem, aż to zadanie będzie zamknięte."
             + "\n\n+++ Agent notes\n\n```\n" + out[-OUT_LIMIT:] + "\n```\n\n+++")
@@ -559,7 +567,7 @@ def fail_report(stack, entry, out, head, dry):
            + (f" i została wycofana {host_of(stack)}.\n\n" if rolled else
               f"; wycofanie się nie udało, więc {host_of(stack)} działa nowa wersja (może nie "
               f"działać poprawnie).\n\n" if state == "failed" else
-              "; `wdroz.py` przerwano po limicie czasu, stan stosu jest nieznany.\n\n" if KILLED in out else
+              f"; {cut}, stan stosu jest nieznany.\n\n" if unknown else
               "; nic nie wycofano (stos mógł być zepsuty już wcześniej).\n\n")
            + f"**Po co:** żeby `main` zgadzał się z tym, co działa, a automat znów wdrażał "
            f"aktualizacje `{stack}`.\n\n**Kroki:**\n\n{steps}\n"
