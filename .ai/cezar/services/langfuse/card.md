@@ -1,11 +1,11 @@
 ---
 type: Module
-description: Langfuse in CT 110 (deploy/langfuse) as a service agent; facts live in card langfuse, this card holds the agent's rules.
+description: Langfuse in CT 110 (.ai/modules/langfuse/kod) as a service agent; facts live in card langfuse, this card holds the agent's rules.
 service: langfuse
 domain: agent-factory
-code_refs: [deploy/langfuse/**, .ai/cezar/services/langfuse/events.yaml, .ai/cezar/services/langfuse/invariants.yaml, .ai/cezar/services/langfuse/agent.yaml]
-docs: [deploy/langfuse/README.md, docs/langfuse.md]
-generated: {by: claude-code/homelab, at: 2026-12-09T22:00:00Z}
+code_refs: [.ai/modules/langfuse/kod/**, .ai/cezar/services/langfuse/events.yaml, .ai/cezar/services/langfuse/invariants.yaml, .ai/cezar/services/langfuse/agent.yaml]
+docs: [.ai/modules/langfuse/kod/README.md, docs/langfuse.md]
+generated: {by: claude-code/homelab, at: 2026-12-10T04:00:00Z}
 stale_after: "2027-02-21"
 ---
 # Langfuse (service card)
@@ -14,7 +14,7 @@ Module (tier 2, domain foundations): [modules/langfuse](../../../modules/langfus
 Context „Wykonanie” (`execution`) of domain agent-factory: traces of agent work. Facts (stack, importer, disk, keys) stay in card [langfuse](../../../okf/langfuse.md); this card does not copy them. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 
 ## Facts
-- Owner decision 2026-12-05 (HOM-1049): the agent exists so that class B PRs in `deploy/langfuse/**` pass merge-guard check K3.
+- Owner decision 2026-12-05 (HOM-1049): the agent exists so that class B PRs in the stack code (then `.ai/modules/langfuse/kod/**`, since HOM-1382 `kod/` of the module) pass merge-guard check K3.
 - CT 110 `/opt/langfuse`, only `192.168.51.27:3000` and the Beszel agent port published (invariant `lan-only-on-ct110`).
 
 ## Do
