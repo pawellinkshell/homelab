@@ -17,7 +17,7 @@ documented:
     enforced_by: compose ${GO2RTC_WEB_PASSWORD:?}; go2rtc.yaml api username and password
   - id: rtsp-loopback-only
     rule: RTSP listens only on 127.0.0.1 inside the go2rtc container; no client outside it, Home Assistant included (HOM-1422).
-    enforced_by: go2rtc.yaml rtsp.listen; no 8554 publish in compose; review
+    enforced_by: go2rtc.yaml rtsp.listen; no 8554 publish in compose; .ai/modules/ezviz-proxy/kod/test_rtsp_loopback.py
   - id: player-paths-only
     rule: The web player exposes only the page, /api/ws and HLS; exec sources only ffmpeg from the config file.
     enforced_by: go2rtc.yaml api.allow_paths and exec.allow_paths; manual re-check after a go2rtc bump (skill go2rtc-update-check)
