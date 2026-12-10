@@ -4,7 +4,7 @@ description: Module immich-power-tools - the owner-only helper web app for bulk 
 parent: personal-data
 code_refs: [.ai/modules/immich-power-tools/kod/**]
 docs: [docs/service-addresses.md, docs/lenovo-pve.md, docs/bramka-podgladu.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-09T12:10:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T14:03:47Z}
 stale_after: "2027-03-04"
 ---
 # Module: immich-power-tools
@@ -16,10 +16,10 @@ Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `med
 - Coupling to the Immich stack: it joins the external Docker network `immich_default` and reads `/opt/immich/.env` (the Immich DB and path settings) plus its own `power-tools.env`. If the Immich compose project is renamed, the network name changes and Power Tools loses it. [compose `networks`, `env_file`; `docs/lenovo-pve.md` CT 101]
 - Login: with the user's own Immich account in the browser; without a browser session its proxy answers 500, so it is no agent API. [`docs/lenovo-pve.md` CT 101 table; `.ai/cezar/services/immich-power-tools/card.md` Facts]
 - Events: emits nothing we read; reads the Immich library and database (the proposed `media.photo.uploaded`); every change it makes lands in the Immich library. Who produces what: `wiring.yaml` of [the domain](okf:domains/personal-data). [`.ai/domains/personal-data/wiring.yaml`]
-- Access: `http://192.168.51.12:8001` (LAN); off home only through the Tailscale subnet route (tile field `tailscale: trasa`); agents see the start page read-only through the preview gate `192.168.51.25:8217`. [`docs/service-addresses.md`; `deploy/homepage/config/services.yaml`; `deploy/bramka/Caddyfile` `:8217`; `docs/bramka-podgladu.md`]
+- Access: `http://192.168.51.12:8001` (LAN); off home only through the Tailscale subnet route (tile field `tailscale: trasa`); agents see the start page read-only through the preview gate `192.168.51.25:8217`. [`docs/service-addresses.md`; the start panel's services.yaml; `deploy/bramka/Caddyfile` `:8217`; `docs/bramka-podgladu.md`]
 - Secrets: `power-tools.env` (600) and `/opt/immich/.env` stay on the host, never in the manifest; `power-tools.env.example` lists no names (the host file was never read); whether it holds an Immich API key is open (HOM-970). Standard: [secrets](okf:platform/standards/secrets). [`.ai/modules/immich-power-tools/kod/manifest.json` description; `power-tools.env.example`]
 - Backup: no bind mounts; the volume and `/opt/immich-power-tools` are in the nightly vzdump of CT 101. Standard: [backup](okf:platform/standards/backup). [`generated.md` Backup]
-- Monitoring: Gatus „Immich Power Tools” on `:8001`; Homepage tile „Immich Power Tools” in group „Zdjęcia, filmy i muzyka” (missing from `generated.md`: port published on `0.0.0.0`, same cause as HOM-955); smoke = containers only. [`deploy/homepage/gatus/config.yaml`; `deploy/homepage/config/services.yaml`; `scripts/smoke/smoke.py`]
+- Monitoring: Gatus „Immich Power Tools” on `:8001`; Homepage tile „Immich Power Tools” in group „Zdjęcia, filmy i muzyka” (missing from `generated.md`: port published on `0.0.0.0`, same cause as HOM-955); smoke = containers only. [Gatus config of the start panel; the start panel's services.yaml; `scripts/smoke/smoke.py`]
 - Updates: Renovate merges non-major image updates and renowacja deploys them (`AUTO`), with smoke and rollback; see [DEPLOY.md](@/deploy/DEPLOY.md). [`renovate.json` automerge rule; `scripts/smoke/renowacja.py` `AUTO`]
 
 ## Glossary

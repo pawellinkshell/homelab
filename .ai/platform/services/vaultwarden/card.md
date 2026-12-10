@@ -5,7 +5,7 @@ domain: foundations
 deploy: manual
 code_refs: [deploy/vaultwarden/**, deploy/nightly-backup/vaultwarden-db-backup]
 docs: [docs/sekrety.md, docs/sejf-agenci.md, docs/sejf-awaryjnie.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T14:03:47Z}
 stale_after: "2027-03-04"
 ---
 # Service: Vaultwarden
@@ -17,7 +17,7 @@ Shared platform service (tier 0, [platform](../../card.md)): the vault named by 
 - Stack in CT 109 `/opt/vaultwarden`: `vaultwarden/server` sharing the network of a Tailscale sidecar `vault` (Serve → `https://vault.tail5ef6d5.ts.net`); tailnet only, no LAN port. [`deploy/vaultwarden/docker-compose.yml`]
 - One user (the owner), `SIGNUPS_ALLOWED=false`; master-password login is owner-only. [`deploy/vaultwarden/docker-compose.yml`; agent folder vaultwarden]
 - Agent access: the sidecar publishes `127.0.0.1:8222` inside CT 109 only; agents reach it through an SSH tunnel (CT 103 via `ssh krytyczne`, CT 104 via a key limited to `permitopen="127.0.0.1:8222"`). [`deploy/vaultwarden/docker-compose.yml`; `deploy/vaultwarden/tunel-ct104`; `docs/sejf-agenci.md`]
-- Health probe: the sidecar joins the external Docker network `sejf-zdrowie` (alias `sejf`, created by stack `homepage`), so Gatus and the tile probe `http://sejf/alive` without a LAN port. [`deploy/vaultwarden/docker-compose.yml`; `deploy/homepage/docker-compose.yml`]
+- Health probe: the sidecar joins the external Docker network `sejf-zdrowie` (alias `sejf`, created by stack `homepage`), so Gatus and the tile probe `http://sejf/alive` without a LAN port. [`deploy/vaultwarden/docker-compose.yml`; `.ai/modules/homepage/kod/docker-compose.yml`]
 - Data `vw-data/` (SQLite, attachments, `rsa_key.pem`) is root-owned on the CT 109 disk, so in the nightly vzdump; plus a nightly checked DB copy (vzdump hook, keep 7) that `zrzuty-baz` takes offsite, card [backup](../../../okf/backup.md). [`deploy/nightly-backup/vaultwarden-db-backup`; agent folder vaultwarden; card backup]
 
 ## Do

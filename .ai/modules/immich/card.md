@@ -4,7 +4,7 @@ description: Module immich - the photo and video library (Immich server, machine
 parent: personal-data
 code_refs: [.ai/modules/immich/kod/**, scripts/immich/**]
 docs: [.ai/modules/immich/kod/README.md, docs/immich-duplikaty.md, docs/service-addresses.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T09:15:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T14:03:47Z}
 stale_after: "2027-03-04"
 ---
 # Module: immich
@@ -22,7 +22,7 @@ Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `med
 - Events: emits `media.duplicates.measured` (the report) and the proposed `media.photo.uploaded`; who reads them: `wiring.yaml` of [the domain](okf:domains/personal-data). [`.ai/domains/personal-data/wiring.yaml`]
 - Secrets: `/opt/immich/.env` (root, 600) with `DB_PASSWORD` and the DB and path settings; names in `.env.example`. Standard: [secrets](okf:platform/standards/secrets). [`.ai/modules/immich/kod/manifest.json` description; `generated.md`]
 - Backup: the library `/mnt/crucial/immich` goes to PBS group `host/immich-library-auto` after the nightly vzdump (keep daily 14, weekly 8, monthly 12); the rest of `/opt/immich` is in vzdump of CT 101; offsite restic copy of `/mnt/crucial/immich` without `thumbs` and `encoded-video`. Standard: [backup](okf:platform/standards/backup). [`deploy/nightly-backup/README.md`; `.ai/okf/backup.md`]
-- Monitoring: Gatus „Immich” on `http://192.168.51.12:2283`; Homepage tile „Immich” in group „Zdjęcia, filmy i muzyka” (missing from `generated.md`, HOM-955); smoke `immich` = ping through the gate health path plus a known asset (thumbnail and original) through `:8201`. [`deploy/homepage/gatus/config.yaml`; `deploy/homepage/config/services.yaml`; `deploy/smoke/smoke.py`]
+- Monitoring: Gatus „Immich” on `http://192.168.51.12:2283`; Homepage tile „Immich” in group „Zdjęcia, filmy i muzyka” (missing from `generated.md`, HOM-955); smoke `immich` = ping through the gate health path plus a known asset (thumbnail and original) through `:8201`. [Gatus config of the start panel; the start panel's services.yaml; `deploy/smoke/smoke.py`]
 - Updates: Renovate opens image PRs, but immich is in renowacja `RECZNE`, not `AUTO`: Immich migrates Postgres on start and `app-rollback` restores only compose files. Procedure: [version-upgrade](@/skills/version-upgrade/SKILL.md). [`deploy/smoke/renowacja.py` `RECZNE`; `.ai/okf/updates-deploy.md`]
 - iPhone backup off home (HOM-121, verified 2026-11-15): Tailscale On Demand plus the `pve` subnet route reach the LAN URL; in the app's „Opcje kopii zapasowej” photos go over cellular, videos do not (owner choice). Uploads stuck off home: check the cellular toggle first. [`.ai/cezar/services/immich/card.md` Facts]
 

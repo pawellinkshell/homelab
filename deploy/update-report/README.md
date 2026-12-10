@@ -17,7 +17,7 @@ Skrypt dla kafelków „Systemy” i „Aplikacje” na Homepage ([HOM-42](https
 
 Pakietów hosta nie bierzemy z `/var/lib/pve-manager/pkgupdates`. PVE odświeża ten plik w `pve-daily-update` o 01:00, a ASUS jest wtedy wyłączony. 7.11.2026 plik na ASUS-ie był z 4.11 i pokazywał 0 pakietów zamiast 27.
 
-Raport trafia jako JSON (POST) do `hoststats` w CT 109 (od HOM-367): `http://192.168.51.26:8080/api/report/<hostname>`. `hoststats` przyjmuje raport `pve` tylko z `192.168.51.10`, a raport `pbs` tylko z `192.168.51.14`. Opisy kafelków liczy `hoststats`, zob. [`deploy/homepage`](../homepage/README.md#aktualizacje).
+Raport trafia jako JSON (POST) do `hoststats` w CT 109 (od HOM-367): `http://192.168.51.26:8080/api/report/<hostname>`. `hoststats` przyjmuje raport `pve` tylko z `192.168.51.10`, a raport `pbs` tylko z `192.168.51.14`. Opisy kafelków liczy `hoststats`, zob. [`.ai/modules/homepage/kod`](../../.ai/modules/homepage/kod/README.md#aktualizacje).
 
 ## Pliki
 

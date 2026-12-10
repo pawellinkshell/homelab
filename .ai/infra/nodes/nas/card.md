@@ -4,7 +4,7 @@ description: Physical node nas - the 750 GB HDD on Lenovo and the Samba containe
 domain: data-continuity
 code_refs: [deploy/nas/README.md, deploy/nas/ct/nftables.conf, deploy/nas/ct/smb.conf, docs/szybki-dysk-sieciowy.md]
 docs: [deploy/nas/README.md, docs/szybki-dysk-sieciowy.md, docs/lenovo-pve.md]
-generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T14:03:47Z}
 stale_after: "2027-03-04"
 ---
 # Node `nas`: network disk (HDD + CT 106 Samba)
@@ -19,7 +19,7 @@ Tier 0 node of `.ai/infra/` (epic HOM-867; the root card `.ai/infra/card.md` com
 - Firewall (nftables in the CT): input policy drop; accepts loopback, established/related, ICMP, and TCP 445 only from `192.168.51.0/24`; Tailscale clients arrive SNATed through the subnet router on `pve`; forward drop. [`deploy/nas/ct/nftables.conf`]
 - Throughput: an HDD gives about 100–130 MB/s, matching a 1 GbE client. [card [nas](../../../okf/nas.md)]
 - Backup: the CT system in nightly vzdump; the data `/mnt/szybki` as PBS group `host/nas-auto` (14 daily, 8 weekly, 12 monthly). `vzdump-check` flags an unmounted disk, bad SMART or usage over 85 %. [`deploy/nas/README.md` table; card [backup](../../../okf/backup.md)]
-- Panel state in the repo: the Homepage tile still says „W przygotowaniu (HOM-281, czeka na dysk)” without ping or PVE status (HOM-425); live state of CT 106 is not confirmed here. [`deploy/homepage/config/services.yaml` lines 91–93]
+- Panel state in the repo: the Homepage tile still says „W przygotowaniu (HOM-281, czeka na dysk)” without ping or PVE status (HOM-425); live state of CT 106 is not confirmed here. [`.ai/modules/homepage/kod/config/services.yaml` lines 91–93]
 - Not a pve-op deploy component; CT 106 is outside pve-op targets until it runs (also absent from `deploy/unattended-upgrades/manifest.json` targets). [card [nas](../../../okf/nas.md)]
 
 ## Do

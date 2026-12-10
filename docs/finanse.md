@@ -52,7 +52,7 @@ Kafelek „Firefly III” (Finanse → Budżet i rozliczenia) pokazuje środki n
 | Pobrano | data i godzina ostatniego pobrania; przy błędzie też ostatnie udane |
 | Zgoda banku | data końca zgody Enable Banking |
 
-Logo banku jest w repo w słowniku `LOGO` w `deploy/homepage/hoststats/dziedziny/wspolne.py` (klucz jak plik banku w bank-sync, np. `pko`). Bank bez wpisu dostaje ogólną ikonę banku.
+Logo banku jest w repo w słowniku `LOGO` w `.ai/modules/homepage/kod/hoststats/dziedziny/wspolne.py` (klucz jak plik banku w bank-sync, np. `pko`). Bank bez wpisu dostaje ogólną ikonę banku.
 
 Zgoda banku jest ważna 89 dni. Na 14 dni przed końcem kafelek pokazuje ⚠️, po terminie ❌.
 
