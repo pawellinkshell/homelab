@@ -35,7 +35,7 @@ Kreator pierwszego uruchomienia agent przechodzi przez API zaraz po starcie. Bez
 
 ## Tailscale
 
-Tak jak w [Navidrome](../../../../deploy/navidrome/README.md): sidecar ma osobny kontener, `serve.json` kieruje `https://movies…` na `http://jellyfin:8096`, a Jellyfin publikuje port `8096` w LAN sam. Węzeł `movies` loguje się do tailnetu kluczem uwierzytelniającym z `/opt/jellyfin/.env` ([HOM-102](https://linear.app/pawel-linkshell-homelab/issue/HOM-102)). Logowanie linkiem z logów nie działa: `tailscale up` czeka na nie tylko 60 s, potem kontener startuje od nowa z nowym linkiem.
+Tak jak w [Navidrome](../../navidrome/kod/README.md): sidecar ma osobny kontener, `serve.json` kieruje `https://movies…` na `http://jellyfin:8096`, a Jellyfin publikuje port `8096` w LAN sam. Węzeł `movies` loguje się do tailnetu kluczem uwierzytelniającym z `/opt/jellyfin/.env` ([HOM-102](https://linear.app/pawel-linkshell-homelab/issue/HOM-102)). Logowanie linkiem z logów nie działa: `tailscale up` czeka na nie tylko 60 s, potem kontener startuje od nowa z nowym linkiem.
 
 ### Logowanie węzła (Ty, raz)
 

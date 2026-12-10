@@ -2,14 +2,14 @@
 # Not wired into Cezar yet; context injection is a separate issue.
 service: wud-krytyczne
 kind: service
-domain: platform
+domain: foundations
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
   - .ai/cezar/services/wud-krytyczne/card.md
   - .ai/cezar/services/wud-krytyczne/generated.md
   - .ai/okf/updates.md
-  - .ai/cezar/domains/platform.yaml
+  - .ai/cezar/domains/foundations.yaml
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
@@ -17,7 +17,7 @@ tools:
   host:
     - ssh pve-op app-diff wud-krytyczne
     - ssh pve-op app-deploy wud-krytyczne
-write_paths: [deploy/wud-krytyczne/**, .ai/cezar/services/wud-krytyczne/card.md, .ai/cezar/services/wud-krytyczne/generated.md]
+write_paths: [.ai/modules/wud-krytyczne/kod/**, .ai/modules/wud-krytyczne/**]
 never:
   - give WUD a trigger that updates containers
   - publish the docker-socket-proxy port

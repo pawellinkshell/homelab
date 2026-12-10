@@ -5,10 +5,10 @@ description: Runs a full Navidrome library scan and checks the tag settings (gen
 
 # Procedure: full library rescan
 
-Unit of work: `deploy/navidrome/navidrome.toml`, the `ND_PID_ALBUM` and scanner variables in `deploy/navidrome/docker-compose.yml`, and the database in `data`. Module card: [card.md](@/card.md); host: [CT 101](okf:infra/compute/docker).
+Unit of work: `.ai/modules/navidrome/kod/navidrome.toml`, the `ND_PID_ALBUM` and scanner variables in `.ai/modules/navidrome/kod/docker-compose.yml`, and the database in `data`. Module card: [card.md](@/card.md); host: [CT 101](okf:infra/compute/docker).
 
 ## When
-- `navidrome.toml` changed, or genres from `STYLE` or albums look wrong. New files alone need nothing: the folder watch and the hourly scan pick them up. [`deploy/navidrome/README.md`]
+- `navidrome.toml` changed, or genres from `STYLE` or albums look wrong. New files alone need nothing: the folder watch and the hourly scan pick them up. [`.ai/modules/navidrome/kod/README.md`]
 
 ## Steps
 1. Look first: `ssh pve-op diag 101 docker` (the containers run).

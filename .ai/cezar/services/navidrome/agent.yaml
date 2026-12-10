@@ -18,7 +18,8 @@ tools:
   host:
     - ssh pve-op app-diff navidrome
     - ssh pve-op app-deploy navidrome
-write_paths: [deploy/navidrome/**, .ai/okf/media.md, .ai/cezar/services/navidrome/card.md, .ai/cezar/services/navidrome/generated.md]
+write_paths: [.ai/okf/media.md, .ai/modules/navidrome/**]
 never:
   - mount the music library read-write
-  - write music straight into muzyka/ (beets tidies it)
+  - write music straight into muzyka/ (the music import tidies it first)
+  - read or print .env or admin-password

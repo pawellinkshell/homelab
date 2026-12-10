@@ -1406,7 +1406,7 @@
      "trigger": "container",
      "schedule": "co godzinę (ND_SCANSCHEDULE=1h)",
      "host": "CT 101",
-     "source": "deploy/navidrome/docker-compose.yml",
+     "source": ".ai/modules/navidrome/kod/docker-compose.yml",
      "steps": [
       {
        "name": "Skan, purge brakujących plików",
