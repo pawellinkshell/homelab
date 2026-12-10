@@ -172,7 +172,7 @@
 	}
 }
 
-# Paperless-ngx (HOM-233): account `bramka`, view_* only (deploy/paperless/konto-podgladu.py, KONTO=bramka). Search is a GET.
+# Paperless-ngx (HOM-233): account `bramka`, view_* only (.ai/modules/paperless/kod/konto-podgladu.py, KONTO=bramka). Search is a GET.
 :8202 {
 	import wejscie
 	@zapis not method GET HEAD

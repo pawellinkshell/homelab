@@ -1,5 +1,5 @@
 {
-  "description": "CT 108 bramka: agent read-only gate, Caddy + agent browser + HA admin allow-list (:8206, HOM-354) via docker compose (HOM-233, HOM-309). First install: utworz-ct.sh (README.md). Not here: /etc/bramka/bramka.env (root 0600, copied from the old gate or written by the owner). The Paperless account bramka comes from deploy/paperless/konto-podgladu.py (KONTO=bramka), run in CT 101.",
+  "description": "CT 108 bramka: agent read-only gate, Caddy + agent browser + HA admin allow-list (:8206, HOM-354) via docker compose (HOM-233, HOM-309). First install: utworz-ct.sh (README.md). Not here: /etc/bramka/bramka.env (root 0600, copied from the old gate or written by the owner). The Paperless account bramka comes from .ai/modules/paperless/kod/konto-podgladu.py (KONTO=bramka), run in CT 101.",
   "targets": ["108"],
   "files": [
     {"src": "docker-compose.yml", "dest": "/usr/local/lib/bramka/docker-compose.yml", "mode": "0644", "restart": ["bramka.service"]},
