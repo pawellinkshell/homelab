@@ -1,9 +1,9 @@
 # Deploy of module `tailnet`
 
-Deploy knowledge for the shared tailnet nodes. Code stays in `deploy/tailnet/` until its T8 move to `kod/` of this module (HOM-1116); this file only routes. Card: [tailnet](@/card.md).
+Deploy knowledge for the shared tailnet nodes. Code lives in `kod/` of this module (`.ai/modules/tailnet/kod/`, HOM-1116); this file only routes. Card: [tailnet](@/card.md).
 
-- Pipeline: stack in pve-op `[apps]` with `manifest.json` (`"ct": "101"`): `docker-compose.yml` plus one `ts-config/<node>/serve.json` per node, each with `restart: [<node>]`, so a changed `serve.json` restarts only its node. Install: `ssh pve-op app-deploy tailnet`; with smoke and rollback: `python3 scripts/smoke/wdroz.py tailnet`. [`deploy/tailnet/manifest.json`; `deploy/tailnet/README.md` table; `deploy/pve-op/policy.toml` `[apps]`]
+- Pipeline: stack in pve-op `[apps]` with `manifest.json` (`"ct": "101"`): `docker-compose.yml` plus one `ts-config/<node>/serve.json` per node, each with `restart: [<node>]`, so a changed `serve.json` restarts only its node. Install: `ssh pve-op app-deploy tailnet`; with smoke and rollback: `python3 scripts/smoke/wdroz.py tailnet`. [`.ai/modules/tailnet/kod/manifest.json`; `.ai/modules/tailnet/kod/README.md` table; `deploy/pve-op/policy.toml` `[apps]`]
 - After a merge renowacja deploys it like the automatic stacks (set `SCALENIA`); it is outside `AUTO` only because the owner merges its Renovate PRs (image `tailscale/tailscale`, Renovate + WUD). [`deploy/smoke/renowacja.py` `SCALENIA`; `docs/aktualizacje.md` „Faza 4”]
-- Not in the manifest, never touched by a deploy: `.env` (`TS_AUTHKEY`) and `ts-state/`. [`deploy/tailnet/manifest.json` description]
-- A new node needs a login: the owner generates a reusable key with tag `tag:usluga` (1 day) and writes it into `/opt/tailnet/.env` with `read -rs`; the agent then runs `app-deploy`. Park this as a „Dla właściciela” ask; never ask for the key in chat. [`deploy/tailnet/README.md` „Logowanie węzłów”; card [tailscale](../../../okf/tailscale.md)]
+- Not in the manifest, never touched by a deploy: `.env` (`TS_AUTHKEY`) and `ts-state/`. [`.ai/modules/tailnet/kod/manifest.json` description]
+- A new node needs a login: the owner generates a reusable key with tag `tag:usluga` (1 day) and writes it into `/opt/tailnet/.env` with `read -rs`; the agent then runs `app-deploy`. Park this as a „Dla właściciela” ask; never ask for the key in chat. [`.ai/modules/tailnet/kod/README.md` „Logowanie węzłów”; card [tailscale](../../../okf/tailscale.md)]
 - Check after deploy: `python3 scripts/smoke/smoke.py tailnet`; `docker compose exec <node> tailscale serve status` in `/opt/tailnet` shows `(tailnet only)` and the target. [card tailscale „Check”]

@@ -371,6 +371,62 @@ class NeverInstalled(unittest.TestCase):  # HOM-1379
                 self.assertEqual(got.get("wdrozenie", {"do-wdrożenia"}), {"do-wdrożenia"}, path)
 
 
+class HostEvidence(unittest.TestCase):  # HOM-1384: files outside a manifest that pve-op compares
+    SAME = "nothing to do: pve-op and policy match origin/main"
+    DIFFERS = "  changed  pve:/usr/local/sbin/pve-op (0755)"
+
+    def uzgodnij(self, paths, self_diff=SAME, rc=0, gate="ok"):
+        """--uzgodnij against a fake gh and ssh that answers `drift json` and `self-update-diff`."""
+        pr = {"number": 7, "state": "MERGED", "headRefOid": SHA, "body": "",
+              "labels": [{"name": "do-wdrożenia"}]}
+        drift = {"components": [{"name": "homepage", "state": "ok"}, {"name": "claude-gate", "state": gate}]}
+        with tempfile.TemporaryDirectory() as d:
+            gh, ssh = Path(d) / "gh", Path(d) / "ssh"
+            gh.write_text("#!%s\nimport sys\na = ' '.join(sys.argv[1:])\n"
+                          "if a.startswith('pr list'):\n    print(%r)\n"
+                          "elif a.startswith('pr view'):\n    print(%r)\n"
+                          "elif a.startswith('label list'):\n    print('[]')\n"
+                          "elif '/files' in a:\n    print(%r)\n"
+                          "elif a.endswith('pulls/7'):\n    print(%r)\n"
+                          % (sys.executable, json.dumps([{"number": 7}]), json.dumps(pr),
+                             "\n".join(json.dumps(f(p)) for p in paths), json.dumps({"base": {"sha": "b" * 40}})))
+            ssh.write_text("#!%s\nimport sys\nif 'self-update-diff' in sys.argv:\n"
+                           "    print(%r)\n    sys.exit(%d)\nprint(%r)\n"
+                           % (sys.executable, self_diff, rc, json.dumps(drift)))
+            gh.chmod(0o755)
+            ssh.chmod(0o755)
+            r = subprocess.run([sys.executable, str(HERE / "pr-etykiety"), "--uzgodnij"], capture_output=True,
+                               text=True, timeout=60, env={**os.environ, "PR_ETYKIETY_GH": str(gh),
+                                                           "PATH": d + os.pathsep + os.environ["PATH"]})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout.strip()
+
+    def test_host_match_marks_files_outside_a_manifest_deployed(self):  # A1
+        for paths in (["deploy/pve-op/pve-op", "deploy/pve-op/policy.toml", "deploy/pve-op/test_pve_op.py"],
+                      ["deploy/claude-gate/claude-gate.py", "deploy/claude-gate/claude-gate.service"],
+                      ["deploy/pve-op/pve-op", "deploy/homepage/config/services.yaml"]):
+            self.assertEqual(self.uzgodnij(paths), "#7 +wdrożone -do-wdrożenia", paths)
+
+    def test_no_evidence_or_a_difference_keeps_the_waiting_label(self):  # A2
+        pve_op = ["deploy/pve-op/pve-op"]
+        gate = ["deploy/claude-gate/claude-gate.py"]
+        for paths, kw in ((pve_op, {"self_diff": self.DIFFERS}),
+                          (pve_op, {"self_diff": "pve-op: denied: backup window", "rc": 3}),
+                          (pve_op + ["deploy/homepage/config/services.yaml"], {"self_diff": self.DIFFERS}),
+                          (pve_op + gate, {"gate": "differs"}),
+                          (gate, {"gate": "differs"}),
+                          (["deploy/claude-gate/extra.conf"], {}),
+                          (["deploy/zapora-agentow/103.fw"], {}),
+                          (["deploy/claude-gate/claude-gate-check"], {})):  # also on ASUS, unchecked
+            self.assertEqual(self.uzgodnij(paths, **kw), "#7 bez zmian", (paths, kw))
+
+
+    def test_gate_check_waits_after_merge(self):  # A2: no evidence for the ASUS copy
+        pr = {"state": "MERGED", "headRefOid": SHA, "labels": []}
+        drift = {"components": [{"name": "claude-gate", "state": "ok"}]}
+        got = pe.desired(pr, [f("deploy/claude-gate/claude-gate-check")], [], [], drift=drift)
+        self.assertEqual(got["wdrozenie"], {"do-wdrożenia"})
+
 class BaseSha(unittest.TestCase):  # HOM-1329: the runner gh has no baseRefOid field in `pr view --json`
     def test_a1_base_sha_comes_from_the_pulls_api(self):
         pr = {"number": 7, "state": "OPEN", "headRefOid": SHA, "body": "", "labels": []}
