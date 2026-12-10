@@ -159,7 +159,7 @@ def never_installed(f, rel):
     base = rel.rsplit("/", 1)[-1]
     # shortcut: scripts run from the repo are listed by name, add a new one here
     return (repo_only(rel) or f.get("status") == "removed" or base.endswith((".example", "-schemat.py"))
-            or base in ("setup.sh", "utworz-ct.sh", "przejecia.py", "zestaw.py"))
+            or base in ("utworz-ct.sh", "przejecia.py", "zestaw.py"))
 
 
 # files outside a manifest whose installed copy pve-op compares, per stack dir (HOM-1384)
