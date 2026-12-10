@@ -81,6 +81,10 @@ EVID_LINE = re.compile(EVID_HEAD + r"(?:\s*\([^)]*\)(?:\s*\*+)?\s*[:.,–—-]|\
 # HOM-1201: the bracket right after `A<n>` (`A1 (HOM-5): …`) or right after its colon (`A1: (HOM-5) …`).
 NOTE_SEP = re.compile(r"\s*\**\s*[:.,)–—-]?\s*\**\s*")  # optional separator between notes
 SHA = re.compile(r"\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b")
+# HOM-1368: after `@` an abbreviated SHA may be all digits (a bare number stays no SHA); a lone
+# `czerwony @…` or `zielony @…` is half a red-to-green test, not evidence.
+AT_SHA = re.compile(r"@[0-9a-f]{7,40}\b")
+HALF_RED_GREEN = re.compile(r"\b(?:czerwony|zielony)\s+@[0-9a-f]+")
 CODE = re.compile(r"`[^`\s][^`]*`")
 # HOM-682 test-first evidence: `test <name> czerwony @<sha1> → zielony @<sha2>`. After `@` an
 # abbreviated SHA may be all digits, which SHA above rejects.
@@ -150,7 +154,8 @@ SAFE_PATH = re.compile(r"[A-Za-z0-9_./-]+")
 
 
 def has_evidence(text):
-    return bool(CODE.search(text) or SHA.search(text) or RED_GREEN.search(text) or NA.search(text))
+    return bool(CODE.search(text) or SHA.search(text) or RED_GREEN.search(text) or NA.search(text)
+                or AT_SHA.search(HALF_RED_GREEN.sub("", text)))
 
 
 def flat_note(line):

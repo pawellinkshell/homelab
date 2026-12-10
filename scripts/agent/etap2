@@ -452,13 +452,27 @@ def git(*args, cwd=ROOT, timeout=300):
     return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=timeout)
 
 
+def gh_api(path):
+    r = subprocess.run([GH, "api", path], cwd=ROOT, capture_output=True, text=True, timeout=120)
+    if r.returncode:
+        raise RuntimeError("gh %s: %s" % (path, r.stderr.strip()[-200:]))
+    return json.loads(r.stdout)
+
+
 def pr_files(number):
+    """The changed files with what automerge.stack_move() reads: `patch` (HOM-1368) and, for a
+    stack move, the file modes (HOM-1320), as pr-etykiety reads them."""
     r = subprocess.run([GH, "api", "--paginate", "repos/{owner}/{repo}/pulls/%d/files" % number,
-                        "--jq", ".[] | {filename, status, previous_filename, changes} | tojson"],
+                        "--jq", ".[] | {filename, status, previous_filename, changes, patch} | tojson"],
                        cwd=ROOT, capture_output=True, text=True, timeout=120)
     if r.returncode:
         raise RuntimeError("gh pulls/%d/files: %s" % (number, r.stderr.strip()[-200:]))
-    return [json.loads(l) for l in r.stdout.splitlines() if l.strip()]
+    files = [json.loads(l) for l in r.stdout.splitlines() if l.strip()]
+    am = load("automerge_etap2", os.path.join(HERE, "automerge"))
+    if not any(am.stack_move(f) for f in files):  # no move: no read of the base
+        return files
+    pr = gh_api("repos/{owner}/{repo}/pulls/%d" % number)
+    return am.add_modes(files, pr["base"]["sha"], pr["head"]["sha"], gh_api)
 
 
 def pr_view(number):
