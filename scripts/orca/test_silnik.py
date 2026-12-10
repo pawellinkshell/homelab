@@ -643,7 +643,10 @@ class HomelabPrTest(Base):
                              ("dot-result", ["A1=`x` -> ."]), ("anchor-result", ["A1=`x` → a.py:3"]),
                              ("blank-command", ["A1=` ` → OK"]),
                              ("na-no-reason", ["A1=N/A:"]), ("na-blank-reason", ["A1=N/A:  ."]),
-                             ("na-bare", ["A1=N/A"])):
+                             ("na-bare", ["A1=N/A"]), ("na-lower", ["A1=n/a: host"]),
+                             ("na-short-reason", ["A1=N/A: x"]),
+                             ("anchor-list", ["A1=`x` → a.py:3 i b.py:4"]),
+                             ("anchor-list-ticked", ["A1=`x` → `a.py:3`, `b.py:4` oraz c.py:5"])):
             with self.subTest(name):
                 self.tearDown()
                 self.setUp()
@@ -659,12 +662,19 @@ class HomelabPrTest(Base):
         examples = re.findall(r'"(A\d+=[^"<]+)"', field)
         for name, dowody in (("prompt", examples),
                              ("anchor-and-command", ["A1=`scripts/orca/silnik.py:620`; `python3 t.py` → OK"]),
-                             ("sha", ["A1=commit 2605ec6bd1 zmienia scripts/x.py:12"])):
+                             ("sha", ["A1=commit 2605ec6bd1 zmienia scripts/x.py:12"]),
+                             # HOM-1444: forms kryteria-dowody accepts and the gate refused.
+                             ("na-bracket", ["A1=N/A (wymaga hosta)"]), ("na-dash", ["A1=N/A — host"]),
+                             ("ticked-result", ["A1=`t` → `OK`"]), ("time-result", ["A1=`date` → 12:30"]),
+                             ("anchor-then-text", ["A1=`x` → a.py:3 i b.py:4 bez zmian"])):
             with self.subTest(name):
                 self.tearDown()
                 self.setUp()
                 run, out = self.pr_open(lambda: None, dowody=dowody)
                 self.assertIn("MAIN", out)
+                # The pr-open stub runs no checker: what the gate passes, the real one must accept.
+                for d in dowody:
+                    self.assertTrue(self.evidenced([d]), d)
 
     def test_pr_open_keeps_evidence_that_quotes_brak(self):
         """Review B B1 (PR 1075): BRAK counts only at the start of the value; a command or result
