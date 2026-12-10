@@ -359,6 +359,27 @@ class ArchiveDoneTest(unittest.TestCase):
         self.archived = []
         self.archive_result = {}  # uuid -> False (success: false) or an exception to raise
         self.fresh = {}  # uuid -> the issue as the re-read before issueArchive sees it
+        # sub-issues the Done pages do not describe: n -> (state, parent n, already archived)
+        self.extra = {40: ("completed", 4, True)}
+        self.gone = set()  # uuids Linear archived during the test, cascade included
+
+        def tree():
+            nodes = {}
+            for _, page in DONE_PAGES.values():
+                for n in page:
+                    nodes.setdefault(n["id"], {"id": n["id"], "identifier": n["identifier"], "archivedAt": None,
+                                               "state": n["state"], "parent": None})
+                    for c in n["children"]["nodes"]:
+                        uid = c["identifier"].replace("HOM-", "uuid-")
+                        nodes.setdefault(uid, {"id": uid, "identifier": c["identifier"], "archivedAt": None,
+                                               "state": c["state"]})["parent"] = {"id": n["id"]}
+            for n, (state, parent, archived) in self.extra.items():
+                nodes[f"uuid-{n}"] = {"id": f"uuid-{n}", "identifier": f"HOM-{n}", "state": {"type": state},
+                                      "archivedAt": "2026-11-01T00:00:00.000Z" if archived else None,
+                                      "parent": {"id": f"uuid-{parent}"}}
+            for uid in self.gone:
+                nodes[uid]["archivedAt"] = "2026-12-04T12:00:00.000Z"
+            return nodes
 
         def fake_post(query, variables):
             self.calls.append((query, variables))
@@ -367,7 +388,16 @@ class ArchiveDoneTest(unittest.TestCase):
                 if isinstance(result, Exception):
                     raise result
                 self.archived.append(variables["id"])
+                if result:  # Linear takes every sub-issue along (HOM-1414)
+                    new, nodes = {variables["id"]}, tree()
+                    while new:
+                        self.gone |= new
+                        new = {i for i, n in nodes.items()
+                               if (n.get("parent") or {}).get("id") in new} - self.gone
                 return {"data": {"issueArchive": {"success": result}}}
+            if "parent { id }" in query:
+                return {"data": {"issues": {"nodes": list(tree().values()),
+                                            "pageInfo": {"hasNextPage": False, "endCursor": None}}}}
             if "issues(" in query:
                 cursor, nodes = DONE_PAGES[variables["after"]]
                 return {"data": {"issues": {"nodes": nodes, "pageInfo": {
@@ -405,7 +435,7 @@ class ArchiveDoneTest(unittest.TestCase):
         query, variables = self.calls[0]
         self.assertIn('state: {type: {eq: "completed"}}', query)
         self.assertEqual(variables["team"], "HOM")
-        self.assertEqual([v["after"] for _, v in self.calls], [None, "page-2"])
+        self.assertEqual([v["after"] for q, v in self.calls if "completed" in q], [None, "page-2"])
 
     def test_archive_done_apply_archives_only_matching_issues(self):
         # HOM-984 A2
@@ -505,6 +535,69 @@ class ArchiveDoneTest(unittest.TestCase):
         self.assertEqual(self.archived, ["uuid-6"])
         self.assertIn("KEEP HOM-1: not completed any more", out)
         self.assertIn("KEEP HOM-4: changed after the read", out)
+
+    def apply_tree(self, *issues):
+        with mock.patch.dict(DONE_PAGES, {None: (None, list(issues))}):
+            return self.run_cli("archiwizuj-zakonczone", "--apply")
+
+    def test_archive_done_keeps_an_issue_above_a_kept_or_open_sub_issue(self):
+        # HOM-1414 A1: parent -> kept child -> open grandchild, and an open one below a canceled child
+        self.extra = {26: ("started", 25, False)}
+        code, out, err = self.apply_tree(
+            done_issue(20, children=[("HOM-21", "completed")]),
+            done_issue(21, labels=[OWNER_LABEL], children=[("HOM-22", "started")]),
+            done_issue(24, children=[("HOM-25", "canceled")]))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.archived, [])
+        self.assertIn("KEEP HOM-20: kept or open sub-issues HOM-21,HOM-22", out)
+        self.assertIn("KEEP HOM-24: kept or open sub-issues HOM-26", out)
+
+    def test_archive_done_keeps_an_issue_above_a_sub_issue_kept_by_any_rule(self):
+        # HOM-1414 A1: the child is only inside the grace period
+        code, out, err = self.apply_tree(
+            done_issue(27, children=[("HOM-28", "completed")]),
+            done_issue(28, completed="2026-12-04T11:00:00.000Z"))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.archived, [])
+        self.assertIn("KEEP HOM-27: kept or open sub-issues HOM-28", out)
+
+    def test_archive_done_apply_archives_sub_issues_first_and_keeps_the_parent_of_one_that_stays(self):
+        # HOM-1414 A1: a child that changes after the list, or that Linear refuses, protects its parent
+        pair = (done_issue(30, children=[("HOM-31", "completed")]), done_issue(31))
+        self.assertEqual(self.apply_tree(*pair)[0], 0)
+        self.assertEqual(self.archived, ["uuid-31", "uuid-30"])
+        self.archived.clear()
+        self.gone.clear()
+        self.fresh["uuid-31"] = done_issue(31, comments=[(ASK, "2026-12-02T08:00:00.000Z")])
+        code, out, err = self.apply_tree(*pair)
+        self.assertEqual((code, self.archived), (0, []), err)
+        self.assertIn("KEEP HOM-30: kept or open sub-issues HOM-31", out)
+        self.fresh.clear()
+        self.archive_result["uuid-31"] = False
+        self.assertEqual(self.apply_tree(*pair)[0], 3)
+        self.assertEqual(self.archived, ["uuid-31"])
+
+    def test_archive_done_apply_reports_everything_linear_archived(self):
+        # HOM-1414 A2: the cascade is listed, a sub-issue archived earlier is not
+        self.extra = {52: ("canceled", 51, False), 53: ("completed", 50, True)}
+        code, out, err = self.apply_tree(done_issue(50, children=[("HOM-51", "canceled")]))
+        self.assertEqual(code, 0, err)
+        self.assertIn("archived 1 of 1\n", out)
+        self.assertIn("Linear archived 3 issues: HOM-50, HOM-51, HOM-52 (by cascade: HOM-51, HOM-52)\n", out)
+
+    def test_archive_done_apply_reports_the_cascade_of_a_call_with_an_unknown_result(self):
+        # HOM-1414 A2: the archive timed out after Linear had done it
+        def timed_out(query, variables, post=self.m._post):
+            res = post(query, variables)
+            if "issueArchive" in query:
+                raise self.m.Fail(3, "network error: timed out")
+            return res
+
+        self.m._post = timed_out
+        code, out, err = self.apply_tree(done_issue(60, children=[("HOM-61", "canceled")]))
+        self.assertEqual(code, 3)
+        self.assertIn("archived 0 of 1\n", out)
+        self.assertIn("Linear archived 2 issues: HOM-60, HOM-61 (by cascade: HOM-61)\n", out)
 
     def test_archive_done_without_key_file_exits_4(self):
         # HOM-984 A3
