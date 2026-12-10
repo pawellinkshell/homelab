@@ -1,0 +1,24 @@
+# Events of module homepage (HOM-1412, T8 of HOM-867). Names only (Invariant 1, D3): who produces or
+# consumes each event is in the parent domain's wiring.yaml (.ai/domains/foundations/wiring.yaml).
+# Moved from .ai/platform/services/homepage/agent/events.yaml without consumers/producer; read model
+# „Obserwacja”: technical feeds, no domain events. The deploy after a merge (integration.pr.merged)
+# is a flow candidate in the domain wiring, not listed here.
+service: homepage
+emits:
+  - name: monitoring.probe.failed
+    carrier: Gatus alert (custom provider) POST to the HA webhook GATUS_HA_WEBHOOK, only probe Router (HOM-475)
+  - name: monitoring.summary.published
+    carrier: hoststats GET :8080/api/summary and /api/terminy/ha (HA REST sensors read it)
+consumes:
+  - name: updates.report.sent
+    carrier: POST :8080/api/report/<host> from update-report (pve hourly, pbs at night)
+  - name: monitoring.state.mirrored
+    carrier: GET 192.168.51.12:8185/stan.json every 60 s
+  - name: monitoring.metrics.exposed
+    carrier: GET 192.168.51.12:8180/metrics and /zdrowie/<stack>
+  - name: updates.image.found
+    carrier: WUD API :8190/api/containers of CT 101 and CT 109 (read token)
+  - name: backup.dumps.written
+    carrier: file /mnt/crucial/zrzuty-stan/stan.json (ro mount /zrzuty-stan)
+  - name: deployments.smoke.finished
+    carrier: GET 192.168.51.15:8770/smoke.json (tile Testy działania)

@@ -8,7 +8,7 @@ effort: medium
 context:
   - .ai/platform/services/glances/agent/card.md
   - .ai/platform/services/glances/agent/generated.md
-  - .ai/platform/services/homepage/agent/card.md
+  - .ai/modules/homepage/card.md
   - .ai/cezar/domains/platform.yaml
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)

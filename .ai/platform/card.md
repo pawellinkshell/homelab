@@ -4,7 +4,7 @@ description: Root card of the platform tier - cross-cutting software standards e
 domain: platform
 code_refs: []
 docs: [docs/sekrety.md, docs/logowanie.md, docs/kopia-poza-domem.md, docs/pve-op.md, docs/claude-gate.md, docs/model-routing.md, docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T02:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T15:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Platform (tier 0)
@@ -34,7 +34,7 @@ Root of `.ai/platform/` (id `okf:platform`), one of the two tier-0 roots of the 
 - Operations and views now:
   - [updates](services/updates/card.md): security-only container upgrades, host update report, image watcher of CT 109.
   - [wiedza](okf:modules/wiedza): the page that shows every knowledge card; a module of domain foundations since HOM-1116.
-  - [homepage](services/homepage/card.md): the start panel that renders tiles, its API and probes.
+  - [homepage](okf:modules/homepage): the start panel that renders tiles, its API and probes; a module of domain foundations since HOM-1412.
 - [engine](engine/card.md) (id `okf:platform/engine`): the agent engine of domain `agent-factory` - one routing card per part (claude-code, orca, cezar, jev, claude-gate, gh-runner, pr-flow, tokens), detail in the older `.ai/okf/` cards.
 - [flows](flows/card.md) (id `okf:platform/flows`): cross-module and cross-tier operational flows derived from `wiring.yaml`, `docs/event-storming.md` and service events.
 - Owner policies (durable agent rules): [policies/index.md](policies/index.md) (ids `okf:platform/policies/<x>`, T3b); the older cards in `.ai/okf/policies/` are pointers (HOM-1029).

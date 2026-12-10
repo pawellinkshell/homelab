@@ -5,11 +5,11 @@ service: homepage
 domain: platform
 code_refs: [deploy/homepage/**, scripts/homepage/**, scripts/audyt/**, .claude/skills/frontend-design/**, .ai/cezar/services/homepage/events.yaml, .ai/cezar/services/homepage/invariants.yaml, .ai/cezar/services/homepage/agent.yaml]
 docs: [deploy/homepage/README.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-09T19:31:50Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T15:00:00Z}
 stale_after: "2027-02-11"
 ---
 # Homepage: dashboard in CT 109
-Platform service (tier 0): [platform/services/homepage](../../../platform/services/homepage/card.md).
+Module of domain foundations: [modules/homepage](okf:modules/homepage).
 
 Read model „Obserwacja” (`docs/event-storming.md`): no domain events, so `events.yaml` lists only technical feeds, and `agent.yaml` is a maintenance profile, not a domain agent. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 
