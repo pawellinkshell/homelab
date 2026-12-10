@@ -1280,11 +1280,20 @@ class PrReviewM9(unittest.TestCase):
         self.assertFalse(hasattr(self.pr, "m9_deferred"))  # the eval no longer comes after it
 
     def test_hom1206_only_a_graded_run_is_a_pass(self):
-        """Review B of #1090 (B3): the owner's override and `niepotrzebna` are PASS facts of the eval
-        stage, but no graded run; they, and any detail that is not one run id, give no M9 line."""
-        for detail in ("ewaluacja przeszla: override", "ewaluacja niepotrzebna: ",
+        """Review B of #1090 (B3): `niepotrzebna` and any detail that is neither one run id nor the
+        owner's override give no M9 line."""
+        for detail in ("ewaluacja przeszla: override x", "ewaluacja niepotrzebna: ",
                        self.DONE + "\nV: x", "ewaluacja przeszla: ", "ewaluacja odmowa: 1206aaaa1206"):
             self.assertEqual(self.m9(MERGE_GUARD_EXECUTOR="1", MERGE_GUARD_EWALUACJA=detail), "", detail)
+
+    def test_hom1449_a1_the_owners_override_gives_the_m9_line(self):
+        """HOM-1406 p. 1 (review 4cd9492a0d24 of #1181): automerge merges an overridden head, so the
+        reviews must not fail A4/V14 on it; the line says it is the owner's override, no graded run."""
+        line = self.m9(MERGE_GUARD_EXECUTOR="1", MERGE_GUARD_EWALUACJA="ewaluacja przeszla: override")
+        self.assertTrue(line.startswith("V: model-prompt | M9: pass for head %s " % HEAD), line)
+        self.assertIn("owner's eval override", line)
+        self.assertEqual(line.count("\n"), 1)
+        self.assertEqual(self.m9(MERGE_GUARD_EWALUACJA="ewaluacja przeszla: override"), "")
 
     def test_hom1206_a_run_with_cases_failing_on_main_names_them_in_the_m9_line(self):
         """Review B d99502f2 of #1090 (B3): a PASS that needed the fails-on-main exception keeps its

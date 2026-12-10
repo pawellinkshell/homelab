@@ -153,6 +153,13 @@ class GateTest(unittest.TestCase):
         self.assertIn("literowka", r.stderr)
         self.assertEqual(self.starts(), [])
 
+    def test_hom1449_a2_no_override_file_here_says_where_it_is_read(self):
+        """HOM-1406 p. 2: in CT 104 the owner's override file does not exist; the refusal says so."""
+        self.add(ta.eval_run(fail=["literowka"]))
+        self.assertIn("only in CT 103", self.review(8).stderr)
+        (self.tmp / "no-override").write_text("")
+        self.assertNotIn("only in CT 103", self.review(8).stderr)
+
     def test_a3_two_fails_exit_8(self):
         self.add(ta.eval_run(fail=["literowka"]), ta.eval_run(rid="b" * 12, fail=["literowka"]))
         self.assertIn("twice", self.review(8).stderr)
