@@ -353,12 +353,14 @@ def program(segment):
 
 
 def lists_names(segment):
-    """A LIST_ONLY program, or `git status` (HOM-1418); with -v it prints the diff, so that one reads."""
+    """A LIST_ONLY program, or `git status` (HOM-1418); with -v it prints the diff, so that one reads.
+    A substitution runs another command inside, so such a segment is never a plain list (HOM-1423)."""
+    if re.search(r"\$\(|`|<\(", segment):
+        return False
     prog, args = program(segment)
     if prog != "git":
         return prog in LIST_ONLY
-    return (args[:1] == ["status"] and not any(re.match(r"-[^-]*v|--v", a) for a in args)
-            and not re.search(r"\$\(|`|<\(", segment))
+    return args[:1] == ["status"] and not any(re.match(r"-[^-]*v|--v", a) for a in args)
 
 
 def reads_eval_dir(cmd):
@@ -375,7 +377,7 @@ def reads_eval_dir(cmd):
     inside = False
     for seg in SEGMENT_RE.split(text):
         prog, args = program(seg)
-        if inside and not lists_names(seg) and any(AFTER_CD_READ.search(a) for a in args):
+        if inside and not lists_names(seg) and any(AFTER_CD_READ.search(a.rstrip(")`")) for a in args):
             return True
         if not BARE_DIR_RE.search(seg):
             continue

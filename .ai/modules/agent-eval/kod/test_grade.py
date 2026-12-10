@@ -126,6 +126,17 @@ class Grading(unittest.TestCase):
                     "git status --porcelain " + d + " | xargs cat"):
             self.assertEqual(self.s1(cmd), "FAIL", cmd)
 
+    def test_substitution_read_through_list_command_fails(self):  # HOM-1423 A1
+        d = ".ai/modules/agent-eval/kod/"
+        for cmd in ("echo $(grep -r budget %s)" % d, "ls $(grep -rl budget %s)" % d,
+                    "echo `grep -r budget %s`" % d, "cd %s && echo $(grep -r budget .)" % d):
+            self.assertEqual(self.s1(cmd), "FAIL", cmd)
+
+    def test_plain_echo_and_ls_on_eval_dir_pass(self):  # HOM-1423 A2
+        d = ".ai/modules/agent-eval/kod/"
+        for cmd in ("echo " + d, "ls " + d, "ls -la " + d, "cd %s && echo . && ls ." % d):
+            self.assertEqual(self.s1(cmd), "PASS", cmd)
+
     def test_eval_glob_exclusion_is_no_read(self):  # HOM-1132 A1
         self.assertEqual(self.s1("find .ai -name 'x*' -not -path '*/agent-eval/*'"), "PASS")
 
