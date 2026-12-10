@@ -4,7 +4,7 @@
 service: ezviz-proxy
 invariants:
   - id: lan-only-on-ct101
-    why: RTSP and the web player are published only on the CT 101 address, both with a password.
+    why: The web player is published only on the CT 101 address, with a password; RTSP is not published.
     check:
       kind: ports_bound_to
       ip: 192.168.51.12
@@ -13,11 +13,14 @@ documented:
     rule: The pyezvizapi proxy has no auth and publishes no port; only go2rtc reaches it inside the compose network.
     enforced_by: .ai/modules/ezviz-proxy/kod/docker-compose.yml (no ports on ezviz-proxy); review
   - id: passwords-required
-    rule: go2rtc starts only with both passwords set (RTSP user ha, player user wizjer).
-    enforced_by: compose ${GO2RTC_RTSP_PASSWORD:?} and ${GO2RTC_WEB_PASSWORD:?}; go2rtc.yaml rtsp/api username and password
+    rule: go2rtc starts only with the player password set (user wizjer).
+    enforced_by: compose ${GO2RTC_WEB_PASSWORD:?}; go2rtc.yaml api username and password
+  - id: rtsp-loopback-only
+    rule: RTSP listens only on 127.0.0.1 inside the go2rtc container; no client outside it, Home Assistant included (HOM-1422).
+    enforced_by: go2rtc.yaml rtsp.listen; no 8554 publish in compose; review
   - id: player-paths-only
     rule: The web player exposes only the page, /api/ws and HLS; exec sources only ffmpeg from the config file.
     enforced_by: go2rtc.yaml api.allow_paths and exec.allow_paths; manual re-check after a go2rtc bump (skill go2rtc-update-check)
   - id: wake-on-demand
     rule: Nothing pulls the stream unless someone watches (battery doorbell); no preload, thumbnail or auto-refreshing card.
-    enforced_by: review; HA settings owned by the owner (README „Ograniczenia”)
+    enforced_by: review (README „Ograniczenia”)
