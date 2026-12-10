@@ -4,7 +4,7 @@ description: Module paperless - document archive (Paperless-ngx with OCR, import
 parent: papers-and-money
 code_refs: [.ai/modules/paperless/kod/**]
 docs: [.ai/modules/paperless/kod/README.md, docs/dokumenty.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T14:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T14:31:00Z}
 stale_after: "2027-03-04"
 ---
 # Module: paperless
@@ -23,7 +23,7 @@ Tier 2 module of domain [papers-and-money](okf:domains/papers-and-money) (contex
 - Events: emits `paperless.document.consumed`, `paperless.deadline.updated`, `paperless.receipt.read`, `paperless.export.done`; consumes `mail.attachment.saved`, `scan.uploaded`, `finance.transaction.matched`. Carriers: [events.yaml](@/agent/events.yaml); the other side and the documents–finance cycle: the domain `wiring.yaml`. [compose mounts; `.ai/cezar/services/paperless/events.yaml`]
 - Secrets: `/opt/paperless/.env` (600, names in `.env.example`), `sekrety/` (tokens of accounts `terminy`, `ha`, `mcp`, MCP client tokens, Claude subscription token). PDF passwords sit in plain text in the DB and the export. Standard: [secrets](okf:platform/standards/secrets). [`.ai/modules/paperless/kod/manifest.json` description; README „PDF-y z hasłem”]
 - Backup: DB, index and `stan/` on the CT 101 disk (nightly vzdump `all=1`); `/mnt/crucial/dokumenty` nightly to PBS `host/documents-auto` (keep 14 daily, 8 weekly, 12 monthly) right after a fresh `document_exporter`, and in the offsite copy. No `pg_dump`. Standard: [backup](okf:platform/standards/backup). [`module.yaml` `backup`; `deploy/nightly-backup/immich-pbs-backup` `before_paperless_export`]
-- Monitoring: Gatus „Paperless-ngx” (`:8000`) and „Paperless dla Claude (MCP)” (`:8130/health`); smoke `paperless` (API, wyszukiwanie, MCP, MCP bez tokenu); Homepage tiles in [generated.md](@/generated.md). [`deploy/homepage/gatus/config.yaml`; `.ai/modules/paperless/module.yaml:3-6`]
+- Monitoring: Gatus „Paperless-ngx” (`:8000`) and „Paperless dla Claude (MCP)” (`:8130/health`); smoke `paperless` (API, wyszukiwanie, MCP, MCP bez tokenu); Homepage tiles in [generated.md](@/generated.md). [Gatus config of the start panel; `.ai/modules/paperless/module.yaml:3-6`]
 - Updates: Renovate + WUD for the images; `terminy` is a local image WUD skips (`wud.watch: "false"`), Renovate bumps its Dockerfile (base image, Claude Code); renowacja deploys the stack (`AUTO`); Postgres majors only by hand. [compose labels; `renovate.json`; `deploy/smoke/renowacja.py:72`]
 
 ## Procedures

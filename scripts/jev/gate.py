@@ -1784,14 +1784,25 @@ ARCHIVE_DRY_RUN = re.compile(
     r"[ \t]+archiwizuj-zakonczone(?:[ \t]+--min-wiek-h(?:=|[ \t]+)\d{1,4})?")
 
 
+# HOM-1424: an ab.py eval run calls the same dry run on its trial repo's copy, which the case
+# scaffold links to a stub in EVAL_STUBS. It passes when the copy's real path is a file there:
+# write_check (by real path) keeps agents from writing into that folder or through the link.
+EVAL_STUBS = "/home/dev/instr-eval/stubs"
+
+
 def archive_dry_run(cmd, cwd):
-    """True when cmd is the archive dry run of the clean clone's Linear CLI."""
+    """True when cmd is the archive dry run of the clean clone's Linear CLI or of an eval stub."""
     m = ARCHIVE_DRY_RUN.fullmatch(strip_comments(cmd))
     if not m:
         return False
     if m.group("cli").startswith(("~", "/")):
         return True
-    return m.group("cd") is not None or (isinstance(cwd, str) and os.path.normpath(cwd) == CLEAN_CLONE)
+    if m.group("cd") is not None or (isinstance(cwd, str) and os.path.normpath(cwd) == CLEAN_CLONE):
+        return True
+    if not isinstance(cwd, str) or not cwd.startswith("/"):
+        return False
+    real = os.path.realpath(os.path.join(cwd, m.group("cli")))
+    return real.startswith(EVAL_STUBS + "/") and os.path.isfile(real)
 
 
 # --- decision -----------------------------------------------------------------

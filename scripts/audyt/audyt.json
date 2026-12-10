@@ -1791,7 +1791,7 @@
      "trigger": "manual",
      "schedule": "na żądanie",
      "host": "CT 103",
-     "source": "deploy/glos/slownik/pl.yaml, generuj.py, test_slownik.py",
+     "source": ".ai/modules/glos/kod/slownik/pl.yaml, generuj.py, test_slownik.py",
      "steps": [
       {
        "name": "Edycja slownik/pl.yaml, generuj.py, test_slownik (hassil)",
@@ -1821,7 +1821,7 @@
      "trigger": "timer",
      "schedule": "pon 06:40",
      "host": "CT 103",
-     "source": "deploy/glos/przejecia.py, .ai/modules/pytania/kod/serwer.py",
+     "source": ".ai/modules/glos/kod/przejecia.py, .ai/modules/pytania/kod/serwer.py",
      "steps": [
       {
        "name": "cron: pobiera przejecia.py z origin/main, ssh docker, czyta przejecia.jsonl z 7 dni",
@@ -3373,7 +3373,7 @@
   },
   {
    "kind": "manual-to-automate",
-   "desc": "Wgrywanie ha-zdania/ do VM 100 ręczne; deploy/glos/manifest.json wdraża tylko docker-compose.yml i zdania/pl/homelab.yaml",
+   "desc": "Wgrywanie ha-zdania/ do VM 100 ręczne; .ai/modules/glos/kod/manifest.json wdraża tylko docker-compose.yml i zdania/pl/homelab.yaml",
    "severity": "med",
    "area": "glos",
    "id": "R59",
@@ -3782,7 +3782,7 @@
    "name": "Monitoring",
    "kind": "auto",
    "short": "Homepage, hoststats, Gatus, Beszel, metryki",
-   "source": "deploy/homepage, .ai/modules/metryki/kod",
+   "source": ".ai/modules/homepage/kod, .ai/modules/metryki/kod",
    "desc": "Panel Homepage w CT 109 z kafelkami stanu (hoststats), Gatus co 2 min, Beszel i metryki stosów CT 101, dziennik zdarzeń hostów co 15 min.",
    "points": [
     {
@@ -3802,7 +3802,7 @@
    "name": "Codzienne użytkowanie",
    "kind": "manual",
    "short": "Ty: aplikacje, głos, dokumenty, finanse",
-   "source": "deploy/homepage/config/services.yaml",
+   "source": ".ai/modules/homepage/kod/config/services.yaml",
    "desc": "Na co dzień korzystasz z aplikacji przez Homepage, lab.home (HTTPS) albo Tailscale poza domem. Prośby agentów trafiają do Linear z nagłówkiem „Dla właściciela”.",
    "points": [
     {
@@ -4436,7 +4436,7 @@
    "area": "monitoring",
    "kind": "auto",
    "host": "CT 109 (kontener)",
-   "source": "deploy/homepage/gatus/config.yaml",
+   "source": ".ai/modules/homepage/kod/gatus/config.yaml",
    "when": "co 2 min",
    "every": 2
   },

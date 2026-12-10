@@ -10,4 +10,4 @@ Deploy knowledge for the Jellyfin stack. Code lives in `.ai/modules/jellyfin/kod
 - The deploy does not log the sidecar into the tailnet: on a fresh CT or a lost `ts-state` the owner does it once ([movies-node-login](@/skills/movies-node-login/SKILL.md)); the LAN address works without it. [`.ai/modules/jellyfin/kod/README.md` „Tailscale”; compose comment]
 - The manual copy in README „Wdrożenie (CT 101, `ssh docker`)” is the first install; later changes go through pve-op. [`.ai/modules/jellyfin/kod/manifest.json` description (HOM-130)]
 - Timing: `app-deploy` of one stack is allowed in CT 101 by day; never in the backup window 01:55–05:00. [`.ai/infra/compute/docker/card.md`; `docs/aktualizacje.md`]
-- Check after deploy: `python3 scripts/smoke/smoke.py jellyfin` (`Healthy` through the gate); Gatus „Jellyfin”. [`deploy/smoke/smoke.py`; `deploy/homepage/gatus/config.yaml`]
+- Check after deploy: `python3 scripts/smoke/smoke.py jellyfin` (`Healthy` through the gate); Gatus „Jellyfin”. [`deploy/smoke/smoke.py`; Gatus config of the start panel]

@@ -8,4 +8,4 @@ Deploy knowledge for the Spliit stack. Code lives in `.ai/modules/spliit/kod/` (
 - From scratch: `ssh pve-op mkdir-app 101 spliit`; `pgdata`, `ts-state`, `paragony` (755); `.env` (600) per `.env.example` with `SPLIIT_DBPASS` from `openssl rand -hex 24`; start `db app nakladka` first, the sidecar after its login. [README „Wdrożenie od zera”]
 - Tailscale login: the owner creates a one-time auth key and writes `TS_AUTHKEY` into `/opt/spliit/.env` with `read -rs`, then disables key expiry and shares node `rozliczenia` with the partner. Park this as a „Dla właściciela” ask; never ask for the key in chat. [README „Tailscale (Ty)”; stack `tailnet`]
 - Do not rename the database user or name or the compose path: the nightly `pg_dump` (`zrzuty-baz`) depends on them. [`.ai/okf/finance.md` Facts]
-- Check after deploy: `python3 scripts/smoke/smoke.py spliit` (health through the agent gate); Gatus „Rozliczenia (Spliit)”. [`deploy/smoke/smoke.py`; `deploy/homepage/gatus/config.yaml`]
+- Check after deploy: `python3 scripts/smoke/smoke.py spliit` (health through the agent gate); Gatus „Rozliczenia (Spliit)”. [`deploy/smoke/smoke.py`; Gatus config of the start panel]

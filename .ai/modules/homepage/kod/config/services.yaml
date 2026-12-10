@@ -1,0 +1,1118 @@
+# Układ (HOM-240, dziedziny HOM-292): grupy są przypisane do zakładek (stron) w settings.yaml → layout.
+# Start · Media i pliki · Smart home · Finanse · Dokumenty · Zdrowie · Infrastruktura ·
+# Kopie i aktualizacje · Agenci · Audyt · Linki.
+# Adresy (HOM-292): kafelek aplikacji ma `lan` (IP:port w domu albo „brak”) i `tailscale`
+# (nazwa *.tail5ef6d5.ts.net albo „trasa” = ten sam adres LAN przez trasę podsieci pve).
+# custom.js pokazuje je pod opisem; pilnuje ich test hoststats/test_adresy_kafelkow.py,
+# a po HOM-297 także scripts/checks/check_homepage.py przy każdym PR.
+# Każdy host i każda aplikacja ma najwyżej jeden pełny kafelek; aktualizacje i historia
+# to wiersze w kafelkach zbiorczych. Zakładki „Poza domem” (bookmarks.yaml) to skróty do tych
+# samych adresów Tailscale; w opisach kafelków nie ma adresów *.ts.net.
+
+- Stan:
+    - Stan homelabu:
+        icon: mdi-heart-pulse
+        description: Co wymaga uwagi · szczegóły na stronach Infrastruktura oraz Kopie i aktualizacje
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/summary
+          refreshInterval: 60000
+          display: list
+          mappings:
+            - field: stan
+              label: Ogółem
+            - field: hosty
+              label: Hosty
+            - field: siec
+              label: Sieć
+            - field: kopia
+              label: Kopia nocna
+            - field: aktualizacje
+              label: Aktualizacje
+            - field: poczta
+              label: Poczta
+            - field: terminy
+              label: Terminy
+    - Do zrobienia dla mnie:
+        icon: mdi-clipboard-check-outline
+        description: Co czeka na Ciebie · zadania, PR-y, terminy, zgody banków, aktualizacje · kliknij pozycję
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/dla-mnie
+          refreshInterval: 300000
+          display: dynamic-list
+          mappings:
+            items: pozycje
+            name: nazwa
+            label: stan
+            target: "{link}"
+
+- Zdjęcia, filmy i muzyka:
+    - Immich:
+        icon: immich.png
+        href: http://192.168.51.12:2283
+        description: "Zdjęcia i filmy · biblioteka na Crucial X9 Pro · login: pawel.linkshell@gmail.com"
+        lan: 192.168.51.12:2283
+        tailscale: immich.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.12:2283
+    - Immich Power Tools:
+        icon: mdi-image-filter-center-focus
+        href: http://192.168.51.12:8001
+        description: Narzędzia dodatkowe do Immicha
+        lan: 192.168.51.12:8001
+        tailscale: trasa
+        siteMonitor: http://192.168.51.12:8001
+    - Jellyfin:
+        icon: jellyfin.png
+        href: http://192.168.51.12:8096
+        description: "Filmy · login: admin"
+        lan: 192.168.51.12:8096
+        tailscale: movies.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.12:8096
+    - Navidrome:
+        icon: navidrome.png
+        href: http://192.168.51.12:4533
+        description: "Muzyka · login: admin"
+        lan: 192.168.51.12:4533
+        tailscale: music.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.12:4533
+
+- Pliki:
+    - FileBrowser Quantum:
+        icon: filebrowser.png
+        href: http://192.168.51.12:8090
+        description: "Wgrywanie filmów i muzyki · /mnt/crucial/media · login: admin"
+        lan: 192.168.51.12:8090
+        tailscale: pliki.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.12:8090
+    - Dysk sieciowy:
+        icon: mdi-nas
+        href: https://github.com/pawellinkshell/homelab/blob/main/deploy/nas/README.md
+        # HOM-425: CT 106 celowo wyłączony do HOM-281 (dysk), więc bez ping i stanu PVE, żeby kafelek nie
+        # świecił jak awaria. Po HOM-281: przywróć ping 192.168.51.23 i proxmoxNode/VMID 106/Type lxc.
+        description: "W przygotowaniu (HOM-281, czeka na dysk) · pliki domu · smb://nas.home · HDD 750 GB w CT 106"
+        lan: smb://192.168.51.23:445
+        tailscale: trasa
+    - Wymiana plików (FileBrowser):
+        icon: filebrowser.png
+        href: https://wymiana.tail5ef6d5.ts.net
+        description: "Pliki dla znajomych · linki z hasłem i terminem · publiczna przez Tailscale Funnel · pliki znikają po 30 dniach · login: admin"
+        lan: brak
+        tailscale: wymiana.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.12:8180/zdrowie/wymiana?uslugi=filebrowser,tailscale
+
+- Porządek w muzyce:
+    - beets:
+        icon: mdi-music-box-multiple
+        href: https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/beets/kod/README.md#jak-dodać-nową-muzykę
+        description: Porządek w muzyce · nowe albumy wgrywaj przez FileBrowser · bez własnej strony
+    - Essentia:
+        icon: mdi-waveform
+        href: https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/beets/kod/README.md#nastrój-i-style
+        description: Analiza dźwięku i rozpoznawanie utworów (Shazam) dla beets · bez własnej strony · playlisty „Nastrój” i „Tempo” w Navidrome
+
+- Dom:
+    - Home Assistant:
+        icon: home-assistant.png
+        href: http://192.168.51.11
+        description: "Dom, wizjer i automatyzacje · VM 100 · login: pawel.linkshell"
+        lan: 192.168.51.11:80
+        tailscale: ha.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.11/
+        proxmoxNode: pve
+        proxmoxVMID: 100
+        proxmoxType: qemu
+    - Wizjer EZVIZ:
+        icon: mdi-doorbell-video
+        href: http://192.168.51.12:1984/stream.html?src=drzwi_web
+        target: _blank
+        description: "Kliknij, by zobaczyć drzwi na żywo (budzi wizjer, ok. 15 s) · login: wizjer · przez lab.home: Pocket ID"
+        lan: 192.168.51.12:1984
+        tailscale: trasa
+        siteMonitor: http://192.168.51.12:1984/
+    - Asystent głosowy:
+        icon: mdi-microphone-message
+        href: https://github.com/pawellinkshell/homelab/blob/main/docs/asystent-glosowy.md
+        description: Polskie polecenia w aplikacji Home Assistant · rozpoznawanie mowy i głos lokalnie · bez własnej strony · lista zdań i test pilota
+        lan: 192.168.51.12:10300
+        tailscale: trasa
+        # Wyoming to nie HTTP: stan kontenerów piper i speech-to-phrase z metryk CT 101 (HOM-426).
+        siteMonitor: http://192.168.51.12:8180/zdrowie/glos?uslugi=piper,speech-to-phrase
+    - Pytania do Claude'a:
+        icon: mdi-chat-question
+        href: https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/pytania/kod/README.md
+        description: Asystent głosowy pyta Claude'a z subskrypcji o to, czego HA nie zna · sterowanie tylko narzędziami HA · do 30 pytań i poleceń na dobę
+        lan: 192.168.51.12:11434
+        tailscale: trasa
+        siteMonitor: http://192.168.51.12:11434/api/tags
+    - Plan smart home:
+        icon: mdi-floor-plan
+        href: https://github.com/pawellinkshell/homelab/blob/main/docs/smart-home-plan.md
+        description: Huby, Thread, Matter i Zigbee · co jest w sieci i co spinamy w Home Assistancie
+
+- Budżet i rozliczenia:
+    - Firefly III:
+        icon: firefly-iii.png
+        href: http://192.168.51.12:8100
+        description: "Finanse domowe · login: e-mail właściciela"
+        lan: 192.168.51.12:8100
+        tailscale: finanse.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.12:8100/health
+        # Salda kont zamiast wartości netto (HOM-539): hoststats czyta konta aktywów z Firefly tokenem
+        # HOMEPAGE_VAR_FIREFLY_TOKEN; custom.js dopisuje pod spodem banki (logo, suma) i ich konta z saldem.
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/finanse/salda
+          refreshInterval: 300000
+          mappings:
+            - field: srodki
+              label: Na kontach
+            - field: karty
+              label: Karty kredytowe
+    - Rozliczenia (Spliit):
+        icon: mdi-account-cash
+        href: http://192.168.51.12:8120
+        description: "Wspólne wydatki z partnerką · login: brak w LAN · przez lab.home: Pocket ID"
+        lan: 192.168.51.12:8120
+        tailscale: rozliczenia.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.12:8120/api/health
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/spliit
+          refreshInterval: 300000
+          display: dynamic-list
+          mappings:
+            items: pozycje
+            name: nazwa
+            label: stan
+    - Paragony:
+        icon: mdi-receipt-text-outline
+        href: http://192.168.51.12:8100/homelab/paragony/
+        description: "Zdjęcia paragonów czyta Claude (pozycje i kategorie) · tu wybierasz, co wspólne z Wiką, i wysyłasz do Spliit · zła kategoria: notatka „kategoria: 3 = alkohol” w Paperless"
+        lan: 192.168.51.12:8100
+        tailscale: finanse.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.12:8100/homelab/paragony/zdrowie
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/paragony
+          refreshInterval: 300000
+          display: list
+          mappings:
+            - field: stan
+              label: Stan
+            - field: liczby
+              label: Zapisane
+            - field: dzis
+              label: Dziś
+
+- Import z banków:
+    # Na początku tej grupy custom.js wstawia osobny kafelek każdego banku z bank-sync (HOM-537):
+    # logo z /logo/<id>.svg, stan, nowe transakcje, czas pobrania i zgoda; dane hoststats /api/finanse/banki.
+    # Kotwicą jest kafelek „Enable Banking — panel” — nie zmieniaj jego nazwy bez custom.js.
+    - Importer danych:
+        icon: mdi-bank-transfer-in
+        href: https://finanse.tail5ef6d5.ts.net:8443
+        description: Banki pobierają się same codziennie o 05:30 · tu ręczny import wyciągów CSV i ponowne łączenie banku
+        lan: brak
+        tailscale: finanse.tail5ef6d5.ts.net:8443
+        siteMonitor: http://192.168.51.12:8180/zdrowie/firefly?uslugi=importer,bank-sync,tailscale
+    - Enable Banking — panel:
+        icon: mdi-bank
+        href: https://enablebanking.com/cp/applications
+        description: Dostęp Firefly III do banków (tylko odczyt) · aplikacja „Firefly III homelab” · zgody w bankach ważne 89 dni
+        # custom.js dopisuje tu listę banków ze zgodą: konta w Firefly i koniec zgody (HOM-538).
+
+- Kredyty i pożyczki:
+    # custom.js wstawia tu kafelek każdego aktywnego kredytu i pożyczki (HOM-540): logo banku,
+    # kwota do spłaty, liczba rat, umowa w Paperless; dane hoststats /api/finanse/kredyty
+    # (kontener dokumenty w /opt/firefly, stan/kredyty.json). Kotwicą jest kafelek „Zobowiązania
+    # w Firefly” — nie zmieniaj jego nazwy bez custom.js.
+    - Zobowiązania w Firefly:
+        icon: mdi-hand-coin-outline
+        href: http://192.168.51.12:8100/accounts/liabilities
+        description: "Lista zobowiązań · kwoty i raty liczone z Firefly co 30 min · kafelek kredytu otwiera transakcję z umową"
+        lan: 192.168.51.12:8100
+        tailscale: finanse.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.12:8100/health
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/finanse/kredyty/razem
+          refreshInterval: 300000
+          display: list
+          mappings:
+            - field: razem
+              label: Do spłaty razem
+            - field: miesiecznie
+              label: Raty miesięcznie
+            - field: aktywne
+              label: Aktywne
+            - field: umowy
+              label: Umowy w Paperless
+            - field: stan
+              label: Stan
+
+- Dokumenty i terminy:
+    - Paperless-ngx:
+        icon: paperless-ngx.png
+        href: http://192.168.51.12:8000
+        description: "Dokumenty · login: admin"
+        lan: 192.168.51.12:8000
+        tailscale: docs.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.12:8000
+        widget:
+          type: paperlessngx
+          url: http://192.168.51.12:8000
+          key: "{{HOMEPAGE_VAR_PAPERLESS_TOKEN}}"
+    - Terminy z dokumentów:
+        icon: mdi-calendar-alert
+        href: http://192.168.51.12:8000/view/1
+        description: "Polisy, raty, opłaty: terminy z treści dokumentów (reguły, bez AI) · wiersz otwiera dokument · po sprawie zaznacz w nim „Załatwione”"
+        lan: 192.168.51.12:8000
+        tailscale: docs.tail5ef6d5.ts.net
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/terminy/wiersze
+          refreshInterval: 300000
+          display: dynamic-list
+          mappings:
+            items: pozycje
+            name: nazwa
+            label: stan
+            target: "{link}"
+    - Hasła do PDF-ów:
+        icon: mdi-lock-open-variant
+        href: http://192.168.51.12:8000/workflows
+        description: "Paperless odblokowuje nimi PDF-y · PDF: zdejmij hasło → Akcje → Hasła"
+        lan: 192.168.51.12:8000
+        tailscale: docs.tail5ef6d5.ts.net
+    - Paperless dla Claude (MCP):
+        icon: mdi-robot-outline
+        href: https://github.com/pawellinkshell/homelab/blob/main/docs/dokumenty.md#claude-i-dokumenty
+        description: "Agenci Claude szukają i czytają dokumenty · tylko odczyt · token dla każdego klienta"
+        lan: 192.168.51.12:8130
+        tailscale: trasa
+        siteMonitor: http://192.168.51.12:8130/health
+
+- Poczta i hasła:
+    - Poczta (webmail):
+        icon: roundcube.png
+        href: http://192.168.51.12:8110
+        description: "Całe archiwum WP, Gmail, Outlook, Hotmail · wyszukiwanie w treści · tylko odczyt · login: poczta"
+        lan: 192.168.51.12:8110
+        tailscale: poczta.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.12:8110
+    - Poczta (archiwum):
+        icon: mdi-email-sync
+        href: https://github.com/pawellinkshell/homelab/blob/main/docs/poczta.md
+        target: _blank
+        description: "WP, 3× Gmail, Outlook, Hotmail · tylko odczyt · odsiew Jev i raport na iPhone'a · konfiguracja w dokumentacji"
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/poczta
+          refreshInterval: 60000
+          display: list
+          mappings:
+            - field: stan
+              label: Stan
+            - field: wp
+              label: WP
+            - field: gmail
+              label: Gmail
+            - field: gmail2
+              label: Gmail 2
+            - field: gmail3
+              label: Gmail 3
+            - field: outlook
+              label: Outlook
+            - field: hotmail
+              label: Hotmail
+            - field: odsiew
+              label: Odsiew
+    - Vaultwarden:
+        icon: vaultwarden.png
+        href: https://vault.tail5ef6d5.ts.net
+        description: "Hasła · CT 109 · tylko przez Tailscale · login: pawel.linkshell@gmail.com"
+        lan: brak
+        tailscale: vault.tail5ef6d5.ts.net
+        # Bez portu w LAN: sieć Dockera sejf-zdrowie w CT 109 (HOM-370), alias sidecara Tailscale.
+        siteMonitor: http://sejf/alive
+
+- Dane zdrowotne:
+    - Grafana — zdrowie:
+        icon: grafana.png
+        href: http://192.168.51.12:8150
+        description: "Wykresy z zegarka Garmin, wagi Withings i Tanity · login: admin"
+        lan: 192.168.51.12:8150
+        tailscale: zdrowie.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.12:8150/api/health
+    - Pobieranie danych zdrowotnych:
+        icon: mdi-heart-pulse
+        href: https://github.com/pawellinkshell/homelab/blob/main/docs/zdrowie.md
+        description: Codziennie 06:30 · surowe archiwum na Crucialu, wykresy w Grafanie · tylko czasy pobrań, bez wartości
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/zdrowie
+          refreshInterval: 300000
+          display: list
+          mappings:
+            - field: stan
+              label: Pobieranie
+            - field: zrodla
+              label: Ostatnio OK
+            - field: wykresy
+              label: Wykresy
+
+- Hosty:
+    - Lenovo PVE:
+        icon: proxmox.png
+        href: https://pve.home:8006
+        description: "Główny host usług · węzeł pve · 192.168.51.10 · login: root@pam"
+        lan: https://192.168.51.10:8006
+        tailscale: trasa
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/lenovo
+          refreshInterval: 60000
+          display: list
+          mappings:
+            - field: stan
+              label: Stan
+            - field: procesor
+              label: Procesor
+            - field: pamiec
+              label: Pamięć RAM
+            - field: goscie
+              label: Maszyny i kontenery
+            - field: temperatura
+              label: Temperatura procesora
+            - field: bateria
+              label: Bateria
+            - field: czas_na_baterii
+              label: Czas pracy na baterii (szacunek)
+            - field: dysk_systemowy
+              label: Dysk systemowy (SSD hosta)
+            - field: dysk_danych
+              label: Dysk Crucial X9 Pro (USB) — dane
+            - field: lacze
+              label: Sieć USB 2,5 GbE (ruch teraz, Glances)
+            - field: karta_1
+              label: Karta podstawowa
+            - field: karta_2
+              label: Karta zapasowa
+    - ASUS PVE:
+        icon: proxmox.png
+        href: https://192.168.51.14:8006
+        description: "Host kopii zapasowych z PBS · węzeł pbs · 192.168.51.14 · włączany nocą · login: root@pam"
+        lan: https://192.168.51.14:8006
+        tailscale: trasa
+        widget:
+          # HOM-242: w dzień jedna linia („uśpiony · następny backup …”), nocą pełne wiersze z hoststats.
+          type: customapi
+          url: http://hoststats:8080/api/asus/wiersze
+          refreshInterval: 60000
+          display: dynamic-list
+          mappings:
+            items: pozycje
+            name: nazwa
+            label: stan
+    - Aplikacje (CT 101):
+        icon: docker.png
+        href: https://pve.home:8006/#v1:0:=lxc%2F101
+        description: "CT 101 docker · prawie wszystkie aplikacje (stosy w /opt) · 192.168.51.12"
+        ping: 192.168.51.12
+        proxmoxNode: pve
+        proxmoxVMID: 101
+        proxmoxType: lxc
+    - Agenci (CT 103):
+        icon: claude-ai.png
+        href: https://pve.home:8006/#v1:0:=lxc%2F103
+        description: "CT 103 claude · agenci Claude Code, testy działania, zgodność wdrożeń · 192.168.51.15"
+        ping: 192.168.51.15
+        proxmoxNode: pve
+        proxmoxVMID: 103
+        proxmoxType: lxc
+    - Usługi krytyczne (CT 109):
+        icon: mdi-shield-home-outline
+        href: https://github.com/pawellinkshell/homelab/blob/main/deploy/krytyczne/README.md
+        description: Panel, hoststats, Gatus i Beszel niezależne od CT 101 · logowanie i sejf w kolejnym etapie · CT 109
+        ping: 192.168.51.26
+        proxmoxNode: pve
+        proxmoxVMID: 109
+        proxmoxType: lxc
+
+- Sieć:
+    - Router ASUS RT-AX89X:
+        icon: asus-router.png
+        href: http://192.168.51.1
+        description: "Brama, DHCP i zapasowy DNS domu · 192.168.51.1 · pomiary z CT 101 · login: admin"
+        lan: 192.168.51.1:80
+        tailscale: trasa
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/router
+          refreshInterval: 60000
+          display: list
+          mappings:
+            - field: panel
+              label: Panel routera
+            - field: dns
+              label: DNS routera
+            - field: internet
+              label: Internet (teraz)
+            - field: dostepnosc_24h
+              label: Dostępność internetu — 24 h
+            - field: dostepnosc_7d
+              label: Dostępność internetu — 7 dni
+    - AdGuard Home:
+        icon: adguard-home.png
+        href: http://192.168.51.13
+        description: "CT 102 · DNS · 192.168.51.13 · login: admin"
+        lan: 192.168.51.13:80
+        tailscale: trasa
+        siteMonitor: http://192.168.51.13/
+        proxmoxNode: pve
+        proxmoxVMID: 102
+        proxmoxType: lxc
+    - HTTPS w domu (lab.home):
+        icon: caddy.png
+        href: https://lab.home
+        description: CT 107 · reverse proxy z własnym CA · https://lab.home:<port usługi> · 192.168.51.24
+        lan: https://192.168.51.24:443
+        tailscale: trasa
+        proxmoxNode: pve
+        proxmoxVMID: 107
+        proxmoxType: lxc
+        siteMonitor: http://192.168.51.24/homelab-ca.crt
+    - Logowanie (Pocket ID):
+        icon: pocket-id.png
+        href: https://lab.home:1411
+        description: "Passkeye i logowanie OIDC · CT 109 · tylko przez lab.home · login: pawel (passkey)"
+        siteMonitor: http://192.168.51.26:1411/healthz
+    - Jedno logowanie (forward auth):
+        icon: mdi-shield-key
+        href: https://lab.home:4180
+        description: "oauth2-proxy przed Spliit, wizjerem i panelem Dom pod lab.home · stos pocket-id w CT 109 (HOM-317) · login: Pocket ID"
+        siteMonitor: http://192.168.51.26:4180/ping
+    - Panel Dom:
+        icon: mdi-home-heart
+        href: https://lab.home:3001
+        description: "Panel rodziny · same skróty do aplikacji i linia stanu · drugi Homepage w CT 109 (HOM-245) · login: Pocket ID"
+        siteMonitor: http://192.168.51.26:3001
+
+- Kontrola:
+    - Testy działania:
+        icon: mdi-check-network-outline
+        href: https://github.com/pawellinkshell/homelab/blob/main/docs/aktualizacje.md#wycofanie-po-nieudanym-smoke
+        description: Smoke wszystkich stosów co 30 min i po każdym wdrożeniu · CT 103
+        widget:
+          type: customapi
+          url: http://192.168.51.15:8770/smoke.json
+          refreshInterval: 300000
+          display: list
+          mappings:
+            - field: stan
+              label: Stan
+            - field: wynik
+              label: Wynik
+            - field: bledy
+              label: Błędy
+            - field: pominiete
+              label: Pominięte
+            - field: czas
+              label: Stan z
+    - Zgodność wdrożeń:
+        icon: mdi-source-branch-check
+        href: https://github.com/pawellinkshell/homelab/blob/main/docs/aktualizacje.md#kontrola-rozjazdu-wdrożeń-z-main
+        description: Komponenty hostów i stosy CT 101 kontra main, raz na dobę · CT 103
+        widget:
+          type: customapi
+          url: http://192.168.51.15:8770/drift.json
+          refreshInterval: 300000
+          display: list
+          mappings:
+            - field: stan
+              label: Stan
+            - field: wynik
+              label: Wynik
+            - field: najstarsza
+              label: Najstarsza zmiana
+            - field: czas
+              label: Stan z
+- Monitoring:
+    - Dostępność usług:
+        icon: gatus.png
+        href: http://192.168.51.26:8170
+        description: Gatus · historia dostępności aplikacji, hostów i DNS co 2 min · ASUS tylko w oknie backupu
+        lan: 192.168.51.26:8170
+        tailscale: status.tail5ef6d5.ts.net
+        widget:
+          type: gatus
+          url: http://gatus:8080
+    - Kontenery CT 101:
+        icon: beszel.png
+        href: http://192.168.51.26:8160
+        description: "Beszel · CPU, RAM i sieć każdego kontenera Dockera, historia · login: admin@homelab.home"
+        lan: 192.168.51.26:8160
+        tailscale: kontenery.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.26:8160/api/health
+    - Metryki stosów CT 101:
+        icon: mdi-chart-box-outline
+        href: https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/metryki/kod/README.md
+        description: RAM, CPU, sieć, I/O i dysk każdego stosu i kontenera · zbieracz dla pulpitu w CT 109 · bez własnej strony
+        siteMonitor: http://192.168.51.12:8180/zdrowie
+
+- Na żywo — Lenovo:
+    - Lenovo · procesor:
+        icon: mdi-cpu-64-bit
+        href: https://pve.home:8006
+        description: Obciążenie procesora, ostatnie 2 min (Glances)
+        widget:
+          type: glances
+          url: http://192.168.51.10:61208
+          username: glances
+          password: "{{HOMEPAGE_VAR_GLANCES_PASSWORD}}"
+          version: 4
+          metric: cpu
+          chart: true
+          refreshInterval: 3000
+          pointsLimit: 40
+    - Lenovo · pamięć RAM:
+        icon: mdi-memory
+        href: https://pve.home:8006
+        description: Zajęta i wolna pamięć, ostatnie 2 min (Glances)
+        widget:
+          type: glances
+          url: http://192.168.51.10:61208
+          username: glances
+          password: "{{HOMEPAGE_VAR_GLANCES_PASSWORD}}"
+          version: 4
+          metric: memory
+          chart: true
+          refreshInterval: 3000
+          pointsLimit: 40
+    - Lenovo · ruch sieciowy:
+        icon: mdi-swap-vertical
+        href: https://pve.home:8006
+        description: Karta USB 2,5 GbE · pobieranie i wysyłanie, ostatnie 2 min (Glances)
+        widget:
+          type: glances
+          url: http://192.168.51.10:61208
+          username: glances
+          password: "{{HOMEPAGE_VAR_GLANCES_PASSWORD}}"
+          version: 4
+          metric: network:enx6c1ff7d340ad
+          chart: true
+          refreshInterval: 3000
+          pointsLimit: 40
+    - Lenovo · temperatura:
+        icon: mdi-thermometer
+        href: https://pve.home:8006
+        description: Pakiet procesora, ostatnie 2 min (Glances) · 🟡 od 70 °C, 🔴 od 85 °C
+        widget:
+          type: glances
+          url: http://192.168.51.10:61208
+          username: glances
+          password: "{{HOMEPAGE_VAR_GLANCES_PASSWORD}}"
+          version: 4
+          metric: sensor:Package id 0
+          chart: true
+          refreshInterval: 3000
+          pointsLimit: 40
+
+- Wykresy — 24 h i 7 dni:
+    - Temperatura procesora:
+        icon: mdi-thermometer-lines
+        href: http://192.168.51.26:8080/wykres/temperatura
+        description: Lenovo i ASUS · 🟡 od 70 °C, 🔴 od 85 °C · ASUS ma dane tylko nocą
+        widget:
+          type: iframe
+          src: http://192.168.51.26:8080/wykres/temperatura
+          allowScrolling: "no"
+          loadingStrategy: lazy
+    - Bateria:
+        icon: mdi-battery-clock
+        href: http://192.168.51.26:8080/wykres/bateria
+        description: Lenovo i ASUS · 🟡 praca na baterii, 🔴 poniżej 20 %
+        widget:
+          type: iframe
+          src: http://192.168.51.26:8080/wykres/bateria
+          allowScrolling: "no"
+          loadingStrategy: lazy
+    - Internet:
+        icon: mdi-web-clock
+        href: http://192.168.51.26:8080/wykres/internet
+        description: Opóźnienie do 1.1.1.1 i 9.9.9.9 (🟡 powyżej 80 ms) i dostępność co minutę, pomiar z CT 109
+        widget:
+          type: iframe
+          src: http://192.168.51.26:8080/wykres/internet
+          allowScrolling: "no"
+          loadingStrategy: lazy
+    - Zajętość dysków:
+        icon: mdi-harddisk
+        href: http://192.168.51.26:8080/wykres/dyski
+        description: Hosty (systemowe Lenovo i ASUS-a, Crucial X9 Pro, WD 12 TB) albo każdy działający CT i VM · 🟡 od 80 %, 🔴 od 90 % · próbka co 10 min
+        widget:
+          type: iframe
+          src: http://192.168.51.26:8080/wykres/dyski
+          allowScrolling: "no"
+          loadingStrategy: lazy
+
+- Kopie zapasowe:
+    - PBS · WD12:
+        icon: proxmox.png
+        href: https://192.168.51.14:8007
+        description: "Proxmox Backup Server · datastore wd12 · zajętość, weryfikacja i ostatnia kopia każdej grupy · w dzień dane z ostatniej nocy · login: root@pam"
+        lan: https://192.168.51.14:8007
+        tailscale: trasa
+        widget:
+          # HOM-242: hoststats czyta PBS nocą, gdy ASUS działa, i pamięta wynik; w dzień pokazuje ostatnie dane.
+          type: customapi
+          url: http://hoststats:8080/api/pbs
+          refreshInterval: 300000
+          display: dynamic-list
+          mappings:
+            items: pozycje
+            name: nazwa
+            label: stan
+    - Zrzuty baz:
+        icon: mdi-database-export
+        href: https://github.com/pawellinkshell/homelab/blob/main/docs/kopia-poza-domem.md
+        description: Sejf, Firefly i Spliit jako pliki na Crucialu · co noc ok. 02:00 · krok 1 kopii poza domem
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/zrzuty
+          refreshInterval: 300000
+          display: list
+          mappings:
+            - field: stan
+              label: Ostatnie zrzuty
+            - field: pozycje
+              label: Bazy
+    - Kopia poza domem:
+        icon: mdi-cloud-lock
+        href: https://github.com/pawellinkshell/homelab/blob/main/docs/kopia-poza-domem.md
+        description: restic → Google Drive, szyfrowana · Immich, dokumenty, poczta, zrzuty baz · co dzień od 05:00 z limitem pasma
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/poza-domem
+          refreshInterval: 300000
+          display: list
+          mappings:
+            - field: stan
+              label: Ostatnia kopia
+            - field: szczegoly
+              label: Szczegóły
+            - field: narzedzia
+              label: Wersje
+    - Klucz rclone (Google Cloud):
+        icon: mdi-google-cloud
+        href: https://console.cloud.google.com/auth/clients?project=homelab-rclone-514818
+        description: Konsola Google Cloud · konto „J” · klucz OAuth rclone dla kopii poza domem · tylko odnośnik
+    - Ostatni vzdump:
+        icon: mdi-backup-restore
+        href: https://pve.home:8006/#v1:0:=node%2Fpve
+        description: Nocne zadanie 02:00 · Lenovo → PBS wd12 · te same progi co „Stan homelabu”
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/vzdump
+          refreshInterval: 300000
+          display: list
+          mappings:
+            - field: stan
+              label: Stan
+            - field: wynik
+              label: Wynik
+            - field: start
+              label: Start
+            - field: koniec
+              label: Koniec
+    - Kopia iPhone'a:
+        icon: mdi-cellphone-arrow-down
+        href: https://github.com/pawellinkshell/homelab/blob/main/deploy/iphone-kopia/README.md
+        description: Zaszyfrowana kopia telefonu przez Wi-Fi co noc · CT 201 na ASUS-ie → WD12, historia w PBS (grupa iphone-auto)
+        proxmoxNode: pbs
+        proxmoxVMID: 201
+        proxmoxType: lxc
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/pbs/grupa/iphone-auto
+          refreshInterval: 300000
+          display: list
+          mappings:
+            - field: stan
+              label: Kopia w PBS
+
+- Aktualizacje:
+    - Systemy:
+        icon: mdi-server-network
+        href: https://pve.home:8006
+        description: Hosty Proxmox i kontenery LXC · agent aktualizuje w oknie serwisowym (sobota 10:00) · łatki bezpieczeństwa same co noc · wiersz otwiera listę pakietów
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/updates/systemy
+          refreshInterval: 300000
+          display: dynamic-list
+          mappings:
+            items: pozycje
+            name: nazwa
+            label: stan
+            target: "{link}"
+    - Aplikacje:
+        icon: mdi-docker
+        href: https://github.com/pawellinkshell/homelab/blob/main/docs/aktualizacje.md
+        description: Obrazy Docker w CT 101 i CT 109 (Renovate i WUD), AdGuard i Home Assistant · jeden wiersz na aplikację · wiersz otwiera obrazy stosu
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/updates/aplikacje
+          refreshInterval: 300000
+          display: dynamic-list
+          mappings:
+            items: pozycje
+            name: nazwa
+            label: stan
+            target: "{link}"
+    - Renovate:
+        icon: si-renovatebot
+        href: https://developer.mend.io/github/pawellinkshell/homelab
+        description: PR-y z nowymi obrazami (sobota 06:00–09:59) · panel Mend z logami zadań
+        siteMonitor: https://developer.mend.io
+
+- Claude Code:
+    - Claude:
+        icon: claude-ai.png
+        href: https://claude.ai/code
+        description: Agent homelabu w CT 103 · dostęp do hostów włączasz przełącznikami poniżej (wygasa sam)
+        widget:
+          type: customapi
+          url: http://192.168.51.10:8765/api/state
+          refreshInterval: 30000
+          display: list
+          mappings:
+            - field: pve
+              label: Dostęp do Lenovo PVE (root)
+            - field: asus
+              label: Dostęp do ASUS PVE/PBS (root)
+            - field: ostatnie_1
+              label: Ostatnie polecenie
+            - field: ostatnie_2
+              label: Wcześniej
+            - field: ostatnie_3
+              label: Wcześniej
+    - Claude — limity:
+        icon: claude-ai.png
+        href: https://claude.ai/settings/usage
+        description: Limity konta, dodatkowe kredyty i tokeny agentów · CT 103 co 5 min
+        widget:
+          type: customapi
+          url: http://192.168.51.15:8770/usage.json
+          refreshInterval: 60000
+          display: list
+          mappings:
+            - field: limit_5h
+              label: Limit 5 h
+            - field: limit_tydzien
+              label: Limit tygodniowy
+            - field: kredyty
+              label: Kredyty (realny koszt)
+            - field: tokeny_ct103
+              label: Tokeny CT 103
+            - field: cezar_ct104
+              label: Przebiegi CT 104 (wycena API)
+            - field: uslugi_ct101
+              label: Usługi claude -p CT 101 (wycena API)
+            - field: klikniecia
+              label: Kliknięcia „zezwól”
+            - field: aktualizacja
+              label: Stan z
+    - merge-guard:
+        icon: mdi-source-merge
+        href: http://192.168.51.15:8090
+        description: Decyzje o PR-ach (tryb cienia) i limit aktywnego konta Claude · panel tylko do odczytu w CT 103 (HOM-813)
+        proxmoxNode: pve
+        proxmoxVMID: 103
+        proxmoxType: lxc
+        widget:
+          type: customapi
+          url: http://192.168.51.15:8090/api/status
+          refreshInterval: 300000
+          display: list
+          mappings:
+            - field: mode
+              label: Tryb
+            - field:
+                claude: plan
+              label: Plan
+            - field:
+                claude: state
+              label: Limit
+            - field:
+                claude: used_pct
+              label: Zużycie okna
+              format: percent
+            - field:
+                decisions:
+                  0:
+                    action
+              label: Ostatnia decyzja
+            - field:
+                decisions:
+                  0:
+                    ts
+              label: Kiedy
+              format: relativeDate
+    - merge-guard rundy:
+        icon: mdi-counter
+        href: http://192.168.51.15:8091/
+        description: Dodawanie rund poprawek PR-a z kodem TOTP · usługa roota w CT 103 (HOM-1011)
+        siteMonitor: http://192.168.51.15:8091/zdrowie
+        proxmoxNode: pve
+        proxmoxVMID: 103
+        proxmoxType: lxc
+    - CT 103 — obciążenie:
+        icon: mdi-speedometer
+        href: http://192.168.51.26:8170
+        description: Procesor, pamięć i hamulec sesji agentów · CT 103 co 5 min (HOM-544)
+        widget:
+          type: customapi
+          url: http://192.168.51.15:8770/zasoby.json
+          refreshInterval: 60000
+          display: list
+          mappings:
+            - field: obciazenie
+              label: Obciążenie
+            - field: psi_cpu
+              label: Czekanie na CPU (PSI)
+            - field: psi_pamieci
+              label: Czekanie na pamięć (PSI)
+            - field: pamiec
+              label: Pamięć
+            - field: swap
+              label: Swap
+            - field: szczyt_24h
+              label: Szczyt 24 h
+            - field: hamulec
+              label: Hamulec sesji
+            - field: aktualizacja
+              label: Stan z
+    - Powtórka macierzy:
+        icon: mdi-history
+        href: https://github.com/pawellinkshell/homelab/blob/main/deploy/claude-usage/README.md#harmonogramy-ct-103-hom-418
+        description: Decyzje macierzy wykonalności z 14 dni powtórzone wersją z main · CT 103 co noc 05:05 (HOM-873)
+        widget:
+          type: customapi
+          url: http://192.168.51.15:8770/macierz-replay.json
+          refreshInterval: 600000
+          display: list
+          mappings:
+            - field: starty
+              label: Starty sesji
+            - field: decyzje
+              label: Decyzje
+            - field: roznice
+              label: Różnice
+            - field: bez_stanu
+              label: Punkty bez stanu
+            - field: czas
+              label: Czas powtórki
+            - field: wersja
+              label: Wersja
+            - field: aktualizacja
+              label: Stan z
+
+- Dostęp do hostów:
+    - Czynności agentów:
+        icon: mdi-clipboard-text-clock-outline
+        href: https://github.com/pawellinkshell/homelab/blob/main/docs/claude-gate.md
+        description: Dzienny zapis pasów 1–3 na pve (liczba, odmowy, zatrzymane przez Jev) · z raportu aktualizacji co godzinę
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/agenci
+          refreshInterval: 300000
+          display: list
+          mappings:
+            - field: stan
+              label: Stan
+            - field: pas1
+              label: Pas 1 dziś (pve-op)
+            - field: pas2
+              label: Pas 2 dziś (bramka)
+            - field: pas3
+              label: Pas 3 dziś
+            - field: tydzien
+              label: 7 dni
+    - pve-op:
+        icon: mdi-shield-key-outline
+        href: https://github.com/pawellinkshell/homelab/blob/main/docs/pve-op.md
+        description: Operacje root agentów na pve z zamkniętej listy · bez przełącznika · z limitem dziennym i logiem
+        widget:
+          type: customapi
+          url: http://192.168.51.10:8765/api/pve-op
+          refreshInterval: 60000
+          display: list
+          mappings:
+            - field: tryb
+              label: Tryb
+            - field: dzis
+              label: Zmiany dziś / limit
+            - field: ostatnie_1
+              label: Ostatnia operacja
+            - field: ostatnie_2
+              label: Wcześniej
+            - field: ostatnie_3
+              label: Wcześniej
+            - field: wersja
+              label: Wersja (self-update)
+    - Bramka pasa 2:
+        icon: mdi-gate
+        href: https://github.com/pawellinkshell/homelab/blob/main/docs/claude-gate.md
+        description: Polecenia root agenta przy włączonym przełączniku · twarde reguły → lista odczytu → Jev · zatrzymane idą do kliknięcia (pve-ask)
+        widget:
+          type: customapi
+          url: http://192.168.51.10:8765/api/lane2
+          refreshInterval: 60000
+          display: list
+          mappings:
+            - field: tryb
+              label: Tryb
+            - field: dzis
+              label: Dziś
+            - field: cien
+              label: Tryb cienia
+            - field: ostatnie_1
+              label: Ostatnia decyzja
+            - field: ostatnie_2
+              label: Wcześniej
+            - field: ostatnie_3
+              label: Wcześniej
+    - Bramka podglądu:
+        icon: mdi-eye-lock-outline
+        href: https://github.com/pawellinkshell/homelab/blob/main/docs/bramka-podgladu.md
+        description: Agenci oglądają Immicha, Paperlessa, PVE (i HA, wstrzymane) tylko do odczytu · zapis → 403 · wyjątek :8206 aliasy i obszary w HA z listy (CT 103) · CT 108 · 192.168.51.25
+        lan: 192.168.51.25:8200
+        tailscale: trasa
+        proxmoxNode: pve
+        proxmoxVMID: 108
+        proxmoxType: lxc
+        siteMonitor: http://192.168.51.25:8200/zdrowie
+    - Przeglądarka agentów:
+        icon: mdi-web
+        href: https://github.com/pawellinkshell/homelab/blob/main/docs/bramka-podgladu.md#przeglądarka-dla-agentów
+        description: Chromium (Playwright MCP) dla agentów · widzi tylko bramkę podglądu · CT 108
+        siteMonitor: http://192.168.51.25:8205/zdrowie
+
+- Orca i CI:
+    - Orca (CT 104):
+        icon: mdi-robot-outline
+        href: https://github.com/pawellinkshell/homelab/blob/main/scripts/orca/README.md
+        description: "Przebiegi agentów (recenzje, higiena, ocena) w CT 104 · podgląd w aplikacji Orca · status: serwer orcad i rejestr przebiegów"
+        siteMonitor: http://192.168.51.16/orca/zdrowie
+        proxmoxNode: pve
+        proxmoxVMID: 104
+        proxmoxType: lxc
+    - Wiedza agentów:
+        icon: mdi-graph-outline
+        href: https://lab.home:8175
+        description: "Karty OKF jako graf i czytnik · domeny, zaufanie, przeterminowane · odświeżane co 30 min · login: Pocket ID"
+        lan: 192.168.51.12:8175
+        tailscale: trasa
+        siteMonitor: http://192.168.51.12:8175/zdrowie
+        proxmoxNode: pve
+        proxmoxVMID: 101
+        proxmoxType: lxc
+    - Runner GitHub Actions:
+        icon: github.png
+        href: https://github.com/pawellinkshell/homelab/settings/actions/runners
+        description: CI pull requestów w CT 105 · tylko połączenia wychodzące, bez dostępu do sieci domowej
+        proxmoxNode: pve
+        proxmoxVMID: 105
+        proxmoxType: lxc
+    - Langfuse:
+        icon: mdi-chart-timeline-variant
+        href: http://192.168.51.27:3000
+        description: Ślady pracy agentów LLM krok po kroku · tokeny i koszt w czasie · filtr po HOM-xx · tylko LAN · CT 110 · 192.168.51.27
+        proxmoxNode: pve
+        proxmoxVMID: 110
+        proxmoxType: lxc
+        siteMonitor: http://192.168.51.27:3000/api/public/health
+
+- Audyt homelaba:
+    - Kontekst:
+        icon: mdi-account-group-outline
+        href: http://192.168.51.26:3000/audyt/kontekst.html
+        description: C4 poziom 1 · kto korzysta z homelaba i z jakimi usługami spoza domu rozmawia
+        lan: 192.168.51.26:3000
+        tailscale: trasa
+    - Kontenery i adresy:
+        icon: mdi-server-network
+        href: http://192.168.51.26:3000/audyt/kontenery.html
+        description: C4 poziom 2 · hosty, kontenery, adresy IP, Tailscale i kto z kim się łączy
+        lan: 192.168.51.26:3000
+        tailscale: trasa
+    - Wdrożenia i klasa C:
+        icon: mdi-traffic-light-outline
+        href: http://192.168.51.26:3000/audyt/fabryka.html
+        description: "Plan HOM-579 i tablica: który stos ma smoke, wycofanie i wdrożenie po scaleniu, kto scala które pliki"
+        lan: 192.168.51.26:3000
+        tailscale: trasa
+    - Jak przechodzi zmiana:
+        icon: mdi-stamper
+        href: http://192.168.51.26:3000/audyt/zmiana.html
+        description: "Wybierz rodzaj zmiany i przejdź stacje fabryki: kto działa, jakim skryptem, jaki ślad w dzienniku"
+        lan: 192.168.51.26:3000
+        tailscale: trasa
+    - Przypadki użycia:
+        icon: mdi-transit-connection-variant
+        href: http://192.168.51.26:3000/audyt/przypadki.html
+        description: "Sześć przebiegów krok po kroku: nowa usługa, Renovate, nocna kopia, dokument z maila, polecenie na hoście, prośba"
+        lan: 192.168.51.26:3000
+        tailscale: trasa
+    - Harmonogram:
+        icon: mdi-calendar-clock
+        href: http://192.168.51.26:3000/audyt/harmonogram.html
+        description: "Doba i tydzień: co startuje o której, na którym hoście"
+        lan: 192.168.51.26:3000
+        tailscale: trasa
+    - Luki i rozbieżności:
+        icon: mdi-alert-decagram-outline
+        href: http://192.168.51.26:3000/audyt/luki.html
+        description: Gdzie opis nie zgadza się z kodem, brakuje harmonogramu albo krok jest ręczny · z filtrem
+        lan: 192.168.51.26:3000
+        tailscale: trasa
+    - Panel Homepage:
+        icon: mdi-view-dashboard-outline
+        href: http://192.168.51.26:3000/audyt/homepage.html
+        description: Jak zbudowany jest panel, skąd kafelki biorą dane, mapa kafelków z filtrem
+        lan: 192.168.51.26:3000
+        tailscale: trasa
+    - Pełna mapa:
+        icon: mdi-map-search-outline
+        href: http://192.168.51.26:3000/audyt/index.html
+        description: "Wszystko na jednej stronie: obszary, warstwy, bramki, adresy, rozbieżności"
+        lan: 192.168.51.26:3000
+        tailscale: trasa
+
+- Usługi zewnętrzne:
+    - GitHub — repo homelab:
+        icon: github.png
+        href: https://github.com/pawellinkshell/homelab
+        description: Dokumentacja i konfiguracja homelabu · zmiany tylko przez PR
+    - GitHub — pull requesty:
+        icon: github.png
+        href: https://github.com/pawellinkshell/homelab/pulls
+        description: Otwarte PR-y i wyniki automatycznych sprawdzeń
+    - Linear — zadania HOM:
+        icon: si-linear
+        href: https://linear.app/pawel-linkshell-homelab/team/HOM/active
+        description: Zadania i plany homelabu · każda zmiana w repo ma zadanie HOM-xx
+    - Tailscale — konsola:
+        icon: tailscale.png
+        href: https://login.tailscale.com/admin/machines
+        description: Urządzenia w tailnecie, trasa 192.168.51.0/24 przez pve, ustawienia DNS
+    - Tailscale — połącz się:
+        icon: tailscale.png
+        href: https://tailscale.com/download
+        description: Klient do wejścia do labu spoza domu (iPhone, laptop)
+    - OpenRouter — klucze:
+        icon: si-openrouter
+        href: https://openrouter.ai/settings/keys
+        description: Dostęp do Jev dla agentów · klucze z limitem wydatków i datą wygaśnięcia · zużycie w Activity

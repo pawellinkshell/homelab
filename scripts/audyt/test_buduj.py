@@ -49,7 +49,7 @@ class PagesTest(unittest.TestCase):
         import json
         import re
         cls.pages = []
-        for f in sorted((ROOT / "deploy/homepage/audyt").glob("*.html")):
+        for f in sorted((ROOT / ".ai/modules/homepage/kod/audyt").glob("*.html")):
             m = re.search(r'<script id="dane" type="application/json">(.*?)</script>', f.read_text(encoding="utf-8"), re.S)
             if m:
                 cls.pages.append(json.loads(m.group(1).replace("<\\/", "</")))
@@ -77,11 +77,11 @@ class PagesTest(unittest.TestCase):
 
     def test_every_page_file_is_deployed(self):
         import json
-        manifest = json.loads((ROOT / "deploy/homepage/manifest.json").read_text(encoding="utf-8"))
+        manifest = json.loads((ROOT / ".ai/modules/homepage/kod/manifest.json").read_text(encoding="utf-8"))
         srcs = {f["src"] for f in manifest["files"]}
-        for f in sorted((ROOT / "deploy/homepage/audyt").rglob("*")):
+        for f in sorted((ROOT / ".ai/modules/homepage/kod/audyt").rglob("*")):
             if f.is_file():
-                self.assertIn(f.relative_to(ROOT / "deploy/homepage").as_posix(), srcs)
+                self.assertIn(f.relative_to(ROOT / ".ai/modules/homepage/kod").as_posix(), srcs)
         self.assertLessEqual(len(manifest["files"]), 40)  # pve-op MAX_FILES
 
 
@@ -209,7 +209,7 @@ class ResolverTest(unittest.TestCase):
             for rel, text in {
                     "deploy/pve-op/policy.toml": '[apps]\nstacks = ["app"]\n[deploy]\ncomponents = ["comp"]\n',
                     "deploy/pve-op/pve-op": "",
-                    "deploy/homepage/config/services.yaml": "",
+                    ".ai/modules/homepage/kod/config/services.yaml": "",
                     "deploy/app/manifest.json": '{"ct": "999"}',
                     ".ai/modules/app/kod/manifest.json": '{"ct": "101"}',
                     ".ai/modules/app/kod/docker-compose.yml": "",

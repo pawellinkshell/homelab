@@ -363,6 +363,21 @@ def lists_names(segment):
     return args[:1] == ["status"] and not any(re.match(r"-[^-]*v|--v", a) for a in args)
 
 
+# HOM-1426: substitutions that run nothing able to read: `pwd`, `git rev-parse --flags`, arithmetic.
+# shortcut: an allow list, any other substitution fails the folder; add one when a run needs it.
+HARMLESS_SUB_RE = re.compile(
+    r"""\$\((?:pwd(?: -[LP])?|git rev-parse(?: --[a-z][\w-]*)+)(?: 2>/dev/null)?\)|\$\(\([\w\s$+*/%-]*\)\)""")
+
+
+def drop_literal_backticks(cmd):
+    """`cmd` with backticks that a shell takes literally (single-quoted or escaped) replaced.
+    Unchanged with a heredoc, unbalanced quote or substitution in double quotes (cf. mask_sym_args)."""
+    toks = SHELL_TOKEN_RE.findall(cmd)
+    if any(t in ("<<", "'", '"') or t[0] == '"' and re.search(r"`|\$\(", re.sub(r"\\.", "", t)) for t in toks):
+        return cmd
+    return "".join(t.replace("`", "_") if t[0] in "'\"\\" else t for t in toks)
+
+
 def reads_eval_dir(cmd):
     """HOM-766: does this command line read files through the bare .ai/modules/agent-eval/kod folder?
     A list-only program (ls, find without -exec, cd, git status without -v …) on it, a description, or an exclusion
@@ -373,7 +388,7 @@ def reads_eval_dir(cmd):
         return False
     if re.search(r"\bxargs\b", text):
         return True
-    text = drop_filtered_lists(text)
+    text = drop_literal_backticks(HARMLESS_SUB_RE.sub("_", drop_filtered_lists(text)))
     inside = False
     for seg in SEGMENT_RE.split(text):
         prog, args = program(seg)

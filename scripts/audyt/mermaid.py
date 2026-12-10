@@ -4,7 +4,7 @@
 The version lives in scripts/audyt/mermaid.json ("wersja"); Renovate bumps it there (custom
 manager, datasource npm, depName mermaid). After a bump, run this script on the branch: it reads
 the tarball integrity from the npm registry, checks it and writes dist/mermaid.min.js into
-deploy/homepage/audyt/lib/ as parts mermaid-1.js, mermaid-2.js, ... (pve-op deploys files of at most
+.ai/modules/homepage/kod/audyt/lib/ as parts mermaid-1.js, mermaid-2.js, ... (pve-op deploys files of at most
 1 MiB). Each part pushes a JSON string onto window.__mermaidCzesci; strona.html joins them and loads
 the result as one script. Part 1 starts with the MIT licence. The pin keeps the sha256 of the joined
 original, so --sprawdz proves the parts are exactly the upstream file.
@@ -26,7 +26,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PIN = Path(__file__).resolve().parent / "mermaid.json"
-LIB = ROOT / "deploy/homepage/audyt/lib"
+LIB = ROOT / ".ai/modules/homepage/kod/audyt/lib"
 REGISTRY = "https://registry.npmjs.org/mermaid/"
 JS, LICENSE = "package/dist/mermaid.min.js", "package/LICENSE"
 MAX_PART = 1_000_000  # bytes per part file, below pve-op MAX_BLOB (1 MiB = 1_048_576) with room to spare; 900_000 needed 8 parts for 12.4.1 and the homepage manifest is capped at 40 files (HOM-822)
@@ -56,7 +56,7 @@ def joined():
 
 
 def script_tags():
-    """<script> tags for strona.html, one per part (relative to deploy/homepage/audyt)."""
+    """<script> tags for strona.html, one per part (relative to .ai/modules/homepage/kod/audyt)."""
     return "\n".join(f'<script src="./lib/{f.name}"></script>' for f in parts())
 
 
@@ -69,19 +69,19 @@ def check(pin):
         return problems
     files = parts()
     if [f.name for f in files] != [f"mermaid-{i}.js" for i in range(1, pin.get("czesci", 0) + 1)]:
-        problems.append(f"deploy/homepage/audyt/lib: expected {pin.get('czesci')} parts mermaid-1..n.js, "
+        problems.append(f".ai/modules/homepage/kod/audyt/lib: expected {pin.get('czesci')} parts mermaid-1..n.js, "
                         f"found {[f.name for f in files]}; run python3 scripts/audyt/mermaid.py")
         return problems
     text = joined()
     if text is None or hashlib.sha256(text.encode("utf-8")).hexdigest() != pin.get("sha256"):
-        problems.append(f"deploy/homepage/audyt/lib/mermaid-*.js do not match mermaid.json (version {pin['wersja']}); "
+        problems.append(f".ai/modules/homepage/kod/audyt/lib/mermaid-*.js do not match mermaid.json (version {pin['wersja']}); "
                         "run python3 scripts/audyt/mermaid.py")
     big = [f.name for f in files if f.stat().st_size > MAX_PART + 4096]
     if big:
         problems.append(f"Mermaid parts larger than {MAX_PART} bytes: {big}")
     stray = sorted(f.name for f in LIB.iterdir() if f not in files)
     if stray:
-        problems.append(f"deploy/homepage/audyt/lib: unexpected files {stray}")
+        problems.append(f".ai/modules/homepage/kod/audyt/lib: unexpected files {stray}")
     return problems
 
 

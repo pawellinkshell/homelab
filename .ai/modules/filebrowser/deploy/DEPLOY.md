@@ -10,4 +10,4 @@ Deploy knowledge for the FileBrowser Quantum stack. Code lives in `.ai/modules/f
 - Automatic: Renovate merges non-major image bumps and renowacja deploys them (`AUTO`); majors are the owner's. [`deploy/smoke/renowacja.py` `AUTO`; `docs/aktualizacje.md`]
 - First install on a fresh CT: the manual steps in README „Wdrożenie (CT 101)”: `data` and the cache directory, compose and `config.yaml`, the CA file, a generated `admin-password` set with `filebrowser user set`, then `up -d`; the first login forces a password change. [`.ai/modules/filebrowser/kod/README.md`]
 - Timing: `app-deploy` of one stack is allowed in CT 101 by day; never in the backup window 01:55–05:00. A restart breaks a running upload; the client can resume it. [`.ai/infra/compute/docker/card.md`; `docs/aktualizacje.md`; README „Jak wgrywać”]
-- Check after deploy: `python3 scripts/smoke/smoke.py filebrowser`; Gatus „FileBrowser Quantum”. [`deploy/smoke/smoke.py`; `deploy/homepage/gatus/config.yaml`]
+- Check after deploy: `python3 scripts/smoke/smoke.py filebrowser`; Gatus „FileBrowser Quantum”. [`deploy/smoke/smoke.py`; Gatus config of the start panel]

@@ -4,7 +4,7 @@ description: Module pytania - stack in CT 101 that gives Home Assistant a Claude
 parent: home
 code_refs: [.ai/modules/pytania/kod/**]
 docs: [.ai/modules/pytania/kod/README.md, docs/asystent-glosowy.md]
-generated: {by: claude-code/homelab, at: 2026-12-09T13:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T14:03:47Z}
 stale_after: "2027-03-04"
 ---
 # Module: pytania
@@ -27,7 +27,7 @@ Tier 2 module of domain [home](okf:domains/home) (context `voice`, „Asystent g
 - Secret: `sekrety/claude` (own `claude setup-token`, mode 600, uid 1000, vault item „Token Claude — pytania”). Standard: [secrets](okf:platform/standards/secrets). [README „Pliki w CT 101”]
 - Hardening of `claude`: uid 1000, read-only root, `cap_drop: ALL`, `no-new-privileges`. No password on either port: anyone on the LAN can use up the daily limit. [compose; README „Bezpieczeństwo”]
 - Backup: everything on the CT 101 disk (nightly vzdump `all=1`); model and counter rebuild. Standard: [backup](okf:platform/standards/backup). [README „Kopia i aktualizacje”]
-- Monitoring: smoke `pytania` (model list through the gate route `/zdrowie/pytania`, Whisper `describe` on 10301; never `/api/chat`); Homepage tile with a site monitor. Port 11434 stays closed to agents. [`deploy/smoke/smoke.py:658-661`; `deploy/bramka/Caddyfile:138`; `deploy/zapora-agentow/103.fw:24`; `deploy/homepage/config/services.yaml:141-147`]
+- Monitoring: smoke `pytania` (model list through the gate route `/zdrowie/pytania`, Whisper `describe` on 10301; never `/api/chat`); Homepage tile with a site monitor. Port 11434 stays closed to agents. [`deploy/smoke/smoke.py:658-661`; `deploy/bramka/Caddyfile:138`; `deploy/zapora-agentow/103.fw:24`; the start panel's services.yaml]
 
 ## Procedures
 Loaded by path, one unit of work each (not Claude Code skills):

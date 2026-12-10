@@ -8,7 +8,7 @@ removed at the end, also on error.
 
 Two sources:
   --zrodlo panel   the running panel (http://192.168.51.26:3000, CT 109), default
-  --zrodlo galaz   the config of this checkout (deploy/homepage/config, or dom/ with --panel dom), served by a
+  --zrodlo galaz   the config of this checkout (.ai/modules/homepage/kod/config, or dom/ with --panel dom), served by a
                    throwaway Homepage container in CT 109 (`ssh krytyczne`; same image, live .env
                    and hoststats data from /opt/homepage there, own Docker network, --memory limits),
                    published on 192.168.51.26:39000-39900 for the duration of the run.
@@ -23,7 +23,7 @@ page in an iframe of the wanted width and writes the content height into
 document.title; Gotenberg prints a PDF and the height is read back from its /Title.
 The screenshot then uses that height.
 
---panel dom (HOM-245): the family panel „Dom” (deploy/homepage/dom, live on :3001); it has no
+--panel dom (HOM-245): the family panel „Dom” (.ai/modules/homepage/kod/dom, live on :3001); it has no
 tabs, so it is one page named „Dom”.
 
 Optional --linear HOM-xx: upload the images to Linear (scripts/agent/linear key) and
@@ -50,7 +50,7 @@ SSH = ["ssh", "docker"]  # CT 101: Gotenberg (Paperless image), the shared brows
 SSH_PANEL = ["ssh", "krytyczne"]  # CT 109: live panel, its config, .env and hoststats data (HOM-367)
 PANEL_HOST = "192.168.51.26"
 PANEL_URL = f"http://{PANEL_HOST}:3000"
-PANELS = {"admin": ("deploy/homepage/config", PANEL_URL), "dom": ("deploy/homepage/dom", f"http://{PANEL_HOST}:3001")}
+PANELS = {"admin": (".ai/modules/homepage/kod/config", PANEL_URL), "dom": (".ai/modules/homepage/kod/dom", f"http://{PANEL_HOST}:3001")}
 GOTENBERG_FALLBACK = "gotenberg/gotenberg:8.40.0"
 MAX_HEIGHT = 12000
 
@@ -289,7 +289,7 @@ def main():
             f" {shlex.quote(image)} >/dev/null")
         base = PANELS[a.panel][1]
         if a.zrodlo == "galaz":
-            preview = start_preview(config_dir, os.path.join(repo_root, "deploy/homepage/hoststats"), tag)
+            preview = start_preview(config_dir, os.path.join(repo_root, ".ai/modules/homepage/kod/hoststats"), tag)
             base = preview[4]
         wait_ready(shot, "curl -sf http://localhost:3000/health", "Gotenberg")
         if preview:

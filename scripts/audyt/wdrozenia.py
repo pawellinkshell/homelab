@@ -7,7 +7,7 @@ with their target class, target pipeline diagram). Computed on every build, from
 - scripts/smoke/smoke.py STACKS   which rows have smoke checks
 - scripts/agent/automerge         classify(): who merges a change today (A/B agent, C/none owner)
 - deploy/pve-op/pve-op            `deploy-rollback` in its help: components roll back (HOM-581)
-Template: scripts/audyt/wdrozenia.html, written to deploy/homepage/audyt/fabryka.html (the Homepage
+Template: scripts/audyt/wdrozenia.html, written to .ai/modules/homepage/kod/audyt/fabryka.html (the Homepage
 manifest is at the pve-op limit of 40 files, so this page took the file of „Ciemna fabryka”, whose
 diagram now lives in przypadki.html#fabryka).
 """
