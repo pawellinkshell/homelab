@@ -305,6 +305,55 @@ class Narzedzia(unittest.TestCase):
         self.assertIn(serwer.SYSTEM, serwer.polecenie())
 
 
+class BarwaPoZmianie(unittest.TestCase):
+    """HOM-1262: „Barwa <pokój>” refreshes up to ~7 s after a colour change; a read before that
+    reports a false failure."""
+    SET = ("light__HassLightSet", {"name": "salon", "temperature": 2700})
+    READ = ("homeassistant__GetLiveContext", {})
+    SPEC = {n: {"name": n} for n in (SET[0], READ[0])}
+    CMD = [{"role": "user", "content": "ustaw w salonie ciepłe światło"}]
+
+    @staticmethod
+    def runda(*w):
+        return [{"role": "assistant", "content": "",
+                 "tool_calls": [{"function": {"name": n, "arguments": a}} for n, a in w]},
+                {"role": "tool", "content": "ok"}]
+
+    def krok(self, msgs, *w):
+        czekaj = mock.Mock()
+        odp = json.dumps({"tool_calls": [{"name": n, "arguments": a} for n, a in w]})
+        m = serwer.rozmowa_narzedzia({"messages": msgs}, self.SPEC, wolaj_=lambda t, s=None: odp,
+                                     zuzyj_=lambda: (True, 1), czekaj_=czekaj)
+        return [c["function"]["name"] for c in m["tool_calls"]], czekaj
+
+    def test_read_batched_with_colour_set_is_left_for_the_next_round(self):
+        nazwy, czekaj = self.krok(self.CMD, self.SET, self.READ)
+        self.assertEqual(nazwy, [self.SET[0]])
+        czekaj.assert_not_called()
+        # the confirmation of what was really issued stays free
+        self.assertTrue(serwer.odbierz(serwer.klucz_rozmowy(self.CMD + self.runda(self.SET))))
+
+    def test_read_before_the_set_stays_in_the_batch(self):
+        nazwy, _ = self.krok(self.CMD, self.READ, self.SET)
+        self.assertEqual(nazwy, [self.READ[0], self.SET[0]])
+
+    def test_read_after_colour_set_waits_for_the_sensor(self):
+        msgs = self.CMD + self.runda(self.SET)
+        serwer.wydaj(serwer.klucz_rozmowy(msgs))
+        nazwy, czekaj = self.krok(msgs, self.READ)
+        self.assertEqual(nazwy, [self.READ[0]])
+        czekaj.assert_called_once_with(serwer.ODSWIEZANIE)
+
+    def test_brightness_only_is_neither_split_nor_delayed(self):
+        jasnosc = (self.SET[0], {"name": "salon", "brightness": 30})
+        nazwy, _ = self.krok(self.CMD, jasnosc, self.READ)
+        self.assertEqual(nazwy, [jasnosc[0], self.READ[0]])
+        msgs = self.CMD + self.runda(jasnosc)
+        serwer.wydaj(serwer.klucz_rozmowy(msgs))
+        _, czekaj = self.krok(msgs, self.READ)
+        czekaj.assert_not_called()
+
+
 class WynikNarzedzia(unittest.TestCase):
     # HOM-500: a long GetLiveContext result reaches Claude whole, area aliases trimmed
     def kontekst(self, n):
