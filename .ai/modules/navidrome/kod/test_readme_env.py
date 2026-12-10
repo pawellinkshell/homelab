@@ -1,7 +1,7 @@
 """The .env writers in the README and the skills are safe (HOM-1050, HOM-1052, HOM-1060).
 
 Runs each documented line that writes a key in bash, in a temp dir, with the key on stdin.
-  python3 deploy/navidrome/test_readme_env.py
+  python3 .ai/modules/navidrome/kod/test_readme_env.py
 """
 import glob
 import os

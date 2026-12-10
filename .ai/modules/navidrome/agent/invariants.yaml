@@ -18,4 +18,4 @@ invariants:
 documented:
   - id: music-read-only
     rule: The music library /mnt/crucial/media/muzyka is mounted read-only.
-    enforced_by: deploy/navidrome/docker-compose.yml (volume with :ro)
+    enforced_by: .ai/modules/navidrome/kod/docker-compose.yml (volume with :ro)
