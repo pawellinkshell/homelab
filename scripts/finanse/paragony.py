@@ -37,7 +37,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kategorie import Firefly  # noqa: E402
 
 # Categories, schema, rules and checks are shared with the automaton in CT 101 (HOM-331).
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "deploy", "paperless", "terminy"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".ai", "modules", "paperless", "kod", "terminy"))
 from paragon_odczyt import (CATEGORIES, CENT, DISCOUNTS, RULES, SCHEMA, check, lines_total,  # noqa: E402,F401
                             money, normalise, parse_date)
 

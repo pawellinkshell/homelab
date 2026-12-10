@@ -5,7 +5,7 @@ service: paperless
 domain: documents
 code_refs: [.ai/modules/paperless/kod/**, docs/dokumenty.md]
 docs: [.ai/modules/paperless/kod/README.md, docs/dokumenty.md]
-generated: {by: claude-code/homelab, at: 2026-12-05T20:21:30Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T14:30:00Z}
 verified: [{by: claude-code/homelab, at: 2026-11-21T09:42:20Z}]
 stale_after: "2027-02-11"
 sources:

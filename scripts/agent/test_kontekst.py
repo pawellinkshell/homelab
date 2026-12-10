@@ -61,18 +61,18 @@ class KontekstTest(unittest.TestCase):
 
     def test_targets_from_paths(self):
         # HOM-513: no label or Obszar line → one agent whose write_paths cover the named paths
-        self.assertEqual(K.targets([], "Fix `deploy/paperless/compose.yaml` timeouts"),
+        self.assertEqual(K.targets([], "Fix `.ai/modules/paperless/kod/compose.yaml` timeouts"),
                          [("paths", "service", "paperless")])
-        self.assertEqual(K.targets([], "see deploy/paperless/ and docs/dokumenty.md."),
+        self.assertEqual(K.targets([], "see .ai/modules/paperless/kod/ and docs/dokumenty.md."),
                          [("paths", "service", "paperless")])
         # several agents → no guess, path_agents lists them
-        text = "deploy/paperless/x and .ai/modules/firefly/kod/y"
+        text = ".ai/modules/paperless/kod/x and .ai/modules/firefly/kod/y"
         self.assertEqual(K.targets([], text), [])
         self.assertEqual(K.path_agents(text), ["firefly", "paperless"])
         # a mapped label wins over paths; an unmapped one leaves the fallback on
-        self.assertEqual(K.targets(["Obszar/backup"], "deploy/paperless/x"),
+        self.assertEqual(K.targets(["Obszar/backup"], ".ai/modules/paperless/kod/x"),
                          [("backup", "service", "nightly-backup")])
-        self.assertEqual(K.targets(["Obszar/dokumenty"], "deploy/paperless/x"),
+        self.assertEqual(K.targets(["Obszar/dokumenty"], ".ai/modules/paperless/kod/x"),
                          [("paths", "service", "paperless")])
         self.assertEqual(K.name_agents("usługi krytyczne i poczta"), [])
         self.assertEqual(K.targets([], "no paths here"), [])
@@ -82,7 +82,7 @@ class KontekstTest(unittest.TestCase):
         self.assertEqual(K.targets([], "Paperless: .ai/modules/firefly/kod/x"), [("paths", "service", "firefly")])
         self.assertEqual(K.name_agents("paperless-ngx homelab.home"), [])
         self.assertEqual(K.task_text({"title": "T", "description": None}), "T\n")
-        self.assertIn("paths or names in the task → service `paperless`", K.build(K.targets([], "deploy/paperless/a")))
+        self.assertIn("paths or names in the task → service `paperless`", K.build(K.targets([], ".ai/modules/paperless/kod/a")))
 
     def test_module_agent_without_old_folder(self):  # HOM-928 A1, live data: spliit is a module only
         self.assertFalse((K.REPO / ".ai/cezar/services/spliit").exists())
@@ -174,7 +174,7 @@ class KontekstTest(unittest.TestCase):
         b = K.build(K.targets(["paperless"]))
         self.assertTrue(b.startswith("Bounded Context (HOM-381): Obszar/paperless → service `paperless`."))
         self.assertIn("do not read the OKF index", b)
-        self.assertIn("- Write only: deploy/paperless/**", b)
+        self.assertIn("- Write only: docs/dokumenty.md", b)
         self.assertIn("- MCP servers: claude_ai_Linear, okf, paperless.", b)
         self.assertIn("  - barcode-dpi: ", b)
         for f in ("modules/paperless/card.md", "modules/paperless/generated.md",
