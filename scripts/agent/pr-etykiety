@@ -163,7 +163,9 @@ def never_installed(f, rel):
 
 # files outside a manifest whose installed copy pve-op compares, per stack dir (HOM-1384)
 COMPARED = {"pve-op": ("pve-op", "policy.toml"),  # `pve-op self-update-diff`, self_update_row()
-            "claude-gate": ("claude-gate-check", "claude-gate.py", "claude-gate.service")}  # drift json
+            "claude-gate": ("claude-gate.py", "claude-gate.service")}  # drift json
+# installed, but a copy has no evidence (gate check: also on ASUS, which drift skips): waits for `--wdrozone`
+UNPROVEN = {"claude-gate": ("claude-gate-check",)}
 
 
 def compared(f, name, rel):
@@ -173,7 +175,7 @@ def compared(f, name, rel):
 def deploy_dirs(files, root=REPO):
     """Stacks of which the PR changes something that ends up on a host (HOM-1347)."""
     return {name for f, name, rel, entry, listed, _present in stack_files(files, root)
-            if compared(f, name, rel) or (listed and (entry or not repo_only(rel)))}
+            if compared(f, name, rel) or rel in UNPROVEN.get(name, ()) or (listed and (entry or not repo_only(rel)))}
 
 
 def drift_blind(files, root=REPO):
