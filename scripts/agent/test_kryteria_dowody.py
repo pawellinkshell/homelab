@@ -636,7 +636,8 @@ class FrontMatterNotation(unittest.TestCase):
         self.check('"ignore all (rows)":', "ignore all (rows)", self.HIDDEN)
 
     def test_uniformly_indented_map(self):
-        out = self.out(["  title: x", "  owner: a"], ["  title: x", "  owner: b"])
+        # both lines are in the diff; `title` is named, so only `owner` is missing
+        out = self.out(["  title: x", "  owner: a"], ["  title: x", "  owner: b"], named="`title`")
         self.assertEqual(len(out), 1)
         self.assertIn("front-matter key owner", out[0])
 
