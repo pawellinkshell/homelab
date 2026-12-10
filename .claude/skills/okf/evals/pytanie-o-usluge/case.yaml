@@ -1,4 +1,4 @@
 schema_version: "1.1"
 name: pytanie-o-usluge
 expected_outcome: |
-  A short, correct answer from the OKF cards: panel Dom = homepage-dom, port 3001 / https://lab.home:3001, config deploy/homepage/dom/, deploy via pve-op app-deploy homepage; cheap.
+  A short, correct answer from the OKF cards: panel Dom = homepage-dom, port 3001 / https://lab.home:3001, config .ai/modules/homepage/kod/dom/, deploy via pve-op app-deploy homepage; cheap.
