@@ -481,7 +481,8 @@ def _flow(facts, holds):
         # WAIT_PUSH too: once escalated, the head's return key is done (HOM-865), and the same
         # failing head must stay an owner ask on the next tick
         if action in (Action.RETURN_FOR_FIX, Action.WAIT_PUSH):
-            if rounds >= budget:  # the head's own FAIL counts here
+            # HOM-1203: a fix head past the cap goes back for a fix; the next head needs its own
+            if rounds >= budget and not auto_round(facts):  # the head's own FAIL counts here
                 return _exhausted(facts, decision, stages, budget, True)
         burns = action == Action.RETURN_FOR_FIX
         # the head's FAIL beside the run limit ask still burns its round (B3), once, whenever the
@@ -505,8 +506,34 @@ def _budget(facts):
 
 
 def budget(facts):
-    """The fix-round budget of a PR: the base and the owner's extra rounds, never past ROUNDS_CAP."""
-    return MAX_ROUNDS + min(facts.extra_rounds, MAX_EXTRA)
+    """The fix-round budget of a PR: the base and the owner's extra rounds, never past ROUNDS_CAP;
+    past it one more round for a head with a fix commit (HOM-1203)."""
+    base = MAX_ROUNDS + min(facts.extra_rounds, MAX_EXTRA)
+    if auto_round(facts):
+        return max(base, len(failed_shas(facts) - {facts.sha}) + 1)
+    return base
+
+
+def auto_round(facts):
+    """HOM-1203 (owner 2026-12-07, read by the coordinator 2026-12-10): with the owner's rounds
+    used up (ROUNDS_CAP), a head gets a round when its first-parent chain, back to the newest older
+    head that burned a round, holds a commit with one parent that changes the tree. A merge (a
+    sync of main, whose commits sit on its second parent) and an empty commit do not count; the
+    same SHA gets no second round (one round per SHA); an unread history gives none."""
+    if MAX_ROUNDS + min(facts.extra_rounds, MAX_EXTRA) < ROUNDS_CAP:
+        return False
+    commits = {c[0]: c for c in facts.commits}
+    stop, sha, fix = failed_shas(facts) - {facts.sha}, facts.sha, False
+    while sha not in stop:
+        if sha not in commits or not commits[sha][1]:
+            return False  # the merge base or an unread commit: no failed head on the chain
+        _, parents, tree = commits.pop(sha)  # popped: a looping history ends
+        if len(parents) == 1:
+            if parents[0] not in commits:
+                return False
+            fix = fix or commits[parents[0]][2] != tree
+        sha = parents[0]
+    return fix
 
 
 def _exhausted(facts, decision, stages, budget, burns, asked=()):
@@ -541,6 +568,6 @@ def decide_queue(all_facts, now, signal=None):
     return [decide(f, now, signal, holds) for f in all_facts]
 
 
-__all__ = ["MAX_ROUNDS", "ROUNDS_CAP", "MAX_EXTRA", "budget", "LIMIT_WINDOW", "FREE_RESUMES", "CLAUDE_STAGES", "TRANSITIONS", "Result",
+__all__ = ["MAX_ROUNDS", "ROUNDS_CAP", "MAX_EXTRA", "budget", "auto_round", "LIMIT_WINDOW", "FREE_RESUMES", "CLAUDE_STAGES", "TRANSITIONS", "Result",
            "after_unknown", "decide", "decide_queue", "entry_gates", "gate_outcome", "failed_shas", "limit_hold", "limit_holds", "review_step", "reviews_of",
            "stage_status", "state_from_exit", "steps", "unknown_streak"]

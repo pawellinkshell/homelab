@@ -380,30 +380,21 @@ class PrReviewTest(unittest.TestCase):
         self.set_prior([prior(i, "%d" % i * 40) for i in range(1, 5)])
         self.assertIn("run 5 of 5", self.start().stdout)
 
-    def test_executor_limit_never_passes_the_cap(self):
-        self.executor_limit(99)
-        self.set_prior([prior(i, "%02x" % i * 20) for i in range(1, pr_review_module().RUNS_CAP + 1)])
-        self.assertEqual(self.start().returncode, 5)
-
-    def test_executor_limit_allows_the_last_run_below_the_cap(self):
-        """HOM-1252: 13 prior runs, the cap of 14 still lets the 14th through."""
-        cap = pr_review_module().RUNS_CAP
-        self.executor_limit(99)
-        self.set_prior([prior(i, "%02x" % i * 20) for i in range(1, cap)])
+    def test_hom1203_executor_limit_has_no_fixed_cap(self):
+        """HOM-1203: past 11 rounds merge-guard gives one round per fix head, so its limit grows;
+        the 15th run passes under the executor, a manual run keeps MAX_RUNS."""
+        self.executor_limit(16)
+        self.set_prior([prior(i, "%02x" % i * 20) for i in range(1, 15)])
         r = self.start()
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("run %d of %d" % (cap, cap), r.stdout)
+        self.assertIn("run 15 of 16", r.stdout)
+        self.assertFalse(hasattr(pr_review_module(), "RUNS_CAP"))
 
     def test_executor_limit_keeps_the_same_sha_refusal(self):
         """HOM-1250 A3: the same SHA is never reviewed twice (unlike --owner-approved)."""
         self.executor_limit(9)
         self.set_prior([prior(1, SHA)])
         self.assertEqual(self.start().returncode, 6)
-
-    def test_runs_cap_follows_the_round_cap(self):
-        sys.path.insert(0, str(PR_REVIEW.parent))
-        from merge_guard import engine
-        self.assertEqual(pr_review_module().RUNS_CAP, engine.ROUNDS_CAP + 1 + engine.MAX_SYNCS)
 
     # HOM-1068: a head that only merged main after a PASS does not use up MAX_RUNS.
     def merge_case(self, conflict=False):

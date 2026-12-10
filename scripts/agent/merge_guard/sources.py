@@ -50,6 +50,10 @@ FILES_JQ = (".[] | {filename, status, previous_filename, changes, "
             "patch: (if .status == \"renamed\" then .patch else null end)} | tojson")
 # HOM-1320: the merge base of automerge.add_modes(); `...` is allowed only in this shape.
 COMPARE_PATH = re.compile(r"repos/\{owner\}/\{repo\}/compare/[0-9a-f]{40}\.\.\.[0-9a-f]{40}")
+# HOM-1203: the head's history for engine.auto_round; the merge base comes with every page.
+HISTORY_JQ = ("(.merge_base_commit | {sha, tree: .commit.tree.sha, parents: []}), "
+              "(.commits[] | {sha, tree: .commit.tree.sha, parents: [.parents[].sha]}) | tojson")
+SHA = re.compile(r"[0-9a-f]{40}")
 MARKER = re.compile(r"<!-- (?:cezar|orca)-pr-review(-b)? run=\S+ sha=([0-9a-f]{40}) "
                     r"verdict=(pass|fail) -->")
 # The CI workflow, read through the Actions API: the agent token cannot read check runs.
@@ -654,13 +658,25 @@ class Source:
         running |= {(sha, Stage.CHECKS)} if checking else set()
         intake = self.rules.intake(sha, files, now, pr.get("base"), self.github.api)
         results = [intake] + ci + checks + reviews + history
+        extra = extra_rounds(self.rounds_file, number)
         facts = Facts(number, sha, tuple(results), frozenset(running), labels=labels,
                       depends_on=depends_on, url=url, checklist_id=checklist.get("id", 0),
                       checklist_body=checklist.get("body", ""),
-                      extra_rounds=extra_rounds(self.rounds_file, number),
+                      extra_rounds=extra, commits=self.history(pr.get("base"), sha, extra),
                       b_dismissed=b_dismissed(self.rounds_file, number, sha),
                       conflict=intake.klasa == "C" and self.conflict(number))
         return with_eval(facts, self.eval_reader, now, self.out)
+
+    def history(self, base, head, extra):
+        """HOM-1203: (sha, parents, tree) of base...head, read only with the owner's rounds used
+        up (only then can a PR spend ROUNDS_CAP); a failed read gives () (no auto round)."""
+        if extra < engine.MAX_EXTRA or not (SHA.fullmatch(base or "") and SHA.fullmatch(head)):
+            return ()
+        try:
+            rows = self.github.get("compare/%s...%s" % (base, head), HISTORY_JQ)
+            return tuple(dict.fromkeys((r["sha"], tuple(r["parents"]), r["tree"]) for r in rows))
+        except (ReadError, KeyError, TypeError):
+            return ()
 
     def renovate_facts(self, pr, now):
         """HOM-1185: a Renovate head: files (class), Actions CI and the commit statuses; no

@@ -4,7 +4,7 @@ description: The path every change takes (issue → PR → CI → review → mer
 domain: agent-factory
 code_refs: [scripts/agent/linear, scripts/higiena/**, .github/workflows/**, scripts/checks/run_checks.py, scripts/checks/check_commits.py, scripts/checks/check_forma.py, scripts/checks/forma.json, scripts/checks/hooks/commit-msg, scripts/agent/pr-utworz, scripts/checks/check_okf.py, .gitattributes, scripts/agent/test_linear.py]
 docs: [docs/pr-review.md, docs/agent-handoff.md, docs/event-storming.md]
-generated: {by: claude-code/homelab, at: 2026-12-09T19:33:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T13:00:00Z}
 stale_after: "2027-02-11"
 ---
 # Agent workflow: issue → PR → CI → review → merge → handoff
@@ -33,7 +33,7 @@ Related: [pr-review](pr-review.md) (review runs, labels, automerge classes), [ha
 0. At each stage (plan, implement, tests, pr, ci, review, merge, deploy, done): `python3 .claude/hooks/limit-guard.py progress <stage> --issue HOM-xx` (limit guard, card [limit-guard](limit-guard.md)).
 1. Push, wait for CI: `gh run list --branch <b>`, `gh run watch <id>`, failures `gh run view <id> --log-failed`.
 2. CI green → one `pr-review`. FAIL → fix every finding in one push, local checks, CI green, review again.
-3. **Review budget per PR**: merge-guard gives 6 rounds (heads with a review FAIL, `MAX_ROUNDS`, owner 2026-12-08, HOM-1252; extra rounds only from the owner's rounds file, 11 in total at most, card [merge-guard](merge-guard.md)), and the `pr-review` runs it starts follow that budget (HOM-1250); a manual `pr-review` stops at 5 runs (exit 5, owner 2026-11-13, card [pr-review](pr-review.md)). At either limit: comment the open findings on the Linear issue and ask the owner (fix / accept / split). No run past the limit without the owner.
+3. **Review budget per PR**: merge-guard gives 6 rounds (heads with a review FAIL, `MAX_ROUNDS`, owner 2026-12-08, HOM-1252; extra rounds only from the owner's rounds file, 11 in total at most; past 11, each new head with a commit that changes the tree (not empty, not only a merge of main) gets one more round without the owner (HOM-1203), card [merge-guard](merge-guard.md)), and the `pr-review` runs it starts follow that budget (HOM-1250); a manual `pr-review` stops at 5 runs (exit 5, owner 2026-11-13, card [pr-review](pr-review.md)). At either limit: comment the open findings on the Linear issue and ask the owner (fix / accept / split). No run past the limit without the owner.
 4. PASS → `automerge` (class B also needs `pr-review <PR> --issue-file F --drugi` PASS, HOM-586); class B merged → `ssh pve-op app-deploy <stack>` or `ssh pve-op deploy <component>` (automerge prints which, HOM-584) and verify, then `scripts/agent/pr-etykiety <PR> --wdrozone` (also after any `pve-op deploy` of a merged PR); refused → report the PR as ready, with the review result, and add label `czeka-na-właściciela` to the issue (also for every other owner ask; whoever unblocks removes it). Every owner ask is a `**Dla właściciela**` comment (CLAUDE.md shape, `owner-inbox check -` first), then SendMessage „Właściciel · do zrobienia” „nowa prośba HOM-xx” when that session is live.
 5. Unit done → checkpoint (Linear comment, memory, push) → `handoff` → archive your own session: background `claude stop <own id>`, interactive MCP `archive_session` (own id). Only-waiting-on-owner counts as done.
 

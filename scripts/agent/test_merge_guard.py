@@ -743,6 +743,66 @@ class FailAndUnknown(unittest.TestCase):
         body = github_reporter.checklist_body(row, "Max", github_reporter.outcome(f, go(f), row))
         self.assertIn("rundy **1/%d**" % engine.ROUNDS_CAP, body)
 
+    # HOM-1203: past ROUNDS_CAP (the owner's rounds used up) a head with a fix commit gets one
+    # round without the owner; the same SHA, an empty commit or a sync merge of main gets none
+    MB, LAST = "e" * 40, "f" * 40  # the merge base, the newest head that burned a round
+
+    def past_cap(self, *commits, **kw):
+        """A PR whose 11 rounds are spent (LAST the newest), its head history (sha, parents, tree)."""
+        spent = [result(CLAUDE, State.FAIL, sha="%02x" % (i + 1) * 20, at=i)
+                 for i in range(engine.ROUNDS_CAP - 1)]
+        spent.append(result(CLAUDE, State.FAIL, sha=self.LAST, at=50))
+        history = ((self.MB, (), "t0"), (self.LAST, (self.MB,), "t1")) + commits
+        kw.setdefault("extra_rounds", engine.MAX_EXTRA)
+        return lambda *head, **more: facts(*spent, intake(), *head, commits=history, **{**kw, **more})
+
+    def test_hom1203_a1_a_fix_commit_past_the_cap_gets_one_round(self):
+        """HOM-1203 A1: 11 rounds spent, a new head with a commit that changes the tree: its review
+        starts (no owner ask), its FAIL goes back for a fix under `:return-extra`."""
+        pr = self.past_cap((HEAD, (self.LAST,), "t2"))
+        self.assertEqual(engine.budget(pr()), engine.ROUNDS_CAP + 1)
+        d = go(pr(*passed(*CHECKS)))
+        self.assertEqual((d.action, d.stages, d.exhausted), (Action.START, ONE, False))
+        d = go(pr(*passed(*CHECKS), result(CLAUDE, State.FAIL)))
+        self.assertEqual((d.action, d.keys, d.exhausted),
+                         (Action.RETURN_FOR_FIX, ("mg:1:%s:return-extra" % HEAD,), False))
+        again = go(pr(*passed(*CHECKS), result(CLAUDE, State.FAIL), done=frozenset(d.keys)))
+        self.assertEqual((again.action, again.burns_round, again.exhausted),
+                         (Action.WAIT_PUSH, False, False))  # the same SHA: no second round
+
+    def test_hom1203_a1_a_fix_then_a_sync_merge_still_counts(self):
+        """The fix stays on the first-parent chain when main is merged in after it."""
+        main = "c" * 40
+        pr = self.past_cap((main, (self.MB,), "t9"), ("d" * 40, (self.LAST,), "t2"),
+                           (HEAD, ("d" * 40, main), "t3"))
+        self.assertEqual(go(pr(*passed(*CHECKS))).action, Action.START)
+
+    def test_hom1203_a2_no_round_without_a_fix_commit(self):
+        """HOM-1203 A2: an empty commit, a merge of main only (its main commits on the second
+        parent change the tree), an empty commit after a fix head returned for its CI, and an
+        unread history get 0 extra rounds: the owner is asked as before."""
+        main1, main2, fix = "c" * 40, "d" * 40, "9" * 40
+        cases = {
+            "empty": self.past_cap((HEAD, (self.LAST,), "t1")),
+            "merge": self.past_cap((main1, (self.MB,), "t8"), (main2, (main1,), "t9"),
+                                   (HEAD, (self.LAST, main2), "t9")),
+            "empty after a returned fix": self.past_cap(
+                (fix, (self.LAST,), "t2"), (HEAD, (fix,), "t2"),
+                done=frozenset({"mg:1:%s:return-extra" % fix})),
+            "unread": self.past_cap(),
+            "no merge base": self.past_cap((HEAD, ("8" * 40,), "t2")),
+        }
+        for name, pr in cases.items():
+            self.assertEqual(engine.budget(pr()), engine.ROUNDS_CAP, name)
+            d = go(pr(*passed(*CHECKS)))
+            self.assertEqual((d.action, d.exhausted), (Action.ESCALATE, True), name)
+
+    def test_hom1203_a2_the_owners_rounds_come_first(self):
+        """Below ROUNDS_CAP the owner's rounds file still decides: a fix commit gives no round."""
+        pr = self.past_cap((HEAD, (self.LAST,), "t2"), extra_rounds=0)
+        self.assertEqual(engine.budget(pr()), engine.MAX_ROUNDS)
+        self.assertTrue(go(pr(*passed(*CHECKS))).exhausted)
+
     @old_base
     def test_first_fail_returns_second_asks_the_owner(self):
         d = go(facts(intake(), result(CI, State.FAIL)))
