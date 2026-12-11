@@ -277,6 +277,15 @@ class Reporting(unittest.TestCase):
             ps.report(self.findings(), ps.load_state(), NOW, 10, False)
         self.assertEqual(list(ps.load_state()["oczekujace"]), [self.findings()[0]["key"]])
 
+    def test_weekly_summary_goes_to_the_keyed_issue(self):
+        # HOM-1461 A1: no fixed issue number; the target is found or created by its key
+        with mock.patch.object(ps, "SUMMARY_ISSUE", ""):
+            ps.report([], ps.load_state(), NOW, 10, False)
+        create, comment = self.calls
+        self.assertEqual(create[0], "create")
+        self.assertEqual(create[create.index("--key") + 1], "audyt-po-scaleniu:podsumowania")
+        self.assertEqual(comment[:2], ("comment", "HOM-1001"))
+
     def test_weekly_summary_once_per_week(self):
         ps.report([], ps.load_state(), NOW, 10, False)
         ps.report([], ps.load_state(), NOW + dt.timedelta(days=1), 10, False)
