@@ -18,7 +18,7 @@ Reads only: GitHub (`gh pr list` and `gh pr view`, never a write call), the Orca
 (`rejestr.runs()`, never start/archive) and the factory event ledger (REVIEW_PASS/FAIL and
 PR_MERGED lines). A queued finding is rechecked before its issue is created. Writes only to Linear (`linear create --key`, one issue
 per finding key, so a later run never duplicates it) and once per ISO week one summary comment
-(`linear comment --key`), plus its own state file. Fixing a finding is a separate task.
+(`linear comment --key`, on the issue keyed SUMMARY_KEY, created if missing), plus its own state file. Fixing a finding is a separate task.
 
 Usage:
     scripts/higiena/po_scaleniu.py skanuj [--json]      # print findings, write nothing
@@ -46,11 +46,17 @@ GH = os.environ.get("AUDYT_GH") or os.environ.get("GH_BIN") or (
 LINEAR = os.environ.get("AUDYT_LINEAR", str(ROOT / "scripts/agent/linear"))
 STATE = Path(os.environ.get("AUDYT_STAN", "~/.local/state/homelab/audyt-po-scaleniu.json")).expanduser()
 PROJECT = "Dark factory"   # P-HOM-16, as the hygiene review
-SUMMARY_ISSUE = os.environ.get("AUDYT_PODSUMOWANIE", "HOM-799")
+SUMMARY_ISSUE = os.environ.get("AUDYT_PODSUMOWANIE", "")   # empty = the issue with SUMMARY_KEY
 # factory event ledger in CT 103 (scripts/agent/zdarzenie), read only: REVIEW_PASS/REVIEW_FAIL
 LEDGER = Path(os.environ.get("AUDYT_ZDARZENIA") or os.environ.get("ZDARZENIA_PLIK")
               or "~/.local/state/homelab/zdarzenia.jsonl").expanduser()
 KEY = "audyt-po-scaleniu"
+# its marker keeps the issue out of `linear archiwizuj-zakonczone` (HOM-1461)
+SUMMARY_KEY = KEY + ":podsumowania"
+SUMMARY_TITLE = "Audyt po scaleniu: tygodniowe podsumowania"
+SUMMARY_BODY = ("Tu audyt po scaleniu (`scripts/higiena/po_scaleniu.py`) dodaje raz w tygodniu "
+                "komentarz z podsumowaniem. To nie jest zadanie do wykonania: nie zamykać i nie "
+                "archiwizować.")
 DO_WDROZENIA = "do-wdrożenia"
 REC_PASS, REC_FAIL = "recenzja:pass", "recenzja:fail"
 GRACE_H = 24
@@ -492,12 +498,14 @@ def report(findings, st, now, max_new, proba, seen=None, recheck=None):
     if week not in st.setdefault("tygodnie", []):
         body = summary_body(week, findings, created, known)
         if proba:
-            print("proba: podsumowanie %s na %s\n%s" % (week, SUMMARY_ISSUE, body))
+            print("proba: podsumowanie %s na %s\n%s" % (week, SUMMARY_ISSUE or SUMMARY_KEY, body))
         else:
             try:
-                linear("comment", SUMMARY_ISSUE, "--key", "%s:tydzien:%s" % (KEY, week), body=body)
+                target = SUMMARY_ISSUE or linear("create", "--title", SUMMARY_TITLE, "--project", PROJECT,
+                                                 "--state", "Backlog", "--key", SUMMARY_KEY, body=SUMMARY_BODY)
+                linear("comment", target, "--key", "%s:tydzien:%s" % (KEY, week), body=body)
                 st["tygodnie"] = (st["tygodnie"] + [week])[-12:]
-                print("podsumowanie %s na %s" % (week, SUMMARY_ISSUE))
+                print("podsumowanie %s na %s" % (week, target))
             except (RuntimeError, OSError, subprocess.SubprocessError) as e:
                 print("po_scaleniu: %s" % e, file=sys.stderr)
                 rc = 1

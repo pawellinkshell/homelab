@@ -353,6 +353,30 @@ class BarwaPoZmianie(unittest.TestCase):
         _, czekaj = self.krok(msgs, self.READ)
         czekaj.assert_not_called()
 
+    def odczyt(self, zmiana, argumenty):
+        """Arguments of the read issued after `zmiana`; its confirmation must stay free."""
+        msgs = self.CMD + self.runda(zmiana)
+        serwer.wydaj(serwer.klucz_rozmowy(msgs))
+        odp = json.dumps({"tool_calls": [{"name": self.READ[0], "arguments": argumenty}]})
+        m = serwer.rozmowa_narzedzia({"messages": msgs}, self.SPEC, wolaj_=lambda t, s=None: odp,
+                                     zuzyj_=lambda: (True, 1), czekaj_=mock.Mock())
+        wydane = m["tool_calls"][0]["function"]["arguments"]
+        self.assertTrue(serwer.odbierz(serwer.klucz_rozmowy(
+            msgs + self.runda((self.READ[0], wydane)))))
+        return wydane
+
+    def test_read_of_the_lamp_after_colour_set_also_reads_the_sensor(self):
+        # HOM-1464: domain „light” never returns „Barwa <pokój>”
+        self.assertEqual(self.odczyt(self.SET, {"domain": "light", "area": "Salon"}), {"area": "Salon"})
+        self.assertEqual(self.odczyt(self.SET, {"name": "Światło salon"}), {})
+
+    def test_sensor_read_and_brightness_check_are_left_alone(self):
+        for nazwa in ("Barwa salon", "barwa salon"):   # HA matches names case-insensitively
+            czujnik = {"name": nazwa, "domain": "sensor"}
+            self.assertEqual(self.odczyt(self.SET, czujnik), czujnik)
+        lampa = {"domain": "light", "area": "Salon"}
+        self.assertEqual(self.odczyt((self.SET[0], {"name": "salon", "brightness": 30}), lampa), lampa)
+
 
 class WynikNarzedzia(unittest.TestCase):
     # HOM-500: a long GetLiveContext result reaches Claude whole, area aliases trimmed
