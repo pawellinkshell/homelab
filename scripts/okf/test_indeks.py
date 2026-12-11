@@ -20,7 +20,7 @@ def card(fm):
 
 
 class Tree(unittest.TestCase):
-    """A fixture repo: one domain (home), a quickstart card, no .ai/cezar/services."""
+    """A fixture repo: one domain (home), a quickstart card."""
 
     def setUp(self):
         self.root = tempfile.mkdtemp()
@@ -68,8 +68,7 @@ class Tree(unittest.TestCase):
                       self.section(text, "## Dom (`home`)"))
 
     def test_works_without_service_folders_and_links_resolve(self):
-        # HOM-1113 A3: no .ai/cezar/services/ (after HOM-1127): runs, every link points to a file
-        self.assertFalse(os.path.exists(os.path.join(self.root, ".ai/cezar/services")))
+        # HOM-1113 A3: runs, every link points to a file
         text = indeks.generate(self.root)
         links = [line.split("](", 1)[1].split(")", 1)[0] for line in text.split("\n") if line.startswith("* [")]
         self.assertIn("quickstart.md", links)

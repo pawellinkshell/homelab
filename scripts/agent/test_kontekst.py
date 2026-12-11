@@ -85,7 +85,6 @@ class KontekstTest(unittest.TestCase):
         self.assertIn("paths or names in the task → service `paperless`", K.build(K.targets([], ".ai/modules/paperless/kod/a")))
 
     def test_module_agent_without_old_folder(self):  # HOM-928 A1, live data: spliit is a module only
-        self.assertFalse((K.REPO / ".ai/cezar/services/spliit").exists())
         self.assertTrue((K.REPO / ".ai/modules/spliit/agent/agent.yaml").is_file())
         self.assertIn("spliit", K.agent_names())
         self.assertEqual(K.targets([], "Spliit: rozliczenie z partnerem"), [("paths", "service", "spliit")])
@@ -129,23 +128,14 @@ class KontekstTest(unittest.TestCase):
             self.assertIn(name, K.agent_names())
             self.assertEqual(K.agent_dir(name), f".ai/platform/services/{name}/agent", name)
 
-    def test_platform_context_moved(self):  # HOM-1137 A4: context off the old folder, card text kept
+    def test_platform_context_moved(self):  # HOM-1137 A4: context off the old folder (removed in HOM-1457)
         old_root = ".ai/" + "cezar/services"
-        link = re.compile(r"\]\([^)]*\)")
         for p in sorted((K.REPO / ".ai/platform/services").glob("*/agent/agent.yaml")):
             name, ctx = p.parents[1].name, K.agent(p.parents[1].name).get("context") or []
             self.assertFalse([c for c in ctx if c.startswith(old_root)], name)
-            old = K.REPO / old_root / name / "card.md"
-            if not old.is_file():  # shortcut: compares only while the old folder exists (until T7)
-                continue
-            have = {link.sub("]()", line) for c in ctx for line in (K.REPO / c).read_text(encoding="utf-8").splitlines()}
-            body = old.read_text(encoding="utf-8").split("\n---\n", 1)[1]
-            lost = [line for line in body.splitlines() if line.strip() and link.sub("]()", line) not in have]
-            self.assertEqual(lost, [], name)
 
     def test_module_wins_over_old_folder(self):  # HOM-928 A2: one source, the module file
         for m in ("firefly", "paperless"):
-            self.assertTrue((K.REPO / f".ai/cezar/services/{m}/agent.yaml").is_file(), m)
             self.assertEqual(K.agent_file(m), f".ai/modules/{m}/agent/agent.yaml")
             self.assertIn(f".ai/modules/{m}/**", K.agent(m)["write_paths"])
         # HOM-1137: no agent resolves to the old service folder any more
@@ -154,7 +144,6 @@ class KontekstTest(unittest.TestCase):
         self.assertEqual(K.agent_names().count("paperless"), 1)
         b = K.build(K.targets(["paperless"]))
         self.assertIn("--- .ai/modules/paperless/card.md ---", b)
-        self.assertNotIn("--- .ai/cezar/services/paperless/card.md ---", b)
         self.assertIn("  - barcode-dpi: ", b)  # invariants from the module folder
 
     def test_covers(self):
@@ -221,7 +210,6 @@ class KontekstTest(unittest.TestCase):
         root = Path(_mkdtemp())
         files = {
             ".ai/cezar/domains/pm.yaml": "domain: pm\nservices: [poczta]\n",
-            ".ai/cezar/services/poczta/agent.yaml": "service: poczta\ndomain: pm\nmcp: []\n",
             ".ai/modules/poczta/agent/agent.yaml": "service: poczta\ndomain: pm\nmcp: []\n",
             ".ai/modules/paperless/agent/agent.yaml": "service: paperless\ndomain: pm\nmcp: [paperless]\n",
             ".ai/modules/glos/agent/agent.yaml": "service: glos\ndomain: home\nmcp: [przegladarka]\n",
@@ -315,8 +303,9 @@ class KontekstTest(unittest.TestCase):
 
 class NoOldServiceRoot(unittest.TestCase):  # HOM-1137 A3
     def test_hooks_and_scripts_do_not_name_old_root(self):
-        # tests build trees of their own; klasy.json is data (class rule kept for the old cards until T7)
+        # tests build trees of their own; the folder itself is gone since HOM-1457
         old_root, repo = ".ai/" + "cezar/services", K.REPO
+        self.assertFalse((repo / old_root).exists())
         files = [p for d in (".claude/hooks", "scripts/agent") for p in (repo / d).rglob("*")
                  if p.is_file() and not p.name.startswith("test_") and p.suffix not in (".pyc", ".json")]
         bad = [p.relative_to(repo).as_posix() for p in files if old_root in p.read_text(encoding="utf-8", errors="replace")]

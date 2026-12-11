@@ -102,9 +102,7 @@ class UnitTest(unittest.TestCase):
                   "scripts/checks/test_check_okf.py", "x/README.md",
                   ".ai/okf/agent-workflow.md", ".ai/okf/index.md", ".ai/okf-format.md",
                   ".ai/index.md", ".ai/cezar/domains/agent-factory.yaml",
-                  ".ai/cezar/services/paperless/card.md", ".ai/cezar/services/paperless/generated.md",
-                  ".ai/cezar/services/paperless/events.yaml", ".ai/cezar/services/paperless/agent.yaml",
-                  ".ai/cezar/services/paperless/invariants.yaml"):
+                  ".ai/platform/services/pbs/agent/card.md", ".ai/platform/services/pbs/agent/agent.yaml"):
             self.assertEqual(am.classify(p), "A", p)
             self.assertEqual(am.file_reasons([mod(p)]), [], p)
         self.assertEqual(am.file_reasons([mod("docs/a.md"), mod("scripts/x.py", "added")]), [])
@@ -145,7 +143,7 @@ class UnitTest(unittest.TestCase):
                   "deploy/zapora-agentow/README.md", "renovate.json", ".gitmodules",
                   "docs/CLAUDE.md", "deploy/homepage/CLAUDE.md", "scripts/finanse/CLAUDE.local.md",
                   ".ai/modules/poczta/kod/.claude/settings.json", "docs/.claude/skills/x/SKILL.md",
-                  ".ai/cezar/services/paperless/CLAUDE.md",
+                  ".ai/modules/paperless/CLAUDE.md",
                   "docs/../deploy/pve-op/x", "deploy/homepage/../pve-op/pve-op", "/etc/passwd",
                   "deploy//homepage/x", "./scripts/agent/automerge", "docs/./x.md", ".ai/okf/"):
             self.assertEqual(am.classify(p), "C", p)
@@ -207,7 +205,7 @@ class UnitTest(unittest.TestCase):
         for p in ("deploy/vaultwarden/docker-compose.yml", "deploy/newstack/docker-compose.yml",
                   "deploy/README.md", "deploy/homepage", "deploy/vaultwarden/README.md",
                   "deploy/gh-runner/x", ".ai/cezar/eval/key.json", ".ai/cezar/config.json",
-                  ".ai/okf/sub/x.md", ".ai/okf/x.py", ".ai/orca/inne.yaml", ".ai/cezar/services/s/sub/card.md",
+                  ".ai/okf/sub/x.md", ".ai/okf/x.py", ".ai/orca/inne.yaml", ".ai/cezar/inne/s/card.md",
                   ".gitignore", "Makefile", "requirements.txt"):
             self.assertIsNone(am.classify(p), p)
             self.assertEqual(am.file_reasons([mod(p)]), ["not class A or B: " + p])
@@ -588,7 +586,7 @@ class DocsOnlyTest(unittest.TestCase):
     def test_anything_else_is_reviewed(self):
         for names in (["CLAUDE.md"], ["AGENTS.md"], [".claude/skills/x/SKILL.md"],
                       [".ai/okf/decisions/x.md"], [".ai/okf/policies/x.md"],
-                      [".ai/cezar/services/paperless/card.md"], [".ai/index.md"],
+                      [".ai/modules/paperless/card.md"], [".ai/index.md"],
                       [".ai/orca/workflows/x.md"], ["deploy/vaultwarden/README.md"],
                       ["docs/a.md", "scripts/x.py"], ["mkdocs.yml"], ["deploy/homepage/README.md"], []):
             self.assertFalse(am.docs_only([mod(n) for n in names]), names)
@@ -813,7 +811,7 @@ class EndToEndTest(unittest.TestCase):
         self.class_b("title: Homelab\n")
         shutil.rmtree(self.tmp / "contents" / BASE / ".ai/platform")
         self.content(BASE, ".ai/modules/other/agent/agent.yaml", "name: other\n")
-        self.content(BASE, ".ai/cezar/services/homepage/agent.yaml",
+        self.content(BASE, ".ai/" + "cezar/services/homepage/agent.yaml",  # split: removed in HOM-1457
                      "name: homepage\nwrite_paths: [deploy/homepage/**, docs/homepage.md]\n")
         r = self.run_am("--check")
         self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
@@ -821,7 +819,6 @@ class EndToEndTest(unittest.TestCase):
 
     def test_hom1137_class_a_module_file_beside_an_old_folder_is_merged(self):
         """HOM-1137: no module file check for class A any more (HOM-991 B3 needed it for MIGRATED)."""
-        self.content(BASE, ".ai/cezar/services/homepage/agent.yaml", "name: homepage\n")
         self.fixture(files=[[mod(".ai/modules/homepage/agent/agent.yaml", "added",
                                  patch="@@ -0,0 +1 @@\n+name: homepage\n")]])
         r = self.run_am("--check")
@@ -836,7 +833,6 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_hom1110_b3_class_a_module_file_of_a_new_module_is_merged(self):
-        self.content(BASE, ".ai/cezar/services/homepage/agent.yaml", "name: homepage\n")
         self.fixture(files=[[mod(".ai/modules/newone/agent/agent.yaml", "added",
                                  patch="@@ -0,0 +1 @@\n+name: newone\n")]])
         r = self.run_am("--check")

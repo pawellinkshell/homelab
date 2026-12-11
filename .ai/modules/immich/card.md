@@ -4,7 +4,7 @@ description: Module immich - the photo and video library (Immich server, machine
 parent: personal-data
 code_refs: [.ai/modules/immich/kod/**, scripts/immich/**]
 docs: [.ai/modules/immich/kod/README.md, docs/immich-duplikaty.md, docs/service-addresses.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T14:03:47Z}
+generated: {by: claude-code/homelab, at: 2026-12-11T11:49:56Z}
 stale_after: "2027-03-04"
 ---
 # Module: immich
@@ -14,7 +14,7 @@ Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `med
 ## Facts
 - Stack `immich` in `/opt/immich`: `immich-server` (`immich_server`), `immich-machine-learning` (model cache in volume `model-cache`), `redis` (Valkey 9), `database` (`immich_postgres`, Postgres 14 with vectorchord). Server and ML images are pinned to the same tag (v3.4.2 on main); `IMMICH_VERSION` in `.env` is no longer used. [`.ai/modules/immich/kod/docker-compose.yml`]
 - Memory limits: server 2g (peak 1.26 GB, HOM-358), ML 1280m (models ~1 GB loaded), Valkey 256m, Postgres 2g (HOM-542). [compose `mem_limit` comments]
-- Storage: `UPLOAD_LOCATION` in `.env` → container `/data` (the library on `/mnt/crucial/immich`, originals in `library/admin/<year>/<MM>/<DD>/`); database in `DB_DATA_LOCATION` (`postgres/`); the override mounts all of `/mnt/crucial` read-only as `/external`. `generated.md` cannot see these paths (they come from `.env`). [compose `volumes`; `.ai/modules/immich/kod/docker-compose.override.yml`; `.ai/modules/immich/kod/README.md` „Poza repo”; `docs/service-addresses.md`]
+- Storage: `UPLOAD_LOCATION` in `.env` → container `/data` (the library on `/mnt/crucial/immich`, originals in `library/admin/<year>/<MM>/<DD>/`); database in `DB_DATA_LOCATION` (`postgres/`); the override mounts all of `/mnt/crucial` read-only as `/external`. `generated.md` cannot see these paths (they come from `.env`). `ssh docker` can read the library (du/find only). [compose `volumes`; `.ai/modules/immich/kod/docker-compose.override.yml`; `.ai/modules/immich/kod/README.md` „Poza repo”; `docs/service-addresses.md`]
 - Access: `http://192.168.51.12:2283` (published on all addresses of CT 101, `0.0.0.0:2283`; alias `immich.home` from the router reservation, used by the iPhone app); `https://lab.home:2283` through Caddy in CT 107; tailnet `https://immich.tail5ef6d5.ts.net` from node `immich` of the `tailnet` stack (Serve `:443` → `http://192.168.51.12:2283`), no sidecar in this stack. [compose `ports`; `deploy/lab/Caddyfile`; `docker-compose.yml` and `ts-config/immich/serve.json` of the `tailnet` stack; `docs/service-addresses.md`]
 - Login: password everywhere; Pocket ID (OIDC, [sso](okf:platform/standards/sso)) works only under `https://lab.home:2283`. OAuth settings and the client secret live in the Immich database (admin UI), never in `.env`. `immich_server` trusts the homelab CA through `NODE_EXTRA_CA_CERTS=/homelab-ca/homelab-ca.crt` (`./homelab-ca`, read-only). First OIDC login links an account by `sub`, then by email; „Auto register” stays off. [compose `immich-server`; `.ai/modules/immich/kod/README.md` „Logowanie przez Pocket ID”]
 - Duplicates: Immich refuses identical files on upload, so no exact copies exist; `+1`/`+2` in a filename is a name clash on one day, almost always a different photo. Real duplicates are near-identical images from the „Duplicate Detection” job (`GET /api/duplicates`). Owner decision 2026-11-14: the owner resolves groups in Immich; agents only measure. Cleanup waits for the imports HOM-6, HOM-7, HOM-113. [`docs/immich-duplikaty.md`]

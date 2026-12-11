@@ -1,8 +1,0 @@
-# ASUS charging (HA package) invariants (HOM-385). Checked by scripts/okf/service_facts.py against
-# deploy/ha-asus-ladowanie/docker-compose.yml (a host stack has none, so `invariants: []`); a failing rule fails run_checks.py. Kinds: okf-format.md.
-service: ha-asus-ladowanie
-invariants: []
-documented:
-  - id: never-off-while-up
-    rule: The plug is switched off only when the ASUS host is down; switching on always works.
-    enforced_by: conditions of the automations in deploy/ha-asus-ladowanie/asus_ladowanie.yaml (not deployed)

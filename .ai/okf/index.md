@@ -56,10 +56,6 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [pr-review](pr-review.md) - Orca PR review runs, their limit and usage-limit stop, PR labels, and automerge classes A/B/C.
 * [pr-timer](pr-timer.md) - PR timer pr-powiadomienia in CT 103: conflict auto-merge, iPhone notices, red CI loop, draft → ready, collect of uncollected review verdicts, owner merges, okf merge driver. Starts no review (merge-guard K7).
 * [pr-watch](pr-watch.md) - PR watch session hook: heartbeat, detached scan, merge/conflict/red-CI context notes, handoff of abandoned conflicting PRs.
-* [claude-code](../cezar/services/claude-code/card.md) - CT 103 `claude` (192.168.51.15): Claude Code Remote Control sessions, handoff, supervisor, usage timer; managed settings in deploy/claude-code.
-* [gh-runner](../cezar/services/gh-runner/card.md) - CT 105 `gh-runner` (192.168.51.17): self-hosted GitHub Actions runner for PR checks, locked down by nftables.
-* [langfuse](../cezar/services/langfuse/card.md) - Langfuse in CT 110 (.ai/modules/langfuse/kod) as a service agent; facts live in card langfuse, this card holds the agent's rules.
-* [orca](../cezar/services/orca/card.md) - CT 104 `cezar` (192.168.51.16): Cezar agent task panel behind Caddy basic auth; workflows homelab-pr, pr-review, host-op.
 * [task-cost](task-cost.md) - Cost per agent task and per handoff session: task-cost tasks.json, handoff-cost, where the numbers come from.
 * [token-economy](token-economy.md) - Keep the owner's Pro plan 5-hour limit alive. Measured 2026-11-06..12 in HOM-178.
 * [triage](triage.md) - Homelab failure triage (HOM-689): scripts/triage/zbierz digests failure signals, Orca workflow triage ranks root causes with verbatim evidence and an Obszar, Linear issues only after the owner's gate; a session skill follows in HOM-690.
@@ -68,7 +64,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 ## Platforma (`platform`)
 
 * [agent-gate (moved)](agent-gate.md) - Moved: the Agent gate card is now the platform agent folder .ai/platform/services/bramka/agent/.
-* [homepage (moved)](homepage.md) - Moved: the Homepage card is now the service folder .ai/cezar/services/homepage/.
+* [homepage (moved)](homepage.md) - Moved: the Homepage card is now the service folder .ai/modules/homepage/.
 * [homepage-hoststats](homepage-hoststats.md) - hoststats API behind the panel tiles: updates, ASUS, PBS, dumps, offsite, owner to-do, deadlines for HA, agents, health, CT 101 disk/memory.
 * [homepage-layout](homepage-layout.md) - Homepage layout: pages (tabs), mobile bar, tile addresses, CSS/JS cache, family panel Dom, audit pages, look changes.
 * [homepage-monitoring](homepage-monitoring.md) - Homepage monitoring parts: smoke/drift tiles, Glances live charts and 24 h/7 d charts, Beszel and Gatus, tailnet-only app probes.
@@ -100,22 +96,6 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [unattended-upgrades](../platform/services/unattended-upgrades/agent/card.md) - Security-only unattended-upgrades config for CT 101-110: lists 05:15, install 05:30, no reboot, no removal.
 * [update-report](../platform/services/update-report/agent/card.md) - update-report on pve (and by hand on ASUS): pending host/CT packages, kernels, AdGuard/HAOS versions, agent lane counters for hoststats.
 * [host-access](../platform/standards/host-access/card.md) - Platform standard for host access - three lanes (pve-op, claude-gate toggle, owner approval), their limits and what never to work around.
-* [adguard](../cezar/services/adguard/card.md) - CT 102 AdGuard Home (192.168.51.13): primary DNS of the home network; router 192.168.51.1 is the fallback.
-* [bramka](../cezar/services/bramka/card.md) - Read-only Caddy gate through which agents read Immich, Paperless, the PVE API and HA without holding app credentials; plus the allow-listed HA admin door :8206.
-* [claude-gate](../cezar/services/claude-gate/card.md) - claude-gate on pve and ASUS: owner toggle for lane 2 `ssh pve|asus`, hard rules, read list, Jev judge, log and snapshot; owner installs.
-* [docker](../cezar/services/docker/card.md) - CT 101 `docker` (192.168.51.12): Docker host of most app stacks in /opt/<stack>; agent for the CT, not for a single stack.
-* [glances](../cezar/services/glances/card.md) - Glances REST API unit on pve and pbs: temperatures, battery, disks, NIC, live Lenovo charts for Homepage.
-* [homepage](../cezar/services/homepage/card.md) - Start panel with one tile per host and app, host stats and aggregate update tiles.
-* [krytyczne](../cezar/services/krytyczne/card.md) - CT 109 krytyczne: Docker host for the panel, login, vault and WUD, independent of CT 101 (HOM-359).
-* [metryki](../cezar/services/metryki/card.md) - Stack metryki in CT 101: per-container/per-stack exporter :8180, state mirror :8185 for CT 109, WUD :8190, beszel-agent.
-* [pve](../cezar/services/pve/card.md) - Lenovo ThinkPad L480 `pve` (192.168.51.10): Proxmox VE host of VM 100 and CT 101–110; agent for host-level changes.
-* [pve-op](../cezar/services/pve-op/card.md) - pve-op service card (deploy/pve-op on pve): deploy and host-operation events, rules and agent profile; facts stay in OKF card host-access.
-* [router](../cezar/services/router/card.md) - Router ASUS RT-AX89X 192.168.51.1: gateway, DHCP, reservations, fallback DNS; agents read only, the owner changes it.
-* [smoke](../cezar/services/smoke/card.md) - deploy/smoke in CT 103: smoke every 30 min, renowacja (deploy after every merge + rollback + drift), drift check, image cleanup.
-* [straznik-lacza](../cezar/services/straznik-lacza/card.md) - straznik-lacza on pve: pings the router every minute; a failing USB bond primary leaves bond0 for good (manual return), other ports recover step by step; never reboots.
-* [unattended-upgrades](../cezar/services/unattended-upgrades/card.md) - Security-only unattended-upgrades config for CT 101-110: lists 05:15, install 05:30, no reboot, no removal.
-* [update-report](../cezar/services/update-report/card.md) - update-report on pve (and by hand on ASUS): pending host/CT packages, kernels, AdGuard/HAOS versions, agent lane counters for hoststats.
-* [wud-krytyczne](../cezar/services/wud-krytyczne/card.md) - What's Up Docker for CT 109: read-only image check for the Aplikacje tile, API :8190 behind a read token.
 * [updates](updates.md) - Who updates what, and the safe deploy path.
 * [updates-checks](updates-checks.md) - Checks after updates: smoke of all stacks every 30 min, E2E via the agent browser, image cleanup, drift check.
 * [updates-deploy](updates-deploy.md) - Deploying merges and image updates: wdroz.py per stack with smoke and rollback, renowacja timer for every merge (HOM-582), Jev before automerge.
@@ -126,7 +106,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [foundations](../domains/foundations/card.md) - Domain card of foundations (Fundamenty) - shared configuration every app relies on (identity, secrets, addresses, read models of the shared host, agent traces, knowledge cards, the CT 109 images and the start panel), its modules and which card to read today.
 * [lab](../infra/compute/lab/card.md) - Compute unit CT 107 `lab` on node lenovo (192.168.51.24) - small container for the HTTPS reverse proxy with the homelab CA, no Docker.
 * [langfuse](../infra/compute/langfuse/card.md) - Compute unit CT 110 `langfuse` on node lenovo (192.168.51.27) - Docker container for LLM agent traces, LAN only.
-* [lab-https (moved)](lab-https.md) - Moved: the lab.home HTTPS card is now the service folder .ai/cezar/services/lab/.
+* [lab-https (moved)](lab-https.md) - Moved: the lab.home HTTPS card is now the service folder .ai/platform/services/lab/agent/.
 * [langfuse](langfuse.md) - Langfuse in CT 110 for LLM agent traces; langfuse-import sends CT 103, laptop and WSL sessions, langfuse-zrodla Orca runs and CT 101 claude -p calls, every 10 min, tags HOM-xx.
 * [homepage](../modules/homepage/card.md) - Module homepage - the start panel that renders one tile per host and app, its hoststats API, the family panel, Gatus and the Beszel hub, context observation of foundations; stack homepage in CT 109, deployed automatically.
 * [langfuse](../modules/langfuse/card.md) - Module langfuse - Langfuse v4 in CT 110 for traces of LLM agent work, context observation of foundations; stack langfuse, deployed by hand after a snapshot.
@@ -146,13 +126,9 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [secrets](../platform/standards/secrets/card.md) - Platform standard for secrets - registry, vault, one token per service, what agents may and may not do with a secret.
 * [sso](../platform/standards/sso/card.md) - Platform standard for login - one passkey identity provider (Pocket ID, OIDC), forward auth behind Caddy, access by group, a local emergency account per app.
 * [secrets](secrets.md) - Where secrets live, the registry in docs/sekrety.md, the vault, and what agents may do with them.
-* [lab](../cezar/services/lab/card.md) - HTTPS for LAN services through Caddy with the homelab CA in CT 107 (lab.home).
-* [pocket-id](../cezar/services/pocket-id/card.md) - Pocket ID (passkeys, OIDC) and oauth2-proxy forward auth in CT 109, behind lab.home:1411 and :4180.
-* [tailnet](../cezar/services/tailnet/card.md) - Stack tailnet in CT 101: Tailscale Serve nodes immich, ha, pliki, status, kontenery for apps without their own sidecar.
-* [vaultwarden](../cezar/services/vaultwarden/card.md) - Vaultwarden vault in CT 109 krytyczne: stack, nightly DB copy, restore, /admin state, owner emergency access.
 * [sso](sso.md) - One login for LAN services - Pocket ID passkeys (OIDC) and oauth2-proxy forward auth behind Caddy in CT 107.
 * [tailscale](tailscale.md) - Tailnet names (*.tail5ef6d5.ts.net) for apps: per-stack sidecars, the shared `tailnet` stack, subnet route for the rest.
-* [vaultwarden (moved)](vaultwarden.md) - Moved: the Vaultwarden card is now the service folder .ai/cezar/services/vaultwarden/.
+* [vaultwarden (moved)](vaultwarden.md) - Moved: the Vaultwarden card is now the service folder .ai/platform/services/vaultwarden/agent/.
 * [wiedza](wiedza.md) - The „Wiedza” page — every OKF card as a graph and a reader (domains, trust, stale cards) on lab.home:8175, built from origin/main in CT 103.
 
 ## Ciągłość danych (`data-continuity`)
@@ -170,14 +146,10 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [nightly-backup](../platform/services/nightly-backup/agent/card.md) - Nightly backup chain service card (deploy/nightly-backup on pve): events, process rules and agent profile; facts stay in OKF card backup.
 * [pbs](../platform/services/pbs/agent/card.md) - ASUS N550JK `pbs` (192.168.51.14): Proxmox VE + PBS, datastore wd12; on only ~01:55–04:47 for the nightly backup.
 * [backup](../platform/standards/backup/card.md) - Platform standard for backup - what the nightly vzdump covers, what needs its own job, the offsite copy, restore tests and how to check a night.
-* [iphone-kopia](../cezar/services/iphone-kopia/card.md) - CT 201 on ASUS: nightly encrypted iPhone backup over Wi-Fi (idevicebackup2) in the backup window; HA alerts after 3 days without one.
-* [nas](../cezar/services/nas/card.md) - CT 106 `nas` (192.168.51.23): Samba on the 750 GB HDD /mnt/szybki; shares wspolne, prywatne-pawel, prywatne-wiktoria.
-* [nightly-backup](../cezar/services/nightly-backup/card.md) - Nightly backup chain service card (deploy/nightly-backup on pve): events, process rules and agent profile; facts stay in OKF card backup.
-* [pbs](../cezar/services/pbs/card.md) - ASUS N550JK `pbs` (192.168.51.14): Proxmox VE + PBS, datastore wd12; on only ~01:55–04:47 for the nightly backup.
 
 ## Papiery i pieniądze (`papers-and-money`)
 
-* [documents (moved)](documents.md) - Moved: the Paperless-ngx card is now the service folder .ai/cezar/services/paperless/.
+* [documents (moved)](documents.md) - Moved: the Paperless-ngx card is now the service folder .ai/modules/paperless/.
 * [papers-and-money](../domains/papers-and-money/card.md) - Domain card of papers-and-money (Papiery i pieniądze) - contexts mail, documents and finance, the events that tie them, and which module card to read.
 * [finance](finance.md) - Household ledger fed by banks, plus partner settlements.
 * [finance-bank-sync](finance-bank-sync.md) - bank-sync extras after each pull: balance check, consents and history copies, own transfers, run lock.
@@ -194,14 +166,11 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [spliit](../modules/spliit/card.md) - Module spliit - shared-cost settlement with the partner (Spliit, Postgres, nginx overlay, Tailscale sidecar) in CT 101, context finance of papers-and-money.
 * [paperless-terminy](paperless-terminy.md) - Paperless sidecar `terminy`: deadline rules, Claude, OCR, receipt and date steps, mail documents into consume/poczta.
 * [paper-to-money](../platform/flows/paper-to-money/card.md) - Flow from incoming mail and scanned documents through Paperless OCR/deadlines/receipts into Firefly bank matching and Spliit shared-expense settlement.
-* [firefly](../cezar/services/firefly/card.md) - Firefly III service card (.ai/modules/firefly/kod): events, rules and agent profile; stack facts stay in OKF card finance.
-* [paperless](../cezar/services/paperless/card.md) - Paperless-ngx service card: OCR archive with import folders, ASN barcodes, deadline/Claude/receipt steps, MCP.
-* [poczta](../cezar/services/poczta/card.md) - Mail archive service card (.ai/modules/poczta/kod): events, rules and agent profile; stack facts stay in OKF card mail.
 
 ## Dane osobiste (`personal-data`)
 
 * [personal-data](../domains/personal-data/card.md) - Domain card of personal-data (Dane osobiste) - contexts health and media, the upload and import flows, its modules and which card to read today.
-* [immich (moved)](immich.md) - Moved: the Immich card is now the service folder .ai/cezar/services/immich/.
+* [immich (moved)](immich.md) - Moved: the Immich card is now the service folder .ai/modules/immich/.
 * [media](media.md) - Media stack in CT 101 on `/mnt/crucial/media`.
 * [beets](../modules/beets/card.md) - Module beets - the music tagger in CT 101, context media of personal-data; hourly import from an inbox into the music library, essentia sound analysis, music moved aside instead of deleted, deployed by hand after a merge.
 * [filebrowser](../modules/filebrowser/card.md) - Module filebrowser - FileBrowser Quantum in CT 101 on :8090, context media of personal-data; browser uploads of films, music and documents into watched folders, password login plus Pocket ID, deployed automatically except data/config.yaml.
@@ -211,15 +180,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [navidrome](../modules/navidrome/card.md) - Module navidrome - the music server in CT 101 on :4533, context media of personal-data; read-only music library with an hourly rescan, Tailscale `music`, optional Last.fm, deployed automatically.
 * [wymiana](../modules/wymiana/card.md) - Module wymiana - second FileBrowser Quantum in CT 101 for file exchange with friends, context media of personal-data; configured as the public instance behind Tailscale Funnel, sees only its own folder, files cleaned after 30 days, deployed automatically except data/config.yaml.
 * [zdrowie](../modules/zdrowie/card.md) - Module zdrowie - the health data stack in CT 101, context health of personal-data; Garmin, Withings, Tanita and export files in an append-only raw archive, charts in InfluxDB and Grafana rebuilt from it, deployed by hand after a merge.
-* [beets](../cezar/services/beets/card.md) - beets music tagger in CT 101 (.ai/modules/beets/kod): import inbox, plugins, essentia analysis, nothing deleted.
-* [filebrowser](../cezar/services/filebrowser/card.md) - FileBrowser Quantum in CT 101 (.ai/modules/filebrowser/kod): uploads of films, music and documents; Pocket ID login.
-* [immich](../cezar/services/immich/card.md) - Immich photo library in CT 101 (.ai/modules/immich/kod): storage, versions, OIDC, read access for agents, duplicates (HOM-9).
-* [immich-power-tools](../cezar/services/immich-power-tools/card.md) - Immich Power Tools in CT 101 (.ai/modules/immich-power-tools/kod): owner-only helper web app on :8001, no agent use.
-* [jellyfin](../cezar/services/jellyfin/card.md) - Jellyfin film server in CT 101 (.ai/modules/jellyfin/kod): library, transcoding, Tailscale `movies`, deploy.
-* [navidrome](../cezar/services/navidrome/card.md) - Navidrome music server in CT 101 (.ai/modules/navidrome/kod): read-only library, hourly scan, Tailscale `music`.
-* [wymiana](../cezar/services/wymiana/card.md) - File exchange with friends (.ai/modules/wymiana/kod): second FileBrowser Quantum behind Tailscale Funnel, 30-day cleanup.
-* [zdrowie](../cezar/services/zdrowie/card.md) - Health data in CT 101 (.ai/modules/zdrowie/kod): Garmin, Withings, Tanita, Apple exports into an append-only raw archive plus rebuildable charts.
-* [zdrowie (moved)](zdrowie.md) - Moved: the Health card is now the service folder .ai/cezar/services/zdrowie/.
+* [zdrowie (moved)](zdrowie.md) - Moved: the Health card is now the service folder .ai/modules/zdrowie/.
 
 ## Dom (`home`)
 
@@ -231,11 +192,6 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [homeassistant](../modules/homeassistant/card.md) - Module homeassistant - Home Assistant OS in VM 100 (hub integrations, room lights, dashboard Dom, appliance automations, Assist), context automation of home.
 * [pytania](../modules/pytania/card.md) - Module pytania - stack in CT 101 that gives Home Assistant a Claude conversation agent (fake Ollama API, tool takeovers, daily limit, cost log) and Parakeet speech to text, context voice of home.
 * [voice-to-dictionary](../platform/flows/voice-to-dictionary/card.md) - Flow from an unrecognised voice command in Home Assistant through Claude takeover and cost tracking to a weekly dictionary PR and glos redeploy.
-* [ezviz-proxy](../cezar/services/ezviz-proxy/card.md) - EZVIZ doorbell proxy in CT 101 (.ai/modules/ezviz-proxy/kod): cloud stream to a password web player via go2rtc.
-* [glos](../cezar/services/glos/card.md) - Voice stack service card (.ai/modules/glos/kod): Polish dictionary and takeover events, rules and agent profile; facts stay in OKF card smart-home-voice.
-* [ha-asus-ladowanie](../cezar/services/ha-asus-ladowanie/card.md) - Proposed Home Assistant package (deploy/ha-asus-ladowanie) that powers the ASUS charger through an Aqara plug around the backup window; not deployed.
-* [homeassistant](../cezar/services/homeassistant/card.md) - VM 100 Home Assistant OS (192.168.51.11, port 80; tailnet `ha`): the home's automation host; agent for HA as a whole.
-* [pytania](../cezar/services/pytania/card.md) - Voice questions stack in CT 101 (.ai/modules/pytania/kod): fake Ollama API for HA backed by Claude, Parakeet v3 STT (service `whisper`), daily limit.
 * [smart-home](smart-home.md) - Smart home hubs on the LAN, how each reaches Home Assistant, and the rules for automations across them.
 * [smart-home-appliances](smart-home-appliances.md) - Samsung washer/dryer, Electrolux dishwasher and oven in HA: entities, end-of-cycle automations, 2.4 GHz router settings.
 * [smart-home-inventory](smart-home-inventory.md) - Smart home device inventory (smart-home-inwentarz), Aqara API limits, raw mDNS discovery from CT 103.

@@ -1,9 +1,0 @@
-# Immich Power Tools events (HOM-385): what the service emits and consumes, with the carrier that
-# exists today (file, folder, API). Names <context>.<noun>.<past verb>. `status: proposed` =
-# no code writes a carrier yet.
-service: immich-power-tools
-emits: []
-consumes:
-  - name: integration.pr.merged
-    carrier: origin/main; `ssh pve-op app-deploy immich-power-tools`
-    producer: agent-factory
