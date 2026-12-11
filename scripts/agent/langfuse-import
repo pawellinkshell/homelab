@@ -17,7 +17,7 @@ request succeeded; spans Langfuse rejects are counted and logged, not resent. Us
       --proba: build spans, send nothing, print counts
       --codex (named machines only, HOM-1435): the Codex sessions ~/.codex/sessions/**/*.jsonl instead
               (never auth.json), parsed by langfuse_codex.py, as service <name>-codex with its own state
-              langfuse-codex.json next to the importer's; no cost, metadata `koszt: nieznany`.
+              langfuse-codex.json next to the importer's; no cost is sent, metadata `koszt: nieznany`.
 Keys: ~/.config/homelab/langfuse-ct103 (LANGFUSE_PUBLIC_KEY=, LANGFUSE_SECRET_KEY=, optional
 LANGFUSE_HOST=). State: ~/.local/state/homelab/langfuse-import.json.
 Other machines (HOM-976): LANGFUSE_ZRODLO=<name> (e.g. laptop, wsl) replaces the tag "ct103",

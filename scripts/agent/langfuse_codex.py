@@ -2,7 +2,8 @@
 A parser only: keys, state and sending stay in the importer, which also describes the usage.
   - one span per owner prompt, one generation per `token_usage_record` (model, tokens), one tool
     span per `function_call` / `custom_tool_call` with its `*_output`;
-  - Codex stores no cost: metadata `koszt: nieznany`, never an estimate;
+  - Codex stores no cost: metadata `koszt: nieznany`, none is sent (Langfuse still estimates one from
+    the tokens when it has a price for the model);
   - turns Codex imported from Claude (`external-import-*`) are skipped: they are in Langfuse already.
 shortcut: archived sessions (*.jsonl.zst) are not read; add them if sessions get archived within 10 min.
 """
