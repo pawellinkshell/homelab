@@ -326,5 +326,96 @@ class OpMode(unittest.TestCase):
         self.assertEqual([c[3:] for c in sent], [["docker-op", "czytaj " + p] for p in lz.SERVICE_LOGS])
 
 
+def chunk(path, od, data):
+    return json.dumps({"plik": path, "od": od, "dl": len(data)}).encode() + b"\n" + data
+
+
+class Ct104(unittest.TestCase):
+    """HOM-1433: CT 104 transcripts read over ssh by the forced-command reader."""
+    SID = "0f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a"
+    PATH = "/home/dev/.claude/projects/-home-dev-orca-homelab/%s.jsonl" % SID
+    LINES = b"".join(json.dumps(e).encode() + b"\n" for e in (
+        {"type": "user", "sessionId": SID, "timestamp": "2026-12-11T10:00:00Z", "uuid": "u1",
+         "gitBranch": "hom-1433-x", "message": {"content": "zrob czytnik"}},
+        {"type": "assistant", "sessionId": SID, "timestamp": "2026-12-11T10:00:05Z",
+         "message": {"id": "m1", "model": "claude-opus-5-5", "content": [{"type": "text", "text": "ok"}],
+                     "usage": {"input_tokens": 10, "output_tokens": 2}}}))
+
+    def ssh(self, stdout, rc=0):
+        calls = []
+
+        def run(cmd, **kw):
+            calls.append((cmd, json.loads(kw["input"])))
+            return unittest.mock.Mock(returncode=rc, stdout=stdout, stderr=b"")
+        return calls, run
+
+    def test_parse_rejects_paths_outside_the_roots_and_short_data(self):
+        good = chunk(self.PATH, 0, self.LINES)
+        self.assertEqual(lz.parse_chunks(good, "transkrypcje"), [(self.PATH, 0, self.LINES)])
+        for bad in (chunk("/home/dev/.codex/auth.json", 0, b"{}\n"),
+                    chunk("/home/dev/.claude/projects/../../.ssh/x.jsonl", 0, b"{}\n"),
+                    chunk(self.PATH, -1, b"{}\n"),
+                    chunk(self.PATH, 0, b"{}\n")[:-2],
+                    chunk(self.PATH, 0, b"{}"),
+                    b"not json\n"):
+            with self.assertRaises(ValueError, msg=bad):
+                lz.parse_chunks(bad, "transkrypcje")
+        with self.assertRaises(ValueError):
+            lz.parse_chunks(chunk(self.PATH, 0, b"{}\n"), "jev")
+        with self.assertRaises(ValueError):
+            lz.parse_chunks(chunk(self.PATH, 0, b"{}\n" * 10), "transkrypcje", limit=8)
+
+    def test_transcript_lines_become_a_ct104_session_trace(self):
+        calls, run = self.ssh(chunk(self.PATH, 0, self.LINES))
+        state = {}
+        with tempfile.TemporaryDirectory() as d:
+            key = Path(d) / "id"
+            key.write_text("k")
+            with unittest.mock.patch.object(lz, "CT104_SSH_KEY", key), \
+                    unittest.mock.patch.object(lz.subprocess, "run", side_effect=run):
+                spans, scores, commit = lz.src_ct104(state, dt.datetime.now(UTC) - dt.timedelta(days=7))
+        self.assertEqual(calls[0][1], {"zrodlo": "transkrypcje", "pliki": {}, "dni": 7})
+        self.assertIn("BatchMode=yes", calls[0][0])
+        a = [attrs(sp) for sp in spans]
+        self.assertEqual({x["langfuse.environment"] for x in a}, {"ct104"})
+        self.assertEqual({sp["traceId"] for sp in spans}, {lz.li.trace_id(self.SID)})
+        self.assertTrue(any("HOM-1433" in x.get("langfuse.trace.tags", []) for x in a))
+        self.assertEqual(state["ct104"]["pliki"], {})                # nothing saved before the send
+        commit()
+        self.assertEqual(state["ct104"]["pliki"], {self.PATH: len(self.LINES)})
+
+    def test_no_ssh_key_skips_and_ssh_failure_keeps_offsets(self):
+        state = {"ct104": {"pliki": {self.PATH: 5}, "pending": {}}}
+        cutoff = dt.datetime.now(UTC) - dt.timedelta(days=7)
+        with tempfile.TemporaryDirectory() as d:
+            with unittest.mock.patch.object(lz, "CT104_SSH_KEY", Path(d) / "none"), \
+                    unittest.mock.patch.object(lz.subprocess, "run") as run:
+                spans, _, commit = lz.src_ct104(state, cutoff)
+                run.assert_not_called()
+            self.assertEqual(spans, [])
+            key = Path(d) / "id"
+            key.write_text("k")
+            _, run = self.ssh(b"", rc=255)
+            with unittest.mock.patch.object(lz, "CT104_SSH_KEY", key), \
+                    unittest.mock.patch.object(lz.subprocess, "run", side_effect=run):
+                with self.assertRaises(RuntimeError):
+                    lz.src_ct104(state, cutoff)
+        self.assertEqual(state["ct104"]["pliki"], {self.PATH: 5})
+
+    def test_main_sends_ct104_with_its_own_key_and_service(self):
+        _, run = self.ssh(chunk(self.PATH, 0, self.LINES))
+        with tempfile.TemporaryDirectory() as d:
+            st, key, sk = Path(d) / "st.json", Path(d) / "k", Path(d) / "id"
+            key.write_text("LANGFUSE_PUBLIC_KEY=p\nLANGFUSE_SECRET_KEY=s\n")
+            sk.write_text("k")
+            sent = []
+            with unittest.mock.patch.multiple(lz, STATE=st, KEYS={"ct104": key}, CT104_SSH_KEY=sk), \
+                    unittest.mock.patch.object(lz.subprocess, "run", side_effect=run), \
+                    unittest.mock.patch.object(lz.li, "send", side_effect=lambda s, k, **kw: sent.append(kw) or 0):
+                self.assertEqual(lz.main(["ct104"]), 0)
+            self.assertEqual([kw["service"] for kw in sent], ["ct104-claude-code"])
+            self.assertEqual(json.loads(st.read_text())["ct104"]["pliki"], {self.PATH: len(self.LINES)})
+
+
 if __name__ == "__main__":
     unittest.main()
