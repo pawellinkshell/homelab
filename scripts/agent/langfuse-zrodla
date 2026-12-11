@@ -50,6 +50,7 @@ CONFIG = HOME / ".config/homelab"
 KEYS = {"orca": Path(os.environ.get("LANGFUSE_KEYS_ORCA", CONFIG / "langfuse-orca")),
         "uslugi": Path(os.environ.get("LANGFUSE_KEYS_CT101", CONFIG / "langfuse-ct101")),
         "ct104": Path(os.environ.get("LANGFUSE_KEYS_CT104", CONFIG / "langfuse-ct104"))}
+KEYS["jev"] = KEYS["ct104"]     # same CT 104 project key; a source of its own for state and service
 CT104_HOST = os.environ.get("LANGFUSE_CT104_HOST", "dev@192.168.51.16")
 CT104_SSH_KEY = HOME / ".ssh/id_ed25519_langfuse_ct104"
 CT104_KNOWN_HOSTS = HOME / ".ssh/known_hosts_langfuse_ct104"
@@ -517,9 +518,59 @@ def src_ct104(state, cutoff):
     return spans, [], commit
 
 
+# --- Jev gate decisions of CT 104 (HOM-1492) ---------------------------------------------------
+def jev_item(oid, d):
+    """One decision line -> (span, score or None); None when unusable. `input` and `cwd` never
+    leave: they may hold commands with secrets. No trace name or tags: the session's trace from
+    the transcript source keeps its own."""
+    t = ts_of(d.get("ts"))
+    if not (isinstance(d.get("session"), str) and d["session"] and t):
+        return None
+    tid = li.trace_id(d["session"])
+    ms = d.get("ms") if isinstance(d.get("ms"), (int, float)) else 0
+    o = {"type": "span", "name": "bramka", "level": None if d.get("decision") == "allow" else "WARNING",
+         "metadata": {k: d.get(k) for k in ("tool", "decision", "layer", "ms", "sha", "len")}}
+    o["metadata"]["reason"] = short(d.get("reason"), 300) if d.get("reason") else None
+    a = obs_attrs(o) + [attr("langfuse.session.id", d["session"]), attr("langfuse.environment", "ct104")]
+    sp = {"traceId": tid, "spanId": li.span_id(oid), "name": "bramka", "kind": 1,
+          "startTimeUnixNano": li.ns(t), "endTimeUnixNano": li.ns(t + dt.timedelta(milliseconds=ms)),
+          "attributes": a}
+    risk = d.get("risk")
+    score = None
+    if isinstance(risk, (int, float)) and not isinstance(risk, bool):
+        score = {"id": "jev-" + sp["spanId"], "traceId": tid, "observationId": sp["spanId"], "name": "jev_risk",
+                 "value": float(risk), "dataType": "NUMERIC", "timestamp": t.isoformat()}
+    return sp, score
+
+
+def src_jev(state, cutoff):
+    st = state.setdefault("jev", {"pliki": {}})
+    parts = ct104_read("jev", st["pliki"], cutoff)
+    if parts is None:
+        print(f"langfuse-zrodla jev: no ssh key {CT104_SSH_KEY}, skipped")
+        return [], [], lambda: None
+    spans, scores, offsets = [], [], {}
+    for path, od, data in parts:
+        pos = 0
+        for raw in data.split(b"\n")[:-1]:
+            oid, pos = f"jev:{od + pos}", pos + len(raw) + 1    # byte offset: stable across reads
+            try:
+                d = json.loads(raw)
+                item = jev_item(oid, d) if isinstance(d, dict) and (ts_of(d.get("ts")) or cutoff) >= cutoff else None
+            except ValueError:
+                continue
+            if item:
+                spans.append(item[0])
+                scores += [item[1]] if item[1] else []
+        offsets[path] = od + len(data)
+    print(f"langfuse-zrodla jev: {len(spans)} decisions, {len(scores)} risk scores")
+    return spans, scores, lambda: st["pliki"].update(offsets)
+
+
 SOURCES = {"orca": (src_orca, "ct104-orca"),
            "uslugi": (src_uslugi, "ct101-claude-p"),
-           "ct104": (src_ct104, "ct104-claude-code")}
+           "ct104": (src_ct104, "ct104-claude-code"),
+           "jev": (src_jev, "ct104-jev")}
 
 
 def main(argv=None):
