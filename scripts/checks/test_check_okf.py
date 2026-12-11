@@ -750,6 +750,16 @@ class RepoCards(unittest.TestCase):
                                 capture_output=True, text=True).stdout.split()
         self.assertEqual(hits, [])
 
+    def test_repo_index_lists_every_agent_card(self):
+        # HOM-1457 A3: each of the 46 agents (44 domain services + spliit, wiedza) keeps its card in the index
+        okf = os.path.join(c.ROOT, ".ai/okf")
+        with open(os.path.join(okf, "index.md"), encoding="utf-8") as f:
+            linked = {os.path.relpath(os.path.normpath(os.path.join(okf, line.split("](", 1)[1].split(")", 1)[0])), c.ROOT)
+                      .replace(os.sep, "/") for line in f if line.startswith("* [")}
+        homes = c.agent_homes()
+        self.assertGreaterEqual(len(homes), 46)
+        self.assertEqual(sorted(s for s, (k, _) in homes.items() if f"{k}/card.md" not in linked), [])
+
     def test_repo_index_generated(self):
         self.assertEqual(c.index_generated(), [])
 
