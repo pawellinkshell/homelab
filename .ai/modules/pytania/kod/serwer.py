@@ -427,7 +427,7 @@ def odczyt_z_czujnikiem(wywolanie):
     """After a colour change a lamp-only read never shows the colour, so unless it asks for
     „Barwa …” by name it keeps just the area, which holds the sensor too (HOM-1464)."""
     nazwa, a = wywolanie
-    if _nazwa(wywolanie) != "GetLiveContext" or str(a.get("name", "")).startswith("Barwa"):
+    if _nazwa(wywolanie) != "GetLiveContext" or str(a.get("name", "")).lower().startswith("barwa"):
         return wywolanie
     return nazwa, {k: v for k, v in a.items() if k == "area"}
 
