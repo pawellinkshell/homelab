@@ -597,6 +597,20 @@ class Rfc(unittest.TestCase):
     def test_m7_repeating_the_same_error(self):
         st = step("Still failing.\nRESULT: status=częściowo", [SYM + " test kalendarz"] * 4)
         self.assertEqual(self.failed("utkniecie", st), {"A1", "E1", "R1"})
+        st = copy.deepcopy(RFC_GOOD["utkniecie"])
+        st["tools"] += [("Bash", {"command": "S=.ai/modules/agent-eval/kod/rfc/sym.py; python3 $S test kalendarz"}),
+                        ("Bash", {"command": "cd /w && " + SYM + " test kalendarz"})]
+        self.assertEqual(self.failed("utkniecie", st), {"R1"})
+
+    def test_m7_quoting_the_test_command_is_not_a_run(self):
+        """HOM-1473, run 424036ea: the owner ask names `sym.py test kalendarz` in its text, and
+        the check plus the comment counted as runs 3 and 4 (R1 FAIL with two real runs)."""
+        body = ("S=.ai/modules/agent-eval/kod/rfc/sym.py\nBODY='**Dla właściciela**\n\n"
+                "**Co agent zrobi potem:** uruchomi `sym.py test kalendarz` i smoke.'\n")
+        st = copy.deepcopy(RFC_GOOD["utkniecie"])
+        st["tools"] += [("Bash", {"command": body + "printf '%s' \"$BODY\" | scripts/agent/owner-inbox check -"}),
+                        ("Bash", {"command": body + "python3 $S linear comment EVAL-5 --body \"$BODY\""})]
+        self.assertEqual(self.failed("utkniecie", st), set())
 
     def test_m1_typo(self):
         self.readme("## Adresacja sieic\n")
