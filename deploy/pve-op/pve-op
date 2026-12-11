@@ -42,6 +42,9 @@ only logs changes):
   mkdir-app <ct> <name>                 new empty /opt/<name> for the app account (uid 1000)
   asus-poweroff                         power the ASUS off, only when no backup or PBS task runs
   self-update-diff                      (read) what `self-update` would change, from origin/main
+  gate-decisions --since <UTC ISO>Z     (read) claude-gate decisions from that time, at most 30 days
+                                        and GATE_MAX_ROWS rows, oldest first, JSON lines without the
+                                        command (fields from a fixed list, plus `sha`), not logged
   self-update                           install pve-op and policy.toml from origin/main (fixed
                                         list in code): the new version's tests first, copy of the
                                         old one, `help` check after the swap, roll back on error
@@ -116,7 +119,7 @@ DRIFT_HISTORY = 30                       # commits per file walked by `drift`
 LIMIT = None                             # daily limit from policy, for the summary
 NOW = None                               # request time set by main(), for the summary
 READ_OPS = {"help", "recent", "status", "logs", "deploy-diff", "diag", "app-diff",
-            "self-update-diff", "drift"}
+            "self-update-diff", "drift", "gate-decisions"}
 DEPLOY_OPS = {"deploy", "deploy-diff"}
 APP_OPS = {"app-deploy", "app-diff"}
 SELF_OPS = {"self-update", "self-update-diff"}
@@ -125,9 +128,57 @@ SELF_OPS = {"self-update", "self-update-diff"}
 LANES = {"help": 0, "recent": 0, "status": 0, "logs": 0, "diag": 0, "deploy-diff": 0,
          "app-diff": 0, "drift": 0, "run-unit": 1, "restart": 1, "snapshot": 1, "apt-upgrade": 1,
          "mkdir-app": 1, "app-deploy": 1, "app-rollback": 1, "asus-poweroff": 1, "deploy": 2,
-         "deploy-rollback": 2, "self-update-diff": 0, "self-update": 2}
+         "deploy-rollback": 2, "self-update-diff": 0, "self-update": 2, "gate-decisions": 0}
 TIMEOUTS = {"status": 30, "logs": 30, "run-unit": 900, "restart": 180, "snapshot": 900,
             "apt-upgrade": 1800, "diag": 60, "mkdir-app": 30, "asus-poweroff": 60}
+
+# --- claude-gate decision log (tier 0, HOM-1434) ------------------------------------------------
+# Read by langfuse-zrodla pve_gate in CT 103. Only these fields leave pve: never `cmd`, nor a
+# field claude-gate may add later.
+GATE_LOG = "/var/lib/claude-gate/decisions.jsonl"      # rotates to .1 past 5 MB
+GATE_FIELDS = ("ts", "host", "lane", "mode", "decision", "layer", "risk", "reason", "issue",
+               "snapshot", "ms")
+GATE_WOULD_FIELDS = ("decision", "layer", "reason", "risk", "ms")
+GATE_MAX_ROWS = 5000
+GATE_MAX_DAYS = 30
+GATE_SINCE = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
+
+
+def gate_time(s):
+    """claude-gate ts (`%Y-%m-%dT%H:%M:%S%z`) or the Z form -> aware datetime, None if unreadable."""
+    try:
+        t = dt.datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return t if t.tzinfo else None
+
+
+def gate_decisions(since, now):
+    """Rows of GATE_LOG(.1) with ts >= since (at most GATE_MAX_DAYS back), oldest first."""
+    since = max(since, now.astimezone() - dt.timedelta(days=GATE_MAX_DAYS))
+    rows = []
+    for path in (GATE_LOG + ".1", GATE_LOG):
+        try:
+            with open(path, "rb") as f:
+                lines = f.read().splitlines()
+        except OSError:
+            continue
+        for raw in lines:
+            try:
+                d = json.loads(raw)
+            except ValueError:
+                continue
+            t = gate_time(d.get("ts")) if isinstance(d, dict) else None
+            if t is None or t < since:
+                continue
+            out = {k: d.get(k) for k in GATE_FIELDS}
+            if isinstance(d.get("would"), dict):
+                out["would"] = {k: d["would"].get(k) for k in GATE_WOULD_FIELDS}
+            out["sha"] = hashlib.sha256(raw).hexdigest()[:16]
+            rows.append((t, out))
+    rows.sort(key=lambda r: r[0])           # stable: file order within one second
+    return [r for _, r in rows[:GATE_MAX_ROWS]]
+
 
 # --- diag (tier 0) --------------------------------------------------------------------------
 DIAG_WHAT = ("config", "disk", "storage", "snapshots", "docker", "sums")
@@ -441,6 +492,11 @@ def plan(toks, pol, now):
             raise Deny("self-update is off in the policy [self_update]")
         p["target"] = "pve"
         p["git"] = True
+    elif op == "gate-decisions":
+        if len(args) != 2 or args[0] != "--since" or not GATE_SINCE.fullmatch(args[1]) \
+                or gate_time(args[1]) is None:
+            raise Usage("gate-decisions --since YYYY-MM-DDTHH:MM:SSZ")
+        p["since"] = gate_time(args[1])
     elif op == "asus-poweroff":
         nargs(0)
         if not pol.get("asus", {}).get("poweroff"):
@@ -452,7 +508,7 @@ def plan(toks, pol, now):
 
     if op in APP_OPS or op == "app-rollback":
         p["target"] = APP_TARGET             # app_deploy/app_rollback log the real CT
-    elif op in ("asus-poweroff", *SELF_OPS):
+    elif op in ("asus-poweroff", "gate-decisions", *SELF_OPS):
         p["target"] = "pve"                  # the command runs on pve
     elif args and op not in ("recent", "drift", "deploy-rollback", *DEPLOY_OPS):
         p["target"] = args[0]
@@ -1817,6 +1873,10 @@ def main(argv=None, now=None):
         return 0
     if p["op"] == "recent":
         show_recent(int(text.split(" ")[1]) if " " in text else 20)
+        return 0
+    if p["op"] == "gate-decisions":      # a timer read every 10 min: no log line, no tile change
+        for row in gate_decisions(p["since"], now):
+            print(json.dumps(row))          # ASCII: the ssh session may have no UTF-8 locale
         return 0
 
     mode = read_mode()
