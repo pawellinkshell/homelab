@@ -252,8 +252,8 @@ class DeployPlan(Repo):
                 mock.patch.object(pu, "target_repo", return_value="me/homelab"), \
                 mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")), \
                 mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")) as send:
-            code, out, err = self.run_main(change or self.CHANGE, "--zmiany", "Z.", "--wdrozenie", wdrozenie,
-                                           mode=mode, **kw)
+            code, out, err = self.run_main(change or self.CHANGE, "--zmiany", "Z.",
+                                           *(["--wdrozenie", wdrozenie] if wdrozenie else []), mode=mode, **kw)
         return code, out, err, send, src
 
     def test_local_finding_is_reported_without_a_linear_request(self):
@@ -1090,7 +1090,8 @@ class SectionsFromFiles(Repo):
         for line in ("Zmiany " + self.TICKS, "Wdrożenie: Sprawdzenie: %s; Wycofanie: revert" % self.TICKS,
                      "- `.ai/okf/pr-review.md`: Zmienione: `description` " + self.TICKS):
             self.assertIn(line, out)
-        self.assertNotIn("as text", err)
+        for flag in ("--zmiany", "--wdrozenie", "--delta"):  # EVID passes --dowod inline
+            self.assertNotIn("warning: %s " % flag, err)
 
     def test_evidence_from_a_file(self):
         self.assertEqual(pu.parse_dowody(["A1=" + self.file("e", self.TICKS + "\n")]), [("A1", self.TICKS)])
