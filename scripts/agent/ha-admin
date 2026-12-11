@@ -214,6 +214,10 @@ def main(argv=None):
                     extra.append(f"aktywna {at['is_active']} ({at.get('group_name')})")
                 if at.get("unit_of_measurement"):
                     extra.append(at["unit_of_measurement"])
+                if eid.startswith(("switch.", "automation.")):   # HOM-1471: since when, e.g. unavailable
+                    extra.append(f"od {st.get('last_changed')}")
+                if "last_triggered" in at:
+                    extra.append(f"ostatnio {at['last_triggered']}")
                 rows.append((eid, st.get("state"), name) + (("; ".join(extra),) if extra else ()))
             table(sorted(rows))
         elif a.cmd == "swiatlo":
