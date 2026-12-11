@@ -158,6 +158,26 @@ class Odczyt(unittest.TestCase):
         self.assertIn(p.DISCOUNTS, k.SYSTEM)
 
 
+class Wywolanie(unittest.TestCase):
+    """wolaj(): the stream-json `result` line gives the answer and cost; none → ClaudeError."""
+
+    def setUp(self):
+        for nazwa, f in (("polecenie", lambda *a, **k: ["claude"]), ("srodowisko", dict),
+                         ("zapisz_uzycie", lambda *a: None)):
+            self.addCleanup(setattr, u, nazwa, getattr(u, nazwa))
+            setattr(u, nazwa, f)
+
+    def wolaj(self, stdout):
+        return k.wolaj("SYS", "x", run=lambda argv, **kw: subprocess.CompletedProcess(argv, 1, stdout, "err"))
+
+    def test_wynik_i_blad(self):
+        linie = ("nie json", json.dumps({"type": "system"}),
+                 json.dumps({"type": "result", "result": "{}", "total_cost_usd": 0.01}))
+        self.assertEqual(self.wolaj("\n".join(linie)), ("{}", 0.01))
+        with self.assertRaisesRegex(u.ClaudeError, "kod 1: err"):
+            self.wolaj("")
+
+
 class Slownik(Baza):
     def test_key_folds_case_diacritics_and_spaces(self):
         self.assertEqual(k.klucz(" Mleko  łaciate 2%"), "MLEKO LACIATE 2")

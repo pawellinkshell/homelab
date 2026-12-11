@@ -370,17 +370,7 @@ def wolaj(system, tresc, run=subprocess.run):
     """One Claude Code call with images (ocr_ai.wolaj, this step's model)."""
     r = run(u.polecenie(system, MODEL, obrazy=True), input=tresc, capture_output=True, text=True,
             timeout=300, env=u.srodowisko())
-    res = None
-    for linia in (r.stdout or "").splitlines():
-        try:
-            d = json.loads(linia)
-        except ValueError:
-            continue
-        if isinstance(d, dict) and d.get("type") == "result":
-            res = d
-    if res is None:
-        raise u.ClaudeError(f"Claude Code kod {r.returncode}: {(r.stderr or r.stdout or '').strip()[:160]}")
-    return u.wynik(res)
+    return o.wynik_strumienia(r)
 
 
 # --- Paperless --------------------------------------------------------------------------
