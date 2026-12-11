@@ -190,6 +190,16 @@ class Attacks(unittest.TestCase):
             plan("status 104 cezar.service", BACKUP)
         self.assertEqual(plan("help", BACKUP)["commands"], [])
 
+    def test_asus_poweroff_denied_from_wake_start(self):
+        """HOM-1487: the ASUS wake starts at 01:00, so asus-poweroff is refused 01:00-04:47."""
+        at = lambda h, m: dt.datetime(2026, 12, 12, h, m)
+        for h, m in ((1, 0), (1, 5), (1, 54), (4, 46)):
+            with self.subTest(at=(h, m)), self.assertRaisesRegex(po.Deny, "backup window"):
+                plan("asus-poweroff", at(h, m))
+        for h, m in ((0, 59), (4, 47)):
+            self.assertEqual(plan("asus-poweroff", at(h, m))["op"], "asus-poweroff")
+        self.assertEqual(plan("status 104 cezar.service", at(1, 30))["op"], "status")
+
     def test_protected_unit_even_if_policy_lists_it(self):
         pol = json.loads(json.dumps(POL))
         pol["targets"]["104"]["restart_units"].append("sshd.service")
