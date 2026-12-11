@@ -4,17 +4,20 @@ A parser only: keys, state and sending stay in the importer, which also describe
     span per `function_call` / `custom_tool_call` with its `*_output`;
   - Codex stores no cost: metadata `koszt: nieznany`, none is sent (Langfuse still estimates one from
     the tokens when it has a price for the model);
-  - turns Codex imported from Claude (`external-import-*`) are skipped: they are in Langfuse already.
+  - only turns with a native (UUID) id are sent: the rest Codex imported from Claude, in Langfuse already.
 shortcut: archived sessions (*.jsonl.zst) are not read; add them if sessions get archived within 10 min.
 """
 import datetime as dt
 import glob
 import json
 import os
+import re
 from pathlib import Path
 
 SESSIONS = os.environ.get("CODEX_SESSIONS", str(Path.home() / ".codex/sessions"))
 UNKNOWN_COST = {"koszt": "nieznany"}
+# Codex's own turns have a UUID id; imports use `external-import-*` or `rollout-N` (HOM-1495)
+NATIVE_TURN = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
 
 def joined(content):
@@ -71,7 +74,7 @@ class Codex:
             self.s.update(sid=p.get("session_id") or p.get("id"), cwd=p.get("cwd"),
                           branch=(p.get("git") or {}).get("branch"))
         if pt == "task_started":
-            self.s["imported"] = str(p.get("turn_id") or "").startswith("external-import")
+            self.s["imported"] = not NATIVE_TURN.fullmatch(str(p.get("turn_id")))
         if not self.s.get("sid") or not ts or self.s.get("imported"):
             return
         if kind == "turn_context":
