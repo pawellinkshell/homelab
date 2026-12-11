@@ -30,12 +30,15 @@ Template (owner-facing, Polish), filled from the arguments and the repo:
 Usage:
     scripts/agent/pr-utworz --issue HOM-645 --tytul "Polski tytuł" --zmiany zmiany.md \\
         --dowod 'A1=`python3 scripts/checks/test_check_forma.py` → OK' --dowod 'A2=N/A: host' \\
-        [--delta 'pr-review=Zmienione: …'] [--uwagi uwagi.md] [--issue-file F] [--base origin/main]
-        [--wdrozenie 'Sprawdzenie: smoke OK; Wycofanie: revert PR'] [--eval 'nie dotyczy: <powód>']
-        [--edytuj N] [--dry-run]
+        [--delta pr-review=delta.md] [--uwagi uwagi.md] [--issue-file F] [--base origin/main]
+        [--wdrozenie wdrozenie.md] [--eval eval.md] [--edytuj N] [--dry-run]
 
---zmiany/--uwagi take a file or `-` (stdin) or the text itself when no such file exists; a
-repeated one adds a paragraph. A --delta key is a changed card's path or id; an unknown key or a
+Every body text (--zmiany, --uwagi, --wdrozenie, --eval, the value of --dowod and --delta) is a file
+or `-` (stdin, once): write it to a file with an editor tool or pipe it (HOM-1498). The shell runs
+backticks and $(…) of a double-quoted argument (also of the remote string of ssh) before this script
+starts, and it cannot tell their output from ordinary text, so text given inline is still accepted
+(pr-opis passes it without a shell) but warns; an empty one, what such a call can leave, is refused.
+A repeated --zmiany/--uwagi adds a paragraph. A --delta key is a changed card's path or id; an unknown key or a
 second key for one card is an error.
 The body checks run on the local diff first, where
 findings only warn, and again on the diff from the merge base with GitHub's base, where they block
@@ -89,6 +92,25 @@ def joined(values):
 
 
 STDIN = []  # stdin is read once, edit validates twice (HOM-1105 B5)
+
+
+def inline(value):
+    return value != "-" and not os.path.isfile(value)
+
+
+def section_args(a):
+    """(flag, value) of every body text; of --dowod and --delta the part after `=`."""
+    for flag in ("zmiany", "uwagi"):
+        for v in getattr(a, flag) or []:
+            yield flag, v
+    for flag in ("wdrozenie", "eval"):
+        if getattr(a, flag) is not None:
+            yield flag, getattr(a, flag)
+    for flag in ("dowod", "delta"):
+        for item in getattr(a, flag) or []:
+            _, sep, v = item.partition("=")
+            if sep:  # without `=` the parser of the flag rejects it
+                yield flag, v.strip()
 
 
 def text_arg(value):
@@ -162,7 +184,7 @@ def parse_dowody(items):
         m = DOWOD.match(item.strip())
         if not m:
             raise Usage("--dowod must be `A<n>=<evidence>`: %r" % item[:60])
-        out.append((re.sub(r"\s*,\s*", ", ", m.group(1)), m.group(2).strip()))
+        out.append((re.sub(r"\s*,\s*", ", ", m.group(1)), text_arg(m.group(2).strip())))
     return out
 
 
@@ -174,7 +196,7 @@ def parse_delty(items):
             raise Usage("--delta must be `<card>=<Dodane|Zmienione|Usunięte: …>`: %r" % item[:60])
         if k.strip() in out:
             raise Usage("--delta %s given twice; write one text per card" % k.strip())
-        out[k.strip()] = v.strip()
+        out[k.strip()] = text_arg(v.strip())
     return out
 
 
@@ -370,10 +392,10 @@ def parser():
     ap.add_argument("--base", action=Once)
     ap.add_argument("--edytuj", action=Once, type=int)
     ap.add_argument("--dry-run", action="store_true")
-    ap.add_argument("--wdrozenie", action=Once, help="`Sprawdzenie: <how to check after the deploy>; Wycofanie: <how to go back>` "
+    ap.add_argument("--wdrozenie", action=Once, help="file or `-` with `Sprawdzenie: <how to check after the deploy>; Wycofanie: <how to go back>` "
                     "(HOM-732, HOM-1143); the deploy command comes from pve-op policy.toml, steps before it as "
                     "`Przed wdrożeniem: …` (not checked); pve-op only as a whole backticked `ssh pve-op <operation> …`")
-    ap.add_argument("--eval", action=Once, help="line `Eval: …` (HOM-732)")
+    ap.add_argument("--eval", action=Once, help="file or `-` with the text of the line `Eval: …` (HOM-732)")
     return ap
 
 
@@ -387,8 +409,13 @@ def precheck(a):
     """The checks that do not depend on any base."""
     if not ISSUE.match(a.issue):
         raise Usage("--issue must be HOM-<n>")
-    if ((a.zmiany or []) + (a.uwagi or [])).count("-") > 1:
-        raise Usage("stdin (`-`) can be read once: give it to one of --zmiany/--uwagi")
+    sections = list(section_args(a))
+    if [v for _, v in sections].count("-") > 1:
+        raise Usage("stdin (`-`) can be read once: give it to one section")
+    for flag, v in sections:
+        if not text_arg(v):
+            raise Usage("--%s is empty; if the text had backticks in a double-quoted string, the shell ran "
+                        "them: pass a file or `-` (HOM-1498)" % flag)
 
 
 def validate(a, t, base=None, tip=None, published=None):
@@ -408,13 +435,13 @@ def validate(a, t, base=None, tip=None, published=None):
     if published and cf.klasa(old) != klasa:  # an empty published diff is class C for check_forma, too
         raise Usage("class changes %s->%s: push first, then run pr-utworz --edytuj" % (cf.klasa(old), klasa))
     cards = cf.dowody().changed_cards(changed_paths(files + old))
-    wdrozenie, policy = a.wdrozenie or "", None
+    wdrozenie, policy = text_arg(a.wdrozenie), None
     if klasa == "B" and etap2.deploy_targets(files):  # the policy of main, fetched (HOM-1143)
         policy = etap2.policy_source()
         step = etap2.step_text(etap2.deploy_targets(files), etap2.parse_policy(policy[0]))
         wdrozenie = with_step(wdrozenie, step)
     body = build_body(a.issue, joined(a.zmiany), parse_dowody(a.dowod), parse_delty(a.delta),
-                      joined(a.uwagi), klasa, cards, wdrozenie, a.eval or "")
+                      joined(a.uwagi), klasa, cards, wdrozenie, text_arg(a.eval))
     text = issue_text(a.issue_file) if a.issue_file else None
     # With an empty issue pr_findings has only the checks that need no issue text.
     found = cf.pr_findings(a.tytul, body, files, text or "") + ["E: " + f for f in cf.commits_findings(commits)]
@@ -431,7 +458,7 @@ def validate(a, t, base=None, tip=None, published=None):
     # An edit keeps the body for the published head until the push, so that diff needs a true plan too (B5).
     braki = list(dict.fromkeys(b for diff in (files, old) for b in etap2.plan(body, diff, klasa, policy)["braki"]))
     if braki:
-        found.append("E: plan wdrożenia: brak %s (etap2; --wdrozenie '%s', część `Wdrożenie:` wstawia pr-utworz)"
+        found.append("E: plan wdrożenia: brak %s (etap2; w pliku dla --wdrozenie: `%s`, część `Wdrożenie:` wstawia pr-utworz)"
                      % ("; ".join(braki), etap2.LABEL_FORM))
     found += branch_findings(t.branch)
     return found, body, base, files, text
@@ -440,6 +467,9 @@ def validate(a, t, base=None, tip=None, published=None):
 def main(argv=None):
     a = parser().parse_args(argv)
     STDIN.clear()
+    for flag in dict.fromkeys(f for f, v in section_args(a) if inline(v)):
+        print("pr-utworz: warning: --%s given as text; a shell runs backticks in a double-quoted string "
+              "before pr-utworz sees them: pass a file or `-` (HOM-1498)" % flag, file=sys.stderr)
     t = resolve_target()  # the only place that reads origin, the branch and HEAD (HOM-1105 B3)
     pr_seen = mb_seen = base_name = None
     try:
