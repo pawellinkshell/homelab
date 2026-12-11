@@ -4,7 +4,7 @@ description: Platform standard for host access - three lanes (pve-op, claude-gat
 domain: platform
 code_refs: [docs/pve-op.md, docs/claude-gate.md]
 docs: [docs/pve-op.md, docs/claude-gate.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T12:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-11T14:30:00Z}
 stale_after: "2027-03-04"
 ---
 # Standard: host access
@@ -13,7 +13,7 @@ Platform standard (tier 0, [platform](../../card.md)). The op list, callers, vau
 
 ## Facts
 - Three lanes: 1 `ssh pve-op <op>` (closed op list, no toggle); 2 `ssh pve|asus <command>` (claude-gate on the host judges: hard rules → read list → Jev; owner's Homepage toggle must be on); 3 `ssh pve-ask|asus-ask <command>` (owner approves the click; toggle must be on). Lanes 2 and 3 use separate SSH keys with a forced `claude-gate-check`, so a lane is chosen only by key. [`docs/claude-gate.md` „Trzy pasy”]
-- pve-op layers: argument charset, no shell, allow list `/etc/pve-op/policy.toml`, a deny list in code (backup window 01:55–04:47 no op at all; night-only changes on app, critical and DNS guests; protected services never restarted; no `destroy`/`rollback`/`stop`/`set`), daily change limit 100, one changing op at a time (lock waited up to 90 s). [`docs/pve-op.md` „Warstwy ochrony”; card host-access]
+- pve-op layers: argument charset, no shell, allow list `/etc/pve-op/policy.toml`, a deny list in code (backup window 01:55–04:47 no op at all, `asus-poweroff` already from 01:00; night-only changes on app, critical and DNS guests; protected services never restarted; no `destroy`/`rollback`/`stop`/`set`), daily change limit 100, one changing op at a time (lock waited up to 90 s). [`docs/pve-op.md` „Warstwy ochrony”; card host-access]
 - `ssh pve-op help` lists ops; `can-i <op> <args>` dry-checks; `drift` compares every component and stack with `origin/main` in one read. [card host-access]
 - `deploy <component>` and `app-deploy <stack>` install from `origin/main` per the `manifest.json` in `.ai/modules/<x>/kod/` when that directory exists, else in `deploy/<x>/` (HOM-1156); the agent runs `scripts/smoke/wdroz.py <x>` (deploy + smoke + rollback on failure). [card host-access]
 - Lane 2 in `shadow` mode (`/etc/claude-gate/lane2-mode`) runs nothing: use lane 3. Read list = plainest form only; any other form goes to Jev plus a snapshot. [card host-access]

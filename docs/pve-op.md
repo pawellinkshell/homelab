@@ -13,6 +13,7 @@ Kod, polityka i instalacja: [`deploy/pve-op`](https://github.com/pawellinkshell/
 3. **Lista dozwolonych** (`/etc/pve-op/policy.toml`, z repo): które cele, które usługi i jakie operacje.
 4. **Lista zakazanych** (w kodzie, polityka jej nie zmienia), sprawdzana po dopasowaniu listy dozwolonych:
     - okno backupu **01:55–04:47**: żadna operacja, także odczyt;
+    - `asus-poweroff` już od **01:00** (start budzenia ASUS-a, [HOM-1487](https://linear.app/pawel-linkshell-homelab/issue/HOM-1487)) do 04:47;
     - CT 101 (aplikacje), CT 109 `krytyczne` (panel, logowanie, sejf; [HOM-359](https://linear.app/pawel-linkshell-homelab/issue/HOM-359)) i CT 102 (DNS całej sieci): zmiany tylko w nocy **23:00–06:00**. Wyjątki: snapshot, `app-deploy` jednego stosu i `mkdir-app` ([dlaczego](#stosy-dockera-w-ct-101-app-deploy));
     - usługi chronione nigdy nie są uruchamiane ani restartowane: `claude-gate`, `pve-op`, `claude-rc` (sesja agenta), `ssh`/`sshd`, sieć, klaster i proxy PVE, `pve-firewall`, `lxc`, PBS;
     - VM (Home Assistant): tylko snapshot i odczyt (`diag 100 config`, `diag 100 snapshots`);
@@ -219,6 +220,8 @@ Agent nie woła `app-deploy` wprost, tylko `python3 scripts/smoke/wdroz.py <stos
 ## ASUS (`asus-poweroff`)
 
 ASUS (PVE `pbs` + PBS) wyłącza się co noc sam (`pbs-poweroff` po backupie Immicha, [`deploy/nightly-backup`](https://github.com/pawellinkshell/homelab/tree/main/deploy/nightly-backup)). `asus-poweroff` służy do wyłączenia go po pracy w dzień (np. po ręcznym WoL) bez przełącznika. Używa tej samej ścieżki co `pbs-poweroff`: klucza `/root/.ssh/pbs-poweroff-auto` z wymuszonym poleceniem `poweroff` na ASUS-ie.
+
+Między 01:00 a 04:47 `asus-poweroff` jest zawsze odrzucany: budzenie startuje o 01:00, a gdy PBS odpowie wcześnie, usługa budzenia już się skończyła i warunki niżej by przeszły przed vzdumpem o 02:00 ([HOM-1487](https://linear.app/pawel-linkshell-homelab/issue/HOM-1487)).
 
 Warunek wstępny `pbs-idle` (w kodzie), wszystkie punkty muszą być spełnione:
 
