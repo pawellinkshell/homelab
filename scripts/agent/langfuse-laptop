@@ -83,7 +83,12 @@ def uruchom(source):
     env = dict(os.environ, LANGFUSE_ZRODLO=source, PYTHONUTF8="1")
     r = run([python_cli(), str(DIR / "scripts/agent/langfuse-import")], env=env, timeout=1800)
     log(f"{stamp} rc={r.returncode} {(r.stdout + r.stderr).strip()}")
-    return r.returncode
+    rc = r.returncode
+    if source == "laptop" and (DIR / "scripts/agent/langfuse_codex.py").exists():   # HOM-1435
+        r = run([python_cli(), str(DIR / "scripts/agent/langfuse-import"), "--codex"], env=env, timeout=1800)
+        log(f"{stamp} codex rc={r.returncode} {(r.stdout + r.stderr).strip()}")
+        rc = rc or r.returncode
+    return rc
 
 
 def python_cli():

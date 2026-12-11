@@ -13,7 +13,11 @@ Langfuse 4 in `events_only` mode accepts only scores on /api/public/ingestion.
   - one span per owner prompt with the prompt text.
 Ids are fixed, so a repeated line produces the same span id. The offset moves only after the
 request succeeded; spans Langfuse rejects are counted and logged, not resent. Usage:
-  langfuse-import [--dni N] [--proba]     --proba: build spans, send nothing, print counts
+  langfuse-import [--dni N] [--proba] [--codex]
+      --proba: build spans, send nothing, print counts
+      --codex (named machines only, HOM-1435): the Codex sessions ~/.codex/sessions/**/*.jsonl instead
+              (never auth.json), parsed by langfuse_codex.py, as service <name>-codex with its own state
+              langfuse-codex.json next to the importer's; no cost, metadata `koszt: nieznany`.
 Keys: ~/.config/homelab/langfuse-ct103 (LANGFUSE_PUBLIC_KEY=, LANGFUSE_SECRET_KEY=, optional
 LANGFUSE_HOST=). State: ~/.local/state/homelab/langfuse-import.json.
 Other machines (HOM-976): LANGFUSE_ZRODLO=<name> (e.g. laptop, wsl) replaces the tag "ct103",
@@ -352,20 +356,18 @@ def read_new(path, offset):
     return data[:end].decode(errors="replace").splitlines(), offset + end
 
 
-def save_state(new_state):
-    STATE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = STATE.with_suffix(".tmp")
+def save_state(new_state, path=None):
+    path = path or STATE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(new_state))
-    tmp.replace(STATE)
+    tmp.replace(path)
 
 
-def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--dni", type=int, default=7, help="first run: only files changed in N days")
-    ap.add_argument("--proba", action="store_true", help="build spans, send nothing")
-    a = ap.parse_args(argv)
+def claude_lines(days):
+    """New lines of the Claude Code transcripts -> (builder, state, new state, files read)."""
     state = json.loads(STATE.read_text()) if STATE.exists() else {}
-    cutoff = dt.datetime.now().timestamp() - a.dni * 86400
+    cutoff = dt.datetime.now().timestamp() - days * 86400
     b = Builder(handoff_sessions(), _task_cost().line_usd, state.get("_pending"), source=SOURCE)
     new_state = dict(state)
     files = 0
@@ -386,6 +388,26 @@ def main(argv=None):
                 continue
         new_state[path] = new_off
         files += 1
+    return b, state, new_state, files
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--dni", type=int, default=7, help="first run: only files changed in N days")
+    ap.add_argument("--proba", action="store_true", help="build spans, send nothing")
+    ap.add_argument("--codex", action="store_true", help="Codex sessions of a named machine")
+    a = ap.parse_args(argv)
+    if a.codex:
+        if needs_ct103(SOURCE):
+            sys.exit("langfuse-import: --codex needs LANGFUSE_ZRODLO=laptop|wsl")
+        sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+        import langfuse_codex
+        path, service = STATE.with_name("langfuse-codex.json"), f"{SOURCE}-codex"
+        state = json.loads(path.read_text()) if path.exists() else {}
+        b, new_state, files = langfuse_codex.build(sys.modules[__name__], state, a.dni)
+    else:
+        path, service = STATE, None
+        b, state, new_state, files = claude_lines(a.dni)
     b.flush_stale((dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=PENDING_DAYS))
                   .strftime("%Y-%m-%dT%H:%M:%S"))
     spans = b.batch()
@@ -394,14 +416,14 @@ def main(argv=None):
           f"{len(b.pending)} tool calls waiting")
     if a.proba or not spans:
         if not a.proba and new_state != state:
-            save_state(new_state)
+            save_state(new_state, path)
         return 0
     try:
-        errors = send(spans, load_keys())
+        errors = send(spans, load_keys(), **({"service": service} if service else {}))
     except (OSError, urllib.error.URLError, KeyError) as exc:
         print(f"langfuse-import: send failed, offsets kept: {exc}", file=sys.stderr)
         return 1
-    save_state(new_state)
+    save_state(new_state, path)
     print(f"langfuse-import: sent, {errors} rejected")
     return 0
 
