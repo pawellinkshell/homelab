@@ -4,7 +4,7 @@ description: Physical node ASUS N550JK - Proxmox VE `pbs` + Proxmox Backup Serve
 domain: data-continuity
 code_refs: [docs/asus-pve-pbs.md, docs/architecture.md]
 docs: [docs/asus-pve-pbs.md, docs/asus-ladowanie-gniazdko.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-11T12:45:00Z}
 stale_after: "2027-03-04"
 ---
 # Node `asus`: Proxmox VE `pbs` + Proxmox Backup Server
@@ -16,7 +16,7 @@ Tier 0 node of `.ai/infra/` (epic HOM-867; the root card `.ai/infra/card.md` com
 - Address `192.168.51.14`, MAC `10:C3:7B:1B:FA:6A`, router name `pbs`; PVE GUI `https://192.168.51.14:8006`, PBS GUI `https://192.168.51.14:8007`; `pbs.home` resolves on AdGuard (via the router) and the router. [`docs/service-addresses.md` „Mapa adresów”, „Usługi homelabu”, „DNS i aliasy `*.home`”]
 - Network: onboard 1 Gb/s Ethernet to the router. [`docs/architecture.md` „Sieć domowa i dostęp zdalny”]
 - Backup disk: WD USB 12 TB, ext4, PBS datastore `wd12` at `/mnt/datastore/wd12`, UUID `04961f83-ef3e-4668-b3f3-b5a3a0ea7fa5`; confirm UUID and path before maintenance (USB may re-enumerate). [`docs/asus-pve-pbs.md` „Dysk i datastore”]
-- On only for the nightly backup, roughly 01:55–04:47; silence outside it is normal. Lenovo wakes it by WoL on `nic0` (mode `g`, set by `/etc/systemd/system/wol-nic0.service`), broadcast `192.168.51.255` UDP 9, and powers it off over a restricted SSH key after the jobs. [`docs/asus-pve-pbs.md` „WoL i wyłączanie”; `CLAUDE.md` „Easy to forget”]
+- On only for the nightly backup, roughly 01:00–04:47; silence outside it is normal. Lenovo wakes it by WoL on `nic0` (mode `g`, set by `/etc/systemd/system/wol-nic0.service`), broadcast `192.168.51.255` UDP 9, and powers it off over a restricted SSH key after the jobs. [`docs/asus-pve-pbs.md` „WoL i wyłączanie”; `CLAUDE.md` „Easy to forget”]
 - Power: since 2026-11-24 the ASUS charger and the WD 12 TB disk sit on one power strip behind a smart plug; plug off = no power = WoL cannot work, so every wake first switches the plug on by webhook. Without its charger the ASUS does not wake by WoL. Never cut the strip while the ASUS runs (datastore damage risk). [`docs/asus-pve-pbs.md` „Listwa i gniazdko Aqara (HOM-602)”, „Bateria”]
 - Battery charge limit is not confirmed active (no `charge_control_end_threshold` in `/sys`). [`docs/asus-pve-pbs.md` „Bateria”]
 - Current wake state and open incidents of the chain: card [backup](../../../okf/backup.md) (do not copy them here).
