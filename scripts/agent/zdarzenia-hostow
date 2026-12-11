@@ -458,14 +458,6 @@ def nights_to_judge(now):
     return out
 
 
-def night_arg(s):
-    try:
-        dt.date.fromisoformat(s)
-    except ValueError:
-        raise argparse.ArgumentTypeError("night must be YYYY-MM-DD")
-    return s
-
-
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -475,7 +467,7 @@ def main(argv=None):
         p.add_argument("--dry-run", action="store_true")
         p.set_defaults(fn=fn)
     p = sub.add_parser("noc")
-    p.add_argument("noc", nargs="?", type=night_arg)
+    p.add_argument("noc", nargs="?", type=zd.night_arg)
     p.add_argument("--dry-run", action="store_true")
     p.set_defaults(fn=cmd_noc)
     a = ap.parse_args(argv)
