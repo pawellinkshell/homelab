@@ -37,7 +37,7 @@ Every body text (--zmiany, --uwagi, --wdrozenie, --eval, the value of --dowod an
 or `-` (stdin, once): write it to a file with an editor tool or pipe it (HOM-1498). The shell runs
 backticks and $(…) of a double-quoted argument (also of the remote string of ssh) before this script
 starts, and it cannot tell their output from ordinary text, so text given inline is still accepted
-(pr-opis passes it without a shell) but warns; an empty one, what such a call can leave, is refused.
+(hand use without backticks) but warns; an empty one, what such a call can leave, is refused.
 A repeated --zmiany/--uwagi adds a paragraph. A --delta key is a changed card's path or id; an unknown key or a
 second key for one card is an error.
 The body checks run on the local diff first, where
