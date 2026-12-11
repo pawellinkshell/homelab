@@ -44,6 +44,7 @@ EXPECT = {
                              (APPS, 10200, "Piper (smoke glos)"), (APPS, 10300, "Speech-to-Phrase (smoke glos)"),
                              (APPS, 10301, "Whisper (smoke pytania)"),
                              (CEZAR, 80, "cezar-api"),
+                             (CEZAR, 22, "ssh CT 104: odczyt transkrypcji do Langfuse (HOM-1433)"),
                              ("192.168.51.27", 3000, "Langfuse (langfuse-import, HOM-519)")],
         "closed": CLOSED_BOTH,
     },
