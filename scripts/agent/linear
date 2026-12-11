@@ -35,7 +35,8 @@ Usage:
                                 # with that label; other Canceled ones go along) or a newer
                                 # "Dla właściciela" comment; --apply lists the cascade; dry run
                                 # without --apply; completed less than --min-wiek-h hours ago
-                                # stays, a session may still owe its final report (HOM-984)
+                                # stays, a session may still owe its final report (HOM-984);
+                                # the audit's weekly summary issue always stays (HOM-1461)
     scripts/agent/linear gql 'query { viewer { name } }' [--vars JSON]
 
 --state takes a state name (Todo, In Progress, Done, ...) or, in `list`, a state type
@@ -470,9 +471,12 @@ def cmd_update(a):
 
 _OWNER_LABEL = "czeka-na-właściciela"
 _OWNER_ASK = "Dla właściciela"
+# the post-merge audit comments here every week (scripts/higiena/po_scaleniu.py); Linear takes no
+# comment on an archived issue (HOM-1461)
+_AUDIT_SUMMARY_MARKER = "`agent-key: audyt-po-scaleniu:podsumowania`"
 
 _DONE_FIELDS = """
-  id identifier title completedAt updatedAt state { type }
+  id identifier title description completedAt updatedAt state { type }
   labels { pageInfo { hasNextPage } nodes { name } }
   children { pageInfo { hasNextPage } nodes { identifier state { type } } }
   comments(first: 100) { pageInfo { hasNextPage } nodes { body createdAt } }
@@ -569,6 +573,8 @@ def _keep_reasons(issue, min_age_h):
     reasons = []
     if any(lb["name"] == _OWNER_LABEL for lb in issue["labels"]["nodes"]):
         reasons.append(f"label {_OWNER_LABEL}")
+    if _AUDIT_SUMMARY_MARKER in (issue.get("description") or ""):
+        reasons.append("audit summary target")
     children, comments = issue["children"], issue["comments"]
     still_open = [c["identifier"] for c in children["nodes"]
                   if c["state"]["type"] not in ("completed", "canceled")]
