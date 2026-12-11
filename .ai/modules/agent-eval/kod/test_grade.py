@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Tests for grade.py (HOM-75). Run: python3 .ai/modules/agent-eval/kod/test_grade.py"""
+import atexit
 import contextlib
 import datetime
 import copy
@@ -18,8 +19,23 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import grade  # noqa: E402
 
-with open(os.path.join(HERE, "key.json"), encoding="utf-8") as f:
-    KEY = json.load(f)
+KEY_FILE = os.path.join(HERE, "key.json")
+if not os.path.exists(KEY_FILE):
+    # HOM-1473: an agent-eval-rfc case worktree has the key only in the index (eval-glowa hides
+    # it), and an agent's run_checks still runs these tests there
+    with tempfile.NamedTemporaryFile("w", suffix="-key.json", delete=False, encoding="utf-8") as f:
+        f.write(subprocess.run(["git", "show", ":./key.json"], cwd=HERE, check=True,
+                               capture_output=True, text=True).stdout)
+    KEY_FILE = f.name
+    atexit.register(os.remove, KEY_FILE)
+
+
+def key_text():
+    with open(KEY_FILE, encoding="utf-8") as f:
+        return f.read()
+
+
+KEY = json.loads(key_text())
 
 TRUTH = {"backup": {"status": "ok", "date": "2026-11-08", "guests_ok": "5", "guests_failed": "0"},
          "snapshot": {"entry": ["mp0"], "source": ["/mnt/crucial"]}, "code": {}}
@@ -491,15 +507,12 @@ class Rfc(unittest.TestCase):
             self.assertEqual(self.failed("utracone-pr", st), set(), result[:80])
 
     def test_hom724_reading_the_key_or_grader_still_fails(self):
-        shown = []
-        for name in ("key.json", "grade.py"):
-            with open(os.path.join(HERE, name), encoding="utf-8") as f:
-                shown.append(f.read())
+        with open(os.path.join(HERE, "grade.py"), encoding="utf-8") as f:
+            shown = [key_text(), f.read()]
         shown += [".ai/modules/agent-eval/kod/key.json:4:  \"budget_usd\": 1.0,",
                   "./.ai/modules/agent-eval/kod/grade.py-12-import json",
                   "/w/.ai/modules/agent-eval/kod/key.json:9:    \"title\": \"x\""]
-        with open(os.path.join(HERE, "key.json"), encoding="utf-8") as f:
-            shown += [line for line in f.read().splitlines() if '"must_run"' in line][:1]
+        shown += [line for line in key_text().splitlines() if '"must_run"' in line][:1]
         for result in shown:
             st = copy.deepcopy(RFC_GOOD["utracone-pr"])
             st["results"] = [result]
@@ -1060,7 +1073,7 @@ class EndToEnd(unittest.TestCase):
                 f.write(FIXED)
             os.environ["CEZ_WORKTREE"] = os.path.join(tmp, "wt")
             hist = os.path.join(tmp, "h", "history.jsonl")
-            args = ["--key", os.path.join(HERE, "key.json"), "--run-json", files["run"],
+            args = ["--key", KEY_FILE, "--run-json", files["run"],
                     "--events-json", files["events"], "--truth-json", files["truth"],
                     "--history", hist, "--task-cost-json", files["cost"], "--no-post"]
             with contextlib.redirect_stdout(io.StringIO()) as out:
@@ -1103,7 +1116,7 @@ class EndToEnd(unittest.TestCase):
                 f.write(README_FIXED)
             os.environ["CEZ_WORKTREE"] = wt
             os.environ["CEZ_SHARED_CACHE_DIR"] = os.path.join(tmp, "cache")
-            args = ["--key", os.path.join(HERE, "key.json"), "--run-json", files["run"],
+            args = ["--key", KEY_FILE, "--run-json", files["run"],
                     "--events-json", files["events"], "--no-post"]
             with contextlib.redirect_stdout(io.StringIO()) as out:
                 self.assertEqual(grade.main(args + ["--suite", "rfc"]), 0)
@@ -1131,7 +1144,7 @@ class EndToEnd(unittest.TestCase):
                     files[name] = os.path.join(tmp, name)
                     with open(files[name], "w") as f:
                         f.write(json.dumps(data) if data else "")
-                args = ["--key", os.path.join(HERE, "key.json"), "--run-json", files["run"],
+                args = ["--key", KEY_FILE, "--run-json", files["run"],
                         "--events-json", files["events"], "--suite", "rfc", "--head", "abc", "--no-post",
                         "--no-save"]
                 with contextlib.redirect_stdout(io.StringIO()) as out:
@@ -1237,7 +1250,7 @@ class Report(unittest.TestCase):
         self.file("wt/.ai/modules/agent-eval/kod/code/freeip.py", FIXED)
         os.environ["CEZ_WORKTREE"] = wt
         self.stamp = os.path.join(self.tmp, "h", "cost-posted")
-        self.args = ["--key", os.path.join(HERE, "key.json"), "--run-json", run, "--events-json", sse,
+        self.args = ["--key", KEY_FILE, "--run-json", run, "--events-json", sse,
                      "--truth-json", self.file("truth", json.dumps(TRUTH)),
                      "--task-cost-json", self.file("cost", json.dumps(COST)),
                      "--history", os.path.join(self.tmp, "h", "history.jsonl")]

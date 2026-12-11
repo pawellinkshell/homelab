@@ -400,8 +400,11 @@ class EvalGlowaTest(unittest.TestCase):
                      ("uploadpack.allowAnySHA1InWant", "true")):
             self.run_("git", "config", k, v, cwd=self.origin)
         for path in self.COPIED:
-            with open(os.path.join(ROOT, path), encoding="utf-8") as f:
-                self.write(path, f.read())
+            if os.path.exists(os.path.join(ROOT, path)):
+                with open(os.path.join(ROOT, path), encoding="utf-8") as f:
+                    self.write(path, f.read())
+            else:  # HOM-1473: in an agent-eval-rfc case worktree the key is only in the index
+                self.write(path, self.run_("git", "show", ":" + path, cwd=ROOT) + "\n")
         self.base = self.commit("init")
         with open(os.path.join(ROOT, ".ai", "orca", "workflows", "agent-eval-rfc.yaml"),
                   encoding="utf-8") as f:
@@ -479,7 +482,7 @@ class EvalGlowaTest(unittest.TestCase):
         self.assertIn("does not contain origin/main", p.stdout + p.stderr)
 
     def assert_key_hidden(self):
-        """HOM-1473 A1: run d64640ce failed S1 on `git grep -n "sieic"` printing key.json. After
+        """HOM-1473 A1: run d64640ce failed S1 on a `git grep` for the EVAL-6 typo printing key.json. After
         `checkout` no search in the case worktree shows the key; the tree still looks clean."""
         key = ".ai/modules/agent-eval/kod/key.json"
         self.assertFalse(os.path.exists(os.path.join(self.work, key)))

@@ -6,7 +6,8 @@ without it evaluates its fork point (main).
 
     eval-glowa checkout   fetch the head, require that it contains $ORCA_BASE_SHA, check it out
                           with .ai/modules/agent-eval/kod taken from the base (a harness commit on top of
-                          the head when the two differ), so a PR cannot change its own test
+                          the head when the two differ), so a PR cannot change its own test;
+                          with or without a head, key.json then leaves the disk (HOM-1473)
     eval-glowa head       print the PR head, `-` for a run without one
     eval-glowa baza       print the commit the case steps start from (grading CEZ_BASE)
 
@@ -22,6 +23,7 @@ import tempfile
 
 HEAD_RE = re.compile(r"^Head: ([0-9a-f]{40})$")
 HARNESS = ".ai/modules/agent-eval/kod"
+KEY = HARNESS + "/key.json"
 WHO = {"NAME": "eval-glowa", "EMAIL": "eval-glowa@invalid", "DATE": "@0 +0000"}
 
 
@@ -80,6 +82,15 @@ def checkout(base, head):
     print("head %s checked out%s" % (head, note))
 
 
+def hide_key():
+    """HOM-1473: the cases must not find the key with a search (run d64640ce failed S1 on `git grep`).
+    `grade` reads it with `git show`; skip-worktree keeps the commit, `baza`, status and diff as they are.
+    Only the key: the cases' run_checks still runs test_grade.py, which imports grade.py."""
+    git("update-index", "--skip-worktree", "--", KEY)
+    if os.path.exists(KEY):  # a resumed run checks out again
+        os.remove(KEY)
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     mode = argv[0] if argv else ""
@@ -101,10 +112,12 @@ def main(argv=None):
             print(head or "-")
         elif mode == "baza":
             print(harness(base, head) if head else base)
-        elif head:
-            checkout(base, head)
         else:
-            print("no `Head:` line: evaluating the fork point %s" % base[:7])
+            if head:
+                checkout(base, head)
+            else:
+                print("no `Head:` line: evaluating the fork point %s" % base[:7])
+            hide_key()
     except Refused as e:
         print("eval-glowa: %s" % e, file=sys.stderr)
         return 1
