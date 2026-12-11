@@ -253,6 +253,8 @@ Wbudowane AI Paperlessa 3.4 (ustawienia → AI) tylko podpowiada w oknie edycji,
 | Nieudane próby | zła odpowiedź: po 3 próbach dokument jest pomijany (`proby` w `stan/paragony/paragony.json`); błąd Claude'a i limit nie są próbą |
 | Stan | `stan/paragony/paragony.json`; skrót w `terminy.json` pod kluczem `paragony` (hoststats `GET /api/paragony`, kafelek „Paragony”), linie 🧾 w raporcie dziennym |
 
+Wiersz `result` z odpowiedzi Claude Code czyta w obu krokach (ocr-ai i paragony) jedna funkcja, `ocr_ai.wynik_strumienia`.
+
 ```bash
 cd /opt/paperless
 # katalog przed pierwszym startem kontenera dokumenty w /opt/firefly (inaczej Docker założy go jako root)
