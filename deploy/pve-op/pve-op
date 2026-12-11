@@ -92,6 +92,7 @@ CHILD_ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C.UTF-8"}
 
 # --- deny list (code, not policy) -----------------------------------------------------------
 BACKUP_WINDOW = ("01:55", "04:47")       # nightly vzdump + PBS: no operation at all
+ASUS_OFF_WINDOW = ("01:00", "04:47")     # asus-poweroff: from the ASUS wake start (HOM-1470, HOM-1487)
 NIGHT = ("23:00", "06:00")               # night-only targets may change only in this window
 NIGHT_ONLY_TARGETS = {"101", "102", "109"}  # CT 101, 109 (apps), CT 102 (DNS for the LAN)
 PROTECTED_UNIT = re.compile(             # never started or restarted, even if listed in policy
@@ -490,6 +491,8 @@ def deny_list(p, now):
         return
     if in_window(now, BACKUP_WINDOW):
         raise Deny("backup window %s-%s: no operations" % BACKUP_WINDOW)
+    if p["op"] == "asus-poweroff" and in_window(now, ASUS_OFF_WINDOW):
+        raise Deny("backup window %s-%s: no asus-poweroff from the wake start" % ASUS_OFF_WINDOW)
     if p["op"] in DEPLOY_OPS or p["op"] in ("drift", "deploy-rollback"):
         return  # targets come from the manifests (rollback: its record); validated there
     tname = p["target"]

@@ -35,7 +35,7 @@ ACTIONS = {"wlacz": "Włącz", "wylacz": "Wyłącz"}
 
 # pve-op reasons (English, agent-facing) -> owner-facing Polish
 REASONS = [
-    ("backup window", "trwa okno nocnej kopii (01:55–04:47)"),
+    ("backup window", "trwa okno nocnej kopii (01:00–04:47)"),
     ("nightly backup unit", "trwa nocna kopia"),
     ("vzdump runs", "trwa vzdump na Lenovo"),
     ("PBS task", "PBS ma uruchomione zadanie (np. weryfikację)"),
