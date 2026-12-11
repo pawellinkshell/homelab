@@ -4,7 +4,7 @@ description: Module glos - Polish voice assistant stack (Wyoming Piper, Speech-t
 parent: home
 code_refs: [.ai/modules/glos/kod/**]
 docs: [.ai/modules/glos/kod/README.md, docs/asystent-glosowy.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T18:08:29Z}
+generated: {by: claude-code/homelab, at: 2026-12-11T13:10:00Z}
 stale_after: "2027-03-04"
 ---
 # Module: glos
@@ -19,7 +19,7 @@ Tier 2 module of domain [home](okf:domains/home) (context `voice`, „Asystent g
 - `test_slownik.py` (in `run_checks`) checks the generated files match the dictionary and that every example hits its intent on both sides (hassil + built-in HA Polish intents, pinned to HA 2026.11); it builds its own venv and prints `SKIP` with exit 0 only when that fails and `.ai/modules/glos/kod/` equals the base (HOM-731). [`.ai/modules/glos/kod/test_slownik.py:1-28`]
 - HA areas match literally, so every area needs a locative alias („salonie”); the `ha-zdania/` files reach VM 100 only by an owner copy (agents write no files in VM 100, HOM-421). [README „Obszary i aliasy”, „Zgaś i zapal światło”]
 - Use: the iPhone HA app is the microphone (Assist); answers play on the iPhone or, in an automation, on HomePod mini „Kitchen” over AirPlay (Apple TV integration); the HomePod is no microphone. [README „Jak to działa”]
-- Weekly takeovers: timer `ct103-glos-przejecia` (CT 103, Monday 06:40) runs `przejecia.py --cron`, which reads `/opt/pytania/stan/przejecia.jsonl` over `ssh docker`, groups 7 days, and turns commands seen ≥ 2 times with one known HA intent into dictionary entries (category `przejecia`, only when hassil confirms); others go to a comment list. Something new = one HOM issue + PR; nothing new = nothing. Logs carry counts only; memory 90 days in `~/.local/state/glos-przejecia/stan.json`. [`.ai/modules/glos/kod/przejecia.py:1-48`; `deploy/claude-usage/ct103-glos-przejecia.timer`]
+- Weekly takeovers: timer `ct103-glos-przejecia` (CT 103, Monday 06:40) runs `przejecia.py --cron`, which reads `/opt/pytania/stan/przejecia.jsonl` over `ssh docker`, groups 7 days, and turns commands seen ≥ 2 times with one known HA intent (`GetLiveContext` reads ignored, server prefix of the tool name dropped) into dictionary entries (category `przejecia`, only when hassil confirms); others go to a comment list. Something new = one HOM issue + PR; nothing new = nothing. Logs carry counts only; memory 90 days in `~/.local/state/glos-przejecia/stan.json`. [`.ai/modules/glos/kod/przejecia.py:1-48`; `deploy/claude-usage/ct103-glos-przejecia.timer`]
 - Events: emits `voice.dictionary.extended`; consumes `voice.takeover.recorded`; recognised/unrecognised commands are proposed only (no carrier we read). Carriers: [events.yaml](@/agent/events.yaml); other sides: the domain `wiring.yaml`.
 - Backup: everything on the CT 101 disk (nightly vzdump `all=1`); voices, model and training data re-download and retrain when lost. Standard: [backup](okf:platform/standards/backup). [compose header; README „Aktualizacje i kopia”]
 - Monitoring: Gatus „Asystent głosowy” via the CT 101 health route `:8180/zdrowie/glos`; smoke `glos` (Wyoming `describe` → `info` with Polish on both ports). [Gatus config of the start panel; `deploy/smoke/smoke.py:658`]
