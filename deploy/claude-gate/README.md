@@ -33,7 +33,7 @@ Zasady oceny, pomiar na zbiorze testowym, tryb cienia i włączenie: [Bramka pas
 | Reguły pasa 2 | `pve`: `/usr/local/lib/claude-gate/` (`pve_gate.py`, `gate.py`, `jev.py` z [`scripts/jev`](../../scripts/jev)) | `root:root 644`. Brak plików albo błąd w regułach = każde polecenie pasa 2 zatrzymane |
 | Tryb pasa 2 | `pve`: `/etc/claude-gate/lane2-mode` | `shadow` (domyślnie, także bez pliku) albo `enforce`; zmienia właściciel |
 | Klucz Jev | `pve`: `/etc/claude-gate/jev-key` (`root:claude-gate 640`) | Osobny klucz OpenRouter `jev-pve-gate`, limit 2 USD/mies. Brak klucza = Jev nie odpowiada = zatrzymanie |
-| Log decyzji | `pve`: `/var/lib/claude-gate/decisions.jsonl` | Jedna linia JSON na decyzję, polecenie po filtrze sekretów; rotacja po 5 MB |
+| Log decyzji | `pve`: `/var/lib/claude-gate/decisions.jsonl` | Jedna linia JSON na decyzję, polecenie po filtrze sekretów; rotacja po 5 MB; czyta go `pve-op gate-decisions` (bez polecenia) dla Langfuse w CT 103 (HOM-1434) |
 | Hasło właściciela | `pve`: `/etc/claude-gate/passwd` (PBKDF2-SHA256, `root:claude-gate 640`) | Ustawia właściciel: `claude-gate passwd` (root na `pve`). Agent go nie zna |
 | Bramka SSH | `pve` i ASUS: `/usr/local/sbin/claude-gate-check` | Wywoływana z `authorized_keys` (`command=…,from="192.168.51.15",no-pty,…`); robi snapshot gościa, gdy usługa go zleci; logi w `journalctl -t claude-gate` |
 | Przełączniki | `.ai/modules/homepage/kod/config/custom.js` | Hasło trzymane tylko w `sessionStorage` karty przeglądarki; z niego korzystają też przyciski „Włącz”/„Wyłącz” na kafelku ASUS PVE (HOM-272) |

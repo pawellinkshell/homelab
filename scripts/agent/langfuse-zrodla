@@ -20,11 +20,17 @@ CT 104 and CT 101 send nothing themselves.
           forced command is `langfuse-czytnik` (new whole lines only, at most 32 MiB a call, so a
           backfill spreads over ticks); traces as langfuse-import's, environment "ct104". Offsets
           per CT 104 path are saved only after a successful send. No ssh key: skipped (exit 0).
+  jev     (HOM-1492) Jev gate decisions of CT 104 through the same reader: `bramka` spans in the
+          session's trace, score jev_risk.
+  pve_gate (HOM-1434) claude-gate decisions on pve from `ssh pve-op gate-decisions` (no command
+          text): `bramka` spans in a day trace "pve-gate:<date>" (environment "pve"), score
+          pve_gate_risk; state = last second sent and its row shas. pve-op exit 3: tick skipped.
 Usage:
-  langfuse-zrodla {orca|uslugi|ct104|wszystko} [--dni N] [--proba]
+  langfuse-zrodla {orca|uslugi|ct104|jev|pve_gate|wszystko} [--dni N] [--proba]
     --dni: first run only items of the last N days; --proba: build spans, send nothing
 Keys (one per source, LANGFUSE_PUBLIC_KEY=, LANGFUSE_SECRET_KEY=, optional LANGFUSE_HOST=):
-  ~/.config/homelab/langfuse-orca, langfuse-ct101, langfuse-ct104. A missing key file skips
+  ~/.config/homelab/langfuse-orca, langfuse-ct101, langfuse-ct104 (also jev), langfuse-ct103
+  (pve_gate, CT 103's own). A missing key file skips
   that source (exit 0) so the timer stays green until the owner creates the key.
 State: ~/.local/state/homelab/langfuse-zrodla.json.
 """
@@ -51,6 +57,7 @@ KEYS = {"orca": Path(os.environ.get("LANGFUSE_KEYS_ORCA", CONFIG / "langfuse-orc
         "uslugi": Path(os.environ.get("LANGFUSE_KEYS_CT101", CONFIG / "langfuse-ct101")),
         "ct104": Path(os.environ.get("LANGFUSE_KEYS_CT104", CONFIG / "langfuse-ct104"))}
 KEYS["jev"] = KEYS["ct104"]     # same CT 104 project key; a source of its own for state and service
+KEYS["pve_gate"] = Path(os.environ.get("LANGFUSE_KEYS_CT103", CONFIG / "langfuse-ct103"))  # CT 103 calls pve-op
 CT104_HOST = os.environ.get("LANGFUSE_CT104_HOST", "dev@192.168.51.16")
 CT104_SSH_KEY = HOME / ".ssh/id_ed25519_langfuse_ct104"
 CT104_KNOWN_HOSTS = HOME / ".ssh/known_hosts_langfuse_ct104"
@@ -571,10 +578,80 @@ def src_jev(state, cutoff):
     return spans, scores, lambda: st["pliki"].update(offsets)
 
 
+# --- claude-gate decisions on pve (HOM-1434) ------------------------------------------------------
+PVE_OP_HOST = os.environ.get("LANGFUSE_PVE_OP_HOST", "pve-op")
+
+
+def pve_gate_item(d):
+    """One `pve-op gate-decisions` row -> (span, score or None); None when unusable. pve-op sends
+    no command text; the log has no session, so a trace per day holds the decisions."""
+    t = ts_of(d.get("ts"))
+    if t is None or not d.get("sha"):
+        return None
+    day = t.astimezone().date().isoformat()
+    oid = f"pve-gate:{t.isoformat()}:{d['sha']}"
+    ms = d.get("ms") if isinstance(d.get("ms"), (int, float)) else 0
+    tr = {"source": "pve", "session": f"pve-gate:{day}", "name": f"pve_gate {day}", "tags": {"pve-gate", "pve"}}
+    o = {"type": "span", "name": "bramka", "level": None if d.get("decision") == "allow" else "WARNING",
+         "metadata": {k: d.get(k) for k in ("host", "lane", "mode", "layer", "decision", "ms", "issue",
+                                            "snapshot", "would", "sha")}}
+    o["metadata"]["reason"] = short(d.get("reason"), 300) if d.get("reason") else None
+    sp = span(li.trace_id(tr["session"]), oid, o, tr, t.isoformat(), (t + dt.timedelta(milliseconds=ms)).isoformat())
+    risk = d.get("risk")
+    score = None
+    if isinstance(risk, (int, float)) and not isinstance(risk, bool):
+        score = {"id": "pve-gate-" + sp["spanId"], "traceId": sp["traceId"], "observationId": sp["spanId"],
+                 "name": "pve_gate_risk", "value": float(risk), "dataType": "NUMERIC", "timestamp": t.isoformat()}
+    return sp, score
+
+
+def src_pve_gate(state, cutoff):
+    """Rows since the last sent second (its sent shas skipped); first run from cutoff. pve-op
+    refusing (exit 3: backup window, op not installed yet) skips the tick with the state kept."""
+    st = state.setdefault("pve_gate", {})
+    since = ts_of(st["ts"]) if st.get("ts") else cutoff
+    arg = since.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    r = subprocess.run(["ssh", "-o", "BatchMode=yes", PVE_OP_HOST, "gate-decisions --since " + arg],
+                       capture_output=True, text=True, timeout=120)
+    if r.returncode == 3:
+        print(f"langfuse-zrodla pve_gate: pve-op refused, skipped: {short(r.stderr.strip(), 200)}")
+        return [], [], lambda: None
+    if r.returncode:
+        raise RuntimeError("ssh %s exit %d: %s" % (PVE_OP_HOST, r.returncode, short(r.stderr, 300)))
+    seen = set(st.get("sha") or []) if st.get("ts") else set()
+    spans, scores, last, shas = [], [], None, set()
+    for raw in r.stdout.splitlines():
+        try:
+            d = json.loads(raw)
+        except ValueError:
+            continue
+        t = ts_of(d.get("ts")) if isinstance(d, dict) else None
+        if t is None or (t == since and d.get("sha") in seen):
+            continue
+        item = pve_gate_item(d)
+        if not item:
+            continue
+        spans.append(item[0])
+        scores += [item[1]] if item[1] else []
+        if last is None or t > last:
+            last, shas = t, set()
+        if t == last:
+            shas.add(d["sha"])
+    print(f"langfuse-zrodla pve_gate: {len(spans)} decisions, {len(scores)} risk scores")
+
+    def commit():
+        if last is None:
+            return
+        old = seen if last == since else set()
+        st.update(ts=last.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), sha=sorted(old | shas))
+    return spans, scores, commit
+
+
 SOURCES = {"orca": (src_orca, "ct104-orca"),
            "uslugi": (src_uslugi, "ct101-claude-p"),
            "ct104": (src_ct104, "ct104-claude-code"),
-           "jev": (src_jev, "ct104-jev")}
+           "jev": (src_jev, "ct104-jev"),
+           "pve_gate": (src_pve_gate, "pve-gate")}
 
 
 def main(argv=None):
