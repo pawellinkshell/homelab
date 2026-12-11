@@ -7,7 +7,7 @@ writes a request file into its state directory; this loop picks it up every 2 s:
   wlacz   -> /usr/local/sbin/wake-pbs-for-backup (WoL from pve, waits up to 15 min for PBS)
   wylacz  -> /usr/local/sbin/pve-op asus-poweroff (same checks: backup window, nightly units,
              vzdump, PBS tasks; logged by pve-op), then starts listwa-asus-wylacz.service
-             (HOM-20: power strip off once the ASUS is silent; never 01:40-05:00)
+             (HOM-20: power strip off once the ASUS is silent; never 00:45-05:00)
 
 The result goes to /run/asus-zasilanie/wynik.json (0644, no secrets), which claude-gate
 serves at GET /api/asus. A request older than MAX_AGE seconds is dropped, so a request left
@@ -114,7 +114,7 @@ def wake():
 
 
 def strip_off():
-    """HOM-20: the unit switches the strip off once the ASUS is silent (+2 min, never 01:40-05:00)."""
+    """HOM-20: the unit switches the strip off once the ASUS is silent (+2 min, never 00:45-05:00)."""
     try:
         r = subprocess.run(SYSTEMCTL + ["start", "--no-block", STRIP_UNIT], capture_output=True,
                            text=True, timeout=30)

@@ -1,7 +1,7 @@
 # HOM-20: switch the ASUS power strip (Aqara plug) off once the ASUS is really off.
 # Not enabled and no timer: pbs-poweroff (night, behind LISTWA_WYLACZ_PO_NOCY) and
 # asus-zasilanie (owner's „Wyłącz” button) start it with `systemctl start --no-block`.
-# The script waits for silence + 2 min for the WD12, never inside 01:40-05:00.
+# The script waits for silence + 2 min for the WD12, never inside 00:45-05:00.
 [Unit]
 Description=Wyłączenie listwy ASUS-a (gniazdko Aqara) po wyłączeniu ASUS-a
 Wants=network-online.target
