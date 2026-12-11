@@ -40,7 +40,10 @@ LINES = [
     prompt(1, "zaimportowane z Claude"),
     message(1, "assistant", "stara odpowiedź"),
     line("event_msg", 2, type="task_complete"),
-    line("event_msg", 3, type="task_started", turn_id="t1"),
+    line("event_msg", 2, type="task_started", turn_id="rollout-255"),   # HOM-1495: also an import
+    message(2, "assistant", "[external_agent_tool_call: Bash] z Claude"),
+    line("event_msg", 2, type="task_complete"),
+    line("event_msg", 3, type="task_started", turn_id="01a2b3c4-0000-7000-8000-000000000001"),
     line("turn_context", 3, model="gpt-x"),
     message(3, "user", "<environment_context>"),
     prompt(4, "Sprawdź wersję gita\nszczegóły"),
