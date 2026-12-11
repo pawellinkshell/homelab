@@ -13,7 +13,7 @@ Unit of work: `.ai/modules/glos/kod/przejecia.py` and its tests `.ai/modules/glo
 
 ## Steps
 1. Dry run: `python3 .ai/modules/glos/kod/przejecia.py --proba` (reads the log over `ssh docker`; `--plik F` reads a local copy). It prints the plan with command texts to the terminal only and changes nothing. [`.ai/modules/glos/kod/przejecia.py:19-22,561-567`]
-2. Rules: last 7 days, grouped by normalised text; ≥ 2 repeats with one tool call whose intent the dictionary already uses → entry in category `przejecia` (room → `{area}`, known device → `{name}`), only if hassil confirms both sides and every other example still passes; the rest repeated → comment list; singles skipped; each command reported once (memory 90 days). [`przejecia.py:1-17,41-45`; README „Co tydzień”]
+2. Rules: last 7 days, grouped by normalised text; ≥ 2 repeats with one tool call (`GetLiveContext` reads ignored) whose intent the dictionary already uses → entry in category `przejecia` (room → `{area}`, known device → `{name}`), only if hassil confirms both sides and every other example still passes; the rest repeated → comment list; singles skipped; each command reported once (memory 90 days). [`przejecia.py:1-17,41-45`; README „Co tydzień”]
 3. Nothing new → no issue, no PR, no comment; that is a normal week. [`przejecia.py:14`]
 4. With a PR: it carries `slownik/pl.yaml` + generated files and `Closes HOM-n`; own CI, review and merge as any class B PR, then deploy per [DEPLOY.md](@/deploy/DEPLOY.md) and, if `ha-zdania/` changed, [ha-sentences](@/skills/ha-sentences/SKILL.md). Items on the comment list need a hand edit per [dictionary-phrase](@/skills/dictionary-phrase/SKILL.md).
 5. The journal holds counts only; never paste command texts into logs or other issues.

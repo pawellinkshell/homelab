@@ -198,6 +198,48 @@ class TestPrzejecia(unittest.TestCase):
         self.assertEqual(errors, [])
 
 
+class ArchiwalnePowiazanie(unittest.TestCase):
+    """HOM-1484: a relation to an archived issue (HOM-378) failed `linear create` after the issue existed."""
+
+    def test_zadanie_bez_powiazan(self):
+        sent = []
+
+        def run(cmd, **kw):
+            sent.append(cmd)
+            return mock.Mock(returncode=0, stdout="HOM-999 https://x", stderr="")
+        with mock.patch.object(przejecia, "run", run):
+            self.assertEqual(przejecia.utworz_zadanie("2026-W48", 1, 1), "HOM-999")
+        self.assertNotIn("--related", sent[0])
+
+
+# HOM-1483: tool names and results as the takeover log really holds them (results cut at 300 characters).
+UDANE = '{"data":{},"error":false}'
+UCIETE = ('{"data":{"speech":{},"response_type":"action_done","data":{"success":[{"name":"Living room"' + " " * 300)[:300]
+NIEUDANE = '{"data":{"error":"No exposed entities matched name \'Hue\'"},"error":true}'
+
+
+class PrawdziwyKsztalt(unittest.TestCase):
+    def grupa(self, *narzedzia):
+        wpis = json.dumps({"ts": TERAZ.isoformat(), "polecenie": "przyciemnij salon",
+                           "narzedzia": [{"name": n, "arguments": a, "wynik": w} for n, a, w in narzedzia]})
+        return przejecia.grupuj(przejecia.wczytaj_dziennik(wpis), TERAZ)["przyciemnij salon"]
+
+    def test_blad_tylko_przy_faktycznym_bledzie(self):
+        for wynik, blad in ((UDANE, 0), (UCIETE, 0), (NIEUDANE, 1), ('{"success": false}', 1),
+                            ('{"error": "no entity"}', 1), ("Error: timeout", 1)):
+            with self.subTest(wynik=wynik[:40]):
+                self.assertEqual(self.grupa(("intent__HassTurnOn", {}, wynik))["blad"], blad)
+
+    def test_odczyt_po_zmianie_nie_blokuje_propozycji(self):
+        g = self.grupa(("light__HassLightSet", {"area": "Salon", "brightness": 30}, UCIETE),
+                       ("homeassistant__GetLiveContext", {"area": "Salon"}, NIEUDANE))
+        self.assertEqual(g["blad"], 0)
+        s = {"pokoje": [], "urzadzenia": [], "kategorie": [{"przyklady": [{"intencja": "HassLightSet"}]}]}
+        wpis, powod = przejecia.propozycja("przyciemnij salon", g["wywolania"], s)
+        self.assertIsNone(powod)
+        self.assertEqual(wpis["ha"]["intencja"], "HassLightSet")
+
+
 class OpMode(unittest.TestCase):
     """HOM-625: PRZEJECIA_SSH_HOST=docker-op reads the log with `czytaj <path>`; empty = ''."""
 
