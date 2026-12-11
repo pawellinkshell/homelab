@@ -43,6 +43,9 @@ PROG = 2
 PAMIEC_DNI = 90
 KATEGORIA = "przejecia"
 ZNACZNIK = "# Rozbudowa skryptem"
+ODCZYTY = {"GetLiveContext"}  # read-only: they change nothing, so they do not name the command's intent
+# A failed tool result; a regex because the log cuts results at 300 characters (not valid JSON).
+BLAD = re.compile(r'"success"\s*:\s*false|"error"\s*:\s*(true|"|\{)|^(?!\s*\{).*error', re.I)
 
 
 def log(msg):
@@ -77,9 +80,19 @@ def _czas(ts):
     return t if t.tzinfo else t.replace(tzinfo=datetime.timezone.utc)
 
 
-def _sygnatura(w):
-    return json.dumps([[n.get("name"), n.get("arguments") or {}] for n in w["narzedzia"] if isinstance(n, dict)],
-                      ensure_ascii=False, sort_keys=True)
+def _nazwa(n):
+    """Intent name without the server prefix of the log (`light__HassLightSet` -> `HassLightSet`)."""
+    return str(n.get("name")).split("__")[-1]
+
+
+def _czynnosci(w):
+    """Tool calls that name the command: without the reads, unless it did nothing but read."""
+    n = [x for x in w["narzedzia"] if isinstance(x, dict)]
+    return [x for x in n if _nazwa(x) not in ODCZYTY] or n
+
+
+def _sygnatura(czynnosci):
+    return json.dumps([[_nazwa(n), n.get("arguments") or {}] for n in czynnosci], ensure_ascii=False, sort_keys=True)
 
 
 def grupuj(wpisy, teraz, dni=OKNO_DNI):
@@ -93,10 +106,10 @@ def grupuj(wpisy, teraz, dni=OKNO_DNI):
             continue
         g = grupy.setdefault(tekst, {"licz": 0, "sygn": {}, "blad": 0})
         g["licz"] += 1
-        s = _sygnatura(w)
+        czynnosci = _czynnosci(w)
+        s = _sygnatura(czynnosci)
         g["sygn"][s] = g["sygn"].get(s, 0) + 1
-        if any("error" in str(n.get("wynik", "")).lower() or '"success": false' in str(n.get("wynik", "")).lower()
-               for n in w["narzedzia"] if isinstance(n, dict)):
+        if any(BLAD.search(str(n.get("wynik", ""))) for n in czynnosci):
             g["blad"] += 1
     for g in grupy.values():
         g["wywolania"] = json.loads(max(g["sygn"].items(), key=lambda kv: kv[1])[0])
@@ -417,7 +430,7 @@ def utworz_zadanie(tyg, n_dop, n_reszta):
         out = _sprawdz(run([os.path.join(REPO, "scripts/agent/linear"), "create",
                             "--title", f"Głos: słownik z dziennika przejęć, tydzień {tyg}", "-f", f.name,
                             "--label", "Obszar/smart-home", "--label", "Improvement", "--state", "Todo",
-                            "--related", "HOM-378", "--key", f"przejecia:{tyg}"]), "linear create")
+                            "--key", f"przejecia:{tyg}"]), "linear create")
     finally:
         os.unlink(f.name)
     m = re.search(r"HOM-\d+", out)
