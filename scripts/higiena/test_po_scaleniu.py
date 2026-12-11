@@ -235,7 +235,8 @@ class Reporting(unittest.TestCase):
             self.calls.append(args)
             return "HOM-%d" % (1000 + len(self.calls))
         self.patches = [mock.patch.object(ps, "STATE", self.state),
-                        mock.patch.object(ps, "linear", fake_linear)]
+                        mock.patch.object(ps, "linear", fake_linear),
+                        mock.patch.object(ps, "SUMMARY_ISSUE", "HOM-1")]
         for p in self.patches:
             p.start()
 
@@ -276,6 +277,15 @@ class Reporting(unittest.TestCase):
         with mock.patch.object(ps, "linear", dies), self.assertRaises(KeyboardInterrupt):
             ps.report(self.findings(), ps.load_state(), NOW, 10, False)
         self.assertEqual(list(ps.load_state()["oczekujace"]), [self.findings()[0]["key"]])
+
+    def test_weekly_summary_goes_to_the_keyed_issue(self):
+        # HOM-1461 A1: no fixed issue number; the target is found or created by its key
+        with mock.patch.object(ps, "SUMMARY_ISSUE", ""):
+            ps.report([], ps.load_state(), NOW, 10, False)
+        create, comment = self.calls
+        self.assertEqual(create[0], "create")
+        self.assertEqual(create[create.index("--key") + 1], "audyt-po-scaleniu:podsumowania")
+        self.assertEqual(comment[:2], ("comment", "HOM-1001"))
 
     def test_weekly_summary_once_per_week(self):
         ps.report([], ps.load_state(), NOW, 10, False)
@@ -354,6 +364,7 @@ class PendingRecheck(unittest.TestCase):
             state.write_text(json.dumps({"znane": {}, "tygodnie": [],
                                          "oczekujace": {f["key"]: f for f in queued}}))
             with mock.patch.object(ps, "STATE", state), mock.patch.object(ps, "linear", fake_linear), \
+                    mock.patch.object(ps, "SUMMARY_ISSUE", "HOM-1"), \
                     mock.patch.object(ps, "gh_read", fake_gh), \
                     mock.patch.object(ps, "LEDGER", Path(d) / "brak"), \
                     mock.patch.object(ps, "registry_runs", lambda: []), \

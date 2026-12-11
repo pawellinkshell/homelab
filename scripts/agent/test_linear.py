@@ -441,6 +441,17 @@ class ArchiveDoneTest(unittest.TestCase):
         self.assertEqual(variables["team"], "HOM")
         self.assertEqual([v["after"] for q, v in self.calls if "completed" in q], [None, "page-2"])
 
+    def test_audit_summary_issue_is_never_archived(self):
+        # HOM-1461 A2: Done and past the grace, but it takes the audit's weekly comment
+        page = DONE_PAGES[None][1]
+        summary = dict(done_issue(9), description="x\n\n`agent-key: audyt-po-scaleniu:podsumowania`")
+        with mock.patch.dict(DONE_PAGES, {None: ("page-2", page + [summary])}):
+            code, out, err = self.run_cli("archiwizuj-zakonczone", "--apply")
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("uuid-9", self.archived)
+        self.assertIn("KEEP HOM-9: audit summary target", out)
+        self.assertIn("description", self.calls[0][0])
+
     def test_archive_done_apply_archives_only_matching_issues(self):
         # HOM-984 A2
         code, out, err = self.run_cli("archiwizuj-zakonczone", "--apply")

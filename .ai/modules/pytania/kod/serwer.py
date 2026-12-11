@@ -423,6 +423,15 @@ def bez_odczytu_po_barwie(wywolania):
     return wynik
 
 
+def odczyt_z_czujnikiem(wywolanie):
+    """After a colour change a lamp-only read never shows the colour, so unless it asks for
+    „Barwa …” by name it keeps just the area, which holds the sensor too (HOM-1464)."""
+    nazwa, a = wywolanie
+    if _nazwa(wywolanie) != "GetLiveContext" or str(a.get("name", "")).lower().startswith("barwa"):
+        return wywolanie
+    return nazwa, {k: v for k, v in a.items() if k == "area"}
+
+
 def rozmowa_narzedzia(d, spec, wolaj_=None, zuzyj_=None, czekaj_=None):
     """One /api/chat request that carries tools → the assistant message (Ollama format); never raises.
     First request of a command: takes one unit from the daily counter. After the tool results
@@ -461,8 +470,10 @@ def rozmowa_narzedzia(d, spec, wolaj_=None, zuzyj_=None, czekaj_=None):
         i = ostatnie_polecenie(wiadomosci)
         dotad = [x for m in wiadomosci[i + 1:] if m.get("role") == "assistant" for x in _wywolania(m)]
         w = bez_odczytu_po_barwie(w)
-        if any(map(_zmienia_barwe, dotad)) and any(_nazwa(x) == "GetLiveContext" for x in w):
-            czekaj_(ODSWIEZANIE)
+        if any(map(_zmienia_barwe, dotad)):
+            w = [odczyt_z_czujnikiem(x) for x in w]
+            if any(_nazwa(x) == "GetLiveContext" for x in w):
+                czekaj_(ODSWIEZANIE)
         wydaj(klucz_wywolan(tekst_wiadomosci(wiadomosci[i]), dotad + w))
         log(f"{etykieta}: runda {runda + 1}, narzędzia {', '.join(x for x, _ in w)}")
         return {"role": "assistant", "content": "",
