@@ -245,10 +245,6 @@ ASUS_LISTWA_OFF_ID = "hom020_asus_listwa_wylacz"
 ASUS_LISTWA_WYLACZ_WEBHOOK = "asus-listwa-wylacz-hom20-lenovo-po-wylaczeniu"   # = listwa-asus-wylacz
 ASUS_LISTWA_OKNO = ("01:40:00", "05:00:00")   # never off here: the night backup and its wake
 ASUS_LISTWA_PLUG = "switch.aqara_power_plug_h2_eu_2"   # „ASUS Backup Power Plug RGB”: ASUS + WD12 strip
-# HOM-1471: read-only view of the strip for diagnosis; exact ids, never a pattern
-ASUS_LISTWA_ODCZYT = {ASUS_LISTWA_PLUG: (),
-                      "automation.asus_wlacz_listwe_przed_wybudzeniem_hom_602": ("last_triggered",),
-                      "automation.asus_wylacz_listwe_po_wylaczeniu_asus_a_hom_20": ("last_triggered",)}
 WEBHOOK_ID = re.compile(r"^[A-Za-z0-9_-]{32,64}$")
 
 
@@ -680,6 +676,11 @@ def automation_deploy(token, fields):
 
 LIGHT_ATTRS = ("friendly_name", "brightness", "color_mode", "supported_color_modes", "color_temp_kelvin",
                "min_color_temp_kelvin", "max_color_temp_kelvin")   # HOM-651: colour temperature read-back
+
+# HOM-1471: read-only view of the strip for diagnosis; exact ids, never a pattern
+ASUS_LISTWA_ODCZYT = {ASUS_LISTWA_PLUG: (),
+                      "automation.asus_wlacz_listwe_przed_wybudzeniem_hom_602": ("last_triggered",),
+                      "automation.asus_wylacz_listwe_po_wylaczeniu_asus_a_hom_20": ("last_triggered",)}
 
 
 def _shown(s):
