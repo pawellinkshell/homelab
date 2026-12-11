@@ -63,9 +63,10 @@ NOWE_PORTY = {name for name, (url, _) in STRONY.items() if re.search(r":82(0[89]
 # Console lines that are not page errors: the browser logs a 4xx answer as an error (an app
 # checking its session without login); the network check judges statuses itself. A permissions
 # policy violation is the browser refusing a deprecated API (PVE's `unload`), not a page error.
+# OpenFeature: Grafana asks a flag provider outside the LAN, which the gate refuses (HOM-620).
 # `undefined @` is console.error(undefined) with no message to judge (Navidrome login, HOM-1342).
 CONSOLE_IGNORED = re.compile(r"status of 4\d\d|net::ERR_ABORTED|Permissions policy violation"
-                             r"|^\[ERROR\] undefined @")
+                             r"|Failed to initialize OpenFeature provider|^\[ERROR\] undefined @")
 NETWORK_LINE = re.compile(r"^\s*\d+\.\s+\[[A-Z]+\]\s+(\S+)\s+=>\s+\[([^\]]+)\]\s*(.*)$")
 
 # Addresses the browser must NOT reach: the gate proxy refuses them (or HTTPS fails to tunnel).

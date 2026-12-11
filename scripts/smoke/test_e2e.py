@@ -330,6 +330,12 @@ class Run(unittest.TestCase):
 
 
 
+class Console(unittest.TestCase):
+    def test_grafana_openfeature_error_is_ignored(self):
+        self.assertTrue(e2e.CONSOLE_IGNORED.search("[ERROR] Failed to initialize OpenFeature provider X"))
+        self.assertFalse(e2e.CONSOLE_IGNORED.search("[ERROR] Failed to load the dashboard"))
+
+
 class Budget(unittest.TestCase):
     def test_exhausted_budget_fails_instead_of_hanging(self):
         with mock.patch.object(e2e, "_client", object()), \
