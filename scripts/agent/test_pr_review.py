@@ -1580,5 +1580,20 @@ class ChecksFirstTest(unittest.TestCase):
         self.assertIn("| S2 | FAIL | run_checks.py: Failed: test_x.py |", comment)
         self.assertIn("noise\nFailed: test_x.py", comment)  # the tail ends with the summary
 
+
+class VerdictRuleTest(unittest.TestCase):
+    def test_pr_review_decides_by_automerge_rule(self):
+        # HOM-1456 A1: one definition of the walk rule, the one in class C automerge.
+        loader = importlib.machinery.SourceFileLoader("pr_review_port", str(PR_REVIEW))
+        mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(mod)
+        self.assertFalse(hasattr(mod, "verdict_port"))
+        seen = []
+        mod.automerge().verdict_port = lambda run: seen.append(run) or False
+        run = {"workflow": mod.WORKFLOW, "status": "done",
+               "graphState": {"taken": ["verdict.pass->end"]}}
+        self.assertEqual((mod.verdict_of(run), seen), ("fail", [run]))
+
+
 if __name__ == "__main__":
     unittest.main()
