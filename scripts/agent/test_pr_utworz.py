@@ -1067,6 +1067,69 @@ class LineOnlyAndHost(Repo):
                 self.assertEqual(pu.target_repo(url), want, url)
 
 
+class SectionsFromFiles(Repo):
+    """HOM-1498: section texts come from a file or stdin, so no shell runs their backticks."""
+    CHANGE = {".ai/okf/pr-review.md": (CARD, CARD.replace("old", "new"))}
+    TICKS = "przed `ssh pve-op deploy x` i $(date) po"
+
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.dir = d.name
+
+    def file(self, name, text):
+        Path(self.dir, name).write_text(text, encoding="utf-8")
+        return os.path.join(self.dir, name)
+
+    def test_file_texts_reach_the_body_literally(self):
+        code, out, err = self.run_main(
+            self.CHANGE, "--zmiany", self.file("z", "Zmiany " + self.TICKS),
+            "--wdrozenie", self.file("w", "Sprawdzenie: %s; Wycofanie: revert\n" % self.TICKS),
+            "--delta", "pr-review=" + self.file("d", "Zmienione: `description` " + self.TICKS))
+        self.assertEqual(code, 0, err)
+        for line in ("Zmiany " + self.TICKS, "Wdrożenie: Sprawdzenie: %s; Wycofanie: revert" % self.TICKS,
+                     "- `.ai/okf/pr-review.md`: Zmienione: `description` " + self.TICKS):
+            self.assertIn(line, out)
+        self.assertNotIn("as text", err)
+
+    def test_evidence_from_a_file(self):
+        self.assertEqual(pu.parse_dowody(["A1=" + self.file("e", self.TICKS + "\n")]), [("A1", self.TICKS)])
+
+    def test_wdrozenie_from_stdin(self):
+        pu.STDIN.clear()
+        with mock.patch.object(sys, "stdin", io.StringIO("Sprawdzenie: %s; Wycofanie: revert\n" % self.TICKS)):
+            code, out, err = self.run_main(self.CHANGE, "--zmiany", "Z.", "--wdrozenie", "-",
+                                           "--delta", "pr-review=Zmienione: description")
+        self.assertEqual(code, 0, err)
+        self.assertIn("Sprawdzenie: " + self.TICKS, out)
+
+    def test_stdin_is_given_to_one_section_only(self):
+        for args in (("--zmiany", "-", "--wdrozenie", "-"), ("--zmiany", "-", "--delta", "pr-review=-"),
+                     ("--zmiany", "Z.", "--wdrozenie", "-", "--dowod", "A1=-")):
+            code, _, err = self.run_main(self.CHANGE, *args)
+            self.assertEqual(code, 2, args)
+            self.assertIn("stdin", err)
+
+    def test_empty_section_is_refused(self):
+        """What a text of backticks only leaves behind."""
+        empty = self.file("empty", "\n")
+        base = ("--zmiany", "Z.", "--delta", "pr-review=Zmienione: description")
+        for args in (("--wdrozenie", ""), ("--wdrozenie", empty), ("--uwagi", "  "), ("--zmiany", empty),
+                     ("--eval", ""), ("--dowod", "A1=" + empty)):
+            code, _, err = self.run_main(self.CHANGE, *base, *args)
+            self.assertEqual(code, 2, args)
+            self.assertIn("empty", err)
+        code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", "--delta", "pr-review=" + empty)
+        self.assertEqual(code, 2, err)
+        self.assertIn("empty", err)
+
+    def test_inline_section_text_warns(self):
+        code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", "--delta", "pr-review=Zmienione: description")
+        self.assertEqual(code, 0, err)
+        for flag in ("--zmiany", "--delta", "--dowod"):
+            self.assertIn("warning: %s given as text" % flag, err)
+
+
 class BaseBranch(unittest.TestCase):
     def test_only_the_remote_prefix_is_removed(self):
         for given, want in (("origin/main", "main"), ("origin/release/stable", "release/stable"),
