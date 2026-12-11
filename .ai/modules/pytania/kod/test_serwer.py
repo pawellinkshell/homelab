@@ -371,8 +371,9 @@ class BarwaPoZmianie(unittest.TestCase):
         self.assertEqual(self.odczyt(self.SET, {"name": "Światło salon"}), {})
 
     def test_sensor_read_and_brightness_check_are_left_alone(self):
-        czujnik = {"name": "Barwa salon", "domain": "sensor"}
-        self.assertEqual(self.odczyt(self.SET, czujnik), czujnik)
+        for nazwa in ("Barwa salon", "barwa salon"):   # HA matches names case-insensitively
+            czujnik = {"name": nazwa, "domain": "sensor"}
+            self.assertEqual(self.odczyt(self.SET, czujnik), czujnik)
         lampa = {"domain": "light", "area": "Salon"}
         self.assertEqual(self.odczyt((self.SET[0], {"name": "salon", "brightness": 30}), lampa), lampa)
 
