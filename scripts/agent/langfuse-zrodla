@@ -531,9 +531,11 @@ def jev_item(oid, d):
     o = {"type": "span", "name": "bramka", "level": None if d.get("decision") == "allow" else "WARNING",
          "metadata": {k: d.get(k) for k in ("tool", "decision", "layer", "ms", "sha", "len")}}
     o["metadata"]["reason"] = short(d.get("reason"), 300) if d.get("reason") else None
-    a = obs_attrs(o) + [attr("langfuse.session.id", d["session"]), attr("langfuse.environment", "ct104")]
+    a = obs_attrs(o) + [attr("langfuse.session.id", d["session"]), attr("langfuse.user.id", "ct104"),
+                         attr("langfuse.environment", "ct104")]
     sp = {"traceId": tid, "spanId": li.span_id(oid), "name": "bramka", "kind": 1,
-          "startTimeUnixNano": li.ns(t), "endTimeUnixNano": li.ns(t + dt.timedelta(milliseconds=ms)),
+          "startTimeUnixNano": li.ns(t.isoformat()),
+          "endTimeUnixNano": li.ns((t + dt.timedelta(milliseconds=ms)).isoformat()),
           "attributes": a}
     risk = d.get("risk")
     score = None
