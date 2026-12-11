@@ -268,7 +268,7 @@ Audyt działa bez modelu i tylko czyta GitHuba (`gh pr list`), rejestr Orki oraz
 - PR scalony ponad 24 h temu, który nadal ma etykietę `do-wdrożenia`,
 - etykieta `recenzja:*` sprzeczna z najnowszym werdyktem.
 
-Każde nowe znalezisko daje jedno zadanie w Linearze (projekt „Dark factory”, klucz idempotencji). Raz w tygodniu na HOM-799 pojawia się komentarz-podsumowanie. PR-y scalone przed 2026-12-01 trafiają tylko na listę zaległości w podsumowaniu. Naprawa znaleziska to osobne zadanie.
+Każde nowe znalezisko daje jedno zadanie w Linearze (projekt „Dark factory”, klucz idempotencji). Raz w tygodniu pojawia się komentarz-podsumowanie w zadaniu „Audyt po scaleniu: tygodniowe podsumowania” (skrypt znajduje je po kluczu `audyt-po-scaleniu:podsumowania`, a gdy go nie ma, tworzy; `archiwizuj-zakonczone` nigdy go nie archiwizuje). PR-y scalone przed 2026-12-01 trafiają tylko na listę zaległości w podsumowaniu. Naprawa znaleziska to osobne zadanie.
 
 ```bash
 python3 scripts/higiena/po_scaleniu.py skanuj          # znaleziska, nic nie zapisuje
