@@ -235,7 +235,8 @@ class Reporting(unittest.TestCase):
             self.calls.append(args)
             return "HOM-%d" % (1000 + len(self.calls))
         self.patches = [mock.patch.object(ps, "STATE", self.state),
-                        mock.patch.object(ps, "linear", fake_linear)]
+                        mock.patch.object(ps, "linear", fake_linear),
+                        mock.patch.object(ps, "SUMMARY_ISSUE", "HOM-1")]
         for p in self.patches:
             p.start()
 
@@ -363,6 +364,7 @@ class PendingRecheck(unittest.TestCase):
             state.write_text(json.dumps({"znane": {}, "tygodnie": [],
                                          "oczekujace": {f["key"]: f for f in queued}}))
             with mock.patch.object(ps, "STATE", state), mock.patch.object(ps, "linear", fake_linear), \
+                    mock.patch.object(ps, "SUMMARY_ISSUE", "HOM-1"), \
                     mock.patch.object(ps, "gh_read", fake_gh), \
                     mock.patch.object(ps, "LEDGER", Path(d) / "brak"), \
                     mock.patch.object(ps, "registry_runs", lambda: []), \
