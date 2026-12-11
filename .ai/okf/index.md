@@ -127,7 +127,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [lab](../infra/compute/lab/card.md) - Compute unit CT 107 `lab` on node lenovo (192.168.51.24) - small container for the HTTPS reverse proxy with the homelab CA, no Docker.
 * [langfuse](../infra/compute/langfuse/card.md) - Compute unit CT 110 `langfuse` on node lenovo (192.168.51.27) - Docker container for LLM agent traces, LAN only.
 * [lab-https (moved)](lab-https.md) - Moved: the lab.home HTTPS card is now the service folder .ai/cezar/services/lab/.
-* [langfuse](langfuse.md) - Langfuse in CT 110 for LLM agent traces; langfuse-import sends CT 103, laptop and WSL sessions, langfuse-zrodla Orca runs and CT 101 claude -p calls, every 10 min, tags HOM-xx.
+* [langfuse](langfuse.md) - Langfuse in CT 110 for LLM agent traces; langfuse-import sends CT 103, laptop and WSL sessions, langfuse-zrodla Orca runs, CT 104 transcripts and CT 101 claude -p calls, every 10 min, tags HOM-xx.
 * [homepage](../modules/homepage/card.md) - Module homepage - the start panel that renders one tile per host and app, its hoststats API, the family panel, Gatus and the Beszel hub, context observation of foundations; stack homepage in CT 109, deployed automatically.
 * [langfuse](../modules/langfuse/card.md) - Module langfuse - Langfuse v4 in CT 110 for traces of LLM agent work, context observation of foundations; stack langfuse, deployed by hand after a snapshot.
 * [metryki](../modules/metryki/card.md) - Module metryki - per-container and per-stack metrics exporter, state-file mirror for tiles, image-version watcher and Beszel agent of CT 101, context observation of foundations; stack metryki, deployed automatically.
