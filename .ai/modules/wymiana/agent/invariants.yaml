@@ -1,5 +1,5 @@
 # Invariants of module wymiana (HOM-867 T6.15), kinds as in Service folders (.ai/okf-format.md).
-# Copied from .ai/cezar/services/wymiana/invariants.yaml (stays until T7) and extended with the
+# Copied from the old service folder's invariants.yaml (removed in HOM-1457) and extended with the
 # rules of its agent contract. service_facts.py checks the rules of this file (HOM-992).
 service: wymiana
 invariants:

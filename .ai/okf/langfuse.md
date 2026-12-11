@@ -8,7 +8,7 @@ generated: {by: claude-code/homelab, at: 2026-12-10T04:00:00Z}
 stale_after: "2027-02-21"
 ---
 # Langfuse: LLM agent traces
-Infra compute card (tier 0): [infra/compute/langfuse](../infra/compute/langfuse/card.md). Module (tier 2, domain foundations, context observation; write paths, deploy steps): [modules/langfuse](../modules/langfuse/card.md); old copy until T7: [cezar/services/langfuse](../cezar/services/langfuse/card.md).
+Infra compute card (tier 0): [infra/compute/langfuse](../infra/compute/langfuse/card.md). Module (tier 2, domain foundations, context observation; write paths, deploy steps): [modules/langfuse](../modules/langfuse/card.md).
 
 Part of [event-ledger](event-ledger.md) (observability of agent work); costs also in [task-cost](task-cost.md).
 

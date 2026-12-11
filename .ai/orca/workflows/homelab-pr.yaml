@@ -253,7 +253,7 @@ nodes:
                   no other check stands in for one the criterion never ran. A SHA comes only from
                   the `git log` above, red and green only from the matrix, N/A only from a row with
                   the result N/A, with its reason. Never invent a command, a result or a SHA.
-        "delta": only when a card under .ai/okf/ or .ai/cezar/services/*/card.md changed:
+        "delta": only when a card under .ai/okf/, .ai/modules/*/card.md or .ai/platform/services/*/agent/card.md changed:
                  `["<card id>=Dodane: …; Zmienione: …; Usunięte: …"]`, else `[]`
         "uwagi": optional Polish notes, else ""
         "wdrozenie": only when a file under deploy/ other than .md changed: exactly

@@ -12,7 +12,7 @@ sources:
 ---
 # Paperless: sidecar terminy and its steps
 
-Split out of the service card [paperless](../cezar/services/paperless/card.md) (HOM-517, byte budget). Stack, deploy, accounts and backup stay there.
+Split out of the service card [paperless](../modules/paperless/card.md) (HOM-517, byte budget). Stack, deploy, accounts and backup stay there.
 The Paperless stack is now module [paperless](okf:modules/paperless) (contract, events, agent, deploy; HOM-939); this card keeps the `terminy` detail facts.
 Procedures (module paperless): [deadline-rules](../modules/paperless/skills/deadline-rules/SKILL.md), [claude-step](../modules/paperless/skills/claude-step/SKILL.md), [ocr-ai-enable](../modules/paperless/skills/ocr-ai-enable/SKILL.md), [receipt-reread](../modules/paperless/skills/receipt-reread/SKILL.md), [match-link-setup](../modules/paperless/skills/match-link-setup/SKILL.md).
 

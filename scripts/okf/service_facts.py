@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Generate and check generated.md of the Cezar service folders (HOM-380).
+"""Generate and check generated.md of the service agents and modules (HOM-380).
 
-For every folder .ai/cezar/services/<service>/ the facts in generated.md are
+For every platform agent folder .ai/platform/services/<service>/agent/ the facts in generated.md are
 computed from deploy/<service>/ (docker-compose.yml, manifest.json, .env.example; a host stack
 without docker-compose.yml lists its manifest files and timers instead, HOM-440),
 the Homepage tiles (.ai/modules/homepage/kod/config/services.yaml) and the nightly backup
@@ -11,9 +11,9 @@ gets the same facts in .ai/modules/<m>/generated.md, and a manifest `ct` with a 
 .ai/infra/compute/<id>/card.md of that vmid adds a Runtime section (HOM-872).
 
   python3 scripts/okf/service_facts.py            check: generated.md equals the output and the
-                                                  invariants.yaml rules hold, in the service
+                                                  invariants.yaml rules hold, in the platform agent
                                                   folders and in .ai/modules/<m>/agent/ (exit 1 otherwise)
-  python3 scripts/okf/service_facts.py --write    regenerate generated.md of every service folder
+  python3 scripts/okf/service_facts.py --write    regenerate every generated.md
   python3 scripts/okf/service_facts.py --write paperless   only that service
 
 Stdlib only (miniyaml.py), so it runs in CT 103 without PyYAML.
@@ -32,7 +32,6 @@ import module_contracts  # noqa: E402
 import stosy  # noqa: E402 - module_contracts puts scripts/smoke on the path
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-SERVICES_DIR = ".ai/cezar/services"
 # HOM-872 (epic HOM-867): module cards whose code_refs hold deploy/<s>/** get generated.md too,
 # and the host from manifest `ct` is described by the compute card with that vmid.
 MODULES_DIR = ".ai/modules"
@@ -84,7 +83,7 @@ def image_ref(image):
 def inputs_of(service, root=ROOT):
     """Repo path prefixes generated.md of a service is computed from."""
     return (stack_dir(service, root) + "/", HOMEPAGE_SERVICES, BACKUP_DIR + "/", "scripts/okf/",
-            f"{SERVICES_DIR}/{service}/", f"{PLATFORM_DIR}/{service}/", COMPUTE_DIR + "/", MODULES_DIR + "/")
+            f"{PLATFORM_DIR}/{service}/", COMPUTE_DIR + "/", MODULES_DIR + "/")
 
 
 def frontmatter(root, rel):
@@ -314,8 +313,8 @@ def generate_host(service, root=ROOT):
 
 
 def agent_kind(service, root=ROOT):
-    """`kind:` of the agent.yaml (HOM-512; the platform agent folder first, HOM-1137), or None."""
-    text = read(root, f"{PLATFORM_DIR}/{service}/agent/agent.yaml") or read(root, f"{SERVICES_DIR}/{service}/agent.yaml")
+    """`kind:` of the platform agent.yaml (HOM-512, HOM-1137), or None."""
+    text = read(root, f"{PLATFORM_DIR}/{service}/agent/agent.yaml")
     return (miniyaml.loads(text or "") or {}).get("kind")
 
 
@@ -334,7 +333,7 @@ def generate(service, root=ROOT):
         if not os.path.isdir(os.path.join(root, deploy)):
             if agent_kind(service, root) in ("host", "gate"):
                 return generate_bare(service, root)
-            raise SystemExit(f"FAIL {deploy}/ missing: a service folder needs its deploy stack")
+            raise SystemExit(f"FAIL {deploy}/ missing: a service agent needs its deploy stack")
         return generate_host(service, root)
     compose = miniyaml.loads(compose_text) or {}
     manifest = json.loads(read(root, f"{deploy}/manifest.json") or "{}")
@@ -430,8 +429,7 @@ def _env(svc):
 
 def module_invariants(root=ROOT):
     """[(service, invariants.yaml path)] of the modules that have one; the stack is the module's
-    deploy/<s>/** code ref, else deploy/<m>/ (HOM-992: kontekst says these rules are checked).
-    While the old service folder stays (until T7), a rule in both files reports twice."""
+    deploy/<s>/** code ref, else deploy/<m>/ (HOM-992: kontekst says these rules are checked)."""
     targets_ = module_targets(root)
     rels = [(m, f"{MODULES_DIR}/{m}/agent/invariants.yaml") for m in subdirs(root, MODULES_DIR)]
     rels += [(s, f"{PLATFORM_DIR}/{s}/agent/invariants.yaml") for s in platform_agents(root)]  # HOM-1137
@@ -439,9 +437,9 @@ def module_invariants(root=ROOT):
 
 
 def check_invariants(service, root=ROOT, rel=None):
-    """Errors for rules of invariants.yaml (default: the service folder's) that
+    """Errors for rules of invariants.yaml (default: the platform agent's) that
     deploy/<service>/docker-compose.yml breaks."""
-    rel = rel or f"{SERVICES_DIR}/{service}/invariants.yaml"
+    rel = rel or f"{PLATFORM_DIR}/{service}/agent/invariants.yaml"
     text = read(root, rel)
     if text is None:
         return [f"{rel} missing"]
@@ -484,21 +482,16 @@ def check_invariants(service, root=ROOT, rel=None):
     return errors
 
 
-def service_folders(root=ROOT):
-    return subdirs(root, SERVICES_DIR)
-
-
 def platform_agents(root=ROOT):
     """Platform and host agents with a folder .ai/platform/services/<s>/agent/ (HOM-1137)."""
     return [s for s in subdirs(root, PLATFORM_DIR) if os.path.exists(os.path.join(root, PLATFORM_DIR, s, "agent", "agent.yaml"))]
 
 
 def targets(names, root=ROOT):
-    """(generated.md path, service, is a service folder) for the service folders and module cards;
-    a name selects a service folder, a module, or every module of that service."""
-    out = [(f"{SERVICES_DIR}/{s}/generated.md", s, True) for s in service_folders(root)]
-    out += [(f"{MODULES_DIR}/{m}/generated.md", s, False) for m, s in module_targets(root).items()]
-    out += [(f"{PLATFORM_DIR}/{s}/agent/generated.md", s, False) for s in platform_agents(root)]
+    """(generated.md path, service) for the module cards and platform agents; a name selects a
+    platform agent, a module, or every module of that service."""
+    out = [(f"{MODULES_DIR}/{m}/generated.md", s) for m, s in module_targets(root).items()]
+    out += [(f"{PLATFORM_DIR}/{s}/agent/generated.md", s) for s in platform_agents(root)]
     return [t for t in out if not names or t[1] in names or t[0].split("/")[-2] in names]
 
 
@@ -524,19 +517,19 @@ def stamp(want, have, now=None):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--write", action="store_true", help="regenerate instead of checking")
-    ap.add_argument("services", nargs="*", help="service folders, modules or services of modules (default: all)")
+    ap.add_argument("services", nargs="*", help="platform agents, modules or services of modules (default: all)")
     args = ap.parse_args(argv)
     todo = targets(args.services, ROOT)
     rules = [(s, rel) for s, rel in module_invariants(ROOT)
              if not args.services or {s, rel.split("/")[-3]} & set(args.services)]
-    unknown = sorted(set(args.services) - {n for rel, s, _ in todo for n in (s, rel.split("/")[-2])}
+    unknown = sorted(set(args.services) - {n for rel, s in todo for n in (s, rel.split("/")[-2])}
                      - {n for s, rel in rules for n in (s, rel.split("/")[-3])})
     # Drift fails only a change that touches the inputs (HOM-380 review): a Renovate PR or a
     # PR elsewhere must not fail on a file it never touched; it gets a warning instead.
     changed = None if args.write else changed_since(os.environ.get("CEZ_BASE") or "main", ROOT)
     renovate = os.environ.get("PR_AUTHOR") == "renovate[bot]"
-    errors, warnings = [f"no service folder or module {n}" for n in unknown], []
-    for rel, s, is_service in todo:
+    errors, warnings = [f"no platform agent or module {n}" for n in unknown], []
+    for rel, s in todo:
         want = generate(s, ROOT)
         have = read(ROOT, rel)
         if args.write:
@@ -549,8 +542,6 @@ def main(argv=None):
                    f"(run: python3 scripts/okf/service_facts.py --write {s})")
             touched = changed is None or any(p.startswith(inputs_of(s, ROOT)) for p in changed)
             (warnings if renovate or not touched else errors).append(msg)
-        if is_service:
-            errors += check_invariants(s, ROOT)
     if not args.write:
         for s, rel in rules:
             errors += check_invariants(s, ROOT, rel)

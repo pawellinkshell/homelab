@@ -1,5 +1,5 @@
 # Agent contract of module paperless (HOM-867 T4.3a, D7). Copied from
-# .ai/cezar/services/paperless/agent.yaml and tidied: domain is the parent papers-and-money
+# .ai/modules/paperless/agent/agent.yaml and tidied: domain is the parent papers-and-money
 # (documents is its context), context points at the module and domain files, write paths name this
 # folder and the terminy detail card. scripts/agent/kontekst and the hooks macierz-akcji and
 # straznik-odczytu read this file; it wins over the old one (HOM-928), which stays until T7. Class B stack (pve-op [apps],

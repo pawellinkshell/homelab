@@ -1,5 +1,5 @@
 # Agent contract of module poczta (HOM-867 T6.3a, D7). Copied from
-# .ai/cezar/services/poczta/agent.yaml and tidied: context points at the module and domain files,
+# .ai/modules/poczta/agent/agent.yaml and tidied: context points at the module and domain files,
 # write paths include this module folder. scripts/agent/kontekst and the hooks macierz-akcji and
 # straznik-odczytu read this file; it wins over the old one (HOM-928), which stays until T7. Class B stack (pve-op [apps],
 # .ai/modules/poczta/kod/manifest.json); module cards are class A.

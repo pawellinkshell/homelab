@@ -1,6 +1,6 @@
 # Wiedza agentów (HOM-453)
 
-Strona z kartami wiedzy agentów (OKF, `.ai/okf/` i karty usług `.ai/cezar/services/*/card.md`). Pokazuje graf połączeń między kartami, czytnik karty, filtry według domen i listę kart przeterminowanych.
+Strona z kartami wiedzy agentów (OKF, `.ai/okf/` i karty modułów i usług platformy, `.ai/modules/*/card.md` i `.ai/platform/services/*/agent/card.md`). Pokazuje graf połączeń między kartami, czytnik karty, filtry według domen i listę kart przeterminowanych.
 
 | Gdzie | Adres |
 |---|---|

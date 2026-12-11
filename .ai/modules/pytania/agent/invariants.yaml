@@ -1,6 +1,6 @@
 # Invariants of module pytania (HOM-867 T6.8, HOM-982), kinds as in Service folders
 # (.ai/okf-format.md). The checked rule lan-only-on-ct101 and the rule daily-limit are copied from
-# .ai/cezar/services/pytania/invariants.yaml; service_facts.py checks the rules of this file
+# .ai/modules/pytania/agent/invariants.yaml; service_facts.py checks the rules of this file
 # against .ai/modules/pytania/kod/docker-compose.yml (HOM-992). The other rules come from the code and the
 # old agent profile.
 service: pytania

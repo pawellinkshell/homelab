@@ -162,6 +162,9 @@ class MiniYaml(unittest.TestCase):
             self.assertEqual(miniyaml.loads(text), yaml.safe_load(text), rel)
 
 
+P = ".ai/platform/services/"  # platform agent folders (HOM-1457)
+
+
 class Generate(unittest.TestCase):
     def setUp(self):
         self.root = tempfile.mkdtemp()
@@ -171,7 +174,8 @@ class Generate(unittest.TestCase):
         write(self.root, "deploy/foo/manifest.json", '{"ct": "101", "files": [{"src": "docker-compose.yml"}]}')
         write(self.root, sf.HOMEPAGE_SERVICES, SERVICES_YAML)
         write(self.root, "deploy/nightly-backup/moduly.json", BACKUP)
-        write(self.root, ".ai/cezar/services/foo/invariants.yaml", INVARIANTS)
+        write(self.root, P + "foo/agent/agent.yaml", "service: foo\nkind: service\n")
+        write(self.root, P + "foo/agent/invariants.yaml", INVARIANTS)
 
     def test_facts(self):
         out = sf.generate("foo", self.root)
@@ -218,12 +222,12 @@ class Generate(unittest.TestCase):
     def test_drift_fails_only_when_inputs_change(self):
         # a backup data file with no module.yaml in the tree is itself a finding (HOM-1031)
         os.remove(os.path.join(self.root, "deploy/nightly-backup/moduly.json"))
-        write(self.root, ".ai/cezar/services/foo/generated.md", "stale\n")
+        write(self.root, P + "foo/agent/generated.md", "stale\n")
         old_root = sf.ROOT
         sf.ROOT = self.root
         self.addCleanup(setattr, sf, "ROOT", old_root)
         cases = ((["docs/x.md"], 0), (["deploy/foo/docker-compose.yml"], 1),
-                 ([sf.HOMEPAGE_SERVICES], 1), ([".ai/cezar/services/foo/card.md"], 1), (None, 1))
+                 ([sf.HOMEPAGE_SERVICES], 1), ([P + "foo/agent/card.md"], 1), (None, 1))
         for changed, rc in cases:
             with unittest.mock.patch.object(sf, "changed_since", return_value=changed and set(changed)):
                 self.assertEqual(sf.main(["foo"]), rc, changed)
@@ -252,7 +256,7 @@ class Generate(unittest.TestCase):
         # when it differs, the check exits 1 and names the file.
         # a backup data file with no module.yaml in the tree is itself a finding (HOM-1031)
         os.remove(os.path.join(self.root, "deploy/nightly-backup/moduly.json"))
-        write(self.root, ".ai/cezar/services/foo/generated.md", sf.stamp(sf.generate("foo", self.root), None))
+        write(self.root, P + "foo/agent/generated.md", sf.stamp(sf.generate("foo", self.root), None))
         write(self.root, ".ai/modules/m/card.md", MODULE_CARD)
         write(self.root, ".ai/modules/m/generated.md", "stale\n")
         old_root = sf.ROOT
@@ -263,7 +267,7 @@ class Generate(unittest.TestCase):
             with contextlib.redirect_stdout(buf):
                 self.assertEqual(sf.main([]), 1)
             self.assertIn("FAIL .ai/modules/m/generated.md differs", buf.getvalue())
-            self.assertNotIn(".ai/cezar/services/foo/generated.md differs", buf.getvalue())
+            self.assertNotIn(P + "foo/agent/generated.md differs", buf.getvalue())
             self.assertIn("m", sf.module_targets(self.root))
             write(self.root, ".ai/modules/m/generated.md", sf.stamp(sf.generate("foo", self.root), None))
             buf = io.StringIO()
@@ -318,7 +322,7 @@ class HostStack(unittest.TestCase):
         write(self.root, "deploy/bar/time.conf", "[Timer]\nOnCalendar=\nOnCalendar=*-*-* 01:55:00\n")
         write(self.root, "deploy/baz/narzedzie", "#!/bin/sh\n")
         write(self.root, "deploy/baz/test_narzedzie.py", "")
-        write(self.root, ".ai/cezar/services/bar/invariants.yaml", "service: bar\ninvariants: []\n")
+        write(self.root, P + "bar/agent/invariants.yaml", "service: bar\ninvariants: []\n")
 
     def test_facts(self):
         out = sf.generate("bar", self.root)
@@ -334,9 +338,9 @@ class HostStack(unittest.TestCase):
 
     def test_bare_host_agent(self):
         """HOM-516: a host or gate agent without deploy/<x>/ gets a stub; a service still fails."""
-        write(self.root, ".ai/cezar/services/router/agent.yaml", "service: router\nkind: host\n")
+        write(self.root, P + "router/agent/agent.yaml", "service: router\nkind: host\n")
         self.assertIn("No `deploy/router/` in the repo", sf.generate("router", self.root))
-        write(self.root, ".ai/cezar/services/nic/agent.yaml", "service: nic\nkind: service\n")
+        write(self.root, P + "nic/agent/agent.yaml", "service: nic\nkind: service\n")
         with self.assertRaises(SystemExit):
             sf.generate("nic", self.root)
 
@@ -345,7 +349,7 @@ class HostStack(unittest.TestCase):
         write(self.root, "deploy/orca/manifest.json", """{"targets": ["ct104"], "files": [
           {"src": "o.timer", "dest": "/etc/systemd/system/o.timer", "mode": "0644"}]}""")
         write(self.root, "deploy/orca/o.timer", "[Timer]\nOnCalendar=daily\n")
-        write(self.root, ".ai/cezar/services/orca/agent.yaml", "service: orca\nkind: host\n")
+        write(self.root, P + "orca/agent/agent.yaml", "service: orca\nkind: host\n")
         out = sf.generate("orca", self.root)
         self.assertIn("manifest `deploy/orca/manifest.json`, `ssh pve-op deploy orca`", out)
         self.assertIn("`o.timer`: `daily`", out)
@@ -354,7 +358,7 @@ class HostStack(unittest.TestCase):
 
     def test_invariants_need_compose(self):
         self.assertEqual(sf.check_invariants("bar", self.root), [])
-        write(self.root, ".ai/cezar/services/bar/invariants.yaml", INVARIANTS.replace("foo", "bar"))
+        write(self.root, P + "bar/agent/invariants.yaml", INVARIANTS.replace("foo", "bar"))
         self.assertEqual(len(sf.check_invariants("bar", self.root)), 1)
 
 
@@ -418,10 +422,20 @@ class Repo(unittest.TestCase):
         self.assertIsNone(sf.generated_at(want.replace(", at: " + sf.AT_PLACEHOLDER, "")))
 
     def test_repo_generated_md_up_to_date(self):
-        for s in sf.service_folders():
-            with open(os.path.join(ROOT, sf.SERVICES_DIR, s, "generated.md"), encoding="utf-8") as f:
+        for rel, s in sf.targets(None):
+            with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
                 self.assertEqual(sf.facts(f.read()), sf.generate(s), f"run: python3 scripts/okf/service_facts.py --write {s}")
-            self.assertEqual(sf.check_invariants(s), [])
+
+    def test_every_domain_service_has_generated_facts(self):  # HOM-1457 A3: no facts lost with the old folder
+        import glob
+        listed = set()
+        for path in glob.glob(os.path.join(ROOT, ".ai", "cezar", "domains", "*.yaml")):
+            with open(path, encoding="utf-8") as f:
+                listed |= set((miniyaml.loads(f.read()) or {}).get("services") or [])
+        self.assertGreater(len(listed), 40)
+        have = {s for _, s in sf.targets(None)} | {rel.split("/")[-2] for rel, _ in sf.targets(None)}
+        # homeassistant: no deploy/ stack, its module card says why it has no generated.md
+        self.assertEqual(sorted(listed - have), ["homeassistant"], "domain services without a generated.md")
 
     def test_repo_module_invariants_hold(self):  # HOM-992 A4
         checked = dict((rel, s) for s, rel in sf.module_invariants())

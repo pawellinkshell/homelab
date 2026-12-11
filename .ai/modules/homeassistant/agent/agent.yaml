@@ -1,5 +1,5 @@
 # Agent contract of module homeassistant (HOM-867 T6.1, HOM-952, D7). Copied from
-# .ai/cezar/services/homeassistant/agent.yaml and tidied: context points at the module and domain
+# .ai/modules/homeassistant/agent/agent.yaml and tidied: context points at the module and domain
 # files and the smart-home cards; tools name the write gate ha-admin (:8206); the read port 8204
 # (non-admin token since 2026-12-05, HOM-247) is read-only (docs/bramka-podgladu.md). Write paths name this folder, the docs and smart-home
 # cards; deploy/bramka/automatyki/** is class C (owner merges), so it is not listed.

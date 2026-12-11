@@ -9,7 +9,7 @@ stale_after: "2027-02-11"
 ---
 # Mail: private mailbox archive, webmail, triage
 
-Service folder (events, rules, agent profile): [poczta](../cezar/services/poczta/card.md).
+Service folder (events, rules, agent profile): [poczta](../modules/poczta/card.md).
 Moved: module [poczta](okf:modules/poczta) (HOM-867 T6.3a) holds the stack facts, events, agent and deploy; this card stays for the details until T7.
 Procedures (module poczta): [mailbox-account](../modules/poczta/skills/mailbox-account/SKILL.md), [webmail-password](../modules/poczta/skills/webmail-password/SKILL.md).
 
