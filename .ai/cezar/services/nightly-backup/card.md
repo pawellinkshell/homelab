@@ -5,7 +5,7 @@ service: nightly-backup
 domain: data-continuity
 code_refs: [.ai/cezar/services/nightly-backup/events.yaml, .ai/cezar/services/nightly-backup/invariants.yaml, .ai/cezar/services/nightly-backup/agent.yaml]
 docs: [deploy/nightly-backup/README.md, docs/asus-pve-pbs.md, docs/kopia-poza-domem.md]
-generated: {by: claude-code/homelab, at: 2026-11-24T11:13:01Z}
+generated: {by: claude-code/homelab, at: 2026-12-11T12:45:00Z}
 stale_after: "2027-02-18"
 ---
 # Noc kopii (service card)
