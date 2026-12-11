@@ -677,10 +677,17 @@ def automation_deploy(token, fields):
 LIGHT_ATTRS = ("friendly_name", "brightness", "color_mode", "supported_color_modes", "color_temp_kelvin",
                "min_color_temp_kelvin", "max_color_temp_kelvin")   # HOM-651: colour temperature read-back
 
+# HOM-1471: read-only view of the strip for diagnosis; exact ids, never a pattern
+ASUS_LISTWA_ODCZYT = {ASUS_LISTWA_PLUG: (),
+                      "automation.asus_wlacz_listwe_przed_wybudzeniem_hom_602": ("last_triggered",),
+                      "automation.asus_wylacz_listwe_po_wylaczeniu_asus_a_hom_20": ("last_triggered",)}
+
 
 def _shown(s):
     """Attributes get_states keeps for an entity; None = entity not shown."""
     eid, a = str(s.get("entity_id", "")), s.get("attributes") or {}
+    if eid in ASUS_LISTWA_ODCZYT:
+        return ASUS_LISTWA_ODCZYT[eid]
     if eid.startswith("light."):
         return LIGHT_ATTRS
     if eid.startswith("scene.") and "is_active" in a:            # HOM-652: Hue smart scenes
@@ -693,8 +700,8 @@ def _shown(s):
 
 
 def light_states(states):
-    """get_states narrowed to lights, Hue smart scenes and the gate's colour helpers: other entities
-    carry camera tokens, GPS and the like."""
+    """get_states narrowed to lights, Hue smart scenes, the gate's colour helpers and the ASUS strip:
+    other entities carry camera tokens, GPS and the like."""
     out = []
     for s in states or []:
         keep = _shown(s) if isinstance(s, dict) else None
@@ -702,7 +709,8 @@ def light_states(states):
             continue
         a = s.get("attributes") or {}
         attrs = {k: a[k] for k in keep if k in a}
-        attrs["friendly_name"] = a.get("friendly_name")
+        if "friendly_name" in keep:
+            attrs["friendly_name"] = a.get("friendly_name")
         out.append({"entity_id": s.get("entity_id"), "state": s.get("state"),
                     "last_changed": s.get("last_changed"), "attributes": attrs})
     return out
