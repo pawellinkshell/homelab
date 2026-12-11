@@ -7,7 +7,7 @@ Sprawdzanie wyniku `vzdump` to osobny komponent: [`deploy/vzdump-check`](../vzdu
 ## Przebieg
 
 ```text
-01:55  wake-pbs-for-backup.timer --> WoL, czekaj na PBS :8007 (maks. 15 min)
+01:00  wake-pbs-for-backup.timer --> listwa + WoL, czekaj na PBS :8007 (do 02:00)
 02:00  zadanie vzdump (jobs.cfg, all=1) --> pbs-wd12
        hook immich-after-vzdump: job-start dla pbs-wd12 (HOM-227, nigdy nie przerywa vzdump)
          --> vaultwarden-db-backup              pct exec 109: vaultwarden backup → vw-data/kopie/, integrity_check, 7 ostatnich
@@ -53,7 +53,7 @@ Gdy WoL się nie uda, `vzdump` do `pbs-wd12` kończy się błędem, hook urucham
 | `wake-pbs-for-backup` | `/usr/local/sbin/wake-pbs-for-backup` | `0700` |
 | `wake-pbs-for-backup.service` | `/etc/systemd/system/wake-pbs-for-backup.service` | `0644` |
 | `wake-pbs-for-backup.timer` | `/etc/systemd/system/wake-pbs-for-backup.timer` | `0644` |
-| `wake-pbs-for-backup-time.conf` | `/etc/systemd/system/wake-pbs-for-backup.timer.d/time.conf` (godzina 01:55) | `0644` |
+| `wake-pbs-for-backup-time.conf` | `/etc/systemd/system/wake-pbs-for-backup.timer.d/time.conf` (godzina 01:00) | `0644` |
 | `immich-after-vzdump` | `/usr/local/sbin/immich-after-vzdump` (hook) | `0700` |
 | `vaultwarden-db-backup` | `/usr/local/sbin/vaultwarden-db-backup` (spójna kopia bazy sejfu przed `vzdump`, [Sejf: kopia i dostęp awaryjny](../../docs/sejf-awaryjnie.md)) | `0700` |
 | `zrzuty-baz` | `/usr/local/sbin/zrzuty-baz` (zrzuty baz do `/mnt/crucial/zrzuty` przed kopią poza domem, opis niżej) | `0700` |
@@ -83,7 +83,7 @@ Dawny `immich-library-backup.timer` (04:00, wyłączony) nie jest w repo. `pve-o
 
 ## Wdrożenie
 
-Z CT 103, po merge'u do `main`, **poza oknem 01:55–04:47**:
+Z CT 103, po merge'u do `main`, **poza oknem 01:00–05:00**:
 
 ```bash
 ssh pve-op deploy-diff nightly-backup   # co się zmieni
@@ -112,7 +112,7 @@ Każdy krok łańcucha dopisuje jedną linię JSON do `/mnt/crucial/zrzuty-stan/
 | `sprawdzenie` | `vzdump-check.service` o 06:00 ([`deploy/vzdump-check`](../vzdump-check/README.md)) | ok/blad |
 | `poza-domem` | `kopia-poza-domem.service` | start, ok/przerwane/blad |
 
-Bez podanego wyniku skrypt bierze go z systemd (`SERVICE_RESULT`: `success` → ok, `timeout` → przerwane, inne → blad). Pole `noc` to data początku nocy (czas minus 1 h 45 min), więc kopia poza domem kończąca się o 01:30 zostaje w swojej nocy. Skrypt nigdy nie psuje kroku: błąd to linia w dzienniku systemd i kod 0; bez zamontowanego Crucial nic nie zapisuje (brak kroku to sygnał). Plik czyta z CT 103 `scripts/agent/zdarzenia-hostow` (przez `ssh docker`), sprawdza komplet kroków i przy braku albo błędzie zakłada zadanie: [agent-handoff.md](../../docs/agent-handoff.md#wdrożenia-i-nocna-kopia-w-dzienniku-hom-386). Wdrożyć najpierw `nightly-backup`, potem `vzdump-check` (jego jednostka woła `kopia-zdarzenie`; brak pliku jest ignorowany).
+Bez podanego wyniku skrypt bierze go z systemd (`SERVICE_RESULT`: `success` → ok, `timeout` → przerwane, inne → blad). Pole `noc` to data początku nocy: czas minus 45 min (budzenie rusza o 01:00), a dla `poza-domem` minus 1 h 45 min, więc kopia poza domem kończąca się o 01:30 zostaje w swojej nocy. Skrypt nigdy nie psuje kroku: błąd to linia w dzienniku systemd i kod 0; bez zamontowanego Crucial nic nie zapisuje (brak kroku to sygnał). Plik czyta z CT 103 `scripts/agent/zdarzenia-hostow` (przez `ssh docker`), sprawdza komplet kroków i przy braku albo błędzie zakłada zadanie: [agent-handoff.md](../../docs/agent-handoff.md#wdrożenia-i-nocna-kopia-w-dzienniku-hom-386). Wdrożyć najpierw `nightly-backup`, potem `vzdump-check` (jego jednostka woła `kopia-zdarzenie`; brak pliku jest ignorowany).
 
 ## Listy kopii z `module.yaml` ([HOM-1031](https://linear.app/pawel-linkshell-homelab/issue/HOM-1031))
 
