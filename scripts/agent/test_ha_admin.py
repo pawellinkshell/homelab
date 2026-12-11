@@ -73,6 +73,17 @@ class Cli(unittest.TestCase):
         _, _, out, _ = self.run_cli(["stany", "--domena", "light"], {"get_states": states})
         self.assertEqual(out, "light.aqara_1\ton\tT1\n")
 
+    def test_states_strip(self):
+        """HOM-1471: the ASUS plug shows since when, a strip automation when it last fired."""
+        states = [{"entity_id": "switch.aqara_power_plug_h2_eu_2", "state": "unavailable", "last_changed": "t1",
+                   "attributes": {}},
+                  {"entity_id": "automation.asus_wylacz_listwe_po_wylaczeniu_asus_a_hom_20", "state": "on",
+                   "last_changed": "t2", "attributes": {"last_triggered": None}}]
+        _, _, out, _ = self.run_cli(["stany"], {"get_states": states})
+        self.assertEqual(out.splitlines(), [
+            "automation.asus_wylacz_listwe_po_wylaczeniu_asus_a_hom_20\ton\t\tod t2; ostatnio None",
+            "switch.aqara_power_plug_h2_eu_2\tunavailable\t\tod t1"])
+
     def test_colour_commands(self):
         """HOM-651/652: kelvin and brightness, adaptive switch, colour sensor, colour in stany."""
         _, sent, _, _ = self.run_cli(["swiatlo", "wlacz", "light.swiatlo_salon", "--kelwiny", "6535",
