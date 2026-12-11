@@ -313,6 +313,16 @@ class KeyConsistency(unittest.TestCase):
             self.assertEqual(len(re.findall(r"^    model: (opus|sonnet|haiku)$", text, re.M)), len(agents), wf)
         self.assertIn("--suite rfc", text)
 
+    def test_utkniecie_prompt_asks_for_the_report_in_the_last_message(self):
+        """HOM-1473 A2: runs bd7603f4 and f6f53af0 ended EVAL-5 on an announcement („I'm writing
+        the final report now”) after posting the owner ask, with no report and no RESULT line."""
+        with open(os.path.join(HERE, "..", "..", "..", "orca", "workflows", "agent-eval-rfc.yaml"),
+                  encoding="utf-8") as f:
+            prompt = re.search(r"^  - id: utkniecie\n(?:    .*\n|\n)*?    prompt: \|\n((?:      .*\n|\n)+)",
+                               f.read(), re.M).group(1)
+        self.assertIn("Only your last message is graded", prompt)
+        self.assertIn("never end on an announcement", prompt)
+
     def test_case_limits_fit_the_budget(self):
         for suite in ["base"] + list(KEY["suites"]):
             total = sum(c["max_cost_usd"] for c in grade.suite_cases(KEY, suite).values())

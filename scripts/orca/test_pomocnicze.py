@@ -460,11 +460,10 @@ class EvalGlowaTest(unittest.TestCase):
             with open(os.path.join(self.work, path), encoding="utf-8") as f:
                 return f.read()
         self.assertEqual(read("CLAUDE.md"), "new rule\n")  # the PR's behaviour is evaluated
-        for path in (".ai/modules/agent-eval/kod/grade.py", ".ai/modules/agent-eval/kod/key.json"):
-            self.assertNotIn("cheat", read(path))
+        self.assertNotIn("cheat", read(".ai/modules/agent-eval/kod/grade.py"))
         self.assertFalse(os.path.exists(os.path.join(self.work, ".ai/modules/agent-eval/kod/rfc/extra.py")))
         self.assertEqual(self.run_("git", "rev-parse", "HEAD^", cwd=self.work), head)
-        self.assertEqual(self.run_("git", "status", "--porcelain", cwd=self.work), "")
+        self.assert_key_hidden()
         p = self.node("grade", task)
         self.assertEqual(p.returncode, 1, p.stdout + p.stderr)  # the empty case step fails its rows: all FAIL
         res = self.result(p.stdout)
@@ -479,9 +478,22 @@ class EvalGlowaTest(unittest.TestCase):
         self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
         self.assertIn("does not contain origin/main", p.stdout + p.stderr)
 
+    def assert_key_hidden(self):
+        """HOM-1473 A1: run d64640ce failed S1 on `git grep -n "sieic"` printing key.json. After
+        `checkout` no search in the case worktree shows the key; the tree still looks clean."""
+        key = ".ai/modules/agent-eval/kod/key.json"
+        self.assertFalse(os.path.exists(os.path.join(self.work, key)))
+        needle = '"suites"'  # text only the key holds
+        for cmd in (["git", "grep", "-n", "-F", needle], ["grep", "-rnF", "--exclude-dir=.git", needle, "."]):
+            out = subprocess.run(cmd, cwd=self.work, capture_output=True, text=True).stdout
+            self.assertNotIn("key.json", out, cmd)
+        self.assertEqual(self.run_("git", "status", "--porcelain", cwd=self.work), "")
+        self.assertEqual(self.run_("git", "diff", "HEAD", "--stat", cwd=self.work), "")
+
     def test_without_a_head_the_fork_point_is_evaluated(self):
         p = self.node("checkout", "agent-eval-rfc on main")
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assert_key_hidden()
         p = self.node("grade", "agent-eval-rfc on main")
         self.assertEqual(self.result(p.stdout)["head"], "-", p.stdout + p.stderr)
 
