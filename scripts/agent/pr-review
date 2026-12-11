@@ -121,6 +121,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "orca"))
+import emisja  # noqa: E402  HOM-1455
 import ewaluacja_pr  # noqa: E402  HOM-788: the pre-merge eval of a model-prompt PR
 import rejestr  # noqa: E402  HOM-659: Orca run registry
 
@@ -161,20 +162,8 @@ ZDARZENIE = os.environ.get("ZDARZENIE_BIN",
 
 
 def zdarzenie(etype, issue=None, session=None, przyczyna=None, **data):
-    """HOM-379: one event in the factory ledger (scripts/agent/zdarzenie). A failure only
-    warns on stderr; it never changes this script's result."""
-    cmd = [sys.executable, ZDARZENIE, "dodaj", etype, "--source", "pr-review",
-           "--data", json.dumps(data, ensure_ascii=False)]
-    cmd += ["--issue", issue] if issue else []
-    cmd += ["--session", session] if session else []
-    cmd += ["--przyczyna", przyczyna] if przyczyna else []  # HOM-404: id or selector
-    try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
-        err = r.stderr.strip() if r.returncode else ""
-    except (OSError, subprocess.SubprocessError) as e:
-        err = str(e)
-    if err:
-        print("pr-review: ledger %s: %s" % (etype, err[:200]), file=sys.stderr)
+    """HOM-379: one event in the factory ledger (emisja.py); a failure only warns."""
+    emisja.dodaj(ZDARZENIE, "pr-review", etype, data, issue, session, przyczyna)
 
 
 # HOM-586: the second, independent review of a class B PR (`--drugi`): workflow pr-review-b,
