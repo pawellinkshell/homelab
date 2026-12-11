@@ -140,6 +140,11 @@ def wolaj(system, tresc, timeout=300, run=subprocess.run):
     in USD: not money spent). Token, flags and errors as in uzupelnij.wolaj."""
     r = run(u.polecenie(system, MODEL, obrazy=True), input=tresc, capture_output=True, text=True,
             timeout=timeout, env=u.srodowisko())
+    return wynik_strumienia(r, "paperless-ocr")
+
+
+def wynik_strumienia(r, *usluga):
+    """The `result` line of a stream-json run → u.wynik (text, cost), else ClaudeError."""
     res = None
     for linia in (r.stdout or "").splitlines():
         try:
@@ -150,7 +155,7 @@ def wolaj(system, tresc, timeout=300, run=subprocess.run):
             res = d
     if res is None:
         raise u.ClaudeError(f"Claude Code kod {r.returncode}: {(r.stderr or r.stdout or '').strip()[:160]}")
-    return u.wynik(res, "paperless-ocr")
+    return u.wynik(res, *usluga)
 
 
 def tekst(odp):
