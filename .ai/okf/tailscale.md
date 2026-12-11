@@ -12,7 +12,7 @@ stale_after: "2027-02-13"
 ## Facts
 - Tailnet `tail5ef6d5.ts.net`, MagicDNS on. `pve` is the subnet router for `192.168.51.0/24`; any LAN address works off-site through it (tile field `tailscale: trasa`).
 - Own sidecar in the app stack (Serve → compose service name): vault, music, movies, docs, finanse (+:8443 importer), zdrowie, rozliczenia, poczta, wymiana (the only Funnel, `tag:wymiana`). Cezar: tailscaled in CT 104.
-- Shared stack `.ai/modules/tailnet/kod` (service folder [tailnet](../modules/tailnet/card.md)) in CT 101 `/opt/tailnet` (app-deploy `tailnet`): nodes `immich`, `ha`, `pliki`, `status`, `kontenery`, Serve `:443` → the app's LAN address (`192.168.51.12:<port>`, HA `192.168.51.11:80`). Apps untouched; LAN never depends on these nodes.
+- Shared stack `.ai/modules/tailnet/kod` (service folder [tailnet](../cezar/services/tailnet/card.md)) in CT 101 `/opt/tailnet` (app-deploy `tailnet`): nodes `immich`, `ha`, `pliki`, `status`, `kontenery`, Serve `:443` → the app's LAN address (`192.168.51.12:<port>`, HA `192.168.51.11:80`). Apps untouched; LAN never depends on these nodes.
 - Sidecar pattern: `tailscale/tailscale` image pinned by digest, `TS_USERSPACE=true`, `TS_SERVE_CONFIG=/config/serve.json` (`${TS_CERT_DOMAIN}:443`), `TS_AUTHKEY` from `.env` + `TS_AUTH_ONCE=true`, state in `./ts-state` (CT 101 vzdump).
 - `tailnet` nodes log in with one reusable tagged key `tag:usluga` (tagged nodes never expire). Tag owners/ACL and keys: owner only.
 - HA behind any proxy needs X-Forwarded-For on + trusted proxies (`192.168.51.24` lab, `192.168.51.12` tailnet); else 400. Since HA 2026.11 this is UI-only (Settings → System → Network → HTTP server → Reverse proxy); `http:` in `configuration.yaml` is ignored (HOM-296, HOM-481).

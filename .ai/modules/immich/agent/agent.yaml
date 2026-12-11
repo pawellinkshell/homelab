@@ -1,5 +1,5 @@
 # Agent contract of module immich (HOM-867 T6.2, D7). Copied from
-# .ai/modules/immich/agent/agent.yaml. scripts/agent/kontekst and the hooks macierz-akcji and
+# .ai/cezar/services/immich/agent.yaml. scripts/agent/kontekst and the hooks macierz-akcji and
 # straznik-odczytu read this file; it wins over the old one (HOM-928), which stays until T7. Class B stack (pve-op [apps],
 # scripts/agent/klasy.json `stosy`); module cards are class A.
 service: immich

@@ -1,7 +1,7 @@
 # Events of module pytania (HOM-867 T6.8, HOM-982). Names only (Invariant 1, D3): who produces or
 # consumes each event outside this module is in the parent domain's wiring.yaml
-# (.ai/domains/home/wiring.yaml). Copied from the old service folder's events.yaml (removed in HOM-1457)
-# without the other side. Names <context>.<noun>.<past verb>.
+# (.ai/domains/home/wiring.yaml). Copied from .ai/cezar/services/pytania/events.yaml (stays until
+# T7) without the other side. Names <context>.<noun>.<past verb>.
 # Carriers checked against .ai/modules/pytania/kod/serwer.py, claude_koszty.py and manifest.json.
 service: pytania
 emits:

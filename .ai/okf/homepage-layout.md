@@ -9,7 +9,7 @@ stale_after: "2027-02-21"
 ---
 # Homepage: pages, mobile bar, panel Dom and look
 
-Split out of the service card [homepage](../modules/homepage/card.md) (HOM-517, byte budget). Stack, deploy, tile rules and secrets stay there.
+Split out of the service card [homepage](../cezar/services/homepage/card.md) (HOM-517, byte budget). Stack, deploy, tile rules and secrets stay there.
 
 ## Facts
 - Pages are `tab`s in `config/settings.yaml` → `layout` (HOM-240; domain pages HOM-292): Start (Stan + bookmarks „Na co dzień”), Media i pliki (`#media-i-pliki`), Smart home (`#smart-home`), Finanse, Kredyty i pożyczki (HOM-540, emerald, in `MORE`), Dokumenty (incl. mail and Vaultwarden), Zdrowie, Infrastruktura (incl. group Kontrola), Kopie i aktualizacje (`#kopie-i-aktualizacje`, incl. Renovate), Agenci, Linki (incl. bookmarks „Poza domem (Tailscale)”). Tab button id = raw `"<name>-tab"` (CSS `[id="Smart home-tab"]`); menu badge keys in `/api/summary` → `menu` = tab names (Start, Finanse, Dokumenty, Zdrowie, Infrastruktura, Kopie i aktualizacje). Menu look from `config/custom.css` (MDI pinned `@mdi/svg@7.4.47`); domain colour per page (`--hl-tint` on the tab, `html[data-hl-tab]` → `--hl-accent` on group names): Smart home amber, Finanse emerald, Dokumenty sky, Zdrowie rose. `custom.js` has the Claude toggles, badges and the redirect of old hashes `#kopie`, `#aktualizacje`, `#ai`, `#aplikacje` (→ Media i pliki), `#automatyzacje` (→ Dokumenty).

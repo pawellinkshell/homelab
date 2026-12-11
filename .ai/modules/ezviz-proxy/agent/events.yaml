@@ -1,6 +1,6 @@
 # Events of module ezviz-proxy (HOM-867 T6.7, HOM-973). Names only (Invariant 1, D3): who produces
 # or consumes each event is in the parent domain's wiring.yaml (.ai/domains/home/wiring.yaml).
-# Copied from the old service folder's events.yaml (removed in HOM-1457) without consumers/producer. Names
+# Copied from .ai/cezar/services/ezviz-proxy/events.yaml without consumers/producer. Names
 # <context>.<noun>.<past verb>, context automation.
 service: ezviz-proxy
 emits:

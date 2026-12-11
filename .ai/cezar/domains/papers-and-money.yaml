@@ -30,7 +30,7 @@ glossary:
   kurs-szacowany: tag for a foreign-currency transaction converted with the NBP rate
 # Process invariants of the core domain (HOM-439). Not machine-checked here: each names
 # what enforces it today. Paperless rules checked against compose stay in
-# .ai/modules/paperless/agent/invariants.yaml.
+# .ai/cezar/services/paperless/invariants.yaml.
 invariants:
   - id: mail-archive-read-only
     aggregate: Wiadomość
@@ -43,11 +43,11 @@ invariants:
   - id: import-through-shrink
     aggregate: Dokument
     rule: Every document import goes through the scan shrink script.
-    enforced_by: .ai/modules/paperless/agent/invariants.yaml (pre-consume-shrink)
+    enforced_by: .ai/cezar/services/paperless/invariants.yaml (pre-consume-shrink)
   - id: paperless-mcp-read-only
     aggregate: Dokument
     rule: Agents read Paperless through a read-only MCP server.
-    enforced_by: .ai/modules/paperless/agent/invariants.yaml (mcp-read-only)
+    enforced_by: .ai/cezar/services/paperless/invariants.yaml (mcp-read-only)
   - id: bank-dedup
     aggregate: Transakcja
     rule: Imported transactions are deduplicated by bank id; pending ones are skipped.

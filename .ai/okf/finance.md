@@ -9,7 +9,7 @@ stale_after: "2027-02-11"
 ---
 # Finance: Firefly III, Data Importer, Spliit
 
-Service folder (events, rules, agent profile): [firefly](../modules/firefly/card.md).
+Service folder (events, rules, agent profile): [firefly](../cezar/services/firefly/card.md).
 Procedures (module firefly): [statement-import](../modules/firefly/skills/statement-import/SKILL.md), [category-rules](../modules/firefly/skills/category-rules/SKILL.md), [cash-flow-report](../modules/firefly/skills/cash-flow-report/SKILL.md), [receipt-read-manual](../modules/firefly/skills/receipt-read-manual/SKILL.md).
 Narrower cards (HOM-569): [finance-bank-sync](finance-bank-sync.md) (balances, consents, own transfers, run lock), [finance-loans](finance-loans.md) (kredyty), [finance-documents](finance-documents.md) (dokumenty matching, nakladka), [finance-receipts](finance-receipts.md) (Spliit, paragony, currency at gates).
 Spliit itself (stack, access, events, deploy) is module [spliit](okf:modules/spliit) in domain [papers-and-money](okf:domains/papers-and-money) (HOM-867); this card keeps the Firefly side.

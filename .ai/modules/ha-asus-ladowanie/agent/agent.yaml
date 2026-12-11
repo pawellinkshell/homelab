@@ -1,5 +1,6 @@
 # Agent contract of module ha-asus-ladowanie (HOM-867 T6.10, HOM-990, D7). Copied from
-# the old service folder's agent.yaml (removed in HOM-1457) and tidied: context points at the module
+# .ai/cezar/services/ha-asus-ladowanie/agent.yaml (stays until a later tooling task switches
+# scripts/agent/kontekst and the hooks to module folders) and tidied: context points at the module
 # and domain files. deploy/ha-asus-ladowanie/ is neither a pve-op stack nor a component
 # (scripts/agent/klasy.json), so its code goes to the owner; module cards and docs are class A.
 service: ha-asus-ladowanie

@@ -1,5 +1,5 @@
 # Invariants of module immich (HOM-867 T6.2), kinds as in Service folders (.ai/okf-format.md).
-# Copied from the old service folder's invariants.yaml (removed in HOM-1457). No machine-checked rule:
+# Copied from .ai/cezar/services/immich/invariants.yaml (stays until T7). No machine-checked rule:
 # the port is published on all addresses (0.0.0.0:2283), so ports_bound_to would be false.
 service: immich
 invariants: []

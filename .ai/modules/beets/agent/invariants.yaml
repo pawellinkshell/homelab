@@ -1,5 +1,5 @@
 # Invariants of module beets (HOM-867 T6.12), kinds as in Service folders (.ai/okf-format.md).
-# Copied from the old service folder's invariants.yaml (removed in HOM-1457) and extended with rules
+# Copied from .ai/cezar/services/beets/invariants.yaml (stays until T7) and extended with rules
 # the code already keeps. service_facts.py checks the rules of this file (HOM-992).
 service: beets
 invariants: []

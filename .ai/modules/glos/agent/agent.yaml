@@ -1,5 +1,5 @@
 # Agent contract of module glos (HOM-867 T6.4, HOM-959, D7). Copied from
-# .ai/modules/glos/agent/agent.yaml and tidied: context points at the module and domain files;
+# .ai/cezar/services/glos/agent.yaml and tidied: context points at the module and domain files;
 # smart-home-voice stays a write path (its code_refs cover .ai/modules/glos/kod files).
 # scripts/agent/kontekst and the hooks macierz-akcji and straznik-odczytu read this file; it wins
 # over the old one (HOM-928), which stays until T7. Class B stack (pve-op [apps], scripts/agent/klasy.json `stosy`); module cards are

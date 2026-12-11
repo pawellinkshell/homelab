@@ -9,7 +9,7 @@ stale_after: "2027-02-22"
 ---
 # Smart home: free questions (pytania)
 
-Part of [smart-home](smart-home.md) (hubs, HA, automation split). Home Assistant (the conversation agent side) is module [homeassistant](okf:modules/homeassistant). Voice stack and dictionary: [smart-home-voice](smart-home-voice.md). Service folder: [pytania](../modules/pytania/card.md).
+Part of [smart-home](smart-home.md) (hubs, HA, automation split). Home Assistant (the conversation agent side) is module [homeassistant](okf:modules/homeassistant). Voice stack and dictionary: [smart-home-voice](smart-home-voice.md). Service folder: [pytania](../cezar/services/pytania/card.md).
 
 Moved: module [pytania](okf:modules/pytania) (HOM-867 T6.8) now holds the stack contract, events, agent, deploy and procedures; this card stays until T7.
 

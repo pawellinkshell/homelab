@@ -1,5 +1,5 @@
 # Invariants of module iphone-kopia (HOM-867 T6.6), kinds as in Service folders (.ai/okf-format.md).
-# Copied from the old service folder's invariants.yaml (removed in HOM-1457) and extended with
+# Copied from .ai/cezar/services/iphone-kopia/invariants.yaml (stays until T7) and extended with
 # rules the scripts enforce. No docker-compose.yml, so nothing is machine-checked here;
 # `documented` names what enforces each rule today.
 service: iphone-kopia

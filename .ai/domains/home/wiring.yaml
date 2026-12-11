@@ -6,8 +6,9 @@
 # card exists (T6.x). A side outside the
 # homelab (the owner, a household member) is `producer_external`/`consumer_external`.
 # `flow_candidates` lists flows that cross into another domain: candidates for platform/flows/
-# (T7), recorded here and not wired. Copied from .ai/cezar/domains/home.yaml and
-# docs/event-storming.md, which stay until T7, and from the old service folders' events.yaml (removed in HOM-1457).
+# (T7), recorded here and not wired. Copied from .ai/cezar/services/{glos,pytania,ezviz-proxy,
+# ha-asus-ladowanie,homeassistant}/events.yaml, .ai/cezar/domains/home.yaml and
+# docs/event-storming.md, which stay until T7.
 domain: home
 events:
   - name: voice.takeover.recorded
@@ -51,7 +52,7 @@ policies:
     when: voice.takeover.recorded
     then: voice.dictionary.extended
     how: on Monday 06:40 glos (.ai/modules/glos/kod/przejecia.py --cron, CT 103) turns the week's takeovers into a HOM issue and a dictionary PR; after merge app-deploy glos restarts speech-to-phrase, which retrains
-    source: docs/event-storming.md „Poziom procesów” 5; .ai/modules/glos/agent/events.yaml
+    source: docs/event-storming.md „Poziom procesów” 5; .ai/cezar/services/glos/events.yaml
 flow_candidates:
   - name: voice.dictionary.extended
     from: home (glos)
@@ -69,7 +70,7 @@ flow_candidates:
   - name: monitoring.summary.published
     from: platform (homepage hoststats)
     to: home (homeassistant)
-    carrier: hoststats GET http://192.168.51.26:8080/api/terminy/ha (document deadlines as numbers), read by HA REST sensors in configuration.yaml (.ai/modules/homepage/agent/events.yaml)
+    carrier: hoststats GET http://192.168.51.26:8080/api/terminy/ha (document deadlines as numbers), read by HA REST sensors in configuration.yaml (.ai/cezar/services/homepage/events.yaml)
   - name: monitoring.probe.failed
     from: platform (homepage Gatus)
     to: home (homeassistant)

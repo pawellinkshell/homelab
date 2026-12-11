@@ -1,5 +1,5 @@
 # Invariants of module paperless (HOM-867 T4.3a), kinds as in Service folders (.ai/okf-format.md).
-# Checked rules copied from the old service folder's invariants.yaml (removed in HOM-1457); service_facts.py checks
+# Checked rules copied from .ai/cezar/services/paperless/invariants.yaml; service_facts.py checks
 # the rules of this file against .ai/modules/paperless/kod/docker-compose.yml (HOM-992).
 # scripts/agent/kontekst puts the rules of this file into the prompt (HOM-928). The document rules
 # of .ai/cezar/domains/papers-and-money.yaml (import-through-shrink, paperless-mcp-read-only) are

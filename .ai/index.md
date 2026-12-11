@@ -11,7 +11,7 @@ description: Agent-facing knowledge of the homelab (hosts, services, agent workf
 
 # Service folders
 
-One folder per module (`modules/<m>/`: card, generated facts, `agent/` with invariants, events, agent) or platform service (`platform/services/<s>/agent/`), listed in [OKF cards](okf/index.md) under its domain, e.g. [paperless](modules/paperless/card.md).
+One folder per service (`cezar/services/<service>/`: card, generated facts, invariants, events, agent), listed in [OKF cards](okf/index.md) under its domain, e.g. [paperless](cezar/services/paperless/card.md).
 
 # Domains
 

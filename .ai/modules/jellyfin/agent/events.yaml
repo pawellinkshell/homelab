@@ -1,6 +1,6 @@
 # Events of module jellyfin (HOM-867 T6.9). Names only (Invariant 1, D3): who produces each event
 # is in the parent domain's wiring.yaml (.ai/domains/personal-data/wiring.yaml). Copied from
-# the old service folder's events.yaml (removed in HOM-1457) without the other side. The deploy
+# .ai/cezar/services/jellyfin/events.yaml (stays until T7) without the other side. The deploy
 # after a merge (integration.pr.merged) is a flow candidate in the domain wiring, not listed here.
 service: jellyfin
 emits: []

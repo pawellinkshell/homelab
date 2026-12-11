@@ -1,6 +1,6 @@
 # Events of module paperless (HOM-867 T4.3a). Names only (Invariant 1, D3): who sends or reads
 # each event is in the parent domain's wiring.yaml (.ai/domains/papers-and-money/wiring.yaml).
-# Copied from the old service folder's events.yaml (removed in HOM-1457) without the other side.
+# Copied from .ai/cezar/services/paperless/events.yaml (stays until T7) without the other side.
 # Carriers checked against .ai/modules/paperless/kod/docker-compose.yml and the compose files that mount
 # /opt/paperless/stan or /mnt/crucial/dokumenty/consume.
 service: paperless

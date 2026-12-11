@@ -1,5 +1,5 @@
 # Agent contract of module tailnet (HOM-1376, T8 of HOM-867). Moved from .ai/platform/services/tailnet/agent/;
-# the old service folder's agent.yaml is gone (HOM-1457); this file is the only one (HOM-928).
+# the old .ai/cezar/services/tailnet/agent.yaml stays until T7 and this file wins over it (HOM-928).
 service: tailnet
 kind: service
 domain: foundations

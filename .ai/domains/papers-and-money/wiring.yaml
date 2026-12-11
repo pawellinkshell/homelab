@@ -8,8 +8,8 @@
 # is named under `producer_external`. Readers inside the producing module (poczta odsiew,
 # dovecot, webmail) are not wiring; the module's events.yaml names them in the carrier.
 # `cycles` names the dependency cycles between modules of this domain that are still to resolve.
-# Copied from .ai/cezar/domains/papers-and-money.yaml, which stays until T7, and from
-# the old service folders' events.yaml (removed in HOM-1457).
+# Copied from .ai/cezar/services/{firefly,paperless,poczta}/events.yaml and
+# .ai/cezar/domains/papers-and-money.yaml, which stay until T7.
 domain: papers-and-money
 events:
   - name: finance.expense.shared

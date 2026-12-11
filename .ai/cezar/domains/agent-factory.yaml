@@ -31,8 +31,8 @@ glossary:
   karta: an OKF card; short facts a session reads before the code
   okno limitu: a Claude subscription usage window (5-hour or weekly)
 # Process invariants of the core domain (HOM-439). Not machine-checked here: each names
-# the code that enforces it today. Service invariants checked against compose are in
-# .ai/modules/<m>/agent/invariants.yaml and .ai/platform/services/<s>/agent/invariants.yaml.
+# the code that enforces it today. Service invariants checked against compose stay in
+# .ai/cezar/services/<service>/invariants.yaml.
 invariants:
   - id: start-only-executable
     aggregate: Zadanie
