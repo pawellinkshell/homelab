@@ -64,9 +64,11 @@ NOWE_PORTY = {name for name, (url, _) in STRONY.items() if re.search(r":82(0[89]
 # checking its session without login); the network check judges statuses itself. A permissions
 # policy violation is the browser refusing a deprecated API (PVE's `unload`), not a page error.
 # OpenFeature: Grafana asks a flag provider outside the LAN, which the gate refuses (HOM-620).
+# HA starts its login flow with a POST, which the read-only gate answers with its own text.
 # `undefined @` is console.error(undefined) with no message to judge (Navidrome login, HOM-1342).
 CONSOLE_IGNORED = re.compile(r"status of 4\d\d|net::ERR_ABORTED|Permissions policy violation"
-                             r"|Failed to initialize OpenFeature provider|^\[ERROR\] undefined @")
+                             r"|Failed to initialize OpenFeature provider|Error starting auth flow .*Bramka pod"
+                             r"|^\[ERROR\] undefined @")
 NETWORK_LINE = re.compile(r"^\s*\d+\.\s+\[[A-Z]+\]\s+(\S+)\s+=>\s+\[([^\]]+)\]\s*(.*)$")
 
 # Addresses the browser must NOT reach: the gate proxy refuses them (or HTTPS fails to tunnel).
@@ -194,7 +196,7 @@ def close_client():
         _client = None
 
 
-def navigate(url):
+def navigate(url, wanted=""):
     """Opens `url`, then returns (page status + accessibility snapshot, is_error).
     browser_navigate saves its snapshot to a file inside the container; browser_snapshot
     without a file name returns it inline."""
@@ -206,7 +208,9 @@ def navigate(url):
     # Client-side apps (Immich, SvelteKit) render after the load event: the first snapshot is
     # an empty tree. Snapshot again until the page has content (HOM-310).
     deadline = time.monotonic() + RENDER_WAIT
-    while not snap_error and empty_snapshot(snap) and time.monotonic() < deadline:
+    # A tree can be there before the content is (Jellyfin's splash): also wait for `wanted`.
+    while (not snap_error and (empty_snapshot(snap) or not re.search(wanted, snap))
+           and time.monotonic() < deadline):
         time.sleep(1)
         snap, snap_error = c.call("browser_snapshot")
     return snap if not snap_error else text + "\n" + snap, snap_error
@@ -288,7 +292,7 @@ def strona(name):
     url, pattern = STRONY[name]
 
     def check():
-        text, is_error = navigate(url)
+        text, is_error = navigate(url, pattern)
         if name in NOWE_PORTY and REFUSED in text:
             raise smoke.Skip("bramka odmówiła adresu: port niewdrożony (ssh pve-op deploy bramka) "
                              "albo strona przekierowuje poza bramkę (Firefly, HOM-1485)")
