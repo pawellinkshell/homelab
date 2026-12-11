@@ -7,5 +7,7 @@ After=network-online.target
 Type=oneshot
 # HOM-386: step events for the ledger (kopia-zdarzenie never fails; "-" ignores a missing binary).
 ExecStartPre=-/usr/local/sbin/kopia-zdarzenie wybudzenie start
+# HOM-1470: keep switching the plug on and sending WoL until the 02:00 vzdump.
+Environment=ASUS_BUDZENIE_DO=02:00
 ExecStart=/usr/local/sbin/wake-pbs-for-backup
 ExecStopPost=-/usr/local/sbin/kopia-zdarzenie wybudzenie

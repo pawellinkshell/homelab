@@ -2,7 +2,7 @@
 Description=Wake ASUS PBS before the 02:00 backup window
 
 [Timer]
-OnCalendar=*-*-* 01:45:00
+OnCalendar=*-*-* 01:00:00
 Persistent=true
 Unit=wake-pbs-for-backup.service
 
