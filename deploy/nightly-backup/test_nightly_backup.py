@@ -693,6 +693,52 @@ class Listwa(unittest.TestCase):
         self.assertRegex(s, r'LISTWA_URL="[^"]*\$id" /usr/bin/python3 - <<')
 
 
+class BudzenieDo(unittest.TestCase):
+    """HOM-1470 A1: the night wake keeps switching on and sending WoL until 02:00."""
+
+    STUBS = r'''
+source "$1"
+sleep() { SECONDS=$((SECONDS + $1)); }
+timeout() { return 1; }
+wlacz_listwe() { echo "ON $SECONDS"; }
+send_wol() { echo "WOL $SECONDS"; }
+date() {
+  if [[ $1 == -d ]]; then command date -d "2026-12-12 $2" +%s; else command date -d "2026-12-12 $FAKE_NOW" +%s; fi
+}
+SECONDS=0
+main
+'''
+
+    def last_wol(self, now, do):
+        env = dict(os.environ, FAKE_NOW=now)
+        env.pop("ASUS_BUDZENIE_DO", None)
+        if do:
+            env["ASUS_BUDZENIE_DO"] = do
+        r = subprocess.run(["bash", "-c", self.STUBS, "_", path("wake-pbs-for-backup")],
+                           capture_output=True, text=True, env=env, timeout=120)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        at = {k: [int(x.split()[-1]) for x in r.stdout.splitlines() if x.startswith(k + " ")]
+              for k in ("ON", "WOL")}
+        return at["ON"][-1], at["WOL"][-1]
+
+    def test_retries_until_two(self):
+        on, wol = self.last_wol("01:00", "02:00")
+        for at in (on, wol):
+            self.assertGreater(at, 3600 - 120)
+            self.assertLess(at, 3600 + 30)
+
+    def test_fifteen_minutes_without_target_or_after_it(self):
+        for now, do in (("12:30", None), ("14:00", "02:00"), ("01:55", "02:00")):
+            _, wol = self.last_wol(now, do)
+            self.assertGreater(wol, 900 - 120, (now, do))
+            self.assertLess(wol, 900 + 30, (now, do))
+
+    def test_unit_and_timer_start_at_one(self):
+        self.assertIn("Environment=ASUS_BUDZENIE_DO=02:00", read("wake-pbs-for-backup.service"))
+        for f in ("wake-pbs-for-backup.timer", "wake-pbs-for-backup-time.conf"):
+            self.assertIn("OnCalendar=*-*-* 01:00:00", read(f))
+
+
 def load_strip_off():
     import importlib.machinery
     import importlib.util
@@ -757,18 +803,35 @@ class ListwaWylacz(unittest.TestCase):
         rc, at, _ = self.sim(lambda t: False, post_ok=False)
         self.assertEqual(rc, 1)
 
+    def test_not_off_from_wake_start(self):
+        # HOM-1470 A2: nothing is cut between the 01:00 wake start and 05:00
+        rc, at, _ = self.sim(lambda t: t < 60, start="00:58")
+        self.assertEqual(rc, 0)
+        self.assertGreaterEqual(at, (4 * 60 + 2) * 60)   # not before 05:00
+
+    def test_activating_oneshot_is_a_wake(self):
+        # HOM-1470: the wake unit is oneshot, so it is `activating` for the whole run
+        import unittest.mock as mock
+        done = subprocess.CompletedProcess([], 3, stdout="activating\n")
+        with mock.patch.object(self.m.subprocess, "run", return_value=done):
+            self.assertTrue(self.m.wake_running())
+
     def test_window_bounds(self):
         d = self.dt.datetime
-        self.assertTrue(self.m.in_window(d(2026, 11, 25, 1, 40)))
+        self.assertTrue(self.m.in_window(d(2026, 11, 25, 0, 45)))
+        self.assertTrue(self.m.in_window(d(2026, 11, 25, 1, 0)))
         self.assertTrue(self.m.in_window(d(2026, 11, 25, 4, 59)))
         self.assertFalse(self.m.in_window(d(2026, 11, 25, 5, 0)))
-        self.assertFalse(self.m.in_window(d(2026, 11, 25, 1, 39)))
+        self.assertFalse(self.m.in_window(d(2026, 11, 25, 0, 44)))
 
     def test_ids_and_window_match_gate(self):
         sys.path.insert(0, os.path.join(HERE, "..", "bramka"))
         import ha_admin
         self.assertEqual(self.m.WEBHOOK_ID_DOMYSLNY, ha_admin.ASUS_LISTWA_WYLACZ_WEBHOOK)
-        self.assertEqual(tuple(t.strftime("%H:%M:%S") for t in self.m.OKNO), ha_admin.ASUS_LISTWA_OKNO)
+        # the pve window covers HA's own (HOM-1470: it starts earlier, with the wake)
+        start, end = (t.strftime("%H:%M:%S") for t in self.m.OKNO)
+        self.assertLessEqual(start, ha_admin.ASUS_LISTWA_OKNO[0])
+        self.assertEqual(end, ha_admin.ASUS_LISTWA_OKNO[1])
         self.assertTrue(ha_admin.WEBHOOK_ID.match(self.m.WEBHOOK_ID_DOMYSLNY))
 
     def test_webhook_override_sanitised(self):
