@@ -290,7 +290,8 @@ def strona(name):
     def check():
         text, is_error = navigate(url)
         if name in NOWE_PORTY and REFUSED in text:
-            raise smoke.Skip("port bramki jeszcze niewdrożony (ssh pve-op deploy bramka, HOM-620)")
+            raise smoke.Skip("bramka odmówiła adresu: port niewdrożony (ssh pve-op deploy bramka) "
+                             "albo strona przekierowuje poza bramkę (Firefly, HOM-1485)")
         if NO_CREDENTIAL in text:
             raise smoke.Skip("bramka nie ma jeszcze danych logowania do tej usługi (503)")
         if "Bramka podglądu:" in text:
