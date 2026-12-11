@@ -930,12 +930,21 @@ def review_text(run):
     return rejestr.review_text(run, "VERDICT:", "(no review text in the run)")
 
 
-def verdict_port(run):
-    """HOM-398: the walk decides, not a step's status (in a graph an `if` step is `done` on
-    both ports). True when the run's last graph transition left `verdict` by `pass`, False
-    when it left elsewhere, None when the run has no graph walk (older API)."""
-    taken = (run.get("graphState") or {}).get("taken") or []
-    return taken[-1].startswith("verdict.pass->") if taken else None
+_AUTOMERGE = []
+
+
+def automerge():
+    """scripts/agent/automerge as a module, loaded once: the gate's walk rule `verdict_port`
+    stays defined in that class C file (HOM-1456)."""
+    if not _AUTOMERGE:
+        import importlib.machinery
+        import importlib.util
+        loader = importlib.machinery.SourceFileLoader(
+            "automerge_regula", os.path.join(os.path.dirname(os.path.realpath(__file__)), "automerge"))
+        mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(mod)
+        _AUTOMERGE.append(mod)
+    return _AUTOMERGE[0]
 
 
 def verdict_of(run):
@@ -943,7 +952,7 @@ def verdict_of(run):
     (no walk: the verdict step passed)."""
     if run.get("workflow") != WORKFLOW or run.get("status") != "done":
         return "fail"
-    port = verdict_port(run)
+    port = automerge().verdict_port(run)
     if port or (port is None and steps_of(run).get("verdict", {}).get("status") == "done"):
         return "pass"
     return "fail"

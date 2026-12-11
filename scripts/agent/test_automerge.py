@@ -1149,5 +1149,15 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(self.log()[-1]["result"], "merge-failed")
 
 
+class LedgerHelperTest(unittest.TestCase):
+    def test_event_goes_through_the_shared_helper(self):
+        # HOM-1456 A2
+        calls, real = [], am.emisja.dodaj
+        am.emisja.dodaj = lambda *a: calls.append(a)
+        self.addCleanup(setattr, am.emisja, "dodaj", real)
+        am.zdarzenie("PR_MERGED", "HOM-1", "s1", przyczyna="e1", pr=5)
+        self.assertEqual(calls, [(am.ZDARZENIE, "automerge", "PR_MERGED", {"pr": 5}, "HOM-1", "s1", "e1")])
+
+
 if __name__ == "__main__":
     unittest.main()
