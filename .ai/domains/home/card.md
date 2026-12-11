@@ -4,7 +4,7 @@ description: Domain card of home (Dom) - contexts automation and voice, the voic
 domain: home
 code_refs: []
 docs: [docs/event-storming.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T20:30:38Z}
+generated: {by: claude-code/homelab, at: 2026-12-11T12:00:22Z}
 stale_after: "2027-03-04"
 ---
 # Domain: home

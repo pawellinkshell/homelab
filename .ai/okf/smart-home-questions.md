@@ -4,7 +4,7 @@ description: Stack pytania: fake Ollama API for HA, Claude answers with a daily 
 domain: home
 code_refs: [.ai/modules/pytania/kod/serwer.py, .ai/modules/pytania/kod/docker-compose.yml, .ai/modules/glos/kod/przejecia.py]
 docs: [.ai/modules/pytania/kod/README.md, docs/asystent-glosowy.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T22:40:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-11T12:00:22Z}
 stale_after: "2027-02-22"
 ---
 # Smart home: free questions (pytania)

@@ -4,7 +4,7 @@ description: Module poczta - read-only local archive of private mailboxes (mbsyn
 parent: papers-and-money
 code_refs: [.ai/modules/poczta/kod/**]
 docs: [docs/poczta.md, .ai/modules/poczta/kod/README.md, docs/city-break.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T18:20:06Z}
+generated: {by: claude-code/homelab, at: 2026-12-11T12:00:22Z}
 stale_after: "2027-03-04"
 ---
 # Module: poczta

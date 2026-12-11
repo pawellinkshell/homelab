@@ -4,7 +4,7 @@ description: Read-only local archive of private mailboxes: mbsync, accounts, web
 domain: papers-and-money
 code_refs: [.ai/modules/poczta/kod/docker-compose.yml, .ai/modules/poczta/kod/Dockerfile, .ai/modules/poczta/kod/.env.example, .ai/modules/poczta/kod/manifest.json, .ai/modules/poczta/kod/README.md, .ai/modules/poczta/kod/poczta.py, .ai/modules/poczta/kod/mbsyncrc, .ai/modules/poczta/kod/konfiguruj.sh, .ai/modules/poczta/kod/webmail-haslo, .ai/modules/poczta/kod/dovecot.conf, .ai/modules/poczta/kod/roundcube.php, .ai/modules/poczta/kod/roundcube-plugin/wszystkie_foldery/**, .ai/modules/poczta/kod/nginx.conf, .ai/modules/poczta/kod/ts-config/**, .ai/modules/poczta/kod/test_poczta.py, .ai/modules/poczta/kod/test_konfiguruj.py, docs/poczta.md]
 docs: [docs/poczta.md, .ai/modules/poczta/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T18:20:06Z}
+generated: {by: claude-code/homelab, at: 2026-12-11T12:00:22Z}
 stale_after: "2027-02-11"
 ---
 # Mail: private mailbox archive, webmail, triage

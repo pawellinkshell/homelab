@@ -4,7 +4,7 @@ description: Ledger event type names: old UPPER_CASE types and their <context>.<
 domain: agent-factory
 code_refs: [.ai/platform/decisions/event-names.md]
 docs: [docs/event-storming.md]
-generated: {by: claude-code/homelab, at: 2026-12-05T11:54:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-11T12:00:22Z}
 stale_after: "2027-02-21"
 ---
 # Event type names

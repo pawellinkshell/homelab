@@ -4,7 +4,7 @@ description: Voice assistant stack glos (Piper, Speech-to-Phrase), the Polish se
 domain: home
 code_refs: [.ai/modules/glos/kod/docker-compose.yml, .ai/modules/glos/kod/slownik/pl.yaml, .ai/modules/glos/kod/generuj.py, .ai/modules/glos/kod/test_slownik.py, .ai/modules/glos/kod/zdania/pl/homelab.yaml, .ai/modules/glos/kod/ha-zdania/pl/homelab.yaml]
 docs: [docs/asystent-glosowy.md, .ai/modules/glos/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T18:08:28Z}
+generated: {by: claude-code/homelab, at: 2026-12-11T12:00:22Z}
 stale_after: "2027-02-22"
 ---
 # Smart home: voice assistant (glos)

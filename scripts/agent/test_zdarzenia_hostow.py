@@ -267,8 +267,12 @@ class RunIdentity(unittest.TestCase):
             self.assertLessEqual(set(p.get("tokeny") or []), names)
         for k, v in (cfg.get("dodatki") or {}).items():
             kind, name = k.split("/", 1)
-            folder = "services" if kind == "agent" else "domains"
-            self.assertTrue(list((zh.REPO / ".ai/cezar" / folder).glob(name + "*")), k)
+            if kind == "agent":  # agent homes since HOM-1457
+                found = [p for p in (zh.REPO / ".ai/modules" / name / "agent",
+                                     zh.REPO / ".ai/platform/services" / name / "agent") if p.is_dir()]
+            else:
+                found = list((zh.REPO / ".ai/cezar/domains").glob(name + "*"))
+            self.assertTrue(found, k)
             self.assertLessEqual(set(v), names)
 
 

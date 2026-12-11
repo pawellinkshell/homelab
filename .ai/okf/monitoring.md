@@ -4,7 +4,7 @@ description: Per-container and per-stack metrics of CT 101 (stack `metryki`), wh
 domain: platform
 code_refs: [.ai/modules/metryki/kod/**, docs/monitoring.md]
 docs: [docs/monitoring.md, .ai/modules/metryki/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-09T19:31:50Z}
+generated: {by: claude-code/homelab, at: 2026-12-11T12:00:22Z}
 stale_after: "2027-02-16"
 ---
 # Monitoring: metrics per stack and container in CT 101

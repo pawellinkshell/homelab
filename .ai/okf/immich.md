@@ -4,7 +4,7 @@ description: Moved: the Immich card is now the service folder .ai/modules/immich
 domain: personal-data
 status: deprecated
 superseded_by: ../modules/immich/card.md
-generated: {by: claude-code/homelab, at: 2026-12-04T20:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-11T12:00:22Z}
 ---
 # Immich: moved
 

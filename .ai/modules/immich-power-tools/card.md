@@ -4,7 +4,7 @@ description: Module immich-power-tools - the owner-only helper web app for bulk 
 parent: personal-data
 code_refs: [.ai/modules/immich-power-tools/kod/**]
 docs: [docs/service-addresses.md, docs/lenovo-pve.md, docs/bramka-podgladu.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T14:03:47Z}
+generated: {by: claude-code/homelab, at: 2026-12-11T12:00:22Z}
 stale_after: "2027-03-04"
 ---
 # Module: immich-power-tools

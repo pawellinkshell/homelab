@@ -4,7 +4,7 @@ description: Moved: the Paperless-ngx card is now the service folder .ai/modules
 domain: papers-and-money
 status: deprecated
 superseded_by: ../modules/paperless/card.md
-generated: {by: claude-code/homelab, at: 2026-12-04T18:30:42Z}
+generated: {by: claude-code/homelab, at: 2026-12-11T12:00:22Z}
 ---
 # Documents: moved
 

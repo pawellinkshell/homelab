@@ -4,7 +4,7 @@ description: Tailnet names (*.tail5ef6d5.ts.net) for apps: per-stack sidecars, t
 domain: foundations
 code_refs: [.ai/modules/tailnet/kod/**]
 docs: [.ai/modules/tailnet/kod/README.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T09:15:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-11T12:00:22Z}
 stale_after: "2027-02-13"
 ---
 # Tailscale: app names in the tailnet

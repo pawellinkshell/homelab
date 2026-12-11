@@ -4,7 +4,7 @@ description: Pick a free address and keep DNS working.
 domain: foundations
 code_refs: [docs/service-addresses.md, deploy/straznik-lacza/**]
 docs: [docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-06T18:12:25Z}
+generated: {by: claude-code/homelab, at: 2026-12-11T12:00:22Z}
 stale_after: "2027-02-11"
 ---
 # Network and IP addresses: 192.168.51.0/24

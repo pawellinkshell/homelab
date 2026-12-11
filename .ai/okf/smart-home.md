@@ -4,7 +4,7 @@ description: Smart home hubs on the LAN, how each reaches Home Assistant, and th
 domain: home
 code_refs: [docs/smart-home-plan.md]
 docs: [docs/smart-home-plan.md, docs/aqara-home-assistant.md, docs/smart-home-inwentarz.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T17:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-11T12:00:22Z}
 stale_after: "2027-02-22"
 ---
 # Smart home (hubs → Home Assistant)

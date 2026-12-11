@@ -4,7 +4,7 @@ description: Moved: the Health card is now the service folder .ai/modules/zdrowi
 domain: personal-data
 status: deprecated
 superseded_by: ../modules/zdrowie/card.md
-generated: {by: claude-code/homelab, at: 2026-12-04T22:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-11T12:00:22Z}
 ---
 # Health: moved
 

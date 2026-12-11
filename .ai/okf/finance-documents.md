@@ -4,7 +4,7 @@ description: dokumenty container: linking mail documents, attachments and receip
 domain: papers-and-money
 code_refs: [.ai/modules/firefly/kod/dokumenty.py, .ai/modules/firefly/kod/test_dokumenty.py, .ai/modules/firefly/kod/nakladka/**, docs/finanse-dokumenty.md]
 docs: [docs/finanse-dokumenty.md]
-generated: {by: claude-code/homelab, at: 2026-12-09T15:22:44Z}
+generated: {by: claude-code/homelab, at: 2026-12-11T12:00:22Z}
 stale_after: "2027-02-23"
 ---
 # Finance: document matching (dokumenty, nakladka)

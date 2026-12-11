@@ -4,7 +4,7 @@ description: Domain card of personal-data (Dane osobiste) - contexts health and 
 domain: personal-data
 code_refs: []
 docs: [docs/event-storming.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T22:35:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-11T12:00:22Z}
 stale_after: "2027-03-04"
 ---
 # Domain: personal-data

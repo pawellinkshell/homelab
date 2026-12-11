@@ -4,7 +4,7 @@ description: Moved: the Vaultwarden card is now the service folder .ai/platform/
 domain: foundations
 status: deprecated
 superseded_by: ../platform/services/vaultwarden/agent/card.md
-generated: {by: claude-code/homelab, at: 2026-12-04T19:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-11T12:00:22Z}
 ---
 # Vaultwarden: moved
 Platform service (tier 0): [platform/services/vaultwarden](../platform/services/vaultwarden/card.md).
