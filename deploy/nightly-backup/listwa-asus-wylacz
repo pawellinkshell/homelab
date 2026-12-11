@@ -3,8 +3,8 @@
 
 The ASUS charger and the WD12 disk hang on a strip in the Aqara plug
 switch.aqara_power_plug_h2_eu_2 (HOM-602). With the strip on all day the laptop battery sits at
-100 %; cutting it after the night saves the battery. The strip comes back on at 01:45 (HA) and
-before every wake (wake-pbs-for-backup), so the off state is safe as long as WoL works after an
+100 %; cutting it after the night saves the battery. The strip comes back on with every wake
+(wake-pbs-for-backup, 01:00) and at 01:45 (HA), so the off state is safe as long as WoL works after an
 AC cut. That is still to be proven by one owner test with the Homepage buttons; until then the
 night path stays off (docs/asus-pve-pbs.md, section on switching the strip off, HOM-20).
 
@@ -14,7 +14,7 @@ It never cuts power while the ASUS may run or the disk may still spin:
 
 1. waits until the ASUS has been silent (no ping, no PBS 8007, no ssh 22) for CISZA_S;
 2. waits MARGINES_S more for the WD12 to park;
-3. waits until outside the night window 01:40-05:00 (HA refuses the webhook there too);
+3. waits until outside the night window 00:45-05:00 (HA refuses the webhook from 01:40 too);
 4. aborts when a wake runs (wake-pbs-for-backup.service, asus-zasilanie „wlacz w toku”);
 5. checks silence once more, then POSTs the HA webhook (it can only switch that plug OFF).
 
@@ -39,7 +39,9 @@ CISZA_S = int(os.environ.get("ASUS_LISTWA_CISZA_S", "90"))
 MARGINES_S = int(os.environ.get("ASUS_LISTWA_MARGINES_S", "120"))
 MAX_S = int(os.environ.get("ASUS_LISTWA_MAX_S", str(6 * 3600)))
 KROK_S = int(os.environ.get("ASUS_LISTWA_KROK_S", "30"))
-OKNO = (datetime.time(1, 40), datetime.time(5, 0))   # night window: never switch off inside it
+# Night window, never switch off inside it; 15 min before the 01:00 wake, so a slow Matter off
+# command cannot land after the wake switched the plug on (HOM-1470).
+OKNO = (datetime.time(0, 45), datetime.time(5, 0))
 WAKE_UNIT = "wake-pbs-for-backup.service"
 ZASILANIE_WYNIK = os.environ.get("ASUS_ZASILANIE_WYNIK", "/run/asus-zasilanie/wynik.json")
 
@@ -68,8 +70,9 @@ def seconds_to_window_end(now):
 
 def wake_running():
     """A wake in progress: the night unit, or the owner's „Włącz” (asus-zasilanie)."""
-    r = subprocess.run(["systemctl", "is-active", "-q", WAKE_UNIT])
-    if r.returncode == 0:
+    # oneshot: `activating` for the whole run, so the exit code of is-active is not enough
+    r = subprocess.run(["systemctl", "is-active", WAKE_UNIT], capture_output=True, text=True)
+    if r.stdout.strip() in ("active", "activating", "reloading", "deactivating"):
         return True
     try:
         with open(ZASILANIE_WYNIK) as f:
@@ -126,7 +129,7 @@ def run(answers=answers, now=lambda: datetime.datetime.now().astimezone(), sleep
         t = now()
         if in_window(t):
             wait = min(seconds_to_window_end(t) + 5, 900)
-            print(f"Okno nocne 01:40-05:00: listwy nie wyłączam, czekam {wait} s.", flush=True)
+            print(f"Okno nocne 00:45-05:00: listwy nie wyłączam, czekam {wait} s.", flush=True)
             sleep(wait)
             continue
         if wake_running():

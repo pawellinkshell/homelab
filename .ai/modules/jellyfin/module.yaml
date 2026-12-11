@@ -3,6 +3,6 @@ smoke:
     - {name: health, kind: gate, path: jellyfin, body: Healthy}
   e2e:
     port: 8209
-    expect: 'Jellyfin'
+    expect: 'Jellyfin|Please sign in'  # the server name, and so the title, may be the container id
 deploy: {mode: auto}
 hoststats: {name: Jellyfin}

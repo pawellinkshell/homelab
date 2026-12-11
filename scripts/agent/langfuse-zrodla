@@ -16,11 +16,21 @@ CT 104 and CT 101 send nothing themselves.
   uslugi  claude-koszty.jsonl of Paperless, poczta and pytania in CT 101, read with
           `ssh docker cat`: one trace per call with one generation (model, tokens, USD). The log
           has no prompt or answer, so the trace has none (adding them = changing the services).
+  ct104   (HOM-1433) Claude Code transcripts of CT 104, read over ssh with a read-only key whose
+          forced command is `langfuse-czytnik` (new whole lines only, at most 32 MiB a call, so a
+          backfill spreads over ticks); traces as langfuse-import's, environment "ct104". Offsets
+          per CT 104 path are saved only after a successful send. No ssh key: skipped (exit 0).
+  jev     (HOM-1492) Jev gate decisions of CT 104 through the same reader: `bramka` spans in the
+          session's trace, score jev_risk.
+  pve_gate (HOM-1434) claude-gate decisions on pve from `ssh pve-op gate-decisions` (no command
+          text): `bramka` spans in a day trace "pve-gate:<date>" (environment "pve"), score
+          pve_gate_risk; state = last second sent and its row shas. pve-op exit 3: tick skipped.
 Usage:
-  langfuse-zrodla {orca|uslugi|wszystko} [--dni N] [--proba]
+  langfuse-zrodla {orca|uslugi|ct104|jev|pve_gate|wszystko} [--dni N] [--proba]
     --dni: first run only items of the last N days; --proba: build spans, send nothing
 Keys (one per source, LANGFUSE_PUBLIC_KEY=, LANGFUSE_SECRET_KEY=, optional LANGFUSE_HOST=):
-  ~/.config/homelab/langfuse-orca, langfuse-ct101. A missing key file skips
+  ~/.config/homelab/langfuse-orca, langfuse-ct101, langfuse-ct104 (also jev), langfuse-ct103
+  (pve_gate, CT 103's own). A missing key file skips
   that source (exit 0) so the timer stays green until the owner creates the key.
 State: ~/.local/state/homelab/langfuse-zrodla.json.
 """
@@ -44,7 +54,13 @@ HOME = Path.home()
 HERE = Path(__file__).resolve().parent
 CONFIG = HOME / ".config/homelab"
 KEYS = {"orca": Path(os.environ.get("LANGFUSE_KEYS_ORCA", CONFIG / "langfuse-orca")),
-        "uslugi": Path(os.environ.get("LANGFUSE_KEYS_CT101", CONFIG / "langfuse-ct101"))}
+        "uslugi": Path(os.environ.get("LANGFUSE_KEYS_CT101", CONFIG / "langfuse-ct101")),
+        "ct104": Path(os.environ.get("LANGFUSE_KEYS_CT104", CONFIG / "langfuse-ct104"))}
+KEYS["jev"] = KEYS["ct104"]     # same CT 104 project key; a source of its own for state and service
+KEYS["pve_gate"] = Path(os.environ.get("LANGFUSE_KEYS_CT103", CONFIG / "langfuse-ct103"))  # CT 103 calls pve-op
+CT104_HOST = os.environ.get("LANGFUSE_CT104_HOST", "dev@192.168.51.16")
+CT104_SSH_KEY = HOME / ".ssh/id_ed25519_langfuse_ct104"
+CT104_KNOWN_HOSTS = HOME / ".ssh/known_hosts_langfuse_ct104"
 STATE = Path(os.environ.get("LANGFUSE_ZRODLA_STATE", HOME / ".local/state/homelab/langfuse-zrodla.json"))
 SSH_HOST = os.environ.get("LANGFUSE_SSH_HOST", "docker")
 SERVICE_LOGS = os.environ.get("LANGFUSE_SERVICE_LOGS", " ".join(
@@ -436,8 +452,206 @@ def src_uslugi(state, cutoff):
     return spans, [], lambda: st.update(counts)
 
 
+# --- Claude Code transcripts of CT 104 (HOM-1433) ---------------------------------------------
+CT104_ROOTS = {"transkrypcje": "/home/dev/.claude/projects/", "jev": "/home/dev/.local/state/jev-gate/decisions.jsonl"}
+CT104_LIMIT = 32 << 20     # the reader's per-call cap (langfuse-czytnik LIMIT)
+
+
+def parse_chunks(raw, zrodlo, limit=CT104_LIMIT):
+    """Reader stdout -> [(path, od, bytes)]. CT 104 is the trust boundary: every path must be in
+    the source's root, every part whole lines, the total within the cap; anything else raises."""
+    out, i, total = [], 0, 0
+    while i < len(raw):
+        j = raw.index(b"\n", i)
+        h = json.loads(raw[i:j])
+        if not isinstance(h, dict):
+            raise ValueError("bad header")
+        p, od, dl = h.get("plik"), h.get("od"), h.get("dl")
+        root = CT104_ROOTS[zrodlo]
+        if not (isinstance(p, str) and ".." not in p.split("/")
+                and (p == root if zrodlo == "jev" else p.startswith(root) and p.endswith(".jsonl"))):
+            raise ValueError(f"path outside {root}: {short(p, 200)}")
+        if not all(isinstance(x, int) and not isinstance(x, bool) and x >= 0 for x in (od, dl)):
+            raise ValueError("bad offset or length")
+        data = raw[j + 1:j + 1 + dl]
+        total += dl
+        if len(data) != dl or not data.endswith(b"\n") or total > limit:
+            raise ValueError(f"bad part of {short(p, 200)}")
+        out.append((p, od, data))
+        i = j + 1 + dl
+    return out
+
+
+def ct104_read(zrodlo, known, cutoff):
+    """New whole lines from CT 104 over the forced-command key; None when the key is missing."""
+    if not CT104_SSH_KEY.exists():
+        return None
+    dni = max(1, round((dt.datetime.now(dt.timezone.utc) - cutoff).total_seconds() / 86400))
+    r = subprocess.run(["ssh", "-i", str(CT104_SSH_KEY), "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
+                        "-o", f"UserKnownHostsFile={CT104_KNOWN_HOSTS}", "-o", "StrictHostKeyChecking=yes",
+                        CT104_HOST],
+                       input=json.dumps({"zrodlo": zrodlo, "pliki": known, "dni": dni}).encode(),
+                       capture_output=True, timeout=600)
+    if r.returncode:
+        raise RuntimeError("ssh %s exit %d: %s" % (CT104_HOST, r.returncode,
+                                                   short(r.stderr.decode(errors="replace"), 300)))
+    return parse_chunks(r.stdout, zrodlo)
+
+
+def src_ct104(state, cutoff):
+    st = state.setdefault("ct104", {"pliki": {}, "pending": {}})
+    parts = ct104_read("transkrypcje", st["pliki"], cutoff)
+    if parts is None:
+        print(f"langfuse-zrodla ct104: no ssh key {CT104_SSH_KEY}, skipped")
+        return [], [], lambda: None
+    b = li.Builder({}, li._task_cost().line_usd, st.get("pending"), source="ct104")
+    offsets = {}
+    for path, od, data in parts:
+        start = od == 0 and not li.is_subagent(path)
+        for raw in data.decode(errors="replace").splitlines():
+            try:
+                b.line(json.loads(raw), start=start)
+            except (ValueError, AttributeError, TypeError):
+                continue
+        offsets[path] = od + len(data)
+    b.flush_stale((dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=li.PENDING_DAYS))
+                  .strftime("%Y-%m-%dT%H:%M:%S"))
+    spans = b.batch()
+    print(f"langfuse-zrodla ct104: {len(parts)} files, {len(b.traces)} sessions, {len(spans)} spans")
+
+    def commit():
+        st["pliki"].update(offsets)
+        st["pending"] = b.pending
+    return spans, [], commit
+
+
+# --- Jev gate decisions of CT 104 (HOM-1492) ---------------------------------------------------
+def jev_item(oid, d):
+    """One decision line -> (span, score or None); None when unusable. `input` and `cwd` never
+    leave: they may hold commands with secrets. No trace name or tags: the session's trace from
+    the transcript source keeps its own."""
+    t = ts_of(d.get("ts"))
+    if not (isinstance(d.get("session"), str) and d["session"] and t):
+        return None
+    tid = li.trace_id(d["session"])
+    ms = d.get("ms") if isinstance(d.get("ms"), (int, float)) else 0
+    o = {"type": "span", "name": "bramka", "level": None if d.get("decision") == "allow" else "WARNING",
+         "metadata": {k: d.get(k) for k in ("tool", "decision", "layer", "ms", "sha", "len")}}
+    o["metadata"]["reason"] = short(d.get("reason"), 300) if d.get("reason") else None
+    a = obs_attrs(o) + [attr("langfuse.session.id", d["session"]), attr("langfuse.user.id", "ct104"),
+                         attr("langfuse.environment", "ct104")]
+    sp = {"traceId": tid, "spanId": li.span_id(oid), "name": "bramka", "kind": 1,
+          "startTimeUnixNano": li.ns(t.isoformat()),
+          "endTimeUnixNano": li.ns((t + dt.timedelta(milliseconds=ms)).isoformat()),
+          "attributes": a}
+    risk = d.get("risk")
+    score = None
+    if isinstance(risk, (int, float)) and not isinstance(risk, bool):
+        score = {"id": "jev-" + sp["spanId"], "traceId": tid, "observationId": sp["spanId"], "name": "jev_risk",
+                 "value": float(risk), "dataType": "NUMERIC", "timestamp": t.isoformat()}
+    return sp, score
+
+
+def src_jev(state, cutoff):
+    st = state.setdefault("jev", {"pliki": {}})
+    parts = ct104_read("jev", st["pliki"], cutoff)
+    if parts is None:
+        print(f"langfuse-zrodla jev: no ssh key {CT104_SSH_KEY}, skipped")
+        return [], [], lambda: None
+    spans, scores, offsets = [], [], {}
+    for path, od, data in parts:
+        pos = 0
+        for raw in data.split(b"\n")[:-1]:
+            # offset + content: stable across reads, new ids when the reader restarts a replaced file
+            oid = f"jev:{od + pos}:{hashlib.sha256(raw).hexdigest()[:16]}"
+            pos += len(raw) + 1
+            try:
+                d = json.loads(raw)
+                item = jev_item(oid, d) if isinstance(d, dict) and (ts_of(d.get("ts")) or cutoff) >= cutoff else None
+            except ValueError:
+                continue
+            if item:
+                spans.append(item[0])
+                scores += [item[1]] if item[1] else []
+        offsets[path] = od + len(data)
+    print(f"langfuse-zrodla jev: {len(spans)} decisions, {len(scores)} risk scores")
+    return spans, scores, lambda: st["pliki"].update(offsets)
+
+
+# --- claude-gate decisions on pve (HOM-1434) ------------------------------------------------------
+PVE_OP_HOST = os.environ.get("LANGFUSE_PVE_OP_HOST", "pve-op")
+
+
+def pve_gate_item(d):
+    """One `pve-op gate-decisions` row -> (span, score or None); None when unusable. pve-op sends
+    no command text; the log has no session, so a trace per day holds the decisions."""
+    t = ts_of(d.get("ts"))
+    if t is None or not d.get("sha"):
+        return None
+    day = t.astimezone().date().isoformat()
+    oid = f"pve-gate:{t.isoformat()}:{d['sha']}"
+    ms = d.get("ms") if isinstance(d.get("ms"), (int, float)) else 0
+    tr = {"source": "pve", "session": f"pve-gate:{day}", "name": f"pve_gate {day}", "tags": {"pve-gate", "pve"}}
+    o = {"type": "span", "name": "bramka", "level": None if d.get("decision") == "allow" else "WARNING",
+         "metadata": {k: d.get(k) for k in ("host", "lane", "mode", "layer", "decision", "ms", "issue",
+                                            "snapshot", "would", "sha")}}
+    o["metadata"]["reason"] = short(d.get("reason"), 300) if d.get("reason") else None
+    sp = span(li.trace_id(tr["session"]), oid, o, tr, t.isoformat(), (t + dt.timedelta(milliseconds=ms)).isoformat())
+    risk = d.get("risk")
+    score = None
+    if isinstance(risk, (int, float)) and not isinstance(risk, bool):
+        score = {"id": "pve-gate-" + sp["spanId"], "traceId": sp["traceId"], "observationId": sp["spanId"],
+                 "name": "pve_gate_risk", "value": float(risk), "dataType": "NUMERIC", "timestamp": t.isoformat()}
+    return sp, score
+
+
+def src_pve_gate(state, cutoff):
+    """Rows since the last sent second (its sent shas skipped); first run from cutoff. pve-op
+    refusing (exit 3: backup window, op not installed yet) skips the tick with the state kept."""
+    st = state.setdefault("pve_gate", {})
+    since = ts_of(st["ts"]) if st.get("ts") else cutoff
+    arg = since.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    r = subprocess.run(["ssh", "-o", "BatchMode=yes", PVE_OP_HOST, "gate-decisions --since " + arg],
+                       capture_output=True, text=True, timeout=120)
+    if r.returncode == 3:
+        print(f"langfuse-zrodla pve_gate: pve-op refused, skipped: {short(r.stderr.strip(), 200)}")
+        return [], [], lambda: None
+    if r.returncode:
+        raise RuntimeError("ssh %s exit %d: %s" % (PVE_OP_HOST, r.returncode, short(r.stderr, 300)))
+    seen = set(st.get("sha") or []) if st.get("ts") else set()
+    spans, scores, last, shas = [], [], None, set()
+    for raw in r.stdout.splitlines():
+        try:
+            d = json.loads(raw)
+        except ValueError:
+            continue
+        t = ts_of(d.get("ts")) if isinstance(d, dict) else None
+        if t is None or (t == since and d.get("sha") in seen):
+            continue
+        item = pve_gate_item(d)
+        if not item:
+            continue
+        spans.append(item[0])
+        scores += [item[1]] if item[1] else []
+        if last is None or t > last:
+            last, shas = t, set()
+        if t == last:
+            shas.add(d["sha"])
+    print(f"langfuse-zrodla pve_gate: {len(spans)} decisions, {len(scores)} risk scores")
+
+    def commit():
+        if last is None:
+            return
+        old = seen if last == since else set()
+        st.update(ts=last.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), sha=sorted(old | shas))
+    return spans, scores, commit
+
+
 SOURCES = {"orca": (src_orca, "ct104-orca"),
-           "uslugi": (src_uslugi, "ct101-claude-p")}
+           "uslugi": (src_uslugi, "ct101-claude-p"),
+           "ct104": (src_ct104, "ct104-claude-code"),
+           "jev": (src_jev, "ct104-jev"),
+           "pve_gate": (src_pve_gate, "pve-gate")}
 
 
 def main(argv=None):

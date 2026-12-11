@@ -56,7 +56,7 @@ Cards `token-economy`, `handoff`; details `docs/agent-handoff.md`.
 
 ## Easy to forget
 
-- ASUS (`192.168.51.14`) runs only ~01:55–04:47 (nightly backup); silence outside that window is normal.
+- ASUS (`192.168.51.14`) runs only ~01:00–04:47 (nightly backup; wake from 01:00); silence outside that window is normal.
 - No GitHub Pages: doc links point to GitHub. Devices in the DHCP pool are not documented.
 - Ponytail's closing lines never go after a fixed format: `VERDICT:` and other marker lines stay last, JSON and commit messages get none (HOM-997).
 
