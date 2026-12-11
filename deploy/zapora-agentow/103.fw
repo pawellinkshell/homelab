@@ -25,6 +25,7 @@ OUT ACCEPT -dest 192.168.51.12 -p tcp -dport 10301 # exception: Wyoming faster-w
 OUT ACCEPT -dest 192.168.51.10 -p tcp -dport 22 # pve-op, lanes 2 and 3 (ssh pve, pve-ask)
 OUT ACCEPT -dest 192.168.51.14 -p tcp -dport 22 # lanes 2 and 3 on ASUS (ssh asus, asus-ask)
 OUT ACCEPT -dest 192.168.51.16 -p tcp -dport 80 # Cezar: cezar-api
+OUT ACCEPT -dest 192.168.51.16 -p tcp -dport 22 # CT 104 ssh: read-only forced-command key, transcripts and Jev decisions to Langfuse (HOM-1433)
 OUT ACCEPT -dest 192.168.51.27 -p tcp -dport 3000 # Langfuse: langfuse-import sends session traces, smoke langfuse (HOM-519)
 OUT ACCEPT -dest 192.168.51.25 -p tcp -dport 8207:8218 # gate: Homepage panel and app start pages (HOM-554, HOM-620)
 OUT ACCEPT -dest 192.168.51.26 -p tcp -dport 22 # CT 109: ssh krytyczne (smoke wud-krytyczne, vault, HOM-1058)
