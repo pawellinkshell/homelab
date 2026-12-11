@@ -4,7 +4,7 @@ description: Platform service vzdump-check - read-only verdict on the nightly ba
 domain: foundations
 code_refs: [deploy/vzdump-check/**]
 docs: [deploy/vzdump-check/README.md, docs/asus-pve-pbs.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T18:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-11T12:45:00Z}
 stale_after: "2027-03-04"
 ---
 # Service: vzdump-check
@@ -13,7 +13,7 @@ Shared platform service (tier 0, [platform](../../card.md)) that checks the [bac
 
 ## Facts
 - Script `/usr/local/sbin/vzdump-check` (Python, root on `pve`); it changes nothing and does not affect the ASUS power-off. [`deploy/vzdump-check/manifest.json`; `deploy/vzdump-check/README.md`]
-- Reads `pvesh get /nodes/pve/tasks --typefilter vzdump` (last 50) and judges every vzdump task since the last 01:55 (start of the wake), running ones too, so a later good run never hides a failed one from the same night. [`deploy/vzdump-check/README.md` „Co sprawdza”; `deploy/vzdump-check/vzdump-check` `NIGHT_START`]
+- Reads `pvesh get /nodes/pve/tasks --typefilter vzdump` (last 50) and judges every vzdump task since the last 01:55, running ones too, so a later good run never hides a failed one from the same night; a failed wake counts from 00:55 (the wake starts at 01:00). [`deploy/vzdump-check/README.md` „Co sprawdza”; `deploy/vzdump-check/vzdump-check` `NIGHT_START`, `WAKE_LEAD_S`]
 - Exit 0 = every task `OK`; 1 = a task with warnings or errors, still running, no task since 01:55, a failed `wake-pbs-for-backup.service`, a failed or missing database dump, an offsite-copy error, or a bad network disk; 2 = `pvesh` failed. [`deploy/vzdump-check/README.md` table; `deploy/vzdump-check/vzdump-check` docstring]
 - Further inputs, all state files without secrets: `/mnt/crucial/zrzuty-stan/stan.json` (database dumps of the night), `/mnt/crucial/zrzuty-stan/poza-domem.json` (offsite copy: error after a failed run or no success for 30 h). [`deploy/vzdump-check/vzdump-check` `DUMPS_STATE`, `OFFSITE_STATE`, `OFFSITE_MAX_AGE`]
 - Network disk of CT 106 (`/mnt/szybki`, only when it is in `/etc/fstab`): unmounted, SMART not `PASSED`, sectors 5/197/198 above 0, a failed self-test, or more than 85 % used = exit 1. [`deploy/vzdump-check/vzdump-check` `NAS_*`; `deploy/vzdump-check/README.md`]

@@ -21,6 +21,6 @@ tools:
     - ssh pve-op logs
 write_paths: [deploy/nightly-backup/**, deploy/vzdump-check/**, docs/asus-pve-pbs.md, docs/kopia-poza-domem.md, .ai/okf/backup.md, .ai/platform/services/nightly-backup/agent/card.md, .ai/platform/services/nightly-backup/agent/generated.md]
 never:
-  - touch hosts or ASUS power between 01:55 and 05:00
+  - touch hosts or ASUS power between 01:00 and 05:00
   - show /etc/proxmox-backup/immich-backup.env or the pbs-poweroff key
   - use RequiresMountsFor= in the backup unit (ExecStopPost would not run)

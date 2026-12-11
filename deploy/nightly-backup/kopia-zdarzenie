@@ -10,8 +10,9 @@ success → ok, timeout → przerwane, anything else → blad, EXIT_STATUS in OP
 Appends one JSON line to /mnt/crucial/zrzuty-stan/kopia-zdarzenia.jsonl (KOPIA_ZDARZENIA_PLIK)
 under flock. The agent ledger in CT 103 (scripts/agent/zdarzenia-hostow) reads the file over
 `ssh docker` (CT 101 already sees zrzuty-stan) and checks that every night has all steps.
-`noc` is the date the night started: local time minus 1 h 45 min, so the offsite copy that
-starts at 05:00 and may end at 01:30 the next day stays in its own night.
+`noc` is the date the night started: local time minus 45 min (the wake starts at 01:00,
+HOM-1470); `poza-domem` uses 1 h 45 min, so the offsite copy that starts at 05:00 and may end
+at 01:30 the next day stays in its own night.
 
 Never fails its caller: every error is one line on stderr, exit 0. When zrzuty-stan is
 missing (/mnt/crucial not mounted) nothing is written; the missing step is the signal.
@@ -25,7 +26,8 @@ import sys
 PLIK = os.environ.get("KOPIA_ZDARZENIA_PLIK", "/mnt/crucial/zrzuty-stan/kopia-zdarzenia.jsonl")
 KROKI = ("wybudzenie", "vzdump", "kopia", "sprawdzenie", "poza-domem")
 WYNIKI = ("start", "ok", "przerwane", "blad")
-NOC_PRZESUNIECIE = dt.timedelta(hours=1, minutes=45)
+NOC_PRZESUNIECIE = dt.timedelta(minutes=45)
+NOC_PRZESUNIECIE_POZA_DOMEM = dt.timedelta(hours=1, minutes=45)
 
 
 def wynik_z_systemd(env):
@@ -40,7 +42,8 @@ def wynik_z_systemd(env):
 
 def zdarzenie(krok, wynik, opis="", teraz=None):
     teraz = teraz or dt.datetime.now().astimezone()
-    noc = (teraz - NOC_PRZESUNIECIE).date().isoformat()
+    przesuniecie = NOC_PRZESUNIECIE_POZA_DOMEM if krok == "poza-domem" else NOC_PRZESUNIECIE
+    noc = (teraz - przesuniecie).date().isoformat()
     ts = teraz.isoformat(timespec="seconds")
     e = {"v": 1, "id": "%s:%s:%s" % (ts, krok, wynik), "ts": ts, "noc": noc,
          "krok": krok, "wynik": wynik}

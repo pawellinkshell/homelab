@@ -5,7 +5,7 @@ service: nightly-backup
 domain: data-continuity
 code_refs: [.ai/cezar/services/nightly-backup/events.yaml, .ai/cezar/services/nightly-backup/invariants.yaml, .ai/cezar/services/nightly-backup/agent.yaml]
 docs: [deploy/nightly-backup/README.md, docs/asus-pve-pbs.md, docs/kopia-poza-domem.md]
-generated: {by: claude-code/homelab, at: 2026-11-24T11:13:01Z}
+generated: {by: claude-code/homelab, at: 2026-12-11T12:45:00Z}
 stale_after: "2027-02-18"
 ---
 # Noc kopii (service card)
@@ -20,7 +20,7 @@ Context „Kopie zapasowe” (`backup`) of domain data-continuity. Host stack on
 - `invariants.yaml` has no compose checks (host stack); its `documented` list names what enforces each night rule.
 
 ## Do
-1. Read card [backup](../../../okf/backup.md) before a change in `deploy/nightly-backup/`; deploy only outside 01:55–05:00.
+1. Read card [backup](../../../okf/backup.md) before a change in `deploy/nightly-backup/`; deploy only outside 01:00–05:00.
 2. A new step: call `kopia-zdarzenie <krok>` in its unit, add the step to `zdarzenie.NIGHT_STEPS` and to `events.yaml`.
 
 ## Don't
@@ -31,7 +31,7 @@ Context „Kopie zapasowe” (`backup`) of domain data-continuity. Host stack on
 - `python3 deploy/nightly-backup/test_nightly_backup.py`; `scripts/agent/zdarzenie noc YYYY-MM-DD`.
 
 ## Glossary
-- noc: one nightly run; `noc` field = local date of (time − 1 h 45 min).
+- noc: one nightly run; `noc` field = local date of (time − 45 min; `poza-domem`: − 1 h 45 min).
 - krok: one step of the night; wynik start, ok, przerwane (timeout) or blad.
 - zrzuty: database dumps in `/mnt/crucial/zrzuty`, state `zrzuty-stan/stan.json`.
 - poza domem: the offsite restic copy to Google Drive at 05:00.

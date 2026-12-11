@@ -53,11 +53,11 @@ WoL został przetestowany i uruchomił laptop także przy zamkniętej klapie. AS
 
 Od 24.11.2026 zasilacz ASUS-a i dysk WD12 są na listwie przeciwprzepięciowej Brennenstuhl, a listwa jest wpięta w gniazdko Aqara Power Plug H2 **„ASUS Backup Power Plug RGB”** (przedpokój, encja `switch.aqara_power_plug_h2_eu_2`). Wyłączone gniazdko = brak prądu dla ASUS-a i WD12, więc WoL nic nie da.
 
-Dlatego każde wybudzenie (nocne 01:55 i przycisk **Włącz**) idzie w tej kolejności:
+Dlatego każde wybudzenie (nocne 01:00 i przycisk **Włącz**) idzie w tej kolejności:
 
 1. `wake-pbs-for-backup` wywołuje webhook Home Assistanta, który umie tylko jedno: włączyć to gniazdko. Lenovo nie ma tokenu HA.
 2. Czeka 20 s, aż zasilacz i karta sieciowa ASUS-a dostaną prąd.
-3. Wysyła WoL; przy każdym ponowieniu WoL (co 30 s) znów włącza gniazdko.
+3. Wysyła WoL; przy każdym ponowieniu WoL (co 30 s) znów włącza gniazdko. Nocne wybudzenie (start 01:00) powtarza to do 02:00, bo droga przez Matter do gniazdka bywa dłuższa niż 30 min ([HOM-1470](https://linear.app/pawel-linkshell-homelab/issue/HOM-1470)); przycisk **Włącz** próbuje 15 min.
 
 Druga warstwa: ta sama automatyka w HA włącza gniazdko o 01:45 sama z siebie, nawet gdy Lenovo milczy. Brak pliku webhooka albo błąd HA nie blokuje kopii: skrypt zapisuje ostrzeżenie i wysyła WoL (gniazdko zwykle i tak jest włączone).
 
@@ -85,9 +85,9 @@ Nie wyłączaj gniazdka, gdy ASUS działa (WD12 na tej samej listwie, ryzyko usz
 
 ### Gdy ASUS nie wstaje { #asus-nie-wstaje }
 
-Objaw: `ssh pve-op logs pve wake-pbs-for-backup.service` kończy się błędem „PBS … nie odpowiedział w ciągu 15 minut”. Linia „HA przyjął włączenie gniazdka” **nie dowodzi**, że gniazdko jest włączone: Home Assistant odpowiada tak na każdy identyfikator webhooka.
+Objaw: `ssh pve-op logs pve wake-pbs-for-backup.service` kończy się błędem „PBS … nie odpowiedział w ciągu … minut”. Linia „HA przyjął włączenie gniazdka” **nie dowodzi**, że gniazdko jest włączone: Home Assistant odpowiada tak na każdy identyfikator webhooka.
 
-Sprawdzenie na miejscu, poza 01:55–05:00. **Nigdy nie wyłączaj gniazdka ani listwy, gdy ASUS działa.**
+Sprawdzenie na miejscu, poza 01:00–05:00. **Nigdy nie wyłączaj gniazdka ani listwy, gdy ASUS działa.**
 
 1. [Historia gniazdka w Home Assistant](http://192.168.51.11/history?entity_id=switch.aqara_power_plug_h2_eu_2): włączone, wyłączone czy niedostępne i od kiedy.
 2. Przy ASUS-ie: listwa i lampka zasilacza, kabel sieciowy i diody portu, zasilanie i kabel USB dysku WD12, to, co widać na ekranie.
@@ -102,7 +102,7 @@ Cel: zasilacz ASUS-a nie wisi pod prądem ok. 19 h na dobę (bateria stoi wtedy 
 
 1. Po poleceniu wyłączenia Lenovo uruchamia `listwa-asus-wylacz.service` (`deploy/nightly-backup/listwa-asus-wylacz`).
 2. Skrypt czeka, aż ASUS milczy (brak pingu, brak portów 8007 i 22) przez 90 s, potem jeszcze 2 min, aż dysk WD12 się zatrzyma. Gdy ASUS znów odpowie, liczy od nowa; po 6 h się poddaje i listwa zostaje włączona.
-3. Nigdy nie wyłącza w oknie 01:40–05:00 (czeka do 05:00) ani w trakcie budzenia (`wake-pbs-for-backup.service` lub przycisk **Włącz** w toku).
+3. Nigdy nie wyłącza w oknie 00:45–05:00 (czeka do 05:00) ani w trakcie budzenia (`wake-pbs-for-backup.service` lub przycisk **Włącz** w toku).
 4. Tuż przed wyłączeniem sprawdza ciszę jeszcze raz i wywołuje drugi webhook HA, który umie tylko wyłączyć to gniazdko.
 
 Automatykę wyłączającą zapisuje ta sama operacja bramki `bramka/listwa_asus` (identyfikator `hom020_asus_listwa_wylacz`, webhook `asus-listwa-wylacz-hom20-lenovo-po-wylaczeniu`, tylko z sieci domowej). HA sam odrzuca ją w oknie 01:40–05:00 (warunek czasu), więc nawet przypadkowe wywołanie nie przerwie nocnej kopii. Opcjonalny plik `/etc/asus-listwa/webhook-wylacz` na Lenovo podmienia identyfikator. Następnej nocy listwę włącza automatyka o 01:45 i skrypt budzenia (wyżej).
@@ -204,7 +204,7 @@ N550JK z BIOS-em `N550JK.210` nie udostępnił w sprawdzonych interfejsach `/sys
 **Plan:** sterować zasilaczem ASUS-a gniazdkiem Aqara, żeby bateria nie wisiała stale na 100% (Lenovo ma limit 60%). Projekt i automatyka HA: [ASUS: ograniczenie ładowania gniazdkiem Aqara](asus-ladowanie-gniazdko.md) ([HOM-20](https://linear.app/pawel-linkshell-homelab/issue/HOM-20)).
 
 !!! warning "Konflikt z WoL"
-    Sprawdzono, że ASUS **bez podłączonego zasilacza nie wybudza się z WoL**. Jeśli gniazdko Aqara odetnie zasilacz przed oknem kopii, nocny backup się nie uruchomi. Gniazdko musi włączać zasilacz przed timerem WoL (01:55) i wyłączać go dopiero po zakończeniu backupu i wyłączeniu hosta — albo w ogóle nie ingerować w zasilanie w nocy. Uwaga też na WD12 na tej samej listwie: odcięcie listwy w trakcie pracy PBS grozi uszkodzeniem datastore.
+    Sprawdzono, że ASUS **bez podłączonego zasilacza nie wybudza się z WoL**. Jeśli gniazdko Aqara odetnie zasilacz przed oknem kopii, nocny backup się nie uruchomi. Gniazdko musi włączać zasilacz przed timerem WoL (01:00) i wyłączać go dopiero po zakończeniu backupu i wyłączeniu hosta — albo w ogóle nie ingerować w zasilanie w nocy. Uwaga też na WD12 na tej samej listwie: odcięcie listwy w trakcie pracy PBS grozi uszkodzeniem datastore.
 
 ## Test odtworzenia (HOM-18)
 
