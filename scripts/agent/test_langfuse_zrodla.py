@@ -471,6 +471,8 @@ class Jev(unittest.TestCase):
         _, (first, _, _) = self.run_src(a + b, {})
         _, (second, _, _) = self.run_src(b, {}, od=len(a))
         self.assertEqual(first[1]["spanId"], second[0]["spanId"])
+        _, (replaced, _, _) = self.run_src(self.line(reason="po wymianie pliku"), {})
+        self.assertNotEqual(replaced[0]["spanId"], first[0]["spanId"])   # same offset 0, other line
 
     def test_ssh_failure_keeps_the_offset(self):
         state = {"jev": {"pliki": {self.PATH: 5}}}

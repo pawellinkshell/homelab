@@ -555,7 +555,9 @@ def src_jev(state, cutoff):
     for path, od, data in parts:
         pos = 0
         for raw in data.split(b"\n")[:-1]:
-            oid, pos = f"jev:{od + pos}", pos + len(raw) + 1    # byte offset: stable across reads
+            # offset + content: stable across reads, new ids when the reader restarts a replaced file
+            oid = f"jev:{od + pos}:{hashlib.sha256(raw).hexdigest()[:16]}"
+            pos += len(raw) + 1
             try:
                 d = json.loads(raw)
                 item = jev_item(oid, d) if isinstance(d, dict) and (ts_of(d.get("ts")) or cutoff) >= cutoff else None
