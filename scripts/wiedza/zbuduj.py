@@ -172,7 +172,7 @@ def _list(lines, i, out, where, card_ids):
 # --- Cards → data ----------------------------------------------------------------------
 
 def card_path(cid):
-    if cid.startswith(okf.SERVICE_PREFIX) or okf.tier_id(cid):  # tier cards: .ai/<root>/.../card.md (HOM-903)
+    if okf.tier_id(cid):  # tier cards: .ai/<root>/.../card.md (HOM-903)
         return okf.card_file(cid)
     return f"{okf.CARDS_DIR}/{cid}.md"
 

@@ -1,8 +1,0 @@
-# beets invariants (HOM-385). Checked by scripts/okf/service_facts.py against
-# .ai/modules/beets/kod/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
-service: beets
-invariants: []
-documented:
-  - id: nothing-deleted
-    rule: beets never deletes a music file; duplicates and archives move to muzyka-odlozone.
-    enforced_by: .ai/modules/beets/kod plugins (recordings.py, preclean.py) and their tests

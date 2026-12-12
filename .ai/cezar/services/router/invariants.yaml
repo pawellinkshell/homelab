@@ -1,8 +1,0 @@
-# router invariants (HOM-516). No docker-compose.yml, so nothing is machine-checked here;
-# `documented` names what enforces each rule today.
-service: router
-invariants: []
-documented:
-  - id: owner-only-router
-    rule: Only the owner changes the router.
-    enforced_by: no agent credentials exist; CLAUDE.md

@@ -287,7 +287,7 @@ function openDetail(n){
   <div class="kv" style="margin:8px 0">
    <span>Karta</span><span>${sz}</span>
    ${n.dom?`<span>Domena</span><span>${n.dom}</span>`:''}
-   ${n.kind==='svc'?`<span>Folder</span><span style="font-family:monospace;font-size:11px">.ai/cezar/services/${n.id}/</span><span>agent.yaml</span><span>${state.view==='dzis'?'jest, niepodłączony do Cezara':'podłączony: model, narzędzia, write_paths, never'}</span>`:''}
+   ${n.kind==='svc'?`<span>Folder</span><span style="font-family:monospace;font-size:11px">.ai/platform/services/${n.id}/agent/</span><span>agent.yaml</span><span>${state.view==='dzis'?'jest, niepodłączony do Cezara':'podłączony: model, narzędzia, write_paths, never'}</span>`:''}
    ${n.kind==='missing'?`<span>Do zrobienia</span><span>folder, agent.yaml, karta, memory.md</span>`:''}
   </div>
   <textarea id="ctext" placeholder="Uwaga do tego węzła…">${comments[n.id]||''}</textarea>

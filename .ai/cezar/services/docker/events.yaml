@@ -1,7 +1,0 @@
-# docker events (HOM-516): what the host emits and consumes, with today's carrier.
-service: docker
-emits: []
-consumes:
-  - name: deployments.change.deployed
-    carrier: pve-op log /var/log/pve-op.jsonl
-    producer: pve-op

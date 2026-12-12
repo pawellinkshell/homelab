@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Generate and check .ai/okf/index.md from the front matter of the cards of every root (HOM-1113).
 
-Cards come from check_okf.load_cards(): .ai/okf/*.md, the service folders .ai/cezar/services/<s>/,
-and the roots .ai/infra, .ai/platform, .ai/domains, .ai/modules. Memory cards (decisions/,
+Cards come from check_okf.load_cards(): .ai/okf/*.md and the roots .ai/infra, .ai/platform, .ai/domains, .ai/modules. Memory cards (decisions/,
 policies/) stay in their own folder index. A card's section is its `domain`, else its `parent`
 when that is a known domain (module cards), else the `domain` of the agent.yaml beside a platform agent card, else its parent card's section;
 anything else fails.
@@ -60,7 +59,7 @@ def headings(root):
 
 
 def label(cid, fm):
-    name = cid.rsplit("/", 1)[-1] if okf.tier_id(cid) or cid.startswith(okf.SERVICE_PREFIX) else cid
+    name = cid.rsplit("/", 1)[-1] if okf.tier_id(cid) else cid
     if cid.endswith("/agent"):  # platform/services/<s>/agent is the card of <s>
         name = cid.split("/")[-2]
     return f"{name} (moved)" if fm.get("status") == "deprecated" else name

@@ -1,5 +1,5 @@
 # Invariants of module firefly (HOM-867 T4.2a), kinds as in Service folders (.ai/okf-format.md).
-# Checked rules copied from .ai/cezar/services/firefly/invariants.yaml and extended;
+# Checked rules copied from the old service folder's invariants.yaml (removed in HOM-1457) and extended;
 # service_facts.py checks the rules of this file against .ai/modules/firefly/kod/docker-compose.yml
 # (HOM-992). scripts/agent/kontekst puts the rules of this file into the prompt (HOM-928). Process
 # rules of the ledger alone (bank dedup, NBP rate) moved here from

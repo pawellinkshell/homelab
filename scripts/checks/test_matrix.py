@@ -125,7 +125,7 @@ class TestSelection(unittest.TestCase):
     def test_service_folders(self):
         self.assertIn("service-facts", oracles(["foo.txt"]))  # HOM-380: always
         self.assertNotIn("service-folder-tests", oracles(["docs/foo.md"]))
-        self.assertIn("service-folder-tests", oracles([".ai/cezar/services/paperless/card.md"]))
+        self.assertIn("service-folder-tests", oracles([".ai/platform/services/pbs/agent/card.md"]))
         self.assertIn("service-folder-tests", oracles(["scripts/okf/service_facts.py"]))
 
     def test_poczta_by_shared_files(self):

@@ -1,6 +1,6 @@
 # Events of module wymiana (HOM-867 T6.15). None: shares and uploads stay inside this
 # FileBrowser instance, so no other side reads a carrier. Copied from
-# .ai/cezar/services/wymiana/events.yaml (stays until T7); its only entry, the deploy after a
+# the old service folder's events.yaml (removed in HOM-1457); its only entry, the deploy after a
 # merge (integration.pr.merged), is a flow candidate in the domain wiring
 # (.ai/domains/personal-data/wiring.yaml), not listed here.
 service: wymiana

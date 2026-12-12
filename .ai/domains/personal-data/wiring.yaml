@@ -4,9 +4,8 @@
 # `consumer_services`); a name moves to `producer`/`consumers` when its module card exists (T6.x). A side outside the
 # homelab (the owner, a vendor) is `producer_external`/`consumer_external`. `flow_candidates`
 # lists flows that cross into another domain: candidates for platform/flows/ (T7), recorded
-# here and not wired. Copied from .ai/cezar/services/{immich,jellyfin,navidrome,beets,zdrowie,
-# filebrowser}/events.yaml, .ai/cezar/domains/personal-data.yaml and docs/event-storming.md,
-# which stay until T7.
+# here and not wired. Copied from .ai/cezar/domains/personal-data.yaml and
+# docs/event-storming.md, which stay until T7, and from the old service folders' events.yaml (removed in HOM-1457).
 domain: personal-data
 events:
   - name: media.film.uploaded
@@ -56,7 +55,7 @@ policies:
     when: media.track.uploaded
     then: media.track.imported
     how: beets inbox-loop.sh checks the inbox every hour, tags and moves the files into the library; Navidrome sees them on its scan
-    source: .ai/cezar/services/{beets,navidrome}/events.yaml
+    source: .ai/modules/{beets,navidrome}/agent/events.yaml
 flow_candidates:
   - name: scan.uploaded
     from: personal-data (filebrowser)

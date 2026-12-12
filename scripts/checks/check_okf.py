@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Check the OKF knowledge cards in .ai/okf/ (OKF v0.3, HOM-450) and the Cezar
-service folders .ai/cezar/services/<service>/ (HOM-380; card id services/<service>).
+"""Check the OKF knowledge cards in .ai/okf/ (OKF v0.3, HOM-450) and the narrow agent
+folders (HOM-380, HOM-1457): .ai/platform/services/<s>/agent/ and .ai/modules/<s>/ with agent/.
 The bundle root is .ai/ (root index.md with okf_version "0.3").
 
 Errors:
 - a card without frontmatter (YAML mapping) or without a required key (type,
-  description, code_refs, docs, generated with by and at, stale_after), or over 60 lines (a service folder: card.md + generated.md over 14 KiB),
+  description, code_refs, docs, generated with by and at, stale_after), or over 60 lines (an agent: card.md + generated.md over 14 KiB),
 - stale_after not in the date form "YYYY-MM-DD" (HOM-508, okf validate warns on a date-time);
 - the v0.2 key `updated` (replaced by generated.at) or `moved_to` (replaced by
   status: deprecated + superseded_by),
@@ -18,7 +18,7 @@ Errors:
   (scripts/okf/refs.py, HOM-892); the bundle includes .ai/{infra,platform,domains,modules},
 - tiers (HOM-871): cards .ai/{infra,platform}/**/card.md, .ai/{domains,modules}/<x>/card.md (id
   <root>/<path>, listed in the okf index by its path, no `domain`); a file under .ai/modules/<A>/ naming another
-  module (okf:modules/<B>, .ai/modules/<B>/, .ai/cezar/services/<B>/, a relative link there), a
+  module (okf:modules/<B>, .ai/modules/<B>/, a relative link there), a
   module agent/events.yaml with consumers/producer, a module card without parent, a parent
   without .ai/domains/<d>/card.md, a domain card without .ai/cezar/domains/<d>.yaml, a domain
   wiring.yaml naming a module that is not its child; root cards .ai/{infra,platform}/card.md (id
@@ -33,13 +33,10 @@ Errors:
 - a card past stale_after that the change touches (the card or its code_refs).
 - a card changed vs the merge base and present there whose generated.at is not strictly
   newer (HOM-732); a change of only `verified`, a new card and Renovate pass.
-- a service folder without its five files (card.md, generated.md, invariants.yaml,
-  events.yaml, agent.yaml), a YAML file that does not parse or whose `service:` is not
-  the folder name, an agent.yaml without `kind:` service, host or gate (HOM-512), a card whose `domain` has no .ai/cezar/domains/<domain>.yaml listing
-  the service, or a domain file listing a service without a folder.
-- agent drift (HOM-928): a change that edits .ai/cezar/services/<m>/agent.yaml while
-  .ai/modules/<m>/agent/agent.yaml (which wins) differs from it in a contract key; without
-  such an edit the drift is only a warning.
+- a narrow agent (a platform agent folder, a module with agent/agent.yaml) without card.md,
+  agent.yaml, events.yaml or invariants.yaml, a YAML file there that does not parse or whose
+  `service:` is not the folder name, an agent.yaml without `kind:` service, host or gate
+  (HOM-512), or a domain file listing a service with no agent folder (HOM-1457).
 - agent memory (HOM-452): a card in .ai/okf/decisions/ or .ai/okf/policies/ (id
   decisions/<x>, policies/<x>) whose type is not Decision/Policy, without description,
   generated or sources (list of {id, resource}; OKF v0.3 resolution, HOM-508: a path resolves
@@ -75,13 +72,11 @@ import claims as claims_mod  # noqa: E402
 import refs as ref_mod  # noqa: E402
 
 CARDS_DIR = ".ai/okf"
-SERVICES_DIR = ".ai/cezar/services"
 DOMAINS_DIR = ".ai/cezar/domains"
-SERVICE_FILES = ("card.md", "generated.md", "invariants.yaml", "events.yaml", "agent.yaml")
+AGENT_YAML = ("agent.yaml", "events.yaml", "invariants.yaml")
 # HOM-512: one folder schema for every narrow agent, told apart by kind
 # (decisions/agent-per-responsibility).
 AGENT_KINDS = ("service", "host", "gate")
-SERVICE_PREFIX = "services/"
 BUNDLE = ".ai"
 OKF_VERSION = "0.3"
 DEPRECATED_REQUIRED = ("type", "description", "superseded_by", "generated")
@@ -99,7 +94,7 @@ CROSS_CUTTING = "cross-cutting"
 SECTION = re.compile(r"^## .*\(`([a-z0-9-]+)`\)\s*$|^## (Cross-cutting)\s*$")
 MAX_LINES = 60
 # Byte budget of one agent (HOM-517, decision agent-per-responsibility): card.md + generated.md of a
-# service folder. Over it the agent owns too much: split it or move a narrow part to its own OKF card.
+# narrow agent. Over it the agent owns too much: split it or move a narrow part to its own OKF card.
 # 14 KiB = above the largest agents after the split (bramka ~12.8 KB), below the old outliers.
 AGENT_MAX_BYTES = 14 * 1024
 AGENT_BUDGET_FILES = ("card.md", "generated.md")
@@ -111,8 +106,7 @@ MEMORY_REQUIRED = ("type", "description", "generated", "sources")
 # HOM-1013: the same two sub-bundles under .ai/platform/ (T3b), flat like the .ai/okf ones.
 PLATFORM_MEMORY = "platform"
 # Modular monolith tiers (HOM-867, T1b HOM-871): a module names events, not modules (Invariant 1).
-NAMES_MODULE = re.compile(r"okf:modules/([A-Za-z0-9_-]+)|\.ai/modules/([A-Za-z0-9_-]+)/"
-                          r"|\.ai/cezar/services/([A-Za-z0-9_-]+)/")
+NAMES_MODULE = re.compile(r"okf:modules/([A-Za-z0-9_-]+)|\.ai/modules/([A-Za-z0-9_-]+)/")
 WIRING_KEYS = ("consumers", "producer")
 
 
@@ -177,9 +171,7 @@ def matches(path, pattern):
 
 
 def card_file(cid):
-    """Repo path of a card id: <id> in .ai/okf, services/<s> in the service folders."""
-    if cid.startswith(SERVICE_PREFIX):
-        return f"{SERVICES_DIR}/{cid[len(SERVICE_PREFIX):]}/card.md"
+    """Repo path of a card id: <id> in .ai/okf, a tier card in its folder."""
     if memory_dir(cid) and tier_id(cid):  # platform/{decisions,policies}/<x> is a flat file (HOM-1013)
         return f"{BUNDLE}/{cid}.md"
     if tier_id(cid):
@@ -210,14 +202,21 @@ def card_id(path):
     if (path.startswith(CARDS_DIR + "/") and path.endswith(".md") and len(parts) == 4
             and parts[2] in MEMORY_DIRS and parts[3] not in RESERVED):
         return f"{parts[2]}/{parts[3][:-3]}"
-    if path.startswith(SERVICES_DIR + "/") and len(parts) == 5 and parts[4] == "card.md":
-        return SERVICE_PREFIX + parts[3]
     return None
 
 
-def service_names(root=ROOT):
-    d = os.path.join(root, SERVICES_DIR)
-    return sorted(n for n in os.listdir(d) if os.path.isdir(os.path.join(d, n))) if os.path.isdir(d) else []
+def agent_homes(root=ROOT):
+    """{service: (knowledge dir, agent dir)} of every narrow agent: .ai/platform/services/<s>/agent/
+    (both) and .ai/modules/<s>/ with agent/agent.yaml (HOM-1457)."""
+    out = {}
+    for y in sorted(glob.glob(os.path.join(root, BUNDLE, "modules", "*", "agent", "agent.yaml"))):
+        m = os.path.basename(os.path.dirname(os.path.dirname(y)))
+        out[m] = (f"{BUNDLE}/modules/{m}", f"{BUNDLE}/modules/{m}/agent")
+    for d in sorted(glob.glob(os.path.join(root, BUNDLE, "platform", "services", "*", "agent"))):
+        if os.path.isdir(d):
+            s = os.path.basename(os.path.dirname(d))
+            out[s] = (f"{BUNDLE}/platform/services/{s}/agent",) * 2
+    return out
 
 
 def _read_card(path):
@@ -240,10 +239,6 @@ def load_cards(root=ROOT):
         for name in sorted(os.listdir(sd)) if os.path.isdir(sd) else []:
             if name.endswith(".md") and name not in RESERVED:
                 cards[f"{sub}/{name[:-3]}"] = _read_card(os.path.join(sd, name))
-    for s in service_names(root):
-        path = os.path.join(root, card_file(SERVICE_PREFIX + s))
-        if os.path.exists(path):
-            cards[SERVICE_PREFIX + s] = _read_card(path)
     for rel in tier_files(root):
         cid = card_id(rel)
         if cid in cards:  # .ai/okf/infra.md vs .ai/infra/card.md (HOM-904)
@@ -274,7 +269,6 @@ def index_links(root=ROOT):
     with open(path, encoding="utf-8") as f:
         text = f.read()
     links = re.findall(r"\]\(([^)/]+)\.md\)", text)
-    links += [SERVICE_PREFIX + s for s in re.findall(r"\]\(\.\./cezar/services/([^)/]+)/card\.md\)", text)]
     links += re.findall(rf"\]\(\.\./((?:{'|'.join(ref_mod.ROOTS)})(?:/[^)]+)?)/card\.md\)", text)  # tier cards
     # a memory card is listed in its own folder's index.md, in .ai/okf/ or .ai/platform/ (HOM-1013)
     for base, prefix in ((CARDS_DIR, ""), (f"{BUNDLE}/{PLATFORM_MEMORY}", PLATFORM_MEMORY + "/")):
@@ -287,8 +281,10 @@ def index_links(root=ROOT):
 
 
 def validate_services(root=ROOT):
-    """Errors for the service folders and domain files (HOM-380)."""
-    errors, domains = [], {}
+    """Errors for the narrow agent folders and the domain files (HOM-380, HOM-1457). The domain in
+    agent.yaml follows the new domain model and may differ from the Cezar domain file: not compared."""
+    errors = []
+    homes = agent_homes(root)
     ddir = os.path.join(root, DOMAINS_DIR)
     for name in sorted(os.listdir(ddir)) if os.path.isdir(ddir) else []:
         if not name.endswith(".yaml"):
@@ -302,41 +298,32 @@ def validate_services(root=ROOT):
         if not isinstance(data, dict) or data.get("domain") != name[:-5]:
             errors.append(f"{where}: needs top-level 'domain: {name[:-5]}'")
             continue
-        listed = data.get("services") or []
-        domains[name[:-5]] = listed
-        for s in listed:
-            if not os.path.isdir(os.path.join(root, SERVICES_DIR, str(s))):
-                errors.append(f"{where}: service {s} has no folder {SERVICES_DIR}/{s}/")
-    for s in service_names(root):
-        base = f"{SERVICES_DIR}/{s}"
-        for fname in SERVICE_FILES:
-            path = os.path.join(root, base, fname)
+        for s in data.get("services") or []:
+            if str(s) not in homes:
+                errors.append(f"{where}: service {s} has no agent folder "
+                              f"({BUNDLE}/platform/services/{s}/agent/ or {BUNDLE}/modules/{s}/agent/)")
+    for s, (know, agent) in sorted(homes.items()):
+        if not os.path.exists(os.path.join(root, know, "card.md")):
+            errors.append(f"{know}/card.md missing (the knowledge card of agent {s})")
+        for fname in AGENT_YAML:
+            rel = f"{agent}/{fname}"
+            path = os.path.join(root, rel)
             if not os.path.exists(path):
-                errors.append(f"{base}/{fname} missing (a service folder has {', '.join(SERVICE_FILES)})")
-            elif fname.endswith(".yaml"):
-                try:
-                    data = miniyaml.load(path) or {}
-                except ValueError as e:
-                    errors.append(f"{base}/{fname}: does not parse: {e}")
-                    continue
-                if not isinstance(data, dict) or data.get("service") != s:
-                    errors.append(f"{base}/{fname}: needs top-level 'service: {s}'")
-                elif fname == "agent.yaml" and data.get("kind") not in AGENT_KINDS:
-                    errors.append(f"{base}/agent.yaml: needs top-level 'kind:' one of {', '.join(AGENT_KINDS)}")
-        cpath = os.path.join(root, base, "card.md")
-        if os.path.exists(cpath):
-            fm = _read_card(cpath)[0] or {}
-            if fm.get("service") != s:
-                errors.append(f"{base}/card.md: frontmatter needs 'service: {s}'")
-            dom = fm.get("domain")
-            if not dom:
-                errors.append(f"{base}/card.md: frontmatter needs 'domain: <name>' ({DOMAINS_DIR}/<name>.yaml)")
-            elif s not in domains.get(dom, []):
-                errors.append(f"{base}/card.md: domain {dom} has no {DOMAINS_DIR}/{dom}.yaml listing {s}")
-        size = sum(os.path.getsize(os.path.join(root, base, f)) for f in AGENT_BUDGET_FILES
-                   if os.path.exists(os.path.join(root, base, f)))
+                errors.append(f"{rel} missing (an agent folder has {', '.join(AGENT_YAML)})")
+                continue
+            try:
+                data = miniyaml.load(path) or {}
+            except ValueError as e:
+                errors.append(f"{rel}: does not parse: {e}")
+                continue
+            if not isinstance(data, dict) or data.get("service") != s:
+                errors.append(f"{rel}: needs top-level 'service: {s}'")
+            elif fname == "agent.yaml" and data.get("kind") not in AGENT_KINDS:
+                errors.append(f"{rel}: needs top-level 'kind:' one of {', '.join(AGENT_KINDS)}")
+        size = sum(os.path.getsize(os.path.join(root, know, f)) for f in AGENT_BUDGET_FILES
+                   if os.path.exists(os.path.join(root, know, f)))
         if size > AGENT_MAX_BYTES:
-            errors.append(f"{base}: card.md + generated.md = {size} bytes, limit {AGENT_MAX_BYTES}: "
+            errors.append(f"{know}: card.md + generated.md = {size} bytes, limit {AGENT_MAX_BYTES}: "
                           "the agent owns too much, split it or move a narrow part to its own OKF card")
     return errors
 
@@ -545,7 +532,6 @@ def validate_bundle(tracked, root=ROOT):
         sd = os.path.join(root, CARDS_DIR, sub)
         if os.path.isdir(sd):
             files += [f"{CARDS_DIR}/{sub}/{n}" for n in sorted(os.listdir(sd)) if n.endswith(".md")]
-    files += [card_file(SERVICE_PREFIX + s) for s in service_names(root)]
     files += [f"{BUNDLE}/index.md"]
     files += [p for p in tier_files(root) if p.endswith(".md")]  # modular monolith roots (HOM-867, HOM-892)
     for path in files:
@@ -634,8 +620,7 @@ def _pairs(data):
 
 
 def _named_modules(path, text):
-    """{module: how it is named} for okf:modules/<m>, .ai/modules/<m>/, .ai/cezar/services/<m>/
-    in the text, and relative links that resolve below one of those folders."""
+    """{module: how it is named} for okf:modules/<m>, .ai/modules/<m>/ in the text, and relative links that resolve below one of those folders."""
     named = {}
     for m in NAMES_MODULE.finditer(text):
         named.setdefault(next(g for g in m.groups() if g), m.group(0))
@@ -645,8 +630,6 @@ def _named_modules(path, text):
         q = resolve(path, target).split("/")
         if len(q) > 3 and q[:2] == [BUNDLE, "modules"]:
             named.setdefault(q[2], target)
-        elif len(q) > 4 and q[:3] == [BUNDLE, "cezar", "services"]:
-            named.setdefault(q[3], target)
     return named
 
 
@@ -656,37 +639,6 @@ def _load_yaml(root, path, errors):
     except ValueError as e:
         errors.append(f"{path}: does not parse: {e}")
         return None
-
-
-# HOM-928: keys of the agent contract compared between a module's agent/agent.yaml and an old
-# .ai/cezar/services/<m>/agent.yaml (`context` and comments differ by design: not compared).
-AGENT_CONTRACT_KEYS = ("kind", "domain", "model", "effort", "workflows", "mcp", "tools", "write_paths", "never")
-
-
-def agent_drift(changed, root=ROOT):
-    """(errors, warnings) for module agents that still have an old service folder agent.yaml with a
-    different contract. The module file wins (.ai/okf-format.md „Local extensions”), so a change
-    that edits the shadowed old file fails; otherwise the drift is a warning."""
-    errors, warnings = [], []
-    for new in sorted(glob.glob(os.path.join(root, BUNDLE, "modules", "*", "agent", "agent.yaml"))):
-        m = os.path.basename(os.path.dirname(os.path.dirname(new)))
-        old = f"{SERVICES_DIR}/{m}/agent.yaml"
-        if not os.path.isfile(os.path.join(root, old)):
-            continue
-        try:
-            a, b = miniyaml.load(new) or {}, miniyaml.load(os.path.join(root, old)) or {}
-        except ValueError:
-            continue  # the parse error is reported elsewhere
-        keys = [k for k in AGENT_CONTRACT_KEYS if a.get(k) != b.get(k)]
-        if not keys:
-            continue
-        msg = (f"{old} differs from {BUNDLE}/modules/{m}/agent/agent.yaml in {', '.join(keys)}: "
-               "the module file wins, the old one is ignored")
-        if old in changed:
-            errors.append(msg + " (edit the module file, or make both equal)")
-        else:
-            warnings.append(msg)
-    return errors, warnings
 
 
 def validate_tiers(root=ROOT):
@@ -981,9 +933,8 @@ def main():
     d_err += date_bump(changed, cards, lambda p: git_text(mb, p), file_text)
     s_err, warnings = staleness(cards, touched, dt.datetime.now(dt.timezone.utc))
     c_err, c_warn = claim_check(cards, changed, repo=claims_mod.repo_url())
-    a_err, a_warn = agent_drift(changed)
-    errors += d_err + s_err + c_err + a_err
-    warnings += c_warn + a_warn
+    errors += d_err + s_err + c_err
+    warnings += c_warn
     warnings += orphans(cards)
     warnings += scorecard()
     for w in warnings:
@@ -992,7 +943,7 @@ def main():
         print("FAIL " + e)
     if errors:
         return 1
-    print(f"OK   {len(cards)} OKF cards valid ({len(service_names())} service folders); "
+    print(f"OK   {len(cards)} OKF cards valid ({len(agent_homes())} agents); "
           f"{len(touched)} touched by this change; trust tiers "
           + ", ".join(f"{k} {v}" for k, v in trust_tiers(cards).items()))
     return 0

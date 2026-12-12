@@ -5,9 +5,8 @@
 # card exists (T6.x). `consumer_services` may
 # also name a platform service (homepage, vzdump-check) or the agent ledger (agent-ledger).
 # `flow_candidates` lists flows that cross into another domain: candidates for platform/flows/
-# (T7), recorded here and not wired. Copied from .ai/cezar/services/{nightly-backup,pbs}/
-# events.yaml, .ai/cezar/domains/data-continuity.yaml and docs/event-storming.md, which stay
-# until T7. Hosts, jobs and times: .ai/okf/backup.md and the tier 0 cards named in card.md.
+# (T7), recorded here and not wired. Copied from .ai/cezar/domains/data-continuity.yaml and
+# docs/event-storming.md, which stay until T7, and from the old service folders' events.yaml (removed in HOM-1457). Hosts, jobs and times: .ai/okf/backup.md and the tier 0 cards named in card.md.
 domain: data-continuity
 events:
   - name: backup.step.started

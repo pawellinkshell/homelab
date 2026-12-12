@@ -1,8 +1,0 @@
-# adguard invariants (HOM-516). No docker-compose.yml, so nothing is machine-checked here;
-# `documented` names what enforces each rule today.
-service: adguard
-invariants: []
-documented:
-  - id: no-adguard-aliases
-    rule: Names in the home domain come from router reservations, never AdGuard rewrites.
-    enforced_by: CLAUDE.md IP rules (HOM-30)

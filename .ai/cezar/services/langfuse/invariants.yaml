@@ -1,9 +1,0 @@
-# Langfuse invariants (HOM-1053). Checked by scripts/okf/service_facts.py against
-# .ai/modules/langfuse/kod/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
-service: langfuse
-invariants:
-  - id: lan-only-on-ct110
-    why: Langfuse holds agent conversations; it is published only on the CT 110 LAN address, never outside the house.
-    check:
-      kind: ports_bound_to
-      ip: 192.168.51.27

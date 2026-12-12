@@ -5,7 +5,7 @@ description: New event types are named <context>.<noun>.<past verb> in English; 
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-12-05T10:16:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-11T11:49:56Z}
 sources:
   - {id: event-storming, resource: "https://github.com/pawellinkshell/homelab/blob/main/docs/event-storming.md"}
   - {id: HOM-442, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-442"}
@@ -18,7 +18,7 @@ Decided 2026-11-20 by the owner (event storming).
 Three conventions coexisted: `TASK_READY`, Polish night steps, and the Paperless pilot's `paperless.document.consumed`.
 
 ## Decision
-Every new event type is `<context>.<noun>.<past verb>` in English, as in `.ai/cezar/services/paperless/events.yaml`. The context is a key of the domain file (`mail`, `finance`, `backup`, `deployments`, `host-access`, `voice`). Old ledger types keep working and get a mapping (HOM-442); never rename them in place.
+Every new event type is `<context>.<noun>.<past verb>` in English, as in `.ai/modules/paperless/agent/events.yaml`. The context is a key of the domain file (`mail`, `finance`, `backup`, `deployments`, `host-access`, `voice`). Old ledger types keep working and get a mapping (HOM-442); never rename them in place.
 
 ## Consequences
 - `events.yaml` files use the new names; `status: proposed` marks events no code writes yet.

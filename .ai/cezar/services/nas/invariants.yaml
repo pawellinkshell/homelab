@@ -1,8 +1,0 @@
-# nas invariants (HOM-516). No docker-compose.yml, so nothing is machine-checked here;
-# `documented` names what enforces each rule today.
-service: nas
-invariants: []
-documented:
-  - id: no-guest
-    rule: No guest access; 445 only from the LAN.
-    enforced_by: deploy/nas/ct smb.conf, test_nas.py

@@ -1,6 +1,6 @@
 # Events of module immich-power-tools (HOM-867 T6.5). Names only (Invariant 1, D3): who produces
 # each event is in the parent domain's wiring.yaml (.ai/domains/personal-data/wiring.yaml).
-# Copied from .ai/cezar/services/immich-power-tools/events.yaml (stays until T7), which lists only
+# Copied from the old service folder's events.yaml (removed in HOM-1457), which lists only
 # the deploy after a merge (integration.pr.merged): a flow candidate in the domain wiring, not
 # listed here. Power Tools emits nothing we read; what it changes lands in the Immich library.
 service: immich-power-tools

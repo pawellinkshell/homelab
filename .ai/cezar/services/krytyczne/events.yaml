@@ -1,9 +1,0 @@
-# CT 109 krytyczne events (HOM-385): what the service emits and consumes, with the carrier that
-# exists today (file, folder, API). Names <context>.<noun>.<past verb>. `status: proposed` =
-# no code writes a carrier yet.
-service: krytyczne
-emits: []
-consumes:
-  - name: integration.pr.merged
-    carrier: origin/main; the owner runs utworz-ct.sh once over lane 3
-    producer: agent-factory

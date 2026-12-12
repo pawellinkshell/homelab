@@ -4,7 +4,7 @@ description: Engine part cezar - the old agent task runner in CT 104, being reti
 domain: agent-factory
 code_refs: []
 docs: [deploy/orca/README.md, docs/tozsamosc-agentow.md]
-generated: {by: claude-code/homelab, at: 2026-12-09T19:33:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-11T11:49:56Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: cezar (retiring)
@@ -17,7 +17,7 @@ Part of [engine](../card.md). Host: [cezar](okf:infra/compute/cezar) (CT 104). B
 - `cezar-repo-sync` (5 min) pulls `main` and installs the Jev gate files, the managed Codex policy and the shared managed settings; so CT 104 follows `main` even while Cezar retires. [card cezar]
 - Identity: every run is OS account `dev`; target tokens per profile live in `.ai/cezar/tozsamosci.yaml`, plan in `docs/tozsamosc-agentow.md`. [card cezar]
 - CT 104 has no SSH keys to `pve`, ASUS or CT 101 and no Docker; reads go through `pve-diag` (read-only) or the agent gate. [card cezar]
-- `.ai/cezar/services/` and `.ai/cezar/domains/` are knowledge folders, not Cezar runtime; they stay until their content moves to the tier roots (HOM-867). [`.ai/okf-format.md` „Local extensions”]
+- `.ai/cezar/domains/` is a knowledge folder, not Cezar runtime; it stays until its content moves to the tier roots (HOM-867); the service folders moved there in HOM-1457. [`.ai/okf-format.md` „Local extensions”]
 
 ## Do
 - New workflows go to Orca, not Cezar. [card orca]

@@ -1,9 +1,0 @@
-# Jellyfin invariants (HOM-385). Checked by scripts/okf/service_facts.py against
-# .ai/modules/jellyfin/kod/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
-service: jellyfin
-invariants:
-  - id: lan-only-on-ct101
-    why: Jellyfin is published only on the CT 101 address; off home through its Tailscale sidecar.
-    check:
-      kind: ports_bound_to
-      ip: 192.168.51.12

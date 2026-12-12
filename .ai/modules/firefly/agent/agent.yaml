@@ -1,8 +1,8 @@
 # Agent contract of module firefly (HOM-867 T4.2a, D7). Copied from
-# .ai/cezar/services/firefly/agent.yaml and tidied: host lane is pve-op
+# the old service folder's agent.yaml (removed in HOM-1457) and tidied: host lane is pve-op
 # (.ai/modules/firefly/kod/manifest.json exists since HOM-417), the other stack's code is no write path,
 # context points at the module and domain files. scripts/agent/kontekst and the hooks macierz-akcji
-# and straznik-odczytu read this file; it wins over the old one (HOM-928), which stays until T7. Class B stack (pve-op [apps],
+# and straznik-odczytu read this file; the old one is removed (HOM-1457). Class B stack (pve-op [apps],
 # scripts/agent/klasy.json `stosy`); module cards are class A.
 service: firefly
 kind: service

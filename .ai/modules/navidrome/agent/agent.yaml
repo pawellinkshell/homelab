@@ -1,5 +1,5 @@
 # Agent contract of module navidrome (HOM-867 T6.11, HOM-994, D7). Copied from
-# .ai/cezar/services/navidrome/agent.yaml (stays until T7) and tidied: context points at the
+# the old service folder's agent.yaml (removed in HOM-1457) and tidied: context points at the
 # module and domain files. This file wins over the old one (HOM-928). Class B stack (pve-op
 # [apps], scripts/agent/klasy.json `stosy`); module cards are class A.
 service: navidrome

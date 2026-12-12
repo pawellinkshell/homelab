@@ -4,7 +4,7 @@ description: Media stack in CT 101 on `/mnt/crucial/media`.
 domain: personal-data
 code_refs: [.ai/modules/jellyfin/kod/**, .ai/modules/navidrome/kod/**, .ai/modules/beets/kod/**, .ai/modules/filebrowser/kod/**, .ai/modules/wymiana/kod/**, .ai/modules/ezviz-proxy/kod/**]
 docs: [.ai/modules/jellyfin/kod/README.md, .ai/modules/navidrome/kod/README.md, .ai/modules/beets/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T11:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-11T12:00:22Z}
 stale_after: "2027-02-11"
 ---
 # Media: Jellyfin (films), Navidrome (music), beets (tagging)
@@ -35,7 +35,7 @@ Domain (tier 1, HOM-867): [personal-data](okf:domains/personal-data).
 - beets' playlist plugin drops `.m3u8` lines of removed items: repoint playlists before `move_out`.
 - Do not mount the library read-write into Navidrome/Jellyfin.
 - Images built locally are not watched by WUD (`wud.watch=false`); Renovate covers the base image. This applies to both beets images (`beets`, `essentia`): updates = Renovate PRs (merge-guard merges) + the agent's manual `wdroz.py beets` (rebuilds the changed image; renowacja only comments on an agent merge; a Renovate update of beets gets a Linear issue `czeka-na-właściciela` with a „Dla właściciela” ask and a PR comment). essentia base image held to Python 3.14 (wheel only for 3.14, HOM-492).
-- Service folders (HOM-385): [jellyfin](../cezar/services/jellyfin/card.md), [navidrome](../cezar/services/navidrome/card.md), [beets](../cezar/services/beets/card.md), [filebrowser](../cezar/services/filebrowser/card.md), [wymiana](../cezar/services/wymiana/card.md) (Funnel file exchange, HOM-257) and [ezviz-proxy](../cezar/services/ezviz-proxy/card.md) (doorbell, domain home); per-service facts, rules and events live there, shared media facts stay here.
+- Service folders (HOM-385): [jellyfin](../modules/jellyfin/card.md), [navidrome](../modules/navidrome/card.md), [beets](../modules/beets/card.md), [filebrowser](../modules/filebrowser/card.md), [wymiana](../modules/wymiana/card.md) (Funnel file exchange, HOM-257) and [ezviz-proxy](../modules/ezviz-proxy/card.md) (doorbell, domain home); per-service facts, rules and events live there, shared media facts stay here.
 - Moved (HOM-867 T6.9): Jellyfin's contract, events, agent and deploy are in module [jellyfin](okf:modules/jellyfin).
 - Moved (HOM-867 T6.11): Navidrome's contract, events, agent and deploy are in module [navidrome](okf:modules/navidrome).
 - Moved (HOM-867 T6.12): beets' contract, events, agent and deploy are in module [beets](okf:modules/beets).

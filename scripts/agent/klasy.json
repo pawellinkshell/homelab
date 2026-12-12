@@ -72,7 +72,6 @@
     ["A", "/.ai/okf/*.md"],
     ["A", "/.ai/okf-format.md"],
     ["A", "/.ai/index.md"],
-    ["A", "/.ai/cezar/services/*/*"],
     ["A", "/.ai/cezar/domains/*.yaml"],
     ["A", "/.ai/infra/"],
     ["A", "/.ai/platform/"],

@@ -1,8 +1,0 @@
-# pbs invariants (HOM-516). No docker-compose.yml, so nothing is machine-checked here;
-# `documented` names what enforces each rule today.
-service: pbs
-invariants: []
-documented:
-  - id: window-only
-    rule: ASUS runs only in the nightly window; silence outside it is normal.
-    enforced_by: WoL and asus-poweroff in nightly-backup; CLAUDE.md

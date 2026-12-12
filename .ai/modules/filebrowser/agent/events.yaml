@@ -1,6 +1,6 @@
 # Events of module filebrowser (HOM-867 T6.14). Names only (Invariant 1, D3): who is on the other
 # side of each event is in the parent domain's wiring.yaml (.ai/domains/personal-data/wiring.yaml).
-# Copied from .ai/cezar/services/filebrowser/events.yaml (stays until T7) without the other side.
+# Copied from the old service folder's events.yaml (removed in HOM-1457) without the other side.
 # The deploy after a merge (integration.pr.merged) is a flow candidate in the domain wiring, not
 # listed here.
 service: filebrowser

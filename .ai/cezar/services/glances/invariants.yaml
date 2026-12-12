@@ -1,8 +1,0 @@
-# Glances invariants (HOM-385). Checked by scripts/okf/service_facts.py against
-# deploy/glances/docker-compose.yml (a host stack has none, so `invariants: []`); a failing rule fails run_checks.py. Kinds: okf-format.md.
-service: glances
-invariants: []
-documented:
-  - id: narrow-plugins
-    rule: Only REST API with plugins sensors, fs, network, cpu, mem, load, quicklook; Basic auth user glances.
-    enforced_by: ExecStart flags in deploy/glances/glances-api@.service; glances.conf stays manual

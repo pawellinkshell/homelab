@@ -4,12 +4,12 @@ description: Stack pytania: fake Ollama API for HA, Claude answers with a daily 
 domain: home
 code_refs: [.ai/modules/pytania/kod/serwer.py, .ai/modules/pytania/kod/docker-compose.yml, .ai/modules/glos/kod/przejecia.py]
 docs: [.ai/modules/pytania/kod/README.md, docs/asystent-glosowy.md]
-generated: {by: claude-code/homelab, at: 2026-12-11T13:20:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-12T10:36:33Z}
 stale_after: "2027-02-22"
 ---
 # Smart home: free questions (pytania)
 
-Part of [smart-home](smart-home.md) (hubs, HA, automation split). Home Assistant (the conversation agent side) is module [homeassistant](okf:modules/homeassistant). Voice stack and dictionary: [smart-home-voice](smart-home-voice.md). Service folder: [pytania](../cezar/services/pytania/card.md).
+Part of [smart-home](smart-home.md) (hubs, HA, automation split). Home Assistant (the conversation agent side) is module [homeassistant](okf:modules/homeassistant). Voice stack and dictionary: [smart-home-voice](smart-home-voice.md). Service folder: [pytania](../modules/pytania/card.md).
 
 Moved: module [pytania](okf:modules/pytania) (HOM-867 T6.8) now holds the stack contract, events, agent, deploy and procedures; this card stays until T7.
 
