@@ -113,7 +113,7 @@ services:
     # Only `latest` has garminconnect with Garmin's post-July-2026 login fix (the last tagged
     # release v0.5.0 cannot log in). Pinned by digest; Renovate proposes digest updates.
     # Replace with a version tag once upstream tags a release with the fix.
-    image: thisisarpanghosh/garmin-fetch-data:latest@sha256:b306a66f2a18fc46c1f3aac32e4be4a02430d859972d014e01cb5a5d3f9b8017
+    image: thisisarpanghosh/garmin-fetch-data:latest@sha256:b20ef39b6f0d80b2f0368cc9a09ca30921dddc76e8ba8c8aab76dc6271a6e0f0
     depends_on: [influxdb]
     user: "1000:1000"
     security_opt:
