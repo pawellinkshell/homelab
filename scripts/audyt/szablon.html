@@ -283,7 +283,7 @@ function renderTimeline(){
       if(t.every){bars+=`<div class="ev" style="left:${X(base)}px;width:${X(1440)-1}px;background:${col}55;color:#e6e9ef">co ${t.every} min</div>`}
       else (t.at||[]).forEach(([hh,mm])=>{const m=hh*60+mm;const dur=t.dur||20;bars+=`<div class="ev" style="left:${X(base+m)}px;width:${Math.max(X(dur),week?3:28)}px;background:${col}" title="${esc(t.name+' — '+t.when)}">${week?'':String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0')}</div>`})});
     rows+=`<div class="row" title="${esc(t.name+' — '+t.when+' — '+t.host+' — '+t.source)}"><div class="lbl">${esc(t.name)}</div>${bars}</div>`});
-  let bands='';const days=week?7:1;for(let d=0;d<days;d++)bands+=`<div class="band" style="left:${170+X(d*1440+115)}px;width:${X(172)}px"></div>`;
+  let bands='';const days=week?7:1;for(let d=0;d<days;d++)bands+=`<div class="band" style="left:${170+X(d*1440+60)}px;width:${X(227)}px"></div>`;
   $('#tl').innerHTML=`<div style="position:relative;width:${W}px">${'' }<div class="axis">${ax}</div>${rows||'<div class="muted">Brak zadań dla filtrów.</div>'}</div>`;
   $('#tl').insertAdjacentHTML('afterbegin',bands);
   const none=[];DATA.areas.forEach(a=>a.workflows.forEach(w=>{if(wfVisible(a,w)&&/(ręcz|zdarzen|przy PR|na żądanie|manual|event|brak)/i.test(w.schedule+' '+w.trigger))none.push([a,w])}));
@@ -329,7 +329,7 @@ function renderMism(){
 function renderDial(){
   const ang=m=>m/1440*2*Math.PI-Math.PI/2,pt=(m,r)=>[Math.cos(ang(m))*r,Math.sin(ang(m))*r];
   const arc=(a,b,r)=>{const[x1,y1]=pt(a,r),[x2,y2]=pt(b,r);return `M${x1},${y1} A${r},${r} 0 ${b-a>720?1:0} 1 ${x2},${y2}`};
-  let h=`<circle r="100" fill="#1a2533" stroke="#2b3b4e"/><path d="${arc(115,287,92)}" stroke="#8fb8ff" stroke-opacity=".35" stroke-width="10" fill="none"><title>Okno ASUS ~01:00–04:47 (kopie)</title></path>`;
+  let h=`<circle r="100" fill="#1a2533" stroke="#2b3b4e"/><path d="${arc(60,287,92)}" stroke="#8fb8ff" stroke-opacity=".35" stroke-width="10" fill="none"><title>Okno ASUS ~01:00–04:47 (kopie)</title></path>`;
   for(let hh=0;hh<24;hh++){const[x1,y1]=pt(hh*60,hh%6?84:78),[x2,y2]=pt(hh*60,88);h+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#4a5d73"/>`;if(hh%6===0){const[x,y]=pt(hh*60,66);h+=`<text x="${x}" y="${y+4}" text-anchor="middle" font-size="11" fill="#8597ab">${hh}</text>`}}
   const ev=DATA.timeline.filter(t=>state.areas[t.area]&&state.kinds[t.kind]);let rings=0;
   ev.forEach((t,i)=>{const col=t.kind==='auto'?'#3cc6a0':t.kind==='hybrid'?'#e9b44c':'#ee6a5f';
