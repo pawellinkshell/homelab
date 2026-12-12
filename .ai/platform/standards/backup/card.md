@@ -4,7 +4,7 @@ description: Platform standard for backup - what the nightly vzdump covers, what
 domain: data-continuity
 code_refs: [docs/kopia-poza-domem.md]
 docs: [deploy/nightly-backup/README.md, deploy/vzdump-check/README.md, docs/kopia-poza-domem.md]
-generated: {by: claude-code/homelab, at: 2026-12-05T12:35:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-12T16:28:15Z}
 stale_after: "2027-03-04"
 ---
 # Standard: backup
@@ -27,7 +27,7 @@ Platform standard (tier 0, [platform](../../card.md)). The nightly chain (timers
 3. After a restore test: `scripts/agent/zdarzenie dodaj backup.restore.tested --issue HOM-xx …`. [card backup]
 
 ## Don't
-- Never touch hosts or backup-host power in the window 01:55–05:00. [card backup]
+- Never touch hosts in the window 01:55–05:00, or backup-host power in 01:00–05:00. [card backup]
 - Never show backup env files or power-off keys. [card backup]
 
 ## Check

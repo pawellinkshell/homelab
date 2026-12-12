@@ -147,7 +147,7 @@ HOST_ROWS = (("stan", "Stan"), ("procesor", "Procesor"), ("pamiec", "Pamięć RA
              ("temperatura", "Temperatura procesora"), ("bateria", "Bateria"),
              ("czas_na_baterii", "Czas pracy na baterii (szacunek)"), ("dysk_systemowy", "Dysk systemowy (SSD hosta)"),
              ("dysk_danych", "Dysk WD 12 TB (USB) — kopie PBS"), ("lacze", "Sieć (karta · ruch teraz)"))
-BACKUP_WAKE = "01:55"
+BACKUP_WAKE = "01:00"
 
 
 def last_seen(host):
@@ -274,7 +274,7 @@ def pbs_verify_line(groups):
 # i ocenia wynik względem okna nocnego backupu: uśpiony poza oknem = 200, brak odpowiedzi w oknie = 503.
 ASUS_IP = HOSTS["asus"]["ip"]
 ASUS_PORTS = {"pve": 8006, "pbs": 8007}
-ASUS_AWAKE = ((2, 5), (4, 40))  # (godz., min) czasu lokalnego, kiedy ASUS na pewno działa (wstaje ok. 01:55)
+ASUS_AWAKE = ((2, 5), (4, 40))  # (godz., min) czasu lokalnego, kiedy ASUS na pewno działa (wstaje ok. 01:00)
 
 
 def asus_in_window(ts):

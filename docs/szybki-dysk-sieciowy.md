@@ -18,7 +18,7 @@
 | Lenovo L480, dysk systemowy | NVMe 512 GB (LENSE30512…), zdrowie `PASSED`, wskaźnik zużycia PVE `93`. `local-lvm` 374 GB, zajęte 24%; `local` 101 GB, zajęte 7% |
 | Lenovo L480, `/mnt/crucial` | Crucial X9 Pro USB, 2 TB (`/dev/sda1`, ext4): **947 GB zajęte, 801 GB wolne (55%)**. Immich, dokumenty, poczta, media |
 | Lenovo L480, wolne miejsca | PVE widzi tylko NVMe i Crucial. Laptop L480 ma oficjalnie jedno gniazdo M.2 2280 (zajęte) i zatokę 2,5" SATA 7 mm; w liście dysków PVE nie ma dysku SATA, więc zatoka **prawdopodobnie jest wolna**. Do potwierdzenia fizycznie (zdjęcie po zdjęciu pokrywy; wymaga wyłączenia hosta). Porty: 2 × USB-A 3.x i USB-C z Thunderbolt 3; zajęte są dwa (Crucial i karta sieciowa), którymi dokładnie, sprawdź przy otwieraniu |
-| ASUS N550JK | SSD 256 GB systemowy, WD12 USB 12 TB (`wd12`: 969 GB zajęte z 11,3 TB). **Włączony tylko ok. 01:55–04:47** na nocną kopię |
+| ASUS N550JK | SSD 256 GB systemowy, WD12 USB 12 TB (`wd12`: 969 GB zajęte z 11,3 TB). **Włączony tylko ok. 01:00–04:47** na nocną kopię |
 | Sieć Lenovo | Przejściówka USB 2,5 GbE (UGREEN) w porcie 10G routera RT-AX89X; zaobserwowane 2500 Mb/s. Sufit transferu z Lenovo ok. **280 MB/s** |
 | Sieć w domu | Router RT-AX89X: 2 porty 10G (RJ45 i SFP+) oraz 8 × 1 GbE. Większość urządzeń: 1 GbE (ok. 110 MB/s) lub Wi-Fi 6 (realnie 50–100 MB/s). Switch multi-gig z SFP+ dopiero wybierany ([HOM-14](https://linear.app/pawel-linkshell-homelab/issue/HOM-14)), bez decyzji |
 

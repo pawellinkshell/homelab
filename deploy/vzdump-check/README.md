@@ -4,7 +4,7 @@ Skrypt na Lenovo (`pve`) sprawdza wynik nocnych zadań `vzdump` w historii zada�
 
 ## Co sprawdza
 
-`pvesh get /nodes/pve/tasks --typefilter vzdump --source all --limit 50`, a z tego **wszystkie** zadania `vzdump` od ostatniej 01:55 (start WoL), także trwające ([HOM-103](https://linear.app/pawel-linkshell-homelab/issue/HOM-103)). Późniejszy udany przebieg, np. ręczny, nie ukrywa nieudanego zadania z tej samej nocy. Tak było 2026-11-09: zadanie 02:00 padło (`pbs-wd12`: No route to host), ręczne o 03:05 się udało, a stara wersja pokazała „vzdump OK”.
+`pvesh get /nodes/pve/tasks --typefilter vzdump --source all --limit 50`, a z tego **wszystkie** zadania `vzdump` od ostatniej 01:55 (budzenie ASUS-a od 01:00, błąd budzenia liczony od 00:55), także trwające ([HOM-103](https://linear.app/pawel-linkshell-homelab/issue/HOM-103)). Późniejszy udany przebieg, np. ręczny, nie ukrywa nieudanego zadania z tej samej nocy. Tak było 2026-11-09: zadanie 02:00 padło (`pbs-wd12`: No route to host), ręczne o 03:05 się udało, a stara wersja pokazała „vzdump OK”.
 
 | Wynik zadań od 01:55 | Wpis w dzienniku | Kod wyjścia |
 |---|---|---|

@@ -72,7 +72,7 @@ Lenovo L480 — PVE pve
 
 | Zadanie | Godzina | Cel | Retencja |
 |---|---:|---|---|
-| WoL ASUS-a | Codziennie 01:55 (potwierdzone 2026-11-06) | MAC `10:c3:7b:1b:fa:6a`, broadcast `192.168.51.255:9` | — |
+| WoL ASUS-a | Codziennie 01:00 (potwierdzone 2026-11-06) | MAC `10:c3:7b:1b:fa:6a`, broadcast `192.168.51.255:9` | — |
 | `vzdump` VM/CT | Codziennie 02:00 | PBS `wd12` (`192.168.51.14:8007`) | `keep-daily=14`, `keep-weekly=8`, `keep-monthly=12` (HOM-26) |
 | Backup biblioteki Immicha | Po `job-end` (albo `job-abort`) `vzdump` | `host/immich-library-auto` na PBS `wd12` | `keep-daily=14`, `keep-weekly=8`, `keep-monthly=12` (HOM-26) |
 | Backup dokumentów (`/mnt/crucial/dokumenty`) | Po backupie Immicha, przed mediami; najpierw eksport Paperlessa | `host/documents-auto` na PBS `wd12` | `keep-daily=14`, `keep-weekly=8`, `keep-monthly=12` (HOM-105) |
@@ -99,7 +99,7 @@ Lenovo L480 — PVE pve
 ```text
 Lenovo PVE pve                         ASUS PVE pbs / PBS wd12
       │                                           │
-01:55 ├──────────── WoL UDP 9 ──────────────────>│ start
+01:00 ├──────────── WoL UDP 9 ──────────────────>│ start
 02:00 ├──────────── vzdump VM/CT ───────────────>│
 po job-end ├──────── Immich pxar + prune ────────>│
       └──── SSH poweroff (zawsze, po końcu vzdump) >│ wyłączenie

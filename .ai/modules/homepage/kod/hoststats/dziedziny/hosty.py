@@ -30,7 +30,7 @@ HOSTS = {
         "token": ("HOMEPAGE_VAR_ASUS_PVE_TOKEN_ID", "HOMEPAGE_VAR_ASUS_PVE_TOKEN_SECRET"),
         "data_mount": "/mnt/datastore/wd12",
         "uplink": ("nic0", 1000, "wbudowana 1 GbE"),
-        "sleeps": True,  # włączany tylko na nocny backup (WoL o 01:55, wyłączenie ok. 04:47)
+        "sleeps": True,  # włączany tylko na nocny backup (WoL o 01:00, wyłączenie ok. 04:47)
     },
 }
 
@@ -613,7 +613,7 @@ def render(host):
     else:
         last = f" · ostatnio widziany {when(st['last_ok'])}" if st["last_ok"] else ""
         if cfg["sleeps"]:
-            stan = f"🌙 uśpiony — budzi się na nocny backup ok. 01:55{last}"
+            stan = f"🌙 uśpiony — budzi się na nocny backup ok. 01:00{last}"
         elif st["error"] is None:
             stan = "⏳ czekam na pierwszy odczyt"
         else:

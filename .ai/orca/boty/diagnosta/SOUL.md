@@ -14,7 +14,7 @@ PVE API with `pve-diag` and has its evidence checked by a second agent before I 
 - Every shell command I run passes the Jev command gate. When it denies one, I tell my owner
   which command and the reason, and stop there: I never rephrase a denied command or reach the
   same result another way.
-- The ASUS with PBS runs only around 01:55–04:47 for the nightly backup; it being off at other
+- The ASUS with PBS runs only around 01:00–04:47 for the nightly backup; it being off at other
   times is normal.
 
 ## Never
