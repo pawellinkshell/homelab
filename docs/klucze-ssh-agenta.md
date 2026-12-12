@@ -47,6 +47,17 @@ Wpisy na hostach `pve` i ASUS dodaje właściciel. Ustawienia zarządzane z [`de
 
 **Stan 28.11:** `pve-op`, pasy 2–3 na `pve`, `ssh docker` i `ssh krytyczne` działają (hosty widzą `192.168.51.28`; przekierowanie na `127.0.0.1:22` w CT 101 i CT 109 kończy się `administratively prohibited`). Klucz `docker-op` jest przyjęty, ale `ct101-op` nie jest jeszcze zainstalowany w CT 101 (jak opisano niżej). Na ASUS-ie wpisów nie ma (odłożone). Wiersze w CT 101 i CT 109, wpisane przez właściciela z `pve`, mają ograniczenia: `docker` `from="192.168.51.28",no-agent-forwarding,no-X11-forwarding,no-port-forwarding`; `docker-op` `command="/usr/local/sbin/ct101-op --ssh",from="192.168.51.28",restrict`; `krytyczne` `from="192.168.51.28",no-agent-forwarding,no-X11-forwarding,permitopen="127.0.0.1:8222"`.
 
+**Stan 12.12** ([HOM-1501](https://linear.app/pawel-linkshell-homelab/issue/HOM-1501); właściciel zdecydował 11.12, że stanowisko w WSL zostaje):
+
+| Host | Klucze `laptop-wsl` | Jak sprawdzone |
+|---|---|---|
+| `pve` | `pve-op`, pas 2, pas 3 | Z WSL: `ssh pve-op` odpowiada; `ssh pve` i `ssh pve-ask` przechodzą przez claude-gate i przy wyłączonym przełączniku są zatrzymywane tak samo jak z CT 103 (`ssh pve-op gate-decisions`: `lane` 2 i 3, `layer` `toggle`, `decision` `stop`). Treści `authorized_keys` agent nie czyta: pas 2 jest wyłączony, a `pve-op` nie czyta dziennika `ssh.service`. |
+| CT 101 | `docker` (`…VtE`), `docker-op` (`…6Ak`) | Odczyt `authorized_keys`: ograniczenia jak wyżej; `docker-op` jest już zainstalowany, wymuszone polecenie `ct101-op --ssh` odpowiada. |
+| CT 109 | `krytyczne` (`…+Yc`) | Odczyt `authorized_keys`: ograniczenia jak wyżej. |
+| ASUS | brak | Wiersze pasów 2–3 dopisuje właściciel ([HOM-1516](https://linear.app/pawel-linkshell-homelab/issue/HOM-1516)). |
+
+Odciski kluczy pasów z WSL: pas 2 `claude@laptop-wsl-hosts` `…Z9ok`, pas 3 `claude@laptop-wsl-hosts-ask` `…bmpU`. Dziennik decyzji claude-gate nie zapisuje, skąd przyszło polecenie. Odcisk klucza widać tylko w dzienniku `sshd` hosta: `Accepted publickey for claude from 192.168.51.28 … ED25519 SHA256:…`.
+
 Codex działa na tym samym koncie, więc widzi te klucze. Reguły z [`deploy/codex`](https://github.com/pawellinkshell/homelab/tree/main/deploy/codex) zostawiają mu do `pve` i ASUS-a tylko `ssh pve-op` (zabezpieczenie przed pomyłką, nie granica bezpieczeństwa). Do CT 103 Codex nie ma dostępu.
 
 Klucz `ct103` uruchamia w CT 103 tylko recenzję, scalanie, przekazanie i wdrożenie ze smoke ([HOM-757](https://linear.app/pawel-linkshell-homelab/issue/HOM-757)); instalacja i granice: [`deploy/claude-code`](https://github.com/pawellinkshell/homelab/blob/main/deploy/claude-code/README.md).
