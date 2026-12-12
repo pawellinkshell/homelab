@@ -164,6 +164,12 @@ class RaportTest(unittest.TestCase):
         self.assertIn(".ai/orca/workflows/*", rules[0]["sciezki"])
 
 
+def sent(args, flag):
+    """The text pr-utworz reads for `flag`: the content of the file the argument names."""
+    with open(args[args.index(flag) + 1].split("=", 1)[-1], encoding="utf-8") as f:
+        return f.read().strip()
+
+
 class PrOpisTest(unittest.TestCase):
     def test_arguments(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -186,8 +192,8 @@ class PrOpisTest(unittest.TestCase):
             data = {"tytul": "t (HOM-9)", "zmiany": "- a", "wdrozenie": "brak: x",
                     "eval": "redakcyjna: y"}
             args = pr_opis.arguments(data, "HOM-9", "/i", z)
-            self.assertEqual(args[args.index("--wdrozenie") + 1], "brak: x")
-            self.assertEqual(args[args.index("--eval") + 1], "redakcyjna: y")
+            self.assertEqual(sent(args, "--wdrozenie"), "brak: x")
+            self.assertEqual(sent(args, "--eval"), "redakcyjna: y")
             args = pr_opis.arguments(dict(data, wdrozenie="", eval=None), "HOM-9", "/i", z)
             self.assertNotIn("--wdrozenie", args)
             self.assertNotIn("--eval", args)
@@ -201,7 +207,21 @@ class PrOpisTest(unittest.TestCase):
                                      existing=12, dry_run=True)
             self.assertEqual(args[-1], "--dry-run")
             self.assertNotIn("--edytuj", args)
-            self.assertEqual(args[args.index("--eval") + 1], "redakcyjna: y")
+            self.assertEqual(sent(args, "--eval"), "redakcyjna: y")
+
+    def test_agent_text_is_never_a_path(self):
+        """HOM-1498: pr-utworz reads an argument naming a file; agent text must reach the body as written."""
+        with tempfile.TemporaryDirectory() as tmp:
+            secret = os.path.join(tmp, "secret")
+            with open(secret, "w") as f:
+                f.write("TOKEN")
+            data = {"tytul": "t (HOM-9)", "zmiany": secret, "uwagi": secret, "wdrozenie": secret,
+                    "eval": secret, "dowody": ["A1=" + secret, "A2=-"], "delta": ["orca=" + secret]}
+            args = pr_opis.arguments(data, "HOM-9", "/i", os.path.join(tmp, "orca-pr-zmiany.md"))
+            for flag in ("--zmiany", "--uwagi", "--wdrozenie", "--eval", "--dowod", "--delta"):
+                self.assertEqual(sent(args, flag), secret, flag)
+            self.assertTrue(args[args.index("--dowod") + 1].startswith("A1="))
+            self.assertTrue(args[args.index("--delta") + 1].startswith("orca="))
 
     def test_bad_data(self):
         for bad in ([], {"tytul": "t"}, {"tytul": "t", "zmiany": "z", "dowody": "A1=x"},

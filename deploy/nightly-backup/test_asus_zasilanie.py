@@ -154,9 +154,9 @@ class Helper(unittest.TestCase):
 
     def test_poweroff_refused_backup_window(self):
         self.start_pbs()
-        os.environ.update(PVE_OP_RC="3", MSG="denied: backup window 01:55-04:47: no operations")
+        os.environ.update(PVE_OP_RC="3", MSG="denied: backup window 01:00-04:47: no asus-poweroff from the wake start")
         az.handle("wylacz")
-        self.assertIn("okno nocnej kopii", self.result()["komunikat"])
+        self.assertIn("okno nocnej kopii (01:00–04:47)", self.result()["komunikat"])
         self.assertEqual(self.systemctl_calls(), [])   # refused: the strip stays on
 
     def test_poweroff_still_answering(self):

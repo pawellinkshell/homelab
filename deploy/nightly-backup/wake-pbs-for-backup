@@ -1,7 +1,8 @@
 #!/bin/bash
 # Wake the ASUS (PBS 192.168.51.14) with WoL before the 02:00 vzdump job (HOM-92).
-# Runs from wake-pbs-for-backup.timer at 01:55 and from asus-zasilanie `wlacz` (HOM-272);
-# waits up to 15 min for PBS port 8007.
+# Runs from wake-pbs-for-backup.timer at 01:00 and from asus-zasilanie `wlacz` (HOM-272);
+# waits up to 15 min for PBS port 8007, the night unit until 02:00 (ASUS_BUDZENIE_DO, HOM-1470:
+# the Matter path to the plug can take over 30 min).
 #
 # HOM-602: the ASUS charger and the WD12 disk hang on a power strip plugged into the Aqara
 # plug switch.aqara_power_plug_h2_eu_2. Without power WoL does nothing, so every wake first
@@ -71,7 +72,15 @@ main() {
     sleep "$LISTWA_CZEKAJ_S"
   fi
 
-  for ((attempt=1; attempt<=180; attempt++)); do
+  # 15 min, or longer until ASUS_BUDZENIE_DO today; a late (Persistent) or DST-gap run keeps 15 min.
+  local limit=900 cel left
+  if [[ -n "${ASUS_BUDZENIE_DO:-}" ]] && cel=$(date -d "$ASUS_BUDZENIE_DO" +%s); then
+    left=$((cel - $(date +%s)))
+    if (( left > limit )); then limit=$left; fi
+  fi
+  local koniec=$((SECONDS + limit))
+
+  for ((attempt=1; SECONDS<koniec; attempt++)); do
     if (( attempt == 1 || (attempt - 1) % 6 == 0 )); then
       if (( attempt > 1 )); then
         wlacz_listwe || true
@@ -88,7 +97,7 @@ main() {
     sleep 5
   done
 
-  echo "BŁĄD: PBS 192.168.51.14:8007 nie odpowiedział w ciągu 15 minut." >&2
+  echo "BŁĄD: PBS 192.168.51.14:8007 nie odpowiedział w ciągu $((limit / 60)) minut." >&2
   exit 1
 }
 

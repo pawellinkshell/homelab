@@ -190,6 +190,16 @@ class Attacks(unittest.TestCase):
             plan("status 104 cezar.service", BACKUP)
         self.assertEqual(plan("help", BACKUP)["commands"], [])
 
+    def test_asus_poweroff_denied_from_wake_start(self):
+        """HOM-1487: the ASUS wake starts at 01:00, so asus-poweroff is refused 01:00-04:47."""
+        at = lambda h, m: dt.datetime(2026, 12, 12, h, m)
+        for h, m in ((1, 0), (1, 5), (1, 54), (4, 46)):
+            with self.subTest(at=(h, m)), self.assertRaisesRegex(po.Deny, "backup window"):
+                plan("asus-poweroff", at(h, m))
+        for h, m in ((0, 59), (4, 47)):
+            self.assertEqual(plan("asus-poweroff", at(h, m))["op"], "asus-poweroff")
+        self.assertEqual(plan("status 104 cezar.service", at(1, 30))["op"], "status")
+
     def test_protected_unit_even_if_policy_lists_it(self):
         pol = json.loads(json.dumps(POL))
         pol["targets"]["104"]["restart_units"].append("sshd.service")
@@ -567,6 +577,93 @@ class Main(MainBase):
         rc, out, _ = self.main("recent", "5")
         self.assertEqual(rc, 0)
         self.assertEqual(json.loads(out.splitlines()[-1])["op"], "restart")
+
+
+class GateDecisions(MainBase):
+    """HOM-1434: gate-decisions --since <ISO> reads the claude-gate log without the commands."""
+
+    def setUp(self):
+        super().setUp()
+        self.gate_log = os.path.join(self.tmp.name, "decisions.jsonl")
+        self.gp = mock.patch.object(po, "GATE_LOG", self.gate_log)
+        self.gp.start()
+
+    def tearDown(self):
+        self.gp.stop()
+        super().tearDown()
+
+    @staticmethod
+    def entry(ts, **over):
+        d = {"ts": ts, "host": "pve", "lane": 2, "mode": "on", "decision": "stop", "layer": "jev",
+             "risk": 0.7, "reason": "usuwa dane", "issue": "HOM-1", "snapshot": None, "ms": 812,
+             "cmd": "cat /etc/pve/priv/tajne", "nowe_pole": "tajne",
+             "would": {"decision": "allow", "layer": "rule", "reason": "", "risk": None, "ms": 3,
+                       "cmd": "tajne"}}
+        d.update(over)
+        return json.dumps(d, ensure_ascii=False)
+
+    def write(self, path, *lines):
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("".join(x + "\n" for x in lines))
+
+    def gate(self, since="2026-11-09T09:00:00Z", now=NOON):
+        rc, out, err = self.main("gate-decisions", "--since", since, now=now)
+        return rc, [json.loads(x) for x in out.splitlines()], err
+
+    def test_no_command_text_leaves_and_sha_is_of_the_whole_line(self):
+        line = self.entry("2026-11-09T10:00:00+0100")
+        self.write(self.gate_log, line)
+        rc, rows, _ = self.gate()
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(rows), 1)
+        r = rows[0]
+        self.assertNotIn("tajne", json.dumps(r))                         # cmd, would.cmd, unknown fields
+        self.assertEqual(r["sha"], hashlib.sha256(line.encode()).hexdigest()[:16])
+        self.assertEqual(r["would"], {"decision": "allow", "layer": "rule", "reason": "", "risk": None, "ms": 3})
+        self.assertEqual({k: r[k] for k in ("ts", "lane", "decision", "risk", "issue", "ms")},
+                         {"ts": "2026-11-09T10:00:00+0100", "lane": 2, "decision": "stop", "risk": 0.7,
+                          "issue": "HOM-1", "ms": 812})
+
+    def test_since_filter_reads_rotated_file_first_and_skips_junk(self):
+        self.write(self.gate_log + ".1", self.entry("2026-11-09T09:30:00+0000", reason="stary"),
+                   self.entry("2026-11-09T10:59:59+0100", reason="w .1"))
+        self.write(self.gate_log, "nie json", self.entry("bez czasu"), self.entry("2026-11-09T10:00:00Z"),
+                   self.entry("2026-11-09T12:00:00+0100", reason="nowy"))
+        rc, rows, _ = self.gate(since="2026-11-09T10:00:00Z")
+        self.assertEqual(rc, 0)
+        self.assertEqual([r["reason"] for r in rows], ["usuwa dane", "nowy"])   # >= since, oldest first
+        rc, rows, _ = self.gate(since="2026-11-09T09:30:00Z")
+        self.assertEqual([r["reason"] for r in rows], ["stary", "w .1", "usuwa dane", "nowy"])
+
+    def test_missing_files_are_empty(self):
+        self.assertEqual(self.gate()[:2], (0, []))
+
+    def test_at_most_30_days_and_oldest_rows_first_up_to_the_cap(self):
+        self.write(self.gate_log, self.entry("2026-10-01T00:00:00Z", reason="za stary"),
+                   *[self.entry("2026-11-09T10:%02d:00Z" % i, reason=str(i)) for i in range(5)])
+        with mock.patch.object(po, "GATE_MAX_ROWS", 3):
+            rc, rows, _ = self.gate(since="2026-01-01T00:00:00Z")
+        self.assertEqual(rc, 0)
+        self.assertEqual([r["reason"] for r in rows], ["0", "1", "2"])
+
+    def test_usage_and_no_log_entry_and_lane_0(self):
+        for args in ([], ["--since"], ["--since", "wczoraj"], ["--lines", "5"],
+                     ["--since", "2026-11-09T10:00:00Z", "--since", "2026-11-09T10:00:00Z"]):
+            with self.subTest(args=args):
+                rc, _, _ = self.main("gate-decisions", *args)
+                self.assertEqual(rc, 2)
+        self.write(self.gate_log, self.entry("2026-11-09T10:00:00Z"))
+        before = len(self.log())
+        with open(po.SUMMARY_FILE) as f:
+            tile = f.read()
+        self.assertEqual(self.gate()[0], 0)
+        self.assertEqual(len(self.log()), before)        # a timer read: no log line, no tile change
+        with open(po.SUMMARY_FILE) as f:
+            self.assertEqual(f.read(), tile)
+        rc, out, _ = self.main("can-i", "gate-decisions", "--since", "2026-11-09T10:00:00Z")
+        self.assertEqual(rc, 0)
+        self.assertIn("lane 0", out)
+        self.assertFalse(plan("gate-decisions --since 2026-11-09T10:00:00Z")["mutating"])
 
 
 def manifest(targets, files):

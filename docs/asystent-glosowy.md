@@ -2,7 +2,7 @@
 
 > **Stan:** 16 listopada 2026 r. Analiza i rekomendacja: [HOM-13](https://linear.app/pawel-linkshell-homelab/issue/HOM-13). Pilot wariantu A: [HOM-259](https://linear.app/pawel-linkshell-homelab/issue/HOM-259), stos [`.ai/modules/glos/kod`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/glos/kod/README.md) (Piper i Speech-to-Phrase w CT 101) wdrożony 16.11.2026: Piper (`:10200`) i Speech-to-Phrase (`:10300`, polskie zdania wytrenowane z encji HA) działają, `smoke glos` zielony; czekają kliknięcia w HA i test 20 zdań. Fakty o produktach sprawdzone w sieci 14.11.2026 (źródła na końcu). Czasy odpowiedzi i zużycie RAM to szacunki: pilot je zmierzy.
 
-## Stan dziś
+## Stan w dniu analizy (16.11.2026)
 
 - **Home Assistant** działa w VM 100 (`192.168.51.11`, 2 rdzenie, 4 GB RAM, zajęte ok. 2,4 GB). Jest prawie pusty: urządzenia i sceny żyją w Aqara Home (hub M3) i Apple HomeKit. Sposób połączenia Aqara z HA jest już wybrany: hub M3 przez Matter ([rekomendacja HOM-11](aqara-home-assistant.md)); pilot to [HOM-258](https://linear.app/pawel-linkshell-homelab/issue/HOM-258).
 - **Lenovo PVE:** i7-8550U (4 rdzenie, 8 wątków, bez GPU do AI), 32 GB RAM, zajęte ok. 12,5 GB. Zapas jest, ale procesor jest wolny jak na rozpoznawanie mowy.
@@ -89,7 +89,7 @@ Wariant C to abonament za usługę, nie płatność za każde użycie AI. Mimo t
 
 - **A i B:** nagranie, tekst i odpowiedź zostają w domu. Satelita wysyła dźwięk do HA dopiero po słowie budzącym. Słowo budzące rozpoznaje sama satelita.
 - **C:** nagranie i odpowiedź idą przez Nabu Casa do Microsoft Azure.
-- **D:** do Anthropic trafia tylko tekst pytania, którego nie zrozumiały intencje. Claude nie dostaje narzędzi do sterowania domem (zasada jak przy paragonach: tekst z zewnątrz niczego nie zmienia). Ewentualne sterowanie przez Claude to osobna decyzja.
+- **D:** do Anthropic trafia tylko tekst pytania, którego nie zrozumiały intencje. Tak wyglądał projekt. Od [HOM-376](https://linear.app/pawel-linkshell-homelab/issue/HOM-376) Claude przejmuje też polecenia, których HA nie zna: dostaje opis domu i listę narzędzi, a wykonuje je Home Assistant ([szczegóły](#claude-dla-pytan)).
 
 ## Rekomendacja
 
@@ -126,14 +126,14 @@ Uzupełnimy po teście 20 poleceń z [README stosu](https://github.com/pawellink
 Projekt dla [HOM-315](https://linear.app/pawel-linkshell-homelab/issue/HOM-315). Nie jest w stosie `glos`, bo wymaga nowego sekretu: tokenu subskrypcji Claude (`claude setup-token`).
 
 1. **Usługa pośrednia** w CT 101: kontener z Claude Code, który udaje API Ollamy. HA ma wbudowaną integrację Ollama jako agenta rozmowy, więc nie trzeba dodatków z HACS.
-2. **Bez sterowania:** w integracji „Kontroluj Home Assistant” = brak. Claude dostaje tylko tekst pytania, nie widzi encji, nie ma narzędzi (`claude -p` bez narzędzi) i nie ma tokenu HA.
-3. **Kolejność:** w potoku „Polski (lokalnie)” agentem jest Claude z opcją „Preferuj obsługę poleceń lokalnie”. Polecenia domowe obsługuje HA, do Claude'a trafia tylko to, czego intencje nie zrozumiały.
-4. **Limit:** licznik w usłudze, domyślnie 30 pytań na dobę. Potem odpowiedź „Dzienny limit pytań wyczerpany” bez wywołania Claude'a.
+2. **Sterowanie** (od [HOM-376](https://linear.app/pawel-linkshell-homelab/issue/HOM-376)): w opcjach agenta „Kontroluj Home Assistant” = **Assist**. Claude dostaje tekst, opis domu i listę narzędzi HA, zwraca wywołanie narzędzia, a **wykonuje je Home Assistant**. Claude nie ma tokenu HA.
+3. **Kolejność:** w potoku „Polski (Claude)” agentem jest Claude z opcją „Preferuj obsługę poleceń lokalnie”. Polecenia, które zna HA, wykonuje HA; do Claude'a trafia tylko to, czego intencje nie zrozumiały.
+4. **Limit:** licznik w usłudze, domyślnie 30 pytań lub poleceń na dobę. Potem odpowiedź „Dzienny limit pytań wyczerpany” bez wywołania Claude'a.
 5. **Odpowiedź:** po polsku, 1–3 zdania, bez formatowania, bo czyta ją Piper.
 6. **Przyciemnianie** ([HOM-477](https://linear.app/pawel-linkshell-homelab/issue/HOM-477)): 22.11 „przyciemnij trochę światło w salonie” przez Claude'a (`HassLightSet`, obszar salon, jasność 60%) ściemniło tylko lampy Tento, a 5 Centris nie. Przyczyna: „Światło salon” (i pozostałe „Światło <pokój>”, HOM-357) były pomocnikami bez akcji jasności, więc HA uznawał je za światła tylko wł./wył. i odrzucał jasność. Od HOM-477 bramka buduje je z jasnością (opis w [bramka-podgladu.md](bramka-podgladu.md)); lampy ukryte przed Assist dostają jasność przez światło pomieszczenia.
 7. **Barwa** ([HOM-651](https://linear.app/pawel-linkshell-homelab/issue/HOM-651)): 26.11 „ustaw barwę światła na najwyższą w salonie” przez Claude'a (`HassLightSet`, `temperature` 6500) dało „Ustawiono”, a barwa się nie zmieniła. Przyczyna: „Światło <pokój>” nie miało akcji barwy, więc HA pomijał ją bez błędu, a `GetLiveContext` pokazuje u świateł tylko jasność, więc Claude nie mógł sprawdzić wyniku. Od HOM-651 światło pomieszczenia ma barwę, czujnik „Barwa <pokój>” (K) podaje ją asystentowi, a prompt usługi `pytania` każe po zmianie odczytać stan i mówić „zrobione” tylko, gdy odczyt to potwierdza (zakres 2000–6535 K). Czujnik barwy odświeża się z opóźnieniem do kilku sekund, więc od [HOM-1262](https://linear.app/pawel-linkshell-homelab/issue/HOM-1262) usługa `pytania` czyta stan w osobnym kroku, czeka 5 s po zmianie barwy i nie zgłasza porażki po jednym starym odczycie. Od [HOM-1464](https://linear.app/pawel-linkshell-homelab/issue/HOM-1464) odczyt po zmianie barwy zawsze obejmuje czujnik „Barwa <pokój>”, nawet gdy Claude prosi tylko o lampę. Puste rozpoznania „No text recognized” z tej rozmowy: osobne zadanie.
-8. **Światło adaptacyjne** ([HOM-652](https://linear.app/pawel-linkshell-homelab/issue/HOM-652)): „włącz światło adaptacyjne w salonie” (też „światło naturalne”) włącza przełącznik „Światło adaptacyjne <pokój>” (opis w [bramka-podgladu.md](bramka-podgladu.md)); „wyłącz światło adaptacyjne” zatrzymuje lampy na bieżącej barwie. Ręczna zmiana barwy lub jasności wyłącza tryb, a asystent o tym mówi. Inne sformułowania („ustaw światło adaptacyjne”) obsługuje Claude.
-9. **Ograniczenie:** Speech-to-Phrase rozpoznaje tylko zdania z szablonów, więc swobodnego pytania głosem nie zrozumie. Pytania do Claude'a działają od razu po wpisaniu w Assist; głosem dopiero z drugim potokiem na faster-whisper `small` (wariant B). Decyzja po wynikach pilota.
+8. **Światło adaptacyjne** ([HOM-652](https://linear.app/pawel-linkshell-homelab/issue/HOM-652)): przełącznik „Światło adaptacyjne <pokój>” (opis w [bramka-podgladu.md](bramka-podgladu.md)) włącza tryb adaptacyjny; wyłączenie go zatrzymuje lampy na bieżącej barwie. Ręczna zmiana barwy lub jasności wyłącza tryb, a asystent o tym mówi. Głosem dziś obsługuje to Claude: zdanie „włącz światło adaptacyjne w salonie” miało działać lokalnie, ale trafia do niego ([HOM-1480](https://linear.app/pawel-linkshell-homelab/issue/HOM-1480)).
+9. **Ograniczenie:** Speech-to-Phrase rozpoznaje tylko zdania z szablonów, więc swobodnego pytania nie zrozumie. Głosem pytania i polecenia do Claude'a działają w potoku „Polski (Claude)” z Parakeetem (od [HOM-506](https://linear.app/pawel-linkshell-homelab/issue/HOM-506), [wyżej](#claude-dla-pytan)).
 
 ## Źródła
 
