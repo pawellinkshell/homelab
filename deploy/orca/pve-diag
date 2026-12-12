@@ -215,7 +215,7 @@ def cmd_storage(_):
                      f"{s.get('used_fraction', 0) * 100:.0f}%" if s.get("total") else "-",
                      s.get("content", "")])
     table(rows, ["magazyn", "typ", "aktywny", "zajęte", "%", "zawartość"])
-    print("\nUwaga: pbs-* jest nieaktywny poza oknem backupu (ASUS włączany ok. 01:55–04:47).")
+    print("\nUwaga: pbs-* jest nieaktywny poza oknem backupu (ASUS włączany ok. 01:00–04:47).")
 
 
 def main():

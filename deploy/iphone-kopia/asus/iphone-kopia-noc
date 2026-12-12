@@ -1,6 +1,6 @@
 #!/bin/bash
 # Nightly iPhone backup on the ASUS host `pbs` (HOM-120), from iphone-kopia-noc.timer (02:05,
-# the ASUS is up only in the WoL window ~01:55–04:47).
+# the ASUS is up only in the WoL window ~01:00–04:47).
 #  1. CT 201 iphone-kopia runs; `iphone-kopia` inside it makes one backup attempt (Wi-Fi or
 #     cable). Phone absent (exit 3) → retry every RETRY_S until the deadline; other error →
 #     one more try at the next slot.
