@@ -25,7 +25,7 @@ class Repo:
     def __init__(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = self.tmp.name
-        for d in (".ai/okf", ".ai/cezar/domains", ".ai/cezar/services/svc"):
+        for d in (".ai/okf", ".ai/cezar/domains", ".ai/modules/svc"):
             os.makedirs(os.path.join(self.root, d))
         self.write(".ai/cezar/domains/platform.yaml", "domain: platform\nname_pl: Platforma\n")
         self.write(".ai/cezar/domains/home.yaml", "domain: home\nname_pl: Dom\n")
@@ -60,15 +60,15 @@ class Markdown(unittest.TestCase):
         self.assertIn('target="_blank"', out)
 
     def test_service_card_link(self):
-        out = zbuduj.markdown("[s](../cezar/services/svc/card.md)", ".ai/okf/a.md", {"services/svc"})
-        self.assertIn('data-karta="services/svc"', out)
+        out = zbuduj.markdown("[s](../modules/svc/card.md)", ".ai/okf/a.md", {"modules/svc"})
+        self.assertIn('data-karta="modules/svc"', out)
 
 
 class Data(unittest.TestCase):
     def setUp(self):
         self.repo = Repo()
         r = self.repo
-        r.write(".ai/okf/a.md", card("platform", "# A\nSee [b](b.md) and [svc](../cezar/services/svc/card.md).\n"))
+        r.write(".ai/okf/a.md", card("platform", "# A\nSee [b](b.md) and [svc](../modules/svc/card.md).\n"))
         r.write(".ai/okf/b.md", card("home", "# B\nBack to [a](a.md).\n",
                                      "verified: [{by: owner/p, at: 2026-11-10T00:00:00Z}]\n"))
         r.write(".ai/okf/old.md", "---\ntype: Module\ndescription: old\nstatus: deprecated\n"
@@ -76,7 +76,7 @@ class Data(unittest.TestCase):
                                   "generated: {by: test/x, at: 2026-01-01T00:00:00Z}\n---\n# Old\n")
         r.write(".ai/okf/stale.md", card("home", "# S\n[a](a.md)\n").replace("2027-01-01", "2026-11-01"))
         r.write(".ai/okf/quickstart.md", card("cross-cutting", "# Q\n[a](a.md) [b](b.md)\n"))
-        r.write(".ai/cezar/services/svc/card.md", card("platform", "# Svc\n[a](../../../okf/a.md)\n"))
+        r.write(".ai/modules/svc/card.md", card("platform", "# Svc\n[a](../../okf/a.md)\n"))
         self.data = zbuduj.build_data(r.root, NOW)
         self.cards = {k["id"]: k for k in self.data["karty"]}
 
@@ -87,15 +87,15 @@ class Data(unittest.TestCase):
         return {(e["z"], e["do"]) for e in self.data["krawedzie"] if e["rodzaj"] == kind}
 
     def test_nodes(self):
-        self.assertEqual(set(self.cards), {"a", "b", "old", "stale", "quickstart", "services/svc"})
+        self.assertEqual(set(self.cards), {"a", "b", "old", "stale", "quickstart", "modules/svc"})
         self.assertEqual(self.cards["a"]["domena"], "platform")
         self.assertEqual(self.cards["a"]["tytul"], "A")
 
     def test_edges_skip_cross_cutting(self):
         e = self.edges()
         self.assertIn(("a", "b"), e)
-        self.assertIn(("a", "services/svc"), e)
-        self.assertIn(("services/svc", "a"), e)
+        self.assertIn(("a", "modules/svc"), e)
+        self.assertIn(("modules/svc", "a"), e)
         self.assertFalse({x for x in e if x[0] == "quickstart"})
 
     def test_superseded_edge(self):

@@ -4,4 +4,5 @@
 # HOM-351: OKF card frontmatter merges with the okf driver (newer `updated:` date wins).
 # Without the driver configured git falls back to the normal text merge.
 .ai/okf/*.md merge=okf
-.ai/cezar/services/*/card.md merge=okf
+.ai/modules/*/card.md merge=okf
+.ai/platform/services/*/agent/card.md merge=okf

@@ -1,9 +1,0 @@
-# EZVIZ doorbell proxy invariants (HOM-385). Checked by scripts/okf/service_facts.py against
-# .ai/modules/ezviz-proxy/kod/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
-service: ezviz-proxy
-invariants:
-  - id: lan-only-on-ct101
-    why: The web player is published only on the CT 101 address, with a password; RTSP is not published.
-    check:
-      kind: ports_bound_to
-      ip: 192.168.51.12

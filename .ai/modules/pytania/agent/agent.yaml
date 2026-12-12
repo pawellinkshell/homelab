@@ -1,5 +1,5 @@
 # Agent contract of module pytania (HOM-867 T6.8, HOM-982, D7). Copied from
-# .ai/cezar/services/pytania/agent.yaml (stays until T7) and tidied: context points at the module
+# the old service folder's agent.yaml (removed in HOM-1457) and tidied: context points at the module
 # and domain files, write paths include this module folder. The module file wins (HOM-928).
 # Class B stack (pve-op [apps], scripts/agent/klasy.json `stosy`); module cards are class A.
 service: pytania
@@ -23,7 +23,7 @@ tools:
   host:
     - ssh pve-op app-diff pytania
     - ssh pve-op app-deploy pytania
-write_paths: [.ai/modules/pytania/kod/**, .ai/okf/smart-home.md, .ai/okf/smart-home-questions.md, .ai/cezar/services/pytania/card.md, .ai/cezar/services/pytania/generated.md, .ai/modules/pytania/**]
+write_paths: [.ai/modules/pytania/kod/**, .ai/okf/smart-home.md, .ai/okf/smart-home-questions.md, .ai/modules/pytania/card.md, .ai/modules/pytania/generated.md, .ai/modules/pytania/**]
 never:
   - give Claude a Home Assistant token (HA executes the tools)
   - raise the daily limit without the owner

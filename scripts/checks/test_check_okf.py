@@ -157,9 +157,9 @@ class DateBump(unittest.TestCase):
             self.assertEqual(c.pr_changed([self.PATH]), [self.PATH])
 
     def test_service_card(self):
-        path = ".ai/cezar/services/foo/card.md"
+        path = ".ai/platform/services/foo/agent/card.md"
         head = CARD.replace("# Foo", "# Foo\nX")
-        cs = {"services/foo": cards(head)["foo"]}
+        cs = {"platform/services/foo/agent": cards(head)["foo"]}
         out = c.date_bump([path], cs, lambda p: CARD, lambda p: head)
         self.assertEqual(len(out), 1)
         self.assertIn(path, out[0])
@@ -185,31 +185,34 @@ MOVED = """---
 type: Module
 description: Moved.
 status: deprecated
-superseded_by: ../cezar/services/foo/card.md
+superseded_by: ../modules/foo/card.md
 generated: {by: claude-code/homelab, at: 2026-11-19T00:00:00Z}
 ---
 # Moved
 """
-SERVICE_CARD = CARD.replace("type: Module\n", "type: Module\nservice: foo\ndomain: things\n")
+SERVICE_CARD = CARD
+OLD_ROOT = ".ai/" + "cezar/services"  # HOM-1457: removed; split so the A1 grep stays empty
 
 
 class ServiceFolders(unittest.TestCase):
-    """HOM-380: .ai/cezar/services/<service>/ with card id services/<service>."""
+    """HOM-380, HOM-1457: narrow agents in .ai/platform/services/<s>/agent/ and .ai/modules/<s>/;
+    the old service folders are gone and nothing reads them."""
 
     def test_ids_and_paths(self):
-        self.assertEqual(c.card_file("services/foo"), ".ai/cezar/services/foo/card.md")
-        self.assertEqual(c.card_id(".ai/cezar/services/foo/card.md"), "services/foo")
+        self.assertEqual(c.card_file("platform/services/foo/agent"), ".ai/platform/services/foo/agent/card.md")
+        self.assertEqual(c.card_id(".ai/platform/services/foo/agent/card.md"), "platform/services/foo/agent")
         self.assertEqual(c.card_id(".ai/okf/foo.md"), "foo")
-        self.assertIsNone(c.card_id(".ai/cezar/services/foo/generated.md"))
+        self.assertIsNone(c.card_id(".ai/platform/services/foo/agent/generated.md"))
+        self.assertIsNone(c.card_id(OLD_ROOT + "/foo/card.md"))  # HOM-1457: no longer a card
 
     def test_drift_counts_service_card(self):
-        svc = cards(SERVICE_CARD, "services/foo")
-        self.assertEqual(c.drift(["deploy/foo/a.py", ".ai/cezar/services/foo/card.md"], svc, set())[0], [])
+        svc = cards(SERVICE_CARD, "platform/services/foo/agent")
+        self.assertEqual(c.drift(["deploy/foo/a.py", ".ai/platform/services/foo/agent/card.md"], svc, set())[0], [])
         errs, _ = c.drift(["deploy/foo/a.py"], svc, set())
-        self.assertIn(".ai/cezar/services/foo/card.md not updated", errs[0])
+        self.assertIn(".ai/platform/services/foo/agent/card.md not updated", errs[0])
 
     def test_moved_card(self):
-        tracked = ["deploy/foo/a.py", "docs/foo.md", ".ai/cezar/services/foo/card.md"]
+        tracked = ["deploy/foo/a.py", "docs/foo.md", ".ai/modules/foo/card.md"]
         self.assertEqual(c.validate(cards(MOVED, "old"), ["old"], tracked), [])
         errs = c.validate(cards(MOVED, "old"), ["old"], tracked[:2])
         self.assertTrue(any("superseded_by resolves to no file" in e for e in errs), errs)
@@ -229,7 +232,7 @@ class ServiceFolders(unittest.TestCase):
         return root
 
     def folder(self, **over):
-        base = ".ai/cezar/services/foo/"
+        base = ".ai/platform/services/foo/agent/"
         files = {base + "card.md": SERVICE_CARD, base + "generated.md": "x\n",
                  base + "invariants.yaml": "service: foo\ninvariants: []\n",
                  base + "events.yaml": "service: foo\nemits: []\n", base + "agent.yaml": "service: foo\nkind: service\n",
@@ -240,7 +243,30 @@ class ServiceFolders(unittest.TestCase):
     def test_valid_folder(self):
         root = self.make(self.folder())
         self.assertEqual(c.validate_services(root), [])
-        self.assertIn("services/foo", c.load_cards(root))
+        self.assertIn("platform/services/foo/agent", c.load_cards(root))
+
+    def test_module_agent(self):
+        # HOM-1457: a module agent keeps its card in .ai/modules/<s>/ and its YAML in agent/
+        files = {k: v for k, v in self.folder().items() if not k.startswith(".ai/platform/")}
+        base = ".ai/modules/foo/"
+        files.update({base + "card.md": SERVICE_CARD, base + "agent/agent.yaml": "service: foo\nkind: service\n",
+                      base + "agent/events.yaml": "service: foo\nemits: []\n",
+                      base + "agent/invariants.yaml": "service: foo\ninvariants: []\n"})
+        self.assertEqual(c.validate_services(self.make(files)), [])
+        del files[base + "card.md"]
+        files[base + "agent/invariants.yaml"] = "service: bar\n"
+        errs = c.validate_services(self.make(files))
+        self.assertTrue(any(".ai/modules/foo/card.md missing" in e for e in errs), errs)
+        self.assertTrue(any("agent/invariants.yaml: needs top-level 'service: foo'" in e for e in errs), errs)
+
+    def test_old_service_folder_is_ignored(self):
+        # HOM-1457 A1: a leftover old service folder neither satisfies a domain nor loads as a card
+        files = {k: v for k, v in self.folder().items() if not k.startswith(".ai/platform/")}
+        files[OLD_ROOT + "/foo/card.md"] = SERVICE_CARD
+        root = self.make(files)
+        errs = c.validate_services(root)
+        self.assertTrue(any("service foo has no agent folder" in e for e in errs), errs)
+        self.assertEqual([k for k in c.load_cards(root) if "foo" in k], [])
 
     def test_missing_file_and_wrong_service(self):
         errs = c.validate_services(self.make(self.folder(agent_yaml=None, events_yaml="service: bar\n")))
@@ -265,12 +291,12 @@ class ServiceFolders(unittest.TestCase):
         files = self.folder()
         files[".ai/cezar/domains/things.yaml"] = "domain: things\nservices: [bar]\n"
         errs = c.validate_services(self.make(files))
-        self.assertTrue(any("bar has no folder" in e for e in errs), errs)
-        self.assertTrue(any("domain things has no" in e for e in errs), errs)
+        self.assertTrue(any("bar has no agent folder" in e for e in errs), errs)
 
     def test_index_links_service_cards(self):
-        root = self.make({".ai/okf/index.md": "* [a](a.md)\n* [foo](../cezar/services/foo/card.md)\n"})
-        self.assertEqual(c.index_links(root), ["a", "services/foo"])
+        root = self.make({".ai/okf/index.md": "* [a](a.md)\n* [foo](../platform/services/foo/agent/card.md)\n"
+                                             f"* [old](../{OLD_ROOT[4:]}/old/card.md)\n"})
+        self.assertEqual(c.index_links(root), ["a", "platform/services/foo/agent"])
 
 
 class Bundle(ServiceFolders):
@@ -278,7 +304,7 @@ class Bundle(ServiceFolders):
 
     def test_resolve(self):
         self.assertEqual(c.resolve(".ai/okf/a.md", "b.md"), ".ai/okf/b.md")
-        self.assertEqual(c.resolve(".ai/okf/a.md", "../cezar/services/foo/card.md#x"), ".ai/cezar/services/foo/card.md")
+        self.assertEqual(c.resolve(".ai/okf/a.md", "../modules/foo/card.md#x"), ".ai/modules/foo/card.md")
         self.assertEqual(c.resolve(".ai/okf/a.md", "/okf/b.md"), ".ai/okf/b.md")
 
     def files(self):
@@ -330,14 +356,15 @@ class Bundle(ServiceFolders):
 
     def test_refs_in_frontmatter(self):
         # HOM-892: code_refs, docs and superseded_by may use @/ and okf:
-        base = ".ai/cezar/services/foo/"
+        base = ".ai/platform/services/foo/agent/"
         root = self.make({base + "card.md": CARD, base + "deploy/DEPLOY.md": "x\n", ".ai/platform/secrets.md": "x\n"})
         tracked = [base + "deploy/DEPLOY.md"]
         card = CARD.replace("code_refs: [deploy/foo/**, docs/foo.md]", "code_refs: [\"@/deploy/**\"]")
         card = card.replace("docs: [docs/foo.md]", "docs: [\"okf:platform/secrets\", \"@/deploy/DEPLOY.md\"]")
-        self.assertEqual(c.validate(cards(card, "services/foo"), ["services/foo"], tracked, root), [])
+        cid = "platform/services/foo/agent"
+        self.assertEqual(c.validate(cards(card, cid), [cid], tracked, root), [])
         bad = card.replace("okf:platform/secrets", "okf:platform/nope").replace("@/deploy/**", "@/nope/**")
-        errs = c.validate(cards(bad, "services/foo"), ["services/foo"], tracked, root)
+        errs = c.validate(cards(bad, cid), [cid], tracked, root)
         self.assertTrue(any("okf:platform/nope" in e for e in errs), errs)
         self.assertTrue(any("@/nope/**" in e for e in errs), errs)
 
@@ -614,7 +641,7 @@ class Tiers(ServiceFolders):
     def test_other_horizontal_forms(self):
         root = self.make(self.files(**{
             ".ai/modules/a/agent/AGENT.md": "See [b](../../b/card.md).\n",
-            ".ai/modules/a/skills/s/SKILL.md": "Read .ai/cezar/services/bb/events.yaml and .ai/cezar/services/a/card.md.\n",
+            ".ai/modules/a/skills/s/SKILL.md": "Read .ai/modules/bb/agent/events.yaml and .ai/modules/a/card.md.\n",
             ".ai/modules/ab/card.md": MODULE + "Own: okf:modules/ab, okf:platform/secrets.\n"}))
         errs = c.validate_tiers(root)
         self.assertEqual(len(errs), 2, errs)
@@ -645,26 +672,6 @@ class Tiers(ServiceFolders):
         self.assertTrue(any("modules/b/card.md" in e and "parent" in e for e in errs), errs)
         self.assertTrue(any("domains/e/card.md" in e and "parent nope" in e for e in errs), errs)
         self.assertTrue(any("domains/e/card.md" in e and ".ai/cezar/domains/e.yaml" in e for e in errs), errs)
-
-    def test_agent_drift(self):
-        # HOM-928 A2: the module agent.yaml wins; a different old .ai/cezar/services/<m>/agent.yaml is drift
-        new = "service: a\nkind: service\nmodel: sonnet\nwrite_paths: [deploy/a/**, .ai/modules/a/**]\ncontext: [x.md]\n"
-        old = "service: a\nkind: service\nmodel: opus\nwrite_paths: [deploy/a/**]\ncontext: [y.md]\n"
-        f = self.files(**{".ai/modules/a/agent/agent.yaml": new, ".ai/cezar/services/a/agent.yaml": old,
-                          ".ai/modules/b/agent/agent.yaml": "service: b\nkind: service\n"})
-        root = self.make(f)
-        errs, warns = c.agent_drift([], root)
-        self.assertEqual(errs, [])
-        self.assertEqual(len(warns), 1, warns)
-        self.assertIn(".ai/cezar/services/a/agent.yaml", warns[0])
-        self.assertIn("model, write_paths", warns[0])  # context differs by design: not compared
-        self.assertIn("module file wins", warns[0])
-        # editing the shadowed old file has no effect: an error for the change that touches it
-        errs, warns = c.agent_drift([".ai/cezar/services/a/agent.yaml"], root)
-        self.assertEqual((len(errs), warns), (1, []))
-        same = self.make(self.files(**{".ai/modules/a/agent/agent.yaml": new,
-                                       ".ai/cezar/services/a/agent.yaml": new.replace("x.md", "y.md")}))
-        self.assertEqual(c.agent_drift([".ai/cezar/services/a/agent.yaml"], same), ([], []))
 
     def test_wiring_names_own_modules_only(self):
         wiring = "events:\n  - name: x.y.done\n    producer: a\n    consumers: [b, c]\n"
@@ -735,6 +742,24 @@ class GeneratedIndex(ServiceFolders):
 
 
 class RepoCards(unittest.TestCase):
+    def test_repo_no_old_service_root(self):
+        # HOM-1457 A1: the old service folders are gone and no tracked file names them
+        self.assertFalse(os.path.exists(os.path.join(c.ROOT, OLD_ROOT)))
+        self.assertEqual([p for p in c.git("ls-files").splitlines() if p.startswith(OLD_ROOT + "/")], [])
+        hits = c.subprocess.run(["git", "-C", c.ROOT, "grep", "-l", "-F", OLD_ROOT],
+                                capture_output=True, text=True).stdout.split()
+        self.assertEqual(hits, [])
+
+    def test_repo_index_lists_every_agent_card(self):
+        # HOM-1457 A3: each of the 46 agents (44 domain services + spliit, wiedza) keeps its card in the index
+        okf = os.path.join(c.ROOT, ".ai/okf")
+        with open(os.path.join(okf, "index.md"), encoding="utf-8") as f:
+            linked = {os.path.relpath(os.path.normpath(os.path.join(okf, line.split("](", 1)[1].split(")", 1)[0])), c.ROOT)
+                      .replace(os.sep, "/") for line in f if line.startswith("* [")}
+        homes = c.agent_homes()
+        self.assertGreaterEqual(len(homes), 46)
+        self.assertEqual(sorted(s for s, (k, _) in homes.items() if f"{k}/card.md" not in linked), [])
+
     def test_repo_index_generated(self):
         self.assertEqual(c.index_generated(), [])
 

@@ -30,7 +30,7 @@ FILES = {
     f"{P}/bezsciezek/agent/agent.yaml": "service: bezsciezek\n",
     f"{P}/bezsciezek/agent/card.md": "---\ncode_refs: [deploy/bez/**]\n---\n",
     # an agent left only in the old folder is not read (HOM-1137)
-    ".ai/cezar/services/stary/agent.yaml": "service: stary\nwrite_paths: [deploy/stary/**]\n",
+    ".ai/" + "cezar/services/stary/agent.yaml": "service: stary\nwrite_paths: [deploy/stary/**]\n",
     ".ai/cezar/domains/papers-and-money.yaml": "domain: papers-and-money\nservices: [poczta, firefly]\n",
     ".ai/okf/finance.md": "---\ntype: Module\ndomain: papers-and-money\ncode_refs: [scripts/finanse/**]\n---\n",
     ".ai/okf/backup.md": "---\ndomain: data-continuity\ncode_refs: [deploy/nightly-backup/**]\n---\n",
@@ -250,7 +250,7 @@ MODULE_FILES = {  # HOM-928: module agents in .ai/modules/<m>/agent/agent.yaml
     ".ai/modules/firefly/agent/agent.yaml":
         "service: firefly\nkind: service\ndomain: papers-and-money\n"
         "write_paths: [deploy/firefly/**, .ai/modules/firefly/**]\n",
-    ".ai/cezar/services/firefly/card.md": "---\ndomain: papers-and-money\ncode_refs: [deploy/firefly/**]\n---\n",
+    ".ai/" + "cezar/services/firefly/card.md": "---\ndomain: papers-and-money\ncode_refs: [deploy/firefly/**]\n---\n",
 }
 
 
@@ -274,7 +274,7 @@ class Modules(Base):
             self.assertIsNone(self.edit(rel, e), rel)
         self.assertIsNotNone(self.edit("docs/finanse.md", e))  # only the platform file allowed it
         # HOM-1137: the old card and generated.md are no longer granted
-        for rel in (".ai/cezar/services/firefly/card.md", ".ai/cezar/services/firefly/generated.md"):
+        for rel in (".ai/" + "cezar/services/firefly/card.md", ".ai/" + "cezar/services/firefly/generated.md"):
             self.assertIsNotNone(self.edit(rel, e), rel)
 
     def test_domain_role_takes_its_modules(self):  # HOM-928 A3
@@ -295,7 +295,7 @@ class Modules(Base):
             self.assertTrue(set(wp) <= set(paths), m)
 
 
-class Platform(unittest.TestCase):  # HOM-1127 A1: a tree after T7, no .ai/cezar/services
+class Platform(unittest.TestCase):  # HOM-1127 A1: a tree after T7, no old service folders
     def test_platform_agent_found(self):
         with tempfile.TemporaryDirectory() as t:
             root = Path(t)

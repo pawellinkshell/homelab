@@ -5,7 +5,7 @@ description: Finds and reads the short OKF knowledge card for a homelab module b
 
 # OKF cards
 
-1. **Find the card.** `.ai/okf/quickstart.md` (task → card) or `.ai/okf/index.md`; `okf search --for-path <file> .ai` lists every card that governs a file (modules, owner decisions in `.ai/platform/decisions/`, agent rules in `.ai/platform/policies/`). A service with a folder `.ai/cezar/services/<service>/`: read its `card.md` and `generated.md`. Read only the matching cards; go to `docs/` or code only for detail a card lacks, by range.
+1. **Find the card.** `.ai/okf/quickstart.md` (task → card) or `.ai/okf/index.md`; `okf search --for-path <file> .ai` lists every card that governs a file (modules, owner decisions in `.ai/platform/decisions/`, agent rules in `.ai/platform/policies/`). A service agent (`.ai/modules/<m>/` or `.ai/platform/services/<s>/agent/`): read its `card.md` and `generated.md`. Read only the matching cards; go to `docs/` or code only for detail a card lacks, by range.
 2. **Changed a file in a card's `code_refs`:** in the same commit update the fact in the card, set `generated.at` to now (`YYYY-MM-DDTHH:MM:SSZ`) with `by: claude-code/homelab`, and put no issue IDs in `generated`. When none of the card's facts changed, add the trailer `OKF-unchanged: <id>` to the commit message instead. After a `deploy/<service>/` change run `python3 scripts/okf/service_facts.py --write <service>`. `run_checks.py` (`check_okf`) fails otherwise.
 3. **Card wrong, missing or past `stale_after`:** fix or write it as in [references/cards.md](references/cards.md) and say so in the PR.
 

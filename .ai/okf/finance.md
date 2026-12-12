@@ -4,12 +4,12 @@ description: Household ledger fed by banks, plus partner settlements.
 domain: papers-and-money
 code_refs: [.ai/modules/firefly/kod/.env.example, .ai/modules/firefly/kod/README.md, .ai/modules/firefly/kod/cron.py, .ai/modules/firefly/kod/test_cron.py, .ai/modules/firefly/kod/docker-compose.yml, .ai/modules/firefly/kod/manifest.json, .ai/modules/firefly/kod/ts-config/**, scripts/finanse/**, docs/finanse.md]
 docs: [docs/finanse.md, docs/finanse-zobowiazania.md, docs/finanse-dokumenty.md, .ai/modules/firefly/kod/README.md, .ai/modules/spliit/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T14:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-11T12:00:22Z}
 stale_after: "2027-02-11"
 ---
 # Finance: Firefly III, Data Importer, Spliit
 
-Service folder (events, rules, agent profile): [firefly](../cezar/services/firefly/card.md).
+Service folder (events, rules, agent profile): [firefly](../modules/firefly/card.md).
 Procedures (module firefly): [statement-import](../modules/firefly/skills/statement-import/SKILL.md), [category-rules](../modules/firefly/skills/category-rules/SKILL.md), [cash-flow-report](../modules/firefly/skills/cash-flow-report/SKILL.md), [receipt-read-manual](../modules/firefly/skills/receipt-read-manual/SKILL.md).
 Narrower cards (HOM-569): [finance-bank-sync](finance-bank-sync.md) (balances, consents, own transfers, run lock), [finance-loans](finance-loans.md) (kredyty), [finance-documents](finance-documents.md) (dokumenty matching, nakladka), [finance-receipts](finance-receipts.md) (Spliit, paragony, currency at gates).
 Spliit itself (stack, access, events, deploy) is module [spliit](okf:modules/spliit) in domain [papers-and-money](okf:domains/papers-and-money) (HOM-867); this card keeps the Firefly side.

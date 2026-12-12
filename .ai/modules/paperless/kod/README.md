@@ -91,7 +91,7 @@ Każdy nowy dokument, zanim Paperless zrobi OCR, przechodzi przez skrypt `pre-co
 | Zdjęcie JPG > 9 Mpx | zmniejsza do 9 Mpx, zachowuje EXIF (obrót, data) |
 
 - Paperless 3.4 zapisuje plik po skrypcie jako oryginał, więc zmniejszone są i oryginał, i archiwum. Suma kontrolna dokumentu dotyczy pliku po zmianie: ponowne wgranie tego samego skanu z iPhone'a nie pokaże ostrzeżenia o duplikacie.
-- Nie rusza: PDF-ów zaszyfrowanych i podpisanych cyfrowo, stron z adnotacjami, zwykłych skanów A4 (300 dpi), PDF-ów tekstowych, plików innych niż PDF/JPG. Przy błędzie zostawia plik bez zmian i import idzie dalej (log `zmniejsz:` w `docker compose logs webserver`).
+- Nie rusza: PDF-ów zaszyfrowanych (141 oryginałów) i podpisanych cyfrowo, stron z adnotacjami, zwykłych skanów A4 (300 dpi), PDF-ów tekstowych, plików innych niż PDF/JPG. Przy błędzie zostawia plik bez zmian i import idzie dalej (log `zmniejsz:` w `docker compose logs webserver`).
 - Kody kreskowe (ASN, `PATCHT`) Paperless czyta **przed** skryptem, dlatego zostaje `PAPERLESS_CONSUMER_BARCODE_DPI: 150`.
 - Istniejących dokumentów nie przetwarzamy: zysk to ~25 MB z ~175 MB (badanie w HOM-361).
 - Ręcznie, na kopii: `docker compose exec -T webserver /usr/src/paperless/scripts/zmniejsz.py WEJ.pdf WYJ.pdf` (wypisuje zmiany, oryginału nie dotyka). Testy: `python3 .ai/modules/paperless/kod/pre-consume/test_zmniejsz.py` (pełne w obrazie Paperlessa, polecenie w nagłówku pliku).

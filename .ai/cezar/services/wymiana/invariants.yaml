@@ -1,9 +1,0 @@
-# File exchange invariants (HOM-385). Checked by scripts/okf/service_facts.py against
-# .ai/modules/wymiana/kod/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
-service: wymiana
-invariants:
-  - id: no-lan-port
-    why: The exchange is public through Tailscale Funnel only; the local port is for tests inside CT 101.
-    check:
-      kind: ports_bound_to
-      ip: 127.0.0.1

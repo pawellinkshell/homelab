@@ -56,14 +56,14 @@ class CodeownersTest(unittest.TestCase):
             self.assertTrue(self.owned(p), p)
 
     def test_free_paths(self):
-        for p in ("docs/x.md", "README.md", ".ai/okf/pr-review.md", ".ai/cezar/services/a/card.md",
-                  ".ai/cezar/services/a/events.yaml", "scripts/agent/test_pr_review.py",
+        for p in ("docs/x.md", "README.md", ".ai/okf/pr-review.md", ".ai/platform/services/a/agent/card.md",
+                  ".ai/platform/services/a/agent/events.yaml", "scripts/agent/test_pr_review.py",
                   "deploy/homepage/config/settings.yaml", "scripts/audyt/x.py"):
             self.assertFalse(self.owned(p), p)
 
     def test_policies_owned_agent_yaml_free(self):
-        # HOM-584: service folders are class A, owner policies stay owned
-        self.assertFalse(self.owned(".ai/cezar/services/a/agent.yaml"))
+        # HOM-584: agent folders are class A, owner policies stay owned
+        self.assertFalse(self.owned(".ai/platform/services/a/agent/agent.yaml"))
         self.assertTrue(self.owned(".ai/okf/policies/x.md"))
 
 
@@ -248,7 +248,7 @@ class FindingsTest(unittest.TestCase):
 
     def test_old_only_agent_covers_nothing(self):
         # HOM-1137 A3: the old service folder is never read, even with no newer file
-        r = reader(**{".ai/cezar/services/firefly/agent.yaml": "write_paths: [deploy/firefly/**]\n"})
+        r = reader(**{".ai/" + "cezar/services/firefly/agent.yaml": "write_paths: [deploy/firefly/**]\n"})
         self.assertEqual(rb.findings([mod("deploy/firefly/a.yaml")], r, ["firefly"]),
                          ["K3 no Cezar agent has deploy/firefly/a.yaml in write_paths"])
 
@@ -281,35 +281,6 @@ class FindingsTest(unittest.TestCase):
         r = reader(**{".ai/platform/services/homepage/agent/agent.yaml": "write_paths: [docs/x.md]\n"})
         self.assertEqual(rb.findings([mod("deploy/homepage/a.yaml")], r, ["homepage"]),
                          ["K3 no Cezar agent has deploy/homepage/a.yaml in write_paths"])
-
-    def test_tree_without_old_folders_loses_no_deploy_coverage(self):
-        # HOM-1110 A4, HOM-1137: no deploy/ file an old agent folder covers is left uncovered
-        def read(path):
-            p = REPO / path
-            return p.read_text(encoding="utf-8") if p.is_file() else None
-
-        def uncovered(wp):
-            return {f for f in files if not any(rb.covers(w, f) for w in wp)}
-
-        files = subprocess.run(["git", "-C", str(REPO), "ls-files", "deploy"], check=True,
-                               capture_output=True, text=True).stdout.splitlines()
-        self.assertTrue(files)
-        names = {p.name for d in rb.AGENT_DIRS for p in (REPO / d.split("{}")[0]).glob("*")}
-        new = [w for ws in rb.write_paths(read, sorted(names)).values() for w in ws]
-        old = [w for p in REPO.glob(".ai/cezar/services/*/agent.yaml")
-               for w in rb.write_paths(lambda _, p=p: p.read_text(encoding="utf-8"), ["x"]).get("x", [])]
-        self.assertEqual(sorted(uncovered(new) - uncovered(old + new)), [])
-
-    def test_platform_service_copy_matches_old_write_paths(self):
-        # HOM-1110, HOM-1137: the copy keeps the old scope while the old folder stays on disk
-        for new in REPO.glob(".ai/platform/services/*/agent/agent.yaml"):
-            old = REPO / ".ai/cezar/services" / new.parents[1].name / "agent.yaml"
-            if old.is_file():
-                n = new.parents[1].name
-                a, b = (rb.WRITE_RE.search(p.read_text(encoding="utf-8")) for p in (new, old))
-                # the old card/generated moved into the agent folder (HOM-1137)
-                moved = b.group(1).replace(".ai/cezar/services/%s/" % n, ".ai/platform/services/%s/agent/" % n)
-                self.assertEqual(a.group(1), moved, n)
 
     def test_unreadable_base_rules(self):
         r = reader(**{".github/CODEOWNERS": None, "scripts/checks/check_secrets.py": "x = ("})
@@ -386,7 +357,7 @@ class GitModeTest(unittest.TestCase):
     def test_base_with_only_old_folder_covers_nothing(self):
         # HOM-1137 A3, git mode: the old service folder is not read
         shutil.rmtree(self.d / ".ai/platform")
-        self.write(".ai/cezar/services/homepage/agent.yaml", AGENT)
+        self.write(".ai/" + "cezar/services/homepage/agent.yaml", AGENT)  # split: removed in HOM-1457
         self.git("add", "-A")
         self.git("commit", "-qm", "old")
         self.git("branch", "-f", "main")

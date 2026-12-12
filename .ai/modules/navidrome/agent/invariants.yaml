@@ -1,5 +1,5 @@
 # Invariants of module navidrome (HOM-867 T6.11), kinds as in Service folders (.ai/okf-format.md).
-# Copied from .ai/cezar/services/navidrome/invariants.yaml (stays until T7). service_facts.py
+# Copied from the old service folder's invariants.yaml (removed in HOM-1457). service_facts.py
 # checks the rules of this file (HOM-992).
 service: navidrome
 invariants:

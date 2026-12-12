@@ -1,6 +1,6 @@
 # Events of module glos (HOM-867 T6.4, HOM-959). Names only (Invariant 1, D3): who produces or
 # consumes each event is in the parent domain's wiring.yaml (.ai/domains/home/wiring.yaml).
-# Copied from .ai/cezar/services/glos/events.yaml without consumers/producer. Names
+# Copied from the old service folder's events.yaml (removed in HOM-1457) without consumers/producer. Names
 # <context>.<noun>.<past verb>, context voice. `status: proposed` = no code writes a carrier yet.
 service: glos
 emits:

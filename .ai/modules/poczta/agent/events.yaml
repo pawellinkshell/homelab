@@ -1,7 +1,7 @@
 # Events of module poczta (HOM-867 T6.3a). Names only (Invariant 1, D3): who sends or reads
 # each event outside this module is in the parent domain's wiring.yaml
-# (.ai/domains/papers-and-money/wiring.yaml). Copied from .ai/cezar/services/poczta/events.yaml
-# (stays until T7) without the other side. Readers inside this module (odsiew and dovecot read
+# (.ai/domains/papers-and-money/wiring.yaml). Copied from the old service folder's events.yaml (removed in HOM-1457)
+# without the other side. Readers inside this module (odsiew and dovecot read
 # the Maildir, webmail reads the report) are not wiring; they are named in the carrier.
 # Carriers checked against .ai/modules/poczta/kod/docker-compose.yml. `status: proposed` = no code writes
 # a carrier yet.

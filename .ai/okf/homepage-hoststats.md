@@ -4,12 +4,12 @@ description: hoststats API behind the panel tiles: updates, ASUS, PBS, dumps, of
 domain: platform
 code_refs: [.ai/modules/homepage/kod/hoststats/**]
 docs: [.ai/modules/homepage/kod/README.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T14:03:47Z}
+generated: {by: claude-code/homelab, at: 2026-12-11T12:00:22Z}
 stale_after: "2027-02-21"
 ---
 # Homepage: hoststats tiles and API
 
-Split out of the service card [homepage](../cezar/services/homepage/card.md) (HOM-517, byte budget). Stack, deploy, tile rules and secrets stay there.
+Split out of the service card [homepage](../modules/homepage/card.md) (HOM-517, byte budget). Stack, deploy, tile rules and secrets stay there.
 
 ## Facts
 - Time zone (HOM-627): CT 109 is UTC and its `/etc/localtime` is mounted, so `hoststats.py` sets `TZ` to a POSIX Polish-time rule (`CET-1CEST,M3.5.0,M10.5.0/3`, no zoneinfo needed on alpine) and calls `time.tzset()` at import; every `HH:MM` on the tiles is local, and so is the ASUS window `ASUS_AWAKE` (02:05–04:40 local; under UTC it was an hour late). An explicit `TZ` in compose wins; test `LocalTime` in `test_hoststats_finanse.py`.
