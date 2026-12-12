@@ -42,24 +42,30 @@ def arguments(data, issue, issue_file, zmiany_file, existing=None, base="main", 
         raise ValueError("orca-pr.json needs `tytul` and `zmiany`")
     if not isinstance(dowody, list) or not all(isinstance(d, str) and d.strip() for d in dowody):
         raise ValueError("`dowody` must be a list of `A<n>=<evidence>` strings")
+    def to_file(name, text):
+        """pr-utworz reads an argument that names a file: agent text goes into our own file (HOM-1498)."""
+        path = os.path.join(os.path.dirname(zmiany_file), "orca-pr-%s.md" % name)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text + "\n")
+        return path
+
+    def keyed(name, item):  # `<key>=<text>`; without `=` pr-utworz rejects the item
+        key, sep, text = item.partition("=")
+        return key + sep + to_file(name, text.strip()) if sep else item
+
     with open(zmiany_file, "w", encoding="utf-8") as f:
         f.write(zmiany + "\n")
     # The remote base, never a local branch: the run worktree's local `main` may be stale.
     args = ["--issue", issue, "--tytul", tytul, "--zmiany", zmiany_file, "--issue-file", issue_file,
             "--base", "origin/" + base]
-    for d in dowody:
-        args += ["--dowod", d.strip()]
-    for d in data.get("delta") or []:
-        args += ["--delta", str(d).strip()]
-    if str(data.get("uwagi") or "").strip():
-        uwagi_file = zmiany_file.replace("zmiany", "uwagi")
-        with open(uwagi_file, "w", encoding="utf-8") as f:
-            f.write(str(data["uwagi"]).strip() + "\n")
-        args += ["--uwagi", uwagi_file]
+    for i, d in enumerate(dowody):
+        args += ["--dowod", keyed("dowod-%d" % i, d.strip())]
+    for i, d in enumerate(data.get("delta") or []):
+        args += ["--delta", keyed("delta-%d" % i, str(d).strip())]
     # HOM-732: the body lines forma.json `pr.linie` requires for some changed paths.
-    for field in ("wdrozenie", "eval"):
+    for field in ("uwagi", "wdrozenie", "eval"):
         if str(data.get(field) or "").strip():
-            args += ["--" + field, str(data[field]).strip()]
+            args += ["--" + field, to_file(field, str(data[field]).strip())]
     if dry_run:
         args.append("--dry-run")
     elif existing:

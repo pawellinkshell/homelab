@@ -35,6 +35,7 @@ ssh pve-op app-rollback homepage    # wycofanie ostatniego app-deploy (do 24 h, 
 ssh pve-op deploy-rollback bramka   # wycofanie ostatniego deploy komponentu (do 24 h, HOM-581; zwykle przez wdroz.py)
 ssh pve-op mkdir-app 101 firefly    # nowy pusty /opt/firefly (UID 1000); także CT 109 (HOM-359)
 ssh pve-op asus-poweroff            # tylko gdy nie ma backupu ani zadania PBS
+ssh pve-op gate-decisions --since 2026-12-11T00:00:00Z   # decyzje claude-gate bez poleceń, dla Langfuse (HOM-1434)
 ssh pve-op self-update-diff         # czy pve-op i policy.toml różnią się od origin/main
 ssh pve-op self-update              # instalacja obu z origin/main: testy, kopia, powrót przy błędzie
 ```

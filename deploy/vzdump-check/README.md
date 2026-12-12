@@ -14,7 +14,7 @@ Skrypt na Lenovo (`pve`) sprawdza wynik nocnych zadań `vzdump` w historii zada�
 | brak zadań od 01:55 | `BŁĄD vzdump: ostatnie zadanie jest z … — nocny vzdump się nie odbył` | 1 |
 | `pvesh` nie działa | `BŁĄD vzdump-check: nie da się odczytać historii zadań PVE` | 2 |
 
-Do tego wynik `wake-pbs-for-backup.service` (`systemctl show -p Result -p ExecMainStartTimestamp`). Gdy usługa ruszyła po ostatniej 01:55 i zakończyła się błędem (ASUS nie wstał), pierwsza linia to `BŁĄD WoL: wake-pbs-for-backup.service z <data> zakończony „exit-code” …`, a kod wyjścia to 1, także przy udanym `vzdump`. Udany WoL nie dodaje linii.
+Do tego wynik `wake-pbs-for-backup.service` (`systemctl show -p Result -p ExecMainStartTimestamp`). Gdy usługa ruszyła w tej nocy (od 00:55, budzenie startuje o 01:00) i zakończyła się błędem (ASUS nie wstał), pierwsza linia to `BŁĄD WoL: wake-pbs-for-backup.service z <data> zakończony „exit-code” …`, a kod wyjścia to 1, także przy udanym `vzdump`. Udany WoL nie dodaje linii.
 
 Na końcu sprawdza zrzuty baz z tej nocy ([HOM-250](https://linear.app/pawel-linkshell-homelab/issue/HOM-250), skrypt `zrzuty-baz` w [`deploy/nightly-backup`](../nightly-backup/README.md)) w pliku `/mnt/crucial/zrzuty-stan/stan.json`. Gdy pliku nie ma, gdy zrzuty są sprzed ostatniej 01:55 albo któraś pozycja (sejf, Firefly, Spliit) ma błąd, dopisuje linię `BŁĄD zrzuty baz: …` i kończy się kodem 1, także przy udanym `vzdump`. Udane zrzuty dają jedną linię `zrzuty baz OK: …`.
 

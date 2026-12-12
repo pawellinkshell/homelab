@@ -26,7 +26,8 @@ import subprocess
 import sys
 import time
 
-NIGHT_START = (1, 55)  # wake-pbs-for-backup.timer; początek „nocy” backupu
+NIGHT_START = (1, 55)  # początek „nocy” backupu (tuż przed vzdump 02:00)
+WAKE_LEAD_S = 3600     # wake-pbs-for-backup.timer rusza o 01:00, przed NIGHT_START (HOM-1470)
 TASK_LIMIT = 50        # ile ostatnich zadań vzdump pobrać z historii PVE
 LOG_LINES = 10         # ile linii z ERROR/WARN z logu zadania pokazać
 WAKE_UNIT = "wake-pbs-for-backup.service"
@@ -105,7 +106,7 @@ def check(node, now, tasks, log_reader, wake=None):
     since = night_start(now)
     out, code = [], 0
 
-    if wake and wake[1] >= since and wake[0] not in ("", "success"):
+    if wake and wake[1] >= since - WAKE_LEAD_S and wake[0] not in ("", "success"):
         code = 1
         out.append(f"<3>BŁĄD WoL: {WAKE_UNIT} z {hhmm(wake[1])} zakończony „{wake[0]}” — "
                    f"ASUS (PBS) nie wstał; ssh pve-op logs pve {WAKE_UNIT} --since 1d")

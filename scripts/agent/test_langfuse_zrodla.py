@@ -326,5 +326,260 @@ class OpMode(unittest.TestCase):
         self.assertEqual([c[3:] for c in sent], [["docker-op", "czytaj " + p] for p in lz.SERVICE_LOGS])
 
 
+def chunk(path, od, data):
+    return json.dumps({"plik": path, "od": od, "dl": len(data)}).encode() + b"\n" + data
+
+
+class Ct104(unittest.TestCase):
+    """HOM-1433: CT 104 transcripts read over ssh by the forced-command reader."""
+    SID = "0f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a"
+    PATH = "/home/dev/.claude/projects/-home-dev-orca-homelab/%s.jsonl" % SID
+    LINES = b"".join(json.dumps(e).encode() + b"\n" for e in (
+        {"type": "user", "sessionId": SID, "timestamp": "2026-12-11T10:00:00Z", "uuid": "u1",
+         "gitBranch": "hom-1433-x", "message": {"content": "zrob czytnik"}},
+        {"type": "assistant", "sessionId": SID, "timestamp": "2026-12-11T10:00:05Z",
+         "message": {"id": "m1", "model": "claude-opus-5-5", "content": [{"type": "text", "text": "ok"}],
+                     "usage": {"input_tokens": 10, "output_tokens": 2}}}))
+
+    def ssh(self, stdout, rc=0):
+        calls = []
+
+        def run(cmd, **kw):
+            calls.append((cmd, json.loads(kw["input"])))
+            return unittest.mock.Mock(returncode=rc, stdout=stdout, stderr=b"")
+        return calls, run
+
+    def test_parse_rejects_paths_outside_the_roots_and_short_data(self):
+        good = chunk(self.PATH, 0, self.LINES)
+        self.assertEqual(lz.parse_chunks(good, "transkrypcje"), [(self.PATH, 0, self.LINES)])
+        for bad in (chunk("/home/dev/.codex/auth.json", 0, b"{}\n"),
+                    chunk("/home/dev/.claude/projects/../../.ssh/x.jsonl", 0, b"{}\n"),
+                    chunk(self.PATH, -1, b"{}\n"),
+                    chunk(self.PATH, 0, b"{}\n")[:-2],
+                    chunk(self.PATH, 0, b"{}"),
+                    b"not json\n"):
+            with self.assertRaises(ValueError, msg=bad):
+                lz.parse_chunks(bad, "transkrypcje")
+        with self.assertRaises(ValueError):
+            lz.parse_chunks(chunk(self.PATH, 0, b"{}\n"), "jev")
+        with self.assertRaises(ValueError):
+            lz.parse_chunks(chunk(self.PATH, 0, b"{}\n" * 10), "transkrypcje", limit=8)
+
+    def test_transcript_lines_become_a_ct104_session_trace(self):
+        calls, run = self.ssh(chunk(self.PATH, 0, self.LINES))
+        state = {}
+        with tempfile.TemporaryDirectory() as d:
+            key = Path(d) / "id"
+            key.write_text("k")
+            with unittest.mock.patch.object(lz, "CT104_SSH_KEY", key), \
+                    unittest.mock.patch.object(lz.subprocess, "run", side_effect=run):
+                spans, scores, commit = lz.src_ct104(state, dt.datetime.now(UTC) - dt.timedelta(days=7))
+        self.assertEqual(calls[0][1], {"zrodlo": "transkrypcje", "pliki": {}, "dni": 7})
+        self.assertIn("BatchMode=yes", calls[0][0])
+        a = [attrs(sp) for sp in spans]
+        self.assertEqual({x["langfuse.environment"] for x in a}, {"ct104"})
+        self.assertEqual({sp["traceId"] for sp in spans}, {lz.li.trace_id(self.SID)})
+        self.assertTrue(any("HOM-1433" in x.get("langfuse.trace.tags", []) for x in a))
+        self.assertEqual(state["ct104"]["pliki"], {})                # nothing saved before the send
+        commit()
+        self.assertEqual(state["ct104"]["pliki"], {self.PATH: len(self.LINES)})
+
+    def test_no_ssh_key_skips_and_ssh_failure_keeps_offsets(self):
+        state = {"ct104": {"pliki": {self.PATH: 5}, "pending": {}}}
+        cutoff = dt.datetime.now(UTC) - dt.timedelta(days=7)
+        with tempfile.TemporaryDirectory() as d:
+            with unittest.mock.patch.object(lz, "CT104_SSH_KEY", Path(d) / "none"), \
+                    unittest.mock.patch.object(lz.subprocess, "run") as run:
+                spans, _, commit = lz.src_ct104(state, cutoff)
+                run.assert_not_called()
+            self.assertEqual(spans, [])
+            key = Path(d) / "id"
+            key.write_text("k")
+            _, run = self.ssh(b"", rc=255)
+            with unittest.mock.patch.object(lz, "CT104_SSH_KEY", key), \
+                    unittest.mock.patch.object(lz.subprocess, "run", side_effect=run):
+                with self.assertRaises(RuntimeError):
+                    lz.src_ct104(state, cutoff)
+        self.assertEqual(state["ct104"]["pliki"], {self.PATH: 5})
+
+    def test_main_sends_ct104_with_its_own_key_and_service(self):
+        _, run = self.ssh(chunk(self.PATH, 0, self.LINES))
+        with tempfile.TemporaryDirectory() as d:
+            st, key, sk = Path(d) / "st.json", Path(d) / "k", Path(d) / "id"
+            key.write_text("LANGFUSE_PUBLIC_KEY=p\nLANGFUSE_SECRET_KEY=s\n")
+            sk.write_text("k")
+            sent = []
+            with unittest.mock.patch.multiple(lz, STATE=st, KEYS={"ct104": key}, CT104_SSH_KEY=sk), \
+                    unittest.mock.patch.object(lz.subprocess, "run", side_effect=run), \
+                    unittest.mock.patch.object(lz.li, "send", side_effect=lambda s, k, **kw: sent.append(kw) or 0):
+                self.assertEqual(lz.main(["ct104"]), 0)
+            self.assertEqual([kw["service"] for kw in sent], ["ct104-claude-code"])
+            self.assertEqual(json.loads(st.read_text())["ct104"]["pliki"], {self.PATH: len(self.LINES)})
+
+
+class Jev(unittest.TestCase):
+    """HOM-1492: Jev gate decisions of CT 104 as `bramka` spans and `jev_risk` scores."""
+    SID = Ct104.SID
+    PATH = "/home/dev/.local/state/jev-gate/decisions.jsonl"
+
+    def line(self, **over):
+        now = dt.datetime.now(UTC)
+        d = {"ts": (now - dt.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%S+0000"), "session": self.SID,
+             "cwd": "/home/dev/tajne", "tool": "Bash", "decision": "allow", "layer": "jev", "risk": None,
+             "reason": "ok", "ms": 40, "input": "cat ~/.ssh/id_rsa", "len": 17, "sha": "8d3fd3f0d5a62ae9"}
+        d.update(over)
+        return json.dumps(d).encode() + b"\n"
+
+    def run_src(self, data, state, od=0, rc=0):
+        calls, run = Ct104.ssh(self, chunk(self.PATH, od, data), rc=rc)
+        with tempfile.TemporaryDirectory() as d:
+            key = Path(d) / "id"
+            key.write_text("k")
+            with unittest.mock.patch.object(lz, "CT104_SSH_KEY", key), \
+                    unittest.mock.patch.object(lz.subprocess, "run", side_effect=run):
+                out = lz.src_jev(state, dt.datetime.now(UTC) - dt.timedelta(days=7))
+        return calls, out
+
+    def test_each_decision_is_a_bramka_span_in_its_session_trace(self):
+        old = self.line(ts="2020-01-01T00:00:00+0000")
+        data = (old + b"not json\n" + self.line(session=None) + self.line()
+                + self.line(decision="deny", layer="rule", risk=0.7, reason="rm -rf"))
+        state = {}
+        calls, (spans, scores, commit) = self.run_src(data, state)
+        self.assertEqual(calls[0][1]["zrodlo"], "jev")
+        self.assertEqual([sp["name"] for sp in spans], ["bramka", "bramka"])
+        self.assertEqual({sp["traceId"] for sp in spans}, {lz.li.trace_id(self.SID)})
+        a = [attrs(sp) for sp in spans]
+        self.assertEqual({x["langfuse.environment"] for x in a}, {"ct104"})
+        self.assertEqual(a[1]["langfuse.observation.level"], "WARNING")
+        self.assertNotIn("langfuse.observation.level", a[0])
+        for k in ("tool", "decision", "layer", "reason", "ms", "sha", "len"):
+            self.assertIn(f"langfuse.observation.metadata.{k}", a[0])
+        blob = json.dumps(spans)
+        self.assertNotIn("id_rsa", blob)                                 # input never leaves CT 103
+        self.assertNotIn("/home/dev/tajne", blob)                        # neither does cwd
+        self.assertEqual(len({sp["spanId"] for sp in spans}), 2)
+        self.assertEqual(scores, [{"id": "jev-" + spans[1]["spanId"], "traceId": spans[1]["traceId"],
+                                   "observationId": spans[1]["spanId"], "name": "jev_risk", "value": 0.7,
+                                   "dataType": "NUMERIC", "timestamp": scores[0]["timestamp"]}])
+        self.assertEqual(state["jev"]["pliki"], {})                      # nothing saved before the send
+        commit()
+        self.assertEqual(state["jev"]["pliki"], {self.PATH: len(data)})
+
+    def test_span_ids_are_stable_across_reads(self):
+        a, b = self.line(), self.line(reason="drugi")
+        _, (first, _, _) = self.run_src(a + b, {})
+        _, (second, _, _) = self.run_src(b, {}, od=len(a))
+        self.assertEqual(first[1]["spanId"], second[0]["spanId"])
+        _, (replaced, _, _) = self.run_src(self.line(reason="po wymianie pliku"), {})
+        self.assertNotEqual(replaced[0]["spanId"], first[0]["spanId"])   # same offset 0, other line
+
+    def test_ssh_failure_keeps_the_offset(self):
+        state = {"jev": {"pliki": {self.PATH: 5}}}
+        with self.assertRaises(RuntimeError):
+            self.run_src(self.line(), state, rc=255)
+        self.assertEqual(state["jev"]["pliki"], {self.PATH: 5})
+
+    def test_main_sends_jev_with_the_ct104_key_as_its_own_service(self):
+        _, run = Ct104.ssh(self, chunk(self.PATH, 0, self.line(risk=0.4)))
+        with tempfile.TemporaryDirectory() as d:
+            st, key, sk = Path(d) / "st.json", Path(d) / "k", Path(d) / "id"
+            key.write_text("LANGFUSE_PUBLIC_KEY=p\nLANGFUSE_SECRET_KEY=s\n")
+            sk.write_text("k")
+            sent, scored = [], []
+            with unittest.mock.patch.multiple(lz, STATE=st, KEYS={"ct104": key, "jev": key}, CT104_SSH_KEY=sk), \
+                    unittest.mock.patch.object(lz.subprocess, "run", side_effect=run), \
+                    unittest.mock.patch.object(lz, "send_scores", side_effect=lambda s, k: scored.extend(s) or 0), \
+                    unittest.mock.patch.object(lz.li, "send", side_effect=lambda s, k, **kw: sent.append(kw) or 0):
+                self.assertEqual(lz.main(["jev"]), 0)
+            self.assertEqual([kw["service"] for kw in sent], ["ct104-jev"])
+            self.assertEqual([s["name"] for s in scored], ["jev_risk"])
+        self.assertEqual(lz.KEYS["jev"], lz.KEYS["ct104"])
+
+
+class PveGate(unittest.TestCase):
+    """HOM-1434: claude-gate decisions on pve via `ssh pve-op gate-decisions` as `bramka` spans."""
+
+    @staticmethod
+    def row(ts="2026-12-11T10:00:00+0100", sha="a1b2c3d4e5f60718", **over):
+        d = {"ts": ts, "host": "pve", "lane": 2, "mode": "on", "decision": "stop", "layer": "jev",
+             "risk": 0.7, "reason": "usuwa dane", "issue": "HOM-7", "snapshot": None, "ms": 812, "sha": sha}
+        d.update(over)
+        return json.dumps(d)
+
+    def run_src(self, rows, state, rc=0):
+        calls = []
+
+        def run(cmd, **kw):
+            calls.append(cmd)
+            return unittest.mock.Mock(returncode=rc, stdout="".join(r + "\n" for r in rows), stderr="denied")
+        with unittest.mock.patch.object(lz.subprocess, "run", side_effect=run):
+            out = lz.src_pve_gate(state, dt.datetime(2026, 12, 4, 9, 0, tzinfo=UTC))
+        return calls, out
+
+    def test_each_decision_is_a_bramka_span_in_the_day_trace(self):
+        state = {}
+        calls, (spans, scores, commit) = self.run_src(
+            [self.row(), "nie json", self.row(ts="zly"),
+             self.row(ts="2026-12-11T10:00:05+0100", sha="ffff", decision="allow", risk=None, issue=None)], state)
+        self.assertEqual(calls[0][-2:], ["pve-op", "gate-decisions --since 2026-12-04T09:00:00Z"])
+        self.assertEqual([sp["name"] for sp in spans], ["bramka", "bramka"])
+        self.assertEqual({sp["traceId"] for sp in spans}, {lz.li.trace_id("pve-gate:2026-12-11")})
+        a = [attrs(sp) for sp in spans]
+        self.assertEqual(a[0]["langfuse.session.id"], "pve-gate:2026-12-11")
+        self.assertEqual(a[0]["langfuse.environment"], "pve")
+        self.assertTrue(a[0]["langfuse.trace.name"])
+        self.assertEqual(a[0]["langfuse.observation.level"], "WARNING")
+        self.assertNotIn("langfuse.observation.level", a[1])
+        for k in ("host", "lane", "mode", "layer", "decision", "ms", "reason", "issue", "sha"):
+            self.assertIn(f"langfuse.observation.metadata.{k}", a[0])
+        self.assertNotIn("cmd", json.dumps(spans))
+        self.assertEqual(scores, [{"id": "pve-gate-" + spans[0]["spanId"], "traceId": spans[0]["traceId"],
+                                   "observationId": spans[0]["spanId"], "name": "pve_gate_risk", "value": 0.7,
+                                   "dataType": "NUMERIC", "timestamp": "2026-12-11T10:00:00+01:00"}])
+        self.assertEqual(state.get("pve_gate", {}).get("ts"), None)      # nothing saved before the send
+        commit()
+        self.assertEqual(state["pve_gate"], {"ts": "2026-12-11T09:00:05Z", "sha": ["ffff"]})
+
+    def test_next_read_starts_at_the_last_second_and_skips_its_sent_rows(self):
+        state = {"pve_gate": {"ts": "2026-12-11T09:00:05Z", "sha": ["ffff"]}}
+        first = self.run_src([self.row(ts="2026-12-11T10:00:05+0100", sha="ffff")], {})[1][0]
+        calls, (spans, _, commit) = self.run_src(
+            [self.row(ts="2026-12-11T10:00:05+0100", sha="ffff"),
+             self.row(ts="2026-12-11T10:00:05+0100", sha="eeee")], state)
+        self.assertEqual(calls[0][-1], "gate-decisions --since 2026-12-11T09:00:05Z")
+        self.assertEqual(len(spans), 1)
+        self.assertNotEqual(spans[0]["spanId"], first[0]["spanId"])
+        again = self.run_src([self.row(ts="2026-12-11T10:00:05+0100", sha="ffff")], {})[1][0]
+        self.assertEqual(again[0]["spanId"], first[0]["spanId"])          # stable id from ts and sha
+        commit()
+        self.assertEqual(state["pve_gate"], {"ts": "2026-12-11T09:00:05Z", "sha": ["eeee", "ffff"]})
+
+    def test_refusal_skips_and_ssh_failure_raises_both_keep_the_state(self):
+        state = {"pve_gate": {"ts": "2026-12-11T09:00:05Z", "sha": ["ffff"]}}
+        _, (spans, scores, commit) = self.run_src([], state, rc=3)       # backup window, op not installed yet
+        self.assertEqual((spans, scores), ([], []))
+        commit()
+        with self.assertRaises(RuntimeError):
+            self.run_src([], state, rc=255)
+        self.assertEqual(state["pve_gate"], {"ts": "2026-12-11T09:00:05Z", "sha": ["ffff"]})
+
+    def test_main_sends_with_the_ct103_key_as_its_own_service(self):
+        run = lambda cmd, **kw: unittest.mock.Mock(returncode=0, stdout=self.row() + "\n", stderr="")
+        with tempfile.TemporaryDirectory() as d:
+            st, key = Path(d) / "st.json", Path(d) / "k"
+            key.write_text("LANGFUSE_PUBLIC_KEY=p\nLANGFUSE_SECRET_KEY=s\n")
+            sent, scored = [], []
+            with unittest.mock.patch.multiple(lz, STATE=st, KEYS={"pve_gate": key}), \
+                    unittest.mock.patch.object(lz.subprocess, "run", side_effect=run), \
+                    unittest.mock.patch.object(lz, "send_scores", side_effect=lambda s, k: scored.extend(s) or 0), \
+                    unittest.mock.patch.object(lz.li, "send", side_effect=lambda s, k, **kw: sent.append(kw) or 0):
+                self.assertEqual(lz.main(["pve_gate"]), 0)
+            self.assertEqual([kw["service"] for kw in sent], ["pve-gate"])
+            self.assertEqual([s["name"] for s in scored], ["pve_gate_risk"])
+            self.assertEqual(json.loads(st.read_text())["pve_gate"]["sha"], ["a1b2c3d4e5f60718"])
+        self.assertEqual(lz.KEYS["pve_gate"].name, "langfuse-ct103")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""langfuse-czytnik (HOM-1433): the forced command (`command=`, `restrict`) of CT 103's read-only
+key in CT 104's authorized_keys. CT 103's langfuse-zrodla calls it over ssh for the new complete
+lines of Claude Code transcripts (~/.claude/projects/**/*.jsonl) or of the Jev gate decisions
+(~/.local/state/jev-gate/decisions.jsonl); it reads nothing else. It lists the files itself:
+a path from stdin is only a key to the offset CT 103 already holds, never opened.
+Stdin (JSON): {"zrodlo": "transkrypcje"|"jev", "pliki": {path: offset}, "dni": N}
+  a file not in "pliki" is read from its start when it changed in the last N days.
+Stdout: per file a header line {"plik", "od", "dl"} and dl bytes of complete lines, at most
+LIMIT bytes in all (the backfill spreads over several calls). Exit 2: bad request.
+"""
+import glob
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+LIMIT = 32 << 20          # bytes per call
+MAX_REQUEST = 16 << 20    # the offsets of every known transcript
+
+
+def roots(home):
+    return {"transkrypcje": (home / ".claude/projects", "**/*.jsonl"),
+            "jev": (home / ".local/state/jev-gate", "decisions.jsonl")}
+
+
+def files(zrodlo, home):
+    """Real paths of the source's files, oldest change first; a symlink out of the root is dropped."""
+    root, pattern = roots(home)[zrodlo]
+    root = os.path.realpath(root)
+    out = set()
+    for p in glob.glob(os.path.join(root, pattern), recursive=True):
+        real = os.path.realpath(p)
+        if real.startswith(root + os.sep) and os.path.isfile(real):
+            out.add(real)
+    return sorted(out, key=lambda p: (os.path.getmtime(p), p))
+
+
+def chunks(req, home, limit):
+    if not isinstance(req, dict) or req.get("zrodlo") not in roots(home) \
+            or not isinstance(req.get("pliki", {}), dict):
+        raise ValueError("bad request")
+    known = req.get("pliki", {})
+    dni = min(max(int(req.get("dni") or 7), 1), 400)
+    cutoff = time.time() - dni * 86400
+    left = limit
+    for path in files(req["zrodlo"], home):
+        st = os.stat(path)
+        off = known.get(path)
+        if not isinstance(off, int) or isinstance(off, bool) or off < 0:
+            if st.st_mtime < cutoff:
+                continue
+            off = 0
+        if off > st.st_size:          # truncated or replaced: read it again from the start
+            off = 0
+        if off == st.st_size:
+            continue
+        # shortcut: a single line longer than LIMIT is never sent; raise LIMIT if one shows up
+        with open(path, "rb") as f:
+            f.seek(off)
+            data = f.read(min(left, st.st_size - off))
+        data = data[:data.rfind(b"\n") + 1]
+        if data:
+            yield path, off, data
+            left -= len(data)
+        if left <= 0:
+            return
+
+
+def main(stdin=None, stdout=None, home=None, limit=LIMIT, err=None):
+    stdin = sys.stdin.buffer if stdin is None else stdin
+    stdout = sys.stdout.buffer if stdout is None else stdout
+    err = sys.stderr if err is None else err
+    try:
+        req = json.loads(stdin.read(MAX_REQUEST))   # a longer request is cut and fails to parse
+        parts = list(chunks(req, Path(home) if home else Path.home(), limit))
+    except (ValueError, TypeError) as exc:
+        print(f"langfuse-czytnik: {exc}", file=err)
+        return 2
+    for path, off, data in parts:
+        stdout.write(json.dumps({"plik": path, "od": off, "dl": len(data)}).encode() + b"\n")
+        stdout.write(data)
+    stdout.flush()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

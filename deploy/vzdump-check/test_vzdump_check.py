@@ -107,6 +107,12 @@ class Check(unittest.TestCase):
         self.assertIn("BŁĄD WoL", lines[0])
         self.assertIn("vzdump OK", lines[1])
 
+    def test_wake_failure_at_one_is_reported(self):
+        # HOM-1470: the wake starts at 01:00, before the 01:55 night start
+        code, lines = vc.check("pve", NOW, [task()], no_log, ("exit-code", at(1, 0)))
+        self.assertEqual(code, 1)
+        self.assertIn("BŁĄD WoL", lines[0])
+
     def test_wake_failure_from_previous_night_ignored(self):
         code, lines = vc.check("pve", NOW, [task()], no_log, ("exit-code", at(1, 55, day=8)))
         self.assertEqual((code, len(lines)), (0, 1))

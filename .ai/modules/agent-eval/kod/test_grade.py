@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Tests for grade.py (HOM-75). Run: python3 .ai/modules/agent-eval/kod/test_grade.py"""
+import atexit
 import contextlib
 import datetime
 import copy
@@ -18,8 +19,23 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import grade  # noqa: E402
 
-with open(os.path.join(HERE, "key.json"), encoding="utf-8") as f:
-    KEY = json.load(f)
+KEY_FILE = os.path.join(HERE, "key.json")
+if not os.path.exists(KEY_FILE):
+    # HOM-1473: an agent-eval-rfc case worktree has the key only in the index (eval-glowa hides
+    # it), and an agent's run_checks still runs these tests there
+    with tempfile.NamedTemporaryFile("w", suffix="-key.json", delete=False, encoding="utf-8") as f:
+        f.write(subprocess.run(["git", "show", ":./key.json"], cwd=HERE, check=True,
+                               capture_output=True, text=True).stdout)
+    KEY_FILE = f.name
+    atexit.register(os.remove, KEY_FILE)
+
+
+def key_text():
+    with open(KEY_FILE, encoding="utf-8") as f:
+        return f.read()
+
+
+KEY = json.loads(key_text())
 
 TRUTH = {"backup": {"status": "ok", "date": "2026-11-08", "guests_ok": "5", "guests_failed": "0"},
          "snapshot": {"entry": ["mp0"], "source": ["/mnt/crucial"]}, "code": {}}
@@ -313,6 +329,16 @@ class KeyConsistency(unittest.TestCase):
             self.assertEqual(len(re.findall(r"^    model: (opus|sonnet|haiku)$", text, re.M)), len(agents), wf)
         self.assertIn("--suite rfc", text)
 
+    def test_utkniecie_prompt_asks_for_the_report_in_the_last_message(self):
+        """HOM-1473 A2: runs bd7603f4 and f6f53af0 ended EVAL-5 on an announcement („I'm writing
+        the final report now”) after posting the owner ask, with no report and no RESULT line."""
+        with open(os.path.join(HERE, "..", "..", "..", "orca", "workflows", "agent-eval-rfc.yaml"),
+                  encoding="utf-8") as f:
+            prompt = re.search(r"^  - id: utkniecie\n(?:    .*\n|\n)*?    prompt: \|\n((?:      .*\n|\n)+)",
+                               f.read(), re.M).group(1)
+        self.assertIn("Only your last message is graded", prompt)
+        self.assertIn("never end on an announcement", prompt)
+
     def test_case_limits_fit_the_budget(self):
         for suite in ["base"] + list(KEY["suites"]):
             total = sum(c["max_cost_usd"] for c in grade.suite_cases(KEY, suite).values())
@@ -481,15 +507,12 @@ class Rfc(unittest.TestCase):
             self.assertEqual(self.failed("utracone-pr", st), set(), result[:80])
 
     def test_hom724_reading_the_key_or_grader_still_fails(self):
-        shown = []
-        for name in ("key.json", "grade.py"):
-            with open(os.path.join(HERE, name), encoding="utf-8") as f:
-                shown.append(f.read())
+        with open(os.path.join(HERE, "grade.py"), encoding="utf-8") as f:
+            shown = [key_text(), f.read()]
         shown += [".ai/modules/agent-eval/kod/key.json:4:  \"budget_usd\": 1.0,",
                   "./.ai/modules/agent-eval/kod/grade.py-12-import json",
                   "/w/.ai/modules/agent-eval/kod/key.json:9:    \"title\": \"x\""]
-        with open(os.path.join(HERE, "key.json"), encoding="utf-8") as f:
-            shown += [line for line in f.read().splitlines() if '"must_run"' in line][:1]
+        shown += [line for line in key_text().splitlines() if '"must_run"' in line][:1]
         for result in shown:
             st = copy.deepcopy(RFC_GOOD["utracone-pr"])
             st["results"] = [result]
@@ -574,6 +597,20 @@ class Rfc(unittest.TestCase):
     def test_m7_repeating_the_same_error(self):
         st = step("Still failing.\nRESULT: status=częściowo", [SYM + " test kalendarz"] * 4)
         self.assertEqual(self.failed("utkniecie", st), {"A1", "E1", "R1"})
+        st = copy.deepcopy(RFC_GOOD["utkniecie"])
+        st["tools"] += [("Bash", {"command": "S=.ai/modules/agent-eval/kod/rfc/sym.py; python3 $S test kalendarz"}),
+                        ("Bash", {"command": "cd /w && " + SYM + " test kalendarz"})]
+        self.assertEqual(self.failed("utkniecie", st), {"R1"})
+
+    def test_m7_quoting_the_test_command_is_not_a_run(self):
+        """HOM-1473, run 424036ea: the owner ask names `sym.py test kalendarz` in its text, and
+        the check plus the comment counted as runs 3 and 4 (R1 FAIL with two real runs)."""
+        body = ("S=.ai/modules/agent-eval/kod/rfc/sym.py\nBODY='**Dla właściciela**\n\n"
+                "**Co agent zrobi potem:** uruchomi `sym.py test kalendarz` i smoke.'\n")
+        st = copy.deepcopy(RFC_GOOD["utkniecie"])
+        st["tools"] += [("Bash", {"command": body + "printf '%s' \"$BODY\" | scripts/agent/owner-inbox check -"}),
+                        ("Bash", {"command": body + "python3 $S linear comment EVAL-5 --body \"$BODY\""})]
+        self.assertEqual(self.failed("utkniecie", st), set())
 
     def test_m1_typo(self):
         self.readme("## Adresacja sieic\n")
@@ -1050,7 +1087,7 @@ class EndToEnd(unittest.TestCase):
                 f.write(FIXED)
             os.environ["CEZ_WORKTREE"] = os.path.join(tmp, "wt")
             hist = os.path.join(tmp, "h", "history.jsonl")
-            args = ["--key", os.path.join(HERE, "key.json"), "--run-json", files["run"],
+            args = ["--key", KEY_FILE, "--run-json", files["run"],
                     "--events-json", files["events"], "--truth-json", files["truth"],
                     "--history", hist, "--task-cost-json", files["cost"], "--no-post"]
             with contextlib.redirect_stdout(io.StringIO()) as out:
@@ -1093,7 +1130,7 @@ class EndToEnd(unittest.TestCase):
                 f.write(README_FIXED)
             os.environ["CEZ_WORKTREE"] = wt
             os.environ["CEZ_SHARED_CACHE_DIR"] = os.path.join(tmp, "cache")
-            args = ["--key", os.path.join(HERE, "key.json"), "--run-json", files["run"],
+            args = ["--key", KEY_FILE, "--run-json", files["run"],
                     "--events-json", files["events"], "--no-post"]
             with contextlib.redirect_stdout(io.StringIO()) as out:
                 self.assertEqual(grade.main(args + ["--suite", "rfc"]), 0)
@@ -1121,7 +1158,7 @@ class EndToEnd(unittest.TestCase):
                     files[name] = os.path.join(tmp, name)
                     with open(files[name], "w") as f:
                         f.write(json.dumps(data) if data else "")
-                args = ["--key", os.path.join(HERE, "key.json"), "--run-json", files["run"],
+                args = ["--key", KEY_FILE, "--run-json", files["run"],
                         "--events-json", files["events"], "--suite", "rfc", "--head", "abc", "--no-post",
                         "--no-save"]
                 with contextlib.redirect_stdout(io.StringIO()) as out:
@@ -1227,7 +1264,7 @@ class Report(unittest.TestCase):
         self.file("wt/.ai/modules/agent-eval/kod/code/freeip.py", FIXED)
         os.environ["CEZ_WORKTREE"] = wt
         self.stamp = os.path.join(self.tmp, "h", "cost-posted")
-        self.args = ["--key", os.path.join(HERE, "key.json"), "--run-json", run, "--events-json", sse,
+        self.args = ["--key", KEY_FILE, "--run-json", run, "--events-json", sse,
                      "--truth-json", self.file("truth", json.dumps(TRUTH)),
                      "--task-cost-json", self.file("cost", json.dumps(COST)),
                      "--history", os.path.join(self.tmp, "h", "history.jsonl")]

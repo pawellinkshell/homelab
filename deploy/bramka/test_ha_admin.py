@@ -719,6 +719,29 @@ class RoomLight(Base):
                          {"friendly_name": "Światło naturalne", "is_active": True, "group_name": "Living room"})
         self.assertEqual(res["sensor.barwa_salon"]["unit_of_measurement"], "K")
 
+    def test_get_states_asus_strip(self):
+        """HOM-1471: the ASUS strip plug (state, last_changed) and both strip automations (state,
+        last_triggered) are shown with no other attribute; other switches and automations stay hidden."""
+        self.ha.result = [
+            {"entity_id": "switch.aqara_power_plug_h2_eu_2", "state": "unavailable", "last_changed": "t1",
+             "attributes": {"friendly_name": "ASUS Backup Power Plug RGB", "power": 3}},
+            {"entity_id": "automation.asus_wlacz_listwe_przed_wybudzeniem_hom_602", "state": "on",
+             "last_changed": "t2", "attributes": {"friendly_name": "ASUS – włącz", "id": "hom602_asus_listwa",
+                                                  "last_triggered": "t3", "current": 0}},
+            {"entity_id": "automation.asus_wylacz_listwe_po_wylaczeniu_asus_a_hom_20", "state": "on",
+             "last_changed": "t4", "attributes": {"last_triggered": None, "mode": "single"}},
+            {"entity_id": "switch.aqara_power_plug_h2_eu_3", "state": "on", "attributes": {}},
+            {"entity_id": "automation.dzwonek", "state": "on", "attributes": {"last_triggered": "t5"}}]
+        status, body = self.post({"type": "get_states"})
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["result"], [
+            {"entity_id": "switch.aqara_power_plug_h2_eu_2", "state": "unavailable", "last_changed": "t1",
+             "attributes": {}},
+            {"entity_id": "automation.asus_wlacz_listwe_przed_wybudzeniem_hom_602", "state": "on",
+             "last_changed": "t2", "attributes": {"last_triggered": "t3"}},
+            {"entity_id": "automation.asus_wylacz_listwe_po_wylaczeniu_asus_a_hom_20", "state": "on",
+             "last_changed": "t4", "attributes": {"last_triggered": None}}])
+
     def test_delete_color_sensor_allowed(self):
         self.ha.result = [{"entry_id": "S1", "title": "Barwa salon"}]
         self.assertEqual(self.post({"type": "bramka/swiatlo_pomieszczenia/usun", "entry_id": "S1"})[0], 200)

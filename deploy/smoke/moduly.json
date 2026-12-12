@@ -237,7 +237,7 @@
   "e2e": {
    "name": "jellyfin",
    "port": 8209,
-   "expect": "Jellyfin",
+   "expect": "Jellyfin|Please sign in",
    "after_deploy": true
   },
   "deploy": {

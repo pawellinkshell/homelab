@@ -379,7 +379,15 @@ class KopiaZdarzenie(unittest.TestCase):
         for when, noc in ((dt.datetime(2026, 11, 20, 1, 55, tzinfo=tz), "2026-11-20"),
                           (dt.datetime(2026, 11, 21, 1, 30, tzinfo=tz), "2026-11-20"),
                           (dt.datetime(2026, 11, 20, 6, 0, tzinfo=tz), "2026-11-20")):
-            self.assertEqual(kz.zdarzenie("kopia", "ok", teraz=when)["noc"], noc, when)
+            self.assertEqual(kz.zdarzenie("poza-domem", "ok", teraz=when)["noc"], noc, when)
+
+    def test_night_boundary_wake_at_one(self):
+        # HOM-1470: the wake starts at 01:00; the offsite copy may still end at 01:30
+        tz = dt.timezone(dt.timedelta(hours=1))
+        for krok, hm, noc in (("wybudzenie", (1, 0), "2026-11-21"), ("vzdump", (2, 0), "2026-11-21"),
+                              ("sprawdzenie", (6, 0), "2026-11-21"), ("poza-domem", (1, 30), "2026-11-20")):
+            when = dt.datetime(2026, 11, 21, *hm, tzinfo=tz)
+            self.assertEqual(kz.zdarzenie(krok, "ok", teraz=when)["noc"], noc, krok)
 
     def test_systemd_result(self):
         self.assertEqual(self.run_cli("wybudzenie", "start").returncode, 0)
