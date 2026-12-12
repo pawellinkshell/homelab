@@ -8,7 +8,7 @@ Bez płatnej chmury i bez kopii pośredniej na laptopie. Narzędzia są nieoficj
 
 | Godzina | Co się dzieje |
 |---|---|
-| 01:55 | Lenovo budzi ASUS-a (WoL); CT 201 startuje sam (`onboot`) |
+| 01:00 | Lenovo budzi ASUS-a (WoL); CT 201 startuje sam (`onboot`) |
 | 02:05 | `iphone-kopia-noc.timer` na ASUS-ie: w CT 201 `iphone-kopia` szuka telefonu (kabel, potem Wi-Fi) i robi kopię `idevicebackup2` |
 | co 20 min do 04:15 | Gdy telefonu nie ma w sieci, kolejna próba |
 | po kopii | Kopia katalogu do PBS na tym samym ASUS-ie: grupa `host/iphone-auto`, retencja 7 dziennych, 4 tygodniowe, 6 miesięcznych |
