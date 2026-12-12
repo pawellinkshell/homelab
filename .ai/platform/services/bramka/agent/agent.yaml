@@ -8,6 +8,7 @@ effort: medium
 context:
   - .ai/platform/services/bramka/agent/card.md
   - .ai/platform/services/bramka/agent/generated.md
+  - .ai/okf/ha-admin.md
   - .ai/okf/agent-browser.md
   - .ai/okf/host-access.md
   - .ai/cezar/domains/platform.yaml
