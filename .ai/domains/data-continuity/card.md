@@ -23,7 +23,7 @@ Tier 1 domain of the modular monolith (format: [okf-format](../../okf-format.md)
 - Modules (tier 2): [iphone-kopia](okf:modules/iphone-kopia) (T6.6, the nightly iPhone backup in CT 201). `pbs` and `nas` are tier 0 hosts and the vzdump night is a platform service, so the rest stays in the cards above. [HOM-964]
 
 ## Glossary
-- noc: one nightly backup run, about 01:55-04:47, while ASUS is awake.
+- noc: one nightly backup run, about 01:00-04:47, while ASUS is awake.
 - krok: one step of the night (wake, dumps, vzdump, pxar, offsite, shutdown); started, done or failed.
 - noc sprawdzona: the night has every step done without error (invariants noc-kompletna, noc-bez-bledow).
 - retencja: kept copies, 14 daily / 8 weekly / 12 monthly.

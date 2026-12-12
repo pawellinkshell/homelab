@@ -348,7 +348,7 @@ endpoints:
       query-type: "A"
     conditions: ["[DNS_RCODE] == NOERROR"]
 
-# HOM-608: ASUS pracuje tylko w oknie backupu (ok. 01:55–04:47). Sonda odpytywana co 2 min dawała
+# HOM-608: ASUS pracuje tylko w oknie backupu (ok. 01:00–04:47). Sonda odpytywana co 2 min dawała
 # wynik także w dzień („uśpiony” = 200 po 2 s czekania), więc ASUS świecił na zielono, choć był
 # wyłączony. Teraz wyniki wpycha hoststats (POST /api/v1/endpoints/<klucz>/external, Bearer token):
 # co 2 min, gdy port ASUS-a odpowiada (zielony), albo w oknie 02:05–04:40, gdy nie odpowiada

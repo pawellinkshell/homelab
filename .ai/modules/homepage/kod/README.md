@@ -102,7 +102,7 @@ Jak to jest zrobione:
 
 „Zasilanie: NA BATERII” oznacza zanik prądu albo odłączony zasilacz. Glances (psutil) raportuje „zasilacz” także wtedy, gdy limit ładowania trzyma baterię poniżej 100%.
 
-ASUS jest włączany tylko na nocny backup, więc poza oknem ok. 01:55–04:47 kafelek ASUS PVE ma jedną linię: „uśpiony · następny backup ok. 01:55 · ostatnie dane z …” (`/api/asus/wiersze`; nocą pełne wiersze), a kafelek „PBS · WD12” pokazuje dane zapamiętane ostatniej nocy. „Ostatni vzdump” czyta dane z Lenovo i działa zawsze; nieudaną albo brakującą nocną kopię pokazuje też „Stan homelabu”.
+ASUS jest włączany tylko na nocny backup, więc poza oknem ok. 01:00–04:47 kafelek ASUS PVE ma jedną linię: „uśpiony · następny backup ok. 01:00 · ostatnie dane z …” (`/api/asus/wiersze`; nocą pełne wiersze), a kafelek „PBS · WD12” pokazuje dane zapamiętane ostatniej nocy. „Ostatni vzdump” czyta dane z Lenovo i działa zawsze; nieudaną albo brakującą nocną kopię pokazuje też „Stan homelabu”.
 
 Glances zwraca listy, a kafelki biorą pozycje `sensors.0`, `fs.0`, `fs.1`. Kolejność jest stała dzięki filtrom `show` w `/etc/glances/glances.conf` na hostach (patrz [`deploy/glances`](../../../../deploy/glances/README.md)) — bez nich pierwszy czujnik zależy od kolejności ładowania sterowników.
 

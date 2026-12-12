@@ -88,7 +88,7 @@ Efekt: przejęcie klucza timerów nie daje powłoki, a każda rola ma w logu `ss
 
 ## Plan wymiany bez przerwy w nocnych wdrożeniach
 
-Renowacja działa co 30 minut (`:20`, `:50`), testy działania i `wiedza-budowa` o `:07` i `:37`, nocne kopie 01:55–04:47. Zmiana pliku `~/.ssh/config` działa od następnego wywołania `ssh`, więc wystarczy wykonać przełączenie między przebiegami, np. w oknie `:10`–`:18`, poza nocą i niedzielą 07:10.
+Renowacja działa co 30 minut (`:20`, `:50`), testy działania i `wiedza-budowa` o `:07` i `:37`, nocne kopie 01:00–04:47. Zmiana pliku `~/.ssh/config` działa od następnego wywołania `ssh`, więc wystarczy wykonać przełączenie między przebiegami, np. w oknie `:10`–`:18`, poza nocą i niedzielą 07:10.
 
 Krok 1 ([HOM-624](https://linear.app/pawel-linkshell-homelab/issue/HOM-624)), osobne klucze CT 101 i CT 109 (agent, bez właściciela; konto `claude` w obu CT należy do agenta). Punkty 1–5 wykonane 25.11; sprawdzone też odmowy: przekierowanie portu kluczem CT 101 i przekierowanie na inny port kluczem CT 109 kończą się `administratively prohibited`:
 

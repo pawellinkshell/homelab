@@ -7,8 +7,8 @@ Poprawka składni ([HOM-402](https://linear.app/pawel-linkshell-homelab/issue/HO
 ## Problem i ograniczenia
 
 - N550JK nie ma limitu ładowania (`charge_control_end_threshold`), bateria stoi na 100% ([ASUS — bateria](asus-pve-pbs.md#bateria)).
-- Bez zasilacza ASUS **nie wybudza się z WoL**, więc zasilacz musi być pod prądem przed timerem `wake-pbs-for-backup` (01:55).
-- Okno kopii: ok. 01:55–04:47. `pbs-poweroff` czeka na koniec `vzdump` do 2 h, potem wyłącza ASUS-a przez SSH.
+- Bez zasilacza ASUS **nie wybudza się z WoL**, więc zasilacz musi być pod prądem przed timerem `wake-pbs-for-backup` (01:00).
+- Okno kopii: ok. 01:00–04:47. `pbs-poweroff` czeka na koniec `vzdump` do 2 h, potem wyłącza ASUS-a przez SSH.
 - WD12 (datastore PBS) stoi na tej samej listwie: odcięcie jego zasilania w trakcie pracy PBS grozi uszkodzeniem danych.
 
 ## Kluczowa obserwacja

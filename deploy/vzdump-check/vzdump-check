@@ -7,7 +7,7 @@ Uruchamiany na `pve` (root):
   - przez vzdump-check.timer o 06:00, także gdy hook vzdump w ogóle nie uruchomił
     backupu Immicha; nieudane sprawdzenie = usługa w stanie failed.
 
-Sprawdza WSZYSTKIE zadania vzdump od ostatniej 01:55 (start WoL), nie tylko najnowsze:
+Sprawdza WSZYSTKIE zadania vzdump od ostatniej 01:55 (budzenie ASUS-a od 01:00, błąd budzenia od 00:55), nie tylko najnowsze:
 późniejszy udany przebieg (np. ręczny) nie ukrywa nieudanej nocy. Zgłasza też błąd
 wake-pbs-for-backup.service z tej nocy (ASUS nie wstał) oraz brak lub błąd zrzutów baz
 z tej nocy (zrzuty-baz, HOM-250: /mnt/crucial/zrzuty-stan/stan.json) i stan kopii poza

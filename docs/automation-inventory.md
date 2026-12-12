@@ -28,7 +28,7 @@ sequenceDiagram
     participant L as Lenovo PVE 192.168.51.10
     participant A as ASUS PVE pbs 192.168.51.14
     participant D as PBS datastore wd12
-    T->>L: 01:55 — WoL
+    T->>L: 01:00 — WoL
     L->>A: WoL na MAC 10:c3:7b:1b:fa:6a
     L->>A: Sprawdza dostępność portu PBS 8007
     L->>D: 02:00 — vzdump wszystkich VM/CT (all=1)
@@ -43,7 +43,7 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    A[Timer WoL — 01:55] --> B[Lenovo wysyła pakiet WoL do ASUS-a]
+    A[Timer WoL — 01:00] --> B[Lenovo wysyła pakiet WoL do ASUS-a]
     B --> C{PBS odpowiada na 192.168.51.14:8007?}
     C -- nie --> D[Powtarzaj WoL i sprawdzanie, maks. 15 minut]
     D --> C
@@ -70,9 +70,9 @@ flowchart TD
 ```
 
 ```text
-01:55  Lenovo wysyła WoL do ASUS-a
+01:00  Lenovo wysyła WoL do ASUS-a
   |
-  +--> co 30 s ponawia WoL i sprawdza port PBS 8007 (maks. 15 min)
+  +--> co 30 s ponawia WoL i sprawdza port PBS 8007 (do 02:00)
   |
   v
 02:00  vzdump VM 100 + CT 101-103 (all=1) --> PBS wd12
@@ -99,7 +99,7 @@ zawsze (ExecStopPost)  pbs-poweroff: czekaj na koniec vzdump (maks. 2 h) --> SSH
   +--> jeśli vzdump trwa dłużej niż 2 h: błąd, ASUS zostaje włączony (nie przerywamy backupu)
 ```
 
-Timer WoL uruchamia się o `01:55` (potwierdzone 2026-11-06: `systemctl list-timers` — ostatnio 2026-11-06 01:55:20, następnie 2026-11-07 01:55:00; [HOM-22](https://linear.app/pawel-linkshell-homelab/issue/HOM-22)). Do 2026-11-05 był ustawiony na `01:45`. Skrypty czekają na koniec zadania `vzdump`, ale **nie potwierdzają jego wyniku**. Wynik wszystkich zadań `vzdump` tej nocy i WoL sprawdza osobno `vzdump-check` (06:00). Diagram opisuje kolejność usług, a nie gwarancję sukcesu.
+Timer WoL uruchamia się o `01:00` ([HOM-1470](https://linear.app/pawel-linkshell-homelab/issue/HOM-1470)), a WoL i webhook włączenia gniazdka są ponawiane do 02:00. Skrypty czekają na koniec zadania `vzdump`, ale **nie potwierdzają jego wyniku**. Wynik wszystkich zadań `vzdump` tej nocy i WoL sprawdza osobno `vzdump-check` (06:00). Diagram opisuje kolejność usług, a nie gwarancję sukcesu.
 
 ## Automatyzacje na Lenovo PVE `pve` — `192.168.51.10`
 
@@ -107,9 +107,9 @@ Timer WoL uruchamia się o `01:55` (potwierdzone 2026-11-06: `systemctl list-tim
 
 | Element | Rola | Ostatni znany stan |
 |---|---|---|
-| `/usr/local/sbin/wake-pbs-for-backup` | Wysyła WoL do ASUS-a, ponawia pakiety i czeka do 15 minut na dostępność PBS | Sukces 2026-11-05: PBS odpowiedział około 01:46 po uruchomieniu timera o 01:45 (wtedy obowiązującej godzinie; obecnie 01:55) |
+| `/usr/local/sbin/wake-pbs-for-backup` | Wysyła WoL do ASUS-a, ponawia pakiety i czeka na PBS do 02:00 (ręczne „Włącz” w dzień: 15 minut) | Sukces 2026-11-05: PBS odpowiedział około 01:46 po uruchomieniu timera o 01:45 (wtedy obowiązującej godzinie; obecnie 01:00) |
 | `wake-pbs-for-backup.service` | Uruchamia skrypt WoL jako usługę jednorazową | Zakończyła się z `SUCCESS` |
-| `wake-pbs-for-backup.timer` | Harmonogram wybudzania hosta kopii | Włączony; codziennie `01:55` (potwierdzone 2026-11-06) |
+| `wake-pbs-for-backup.timer` | Harmonogram wybudzania hosta kopii | Włączony; codziennie `01:00` (potwierdzone 2026-11-06) |
 
 Adresy używane przez skrypt WoL — każdy cel jest osobnym wierszem:
 
@@ -192,7 +192,7 @@ Nie używaj klucza `/root/.ssh/pbs-poweroff-auto` do testowego logowania — jeg
 
 ## Punkty do potwierdzenia
 
-- [x] Timer WoL działa o `01:55` ([HOM-22](https://linear.app/pawel-linkshell-homelab/issue/HOM-22)).
+- [x] Timer WoL działa o `01:00` ([HOM-22](https://linear.app/pawel-linkshell-homelab/issue/HOM-22)).
 - [x] PBS działa bezpośrednio na hoście ASUS PVE (`proxmox-backup-server` 4.2.8-1), nie jako gość ([HOM-23](https://linear.app/pawel-linkshell-homelab/issue/HOM-23)).
 - [ ] Czy kolejne backupy Immicha kończą się powodzeniem po naprawie ACL?
 - [ ] Czy istnieje aktualny, sprawdzony test odtwarzania VM/CT oraz plików Immicha? ([projekt w Linear](https://linear.app/pawel-linkshell-homelab/project/test-odtwarzania-backupow-145e02e5870f))

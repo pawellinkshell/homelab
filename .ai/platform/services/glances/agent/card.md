@@ -12,7 +12,7 @@ Platform service (tier 0): [platform/services/glances](../card.md).
 Host stack (no containers). Read model „Obserwacja” (`docs/event-storming.md`): no domain events, so `events.yaml` lists only technical feeds, and `agent.yaml` is a maintenance profile, not a domain agent. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 
 ## Facts
-- Unit `glances-api@<ip>.service`: Lenovo `http://192.168.51.10:61208/api/4/`, ASUS `http://192.168.51.14:61208/api/4/` (ASUS only ~01:55–04:47).
+- Unit `glances-api@<ip>.service`: Lenovo `http://192.168.51.10:61208/api/4/`, ASUS `http://192.168.51.14:61208/api/4/` (ASUS only ~01:00–04:47).
 - REST only (`--disable-webui`), plugins `sensors`, `fs`, `network`, plus `cpu`, `mem`, `load`, `quicklook` on Lenovo for the „Na żywo — Lenovo” charts; no process list.
 - Basic auth user `glances`, password in `/root/.config/glances/glances.pwd`; Homepage reads `HOMEPAGE_VAR_GLANCES_PASSWORD`. `/etc/glances/glances.conf` stays manual.
 - Manifest targets `pve` only (`ssh pve-op deploy glances`); the ASUS copy is installed by hand (README „Instalacja”).

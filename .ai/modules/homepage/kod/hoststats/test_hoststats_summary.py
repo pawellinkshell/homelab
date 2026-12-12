@@ -16,7 +16,7 @@ HOST_OK = {"stan": "🟢 działa od 4 d 3 h · odczyt 01:27", "goscie": "1 VM i 
            "temperatura": "🟢 56 °C — w normie", "bateria": "🟢 56 % — na zasilaczu 🔌",
            "dysk_systemowy": "🟢 7 % zajęte · 6,5 GiB z 93,9 GiB", "dysk_danych": "🟢 52 % zajęte",
            "lacze": "🟢 2,5 Gb/s · ↓ 0,4 Mb/s"}
-HOST_ASLEEP = {"stan": "🌙 uśpiony — budzi się na nocny backup ok. 01:55", **{k: "—" for k in HOST_OK if k != "stan"}}
+HOST_ASLEEP = {"stan": "🌙 uśpiony — budzi się na nocny backup ok. 01:00", **{k: "—" for k in HOST_OK if k != "stan"}}
 ROUTER_OK = {"panel": "🟢 odpowiada · 6 ms", "dns": "🟢 działa · 2 ms · zna nazwy *.home",
              "internet": "🟢 działa · opóźnienie 1 ms (1.1.1.1: 1 ms, 9.9.9.9: 6 ms)"}
 MAIL_OK = {"stan": "✅ wszystkie konta zsynchronizowane"}
