@@ -40,6 +40,19 @@ Sprawdzenie w CT 103 (konto `claude`): `claude auto-mode config` pokazuje wpisy 
 
 `pve-op deploy` nie instaluje tego pliku: to zabezpieczenie agenta, więc zmiana jest czynnością właściciela (poziom 3).
 
+### Laptop (WSL)
+
+Instaluje właściciel (`sudo`) po każdej zmianie pliku bazowego albo wspólnego na `main` ([HOM-1502](https://linear.app/pawel-linkshell-homelab/issue/HOM-1502)). W WSL, w klonie repo:
+
+```bash
+cd ~/projekty/homelab && git checkout main && git pull --ff-only
+python3 -m json.tool deploy/claude-code/managed-settings.json > /dev/null && python3 -m json.tool deploy/claude-code/managed-settings.d/10-wspolne.json > /dev/null
+sudo install -D -m 644 -o root -g root deploy/claude-code/managed-settings.json /etc/claude-code/managed-settings.json
+sudo install -D -m 644 -o root -g root deploy/claude-code/managed-settings.d/10-wspolne.json /etc/claude-code/managed-settings.d/10-wspolne.json
+```
+
+Sprawdzenie: `python3 scripts/agent/stanowisko-check` nie pokazuje wierszy `DIFF /etc/claude-code/…`. W nowej sesji `claude -p` polecenia `ssh -o BatchMode=yes pve-op help` i `bw --version` są odrzucone przez reguły `deny`. Bramka Jev działa tylko w CT 104 ([„Ustawienia wspólne”](#ustawienia-wspólne-hom-718): „Celowo różne zostają”).
+
 ## Ustawienia wspólne (HOM-718)
 
 Plik [`managed-settings.d/10-wspolne.json`](managed-settings.d/10-wspolne.json) to te same ustawienia globalne Claude Code na trzech instancjach, we wszystkich projektach. Claude Code dokłada go do pliku bazowego `managed-settings.json`. Jak plik bazowy, wygrywa z ustawieniami użytkownika i projektu.
