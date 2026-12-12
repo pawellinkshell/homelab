@@ -16,7 +16,15 @@ import unittest
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
+if os.path.exists(os.path.join(HERE, "grade.py")):
+    sys.path.insert(0, HERE)
+else:  # HOM-1508: hidden like the key below; import the index copy
+    GRADE_DIR = tempfile.mkdtemp()
+    atexit.register(shutil.rmtree, GRADE_DIR)
+    with open(os.path.join(GRADE_DIR, "grade.py"), "w", encoding="utf-8") as f:
+        f.write(subprocess.run(["git", "show", ":./grade.py"], cwd=HERE, check=True,
+                               capture_output=True, text=True).stdout)
+    sys.path.insert(0, GRADE_DIR)
 import grade  # noqa: E402
 
 KEY_FILE = os.path.join(HERE, "key.json")
