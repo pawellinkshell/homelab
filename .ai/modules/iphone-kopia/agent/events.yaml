@@ -1,6 +1,6 @@
 # Events of module iphone-kopia (HOM-867 T6.6). Names only (Invariant 1, D3): who reads each
 # event is in the parent domain's wiring.yaml (.ai/domains/data-continuity/wiring.yaml).
-# .ai/modules/iphone-kopia/agent/events.yaml lists none; both events come from the domain event
+# The old service folder's events.yaml (removed in HOM-1457) listed none; both events come from the domain event
 # „Kopia iPhone'a zrobiona” (docs/event-storming.md:36) and the carriers in deploy/iphone-kopia/.
 # The power-off request from Lenovo is a policy in the domain wiring, not an event here.
 service: iphone-kopia

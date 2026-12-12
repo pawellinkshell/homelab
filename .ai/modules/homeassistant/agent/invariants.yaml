@@ -1,7 +1,7 @@
 # Invariants of module homeassistant (HOM-867 T6.1, HOM-952), kinds as in Service folders
 # (.ai/okf-format.md). No docker-compose.yml (HA config lives in VM 100), so no rule is
 # machine-checked; `documented` names what enforces each rule today. Based on
-# .ai/modules/homeassistant/agent/invariants.yaml, with the gate facts taken from
+# the old service folder's invariants.yaml (removed in HOM-1457), with the gate facts taken from
 # scripts/agent/ha-admin and docs/bramka-podgladu.md (the gate write port holds the HA admin token).
 service: homeassistant
 invariants: []

@@ -1,7 +1,6 @@
 # Agent contract of module immich-power-tools (HOM-867 T6.5, D7). Copied from
-# .ai/modules/immich-power-tools/agent/agent.yaml. scripts/agent/kontekst and the hooks
-# macierz-akcji and straznik-odczytu read this file; it wins over the old one (HOM-928), which
-# stays until T7. Class B stack (pve-op
+# the old service folder's agent.yaml (removed in HOM-1457). scripts/agent/kontekst and the hooks
+# macierz-akcji and straznik-odczytu read this file; the old one is removed (HOM-1457). Class B stack (pve-op
 # [apps], scripts/agent/klasy.json `stosy`); module cards are class A.
 service: immich-power-tools
 kind: service

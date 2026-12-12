@@ -1,6 +1,6 @@
 # Events of module homeassistant (HOM-867 T6.1, HOM-952). Names only (Invariant 1, D3): who sends
 # or reads each event is in the parent domain's wiring.yaml (.ai/domains/home/wiring.yaml).
-# .ai/modules/homeassistant/agent/events.yaml lists none; the consumed events below are the ones
+# The old service folder's events.yaml (removed in HOM-1457) listed none; the consumed events below are the ones
 # whose carrier other event files already say HA reads (hoststats /api/terminy/ha and the Gatus webhook: homepage events.yaml, the start panel's Gatus config
 # config.yaml). HA emits no event with a carrier we read: its notifications go to the phone.
 service: homeassistant

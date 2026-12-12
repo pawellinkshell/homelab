@@ -1,6 +1,6 @@
 # Agent contract of module iphone-kopia (HOM-867 T6.6, D7). Copied from
-# .ai/modules/iphone-kopia/agent/agent.yaml. scripts/agent/kontekst and the hooks macierz-akcji
-# and straznik-odczytu read this file; it wins over the old one (HOM-928), which stays until T7. deploy/iphone-kopia/ is neither a pve-op
+# the old service folder's agent.yaml (removed in HOM-1457). scripts/agent/kontekst and the hooks macierz-akcji
+# and straznik-odczytu read this file; the old one is removed (HOM-1457). deploy/iphone-kopia/ is neither a pve-op
 # stack nor a component (scripts/agent/klasy.json), so its code goes to the owner; README.md files
 # and module cards are class A.
 service: iphone-kopia

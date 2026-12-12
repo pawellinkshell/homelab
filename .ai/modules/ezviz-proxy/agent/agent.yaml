@@ -1,7 +1,6 @@
 # Agent contract of module ezviz-proxy (HOM-867 T6.7, HOM-973, D7). Copied from
-# .ai/modules/ezviz-proxy/agent/agent.yaml and tidied: context points at the module and domain
-# files. scripts/agent/kontekst and the hooks macierz-akcji and straznik-odczytu read this file; it
-# wins over the old one (HOM-928), which stays until T7. Class B stack (pve-op [apps], scripts/agent/klasy.json `stosy`); module cards are
+# the old service folder's agent.yaml (removed in HOM-1457) and tidied: context points at the module and domain
+# files. scripts/agent/kontekst and the hooks macierz-akcji and straznik-odczytu read this file; the old one is removed (HOM-1457). Class B stack (pve-op [apps], scripts/agent/klasy.json `stosy`); module cards are
 # class A.
 service: ezviz-proxy
 kind: service

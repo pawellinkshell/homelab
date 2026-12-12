@@ -1,10 +1,9 @@
 # Agent contract of module homeassistant (HOM-867 T6.1, HOM-952, D7). Copied from
-# .ai/modules/homeassistant/agent/agent.yaml and tidied: context points at the module and domain
+# the old service folder's agent.yaml (removed in HOM-1457) and tidied: context points at the module and domain
 # files and the smart-home cards; tools name the write gate ha-admin (:8206); the read port 8204
 # (non-admin token since 2026-12-05, HOM-247) is read-only (docs/bramka-podgladu.md). Write paths name this folder, the docs and smart-home
 # cards; deploy/bramka/automatyki/** is class C (owner merges), so it is not listed.
-# scripts/agent/kontekst and the hooks macierz-akcji and straznik-odczytu read this file; it wins
-# over the old one (HOM-928), which stays until T7.
+# scripts/agent/kontekst and the hooks macierz-akcji and straznik-odczytu read this file; the old one is removed (HOM-1457).
 service: homeassistant
 kind: host
 domain: home
