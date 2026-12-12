@@ -3,7 +3,7 @@ type: Module
 description: ASUS N550JK `pbs` (192.168.51.14): Proxmox VE + PBS, datastore wd12; on only ~01:00–04:47 for the nightly backup.
 code_refs: [.ai/platform/services/pbs/agent/events.yaml, .ai/platform/services/pbs/agent/invariants.yaml, .ai/platform/services/pbs/agent/agent.yaml]
 docs: [docs/asus-pve-pbs.md, docs/kopia-poza-domem.md]
-generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-12T16:28:15Z}
 stale_after: "2027-02-22"
 ---
 # ASUS `pbs` (Proxmox VE + Proxmox Backup Server) (host agent card)

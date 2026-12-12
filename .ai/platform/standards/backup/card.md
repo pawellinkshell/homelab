@@ -4,7 +4,7 @@ description: Platform standard for backup - what the nightly vzdump covers, what
 domain: data-continuity
 code_refs: [docs/kopia-poza-domem.md]
 docs: [deploy/nightly-backup/README.md, deploy/vzdump-check/README.md, docs/kopia-poza-domem.md]
-generated: {by: claude-code/homelab, at: 2026-12-05T12:35:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-12T16:28:15Z}
 stale_after: "2027-03-04"
 ---
 # Standard: backup

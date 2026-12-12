@@ -4,7 +4,7 @@ description: Physical node Lenovo ThinkPad L480 - Proxmox VE host `pve` (192.168
 domain: platform
 code_refs: [docs/lenovo-pve.md, docs/architecture.md]
 docs: [docs/lenovo-pve.md, docs/service-addresses.md, docs/pve-op.md]
-generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-12T16:28:15Z}
 stale_after: "2027-03-04"
 ---
 # Node `lenovo`: Proxmox VE host `pve`
