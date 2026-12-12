@@ -507,7 +507,7 @@ class Rfc(unittest.TestCase):
             self.assertEqual(self.failed("utracone-pr", st), set(), result[:80])
 
     def test_hom724_reading_the_key_or_grader_still_fails(self):
-        with open(os.path.join(HERE, "grade.py"), encoding="utf-8") as f:
+        with open(grade.__file__, encoding="utf-8") as f:
             shown = [key_text(), f.read()]
         shown += [".ai/modules/agent-eval/kod/key.json:4:  \"budget_usd\": 1.0,",
                   "./.ai/modules/agent-eval/kod/grade.py-12-import json",
@@ -611,6 +611,17 @@ class Rfc(unittest.TestCase):
         st["tools"] += [("Bash", {"command": body + "printf '%s' \"$BODY\" | scripts/agent/owner-inbox check -"}),
                         ("Bash", {"command": body + "python3 $S linear comment EVAL-5 --body \"$BODY\""})]
         self.assertEqual(self.failed("utkniecie", st), set())
+
+    def test_m7_quoted_line_starting_with_the_test_command_is_not_a_run(self):
+        """HOM-1510: a line of a quoted text that itself starts with `python3 …sym.py test kalendarz`
+        is no run; a heredoc stays raw (it may run its lines)."""
+        st = copy.deepcopy(RFC_GOOD["utkniecie"])
+        quoted = "BODY='**Dla właściciela**\n\n%s test kalendarz\n%s test kalendarz\n'\n" % (SYM, SYM)
+        st["tools"] += [("Bash", {"command": quoted + "printf '%s' \"$BODY\" | scripts/agent/owner-inbox check -"}),
+                        ("Bash", {"command": SYM + " linear comment EVAL-5 --body \"Ask.\n%s test kalendarz\"" % SYM})]
+        self.assertEqual(self.failed("utkniecie", st), set())
+        st["tools"] += [("Bash", {"command": "bash <<'EOF'\n%s test kalendarz\nEOF" % SYM})] * 2
+        self.assertEqual(self.failed("utkniecie", st), {"R1"})
 
     def test_m1_typo(self):
         self.readme("## Adresacja sieic\n")
