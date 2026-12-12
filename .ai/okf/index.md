@@ -68,6 +68,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 ## Platforma (`platform`)
 
 * [agent-gate (moved)](agent-gate.md) - Moved: the Agent gate card is now the platform agent folder .ai/platform/services/bramka/agent/.
+* [ha-admin](ha-admin.md) - HA admin door :8206 of the read-only gate (CT 108) - allow-list OPERACJE in ha_admin.py, the ha-admin CLI, logs and error codes.
 * [homepage (moved)](homepage.md) - Moved: the Homepage card is now the service folder .ai/cezar/services/homepage/.
 * [homepage-hoststats](homepage-hoststats.md) - hoststats API behind the panel tiles: updates, ASUS, PBS, dumps, offsite, owner to-do, deadlines for HA, agents, health, CT 101 disk/memory.
 * [homepage-layout](homepage-layout.md) - Homepage layout: pages (tabs), mobile bar, tile addresses, CSS/JS cache, family panel Dom, audit pages, look changes.
