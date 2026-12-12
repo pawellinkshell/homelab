@@ -123,7 +123,7 @@ steps:
          `E: warning (not FAIL): …` (HOM-749: new flag or exit code not in its card) is N/A with
          evidence `warning`, never FAIL. Do not recount what these lines checked. Only header
          lines count. If the PR changes a card under
-         .ai/okf/ or .ai/cezar/services/*/card.md, also check in R7 that its „Delta karty”
+         .ai/okf/, .ai/modules/*/card.md or .ai/platform/services/*/agent/card.md, also check in R7 that its „Delta karty”
          (Dodane / Zmienione / Usunięte) matches `git diff` of that card; a mismatch is FAIL.
          Rows C1..C3, your own reading of the code:
          C1 correctness: no logic errors, broken edge cases or broken links in the changed lines

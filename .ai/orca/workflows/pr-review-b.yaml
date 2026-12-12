@@ -85,7 +85,8 @@ nodes:
          K2 no secret value in added lines (tokens, passwords, keys, URLs with credentials,
             .env content)
          K3 scope: every deploy/ path is in the `write_paths` of some
-            `.ai/cezar/services/*/agent.yaml` at origin/main, and the change stays inside the
+            `.ai/modules/*/agent/agent.yaml` or `.ai/platform/services/*/agent/agent.yaml` at
+            origin/main, and the change stays inside the
             stacks the Linear issue names
          B1 runtime: after `app-deploy` the stack still starts (config syntax, paths, ports,
             volumes, names referenced elsewhere in the repo still exist)

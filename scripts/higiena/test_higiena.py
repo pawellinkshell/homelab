@@ -64,18 +64,20 @@ class Stale(unittest.TestCase):
     def test_past_date_only(self):
         card = "---\ntype: Module\nstale_after: %s\n---\n# x\n"
         files = {".ai/okf/old.md": card % "2026-01-01T00:00:00Z", ".ai/okf/new.md": card % "2027-01-01",
-                 ".ai/cezar/services/s/card.md": card % "'2026-05-01'", "docs/old.md": card % "2020-01-01",
+                 ".ai/modules/s/card.md": card % "'2026-05-01'", "docs/old.md": card % "2020-01-01",
+                 ".ai/platform/services/p/agent/card.md": card % "2026-06-01",
+                 ".ai/modules/s/agent/card.md": card % "2026-06-01",
                  ".ai/okf/none.md": "# no frontmatter\n"}
         out = h.stale_cards(files, dt.date(2026, 11, 23))
         self.assertEqual([c["gdzie"][0] for c in out],
-                         [".ai/cezar/services/s/card.md", ".ai/okf/old.md"])
+                         [".ai/modules/s/card.md", ".ai/okf/old.md", ".ai/platform/services/p/agent/card.md"])
 
 
 class Names(unittest.TestCase):
     FILES = {
-        ".ai/cezar/services/a/card.md": "# A\n## Glossary\n- **Takeover** („przejęcie”): a voice "
+        ".ai/modules/a/card.md": "# A\n## Glossary\n- **Takeover** („przejęcie”): a voice "
         "command executed by Claude\n- noc: one nightly backup run of the chain\n## Do\n- x: y\n",
-        ".ai/cezar/services/b/card.md": "# B\n## Glossary\n- przejęcie: a voice command executed by "
+        ".ai/platform/services/b/agent/card.md": "# B\n## Glossary\n- przejęcie: a voice command executed by "
         "Claude through HA\n- kolejka: nightly backup chain single run record\n",
         ".ai/cezar/domains/d.yaml": "domain: d\nglossary:\n  noc: the darkness between dusk and dawn "
         "outdoors\n  sesja: a session\nservices: []\n",
@@ -83,7 +85,7 @@ class Names(unittest.TestCase):
 
     def test_parse(self):
         g = h.glossary(self.FILES)
-        self.assertIn(("services/a", "takeover", {"przejęcie"}, "a voice command executed by Claude"), g)
+        self.assertIn(("modules/a", "takeover", {"przejęcie"}, "a voice command executed by Claude"), g)
         self.assertIn(("domains/d", "sesja", set(), "a session"), g)
         self.assertNotIn("x", [t for _, t, _, _ in g])  # outside ## Glossary
 

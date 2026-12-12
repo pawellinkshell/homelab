@@ -926,7 +926,7 @@
   {
    "id": "paperless",
    "name": "Paperless-ngx (dokumenty)",
-   "card": ".ai/cezar/services/paperless/card.md",
+   "card": ".ai/modules/paperless/card.md",
    "summary": "Archiwum OCR w CT 101 z importem z folderów, kodami ASN, krokami terminy/Claude/paragony i MCP tylko do odczytu. Wdrażane przez pve-op app-deploy.",
    "workflows": [
     {
@@ -1283,7 +1283,7 @@
   {
    "id": "immich",
    "name": "Immich (zdjęcia)",
-   "card": ".ai/cezar/services/immich/card.md",
+   "card": ".ai/modules/immich/card.md",
    "summary": "Biblioteka zdjęć w CT 101 z logowaniem Pocket ID i kopią PBS. Immich wdraża się ręcznie przez pve-op app-deploy (tryb manual), Power Tools po merge (renowacja).",
    "workflows": [
     {
@@ -1292,7 +1292,7 @@
      "trigger": "event",
      "schedule": "w tle po stronie aplikacji",
      "host": "CT 101",
-     "source": ".ai/cezar/services/immich/card.md",
+     "source": ".ai/modules/immich/card.md",
      "steps": [
       {
        "name": "Aplikacja Immich wysyła zdjęcia (Tailscale On Demand poza domem)",
@@ -1525,7 +1525,7 @@
   {
    "id": "zdrowie",
    "name": "Zdrowie (zbieracz, InfluxDB, Grafana)",
-   "card": ".ai/cezar/services/zdrowie/card.md",
+   "card": ".ai/modules/zdrowie/card.md",
    "summary": "Dzienny zbieracz Garmin/Withings/Tanita/Apple do archiwum surowego i wykresów InfluxDB 1.x. Stos w CT 101, wdrażany ręcznie przez pve-op app-deploy (tryb manual).",
    "workflows": [
     {
@@ -3280,7 +3280,7 @@
   },
   {
    "kind": "other",
-   "desc": "Karta paperless jest w .ai/cezar/services/, a .ai/okf/documents.md to tylko wskaźnik; agent.yaml nie jest jeszcze wpięty w Cezara.",
+   "desc": "Karta paperless jest w .ai/modules/paperless/, a .ai/okf/documents.md to tylko wskaźnik; agent.yaml nie jest jeszcze wpięty w Cezara.",
    "severity": "low",
    "area": "paperless",
    "id": "R32"
@@ -3938,7 +3938,7 @@
   },
   {
    "name": "Klasa A (scala merge-guard)",
-   "desc": "docs/**, mkdocs.yml, README.md, .ai/okf/*.md, .ai/cezar/services/*/card.md i generated.md, scripts/** poza klasą C. Usunięcia tylko w docs/.",
+   "desc": "docs/**, mkdocs.yml, README.md, .ai/okf/*.md, .ai/modules/*/card.md, generated.md i agent/, .ai/platform/services/*/agent/*, scripts/** poza klasą C. Usunięcia tylko w docs/.",
    "source": "obszar: cykl-zmian"
   },
   {

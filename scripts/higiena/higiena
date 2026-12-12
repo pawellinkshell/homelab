@@ -9,8 +9,9 @@ separate issues made from the report. No findings = no issue.
 Detectors (`skanuj`):
   duplikat             the same 6+ meaningful code lines in two files under scripts/ or deploy/
   nieuzywany           a file under scripts/ or deploy/ whose name no other tracked file mentions
-  karta-przeterminowana an OKF card (.ai/okf/**, .ai/cezar/services/*/card.md) past `stale_after`
-  nazwy                glossaries of service folders and domains (.ai/cezar/services/*/card.md
+  karta-przeterminowana an OKF card (.ai/okf/**, module and platform agent card.md) past `stale_after`
+  nazwy                glossaries of module and platform agent cards and domains (.ai/modules/*/card.md,
+                       .ai/platform/services/*/agent/card.md
                        „## Glossary”, .ai/cezar/domains/*.yaml `glossary:`): one term with two
                        meanings, or two terms with the same meaning
 
@@ -178,13 +179,15 @@ def unused(files):
 
 
 FM_RE = re.compile(r"\A---\n(.*?)\n---\n", re.S)
+# module and platform agent cards (HOM-1457: the old .ai/cezar service folders are gone)
+CARD_RE = re.compile(r"\.ai/(?:(modules/[^/]+)|(platform/services/[^/]+)/agent)/card\.md")
 
 
 def stale_cards(files, today):
     out = []
     for path, text in sorted(files.items()):
         card = (path.startswith(".ai/okf/") and path.endswith(".md")) or \
-            re.fullmatch(r"\.ai/cezar/services/[^/]+/card\.md", path)
+            CARD_RE.fullmatch(path)
         if not card or not text:
             continue
         m = FM_RE.match(text)
@@ -209,14 +212,14 @@ def glossary(files):
     for path, text in sorted(files.items()):
         if not text:
             continue
-        m = re.fullmatch(r"\.ai/cezar/services/([^/]+)/card\.md", path)
+        m = CARD_RE.fullmatch(path)
         if m:
             sec = re.search(r"^## Glossary\n(.*?)(?=^## |\Z)", text, re.S | re.M)
             for line in (sec.group(1).splitlines() if sec else []):
                 g = re.match(r"\s*[-*]\s+(.+?):\s+(.+)", line)
                 if g and len(g.group(1)) <= 60:
                     t, al = _term(g.group(1))
-                    out.append(("services/" + m.group(1), t, al, g.group(2).strip()))
+                    out.append((m.group(m.lastindex), t, al, g.group(2).strip()))
             continue
         m = re.fullmatch(r"\.ai/cezar/domains/([^/]+)\.yaml", path)
         if m:
