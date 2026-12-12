@@ -1,5 +1,5 @@
 # One-off tools, installed into a temporary venv and removed after use (HOM-120):
 # iphone-kopia-paruj (turn on Wi-Fi connections) and iphone-kopia-sprawdz (manifest read test).
 # Renovate bumps the pins; the next run of either script uses the new version.
-pymobiledevice3==11.71.0
+pymobiledevice3==11.74.0
 iphone-backup-decrypt==0.12.0
