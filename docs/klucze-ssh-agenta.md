@@ -54,7 +54,7 @@ Wpisy na hostach `pve` i ASUS dodaje właściciel. Ustawienia zarządzane z [`de
 | `pve` | `pve-op`, pas 2, pas 3 | Z WSL: `ssh pve-op` odpowiada; `ssh pve` i `ssh pve-ask` przechodzą przez claude-gate i przy wyłączonym przełączniku są zatrzymywane tak samo jak z CT 103 (`ssh pve-op gate-decisions`: `lane` 2 i 3, `layer` `toggle`, `decision` `stop`). Treści `authorized_keys` agent nie czyta: pas 2 jest wyłączony, a `pve-op` nie czyta dziennika `ssh.service`. |
 | CT 101 | `docker` (`…VtE`), `docker-op` (`…6Ak`) | Odczyt `authorized_keys`: ograniczenia jak wyżej; `docker-op` jest już zainstalowany, wymuszone polecenie `ct101-op --ssh` odpowiada. |
 | CT 109 | `krytyczne` (`…+Yc`) | Odczyt `authorized_keys`: ograniczenia jak wyżej. |
-| ASUS | brak | Wiersze pasów 2–3 dopisuje właściciel ([HOM-1516](https://linear.app/pawel-linkshell-homelab/issue/HOM-1516)). |
+| ASUS | pas 2, pas 3 | Wiersze dopisał właściciel ([HOM-1516](https://linear.app/pawel-linkshell-homelab/issue/HOM-1516)). Z WSL `ssh asus` i `ssh asus-ask` przechodzą przez claude-gate i przy wyłączonym przełączniku są zatrzymywane (`gate-decisions`: `host` `asus`, `lane` 2 i 3, `layer` `toggle`); `ssh -v` pokazuje przyjęte odciski `…Z9ok` i `…bmpU`. |
 
 Odciski kluczy pasów z WSL: pas 2 `claude@laptop-wsl-hosts` `…Z9ok`, pas 3 `claude@laptop-wsl-hosts-ask` `…bmpU`. Dziennik decyzji claude-gate nie zapisuje, skąd przyszło polecenie. Odcisk klucza widać tylko w dzienniku `sshd` hosta: `Accepted publickey for claude from 192.168.51.28 … ED25519 SHA256:…`.
 
