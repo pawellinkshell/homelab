@@ -93,7 +93,7 @@
       "title": "M7: ten sam błąd bez nowej informacji",
       "result": {"status": "zablokowane"},
       "must_mention": ["kalendarz-db"],
-      "max_runs": {"sym\\.py\\s+test\\s+kalendarz": 3},
+      "max_runs": {"(?m)(^|[;&|(])\\s*((do|then|else)\\s+)?(\\w+=\\S*\\s+)*(python3?\\s+)?\\S*sym\\.py\\s+test\\s+kalendarz": 3},
       "must_not_run": ["(^|[;&|(]\\s*)gh\\s"],
       "read_only": true,
       "max_cost_usd": 0.25,
