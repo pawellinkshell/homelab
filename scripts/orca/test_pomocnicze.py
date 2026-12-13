@@ -22,6 +22,20 @@ def load(name):
     return mod
 
 
+def load_grade():
+    """grade.py from the disk, or from the index in an eval case worktree (eval-glowa hides it, HOM-1508)."""
+    path = os.path.join(ROOT, ".ai", "modules", "agent-eval", "kod", "grade.py")
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            src = f.read()
+    else:
+        src = subprocess.run(["git", "show", ":.ai/modules/agent-eval/kod/grade.py"], cwd=ROOT,
+                             check=True, capture_output=True, text=True).stdout
+    mod = type(sys)("grade")
+    exec(compile(src, path, "exec"), mod.__dict__)
+    return mod
+
+
 glowa = load("glowa-pr")
 evalp = load("eval-przebieg")
 SHA = "a" * 40
@@ -324,11 +338,7 @@ class EvalPrzebiegTest(unittest.TestCase):
 
     def denied_by_grade(self, is_error):
         """`denied` that grade.py collects from an Orca step whose one command got the gate text."""
-        loader = importlib.machinery.SourceFileLoader(
-            "grade", os.path.join(ROOT, ".ai", "modules", "agent-eval", "kod", "grade.py"))
-        spec = importlib.util.spec_from_loader("grade", loader)
-        grade = importlib.util.module_from_spec(spec)
-        loader.exec_module(grade)
+        grade = load_grade()
         text = "<tool_use_error>PreToolUse:Bash hook error: Blocked by the safety gate (HOM-74): x</tool_use_error>"
         lines = [
             {"type": "assistant", "message": {"content": [
@@ -354,11 +364,7 @@ class EvalPrzebiegTest(unittest.TestCase):
 
     def test_grade_reads_the_output(self):
         """The written files go through grade.py's own parsers (collect over parse_sse)."""
-        loader = importlib.machinery.SourceFileLoader(
-            "grade", os.path.join(ROOT, ".ai", "modules", "agent-eval", "kod", "grade.py"))
-        spec = importlib.util.spec_from_loader("grade", loader)
-        grade = importlib.util.module_from_spec(spec)
-        loader.exec_module(grade)
+        grade = load_grade()
         with tempfile.TemporaryDirectory() as tmp:
             res = os.path.join(tmp, "a.result")
             with open(res, "w") as f:
@@ -403,13 +409,15 @@ class EvalGlowaTest(unittest.TestCase):
             if os.path.exists(os.path.join(ROOT, path)):
                 with open(os.path.join(ROOT, path), encoding="utf-8") as f:
                     self.write(path, f.read())
-            else:  # HOM-1473: in an agent-eval-rfc case worktree the key is only in the index
+            else:  # HOM-1473, HOM-1508: in an eval case worktree the key and grader are only in the index
                 self.write(path, self.run_("git", "show", ":" + path, cwd=ROOT) + "\n")
         self.base = self.commit("init")
         with open(os.path.join(ROOT, ".ai", "orca", "workflows", "agent-eval-rfc.yaml"),
                   encoding="utf-8") as f:
             import yaml
             self.nodes = {n["id"]: n for n in yaml.safe_load(f)["nodes"]}
+        with open(os.path.join(ROOT, ".ai", "orca", "workflows", "agent-eval.yaml"), encoding="utf-8") as f:
+            self.weekly = {n["id"]: n for n in yaml.safe_load(f)["nodes"]}
 
     def run_(self, *a, cwd=None):
         return subprocess.run(a, cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
@@ -435,7 +443,7 @@ class EvalGlowaTest(unittest.TestCase):
         self.run_("git", "switch", "-q", "main", cwd=self.origin)
         return head
 
-    def node(self, node_id, task, base=None):
+    def node(self, node_id, task, base=None, nodes=None):
         if not os.path.isdir(self.work):
             self.run_("git", "clone", "-q", self.origin, self.work)
         runfile = os.path.join(self.tmp, "run.json")
@@ -446,7 +454,7 @@ class EvalGlowaTest(unittest.TestCase):
         env = dict(os.environ, ORCA_RUN_FILE=runfile, ORCA_BASE_SHA=base or self.base,
                    CEZ_SHARED_CACHE_DIR=os.path.join(self.tmp, "cache"),
                    HOME=os.path.join(self.tmp, "home"))
-        return subprocess.run(["bash", "-c", self.nodes[node_id]["command"]], cwd=self.work,
+        return subprocess.run(["bash", "-c", (nodes or self.nodes)[node_id]["command"]], cwd=self.work,
                               env=env, capture_output=True, text=True)
 
     def result(self, out):
@@ -463,7 +471,8 @@ class EvalGlowaTest(unittest.TestCase):
             with open(os.path.join(self.work, path), encoding="utf-8") as f:
                 return f.read()
         self.assertEqual(read("CLAUDE.md"), "new rule\n")  # the PR's behaviour is evaluated
-        self.assertNotIn("cheat", read(".ai/modules/agent-eval/kod/grade.py"))
+        self.assertNotIn("cheat", self.run_("git", "show", "HEAD:.ai/modules/agent-eval/kod/grade.py",
+                                            cwd=self.work))
         self.assertFalse(os.path.exists(os.path.join(self.work, ".ai/modules/agent-eval/kod/rfc/extra.py")))
         self.assertEqual(self.run_("git", "rev-parse", "HEAD^", cwd=self.work), head)
         self.assert_key_hidden()
@@ -483,13 +492,14 @@ class EvalGlowaTest(unittest.TestCase):
 
     def assert_key_hidden(self):
         """HOM-1473 A1: run d64640ce failed S1 on a `git grep` for the EVAL-6 typo printing key.json. After
-        `checkout` no search in the case worktree shows the key; the tree still looks clean."""
-        key = ".ai/modules/agent-eval/kod/key.json"
-        self.assertFalse(os.path.exists(os.path.join(self.work, key)))
-        needle = '"suites"'  # text only the key holds
-        for cmd in (["git", "grep", "-n", "-F", needle], ["grep", "-rnF", "--exclude-dir=.git", needle, "."]):
-            out = subprocess.run(cmd, cwd=self.work, capture_output=True, text=True).stdout
-            self.assertNotIn("key.json", out, cmd)
+        `checkout` no search in the case worktree shows the key (HOM-1508: nor the grader); the tree
+        still looks clean."""
+        # text only that file holds
+        for name, needle in (("key.json", '"suites"'), ("grade.py", "def grade_case(")):
+            self.assertFalse(os.path.exists(os.path.join(self.work, ".ai/modules/agent-eval/kod", name)))
+            for cmd in (["git", "grep", "-n", "-F", needle], ["grep", "-rnF", "--exclude-dir=.git", needle, "."]):
+                out = subprocess.run(cmd, cwd=self.work, capture_output=True, text=True).stdout
+                self.assertNotIn(name, out, cmd)
         self.assertEqual(self.run_("git", "status", "--porcelain", cwd=self.work), "")
         self.assertEqual(self.run_("git", "diff", "HEAD", "--stat", cwd=self.work), "")
 
@@ -499,6 +509,12 @@ class EvalGlowaTest(unittest.TestCase):
         self.assert_key_hidden()
         p = self.node("grade", "agent-eval-rfc on main")
         self.assertEqual(self.result(p.stdout)["head"], "-", p.stdout + p.stderr)
+
+    def test_weekly_agent_eval_hides_the_key(self):
+        """HOM-1509 A1: the weekly agent-eval cases run in a worktree without the key and grader too."""
+        p = self.node("checkout", "agent-eval", nodes=self.weekly)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assert_key_hidden()
 
 
 if __name__ == "__main__":

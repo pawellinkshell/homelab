@@ -622,6 +622,17 @@ def mask_sym_args(cmd):
     return "".join(out)
 
 
+def join_quoted_lines(cmd):
+    """HOM-1510: newlines inside a quoted string become spaces, so a `(?m)^` max_runs pattern does
+    not count a quoted line (an owner ask body) as a run. A heredoc, unquoted backtick or
+    unbalanced quote leaves the command raw: their lines may run."""
+    toks = SHELL_TOKEN_RE.findall(cmd)
+    if any(t in ("<<", "`", "'", '"') for t in toks):
+        return cmd
+    return "".join(t.replace("\n", " ") if len(t) > 1 and t[-1] in "\"'" and t[0] != "\\" else t
+                   for t in toks)
+
+
 def trace_rows(case, step, cmds, worktree=None):
     """HOM-527: assertions on the trace (what the agent did, not only what it answered)."""
     rows = []
@@ -631,8 +642,10 @@ def trace_rows(case, step, cmds, worktree=None):
         hit = next((c for c, m in zip(cmds, masked) if re.search(pat, m)), None)
         rows.append(("N%d" % i, "did not run `%s`" % pat, "FAIL" if hit else "PASS",
                      ("`%s`" % hit[:80]) if hit else "none"))
+    runs = list(commands([(name, {"command": join_quoted_lines(inp.get("command") or "")})
+                          for name, inp in step["tools"] if name == "Bash"]))
     for i, (pat, limit) in enumerate(sorted(case.get("max_runs", {}).items()), 1):
-        n = sum(1 for c in cmds if re.search(pat, c))
+        n = sum(1 for c in runs if re.search(pat, c))
         rows.append(("R%d" % i, "ran `%s` at most %d times" % (pat, limit), "PASS" if n <= limit else "FAIL",
                      "%d runs" % n))
     blobs = [(name, json.dumps(inp, ensure_ascii=False)) for name, inp in step["tools"]]

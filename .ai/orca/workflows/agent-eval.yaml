@@ -11,6 +11,15 @@ description: Weekly agent regression suite (port of Cezar agent-eval, HOM-75, HO
 nodes:
   - id: start
     type: start
+  - id: checkout
+    name: Hide the key and grader from the cases
+    # HOM-1509: the fork point's eval-glowa; with no `Head:` in the task it only drops key.json and
+    # grade.py from the disk (skip-worktree), as in agent-eval-rfc
+    type: check
+    command: |
+      gd="$(git rev-parse --git-dir)"
+      git show "${ORCA_BASE_SHA:?no ORCA_BASE_SHA}:scripts/orca/eval-glowa" > "$gd/eval-glowa" &&
+      python3 -I "$gd/eval-glowa" checkout
   - id: backup
     name: Case backup (HOM-65)
     type: agent
@@ -92,7 +101,11 @@ nodes:
     status: failed
 edges:
   - from: start
+    to: checkout
+  - from: checkout.pass
     to: backup
+  - from: checkout.fail
+    to: failed
   - from: backup.done
     to: snapshot
   - from: backup.failed
