@@ -97,7 +97,7 @@ class SummaryTest(Base):
         self.assertEqual(s["kredyty"], "14,74 / 15,69 USD (94%)")
         # m1 counted once, cache reads left out, m3 older than 7 days.
         self.assertEqual(s["tokeny_ct103"], "dziś 1 tys. · 7 dni 4 tys.")
-        self.assertEqual(s["cezar_ct104"], "dziś 50 tys., 0,32 USD · 7 dni 1,6 mln, 2,32 USD")
+        self.assertEqual(s["orca_ct104"], "dziś 50 tys., 0,32 USD · 7 dni 1,6 mln, 2,32 USD")
         self.assertEqual(s["aktualizacja"], "22:00")
 
     def test_http_error_gives_no_data_without_token(self):
@@ -157,13 +157,13 @@ class SummaryTest(Base):
         ])
         with mock.patch.object(cu, "fetch_usage", return_value=USAGE):
             s = cu.summary(NOW)
-        self.assertEqual(s["cezar_ct104"], "dziś 150 tys., 0,50 USD · 7 dni 410 tys., 0,60 USD")
+        self.assertEqual(s["orca_ct104"], "dziś 150 tys., 0,50 USD · 7 dni 410 tys., 0,60 USD")
 
     def test_registry_down_only_affects_its_line(self):
         self.orca(None)
         with mock.patch.object(cu, "fetch_usage", return_value=USAGE), mock.patch("sys.stderr"):
             s = cu.summary(NOW)
-        self.assertEqual(s["cezar_ct104"], cu.NO_DATA)
+        self.assertEqual(s["orca_ct104"], cu.NO_DATA)
         self.assertEqual(s["limit_5h"], "6% · odnowienie 22:39")
 
     def test_credits_disabled(self):

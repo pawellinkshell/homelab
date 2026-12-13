@@ -181,7 +181,7 @@ endpoints:
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
   - name: Orca (serwer i rejestr)
-    group: "Lenovo · CT 104 Cezar"
+    group: "Lenovo · CT 104 Orca"
     url: "http://192.168.51.16/orca/zdrowie"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] == 200", "[RESPONSE_TIME] < 5000"]

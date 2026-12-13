@@ -816,7 +816,7 @@
               label: Kredyty (realny koszt)
             - field: tokeny_ct103
               label: Tokeny CT 103
-            - field: cezar_ct104
+            - field: orca_ct104
               label: Przebiegi CT 104 (wycena API)
             - field: uslugi_ct101
               label: Usługi claude -p CT 101 (wycena API)
