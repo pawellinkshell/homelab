@@ -240,6 +240,24 @@ class PrawdziwyKsztalt(unittest.TestCase):
         self.assertEqual(wpis["ha"]["intencja"], "HassLightSet")
 
 
+class FormaPr(unittest.TestCase):
+    def test_commit_i_opis_pr_przechodza_check_forma(self):
+        # HOM-1542: PR #1284 opened by the script failed check_forma on body and commit subject.
+        sys.path.insert(0, os.path.join(przejecia.REPO, "scripts", "checks"))
+        import check_forma
+        dop = [("włącz lampę", 2, {"przyklad": {"intencja": "HassTurnOn"}, "ha": {}})]
+        pliki = [".ai/modules/glos/kod/slownik/pl.yaml", ".ai/modules/glos/kod/zdania/pl/homelab.yaml",
+                 ".ai/modules/glos/kod/ha-zdania/pl/homelab.yaml"]
+        temat, tresc = check_forma.clean_message(przejecia.wiadomosc_commitu("HOM-999", dop, "2026-W50", pliki))
+        self.assertEqual(check_forma.commit_findings(temat, tresc), [])
+        files = [{"filename": p, "status": "modified"} for p in pliki]
+        for n_reszta, ha_zmiana in ((0, False), (2, True)):
+            opis = przejecia.opis_pr("HOM-999", dop, ha_zmiana, n_reszta)
+            zadanie = przejecia.opis_zadania("2026-W50", len(dop), n_reszta)
+            tytul = "Głos: słownik z dziennika przejęć, tydzień 2026-W50 (HOM-999)"
+            self.assertEqual(check_forma.pr_findings(tytul, opis, files, zadanie), [])
+
+
 class OpMode(unittest.TestCase):
     """HOM-625: PRZEJECIA_SSH_HOST=docker-op reads the log with `czytaj <path>`; empty = ''."""
 
