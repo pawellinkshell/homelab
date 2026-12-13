@@ -24,6 +24,7 @@ import argparse
 import collections
 import datetime as dt
 import glob
+import hashlib
 import json
 import os
 import re
@@ -347,6 +348,41 @@ def orca_limit_stop(run):
         if s.get("status") == "failed":
             texts += [s["outputs"].get("summary") or "", s.get("error") or ""]
     return any(LIMIT_RE.search(t) for t in texts)
+
+
+def trace_id(run_id):
+    """Trace id of an Orca run, as `scripts/agent/langfuse-import` makes it."""
+    h = str(run_id).replace("-", "").lower()
+    if len(h) == 32 and all(c in "0123456789abcdef" for c in h):
+        return h
+    return hashlib.sha256(str(run_id).encode()).hexdigest()[:32]
+
+
+def source_of(o):
+    """Machine or runner of an observation: its environment; `default` (before HOM-1007) from
+    the tags, where `orca` and `cezar` come before the `ct104` their runs also carry."""
+    if o.get("environment") != "default":
+        return o.get("environment")
+    tags = o.get("tags") or []
+    return next((s for s in ("orca", "cezar", "ct104", "laptop", "wsl", "ct101", "ct103")
+                 if s in tags), "default")
+
+
+def dedupe(observations, runs):
+    """(kept, dropped). The agent step of an Orca run is in Langfuse twice: from the registry
+    (`orca`) and from the CT 104 transcript in the run's worktree (`ct104`). Rule (HOM-1538):
+    a `ct104` observation in the worktree of a run that has priced `orca` observations is
+    dropped. A resent observation id counts once."""
+    unique = list({o["id"]: o for o in observations}.values())
+    priced = {o.get("traceId") for o in unique if source_of(o) == "orca" and o.get("totalCost")}
+    trees = {r["worktree"].rstrip("/") for r in runs
+             if r.get("worktree") and trace_id(r.get("id")) in priced}
+    kept, dropped = [], []
+    for o in unique:
+        cwd = (o.get("metadata") or {}).get("cwd") or ""
+        twin = source_of(o) == "ct104" and any(cwd == t or cwd.startswith(t + "/") for t in trees)
+        (dropped if twin else kept).append(o)
+    return kept, dropped
 
 
 def add(acc, models):
