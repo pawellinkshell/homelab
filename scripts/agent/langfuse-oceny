@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+"""langfuse-oceny (HOM-1537): scores of HOM tasks computed in code, no LLM. One task = one
+synthetic trace `HOM-xx` (environment "zadania", no cost) carrying:
+  pr_scalony          BOOLEAN  any PR with `Closes HOM-xx` merged
+  rundy_recenzji      NUMERIC  reviewed heads with a `VERDICT: fail` (Orca pr-review and -b runs)
+  ci_pierwsze_zielone BOOLEAN  attempt 1 of the first finished „Sprawdzenia PR” run of the first PR
+  koszt_zadania_usd   NUMERIC  `usd` of the task in task-cost's tasks.json (never computed here)
+Tasks: first PR at most --dni days old. Score ids are fixed and the timestamp is the first PR's
+createdAt, so a resend overwrites. State (values already sent, CI answers):
+~/.local/state/homelab/langfuse-oceny.json. Key: ~/.config/homelab/langfuse-ct103. Runs in CT 103
+from the repo checkout (gh).
+  langfuse-oceny [--dni N] [--proba]      --proba: print the scores, send nothing
+"""
+import argparse
+import datetime as dt
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+HOME = Path.home()
+HERE = Path(__file__).resolve().parent
+
+
+def _load(name, path):
+    loader = importlib.machinery.SourceFileLoader(name, str(path))
+    spec = importlib.util.spec_from_loader(name, loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+lz = _load("langfuse_zrodla", HERE / "langfuse-zrodla")   # spans, scores, verdict rule, registry
+tc = lz.li._task_cost()
+
+KEYS = Path(os.environ.get("LANGFUSE_KEYS_CT103", HOME / ".config/homelab/langfuse-ct103"))
+STATE = Path(os.environ.get("LANGFUSE_OCENY_STATE", HOME / ".local/state/homelab/langfuse-oceny.json"))
+TASKS = Path(os.environ.get("CU_TASKS_OUT", "/var/lib/claude-usage/tasks.json"))
+CI_NAME = "Sprawdzenia PR"
+PR_LIMIT = 5000           # every PR: a task's first PR must be seen, or its timestamp would move
+HEAD_RE = re.compile(r"^Head: ([0-9a-f]+)", re.M)
+
+
+def when(s):
+    return dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
+
+
+def tasks(prs, since):
+    """{HOM-xx: its PRs, oldest first}, only tasks whose first PR is not older than `since`."""
+    out = {}
+    for p in sorted(prs, key=lambda p: (p["createdAt"], p["number"])):
+        for issue in {m.upper() for m in tc.CLOSES_RE.findall(p.get("body") or "")}:
+            out.setdefault(issue, []).append(p)
+    return {k: v for k, v in out.items() if when(v[0]["createdAt"]) >= since}
+
+
+def review_rounds(runs, numbers):
+    """Distinct failed heads of the PRs; None when no run of theirs recorded a verdict."""
+    seen, failed = False, set()
+    for run in runs:
+        if run.get("pr") not in numbers or not str(run.get("workflow") or "").startswith("pr-review"):
+            continue
+        head = HEAD_RE.search(run.get("task") or "")
+        for s in run.get("steps") or []:
+            if s.get("id") != "verdict":
+                continue
+            score = lz.verdict_score(run["id"], "", s.get("outputs"), "")
+            if score:
+                seen = True
+                if score["value"] == "FAIL":
+                    failed.add(head[1] if head else run["id"])
+    return len(failed) if seen else None
+
+
+def first_green(runs, created, attempt1=None):
+    """Did attempt 1 of the PR's first finished CI run succeed; None while unknown."""
+    after = when(created) - dt.timedelta(minutes=1)   # an older use of the branch name is not it
+    for r in sorted(runs, key=lambda r: r["created_at"]):
+        if r.get("name") != CI_NAME or when(r["created_at"]) < after:
+            continue
+        if r.get("conclusion") in ("cancelled", "skipped"):
+            continue
+        if r.get("run_attempt", 1) > 1:
+            first = attempt1(r["id"])
+        else:
+            first = r.get("conclusion")
+        return None if first is None else first == "success"
+    return None
+
+
+def scores(issue, prs, rounds, green, usd):
+    at = prs[0]["createdAt"]
+    values = [("pr_scalony", "BOOLEAN", int(any(p.get("mergedAt") for p in prs))),
+              ("rundy_recenzji", "NUMERIC", rounds),
+              ("ci_pierwsze_zielone", "BOOLEAN", None if green is None else int(green)),
+              ("koszt_zadania_usd", "NUMERIC", None if usd is None else round(float(usd), 4))]
+    return [{"id": f"zadanie-{issue}-{name}", "traceId": lz.li.trace_id(f"zadanie:{issue}"), "name": name,
+             "value": value, "dataType": kind, "environment": "zadania", "timestamp": at}
+            for name, kind, value in values if value is not None]
+
+
+def task_span(issue, prs):
+    """The root span of the task's trace: no model, tokens or cost, so no cost widget counts it."""
+    t = {"source": "zadania", "session": f"zadanie:{issue}", "name": issue, "tags": {issue, "zadanie"},
+         "metadata": {"prs": [p["number"] for p in prs]}}
+    at = prs[0]["createdAt"]
+    return lz.span(lz.li.trace_id(f"zadanie:{issue}"), f"zadanie:{issue}",
+                   {"type": "span", "name": "zadanie"}, t, at, at, root=True)
+
+
+def gh(*args):
+    r = subprocess.run(["gh", *args], capture_output=True, text=True, timeout=300)
+    if r.returncode:
+        raise RuntimeError("gh %s: %s" % (args[0], r.stderr.strip()[-200:]))
+    return json.loads(r.stdout)
+
+
+def all_prs():
+    return gh("pr", "list", "--state", "all", "--limit", str(PR_LIMIT),
+              "--json", "number,body,createdAt,mergedAt,headRefName")
+
+
+def branch_runs(p):
+    return gh("api", "-X", "GET", "repos/{owner}/{repo}/actions/runs", "-f", "branch=" + p["headRefName"],
+              "-f", "event=pull_request", "-f", "per_page=100")["workflow_runs"]
+
+
+def attempt1(run_id):
+    return gh("api", "repos/{owner}/{repo}/actions/runs/%d/attempts/1" % run_id)["conclusion"]
+
+
+def task_costs(path=None):
+    """{HOM-xx: usd} of tasks.json; an unreadable file only skips the cost score."""
+    try:
+        return {t["issue"]: t.get("usd") for t in json.loads((path or TASKS).read_text())["tasks"]}
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        print(f"langfuse-oceny: no task cost ({exc})", file=sys.stderr)
+        return {}
+
+
+def send(spans, found, keys):
+    if spans and lz.li.send(spans, keys, service="ct103-oceny", scope="langfuse-oceny"):
+        raise OSError("Langfuse rejected a task span")
+    if found:
+        lz.send_scores(found, keys)
+
+
+def cycle(state, since, keys, prs, runs, ci_runs, costs, send=send, dry=False):
+    """Send what changed since the last run; the state is written only after the send."""
+    try:
+        st = json.loads(state.read_text())
+    except FileNotFoundError:
+        st = {}
+    sent, ci = st.setdefault("sent", {}), st.setdefault("ci", {})
+    spans, changed, traced = [], [], st.setdefault("traced", [])
+    for issue, its in sorted(tasks(prs, since).items()):
+        green = ci.get(issue)
+        if green is None:
+            green = first_green(ci_runs(its[0]), its[0]["createdAt"], attempt1)
+            if green is not None:
+                ci[issue] = green
+        found = scores(issue, its, review_rounds(runs, {p["number"] for p in its}), green, costs.get(issue))
+        new = [s for s in found if sent.get(s["id"]) != s["value"]]
+        if new and issue not in traced:
+            spans.append(task_span(issue, its))
+            traced.append(issue)
+        changed += new
+    if dry:
+        for s in changed:
+            print(s["id"], s["value"])
+    elif changed:
+        send(spans, changed, keys)
+        sent.update({s["id"]: s["value"] for s in changed})
+        state.parent.mkdir(parents=True, exist_ok=True)
+        tmp = state.with_suffix(".tmp")
+        tmp.write_text(json.dumps(st))
+        tmp.replace(state)
+    print(f"langfuse-oceny: {len(spans)} new tasks, {len(changed)} scores" + (" (proba)" if dry else ""))
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--dni", type=int, default=30)
+    ap.add_argument("--proba", action="store_true")
+    args = ap.parse_args(argv)
+    if not KEYS.exists():
+        print(f"langfuse-oceny: no key {KEYS}, skipped")
+        return 0
+    since = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=args.dni)
+    try:
+        cycle(STATE, since, lz.li.load_keys(KEYS), all_prs(), lz.orca_runs(), branch_runs,
+              task_costs(), dry=args.proba)
+    except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
+        print(f"langfuse-oceny: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    if str(HERE) not in sys.path:
+        sys.path.insert(0, str(HERE))
+    import zdalnie
+    zdalnie.tylko_ct103("langfuse-oceny")
+    sys.exit(main())
