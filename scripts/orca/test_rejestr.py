@@ -38,6 +38,12 @@ class Base(unittest.TestCase):
             "CEZAR_API_CONF": os.path.join(self.tmp.name, "none")}, clear=False)
         self.env.start()
         os.environ.pop("ORCA_REJESTR_URL", None)
+        # a local start needs claude on PATH (HOM-1002); CI has none
+        stub = os.path.join(self.tmp.name, "bin", "claude.exe" if os.name == "nt" else "claude")
+        os.makedirs(os.path.dirname(stub))
+        open(stub, "w").close()
+        os.chmod(stub, 0o755)
+        os.environ["PATH"] = os.path.dirname(stub) + os.pathsep + os.environ["PATH"]
 
     def tearDown(self):
         self.env.stop()
