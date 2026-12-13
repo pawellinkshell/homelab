@@ -14,7 +14,7 @@ backlog/unstarted/started) the matrix gives `executable: true/false`, a status a
               ai-capacity.window.exhausted and its reset not passed (rule capacity, HOM-443;
               every issue that is not running; events from scripts/agent/pojemnosc)
               the issue used up its budget since the owner last answered it: more than
-              BUDGET_RUNS Cezar runs, BUDGET_USD of Cezar costUsd or BUDGET_SESSIONS
+              BUDGET_RUNS engine runs, BUDGET_USD of their costUsd or BUDGET_SESSIONS
               background sessions (rule budget, HOM-392; see budget())
     running   a live background session works on the issue               (rule running)
     queue     its affected paths cross the files of another issue's open PR (rule collision-pr)
@@ -111,9 +111,9 @@ RULES = ("owner-wait", "blocked-by", "retry-limit", "budget", "capacity", "runni
          "collision-session")
 BLOCKING = {"owner-wait", "blocked-by", "retry-limit", "budget", "capacity"}
 # HOM-392: budget per issue, not per workflow. From task-cost (HOM-75 data, 141 merged tasks,
-# 2026-11-16..22): Cezar runs p99 4, max 6; Cezar USD p99 2.45, max 2.89; CT 103 sessions p99 10,
+# 2026-11-16..22): engine runs p99 4, max 6; engine USD p99 2.45, max 2.89; CT 103 sessions p99 10,
 # max 10. A limit sits above the max, so a normal task never meets it; only a loop does.
-BUDGET_RUNS = 8                      # Cezar + Orca runs (homelab-pr, pr-review, ...) of the issue
+BUDGET_RUNS = 8                      # engine runs (homelab-pr, pr-review, ...) of the issue
 BUDGET_USD = 5.0                     # their costUsd (API pricing, the subscription pays)
 BUDGET_SESSIONS = 12                 # background sessions started by handoff (RUN_STARTED)
 RUN_END = ("execution.cezar_run.finished", "execution.cezar_run.failed",
@@ -346,12 +346,12 @@ def budget_report(issue, b, over):
     diff = (f"{REPO_URL}/compare/{d[1]}...{d[2]} (PR #{d[0]})" if d
             else "brak dwóch różnych commitów po recenzji" + (
                 f"; PR: {', '.join('#' + p for p in b['prs'])}" if b["prs"] else ""))
-    runs = "\n".join("   " + x for x in lines) if lines else "   - brak przebiegów Cezara ani Orca"
+    runs = "\n".join("   " + x for x in lines) if lines else "   - brak przebiegów silnika"
     return (f"**Dla właściciela**\n\n"
             f"**Co:** Zadanie {issue} przekroczyło budżet prób ({'; '.join(over)}): zdecyduj, czy dać nowy.\n"
             f"**Po co:** Nadzorca nie uruchamia zadania, które się zapętliło, dopóki nie zdecydujesz.\n"
             f"**Kroki:**\n"
-            f"1. Przejrzyj raport. Razem: przebiegi Cezara i Orca {b['runs']}, koszt {b['usd']:.2f} USD, "
+            f"1. Przejrzyj raport. Razem: przebiegi silnika {b['runs']}, koszt {b['usd']:.2f} USD, "
             f"sesje {b['sessions']} (limit {BUDGET_RUNS} / {BUDGET_USD:.2f} USD / {BUDGET_SESSIONS}). "
             f"Gdzie padało: {where}. Ostatnie przebiegi:\n{runs}\n"
             f"2. Diff ostatnich prób: {diff}\n"
@@ -530,7 +530,7 @@ def collision_paths(found):
 
     Precise first: paths named in the text and `deploy/<stack>/**` of a named stack. Only when
     there are none, the code_refs of the named OKF cards and service folders (a card word such as
-    „Cezar” in passing would otherwise queue every Cezar issue). Never a card added only because it
+    „Orca” in passing would otherwise queue every Orca issue). Never a card added only because it
     covers another path (okf:…), never a top-level directory (`scripts/`, `deploy/**`)."""
     def has(p, prefixes):
         return any(s.startswith(x) for s in p["source"] for x in prefixes)

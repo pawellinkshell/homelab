@@ -8,7 +8,7 @@ as it is):
                         removals outside docs/)
   rodzaj:feature|bug|improvement|docs   from the labels of the `Closes HOM-xx` issue in Linear
   czeka-na-właściciela  the Linear issue has that label
-  recenzja:pass|fail    the Cezar pr-review comment marker for the current head SHA; a push
+  recenzja:pass|fail    the pr-review comment marker for the current head SHA; a push
                         without a new review removes the label
   do-wdrożenia|wdrożone|wycofane  a merged PR that changes a file of a stack with a manifest.json
                         (deploy/<x>/ or .ai/modules/<x>/kod/, scripts/smoke/stosy.py) other than
@@ -74,8 +74,8 @@ DESCRIPTIONS = {
     "klasa:A": "Agent scala sam (docs, skrypty, karty OKF)",
     "klasa:B": "Agent scala sam, wdraża i sprawdza (smoke, wycofanie)",
     "klasa:C": "Scala tylko właściciel",
-    "recenzja:pass": "Recenzja Cezara PASS dla bieżącego commita",
-    "recenzja:fail": "Recenzja Cezara FAIL dla bieżącego commita",
+    "recenzja:pass": "Recenzja PASS dla bieżącego commita",
+    "recenzja:fail": "Recenzja FAIL dla bieżącego commita",
     CZEKA: "Zgłoszenie w Linear czeka na właściciela",
     DO_WDROZENIA: "Scalone, wdrożenie jeszcze nie sprawdzone",
     WDROZONE: "Scalone, wdrożone i sprawdzone",
@@ -83,7 +83,7 @@ DESCRIPTIONS = {
 }
 RODZAJ = [("Bug", "bug"), ("Feature", "feature"), ("Improvement", "improvement"),
           ("dokumentacja", "docs")]
-# HOM-659: reviews run on Cezar or Orca; both markers count (not the -b second review).
+# HOM-659: the old and the Orca marker both count (not the -b second review).
 MARKER = re.compile(r"<!-- (?:cezar|orca)-pr-review run=\S+ sha=([0-9a-f]+) verdict=(\w+) -->")
 
 
@@ -190,7 +190,7 @@ def drift_blind(files, root=REPO, proven=lambda name, services: False):
     """True when drift `ok` proves nothing: a file outside the manifest (or of a stack without one)
     is copied by hand (unless pve-op compares it, COMPARED), and a failed image build leaves the new files installed
     (unless `proven` says every image was rebuilt). A stack whose
-    directory is gone (the old deploy/cezar) installs nothing."""
+    directory is gone (an old engine's deploy folder) installs nothing."""
     for f, name, rel, entry, _listed, present in stack_files(files, root):
         if entry:
             services = entry.get("build") or []

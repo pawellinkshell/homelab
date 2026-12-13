@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for triage.py (HOM-73). No network: Jev and the Cezar API are stubbed.
+"""Tests for triage.py (HOM-73). No network: Jev is stubbed.
 
     python3 scripts/jev/test_triage.py
 """
