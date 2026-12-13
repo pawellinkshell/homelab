@@ -1,6 +1,6 @@
 # Orca w CT 104
 
-Silnik przebiegów agentów w CT 104 to Orca (`orcad`, rejestr przebiegów `orca-rejestr`). Do grudnia 2026 był nim Cezar ([open-mercato/cezar](https://github.com/open-mercato/cezar)), panel zadań dla agentów programistycznych; katalog nazywał się wtedy `deploy/cezar`. Cezar jest wyłączony ([HOM-662](https://linear.app/pawel-linkshell-homelab/issue/HOM-662)), a plik `cezar.service` zniknął z repo ([HOM-1275](https://linear.app/pawel-linkshell-homelab/issue/HOM-1275)). Nazwy jednostek i skryptów z przedrostkiem `cezar-` zostają, bo tak są zainstalowane w CT 104. Jak wrócić do Cezara: [Powrót Cezara](#powrot-cezara). Opis kontenera i uprawnień: [Lenovo PVE → Cezar (CT 104)](../../docs/lenovo-pve.md#cezar-ct-104). Wdrożenie: [HOM-52](https://linear.app/pawel-linkshell-homelab/issue/HOM-52).
+Silnik przebiegów agentów w CT 104 to Orca (`orcad`, rejestr przebiegów `orca-rejestr`). Do grudnia 2026 był nim Cezar ([open-mercato/cezar](https://github.com/open-mercato/cezar)), panel zadań dla agentów programistycznych; katalog nazywał się wtedy `deploy/cezar`. Cezar jest wyłączony ([HOM-662](https://linear.app/pawel-linkshell-homelab/issue/HOM-662)), a plik `cezar.service` zniknął z repo ([HOM-1275](https://linear.app/pawel-linkshell-homelab/issue/HOM-1275)). Jednostki synchronizacji i aktualizacji npm mają od HOM-1556 nazwy `homelab-repo-sync` i `homelab-npm-update`; przedrostek `cezar-` zostaje tylko w `cezar-add-agent` i `cezar-set-password` (zmiana nazw w HOM-1558). Jak wrócić do Cezara: [Powrót Cezara](#powrot-cezara). Opis kontenera i uprawnień: [Lenovo PVE → Cezar (CT 104)](../../docs/lenovo-pve.md#cezar-ct-104). Wdrożenie: [HOM-52](https://linear.app/pawel-linkshell-homelab/issue/HOM-52).
 
 | Plik | Cel w CT 104 |
 |---|---|
@@ -12,30 +12,30 @@ Silnik przebiegów agentów w CT 104 to Orca (`orcad`, rejestr przebiegów `orca
 | `orcad.service` | `/etc/systemd/system/orcad.service` — uruchamia `orcad-start` jako `dev` przy starcie CT, tylko `127.0.0.1`, przed `ssh.service`; `Restart=on-failure`, `KillMode=process` (przebiegi przeżywają awarię serwera) |
 | `cezar-add-agent` | `/usr/local/sbin/cezar-add-agent` — właściciel dodaje login agenta z CT 103 (tylko API, HOM-69) z podanego hasha |
 | `cezar-set-password` | `/usr/local/sbin/cezar-set-password` — właściciel ustawia login i hasło (w pliku tylko hash bcrypt) |
-| `53cezar-tailscale` | `/etc/apt/apt.conf.d/53cezar-tailscale` — `unattended-upgrades` aktualizuje też Tailscale |
-| `53cezar-gh` | `/etc/apt/apt.conf.d/53cezar-gh` — `unattended-upgrades` aktualizuje też GitHub CLI (`gh`) z repozytorium cli.github.com (HOM-660) |
-| `cezar-npm-update` | `/usr/local/sbin/cezar-npm-update` (755) |
+| `53orca-tailscale` | `/etc/apt/apt.conf.d/53orca-tailscale` — `unattended-upgrades` aktualizuje też Tailscale |
+| `53orca-gh` | `/etc/apt/apt.conf.d/53orca-gh` — `unattended-upgrades` aktualizuje też GitHub CLI (`gh`) z repozytorium cli.github.com (HOM-660) |
+| `homelab-npm-update` | `/usr/local/sbin/homelab-npm-update` (755) |
 | `pve-diag` | `/usr/local/bin/pve-diag` (755) — diagnostyka Proxmoxa tylko do odczytu (HOM-54), opis niżej |
-| `cezar-npm-update.service`, `.timer` | `/etc/systemd/system/` — codziennie ok. 05:45 `npm update -g` jako `dev`; przy zmianie wersji `try-restart cezar` (zatrzymanej usługi nie uruchamia, [HOM-1036](https://linear.app/pawel-linkshell-homelab/issue/HOM-1036)); po zmianie wersji Claude Code start testów regresji `agent-eval` w Orce, gdy automatyzacja `homelab/agent-eval` jest włączona (HOM-75, [opis](../../docs/agent-eval.md)) |
+| `homelab-npm-update.service`, `.timer` | `/etc/systemd/system/` — codziennie ok. 05:45 `npm update -g` jako `dev`, bez restartu żadnej usługi (HOM-1556); po zmianie wersji Claude Code start testów regresji `agent-eval` w Orce, gdy automatyzacja `homelab/agent-eval` jest włączona (HOM-75, [opis](../../docs/agent-eval.md)) |
 | `homelab-tmp-clean`, `.service`, `.timer` | `/usr/local/sbin/homelab-tmp-clean` (755), `/etc/systemd/system/` — co godzinę jako `dev`: (1) usuwa katalogi tymczasowe `dev` w `/tmp` starsze niż doba (`tmpXXXXXXXX` z Pythona, `tmp.XXXXXXXXXX` z `mktemp -d`); (2) usuwa klony zadań `~/orca-dev-hom-<n>` (także z dopiskiem, `~/orca-dev-hom-<n>-<dopisek>`) z sesji z laptopa, gdy nic w nich nie może zginąć: od 2 dni nie zmienił się żaden plik (daty katalogów się nie liczą, zmienia je sam `git`), żaden proces ich nie używa, obok `homelab/` nie ma innego katalogu, nie ma dowiązanego worktree, zmian ani stash, a każda gałąź i `HEAD` są w `origin/main`, są końcówką zamkniętego PR albo, według GitHuba, przodkiem końcówki zamkniętego PR z gałęzi o tej samej nazwie (HOM-1443; klon powstaje od nowa przy następnym użyciu); (3) usuwa `~/.npm/_cacache`, gdy `~/.npm` przekracza 1 GB. Kończy się błędem, a smoke (stos `orca`, kafelek „Testy działania”) pokazuje FAIL, gdy zajętość dysku `/` przekracza 85%, i-węzłów `/tmp` 80% albo nie da się odczytać listy PR (wtedy żaden klon nie znika). `/tmp` to tmpfs ze stałą liczbą i-węzłów: 3 grudnia 2026 testy zajęły wszystkie (HOM-848); 9 grudnia 2026 klony i cache npm zapełniły `/` (HOM-1356). Ręcznie: `ssh pve-op run-unit 104 homelab-tmp-clean.service`, wynik: `journalctl -u homelab-tmp-clean`; na sucho w CT 104 jako `dev`: `HOMELAB_TMP_DRY_RUN=1 homelab-tmp-clean` (wypisuje klony do usunięcia, nic nie usuwa) |
-| `cezar-repo-sync` | `/usr/local/sbin/cezar-repo-sync` (755) — `git pull` `main` w klonie `dev` i instalacja bramek z `origin/main` (HOM-80); bez restartu Cezara od HOM-1276 |
-| `cezar-mcp-przegladarka` | `/usr/local/sbin/cezar-mcp-przegladarka` (755) — wpisuje serwer MCP `przegladarka` (przeglądarka agentów za bramką, HOM-234) do `~dev/.claude.json`; token czytany z `~dev/.config/homelab/bramka-token`; wołany przez `cezar-repo-sync` co 5 min, bez pliku tokenu nic nie robi (HOM-256) |
-| `cezar-repo-sync.service`, `.timer` | `/etc/systemd/system/` — co 5 min, opis niżej |
-| `claude-managed-settings.json` | `/etc/claude-code/managed-settings.json` (644, root) — hooki `PreToolUse`: bramka Jev (HOM-74) i macierz akcji (HOM-395); instaluje `cezar-repo-sync` |
-| `../claude-code/managed-settings.d/10-wspolne.json` | `/etc/claude-code/managed-settings.d/10-wspolne.json` (644, root) — ustawienia globalne Claude Code wspólne z CT 103 i laptopem: effort, autokompakcja, limity wyjścia, wyłączone skille i konektory ([HOM-718](../claude-code/README.md#ustawienia-wspólne-hom-718)); instaluje `cezar-repo-sync` |
-| `codex-requirements.toml`, `codex-managed-config.toml` | `/etc/codex/requirements.toml`, `/etc/codex/managed_config.toml` (644, root) — polityka Codex dla kroków agentów Orca: ta sama bramka Jev jako hook zarządzany, piaskownica tylko `read-only` albo `workspace-write`, bez sieci (HOM-660); instaluje `cezar-repo-sync` |
-| `../../.claude/hooks/macierz-akcji.py` | `/usr/local/lib/jev-gate/macierz-akcji.py` (644, root) — macierz akcji: sesja z rolą edytuje tylko swój Bounded Context (HOM-395, [opis](../../docs/agent-handoff.md)); instaluje `cezar-repo-sync` |
-| `../../scripts/jev/gate.py`, `jev.py` | `/usr/local/lib/jev-gate/` (644, root) — bramka poleceń agenta (HOM-74); instaluje `cezar-repo-sync` |
-| `../../.ai/cezar/host-op/hostop.py` | `/usr/local/lib/host-op/hostop.py` (644, root) — sprawdzenie planu i wykonanie w workflow `host-op` (HOM-82); instaluje `cezar-repo-sync` |
-| `../../scripts/jev/triage.py` | `/usr/local/lib/jev-gate/triage.py` (644, root) — triage Jev, pierwszy krok `homelab-pr` i `pve-diagnoza`, tryb cienia (HOM-73, [opis](../../docs/jev.md#triage-na-starcie-przebiegu-hom-73)); instaluje `cezar-repo-sync` |
+| `homelab-repo-sync` | `/usr/local/sbin/homelab-repo-sync` (755) — `git pull` `main` w klonie `dev` i instalacja bramek z `origin/main` (HOM-80); pierwszy przebieg po zmianie nazw jednostek (HOM-1556) wyłącza timery o starych nazwach i usuwa ich pliki, kolejne już nic nie usuwają |
+| `homelab-mcp-przegladarka` | `/usr/local/sbin/homelab-mcp-przegladarka` (755) — wpisuje serwer MCP `przegladarka` (przeglądarka agentów za bramką, HOM-234) do `~dev/.claude.json`; token czytany z `~dev/.config/homelab/bramka-token`; wołany przez `homelab-repo-sync` co 5 min, bez pliku tokenu nic nie robi (HOM-256) |
+| `homelab-repo-sync.service`, `.timer` | `/etc/systemd/system/` — co 5 min, opis niżej |
+| `claude-managed-settings.json` | `/etc/claude-code/managed-settings.json` (644, root) — hooki `PreToolUse`: bramka Jev (HOM-74) i macierz akcji (HOM-395); instaluje `homelab-repo-sync` |
+| `../claude-code/managed-settings.d/10-wspolne.json` | `/etc/claude-code/managed-settings.d/10-wspolne.json` (644, root) — ustawienia globalne Claude Code wspólne z CT 103 i laptopem: effort, autokompakcja, limity wyjścia, wyłączone skille i konektory ([HOM-718](../claude-code/README.md#ustawienia-wspólne-hom-718)); instaluje `homelab-repo-sync` |
+| `codex-requirements.toml`, `codex-managed-config.toml` | `/etc/codex/requirements.toml`, `/etc/codex/managed_config.toml` (644, root) — polityka Codex dla kroków agentów Orca: ta sama bramka Jev jako hook zarządzany, piaskownica tylko `read-only` albo `workspace-write`, bez sieci (HOM-660); instaluje `homelab-repo-sync` |
+| `../../.claude/hooks/macierz-akcji.py` | `/usr/local/lib/jev-gate/macierz-akcji.py` (644, root) — macierz akcji: sesja z rolą edytuje tylko swój Bounded Context (HOM-395, [opis](../../docs/agent-handoff.md)); instaluje `homelab-repo-sync` |
+| `../../scripts/jev/gate.py`, `jev.py` | `/usr/local/lib/jev-gate/` (644, root) — bramka poleceń agenta (HOM-74); instaluje `homelab-repo-sync` |
+| `../../.ai/cezar/host-op/hostop.py` | `/usr/local/lib/host-op/hostop.py` (644, root) — sprawdzenie planu i wykonanie w workflow `host-op` (HOM-82); instaluje `homelab-repo-sync` |
+| `../../scripts/jev/triage.py` | `/usr/local/lib/jev-gate/triage.py` (644, root) — triage Jev, pierwszy krok `homelab-pr` i `pve-diagnoza`, tryb cienia (HOM-73, [opis](../../docs/jev.md#triage-na-starcie-przebiegu-hom-73)); instaluje `homelab-repo-sync` |
 
-**Aktualizacja plików po merge'u:** `ssh pve-op deploy orca` (z CT 103 albo CT 104) instaluje pliki z tabeli według [`manifest.json`](manifest.json), z wyjątkiem plików bramki Jev (instaluje je `cezar-repo-sync`). Opis: [docs/pve-op.md](../../docs/pve-op.md#wdrożenie-z-repo-deploy).
+**Aktualizacja plików po merge'u:** `ssh pve-op deploy orca` (z CT 103 albo CT 104) instaluje pliki z tabeli według [`manifest.json`](manifest.json), z wyjątkiem plików bramki Jev (instaluje je `homelab-repo-sync`). Opis: [docs/pve-op.md](../../docs/pve-op.md#wdrożenie-z-repo-deploy).
 
 <a id="powrot-cezara"></a>
 
 ## Powrót Cezara (HOM-662, HOM-1275)
 
-Cezar jest zatrzymany: `systemctl disable --now cezar.service` w CT 104 (krok A2 w HOM-662). `ssh pve-op deploy orca` nie usuwa plików spoza manifestu, więc `/etc/systemd/system/cezar.service`, pakiet `cezar-run` i dane Cezara w `/home/dev` zostają w CT 104. Timery `cezar-repo-sync` i `cezar-npm-update` działają dalej i nie uruchamiają zatrzymanego Cezara: `cezar-npm-update` używa `systemctl try-restart`, a `cezar-repo-sync` od HOM-1276 w ogóle go nie restartuje.
+Cezar jest zatrzymany: `systemctl disable --now cezar.service` w CT 104 (krok A2 w HOM-662). `ssh pve-op deploy orca` nie usuwa plików spoza manifestu, więc `/etc/systemd/system/cezar.service`, pakiet `cezar-run` i dane Cezara w `/home/dev` zostają w CT 104.
 
 Powrót zależy od czasu, jaki minął od wdrożenia:
 
@@ -81,9 +81,9 @@ Poprawki bezpieczeństwa: [`deploy/unattended-upgrades`](../unattended-upgrades/
 
 Usługa (historycznie): `pct push 104 cezar.service /etc/systemd/system/cezar.service`, potem w CT 104 `systemctl daemon-reload && systemctl enable --now cezar`. Plik jednostki został w CT 104; od HOM-1275 nie ma go w repo.
 
-Aktualizacje npm: `pct push` trzech plików `cezar-npm-update*` jak w tabeli, potem `systemctl daemon-reload && systemctl enable --now cezar-npm-update.timer`. Wynik: `journalctl -u cezar-npm-update`.
+Aktualizacje npm: `pct push` trzech plików `homelab-npm-update*` jak w tabeli, potem `systemctl daemon-reload && systemctl enable --now homelab-npm-update.timer`. Wynik: `journalctl -u homelab-npm-update`.
 
-Synchronizacja repo (HOM-80): tak samo trzy pliki `cezar-repo-sync*`, potem `systemctl enable --now cezar-repo-sync.timer`. Wynik: `journalctl -u cezar-repo-sync`.
+Synchronizacja repo (HOM-80): tak samo trzy pliki `homelab-repo-sync*`, potem `systemctl enable --now homelab-repo-sync.timer`. Wynik: `journalctl -u homelab-repo-sync`.
 
 Backup: CT 104 trafia do nocnego `vzdump` automatycznie (`all=1`).
 
@@ -173,7 +173,7 @@ Kryterium, którego nie da się sprawdzić w repo (wymaga hosta albo przebiegu),
 
 Przebiegi Cezar zapisuje w `.ai/cezar/runs/` (w `.gitignore`). Workflow Cezar wczytuje przy starcie, więc po zmianie trzeba go zrestartować.
 
-Robi to sam `cezar-repo-sync.timer` (HOM-80). Co 5 minut skrypt pobiera `main` do `/home/dev/homelab`, tylko przez fast-forward. Gdy klon nie jest na `main` albo ma lokalne zmiany w śledzonych plikach, nic nie robi i zapisuje powód w dzienniku (`Skip: … (N in a row)`). Licznik kolejnych pominięć jest w `/var/lib/cezar-repo-sync/skips`; udany przebieg go zeruje. Po 12 pominięciach z rzędu (1 h) przebieg kończy się kodem 1 (`Stall: …`), więc `cezar-repo-sync.service` jest `failed`, a smoke `orca` (kafel Homepage) pokazuje FAIL do pierwszego udanego przebiegu (HOM-1523). Przerwany fast-forward (indeks i pliki przesunięte, `HEAD` nie, bo `HEAD.lock` był zajęty; HOM-1521) skrypt kończy sam: gdy poza indeksem nie ma zmian, a drzewo indeksu jest drzewem commita z `HEAD..origin/main`, robi `git reset --soft` na ten commit (`Interrupted fast-forward finished`) i dalej zwykły fast-forward. Gdy `HEAD.lock` wciąż istnieje, reset pada i jednostka jest `failed`; blokady skrypt nie usuwa. Testy: `python3 deploy/orca/test_repo_sync.py` (Linux, klon tymczasowy). Cezara nie restartuje (zatrzymany w HOM-662, restart usunięty w HOM-1276); stary plik `/var/lib/cezar-repo-sync/pending` w CT 104 nic już nie znaczy.
+Robi to sam `homelab-repo-sync.timer` (HOM-80). Co 5 minut skrypt pobiera `main` do `/home/dev/homelab`, tylko przez fast-forward. Gdy klon nie jest na `main` albo ma lokalne zmiany w śledzonych plikach, nic nie robi i zapisuje powód w dzienniku (`Skip: … (N in a row)`). Licznik kolejnych pominięć jest w `/var/lib/homelab-repo-sync/skips`; udany przebieg go zeruje. Po 12 pominięciach z rzędu (1 h) przebieg kończy się kodem 1 (`Stall: …`), więc `homelab-repo-sync.service` jest `failed`, a smoke `orca` (kafel Homepage) pokazuje FAIL do pierwszego udanego przebiegu (HOM-1523). Przerwany fast-forward (indeks i pliki przesunięte, `HEAD` nie, bo `HEAD.lock` był zajęty; HOM-1521) skrypt kończy sam: gdy poza indeksem nie ma zmian, a drzewo indeksu jest drzewem commita z `HEAD..origin/main`, robi `git reset --soft` na ten commit (`Interrupted fast-forward finished`) i dalej zwykły fast-forward. Gdy `HEAD.lock` wciąż istnieje, reset pada i jednostka jest `failed`; blokady skrypt nie usuwa. Testy: `python3 deploy/orca/test_repo_sync.py` (Linux, klon tymczasowy). Cezara nie restartuje (zatrzymany w HOM-662, restart usunięty w HOM-1276); stary plik `/var/lib/homelab-repo-sync/pending` w CT 104 nic już nie znaczy.
 
 Wymagania w CT 104: `apt-get install -y python3-yaml python3-venv` (`python3-yaml` dla `check_homepage.py`, `python3-venv` dla `.ai/modules/glos/kod/test_slownik.py`).
 
@@ -204,7 +204,7 @@ Co robi przebieg na końcu (kroki `raport-*`, `zglos-*` w `workflows/homelab-pr.
 - Identyfikatory operacji wynikają z przebiegu i zadania, więc powtórzony krok nie dubluje komentarza.
 - Przebieg uruchomiony ręcznie nie ma kontekstu zadania: krok `raport-*` kończy się `fail` i przebieg kończy się jak dawniej.
 
-Zmiany w `.ai/cezar/workflows/` trafiają do klonu przez timer `cezar-repo-sync`, ale Cezar jest zatrzymany i ich nie wczytuje; przy powrocie Cezara restart trzeba zrobić ręcznie (HOM-1276).
+Zmiany w `.ai/cezar/workflows/` trafiają do klonu przez timer `homelab-repo-sync`, ale Cezar jest zatrzymany i ich nie wczytuje; przy powrocie Cezara restart trzeba zrobić ręcznie (HOM-1276).
 
 ## API Cezara dla agenta w CT 103 (HOM-69)
 
@@ -291,15 +291,15 @@ Każde wywołanie narzędzia przez agenta Claude w CT 104 (Bash, Read, Edit, Wri
 
 - Hook jest w **ustawieniach zarządzanych** `/etc/claude-code/managed-settings.json` (root). Agent (`dev`) nie może go zmienić ani wyłączyć swoimi ustawieniami, a twarde reguły blokują też dostęp do `~/.claude` i `/etc/claude-code`. Wyjątek (HOM-198): recenzent może **czytać** pliki `.claude/` z repozytorium w worktree przebiegu — narzędziami Read/Grep/Glob po pełnej ścieżce w worktree (bez dowiązań wychodzących poza niego) albo przez `git show HEAD:.claude/…` / `git diff <rewizja> -- .claude/` uruchomione w worktree (bez `cd`, bez zmiennych `GIT_*`, bez ścieżek spoza repozytorium, bo wtedy `git diff` sam przechodzi w tryb `--no-index` i czyta pliki przez dowiązania). Zapis, uruchamianie (`python3 .claude/…`) i `cat .claude/…` nadal są zablokowane; testy hooków uruchamia `scripts/checks/run_checks.py`.
 - Kod bramki leży w `/usr/local/lib/jev-gate/` (root) i uruchamia się przez `python3 -I`, więc `PYTHONPATH` ani pliki w worktree go nie podmienią.
-- Aktualizacje: `cezar-repo-sync` co 5 min instaluje `scripts/jev/gate.py`, `scripts/jev/jev.py`, `claude-managed-settings.json`, `../claude-code/managed-settings.d/10-wspolne.json`, `codex-requirements.toml`, `codex-managed-config.toml`, `.ai/cezar/host-op/hostop.py` i `scripts/jev/triage.py` z `origin/main`. Bierze je z obiektu git, nie z katalogu roboczego, więc lokalna zmiana agenta w klonie `dev` nie trafia do hooka. Nowa wersja działa od następnego przebiegu (Claude Code czyta ustawienia przy starcie).
+- Aktualizacje: `homelab-repo-sync` co 5 min instaluje `scripts/jev/gate.py`, `scripts/jev/jev.py`, `claude-managed-settings.json`, `../claude-code/managed-settings.d/10-wspolne.json`, `codex-requirements.toml`, `codex-managed-config.toml`, `.ai/cezar/host-op/hostop.py` i `scripts/jev/triage.py` z `origin/main`. Bierze je z obiektu git, nie z katalogu roboczego, więc lokalna zmiana agenta w klonie `dev` nie trafia do hooka. Nowa wersja działa od następnego przebiegu (Claude Code czyta ustawienia przy starcie).
 - Klucz Jev: `~dev/.config/homelab/openrouter-jev` (`jev-ct104-agenci`, [HOM-77](https://linear.app/pawel-linkshell-homelab/issue/HOM-77)). Bez klucza każde polecenie spoza listy dozwolonych zostaje zablokowane.
 - Log decyzji: `~dev/.local/state/jev-gate/decisions.jsonl`.
 - **Orca (HOM-660):** ustawienia zarządzane obejmują każdy proces Claude Code konta `dev`, więc też kroki agentów w przebiegach Orca. Bramka zna trzy katalogi worktree: Cezar `/home/dev/homelab/.ai/cezar/worktrees/`, Orca `/home/dev/orca/workspaces/homelab/` i lokalny zapas silnika Orca `/home/dev/orca/homelab/.ai/orca/worktrees/`; zmienne przebiegu `$ORCA_RUN_ID`, `$ORCA_RUN_FILE`, `$ORCA_BASE`, `$ORCA_WORKFLOW`, `$ORCA_ISSUE`, `$ORCA_PR` są na liście dozwolonych jak `$CEZ_*`. Twarde reguły chronią też login Codex (`~/.codex`), politykę `/etc/codex` i token demona Orca (`~/.orca/daemon`, `~/.orca-remote`).
 - **Codex (HOM-660):** kroki Codex nie czytają ustawień Claude Code. Ten sam `gate.py` działa u nich jako hook zarządzany z `/etc/codex/requirements.toml` (polecenia `Bash` i edycje `apply_patch`: bramka sprawdza ścieżki z nagłówków łatki). Wymagania dopuszczają tylko piaskownicę `read-only` i `workspace-write` (zapis w worktree i `/tmp`, bez sieci: ani LAN, ani internet), a `/etc/codex/managed_config.toml` wyłącza sieć w `workspace-write`. Sprawdzone 2026-11-26 w CT 104: piaskownica działa w kontenerze (zapis w `$HOME` odrzucony, DNS i `192.168.51.25` niedostępne). Hooki Orca w `~dev/.codex/hooks.json` działają dalej (`allow_managed_hooks_only = false`); nie mogą wyłączyć hooka zarządzanego. Hooki Codex nie obejmują narzędzi hostowanych (np. wyszukiwania w sieci), a Codex sam opisuje je jako zabezpieczenie, nie pełną granicę: granicą jest piaskownica.
 
-Wdrożenie zmian HOM-660 po merge'u: `ssh pve-op deploy orca` (nowy `cezar-repo-sync` i `/etc/apt/apt.conf.d/53cezar-gh`), potem `ssh pve-op run-unit 104 cezar-repo-sync.service` albo do 5 min czekania: timer instaluje `gate.py` i `/etc/codex/*.toml`. Sprawdzenie jako `dev`: `ls -l /etc/codex/` (dwa pliki root 644) i `python3 /usr/local/lib/jev-gate/gate.py --check --no-jev 'cat ~/.codex/auth.json'` → `deny`, warstwa `rule`.
+Wdrożenie zmian HOM-660 po merge'u: `ssh pve-op deploy orca` (nowy `homelab-repo-sync` i `/etc/apt/apt.conf.d/53orca-gh`), potem `ssh pve-op run-unit 104 homelab-repo-sync.service` albo do 5 min czekania: timer instaluje `gate.py` i `/etc/codex/*.toml`. Sprawdzenie jako `dev`: `ls -l /etc/codex/` (dwa pliki root 644) i `python3 /usr/local/lib/jev-gate/gate.py --check --no-jev 'cat ~/.codex/auth.json'` → `deny`, warstwa `rule`.
 
-Wdrożenie HOM-718 po merge'u: `ssh pve-op deploy orca` (nowy `cezar-repo-sync`), do 5 minut timer instaluje plik wspólny. Sprawdzenie: `ssh pve-op diag 104 sums`; w CT 104 jako `dev` w `~/homelab`: `scripts/agent/stanowisko-check` (`OK`; wymaga tam tylko `claude`, `git`, `node` i plików ustawień); w logu bramki (niżej) przebieg po zmianie ma nowe decyzje, czyli hook nadal działa. Limit odczytu pliku 12 000 tokenów jest w CT 104 nowy, więc obejrzyj najbliższy przebieg `pr-review`.
+Wdrożenie HOM-718 po merge'u: `ssh pve-op deploy orca` (nowy `homelab-repo-sync`), do 5 minut timer instaluje plik wspólny. Sprawdzenie: `ssh pve-op diag 104 sums`; w CT 104 jako `dev` w `~/homelab`: `scripts/agent/stanowisko-check` (`OK`; wymaga tam tylko `claude`, `git`, `node` i plików ustawień); w logu bramki (niżej) przebieg po zmianie ma nowe decyzje, czyli hook nadal działa. Limit odczytu pliku 12 000 tokenów jest w CT 104 nowy, więc obejrzyj najbliższy przebieg `pr-review`.
 
 Ręczne sprawdzenie polecenia (bez hooka), jako `dev`:
 
@@ -309,18 +309,18 @@ python3 /usr/local/lib/jev-gate/gate.py --check --no-jev 'git status'   # tylko 
 tail -5 ~/.local/state/jev-gate/decisions.jsonl
 ```
 
-Wdrożenie (właściciel, jednorazowo po merge'u, bo `cezar-repo-sync` nie aktualizuje sam siebie). Na `pve`: `pct enter 104`, potem jako root:
+Wdrożenie (właściciel, jednorazowo po merge'u, bo `homelab-repo-sync` nie aktualizuje sam siebie). Na `pve`: `pct enter 104`, potem jako root:
 
 ```bash
 ls -l /etc/claude-code/ 2>&1                          # zwykle "No such file"; inny plik niż nasz zostanie nadpisany
 su - dev -c 'git -C ~/homelab pull -q'
-install -m 755 /home/dev/homelab/deploy/orca/cezar-repo-sync /usr/local/sbin/cezar-repo-sync
-systemctl start cezar-repo-sync && journalctl -u cezar-repo-sync -n 5 --no-pager   # "Installed ..." x3
+install -m 755 /home/dev/homelab/deploy/orca/homelab-repo-sync /usr/local/sbin/homelab-repo-sync
+systemctl start homelab-repo-sync && journalctl -u homelab-repo-sync -n 5 --no-pager   # "Installed ..." x3
 ls -l /usr/local/lib/jev-gate/ /etc/claude-code/managed-settings.json
 su - dev -c 'python3 /usr/local/lib/jev-gate/gate.py --check "python3 -c \"print(1)\""'   # layer "jev", decision "allow"
 ```
 
-Wyłączenie awaryjne: `rm /etc/claude-code/managed-settings.json` w CT 104 (Codex: `rm /etc/codex/requirements.toml /etc/codex/managed_config.toml`). Przy następnym przebiegu `cezar-repo-sync` zainstaluje plik z powrotem, więc na dłużej trzeba też zatrzymać `cezar-repo-sync.timer`.
+Wyłączenie awaryjne: `rm /etc/claude-code/managed-settings.json` w CT 104 (Codex: `rm /etc/codex/requirements.toml /etc/codex/managed_config.toml`). Przy następnym przebiegu `homelab-repo-sync` zainstaluje plik z powrotem, więc na dłużej trzeba też zatrzymać `homelab-repo-sync.timer`.
 
 ## Limity terminali Orca (HOM-660)
 

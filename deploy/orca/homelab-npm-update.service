@@ -1,10 +1,10 @@
 [Unit]
-Description=Aktualizacja narzędzi npm w CT 104 (cezar-run, claude)
+Description=Aktualizacja narzędzi npm w CT 104 (claude, codex)
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/sbin/cezar-npm-update
+ExecStart=/usr/local/sbin/homelab-npm-update
 # Bez terminala Orca `przebieg start --detach` zostawia proces potomny: koniec usługi go nie zabija.
 KillMode=process

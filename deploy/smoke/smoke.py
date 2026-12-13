@@ -711,13 +711,13 @@ STACKS = {
     # HOM-583: [apps] stacks with no page of their own or no gate path: container state only.
     # HOM-583: [deploy] host components: their timers and services through `pve-op status`.
     "update-report": jednostki("pve", ["update-report.timer"]),
-    # HOM-1275: the Orca engine component; cezar.service is not checked (stopped, HOM-662)
-    "orca": jednostki("104", ["cezar-repo-sync.timer", "cezar-npm-update.timer",
+    # HOM-1275: the Orca engine component
+    "orca": jednostki("104", ["homelab-repo-sync.timer", "homelab-npm-update.timer",
                                "homelab-tmp-clean.timer"])
     # HOM-848: the hourly /tmp cleanup of CT 104 fails when the inodes stay above its limit
     + [("104 homelab-tmp-clean.service", jednostka("104", "homelab-tmp-clean.service", oneshot=True)),
        # HOM-1523: the repo sync fails after an hour of skips (interrupted ff, local changes)
-       ("104 cezar-repo-sync.service", jednostka("104", "cezar-repo-sync.service", oneshot=True))]
+       ("104 homelab-repo-sync.service", jednostka("104", "homelab-repo-sync.service", oneshot=True))]
              + [("rejestr Orca", rejestr_orca),  # HOM-659: orca-rejestr.service through Caddy
                 ("serwer Orca (orcad)", serwer_orca)],
     "unattended-upgrades": [c for ct in UU_CTS for c in jednostki(ct, ["unattended-upgrades.service"])],

@@ -1,0 +1,8 @@
+[Unit]
+Description=git pull main w CT 104 i instalacja bramek z main (HOM-80)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/homelab-repo-sync
