@@ -64,6 +64,16 @@ Klucz `ct103` uruchamia w CT 103 tylko recenzję, scalanie, przekazanie i wdroż
 
 Zgodność stanowiska (narzędzia, wersje, MCP, aliasy SSH, ustawienia zarządzane, reguły Codexa, przypięty `gh`, połączenie laptopa z CT 103) sprawdza `scripts/agent/stanowisko-check`; uruchom go w CT 103 albo w WSL, kod 0 = zgodne. Kluczy na hostach nie sprawdza.
 
+## Laptop właściciela (Windows, aplikacja Orca)
+
+Aplikacja Orca na Windowsie łączy się z CT 103 jako hostem `ct103-orca` (`192.168.51.15`, konto `claude`): serwer Orca i terminale agentów ([HOM-768](https://linear.app/pawel-linkshell-homelab/issue/HOM-768)). Używa windowsowego `~/.ssh/config` i klucza `~/.ssh/id_ed25519` (`pawel@LAPTOP-2V7F9JBU`), tego samego co dla `ct104-orca`. Klucz wymienia właściciel.
+
+| Klucz | Alias | Konto docelowe | Ograniczenie na hoście |
+|---|---|---|---|
+| `pawel@LAPTOP-2V7F9JBU` | `ct103-orca` | `claude` (CT 103), pełna powłoka | `from="192.168.51.28"` (wpisuje właściciel, [HOM-1528](https://linear.app/pawel-linkshell-homelab/issue/HOM-1528)) |
+
+Decyzja właściciela z 13.12: z `from=` klucz działa tylko z domowej sieci, nie przez tailnet (tam hosty widzą adres routera podsieci). Sesje startowane z Orki na `ct103-orca` widać w Orce; sesje, które CT 103 startuje sam (`scripts/agent/handoff` przez `claude --bg`, timery), widać tylko w aplikacji Claude (Remote Control) i tak zostaje.
+
 ## Kto używa `ssh docker` i `ssh krytyczne`
 
 | Grupa | Wywołujący | Co robi w CT 101 / CT 109 |
