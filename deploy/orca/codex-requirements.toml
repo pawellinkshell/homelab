@@ -1,5 +1,5 @@
 # HOM-660: managed Codex policy in CT 104 (/etc/codex/requirements.toml, root 644).
-# Installed from origin/main by cezar-repo-sync, like the Claude Code managed settings.
+# Installed from origin/main by homelab-repo-sync, like the Claude Code managed settings.
 # Codex agent steps of Orca runs (`codex exec --sandbox workspace-write`) get the same Jev gate
 # as Claude steps. User hooks (~dev/.codex/hooks.json: Orca status hooks) still run, because
 # allow_managed_hooks_only stays false; they cannot switch this hook off.

@@ -24,7 +24,7 @@ Related: [updates-deploy](updates-deploy.md) (wdroz.py, renowacja, Jev, deploy s
 - Orange row in tile „Aplikacje” = (a) container older than `main` (merged, not deployed: `ssh pve-op diag 101 docker`), (b) a waiting Renovate PR, or (c) a WUD false alarm (other tag variant, or a version `renovate.json` blocks). Fix (c) with `wud.tag.include` mirroring Renovate (HOM-248).
 - Renovate pins: `influxdb` in `.ai/modules/zdrowie/kod` stays `<2` (garmin-grafana and charts use the 1.x API; 2.x/3.x only as a separate task, HOM-278). `rhasspy/wyoming-speech-to-phrase` in `.ai/modules/glos/kod` stays `<1.5` (WUD `^1\.4\.\d+$`): newer lines have no Polish (HOM-259).
 - PVE/PBS hosts: pending-package report only; manual window Saturday 10:00 (ASUS first, Lenovo reboot last, only on new kernel).
-- HA OS (VM 100) and AdGuard (CT 102) use their own updaters; Claude Code and `cezar-npm-update` (05:45) update themselves.
+- HA OS (VM 100) and AdGuard (CT 102) use their own updaters; Claude Code and `homelab-npm-update` (05:45) update themselves.
 - Things apt/Renovate cannot see (npm, pip, binaries) need their own timer or an entry in the update report.
 
 ## Do

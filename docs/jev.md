@@ -262,7 +262,7 @@ Ograniczenia: bramka nie ocenia treści plików zapisywanych narzędziami Edit i
 
 ## Triage na starcie przebiegu (HOM-73)
 
-Pierwszy krok workflow `homelab-pr` i `pve-diagnoza` to krok-polecenie `triage`. Uruchamia [`scripts/jev/triage.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/triage.py) z kopii root `/usr/local/lib/jev-gate/triage.py`. Kopię instaluje `cezar-repo-sync` z `origin/main`, tak jak bramkę, więc agent nie zmieni jej w worktree. Triage działa dla każdego przebiegu, także uruchomionego ręcznie.
+Pierwszy krok workflow `homelab-pr` i `pve-diagnoza` to krok-polecenie `triage`. Uruchamia [`scripts/jev/triage.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/triage.py) z kopii root `/usr/local/lib/jev-gate/triage.py`. Kopię instaluje `homelab-repo-sync` z `origin/main`, tak jak bramkę, więc agent nie zmieni jej w worktree. Triage działa dla każdego przebiegu, także uruchomionego ręcznie.
 
 **Tryb cienia.** Triage tylko zapisuje decyzję. Nie zatrzymuje przebiegu i nie pisze w Linearze. Każdy błąd (brak klucza, Jev albo API Cezara nie odpowiada) daje decyzję `no-triage` i przebieg idzie dalej.
 
@@ -289,7 +289,7 @@ Gdzie jest zapis:
 - `triage.json` w katalogu git worktree przebiegu,
 - `~dev/.cezar/cache/homelab/triage-shadow.jsonl` w CT 104 (`$CEZ_SHARED_CACHE_DIR`), jedna linia na przebieg, do porównania po ok. 20 zadaniach.
 
-Wdrożenie: po merge'u nowy `cezar-repo-sync` trafia do CT 104 przez `ssh pve-op deploy orca`. Do tego czasu krok `triage` wypisuje tylko „not installed” i przebieg idzie dalej.
+Wdrożenie: po merge'u nowy `homelab-repo-sync` trafia do CT 104 przez `ssh pve-op deploy orca`. Do tego czasu krok `triage` wypisuje tylko „not installed” i przebieg idzie dalej.
 
 Ręczne sprawdzenie zadania (CT 103 albo CT 104, bez zapisu): `python3 scripts/jev/triage.py --task-file zadanie.txt --dry-run`. Pierwsza linia pliku to tytuł.
 

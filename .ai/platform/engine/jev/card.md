@@ -13,7 +13,7 @@ Part of [engine](../card.md). Runs in [cezar](okf:infra/compute/cezar) (CT 104).
 
 ## Facts
 - Jev is a `PreToolUse` hook from the managed settings, so it covers every Claude Code process of `dev` in CT 104: Cezar runs, Orca run steps and Orca bots. [card jev-gate]
-- Codex steps get the same gate through the managed Codex policy that `cezar-repo-sync` installs. [cards jev-gate, [cezar](../../../okf/cezar.md)]
+- Codex steps get the same gate through the managed Codex policy that `homelab-repo-sync` installs. [cards jev-gate, [cezar](../../../okf/cezar.md)]
 - Layers: hard rules (e.g. the vault, comment bodies read from files), write targets, bot layer, allowlist; what passes none of them goes to the Jev judge. [card jev-gate]
 - Lane 2 rules live in `scripts/jev/pve_gate.py`, which [claude-gate](../claude-gate/card.md) imports on `pve`. [card jev-gate; `deploy/claude-gate/claude-gate.py`]
 - Measurements (NO-GO for jev-router and for session-state judging) are in `docs/jev.md`. [card jev-gate]
