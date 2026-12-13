@@ -216,6 +216,32 @@ class Pure(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 tc.orca_runs()
 
+def obs(oid, env="ct103", trace="t", tags=(), cwd="", branch="", usd=1.0, start="2026-11-12T10:00:00Z",
+        model="claude-opus-5-5", session=None, usage=None):
+    """One GENERATION observation of the Langfuse v2 API."""
+    return {"id": oid, "traceId": trace, "environment": env, "tags": list(tags),
+            "metadata": {"cwd": cwd, "gitBranch": branch}, "model": model, "totalCost": usd,
+            "startTime": start, "sessionId": session, "usageDetails": usage or {"input": 100}}
+
+
+class Dedupe(unittest.TestCase):
+    def test_run_seen_as_orca_and_ct104_counts_once(self):
+        # HOM-1538 A2: the agent step is in Langfuse as "orca", its transcript as "ct104".
+        rid = "11111111-2222-3333-4444-555555555555"
+        tree = "/home/dev/orca/workspaces/homelab/pr-review-7"
+        runs = [dict(orca(rid), worktree=tree),
+                dict(orca("not-imported"), worktree=tree + "0")]
+        step_cost = obs("a", env="orca", trace=rid.replace("-", ""), tags=["ct104", "orca"])
+        same = obs("b", env="ct104", cwd=tree + "/sub")
+        kept, dropped = tc.dedupe([step_cost, same,
+                                   obs("c", env="ct104", cwd=tree + "0"),  # run without orca cost
+                                   obs("d", env="ct104", cwd="/home/dev/.orca/bots/x"),
+                                   obs("e", env="default", tags=["ct104"], cwd=tree),  # pre HOM-1007
+                                   obs("c", env="ct104", cwd=tree + "0")], runs)  # resent id
+        self.assertEqual([o["id"] for o in kept], ["a", "c", "d"])
+        self.assertEqual([o["id"] for o in dropped], ["b", "e"])
+
+
 class Build(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
