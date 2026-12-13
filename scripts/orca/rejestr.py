@@ -80,7 +80,10 @@ def zrodlo():
     url = os.environ.get("ORCA_REJESTR_URL")
     if not url and os.path.isdir(katalog()):
         return ("local", katalog())
-    conf = _conf_file(os.environ.get("ORCA_REJESTR_CONF", CONF))
+    # shortcut: the owner-only test_automerge still points the old variable at a missing file to
+    # cut the registry; drop that variable here together with its test line in HOM-661 C3.
+    path = os.environ.get("ORCA_REJESTR_CONF") or os.environ.get("CEZAR_API_CONF") or CONF
+    conf = _conf_file(path)
     url = url or conf.get("ORCA_REJESTR_URL")
     if not url:
         raise RejestrError("no Orca run registry: no %s and no %s" % (katalog(), CONF))

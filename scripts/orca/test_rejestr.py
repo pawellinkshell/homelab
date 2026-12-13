@@ -79,6 +79,14 @@ class ZrodloTest(Base):
         with self.assertRaises(rejestr.RejestrError):
             rejestr.zrodlo()
 
+    def test_old_variable_still_cuts_the_registry(self):
+        # test_automerge (owner-only) sets only the old variable until HOM-661 C3
+        os.environ.pop("ORCA_REJESTR_CONF")
+        os.environ["CEZAR_API_CONF"] = os.path.join(self.tmp.name, "none")
+        os.environ["ORCA_RUNS_DIR"] = os.path.join(self.tmp.name, "missing")
+        with self.assertRaises(rejestr.RejestrError):
+            rejestr.zrodlo()
+
     def test_default_dir_matches_engine(self):
         os.environ.pop("ORCA_RUNS_DIR")
         self.assertEqual(os.path.expanduser(rejestr.DEFAULT_DIR), rejestr.katalog())
