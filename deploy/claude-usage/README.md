@@ -144,6 +144,7 @@ Pomiar: przed zmianą `homelab-ea` kosztował ok. 22 USD na dobę (HOM-339). Pr�
 python3 deploy/claude-usage/test_claude_usage.py
 python3 deploy/claude-usage/test_task_cost.py
 python3 deploy/claude-usage/test_nadzorca.py
+python3 deploy/claude-usage/test_ct103_zadanie_alarm.py
 ```
 
 Uruchamia je też `scripts/checks/run_checks.py`, gdy zmienia się `deploy/claude-usage/`.
@@ -209,6 +210,15 @@ Każdy timer uruchamia `ct103-zadanie@<zadanie>.service` (oneshot, użytkownik `
 systemctl list-timers 'ct103-*'
 journalctl -u ct103-zadanie@zdarzenia-hostow -n 30
 ct103-zadanie lista
+```
+
+### Alarm przy nieudanym zadaniu (HOM-1532)
+
+Nieudany przebieg `ct103-zadanie@<zadanie>` (kod różny od 0 albo przekroczony `TimeoutStartSec`) uruchamia `OnFailure=ct103-zadanie-alarm@<zadanie>.service`. Skrypt `/usr/local/bin/ct103-zadanie-alarm` wysyła jedno powiadomienie na iPhone'a tym samym webhookiem HA co powiadomienia o PR (plik `ha-pr.webhook` przez bramkę, funkcje z `pr-powiadomienia`): nazwa zadania, wynik i kod, ostatnie 10 wierszy dziennika tego przebiegu. Udany przebieg nic nie wysyła; kod 1 w `zdarzenia-hostow` to wynik, nie błąd (drop-in wyżej), więc bez alarmu. Bez ograniczania częstotliwości: zadanie co 10 min, które stale pada, daje powiadomienie co 10 min. Nieudana wysyłka (brak pliku webhooka, bramka odmówiła) oznacza `ct103-zadanie-alarm@<zadanie>` jako `failed`:
+
+```bash
+journalctl -u 'ct103-zadanie-alarm@*' -n 20
+systemctl show ct103-zadanie@langfuse -p OnFailure
 ```
 
 Nowe zadanie: dopisać je do `ct103-zadanie`, dodać `ct103-<zadanie>.timer` i wpis w `manifest.json`. Dawne polecenia `install-cron` usunięto (HOM-467). Harmonogram `vzdump` sprawdza `python3 scripts/audyt/vzdump.py` (HOM-468).

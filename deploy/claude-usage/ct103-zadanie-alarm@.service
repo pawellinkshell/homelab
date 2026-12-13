@@ -1,0 +1,14 @@
+[Unit]
+Description=Alarm: nieudane zadanie CT 103 %i (HOM-1532)
+# No OnFailure here: a failed alarm must not start another one.
+
+[Service]
+Type=oneshot
+User=claude
+Group=claude
+Environment=HOME=/home/claude
+Environment=PATH=/home/claude/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/local/bin/ct103-zadanie-alarm %i
+NoNewPrivileges=yes
+ProtectSystem=full
+TimeoutStartSec=120

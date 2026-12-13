@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""ct103-zadanie-alarm <job> (HOM-1532): one iPhone notice when ct103-zadanie@<job>.service fails.
+
+Started by systemd as OnFailure=ct103-zadanie-alarm@%i.service (non-zero exit or timeout; a
+drop-in's SuccessExitStatus is not a failure). systemd passes the result in MONITOR_* variables.
+Same channel as pr-powiadomienia: its HA webhook file through the gate, loaded from the
+sibling script, so no new channel or secret. Exit != 0 when nothing was sent (visible in
+`systemctl --failed`).
+"""
+import importlib.machinery
+import importlib.util
+import os
+import subprocess
+import sys
+
+MAX_MSG = 1000                 # phone notice; the full log stays in the journal
+TAIL_LINES = 10
+DOC_URL = "https://github.com/pawellinkshell/homelab/blob/main/deploy/claude-usage/README.md#alarm-przy-nieudanym-zadaniu-hom-1532"
+
+
+def pr_pow():
+    path = os.path.join(os.path.dirname(os.path.realpath(__file__)), "pr-powiadomienia")
+    loader = importlib.machinery.SourceFileLoader("pr_pow", path)
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("pr_pow", loader))
+    loader.exec_module(mod)
+    return mod
+
+
+def tail(invocation):
+    """Last lines of this run only; the job runs as claude, so its entries are readable."""
+    if not invocation:
+        return ""
+    r = subprocess.run(["journalctl", "_SYSTEMD_INVOCATION_ID=" + invocation, "-n", str(TAIL_LINES),
+                        "-o", "cat", "--no-pager"], capture_output=True, text=True, timeout=30)
+    return r.stdout.strip()
+
+
+def payload(job, env, log):
+    result = env.get("MONITOR_SERVICE_RESULT", "?")
+    status = env.get("MONITOR_EXIT_STATUS", "?")
+    why = "przekroczony czas" if result == "timeout" else "kod %s" % status
+    head = "Wynik: %s (%s, %s).\njournalctl -u ct103-zadanie@%s -n 50\n" % (why, result, status, job)
+    return {"title": "❌ CT 103: zadanie %s nieudane" % job,
+            "message": (head + log)[:MAX_MSG],
+            "url": DOC_URL}
+
+
+def main(argv):
+    if len(argv) != 2:
+        print("usage: ct103-zadanie-alarm <job>", file=sys.stderr)
+        return 2
+    job, env = argv[1], os.environ
+    p = payload(job, env, tail(env.get("MONITOR_INVOCATION_ID", "")))
+    mod = pr_pow()
+    url, err = mod.webhook_url()
+    err = err or mod.send(url, p)
+    print("ct103-zadanie-alarm %s: %s" % (job, err or "wysłano"), file=sys.stderr if err else sys.stdout)
+    return 1 if err else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

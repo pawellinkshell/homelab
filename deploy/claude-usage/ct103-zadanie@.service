@@ -2,6 +2,8 @@
 Description=Zadanie CT 103 %i z repo (HOM-418)
 After=network-online.target
 Wants=network-online.target
+# HOM-1532: one iPhone notice per failed run (exit != 0 or timeout).
+OnFailure=ct103-zadanie-alarm@%i.service
 
 [Service]
 Type=oneshot
