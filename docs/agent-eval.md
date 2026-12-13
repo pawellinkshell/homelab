@@ -107,7 +107,8 @@ Zawartość komentarza:
 
 | Liczba | Co znaczy |
 |---|---|
-| USD w raporcie i „Cezar CT 104 (wycena API)” na kafelku | **Szacunek** po cennikach API. Subskrypcja pokrywa to zużycie, nie jest to wydatek. Wszystkie źródła: kwoty policzone w Langfuse. |
+| USD w raporcie | **Szacunek** po cennikach API. Subskrypcja pokrywa to zużycie, nie jest to wydatek. Wszystkie źródła: kwoty policzone w Langfuse. |
+| „Cezar CT 104 (wycena API)” na kafelku | **Szacunek** po cennikach API, nie wydatek: `costUsd` przebiegów z rejestru Orca w CT 104 (nie z Langfuse). |
 | „Kredyty (realny koszt)” na kafelku „Claude: limity” | **Realny wydatek**: tylko to, co poszło ponad limity subskrypcji. |
 
 Gdy CT 103 nie odpowiada, komentarz mówi „Brak danych z CT 103”. Gdy `tasks.json` ma ponad 2 dni, komentarz to zaznacza. Gdy w `tasks.json` jest lista `missing_sources`, komentarz ostrzega i nazywa brakujące źródło; od [HOM-1325](https://linear.app/pawel-linkshell-homelab/issue/HOM-1325) `task-cost` czyta tylko rejestr Orca i bez niego kończy się błędem, więc tej listy nie zapisuje. Adres można zmienić zmienną `CEZ_TASK_COST_URL`. Offline: `grade.py --task-cost-json tasks.json --no-post`.
