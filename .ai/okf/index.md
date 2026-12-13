@@ -56,7 +56,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [pr-review](pr-review.md) - Orca PR review runs, their limit and usage-limit stop, PR labels, and automerge classes A/B/C.
 * [pr-timer](pr-timer.md) - PR timer pr-powiadomienia in CT 103: conflict auto-merge, iPhone notices, red CI loop, draft → ready, collect of uncollected review verdicts, owner merges, okf merge driver. Starts no review (merge-guard K7).
 * [pr-watch](pr-watch.md) - PR watch session hook: heartbeat, detached scan, merge/conflict/red-CI context notes, handoff of abandoned conflicting PRs.
-* [task-cost](task-cost.md) - Cost per agent task and per handoff session: task-cost tasks.json, handoff-cost, where the numbers come from.
+* [task-cost](task-cost.md) - Cost per agent task and per handoff session: task-cost tasks.json and tasks-all.json, handoff-cost, where the numbers come from.
 * [token-economy](token-economy.md) - Keep the owner's Pro plan 5-hour limit alive. Measured 2026-11-06..12 in HOM-178.
 * [triage](triage.md) - Homelab failure triage (HOM-689): scripts/triage/zbierz digests failure signals, Orca workflow triage ranks root causes with verbatim evidence and an Obszar, Linear issues only after the owner's gate; a session skill follows in HOM-690.
 * [verifiability](verifiability.md) - Which checks a change type needs (verifiability matrix), which paths an issue touches, and whether an issue can run now (executability matrix).
