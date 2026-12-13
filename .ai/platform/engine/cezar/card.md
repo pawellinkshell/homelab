@@ -4,7 +4,7 @@ description: Engine part cezar - the old agent task runner in CT 104, being reti
 domain: agent-factory
 code_refs: []
 docs: [deploy/orca/README.md, docs/tozsamosc-agentow.md]
-generated: {by: claude-code/homelab, at: 2026-12-11T11:49:56Z}
+generated: {by: claude-code/homelab, at: 2026-12-13T22:27:00Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: cezar (retiring)
