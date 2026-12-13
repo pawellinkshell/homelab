@@ -5,9 +5,11 @@ Agents are faked: Engine.agent_command is replaced by a shell line that writes a
 file, and the Orca CLI is disabled, so the engine takes its local paths (git, subprocess, file
 decisions). Every workflow file in .ai/orca/workflows must validate.
 """
+import contextlib
 import glob
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
 import re
@@ -1004,12 +1006,15 @@ class StartTaskTest(Base):
         wf = os.path.join(self.tmp.name, "wf.yaml")
         with open(wf, "w") as f:
             json.dump(graph([START, {"id": "a", "type": "agent", "model": "haiku", "prompt": "x"},
-                             OK], [{"from": "start", "to": "a"}, {"from": "a", "to": "ok"}]), f)
+                             OK], [{"from": "start", "to": "a"}, {"from": "a.done", "to": "ok"}]), f)
         old = os.environ["PATH"]
         os.environ["PATH"] = self.tmp.name
         self.addCleanup(os.environ.__setitem__, "PATH", old)
-        self.assertEqual(przebieg.main(["start", "--workflow", wf, "--task", "t", "--here"]), 2)
-        self.assertEqual(silnik.list_runs(), [])
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            rc = przebieg.main(["start", "--workflow", wf, "--task", "t", "--here"])
+        self.assertEqual((rc, silnik.list_runs()), (2, []))
+        self.assertIn("claude is not on PATH", err.getvalue())
 
 
 class ReviewFixesTest(Base):
