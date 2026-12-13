@@ -6,7 +6,8 @@ the laptop, WSL, CT 104 (transcripts and Orca runs), CT 101 and the old Cezar ru
   - One run is counted once: a `ct104` transcript line in the worktree of an Orca run that has
     priced `orca` observations is dropped (`dedupe`).
   - One observation belongs to one issue: that of its Orca run, else the `hom-NNN` of its git
-    branch or worktree, else its highest `HOM-NNN` tag, else it is unattributed.
+    branch or worktree, else its highest `HOM-NNN` tag, else the PR of its Orca run, else it is
+    unattributed.
 
 tasks.json: a task is a HOM issue named in `Closes HOM-xx` of a PR merged in the last N days
 (default 7) that got a pr-review PASS (the `verdict=pass` marker comment `scripts/agent/pr-review`
