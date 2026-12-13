@@ -54,6 +54,19 @@ class Rows(unittest.TestCase):
                          ["A", "B5", "C1", "K review-limit", "E delta karty", "E dowód"])
         self.assertIn("a|b", rows[2][1])
 
+    def test_row_ids_of_real_reviews(self):
+        rows = pu.rows(comment([
+            "| K2 review-limit.md | FAIL | x |",
+            "| K claims-with-evidence | FAIL | x |",
+            "| K-card-classes | FAIL | x |",
+            "| A1 (derived: the script runs) | FAIL | x |",
+            "| V20 model-prompt M9 | FAIL | x |",
+            "| E1\u2013E4 | FAIL | no evidence |",
+            "| Result | FAIL | not a row id |",
+        ])["body"])
+        self.assertEqual([g for g, _ in rows], ["K review-limit", "K claims-with-evidence",
+                                                "K card-classes", "A", "V model-prompt", "E dow\u00f3d"])
+
     def test_comment_without_matrix(self):
         self.assertEqual(pu.rows(MARK + "\nRecenzja przerwana: limit.\nFAIL\n"), [])
 
