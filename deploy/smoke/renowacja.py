@@ -739,12 +739,15 @@ def one_pass(now, dry=False):
 
 
 def agent_issue(stack, entry, why, out):
-    """HOM-1256: agent issue (labels and call as after MAX_TRIES) for a mixed batch left undeployed."""
+    """HOM-1256: agent issue (labels and call as after MAX_TRIES) for a batch left undeployed:
+    mixed, or Renovate-only with files besides docker-compose.yml (HOM-1524)."""
     prs = ", ".join(f"#{n}" for n in entry["prs"]) or "(bez numeru PR)"
     return linear_issue(
         f"Wdrożenie: {stack} ({prs}) czeka na agenta",
-        f"Automat `renowacja` (HOM-1256) nie wdrożył `{stack}`: {why}. W tej partii jest też "
-        f"scalenie spoza Renovate, więc nikt go jeszcze nie wdrożył. Agent: przejrzeć "
+        f"Automat `renowacja` (HOM-1256) nie wdrożył `{stack}`: {why}. "
+        + ("W tej partii jest też scalenie spoza Renovate, więc" if entry.get("inne") else
+           "Zmiany Renovate poza docker-compose.yml wdraża agent, a")
+        + f" nikt go jeszcze nie wdrożył. Agent: przejrzeć "
         f"`ssh pve-op app-diff {stack}` i wdrożyć ręcznie przez `wdroz.py {stack}` "
         f"(docs/aktualizacje.md, „Procedura wdrożenia (agent)”)."
         + (f"\n\n+++ Agent notes\n\n```\n{out[-OUT_LIMIT:]}\n```\n\n+++" if out else ""),
@@ -753,9 +756,15 @@ def agent_issue(stack, entry, why, out):
 
 def batch_tail(stack, entry, why, out, dry):
     """HOM-1256 A1: end of the PR comment for an undeployed batch. A mixed batch (agent merge +
-    Renovate) also gets an agent issue; None = Linear down, the batch stays queued (MAX_TRIES)."""
-    if not (entry.get("inne") and entry.get("renovate")):
+    Renovate) also gets an agent issue, and so does a Renovate-only batch of an AUTO stack with files
+    besides docker-compose.yml (HOM-1524); None = Linear down, the batch stays queued (MAX_TRIES)."""
+    mixed = entry.get("inne") and entry.get("renovate")
+    lokalne = (not entry.get("inne") and entry.get("renovate", True) and stack in AUTO
+               and any(not f.endswith("/docker-compose.yml") for f in entry["files"]))
+    if not (mixed or lokalne):
         return ""
+    kto, co = (("scalenie spoza Renovate w tej partii",) * 2 if mixed else  # (who waits, whom the agent deploys)
+               (f"aktualizacja `{stack}`", f"aktualizację `{stack}`"))
     try:
         _, url = ("HOM-?", "(sucho)") if dry else agent_issue(stack, entry, why, out)
     except (Fail, OSError, urllib.error.URLError, KeyError, ValueError) as e:
@@ -765,8 +774,8 @@ def batch_tail(stack, entry, why, out, dry):
         if entry["proby"] < MAX_TRIES:
             return None
         return (f" Zadanie dla agenta nie powstało po {MAX_TRIES} próbach (Linear niedostępny): "
-                f"scalenie spoza Renovate w tej partii wdraża agent ręcznie.")
-    return f" Scalenie spoza Renovate w tej partii czeka na wdrożenie przez agenta. Zadanie: {url}."
+                f"{co} wdraża agent ręcznie.")
+    return f" {kto[0].upper()}{kto[1:]} czeka na wdrożenie przez agenta. Zadanie: {url}."
 
 
 def order(stack):
