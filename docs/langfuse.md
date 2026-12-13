@@ -76,7 +76,7 @@ Dotyczy przebiegów Cezara i Orca ([HOM-1005](https://linear.app/pawel-linkshell
 ([HOM-1007](https://linear.app/pawel-linkshell-homelab/issue/HOM-1007))
 
 - **Model ma jedną nazwę:** pełny identyfikator, jak w sesjach Claude Code. Krótkie nazwy z przebiegów Orca, Cezara i usług (`opus`, `sonnet`, `haiku`, `anthropic/…`) są zamieniane przy imporcie, np. `opus` na `claude-opus-5-5`.
-- **Źródło** (`ct103`, `laptop`, `wsl`, `cezar`, `orca`, `ct101`, `ct104`, `lenovo-pve-bramka`) jest na każdej obserwacji jako użytkownik (**Users**) i jako środowisko (**Environment**). Oceny `verdict` tych pól nie mają.
+- **Źródło** (`ct103`, `laptop`, `wsl`, `cezar`, `orca`, `ct101`, `ct104`, `lenovo-pve-bramka`, `zadania`, `testy`) jest na każdej obserwacji jako użytkownik (**Users**) i jako środowisko (**Environment**). Oceny `verdict` tych pól nie mają.
 - **Codex ma „koszt: nieznany”:** Codex nie zapisuje kosztu w pieniądzach. Sesje z laptopa mają `koszt: nieznany`, model i tokeny; kwotę przy odpowiedzi dolicza sam Langfuse po cenniku API, jeśli zna model. To szacunek, nie wydatek. Krok Codexa w przebiegu Orca bez kosztu trafia do Langfuse bez kosztu i tokenów, z metadanymi `koszt: nieznany`. To nie znaczy, że był darmowy.
 - **Dawne środowisko `default`:** importery przed HOM-1007 nie ustawiały środowiska, więc ślady z 8.11–5.12.2026 trafiały do `default`, z pustym użytkownikiem (na wykresach „Unknown”) i krótkimi nazwami modeli. To 104 860 obserwacji w 2109 śladach, 2630,98 USD. HOM-1535 wysłał je ponownie z tymi samymi id do prawdziwych źródeł (`ct103`, `laptop`, `wsl`, `orca`, `cezar`, `ct101`, `testy`), z pełnymi nazwami modeli i kosztem wg typu. 67 obserwacji bramki z `pve` przeszło do `lenovo-pve-bramka`. Stare kopie w `default` i `pve` usuwa właściciel w ClickHouse, bo środowisko jest częścią klucza i klucze API nie mogą usuwać (HOM-1550). Do tego czasu sumy kosztu w całym projekcie liczą te obserwacje dwa razy; filtr Environment bez `default` i `pve` daje poprawną sumę.
 - **Co zostaje w `default`:** oceny, których usuwanie nie obejmuje: `jev_risk` (10 422), `verdict` (1064) i `proba-hom-1005` (1). Nie mają kosztu, więc nie zmieniają wykresów kosztu ani użytkowników; widać je tylko w widokach ocen jako środowisko `default`.
@@ -95,6 +95,8 @@ Dotyczy przebiegów Cezara i Orca ([HOM-1005](https://linear.app/pawel-linkshell
 | `laptop` | laptop Windows | sesje Claude Code i Codex z laptopa |
 | `wsl` | laptop, WSL Debian | sesje Claude Code z WSL |
 | `lenovo-pve-bramka` | host Proxmox Lenovo (`pve`) | decyzje bramki `claude-gate`, bez poleceń i bez kosztu; do HOM-1535 środowisko `pve` |
+| `zadania` | CT 103 (Lenovo) | ślady zadań HOM z `langfuse-oceny`: tylko oceny, bez tokenów i kosztu (HOM-1537) |
+| `testy` | różne, próby ręczne | dawne ślady testowe usług `hom520-test` i `proba-hom-1005` (5 obserwacji, 0,53 USD), przeniesione z `default`; nowe tu nie trafiają |
 
 ASUS niczego nie wysyła do Langfuse.
 
