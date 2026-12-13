@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Tests of deploy/orca/cezar-repo-sync (HOM-1523): interrupted fast-forward and silent stall.
+Each test runs the script as the current user on a throwaway clone with a bare origin, never
+on /home/dev/homelab. Linux only. Run: python3 deploy/orca/test_repo_sync.py"""
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCRIPT = os.path.join(HERE, "cezar-repo-sync")
+GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
+           "GIT_COMMITTER_EMAIL": "t@t", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+
+
+class RepoSync(unittest.TestCase):
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.env = dict(os.environ, **GIT_ENV)
+        origin, self.clone, self.state = (os.path.join(self.root, d) for d in ("origin.git", "clone", "state"))
+        os.mkdir(self.state)
+        self.git(self.root, "init", "-q", "--bare", "-b", "main", origin)
+        self.git(self.root, "clone", "-q", origin, self.clone)
+        self.write("f", "a\n")
+        self.git(self.clone, "add", "f")
+        self.git(self.clone, "commit", "-qm", "A")
+        self.git(self.clone, "push", "-q", "origin", "main")
+        self.a = self.rev("HEAD")
+        self.write("f", "b\n")
+        self.git(self.clone, "commit", "-qam", "B")
+        self.git(self.clone, "push", "-q", "origin", "main")
+        self.b = self.rev("HEAD")
+        self.git(self.clone, "reset", "-q", "--hard", self.a)  # clone one commit behind origin/main
+
+    def git(self, cwd, *args):
+        r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, env=self.env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout.strip()
+
+    def rev(self, ref):
+        return self.git(self.clone, "rev-parse", ref)
+
+    def write(self, name, text):
+        with open(os.path.join(self.clone, name), "w") as f:
+            f.write(text)
+
+    def run_sync(self):
+        env = dict(self.env, CEZAR_REPO_SYNC_REPO=self.clone, CEZAR_REPO_SYNC_STATE=self.state,
+                   CEZAR_REPO_SYNC_MCP="true")  # never the real MCP registration in ~dev
+        return subprocess.run(["sh", SCRIPT], capture_output=True, text=True, env=env, timeout=60)
+
+    def test_clean_clone_is_fast_forwarded(self):
+        r = self.run_sync()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.rev("HEAD"), self.b)
+
+    def test_interrupted_fast_forward_is_finished(self):
+        # what HOM-1521 found: index and files at B, HEAD left at A (HEAD.lock held during the ff)
+        self.git(self.clone, "read-tree", "-m", "-u", self.b)
+        self.assertEqual(self.rev("HEAD"), self.a)
+        r = self.run_sync()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("Interrupted fast-forward", r.stdout)
+        self.assertNotIn("local changes", r.stdout)
+        self.assertEqual(self.rev("HEAD"), self.b)
+        self.assertEqual(self.git(self.clone, "status", "--porcelain", "--untracked-files=no"), "")
+
+    def test_interrupted_fast_forward_with_held_lock_fails_the_unit(self):
+        self.git(self.clone, "read-tree", "-m", "-u", self.b)
+        open(os.path.join(self.clone, ".git", "HEAD.lock"), "w").close()
+        r = self.run_sync()
+        self.assertNotEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(self.rev("HEAD"), self.a)
+
+    def test_real_local_change_is_skipped_then_fails_after_12_runs(self):
+        self.write("f", "edit by an agent\n")
+        for i in range(12):
+            r = self.run_sync()
+            self.assertEqual(r.returncode, 0, "run %d: %s" % (i + 1, r.stdout + r.stderr))
+            self.assertIn("Skip: clone has local changes", r.stdout)
+        r = self.run_sync()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("Stall: 13 runs skipped in a row", r.stdout)
+        self.assertEqual(self.rev("HEAD"), self.a)  # the edit is never touched
+        self.assertEqual(open(os.path.join(self.clone, "f")).read(), "edit by an agent\n")
+
+    def test_unstaged_change_on_top_of_interrupted_ff_is_not_reset(self):
+        self.git(self.clone, "read-tree", "-m", "-u", self.b)
+        self.write("f", "edit by an agent\n")
+        r = self.run_sync()
+        self.assertIn("Skip: clone has local changes", r.stdout)
+        self.assertEqual(self.rev("HEAD"), self.a)
+
+    def test_successful_run_resets_the_counter(self):
+        self.write("f", "edit\n")
+        for _ in range(12):
+            self.run_sync()
+        self.git(self.clone, "checkout", "-q", "--", "f")
+        self.assertEqual(self.run_sync().returncode, 0)
+        self.write("f", "edit again\n")
+        r = self.run_sync()
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("(1 in a row)", r.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()
