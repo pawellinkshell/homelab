@@ -541,13 +541,13 @@
    "id": "hosty-siec",
    "name": "Hosty i sieć",
    "card": ".ai/okf/network-ip.md",
-   "summary": "Lenovo pve z CT 101-109, ASUS (PBS, CT 201) w oknie 01:55-04:47, AdGuard i router, Tailscale oraz HTTPS lab.home z własnym CA.",
+   "summary": "Lenovo pve z CT 101-109, ASUS (PBS, CT 201) w oknie 01:00-04:47, AdGuard i router, Tailscale oraz HTTPS lab.home z własnym CA.",
    "workflows": [
     {
      "id": "okno-asus",
      "name": "Okno włączenia ASUS-a",
      "trigger": "timer",
-     "schedule": "codziennie 01:55 (drop-in) do ok. 04:47",
+     "schedule": "codziennie 01:00 (drop-in) do ok. 04:47",
      "host": "pve",
      "source": "deploy/nightly-backup/wake-pbs-for-backup.timer, wake-pbs-for-backup-time.conf",
      "steps": [
@@ -559,7 +559,7 @@
       {
        "name": "Ręczne wł./wył. z Homepage (asus-zasilanie)",
        "kind": "hybrid",
-       "when": "właściciel z hasłem; nie w oknie 01:55-05:00"
+       "when": "właściciel z hasłem; nie w oknie 01:00-05:00"
       }
      ]
     },
@@ -621,14 +621,14 @@
      "id": "noc-vzdump",
      "name": "Nocny vzdump + pxar",
      "trigger": "timer",
-     "schedule": "codziennie 01:55 wake, 02:00 vzdump (jobs.cfg poza repo)",
+     "schedule": "codziennie 01:00 wake, 02:00 vzdump (jobs.cfg poza repo)",
      "host": "pve",
      "source": "deploy/nightly-backup/*, hook immich-after-vzdump, immich-library-backup",
      "steps": [
       {
        "name": "Wybudzenie ASUS-a, czekanie na PBS :8007",
        "kind": "auto",
-       "when": "01:55, maks. 15 min"
+       "when": "01:00, ponawiane do 02:00"
       },
       {
        "name": "vzdump all=1 do pbs-wd12",
@@ -1762,7 +1762,7 @@
       {
        "name": "vzdump VM 100 do PBS (keep 14d/8w/12m)",
        "kind": "auto",
-       "when": "nocne okno ASUS 01:55-04:47"
+       "when": "nocne okno ASUS 01:00-04:47"
       },
       {
        "name": "Aktualizacja HA OS i integracji (w tym HACS)",
@@ -2499,7 +2499,7 @@
    "from": "pve",
    "to": "asus",
    "type": "schedule",
-   "label": "WoL 01:55 (wake-pbs-for-backup.timer); WoL i pbs-poweroff (klucz pbs-poweroff-auto)",
+   "label": "WoL 01:00 (wake-pbs-for-backup.timer); WoL i pbs-poweroff (klucz pbs-poweroff-auto)",
    "areas": [
     "hosty-siec",
     "kopie"
@@ -3206,13 +3206,6 @@
    "severity": "low",
    "area": "sekrety",
    "id": "R15"
-  },
-  {
-   "kind": "other",
-   "desc": "deploy/nightly-backup/wake-pbs-for-backup.timer ma 01:45; 01:55 daje dopiero drop-in wake-pbs-for-backup-time.conf (spójne z kartą, mylące).",
-   "severity": "low",
-   "area": "hosty-siec",
-   "id": "R16"
   },
   {
    "kind": "other",
@@ -4062,7 +4055,7 @@
    "source": "obszar: sekrety"
   },
   {
-   "name": "Okno ASUS-a 01:55-05:00",
+   "name": "Okno ASUS-a 01:00-05:00",
    "desc": "Żadnych wdrożeń, aktualizacji ani zmian zasilania ASUS-a w tym czasie.",
    "source": "obszar: hosty-siec"
   },
@@ -4078,7 +4071,7 @@
   },
   {
    "name": "Okno backupu",
-   "desc": "Brak ingerencji w hosty i zasilanie ASUS-a 01:55-05:00.",
+   "desc": "Brak ingerencji w hosty 01:55-05:00 i w zasilanie ASUS-a 01:00-05:00.",
    "source": "obszar: kopie"
   },
   {
@@ -4383,14 +4376,14 @@
    "kind": "auto",
    "host": "ASUS",
    "source": ".ai/okf/backup.md",
-   "when": "~01:55–04:47",
+   "when": "~01:00–04:47",
    "at": [
     [
      1,
-     55
+     0
     ]
    ],
-   "dur": 172
+   "dur": 227
   },
   {
    "id": "renovate-okno",
@@ -5482,7 +5475,7 @@
     [
      "T",
      "S",
-     "01:55 Wake-on-LAN, czeka na PBS :8007",
+     "01:00 Wake-on-LAN, czeka na PBS :8007",
      "auto"
     ],
     [

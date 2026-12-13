@@ -46,10 +46,10 @@ class AsusRows(Base):
         con.close()
         rows = self.h.host_rows("asus")["pozycje"]
         self.assertEqual(len(rows), 1)
-        self.assertTrue(rows[0]["stan"].startswith("🌙 uśpiony · następny backup ok. 01:55 · ostatnie dane z "))
+        self.assertTrue(rows[0]["stan"].startswith("🌙 uśpiony · następny backup ok. 01:00 · ostatnie dane z "))
 
     def test_asleep_without_history(self):
-        self.assertEqual(self.h.host_rows("asus")["pozycje"], [{"nazwa": "Stan", "stan": "🌙 uśpiony · następny backup ok. 01:55"}])
+        self.assertEqual(self.h.host_rows("asus")["pozycje"], [{"nazwa": "Stan", "stan": "🌙 uśpiony · następny backup ok. 01:00"}])
 
     def test_awake_all_rows(self):
         self.h.STATE["asus"]["ok"] = {"x": 1}

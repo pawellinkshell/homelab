@@ -54,7 +54,7 @@ Wpisy na hostach `pve` i ASUS dodaje właściciel. Ustawienia zarządzane z [`de
 | `pve` | `pve-op`, pas 2, pas 3 | Z WSL: `ssh pve-op` odpowiada; `ssh pve` i `ssh pve-ask` przechodzą przez claude-gate i przy wyłączonym przełączniku są zatrzymywane tak samo jak z CT 103 (`ssh pve-op gate-decisions`: `lane` 2 i 3, `layer` `toggle`, `decision` `stop`). Treści `authorized_keys` agent nie czyta: pas 2 jest wyłączony, a `pve-op` nie czyta dziennika `ssh.service`. |
 | CT 101 | `docker` (`…VtE`), `docker-op` (`…6Ak`) | Odczyt `authorized_keys`: ograniczenia jak wyżej; `docker-op` jest już zainstalowany, wymuszone polecenie `ct101-op --ssh` odpowiada. |
 | CT 109 | `krytyczne` (`…+Yc`) | Odczyt `authorized_keys`: ograniczenia jak wyżej. |
-| ASUS | brak | Wiersze pasów 2–3 dopisuje właściciel ([HOM-1516](https://linear.app/pawel-linkshell-homelab/issue/HOM-1516)). |
+| ASUS | pas 2, pas 3 | Wiersze dopisał właściciel ([HOM-1516](https://linear.app/pawel-linkshell-homelab/issue/HOM-1516)). Z WSL `ssh asus` i `ssh asus-ask` przechodzą przez claude-gate i przy wyłączonym przełączniku są zatrzymywane (`gate-decisions`: `host` `asus`, `lane` 2 i 3, `layer` `toggle`); `ssh -v` pokazuje przyjęte odciski `…Z9ok` i `…bmpU`. |
 
 Odciski kluczy pasów z WSL: pas 2 `claude@laptop-wsl-hosts` `…Z9ok`, pas 3 `claude@laptop-wsl-hosts-ask` `…bmpU`. Dziennik decyzji claude-gate nie zapisuje, skąd przyszło polecenie. Odcisk klucza widać tylko w dzienniku `sshd` hosta: `Accepted publickey for claude from 192.168.51.28 … ED25519 SHA256:…`.
 
@@ -99,7 +99,7 @@ Efekt: przejęcie klucza timerów nie daje powłoki, a każda rola ma w logu `ss
 
 ## Plan wymiany bez przerwy w nocnych wdrożeniach
 
-Renowacja działa co 30 minut (`:20`, `:50`), testy działania i `wiedza-budowa` o `:07` i `:37`, nocne kopie 01:55–04:47. Zmiana pliku `~/.ssh/config` działa od następnego wywołania `ssh`, więc wystarczy wykonać przełączenie między przebiegami, np. w oknie `:10`–`:18`, poza nocą i niedzielą 07:10.
+Renowacja działa co 30 minut (`:20`, `:50`), testy działania i `wiedza-budowa` o `:07` i `:37`, nocne kopie 01:00–04:47. Zmiana pliku `~/.ssh/config` działa od następnego wywołania `ssh`, więc wystarczy wykonać przełączenie między przebiegami, np. w oknie `:10`–`:18`, poza nocą i niedzielą 07:10.
 
 Krok 1 ([HOM-624](https://linear.app/pawel-linkshell-homelab/issue/HOM-624)), osobne klucze CT 101 i CT 109 (agent, bez właściciela; konto `claude` w obu CT należy do agenta). Punkty 1–5 wykonane 25.11; sprawdzone też odmowy: przekierowanie portu kluczem CT 101 i przekierowanie na inny port kluczem CT 109 kończą się `administratively prohibited`:
 

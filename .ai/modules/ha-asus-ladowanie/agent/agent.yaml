@@ -23,5 +23,5 @@ tools:
 write_paths: [deploy/ha-asus-ladowanie/**, docs/asus-ladowanie-gniazdko.md, .ai/modules/ha-asus-ladowanie/**]
 never:
   - install the package in Home Assistant (archived proposal, HOM-20/HOM-421; reviving it is an owner decision)
-  - switch the plug off while the ASUS host is up (backup window about 01:55-04:47)
+  - switch the plug off while the ASUS host is up (backup window about 01:00-04:47)
   - put any other device on the ASUS charger plug

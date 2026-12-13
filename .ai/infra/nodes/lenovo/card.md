@@ -4,7 +4,7 @@ description: Physical node Lenovo ThinkPad L480 - Proxmox VE host `pve` (192.168
 domain: platform
 code_refs: [docs/lenovo-pve.md, docs/architecture.md]
 docs: [docs/lenovo-pve.md, docs/service-addresses.md, docs/pve-op.md]
-generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-12T16:28:15Z}
 stale_after: "2027-03-04"
 ---
 # Node `lenovo`: Proxmox VE host `pve`
@@ -20,7 +20,7 @@ Tier 0 node of `.ai/infra/` (epic HOM-867; the root card `.ai/infra/card.md` com
 - The USB NIC can hang silently (no carrier loss, traffic stops); the host guard `straznik-lacza` (timer every minute) watches the link, see node [network](../network/card.md). [`docs/lenovo-pve.md` „Sprzęt i sieć”]
 - Host DNS is the router `192.168.51.1`, not AdGuard. [`docs/service-addresses.md` „DNS i aliasy `*.home`”]
 - Tailscale runs on the host as subnet router for `192.168.51.0/24` with `--ssh` and `--accept-dns=false`; route approval in the Tailscale admin console is owner-only. [`docs/lenovo-pve.md` „Dostęp i bezpieczeństwo hosta”]
-- Nightly role: at 01:55 it wakes the ASUS by WoL (broadcast `192.168.51.255`, UDP 9) and at 02:00 runs the vzdump job (`all=1`) to PBS storage `pbs-wd12`; chain details in card [backup](../../../okf/backup.md). [`docs/lenovo-pve.md` „Kopie zapasowe”, „Automatyczne zasilanie hosta kopii”]
+- Nightly role: at 01:00 it wakes the ASUS by WoL (broadcast `192.168.51.255`, UDP 9) and at 02:00 runs the vzdump job (`all=1`) to PBS storage `pbs-wd12`; chain details in card [backup](../../../okf/backup.md). [`docs/lenovo-pve.md` „Kopie zapasowe”, „Automatyczne zasilanie hosta kopii”]
 - Guests: VM 100 and CT 101–110 (list and roles in `docs/lenovo-pve.md` „Maszyny i aplikacje” and `docs/service-addresses.md` „Mapa adresów”); one compute card each from T2b.
 
 ## Do

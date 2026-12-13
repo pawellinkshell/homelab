@@ -34,7 +34,7 @@ Luka do zamknięcia przy wdrożeniu: dane Vaultwardena i baz leżą dziś tylko 
 | Szyfrowanie | po stronie klienta (restic) | po stronie klienta (restic) | opcjonalne klucz PBS; dziś kopie nieszyfrowane | LUKS |
 | Koszt stały | **0 zł** (konto Google 2 TB już jest) | ok. 20–25 zł/mies. za 1 TB (cena orientacyjna) | sprzęt (komputer + dysk 2–4 TB) + prąd u rodziny | dysk 2 TB, ok. 400 zł jednorazowo |
 | Praca przy wdrożeniu | mała (jeden timer + skrypt) | mała (jak A) | duża: drugi serwer, VPN, jego aktualizacje i monitoring | mała, ale ręczna co jakiś czas |
-| Aktualność kopii (RPO) | doba | doba | doba, ale tylko gdy ASUS jest włączony (01:55–04:47) | tygodnie do miesięcy |
+| Aktualność kopii (RPO) | doba | doba | doba, ale tylko gdy ASUS jest włączony (01:00–04:47) | tygodnie do miesięcy |
 | Odtworzenie 850 GB | pobranie z Drive; przy 100 Mb/s ok. 20 godz., przy 30 Mb/s ok. 3 dni | jak A, ale bez limitów Google | najszybsze, jeśli dysk jest pod ręką; przez internet jak A | zawieźć dysk: godziny |
 | Ryzyko | konto Google zablokowane/zawieszone = utrata dostępu (kopia zaszyfrowana, ale niedostępna); limity API Drive; kopia „przy okazji" nie jest umową na backup | niskie; umowa płatna | wysokie utrzymanie, awaria nieobserwowana u rodziny | zapomniana rotacja = stara kopia |
 | Test odtwarzania | `restic restore`/`check` z hosta | jak A | restore z PBS | wymaga fizycznego dysku |
@@ -47,7 +47,7 @@ Dlaczego nie C: PBS u rodziny wymaga drugiego serwera pod opieką, a ASUS jest w
 2. **Cel na start: Google Drive 2 TB** (koszt 0). Wymaga osobnego konta technicznego albo folderu na koncie głównym i uprawnienia OAuth tylko do tego folderu. Drive nie jest usługą kopii zapasowych, więc **wymóg na wejściu: pierwszy `restic restore` próbny**.
 3. **Plan wyjścia:** gdy Drive zawiedzie (limity, blokada), przełączamy repozytorium na B2/Hetzner jedną komendą `rclone copy`; koszt ok. 20–25 zł/mies.
 4. **Opcjonalnie dysk u rodziny (D)** raz na pół roku jako druga, niezależna kopia najcenniejszego (Immich + dokumenty + sejf). Tanio i bez zależności od jednej firmy, ale ręcznie.
-5. **Gdzie działa:** na `pve`, jako osobny timer po obecnej kopii pxar. Restic czyta prosto z Crucial, więc nie potrzebuje ASUS-a ani jego okna 01:55–04:47. Wysyłka ma limit pasma (`--limit-upload`), żeby nie zapchać łącza w ciągu dnia.
+5. **Gdzie działa:** na `pve`, jako osobny timer po obecnej kopii pxar. Restic czyta prosto z Crucial, więc nie potrzebuje ASUS-a ani jego okna 01:00–04:47. Wysyłka ma limit pasma (`--limit-upload`), żeby nie zapchać łącza w ciągu dnia.
 6. **Klucz (hasło restica):** trzy egzemplarze, **żaden tylko w Vaultwardenie** (sejf jest w tym samym domu i też jest kopiowany, więc to błędne koło):
    - w Vaultwardenie (do codziennego użycia),
    - wydrukowany w zaklejonej kopercie u zaufanej osoby poza domem albo w sejfie,
@@ -147,7 +147,7 @@ Na pytania 1–5 z HOM-17 nie ma jeszcze odpowiedzi, więc wdrożenie przyjmuje 
 | Zakres | `/mnt/crucial/immich` (bez `thumbs` i `encoded-video`, Immich odtwarza je z oryginałów), `dokumenty`, `poczta`, `zrzuty` (sejf, Firefly, Spliit); ok. 715 GB; do tego `zdrowie/surowe`, gdy niepuste ([HOM-278](https://linear.app/pawel-linkshell-homelab/issue/HOM-278)) | `backup.offsite` w `module.yaml` modułu (generowany `deploy/nightly-backup/moduly.json`); `zrzuty` w skrypcie |
 | Cel | Google Drive, folder `homelab-restic`, własny klient OAuth z zakresem `drive` ([niżej](#client-id)) | `KOPIA_REPO` (plan wyjścia niżej) |
 | Limit wysyłania | **1500 KiB/s, ok. 12 Mb/s**; pobieranie bez limitu | `KOPIA_LIMIT_KIB` w `kopia-poza-domem.service` albo nakładka (niżej) |
-| Godziny | start 05:00, po nocnym backupie i oknie ASUS-a (01:55–04:47); najpóźniej o 01:30 przebieg się kończy, żeby nie konkurować z backupem o 02:00 | `kopia-poza-domem.timer`, `TimeoutStartSec` |
+| Godziny | start 05:00, po nocnym backupie i oknie ASUS-a (01:00–04:47); najpóźniej o 01:30 przebieg się kończy, żeby nie konkurować z backupem o 02:00 | `kopia-poza-domem.timer`, `TimeoutStartSec` |
 | Żądania do Drive | rclone najwyżej 8 żądań/s (`--tpslimit`), fragment wysyłki 32 MiB (paczka restica 16 MiB idzie jednym kawałkiem), 20 ponowień na poziomie żądania, restic 2 połączenia. Powód: Drive odrzuca za częste żądania, a rclone przekazuje to resticowi jako HTTP 500 (noce 15.11 i 16.11) | `KOPIA_TPS`, `KOPIA_DRIVE_CHUNK`, `KOPIA_POLACZENIA` |
 | Retencja | 7 dziennych, 4 tygodniowe, 12 miesięcznych | `KOPIA_KEEP_*` |
 | Przegląd | w niedzielę `forget --prune` i `restic check` z odczytem 0,5% danych (ok. 3,5 GB pobrania) | `KOPIA_DZIEN_PRZEGLADU`, `KOPIA_PRZEGLAD_DANYCH` |

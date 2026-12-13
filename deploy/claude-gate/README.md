@@ -68,7 +68,7 @@ install -m 0755 claude-gate-check /usr/local/sbin/claude-gate-check
 command="/usr/local/sbin/claude-gate-check <host>",from="192.168.51.15",no-agent-forwarding,no-port-forwarding,no-X11-forwarding,no-pty ssh-ed25519 AAAA… claude@ct103-hosts
 ```
 
-Laptop właściciela w WSL ma własne wiersze obok ([HOM-714](https://linear.app/pawel-linkshell-homelab/issue/HOM-714)): te same polecenia i opcje, `from="192.168.51.28"`, komentarze `claude@laptop-wsl-hosts` i `claude@laptop-wsl-hosts-ask`. Dziś są na `pve`; na ASUS-ie jeszcze nie. Klucze i drogi: [klucze SSH agenta](../../docs/klucze-ssh-agenta.md).
+Laptop właściciela w WSL ma własne wiersze obok ([HOM-714](https://linear.app/pawel-linkshell-homelab/issue/HOM-714)): te same polecenia i opcje, `from="192.168.51.28"`, komentarze `claude@laptop-wsl-hosts` i `claude@laptop-wsl-hosts-ask`. Są na `pve` i od 12.12 na ASUS-ie ([HOM-1516](https://linear.app/pawel-linkshell-homelab/issue/HOM-1516)). Klucze i drogi: [klucze SSH agenta](../../docs/klucze-ssh-agenta.md).
 
 ## Instalacja bramki pasa 2 (HOM-131, po merge'u PR)
 

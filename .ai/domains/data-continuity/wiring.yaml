@@ -60,7 +60,7 @@ events:
     consumer_services: [homepage]
 policies:
   - name: night-of-backup
-    when: wake-pbs-for-backup.timer (01:55)
+    when: wake-pbs-for-backup.timer (01:00)
     then: backup.step.started / backup.step.finished / backup.step.failed per step, backup.dumps.written, backup.offsite.sent
     how: wake ASUS, vzdump all=1 (vault copy and database dumps at job-start), pxar copies after job-end, offsite at 05:00, ASUS always powered off at the end
     source: docs/event-storming.md „Poziom procesów” 2; .ai/okf/backup.md

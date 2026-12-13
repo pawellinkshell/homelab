@@ -35,7 +35,7 @@ Koszty w tabeli to **szacunki z dokumentacji projektów i typowych wdrożeń**, 
 | Kopie | katalog danych huba w nocnym `vzdump` CT 101; strata = tylko historia | j.w. | plik YAML w git; historię można pominąć | w repo |
 | Aktualizacje | obraz: Renovate + WUD; agent na hoście PVE to binarka, więc timer lub raport aktualizacji | obraz: Renovate + WUD | obraz: Renovate + WUD | razem z Homepage |
 | Dostęp do gniazda Dockera | agent w CT 101 czyta `docker.sock` (przez istniejący `docker-socket-proxy`, tylko odczyt) | nie | nie | już przez proxy |
-| Główne ryzyko | agenty na PVE (Lenovo, ASUS) to nowa powierzchnia ataku; ASUS śpi poza oknem 01:55–04:47 | najcięższy; konfiguracja poza repo | prostszy interfejs, wykresy skromniejsze | więcej własnego kodu do utrzymania |
+| Główne ryzyko | agenty na PVE (Lenovo, ASUS) to nowa powierzchnia ataku; ASUS śpi poza oknem 01:00–04:47 | najcięższy; konfiguracja poza repo | prostszy interfejs, wykresy skromniejsze | więcej własnego kodu do utrzymania |
 
 ## Pomiar po wdrożeniu (15.11.2026, HOM-249)
 

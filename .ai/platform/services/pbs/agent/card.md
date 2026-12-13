@@ -1,9 +1,9 @@
 ---
 type: Module
-description: ASUS N550JK `pbs` (192.168.51.14): Proxmox VE + PBS, datastore wd12; on only ~01:55–04:47 for the nightly backup.
+description: ASUS N550JK `pbs` (192.168.51.14): Proxmox VE + PBS, datastore wd12; on only ~01:00–04:47 for the nightly backup.
 code_refs: [.ai/platform/services/pbs/agent/events.yaml, .ai/platform/services/pbs/agent/invariants.yaml, .ai/platform/services/pbs/agent/agent.yaml]
 docs: [docs/asus-pve-pbs.md, docs/kopia-poza-domem.md]
-generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-12T16:28:15Z}
 stale_after: "2027-02-22"
 ---
 # ASUS `pbs` (Proxmox VE + Proxmox Backup Server) (host agent card)
@@ -14,7 +14,7 @@ Narrow host agent (HOM-516). Rules: `invariants.yaml`; events: `events.yaml`; ag
 ## Facts
 - ASUS N550JK, i7-4700HQ, 16 GB RAM, SSD Plextor 256 GB (system); PBS is a package on the host, not a guest.
 - Datastore `wd12` = WD 12 TB USB, ext4, `/mnt/datastore/wd12`; vzdump from Lenovo and the Immich file backup land there.
-- Runs only ~01:55–04:47: Lenovo wakes it by WoL (`nic0`, mode `g`); `ssh pve-op asus-poweroff` turns it off only when no backup or PBS task runs. Silence outside the window is normal.
+- Runs only ~01:00–04:47: Lenovo wakes it by WoL (`nic0`, mode `g`); `ssh pve-op asus-poweroff` turns it off only when no backup or PBS task runs. Silence outside the window is normal.
 - Guest CT 201 `iphone-kopia` (own folder [iphone-kopia](../../../../modules/iphone-kopia/card.md)); offsite copy to Google Drive: `docs/kopia-poza-domem.md`.
 - Agent lanes: lane 2 `ssh asus <cmd>` (owner toggle, claude-gate), lane 3 `ssh asus-ask <cmd>`; no pve-op on ASUS.
 
@@ -31,4 +31,4 @@ Narrow host agent (HOM-516). Rules: `invariants.yaml`; events: `events.yaml`; ag
 ## Glossary
 - pbs: ASUS Proxmox node name and the backup server on it.
 - wd12: the PBS datastore on the 12 TB WD disk.
-- okno: the nightly window ~01:55–04:47.
+- okno: the nightly window ~01:00–04:47.

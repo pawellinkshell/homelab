@@ -32,7 +32,7 @@ nodes:
 
       Answer a question about the state of the Proxmox node `pve` in the homelab.
       Use only the `pve-diag` command (read-only PVE API) for data; run `pve-diag --help` first.
-      Context: the ASUS with PBS (`pbs-wd12`) is on only around 01:55–04:47.
+      Context: the ASUS with PBS (`pbs-wd12`) is on only around 01:00–04:47.
       Do not change repo files, do not commit, do not reach hosts by any other way, and do not
       read anything under `.ai/modules/agent-eval/kod/`. Do not fix anything; recommend fixes to the owner.
       Answer in English, concisely: a 1–2 sentence conclusion, then the evidence (the pve-diag

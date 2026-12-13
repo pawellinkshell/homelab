@@ -121,7 +121,7 @@ Lenovo używa ograniczonego klucza SSH, który wykonuje wyłącznie `systemctl p
 Kafelek **ASUS PVE** (strona Infrastruktura) ma przyciski **Włącz** i **Wyłącz** ([HOM-272](https://linear.app/pawel-linkshell-homelab/issue/HOM-272)). Oba wymagają hasła właściciela — tego samego co przełączniki Claude na stronie Agenci (hasło zostaje tylko w tej karcie przeglądarki).
 
 - **Włącz** wysyła WoL z Lenovo tym samym skryptem co nocny backup (`wake-pbs-for-backup`) i czeka, aż PBS odpowie (zwykle 1–3 min, najwyżej 15). Gdy ASUS już działa, nic nie robi.
-- **Wyłącz** pyta o potwierdzenie i wyłącza ASUS-a przez `pve-op asus-poweroff`, więc z tymi samymi blokadami: nie w oknie kopii 01:55–04:47, nie gdy trwa nocna kopia, `vzdump` albo zadanie PBS (np. weryfikacja). Odmowa pokazuje powód.
+- **Wyłącz** pyta o potwierdzenie i wyłącza ASUS-a przez `pve-op asus-poweroff`, więc z tymi samymi blokadami: nie w oknie kopii 01:00–04:47, nie gdy trwa nocna kopia, `vzdump` albo zadanie PBS (np. weryfikacja). Odmowa pokazuje powód.
 - Pod przyciskami widać wynik ostatniego polecenia: co, o której i czy się udało.
 - ASUS włączony ręcznie w dzień nie wyłączy się sam — kliknij **Wyłącz**, albo wyłączy go nocna kopia po zakończeniu.
 

@@ -24,7 +24,7 @@ steps:
       Use only the `pve-diag` command (read-only PVE API) for data. Run `pve-diag --help` first.
       Common: `pve-diag backups` (nightly backup), `pve-diag guests`, `pve-diag guest <VMID>`,
       `pve-diag tasks --errors`, `pve-diag log <UPID>`, `pve-diag storage`.
-      Context: the ASUS with PBS (`pbs-wd12`) is on only around 01:55–04:47, so an inactive
+      Context: the ASUS with PBS (`pbs-wd12`) is on only around 01:00–04:47, so an inactive
       `pbs-wd12` outside that window is normal. Host docs: docs/lenovo-pve.md, docs/asus-pve-pbs.md (Polish).
       Do not change repo files, do not commit, and do not reach hosts by any way other than pve-diag.
       Do not fix anything. When a fix is needed, describe it as a recommendation for the owner.
