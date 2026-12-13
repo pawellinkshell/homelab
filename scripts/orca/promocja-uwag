@@ -52,7 +52,8 @@ ENDED = {"done", "failed", "cancelled", "canceled"}
 TYPES = ("sprawdzenie", "wiersz", "test")
 
 MARKER = re.compile(r"<!--\s*(?:orca|cezar)-pr-review(?:-b)?\s")
-ROW_ID = re.compile(r"^([A-Z])(\d+)(?:\s+([\w-]+))?$")
+# "K2 review-limit.md", "K claims-with-evidence", "A1 (derived: …)", "E1–E4", "V20 model-prompt M9"
+ROW_ID = re.compile(r"^([A-Z])(\d*)(?:[\s-]+([\w-]+))?(?:\.md)?(?:[\s–].*)?$")
 E_KINDS = (("delta karty", r"(?i)delta"),
            ("wdrożenie", r"app-deploy|`deploy |Wdrożenie"),
            ("pytanie otwarte", r"NIEJASNE|Pytania otwarte"),

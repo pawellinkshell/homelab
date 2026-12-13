@@ -32,7 +32,7 @@ nodes:
       - `sprawdzenie`: a new check in `scripts/checks/` or a gate before the review,
       - `wiersz`: a new `review` row in `.ai/verifiability-matrix.json`,
       - `test`: a test.
-      Read the code first (`git grep`, by line range): the gates that already run before a review
+      Read the code first (the Grep tool or `rg`, by line range): the gates that already run before a review
       are `scripts/checks/check_forma.py` (includes `kryteria-dowody` without the diff) and
       `run_checks.py`; never propose what already exists, say instead what it misses.
       The reason must quote the numbers of the group.
