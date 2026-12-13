@@ -541,11 +541,11 @@ def serwer_orca():
 
 def rejestr_orca():
     """HOM-659: the Orca run registry of CT 104 (orca-rejestr.service behind Caddy), read the way
-    CT 103 scripts read it (scripts/orca/rejestr.py): the cezar-api login, /api/v1 -> /orca/api/v1.
+    CT 103 scripts read it (scripts/orca/rejestr.py): URL and login from the orca-rejestr file.
     Without that login file (not CT 103) or in the backup window: SKIP."""
     if in_backup_window():
         raise Skip("okno kopii zapasowej 01:55-04:47")
-    path = os.path.join(TOKEN_DIR, "cezar-api")
+    path = os.path.join(TOKEN_DIR, "orca-rejestr")
     conf = {}
     try:
         with open(path, encoding="utf-8") as f:
@@ -555,11 +555,11 @@ def rejestr_orca():
                     conf[k.removeprefix("export ").strip()] = v.strip().strip("'\"")
     except OSError:
         raise Skip(f"brak {path} (login agenta CT 103)")
-    base = conf.get("CEZAR_API_URL", "").rstrip("/")
+    base = conf.get("ORCA_REJESTR_URL", "").rstrip("/")
     if not base:
-        raise Fail(f"{path}: brak CEZAR_API_URL")
-    url = (base[:-len("/api/v1")] if base.endswith("/api/v1") else base) + "/orca/api/v1/runs"
-    login = base64.b64encode(f"{conf.get('CEZAR_API_USER', '')}:{conf.get('CEZAR_API_PASS', '')}".encode())
+        raise Fail(f"{path}: brak ORCA_REJESTR_URL")
+    url = base + "/runs"
+    login = base64.b64encode(f"{conf.get('ORCA_REJESTR_USER', '')}:{conf.get('ORCA_REJESTR_PASS', '')}".encode())
     status, _, body = http(url, headers={"Authorization": "Basic " + login.decode()})
     expect(status, 200, url)
     if not body.lstrip().startswith(b"["):

@@ -35,7 +35,7 @@ class Base(unittest.TestCase):
         os.makedirs(self.dir)
         self.env = mock.patch.dict(os.environ, {
             "ORCA_RUNS_DIR": self.dir,
-            "CEZAR_API_CONF": os.path.join(self.tmp.name, "none")}, clear=False)
+            "ORCA_REJESTR_CONF": os.path.join(self.tmp.name, "none")}, clear=False)
         self.env.start()
         os.environ.pop("ORCA_REJESTR_URL", None)
         # a local start needs claude on PATH (HOM-1002); CI has none
@@ -58,23 +58,31 @@ class ZrodloTest(Base):
         os.environ["ORCA_REJESTR_URL"] = "http://x/orca/api/v1/"
         self.assertEqual(rejestr.zrodlo(), ("http", "http://x/orca/api/v1", "", ""))
 
-    def test_cezar_conf_gives_url_and_login(self):
+    def test_conf_gives_url_and_login(self):
         os.environ["ORCA_RUNS_DIR"] = os.path.join(self.tmp.name, "missing")
-        conf = os.path.join(self.tmp.name, "cezar-api")
+        conf = os.path.join(self.tmp.name, "orca-rejestr")
         with open(conf, "w") as f:
-            f.write('CEZAR_API_URL="http://cezar.home/api/v1"\nCEZAR_API_USER=agent\nCEZAR_API_PASS=s3\n')
-        os.environ["CEZAR_API_CONF"] = conf
-        self.assertEqual(rejestr.zrodlo(), ("http", "http://cezar.home/orca/api/v1", "agent", "s3"))
+            f.write('ORCA_REJESTR_URL="http://192.168.51.16/orca/api/v1/"\nORCA_REJESTR_USER=agent\nORCA_REJESTR_PASS=s3\n')
+        os.environ["ORCA_REJESTR_CONF"] = conf
+        self.assertEqual(rejestr.zrodlo(), ("http", "http://192.168.51.16/orca/api/v1", "agent", "s3"))
 
-    def test_env_url_keeps_cezar_login(self):
-        conf = os.path.join(self.tmp.name, "cezar-api")
+    def test_env_url_keeps_conf_login(self):
+        conf = os.path.join(self.tmp.name, "orca-rejestr")
         with open(conf, "w") as f:
-            f.write("export CEZAR_API_URL=http://c/api/v1\nCEZAR_API_USER=u\nCEZAR_API_PASS='p'\n")
-        os.environ["CEZAR_API_CONF"] = conf
+            f.write("export ORCA_REJESTR_URL=http://c/orca/api/v1\nORCA_REJESTR_USER=u\nORCA_REJESTR_PASS='p'\n")
+        os.environ["ORCA_REJESTR_CONF"] = conf
         os.environ["ORCA_REJESTR_URL"] = "http://h/r"
         self.assertEqual(rejestr.zrodlo(), ("http", "http://h/r", "u", "p"))
 
     def test_nothing_set_up(self):
+        os.environ["ORCA_RUNS_DIR"] = os.path.join(self.tmp.name, "missing")
+        with self.assertRaises(rejestr.RejestrError):
+            rejestr.zrodlo()
+
+    def test_old_variable_still_cuts_the_registry(self):
+        # test_automerge (owner-only) sets only the old variable until HOM-661 C3
+        os.environ.pop("ORCA_REJESTR_CONF")
+        os.environ["CEZAR_API_CONF"] = os.path.join(self.tmp.name, "none")
         os.environ["ORCA_RUNS_DIR"] = os.path.join(self.tmp.name, "missing")
         with self.assertRaises(rejestr.RejestrError):
             rejestr.zrodlo()
