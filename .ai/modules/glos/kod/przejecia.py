@@ -499,7 +499,7 @@ def przekaz(issue, pr_url, ha_zmiana):
     r = run(cmd + ["--model", "sonnet", "--issue", issue, "--domain", "review", prompt], timeout=300)
     if r.returncode != 0:
         skomentuj(issue, f"Przekazanie sesji odmówione (kod {r.returncode}). Następny krok: CI, `pr-review`, "
-                         f"`automerge`, `scripts/smoke/wdroz.py glos` dla {pr_url}.\n")
+                         f"`automerge`, `scripts/smoke/wdroz.py glos` dla {pr_url}.\n", f"przejecia:{issue}:przekazanie")
     return r.returncode
 
 
