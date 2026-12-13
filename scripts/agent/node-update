@@ -3,6 +3,7 @@
 # the `claude` account in CT 103, all under ~/.local (the account has no sudo). okf and gh also
 # serve the owner's laptop (`node-update okf`, `node-update gh`; HOM-757).
 # Daily from the user crontab (docs/aktualizacje.md); safe to rerun. Not run as root.
+# `instaluj-wsl`: a daily systemd user timer in the laptop's WSL (HOM-1527).
 set -euo pipefail
 [ "$(id -u)" -ne 0 ] || { echo "node-update: run as the claude account, not root" >&2; exit 1; }
 
@@ -113,12 +114,49 @@ gh_update() {
   log "gh $GH_VERSION installed"
 }
 
+# The timer runs node-update from its own checkout of main (shared with langfuse-laptop),
+# pulled first: the pinned versions above come from the copy that runs.
+wsl_timer_install() {
+  local dir="$BASE/homelab/langfuse-ro" units="$HOME/.config/systemd/user"
+  [ -d "$dir/.git" ] || git clone -q --depth 1 --branch main \
+    https://github.com/pawellinkshell/homelab.git "$dir"
+  mkdir -p "$units"
+  cat > "$units/homelab-node-update.service" <<'UNIT'
+[Unit]
+Description=Update agent tools of WSL to the versions of main (HOM-1527)
+
+[Service]
+Type=oneshot
+ExecStartPre=-/usr/bin/git -C %h/.local/share/homelab/langfuse-ro pull --ff-only -q
+ExecStart=%h/.local/share/homelab/langfuse-ro/scripts/agent/node-update pyright
+ExecStart=%h/.local/share/homelab/langfuse-ro/scripts/agent/node-update okf
+ExecStart=%h/.local/share/homelab/langfuse-ro/scripts/agent/node-update gh
+TimeoutStartSec=15min
+UNIT
+  cat > "$units/homelab-node-update.timer" <<'UNIT'
+[Unit]
+Description=Daily update of agent tools in WSL (HOM-1527)
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+  systemctl --user daemon-reload
+  systemctl --user enable --now homelab-node-update.timer
+  log "homelab-node-update.timer enabled"
+}
+
 case "${1:-all}" in
   node) node_update ;;
   pyright) node_update; pyright_update ;;
   hud) hud_update ;;
   okf) okf_update ;;
   gh) gh_update ;;
+  instaluj-wsl) wsl_timer_install ;;
   all) node_update; pyright_update; hud_update; okf_update; gh_update ;;
-  *) echo "usage: node-update [all|node|pyright|hud|okf|gh]" >&2; exit 2 ;;
+  *) echo "usage: node-update [all|node|pyright|hud|okf|gh|instaluj-wsl]" >&2; exit 2 ;;
 esac
