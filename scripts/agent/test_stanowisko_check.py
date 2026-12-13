@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Tests of scripts/agent/stanowisko-check (HOM-714 A6, HOM-718): black box, fake HOME, /etc and PATH."""
+import importlib.machinery
+import importlib.util
 import json
 import os
 import shutil
@@ -8,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SCRIPT = Path(__file__).resolve().parent / "stanowisko-check"
 
@@ -18,6 +21,8 @@ CEZAR_MANAGED = '{"hooks": {}}\n'
 SHARED = '{"autoCompactWindow": 200000}\n'
 SHARED_REL = "deploy/claude-code/managed-settings.d/10-wspolne.json"
 SHARED_ETC = "claude-code/managed-settings.d/10-wspolne.json"
+# HOM-1035: native Windows reads only C:\Program Files\ClaudeCode (STANOWISKO_ETC = C:\Program Files)
+WINDOWS_SHARED_ETC = "ClaudeCode/managed-settings.d/10-wspolne.json"
 PLUGINS = ("playground@claude-plugins-official", "pyright-lsp@claude-plugins-official")
 CT104_TOOLS = ("claude", "git", "node")
 NODE_UPDATE = "NODE_MAJOR=22   # line\nOKF_VERSION=v0.9.0\nGH_VERSION=v2.103.3\n"
@@ -101,6 +106,11 @@ class Workstation:
             (self.home / ".local/bin/gh").unlink()
             for _, _, key in ALIASES.values():
                 (self.home / ".ssh" / key).unlink(missing_ok=True)
+            self.aliases = {}
+        if role == "windows":
+            # HOM-1035: the native Windows laptop has only the shared drop-in, no base file
+            shutil.rmtree(self.etc / "claude-code")
+            self.write(self.etc / WINDOWS_SHARED_ETC, SHARED)
             self.aliases = {}
 
     def plugins(self, installed):
@@ -386,8 +396,28 @@ class StanowiskoCheckTest(unittest.TestCase):
         (w.repo / "AGENTS.md").unlink()
         self.assert_difference(w, "AGENTS.md")
 
+    def test_native_windows_is_detected_as_its_own_role(self):
+        # HOM-1035 A2: Claude Code on the laptop runs natively in Windows, not in WSL
+        loader = importlib.machinery.SourceFileLoader("stanowisko_check", str(SCRIPT))
+        spec = importlib.util.spec_from_loader("stanowisko_check", loader)
+        module = importlib.util.module_from_spec(spec)
+        loader.exec_module(module)
+        with mock.patch.object(module.sys, "platform", "win32"):
+            self.assertEqual(module.detect_role(), "windows")
+        self.assertNotEqual(module.detect_role(), "windows")  # this Linux host keeps its role
+
+    def test_windows_shared_file_missing_or_outdated_is_named(self):
+        # HOM-1035 A2
+        w = self.station("windows")
+        r = w.run()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        (w.etc / WINDOWS_SHARED_ETC).write_text("{}\n")
+        self.assert_difference(w, "ClaudeCode", "10-wspolne.json", "sha256")
+        (w.etc / WINDOWS_SHARED_ETC).unlink()
+        self.assert_difference(w, "ClaudeCode", "10-wspolne.json", "missing")
+
     def test_unknown_role_is_a_usage_error(self):
-        r = subprocess.run([sys.executable, str(SCRIPT), "--role", "windows"],
+        r = subprocess.run([sys.executable, str(SCRIPT), "--role", "macos"],
                            capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertIn("invalid choice", r.stderr)
