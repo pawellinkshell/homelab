@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""rejestr: one client for the Orca run registry (HOM-659), the successor of `cezar-api`.
+"""rejestr: one client for the Orca run registry (HOM-659), the successor of the old engine API.
 
 Scripts that read runs (pr-review, automerge, higiena, the event ledger, costs, Langfuse) import
-this module instead of calling Cezar's API. Stdlib only, so CT 103 can use it without the engine.
+this module instead of calling the old engine API. Stdlib only, so CT 103 can use it without the engine.
 
 Where the runs are:
   local  the registry directory exists on this machine (CT 104): `$ORCA_RUNS_DIR`, default
          ~/.local/state/homelab/orca-runs, written by every engine (scripts/orca/silnik.py).
   http   anywhere else (CT 103): the registry server `orca-rejestr` in CT 104 behind
-         Caddy, `<url>/runs`. Login and URL from the cezar-api file (same Caddy login of CT 103,
-         CEZAR_API_URL with /api/v1 → /orca/api/v1); `$ORCA_REJESTR_URL` in the env forces http
-         and overrides the URL.
+         Caddy, `<url>/runs`. Login and URL from the 600 file ~/.config/homelab/orca-rejestr
+         (`$ORCA_REJESTR_CONF`; keys ORCA_REJESTR_URL, _USER, _PASS; HOM-1531);
+         `$ORCA_REJESTR_URL` in the env forces http and overrides the URL.
 
-A run is the JSON the engine writes (field names of Cezar's /api/v1/runs: `status`, `workflow`,
+A run is the JSON the engine writes (field names of the old engine's /api/v1/runs: `status`, `workflow`,
 `costUsd`, `tokensUsed`, `steps`, `graphState.taken`, `archived`, plus `issue`, `pr`, `end`).
-The agent's text of a run = the `summary` of its agent steps (Cezar: `item.completed` messages);
+The agent's text of a run = the `summary` of its agent steps (old engine: `item.completed` messages);
 `last_marked` picks the last one that carries a marker such as `VERDICT:` or `HYGIENE:`.
 The engine keeps only the last OUTPUT_LIMIT characters of an answer; `review_text` (HOM-807) reads
 the full review report of pr-review / pr-review-b from the files the engine keeps in `<id>.files/`
@@ -38,7 +38,7 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 DEFAULT_DIR = "~/.local/state/homelab/orca-runs"   # same default as silnik.RUNS_DIR
-CEZAR_CONF = "~/.config/homelab/cezar-api"
+CONF = "~/.config/homelab/orca-rejestr"
 # what scripts may start (the server has its own list)
 START_WORKFLOWS = ("pr-review", "pr-review-b", "higiena", "linear-triaz", "agent-eval-rfc")
 FINISHED = ("done", "failed", "cancelled")
@@ -80,13 +80,11 @@ def zrodlo():
     url = os.environ.get("ORCA_REJESTR_URL")
     if not url and os.path.isdir(katalog()):
         return ("local", katalog())
-    cez = _conf_file(os.environ.get("CEZAR_API_CONF", CEZAR_CONF))
-    if not url and cez.get("CEZAR_API_URL"):
-        base = cez["CEZAR_API_URL"].rstrip("/")
-        url = (base[:-len("/api/v1")] if base.endswith("/api/v1") else base) + "/orca/api/v1"
+    conf = _conf_file(os.environ.get("ORCA_REJESTR_CONF", CONF))
+    url = url or conf.get("ORCA_REJESTR_URL")
     if not url:
-        raise RejestrError("no Orca run registry: no %s and no %s" % (katalog(), CEZAR_CONF))
-    return ("http", url.rstrip("/"), cez.get("CEZAR_API_USER") or "", cez.get("CEZAR_API_PASS") or "")
+        raise RejestrError("no Orca run registry: no %s and no %s" % (katalog(), CONF))
+    return ("http", url.rstrip("/"), conf.get("ORCA_REJESTR_USER") or "", conf.get("ORCA_REJESTR_PASS") or "")
 
 
 # ---------------------------------------------------------------- backends
@@ -171,7 +169,7 @@ def _local_path(d, run_id):
 # ---------------------------------------------------------------- API
 
 def runs(src=None):
-    """Every run, newest first (archived ones too, as Cezar's GET /runs)."""
+    """Every run, newest first (archived ones too, as the old engine's GET /runs)."""
     src = src or zrodlo()
     if src[0] == "local":
         return _local_runs(src[1])
@@ -338,7 +336,7 @@ def start_eval(pr, head, src=None):
 
 
 def archive(run_id, src=None):
-    """Mark a finished run archived (Cezar: POST /runs/<id>/archive). Returns the run."""
+    """Mark a finished run archived (old engine: POST /runs/<id>/archive). Returns the run."""
     src = src or zrodlo()
     if src[0] == "http":
         if not RUN_ID.match(run_id or ""):

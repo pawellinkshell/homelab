@@ -173,8 +173,8 @@ class PrReviewTest(unittest.TestCase):
                     "ORCA_REPO": str(self.tmp / "repo"),
                     "ORCA_RUNS_DIR": str(self.tmp / "orca-runs"),
                     "PATH": str(self.tmp / "bin") + os.pathsep + os.environ["PATH"],
-                    # no http fallback to the real registry (CT 103 has the cezar-api login file)
-                    "CEZAR_API_CONF": str(self.tmp / "missing.conf"),
+                    # no http fallback to the real registry (CT 103 has the orca-rejestr login file)
+                    "ORCA_REJESTR_CONF": str(self.tmp / "missing.conf"),
                     # HOM-1068: no git work on the host clone; the merge-only tests set a repo
                     "PR_REVIEW_REPO": "none"}
         self.env.pop("ORCA_REJESTR_URL", None)
