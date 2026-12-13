@@ -56,7 +56,7 @@ exit 8, no run, no cost, not a round: fix with scripts/agent/pr-utworz --edytuj 
 A missing validator on main or a validator error only warns. PR_REVIEW_FORMA=none skips it,
 PR_REVIEW_FORMA=<file> runs another validator (tests).
 
-HOM-659/HOM-1326: Orca is the only engine (Cezar was stopped 2026-12-09, no PR_REVIEW_SILNIK). Runs
+HOM-659/HOM-1326: Orca is the only engine (the old engine was stopped 2026-12-09, no PR_REVIEW_SILNIK). Runs
 come from the run registry (scripts/orca/rejestr.py: local in CT 104, HTTP from CT 103) and post the
 marker `orca-pr-review` (`orca-pr-review-b`); the run limit, the reviewed-SHA rule and the
 incremental review count Orca runs of the PR only. Old `cezar-pr-review` markers stay on old PR

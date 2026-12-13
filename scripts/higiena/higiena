@@ -366,7 +366,7 @@ def find_run(run_id):
     try:
         return rejestr.run(run_id)
     except rejestr.RejestrError as e:
-        # local or HTTP: no such run; "bad run id" = a Cezar UUID left in the state
+        # local or HTTP: no such run; "bad run id" = an old engine's UUID left in the state
         if any(m in str(e) for m in ("no single", "HTTP 404", "bad run id")):
             return None
         raise RuntimeError("Orca run registry: %s" % e)
