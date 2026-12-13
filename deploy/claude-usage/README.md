@@ -53,14 +53,18 @@ Kolejne wersje: `ssh pve-op deploy claude-usage` (komponent w `deploy/pve-op/pol
 
 `task-cost` liczy, ile kosztowało każde zadanie HOM zamknięte w ostatnich 7 dniach. Zamknięte znaczy: PR z `Closes HOM-xx` scalony, z komentarzem PASS recenzji `pr-review` (Cezar albo Orca).
 
-- `task-cost.timer` uruchamia `task-cost.service` codziennie o 06:40 (`Persistent=true`, oneshot, użytkownik `claude`). Wynik: `/var/lib/claude-usage/tasks.json`, czyli [http://192.168.51.15:8770/tasks.json](http://192.168.51.15:8770/tasks.json).
+- `task-cost.timer` uruchamia `task-cost.service` codziennie o 06:40 (`Persistent=true`, oneshot, użytkownik `claude`). Pliki w `/var/lib/claude-usage/`:
+  - [tasks.json](http://192.168.51.15:8770/tasks.json): zadania zamknięte w oknie (pełny koszt zadania), sumy okna (`window`) i zużycie bez zadania (`unattributed`);
+  - [tasks-all.json](http://192.168.51.15:8770/tasks-all.json): pełna historia, każde zadanie HOM z sumą od 1 listopada 2026, także starsze niż 7 dni ([HOM-1538](https://linear.app/pawel-linkshell-homelab/issue/HOM-1538)).
 - Źródła:
-  - transkrypcje CT 103: zadanie z gałęzi `…/hom-NNN-…` albo katalogu `.claude/worktrees/hom-NNN`;
-  - przebiegi Orca z rejestru w CT 104 (`scripts/orca/rejestr.py` z worktree `main-ro`, [HOM-727](https://linear.app/pawel-linkshell-homelab/issue/HOM-727)): zadanie z pola `issue`, gałęzi albo numeru PR; tokeny i USD z kroków agentów. Starsze przebiegi nie mają podziału tokenów, więc odczyt cache liczy się w nich jako wejście;
+  - koszt i tokeny: Langfuse w CT 110, wszystkie generacje od 1 listopada (CT 103, laptop, WSL, CT 104, Orca, Cezar, CT 101). Klucz: `~/.config/homelab/langfuse-ct103` użytkownika `claude`. USD to wartość policzona w Langfuse;
+  - przebiegi, rundy recenzji i ponowienia: rejestr Orca w CT 104 (`scripts/orca/rejestr.py` z worktree `main-ro`, [HOM-727](https://linear.app/pawel-linkshell-homelab/issue/HOM-727));
   - scalone PR z GitHuba (`gh pr list`), osobne zapytanie na każdy dzień i do 4 prób. Jedno zapytanie o cały tydzień (~175 PR z plikami i komentarzami) GitHub odrzucał błędem 502/504.
-- Gdy rejestr Orca nie odpowiada, `task-cost` kończy się błędem i zostaje poprzedni plik (od HOM-1325 nie ma już drugiego źródła przebiegów ani pola `missing_sources`).
-- Pola z `cezar` w nazwie (`usd_cezar`, `cezar_runs`) znaczą teraz „CT 104, przebiegi Orca”; nazwy zmieni [HOM-661](https://linear.app/pawel-linkshell-homelab/issue/HOM-661).
-- Na zadanie: tokeny (wejście, wyjście, odczyt i zapis cache), USD z CT 103 i z CT 104, model, liczba sesji CT 103, przebiegów, rund recenzji i ponowień. Typ zadania wynika z plików zmienionych w PR: agenci, usługi, skrypty, dokumentacja, inne.
+- Deduplikacja: krok agenta przebiegu Orca jest w Langfuse dwa razy, z rejestru (`orca`) i z transkrypcji CT 104 (`ct104`). Gdy przebieg ma wycenione ślady `orca`, ślady `ct104` z katalogu jego worktree są pomijane. Ich kwotę za okno pokazuje `window.duplicates_usd`.
+- Jedno wywołanie modelu liczy się w jednym zadaniu, według pierwszej znanej wskazówki: pole `issue` lub gałąź przebiegu Orca, gałąź lub katalog worktree, najwyższy tag `HOM-xx`, PR przebiegu Orca. Dlatego sesja z kilkoma tagami może w `tasks.json` kosztować mniej niż w filtrze Langfuse po jednym tagu.
+- Gdy rejestr Orca albo Langfuse nie odpowiada, `task-cost` kończy się błędem i zostają poprzednie pliki.
+- Pola z `cezar` w nazwie (`usd_cezar`, `cezar_runs`) znaczą teraz „CT 104” (przebiegi Orca, transkrypcje CT 104, Cezar); nazwy zmieni [HOM-661](https://linear.app/pawel-linkshell-homelab/issue/HOM-661).
+- Na zadanie: tokeny (wejście, wyjście, odczyt i zapis cache), USD razem, według źródła (`by_source`) i za okno (`usd_window`), model, liczba sesji, przebiegów, rund recenzji i ponowień. Typ zadania wynika z plików zmienionych w PR: agenci, usługi, skrypty, dokumentacja, inne.
 - Raport tygodniowy `agent-eval` w CT 104 (Orca, poniedziałek 10:00) pobiera `tasks.json` i raz w tygodniu (najwyżej co 6 dni) publikuje sekcję „Koszt zadań agentów” w [HOM-1177](https://linear.app/pawel-linkshell-homelab/issue/HOM-1177). Szczegóły: [docs/agent-eval.md](../../docs/agent-eval.md).
 
 **USD to szacunek, nie wydatek.** Kwoty liczone są po cennikach API (USD za mln tokenów):
