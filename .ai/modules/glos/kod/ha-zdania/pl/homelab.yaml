@@ -70,3 +70,13 @@ intents:
       requires_context:
         area:
           slot: true
+  HassLightSet:
+    data:
+    - sentences:
+      - ustaw w {area} ciepłe światło
+      slots:
+        temperature: 2700
+    - sentences:
+      - ustaw w {area} zimne światło
+      slots:
+        temperature: 6535
