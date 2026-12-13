@@ -186,13 +186,14 @@ def langfuse_generations(timeout=60):
         raise RuntimeError("Langfuse: %s: %s" % (type(e).__name__, e))
 
 
-def observation_issue(o, run_issue):
-    """The one issue an observation counts for, or None."""
+def observation_issue(o, run_issue, pr_of_run):
+    """The one issue an observation counts for, or None. The PR of a run comes last: a PR that
+    closes two issues maps to one of them, the importer's tag names the right one."""
     issue = run_issue.get(o.get("traceId")) or issue_of_line(o.get("metadata") or {})
     if issue:
         return issue
     tagged = [int(m.group(1)) for m in map(ISSUE_RE.fullmatch, o.get("tags") or []) if m]
-    return "HOM-%d" % max(tagged) if tagged else None
+    return "HOM-%d" % max(tagged) if tagged else pr_of_run.get(o.get("traceId"))
 
 
 def observation_tokens(o):
@@ -217,11 +218,11 @@ def new_usage():
             "window_tokens": collections.Counter(), "sessions": set(), "first": None, "last": None}
 
 
-def usage_of(observations, run_issue, since):
+def usage_of(observations, run_issue, pr_of_run, since):
     """issue (None: unattributed) -> usage by model and source, all time and since `since`."""
     per = collections.defaultdict(new_usage)
     for o in observations:
-        u = per[observation_issue(o, run_issue)]
+        u = per[observation_issue(o, run_issue, pr_of_run)]
         source, usd, tokens = source_of(o), float(o.get("totalCost") or 0), observation_tokens(o)
         m = u["models"].setdefault(o.get("model") or "?", dict(zero(), usd=0.0, unpriced=0))
         for k in KINDS:
@@ -435,9 +436,10 @@ def build(now, days, ledger=None, usage_json=None):
     pr_issue = {p["number"]: issue for issue, ps in tasks.items() for p in ps}
     ci = ledger_ci(LEDGER if ledger is None else ledger)
     runs = orca_runs()
-    run_issue = {trace_id(r.get("id")): orca_issue(r, pr_issue) for r in runs}
+    run_issue = {trace_id(r.get("id")): orca_issue(r, {}) for r in runs}
+    pr_of_run = {trace_id(r.get("id")): orca_issue(r, pr_issue) for r in runs}
     kept, dropped = dedupe(langfuse_generations(), runs)
-    per = usage_of(kept, run_issue, since)
+    per = usage_of(kept, run_issue, pr_of_run, since)
     out = []
     free_runs = 0
     rows = {issue: {"runs": 0, "review_rounds": 0, "retries": 0} for issue in tasks}
