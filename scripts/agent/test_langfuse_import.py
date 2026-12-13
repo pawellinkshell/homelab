@@ -52,6 +52,54 @@ def by_type(spans, kind):
     return [sp for sp in spans if attrs(sp)["langfuse.observation.type"] == kind]
 
 
+class TestCostByType(unittest.TestCase):
+    """HOM-1535 A2: task-cost's line_usd split by token type adds up to line_usd."""
+    tc = li._task_cost()
+    CASES = {
+        "split 5m/1h": ("claude-opus-5-5", {"input_tokens": 3, "output_tokens": 400, "cache_read_input_tokens": 9000,
+                                            "cache_creation_input_tokens": 3000, "cache_creation": {
+                                                "ephemeral_5m_input_tokens": 1000, "ephemeral_1h_input_tokens": 1500}}),
+        "haiku long prompt": ("claude-haiku-5-5", {"input_tokens": 5, "output_tokens": 50,
+                                                   "cache_read_input_tokens": 120_000}),
+        "advisor": ("claude-sonnet-5-5", {"input_tokens": 20, "output_tokens": 30, "iterations": [
+            {"type": "message", "input_tokens": 10, "output_tokens": 10, "cache_creation_input_tokens": 200},
+            {"type": "advisor_message", "model": "claude-opus-5-5", "input_tokens": 7000,
+             "cache_read_input_tokens": 500, "output_tokens": 300},
+            {"type": "message", "input_tokens": 10, "output_tokens": 20}]}),
+    }
+
+    def test_types_add_up_to_line_usd(self):
+        for name, (model, u) in self.CASES.items():
+            with self.subTest(name):
+                c = self.tc.line_usd_by_type(model, u)
+                self.assertAlmostEqual(sum(c.values()), self.tc.line_usd(model, u), places=12)
+
+    def test_keys_are_langfuse_usage_keys(self):
+        model, u = self.CASES["split 5m/1h"]
+        c = self.tc.line_usd_by_type(model, u)
+        # 5 min write 1000 x 5, 1 h write 1500 + 500 unsplit x 8 per million
+        self.assertEqual({k: round(v, 9) for k, v in c.items()},
+                         {"input": 12e-6, "output": 8000e-6, "cache_read_input_tokens": 1800e-6,
+                          "cache_creation_input_tokens": 21000e-6})
+        self.assertEqual(set(self.tc.line_usd_by_type(*self.CASES["advisor"])),
+                         {"input", "output", "cache_read_input_tokens", "cache_creation_input_tokens",
+                          "advisor_input", "advisor_output", "advisor_cache_read_input_tokens",
+                          "advisor_cache_creation_input_tokens"})
+
+    def test_unpriced_model_is_none(self):
+        self.assertIsNone(self.tc.line_usd_by_type("gpt-x", {"input_tokens": 1}))
+
+    def test_generation_sends_types_and_total(self):
+        model, u = self.CASES["split 5m/1h"]
+        b = li.Builder({}, self.tc.line_usd, by_type=self.tc.line_usd_by_type)
+        b.line(dict(LINES[1], message=dict(LINES[1]["message"], model=model, usage=u)), start=True)
+        gen, = by_type(b.batch(), "generation")
+        c = json.loads(attrs(gen)["langfuse.observation.cost_details"])
+        # Langfuse 4 leaves totalCost empty without "total" (tested on CT 110, 2026-12-13)
+        self.assertEqual(c["total"], 0.030812)
+        self.assertAlmostEqual(sum(v for k, v in c.items() if k != "total"), c["total"], places=6)
+
+
 class TestBuilder(unittest.TestCase):
     def test_trace_attrs_on_every_span(self):
         _, spans = build({SID: {"issue": "HOM-519", "domain": "impl", "name": "HOM-519 · impl · #1"}})
