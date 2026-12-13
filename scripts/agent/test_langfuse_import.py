@@ -185,7 +185,8 @@ class TestBuilder(unittest.TestCase):
             try:
                 li.PROJECTS, li.STATE = d, Path(d, "state.json")
                 li.handoff_sessions = lambda: {}
-                li._task_cost = lambda: type("C", (), {"line_usd": staticmethod(lambda m, u: None)})
+                li._task_cost = lambda: type("C", (), {"line_usd": staticmethod(lambda m, u: None),
+                                                       "line_usd_by_type": staticmethod(lambda m, u: None)})
                 li.send = lambda spans, keys: sent.extend(spans) or 0
                 li.load_keys = lambda: {}
                 with unittest.mock.patch("sys.stdout", io.StringIO()):
@@ -249,7 +250,8 @@ class TestBuilder(unittest.TestCase):
             try:
                 li.PROJECTS, li.STATE = d, state
                 li.handoff_sessions = lambda: {}
-                li._task_cost = lambda: type("C", (), {"line_usd": staticmethod(lambda m, u: None)})
+                li._task_cost = lambda: type("C", (), {"line_usd": staticmethod(lambda m, u: None),
+                                                       "line_usd_by_type": staticmethod(lambda m, u: None)})
                 li.send = lambda spans, keys: sent.extend(spans) or 0
                 li.load_keys = lambda: {}
                 with unittest.mock.patch("sys.stdout", io.StringIO()):

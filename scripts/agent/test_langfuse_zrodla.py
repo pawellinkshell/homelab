@@ -122,7 +122,7 @@ class Orca(unittest.TestCase):
         self.assertEqual(gen[0]["langfuse.observation.model.name"], "claude-opus-5-5")
         # HOM-1535 A2: the transcripts' usage keys, so one "by type" chart holds every source
         self.assertEqual(json.loads(gen[0]["langfuse.observation.usage_details"]),
-                         {"input": 196353, "output": 2919, "cache_read_input_tokens": 178015,
+                         {"input": 18, "output": 2919, "cache_read_input_tokens": 178015,
                           "cache_creation_input_tokens": 18320})
         c = json.loads(gen[0]["langfuse.observation.cost_details"])
         self.assertEqual(c["total"], 0.185655)
