@@ -1,15 +1,15 @@
 #!/bin/sh
-# HOM-80: pull main into dev's clone in CT 104. HOM-1276: no Cezar restart any more (Cezar stopped, HOM-662).
-# Runs as root from cezar-repo-sync.timer (every 5 min). git runs as dev (setpriv). Only fast-forward.
+# HOM-80: pull main into dev's clone in CT 104. HOM-1276: no engine restart (HOM-662).
+# Runs as root from homelab-repo-sync.timer (every 5 min). git runs as dev (setpriv). Only fast-forward.
 # HOM-74: also installs the Jev safety gate (root-owned) from origin/main, never from the working tree.
 # HOM-82: and the host-op checker /usr/local/lib/host-op/hostop.py the same way.
 # HOM-73: and the Jev triage step /usr/local/lib/jev-gate/triage.py.
 # HOM-1523: an interrupted fast-forward is finished; more than STALL_AFTER skips in a row fail the unit.
 set -eu
-# The CEZAR_REPO_SYNC_* variables exist for deploy/orca/test_repo_sync.py only.
-REPO=${CEZAR_REPO_SYNC_REPO:-/home/dev/homelab}
-STATE=${CEZAR_REPO_SYNC_STATE:-/var/lib/cezar-repo-sync}
-MCP=${CEZAR_REPO_SYNC_MCP:-/usr/local/sbin/cezar-mcp-przegladarka}
+# The HOMELAB_REPO_SYNC_* variables exist for deploy/orca/test_repo_sync.py only.
+REPO=${HOMELAB_REPO_SYNC_REPO:-/home/dev/homelab}
+STATE=${HOMELAB_REPO_SYNC_STATE:-/var/lib/homelab-repo-sync}
+MCP=${HOMELAB_REPO_SYNC_MCP:-/usr/local/sbin/homelab-mcp-przegladarka}
 STALL_AFTER=12  # 12 x 5 min = 1 h, then the unit is failed and the smoke check of CT 104 shows it
 if [ "$(id -u)" = 0 ]; then
     as_dev() { setpriv --reuid=dev --regid=dev --init-groups env HOME=/home/dev sh -c "cd $REPO && $1"; }  # no PAM: quiet journal
@@ -23,6 +23,29 @@ skip() {  # <reason>: count the skip, fail the unit once the clone has stood sti
     exit 0
 }
 mkdir -p "$STATE"
+
+# HOM-1556: the units and files under the old engine name (renamed in HOM-661 C1). pve-op deploy
+# never removes a file, so the first sync after the rename removes them, once: no old file, no action.
+# shortcut: checks the old paths on every run; drop this block in HOM-661 F, once CT 104 is clean.
+OLD=${HOMELAB_REPO_SYNC_OLD_ROOT:-}  # the variable exists for test_repo_sync.py only
+old_units="cezar-repo-sync cezar-npm-update"
+old_files=""
+for u in $old_units; do
+    old_files="$old_files $OLD/etc/systemd/system/$u.timer $OLD/etc/systemd/system/$u.service"
+    old_files="$old_files $OLD/usr/local/sbin/$u $OLD/var/lib/systemd/timers/stamp-$u.timer"
+done
+old_files="$old_files $OLD/usr/local/sbin/cezar-mcp-przegladarka $OLD/var/lib/cezar-repo-sync"
+old_files="$old_files $OLD/etc/apt/apt.conf.d/53cezar-gh $OLD/etc/apt/apt.conf.d/53cezar-tailscale"
+left=""
+for f in $old_files; do if [ -e "$f" ]; then left="$left $f"; fi; done
+if [ -n "$left" ]; then
+    for u in $old_units; do  # the timer only: a running old sync finishes on its own
+        if [ -e "$OLD/etc/systemd/system/$u.timer" ]; then systemctl disable --now "$u.timer"; fi
+    done
+    rm -rf $left
+    systemctl daemon-reload
+    echo "Removed the old units and files:$left"
+fi
 
 as_dev 'git fetch -q origin main'
 
@@ -50,12 +73,12 @@ install_from_main deploy/orca/claude-managed-settings.json /etc/claude-code/mana
 # HOM-660: Codex agent steps (Orca runs) get the same gate as a managed hook, no full-access sandbox.
 install_from_main deploy/orca/codex-requirements.toml /etc/codex/requirements.toml 644
 install_from_main deploy/orca/codex-managed-config.toml /etc/codex/managed_config.toml 644
-# HOM-82: plan check and executor of the Cezar workflow host-op, root-owned like the gate.
+# HOM-82: plan check and executor of the host-op workflow, root-owned like the gate.
 install_from_main .ai/cezar/host-op/hostop.py /usr/local/lib/host-op/hostop.py 644
 # HOM-73: Jev triage, the first (command) step of homelab-pr and pve-diagnoza; imports jev.py.
 install_from_main scripts/jev/triage.py /usr/local/lib/jev-gate/triage.py 644
 
-# HOM-256: Cezar gets the agent browser MCP (idempotent, no-op without the bramka token).
+# HOM-256: dev's Claude Code gets the agent browser MCP (idempotent, no-op without the bramka token).
 "$MCP" || echo "przegladarka: registration failed."
 
 branch=$(as_dev 'git symbolic-ref --short HEAD' 2>/dev/null || echo detached)

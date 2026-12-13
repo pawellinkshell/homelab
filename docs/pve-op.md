@@ -31,7 +31,7 @@ Kod, polityka i instalacja: [`deploy/pve-op`](https://github.com/pawellinkshell/
 | `diag <cel> config\|disk\|storage\|snapshots\|docker\|sums` | 0 | Ujawnienie konfiguracji gościa, zajętości dysków, listy kontenerów i sum plików. **Bez sekretów:** z `config` kod usuwa opis, komentarze, `args` (VM), `lxc.environment` oraz klucze z `pass`, `secret`, `token`, `key`, `cookie`, `cred` w nazwie; `docker` pokazuje tylko nazwę, obraz i stan; `sums` tylko skróty SHA-256 | — | `config`, `snapshots`: CT i VM; `disk`: `pve` i CT; `storage`: `pve`; `docker`: CT 101 i 109; `sums`: `pve` i CT; poza oknem backupu |
 | `status <cel> <usługa>` | 0 | Ujawnienie stanu usługi | — | Usługa z listy odczytu celu; poza oknem backupu |
 | `logs <cel> <usługa> [--since 30m, 2h, 1d] [--lines N]` | 0 | Dziennik usługi może zawierać dane wrażliwe (np. adresy, nazwy plików); agent je zobaczy | — | Usługi z listy odczytu (bez usług z sekretami w logach); maks. 500 linii; poza oknem backupu |
-| `run-unit <cel> <usługa>` | 1 | Jednorazowa usługa zrobi to, co zawsze robi: `update-report` wyśle raport, `cezar-repo-sync` (nowa nazwa `homelab-repo-sync`, HOM-1557) pobierze `main`, `cezar-npm-update` (nowa nazwa `homelab-npm-update`) zaktualizuje CLI agentów, `kopia-poza-domem-narzedzia` zainstaluje albo zaktualizuje restic i rclone (HOM-251), `straznik-lacza-usb-wroc` przywróci kartę USB do `bond0` po wyłączeniu przez strażnika łącza (HOM-649; obserwuje łącze ok. 5 min i przez ten czas trzyma blokadę `pve-op`, inne operacje zmieniające po 90 s dostają odmowę) | Zwykle nie trzeba; skutki jak przy uruchomieniu z timera | Tylko usługi z `run_units`; `cezar-npm-update` tylko bez aktywnego przebiegu Cezara; limit dzienny |
+| `run-unit <cel> <usługa>` | 1 | Jednorazowa usługa zrobi to, co zawsze robi: `update-report` wyśle raport, `homelab-repo-sync` pobierze `main`, `homelab-npm-update` zaktualizuje CLI agentów, `kopia-poza-domem-narzedzia` zainstaluje albo zaktualizuje restic i rclone (HOM-251), `straznik-lacza-usb-wroc` przywróci kartę USB do `bond0` po wyłączeniu przez strażnika łącza (HOM-649; obserwuje łącze ok. 5 min i przez ten czas trzyma blokadę `pve-op`, inne operacje zmieniające po 90 s dostają odmowę) | Zwykle nie trzeba; skutki jak przy uruchomieniu z timera | Tylko usługi z `run_units`; `homelab-npm-update` tylko bez aktywnego przebiegu Cezara; limit dzienny |
 | `restart <cel> <usługa>` | 1 | Przerwa w usłudze na kilka sekund; usługa może nie wstać (zły plik konfiguracji) | Tak, kolejny restart albo poziom 3. Diagnoza: `status`, `logs` | Tylko `restart_units`; `cezar` tylko bez aktywnego przebiegu; AdGuard tylko w nocy; limit dzienny |
 | `snapshot <gość> <nazwa>` | 1 | Zajęcie miejsca na `local-lvm`; snapshot CT z punktem montowania poza magazynem PVE się nie uda (błąd, bez zmian) | Tak, usunięcie snapshotu (poziom 3, właściciel). `pve-op` nie usuwa i nie przywraca snapshotów | Nazwa dostaje prefiks `pveop-`; limit dzienny |
 | `deploy-diff <komponent>` | 0 | Pobranie `main` z GitHuba do lustra na `pve`; agent widzi, które pliki różnią się od repo (bez treści) | — | Komponent z listy `[deploy]`; poza oknem backupu; nie liczy się do limitu |
@@ -100,7 +100,7 @@ ssh pve-op deploy orca        # instalacja, daemon-reload, restart usług z mani
 
 | Komponent | Cel | Usługi |
 |---|---|---|
-| `cezar` | CT 104 | restart `cezar` (tylko bez aktywnego przebiegu) i `caddy` przy zmianie ich plików; timery `cezar-npm-update`, `cezar-repo-sync`, `homelab-tmp-clean` (HOM-848) |
+| `cezar` | CT 104 | restart `cezar` (tylko bez aktywnego przebiegu) i `caddy` przy zmianie ich plików; timery `homelab-npm-update`, `homelab-repo-sync`, `homelab-tmp-clean` (HOM-848) |
 | `update-report` | `pve` | timer `update-report` |
 | `glances` | `pve` | restart `glances-api@192.168.51.10` |
 | `straznik-lacza` | `pve` | timer `straznik-lacza` (co minutę, [HOM-475](https://linear.app/pawel-linkshell-homelab/issue/HOM-475)) |
@@ -109,7 +109,7 @@ ssh pve-op deploy orca        # instalacja, daemon-reload, restart usług z mani
 | `bramka` | CT 108 | bramka podglądu agentów ([HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309)): pliki w `/usr/local/lib/bramka`, restart `bramka.service` (`docker compose up`) przy zmianie stosu; `bramka.env` w CT zapisuje tylko właściciel |
 | `unattended-upgrades` | CT 101–104 | restart timerów `apt-daily*`; **tylko w nocy** (CT 101 i 102) |
 
-Poza `deploy`: `pve-op` i `claude-gate` (lista zakazanych w kodzie), stosy Dockera w CT 101 (osobna operacja `app-deploy`, [niżej](#stosy-dockera-w-ct-101-app-deploy)), pliki w CT 103, bramka Jev w CT 104 (instaluje ją `cezar-repo-sync`).
+Poza `deploy`: `pve-op` i `claude-gate` (lista zakazanych w kodzie), stosy Dockera w CT 101 (osobna operacja `app-deploy`, [niżej](#stosy-dockera-w-ct-101-app-deploy)), pliki w CT 103, bramka Jev w CT 104 (instaluje ją `homelab-repo-sync`).
 
 **Ograniczenia w kodzie** (manifest ani polityka ich nie zmieni):
 
@@ -245,7 +245,7 @@ Zadanie z operacją root na `pve` (np. „zrestartuj Caddy w CT 104”, „zaktu
 
 Pierwszy przebieg na żywo (`6a821a2f`, 2026-11-08, $1.03): `status` → `restart 104 caddy.service` → `status`. Plan, sprawdzenie, recenzja i wykonanie przeszły, a `pve-op` zapisał restart w trybie cienia (`shadow: would run`).
 
-`hostop.py` leży w `/usr/local/lib/host-op/` w CT 104 (root, `python3 -I`). Instaluje go `cezar-repo-sync` z obiektu git `origin/main`, jak bramkę Jev, więc agent w przebiegu nie podmieni sprawdzeń. Testy: `python3 .ai/cezar/host-op/test_hostop.py`.
+`hostop.py` leży w `/usr/local/lib/host-op/` w CT 104 (root, `python3 -I`). Instaluje go `homelab-repo-sync` z obiektu git `origin/main`, jak bramkę Jev, więc agent w przebiegu nie podmieni sprawdzeń. Testy: `python3 .ai/cezar/host-op/test_hostop.py`.
 
 ## Testy
 

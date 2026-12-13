@@ -20,7 +20,7 @@ tools:
     - ssh pve-op deploy-diff orca
     - ssh pve-op deploy orca
     - ssh pve-op status 104 cezar.service
-    - ssh pve-op run-unit 104 cezar-repo-sync.service
+    - ssh pve-op run-unit 104 homelab-repo-sync.service
 write_paths: [deploy/orca/**, .ai/okf/cezar.md, .ai/platform/services/orca/agent/card.md, .ai/platform/services/orca/agent/generated.md]
 never:
   - change Caddy basic auth or Cezar logins (owner)

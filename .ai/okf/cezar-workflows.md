@@ -4,7 +4,7 @@ description: Cezar workflow files: v1 steps and version 2 graphs, the homelab-pr
 domain: agent-factory
 code_refs: [.ai/cezar/workflows/**, .ai/cezar/tracker-raport/**]
 docs: [deploy/orca/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T08:52:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-13T22:27:00Z}
 stale_after: "2027-02-22"
 ---
 # Cezar workflows and engine 0.20.0
@@ -28,7 +28,7 @@ Evidence: Cezar API `GET /health|/config|/workflows|/webhooks|/runs` on CT 104, 
 ## Don't
 - Do not put a `graph:` key into a v1 (`steps`) file; graphs are `version: 2` files only (HOM-388).
 - Do not convert `pr-review` or `host-op` to a graph file (HOM-388; `pve-diagnoza` stays linear too; `agent-eval*` moved to Orca, HOM-1360): `host-op` guards root. `scripts/agent/automerge` and `pr-review` judge a review run by `status` plus its walk ending `verdict.pass->` (HOM-398), the verdict step only for a run without a walk; never trust a graph step being `done`.
-- Do not save graphs into CT 104 with `POST /workflows/graph` except as a probe that you delete at once (`DELETE /workflows/<name>`): an untracked file there would block `cezar-repo-sync` when main adds the same path.
+- Do not save graphs into CT 104 with `POST /workflows/graph` except as a probe that you delete at once (`DELETE /workflows/<name>`): an untracked file there would block `homelab-repo-sync` when main adds the same path.
 
 ## Check
 - Cezar is stopped (HOM-662): no live listing or run to query; a graph run kept in the Orca registry: `python3 scripts/orca/rejestr.py get <id>` → `graphState.taken`.

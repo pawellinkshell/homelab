@@ -1,6 +1,6 @@
 #!/bin/sh
-# HOM-256: register the agent browser (Playwright MCP behind the gate, HOM-234) in Cezar's Claude
-# config (user scope of `dev`, ~dev/.claude.json). Idempotent; runs as root from cezar-repo-sync.
+# HOM-256: register the agent browser (Playwright MCP behind the gate, HOM-234) in dev's Claude
+# config (user scope of `dev`, ~dev/.claude.json). Idempotent; runs as root from homelab-repo-sync.
 # The token is not stored: headersHelper reads ~dev/.config/homelab/bramka-token on every connect.
 # No token file yet = nothing to register (the owner creates it, docs/bramka-podgladu.md).
 set -eu
