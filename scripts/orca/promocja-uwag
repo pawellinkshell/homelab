@@ -185,6 +185,7 @@ def previous_week(day):
 def fetch(since):
     """PRs updated on or after `since`, in one-day slices (GitHub search stops at 1000).
     A comment made in the window bumps updatedAt to that day or later, so none is missed."""
+    # shortcut: gh pr list returns at most 100 comments per PR; page with `gh api` if a PR gets there
     prs = {}
     day = since
     while day <= dt.datetime.now(dt.timezone.utc).date():

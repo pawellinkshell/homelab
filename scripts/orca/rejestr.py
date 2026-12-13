@@ -40,7 +40,8 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 DEFAULT_DIR = "~/.local/state/homelab/orca-runs"   # same default as silnik.RUNS_DIR
 CONF = "~/.config/homelab/orca-rejestr"
 # what scripts may start (the server has its own list)
-START_WORKFLOWS = ("pr-review", "pr-review-b", "higiena", "linear-triaz", "agent-eval-rfc")
+START_WORKFLOWS = ("pr-review", "pr-review-b", "higiena", "linear-triaz", "agent-eval-rfc",
+                   "promocja-uwag")
 FINISHED = ("done", "failed", "cancelled")
 RUN_ID = re.compile(r"^[0-9a-f]{6,32}$")
 TIMEOUT = 30
