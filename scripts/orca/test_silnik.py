@@ -5,9 +5,11 @@ Agents are faked: Engine.agent_command is replaced by a shell line that writes a
 file, and the Orca CLI is disabled, so the engine takes its local paths (git, subprocess, file
 decisions). Every workflow file in .ai/orca/workflows must validate.
 """
+import contextlib
 import glob
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
 import re
@@ -996,6 +998,23 @@ class StartTaskTest(Base):
             os.chdir(old)
         run = silnik.list_runs()[0]
         self.assertEqual((run["pr"], run["task"]), (7, "PR: #7\nHead: abc"))
+
+    def test_hom1525_a2_start_without_runner_on_path_starts_no_run(self):
+        """Given an agent node whose runner is not on PATH, when `przebieg start` runs, then it
+        fails with exit 2 and no run is recorded (orcad's PATH had no claude, HOM-1525)."""
+        przebieg = load_cli("przebieg")
+        wf = os.path.join(self.tmp.name, "wf.yaml")
+        with open(wf, "w") as f:
+            json.dump(graph([START, {"id": "a", "type": "agent", "model": "haiku", "prompt": "x"},
+                             OK], [{"from": "start", "to": "a"}, {"from": "a.done", "to": "ok"}]), f)
+        old = os.environ["PATH"]
+        os.environ["PATH"] = self.tmp.name
+        self.addCleanup(os.environ.__setitem__, "PATH", old)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            rc = przebieg.main(["start", "--workflow", wf, "--task", "t", "--here"])
+        self.assertEqual((rc, silnik.list_runs()), (2, []))
+        self.assertIn("claude is not on PATH", err.getvalue())
 
 
 class ReviewFixesTest(Base):

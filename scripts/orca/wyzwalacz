@@ -75,6 +75,18 @@ def orca_bin():
             or os.path.expanduser("~/.orca/cli/bin/orca"))
 
 
+def child_env():
+    """Env of a run start: the precheck (orcad) PATH has neither the orca CLI nor claude, which
+    lives in ~/.npm-global/bin; the detached engine inherits this PATH (HOM-1525)."""
+    npm = os.path.expanduser("~/.npm-global/bin")
+    path = os.environ.get("PATH", "")
+    if npm not in path.split(os.pathsep):
+        path = npm + os.pathsep + path if path else npm
+    env = dict(os.environ, ORCA_BIN=orca_bin(), PATH=path)
+    env.pop("ORCA_TERMINAL_HANDLE", None)
+    return env
+
+
 def gh_bin():
     return os.environ.get("GH_BIN") or "gh"
 
@@ -363,8 +375,7 @@ def sync_repo():
 
 def start(workflow, *args):
     """(run id or None, rc) of `przebieg start ... --detach --source automation`."""
-    env = dict(os.environ, ORCA_BIN=orca_bin())
-    env.pop("ORCA_TERMINAL_HANDLE", None)
+    env = child_env()
     cmd = [sys.executable, os.path.join(HERE, "przebieg"), "start", "--workflow", workflow,
            "--source", "automation", "--detach"] + list(args)
     rc, out = silnik.sh(cmd, cwd=ROOT, env=env, timeout=200)
@@ -450,8 +461,7 @@ def delegate(rodzaj, proba, sh=None):
     cmd = [sys.executable, os.path.join(ROOT, *DELEGOWANE[rodzaj]), "cykl"]
     if proba:
         cmd.append("--proba")
-    env = dict(os.environ, ORCA_BIN=orca_bin())
-    env.pop("ORCA_TERMINAL_HANDLE", None)
+    env = child_env()
     # below the automation's precheck timeout (600 s), so Orca never kills the cycle first
     rc, out = (sh or silnik.sh)(cmd, cwd=ROOT, env=env, timeout=480)
     return ["%s: rc %s" % (rodzaj, rc)] + [ln for ln in out.strip().splitlines()[-10:] if ln]
