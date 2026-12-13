@@ -48,10 +48,10 @@ Dotyczy przebiegów Cezara i Orca ([HOM-1005](https://linear.app/pawel-linkshell
 | `pr_scalony` | któryś PR zadania jest scalony |
 | `rundy_recenzji` | liczba różnych commitów (head) z `VERDICT: fail` w przeglądach Orca (`pr-review`, `pr-review-b`), zsumowana po wszystkich PR zadania |
 | `ci_pierwsze_zielone` | pierwsze zakończone „Sprawdzenia PR” pierwszego PR przeszły za pierwszą próbą |
-| `koszt_zadania_usd` | `usd` zadania z `tasks.json` skryptu `task-cost` (szacunek po cenniku API) |
+| `koszt_zadania_usd` | `usd` zadania z `tasks-all.json` skryptu `task-cost`: pełna historia od 1 listopada 2026 (szacunek po cenniku API) |
 
 - PR należy do jednego zadania: gdy ma kilka `Closes`, decyduje nazwa gałęzi (`hom-NNNN`), inaczej pierwszy `Closes`.
-- Brak danych to brak oceny, nie zero: na przykład zadanie bez przeglądu w rejestrze Orca nie ma `rundy_recenzji`, a zadanie spoza `tasks.json` nie ma kosztu.
+- Brak danych to brak oceny, nie zero: na przykład zadanie bez przeglądu w rejestrze Orca nie ma `rundy_recenzji`, a zadanie spoza `tasks-all.json` nie ma kosztu.
 - `rundy_recenzji` to nie to samo co `review_rounds` w `tasks.json`: tam liczone są wszystkie przebiegi `pr-review`, tu tylko commity z FAIL (tak jak rundy merge-guard).
 - Ponowne wysłanie nadpisuje ocenę (stały identyfikator i data pierwszego PR). Stan: `~/.local/state/homelab/langfuse-oceny.json`.
 - Podgląd bez wysyłania: `scripts/agent/langfuse-oceny --proba` w CT 103. Z API: `GET /api/public/v3/scores?name=rundy_recenzji`.
