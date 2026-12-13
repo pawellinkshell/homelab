@@ -214,6 +214,14 @@ class Dedupe(unittest.TestCase):
         self.assertEqual([o["id"] for o in dropped], ["b", "e"])
 
 
+class ModelName(unittest.TestCase):
+    def test_model_name_is_read_from_either_field(self):
+        # HOM-1538: the v2 API returns "model" today; "providedModelName" is its other name.
+        named = dict(obs("a", model=None), providedModelName="claude-fable-5-2")
+        per = tc.usage_of([named, obs("b")], {}, {}, NOW)
+        self.assertEqual(sorted(per[None]["models"]), ["claude-fable-5-2", "claude-opus-5-5"])
+
+
 class Build(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

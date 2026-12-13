@@ -225,7 +225,7 @@ def usage_of(observations, run_issue, pr_of_run, since):
     for o in observations:
         u = per[observation_issue(o, run_issue, pr_of_run)]
         source, usd, tokens = source_of(o), float(o.get("totalCost") or 0), observation_tokens(o)
-        m = u["models"].setdefault(o.get("model") or "?", dict(zero(), usd=0.0, unpriced=0))
+        m = u["models"].setdefault(o.get("providedModelName") or o.get("model") or "?", dict(zero(), usd=0.0, unpriced=0))
         for k in KINDS:
             m[k] += tokens[k]
         m["usd"] += usd
