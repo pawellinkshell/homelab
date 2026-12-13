@@ -360,7 +360,7 @@ def registry_runs():
 
 def ledger_runs(lines, known_ids=()):
     """First-review verdicts from the event ledger (REVIEW_PASS/REVIEW_FAIL with data pr + full
-    sha; `pr-review-b` excluded) as run-shaped records, so Cezar-era reviews recorded only there
+    sha; `pr-review-b` excluded) as run-shaped records, so reviews of the old engine recorded only there
     count. A run id already in the registry is skipped (same run, one verdict)."""
     out = []
     for line in lines:

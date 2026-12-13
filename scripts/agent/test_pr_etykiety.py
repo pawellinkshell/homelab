@@ -154,7 +154,7 @@ class Plan(unittest.TestCase):
 
 
 class OrcaMarkerTest(unittest.TestCase):
-    """HOM-659: an Orca review comment counts like a Cezar one; a second review (-b) does not."""
+    """HOM-659: an Orca review comment counts like the old marker; a second review (-b) does not."""
 
     def test_orca_marker(self):
         sha = "c" * 40
