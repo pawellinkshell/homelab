@@ -4,9 +4,25 @@
 # HOM-74: also installs the Jev safety gate (root-owned) from origin/main, never from the working tree.
 # HOM-82: and the host-op checker /usr/local/lib/host-op/hostop.py the same way.
 # HOM-73: and the Jev triage step /usr/local/lib/jev-gate/triage.py.
+# HOM-1523: an interrupted fast-forward is finished; more than STALL_AFTER skips in a row fail the unit.
 set -eu
-REPO=/home/dev/homelab
-as_dev() { setpriv --reuid=dev --regid=dev --init-groups env HOME=/home/dev sh -c "cd $REPO && $1"; }  # no PAM: quiet journal
+# The CEZAR_REPO_SYNC_* variables exist for deploy/orca/test_repo_sync.py only.
+REPO=${CEZAR_REPO_SYNC_REPO:-/home/dev/homelab}
+STATE=${CEZAR_REPO_SYNC_STATE:-/var/lib/cezar-repo-sync}
+MCP=${CEZAR_REPO_SYNC_MCP:-/usr/local/sbin/cezar-mcp-przegladarka}
+STALL_AFTER=12  # 12 x 5 min = 1 h, then the unit is failed and the smoke check of CT 104 shows it
+if [ "$(id -u)" = 0 ]; then
+    as_dev() { setpriv --reuid=dev --regid=dev --init-groups env HOME=/home/dev sh -c "cd $REPO && $1"; }  # no PAM: quiet journal
+else
+    as_dev() { sh -c "cd $REPO && $1"; }  # tests: no setpriv without root
+fi
+skip() {  # <reason>: count the skip, fail the unit once the clone has stood still for an hour
+    n=$(( $(cat "$STATE/skips" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$STATE/skips"
+    echo "Skip: $1 ($n in a row)."
+    if [ "$n" -gt "$STALL_AFTER" ]; then echo "Stall: $n runs skipped in a row, clone not synced (HOM-1523)."; exit 1; fi
+    exit 0
+}
+mkdir -p "$STATE"
 
 as_dev 'git fetch -q origin main'
 
@@ -40,13 +56,25 @@ install_from_main .ai/cezar/host-op/hostop.py /usr/local/lib/host-op/hostop.py 6
 install_from_main scripts/jev/triage.py /usr/local/lib/jev-gate/triage.py 644
 
 # HOM-256: Cezar gets the agent browser MCP (idempotent, no-op without the bramka token).
-/usr/local/sbin/cezar-mcp-przegladarka || echo "przegladarka: registration failed."
+"$MCP" || echo "przegladarka: registration failed."
 
 branch=$(as_dev 'git symbolic-ref --short HEAD' 2>/dev/null || echo detached)
-if [ "$branch" != main ]; then echo "Skip: clone is on '$branch', not main."; exit 0; fi
-if [ -n "$(as_dev 'git status --porcelain --untracked-files=no')" ]; then
-    echo "Skip: clone has local changes:"; as_dev 'git status --short --untracked-files=no'; exit 0
+if [ "$branch" != main ]; then skip "clone is on '$branch', not main"; fi
+# HOM-1521: a ff that updated index and files but not HEAD (HEAD.lock held) leaves index = tree of a
+# commit between HEAD and origin/main. Only staged changes count; an unstaged one is someone's work.
+# A lock still held makes the reset fail, so the unit fails too.
+if ! as_dev 'git diff --cached --quiet' && as_dev 'git diff --quiet'; then
+    tree=$(as_dev 'git write-tree')
+    done_to=$(as_dev "git log --format='%H %T' HEAD..origin/main" | awk -v t="$tree" '$2 == t {print $1; exit}')
+    if [ -n "$done_to" ]; then
+        as_dev "git reset -q --soft $done_to"
+        echo "Interrupted fast-forward finished: HEAD moved to ${done_to%"${done_to#???????}"} (index was already there)."
+    fi
 fi
+if [ -n "$(as_dev 'git status --porcelain --untracked-files=no')" ]; then
+    as_dev 'git status --short --untracked-files=no'; skip "clone has local changes (listed above)"
+fi
+echo 0 > "$STATE/skips"
 
 old=$(as_dev 'git rev-parse HEAD')
 new=$(as_dev 'git rev-parse origin/main')

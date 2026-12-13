@@ -715,7 +715,9 @@ STACKS = {
     "orca": jednostki("104", ["cezar-repo-sync.timer", "cezar-npm-update.timer",
                                "homelab-tmp-clean.timer"])
     # HOM-848: the hourly /tmp cleanup of CT 104 fails when the inodes stay above its limit
-    + [("104 homelab-tmp-clean.service", jednostka("104", "homelab-tmp-clean.service", oneshot=True))]
+    + [("104 homelab-tmp-clean.service", jednostka("104", "homelab-tmp-clean.service", oneshot=True)),
+       # HOM-1523: the repo sync fails after an hour of skips (interrupted ff, local changes)
+       ("104 cezar-repo-sync.service", jednostka("104", "cezar-repo-sync.service", oneshot=True))]
              + [("rejestr Orca", rejestr_orca),  # HOM-659: orca-rejestr.service through Caddy
                 ("serwer Orca (orcad)", serwer_orca)],
     "unattended-upgrades": [c for ct in UU_CTS for c in jednostki(ct, ["unattended-upgrades.service"])],
