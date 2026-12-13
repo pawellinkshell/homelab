@@ -120,4 +120,8 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    if str(HERE) not in sys.path:
+        sys.path.insert(0, str(HERE))
+    import zdalnie
+    zdalnie.tylko_ct103("langfuse-dashboard")
     sys.exit(main())
