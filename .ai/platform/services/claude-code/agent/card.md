@@ -3,7 +3,7 @@ type: Module
 description: CT 103 `claude` (192.168.51.15): Claude Code Remote Control sessions, handoff, supervisor, usage timer; managed settings in deploy/claude-code.
 code_refs: [deploy/claude-code/**, .ai/platform/services/claude-code/agent/events.yaml, .ai/platform/services/claude-code/agent/invariants.yaml, .ai/platform/services/claude-code/agent/agent.yaml]
 docs: [deploy/claude-code/README.md, docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-13T19:30:00Z}
 stale_after: "2027-02-22"
 ---
 # CT 103 `claude` (agent host) (host agent card)
@@ -17,7 +17,7 @@ Narrow host agent (HOM-516). Rules: `invariants.yaml`; events: `events.yaml`; ag
 - Laptop gate (HOM-757): an `authorized_keys` line of user `claude` with `restrict`, `from="192.168.51.28"` and forced command `deploy/claude-code/laptop-brama` (run from `/home/claude/homelab`, so a stale checkout runs old scripts) lets the laptop start only the commands in `zdalne.json`; owner installs and removes it.
 - `/etc/claude-code/managed-settings.json` from `deploy/claude-code/managed-settings.json` (root 644, owner installs; class C); it wins over user and repo settings. `disableBypassPermissionsMode: disable` (HOM-716): bypass mode skips `ask` rules, so lane 3 would run without the owner's click; sessions use `--permission-mode auto`. The owner's laptop WSL installs the same file (HOM-714).
 - `/etc/claude-code/managed-settings.d/10-wspolne.json` from `deploy/claude-code/managed-settings.d/` (HOM-718, owner installs): settings shared with CT 104 and the laptop (effort, autocompact, output caps, skills and connectors off, `claudeMd` owner rules, HOM-735), see [token-economy](../../../../okf/token-economy.md).
-- `scripts/agent/stanowisko-check` (HOM-714, HOM-718; SessionStart hook with `--quiet`) compares CT 103, CT 104 or the laptop WSL with the repo (CT 104 needs only `claude`, `git`, `node` and the settings files, HOM-723); exit 0 = match, card [agent-hooks](../../../../okf/agent-hooks.md).
+- `scripts/agent/stanowisko-check` (HOM-714, HOM-718; SessionStart hook with `--quiet`) compares CT 103, CT 104, the laptop WSL or the native-Windows laptop (HOM-1035: shared drop-in in `C:\Program Files\ClaudeCode\` only) with the repo (CT 104 needs only `claude`, `git`, `node` and the settings files, HOM-723); exit 0 = match, card [agent-hooks](../../../../okf/agent-hooks.md).
 - `claude-usage.timer` every 5 min → `/var/lib/claude-usage/usage.json`, served on :8770 for Homepage (stack `deploy/claude-usage`, `ssh pve-op deploy claude-usage`).
 - Account `claude` has no sudo; pve-op ops for CT 103: snapshot, apt-upgrade.
 

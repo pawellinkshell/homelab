@@ -53,6 +53,36 @@ sudo install -D -m 644 -o root -g root deploy/claude-code/managed-settings.d/10-
 
 Sprawdzenie: `python3 scripts/agent/stanowisko-check` nie pokazuje wierszy `DIFF /etc/claude-code/…`. W nowej sesji `claude -p` polecenia `ssh -o BatchMode=yes pve-op help` i `bw --version` są odrzucone przez reguły `deny`. Bramka Jev działa tylko w CT 104 ([„Ustawienia wspólne”](#ustawienia-wspólne-hom-718): „Celowo różne zostają”).
 
+### Laptop (natywny Windows, HOM-1035)
+
+Sesje Orca na laptopie uruchamiają Claude Code natywnie w Windows, nie w WSL ([HOM-1035](https://linear.app/pawel-linkshell-homelab/issue/HOM-1035)). Taki Claude Code czyta ustawienia zarządzane tylko z `C:\Program Files\ClaudeCode\` (stara ścieżka `C:\ProgramData\ClaudeCode\` jest ignorowana; [dokumentacja](https://code.claude.com/docs/en/managed-settings)). Pliki z `/etc/claude-code/` w WSL go nie dotyczą, a Claude Code w WSL nie czyta ścieżki Windows (chyba że ustawiono `wslInheritsWindowsSettings`, tu nieużywane). Instalacja w WSL (wyżej) zostaje dla sesji w WSL.
+
+| | WSL | natywny Windows |
+|---|---|---|
+| Plik wspólny | `/etc/claude-code/managed-settings.d/10-wspolne.json` | `C:\Program Files\ClaudeCode\managed-settings.d\10-wspolne.json` |
+| Plik bazowy (`managed-settings.json`) | jest | brak; jego `disableBypassPermissionsMode` wyłączyłby tryb bypass, w którym działają sesje Orca na laptopie |
+| Kto instaluje | właściciel, `sudo` | właściciel, PowerShell jako administrator |
+| Rola w `stanowisko-check` | `wsl` | `windows` |
+
+Instaluje właściciel po każdej zmianie pliku wspólnego na `main`. W PowerShell uruchomionym jako administrator, w klonie repo na laptopie (gałąź może być dowolna):
+
+```powershell
+cd C:\Users\pawel\workspace\homelab; git fetch origin
+cmd /c "git show origin/main:deploy/claude-code/managed-settings.d/10-wspolne.json > %TEMP%\10-wspolne.json"
+python3 -m json.tool $env:TEMP\10-wspolne.json > $null
+New-Item -ItemType Directory -Force "C:\Program Files\ClaudeCode\managed-settings.d" > $null
+Copy-Item $env:TEMP\10-wspolne.json "C:\Program Files\ClaudeCode\managed-settings.d\10-wspolne.json" -Force; Remove-Item $env:TEMP\10-wspolne.json
+```
+
+Plik bierze się z `origin/main` bajt w bajt, przez `cmd` (przekierowanie w PowerShell 5.1 zapisuje UTF-16), a nie z kopii roboczej, w której `core.autocrlf` zmienia końce linii; inaczej suma sha256 nie zgodzi się z `main`.
+
+Sprawdzenie:
+
+1. `python3 scripts/agent/stanowisko-check` pokazuje `stanowisko windows: OK`; brak albo stara wersja pliku to wiersz `DIFF C:\Program Files\ClaudeCode\managed-settings.d\10-wspolne.json`.
+2. W nowej sesji `/status`: wiersz `Setting sources` zawiera `Enterprise managed settings (drop-ins)`.
+
+Projektowy `statusLine` (`~/.local/bin/node` z claude-hud, [aktualizacje](../../docs/aktualizacje.md#nodejs-pyright-claude-hud-i-okf-w-ct-103-hom-374-hom-452)) na laptopie z natywnym Windows nie działa i nic się tam nie instaluje (decyzja właściciela 2026-12-13, HOM-1035): pasek stanu jest pusty.
+
 ## Ustawienia wspólne (HOM-718)
 
 Plik [`managed-settings.d/10-wspolne.json`](managed-settings.d/10-wspolne.json) to te same ustawienia globalne Claude Code na trzech instancjach, we wszystkich projektach. Claude Code dokłada go do pliku bazowego `managed-settings.json`. Jak plik bazowy, wygrywa z ustawieniami użytkownika i projektu.
@@ -98,6 +128,7 @@ Celowo różne zostają: reguły uprawnień (plik bazowy CT 103 i laptopa), bram
 | CT 104 | `cezar-repo-sync` z `origin/main`, do 5 minut po merge'u. Nowy `cezar-repo-sync` instaluje raz `ssh pve-op deploy orca` |
 | CT 103 | właściciel, jako root na `pve` (polecenia niżej) |
 | Laptop (WSL) | właściciel, w klonie repo na `main`: `sudo install -D -m 644 deploy/claude-code/managed-settings.d/10-wspolne.json /etc/claude-code/managed-settings.d/10-wspolne.json` |
+| Laptop (natywny Windows) | właściciel, PowerShell jako administrator, do `C:\Program Files\ClaudeCode\managed-settings.d\10-wspolne.json` ([polecenia](#laptop-natywny-windows-hom-1035)) |
 
 CT 103, na `pve`:
 
@@ -130,14 +161,16 @@ Nowe ustawienia obowiązują w sesjach uruchomionych po zmianie.
 
 ### Cofnięcie
 
-Zmień zawartość pliku na `main` albo ustaw `{}` (CT 104 zainstaluje go sama; CT 103 i laptop: ponowna instalacja). Samo usunięcie pliku z `main` zostawia kopię w CT 104, więc usuwa ją właściciel. CT 103 i laptop: `rm /etc/claude-code/managed-settings.d/10-wspolne.json`. Potem `stanowisko-check` i nowa sesja.
+Zmień zawartość pliku na `main` albo ustaw `{}` (CT 104 zainstaluje go sama; CT 103 i laptop: ponowna instalacja). Samo usunięcie pliku z `main` zostawia kopię w CT 104, więc usuwa ją właściciel. CT 103 i laptop: `rm /etc/claude-code/managed-settings.d/10-wspolne.json`; natywny Windows: `Remove-Item "C:\Program Files\ClaudeCode\managed-settings.d\10-wspolne.json"` (PowerShell jako administrator). Potem `stanowisko-check` i nowa sesja.
 
 ## Kontrola rozjazdu: `stanowisko-check`
 
-`scripts/agent/stanowisko-check` działa na wszystkich trzech instancjach (rola wykrywana sama: `ct103`, `ct104`, `wsl`). Sieci używa tylko na laptopie, do sprawdzenia połączenia z CT 103. Porównuje z lokalnym `origin/main`:
+`scripts/agent/stanowisko-check` działa na wszystkich instancjach (rola wykrywana sama: `ct103`, `ct104`, `wsl`, `windows`). Sieci używa tylko na laptopie, do sprawdzenia połączenia z CT 103. Porównuje z lokalnym `origin/main`:
 
 - wszędzie: sha256 pliku bazowego danej roli i pliku wspólnego (obcy `*.json` w `managed-settings.d/` to też różnica), narzędzia `claude`, `git` i `node`; szuka ich też w `~/.local/bin` i `~/.npm-global/bin`, i wypisuje znalezione wersje;
 - CT 103 i laptop: dodatkowo pozostałe narzędzia (w tym `okf` i `pyright`), przypięte wersje `okf` i `node`, serwer MCP `okf`, wtyczki z `enabledPlugins` w [`.claude/settings.json`](../../.claude/settings.json), aliasy i klucze SSH, `~/.local/bin/gh` w wersji przypiętej w [`node-update`](../../scripts/agent/node-update); laptop także reguły Codexa oraz alias `ct103` i odpowiedź bramki w CT 103 (`zdalnie.py ping`).
+
+Rola `windows` (laptop z natywnym Windows, [HOM-1035](https://linear.app/pawel-linkshell-homelab/issue/HOM-1035)) sprawdza tylko narzędzia `claude`, `git` i `python3` (wymagany przez hooki repo) oraz plik wspólny w `C:\Program Files\ClaudeCode\managed-settings.d\` (obcy `*.json` tam to też różnica); pliku bazowego, SSH, wtyczek ani Codexa nie sprawdza.
 
 CT 104 nie wymaga `okf`, `pyright` ani wtyczek ([HOM-723](https://linear.app/pawel-linkshell-homelab/issue/HOM-723)): nie ma ich tam co aktualizować, a Cezar działa bez nich.
 
