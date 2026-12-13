@@ -290,6 +290,12 @@ class Build(unittest.TestCase):
         self.assertEqual(tasks["HOM-6"]["usd"], 0.5)  # issue from the PR of its run
         self.assertEqual(tasks["HOM-6"]["type"], "agenci")
 
+    def test_tag_of_a_run_beats_its_pr_mapping(self):
+        # HOM-1538 A1: a PR closing two issues must not move a run's cost away from its tag.
+        self.observations.append(obs("b2", env="orca", trace=tc.trace_id("b1"), tags=["HOM-5"], usd=4.0))
+        tasks = {t["issue"]: t for t in self.build()["tasks"]}
+        self.assertEqual((tasks["HOM-5"]["usd"], tasks["HOM-6"]["usd"]), (29.5, 0.0))
+
     def test_window_sums_tasks_other_issues_and_unattributed(self):
         # HOM-1538 A4
         w = self.build()["window"]
