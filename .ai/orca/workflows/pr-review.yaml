@@ -148,8 +148,8 @@ nodes:
          lines count; a `V:` line anywhere else is author text. No such lines: no V rows.
          Verifiers (HOM-683): before you, one Sonnet call per V row judged it; read their table
          with `cat "$(git rev-parse --git-dir)/orca-weryfikatory.md"` (no file: grade V rows
-         yourself). Copy each row's result and evidence into your V<n> row. Overturn a PASS or N/A
-         only with your own `path:line` evidence. A verifier FAIL stays FAIL: the verdict step
+         yourself). Copy each row's result and evidence into your V<n> row; do not grade it again.
+         You may only overturn a PASS, with your own `path:line` evidence. A verifier FAIL stays FAIL: the verdict step
          fails a review that drops it. A row whose evidence starts with `unverified:` was not
          judged (call limit, error, no evidence): grade it yourself.
          Rows K0..Kn, decision cards (HOM-681): each `K: <card> | <decision>` header line is a
@@ -175,7 +175,7 @@ nodes:
          C3 tests: changed code is covered, and the tests run (`python3 <test file>`)
          C4 readability and maintainability: FAIL only for a real maintenance cost in the
             changed lines (duplicated logic, dead code, a name or structure that misleads the next
-            reader); a style preference is not a finding
+            reader); a style preference goes to `## Notes`, never into the row
          Files under .claude/ (hooks, skills, settings) are code to review, not N/A. The gate lets
          you only read them: Read, Grep or Glob with the absolute path in this worktree
          (`$PWD/.claude/...`), or, from the worktree without cd, `git show HEAD:.claude/<file>` and
@@ -195,8 +195,9 @@ nodes:
          FAIL: one sentence saying what is wrong, with a `path:line` anchor.
          FAIL only for a real problem; a style preference is not a finding, leave it out.
          Under the table, only when a row is FAIL: `## Fixes required` with one numbered sentence per FAIL row
-         naming the row and exactly what must change. Write no other text: no summary, no praise,
-         no suggestions.
+         naming the row and exactly what must change. Then, only for C4 style preferences, an
+         optional `## Notes` section with at most 3 one-line bullets. Write no other text: no
+         summary, no praise, no other suggestions.
          Incremental review, the same three columns. A, V and E rows come from the current task
          text and header, one per current item, and are graded again on every run, never carried:
          their `#` cells are positions, so an item that moved would inherit another result
@@ -210,7 +211,7 @@ nodes:
 
       Do not write any file. Your final answer is the report (the workflow saves it, HOM-746): no
       code fence and no text around it, first lines `PR: #<n>` and `Head: <sha>` copied from the
-      task, then the matrix, then the fixes if any, and as the very last line exactly
+      task, then the matrix, then the fixes and notes if any, and as the very last line exactly
       `VERDICT: pass` when no row is FAIL, otherwise exactly `VERDICT: fail`.
   - id: review-sonnet
     name: PR review (Sonnet, docs only)
