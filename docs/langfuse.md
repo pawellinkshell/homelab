@@ -42,9 +42,34 @@ Dotyczy przebiegów Cezara i Orca ([HOM-1005](https://linear.app/pawel-linkshell
 ([HOM-1007](https://linear.app/pawel-linkshell-homelab/issue/HOM-1007))
 
 - **Model ma jedną nazwę:** pełny identyfikator, jak w sesjach Claude Code. Krótkie nazwy z przebiegów Orca, Cezara i usług (`opus`, `sonnet`, `haiku`, `anthropic/…`) są zamieniane przy imporcie, np. `opus` na `claude-opus-5-5`.
-- **Źródło** (`ct103`, `laptop`, `wsl`, `cezar`, `orca`, `ct101`, `ct104`) jest na każdej obserwacji jako użytkownik (**Users**) i jako środowisko (**Environment**). Oceny `verdict` tych pól nie mają.
+- **Źródło** (`ct103`, `laptop`, `wsl`, `cezar`, `orca`, `ct101`, `ct104`, `lenovo-pve-bramka`) jest na każdej obserwacji jako użytkownik (**Users**) i jako środowisko (**Environment**). Oceny `verdict` tych pól nie mają.
 - **Codex ma „koszt: nieznany”:** Codex nie zapisuje kosztu w pieniądzach. Sesje z laptopa mają `koszt: nieznany`, model i tokeny; kwotę przy odpowiedzi dolicza sam Langfuse po cenniku API, jeśli zna model. To szacunek, nie wydatek. Krok Codexa w przebiegu Orca bez kosztu trafia do Langfuse bez kosztu i tokenów, z metadanymi `koszt: nieznany`. To nie znaczy, że był darmowy.
 - Dane wysłane przed wdrożeniem HOM-1007 zostają ze starymi nazwami, kosztem 0 i w środowisku `default`.
+
+### Źródła: maszyna i rodzaj danych
+
+([HOM-1535](https://linear.app/pawel-linkshell-homelab/issue/HOM-1535)) Użytkownik (**Users**) i środowisko (**Environment**) mają tę samą wartość.
+
+| Użytkownik / środowisko | Maszyna | Rodzaj danych |
+|---|---|---|
+| `ct103` | CT 103 (Lenovo) | sesje Claude Code agentów CT 103 |
+| `ct104` | CT 104 (Lenovo) | sesje Claude Code w CT 104, w tym kroki agentów Orca, i decyzje bramki Jev |
+| `orca` | CT 104 (Lenovo) | przebiegi Orca: kroki, model, tokeny, koszt kroku |
+| `cezar` | CT 104 (Lenovo) | dawne przebiegi Cezara (do HOM-1325) |
+| `ct101` | CT 101 (Lenovo) | wywołania `claude -p` w usługach (Paperless, poczta, pytania) |
+| `laptop` | laptop Windows | sesje Claude Code i Codex z laptopa |
+| `wsl` | laptop, WSL Debian | sesje Claude Code z WSL |
+| `lenovo-pve-bramka` | host Proxmox Lenovo (`pve`) | decyzje bramki `claude-gate`, bez poleceń i bez kosztu; do HOM-1535 środowisko `pve` |
+
+ASUS niczego nie wysyła do Langfuse.
+
+### Koszt: dwa razy ten sam krok Orca
+
+Krok agenta Orca to zwykła sesja Claude Code w CT 104. Jego koszt jest więc zarówno w środowisku `orca` (koszt kroku z rejestru Orca), jak i w `ct104` (ta sama sesja z transkrypcji). **Suma wszystkich środowisk liczy ten koszt dwa razy.** Całkowity koszt agentów to suma bez `orca`. Środowisko `orca` służy do oglądania kosztu przebiegów i workflow, nie do sumowania.
+
+### Koszt wg typu tokenów
+
+Każda odpowiedź modelu ma koszt osobno dla `input`, `output`, `cache_read_input_tokens` i `cache_creation_input_tokens` (u doradcy z przedrostkiem `advisor_`) oraz `total`, liczony po cenniku `task-cost`. Kroki Orca zapisują tylko łączny koszt: wejście, wyjście i odczyt cache są liczone po cenniku, a reszta kwoty to zapis do cache. Widok kosztu wg typu na dashboardzie dodaje [HOM-1537](https://linear.app/pawel-linkshell-homelab/issue/HOM-1537).
 
 ## Skąd są dane
 
@@ -58,7 +83,7 @@ Dotyczy przebiegów Cezara i Orca ([HOM-1005](https://linear.app/pawel-linkshell
 - **Usługi `claude -p` w CT 101** (Paperless, poczta, pytania): ten sam skrypt czyta przez `ssh docker` dzienniki kosztów `claude-koszty.jsonl` usług. Każde wywołanie to jeden ślad z modelem, liczbą tokenów i kosztem. Dziennik nie zapisuje pytania ani odpowiedzi, więc ślad ich nie ma; dodanie treści wymagałoby zmiany trzech usług.
 - **Sesje Claude Code z CT 104** ([HOM-1433](https://linear.app/pawel-linkshell-homelab/issue/HOM-1433)): `langfuse-zrodla ct104` co 10 min łączy się z CT 103 przez ssh do CT 104 osobnym kluczem tylko do odczytu. W CT 104 ten klucz może uruchomić wyłącznie kopię czytnika `/usr/local/lib/langfuse-czytnik/langfuse-czytnik` (właściciel root, agenci nie mogą jej zmienić), która oddaje nowe pełne linie transkrypcji `~/.claude/projects/**/*.jsonl` (i dziennik decyzji bramki Jev) i nic więcej. Na raz najwyżej 32 MiB, więc import starszej historii rozkłada się na kolejne uruchomienia. Ślady wyglądają jak sesje CT 103, ze środowiskiem i tagiem `ct104`. Kroki agentów Orca też są sesjami Claude Code w CT 104, więc ich koszt widać dwa razy: w środowisku `orca` i w `ct104`. Nie sumuj kosztu tych dwóch środowisk. Kopię czytnika instaluje właściciel z commita na `main` (`install -o root -g root -m 0755` ze `scripts/agent/langfuse-czytnik`) i instaluje ją ponownie po każdej zmianie tego pliku; dopóki tego nie zrobi, CT 104 odpowiada starą wersją.
 - **Decyzje bramki Jev z CT 104** ([HOM-1492](https://linear.app/pawel-linkshell-homelab/issue/HOM-1492)): `langfuse-zrodla jev` tym samym czytnikiem pobiera dziennik decyzji bramki Jev. Każda decyzja to krok `bramka` w śladzie sesji CT 104, której dotyczy: narzędzie, decyzja, warstwa, powód i czas. Odmowa ma poziom WARNING. Ocena ryzyka Jev trafia jako ocena `jev_risk` (liczba) przy kroku. Samo polecenie (`input`) i katalog roboczy nie są wysyłane, bo mogą zawierać sekrety. Klucz ten sam co dla sesji CT 104.
-- **Decyzje bramki `claude-gate` z `pve`** ([HOM-1434](https://linear.app/pawel-linkshell-homelab/issue/HOM-1434)): `langfuse-zrodla pve_gate` co 10 min woła z CT 103 `ssh pve-op gate-decisions --since <czas>`. Ta operacja tylko czyta `/var/lib/claude-gate/decisions.jsonl` (i `.1`) i oddaje wiersze bez polecenia: czas, host, pas, tryb, decyzja, warstwa, ryzyko, powód, zadanie, snapshot, czas oceny i skrót wiersza. Log nie ma sesji, więc decyzje dnia trafiają do jednego śladu `pve-gate:<data>` w środowisku `pve`. Każda decyzja to krok `bramka`, zatrzymanie ma poziom WARNING, ryzyko Jev to ocena `pve_gate_risk`. W oknie backupu (01:55–04:47) `pve-op` odmawia i przebieg czeka na następny. Klucz: własny klucz CT 103 (`langfuse-ct103`).
+- **Decyzje bramki `claude-gate` z `pve`** ([HOM-1434](https://linear.app/pawel-linkshell-homelab/issue/HOM-1434)): `langfuse-zrodla pve_gate` co 10 min woła z CT 103 `ssh pve-op gate-decisions --since <czas>`. Ta operacja tylko czyta `/var/lib/claude-gate/decisions.jsonl` (i `.1`) i oddaje wiersze bez polecenia: czas, host, pas, tryb, decyzja, warstwa, ryzyko, powód, zadanie, snapshot, czas oceny i skrót wiersza. Log nie ma sesji, więc decyzje dnia trafiają do jednego śladu `pve-gate:<data>` w środowisku `lenovo-pve-bramka` (do HOM-1535: `pve`). Każda decyzja to krok `bramka`, zatrzymanie ma poziom WARNING, ryzyko Jev to ocena `pve_gate_risk`. W oknie backupu (01:55–04:47) `pve-op` odmawia i przebieg czeka na następny. Klucz: własny klucz CT 103 (`langfuse-ct103`).
 - CT 104 i CT 101 niczego nie wysyłają: wszystko zbiera CT 103, więc zapora CT 104 nie potrzebuje reguły do Langfuse. Zapora CT 103 przepuszcza ssh do CT 104 (`192.168.51.16:22`).
 - **Sesje Codex na laptopie** ([HOM-1435](https://linear.app/pawel-linkshell-homelab/issue/HOM-1435)): `scripts/agent/langfuse-import --codex` (parser `langfuse_codex.py`) działa w tym samym zadaniu `homelab-langfuse`, po imporcie sesji Claude. Czyta tylko pliki sesji `~/.codex/sessions` (nigdy plików logowania). Ślady mają usługę `laptop-codex`, środowisko `laptop` i tagi `laptop`, `codex`, `HOM-xx`, a w środku polecenia, odpowiedzi z modelem i tokenami oraz wywołania narzędzi. Importer nie wysyła kosztu, ślad ma `koszt: nieznany` (o kwocie w Langfuse: punkt wyżej). Rozmowy Claude zaimportowane do Codex Desktop są pomijane, bo są już w Langfuse. Sesje zarchiwizowane w Codex (`.jsonl.zst`) nie są czytane.
 - **Czego nie ma w Langfuse:** sesji Codex z WSL i z CT 104 (w CT 104 katalog Codex to login właściciela, więc potrzebna jest jego decyzja). Źródło bez pliku klucza jest pomijane po cichu: przez to przebiegi Cezara i usługi CT 101 nie trafiały do Langfuse od 24 listopada do 4 grudnia 2026.
