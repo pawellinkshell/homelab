@@ -240,6 +240,18 @@ class PrawdziwyKsztalt(unittest.TestCase):
         self.assertEqual(wpis["ha"]["intencja"], "HassLightSet")
 
 
+class PrzekazOdmowa(unittest.TestCase):
+    def test_odmowa_przekazania_idzie_do_zadania(self):
+        # HOM-1540: a refused handoff (6 = another session is live) crashed on skomentuj()'s missing key.
+        def run(cmd, **kw):
+            return przejecia.subprocess.CompletedProcess(cmd, 6 if "--model" in cmd else 0, "", "")
+        with mock.patch.object(przejecia, "run", side_effect=run) as r:
+            self.assertEqual(przejecia.przekaz("HOM-999", "https://x/pull/1", False), 6)
+        cmd = r.call_args[0][0]
+        self.assertEqual(cmd[1:3], ["comment", "HOM-999"])
+        self.assertEqual(cmd[-2:], ["--key", "przejecia:HOM-999:przekazanie"])
+
+
 class OpMode(unittest.TestCase):
     """HOM-625: PRZEJECIA_SSH_HOST=docker-op reads the log with `czytaj <path>`; empty = ''."""
 
