@@ -240,6 +240,67 @@ class PrawdziwyKsztalt(unittest.TestCase):
         self.assertEqual(wpis["ha"]["intencja"], "HassLightSet")
 
 
+class FormaPr(unittest.TestCase):
+    def test_commit_i_opis_pr_przechodza_check_forma(self):
+        # HOM-1542: PR #1284 opened by the script failed check_forma on body and commit subject.
+        sys.path.insert(0, os.path.join(przejecia.REPO, "scripts", "checks"))
+        import check_forma
+        dop = [("włącz lampę", 2, {"przyklad": {"intencja": "HassTurnOn"}, "ha": {}})]
+        pliki = [".ai/modules/glos/kod/slownik/pl.yaml", ".ai/modules/glos/kod/zdania/pl/homelab.yaml",
+                 ".ai/modules/glos/kod/ha-zdania/pl/homelab.yaml"]
+        temat, tresc = check_forma.clean_message(przejecia.wiadomosc_commitu("HOM-999", dop, "2026-W50", pliki))
+        self.assertEqual(check_forma.commit_findings(temat, tresc), [])
+        files = [{"filename": p, "status": "modified"} for p in pliki]
+        for n_reszta, ha_zmiana in ((0, False), (2, True)):
+            opis = przejecia.opis_pr("HOM-999", dop, ha_zmiana, n_reszta)
+            zadanie = przejecia.opis_zadania("2026-W50", len(dop), n_reszta)
+            tytul = "Głos: słownik z dziennika przejęć, tydzień 2026-W50 (HOM-999)"
+            self.assertEqual(check_forma.pr_findings(tytul, opis, files, zadanie), [])
+
+
+class PrzekazOdmowa(unittest.TestCase):
+    def test_odmowa_przekazania_idzie_do_zadania(self):
+        # HOM-1540: a refused handoff (6 = another session is live) crashed on skomentuj()'s missing key.
+        def run(cmd, **kw):
+            return przejecia.subprocess.CompletedProcess(cmd, 6 if "--model" in cmd else 0, "", "")
+        with mock.patch.object(przejecia, "run", side_effect=run) as r:
+            self.assertEqual(przejecia.przekaz("HOM-999", "https://x/pull/1", False), 6)
+        cmd = r.call_args[0][0]
+        self.assertEqual(cmd[1:3], ["comment", "HOM-999"])
+        self.assertEqual(cmd[-2:], ["--key", "przejecia:HOM-999:przekazanie"])
+
+
+class DeployDocs(unittest.TestCase):
+    def test_commit_zmienia_readme(self):
+        # HOM-1548: a commit with dictionary files only fails run_checks deploy-docs.
+        ostatnie = "Ostatnie uzupełnienie słownika z dziennika przejęć:"
+        with open(os.path.join(HERE, "README.md"), encoding="utf-8") as f:
+            self.assertEqual(f.read().count(ostatnie), 1)
+        dop = [("włącz lampę", 2, {"przyklad": {"intencja": "HassTurnOn"}, "ha": {}})]
+        for przed in ("# Głos\n", f"# Głos\n\n{ostatnie} tydzień 2026-W50, 2 zdania.\n\nRęcznie.\n"):
+            with tempfile.TemporaryDirectory() as tmp:
+                readme, slownik = os.path.join(tmp, "README.md"), os.path.join(tmp, "pl.yaml")
+                for sciezka, tresc in ((readme, przed), (slownik, "x\n")):
+                    with open(sciezka, "w", encoding="utf-8") as f:
+                        f.write(tresc)
+                w_commicie = []
+
+                def run(cmd, **kw):
+                    if "add" in cmd:
+                        with open(readme, encoding="utf-8") as f:
+                            w_commicie.append(f.read())
+                    return przejecia.subprocess.CompletedProcess(cmd, 0, "https://x/pull/1\n", "")
+                with mock.patch.multiple(przejecia, HERE=tmp, SLOWNIK=slownik, run=run,
+                                         wstaw_blok=lambda t, b: t, blok_kategorii=lambda k: "",
+                                         kategoria=lambda s: {}, wiadomosc_commitu=lambda *a: "m"):
+                    przejecia.otworz_pr("HOM-999", {}, dop, "2026-W51")
+                po = w_commicie[0]
+                self.assertEqual(po.count(ostatnie), 1)
+                self.assertIn("tydzień 2026-W51, zdań: 1 ([HOM-999](", po)
+                self.assertIn("# Głos\n", po)
+                self.assertEqual("Ręcznie." in przed, "Ręcznie." in po)
+
+
 class OpMode(unittest.TestCase):
     """HOM-625: PRZEJECIA_SSH_HOST=docker-op reads the log with `czytaj <path>`; empty = ''."""
 

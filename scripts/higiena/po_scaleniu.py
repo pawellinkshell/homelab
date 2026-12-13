@@ -64,7 +64,7 @@ RENOVATE_LOGINS = {"app/renovate", "renovate[bot]"}   # gh pr list shows the App
 # Findings about PRs merged before the audit started are backlog: counted in the weekly summary,
 # never one issue each (186 of them on 2026-12-01; Linear's issue limit).
 START = os.environ.get("AUDYT_OD", "2026-12-01T00:00:00Z")
-# same marker as scripts/agent/pr-etykiety (HOM-659): Cezar and Orca, never the -b second review
+# same marker as scripts/agent/pr-etykiety (HOM-659): the old and the Orca marker, never the -b second review
 MARKER = re.compile(r"<!-- (cezar|orca)-pr-review run=(\S+) sha=([0-9a-f]+) verdict=(\w+) -->")
 PR_FIELDS = "number,title,url,author,headRefName,headRefOid,mergedAt,labels,comments"
 KIND_TITLE = {
@@ -360,7 +360,7 @@ def registry_runs():
 
 def ledger_runs(lines, known_ids=()):
     """First-review verdicts from the event ledger (REVIEW_PASS/REVIEW_FAIL with data pr + full
-    sha; `pr-review-b` excluded) as run-shaped records, so Cezar-era reviews recorded only there
+    sha; `pr-review-b` excluded) as run-shaped records, so reviews of the old engine recorded only there
     count. A run id already in the registry is skipped (same run, one verdict)."""
     out = []
     for line in lines:

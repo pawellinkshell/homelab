@@ -37,6 +37,40 @@ Dotyczy przebiegów Cezara i Orca ([HOM-1005](https://linear.app/pawel-linkshell
 - Z API: `GET /api/public/v3/scores?name=verdict` albo metryki z widokiem `scores-categorical`.
 - Ślady wysłane przed wdrożeniem HOM-1005 mają stare poziomy i nie mają ocen.
 
+## Oceny zadań i dashboard „Agenci — homelab”
+
+([HOM-1537](https://linear.app/pawel-linkshell-homelab/issue/HOM-1537))
+
+**Oceny** liczy kod (`scripts/agent/langfuse-oceny`, bez modelu językowego), tym samym zadaniem co import, co 10 minut. Jedno zadanie HOM to jeden ślad `HOM-xx` w środowisku `zadania`, bez tokenów i kosztu. Obejmują zadania, których pierwszy PR ma najwyżej 30 dni.
+
+| Ocena | Co znaczy |
+| --- | --- |
+| `pr_scalony` | któryś PR zadania jest scalony |
+| `rundy_recenzji` | liczba różnych commitów (head) z `VERDICT: fail` w przeglądach Orca (`pr-review`, `pr-review-b`), zsumowana po wszystkich PR zadania |
+| `ci_pierwsze_zielone` | pierwsze zakończone „Sprawdzenia PR” pierwszego PR przeszły za pierwszą próbą |
+| `koszt_zadania_usd` | `usd` zadania z `tasks.json` skryptu `task-cost` (szacunek po cenniku API) |
+
+- PR należy do jednego zadania: gdy ma kilka `Closes`, decyduje nazwa gałęzi (`hom-NNNN`), inaczej pierwszy `Closes`.
+- Brak danych to brak oceny, nie zero: na przykład zadanie bez przeglądu w rejestrze Orca nie ma `rundy_recenzji`, a zadanie spoza `tasks.json` nie ma kosztu.
+- `rundy_recenzji` to nie to samo co `review_rounds` w `tasks.json`: tam liczone są wszystkie przebiegi `pr-review`, tu tylko commity z FAIL (tak jak rundy merge-guard).
+- Ponowne wysłanie nadpisuje ocenę (stały identyfikator i data pierwszego PR). Stan: `~/.local/state/homelab/langfuse-oceny.json`.
+- Podgląd bez wysyłania: `scripts/agent/langfuse-oceny --proba` w CT 103. Z API: `GET /api/public/v3/scores?name=rundy_recenzji`.
+
+**Dashboard „Agenci — homelab”** jest opisany w `scripts/agent/langfuse-dashboard.json`: koszt w czasie i wg modelu, narzędzia (liczba, w czasie, czas p95), werdykty przeglądów, oceny zadań i najdroższe ślady. Sumy kosztu pomijają środowisko `orca`, bo te same tokeny przychodzą też z `ct104`.
+
+- Po zmianie definicji, w CT 103: `scripts/agent/langfuse-dashboard`. Aktualizuje widgety po nazwie, nie usuwa kafli dodanych ręcznie.
+- Kontrola, że żaden widget nie jest pusty przez ostatnie 30 dni: `scripts/agent/langfuse-dashboard --sprawdz`.
+- API dashboardów Langfuse ma status „unstable”: po aktualizacji Langfuse może wymagać poprawki skryptu.
+
+**Widgety gotowych dashboardów Langfuse, których nie da się wypełnić:**
+
+| Widget | Dlaczego jest pusty albo mylący |
+| --- | --- |
+| Total Tool Calls, Top 20 Called Tools, narzędzia w czasie | Liczą wywołania zapisane w wyjściu odpowiedzi modelu. My wysyłamy każde narzędzie jako osobną obserwację `tool`, więc miara `toolCalls` jest pusta. Zastępują je widgety „Narzędzia” z naszego dashboardu. |
+| Time To First Token, Avg Output Tokens/s | Zapisy sesji Claude Code nie mają czasu pierwszego tokenu (`completionStartTime`), a początek i koniec odpowiedzi często są tą samą chwilą. |
+| Max Latency by User Id | Mierzy długość całego śladu, czyli całej sesji, a nie czas odpowiedzi. |
+| Evaluators | Ocena przez model (LLM-as-a-judge) wymaga płatnego klucza API. Poza zakresem. |
+
 ## Nazwy modeli i źródła
 
 ([HOM-1007](https://linear.app/pawel-linkshell-homelab/issue/HOM-1007))

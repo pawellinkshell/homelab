@@ -25,7 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "data")
 RES = os.path.join(HERE, "results")
 
-# Triage questions live in triage.py (the Cezar step uses the same ones, HOM-73).
+# Triage questions live in triage.py (HOM-73).
 from triage import WORKFLOWS, WF_Q, OWNER_Q  # noqa: E402
 import triage  # noqa: E402
 

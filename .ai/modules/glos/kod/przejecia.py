@@ -389,16 +389,33 @@ def komentarz(dopisane, reszta, pr_url, n_pojedyncze):
     return "\n".join(w) + "\n"
 
 
-def opis_pr(issue, dopisane, ha_zmiana):
+def opis_pr(issue, dopisane, ha_zmiana, n_reszta=0):
+    """PR body in the check_forma shape (HOM-1542); A<n> follow the criteria of opis_zadania()."""
     w = ["Cotygodniowe uzupełnienie słownika głosowego z dziennika przejęć (HOM-378): polecenia, których Assist "
          "nie znał, powtórzone co najmniej 2 razy w tygodniu i pasujące do istniejącej intencji.", "",
-         "Zmiany: kategoria `przejecia` w `.ai/modules/glos/kod/slownik/pl.yaml`, pliki z `generuj.py`.", ""]
+         "## Zmiany",
+         "- Kategoria `przejecia` w `.ai/modules/glos/kod/slownik/pl.yaml`, pliki z `generuj.py`."]
     for tekst, licz, wpis in dopisane:
         w.append(f"- „{tekst}” ×{licz} → `{wpis['przyklad']['intencja']}`")
-    w += ["", "Po scaleniu: `app-deploy glos`"
-          + (" i wgranie `ha-zdania/` do HA (krok właściciela, HOM-375)." if ha_zmiana else "."),
-          "", f"Closes {issue}"]
+    w += ["", "## Weryfikacja",
+          "- A1: `python3 .ai/modules/glos/kod/test_slownik.py` zielony przed commitem; CI, przegląd i `automerge` na PR.",
+          "- A2: N/A: `app-deploy glos` i pliki HA dopiero po scaleniu."]
+    if n_reszta:
+        w.append("- A3: N/A: lista poleceń spoza słownika jest w komentarzu zadania, do przejrzenia.")
+    w += ["", "Wdrożenie: `ssh pve-op app-deploy glos`; Sprawdzenie: smoke stosu `glos`"
+          + (", potem wgranie `ha-zdania/` do HA (krok właściciela, HOM-375)" if ha_zmiana else "")
+          + "; Wycofanie: revert tego PR",
+          "Klasa: B", "", f"Closes {issue}"]
     return "\n".join(w) + "\n"
+
+
+def dopisz_readme(tekst, issue, tyg, n):
+    """The dictionary files are no docs: without a changed .md run_checks fails deploy-docs (HOM-1548)."""
+    poczatek = "Ostatnie uzupełnienie słownika z dziennika przejęć:"
+    linia = (f"{poczatek} tydzień {tyg}, zdań: {n} "
+             f"([{issue}](https://linear.app/pawel-linkshell-homelab/issue/{issue})).")
+    nowy, ile = re.subn(rf"(?m)^{poczatek}.*$", lambda _: linia, tekst)
+    return nowy if ile else f"{tekst.rstrip()}\n\n{linia}\n"
 
 
 # ---------------------------------------------------------------- side effects (cron mode)
@@ -456,13 +473,13 @@ def wiadomosc_commitu(issue, dopisane, tyg, pliki):
     import check_okf
     karty = check_okf.load_cards(REPO)
     wlasciciele = sorted({c for p in pliki for c in check_okf.owners(p, karty, REPO)})
-    return (f"Voice: dictionary entries from the takeover log, week {tyg} ({issue})\n\n"
+    return (f"feat(glos): dictionary entries from the takeover log, week {tyg} ({issue})\n\n"
             f"{len(dopisane)} repeated commands Claude took over, added to category przejecia by\n"
             ".ai/modules/glos/kod/przejecia.py (HOM-378); generated files from generuj.py.\n"
             + (f"\nOKF-unchanged: {', '.join(wlasciciele)}\n" if wlasciciele else ""))
 
 
-def otworz_pr(issue, s_nowy, dopisane, tyg):
+def otworz_pr(issue, s_nowy, dopisane, tyg, n_reszta=0):
     """Branch in this worktree (from origin/main), dictionary + generated files, test, commit, push, PR."""
     galaz = f"{issue.lower()}-slownik-przejecia"
     _sprawdz(run(["git", "-C", REPO, "checkout", "-q", "-b", galaz]), "git checkout")
@@ -470,6 +487,11 @@ def otworz_pr(issue, s_nowy, dopisane, tyg):
         tekst = f.read()
     with open(SLOWNIK, "w", encoding="utf-8") as f:
         f.write(wstaw_blok(tekst, blok_kategorii(kategoria(s_nowy))))
+    readme = os.path.join(HERE, "README.md")
+    with open(readme, encoding="utf-8") as f:
+        tekst = f.read()
+    with open(readme, "w", encoding="utf-8") as f:
+        f.write(dopisz_readme(tekst, issue, tyg, len(dopisane)))
     _sprawdz(run([sys.executable, os.path.join(HERE, "generuj.py")], cwd=REPO), "generuj.py", tresc=False)
     _sprawdz(run([sys.executable, os.path.join(HERE, "test_slownik.py")], cwd=REPO, timeout=900), "test_slownik.py",
              tresc=False)
@@ -482,7 +504,7 @@ def otworz_pr(issue, s_nowy, dopisane, tyg):
     _sprawdz(run(["git", "-C", REPO, "push", "-q", "-u", "origin", galaz], timeout=120), "git push")
     url = _sprawdz(run(["gh", "pr", "create", "--base", "main", "--head", galaz,
                         "--title", f"Głos: słownik z dziennika przejęć, tydzień {tyg} ({issue})",
-                        "--body", opis_pr(issue, dopisane, ha_zmiana)], cwd=REPO, timeout=120), "gh pr create")
+                        "--body", opis_pr(issue, dopisane, ha_zmiana, n_reszta)], cwd=REPO, timeout=120), "gh pr create")
     return url.splitlines()[-1], ha_zmiana
 
 
@@ -499,7 +521,7 @@ def przekaz(issue, pr_url, ha_zmiana):
     r = run(cmd + ["--model", "sonnet", "--issue", issue, "--domain", "review", prompt], timeout=300)
     if r.returncode != 0:
         skomentuj(issue, f"Przekazanie sesji odmówione (kod {r.returncode}). Następny krok: CI, `pr-review`, "
-                         f"`automerge`, `scripts/smoke/wdroz.py glos` dla {pr_url}.\n")
+                         f"`automerge`, `scripts/smoke/wdroz.py glos` dla {pr_url}.\n", f"przejecia:{issue}:przekazanie")
     return r.returncode
 
 
@@ -549,7 +571,7 @@ def uruchom(dziennik_tekst, proba, teraz=None):
     pr_url, ha_zmiana = "", False
     if dopisane:
         try:
-            pr_url, ha_zmiana = otworz_pr(issue, s_nowy, dopisane, tyg)
+            pr_url, ha_zmiana = otworz_pr(issue, s_nowy, dopisane, tyg, len(reszta))
         except (RuntimeError, OSError, subprocess.SubprocessError) as e:
             skomentuj(issue, f"PR nie powstał: {e}. Lista poniżej, wpisy do dopisania ręcznie.\n\n"
                       + komentarz(dopisane, reszta, "(brak)", pojedyncze), f"przejecia:{tyg}:bez-pr")

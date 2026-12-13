@@ -140,3 +140,9 @@ intents:
       - (jaka jest dzisiejsza data|jaki jest dzisiaj dzień)
       - (jaka jest pogoda|jaką mamy pogodę)
       - anuluj
+  HomelabPrzejecia:
+    data:
+    - sentences:
+      - ustaw w {area} ciepłe światło
+    - sentences:
+      - ustaw w {area} zimne światło

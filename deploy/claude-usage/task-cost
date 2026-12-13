@@ -1,29 +1,35 @@
 #!/usr/bin/env python3
-"""Cost per HOM task closed with a pr-review PASS (HOM-175). Runs in CT 103, daily.
+"""Cost per HOM issue from every machine (HOM-175, HOM-1538). Runs in CT 103, daily.
 
-A task is a HOM issue named in `Closes HOM-xx` of a PR merged in the last N days (default 7)
-that got a pr-review PASS (the `verdict=pass` marker comment
-`scripts/agent/pr-review` posts). For each task it sums, over all its work (not only the window):
-  - Claude Code sessions in CT 103: transcript lines whose git branch or worktree names
-    `hom-NNN` (input, output, cache read, cache write tokens; USD estimated from PRICES);
-  - Orca runs in CT 104 (registry, read with `scripts/orca/rejestr.py`, HOM-727): runs of the
-    issue, its branch or one of its PRs; tokens and USD from the agent steps.
-It also counts CT 103 sessions, CT 104 runs, review rounds (pr-review runs not cancelled and
-not stopped by the usage limit) and retries (CT 104 runs that failed or were cancelled, plus
-repeated agent steps), and sums usage of the window that no HOM task claims. A registry that
-does not answer is an error. The `*cezar*` field names mean „CT 104 runs” until HOM-661
-renames them.
+Cost and tokens come from Langfuse (CT 110): every GENERATION since SINCE_ALL, from CT 103,
+the laptop, WSL, CT 104 (transcripts and Orca runs), CT 101 and the old Cezar runs.
+  - One run is counted once: a `ct104` transcript line in the worktree of an Orca run that has
+    priced `orca` observations is dropped (`dedupe`).
+  - One observation belongs to one issue: that of its Orca run, else the `hom-NNN` of its git
+    branch or worktree, else its highest `HOM-NNN` tag, else the PR of its Orca run, else it is
+    unattributed.
+
+tasks.json: a task is a HOM issue named in `Closes HOM-xx` of a PR merged in the last N days
+(default 7) that got a pr-review PASS (the `verdict=pass` marker comment `scripts/agent/pr-review`
+posts). Its cost covers all its work, not only the window. From the Orca run registry
+(`scripts/orca/rejestr.py`, HOM-727) come its runs, review rounds (pr-review runs not cancelled
+and not stopped by the usage limit) and retries (runs that failed or were cancelled, plus
+repeated agent steps). `window` adds up the whole window: tasks, other issues, unattributed.
+tasks-all.json (beside it): every HOM issue with its total since SINCE_ALL.
+A registry or Langfuse that does not answer is an error: the previous files stay. The `*cezar*`
+field names mean „CT 104” (Orca runs, CT 104 transcripts, Cezar) until HOM-661 renames them.
 
 Every USD figure is an estimate at API list prices, not money charged: the subscription
 covers it. Real money is only the extra usage credits (tile line `kredyty`).
 
-Writes /var/lib/claude-usage/tasks.json (served on :8770); agent-eval in CT 104 reads it for
-the weekly report. Usage: task-cost [--days N] [--out PATH] [--print]
+Writes /var/lib/claude-usage/tasks.json and tasks-all.json (served on :8770); agent-eval in
+CT 104 reads tasks.json for the weekly report. Usage: task-cost [--days N] [--out PATH] [--print]
 """
 import argparse
+import base64
 import collections
 import datetime as dt
-import glob
+import hashlib
 import json
 import os
 import re
@@ -31,9 +37,14 @@ import statistics
 import subprocess
 import sys
 import time
+import urllib.parse
+import urllib.request
 
 HOME = os.path.expanduser("~")
-PROJECTS = os.environ.get("CU_PROJECTS", os.path.join(HOME, ".claude/projects"))
+LANGFUSE_KEYS = os.environ.get("CU_LANGFUSE_KEYS", os.path.join(HOME, ".config/homelab/langfuse-ct103"))
+LANGFUSE_HOST = "http://192.168.51.27:3000"  # LANGFUSE_HOST= in the key file overrides it
+SINCE_ALL = "2026-11-01T00:00:00Z"  # first traces in Langfuse
+MACHINES_104 = ("ct104", "orca", "cezar")
 # The registry client from the clean origin/main worktree that ct103-zadanie keeps (HOM-418).
 REJESTR = os.environ.get("CU_REJESTR", os.path.join(
     HOME, "homelab/.claude/worktrees/main-ro/scripts/orca/rejestr.py"))
@@ -47,7 +58,6 @@ OUT = os.environ.get("CU_TASKS_OUT", "/var/lib/claude-usage/tasks.json")
 LEDGER = os.environ.get("CU_LEDGER", os.path.join(HOME, ".local/state/homelab/zdarzenia.jsonl"))
 USAGE_JSON = os.environ.get("CU_USAGE_JSON", "/var/lib/claude-usage/usage.json")
 CI_TYPES = ("CI_FAILED", "verification.ci.failed")  # old and new ledger name (HOM-379)
-SCAN_DAYS = 45  # transcripts older than this are not read (a task rarely spans more)
 
 # USD per million tokens: input, output, cache write 5 min, cache write 1 h, cache read.
 # Opus, Fable and Sonnet fit Cezar's costUsd per turn exactly (2026-11-13, HOM-175); the
@@ -173,50 +183,111 @@ def request_usd(model, u):
             + w5 * p[2] + w1 * p[3] + int(u.get("cache_read_input_tokens") or 0) * p[4]) / 1e6
 
 
-def transcripts(now, since):
-    """CT 103 usage per issue and model; usage in the window with no issue goes to None."""
-    per = collections.defaultdict(lambda: {"models": collections.defaultdict(
-        lambda: dict(zero(), usd=0.0, unpriced=0)), "sessions": set()})
-    seen = set()
-    cutoff = now.timestamp() - SCAN_DAYS * 86400
-    for path in glob.glob(os.path.join(PROJECTS, "**", "*.jsonl"), recursive=True):
-        if os.path.getmtime(path) < cutoff:
-            continue
-        with open(path, errors="replace") as f:
-            for raw in f:
-                if '"usage"' not in raw:
-                    continue
-                try:
-                    e = json.loads(raw)
-                    msg = e["message"]
-                    u = msg["usage"]
-                    t = parse_ts(e["timestamp"])
-                except (ValueError, KeyError, TypeError, AttributeError):
-                    continue
-                key = (msg.get("id"), e.get("requestId"))
-                if key in seen or not isinstance(u, dict):
-                    continue
-                seen.add(key)
-                issue = issue_of_line(e)
-                if issue is None and t < since:
-                    continue
-                model = msg.get("model") or "?"
-                if model == "<synthetic>":
-                    continue
-                for name, r in requests_of(model, u):
-                    m = per[issue]["models"][name]
-                    m["input"] += int(r.get("input_tokens") or 0)
-                    m["output"] += int(r.get("output_tokens") or 0)
-                    m["cache_read"] += int(r.get("cache_read_input_tokens") or 0)
-                    m["cache_write"] += int(r.get("cache_creation_input_tokens") or 0)
-                    usd = request_usd(name, r)
-                    if usd is None:
-                        m["unpriced"] += 1
-                    else:
-                        m["usd"] += usd
-                if e.get("sessionId"):
-                    per[issue]["sessions"].add(e["sessionId"])
+def langfuse_generations(timeout=60):
+    """Every GENERATION observation since SINCE_ALL (v2 API, cursor pages)."""
+    try:
+        with open(LANGFUSE_KEYS) as f:
+            keys = dict(line.strip().split("=", 1) for line in f if "=" in line)
+        auth = base64.b64encode(("%s:%s" % (keys["LANGFUSE_PUBLIC_KEY"],
+                                            keys["LANGFUSE_SECRET_KEY"])).encode()).decode()
+        query = {"filter": json.dumps([{"type": "string", "column": "type", "operator": "=",
+                                        "value": "GENERATION"}]),
+                 "limit": 1000, "fields": "core,basic,usage,model,metadata,trace_context",
+                 "fromStartTime": SINCE_ALL}
+        url = keys.get("LANGFUSE_HOST", LANGFUSE_HOST).rstrip("/") + "/api/public/v2/observations?"
+        out = []
+        while True:
+            req = urllib.request.Request(url + urllib.parse.urlencode(query),
+                                         headers={"Authorization": "Basic " + auth})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                page = json.load(r)
+            out += page["data"]
+            query["cursor"] = (page.get("meta") or {}).get("cursor")
+            if not query["cursor"]:
+                return out
+    except (OSError, KeyError, ValueError) as e:
+        raise RuntimeError("Langfuse: %s: %s" % (type(e).__name__, e))
+
+
+def observation_issue(o, run_issue, pr_of_run):
+    """The one issue an observation counts for, or None. The PR of a run comes last: a PR that
+    closes two issues maps to one of them, the importer's tag names the right one."""
+    issue = run_issue.get(o.get("traceId")) or issue_of_line(o.get("metadata") or {})
+    if issue:
+        return issue
+    tagged = [int(m.group(1)) for m in map(ISSUE_RE.fullmatch, o.get("tags") or []) if m]
+    return "HOM-%d" % max(tagged) if tagged else pr_of_run.get(o.get("traceId"))
+
+
+def observation_tokens(o):
+    u = o.get("usageDetails") or {}
+
+    def total(*keys):
+        return sum(int(u.get(k) or 0) for k in keys)
+    t = {"input": total("input"), "output": total("output", "advisor_output"),
+         "cache_read": total("cache_read", "cache_read_input_tokens", "advisor_cache_read_input_tokens"),
+         "cache_write": total("cache_write", "cache_creation_input_tokens",
+                              "advisor_cache_creation_input_tokens")}
+    if "cache_read" in u or "cache_write" in u:  # an Orca step counts cache inside input
+        t["input"] = max(0, t["input"] - t["cache_read"] - t["cache_write"])
+    t["input"] += total("advisor_input")
+    if not any(t.values()):
+        t["input"] = total("total")  # CT 101 claude -p logs only a total
+    return t
+
+
+def new_usage():
+    return {"models": {}, "by_source": collections.Counter(), "window": collections.Counter(),
+            "window_tokens": collections.Counter(), "sessions": set(), "first": None, "last": None}
+
+
+def usage_of(observations, run_issue, pr_of_run, since):
+    """issue (None: unattributed) -> usage by model and source, all time and since `since`."""
+    per = collections.defaultdict(new_usage)
+    for o in observations:
+        u = per[observation_issue(o, run_issue, pr_of_run)]
+        source, usd, tokens = source_of(o), float(o.get("totalCost") or 0), observation_tokens(o)
+        m = u["models"].setdefault(o.get("providedModelName") or o.get("model") or "?", dict(zero(), usd=0.0, unpriced=0))
+        for k in KINDS:
+            m[k] += tokens[k]
+        m["usd"] += usd
+        m["unpriced"] += int(not usd and any(tokens.values()))
+        u["by_source"][source] += usd
+        start = o["startTime"]
+        if parse_ts(start) >= since:
+            u["window"][source] += usd
+            u["window_tokens"][source] += sum(tokens.values())
+        if o.get("sessionId") and source not in ("orca", "cezar", "ct101"):
+            u["sessions"].add(o["sessionId"])
+        u["first"] = min(u["first"] or start, start)
+        u["last"] = max(u["last"] or start, start)
     return per
+
+
+def rounded(counter):
+    return {k: round(v, 4) for k, v in sorted(counter.items())}
+
+
+def totals(u):
+    """The cost fields an issue has in both files."""
+    models = u["models"]
+    return {"usd": round(sum(u["by_source"].values()), 4), "by_source": rounded(u["by_source"]),
+            "sessions": len(u["sessions"]),
+            "tokens": {k: sum(m[k] for m in models.values()) for k in KINDS},
+            "by_model": {k: {"tokens": sum(v[x] for x in KINDS), "usd": round(v["usd"], 4)}
+                         for k, v in models.items()}}
+
+
+def history(per, generated, note):
+    free = per.get(None) or new_usage()
+    return {
+        "generated": generated, "since": SINCE_ALL, "note": note,
+        "usd_total": round(sum(sum(u["by_source"].values()) for u in per.values()), 2),
+        "tasks": [dict(issue=issue, first=per[issue]["first"], last=per[issue]["last"], **totals(per[issue]))
+                  for issue in sorted((i for i in per if i), key=lambda i: int(i.split("-")[1]))],
+        "unattributed": {"usd": round(sum(free["by_source"].values()), 2),
+                         "by_source": rounded(free["by_source"])},
+    }
 
 
 def ledger_ci(path):
@@ -333,31 +404,6 @@ def agent_steps(run):
     return [s for s in run.get("steps") or [] if (s.get("outputs") or {}).get("runner")]
 
 
-def orca_usage(run):
-    """Per-model tokens and USD of one Orca run, from its agent steps. Steps written before
-    HOM-727 have no token split: then the run totals (cache reads inside input) go to the
-    costliest model."""
-    outputs = [s["outputs"] for s in agent_steps(run)]
-    split = all("tokens" in o for o in outputs)
-    models = {}
-    for o in outputs:
-        name = ORCA_MODELS.get(o.get("model"), o.get("model") or "?")
-        m = models.setdefault(name, dict(zero(), usd=0.0, unpriced=0))
-        m["usd"] += float(o.get("costUsd") or 0)
-        if split:
-            t = o["tokens"]
-            read, write = int(t.get("cacheRead") or 0), int(t.get("cacheWrite") or 0)
-            m["input"] += max(0, int(t.get("input") or 0) - read - write)
-            m["output"] += int(t.get("output") or 0)
-            m["cache_read"] += read
-            m["cache_write"] += write
-    if models and not split:
-        top = models[max(models, key=lambda k: models[k]["usd"])]
-        total = run.get("tokensUsed") or {}
-        top["input"], top["output"] = int(total.get("input") or 0), int(total.get("output") or 0)
-    return models
-
-
 def orca_limit_stop(run):
     """The rule of `scripts/agent/pr-review`: failed before the `verdict` check, with the limit
     text in the run error or in a failed agent step (a FAIL that quotes it is a real round)."""
@@ -371,30 +417,60 @@ def orca_limit_stop(run):
     return any(LIMIT_RE.search(t) for t in texts)
 
 
-def add(acc, models):
-    for name, m in models.items():
-        a = acc.setdefault(name, dict(zero(), usd=0.0, unpriced=0))
-        for k in a:
-            a[k] += m.get(k, 0)
+def trace_id(run_id):
+    """Trace id of an Orca run, as `scripts/agent/langfuse-import` makes it."""
+    h = str(run_id).replace("-", "").lower()
+    if len(h) == 32 and all(c in "0123456789abcdef" for c in h):
+        return h
+    return hashlib.sha256(str(run_id).encode()).hexdigest()[:32]
+
+
+def source_of(o):
+    """Machine or runner of an observation: its environment; `default` (before HOM-1007) from
+    the tags, where `orca` and `cezar` come before the `ct104` their runs also carry."""
+    if o.get("environment") != "default":
+        return o.get("environment")
+    tags = o.get("tags") or []
+    return next((s for s in ("orca", "cezar", "ct104", "laptop", "wsl", "ct101", "ct103")
+                 if s in tags), "default")
+
+
+def dedupe(observations, runs):
+    """(kept, dropped). The agent step of an Orca run is in Langfuse twice: from the registry
+    (`orca`) and from the CT 104 transcript in the run's worktree (`ct104`). Rule (HOM-1538):
+    a `ct104` observation in the worktree of a run that has priced `orca` observations is
+    dropped. A resent observation id counts once."""
+    unique = list({o["id"]: o for o in observations}.values())
+    priced = {o.get("traceId") for o in unique if source_of(o) == "orca" and o.get("totalCost")}
+    trees = {r["worktree"].rstrip("/") for r in runs
+             if r.get("worktree") and trace_id(r.get("id")) in priced}
+    kept, dropped = [], []
+    for o in unique:
+        cwd = (o.get("metadata") or {}).get("cwd") or ""
+        twin = source_of(o) == "ct104" and any(cwd == t or cwd.startswith(t + "/") for t in trees)
+        (dropped if twin else kept).append(o)
+    return kept, dropped
 
 
 def build(now, days, ledger=None, usage_json=None):
+    """(tasks.json, tasks-all.json)."""
     since = now - dt.timedelta(days=days)
     tasks = tasks_of(merged_prs(since, now))
     pr_issue = {p["number"]: issue for issue, ps in tasks.items() for p in ps}
-    per_issue = transcripts(now, since)
     ci = ledger_ci(LEDGER if ledger is None else ledger)
     runs = orca_runs()
+    run_issue = {trace_id(r.get("id")): orca_issue(r, {}) for r in runs}
+    pr_of_run = {trace_id(r.get("id")): orca_issue(r, pr_issue) for r in runs}
+    kept, dropped = dedupe(langfuse_generations(), runs)
+    per = usage_of(kept, run_issue, pr_of_run, since)
     out = []
-    free_runs = {"runs": 0, "usd": 0.0}
-    rows = {issue: {"models_ct103": {}, "models_cezar": {}, "runs": 0, "review_rounds": 0,
-                    "retries": 0} for issue in tasks}
+    free_runs = 0
+    rows = {issue: {"runs": 0, "review_rounds": 0, "retries": 0} for issue in tasks}
     for run in runs:
         issue = orca_issue(run, pr_issue)
         if issue not in rows:
             if issue is None and run.get("createdAt") and parse_ts(run["createdAt"]) >= since:
-                free_runs["runs"] += 1
-                free_runs["usd"] += float(run.get("costUsd") or 0)
+                free_runs += 1
             continue
         r = rows[issue]
         r["runs"] += 1
@@ -407,68 +483,69 @@ def build(now, days, ledger=None, usage_json=None):
         if status in ("failed", "cancelled"):
             r["retries"] += 1
         r["retries"] += repeats
-        add(r["models_cezar"], orca_usage(run))
     for issue, prs in sorted(tasks.items(), key=lambda kv: int(kv[0].split("-")[1])):
         r = rows[issue]
-        t = per_issue.get(issue)
-        if t:
-            add(r["models_ct103"], t["models"])
-        both = {}
-        add(both, r["models_ct103"])
-        add(both, r["models_cezar"])
+        u = per.get(issue) or new_usage()
+        t = totals(u)
         files = [f["path"] for p in prs for f in p.get("files") or []]
-        usd_ct103 = sum(m["usd"] for m in r["models_ct103"].values())
-        usd_cezar = sum(m["usd"] for m in r["models_cezar"].values())
-        out.append({
+        out.append(dict(t, **{
             "issue": issue,
             "prs": sorted(p["number"] for p in prs),
             "title": prs[-1]["title"],
             "merged_at": max(p["mergedAt"] for p in prs),
             "type": task_type(files),
-            "model": max(both, key=lambda k: both[k]["usd"]) if both else None,
-            "sessions": len(t["sessions"]) if t else 0,
+            "model": max(t["by_model"], key=lambda k: t["by_model"][k]["usd"]) if t["by_model"] else None,
             "runs": r["runs"],
             "review_rounds": r["review_rounds"],
             "retries": r["retries"],
             "ci_reruns": ci.get(issue, 0),
-            "tokens": {k: sum(m[k] for m in both.values()) for k in KINDS},
-            "usd_ct103": round(usd_ct103, 4),
-            "usd_cezar": round(usd_cezar, 4),
-            "usd": round(usd_ct103 + usd_cezar, 4),
-            "unpriced_lines": sum(m["unpriced"] for m in both.values()),
-            "by_model": {k: {"tokens": sum(v[x] for x in KINDS), "usd": round(v["usd"], 4)}
-                         for k, v in both.items()},
-        })
-    free = per_issue.get(None)
-    free_models = free["models"] if free else {}
-    total = (sum(t["usd"] for t in out) + sum(m["usd"] for m in free_models.values())
-             + free_runs["usd"])
+            "usd_ct103": round(u["by_source"]["ct103"], 4),
+            "usd_cezar": round(sum(u["by_source"][s] for s in MACHINES_104), 4),
+            "usd_window": round(sum(u["window"].values()), 4),
+            "unpriced_lines": sum(m["unpriced"] for m in u["models"].values()),
+        }))
+    free = per.get(None) or new_usage()
+    window = {"usd_tasks": 0.0, "usd_other_issues": 0.0, "usd_unattributed": 0.0}
+    by_source = collections.Counter()
+    for issue, u in per.items():
+        by_source.update(u["window"])
+        kind = "usd_tasks" if issue in tasks else "usd_other_issues" if issue else "usd_unattributed"
+        window[kind] += sum(u["window"].values())
+    total = sum(window.values())
+    window = {k: round(v, 2) for k, v in window.items()}
+    window.update(usd_total=round(total, 2), by_source=rounded(by_source),
+                  duplicates_usd=round(sum(float(o.get("totalCost") or 0) for o in dropped
+                                           if parse_ts(o["startTime"]) >= since), 2))
     used = week_used_pct(USAGE_JSON if usage_json is None else usage_json)
     median = statistics.median([t["usd"] for t in out]) if out else 0
     for t in out:
-        t["share_pct"] = round(100 * t["usd"] / total, 1) if total else 0.0
+        t["share_pct"] = round(100 * t["usd_window"] / total, 1) if total else 0.0
         # Approximation: share of this window's usage times the weekly limit used so far.
         t["limit_week_pct"] = round(t["share_pct"] * used / 100, 1) if used is not None else None
         t["why"] = why(t, median)
-    return {
+    note = ("USD = szacunek po cenach API (subskrypcja to pokrywa); realny koszt to tylko "
+            "kredyty extra usage")
+    data = {
         "generated": now.isoformat(timespec="seconds"),
         "days": days,
         "since": since.isoformat(timespec="seconds"),
-        "note": "USD = szacunek po cenach API (subskrypcja to pokrywa); realny koszt to tylko "
-                "kredyty extra usage",
+        "note": note,
         "prices_usd_per_mtok": {k: dict(zip(("input", "output", "cache_write_5m",
                                              "cache_write_1h", "cache_read"), v))
                                 for k, v in list(PRICES.items())
                                 + [("%s >%d" % (k, LONG_PROMPT), v) for k, v in PRICES_LONG.items()]},
         "tasks": out,
         "summary": summarize(out),
+        "window": window,
         "unattributed": {
-            "ct103_tokens": sum(m[k] for m in free_models.values() for k in KINDS),
-            "ct103_usd": round(sum(m["usd"] for m in free_models.values()), 2),
-            "cezar_runs": free_runs["runs"],
-            "cezar_usd": round(free_runs["usd"], 2),
+            "ct103_tokens": free["window_tokens"]["ct103"],
+            "ct103_usd": round(free["window"]["ct103"], 2),
+            "cezar_runs": free_runs,
+            "cezar_usd": round(sum(free["window"][s] for s in MACHINES_104), 2),
+            "by_source": rounded(free["window"]),
         },
     }
+    return data, history(per, data["generated"], note)
 
 
 def summarize(tasks):
@@ -508,16 +585,18 @@ def main(argv=None):
     ap.add_argument("--out", default=OUT)
     ap.add_argument("--print", action="store_true", help="print the JSON instead of writing it")
     a = ap.parse_args(argv)
-    data = build(dt.datetime.now(dt.timezone.utc), a.days)
+    data, everything = build(dt.datetime.now(dt.timezone.utc), a.days)
     if a.print:
         json.dump(data, sys.stdout, ensure_ascii=False, indent=1)
         print()
         return 0
-    tmp = a.out + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump(data, f, ensure_ascii=False)
-    os.chmod(tmp, 0o644)
-    os.replace(tmp, a.out)
+    for path, content in ((a.out, data), (os.path.join(os.path.dirname(a.out), "tasks-all.json"),
+                                          everything)):
+        tmp = path + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(content, f, ensure_ascii=False)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, path)
     return 0
 
 
