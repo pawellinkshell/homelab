@@ -83,7 +83,7 @@
     "scripts/jev/jev.py": "biblioteka",
     "scripts/jev/pve_gate.py": "lokalnie",
     "scripts/jev/renovate_notes.py": "lokalnie",
-    "scripts/orca/promocja-uwag": "tylko-ct103",
+    "scripts/orca/promocja-uwag": "lokalnie",
     "scripts/orca/przebiegi": "tylko-ct103",
     "scripts/orca/rejestr.py": "tylko-ct103",
     "scripts/sejf/sejf-dostep": "tylko-ct103",
