@@ -1319,6 +1319,12 @@ class ReportFormatTest(unittest.TestCase):
                 self.assertIn("`## Fixes required` with one numbered sentence per FAIL row", text)
                 self.assertIn("Write no other text", text)
                 self.assertNotIn('"Notes"', text)
+        # HOM-683: the first review allows only C4 style preferences under `## Notes`; review B none.
+        for f, text in self.prompts(self.FIRST):
+            with self.subTest(f):
+                self.assertIn("only for C4 style preferences, an optional `## Notes` section", text)
+        for f, text in self.prompts(self.SECOND):
+            with self.subTest(f):
                 self.assertNotIn("fixes and notes", text)
 
     def test_no_repro_marker(self):
