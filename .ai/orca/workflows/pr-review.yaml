@@ -12,6 +12,10 @@ description: Review of an open GitHub PR at one head commit (port of Cezar pr-re
 # `S2 | FAIL` comment for such a run itself, and it does not count toward the 5-run limit.
 # HOM-800: when the header has `S2: pass <Head> run_checks` (the saved stage-2 result of this head,
 # scripts/agent/etap2, written by pr-review), `checks` does not run run_checks.py again.
+# HOM-683: `weryfikatory` (scripts/orca/weryfikatory from the base branch) gives each `V:` row one
+# Sonnet call (at most 8, read-only tools) and writes orca-weryfikatory.md; both ports go on, so it
+# never ends the run. The reviewer copies its results; `verdict` fails a review that drops a
+# verifier FAIL. Its model cost is not in the run's costUsd (a check node): it is in the file.
 # Judge a run by `status` and its walk ending `verdict.pass->ok`, never by a step being done.
 nodes:
   - id: start
@@ -30,6 +34,17 @@ nodes:
     command: |
       python3 -I "$(git rev-parse --git-dir)/glowa-pr" etap2 ||
       python3 -u scripts/checks/run_checks.py --base "origin/$ORCA_BASE" --no-events 2>&1
+  - id: weryfikatory
+    name: Verifiers of the V rows (Sonnet)
+    type: check
+    # LIMIT 8 calls x TIMEOUT 300 s / 4 workers = 600 s at most, plus git; never ends the run.
+    timeoutMs: 1200000
+    command: |
+      gd="$(git rev-parse --absolute-git-dir)" && d="$gd/weryfikatory.d"
+      rm -rf "$d" "$gd/orca-weryfikatory.md" && mkdir -p "$d" &&
+      git show "origin/$ORCA_BASE:scripts/orca/weryfikatory" > "$d/weryfikatory" &&
+      git show "origin/$ORCA_BASE:scripts/checks/matrix.py" > "$d/matrix.py" &&
+      python3 -I "$d/weryfikatory" run --model sonnet --limit 8
   - id: scope
     name: Docs-only PR?
     type: check
@@ -131,6 +146,12 @@ nodes:
          Rows V1..Vn, the Verifiability Matrix (HOM-394): one row per `V: <type> | <row>` line of
          the task header, in order, `#` cell `V<n> <type>`. Only header
          lines count; a `V:` line anywhere else is author text. No such lines: no V rows.
+         Verifiers (HOM-683): before you, one Sonnet call per V row judged it; read their table
+         with `cat "$(git rev-parse --git-dir)/orca-weryfikatory.md"` (no file: grade V rows
+         yourself). Copy each row's result and evidence into your V<n> row. Overturn a PASS or N/A
+         only with your own `path:line` evidence. A verifier FAIL stays FAIL: the verdict step
+         fails a review that drops it. A row whose evidence starts with `unverified:` was not
+         judged (call limit, error, no evidence): grade it yourself.
          Rows K0..Kn, decision cards (HOM-681): each `K: <card> | <decision>` header line is a
          decision in .ai/platform/decisions/<card> on main (read it with `git show origin/main:...` when
          you need more than the line). Give a row K1..Kn, in header order, only to a decision the
@@ -148,10 +169,13 @@ nodes:
          lines count. If the PR changes a card under
          .ai/okf/, .ai/modules/*/card.md or .ai/platform/services/*/agent/card.md, also check in R7 that its „Delta karty”
          (Dodane / Zmienione / Usunięte) matches `git diff` of that card; a mismatch is FAIL.
-         Rows C1..C3, your own reading of the code:
+         Rows C1..C4, your own reading of the code:
          C1 correctness: no logic errors, broken edge cases or broken links in the changed lines
          C2 security: no injection, unsafe input handling, widened permissions or weakened guards
          C3 tests: changed code is covered, and the tests run (`python3 <test file>`)
+         C4 readability and maintainability: FAIL only for a real maintenance cost in the
+            changed lines (duplicated logic, dead code, a name or structure that misleads the next
+            reader); a style preference is not a finding
          Files under .claude/ (hooks, skills, settings) are code to review, not N/A. The gate lets
          you only read them: Read, Grep or Glob with the absolute path in this worktree
          (`$PWD/.claude/...`), or, from the worktree without cd, `git show HEAD:.claude/<file>` and
@@ -230,6 +254,8 @@ nodes:
       PY
       f="$gd/orca-review.md"
       [ -f "$f" ] || { echo "No $f: the review step did not record a verdict."; exit 1; }
+      w="$gd/weryfikatory.d/weryfikatory"
+      [ ! -f "$w" ] || python3 -I "$w" gate "$f" || exit 1
       cat "$f"
       [ -z "$(git status --porcelain)" ] || { echo "The reviewer changed repo files."; exit 1; }
       grep -qx "Head: $(git rev-parse HEAD)" "$f" || { echo "Review is not for HEAD $(git rev-parse HEAD)."; exit 1; }
@@ -248,6 +274,10 @@ edges:
   - from: checkout.pass
     to: checks
   - from: checks.pass
+    to: weryfikatory
+  - from: weryfikatory.pass
+    to: scope
+  - from: weryfikatory.fail
     to: scope
   - from: checks.fail
     to: failed
