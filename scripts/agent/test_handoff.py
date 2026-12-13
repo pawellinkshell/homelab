@@ -586,6 +586,21 @@ class HandoffTest(unittest.TestCase):
         self.agents({"id": "zzz999", "sessionId": "zzz", "kind": "background", "state": "working"})
         self.assertEqual(self.run_h("--check").returncode, 0)
 
+    def test_blocked_session_of_done_issue_does_not_count(self):
+        # HOM-1541 A2: a dead `blocked` record of a Done issue refused every handoff
+        self.assertEqual(self.run_h("--issue", "HOM-82", "Continue HOM-82: PR 2 deploy manifests").returncode, 0)
+        self.linear_answer([])
+        answer = self.tmp / "linear.json"
+        answer.write_text(answer.read_text().replace("In Progress", "Done"))
+        self.agents({"id": "abc123", "sessionId": "abc123-1", "kind": "background", "state": "blocked"})
+        r = self.run_h("--check")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("abc123", r.stderr)
+        self.assertIn("HOM-82", r.stderr)
+        # a working session counts whatever the issue says
+        self.agents({"id": "abc123", "sessionId": "abc123-1", "kind": "background", "state": "working"})
+        self.assertEqual(self.run_h("--check").returncode, 6)
+
     def test_broken_agents_output_does_not_block(self):
         self.assertEqual(self.run_h("--issue", "HOM-82", "Continue HOM-82: PR 2 deploy manifests").returncode, 0)
         (self.tmp / "agents.json").write_text("not json")
