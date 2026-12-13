@@ -409,6 +409,15 @@ def opis_pr(issue, dopisane, ha_zmiana, n_reszta=0):
     return "\n".join(w) + "\n"
 
 
+def dopisz_readme(tekst, issue, tyg, n):
+    """The dictionary files are no docs: without a changed .md run_checks fails deploy-docs (HOM-1548)."""
+    poczatek = "Ostatnie uzupełnienie słownika z dziennika przejęć:"
+    linia = (f"{poczatek} tydzień {tyg}, zdań: {n} "
+             f"([{issue}](https://linear.app/pawel-linkshell-homelab/issue/{issue})).")
+    nowy, ile = re.subn(rf"(?m)^{poczatek}.*$", lambda _: linia, tekst)
+    return nowy if ile else f"{tekst.rstrip()}\n\n{linia}\n"
+
+
 # ---------------------------------------------------------------- side effects (cron mode)
 
 def run(cmd, **kw):
@@ -478,6 +487,11 @@ def otworz_pr(issue, s_nowy, dopisane, tyg, n_reszta=0):
         tekst = f.read()
     with open(SLOWNIK, "w", encoding="utf-8") as f:
         f.write(wstaw_blok(tekst, blok_kategorii(kategoria(s_nowy))))
+    readme = os.path.join(HERE, "README.md")
+    with open(readme, encoding="utf-8") as f:
+        tekst = f.read()
+    with open(readme, "w", encoding="utf-8") as f:
+        f.write(dopisz_readme(tekst, issue, tyg, len(dopisane)))
     _sprawdz(run([sys.executable, os.path.join(HERE, "generuj.py")], cwd=REPO), "generuj.py", tresc=False)
     _sprawdz(run([sys.executable, os.path.join(HERE, "test_slownik.py")], cwd=REPO, timeout=900), "test_slownik.py",
              tresc=False)
