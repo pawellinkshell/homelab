@@ -486,12 +486,28 @@ def is_me(a):
 
 def active_handoffs(live=None):
     """Handoff sessions still working or blocked, without the calling session."""
-    ids = started_ids()
-    if not ids:
+    issues = {e["id"]: e.get("issue") for e in started() if e.get("id")}
+    if not issues:
         return []
     live = agents() if live is None else live
-    return [a.get("id") for a in live
-            if a.get("id") in ids and a.get("state") in ACTIVE and not is_me(a)]
+    return [a["id"] for a in live
+            if a.get("id") in issues and a.get("state") in ACTIVE and not is_me(a)
+            and not left_behind(a, issues[a["id"]])]
+
+
+def left_behind(a, issue):
+    """HOM-1541: a `blocked` session of a Done issue waits for nothing, so it takes no slot; a
+    dead one can stay `blocked` in `claude agents` for good. Reported, never stopped from here.
+    Linear unreadable: it still counts."""
+    if a.get("state") != "blocked" or not issue:
+        return False
+    state, _ = linear_state(issue)
+    if ((state or {}).get("state") or {}).get("name") != "Done":
+        return False
+    print(f"handoff: session {a['id']} is blocked but {issue} is Done: not counted against the "
+          f"limit; check it and remove it (`claude stop {a['id']}`, then `claude rm {a['id']}`)",
+          file=sys.stderr)
+    return True
 
 
 def same_issue(issue, live=None):
