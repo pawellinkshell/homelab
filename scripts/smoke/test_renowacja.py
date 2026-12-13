@@ -293,6 +293,23 @@ class Pass(unittest.TestCase):
         self.assertTrue(all("https://l/HOM-900" in b for _, b in fake.comments()))
         self.assertNotIn("homepage", st["czeka"])
 
+    def test_renovate_only_dockerfile_opens_agent_issue(self):
+        """HOM-1524 A1: a Renovate-only batch with a Dockerfile change of an AUTO stack (#1251) is
+        not deployed: besides the PR comment, an agent issue says the agent deploys it."""
+        self.state()
+        rc, calls, fake, st = self.go([commit("c1", "Aktualizacje: claude (#40)"), commit("old", "")],
+                                      {"c1": [".ai/modules/poczta/kod/Dockerfile"]})
+        self.assertEqual(calls, [])
+        self.assertEqual(self.linear.call_count, 1)
+        self.assertEqual(self.linear.call_args.kwargs["labels"], r.AGENT_LABELS)
+        self.assertTrue(self.linear.call_args.kwargs["key"].startswith("renowacja-partia:poczta:"))
+        self.assertNotIn("spoza Renovate", self.linear.call_args.args[1])
+        (n, body), = fake.comments()
+        self.assertEqual(n, "40")
+        self.assertIn("https://l/HOM-900", body)
+        self.assertNotIn("spoza Renovate w tej partii", body)
+        self.assertNotIn("poczta", st["czeka"])
+
     def test_mixed_batch_issue_waits_for_linear(self):
         """HOM-1256 A1: Linear down → no PR comment, the batch stays queued; after MAX_TRIES the
         comment goes without the issue and the batch leaves the queue."""
