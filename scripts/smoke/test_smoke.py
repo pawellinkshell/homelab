@@ -431,9 +431,11 @@ class Coverage(unittest.TestCase):
         _, res = self.run_checks("orca", "   Active: inactive (dead) since x", rc=3)
         by = {r["check"]: r["result"] for r in res}
         self.assertEqual(by["104 homelab-tmp-clean.service"], "PASS")
+        self.assertEqual(by["104 cezar-repo-sync.service"], "PASS")  # HOM-1523
         _, res = self.run_checks("orca", "   Active: failed (Result: exit-code)", rc=3)
         by = {r["check"]: r["result"] for r in res}
         self.assertEqual(by["104 homelab-tmp-clean.service"], "FAIL")
+        self.assertEqual(by["104 cezar-repo-sync.service"], "FAIL")
 
     def test_orca_component_does_not_require_cezar_service(self):
         # HOM-1032 A2: Cezar may be stopped; its other CT 104 units stay checked

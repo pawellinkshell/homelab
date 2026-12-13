@@ -84,7 +84,8 @@ class RepoSync(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("Stall: 13 runs skipped in a row", r.stdout)
         self.assertEqual(self.rev("HEAD"), self.a)  # the edit is never touched
-        self.assertEqual(open(os.path.join(self.clone, "f")).read(), "edit by an agent\n")
+        with open(os.path.join(self.clone, "f")) as f:
+            self.assertEqual(f.read(), "edit by an agent\n")
 
     def test_unstaged_change_on_top_of_interrupted_ff_is_not_reset(self):
         self.git(self.clone, "read-tree", "-m", "-u", self.b)
