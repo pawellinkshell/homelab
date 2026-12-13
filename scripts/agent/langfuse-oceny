@@ -4,7 +4,7 @@ synthetic trace `HOM-xx` (environment "zadania", no cost) carrying:
   pr_scalony          BOOLEAN  any PR of the task (`Closes HOM-xx`, one task per PR) merged
   rundy_recenzji      NUMERIC  reviewed heads with a `VERDICT: fail` (Orca pr-review and -b runs)
   ci_pierwsze_zielone BOOLEAN  attempt 1 of the first finished „Sprawdzenia PR” run of the first PR
-  koszt_zadania_usd   NUMERIC  `usd` of the task in task-cost's tasks.json (never computed here)
+  koszt_zadania_usd   NUMERIC  `usd` of the task in task-cost's tasks-all.json (never computed here)
 Tasks: first PR at most --dni days old. Score ids are fixed and the timestamp is the first PR's
 createdAt, so a resend overwrites. State (values already sent, CI answers):
 ~/.local/state/homelab/langfuse-oceny.json. Key: ~/.config/homelab/langfuse-ct103. Runs in CT 103
@@ -39,7 +39,8 @@ tc = lz.li._task_cost()
 
 KEYS = Path(os.environ.get("LANGFUSE_KEYS_CT103", HOME / ".config/homelab/langfuse-ct103"))
 STATE = Path(os.environ.get("LANGFUSE_OCENY_STATE", HOME / ".local/state/homelab/langfuse-oceny.json"))
-TASKS = Path(os.environ.get("CU_TASKS_OUT", "/var/lib/claude-usage/tasks.json"))
+# task-cost writes its full history beside tasks.json (HOM-1560)
+TASKS = Path(os.environ.get("CU_TASKS_OUT", "/var/lib/claude-usage/tasks.json")).with_name("tasks-all.json")
 CI_NAME = "Sprawdzenia PR"
 PR_LIMIT = 5000           # every PR: a task's first PR must be seen, or its timestamp would move
 HEAD_RE = re.compile(r"^Head: ([0-9a-f]+)", re.M)
@@ -139,7 +140,7 @@ def attempt1(run_id):
 
 
 def task_costs(path=None):
-    """{HOM-xx: usd} of tasks.json; an unreadable file only skips the cost score."""
+    """{HOM-xx: usd} of tasks-all.json; an unreadable file only skips the cost score."""
     try:
         return {t["issue"]: t.get("usd") for t in json.loads((path or TASKS).read_text())["tasks"]}
     except (OSError, ValueError, KeyError, TypeError) as exc:
