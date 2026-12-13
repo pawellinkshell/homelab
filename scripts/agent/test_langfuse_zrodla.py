@@ -131,6 +131,13 @@ class Orca(unittest.TestCase):
         self.assertEqual(gen[0]["langfuse.observation.output"], "VERDICT: pass")
         self.assertEqual(levels(spans), [None] * 4)
 
+    def test_orca_cost_long_step_still_adds_up(self):
+        """review C1: a step sums many requests; over 100k tokens the long-prompt price must not push the types past total."""
+        c = lz.orca_cost("claude-haiku-5-5", {"input": 2000, "output": 5000, "cache_read_input_tokens": 400000}, 0.02)
+        self.assertEqual(c["total"], 0.02)
+        self.assertTrue(all(v >= 0 for v in c.values()))
+        self.assertAlmostEqual(sum(v for k, v in c.items() if k != "total"), c["total"], places=5)
+
     def test_repeated_step_gets_own_stable_span(self):
         """review B5: a loop runs the same node twice; each run is its own span, ids stable."""
         again = dict(ORCA["steps"][2], startedAt="2026-12-04T19:43:10Z", finishedAt="2026-12-04T19:43:20Z")
