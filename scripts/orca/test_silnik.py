@@ -997,6 +997,20 @@ class StartTaskTest(Base):
         run = silnik.list_runs()[0]
         self.assertEqual((run["pr"], run["task"]), (7, "PR: #7\nHead: abc"))
 
+    def test_hom1525_a2_start_without_runner_on_path_starts_no_run(self):
+        """Given an agent node whose runner is not on PATH, when `przebieg start` runs, then it
+        fails with exit 2 and no run is recorded (orcad's PATH had no claude, HOM-1525)."""
+        przebieg = load_cli("przebieg")
+        wf = os.path.join(self.tmp.name, "wf.yaml")
+        with open(wf, "w") as f:
+            json.dump(graph([START, {"id": "a", "type": "agent", "model": "haiku", "prompt": "x"},
+                             OK], [{"from": "start", "to": "a"}, {"from": "a", "to": "ok"}]), f)
+        old = os.environ["PATH"]
+        os.environ["PATH"] = self.tmp.name
+        self.addCleanup(os.environ.__setitem__, "PATH", old)
+        self.assertEqual(przebieg.main(["start", "--workflow", wf, "--task", "t", "--here"]), 2)
+        self.assertEqual(silnik.list_runs(), [])
+
 
 class ReviewFixesTest(Base):
     """Findings of Cezar pr-review e7af245b on PR #702 (C1, V8 and notes)."""

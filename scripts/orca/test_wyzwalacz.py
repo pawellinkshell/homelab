@@ -272,6 +272,24 @@ class Delegated(Base):
         self.assertEqual(envs[0]["ORCA_BIN"], os.path.expanduser("~/.orca/cli/bin/orca"))
         self.assertNotIn("ORCA_TERMINAL_HANDLE", envs[0])
 
+    def test_hom1525_a1_starts_get_npm_global_bin_on_path(self):
+        """Given orcad's PATH without ~/.npm-global/bin (claude), when the cycle starts a run or
+        delegates, then the child PATH has it first, once (HOM-1525)."""
+        envs = []
+        sh = lambda cmd, cwd=None, env=None, timeout=None: envs.append(env) or (0, "")  # noqa: E731
+        npm = os.path.expanduser("~/.npm-global/bin")
+        old_path, old_sh = os.environ["PATH"], wz.silnik.sh
+        try:
+            for path in ("/usr/bin:/bin", npm + ":/usr/bin"):
+                os.environ["PATH"] = path
+                wz.silnik.sh = sh
+                wz.start("agent-eval")
+                wz.delegate("linear-triaz", False, sh=sh)
+        finally:
+            os.environ["PATH"], wz.silnik.sh = old_path, old_sh
+        self.assertEqual([e["PATH"] for e in envs],
+                         [npm + ":/usr/bin:/bin"] * 2 + [npm + ":/usr/bin"] * 2)
+
     def test_cykl_delegates_without_ledger_or_starts(self):
         seen = []
         src = {"linear-triaz": lambda proba: seen.append(proba) or ["linear-triaz: rc 0"],
