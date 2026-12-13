@@ -2,7 +2,7 @@
 """No Homepage tile, bookmark or lab.home route leads to the old CT 104 web panel (HOM-1102, HOM-661).
 
 The old engine panel is gone; the CT 104 tile and Gatus check the Orca registry health route (HOM-1106).
-Run: python3 .ai/modules/homepage/kod/hoststats/test_bez_panelu_ct104.py (needs PyYAML; skipped without it).
+Run: python3 .ai/modules/homepage/kod/hoststats/test_bez_panelu_cezara.py (needs PyYAML; skipped without it).
 """
 import os
 import re
