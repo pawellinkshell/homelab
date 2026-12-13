@@ -20,6 +20,7 @@ import hashlib
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 
@@ -89,6 +90,11 @@ def pr_task(pr):
 def cmd_start(a):
     path = workflow_path(a.workflow)
     wf = silnik.load_workflow(path)
+    # HOM-1525: without its runner every agent step exits 127, so refuse before the run exists
+    for runner in sorted({n.get("runner", "claude") for n in wf["nodes"] if n.get("type") == "agent"}):
+        if not shutil.which(runner):
+            raise silnik.WorkflowError("%s is not on PATH, so no run was started; "
+                                       "run again with PATH=$HOME/.npm-global/bin:$PATH" % runner)
     task, title = a.task or "", a.title
     if a.task:
         pass  # HOM-659: a script (pr-review, higiena) writes its own task; --issue/--pr only tag the run

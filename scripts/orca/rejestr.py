@@ -28,6 +28,7 @@ import base64
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -282,7 +283,12 @@ def start(workflow, task=None, pr=None, issue=None, title=None, src=None):
         if not isinstance(res, dict) or not RUN_ID.match(str(res.get("id") or "")):
             raise RejestrError("orca-rejestr POST /runs: no run id in %r" % (res,))
         return res["id"]
-    repo = os.path.expanduser(os.environ.get("ORCA_REPO") or ROOT)
+    # HOM-1002: the engine gets this PATH; without claude every agent step exits 127 and the
+    # run still counts against automerge's two tries per SHA
+    if not shutil.which("claude"):
+        raise RejestrError("claude is not on PATH, so no run was started; "
+                           "run again with PATH=$HOME/.npm-global/bin:$PATH")
+    repo =os.path.expanduser(os.environ.get("ORCA_REPO") or ROOT)
     cmd = [sys.executable, os.path.join(repo, "scripts", "orca", "przebieg"), "start",
            "--workflow", workflow, "--detach"]
     for flag, val in (("--task", task), ("--pr", pr), ("--issue", issue), ("--title", title)):
