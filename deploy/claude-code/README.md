@@ -125,7 +125,7 @@ Celowo różne zostają: reguły uprawnień (plik bazowy CT 103 i laptopa), bram
 
 | Instancja | Kto i jak instaluje `/etc/claude-code/managed-settings.d/10-wspolne.json` (`root:root 644`) |
 |---|---|
-| CT 104 | `cezar-repo-sync` z `origin/main`, do 5 minut po merge'u. Nowy `cezar-repo-sync` instaluje raz `ssh pve-op deploy orca` |
+| CT 104 | `homelab-repo-sync` z `origin/main`, do 5 minut po merge'u. Nowy `homelab-repo-sync` instaluje raz `ssh pve-op deploy orca` |
 | CT 103 | właściciel, jako root na `pve` (polecenia niżej) |
 | Laptop (WSL) | właściciel, w klonie repo na `main`: `sudo install -D -m 644 deploy/claude-code/managed-settings.d/10-wspolne.json /etc/claude-code/managed-settings.d/10-wspolne.json` |
 | Laptop (natywny Windows) | właściciel, PowerShell jako administrator, do `C:\Program Files\ClaudeCode\managed-settings.d\10-wspolne.json` ([polecenia](#laptop-natywny-windows-hom-1035)) |
