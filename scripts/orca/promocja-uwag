@@ -1,0 +1,314 @@
+#!/usr/bin/env python3
+"""promocja-uwag: weekly promotion of repeated review findings into rules (HOM-684).
+
+Reads the FAIL rows of the pr-review comments (markers `orca-pr-review`, legacy
+`cezar-pr-review`, and their `-b` variants; only the repo owner's comments), groups them and
+prints a compact summary. No model here: the Orca workflow `promocja-uwag` (Sonnet) proposes
+one check, matrix row or test per group seen in 3+ PRs, and `cycle` turns that into ONE Linear
+issue per ISO week. Nothing in the repo is changed.
+
+Grouping: A, V and E numbers are positions inside one PR, so A is one group, V goes by matrix
+type and E by finding kind; R, C, B and K-by-card are stable ids. S rows are pre-review gates
+already. A finding = one (PR, group, sentence): incremental runs repeat unchanged rows.
+
+`cykl` (step of ct103-zadanie higiena, daily; CT 103): a started run is collected; else the
+previous ISO week is read once. State ~/.local/state/homelab/promocja-uwag.json
+(PROMOCJA_STAN). A failed run is not started again for its week.
+
+Usage:
+    scripts/orca/promocja-uwag [podsumowanie] [--od YYYY-MM-DD] [--do YYYY-MM-DD]
+    scripts/orca/promocja-uwag cykl [--proba]    # --proba: print the task, start nothing
+
+Exit codes: 0 ok, 1 the run failed, 2 bad usage, 3 GitHub/Orca/Linear error.
+"""
+import argparse
+import datetime as dt
+import json
+import os
+import re
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+import rejestr  # noqa: E402
+
+STATE = os.environ.get("PROMOCJA_STAN",
+                       os.path.expanduser("~/.local/state/homelab/promocja-uwag.json"))
+GH = os.environ.get("PROMOCJA_GH", os.path.expanduser("~/.local/bin/gh"))
+LINEAR = os.path.join(ROOT, "scripts", "agent", "linear")
+AUTHORS = os.environ.get("PROMOCJA_AUTORZY", "pawellinkshell").lower().split()
+
+WORKFLOW = "promocja-uwag"
+PROJECT = "Dark factory"
+MIN_PRS = 3
+EXAMPLES = 3
+EXAMPLE_CHARS = 220
+DAY_LIMIT = 500           # PRs per one-day slice; a full slice would be silently cut
+GIVE_UP_DAYS = 3
+ACTIVE = {"queued", "pending", "running", "waiting", "starting"}
+ENDED = {"done", "failed", "cancelled", "canceled"}
+TYPES = ("sprawdzenie", "wiersz", "test")
+
+MARKER = re.compile(r"<!--\s*(?:orca|cezar)-pr-review(?:-b)?\s")
+ROW_ID = re.compile(r"^([A-Z])(\d+)(?:\s+([\w-]+))?$")
+E_KINDS = (("delta karty", r"(?i)delta"),
+           ("wdrożenie", r"app-deploy|`deploy |Wdrożenie"),
+           ("pytanie otwarte", r"NIEJASNE|Pytania otwarte"),
+           ("dowód", r"(?i)Weryfikacja|evidence|dow[oó]d"))
+
+
+def group(letter, number, kind, text):
+    if letter == "A":
+        return "A"
+    if letter == "V":
+        return "V " + (kind or "?")
+    if letter == "K":
+        return "K " + kind if kind else "K"
+    if letter == "E":
+        return "E " + next((k for k, p in E_KINDS if re.search(p, text)), "inne")
+    return letter + number
+
+
+def rows(body):
+    """[(group, sentence)] of the FAIL rows of one review comment; 3- and 4-column tables."""
+    out = []
+    for line in body.splitlines():
+        if not line.startswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        at = next((i for i in (1, 2) if i < len(cells) and cells[i] == "FAIL"), None)
+        if at is None:
+            continue
+        m = ROW_ID.match(cells[0])
+        if not m or m.group(1) == "S":
+            continue
+        criterion = cells[1] if at == 2 else ""
+        kind = m.group(3)
+        if not kind and criterion.startswith("["):
+            kind = criterion[1:].split("]")[0]
+        text = "|".join(cells[at + 1:]).strip()
+        out.append((group(m.group(1), m.group(2), kind, criterion + " " + text), text or criterion))
+    return out
+
+
+def summarise(prs, since, until):
+    """Groups of the FAIL rows in review comments created between the two dates (inclusive)."""
+    found = {}  # (group, PR, normalised sentence) -> sentence
+    for p in prs:
+        for c in p.get("comments") or []:
+            body = c.get("body") or ""
+            day = (c.get("createdAt") or "")[:10]
+            if ((c.get("author") or {}).get("login", "").lower() not in AUTHORS
+                    or not MARKER.search(body) or not since.isoformat() <= day <= until.isoformat()):
+                continue
+            for name, text in rows(body):
+                norm = re.sub(r"\bHOM-\d+|\b[AE]\d+\b|:\d+|\s+", " ", text).strip().lower()
+                found.setdefault((name, p["number"], norm), text)
+    groups = {}
+    for (name, number, _), text in sorted(found.items()):
+        g = groups.setdefault(name, {"prs": [], "rows": 0, "examples": []})
+        g["rows"] += 1
+        if number not in g["prs"]:
+            g["prs"].append(number)
+            if len(g["examples"]) < EXAMPLES:
+                g["examples"].append((number, text[:EXAMPLE_CHARS]))
+    order = sorted(groups, key=lambda n: (-len(groups[n]["prs"]), -groups[n]["rows"], n))
+    return {"since": since.isoformat(), "until": until.isoformat(), "rows": len(found),
+            "prs": len({n for _, n, _ in found}), "groups": {n: groups[n] for n in order}}
+
+
+def promotable(summary):
+    return [n for n, g in summary["groups"].items() if len(g["prs"]) >= MIN_PRS]
+
+
+def render(s):
+    out = ["Uwagi z recenzji %s..%s: %d FAIL w %d PR (różne: PR, grupa, zdanie)."
+           % (s["since"], s["until"], s["rows"], s["prs"])]
+    small = []
+    for name, g in s["groups"].items():
+        if len(g["prs"]) < MIN_PRS:
+            small.append("%s %d" % (name, len(g["prs"])))
+            continue
+        out.append("")
+        out.append("%s: %d PR, %d uwag; PR: %s"
+                   % (name, len(g["prs"]), g["rows"], " ".join("#%d" % n for n in g["prs"])))
+        out += ["  - #%d %s" % (n, t) for n, t in g["examples"]]
+    if small:
+        out += ["", "Poniżej %d PR: %s" % (MIN_PRS, ", ".join(small))]
+    return "\n".join(out) + "\n"
+
+
+def parse_result(text):
+    """Proposals from the agent's last message: the ```json block after `PROMOCJA:`, else None."""
+    if not text or "PROMOCJA:" not in text:
+        return None
+    m = re.search(r"```json\s*\n(.*?)\n```", text[text.rindex("PROMOCJA:"):], re.S)
+    try:
+        data = json.loads(m.group(1)) if m else None
+    except ValueError:
+        return None
+    if not isinstance(data, list) or not all(
+            isinstance(c, dict) and c.get("typ") in TYPES and c.get("grupa")
+            and c.get("propozycja") and c.get("uzasadnienie") for c in data):
+        return None
+    return data
+
+
+def issue_text(week, run_id, proposals):
+    out = ["Tygodniowa promocja uwag z recenzji (HOM-684), tydzień %s. Repo nie zostało zmienione."
+           % week, ""]
+    for c in proposals:
+        out += ["## %s → %s" % (c["grupa"], c["typ"]), "", str(c["propozycja"]), "",
+                "Uzasadnienie: %s" % c["uzasadnienie"], ""]
+    out += ["## Kryteria akceptacji", "",
+            "* Każda propozycja ma osobne zadanie albo komentarz, dlaczego odpada.", "",
+            "+++ Agent notes", "",
+            "Orca run `%s` (workflow `%s`, Sonnet). Raw rows: `scripts/orca/promocja-uwag`."
+            % (run_id, WORKFLOW), "", "+++"]
+    return "\n".join(out)
+
+
+# ---------- I/O ----------
+
+def today():
+    return dt.date.today()
+
+
+def previous_week(day):
+    monday = day - dt.timedelta(days=day.weekday() + 7)
+    year, week, _ = monday.isocalendar()
+    return "%d-W%02d" % (year, week), monday, monday + dt.timedelta(days=6)
+
+
+def fetch(since):
+    """PRs updated on or after `since`, in one-day slices (GitHub search stops at 1000).
+    A comment made in the window bumps updatedAt to that day or later, so none is missed."""
+    prs = {}
+    day = since
+    while day <= dt.datetime.now(dt.timezone.utc).date():
+        r = subprocess.run([GH, "pr", "list", "--state", "all", "--search",
+                            "updated:%s..%s" % (day, day), "--limit", str(DAY_LIMIT),
+                            "--json", "number,comments"],
+                           capture_output=True, text=True, timeout=300, cwd=ROOT)
+        if r.returncode:
+            raise RuntimeError("gh pr list: %s" % r.stderr.strip()[:300])
+        got = json.loads(r.stdout)
+        if len(got) >= DAY_LIMIT:
+            raise RuntimeError("gh pr list: %s hits the limit of %d PRs" % (day, DAY_LIMIT))
+        prs.update((p["number"], p) for p in got)
+        day += dt.timedelta(days=1)
+    return list(prs.values())
+
+
+def load_state():
+    try:
+        with open(STATE, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(state):
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    with open(STATE + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(state, f)
+    os.replace(STATE + ".tmp", STATE)
+
+
+def find_run(run_id):
+    try:
+        return rejestr.run(run_id)
+    except rejestr.RejestrError as e:
+        if any(m in str(e) for m in ("no single", "HTTP 404", "bad run id")):
+            return None
+        raise RuntimeError("Orca run registry: %s" % e)
+
+
+def create_issue(title, body, key):
+    r = subprocess.run([sys.executable, LINEAR, "create", "--title", title, "-f", "-",
+                        "--project", PROJECT, "--key", key], input=body, capture_output=True,
+                       text=True, timeout=60)
+    if r.returncode:
+        raise RuntimeError("linear create: %s" % r.stderr.strip()[:300])
+    m = re.search(r"HOM-\d+", r.stdout)
+    return m.group(0) if m else None
+
+
+def finish(state, run):
+    week, run_id = state["week"], state["run"]
+    status = run.get("status") if run else "missing"
+    text = rejestr.last_marked(run, "PROMOCJA:") if status == "done" else ""
+    proposals = parse_result(text)
+    if proposals is None:
+        print("promocja-uwag: run %s (%s) gave no valid PROMOCJA list; %s is not retried"
+              % (run_id, status, week), file=sys.stderr)
+        save_state({"week": week})
+        return 1
+    issue = None
+    if proposals:
+        title = "Promocja uwag z recenzji %s: %d propozycji" % (week, len(proposals))
+        issue = create_issue(title, issue_text(week, run_id, proposals), "%s:%s" % (WORKFLOW, week))
+    save_state({"week": week})
+    print("promocja-uwag: %s: %d proposals, issue %s" % (week, len(proposals), issue or "none"))
+    return 0
+
+
+def cycle(proba=False):
+    state = load_state()
+    if state.get("run") and not proba:
+        run = find_run(state["run"])
+        status = run.get("status") if run else "missing"
+        age = (today() - dt.date.fromisoformat(state["start"])).days
+        # a status that is neither active nor ended = stopped by a usage limit, resumed later
+        if run and status not in ENDED and (status not in ACTIVE or age < GIVE_UP_DAYS):
+            print("promocja-uwag: run %s is %s, waiting" % (state["run"], status))
+            return 0
+        return finish(state, run)
+    week, since, until = previous_week(today())
+    if state.get("week") == week and not proba:
+        return 0
+    summary = summarise(fetch(since), since, until)
+    task = "Tydzien: %s\n\n%s" % (week, render(summary))
+    if proba:
+        print(task)
+        return 0
+    if not promotable(summary):
+        save_state({"week": week})
+        print("promocja-uwag: %s: no group in %d+ PRs, no run" % (week, MIN_PRS))
+        return 0
+    try:
+        run_id = rejestr.start(WORKFLOW, task=task, title="Promocja uwag %s" % week)
+    except rejestr.RejestrError as e:
+        raise RuntimeError("Orca: %s" % e)
+    save_state({"week": week, "run": run_id, "start": today().isoformat()})
+    print("promocja-uwag: %s: started Orca run %s" % (week, run_id))
+    return 0
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="promocja-uwag")
+    sub = ap.add_subparsers(dest="cmd")
+    for name in ("podsumowanie", "cykl"):
+        c = sub.add_parser(name)
+        if name == "cykl":
+            c.add_argument("--proba", action="store_true")
+        else:
+            c.add_argument("--od", type=dt.date.fromisoformat)
+            c.add_argument("--do", type=dt.date.fromisoformat)
+    a = ap.parse_args(argv)
+    try:
+        if a.cmd == "cykl":
+            return cycle(a.proba)
+        until = getattr(a, "do", None) or today()
+        since = getattr(a, "od", None) or until - dt.timedelta(days=6)
+        sys.stdout.write(render(summarise(fetch(since), since, until)))
+        return 0
+    except (RuntimeError, OSError, subprocess.SubprocessError) as e:
+        print("promocja-uwag: %s" % e, file=sys.stderr)
+        return 3
+
+
+if __name__ == "__main__":
+    sys.exit(main())
