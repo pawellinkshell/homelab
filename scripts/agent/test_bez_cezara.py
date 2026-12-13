@@ -17,8 +17,7 @@ READER = re.compile(r"""(?:127\.0\.0\.1|localhost):4321|bin/cezar-api|\bdef ceza
                     r"""\bcezar_(?:runs|messages|last_marked|task|rows)\(|cezar-idle|"""
                     r"""SILNIK\b[^\n]*["']cezar["']|"""
                     r"""["']cezar-api["']\s*,\s*["'](?:GET|POST|PUT|DELETE)\b""")
-SKIP = {"scripts/agent/test_bez_cezara.py",
-        ".ai/modules/homepage/kod/hoststats/test_bez_panelu_cezara.py"}  # asserts the panel is gone
+SKIP = {"scripts/agent/test_bez_cezara.py"}
 # Readers removed by the next PRs of HOM-1276; the list must be empty when it closes.
 LATER: set = set()
 

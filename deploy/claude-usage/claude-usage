@@ -338,11 +338,11 @@ def summary(now):
         out["klikniecia"] = NO_DATA
     try:
         d, w = ct104_runs(now)
-        out["cezar_ct104"] = "dziś %s, %s USD · 7 dni %s, %s USD" % (  # key kept until HOM-661
+        out["orca_ct104"] = "dziś %s, %s USD · 7 dni %s, %s USD" % (
             tokens(d[0]), pl_num(d[1], 2), tokens(w[0]), pl_num(w[1], 2))
     except Exception as e:  # noqa: BLE001
         print("CT 104 runs: %s" % type(e).__name__, file=sys.stderr)
-        out["cezar_ct104"] = NO_DATA
+        out["orca_ct104"] = NO_DATA
     try:
         d, w = service_usage(now, service_lines())
         out["uslugi_ct101"] = "dziś %s, %s USD · 7 dni %s, %s USD" % (

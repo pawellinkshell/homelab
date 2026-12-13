@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""No Homepage tile, bookmark or lab.home route leads to the Cezar panel (HOM-1102, K7 of HOM-662).
+"""No Homepage tile, bookmark or lab.home route leads to the old CT 104 web panel (HOM-1102, HOM-661).
 
-Cezar is being stopped (K6); the CT 104 tile and Gatus check the Orca registry health route (HOM-1106).
-Run: python3 .ai/modules/homepage/kod/hoststats/test_bez_panelu_cezara.py (needs PyYAML; skipped without it).
+The old engine panel is gone; the CT 104 tile and Gatus check the Orca registry health route (HOM-1106).
+Run: python3 .ai/modules/homepage/kod/hoststats/test_bez_panelu_ct104.py (needs PyYAML; skipped without it).
 """
 import os
 import re
@@ -16,8 +16,7 @@ except ImportError:  # CT 103 has no PyYAML; CI has it
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG = os.path.join(HERE, "..", "config")
 LAB = os.path.join(HERE, "..", "..", "..", "..", "..", "deploy", "lab")
-CEZAR_UI = re.compile(r"^(?:https?://(?:cezar\.home|192\.168\.51\.16)(?::80)?/?$"
-                      r"|https?://cezar\.tail5ef6d5\.ts\.net|https://lab\.home:4321)")
+OLD_PANEL = re.compile(r"^(?:https?://192\.168\.51\.16(?::80)?/?$|https://lab\.home:4321)")
 ORCA_HEALTH = "http://192.168.51.16/orca/zdrowie"
 
 
@@ -50,10 +49,10 @@ def tile(name):
 
 @unittest.skipIf(yaml is None, "no PyYAML")
 class Homepage(unittest.TestCase):
-    def test_no_link_to_cezar_panel(self):
+    def test_no_link_to_old_panel(self):
         for name in ("services.yaml", "bookmarks.yaml"):
             with self.subTest(file=name):
-                bad = [u for u in links(yaml.safe_load(read(CONFIG, name))) if CEZAR_UI.match(u)]
+                bad = [u for u in links(yaml.safe_load(read(CONFIG, name))) if OLD_PANEL.match(u)]
                 self.assertEqual(bad, [])
 
     def test_ct104_tile_monitors_orca_health(self):
@@ -63,22 +62,22 @@ class Homepage(unittest.TestCase):
         self.assertEqual(body.get("proxmoxVMID"), 104)
         self.assertEqual(body.get("siteMonitor"), ORCA_HEALTH)
 
-    def test_gatus_checks_orca_registry_not_cezar(self):
+    def test_gatus_checks_orca_registry_not_old_panel(self):
         # after K6 Caddy answers 502 on /, so Gatus checks the registry health route (HOM-1106)
         endpoints = yaml.safe_load(read(HERE, "..", "gatus", "config.yaml"))["endpoints"]
-        self.assertEqual([e["name"] for e in endpoints if CEZAR_UI.match(e.get("url", ""))], [])
+        self.assertEqual([e["name"] for e in endpoints if OLD_PANEL.match(e.get("url", ""))], [])
         orca = [e for e in endpoints if e.get("url") == ORCA_HEALTH]
         self.assertEqual(len(orca), 1)
         self.assertIn("[STATUS] == 200", orca[0]["conditions"])
 
     def test_cost_label_names_ct104_runs(self):
         labels = [m.get("label") for m in tile("Claude — limity")["widget"]["mappings"]
-                  if m.get("field") == "cezar_ct104"]
+                  if m.get("field") == "orca_ct104"]
         self.assertEqual(labels, ["Przebiegi CT 104 (wycena API)"])
 
 
 class Lab(unittest.TestCase):
-    def test_no_route_to_cezar(self):
+    def test_no_route_to_old_panel(self):
         self.assertIsNone(re.search(r"(?m)^https://lab\.home:4321\b", read(LAB, "Caddyfile")))
         self.assertNotIn("lab.home:4321", read(LAB, "strona", "index.html"))
 
