@@ -158,6 +158,23 @@ class NodeUpdate(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stderr)
         self.assertFalse((self.home / ".local/bin/gh").exists())
 
+    def test_wsl_timer_installed(self):
+        """HOM-1527: units run node-update from a fresh checkout of main, daily and persistent."""
+        for n in ("git", "systemctl"):
+            (self.stub / n).write_text(f'#!/bin/sh\necho "{n} $*" >> "$STUB/calls"\n')
+            (self.stub / n).chmod(0o755)
+        r = self.run_script("instaluj-wsl")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        units = self.home / ".config/systemd/user"
+        service = (units / "homelab-node-update.service").read_text()
+        for tool in ("pyright", "okf", "gh"):
+            self.assertIn(f"/scripts/agent/node-update {tool}\n", service)
+        self.assertIn("pull --ff-only", service)
+        self.assertIn("Persistent=true", (units / "homelab-node-update.timer").read_text())
+        calls = (self.stub / "calls").read_text()
+        self.assertIn("git clone", calls)
+        self.assertIn("systemctl --user enable --now homelab-node-update.timer", calls)
+
     def test_bad_argument(self):
         self.assertEqual(self.run_script("zle").returncode, 2)
 
