@@ -271,6 +271,8 @@ Konto `claude` w CT 103 nie ma `sudo`, więc narzędzia stoją w `~/.local` i ak
 
 Timer użytkownika `homelab-node-update` w WSL (Debian, konto `pawel`, bez `sudo`) codziennie doprowadza `node`, `pyright`, `okf` i `gh` w `~/.local` do wersji z `main`. claude-hud nie jest tu instalowany.
 
+Pakiety apt w WSL aktualizuje osobno `unattended-upgrades` z tą samą konfiguracją co w kontenerach (tylko security, bez restartu; włączone przez właściciela, [HOM-1534](https://linear.app/pawel-linkshell-homelab/issue/HOM-1534)).
+
 - **Co robi:** `git pull --ff-only` kopii `~/.local/share/homelab/langfuse-ro` (ta sama kopia co w [langfuse.md](langfuse.md), HOM-976), potem z niej `node-update pyright` (razem z `node`), `okf` i `gh`. Gdy `pull` się nie uda, działa starsza kopia.
 - **Harmonogram:** raz na dobę (`OnCalendar=daily`, `Persistent=true`, losowe opóźnienie do 5 min). WSL działa tylko wtedy, gdy jest uruchomiony: pominięty termin rusza po najbliższym starcie. Po nieudanym przebiegu następna próba jest dopiero w kolejnym terminie.
 - **Instalacja** (w WSL, w klonie repo): `scripts/agent/node-update instaluj-wsl`. Pliki timera i usługi nie aktualizują się same: po ich zmianie w skrypcie uruchom instalację ponownie.
