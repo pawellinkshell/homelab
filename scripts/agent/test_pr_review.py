@@ -1549,7 +1549,7 @@ class ChecksFirstTest(unittest.TestCase):
         wf = silnik.load_workflow(str(PR_REVIEW.parents[2] / ".ai/orca/workflows/pr-review.yaml"))
         nodes = {n["id"]: n for n in wf["nodes"]}
         self.assertEqual(silnik.next_node(wf, "checkout", "pass"), "checks")
-        self.assertEqual(silnik.next_node(wf, "checks", "pass"), "scope")
+        self.assertEqual(silnik.next_node(wf, "checks", "pass"), "weryfikatory")
         self.assertEqual(silnik.next_node(wf, "checks", "fail"), "failed")
         self.assertEqual(nodes["checks"]["type"], "check")
         self.assertIn("scripts/checks/run_checks.py", nodes["checks"]["command"])
