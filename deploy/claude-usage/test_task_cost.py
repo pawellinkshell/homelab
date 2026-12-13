@@ -231,7 +231,7 @@ class Build(unittest.TestCase):
 
         def step_obs(oid, run, usd, tags=()):
             return obs(oid, env="orca", trace=tc.trace_id(run), tags=tags, usd=usd,
-                       usage={"input": 100, "output": 100, "cache_read": 700, "cache_write": 200})
+                       usage={"input": 1000, "output": 100, "cache_read": 700, "cache_write": 200})
         self.observations = [
             obs("m1", branch="pawellinkshell/hom-5-a", session="s1", usd=6.0,
                 usage={"input": 1_000_000, "output": 100_000}),
@@ -329,9 +329,8 @@ class Build(unittest.TestCase):
         t = {x["issue"]: x for x in d["tasks"]}
         self.assertEqual(t["HOM-5"]["ci_reruns"], 2)
         self.assertEqual(t["HOM-6"]["ci_reruns"], 1)
-        total = sum(x["usd"] for x in d["tasks"]) + d["unattributed"]["ct103_usd"] \
-            + d["unattributed"]["cezar_usd"]
-        self.assertAlmostEqual(t["HOM-5"]["share_pct"], 100 * t["HOM-5"]["usd"] / total, delta=0.1)
+        # HOM-1538: the share is of the window (all sources), not of the listed tasks.
+        self.assertAlmostEqual(t["HOM-5"]["share_pct"], 100 * 24.0 / 66.5, delta=0.1)
         self.assertAlmostEqual(t["HOM-5"]["limit_week_pct"], t["HOM-5"]["share_pct"] / 2, delta=0.1)
         self.assertIn("2 czerwone CI", t["HOM-5"]["why"])
         top = d["summary"]["top"][0]
