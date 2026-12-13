@@ -980,7 +980,7 @@ class EndToEndTest(unittest.TestCase):
 
     def test_registry_missing_is_error(self):
         """HOM-1276: with Cezar's source gone, an unreadable Orca registry stops the merge."""
-        r = self.run_am(ORCA_RUNS_DIR=str(self.tmp / "missing"), ORCA_REJESTR_CONF=str(self.tmp / "none"))
+        r = self.run_am(ORCA_RUNS_DIR=str(self.tmp / "missing"), CEZAR_API_CONF=str(self.tmp / "none"))
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertIn("Orca run registry", r.stdout + r.stderr)
 
