@@ -101,9 +101,9 @@ Zakres: zadania HOM, których PR z `Closes HOM-xx` scalono w ostatnich 7 dniach,
 
 Zawartość komentarza:
 - podsumowanie: liczba zadań, suma i mediana USD na zadanie, mediana tokenów i rund recenzji;
-- 5 najdroższych zadań: USD (CT 103 i CT 104 osobno; CT 104 to przebiegi Cezara i Orca), typ, model, sesje CT 103, przebiegi w CT 104, rundy recenzji, ponowienia;
+- 5 najdroższych zadań: USD razem i w kolumnie „Źródła” (laptop, WSL, CT 103, CT 104, przebiegi Orca i Cezara), typ, model, sesje, przebiegi w CT 104, rundy recenzji, ponowienia;
 - podział według typu (z plików zmienionych w PR) i według modelu;
-- zużycie bez zadania HOM (np. czat na `main`) i pełna lista zadań w zwijanej sekcji.
+- zużycie bez zadania HOM (np. czat na `main`), suma i źródła, oraz pełna lista zadań w zwijanej sekcji.
 
 | Liczba | Co znaczy |
 |---|---|
