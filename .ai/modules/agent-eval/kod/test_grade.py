@@ -987,17 +987,18 @@ COST = {
     "generated": "2026-11-15T06:40:00+00:00", "since": "2026-11-08T06:40:00+00:00", "days": 7,
     "tasks": [
         {"issue": "HOM-5", "prs": [50], "type": "usługi", "model": "claude-fable-5-2", "usd": 22.0,
-         "usd_ct103": 21.0, "usd_cezar": 1.0, "sessions": 2, "runs": 4, "review_rounds": 2,
+         "usd_ct103": 2.0, "usd_cezar": 1.0, "by_source": {"ct103": 2.0, "laptop": 19.0, "orca": 1.0}, "sessions": 2, "runs": 4, "review_rounds": 2,
          "retries": 4},
         {"issue": "HOM-6", "prs": [51, 53], "type": "agenci", "model": "claude-opus-5-5",
-         "usd": 0.5, "usd_ct103": 0.0, "usd_cezar": 0.5, "sessions": 0, "runs": 1,
+         "usd": 0.5, "usd_ct103": 0.0, "usd_cezar": 0.5, "by_source": {"orca": 0.5}, "sessions": 0, "runs": 1,
          "review_rounds": 1, "retries": 0}],
     "summary": {"tasks": 2, "usd_total": 22.5, "usd_median": 11.25, "tokens_median": 1_500_000,
                 "review_rounds_median": 1.5,
                 "by_type": {"usługi": {"tasks": 1, "usd": 22.0, "usd_median": 22.0},
                             "agenci": {"tasks": 1, "usd": 0.5, "usd_median": 0.5}},
                 "by_model": {"claude-fable-5-2": {"tokens": 2_000_000, "usd": 16.0}}},
-    "unattributed": {"ct103_tokens": 1_000_000, "ct103_usd": 4.0, "cezar_runs": 1, "cezar_usd": 2.0},
+    "unattributed": {"ct103_tokens": 1_000_000, "ct103_usd": 4.0, "cezar_runs": 1, "cezar_usd": 2.0,
+                     "by_source": {"ct103": 4.0, "orca": 2.0, "wsl": 7.0}},
 }
 
 
@@ -1011,19 +1012,20 @@ class CostReport(unittest.TestCase):
         t = grade.cost_report(COST, now=self.NOW)
         self.assertIn("Zadań: 2. Razem $22,50, mediana $11,25", t)
         self.assertIn("mediana tokenów 1,5 mln, mediana rund recenzji 1,5", t)
-        self.assertIn("| HOM-5 | $22,00 | $21,00 / $1,00 | usługi | claude-fable-5-2 | 2 | 4 | 2 | 4 |", t)
+        self.assertIn("| HOM-5 | $22,00 | laptop $19,00, CT 103 $2,00, CT 104 Orca $1,00 | usługi | claude-fable-5-2 | 2 | 4 | 2 | 4 |", t)
         self.assertLess(t.index("| HOM-5 |"), t.index("| HOM-6 |"))  # most expensive first
         self.assertIn("| HOM-6 | #51, #53 |", t)
         self.assertIn("szacunek po cennikach API", t)  # never presented as real spend
-        self.assertIn("CT 103 1,0 mln tokenów ($4,00), CT 104 (Cezar i Orca) 1 przebiegów ($2,00)", t)
+        self.assertIn("Bez zadania HOM w tym okresie: $13,00 (WSL $7,00, CT 103 $4,00, CT 104 Orca $2,00)", t)
+        self.assertIn("Langfuse", t)  # HOM-1538: every source comes from Langfuse
         self.assertNotIn("starsze niż 2 dni", t)
 
     def test_header_table_and_summary_name_both_engines(self):
         # HOM-1030 A1: tasks.json counts CT 104 runs of both engines.
         t = grade.cost_report(COST, now=self.NOW)
         self.assertIn("Zadania HOM zamknięte z PASS recenzji (Cezar lub Orca)", t)
-        self.assertIn("| Zadanie | Szacunek | CT 103 / CT 104 (Cezar i Orca) |", t)
-        self.assertIn("CT 104 (Cezar i Orca) 1 przebiegów ($2,00)", t)
+        self.assertIn("| Zadanie | Szacunek | Źródła |", t)
+        self.assertIn("CT 104 Orca $2,00", t)
         for old in ("PASS Cezara", "CT 103 / Cezar |", "Koszt Cezara", ", Cezar 1 przebiegów"):
             self.assertNotIn(old, t)
 
