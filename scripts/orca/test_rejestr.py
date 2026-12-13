@@ -38,6 +38,12 @@ class Base(unittest.TestCase):
             "CEZAR_API_CONF": os.path.join(self.tmp.name, "none")}, clear=False)
         self.env.start()
         os.environ.pop("ORCA_REJESTR_URL", None)
+        # a local start needs claude on PATH (HOM-1002); CI has none
+        stub = os.path.join(self.tmp.name, "bin", "claude.exe" if os.name == "nt" else "claude")
+        os.makedirs(os.path.dirname(stub))
+        open(stub, "w").close()
+        os.chmod(stub, 0o755)
+        os.environ["PATH"] = os.path.dirname(stub) + os.pathsep + os.environ["PATH"]
 
     def tearDown(self):
         self.env.stop()
@@ -162,6 +168,24 @@ class LocalTest(Base):
         git("checkout", "-q", "--", ".ai")
         self.assertEqual(rejestr.start_eval(7, head), "0123456789ab")
         self.assertTrue(os.path.exists(started))
+
+    def test_hom1002_a1_start_eval_without_claude_starts_no_run(self):
+        """A run without claude ends with exit 127 in every agent step and still burns one of the
+        two tries per SHA, so start-eval refuses before the engine is called."""
+        repo = os.path.join(self.tmp.name, "repo")
+        os.makedirs(os.path.join(repo, "scripts", "orca"))
+        started = os.path.join(self.tmp.name, "started")
+        with open(os.path.join(repo, "scripts", "orca", "przebieg"), "w") as f:
+            f.write("open(%r, 'w').close()\nprint('run 0123456789ab  workflow agent-eval-rfc')\n" % started)
+        empty = os.path.join(self.tmp.name, "empty")
+        os.makedirs(empty)
+        with mock.patch.dict(os.environ, {"ORCA_REPO": repo, "PATH": empty}), \
+                mock.patch.object(rejestr, "_main_workflow"), \
+                mock.patch("sys.stderr") as err:
+            self.assertEqual(rejestr.main(["start-eval", "--pr", "7", "--head", "d" * 40]), 2)
+        self.assertFalse(os.path.exists(started))
+        self.assertIn("PATH=$HOME/.npm-global/bin:$PATH",
+                      "".join(c.args[0] for c in err.write.call_args_list))
 
     def test_start_refuses_other_workflows(self):
         with self.assertRaises(rejestr.RejestrError):
