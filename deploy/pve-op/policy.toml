@@ -106,11 +106,17 @@ read_units = [
     "cezar-repo-sync.timer",
     "cezar-npm-update.service",
     "cezar-npm-update.timer",
+    # HOM-1557: new names of the sync units (HOM-661 C1); shortcut: the old ones stay until HOM-661 F
+    "homelab-repo-sync.service",
+    "homelab-repo-sync.timer",
+    "homelab-npm-update.service",
+    "homelab-npm-update.timer",
     "homelab-tmp-clean.service",
     "homelab-tmp-clean.timer",
     "unattended-upgrades.service",
 ]
-run_units = ["cezar-repo-sync.service", "cezar-npm-update.service", "homelab-tmp-clean.service"]
+run_units = ["cezar-repo-sync.service", "cezar-npm-update.service", "homelab-repo-sync.service",
+             "homelab-npm-update.service", "homelab-tmp-clean.service"]
 restart_units = ["caddy.service"]
 apt_upgrade = true
 snapshot = true
