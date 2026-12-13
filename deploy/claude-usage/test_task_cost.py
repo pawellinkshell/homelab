@@ -4,6 +4,7 @@ import ast
 import datetime as dt
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
 import tempfile
@@ -132,22 +133,6 @@ class Pure(unittest.TestCase):
         u["iterations"][1]["model"] = "claude-new-9"
         self.assertIsNone(tc.line_usd("claude-haiku-5-5", u))
 
-    def test_transcripts_book_advisor_under_its_model(self):
-        # HOM-1081 A2
-        line = json.loads(tline("2026-11-13T10:00:00Z", "a1", "hom-7", model="claude-haiku-5-5"))
-        line["message"]["usage"] = advisor_usage()
-        with tempfile.TemporaryDirectory() as d:
-            with open(os.path.join(d, "s.jsonl"), "w") as f:
-                f.write((json.dumps(line) + chr(10)) * 2)  # one line per content block
-            os.utime(os.path.join(d, "s.jsonl"), (NOW.timestamp(), NOW.timestamp()))
-            with mock.patch.object(tc, "PROJECTS", d):
-                models = tc.transcripts(NOW, NOW - dt.timedelta(days=7))["HOM-7"]["models"]
-        self.assertEqual({m: (v["input"], v["output"], v["cache_read"], v["cache_write"], v["unpriced"])
-                          for m, v in models.items()},
-                         {"claude-haiku-5-5": (2000, 2000, 120_000, 2000, 0),
-                          "claude-opus-5-5": (70_000, 3000, 0, 0, 0)})
-        self.assertAlmostEqual(models["claude-opus-5-5"]["usd"], 0.34)
-
     def test_price_tables_agree(self):
         # HOM-751: baseline.py and session-cost hold copies of the table in task-cost.
         def consts(path, *names):
@@ -184,19 +169,6 @@ class Pure(unittest.TestCase):
         self.assertEqual(tc.orca_issue(orca("o", task="PR: #12"), {12: "HOM-9"}), "HOM-9")
         self.assertIsNone(tc.orca_issue(orca("o", pr=13), {12: "HOM-9"}))
 
-    def test_orca_usage_per_step_model(self):
-        m = tc.orca_usage(orca("o", steps=[step(), step("second", model="sonnet", cost=0.1)]))
-        self.assertEqual(m["claude-opus-5-5"], {"input": 100, "output": 100, "cache_read": 700,
-                                                "cache_write": 200, "usd": 0.5, "unpriced": 0})
-        self.assertEqual(m["claude-sonnet-5-5"]["usd"], 0.1)
-
-    def test_orca_usage_of_old_steps_uses_run_totals_once(self):
-        m = tc.orca_usage(orca("o", steps=[step(cost=0.1, model="sonnet", tokens=None),
-                                           step(tokens=None)]))
-        self.assertEqual((m["claude-opus-5-5"]["input"], m["claude-opus-5-5"]["output"]), (1000, 100))
-        self.assertEqual(m["claude-sonnet-5-5"]["input"], 0)
-        self.assertEqual(tc.orca_usage(orca("o", steps=[])), {})
-
     def test_orca_limit_stop_only_without_a_verdict(self):
         stopped = orca("o", status="failed", taken=("review.failed->failed",),
                        steps=[step(status="failed", summary="You've hit your session limit")])
@@ -216,28 +188,47 @@ class Pure(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 tc.orca_runs()
 
+def obs(oid, env="ct103", trace="t", tags=(), cwd="", branch="", usd=1.0, start="2026-11-12T10:00:00Z",
+        model="claude-opus-5-5", session=None, usage=None):
+    """One GENERATION observation of the Langfuse v2 API."""
+    return {"id": oid, "traceId": trace, "environment": env, "tags": list(tags),
+            "metadata": {"cwd": cwd, "gitBranch": branch}, "model": model, "totalCost": usd,
+            "startTime": start, "sessionId": session, "usageDetails": usage or {"input": 100}}
+
+
+class Dedupe(unittest.TestCase):
+    def test_run_seen_as_orca_and_ct104_counts_once(self):
+        # HOM-1538 A2: the agent step is in Langfuse as "orca", its transcript as "ct104".
+        rid = "11111111-2222-3333-4444-555555555555"
+        tree = "/home/dev/orca/workspaces/homelab/pr-review-7"
+        runs = [dict(orca(rid), worktree=tree),
+                dict(orca("not-imported"), worktree=tree + "0")]
+        step_cost = obs("a", env="orca", trace=rid.replace("-", ""), tags=["ct104", "orca"])
+        same = obs("b", env="ct104", cwd=tree + "/sub")
+        kept, dropped = tc.dedupe([step_cost, same,
+                                   obs("c", env="ct104", cwd=tree + "0"),  # run without orca cost
+                                   obs("d", env="ct104", cwd="/home/dev/.orca/bots/x"),
+                                   obs("e", env="default", tags=["ct104"], cwd=tree),  # pre HOM-1007
+                                   obs("c", env="ct104", cwd=tree + "0")], runs)  # resent id
+        self.assertEqual([o["id"] for o in kept], ["a", "c", "d"])
+        self.assertEqual([o["id"] for o in dropped], ["b", "e"])
+
+
+class ModelName(unittest.TestCase):
+    def test_model_name_is_read_from_either_field(self):
+        # HOM-1538: the v2 API returns "model" today; "providedModelName" is its other name.
+        named = dict(obs("a", model=None), providedModelName="claude-fable-5-2")
+        per = tc.usage_of([named, obs("b")], {}, {}, NOW)
+        self.assertEqual(sorted(per[None]["models"]), ["claude-fable-5-2", "claude-opus-5-5"])
+
+
 class Build(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        proj = os.path.join(self.tmp.name, "projects", "p")
-        os.makedirs(proj)
-        with open(os.path.join(proj, "s.jsonl"), "w") as f:
-            f.write(tline("2026-11-12T10:00:00Z", "m1", branch="pawellinkshell/hom-5-a",
-                          inp=1_000_000, out=100_000, session="s1"))
-            f.write(tline("2026-11-12T10:00:00Z", "m1", branch="pawellinkshell/hom-5-a",
-                          inp=1_000_000, out=100_000, session="s1"))  # same message again
-            f.write(tline("2026-11-12T11:00:00Z", "m2", branch="pawellinkshell/hom-5-a",
-                          model="claude-fable-5-2", w1h=1_000_000, session="s2"))
-            f.write(tline("2026-11-12T11:00:00Z", "m3", branch="main", out=1_000_000))
-            f.write(tline("2026-10-01T11:00:00Z", "m4", branch="main", out=1_000_000))  # old
-            f.write(tline("2026-11-12T11:00:00Z", "m5", branch="pawellinkshell/hom-8-z",
-                          out=1_000_000))  # issue without a PASS PR
-        self.prs = [pr(50, "HOM-5", files=("deploy/media/a", "deploy/media/b", "docs/x.md")),
-                    pr(51, "HOM-6", files=("scripts/agent/x",)),
-                    pr(52, "HOM-8", comments=(FAIL,))]
+        tree = "/home/dev/orca/workspaces/homelab/pr-review-2"
         self.orca = [
             orca("a1", branch="pawellinkshell/hom-5-a", status="failed", steps=[step(), step()]),
-            orca("a2", issue="HOM-5"),
+            dict(orca("a2", issue="HOM-5"), worktree=tree),
             orca("a3", pr=50, status="failed", taken=("review.failed->failed",),
                  steps=[step(status="failed", cost=0.0, summary="You've hit your 5-hour limit")]),
             orca("a4", issue="HOM-5", status="cancelled"),
@@ -245,6 +236,26 @@ class Build(unittest.TestCase):
             orca("c1", branch="main", cost=2.0),
             orca("c2", branch="main", cost=9.0, created="2026-10-01T00:00:00Z"),
         ]
+
+        def step_obs(oid, run, usd, tags=()):
+            return obs(oid, env="orca", trace=tc.trace_id(run), tags=tags, usd=usd,
+                       usage={"input": 1000, "output": 100, "cache_read": 700, "cache_write": 200})
+        self.observations = [
+            obs("m1", branch="pawellinkshell/hom-5-a", session="s1", usd=6.0,
+                usage={"input": 1_000_000, "output": 100_000}),
+            obs("m2", env="laptop", tags=["HOM-5", "laptop"], session="s2", usd=16.0,
+                model="claude-fable-5-2", usage={"cache_creation_input_tokens": 1_000_000}),
+            obs("m3", branch="main", usd=20.0, usage={"output": 1_000_000}),
+            obs("m5", branch="pawellinkshell/hom-8-z", usd=20.0),  # issue without a PASS PR
+            obs("h1", branch="pawellinkshell/hom-5-a", session="s1", usd=1.0, start="2026-11-02T10:00:00Z"),
+            obs("h2", env="wsl", tags=["HOM-2", "wsl"], usd=3.0, start="2026-11-03T10:00:00Z"),
+            step_obs("a1-1", "a1", 0.5), step_obs("a1-2", "a1", 0.5), step_obs("a2-1", "a2", 0.5),
+            step_obs("a4-1", "a4", 0.5), step_obs("b1-1", "b1", 0.5), step_obs("c1-1", "c1", 2.0),
+            obs("twin", env="ct104", cwd=tree, usd=0.5),
+        ]
+        self.prs = [pr(50, "HOM-5", files=("deploy/media/a", "deploy/media/b", "docs/x.md")),
+                    pr(51, "HOM-6", files=("scripts/agent/x",)),
+                    pr(52, "HOM-8", comments=(FAIL,))]
         self.ledger = os.path.join(self.tmp.name, "z.jsonl")
         with open(self.ledger, "w") as f:
             for typ, issue in (("CI_FAILED", "HOM-5"), ("verification.ci.failed", "HOM-5"),
@@ -257,12 +268,15 @@ class Build(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def build(self):
+    def reports(self):
         registry = (mock.patch.object(tc, "orca_runs", side_effect=RuntimeError("rejestr exit 1"))
                     if self.orca is None else mock.patch.object(tc, "orca_runs", return_value=self.orca))
-        with mock.patch.object(tc, "PROJECTS", os.path.join(self.tmp.name, "projects")), \
+        with mock.patch.object(tc, "langfuse_generations", return_value=self.observations), \
                 mock.patch.object(tc, "merged_prs", return_value=self.prs), registry:
             return tc.build(NOW, 7, ledger=self.ledger, usage_json=self.usage)
+
+    def build(self):
+        return self.reports()[0]
 
     def test_task_metrics(self):
         d = self.build()
@@ -274,15 +288,50 @@ class Build(unittest.TestCase):
         self.assertEqual(t["runs"], 4)
         self.assertEqual(t["review_rounds"], 2)  # limit stop and cancelled run are not rounds
         self.assertEqual(t["retries"], 4)  # failed, limit stop, cancelled, one repeated step
-        # CT 103: opus 1M in + 0.1M out = 4 + 2; fable 1M 1 h write = 16; CT 104: 4 steps x 0.5.
-        self.assertAlmostEqual(t["usd_ct103"], 22.0)
-        self.assertAlmostEqual(t["usd_cezar"], 2.0)
+        # HOM-1538 A1: the laptop counts, and the CT 104 twin of run a2 does not.
+        self.assertEqual(t["by_source"], {"ct103": 7.0, "laptop": 16.0, "orca": 2.0})
+        self.assertEqual((t["usd"], t["usd_ct103"], t["usd_cezar"], t["usd_window"]), (25.0, 7.0, 2.0, 24.0))
         self.assertEqual(t["model"], "claude-fable-5-2")
-        self.assertEqual(t["tokens"]["input"], 1_000_000 + 5 * 100)
-        self.assertEqual(t["tokens"]["cache_read"], 5 * 700)
-        self.assertEqual(t["tokens"]["cache_write"], 1_000_000 + 5 * 200)
+        self.assertEqual(t["tokens"], {"input": 1_000_000 + 100 + 4 * 100, "output": 100_000 + 4 * 100,
+                                       "cache_read": 4 * 700, "cache_write": 1_000_000 + 4 * 200})
         self.assertEqual(tasks["HOM-6"]["runs"], 1)
+        self.assertEqual(tasks["HOM-6"]["usd"], 0.5)  # issue from the PR of its run
         self.assertEqual(tasks["HOM-6"]["type"], "agenci")
+
+    def test_tag_of_a_run_beats_its_pr_mapping(self):
+        # HOM-1538 A1: a PR closing two issues must not move a run's cost away from its tag.
+        self.observations.append(obs("b2", env="orca", trace=tc.trace_id("b1"), tags=["HOM-5"], usd=4.0))
+        tasks = {t["issue"]: t for t in self.build()["tasks"]}
+        self.assertEqual((tasks["HOM-5"]["usd"], tasks["HOM-6"]["usd"]), (29.0, 0.5))  # untagged b1-1 still follows its PR
+
+    def test_window_sums_tasks_other_issues_and_unattributed(self):
+        # HOM-1538 A4
+        w = self.build()["window"]
+        self.assertEqual((w["usd_tasks"], w["usd_other_issues"], w["usd_unattributed"]), (24.5, 20.0, 22.0))
+        self.assertEqual(w["usd_total"], 66.5)
+        self.assertEqual(w["by_source"], {"ct103": 46.0, "laptop": 16.0, "orca": 4.5})
+        self.assertEqual(w["duplicates_usd"], 0.5)
+
+    def test_history_holds_every_issue_with_its_total(self):
+        # HOM-1538 A3: HOM-2 was worked on before the window and has no PR in it.
+        h = self.reports()[1]
+        tasks = {t["issue"]: t for t in h["tasks"]}
+        self.assertEqual(sorted(tasks), ["HOM-2", "HOM-5", "HOM-6", "HOM-8"])
+        self.assertEqual((tasks["HOM-2"]["usd"], tasks["HOM-2"]["by_source"]), (3.0, {"wsl": 3.0}))
+        self.assertEqual(tasks["HOM-5"]["usd"], 25.0)
+        self.assertEqual(tasks["HOM-5"]["first"], "2026-11-02T10:00:00Z")
+        self.assertEqual(h["unattributed"]["by_source"], {"ct103": 20.0, "orca": 2.0})
+        self.assertEqual(h["usd_total"], 70.5)
+
+    def test_main_writes_both_files(self):
+        # HOM-1538 A3
+        out = os.path.join(self.tmp.name, "tasks.json")
+        with mock.patch.object(tc, "build", return_value=({"days": 7}, {"tasks": []})):
+            tc.main(["--out", out])
+        with open(os.path.join(self.tmp.name, "tasks-all.json")) as f:
+            self.assertEqual(json.load(f), {"tasks": []})
+        with open(out) as f:
+            self.assertEqual(json.load(f), {"days": 7})
 
     def test_registry_down_fails(self):
         self.orca = None
@@ -294,9 +343,8 @@ class Build(unittest.TestCase):
         t = {x["issue"]: x for x in d["tasks"]}
         self.assertEqual(t["HOM-5"]["ci_reruns"], 2)
         self.assertEqual(t["HOM-6"]["ci_reruns"], 1)
-        total = sum(x["usd"] for x in d["tasks"]) + d["unattributed"]["ct103_usd"] \
-            + d["unattributed"]["cezar_usd"]
-        self.assertAlmostEqual(t["HOM-5"]["share_pct"], 100 * t["HOM-5"]["usd"] / total, delta=0.1)
+        # HOM-1538: the share is of the window (all sources), not of the listed tasks.
+        self.assertAlmostEqual(t["HOM-5"]["share_pct"], 100 * 24.0 / 66.5, delta=0.1)
         self.assertAlmostEqual(t["HOM-5"]["limit_week_pct"], t["HOM-5"]["share_pct"] / 2, delta=0.1)
         self.assertIn("2 czerwone CI", t["HOM-5"]["why"])
         top = d["summary"]["top"][0]
@@ -318,10 +366,27 @@ class Build(unittest.TestCase):
         u = d["unattributed"]
         self.assertEqual(u["cezar_runs"], 1)  # c2 is older than the window
         self.assertEqual(u["cezar_usd"], 2.0)
-        self.assertEqual(u["ct103_tokens"], 1_000_000)  # m3 only; m4 too old; m5 has an issue
+        self.assertEqual(u["ct103_tokens"], 1_000_000)  # m3 only; m5 has an issue
+        self.assertEqual(u["by_source"], {"ct103": 20.0, "orca": 2.0})
 
     def test_note_says_estimate(self):
         self.assertIn("szacunek", self.build()["note"])
+
+
+class Langfuse(unittest.TestCase):
+    def test_reads_every_page_and_fails_loud(self):
+        with tempfile.NamedTemporaryFile("w", delete=False) as f:
+            f.write("LANGFUSE_PUBLIC_KEY=p\nLANGFUSE_SECRET_KEY=s\n")
+        self.addCleanup(os.unlink, f.name)
+        pages = [{"data": [{"id": "1"}], "meta": {"cursor": "c"}}, {"data": [{"id": "2"}], "meta": {}}]
+        with mock.patch.object(tc, "LANGFUSE_KEYS", f.name), mock.patch.object(
+                tc.urllib.request, "urlopen",
+                side_effect=[io.BytesIO(json.dumps(p).encode()) for p in pages]) as urlopen:
+            self.assertEqual(tc.langfuse_generations(), [{"id": "1"}, {"id": "2"}])
+        self.assertIn("cursor=c", urlopen.call_args_list[1][0][0].full_url)
+        with mock.patch.object(tc, "LANGFUSE_KEYS", "/nonexistent/k"):
+            with self.assertRaisesRegex(RuntimeError, "Langfuse"):
+                tc.langfuse_generations()
 
 
 class MergedPrs(unittest.TestCase):
