@@ -829,6 +829,16 @@ def usd(x):
     return ("$%.2f" % x).replace(".", ",")
 
 
+SOURCES = {"laptop": "laptop", "wsl": "WSL", "ct103": "CT 103", "ct104": "CT 104", "orca": "CT 104 Orca",
+           "cezar": "CT 104 Cezar", "ct101": "CT 101"}
+
+
+def by_source(d):
+    """'laptop $19,00, CT 103 $2,00' from task-cost's by_source, most expensive first."""
+    return ", ".join("%s %s" % (SOURCES.get(k, k), usd(v))
+                     for k, v in sorted((d or {}).items(), key=lambda kv: -kv[1])) or "—"
+
+
 def fetch_task_cost(url=TASK_COST_URL, timeout=20):
     """tasks.json from CT 103, or (None, reason)."""
     try:
@@ -859,8 +869,7 @@ def cost_report(data, err=None, now=None, top=5):
                      % {"cezar": "Cezar", "orca": "Orca"}.get(source, source))
     lines += ["", "_Kwoty USD to szacunek po cennikach API, nie wydatek: subskrypcja je pokrywa. "
                   "Realny koszt to tylko kredyty extra usage (kafelek „Claude: limity”, linia "
-                  "„Kredyty (realny koszt)”). Koszt przebiegów w CT 104 (Cezar i Orca) to ich własne "
-                  "`costUsd`, koszt CT 103 liczy `task-cost` z tokenów._", ""]
+                  "„Kredyty (realny koszt)”). Koszt wszystkich źródeł `task-cost` bierze z Langfuse._", ""]
     if not tasks:
         return "\n".join(lines + ["Brak takich zadań w tym okresie."])
     lines.append("Zadań: %d. Razem %s, mediana %s na zadanie, mediana tokenów %s, mediana rund "
@@ -868,11 +877,11 @@ def cost_report(data, err=None, now=None, top=5):
                                    usd(s.get("usd_median", 0)), pl_tokens(s.get("tokens_median", 0)),
                                    ("%g" % s.get("review_rounds_median", 0)).replace(".", ",")))
     lines += ["", "**Najdroższe:**", "",
-              "| Zadanie | Szacunek | CT 103 / CT 104 (Cezar i Orca) | Typ | Model | Sesje | Przebiegi | Rundy recenzji | Ponowienia |",
+              "| Zadanie | Szacunek | Źródła | Typ | Model | Sesje | Przebiegi | Rundy recenzji | Ponowienia |",
               "|---|---|---|---|---|---|---|---|---|"]
     for t in sorted(tasks, key=lambda t: -t.get("usd", 0))[:top]:
-        lines.append("| %s | %s | %s / %s | %s | %s | %d | %d | %d | %d |" % (
-            t["issue"], usd(t.get("usd", 0)), usd(t.get("usd_ct103", 0)), usd(t.get("usd_cezar", 0)),
+        lines.append("| %s | %s | %s | %s | %s | %d | %d | %d | %d |" % (
+            t["issue"], usd(t.get("usd", 0)), by_source(t.get("by_source")),
             t.get("type"), t.get("model") or "—", t.get("sessions", 0), t.get("runs", 0),
             t.get("review_rounds", 0), t.get("retries", 0)))
     lines += ["", "**Według typu** (typ z plików zmienionych w PR):", "",
@@ -882,10 +891,8 @@ def cost_report(data, err=None, now=None, top=5):
     lines += ["", "**Według modelu:**", "", "| Model | Tokeny | Szacunek |", "|---|---|---|"]
     for k, v in (s.get("by_model") or {}).items():
         lines.append("| %s | %s | %s |" % (k, pl_tokens(v["tokens"]), usd(v["usd"])))
-    u = data.get("unattributed") or {}
-    lines += ["", "Bez zadania HOM w tym okresie: CT 103 %s tokenów (%s), CT 104 (Cezar i Orca) "
-                  "%d przebiegów (%s)." % (pl_tokens(u.get("ct103_tokens", 0)), usd(u.get("ct103_usd", 0)),
-                                           u.get("cezar_runs", 0), usd(u.get("cezar_usd", 0)))]
+    free = (data.get("unattributed") or {}).get("by_source") or {}
+    lines += ["", "Bez zadania HOM w tym okresie: %s (%s)." % (usd(sum(free.values())), by_source(free))]
     lines += ["", "+++ Wszystkie zadania", "", "| Zadanie | PR | Szacunek | Typ | Model | Rundy | Ponowienia |",
               "|---|---|---|---|---|---|---|"]
     for t in sorted(tasks, key=lambda t: -t.get("usd", 0)):
