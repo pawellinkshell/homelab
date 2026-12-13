@@ -42,5 +42,5 @@ case "$1" in
   higiena)          cd "$WT" && { scripts/higiena/higiena cykl; a=$?; scripts/agent/pr-etykiety --uzgodnij; c=$?; python3 scripts/higiena/po_scaleniu.py cykl; b=$?; b=$(( c > b ? c : b )); scripts/orca/promocja-uwag cykl; c=$?; b=$(( c > b ? c : b )); exit $(( a > b ? a : b )); } ;;
   metryki)          cd "$WT" && exec scripts/agent/zdarzenie metryki --tydzien --opublikuj ;;
   sprzatanie)       cd "$WT" && { scripts/agent/sprzataj zdalne --wykonaj; a=$?; scripts/agent/sprzataj wszystko --wykonaj; b=$?; exit $(( a > b ? a : b )); } ;;
-  langfuse)         cd "$WT" && { scripts/agent/langfuse-import; a=$?; scripts/agent/langfuse-zrodla wszystko; b=$?; exit $(( a > b ? a : b )); } ;;
+  langfuse)         cd "$WT" && { scripts/agent/langfuse-import; a=$?; scripts/agent/langfuse-zrodla wszystko; b=$?; scripts/agent/langfuse-oceny; c=$?; m=$(( a > b ? a : b )); exit $(( m > c ? m : c )); } ;;
 esac
