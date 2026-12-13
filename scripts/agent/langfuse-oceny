@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """langfuse-oceny (HOM-1537): scores of HOM tasks computed in code, no LLM. One task = one
 synthetic trace `HOM-xx` (environment "zadania", no cost) carrying:
-  pr_scalony          BOOLEAN  any PR with `Closes HOM-xx` merged
+  pr_scalony          BOOLEAN  any PR of the task (`Closes HOM-xx`, one task per PR) merged
   rundy_recenzji      NUMERIC  reviewed heads with a `VERDICT: fail` (Orca pr-review and -b runs)
   ci_pierwsze_zielone BOOLEAN  attempt 1 of the first finished „Sprawdzenia PR” run of the first PR
   koszt_zadania_usd   NUMERIC  `usd` of the task in task-cost's tasks.json (never computed here)
@@ -43,6 +43,7 @@ TASKS = Path(os.environ.get("CU_TASKS_OUT", "/var/lib/claude-usage/tasks.json"))
 CI_NAME = "Sprawdzenia PR"
 PR_LIMIT = 5000           # every PR: a task's first PR must be seen, or its timestamp would move
 HEAD_RE = re.compile(r"^Head: ([0-9a-f]+)", re.M)
+BRANCH_RE = re.compile(r"(?:^|/)hom-(\d+)(?!\d)", re.I)
 
 
 def when(s):
@@ -50,10 +51,14 @@ def when(s):
 
 
 def tasks(prs, since):
-    """{HOM-xx: its PRs, oldest first}, only tasks whose first PR is not older than `since`."""
+    """{HOM-xx: its PRs, oldest first}, only tasks whose first PR is not older than `since`.
+    A PR belongs to one task: of the issues it closes, the one its branch names, else the first."""
     out = {}
     for p in sorted(prs, key=lambda p: (p["createdAt"], p["number"])):
-        for issue in {m.upper() for m in tc.CLOSES_RE.findall(p.get("body") or "")}:
+        closes = [m.upper() for m in tc.CLOSES_RE.findall(p.get("body") or "")]
+        if closes:
+            named = BRANCH_RE.search(p.get("headRefName") or "")
+            issue = f"HOM-{named[1]}" if named and f"HOM-{named[1]}" in closes else closes[0]
             out.setdefault(issue, []).append(p)
     return {k: v for k, v in out.items() if when(v[0]["createdAt"]) >= since}
 
