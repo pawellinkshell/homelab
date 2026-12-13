@@ -294,7 +294,7 @@ class Build(unittest.TestCase):
         # HOM-1538 A1: a PR closing two issues must not move a run's cost away from its tag.
         self.observations.append(obs("b2", env="orca", trace=tc.trace_id("b1"), tags=["HOM-5"], usd=4.0))
         tasks = {t["issue"]: t for t in self.build()["tasks"]}
-        self.assertEqual((tasks["HOM-5"]["usd"], tasks["HOM-6"]["usd"]), (29.5, 0.0))
+        self.assertEqual((tasks["HOM-5"]["usd"], tasks["HOM-6"]["usd"]), (29.0, 0.5))  # untagged b1-1 still follows its PR
 
     def test_window_sums_tasks_other_issues_and_unattributed(self):
         # HOM-1538 A4
