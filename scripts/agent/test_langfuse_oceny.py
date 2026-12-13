@@ -42,6 +42,14 @@ class Zadania(unittest.TestCase):
         self.assertEqual(sorted(got), ["HOM-1", "HOM-2"])     # HOM-3 began before the window
         self.assertEqual([p["number"] for p in got["HOM-1"]], [2, 3])
 
+    def test_a_pr_closing_several_issues_counts_for_one(self):
+        both = dict(pr(5, "HOM-7", "2026-12-01T00:00:00Z"), body="Closes HOM-8\nCloses HOM-7")
+        on_branch = dict(both, headRefName="someone/hom-7-fix")
+        self.assertEqual(list(lo.tasks([on_branch], SINCE)), ["HOM-7"])     # the branch decides
+        self.assertEqual(list(lo.tasks([both], SINCE)), ["HOM-8"])          # else the first Closes
+        epic = dict(pr(6, "HOM-9", "2026-12-01T00:00:00Z"), headRefName="hom-800-slice")
+        self.assertEqual(list(lo.tasks([epic], SINCE)), ["HOM-9"])          # an epic branch does not
+
 
 class Rundy(unittest.TestCase):
     def test_distinct_failed_heads_of_both_reviews(self):
