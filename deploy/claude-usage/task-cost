@@ -147,6 +147,28 @@ def line_usd(model, u):
     return None if unpriced else usd
 
 
+def line_usd_by_type(model, u):
+    """HOM-1535: line_usd split by token type, keyed like Langfuse usage_details (advisor requests
+    under advisor_<type>); the values add up to line_usd. None if any of its models has no price."""
+    out = {}
+    for m, r in requests_of(model, u):
+        p = PRICES.get(m)
+        if p is None:
+            return None
+        if prompt_tokens(r) > LONG_PROMPT:
+            p = PRICES_LONG.get(m, p)
+        cc = r.get("cache_creation") or {}
+        w5, w1 = int(cc.get("ephemeral_5m_input_tokens") or 0), int(cc.get("ephemeral_1h_input_tokens") or 0)
+        w1 += max(0, int(r.get("cache_creation_input_tokens") or 0) - w5 - w1)  # as request_usd
+        pre = "advisor_" if r.get("type") == "advisor_message" else ""
+        for k, v in (("input", int(r.get("input_tokens") or 0) * p[0]),
+                     ("output", int(r.get("output_tokens") or 0) * p[1]),
+                     ("cache_read_input_tokens", int(r.get("cache_read_input_tokens") or 0) * p[4]),
+                     ("cache_creation_input_tokens", w5 * p[2] + w1 * p[3])):
+            out[pre + k] = out.get(pre + k, 0) + v / 1e6
+    return out
+
+
 def request_usd(model, u):
     p = PRICES.get(model)
     if p is None:

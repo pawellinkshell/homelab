@@ -770,7 +770,7 @@ class JevNotes(unittest.TestCase):
         self.assertEqual([c[0] for c in comments], ["2"])
         self.assertIn("0.80", comments[0][1])
         self.assertEqual(st["jev"], {"1": {"sha": "sha1", "wynik": "ok"},
-                                     "2": {"sha": "sha2", "wynik": "stop"}})
+                                     "2": {"sha": "sha2", "wynik": "stop", "stop": True}})
         self.assertEqual(len(self.drafts), 1)
         self.assertIn('convertPullRequestToDraft(input: {pullRequestId: "PR_2"})', self.drafts[0])
         self.assertIn("szkicem", comments[0][1])
@@ -802,6 +802,72 @@ class JevNotes(unittest.TestCase):
         self.assertEqual(statuses[-1], ("sha3", "failure"))
         self.assertIn("nie ocenił", comments[0][1])
         self.assertEqual(st["jev"]["3"]["wynik"], "blad")
+
+    def test_error_is_retried_on_same_head_without_second_comment(self):
+        def boom(body):
+            raise OSError("API key expired")
+        st = {"jev": {"3": {"sha": "sha3", "wynik": "blad"}}}
+        st, statuses, comments = self.run_pass([pr(3, "sha3", draft=True)], boom, state=st)
+        self.assertEqual(statuses, [("sha3", "pending"), ("sha3", "failure")])
+        self.assertEqual((comments, self.drafts), ([], []))
+
+    def test_retry_after_error_ok_marks_draft_ready(self):  # HOM-1563
+        st = {"jev": {"3": {"sha": "sha3", "wynik": "blad"}}}
+        st, statuses, comments = self.run_pass([pr(3, "sha3", draft=True)],
+                                               lambda b: (0.1, ""), state=st)
+        self.assertEqual(statuses[-1], ("sha3", "success"))
+        self.assertEqual(comments, [])
+        self.assertEqual(len(self.drafts), 1)
+        self.assertIn('markPullRequestReadyForReview(input: {pullRequestId: "PR_3"})', self.drafts[0])
+        self.assertEqual(st["jev"]["3"], {"sha": "sha3", "wynik": "ok"})
+
+    def test_stop_then_rebase_error_then_ok_stays_draft(self):  # review V5/C1
+        def boom(body):
+            raise OSError("API key expired")
+        st = {"jev": {"9": {"sha": "old", "wynik": "stop", "stop": True}}}
+        st, _, _ = self.run_pass([pr(9, "new", draft=True)], boom, state=st)
+        self.assertTrue(st["jev"]["9"]["stop"])
+        st, statuses, _ = self.run_pass([pr(9, "new", draft=True)], lambda b: (0.1, ""), state=st)
+        self.assertEqual(statuses[-1], ("new", "success"))
+        self.assertEqual(self.drafts, [])
+
+    def test_error_retry_stops_at_limit_until_key_changes(self):  # review V8
+        calls = []
+
+        def boom(body):
+            calls.append(body)
+            raise OSError("API key expired")
+        st = {"jev": {}}
+        with tempfile.TemporaryDirectory() as tmp:
+            key = os.path.join(tmp, "k")
+            with open(key, "w") as f:
+                f.write("old")
+            with mock.patch.object(r, "JEV_KEY", key):
+                for _ in range(r.MAX_TRIES + 2):
+                    st, _, comments = self.run_pass([pr(3, "sha3")], boom, state=st)
+                self.assertEqual(len(calls), r.MAX_TRIES)
+                self.assertEqual(st["jev"]["3"]["proby"], r.MAX_TRIES)
+                os.utime(key, ns=(1, 1))  # the owner replaces the key
+                st, _, _ = self.run_pass([pr(3, "sha3")], boom, state=st)
+                self.assertEqual(len(calls), r.MAX_TRIES + 1)
+                st, _, _ = self.run_pass([pr(3, "sha3")], boom, state=st)
+                self.assertEqual(len(calls), r.MAX_TRIES + 1)
+
+    def test_legacy_stop_entry_then_rebase_error_then_ok_stays_draft(self):  # review run 2 V5/C1
+        def boom(body):
+            raise OSError("API key expired")
+        st = {"jev": {"9": {"sha": "old", "wynik": "stop"}}}
+        st, _, _ = self.run_pass([pr(9, "new", draft=True)], boom, state=st)
+        self.assertTrue(st["jev"]["9"]["stop"])
+        _, statuses, _ = self.run_pass([pr(9, "new", draft=True)], lambda b: (0.1, ""), state=st)
+        self.assertEqual(statuses[-1], ("new", "success"))
+        self.assertEqual(self.drafts, [])
+
+    def test_ok_after_stop_stays_draft(self):
+        st = {"jev": {"9": {"sha": "old", "wynik": "stop"}}}
+        _, statuses, _ = self.run_pass([pr(9, "new", draft=True)], lambda b: (0.1, ""), state=st)
+        self.assertEqual(statuses[-1], ("new", "success"))
+        self.assertEqual(self.drafts, [])
 
     def test_threshold_is_inclusive(self):
         _, statuses, _ = self.run_pass([pr(4, "s4")], lambda b: (0.5, ""))
