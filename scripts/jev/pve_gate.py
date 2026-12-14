@@ -213,14 +213,19 @@ def _positional(args, value_opts=()):
     return out
 
 
-def _drop_redirects(words):
-    """Words without the redirects. A word with whitespace, or the word after `-c`, is a quoted argument
-    (`sh -c '</dev/null reboot'`, `sh -c '>/opt/x'`), never a redirect token (HOM-1595)."""
+SCRIPT_C = SHELLS | {"su", "runuser", "flock"}  # their `-c` takes a command line
+
+
+def _drop_redirects(words, name=""):
+    """Words without the redirects. The word after `-c` of a shell, `su`, `runuser` or `flock` (`name` or an
+    earlier word) is its script (`sh -c '</dev/null reboot'`, `sh -c '>/opt/x'`), never a redirect (HOM-1595).
+    Elsewhere a glued `2>'a b'` stays a redirect, or it would hide `docker 2>'a b' rm x` from the rules."""
     out, skip = [], False
     for i, a in enumerate(words):
         if skip:
             skip = False
-        elif re.search(r"\s", a) or (i and re.match(r"^-[A-Za-z]*c$", words[i - 1])):
+        elif i and re.match(r"^-[A-Za-z]*c$", words[i - 1]) and any(
+                os.path.basename(x) in SCRIPT_C for x in [name] + words[:i - 1]):
             out.append(a)
         elif re.match(r"^(\d*|&)(>>?|<<?<?)$", a):
             skip = True
@@ -516,7 +521,7 @@ def head_rule(w, piped, guests, strict=True):
         return f"guest lifecycle or entry without `pct exec` ({name})"
     if "/" in head and not re.match(r"^/(usr/)?(local/)?s?bin/[\w.+-]+$", head):
         return f"runs a program by path ({head})" if strict else None
-    args = _drop_redirects(w[1:])
+    args = _drop_redirects(w[1:], name)
     if name in ALWAYS:
         return f"{ALWAYS[name]} ({name})"
     if name == "systemctl":
@@ -712,7 +717,7 @@ def _segment_rule(words, piped, guests, depth):
     if why:
         return why
     name = os.path.basename(w[0])
-    w = [w[0]] + _drop_redirects(w[1:])
+    w = [w[0]] + _drop_redirects(w[1:], name)
     if name in SHELLS:
         return _first(_text_rule(a, guests, depth + 1) for a in _positional(w[1:]))
     if name in ("awk", "gawk", "mawk", "nawk") and any(AWK_RUNS.search(a) for a in w[1:]):
