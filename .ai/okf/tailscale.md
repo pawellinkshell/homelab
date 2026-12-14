@@ -4,14 +4,14 @@ description: Tailnet names (*.tail5ef6d5.ts.net) for apps: per-stack sidecars, t
 domain: foundations
 code_refs: [.ai/modules/tailnet/kod/**]
 docs: [.ai/modules/tailnet/kod/README.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-11T12:00:22Z}
+generated: {by: claude-code/homelab, at: 2026-12-14T20:55:48Z}
 stale_after: "2027-02-13"
 ---
 # Tailscale: app names in the tailnet
 
 ## Facts
 - Tailnet `tail5ef6d5.ts.net`, MagicDNS on. `pve` is the subnet router for `192.168.51.0/24`; any LAN address works off-site through it (tile field `tailscale: trasa`).
-- Own sidecar in the app stack (Serve → compose service name): vault, music, movies, docs, finanse (+:8443 importer), zdrowie, rozliczenia, poczta, wymiana (the only Funnel, `tag:wymiana`). Cezar: tailscaled in CT 104.
+- Own sidecar in the app stack (Serve → compose service name): vault, music, movies, docs, finanse (+:8443 importer), zdrowie, rozliczenia, poczta, wymiana (the only Funnel, `tag:wymiana`). Orca: tailscaled in CT 104.
 - Shared stack `.ai/modules/tailnet/kod` (service folder [tailnet](../modules/tailnet/card.md)) in CT 101 `/opt/tailnet` (app-deploy `tailnet`): nodes `immich`, `ha`, `pliki`, `status`, `kontenery`, Serve `:443` → the app's LAN address (`192.168.51.12:<port>`, HA `192.168.51.11:80`). Apps untouched; LAN never depends on these nodes.
 - Sidecar pattern: `tailscale/tailscale` image pinned by digest, `TS_USERSPACE=true`, `TS_SERVE_CONFIG=/config/serve.json` (`${TS_CERT_DOMAIN}:443`), `TS_AUTHKEY` from `.env` + `TS_AUTH_ONCE=true`, state in `./ts-state` (CT 101 vzdump).
 - `tailnet` nodes log in with one reusable tagged key `tag:usluga` (tagged nodes never expire). Tag owners/ACL and keys: owner only.
