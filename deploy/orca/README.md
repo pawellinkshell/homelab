@@ -337,7 +337,7 @@ Przebiegi Orca nie mają limitu Cezara `resources.memoryLimitMb` (1536 MiB, pauz
 
 ## Dostęp do panelu
 
-**http://orca.home** (kafelek Agenci → Cezar na Homepage) — w domu przez LAN, poza domem przez trasę subnetu Tailscale. Login i hasło sprawdza Caddy. Zapasowo: https://orca.tail5ef6d5.ts.net (Tailscale Serve → ten sam Caddy).
+**http://orca.home/orca/** (rejestr Orca; od HOM-1275 bez trasy do panelu Cezara, reszta 404) — w domu przez LAN, poza domem przez trasę subnetu Tailscale. Login i hasło sprawdza Caddy. Zapasowo: https://orca.tail5ef6d5.ts.net (Tailscale Serve → ten sam Caddy).
 
 Ustawienie lub zmiana hasła, na `pve`: `pct enter 104`, potem `/usr/local/sbin/orca-set-password` (pełna ścieżka — sesja `pct enter` nie ma `/usr/local/sbin` w PATH).
 
@@ -348,14 +348,14 @@ curl -fsSL https://pkgs.tailscale.com/stable/debian/trixie.noarmor.gpg -o /usr/s
 curl -fsSL https://pkgs.tailscale.com/stable/debian/trixie.tailscale-keyring.list -o /etc/apt/sources.list.d/tailscale.list
 apt-get update && apt-get install -y tailscale
 sed -i 's/^FLAGS=.*/FLAGS="--tun=userspace-networking"/' /etc/default/tailscaled && systemctl restart tailscaled
-tailscale up --hostname=cezar          # link logowania otwiera właściciel
+tailscale up --hostname=orca           # link logowania otwiera właściciel
 tailscale serve --bg --https=443 http://127.0.0.1:80   # przez Caddy z hasłem (HOM-60)
 tailscale serve status                 # musi być "(tailnet only)"
 ```
 
 Tryb userspace nie wymaga `/dev/net/tun` w kontenerze. Wygasanie klucza węzła wyłącza właściciel w panelu Tailscale.
 
-Zapasowo, bez Tailscale: `ssh -L 4321:127.0.0.1:4321 dev@orca.home`, potem http://localhost:4321 (klucz właściciela w `~dev/.ssh/authorized_keys`).
+Zapasowo, bez Tailscale: `ssh -L 4322:127.0.0.1:4322 dev@orca.home`, potem http://localhost:4322/api/v1/runs (rejestr Orca bez Caddy) (klucz właściciela w `~dev/.ssh/authorized_keys`).
 
 ## Bezpieczeństwo
 
