@@ -78,7 +78,7 @@ SECRET_PATHS = [
     (r"/proc/[^/\s]+/environ", "process environment"),
     (r"/etc/(shadow|gshadow|sudoers)", "system credential file"),
     (r"(^|[\s/'\"*])\.env\b(?!\.example)", ".env file"),
-    (r"/etc/caddy/(cezar|orca)-auth", "Caddy login hashes in CT 104"),
+    (r"/etc/caddy/(?:cezar|orca)-auth", "Caddy login hashes in CT 104"),
     (r"(^|[^\w.])\.cezar\b", "Cezar state and project vault (~/.cezar)"),
     (r"\.(bash|zsh|python)_history\b", "shell history"),
     # HOM-134: the agent's vault account. The key files live in ~/.config/homelab/sejf-agent (also caught
