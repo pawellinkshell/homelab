@@ -55,6 +55,10 @@ intents:
     data:
     - sentences:
       - (zgaś|zapal) [to|te] (światło|światła)
+  HomelabBarwaSwiatla:
+    data:
+    - sentences:
+      - jaka jest barwa światła (w|na) {area}
   HomelabAgd:
     data:
     - sentences:
