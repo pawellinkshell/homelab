@@ -189,6 +189,22 @@ class TestBuilder(unittest.TestCase):
                               "advisor_cache_creation_input_tokens": 100})
             self.assertEqual(json.loads(a["langfuse.observation.cost_details"]), {"total": 0.5})
 
+    def test_cache_write_ttl_split_in_metadata(self):
+        # HOM-1604 A1: 5 min / 1 h cache writes go to metadata; usage_details keeps its keys.
+        def gen(u):
+            b = li.Builder({}, lambda model, u: 0.5)
+            b.line(dict(LINES[1], message=dict(LINES[1]["message"], usage=u)), start=True)
+            return attrs(by_type(b.batch(), "generation")[0])
+        a = gen({"input_tokens": 2, "output_tokens": 10, "cache_creation_input_tokens": 300,
+                 "cache_creation": {"ephemeral_5m_input_tokens": 100, "ephemeral_1h_input_tokens": 200}})
+        self.assertEqual((a.get("langfuse.observation.metadata.cache_write_5m"),
+                          a.get("langfuse.observation.metadata.cache_write_1h")), ("100", "200"))
+        self.assertEqual(set(json.loads(a["langfuse.observation.usage_details"])),
+                         {"input", "output", "cache_read_input_tokens", "cache_creation_input_tokens"})
+        a = gen({"input_tokens": 2, "output_tokens": 10, "cache_creation_input_tokens": 300})
+        self.assertEqual((a.get("langfuse.observation.metadata.cache_write_5m"),
+                          a.get("langfuse.observation.metadata.cache_write_1h")), ("0", "300"))
+
     def test_main_reads_advisor_usage_from_transcript(self):
         # HOM-1095 A1: the whole reader, from a transcript file to the sent generation span.
         u = {"input_tokens": 20, "output_tokens": 30, "iterations": [

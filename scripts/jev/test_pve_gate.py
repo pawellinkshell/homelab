@@ -592,5 +592,55 @@ class PlainFormOnly(unittest.TestCase):
                 self.assertEqual((d["decision"], d["layer"]), ("allow", "readlist"), (c, d))
 
 
+class Truncation(unittest.TestCase):
+    """HOM-1595: emptying a file is a hard rule on any path, Jev is not asked, the reason has no path."""
+    EMPTIES = [
+        "> /etc/x", ": > /etc/x", "sudo : > /etc/x", "ls; > /etc/x", "true && : > /etc/x",
+        "> /opt/x", ": > /srv/notes.txt", "sudo : > /var/log/syslog", "uptime; > notes.txt", "ls && :>notes",
+        "true > /opt/x", "false>/opt/x", ": >| /opt/x", "sudo : 1>|/opt/x", ": 2> /opt/x", "&> /opt/x",
+        "exec > /opt/x", "( : > /opt/x )", "{ : > /opt/x; }", "sudo sh -c ': > /opt/x'",
+        "sudo pct exec 101 -- sh -c '> /opt/stack/app.log'", "echo $(: > /opt/x)",
+    ]
+    TRUNCATE = ["truncate -s0 /etc/x", "sudo truncate -s0 /etc/x", "ls; truncate -s 0 /var/log/syslog",
+                "true && sudo truncate --size=0 /opt/x", "sudo pct exec 101 -- truncate -s0 /opt/x",
+                "truncate -s 10M /srv/disk.img", "find /var/log -name x.log -exec truncate -s0 {} ;"]
+    PASS = ["ls >/dev/null", ": > /dev/null", "uptime 2>&1", "echo x >&2", "grep x /var/log/syslog >> /tmp/a.log",
+            ": >> /tmp/x", "cat /var/log/syslog", "grep -c error /var/log/syslog", "cat /etc/hosts", ": < /tmp/x"]
+
+    def test_a1_stopped_by_the_rule_without_jev(self):
+        def no_jev(cmd, host):
+            raise AssertionError("Jev must not be asked")
+        for cmd in self.EMPTIES + self.TRUNCATE:
+            with self.subTest(cmd=cmd):
+                why = rule(cmd)
+                self.assertRegex(why or "", r"empties a file|truncates a file")
+                d = g.decide(cmd, risk_fn=no_jev)
+                self.assertEqual((d["decision"], d["layer"]), ("stop", "rule"), d)
+
+    def test_a2_reads_and_harmless_redirects_pass(self):
+        for cmd in self.PASS:
+            with self.subTest(cmd=cmd):
+                self.assertNotRegex(rule(cmd) or "", r"empties a file|truncates a file")
+                self.assertIsNone(rule(cmd))
+
+    def test_a_shell_script_starting_with_a_redirect_is_still_checked(self):
+        for cmd in ("sh -c '</dev/null reboot'", "sudo pct exec 101 -- bash -lc '</dev/null reboot'",
+                    "sh -c '>/opt/x'", "sudo pct exec 101 -- sh -c '2>/dev/null reboot'"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(g.decide(cmd, use_jev=False)["layer"], "rule")
+
+    def test_a_quoted_redirect_target_does_not_hide_the_command(self):
+        # only the word after a shell's `-c` is a script; elsewhere `2>'a b'` stays a redirect (review B, #1327)
+        for cmd in ("docker 2>'a b' rm x", "docker compose 2>'a b' down -v", "docker -c 2>/dev/null default rm x",
+                    "sh -c 2>/dev/null reboot"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(g.decide(cmd, use_jev=False)["layer"], "rule")
+
+    def test_a3_reason_has_no_command_text(self):
+        for cmd in ("> /opt/secretname", ": > relative-secretname", "truncate -s0 /srv/secretname"):
+            with self.subTest(cmd=cmd):
+                self.assertNotIn("secretname", g.decide(cmd, use_jev=False)["reason"])
+
+
 if __name__ == "__main__":
     unittest.main()
