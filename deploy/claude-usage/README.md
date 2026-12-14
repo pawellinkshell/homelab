@@ -53,14 +53,18 @@ Kolejne wersje: `ssh pve-op deploy claude-usage` (komponent w `deploy/pve-op/pol
 
 `task-cost` liczy, ile kosztowało każde zadanie HOM zamknięte w ostatnich 7 dniach. Zamknięte znaczy: PR z `Closes HOM-xx` scalony, z komentarzem PASS recenzji `pr-review` (Cezar albo Orca).
 
-- `task-cost.timer` uruchamia `task-cost.service` codziennie o 06:40 (`Persistent=true`, oneshot, użytkownik `claude`). Wynik: `/var/lib/claude-usage/tasks.json`, czyli [http://192.168.51.15:8770/tasks.json](http://192.168.51.15:8770/tasks.json).
+- `task-cost.timer` uruchamia `task-cost.service` codziennie o 06:40 (`Persistent=true`, oneshot, użytkownik `claude`). Pliki w `/var/lib/claude-usage/`:
+  - [tasks.json](http://192.168.51.15:8770/tasks.json): zadania zamknięte w oknie (pełny koszt zadania), sumy okna (`window`) i zużycie bez zadania (`unattributed`);
+  - [tasks-all.json](http://192.168.51.15:8770/tasks-all.json): pełna historia, każde zadanie HOM z sumą od 1 listopada 2026, także starsze niż 7 dni ([HOM-1538](https://linear.app/pawel-linkshell-homelab/issue/HOM-1538)).
 - Źródła:
-  - transkrypcje CT 103: zadanie z gałęzi `…/hom-NNN-…` albo katalogu `.claude/worktrees/hom-NNN`;
-  - przebiegi Orca z rejestru w CT 104 (`scripts/orca/rejestr.py` z worktree `main-ro`, [HOM-727](https://linear.app/pawel-linkshell-homelab/issue/HOM-727)): zadanie z pola `issue`, gałęzi albo numeru PR; tokeny i USD z kroków agentów. Starsze przebiegi nie mają podziału tokenów, więc odczyt cache liczy się w nich jako wejście;
+  - koszt i tokeny: Langfuse w CT 110, wszystkie generacje od 1 listopada (CT 103, laptop, WSL, CT 104, Orca, Cezar, CT 101). Klucz: `~/.config/homelab/langfuse-ct103` użytkownika `claude`. USD to wartość policzona w Langfuse;
+  - przebiegi, rundy recenzji i ponowienia: rejestr Orca w CT 104 (`scripts/orca/rejestr.py` z worktree `main-ro`, [HOM-727](https://linear.app/pawel-linkshell-homelab/issue/HOM-727));
   - scalone PR z GitHuba (`gh pr list`), osobne zapytanie na każdy dzień i do 4 prób. Jedno zapytanie o cały tydzień (~175 PR z plikami i komentarzami) GitHub odrzucał błędem 502/504.
-- Gdy rejestr Orca nie odpowiada, `task-cost` kończy się błędem i zostaje poprzedni plik (od HOM-1325 nie ma już drugiego źródła przebiegów ani pola `missing_sources`).
-- Pola z `cezar` w nazwie (`usd_cezar`, `cezar_runs`) znaczą teraz „CT 104, przebiegi Orca”; nazwy zmieni [HOM-661](https://linear.app/pawel-linkshell-homelab/issue/HOM-661).
-- Na zadanie: tokeny (wejście, wyjście, odczyt i zapis cache), USD z CT 103 i z CT 104, model, liczba sesji CT 103, przebiegów, rund recenzji i ponowień. Typ zadania wynika z plików zmienionych w PR: agenci, usługi, skrypty, dokumentacja, inne.
+- Deduplikacja: krok agenta przebiegu Orca jest w Langfuse dwa razy, z rejestru (`orca`) i z transkrypcji CT 104 (`ct104`). Gdy przebieg ma wycenione ślady `orca`, ślady `ct104` z katalogu jego worktree są pomijane. Ich kwotę za okno pokazuje `window.duplicates_usd`.
+- Jedno wywołanie modelu liczy się w jednym zadaniu, według pierwszej znanej wskazówki: pole `issue` lub gałąź przebiegu Orca, gałąź lub katalog worktree, najwyższy tag `HOM-xx`, PR przebiegu Orca. Dlatego sesja z kilkoma tagami może w `tasks.json` kosztować mniej niż w filtrze Langfuse po jednym tagu.
+- Gdy rejestr Orca albo Langfuse nie odpowiada, `task-cost` kończy się błędem i zostają poprzednie pliki.
+- Pola z `cezar` w nazwie (`usd_cezar`, `cezar_runs`) znaczą teraz „CT 104” (przebiegi Orca, transkrypcje CT 104, Cezar); nazwy zmieni [HOM-661](https://linear.app/pawel-linkshell-homelab/issue/HOM-661).
+- Na zadanie: tokeny (wejście, wyjście, odczyt i zapis cache), USD razem, według źródła (`by_source`) i za okno (`usd_window`), model, liczba sesji, przebiegów, rund recenzji i ponowień. Typ zadania wynika z plików zmienionych w PR: agenci, usługi, skrypty, dokumentacja, inne.
 - Raport tygodniowy `agent-eval` w CT 104 (Orca, poniedziałek 10:00) pobiera `tasks.json` i raz w tygodniu (najwyżej co 6 dni) publikuje sekcję „Koszt zadań agentów” w [HOM-1177](https://linear.app/pawel-linkshell-homelab/issue/HOM-1177). Szczegóły: [docs/agent-eval.md](../../docs/agent-eval.md).
 
 **USD to szacunek, nie wydatek.** Kwoty liczone są po cennikach API (USD za mln tokenów):
@@ -202,7 +206,7 @@ Zadania konta `claude` w CT 103 nie są już w crontabie. Każde ma swój timer 
 | `ct103-macierz-stan.timer` | co 30 min (:07, :37) | `scripts/agent/macierz zapisz-stan`: historia stanu zadań do odtwarzania macierzy (HOM-384, `docs/agent-handoff.md`) |
 | `ct103-macierz-replay.timer` | codziennie 05:05 | `scripts/agent/macierz replay --od <14 dni temu> --zapisz` (HOM-873): powtórka decyzji macierzy z 14 dni wersją z `origin/main`. Pełny wynik idzie do dziennika (`journalctl -u ct103-zadanie@macierz-replay`). Podsumowanie trafia do `/var/lib/claude-usage/macierz-replay.json` dla kafelka „Powtórka macierzy”: starty i decyzje zgodne, różnice z pierwszymi zadaniami, czas. Recenzja zmiany `macierz` czyta je zamiast ręcznego uruchomienia |
 | `ct103-langfuse.timer` | co 10 min | `scripts/agent/langfuse-import`, `scripts/agent/langfuse-zrodla wszystko`, potem `scripts/agent/langfuse-oceny` (oceny zadań, [HOM-1537](https://linear.app/pawel-linkshell-homelab/issue/HOM-1537)); kod wyjścia to najgorszy z trzech. Opis: [docs/langfuse.md](../../docs/langfuse.md) |
-| `ct103-higiena.timer` | codziennie 07:10 (przegląd co 7 dni albo po 10 scalonych PR) | `scripts/higiena/higiena cykl` (HOM-405), potem `scripts/agent/pr-etykiety --uzgodnij` (HOM-1347) i `po_scaleniu.py cykl` (opis niżej) |
+| `ct103-higiena.timer` | codziennie 07:10 (przegląd co 7 dni albo po 10 scalonych PR) | `scripts/higiena/higiena cykl` (HOM-405), potem `scripts/agent/pr-etykiety --uzgodnij` (HOM-1347), `po_scaleniu.py cykl` i `scripts/orca/promocja-uwag cykl` (HOM-684, opisy niżej) |
 | `ct103-sprzatanie.timer` | codziennie 04:40 | `scripts/agent/sprzataj zdalne --wykonaj`, potem `sprzataj wszystko --wykonaj` (HOM-648, opis niżej) |
 
 Każdy timer uruchamia `ct103-zadanie@<zadanie>.service` (oneshot, użytkownik `claude`). Skrypt `/usr/local/bin/ct103-zadanie` najpierw przestawia worktree `~/homelab/.claude/worktrees/main-ro` na `origin/main` (pod blokadą; gdy się nie uda, pracuje na poprzednim stanie i to zapisuje), potem uruchamia zadanie. `KillMode=process`, bo `owner-inbox ensure` startuje sesję w tle, która ma przeżyć usługę.
@@ -271,7 +275,7 @@ Stan: `~/.local/state/homelab/higiena.json` (ostatni przegląd, trwający przebi
 
 ## Audyt po scaleniu (HOM-799)
 
-Codziennie po `higiena cykl` to samo zadanie `ct103-zadanie@higiena` (timer `ct103-higiena`, 07:10) uruchamia `scripts/agent/pr-etykiety --uzgodnij`, a potem `scripts/higiena/po_scaleniu.py cykl`. `--uzgodnij` sprawdza przez `pve-op drift json` każdy scalony PR z etykietą `do-wdrożenia`, także po wdrożeniu ręcznym ([HOM-1347](https://linear.app/pawel-linkshell-homelab/issue/HOM-1347)). Audyt nie ma własnego timera, więc wycofanie zmiany niczego po sobie nie zostawia. Kod wyjścia zadania to najgorszy z trzech kroków.
+Codziennie po `higiena cykl` to samo zadanie `ct103-zadanie@higiena` (timer `ct103-higiena`, 07:10) uruchamia `scripts/agent/pr-etykiety --uzgodnij`, a potem `scripts/higiena/po_scaleniu.py cykl`. `--uzgodnij` sprawdza przez `pve-op drift json` każdy scalony PR z etykietą `do-wdrożenia`, także po wdrożeniu ręcznym ([HOM-1347](https://linear.app/pawel-linkshell-homelab/issue/HOM-1347)). Audyt nie ma własnego timera, więc wycofanie zmiany niczego po sobie nie zostawia. Kod wyjścia zadania to najgorszy z czterech kroków.
 
 Audyt działa bez modelu i tylko czyta GitHuba (`gh pr list`), rejestr Orki oraz dziennik zdarzeń (`REVIEW_PASS`/`REVIEW_FAIL`). Szuka trzech rzeczy:
 
@@ -287,3 +291,14 @@ python3 scripts/higiena/po_scaleniu.py cykl --proba    # co by zapisał w Linear
 ```
 
 Stan: `~/.local/state/homelab/audyt-po-scaleniu.json` (znane klucze, tygodnie z podsumowaniem).
+
+## Przegląd uwag z recenzji (HOM-684)
+
+Ostatni krok `ct103-zadanie@higiena`: `scripts/orca/promocja-uwag cykl`. Raz na tydzień ISO bierze komentarze recenzji (`orca-pr-review`, dawne `cezar-pr-review`, warianty `-b`) właściciela repo z poprzedniego pełnego tygodnia i grupuje wiersze FAIL bez modelu. Gdy żadna grupa nie występuje w co najmniej 3 PR, nic nie uruchamia. W przeciwnym razie workflow Orca `promocja-uwag` (Sonnet, `.ai/orca/workflows/promocja-uwag.yaml`) proponuje dla takich grup sprawdzenie, wiersz macierzy `review` albo test, a skrypt zakłada jedno zadanie w projekcie „Dark factory” z kluczem tygodnia. Repozytorium się nie zmienia; wdrożenie propozycji to osobne zadania. Nieudany przebieg: kod 1 (alarm), bez ponowienia w tym tygodniu.
+
+```bash
+scripts/orca/promocja-uwag podsumowanie --od 2026-11-13 --do 2026-12-13   # samo grupowanie, nic nie zapisuje
+scripts/orca/promocja-uwag cykl --proba                                   # treść zadania dla Orca, nic nie uruchamia
+```
+
+Stan: `~/.local/state/homelab/promocja-uwag.json` (ostatni tydzień, trwający przebieg).

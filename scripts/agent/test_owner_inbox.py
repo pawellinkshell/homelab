@@ -14,7 +14,7 @@ from unittest import mock
 SCRIPT = Path(__file__).with_name("owner-inbox")
 
 GOOD = """**Dla właściciela**
-**Co:** scal PR #5. Recenzja Cezara PASS, CI zielone (commit abc1234).
+**Co:** scal PR #5. Recenzja PASS, CI zielone (commit abc1234).
 **Po co:** bez scalenia skrzynka nie działa.
 **Kroki:**
 1. Otwórz https://github.com/pawellinkshell/homelab/pull/5 i kliknij „Merge pull request”.
@@ -83,11 +83,11 @@ class OwnerInboxTest(unittest.TestCase):
         self.assertEqual(self.m.lint_body(GOOD.replace("x/y", "docs-site/y")), [])
 
     def test_merge_ask_needs_review_pass_and_green_ci(self):  # HOM-564
-        bare = GOOD.replace(" Recenzja Cezara PASS, CI zielone (commit abc1234).", " Scal po zielonym CI.")
+        bare = GOOD.replace(" Recenzja PASS, CI zielone (commit abc1234).", " Scal po zielonym CI.")
         self.assertTrue(any("review PASS" in e for e in self.m.lint_body(bare)))
         no_ci = GOOD.replace("CI zielone", "testy ok")
         self.assertTrue(any("review PASS" in e for e in self.m.lint_body(no_ci)))
-        other = GOOD.replace("scal PR #5. Recenzja Cezara PASS, CI zielone (commit abc1234).", "włącz przełącznik.")
+        other = GOOD.replace("scal PR #5. Recenzja PASS, CI zielone (commit abc1234).", "włącz przełącznik.")
         other = other.replace("kliknij „Merge pull request”", "kliknij przełącznik")
         self.assertEqual(self.m.lint_body(other), [])           # „bez scalenia” in Po co is no ask
 
@@ -95,7 +95,7 @@ class OwnerInboxTest(unittest.TestCase):
         self.assertEqual(self.m.lint_body(None), ["no comment starting with **Dla właściciela**"])
 
     def test_renovate_merge_ask_needs_green_ci_and_jev_result_not_review(self):  # HOM-1361 A1
-        ask = GOOD.replace("Recenzja Cezara PASS, CI zielone (commit abc1234)",
+        ask = GOOD.replace("Recenzja PASS, CI zielone (commit abc1234)",
                            "CI zielone (commit abc1234), bramka Jev czerwona (wynik 0.76)")
         renovate = {5}
         self.m.pr_is_renovate = lambda n: n in renovate
@@ -186,7 +186,7 @@ class OwnerInboxTest(unittest.TestCase):
         rc, out = self.run_cli("check", str(p))
         self.assertEqual(rc, 1)
         self.assertIn("someone/else", out)
-        other = GOOD.replace("scal PR #5. Recenzja Cezara PASS, CI zielone (commit abc1234).",
+        other = GOOD.replace("scal PR #5. Recenzja PASS, CI zielone (commit abc1234).",
                              "włącz przełącznik.")
         p.write_text(other.replace("kliknij „Merge pull request”", "kliknij przełącznik"))
         self.assertEqual(self.run_cli("check", str(p)), (0, "ok\n"))  # not a merge ask: not asked

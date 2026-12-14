@@ -90,7 +90,7 @@ SECOND = "--drugi"  # pr-review's second review of a class B PR (review B, HOM-5
 MERGE_ACTION = "AUTOMERGE"  # the action of a merge key in executor.json
 # HOM-846: a gh call of pr-review (`die(2, "gh …")`) or automerge (`automerge: gh …`, exit 2; `gh pr
 # merge failed`, exit 5) that failed for a passing reason of GitHub's API: 5xx, 429/rate limit, a
-# network error or timeout. Never a 4xx answer, a closed PR, the Cezar API or a process failure.
+# network error or timeout. Never a 4xx answer, a closed PR or a process failure.
 GH_CALL = re.compile(r"(?:pr-review|automerge): gh |automerge: gh pr merge failed:")
 API_TRANSIENT = re.compile(
     r"HTTP 5\d\d|HTTP 429|Bad Gateway|Service Unavailable|Gateway Time-?out|"

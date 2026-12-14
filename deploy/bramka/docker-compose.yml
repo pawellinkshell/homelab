@@ -91,7 +91,7 @@ services:
   # każde zapytanie idzie przez proxy bramki :8299, które przepuszcza tylko porty 8200–8204 i 8207 bramki.
   # Agenci sterują nią przez :8205 (token agenta). Profil tylko w pamięci, bez danych do kopii.
   przegladarka:
-    image: mcr.microsoft.com/playwright/mcp:v0.0.86@sha256:2dfc17e08e8db54678ec965ce9ffb4100be0aa68135774d761bac9035ceb6668
+    image: mcr.microsoft.com/playwright/mcp:v0.0.87@sha256:34a09f5634672531a7955a6a9ae5a4934aa014ec7afc91606c91a8c060d30c14
     labels:
       # WUD nie ma dostawcy dla mcr.microsoft.com ("Unsupported Registry", HOM-295); tag i digest aktualizuje Renovate.
       wud.watch: "false"

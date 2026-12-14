@@ -24,7 +24,7 @@ Template (owner-facing, Polish), filled from the arguments and the repo:
     Wdrożenie: <text>         (only with --wdrozenie, HOM-732: required when deploy/ non-.md changes;
                                the deploy command is written here from pve-op policy.toml, HOM-1143)
     Eval: <text>              (only with --eval, HOM-732: run reference, `redakcyjna: <powód>`
-                               or `nie dotyczy: <powód>`; required for Cezar/Orca workflows, model)
+                               or `nie dotyczy: <powód>`; required for Orca workflows, model)
     Klasa: <A|B|C, computed from the changed files like the PR label>
 
 Usage:

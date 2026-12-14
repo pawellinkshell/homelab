@@ -6,7 +6,7 @@
     "Patterns use CODEOWNERS syntax: a leading / anchors at the repo root, a trailing / means everything",
     "below, a pattern with no / except a trailing one matches in any directory, * never crosses /.",
     "C: files that set what the agent may do (rules, settings, CI, the merge gate, the checks, host access,",
-    "and what cezar-repo-sync installs live as root from main: Jev gate, managed settings, host-op;",
+    "and what homelab-repo-sync installs live as root from main: Jev gate, managed settings, host-op;",
     "scripts/jev/triage.py stays B: it runs in shadow mode, never blocks and always exits 0; and",
     "scripts/orca/silnik.py, which sets the permission flags of every agent in CT 104, HOM-745).",
     "C_poza: inside a C pattern but not C (HOM-460: tests of the checks run nothing).",
