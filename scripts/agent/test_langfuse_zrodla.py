@@ -501,7 +501,9 @@ class Ct104Codex(Ct104Ssh):
                           "codex_cache_creation_input_tokens": 0})
 
     def test_reader_not_yet_reinstalled_skips_and_other_failures_raise(self):
-        _, spans, _ = self.run_source({}, b"", rc=2, stderr=b"langfuse-czytnik: bad request\n")
+        old = (b"Pseudo-terminal will not be allocated because stdin is not a terminal.\n"   # seen live
+               b"langfuse-czytnik: bad request\n")
+        _, spans, _ = self.run_source({}, b"", rc=2, stderr=old)
         self.assertEqual(spans, [])
         with self.assertRaises(RuntimeError):
             self.run_source({}, b"", rc=255)
