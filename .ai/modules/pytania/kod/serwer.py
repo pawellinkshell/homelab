@@ -88,6 +88,7 @@ _wydane = {}            # key of an issued tool call → expiry (monotonic); one
 WAZNOSC = 300           # seconds the confirmation of an issued tool call stays free
 MAKS_RUNDY = 4          # tool rounds per command (HOM-501): read → decide → act → check
 ODSWIEZANIE = 5         # seconds before a read after a colour change (HOM-1262: sensor lag up to 7 s)
+                         # or a light turn-on (HOM-1589: Hue lamps behind a relay join after ~5-6 s)
 
 
 def log(tekst):
@@ -412,14 +413,28 @@ def _zmienia_barwe(wywolanie):
     return _nazwa(wywolanie) == "HassLightSet" and "temperature" in wywolanie[1]
 
 
-def bez_odczytu_po_barwie(wywolania):
-    """HA runs one batch back to back, so a read after a colour change would see the old value:
-    it is left out and Claude asks for it in the next round (HOM-1262)."""
+def _zapala_swiatlo(wywolanie):
+    # shortcut: a turn-on by name only (no domain) is not seen; match entity names if Claude starts doing that
+    d = wywolanie[1].get("domain")
+    return _nazwa(wywolanie) == "HassTurnOn" and (d == "light" or isinstance(d, list) and "light" in d)
+
+
+def czeka_na_lampy(dotad):
+    """True until the first read after a light turn-on has been issued."""
+    czeka = False
+    for w in dotad:
+        czeka = _zapala_swiatlo(w) or czeka and _nazwa(w) != "GetLiveContext"
+    return czeka
+
+
+def bez_odczytu_po_zmianie(wywolania):
+    """HA runs one batch back to back, so a read after a colour change or a light turn-on would see
+    the old state: it is left out and Claude asks for it in the next round (HOM-1262, HOM-1589)."""
     wynik, zmiana = [], False
     for w in wywolania:
         if not (zmiana and _nazwa(w) == "GetLiveContext"):
             wynik.append(w)
-        zmiana = zmiana or _zmienia_barwe(w)
+        zmiana = zmiana or _zmienia_barwe(w) or _zapala_swiatlo(w)
     return wynik
 
 
@@ -469,11 +484,12 @@ def rozmowa_narzedzia(d, spec, wolaj_=None, zuzyj_=None, czekaj_=None):
     if w and (not po_narzedziach or (not t.strip() and runda < MAKS_RUNDY)):
         i = ostatnie_polecenie(wiadomosci)
         dotad = [x for m in wiadomosci[i + 1:] if m.get("role") == "assistant" for x in _wywolania(m)]
-        w = bez_odczytu_po_barwie(w)
-        if any(map(_zmienia_barwe, dotad)):
+        w = bez_odczytu_po_zmianie(w)
+        barwa = any(map(_zmienia_barwe, dotad))
+        if barwa:
             w = [odczyt_z_czujnikiem(x) for x in w]
-            if any(_nazwa(x) == "GetLiveContext" for x in w):
-                czekaj_(ODSWIEZANIE)
+        if (barwa or czeka_na_lampy(dotad)) and any(_nazwa(x) == "GetLiveContext" for x in w):
+            czekaj_(ODSWIEZANIE)
         wydaj(klucz_wywolan(tekst_wiadomosci(wiadomosci[i]), dotad + w))
         log(f"{etykieta}: runda {runda + 1}, narzędzia {', '.join(x for x, _ in w)}")
         return {"role": "assistant", "content": "",
