@@ -67,7 +67,8 @@
         "deploy/firefly/docker-compose.yml", ".ai/modules/firefly/kod/docker-compose.yml",
         "deploy/spliit/docker-compose.yml", ".ai/modules/spliit/kod/docker-compose.yml",
         "deploy/filebrowser/docker-compose.yml", ".ai/modules/filebrowser/kod/docker-compose.yml",
-        "deploy/immich-power-tools/docker-compose.yml", ".ai/modules/immich-power-tools/kod/docker-compose.yml"
+        "deploy/immich-power-tools/docker-compose.yml", ".ai/modules/immich-power-tools/kod/docker-compose.yml",
+        "deploy/wud-krytyczne/docker-compose.yml", ".ai/modules/wud-krytyczne/kod/docker-compose.yml"
       ],
       "matchUpdateTypes": ["patch", "minor", "digest", "pin", "pinDigest"],
       "schedule": ["* 6-8 * * 6"],
