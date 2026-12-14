@@ -603,6 +603,18 @@ def ssh(host, args):
 CT101 = os.environ.get("SMOKE_SSH_HOST", "docker")
 
 
+GARMIN = ("connect.garmin.com", 443)
+
+
+def lacze(addr=GARMIN):
+    """True when the runner reaches `addr` (same WAN as CT 101)."""
+    try:
+        with socket.create_connection(addr, timeout=TIMEOUT):
+            return True
+    except OSError:
+        return False
+
+
 def kontenery(stack, host=None):
     """HOM-583: containers of compose project <stack> in its CT (`ssh docker` = CT 101,
     `ssh krytyczne` = CT 109): all "Up", none "(unhealthy)" or "(health: starting)". The same rule
@@ -622,6 +634,10 @@ def kontenery(stack, host=None):
         bad = [f"{n} {st}" for n, st in rows
                if "unhealthy" in st or "health: starting" in st or not st.startswith("Up")]
         if bad:
+            # HOM-480: with the link down garmin-fetch-data restarts in a loop until it returns.
+            loop = stack == "zdrowie" and all(b.startswith("zdrowie-garmin-fetch-data-1 Restarting") for b in bad)
+            if loop and not lacze():
+                raise Warn(f"brak łącza z {GARMIN[0]}: " + "; ".join(bad)[:150])
             raise Fail("; ".join(bad)[:200])
         if not rows:
             raise Fail(f"brak kontenerów projektu {stack} w `ssh {h}`")

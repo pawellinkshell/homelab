@@ -686,6 +686,31 @@ class OpMode(unittest.TestCase):
         self.assertTrue(sent[1][2].startswith("docker ps -a"))
 
 
+class GarminRestartLoop(unittest.TestCase):
+    """HOM-1613 A1: the HOM-480 loop (link down) never rolls zdrowie back; with the link up it does."""
+
+    def check(self, rows, online, stack="zdrowie"):
+        with mock.patch.object(smoke, "ssh", return_value=(0, rows)), \
+                mock.patch.object(smoke, "lacze", return_value=online):
+            return smoke.kontenery(stack)()
+
+    LOOP = "zdrowie-garmin-fetch-data-1\tRestarting (1) 5 seconds ago\nzdrowie-grafana-1\tUp 1 hour"
+
+    def test_loop_with_link_down_warns(self):
+        with self.assertRaises(smoke.Warn):
+            self.check(self.LOOP, False)
+
+    def test_loop_with_link_up_fails(self):
+        with self.assertRaises(smoke.Fail):
+            self.check(self.LOOP, True)
+
+    def test_other_bad_container_fails_with_link_down(self):
+        with self.assertRaises(smoke.Fail):
+            self.check(self.LOOP.replace("Up 1 hour", "Exited (1) 1 minute ago"), False)
+        with self.assertRaises(smoke.Fail):
+            self.check("x-garmin-fetch-data-1\tRestarting (1) 1 second ago", False, stack="x")
+
+
 class E2eCoverage(unittest.TestCase):
     """HOM-561: every stack and component wdroz.py deploys has browser checks after the deploy
     (e2e.STOSY) or a reason why not (e2e.BEZ_E2E). A new web stack must pick one."""
