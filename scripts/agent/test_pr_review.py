@@ -577,7 +577,7 @@ class PrReviewTest(unittest.TestCase):
         r = self.start()
         header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
         self.assertEqual([l[:60] for l in header.splitlines()[3:]], [
-            "E: card delta for .ai/okf/orca.md does not name the changed",
+            "E: card delta for .ai/okf/orca.md does not name the changed ",
             "E: deploy command missing: PR changes stack homepage but the",
             "E: warning (not FAIL): flag --zzz-nowa of scripts/agent/kryt"], r.stderr)
         # Review B round 5 B3: the diff is of the reviewed head, not of the PR number.

@@ -316,7 +316,7 @@ def findings(files, read, agents):
         for p in [name] + ([prev] if prev and not stack_move(f) else []):
             judged = p.startswith("deploy/") or KOD_RE.match(p)
             if judged and not any(covers(w, p) for ws in wp.values() for w in ws):
-                out.append("K3 no agent has %s in write_paths" % p)
+                out.append("K3 no Cezar agent has %s in write_paths" % p)
     return list(dict.fromkeys(out))
 
 

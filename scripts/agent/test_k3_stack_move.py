@@ -93,14 +93,14 @@ class FindingsTest(unittest.TestCase):
 
     def test_a2_github_mode_change_keeps_source_k3(self):
         # review B of #1120 round 3: GitHub's changes 0 counts lines, not the executable bit
-        miss = "K3 no agent has %s in write_paths" % SRC
+        miss = "K3 no Cezar agent has %s in write_paths" % SRC
         fetch = lambda path, ref, strict=False: reader()(path)  # noqa: E731
         with gh(dst_mode="100755"):
             self.assertIn(miss, k3(rb.findings([move()], reader(), ["filebrowser"])))
             self.assertIn("second review check " + miss, am.k_reasons([move()], fetch, ["filebrowser"]))
 
     def test_a2_github_mode_unknown_keeps_source_k3(self):
-        miss = "K3 no agent has %s in write_paths" % SRC
+        miss = "K3 no Cezar agent has %s in write_paths" % SRC
         with gh(fail=True):
             self.assertIn(miss, k3(rb.findings([move()], reader(), ["filebrowser"])))
         no_ref = dict(move(), contents_url=None)
@@ -111,7 +111,7 @@ class FindingsTest(unittest.TestCase):
 
     def test_a2_github_blob_unknown_keeps_source_k3(self):
         # review B of #1120 round 6: no blob SHA in the trees and in the PR entry is no match
-        miss = "K3 no agent has %s in write_paths" % SRC
+        miss = "K3 no Cezar agent has %s in write_paths" % SRC
         with gh(blob=None):
             self.assertIn(miss, k3(rb.findings([dict(move(), sha=None)], reader(), ["filebrowser"])))
 
@@ -127,7 +127,7 @@ class FindingsTest(unittest.TestCase):
         self.assertEqual(len(calls), 3, calls)
 
     def test_a2_source_still_judged(self):
-        miss = "K3 no agent has %s in write_paths"
+        miss = "K3 no Cezar agent has %s in write_paths"
         cases = [
             (move(changes=2), SRC),                                    # content changed
             (move(src="deploy/other/compose.yaml"), "deploy/other/compose.yaml"),  # other stack
@@ -141,7 +141,7 @@ class FindingsTest(unittest.TestCase):
     def test_a1_target_still_judged(self):
         f = move(src="deploy/jellyfin/a.yaml", dst=".ai/modules/jellyfin/kod/a.yaml")
         self.assertEqual(k3(rb.findings([f], reader(), ["filebrowser"])),
-                         ["K3 no agent has .ai/modules/jellyfin/kod/a.yaml in write_paths"])
+                         ["K3 no Cezar agent has .ai/modules/jellyfin/kod/a.yaml in write_paths"])
 
     def test_a3_consistent_with_automerge_stack_move(self):
         # every move automerge treats as a stack move, K3 exempts too; recenzja-b drops only the
@@ -208,7 +208,7 @@ class GitModeTest(unittest.TestCase):
         self.write(DST, "services:\n  fb:\n    image: x\n    restart: always\n    ports: [80]\n")
         r = self.run_cli()
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-        self.assertIn("K3 no agent has %s in write_paths" % SRC, r.stdout)
+        self.assertIn("K3 no Cezar agent has %s in write_paths" % SRC, r.stdout)
 
     def test_a2_reordered_lines_r100_keeps_source_k3(self):
         # review B of #1120: git scores reordered lines R100, yet the content changed
@@ -219,7 +219,7 @@ class GitModeTest(unittest.TestCase):
                                capture_output=True, text=True).stdout
         self.assertIn("R100", moved)
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-        self.assertIn("K3 no agent has %s in write_paths" % SRC, r.stdout)
+        self.assertIn("K3 no Cezar agent has %s in write_paths" % SRC, r.stdout)
 
     def test_a2_mode_change_keeps_source_k3(self):
         # review B of #1120 round 2: the same blob with an added executable bit is no clean move
@@ -227,7 +227,7 @@ class GitModeTest(unittest.TestCase):
         self.git("update-index", "--chmod=+x", DST)  # core.fileMode=false (Windows)
         r = self.run_cli()
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-        self.assertIn("K3 no agent has %s in write_paths" % SRC, r.stdout)
+        self.assertIn("K3 no Cezar agent has %s in write_paths" % SRC, r.stdout)
 
 if __name__ == "__main__":
     unittest.main()
