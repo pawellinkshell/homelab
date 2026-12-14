@@ -47,6 +47,8 @@ def client(host, keys):
 
 def widget_body(w):
     body = {k: w[k] for k in ("name", "view", "dimensions", "metrics", "filters", "chartType")}
+    if "description" in w:
+        body["description"] = w["description"]
     body["chartConfig"] = dict(w.get("chartConfig", {}), type=w["chartType"])
     return body
 

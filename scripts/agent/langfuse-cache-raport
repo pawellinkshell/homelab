@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Cache lost between turns, per source (HOM-1611 A4), from the generations in Langfuse.
+
+    langfuse-cache-raport [--dni N]     last N days (default 7), run from CT 103
+
+Per source (laptop, ct104, ct103): events by cache_event with count and surcharge (USD), cold
+resumes by the context size before the break, cache read / cache write, and the median context of
+a session's first generation. A generation without `cache_lost` in its metadata (sent before
+HOM-1611) is classified here from `context_tokens`, main thread only.
+Surcharge = min(cache_lost, cache write of that generation) x (1 h write - read price).
+"""
+import argparse
+import datetime as dt
+import importlib.util
+import pathlib
+import statistics
+import sys
+from importlib.machinery import SourceFileLoader
+
+HERE = pathlib.Path(__file__).resolve().parent
+SOURCES = ("laptop", "ct104", "ct103")
+EVENTS = ("cold_resume", "model_switch", "compaction", "prefix_change")
+BUCKETS = ((70_000, "<70 tys."), (140_000, "70-140 tys."), (float("inf"), ">140 tys."))
+# shortcut: earlier days read only for continuity; a session idle longer counts as starting anew
+BEFORE_DAYS = 2
+
+
+def _load(name, path):
+    loader = SourceFileLoader(name, str(path))
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, loader))
+    loader.exec_module(mod)
+    return mod
+
+
+li = _load("langfuse_import", HERE / "langfuse-import")
+
+
+def surcharge(tc, model, tokens):
+    """USD paid for writing `tokens` again instead of reading them; None for an unpriced model."""
+    w = tc.line_usd_by_type(model, {"cache_creation_input_tokens": tokens})
+    r = tc.line_usd_by_type(model, {"cache_read_input_tokens": tokens})
+    if w is None or r is None:
+        return None
+    return w["cache_creation_input_tokens"] - r["cache_read_input_tokens"]
+
+
+def report(observations, since, tc):
+    """observations (v2 API) -> {source: figures} for those that start at `since` or later."""
+    out = {s: {"events": {e: [0, 0.0] for e in EVENTS}, "cold": {b: [0, 0.0] for _, b in BUCKETS},
+               "read": 0, "write": 0, "gens": 0, "unclassified": 0, "unpriced": 0, "prefix": []}
+           for s in SOURCES}
+    prev, started, cut = {}, set(), int(li.ns(since))
+    for o in sorted(observations, key=lambda o: int(li.ns(o["startTime"]))):
+        f = out.get(o.get("environment"))
+        if f is None:
+            continue
+        m, u = o.get("metadata") or {}, o.get("usageDetails") or {}
+        side = bool(m.get("sidechain"))
+        key = (o.get("sessionId"), m.get("agent_id") or ("side" if side else ""))
+        model = o.get("model") or o.get("providedModelName") or "?"
+        ctx = m.get("context_tokens")
+        inside = int(li.ns(o["startTime"])) >= cut
+        first = not side and o.get("sessionId") not in started
+        if first:
+            started.add(o.get("sessionId"))
+        before = prev.get(key)
+        if ctx is not None:
+            prev[key] = {"model": model, "context": int(ctx), "end": o.get("endTime") or o["startTime"]}
+        if not inside:
+            continue
+        f["gens"] += 1
+        f["read"] += int(u.get("cache_read_input_tokens") or 0)
+        f["write"] += int(u.get("cache_creation_input_tokens") or 0)
+        if first and ctx is not None:
+            f["prefix"].append(int(ctx))
+        if "cache_lost" in m:
+            lost, event = int(m["cache_lost"]), m.get("cache_event") or ""
+        elif before and ctx is not None and not side:
+            lost, event = li.cache_event(before, {
+                "model": model, "context": int(ctx), "start": o["startTime"],
+                "read": int(u.get("cache_read_input_tokens") or 0)})
+        else:
+            f["unclassified"] += ctx is None
+            continue
+        if event not in f["events"]:
+            continue
+        usd = surcharge(tc, model, min(lost, int(u.get("cache_creation_input_tokens") or 0)))
+        f["unpriced"] += usd is None
+        cells = [f["events"][event]]
+        if event == "cold_resume" and before:
+            cells.append(f["cold"][next(b for top, b in BUCKETS if before["context"] < top)])
+        for c in cells:
+            c[0] += 1
+            c[1] += usd or 0.0
+    return out
+
+
+def text(figures, days):
+    lines = [f"Utracony cache, ostatnie {days} dni (dopłata = zapis 1 h minus odczyt, ceny API)"]
+    for source, f in figures.items():
+        ratio = "%.1f" % (f["read"] / f["write"]) if f["write"] else "brak zapisu"
+        prefix = "%d" % statistics.median(f["prefix"]) if f["prefix"] else "brak"
+        lines += ["", f"{source}: {f['gens']} generacji, amortyzacja zapisu {ratio} "
+                      f"(odczyt {f['read']}, zapis {f['write']}), "
+                      f"mediana stałego prefiksu {prefix} (sesji: {len(f['prefix'])})"]
+        lines += [f"  {e}: {n} zdarzeń, {usd:.2f} USD" for e, (n, usd) in f["events"].items()]
+        lines.append("  cold_resume wg kontekstu przed przerwą: " + ", ".join(
+            f"{b}: {n} / {usd:.2f} USD" for b, (n, usd) in f["cold"].items()))
+        if f["unclassified"] or f["unpriced"]:
+            lines.append(f"  bez context_tokens (nie oceniane): {f['unclassified']}, "
+                         f"zdarzeń bez ceny: {f['unpriced']}")
+    return "\n".join(lines)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--dni", type=int, default=7)
+    a = ap.parse_args(argv)
+    tc = li._task_cost()
+    since = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=a.dni)
+    tc.SINCE_ALL = (since - dt.timedelta(days=BEFORE_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    try:
+        observations = tc.langfuse_generations()
+    except RuntimeError as exc:
+        print(f"langfuse-cache-raport: {exc}", file=sys.stderr)
+        return 1
+    print(text(report(observations, since.strftime("%Y-%m-%dT%H:%M:%SZ"), tc), a.dni))
+    return 0
+
+
+if __name__ == "__main__":
+    if str(HERE) not in sys.path:
+        sys.path.insert(0, str(HERE))
+    import zdalnie
+    zdalnie.tylko_ct103("langfuse-cache-raport")
+    sys.exit(main())

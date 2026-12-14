@@ -73,6 +73,34 @@
       "chartType": "BAR_TIME_SERIES"
     },
     {
+      "name": "Amortyzacja zapisu cache: odczyt i zapis wg źródła (tokeny)",
+      "description": "Porównaj sumy cache_read_input_tokens i cache_creation_input_tokens: poniżej ok. 1,1 (odczyt / zapis) zapis z TTL 1 h się nie zwraca. Iloraz liczy scripts/agent/langfuse-cache-raport; przebieg w czasie: widgety „Tokeny wg typu w czasie” dla źródeł.",
+      "view": "observations",
+      "dimensions": [{"field": "environment"}, {"field": "usageType"}],
+      "metrics": [{"measure": "usageByType", "agg": "sum"}],
+      "filters": [{"column": "environment", "operator": "any of", "value": ["laptop", "ct104", "ct103"], "type": "stringOptions"}],
+      "chartType": "PIVOT_TABLE",
+      "chartConfig": {"row_limit": 40}
+    },
+    {
+      "name": "Koszt wg źródła i typu tokenów (USD, total = cała suma)",
+      "view": "observations",
+      "dimensions": [{"field": "environment"}, {"field": "costType"}],
+      "metrics": [{"measure": "costByType", "agg": "sum"}],
+      "filters": [{"column": "environment", "operator": "none of", "value": ["orca"], "type": "stringOptions"}],
+      "chartType": "PIVOT_TABLE",
+      "chartConfig": {"row_limit": 40}
+    },
+    {
+      "name": "Utracony cache: generacje wg cache_event w czasie",
+      "description": "cold_resume = przerwa ponad 60 min, model_switch = zmiana modelu, compaction = kontekst o ponad połowę mniejszy, prefix_change = inna strata ponad 10 tys. tokenów.",
+      "view": "observations",
+      "dimensions": [{"field": "version"}],
+      "metrics": [{"measure": "count", "agg": "count"}],
+      "filters": [{"column": "version", "operator": "any of", "value": ["cold_resume", "model_switch", "compaction", "prefix_change"], "type": "stringOptions"}],
+      "chartType": "BAR_TIME_SERIES"
+    },
+    {
       "name": "Narzędzia: wywołania wg nazwy",
       "view": "observations",
       "dimensions": [{"field": "name"}],
