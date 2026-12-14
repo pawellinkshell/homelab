@@ -32,7 +32,10 @@ Errors:
   change, unless a commit in the range carries "OKF-unchanged: <id>" (or "all"),
 - a card past stale_after that the change touches (the card or its code_refs).
 - a card changed vs the merge base and present there whose generated.at is not strictly
-  newer (HOM-732); a change of only `verified`, a new card and Renovate pass.
+  newer (HOM-732; not demanded when the base value was already later than its commit, HOM-1608);
+  a change of only `verified`, a new card and Renovate pass,
+- a changed or new card whose generated.at is more than FUTURE_TOLERANCE ahead of now (UTC,
+  HOM-1608).
 - a narrow agent (a platform agent folder, a module with agent/agent.yaml) without card.md,
   agent.yaml, events.yaml or invariants.yaml, a YAML file there that does not parse or whose
   `service:` is not the folder name, an agent.yaml without `kind:` service, host or gate
@@ -805,6 +808,10 @@ def merge_base(base):
     return git("merge-base", base, "HEAD").strip()
 
 
+def commit_time(rev):
+    return dt.datetime.fromtimestamp(int(git("log", "-1", "--format=%ct", rev).strip()), dt.timezone.utc)
+
+
 def changed_since(base):
     mb = merge_base(base)
     changed = [p for p in git("diff", "--name-only", mb).splitlines() if p]
@@ -836,9 +843,16 @@ def _generated_at(text):
     return parse_instant(str(gen.get("at") or "")) if isinstance(gen, dict) else None
 
 
-def date_bump(changed, cards, base_text, head_text):
+# Clock skew allowed between the writer of generated.at and the check (HOM-1608).
+FUTURE_TOLERANCE = dt.timedelta(minutes=5)
+
+
+def date_bump(changed, cards, base_text, head_text, now, base_time):
     """HOM-732: a card changed against the merge base, and present there, needs a strictly newer
-    generated.at. A change of only `verified` and a new card pass. base_text/head_text: path ->
+    generated.at. A change of only `verified` and a new card pass. HOM-1608: a changed or new
+    card's generated.at may not be later than now + FUTURE_TOLERANCE, and a base value later than
+    base_time (the merge base's commit time) + FUTURE_TOLERANCE was already bogus, so it demands no
+    newer value; base_time, not now, keeps a re-run hours later stable. base_text/head_text: path ->
     text or None. Errors name the card file only (they go into the trusted review header)."""
     errors = []
     for path in changed:
@@ -846,9 +860,17 @@ def date_bump(changed, cards, base_text, head_text):
         if cid not in cards or card_file(cid) != path:
             continue
         base, head = base_text(path), head_text(path)
-        if base is None or head is None or _without_verified(base) == _without_verified(head):
+        if head is None or (base is not None and _without_verified(base) == _without_verified(head)):
             continue
-        old, new = _generated_at(base), _generated_at(head)
+        new = _generated_at(head)
+        if new and new > now + FUTURE_TOLERANCE:
+            errors.append(f"{path}: generated.at {new.strftime('%Y-%m-%dT%H:%M:%SZ')} is in the future "
+                          f"(now {now.strftime('%Y-%m-%dT%H:%M:%SZ')}): use UTC, "
+                          "date -u +%Y-%m-%dT%H:%M:%SZ")
+            continue
+        old = _generated_at(base) if base is not None else None
+        if old and old > base_time + FUTURE_TOLERANCE:
+            continue
         if old and (new is None or new <= old):
             errors.append(f"{path} changed, but generated.at is not newer than on the merge base "
                           f"({old.strftime('%Y-%m-%dT%H:%M:%SZ')}): set it to the time of the change")
@@ -932,8 +954,9 @@ def main():
     changed = pr_changed(changed)
     mb = merge_base(args.base)
     d_err, touched = drift(changed, cards, waived)
-    d_err += date_bump(changed, cards, lambda p: git_text(mb, p), file_text)
-    s_err, warnings = staleness(cards, touched, dt.datetime.now(dt.timezone.utc))
+    now = dt.datetime.now(dt.timezone.utc)
+    d_err += date_bump(changed, cards, lambda p: git_text(mb, p), file_text, now, commit_time(mb))
+    s_err, warnings = staleness(cards, touched, now)
     c_err, c_warn = claim_check(cards, changed, repo=claims_mod.repo_url())
     errors += d_err + s_err + c_err
     warnings += c_warn
