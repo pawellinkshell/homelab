@@ -9,7 +9,7 @@ Zasada (decyzja właściciela 14.11.2026): **bez synchronizacji między aplikacj
 
 | Pole | Wartość |
 |---|---|
-| Host | CT 101 `docker`, katalog `/opt/zdrowie` (w `pve-op [apps]`: `ssh pve-op app-deploy zdrowie`; po aktualizacji obrazów przez Renovate `renowacja` wdraża stos sama, a przy zmianie obrazu Grafany prosi właściciela; pozostałe zmiany wdraża agent) |
+| Host | CT 101 `docker`, katalog `/opt/zdrowie` (w `pve-op [apps]`: `ssh pve-op app-deploy zdrowie`; po aktualizacji obrazów przez Renovate wdrożenie ręczne) |
 | W domu | [http://192.168.51.12:8150](http://192.168.51.12:8150) (Grafana, konto `admin`) |
 | Poza domem | `https://zdrowie.tail5ef6d5.ts.net` (Tailscale, sidecar `zdrowie`, tylko tailnet, bez Funnel) |
 | Archiwum | `/mnt/crucial/zdrowie/surowe` (w kontenerze `/archiwum`) |
