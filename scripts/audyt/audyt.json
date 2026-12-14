@@ -810,7 +810,7 @@
      "id": "sprzatanie",
      "name": "Sprzątanie obrazów",
      "trigger": "timer",
-     "schedule": "niedziela 07:10 (Persistent=true)",
+     "schedule": "co godzinę :10, od df 85 % bez czekania (Persistent=true)",
      "host": "CT 103",
      "source": "deploy/smoke/homelab-sprzatanie.timer",
      "steps": [

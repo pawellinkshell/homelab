@@ -1322,6 +1322,12 @@ class Report(unittest.TestCase):
         self.assertEqual((rc, len(ids), err), (0, 1, ""))
         self.assertTrue(os.path.exists(self.stamp))
 
+    def test_already_posted_does_not_renew_the_stamp(self):
+        # a run that wrote nothing must not push the next weekly cost comment back 6 days
+        rc, _, _ = self.main("posted to Linear (already, key eval-koszt:2026-W50)")
+        self.assertEqual(rc, 0)
+        self.assertFalse(os.path.exists(self.stamp))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)
