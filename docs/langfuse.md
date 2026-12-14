@@ -111,6 +111,12 @@ Każda odpowiedź modelu ma koszt osobno dla `input`, `output`, `cache_read_inpu
 
 Rozmiar kontekstu odpowiedzi czytaj z metadanych generacji `context_tokens` (ostatnia iteracja `message`), a nie z sumy `input + cache_read + cache_creation` z `usage_details`: w turze z doradcą ta suma jest około dwa razy za duża ([HOM-1536](https://linear.app/pawel-linkshell-homelab/issue/HOM-1536)). Pole mają tylko generacje z transkrypcji Claude wysłane po tej zmianie.
 
+### Tokeny wg typu: wejście, ciepły i zimny cache, wyjście
+
+Tokeny wejściowe każdej odpowiedzi są w `usage_details` w trzech kluczach: `input` (zwykłe wejście, bez cache), `cache_read_input_tokens` (odczyt z cache, czyli ciepły cache, ok. 0,05× ceny wejścia na Opus i Sonnet 5.5) i `cache_creation_input_tokens` (zapis do cache, czyli zimny cache, 1,25× przy TTL 5 min albo 2× przy TTL 1 h). Wyjście (`output`) nie ma podziału na cache. Widgety „Tokeny wg typu” i „Tokeny wg typu w czasie” na dashboardzie „Agenci — homelab” pokazują te liczby (ze słupkiem `total`, jak przy koszcie). Udział ciepłego cache wg źródła widać na wykresach „Tokeny wg typu w czasie: laptop / ct104 / ct103”: API metryk nie pozwala filtrować po typie tokenów, więc zamiast ilorazu jest osobny wykres na źródło.
+
+Od [HOM-1604](https://linear.app/pawel-linkshell-homelab/issue/HOM-1604) generacje z transkrypcji Claude mają też w metadanych `cache_write_5m` i `cache_write_1h`: ile tokenów zapisu poszło z TTL 5 min, a ile z 1 h. Linia bez tego podziału liczy się w całości jako 1 h, tak jak w cenniku `task-cost`. Ten podział jest w metadanych, a nie w `usage_details`, bo Langfuse dodaje każdy klucz `usage_details` do sumy tokenów. Kroki Orca nie mają podziału 5 min / 1 h, a źródła `uslugi` mają tylko sumę tokenów.
+
 ## Skąd są dane
 
 - **Sesje CT 103:** `scripts/agent/langfuse-import` co 10 min (timer `ct103-langfuse.timer`, zadanie `ct103-zadanie@langfuse`) czyta nowe linie transkrypcji `~/.claude/projects/**/*.jsonl` i wysyła je do Langfuse. Tagi: `HOM-xx` (z gałęzi, katalogu worktree albo logu `handoff`), domena, `ct103`. Teksty są skracane do 4000 znaków na pole.

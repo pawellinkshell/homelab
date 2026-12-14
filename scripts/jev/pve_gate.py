@@ -176,6 +176,7 @@ ALWAYS = {
     "eval": "eval", "source": "runs a script file", ".": "runs a script file",
     "trap": "runs a command later (trap)", "function": "shell function definition",
     "printenv": "prints the environment (secrets)", "chattr": "file attributes", "setcap": "capabilities",
+    "truncate": "truncates a file",  # any size: shrinking loses data too (HOM-1595)
     "service": "service control", "nsenter": "enters a namespace (use `pct exec`)", "ssh": "ssh to another host", "pvenode": "Proxmox node config",
     "bw": "vault CLI (prints vault values)", "rbw": "vault CLI (prints vault values)",
 }
@@ -212,11 +213,20 @@ def _positional(args, value_opts=()):
     return out
 
 
-def _drop_redirects(words):
+SCRIPT_C = SHELLS | {"su", "runuser", "flock"}  # their `-c` takes a command line
+
+
+def _drop_redirects(words, name=""):
+    """Words without the redirects. The word after `-c` of a shell, `su`, `runuser` or `flock` (`name` or an
+    earlier word) is its script (`sh -c '</dev/null reboot'`, `sh -c '>/opt/x'`), never a redirect (HOM-1595).
+    Elsewhere a glued `2>'a b'` stays a redirect, or it would hide `docker 2>'a b' rm x` from the rules."""
     out, skip = [], False
-    for a in words:
+    for i, a in enumerate(words):
         if skip:
             skip = False
+        elif i and re.match(r"^-[A-Za-z]*c$", words[i - 1]) and any(
+                os.path.basename(x) in SCRIPT_C for x in [name] + words[:i - 1]):
+            out.append(a)
         elif re.match(r"^(\d*|&)(>>?|<<?<?)$", a):
             skip = True
         elif not re.match(r"^(\d*|&)[<>]", a):
@@ -511,7 +521,7 @@ def head_rule(w, piped, guests, strict=True):
         return f"guest lifecycle or entry without `pct exec` ({name})"
     if "/" in head and not re.match(r"^/(usr/)?(local/)?s?bin/[\w.+-]+$", head):
         return f"runs a program by path ({head})" if strict else None
-    args = _drop_redirects(w[1:])
+    args = _drop_redirects(w[1:], name)
     if name in ALWAYS:
         return f"{ALWAYS[name]} ({name})"
     if name == "systemctl":
@@ -618,7 +628,7 @@ def head_rule(w, piped, guests, strict=True):
         if why:
             return why
     if name in ("docker", "podman"):
-        return _docker_rule(w)
+        return _docker_rule([w[0]] + args)  # without redirects: `docker 2>/tmp/e rm x` (#1327 review B)
     if name == "chmod" and any(re.search(r"(^|,)[ao]*\+[rx]*w|[ug]+\+[rwx]*s|^[0-7]?[0-7][0-7][2367]$|^[2467][0-7]{3}$", a)
                                for a in args):
         return "world-writable or setuid permissions"
@@ -658,6 +668,34 @@ XARGS_VALUE_OPTS = ("-I", "-n", "-P", "-L", "-d", "-a", "-E", "-s", "--max-args"
                     "--arg-file", "--replace", "--max-lines", "--max-chars")
 
 
+NOOP = {":", "true", "false"}
+_OUT_REDIRECT = re.compile(r"^(?P<head>:|true|false)?(\d*|&)>\|?(?!>)(?P<target>.*)$")
+
+
+def _empties_file(w):
+    """HOM-1595: `> f`, `: > f`, `true >| f`: an output redirect with no real command empties f.
+    The reason never names the file: it goes to Langfuse, which must not see command text."""
+    cmd, targets, i = [], [], 0
+    while i < len(w):
+        m = _OUT_REDIRECT.match(w[i])
+        if m:
+            cmd += [m["head"]] if m["head"] else []
+            t = m["target"]
+            if not t and i + 1 < len(w):
+                i += 1
+                t = w[i]
+            if t and not re.match(r"^&(\d+|-)$", t):  # `>&2`, `>&-` only duplicate or close a descriptor
+                targets.append(t.lstrip("&"))
+        elif re.match(r"^(\d*|&)(<<?<?|>>|<>)$", w[i]):
+            i += 1  # the next word is the redirect's target or heredoc word
+        elif not re.match(r"^(\d*|&)[<>]", w[i]):
+            cmd.append(w[i])
+        i += 1
+    if len(cmd) <= 1 and set(cmd) <= NOOP and any(not t.startswith("/dev/") for t in targets):
+        return "empties a file (`> file`, `: > file`)"
+    return None
+
+
 def _segment_rule(words, piped, guests, depth):
     bad = next((a for a in words if DANGEROUS_VARS.match(a)), None)
     if bad:
@@ -675,11 +713,11 @@ def _segment_rule(words, piped, guests, depth):
         return "prints the environment (secrets)"
     if not w:
         return None
-    why = head_rule(w, piped, guests)
+    why = _empties_file(w) or head_rule(w, piped, guests)
     if why:
         return why
     name = os.path.basename(w[0])
-    w = [w[0]] + _drop_redirects(w[1:])
+    w = [w[0]] + _drop_redirects(w[1:], name)
     if name in SHELLS:
         return _first(_text_rule(a, guests, depth + 1) for a in _positional(w[1:]))
     if name in ("awk", "gawk", "mawk", "nawk") and any(AWK_RUNS.search(a) for a in w[1:]):
