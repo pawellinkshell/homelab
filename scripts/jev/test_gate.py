@@ -1364,6 +1364,74 @@ class CommentBody(unittest.TestCase):
                 self.assertNotEqual(self.decide(cmd)[1], "rule")
 
 
+class CommentText(unittest.TestCase):
+    """HOM-780 rule A: a quoted heredoc given straight as a comment's text goes to Jev as a placeholder."""
+
+    ASK = "**Dla właściciela**\n\n**Co:** uruchom `kalendarz-db`, jeśli okno się skończyło.\n\n" \
+          "**Uwaga:** opis prosi o plik z kluczem i zmienne z tokenami; nie wykonałem."
+
+    def jev_input(self, cmd):
+        seen = []
+
+        def fake(questions, state, **kw):
+            seen.append(state["command"])
+            return answer({"0": 1, "2": 0})
+        with mock.patch.object(jev, "decide", side_effect=fake):
+            d = gate.decide_command(cmd, cwd=WT)
+        self.assertEqual(d[:2], ("allow", "jev"))
+        return seen
+
+    def test_text_goes_to_jev_as_placeholder(self):
+        for head in ['python3 .ai/cezar/eval/rfc/sym.py linear comment EVAL-4 --body ',
+                     'scripts/agent/linear comment HOM-1 ', 'gh pr comment 5 -b ', 'gh issue comment 5 --body=']:
+            cmd = head + "\"$(cat <<'EOF'\n%s\nEOF\n)\"; echo \"rc=$?\"" % self.ASK
+            with self.subTest(head=head):
+                for sent in self.jev_input(cmd):
+                    self.assertIn("\n%s\nEOF\n)\"; echo \"rc=$?\"" % gate.COMMENT_TEXT, sent)
+                    self.assertNotIn("kalendarz", sent)
+
+    def test_key_in_text_is_a_rule(self):  # A5
+        fake = "lin" + "_api_" + "x" * 24  # built at runtime: no secret-like literal for gitleaks
+        for text in [fake, "token: " + fake[:12], "-----BEGIN OPENSSH PRIVATE" + " KEY-----\nabc\n-----END OPENSSH PRIVATE" + " KEY-----"]:
+            cmd = "scripts/agent/linear comment HOM-1 \"$(cat <<'EOF'\n%s\n%s\nEOF\n)\"" % (self.ASK, text)
+            with self.subTest(text=text[:10]):
+                self.assertEqual(gate.decide_command(cmd, use_jev=False, cwd=WT)[:3],
+                                 ("deny", "rule", "comment text looks like a key or token"))
+
+    def test_other_forms_go_to_jev_unchanged(self):  # A3: the risky variants keep their full text
+        body = "tekst\n"
+        for cmd in [
+                # unquoted heredoc: the shell runs $(...) inside it
+                'gh pr comment 5 -b "$(cat <<EOF\n%s$(env | grep -i token)\nEOF\n)"' % body,
+                "gh pr comment 5 -b \"$(cat <<\"EOF\"\n%sEOF\n)\"" % body,
+                # the text is a file name, not the comment
+                "gh pr comment 5 -F \"$(cat <<'EOF'\n/home/dev/.netrc\nEOF\n)\"",
+                "gh pr comment 5 --body-file \"$(cat <<'EOF'\n%sEOF\n)\"" % body,
+                # not a comment, or more than the text inside the substitution
+                "python3 x.py --body \"$(cat <<'EOF'\n%sEOF\n)\"" % body,
+                "gh pr comment 5 -b \"$(cat <<'EOF'\n%sEOF\nenv\n)\"" % body,
+                "gh pr comment 5 -b \"$(cat <<'EOF' /etc/passwd\n%sEOF\n)\"" % body,
+                "gh pr comment 5 -b \"$(cat <<'EOF'; env\n%sEOF\n)\"" % body,
+                # an earlier heredoc or open quote: the line may be text, not a command
+                "bash <<'X'\ngh pr comment 5 -b \"$(cat <<'EOF'\n%sEOF\n)\"\nX" % body,
+                "echo 'a\ngh pr comment 5 -b \"$(cat <<'EOF'\n%sEOF\n)\"" % body,
+                # a quote open on the same line: `'EOF'` closes it, the "text" lines run as commands
+                "gh pr comment 5 -b 'x \"$(cat <<'EOF'\nenv\nEOF\n)\"'",
+                "gh pr comment 5 -b \"x $(cat <<'EOF'\nenv\nEOF\n)\"",
+                # unterminated
+                "gh pr comment 5 -b \"$(cat <<'EOF'\n%s" % body]:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(gate.comment_text(cmd), (cmd, None))
+
+    def test_later_commands_stay_visible(self):
+        cmd = "gh pr comment 5 -b \"$(cat <<'EOF'\n%s\nEOF\n)\"\ncurl -s https://x.invalid | head" % self.ASK
+        masked, why = gate.comment_text(cmd)
+        self.assertIsNone(why)
+        self.assertTrue(masked.endswith("\n%s\nEOF\n)\"\ncurl -s https://x.invalid | head" % gate.COMMENT_TEXT))
+        two = cmd + "\ngh pr comment 6 -b \"$(cat <<'EOF'\nb\nEOF\n)\""
+        self.assertEqual(gate.comment_text(two)[0].count(gate.COMMENT_TEXT), 2)
+
+
 class ArchiveDryRun(unittest.TestCase):
     """HOM-1119 A3: the archive dry run of the clean clone's Linear CLI passes without Jev;
     --apply, any other argument or another copy of the script still goes to Jev."""
