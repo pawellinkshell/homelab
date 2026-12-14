@@ -23,7 +23,7 @@ class Ct104CodexTest(unittest.TestCase):
         for tool, cmd in [("Bash", "ssh ct104-orca 'ls ~/.codex'"),
                           ("PowerShell", "ssh ct104-orca 'ls ~/.codex'"),
                           ("Bash", "scp ct104-orca:.codex/config.toml /tmp/"),
-                          ("Bash", "ssh dev@cezar.home cat /home/dev/.codex/auth.json"),
+                          ("Bash", "ssh dev@orca.home cat /home/dev/.codex/auth.json"),
                           ("Bash", "ssh 192.168.51.16 'ls -la ~/.codex/'")]:
             out = decision(cmd, tool)
             self.assertIsNotNone(out, cmd)
