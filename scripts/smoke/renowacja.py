@@ -7,7 +7,7 @@
 One pass:
 0. Open Renovate PRs labelled `automerge`: Jev reads their release notes (notatki.py, HOM-302) once
    per head commit and sets commit status `jev/informacje-o-wydaniu`: success below the threshold,
-   failure (+ PR comment, PR to draft) at or above it and on any Jev error (an error is retried every pass;
+   failure (+ PR comment, PR to draft) at or above it and on any Jev error (an error is retried, bounded;
    a later success marks the draft ready, HOM-1563). Renovate automerges only
    on all-green statuses and GitHub never merges a draft, so the PR stays for the owner.
    renovate.json opens these PRs Saturday 06:00–08:59 and automerges 10:00–13:59: several passes
@@ -148,6 +148,7 @@ UNKNOWN_STATE = "stan nieznany po limicie SSH"  # HOM-1265: wdroz.py has the sam
 OUT_LIMIT = 3500
 JEV_CONTEXT = "jev/informacje-o-wydaniu"  # commit status Renovate's automerge waits for
 AUTOMERGE_LABEL = "automerge"             # renovate.json adds it to the automerge rule
+JEV_KEY = os.path.expanduser(os.environ.get("JEV_KEY_FILE", "~/.config/homelab/openrouter-jev"))
 JEV_PROG_FALLBACK = 0.5                   # only for messages when notatki.py cannot load
 DO_WDROZENIA, WDROZONE, WYCOFANE = "do-wdrożenia", "wdrożone", "wycofane"  # PR labels (HOM-582)
 
@@ -362,6 +363,14 @@ def to_draft(p, dry):
         return False
 
 
+def key_stamp():
+    """Jev key file mtime: a replaced key lets an exhausted error retry (HOM-1563)."""
+    try:
+        return os.stat(JEV_KEY).st_mtime_ns
+    except OSError:
+        return None
+
+
 def to_ready(p, dry):
     """Undo to_draft once Jev scores a PR held only for a Jev error (HOM-1563)."""
     if dry:
@@ -401,7 +410,11 @@ def jev_pass(state, dry, ocena=None):
     for p in prs:
         num, sha = p["number"], p["head"]["sha"]
         before = seen.get(str(num)) or {}
-        if before.get("sha") == sha and before.get("wynik") != "blad":  # an error is retried (HOM-1563)
+        stamp = key_stamp()
+        tries = before.get("proby", 0) if before.get("sha") == sha else 0
+        # HOM-1563: an error is retried up to MAX_TRIES passes, then only after the key file changes
+        if before.get("sha") == sha and (before.get("wynik") != "blad" or (
+                tries >= MAX_TRIES and before.get("klucz") == stamp)):
             continue
         status(sha, "pending", "Jev czyta informacje o wydaniu", dry)
         try:
@@ -411,8 +424,8 @@ def jev_pass(state, dry, ocena=None):
             score, where, verdict = None, f"{type(e).__name__}: {str(e)[:200]}", "blad"
         if verdict == "ok":
             status(sha, "success", f"Jev {score:.2f} < {PROG}: bez ręcznych kroków", dry)
-            # shortcut: assumes a draft held after "blad" was drafted by us, not by the owner
-            if before.get("wynik") == "blad" and p.get("draft"):
+            # shortcut: assumes a draft held only for "blad" was drafted by us, not by the owner
+            if before.get("wynik") == "blad" and not before.get("stop") and p.get("draft"):
                 to_ready(p, dry)
         else:
             status(sha, "failure", (f"Jev {score:.2f} ≥ {PROG}: możliwe ręczne kroki"
@@ -434,6 +447,10 @@ def jev_pass(state, dry, ocena=None):
         print(f"renowacja: PR #{num} {sha[:8]}: Jev {verdict}"
               + (f" {score:.2f}" if score is not None else ""))
         seen[str(num)] = {"sha": sha, "wynik": verdict}
+        if verdict == "stop" or before.get("stop"):  # a stop hold stays the owner's across heads
+            seen[str(num)]["stop"] = True
+        if verdict == "blad":
+            seen[str(num)].update(proby=tries + 1, klucz=stamp)
         if not dry:
             save(state)
 
