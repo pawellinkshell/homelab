@@ -120,11 +120,23 @@ class Orca(unittest.TestCase):
         gen = [x for x in a if x["langfuse.observation.type"] == "generation"]
         self.assertEqual(len(gen), 1)
         self.assertEqual(gen[0]["langfuse.observation.model.name"], "claude-opus-5-5")
+        # HOM-1535 A2: the transcripts' usage keys, so one "by type" chart holds every source
         self.assertEqual(json.loads(gen[0]["langfuse.observation.usage_details"]),
-                         {"input": 196353, "output": 2919, "cache_read": 178015, "cache_write": 18320})
-        self.assertEqual(json.loads(gen[0]["langfuse.observation.cost_details"]), {"total": 0.185655})
+                         {"input": 18, "output": 2919, "cache_read_input_tokens": 178015,
+                          "cache_creation_input_tokens": 18320})
+        c = json.loads(gen[0]["langfuse.observation.cost_details"])
+        self.assertEqual(c["total"], 0.185655)
+        self.assertAlmostEqual(sum(v for k, v in c.items() if k != "total"), c["total"], places=5)
+        self.assertEqual(round(c["output"], 6), round(2919 * 20 / 1e6, 6))   # list price of claude-opus-5-5
         self.assertEqual(gen[0]["langfuse.observation.output"], "VERDICT: pass")
         self.assertEqual(levels(spans), [None] * 4)
+
+    def test_orca_cost_long_step_still_adds_up(self):
+        """review C1: a step sums many requests; over 100k tokens the long-prompt price must not push the types past total."""
+        c = lz.orca_cost("claude-haiku-5-5", {"input": 2000, "output": 5000, "cache_read_input_tokens": 400000}, 0.02)
+        self.assertEqual(c["total"], 0.02)
+        self.assertTrue(all(v >= 0 for v in c.values()))
+        self.assertAlmostEqual(sum(v for k, v in c.items() if k != "total"), c["total"], places=5)
 
     def test_repeated_step_gets_own_stable_span(self):
         """review B5: a loop runs the same node twice; each run is its own span, ids stable."""
@@ -527,7 +539,9 @@ class PveGate(unittest.TestCase):
         self.assertEqual({sp["traceId"] for sp in spans}, {lz.li.trace_id("pve-gate:2026-12-11")})
         a = [attrs(sp) for sp in spans]
         self.assertEqual(a[0]["langfuse.session.id"], "pve-gate:2026-12-11")
-        self.assertEqual(a[0]["langfuse.environment"], "pve")
+        # HOM-1535 A4: the name says the host (Lenovo PVE) and the kind (gate decisions)
+        self.assertEqual((a[0]["langfuse.environment"], a[0]["langfuse.user.id"]),
+                         ("lenovo-pve-bramka", "lenovo-pve-bramka"))
         self.assertTrue(a[0]["langfuse.trace.name"])
         self.assertEqual(a[0]["langfuse.observation.level"], "WARNING")
         self.assertNotIn("langfuse.observation.level", a[1])

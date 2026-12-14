@@ -23,7 +23,7 @@ CT 104 and CT 101 send nothing themselves.
   jev     (HOM-1492) Jev gate decisions of CT 104 through the same reader: `bramka` spans in the
           session's trace, score jev_risk.
   pve_gate (HOM-1434) claude-gate decisions on pve from `ssh pve-op gate-decisions` (no command
-          text): `bramka` spans in a day trace "pve-gate:<date>" (environment "pve"), score
+          text): `bramka` spans in a day trace "pve-gate:<date>" (environment "lenovo-pve-bramka", HOM-1535), score
           pve_gate_risk; state = last second sent and its row shas. pve-op exit 3: tick skipped.
 Usage:
   langfuse-zrodla {orca|uslugi|ct104|jev|pve_gate|wszystko} [--dni N] [--proba]
@@ -280,7 +280,24 @@ def select_runs(runs, sent, cutoff):
 
 # --- Orca runs of CT 104 (HOM-976) ------------------------------------------------------------
 START_TAG_RE = re.compile(r"\s*\[start:[0-9a-f]+\]\s*$")
-TOKEN_KEYS = (("input", "input"), ("output", "output"), ("cacheRead", "cache_read"), ("cacheWrite", "cache_write"))
+TOKEN_KEYS = (("input", "input"), ("output", "output"), ("cacheRead", "cache_read_input_tokens"),
+              ("cacheWrite", "cache_creation_input_tokens"))   # HOM-1535: Claude usage keys
+
+
+def orca_cost(model, usage, total):
+    """HOM-1535: Orca records one costUsd per step; split it by type at task-cost list prices,
+    the rest (cache writes, whose 5m/1h split Orca does not record) to cache_creation."""
+    u = {"input_tokens": usage.get("input", 0), "output_tokens": usage.get("output", 0),
+         "cache_read_input_tokens": usage.get("cache_read_input_tokens", 0)}
+    parts = li._task_cost().line_usd_by_type(model, u) or {}
+    parts = {k: v for k, v in parts.items() if k != "cache_creation_input_tokens"}
+    # a step sums many requests, so the long-prompt price can overshoot costUsd: scale down to it
+    scale = min(1.0, total / sum(parts.values())) if sum(parts.values()) > 0 else 1.0
+    out = {k: round(v * scale, 6) for k, v in parts.items()}
+    if out:
+        out["cache_creation_input_tokens"] = round(max(0.0, total - sum(out.values())), 6)
+    out["total"] = round(total, 6)
+    return out
 
 
 def orca_spans(run, pr_issue=None):
@@ -327,8 +344,11 @@ def orca_spans(run, pr_issue=None):
             o["model"] = model_id(out.get("model"))
             tok = out.get("tokens") if isinstance(out.get("tokens"), dict) else {}
             o["usage"] = {name: int(tok[k]) for k, name in TOKEN_KEYS if isinstance(tok.get(k), (int, float))}
+            if "input" in o["usage"]:   # silnik.py counts cache reads and writes in `input` (HOM-727)
+                o["usage"]["input"] = max(0, o["usage"]["input"] - o["usage"].get("cache_read_input_tokens", 0)
+                                          - o["usage"].get("cache_creation_input_tokens", 0))
             try:
-                o["cost"] = {"total": round(float(out["costUsd"]), 6)}
+                o["cost"] = orca_cost(o["model"], o["usage"], float(out["costUsd"]))
             except (KeyError, TypeError, ValueError):
                 pass
             # HOM-1007: Codex CLI records no tokens or cost; silnik.py's zeros mean unknown, not free
@@ -504,7 +524,8 @@ def src_ct104(state, cutoff):
     if parts is None:
         print(f"langfuse-zrodla ct104: no ssh key {CT104_SSH_KEY}, skipped")
         return [], [], lambda: None
-    b = li.Builder({}, li._task_cost().line_usd, st.get("pending"), source="ct104")
+    tc = li._task_cost()
+    b = li.Builder({}, tc.line_usd, st.get("pending"), source="ct104", by_type=tc.line_usd_by_type)
     offsets = {}
     for path, od, data in parts:
         start = od == 0 and not li.is_subagent(path)
@@ -591,7 +612,7 @@ def pve_gate_item(d):
     day = t.astimezone().date().isoformat()
     oid = f"pve-gate:{t.isoformat()}:{d['sha']}"
     ms = d.get("ms") if isinstance(d.get("ms"), (int, float)) else 0
-    tr = {"source": "pve", "session": f"pve-gate:{day}", "name": f"pve_gate {day}", "tags": {"pve-gate", "pve"}}
+    tr = {"source": "lenovo-pve-bramka", "session": f"pve-gate:{day}", "name": f"pve_gate {day}", "tags": {"pve-gate", "pve"}}
     o = {"type": "span", "name": "bramka", "level": None if d.get("decision") == "allow" else "WARNING",
          "metadata": {k: d.get(k) for k in ("host", "lane", "mode", "layer", "decision", "ms", "issue",
                                             "snapshot", "would", "sha")}}
