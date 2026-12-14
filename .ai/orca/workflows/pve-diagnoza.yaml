@@ -1,22 +1,11 @@
 version: 2
 name: pve-diagnoza
-description: Question about Proxmox state (backup, guest, tasks) (port of Cezar pve-diagnoza, HOM-657) → Jev triage (shadow) → answer from pve-diag → review of the evidence (PASS/FAIL matrix) → verdict; a FAIL sends the answer back up to 2 times. No repo changes, no PR.
+description: Question about Proxmox state (backup, guest, tasks) (port of Cezar pve-diagnoza, HOM-657) → answer from pve-diag → review of the evidence (PASS/FAIL matrix) → verdict; a FAIL sends the answer back up to 2 times. No repo changes, no PR.
 # HOM-54, HOM-70, HOM-657. Answer and review go to files in the worktree's git dir: outside the
-# repo, shared between steps. `triage` hands the run's task to the root-owned Jev triage
-# (installed from origin/main) as a file; shadow: it never fails the run.
+# repo, shared between steps.
 nodes:
   - id: start
     type: start
-  - id: triage
-    name: Jev triage (shadow)
-    type: check
-    command: |
-      gd="$(git rev-parse --git-dir)"; t=/usr/local/lib/jev-gate/triage.py
-      python3 -I -c 'import json, os, sys
-      run = json.load(open(os.environ["ORCA_RUN_FILE"], encoding="utf-8"))
-      open(sys.argv[1], "w", encoding="utf-8").write(run.get("task") or "")' "$gd/orca-task.txt" &&
-      [ -f "$t" ] && python3 -I "$t" --task-file "$gd/orca-task.txt" --workflow pve-diagnoza ||
-      echo "Jev triage: not installed or failed; the run continues (shadow)."
   - id: diagnose
     name: Diagnosis
     type: agent
@@ -98,10 +87,6 @@ nodes:
     status: failed
 edges:
   - from: start
-    to: triage
-  - from: triage.pass
-    to: diagnose
-  - from: triage.fail
     to: diagnose
   - from: diagnose.done
     to: review

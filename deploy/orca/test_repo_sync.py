@@ -178,6 +178,19 @@ class RepoSync(unittest.TestCase):
         self.assertFalse(os.path.exists(left))
         self.assertEqual(self.systemctl_calls(), ["daemon-reload"])
 
+    def test_old_triage_copy_is_removed_once(self):
+        # HOM-1597: the root copy of the removed Jev triage step goes, no systemctl call
+        old = self.old_file("usr/local/lib/jev-gate/triage.py")
+        keep = self.old_file("usr/local/lib/jev-gate/gate.py")
+        r = self.run_sync()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertFalse(os.path.exists(old))
+        self.assertTrue(os.path.exists(keep))
+        self.assertIn("triage.py", r.stdout)
+        self.assertEqual(self.systemctl_calls(), [])
+        r = self.run_sync()
+        self.assertNotIn("Removed", r.stdout)
+
     def test_clean_host_calls_no_systemctl(self):
         self.assertEqual(self.run_sync().returncode, 0)
         self.assertEqual(self.systemctl_calls(), [])
