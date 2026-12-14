@@ -24,7 +24,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [factory-metrics](factory-metrics.md) - Weekly factory metrics: zdarzenie metryki (FPY, fixes, owner asks, cost, Kaizen/Ralph commits), P-HOM-16 status update, ct103-metryki timer, label kaizen.
 * [handoff](handoff.md) - Starting the next session: handoff flags and exit codes, preamble, issue state, bounded context, prompt body.
 * [hygiene-review](hygiene-review.md) - Hygiene review: scripts/higiena scan (duplicates, orphan files, stale cards, glossary), Orca workflow higiena, one Linear issue, ct103-higiena timer.
-* [cezar](../infra/compute/cezar/card.md) - Compute unit CT 104 `cezar` on node lenovo (192.168.51.16) - container that is the security boundary for unattended CLI agents.
+* [cezar](../infra/compute/cezar/card.md) - Compute unit CT 104 `orca` on node lenovo (192.168.51.16) - container that is the security boundary for unattended CLI agents.
 * [claude](../infra/compute/claude/card.md) - Compute unit CT 103 `claude` on node lenovo (192.168.51.15) - container of the resident Claude Code agent and its timers.
 * [gh-runner](../infra/compute/gh-runner/card.md) - Compute unit CT 105 `gh-runner` on node lenovo (192.168.51.17) - locked-down container of the self-hosted CI runner, no inbound services.
 * [jev-gate](jev-gate.md) - Jev: command gate hook in Cezar and Orca runs (Claude and Codex) (hard rules, .claude/ reads, git disk reads) and Jev measurements (NO-GO decisions).
@@ -48,7 +48,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [pr-to-deploy](../platform/flows/pr-to-deploy/card.md) - Flow of a Pull Request from CI and local checks through merge-guard review, eval, merge and post-merge deploy with smoke verification and rollback.
 * [claude-code](../platform/services/claude-code/agent/card.md) - CT 103 `claude` (192.168.51.15): Claude Code Remote Control sessions, handoff, supervisor, usage timer; managed settings in deploy/claude-code.
 * [gh-runner](../platform/services/gh-runner/agent/card.md) - CT 105 `gh-runner` (192.168.51.17): self-hosted GitHub Actions runner for PR checks, locked down by nftables.
-* [orca](../platform/services/orca/agent/card.md) - CT 104 `cezar` (192.168.51.16): Cezar agent task panel behind Caddy basic auth; workflows homelab-pr, pr-review, host-op.
+* [orca](../platform/services/orca/agent/card.md) - CT 104 `orca` (192.168.51.16): Cezar agent task panel behind Caddy basic auth; workflows homelab-pr, pr-review, host-op.
 * [handoff](../platform/standards/handoff/card.md) - Platform standard for handoff - one unit per session, checkpoint first, then a fresh pinned-model session with a short English prompt, and the old session archives itself.
 * [model-routing](../platform/standards/model-routing/card.md) - Platform standard for model routing - the cheapest model that keeps quality, always pinned, Opus where judgment or root safety matters.
 * [token-economy](../platform/standards/token-economy/card.md) - Platform standard for token economy - short sessions, pinned models, effort medium, small context and cache-aware breaks, to keep the owner's subscription limits.
