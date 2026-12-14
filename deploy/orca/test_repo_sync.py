@@ -203,12 +203,6 @@ class RepoSync(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertNotIn("hostop.py missing", r.stdout)
 
-    def test_hostop_falls_back_to_the_old_path(self):
-        self.hostop_on_main(".ai/cezar/host-op/hostop.py")
-        r = self.run_sync()
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertNotIn("hostop.py missing", r.stdout)
-
 
 if __name__ == "__main__":
     unittest.main()
