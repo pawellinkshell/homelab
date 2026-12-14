@@ -406,6 +406,20 @@ class OdczytPoWlaczeniu(unittest.TestCase):
         self.assertEqual(nazwy, [self.ON[0]])
         czekaj.assert_not_called()
 
+    def test_read_is_delayed_when_ha_says_a_lamp_was_turned_on(self):
+        # A2 failed 14.12: Claude turned the light on by name only, HA's result names the lamp
+        call = ("intent__HassTurnOn", {"name": "Światło sypialnia"})
+        for entity, waits in (("light.swiatlo_sypialnia", 1), ("switch.gniazdko", 0)):
+            msgs = self.CMD + self.runda(call)
+            msgs[-1]["content"] = json.dumps({"data": {"data": {"success": [{"type": "entity", "id": entity}]}}},
+                                             separators=(",", ":"))
+            serwer.wydaj(serwer.klucz_rozmowy(msgs))
+            self.assertEqual(self.krok(msgs, self.READ)[1].call_count, waits, entity)
+
+    def test_read_batched_with_a_turn_on_by_name_is_left_for_the_next_round(self):
+        call = ("intent__HassTurnOn", {"name": "Światło sypialnia"})
+        self.assertEqual(self.krok(self.CMD, call, self.READ)[0], [call[0]])
+
 
 class WynikNarzedzia(unittest.TestCase):
     # HOM-500: a long GetLiveContext result reaches Claude whole, area aliases trimmed
