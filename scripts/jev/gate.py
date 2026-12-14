@@ -1598,8 +1598,7 @@ def comment_text(cmd):
         if not ok:
             plain = plain and "<<" not in line
             continue
-        body = lines[i:end]
-        if any(p.search(b) for p in jev._SECRET_PATTERNS for b in body):
+        if any(p.search("\n".join(lines[i:end])) for p in jev._SECRET_PATTERNS):  # a PEM key spans lines
             return cmd, "comment text looks like a key or token"
         out += [COMMENT_TEXT, lines[end]]
         i = end + 1
