@@ -68,16 +68,19 @@ def apply(definition, api):
         "POST", f"{BASE}/dashboards",
         {"name": definition["name"], "description": definition["description"]})["id"]
     placed = {}
-    for p in api("GET", f"{BASE}/dashboards/{did}").get("placements", []):
+    tiles = api("GET", f"{BASE}/dashboards/{did}")["definition"]["widgets"]
+    for p in tiles:
         if p.get("widgetId"):
             placed[api("GET", f"{BASE}/dashboard-widgets/{p['widgetId']}")["name"]] = p["widgetId"]
-    for i, w in enumerate(definition["widgets"]):
+    i = len(tiles)  # new tiles go after the existing ones
+    for w in definition["widgets"]:
         if w["name"] in placed:
             api("PATCH", f"{BASE}/dashboard-widgets/{placed[w['name']]}", widget_body(w))
             continue
         wid = api("POST", f"{BASE}/dashboard-widgets", widget_body(w))["id"]
         api("POST", f"{BASE}/dashboards/{did}/placements",
             {"type": "widget", "widgetId": wid, "x": i % 2 * 6, "y": i // 2 * 6, "width": 6, "height": 6})
+        i += 1
     for name in set(placed) - {w["name"] for w in definition["widgets"]}:
         print(f"langfuse-dashboard: kafel spoza definicji (zostaje): {name}", file=sys.stderr)
     return did

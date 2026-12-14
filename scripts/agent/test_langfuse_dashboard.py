@@ -28,14 +28,14 @@ class Fake:
         if parts == ["dashboards"]:
             if method == "GET":
                 return {"data": list(self.dashboards.values()), "meta": {"totalPages": 1}}
-            d = dict(body, id=f"d{len(self.dashboards)}", placements=[])
+            d = dict(body, id=f"d{len(self.dashboards)}", definition={"widgets": []})
             self.dashboards[d["id"]] = d
             return d
         if parts[0] == "dashboards" and len(parts) == 2:
             return self.dashboards[parts[1]]
         if parts[0] == "dashboards":
             p = dict(body, id=f"p{len(self.widgets)}")
-            self.dashboards[parts[1]]["placements"].append(p)
+            self.dashboards[parts[1]]["definition"]["widgets"].append(p)
             return p
         if method == "POST":
             w = dict(body, id=f"w{len(self.widgets)}")
@@ -56,8 +56,15 @@ class Dashboard(unittest.TestCase):
         n = len(self.definition["widgets"])
         self.assertEqual(len(api.dashboards), 1)
         self.assertEqual(len(api.widgets), n)
-        self.assertEqual(len(api.dashboards["d0"]["placements"]), n)
+        self.assertEqual(len(api.dashboards["d0"]["definition"]["widgets"]), n)
         self.assertEqual(sum(m == "POST" for m, _ in api.writes), 1 + 2 * n)
+
+    def test_widget_added_mid_definition_goes_after_existing_tiles(self):
+        api = Fake()
+        ld.apply(dict(self.definition, widgets=self.definition["widgets"][1:]), api)
+        ld.apply(self.definition, api)
+        cells = [(p["x"], p["y"]) for p in api.dashboards["d0"]["definition"]["widgets"]]
+        self.assertEqual(len(set(cells)), len(self.definition["widgets"]))
 
     def test_check_names_empty_widgets(self):
         names = [w["name"] for w in self.definition["widgets"]]
@@ -78,7 +85,7 @@ class Dashboard(unittest.TestCase):
 
     def test_cost_widgets_leave_out_the_duplicate_orca_environment(self):
         for w in self.definition["widgets"]:
-            if any(m["measure"] == "totalCost" for m in w["metrics"]):
+            if any(m["measure"] in ("totalCost", "costByType") for m in w["metrics"]):
                 self.assertIn({"column": "environment", "operator": "none of", "value": ["orca"],
                                "type": "stringOptions"}, w["filters"], w["name"])
 

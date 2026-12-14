@@ -57,7 +57,7 @@ Dotyczy przebiegów Cezara i Orca ([HOM-1005](https://linear.app/pawel-linkshell
 - Ponowne wysłanie nadpisuje ocenę (stały identyfikator i data pierwszego PR). Stan: `~/.local/state/homelab/langfuse-oceny.json`.
 - Podgląd bez wysyłania: `scripts/agent/langfuse-oceny --proba` w CT 103. Z API: `GET /api/public/v3/scores?name=rundy_recenzji`.
 
-**Dashboard „Agenci — homelab”** jest opisany w `scripts/agent/langfuse-dashboard.json`: koszt w czasie i wg modelu, narzędzia (liczba, w czasie, czas p95), werdykty przeglądów, oceny zadań i najdroższe ślady. Sumy kosztu pomijają środowisko `orca`, bo te same tokeny przychodzą też z `ct104`.
+**Dashboard „Agenci — homelab”** jest opisany w `scripts/agent/langfuse-dashboard.json`: koszt w czasie, wg modelu i wg typu tokenów, narzędzia (liczba, w czasie, czas p95), werdykty przeglądów, oceny zadań i najdroższe ślady. Sumy kosztu pomijają środowisko `orca`, bo te same tokeny przychodzą też z `ct104`.
 
 - Po zmianie definicji, w CT 103: `scripts/agent/langfuse-dashboard`. Aktualizuje widgety po nazwie, nie usuwa kafli dodanych ręcznie.
 - Kontrola, że żaden widget nie jest pusty przez ostatnie 30 dni: `scripts/agent/langfuse-dashboard --sprawdz`.
@@ -107,7 +107,7 @@ Krok agenta Orca to zwykła sesja Claude Code w CT 104. Jego koszt jest więc za
 
 ### Koszt wg typu tokenów
 
-Każda odpowiedź modelu ma koszt osobno dla `input`, `output`, `cache_read_input_tokens` i `cache_creation_input_tokens` (u doradcy z przedrostkiem `advisor_`) oraz `total`, liczony po cenniku `task-cost`. Kroki Orca zapisują tylko łączny koszt: wejście, wyjście i odczyt cache są liczone po cenniku, a reszta kwoty to zapis do cache. Widok kosztu wg typu na dashboardzie dodaje [HOM-1537](https://linear.app/pawel-linkshell-homelab/issue/HOM-1537).
+Każda odpowiedź modelu ma koszt osobno dla `input`, `output`, `cache_read_input_tokens` i `cache_creation_input_tokens` (u doradcy z przedrostkiem `advisor_`) oraz `total`, liczony po cenniku `task-cost`. Kroki Orca zapisują tylko łączny koszt: wejście, wyjście i odczyt cache są liczone po cenniku, a reszta kwoty to zapis do cache. Widget „Koszt wg typu tokenów” na dashboardzie „Agenci — homelab” pokazuje też słupek `total` (API Langfuse nie pozwala go odfiltrować). Starsze obserwacje mają tylko `total`, więc słupki typów nie sumują się do niego.
 
 Rozmiar kontekstu odpowiedzi czytaj z metadanych generacji `context_tokens` (ostatnia iteracja `message`), a nie z sumy `input + cache_read + cache_creation` z `usage_details`: w turze z doradcą ta suma jest około dwa razy za duża ([HOM-1536](https://linear.app/pawel-linkshell-homelab/issue/HOM-1536)). Pole mają tylko generacje z transkrypcji Claude wysłane po tej zmianie.
 

@@ -23,6 +23,15 @@
       "chartConfig": {"row_limit": 15}
     },
     {
+      "name": "Koszt wg typu tokenów (USD, total = cała suma)",
+      "view": "observations",
+      "dimensions": [{"field": "costType"}],
+      "metrics": [{"measure": "costByType", "agg": "sum"}],
+      "filters": [{"column": "environment", "operator": "none of", "value": ["orca"], "type": "stringOptions"}],
+      "chartType": "HORIZONTAL_BAR",
+      "chartConfig": {"row_limit": 15}
+    },
+    {
       "name": "Narzędzia: wywołania wg nazwy",
       "view": "observations",
       "dimensions": [{"field": "name"}],

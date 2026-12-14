@@ -21,8 +21,9 @@ as it is):
                         rollback. Drift proves only manifest.json and listed files without `build`:
                         an unlisted file waits for renowacja
                         or --wdrozone, as does a build input or Dockerfile unless drift shows
-                        every image rebuilt from a commit with the PR's merge (HOM-1400), except the never installed ones (HOM-1379,
-                        never_installed()): they do not hold the label
+                        every image rebuilt from a commit with the PR's merge (HOM-1400). The never
+                        installed files (HOM-1379, never_installed()) and content-free stack moves
+                        (HOM-1578) do not hold the label
 
 Usage:
     scripts/agent/pr-etykiety 481 482          # compute and set
@@ -188,7 +189,8 @@ def rebuilt(drift, name, services, contains):
 
 def drift_blind(files, root=REPO, proven=lambda name, services: False):
     """True when drift `ok` proves nothing: a file outside the manifest (or of a stack without one)
-    is copied by hand (unless pve-op compares it, COMPARED), and a failed image build leaves the new files installed
+    is copied by hand (unless pve-op compares it, COMPARED, or a content-free stack move left the
+    installed copy as it was, HOM-1578), and a failed image build leaves the new files installed
     (unless `proven` says every image was rebuilt). A stack whose
     directory is gone (an old engine's deploy folder) installs nothing."""
     for f, name, rel, entry, _listed, present in stack_files(files, root):
@@ -197,7 +199,10 @@ def drift_blind(files, root=REPO, proven=lambda name, services: False):
             if (services or is_dockerfile(rel)) and not proven(name, services):
                 return True
         elif present and rel != "manifest.json" and not (compared(f, name, rel) or never_installed(f, rel)):
-            return True
+            # same path inside the stack and no edit: a new name or an edited link may need a copy
+            if not (am.stack_move(f) and f.get("changes") == 0
+                    and f["previous_filename"] == "deploy/%s/%s" % (name, rel)):
+                return True
     return False
 
 
