@@ -629,6 +629,13 @@ class Truncation(unittest.TestCase):
             with self.subTest(cmd=cmd):
                 self.assertEqual(g.decide(cmd, use_jev=False)["layer"], "rule")
 
+    def test_a_quoted_redirect_target_does_not_hide_the_command(self):
+        # only the word after a shell's `-c` is a script; elsewhere `2>'a b'` stays a redirect (review B, #1327)
+        for cmd in ("docker 2>'a b' rm x", "docker compose 2>'a b' down -v", "docker -c 2>/dev/null default rm x",
+                    "sh -c 2>/dev/null reboot"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(g.decide(cmd, use_jev=False)["layer"], "rule")
+
     def test_a3_reason_has_no_command_text(self):
         for cmd in ("> /opt/secretname", ": > relative-secretname", "truncate -s0 /srv/secretname"):
             with self.subTest(cmd=cmd):
