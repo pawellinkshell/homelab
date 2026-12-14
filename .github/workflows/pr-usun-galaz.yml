@@ -5,7 +5,9 @@ name: Usuń gałąź po zamknięciu PR
 # `pull_request_target`: plik zawsze z main, działa też przy konflikcie z main.
 # Nie pobiera i nie uruchamia kodu z PR.
 on:
-  pull_request_target:
+  # `pull_request`: `pull_request_target` z runnerem self-hosted w publicznym repo kończy się startup_failure (HOM-1568).
+  pull_request:
+
     types: [closed]
 
 permissions:
