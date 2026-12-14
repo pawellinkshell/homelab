@@ -1,4 +1,4 @@
-# cezar events (HOM-516): what the host emits and consumes, with today's carrier.
+# orca events (HOM-516): what the host emits and consumes, with today's carrier.
 service: orca
 emits: []
 consumes:

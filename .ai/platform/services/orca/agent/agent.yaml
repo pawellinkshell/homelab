@@ -1,4 +1,4 @@
-# CT 104 `orca` (Cezar task panel) host agent (HOM-516). Class A (HOM-584): the agent merges it; its `mcp:` list narrows the session's MCP servers.
+# CT 104 `orca` host agent (HOM-516). Class A (HOM-584): the agent merges it; its `mcp:` list narrows the session's MCP servers.
 # Context injection: scripts/agent/kontekst via .ai/orca/obszary.yaml.
 service: orca
 kind: host
@@ -19,9 +19,9 @@ tools:
   host:
     - ssh pve-op deploy-diff orca
     - ssh pve-op deploy orca
-    - ssh pve-op status 104 cezar.service
+    - ssh pve-op status 104 caddy.service
     - ssh pve-op run-unit 104 homelab-repo-sync.service
 write_paths: [deploy/orca/**, .ai/okf/cezar.md, .ai/platform/services/orca/agent/card.md, .ai/platform/services/orca/agent/generated.md]
 never:
-  - change Caddy basic auth or Cezar logins (owner)
+  - change Caddy basic auth or registry logins (owner)
   - deploy deploy/orca before an owner merge

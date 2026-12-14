@@ -1,7 +1,7 @@
 ---
 type: Guide
-description: Format of the homelab OKF knowledge cards (OKF v0.3), the Cezar service folders and the local modular-monolith extensions.
-generated: {by: claude-code/homelab, at: 2026-12-14T10:40:00Z}
+description: Format of the homelab OKF knowledge cards (OKF v0.3) and the local modular-monolith extensions.
+generated: {by: claude-code/homelab, at: 2026-12-14T20:56:25Z}
 ---
 # OKF cards: format (HOM-179, HOM-185, HOM-450, HOM-451, HOM-455)
 
@@ -73,7 +73,7 @@ A card whose content moved keeps a pointer file: frontmatter `type`, `descriptio
 
 ## Service folders (HOM-380)
 
-Each service has one agent folder (name = the module or `deploy/<service>/`, English): a module agent reads `.ai/modules/<m>/` (`card.md`, `generated.md`, `agent/`), a platform or host agent reads these five files in `.ai/platform/services/<s>/agent/` (HOM-1137: tier card `card.md` without `service`/`domain`, `generated.md` written by `service_facts.py`). A domain agent reads it instead of the whole repo. The old Cezar service folders were removed in HOM-1457. Cross-cutting cards (agent-workflow, host-access, network-ip, backup, secrets, token-economy) stay in `.ai/okf/`.
+Each service has one agent folder (name = the module or `deploy/<service>/`, English): a module agent reads `.ai/modules/<m>/` (`card.md`, `generated.md`, `agent/`), a platform or host agent reads these five files in `.ai/platform/services/<s>/agent/` (HOM-1137: tier card `card.md` without `service`/`domain`, `generated.md` written by `service_facts.py`). A domain agent reads it instead of the whole repo. Cross-cutting cards (agent-workflow, host-access, network-ip, backup, secrets, token-economy) stay in `.ai/okf/`.
 
 | File | Written by | Content |
 |---|---|---|

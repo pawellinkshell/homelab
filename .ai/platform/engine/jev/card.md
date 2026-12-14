@@ -4,7 +4,7 @@ description: Engine part jev - the command gate hook of every unattended Claude 
 domain: agent-factory
 code_refs: []
 docs: [docs/jev.md]
-generated: {by: claude-code/homelab, at: 2026-12-13T22:27:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-14T20:56:25Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: jev
@@ -12,7 +12,7 @@ stale_after: "2027-03-04"
 Part of [engine](../card.md). Runs in [cezar](okf:infra/compute/cezar) (CT 104). Rules, layers and measurements stay in card [jev-gate](../../../okf/jev-gate.md); gate tests in card [agent-eval](../../../okf/agent-eval.md). Sources in brackets.
 
 ## Facts
-- Jev is a `PreToolUse` hook from the managed settings, so it covers every Claude Code process of `dev` in CT 104: Cezar runs, Orca run steps and Orca bots. [card jev-gate]
+- Jev is a `PreToolUse` hook from the managed settings, so it covers every Claude Code process of `dev` in CT 104: Orca run steps and Orca bots. [card jev-gate]
 - Codex steps get the same gate through the managed Codex policy that `homelab-repo-sync` installs. [cards jev-gate, [cezar](../../../okf/cezar.md)]
 - Layers: hard rules (e.g. the vault, comment bodies read from files), write targets, bot layer, allowlist; what passes none of them goes to the Jev judge. [card jev-gate]
 - Lane 2 rules live in `scripts/jev/pve_gate.py`, which [claude-gate](../claude-gate/card.md) imports on `pve`. [card jev-gate; `deploy/claude-gate/claude-gate.py`]

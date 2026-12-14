@@ -1,6 +1,6 @@
 # Wiring of domain foundations (HOM-1351, T8 of HOM-867, D3): which side produces and consumes which event.
 # Same layout as .ai/domains/home/wiring.yaml. Child modules (`producer`/`consumers`): pocket-id, metryki, langfuse, wud-krytyczne, tailnet, homepage.
-# Every other side is a platform service or a Cezar service folder (`producer_service`/`consumer_services`);
+# Every other side is a platform service or a service folder (`producer_service`/`consumer_services`);
 # a side outside the homelab (the owner) is `producer_external`/`consumer_external`.
 # `flow_candidates` lists flows that cross into another domain, recorded here and not wired.
 # Copied from the events.yaml of .ai/platform/services/{metryki,pocket-id,homepage}/agent/ (moved to the modules).
