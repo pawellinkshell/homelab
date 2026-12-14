@@ -12,7 +12,7 @@ import json
 import re
 import sys
 
-CT104 = re.compile(r"ct104|cezar\.home|cezar\.tail5ef6d5|192\.168\.51\.16(?!\d)", re.I)
+CT104 = re.compile(r"ct104|orca\.home|orca\.tail5ef6d5|192\.168\.51\.16(?!\d)", re.I)
 CODEX = re.compile(r"(^|[^\w.])\.codex(/|\b)")  # same pattern as scripts/jev/gate.py
 MSG = ("Polecenie do CT 104 wspomina `.codex`: tam jest login Codexa właściciela. Sesje z laptopa "
        "go nie czytają (decyzja właściciela HOM-1046, hook HOM-1125).")

@@ -52,7 +52,7 @@ Powrót zależy od czasu, jaki minął od wdrożenia:
    `8ead9e2c` to ostatni commit `main` przed HOM-1275. Potem `HOMELAB_SILNIK=cezar` jak w punkcie 1.
 3. **Po HOM-1276:** cofnięcie PR-ów HOM-1276, HOM-1275 i [HOM-1571](https://linear.app/pawel-linkshell-homelab/issue/HOM-1571) (pliki workflow i `config.json` Cezara) przez nowy PR, potem `ssh pve-op self-update`, `ssh pve-op deploy cezar` i krok `enable --now` z punktu 1.
 
-Sprawdzenie: `ssh pve-op status 104 cezar.service` pokazuje `active (running)`, a `curl -u … http://cezar.home/api/v1/runs` zwraca listę przebiegów.
+Sprawdzenie: `ssh pve-op status 104 cezar.service` pokazuje `active (running)`, a `curl -u … http://orca.home/api/v1/runs` zwraca listę przebiegów.
 
 ## Instalacja (wykonane 2026-11-07)
 
@@ -228,7 +228,7 @@ Skrypt przed restartem sprawdza konfigurację (`caddy validate`). Gdy coś się 
 
 Następca API Cezara dla skryptów w CT 103 (`pr-review`, `higiena`, dziennik zdarzeń, koszty, Langfuse). Zapora pozwala CT 103 łączyć się z CT 104 tylko na porcie 80, więc rejestr stoi za tym samym Caddy i tym samym loginem `claude-ct103`.
 
-- `http://cezar.home/orca/api/v1/runs` → Caddy obcina `/orca` → `orca-rejestr.service` na `127.0.0.1:4322`. Login agenta ma dostęp do `/api/v1/*` i `/orca/api/v1/*`.
+- `http://orca.home/orca/api/v1/runs` → Caddy obcina `/orca` → `orca-rejestr.service` na `127.0.0.1:4322`. Login agenta ma dostęp do `/api/v1/*` i `/orca/api/v1/*`.
 - Trasy: `GET /runs` (wszystkie przebiegi, najnowsze pierwsze), `GET /runs/<id>`, `POST /runs` (tylko workflow `pr-review`, `pr-review-b`, `higiena`, `agent-eval-rfc` i `promocja-uwag`; przed startem repo serwera `~dev/orca/homelab` jest przewijane do `origin/main`), `POST /runs/<id>/archive` (tylko zakończone), `GET /runs/<id>/files/<nazwa>` (HOM-807: pełny raport recenzji zachowany przez silnik w `<id>.files/`, tylko `orca-review.md` i `orca-review-b.md`, zwykły plik do 2 MB → `{name, text}`; inaczej 404 albo 413; czyta go `pr-review --result`).
 - Dane: `~dev/.local/state/homelab/orca-runs/` — jeden rejestr dla wszystkich silników w CT 104. Kopia zapasowa: nocny `vzdump` całego CT 104.
 - Klient: `scripts/orca/rejestr.py` (w CT 104 czyta katalog, w CT 103 HTTP; login i adres z `~/.config/homelab/cezar-api`, `/api/v1` → `/orca/api/v1`). Nowego sekretu nie ma.
@@ -337,7 +337,7 @@ Przebiegi Orca nie mają limitu Cezara `resources.memoryLimitMb` (1536 MiB, pauz
 
 ## Dostęp do panelu
 
-**http://cezar.home** (kafelek Agenci → Cezar na Homepage) — w domu przez LAN, poza domem przez trasę subnetu Tailscale. Login i hasło sprawdza Caddy. Zapasowo: https://cezar.tail5ef6d5.ts.net (Tailscale Serve → ten sam Caddy).
+**http://orca.home/orca/** (rejestr Orca; od HOM-1275 bez trasy do panelu Cezara, reszta 404) — w domu przez LAN, poza domem przez trasę subnetu Tailscale. Login i hasło sprawdza Caddy. Zapasowo: https://orca.tail5ef6d5.ts.net (Tailscale Serve → ten sam Caddy).
 
 Ustawienie lub zmiana hasła, na `pve`: `pct enter 104`, potem `/usr/local/sbin/orca-set-password` (pełna ścieżka — sesja `pct enter` nie ma `/usr/local/sbin` w PATH).
 
@@ -348,14 +348,14 @@ curl -fsSL https://pkgs.tailscale.com/stable/debian/trixie.noarmor.gpg -o /usr/s
 curl -fsSL https://pkgs.tailscale.com/stable/debian/trixie.tailscale-keyring.list -o /etc/apt/sources.list.d/tailscale.list
 apt-get update && apt-get install -y tailscale
 sed -i 's/^FLAGS=.*/FLAGS="--tun=userspace-networking"/' /etc/default/tailscaled && systemctl restart tailscaled
-tailscale up --hostname=cezar          # link logowania otwiera właściciel
+tailscale up --hostname=orca           # link logowania otwiera właściciel
 tailscale serve --bg --https=443 http://127.0.0.1:80   # przez Caddy z hasłem (HOM-60)
 tailscale serve status                 # musi być "(tailnet only)"
 ```
 
 Tryb userspace nie wymaga `/dev/net/tun` w kontenerze. Wygasanie klucza węzła wyłącza właściciel w panelu Tailscale.
 
-Zapasowo, bez Tailscale: `ssh -L 4321:127.0.0.1:4321 dev@cezar.home`, potem http://localhost:4321 (klucz właściciela w `~dev/.ssh/authorized_keys`).
+Zapasowo, bez Tailscale: `ssh -L 4322:127.0.0.1:4322 dev@orca.home`, potem http://localhost:4322/api/v1/runs (rejestr Orca bez Caddy) (klucz właściciela w `~dev/.ssh/authorized_keys`).
 
 ## Bezpieczeństwo
 

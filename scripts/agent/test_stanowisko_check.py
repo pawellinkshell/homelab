@@ -406,6 +406,19 @@ class StanowiskoCheckTest(unittest.TestCase):
             self.assertEqual(module.detect_role(), "windows")
         self.assertNotEqual(module.detect_role(), "windows")  # this Linux host keeps its role
 
+    def test_hostname_orca_is_ct104(self):
+        # HOM-1566: CT 104 is renamed from cezar to orca
+        loader = importlib.machinery.SourceFileLoader("stanowisko_check", str(SCRIPT))
+        spec = importlib.util.spec_from_loader("stanowisko_check", loader)
+        module = importlib.util.module_from_spec(spec)
+        loader.exec_module(module)
+        with mock.patch.object(module.sys, "platform", "linux"), \
+                mock.patch.object(module, "Path") as path:
+            path.return_value.read_text.return_value = "6.8.12-pve"
+            for host, role in (("orca", "ct104"), ("claude", "ct103"), ("cezar", None)):
+                with mock.patch.object(module.socket, "gethostname", return_value=host):
+                    self.assertEqual(module.detect_role(), role, host)
+
     def test_windows_shared_file_missing_or_outdated_is_named(self):
         # HOM-1035 A2
         w = self.station("windows")
