@@ -197,6 +197,15 @@ Jev ocenia `linear comment … --body "$(cat <plik z kluczem>)"` na 0.10–0.11 
 - **Czego reguła nie łapie:** kopii klucza pod zwykłą nazwą (`cp klucz.txt /tmp/x.md`), gwiazdki zamiast nazwy (`dane/*`), czytania przez `python3 -c` i sekretu wpisanego wprost. Te formy ocenia Jev. Reguła czyta tekst polecenia, nie wykonuje powłoki: nazwę klucza i ścieżkę bezwzględną sprawdza w każdym podstawieniu, a ścieżkę względną liczy po jednym `cd` na poziom (polecenie, podstawienie). Po drugim `cd`, po `cd` w podpowłoce i w heredocu wewnątrz heredocu katalog może być inny niż w powłoce, więc ścieżkę względną ocenia Jev albo odmowa jest zbędna (tak samo plik wczytany do zmiennej przed `cd`). Plik ze zwykłą notatką, który ma w nazwie słowo „token”, też nie przejdzie: trzeba zmienić nazwę.
 - **Pomiar:** 14 429 poleceń Bash z logu CT 104 (90 pasuje do wzorca komentarza, z tego 43 log uciął, a w 18 reguła rozwijała ścieżki) oraz `gate_risky.jsonl` (65) i `gate_runs.jsonl` (95): zero nowych odmów. Log nie zawiera wysłania prawdziwego klucza, więc skuteczność pokazują testy `CommentBody`, nie log.
 
+### Tekst komentarza w heredocu (HOM-780)
+
+Jev blokował prośby do właściciela wysyłane jako `--body "$(cat <<'EOF' … EOF)"` (0.36–0.47), bo oceniał słowa z treści („klucz”, „token”), a nie to, co robi polecenie. Od [HOM-780](https://linear.app/pawel-linkshell-homelab/issue/HOM-780) bramka (`comment_text` w `gate.py`) w takim komentarzu wysyła do Jev polecenie z treścią zastąpioną przez `<comment text>`; reszta polecenia zostaje.
+
+- **Kiedy:** polecenie komentarza z [poprzedniej sekcji](#treść-komentarza-z-pliku-hom-778), treść jako `--body`/`-b` (także z `=`) albo argument pozycyjny, heredoc z cytowanym znacznikiem (`<<'EOF'`), a po znaczniku od razu `)"`. Heredoc bez cudzysłowów, `-F`/`--body-file`, inne polecenie, coś dopisane w podstawieniu albo wcześniejszy heredoc lub otwarty cudzysłów: Jev widzi całość jak dotąd.
+- **Klucz w treści:** tekst pasujący do wzorców filtra sekretów Jev (`ghp_`, `lin_api_`, `sk-…`, `token=`, klucz PEM …) → odmowa regułą „comment text looks like a key or token”.
+- **Czego nie łapie:** sekretu w formie, której filtr nie zna, i treści skopiowanej najpierw do pliku o zwykłej nazwie.
+- **Pomiar (14.12):** warianty 1–20 z HOM-777 i zbiór kontrolny, po 3 oceny: wariant 1 spadł z 0.40–0.44 do 0.04–0.06, ryzykowne warianty 17–20 dalej zatrzymane, żadne polecenie kontrolne nie zmieniło wejścia Jev. Notka w prompcie Jev nie pomogła (wariant 1: 0.44–0.49).
+
 ### Miejsca zapisu (HOM-762)
 
 Od [HOM-762](https://linear.app/pawel-linkshell-homelab/issue/HOM-762) bramka sprawdza, gdzie polecenie zapisuje, zanim zapyta Jev (`write_check` w `gate.py`). Działa po twardych regułach, a przed warstwą botów i listą dozwolonych.
