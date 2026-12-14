@@ -89,6 +89,7 @@ class Pass(unittest.TestCase):
                 mock.patch.object(r, "clock", side_effect=clock or (lambda: now)), \
                 mock.patch.object(r, "wdroz", side_effect=fake_wdroz), \
                 mock.patch.object(r, "grafana_bez_zmian", return_value=grafana), \
+                mock.patch.object(r, "zamknij_prosby", create=True) as self.closed, \
                 mock.patch.object(r, "linear_issue", return_value=("HOM-900", "https://l/HOM-900")) as li, \
                 mock.patch.object(r, "linear_open", return_value=linear_open), \
                 mock.patch.object(r, "drift_states", side_effect=fake_drift), \
@@ -106,6 +107,7 @@ class Pass(unittest.TestCase):
     def test_first_pass_only_records_head(self):
         rc, calls, fake, st = self.go([commit("h", "x")], {})
         self.assertEqual((calls, st["ostatni"]), ([], "h"))
+        self.closed.assert_called_once_with(False)  # HOM-1613 A3: every pass outside the window
 
     def test_renovate_merge_deploys_once_per_stack_and_comments(self):
         self.state()
@@ -478,6 +480,18 @@ class Pass(unittest.TestCase):
                 self.assertEqual(r.grafana_bez_zmian(), want, (content, ssh))
         with mock.patch.object(r, "gh", side_effect=r.Fail("GitHub down")), redirect_stderr(io.StringIO()):
             self.assertFalse(r.grafana_bez_zmian())
+
+    def test_zdrowie_grafana_ask_has_backup_and_restore(self):
+        """HOM-1613 A2: a Grafana update asks the owner, with the grafana-dane backup and restore."""
+        self.state()
+        hist = [commit("c1", "Aktualizacje: grafana (#61)"), commit("old", "")]
+        rc, calls, fake, st = self.go(hist, self.ZDROWIE, grafana=False)
+        self.assertEqual(calls, [])
+        ask = self.linear.call_args.args[2]
+        self.assertIn("czeka-na-właściciela", self.linear.call_args.kwargs["labels"])
+        for part in ("docker compose stop grafana", "tar -czpf grafana-dane.pre-c1.tar.gz grafana-dane",
+                     "tar -xzpf grafana-dane.pre-c1.tar.gz", "ssh pve-op app-rollback zdrowie"):
+            self.assertIn(part, ask)
 
     # --- HOM-582: every merge, not only Renovate's ------------------------------------------
     def labels(self, fake):
@@ -1039,6 +1053,46 @@ class LinearKey(unittest.TestCase):
     def test_stack_key_uses_newest_commit(self):
         self.assertEqual(r.stack_key("renowacja", "jellyfin", {"commits": ["a" * 40, "b" * 40]}),
                          "renowacja:jellyfin:" + "b" * 12)
+
+
+class OpenAsks(unittest.TestCase):
+    """HOM-1613 A3: an open `renowacja-reczne` ask whose stack matches main loses the owner label."""
+
+    NODE = {"id": "i1", "identifier": "HOM-1", "description": "x `agent-key: renowacja-reczne:zdrowie:abc123`",
+            "labels": {"nodes": [{"id": "L", "name": "czeka-na-właściciela"}, {"id": "M", "name": "Bug"}]}}
+
+    def run_pass(self, state="ok", nodes=None, commented=False, dry=False, drift=None):
+        writes = []
+
+        def linear(query, variables=None):
+            if query.lstrip().startswith("mutation"):
+                writes.append(variables)
+                return {"issueUpdate": {"success": True}, "commentCreate": {"success": True}}
+            return {"issues": {"nodes": [self.NODE] if nodes is None else nodes}}
+        with mock.patch.object(r, "linear", side_effect=linear), \
+                mock.patch.object(r, "linear_has_comment", return_value=commented), \
+                mock.patch.object(r, "drift_states", side_effect=drift, return_value={"zdrowie": state}) as d, \
+                redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            r.zamknij_prosby(dry)
+        return writes, d
+
+    def test_matching_stack_gets_a_note_and_loses_the_label(self):
+        writes, _ = self.run_pass()
+        self.assertEqual(len(writes), 2)
+        self.assertIn("zgodny z `main`", writes[0]["i"]["body"])
+        self.assertEqual((writes[1]["id"], writes[1]["i"]), ("i1", {"removedLabelIds": ["L"]}))
+
+    def test_note_is_not_repeated(self):
+        writes, _ = self.run_pass(commented=True)
+        self.assertEqual([w["i"] for w in writes], [{"removedLabelIds": ["L"]}])
+
+    def test_differs_dry_run_or_drift_down_write_nothing(self):
+        for kw in ({"state": "differs"}, {"dry": True}, {"drift": r.Fail("pve-op busy")}):
+            self.assertEqual(self.run_pass(**kw)[0], [], kw)
+
+    def test_no_open_ask_no_drift_call(self):
+        writes, drift = self.run_pass(nodes=[])
+        self.assertEqual((writes, drift.call_count), ([], 0))
 
 
 if __name__ == "__main__":
