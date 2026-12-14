@@ -12,7 +12,7 @@
 | CT 101 — Docker / Immich | [Otwórz CT 101](https://pve.home:8006/#v1:0:=lxc%2F101) |
 | CT 102 — AdGuard | [Otwórz CT 102](https://pve.home:8006/#v1:0:=lxc%2F102) |
 | CT 103 — Claude (agent) | [Otwórz CT 103](https://pve.home:8006/#v1:0:=lxc%2F103) |
-| CT 104 — Cezar (agenci) | [Otwórz CT 104](https://pve.home:8006/#v1:0:=lxc%2F104) |
+| CT 104 — Orca (agenci) | [Otwórz CT 104](https://pve.home:8006/#v1:0:=lxc%2F104) |
 | CT 107 — lab (HTTPS, własne CA) | [Otwórz CT 107](https://pve.home:8006/#v1:0:=lxc%2F107) |
 | PBS na ASUS-ie | [Panel PBS](https://192.168.51.14:8007) |
 | Immich | [http://192.168.51.12:2283](http://192.168.51.12:2283) |
@@ -34,7 +34,7 @@
 | CT 101 | Docker; Immich i aplikacje (Vaultwarden i Pocket ID od HOM-370 w CT 109) |
 | CT 102 | AdGuard; objęty `vzdump` |
 | CT 103 | Agent Claude Code, `192.168.51.15`; objęty `vzdump` (`all=1`) |
-| CT 104 | Cezar + agenci CLI, `192.168.51.16`; objęty `vzdump` (`all=1`) |
+| CT 104 | Orca + agenci CLI, `192.168.51.16`; objęty `vzdump` (`all=1`) |
 | CT 107 | `lab`: Caddy z własnym CA, `192.168.51.24`, `https://lab.home`; objęty `vzdump` (`all=1`) |
 
 `vmbr0` używa fizycznego interfejsu USB Ethernet `enx6c1ff7d340ad` (MAC `6c:1f:f7:d3:40:ad`); `nic0` nie istnieje jako urządzenie i nie jest portem bridge. Ostatnia kontrola po restarcie: link 2,5 Gb/s full duplex, driver `r8152`, link wykryty, RX/TX errors `0`; log poprzedniego rozruchu nie zawierał pasujących wpisów o zaniku linku lub resecie tego adaptera.
@@ -59,7 +59,7 @@ Lenovo L480 — PVE pve
 │   └── Vaultwarden (Tailscale)
 ├── CT 102: AdGuard
 ├── CT 103: Claude Code (agent)
-└── CT 104: Cezar (agenci CLI)
+└── CT 104: Orca (agenci CLI)
         │
         ├── vzdump VM/CT ───────────────────────┐
         │                                        v

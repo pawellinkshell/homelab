@@ -6,7 +6,7 @@ Pełne tabele (kto, jakim modelem, gdzie to ustawić) są tylko w skillu [`.clau
 
 ## Skąd idą tokeny
 
-Pomiar z 2026-11-06…08, CT 103 (wszystko na Opus): ponowne czytanie kontekstu ok. 61% kosztu, zapis do cache ok. 25%, odpowiedzi ok. 14%. Jedna długa sesja dała 42% całego czytania kontekstu. Cezar: 44 przebiegi, $19.62, najwięcej `pr-review` ($7.79).
+Pomiar z 2026-11-06…08, CT 103 (wszystko na Opus): ponowne czytanie kontekstu ok. 61% kosztu, zapis do cache ok. 25%, odpowiedzi ok. 14%. Jedna długa sesja dała 42% całego czytania kontekstu. Przebiegi w CT 104: 44, $19.62, najwięcej `pr-review` ($7.79).
 
 Dlatego najwięcej daje krótka sesja, a dopiero potem tańszy model.
 
@@ -23,7 +23,7 @@ Dlatego najwięcej daje krótka sesja, a dopiero potem tańszy model.
 ## Gdzie nie oszczędzamy
 
 - Recenzja zmian w `deploy/`, `.ai/`, `scripts/agent/`, `scripts/checks/`, `CLAUDE.md` i plan operacji root zostają na Opus. Recenzja z [HOM-82](https://linear.app/pawel-linkshell-homelab/issue/HOM-82) znalazła na Opus realną lukę bezpieczeństwa.
-- Nie pomijamy recenzji Cezara ani sprawdzeń CI.
+- Nie pomijamy recenzji Orca ani sprawdzeń CI.
 
 ## Zasady dla agentów
 

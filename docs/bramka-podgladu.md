@@ -1,6 +1,6 @@
 # Bramka podglądu dla agentów
 
-Agenci AI (sesje Claude w CT 103, Cezar w CT 104) oglądają usługi homelabu **tylko do odczytu**. Bramka to osobny Caddy w CT 108 `bramka` (`192.168.51.25`, [HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309)), który sam trzyma dane logowania i przepuszcza wyłącznie odczyt. Narzędzia agenta nie dostają żadnego hasła ani klucza aplikacji. Wyjątek opisuje sekcja [Ograniczenia](#ograniczenia). Projekt: [Jedno logowanie i podgląd dla agentów](logowanie.md#bramka-podglądu-dla-agentów), zadanie [HOM-233](https://linear.app/pawel-linkshell-homelab/issue/HOM-233).
+Agenci AI (sesje Claude w CT 103, Orca w CT 104) oglądają usługi homelabu **tylko do odczytu**. Bramka to osobny Caddy w CT 108 `bramka` (`192.168.51.25`, [HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309)), który sam trzyma dane logowania i przepuszcza wyłącznie odczyt. Narzędzia agenta nie dostają żadnego hasła ani klucza aplikacji. Wyjątek opisuje sekcja [Ograniczenia](#ograniczenia). Projekt: [Jedno logowanie i podgląd dla agentów](logowanie.md#bramka-podglądu-dla-agentów), zadanie [HOM-233](https://linear.app/pawel-linkshell-homelab/issue/HOM-233).
 
 ## Adresy
 
@@ -54,7 +54,7 @@ Właściciel (na `pve`): `pct exec 108 -- grep -c '"status":403' /var/log/bramka
 
 Właściciel nie chce klikać w HA, więc agent sam zmienia część konfiguracji ([HOM-354](https://linear.app/pawel-linkshell-homelab/issue/HOM-354)). To jedyny port bramki, który zapisuje.
 
-- **Kto**: tylko sesje Claude'a w CT 103 (`192.168.51.15`), z tokenem agenta. CT 104 (Cezar) i przeglądarka agentów dostają odmowę (przeglądarka sięga tylko portów `8200`–`8204` i `8207`–`8218`).
+- **Kto**: tylko sesje Claude'a w CT 103 (`192.168.51.15`), z tokenem agenta. CT 104 (Orca) i przeglądarka agentów dostają odmowę (przeglądarka sięga tylko portów `8200`–`8204` i `8207`–`8218`).
 - **Jak**: `POST http://192.168.51.25:8206/ha` z jednym poleceniem [WebSocket HA](https://developers.home-assistant.io/docs/api/websocket) w JSON, np. `{"type": "config/area_registry/update", "area_id": "living_room", "aliases": ["salon"]}`. Kontener `ha-admin` w CT 108 sprawdza polecenie i wysyła je do HA z tokenem administratora `HA_ADMIN_TOKEN`, którego agent nigdy nie widzi.
 - **Webhook powiadomień o PR-ach** ([HOM-1240](https://linear.app/pawel-linkshell-homelab/issue/HOM-1240)): `POST http://192.168.51.25:8206/api/webhook/<id>` idzie do HA bez danych logowania, ale tylko dla identyfikatora zapisanego w CT 108 (`HA_WEBHOOK_PR` w `/etc/bramka/bramka.env`; puste = żaden). Inny identyfikator, inna metoda lub inna ścieżka `/api/…` → `403` „Bramka podglądu: …”. Korzysta z tego `pr-powiadomienia` w CT 103, bo zapora agentów nie wpuszcza CT 103 do HA.
 - **Dozwolone** (wszystko inne, także dodatkowe pola, → `403` „Bramka podglądu: …”):
@@ -130,9 +130,9 @@ claude mcp add-json -s user przegladarka '{"type":"http","url":"http://192.168.5
 claude mcp get przegladarka
 ```
 
-W CT 104 (Cezar) serwer `przegladarka` rejestruje sam `homelab-mcp-przegladarka` (wołany przez `homelab-repo-sync` co 5 min), o ile istnieje `~dev/.config/homelab/bramka-token`.
+W CT 104 (Orca) serwer `przegladarka` rejestruje sam `homelab-mcp-przegladarka` (wołany przez `homelab-repo-sync` co 5 min), o ile istnieje `~dev/.config/homelab/bramka-token`.
 
-Bez MCP (skrypt, Cezar): `python3 scripts/smoke/e2e.py --pokaz http://192.168.51.25:8202/` wypisuje drzewo dostępności strony.
+Bez MCP (skrypt, przebieg Orca): `python3 scripts/smoke/e2e.py --pokaz http://192.168.51.25:8202/` wypisuje drzewo dostępności strony.
 
 Testy: `python3 scripts/smoke/e2e.py` — dla każdej usługi „strona się otwiera i pokazuje oczekiwany element” (Immich, Paperless, PVE, HA, stan bramki; usługa bez danych logowania w bramce = ⏭️) oraz trzy próby wyjścia poza bramkę (internet, inny port LAN, HTTPS), które muszą skończyć się odmową. Te testy wchodzą też do `smoke.py` (stos `przegladarka`), czyli do kafelka „Testy działania”. Znany, zaparkowany błąd można wpisać w `scripts/smoke/smoke.json` pod `oczekiwane` (stos → test → powód); pokazuje się wtedy jako ⏭️. Dziś lista jest pusta. Strony budowane w przeglądarce (Immich) mają pusty snapshot zaraz po otwarciu, więc `e2e.py` robi kolejne snapshoty do 10 s, aż strona coś pokaże ([HOM-310](https://linear.app/pawel-linkshell-homelab/issue/HOM-310)).
 
@@ -141,9 +141,9 @@ Od [HOM-561](https://linear.app/pawel-linkshell-homelab/issue/HOM-561) strona pr
 ## Ograniczenia
 
 - **Dane logowania bramki są poza agentem** ([HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309), wariant A): bramka działa w osobnym CT 108 bez konta agenta i bez `ssh`, a plik `/etc/bramka/bramka.env` (root, `0600`) czyta tylko root. Do 15.11.2026 bramka stała w CT 101, gdzie agent z `ssh docker` mógł odczytać jej `.env`; klucze z tamtego okresu (Immich `*.read`, Paperless `view_*`, PVE `PVEAuditor`) i tak nie pozwalały na zapis, a ich wymiana jest opcjonalna. Token HA (użytkownik `bramka` bez administratora) bramka dostała 05.12.2026, gdy zapora agentów już działała ([HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247)).
-- **Zapora agentów działa od 05.12.2026** ([HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247)): CT 103 i CT 104 sięgają w LAN tylko bramki i wyjątków z [`deploy/zapora-agentow`](https://github.com/pawellinkshell/homelab/blob/main/deploy/zapora-agentow/README.md), a porty usług wprost (np. Immich `:2283`) dostają odmowę. Narzędzia agentów czytają przez bramkę (testy smoke, `paragony.py`, `pve-diag` Cezara). Wyjątki poza bramką: DNS, Paperless MCP `:8130`, `ssh docker` i Firefly `:8100` z CT 103, `ssh pve-op`, ssh do CT 109 (`ssh krytyczne` z CT 103, `sejf-tunel` z CT 104).
+- **Zapora agentów działa od 05.12.2026** ([HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247)): CT 103 i CT 104 sięgają w LAN tylko bramki i wyjątków z [`deploy/zapora-agentow`](https://github.com/pawellinkshell/homelab/blob/main/deploy/zapora-agentow/README.md), a porty usług wprost (np. Immich `:2283`) dostają odmowę. Narzędzia agentów czytają przez bramkę (testy smoke, `paragony.py`, `pve-diag` w CT 104). Wyjątki poza bramką: DNS, Paperless MCP `:8130`, `ssh docker` i Firefly `:8100` z CT 103, `ssh pve-op`, ssh do CT 109 (`ssh krytyczne` z CT 103, `sejf-tunel` z CT 104).
 - **`ssh docker` z CT 103 zostaje** (decyzja właściciela 05.12.2026): daje pełny dostęp do CT 101, czyli do danych aplikacji, ale nie do danych logowania bramki (CT 108). Odcięcie dopiero po przeniesieniu skryptów na `docker-op`.
-- **Tailscale w CT 104**: Cezar jest w tailnecie, a tam aplikacje mają własne węzły. Zapora PVE tego nie widzi; zamykają to reguły dostępu (ACL) w panelu Tailscale.
+- ***Tailscale w CT 104**: CT 104 jest w tailnecie, a tam aplikacje mają własne węzły. Zapora PVE tego nie widzi; zamykają to reguły dostępu (ACL) w panelu Tailscale.
 - **Strony WWW** (nie API): Paperless, PVE i Home Assistant logują przeglądarkę własnym formularzem i ciasteczkiem sesji, a bramka ciasteczek nie przepuszcza. Przeglądarka agentów pokaże więc ich stronę logowania, a dane czyta się przez API. Tak samo Immich: aplikacja WWW sama sprawdza swoje ciasteczko logowania i bez niego przechodzi na `/auth/login`; klucza API bramki (`x-api-key`) nie używa. Test `immich strona` sprawdza więc stronę logowania Immicha („Login - Immich”), a zdjęcia i albumy agent czyta przez API (`/api/...`). Przepuszczanie ciasteczek sesji nie wchodzi w grę: sesja pozwala na zapis ([HOM-310](https://linear.app/pawel-linkshell-homelab/issue/HOM-310)).
 - **PBS na ASUSie** nie jest w bramce: ASUS działa tylko ok. 01:00–04:47. Dopiszemy go, gdy agent będzie potrzebował podglądu kopii (token z rolą `Audit`).
 - Kolejne usługi (Firefly, Homepage, Spliit) — dopisanie portu w `deploy/bramka/Caddyfile`, testu w `scripts/smoke/smoke.py` i wiersza tutaj.
@@ -195,7 +195,7 @@ Sprawdzenie: `python3 scripts/smoke/smoke.py bramka` — odczyt każdej usługi 
 | Zmienna w `/etc/bramka/bramka.env` | Kto go używa | Skąd ważny | `agent` w logu |
 |---|---|---|---|
 | `BRAMKA_TOKEN_CT103` | CT 103 (`~/.config/homelab/bramka-token`): sesje Claude'a, smoke, renowacja, nadzorca | `192.168.51.15` | `ct103` |
-| `BRAMKA_TOKEN_CT104` | CT 104 (`~dev/.config/homelab/bramka-token`): Cezar, `pve-diag` | `192.168.51.16` | `ct104` |
+| `BRAMKA_TOKEN_CT104` | CT 104 (`~dev/.config/homelab/bramka-token`): Orca, `pve-diag` | `192.168.51.16` | `ct104` |
 | `BRAMKA_TOKEN` | tylko wewnątrz CT 108: proxy przeglądarki agentów (`:8299`) i kontener `ha-admin` za `:8206` | `127.0.0.1` w kontenerze Caddy | `przegladarka` |
 
 Dopóki `BRAMKA_TOKEN_CT103` albo `BRAMKA_TOKEN_CT104` jest puste, ten host wchodzi jeszcze starym wspólnym `BRAMKA_TOKEN` (w logu `ct103-wspolny`/`ct104-wspolny`). Osobnych tokenów na rolę (smoke, renowacja, e2e) nie ma: wszystkie role CT 103 działają na jednym koncie `claude` i czytają ten sam katalog `~/.config/homelab/`, więc osobny plik niczego by nie rozdzielił ([HOM-587](https://linear.app/pawel-linkshell-homelab/issue/HOM-587)).

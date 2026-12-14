@@ -17,7 +17,7 @@
 | Homepage | CT 109 | [http://192.168.51.26:3000](http://192.168.51.26:3000) |
 | AdGuard | CT 102 | [http://192.168.51.13](http://192.168.51.13) |
 | Agent Claude Code | CT 103 | `192.168.51.15`; panel `merge-guard` (tylko odczyt) [http://192.168.51.15:8090](http://192.168.51.15:8090) |
-| Cezar (agenci) | CT 104 | `192.168.51.16` — panel tylko przez tunel SSH |
+| Orca (agenci) | CT 104 | `192.168.51.16` |
 | ASUS PVE | `pbs` | [https://192.168.51.14:8006](https://192.168.51.14:8006) |
 | PBS ASUS | usługa PBS | [https://192.168.51.14:8007](https://192.168.51.14:8007) |
 
@@ -31,7 +31,7 @@
  │   ├── Immich                                       │
  │   └── Vaultwarden (Tailscale)                      │
  │ CT 103: Claude Code (agent)                        │
- │ CT 104: Cezar (agenci CLI)                         │
+ │ CT 104: Orca (agenci CLI)                         │
  └───────────────────────────┬────────────────────────┘
                              │
                   Crucial X9 Pro USB
@@ -77,6 +77,6 @@ Lenovo PVE `pve` (`192.168.51.10`) nie odpowiadało na ping ani GUI; laptop zost
 | CT 101 — Docker | [Otwórz CT 101](https://pve.home:8006/#v1:0:=lxc%2F101) |
 | CT 102 — AdGuard | [Otwórz CT 102](https://pve.home:8006/#v1:0:=lxc%2F102) |
 | CT 103 — Claude (agent) | [Otwórz CT 103](https://pve.home:8006/#v1:0:=lxc%2F103) |
-| CT 104 — Cezar (agenci) | [Otwórz CT 104](https://pve.home:8006/#v1:0:=lxc%2F104) |
+| CT 104 — Orca (agenci) | [Otwórz CT 104](https://pve.home:8006/#v1:0:=lxc%2F104) |
 
 Więcej: [dokumentacja Lenovo](../lenovo-pve.md) · [spis automatyzacji](../automation-inventory.md).

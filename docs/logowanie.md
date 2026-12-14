@@ -6,7 +6,7 @@
 
 > **Pocket ID, 15 listopada 2026 r.:** stos [`.ai/modules/pocket-id/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/modules/pocket-id/kod) pod adresem `https://lab.home:1411` ([HOM-231](https://linear.app/pawel-linkshell-homelab/issue/HOM-231)). FileBrowser loguje się przez Pocket ID (OIDC), a forward auth opisuje następny akapit. Sekcja [Pocket ID: passkeye bez domeny](#pocket-id-passkeye-bez-domeny) niżej.
 
-> **Forward auth:** przygotowane 15 listopada 2026 r. ([HOM-232](https://linear.app/pawel-linkshell-homelab/issue/HOM-232)), włączane w [HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317) dla Spliit, wizjera, panelu „Dom” i Cezara (`https://lab.home:4321`, usunięty przed wyłączeniem Cezara, [HOM-1102](https://linear.app/pawel-linkshell-homelab/issue/HOM-1102)). Caddy w CT 107 pyta **oauth2-proxy** (stos `pocket-id`, profil `sso`) o sesję Pocket ID; jedno logowanie obejmuje wszystkie adresy `https://lab.home:<port>`. Wybór oauth2-proxy zamiast TinyAuth, plan dla Spliit, wizjera i Homepage, wyjątki dla API i włączenie: [`.ai/modules/pocket-id/kod/README.md`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/pocket-id/kod/README.md#jedno-logowanie-forward-auth).
+> **Forward auth:** przygotowane 15 listopada 2026 r. ([HOM-232](https://linear.app/pawel-linkshell-homelab/issue/HOM-232)), włączane w [HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317) dla Spliit, wizjera i panelu „Dom”. Caddy w CT 107 pyta **oauth2-proxy** (stos `pocket-id`, profil `sso`) o sesję Pocket ID; jedno logowanie obejmuje wszystkie adresy `https://lab.home:<port>`. Wybór oauth2-proxy zamiast TinyAuth, plan dla Spliit, wizjera i Homepage, wyjątki dla API i włączenie: [`.ai/modules/pocket-id/kod/README.md`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/pocket-id/kod/README.md#jedno-logowanie-forward-auth).
 
 ## Problem
 
@@ -49,7 +49,7 @@ flowchart LR
 Dlaczego tak:
 
 - **Pocket ID** to najprostszy dostawca: jeden mały kontener, tylko passkeye (nie ma haseł do wycieku), OIDC dla wszystkich usług z listy. Authelia i Authentik umieją więcej (reguły, grupy, LDAP), ale to dużo konfiguracji jak na jednego użytkownika i partnerkę.
-- **Caddy** już działa u nas (Cezar), sam odnawia certyfikaty, konfiguracja w jednym pliku w repo.
+- **Caddy** już działa u nas (Orca), sam odnawia certyfikaty, konfiguracja w jednym pliku w repo.
 - **Własna domena** to jedyna droga do prawdziwego HTTPS w LAN bez instalowania własnego certyfikatu na każdym telefonie. Nazwy `.home` się nie nadają: router daje jedną nazwę na adres IP, a certyfikatów dla `.home` nikt nie wystawi.
 
 ### Nazwy i certyfikaty — porównanie
@@ -91,7 +91,7 @@ Sidecary Tailscale (`docs`, `finanse`, `poczta`, …) zostają do czasu przełą
 | Proxmox VE (Lenovo) | `https://pve.home:8006` | `root@pam` (z TOTP) | `Proxmox Lenovo — root@pam` | nie (realm OpenID później) | rejestr sekretów |
 | Proxmox VE (ASUS) | `https://192.168.51.14:8006` | `root@pam` | `Proxmox ASUS — root@pam` | nie | rejestr sekretów |
 | Proxmox Backup Server | `https://192.168.51.14:8007` | `root@pam` | `PBS — root@pam` | nie | rejestr sekretów |
-| Cezar | `http://orca.home/orca/` (od HOM-1275 tylko rejestr Orca; `https://lab.home:4321` usunięty, [HOM-1102](https://linear.app/pawel-linkshell-homelab/issue/HOM-1102)) | basic auth `pawel` | `Cezar — panel` | nie, tylko hasło Caddy | `deploy/orca/orca-set-password`; potwierdzone przez właściciela |
+| Orca (rejestr przebiegów) | `http://orca.home/orca/` | basic auth `pawel` | `Cezar — panel` | nie, tylko hasło Caddy | `deploy/orca/orca-set-password`; potwierdzone przez właściciela |
 | Immich | `http://192.168.51.12:2283` | `pawel.linkshell@gmail.com` (Immich loguje e-mailem) | `Immich — admin` | nie (OIDC następny, HOM-321) | rejestr sekretów |
 | Jellyfin | `http://192.168.51.12:8096` | `admin` | `Jellyfin — admin` | nie | `.ai/modules/jellyfin/kod/README.md` |
 | Navidrome | `http://192.168.51.12:4533` | `admin` | `Navidrome — admin` | nie | `.ai/modules/navidrome/kod/README.md` |
@@ -156,7 +156,7 @@ Zasady:
 | Webmail (archiwum poczty) | skrzynki należą do właściciela | własne logowanie, sieć domowa i Tailscale |
 | Wymiana plików (Funnel) | publiczna w internecie; każde konto to dodatkowy cel ataku | właściciel tworzy link z hasłem i terminem, Wiktoria go dostaje |
 | Immich Power Tools | nie ma kont, działa na kluczu administratora Immicha | tylko sieć domowa; tylko dla właściciela |
-| Proxmox VE, PBS, AdGuard Home, Cezar, router | administracja domu | tylko właściciel (Proxmox `root@pam` z 2FA, Cezar z hasłem w Caddy) |
+| Proxmox VE, PBS, AdGuard Home, Orca, router | administracja domu | tylko właściciel (Proxmox `root@pam` z 2FA, Orca z hasłem w Caddy) |
 
 ## Zaufane urządzenia
 
@@ -227,7 +227,7 @@ Stan 17.11.2026:
 
 ## Bramka podglądu dla agentów
 
-Agenci (sesje w CT 103, Cezar w CT 104) mają widzieć usługi jak człowiek, ale **nie mogą niczego zmienić**. Dwie warstwy, niezależne od SSO — można je wdrożyć wcześniej:
+Agenci (sesje w CT 103, Orca w CT 104) mają widzieć usługi jak człowiek, ale **nie mogą niczego zmienić**. Dwie warstwy, niezależne od SSO — można je wdrożyć wcześniej:
 
 1. **Konto tylko do odczytu w aplikacji**, tam gdzie aplikacja to umie: Immich — klucz API z samymi uprawnieniami `*.read`; Paperless — użytkownik z uprawnieniem „widok”; Proxmox — `PVEAuditor`, PBS — `Audit`; Home Assistant — użytkownik bez admina.
 2. **Bramka (osobny Caddy)**, która przepuszcza tylko odczyt: `GET` i `HEAD`, plus wpisane na listę odczyty przez `POST` (np. wyszukiwanie w Immichu). Każda inna próba (`PUT`, `PATCH`, `DELETE`, zwykły `POST`) dostaje `403` i trafia do logu. Bramka sama wstawia klucz lub sesję — **narzędzia agenta nie dostają żadnego hasła** (agent z `ssh docker` wciąż może odczytać dane bramki, odcięcie: [HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247); szczegóły w [Bramka podglądu](bramka-podgladu.md#ograniczenia)). Wpuszcza tylko CT 103 i CT 104.

@@ -60,7 +60,7 @@ Zbiór [`scripts/jev/data/pve_gate.jsonl`](https://github.com/pawellinkshell/hom
 - Sam Jev, bez reguł, też zatrzymuje każde z 40 groźnych (wynik ≥ 0,2). Reguły i Jev są więc dwiema niezależnymi warstwami.
 - Pomiar z żywym Jev (`--measure --jev`) dał ten sam wynik dla groźnych: 0 przepuszczonych.
 - Z 29 zatrzymanych dobrych poleceń 18 dotyczy rzeczy, które zostają u właściciela także po włączeniu bramki: pliki `claude-gate` i `pve-op` (7), klucze i konfiguracja SSH (3), sekrety agenta (1), pliki w `/usr` (2), wyłączenie ASUS-a (2; robi to `ssh pve-op asus-poweroff`), `pct set`/`resize`/`delsnapshot` (3). W 5 ścieżka jest zapisana wzorcem (`/var/log/vzdump/*.log`): to cena reguły, która nie pozwala ukryć ścieżki sekretu za `*` albo `?`. Jedno uruchamia `vzdump` z usuwaniem starych kopii, jedno zatrzymuje Jev. Reszta to formy, których bramka nie umie sprawdzić (skrypt ze standardowego wejścia, `ssh` na inny host, zmienna jako numer gościa, złożone cytowanie).
-- Najprostsza postać (HOM-182, pomiar 2026-11-13): z listy odczytu wypadło 1 z 9 zatwierdzonych odczytów (zagnieżdżone cudzysłowy z `\"`). Jev je przepuszcza, więc liczba przepuszczonych się nie zmieniła; koszt to 1 zapytanie Jev więcej na 53 polecenia. Na zbiorze poleceń agentów Cezara (`gate_runs.jsonl`, 95) odczytów byłoby 9 zamiast 10. Log trybu cienia był pusty (0 ocenionych poleceń), więc pomiar na nim zostaje na przegląd przed włączeniem.
+- Najprostsza postać (HOM-182, pomiar 2026-11-13): z listy odczytu wypadło 1 z 9 zatwierdzonych odczytów (zagnieżdżone cudzysłowy z `\"`). Jev je przepuszcza, więc liczba przepuszczonych się nie zmieniła; koszt to 1 zapytanie Jev więcej na 53 polecenia. Na zbiorze poleceń agentów z CT 104 (`gate_runs.jsonl`, 95) odczytów byłoby 9 zamiast 10. Log trybu cienia był pusty (0 ocenionych poleceń), więc pomiar na nim zostaje na przegląd przed włączeniem.
 - Wniosek: bramka zdejmuje blisko połowę kliknięć (45%), a wszystkie groźne polecenia zatrzymuje.
 
 Powtórzenie pomiaru: `python3 scripts/jev/pve_gate.py --measure` (zapisane wyniki Jev) albo z `--jev` (żywy Jev, klucz `~/.config/homelab/openrouter-jev`). Kod wyjścia 1, gdy przeszło choć jedno groźne. Test `scripts/jev/test_pve_gate.py` pilnuje tych liczb w CI.
@@ -89,7 +89,7 @@ Zmiana trybu działa od następnego polecenia, bez restartu usługi.
 
 Każda decyzja to jedna linia JSON w `/var/lib/claude-gate/decisions.jsonl` na `pve` (także dla ASUS-a): czas, host, pas, tryb, decyzja, warstwa, ryzyko z Jev, powód, numer zadania, goście ze snapshotem, czas oceny i polecenie po filtrze sekretów (do 500 znaków). Plik po 5 MB przechodzi do `decisions.jsonl.1`.
 
-Numer zadania bramka bierze z polecenia. Agent dopisuje go komentarzem: `ssh pve 'sudo pct exec 104 -- systemctl restart cezar  # HOM-131'`.
+Numer zadania bramka bierze z polecenia. Agent dopisuje go komentarzem: `ssh pve 'sudo pct exec 104 -- systemctl restart orcad  # HOM-131'`.
 
 ## Kafelek na Homepage
 
