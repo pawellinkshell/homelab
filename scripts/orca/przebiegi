@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read the Orca run registry (HOM-656): the successor of `cezar-api` for agents and scripts.
+"""Read the Orca run registry (HOM-656) for agents and scripts.
 
 Usage:
   przebiegi runs [--limit N] [--workflow W] [--json]   newest first: id, status, workflow, cost
@@ -11,8 +11,8 @@ Usage:
 Run records live in one registry per host, ~/.local/state/homelab/orca-runs/<id>.json (env
 ORCA_RUNS_DIR), shared by every clone and automation (HOM-659). Scripts read it through
 scripts/orca/rejestr.py, which also works over HTTP from CT 103.
-The field names match Cezar's /api/v1/runs, so `status`, `workflow`, `costUsd`, `tokensUsed`,
-`steps`, `graphState.taken` and `archived` mean what they meant there.
+The field names are those of /api/v1/runs: `status`, `workflow`, `costUsd`, `tokensUsed`,
+`steps`, `graphState.taken` and `archived`.
 """
 import argparse
 import datetime
