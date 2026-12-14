@@ -55,6 +55,8 @@ Sprawdzenie: `ssh pve-op status 104 cezar.service` pokazuje `active (running)`, 
 
 ## Instalacja (wykonane 2026-11-07)
 
+Zapis historyczny: kontener powstał z `--hostname cezar`; od 2026-12-14 ma hostname `orca` (`pct set 104 --hostname orca`, [HOM-1566](https://linear.app/pawel-linkshell-homelab/issue/HOM-1566)).
+
 Na `pve`:
 
 ```bash

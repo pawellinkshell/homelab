@@ -1,6 +1,6 @@
 # Zapora dla agentów: CT 103 i CT 104 tylko przez bramkę (HOM-247)
 
-Agenci AI (CT 103 `claude`, CT 104 `cezar`) czytają aplikacje przez [bramkę podglądu](../../docs/bramka-podgladu.md). Bez zapory mogą ją ominąć, bo porty aplikacji w LAN są otwarte (Immich `:2283`, Paperless `:8000`, PVE `:8006`, Home Assistant). Te pliki to reguły zapory Proxmoxa dla ruchu **wychodzącego** z obu kontenerów do LAN. Internet zostaje otwarty (Claude, GitHub, Linear, OpenRouter), ruch przychodzący też.
+Agenci AI (CT 103 `claude`, CT 104 `orca`) czytają aplikacje przez [bramkę podglądu](../../docs/bramka-podgladu.md). Bez zapory mogą ją ominąć, bo porty aplikacji w LAN są otwarte (Immich `:2283`, Paperless `:8000`, PVE `:8006`, Home Assistant). Te pliki to reguły zapory Proxmoxa dla ruchu **wychodzącego** z obu kontenerów do LAN. Internet zostaje otwarty (Claude, GitHub, Linear, OpenRouter), ruch przychodzący też.
 
 Zadanie: [HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247). Reguły włącza właściciel na `pve`; agent ich nie włącza, bo błąd odciąłby działające sesje agentów.
 
