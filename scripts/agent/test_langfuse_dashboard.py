@@ -78,7 +78,7 @@ class Dashboard(unittest.TestCase):
 
     def test_cost_widgets_leave_out_the_duplicate_orca_environment(self):
         for w in self.definition["widgets"]:
-            if any(m["measure"] == "totalCost" for m in w["metrics"]):
+            if any(m["measure"] in ("totalCost", "costByType") for m in w["metrics"]):
                 self.assertIn({"column": "environment", "operator": "none of", "value": ["orca"],
                                "type": "stringOptions"}, w["filters"], w["name"])
 
