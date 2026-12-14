@@ -10,6 +10,8 @@ Następca Cezara w fabryce agentów ([HOM-654](https://linear.app/pawel-linkshel
 | `test_silnik.py` | testy silnika i walidacja każdego pliku z `.ai/orca/workflows/` |
 | `glowa-pr` | krok recenzji: pobiera i wybiera commit PR podany w nagłówku zadania (`Head:`), sprawdza, czy PR zmienia tylko `docs/` |
 | `eval-przebieg` | zamienia przebieg Orca na pliki, które czyta `.ai/modules/agent-eval/kod/grade.py` (agent-eval) |
+| `weryfikatory` | krok recenzji `pr-review` (HOM-683): jedno wywołanie Sonneta na każdy wiersz `V:` macierzy weryfikowalności (najwyżej 8), wynik w `orca-weryfikatory.md`; `gate` oblewa recenzję, która zgubiła FAIL weryfikatora |
+| `test_weryfikatory.py` | testy `weryfikatory` |
 | `test_pomocnicze.py` | testy `glowa-pr` i `eval-przebieg` |
 | `pr-opis` | krok `homelab-pr`: z danych agenta (`orca-pr.json`) otwiera albo poprawia PR przez `scripts/agent/pr-utworz` |
 | `raport` | krok `homelab-pr`: komentarz z wynikiem w zadaniu Linear i status In Review po sukcesie (`orca linear`) |
