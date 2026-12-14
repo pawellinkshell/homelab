@@ -96,6 +96,47 @@ class Czytnik(unittest.TestCase):
         _, got = self.run_reader({"zrodlo": "transkrypcje", "pliki": {}, "dni": 7})
         self.assertEqual([g[0] for g in got], [str(self.t.resolve())])
 
+    def codex_setup(self):
+        ses = self.home / ".codex/sessions/2026/12/14"
+        ses.mkdir(parents=True)
+        roll = ses / "rollout-a.jsonl"
+        roll.write_bytes(b'{"c":1}\n')
+        (self.home / ".codex/history.jsonl").write_bytes(b'{"h":1}\n')
+        (ses / "notes.txt").write_bytes(b"x\n")
+        return ses, str(roll.resolve())
+
+    def codex_paths(self, pliki=None):
+        rc, got = self.run_reader({"zrodlo": "codex", "pliki": pliki or {}, "dni": 7})
+        self.assertEqual(rc, 0)
+        return [g[0] for g in got]
+
+    # HOM-1591 A2: auth.json
+    def test_codex_never_reads_auth_json(self):
+        ses, roll = self.codex_setup()
+        for path in (str(self.home / ".codex/auth.json"), str(ses) + "/../../../../auth.json"):
+            self.assertEqual(self.codex_paths({path: 0}), [roll], path)
+
+    # HOM-1591 A2: any other file outside sessions/, or not a .jsonl inside it
+    def test_codex_reads_only_jsonl_under_sessions(self):
+        ses, roll = self.codex_setup()
+        for path in (self.home / ".codex/history.jsonl", ses / "notes.txt", self.jev, self.t):
+            self.assertEqual(self.codex_paths({str(path): 0}), [roll], path)
+
+    # HOM-1591 A2: a symlink leaving sessions/, or a .jsonl name pointing at another kind of file
+    def test_codex_refuses_symlinks_leaving_sessions(self):
+        ses, roll = self.codex_setup()
+        (ses / "auth.jsonl").symlink_to(self.home / ".codex/auth.json")
+        (ses / "history.jsonl").symlink_to(self.home / ".codex/history.jsonl")
+        (ses / "up").symlink_to(self.home / ".codex")
+        (ses / "text.jsonl").symlink_to(ses / "notes.txt")
+        self.assertEqual(self.codex_paths(), [roll])
+
+    # HOM-1591 A2: sessions/ itself a symlink (to the whole Codex dir) is refused
+    def test_codex_refuses_a_symlinked_sessions_dir(self):
+        (self.home / ".codex/history.jsonl").write_bytes(b'{"h":1}\n')
+        (self.home / ".codex/sessions").symlink_to(self.home / ".codex")
+        self.assertEqual(self.codex_paths(), [])
+
     def test_bad_request_is_refused(self):
         for req in ({"zrodlo": "/etc", "pliki": {}}, {"zrodlo": "jev", "pliki": []}, ["x"]):
             out, err = io.BytesIO(), io.StringIO()
