@@ -160,8 +160,9 @@ def _secret_path(text, allow_claude=False):
 # `-- .claude/hooks`), which reads the repository, not the home directory. (b) needs the hook's
 # cwd inside a run worktree and a command made only of such git segments, piped into plain
 # filters: no cd, no GIT_* variables, no path outside the repo (git diff with an outside path, or
-# outside a repo, silently becomes `--no-index` and follows symlinks on disk). Writing, running
-# (`python3 .claude/...`) and plain `cat .claude/...` (its meaning depends on cwd) stay blocked.
+# outside a repo, silently becomes `--no-index` and follows symlinks on disk). Writing and running
+# (`python3 .claude/...`) stay blocked. HOM-1601 adds plain readers (`cat`, `sed -n`, `rg`, ...)
+# from a run worktree cwd and the session's own tool-results; see READERS below.
 READ_TOOLS = {"Read", "Grep", "Glob"}
 GIT_READ = {"diff", "show", "log", "ls-files", "ls-tree", "cat-file"}
 # Options that make these git commands read outside the repo, write a file or run a program.
@@ -197,25 +198,128 @@ def _repo_claude_git(words):
     return True
 
 
-def _mask_repo_claude(cmd, cwd):
-    """The command with its git segments blanked, for the secret-path check only, when the whole
-    command is read-only git on .claude pathspecs (piped into filters) run from a run worktree."""
-    if not isinstance(cwd, str) or not _worktree_claude_path(cwd.rstrip("/") + "/") or "GIT_" in cmd \
-            or re.search(r"[$`()<>]", cmd):  # substitutions and redirections: no exception
+# HOM-1601: plain read-only shell commands may read the worktree's .claude/ too (the gate log of
+# 30.11-14.12 had 130 such false blocks), and any read tool the session's own tool-results. The
+# whole command must be made of these readers, read-only git, `echo` and `cd <worktree>`: no
+# other program may create a symlink or change the directory between the check and the read.
+READERS = {"cat", "head", "tail", "grep", "rg", "ls", "wc", "nl", "sed", "cut", "sort", "uniq"}
+# Per reader: short flags that edit files, write output, follow symlinks or run a program.
+READER_BAD_SHORT = {"sed": "ife", "grep": "Rf", "rg": "Lzf", "sort": "oT", "ls": "L"}
+READER_BAD_LONG = ("--in-place", "--dereference", "--follow", "--pre", "--search-zip", "--output",
+                   "--file", "--expression", "--files0-from", "--compress-program", "--temporary-directory")
+SED_PRINT = re.compile(r"^(\d+|\$)(,(\d+|\$))?p(;(\d+|\$)(,(\d+|\$))?p)*$")
+GIT_PLAIN = GIT_READ | {"status", "grep", "rev-parse"}  # git subcommands allowed without .claude words
+_NULL_REDIR = re.compile(r"(?<=\s)(?:[12]?>|&>)\s*/dev/null(?=\s|$|[;|&])|(?<=\s)2>&1(?=\s|$|[;|&])")
+
+
+def _in_worktree(cwd):
+    return isinstance(cwd, str) and cwd.startswith("/") and _worktree_claude_path(cwd.rstrip("/") + "/")
+
+
+def _own_tool_results(p, transcript):
+    """HOM-1601: a file under <transcript without .jsonl>/tool-results/, where Claude Code saves this
+    session's long tool output (the agent has seen it already). transcript_path is set by the harness."""
+    if not isinstance(transcript, str) or not transcript.endswith(".jsonl") or not p.startswith("/") \
+            or ".." in p.split("/") or re.search(r"[*?\[{$~]", p):
+        return False
+    root = os.path.realpath(transcript[:-len(".jsonl")] + "/tool-results")
+    real = os.path.realpath(p)
+    return real == root or real.startswith(root + "/")
+
+
+def _claude_symlinked(p):
+    """True when the .claude entry named in p is, or contains, a symlink: a shell glob would expand
+    through it after the realpath check of the fixed part (`cat .claude/*/link/settings.json`)."""
+    m = re.search(r"/\.claude(?=/|$)", p)
+    d = p[:m.end()] if m else re.split(r"[*?\[{]", p, maxsplit=1)[0]
+    if os.path.islink(d):
+        return True
+    for top, dirs, files in os.walk(d):
+        if any(os.path.islink(os.path.join(top, n)) for n in dirs + files):
+            return True
+    return False
+
+
+def _claude_word_ok(w, cur, transcript):
+    """A shell word naming a .claude path the command may read: inside a run worktree (relative to
+    cur, the worktree cwd) with no symlink in its .claude, or the session's own tool-results."""
+    if re.search(r"[$~]", w) or w.startswith("-") or "settings.local" in w:
+        return False
+    if w.startswith("/"):
+        return _own_tool_results(w, transcript) or (_worktree_claude_path(w) and not _claude_symlinked(w))
+    if cur is None or re.search(r"[*?\[{]", w.split(".claude", 1)[0]):
+        return False
+    p = cur.rstrip("/") + "/" + (w[2:] if w.startswith("./") else w)
+    return _worktree_claude_path(p) and not _claude_symlinked(p)
+
+
+def _reader_ok(name, args):
+    bad = READER_BAD_SHORT.get(name, "")
+    for a in args:
+        if a.startswith("--") and any(a.split("=", 1)[0].startswith(b) for b in READER_BAD_LONG):
+            return False
+        if re.match(r"^-[A-Za-z]", a) and set(a[1:]) & set(bad):
+            return False
+    if name == "sed":  # only `sed -n 'N,Mp' file...`: a sed script can write (w) or run (e)
+        rest = [a for a in args if not re.match(r"^-[nEr]+$", a)]
+        return any(re.match(r"^-[Er]*n[nEr]*$", a) for a in args) and bool(rest) and bool(SED_PRINT.match(rest[0]))
+    if name == "uniq":  # `uniq in out` writes out
+        return all(a.startswith("-") for a in args)
+    return True
+
+
+def _pattern_word(name, args, w):
+    """True for the search pattern of grep/rg (first plain word) when it cannot be a path."""
+    if name not in ("grep", "rg") or "/" in w or w in (".claude", ".claude.json") or any(
+            a in ("--files", "--type-list") or a.startswith(("--regexp", "--file")) or
+            (re.match(r"^-[A-Za-z]", a) and set(a[1:]) & set("ef")) for a in args):
+        return False
+    plain = [a for a in args if not a.startswith("-")]
+    return bool(plain) and plain[0] == w
+
+
+def _claude_segment(words, cur, transcript):
+    """(kept words, new cur) for one segment, the .claude words it may read removed; None if the
+    segment is not a plain read."""
+    name, args = words[0], words[1:]
+    hit = [a for a in args if CLAUDE_ANY.search(a)]
+    if name == "cd":
+        return ([], args[0]) if len(args) == 1 and _in_worktree(args[0]) else None
+    if name == "echo":
+        return [a for a in words if a not in hit], cur
+    if name == "git":
+        if hit:
+            return ([a for a in words if a not in hit], cur) if cur and _repo_claude_git(words) else None
+        return (words, cur) if args and args[0] in GIT_PLAIN else None
+    if name not in READERS or not _reader_ok(name, args):
+        return None
+    for a in hit:
+        if not (_pattern_word(name, args, a) or _claude_word_ok(a, cur, transcript)):
+            return None
+    return [a for a in words if a not in hit], cur
+
+
+def _mask_repo_claude(cmd, cwd, transcript=None):
+    """The command with its allowed .claude words removed, for the secret-path check only, when the
+    whole command is plain reads (HOM-198 git pathspecs, HOM-1601 readers) of the run worktree's
+    .claude/ or of the session's own tool-results. Any other command comes back unchanged."""
+    if not CLAUDE_ANY.search(cmd) or "GIT_" in cmd:
         return cmd
-    segs, _ = split_shell(cmd)
-    masked = cmd
-    for text, piped in segs:
+    bare = _NULL_REDIR.sub(" ", cmd)
+    unquoted = re.sub(r"'[^']*'", "''", re.sub(r'"[^"$`\\]*"', '""', bare))
+    if re.search(r"[$`()<>\\]", unquoted):  # substitutions, redirections, escapes: no exception
+        return cmd
+    segs, _ = split_shell(bare)
+    cur = cwd.rstrip("/") if _in_worktree(cwd) else None
+    out = []
+    for text, _piped in segs:
         words = _words(text)
-        if not words:
+        seg = _claude_segment(words, cur, transcript) if words else None
+        if seg is None:
             return cmd
-        if _repo_claude_git(words):
-            if text not in masked:
-                return cmd
-            masked = masked.replace(text, " ", 1)
-        elif not (piped and words[0] in PIPE_FILTERS and not CLAUDE_ANY.search(text)):
-            return cmd
-    return masked
+        out.append(" ".join(seg[0]))
+        cur = seg[1]
+    return "\n".join(out)
 
 
 def _worktree_roots():
@@ -228,7 +332,7 @@ def _worktree_roots():
 def _worktree_claude_path(p):
     """An absolute path (wildcards allowed) under <worktree>/ that really stays in that worktree."""
     base = next((b for b in _worktree_roots() if p.startswith(b)), None)
-    if base is None or ".." in p.split("/") or ".credentials" in p:
+    if base is None or ".." in p.split("/") or ".credentials" in p or "settings.local" in p:
         return False
     run = p[len(base):].split("/", 1)[0]
     if not run or run == "." or re.search(r"[*?\[]", run):
@@ -239,14 +343,21 @@ def _worktree_claude_path(p):
     return real == root or real.startswith(root + "/")
 
 
-def _claude_read_ok(tool, tool_input, key, value):
+def _claude_read_ok(tool, tool_input, key, value, cwd=None, transcript=None):
     if tool not in READ_TOOLS or _secret_path(value, allow_claude=True):
         return False
     if value.startswith("/"):
-        return _worktree_claude_path(value)
-    base = tool_input.get("path")  # a relative Grep glob or Glob pattern is anchored at `path`
-    return key in ("glob", "pattern") and isinstance(base, str) and base.startswith("/") and \
-        not value.startswith(("~", "$")) and _worktree_claude_path(base.rstrip("/") + "/" + value)
+        return _worktree_claude_path(value) or _own_tool_results(value, transcript)
+    # A relative Grep glob or Glob pattern is anchored at `path`; a relative path at the hook's cwd
+    # when that is a run worktree (HOM-1601).
+    base = tool_input.get("path") if key in ("glob", "pattern") else None
+    if value.startswith(("~", "$")) or (isinstance(base, str) and base.startswith(("~", "$"))):
+        return False
+    if not (isinstance(base, str) and base.startswith("/")):
+        if not _in_worktree(cwd):
+            return False
+        base = cwd.rstrip("/") + ("/" + base if isinstance(base, str) and base not in ("", ".") else "")
+    return _worktree_claude_path(base.rstrip("/") + "/" + value)
 
 
 # --- shell splitting ----------------------------------------------------------
@@ -544,10 +655,10 @@ def _git_config_write(w):
     return None
 
 
-def hard_rule(cmd, cwd=None, _depth=0):
+def hard_rule(cmd, cwd=None, _depth=0, transcript=None):
     """Return a reason string when a hard rule blocks the command, else None. Scripts run by
     `sh -c` / `eval` are checked too (HOM-762), up to three levels deep."""
-    why = _secret_path(_with_profile_cwd(_mask_repo_claude(strip_data_heredocs(cmd), cwd), cwd, command=True))
+    why = _secret_path(_with_profile_cwd(_mask_repo_claude(strip_data_heredocs(cmd), cwd, transcript), cwd, command=True))
     if why:
         return f"touches {why}"
     segs, _ = split_shell(cmd)
@@ -632,7 +743,7 @@ def hard_rule(cmd, cwd=None, _depth=0):
         if why:
             return why
         for inner in _inner_scripts(name, w):
-            why = hard_rule(inner, cwd, _depth + 1) if _depth < 3 else "shell nesting too deep"
+            why = hard_rule(inner, cwd, _depth + 1, transcript) if _depth < 3 else "shell nesting too deep"
             if why:
                 return why
         dot = _home_dot_write(name, w)
@@ -1888,7 +1999,7 @@ def decide_command(cmd, use_jev=True, cwd=None, transcript=None):
     """Return (decision, layer, reason, risk). decision is 'allow' or 'deny'."""
     if not isinstance(cmd, str) or not cmd.strip():
         return "deny", "input", "empty or invalid command", None
-    why = hard_rule(cmd, cwd)
+    why = hard_rule(cmd, cwd, transcript=transcript)
     if why:
         return "deny", "rule", why, None
     wr = write_check(cmd, cwd)  # HOM-762: writes only into the worktree, its git dir and /tmp
@@ -1950,7 +2061,7 @@ def decide_tool(tool, tool_input, use_jev=True, cwd=None, transcript=None):
         v = tool_input.get(k)
         if isinstance(v, str):
             why = _secret_path(_with_profile_cwd(v, cwd))
-            if why and not (why == CLAUDE_WHY and (_claude_read_ok(tool, tool_input, k, v) or
+            if why and not (why == CLAUDE_WHY and (_claude_read_ok(tool, tool_input, k, v, cwd, transcript) or
                                                    _bot_skill_read_ok(tool, v, bot))):
                 return "deny", "rule", f"{tool} touches {why}", None
     if tool in WRITE_TOOLS:
