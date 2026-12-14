@@ -580,6 +580,8 @@ def fail_report(stack, entry, out, head, dry):
     src = "Wdrożenie" if entry.get("inne") else "Renovate"
     title = f"{src}: {stack} po {'scaleniu' if entry.get('inne') else 'aktualizacji'} {prs} " \
             f"nie przeszedł testu działania"
+    if GRAFANA_MOVED in out:  # no smoke test ran
+        title = f"{src}: {stack} {prs}: {GRAFANA_MOVED}"
     desc = (f"Automat `renowacja` (HOM-213, HOM-582) wdrożył "
             f"{'scalenia' if entry.get('inne') else 'aktualizacje Renovate'} {prs} `{stack}`. "
             + (f"{cut}: stan nieznany, sprawdź `ssh pve-op recent 10`. " if unknown
@@ -740,8 +742,9 @@ def one_pass(now, dry=False):
             if rollback_state(out) == "ok":
                 wynik[stack] = "wycofany"
             for pr in prs:
-                comment(pr, f"❌ `renowacja`: `{stack}` po wdrożeniu nie przeszedł testu "
-                            f"działania" + {"ok": f", wycofany {host_of(stack)}",
+                bad = (f"stan nieznany: {GRAFANA_MOVED}" if GRAFANA_MOVED in out
+                       else "po wdrożeniu nie przeszedł testu działania")
+                comment(pr, f"❌ `renowacja`: `{stack}` {bad}" + {"ok": f", wycofany {host_of(stack)}",
                                             "failed": f", wycofanie się nie udało: "
                                                       f"{host_of(stack)} działa nowa wersja"
                                             }.get(rollback_state(out), "")
@@ -836,14 +839,19 @@ BACKUP = {"beets": "`library.db` i plików muzyki z tagami, które import przepi
 GRAFANA_COMPOSE = ".ai/modules/zdrowie/kod/docker-compose.yml"
 
 
+def grafana_w_repo(ref):
+    """grafana/grafana images in zdrowie's compose file at `ref` (HOM-1613); raises on a failed read."""
+    f = gh(f"repos/{REPO}/contents/{GRAFANA_COMPOSE}?ref={ref}")
+    return re.findall(r"^\s*image:\s*(grafana/grafana\S+)", base64.b64decode(f["content"]).decode(), re.M)
+
+
 def grafana_bez_zmian():
     """HOM-1613: True only when the running Grafana has main's image, so app-deploy of zdrowie cannot
     migrate its database (the deployed state, not the commit diff: an older undeployed Grafana update
     would ride along). Any doubt = False."""
     import smoke
     try:
-        f = gh(f"repos/{REPO}/contents/{GRAFANA_COMPOSE}?ref=main")
-        main = re.findall(r"^\s*image:\s*(grafana/grafana\S+)", base64.b64decode(f["content"]).decode(), re.M)
+        main = grafana_w_repo("main")
         rc, out = smoke.ssh(smoke.CT101, ["docker", "inspect", "-f", "{{.Config.Image}}", "zdrowie-grafana-1"])
     except (Fail, OSError, subprocess.SubprocessError, ValueError, KeyError) as e:
         print(f"renowacja: obraz Grafany nieznany ({e})", file=sys.stderr)

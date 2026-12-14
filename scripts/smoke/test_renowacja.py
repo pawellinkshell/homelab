@@ -498,6 +498,12 @@ class Pass(unittest.TestCase):
         out = f"wdroz: {r.GRAFANA_MOVED}"
         self.assertIsNone(r.rollback_state(out + "\n→ wycofuję"))
         self.assertEqual(r.GRAFANA_MOVED, __import__("wdroz").GRAFANA_MOVED)
+        self.state()
+        hist = [commit("c1", "Aktualizacje: garmin (#1249)"), commit("old", "")]
+        fake = self.go(hist, self.ZDROWIE, wdroz=(1, out), grafana=True)[2]
+        body = dict(fake.comments())["1249"]
+        self.assertIn(f"stan nieznany: {r.GRAFANA_MOVED}", body)
+        self.assertNotIn("testu działania", body.split("<details>")[0])
 
     # --- HOM-582: every merge, not only Renovate's ------------------------------------------
     def labels(self, fake):

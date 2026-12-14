@@ -190,6 +190,19 @@ def grafana_image():
     return out if rc == 0 else None
 
 
+def grafana_blocks(running, sha):
+    """Why app-deploy of zdrowie must not start: the commit app-diff read holds another Grafana image
+    than the running one, or one of them is unknown (HOM-1613). None = go."""
+    import renowacja
+    if running is None or sha is None:
+        return "obraz Grafany nieznany"
+    try:
+        repo = renowacja.grafana_w_repo(sha)
+    except (renowacja.Fail, OSError, subprocess.SubprocessError, ValueError, KeyError) as e:
+        return f"obraz Grafany nieznany ({e})"
+    return None if repo == [running] else f"commit {sha} ma inny obraz Grafany niż działający"
+
+
 def run_checks(stack):
     results = smoke.run([stack]) if stack in smoke.STACKS else []
     results = results + e2e.run_stos(stack)  # HOM-561: the stack's pages in the agent browser
@@ -355,16 +368,20 @@ def deploy(stack, ev, renovate=False):
     # HOM-1613: app-deploy installs main as it is now, maybe newer than the one renowacja read
     guard = renovate and stack == "zdrowie"
     before = grafana_image() if guard else None
-    if guard and before is None:
-        print("wdroz: obraz Grafany nieznany: nic nie wdrożono", file=sys.stderr)
-        ev["etap"] = "grafana"
-        return 124
+    if guard:
+        why = grafana_blocks(before, sha_of(out))
+        if why:  # 124 = retry: the next pass reads main again and asks the owner
+            print(f"wdroz: {why}: nic nie wdrożono", file=sys.stderr)
+            ev["etap"] = "grafana"
+            return 124
     if not comp or installed:
         rc, out = pve_op(op, stack)
         ev["sha"] = sha_of(out) or ev.get("sha")
         if UNKNOWN_STATE in out:  # HOM-1265: it may still be running; no rollback, no retry
             ev.update(etap=op, powod=f"{op}: {UNKNOWN_STATE}")
             return 1
+        # shortcut: main can still move between app-diff and app-deploy (seconds); this only detects
+        # it. Upgrade: app-deploy pinned to a commit in pve-op.
         if guard and (rc == 0 or "files installed, then" in out) and grafana_image() != before:
             # no rollback: the old Grafana would start on a database the new one may have migrated
             ev.update(etap=op, wdrozono=True, powod=GRAFANA_MOVED)
