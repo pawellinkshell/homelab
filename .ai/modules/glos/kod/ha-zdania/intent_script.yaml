@@ -18,3 +18,11 @@ HomelabWilgotnosc:
       ''device_class'', ''humidity'') | reject(''is_state'', ''unavailable'') | reject(''is_state'', ''unknown'')
       | list) if a else [] %}{% if ids %}Wilgotność: {{ states(ids[0]) | float | round(0) | int }} procent.{% else
       %}Nie znam wilgotności w tym pokoju.{% endif %}'
+HomelabBarwaSwiatla:
+  speech:
+    text: '{% set a = area_id(area) %}{% set e = area_entities(a) if a else [] %}{% set s = e | select(''match'',
+      ''sensor[.]barwa_'') | list %}{% set k = states(s[0]) | int(0) if s else 0 %}{% if k %}Barwa światła: {{ ''ciepła''
+      if k <= 3300 else ''neutralna'' if k <= 5000 else ''zimna'' }}, około {{ (k / 100) | round | int * 100 }}
+      kelwinów.{% elif s and e | select(''match'', ''light[.]swiatlo_'') | select(''is_state'', ''off'') | list
+      %}Światło jest wyłączone.{% elif s %}Nie znam barwy, światło może świecić kolorem.{% else %}Nie znam barwy
+      światła w tym pokoju.{% endif %}'
