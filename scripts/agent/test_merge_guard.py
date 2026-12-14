@@ -303,7 +303,7 @@ class SecondReviewBlocks(unittest.TestCase):
 
     def test_hom1078_round_two_waits_for_the_running_second_review(self):
         # the #981 path: a round burned by a run_checks FAIL, the new head has CI, checks and
-        # Claude PASS while `Cezar review B` is still pending
+        # Claude PASS while review B is still pending
         for burned in (dict(done=self.RETURNED), dict()):
             older = () if burned else (result(RC, State.FAIL, sha=OLD),)
             f = facts(intake("B"), *passed(*CHECKS, CLAUDE), *older, running=(CODEX,), **burned)

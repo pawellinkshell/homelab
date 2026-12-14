@@ -1,6 +1,6 @@
 version: 2
 name: higiena
-description: Weekly read-only repo hygiene review (port of Cezar higiena, HOM-405, HOM-657) → the agent checks fixed candidates (duplicated logic, unused files, OKF cards past stale_after, conflicting glossary names) against the code and keeps the real ones → format check. No repo changes, no PR.
+description: Weekly read-only repo hygiene review (HOM-405, HOM-657) → the agent checks fixed candidates (duplicated logic, unused files, OKF cards past stale_after, conflicting glossary names) against the code and keeps the real ones → format check. No repo changes, no PR.
 # HOM-405, HOM-657. Started only by `scripts/higiena/higiena cykl` (moved to Orca in stage 4),
 # which scans the repo with fixed rules first and puts the candidates into the task. The same
 # script reads the agent's last message (`HYGIENE:` + ```json block) or higiena.json in the git

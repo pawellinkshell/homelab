@@ -1,6 +1,6 @@
 version: 2
 name: pr-review-b
-description: Second, independent review of a class B PR (auto-merging app stack) at one head commit (port of Cezar pr-review-b, HOM-657) → checkout of the pinned head → Claude Sonnet review (another model than the first review's Opus) → deterministic checks K1–K3 from main → verdict. No repo changes.
+description: Second, independent review of a class B PR (auto-merging app stack) at one head commit (HOM-657) → checkout of the pinned head → Claude Sonnet review (another model than the first review's Opus) → deterministic checks K1–K3 from main → verdict. No repo changes.
 # HOM-586, HOM-657. Started only as the second review of a class B PR (`pr-review --drugi`;
 # moved to Orca in stage 4). Independent of pr-review: another prompt, another model (HOM-1334:
 # Sonnet, while review A of a class B PR is Opus), no access to the first verdict, always a full

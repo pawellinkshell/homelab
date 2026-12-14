@@ -31,8 +31,8 @@ A systemd timer in CT 103 runs `nadzorca tick` every 20 min. The tick:
      Right before each handoff-par it runs `affected-paths HOM-xx --json --log` (HOM-393): the
      merge class and paths go into the candidate and the record (`classes`), the ledger gets
      planning.task.paths_computed; an affected-paths error is only a note (the start goes on).
-  5. quarantine (HOM-392): a matrix row blocked by the rule `budget` (too many Cezar runs, too
-     much Cezar cost or too many sessions since the owner last answered) and not yet waiting on
+  5. quarantine (HOM-392): a matrix row blocked by the rule `budget` (too many engine runs, too
+     much engine cost or too many sessions since the owner last answered) and not yet waiting on
      the owner gets the label czeka-na-właściciela and a „Dla właściciela” comment with the
      report (runs, where they failed, diff of the last attempts; macierz.budget_report). The
      owner removing the label starts a new budget (factory.owner_ask.answered).

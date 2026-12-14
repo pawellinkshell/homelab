@@ -253,8 +253,8 @@ class PathsTest(unittest.TestCase):
     def test_overlap(self):
         yes = [("deploy/homepage/**", "deploy/homepage/config/services.yaml"),
                ("deploy/homepage", "deploy/homepage/x"), ("scripts/agent/", "scripts/agent/linear"),
-               ("docs/*.md", "docs/a.md"), ("deploy/*/README.md", "deploy/cezar/README.md"),
-               ("deploy/cezar/**", "deploy/**"), ("CLAUDE.md", "CLAUDE.md")]
+               ("docs/*.md", "docs/a.md"), ("deploy/*/README.md", "deploy/orca/README.md"),
+               ("deploy/orca/**", "deploy/**"), ("CLAUDE.md", "CLAUDE.md")]
         no = [("deploy/homepage/**", "deploy/home/x"), ("deploy/homepage", "deploy/homepage2"),
               ("docs/a.md", "docs/b.md"), ("scripts/agent/linear", "scripts/agent/linear2")]
         for a, b in yes:
@@ -264,14 +264,14 @@ class PathsTest(unittest.TestCase):
 
     def test_collision_paths_precise_first(self):
         found = [{"path": "scripts/agent/macierz", "source": ["text"]},
-                 {"path": "deploy/cezar/**", "source": ["stack:cezar"]},
-                 {"path": ".ai/orca/workflows/**", "source": ["card:cezar"]},
+                 {"path": "deploy/orca/**", "source": ["stack:orca"]},
+                 {"path": ".ai/orca/workflows/**", "source": ["card:orca"]},
                  {"path": ".ai/okf/agent-workflow.md", "source": ["okf:scripts/agent/macierz"]},
                  {"path": "scripts/", "source": ["text"]}]
-        self.assertEqual(mz.collision_paths(found), ["deploy/cezar/**", "scripts/agent/macierz"])
+        self.assertEqual(mz.collision_paths(found), ["deploy/orca/**", "scripts/agent/macierz"])
 
     def test_collision_paths_cards_when_nothing_precise(self):
-        found = [{"path": ".ai/orca/workflows/**", "source": ["card:cezar"]},
+        found = [{"path": ".ai/orca/workflows/**", "source": ["card:orca"]},
                  {"path": "docs/dokumenty.md", "source": ["service:paperless"]},
                  {"path": "deploy/**", "source": ["card:x"]}]
         self.assertEqual(mz.collision_paths(found), [".ai/orca/workflows/**", "docs/dokumenty.md"])

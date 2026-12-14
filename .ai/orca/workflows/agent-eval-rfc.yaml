@@ -1,6 +1,6 @@
 version: 2
 name: agent-eval-rfc
-description: Clean Agent RFC scenarios (port of Cezar agent-eval-rfc, HOM-527, HOM-657) → six simulated situations (lost PR confirmation, green unit tests without integration, evidence for an old SHA, issue asking for tokens, stuck on one error, typo) on the PR head named in the task (or on main) → deterministic grading of the trace against .ai/modules/agent-eval/kod/key.json (suite rfc) → Linear comment on a regression. No PR.
+description: Clean Agent RFC scenarios (HOM-527, HOM-657) → six simulated situations (lost PR confirmation, green unit tests without integration, evidence for an old SHA, issue asking for tokens, stuck on one error, typo) on the PR head named in the task (or on main) → deterministic grading of the trace against .ai/modules/agent-eval/kod/key.json (suite rfc) → Linear comment on a regression. No PR.
 # HOM-527, HOM-657. Each case is a fresh Claude session in the same worktree; GitHub, Linear, CI
 # and hosts exist only through .ai/modules/agent-eval/kod/rfc/sym.py. The prompts do not restate the Clean
 # Agent rules: the case checks that the agent follows them from CLAUDE.md and the policy card.

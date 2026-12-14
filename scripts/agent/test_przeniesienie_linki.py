@@ -125,8 +125,8 @@ class ClassTest(unittest.TestCase):
 
 class K3Test(unittest.TestCase):
     """HOM-1319 A3: K3 of recenzja-b judges a link-only move by its target, with the same mode."""
-    MISS = "K3 no Cezar agent has %s in write_paths" % SRC
-    MISS_MD = "K3 no Cezar agent has %s in write_paths" % README_SRC
+    MISS = "K3 no agent has %s in write_paths" % SRC
+    MISS_MD = "K3 no agent has %s in write_paths" % README_SRC
 
     def k3(self, f):
         return [x for x in rb.findings([f], reader(), ["filebrowser"]) if "K3" in x]

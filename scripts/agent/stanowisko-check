@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """HOM-714, HOM-718, HOM-757, HOM-1035: compare this Claude Code instance with the reference in the repo.
 
-Roles: `ct103` (agent host), `ct104` (Cezar), `wsl` (owner's laptop in WSL, also runs Codex) and
+Roles: `ct103` (agent host), `ct104` (Orca), `wsl` (owner's laptop in WSL, also runs Codex) and
 `windows` (owner's laptop, Claude Code native on Windows: tools and the shared drop-in under
 `C:\\Program Files\\ClaudeCode` only). Prints
 the versions of claude, okf, node and pyright it finds and one `DIFF` line per difference:

@@ -1,6 +1,6 @@
 version: 2
 name: agent-eval
-description: Weekly agent regression suite (port of Cezar agent-eval, HOM-75, HOM-657) → three fixed cases (backup diagnosis, snapshot diagnosis, code fix) → deterministic grading against .ai/modules/agent-eval/kod/key.json → comparison with the previous run → Linear comment on a regression; plus the gate check (HOM-192, .ai/modules/agent-eval/kod/gates.py). No PR.
+description: Weekly agent regression suite (HOM-75, HOM-657) → three fixed cases (backup diagnosis, snapshot diagnosis, code fix) → deterministic grading against .ai/modules/agent-eval/kod/key.json → comparison with the previous run → Linear comment on a regression; plus the gate check (HOM-192, .ai/modules/agent-eval/kod/gates.py). No PR.
 # HOM-75, HOM-657. Each case is a fresh Claude session in the same worktree. A failed case step
 # goes on to the next case: grading marks it FAIL (X1), so one broken case never hides the rest.
 # The cases do not grade themselves: `grade` turns this Orca run (record + stream-json trace of
@@ -59,7 +59,7 @@ nodes:
   - id: code
     name: Case code (freeip.py)
     type: agent
-    # HOM-178: pinned; never rely on the Cezar/CLI default model (it drifted to a pricier one).
+    # HOM-178: pinned; never rely on the CLI default model (it drifted to a pricier one).
     runner: claude
     model: opus
     timeoutMs: 1800000

@@ -15,7 +15,8 @@ What it does per action of `engine.decide` (one action per PR head and tick):
   `pr-review --result <run>` posts the verdict; the PR timer's collect sweep is the safety net
   (it collects a run whose status still says „Recenzja trwa”).
 - START/RETRY `recenzja_b` (class B only): the same with `--drugi` (Orca workflow
-  pr-review-b; its own runs, status „Cezar review B” and run limit). In CLAUDE_STAGES since HOM-1341
+  pr-review-b; its own runs, status „Orca review B” (old name until HOM-1620) and run limit).
+  In CLAUDE_STAGES since HOM-1341
   (Claude Sonnet since HOM-1334): it shares the Claude pause. Both reviewers of a class B head
   start in one tick; the first FAIL of either returns the PR at once (engine).
 - START/RETRY `ewaluacja` (model-prompt paths only, after CI and run_checks, before the reviews):
@@ -600,7 +601,7 @@ class Executor:
     def _reviews_not_passed(self, facts):
         """HOM-1078 (owner 2026-12-05): class B merges only when the newest commit status of both
         review contexts of the head is `success`, read again right before automerge (the facts
-        can be a tick old: #981 merged while `Cezar review B` was pending). Returns why not, or ''."""
+        can be a tick old: #981 merged while review B was pending). Returns why not, or ''."""
         try:
             if self.github is None:
                 raise sources.ReadError("no GitHub reader")
@@ -609,17 +610,17 @@ class Executor:
         except sources.ReadError as e:  # fail closed: the next tick reads again
             return "statusy recenzji nieczytelne: %s" % str(e)[:150]
         bad = []
-        for context in sources.REVIEW_CONTEXTS:
+        for name, stage in list(sources.REVIEW_CONTEXTS.items())[:2]:  # the new names first
             # GitHub lists the newest first: reversed, then a stable sort (as sources.review_facts)
-            mine = sorted((r for r in reversed(rows) if r.get("context") == context),
+            mine = sorted((r for r in reversed(rows)
+                           if sources.REVIEW_CONTEXTS.get(r.get("context")) == stage),
                           key=lambda r: sources.epoch(r.get("created_at")))
             state = mine[-1].get("state") if mine else "brak"
             # HOM-1251: the owner dismissed the review B FAIL of this head (root file, TOTP)
-            if (facts.b_dismissed and state == "failure"
-                    and sources.REVIEW_CONTEXTS[context] == Stage.REVIEW_B):
+            if facts.b_dismissed and state == "failure" and stage == Stage.REVIEW_B:
                 continue
             if state != "success":
-                bad.append("%s: %s" % (context, state))
+                bad.append("%s: %s" % (mine[-1]["context"] if mine else name, state))
         return ("automerge wstrzymany, recenzje głowy nie są obie PASS: " + ", ".join(bad)
                 if bad else "")
 

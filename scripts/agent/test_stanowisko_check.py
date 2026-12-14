@@ -17,7 +17,7 @@ SCRIPT = Path(__file__).resolve().parent / "stanowisko-check"
 MANAGED = '{"permissions": {}}\n'
 REQUIREMENTS = "[features]\nhooks = true\n"
 GUARD = "#!/usr/bin/env python3\n"
-CEZAR_MANAGED = '{"hooks": {}}\n'
+CT104_MANAGED = '{"hooks": {}}\n'
 SHARED = '{"autoCompactWindow": 200000}\n'
 SHARED_REL = "deploy/claude-code/managed-settings.d/10-wspolne.json"
 SHARED_ETC = "claude-code/managed-settings.d/10-wspolne.json"
@@ -76,7 +76,7 @@ class Workstation:
                    '{"mcpServers": {"okf": {"command": "${HOME}/.local/bin/okf", "args": ["mcp", ".ai"]}}}')
         self.write(self.repo / ".claude/settings.json", json.dumps(
             {"enabledMcpjsonServers": ["okf"], "enabledPlugins": {name: True for name in PLUGINS}}))
-        self.write(self.repo / "deploy/orca/claude-managed-settings.json", CEZAR_MANAGED)
+        self.write(self.repo / "deploy/orca/claude-managed-settings.json", CT104_MANAGED)
         self.write(self.repo / SHARED_REL, SHARED)
         self.write(self.etc / SHARED_ETC, SHARED)
         self.plugins(PLUGINS)
@@ -97,8 +97,8 @@ class Workstation:
         else:
             (self.bin / "codex").unlink()
         if role == "ct104":
-            # Cezar's host: own base file, own node version, no SSH aliases, only the required tools.
-            self.write(self.etc / "claude-code/managed-settings.json", CEZAR_MANAGED)
+            # CT 104: own base file, own node version, no SSH aliases, only the required tools.
+            self.write(self.etc / "claude-code/managed-settings.json", CT104_MANAGED)
             for name in set(TOOLS) - set(CT104_TOOLS) - {"codex"}:
                 (self.bin / name).unlink()
             self.tool("node", "v24.1.0")
@@ -322,7 +322,7 @@ class StanowiskoCheckTest(unittest.TestCase):
                 self.assert_difference(w, "99-local.json")
             with self.subTest(role=role, drift="base file of another role"):
                 w = self.station(role)
-                (w.etc / base).write_text(MANAGED if role == "ct104" else CEZAR_MANAGED)
+                (w.etc / base).write_text(MANAGED if role == "ct104" else CT104_MANAGED)
                 self.assert_difference(w, base, "differs")
             for tool in ("claude", "node") if role == "ct104" else ("claude", "node", "pyright"):
                 with self.subTest(role=role, drift="tool", tool=tool):
@@ -415,7 +415,7 @@ class StanowiskoCheckTest(unittest.TestCase):
         with mock.patch.object(module.sys, "platform", "linux"), \
                 mock.patch.object(module, "Path") as path:
             path.return_value.read_text.return_value = "6.8.12-pve"
-            for host, role in (("orca", "ct104"), ("claude", "ct103"), ("cezar", None)):
+            for host, role in (("orca", "ct104"), ("claude", "ct103"), ("stary", None)):
                 with mock.patch.object(module.socket, "gethostname", return_value=host):
                     self.assertEqual(module.detect_role(), role, host)
 

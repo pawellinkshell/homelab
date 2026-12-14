@@ -36,7 +36,7 @@
    - Draft → ready: an open non-Renovate draft whose head CI has been green for DRAFT_AFTER_MIN
      gets `gh pr ready` once per head SHA (merge-guard holds a draft at its entry gate and never
      marks it ready); a failure is retried after RETRY_MIN.
-   - Collect (HOM-758): a head whose „Cezar review”/„Cezar review B” status still says „Recenzja trwa
+   - Collect (HOM-758): a head whose review or review B status still says „Recenzja trwa
      (przebieg <run>)” (merge-guard's detached `pr-review --result` died) gets
      `PR_REVIEW_IF_DONE=1 pr-review --result <run>` here: a finished run posts its comment, status and
      ledger event; a running or limit-stopped run is left alone (exit 10) and asked again next run.
@@ -104,7 +104,8 @@ COLLECTS_PER_RUN = 4           # collects of finished, uncollected reviews per t
 COLLECT_TIMEOUT = 600          # s for one `PR_REVIEW_IF_DONE=1 pr-review --result`
 COLLECT_KEEP_D = 7             # collected run ids remembered this long
 NOT_DONE = 10                  # PR_REVIEW_IF_DONE=1 pr-review --result: run not finished, nothing changed
-REVIEW_CONTEXTS = ("Cezar review", "Cezar review B")
+# the old names until pr-review writes the new ones (HOM-1620)
+REVIEW_CONTEXTS = ("Orca review", "Orca review B", "Cezar review", "Cezar review B")
 RUNNING = re.compile(r"^Recenzja trwa \(przebieg ([0-9a-f]{8})\)$")  # set by pr-review start
 HANDOFFS_PER_RUN = 1           # CI fix sessions started per timer run
 LOG_LINES = 60                 # tail of the failed log handed to the fixer

@@ -1,6 +1,6 @@
 version: 2
 name: homelab-pr
-description: HOM task from Linear (port of Cezar homelab-pr, HOM-398, HOM-657) → Bounded Context → change (Opus) → merge the fresh base → run_checks.py → review vs acceptance criteria (Opus, PASS/FAIL matrix) → class C files and files in no class go to the owner's gate → PR text (Sonnet, data only) → form check before the push (pr-opis --dry-run) → push → PR through pr-utworz (not a draft) → wait for CI (red → fix) → Linear report (comment; In Review on success). Every fix loop at most 2 rounds.
+description: HOM task from Linear (HOM-398, HOM-657) → Bounded Context → change (Opus) → merge the fresh base → run_checks.py → review vs acceptance criteria (Opus, PASS/FAIL matrix) → class C files and files in no class go to the owner's gate → PR text (Sonnet, data only) → form check before the push (pr-opis --dry-run) → push → PR through pr-utworz (not a draft) → wait for CI (red → fix) → Linear report (comment; In Review on success). Every fix loop at most 2 rounds.
 # Start with `przebieg start --workflow homelab-pr --issue HOM-x --detach` (the gate needs an
 # Orca terminal). Engine rules (scripts/orca/silnik.py, card orca):
 # - Every cycle passes through a `loop` node; its counter never resets within a run.

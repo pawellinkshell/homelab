@@ -1,6 +1,6 @@
 version: 2
 name: pve-diagnoza
-description: Question about Proxmox state (backup, guest, tasks) (port of Cezar pve-diagnoza, HOM-657) → answer from pve-diag → review of the evidence (PASS/FAIL matrix) → verdict; a FAIL sends the answer back up to 2 times. No repo changes, no PR.
+description: Question about Proxmox state (backup, guest, tasks) (HOM-657) → answer from pve-diag → review of the evidence (PASS/FAIL matrix) → verdict; a FAIL sends the answer back up to 2 times. No repo changes, no PR.
 # HOM-54, HOM-70, HOM-657. Answer and review go to files in the worktree's git dir: outside the
 # repo, shared between steps.
 nodes:
@@ -74,7 +74,6 @@ nodes:
       [ "$(grep -v '^[[:space:]]*$' "$f" | tail -n 1)" = "VERDICT: pass" ]
   - id: rounds
     name: Answer fix rounds
-    # Cezar `onFail: {retry: diagnose, max: 2}`.
     type: loop
     max: 2
   - id: ok

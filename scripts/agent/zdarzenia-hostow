@@ -11,8 +11,7 @@ Three sources, all read-only and already allowed to the agent (no new host acces
     kopia-zdarzenie (deploy/nightly-backup) → BACKUP_STEP_STARTED | DONE | FAILED (noc, krok, wynik).
   - the Orca run registry (HOM-809, `scripts/orca/rejestr.py`: local dir in CT 104, orca-rejestr
     over http elsewhere) → execution.orca_run.started | .finished | .failed | .cancelled and
-    execution.orca_pr.linked, data silnik=orca. Cezar runs (HOM-389) are no longer read (HOM-1276);
-    their past execution.cezar_* events stay in the ledger.
+    execution.orca_pr.linked, data silnik=orca.
 Every imported event carries data.id; an id already in the ledger is skipped, so the import
 can run any number of times.
 

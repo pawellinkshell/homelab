@@ -29,7 +29,7 @@ def manifest(*srcs, **build):
 
 
 def marker(sha, verdict):
-    return "**Recenzja**\n<!-- cezar-pr-review run=r1 sha=%s verdict=%s -->" % (sha, verdict)
+    return "**Recenzja**\n<!-- orca-pr-review run=r1 sha=%s verdict=%s -->" % (sha, verdict)
 
 
 class Klasa(unittest.TestCase):
@@ -336,7 +336,7 @@ class NeverInstalled(unittest.TestCase):  # HOM-1379
     def test_reconcile_marks_installed_and_never_installed_files_as_deployed(self):  # A1
         paths = ["deploy/homepage/config/services.yaml", "deploy/homepage/.env.example",
                  "deploy/bramka/utworz-ct.sh", ".ai/modules/glos/kod/przejecia.py",
-                 "deploy/cezar/managed-settings.json"]  # a stack dir that no longer exists
+                 "deploy/stary/managed-settings.json"]  # a stack dir that no longer exists
         self.assertEqual(self.run_fake(["do-wdrożenia"], paths, ["--uzgodnij"]), "#7 +wdrożone -do-wdrożenia")
 
     def test_setup_sh_waits_for_wdrozone(self):  # HOM-1404: it is rerun by hand, drift cannot see that

@@ -272,7 +272,7 @@ class Poziomy(unittest.TestCase):
 
     def test_technical_failure_stays_error(self):
         # HOM-1005 A3: a run that broke keeps level ERROR on the step and on the run
-        missing = "No /home/dev/x/.git/worktrees/y/cezar-review.md: the review step did not record a verdict.\n"
+        missing = "No /home/dev/x/.git/worktrees/y/orca-review.md: the review step did not record a verdict.\n"
         self.assertEqual(levels(lz.orca_spans(check_run("verdict", missing))), ["ERROR", "ERROR"])
         # real record: the review file had no trailing newline and was for another head
         glued = "| C1 | PASS | x |\n\nVERDICT: failReview is not for HEAD b79b7b5\n"

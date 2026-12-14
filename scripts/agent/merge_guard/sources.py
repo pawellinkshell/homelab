@@ -40,8 +40,10 @@ RENOVATE = ("renovate[bot]", "app/renovate")
 USAGE_MAX_AGE = 15 * 60  # s; claude-usage writes every 5 min
 
 API_PATH = re.compile(r"repos/\{owner\}/\{repo\}/[A-Za-z0-9_./-]+(\?[A-Za-z0-9_=&.-]+)?")
-# The commit statuses of scripts/agent/pr-review.
-REVIEW_CONTEXTS = {"Cezar review": Stage.REVIEW_CLAUDE, "Cezar review B": Stage.REVIEW_B}
+# The commit statuses of scripts/agent/pr-review; the old names until pr-review writes the new
+# ones (HOM-1620), then they go. Callers group by stage, so a head may carry either name.
+REVIEW_CONTEXTS = {"Orca review": Stage.REVIEW_CLAUDE, "Orca review B": Stage.REVIEW_B,
+                   "Cezar review": Stage.REVIEW_CLAUDE, "Cezar review B": Stage.REVIEW_B}
 CHECKS_FAILURES = ("FAIL etap 2", "FAIL S2")  # a review status that reports red checks
 LIMIT_STATUS = "Przerwane limitem"
 # HOM-1368: the changed files with the fields automerge.stack_move() reads; a patch only for a
@@ -352,9 +354,10 @@ def superseded(done, steps, pr, branch=None, judge=None, sha=None):
 def review_facts(sha, statuses):
     """(results, running stages) of both reviewers from the commit statuses of a head."""
     results, running = [], []
-    for context, stage in REVIEW_CONTEXTS.items():
+    for stage in dict.fromkeys(REVIEW_CONTEXTS.values()):
         # GitHub lists the newest first: reversed, so two of the same second keep their order
-        mine = sorted((s for s in reversed(statuses) if s.get("context") == context),
+        mine = sorted((s for s in reversed(statuses)
+                       if REVIEW_CONTEXTS.get(s.get("context")) == stage),
                       key=lambda s: epoch(s.get("created_at")))
         for i, s in enumerate(mine):
             state, text = s.get("state"), s.get("description") or ""
