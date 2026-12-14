@@ -407,7 +407,7 @@ class StanowiskoCheckTest(unittest.TestCase):
         self.assertNotEqual(module.detect_role(), "windows")  # this Linux host keeps its role
 
     def test_hostname_orca_is_ct104(self):
-        # HOM-1566: CT 104 is renamed from cezar to orca
+        # HOM-1566: CT 104 has the hostname orca
         loader = importlib.machinery.SourceFileLoader("stanowisko_check", str(SCRIPT))
         spec = importlib.util.spec_from_loader("stanowisko_check", loader)
         module = importlib.util.module_from_spec(spec)
