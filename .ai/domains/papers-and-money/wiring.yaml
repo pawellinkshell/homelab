@@ -8,7 +8,7 @@
 # is named under `producer_external`. Readers inside the producing module (poczta odsiew,
 # dovecot, webmail) are not wiring; the module's events.yaml names them in the carrier.
 # `cycles` names the dependency cycles between modules of this domain that are still to resolve.
-# Copied from .ai/cezar/domains/papers-and-money.yaml, which stays until T7, and from
+# Copied from .ai/domains/papers-and-money/domena.yaml, which stays until T7, and from
 # the old service folders' events.yaml (removed in HOM-1457).
 domain: papers-and-money
 events:
@@ -97,7 +97,7 @@ cycles:
     events: [paperless.receipt.read, finance.transaction.matched]
     modules: [paperless, firefly]
     how: paperless emits receipts and reads the match state back (terminy mounts /opt/firefly/stan read-only and writes the empty field Firefly + tag firefly itself); firefly reads the receipt queue and writes the field Firefly + tag firefly through the Paperless API (account dopasowanie). Both sides write only empty values.
-    status: to resolve, a partnership with a dependency cycle (.ai/cezar/domains/papers-and-money.yaml relations, finance <-> documents)
+    status: to resolve, a partnership with a dependency cycle (.ai/domains/papers-and-money/domena.yaml relations, finance <-> documents)
   - name: mail-finance
     events: [mail.document.queued, finance.transaction.matched]
     modules: [poczta, firefly]

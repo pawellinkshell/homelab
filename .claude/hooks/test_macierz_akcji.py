@@ -31,7 +31,7 @@ FILES = {
     f"{P}/bezsciezek/agent/card.md": "---\ncode_refs: [deploy/bez/**]\n---\n",
     # an agent left only in the old folder is not read (HOM-1137)
     ".ai/" + "cezar/services/stary/agent.yaml": "service: stary\nwrite_paths: [deploy/stary/**]\n",
-    ".ai/cezar/domains/papers-and-money.yaml": "domain: papers-and-money\nservices: [poczta, firefly]\n",
+    ".ai/domains/papers-and-money/domena.yaml": "domain: papers-and-money\nservices: [poczta, firefly]\n",
     ".ai/okf/finance.md": "---\ntype: Module\ndomain: papers-and-money\ncode_refs: [scripts/finanse/**]\n---\n",
     ".ai/okf/backup.md": "---\ndomain: data-continuity\ncode_refs: [deploy/nightly-backup/**]\n---\n",
     ".ai/modules/poczta/kod/Dockerfile": "FROM python:3.12\nRUN pip install requests \\\n    imapclient\n",
@@ -202,6 +202,14 @@ class BoundedContext(Base):
                     f"{P}/bezsciezek/agent/card.md"):
             self.assertIsNotNone(self.edit(rel, e), rel)
 
+    def test_domain_file_at_the_old_path_still_counts(self):
+        # HOM-1571: a branch cut before the move keeps the domain file at the old path
+        new = self.repo / ".ai/domains/papers-and-money/domena.yaml"
+        old = self.repo / ".ai" / "cezar" / "domains" / "papers-and-money.yaml"
+        old.parent.mkdir(parents=True)
+        new.rename(old)
+        self.assertIsNone(self.edit("deploy/firefly/a.py", self.env("papers-and-money")))
+
     def test_unknown_role_denies_repo_edits(self):
         for role in ("nieznana", "../poczta", "Poczta", "stary"):
             why = self.edit(".ai/modules/poczta/kod/app.py", self.env(role))
@@ -237,8 +245,8 @@ class BoundedContext(Base):
             paths = ma.role_paths(root, svc)
             self.assertTrue(paths, svc)
             self.assertTrue(ma.allowed(f"{P}/{svc}/agent/card.md", paths), svc)
-        for dom in (root / ".ai/cezar/domains").glob("*.yaml"):
-            self.assertIsNotNone(ma.role_paths(root, dom.stem), dom.stem)
+        for dom in (root / ".ai/domains").glob("*/domena.yaml"):
+            self.assertIsNotNone(ma.role_paths(root, dom.parent.name), dom.parent.name)
 
 
 MODULE_FILES = {  # HOM-928: module agents in .ai/modules/<m>/agent/agent.yaml

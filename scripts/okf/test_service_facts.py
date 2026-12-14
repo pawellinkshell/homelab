@@ -150,8 +150,8 @@ class MiniYaml(unittest.TestCase):
             import yaml
         except ImportError:
             self.skipTest("no PyYAML (CI has it)")
-        # Tracked files only: the main checkout keeps gitignored worktree copies under .ai/cezar (HOM-486).
-        out = subprocess.run(["git", "ls-files", "--", "deploy/*docker-compose.y*ml", ".ai/modules/*/kod/docker-compose.y*ml", ".ai/cezar/*.yaml"],
+        # Tracked files only: the main checkout keeps gitignored worktree copies under .ai (HOM-486).
+        out = subprocess.run(["git", "ls-files", "--", "deploy/*docker-compose.y*ml", ".ai/modules/*/kod/docker-compose.y*ml", ".ai/orca/*.yaml"],
                              cwd=ROOT, capture_output=True, text=True, check=True).stdout
         rels = [sf.HOMEPAGE_SERVICES] + out.split()
         self.assertIn(".ai/modules/tailnet/kod/docker-compose.yml", rels)
@@ -429,7 +429,7 @@ class Repo(unittest.TestCase):
     def test_every_domain_service_has_generated_facts(self):  # HOM-1457 A3: no facts lost with the old folder
         import glob
         listed = set()
-        for path in glob.glob(os.path.join(ROOT, ".ai", "cezar", "domains", "*.yaml")):
+        for path in glob.glob(os.path.join(ROOT, ".ai", "domains", "*", "domena.yaml")):
             with open(path, encoding="utf-8") as f:
                 listed |= set((miniyaml.loads(f.read()) or {}).get("services") or [])
         self.assertGreater(len(listed), 40)

@@ -11,8 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 GATE = ROOT / "scripts" / "jev" / "gate.py"
-PROMPTS = (".ai/cezar/workflows/pr-review.yaml", ".ai/cezar/workflows/pr-review-b.yaml",
-           ".ai/orca/workflows/pr-review.yaml", ".ai/orca/workflows/pr-review-b.yaml")
+PROMPTS = (".ai/orca/workflows/pr-review.yaml", ".ai/orca/workflows/pr-review-b.yaml")
 OUTPUT_LIMIT = 15000  # BASH_MAX_OUTPUT_LENGTH, deploy/claude-code/managed-settings.d
 STEP = 12000
 FIRST_TURN = ["wc -c", "head -c 12000"] + ["tail -c +%d | head -c 12000" % (n * STEP + 1)

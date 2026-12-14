@@ -3,7 +3,7 @@
 # service_facts.py checks the rules of this file against .ai/modules/firefly/kod/docker-compose.yml
 # (HOM-992). scripts/agent/kontekst puts the rules of this file into the prompt (HOM-928). Process
 # rules of the ledger alone (bank dedup, NBP rate) moved here from
-# .ai/cezar/domains/papers-and-money.yaml as documented rules; the rule that spans modules
+# .ai/domains/papers-and-money/domena.yaml as documented rules; the rule that spans modules
 # (partner share) is in the domain wiring.yaml.
 service: firefly
 invariants:

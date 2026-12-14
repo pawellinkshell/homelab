@@ -262,7 +262,7 @@ nodes:
                   policy.toml and adds `Wdrożenie:`); a step before the deploy goes first as
                   `Przed wdrożeniem: …`. When nothing is deployed: one Polish sentence with the
                   reason. Else ""
-        "eval": only when .ai/cezar/workflows/, .ai/orca/workflows/,
+        "eval": only when .ai/orca/workflows/,
                   .claude/skills/model-routing/ or .ai/platform/decisions/model-routing.md changed:
                   the agent-eval run, or `redakcyjna: <powód>` / `nie dotyczy: <powód>`; for every
                   one of those paths, .ai/orca/workflows/ included (pr-utworz, matrix row

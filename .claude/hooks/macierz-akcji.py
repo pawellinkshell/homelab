@@ -14,7 +14,7 @@ A role file holds a role name, or JSON {"rola": "<role>", "zadanie": "HOM-xx"}.
 A role is a module or service (`.ai/modules/<role>/agent/agent.yaml`, which wins over
 `.ai/platform/services/<role>/agent/agent.yaml`, HOM-928, HOM-1127; the old service folders are
 not read, HOM-1137; paths = `write_paths`, or the card's `code_refs` when there are none), a
-domain (`.ai/cezar/domains/<role>.yaml`: the paths of its services and of the agents whose
+domain (`.ai/domains/<role>/domena.yaml`: the paths of its services and of the agents whose
 agent.yaml says `domain: <role>`, plus every OKF card with `domain: <role>`, the agent card of
 each such platform agent, and their `code_refs`), or the built-in role `zaleznosci` (dependency manifests only). Role files are read from the repo the
 edited file lives in.
@@ -178,9 +178,15 @@ def role_paths(root, role):
     got = service_paths(root, role)
     if got is not None:
         return got
-    try:
-        dom = (Path(root) / ".ai/cezar/domains" / f"{role}.yaml").read_text(encoding="utf-8")
-    except OSError:
+    # HOM-1571: moved to .ai/domains/<d>/domena.yaml; shortcut: the old path for branches cut
+    # before the move, drop it in HOM-661 F
+    for f in (f".ai/domains/{role}/domena.yaml", f".ai/cezar/domains/{role}.yaml"):
+        try:
+            dom = (Path(root) / f).read_text(encoding="utf-8")
+            break
+        except OSError:
+            pass
+    else:
         return None
     paths = []
     svcs = as_list(yaml_key(dom, "services"))
@@ -302,7 +308,7 @@ def new_text(tool, inp, old):
 def decide_edit(role, paths, rel, tool, inp, old):
     if paths is None:
         return ("role-unknown", f"rola „{role}” nie ma definicji (brak .ai/modules/{role}/agent/agent.yaml, "
-                f".ai/platform/services/{role}/agent/agent.yaml i .ai/cezar/domains/{role}.yaml); edycje w repo są zablokowane")
+                f".ai/platform/services/{role}/agent/agent.yaml i .ai/domains/{role}/domena.yaml); edycje w repo są zablokowane")
     dep_role = role in DEP_ALIASES
     if not dep_role and is_dep_manifest(rel):
         return ("dependencies", f"{rel} to manifest zależności: zmienia go tylko sesja z rolą „{DEP_ROLE}” "

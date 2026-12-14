@@ -20,7 +20,7 @@ Errors:
   <root>/<path>, listed in the okf index by its path, no `domain`); a file under .ai/modules/<A>/ naming another
   module (okf:modules/<B>, .ai/modules/<B>/, a relative link there), a
   module agent/events.yaml with consumers/producer, a module card without parent, a parent
-  without .ai/domains/<d>/card.md, a domain card without .ai/cezar/domains/<d>.yaml, a domain
+  without .ai/domains/<d>/card.md, a domain card without .ai/domains/<d>/domena.yaml, a domain
   wiring.yaml naming a module that is not its child; root cards .ai/{infra,platform}/card.md (id
   infra, platform; HOM-904), a card.md directly in .ai/domains/ or .ai/modules/,
 - the bundle root .ai/index.md without okf_version "0.3", an index.md below it with
@@ -72,7 +72,8 @@ import claims as claims_mod  # noqa: E402
 import refs as ref_mod  # noqa: E402
 
 CARDS_DIR = ".ai/okf"
-DOMAINS_DIR = ".ai/cezar/domains"
+DOMAINS_DIR = ".ai/domains"
+DOMAIN_FILE = "domena.yaml"  # HOM-1571: .ai/domains/<d>/domena.yaml
 AGENT_YAML = ("agent.yaml", "events.yaml", "invariants.yaml")
 # HOM-512: one folder schema for every narrow agent, told apart by kind
 # (decisions/agent-per-responsibility).
@@ -280,23 +281,26 @@ def index_links(root=ROOT):
     return links
 
 
+def domain_files(root=ROOT):
+    """{domain: repo path of its .ai/domains/<d>/domena.yaml} (HOM-1571)."""
+    ddir = os.path.join(root, DOMAINS_DIR)
+    return {d: f"{DOMAINS_DIR}/{d}/{DOMAIN_FILE}" for d in sorted(os.listdir(ddir))
+            if os.path.isfile(os.path.join(ddir, d, DOMAIN_FILE))} if os.path.isdir(ddir) else {}
+
+
 def validate_services(root=ROOT):
     """Errors for the narrow agent folders and the domain files (HOM-380, HOM-1457). The domain in
     agent.yaml follows the new domain model and may differ from the Cezar domain file: not compared."""
     errors = []
     homes = agent_homes(root)
-    ddir = os.path.join(root, DOMAINS_DIR)
-    for name in sorted(os.listdir(ddir)) if os.path.isdir(ddir) else []:
-        if not name.endswith(".yaml"):
-            continue
-        where = f"{DOMAINS_DIR}/{name}"
+    for name, where in domain_files(root).items():
         try:
-            data = miniyaml.load(os.path.join(ddir, name)) or {}
+            data = miniyaml.load(os.path.join(root, where)) or {}
         except ValueError as e:
             errors.append(f"{where}: does not parse: {e}")
             continue
-        if not isinstance(data, dict) or data.get("domain") != name[:-5]:
-            errors.append(f"{where}: needs top-level 'domain: {name[:-5]}'")
+        if not isinstance(data, dict) or data.get("domain") != name:
+            errors.append(f"{where}: needs top-level 'domain: {name}'")
             continue
         for s in data.get("services") or []:
             if str(s) not in homes:
@@ -552,18 +556,16 @@ def validate_bundle(tracked, root=ROOT):
 
 
 def domain_sections(root=ROOT):
-    """{domain: index section} from .ai/cezar/domains/*.yaml; a domain file with `parent`
+    """{domain: index section} from .ai/domains/*/domena.yaml; a domain file with `parent`
     (e.g. documents -> papers-and-money) lives in its parent's section. Plus cross-cutting."""
     out = {CROSS_CUTTING: CROSS_CUTTING}
-    ddir = os.path.join(root, DOMAINS_DIR)
-    for name in sorted(os.listdir(ddir)) if os.path.isdir(ddir) else []:
-        if name.endswith(".yaml"):
-            try:
-                data = miniyaml.load(os.path.join(ddir, name)) or {}
-            except ValueError:
-                continue
-            if isinstance(data, dict):
-                out[name[:-5]] = str(data.get("parent") or name[:-5])
+    for name, rel in domain_files(root).items():
+        try:
+            data = miniyaml.load(os.path.join(root, rel)) or {}
+        except ValueError:
+            continue
+        if isinstance(data, dict):
+            out[name] = str(data.get("parent") or name)
     return out
 
 
@@ -597,10 +599,10 @@ def validate_domains(cards, root=ROOT):
         where, dom = card_file(cid), fm.get("domain")
         if not dom:
             errors.append(f"{where}: frontmatter needs 'domain: <name>' "
-                          f"({DOMAINS_DIR}/<name>.yaml or {CROSS_CUTTING})")
+                          f"({DOMAINS_DIR}/<name>/{DOMAIN_FILE} or {CROSS_CUTTING})")
             continue
         if dom not in sections:
-            errors.append(f"{where}: domain {dom} has no {DOMAINS_DIR}/{dom}.yaml")
+            errors.append(f"{where}: domain {dom} has no {DOMAINS_DIR}/{dom}/{DOMAIN_FILE}")
             continue
         if cid in placed and placed[cid] != sections[dom]:
             errors.append(f"{where}: listed in index section `{placed[cid]}`, "
@@ -645,7 +647,7 @@ def validate_tiers(root=ROOT):
     """Tier rules of the modular monolith (HOM-867 T1b, HOM-871; .ai/okf-format.md „Local
     extensions”): a module names events, not modules (Invariant 1); consumers/producer only in
     the parent domain's wiring.yaml (D3); parent names an existing domain card; a domain card
-    keeps its .ai/cezar/domains/<d>.yaml until T7."""
+    has its .ai/domains/<d>/domena.yaml."""
     errors, parents = [], {}
     domains = {p.split("/")[2] for p in tier_files(root, "domains") if card_id(p)}
     for t in ("domains", "modules"):  # only tier 0 has a root card (HOM-904)
@@ -668,8 +670,8 @@ def validate_tiers(root=ROOT):
                 errors.append(f"{p}: frontmatter needs 'parent: <domain>' ({BUNDLE}/domains/<domain>/card.md)")
         if parent and str(parent) not in domains:
             errors.append(f"{p}: parent {parent} has no card {BUNDLE}/domains/{parent}/card.md")
-        if head == "domains" and not os.path.exists(os.path.join(root, DOMAINS_DIR, name + ".yaml")):
-            errors.append(f"{p}: domain {name} needs {DOMAINS_DIR}/{name}.yaml until T7 (HOM-867)")
+        if head == "domains" and not os.path.exists(os.path.join(root, DOMAINS_DIR, name, DOMAIN_FILE)):
+            errors.append(f"{p}: domain {name} needs {DOMAINS_DIR}/{name}/{DOMAIN_FILE} (HOM-867)")
     for p in tier_files(root, "modules"):
         parts = p.split("/")
         if len(parts) < 4:

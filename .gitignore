@@ -3,9 +3,6 @@ site/
 __pycache__/
 *.py[cod]
 
-# Cezar: przebiegi i stan lokalny (CT 104)
-.ai/cezar/runs/
-
 # Orca (HOM-656): rejestr przebiegów silnika i worktree bez Orca (CT 104)
 .ai/orca/runs/
 .ai/orca/worktrees/

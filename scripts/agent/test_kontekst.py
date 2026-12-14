@@ -42,7 +42,7 @@ class KontekstTest(unittest.TestCase):
             if entry.get("service"):
                 self.assertIsNotNone(K.agent_file(entry["service"]), label)
             else:
-                self.assertTrue((K.REPO / f".ai/cezar/domains/{entry['domain']}.yaml").is_file(), label)
+                self.assertTrue((K.REPO / f".ai/domains/{entry['domain']}/domena.yaml").is_file(), label)
 
     def test_every_agent_lists_mcp_and_existing_context(self):
         for name in K.agent_names():
@@ -203,13 +203,13 @@ class KontekstTest(unittest.TestCase):
         b = K.build(K.targets(["smart-home"]))
         self.assertIn("Domain `home`: service folders .ai/modules/glos/", b)  # HOM-948: module root
         self.assertIn(".ai/okf/smart-home.md", b)
-        self.assertIn("--- .ai/cezar/domains/home.yaml ---", b)
+        self.assertIn("--- .ai/domains/home/domena.yaml ---", b)
 
     def test_domain_takes_module_services(self):
         # HOM-948 A3: a domain's services also come from modules whose agent.yaml names it
         root = Path(_mkdtemp())
         files = {
-            ".ai/cezar/domains/pm.yaml": "domain: pm\nservices: [poczta]\n",
+            ".ai/domains/pm/domena.yaml": "domain: pm\nservices: [poczta]\n",
             ".ai/modules/poczta/agent/agent.yaml": "service: poczta\ndomain: pm\nmcp: []\n",
             ".ai/modules/paperless/agent/agent.yaml": "service: paperless\ndomain: pm\nmcp: [paperless]\n",
             ".ai/modules/glos/agent/agent.yaml": "service: glos\ndomain: home\nmcp: [przegladarka]\n",

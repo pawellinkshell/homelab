@@ -56,7 +56,7 @@ class TestMatrixFile(unittest.TestCase):
 
     def test_issue_change_types_present(self):
         ids = {t["id"] for t in M["types"]}
-        for want in ("okf-card", "script", "agent-script", "app-stack", "cezar-workflow", "docs", "class-c"):
+        for want in ("okf-card", "script", "agent-script", "app-stack", "orca-engine", "docs", "class-c"):
             self.assertIn(want, ids)
 
     def test_validate_catches_problems(self):
@@ -255,7 +255,7 @@ class TestSelection(unittest.TestCase):
         ids = [t["id"] for t in matrix.types_for(M, [".ai/okf/backup.md"])]
         self.assertIn("okf-card", ids)
         self.assertNotIn("class-c", ids)
-        self.assertIn("class-c", [t["id"] for t in matrix.types_for(M, [".ai/cezar/workflows/x.yaml"])])
+        self.assertIn("class-c", [t["id"] for t in matrix.types_for(M, [".ai/orca/workflows/x.yaml"])])
 
     def test_knowledge_roots_are_okf_cards(self):  # HOM-869: .ai/infra|platform|domains|modules
         for p in (".ai/modules/firefly/card.md", ".ai/infra/compute/103.md",
@@ -305,7 +305,7 @@ class TestSelection(unittest.TestCase):
         self.assertIn("type t: exclude_keep without exclude", matrix.validate(bad))
 
     def test_workflow_type_rows(self):  # HOM-535: process changes get the WF review rows
-        for path in (".ai/cezar/workflows/homelab-pr.yaml", "scripts/agent/automerge",
+        for path in (".ai/orca/workflows/homelab-pr.yaml", "scripts/agent/automerge",
                      "scripts/agent/handoff", "scripts/smoke/renowacja.py", "scripts/agent/macierz",
                      ".ai/verifiability-matrix.json", ".claude/hooks/macierz-akcji.py"):
             with self.subTest(path):

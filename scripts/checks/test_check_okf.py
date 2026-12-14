@@ -236,7 +236,7 @@ class ServiceFolders(unittest.TestCase):
         files = {base + "card.md": SERVICE_CARD, base + "generated.md": "x\n",
                  base + "invariants.yaml": "service: foo\ninvariants: []\n",
                  base + "events.yaml": "service: foo\nemits: []\n", base + "agent.yaml": "service: foo\nkind: service\n",
-                 ".ai/cezar/domains/things.yaml": "domain: things\nservices: [foo]\n", ".ai/okf/x.md": CARD}
+                 ".ai/domains/things/domena.yaml": "domain: things\nservices: [foo]\n", ".ai/okf/x.md": CARD}
         files.update({base + k.replace("_", "."): v for k, v in over.items()})
         return {k: v for k, v in files.items() if v is not None}
 
@@ -289,7 +289,7 @@ class ServiceFolders(unittest.TestCase):
 
     def test_domain_must_list_service(self):
         files = self.folder()
-        files[".ai/cezar/domains/things.yaml"] = "domain: things\nservices: [bar]\n"
+        files[".ai/domains/things/domena.yaml"] = "domain: things\nservices: [bar]\n"
         errs = c.validate_services(self.make(files))
         self.assertTrue(any("bar has no agent folder" in e for e in errs), errs)
 
@@ -532,8 +532,8 @@ class Domains(ServiceFolders):
         return CARD.replace("description: Test card.\n", f"description: Test card.\ndomain: {dom}\n") + body
 
     def files(self):
-        return {".ai/cezar/domains/things.yaml": "domain: things\nservices: []\n",
-                ".ai/cezar/domains/sub.yaml": "domain: sub\nparent: things\nservices: []\n",
+        return {".ai/domains/things/domena.yaml": "domain: things\nservices: []\n",
+                ".ai/domains/sub/domena.yaml": "domain: sub\nparent: things\nservices: []\n",
                 ".ai/okf/a.md": self.card("things", "See [b](b.md).\n"),
                 ".ai/okf/b.md": self.card("sub", "See [a](a.md).\n"),
                 ".ai/okf/q.md": self.card("cross-cutting", "[a](a.md) [b](b.md) [c](c.md)\n"),
@@ -584,7 +584,7 @@ class Tiers(ServiceFolders):
 
     def files(self, **extra):
         f = {".ai/okf/index.md": "", ".ai/modules/a/card.md": MODULE, ".ai/modules/b/card.md": MODULE,
-             ".ai/domains/d/card.md": CARD, ".ai/cezar/domains/d.yaml": "domain: d\nservices: []\n",
+             ".ai/domains/d/card.md": CARD, ".ai/domains/d/domena.yaml": "domain: d\nservices: []\n",
              ".ai/platform/secrets.md": "# Secrets\n", ".ai/infra/compute/103/card.md": CARD}
         f.update(extra)
         return f
@@ -671,7 +671,7 @@ class Tiers(ServiceFolders):
         self.assertTrue(any("modules/a/card.md" in e and "parent nope" in e for e in errs), errs)
         self.assertTrue(any("modules/b/card.md" in e and "parent" in e for e in errs), errs)
         self.assertTrue(any("domains/e/card.md" in e and "parent nope" in e for e in errs), errs)
-        self.assertTrue(any("domains/e/card.md" in e and ".ai/cezar/domains/e.yaml" in e for e in errs), errs)
+        self.assertTrue(any("domains/e/card.md" in e and ".ai/domains/e/domena.yaml" in e for e in errs), errs)
 
     def test_wiring_names_own_modules_only(self):
         wiring = "events:\n  - name: x.y.done\n    producer: a\n    consumers: [b, c]\n"
@@ -724,7 +724,7 @@ class GeneratedIndex(ServiceFolders):
 
     def test_hand_edited_index_fails_with_fix_command(self):
         stamp = "code_refs: []\ndocs: []\ngenerated: {by: claude-code/homelab, at: 2026-12-08T00:00:00Z}\n"
-        root = self.make({".ai/cezar/domains/home.yaml": "domain: home\nname_pl: Dom\n",
+        root = self.make({".ai/domains/home/domena.yaml": "domain: home\nname_pl: Dom\n",
                           ".ai/okf/quickstart.md": f"---\ntype: Guide\ndescription: map\ndomain: cross-cutting\n{stamp}---\n",
                           ".ai/okf/hub.md": f"---\ntype: Module\ndescription: hubs\ndomain: home\n{stamp}---\n"})
         index = os.path.join(root, ".ai/okf/index.md")

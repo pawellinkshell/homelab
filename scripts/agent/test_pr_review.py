@@ -841,9 +841,9 @@ class PrReviewTest(unittest.TestCase):
         self.assertNotIn("V: class-c", header)
 
     def test_real_matrix_workflow_rows(self):
-        # HOM-535: a PR touching .ai/cezar/workflows/ gets the WF-03/04/07/08 and eval rows.
+        # HOM-535: a PR touching .ai/orca/workflows/ gets the WF-03/04/07/08 and eval rows.
         pr = json.loads((self.tmp / "pr.json").read_text())
-        pr["files"] = [{"path": ".ai/cezar/workflows/homelab-pr.yaml"}]
+        pr["files"] = [{"path": ".ai/orca/workflows/homelab-pr.yaml"}]
         (self.tmp / "pr.json").write_text(json.dumps(pr))
         self.env["PR_REVIEW_MATRIX"] = str(PR_REVIEW.parents[2] / ".ai" / "verifiability-matrix.json")
         self.start()
@@ -851,7 +851,7 @@ class PrReviewTest(unittest.TestCase):
         for want in ("WF-03 gate", "WF-04 proof", "WF-07 at most one effect", "WF-08 retry", "Prompt or model"):
             self.assertIn("\nV: workflow | " + want, header)
         self.assertIn("HOM-527", header)
-        self.assertIn("\nV: cezar-workflow | ", header)
+        self.assertIn("\nV: orca-engine | ", header)
 
     def test_broken_matrix_only_warns(self):
         (self.tmp / "m.json").write_text("{not json")

@@ -82,7 +82,7 @@ Uzupełnione w [HOM-596](https://linear.app/pawel-linkshell-homelab/issue/HOM-59
 
 ## Propozycja: tokeny zadań Cezara (T10)
 
-Zadanie [HOM-595](https://linear.app/pawel-linkshell-homelab/issue/HOM-595). Mapa profili jest w pliku [`.ai/cezar/tozsamosci.yaml`](https://github.com/pawellinkshell/homelab/blob/main/.ai/cezar/tozsamosci.yaml); to jedyne miejsce tej listy. Dziś każdy przebieg to konto `dev` ze wszystkimi tokenami, więc kolumna „Tokeny” to stan docelowy.
+Zadanie [HOM-595](https://linear.app/pawel-linkshell-homelab/issue/HOM-595). Mapa profili jest w pliku [`.ai/orca/tozsamosci.yaml`](https://github.com/pawellinkshell/homelab/blob/main/.ai/orca/tozsamosci.yaml); to jedyne miejsce tej listy. Dziś każdy przebieg to konto `dev` ze wszystkimi tokenami, więc kolumna „Tokeny” to stan docelowy.
 
 | Profil | Zadania Cezara | Tokeny (docelowo) | Czego nie dostaje |
 |---|---|---|---|

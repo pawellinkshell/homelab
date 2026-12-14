@@ -10,7 +10,7 @@ context:
   - .ai/platform/services/lab/agent/generated.md
   - .ai/okf/sso.md
   - .ai/okf/network-ip.md
-  - .ai/cezar/domains/foundations.yaml
+  - .ai/domains/foundations/domena.yaml
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:

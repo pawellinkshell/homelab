@@ -4,18 +4,18 @@ description: Domain card of data-continuity (Ciągłość danych) - context back
 domain: data-continuity
 code_refs: []
 docs: [docs/event-storming.md]
-generated: {by: claude-code/homelab, at: 2026-12-12T16:28:15Z}
+generated: {by: claude-code/homelab, at: 2026-12-14T10:40:00Z}
 stale_after: "2027-03-04"
 ---
 # Domain: data-continuity
 
-Tier 1 domain of the modular monolith (format: [okf-format](../../okf-format.md) „Local extensions”), supporting type: the nightly backup chain on Lenovo PVE, ASUS PBS and offsite, and its checks. The event-storming source stays `.ai/cezar/domains/data-continuity.yaml` until T7 (HOM-867). Which side produces and consumes which event: [wiring.yaml](wiring.yaml). Sources in brackets. This card only routes; hosts, jobs and times live in the cards below.
+Tier 1 domain of the modular monolith (format: [okf-format](../../okf-format.md) „Local extensions”), supporting type: the nightly backup chain on Lenovo PVE, ASUS PBS and offsite, and its checks. The event-storming source stays `.ai/domains/data-continuity/domena.yaml` until T7 (HOM-867). Which side produces and consumes which event: [wiring.yaml](wiring.yaml). Sources in brackets. This card only routes; hosts, jobs and times live in the cards below.
 
 ## Facts
-- Context: `backup` (Kopie zapasowe): vzdump, the pxar jobs, nightly-backup, offsite and zdarzenia-hostow; aggregate Noc kopii. [`.ai/cezar/domains/data-continuity.yaml` `contexts`]
+- Context: `backup` (Kopie zapasowe): vzdump, the pxar jobs, nightly-backup, offsite and zdarzenia-hostow; aggregate Noc kopii. [`.ai/domains/data-continuity/domena.yaml` `contexts`]
 - Flow „Noc kopii”: wake ASUS → PBS answers → vzdump `all=1` (vault copy and database dumps at its start) → pxar copies after `job-end` → offsite copy → ASUS always powered off at the end → the morning check → night checked or incomplete. [`docs/event-storming.md` „Poziom procesów” 2; [wiring.yaml](wiring.yaml)]
-- Pivotal event: `backup.night.checked`, still proposed: no positive verdict is written; a bad night writes INVARIANT_VIOLATED `noc-kompletna` / `noc-bez-bledow`. Events with a carrier today: `backup.step.started`, `backup.step.finished`, `backup.step.failed`, `backup.dumps.written`, `backup.offsite.sent`, `backup.restore.tested`. [`.ai/cezar/domains/data-continuity.yaml`; `.ai/platform/services/nightly-backup/agent/events.yaml`]
-- Upstream: every context with data (conformist; Paperless publishes an export). Downstream: the agent factory (a Linear bug on a bad night). [`.ai/cezar/domains/data-continuity.yaml`]
+- Pivotal event: `backup.night.checked`, still proposed: no positive verdict is written; a bad night writes INVARIANT_VIOLATED `noc-kompletna` / `noc-bez-bledow`. Events with a carrier today: `backup.step.started`, `backup.step.finished`, `backup.step.failed`, `backup.dumps.written`, `backup.offsite.sent`, `backup.restore.tested`. [`.ai/domains/data-continuity/domena.yaml`; `.ai/platform/services/nightly-backup/agent/events.yaml`]
+- Upstream: every context with data (conformist; Paperless publishes an export). Downstream: the agent factory (a Linear bug on a bad night). [`.ai/domains/data-continuity/domena.yaml`]
 - Where the detail lives (not repeated here):
   - Hosts: [ASUS and PBS](okf:infra/nodes/asus) (datastore, WoL, power strip, nightly window), [network disk node](okf:infra/nodes/nas) and its [CT 106](okf:infra/compute/nas), the iPhone backup [CT 201](okf:infra/compute/iphone-kopia).
   - Standard and check: [backup standard](okf:platform/standards/backup) (what vzdump covers, own jobs, offsite, restore tests), [vzdump-check](okf:platform/services/vzdump-check) (the verdict at 06:00).
@@ -28,7 +28,7 @@ Tier 1 domain of the modular monolith (format: [okf-format](../../okf-format.md)
 - noc sprawdzona: the night has every step done without error (invariants noc-kompletna, noc-bez-bledow).
 - retencja: kept copies, 14 daily / 8 weekly / 12 monthly.
 - odtworzenie: a restore test of one guest from PBS (HOM-18); the domain file says „not yet an event”, while `.ai/platform/services/nightly-backup/agent/events.yaml` has `backup.restore.tested` (HOM-479); open as HOM-945.
-- Source: `.ai/cezar/domains/data-continuity.yaml` `glossary`.
+- Source: `.ai/domains/data-continuity/domena.yaml` `glossary`.
 
 ## Do
 - A task in this domain: read this card, then the tier 0 card or service folder it touches; cross-module effects go through events in [wiring.yaml](wiring.yaml).

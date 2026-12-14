@@ -6,7 +6,7 @@ of `scripts/triage/zbierz` and writes `triage.json`. This script holds the deter
 
   sprawdz  the report is well formed and grounded: every evidence line appears verbatim in the
            digest, every digest problem id is either ranked or listed in `pozostale` with a
-           reason (nothing dropped in silence), every `obszar` is a key of .ai/cezar/obszary.yaml
+           reason (nothing dropped in silence), every `obszar` is a key of .ai/orca/obszary.yaml
            or `brak`, every `karta` exists in the repo, at most 5 ranked problems.
   zglos    turns ranked problems into Linear issues (one per problem id, `linear create --key
            triage-<id>`, so a problem seen in many runs gives one issue), label Obszar/<obszar>.
@@ -40,7 +40,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
-OBSZARY = os.path.join(ROOT, ".ai/cezar/obszary.yaml")
+OBSZARY = os.path.join(ROOT, ".ai/orca/obszary.yaml")
 LINEAR = os.environ.get("TRIAGE_LINEAR", os.path.join(ROOT, "scripts/agent/linear"))
 STAN = os.path.expanduser(os.environ.get("TRIAGE_STAN", "~/.local/state/homelab/triage.json"))
 WORKFLOW = "triage"

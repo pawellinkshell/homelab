@@ -21,7 +21,7 @@ _l.exec_module(so)
 
 FILES = {
     ".ai/platform/services/paperless/agent/agent.yaml":
-        "service: paperless\nkind: service\ncontext:\n  - .ai/cezar/domains/documents.yaml  # dom\n"
+        "service: paperless\nkind: service\ncontext:\n  - .ai/domains/documents/domena.yaml  # dom\n"
         "  - docs/wspolne.md\nwrite_paths: [deploy/paperless/**, docs/dokumenty.md]\n",
     ".ai/platform/services/paperless/agent/card.md": "---\n---\n",
     # an agent left only in the old folder is not read (HOM-1137)
@@ -29,7 +29,7 @@ FILES = {
     "deploy/stary/a": "x\n",
     ".ai/platform/services/firefly/agent/agent.yaml":
         "service: firefly\nkind: service\nwrite_paths: [deploy/firefly/**, docs/finanse.md]\n",
-    ".ai/cezar/domains/documents.yaml": "domain: documents\nservices: [paperless]\n",
+    ".ai/domains/documents/domena.yaml": "domain: documents\nservices: [paperless]\n",
     ".ai/okf/backup.md": "x\n",
     "CLAUDE.md": "x\n",
     "deploy/paperless/compose.yaml": "x\n",
@@ -65,7 +65,7 @@ class T(unittest.TestCase):
 
     def test_in_scope_reads_pass(self):
         for rel in ("deploy/paperless/compose.yaml", "docs/dokumenty.md", "docs/wspolne.md",
-                    ".ai/cezar/domains/documents.yaml", ".ai/platform/services/paperless/agent/card.md",
+                    ".ai/domains/documents/domena.yaml", ".ai/platform/services/paperless/agent/card.md",
                     "CLAUDE.md", ".ai/okf/backup.md"):
             self.assertIsNone(self.run_hook("Read", rel), rel)
 

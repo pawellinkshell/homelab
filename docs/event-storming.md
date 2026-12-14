@@ -168,7 +168,7 @@ Właściciel przyjął wszystkie rekomendacje. Obowiązują od teraz:
 
 ## Następne zadania
 
-1. HOM-439: `.ai/cezar/domains/<domena>.yaml` dla 7 domen ze słownikiem, kontekstami i relacjami (klasa C); `documents.yaml` to kontekst domeny `papers-and-money`.
+1. HOM-439: `.ai/domains/<domena>/domena.yaml` dla 7 domen ze słownikiem, kontekstami i relacjami (klasa C); `.ai/domains/documents/domena.yaml` to kontekst domeny `papers-and-money`.
 2. HOM-440: `events.yaml` dla poczty, Firefly, nocy kopii, pve-op i głosu, wzorem Paperless. Pliki są dziś w `.ai/modules/{poczta,firefly,glos}/agent/` i `.ai/platform/services/{nightly-backup,pve-op}/agent/`; przedrostek nazwy to klucz kontekstu z pliku domeny (`mail`, `finance`, `backup`, `deployments`, `host-access`, `voice`). Zdarzenia, których żaden kod jeszcze nie zapisuje, mają `status: proposed` (np. „Noc sprawdzona” = `backup.night.checked`).
 3. HOM-441 (zrobione): zdarzenie `factory.owner_ask.answered` i czas czekania w raporcie nadzorcy.
 4. HOM-18: krok „odtworzenie” w nocy kopii z próbnym przywróceniem jednego CT.

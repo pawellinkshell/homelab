@@ -1,5 +1,5 @@
 # CT 102 `adguard` (DNS) host agent (HOM-516). Class A (HOM-584): the agent merges it; its `mcp:` list narrows the session's MCP servers.
-# Context injection: scripts/agent/kontekst via .ai/cezar/obszary.yaml.
+# Context injection: scripts/agent/kontekst via .ai/orca/obszary.yaml.
 service: adguard
 kind: host
 domain: platform
@@ -9,7 +9,7 @@ context:
   - .ai/platform/services/adguard/agent/card.md
   - .ai/platform/services/adguard/agent/generated.md
   - .ai/okf/network-ip.md
-  - .ai/cezar/domains/platform.yaml
+  - .ai/domains/platform/domena.yaml
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:

@@ -6,7 +6,7 @@ description: Root operation on pve via pve-op (port of Cezar host-op, HOM-657) �
 # /usr/local/lib/host-op/hostop.py (root-owned, installed from origin/main), never a file from
 # the run worktree. pve-op on pve still enforces its own lists, windows, daily limit and shadow
 # mode. Files in the worktree's git dir: host-op-plan.json, host-op-plan.sha256, cezar-review.md
-# (the name hostop.py pins the review to; .ai/cezar/host-op is class C, so it stays),
+# (the name hostop.py pins the review to; .ai/orca/host-op is class C, so it stays),
 # host-op-result.json, host-op-journal.jsonl. The report is the verify step's answer.
 # Loops match Cezar's `onFail`: plan check → plan up to 2 times, review verdict → plan once.
 nodes:

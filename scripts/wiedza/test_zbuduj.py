@@ -25,10 +25,10 @@ class Repo:
     def __init__(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = self.tmp.name
-        for d in (".ai/okf", ".ai/cezar/domains", ".ai/modules/svc"):
+        for d in (".ai/okf", ".ai/domains/platform", ".ai/domains/home", ".ai/modules/svc"):
             os.makedirs(os.path.join(self.root, d))
-        self.write(".ai/cezar/domains/platform.yaml", "domain: platform\nname_pl: Platforma\n")
-        self.write(".ai/cezar/domains/home.yaml", "domain: home\nname_pl: Dom\n")
+        self.write(".ai/domains/platform/domena.yaml", "domain: platform\nname_pl: Platforma\n")
+        self.write(".ai/domains/home/domena.yaml", "domain: home\nname_pl: Dom\n")
 
     def write(self, rel, text):
         with open(os.path.join(self.root, rel), "w", encoding="utf-8") as f:

@@ -1,5 +1,5 @@
 # CT 103 `claude` (agent host) host agent (HOM-516). Class A (HOM-584): the agent merges it; its `mcp:` list narrows the session's MCP servers.
-# Context injection: scripts/agent/kontekst via .ai/cezar/obszary.yaml.
+# Context injection: scripts/agent/kontekst via .ai/orca/obszary.yaml.
 service: claude-code
 kind: host
 domain: agent-factory
@@ -11,7 +11,7 @@ context:
   - .ai/okf/host-access.md
   - .ai/okf/handoff.md
   - .ai/okf/token-economy.md
-  - .ai/cezar/domains/agent-factory.yaml
+  - .ai/domains/agent-factory/domena.yaml
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
