@@ -623,6 +623,12 @@ class Truncation(unittest.TestCase):
                 self.assertNotRegex(rule(cmd) or "", r"empties a file|truncates a file")
                 self.assertIsNone(rule(cmd))
 
+    def test_a_shell_script_starting_with_a_redirect_is_still_checked(self):
+        for cmd in ("sh -c '</dev/null reboot'", "sudo pct exec 101 -- bash -lc '</dev/null reboot'",
+                    "sh -c '>/opt/x'", "sudo pct exec 101 -- sh -c '2>/dev/null reboot'"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(g.decide(cmd, use_jev=False)["layer"], "rule")
+
     def test_a3_reason_has_no_command_text(self):
         for cmd in ("> /opt/secretname", ": > relative-secretname", "truncate -s0 /srv/secretname"):
             with self.subTest(cmd=cmd):
