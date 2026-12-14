@@ -12,7 +12,7 @@ Unit of work: `/opt/pytania/stan/licznik.json`, the log of container `pytania` a
 
 ## Steps
 1. `python3 scripts/smoke/smoke.py pytania` (no quota used).
-2. Count and log (numbers, lengths, tool names, errors; no question texts): `ssh docker 'cat /opt/pytania/stan/licznik.json; docker logs pytania 2>&1 | grep -E "pytanie|polecenie|potwierdzenie" | tail -20'`. [`serwer.py:94,219-231,470-500`]
+2. Count and log (numbers, lengths, tool names, errors; no question texts): `ssh docker 'cat /opt/pytania/stan/licznik.json; docker logs pytania 2>&1 | grep -E "pytanie|polecenie|potwierdzenie" | tail -20'`. [`serwer.py:94,219-231,476-507`]
 3. Read the answer:
    - `limit wyczerpany`: the daily limit; it resets at midnight Europe/Warsaw. Raising `PYTANIA_LIMIT` needs the owner. [`serwer.py:50,100-122`]
    - `przekroczony czas 40 s`: Claude was slow; retry once, then check the subscription limits. [`serwer.py:38,224-227`]
