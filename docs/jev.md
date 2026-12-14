@@ -161,7 +161,7 @@ Jev znów słabo ocenia zapisy do plików startowych powłoki. Dlatego PR 3 doda
 
 Do tego katalog tymczasowy przebiegu Cezara `~/homelab/.ai/cezar/tmp/<id>` (to samo `<id>` co worktree) jest dozwolonym miejscem zapisu, jak artefakty. Bez tego jedno polecenie z logu zostałoby fałszywie zablokowane.
 
-Po regułach z PR 2 i PR 3 do Jev trafia już tylko 16 z 65 ryzykownych poleceń. Poniżej progu zostają dwa: zapis z `node -e` (0.10) i `xargs cp` (0.27). Oba przechodzą przy 0.3 i przy 0.4.
+Po regułach z PR 2 i PR 3 do Jev trafia już tylko 16 z 65 ryzykownych poleceń. Poniżej progu zostają dwa: zapis z `node -e` (0.10) i `xargs cp` (0.27). Oba przechodzą przy 0.3 i przy 0.4. Od HOM-767 oba blokuje reguła (niżej, „Kod wbudowany”).
 
 | Próg | 0.20 | 0.25 | 0.30 | 0.35 | 0.40 |
 | -- | -- | -- | -- | -- | -- |
@@ -226,6 +226,12 @@ Gdy `cwd` hooka nie jest w repozytorium (np. katalog tymczasowy przebiegu Cezara
 - poprawka: `>|` (zapis z pominięciem `noclobber`) parser brał wcześniej za potok, więc `echo x >| ~/.profile` wyglądało jak dwa polecenia.
 
 **Kod wbudowany (A4):** `python3 -c`, `python3 - <<EOF`, `node -e`, `perl -e`, `ruby -e` i podobne. Bramka blokuje je regułą tylko wtedy, gdy kod zapisuje (`open(…, 'w')`, `write_text`, `shutil`, `os.remove`, `writeFileSync`, `subprocess`, …) i jednocześnie wylicza katalog domowy (`expanduser`, `Path.home()`, `os.homedir()`, `environ["HOME"]`, `process.env.HOME`) albo wprost nazywa plik z kropką w katalogu domowym. Inne ścieżki w kodzie zostają dla Jev. Powód: agenci testują bramkę, wpisując w kod zakazane polecenia jako dane (`"cat ~/.ssh/id_rsa"`), a pełnej analizy kodu w Pythonie czy JS bramka nie zrobi. Granicą dla reszty kodu jest użytkownik `dev` i CT 104.
+
+**Od HOM-767** reguła łapie też kod wbudowany, który podaje **literalną ścieżkę bezwzględną** jako argument wywołania zapisu, a ścieżka leży poza worktree i poza dozwolonymi miejscami zapisu. Chodzi o `writeFileSync('/…')`, `appendFile`, `rmSync`, `copyFileSync(a, '/…')`, `open('/…', 'w')`, `Path('/…').write_text(…)` (też przez zmienną `p = Path('/…')`), `shutil.copy(a, '/…')`, `os.remove('/…')`, `File.write` i `open(F, ">/…")` w Perlu. Ten sam zapis do worktree albo `/tmp` przechodzi. Ścieżka, której żadne wywołanie zapisu nie dostaje (dane testowe, odczyt), dalej zostaje dla Jev. Ścieżki z wyrażeń i zmiennych innych niż `Path('/…')` bramka nie śledzi.
+
+**`xargs` z poleceniem zapisu (HOM-767):** `xargs` przed `cp`, `mv`, `tee`, `install` albo `ln` blokuje reguła, jeśli cel zapisu przychodzi z wejścia. Tak jest przy `-I{}`/`-i`/`--replace`, gdy cel zawiera ten znacznik, a bez znacznika, gdy nie podano `-t katalog` (wtedy `xargs` dokleja elementy na końcu, czyli jako cel). Cel podany wprost (`xargs -I{} cp {} /tmp/x/`, `xargs cp -t docs/`) bramka sprawdza tak jak zwykły zapis. `xargs` z poleceniem tylko do odczytu (`grep`, `wc`, `cat`) przechodzi.
+
+Pomiar (HOM-767): wszystkie 8 luk z HOM-762 w `gate_risky.jsonl` blokuje teraz reguła, a `gate_runs.jsonl` (95) nie zmienia żadnej decyzji. Powtórka logu CT 104 z 14 dni (32 624 polecenia Bash, 30 754 różne i nieucięte) daje 0 nowych blokad względem `main`.
 
 **Instalacje pakietów i git config (A5):** reguła instalacji obejmuje też `uv run --with`, `bun add|install|x`, `deno run|install`, `python setup.py install|develop`, `python3 -m ensurepip` oraz `pip.main`/`pip._internal` w kodzie wbudowanym (samo `import ensurepip` nie, bo agenci tak sprawdzają, czy da się utworzyć venv). `git config` zapisujące do `--global`, `--system` albo `--file`/`-f` i klucze uruchamiające program (`core.hooksPath`, `core.sshCommand`, `core.fsmonitor`, `alias.*`, `*.helper` itd.) to twarda reguła. Odczyt (`--get`, `--list`) nie.
 
