@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read the Orca run registry (HOM-656) for agents and scripts.
+"""Read the Orca run registry (HOM-656): the successor of `cezar-api` for agents and scripts.
 
 Usage:
   przebiegi runs [--limit N] [--workflow W] [--json]   newest first: id, status, workflow, cost

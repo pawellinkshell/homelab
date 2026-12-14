@@ -232,7 +232,7 @@ Warunek wstępny `pbs-idle` (w kodzie), wszystkie punkty muszą być spełnione:
 
 Ograniczenie: konto `immich-backup@pbs` widzi swoje zadania (backupy z Lenovo i Immicha). Zadania uruchamiane przez sam PBS (weryfikacja, garbage collection, prune z harmonogramu) mogą nie być widoczne. Pełny podgląd wymaga osobnego tokenu z rolą `Audit` na `pve` (osobne zadanie, jeśli okaże się potrzebny).
 
-## Workflow `host-op`
+## Workflow `host-op` { #workflow-cezara-host-op }
 
 Zadanie z operacją root na `pve` (np. „zrestartuj Caddy w CT 104”, „zaktualizuj pakiety w CT 103”) agent zleca przez workflow `host-op` w Orce (`.ai/orca/workflows/host-op.yaml`). Agent tylko planuje. Operacje wykonuje krok-polecenie, a `pve-op` i tak sprawdza wszystko po swojej stronie.
 

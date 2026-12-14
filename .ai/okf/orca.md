@@ -1,6 +1,6 @@
 ---
 type: Module
-description: Orca workflow engine for the agent factory - graph files, run registry, Orca hooks and local fallback.
+description: Orca workflow engine for the agent factory - graph files, run registry, Orca hooks and local fallback; successor of Cezar.
 domain: agent-factory
 code_refs: [scripts/orca/**, .ai/orca/workflows/**, .ai/orca/automatyzacje.yaml, scripts/triaz/**, .ai/orca/boty/**]
 docs: [https://github.com/pawellinkshell/homelab/blob/main/scripts/orca/README.md]

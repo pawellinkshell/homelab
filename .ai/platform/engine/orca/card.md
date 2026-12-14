@@ -1,6 +1,6 @@
 ---
 type: Guide
-description: Engine part orca - the workflow engine of unattended agent runs in CT 104 (graph files, run registry, local fallback); routed to card orca.
+description: Engine part orca - the workflow engine of unattended agent runs in CT 104 (graph files, run registry, local fallback), successor of Cezar; routed to card orca.
 domain: agent-factory
 code_refs: []
 docs: [scripts/orca/README.md]

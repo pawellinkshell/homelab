@@ -1,6 +1,6 @@
 ---
 type: Module
-description: Jev: command gate hook in Orca runs (Claude and Codex) (hard rules, .claude/ reads, git disk reads) and Jev measurements (NO-GO decisions).
+description: Jev: command gate hook in Cezar and Orca runs (Claude and Codex) (hard rules, .claude/ reads, git disk reads) and Jev measurements (NO-GO decisions).
 domain: agent-factory
 code_refs: [scripts/jev/**, deploy/orca/codex-requirements.toml, deploy/orca/codex-managed-config.toml]
 docs: [docs/jev.md]

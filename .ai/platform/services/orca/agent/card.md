@@ -1,6 +1,6 @@
 ---
 type: Module
-description: CT 104 `orca` (192.168.51.16): Orca agent host behind Caddy basic auth; workflows homelab-pr, pr-review, host-op.
+description: CT 104 `orca` (192.168.51.16): Cezar agent task panel behind Caddy basic auth; workflows homelab-pr, pr-review, host-op.
 code_refs: [deploy/orca/**, .ai/platform/services/orca/agent/events.yaml, .ai/platform/services/orca/agent/invariants.yaml, .ai/platform/services/orca/agent/agent.yaml]
 docs: [deploy/orca/README.md, docs/lenovo-pve.md]
 generated: {by: claude-code/homelab, at: 2026-12-14T20:55:48Z}
