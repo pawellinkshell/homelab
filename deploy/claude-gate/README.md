@@ -32,7 +32,7 @@ Zasady oceny, pomiar na zbiorze testowym, tryb cienia i włączenie: [Bramka pas
 | Usługa `claude-gate` | `pve`: `/usr/local/sbin/claude-gate`, `claude-gate.service`, użytkownik systemowy `claude-gate` | Stan w `/var/lib/claude-gate/state.json`; nasłuch `192.168.51.10:8765` |
 | Reguły pasa 2 | `pve`: `/usr/local/lib/claude-gate/` (`pve_gate.py`, `gate.py`, `jev.py` z [`scripts/jev`](../../scripts/jev)) | `root:root 644`. Brak plików albo błąd w regułach = każde polecenie pasa 2 zatrzymane |
 | Tryb pasa 2 | `pve`: `/etc/claude-gate/lane2-mode` | `shadow` (domyślnie, także bez pliku) albo `enforce`; zmienia właściciel |
-| Klucz Jev | `pve`: `/etc/claude-gate/jev-key` (`root:claude-gate 640`) | Osobny klucz OpenRouter `jev-pve-gate`, limit 2 USD/mies. Brak klucza = Jev nie odpowiada = zatrzymanie |
+| Klucz Jev | `pve`: `/etc/claude-gate/jev-key` (`root:claude-gate 640`) | Osobny klucz OpenRouter `jev-pve-gate`, limit 2 USD, bez odnawiania. Brak klucza = Jev nie odpowiada = zatrzymanie |
 | Log decyzji | `pve`: `/var/lib/claude-gate/decisions.jsonl` | Jedna linia JSON na decyzję, polecenie po filtrze sekretów; rotacja po 5 MB; czyta go `pve-op gate-decisions` (bez polecenia) dla Langfuse w CT 103 (HOM-1434) |
 | Hasło właściciela | `pve`: `/etc/claude-gate/passwd` (PBKDF2-SHA256, `root:claude-gate 640`) | Ustawia właściciel: `claude-gate passwd` (root na `pve`). Agent go nie zna |
 | Bramka SSH | `pve` i ASUS: `/usr/local/sbin/claude-gate-check` | Wywoływana z `authorized_keys` (`command=…,from="192.168.51.15",no-pty,…`); robi snapshot gościa, gdy usługa go zleci; logi w `journalctl -t claude-gate` |
@@ -86,7 +86,7 @@ done
 $G show origin/main:deploy/claude-gate/claude-gate.py    | install -m 0755 /dev/stdin /usr/local/sbin/claude-gate
 $G show origin/main:deploy/claude-gate/claude-gate-check | install -m 0755 /dev/stdin /usr/local/sbin/claude-gate-check
 
-# 2. pve (root): klucz OpenRouter „jev-pve-gate” (limit 2 USD/mies.); wklej po znaku zachęty, nie do czatu
+# 2. pve (root): klucz OpenRouter „jev-pve-gate” (limit 2 USD, bez odnawiania); wklej po znaku zachęty, nie do czatu
 read -rs K && printf '%s\n' "$K" | install -m 0640 -o root -g claude-gate /dev/stdin /etc/claude-gate/jev-key; unset K
 
 # 3. pve (root): druga linia w /home/claude/.ssh/authorized_keys (pas 3); pierwsza zostaje bez zmian
