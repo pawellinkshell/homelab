@@ -1,13 +1,13 @@
 # Domain „Papiery i pieniądze” (HOM-439, event storming HOM-438): core.
 # Ready apps (mail archive, Paperless, Firefly, Spliit); the glue between them is our own.
-# Context „Dokumenty” has its own file documents.yaml (service paperless).
+# Context „Dokumenty” has its own file .ai/domains/documents/domena.yaml (service paperless).
 domain: papers-and-money
 name_pl: Papiery i pieniądze
 type: core
 services: [poczta, firefly]
 contexts:
   mail: {name_pl: Poczta, aggregates: [Wiadomość], owns: "mailbox archive, Jev triage"}
-  documents: {name_pl: Dokumenty, aggregates: [Dokument], file: documents.yaml}
+  documents: {name_pl: Dokumenty, aggregates: [Dokument], file: .ai/domains/documents/domena.yaml}
   finance: {name_pl: Finanse domowe, aggregates: [Transakcja], owns: "Firefly III, bank-sync, Spliit"}
 pivotal_events: [paperless.document.consumed, finance.transactions.imported]  # catalogs: services/*/events.yaml (HOM-440)
 upstream:
