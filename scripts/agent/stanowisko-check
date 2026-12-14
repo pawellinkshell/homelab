@@ -79,7 +79,7 @@ def detect_role():
         return "windows"
     if "microsoft" in release:
         return "wsl"
-    return {"claude": "ct103", "cezar": "ct104"}.get(socket.gethostname())
+    return {"claude": "ct103", "orca": "ct104"}.get(socket.gethostname())
 
 
 def output(cmd, text=True):
@@ -300,7 +300,7 @@ def quiet(role, repo, etc):
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Compare this agent workstation with the reference.")
     ap.add_argument("--role", choices=ROLES,
-                    help="default: detected (Windows, WSL kernel, hostname claude or cezar)")
+                    help="default: detected (Windows, WSL kernel, hostname claude or orca)")
     ap.add_argument("--repo", type=Path, default=REPO)
     ap.add_argument("--quiet", action="store_true", help="hook mode: one line on drift, always exit 0")
     a = ap.parse_args(argv)

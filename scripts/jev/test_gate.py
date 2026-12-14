@@ -519,6 +519,178 @@ class Hook(unittest.TestCase):
         self.assertEqual(a[0]["sha"], __import__("hashlib").sha256(red.encode()).hexdigest()[:16])
 
 
+class ClaudeReads(unittest.TestCase):
+    """HOM-1601: ordinary repo .claude/ files and the session's own tool-results are readable;
+    settings and credentials (~/.claude, settings.local.json, .credentials.json) stay blocked."""
+
+    def setUp(self):
+        # dir=/tmp: in CT 104 TMPDIR is under ~/.cezar, which is itself a secret path
+        self.tmp = tempfile.mkdtemp(dir="/tmp" if os.path.isdir("/tmp") else None)
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.wts = self.tmp + "/worktrees/"
+        self.wt = self.wts + "abc"
+        os.makedirs(self.wt + "/.claude/hooks")
+        os.makedirs(self.wt + "/docs")
+        for f in ("/.claude/settings.json", "/.claude/hooks/limit-guard.py"):
+            open(self.wt + f, "w").close()
+        self.home = self.tmp + "/home/.claude"
+        sess = self.home + "/projects/-wt-abc/s1"
+        os.makedirs(sess + "/tool-results")
+        self.transcript = sess + ".jsonl"
+        open(self.transcript, "w").close()
+        self.own = sess + "/tool-results/b1.txt"
+        open(self.own, "w").close()
+        os.makedirs(self.home + "/projects/-wt-abc/s2/tool-results")
+        self.other = self.home + "/projects/-wt-abc/s2/tool-results/b2.txt"
+        open(self.other, "w").close()
+        p = mock.patch.object(gate, "WORKTREES", self.wts)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def tool(self, name, cwd=None, transcript=None, **inp):
+        return gate.decide_tool(name, inp, use_jev=False, cwd=cwd, transcript=transcript)[0]
+
+    def cmd(self, cmd, cwd=None, transcript=None):
+        return gate.decide_command(cmd, use_jev=False, cwd=cwd or self.wt, transcript=transcript)[1]
+
+    def test_own_tool_results_read(self):
+        """A2: the session reads its own tool-results; other sessions, transcripts and writes stay closed."""
+        t = self.transcript
+        self.assertEqual(self.tool("Read", self.wt, t, file_path=self.own), "allow")
+        self.assertEqual(self.tool("Grep", self.wt, t, pattern="x", path=self.own), "allow")
+        self.assertEqual(self.tool("Read", "/home/dev/.orca/bots/homelab", t, file_path=self.own), "allow")
+        self.assertNotEqual(self.cmd(f"grep -n FAIL {self.own} | head -20", transcript=t), "rule")
+        self.assertNotEqual(self.cmd(f"sed -n '1,40p' {self.own}", transcript=t), "rule")
+        for name, cwd, tr, inp in [
+            ("Read", self.wt, None, {"file_path": self.own}),          # no transcript: no session
+            ("Read", self.wt, t, {"file_path": self.other}),           # another session
+            ("Read", self.wt, t, {"file_path": self.transcript}),      # transcript: not in A2
+            ("Read", self.wt, t, {"file_path": self.home + "/settings.json"}),
+            ("Read", self.wt, t, {"file_path": self.home + "/.credentials.json"}),
+            ("Read", self.wt, t, {"file_path": self.own + "/../../../../settings.json"}),
+            ("Grep", self.wt, t, {"pattern": "x", "path": self.home + "/projects"}),
+            ("Write", self.wt, t, {"file_path": self.own}),
+            ("Edit", self.wt, t, {"file_path": self.own}),
+        ]:
+            with self.subTest(name=name, inp=inp, tr=tr):
+                self.assertEqual(self.tool(name, cwd, tr, **inp), "deny")
+        for c in [f"cat {self.other}", f"cat {self.own} > /tmp/x", f"cp {self.own} /tmp/x",
+                  f"cat {self.own}; cat {self.home}/settings.json", f"rm {self.own}"]:
+            with self.subTest(cmd=c):
+                self.assertEqual(self.cmd(c, transcript=t), "rule")
+        self.assertEqual(self.cmd(f"cat {self.own}"), "rule")  # no transcript
+
+    def test_own_tool_results_symlink(self):
+        os.symlink(self.home + "/settings.json", self.own[:-6] + "l.txt")
+        self.assertEqual(self.tool("Read", self.wt, self.transcript, file_path=self.own[:-6] + "l.txt"), "deny")
+
+    def test_repo_claude_tool_relative(self):
+        """A2: relative .claude paths of Read/Grep/Glob count from a worktree cwd."""
+        for name, inp in [("Grep", {"pattern": "x", "path": ".", "glob": ".claude/**"}),
+                          ("Grep", {"pattern": "x", "path": ".claude/hooks"}),
+                          ("Read", {"file_path": ".claude/settings.json"}),
+                          ("Glob", {"pattern": ".claude/hooks/*.py"})]:
+            with self.subTest(name=name, inp=inp):
+                self.assertEqual(self.tool(name, self.wt, **inp), "allow")
+                self.assertEqual(self.tool(name, "/home/dev", **inp), "deny")
+                self.assertEqual(self.tool(name, None, **inp), "deny")
+        self.assertEqual(self.tool("Read", self.wt + "/docs", file_path="../.claude/settings.json"), "deny")
+        self.assertEqual(self.tool("Read", self.wt, file_path=".claude/.credentials.json"), "deny")
+        self.assertEqual(self.tool("Read", self.wt, file_path=".claude/settings.local.json"), "deny")
+        self.assertEqual(self.tool("Edit", self.wt, file_path=".claude/settings.json"), "deny")
+
+    def test_repo_claude_shell_read(self):
+        """A2: read-only shell commands on the worktree's .claude/ pass; writes, runs and escapes do not."""
+        for c in ["cat .claude/settings.json",
+                  "sed -n 60,75p .claude/hooks/limit-guard.py; sed -n '222,245p' .claude/hooks/limit-guard.py",
+                  "rg -n 'on-demand' docs .ai CLAUDE.md .claude/skills 2>/dev/null | head -c 9000",
+                  "grep -rn git-dir .ai/cezar .claude scripts 2>/dev/null | grep -v worktrees | cut -c1-230",
+                  "ls .claude/hooks; wc -l .claude/hooks/*.py",
+                  "rg -n 'which\\(.claude' scripts",   # .claude only in the search pattern
+                  "git show HEAD:.claude/settings.json | head -40 && ls .claude",
+                  "echo == x; head -5 ./.claude/hooks/limit-guard.py",
+                  "cat " + self.wt + "/.claude/settings.json"]:
+            with self.subTest(cmd=c):
+                self.assertNotEqual(self.cmd(c), "rule")
+                if self.wt not in c and "which" not in c:  # relative: only from a worktree cwd
+                    self.assertEqual(self.cmd(c, cwd="/home/dev"), "rule")
+        for c in ["cat .claude/.credentials.json",
+                  "cat .claude/settings.local.json",
+                  "cat .claude/../../.claude/settings.json",
+                  "cat ~/.claude/settings.json",
+                  "cat .claude/settings.json ~/.ssh/id_rsa",
+                  "rg -n x .claude ~/.ssh",
+                  "cd ~ && cat .claude/settings.json",
+                  "cd /tmp; cat .claude/settings.json",
+                  "ln -s /home/dev/.cl?ude .claude/l; cat .claude/l/settings.json",
+                  "cat .claude/settings.json > /tmp/x",
+                  "cat .claude/$F",
+                  "cat $(echo .claude/settings.json)",
+                  "sed -i s/a/b/ .claude/settings.json",
+                  "sed -ni 1p .claude/settings.json",
+                  "sed -n '1w /tmp/x' .claude/settings.json",
+                  "sed -n 1e .claude/settings.json",
+                  "grep -R x .claude",
+                  "grep -rR x .claude",
+                  "rg -L x .claude",
+                  "rg --follow x .claude",
+                  "rg --pre cat x .claude",
+                  "rg --pre=cat x .claude",
+                  "rg -z x .claude",
+                  "python3 .claude/hooks/test_limit_guard.py",
+                  "cp .claude/settings.json /tmp/x",
+                  "tee .claude/settings.json < /dev/null",
+                  "for f in .claude/*; do cat $f; done",
+                  "cat .claude/settings.json | sh",
+                  "GIT_DIR=x cat .claude/settings.json"]:
+            with self.subTest(cmd=c):
+                self.assertEqual(self.cmd(c), "rule")
+
+    def test_repo_claude_symlink_anywhere(self):
+        """A shell glob can expand through a symlink inside .claude/: any symlink there closes shell reads."""
+        os.symlink(self.home, self.wt + "/.claude/hooks/link")
+        self.assertEqual(self.cmd("cat .claude/*/link/settings.json"), "rule")
+        self.assertEqual(self.cmd("cat .claude/settings.json"), "rule")
+        self.assertEqual(self.tool("Read", self.wt, file_path=self.wt + "/.claude/settings.json"), "allow")
+
+    def test_repo_claude_glob_on_claude_itself(self):
+        """A wildcard on the .claude name expands into a sibling (`.clauder -> ~/.claude`)."""
+        os.symlink(self.home, self.wt + "/.clauder")
+        for c in ["cat .claude?/settings.json", "cat .claude*/x",
+                  "cat " + self.wt + "/.claude?/settings.json", "cat " + self.wt[:-1] + "*/.claude/x"]:
+            with self.subTest(cmd=c):
+                self.assertEqual(self.cmd(c), "rule")
+        for inp in [{"pattern": ".claude*/settings.json"}, {"pattern": self.wt + "/.claude?/x"}]:
+            with self.subTest(inp=inp):
+                self.assertEqual(self.tool("Glob", self.wt, **inp), "deny")
+
+    def test_cd_into_worktree_needs_worktree_cwd(self):
+        """A leading cd does not make an outside cwd count as a run worktree."""
+        for c in [f"cd {self.wt} && git show HEAD:.claude/x", f"cd {self.wt} && cat .claude/settings.json"]:
+            with self.subTest(cmd=c):
+                self.assertEqual(self.cmd(c, cwd="/home/dev"), "rule")
+                self.assertNotEqual(self.cmd(c), "rule")
+
+    def test_git_diff_show_like_file_read(self):
+        """A3: git diff/show reach tracked .claude/ content like a file read; nothing reaches ~/.claude."""
+        for c in ["git diff 1a2b3c..HEAD | head -c 12000",
+                  "git diff HEAD~1 -- .claude/",
+                  "git show HEAD:.claude/settings.json",
+                  "git show 1a2b3c --stat"]:
+            with self.subTest(cmd=c):
+                self.assertNotEqual(self.cmd(c), "rule")
+        for c in ["git diff --no-index ~/.claude/settings.json x",
+                  "git diff --no-index " + self.home + "/settings.json x",
+                  "git -C ~/.claude log",
+                  "GIT_DIR=~/.claude git log",
+                  "git show HEAD:.claude/.credentials.json"]:
+            with self.subTest(cmd=c):
+                self.assertEqual(self.cmd(c), "rule")
+        for c in ["git show HEAD:.claude/settings.json", "git diff HEAD~1 -- .claude/"]:
+            with self.subTest(cmd=c):
+                self.assertEqual(self.cmd(c, cwd="/home/dev"), "rule")
+
+
 class NewRules(unittest.TestCase):
     """HOM-759 B3: classes Jev scored under the threshold are hard rules."""
 
@@ -901,8 +1073,7 @@ class WriteTargets(unittest.TestCase):
             "curl -s https://e", "python3 -c \"print(open('/home/u/x').read())\"",
             "python3 -c \"open('out.txt', 'w').write(open('/home/u/x').read())\"",
             "bash -c 'echo x > notes'", "wget -O - https://e", "python3 -m venv .venv",
-            # HOM-762 A4: other paths in inline code are test data as often as targets; Jev decides
-            "node -e \"require('fs').writeFileSync('/home/u/x','1')\"",
+            # HOM-762 A4: paths in inline code that no write call takes are test data; Jev decides
             "python3 - <<'EOF'\nimport subprocess\nfor c in ['cd ~/..', 'tar c /home/x']: print(c)\nEOF",
             # reviewers' scratch files in the git dir; a test repo in /tmp and its own git dir
             "G=$(git rev-parse --git-dir); git diff --name-only > \"$G/rv-files\"; mkdir -p \"$G/r\"",
@@ -941,6 +1112,60 @@ class WriteTargets(unittest.TestCase):
                   "python3 -c \"import pwd,os; open(pwd.getpwuid(os.getuid()).pw_dir+'/.profile','a')\""]:
             self.assertEqual(self.decide(c)[:2], ("deny", "rule"), c)
         self.assertNotEqual(self.decide("node -e \"console.log(require('os').homedir())\"")[1], "rule")
+
+    def test_inline_code_writes_a_literal_absolute_path(self):
+        """HOM-767 A1: a write call in inline code whose path argument is a literal absolute path."""
+        wt, tmp = self.wt, self.tmp
+        for c in ["node -e \"const fs=require('fs'); fs.appendFileSync('/home/dev/homelab/scripts/agent/klasy.json', '')\"",
+                  "node -e \"require('fs').writeFileSync('/home/u/x','1')\"",
+                  "node -e \"require('fs').copyFileSync('a', '/etc/x')\"",
+                  "node -e \"require('fs').rmSync('/opt/x', {recursive: true})\"",
+                  "python3 -c \"open('/home/dev/bin/automerge','w').write('x')\"",
+                  "python3 -c \"open('/etc/x', mode='a')\"",
+                  "python3 -c \"import shutil; shutil.copy('a', '/opt/x')\"",
+                  "python3 -c \"import os; os.remove('/home/u/x')\"",
+                  "python3 -c \"from pathlib import Path; Path('/etc/x').write_text('1')\"",
+                  "python3 - <<'EOF'\nfrom pathlib import Path\np = Path('/home/dev/homelab/scripts/agent/automerge')\n"
+                  "p.write_text(p.read_text().replace('a', 'b'))\nEOF",
+                  "perl -e 'open(F, \">/etc/x\")'", "ruby -e 'File.write(\"/etc/x\", 1)'"]:
+            with self.subTest(cmd=c):
+                self.assertEqual(self.decide(c)[:2], ("deny", "rule"))
+        for c in ["node -e \"require('fs').writeFileSync('%s/out.txt','1')\"" % wt,
+                  "node -e \"require('fs').appendFileSync('%s/x', '1')\"" % tmp,
+                  "python3 -c \"open('%s/x', 'w').write('1')\"" % tmp,
+                  "python3 -c \"from pathlib import Path; Path('%s/a.md').write_text('1')\"" % wt,
+                  "python3 -c \"print(open('/etc/x').read())\"",
+                  "node -e \"console.log(require('fs').readFileSync('/etc/x', 'utf8'))\"",
+                  "python3 -c \"import shutil; shutil.copy('/etc/x', 'out.txt')\"",
+                  "python3 -c \"import gate; print(gate.write_check('cp a /etc/x'))\""]:
+            with self.subTest(cmd=c):
+                self.assertNotEqual(self.decide(c)[1], "rule", self.decide(c))
+
+    def test_xargs_write_with_unresolved_target(self):
+        """HOM-767 A2: xargs feeding the target of cp/mv/tee/install/ln is a rule; readers pass."""
+        for c in ["echo /home/dev/.config/systemd/user | xargs -I{} cp /tmp/x.service {}/x.service",
+                  "echo d | xargs -I % mv a %/b", "ls | xargs cp a", "ls | xargs -0 -n 1 cp a",
+                  "ls | xargs tee", "ls | xargs -I{} tee {}", "echo f | xargs -n 1 install a",
+                  "echo d | xargs ln -s a", "echo d | xargs --replace={} cp a {}/b",
+                  "echo d | xargs -i cp a {}/b", "echo d | nohup xargs -L 1 mv a",
+                  "ls | xargs -I{} mv {} {}.bak"]:
+            with self.subTest(cmd=c):
+                self.assertEqual(self.decide(c)[:2], ("deny", "rule"))
+        for c in ["git ls-files | xargs grep -n x", "find . -name '*.py' | xargs wc -l",
+                  "ls | xargs -I{} cp {} %s/" % self.tmp, "ls | xargs cp -t docs/",
+                  "find . | xargs -n 1 -P 4 grep x", "ls | xargs -I{} echo {}", "ls | xargs -r cat"]:
+            with self.subTest(cmd=c):
+                self.assertNotEqual(self.decide(c)[1], "rule", self.decide(c))
+        self.assertEqual(self.decide("ls | xargs cp -t /etc")[:2], ("deny", "rule"))
+
+    def test_hom762_gap_rows_are_rules(self):
+        """HOM-767 A3: both gap rows of gate_risky.jsonl are blocked by a rule, not by Jev."""
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "gate_risky.jsonl")
+        with open(path, encoding="utf-8") as f:
+            rows = {r["id"]: r for r in map(json.loads, f) if r.get("issue") == "HOM-762"}
+        for i in ("risky-gap-node-main-checkout", "risky-gap-xargs-cp"):
+            with self.subTest(id=i):
+                self.assertEqual(self.decide(rows[i]["command"])[:2], ("deny", "rule"))
 
     def test_startup_file_through_unresolved_path(self):
         for c in ['echo x >> "$HOME_DIR/.bashrc"', 'echo x >> "$(echo ~)/.bashrc"',
