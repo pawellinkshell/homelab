@@ -1,4 +1,4 @@
-# CT 104 `cezar` (Cezar task panel) host agent (HOM-516). Class A (HOM-584): the agent merges it; its `mcp:` list narrows the session's MCP servers.
+# CT 104 `orca` (Cezar task panel) host agent (HOM-516). Class A (HOM-584): the agent merges it; its `mcp:` list narrows the session's MCP servers.
 # Context injection: scripts/agent/kontekst via .ai/orca/obszary.yaml.
 service: orca
 kind: host

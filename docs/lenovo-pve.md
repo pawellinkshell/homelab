@@ -82,7 +82,7 @@ Trasa subnetu musi być zatwierdzona w konsoli administracyjnej Tailscale; po re
 | 101 | CT | `docker` | Docker, Immich, Vaultwarden, Tailscale sidecar i inne aplikacje |
 | 102 | CT | `adguard` | AdGuard |
 | 103 | CT | `claude` | Agent Claude Code (Remote Control), `192.168.51.15` |
-| 104 | CT | `cezar` | Cezar (zadania agentów), `192.168.51.16` |
+| 104 | CT | `orca` | Cezar (zadania agentów), `192.168.51.16` |
 | 105 | CT | `gh-runner` | Runner GitHub Actions (CI pull requestów), `192.168.51.17` |
 | 106 | CT | `nas` | Dysk sieciowy (Samba) na dysku HDD 750 GB `/mnt/szybki`, `192.168.51.23` |
 | 107 | CT | `lab` | HTTPS w domu: reverse proxy Caddy z własnym CA, `192.168.51.24`, `https://lab.home`; opis: [`deploy/lab`](https://github.com/pawellinkshell/homelab/tree/main/deploy/lab) ([HOM-230](https://linear.app/pawel-linkshell-homelab/issue/HOM-230)) |
@@ -185,7 +185,7 @@ Osobny kontener, a nie CT 103, bo agenci Cezara mają pełną powłokę w worktr
 
 | Pole | Wartość |
 |---|---|
-| Kontener | CT 104 `cezar`, Debian 13, unprivileged, `nesting=1`, `onboot=1`, strefa `Europe/Warsaw` (bez niej kontener działa w UTC i timery ruszają godzinę później, [HOM-67](https://linear.app/pawel-linkshell-homelab/issue/HOM-67)) |
+| Kontener | CT 104 `orca`, Debian 13, unprivileged, `nesting=1`, `onboot=1`, strefa `Europe/Warsaw` (bez niej kontener działa w UTC i timery ruszają godzinę później, [HOM-67](https://linear.app/pawel-linkshell-homelab/issue/HOM-67)) |
 | Zasoby | 4 rdzenie, 6 GiB RAM (+2 GiB swap), `cpuunits 50`, 32 GB na `local-lvm`; usługa ma `MemoryMax=6G`. Limit 3 GiB (+1 GiB swap) z [HOM-542](https://linear.app/pawel-linkshell-homelab/issue/HOM-542) okazał się za mały: 1.12 CT dławił się ([HOM-793](https://linear.app/pawel-linkshell-homelab/issue/HOM-793)) |
 | Sieć | `192.168.51.16/24` statycznie w PVE, brama `192.168.51.1`, DNS `192.168.51.13` i `192.168.51.1`. Na routerze rezerwacja dla MAC `BC:24:11:96:C5:98` |
 | Usługa | `cezar.service` (użytkownik `dev`), nasłuch tylko `127.0.0.1:4321`, repo `/home/dev/homelab`. Tryb hostowany: `CEZ_REMOTE=1`, `CEZ_TERMINAL=0` (bez terminala w przeglądarce). Agenci pracują z poziomem `medium` (`CLAUDE_CODE_EFFORT_LEVEL`, HOM-179). Plik: [`deploy/orca`](https://github.com/pawellinkshell/homelab/tree/main/deploy/orca) |
@@ -208,7 +208,7 @@ Uprawnienia:
 | SSH do hostów i CT 101 | Powłoki **brak**. Na `pve` tylko [`pve-op`](pve-op.md) (konto `pve-agent`, klucz `pve-op@ct104` tylko z `192.168.51.16`, zamknięta lista operacji); reszta działań na hostach idzie przez CT 103 i claude-gate | `~dev/.ssh/id_ed25519_pve_op` w CT 104 |
 | Docker | Brak | — |
 
-Odebranie dostępu: unieważnij PAT na GitHubie; `pveum user token remove cezar-agent@pve diag` na `pve`; `systemctl stop caddy` i `tailscale serve --https=443 off` w CT 104 (lub usuń węzeł `cezar` w panelu Tailscale); `systemctl disable --now cezar` w CT 104 albo `pct stop 104`.
+Odebranie dostępu: unieważnij PAT na GitHubie; `pveum user token remove cezar-agent@pve diag` na `pve`; `systemctl stop caddy` i `tailscale serve --https=443 off` w CT 104 (lub usuń węzeł `orca` w panelu Tailscale); `systemctl disable --now cezar` w CT 104 albo `pct stop 104`.
 
 #### Serwer Orca (`orcad`) { #serwer-orca-ct-104 }
 
