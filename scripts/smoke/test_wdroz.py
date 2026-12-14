@@ -14,7 +14,6 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import wdroz  # noqa: E402
-import renowacja  # noqa: E402
 
 PASS = [{"stack": "homepage", "check": "panel", "result": "PASS", "detail": ""}]
 FAIL = [{"stack": "homepage", "check": "panel", "result": "FAIL", "detail": "HTTP 502"}]
@@ -362,64 +361,6 @@ class Wdroz(unittest.TestCase):
         self.assertIn("homepage", stacks)
         self.assertEqual([s for s in stacks if s not in wdroz.smoke.STACKS], [])
         self.assertEqual(wdroz.NO_SMOKE, {})
-
-
-class GrafanaGuard(unittest.TestCase):
-    """HOM-1613: main can move between renowacja's check and app-deploy (review V6)."""
-    OLD, NEW = "grafana/grafana:12.1.0", "grafana/grafana:12.2.0"
-
-    DIFF = "zdrowie: origin/main 0123456789ab -> CT 101:/opt/zdrowie\n"
-
-    def go(self, images, deploy=(0, INSTALLED), flags=("--renovate",), main=(OLD,)):
-        called, left, self.refs = [], list(images), []
-
-        def repo(ref):
-            self.refs.append(ref)
-            if main is None:
-                raise renowacja.Fail("gh api: 502")
-            return list(main)
-
-        def pve_op(op, s):
-            called.append(op)
-            return deploy if op == "app-deploy" else (0, self.DIFF)
-
-        def docker(args, **kw):
-            return left.pop(0) if "inspect" in args else (0, UP)
-        err = io.StringIO()
-        with mock.patch.object(wdroz, "pve_op", side_effect=pve_op), \
-                mock.patch.object(wdroz, "docker", side_effect=docker), \
-                mock.patch.object(wdroz, "check", return_value=[]), \
-                mock.patch.object(wdroz, "ledger"), \
-                mock.patch.object(renowacja, "grafana_w_repo", side_effect=repo, create=True), \
-                redirect_stdout(io.StringIO()), redirect_stderr(err):
-            rc = wdroz.main([*flags, "zdrowie"])
-        return rc, called, err.getvalue()
-
-    def test_main_moved_to_a_new_grafana_before_deploy_installs_nothing(self):
-        rc, called, _ = self.go([(0, self.OLD)], main=(self.NEW,))
-        self.assertEqual((rc, called, self.refs), (124, ["app-diff"], ["0123456789ab"]))
-
-    def test_unreadable_repo_image_deploys_nothing(self):
-        rc, called, _ = self.go([(0, self.OLD)], main=None)
-        self.assertEqual((rc, called), (124, ["app-diff"]))
-
-    def test_same_image_deploys_normally(self):
-        rc, called, _ = self.go([(0, self.OLD), (0, self.OLD)])
-        self.assertEqual((rc, called), (0, ["app-diff", "app-deploy"]))
-
-    def test_image_changed_by_a_moved_main_is_unknown_state_without_rollback(self):
-        for deploy in ((0, INSTALLED), (1, "files installed, then compose up failed")):
-            for after in ((0, self.NEW), (1, "No such object")):
-                rc, called, err = self.go([(0, self.OLD), after], deploy)
-                self.assertEqual((rc, called), (1, ["app-diff", "app-deploy"]))
-                self.assertIn(wdroz.GRAFANA_MOVED, err)
-
-    def test_unreadable_image_before_deploy_deploys_nothing(self):
-        rc, called, _ = self.go([(255, "no route")])
-        self.assertEqual((rc, called), (124, ["app-diff"]))
-
-    def test_manual_run_is_not_guarded(self):
-        self.assertEqual(self.go([], flags=())[0], 0)
 
 
 class Component(unittest.TestCase):

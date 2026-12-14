@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Tests for scripts/smoke/renowacja.py (HOM-213). Run: python3 scripts/smoke/test_renowacja.py"""
-import base64
 import datetime as dt
 import io
 import json
@@ -15,7 +14,6 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import renowacja as r  # noqa: E402
-import smoke  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "agent"))
 from merge_guard import wdrozenie  # noqa: E402  (pure; reads renowacja's comments)
@@ -67,8 +65,7 @@ class Pass(unittest.TestCase):
         s.update(kw)
         r.save(s)
 
-    def go(self, history, files, wdroz=(0, "ok"), now=DAY, linear_open=True, clock=None, drift=None,
-           grafana=False):
+    def go(self, history, files, wdroz=(0, "ok"), now=DAY, linear_open=True, clock=None, drift=None):
         fake = FakeGH(history, files)
         calls = []
         self.drift_calls = []
@@ -88,7 +85,6 @@ class Pass(unittest.TestCase):
         with mock.patch.object(r, "gh", side_effect=fake), \
                 mock.patch.object(r, "clock", side_effect=clock or (lambda: now)), \
                 mock.patch.object(r, "wdroz", side_effect=fake_wdroz), \
-                mock.patch.object(r, "grafana_bez_zmian", return_value=grafana), \
                 mock.patch.object(r, "zamknij_prosby") as self.closed, \
                 mock.patch.object(r, "linear_issue", return_value=("HOM-900", "https://l/HOM-900")) as li, \
                 mock.patch.object(r, "linear_open", return_value=linear_open), \
@@ -434,76 +430,20 @@ class Pass(unittest.TestCase):
         self.assertEqual(r.tryb("bramka", bot)[0], "komentarz")        # Renovate in a component
         self.assertEqual(r.tryb("vaultwarden", bot)[0], "komentarz")
 
-    # --- HOM-1613: zdrowie without a Grafana change ----------------------------------------
+    # --- HOM-1613: the zdrowie ask ----------------------------------------
     ZDROWIE = {"c1": [".ai/modules/zdrowie/kod/docker-compose.yml"]}
 
-    def test_zdrowie_without_grafana_change_is_deployed_without_an_ask(self):
-        """HOM-1613 A1."""
-        self.state()
-        hist = [commit("c1", "Aktualizacje: garmin (#1249)"), commit("old", "")]
-        rc, calls, fake, st = self.go(hist, self.ZDROWIE, grafana=True)
-        self.assertEqual((calls, self.wdroz_flags, st["czeka"]), (["zdrowie"], [True], {}))
-        self.assertEqual(self.linear.call_count, 0)
-        self.assertTrue(dict(fake.comments())["1249"].startswith("✅"))
-
-    def test_zdrowie_local_build_files_go_to_the_agent_not_the_owner(self):
-        """HOM-1613 A1: no Grafana change = no owner ask, also when wdroz.py cannot deploy."""
-        dockerfile = {"c1": [".ai/modules/zdrowie/kod/Dockerfile"]}
-        for files, wdroz in ((dockerfile, (0, "ok")), (self.ZDROWIE, (r.MANUAL_FILES, "zbieracz"))):
-            self.state()
-            hist = [commit("c1", "Aktualizacje: x (#60)"), commit("old", "")]
-            rc, calls, fake, st = self.go(hist, files, wdroz=wdroz, grafana=True)
-            self.assertEqual(st["czeka"], {})
-            self.assertEqual(self.linear.call_args.kwargs["labels"], r.AGENT_LABELS)
-            self.assertIn("#60", self.linear.call_args.args[0])
-
-    def test_tryb_zdrowie(self):
-        """HOM-1613 A1: only a verified unchanged Grafana opens the automatic path."""
-        ok = {"files": [".ai/modules/zdrowie/kod/docker-compose.yml"], "renovate": True, "grafana_ok": True}
-        self.assertEqual(r.tryb("zdrowie", ok), ("wdroz", None))
-        self.assertEqual(r.tryb("zdrowie", ok | {"inne": True})[0], "komentarz")
-        self.assertEqual(r.tryb("zdrowie", ok | {"inne": True, "renovate": False})[0], "komentarz")
-        self.assertEqual(r.tryb("zdrowie", ok | {"grafana_ok": False})[0], "wlasciciel")
-        self.assertEqual(r.tryb("immich", ok)[0], "wlasciciel")
-
-    def test_grafana_compare_fails_closed(self):
-        """HOM-1613 A1: the running image against main's compose; any doubt = changed."""
-        ref = "grafana/grafana:13.4.0@sha256:aaa"
-        compose = base64.b64encode(f"  grafana:\n    image: {ref}\n".encode()).decode()
-        for content, ssh, want in (
-                (compose, (0, ref), True),
-                (compose, (0, "grafana/grafana:13.3.0@sha256:bbb"), False),
-                (compose, (255, ref), False),
-                ("eA==", (0, ref), False)):
-            with mock.patch.object(r, "gh", return_value={"content": content}), \
-                    mock.patch.object(smoke, "ssh", return_value=ssh):
-                self.assertEqual(r.grafana_bez_zmian(), want, (content, ssh))
-        with mock.patch.object(r, "gh", side_effect=r.Fail("GitHub down")), redirect_stderr(io.StringIO()):
-            self.assertFalse(r.grafana_bez_zmian())
-
     def test_zdrowie_grafana_ask_has_backup_and_restore(self):
-        """HOM-1613 A2: a Grafana update asks the owner, with the grafana-dane backup and restore."""
+        """HOM-1613 A2: a zdrowie update asks the owner, with the grafana-dane backup and restore."""
         self.state()
         hist = [commit("c1", "Aktualizacje: grafana (#61)"), commit("old", "")]
-        rc, calls, fake, st = self.go(hist, self.ZDROWIE, grafana=False)
+        rc, calls, fake, st = self.go(hist, self.ZDROWIE)
         self.assertEqual(calls, [])
         ask = self.linear.call_args.args[2]
         self.assertIn("czeka-na-właściciela", self.linear.call_args.kwargs["labels"])
         for part in ("docker compose stop grafana", "tar -czpf grafana-dane.pre-c1.tar.gz grafana-dane",
                      "tar -xzpf grafana-dane.pre-c1.tar.gz", "ssh pve-op app-rollback zdrowie"):
             self.assertIn(part, ask)
-
-    def test_grafana_moved_is_reported_as_unknown_state(self):
-        """HOM-1613: the issue says why nothing was rolled back."""
-        out = f"wdroz: {r.GRAFANA_MOVED}"
-        self.assertIsNone(r.rollback_state(out + "\n→ wycofuję"))
-        self.assertEqual(r.GRAFANA_MOVED, __import__("wdroz").GRAFANA_MOVED)
-        self.state()
-        hist = [commit("c1", "Aktualizacje: garmin (#1249)"), commit("old", "")]
-        fake = self.go(hist, self.ZDROWIE, wdroz=(1, out), grafana=True)[2]
-        body = dict(fake.comments())["1249"]
-        self.assertIn(f"stan nieznany: {r.GRAFANA_MOVED}", body)
-        self.assertNotIn("testu działania", body.split("<details>")[0])
 
     # --- HOM-582: every merge, not only Renovate's ------------------------------------------
     def labels(self, fake):

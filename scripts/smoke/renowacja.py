@@ -28,10 +28,6 @@ One pass:
      Langfuse) → no deploy, a Linear issue `czeka-na-właściciela` with a „Dla właściciela” ask
      and a PR comment with the reason and the issue (Linear down: the stack stays pending, after
      MAX_TRIES passes the comment says the issue is missing);
-   - zdrowie (HOM-1613): a Renovate update while the running Grafana already has main's image →
-     `wdroz.py zdrowie`; with other files or another merge in the batch, or exit 6 → an agent
-     issue, no owner ask; image different or unreadable → the owner ask with a `grafana-dane`
-     backup and restore;
    - any other merge (HOM-582): also components in KOMPONENTY → `wdroz.py <name>` (components:
      deploy-diff → deploy → smoke → deploy-rollback on ❌); RECZNE → PR comment „wdrożenie
      ręczne” (the merging agent deploys); dirs without a pipeline → nothing;
@@ -152,7 +148,6 @@ ROLLBACK_FAILED = "rollback nie zadziałał"  # ... and it failed (app- or deplo
                                             # host runs the new files
 KILLED = f"renowacja: wdroz.py przerwany po {WDROZ_TIMEOUT} s, stan nieznany"  # HOM-1241
 UNKNOWN_STATE = "stan nieznany po limicie SSH"  # HOM-1265: wdroz.py has the same marker
-GRAFANA_MOVED = "obraz Grafany zmienił się w trakcie wdrożenia"  # HOM-1613: wdroz.py has the same marker
 OUT_LIMIT = 3500
 JEV_CONTEXT = "jev/informacje-o-wydaniu"  # commit status Renovate's automerge waits for
 AUTOMERGE_LABEL = "automerge"             # renovate.json adds it to the automerge rule
@@ -542,7 +537,7 @@ def block(out):
 
 def rollback_state(out):
     """'ok' (the rollback restored the old files), 'failed' (the host runs the new ones), None."""
-    if KILLED in out or UNKNOWN_STATE in out or GRAFANA_MOVED in out:  # a cut rollback proves nothing
+    if KILLED in out or UNKNOWN_STATE in out:  # a rollback cut short proves nothing
         return None
     if ROLLBACK_FAILED in out:
         return "failed"
@@ -568,9 +563,8 @@ def fail_report(stack, entry, out, head, dry):
     prs = ", ".join(f"#{n}" for n in entry["prs"]) or "(bez numeru PR)"
     state = rollback_state(out)
     rolled = state == "ok"
-    unknown = KILLED in out or UNKNOWN_STATE in out or GRAFANA_MOVED in out
+    unknown = KILLED in out or UNKNOWN_STATE in out
     cut = (f"`wdroz.py` przerwany po {WDROZ_TIMEOUT} s" if KILLED in out
-           else f"{GRAFANA_MOVED} (`main` ruszył, baza mogła się zmigrować bez kopii)" if GRAFANA_MOVED in out
            else "`pve-op` nie odpowiedział w limicie SSH")
     try:
         revert = revert_pr(stack, entry, head, dry) if rolled else None
@@ -580,8 +574,6 @@ def fail_report(stack, entry, out, head, dry):
     src = "Wdrożenie" if entry.get("inne") else "Renovate"
     title = f"{src}: {stack} po {'scaleniu' if entry.get('inne') else 'aktualizacji'} {prs} " \
             f"nie przeszedł testu działania"
-    if GRAFANA_MOVED in out:  # no smoke test ran
-        title = f"{src}: {stack} {prs}: {GRAFANA_MOVED}"
     desc = (f"Automat `renowacja` (HOM-213, HOM-582) wdrożył "
             f"{'scalenia' if entry.get('inne') else 'aktualizacje Renovate'} {prs} `{stack}`. "
             + (f"{cut}: stan nieznany, sprawdź `ssh pve-op recent 10`. " if unknown
@@ -684,8 +676,6 @@ def one_pass(now, dry=False):
             if entry["proby"] < MAX_TRIES:
                 continue
             entry["renovate"], entry["proby"] = True, 0  # conservative: count Renovate in, as tryb() does without the key
-        if stack == "zdrowie":
-            entry["grafana_ok"] = grafana_bez_zmian()  # fresh every pass, never trusted from stan.json
         how, why = tryb(stack, entry)
         if how == "wlasciciel":
             try:
@@ -742,9 +732,8 @@ def one_pass(now, dry=False):
             if rollback_state(out) == "ok":
                 wynik[stack] = "wycofany"
             for pr in prs:
-                bad = (f"stan nieznany: {GRAFANA_MOVED}" if GRAFANA_MOVED in out
-                       else "po wdrożeniu nie przeszedł testu działania")
-                comment(pr, f"❌ `renowacja`: `{stack}` {bad}" + {"ok": f", wycofany {host_of(stack)}",
+                comment(pr, f"❌ `renowacja`: `{stack}` po wdrożeniu nie przeszedł testu "
+                            f"działania" + {"ok": f", wycofany {host_of(stack)}",
                                             "failed": f", wycofanie się nie udało: "
                                                       f"{host_of(stack)} działa nowa wersja"
                                             }.get(rollback_state(out), "")
@@ -808,9 +797,8 @@ def batch_tail(stack, entry, why, out, dry):
     Renovate) also gets an agent issue, and so does a Renovate-only batch of an AUTO stack with files
     besides docker-compose.yml (HOM-1524); None = Linear down, the batch stays queued (MAX_TRIES)."""
     mixed = entry.get("inne") and entry.get("renovate")
-    lokalne = (not entry.get("inne") and entry.get("renovate", True)
-               and (entry.get("grafana_ok")  # HOM-1613: zdrowie without Grafana never asks the owner
-                    or stack in AUTO and any(not f.endswith("/docker-compose.yml") for f in entry["files"])))
+    lokalne = (not entry.get("inne") and entry.get("renovate", True) and stack in AUTO
+               and any(not f.endswith("/docker-compose.yml") for f in entry["files"]))
     if not (mixed or lokalne):
         return ""
     kto, co = (("scalenie spoza Renovate w tej partii",) * 2 if mixed else  # (who waits, whom the agent deploys)
@@ -836,38 +824,10 @@ def order(stack):
 BACKUP = {"beets": "`library.db` i plików muzyki z tagami, które import przepisuje (sprawdzi, że da się je odtworzyć)"}
 
 
-GRAFANA_COMPOSE = ".ai/modules/zdrowie/kod/docker-compose.yml"
-
-
-def grafana_w_repo(ref):
-    """grafana/grafana images in zdrowie's compose file at `ref` (HOM-1613); raises on a failed read."""
-    f = gh(f"repos/{REPO}/contents/{GRAFANA_COMPOSE}?ref={ref}")
-    return re.findall(r"^\s*image:\s*(grafana/grafana\S+)", base64.b64decode(f["content"]).decode(), re.M)
-
-
-def grafana_bez_zmian():
-    """HOM-1613: True only when the running Grafana has main's image, so app-deploy of zdrowie cannot
-    migrate its database (the deployed state, not the commit diff: an older undeployed Grafana update
-    would ride along). Any doubt = False."""
-    import smoke
-    try:
-        main = grafana_w_repo("main")
-        rc, out = smoke.ssh(smoke.CT101, ["docker", "inspect", "-f", "{{.Config.Image}}", "zdrowie-grafana-1"])
-    except (Fail, OSError, subprocess.SubprocessError, ValueError, KeyError) as e:
-        print(f"renowacja: obraz Grafany nieznany ({e})", file=sys.stderr)
-        return False
-    return rc == 0 and main == [out.strip()]
-
-
 def tryb(stack, entry):
     """The one branching (HOM-1192): ("wdroz", None) deploy with smoke and rollback,
     ("wlasciciel", why) owner issue + PR comment, ("komentarz", why) PR comment only."""
     inne = entry.get("inne")  # HOM-582: a merge that is not only Renovate's
-    if stack == "zdrowie" and entry.get("grafana_ok") and entry.get("renovate", True):  # HOM-1613
-        other = [f for f in entry["files"] if not f.endswith("/docker-compose.yml")]
-        if inne or other:
-            return "komentarz", "aktualizacja bez Grafany, ale z plikami poza docker-compose.yml lub z innym scaleniem"
-        return "wdroz", None
     if stack in RECZNE:
         # the agent's own merge alone, or a night-only component, is the agent's to deploy; a Renovate PR in the batch still gets the owner ask
         return ("komentarz" if (inne and entry.get("renovate") is False) or stack in KOMPONENTY
