@@ -152,6 +152,7 @@ ROLLBACK_FAILED = "rollback nie zadziałał"  # ... and it failed (app- or deplo
                                             # host runs the new files
 KILLED = f"renowacja: wdroz.py przerwany po {WDROZ_TIMEOUT} s, stan nieznany"  # HOM-1241
 UNKNOWN_STATE = "stan nieznany po limicie SSH"  # HOM-1265: wdroz.py has the same marker
+GRAFANA_MOVED = "obraz Grafany zmienił się w trakcie wdrożenia"  # HOM-1613: wdroz.py has the same marker
 OUT_LIMIT = 3500
 JEV_CONTEXT = "jev/informacje-o-wydaniu"  # commit status Renovate's automerge waits for
 AUTOMERGE_LABEL = "automerge"             # renovate.json adds it to the automerge rule
@@ -541,7 +542,7 @@ def block(out):
 
 def rollback_state(out):
     """'ok' (the rollback restored the old files), 'failed' (the host runs the new ones), None."""
-    if KILLED in out or UNKNOWN_STATE in out:  # a rollback cut short proves nothing
+    if KILLED in out or UNKNOWN_STATE in out or GRAFANA_MOVED in out:  # a cut rollback proves nothing
         return None
     if ROLLBACK_FAILED in out:
         return "failed"
@@ -567,8 +568,9 @@ def fail_report(stack, entry, out, head, dry):
     prs = ", ".join(f"#{n}" for n in entry["prs"]) or "(bez numeru PR)"
     state = rollback_state(out)
     rolled = state == "ok"
-    unknown = KILLED in out or UNKNOWN_STATE in out
+    unknown = KILLED in out or UNKNOWN_STATE in out or GRAFANA_MOVED in out
     cut = (f"`wdroz.py` przerwany po {WDROZ_TIMEOUT} s" if KILLED in out
+           else f"{GRAFANA_MOVED} (`main` ruszył, baza mogła się zmigrować bez kopii)" if GRAFANA_MOVED in out
            else "`pve-op` nie odpowiedział w limicie SSH")
     try:
         revert = revert_pr(stack, entry, head, dry) if rolled else None

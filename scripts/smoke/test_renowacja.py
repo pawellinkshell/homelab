@@ -495,9 +495,9 @@ class Pass(unittest.TestCase):
 
     def test_grafana_moved_is_reported_as_unknown_state(self):
         """HOM-1613: the issue says why nothing was rolled back."""
-        out = f"wdroz: {renowacja.GRAFANA_MOVED}"
-        self.assertIsNone(renowacja.rollback_state(out + "\n→ wycofuję"))
-        self.assertEqual(renowacja.GRAFANA_MOVED, __import__("wdroz").GRAFANA_MOVED)
+        out = f"wdroz: {r.GRAFANA_MOVED}"
+        self.assertIsNone(r.rollback_state(out + "\n→ wycofuję"))
+        self.assertEqual(r.GRAFANA_MOVED, __import__("wdroz").GRAFANA_MOVED)
 
     # --- HOM-582: every merge, not only Renovate's ------------------------------------------
     def labels(self, fake):

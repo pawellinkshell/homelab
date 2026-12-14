@@ -23,7 +23,9 @@ app-diff lists a file besides docker-compose.yml, nothing was deployed. Any othe
 failure (denied, busy, fetch failed, files restored by pve-op) is not a smoke result: its pve-op
 code passes through, and a pve-op code of 1 becomes DEPLOY_FAILED (5). An app-deploy, deploy or
 rollback SSH call with no answer in its limit leaves the host in an unknown state (HOM-1265):
-UNKNOWN_STATE is printed and the exit code is 1 (renowacja holds the stack). A smoke pass still
+UNKNOWN_STATE is printed and the exit code is 1 (renowacja holds the stack). With --renovate,
+zdrowie whose running Grafana image changed during app-deploy (main moved) prints GRAFANA_MOVED,
+is not rolled back and exits 1; an unreadable image before it exits 124, nothing deployed (HOM-1613). A smoke pass still
 running after PASS_MAX is a ❌. Stacks without smoke
 checks only get a warning. The agent runs this instead of a bare
 app-deploy (CLAUDE.md: class B → deploy and verify).
@@ -73,6 +75,7 @@ ROLLBACK_RESERVE = SSH_TIMEOUT
 # probe (DOCKER_TIMEOUT 180 each) fit in it; raise it with those timeouts
 PASS_MAX = 600
 UNKNOWN_STATE = "stan nieznany po limicie SSH"  # renowacja.py has the same marker
+GRAFANA_MOVED = "obraz Grafany zmienił się w trakcie wdrożenia"  # renowacja.py has the same marker
 AFTER_DEPLOY = PASS_MAX + ROLLBACK_RESERVE + PASS_MAX
 _deadline = time.monotonic() + BUDGET
 # stack: (container, probe file next to this script, check label)
@@ -178,6 +181,13 @@ def probe(stack):
     if rc == 255:
         return result(stack, label, "SKIP", f"brak `ssh {host}`: {out[:100]}")
     return result(stack, label, "PASS" if rc == 0 else "FAIL", (out or f"kod {rc}")[-200:])
+
+
+def grafana_image():
+    """Image of the running Grafana container, None when unreadable (HOM-1613)."""
+    rc, out = docker(["docker", "inspect", "-f", "{{.Config.Image}}", "zdrowie-grafana-1"],
+                     host=ssh_host("zdrowie"))
+    return out if rc == 0 else None
 
 
 def run_checks(stack):
@@ -342,11 +352,24 @@ def deploy(stack, ev, renovate=False):
     if comp:
         ev["sha"] = sha_of(out)
         installed = "nothing to do" not in out
+    # HOM-1613: app-deploy installs main as it is now, maybe newer than the one renowacja read
+    guard = renovate and stack == "zdrowie"
+    before = grafana_image() if guard else None
+    if guard and before is None:
+        print("wdroz: obraz Grafany nieznany: nic nie wdrożono", file=sys.stderr)
+        ev["etap"] = "grafana"
+        return 124
     if not comp or installed:
         rc, out = pve_op(op, stack)
         ev["sha"] = sha_of(out) or ev.get("sha")
         if UNKNOWN_STATE in out:  # HOM-1265: it may still be running; no rollback, no retry
             ev.update(etap=op, powod=f"{op}: {UNKNOWN_STATE}")
+            return 1
+        if guard and (rc == 0 or "files installed, then" in out) and grafana_image() != before:
+            # no rollback: the old Grafana would start on a database the new one may have migrated
+            ev.update(etap=op, wdrozono=True, powod=GRAFANA_MOVED)
+            print(f"wdroz: {GRAFANA_MOVED}: nie wycofuję, baza mogła się zmigrować bez kopii",
+                  file=sys.stderr)
             return 1
         if rc != 0:
             if "files installed, then" in out:
