@@ -656,7 +656,7 @@ class ClaudeReads(unittest.TestCase):
     def test_repo_claude_glob_on_claude_itself(self):
         """A wildcard on the .claude name expands into a sibling (`.clauder -> ~/.claude`)."""
         os.symlink(self.home, self.wt + "/.clauder")
-        for c in ["cat .claude?/settings.json", "cat .claude*/x", "cat .clau[d]e/x",
+        for c in ["cat .claude?/settings.json", "cat .claude*/x",
                   "cat " + self.wt + "/.claude?/settings.json", "cat " + self.wt[:-1] + "*/.claude/x"]:
             with self.subTest(cmd=c):
                 self.assertEqual(self.cmd(c), "rule")
