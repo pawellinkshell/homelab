@@ -435,14 +435,27 @@ class DocsOnly(unittest.TestCase):
                          *passed(*CHECKS)))
             self.assertEqual((d.action, d.stages), (Action.START, ONE), docs_only)
 
-    def test_a_review_it_did_not_need_burns_no_round(self):
-        # a FAIL of a review the docs-only head never needed (started by hand) is no round of it;
-        # an older head's review FAIL still is
+    def test_an_older_heads_review_fail_still_burns_its_round(self):
         docs = result(I, klasa="A", needs_eval=False, docs_only=True)
-        d = go(facts(docs, *passed(*CHECKS), result(CLAUDE, State.FAIL)))
-        self.assertEqual((d.action, d.rounds, d.burns_round), (Action.MERGE, 0, False))
         d = go(facts(docs, *passed(*CHECKS), result(CLAUDE, State.FAIL, sha=OLD)))
         self.assertEqual((d.action, d.rounds), (Action.MERGE, 1))
+
+    def test_hom1602_a2_a_review_run_by_hand_on_the_head_still_counts(self):
+        # HOM-1602 (#1323): the docs-only head needs no review, but one someone ran on it anyway
+        # blocks the merge while it runs and when it failed; a pass or an unknown does not
+        docs = result(I, klasa="A", needs_eval=False, docs_only=True)
+        d = go(facts(docs, *passed(*CHECKS), result(CLAUDE, State.FAIL)))
+        self.assertEqual((d.action, d.stages), (Action.RETURN_FOR_FIX, ONE))
+        self.assertEqual(dict(d.statuses)[CLAUDE], Status.FAILED)
+        d = go(facts(docs, *passed(*CHECKS), running=ONE))
+        self.assertEqual((d.action, d.stages), (Action.WAIT, ONE))
+        for state in (State.PASS, State.UNKNOWN):  # never a retry: merge-guard starts no review
+            d = go(facts(docs, *passed(*CHECKS), result(CLAUDE, state)))
+            self.assertEqual(d.action, Action.MERGE, state)
+        # a newer head of documentation only is free of the old head's FAIL
+        d = go(facts(result(I, klasa="A", needs_eval=False, docs_only=True, sha=OLD),
+                     *passed(*CHECKS, sha=OLD), result(CLAUDE, State.FAIL), sha=OLD))
+        self.assertEqual(d.action, Action.MERGE)
 
     def test_never_outside_class_a(self):
         for klasa, reviewers in (("B", REVIEWS), ("C", ONE)):
