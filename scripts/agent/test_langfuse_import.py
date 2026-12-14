@@ -168,6 +168,27 @@ class TestBuilder(unittest.TestCase):
                           "advisor_input": 7000, "advisor_output": 300, "advisor_cache_read_input_tokens": 500,
                           "advisor_cache_creation_input_tokens": 0})
 
+    def test_context_is_last_message_iteration_billing_unchanged(self):
+        # HOM-1536 A1: the top level sums both "message" iterations; the context is the last one.
+        it = lambda kind, read: {"type": kind, "input_tokens": 1, "cache_read_input_tokens": read,
+                                 "cache_creation_input_tokens": 100, "output_tokens": 5}
+        u = {"input_tokens": 2, "output_tokens": 10, "cache_read_input_tokens": 9000,
+             "cache_creation_input_tokens": 200,
+             "iterations": [it("message", 4000), it("advisor_message", 7000), it("message", 5000)]}
+        entry = dict(LINES[1], message=dict(LINES[1]["message"], usage=u))
+        for side, extra in ((False, {}), (True, {"isSidechain": True})):
+            b = li.Builder({}, lambda model, u: 0.5)
+            b.line(dict(entry, **extra), start=True)
+            a = attrs(by_type(b.batch(), "generation")[0])
+            self.assertEqual(a.get("langfuse.observation.metadata.context_tokens"), "5101")
+            self.assertEqual("langfuse.observation.metadata.sidechain" in a, side)
+            self.assertEqual(json.loads(a["langfuse.observation.usage_details"]),
+                             {"input": 2, "output": 10, "cache_read_input_tokens": 9000,
+                              "cache_creation_input_tokens": 200, "advisor_input": 1, "advisor_output": 5,
+                              "advisor_cache_read_input_tokens": 7000,
+                              "advisor_cache_creation_input_tokens": 100})
+            self.assertEqual(json.loads(a["langfuse.observation.cost_details"]), {"total": 0.5})
+
     def test_main_reads_advisor_usage_from_transcript(self):
         # HOM-1095 A1: the whole reader, from a transcript file to the sent generation span.
         u = {"input_tokens": 20, "output_tokens": 30, "iterations": [

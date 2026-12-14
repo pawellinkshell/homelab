@@ -51,7 +51,8 @@ Dotyczy przebiegów Cezara i Orca ([HOM-1005](https://linear.app/pawel-linkshell
 | `koszt_zadania_usd` | `usd` zadania z `tasks-all.json` skryptu `task-cost`: pełna historia od 1 listopada 2026 (szacunek po cenniku API) |
 
 - PR należy do jednego zadania: gdy ma kilka `Closes`, decyduje nazwa gałęzi (`hom-NNNN`), inaczej pierwszy `Closes`.
-- Brak danych to brak oceny, nie zero: na przykład zadanie bez przeglądu w rejestrze Orca nie ma `rundy_recenzji`, a zadanie spoza `tasks-all.json` nie ma kosztu.
+- Brak danych to brak oceny, nie zero: na przykład zadanie bez przeglądu w rejestrze Orca nie ma `rundy_recenzji`, a zadanie spoza `tasks-all.json` nie dostaje kosztu.
+- Raz wysłany `koszt_zadania_usd` zostaje z ostatnią wartością, także gdy zadanie później wypadnie z `tasks-all.json` (np. HOM-1539 z oceną 0, stan 14.12.2026; [HOM-1565](https://linear.app/pawel-linkshell-homelab/issue/HOM-1565)). Klucze API z CT 103 nie mogą usuwać ocen (403), a wysłanie zera udawałoby znany koszt. Aktualny koszt sprawdzaj w `tasks-all.json`: brak wpisu to koszt nieznany.
 - `rundy_recenzji` to nie to samo co `review_rounds` w `tasks.json`: tam liczone są wszystkie przebiegi `pr-review`, tu tylko commity z FAIL (tak jak rundy merge-guard).
 - Ponowne wysłanie nadpisuje ocenę (stały identyfikator i data pierwszego PR). Stan: `~/.local/state/homelab/langfuse-oceny.json`.
 - Podgląd bez wysyłania: `scripts/agent/langfuse-oceny --proba` w CT 103. Z API: `GET /api/public/v3/scores?name=rundy_recenzji`.
@@ -107,6 +108,8 @@ Krok agenta Orca to zwykła sesja Claude Code w CT 104. Jego koszt jest więc za
 ### Koszt wg typu tokenów
 
 Każda odpowiedź modelu ma koszt osobno dla `input`, `output`, `cache_read_input_tokens` i `cache_creation_input_tokens` (u doradcy z przedrostkiem `advisor_`) oraz `total`, liczony po cenniku `task-cost`. Kroki Orca zapisują tylko łączny koszt: wejście, wyjście i odczyt cache są liczone po cenniku, a reszta kwoty to zapis do cache. Widget „Koszt wg typu tokenów” na dashboardzie „Agenci — homelab” pokazuje też słupek `total` (API Langfuse nie pozwala go odfiltrować). Starsze obserwacje mają tylko `total`, więc słupki typów nie sumują się do niego.
+
+Rozmiar kontekstu odpowiedzi czytaj z metadanych generacji `context_tokens` (ostatnia iteracja `message`), a nie z sumy `input + cache_read + cache_creation` z `usage_details`: w turze z doradcą ta suma jest około dwa razy za duża ([HOM-1536](https://linear.app/pawel-linkshell-homelab/issue/HOM-1536)). Pole mają tylko generacje z transkrypcji Claude wysłane po tej zmianie.
 
 ## Skąd są dane
 

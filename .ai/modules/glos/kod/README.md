@@ -32,10 +32,10 @@ Wbudowany polski zestaw wersji 1.4.3 jest ubogi: „anuluj”, „jaką mamy god
 Zdanie działa tylko wtedy, gdy znają je oba elementy: Speech-to-Phrase i agent HA. Dlatego pliki zdań nie są edytowane ręcznie. Jedyne źródło to [`slownik/pl.yaml`](slownik/pl.yaml): synonimy czasowników, pokoje z miejscownikiem, nazwy urządzeń, AGD i kategorie poleceń, każda z zdaniami przykładowymi. Generator `python3 .ai/modules/glos/kod/generuj.py` tworzy z niego:
 
 - `zdania/pl/homelab.yaml`: Speech-to-Phrase (montowany do kontenera);
-- `ha-zdania/pl/homelab.yaml`: własne zdania agenta HA, tylko to, czego wbudowany agent nie zna (zgaś / zapal, wilgotność, AGD);
-- `ha-zdania/intent_script.yaml`: odpowiedzi własnych intencji (pytanie o pokój, AGD, wilgotność);
+- `ha-zdania/pl/homelab.yaml`: własne zdania agenta HA, tylko to, czego wbudowany agent nie zna (zgaś / zapal, wilgotność, AGD, pytanie o barwę światła);
+- `ha-zdania/intent_script.yaml`: odpowiedzi własnych intencji (pytanie o pokój, AGD, wilgotność, barwa światła);
 
-Test `test_slownik.py` (`python3 .ai/modules/glos/kod/test_slownik.py`, w `run_checks.py`; sam tworzy venv z `hassil`, `home-assistant-intents`, `pyyaml`) sprawdza, że pliki zgadzają się ze słownikiem i że **każde zdanie przykładowe** trafia w oczekiwaną intencję: w wbudowanych polskich intencjach HA plus `ha-zdania`, oraz w szablonach Speech-to-Phrase. Zdanie spoza przykładów nie wchodzi.
+Test `test_slownik.py` (`python3 .ai/modules/glos/kod/test_slownik.py`, w `run_checks.py`; sam tworzy venv z `hassil`, `home-assistant-intents`, `pyyaml`, `jinja2`) sprawdza, że pliki zgadzają się ze słownikiem i że **każde zdanie przykładowe** trafia w oczekiwaną intencję: w wbudowanych polskich intencjach HA plus `ha-zdania`, oraz w szablonach Speech-to-Phrase. Zdanie spoza przykładów nie wchodzi.
 
 Nowe zdanie: dopisz szablon i przykład w `slownik/pl.yaml` (składnia [hassil](https://www.home-assistant.io/voice_control/custom_sentences_yaml/): `(a|b)` wybór, `[x]` opcja, `{area}` lista, `<wlacz>` synonimy czasownika), uruchom generator i test, PR. Po merge'u `app-deploy glos` restartuje Speech-to-Phrase, który trenuje model od nowa (1–3 min); pliki `ha-zdania/` trzeba wgrać do HA (niżej). Własną intencję HA dodawaj w `ha:` tylko, gdy wbudowana nie istnieje.
 
@@ -66,6 +66,8 @@ Wbudowany polski agent HA zna „włącz / wyłącz”, ale nie „zgaś / zapal
 Wdrożenie w HA to krok właściciela (agent nie zapisuje plików w VM 100; HA nie ma API do zapisu plików konfiguracji, [HOM-421](https://linear.app/pawel-linkshell-homelab/issue/HOM-421)): skopiuj `ha-zdania/pl/homelab.yaml` do `/config/custom_sentences/pl/homelab.yaml`, a `ha-zdania/intent_script.yaml` do `/config/intent_script.yaml` (w `configuration.yaml` linia `intent_script: !include intent_script.yaml`), potem szybkie ponowne uruchomienie HA. W `slownik/pl.yaml` (`agd`) pole `encja` wskazuje encję stanu AGD (pralka i suszarka: `stan_urzadzenia` Samsunga, zmywarka i piekarnik: `appliancestate` Electroluxa). Gdy encja jest niedostępna, odpowiedź to „Nie znam stanu”. Stanów na żywo agent nie odczyta (brama `ha-admin` zwraca tylko światła): pierwszy test głosowy robi właściciel.
 
 Test: Ustawienia → Asystenci głosowi → ⋮ → Debuguj, albo Assist (ikona czatu), tekst „Zgaś światło w kuchni” i „Zgaś światło”. Składnię sprawdza `test_slownik.py`.
+
+Pytanie o barwę światła w pokoju (HOM-1552) czyta czujnik „Barwa <pokój>” (HOM-651) i podaje barwę (ciepła, neutralna, zimna) z kelwinami; gdy światło jest wyłączone albo świeci kolorem, mówi to zamiast liczby.
 
 ## Wdrożenie (agent)
 

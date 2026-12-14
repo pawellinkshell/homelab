@@ -143,6 +143,18 @@ class Przebieg(unittest.TestCase):
             self.assertEqual((spans, [s["name"] for s in scores]), ([], ["pr_scalony"]))
             self.assertIs(json.loads(state.read_text())["ci"]["HOM-1"], True)
 
+    def test_failed_history_read_keeps_the_sent_cost(self):
+        """HOM-1565 A2: an unreadable tasks-all.json sends no cost score and forgets none."""
+        with tempfile.TemporaryDirectory() as d:
+            state, sent = Path(d) / "s.json", []
+            broken = Path(d) / "tasks-all.json"
+            broken.write_text('{"tasks": [')
+            for costs in ({"HOM-1": 2.0}, lo.task_costs(broken)):
+                lo.cycle(state, SINCE, keys={}, prs=[pr(2, "HOM-1", "2026-12-01T00:00:00Z")], runs=[],
+                         ci_runs=lambda p: [], costs=costs, send=lambda spans, scores, keys: sent.append(scores))
+            self.assertEqual(len(sent), 1)     # the second run had nothing to send
+            self.assertEqual(json.loads(state.read_text())["sent"]["zadanie-HOM-1-koszt_zadania_usd"], 2.0)
+
 
 if __name__ == "__main__":
     unittest.main()

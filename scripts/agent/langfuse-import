@@ -223,7 +223,7 @@ class Builder:
                                        "_text": [], "_tools": []})
         g["end"] = ts
         if side:
-            g["metadata"] = {"sidechain": True}
+            g.setdefault("metadata", {})["sidechain"] = True
         if text_of(blocks).strip():
             g["_text"].append(text_of(blocks))
         g["_tools"] += [b.get("name") for b in blocks if b.get("type") == "tool_use"]
@@ -236,7 +236,13 @@ class Builder:
                 "cache_creation_input_tokens": int(u.get("cache_creation_input_tokens") or 0)}
             # The top level sums only the "message" iterations; the advisor's go under their own
             # keys, which Langfuse adds to the total (HOM-1095; their USD is already in line_usd).
-            adv = [i for i in u.get("iterations") or [] if i.get("type") == "advisor_message"]
+            its = u.get("iterations") or []
+            # That top level adds up every "message" iteration, so the context size is the last
+            # one's (HOM-1536). Metadata, not usage_details: Langfuse would count it as tokens.
+            last = next((i for i in reversed(its) if i.get("type") == "message"), u)
+            g.setdefault("metadata", {})["context_tokens"] = sum(int(last.get(f) or 0) for f in (
+                "input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+            adv = [i for i in its if i.get("type") == "advisor_message"]
             for k, f in (("advisor_input", "input_tokens"), ("advisor_output", "output_tokens"),
                          ("advisor_cache_read_input_tokens", "cache_read_input_tokens"),
                          ("advisor_cache_creation_input_tokens", "cache_creation_input_tokens")):
