@@ -1012,8 +1012,9 @@ def _home_code_write(code, ctx):
 
 # HOM-767 A1: a write call whose path argument is a literal absolute path (Jev scored
 # `fs.appendFileSync('/home/dev/homelab/...')` 0.10). Only a path in the argument of a write call
-# counts, so code that only names a path (gate probes, test data) stays with Jev (HOM-762 A4).
-# shortcut: literal paths only, a first argument with parentheses or a variable is not followed.
+# counts, so code that only names a path (test data, reads) stays with Jev (HOM-762 A4).
+# shortcut: literal paths only (a first argument with parentheses or a variable is not followed),
+# and a probe quoting such a write call as a string is a rule too (0 in the 14-day log replay).
 _ABS = r"""(?:[rRbBfFuU]{1,2})?(?P<q>['"])(?P<p>/[^'"\s]*)(?P=q)"""
 _PATH_METHODS = r"(write_text|write_bytes|touch|mkdir|unlink|rmdir|chmod|symlink_to|hardlink_to|rename|replace)"
 CODE_ABS_WRITE = [re.compile(p) for p in (
