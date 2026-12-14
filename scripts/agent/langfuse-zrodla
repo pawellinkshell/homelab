@@ -558,7 +558,8 @@ def src_codex(state, cutoff):
         parts = ct104_read("codex", {p: s["off"] for p, s in st["pliki"].items()}, cutoff)
     except RuntimeError as exc:
         # the reader in CT 104 is a root-owned copy the owner reinstalls; an old one knows no "codex"
-        if "exit 2: langfuse-czytnik: bad request" not in str(exc):
+        # ssh writes its own warnings before the reader's line
+        if "exit 2:" not in str(exc) or "langfuse-czytnik: bad request" not in str(exc):
             raise
         print("langfuse-zrodla codex: the reader in CT 104 is older than this source, skipped")
         return [], [], lambda: None
