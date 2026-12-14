@@ -101,5 +101,56 @@ class OpMode(unittest.TestCase):
         self.assertEqual([c[2] for c in sent], ["obrazy", "df", "cache-prune wszystko", "df"])
 
 
+class Threshold(unittest.TestCase):
+    """HOM-1584: at or over the df threshold the 7-day wait goes, the rollback image's 7 days stay."""
+
+    IMAGES = [img("used", "2026-11-05", tags=["a:3"]), img("prev", "2026-10-15", tags=["a:2"]),
+              img("old-rb", "2026-10-01", tags=["b:1"]), img("b-used", "2026-11-01", tags=["b:2"]),
+              img("fresh", "2026-09-01", tags=["c:1"])]
+    USED = ["sha256:used", "sha256:b-used"]
+    # prev replaced 2 days ago (keeps its rollback days), old-rb 8 days ago, fresh seen just now
+    STATE = {"sha256:prev": "2026-11-20T07:10:00", "sha256:old-rb": "2026-11-14T07:10:00"}
+
+    def run_at(self, pcent):
+        import json
+        import tempfile
+        from unittest import mock
+        sent = []
+
+        def run(cmd, **kw):
+            sent.append(cmd[2])
+            out = {"obrazy": json.dumps({"used": self.USED, "images": self.IMAGES}),
+                   "df": f"Use% Avail\n {pcent} 10G\n"}.get(cmd[2], "Total: 0B\n")
+            return mock.Mock(returncode=0, stdout=out, stderr="")
+        with tempfile.TemporaryDirectory() as d:
+            stan = os.path.join(d, "stan.json")
+            with open(stan, "w", encoding="utf-8") as f:
+                json.dump(self.STATE, f)
+            with mock.patch.object(s, "HOST", "docker-op"), mock.patch.object(s.subprocess, "run", run), \
+                    mock.patch.object(s.dt, "datetime", mock.Mock(wraps=dt.datetime, now=lambda: NOW)), \
+                    mock.patch("sys.stdout"):
+                self.assertEqual(s.main(["--stan", stan]), 0)
+        return sent
+
+    def test_below_threshold_waits_seven_days(self):
+        sent = self.run_at("84%")
+        self.assertEqual([c for c in sent if c.startswith(("usun-obraz", "cache-prune"))],
+                         ["usun-obraz b:1", "cache-prune"])
+
+    def test_at_threshold_drops_the_wait_but_keeps_recent_rollback(self):
+        sent = self.run_at("85%")
+        removed = [c for c in sent if c.startswith("usun-obraz")]
+        self.assertEqual(sorted(removed), ["usun-obraz b:1", "usun-obraz c:1"])  # a:2 stays
+        self.assertIn("cache-prune wszystko", sent)
+
+    def test_backup_window_skips_even_over_threshold(self):
+        from unittest import mock
+        night = dt.datetime(2026, 11, 22, 3, 10)
+        with mock.patch.object(s.dt, "datetime", mock.Mock(wraps=dt.datetime, now=lambda: night)), \
+                mock.patch.object(s, "ssh", side_effect=AssertionError("no ssh in the window")), \
+                mock.patch("sys.stdout"):
+            self.assertEqual(s.main([]), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

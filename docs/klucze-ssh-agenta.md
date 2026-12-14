@@ -80,7 +80,7 @@ Decyzja właściciela z 13.12: z `from=` klucz działa tylko z domowej sieci, ni
 |---|---|---|
 | Odczyt stałego pliku | `zdarzenia-hostow`, `claude-usage`, `langfuse-zrodla`, `glos/przejecia.py` | `cat` jednego dziennika (`kopia-zdarzenia.jsonl`, `claude-koszty.jsonl`, dziennik przejęć) |
 | Stan Dockera | `wdroz.py` (renowacja co 30 min, `:20` i `:50`), `smoke.py` (co 30 min, `:07` i `:37`) | `docker ps`, `inspect`, `logs`, `compose exec` testu działania, `doveadm` w poczcie |
-| Zmiana według stałego przepisu | `sprzatanie.py` (niedziela 07:10), `wiedza-budowa` | usuwanie nieużywanych obrazów; zapis strony do `/opt/wiedza/strona` |
+| Zmiana według stałego przepisu | `sprzatanie.py` (co godzinę o `:10`), `wiedza-budowa` | usuwanie nieużywanych obrazów; zapis strony do `/opt/wiedza/strona` |
 | Zmiana z dowolnymi argumentami | `homepage/zrzuty.py`, `paperless/konto-podgladu.py`, `sekret --host docker` | `docker run` przeglądarki, `manage.py shell` Paperlessa, zapis pliku sekretu przez stdin |
 | Tunel do sejfu | `sekret --tunel krytyczne` | przekierowanie na `127.0.0.1:8222` w CT 109 |
 | Sesja agenta | dowolna sesja CT 103 | diagnoza, polecenia ręczne |

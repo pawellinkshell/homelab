@@ -4,7 +4,7 @@ description: Platform service smoke - smoke checks of every stack and component 
 domain: foundations
 code_refs: [deploy/smoke/**, scripts/smoke/**]
 docs: [deploy/smoke/README.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T23:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-14T10:17:43Z}
 stale_after: "2027-03-04"
 ---
 # Service: smoke
@@ -24,7 +24,7 @@ Shared platform service (tier 0, [platform](../../card.md)): it proves that what
 - `wdroz.py` limits (HOM-1265): one smoke pass is cut after `PASS_MAX` (600 s) as ❌; an `app-deploy`/`deploy`/rollback SSH call with no answer ends with exit 1 and `UNKNOWN_STATE`, so renowacja holds the stack (no rollback, no retry). `SSH_TIMEOUT` (1800 s) covers the longest pve-op `compose_up` (build 900 + up 600 + one restart step 120 + state 60 s); a test sums the pve-op limits (HOM-1448). [`scripts/smoke/wdroz.py` `run_pass`, `pve_op`; `scripts/smoke/test_wdroz.py`]
 - Set `RECZNE` holds stacks and components deployed by hand on purpose (database migration on start or no backup before deploy that `app-rollback` cannot undo: immich, pocket-id, langfuse, zdrowie, beets; a CT 101 component pve-op changes only at night): renowacja never deploys or rolls them back, a Renovate update of such a stack opens a Linear issue `czeka-na-właściciela` with a „Dla właściciela” ask, the drift check reports them until someone deploys. A Renovate update deploys only AUTO stacks, and only when `docker-compose.yml` alone changed (otherwise a PR comment); `app-diff` runs before every `app-deploy`; `tryb()` is the one branching. [`deploy/smoke/renowacja.py` `RECZNE`; modules (langfuse too since HOM-1370): `deploy.mode: manual` in `module.yaml`]
 - `homelab-drift.timer` (09:40): one read-only `ssh pve-op drift json` → `:8770/drift.json` for the tile, one agent issue when something drifted longer than 24 h. [`deploy/smoke/homelab-drift.timer`; `deploy/smoke/manifest.json` description]
-- `homelab-sprzatanie.timer` (Sun 07:10): Docker image and build-cache cleanup in CT 101 over ssh; each repository's rollback image stays 7 days after it is replaced. [`deploy/smoke/homelab-sprzatanie.timer`; `deploy/smoke/manifest.json` description]
+- `homelab-sprzatanie.timer` (hourly :10, HOM-1584; full reclaim without the 7-day wait at df ≥ 85 %): Docker image and build-cache cleanup in CT 101 over ssh; each repository's rollback image stays 7 days after it is replaced. [`deploy/smoke/homelab-sprzatanie.timer`; `deploy/smoke/manifest.json` description]
 - Secrets: the four units see in `~/.config/homelab/` only `bramka-token`, `linear-token` and `openrouter-jev` (`TemporaryFileSystem=` + `BindReadOnlyPaths=`; `test_sekrety_jednostek.py`). [`deploy/smoke/README.md` „Sekrety”]
 
 ## Do

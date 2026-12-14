@@ -9,8 +9,11 @@ goes once it has been unused for 7 days (HOM-599): automatic rollback works only
 cache unused for 7 days. Docker has no "last used" time, so the first time an image is
 seen unused is kept in a state file.
 
-Runs from `homelab-sprzatanie.timer` in CT 103 (Sunday 07:10, after the Saturday Renovate
-window). `--teraz` ignores the 7-day wait (one-off reclaim), `--sucho` only prints.
+Runs hourly from `homelab-sprzatanie.timer` in CT 103 (HOM-1584: weekly was too rare, the disk
+grew ~8 GB in a day); a run with nothing 7 days unused removes nothing. When `df /` is at or
+over `--prog` (85 %), the 7-day wait is dropped for that run and the whole build cache goes;
+the rollback image keeps its 7 days either way. `--teraz` ignores both waits and keeps every
+rollback image (one-off reclaim), `--sucho` only prints.
 """
 import argparse
 import datetime as dt
@@ -21,9 +24,10 @@ import sys
 
 STATE = "/var/lib/homelab-sprzatanie/stan.json"
 WAIT_DAYS = 7
+PROG = 85  # HOM-1584: df use% that drops the 7-day wait (df shows ~4 points over the panel's 85 % alarm)
 ROLLBACK_DAYS = 7  # HOM-599: rollback image kept this long after it was first seen unused
-# The weekly timer fires a few seconds either side of 07:10: one hour of slack so "7 days"
-# means the run a week after the image was first seen, not two weeks.
+# The timer fires a few seconds either side of the hour: one hour of slack so "7 days"
+# means the run a week after the image was first seen, not one more run later.
 SLACK = dt.timedelta(hours=1)
 BACKUP_WINDOW = (dt.time(1, 30), dt.time(5, 0))  # same window renowacja skips
 
@@ -153,6 +157,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--teraz", action="store_true", help="ignore the 7-day wait")
     ap.add_argument("--sucho", action="store_true", help="dry run: print the plan only")
+    ap.add_argument("--prog", type=int, default=PROG, help="df use%% that drops the 7-day wait")
     ap.add_argument("--stan", default=STATE)
     a = ap.parse_args(argv)
     now = dt.datetime.now()
@@ -161,8 +166,12 @@ def main(argv=None):
         return 0
     used, images = used_and_images()
     state = update_state(load(a.stan), images, used, now)
-    remove, keep = plan(images, used, None if a.teraz else state, now)
-    print("przed: dysk " + " wolne ".join(disk()))
+    before = disk()
+    print("przed: dysk " + " wolne ".join(before))
+    full = a.teraz or int(before[0].rstrip("%")) >= a.prog
+    if full and not a.teraz:
+        print(f"dysk {before[0]} >= próg {a.prog}%: bez czekania 7 dni, obraz do wycofania zostaje jak zwykle")
+    remove, keep = plan(images, used, None if a.teraz else state, now, wait_days=0 if full else WAIT_DAYS)
     for img in keep:
         print(f"zostaje do wycofania: {label(img)}")
     for img in remove:
@@ -177,7 +186,7 @@ def main(argv=None):
         except RuntimeError as e:  # e.g. a container started from it meanwhile
             errors += 1
             print(f"nie usunięto {label(img)}: {e}", file=sys.stderr)
-    print((prune_cache(a.teraz).strip().splitlines() or [""])[-1])
+    print((prune_cache(full).strip().splitlines() or [""])[-1])
     save(a.stan, state)
     print("po: dysk " + " wolne ".join(disk()))
     return 1 if errors else 0
