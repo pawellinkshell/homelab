@@ -378,6 +378,35 @@ class BarwaPoZmianie(unittest.TestCase):
         self.assertEqual(self.odczyt((self.SET[0], {"name": "salon", "brightness": 30}), lampa), lampa)
 
 
+class OdczytPoWlaczeniu(unittest.TestCase):
+    """HOM-1589 A1: Hue lamps behind a relay join ~5–6 s after HassTurnOn; a read before that
+    reports brightness 0."""
+    ON = ("intent__HassTurnOn", {"area": "sypialnia", "domain": ["light"]})
+    GNIAZDKO = ("intent__HassTurnOn", {"name": "Gniazdko ładowarki"})
+    READ = BarwaPoZmianie.READ
+    SPEC = {n: {"name": n} for n in (ON[0], READ[0])}
+    CMD = [{"role": "user", "content": "włącz światło w sypialni i sprawdź barwę"}]
+    runda = staticmethod(BarwaPoZmianie.runda)
+    krok = BarwaPoZmianie.krok
+
+    def po(self, *rundy):
+        msgs = self.CMD + [m for r in rundy for m in self.runda(r)]
+        serwer.wydaj(serwer.klucz_rozmowy(msgs))
+        return self.krok(msgs, self.READ)[1]
+
+    def test_read_is_delayed_only_after_a_light_turn_on(self):
+        self.po(self.ON).assert_called_once_with(serwer.ODSWIEZANIE)
+        self.po(("intent__HassTurnOn", {"domain": "light"})).assert_called_once_with(serwer.ODSWIEZANIE)
+        self.po(self.GNIAZDKO).assert_not_called()
+        self.po(("intent__HassTurnOff", self.ON[1])).assert_not_called()
+        self.po(self.ON, self.READ).assert_not_called()   # already waited once
+
+    def test_read_batched_with_turn_on_is_left_for_the_next_round(self):
+        nazwy, czekaj = self.krok(self.CMD, self.ON, self.READ)
+        self.assertEqual(nazwy, [self.ON[0]])
+        czekaj.assert_not_called()
+
+
 class WynikNarzedzia(unittest.TestCase):
     # HOM-500: a long GetLiveContext result reaches Claude whole, area aliases trimmed
     def kontekst(self, n):
