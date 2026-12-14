@@ -22,14 +22,18 @@ CT 104 and CT 101 send nothing themselves.
           per CT 104 path are saved only after a successful send. No ssh key: skipped (exit 0).
   jev     (HOM-1492) Jev gate decisions of CT 104 through the same reader: `bramka` spans in the
           session's trace, score jev_risk.
+  codex   (HOM-1591) Codex session files of CT 104 (~/.codex/sessions only) through the same reader,
+          parsed by langfuse_codex.py as for the laptop; service ct104-codex, environment "ct104",
+          offsets and parser context of their own. No cost: usage keys carry the prefix "codex_" so
+          Langfuse cannot price them from its model list.
   pve_gate (HOM-1434) claude-gate decisions on pve from `ssh pve-op gate-decisions` (no command
           text): `bramka` spans in a day trace "pve-gate:<date>" (environment "lenovo-pve-bramka", HOM-1535), score
           pve_gate_risk; state = last second sent and its row shas. pve-op exit 3: tick skipped.
 Usage:
-  langfuse-zrodla {orca|uslugi|ct104|jev|pve_gate|wszystko} [--dni N] [--proba]
+  langfuse-zrodla {orca|uslugi|ct104|jev|codex|pve_gate|wszystko} [--dni N] [--proba]
     --dni: first run only items of the last N days; --proba: build spans, send nothing
 Keys (one per source, LANGFUSE_PUBLIC_KEY=, LANGFUSE_SECRET_KEY=, optional LANGFUSE_HOST=):
-  ~/.config/homelab/langfuse-orca, langfuse-ct101, langfuse-ct104 (also jev), langfuse-ct103
+  ~/.config/homelab/langfuse-orca, langfuse-ct101, langfuse-ct104 (also jev, codex), langfuse-ct103
   (pve_gate, CT 103's own). A missing key file skips
   that source (exit 0) so the timer stays green until the owner creates the key.
 State: ~/.local/state/homelab/langfuse-zrodla.json.
@@ -56,7 +60,7 @@ CONFIG = HOME / ".config/homelab"
 KEYS = {"orca": Path(os.environ.get("LANGFUSE_KEYS_ORCA", CONFIG / "langfuse-orca")),
         "uslugi": Path(os.environ.get("LANGFUSE_KEYS_CT101", CONFIG / "langfuse-ct101")),
         "ct104": Path(os.environ.get("LANGFUSE_KEYS_CT104", CONFIG / "langfuse-ct104"))}
-KEYS["jev"] = KEYS["ct104"]     # same CT 104 project key; a source of its own for state and service
+KEYS["jev"] = KEYS["codex"] = KEYS["ct104"]     # same CT 104 project key; own state and service each
 KEYS["pve_gate"] = Path(os.environ.get("LANGFUSE_KEYS_CT103", CONFIG / "langfuse-ct103"))  # CT 103 calls pve-op
 CT104_HOST = os.environ.get("LANGFUSE_CT104_HOST", "dev@192.168.51.16")
 CT104_SSH_KEY = HOME / ".ssh/id_ed25519_langfuse_ct104"
@@ -473,7 +477,8 @@ def src_uslugi(state, cutoff):
 
 
 # --- Claude Code transcripts of CT 104 (HOM-1433) ---------------------------------------------
-CT104_ROOTS = {"transkrypcje": "/home/dev/.claude/projects/", "jev": "/home/dev/.local/state/jev-gate/decisions.jsonl"}
+CT104_ROOTS = {"transkrypcje": "/home/dev/.claude/projects/", "jev": "/home/dev/.local/state/jev-gate/decisions.jsonl",
+               "codex": "/home/dev/.codex/sessions/"}
 CT104_LIMIT = 32 << 20     # the reader's per-call cap (langfuse-czytnik LIMIT)
 
 
@@ -542,6 +547,48 @@ def src_ct104(state, cutoff):
 
     def commit():
         st["pliki"].update(offsets)
+        st["pending"] = b.pending
+    return spans, [], commit
+
+
+# --- Codex sessions of CT 104 (HOM-1591) -------------------------------------------------------
+def src_codex(state, cutoff):
+    st = state.setdefault("codex", {"pliki": {}, "pending": {}})   # pliki: path -> parser context + "off"
+    try:
+        parts = ct104_read("codex", {p: s["off"] for p, s in st["pliki"].items()}, cutoff)
+    except RuntimeError as exc:
+        # the reader in CT 104 is a root-owned copy the owner reinstalls; an old one knows no "codex"
+        if "exit 2: langfuse-czytnik: bad request" not in str(exc):
+            raise
+        print("langfuse-zrodla codex: the reader in CT 104 is older than this source, skipped")
+        return [], [], lambda: None
+    if parts is None:
+        print(f"langfuse-zrodla codex: no ssh key {CT104_SSH_KEY}, skipped")
+        return [], [], lambda: None
+    if str(HERE) not in sys.path:
+        sys.path.insert(0, str(HERE))
+    import langfuse_codex
+    b = li.Builder({}, lambda model, u: None, st.get("pending"), source="ct104")
+    files = {}
+    for path, od, data in parts:
+        s = json.loads(json.dumps(st["pliki"].get(path, {}))) if od else {}   # offset 0: read from the start
+        parser = langfuse_codex.Codex(li, b, s)
+        for raw in data.decode(errors="replace").splitlines():
+            try:
+                parser.line(json.loads(raw))
+            except (ValueError, AttributeError, TypeError, KeyError):
+                continue
+        s["off"] = od + len(data)
+        files[path] = s
+    for g in b.gens.values():   # prefixed keys match no model price, so Langfuse shows no cost
+        g["usage"] = {f"codex_{k}": v for k, v in g.get("usage", {}).items()}
+    b.flush_stale((dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=li.PENDING_DAYS))
+                  .strftime("%Y-%m-%dT%H:%M:%S"))
+    spans = b.batch()
+    print(f"langfuse-zrodla codex: {len(parts)} files, {len(b.traces)} sessions, {len(spans)} spans")
+
+    def commit():
+        st["pliki"].update(files)
         st["pending"] = b.pending
     return spans, [], commit
 
@@ -672,6 +719,7 @@ SOURCES = {"orca": (src_orca, "ct104-orca"),
            "uslugi": (src_uslugi, "ct101-claude-p"),
            "ct104": (src_ct104, "ct104-claude-code"),
            "jev": (src_jev, "ct104-jev"),
+           "codex": (src_codex, "ct104-codex"),
            "pve_gate": (src_pve_gate, "pve-gate")}
 
 

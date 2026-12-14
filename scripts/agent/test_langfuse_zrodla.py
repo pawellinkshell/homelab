@@ -342,7 +342,19 @@ def chunk(path, od, data):
     return json.dumps({"plik": path, "od": od, "dl": len(data)}).encode() + b"\n" + data
 
 
-class Ct104(unittest.TestCase):
+class Ct104Ssh(unittest.TestCase):
+    """A fake `ssh` to the CT 104 reader: records the request, answers `stdout`."""
+
+    def ssh(self, stdout, rc=0, stderr=b""):
+        calls = []
+
+        def run(cmd, **kw):
+            calls.append((cmd, json.loads(kw["input"])))
+            return unittest.mock.Mock(returncode=rc, stdout=stdout, stderr=stderr)
+        return calls, run
+
+
+class Ct104(Ct104Ssh):
     """HOM-1433: CT 104 transcripts read over ssh by the forced-command reader."""
     SID = "0f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a"
     PATH = "/home/dev/.claude/projects/-home-dev-orca-homelab/%s.jsonl" % SID
@@ -352,14 +364,6 @@ class Ct104(unittest.TestCase):
         {"type": "assistant", "sessionId": SID, "timestamp": "2026-12-11T10:00:05Z",
          "message": {"id": "m1", "model": "claude-opus-5-5", "content": [{"type": "text", "text": "ok"}],
                      "usage": {"input_tokens": 10, "output_tokens": 2}}}))
-
-    def ssh(self, stdout, rc=0):
-        calls = []
-
-        def run(cmd, **kw):
-            calls.append((cmd, json.loads(kw["input"])))
-            return unittest.mock.Mock(returncode=rc, stdout=stdout, stderr=b"")
-        return calls, run
 
     def test_parse_rejects_paths_outside_the_roots_and_short_data(self):
         good = chunk(self.PATH, 0, self.LINES)
@@ -427,6 +431,96 @@ class Ct104(unittest.TestCase):
                 self.assertEqual(lz.main(["ct104"]), 0)
             self.assertEqual([kw["service"] for kw in sent], ["ct104-claude-code"])
             self.assertEqual(json.loads(st.read_text())["ct104"]["pliki"], {self.PATH: len(self.LINES)})
+
+
+class Ct104Codex(Ct104Ssh):
+    """HOM-1591: Codex sessions of CT 104 through the same reader; content invented."""
+    PATH = "/home/dev/.codex/sessions/2026/12/14/rollout-2026-12-14T10-00-00-x.jsonl"
+    SID = "01a2b3c4-1111-7000-8000-000000000002"
+    TURN = "01a2b3c4-0000-7000-8000-000000000001"
+
+    def rows(self, *rows):
+        return b"".join(json.dumps({"type": k, "timestamp": f"2026-12-14T10:00:{i:02d}Z", "payload": p}).encode()
+                        + b"\n" for k, i, p in rows)
+
+    def first(self):
+        return self.rows(
+            ("session_meta", 0, {"session_id": self.SID, "cwd": "/home/dev/x", "git": {"branch": "hom-1591-x"}}),
+            ("event_msg", 1, {"type": "task_started", "turn_id": self.TURN}),
+            ("turn_context", 2, {"model": "gpt-x"}),
+            ("event_msg", 3, {"type": "item_completed",
+                              "item": {"type": "UserMessage", "content": [{"type": "text", "text": "zrob"}]}}),
+            ("response_item", 4, {"type": "custom_tool_call", "call_id": "c1", "name": "exec", "input": "ls"}))
+
+    def second(self):
+        return self.rows(
+            ("response_item", 5, {"type": "custom_tool_call_output", "call_id": "c1", "output": "a b"}),
+            ("token_usage_record", 6, {"response_id": "r1", "model": "gpt-x", "usage": {
+                "input_tokens": 100, "cached_input_tokens": 60, "output_tokens": 9}}))
+
+    def run_source(self, state, stdout, rc=0, stderr=b""):
+        calls, run = self.ssh(stdout, rc, stderr)
+        with tempfile.TemporaryDirectory() as d:
+            key = Path(d) / "id"
+            key.write_text("k")
+            with unittest.mock.patch.object(lz, "CT104_SSH_KEY", key), \
+                    unittest.mock.patch.object(lz.subprocess, "run", side_effect=run):
+                spans, _, commit = lz.src_codex(state, dt.datetime.now(UTC) - dt.timedelta(days=7))
+        return calls, spans, commit
+
+    # HOM-1591 A1
+    def test_codex_lines_become_a_ct104_trace_with_model_and_tool_calls(self):
+        state, one = {}, self.first()
+        calls, spans, commit = self.run_source(state, chunk(self.PATH, 0, one))
+        self.assertEqual(calls[0][1], {"zrodlo": "codex", "pliki": {}, "dni": 7})
+        self.assertEqual(state["codex"]["pliki"], {})              # nothing saved before the send
+        commit()
+        calls, more, commit = self.run_source(state, chunk(self.PATH, len(one), self.second()))
+        self.assertEqual(calls[0][1]["pliki"], {self.PATH: len(one)})
+        commit()
+        a = [attrs(sp) for sp in spans + more]
+        self.assertEqual({x["langfuse.environment"] for x in a}, {"ct104"})
+        self.assertEqual({sp["traceId"] for sp in spans + more}, {lz.li.trace_id(self.SID)})
+        self.assertEqual({x["langfuse.observation.type"] for x in a}, {"span", "tool", "generation"})
+        self.assertIn("gpt-x", [x.get("langfuse.observation.model.name") for x in a])
+        self.assertIn("exec", [sp["name"] for sp in more])
+        self.assertTrue(any({"codex", "ct104", "HOM-1591"} <= set(x.get("langfuse.trace.tags", [])) for x in a))
+        self.assertEqual(state["codex"]["pliki"][self.PATH]["off"], len(one) + len(self.second()))
+        self.assertNotIn("ct104", state)                           # apart from the Claude offsets
+
+    # HOM-1591 A3: no cost sent, and no usage key Langfuse has a price for
+    def test_codex_traces_carry_no_cost_only_unknown(self):
+        _, spans, _ = self.run_source({}, chunk(self.PATH, 0, self.first() + self.second()))
+        gen = [a for a in map(attrs, spans) if a["langfuse.observation.type"] == "generation"]
+        self.assertEqual(len(gen), 1)
+        self.assertEqual(gen[0]["langfuse.observation.metadata.koszt"], "nieznany")
+        self.assertEqual(gen[0]["langfuse.trace.metadata.koszt"], "nieznany")
+        self.assertNotIn("langfuse.observation.cost_details", gen[0])
+        self.assertEqual(json.loads(gen[0]["langfuse.observation.usage_details"]),
+                         {"codex_input": 40, "codex_output": 9, "codex_cache_read_input_tokens": 60,
+                          "codex_cache_creation_input_tokens": 0})
+
+    def test_reader_not_yet_reinstalled_skips_and_other_failures_raise(self):
+        _, spans, _ = self.run_source({}, b"", rc=2, stderr=b"langfuse-czytnik: bad request\n")
+        self.assertEqual(spans, [])
+        with self.assertRaises(RuntimeError):
+            self.run_source({}, b"", rc=255)
+        with self.assertRaises(ValueError):
+            self.run_source({}, chunk("/home/dev/.codex/auth.json", 0, b"{}\n"))
+
+    def test_main_sends_codex_as_ct104_codex_with_the_ct104_key(self):
+        self.assertEqual(lz.KEYS["codex"], lz.KEYS["ct104"])
+        _, run = self.ssh(chunk(self.PATH, 0, self.first()))
+        with tempfile.TemporaryDirectory() as d:
+            st, key, sk = Path(d) / "st.json", Path(d) / "k", Path(d) / "id"
+            key.write_text("LANGFUSE_PUBLIC_KEY=p\nLANGFUSE_SECRET_KEY=s\n")
+            sk.write_text("k")
+            sent = []
+            with unittest.mock.patch.multiple(lz, STATE=st, KEYS={"codex": key}, CT104_SSH_KEY=sk), \
+                    unittest.mock.patch.object(lz.subprocess, "run", side_effect=run), \
+                    unittest.mock.patch.object(lz.li, "send", side_effect=lambda s, k, **kw: sent.append(kw) or 0):
+                self.assertEqual(lz.main(["codex"]), 0)
+            self.assertEqual([kw["service"] for kw in sent], ["ct104-codex"])
 
 
 class Jev(unittest.TestCase):
