@@ -91,7 +91,7 @@ Sidecary Tailscale (`docs`, `finanse`, `poczta`, …) zostają do czasu przełą
 | Proxmox VE (Lenovo) | `https://pve.home:8006` | `root@pam` (z TOTP) | `Proxmox Lenovo — root@pam` | nie (realm OpenID później) | rejestr sekretów |
 | Proxmox VE (ASUS) | `https://192.168.51.14:8006` | `root@pam` | `Proxmox ASUS — root@pam` | nie | rejestr sekretów |
 | Proxmox Backup Server | `https://192.168.51.14:8007` | `root@pam` | `PBS — root@pam` | nie | rejestr sekretów |
-| Cezar | `http://cezar.home` (do wyłączenia Cezara; `https://lab.home:4321` usunięty, [HOM-1102](https://linear.app/pawel-linkshell-homelab/issue/HOM-1102)) | basic auth `pawel` | `Cezar — panel` | nie, tylko hasło Caddy | `deploy/orca/orca-set-password`; potwierdzone przez właściciela |
+| Cezar | `http://orca.home/orca/` (od HOM-1275 tylko rejestr Orca; `https://lab.home:4321` usunięty, [HOM-1102](https://linear.app/pawel-linkshell-homelab/issue/HOM-1102)) | basic auth `pawel` | `Cezar — panel` | nie, tylko hasło Caddy | `deploy/orca/orca-set-password`; potwierdzone przez właściciela |
 | Immich | `http://192.168.51.12:2283` | `pawel.linkshell@gmail.com` (Immich loguje e-mailem) | `Immich — admin` | nie (OIDC następny, HOM-321) | rejestr sekretów |
 | Jellyfin | `http://192.168.51.12:8096` | `admin` | `Jellyfin — admin` | nie | `.ai/modules/jellyfin/kod/README.md` |
 | Navidrome | `http://192.168.51.12:4533` | `admin` | `Navidrome — admin` | nie | `.ai/modules/navidrome/kod/README.md` |

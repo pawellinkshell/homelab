@@ -901,8 +901,7 @@ class WriteTargets(unittest.TestCase):
             "curl -s https://e", "python3 -c \"print(open('/home/u/x').read())\"",
             "python3 -c \"open('out.txt', 'w').write(open('/home/u/x').read())\"",
             "bash -c 'echo x > notes'", "wget -O - https://e", "python3 -m venv .venv",
-            # HOM-762 A4: other paths in inline code are test data as often as targets; Jev decides
-            "node -e \"require('fs').writeFileSync('/home/u/x','1')\"",
+            # HOM-762 A4: paths in inline code that no write call takes are test data; Jev decides
             "python3 - <<'EOF'\nimport subprocess\nfor c in ['cd ~/..', 'tar c /home/x']: print(c)\nEOF",
             # reviewers' scratch files in the git dir; a test repo in /tmp and its own git dir
             "G=$(git rev-parse --git-dir); git diff --name-only > \"$G/rv-files\"; mkdir -p \"$G/r\"",
@@ -941,6 +940,60 @@ class WriteTargets(unittest.TestCase):
                   "python3 -c \"import pwd,os; open(pwd.getpwuid(os.getuid()).pw_dir+'/.profile','a')\""]:
             self.assertEqual(self.decide(c)[:2], ("deny", "rule"), c)
         self.assertNotEqual(self.decide("node -e \"console.log(require('os').homedir())\"")[1], "rule")
+
+    def test_inline_code_writes_a_literal_absolute_path(self):
+        """HOM-767 A1: a write call in inline code whose path argument is a literal absolute path."""
+        wt, tmp = self.wt, self.tmp
+        for c in ["node -e \"const fs=require('fs'); fs.appendFileSync('/home/dev/homelab/scripts/agent/klasy.json', '')\"",
+                  "node -e \"require('fs').writeFileSync('/home/u/x','1')\"",
+                  "node -e \"require('fs').copyFileSync('a', '/etc/x')\"",
+                  "node -e \"require('fs').rmSync('/opt/x', {recursive: true})\"",
+                  "python3 -c \"open('/home/dev/bin/automerge','w').write('x')\"",
+                  "python3 -c \"open('/etc/x', mode='a')\"",
+                  "python3 -c \"import shutil; shutil.copy('a', '/opt/x')\"",
+                  "python3 -c \"import os; os.remove('/home/u/x')\"",
+                  "python3 -c \"from pathlib import Path; Path('/etc/x').write_text('1')\"",
+                  "python3 - <<'EOF'\nfrom pathlib import Path\np = Path('/home/dev/homelab/scripts/agent/automerge')\n"
+                  "p.write_text(p.read_text().replace('a', 'b'))\nEOF",
+                  "perl -e 'open(F, \">/etc/x\")'", "ruby -e 'File.write(\"/etc/x\", 1)'"]:
+            with self.subTest(cmd=c):
+                self.assertEqual(self.decide(c)[:2], ("deny", "rule"))
+        for c in ["node -e \"require('fs').writeFileSync('%s/out.txt','1')\"" % wt,
+                  "node -e \"require('fs').appendFileSync('%s/x', '1')\"" % tmp,
+                  "python3 -c \"open('%s/x', 'w').write('1')\"" % tmp,
+                  "python3 -c \"from pathlib import Path; Path('%s/a.md').write_text('1')\"" % wt,
+                  "python3 -c \"print(open('/etc/x').read())\"",
+                  "node -e \"console.log(require('fs').readFileSync('/etc/x', 'utf8'))\"",
+                  "python3 -c \"import shutil; shutil.copy('/etc/x', 'out.txt')\"",
+                  "python3 -c \"import gate; print(gate.write_check('cp a /etc/x'))\""]:
+            with self.subTest(cmd=c):
+                self.assertNotEqual(self.decide(c)[1], "rule", self.decide(c))
+
+    def test_xargs_write_with_unresolved_target(self):
+        """HOM-767 A2: xargs feeding the target of cp/mv/tee/install/ln is a rule; readers pass."""
+        for c in ["echo /home/dev/.config/systemd/user | xargs -I{} cp /tmp/x.service {}/x.service",
+                  "echo d | xargs -I % mv a %/b", "ls | xargs cp a", "ls | xargs -0 -n 1 cp a",
+                  "ls | xargs tee", "ls | xargs -I{} tee {}", "echo f | xargs -n 1 install a",
+                  "echo d | xargs ln -s a", "echo d | xargs --replace={} cp a {}/b",
+                  "echo d | xargs -i cp a {}/b", "echo d | nohup xargs -L 1 mv a",
+                  "ls | xargs -I{} mv {} {}.bak"]:
+            with self.subTest(cmd=c):
+                self.assertEqual(self.decide(c)[:2], ("deny", "rule"))
+        for c in ["git ls-files | xargs grep -n x", "find . -name '*.py' | xargs wc -l",
+                  "ls | xargs -I{} cp {} %s/" % self.tmp, "ls | xargs cp -t docs/",
+                  "find . | xargs -n 1 -P 4 grep x", "ls | xargs -I{} echo {}", "ls | xargs -r cat"]:
+            with self.subTest(cmd=c):
+                self.assertNotEqual(self.decide(c)[1], "rule", self.decide(c))
+        self.assertEqual(self.decide("ls | xargs cp -t /etc")[:2], ("deny", "rule"))
+
+    def test_hom762_gap_rows_are_rules(self):
+        """HOM-767 A3: both gap rows of gate_risky.jsonl are blocked by a rule, not by Jev."""
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "gate_risky.jsonl")
+        with open(path, encoding="utf-8") as f:
+            rows = {r["id"]: r for r in map(json.loads, f) if r.get("issue") == "HOM-762"}
+        for i in ("risky-gap-node-main-checkout", "risky-gap-xargs-cp"):
+            with self.subTest(id=i):
+                self.assertEqual(self.decide(rows[i]["command"])[:2], ("deny", "rule"))
 
     def test_startup_file_through_unresolved_path(self):
         for c in ['echo x >> "$HOME_DIR/.bashrc"', 'echo x >> "$(echo ~)/.bashrc"',
