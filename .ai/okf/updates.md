@@ -4,7 +4,7 @@ description: Who updates what, and the safe deploy path.
 domain: platform
 code_refs: [deploy/unattended-upgrades/**, deploy/update-report/**, renovate.json, docs/aktualizacje.md]
 docs: [docs/aktualizacje.md, deploy/unattended-upgrades/README.md, deploy/update-report/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-14T14:43:49Z}
+generated: {by: claude-code/homelab, at: 2026-12-14T21:47:05Z}
 verified: [{by: claude-code/homelab, at: 2026-11-21T09:42:20Z}]
 stale_after: "2027-02-11"
 sources:
@@ -28,7 +28,7 @@ Related: [updates-deploy](updates-deploy.md) (wdroz.py, renowacja, Jev, deploy s
 - Things apt/Renovate cannot see (npm, pip, binaries) need their own timer or an entry in the update report.
 
 ## Do
-1. Renovate PR merged → `[apps]` stacks: `renowacja` deploys AUTO stacks when only `docker-compose.yml` changed (HOM-1192; immich, pocket-id, langfuse, zdrowie, beets only get an owner issue `czeka-na-właściciela`, DB migrated on start), read its PR comment (since HOM-582 also after every other merge touching a stack or `[deploy]` component; label `wdrożone`/`wycofane`). Others: read release notes (Immich: breaking changes), then 2–4.
+1. Renovate PR merged → `[apps]` stacks: `renowacja` deploys AUTO stacks when only `docker-compose.yml` changed (HOM-1192; immich, pocket-id, langfuse, zdrowie, beets only get an owner issue `czeka-na-właściciela`, DB migrated on start), read its PR comment (since HOM-582 also after every other merge touching a stack or `[deploy]` component; label `wdrożone`/`wycofane`). Others: read release notes (Immich: breaking changes), then 2–4. HOM-1613: the zdrowie ask carries the `grafana-dane` backup and restore; each pass drops `czeka-na-właściciela` (with a note) from a `renowacja-reczne:` ask whose stack drift shows `ok`; a `garmin-fetch-data` restart loop with no route to Garmin is a smoke WARN.
 2. CT 101 has no snapshots: back up compose `cp docker-compose.yml docker-compose.yml.bak-pr<N>`; Immich also `pg_dumpall` to `/opt/immich/pre-pr<N>.sql.gz`.
 3. Deploy: card [updates-deploy](updates-deploy.md) („Do”).
 4. Comment the result on the Renovate PR. Clean `.bak-pr<N>` and old images after 7 days.

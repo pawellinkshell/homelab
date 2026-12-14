@@ -63,6 +63,8 @@ version: no revert PR (main matches CT 101), and the owner ask says so (HOM-255)
 If Linear is down after MAX_TRIES, the stack stays pending and the next pass tries again.
 If Linear is down on ❌, the stack is held anyway as `brak-zadania` (the PR comment says so);
 that hold never ends by itself: create the issue and set it in stan.json, or delete the entry.
+Every pass outside the window also reads the open `renowacja-reczne:` asks (HOM-1613): when drift
+shows their stack equal to main, they get a comment and lose `czeka-na-właściciela`.
 State: $STATE_DIRECTORY/stan.json (default ~/.local/state/homelab-renowacja/stan.json).
 Exit 0 = pass done (also when a deploy failed: that is reported, not a broken unit); 1 = pass
 could not run (GitHub unreachable, state unreadable); 2 = bad usage.
@@ -72,6 +74,7 @@ import base64
 import datetime as dt
 import json
 import os
+import re
 import subprocess
 import sys
 import urllib.error
@@ -638,6 +641,7 @@ def one_pass(now, dry=False):
         except (Fail, OSError, urllib.error.URLError, KeyError) as e:
             print(f"renowacja: stan {ident} nieznany ({e}); {stack} nadal wstrzymany",
                   file=sys.stderr)
+    zamknij_prosby(dry)
     try:
         jev_pass(state, dry)
     except Fail as e:  # GitHub down: no statuses this pass, deploys go on as before
@@ -846,6 +850,59 @@ def tryb(stack, entry):
     return "komentarz", "brak potoku `app-deploy` (stos poza `[apps]` w pve-op)"
 
 
+def grafana_backup(sha):
+    """HOM-1613 A2: the commands of the zdrowie ask: copy `grafana-dane` before the deploy, restore it."""
+    copy = f"grafana-dane.pre-{sha}.tar.gz"
+    return ("\n\nKopia bazy Grafany, przed wdrożeniem:\n\n```\n"
+            f"ssh docker 'cd /opt/zdrowie && docker compose stop grafana && {{ (umask 077; "
+            f"tar -czpf {copy} grafana-dane); rc=$?; docker compose start grafana; exit $rc; }}'\n```\n\n"
+            "Przywrócenie, gdy nowa Grafana nie działa (mogła już zmienić bazę). `app-rollback` tylko "
+            "wtedy, gdy `wdroz.py` sam nie wycofał wersji:\n\n```\n"
+            f"ssh docker 'cd /opt/zdrowie && docker compose stop grafana && mv grafana-dane grafana-dane.po-{sha} "
+            f"&& tar -xzpf {copy}'\n"
+            "ssh pve-op app-rollback zdrowie\n"
+            "ssh docker 'cd /opt/zdrowie && docker compose up -d grafana'\n```")
+
+
+ASK_MARKER = "agent-key: renowacja-reczne:"
+
+
+def zamknij_prosby(dry):
+    """HOM-1613 A3: an open `renowacja-reczne` ask whose stack `ssh pve-op drift` now shows equal to
+    main (deployed by hand or by a later pass) gets a note and loses the owner label. Fail-soft."""
+    try:
+        nodes = linear("""query($f: IssueFilter) { issues(filter: $f, first: 50) { nodes {
+            id identifier description labels { nodes { id name } } } } }""", {"f": {
+            "team": {"key": {"eq": "HOM"}}, "state": {"type": {"nin": ["completed", "canceled"]}},
+            "labels": {"some": {"name": {"eq": OWNER_LABELS[0]}}},
+            "description": {"contains": ASK_MARKER}}})["issues"]["nodes"]
+        asks = [(n, m[1]) for n in nodes
+                if (m := re.search(ASK_MARKER + r"([\w-]+):", n.get("description") or ""))]
+        if not asks:
+            return
+        states = drift_states()
+        for n, stack in asks:
+            if states.get(stack) != "ok":
+                continue
+            if dry:
+                print(f"(sucho) {n['identifier']}: `{stack}` zgodny z main, zdjąłbym {OWNER_LABELS[0]}")
+                continue
+            marker = key_marker(f"renowacja-wdrozone:{n['identifier']}")
+            if not linear_has_comment(n["id"], marker):
+                linear_comment(n["id"], f"ℹ️ `renowacja`: `{stack}` jest już zgodny z `main` (kontrola "
+                               f"dryfu), więc ta prośba nie czeka na właściciela. Zdejmuję etykietę "
+                               f"`{OWNER_LABELS[0]}`; zadanie można zamknąć.\n\n{marker}")
+            res = linear("mutation($id: String!, $i: IssueUpdateInput!) { issueUpdate(id: $id, input: $i) "
+                         "{ success } }", {"id": n["id"], "i": {"removedLabelIds": [
+                             x["id"] for x in n["labels"]["nodes"] if x["name"] == OWNER_LABELS[0]]}})
+            if not (res.get("issueUpdate") or {}).get("success"):
+                raise Fail("Linear: issueUpdate bez success")
+            print(f"renowacja: {n['identifier']}: {stack} zgodny z main, etykieta właściciela zdjęta")
+    except Exception as e:  # noqa: BLE001 — bookkeeping only: it never stops the deploys of the pass
+        print(f"renowacja: otwarte prośby o wdrożenie niesprawdzone ({type(e).__name__}: {str(e)[:200]})",
+              file=sys.stderr)
+
+
 def owner_ask(stack, entry, why, dry):
     """Linear issue `czeka-na-właściciela` with the ask for a RECZNE update; (ident, url)."""
     prs = ", ".join(f"#{n}" for n in entry["prs"]) or "(bez numeru PR)"
@@ -868,6 +925,8 @@ def owner_ask(stack, entry, why, dry):
            f"**Co agent zrobi potem:** w ustalonym czasie zrobi kopię {BACKUP.get(stack, 'bazy')}, wdroży `{stack}` przez "
            f"`wdroz.py {stack}` (test działania, wycofanie przy ❌), wpisze wynik i zamknie "
            f"zadanie.")
+    if stack == "zdrowie":
+        ask += grafana_backup((entry.get("commits") or ["bez-commita"])[-1][:12])
     if dry:
         print(f"[Linear] {title}\n{ask}")
         return "HOM-?", "(sucho)"
