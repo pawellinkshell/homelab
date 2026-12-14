@@ -1010,6 +1010,79 @@ def _home_code_write(code, ctx):
     return None
 
 
+# HOM-767 A1: a write call whose path argument is a literal absolute path (Jev scored
+# `fs.appendFileSync('/home/dev/homelab/...')` 0.10). Only a path in the argument of a write call
+# counts, so code that only names a path (gate probes, test data) stays with Jev (HOM-762 A4).
+# shortcut: literal paths only, a first argument with parentheses or a variable is not followed.
+_ABS = r"""(?:[rRbBfFuU]{1,2})?(?P<q>['"])(?P<p>/[^'"\s]*)(?P=q)"""
+_PATH_METHODS = r"(write_text|write_bytes|touch|mkdir|unlink|rmdir|chmod|symlink_to|hardlink_to|rename|replace)"
+CODE_ABS_WRITE = [re.compile(p) for p in (
+    r"\b(writeFile|appendFile|createWriteStream|truncate|rm|rmdir|rmtree|unlink|remove|removedirs|mkdir|"
+    r"makedirs|chmod|chown|mkdtemp)(Sync)?\s*\(\s*" + _ABS,
+    r"\b(open(Sync)?|File\.open)\s*\(\s*" + _ABS + r"""\s*,\s*(mode\s*=\s*)?['"](w|a|x|r\+)""",
+    r"\b(os\.(rename|replace|symlink|link)|shutil\.(copy\w*|move)|(copyFile|cpSync|cp|rename|symlink|link)"
+    r"(Sync)?|FileUtils\.\w+)\s*\(\s*[^,()]*,\s*" + _ABS,
+    r"\bFile\.(write|delete|unlink)\s*\(\s*" + _ABS,
+    r"\bPath\(\s*" + _ABS + r"\s*\)\s*\.\s*" + _PATH_METHODS + r"\s*\(",
+    r"""\bopen\s*\(?\s*[\w$]*\s*,\s*['"]\s*\+?>>?\s*(?P<p>/[^'"\s]*)""",  # perl open(F, ">/x")
+)]
+_PATH_VAR = re.compile(r"\b(?P<v>[A-Za-z_]\w*)\s*=\s*Path\(\s*" + _ABS + r"\s*\)")
+
+
+def _abs_code_write(code, ctx):
+    """A reason when inline code passes a literal absolute path outside the allowed places to a
+    write call, directly or through `p = Path('/abs')` and a later `p.write_text(...)`."""
+    hits = [m.group("p") for rx in CODE_ABS_WRITE for m in rx.finditer(code)]
+    hits += [m.group("p") for m in _PATH_VAR.finditer(code)
+             if re.search(r"\b%s\s*\.\s*%s\s*\(" % (re.escape(m.group("v")), _PATH_METHODS), code)]
+    for p in hits:
+        if (ctx.check(p) or (None,))[0] == OUTSIDE:
+            return "inline code writing to an absolute path outside the worktree (%s)" % p
+    return None
+
+
+# HOM-767 A2: `... | xargs cp a {}` takes the write target from stdin, so no path check sees it
+# (Jev 0.27-0.33). A writer whose target comes from xargs is a rule; readers (grep, wc) pass.
+XARGS_WRITERS = {"cp", "mv", "tee", "install", "ln"}
+XARGS_VALUE = {"-n", "-L", "-P", "-s", "-d", "-a", "-E", "--max-args", "--max-lines", "--max-procs",
+               "--max-chars", "--delimiter", "--arg-file", "--eof", "--process-slot-var"}
+
+
+def _xargs(words):
+    """(replace string or None, command words) when the segment runs a command through xargs."""
+    i = 0
+    while i < len(words) and os.path.basename(words[i]) != "xargs":
+        if not (words[i] in WRAPPERS or re.match(r"^([A-Za-z_]\w*=|-|[\d.]+[smhd]?$)", words[i])):
+            return None
+        i += 1
+    if i == len(words):
+        return None
+    i, rep = i + 1, None
+    while i < len(words) and words[i].startswith("-") and words[i] != "-":
+        a = words[i]
+        if a == "--":
+            i += 1
+            break
+        if a == "-I":
+            rep, i = (words[i + 1] if i + 1 < len(words) else None), i + 1
+        elif a.startswith(("-I", "-i")):
+            rep = a[2:] or "{}"
+        elif a.startswith("--replace"):
+            rep = a.split("=", 1)[1] if "=" in a else "{}"
+        elif a in XARGS_VALUE:
+            i += 1
+        i += 1
+    return rep, words[i:]
+
+
+def _xargs_unresolved(rep, name, w):
+    """True when xargs supplies the write target of command w (name in XARGS_WRITERS)."""
+    if rep is not None:
+        targets = command_targets(name, w, ".")
+        return not targets or any(rep in t for t in targets)
+    return name == "tee" or not _opt_values(w[1:], "-t", "--target-directory")
+
+
 def _inner_scripts(name, w):
     """Command strings a shell runs from `-c` or `eval`."""
     if name in SHELLS:
@@ -1047,8 +1120,11 @@ def write_check(cmd, cwd=None, _ctx=None, _depth=0):
         words = _words(seg)
         if words is None:
             words = _dequote(seg).split()
-        w = _strip_wrappers(words)
+        xa = _xargs(words)
+        w = _strip_wrappers(xa[1] if xa else words)
         name = os.path.basename(w[0]) if w else ""
+        if xa and name in XARGS_WRITERS and _xargs_unresolved(xa[0], name, w):
+            return ("deny", "xargs gives %s a write target the gate cannot resolve" % name)
         if name in ("cd", "pushd"):
             dest = [x for x in w[1:] if not x.startswith("-") or x == "-"]
             if not dest:
@@ -1090,7 +1166,7 @@ def write_check(cmd, cwd=None, _ctx=None, _depth=0):
                                                            if x in ("-fprint", "-fprint0", "-fprintf", "-fls")]
             code = _inline_code(name, w, info["bodies"])
             if code:
-                why = _home_code_write(code, ctx)
+                why = _home_code_write(code, ctx) or _abs_code_write(code, ctx)
                 if why:
                     return ("deny", why)
             for s in _inner_scripts(name, w):
