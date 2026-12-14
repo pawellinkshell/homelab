@@ -303,6 +303,81 @@ class TestBuilder(unittest.TestCase):
             self.assertEqual(st["_pending"], {})
 
 
+def reply(mid, ts, read, write, model="claude-opus-5-5", agent=None, its=None):
+    """One assistant line; its context is read + write."""
+    u = {"input_tokens": 0, "output_tokens": 1, "cache_read_input_tokens": read,
+         "cache_creation_input_tokens": write}
+    if its:
+        u["iterations"] = its
+        u["cache_read_input_tokens"] = sum(i["cache_read_input_tokens"] for i in its)
+    e = {"type": "assistant", "sessionId": SID, "timestamp": ts,
+         "message": {"id": mid, "model": model, "content": [{"type": "text", "text": "x"}], "usage": u}}
+    if agent:
+        e.update(isSidechain=True, agentId=agent)
+    return e
+
+
+class TestCacheLoss(unittest.TestCase):
+    """HOM-1611 A1: cache_lost and cache_event of a generation against the one before it."""
+    FIRST = reply("a", "2026-12-14T10:00:00Z", 0, 100_000)
+
+    def run_lines(self, lines, last=None):
+        """-> ({span id: (cache_lost, cache_event, version)}, state for the next run)."""
+        b = li.Builder({}, lambda model, u: None, last=last)
+        for e in lines:
+            b.line(e)
+        out = {}
+        for sp in by_type(b.batch(), "generation"):
+            a = attrs(sp)
+            out[sp["spanId"]] = tuple(a.get(k) for k in (
+                "langfuse.observation.metadata.cache_lost",
+                "langfuse.observation.metadata.cache_event", "langfuse.version"))
+        return out, json.loads(json.dumps(b.last))
+
+    def second(self, e):
+        return self.run_lines([self.FIRST, e])[0][li.span_id("b")]
+
+    def test_second_generation_gets_cache_lost_and_event(self):
+        at = "2026-12-14T10:01:00Z"
+        cases = {
+            "cold_resume": (reply("b", "2026-12-14T11:00:01Z", 0, 101_000), "100000", "cold_resume"),
+            "model_switch": (reply("b", at, 0, 101_000, model="claude-sonnet-5-5"), "100000", "model_switch"),
+            "compaction": (reply("b", at, 20_000, 10_000), "80000", "compaction"),
+            "prefix_change": (reply("b", at, 89_999, 12_000), "10001", "prefix_change"),
+            "small loss": (reply("b", at, 90_000, 11_000), "10000", ""),
+            "read above the context": (reply("b", at, 100_500, 500), "0", ""),
+        }
+        for name, (e, lost, event) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(self.second(e), (lost, event, event or None))
+        self.assertEqual(self.run_lines([self.FIRST])[0][li.span_id("a")], (None, None, None))
+
+    def test_advisor_turn_reads_from_first_message_iteration(self):
+        it = lambda kind, read: {"type": kind, "input_tokens": 0, "cache_read_input_tokens": read,
+                                 "cache_creation_input_tokens": 0, "output_tokens": 1}
+        e = reply("b", "2026-12-14T10:01:00Z", 0, 0,
+                  its=[it("message", 60_000), it("advisor_message", 1), it("message", 100_000)])
+        self.assertEqual(self.second(e)[0], "40000")
+
+    def test_previous_generation_survives_runs_and_split_replies(self):
+        b_line = reply("b", "2026-12-14T11:30:00Z", 0, 101_000)
+        _, last = self.run_lines([self.FIRST])
+        got, last = self.run_lines([b_line], last)
+        self.assertEqual(got[li.span_id("b")][:2], ("100000", "cold_resume"))
+        # the rest of reply b in the next run: compared with a, not with itself
+        got, last = self.run_lines([dict(b_line, timestamp="2026-12-14T11:30:02Z")], last)
+        self.assertEqual(got[li.span_id("b")][:2], ("100000", "cold_resume"))
+        # a transcript read again from the start is not compared with a later generation
+        got, _ = self.run_lines([self.FIRST], last)
+        self.assertEqual(got[li.span_id("a")][:2], (None, None))
+
+    def test_subagent_is_its_own_thread(self):
+        sub = reply("s", "2026-12-14T10:00:30Z", 0, 9_000, model="claude-haiku-5-5", agent="x1")
+        got, _ = self.run_lines([self.FIRST, sub, reply("b", "2026-12-14T10:01:00Z", 100_000, 500)])
+        self.assertEqual(got[li.span_id("s")][:2], (None, None))
+        self.assertEqual(got[li.span_id("b")][:2], ("0", ""))
+
+
 class TestSource(unittest.TestCase):
     """HOM-976 A2/A3: LANGFUSE_ZRODLO names the machine (tag, service, key file); Windows paths."""
 

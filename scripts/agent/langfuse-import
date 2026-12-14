@@ -73,6 +73,9 @@ HOST = "http://192.168.51.27:3000"
 MAX_TEXT = 4000          # characters kept of one text, tool input or tool result
 BATCH = 200              # spans per request
 PENDING_DAYS = 2         # a tool call without a result is sent without it after this
+LOSS_MIN = 10_000        # cache_lost up to this is no event (HOM-1611)
+COLD_GAP = 3600          # seconds: the 1 h cache write TTL has run out
+LAST_DAYS = 30           # a thread quiet longer than this is dropped from the state
 ISSUE_RE = re.compile(r"\bhom-(\d+)", re.I)
 WORKTREE_RE = re.compile(r"[/\\]worktrees[/\\](?:cf-)?hom-(\d+)", re.I)
 
@@ -153,15 +156,31 @@ def attr(k, v):
     return {"key": k, "value": {"stringValue": v}}
 
 
+def cache_event(prev, cur):
+    """HOM-1611 A1: (cache_lost, cache_event) of a generation against the one before it in its
+    thread. prev/cur: model, context, end (prev), start and read (cur)."""
+    lost = max(0, prev["context"] - cur["read"])
+    if lost <= LOSS_MIN:
+        return lost, ""
+    if int(ns(cur["start"])) - int(ns(prev["end"])) > COLD_GAP * 10 ** 9:
+        return lost, "cold_resume"
+    if cur["model"] != prev["model"]:
+        return lost, "model_switch"
+    if cur["context"] * 2 < prev["context"]:
+        return lost, "compaction"
+    return lost, "prefix_change"
+
+
 class Builder:
     """Turns transcript lines into observations; keeps per-session trace data and pending tools."""
 
-    def __init__(self, handoff, usd, pending=None, source="ct103", by_type=None):
+    def __init__(self, handoff, usd, pending=None, source="ct103", by_type=None, last=None):
         self.handoff = handoff
         self.source = source
         self.usd = usd
         self.by_type = by_type               # task-cost line_usd_by_type: cost per token type (HOM-1535)
         self.pending = dict(pending or {})   # tool_use id -> tool observation without a result
+        self.last = dict(last or {})         # "session/thread" -> its last generation (HOM-1611)
         self.obs = []                        # prompts and finished tool calls, in order
         self.traces = {}
         self.gens = {}
@@ -224,6 +243,8 @@ class Builder:
         g["end"] = ts
         if side:
             g.setdefault("metadata", {})["sidechain"] = True
+            if e.get("agentId"):            # a subagent is its own cache thread
+                g["metadata"]["agent_id"] = e["agentId"]
         if text_of(blocks).strip():
             g["_text"].append(text_of(blocks))
         g["_tools"] += [b.get("name") for b in blocks if b.get("type") == "tool_use"]
@@ -240,6 +261,9 @@ class Builder:
             # That top level adds up every "message" iteration, so the context size is the last
             # one's (HOM-1536). Metadata, not usage_details: Langfuse would count it as tokens.
             last = next((i for i in reversed(its) if i.get("type") == "message"), u)
+            # The first request of the turn is the one that reads the previous turn's cache.
+            first = next((i for i in its if i.get("type") == "message"), u)
+            g["_read"] = int(first.get("cache_read_input_tokens") or 0)
             g.setdefault("metadata", {})["context_tokens"] = sum(int(last.get(f) or 0) for f in (
                 "input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
             # HOM-1604: cache write TTL; no split given counts as 1 h, as task-cost prices it.
@@ -272,6 +296,34 @@ class Builder:
             o.update(end=o["start"], level="WARNING", status="brak wyniku narzędzia")
             self.obs.append(o)
 
+    def cache_loss(self):
+        """cache_lost and cache_event on every generation with a predecessor. One reply split
+        between two runs is compared with the same predecessor both times; a transcript read
+        again from the start is not compared with a later generation."""
+        for g in self.gens.values():
+            m = g.get("metadata") or {}
+            if "context_tokens" not in m:
+                continue
+            key = "%s/%s" % (g["sid"], m.get("agent_id") or ("side" if m.get("sidechain") else ""))
+            seen, start = self.last.get(key), g["start"]
+            if seen and seen["id"] == g["id"]:
+                prev, start = seen["prev"], seen["start"]
+            elif seen and int(ns(start)) >= int(ns(seen["start"])):
+                prev = {k: seen[k] for k in ("model", "context", "end")}
+            else:
+                prev = None
+            if prev:
+                lost, event = cache_event(prev, {"model": g["model"], "context": m["context_tokens"],
+                                                 "start": start, "read": g["_read"]})
+                m.update(cache_lost=lost, cache_event=event)
+                if event:       # metadata is no metrics-API dimension, `version` is
+                    g["version"] = event
+            self.last[key] = {"id": g["id"], "model": g["model"], "context": m["context_tokens"],
+                              "start": start, "end": g["end"], "prev": prev}
+        if self.last:
+            cut = max(int(ns(v["end"])) for v in self.last.values()) - LAST_DAYS * 86400 * 10 ** 9
+            self.last = {k: v for k, v in self.last.items() if int(ns(v["end"])) >= cut}
+
     def span(self, o):
         t = self.traces.get(o["sid"]) or {"tags": set(), "metadata": {}}
         # A pending tool call flushed in a run without lines of its session has no trace data here:
@@ -289,6 +341,8 @@ class Builder:
                           ("cost", "cost_details")):
             if o.get(key) not in (None, "", {}):
                 a.append(attr(f"langfuse.observation.{name}", o[key]))
+        if o.get("version"):
+            a.append(attr("langfuse.version", o["version"]))
         if o.get("model"):
             a += [attr("langfuse.observation.model.name", o["model"]), attr("gen_ai.request.model", o["model"])]
         for k, v in sorted((o.get("metadata") or {}).items()):
@@ -305,6 +359,7 @@ class Builder:
     def batch(self):
         """Spans in order: generations (parents) first, then prompts and tool calls. Trace input
         and output ride on the first prompt and on the last generation with text of this run."""
+        self.cache_loss()
         gens = []
         for g in self.gens.values():
             o = {k: v for k, v in g.items() if not k.startswith("_")}
@@ -382,7 +437,8 @@ def claude_lines(days):
     state = json.loads(STATE.read_text()) if STATE.exists() else {}
     cutoff = dt.datetime.now().timestamp() - days * 86400
     tc = _task_cost()
-    b = Builder(handoff_sessions(), tc.line_usd, state.get("_pending"), source=SOURCE, by_type=tc.line_usd_by_type)
+    b = Builder(handoff_sessions(), tc.line_usd, state.get("_pending"), source=SOURCE, by_type=tc.line_usd_by_type,
+                last=state.get("_last"))
     new_state = dict(state)
     files = 0
     for path in glob.glob(os.path.join(PROJECTS, "**", "*.jsonl"), recursive=True):
@@ -426,6 +482,8 @@ def main(argv=None):
                   .strftime("%Y-%m-%dT%H:%M:%S"))
     spans = b.batch()
     new_state["_pending"] = b.pending
+    if b.last:
+        new_state["_last"] = b.last
     print(f"langfuse-import: {files} files, {len(b.traces)} sessions, {len(spans)} spans, "
           f"{len(b.pending)} tool calls waiting")
     if a.proba or not spans:
