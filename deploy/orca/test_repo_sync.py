@@ -104,6 +104,24 @@ class RepoSync(unittest.TestCase):
         with open(os.path.join(self.clone, "f")) as f:
             self.assertEqual(f.read(), "edit by an agent\n")
 
+    def test_failed_fetch_is_skipped_then_fails_after_12_runs(self):
+        # HOM-1555: one DNS hiccup must not turn the smoke check red
+        origin = self.git(self.clone, "remote", "get-url", "origin")
+        self.git(self.clone, "remote", "set-url", "origin", os.path.join(self.root, "missing.git"))
+        for i in range(12):
+            r = self.run_sync()
+            self.assertEqual(r.returncode, 0, "run %d: %s" % (i + 1, r.stdout + r.stderr))
+            self.assertIn("Skip: git fetch failed", r.stdout)
+        r = self.run_sync()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("Stall: 13 runs skipped in a row", r.stdout)
+        self.assertEqual(self.rev("HEAD"), self.a)
+        self.git(self.clone, "remote", "set-url", "origin", origin)
+        self.assertEqual(self.run_sync().returncode, 0)
+        self.assertEqual(self.rev("HEAD"), self.b)
+        with open(os.path.join(self.state, "skips")) as f:
+            self.assertEqual(f.read().strip(), "0")
+
     def test_unstaged_change_on_top_of_interrupted_ff_is_not_reset(self):
         self.git(self.clone, "read-tree", "-m", "-u", self.b)
         self.write("f", "edit by an agent\n")
