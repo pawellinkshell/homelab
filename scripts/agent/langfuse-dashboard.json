@@ -49,6 +49,30 @@
       "chartType": "BAR_TIME_SERIES"
     },
     {
+      "name": "Tokeny wg typu w czasie: laptop",
+      "view": "observations",
+      "dimensions": [{"field": "usageType"}],
+      "metrics": [{"measure": "usageByType", "agg": "sum"}],
+      "filters": [{"column": "environment", "operator": "any of", "value": ["laptop"], "type": "stringOptions"}],
+      "chartType": "BAR_TIME_SERIES"
+    },
+    {
+      "name": "Tokeny wg typu w czasie: ct104",
+      "view": "observations",
+      "dimensions": [{"field": "usageType"}],
+      "metrics": [{"measure": "usageByType", "agg": "sum"}],
+      "filters": [{"column": "environment", "operator": "any of", "value": ["ct104"], "type": "stringOptions"}],
+      "chartType": "BAR_TIME_SERIES"
+    },
+    {
+      "name": "Tokeny wg typu w czasie: ct103",
+      "view": "observations",
+      "dimensions": [{"field": "usageType"}],
+      "metrics": [{"measure": "usageByType", "agg": "sum"}],
+      "filters": [{"column": "environment", "operator": "any of", "value": ["ct103"], "type": "stringOptions"}],
+      "chartType": "BAR_TIME_SERIES"
+    },
+    {
       "name": "Narzędzia: wywołania wg nazwy",
       "view": "observations",
       "dimensions": [{"field": "name"}],
