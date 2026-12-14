@@ -520,7 +520,7 @@
    "none": "WUD w CT 109: API za tokenem, wynik widać w kafelku „Aplikacje”"
   },
   "deploy": {
-   "mode": "after-owner-merge",
+   "mode": "auto",
    "component": false
   }
  },

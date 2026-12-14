@@ -839,8 +839,6 @@ def tryb(stack, entry):
         return "wdroz", None
     if stack in AUTO:  # Renovate only: compose file, as before HOM-1192
         return "wdroz", None
-    if stack == "wud-krytyczne":  # its compose is not in renovate.json (class C), so no Jev screening
-        return "komentarz", "Renovate nie przechodzi tu kontroli informacji o wydaniu (Jev): wdraża agent po scaleniu"
     if stack in SCALENIA:
         return "komentarz", "stos poza automatem Renovate: wdraża go agent po scaleniu"
     if stack in KOMPONENTY:

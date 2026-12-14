@@ -171,7 +171,7 @@ class Pass(unittest.TestCase):
                 commit("old", "")]
         files = {"c1": ["deploy/jellyfin/Dockerfile", "deploy/jellyfin/docker-compose.yml"],
                  "c2": ["deploy/beets/essentia/requirements.txt", "deploy/tailnet/docker-compose.yml"],
-                 "c3": ["deploy/wud-krytyczne/docker-compose.yml"]}
+                 "c3": ["deploy/vaultwarden/docker-compose.yml"]}
         rc, calls, fake, st = self.go(hist, files)
         self.assertEqual(calls, [])
         self.assertIn("docker-compose.yml", dict(fake.comments())["24"])
@@ -383,6 +383,18 @@ class Pass(unittest.TestCase):
         self.assertEqual(set(r.RECZNE) - r.KOMPONENTY,
                          {"immich", "pocket-id", "langfuse", "zdrowie", "beets"})
 
+    def test_auto_stacks_have_the_jev_rule(self):
+        """HOM-1217: a stack renowacja deploys after Renovate has its compose in the automerge
+        rule of renovate.json (label `automerge` = Jev reads the release notes first, HOM-302)."""
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
+                               "renovate.json"), encoding="utf-8") as f:
+            rules = [p for p in json.load(f)["packageRules"] if "automerge" in p.get("addLabels", [])]
+        names = {n for p in rules for n in p.get("matchFileNames", [])}
+        self.assertIn("wud-krytyczne", r.AUTO)
+        for st in r.AUTO:
+            self.assertTrue(f".ai/modules/{st}/kod/docker-compose.yml" in names
+                            or f"deploy/{st}/docker-compose.yml" in names, st)
+
     def test_tryb_branches(self):
         """HOM-1192 A3: the one branching of renowacja."""
         bot = {"files": ["deploy/x/docker-compose.yml"], "renovate": True}
@@ -391,12 +403,12 @@ class Pass(unittest.TestCase):
         self.assertEqual(r.tryb("jellyfin", {"files": ["deploy/jellyfin/Dockerfile"], "renovate": True})[0], "komentarz")
         self.assertEqual(r.tryb("beets", bot)[0], "wlasciciel")         # no backup before deploy
         wud = {"files": ["deploy/wud-krytyczne/docker-compose.yml"]}
-        self.assertEqual(r.tryb("wud-krytyczne", wud | {"renovate": True})[0], "komentarz")  # no Jev rule
+        self.assertEqual(r.tryb("wud-krytyczne", wud | {"renovate": True}), ("wdroz", None))  # HOM-1217: Jev rule
         self.assertEqual(r.tryb("wud-krytyczne", wud | {"inne": True, "renovate": False}), ("wdroz", None))
         queued = {"files": [".ai/modules/poczta/kod/Dockerfile"]}  # persisted before HOM-1192: no flags at all
         self.assertEqual(r.tryb("poczta", queued)[0], "komentarz")
-        for st in ("tailnet", "wud-krytyczne"):  # Renovate's part of a mixed batch is not deployed
-            self.assertEqual(r.tryb(st, {"files": [], "inne": True, "renovate": True})[0], "komentarz")
+        # Renovate's part of a mixed batch is not deployed
+        self.assertEqual(r.tryb("tailnet", {"files": [], "inne": True, "renovate": True})[0], "komentarz")
         self.assertEqual(r.tryb("smoke", {"files": [], "inne": True, "renovate": True})[0], "komentarz")  # component
         self.assertEqual(r.tryb("smoke", {"files": [], "inne": True, "renovate": False}), ("wdroz", None))
         for st in ("smoke", "poczta", "tailnet"):  # HOM-1192 B5: saved before the flag existed, provenance unknown
