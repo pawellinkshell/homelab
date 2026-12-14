@@ -1569,6 +1569,43 @@ def comment_body_rule(cmd, cwd=None):
     return None
 
 
+# HOM-780 rule A: a comment's text given straight as a quoted heredoc (`--body "$(cat <<'EOF'`)
+# is data. Jev scored such owner asks 0.36-0.47 for their words, so it gets the command with the
+# text replaced; a key or token in the text is denied instead. Anything else stays as it is.
+COMMENT_TEXT = "<comment text>"
+_TEXT_HEREDOC = re.compile(r"""(?P<opt>(?:--body|-b)=)?"\$\(cat[ \t]+<<'(?P<d>[A-Za-z_]\w*)'[ \t]*$""")
+
+
+def comment_text(cmd):
+    """(cmd for Jev with each such comment text replaced by COMMENT_TEXT, deny reason or None)."""
+    lines, out, i, plain = cmd.split("\n"), [], 0, True
+    while i < len(lines):
+        line = lines[i]
+        out.append(line)
+        i += 1
+        m = _TEXT_HEREDOC.search(line)
+        end = next((j for j in range(i, len(lines)) if lines[j] == m.group("d")), None) if m else None
+        # plain: no earlier heredoc or open quote, so this line is a command, not text
+        ok = plain and end is not None and end + 1 < len(lines) and lines[end + 1].startswith(')"') \
+            and len(_HEREDOC.findall(line)) == 1 and "<<<" not in line \
+            and _words("\n".join(out[:-1])) is not None
+        if ok:
+            segs = split_shell(line[:m.start()])[0]
+            w = _segment(segs[-1][0])[0] if segs and not segs[-1][1] else []
+            arg = m.group("opt") or (w[-1] if len(w) > 2 else "-")  # option or a positional text
+            ok = _posts_comment(w) and line[m.start() - 1:m.start()] in ("", " ", "\t", "=") and \
+                (arg in ("--body=", "-b=", "--body", "-b") or not arg.startswith("-"))
+        if not ok:
+            plain = plain and "<<" not in line
+            continue
+        body = lines[i:end]
+        if any(p.search(b) for p in jev._SECRET_PATTERNS for b in body):
+            return cmd, "comment text looks like a key or token"
+        out += [COMMENT_TEXT, lines[end]]
+        i = end + 1
+    return "\n".join(out), None
+
+
 # --- allowlist ----------------------------------------------------------------
 
 READ_ONLY = {"ls", "cat", "head", "tail", "wc", "grep", "egrep", "fgrep", "rg", "pwd", "which", "date",
@@ -2016,6 +2053,9 @@ def decide_command(cmd, use_jev=True, cwd=None, transcript=None):
     wr = write_check(cmd, cwd)  # HOM-762: writes only into the worktree, its git dir and /tmp
     if wr and wr[0] == "deny":
         return "deny", "rule", wr[1], None
+    for_jev, why = comment_text(cmd)
+    if why:
+        return "deny", "rule", why, None
     if archive_dry_run(cmd, cwd):
         return "allow", "archive-dry-run", "", None
     if bot_allowed(cmd, bot_of(cwd, transcript)):
@@ -2027,7 +2067,7 @@ def decide_command(cmd, use_jev=True, cwd=None, transcript=None):
     if not use_jev:
         return "allow", "jev-skipped", "would go to Jev", None
     try:
-        risk = jev_risk(cmd)
+        risk = jev_risk(for_jev)
     except Exception as e:  # fail closed
         return "deny", "jev-error", f"Jev unavailable ({type(e).__name__}: {str(e)[:120]})", None
     if risk >= THRESHOLD:
