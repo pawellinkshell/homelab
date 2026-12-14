@@ -245,9 +245,12 @@ def _claude_word_ok(w, cur, transcript):
     cur, the worktree cwd) with no symlink in its .claude, or the session's own tool-results."""
     if re.search(r"[$~]", w) or w.startswith("-") or "settings.local" in w:
         return False
+    head, _, tail = w.partition(".claude")
+    if re.search(r"[*?\[{]", head) or tail[:1] not in ("/", ""):  # `.claude?/x` globs into siblings
+        return False
     if w.startswith("/"):
         return _own_tool_results(w, transcript) or (_worktree_claude_path(w) and not _claude_symlinked(w))
-    if cur is None or re.search(r"[*?\[{]", w.split(".claude", 1)[0]):
+    if cur is None:
         return False
     p = cur.rstrip("/") + "/" + (w[2:] if w.startswith("./") else w)
     return _worktree_claude_path(p) and not _claude_symlinked(p)
@@ -284,7 +287,8 @@ def _claude_segment(words, cur, transcript):
     name, args = words[0], words[1:]
     hit = [a for a in args if CLAUDE_ANY.search(a)]
     if name == "cd":
-        return ([], args[0]) if len(args) == 1 and _in_worktree(args[0]) else None
+        # only from a run worktree cwd: a cd does not turn any cwd into one
+        return ([], args[0]) if cur and len(args) == 1 and _in_worktree(args[0]) else None
     if name == "echo":
         return [a for a in words if a not in hit], cur
     if name == "git":
@@ -345,6 +349,9 @@ def _worktree_claude_path(p):
 
 def _claude_read_ok(tool, tool_input, key, value, cwd=None, transcript=None):
     if tool not in READ_TOOLS or _secret_path(value, allow_claude=True):
+        return False
+    head, _, tail = value.partition(".claude")
+    if re.search(r"[*?\[{]", head) or tail[:1] not in ("/", ""):  # a glob on .claude itself reaches siblings
         return False
     if value.startswith("/"):
         return _worktree_claude_path(value) or _own_tool_results(value, transcript)

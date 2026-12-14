@@ -653,6 +653,24 @@ class ClaudeReads(unittest.TestCase):
         self.assertEqual(self.cmd("cat .claude/settings.json"), "rule")
         self.assertEqual(self.tool("Read", self.wt, file_path=self.wt + "/.claude/settings.json"), "allow")
 
+    def test_repo_claude_glob_on_claude_itself(self):
+        """A wildcard on the .claude name expands into a sibling (`.clauder -> ~/.claude`)."""
+        os.symlink(self.home, self.wt + "/.clauder")
+        for c in ["cat .claude?/settings.json", "cat .claude*/x", "cat .clau[d]e/x",
+                  "cat " + self.wt + "/.claude?/settings.json", "cat " + self.wt[:-1] + "*/.claude/x"]:
+            with self.subTest(cmd=c):
+                self.assertEqual(self.cmd(c), "rule")
+        for inp in [{"pattern": ".claude*/settings.json"}, {"pattern": self.wt + "/.claude?/x"}]:
+            with self.subTest(inp=inp):
+                self.assertEqual(self.tool("Glob", self.wt, **inp), "deny")
+
+    def test_cd_into_worktree_needs_worktree_cwd(self):
+        """A leading cd does not make an outside cwd count as a run worktree."""
+        for c in [f"cd {self.wt} && git show HEAD:.claude/x", f"cd {self.wt} && cat .claude/settings.json"]:
+            with self.subTest(cmd=c):
+                self.assertEqual(self.cmd(c, cwd="/home/dev"), "rule")
+                self.assertNotEqual(self.cmd(c), "rule")
+
     def test_git_diff_show_like_file_read(self):
         """A3: git diff/show reach tracked .claude/ content like a file read; nothing reaches ~/.claude."""
         for c in ["git diff 1a2b3c..HEAD | head -c 12000",
