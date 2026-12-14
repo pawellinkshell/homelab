@@ -15,6 +15,7 @@ od bazy ($CEZ_BASE, inaczej origin/main), test kończy się wierszem
 (HOM-731). Gdy `.ai/modules/glos/kod/` się zmienił albo różnicy nie da się odczytać, brak venv jest błędem.
 """
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -23,7 +24,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 # Wersje przypięte do tego, co niesie HA 2026.11 (VM 100). Podbicie: razem z aktualizacją HA, w tym PR
 # (sprawdź wersje `hassil` i `home-assistant-intents` w manifeście jądra HA) i ponowny przebieg testu.
-WYMAGANE = ("pyyaml==6.0.3", "hassil==3.12.1", "home-assistant-intents==2026.10.27")
+WYMAGANE = ("pyyaml==6.0.3", "hassil==3.12.1", "home-assistant-intents==2026.10.27", "jinja2==3.1.6")
 
 
 def _glos_bez_zmian():
@@ -49,7 +50,7 @@ def _w_venv():
     venv = os.environ.get("HOMELAB_GLOS_VENV") or os.path.join(
         os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "homelab-glos-venv")
     python = os.path.join(venv, "bin", "python")
-    sprawdz = [python, "-c", "import yaml, hassil, home_assistant_intents"]
+    sprawdz = [python, "-c", "import yaml, hassil, home_assistant_intents, jinja2"]
     if not (os.path.exists(python) and subprocess.run(sprawdz, capture_output=True).returncode == 0):
         shutil.rmtree(venv, ignore_errors=True)
         tmp = venv + ".tmp-%d" % os.getpid()
@@ -239,6 +240,27 @@ class TestSlownik(unittest.TestCase):
         self.assertIn("states(e) | lower in", tekst)
         for stan in ("active", "running"):
             self.assertIn(stan, self.s["stany_pracy"])
+
+    def test_odpowiedz_o_barwe_swiatla(self):
+        """HOM-1552: szablon odpowiedzi na atrapach funkcji HA (area_id, area_entities, states)."""
+        import jinja2
+        tekst = generuj.buduj_intent_script(self.s)["HomelabBarwaSwiatla"]["speech"]["text"]
+        env = jinja2.Environment()
+        env.tests["match"] = lambda v, wzor: re.match(wzor, v) is not None
+        encje = ["light.swiatlo_salon", "sensor.barwa_salon", "sensor.temperatura_salon"]
+
+        def powiedz(czujnik, swiatlo="on", w_pokoju=encje):
+            stany = {"sensor.barwa_salon": czujnik, "light.swiatlo_salon": swiatlo}
+            return env.from_string(tekst).render(
+                area="salonie", area_id=lambda a: "living_room" if a == "salonie" else None,
+                area_entities=lambda a: w_pokoju, states=lambda e: stany.get(e, "unknown"))
+
+        self.assertEqual(powiedz("2242"), "Barwa światła: ciepła, około 2200 kelwinów.")
+        self.assertEqual(powiedz("4329"), "Barwa światła: neutralna, około 4300 kelwinów.")
+        self.assertEqual(powiedz("6535"), "Barwa światła: zimna, około 6500 kelwinów.")
+        self.assertEqual(powiedz("unknown", "off"), "Światło jest wyłączone.")
+        self.assertEqual(powiedz("unknown"), "Nie znam barwy, światło może świecić kolorem.")
+        self.assertEqual(powiedz("2242", w_pokoju=[]), "Nie znam barwy światła w tym pokoju.")
 
 
 if __name__ == "__main__":

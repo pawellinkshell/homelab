@@ -125,6 +125,17 @@ kategorie:
       - {tekst: "ustaw kolor światła w sypialni na czerwony", intencja: HassLightSet}
       - {tekst: "ustaw kolor na niebieski", intencja: HassLightSet, kontekst: {area: Salon}}
 
+  - id: pytanie-o-barwe
+    tytul: Pytanie o barwę światła (HOM-1552)
+    zdania:
+      - intencja: BarwaPytanie
+        szablony: ["jaka jest barwa światła (w|na) {area}"]
+    ha:
+      - intencja: HomelabBarwaSwiatla
+        szablony: ["jaka jest barwa światła (w|na) {area}"]
+    przyklady:
+      - {tekst: "jaka jest barwa światła w salonie", intencja: HomelabBarwaSwiatla}
+
   - id: wentylatory
     tytul: Wentylatory sufitowe
     zdania:

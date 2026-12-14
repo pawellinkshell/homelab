@@ -51,6 +51,10 @@ intents:
       - ustaw kolor światła w {area} na {color}
       - ustaw światło w {area} na {color}
       - ustaw kolor na {color}
+  HomelabBarwaPytanie:
+    data:
+    - sentences:
+      - jaka jest barwa światła (w|na) {area}
   HomelabWentylatory:
     data:
     - sentences:
