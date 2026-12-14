@@ -117,6 +117,34 @@ Tokeny wejściowe każdej odpowiedzi są w `usage_details` w trzech kluczach: `i
 
 Od [HOM-1604](https://linear.app/pawel-linkshell-homelab/issue/HOM-1604) generacje z transkrypcji Claude mają też w metadanych `cache_write_5m` i `cache_write_1h`: ile tokenów zapisu poszło z TTL 5 min, a ile z 1 h. Linia bez tego podziału liczy się w całości jako 1 h, tak jak w cenniku `task-cost`. Ten podział jest w metadanych, a nie w `usage_details`, bo Langfuse dodaje każdy klucz `usage_details` do sumy tokenów. Kroki Orca nie mają podziału 5 min / 1 h, a źródła `uslugi` mają tylko sumę tokenów.
 
+### Utracony cache i amortyzacja zapisu
+
+([HOM-1611](https://linear.app/pawel-linkshell-homelab/issue/HOM-1611))
+
+Od drugiej odpowiedzi w sesji importer dopisuje do metadanych generacji:
+
+- `cache_lost`: kontekst poprzedniej odpowiedzi (`context_tokens`) minus odczyt z cache w tej odpowiedzi, nie mniej niż 0;
+- `cache_event`: przyczyna straty, pusta przy stracie do 10 tys. tokenów. Sprawdzane w tej kolejności: `cold_resume` (przerwa ponad 60 min), `model_switch` (inny model), `compaction` (kontekst o ponad połowę mniejszy), `prefix_change` (pozostałe).
+
+Niepuste `cache_event` trafia też do pola `version` obserwacji, bo API metryk nie pozwala grupować po metadanych.
+
+| Widget na „Agenci — homelab” | Co pokazuje |
+|---|---|
+| Amortyzacja zapisu cache | Sumy odczytu i zapisu cache wg źródła (`laptop`, `ct104`, `ct103`). Poniżej ok. 1,1 (odczyt / zapis) zapis z TTL 1 h się nie zwraca. API metryk nie liczy ilorazu, liczy go raport. |
+| Koszt wg źródła i typu tokenów | USD po cenniku API, bez środowiska `orca`. |
+| Utracony cache: generacje wg `cache_event` w czasie | Liczba zdarzeń każdego typu. |
+
+**Raport**, w CT 103: `scripts/agent/langfuse-cache-raport --dni 7`. Dla `laptop`, `ct104` i `ct103` wypisuje liczbę i dopłatę (USD) zdarzeń każdego typu, `cold_resume` wg kontekstu przed przerwą, amortyzację zapisu i medianę stałego prefiksu (`context_tokens` pierwszej odpowiedzi sesji). Dopłata to utracone tokeny (nie więcej niż zapisane w tej odpowiedzi) razy różnica ceny zapisu 1 h i odczytu.
+
+Ograniczenia:
+
+- Tylko generacje z transkrypcji Claude: bez kroków Orca, Codexa i `uslugi` (te mają tylko sumy).
+- Starych śladów nie wysyłamy ponownie. Raport sam ocenia starsze generacje, które mają `context_tokens`, ale tylko w głównym wątku; pozostałe podaje jako „nie oceniane”.
+- Każdy subagent to osobny wątek w obrębie sesji (metadane `agent_id`).
+- Importer pamięta poprzednią odpowiedź przez 30 dni; raport czyta 2 dni przed okresem, więc sesja po dłuższej przerwie liczy się w nim jako nowa.
+- Raport pomija źródło `wsl`.
+- USD to cena API, przy subskrypcji nie jest wydatkiem.
+
 ## Skąd są dane
 
 - **Sesje CT 103:** `scripts/agent/langfuse-import` co 10 min (timer `ct103-langfuse.timer`, zadanie `ct103-zadanie@langfuse`) czyta nowe linie transkrypcji `~/.claude/projects/**/*.jsonl` i wysyła je do Langfuse. Tagi: `HOM-xx` (z gałęzi, katalogu worktree albo logu `handoff`), domena, `ct103`. Teksty są skracane do 4000 znaków na pole.
