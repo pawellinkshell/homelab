@@ -251,6 +251,7 @@ class TestSlownik(unittest.TestCase):
 
         def powiedz(czujnik, swiatlo="on", w_pokoju=encje):
             stany = {"sensor.barwa_salon": czujnik, "light.swiatlo_salon": swiatlo}
+            env.tests["is_state"] = lambda e, v: stany.get(e) == v
             return env.from_string(tekst).render(
                 area="salonie", area_id=lambda a: "living_room" if a == "salonie" else None,
                 area_entities=lambda a: w_pokoju, states=lambda e: stany.get(e, "unknown"))
