@@ -242,6 +242,10 @@ class Builder:
             last = next((i for i in reversed(its) if i.get("type") == "message"), u)
             g.setdefault("metadata", {})["context_tokens"] = sum(int(last.get(f) or 0) for f in (
                 "input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+            # HOM-1604: cache write TTL; no split given counts as 1 h, as task-cost prices it.
+            cc = u.get("cache_creation") or {}
+            w5 = int(cc.get("ephemeral_5m_input_tokens") or 0)
+            g["metadata"].update(cache_write_5m=w5, cache_write_1h=max(0, g["usage"]["cache_creation_input_tokens"] - w5))
             adv = [i for i in its if i.get("type") == "advisor_message"]
             for k, f in (("advisor_input", "input_tokens"), ("advisor_output", "output_tokens"),
                          ("advisor_cache_read_input_tokens", "cache_read_input_tokens"),
