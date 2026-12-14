@@ -256,12 +256,9 @@ class RunIdentity(unittest.TestCase):
         self.assertEqual(qt[0]["data"]["profil"], "zmiana", "only homelab-pr resolves a domain agent")
 
     def test_profiles_consistent(self):
-        """Every workflow file has a profile; every profile token and add-on is a known name."""
+        """Every profile token and add-on is a known name (the Cezar workflow files are gone, HOM-1571)."""
         cfg = zh.tozsamosci()
         prof = cfg["profile"]
-        known = {w for p in prof.values() for w in p.get("workflows") or []}
-        files = {p.stem for p in (zh.REPO / ".ai/cezar/workflows").glob("*.yaml")}
-        self.assertEqual(files - known, set())
         names = set(cfg["tokeny_ct104"]) | {"gh-odczyt-ct104"}
         for p in prof.values():
             self.assertLessEqual(set(p.get("tokeny") or []), names)
@@ -271,7 +268,7 @@ class RunIdentity(unittest.TestCase):
                 found = [p for p in (zh.REPO / ".ai/modules" / name / "agent",
                                      zh.REPO / ".ai/platform/services" / name / "agent") if p.is_dir()]
             else:
-                found = list((zh.REPO / ".ai/cezar/domains").glob(name + "*"))
+                found = [p for p in [zh.REPO / ".ai/domains" / name / "domena.yaml"] if p.is_file()]
             self.assertTrue(found, k)
             self.assertLessEqual(set(v), names)
 

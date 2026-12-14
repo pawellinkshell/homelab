@@ -11,7 +11,7 @@ context:
   - .ai/okf/ha-admin.md
   - .ai/okf/agent-browser.md
   - .ai/okf/host-access.md
-  - .ai/cezar/domains/platform.yaml
+  - .ai/domains/platform/domena.yaml
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:

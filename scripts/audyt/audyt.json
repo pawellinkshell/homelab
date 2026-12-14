@@ -427,7 +427,7 @@
      "trigger": "cezar",
      "schedule": "na zadanie Linear lub PR",
      "host": "CT 104",
-     "source": ".ai/cezar/workflows",
+     "source": "pliki usunięte w HOM-1571 (Cezar zatrzymany, HOM-662)",
      "steps": [
       {
        "name": "homelab-pr: triage, implement, checks, review, verdict",
@@ -3579,7 +3579,7 @@
    "name": "Przegląd pr-review",
    "kind": "auto",
    "short": "merge-guard zleca, 6 rund na PR (najwyżej 11)",
-   "source": ".ai/cezar/workflows/pr-review.yaml, docs/pr-review.md",
+   "source": ".ai/orca/workflows/pr-review.yaml, docs/pr-review.md",
    "desc": "Po zielonym CI i etapie 2 merge-guard zleca recenzję Claude (dla klasy B także Codex). Werdykt PASS/FAIL dla konkretnego SHA. Po wyczerpaniu rund (6, z dodatkowymi najwyżej 11) decyduje właściciel.",
    "points": [
     {
@@ -3860,7 +3860,7 @@
   },
   {
    "name": "pr-review i limit rund",
-   "source": ".ai/cezar/workflows/pr-review.yaml, docs/pr-review.md",
+   "source": ".ai/orca/workflows/pr-review.yaml, docs/pr-review.md",
    "desc": "Recenzję startuje merge-guard po zielonym CI i etapie 2. 6 rund poprawek na PR (dodatkowe tylko z pliku rund właściciela, razem najwyżej 11); limit przebiegów idzie za rundami; nigdy ten sam SHA; FAIL zastępuje tylko nowy kod. Po wyczerpaniu rund decyduje właściciel."
   },
   {

@@ -265,16 +265,16 @@ class PathsTest(unittest.TestCase):
     def test_collision_paths_precise_first(self):
         found = [{"path": "scripts/agent/macierz", "source": ["text"]},
                  {"path": "deploy/cezar/**", "source": ["stack:cezar"]},
-                 {"path": ".ai/cezar/workflows/**", "source": ["card:cezar"]},
+                 {"path": ".ai/orca/workflows/**", "source": ["card:cezar"]},
                  {"path": ".ai/okf/agent-workflow.md", "source": ["okf:scripts/agent/macierz"]},
                  {"path": "scripts/", "source": ["text"]}]
         self.assertEqual(mz.collision_paths(found), ["deploy/cezar/**", "scripts/agent/macierz"])
 
     def test_collision_paths_cards_when_nothing_precise(self):
-        found = [{"path": ".ai/cezar/workflows/**", "source": ["card:cezar"]},
+        found = [{"path": ".ai/orca/workflows/**", "source": ["card:cezar"]},
                  {"path": "docs/dokumenty.md", "source": ["service:paperless"]},
                  {"path": "deploy/**", "source": ["card:x"]}]
-        self.assertEqual(mz.collision_paths(found), [".ai/cezar/workflows/**", "docs/dokumenty.md"])
+        self.assertEqual(mz.collision_paths(found), [".ai/orca/workflows/**", "docs/dokumenty.md"])
 
     def test_root_file_kept(self):
         self.assertEqual(mz.collision_paths([{"path": "CLAUDE.md", "source": ["text"]}]), ["CLAUDE.md"])

@@ -101,7 +101,7 @@ class UnitTest(unittest.TestCase):
                   "scripts/finanse/paragony.py", "scripts/README.md", "scripts/agent2/x",
                   "scripts/checks/test_check_okf.py", "x/README.md",
                   ".ai/okf/agent-workflow.md", ".ai/okf/index.md", ".ai/okf-format.md",
-                  ".ai/index.md", ".ai/cezar/domains/agent-factory.yaml",
+                  ".ai/index.md", ".ai/domains/agent-factory/domena.yaml",
                   ".ai/platform/services/pbs/agent/card.md", ".ai/platform/services/pbs/agent/agent.yaml"):
             self.assertEqual(am.classify(p), "A", p)
             self.assertEqual(am.file_reasons([mod(p)]), [], p)
@@ -117,7 +117,7 @@ class UnitTest(unittest.TestCase):
                   "deploy/nightly-backup/wait-for-vzdump", "deploy/claude-usage/x", "deploy/smoke/x",
                   "deploy/glances/manifest.json", "scripts/jev/triage.py",
                   "scripts/agent/handoff", "scripts/agent/test_handoff.py", "scripts/agent/zdarzenie",
-                  "scripts/agent/README.md", ".ai/cezar/workflows/homelab-pr.yaml",
+                  "scripts/agent/README.md", ".ai/orca/workflows/homelab-pr.yaml",
                   ".ai/orca/automatyzacje.yaml", ".ai/orca/boty/homelab/SOUL.md",
                   ".ai/orca/boty/diagnosta/skills/x/SKILL.md"):
             self.assertEqual(am.classify(p), "B", p)
@@ -134,7 +134,7 @@ class UnitTest(unittest.TestCase):
                   "scripts/agent/automerge", "scripts/agent/test_automerge.py", "scripts/agent/klasy.json",
                   "scripts/checks/check_okf.py", "scripts/checks/run_checks.py", "scripts/checks/sub/test_x.py",
                   "scripts/checks/test_x.sh", ".ai/okf/decisions/x.md", ".ai/okf/policies/x.md",
-                  ".ai/cezar/host-op/hostop.py", ".ai/verifiability-matrix.json",
+                  ".ai/orca/host-op/hostop.py", ".ai/verifiability-matrix.json",
                   # installed live as root by cezar-repo-sync, no pipeline or rollback (review 1/5)
                   "deploy/orca/claude-managed-settings.json", "deploy/orca/cezar-repo-sync",
                   "scripts/jev/jev.py", "scripts/jev/gate.py", ".claude/hooks/macierz-akcji.py",
@@ -204,8 +204,8 @@ class UnitTest(unittest.TestCase):
         # live with no rollback, or not on any list: the owner merges
         for p in ("deploy/vaultwarden/docker-compose.yml", "deploy/newstack/docker-compose.yml",
                   "deploy/README.md", "deploy/homepage", "deploy/vaultwarden/README.md",
-                  "deploy/gh-runner/x", ".ai/cezar/eval/key.json", ".ai/cezar/config.json",
-                  ".ai/okf/sub/x.md", ".ai/okf/x.py", ".ai/orca/inne.yaml", ".ai/cezar/inne/s/card.md",
+                  "deploy/gh-runner/x", ".ai/orca/eval/key.json", ".ai/orca/config.json",
+                  ".ai/okf/sub/x.md", ".ai/okf/x.py", ".ai/orca/inne.yaml", ".ai/inne/s/card.md",
                   ".gitignore", "Makefile", "requirements.txt"):
             self.assertIsNone(am.classify(p), p)
             self.assertEqual(am.file_reasons([mod(p)]), ["not class A or B: " + p])

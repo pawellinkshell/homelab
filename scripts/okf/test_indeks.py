@@ -25,7 +25,7 @@ class Tree(unittest.TestCase):
     def setUp(self):
         self.root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.root)
-        self.put(".ai/cezar/domains/home.yaml", "domain: home\nname_pl: Dom\n")
+        self.put(".ai/domains/home/domena.yaml", "domain: home\nname_pl: Dom\n")
         self.put(".ai/okf/quickstart.md", card("type: Guide\ndescription: task to card map\ndomain: cross-cutting\n"))
         self.put(".ai/okf/smart-home.md", card("type: Module\ndescription: hubs on the LAN\ndomain: home\n"))
         self.put(".ai/domains/home/card.md", card("type: Domain\ndescription: the home domain\ndomain: home\n"))

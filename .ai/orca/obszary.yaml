@@ -1,6 +1,6 @@
 # Bounded Context of a task (HOM-381): Linear label in the group „Obszar” (shown as
 # Obszar/<label>) → agent folder .ai/modules/<m>/agent/ or .ai/platform/services/<s>/agent/, or domain file
-# .ai/cezar/domains/<domain>.yaml. A task without the label can name it in its
+# .ai/domains/<domain>/domena.yaml. A task without the label can name it in its
 # description on its own line: `Obszar: <label>`. The only place for this mapping;
 # read by scripts/agent/kontekst (handoff, Cezar workflow homelab-pr).
 # Labels without a folder yet (bezpieczeństwo, dokumentacja, immich) are left out: such a

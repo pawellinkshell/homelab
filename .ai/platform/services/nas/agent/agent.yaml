@@ -1,5 +1,5 @@
 # CT 106 `nas` (Samba network disk) host agent (HOM-516). Class A (HOM-584): the agent merges it; its `mcp:` list narrows the session's MCP servers.
-# Context injection: scripts/agent/kontekst via .ai/cezar/obszary.yaml.
+# Context injection: scripts/agent/kontekst via .ai/orca/obszary.yaml.
 service: nas
 kind: host
 domain: data-continuity
@@ -10,7 +10,7 @@ context:
   - .ai/platform/services/nas/agent/generated.md
   - .ai/okf/nas.md
   - .ai/okf/backup.md
-  - .ai/cezar/domains/data-continuity.yaml
+  - .ai/domains/data-continuity/domena.yaml
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:

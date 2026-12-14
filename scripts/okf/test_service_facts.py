@@ -150,8 +150,8 @@ class MiniYaml(unittest.TestCase):
             import yaml
         except ImportError:
             self.skipTest("no PyYAML (CI has it)")
-        # Tracked files only: the main checkout keeps gitignored worktree copies under .ai/cezar (HOM-486).
-        out = subprocess.run(["git", "ls-files", "--", "deploy/*docker-compose.y*ml", ".ai/modules/*/kod/docker-compose.y*ml", ".ai/cezar/*.yaml"],
+        # Tracked files only: the main checkout keeps gitignored worktree copies under .ai (HOM-486).
+        out = subprocess.run(["git", "ls-files", "--", "deploy/*docker-compose.y*ml", ".ai/modules/*/kod/docker-compose.y*ml", ".ai/orca/*.yaml"],
                              cwd=ROOT, capture_output=True, text=True, check=True).stdout
         rels = [sf.HOMEPAGE_SERVICES] + out.split()
         self.assertIn(".ai/modules/tailnet/kod/docker-compose.yml", rels)

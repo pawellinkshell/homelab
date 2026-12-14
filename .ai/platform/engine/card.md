@@ -4,7 +4,7 @@ description: Root of the agent engine in the platform tier - which part runs, ga
 domain: agent-factory
 code_refs: []
 docs: [docs/agent-handoff.md, docs/claude-gate.md, docs/jev.md, docs/tozsamosc-agentow.md]
-generated: {by: claude-code/homelab, at: 2026-12-09T23:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-14T10:40:00Z}
 stale_after: "2027-03-04"
 ---
 # Engine (agent factory)
@@ -12,8 +12,8 @@ stale_after: "2027-03-04"
 Part of [platform](../card.md) (tier 0), id `okf:platform/engine`. A pointer and synthesis card: the domain `agent-factory` keeps its name and its 50+ cards in `.ai/okf/` (D5, HOM-867); this folder only routes. Each part card condenses one area and links the older cards, which keep commands and detail. Sources in brackets.
 
 ## Facts
-- The engine turns a Linear issue into a merged, deployed change: issue → session → PR → CI → review → merge → deploy → handoff. [card [agent-workflow](../../okf/agent-workflow.md); `.ai/cezar/domains/agent-factory.yaml` header]
-- Parts (from the services of `.ai/cezar/domains/agent-factory.yaml`, `claude-gate` of `.ai/cezar/domains/platform.yaml` and the `domain: agent-factory` cards):
+- The engine turns a Linear issue into a merged, deployed change: issue → session → PR → CI → review → merge → deploy → handoff. [card [agent-workflow](../../okf/agent-workflow.md); `.ai/domains/agent-factory/domena.yaml` header]
+- Parts (from the services of `.ai/domains/agent-factory/domena.yaml`, `claude-gate` of `.ai/domains/platform/domena.yaml` and the `domain: agent-factory` cards):
   - [claude-code](claude-code/card.md): CT 103, the resident agent host; sessions, handoff, managed settings.
   - [orca](orca/card.md): the workflow engine of agent runs in CT 104 (successor of Cezar).
   - [cezar](cezar/card.md): the old task runner in CT 104, being retired (HOM-662).

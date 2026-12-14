@@ -4,7 +4,7 @@
 # `consumer_services`); a name moves to `producer`/`consumers` when its module card exists (T6.x). A side outside the
 # homelab (the owner, a vendor) is `producer_external`/`consumer_external`. `flow_candidates`
 # lists flows that cross into another domain: candidates for platform/flows/ (T7), recorded
-# here and not wired. Copied from .ai/cezar/domains/personal-data.yaml and
+# here and not wired. Copied from .ai/domains/personal-data/domena.yaml and
 # docs/event-storming.md, which stay until T7, and from the old service folders' events.yaml (removed in HOM-1457).
 domain: personal-data
 events:
@@ -65,7 +65,7 @@ flow_candidates:
     from: personal-data (immich library, zdrowie raw archive, media)
     to: data-continuity
     carrier: pxar copies to PBS host/immich-library-auto, host/zdrowie-auto, host/media-library-auto (.ai/okf/backup.md)
-    relation: conformist (.ai/cezar/domains/personal-data.yaml downstream)
+    relation: conformist (.ai/domains/personal-data/domena.yaml downstream)
   - name: integration.pr.merged
     from: agent-factory
     to: personal-data (every stack)

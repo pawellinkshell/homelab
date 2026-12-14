@@ -83,7 +83,7 @@ Polecenie nowej sesji ma dwie części. Pierwszą dokleja skrypt, drugą pisze s
 
 Sesja nie pobiera tego ponownie; resztę (starsze komentarze, dokumenty) czyta tylko wtedy, gdy jej potrzebuje. Gdy Linear nie odpowiada, blok o tym mówi, a sesja czyta zadanie sama. Przekazanie nie jest wtedy blokowane.
 
-**Kontekst usługi (Bounded Context)** ([HOM-381](https://linear.app/pawel-linkshell-homelab/issue/HOM-381)). Zadanie wskazuje usługę albo domenę etykietą z grupy „Obszar” (np. `Obszar/paperless`) albo osobną linią w opisie `Obszar: paperless`. Mapowanie etykieta → folder jest w jednym pliku: [`.ai/cezar/obszary.yaml`](https://github.com/pawellinkshell/homelab/blob/main/.ai/cezar/obszary.yaml). Wtedy `scripts/agent/kontekst` dokleja za stanem zadania:
+**Kontekst usługi (Bounded Context)** ([HOM-381](https://linear.app/pawel-linkshell-homelab/issue/HOM-381)). Zadanie wskazuje usługę albo domenę etykietą z grupy „Obszar” (np. `Obszar/paperless`) albo osobną linią w opisie `Obszar: paperless`. Mapowanie etykieta → folder jest w jednym pliku: [`.ai/orca/obszary.yaml`](https://github.com/pawellinkshell/homelab/blob/main/.ai/orca/obszary.yaml). Wtedy `scripts/agent/kontekst` dokleja za stanem zadania:
 
 - pliki z listy `context` w `agent.yaml` usługi (`card.md`, `generated.md`, słownik domeny), niezmienniki z uzasadnieniem, dozwolone ścieżki zapisu, zakazy i narzędzia; dla modułu `agent.yaml` i niezmienniki pochodzą z `.ai/modules/<moduł>/agent/` (HOM-928), dla usługi platformy z `.ai/platform/services/<usługa>/agent/`;
 - dla domeny: plik domeny ze słownikiem i ścieżki kart jej usług.
@@ -444,7 +444,7 @@ Druga warstwa macierzy: nie „czy zadanie może ruszyć”, tylko „czy ta ses
 2. plik `rola` w katalogu zadania `~/.claude/jobs/<id>/` (pisze go `handoff --rola <rola>` zaraz po starcie),
 3. plik `.claude/rola` w worktree (ignorowany przez git).
 
-Plik zawiera nazwę roli albo JSON `{"rola": "poczta", "zadanie": "HOM-12"}`. Rola to usługa platformy (`.ai/platform/services/<usługa>/agent/agent.yaml`, ścieżki z `write_paths`, a bez nich `code_refs` karty usługi), domena (`.ai/cezar/domains/<domena>.yaml`: ścieżki jej usług oraz każda karta z `domain: <domena>` i jej `code_refs`) albo wbudowana rola `zaleznosci`. Rolą jest też moduł (HOM-928): gdy istnieje `.ai/modules/<moduł>/agent/agent.yaml`, hook bierze ścieżki z niego (wygrywa plik modułu). Rola domeny obejmuje także moduły i usługi platformy, których `agent.yaml` ma `domain: <domena>`.
+Plik zawiera nazwę roli albo JSON `{"rola": "poczta", "zadanie": "HOM-12"}`. Rola to usługa platformy (`.ai/platform/services/<usługa>/agent/agent.yaml`, ścieżki z `write_paths`, a bez nich `code_refs` karty usługi), domena (`.ai/domains/<domena>/domena.yaml`: ścieżki jej usług oraz każda karta z `domain: <domena>` i jej `code_refs`) albo wbudowana rola `zaleznosci`. Rolą jest też moduł (HOM-928): gdy istnieje `.ai/modules/<moduł>/agent/agent.yaml`, hook bierze ścieżki z niego (wygrywa plik modułu). Rola domeny obejmuje także moduły i usługi platformy, których `agent.yaml` ma `domain: <domena>`.
 
 | Reguła | Co blokuje (tylko sesje z rolą) |
 |---|---|

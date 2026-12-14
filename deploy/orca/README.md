@@ -26,7 +26,7 @@ Silnik przebiegów agentów w CT 104 to Orca (`orcad`, rejestr przebiegów `orca
 | `codex-requirements.toml`, `codex-managed-config.toml` | `/etc/codex/requirements.toml`, `/etc/codex/managed_config.toml` (644, root) — polityka Codex dla kroków agentów Orca: ta sama bramka Jev jako hook zarządzany, piaskownica tylko `read-only` albo `workspace-write`, bez sieci (HOM-660); instaluje `homelab-repo-sync` |
 | `../../.claude/hooks/macierz-akcji.py` | `/usr/local/lib/jev-gate/macierz-akcji.py` (644, root) — macierz akcji: sesja z rolą edytuje tylko swój Bounded Context (HOM-395, [opis](../../docs/agent-handoff.md)); instaluje `homelab-repo-sync` |
 | `../../scripts/jev/gate.py`, `jev.py` | `/usr/local/lib/jev-gate/` (644, root) — bramka poleceń agenta (HOM-74); instaluje `homelab-repo-sync` |
-| `../../.ai/cezar/host-op/hostop.py` | `/usr/local/lib/host-op/hostop.py` (644, root) — sprawdzenie planu i wykonanie w workflow `host-op` (HOM-82); instaluje `homelab-repo-sync` |
+| `../../.ai/orca/host-op/hostop.py` | `/usr/local/lib/host-op/hostop.py` (644, root) — sprawdzenie planu i wykonanie w workflow `host-op` (HOM-82); instaluje `homelab-repo-sync` |
 | `../../scripts/jev/triage.py` | `/usr/local/lib/jev-gate/triage.py` (644, root) — triage Jev, pierwszy krok `homelab-pr` i `pve-diagnoza`, tryb cienia (HOM-73, [opis](../../docs/jev.md#triage-na-starcie-przebiegu-hom-73)); instaluje `homelab-repo-sync` |
 
 **Aktualizacja plików po merge'u:** `ssh pve-op deploy orca` (z CT 103 albo CT 104) instaluje pliki z tabeli według [`manifest.json`](manifest.json), z wyjątkiem plików bramki Jev (instaluje je `homelab-repo-sync`). Opis: [docs/pve-op.md](../../docs/pve-op.md#wdrożenie-z-repo-deploy).
@@ -50,7 +50,7 @@ Powrót zależy od czasu, jaki minął od wdrożenia:
    ```
 
    `8ead9e2c` to ostatni commit `main` przed HOM-1275. Potem `HOMELAB_SILNIK=cezar` jak w punkcie 1.
-3. **Po HOM-1276:** cofnięcie obu PR-ów (HOM-1276 i HOM-1275) przez nowy PR, potem `ssh pve-op self-update`, `ssh pve-op deploy cezar` i krok `enable --now` z punktu 1.
+3. **Po HOM-1276:** cofnięcie PR-ów HOM-1276, HOM-1275 i [HOM-1571](https://linear.app/pawel-linkshell-homelab/issue/HOM-1571) (pliki workflow i `config.json` Cezara) przez nowy PR, potem `ssh pve-op self-update`, `ssh pve-op deploy cezar` i krok `enable --now` z punktu 1.
 
 Sprawdzenie: `ssh pve-op status 104 cezar.service` pokazuje `active (running)`, a `curl -u … http://cezar.home/api/v1/runs` zwraca listę przebiegów.
 
@@ -119,7 +119,7 @@ Model 9B nie mieścił się w całości w VRAM i był ok. 5× wolniejszy. Mały 
 
 ## Zadania z Lineara i workflow `homelab-pr` (HOM-53)
 
-Konfiguracja Cezara dla repo leży w [`.ai/cezar/`](../../.ai/cezar/):
+Konfiguracja Cezara dla repo leżała w jego katalogu w `.ai/`. Cezar jest zatrzymany, więc [HOM-1571](https://linear.app/pawel-linkshell-homelab/issue/HOM-1571) usunął te pliki (przeniósł żywe: `host-op/`, `obszary.yaml` i `tozsamosci.yaml` do `.ai/orca/`, pliki domen do `.ai/domains/<domena>/domena.yaml`); przy powrocie Cezara przywróć je z historii gita (punkt 3 w „Powrót Cezara”):
 
 | Plik | Cel |
 |---|---|
@@ -135,7 +135,7 @@ Prompty workflow są po angielsku, bo to treść dla agentów: mniej tokenów ([
 
 Oba workflow same sprawdzają swój wynik.
 
-Workflow z plików ma dwie postaci. Plik v1 to liniowa lista `steps`, a krok z `onFail` cofa przebieg do wskazanego kroku; klucz `graph:` wewnątrz pliku v1 Cezar po cichu pomija. Graf (pętle, rozgałęzienia `if`, werdykty) to osobny plik z `version: 2`, `nodes` i `edges`, przykład: `.ai/cezar/workflows/graf-proba.yaml` ([HOM-388](https://linear.app/pawel-linkshell-homelab/issue/HOM-388)). Przebieg grafu oceniaj po `status` i `graphState` w `GET /runs/<id>`, nie po krokach `done`. Po zmianie pliku i restarcie sprawdź w API Cezara (`GET /api/v1/workflows`), że pole `issues` jest puste, a `steps` mają oczekiwaną kolejność.
+Workflow z plików ma dwie postaci. Plik v1 to liniowa lista `steps`, a krok z `onFail` cofa przebieg do wskazanego kroku; klucz `graph:` wewnątrz pliku v1 Cezar po cichu pomija. Graf (pętle, rozgałęzienia `if`, werdykty) to osobny plik z `version: 2`, `nodes` i `edges`, przykład: `workflows/graf-proba.yaml` ([HOM-388](https://linear.app/pawel-linkshell-homelab/issue/HOM-388)). Przebieg grafu oceniaj po `status` i `graphState` w `GET /runs/<id>`, nie po krokach `done`. Po zmianie pliku i restarcie sprawdź w API Cezara (`GET /api/v1/workflows`), że pole `issues` jest puste, a `steps` mają oczekiwaną kolejność.
 
 - **`scripts/checks/run_checks.py`** wybiera sprawdzenia według zmienionych plików względem `main`: mapa IP zawsze, Homepage przy zmianie w `.ai/modules/homepage/kod/`, linki przy zmianie Markdownu albo usunięciu pliku. Zmiana w `deploy/` bez dokumentacji to błąd. Z `--require-changes` brak zmian też jest błędem. Uruchomienie bez argumentów robi to samo lokalnie przed PR.
 - **Krok `review`** (osobny agent Claude, bez zmian w repo) buduje macierz PASS/FAIL: wiersze A z sekcji „Kryteria akceptacji” zadania i wiersze R z zasad `CLAUDE.md` (w `pve-diagnoza`: wiersze D, czyli zgodność odpowiedzi z wynikiem `pve-diag`). Zapisuje ją do `cezar-review.md` w katalogu git worktree (`git rev-parse --git-dir`), poza diffem. Ostatnia linia to `VERDICT: pass` albo `VERDICT: fail`.
@@ -171,7 +171,7 @@ Wzorce ze spec-kit i OpenSpec ([HOM-611](https://linear.app/pawel-linkshell-home
 
 Kryterium, którego nie da się sprawdzić w repo (wymaga hosta albo przebiegu), recenzent oznacza N/A i tego nie liczy jako FAIL, o ile linia dowodu podaje powód.
 
-Przebiegi Cezar zapisuje w `.ai/cezar/runs/` (w `.gitignore`). Workflow Cezar wczytuje przy starcie, więc po zmianie trzeba go zrestartować.
+Przebiegi Cezar zapisuje w `runs/` swojego katalogu w klonie CT 104 (poza gitem). Workflow Cezar wczytuje przy starcie, więc po zmianie trzeba go zrestartować.
 
 Robi to sam `homelab-repo-sync.timer` (HOM-80). Co 5 minut skrypt pobiera `main` do `/home/dev/homelab`, tylko przez fast-forward. Gdy klon nie jest na `main` albo ma lokalne zmiany w śledzonych plikach, nic nie robi i zapisuje powód w dzienniku (`Skip: … (N in a row)`). Tak samo liczy się nieudany `git fetch` (np. chwilowy błąd DNS): pojedynczy nie psuje smoke, a trwały wychodzi po godzinie (HOM-1555). Licznik kolejnych pominięć jest w `/var/lib/homelab-repo-sync/skips`; udany przebieg go zeruje. Po 12 pominięciach z rzędu (1 h) przebieg kończy się kodem 1 (`Stall: …`), więc `homelab-repo-sync.service` jest `failed`, a smoke `orca` (kafel Homepage) pokazuje FAIL do pierwszego udanego przebiegu (HOM-1523). Przerwany fast-forward (indeks i pliki przesunięte, `HEAD` nie, bo `HEAD.lock` był zajęty; HOM-1521) skrypt kończy sam: gdy poza indeksem nie ma zmian, a drzewo indeksu jest drzewem commita z `HEAD..origin/main`, robi `git reset --soft` na ten commit (`Interrupted fast-forward finished`) i dalej zwykły fast-forward. Gdy `HEAD.lock` wciąż istnieje, reset pada i jednostka jest `failed`; blokady skrypt nie usuwa. Testy: `python3 deploy/orca/test_repo_sync.py` (Linux, klon tymczasowy). Cezara nie restartuje (zatrzymany w HOM-662, restart usunięty w HOM-1276); stary plik `/var/lib/homelab-repo-sync/pending` w CT 104 nic już nie znaczy.
 
@@ -198,13 +198,13 @@ Automatyzację zakłada właściciel w panelu (raz). Uprawnień do komentarzy i 
 
 Co robi przebieg na końcu (kroki `raport-*`, `zglos-*` w `workflows/homelab-pr.yaml`):
 
-- Skrypt [`.ai/cezar/tracker-raport/raport.py`](../../.ai/cezar/tracker-raport/raport.py) (zawsze wersja z `origin/main`, nie z gałęzi przebiegu) układa komentarz: wynik, link do PR, koszt przebiegu z API Cezara i macierz recenzji. Po zielonym CI dokłada zmianę statusu na **In Review**; po porażce tylko komentarz z nazwą kroku, który zawiódł.
+- Skrypt `tracker-raport/raport.py` (usunięty w [HOM-1571](https://linear.app/pawel-linkshell-homelab/issue/HOM-1571); zawsze wersja z `origin/main`, nie z gałęzi przebiegu) układa komentarz: wynik, link do PR, koszt przebiegu z API Cezara i macierz recenzji. Po zielonym CI dokłada zmianę statusu na **In Review**; po porażce tylko komentarz z nazwą kroku, który zawiódł.
 - Krok agenta (Sonnet) wykonuje te polecenia (`node "$CEZ_BIN" tracker comment|transition`). Tylko krok agenta dostaje od Cezara uprawnienie do zadania; krok `check` go nie ma.
-- Krok `zglos-*-check` sprawdza potwierdzenia Cezara (`.ai/cezar/runs/<przebieg>.tracker-operations/`), nie odpowiedź agenta. Brak potwierdzenia albo `unknown` po zielonym CI kończy przebieg jako `no-report` (`failed`): PR jest gotowy, ale raport trzeba sprawdzić w Linearze.
+- Krok `zglos-*-check` sprawdza potwierdzenia Cezara (`runs/<przebieg>.tracker-operations/`), nie odpowiedź agenta. Brak potwierdzenia albo `unknown` po zielonym CI kończy przebieg jako `no-report` (`failed`): PR jest gotowy, ale raport trzeba sprawdzić w Linearze.
 - Identyfikatory operacji wynikają z przebiegu i zadania, więc powtórzony krok nie dubluje komentarza.
 - Przebieg uruchomiony ręcznie nie ma kontekstu zadania: krok `raport-*` kończy się `fail` i przebieg kończy się jak dawniej.
 
-Zmiany w `.ai/cezar/workflows/` trafiają do klonu przez timer `homelab-repo-sync`, ale Cezar jest zatrzymany i ich nie wczytuje; przy powrocie Cezara restart trzeba zrobić ręcznie (HOM-1276).
+Pliki workflow Cezara usunięto w [HOM-1571](https://linear.app/pawel-linkshell-homelab/issue/HOM-1571); przywrócone z historii trafią do klonu przez timer `homelab-repo-sync`, a Cezar wczyta je dopiero po ręcznym restarcie (HOM-1276).
 
 ## API Cezara dla agenta w CT 103 (HOM-69)
 
@@ -280,7 +280,7 @@ pve-diag backups
 
 Aktualizacja skryptu: po zmianie w repo `git pull` i ponowny `install` jak wyżej. Zależności (`python3`, `curl`) aktualizuje `unattended-upgrades`. Token leży w CT 104, więc jest w nocnym `vzdump` razem z resztą kontenera.
 
-W Cezarze pytania diagnostyczne idą workflow `pve-diagnoza` ([`.ai/cezar/workflows/pve-diagnoza.yaml`](../../.ai/cezar/workflows/pve-diagnoza.yaml)): agent odpowiada na podstawie `pve-diag`, bez zmian w repo i bez PR.
+W Cezarze pytania diagnostyczne idą workflow `pve-diagnoza` (plik usunięty w [HOM-1571](https://linear.app/pawel-linkshell-homelab/issue/HOM-1571)): agent odpowiada na podstawie `pve-diag`, bez zmian w repo i bez PR.
 
 ## Bramka poleceń: Jev (HOM-74)
 
@@ -288,7 +288,7 @@ Każde wywołanie narzędzia przez agenta Claude w CT 104 (Bash, Read, Edit, Wri
 
 - Hook jest w **ustawieniach zarządzanych** `/etc/claude-code/managed-settings.json` (root). Agent (`dev`) nie może go zmienić ani wyłączyć swoimi ustawieniami, a twarde reguły blokują też dostęp do `~/.claude` i `/etc/claude-code`. Wyjątek (HOM-198): recenzent może **czytać** pliki `.claude/` z repozytorium w worktree przebiegu — narzędziami Read/Grep/Glob po pełnej ścieżce w worktree (bez dowiązań wychodzących poza niego) albo przez `git show HEAD:.claude/…` / `git diff <rewizja> -- .claude/` uruchomione w worktree (bez `cd`, bez zmiennych `GIT_*`, bez ścieżek spoza repozytorium, bo wtedy `git diff` sam przechodzi w tryb `--no-index` i czyta pliki przez dowiązania). Zapis, uruchamianie (`python3 .claude/…`) i `cat .claude/…` nadal są zablokowane; testy hooków uruchamia `scripts/checks/run_checks.py`.
 - Kod bramki leży w `/usr/local/lib/jev-gate/` (root) i uruchamia się przez `python3 -I`, więc `PYTHONPATH` ani pliki w worktree go nie podmienią.
-- Aktualizacje: `homelab-repo-sync` co 5 min instaluje `scripts/jev/gate.py`, `scripts/jev/jev.py`, `claude-managed-settings.json`, `../claude-code/managed-settings.d/10-wspolne.json`, `codex-requirements.toml`, `codex-managed-config.toml`, `.ai/cezar/host-op/hostop.py` i `scripts/jev/triage.py` z `origin/main`. Bierze je z obiektu git, nie z katalogu roboczego, więc lokalna zmiana agenta w klonie `dev` nie trafia do hooka. Nowa wersja działa od następnego przebiegu (Claude Code czyta ustawienia przy starcie).
+- Aktualizacje: `homelab-repo-sync` co 5 min instaluje `scripts/jev/gate.py`, `scripts/jev/jev.py`, `claude-managed-settings.json`, `../claude-code/managed-settings.d/10-wspolne.json`, `codex-requirements.toml`, `codex-managed-config.toml`, `.ai/orca/host-op/hostop.py` i `scripts/jev/triage.py` z `origin/main`. Bierze je z obiektu git, nie z katalogu roboczego, więc lokalna zmiana agenta w klonie `dev` nie trafia do hooka. Nowa wersja działa od następnego przebiegu (Claude Code czyta ustawienia przy starcie).
 - Klucz Jev: `~dev/.config/homelab/openrouter-jev` (`jev-ct104-agenci`, [HOM-77](https://linear.app/pawel-linkshell-homelab/issue/HOM-77)). Bez klucza każde polecenie spoza listy dozwolonych zostaje zablokowane.
 - Log decyzji: `~dev/.local/state/jev-gate/decisions.jsonl`.
 - **Orca (HOM-660):** ustawienia zarządzane obejmują każdy proces Claude Code konta `dev`, więc też kroki agentów w przebiegach Orca. Bramka zna trzy katalogi worktree: Cezar `/home/dev/homelab/.ai/cezar/worktrees/`, Orca `/home/dev/orca/workspaces/homelab/` i lokalny zapas silnika Orca `/home/dev/orca/homelab/.ai/orca/worktrees/`; zmienne przebiegu `$ORCA_RUN_ID`, `$ORCA_RUN_FILE`, `$ORCA_BASE`, `$ORCA_WORKFLOW`, `$ORCA_ISSUE`, `$ORCA_PR` są na liście dozwolonych jak `$CEZ_*`. Twarde reguły chronią też login Codex (`~/.codex`), politykę `/etc/codex` i token demona Orca (`~/.orca/daemon`, `~/.orca-remote`).

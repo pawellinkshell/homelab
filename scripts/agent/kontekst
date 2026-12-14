@@ -3,7 +3,7 @@
 
 A task names its service or domain with a Linear label in the group „Obszar”
 (Obszar/<label>) or with a line `Obszar: <label>` in its description. The mapping
-label → folder lives only in .ai/cezar/obszary.yaml. Without either (HOM-513), repo
+label → folder lives only in .ai/orca/obszary.yaml. Without either (HOM-513), repo
 paths named in the title or description (deploy/…, scripts/…, docs/…, .ai/…) pick the
 agent whose agent.yaml `write_paths` cover them; with no path, an agent folder name of
 4+ characters as a whole word (e.g. „Paperless”; COMMON_WORDS such as „krytyczne”
@@ -42,7 +42,7 @@ from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
 REPO = Path(os.environ.get("KONTEKST_REPO") or Path(__file__).resolve().parents[2])
-MAPPING = ".ai/cezar/obszary.yaml"
+MAPPING = ".ai/orca/obszary.yaml"
 MAX_CHARS = int(os.environ.get("KONTEKST_MAX_CHARS", "45000"))  # ~12k tokens
 BASE_MCP = ("okf", "claude_ai_Linear")          # every session keeps these
 KNOWN_MCP = ("okf", "przegladarka", "paperless")  # servers installed in CT 103/104 (docs)
@@ -169,7 +169,7 @@ def agent(service):
 def domain_services(domain):
     """Agents of a domain: `services` of the domain file, then the modules whose agent.yaml
     says `domain: <domain>` (HOM-948, as the domain role of the hook macierz-akcji)."""
-    out = list((load_yaml(f".ai/cezar/domains/{domain}.yaml") or {}).get("services") or [])
+    out = list((load_yaml(f".ai/domains/{domain}/domena.yaml") or {}).get("services") or [])
     for p in sorted((REPO / ".ai/modules").glob("*/agent/agent.yaml")):
         name = p.parent.parent.name
         if name not in out and agent(name).get("domain") == domain:
@@ -321,7 +321,7 @@ def build(tgts, max_chars=None, memory=True):
             rules += _service_rules(name, a)
             files += [f for f in a.get("context") or [] if f not in files]
         else:
-            f = f".ai/cezar/domains/{name}.yaml"
+            f = f".ai/domains/{name}/domena.yaml"
             if f not in files:
                 files.append(f)
             svc = domain_services(name)
@@ -413,7 +413,7 @@ def run_step(task=None):
             path.unlink()
         many = path_agents(task)
         extra = f" (paths fit several agents: {', '.join(many)})" if len(many) > 1 else ""
-        print(f"kontekst: the task names no Obszar from .ai/cezar/obszary.yaml{extra}; agent reads the OKF index")
+        print(f"kontekst: the task names no Obszar from .ai/orca/obszary.yaml{extra}; agent reads the OKF index")
         return 0
     text = build(tgts, memory=False)  # HOM-514: the run keeps its own memory rules
     if path:
@@ -449,7 +449,7 @@ def main(argv=None):
     if not tgts:
         many = path_agents(text)
         extra = f" (paths fit several agents: {', '.join(many)})" if len(many) > 1 else ""
-        print(f"kontekst: no Obszar from .ai/cezar/obszary.yaml{extra}", file=sys.stderr)
+        print(f"kontekst: no Obszar from .ai/orca/obszary.yaml{extra}", file=sys.stderr)
         return 3
     print(build(tgts), end="")
     return 0

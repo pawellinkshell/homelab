@@ -186,15 +186,13 @@ def trust(fm):
 
 def domain_names(root):
     names = {okf.CROSS_CUTTING: "Przekrojowe"}
-    ddir = os.path.join(root, okf.DOMAINS_DIR)
-    for name in sorted(os.listdir(ddir)) if os.path.isdir(ddir) else []:
-        if name.endswith(".yaml"):
-            try:
-                data = okf.miniyaml.load(os.path.join(ddir, name)) or {}
-            except ValueError:
-                continue
-            if isinstance(data, dict) and not data.get("parent"):
-                names[name[:-5]] = str(data.get("name_pl") or name[:-5])
+    for name, rel in okf.domain_files(root).items():
+        try:
+            data = okf.miniyaml.load(os.path.join(root, rel)) or {}
+        except ValueError:
+            continue
+        if isinstance(data, dict) and not data.get("parent"):
+            names[name] = str(data.get("name_pl") or name)
     return names
 
 

@@ -234,7 +234,7 @@ Ograniczenie: konto `immich-backup@pbs` widzi swoje zadania (backupy z Lenovo i 
 
 ## Workflow Cezara `host-op`
 
-Zadanie z operacją root na `pve` (np. „zrestartuj Caddy w CT 104”, „zaktualizuj pakiety w CT 103”) agent zleca Cezarowi workflow `host-op` ([`.ai/cezar/workflows/host-op.yaml`](https://github.com/pawellinkshell/homelab/blob/main/.ai/cezar/workflows/host-op.yaml)). Agent tylko planuje. Operacje wykonuje krok-polecenie, a `pve-op` i tak sprawdza wszystko po swojej stronie.
+Zadanie z operacją root na `pve` (np. „zrestartuj Caddy w CT 104”, „zaktualizuj pakiety w CT 103”) agent zleca Cezarowi workflow `host-op` (plik usunięty w [HOM-1571](https://linear.app/pawel-linkshell-homelab/issue/HOM-1571), Cezar zatrzymany; w Orca: `.ai/orca/workflows/host-op.yaml`). Agent tylko planuje. Operacje wykonuje krok-polecenie, a `pve-op` i tak sprawdza wszystko po swojej stronie.
 
 1. **Plan** (agent): JSON z operacjami `pve-op` (najwyżej 5), przy każdej uzasadnienie. Agent czyta stan przez `pve-diag`. Nie ma `ssh`, bo blokuje go bramka Jev. Czego nie da się zrobić przez `pve-op`, zostawia Tobie (poziom 3).
 2. **Sprawdzenie planu** (polecenie): `hostop.py validate` sprawdza format, listę operacji, liczbę i składnię argumentów (bez `;`, `$(…)`, `/`, opcji zaczynających się od `-`) i usuwa starszy plik recenzji, żeby liczyła się tylko recenzja napisana po sprawdzeniu. Potem `hostop.py jev` ocenia ryzyko każdej operacji wobec celu. Jev na razie działa **w trybie cienia**: wynik trafia do przebiegu, ale nie blokuje, dopóki nie zmierzymy go na prawdziwych planach.
@@ -245,7 +245,7 @@ Zadanie z operacją root na `pve` (np. „zrestartuj Caddy w CT 104”, „zaktu
 
 Pierwszy przebieg na żywo (`6a821a2f`, 2026-11-08, $1.03): `status` → `restart 104 caddy.service` → `status`. Plan, sprawdzenie, recenzja i wykonanie przeszły, a `pve-op` zapisał restart w trybie cienia (`shadow: would run`).
 
-`hostop.py` leży w `/usr/local/lib/host-op/` w CT 104 (root, `python3 -I`). Instaluje go `homelab-repo-sync` z obiektu git `origin/main`, jak bramkę Jev, więc agent w przebiegu nie podmieni sprawdzeń. Testy: `python3 .ai/cezar/host-op/test_hostop.py`.
+`hostop.py` leży w `/usr/local/lib/host-op/` w CT 104 (root, `python3 -I`). Instaluje go `homelab-repo-sync` z obiektu git `origin/main`, jak bramkę Jev, więc agent w przebiegu nie podmieni sprawdzeń. Testy: `python3 .ai/orca/host-op/test_hostop.py`.
 
 ## Testy
 

@@ -2,7 +2,7 @@
 
 Format: [okf-format.md](../okf-format.md) (OKF v0.3, bundle root `.ai/`, see [.ai/index.md](../index.md)). Start with [quickstart](quickstart.md) (task → card), then read only the cards the task touches.
 
-Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do not edit by hand (run: python3 scripts/okf/indeks.py --write). Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-439): a card is listed under its `domain`, a module card under its `parent` domain. Cards of `.ai/infra`, `.ai/platform`, `.ai/domains` and `.ai/modules` are listed with their path.
+Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do not edit by hand (run: python3 scripts/okf/indeks.py --write). Sections follow the 7 domains of the event storming (`.ai/domains/<d>/domena.yaml`, HOM-439): a card is listed under its `domain`, a module card under its `parent` domain. Cards of `.ai/infra`, `.ai/platform`, `.ai/domains` and `.ai/modules` are listed with their path.
 
 ## Cross-cutting
 

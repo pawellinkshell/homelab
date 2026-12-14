@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for .ai/cezar/host-op/hostop.py with a fake ssh (HOM-82, PR 3)."""
+"""Tests for .ai/orca/host-op/hostop.py with a fake ssh (HOM-82, PR 3)."""
 import json
 import os
 import subprocess

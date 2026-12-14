@@ -34,7 +34,7 @@ PREAMBLE = f"""# OKF cards
 
 Format: [okf-format.md](../okf-format.md) (OKF v0.3, bundle root `.ai/`, see [.ai/index.md](../index.md)). Start with [quickstart](quickstart.md) (task → card), then read only the cards the task touches.
 
-Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do not edit by hand {FIX}. Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-439): a card is listed under its `domain`, a module card under its `parent` domain. Cards of `.ai/infra`, `.ai/platform`, `.ai/domains` and `.ai/modules` are listed with their path.
+Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do not edit by hand {FIX}. Sections follow the 7 domains of the event storming (`.ai/domains/<d>/domena.yaml`, HOM-439): a card is listed under its `domain`, a module card under its `parent` domain. Cards of `.ai/infra`, `.ai/platform`, `.ai/domains` and `.ai/modules` are listed with their path.
 """
 
 MEMORY = """## Agent memory
@@ -50,10 +50,10 @@ MEMORY_ROWS = (
 
 
 def headings(root):
-    """{section domain: `## ` heading} from name_pl of .ai/cezar/domains/<d>.yaml."""
+    """{section domain: `## ` heading} from name_pl of .ai/domains/<d>/domena.yaml."""
     out = {okf.CROSS_CUTTING: "## Cross-cutting"}
     for dom in set(okf.domain_sections(root).values()) - {okf.CROSS_CUTTING}:
-        data = miniyaml.load(os.path.join(root, okf.DOMAINS_DIR, f"{dom}.yaml")) or {}
+        data = miniyaml.load(os.path.join(root, okf.DOMAINS_DIR, dom, okf.DOMAIN_FILE)) or {}
         out[dom] = f"## {data.get('name_pl') or dom} (`{dom}`)"
     return out
 

@@ -79,7 +79,7 @@ class Names(unittest.TestCase):
         "command executed by Claude\n- noc: one nightly backup run of the chain\n## Do\n- x: y\n",
         ".ai/platform/services/b/agent/card.md": "# B\n## Glossary\n- przejęcie: a voice command executed by "
         "Claude through HA\n- kolejka: nightly backup chain single run record\n",
-        ".ai/cezar/domains/d.yaml": "domain: d\nglossary:\n  noc: the darkness between dusk and dawn "
+        ".ai/domains/d/domena.yaml": "domain: d\nglossary:\n  noc: the darkness between dusk and dawn "
         "outdoors\n  sesja: a session\nservices: []\n",
     }
 

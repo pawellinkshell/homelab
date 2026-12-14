@@ -26,7 +26,7 @@
   {"wzor": "deploy/pve-op, claude-gate, claude-code", "przyklad": "deploy/pve-op/policy.toml", "docelowo": "C", "powod": "dostęp agenta do hostów"},
   {"wzor": "scripts/agent/** (poza automerge)", "przyklad": "scripts/agent/handoff", "docelowo": "B", "powod": "narzędzia fabryki; błąd widać w następnym przebiegu"},
   {"wzor": "scripts/jev/**", "przyklad": "scripts/jev/triage.py", "docelowo": "B", "powod": "Jev działa po wdrożeniu z kontrolą"},
-  {"wzor": ".ai/cezar/workflows/**", "przyklad": ".ai/cezar/workflows/homelab-pr.yaml", "docelowo": "B", "powod": "przebiegi Cezara; wdrożenie ze smoke"},
+  {"wzor": ".ai/orca/workflows/**", "przyklad": ".ai/orca/workflows/homelab-pr.yaml", "docelowo": "B", "powod": "przebiegi Orca; wdrożenie ze smoke"},
   {"wzor": ".ai/modules/*/agent/agent.yaml", "przyklad": ".ai/modules/paperless/agent/agent.yaml", "docelowo": "A", "powod": "opis agenta; uprawnienia nadaje bramka, nie ten plik"},
   {"wzor": ".ai/modules/*/agent/invariants.yaml", "przyklad": ".ai/modules/paperless/agent/invariants.yaml", "docelowo": "A", "powod": "reguły domeny, nic nie uruchamia"},
   {"wzor": ".ai/okf/decisions, policies", "przyklad": ".ai/okf/decisions/review-limit.md", "docelowo": "C", "powod": "Twoje decyzje i reguły pracy"},

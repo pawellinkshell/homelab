@@ -245,9 +245,9 @@ def minutes(a, b):
     return round((t1 - t0).total_seconds() / 60, 1)
 
 
-# HOM-595: identity of a run. .ai/cezar/tozsamosci.yaml maps workflows to profiles;
+# HOM-595: identity of a run. .ai/orca/tozsamosci.yaml maps workflows to profiles;
 # homelab-pr adds the domain agent from the task text (scripts/agent/kontekst targets).
-TOZSAMOSCI = ".ai/cezar/tozsamosci.yaml"
+TOZSAMOSCI = ".ai/orca/tozsamosci.yaml"
 _KONTEKST = []
 
 

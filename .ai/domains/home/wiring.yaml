@@ -6,7 +6,7 @@
 # card exists (T6.x). A side outside the
 # homelab (the owner, a household member) is `producer_external`/`consumer_external`.
 # `flow_candidates` lists flows that cross into another domain: candidates for platform/flows/
-# (T7), recorded here and not wired. Copied from .ai/cezar/domains/home.yaml and
+# (T7), recorded here and not wired. Copied from .ai/domains/home/domena.yaml and
 # docs/event-storming.md, which stay until T7, and from the old service folders' events.yaml (removed in HOM-1457).
 domain: home
 events:

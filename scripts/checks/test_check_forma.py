@@ -175,7 +175,7 @@ class BodyLinesTests(unittest.TestCase):
     """HOM-732 A2/A3: required body lines `Wdrożenie: …` and `Eval: …` by changed paths."""
     DEPLOY = [{"filename": ".ai/modules/poczta/kod/docker-compose.yml", "status": "modified"}]
     DEPLOY_MD = [{"filename": ".ai/modules/poczta/kod/README.md", "status": "modified"}]
-    CEZAR = [{"filename": ".ai/cezar/workflows/pr-review-b.yaml", "status": "modified"}]
+    CEZAR = [{"filename": ".ai/orca/workflows/pr-review-b.yaml", "status": "modified"}]
     ORCA = [{"filename": ".ai/orca/workflows/homelab-pr.yaml", "status": "modified"}]
     MODEL = [{"filename": ".claude/skills/model-routing/SKILL.md", "status": "modified"}]
 
