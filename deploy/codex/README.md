@@ -5,7 +5,7 @@ Codex na laptopie (WSL, [HOM-714](https://linear.app/pawel-linkshell-homelab/iss
 | Plik w repo | Cel na laptopie (`root:root`) | Co robi |
 |---|---|---|
 | [`requirements.toml`](requirements.toml) | `/etc/codex/requirements.toml` (644) | wymagania zarządzane Codexa: reguły `forbidden` dla `ssh pve`, `ssh asus` (z `-ask`, adresy IP, `user@host`) i uruchomienie strażnika |
-| [`ssh-straznik.py`](ssh-straznik.py) | `/etc/codex/hooks/ssh-straznik.py` (644) | hook `PreToolUse`: odrzuca też opcje `ssh`, `scp`, `rsync`, `sftp`, polecenia w `bash -c` i pliki kluczy `id_ed25519_hosts*` |
+| [`ssh-straznik.py`](ssh-straznik.py) | `/etc/codex/hooks/ssh-straznik.py` (644) | hook `PreToolUse`: odrzuca też opcje `ssh`, `scp`, `rsync`, `sftp`, polecenia w `bash -c`, `GIT_SSH_COMMAND` i `core.sshCommand`, adresy zapisane liczbą lub z kropką na końcu oraz pliki kluczy `id_ed25519_hosts*` |
 
 Przechodzą bez zmian: `ssh pve-op …` w zwykłej formie, `ssh docker`, `ssh krytyczne` i polecenia, które tylko wspominają `ssh pve` w tekście (np. `rg`, treść commita). Hooki użytkownika (Orca) działają dalej.
 
