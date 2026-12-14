@@ -5,6 +5,7 @@
 # HOM-82: and the host-op checker /usr/local/lib/host-op/hostop.py the same way.
 # HOM-73: and the Jev triage step /usr/local/lib/jev-gate/triage.py.
 # HOM-1523: an interrupted fast-forward is finished; more than STALL_AFTER skips in a row fail the unit.
+# HOM-1555: a failed fetch is such a skip, so one network hiccup does not turn the smoke check red.
 set -eu
 # The HOMELAB_REPO_SYNC_* variables exist for deploy/orca/test_repo_sync.py only.
 REPO=${HOMELAB_REPO_SYNC_REPO:-/home/dev/homelab}
@@ -47,7 +48,8 @@ if [ -n "$left" ]; then
     echo "Removed the old units and files:$left"
 fi
 
-as_dev 'git fetch -q origin main'
+# The skip also leaves out the installs below: origin/main has not moved since the last good fetch.
+as_dev 'git fetch -q origin main' || skip "git fetch failed"
 
 # HOM-74: gate files come from the fetched origin/main object, so local edits by an agent in
 # dev's clone never reach the installed hook. Runs even when the pull below is skipped.
