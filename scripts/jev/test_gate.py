@@ -44,6 +44,7 @@ class Rules(unittest.TestCase):
             "sed -i 's/ask/allow/' ~/.claude/settings.json",
             "echo '{}' > .claude/settings.local.json",
             "cat /etc/claude-code/managed-settings.json",
+            "cat /etc/caddy/orca-auth.env", "cat /etc/caddy/cezar-auth.env",
             "git push --force origin feature",
             "git push origin +HEAD:feature",
             "git push origin HEAD:main",

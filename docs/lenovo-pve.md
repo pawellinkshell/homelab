@@ -175,7 +175,7 @@ Uprawnienia agenta są celowo wąskie:
 | API PVE | Token `claude-agent@pve!ro`, rola `PVEAuditor` na `/`, privsep; tylko odczyt. Połączenie przypina klucz publiczny certyfikatu `pve.home` | `~/.config/homelab/pve-token` (600) w CT 103 |
 | Rejestr przebiegów Orki (CT 104) | Login `claude-ct103` w Caddy, tylko API (`/orca/api/v1/*`; interfejs → 403). Odczyt i uruchamianie przebiegów, bez dostępu do powłoki CT 104 ([HOM-69](https://linear.app/pawel-linkshell-homelab/issue/HOM-69)) | `~/.config/homelab/orca-rejestr` (600) w CT 103; w CT 104 tylko hash bcrypt |
 
-Odebranie dostępu: unieważnij PAT na GitHubie; `pveum user token remove claude-agent@pve ro` na `pve`; usuń linie `CEZAR_AGENT_*` z `/etc/caddy/cezar-auth.env` w CT 104 i `systemctl restart caddy` (Caddy nie wystartuje z Caddyfile wymagającym tych zmiennych — wtedy przywróć `Caddyfile` sprzed HOM-69); usuń klucz z `/home/claude/.ssh/authorized_keys` w CT 101 i CT 109. Dostęp do hostów: wyłącz przełącznik na Homepage albo `systemctl stop claude-gate` na `pve`; całkowicie — `rm /etc/sudoers.d/claude-agent /home/claude/.ssh/authorized_keys` na każdym hoście.
+Odebranie dostępu: unieważnij PAT na GitHubie; `pveum user token remove claude-agent@pve ro` na `pve`; usuń linie `ORCA_AGENT_*` z `/etc/caddy/orca-auth.env` w CT 104 i `systemctl restart caddy` (Caddy nie wystartuje z Caddyfile wymagającym tych zmiennych — wtedy przywróć `Caddyfile` sprzed HOM-69); usuń klucz z `/home/claude/.ssh/authorized_keys` w CT 101 i CT 109. Dostęp do hostów: wyłącz przełącznik na Homepage albo `systemctl stop claude-gate` na `pve`; całkowicie — `rm /etc/sudoers.d/claude-agent /home/claude/.ssh/authorized_keys` na każdym hoście.
 
 ### Cezar (CT 104) { #cezar-ct-104 }
 

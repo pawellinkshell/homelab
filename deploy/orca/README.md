@@ -1,17 +1,17 @@
 # Orca w CT 104
 
-Silnik przebiegów agentów w CT 104 to Orca (`orcad`, rejestr przebiegów `orca-rejestr`). Do grudnia 2026 był nim Cezar ([open-mercato/cezar](https://github.com/open-mercato/cezar)), panel zadań dla agentów programistycznych; katalog nazywał się wtedy `deploy/cezar`. Cezar jest wyłączony ([HOM-662](https://linear.app/pawel-linkshell-homelab/issue/HOM-662)), a plik `cezar.service` zniknął z repo ([HOM-1275](https://linear.app/pawel-linkshell-homelab/issue/HOM-1275)). Jednostki synchronizacji i aktualizacji npm mają od HOM-1556 nazwy `homelab-repo-sync` i `homelab-npm-update`; przedrostek `cezar-` zostaje tylko w `cezar-add-agent` i `cezar-set-password` (zmiana nazw w HOM-1558). Jak wrócić do Cezara: [Powrót Cezara](#powrot-cezara). Opis kontenera i uprawnień: [Lenovo PVE → Cezar (CT 104)](../../docs/lenovo-pve.md#cezar-ct-104). Wdrożenie: [HOM-52](https://linear.app/pawel-linkshell-homelab/issue/HOM-52).
+Silnik przebiegów agentów w CT 104 to Orca (`orcad`, rejestr przebiegów `orca-rejestr`). Do grudnia 2026 był nim Cezar ([open-mercato/cezar](https://github.com/open-mercato/cezar)), panel zadań dla agentów programistycznych; katalog nazywał się wtedy `deploy/cezar`. Cezar jest wyłączony ([HOM-662](https://linear.app/pawel-linkshell-homelab/issue/HOM-662)), a plik `cezar.service` zniknął z repo ([HOM-1275](https://linear.app/pawel-linkshell-homelab/issue/HOM-1275)). Jednostki synchronizacji i aktualizacji npm mają od HOM-1556 nazwy `homelab-repo-sync` i `homelab-npm-update`; skrypty haseł Caddy od HOM-1558 nazywają się `orca-add-agent` i `orca-set-password`, a plik z hashami `/etc/caddy/orca-auth.env`. Jak wrócić do Cezara: [Powrót Cezara](#powrot-cezara). Opis kontenera i uprawnień: [Lenovo PVE → Cezar (CT 104)](../../docs/lenovo-pve.md#cezar-ct-104). Wdrożenie: [HOM-52](https://linear.app/pawel-linkshell-homelab/issue/HOM-52).
 
 | Plik | Cel w CT 104 |
 |---|---|
 | `Caddyfile` | `/etc/caddy/Caddyfile` — `:80` z basic auth; `/orca/*` → rejestr Orca `127.0.0.1:4322`, reszta odpowiada 404 (trasa do panelu Cezara `127.0.0.1:4321` usunięta w HOM-1275); bez hasła tylko `/orca/zdrowie` → zdrowie rejestru Orca dla Homepage i Gatus (HOM-1106) |
-| `caddy-cezar-auth.conf` | `/etc/systemd/system/caddy.service.d/cezar-auth.conf` — wczytuje `/etc/caddy/cezar-auth.env`; brak pliku = Caddy nie startuje |
+| `caddy-orca-auth.conf` | `/etc/systemd/system/caddy.service.d/orca-auth.conf` — wczytuje `/etc/caddy/orca-auth.env`; brak pliku = Caddy nie startuje |
 | `orca-rejestr-http` | `/usr/local/lib/orca-rejestr/orca-rejestr-http` (755, root) — rejestr przebiegów Orca po HTTP dla CT 103 (HOM-659), opis niżej |
 | `orca-rejestr.service` | `/etc/systemd/system/orca-rejestr.service` — serwer rejestru jako `dev`, tylko `127.0.0.1:4322`, za Caddy pod `/orca/` |
 | `orcad-start` | `/usr/local/lib/orca-rejestr/orcad-start` (755, root) — launcher serwera Orca `orcad` w CT 104 bez laptopa (HOM-1186): `condition` / `start` / `wait` / `health`; zostawia te same pliki co start z laptopa, więc Orca używa działającego serwera |
 | `orcad.service` | `/etc/systemd/system/orcad.service` — uruchamia `orcad-start` jako `dev` przy starcie CT, tylko `127.0.0.1`, przed `ssh.service`; `Restart=on-failure`, `KillMode=process` (przebiegi przeżywają awarię serwera) |
-| `cezar-add-agent` | `/usr/local/sbin/cezar-add-agent` — właściciel dodaje login agenta z CT 103 (tylko API, HOM-69) z podanego hasha |
-| `cezar-set-password` | `/usr/local/sbin/cezar-set-password` — właściciel ustawia login i hasło (w pliku tylko hash bcrypt) |
+| `orca-add-agent` | `/usr/local/sbin/orca-add-agent` — właściciel dodaje login agenta z CT 103 (tylko API, HOM-69) z podanego hasha |
+| `orca-set-password` | `/usr/local/sbin/orca-set-password` — właściciel ustawia login i hasło (w pliku tylko hash bcrypt) |
 | `53orca-tailscale` | `/etc/apt/apt.conf.d/53orca-tailscale` — `unattended-upgrades` aktualizuje też Tailscale |
 | `53orca-gh` | `/etc/apt/apt.conf.d/53orca-gh` — `unattended-upgrades` aktualizuje też GitHub CLI (`gh`) z repozytorium cli.github.com (HOM-660) |
 | `homelab-npm-update` | `/usr/local/sbin/homelab-npm-update` (755) |
@@ -216,16 +216,13 @@ Agent w CT 103 sam sprawdza, czy przebieg się skończył i z jakim wynikiem, i 
 
 Uwaga: API pozwala też uruchamiać, kontynuować i anulować przebiegi. Agenci w CT 104 nie mają dostępu do hostów, więc granica bezpieczeństwa się nie zmienia.
 
-Wdrożenie (właściciel). W CT 104 jako root, po `git pull` w repo `dev`:
+Wdrożenie: `Caddyfile` i skrypt instaluje `ssh pve-op deploy orca`. Login agenta ustawia właściciel w CT 104 jako root:
 
 ```bash
-cp -p /etc/caddy/Caddyfile /etc/caddy/Caddyfile.bak-hom69
-install -m 644 /home/dev/homelab/deploy/orca/Caddyfile /etc/caddy/Caddyfile
-install -m 755 /home/dev/homelab/deploy/orca/cezar-add-agent /usr/local/sbin/cezar-add-agent
-/usr/local/sbin/cezar-add-agent '<hash od agenta>'
+/usr/local/sbin/orca-add-agent '<hash od agenta>'
 ```
 
-Skrypt przed restartem sprawdza konfigurację (`caddy validate`). Gdy coś się nie zgadza, przywraca poprzedni plik z hasłami. Wtedy przywróć też `Caddyfile.bak-hom69`.
+Skrypt przed restartem sprawdza konfigurację (`caddy validate`). Gdy coś się nie zgadza, przywraca poprzedni plik z hasłami (`/etc/caddy/orca-auth.env.bak`).
 
 ## Rejestr przebiegów Orca dla CT 103 (HOM-659)
 
@@ -342,7 +339,7 @@ Przebiegi Orca nie mają limitu Cezara `resources.memoryLimitMb` (1536 MiB, pauz
 
 **http://cezar.home** (kafelek Agenci → Cezar na Homepage) — w domu przez LAN, poza domem przez trasę subnetu Tailscale. Login i hasło sprawdza Caddy. Zapasowo: https://cezar.tail5ef6d5.ts.net (Tailscale Serve → ten sam Caddy).
 
-Ustawienie lub zmiana hasła, na `pve`: `pct enter 104`, potem `/usr/local/sbin/cezar-set-password` (pełna ścieżka — sesja `pct enter` nie ma `/usr/local/sbin` w PATH).
+Ustawienie lub zmiana hasła, na `pve`: `pct enter 104`, potem `/usr/local/sbin/orca-set-password` (pełna ścieżka — sesja `pct enter` nie ma `/usr/local/sbin` w PATH).
 
 Wdrożenie Tailscale (HOM-58), w CT 104 jako root:
 

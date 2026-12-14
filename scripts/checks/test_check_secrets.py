@@ -22,9 +22,11 @@ class SecretPaths(unittest.TestCase):
                          {"~/.config/homelab/linear-token", "~/.config/homelab/cezar-api"})
 
     def test_etc_files(self):
-        text = "/etc/claude-gate/passwd /etc/pve-op/deploy_key.pub /etc/pve-op/deploy_key /etc/caddy/cezar-auth.env"
+        text = ("/etc/claude-gate/passwd /etc/pve-op/deploy_key.pub /etc/pve-op/deploy_key /etc/caddy/cezar-auth.env "
+                "/etc/caddy/orca-auth.env")
         self.assertEqual(cs.secret_paths(text),
-                         {"/etc/claude-gate/passwd", "/etc/pve-op/deploy_key", "/etc/caddy/cezar-auth.env"})
+                         {"/etc/claude-gate/passwd", "/etc/pve-op/deploy_key", "/etc/caddy/cezar-auth.env",
+                          "/etc/caddy/orca-auth.env"})
 
     def test_ignored(self):
         text = ("~/.config/homelab/automerge-disabled /opt/x/.env /opt/poczta/.env.example "
