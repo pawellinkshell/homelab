@@ -431,7 +431,6 @@ Zadanie ponad limitem dostaje regułę `budget` (`blocked`) i trafia do kwaranta
 
 Przebiegi workflow trafiają do dziennika z rejestru Orca (`zdarzenia-hostow orca`, HOM-809).
 
-
 ## Macierz akcji: agent edytuje tylko swój Bounded Context ([HOM-395](https://linear.app/pawel-linkshell-homelab/issue/HOM-395))
 
 Druga warstwa macierzy: nie „czy zadanie może ruszyć”, tylko „czy ta sesja może wykonać tę akcję na tym pliku”. Pilnuje tego hook `PreToolUse` [`.claude/hooks/macierz-akcji.py`](https://github.com/pawellinkshell/homelab/blob/main/.claude/hooks/macierz-akcji.py): w CT 103 z `.claude/settings.json`, w CT 104 z ustawień zarządzanych (`/usr/local/lib/jev-gate/macierz-akcji.py`, instaluje `homelab-repo-sync` z `origin/main`).

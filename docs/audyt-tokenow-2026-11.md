@@ -8,7 +8,7 @@ Zadanie: [HOM-339](https://linear.app/pawel-linkshell-homelab/issue/HOM-339). St
 2. **Wcześniejsze poprawki zadziałały.** Mediana kontekstu spadła z 214 tys. tokenów (11.11) do ok. 90 tys. (14–16.11). Zapisy cache po bezczynności spadły z ok. 20 USD dziennie do ok. 0,5 USD dziennie (`cache-guard`, HOM-179). Model jest przypięty, więc Fable już nie wraca.
 3. **Teraz koszt to przede wszystkim liczba sesji, a nie ich rozmiar.** Od 14.11 sesje przekazane to 57% kosztu w CT 103 (138 sesji w 3,5 doby). Ok. 24% ich kosztu idzie na pierwsze 10 wywołań, czyli na rozpoznanie: pamięć, Linear, karty.
 4. **Nadzorca `homelab-ea` kosztuje ok. 22 USD dziennie** (20% kosztu w CT 103 od 14.11). Każdy tick czyta od nowa ok. 117 tys. tokenów kontekstu. To największa pojedyncza pozycja do odzyskania.
-5. ***Recenzje PR w CT 104 kosztują ok. 178 USD tygodniowo.** 18 z 80 negatywnych recenzji (FAIL) dotyczyło wyłącznie języka opisu commita (reguły R8/R1). Prosty skrypt w `run_checks.py` wyłapałby to przed recenzją.
+5. **Recenzje PR w CT 104 kosztują ok. 178 USD tygodniowo.** 18 z 80 negatywnych recenzji (FAIL) dotyczyło wyłącznie języka opisu commita (reguły R8/R1). Prosty skrypt w `run_checks.py` wyłapałby to przed recenzją.
 6. **Pomniejsze wycieki:** ładowanie schematów Linear MCP przez ToolSearch (ok. 30 USD tygodniowo), nieistniejące polecenie `claude ps`, które za każdym razem uruchamia nową sesję (ok. 8 USD tygodniowo), oraz `MEMORY.md` o rozmiarze 18,7 tys. znaków, wczytywany w każdej sesji.
 
 Kwoty w USD to **szacunek po cennikach API**, a nie wydatek. Subskrypcja pokrywa to zużycie. Kwoty służą tylko do porównywania, bo limity subskrypcji rosną mniej więcej proporcjonalnie do tej wyceny. Realnym wydatkiem są tylko kredyty ponad limit, a te są wyłączone.

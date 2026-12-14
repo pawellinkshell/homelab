@@ -179,7 +179,6 @@ Odebranie dostępu: unieważnij PAT na GitHubie; `pveum user token remove claude
 
 ### Orca (CT 104) { #cezar-ct-104 }
 
-
 Zadanie z Lineara → osobny git worktree → agent → testy → diff → PR. Projekt [Lokalne AI i agenci](https://linear.app/pawel-linkshell-homelab/project/lokalne-ai-i-agenci-5ef8844ad16b), wdrożenie [HOM-52](https://linear.app/pawel-linkshell-homelab/issue/HOM-52).
 
 Osobny kontener, a nie CT 103, bo agenci Orca mają pełną powłokę w worktree i nie pytają o zgodę na polecenia. Granicą bezpieczeństwa jest ten kontener.

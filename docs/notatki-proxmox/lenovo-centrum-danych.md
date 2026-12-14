@@ -31,7 +31,7 @@
  │   ├── Immich                                       │
  │   └── Vaultwarden (Tailscale)                      │
  │ CT 103: Claude Code (agent)                        │
- │ CT 104: Orca (agenci CLI)                         │
+ │ CT 104: Orca (agenci CLI)                          │
  └───────────────────────────┬────────────────────────┘
                              │
                   Crucial X9 Pro USB
