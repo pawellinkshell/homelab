@@ -108,7 +108,7 @@ Liczba kliknięć „zezwól” jest na kafelku **Claude — limity**. Skrypt `c
 
 - **Kopia:** kod i reguły są w repo. Na `pve` stanem są log decyzji i liczniki w `/var/lib/claude-gate/`. Host `pve` nie jest w `vzdump`; utrata logu nie psuje działania.
 - **Aktualizacje:** Python i system przychodzą z aktualizacjami hosta `pve` ([Aktualizacje](aktualizacje.md)). Nową wersję bramki i reguł instaluje właściciel po merge'u PR (poziom 3, `pve-op deploy` jej nie instaluje).
-- **Koszt:** osobny klucz OpenRouter `jev-pve-gate` z limitem 2 USD miesięcznie. Po wyczerpaniu limitu Jev nie odpowiada, więc polecenia spoza listy odczytu idą do kliknięcia.
+- **Koszt:** osobny klucz OpenRouter `jev-pve-gate` z limitem 2 USD, bez odnawiania. Po wyczerpaniu limitu Jev nie odpowiada, więc polecenia spoza listy odczytu idą do kliknięcia.
 
 ## Awaryjnie
 

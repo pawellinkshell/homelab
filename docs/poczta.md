@@ -373,7 +373,7 @@ W ciągu 5 minut kafelek „Poczta (archiwum)” pokaże przy każdym koncie �
 
 ### 6. Klucz Jev dla odsiewu
 
-1. W panelu OpenRouter utwórz osobny klucz `jev-ct101-poczta` z limitem 2 USD miesięcznie (tak jak klucze z [opisu Jev](jev.md)).
+1. W panelu OpenRouter utwórz osobny klucz `jev-ct101-poczta` z limitem 2 USD, bez odnawiania (tak jak klucze z [opisu Jev](jev.md)).
 2. W CT 101:
 
 ```bash
