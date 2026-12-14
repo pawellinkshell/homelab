@@ -3,7 +3,7 @@
 
 Successor of Cezar's /api/v1/runs for the scripts in CT 103 (pr-review, higiena, the event
 ledger, costs, Langfuse), which reach CT 104 only on port 80. Caddy (Caddyfile) puts the same
-login in front and strips `/orca`, so `http://cezar.home/orca/api/v1/runs` lands here as
+login in front and strips `/orca`, so `http://orca.home/orca/api/v1/runs` lands here as
 `/api/v1/runs`. Listens on 127.0.0.1 only. Client: scripts/orca/rejestr.py.
 
   GET  /zdrowie                   200 {"ok": true} when orcad runs too, else 503 (HOM-1186)
