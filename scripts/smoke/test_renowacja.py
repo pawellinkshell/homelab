@@ -493,6 +493,12 @@ class Pass(unittest.TestCase):
                      "tar -xzpf grafana-dane.pre-c1.tar.gz", "ssh pve-op app-rollback zdrowie"):
             self.assertIn(part, ask)
 
+    def test_grafana_moved_is_reported_as_unknown_state(self):
+        """HOM-1613: the issue says why nothing was rolled back."""
+        out = f"wdroz: {renowacja.GRAFANA_MOVED}"
+        self.assertIsNone(renowacja.rollback_state(out + "\n→ wycofuję"))
+        self.assertEqual(renowacja.GRAFANA_MOVED, __import__("wdroz").GRAFANA_MOVED)
+
     # --- HOM-582: every merge, not only Renovate's ------------------------------------------
     def labels(self, fake):
         return [(m, p.split("/issues/")[1], f) for m, p, f in fake.posts if "/labels" in p]
