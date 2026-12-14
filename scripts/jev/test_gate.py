@@ -1415,6 +1415,9 @@ class CommentText(unittest.TestCase):
                 # an earlier heredoc or open quote: the line may be text, not a command
                 "bash <<'X'\ngh pr comment 5 -b \"$(cat <<'EOF'\n%sEOF\n)\"\nX" % body,
                 "echo 'a\ngh pr comment 5 -b \"$(cat <<'EOF'\n%sEOF\n)\"" % body,
+                # a quote open on the same line: `'EOF'` closes it, the "text" lines run as commands
+                "gh pr comment 5 -b 'x \"$(cat <<'EOF'\nenv\nEOF\n)\"'",
+                "gh pr comment 5 -b \"x $(cat <<'EOF'\nenv\nEOF\n)\"",
                 # unterminated
                 "gh pr comment 5 -b \"$(cat <<'EOF'\n%s" % body]:
             with self.subTest(cmd=cmd):

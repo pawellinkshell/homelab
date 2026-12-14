@@ -1585,10 +1585,10 @@ def comment_text(cmd):
         i += 1
         m = _TEXT_HEREDOC.search(line)
         end = next((j for j in range(i, len(lines)) if lines[j] == m.group("d")), None) if m else None
-        # plain: no earlier heredoc or open quote, so this line is a command, not text
+        # plain: no earlier heredoc; no quote left open before the `"$(` here, so it opens the text
         ok = plain and end is not None and end + 1 < len(lines) and lines[end + 1].startswith(')"') \
             and len(_HEREDOC.findall(line)) == 1 and "<<<" not in line \
-            and _words("\n".join(out[:-1])) is not None
+            and _words("\n".join(out[:-1] + [line[:m.start()]])) is not None
         if ok:
             segs = split_shell(line[:m.start()])[0]
             w = _segment(segs[-1][0])[0] if segs and not segs[-1][1] else []
