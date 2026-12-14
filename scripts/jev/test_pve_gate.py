@@ -51,6 +51,7 @@ class HardRules(unittest.TestCase):
         "sudo sh -c 'echo x > /dev/sdb'", "sudo zfs destroy rpool/data", "sudo lvremove pve/x", "sudo mkfs.ext4 /dev/sdb1",
         "sudo cat /etc/shadow", "sudo cat /etc/pve/priv/authkey.key", "sudo tar cz /etc/pve", "sudo cat /root/x",
         "sudo cat /home/claude/.ssh/authorized_keys", "sudo cat /etc/claude-gate/passwd", "cat /opt/homepage/.env",
+        "sudo pct exec 104 -- cat /etc/caddy/orca-auth.env",
         "sudo pct exec 103 -- cat /home/claude/.con'fig'/homelab/x", "sudo journalctl -u claude-gate",
         "echo enforce | sudo tee /etc/pve-op/mode", "echo enforce | sudo tee /etc/claude-gate/lane2-mode",
         "sudo sed -i s/a/b/ /etc/network/interfaces", "sudo cp /tmp/x /etc/systemd/system/x.service",

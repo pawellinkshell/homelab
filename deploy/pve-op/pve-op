@@ -239,7 +239,7 @@ DEPLOY_DENY_COMPONENTS = {"pve-op", "claude-gate"}       # the gate (tier 3); pv
 DEST_PREFIXES = ("/usr/local/sbin/", "/usr/local/bin/", "/usr/local/lib/",
                  "/etc/systemd/system/", "/etc/caddy/", "/etc/apt/apt.conf.d/")
 DEST_DENY = re.compile(r".*(pve-op|claude-gate|sudoers|authorized_keys|\.ssh|python|jev-gate|"
-                       r"\.wants/|\.requires/|cezar-auth\.env).*")
+                       r"\.wants/|\.requires/|cezar-auth\.env|orca-auth\.env).*")
 COMPONENT = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 DEST = re.compile(r"(/[A-Za-z0-9_@][A-Za-z0-9._@-]{0,79}){3,8}")
 SRC = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._@-]{0,63}(/[A-Za-z0-9_][A-Za-z0-9._@-]{0,63}){0,3}")

@@ -1,0 +1,22 @@
+#!/bin/sh
+# Dodaje lub zmienia login agenta z CT 103 do rejestru Orca (HOM-69, HOM-1558). Uruchamia właściciel w CT 104:
+#   /usr/local/sbin/orca-add-agent '<hash bcrypt>'
+# Hasło zna tylko CT 103. Tu trafia wyłącznie jego hash.
+# Caddy wpuszcza ten login tylko na /orca/api/v1/* (Caddyfile).
+set -eu
+user=claude-ct103
+hash=${1:?Podaj hash bcrypt w apostrofach}
+case "$hash" in '$2'[aby]'$'*) ;; *) echo "To nie wygląda na hash bcrypt" >&2; exit 1 ;; esac
+env=/etc/caddy/orca-auth.env
+[ -f "$env" ] || { echo "Brak $env — najpierw orca-set-password" >&2; exit 1; }
+cp -p "$env" "$env.bak"
+tmp=$(mktemp /etc/caddy/.orca-auth.XXXXXX)
+grep -v -e '^ORCA_AGENT_USER=' -e '^ORCA_AGENT_HASH=' "$env" > "$tmp" || true
+printf 'ORCA_AGENT_USER=%s\nORCA_AGENT_HASH=%s\n' "$user" "$hash" >> "$tmp"
+chown root:root "$tmp"; chmod 600 "$tmp"; mv "$tmp" "$env"
+# Walidacja z tymi samymi zmiennymi, zanim Caddy zostanie przeładowany.
+if ! env $(grep -v '^#' "$env" | xargs) caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1; then
+    mv "$env.bak" "$env"; echo "Konfiguracja Caddy niepoprawna — przywrócono poprzedni plik" >&2; exit 1
+fi
+systemctl restart caddy
+systemctl is-active caddy && echo "Gotowe: login $user, tylko /orca/api/v1"

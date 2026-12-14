@@ -3,7 +3,7 @@ type: Module
 description: CT 104 `cezar` (192.168.51.16): Cezar agent task panel behind Caddy basic auth; workflows homelab-pr, pr-review, host-op.
 code_refs: [deploy/orca/**, .ai/platform/services/orca/agent/events.yaml, .ai/platform/services/orca/agent/invariants.yaml, .ai/platform/services/orca/agent/agent.yaml]
 docs: [deploy/orca/README.md, docs/lenovo-pve.md]
-generated: {by: claude-code/homelab, at: 2026-12-13T22:27:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-14T01:40:00Z}
 stale_after: "2027-02-22"
 ---
 # CT 104 `cezar` (Cezar task panel) (host agent card)
@@ -26,7 +26,7 @@ Narrow host agent (HOM-516). Rules: `invariants.yaml`; events: `events.yaml`; ag
 1. After an owner merge of `deploy/orca/**`: `ssh pve-op deploy-diff orca`, `ssh pve-op deploy orca`, then `ssh pve-op status 104 caddy.service` and `curl -s http://192.168.51.16/orca/zdrowie`.
 
 ## Don't
-- Never change the Caddy auth or add Cezar logins: owner (`cezar-set-password`, `cezar-add-agent`).
+- Never change the Caddy auth or add registry logins: owner (`orca-set-password`, `orca-add-agent`).
 
 ## Check
 - `ssh pve-op status 104 caddy.service`; `curl -s http://192.168.51.16/orca/zdrowie` gives `{"ok": true}`.

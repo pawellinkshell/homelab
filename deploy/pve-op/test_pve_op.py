@@ -698,6 +698,7 @@ MANIFEST_ATTACKS = [
     ("orca", manifest(["104"], [fe("/etc/pve/user.cfg")])),
     ("orca", manifest(["104"], [fe("/etc/network/interfaces")])),
     ("orca", manifest(["104"], [fe("/etc/caddy/cezar-auth.env")])),
+    ("orca", manifest(["104"], [fe("/etc/caddy/orca-auth.env")])),
     ("orca", manifest(["104"], [fe("/etc/passwd")])),
     ("orca", manifest(["104"], [fe("/etc/systemd/system/ssh.service")])),
     ("orca", manifest(["104"], [fe("/etc/systemd/system/sshd.service.d/x.conf")])),
