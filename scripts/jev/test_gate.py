@@ -564,7 +564,6 @@ class ClaudeReads(unittest.TestCase):
         for name, cwd, tr, inp in [
             ("Read", self.wt, None, {"file_path": self.own}),          # no transcript: no session
             ("Read", self.wt, t, {"file_path": self.other}),           # another session
-            ("Read", self.wt, t, {"file_path": self.transcript}),      # transcript: not in A2
             ("Read", self.wt, t, {"file_path": self.home + "/settings.json"}),
             ("Read", self.wt, t, {"file_path": self.home + "/.credentials.json"}),
             ("Read", self.wt, t, {"file_path": self.own + "/../../../../settings.json"}),
@@ -579,6 +578,41 @@ class ClaudeReads(unittest.TestCase):
             with self.subTest(cmd=c):
                 self.assertEqual(self.cmd(c, transcript=t), "rule")
         self.assertEqual(self.cmd(f"cat {self.own}"), "rule")  # no transcript
+
+    def test_own_transcript_read(self):
+        """HOM-1603 A2: the session reads its own transcript (exact transcript_path); another
+        session's transcript, look-alike names, settings and writes stay closed."""
+        t = self.transcript
+        other_tr = self.home + "/projects/-wt-abc/s2.jsonl"
+        open(other_tr, "w").close()
+        open(t + ".bak", "w").close()
+        os.symlink(self.home + "/settings.json", self.home + "/projects/-wt-abc/s3.jsonl")
+        self.assertEqual(self.tool("Read", self.wt, t, file_path=t), "allow")
+        self.assertEqual(self.tool("Grep", self.wt, t, pattern="R1", path=t), "allow")
+        for c in [f"grep -o 'R[1-8] [^|]*' {t} | head -20", f"head -c 30000 {t} | grep -o 'K: [^x]*'",
+                  f"cat {t}"]:
+            with self.subTest(cmd=c):
+                self.assertNotEqual(self.cmd(c, transcript=t), "rule")
+        for name, tr, inp in [
+            ("Read", None, {"file_path": t}),                       # no transcript: no session
+            ("Read", t, {"file_path": other_tr}),                   # another session
+            ("Read", t, {"file_path": t + ".bak"}),
+            ("Read", self.home + "/projects/-wt-abc/s3.jsonl",      # symlink named as a transcript
+             {"file_path": self.home + "/projects/-wt-abc/s3.jsonl"}),
+            ("Read", t, {"file_path": self.home + "/settings.json"}),
+            ("Read", t, {"file_path": self.home + "/.credentials.json"}),
+            ("Glob", t, {"pattern": self.home + "/projects/*/s1.jsonl"}),
+            ("Write", t, {"file_path": t}),
+            ("Edit", t, {"file_path": t}),
+        ]:
+            with self.subTest(name=name, inp=inp, tr=tr):
+                self.assertEqual(self.tool(name, self.wt, tr, **inp), "deny")
+        for c in [f"cat {other_tr}", f"cat {t} > /tmp/x", f"cp {t} /tmp/x", f"cat {t}.bak",
+                  f"cat {self.home}/projects/*/s1.jsonl", f"f={t}; cat $f", f"python3 -c 'open(\"{t}\")'",
+                  f"cat {t}; cat {self.home}/settings.json"]:
+            with self.subTest(cmd=c):
+                self.assertEqual(self.cmd(c, transcript=t), "rule")
+        self.assertEqual(self.cmd(f"cat {t}"), "rule")  # no transcript
 
     def test_own_tool_results_symlink(self):
         os.symlink(self.home + "/settings.json", self.own[:-6] + "l.txt")

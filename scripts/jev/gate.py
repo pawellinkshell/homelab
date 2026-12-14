@@ -199,7 +199,7 @@ def _repo_claude_git(words):
 
 
 # HOM-1601: plain read-only shell commands may read the worktree's .claude/ too (the gate log of
-# 30.11-14.12 had 130 such false blocks), and any read tool the session's own tool-results. The
+# 30.11-14.12 had 130 such false blocks), and any read tool the session's own tool-results (and, HOM-1603, its transcript). The
 # whole command must be made of these readers, read-only git, `echo` and `cd <worktree>`: no
 # other program may create a symlink or change the directory between the check and the read.
 READERS = {"cat", "head", "tail", "grep", "rg", "ls", "wc", "nl", "sed", "cut", "sort", "uniq"}
@@ -216,15 +216,17 @@ def _in_worktree(cwd):
     return isinstance(cwd, str) and cwd.startswith("/") and _worktree_claude_path(cwd.rstrip("/") + "/")
 
 
-def _own_tool_results(p, transcript):
+def _own_session_file(p, transcript):
     """HOM-1601: a file under <transcript without .jsonl>/tool-results/, where Claude Code saves this
-    session's long tool output (the agent has seen it already). transcript_path is set by the harness."""
+    session's long tool output (the agent has seen it already). transcript_path is set by the harness.
+    HOM-1603: also the transcript itself, by exact real path, when that still ends in .jsonl."""
     if not isinstance(transcript, str) or not transcript.endswith(".jsonl") or not p.startswith("/") \
             or ".." in p.split("/") or re.search(r"[*?\[{$~]", p):
         return False
     root = os.path.realpath(transcript[:-len(".jsonl")] + "/tool-results")
     real = os.path.realpath(p)
-    return real == root or real.startswith(root + "/")
+    own = os.path.realpath(transcript)
+    return real == root or real.startswith(root + "/") or (real == own and own.endswith(".jsonl"))
 
 
 def _claude_symlinked(p):
@@ -254,7 +256,7 @@ def _claude_word_ok(w, cur, transcript):
     if _claude_globbed(w):
         return False
     if w.startswith("/"):
-        return _own_tool_results(w, transcript) or (_worktree_claude_path(w) and not _claude_symlinked(w))
+        return _own_session_file(w, transcript) or (_worktree_claude_path(w) and not _claude_symlinked(w))
     if cur is None:
         return False
     p = cur.rstrip("/") + "/" + (w[2:] if w.startswith("./") else w)
@@ -358,7 +360,7 @@ def _claude_read_ok(tool, tool_input, key, value, cwd=None, transcript=None):
     if _claude_globbed(value):
         return False
     if value.startswith("/"):
-        return _worktree_claude_path(value) or _own_tool_results(value, transcript)
+        return _worktree_claude_path(value) or _own_session_file(value, transcript)
     # A relative Grep glob or Glob pattern is anchored at `path`; a relative path at the hook's cwd
     # when that is a run worktree (HOM-1601).
     base = tool_input.get("path") if key in ("glob", "pattern") else None
