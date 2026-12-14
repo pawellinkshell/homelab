@@ -628,7 +628,7 @@ def head_rule(w, piped, guests, strict=True):
         if why:
             return why
     if name in ("docker", "podman"):
-        return _docker_rule(w)
+        return _docker_rule([w[0]] + args)  # without redirects: `docker 2>/tmp/e rm x` (#1327 review B)
     if name == "chmod" and any(re.search(r"(^|,)[ao]*\+[rx]*w|[ug]+\+[rwx]*s|^[0-7]?[0-7][0-7][2367]$|^[2467][0-7]{3}$", a)
                                for a in args):
         return "world-writable or setuid permissions"
