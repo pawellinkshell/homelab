@@ -17,11 +17,11 @@ One folder per module (`modules/<m>/`: card, generated facts, `agent/` with inva
 
 YAML assets from the event storming (contexts, glossary, relations; `docs/event-storming.md`):
 
-* [agent-factory](cezar/domains/agent-factory.yaml) - Fabryka agentów (core)
-* [data-continuity](cezar/domains/data-continuity.yaml) - Ciągłość danych
-* [documents](cezar/domains/documents.yaml) - context of papers-and-money
-* [foundations](cezar/domains/foundations.yaml) - Fundamenty
-* [home](cezar/domains/home.yaml) - Dom
-* [papers-and-money](cezar/domains/papers-and-money.yaml) - Papiery i pieniądze
-* [personal-data](cezar/domains/personal-data.yaml) - Dane osobiste
-* [platform](cezar/domains/platform.yaml) - Platforma
+* [agent-factory](domains/agent-factory/domena.yaml) - Fabryka agentów (core)
+* [data-continuity](domains/data-continuity/domena.yaml) - Ciągłość danych
+* [documents](domains/documents/domena.yaml) - context of papers-and-money
+* [foundations](domains/foundations/domena.yaml) - Fundamenty
+* [home](domains/home/domena.yaml) - Dom
+* [papers-and-money](domains/papers-and-money/domena.yaml) - Papiery i pieniądze
+* [personal-data](domains/personal-data/domena.yaml) - Dane osobiste
+* [platform](domains/platform/domena.yaml) - Platforma

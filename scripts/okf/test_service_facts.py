@@ -429,7 +429,7 @@ class Repo(unittest.TestCase):
     def test_every_domain_service_has_generated_facts(self):  # HOM-1457 A3: no facts lost with the old folder
         import glob
         listed = set()
-        for path in glob.glob(os.path.join(ROOT, ".ai", "cezar", "domains", "*.yaml")):
+        for path in glob.glob(os.path.join(ROOT, ".ai", "domains", "*", "domena.yaml")):
             with open(path, encoding="utf-8") as f:
                 listed |= set((miniyaml.loads(f.read()) or {}).get("services") or [])
         self.assertGreater(len(listed), 40)
