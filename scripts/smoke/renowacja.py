@@ -447,7 +447,7 @@ def jev_pass(state, dry, ocena=None):
         print(f"renowacja: PR #{num} {sha[:8]}: Jev {verdict}"
               + (f" {score:.2f}" if score is not None else ""))
         seen[str(num)] = {"sha": sha, "wynik": verdict}
-        if verdict == "stop" or before.get("stop"):  # a stop hold stays the owner's across heads
+        if "stop" in (verdict, before.get("wynik")) or before.get("stop"):  # a stop hold stays the owner's across heads, also for entries without the flag
             seen[str(num)]["stop"] = True
         if verdict == "blad":
             seen[str(num)].update(proby=tries + 1, klucz=stamp)

@@ -853,6 +853,16 @@ class JevNotes(unittest.TestCase):
                 st, _, _ = self.run_pass([pr(3, "sha3")], boom, state=st)
                 self.assertEqual(len(calls), r.MAX_TRIES + 1)
 
+    def test_legacy_stop_entry_then_rebase_error_then_ok_stays_draft(self):  # review run 2 V5/C1
+        def boom(body):
+            raise OSError("API key expired")
+        st = {"jev": {"9": {"sha": "old", "wynik": "stop"}}}
+        st, _, _ = self.run_pass([pr(9, "new", draft=True)], boom, state=st)
+        self.assertTrue(st["jev"]["9"]["stop"])
+        _, statuses, _ = self.run_pass([pr(9, "new", draft=True)], lambda b: (0.1, ""), state=st)
+        self.assertEqual(statuses[-1], ("new", "success"))
+        self.assertEqual(self.drafts, [])
+
     def test_ok_after_stop_stays_draft(self):
         st = {"jev": {"9": {"sha": "old", "wynik": "stop"}}}
         _, statuses, _ = self.run_pass([pr(9, "new", draft=True)], lambda b: (0.1, ""), state=st)
