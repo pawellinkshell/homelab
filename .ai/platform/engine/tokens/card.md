@@ -4,7 +4,7 @@ description: Engine part tokens - subscription usage and limits of agent work (l
 domain: agent-factory
 code_refs: []
 docs: [docs/model-routing.md]
-generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-14T20:56:25Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: tokens (usage and limits)
@@ -18,7 +18,7 @@ Part of [engine](../card.md). Rules stay in standards [token-economy](../../stan
 - Supervisor `nadzorca.timer` (CT 103, every 20 min) paces background sessions without a model when nothing changed; `scripts/agent/macierz` rule `budget` blocks an issue past its run, cost or session limits. [card ai-capacity]
 - CT 103 resource brake: `scripts/agent/pojemnosc` caps the session pace from CPU and memory pressure and available memory. [card ai-capacity]
 - merge-guard pauses Claude review and eval starts while the limit is hit and goes on with everything else. [card [merge-guard](../../../okf/merge-guard.md)]
-- Cost per task and per handoff session: `task-cost` and `handoff-cost`, counting Cezar and Orca runs. [cards task-cost, [orca](../../../okf/orca.md)]
+- Cost per task and per handoff session: `task-cost` and `handoff-cost`, counting Orca runs. [cards task-cost, [orca](../../../okf/orca.md)]
 
 ## Do
 - Pin the model on every session and step; keep sessions short and hand off near ~150k tokens. [standards token-economy, model-routing]

@@ -1,12 +1,12 @@
 # Silnik przebiegów Orca (HOM-656)
 
-Następca Cezara w fabryce agentów ([HOM-654](https://linear.app/pawel-linkshell-homelab/issue/HOM-654)). Orca nie ma deklaratywnego silnika workflow: jej orkiestracją kieruje agent. Dlatego `silnik.py` sam przechodzi graf z pliku YAML, a z Orca bierze worktree, terminale agentów i bramki decyzji. Sprawdzenia, limity powtórzeń i zgoda właściciela zostają poza promptem (polityka `clean-workflow`).
+Silnik workflow fabryki agentów ([HOM-654](https://linear.app/pawel-linkshell-homelab/issue/HOM-654)). Orca nie ma deklaratywnego silnika workflow: jej orkiestracją kieruje agent. Dlatego `silnik.py` sam przechodzi graf z pliku YAML, a z Orca bierze worktree, terminale agentów i bramki decyzji. Sprawdzenia, limity powtórzeń i zgoda właściciela zostają poza promptem (polityka `clean-workflow`).
 
 | Plik | Cel |
 |---|---|
 | `silnik.py` | silnik: walidacja grafu, przejście węzłów, rekord przebiegu |
 | `przebieg` | uruchamianie: `start`, `resume`, `decyzja`, `cancel`, `validate`, `sprzataj` |
-| `przebiegi` | rejestr przebiegów (zastępuje `cezar-api`): `runs`, `show`, `get`, `archive` |
+| `przebiegi` | rejestr przebiegów: `runs`, `show`, `get`, `archive` |
 | `test_silnik.py` | testy silnika i walidacja każdego pliku z `.ai/orca/workflows/` |
 | `glowa-pr` | krok recenzji: pobiera i wybiera commit PR podany w nagłówku zadania (`Head:`), sprawdza, czy PR zmienia tylko `docs/` |
 | `eval-przebieg` | zamienia przebieg Orca na pliki, które czyta `.ai/modules/agent-eval/kod/grade.py` (agent-eval) |
@@ -38,7 +38,7 @@ Następca Cezara w fabryce agentów ([HOM-654](https://linear.app/pawel-linkshel
 
 Anulowanie (`przebieg cancel`) zapisuje znacznik `<id>.json.cancel`; silnik zatrzymuje się przy najbliższym sprawdzeniu. Anulowanie przy bramce zdejmuje etykietę `czeka-na-właściciela` i zamyka bramkę w Orca.
 
-Workflow leżą w [`.ai/orca/workflows/`](../../.ai/orca/workflows/). Format to graf `version: 2`, taki sam jak w Cezarze. Opis węzłów i portów jest w karcie [`orca`](../../.ai/okf/orca.md).
+Workflow leżą w [`.ai/orca/workflows/`](../../.ai/orca/workflows/). Format to graf `version: 2`. Opis węzłów i portów jest w karcie [`orca`](../../.ai/okf/orca.md).
 
 ## Uruchomienie
 

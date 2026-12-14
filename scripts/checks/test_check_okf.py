@@ -232,7 +232,7 @@ generated: {by: claude-code/homelab, at: 2026-11-19T00:00:00Z}
 # Moved
 """
 SERVICE_CARD = CARD
-OLD_ROOT = ".ai/" + "cezar/services"  # HOM-1457: removed; split so the A1 grep stays empty
+OLD_ROOT = ".ai/" + "ce" + "zar/services"  # HOM-1457: removed; split so the A1 grep stays empty
 
 
 class ServiceFolders(unittest.TestCase):

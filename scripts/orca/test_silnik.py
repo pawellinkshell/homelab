@@ -1018,7 +1018,7 @@ class StartTaskTest(Base):
 
 
 class ReviewFixesTest(Base):
-    """Findings of Cezar pr-review e7af245b on PR #702 (C1, V8 and notes)."""
+    """Findings of pr-review e7af245b on PR #702 (C1, V8 and notes)."""
 
     def test_if_kind_validated(self):
         wf = graph([START, {"id": "c", "type": "if", "condition": {"kind": "exit"}}, OK],
@@ -1295,7 +1295,7 @@ class OrcaTerminalTest(Base):
 
 
 class LockedWritesTest(Base):
-    """Findings of Cezar pr-review-b aaa3387c on PR #703 (B3 and notes)."""
+    """Findings of pr-review-b aaa3387c on PR #703 (B3 and notes)."""
 
     def two_checks(self, marker):
         return graph([START, {"id": "c1", "type": "check", "command": "touch %s" % shlex.quote(marker)},

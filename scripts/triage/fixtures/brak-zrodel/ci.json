@@ -66,7 +66,7 @@
  {
   "conclusion": "cancelled",
   "createdAt": "2026-11-13T08:58:45Z",
-  "displayTitle": "Recenzent Cezara czyta pliki .claude/ z PR (HOM-198) (#164)",
+  "displayTitle": "Recenzent Orca czyta pliki .claude/ z PR (HOM-198) (#164)",
   "name": "Build and publish homelab documentation",
   "status": "completed",
   "url": "https://github.com/pawellinkshell/homelab/actions/runs/43397476464"

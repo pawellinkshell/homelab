@@ -4,7 +4,7 @@ description: Root card of tier 0 `.ai/infra/` - topology, network, power and the
 domain: platform
 code_refs: []
 docs: [docs/architecture.md, docs/lenovo-pve.md, docs/service-addresses.md, docs/asus-pve-pbs.md]
-generated: {by: claude-code/homelab, at: 2026-12-12T16:28:15Z}
+generated: {by: claude-code/homelab, at: 2026-12-14T20:56:25Z}
 stale_after: "2027-03-04"
 ---
 # infra: hosts, network and compute units (tier 0)
@@ -40,7 +40,7 @@ Every guest of `docs/lenovo-pve.md` „Maszyny i aplikacje” and `docs/service-
 
 ## LXC vs VM
 - Practice today: every guest is an unprivileged Debian 13 LXC except CT 201 (privileged for USB, [iphone-kopia](okf:infra/compute/iphone-kopia)) (`nesting=1` + `keyctl=1` only where Docker runs); the one VM is VM 100, Home Assistant OS, an appliance OS with its own updater. [`docs/lenovo-pve.md` „Maszyny i aplikacje” and the CT tables; `docs/aktualizacje.md` table; `deploy/iphone-kopia/README.md` „Kontener”]
-- A separate CT is the isolation unit: a service whose credentials or failure must not be shared gets its own CT instead of a stack in CT 101 (CT 104 agents, CT 108 gate, CT 109 critical services, CT 106 disk). [`docs/lenovo-pve.md` „Cezar (CT 104)”, „Bramka podglądu (CT 108)”; `docs/szybki-dysk-sieciowy.md`]
+- A separate CT is the isolation unit: a service whose credentials or failure must not be shared gets its own CT instead of a stack in CT 101 (CT 104 agents, CT 108 gate, CT 109 critical services, CT 106 disk). [`docs/lenovo-pve.md` „Orca (CT 104)”, „Bramka podglądu (CT 108)”; `docs/szybki-dysk-sieciowy.md`]
 - New guest: free address per card [network-ip](../okf/network-ip.md), fixed MAC in `utworz-ct.sh`, created by the owner over lane 3; same PR adds the Homepage tile, backup and updates (`CLAUDE.md` „Changes to the repo”).
 
 ## Don't

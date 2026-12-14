@@ -175,7 +175,7 @@ class BodyLinesTests(unittest.TestCase):
     """HOM-732 A2/A3: required body lines `Wdrożenie: …` and `Eval: …` by changed paths."""
     DEPLOY = [{"filename": ".ai/modules/poczta/kod/docker-compose.yml", "status": "modified"}]
     DEPLOY_MD = [{"filename": ".ai/modules/poczta/kod/README.md", "status": "modified"}]
-    CEZAR = [{"filename": ".ai/orca/workflows/pr-review-b.yaml", "status": "modified"}]
+    REVIEW_B = [{"filename": ".ai/orca/workflows/pr-review-b.yaml", "status": "modified"}]
     ORCA = [{"filename": ".ai/orca/workflows/homelab-pr.yaml", "status": "modified"}]
     MODEL = [{"filename": ".claude/skills/model-routing/SKILL.md", "status": "modified"}]
 
@@ -202,12 +202,12 @@ class BodyLinesTests(unittest.TestCase):
         self.assertEqual(self.found(DOC), [])
 
     def test_a3_workflow_without_eval_fails(self):
-        for files in (self.CEZAR, self.ORCA, self.MODEL):
+        for files in (self.REVIEW_B, self.ORCA, self.MODEL):
             out = self.found(files, "Wdrożenie: brak")
             self.assertTrue(any("Eval:" in x for x in out), (files, out))
 
     def test_a3_missing_line_reported_once(self):
-        out = self.found(self.CEZAR, "Wdrożenie: brak")
+        out = self.found(self.REVIEW_B, "Wdrożenie: brak")
         self.assertEqual(len(out), 1, out)
 
     def test_a3_orca_with_eval_passes(self):  # HOM-761: Orca workflows are model-prompt too
@@ -223,7 +223,7 @@ class BodyLinesTests(unittest.TestCase):
         self.assertEqual(len(out), 1, out)
         self.assertIn("agent-eval-rfc", out[0])
         self.assertEqual(self.found(self.MODEL, "Eval: agent-eval-rfc po merge'u na main"), [])
-        self.assertTrue(self.found(self.CEZAR, "Eval: nie dotyczy: x"))
+        self.assertTrue(self.found(self.REVIEW_B, "Eval: nie dotyczy: x"))
         self.assertTrue(self.found(self.ORCA, "Eval: nie dotyczy: x"))
         for path in ("CLAUDE.md", ".claude/settings.json", ".claude/hooks/limit-guard.py",
                      ".ai/okf/policies/clean-agent.md", ".ai/platform/policies/clean-agent.md",  # HOM-1013
@@ -231,7 +231,7 @@ class BodyLinesTests(unittest.TestCase):
             self.assertTrue(any("agent-eval-rfc" in x for x in
                                 self.found([{"filename": path, "status": "modified"}],
                                            "Eval: nie dotyczy: x")), path)
-        self.assertEqual(self.found(self.CEZAR, "Eval: nie dotyczy: x, agent-eval-rfc po merge'u"), [])
+        self.assertEqual(self.found(self.REVIEW_B, "Eval: nie dotyczy: x, agent-eval-rfc po merge'u"), [])
 
     def test_rfc_paths_equal_matrix_row(self):
         import json
