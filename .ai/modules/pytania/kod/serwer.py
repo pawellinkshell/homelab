@@ -268,6 +268,7 @@ def _tekst_dowolny(m):
     return c.strip() if isinstance(c, str) else ""
 
 
+_LAMPA = re.compile(r'"id":\s*"light\.')   # a lamp in the result of HassTurnOn
 _OBSZARY = re.compile(r"^(\s*areas: )([^,\n]+)(?:, [^\n]*)?$", re.M)
 
 
@@ -413,17 +414,22 @@ def _zmienia_barwe(wywolanie):
     return _nazwa(wywolanie) == "HassLightSet" and "temperature" in wywolanie[1]
 
 
-def _zapala_swiatlo(wywolanie):
-    # shortcut: a turn-on by name only (no domain) is not seen; match entity names if Claude starts doing that
+def _zapala_swiatlo(wywolanie, wynik=None):
+    """A HassTurnOn that lights a lamp. HA's result names the entities it turned on, also after a
+    turn-on by name only; before there is a result (None), a call without a domain may be a lamp."""
+    if _nazwa(wywolanie) != "HassTurnOn":
+        return False
     d = wywolanie[1].get("domain")
-    return _nazwa(wywolanie) == "HassTurnOn" and (d == "light" or isinstance(d, list) and "light" in d)
+    if d == "light" or isinstance(d, list) and "light" in d:
+        return True
+    return not d if wynik is None else bool(_LAMPA.search(wynik))
 
 
-def czeka_na_lampy(dotad):
-    """True until the first read after a light turn-on has been issued."""
+def czeka_na_lampy(dotad, wyniki):
+    """True until the first read after a light turn-on has been issued; wyniki[k] is HA's result of dotad[k]."""
     czeka = False
-    for w in dotad:
-        czeka = _zapala_swiatlo(w) or czeka and _nazwa(w) != "GetLiveContext"
+    for k, w in enumerate(dotad):
+        czeka = _zapala_swiatlo(w, wyniki[k] if k < len(wyniki) else "") or czeka and _nazwa(w) != "GetLiveContext"
     return czeka
 
 
@@ -484,11 +490,12 @@ def rozmowa_narzedzia(d, spec, wolaj_=None, zuzyj_=None, czekaj_=None):
     if w and (not po_narzedziach or (not t.strip() and runda < MAKS_RUNDY)):
         i = ostatnie_polecenie(wiadomosci)
         dotad = [x for m in wiadomosci[i + 1:] if m.get("role") == "assistant" for x in _wywolania(m)]
+        wyniki = [_tekst_dowolny(m) for m in wiadomosci[i + 1:] if m.get("role") == "tool"]
         w = bez_odczytu_po_zmianie(w)
         barwa = any(map(_zmienia_barwe, dotad))
         if barwa:
             w = [odczyt_z_czujnikiem(x) for x in w]
-        if (barwa or czeka_na_lampy(dotad)) and any(_nazwa(x) == "GetLiveContext" for x in w):
+        if (barwa or czeka_na_lampy(dotad, wyniki)) and any(_nazwa(x) == "GetLiveContext" for x in w):
             czekaj_(ODSWIEZANIE)
         wydaj(klucz_wywolan(tekst_wiadomosci(wiadomosci[i]), dotad + w))
         log(f"{etykieta}: runda {runda + 1}, narzędzia {', '.join(x for x, _ in w)}")
