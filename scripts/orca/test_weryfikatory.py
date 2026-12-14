@@ -165,6 +165,17 @@ class VerifyTest(unittest.TestCase):
         self.assertEqual(out[2]["result"], "N/A")  # no file of the type: does not concern the change
         self.assertFalse(out[2]["evidence"].startswith(w.UNVERIFIED))
 
+    def test_static_m9_row_is_unverified_when_the_script_wrote_m9_pass(self):
+        # review A of #1308 C1: no call sees the `M9: pass` header row, its only evidence
+        rows = [("model-prompt", "M9: the evaluation of the head commit passed"),
+                ("model-prompt", "M9: pass for head abc by merge-guard's eval stage")]
+        out = w.verify(rows, lambda tid: ["p.md"], lambda f: "+x", self.call, limit=8, context="")
+        self.assertEqual(self.prompts, [])
+        self.assertEqual([r["result"] for r in out], ["N/A", "N/A"])
+        self.assertTrue(all(r["evidence"].startswith(w.UNVERIFIED) for r in out))
+        out = w.verify(rows[:1], lambda tid: ["p.md"], lambda f: "+x", self.call, limit=8, context="")
+        self.assertEqual((len(self.prompts), out[0]["result"]), (1, "PASS"))  # no M9 pass row: judged
+
     def test_a_failing_call_is_unverified(self):
         def boom(prompt):
             raise OSError("claude missing")
@@ -221,13 +232,15 @@ class ReportTest(unittest.TestCase):
                   "VERDICT: fail\n")
         self.assertEqual(self.gate(review), ([], review))
 
-    def test_gate_without_a_verifier_file_changes_nothing(self):
+    def test_gate_without_a_verifier_file_fails(self):
+        # review A of #1308 C2: a missing pinned result never lets the review through
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp)
         rf = os.path.join(tmp, "orca-review.md")
         with open(rf, "w", encoding="utf-8") as f:
             f.write("VERDICT: pass\n")
-        self.assertEqual(w.gate(rf, os.path.join(tmp, "missing.md")), [])
+        with self.assertRaises(OSError):
+            w.gate(rf, os.path.join(tmp, "missing.md"))
 
 
 class WorkflowTest(unittest.TestCase):
@@ -250,11 +263,22 @@ class WorkflowTest(unittest.TestCase):
         node = self.nodes["weryfikatory"]
         self.assertEqual(node["type"], "check")
         cmd = " ".join(node["command"].split())
+        # review A of #1308 C2: script and result in the run dir, out of the reviewer's reach
+        self.assertIn('d="$ORCA_RUN_FILE.weryfikatory.d"', cmd)
+        self.assertIn('--out "$d/orca-weryfikatory.md"', cmd)
+        self.assertNotIn("$gd/weryfikatory.d", cmd)
         self.assertIn('git show "origin/$ORCA_BASE:scripts/orca/weryfikatory"', cmd)
         self.assertIn('git show "origin/$ORCA_BASE:scripts/checks/matrix.py"', cmd)
         self.assertIn("--model sonnet", cmd)
         self.assertIn("--limit %d" % w.LIMIT, cmd)
         self.assertGreaterEqual(node["timeoutMs"] / 1000, w.LIMIT * w.TIMEOUT / w.WORKERS)
+
+    def test_verdict_gates_with_the_pinned_result_and_fails_without_it(self):
+        cmd = " ".join(self.nodes["verdict"]["command"].split())
+        self.assertIn('d="$ORCA_RUN_FILE.weryfikatory.d"', cmd)
+        self.assertIn('[ -f "$d/orca-weryfikatory.md" ] || {', cmd)
+        self.assertIn('python3 -I "$d/weryfikatory" gate --verifiers "$d/orca-weryfikatory.md" "$f" || exit 1', cmd)
+        self.assertNotIn("$gd/weryfikatory.d", cmd)
 
     def test_prompt_reads_the_verifiers_and_has_c4(self):
         prompt = " ".join(self.nodes["review-opus"]["prompt"].split())
@@ -283,13 +307,14 @@ class EndToEndTest(unittest.TestCase):
         self.commit("change")
         self.head = self.git("rev-parse", "HEAD")
         self.gd = os.path.join(self.work, ".git")
-        d = os.path.join(self.gd, "weryfikatory.d")
+        self.runfile = os.path.join(self.tmp, "run.json")
+        self.d = d = self.runfile + ".weryfikatory.d"
+        self.pinned = os.path.join(d, "orca-weryfikatory.md")
         os.makedirs(d)
         shutil.copy(os.path.join(HERE, "weryfikatory"), d)
         shutil.copy(os.path.join(ROOT, "scripts", "checks", "matrix.py"), d)
         self.bin = os.path.join(self.tmp, "bin")
         os.makedirs(self.bin)
-        self.runfile = os.path.join(self.tmp, "run.json")
         with open(self.runfile, "w") as f:
             json.dump({"task": TASK.replace("a" * 40, self.head)}, f)
 
@@ -310,37 +335,53 @@ class EndToEndTest(unittest.TestCase):
     def run_script(self, *args):
         env = dict(os.environ, ORCA_RUN_FILE=self.runfile, ORCA_BASE="main",
                    PATH=self.bin + os.pathsep + os.environ.get("PATH", ""))
-        return subprocess.run([sys.executable, "-I", os.path.join(self.gd, "weryfikatory.d", "weryfikatory"),
+        return subprocess.run([sys.executable, "-I", os.path.join(self.d, "weryfikatory"),
                                *args], cwd=self.work, env=env, capture_output=True, text=True)
 
     @unittest.skipIf(os.name == "nt", "fake claude is a shell script")
     def test_run_writes_the_file_and_the_gate_reads_it(self):
         self.fake_claude("RESULT: FAIL\nEVIDENCE: docs/a.md:1 names a missing script")
-        p = self.run_script("run", "--model", "sonnet", "--limit", "8")
+        p = self.run_script("run", "--model", "sonnet", "--limit", "8", "--out", self.pinned)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-        with open(os.path.join(self.gd, "orca-weryfikatory.md")) as f:
+        with open(self.pinned) as f:
             text = f.read()
+        with open(os.path.join(self.gd, "orca-weryfikatory.md")) as f:
+            self.assertEqual(f.read(), text)  # the reviewer's copy
         # docs has a file; okf-card has none: N/A without a call.
         self.assertEqual(w.read_rows(text), {"V1": "FAIL", "V2": "N/A"})
         self.assertIn("1 call", text)
         review = os.path.join(self.gd, "orca-review.md")
         with open(review, "w") as f:
             f.write("| V1 docs | PASS | docs/a.md:1 |\n| V2 okf-card | N/A | none |\nVERDICT: pass\n")
-        p = self.run_script("gate", review)
+        os.remove(os.path.join(self.gd, "orca-weryfikatory.md"))  # the reviewer's copy does not count
+        p = self.run_script("gate", "--verifiers", self.pinned, review)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         with open(review) as f:
             self.assertEqual(f.read().rstrip("\n").splitlines()[-1], "VERDICT: fail")
 
     @unittest.skipIf(os.name == "nt", "fake claude is a shell script")
-    def test_stale_file_is_removed_and_bad_header_writes_none(self):
-        out = os.path.join(self.gd, "orca-weryfikatory.md")
-        with open(out, "w") as f:
-            f.write("| V1 docs | FAIL | stale:1 |\n")
+    def test_stale_file_is_replaced_and_no_header_writes_no_rows(self):
+        copy = os.path.join(self.gd, "orca-weryfikatory.md")
+        for path in (copy, self.pinned):
+            with open(path, "w") as f:
+                f.write("| V1 docs | FAIL | stale:1 |\n")
         with open(self.runfile, "w") as f:
             json.dump({"task": "no header"}, f)
-        p = self.run_script("run", "--model", "sonnet", "--limit", "8")
+        p = self.run_script("run", "--model", "sonnet", "--limit", "8", "--out", self.pinned)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-        self.assertFalse(os.path.exists(out))
+        for path in (copy, self.pinned):
+            with open(path) as f:
+                text = f.read()
+            self.assertEqual(w.read_rows(text), {})
+            self.assertIn("none", text)
+
+    @unittest.skipIf(os.name == "nt", "shell gate")
+    def test_gate_fails_without_the_pinned_result(self):
+        review = os.path.join(self.gd, "orca-review.md")
+        with open(review, "w") as f:
+            f.write("VERDICT: pass\n")
+        p = self.run_script("gate", "--verifiers", self.pinned, review)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
 
 
 if __name__ == "__main__":

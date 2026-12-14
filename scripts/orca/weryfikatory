@@ -10,15 +10,18 @@ the files the matrix gives its type, plus the PR text as data. The answer is PAS
 evidence (`path:line` or a diff fragment); a FAIL without evidence becomes N/A.
 
 A row the verifier could not judge (over the call limit, model error or usage limit, unreadable
-answer, FAIL without evidence, a row the review script wrote itself) is `N/A` with evidence
-starting `unverified:`; the reviewer grades such a row itself, so nothing becomes a silent PASS.
+answer, FAIL without evidence, a row the review script wrote itself, the static `M9:` row when a
+script-written `M9: pass` row is its evidence) is `N/A` with evidence starting `unverified:`; the
+reviewer grades such a row itself, so nothing becomes a silent PASS.
 
-    weryfikatory run --model sonnet --limit 8   write <git dir>/orca-weryfikatory.md
-    weryfikatory gate <orca-review.md>          a verifier FAIL the review does not carry as FAIL:
-                                                append it and turn the verdict line into fail
+    weryfikatory run --model sonnet --limit 8 --out F   write F (always, also without rows) and a
+                                                       copy <git dir>/orca-weryfikatory.md to read
+    weryfikatory gate --verifiers F <orca-review.md>    a verifier FAIL the review does not carry as
+                                                       FAIL: append it, the verdict line becomes fail
 
-Exit: 0 always for `run` (no file = no verifiers, the reviewer grades V rows as before); `gate`
-0 done, 1 the review file cannot be read or written; 2 bad usage.
+The workflow keeps F and this script in the run dir, where the reviewer cannot write; the git dir
+copy is only for the reviewer to read. Exit: 0 always for `run`; `gate` 0 done, 1 F or the review
+file cannot be read or written (no F = the step before the reviewer did not finish); 2 bad usage.
 """
 import argparse
 import concurrent.futures
@@ -155,12 +158,16 @@ def claude_call(model, cwd):
 def verify(row_list, files_of, diff_of, call, limit, context):
     """One result dict per row, in header order (`n` = the reviewer's V<n>)."""
     out, jobs = [], []
+    m9_pass = any(row.startswith("M9: pass") for _, row in row_list)
     for n, (tid, row) in enumerate(row_list, 1):
         r = {"n": n, "tid": tid, "result": "N/A", "evidence": "", "cost": 0.0}
         out.append(r)
         files = files_of(tid)
         if row.startswith("M9: pass"):
             r["evidence"] = UNVERIFIED + " row written by the review script"
+        elif m9_pass and row.startswith("M9:"):
+            # its evidence is the script-written `M9: pass` header row, which no call sees
+            r["evidence"] = UNVERIFIED + " evidence is the script-written M9 pass row"
         elif not files:
             r["evidence"] = "no changed file of type %s" % tid
         elif len(jobs) >= limit:
@@ -212,11 +219,8 @@ def read_rows(text):
 def gate(review_path, verifier_path):
     """Verifier FAIL rows the review does not carry as FAIL; the review file then gets them
     appended and its last line becomes `VERDICT: fail` (the gate outside the prompt)."""
-    try:
-        with open(verifier_path, encoding="utf-8") as f:
-            ver = f.read()
-    except OSError:
-        return []
+    with open(verifier_path, encoding="utf-8") as f:
+        ver = f.read()
     with open(review_path, encoding="utf-8") as f:
         review = f.read()
     got = read_rows(review)
@@ -237,24 +241,28 @@ def git(*args):
     return r.returncode, r.stdout
 
 
-def run(model, limit):
+def write(out, report):
+    """The pinned file `out` (run dir) and the reviewer's copy in the git dir."""
     rc, gd = git("rev-parse", "--absolute-git-dir")
-    if rc:
-        print("weryfikatory: not in a git worktree")
-        return 0
-    out = os.path.join(gd.strip(), OUT_NAME)
-    if os.path.lexists(out):
-        os.remove(out)  # a stale file never stands in for this run
+    paths = [out] + ([os.path.join(gd.strip(), OUT_NAME)] if rc == 0 else [])
+    for path in paths:
+        if os.path.lexists(path):
+            os.remove(path)  # a stale file never stands in for this run
+        with open(path, "x", encoding="utf-8") as f:
+            f.write(report)
+    print(report, end="")
+    return 0
+
+
+def run(model, limit, out):
     try:
         with open(os.environ["ORCA_RUN_FILE"], encoding="utf-8") as f:
             task = json.load(f).get("task") or ""
     except (KeyError, OSError, ValueError) as e:
-        print("weryfikatory: cannot read the run (%s): no verifiers" % e)
-        return 0
+        return write(out, "# Verifiers (HOM-683): none, cannot read the run (%s)\n" % e.__class__.__name__)
     row_list = rows(task)
     if not row_list:
-        print("weryfikatory: no `V:` header lines: no verifiers")
-        return 0
+        return write(out, "# Verifiers (HOM-683): none, no `V:` header lines\n")
     base = "origin/" + (os.environ.get("ORCA_BASE") or "main")
     rc, text = git("show", "%s:%s" % (base, MATRIX_FILE))
     rc2, names = git("diff", "--no-renames", "--name-only", base + "...HEAD")
@@ -264,18 +272,13 @@ def run(model, limit):
         import matrix
         m = matrix.load(text=text)
     except (ImportError, ValueError) as e:
-        print("weryfikatory: no matrix (%s): no verifiers" % e)
-        return 0
+        return write(out, "# Verifiers (HOM-683): none, no matrix (%s)\n" % e)
     changed = [p for p in names.splitlines() if p.strip()]
     context = task.split("\n\n", 1)[1] if "\n\n" in task else ""
     results = verify(row_list, lambda tid: files_for(m, tid, changed),
                      lambda files: git("diff", "--no-renames", base + "...HEAD", "--", *files)[1],
                      claude_call(model, os.getcwd()), limit, context)
-    report = render(results, model, limit)
-    with open(out, "x", encoding="utf-8") as f:
-        f.write(report)
-    print(report, end="")
-    return 0
+    return write(out, render(results, model, limit))
 
 
 def main(argv=None):
@@ -284,16 +287,17 @@ def main(argv=None):
     r = sub.add_parser("run")
     r.add_argument("--model", required=True)
     r.add_argument("--limit", type=int, default=LIMIT)
+    r.add_argument("--out", required=True)
     g = sub.add_parser("gate")
+    g.add_argument("--verifiers", required=True)
     g.add_argument("review")
     a = ap.parse_args(argv)
     if a.cmd == "run":
-        return run(a.model, min(max(a.limit, 0), LIMIT))
-    rc, gd = git("rev-parse", "--absolute-git-dir")
+        return run(a.model, min(max(a.limit, 0), LIMIT), a.out)
     try:
-        dropped = gate(a.review, os.path.join(gd.strip(), OUT_NAME)) if rc == 0 else []
+        dropped = gate(a.review, a.verifiers)
     except OSError as e:
-        print("weryfikatory: gate cannot read %s (%s)" % (a.review, e))
+        print("weryfikatory: gate cannot read or write %s (%s)" % (e.filename, e.__class__.__name__))
         return 1
     if dropped:
         print("weryfikatory: the review dropped verifier FAIL %s: verdict fail" % ", ".join(dropped))
