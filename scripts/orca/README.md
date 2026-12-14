@@ -19,6 +19,8 @@ Następca Cezara w fabryce agentów ([HOM-654](https://linear.app/pawel-linkshel
 | `automatyzacje` | automatyzacje i boty Orca jako kod: `apply` uzgadnia serwer Orca z `.ai/orca/automatyzacje.yaml` (HOM-658) i katalogi botów z `.ai/orca/boty/` (HOM-678), `--dry-run` pokazuje różnice |
 | `wyzwalacz` | precheck automatyzacji: wybiera pracę stałymi regułami i uruchamia przebiegi (`linear-agent`, `pr-review`, `agent-eval`, `higiena`, `linear-triaz`) |
 | `test_wyzwalacz.py` | testy `wyzwalacz` i `automatyzacje` |
+| `promocja-uwag` | cotygodniowy przegląd wierszy FAIL z recenzji PR: `podsumowanie` grupuje je bez modelu, `cykl` raz na tydzień uruchamia workflow i zakłada jedno zadanie Linear (HOM-684, [opis](../../deploy/claude-usage/README.md#przegląd-uwag-z-recenzji-hom-684)) |
+| `test_promocja_uwag.py` | testy `promocja-uwag` |
 
 ## Workflow
 
@@ -31,6 +33,7 @@ Następca Cezara w fabryce agentów ([HOM-654](https://linear.app/pawel-linkshel
 | `host-op` | plan operacji root przez `pve-op`, recenzja planu, wykonanie, raport | Opus (plan, recenzja), Sonnet (raport) |
 | `agent-eval`, `agent-eval-rfc` | cotygodniowe testy agentów; scenariusze Clean Agent dla głowicy PR przed scaleniem ([`docs/agent-eval.md`](../../docs/agent-eval.md)), ocena kluczem z `main` | Sonnet, Opus (przypadek kodu) |
 | `higiena` | przegląd kandydatów do sprzątania repo | Sonnet |
+| `promocja-uwag` | dla powtarzających się uwag z recenzji proponuje sprawdzenie, wiersz `review` albo test; repozytorium tylko czyta | Sonnet |
 | `proba`, `proba-bramka` | próby silnika i bramki | Haiku |
 
 Anulowanie (`przebieg cancel`) zapisuje znacznik `<id>.json.cancel`; silnik zatrzymuje się przy najbliższym sprawdzeniu. Anulowanie przy bramce zdejmuje etykietę `czeka-na-właściciela` i zamyka bramkę w Orca.

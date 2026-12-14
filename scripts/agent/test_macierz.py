@@ -175,7 +175,7 @@ class BudgetTest(unittest.TestCase):
         self.assertEqual([r["run"] for r in b["items"]], ["aaaaaaaa", "0123abcd", "4567cdef"])
 
     def test_budget_at_the_limit_is_not_over(self):
-        # WF-06 (HOM-532): equal to the limit stays inside; USD is Cezar's costUsd, runs and sessions are counts
+        # WF-06 (HOM-532): equal to the limit stays inside; USD is the engine's costUsd, runs and sessions are counts
         at = {"runs": mz.BUDGET_RUNS, "usd": mz.BUDGET_USD, "sessions": mz.BUDGET_SESSIONS}
         self.assertEqual(mz.over_budget(at), [])
         self.assertEqual(len(mz.over_budget({"runs": mz.BUDGET_RUNS + 1, "usd": mz.BUDGET_USD + 0.01,

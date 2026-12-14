@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Tests of deploy/orca/cezar-repo-sync (HOM-1523): interrupted fast-forward and silent stall.
+"""Tests of deploy/orca/homelab-repo-sync (HOM-1523): interrupted fast-forward and silent stall;
+HOM-1556: one-time removal of the units under the old name (fake systemctl, files under a temp root).
 Each test runs the script as the current user on a throwaway clone with a bare origin, never
 on /home/dev/homelab. Linux only. Run: python3 deploy/orca/test_repo_sync.py"""
 import os
@@ -9,7 +10,7 @@ import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SCRIPT = os.path.join(HERE, "cezar-repo-sync")
+SCRIPT = os.path.join(HERE, "homelab-repo-sync")
 GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
            "GIT_COMMITTER_EMAIL": "t@t", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
 
@@ -33,6 +34,13 @@ class RepoSync(unittest.TestCase):
         self.git(self.clone, "push", "-q", "origin", "main")
         self.b = self.rev("HEAD")
         self.git(self.clone, "reset", "-q", "--hard", self.a)  # clone one commit behind origin/main
+        self.old, self.bin = os.path.join(self.root, "old"), os.path.join(self.root, "bin")
+        os.mkdir(self.old)
+        os.mkdir(self.bin)
+        fake = os.path.join(self.bin, "systemctl")
+        with open(fake, "w") as f:
+            f.write('#!/bin/sh\necho "$*" >> "%s"\n' % os.path.join(self.root, "systemctl.log"))
+        os.chmod(fake, 0o755)
 
     def git(self, cwd, *args):
         r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, env=self.env)
@@ -47,9 +55,18 @@ class RepoSync(unittest.TestCase):
             f.write(text)
 
     def run_sync(self):
-        env = dict(self.env, CEZAR_REPO_SYNC_REPO=self.clone, CEZAR_REPO_SYNC_STATE=self.state,
-                   CEZAR_REPO_SYNC_MCP="true")  # never the real MCP registration in ~dev
+        # never the real MCP registration in ~dev, never the host's /etc or a real systemctl
+        env = dict(self.env, HOMELAB_REPO_SYNC_REPO=self.clone, HOMELAB_REPO_SYNC_STATE=self.state,
+                   HOMELAB_REPO_SYNC_MCP="true", HOMELAB_REPO_SYNC_OLD_ROOT=self.old,
+                   PATH=self.bin + os.pathsep + os.environ["PATH"])
         return subprocess.run(["sh", SCRIPT], capture_output=True, text=True, env=env, timeout=60)
+
+    def systemctl_calls(self):
+        try:
+            with open(os.path.join(self.root, "systemctl.log")) as f:
+                return f.read().splitlines()
+        except FileNotFoundError:
+            return []
 
     def test_clean_clone_is_fast_forwarded(self):
         r = self.run_sync()
@@ -104,6 +121,46 @@ class RepoSync(unittest.TestCase):
         r = self.run_sync()
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertIn("(1 in a row)", r.stdout)
+
+    def old_file(self, path):
+        full = os.path.join(self.old, path)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        open(full, "w").close()
+        return full
+
+    def test_old_names_are_removed_once(self):
+        # HOM-1556: deploy leaves the files of the renamed units; the first sync removes them
+        old = [self.old_file(p) for p in (
+            "etc/systemd/system/cezar-repo-sync.timer", "etc/systemd/system/cezar-repo-sync.service",
+            "etc/systemd/system/cezar-npm-update.timer", "etc/systemd/system/cezar-npm-update.service",
+            "usr/local/sbin/cezar-repo-sync", "usr/local/sbin/cezar-npm-update",
+            "usr/local/sbin/cezar-mcp-przegladarka", "var/lib/cezar-repo-sync/skips",
+            "var/lib/systemd/timers/stamp-cezar-npm-update.timer",
+            "etc/apt/apt.conf.d/53cezar-gh", "etc/apt/apt.conf.d/53cezar-tailscale")]
+        keep = self.old_file("etc/systemd/system/homelab-repo-sync.timer")
+        r = self.run_sync()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual([p for p in old if os.path.exists(p)], [])
+        self.assertFalse(os.path.exists(os.path.join(self.old, "var/lib/cezar-repo-sync")))
+        self.assertTrue(os.path.exists(keep))
+        self.assertEqual(self.systemctl_calls(), ["disable --now cezar-repo-sync.timer",
+                                                  "disable --now cezar-npm-update.timer", "daemon-reload"])
+        self.assertEqual(self.rev("HEAD"), self.b)  # the sync itself still runs
+        r = self.run_sync()  # idempotent: nothing left, no systemctl call
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(len(self.systemctl_calls()), 3)
+        self.assertNotIn("Removed", r.stdout)
+
+    def test_a_partly_cleaned_host_finishes_without_disabling_a_missing_timer(self):
+        left = self.old_file("etc/apt/apt.conf.d/53cezar-gh")
+        r = self.run_sync()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertFalse(os.path.exists(left))
+        self.assertEqual(self.systemctl_calls(), ["daemon-reload"])
+
+    def test_clean_host_calls_no_systemctl(self):
+        self.assertEqual(self.run_sync().returncode, 0)
+        self.assertEqual(self.systemctl_calls(), [])
 
 
 if __name__ == "__main__":

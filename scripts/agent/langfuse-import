@@ -324,7 +324,7 @@ def load_keys(path=KEYS):
 
 def send(spans, keys, opener=urllib.request.urlopen, service=None, scope="langfuse-import"):
     """POST spans in batches; returns the number Langfuse rejected. service/scope name the source
-    (langfuse-zrodla reuses this for Cezar runs and CT 101 services, HOM-520)."""
+    (langfuse-zrodla reuses this for engine runs and CT 101 services, HOM-520)."""
     service = service or f"{SOURCE}-claude-code"
     host = keys.get("LANGFUSE_HOST") or HOST
     auth = base64.b64encode(f"{keys['LANGFUSE_PUBLIC_KEY']}:{keys['LANGFUSE_SECRET_KEY']}".encode()).decode()

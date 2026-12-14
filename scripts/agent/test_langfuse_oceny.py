@@ -108,6 +108,19 @@ class Oceny(unittest.TestCase):
         self.assertEqual(sp["traceId"], lo.lz.li.trace_id("zadanie:HOM-1"))
 
 
+class Koszty(unittest.TestCase):
+    def test_cost_comes_from_the_full_history(self):
+        """HOM-1560: tasks.json holds only the tasks closed in the report window."""
+        with tempfile.TemporaryDirectory() as d:
+            for name, rows in (("tasks.json", [("HOM-1", 1.0)]),
+                               ("tasks-all.json", [("HOM-1", 5.0), ("HOM-2", 3.0)])):
+                (Path(d) / name).write_text(json.dumps({"tasks": [{"issue": i, "usd": u} for i, u in rows]}))
+            with unittest.mock.patch.dict("os.environ", {"CU_TASKS_OUT": str(Path(d) / "tasks.json")}):
+                fresh = importlib.util.module_from_spec(spec)     # the path is read at import
+                loader.exec_module(fresh)
+            self.assertEqual(fresh.task_costs(), {"HOM-1": 5.0, "HOM-2": 3.0})
+
+
 class Przebieg(unittest.TestCase):
     def test_second_run_sends_nothing_and_a_change_only_itself(self):
         prs = [pr(2, "HOM-1", "2026-12-01T00:00:00Z")]

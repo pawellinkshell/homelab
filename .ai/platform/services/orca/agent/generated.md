@@ -23,25 +23,25 @@ Service card: [orca](card.md).
 | `caddy-cezar-auth.conf` | `/etc/systemd/system/caddy.service.d/cezar-auth.conf` | 0644 | - |
 | `cezar-add-agent` | `/usr/local/sbin/cezar-add-agent` | 0755 | - |
 | `cezar-set-password` | `/usr/local/sbin/cezar-set-password` | 0755 | - |
-| `53cezar-tailscale` | `/etc/apt/apt.conf.d/53cezar-tailscale` | 0644 | - |
-| `53cezar-gh` | `/etc/apt/apt.conf.d/53cezar-gh` | 0644 | - |
+| `53orca-tailscale` | `/etc/apt/apt.conf.d/53orca-tailscale` | 0644 | - |
+| `53orca-gh` | `/etc/apt/apt.conf.d/53orca-gh` | 0644 | - |
 | `pve-diag` | `/usr/local/bin/pve-diag` | 0755 | - |
-| `cezar-npm-update` | `/usr/local/sbin/cezar-npm-update` | 0755 | - |
-| `cezar-npm-update.service` | `/etc/systemd/system/cezar-npm-update.service` | 0644 | - |
-| `cezar-npm-update.timer` | `/etc/systemd/system/cezar-npm-update.timer` | 0644 | `cezar-npm-update.timer` |
+| `homelab-npm-update` | `/usr/local/sbin/homelab-npm-update` | 0755 | - |
+| `homelab-npm-update.service` | `/etc/systemd/system/homelab-npm-update.service` | 0644 | - |
+| `homelab-npm-update.timer` | `/etc/systemd/system/homelab-npm-update.timer` | 0644 | `homelab-npm-update.timer` |
 | `homelab-tmp-clean` | `/usr/local/sbin/homelab-tmp-clean` | 0755 | - |
 | `homelab-tmp-clean.service` | `/etc/systemd/system/homelab-tmp-clean.service` | 0644 | - |
 | `homelab-tmp-clean.timer` | `/etc/systemd/system/homelab-tmp-clean.timer` | 0644 | `homelab-tmp-clean.timer` |
-| `cezar-mcp-przegladarka` | `/usr/local/sbin/cezar-mcp-przegladarka` | 0755 | - |
-| `cezar-repo-sync` | `/usr/local/sbin/cezar-repo-sync` | 0755 | - |
-| `cezar-repo-sync.service` | `/etc/systemd/system/cezar-repo-sync.service` | 0644 | - |
-| `cezar-repo-sync.timer` | `/etc/systemd/system/cezar-repo-sync.timer` | 0644 | `cezar-repo-sync.timer` |
+| `homelab-mcp-przegladarka` | `/usr/local/sbin/homelab-mcp-przegladarka` | 0755 | - |
+| `homelab-repo-sync` | `/usr/local/sbin/homelab-repo-sync` | 0755 | - |
+| `homelab-repo-sync.service` | `/etc/systemd/system/homelab-repo-sync.service` | 0644 | - |
+| `homelab-repo-sync.timer` | `/etc/systemd/system/homelab-repo-sync.timer` | 0644 | `homelab-repo-sync.timer` |
 
 ## Timers
 
-- `cezar-npm-update.timer`: `*-*-* 05:45`
+- `homelab-npm-update.timer`: `*-*-* 05:45`
 - `homelab-tmp-clean.timer`: `hourly`
-- `cezar-repo-sync.timer`: no OnCalendar
+- `homelab-repo-sync.timer`: no OnCalendar
 
 ## Backup
 

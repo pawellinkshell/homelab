@@ -431,19 +431,17 @@ class Coverage(unittest.TestCase):
         _, res = self.run_checks("orca", "   Active: inactive (dead) since x", rc=3)
         by = {r["check"]: r["result"] for r in res}
         self.assertEqual(by["104 homelab-tmp-clean.service"], "PASS")
-        self.assertEqual(by["104 cezar-repo-sync.service"], "PASS")  # HOM-1523
+        self.assertEqual(by["104 homelab-repo-sync.service"], "PASS")  # HOM-1523
         _, res = self.run_checks("orca", "   Active: failed (Result: exit-code)", rc=3)
         by = {r["check"]: r["result"] for r in res}
         self.assertEqual(by["104 homelab-tmp-clean.service"], "FAIL")
-        self.assertEqual(by["104 cezar-repo-sync.service"], "FAIL")
+        self.assertEqual(by["104 homelab-repo-sync.service"], "FAIL")
 
-    def test_orca_component_does_not_require_cezar_service(self):
-        # HOM-1032 A2: Cezar may be stopped; its other CT 104 units stay checked
-        calls, res = self.run_checks("orca", "   Active: active (running) since x")
+    def test_orca_component_checks_the_sync_timers(self):
+        # HOM-1032 A2, HOM-1556: the CT 104 timers under their new names
+        _, res = self.run_checks("orca", "   Active: active (running) since x")
         names = {r["check"] for r in res}
-        self.assertNotIn("104 cezar.service", names)
-        self.assertIn("104 cezar-repo-sync.timer", names)
-        self.assertNotIn("cezar.service", " ".join(a[2] for a in calls if a[1] == "pve-op").split())
+        self.assertLessEqual({"104 homelab-repo-sync.timer", "104 homelab-npm-update.timer"}, names)
 
     def test_unit_state(self):
         _, res = self.run_checks("lab", "   Active: active (running) since x")

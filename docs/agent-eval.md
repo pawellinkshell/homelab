@@ -7,7 +7,7 @@ Scenariusze zasad Clean Agent mają własny workflow, uruchamiany po zmianie mod
 ## Kiedy się uruchamiają
 
 - **Co tydzień:** automatyzacja Orki `homelab/agent-eval`, poniedziałek 10:00 czasu Warszawy (poza oknem backupu 01:55–04:47), najwyżej jeden przebieg na tydzień ISO. Definicja: [`.ai/orca/automatyzacje.yaml`](https://github.com/pawellinkshell/homelab/blob/main/.ai/orca/automatyzacje.yaml). Do [HOM-1040](https://linear.app/pawel-linkshell-homelab/issue/HOM-1040) robiła to automatyzacja Cezara `agent-eval` (niedziela 10:00); pauzuje ją właściciel, a dopóki nie jest w pauzie, testy idą dwa razy w tygodniu. Po restarcie CT 104 zobacz uwagę o serwerze Orca w [`scripts/orca/README.md`](https://github.com/pawellinkshell/homelab/blob/main/scripts/orca/README.md).
-- **Po zmianie wersji Claude Code:** [`cezar-npm-update`](https://github.com/pawellinkshell/homelab/blob/main/deploy/orca/cezar-npm-update) (CT 104, codziennie ok. 05:45) porównuje `claude --version` przed i po `npm update`. Przy zmianie startuje przebieg `agent-eval` w Orce ([workflow](https://github.com/pawellinkshell/homelab/blob/main/.ai/orca/workflows/agent-eval.yaml), `przebieg start` jako `dev` w `~dev/orca/homelab` po przewinięciu do `main`; [HOM-1036](https://linear.app/pawel-linkshell-homelab/issue/HOM-1036)), gdy automatyzacja Orki `homelab/agent-eval` ma `wlaczona: true`. Przebiegi: `python3 scripts/orca/przebiegi runs` w CT 104.
+- **Po zmianie wersji Claude Code:** [`homelab-npm-update`](https://github.com/pawellinkshell/homelab/blob/main/deploy/orca/homelab-npm-update) (CT 104, codziennie ok. 05:45) porównuje `claude --version` przed i po `npm update`. Przy zmianie startuje przebieg `agent-eval` w Orce ([workflow](https://github.com/pawellinkshell/homelab/blob/main/.ai/orca/workflows/agent-eval.yaml), `przebieg start` jako `dev` w `~dev/orca/homelab` po przewinięciu do `main`; [HOM-1036](https://linear.app/pawel-linkshell-homelab/issue/HOM-1036)), gdy automatyzacja Orki `homelab/agent-eval` ma `wlaczona: true`. Przebiegi: `python3 scripts/orca/przebiegi runs` w CT 104.
 - **Ręcznie** (w CT 104 jako `dev`): `cd ~/orca/homelab && python3 scripts/orca/przebieg start --workflow agent-eval --detach --title "agent-eval ręcznie" --task "Agent regression suite (HOM-75), ręcznie"`.
 
 ## Przypadki
@@ -95,19 +95,20 @@ read -rs K && printf '%s\n' "$K" > ~/.config/homelab/linear-eval-issues && unset
 
 ## Koszt zadań (HOM-175)
 
-Raz w tygodniu skrypt dodaje do HOM-1177 osobny komentarz „Koszt zadań agentów”, także bez pogorszenia. `agent-eval` rusza też po każdej aktualizacji Claude Code, więc komentarz idzie najwyżej raz na 6 dni (data ostatniego w `cost-posted` obok historii wyników). Dane pobiera z [tasks.json](http://192.168.51.15:8770/tasks.json) w CT 103 (`task-cost`, codziennie o 06:40; opis w [`deploy/claude-usage`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-usage)).
+Raz w tygodniu skrypt dodaje do HOM-1177 osobny komentarz „Koszt zadań agentów”, także bez pogorszenia. `agent-eval` rusza też po każdej aktualizacji Claude Code, więc komentarz idzie najwyżej raz na 6 dni (data ostatniego w `cost-posted` obok historii wyników). Dane pobiera z [tasks.json](http://192.168.51.15:8770/tasks.json) w CT 103 (`task-cost`, codziennie o 06:40, koszt z Langfuse ze wszystkich maszyn; opis w [`deploy/claude-usage`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-usage)).
 
 Zakres: zadania HOM, których PR z `Closes HOM-xx` scalono w ostatnich 7 dniach, z komentarzem PASS recenzji (Cezar lub Orca).
 
 Zawartość komentarza:
 - podsumowanie: liczba zadań, suma i mediana USD na zadanie, mediana tokenów i rund recenzji;
-- 5 najdroższych zadań: USD (CT 103 i CT 104 osobno; CT 104 to przebiegi Cezara i Orca), typ, model, sesje CT 103, przebiegi w CT 104, rundy recenzji, ponowienia;
+- 5 najdroższych zadań: USD razem i w kolumnie „Źródła” (laptop, WSL, CT 103, CT 104, przebiegi Orca i Cezara), typ, model, sesje, przebiegi w CT 104, rundy recenzji, ponowienia;
 - podział według typu (z plików zmienionych w PR) i według modelu;
-- zużycie bez zadania HOM (np. czat na `main`) i pełna lista zadań w zwijanej sekcji.
+- zużycie bez zadania HOM (np. czat na `main`), suma i źródła, oraz pełna lista zadań w zwijanej sekcji.
 
 | Liczba | Co znaczy |
 |---|---|
-| USD w raporcie i „Cezar CT 104 (wycena API)” na kafelku | **Szacunek** po cennikach API. Subskrypcja pokrywa to zużycie, nie jest to wydatek. CT 104 (Cezar i Orca): `costUsd` przebiegów; CT 103: tokeny z transkrypcji × cennik. |
+| USD w raporcie | **Szacunek** po cennikach API. Subskrypcja pokrywa to zużycie, nie jest to wydatek. Wszystkie źródła: kwoty policzone w Langfuse. |
+| „Cezar CT 104 (wycena API)” na kafelku | **Szacunek** po cennikach API, nie wydatek: `costUsd` przebiegów z rejestru Orca w CT 104 (nie z Langfuse). |
 | „Kredyty (realny koszt)” na kafelku „Claude: limity” | **Realny wydatek**: tylko to, co poszło ponad limity subskrypcji. |
 
 Gdy CT 103 nie odpowiada, komentarz mówi „Brak danych z CT 103”. Gdy `tasks.json` ma ponad 2 dni, komentarz to zaznacza. Gdy w `tasks.json` jest lista `missing_sources`, komentarz ostrzega i nazywa brakujące źródło; od [HOM-1325](https://linear.app/pawel-linkshell-homelab/issue/HOM-1325) `task-cost` czyta tylko rejestr Orca i bez niego kończy się błędem, więc tej listy nie zapisuje. Adres można zmienić zmienną `CEZ_TASK_COST_URL`. Offline: `grade.py --task-cost-json tasks.json --no-post`.
@@ -199,7 +200,7 @@ python3 scripts/orca/automatyzacje list              # homelab/agent-eval: on, n
 
 ## Wyłączenie
 
-- Przebieg cotygodniowy i po aktualizacji Claude Code: `wlaczona: false` przy `homelab/agent-eval` w [`.ai/orca/automatyzacje.yaml`](https://github.com/pawellinkshell/homelab/blob/main/.ai/orca/automatyzacje.yaml), przez PR, potem `automatyzacje apply`. `cezar-npm-update` czyta to pole z `main`.
+- Przebieg cotygodniowy i po aktualizacji Claude Code: `wlaczona: false` przy `homelab/agent-eval` w [`.ai/orca/automatyzacje.yaml`](https://github.com/pawellinkshell/homelab/blob/main/.ai/orca/automatyzacje.yaml), przez PR, potem `automatyzacje apply`. `homelab-npm-update` czyta to pole z `main`.
 - Powrotu do Cezara już nie ma: HOM-1360 usunął jego workflow `agent-eval*` i automatyzację.
 
 ## Dodanie przypadku

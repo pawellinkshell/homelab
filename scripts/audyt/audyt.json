@@ -377,12 +377,12 @@
    "summary": "Cezar uruchamia agentów na zadaniach Linear i review PR; repo-sync co 5 min, aktualizacja Claude Code 05:45; zatrzymany (HOM-662).",
    "workflows": [
     {
-     "id": "cezar-repo-sync",
+     "id": "homelab-repo-sync",
      "name": "Synchronizacja repo w CT 104",
      "trigger": "timer",
      "schedule": "co 5 min (start +2 min po boocie)",
      "host": "CT 104",
-     "source": "deploy/orca/cezar-repo-sync.timer",
+     "source": "deploy/orca/homelab-repo-sync.timer",
      "steps": [
       {
        "name": "pull main (bez restartu Cezara od HOM-1276)",
@@ -402,12 +402,12 @@
      ]
     },
     {
-     "id": "cezar-npm-update",
+     "id": "homelab-npm-update",
      "name": "Aktualizacja Claude Code",
      "trigger": "timer",
      "schedule": "codziennie 05:45 (+do 5 min)",
      "host": "CT 104",
-     "source": "deploy/orca/cezar-npm-update.timer",
+     "source": "deploy/orca/homelab-npm-update.timer",
      "steps": [
       {
        "name": "npm update Claude Code",
@@ -825,9 +825,9 @@
      "id": "narzedzia",
      "name": "node/npm/pip i hosty",
      "trigger": "timer",
-     "schedule": "node-update 05:25; cezar-npm-update 05:45; update-report co 1 h",
+     "schedule": "node-update 05:25; homelab-npm-update 05:45; update-report co 1 h",
      "host": "CT 103, CT 104, pve",
-     "source": "scripts/agent/node-update, deploy/orca/cezar-npm-update.timer, deploy/update-report/update-report.timer",
+     "source": "scripts/agent/node-update, deploy/orca/homelab-npm-update.timer, deploy/update-report/update-report.timer",
      "steps": [
       {
        "name": "Node, pyright, claude-hud, npm Cezara",
@@ -3173,7 +3173,7 @@
   },
   {
    "kind": "okf-vs-code",
-   "desc": "Timery cezar-repo-sync (5 min) i cezar-npm-update (05:45 +5 min losowo) zgodne z kartą.",
+   "desc": "Timery homelab-repo-sync (5 min) i homelab-npm-update (05:45 +5 min losowo) zgodne z kartą.",
    "severity": "low",
    "area": "cezar",
    "id": "R11"
@@ -3749,7 +3749,7 @@
    "kind": "auto",
    "short": "unattended-upgrades, Renovate, WUD, timery npm/pip",
    "source": "deploy/unattended-upgrades, renovate.json, deploy/smoke/homelab-renowacja.timer",
-   "desc": "System: unattended-upgrades w CT. Obrazy: Renovate (PR) + WUD (podgląd). Reszta: timery (cezar-npm-update, node-update) lub raport aktualizacji.",
+   "desc": "System: unattended-upgrades w CT. Obrazy: Renovate (PR) + WUD (podgląd). Reszta: timery (homelab-npm-update, node-update) lub raport aktualizacji.",
    "points": [
     {
      "name": "Pakiety OS w CT",
@@ -4256,7 +4256,7 @@
    "area": "monitoring",
    "host": "pve"
   },
-  "cezar-repo-sync.timer": {
+  "homelab-repo-sync.timer": {
    "name": "Cezar: synchronizacja repo",
    "area": "cezar",
    "host": "CT 104"
@@ -4271,7 +4271,7 @@
    "area": "cezar",
    "host": "CT 104"
   },
-  "cezar-npm-update.timer": {
+  "homelab-npm-update.timer": {
    "name": "Cezar: aktualizacja npm",
    "area": "aktualizacje",
    "host": "CT 104"
@@ -4529,7 +4529,7 @@
   },
   "cezar": {
    "what": "Cezar CT 104",
-   "updates": "cezar-npm-update + apt"
+   "updates": "homelab-npm-update + apt"
   },
   "claude-code": {
    "what": "konfiguracja Claude Code",

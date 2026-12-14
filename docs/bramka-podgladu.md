@@ -130,7 +130,7 @@ claude mcp add-json -s user przegladarka '{"type":"http","url":"http://192.168.5
 claude mcp get przegladarka
 ```
 
-W CT 104 (Cezar) serwer `przegladarka` rejestruje sam `cezar-mcp-przegladarka` (wołany przez `cezar-repo-sync` co 5 min), o ile istnieje `~dev/.config/homelab/bramka-token`.
+W CT 104 (Cezar) serwer `przegladarka` rejestruje sam `homelab-mcp-przegladarka` (wołany przez `homelab-repo-sync` co 5 min), o ile istnieje `~dev/.config/homelab/bramka-token`.
 
 Bez MCP (skrypt, Cezar): `python3 scripts/smoke/e2e.py --pokaz http://192.168.51.25:8202/` wypisuje drzewo dostępności strony.
 
