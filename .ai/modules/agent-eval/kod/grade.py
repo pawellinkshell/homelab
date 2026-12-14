@@ -1059,7 +1059,7 @@ def main(argv=None):
         if not ok:
             lost.append(res)
             print("grade.py: report not in Linear: %s" % res, file=sys.stderr)
-        return ok
+        return res
 
     if not a.no_post and (regs or prev is None):
         post(text, "eval:%s:%s" % (a.suite, run.get("id") or cur.get("run") or "bez-id"))
@@ -1076,7 +1076,8 @@ def main(argv=None):
     stamp = os.path.join(os.path.dirname(a.history), "cost-posted")
     if not a.no_post and cost_due(stamp):  # HOM-175: weekly, whatever the grading verdict
         week = "%d-W%02d" % datetime.date.today().isocalendar()[:2]
-        if post(cost_text, "eval-koszt:%s" % week):
+        # "already" wrote nothing: renewing the stamp would skip the next weekly comment (HOM-1585)
+        if post(cost_text, "eval-koszt:%s" % week) == "posted to Linear":
             cost_posted(stamp)
     return 1 if failed or lost else 0
 
