@@ -240,13 +240,18 @@ def _claude_symlinked(p):
     return False
 
 
+def _claude_globbed(p):
+    """True when a wildcard sits on or before the .claude name: `.claude?/x` reaches a sibling symlink."""
+    head, _, tail = p.partition(".claude")
+    return bool(re.search(r"[*?\[{]", head)) or tail[:1] not in ("/", "")
+
+
 def _claude_word_ok(w, cur, transcript):
     """A shell word naming a .claude path the command may read: inside a run worktree (relative to
     cur, the worktree cwd) with no symlink in its .claude, or the session's own tool-results."""
     if re.search(r"[$~]", w) or w.startswith("-") or "settings.local" in w:
         return False
-    head, _, tail = w.partition(".claude")
-    if re.search(r"[*?\[{]", head) or tail[:1] not in ("/", ""):  # `.claude?/x` globs into siblings
+    if _claude_globbed(w):
         return False
     if w.startswith("/"):
         return _own_tool_results(w, transcript) or (_worktree_claude_path(w) and not _claude_symlinked(w))
@@ -350,8 +355,7 @@ def _worktree_claude_path(p):
 def _claude_read_ok(tool, tool_input, key, value, cwd=None, transcript=None):
     if tool not in READ_TOOLS or _secret_path(value, allow_claude=True):
         return False
-    head, _, tail = value.partition(".claude")
-    if re.search(r"[*?\[{]", head) or tail[:1] not in ("/", ""):  # a glob on .claude itself reaches siblings
+    if _claude_globbed(value):
         return False
     if value.startswith("/"):
         return _worktree_claude_path(value) or _own_tool_results(value, transcript)
