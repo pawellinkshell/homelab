@@ -88,7 +88,7 @@ class Pass(unittest.TestCase):
         with mock.patch.object(r, "gh", side_effect=fake), \
                 mock.patch.object(r, "clock", side_effect=clock or (lambda: now)), \
                 mock.patch.object(r, "wdroz", side_effect=fake_wdroz), \
-                mock.patch.object(r, "grafana_bez_zmian", return_value=grafana, create=True), \
+                mock.patch.object(r, "grafana_bez_zmian", return_value=grafana), \
                 mock.patch.object(r, "linear_issue", return_value=("HOM-900", "https://l/HOM-900")) as li, \
                 mock.patch.object(r, "linear_open", return_value=linear_open), \
                 mock.patch.object(r, "drift_states", side_effect=fake_drift), \

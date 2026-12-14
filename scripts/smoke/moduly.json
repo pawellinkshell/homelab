@@ -554,7 +554,7 @@
   },
   "deploy": {
    "mode": "manual",
-   "why": "Aktualizacja Grafany migruje jej bazę (grafana-dane) bez kopii przed wdrożeniem, a app-rollback przywraca tylko pliki compose; garmin-fetch-data restartuje się w pętli przy awarii łącza (HOM-480), więc smoke kontenerów wycofałby dobrą wersję",
+   "why": "Aktualizacja Grafany migruje jej bazę (grafana-dane), a app-rollback przywraca tylko pliki compose, więc przed wdrożeniem trzeba kopii grafana-dane; aktualizacje bez zmiany Grafany renowacja wdraża sama (HOM-1613)",
    "component": false
   }
  }
