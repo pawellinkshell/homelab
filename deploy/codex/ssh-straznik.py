@@ -17,6 +17,7 @@ import json
 import os
 import re
 import shlex
+import socket
 import sys
 
 HOSTS = {"pve", "pve-ask", "asus", "asus-ask", "pbs", "ct103", "claude"}
@@ -40,7 +41,13 @@ def host_of(word):
     word = word.lower()
     word = word.split("://", 1)[-1].rsplit("@", 1)[-1]
     word = re.split(r"[:/]", word.strip("[]"), maxsplit=1)[0].strip("[]")
-    return word if re.fullmatch(r"[\d.]+", word) else word.split(".", 1)[0]
+    word = word.rstrip(".")
+    if re.fullmatch(r"(0x[\da-f]+|\d+)(\.(0x[\da-f]+|\d+)){0,3}", word):
+        try:  # ssh takes 3232248586 or 0xc0a8330a for 192.168.51.10
+            return socket.inet_ntoa(socket.inet_aton(word))
+        except OSError:
+            return word
+    return word.split(".", 1)[0]
 
 
 def protected(word):
@@ -228,6 +235,16 @@ def python_script(args):
     return ""
 
 
+def check_git(args, depth):
+    """core.sshCommand, given as `-c key=value` or `git config key value`, is a command."""
+    for j, arg in enumerate(args):
+        match = re.search(r"(?is)(?:^|=)core\.sshcommand=(.*)", arg)
+        if match:
+            check(match.group(1), depth + 1)
+        elif arg.lower() == "core.sshcommand" and j + 1 < len(args):
+            check(args[j + 1], depth + 1)
+
+
 def check_segment(words, depth):
     i, skip_value = 0, False
     while i < len(words):
@@ -240,6 +257,11 @@ def check_segment(words, depth):
                   or (i and (w.startswith("-") or w == "{}" or re.match(r"^\d+[smhd]?$", w)))):
             break
         i += 1
+    # an assignment before the program, or an argument of export/declare
+    exports = i < len(words) and words[i] in ("export", "declare", "typeset", "readonly")
+    for w in words if exports else words[:i]:
+        if w.startswith("GIT_SSH_COMMAND="):
+            check(w.split("=", 1)[1], depth + 1)
     if "-exec" in words:
         check_segment(words[words.index("-exec") + 1:], depth)
     if i >= len(words):
@@ -251,6 +273,8 @@ def check_segment(words, depth):
         raise Denied("handoff starts a session in CT 103")
     if program == "ssh":
         check_ssh(args, through_xargs, depth)
+    elif program == "git":
+        check_git(args, depth)
     elif program in SSH_FAMILY:
         check_copy(program, args, depth)
     elif program in SHELLS:

@@ -382,6 +382,29 @@ class NeverInstalled(unittest.TestCase):  # HOM-1379
                 got = pe.desired(pr, files, [], [], root=root, drift=ok)
                 self.assertEqual(got.get("wdrozenie", {"do-wdrożenia"}), {"do-wdrożenia"}, path)
 
+    def moved(self, rel, **kw):
+        return f(".ai/modules/homepage/kod/" + rel, "renamed",
+                 **{"previous_filename": "deploy/homepage/" + rel, "changes": 0, **kw})
+
+    def test_pure_stack_move_outside_the_manifest_does_not_hold_the_label(self):  # HOM-1578 A1
+        files = [self.moved(x) for x in (".gitignore", "hoststats/laduj.py", "install.sh")]
+        self.assertEqual(self.homepage_label(files + [self.moved("app.py")]), {"wdrożone"})
+
+    def test_edited_or_renamed_file_outside_the_manifest_keeps_the_label(self):  # HOM-1578 A2
+        for x in (self.moved("install.sh", changes=2),
+                  self.moved("install.sh", previous_filename="deploy/homepage/setup.sh"),
+                  self.moved("install.sh", previous_filename="deploy/other/install.sh")):
+            self.assertEqual(self.homepage_label([x, self.moved("app.py")]), {"do-wdrożenia"}, x)
+
+    def homepage_label(self, files):
+        ok = {"components": [{"name": "homepage", "state": "ok"}]}
+        with tempfile.TemporaryDirectory() as d:
+            kod = Path(d) / ".ai/modules/homepage/kod"
+            kod.mkdir(parents=True)
+            (kod / "manifest.json").write_text(manifest("app.py"))
+            pr = {"state": "MERGED", "headRefOid": SHA, "labels": [{"name": "do-wdrożenia"}]}
+            return pe.desired(pr, files, [], [], root=Path(d), drift=ok)["wdrozenie"]
+
 
 class HostEvidence(unittest.TestCase):  # HOM-1384: files outside a manifest that pve-op compares
     SAME = "nothing to do: pve-op and policy match origin/main"

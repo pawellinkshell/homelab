@@ -5,6 +5,7 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -133,6 +134,12 @@ class ZapisTest(unittest.TestCase):
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
         self.head = self.git("rev-parse", "HEAD")
         self.review = os.path.join(self.work, ".git", "orca-review.md")
+        # HOM-683: what step `weryfikatory` pins in the run dir; `verdict` fails without it.
+        d = self.runfile + ".weryfikatory.d"
+        os.makedirs(d)
+        shutil.copy(os.path.join(HERE, "weryfikatory"), d)
+        with open(os.path.join(d, "orca-weryfikatory.md"), "w", encoding="utf-8") as f:
+            f.write("# Verifiers (HOM-683): none, no `V:` header lines\n")
 
     def git(self, *args, cwd=None):
         return subprocess.run(["git", *args], cwd=cwd or self.work, check=True, capture_output=True,
