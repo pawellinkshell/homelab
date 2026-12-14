@@ -4,12 +4,12 @@ description: Domain card of papers-and-money (Papiery i pieniądze) - contexts m
 domain: papers-and-money
 code_refs: []
 docs: [docs/event-storming.md, docs/finanse.md]
-generated: {by: claude-code/homelab, at: 2026-12-14T10:40:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-14T12:30:00Z}
 stale_after: "2027-03-04"
 ---
 # Domain: papers-and-money
 
-Tier 1 domain of the modular monolith (format: [okf-format](../../okf-format.md) „Local extensions”), core type: household mail, documents and money. Ready apps hold the data; the glue between them is our own. The event-storming source stays `.ai/domains/papers-and-money/domena.yaml` until T7 (HOM-867). Which module produces and consumes which event: [wiring.yaml](wiring.yaml). Sources in brackets.
+Tier 1 domain of the modular monolith (format: [okf-format](../../okf-format.md) „Local extensions”), core type: household mail, documents and money. Ready apps hold the data; the glue between them is our own. The event-storming source is `.ai/domains/papers-and-money/domena.yaml` (moved in HOM-1571). Which module produces and consumes which event: [wiring.yaml](wiring.yaml). Sources in brackets.
 
 ## Facts
 - Contexts (D4: documents stays a sub-context, mail stays here): [`.ai/domains/papers-and-money/domena.yaml` `contexts`]
@@ -27,7 +27,7 @@ Tier 1 domain of the modular monolith (format: [okf-format](../../okf-format.md)
 - dokument / paragon: a file with OCR text / a shop receipt whose items can become a shared cost.
 - korespondent / typ: who sent or issued a document / its document type (umowa, polisa, faktura, Rachunek/paragon, ...).
 - termin: a deadline read from a document (date, action, amount).
-- More terms: `.ai/domains/papers-and-money/domena.yaml` and `documents.yaml` (`glossary`).
+- More terms: `.ai/domains/papers-and-money/domena.yaml` and `.ai/domains/documents/domena.yaml` (`glossary`).
 
 ## Do
 - A task in this domain: read this card, then the module card it touches; cross-module effects go through events in [wiring.yaml](wiring.yaml).
