@@ -120,9 +120,50 @@ class DateBump(unittest.TestCase):
     """HOM-732 A1: a card changed against the merge base must carry a newer generated.at."""
     PATH = ".ai/okf/foo.md"
 
-    def run_bump(self, head, base, path=PATH):
+    # Default clock: the check runs a day after CARD's 2026-11-13T00:00:00Z, base committed then.
+    def run_bump(self, head, base, path=PATH, now=NOW + dt.timedelta(days=1), base_time=NOW):
         cs = cards(head)
-        return c.date_bump([path], cs, lambda p: base if p == path else None, lambda p: head)
+        return c.date_bump([path], cs, lambda p: base if p == path else None, lambda p: head,
+                           now, base_time)
+
+    def at(self, text, stamp):
+        return text.replace("2026-11-13T00:00:00Z", stamp)
+
+    def test_future_date_fails(self):
+        """HOM-1608 A1: a changed generated.at later than now (UTC) by more than the tolerance."""
+        head = self.at(CARD.replace("# Foo", "# Foo\nNew fact."), "2026-11-13T01:00:00Z")
+        out = self.run_bump(head, CARD, now=dt.datetime(2026, 11, 13, 0, 30, tzinfo=dt.timezone.utc))
+        self.assertEqual(len(out), 1)
+        self.assertIn("future", out[0])
+        self.assertIn("date -u", out[0])
+
+    def test_future_date_within_tolerance_passes(self):
+        head = self.at(CARD.replace("# Foo", "# Foo\nNew fact."), "2026-11-13T00:33:00Z")
+        out = self.run_bump(head, CARD, now=dt.datetime(2026, 11, 13, 0, 30, tzinfo=dt.timezone.utc))
+        self.assertEqual(out, [])
+
+    def test_new_card_with_future_date_fails(self):
+        out = self.run_bump(self.at(CARD, "2026-11-14T00:00:00Z"), None, now=NOW)
+        self.assertEqual(len(out), 1)
+        self.assertIn("future", out[0])
+
+    def test_future_base_accepts_current_time(self):
+        """HOM-1608 A2: the base holds a future generated.at (later than its own commit); a change
+        with the current UTC time passes, also when checked again after that future time."""
+        base = self.at(CARD, "2026-11-13T21:00:00Z")
+        head = self.at(CARD.replace("# Foo", "# Foo\nNew fact."), "2026-11-13T16:50:00Z")
+        committed = dt.datetime(2026, 11, 13, 16, 20, tzinfo=dt.timezone.utc)
+        for now in (dt.datetime(2026, 11, 13, 16, 51, tzinfo=dt.timezone.utc),
+                    dt.datetime(2026, 11, 14, 9, 0, tzinfo=dt.timezone.utc)):
+            self.assertEqual(self.run_bump(head, base, now=now, base_time=committed), [], now)
+
+    def test_future_base_still_rejects_future_head(self):
+        base = self.at(CARD, "2026-11-13T21:00:00Z")
+        head = self.at(CARD.replace("# Foo", "# Foo\nNew fact."), "2026-11-13T21:00:01Z")
+        out = self.run_bump(head, base, now=dt.datetime(2026, 11, 13, 16, 51, tzinfo=dt.timezone.utc),
+                            base_time=dt.datetime(2026, 11, 13, 16, 20, tzinfo=dt.timezone.utc))
+        self.assertEqual(len(out), 1)
+        self.assertIn("future", out[0])
 
     def test_changed_card_without_new_date_fails(self):
         head = CARD.replace("# Foo", "# Foo\nNew fact.")
@@ -148,7 +189,7 @@ class DateBump(unittest.TestCase):
 
     def test_unchanged_text_and_non_card_pass(self):
         self.assertEqual(self.run_bump(CARD, CARD), [])
-        self.assertEqual(c.date_bump(["deploy/foo/x.sh"], cards(), lambda p: "x", lambda p: "y"), [])
+        self.assertEqual(c.date_bump(["deploy/foo/x.sh"], cards(), lambda p: "x", lambda p: "y", NOW, NOW), [])
 
     def test_renovate_changes_nothing(self):
         with mock.patch.dict(os.environ, {"PR_AUTHOR": "renovate[bot]"}):
@@ -160,7 +201,7 @@ class DateBump(unittest.TestCase):
         path = ".ai/platform/services/foo/agent/card.md"
         head = CARD.replace("# Foo", "# Foo\nX")
         cs = {"platform/services/foo/agent": cards(head)["foo"]}
-        out = c.date_bump([path], cs, lambda p: CARD, lambda p: head)
+        out = c.date_bump([path], cs, lambda p: CARD, lambda p: head, NOW + dt.timedelta(days=1), NOW)
         self.assertEqual(len(out), 1)
         self.assertIn(path, out[0])
 
