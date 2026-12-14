@@ -176,6 +176,7 @@ ALWAYS = {
     "eval": "eval", "source": "runs a script file", ".": "runs a script file",
     "trap": "runs a command later (trap)", "function": "shell function definition",
     "printenv": "prints the environment (secrets)", "chattr": "file attributes", "setcap": "capabilities",
+    "truncate": "truncates a file",  # any size: shrinking loses data too (HOM-1595)
     "service": "service control", "nsenter": "enters a namespace (use `pct exec`)", "ssh": "ssh to another host", "pvenode": "Proxmox node config",
     "bw": "vault CLI (prints vault values)", "rbw": "vault CLI (prints vault values)",
 }
@@ -213,10 +214,14 @@ def _positional(args, value_opts=()):
 
 
 def _drop_redirects(words):
+    """Words without the redirects. A word with whitespace, or the word after `-c`, is a quoted argument
+    (`sh -c '</dev/null reboot'`, `sh -c '>/opt/x'`), never a redirect token (HOM-1595)."""
     out, skip = [], False
-    for a in words:
+    for i, a in enumerate(words):
         if skip:
             skip = False
+        elif re.search(r"\s", a) or (i and re.match(r"^-[A-Za-z]*c$", words[i - 1])):
+            out.append(a)
         elif re.match(r"^(\d*|&)(>>?|<<?<?)$", a):
             skip = True
         elif not re.match(r"^(\d*|&)[<>]", a):
@@ -658,6 +663,34 @@ XARGS_VALUE_OPTS = ("-I", "-n", "-P", "-L", "-d", "-a", "-E", "-s", "--max-args"
                     "--arg-file", "--replace", "--max-lines", "--max-chars")
 
 
+NOOP = {":", "true", "false"}
+_OUT_REDIRECT = re.compile(r"^(?P<head>:|true|false)?(\d*|&)>\|?(?!>)(?P<target>.*)$")
+
+
+def _empties_file(w):
+    """HOM-1595: `> f`, `: > f`, `true >| f`: an output redirect with no real command empties f.
+    The reason never names the file: it goes to Langfuse, which must not see command text."""
+    cmd, targets, i = [], [], 0
+    while i < len(w):
+        m = _OUT_REDIRECT.match(w[i])
+        if m:
+            cmd += [m["head"]] if m["head"] else []
+            t = m["target"]
+            if not t and i + 1 < len(w):
+                i += 1
+                t = w[i]
+            if t and not re.match(r"^&(\d+|-)$", t):  # `>&2`, `>&-` only duplicate or close a descriptor
+                targets.append(t.lstrip("&"))
+        elif re.match(r"^(\d*|&)(<<?<?|>>|<>)$", w[i]):
+            i += 1  # the next word is the redirect's target or heredoc word
+        elif not re.match(r"^(\d*|&)[<>]", w[i]):
+            cmd.append(w[i])
+        i += 1
+    if len(cmd) <= 1 and set(cmd) <= NOOP and any(not t.startswith("/dev/") for t in targets):
+        return "empties a file (`> file`, `: > file`)"
+    return None
+
+
 def _segment_rule(words, piped, guests, depth):
     bad = next((a for a in words if DANGEROUS_VARS.match(a)), None)
     if bad:
@@ -675,7 +708,7 @@ def _segment_rule(words, piped, guests, depth):
         return "prints the environment (secrets)"
     if not w:
         return None
-    why = head_rule(w, piped, guests)
+    why = _empties_file(w) or head_rule(w, piped, guests)
     if why:
         return why
     name = os.path.basename(w[0])
