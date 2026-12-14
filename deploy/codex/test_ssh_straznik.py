@@ -80,6 +80,18 @@ DENIED = (
     '"$(git rev-parse --show-toplevel)"/scripts/agent/handoff --check',
     "cd scripts/agent && timeout 60 ./handoff --check",
     "bash -lc 'scripts/agent/handoff --check'",
+    # HOM-1581 A1: numeric addresses, a trailing dot, ssh commands handed to git
+    "ssh root@3232248586 true",
+    "ssh 0xc0a8330a true",
+    "ssh 192.168.51.10. true",
+    "ssh claude@3232248591. true",
+    "GIT_SSH_COMMAND='ssh pve' git fetch",
+    "env GIT_SSH_COMMAND='ssh pve' git fetch",
+    "export GIT_SSH_COMMAND='ssh pve'; git fetch",
+    "git -c core.sshCommand='ssh pve' fetch",
+    "git -C /tmp/r -c core.sshcommand='ssh pve' fetch",
+    "git clone --config=core.sshCommand='ssh pve' docker:/srv/x",
+    "git config core.sshCommand 'ssh pve'",
 )
 ALLOWED = (
     "ssh pve-op help",
@@ -113,6 +125,12 @@ ALLOWED = (
     "ssh -l claude krytyczne true",
     "ssh -J claude@docker krytyczne true",
     "scp claude@docker:/opt/x/a.yml /tmp/",
+    # HOM-1581 A1
+    "ssh docker true",
+    "GIT_SSH_COMMAND='ssh -i ~/.ssh/id_ed25519' git fetch",
+    "git -c core.sshCommand='ssh -o BatchMode=yes' fetch",
+    "git grep core.sshCommand docs",
+    "rg -n 'GIT_SSH_COMMAND=ssh pve' docs",
 )
 
 
