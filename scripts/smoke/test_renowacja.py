@@ -803,6 +803,30 @@ class JevNotes(unittest.TestCase):
         self.assertIn("nie ocenił", comments[0][1])
         self.assertEqual(st["jev"]["3"]["wynik"], "blad")
 
+    def test_error_is_retried_on_same_head_without_second_comment(self):
+        def boom(body):
+            raise OSError("API key expired")
+        st = {"jev": {"3": {"sha": "sha3", "wynik": "blad"}}}
+        st, statuses, comments = self.run_pass([pr(3, "sha3", draft=True)], boom, state=st)
+        self.assertEqual(statuses, [("sha3", "pending"), ("sha3", "failure")])
+        self.assertEqual((comments, self.drafts), ([], []))
+
+    def test_retry_after_error_ok_marks_draft_ready(self):  # HOM-1563
+        st = {"jev": {"3": {"sha": "sha3", "wynik": "blad"}}}
+        st, statuses, comments = self.run_pass([pr(3, "sha3", draft=True)],
+                                               lambda b: (0.1, ""), state=st)
+        self.assertEqual(statuses[-1], ("sha3", "success"))
+        self.assertEqual(comments, [])
+        self.assertEqual(len(self.drafts), 1)
+        self.assertIn('markPullRequestReadyForReview(input: {pullRequestId: "PR_3"})', self.drafts[0])
+        self.assertEqual(st["jev"]["3"], {"sha": "sha3", "wynik": "ok"})
+
+    def test_ok_after_stop_stays_draft(self):
+        st = {"jev": {"9": {"sha": "old", "wynik": "stop"}}}
+        _, statuses, _ = self.run_pass([pr(9, "new", draft=True)], lambda b: (0.1, ""), state=st)
+        self.assertEqual(statuses[-1], ("new", "success"))
+        self.assertEqual(self.drafts, [])
+
     def test_threshold_is_inclusive(self):
         _, statuses, _ = self.run_pass([pr(4, "s4")], lambda b: (0.5, ""))
         self.assertEqual(statuses[-1], ("s4", "failure"))

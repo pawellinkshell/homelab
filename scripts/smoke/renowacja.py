@@ -7,7 +7,8 @@
 One pass:
 0. Open Renovate PRs labelled `automerge`: Jev reads their release notes (notatki.py, HOM-302) once
    per head commit and sets commit status `jev/informacje-o-wydaniu`: success below the threshold,
-   failure (+ PR comment, PR to draft) at or above it and on any Jev error. Renovate automerges only
+   failure (+ PR comment, PR to draft) at or above it and on any Jev error (an error is retried every pass;
+   a later success marks the draft ready, HOM-1563). Renovate automerges only
    on all-green statuses and GitHub never merges a draft, so the PR stays for the owner.
    renovate.json opens these PRs Saturday 06:00–08:59 and automerges 10:00–13:59: several passes
    score a new PR before Renovate may merge it.
@@ -361,6 +362,19 @@ def to_draft(p, dry):
         return False
 
 
+def to_ready(p, dry):
+    """Undo to_draft once Jev scores a PR held only for a Jev error (HOM-1563)."""
+    if dry:
+        print(f"[PR #{p['number']}] → gotowy do recenzji")
+        return
+    try:
+        gh("graphql", "POST", {"query": "mutation { markPullRequestReadyForReview(input: "
+                                        f"{{pullRequestId: \"{p['node_id']}\"}}) "
+                                        "{ clientMutationId } }"})
+    except (Fail, KeyError) as e:  # the owner can still mark it ready by hand
+        print(f"renowacja: PR #{p['number']} nie wrócił ze szkicu ({e})", file=sys.stderr)
+
+
 def jev_pass(state, dry, ocena=None):
     """Score every open Renovate automerge PR once per head commit.
 
@@ -387,7 +401,7 @@ def jev_pass(state, dry, ocena=None):
     for p in prs:
         num, sha = p["number"], p["head"]["sha"]
         before = seen.get(str(num)) or {}
-        if before.get("sha") == sha:
+        if before.get("sha") == sha and before.get("wynik") != "blad":  # an error is retried (HOM-1563)
             continue
         status(sha, "pending", "Jev czyta informacje o wydaniu", dry)
         try:
@@ -397,6 +411,9 @@ def jev_pass(state, dry, ocena=None):
             score, where, verdict = None, f"{type(e).__name__}: {str(e)[:200]}", "blad"
         if verdict == "ok":
             status(sha, "success", f"Jev {score:.2f} < {PROG}: bez ręcznych kroków", dry)
+            # shortcut: assumes a draft held after "blad" was drafted by us, not by the owner
+            if before.get("wynik") == "blad" and p.get("draft"):
+                to_ready(p, dry)
         else:
             status(sha, "failure", (f"Jev {score:.2f} ≥ {PROG}: możliwe ręczne kroki"
                                     if score is not None else "Jev nie odpowiedział")

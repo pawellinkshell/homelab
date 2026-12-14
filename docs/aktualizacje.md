@@ -151,7 +151,7 @@ Ten sam przebieg `renowacja.py` (niżej) zaczyna od otwartych PR-ów Renovate z 
 |---|---|
 | poniżej 0.5 | status `jev/informacje-o-wydaniu` zielony, PR scala merge-guard (HOM-1185) |
 | 0.5 lub więcej | status czerwony, PR staje się szkicem, komentarz z wynikiem i fragmentem. Ani Renovate, ani merge-guard nie scala PR-a z czerwonym statusem ani szkicu |
-| błąd Jev, brak klucza, brak `jev.py` | jak wyżej (zasada: w razie wątpliwości PR zostaje dla właściciela) |
+| błąd Jev, brak klucza, brak `jev.py` | jak wyżej (zasada: w razie wątpliwości PR zostaje dla właściciela). Każdy następny przebieg ocenia taki PR ponownie, bez nowego komentarza; gdy wynik spadnie poniżej 0.5, status robi się zielony, a PR wraca ze szkicu do „Ready for review” ([HOM-1563](https://linear.app/pawel-linkshell-homelab/issue/HOM-1563)) |
 
 Właściciel przy wstrzymanym PR-ze: czyta informacje o wydaniu, klika „Ready for review” i scala (albo zamyka PR). Po „Ready for review” merge-guard traktuje taki PR jak klasę C (HOM-1185): czerwony status Jev go nie zatrzymuje, wymagany status `merge-guard` dostaje `success` „czeka na scalenie przez właściciela” (gdy reszta bram jest zielona), a scala tylko właściciel. Pomiar i próg: [docs/jev.md](jev.md#renovate-informacje-o-wydaniu-hom-302). Sprawdzenie jednego PR-a: `python3 scripts/smoke/notatki.py <numer>`.
 
