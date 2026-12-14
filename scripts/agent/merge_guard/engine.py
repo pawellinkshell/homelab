@@ -180,12 +180,17 @@ def reviews_of(klasa):
     return REVIEWS if klasa == "B" else (Stage.REVIEW_CLAUDE,)
 
 
-def review_step(intake):
+def review_step(intake, facts=None):
     """The reviewers the head of this intake needs: none for a class A head of documentation only
     (owner D5, HOM-882: `automerge.docs_only`, the same rule the merge applies), else
     reviews_of(klasa). Only an intake that said True skips them (None, an unknown rule: reviewed).
+    HOM-1602: a review someone ran on such a head anyway still counts while it runs and when it
+    failed (`facts` of the head), so its FAIL is returned, never merged past.
     Class B gets both reviews in every round (HOM-1078: owner 2026-12-05 replaced D2 of HOM-883)."""
     if intake.klasa == "A" and intake.docs_only is True:
+        if facts is not None and stage_status(facts, Stage.REVIEW_CLAUDE) in (
+                Status.RUNNING, Status.FAILED):
+            return (Stage.REVIEW_CLAUDE,)
         return ()
     return reviews_of(intake.klasa)
 
@@ -203,7 +208,7 @@ def _burned(facts):
     if intake is not None and Stage.REVIEW_B not in reviews_of(intake.klasa):
         ignored.add(Stage.REVIEW_B)
     # HOM-882: a review the head does not need (documentation only) burns no round of the head
-    unneeded = set(REVIEWS) - set(review_step(intake)) if intake is not None else set()
+    unneeded = set(REVIEWS) - set(review_step(intake, facts)) if intake is not None else set()
     burned = {r.sha for r in facts.results if r.state == State.FAIL and r.stage not in ignored
               and not (r.sha == facts.sha and r.stage in unneeded)
               and (r.stage != Stage.REVIEW_B or r.sha == facts.sha)
@@ -229,8 +234,8 @@ def steps(facts):
     out = [(Stage.INTAKE,), (Stage.CI, Stage.CHECKS)]
     if intake.needs_eval:  # HOM-1206: before the reviews, so they read the eval of this head
         out.append((Stage.EVAL,))
-    if review_step(intake):
-        out.append(review_step(intake))
+    if review_step(intake, facts):
+        out.append(review_step(intake, facts))
     return out + [(Stage.MERGE,)]
 
 
@@ -447,7 +452,7 @@ def _flow(facts, holds):
             if step == (Stage.EVAL,):
                 # HOM-1206: a review already on the head (started before the eval came first)
                 # goes first: its FAIL is returned, a running one is waited for
-                reviews = {s: stage_status(facts, s) for s in review_step(intake)}
+                reviews = {s: stage_status(facts, s) for s in review_step(intake, facts)}
                 if any(v in (Status.FAILED, Status.RUN_LIMIT, Status.UNKNOWN_AGAIN, Status.BEHIND)
                        for v in reviews.values()):
                     continue
