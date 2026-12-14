@@ -178,15 +178,9 @@ def role_paths(root, role):
     got = service_paths(root, role)
     if got is not None:
         return got
-    # HOM-1571: moved to .ai/domains/<d>/domena.yaml; shortcut: the old path for branches cut
-    # before the move, drop it in HOM-661 F
-    for f in (f".ai/domains/{role}/domena.yaml", f".ai/cezar/domains/{role}.yaml"):
-        try:
-            dom = (Path(root) / f).read_text(encoding="utf-8")
-            break
-        except OSError:
-            pass
-    else:
+    try:
+        dom = (Path(root) / f".ai/domains/{role}/domena.yaml").read_text(encoding="utf-8")
+    except OSError:
         return None
     paths = []
     svcs = as_list(yaml_key(dom, "services"))
