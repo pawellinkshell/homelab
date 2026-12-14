@@ -26,6 +26,9 @@ class Report(unittest.TestCase):
             gen("b", "10:00:00", 30_000, 0, 30_000),                     # first of a session
             gen("b", "10:01:00", 40_000, 30_000, 10_000, cache_lost=20_000, cache_event="prefix_change"),
             gen("o", "10:00:00", 9, 9, 9, env="orca"),
+            # sent before the importer stored cache_lost: a subagent turn is counted, not judged
+            gen("s", "10:00:00", 9, 0, 0, env="ct103", sidechain=True, agent_id="x"),
+            gen("s", "10:01:00", 9, 0, 0, env="ct103", sidechain=True, agent_id="x"),
         ]
         got = cr.report(obs, "2026-12-14T09:00:00Z", cr.li._task_cost())
         f = got["laptop"]
@@ -38,6 +41,7 @@ class Report(unittest.TestCase):
         self.assertAlmostEqual(f["events"]["prefix_change"][1], 10_000 * 7.8 / 1e6)
         self.assertEqual((f["read"], f["write"], f["prefix"]), (30_000, 140_000, [30_000]))
         self.assertEqual(got["ct104"]["gens"], 0)
+        self.assertEqual(got["ct103"]["unclassified"], 1)
         self.assertIn("amortyzacja zapisu 0.2", cr.text(got, 1))
 
 

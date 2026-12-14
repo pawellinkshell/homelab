@@ -80,7 +80,7 @@ def report(observations, since, tc):
                 "model": model, "context": int(ctx), "start": o["startTime"],
                 "read": int(u.get("cache_read_input_tokens") or 0)})
         else:
-            f["unclassified"] += ctx is None
+            f["unclassified"] += ctx is None or (side and before is not None)
             continue
         if event not in f["events"]:
             continue
@@ -107,7 +107,7 @@ def text(figures, days):
         lines.append("  cold_resume wg kontekstu przed przerwą: " + ", ".join(
             f"{b}: {n} / {usd:.2f} USD" for b, (n, usd) in f["cold"].items()))
         if f["unclassified"] or f["unpriced"]:
-            lines.append(f"  bez context_tokens (nie oceniane): {f['unclassified']}, "
+            lines.append(f"  nie oceniane (bez context_tokens albo starszy subagent): {f['unclassified']}, "
                          f"zdarzeń bez ceny: {f['unpriced']}")
     return "\n".join(lines)
 
