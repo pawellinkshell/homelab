@@ -610,7 +610,10 @@ class Executor:
         except sources.ReadError as e:  # fail closed: the next tick reads again
             return "statusy recenzji nieczytelne: %s" % str(e)[:150]
         bad = []
-        for name, stage in list(sources.REVIEW_CONTEXTS.items())[:2]:  # the new names first
+        names = {}  # one display name per stage, for the "brak" line
+        for name, stage in sources.REVIEW_CONTEXTS.items():
+            names.setdefault(stage, name)
+        for stage, name in names.items():
             # GitHub lists the newest first: reversed, then a stable sort (as sources.review_facts)
             mine = sorted((r for r in reversed(rows)
                            if sources.REVIEW_CONTEXTS.get(r.get("context")) == stage),

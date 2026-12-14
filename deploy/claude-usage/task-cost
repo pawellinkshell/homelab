@@ -552,8 +552,8 @@ def build(now, days, ledger=None, usage_json=None):
 
 
 def old_names(data):
-    """HOM-1618: the old CT 104 field names beside the new ones until agent-eval grade.py reads
-    the new ones (HOM-1619); HOM-1620 drops this."""
+    """HOM-1618: the old CT 104 field names beside the new ones for one stage. Nothing in the
+    repo reads them; readers outside it get a transition. HOM-1620 drops this."""
     for t in data["tasks"]:
         t["usd_cezar"] = t["usd_ct104"]
     u = data["unattributed"]
