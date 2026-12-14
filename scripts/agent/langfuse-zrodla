@@ -530,7 +530,8 @@ def src_ct104(state, cutoff):
         print(f"langfuse-zrodla ct104: no ssh key {CT104_SSH_KEY}, skipped")
         return [], [], lambda: None
     tc = li._task_cost()
-    b = li.Builder({}, tc.line_usd, st.get("pending"), source="ct104", by_type=tc.line_usd_by_type)
+    b = li.Builder({}, tc.line_usd, st.get("pending"), source="ct104", by_type=tc.line_usd_by_type,
+                   last=st.get("last"))
     offsets = {}
     for path, od, data in parts:
         start = od == 0 and not li.is_subagent(path)
@@ -548,6 +549,7 @@ def src_ct104(state, cutoff):
     def commit():
         st["pliki"].update(offsets)
         st["pending"] = b.pending
+        st["last"] = b.last
     return spans, [], commit
 
 
