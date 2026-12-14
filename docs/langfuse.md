@@ -109,6 +109,8 @@ Krok agenta Orca to zwykła sesja Claude Code w CT 104. Jego koszt jest więc za
 
 Każda odpowiedź modelu ma koszt osobno dla `input`, `output`, `cache_read_input_tokens` i `cache_creation_input_tokens` (u doradcy z przedrostkiem `advisor_`) oraz `total`, liczony po cenniku `task-cost`. Kroki Orca zapisują tylko łączny koszt: wejście, wyjście i odczyt cache są liczone po cenniku, a reszta kwoty to zapis do cache. Widok kosztu wg typu na dashboardzie dodaje [HOM-1537](https://linear.app/pawel-linkshell-homelab/issue/HOM-1537).
 
+Rozmiar kontekstu odpowiedzi czytaj z metadanych generacji `context_tokens` (ostatnia iteracja `message`), a nie z sumy `input + cache_read + cache_creation` z `usage_details`: w turze z doradcą ta suma jest około dwa razy za duża ([HOM-1536](https://linear.app/pawel-linkshell-homelab/issue/HOM-1536)). Pole mają tylko generacje z transkrypcji Claude wysłane po tej zmianie.
+
 ## Skąd są dane
 
 - **Sesje CT 103:** `scripts/agent/langfuse-import` co 10 min (timer `ct103-langfuse.timer`, zadanie `ct103-zadanie@langfuse`) czyta nowe linie transkrypcji `~/.claude/projects/**/*.jsonl` i wysyła je do Langfuse. Tagi: `HOM-xx` (z gałęzi, katalogu worktree albo logu `handoff`), domena, `ct103`. Teksty są skracane do 4000 znaków na pole.
