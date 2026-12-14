@@ -1,9 +1,10 @@
 [Unit]
-Description=Sprzątanie Dockera w CT 101 w niedzielę rano, po sobotnim oknie Renovate (HOM-249)
+Description=Sprzątanie Dockera w CT 101 co godzinę; próg dysku zdejmuje 7 dni czekania (HOM-249, HOM-1584)
 
 [Timer]
-# Renovate scala w sobotę 06:00–13:59, renowacja wdraża do wieczora; okno backupu 01:55–05:00.
-OnCalendar=Sun *-*-* 07:10
+# Co godzinę o :10 (smoke :07/:37, renowacja :20/:50). Przebieg bez obrazów nieużywanych od 7 dni nic
+# nie usuwa; przy df ≥ 85 % usuwa nieużywane od razu (HOM-1584). Okno backupu 01:30–05:00 pomija skrypt.
+OnCalendar=*-*-* *:10:00
 Persistent=true
 AccuracySec=1min
 
