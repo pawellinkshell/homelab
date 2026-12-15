@@ -144,10 +144,14 @@ def command(model):
             "--strict-mcp-config", "--tools", "Read,Grep,Glob", "--max-turns", MAX_TURNS]
 
 
+# HOM-1648: one short session, requests seconds apart: the 5-minute cache write (1.25x) beats 1 h (2x).
+CALL_ENV = {"CLAUDE_CODE_PROMPT_CACHE_TTL": "5m"}
+
+
 def claude_call(model, cwd):
     def call(prompt):
         p = subprocess.run(command(model), input=prompt, cwd=cwd, capture_output=True, text=True,
-                           timeout=TIMEOUT)
+                           timeout=TIMEOUT, env={**os.environ, **CALL_ENV})
         try:
             return json.loads(p.stdout)
         except ValueError:

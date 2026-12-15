@@ -1578,7 +1578,12 @@ class AgentOutputTest(Base):
                             orca=silnik.Orca(), repo_root=self.repo)
         iso = shlex.split(eng.agent_command({"model": "opus", "isolate": True}, "/p", "/r"))
         self.assertEqual(iso[:3], ["CLAUDE_CODE_PROMPT_CACHE_TTL=5m", "claude", "-p"])
+        # HOM-1648: `cache5m` gives the same cache without the isolation flags.
+        ev = shlex.split(eng.agent_command({"model": "sonnet", "cache5m": True}, "/p", "/r"))
+        self.assertEqual(ev[:3], ["CLAUDE_CODE_PROMPT_CACHE_TTL=5m", "claude", "-p"])
+        self.assertNotIn("--tools", ev)
         for node in ({"model": "opus"}, {"model": "opus", "isolate": False},
+                     {"model": "opus", "cache5m": False},
                      {"runner": "codex", "model": "gpt-x"},
                      {"runner": "codex", "model": "gpt-x", "isolate": True}):
             with self.subTest(node=node):
