@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for check_stara_nazwa.py (HOM-1620 A3, HOM-1644 A3)."""
+"""Tests for check_stara_nazwa.py (HOM-1620 A3, HOM-1644 A3, HOM-1664 A3)."""
 import os
 import subprocess
 import sys
@@ -27,10 +27,12 @@ class Errors(unittest.TestCase):
         self.assertEqual(len(errs), 1)
         self.assertIn("file name", errs[0])
 
-    def test_kept_files_pass(self):
-        hits = list(c.KEEP) + ["knowledge/skills/analysis/x.md",
-                       ".claude/evals/wyniki/2026-11-29-a.json"]
-        self.assertEqual(c.errors([], hits), [])
+    def test_no_file_is_kept(self):
+        # HOM-1664: no exceptions, historical data and cost readers included
+        hits = ["scripts/jev/data/sesje_stan.jsonl", "deploy/claude-usage/task-cost",
+                "knowledge/skills/analysis/x.md", ".claude/evals/wyniki/2026-11-29-a.json"]
+        self.assertEqual(len(c.errors([], hits)), 4)
+        self.assertFalse(hasattr(c, "KEEP") or hasattr(c, "KEEP_PREFIXES"))
 
     def test_env_prefix_fails(self):
         errs = c.errors([], [], ["scripts/x.py"])
@@ -39,7 +41,6 @@ class Errors(unittest.TestCase):
         self.assertIn("prefix", errs[0])
 
     def test_name_exceptions_do_not_cover_the_prefix(self):
-        # grade.py keeps the full name for cost history (HOM-1636), not the variable prefix
         self.assertEqual(len(c.errors([], [], [".ai/modules/agent-eval/kod/grade.py"])), 1)
 
     def test_prefix_is_case_sensitive_and_whole(self):
