@@ -227,6 +227,8 @@ def gate(review_path, verifier_path):
     dropped = [v for v, res in read_rows(ver).items() if res == "FAIL" and got.get(v) != "FAIL"]
     if dropped:
         lines = review.rstrip("\n").splitlines()
+        while lines and lines[-1] in ("Exit yes", "Exit no"):  # HOM-1634: trailing session status
+            lines.pop()
         if lines and lines[-1].startswith("VERDICT:"):
             lines.pop()
         fails = [l for l in ver.splitlines() if read_rows(l).keys() & set(dropped)]
