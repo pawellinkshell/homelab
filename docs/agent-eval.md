@@ -64,7 +64,7 @@ Od [HOM-1048](https://linear.app/pawel-linkshell-homelab/issue/HOM-1048) każdy 
 | `linear-eval-comments` | [`grade.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/agent-eval/kod/grade.py): raport i koszt na HOM-1177 | **Read** (czyta komentarze, żeby nie dublować) i **Create comments** |
 | `linear-eval-issues` | [`gates.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/agent-eval/kod/gates.py): zadanie przy przepuszczonym poleceniu | **Read** (szuka zadania z tego tygodnia), **Create issues** i **Create comments** (komentarz na HOM-1177, gdy Linear odmówi zadania) |
 
-Gdy skryptowi brakuje jego pliku, raport zostaje w przebiegu: brak `linear-eval-issues` znaczy więc, że zadanie nie powstanie. Zmienne `CEZ_EVAL_LINEAR_KEY` (`grade.py`) i `CEZ_EVAL_LINEAR_ISSUE_KEY` (`gates.py`) wskazują inny plik.
+Gdy skryptowi brakuje jego pliku, raport zostaje w przebiegu: brak `linear-eval-issues` znaczy więc, że zadanie nie powstanie.
 
 Bramka Jev blokuje agentom odczyt `~/.config/homelab/*`, więc agenci w przebiegach nie widzą tych kluczy.
 
@@ -111,7 +111,7 @@ Zawartość komentarza:
 | „Przebiegi CT 104 (wycena API)” na kafelku | **Szacunek** po cennikach API, nie wydatek: `costUsd` przebiegów z rejestru Orca w CT 104 (nie z Langfuse). |
 | „Kredyty (realny koszt)” na kafelku „Claude: limity” | **Realny wydatek**: tylko to, co poszło ponad limity subskrypcji. |
 
-Gdy CT 103 nie odpowiada, komentarz mówi „Brak danych z CT 103”. Gdy `tasks.json` ma ponad 2 dni, komentarz to zaznacza. Gdy w `tasks.json` jest lista `missing_sources`, komentarz ostrzega i nazywa brakujące źródło; od [HOM-1325](https://linear.app/pawel-linkshell-homelab/issue/HOM-1325) `task-cost` czyta tylko rejestr Orca i bez niego kończy się błędem, więc tej listy nie zapisuje. Adres można zmienić zmienną `CEZ_TASK_COST_URL`. Offline: `grade.py --task-cost-json tasks.json --no-post`.
+Gdy CT 103 nie odpowiada, komentarz mówi „Brak danych z CT 103”. Gdy `tasks.json` ma ponad 2 dni, komentarz to zaznacza. Gdy w `tasks.json` jest lista `missing_sources`, komentarz ostrzega i nazywa brakujące źródło; od [HOM-1325](https://linear.app/pawel-linkshell-homelab/issue/HOM-1325) `task-cost` czyta tylko rejestr Orca i bez niego kończy się błędem, więc tej listy nie zapisuje. Offline: `grade.py --task-cost-json tasks.json --no-post`.
 
 ## Scenariusze Clean Agent (HOM-527)
 
