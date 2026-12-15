@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """promocja-uwag: weekly promotion of repeated review findings into rules (HOM-684).
 
-Reads the FAIL rows of the pr-review comments (markers `orca-pr-review`, legacy
-`cezar-pr-review`, and their `-b` variants; only the repo owner's comments), groups them and
+Reads the FAIL rows of the pr-review comments (markers `orca-pr-review` and `orca-pr-review-b`;
+only the repo owner's comments), groups them and
 prints a compact summary. No model here: the Orca workflow `promocja-uwag` (Sonnet) proposes
 one check, matrix row or test per group seen in 3+ PRs, and `cycle` turns that into ONE Linear
 issue per ISO week. Nothing in the repo is changed.
@@ -51,7 +51,7 @@ ACTIVE = {"queued", "pending", "running", "waiting", "starting"}
 ENDED = {"done", "failed", "cancelled", "canceled"}
 TYPES = ("sprawdzenie", "wiersz", "test")
 
-MARKER = re.compile(r"<!--\s*(?:orca|cezar)-pr-review(?:-b)?\s")
+MARKER = re.compile(r"<!--\s*orca-pr-review(?:-b)?\s")
 # "K2 review-limit.md", "K claims-with-evidence", "A1 (derived: …)", "E1–E4", "V20 model-prompt M9"
 ROW_ID = re.compile(r"^([A-Z])(\d*)(?:[\s-]+([\w-]+))?(?:\.md)?(?:[\s–].*)?$")
 E_KINDS = (("delta karty", r"(?i)delta"),

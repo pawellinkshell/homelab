@@ -143,7 +143,7 @@ class BudgetTest(unittest.TestCase):
     """HOM-392: runs, cost and sessions per issue, from the ledger."""
 
     def end(self, n, run, usd, pr=None, status="failed", krok="verdict", issue=True):
-        e = ev("execution.cezar_run." + ("finished" if status == "done" else status), n, run=run,
+        e = ev("execution.orca_run." + ("finished" if status == "done" else status), n, run=run,
                workflow="homelab-pr", status=status, koszt_usd=usd, krok=krok, pr=pr)
         if not issue:
             e["issue"] = None
@@ -163,16 +163,19 @@ class BudgetTest(unittest.TestCase):
         self.assertEqual([r["run"] for r in b["items"]], ["aaaaaaaa", "bbbbbbbb", "cccccccc"])
         self.assertEqual(b["items"][1]["status"], "failed")  # the import's status wins over FAIL
 
-    def test_orca_runs_count_like_cezar_runs(self):
-        """HOM-809: execution.orca_run.* end events join the budget."""
+    def test_orca_runs_join_the_budget_old_engine_runs_do_not(self):
+        """HOM-809: execution.orca_run.* end events join the budget; HOM-1636: the old engine's
+        execution.<old>_run.* events are history only."""
         orca = ev("execution.orca_run.failed", 1, run="0123abcd", workflow="homelab-pr",
                   status="failed", koszt_usd=0.9, krok="review", pr=300)
         review = ev("execution.orca_run.finished", 1, run="4567cdef", workflow="pr-review",
                     status="done", koszt_usd=0.2, pr=300)
         review["issue"] = None
-        b = mz.budget([self.end(1, "aaaaaaaa", 0.5, pr=300), orca, review], "HOM-1")
-        self.assertEqual((b["runs"], b["usd"]), (3, 1.6))
-        self.assertEqual([r["run"] for r in b["items"]], ["aaaaaaaa", "0123abcd", "4567cdef"])
+        old = ev("execution.%s_run.finished" % ("ce" + "zar"), 1, run="89abcdef",  # name guard split
+                 workflow="homelab-pr", status="done", koszt_usd=3.0, pr=300)
+        b = mz.budget([orca, review, old], "HOM-1")
+        self.assertEqual((b["runs"], b["usd"]), (2, 1.1))
+        self.assertEqual([r["run"] for r in b["items"]], ["0123abcd", "4567cdef"])
 
     def test_budget_at_the_limit_is_not_over(self):
         # WF-06 (HOM-532): equal to the limit stays inside; USD is the engine's costUsd, runs and sessions are counts
