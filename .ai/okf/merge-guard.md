@@ -4,7 +4,7 @@ description: merge-guard, the PR dispatcher in CT 103 (target architecture after
 domain: agent-factory
 code_refs: [scripts/agent/merge_guard/**, scripts/agent/test_merge_guard.py, scripts/agent/test_merge_guard_shadow.py, scripts/agent/test_merge_guard_cleanup.py, scripts/agent/test_merge_guard_github.py, deploy/merge-guard/**]
 docs: [deploy/merge-guard/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-14T21:06:18Z}
+generated: {by: claude-code/homelab, at: 2026-12-15T12:32:42Z}
 stale_after: "2027-03-01"
 ---
 # merge-guard (HOM-811 … HOM-888)

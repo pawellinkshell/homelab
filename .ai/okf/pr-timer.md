@@ -4,7 +4,7 @@ description: PR timer pr-powiadomienia in CT 103: conflict auto-merge, iPhone no
 domain: agent-factory
 code_refs: [deploy/claude-usage/pr-powiadomienia, deploy/claude-usage/pr-powiadomienia.timer, deploy/claude-usage/pr-powiadomienia.service, deploy/claude-usage/test_pr_powiadomienia.py]
 docs: [docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-14T21:06:18Z}
+generated: {by: claude-code/homelab, at: 2026-12-15T12:32:42Z}
 stale_after: "2027-02-21"
 ---
 # PR timer (pr-powiadomienia)
