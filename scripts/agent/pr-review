@@ -134,7 +134,7 @@ MATRIX_FILE = ".ai/verifiability-matrix.json"
 DOWODY_FILE = "scripts/agent/kryteria-dowody"
 DECISIONS_DIR = ".ai/platform/decisions"
 SECOND = False
-# HOM-659: the comment marker; the label script also reads the old-name marker until HOM-1636.
+# HOM-659: the comment marker, read by pr-etykiety, po_scaleniu, promocja-uwag and task-cost.
 MARKERS = {False: "<!-- orca-pr-review run={run} sha={sha} verdict={verdict} -->",
            True: "<!-- orca-pr-review-b run={run} sha={sha} verdict={verdict} -->"}
 ACTIVE = {"queued", "pending", "running", "waiting", "starting"}

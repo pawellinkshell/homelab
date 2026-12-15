@@ -154,7 +154,8 @@ class Plan(unittest.TestCase):
 
 
 class OrcaMarkerTest(unittest.TestCase):
-    """HOM-659: an Orca review comment counts like the old marker; a second review (-b) does not."""
+    """HOM-659: the Orca review comment counts; a second review (-b) and, HOM-1636, the old engine's
+    marker do not."""
 
     def test_orca_marker(self):
         sha = "c" * 40
@@ -162,6 +163,8 @@ class OrcaMarkerTest(unittest.TestCase):
         self.assertEqual(pe.recenzja([marker(sha, "fail"), orca], sha), "pass")
         second = "<!-- orca-pr-review-b run=0123456789ab sha=%s verdict=fail -->" % sha
         self.assertEqual(pe.recenzja([orca, second], sha), "pass")
+        legacy = "<!-- %s-pr-review run=0123456789ab sha=%s verdict=pass -->" % ("ce" + "zar", sha)
+        self.assertIsNone(pe.recenzja([legacy], sha))
 
 class StackPaths(unittest.TestCase):  # HOM-1155: stack paths come from scripts/smoke/stosy.py
     def test_a1_parity_for_every_deploy_file_of_this_repo(self):
