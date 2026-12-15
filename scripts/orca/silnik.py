@@ -103,6 +103,7 @@ ISOLATE_FLAGS = '--setting-sources "" --strict-mcp-config --tools Bash,Read,Grep
 # HOM-750: an isolated Claude reviewer writes the 5-minute cache (1.25x input) instead of the
 # subscription default of 1 hour (2x): it is one short session whose requests follow each other
 # within seconds. The variable is read by Claude Code >= 2.1.242.
+# HOM-1648: a Claude node with `cache5m: true` (the agent-eval-rfc exercises) asks for it too.
 ISOLATE_ENV = "CLAUDE_CODE_PROMPT_CACHE_TTL=5m "
 # HOM-728 (review 2226b67c B3): an isolated Codex reviewer reads no AGENTS.md of the head it
 # grades; managed /etc/codex policy (Jev hook, sandbox) still applies.
@@ -137,6 +138,8 @@ def validate(wf, path="<workflow>"):
                 raise WorkflowError("%s: agent node %s needs a prompt" % (path, nid))
             if "isolate" in n and not isinstance(n["isolate"], bool):
                 raise WorkflowError("%s: node %s `isolate` is true|false" % (path, nid))
+            if "cache5m" in n and not isinstance(n["cache5m"], bool):
+                raise WorkflowError("%s: node %s `cache5m` is true|false" % (path, nid))
         if typ == "check" and not n.get("command"):
             raise WorkflowError("%s: check node %s needs a command" % (path, nid))
         if typ == "loop" and not isinstance(n.get("max"), int):
@@ -470,7 +473,7 @@ class Engine:
         # `result` event with the answer, cost and tokens.
         return ("%sclaude -p --model %s --output-format stream-json --verbose %s"
                 "--dangerously-skip-permissions < %s > %s"
-                % (ISOLATE_ENV if node.get("isolate") else "", shlex.quote(model),
+                % (ISOLATE_ENV if node.get("isolate") or node.get("cache5m") else "", shlex.quote(model),
                    ISOLATE_FLAGS if node.get("isolate") else "",
                    shlex.quote(prompt_file), shlex.quote(result_file)))
 

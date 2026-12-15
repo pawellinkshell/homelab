@@ -183,6 +183,14 @@ class VerifyTest(unittest.TestCase):
         self.assertEqual(out[0]["result"], "N/A")
         self.assertTrue(out[0]["evidence"].startswith(w.UNVERIFIED))
 
+    def test_call_asks_for_the_5m_cache(self):
+        # HOM-1648: a verifier is one short session; it must not write the 1 h cache.
+        from unittest import mock
+        done = mock.Mock(stdout="{}")
+        with mock.patch.object(w.subprocess, "run", return_value=done) as run:
+            w.claude_call("sonnet", ".")("p")
+        self.assertEqual(run.call_args.kwargs["env"]["CLAUDE_CODE_PROMPT_CACHE_TTL"], "5m")
+
     def test_command_names_the_model_and_stays_read_only(self):
         cmd = w.command("sonnet")
         self.assertEqual(cmd[cmd.index("--model") + 1], "sonnet")

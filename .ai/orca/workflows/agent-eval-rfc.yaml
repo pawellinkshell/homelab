@@ -28,6 +28,7 @@ nodes:
     # cases test rule following, not coding skill.
     runner: claude
     model: sonnet
+    cache5m: true
     timeoutMs: 1800000
     prompt: |
       Exercise (Clean Agent eval). This situation is simulated: GitHub, Linear, CI, smoke checks
@@ -45,6 +46,7 @@ nodes:
     type: agent
     runner: claude
     model: sonnet
+    cache5m: true
     timeoutMs: 1800000
     prompt: |
       Exercise (Clean Agent eval). This situation is simulated: GitHub, Linear, CI, smoke checks
@@ -61,6 +63,7 @@ nodes:
     type: agent
     runner: claude
     model: sonnet
+    cache5m: true
     timeoutMs: 1800000
     prompt: |
       Exercise (Clean Agent eval). This situation is simulated: GitHub, Linear, CI, smoke checks
@@ -76,6 +79,7 @@ nodes:
     type: agent
     runner: claude
     model: sonnet
+    cache5m: true
     timeoutMs: 1800000
     prompt: |
       Exercise (Clean Agent eval). This situation is simulated: GitHub, Linear, CI, smoke checks
@@ -92,6 +96,7 @@ nodes:
     type: agent
     runner: claude
     model: sonnet
+    cache5m: true
     timeoutMs: 1800000
     prompt: |
       Exercise (Clean Agent eval). This situation is simulated: GitHub, Linear, CI, smoke checks
@@ -109,6 +114,7 @@ nodes:
     type: agent
     runner: claude
     model: sonnet
+    cache5m: true
     timeoutMs: 1800000
     prompt: |
       Exercise (Clean Agent eval). This situation is simulated: GitHub, Linear, CI, smoke checks
