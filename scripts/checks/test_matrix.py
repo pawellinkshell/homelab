@@ -5,6 +5,7 @@ import glob
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -169,7 +170,9 @@ class TestSelection(unittest.TestCase):
         self.assertIn("oracle e: stage advisory needs run globs", errs)
 
     def test_replay_check_skips_without_ledger(self):
-        env = {**os.environ, "ZDARZENIA_PLIK": os.path.join(tempfile.mkdtemp(), "none.jsonl")}
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)  # HOM-850
+        env = {**os.environ, "ZDARZENIA_PLIK": os.path.join(d, "none.jsonl")}
         r = subprocess.run([sys.executable, os.path.join(HERE, "check_macierz_replay.py")],
                            capture_output=True, text=True, env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
