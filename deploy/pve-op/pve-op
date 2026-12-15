@@ -27,12 +27,13 @@ only logs changes):
   deploy-rollback <component>           put back the files of the last `deploy` (max 24 h old,
                                         files unchanged since; new files removed, new units
                                         disabled), daemon-reload, restart the same units (HOM-581)
-  app-diff <stack>                      (read) what `app-deploy` would change in /opt/<stack>
+  app-diff <stack> [<commit>]           (read) what `app-deploy` would change in /opt/<stack>
   drift [json]                          (read) every `deploy` component and `app-deploy` stack against
                                         origin/main in one call: which ones differ and the date of
                                         the oldest change not deployed yet (HOM-313); also the
                                         owner-installed claude-gate files on pve (HOM-420)
-  app-deploy <stack>                    Docker Compose stack files from origin/main to /opt/<stack>
+  app-deploy <stack> [<commit>]         Docker Compose stack files from origin/main (or <commit>,
+                                        7-40 hex, only from main's history, HOM-1624) to /opt/<stack>
                                         in the stack's CT (manifest "ct": 101, 109 or 110, owner 1000),
                                         then compose build of the services the changed files
                                         name in "build", up -d and a state check
@@ -114,6 +115,7 @@ UNIT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.@:-]{0,79}\.(service|timer)")
 SNAP_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,31}")
 SINCE = re.compile(r"([1-9][0-9]{0,2})([mhd])")
 LINES = re.compile(r"[1-9][0-9]{0,2}")
+PIN = re.compile(r"[0-9a-f]{7,40}")      # app-deploy/app-diff commit (HOM-1624), never a ref name
 
 DRIFT_HISTORY = 30                       # commits per file walked by `drift`
 LIMIT = None                             # daily limit from policy, for the summary
@@ -468,9 +470,11 @@ def plan(toks, pol, now):
             raise Deny(f"diag {what} is not available for {tname} ({kind})")
         p["diag"] = what
     elif op in APP_OPS:
-        nargs(1)
+        if len(args) not in (1, 2) or (len(args) == 2 and not PIN.fullmatch(args[1])):
+            raise Usage(f"{op} <stack> [<commit>], commit = 7-40 lowercase hex")
         app_stack(pol, args[0])
         p["stack"] = args[0]
+        p["pin"] = args[1] if len(args) == 2 else None   # HOM-1624
         p["git"] = True
     elif op == "app-rollback":
         nargs(1)
@@ -831,6 +835,19 @@ def fetch_main():
         return git("rev-parse", "--verify", "refs/remotes/origin/main^{commit}").strip()
     finally:
         release_lock(lock)
+
+
+def pinned(main, pin):
+    """The full SHA of `pin` when it is a commit in the history of origin/main `main` (HOM-1624);
+    no pin = `main`. Anything else is a Deny, before anything is read or written in a CT."""
+    if not pin:
+        return main
+    try:
+        full = git("rev-parse", "--verify", "--quiet", pin + "^{commit}").strip()
+        git("merge-base", "--is-ancestor", full, main)
+    except DeployError:
+        raise Deny(f"{pin} is not a commit in the history of origin/main") from None
+    return full
 
 
 def blob(commit, path):
@@ -1367,11 +1384,11 @@ def app_deploy(p, pol, now, entry, mode):
     """app-diff (read) or app-deploy (shadow: plan only). Returns the exit code."""
     stack, apply = p["stack"], p["op"] == "app-deploy"
     root = APP_ROOT + stack
-    commit = fetch_main()
+    commit = pinned(fetch_main(), p.get("pin"))
     entry["commit"] = commit
     ct, files = validate_app_manifest(load_manifest(commit, stack), stack, pol)
     entry["target"] = ct
-    print(f"{stack}: origin/main {commit[:12]} -> CT {ct}:{root}")
+    print(f"{stack}: origin/main {commit[:12]}{' (pinned)' if p.get('pin') else ''} -> CT {ct}:{root}")
     r = run(in_guest(ct, ["realpath", "-e", "--", root]), 60, capture=True)
     if r.returncode != 0 or r.stdout.strip() != root:
         raise Deny(f"{root} in CT {ct} does not exist or is a symlink (mkdir-app {ct} {stack})")
@@ -1993,6 +2010,7 @@ def can_i(toks, pol, now, entry):
                 validate_manifest(load_manifest(commit, p["component"]), p["component"],
                                   pol, now if p["op"] == "deploy" else None)
             else:
+                commit = pinned(commit, p.get("pin"))
                 validate_app_manifest(load_manifest(commit, p["stack"]), p["stack"], pol)
     except Usage as e:
         return finish(entry, 2, f"usage: {e}", summary=False)
