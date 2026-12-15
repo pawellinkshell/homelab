@@ -120,7 +120,7 @@ Wartości tajne dodatkowe (drugi klucz, sekret klienta OAuth) — pole typu **Uk
 | WUD (panel aktualizacji) | CT 101 `/opt/metryki/wud.env` (`WUD_AUTH_ADMIN_PASSWORD`) | wdrożenie · nowa wartość w pliku, restart WUD | tak | `WUD — admin` |
 | Beszel (monitoring kontenerów, HOM-249) | [http://192.168.51.26:8160](http://192.168.51.26:8160), konto `admin@homelab.home`; hasło startowe w CT 109 `/opt/homepage/beszel.env` (`USER_PASSWORD`) | wdrożenie (hasło startowe, wygenerowane w CT 101, od HOM-367 plik w CT 109) · Beszel → ustawienia konta | tak | `Beszel — admin` |
 | Glances | `/opt/homepage/.env` (`HOMEPAGE_VAR_GLANCES_PASSWORD`) | wdrożenie · nowa wartość w pliku, restart Glances i Homepage | nie | — |
-| Orca (basic auth) | [http://orca.home](http://orca.home); skrót w CT 104 `/etc/caddy/orca-auth.env` | Ty · `caddy hash-password`, wpis w pliku, restart Caddy | tak | `Cezar — panel` |
+| Orca (basic auth) | [http://orca.home](http://orca.home); skrót w CT 104 `/etc/caddy/orca-auth.env` | Ty · `caddy hash-password`, wpis w pliku, restart Caddy | tak | `Orca — panel` |
 | claude-gate (przełącznik agenta) | Homepage → Agenci → Claude; skrót w `pve:/etc/claude-gate/passwd` | Ty · procedura w `docs/claude-gate.md` | tak | `claude-gate — hasło właściciela` |
 | Odtwarzacz wizjera (go2rtc) | `/opt/ezviz-proxy/.env` (`GO2RTC_WEB_PASSWORD`, użytkownik `wizjer`) | wdrożenie · nowa wartość w pliku, `app-deploy ezviz-proxy` | tak | `Wizjer — odtwarzacz` |
 | Konto EZVIZ (chmura) | aplikacja EZVIZ; proxy używa kluczy z `/opt/ezviz-proxy/.env` | Ty · aplikacja EZVIZ | tak | `EZVIZ — konto` |

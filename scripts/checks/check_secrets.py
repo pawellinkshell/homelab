@@ -27,7 +27,7 @@ SECRET_RE = re.compile(
     r"|(?:~|/home/claude)/\.config/homelab/[A-Za-z0-9_.-]+"
     r"|/etc/claude-gate/(?:passwd|jev-key)"
     r"|/etc/pve-op/deploy_key(?!\.pub)"
-    r"|/etc/caddy/(?:cezar|orca)-auth\.env"
+    r"|/etc/caddy/orca-auth\.env"
     r"|/etc/proxmox-backup/[a-z0-9-]+\.env)"
 )
 

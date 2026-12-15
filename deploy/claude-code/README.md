@@ -172,7 +172,7 @@ Zmień zawartość pliku na `main` albo ustaw `{}` (CT 104 zainstaluje go sama; 
 
 Rola `windows` (laptop z natywnym Windows, [HOM-1035](https://linear.app/pawel-linkshell-homelab/issue/HOM-1035)) sprawdza tylko narzędzia `claude`, `git` i `python3` (wymagany przez hooki repo) oraz plik wspólny w `C:\Program Files\ClaudeCode\managed-settings.d\` (obcy `*.json` tam to też różnica); pliku bazowego, SSH, wtyczek ani Codexa nie sprawdza.
 
-CT 104 nie wymaga `okf`, `pyright` ani wtyczek ([HOM-723](https://linear.app/pawel-linkshell-homelab/issue/HOM-723)): nie ma ich tam co aktualizować, a Cezar działa bez nich.
+CT 104 nie wymaga `okf`, `pyright` ani wtyczek ([HOM-723](https://linear.app/pawel-linkshell-homelab/issue/HOM-723)): nie ma ich tam co aktualizować, a Orca działa bez nich.
 
 Kod wyjścia: 0 zgodne, 1 różnice (po jednej linii `DIFF`), 2 błąd użycia. Gdy `origin/main` jest nieaktualny, najpierw `git fetch`. Brakującą wtyczkę instaluje w katalogu repo `claude plugin install <nazwa>@claude-plugins-official --scope project` (instalacja przepisuje formatowanie `.claude/settings.json` bez zmiany treści; cofnij je: `git restore .claude/settings.json`, o ile nie masz tam własnych zmian).
 
@@ -180,7 +180,7 @@ Przy starcie sesji w repo hook `SessionStart` uruchamia `stanowisko-check --quie
 
 ## Laptop: polecenia wykonywane w CT 103 (HOM-757)
 
-Laptop (WSL) nie ma stanu, z którego korzystają niektóre skrypty: `cezar-api`, rejestru Orca, tokenów i wyłączników. Te skrypty wykonują się dlatego w CT 103, a na laptopie widać ten sam wynik i ten sam kod wyjścia ([HOM-757](https://linear.app/pawel-linkshell-homelab/issue/HOM-757)). Uruchamiasz je tak jak w CT 103.
+Laptop (WSL) nie ma stanu, z którego korzystają niektóre skrypty: rejestru Orca, tokenów i wyłączników. Te skrypty wykonują się dlatego w CT 103, a na laptopie widać ten sam wynik i ten sam kod wyjścia ([HOM-757](https://linear.app/pawel-linkshell-homelab/issue/HOM-757)). Uruchamiasz je tak jak w CT 103.
 
 | Polecenie na laptopie | Uwagi |
 |---|---|

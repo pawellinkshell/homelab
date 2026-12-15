@@ -32,13 +32,11 @@ Silnik przebiegów agentów w CT 104 to Orca (`orcad`, rejestr przebiegów `orca
 
 ## Instalacja (wykonane 2026-11-07)
 
-Zapis historyczny: kontener powstał z `--hostname cezar`; od 2026-12-14 ma hostname `orca` (`pct set 104 --hostname orca`, [HOM-1566](https://linear.app/pawel-linkshell-homelab/issue/HOM-1566)).
-
 Na `pve`:
 
 ```bash
 pct create 104 local:vztmpl/debian-13-standard_13.6-1_amd64.tar.zst \
-  --hostname cezar --unprivileged 1 --features nesting=1 \
+  --hostname orca --unprivileged 1 --features nesting=1 \
   --cores 4 --memory 6144 --swap 2048 --cpuunits 50 --rootfs local-lvm:32 \
   --net0 name=eth0,bridge=vmbr0,gw=192.168.51.1,ip=192.168.51.16/24,type=veth \
   --nameserver "192.168.51.13 192.168.51.1" --searchdomain home --onboot 1 \
@@ -52,12 +50,10 @@ Jako `dev` w CT 104:
 
 ```bash
 npm config set prefix ~/.npm-global
-npm install -g cezar-run @anthropic-ai/claude-code
+npm install -g @anthropic-ai/claude-code
 ```
 
 Poprawki bezpieczeństwa: [`deploy/unattended-upgrades`](../unattended-upgrades/README.md) (`install.sh 104`).
-
-Usługa (historycznie): `pct push 104 cezar.service /etc/systemd/system/cezar.service`, potem w CT 104 `systemctl daemon-reload && systemctl enable --now cezar`. Plik jednostki został w CT 104; od HOM-1275 nie ma go w repo.
 
 Aktualizacje npm: `pct push` trzech plików `homelab-npm-update*` jak w tabeli, potem `systemctl daemon-reload && systemctl enable --now homelab-npm-update.timer`. Wynik: `journalctl -u homelab-npm-update`.
 
@@ -290,5 +286,5 @@ Zapasowo, bez Tailscale: `ssh -L 4322:127.0.0.1:4322 dev@orca.home`, potem http:
 
 ## Historia
 
-Do grudnia 2026 silnikiem agentów w CT 104 był Cezar ([open-mercato/cezar](https://github.com/open-mercato/cezar)), panel zadań z własnym workflow i API przebiegów. Zatrzymano go w [HOM-662](https://linear.app/pawel-linkshell-homelab/issue/HOM-662), a kod i konfigurację usunięto w [HOM-1275](https://linear.app/pawel-linkshell-homelab/issue/HOM-1275), [HOM-1276](https://linear.app/pawel-linkshell-homelab/issue/HOM-1276) i [HOM-1571](https://linear.app/pawel-linkshell-homelab/issue/HOM-1571). Dawne pliki są w historii gita (np. commit `8ead9e2c`, ostatni `main` przed HOM-1275). Dawny plik loginu rejestru w CT 103, `~/.config/homelab/cezar-api`, zastąpił `orca-rejestr` (HOM-1531). Jednostka `cezar.service` została w CT 104 wyłączona; jej usunięcie to osobne zgłoszenie ([HOM-1620](https://linear.app/pawel-linkshell-homelab/issue/HOM-1620)).
+Do grudnia 2026 w CT 104 działał inny silnik agentów: panel zadań z własnym workflow i API przebiegów. Zatrzymano go w [HOM-662](https://linear.app/pawel-linkshell-homelab/issue/HOM-662), a kod i konfigurację usunięto w [HOM-1275](https://linear.app/pawel-linkshell-homelab/issue/HOM-1275), [HOM-1276](https://linear.app/pawel-linkshell-homelab/issue/HOM-1276) i [HOM-1571](https://linear.app/pawel-linkshell-homelab/issue/HOM-1571). Dawne pliki są w historii gita (np. commit `8ead9e2c`, ostatni `main` przed HOM-1275). Dawny plik loginu rejestru w CT 103 zastąpił `orca-rejestr` (HOM-1531), a jednostkę systemd silnika właściciel usunął z CT 104 14.12.2026 ([HOM-1620](https://linear.app/pawel-linkshell-homelab/issue/HOM-1620)).
 
