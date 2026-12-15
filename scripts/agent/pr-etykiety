@@ -84,8 +84,8 @@ DESCRIPTIONS = {
 }
 RODZAJ = [("Bug", "bug"), ("Feature", "feature"), ("Improvement", "improvement"),
           ("dokumentacja", "docs")]
-# HOM-659: the old and the Orca marker both count (not the -b second review).
-MARKER = re.compile(r"<!-- (?:cezar|orca)-pr-review run=\S+ sha=([0-9a-f]+) verdict=(\w+) -->")
+# HOM-659: the Orca review marker (not the -b second review).
+MARKER = re.compile(r"<!-- orca-pr-review run=\S+ sha=([0-9a-f]+) verdict=(\w+) -->")
 
 
 # ---------- pure functions (tested) ----------

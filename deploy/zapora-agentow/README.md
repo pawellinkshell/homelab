@@ -78,7 +78,6 @@ put deploy/zapora-agentow/104.fw /etc/pve/firewall/104.fw
 put deploy/zapora-agentow/host.fw /etc/pve/nodes/pve/host.fw
 put deploy/zapora-agentow/cluster.fw /etc/pve/firewall/cluster.fw
 sleep 15; pve-firewall status
-pve-firewall compile 2>&1 | grep -c 'veth10[34]i0'
 
 # 3. Filtrowanie kart CT 103 i CT 104 (sieć kontenera mruga na kilka sekund;
 #    przy CT 104 Orca na laptopie traci połączenie i sama je odnawia).
@@ -87,13 +86,16 @@ for ct in 103 104; do
   pct set $ct --net0 "$(pct config $ct | sed -n 's/^net0: //p' | sed 's/,firewall=[01]//'),firewall=1"
   pct config $ct | grep '^net0:.*firewall=1' || echo "CT $ct: brak firewall=1"
 done
+# compile dopiero teraz: przed firewall=1 kart veth10[34]i0 nie ma w regułach
+pve-firewall compile 2>&1 | grep -c 'veth10[34]i0'
 
-# 4. Sprawdzenie (plan testów niżej)
+# 4. Sprawdzenie (plan testów niżej); pve-firewall wczytuje reguły ok. 10 s
+sleep 15
 g scripts/smoke/zapora.py | pct exec 103 -- python3 -
 g scripts/smoke/zapora.py | pct exec 104 -- python3 -
 ```
 
-Oczekiwane: `pve-firewall status` → `Status: enabled/running`; `compile` → liczba większa od zera; obie tabele `zapora.py` bez ❌.
+Oczekiwane: po kroku 2 `pve-firewall status` → `Status: enabled/running`; po kroku 3 (już po `firewall=1`) `compile` → liczba większa od zera; w kroku 4, po odczekaniu 15 s, obie tabele `zapora.py` bez ❌. `compile` przed `pct set` daje 0, a `zapora.py` uruchomiony od razu pokazuje ❌ (05.12.2026): to kolejność, nie błąd reguł.
 
 ## Plan testów
 

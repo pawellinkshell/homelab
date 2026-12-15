@@ -284,7 +284,7 @@ poprawki), scalenia i wdrożenia, oś zdarzeń i dziennik decyzji. PR-y Renovate
 | Tryb | `/etc/default/merge-guard` | przy każdym żądaniu |
 | Decyzje, oś zdarzeń | `decisions.jsonl` | linia przy każdej zmianie |
 | Scalenia i wdrożenia | `executor.json` | co przebieg |
-| Plan i zużycie Claude | plik logowania konta i `fetch_usage` z [`claude-usage`](../claude-usage/README.md) | najwyżej raz na 60 s (`MERGE_GUARD_UI_USAGE_TTL`) |
+| Plan i zużycie Claude | plan: plik logowania konta; zużycie konta domyślnego: `usage.json` timera [`claude-usage`](../claude-usage/README.md) (`MERGE_GUARD_USAGE`, HOM-1000); innego `CLAUDE_CONFIG_DIR`: `fetch_usage` z `claude-usage` | plan przy każdym żądaniu; `usage.json` co zapis timera, najwyżej 15 min według `ts`; endpoint najwyżej raz na 60 s (`MERGE_GUARD_UI_USAGE_TTL`) |
 
 Przy PR-ze z wyczerpanym limitem rund panel pokazuje lampki wyboru nowego limitu i przycisk
 „Dodaj N rund” (HOM-1011) do strony usługi roota [`merge-guard-rundy`](../merge-guard-rundy/README.md) na porcie 8091. Kod TOTP

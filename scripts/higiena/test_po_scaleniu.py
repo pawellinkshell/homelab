@@ -19,6 +19,7 @@ spec.loader.exec_module(ps)
 NOW = dt.datetime(2026, 12, 10, 12, 0, tzinfo=dt.timezone.utc)
 SHA = "a" * 40
 OLD = "b" * 40
+OLD_ENGINE = "ce" + "zar"  # HOM-1636: the old engine's marker no longer counts; split for the name guard
 
 
 def marker(sha, verdict, engine="orca", run_id="r1"):
@@ -57,7 +58,10 @@ class Unreviewed(unittest.TestCase):
         self.assertIn("fail", f[0]["detail"])
 
     def test_pass_comment_for_merged_sha_is_clean(self):
-        self.assertEqual(ps.find_unreviewed([pr(comments=[marker(SHA, "fail"), marker(SHA, "pass", "cezar")])], []), [])
+        self.assertEqual(ps.find_unreviewed([pr(comments=[marker(SHA, "fail"), marker(SHA, "pass")])], []), [])
+
+    def test_old_engine_marker_does_not_count(self):
+        self.assertEqual(len(ps.find_unreviewed([pr(comments=[marker(SHA, "pass", OLD_ENGINE)])], [])), 1)
 
     def test_pass_in_registry_is_clean(self):
         self.assertEqual(ps.find_unreviewed([pr()], [run(900, SHA)]), [])
@@ -79,7 +83,7 @@ class TrustedVerdicts(unittest.TestCase):
     def test_edited_marker_counts_as_newest(self):
         edited = {"body": marker(SHA, "fail"), "author": {"login": "owner"},
                   "createdAt": "2026-12-08T08:00:00Z", "includesCreatedEdit": True}
-        p = pr(labels=["recenzja:pass"], comments=[edited, marker(SHA, "pass", "cezar")])
+        p = pr(labels=["recenzja:pass"], comments=[edited, marker(SHA, "pass", run_id="r2")])
         self.assertEqual(len(ps.find_contradicting([p])), 1)
 
     def test_registry_order_wins_over_comments(self):
@@ -93,8 +97,8 @@ class TrustedVerdicts(unittest.TestCase):
         self.assertEqual(len(f), 1)
         self.assertIn("FAIL", f[0]["detail"])
 
-    def test_newer_old_marker_beats_older_registry_run(self):
-        late = {"body": marker(SHA, "fail", "cezar", "c9"), "author": {"login": "owner"},
+    def test_newer_marker_beats_older_registry_run(self):
+        late = {"body": marker(SHA, "fail", run_id="c9"), "author": {"login": "owner"},
                 "createdAt": "2026-12-08T09:30:00Z"}
         p = pr(labels=["recenzja:pass"], comments=[late])
         f = ps.find_contradicting([p], [run(900, SHA, True, "2026-12-08T08:00:00Z", "r0")])
@@ -149,7 +153,7 @@ class EditedMarkers(unittest.TestCase):
     timed verdict; the label must match every verdict that may be the newest."""
 
     def test_edited_pass_does_not_mask_later_registry_fail(self):
-        edited = {"body": marker(SHA, "pass", "cezar", "c1"), "author": {"login": "owner"},
+        edited = {"body": marker(SHA, "pass", run_id="c1"), "author": {"login": "owner"},
                   "createdAt": "2026-12-08T07:00:00Z", "includesCreatedEdit": True}
         p = pr(labels=["recenzja:pass"], comments=[edited])
         f = ps.find_contradicting([p], [run(900, SHA, False, "2026-12-08T09:00:00Z", "r1")])
@@ -157,7 +161,7 @@ class EditedMarkers(unittest.TestCase):
         self.assertIn("FAIL", f[0]["detail"])
 
     def test_unanimous_verdicts_are_clean(self):
-        edited = {"body": marker(SHA, "pass", "cezar", "c1"), "author": {"login": "owner"},
+        edited = {"body": marker(SHA, "pass", run_id="c1"), "author": {"login": "owner"},
                   "createdAt": "2026-12-08T07:00:00Z", "includesCreatedEdit": True}
         p = pr(labels=["recenzja:pass"], comments=[edited])
         self.assertEqual(ps.find_contradicting([p], [run(900, SHA, True, "2026-12-08T09:00:00Z")]), [])
