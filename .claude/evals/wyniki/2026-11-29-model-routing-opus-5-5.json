@@ -89,7 +89,7 @@
   },
   {
    "text": "model-routing",
-   "case": "krok-cezara-model",
+   "case": "krok-orca-model",
    "variant": "cur",
    "run": "run-1",
    "model": "claude-opus-5-5",
@@ -109,7 +109,7 @@
   },
   {
    "text": "model-routing",
-   "case": "krok-cezara-model",
+   "case": "krok-orca-model",
    "variant": "cur",
    "run": "run-2",
    "model": "claude-opus-5-5",
@@ -129,7 +129,7 @@
   },
   {
    "text": "model-routing",
-   "case": "krok-cezara-model",
+   "case": "krok-orca-model",
    "variant": "slim",
    "run": "run-1",
    "model": "claude-opus-5-5",
@@ -149,7 +149,7 @@
   },
   {
    "text": "model-routing",
-   "case": "krok-cezara-model",
+   "case": "krok-orca-model",
    "variant": "slim",
    "run": "run-2",
    "model": "claude-opus-5-5",
@@ -178,7 +178,7 @@
      "prob": 2,
      "lepsze_kryteria": []
     },
-    "krok-cezara-model": {
+    "krok-orca-model": {
      "cur": 4,
      "slim": 4,
      "prob": 2,
