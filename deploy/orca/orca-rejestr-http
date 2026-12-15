@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """orca-rejestr-http: the Orca run registry of CT 104 over HTTP for CT 103 (HOM-659).
 
-Successor of Cezar's /api/v1/runs for the scripts in CT 103 (pr-review, higiena, the event
+Serves /api/v1/runs to the scripts in CT 103 (pr-review, higiena, the event
 ledger, costs, Langfuse), which reach CT 104 only on port 80. Caddy (Caddyfile) puts the same
 login in front and strips `/orca`, so `http://orca.home/orca/api/v1/runs` lands here as
 `/api/v1/runs`. Listens on 127.0.0.1 only. Client: scripts/orca/rejestr.py.

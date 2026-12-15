@@ -351,7 +351,7 @@
 }
 
 # Home Assistant configuration changes (HOM-354): the one write door of the gate. Only CT 103
-# (Claude sessions; not Cezar in CT 104, not the agent browser: :8299 reaches 8200–8204, 8207–8218) with
+# (Claude sessions; not the Orca runs in CT 104, not the agent browser: :8299 reaches 8200–8204, 8207–8218) with
 # the CT 103 token. Caddy checks source and token; the `ha-admin` container (ha_admin.py) checks
 # each websocket command against its allow-list (area/entity aliases, entity area, Assist
 # exposure, registry reads; else 403) and runs it with HA_ADMIN_TOKEN, which never leaves CT 108.

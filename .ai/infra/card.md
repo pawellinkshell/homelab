@@ -4,7 +4,7 @@ description: Root card of tier 0 `.ai/infra/` - topology, network, power and the
 domain: platform
 code_refs: []
 docs: [docs/architecture.md, docs/lenovo-pve.md, docs/service-addresses.md, docs/asus-pve-pbs.md]
-generated: {by: claude-code/homelab, at: 2026-12-14T20:56:25Z}
+generated: {by: claude-code/homelab, at: 2026-12-15T09:00:00Z}
 stale_after: "2027-03-04"
 ---
 # infra: hosts, network and compute units (tier 0)
@@ -24,7 +24,7 @@ Root card (id `infra`, epic HOM-867). Tier 0 holds no apps: a module names its h
 | [docker](okf:infra/compute/docker) | LXC 101 | `192.168.51.12` |
 | [adguard](okf:infra/compute/adguard) | LXC 102 | `192.168.51.13` |
 | [claude](okf:infra/compute/claude) | LXC 103 | `192.168.51.15` |
-| [cezar](okf:infra/compute/cezar) | LXC 104 | `192.168.51.16` |
+| [orca](okf:infra/compute/orca) | LXC 104 | `192.168.51.16` |
 | [gh-runner](okf:infra/compute/gh-runner) | LXC 105 | `192.168.51.17` |
 | [nas](okf:infra/compute/nas) | LXC 106 (facts on node [nas](okf:infra/nodes/nas)) | `192.168.51.23` |
 | [lab](okf:infra/compute/lab) | LXC 107 | `192.168.51.24` |

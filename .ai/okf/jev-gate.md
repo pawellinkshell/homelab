@@ -1,15 +1,15 @@
 ---
 type: Module
-description: Jev: command gate hook in Cezar and Orca runs (Claude and Codex) (hard rules, .claude/ reads, git disk reads) and Jev measurements (NO-GO decisions).
+description: Jev: command gate hook in Orca runs (Claude and Codex) (hard rules, .claude/ reads, git disk reads) and Jev measurements (NO-GO decisions).
 domain: agent-factory
 code_refs: [scripts/jev/**, deploy/orca/codex-requirements.toml, deploy/orca/codex-managed-config.toml]
 docs: [docs/jev.md]
-generated: {by: claude-code/homelab, at: 2026-12-14T20:55:47Z}
+generated: {by: claude-code/homelab, at: 2026-12-15T09:00:00Z}
 stale_after: "2027-02-22"
 ---
 # Jev command gate and measurements
 
-Part of [cezar](cezar.md) (runs in CT 104). Gate tests: [agent-eval](agent-eval.md).
+Part of [orca-ct104](orca-ct104.md) (runs in CT 104). Gate tests: [agent-eval](agent-eval.md).
 
 ## Facts
 - Jev command gate (`scripts/jev/`): `PreToolUse` hook in `/etc/claude-code/managed-settings.json`. The Jev triage step (`triage.py`, shadow mode, HOM-73) was removed in HOM-1597 after the HOM-93 review; `homelab-repo-sync` deletes the old root copy `/usr/local/lib/jev-gate/triage.py`, and `measure.py` keeps the HOM-72 triage questions for `report`. Hard rules also stop the vault (HOM-134): `bw`/`rbw`, `sejf-agent`, `Bitwarden CLI` data, `BW_SESSION`/`BW_CLIENT*`, `127.0.0.1:8222`, `vw-data`, and (HOM-228) `sekret` with a `-`/`/dev`/`/proc` target or loaded as inline code. Lane 2 (`pve_gate.py`, HOM-476): vault in CT 109, rules cover any guest: `/opt/vaultwarden` only via its compose file, no `docker exec|cp` on the vault containers (card host-access). Action matrix hook (HOM-395): `homelab-repo-sync` installs `.claude/hooks/macierz-akcji.py` to `/usr/local/lib/jev-gate/` before the managed settings that name it; acts only when a run has a role (`HOMELAB_ROLA` or run worktree `.claude/rola`). Card [agent-workflow](agent-workflow.md). Action-matrix hook (HOM-395): managed settings run `python3 -I /usr/local/lib/jev-gate/macierz-akcji.py` before every Bash call; `homelab-repo-sync` installs that file from main. If the file is missing, every Bash call in every run fails with Errno 2 (pr-review `3bd883b9` 2026-11-23 failed this way); fix: `ssh pve-op deploy orca`, then `ssh pve-op run-unit 104 homelab-repo-sync.service`.

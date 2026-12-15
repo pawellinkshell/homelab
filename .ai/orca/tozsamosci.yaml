@@ -1,4 +1,4 @@
-# Identity profiles of Cezar and Orca runs (HOM-595, audit row T10 in docs/tozsamosc-agentow.md).
+# Identity profiles of Orca runs (HOM-595, audit row T10 in docs/tozsamosc-agentow.md).
 # Names only, never token values. Read by scripts/agent/zdarzenia-hostow: every
 # execution.cezar_run.* ledger event carries `konto` (OS account the run really used),
 # `profil` (profile below) and `tokeny_rozdzielone` (false until the profile's tokens exist
@@ -6,7 +6,7 @@
 #
 # Today every run is the OS account `dev` in CT 104 and reads every token in `tokeny_ct104`.
 # `tokeny` per profile is the target set (proposal, docs/tozsamosc-agentow.md
-# „Propozycja: tokeny zadań Cezara”), not the current state.
+# „Propozycja: tokeny zadań Orca”), not the current state.
 konto: dev
 tokeny_ct104:            # what account `dev` can read now (audit HOM-576)
   - gh-ct104-cezar       # ~dev/.config/gh/hosts.yml, fine-grained PAT, contents/PR write

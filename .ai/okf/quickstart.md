@@ -5,7 +5,7 @@ description: Task → card map; open this first, then read only the cards your t
 domain: cross-cutting
 code_refs: []
 docs: [CLAUDE.md, .ai/okf-format.md]
-generated: {by: claude-code/homelab, at: 2026-12-11T12:00:22Z}
+generated: {by: claude-code/homelab, at: 2026-12-15T09:00:00Z}
 stale_after: "2027-02-18"
 ---
 # Quickstart: which card for which task
@@ -22,7 +22,7 @@ Every task: [agent-workflow](agent-workflow.md) (PR, CI, review loop, merge, han
 | Remote access `*.ts.net` | [tailscale](tailscale.md) |
 | Token, password, secret file | [secrets](secrets.md), [vaultwarden](../platform/services/vaultwarden/agent/card.md) |
 | Agent reads a service API or page | [agent-gate](../platform/services/bramka/agent/card.md), [agent-browser](agent-browser.md) |
-| Cezar workflow, pr-review run | [cezar](cezar.md), [cezar-workflows](cezar-workflows.md) |
+| Orca workflow, pr-review run | [orca](orca.md), [orca-ct104](orca-ct104.md) |
 | Jev command gate, agent-eval | [jev-gate](jev-gate.md), [agent-eval](agent-eval.md) |
 | New PR dispatcher `merge-guard` (shadow mode) | [merge-guard](merge-guard.md) |
 | Owner ask, owner inbox, PR notices, PR timer, factory metrics, hygiene scan, failure triage | [owner-loop](owner-loop.md), [owner-inbox](owner-inbox.md), [pr-watch](pr-watch.md), [pr-timer](pr-timer.md), [factory-metrics](factory-metrics.md), [hygiene-review](hygiene-review.md), [triage](triage.md) |

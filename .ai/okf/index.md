@@ -16,39 +16,37 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [agent-memory](agent-memory.md) - Where agent knowledge lives: owner decisions and policies as cards, the okf CLI and MCP server, distill-session.
 * [agent-workflow](agent-workflow.md) - The path every change takes (issue → PR → CI → review → merge → handoff) and its limits; details in linked cards.
 * [ai-capacity](ai-capacity.md) - How many agent sessions run at once: nadzorca supervisor, pace from limits and resources, budget per issue, parallel handoff.
-* [cezar](cezar.md) - Runs Claude Code agents on Linear tasks and PR reviews in an isolated container.
-* [cezar-workflows](cezar-workflows.md) - Cezar workflow files: v1 steps and version 2 graphs, the homelab-pr path, engine facts and capabilities of Cezar 0.20.0.
 * [event-hosts](event-hosts.md) - Host events in the ledger: deploys from pve-op, nightly backup steps and night judgement, Orca runs, restore tests.
 * [event-ledger](event-ledger.md) - The JSONL event ledger (zdarzenie): writers, readers, ids and keys, restart point, weekly metrics.
 * [event-names](event-names.md) - Ledger event type names: old UPPER_CASE types and their <context>.<noun>.<past verb> names (NEW_NAMES).
 * [factory-metrics](factory-metrics.md) - Weekly factory metrics: zdarzenie metryki (FPY, fixes, owner asks, cost, Kaizen/Ralph commits), P-HOM-16 status update, ct103-metryki timer, label kaizen.
 * [handoff](handoff.md) - Starting the next session: handoff flags and exit codes, preamble, issue state, bounded context, prompt body.
 * [hygiene-review](hygiene-review.md) - Hygiene review: scripts/higiena scan (duplicates, orphan files, stale cards, glossary), Orca workflow higiena, one Linear issue, ct103-higiena timer.
-* [cezar](../infra/compute/cezar/card.md) - Compute unit CT 104 `orca` on node lenovo (192.168.51.16) - container that is the security boundary for unattended CLI agents.
 * [claude](../infra/compute/claude/card.md) - Compute unit CT 103 `claude` on node lenovo (192.168.51.15) - container of the resident Claude Code agent and its timers.
 * [gh-runner](../infra/compute/gh-runner/card.md) - Compute unit CT 105 `gh-runner` on node lenovo (192.168.51.17) - locked-down container of the self-hosted CI runner, no inbound services.
-* [jev-gate](jev-gate.md) - Jev: command gate hook in Cezar and Orca runs (Claude and Codex) (hard rules, .claude/ reads, git disk reads) and Jev measurements (NO-GO decisions).
+* [orca](../infra/compute/orca/card.md) - Compute unit CT 104 `orca` on node lenovo (192.168.51.16) - container that is the security boundary for unattended CLI agents.
+* [jev-gate](jev-gate.md) - Jev: command gate hook in Orca runs (Claude and Codex) (hard rules, .claude/ reads, git disk reads) and Jev measurements (NO-GO decisions).
 * [limit-guard](limit-guard.md) - Cache guard, 5-hour limit guard, weekly limit forecast and the progress file agents write at each stage.
 * [merge-guard](merge-guard.md) - merge-guard, the PR dispatcher in CT 103 (target architecture after K7) - every class A, B, C live by default, the only switch SHADOW_MODE=all, entry gates, stage flow, four states, Claude limit pause, the merge-guard status (required check of main) and checklist comment, sources, run and unit, label cleanup.
 * [merge-guard-executor](merge-guard-executor.md) - merge-guard executor - what each engine action starts (etap2, reviews A and B, eval, automerge of A/B), exit codes as facts, idempotency keys in executor.json, watchdog, passing GitHub API errors, the class B deploy delegated to homelab-renowacja and read back (deploy, smoke, rollback keys), session automerge stepping back (owns_merge, K5 marker).
 * [merge-guard-panel](merge-guard-panel.md) - merge-guard read-only panel on CT 103 :8090 (merge-guard-ui.service) - /api/status fields (mode ACTIVE or SHADOW_MODE=all, fuse, merging, PR queue, decisions, timeline, upcoming, next tick, merges and deploys, merged-PR stage times), the per-PR view /api/pr (stage times, stage 2 and its sieve, eval), the matrix view /api/macierz, the page, the Claude account and usage shown, and what it must never do.
-* [orca](orca.md) - Orca workflow engine for the agent factory - graph files, run registry, Orca hooks and local fallback; successor of Cezar.
+* [orca](orca.md) - Orca workflow engine for the agent factory - graph files, run registry, Orca hooks and local fallback.
+* [orca-ct104](orca-ct104.md) - Orca host in CT 104 - Caddy and run registry, orcad, repo sync, identity, tokens and terminal limits of unattended agent runs.
 * [owner-inbox](owner-inbox.md) - Owner inbox: „Właściciel · do zrobienia” session, scripts/agent/owner-inbox commands, ct103-owner-inbox timer, CT 103 schedules.
 * [owner-loop](owner-loop.md) - What runs without a session around the owner: nadzorca pace brake and owner answers; links to inbox, pr-watch, PR timer, metrics, hygiene cards.
 * [engine](../platform/engine/card.md) - Root of the agent engine in the platform tier - which part runs, gates or merges agent work, and which older card holds the detail; domain agent-factory keeps its name (D5).
-* [cezar](../platform/engine/cezar/card.md) - Engine part cezar - the old agent task runner in CT 104, being retired in favour of Orca (HOM-662); what still runs there and where the detail is.
 * [claude-code](../platform/engine/claude-code/card.md) - Engine part claude-code - CT 103, the resident Claude Code agent host - sessions, handoff, managed settings, hooks and usage, routed to the host folder and the older cards.
 * [claude-gate](../platform/engine/claude-gate/card.md) - Engine part claude-gate - the owner's lane 2 toggle and judge for `ssh pve|asus` and lane 3 owner approval; routed to the gate folder and standard host-access.
 * [gh-runner](../platform/engine/gh-runner/card.md) - Engine part gh-runner - CT 105, the one self-hosted GitHub Actions runner that runs the PR checks; routed to the host folder and card agent-workflow.
 * [jev](../platform/engine/jev/card.md) - Engine part jev - the command gate hook of every unattended Claude and Codex step in CT 104, the lane 2 judge, and the Jev measurements; routed to card jev-gate.
-* [orca](../platform/engine/orca/card.md) - Engine part orca - the workflow engine of unattended agent runs in CT 104 (graph files, run registry, local fallback), successor of Cezar; routed to card orca.
+* [orca](../platform/engine/orca/card.md) - Engine part orca - the workflow engine of unattended agent runs in CT 104 (graph files, run registry, local fallback); routed to card orca.
 * [pr-flow](../platform/engine/pr-flow/card.md) - Engine part pr-flow - the path of a PR from CI to merge and deploy (merge-guard, pr-review, automerge classes, PR timer) and the event ledger behind it; routed to the older cards.
 * [tokens](../platform/engine/tokens/card.md) - Engine part tokens - subscription usage and limits of agent work (limit guards, supervisor pace, budget per issue, cost per task); routed to the older cards and standard token-economy.
 * [issue-to-session](../platform/flows/issue-to-session/card.md) - Flow from a Linear HOM issue through executability matrix, supervisor pacing and handoff into an agent session that opens a PR or parks an owner ask.
 * [pr-to-deploy](../platform/flows/pr-to-deploy/card.md) - Flow of a Pull Request from CI and local checks through merge-guard review, eval, merge and post-merge deploy with smoke verification and rollback.
 * [claude-code](../platform/services/claude-code/agent/card.md) - CT 103 `claude` (192.168.51.15): Claude Code Remote Control sessions, handoff, supervisor, usage timer; managed settings in deploy/claude-code.
 * [gh-runner](../platform/services/gh-runner/agent/card.md) - CT 105 `gh-runner` (192.168.51.17): self-hosted GitHub Actions runner for PR checks, locked down by nftables.
-* [orca](../platform/services/orca/agent/card.md) - CT 104 `orca` (192.168.51.16): Cezar agent task panel behind Caddy basic auth; workflows homelab-pr, pr-review, host-op.
+* [orca](../platform/services/orca/agent/card.md) - CT 104 `orca` (192.168.51.16): Orca run registry and server behind Caddy basic auth; workflows homelab-pr, pr-review, host-op.
 * [handoff](../platform/standards/handoff/card.md) - Platform standard for handoff - one unit per session, checkpoint first, then a fresh pinned-model session with a short English prompt, and the old session archives itself.
 * [model-routing](../platform/standards/model-routing/card.md) - Platform standard for model routing - the cheapest model that keeps quality, always pinned, Opus where judgment or root safety matters.
 * [token-economy](../platform/standards/token-economy/card.md) - Platform standard for token economy - short sessions, pinned models, effort medium, small context and cache-aware breaks, to keep the owner's subscription limits.

@@ -373,7 +373,7 @@
   {
    "id": "cezar",
    "name": "Cezar (CT 104)",
-   "card": ".ai/okf/cezar.md",
+   "card": ".ai/okf/orca-ct104.md",
    "summary": "Cezar uruchamia agentów na zadaniach Linear i review PR; repo-sync co 5 min, aktualizacja Claude Code 05:45; zatrzymany (HOM-662).",
    "workflows": [
     {

@@ -16,7 +16,7 @@ Every condition must hold, otherwise the script refuses and prints each reason:
     walk (`graphState.taken`) ended through the verdict check's `pass` port, never just a
     step marked `done` (HOM-398); with no walk, the verdict step passed (checked in the
     run records, not in PR comments). Runs come from the Orca run registry
-    (scripts/orca/rejestr.py, HOM-659; the Cezar API source went with HOM-1276); the newest
+    (scripts/orca/rejestr.py, HOM-659); the newest
     run decides, and an unreadable registry is an error
   - every changed file is class A or class B (below) and no class B refusal hits; a class B PR
     also passes the deterministic checks K1–K3 of recenzja-b and needs the newest `pr-review-b`
@@ -54,7 +54,7 @@ script and .github/CODEOWNERS (generated: `automerge --codeowners`; a test keeps
     components (pve-op [deploy]: deploy/deploy-rollback), scripts/agent/**, scripts/jev/**,
     .ai/orca/workflows/** (git revert of main).
   - A (nothing live): docs/**, mkdocs.yml, README.md files, scripts/** otherwise, OKF cards,
-    Cezar service folders (also agent.yaml, invariants.yaml), domain glossaries.
+    service agent folders (also agent.yaml, invariants.yaml), domain glossaries.
   - no class (the owner): every other path, e.g. other deploy/ directories (no pipeline:
     vaultwarden, a new stack), the rest of .ai/, files in the repo root.
   - .ai/modules/<x>/kod/** (the new home of deploy/<x>/, D12 HOM-1117) has the class of deploy/<x>/**.
@@ -305,7 +305,7 @@ def deploy_hint(files):
         ("`ssh pve-op app-deploy %s`" if n in APP_STACKS else "`ssh pve-op deploy %s`") % n
         for n in sorted(names))] if names else []
     if any(classify(f["filename"]) == "B" and not stack_dir(f["filename"]) for f in files):
-        out.append("scripts and Cezar workflows act from main: verify the next run "
+        out.append("scripts and Orca workflows act from main: verify the next run "
                    "(rollback = revert PR)")
     return "; ".join(out)
 
@@ -577,7 +577,8 @@ def k_reasons(files, fetch, agents):
     return out + list(dict.fromkeys(failed))
 
 
-REVIEW_CONTEXTS = ("Cezar review", "Cezar review B")  # commit statuses of both reviews
+# commit statuses of both reviews, new name first; the old names stay readable until HOM-1620
+REVIEW_CONTEXTS = (("Orca review", "Cezar review"), ("Orca review B", "Cezar review B"))
 
 
 def status_reasons(sha, dismissed=False):
@@ -592,13 +593,14 @@ def status_reasons(sha, dismissed=False):
         if not isinstance(sts, list):
             raise ValueError("not a list")
     except ValueError as e:
-        return ["cannot read the statuses %s of %s: %s" % (" and ".join(REVIEW_CONTEXTS), sha[:7], e)]
+        return ["cannot read the statuses %s of %s: %s"
+                % (" and ".join(n[0] for n in REVIEW_CONTEXTS), sha[:7], e)]
     out = []
-    for ctx in REVIEW_CONTEXTS:
-        mine = [s for s in sts if isinstance(s, dict) and s.get("context") == ctx]
+    for names in REVIEW_CONTEXTS:
+        mine = [s for s in sts if isinstance(s, dict) and s.get("context") in names]
         state = max(mine, key=lambda s: s.get("created_at") or "").get("state") if mine else "missing"
-        if state != "success" and not (dismissed and ctx == "Cezar review B" and state == "failure"):
-            out.append("status %s of %s is %s" % (ctx, sha[:7], state))
+        if state != "success" and not (dismissed and names is REVIEW_CONTEXTS[1] and state == "failure"):
+            out.append("status %s of %s is %s" % (names[0], sha[:7], state))
     return out
 
 
@@ -805,8 +807,8 @@ def gather(number):
 
 
 def review_runs():
-    """Review runs of the Orca run registry, tagged with `_silnik` (HOM-659; Cezar's source
-    went with HOM-1276). An unreadable registry is an error: nothing to check the review against."""
+    """Review runs of the Orca run registry, tagged with `_silnik` (HOM-659). An
+    unreadable registry is an error: nothing to check the review against."""
     try:
         return [dict(x, _silnik="orca") for x in rejestr.runs()]
     except rejestr.RejestrError as e:
