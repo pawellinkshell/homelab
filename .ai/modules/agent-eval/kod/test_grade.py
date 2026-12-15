@@ -1133,7 +1133,7 @@ class EndToEnd(unittest.TestCase):
                 f.write("*\n")
             with open(os.path.join(tmp, "wt/.ai/modules/agent-eval/kod/code/freeip.py"), "w") as f:
                 f.write(FIXED)
-            os.environ["CEZ_WORKTREE"] = os.path.join(tmp, "wt")
+            os.environ["ORCA_EVAL_WORKTREE"] = os.path.join(tmp, "wt")
             hist = os.path.join(tmp, "h", "history.jsonl")
             args = ["--key", KEY_FILE, "--run-json", files["run"],
                     "--events-json", files["events"], "--truth-json", files["truth"],
@@ -1149,7 +1149,7 @@ class EndToEnd(unittest.TestCase):
             self.assertEqual({c["verdict"] for c in recs[1]["cases"].values()}, {"PASS"})
             self.assertEqual(recs[1]["cases"]["backup"]["model"], "claude-x")
         finally:
-            os.environ.pop("CEZ_WORKTREE", None)
+            os.environ.pop("ORCA_EVAL_WORKTREE", None)
             shutil.rmtree(tmp)
 
     def test_main_offline_suite_rfc(self):
