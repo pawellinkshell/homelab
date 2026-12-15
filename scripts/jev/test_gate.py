@@ -367,6 +367,14 @@ class Hook(unittest.TestCase):
         self.assertEqual((h["hookEventName"], h["permissionDecision"]), ("PreToolUse", "deny"))
         self.assertEqual((log[0]["decision"], log[0]["layer"], log[0]["cwd"]), ("deny", "rule", WT))
 
+    def test_archive_denial_names_the_clean_clone(self):  # HOM-1649
+        with mock.patch.object(gate, "decide_tool", return_value=("deny", "jev", "Jev risk 0.45 >= 0.3", 0.45)):
+            out, _ = self.run_hook(json.dumps({"tool_name": "Bash", "cwd": WT, "tool_input": {
+                "command": "scripts/agent/linear archiwizuj-zakonczone"}}))
+            other, _ = self.run_hook(json.dumps({"tool_name": "Bash", "cwd": WT, "tool_input": {"command": "ls"}}))
+        self.assertIn("cd ~/orca/homelab && scripts/agent/linear archiwizuj-zakonczone", out)
+        self.assertNotIn("clean clone", other)
+
     def test_allow_prints_nothing(self):
         out, log = self.run_hook(json.dumps({"tool_name": "Bash", "tool_input": {"command": "git status"}}))
         self.assertEqual(out, "")

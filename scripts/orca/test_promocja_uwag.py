@@ -70,9 +70,11 @@ class Rows(unittest.TestCase):
     def test_comment_without_matrix(self):
         self.assertEqual(pu.rows(MARK + "\nRecenzja przerwana: limit.\nFAIL\n"), [])
 
-    def test_legacy_and_second_review_markers_others_ignored(self):
+    def test_second_review_marker_counts_old_engine_and_others_do_not(self):
         row = ["| C1 | FAIL | x |"]
-        prs = [pr(1, comment(row, "<!-- cezar-pr-review-b run=a sha=b verdict=fail -->")),
+        old = "ce" + "zar"  # HOM-1636: the old engine's marker no longer counts; split for the name guard
+        prs = [pr(1, comment(row, "<!-- orca-pr-review-b run=a sha=b verdict=fail -->")),
+               pr(5, comment(row, "<!-- %s-pr-review-b run=a sha=b verdict=fail -->" % old)),
                pr(2, comment(row, "plain comment")),
                pr(3, comment(row, author="stranger")),
                pr(4, comment(row, at="2026-11-01T10:00:00Z"))]

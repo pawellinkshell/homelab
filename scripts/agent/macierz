@@ -116,10 +116,8 @@ BLOCKING = {"owner-wait", "blocked-by", "retry-limit", "budget", "capacity"}
 BUDGET_RUNS = 8                      # engine runs (homelab-pr, pr-review, ...) of the issue
 BUDGET_USD = 5.0                     # their costUsd (API pricing, the subscription pays)
 BUDGET_SESSIONS = 12                 # background sessions started by handoff (RUN_STARTED)
-RUN_END = ("execution.cezar_run.finished", "execution.cezar_run.failed",
-           "execution.cezar_run.cancelled",   # HOM-389: zdarzenia-hostow imports GET /runs
-           "execution.orca_run.finished", "execution.orca_run.failed",
-           "execution.orca_run.cancelled")    # HOM-809: and the Orca run registry
+RUN_END = ("execution.orca_run.finished", "execution.orca_run.failed",
+           "execution.orca_run.cancelled")    # HOM-809: zdarzenia-hostow imports the Orca run registry
 ANSWERED = "factory.owner_ask.answered"     # HOM-441: written by nadzorca; resets the budget
 WINDOW_PL = {"5h": "limit 5 h", "tydzien": "limit tygodniowy"}
 
@@ -251,8 +249,8 @@ def own_events(idx, issue, prs=False):
 def budget(events, issue):
     """HOM-392: what the issue used since the owner last answered it (fold, no I/O).
 
-    Engine runs: the issue's own runs (`execution.cezar_run.*` and, HOM-809, `execution.orca_run.*`
-    end events, issue from the run title or the Orca run record, HOM-389) and the runs on its PRs (pr-review runs carry no issue in the title: their PR
+    Engine runs: the issue's own runs (HOM-809: `execution.orca_run.*` end events, issue from the
+    run title or the Orca run record) and the runs on its PRs (pr-review runs carry no issue in the title: their PR
     is tied to the issue by any ledger event with that issue and `data.pr`, and REVIEW_PASS/FAIL
     name the issue themselves). One run counts once (id prefix of 8); its cost is the highest
     value seen (`koszt_usd`, `cost_usd`; a resumed run ends again with a larger total).

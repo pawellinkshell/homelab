@@ -428,7 +428,7 @@ def trace_id(run_id):
 def source_of(o):
     """Machine or runner of an observation: its environment; `default` (before HOM-1007) from
     the tags, where `orca` and the old engine's tag come before the `ct104` their runs also
-    carry (old traces keep that tag: read until HOM-1636)."""
+    carry (old traces keep that tag: read for good, HOM-1636)."""
     if o.get("environment") != "default":
         return o.get("environment")
     tags = o.get("tags") or []

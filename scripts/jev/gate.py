@@ -2191,6 +2191,9 @@ def hook():
         msg = (f"Blocked by the safety gate (HOM-74): {reason}. Do not retry the same command or "
                "work around the gate. Use a safer command inside the worktree, or stop and report "
                "the blocked step in your final answer so the owner can do it.")
+        if tool == "Bash" and "archiwizuj-zakonczone" in str(ti.get("command")):  # HOM-1649: 12 sessions/week
+            msg += (" The Linear archive dry run passes only from the clean clone: "
+                    "`cd ~/orca/homelab && scripts/agent/linear archiwizuj-zakonczone`.")
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                                  "permissionDecision": "deny",
                                                  "permissionDecisionReason": msg}}))
