@@ -5,8 +5,8 @@ description: Root operation on pve via pve-op (HOM-657) → plan as JSON → det
 # settings, also for Orca's agents), so only the `execute` check calls `ssh pve-op`. Checks run
 # /usr/local/lib/host-op/hostop.py (root-owned, installed from origin/main), never a file from
 # the run worktree. pve-op on pve still enforces its own lists, windows, daily limit and shadow
-# mode. Files in the worktree's git dir: host-op-plan.json, host-op-plan.sha256, cezar-review.md
-# (the name hostop.py pins the review to; .ai/orca/host-op is class C, so it stays),
+# mode. Files in the worktree's git dir: host-op-plan.json, host-op-plan.sha256, orca-review.md
+# (the name hostop.py pins the review to; it still reads the old orca-review.md until HOM-1620),
 # host-op-result.json, host-op-journal.jsonl. The report is the verify step's answer.
 # Loops: plan check → plan up to 2 times, review verdict → plan once.
 nodes:
@@ -40,7 +40,7 @@ nodes:
       do not plan around it: write a plan with only reads (`status`/`logs`) and say in `why`
       that the owner must do the rest (tier 3).
 
-      Previous round: if `"$(git rev-parse --git-dir)/cezar-review.md"` exists, the reviewer
+      Previous round: if `"$(git rev-parse --git-dir)/orca-review.md"` exists, the reviewer
       rejected your plan; fix every FAIL row. Do not edit or delete that file.
 
       Save files in the git dir only with a Bash heredoc, e.g. `cat > "$(git rev-parse --git-dir)/<file>" <<'EOF'`:
@@ -95,7 +95,7 @@ nodes:
 
       Save files in the git dir only with a Bash heredoc, e.g. `cat > "$(git rev-parse --git-dir)/<file>" <<'EOF'`:
       the Write and Edit tools are denied under .git in this mode, and the file would be missing.
-      Write `"$(git rev-parse --git-dir)/cezar-review.md"` (overwrite it): first line
+      Write `"$(git rev-parse --git-dir)/orca-review.md"` (overwrite it): first line
       `Plan: <sha256 from host-op-plan.sha256>`, then the matrix and the fixes, and as the very
       last line exactly `VERDICT: pass` when no row is FAIL, otherwise exactly `VERDICT: fail`.
       Then answer with the same content.
@@ -104,7 +104,7 @@ nodes:
     type: check
     command: |
       gd="$(git rev-parse --git-dir)"
-      f="$gd/cezar-review.md"
+      f="$gd/orca-review.md"
       [ -f "$f" ] || { echo "No $f: the review step did not record a verdict."; exit 1; }
       cat "$f"
       grep -qx "Plan: $(cat "$gd/host-op-plan.sha256")" "$f" || { echo "Review is not for this plan."; exit 1; }

@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Stop hook (HOM-597): a session does not end while its PR has no review (Cezar or Orca).
+"""Stop hook (HOM-597): a session does not end while its PR has no review.
 
 PR #612 and #613 (2026-11-24) were opened, went green and their sessions ended without
 `scripts/agent/pr-review`. This hook runs when the session's turn ends: if the branch of the
-session's cwd has an open PR and no `cezar-pr-review ... sha=<head>` or (HOM-659, Orca)
-`orca-pr-review ... sha=<head>` comment exists for the head SHA, it blocks the stop once and tells the session what to run. The PR timer
+session's cwd has an open PR and no `orca-pr-review ... sha=<head>` (or the old `cezar-pr-review`)
+comment exists for the head SHA, it blocks the stop once and tells the session what to run. The PR timer
 (`pr-powiadomienia`, HOM-564) stays the safety net for sessions that still end.
 
 Never traps a session:
   - blocks at most once per (session, head SHA), and never when `stop_hook_active` is set;
   - lets the stop through on any error (no network, `gh` failure, timeout, bad input);
-  - skips Cezar sessions (`CEZ_*`), `main`, detached HEAD and Renovate branches.
+  - skips engine sessions (`ORCA_ENV`), `main`, detached HEAD and Renovate branches.
 """
 import json
 import os
@@ -23,7 +23,7 @@ HOME = os.path.expanduser("~")
 GH = os.environ.get("RECENZJA_GH", os.path.join(HOME, ".local/bin/gh"))
 STATE_DIR = os.environ.get("RECENZJA_DIR", os.path.join(HOME, ".cache/claude-recenzja-przed-koncem"))
 STATE = os.path.join(STATE_DIR, "seen.json")
-CEZAR_ENV = ("CEZ_REMOTE", "CEZ_TREE_DIR", "CEZ_BIN")
+ORCA_ENV = ("CEZ_REMOTE", "CEZ_TREE_DIR", "CEZ_BIN")
 KEEP = 7 * 86400
 MARKER = re.compile(r"<!-- (?:cezar|orca)-pr-review run=\S+ sha=([0-9a-f]{40}) verdict=(\w+) -->")
 
@@ -67,11 +67,11 @@ def reviewed(cwd, number, sha):
 
 def reason(number, sha):
     return (
-        "PR #%d (head %s) has no Cezar review yet (HOM-564, HOM-597). Do not end the session: "
+        "PR #%d (head %s) has no Orca review yet (HOM-564, HOM-597). Do not end the session: "
         "1) wait for CI of the head (`gh run list --branch <branch>`; red → fix and push first); "
         "2) run `scripts/agent/pr-review %d --issue-file <Linear issue text>`; "
         "3) on FAIL fix and review again (max 5 runs), on PASS automerge (class A/B) or the owner "
-        "merge ask (class C). If the review cannot run (limit 5, Cezar down), record it in Linear "
+        "merge ask (class C). If the review cannot run (limit 5, Orca down), record it in Linear "
         "and end; this hook blocks only once per head SHA." % (number, sha[:7], number))
 
 
@@ -97,7 +97,7 @@ def save_seen(seen):
 
 def decide(data, now):
     """The hook's JSON output as a dict, or None to let the stop through."""
-    if data.get("stop_hook_active") or any(os.environ.get(k) for k in CEZAR_ENV):
+    if data.get("stop_hook_active") or any(os.environ.get(k) for k in ORCA_ENV):
         return None
     cwd = data.get("cwd") or os.getcwd()
     branch = branch_of(cwd)

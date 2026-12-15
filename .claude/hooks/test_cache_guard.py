@@ -196,7 +196,7 @@ class CacheGuardTest(unittest.TestCase):
         self.write(entry(90, 300_000), entry(1, 300_000, sidechain=True, uuid="side"))
         self.assertEqual(self.run_hook()["decision"], "block")
 
-    def test_cezar_environment_never_blocks(self):
+    def test_engine_environment_never_blocks(self):
         self.write(entry(90, 300_000))
         self.assertIsNone(self.run_hook(env=dict(self.env, CEZ_REMOTE="1")))
 

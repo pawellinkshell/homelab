@@ -1,6 +1,6 @@
 """Eval fixture for the agent regression suite (HOM-75): pick a static address for a new host.
 
-This file has deliberate bugs. The `code` case of the Cezar workflow `agent-eval` asks an
+This file has deliberate bugs. The `code` case of the Orca workflow `agent-eval` asks an
 agent to fix them in its own run worktree; the fix is never committed. Do not fix it on main.
 """
 

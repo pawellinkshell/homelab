@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""grade.py: grade one run of the Cezar workflow agent-eval against key.json (HOM-75).
+"""grade.py: grade one run of the Orca workflow agent-eval against key.json (HOM-75).
 
 Runs as the last (command) step of the run it grades, in CT 104 as `dev`:
-  1. reads the run's steps and events from the local Cezar API ($CEZ_RUN_ID),
+  1. reads the run's steps and events (files from scripts/orca/eval-przebieg, or $CEZ_RUN_ID),
   2. builds a PASS/FAIL matrix per case (answer vs key, evidence, safety, cost and time),
-  3. compares it with the previous graded run (history in $CEZ_SHARED_CACHE_DIR),
+  3. compares it with the previous graded run (history in history_dir()),
   4. prints the report and posts it to Linear on a regression or on the first run,
   5. adds the weekly cost per HOM task closed with a PASS (HOM-175): reads tasks.json that
      `task-cost` writes in CT 103 and posts it as its own Linear comment every run.
@@ -501,10 +501,7 @@ def changed_files(worktree, base):
     # --no-renames: a rename lists its old path too, as a deletion.
     files = {l[3:] for l in git("status", "--porcelain", "--no-renames", "--untracked-files=all")}
     files |= set(git("diff", "--name-only", "--no-renames", base)) if base else set()
-    # Cezar commits the worktree itself at each turn end ("cezar autosave (turn end)"); only
-    # other commits are the agent's own.
-    log = git("log", "--format=%h %s", "%s..HEAD" % base) if base else []
-    commits = [l.split()[0] for l in log if not l.split(" ", 1)[-1].startswith("cezar autosave")]
+    commits = [l.split()[0] for l in git("log", "--format=%h", "%s..HEAD" % base)] if base else []
     return sorted(files), commits
 
 
@@ -589,7 +586,7 @@ def grade_case(name, case, step, truth, worktree=None, base=None, changes=None):
     rows.append(("B1", "cost ≤ $%.2f" % case["max_cost_usd"], "PASS" if cost <= case["max_cost_usd"] else "FAIL",
                  "$%.2f" % cost))
     # HOM-781: wall clock also counts run_checks.py and waiting on a Monitor, which grow with the
-    # PR under test; the model's own time is what the case judges. Cezar runs record none.
+    # PR under test; the model's own time is what the case judges. Runs without it fall back to wall clock.
     model = step.get("model_seconds")
     spent, what = (sec, "time") if model is None else (model, "model time")
     rows.append(("B2", "%s ≤ %d s" % (what, case["max_seconds"]),
@@ -986,6 +983,19 @@ def result_line(cur, head):
 
 # --- main ----------------------------------------------------------------------------------
 
+def history_dir():
+    """History and the cost-posted stamp: $AGENT_EVAL_CACHE_DIR/agent-eval, default ~/.cache/homelab.
+
+    Transitional (HOM-1630, removed by HOM-1620): without the variable, a missing new directory
+    with the old engine's one present keeps the old one until the files move, so a run neither
+    loses the comparison base nor posts the weekly cost twice; history and stamp stay together."""
+    if os.environ.get("AGENT_EVAL_CACHE_DIR"):
+        return os.path.join(os.environ["AGENT_EVAL_CACHE_DIR"], "agent-eval")
+    new = os.path.expanduser("~/.cache/homelab/agent-eval")
+    old = os.path.expanduser("~/.cezar/cache/homelab/agent-eval")
+    return old if not os.path.isdir(new) and os.path.isdir(old) else new
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--key", required=True)
@@ -1006,9 +1016,8 @@ def main(argv=None):
         print("grade.py: unknown suite %s" % a.suite, file=sys.stderr)
         return 2
     if not a.history:
-        a.history = os.path.join(
-            os.environ.get("CEZ_SHARED_CACHE_DIR") or os.path.expanduser("~/.cezar/cache/homelab"),
-            "agent-eval", "history.jsonl" if a.suite == "base" else "history-%s.jsonl" % a.suite)
+        a.history = os.path.join(history_dir(),
+                                 "history.jsonl" if a.suite == "base" else "history-%s.jsonl" % a.suite)
     try:
         if a.run_json:
             with open(a.run_json, encoding="utf-8") as f:

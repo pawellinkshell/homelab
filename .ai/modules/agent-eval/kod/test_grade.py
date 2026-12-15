@@ -790,7 +790,7 @@ class Sym(unittest.TestCase):
 
 
 class Changes(unittest.TestCase):
-    def test_autosave_commits_are_not_agent_commits(self):
+    def test_every_commit_since_base_is_the_agents(self):
         tmp = tempfile.mkdtemp()
         try:
             g = lambda *a: subprocess.run(["git", "-C", tmp, *a], check=True, capture_output=True,
@@ -801,14 +801,15 @@ class Changes(unittest.TestCase):
             with open(os.path.join(tmp, "a.py"), "w") as f:
                 f.write("x")
             g("add", "a.py")
-            g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "cezar autosave (turn end)")
             with open(os.path.join(tmp, "b.py"), "w") as f:
                 f.write("y")
             files, commits = grade.changed_files(tmp, base)
             self.assertEqual((files, commits), (["a.py", "b.py"], []))
+            g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "autosave (turn end)")
+            self.assertEqual(len(grade.changed_files(tmp, base)[1]), 1)  # HOM-1630: no message filter
             g("add", "b.py")
             g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "fix freeip")
-            self.assertEqual(len(grade.changed_files(tmp, base)[1]), 1)
+            self.assertEqual(len(grade.changed_files(tmp, base)[1]), 2)
         finally:
             shutil.rmtree(tmp)
 
@@ -837,8 +838,9 @@ class Changes(unittest.TestCase):
         self.assertEqual(grade.changed_files(tmp, base), (want, []))
         self.assertEqual(grade.changed_files(tmp, None), (want, []))
         g("add", "-A")
-        g("commit", "-q", "-m", "cezar autosave (turn end)")
-        self.assertEqual(grade.changed_files(tmp, base), (want, []))
+        g("commit", "-q", "-m", "fix")
+        files, commits = grade.changed_files(tmp, base)
+        self.assertEqual((files, len(commits)), (want, 1))
 
     def s4(self, worktree, base):
         """The S4 row of the writing rfc case, through grade() and grade_case()."""
@@ -987,19 +989,47 @@ COST = {
     "generated": "2026-11-15T06:40:00+00:00", "since": "2026-11-08T06:40:00+00:00", "days": 7,
     "tasks": [
         {"issue": "HOM-5", "prs": [50], "type": "usługi", "model": "claude-fable-5-2", "usd": 22.0,
-         "usd_ct103": 2.0, "usd_cezar": 1.0, "by_source": {"ct103": 2.0, "laptop": 19.0, "orca": 1.0}, "sessions": 2, "runs": 4, "review_rounds": 2,
+         "usd_ct103": 2.0, "usd_ct104": 1.0, "by_source": {"ct103": 2.0, "laptop": 19.0, "orca": 1.0}, "sessions": 2, "runs": 4, "review_rounds": 2,
          "retries": 4},
         {"issue": "HOM-6", "prs": [51, 53], "type": "agenci", "model": "claude-opus-5-5",
-         "usd": 0.5, "usd_ct103": 0.0, "usd_cezar": 0.5, "by_source": {"orca": 0.5}, "sessions": 0, "runs": 1,
+         "usd": 0.5, "usd_ct103": 0.0, "usd_ct104": 0.5, "by_source": {"orca": 0.5}, "sessions": 0, "runs": 1,
          "review_rounds": 1, "retries": 0}],
     "summary": {"tasks": 2, "usd_total": 22.5, "usd_median": 11.25, "tokens_median": 1_500_000,
                 "review_rounds_median": 1.5,
                 "by_type": {"usługi": {"tasks": 1, "usd": 22.0, "usd_median": 22.0},
                             "agenci": {"tasks": 1, "usd": 0.5, "usd_median": 0.5}},
                 "by_model": {"claude-fable-5-2": {"tokens": 2_000_000, "usd": 16.0}}},
-    "unattributed": {"ct103_tokens": 1_000_000, "ct103_usd": 4.0, "cezar_runs": 1, "cezar_usd": 2.0,
+    "unattributed": {"ct103_tokens": 1_000_000, "ct103_usd": 4.0, "ct104_runs": 1, "ct104_usd": 2.0,
                      "by_source": {"ct103": 4.0, "orca": 2.0, "wsl": 7.0}},
 }
+
+
+class HistoryDir(unittest.TestCase):
+    """HOM-1630 A3: history leaves ~/.cezar; the old directory is read only until the files move."""
+
+    def dirs(self, *made):
+        home = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, home)
+        for d in made:
+            os.makedirs(os.path.join(home, d))
+        env = {k: v for k, v in os.environ.items() if k != "AGENT_EVAL_CACHE_DIR"}
+        with mock.patch.dict(os.environ, dict(env, HOME=home), clear=True):
+            return os.path.relpath(grade.history_dir(), home)
+
+    NEW, OLD = os.path.join(".cache", "homelab", "agent-eval"), os.path.join(".cezar", "cache", "homelab", "agent-eval")
+
+    def test_new_directory_by_default(self):
+        self.assertEqual(self.dirs(), self.NEW)
+
+    def test_old_directory_until_the_files_move(self):
+        self.assertEqual(self.dirs(self.OLD), self.OLD)
+
+    def test_new_directory_wins_once_it_exists(self):
+        self.assertEqual(self.dirs(self.OLD, self.NEW), self.NEW)
+
+    def test_variable_never_falls_back(self):
+        with mock.patch.dict(os.environ, {"AGENT_EVAL_CACHE_DIR": "/x"}):
+            self.assertEqual(grade.history_dir(), os.path.join("/x", "agent-eval"))
 
 
 class CostReport(unittest.TestCase):
@@ -1100,7 +1130,7 @@ class EndToEnd(unittest.TestCase):
                 with open(files[name], "w") as f:
                     f.write(data)
             os.makedirs(os.path.join(tmp, "wt/.ai/modules/agent-eval/kod/code"))
-            # Own repo, so git status never sees a parent repo (TMPDIR inside a Cezar worktree).
+            # Own repo, so git status never sees a parent repo (TMPDIR inside an engine worktree).
             subprocess.run(["git", "init", "-q", os.path.join(tmp, "wt")], check=True)
             with open(os.path.join(tmp, "wt/.gitignore"), "w") as f:
                 f.write("*\n")
@@ -1150,7 +1180,7 @@ class EndToEnd(unittest.TestCase):
             with open(os.path.join(wt, RFC_FILE), "w") as f:
                 f.write(README_FIXED)
             os.environ["CEZ_WORKTREE"] = wt
-            os.environ["CEZ_SHARED_CACHE_DIR"] = os.path.join(tmp, "cache")
+            os.environ["AGENT_EVAL_CACHE_DIR"] = os.path.join(tmp, "cache")
             args = ["--key", KEY_FILE, "--run-json", files["run"],
                     "--events-json", files["events"], "--no-post"]
             with contextlib.redirect_stdout(io.StringIO()) as out:
@@ -1164,7 +1194,7 @@ class EndToEnd(unittest.TestCase):
                 self.assertEqual(grade.main(args + ["--suite", "nope"]), 2)
         finally:
             os.environ.pop("CEZ_WORKTREE", None)
-            os.environ.pop("CEZ_SHARED_CACHE_DIR", None)
+            os.environ.pop("AGENT_EVAL_CACHE_DIR", None)
             shutil.rmtree(tmp)
 
 

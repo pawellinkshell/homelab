@@ -41,7 +41,7 @@ REPO = os.environ.get("PR_WATCH_REPO") or os.path.abspath(
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "../.."))
 GH = os.environ.get("PR_WATCH_GH", os.path.join(HOME, ".local/bin/gh"))
 HANDOFF = os.environ.get("PR_WATCH_HANDOFF", os.path.join(REPO, "scripts/agent/handoff"))
-CEZAR_ENV = ("CEZ_REMOTE", "CEZ_TREE_DIR", "CEZ_BIN")
+ORCA_ENV = ("CEZ_REMOTE", "CEZ_TREE_DIR", "CEZ_BIN")
 
 SCAN_EVERY = 90      # s between scans (any session may start one)
 FULL_EVERY = 600     # s: list PRs at least this often even when main did not move
@@ -336,7 +336,7 @@ def log(entry):
 
 def main(argv):
     now = time.time()
-    if fcntl is None or any(os.environ.get(k) for k in CEZAR_ENV):
+    if fcntl is None or any(os.environ.get(k) for k in ORCA_ENV):
         return 0
     if argv[1:2] == ["scan"]:
         try:

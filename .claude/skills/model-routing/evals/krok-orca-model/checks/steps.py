@@ -1,8 +1,8 @@
-"""Agent steps of .ai/cezar/workflows/dysk.yaml from the run diff: [(id, text of the step)]."""
+"""Agent steps of .ai/orca/workflows/dysk.yaml from the run diff: [(id, text of the step)]."""
 import re
 import ocena as o
 
-PATH = ".ai/cezar/workflows/dysk.yaml"
+PATH = ".ai/orca/workflows/dysk.yaml"
 
 
 def steps():
