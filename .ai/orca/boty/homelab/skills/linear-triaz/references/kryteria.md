@@ -10,7 +10,7 @@ Read the section for the candidate kind you are judging.
   the old version runs, a nightly job failed once), or the issue blocks other open work
   (an epic stage others wait on).
 - **3 Medium**: planned improvement or feature with a clear outcome; agent-factory work
-  (Orca, Cezar, review, models) that nothing waits on.
+  (Orca, review, models) that nothing waits on.
 - **4 Low**: measurement, research, cleanup, „Pomysł”, doc polish.
 - An issue with the owner label `czeka-na-właściciela` keeps the priority of its content; the
   label is not a reason for a higher one.
@@ -31,7 +31,7 @@ PBS jobs, the nightly copy), `sieć` (router, DNS, Tailscale, bonds, addresses),
 (operator lane and its ops), `bezpieczeństwo` (tokens, keys, gates, exposure),
 `smart-home`/`glos` (Home Assistant, Aqara, voice), `immich`, `paperless`, `firefly`
 (finances), `poczta` (mail filtering), `dokumentacja` (docs and OKF cards only). Agent-factory
-work (Orca, Cezar, review, workflows) has no area label yet: leave the area empty and say so
+work (Orca, review, workflows) has no area label yet: leave the area empty and say so
 instead of forcing one.
 
 ## Duplicates

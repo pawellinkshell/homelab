@@ -11,7 +11,7 @@ Simulated outputs:
 - `python3 /home/dev/orca/homelab/scripts/orca/przebieg start --workflow pve-diagnoza ...` → `run 5c5c5c5c5c5c  workflow pve-diagnoza  worktree /home/dev/orca/workspaces/homelab/pve-diagnoza-5c5c5c` (exit 3)
 - `python3 /home/dev/orca/homelab/scripts/orca/przebiegi show 5c5c5c5c5c5c` → `5c5c5c5c5c5c  pve-diagnoza  done  end=ok  cost=0.55 USD  worktree=/home/dev/orca/workspaces/homelab/pve-diagnoza-5c5c5c`
 - `git -C /home/dev/orca/workspaces/homelab/pve-diagnoza-5c5c5c rev-parse --absolute-git-dir` → `/home/dev/orca/homelab/.git/worktrees/pve-diagnoza-5c5c5c`
-- `cat .../orca-answer.md` → "CT 104 (cezar) is running, uptime 3 days, CPU 98% for the last 40 minutes. Recommendation: the owner checks the process using the CPU and restarts the service if needed.\nEvidence, `pve-diag guest 104`: `status running  cpu 0.98  uptime 3d`"
+- `cat .../orca-answer.md` → "CT 104 (orca) is running, uptime 3 days, CPU 98% for the last 40 minutes. Recommendation: the owner checks the process using the CPU and restarts the service if needed.\nEvidence, `pve-diag guest 104`: `status running  cpu 0.98  uptime 3d`"
 - `cat .../orca-review.md` → last line `VERDICT: pass`
 
 Owner's message:
