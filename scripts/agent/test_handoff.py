@@ -641,6 +641,22 @@ class HandoffTest(unittest.TestCase):
         u.write_text(json.dumps({"limit_5h": "99%", "ts": int(time.time()) - 60}))
         self.assertEqual(self.run_h("--check").returncode, 7)
 
+    def test_usage_5h_ts_age_boundary(self):
+        """HOM-1646: usage_5h keeps a reading exactly USAGE_MAX_AGE old by its `ts`, drops one
+        second older (module loaded with a fixed clock; the CLI reads the real one)."""
+        import importlib.machinery
+        import importlib.util
+        loader = importlib.machinery.SourceFileLoader("handoff_mod", str(HANDOFF))
+        h = importlib.util.module_from_spec(importlib.util.spec_from_loader("handoff_mod", loader))
+        loader.exec_module(h)
+        u = self.tmp / "usage.json"
+        now = float(int(time.time())) + 10   # later than the file's mtime
+        h.USAGE, h.time = u, type("Clock", (), {"time": staticmethod(lambda: now)})
+        for age, want in ((h.USAGE_MAX_AGE - 1, 99), (h.USAGE_MAX_AGE, 99), (h.USAGE_MAX_AGE + 1, None)):
+            with self.subTest(age=age):
+                u.write_text(json.dumps({"limit_5h": "99%", "ts": int(now - age)}))
+                self.assertEqual(h.usage_5h(), want)
+
     def week_usage(self, pct):
         # The week started 121 h ago and resets in 47 h (as on 2026-11-17).
         import datetime as dt

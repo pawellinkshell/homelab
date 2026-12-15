@@ -160,6 +160,18 @@ class TempoTest(unittest.TestCase):
                 json.dump(dict(body, ts=0), f)   # no reading known: fall back to the mtime
             self.assertEqual(pj.readings(now, usage)["5h"][0], 40)
 
+    def test_ts_age_boundary(self):
+        """HOM-1646: a reading exactly MAX_AGE old is kept, one second older is dropped."""
+        with tempfile.TemporaryDirectory() as d:
+            usage = os.path.join(d, "usage.json")
+            now = float(int(time.time()))   # whole seconds: ts and now compare exactly; mtime >= now
+            for age, kept in ((pj.MAX_AGE - 1, True), (pj.MAX_AGE, True), (pj.MAX_AGE + 1, False)):
+                with self.subTest(age=age):
+                    with open(usage, "w") as f:
+                        json.dump({"limit_5h": "40% · odnowienie 23:59", "ts": int(now - age)}, f)
+                    self.assertEqual("5h" in pj.readings(now, usage), kept)
+                    self.assertEqual("5h" in pj.pace_readings(now, usage), kept)
+
 
 class CliTest(unittest.TestCase):
     def test_zapisz_from_usage_json(self):
