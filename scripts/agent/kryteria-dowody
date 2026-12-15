@@ -582,9 +582,9 @@ def delta_findings(texts, files, diff=None, card_texts=None):
     return out
 
 
-# stos_z_sciezki() of scripts/smoke/stosy.py: deploy/<x>/ or its new home .ai/modules/<x>/kod/ (D12);
+# stos_z_sciezki() of scripts/smoke/stosy.py: deploy/<x>/ or its new home <root>/<x>/kod/ (D12, HOM-1670);
 # inline because pr-review exec()s this source alone (no __file__, no import, HOM-1253)
-STACK_PATH = re.compile(r"(?:deploy/([A-Za-z0-9_.-]+)|\.ai/modules/([A-Za-z0-9_.-]+)/kod)/")
+STACK_PATH = re.compile(r"(?:deploy/([A-Za-z0-9_.-]+)|\.ai/(?:modules|platform/engine|platform/services|infra/updates|infra/compute)/([A-Za-z0-9_.-]+)/kod)/")
 
 
 def deploy_findings(texts, files, klasy):

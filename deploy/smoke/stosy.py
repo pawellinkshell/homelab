@@ -7,10 +7,12 @@ Pure stdlib functions: pve-op will carry a copy and pass `exists` as a lookup in
 import os
 import re
 
-# path patterns in order of precedence: the new home before the old one (D12)
-KORZENIE = (".ai/modules/{x}/kod", "deploy/{x}")
+# path patterns in order of precedence: the new homes before the old one (D12, HOM-1670);
+# modules first: infra/compute/<x> may share a stack name (langfuse, iphone-kopia) and hold no stack
+KORZENIE = (".ai/modules/{x}/kod", ".ai/platform/engine/{x}/kod", ".ai/platform/services/{x}/kod",
+            ".ai/infra/updates/{x}/kod", ".ai/infra/compute/{x}/kod", "deploy/{x}")
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-_SCIEZKA = re.compile(r"^(?:deploy/([^/]+)|\.ai/modules/([^/]+)/kod)/.")
+_SCIEZKA = re.compile(r"^(?:deploy/([^/]+)|\.ai/(?:modules|platform/engine|platform/services|infra/updates|infra/compute)/([^/]+)/kod)/.")
 
 
 def _real_dir(root, path):
@@ -36,7 +38,7 @@ def manifest(name, exists=None, root=REPO):
 
 
 def stos_z_sciezki(path):
-    """Stack name of a file under deploy/<x>/ or .ai/modules/<x>/kod/, else None."""
+    """Stack name of a file under deploy/<x>/ or a kod/ root of KORZENIE, else None."""
     m = _SCIEZKA.match(path)
     return (m.group(1) or m.group(2)) if m else None
 

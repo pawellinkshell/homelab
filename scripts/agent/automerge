@@ -57,7 +57,9 @@ script and .github/CODEOWNERS (generated: `automerge --codeowners`; a test keeps
     service agent folders (also agent.yaml, invariants.yaml), domain glossaries.
   - no class (the owner): every other path, e.g. other deploy/ directories (no pipeline:
     vaultwarden, a new stack), the rest of .ai/, files in the repo root.
-  - .ai/modules/<x>/kod/** (the new home of deploy/<x>/, D12 HOM-1117) has the class of deploy/<x>/**.
+  - .ai/modules/<x>/kod/** (the new home of deploy/<x>/, D12 HOM-1117) has the class of deploy/<x>/**;
+    so has <x>/kod/** in .ai/platform/engine, .ai/platform/services, .ai/infra/updates and
+    .ai/infra/compute (HOM-1670, decision code-next-to-card).
 Class B files that still go to the owner: <stack>/ts-config/** (Tailscale Serve/Funnel:
 exposure beyond the LAN is not undone by a rollback). An `.env` file never belongs in the
 repo. A file removed or renamed away is allowed only under docs/.
@@ -135,14 +137,23 @@ def matches(pattern, path):
     return re.fullmatch(rx, path) is not None
 
 
+# HOM-1670: roots of a unit's kod/ besides .ai/modules (KORZENIE of pve-op, decision code-next-to-card)
+KOD_ROOTS = ((".ai", "platform", "engine"), (".ai", "platform", "services"),
+             (".ai", "infra", "updates"), (".ai", "infra", "compute"))
+KOD_RE = re.compile(r"\.ai/(?:modules|platform/engine|platform/services|infra/updates|infra/compute)"
+                    r"/([^/]+)/kod/")
+
+
 def stack_dir(path):
-    """Name <x> of a file under deploy/<x>/ or its new home .ai/modules/<x>/kod/ (D12), else None.
+    """Name <x> of a file under deploy/<x>/ or its new home <root>/<x>/kod/ (D12, HOM-1670), else None.
     Own parser on purpose: scripts/smoke/stosy.py is class A, so it must not decide merge classes."""
     parts = path.split("/")
     if len(parts) > 2 and parts[0] == "deploy":
         return parts[1]
     if len(parts) > 4 and parts[:2] == [".ai", "modules"] and parts[3] == "kod":
         return parts[2]
+    if len(parts) > 5 and tuple(parts[:3]) in KOD_ROOTS and parts[4] == "kod":
+        return parts[3]
     return None
 
 
@@ -196,7 +207,7 @@ def runtime_file(path):
 
 
 def stack_move(f):
-    """HOM-1271/HOM-1278: a content-free rename deploy/<x>/... -> .ai/modules/<x>/kod/... of an A/B
+    """HOM-1271/HOM-1278: a content-free rename deploy/<x>/... -> <root>/<x>/kod/... (KOD_RE) of an A/B
     file that is no runtime file keeps its class; HOM-1319: so does one that changes only relative
     link targets (_links_only()). pr-etykiety klasa() uses this same rule.
     HOM-1290: the files API has no file modes; an entry with them (add_modes()) also needs both
@@ -205,7 +216,7 @@ def stack_move(f):
     if ("mode" in f or "previous_mode" in f) and (f.get("mode") is None
                                                   or f.get("mode") != f.get("previous_mode")):
         return False
-    m = re.match(r"\.ai/modules/([^/]+)/kod/", name)
+    m = KOD_RE.match(name)
     return bool(m and prev.startswith("deploy/%s/" % m.group(1))
                 and classify(prev) in ("A", "B") and not runtime_file(prev)
                 and (f.get("changes") == 0 or _links_only(f)))
