@@ -161,7 +161,7 @@ Sprawdzenie w CT 104: `curl -s 127.0.0.1:4322/api/v1/runs | head -c 200`; z CT 1
 
 ## Diagnostyka Proxmoxa: `pve-diag` (HOM-54)
 
-Agenci w CT 104 czytają stan węzła `pve` przez API PVE, bez SSH. `pve-diag` to skrypt Pythona (tylko biblioteka standardowa i `curl` z Debiana). Wysyła wyłącznie żądania GET tokenem z rolą `PVEAuditor` i przypina klucz publiczny certyfikatu `pve` (`curl --pinnedpubkey`). Gdy serwer pokaże inny klucz, skrypt kończy się błędem.
+Agenci w CT 104 czytają stan węzła `pve` przez API PVE, bez SSH. `pve-diag` to skrypt Pythona (tylko biblioteka standardowa i `curl` z Debiana). Wysyła wyłącznie żądania GET (przez bramkę, token z rolą `PVEAuditor`) i przypina klucz publiczny certyfikatu `pve` (`curl --pinnedpubkey`). Gdy serwer pokaże inny klucz, skrypt kończy się błędem.
 
 | Polecenie | Odpowiada na pytanie |
 |---|---|
@@ -174,33 +174,9 @@ Agenci w CT 104 czytają stan węzła `pve` przez API PVE, bez SSH. `pve-diag` t
 
 Czego nie ma: logu systemowego węzła (`syslog`/`journal` wymagają `Sys.Syslog`, którego `PVEAuditor` nie ma) i stanu PBS na ASUS-ie (włączany tylko nocą). Działania zmieniające stan (start, restart, migracja) idą przez CT 103 i claude-gate.
 
-Wdrożenie (właściciel). Na `pve` — osobny użytkownik i token z separacją uprawnień, nie token Homepage ani CT 103:
+Skąd token: `pve-diag` w CT 104 czyta API przez bramkę agentów `http://192.168.51.25:8203` (CT 108, HOM-247), która dokłada własny token `bramka@pve!podglad` (`PVEAuditor`); agent ma tylko `~/.config/homelab/bramka-token`. Osobny token PVE dla CT 104 usunięto w [HOM-1631](https://linear.app/pawel-linkshell-homelab/issue/HOM-1631): zapora CT 104 i tak blokuje port 8006. Skrypt umie czytać API wprost z pliku `PVE_TOKEN_FILE`, ale w CT 104 takiego pliku nie ma.
 
-```bash
-pveum user add cezar-agent@pve --comment "CT 104 Orca: pve-diag, HOM-54"
-pveum acl modify / --users cezar-agent@pve --roles PVEAuditor
-pveum user token add cezar-agent@pve diag --privsep 1 --comment "pve-diag, tylko odczyt"
-pveum acl modify / --tokens 'cezar-agent@pve!diag' --roles PVEAuditor
-```
-
-`token add` wypisuje sekret (`value`) tylko raz. Potem `pct enter 104` i jako root zainstaluj skrypt z repo `dev`:
-
-```bash
-su - dev -c 'git -C ~/homelab pull'
-install -m 755 /home/dev/homelab/deploy/orca/pve-diag /usr/local/bin/pve-diag
-su - dev
-```
-
-Jako `dev` wklej sekret w `read`, nie w linię polecenia:
-
-```bash
-mkdir -p -m 700 ~/.config/homelab
-read -rs S && printf 'PVEAPIToken=cezar-agent@pve!diag=%s\n' "$S" > ~/.config/homelab/pve-token && unset S
-chmod 600 ~/.config/homelab/pve-token
-pve-diag backups
-```
-
-Aktualizacja skryptu: po zmianie w repo `git pull` i ponowny `install` jak wyżej. Zależności (`python3`, `curl`) aktualizuje `unattended-upgrades`. Token leży w CT 104, więc jest w nocnym `vzdump` razem z resztą kontenera.
+Instalacja i aktualizacja skryptu: `ssh pve-op deploy orca` (tabela wyżej). Zależności (`python3`, `curl`) aktualizuje `unattended-upgrades`.
 
 ## Bramka poleceń: Jev (HOM-74)
 
@@ -282,7 +258,7 @@ Zapasowo, bez Tailscale: `ssh -L 4322:127.0.0.1:4322 dev@orca.home`, potem http:
 - Rejestr Orca nie ma własnego logowania: każda droga (LAN, Tailscale Serve) idzie przez Caddy z hasłem, a port `4322` słucha tylko na `127.0.0.1`. **Nigdy nie włączaj `tailscale funnel`.**
 - Agenci mają pełną powłokę w worktree (bez sandboksa). Granicą jest CT 104. Dodatkowo każde polecenie sprawdza [bramka Jev](#bramka-poleceń-jev-hom-74).
 - CT 104 nie ma kluczy SSH do `pve`, ASUS-a ani CT 101 i nie ma Dockera.
-- Każdy token jest osobny dla CT 104, z minimalnymi uprawnieniami. Token PVE `cezar-agent@pve!diag` (nazwa zewnętrzna, zmiana w osobnym zgłoszeniu) ma tylko `PVEAuditor`.
+- Każdy token jest osobny dla CT 104, z minimalnymi uprawnieniami. CT 104 nie ma własnego tokenu PVE: API czyta przez bramkę (`PVEAuditor`).
 
 ## Historia
 
