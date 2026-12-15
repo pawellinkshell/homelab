@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -102,6 +103,7 @@ class OrphanTest(unittest.TestCase):
 class ProcessTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)  # HOM-850
         self.dir = os.path.join(self.tmp, "watch")
         self.origin = os.path.join(self.tmp, "origin.git")
         self.repo = os.path.join(self.tmp, "repo")

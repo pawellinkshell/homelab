@@ -2,6 +2,7 @@
 """Tests for kontekst-prog.py (HOM-1008). Run: python3 .claude/hooks/test_kontekst_prog.py"""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,6 +20,7 @@ def entry(ctx, sidechain=False):
 class KontekstProgTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)  # HOM-850
         self.transcript = os.path.join(self.tmp, "t.jsonl")
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("CEZ_")}
         self.env["HOME"] = self.env["USERPROFILE"] = self.tmp  # USERPROFILE: ~ on Windows
