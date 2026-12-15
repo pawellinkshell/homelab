@@ -183,10 +183,13 @@ Zastępuje kopiowanie plików `scp … docker:/opt/<stos>/` i `docker compose up
 ```bash
 ssh pve-op app-diff homepage     # które pliki różnią się od main (new / changed / mode / same)
 ssh pve-op app-deploy homepage   # instalacja, docker compose up -d, restart z manifestu, stan
+ssh pve-op app-deploy homepage 2ec96e54   # to samo, ale z tego commita, nie z najnowszego main (HOM-1624)
 ssh pve-op app-rollback homepage # wycofanie ostatniego app-deploy (HOM-174)
 ssh pve-op mkdir-app 101 firefly # katalog /opt/firefly dla nowego stosu (tylko nowy)
 ssh pve-op mkdir-app 109 homepage # to samo w CT 109 `krytyczne` (HOM-359)
 ```
+
+**Wskazany commit** ([HOM-1624](https://linear.app/pawel-linkshell-homelab/issue/HOM-1624)). `app-diff` i `app-deploy` przyjmują opcjonalny drugi argument: SHA commita (7–40 znaków hex, małe litery). `pve-op` najpierw pobiera `main`, potem sprawdza, że commit istnieje i leży w historii `origin/main`; inaczej odmawia (kod 3), zanim cokolwiek przeczyta lub zapisze w CT. Manifest, pliki, kopia i `built.json` pochodzą wtedy z tego commita. Dzięki temu wywołujący instaluje dokładnie to, co sprawdził przez `app-diff`, nawet gdy `main` w międzyczasie ruszył. Bez argumentu działa jak wcześniej (najnowszy `origin/main`). Starszy commit z historii `main` też przejdzie, czyli to cofnięcie stosu; robi się je świadomie.
 
 Agent nie woła `app-deploy` wprost, tylko `python3 scripts/smoke/wdroz.py <stos>`: wdrożenie, smoke, a przy błędzie `app-rollback` ([docs/aktualizacje.md](aktualizacje.md#wycofanie-po-nieudanym-smoke)).
 

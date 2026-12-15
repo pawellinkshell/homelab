@@ -31,6 +31,7 @@ ssh pve-op diag 101 docker          # odczyt: config, disk, storage, snapshots, 
 ssh pve-op app-diff homepage        # co różni /opt/homepage w CT stosu (manifest "ct") od origin/main
 ssh pve-op drift                    # wszystkie komponenty i stosy naraz, z datą najstarszej niewdrożonej zmiany (HOM-313), plus pliki claude-gate na pve (HOM-420); pliki w CT czytane zbiorczo, 3 wywołania na CT (HOM-637)
 ssh pve-op app-deploy homepage      # pliki stosu + docker compose up -d + stan kontenerów
+ssh pve-op app-deploy homepage 2ec96e54   # z tego commita historii main, nie z najnowszego (także app-diff, HOM-1624)
 ssh pve-op app-rollback homepage    # wycofanie ostatniego app-deploy (do 24 h, HOM-174)
 ssh pve-op deploy-rollback bramka   # wycofanie ostatniego deploy komponentu (do 24 h, HOM-581; zwykle przez wdroz.py)
 ssh pve-op mkdir-app 101 firefly    # nowy pusty /opt/firefly (UID 1000); także CT 109 (HOM-359)

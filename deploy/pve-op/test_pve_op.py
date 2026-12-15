@@ -154,6 +154,10 @@ ATTACKS = [
     "app-deploy homepage/.env", "app-deploy .env", "app-deploy homepage.env", "app-diff nieznany",
     "app-deploy -f", "app-deploy /opt/homepage", "app-deploy homepage;id",
     "app-deploy $(id)", "app-deploy 101", "app-diff pve-op",
+    # HOM-1624: the pinned commit is 7-40 lowercase hex, never a ref name or an option
+    "app-deploy homepage HEAD", "app-deploy homepage main", "app-diff homepage abc12",
+    "app-deploy homepage " + "A" * 40, "app-deploy homepage " + "a" * 41,
+    "app-deploy homepage abcdef0 x", "app-deploy homepage HEAD~1",
     "app-rollback", "app-rollback nieznany", "app-rollback ../homepage", "app-rollback homepage x",
     "app-rollback pve-op", "app-rollback /opt/homepage", "app-rollback homepage;id",
     # mkdir-app: CT 101 only, one plain new name
@@ -1751,6 +1755,61 @@ class AppDeploy(DeployBase):
         self.assertEqual(self.main("app-deploy", "homepage")[0], 0)
         self.assertNotIn(["restart", "hoststats"], self.compose())
         self.assertIn(["up", "-d"], self.compose())
+
+    def head(self):
+        return self.sh("git", "-C", self.src, "rev-parse", "HEAD").strip()
+
+    def test_a1_pinned_commit_installed_not_newer_main(self):
+        """HOM-1624 A1: main moved after app-diff; app-deploy <stack> <commit> installs that commit."""
+        self.hp_commit(services="- A\n")
+        checked = self.head()
+        rc, out = self.main("app-diff", "homepage", checked)
+        self.assertEqual(rc, 0, out)
+        self.hp_commit(services="- B\n")          # main moves on
+        for i, pin in enumerate((checked, checked[:12])):
+            with self.subTest(pin=pin):
+                self.ct.clear()
+                rc, out = self.main("app-deploy", "homepage", pin,  # new minute: own backup stamp
+                                    now=NOON + dt.timedelta(minutes=i))
+                self.assertEqual(rc, 0, out)
+                self.assertIn(f"origin/main {checked[:12]}", out)  # wdroz.sha_of reads this
+                self.assertEqual(self.ct[("101", "/opt/homepage/config/services.yaml")][0], b"- A\n")
+                self.assertEqual(self.last()["commit"], checked)
+                with open(os.path.join(self.last()["backup"], "files.json")) as f:
+                    self.assertEqual(json.load(f)["commit"], checked)
+
+    def test_a2_commit_outside_main_installs_nothing(self):
+        """HOM-1624 A2: unknown commit, or one not in main's history: nothing installed, rc != 0."""
+        self.hp_commit(services="- A\n")
+        base = self.head()
+        self.hp_commit(services="- X\n")
+        gone = self.head()
+        self.assertEqual(self.main("app-diff", "homepage")[0], 0)   # `gone` is in the mirror now
+        self.sh("git", "-C", self.src, "reset", "-q", "--hard", base)
+        self.hp_commit(services="- Y\n")          # main rewritten: `gone` is not its ancestor
+        for pin in (gone, "0" * 40, "deadbeef1"):
+            for op in ("app-deploy", "app-diff"):
+                with self.subTest(op=op, pin=pin):
+                    self.calls.clear()
+                    rc, out = self.main(op, "homepage", pin)
+                    self.assertNotEqual(rc, 0, out)
+                    self.assertEqual(rc, 3, out)
+                    self.assertEqual(self.calls, [])    # not even a read in the CT
+                    self.assertEqual(self.last()["decision"], "denied")
+        self.assertEqual(self.ct, {})
+        rc, out = self.main("can-i", "app-deploy", "homepage", gone)
+        self.assertEqual(rc, 3, out)
+
+    def test_a3_without_commit_installs_newest_main(self):
+        """HOM-1624 A3: app-deploy <stack> without a commit works as before: newest origin/main."""
+        self.hp_commit(services="- A\n")
+        self.hp_commit(services="- B\n")
+        newest = self.head()
+        rc, out = self.main("app-deploy", "homepage")
+        self.assertEqual(rc, 0, out)
+        self.assertIn(f"origin/main {newest[:12]}", out)
+        self.assertEqual(self.ct[("101", "/opt/homepage/config/services.yaml")][0], b"- B\n")
+        self.assertEqual(self.last()["commit"], newest)
 
     def test_restarts_are_one_compose_step(self):
         """HOM-1448: every restart of a stack in one `docker compose restart`, RESTART_TIMEOUT."""
