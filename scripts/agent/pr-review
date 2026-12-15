@@ -797,7 +797,7 @@ def start(number, issue_file, owner_approved=False):
     title += " run %d%s" % (nr, uncounted)
     # The run worktree starts at main; the reviewer checks out the Head SHA itself.
     task = build_task(pr, issue_text, incremental, header + vrows + krows + erows)
-    try:  # HOM-659: the workflow picks its model itself (check `scope`, Codex for B)
+    try:  # HOM-659: the workflow picks its model itself (check `scope`, Sonnet for B since HOM-1334)
         run_id = rejestr.start(WORKFLOW, task=task, pr=number, title=title)
     except rejestr.RejestrError as e:
         die(3, "Orca: %s" % e)

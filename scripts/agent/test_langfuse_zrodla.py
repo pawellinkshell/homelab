@@ -211,6 +211,7 @@ class Poziomy(unittest.TestCase):
             (score["traceId"], score["name"], score["value"], score["dataType"], score["comment"]),
             (lz.li.trace_id(fail["id"]), "verdict", "FAIL", "CATEGORICAL", "runda 2"))   # title: "run 2"
         self.assertEqual(score["timestamp"], "2026-12-04T19:43:10Z")
+        self.assertEqual(score["environment"], "orca")                  # HOM-1656 A3: not `default`
         self.assertEqual(lz.orca_scores(fail), [score])                  # stable id: a resend overwrites
         # a loop runs the verdict twice, no "run N" in the title: one score per execution
         passed = dict(fail["steps"][0], status="done", outputs={"exitCode": 0, "output": "VERDICT: pass"})
@@ -581,7 +582,7 @@ class Jev(unittest.TestCase):
         self.assertEqual(len({sp["spanId"] for sp in spans}), 2)
         self.assertEqual(scores, [{"id": "jev-" + spans[1]["spanId"], "traceId": spans[1]["traceId"],
                                    "observationId": spans[1]["spanId"], "name": "jev_risk", "value": 0.7,
-                                   "dataType": "NUMERIC", "timestamp": scores[0]["timestamp"]}])
+                                   "dataType": "NUMERIC", "environment": "ct104", "timestamp": scores[0]["timestamp"]}])
         self.assertEqual(state["jev"]["pliki"], {})                      # nothing saved before the send
         commit()
         self.assertEqual(state["jev"]["pliki"], {self.PATH: len(data)})
@@ -658,7 +659,8 @@ class PveGate(unittest.TestCase):
         self.assertNotIn("cmd", json.dumps(spans))
         self.assertEqual(scores, [{"id": "pve-gate-" + spans[0]["spanId"], "traceId": spans[0]["traceId"],
                                    "observationId": spans[0]["spanId"], "name": "pve_gate_risk", "value": 0.7,
-                                   "dataType": "NUMERIC", "timestamp": "2026-12-11T10:00:00+01:00"}])
+                                   "dataType": "NUMERIC", "environment": "lenovo-pve-bramka",
+                                   "timestamp": "2026-12-11T10:00:00+01:00"}])
         self.assertEqual(state.get("pve_gate", {}).get("ts"), None)      # nothing saved before the send
         commit()
         self.assertEqual(state["pve_gate"], {"ts": "2026-12-11T09:00:05Z", "sha": ["ffff"]})
