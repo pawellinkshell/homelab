@@ -2,6 +2,7 @@
 """Tests for claude-ps-guard.py and claude-path.py (HOM-346). Run: python3 .claude/hooks/test_claude_ps_guard.py"""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -62,6 +63,7 @@ class GuardTest(unittest.TestCase):
 class PathTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)  # HOM-850
         os.makedirs(os.path.join(self.tmp, ".local/bin"))
         self.envf = os.path.join(self.tmp, "env")
         self.env = {"HOME": self.tmp, "PATH": "/nonexistent", "CLAUDE_ENV_FILE": self.envf}
