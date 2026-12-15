@@ -189,7 +189,7 @@ def verdict_score(rid, oid, out, at, rnd=None):
     if not value:
         return None
     s = {"id": "verdict-" + li.span_id(oid), "traceId": li.trace_id(rid), "name": "verdict",
-         "value": value, "dataType": "CATEGORICAL", "timestamp": at}
+         "value": value, "dataType": "CATEGORICAL", "environment": "orca", "timestamp": at}
     if rnd:
         s.update(comment=f"runda {rnd}", metadata={"round": rnd})
     return s
@@ -621,7 +621,8 @@ def jev_item(oid, d):
     score = None
     if isinstance(risk, (int, float)) and not isinstance(risk, bool):
         score = {"id": "jev-" + sp["spanId"], "traceId": tid, "observationId": sp["spanId"], "name": "jev_risk",
-                 "value": float(risk), "dataType": "NUMERIC", "timestamp": t.isoformat()}
+                 "value": float(risk), "dataType": "NUMERIC", "environment": "ct104",
+                 "timestamp": t.isoformat()}
     return sp, score
 
 
@@ -674,7 +675,8 @@ def pve_gate_item(d):
     score = None
     if isinstance(risk, (int, float)) and not isinstance(risk, bool):
         score = {"id": "pve-gate-" + sp["spanId"], "traceId": sp["traceId"], "observationId": sp["spanId"],
-                 "name": "pve_gate_risk", "value": float(risk), "dataType": "NUMERIC", "timestamp": t.isoformat()}
+                 "name": "pve_gate_risk", "value": float(risk), "dataType": "NUMERIC",
+                 "environment": tr["source"], "timestamp": t.isoformat()}
     return sp, score
 
 
