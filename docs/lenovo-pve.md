@@ -203,11 +203,11 @@ Uprawnienia:
 | Dostęp | Zakres | Gdzie leży poświadczenie |
 |---|---|---|
 | GitHub | Fine-grained PAT tylko dla `pawellinkshell/homelab`: Contents, Pull requests i Commit statuses (zapis; statusy od HOM-660 dla `pr-review` z CT 104), Actions i Metadata (odczyt); bez Workflows. Odczytu „check runs” token fine-grained nie dostaje (GitHub zawsze zwraca 403), CI czyta się przez `gh run list`. Osobny od PAT-a CT 103. Bez odczytu Actions i Commit statuses węzeł `github.wait-ci` nie widzi wyniku CI i czeka do limitu czasu ([HOM-490](https://linear.app/pawel-linkshell-homelab/issue/HOM-490)) | `~dev/.config/gh/hosts.yml` w CT 104 |
-| API PVE | Token `cezar-agent@pve!diag`, rola `PVEAuditor` na `/`, privsep; tylko odczyt, osobny od tokenów Homepage i CT 103. Narzędzie [`pve-diag`](https://github.com/pawellinkshell/homelab/blob/main/deploy/orca/README.md#diagnostyka-proxmoxa-pve-diag-hom-54) przypina klucz publiczny certyfikatu `pve` ([HOM-54](https://linear.app/pawel-linkshell-homelab/issue/HOM-54)) | `~dev/.config/homelab/pve-token` (600) w CT 104 |
+| API PVE | Bez własnego tokenu PVE (dawny token diagnostyczny CT 104 usunął właściciel 15.12.2026, HOM-1620). Narzędzie [`pve-diag`](https://github.com/pawellinkshell/homelab/blob/main/deploy/orca/README.md#diagnostyka-proxmoxa-pve-diag-hom-54) czyta API przez bramkę podglądu (CT 108, jej token `PVEAuditor`, HOM-247) | `~dev/.config/homelab/bramka-token` (600) w CT 104 |
 | SSH do hostów i CT 101 | Powłoki **brak**. Na `pve` tylko [`pve-op`](pve-op.md) (konto `pve-agent`, klucz `pve-op@ct104` tylko z `192.168.51.16`, zamknięta lista operacji); reszta działań na hostach idzie przez CT 103 i claude-gate | `~dev/.ssh/id_ed25519_pve_op` w CT 104 |
 | Docker | Brak | — |
 
-Odebranie dostępu: unieważnij PAT na GitHubie; `pveum user token remove cezar-agent@pve diag` na `pve`; `systemctl stop caddy` i `tailscale serve --https=443 off` w CT 104 (lub usuń węzeł `orca` w panelu Tailscale); `systemctl disable --now orcad` w CT 104 albo `pct stop 104`.
+Odebranie dostępu: unieważnij PAT na GitHubie; usuń `~dev/.config/homelab/bramka-token` w CT 104; `systemctl stop caddy` i `tailscale serve --https=443 off` w CT 104 (lub usuń węzeł `orca` w panelu Tailscale); `systemctl disable --now orcad` w CT 104 albo `pct stop 104`.
 
 #### Serwer Orca (`orcad`) { #serwer-orca-ct-104 }
 

@@ -48,10 +48,6 @@ LATER = {
     "scripts/higiena/test_po_scaleniu.py": "HOM-1636",
     "scripts/orca/promocja-uwag": "HOM-1636",
     "scripts/orca/test_promocja_uwag.py": "HOM-1636",
-    # external names that only the owner can rename
-    "docs/lenovo-pve.md": "owner: PVE token of CT 104",
-    "docs/logowanie.md": "owner: Vaultwarden entry",
-    ".ai/platform/services/orca/agent/card.md": "owner: Linear API key name",
 }
 
 
