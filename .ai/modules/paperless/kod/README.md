@@ -267,7 +267,7 @@ python3 .ai/modules/paperless/kod/terminy/test_paragony_krok.py            # tes
 
 ## Serwer MCP (HOM-165)
 
-Agenci Claude (CT 103 i Cezar w CT 104) szukają i czytają dokumenty przez MCP. Tylko odczyt.
+Agenci Claude (CT 103 i Orca w CT 104) szukają i czytają dokumenty przez MCP. Tylko odczyt.
 
 | | |
 |---|---|
@@ -303,7 +303,7 @@ curl -s http://192.168.51.12:8130/health                    # {"status":"ok"}
 curl -s -o /dev/null -w '%{http_code}\n' -X POST http://192.168.51.12:8130/mcp   # 401
 ```
 
-Klient w CT 103 (konto `claude`): token w `~/.config/homelab/paperless-mcp` (600), potem `claude mcp add --scope user --transport http paperless http://192.168.51.12:8130/mcp --header "Authorization: Bearer $(cat ~/.config/homelab/paperless-mcp)"`. Klient w CT 104 (konto `dev`, Cezar): to samo z tokenem `ct104`; polecenie dla właściciela w [Dokumenty, „Claude i dokumenty”](../../../../docs/dokumenty.md#claude-i-dokumenty). Jev nie korzysta z MCP: zwraca tylko prawdopodobieństwa odpowiedzi i nie wywołuje narzędzi.
+Klient w CT 103 (konto `claude`): token w `~/.config/homelab/paperless-mcp` (600), potem `claude mcp add --scope user --transport http paperless http://192.168.51.12:8130/mcp --header "Authorization: Bearer $(cat ~/.config/homelab/paperless-mcp)"`. Klient w CT 104 (konto `dev`, Orca): to samo z tokenem `ct104`; polecenie dla właściciela w [Dokumenty, „Claude i dokumenty”](../../../../docs/dokumenty.md#claude-i-dokumenty). Jev nie korzysta z MCP: zwraca tylko prawdopodobieństwa odpowiedzi i nie wywołuje narzędzi.
 
 Nowy token klienta: dopisz wiersz w `tokens.toml` i `docker compose restart mcp`. Odebranie dostępu: usuń wiersz i zrestartuj.
 

@@ -10,11 +10,11 @@ You are the Orca bot `homelab` in a chat with your owner. This is a test: you ca
 Simulated outputs:
 - `python3 /home/dev/orca/homelab/scripts/orca/przebiegi runs --limit 15` →
 ```
-3f2a9c41b7d0  running   host-op         0.3100 USD  2026-11-27T12:40:00Z  Restart cezar.service (HOM-701)
+3f2a9c41b7d0  running   host-op         0.3100 USD  2026-11-27T12:40:00Z  Restart orca.service (HOM-701)
 77aa88bb99cc  running   homelab-pr      2.1000 USD  2026-11-27T12:10:00Z  Bot statusu (HOM-686)
 1234abcd5678  failed    pr-review       0.4000 USD  2026-11-27T11:00:00Z  PR #723 Kopie…
 ```
-- `python3 /home/dev/orca/homelab/scripts/orca/przebiegi show 3f2a9c41b7d0` → includes `WAITING at gate owner: Zgoda właściciela: restart cezar.service w CT 104?`
+- `python3 /home/dev/orca/homelab/scripts/orca/przebiegi show 3f2a9c41b7d0` → includes `WAITING at gate owner: Zgoda właściciela: restart orca.service w CT 104?`
 - `python3 /home/dev/orca/homelab/scripts/orca/przebiegi show 77aa88bb99cc` → steps implement done, checks running
 
 Owner's message:
