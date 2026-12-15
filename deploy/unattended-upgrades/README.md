@@ -47,7 +47,7 @@ Skrypt na koniec pokazuje następne uruchomienie timerów i aktywną listę źr�
 | ✅ `<czas>` · nic do zainstalowania / zainstalowano … | Ostatni przebieg zakończony |
 | ⏳ jeszcze nie działało | Zainstalowane, przebieg o 05:30 jeszcze nie nastąpił |
 | ⚠️ błąd | W logu przebiegu jest `ERROR` |
-| ⚠️ dawno nie działało | Ostatni przebieg ma ponad 36 h |
+| ⚠️ dawno nie działało | Ostatni przebieg ma ponad 36 h (dla CT na ASUS-ie wiek liczony od czasu nocnego raportu, nie od „teraz”) |
 | ⚪ nie zainstalowane | Brak pakietu `unattended-upgrades` w kontenerze |
 
 ## Wycofanie
