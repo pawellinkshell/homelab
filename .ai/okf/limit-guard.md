@@ -4,7 +4,7 @@ description: Cache guard, 5-hour limit guard, weekly limit forecast and the prog
 domain: agent-factory
 code_refs: [.claude/hooks/limit-guard.py, .claude/hooks/cache-guard.py, .claude/hooks/kontekst-prog.py, .claude/hooks/test_limit_guard.py, .claude/hooks/test_cache_guard.py, .claude/hooks/test_kontekst_prog.py]
 docs: [docs/agent-handoff.md, docs/audyt-tokenow-2026-11.md]
-generated: {by: claude-code/homelab, at: 2026-12-15T19:40:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-15T18:58:00Z}
 stale_after: "2027-02-11"
 ---
 # Limit guards: cache, 5-hour, weekly, progress

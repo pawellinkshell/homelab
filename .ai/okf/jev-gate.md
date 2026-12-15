@@ -4,7 +4,7 @@ description: Jev: command gate hook in Orca runs (Claude and Codex) (hard rules,
 domain: agent-factory
 code_refs: [scripts/jev/**, deploy/orca/codex-requirements.toml, deploy/orca/codex-managed-config.toml]
 docs: [docs/jev.md]
-generated: {by: claude-code/homelab, at: 2026-12-15T19:40:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-15T18:58:00Z}
 stale_after: "2027-02-22"
 ---
 # Jev command gate and measurements

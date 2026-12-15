@@ -4,8 +4,8 @@
 Fails when:
 - a tracked file name contains the old name (`git ls-files`),
 - a tracked file's content contains it (`git grep -i`), and the file is not kept below,
-- a tracked file's content contains the env prefix (`git grep`, case-sensitive), and the file is
-  not in PREFIX_KEEP (KEEP is for the name only).
+- a tracked file's content contains the env prefix (`git grep`, case-sensitive); no exceptions
+  (KEEP is for the name only).
 
 The name and the prefix are built from parts, so this check and its test never match themselves.
 
@@ -34,9 +34,6 @@ KEEP = {
 # Dated records of 2026-11-29: a skill usage analysis and an eval result, kept as written.
 KEEP_PREFIXES = ("knowledge/skills/analysis/", "knowledge/skills/decisions/2026-11-29-",
                  ".claude/evals/wyniki/2026-11-29-")
-# The env prefix only. HOM-1644: recorded agent commands, the Jev gate's measured data (owner decision pending).
-PREFIX_KEEP = {"scripts/jev/data/gate_runs.jsonl": "HOM-1644"}
-
 
 def kept(path):
     return path in KEEP or path.startswith(KEEP_PREFIXES)
@@ -49,7 +46,7 @@ def errors(names, hits, prefix_hits=()):
     errs += ["%s: contains the old engine name (HOM-1620); rename it or keep it in %s"
              % (h, "scripts/checks/check_stara_nazwa.py") for h in sorted(hits) if not kept(h)]
     errs += ["%s: contains the old engine env prefix %s (HOM-1644); use ORCA_* or HOMELAB_*" % (h, PREFIX)
-             for h in sorted(prefix_hits) if h not in PREFIX_KEEP]
+             for h in sorted(prefix_hits)]
     return errs
 
 

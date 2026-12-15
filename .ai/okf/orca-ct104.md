@@ -4,7 +4,7 @@ description: Orca host in CT 104 - Caddy and run registry, orcad, repo sync, ide
 domain: agent-factory
 code_refs: [deploy/orca/**, .ai/orca/host-op/**, .ai/orca/tozsamosci.yaml]
 docs: [deploy/orca/README.md, docs/pr-review.md, docs/tozsamosc-agentow.md]
-generated: {by: claude-code/homelab, at: 2026-12-15T19:40:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-15T18:58:00Z}
 stale_after: "2027-02-11"
 ---
 # Orca host: CT 104
