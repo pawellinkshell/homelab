@@ -1034,8 +1034,9 @@ def main(argv=None):
         with open(a.truth_json, encoding="utf-8") as f:
             given = json.load(f)
     truth = truths({"cases": suite_cases(key, a.suite)}, given=given)
-    worktree = os.environ.get("CEZ_WORKTREE") or (None if a.run_json else os.getcwd())
-    cur = grade(key, run, collect(run, events), truth, worktree, os.environ.get("CEZ_BASE"), a.suite)
+    # Old names stay until the agent-eval workflows set ORCA_EVAL_* (HOM-1644 drops them).
+    worktree = os.environ.get("ORCA_EVAL_WORKTREE") or os.environ.get("CEZ_WORKTREE") or (None if a.run_json else os.getcwd())
+    cur = grade(key, run, collect(run, events), truth, worktree, os.environ.get("ORCA_EVAL_BASE") or os.environ.get("CEZ_BASE"), a.suite)
     hist = load_history(a.history)
     prev = baseline(hist)
     regs = regressions(key, cur, prev)
