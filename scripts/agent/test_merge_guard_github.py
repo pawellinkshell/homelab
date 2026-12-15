@@ -9,6 +9,7 @@ import io
 import itertools
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -383,10 +384,19 @@ class StateMapping(unittest.TestCase):
         more than the grant in use, and none once 9 are in use."""
         row = {"pr": 7, "rounds": 3, "max_rounds": engine.MAX_ROUNDS + 1, "action": "WAIT_OWNER",
                "exhausted": True}
-        self.assertIn("`7 2 HOM-xx`", gr.owner_line(row))
+        self.assertIn("`7 2 HOM-n`", gr.owner_line(row))
+        self.assertIn("wpisz numer zadania", gr.owner_line(row))
+        # HOM-1020: with the issue the line is ready to paste and the rounds parser accepts it
+        said = gr.owner_line(dict(row, issue="HOM-1011"))
+        line = re.search(r"`([^`]*HOM-1011)`", said).group(1)
+        self.assertEqual(line, "7 2 HOM-1011")
+        self.assertTrue(sources.ROUNDS_LINE.fullmatch(line))
+        self.assertNotIn("wpisz numer", said)
+        self.assertEqual(cli.CLOSES.search("x\nCloses HOM-1020\n").group(1), "HOM-1020")
+        self.assertIsNone(cli.CLOSES.search("no issue"))
         # review B5 of ae6c8bf: 3 burned against 2 needs a grant of 2, not 1
-        self.assertIn("`7 2 HOM-xx`", gr.owner_line(dict(row, max_rounds=engine.MAX_ROUNDS)))
-        self.assertIn("`7 1 HOM-xx`", gr.owner_line(dict(row, rounds=2, max_rounds=engine.MAX_ROUNDS)))
+        self.assertIn("`7 2 HOM-n`", gr.owner_line(dict(row, max_rounds=engine.MAX_ROUNDS)))
+        self.assertIn("`7 1 HOM-n`", gr.owner_line(dict(row, rounds=2, max_rounds=engine.MAX_ROUNDS)))
         self.assertNotIn("merge-guard-rundy", gr.owner_line(dict(row, rounds=12)))
         full = gr.owner_line(dict(row, max_rounds=engine.MAX_ROUNDS + 9))
         self.assertNotIn("merge-guard-rundy", full)
