@@ -141,12 +141,18 @@ def sample(now, history_path, key="limit_5h", keep=HISTORY_KEEP, usage=None, max
     except (OSError, ValueError):
         readings = []
     try:
-        mtime = os.path.getmtime(usage)
-        if now - mtime <= max_age and not any(r.get("ts") == mtime for r in readings):
-            with open(usage) as f:
-                parsed = parse_usage(json.load(f).get(key, ""), mtime)
+        with open(usage) as f:
+            at = os.fstat(f.fileno()).st_mtime
+            u = json.load(f)
+        # HOM-1647: the time of the reading is `ts` (a failed ask keeps old lines up to 15 min),
+        # never later than the write; the mtime without `ts` (same as merge-guard usage_read_at)
+        ts = u.get("ts")
+        if isinstance(ts, (int, float)) and not isinstance(ts, bool) and ts > 0:
+            at = min(float(ts), at)
+        if now - at <= max_age and not any(r.get("ts") == at for r in readings):
+            parsed = parse_usage(u.get(key, ""), at)
             if parsed:
-                readings.append({"ts": mtime, "pct": parsed[0], "reset": parsed[1]})
+                readings.append({"ts": at, "pct": parsed[0], "reset": parsed[1]})
                 readings = [r for r in readings if now - r["ts"] <= keep]
                 os.makedirs(os.path.dirname(history_path), exist_ok=True)
                 tmp = history_path + ".tmp"
