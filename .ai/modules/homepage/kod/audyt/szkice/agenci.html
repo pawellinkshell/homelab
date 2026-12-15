@@ -91,7 +91,7 @@ svg text{font-family:system-ui,sans-serif}
 <tr><td>CT 101 docker</td><td>.12</td><td>immich, immich-power-tools, filebrowser, navidrome, jellyfin, beets, wymiana, zdrowie, paperless, firefly, poczta, metryki, tailnet</td><td>personal-data, documents, papers-and-money, platform</td><td><span class="ok">✅</span> agenty usług; <span class="ok">✅</span> host CT 101 (docker)</td></tr>
 <tr><td>CT 102 adguard</td><td>.13</td><td>AdGuard (DNS)</td><td>platform</td><td><span class="ok">✅</span> adguard</td></tr>
 <tr><td>CT 103 claude</td><td>.15</td><td>sesje agentów, handoff, nadzorca, kontekst</td><td>agent-factory</td><td>karty fabryki; <span class="ok">✅</span> host CT 103 (claude-code)</td></tr>
-<tr><td>CT 104 cezar</td><td>—</td><td>Cezar (workflowy, pr-review)</td><td>agent-factory</td><td>karta cezar; <span class="ok">✅</span> host CT 104 (cezar)</td></tr>
+<tr><td>CT 104 orca</td><td>—</td><td>Orca (workflowy, pr-review)</td><td>agent-factory</td><td>karta orca; <span class="ok">✅</span> host CT 104 (orca)</td></tr>
 <tr><td>CT 105 gh-runner</td><td>—</td><td>GitHub Actions runner</td><td>agent-factory</td><td><span class="ok">✅</span> gh-runner</td></tr>
 <tr><td>CT 106 nas</td><td>.23</td><td>NAS (HDD 750 GB)</td><td>data-continuity</td><td><span class="ok">✅</span> nas</td></tr>
 <tr><td>CT 107 lab</td><td>—</td><td>Caddy + własne CA (HTTPS *.lab.home)</td><td>foundations</td><td><span class="ok">✅</span> lab</td></tr>
@@ -130,10 +130,10 @@ const SERVICES = {
   'papers-and-money':[['firefly',6390],['poczta',6865]],
   'personal-data':[['beets',5066],['filebrowser',4836],['immich',7835],['immich-power-tools',3380],['jellyfin',4064],['navidrome',4346],['wymiana',3871],['zdrowie',10882]],
   home:[['ezviz-proxy',4065],['glos',3796],['ha-asus-ladowanie',2967],['homeassistant',2401],['pytania',4581]],
-  'agent-factory':[['cezar',3576],['claude-code',2815],['gh-runner',2380]],
+  'agent-factory':[['orca',3576],['claude-code',2815],['gh-runner',2380]],
 };
 // cross-cutting OKF cards that today act as "agents" of the factory
-const FACTORY = [['agent-workflow',6697],['pr-review',4662],['handoff',3650],['verifiability',6474],['event-ledger',8487],['owner-loop',8782],['cezar',16388],['token-economy',14722]];
+const FACTORY = [['agent-workflow',6697],['pr-review',4662],['handoff',3650],['verifiability',6474],['event-ledger',8487],['owner-loop',8782],['orca',16388],['token-economy',14722]];
 const MISSING = {
   foundations:[['bezpieczeństwo',0]],
 };
@@ -188,8 +188,8 @@ function buildNodes(){
   const nodes=[], links=[];
   // orchestration row
   const orch = state.view==='dzis' && state.gran==='domain' && state.route==='label'
-    ? [['sesja','Sesja ogólna (72/75)'],['handoff','handoff'],['cezar','Cezar'],['nadzorca','nadzorca']]
-    : [['router','Router zadań'],['handoff','handoff'],['cezar','Cezar'],['nadzorca','nadzorca']];
+    ? [['sesja','Sesja ogólna (72/75)'],['handoff','handoff'],['orca','Orca'],['nadzorca','nadzorca']]
+    : [['router','Router zadań'],['handoff','handoff'],['orca','Orca'],['nadzorca','nadzorca']];
   orch.forEach(([id,l],i)=>nodes.push({id,label:l,x:X0+i*200+300,y:Y_ORCH,w:170,h:34,kind:'orch'}));
   DOMAINS.forEach((d,i)=>{
     const x=X0+i*COLW;
@@ -287,7 +287,7 @@ function openDetail(n){
   <div class="kv" style="margin:8px 0">
    <span>Karta</span><span>${sz}</span>
    ${n.dom?`<span>Domena</span><span>${n.dom}</span>`:''}
-   ${n.kind==='svc'?`<span>Folder</span><span style="font-family:monospace;font-size:11px">.ai/platform/services/${n.id}/agent/</span><span>agent.yaml</span><span>${state.view==='dzis'?'jest, niepodłączony do Cezara':'podłączony: model, narzędzia, write_paths, never'}</span>`:''}
+   ${n.kind==='svc'?`<span>Folder</span><span style="font-family:monospace;font-size:11px">.ai/platform/services/${n.id}/agent/</span><span>agent.yaml</span><span>${state.view==='dzis'?'jest, niepodłączony do Orcaa':'podłączony: model, narzędzia, write_paths, never'}</span>`:''}
    ${n.kind==='missing'?`<span>Do zrobienia</span><span>folder, agent.yaml, karta, memory.md</span>`:''}
   </div>
   <textarea id="ctext" placeholder="Uwaga do tego węzła…">${comments[n.id]||''}</textarea>
@@ -326,7 +326,7 @@ function updatePrompt(){
   L.push('Zmieniamy architekturę agentów w homelabie (projekt OKF / Dark factory). Dziś tylko 3 z 75 handoffów od 20.11 dostały wąski kontekst, a każda sesja czyta CLAUDE.md (7,9 KB) i cały MEMORY.md (15,8 KB).');
   const ch=[];
   if(!isDef('gran')) ch.push('jeden agent na usługę, host i bramkę (domena tylko koordynuje) — to zmiana decyzji `decisions/agent-per-domain`, klasa C');
-  if(!isDef('route')) ch.push('handoff i Cezar dobierają agenta automatycznie z `affected-paths`; bez etykiety Obszar sesja dostaje plik domeny, nigdy całe repo');
+  if(!isDef('route')) ch.push('handoff i Orca dobierają agenta automatycznie z `affected-paths`; bez etykiety Obszar sesja dostaje plik domeny, nigdy całe repo');
   if(!isDef('read')) ch.push('wąska sesja dostaje worktree z git sparse-checkout tylko ze swoimi ścieżkami (context, write_paths, code_refs), a hook `macierz-akcji` blokuje odczyt poza nimi');
   if(!isDef('mem')) ch.push('każdy agent ma `memory.md` w swoim folderze usługi (zmieniany przez PR), a globalny MEMORY.md zostaje krótkim indeksem');
   if(state.fmt==='kv') ch.push('karty i pamięć w formacie „jeden fakt w linii, klucz: wartość”, zwięzły angielski, bez prozy i historii zadań');

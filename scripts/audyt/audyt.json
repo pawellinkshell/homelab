@@ -371,10 +371,10 @@
    "group": "praca"
   },
   {
-   "id": "cezar",
-   "name": "Cezar (CT 104)",
+   "id": "orca",
+   "name": "Orca (CT 104)",
    "card": ".ai/okf/orca-ct104.md",
-   "summary": "Cezar uruchamia agentów na zadaniach Linear i review PR; repo-sync co 5 min, aktualizacja Claude Code 05:45; zatrzymany (HOM-662).",
+   "summary": "Orca w CT 104 uruchamia agentów na zadaniach Linear i review PR; repo-sync co 5 min, aktualizacja Claude Code 05:45.",
    "workflows": [
     {
      "id": "homelab-repo-sync",
@@ -385,7 +385,7 @@
      "source": "deploy/orca/homelab-repo-sync.timer",
      "steps": [
       {
-       "name": "pull main (bez restartu Cezara od HOM-1276)",
+       "name": "pull main (bez restartu silnika od HOM-1276)",
        "kind": "auto",
        "when": "zawsze; untracked plik blokuje sync"
       },
@@ -422,12 +422,12 @@
      ]
     },
     {
-     "id": "cezar-workflowy",
-     "name": "Workflowy Cezara",
-     "trigger": "cezar",
+     "id": "orca-workflowy",
+     "name": "Workflowy Orca",
+     "trigger": "orca",
      "schedule": "na zadanie Linear lub PR",
      "host": "CT 104",
-     "source": "pliki usunięte w HOM-1571 (Cezar zatrzymany, HOM-662)",
+     "source": "pliki usunięte w HOM-1571 (stary silnik zatrzymany, HOM-662)",
      "steps": [
       {
        "name": "homelab-pr: triage, implement, checks, review, verdict",
@@ -830,7 +830,7 @@
      "source": "scripts/agent/node-update, deploy/orca/homelab-npm-update.timer, deploy/update-report/update-report.timer",
      "steps": [
       {
-       "name": "Node, pyright, claude-hud, npm Cezara",
+       "name": "Node, pyright, claude-hud, npm w CT 104",
        "kind": "auto",
        "when": "bez PR; HUD_COMMIT tylko PR"
       },
@@ -1600,7 +1600,7 @@
    "id": "sso",
    "name": "Jedno logowanie (Pocket ID + oauth2-proxy)",
    "card": ".ai/modules/pocket-id/kod/README.md",
-   "summary": "Pocket ID (passkeye, OIDC) i oauth2-proxy (profil sso) zasłaniają przez Caddy w CT 107 Spliit, wizjer, panel Dom i Cezara. Stos w app-deploy.",
+   "summary": "Pocket ID (passkeye, OIDC) i oauth2-proxy (profil sso) zasłaniają przez Caddy w CT 107 Spliit, wizjer, panel Dom i panel Orca. Stos w app-deploy.",
    "workflows": [
     {
      "id": "sso-login",
@@ -1801,7 +1801,7 @@
       {
        "name": "PR, merge i app-deploy glos (s2p trenuje 1-3 min)",
        "kind": "hybrid",
-       "when": "Sonnet/Cezar; restart s2p tylko gdy zmienił się zdania/pl/homelab.yaml"
+       "when": "Sonnet/Orca; restart s2p tylko gdy zmienił się zdania/pl/homelab.yaml"
       },
       {
        "name": "Kopiowanie ha-zdania/ do /config/custom_sentences/pl w VM 100",
@@ -1898,11 +1898,11 @@
    "color": "#f5d7a1",
    "desc": "Repozytorium, PR, Actions"
   },
-  "cezar": {
-   "label": "Cezar CT 104",
+  "orca": {
+   "label": "Orca CT 104",
    "layer": "agenci",
    "color": "#b9e6d8",
-   "desc": "Cezar w CT 104: workflowy agentów, pr-review, Jev"
+   "desc": "Orca w CT 104: workflowy agentów, pr-review, Jev"
   },
   "gh-runner": {
    "label": "Runner CI",
@@ -2121,7 +2121,7 @@
    "desc": ""
   },
   "ct104": {
-   "label": "CT 104 Cezar",
+   "label": "CT 104 Orca",
    "layer": "agenci",
    "color": "#b9e6d8",
    "desc": ""
@@ -2238,11 +2238,11 @@
   },
   {
    "from": "ct103",
-   "to": "cezar",
+   "to": "orca",
    "type": "api",
-   "label": "brak odczytu przebiegów Cezara od HOM-1276; plik cezar-api (login claude-ct103) to login rejestru Orca",
+   "label": "brak odczytu przebiegów starego silnika od HOM-1276; plik orca-rejestr (login claude-ct103) to login rejestru Orca",
    "areas": [
-    "cezar",
+    "orca",
     "cykl-zmian",
     "sesje-agentow"
    ]
@@ -2396,39 +2396,39 @@
    ]
   },
   {
-   "from": "cezar",
+   "from": "orca",
    "to": "github",
    "type": "api",
    "label": "PR, odczyt gh",
    "areas": [
-    "cezar"
+    "orca"
    ]
   },
   {
-   "from": "cezar",
+   "from": "orca",
    "to": "linear",
    "type": "api",
    "label": "zadania, komentarze",
    "areas": [
-    "cezar"
+    "orca"
    ]
   },
   {
-   "from": "cezar",
+   "from": "orca",
    "to": "bramka",
    "type": "token",
    "label": "bramka-token do pve-diag :8203",
    "areas": [
-    "cezar"
+    "orca"
    ]
   },
   {
-   "from": "cezar",
+   "from": "orca",
    "to": "jev",
    "type": "file",
    "label": "PreToolUse hook, triage w trybie shadow",
    "areas": [
-    "cezar"
+    "orca"
    ]
   },
   {
@@ -2488,9 +2488,9 @@
   },
   {
    "from": "ct103",
-   "to": "cezar",
+   "to": "orca",
    "type": "token",
-   "label": "cezar-api",
+   "label": "orca-rejestr",
    "areas": [
     "sekrety"
    ]
@@ -3175,14 +3175,14 @@
    "kind": "okf-vs-code",
    "desc": "Timery homelab-repo-sync (5 min) i homelab-npm-update (05:45 +5 min losowo) zgodne z kartą.",
    "severity": "low",
-   "area": "cezar",
+   "area": "orca",
    "id": "R11"
   },
   {
    "kind": "other",
    "desc": "Limit pamięci 1536 MB nie zweryfikowany; test przy 64 MB nie zadziałał, otwarte w HOM-403.",
    "severity": "low",
-   "area": "cezar",
+   "area": "orca",
    "id": "R12"
   },
   {
@@ -3273,7 +3273,7 @@
   },
   {
    "kind": "other",
-   "desc": "Karta paperless jest w .ai/modules/paperless/, a .ai/okf/documents.md to tylko wskaźnik; agent.yaml nie jest jeszcze wpięty w Cezara.",
+   "desc": "Karta paperless jest w .ai/modules/paperless/, a .ai/okf/documents.md to tylko wskaźnik; agent.yaml nie jest jeszcze wpięty w Orca.",
    "severity": "low",
    "area": "paperless",
    "id": "R32"
@@ -3409,7 +3409,7 @@
     "sesje-agentow",
     "ci",
     "dostep-do-hostow",
-    "cezar",
+    "orca",
     "bramka-agentow",
     "sekrety"
    ],
@@ -3482,7 +3482,7 @@
      "when": "przed każdym startem (HOM-382)"
     },
     {
-     "name": "Budżet zadania: 8 przebiegów Cezara, 5 USD, 12 startów",
+     "name": "Budżet zadania: 8 przebiegów Orca, 5 USD, 12 startów",
      "kind": "auto",
      "when": "liczone od ostatniej Twojej odpowiedzi (HOM-392)"
     },
@@ -3522,7 +3522,7 @@
      "when": "przed każdym PR"
     },
     {
-     "name": "Agent Cezara edytuje tylko swój Bounded Context",
+     "name": "Agent Orca edytuje tylko swój Bounded Context",
      "kind": "auto",
      "when": "macierz akcji w CT 104 (HOM-395)"
     },
@@ -3705,7 +3705,7 @@
      "when": "poniedziałek 07:10 (HOM-406)"
     },
     {
-     "name": "Przegląd higieny repo przez Cezara",
+     "name": "Przegląd higieny repo przez Orca",
      "kind": "auto",
      "when": "co tydzień (HOM-405)"
     },
@@ -3828,7 +3828,7 @@
     ],
     [
      "A",
-     "docs/**, README.md, mkdocs.yml, karty OKF i karty usług Cezara, scripts/** poza klasą C",
+     "docs/**, README.md, mkdocs.yml, karty OKF i karty usług Orca, scripts/** poza klasą C",
      "merge-guard (automerge)"
     ],
     [
@@ -3838,7 +3838,7 @@
     ],
     [
      "C",
-     "CLAUDE.md, .claude/**, .ai/** poza kartami, .github/**, scripts/agent|checks|jev, deploy/pve-op|claude-gate|claude-code|cezar, komponenty roota (nightly-backup, glances, update-report, vzdump-check, unattended-upgrades, claude-usage, smoke, lab, bramka), Renovate",
+     "CLAUDE.md, .claude/**, .ai/** poza kartami, .github/**, scripts/agent|checks|jev, deploy/pve-op|claude-gate|claude-code|orca, komponenty roota (nightly-backup, glances, update-report, vzdump-check, unattended-upgrades, claude-usage, smoke, lab, bramka), Renovate",
      "tylko właściciel"
     ],
     [
@@ -3941,7 +3941,7 @@
   },
   {
    "name": "Klasa C (tylko właściciel)",
-   "desc": "CLAUDE.md i CLAUDE.local.md wszędzie, .claude/**, .ai/** poza kartami, .github/**, scripts/agent, checks, jev, deploy/pve-op, claude-gate, claude-code, cezar, Renovate, .gitmodules.",
+   "desc": "CLAUDE.md i CLAUDE.local.md wszędzie, .claude/**, .ai/** poza kartami, .github/**, scripts/agent, checks, jev, deploy/pve-op, claude-gate, claude-code, orca, Renovate, .gitmodules.",
    "source": "obszar: cykl-zmian"
   },
   {
@@ -4032,12 +4032,12 @@
   {
    "name": "Bramka Jev",
    "desc": "Hook PreToolUse: twarde reguły, lista odczytu, Jev w shadow; chroni sejf i .claude",
-   "source": "obszar: cezar"
+   "source": "obszar: orca"
   },
   {
    "name": "verdict pr-review",
    "desc": "Automerge ufa ukończonemu krokowi verdict; dlatego pr-review i host-op nie są grafami",
-   "source": "obszar: cezar"
+   "source": "obszar: orca"
   },
   {
    "name": "Bramka agenta Paperlessa (8202)",
@@ -4257,8 +4257,8 @@
    "host": "pve"
   },
   "homelab-repo-sync.timer": {
-   "name": "Cezar: synchronizacja repo",
-   "area": "cezar",
+   "name": "Orca: synchronizacja repo",
+   "area": "orca",
    "host": "CT 104"
   },
   "merge-guard-rundy-sync.timer": {
@@ -4268,11 +4268,11 @@
   },
   "homelab-tmp-clean.timer": {
    "name": "CT 104: sprzątanie /tmp",
-   "area": "cezar",
+   "area": "orca",
    "host": "CT 104"
   },
   "homelab-npm-update.timer": {
-   "name": "Cezar: aktualizacja npm",
+   "name": "Orca: aktualizacja npm",
    "area": "aktualizacje",
    "host": "CT 104"
   },
@@ -4327,7 +4327,7 @@
    "host": "CT 103"
   },
   "ct103-langfuse.timer": {
-   "name": "Langfuse: sesje agentów, Cezar i claude -p co 10 min",
+   "name": "Langfuse: sesje agentów, Orca i claude -p co 10 min",
    "area": "sesje-agentow",
    "host": "CT 103"
   },
@@ -4527,8 +4527,8 @@
    "what": "bramka agentów CT 108",
    "monitoring": "Gatus"
   },
-  "cezar": {
-   "what": "Cezar CT 104",
+  "orca": {
+   "what": "Orca CT 104",
    "updates": "homelab-npm-update + apt"
   },
   "claude-code": {
@@ -4902,13 +4902,13 @@
   },
   {
    "id": "ct104",
-   "nazwa": "CT 104 Cezar",
+   "nazwa": "CT 104 Orca",
    "adres": "192.168.51.16",
    "maszyna": "lenovo",
    "co": "workflowy agentów, pr-review, Jev",
    "zawiera": [
     "ct104",
-    "cezar",
+    "orca",
     "jev"
    ]
   },
@@ -5245,7 +5245,7 @@
     ],
     [
      "C",
-     "Cezar pr-review"
+     "Orca pr-review"
     ],
     [
      "P",

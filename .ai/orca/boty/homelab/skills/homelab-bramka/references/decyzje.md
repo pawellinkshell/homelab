@@ -20,7 +20,7 @@
 
 ```
 3f2a9c41b7d0  host-op  running  end=None  cost=0.31 USD  worktree=…
-WAITING at gate owner: Zgoda właściciela: restart cezar.service w CT 104?
+WAITING at gate owner: Zgoda właściciela: restart orca.service w CT 104?
 ```
 
 Read the gate message to the owner word for word when asking: they decide on what the run will
