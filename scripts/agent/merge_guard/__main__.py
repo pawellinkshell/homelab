@@ -26,6 +26,7 @@ Exit codes: 0 done, 2 bad usage, SHADOW_MODE=0 or no gh, 3 a read failed (--once
 import argparse
 import glob
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -35,6 +36,7 @@ from dataclasses import replace
 from . import account, engine, executor as executor_mod, github_reporter, shadow, sources, tryb
 
 MIN_INTERVAL = 30
+CLOSES = re.compile(r"\bCloses\s+(HOM-\d+)\b", re.I)  # the issue of the PR body (HOM-1020)
 DEFAULT_INTERVAL = 60  # s (HOM-861); the unit sets MERGE_GUARD_INTERVAL too
 REAL = object()  # main(eval_reader=REAL): the eval through ewaluacja_pr (tests pass their own or None)
 
@@ -117,6 +119,9 @@ def tick(source, effector, now, out=print, interval=None, reporter=None, executo
     written += effector.executed(done)
     titles = {pr.get("number"): pr.get("title") for pr in prs}
     rows = [shadow.pr_row(titles.get(f.pr), f, d, f.pr in live_prs) for f, d in zip(facts, decisions)]
+    for r in rows:  # HOM-1020: the issue of `Closes HOM-n`, for the rounds line of the owner ask
+        m = CLOSES.search((meta.get(r["pr"]) or {}).get("body") or "")
+        r["issue"] = m.group(1) if m else None
     effector.snapshot(rows + unread, engine.limit_hold(facts, signal, now), interval,
                       reporting=reporter is not None, live=live, notes=notes)
     # every PR, Renovate too (its real state, HOM-1185): `main` requires the `merge-guard` status
