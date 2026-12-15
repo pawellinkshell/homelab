@@ -23,7 +23,7 @@ class Counting(unittest.TestCase):
             self.assertTrue(session(cwd, CALL)["eval"], cwd)
 
     def test_normal_work_is_counted(self):
-        for cwd in ("/home/claude/homelab", "/home/dev/homelab/.ai/cezar/worktrees/ab12cd34",
+        for cwd in ("/home/claude/homelab", "/home/dev/orca/homelab/.ai/orca/worktrees/ab12cd34",
                     "/home/dev/orca/workspaces/homelab/walrus", "/home/dev/x/runs/nightly-1"):
             self.assertFalse(session(cwd, CALL)["eval"], cwd)
         row = uzycie.summarise("h", [session("/home/claude/homelab", CALL)])

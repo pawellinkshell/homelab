@@ -45,7 +45,7 @@ Osobną tożsamość mają usługi (Homepage, hoststats, Paperless MCP, Langfuse
 
 | Rola | Widzi | Ukryte | Stan |
 |---|---|---|---|
-| Renowacja, smoke, drift, sprzątanie (`deploy/smoke/homelab-*.service`) | `bramka-token`, `linear-token`, `openrouter-jev`, `gh`, `~/.ssh/` | Reszta `~/.config/homelab/` (m.in. `smart-home/`, `sejf-agent/`, `e2e/`, `pve-token`, `cezar-api`, `finanse.json`) | Etap 1 (HOM-587) |
+| Renowacja, smoke, drift, sprzątanie (`deploy/smoke/homelab-*.service`) | `bramka-token`, `linear-token`, `openrouter-jev`, `gh`, `~/.ssh/` | Reszta `~/.config/homelab/` (m.in. `smart-home/`, `sejf-agent/`, `e2e/`, `pve-token`, `finanse.json`) | Etap 1 (HOM-587) |
 | Nadzorca, `pr-powiadomienia` | Wszystko | Nic | Etap 2: oba startują sesje (`handoff-par`), a sesja dziedziczy przestrzeń nazw jednostki. Najpierw start sesji poza jednostką (np. `systemd-run --user`), potem ukrycie kluczy smart home i sejfu |
 | `ct103-zadanie@` | Wszystko | Nic | Etap 3: ukrycie per zadanie w drop-inach `ct103-zadanie@<zadanie>.service.d/` |
 | Sesje (`claude`, `handoff`, `automerge`) | Wszystko | Nic | Bez zmian; zakres sesji ograniczają tokeny z T2–T4 |
