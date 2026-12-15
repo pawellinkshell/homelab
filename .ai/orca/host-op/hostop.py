@@ -140,6 +140,8 @@ def review_ok(d, sha):
         return "no review file"
     if "Plan: " + sha not in lines:
         return "review is not pinned to this plan (Plan: %s)" % sha
+    while lines and lines[-1] in ("Exit yes", "Exit no"):  # HOM-1634: the shared session-status line
+        lines.pop()
     if not lines or lines[-1] != "VERDICT: pass":
         return "review verdict is not pass"
     return None

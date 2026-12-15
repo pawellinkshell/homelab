@@ -108,7 +108,7 @@ nodes:
       [ -f "$f" ] || { echo "No $f: the review step did not record a verdict."; exit 1; }
       cat "$f"
       grep -qx "Plan: $(cat "$gd/host-op-plan.sha256")" "$f" || { echo "Review is not for this plan."; exit 1; }
-      [ "$(grep -v '^[[:space:]]*$' "$f" | tail -n 1)" = "VERDICT: pass" ]
+      [ "$(awk 'NF{l[++n]=$0} END{while(n&&l[n]~/^Exit (yes|no)$/)n--; print l[n]}' "$f")" = "VERDICT: pass" ]
   - id: review-rounds
     name: Plan review rounds
     type: loop

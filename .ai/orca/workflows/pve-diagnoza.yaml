@@ -71,7 +71,7 @@ nodes:
       f="$(git rev-parse --git-dir)/orca-review.md"
       [ -f "$f" ] || { echo "No $f: the review step did not record a verdict."; exit 1; }
       cat "$f"
-      [ "$(grep -v '^[[:space:]]*$' "$f" | tail -n 1)" = "VERDICT: pass" ]
+      [ "$(awk 'NF{l[++n]=$0} END{while(n&&l[n]~/^Exit (yes|no)$/)n--; print l[n]}' "$f")" = "VERDICT: pass" ]
   - id: rounds
     name: Answer fix rounds
     type: loop

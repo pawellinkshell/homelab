@@ -174,7 +174,7 @@ nodes:
       cat "$f"
       [ -z "$(git status --porcelain)" ] || { echo "The reviewer changed repo files."; exit 1; }
       grep -qx "Head: $(git rev-parse HEAD)" "$f" || { echo "Review is not for HEAD $(git rev-parse HEAD)."; exit 1; }
-      [ "$(grep -v '^[[:space:]]*$' "$f" | tail -n 1)" = "VERDICT: pass" ]
+      [ "$(awk 'NF{l[++n]=$0} END{while(n&&l[n]~/^Exit (yes|no)$/)n--; print l[n]}' "$f")" = "VERDICT: pass" ]
   - id: ok
     name: Second review passed
     type: end
