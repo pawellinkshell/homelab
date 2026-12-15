@@ -416,7 +416,7 @@ Workflow Orca ogranicza próby tylko w jednym przebiegu (`onFail.max`, `loop.max
 
 | Licznik | Skąd | Limit |
 |---|---|---|
-| przebiegi w CT 104 | dawne zdarzenia `execution.cezar_run.*` (HOM-389, import usunięty w HOM-1276) i `execution.orca_run.*` z rejestru przebiegów Orca (HOM-809: zadanie z pola `issue` przebiegu) oraz przebiegi na PR-ach zadania (`pr-review`, także `REVIEW_PASS`/`REVIEW_FAIL`); jeden przebieg liczy się raz | więcej niż 8 |
+| przebiegi w CT 104 | zdarzenia `execution.orca_run.*` z rejestru przebiegów Orca (HOM-809: zadanie z pola `issue` przebiegu) oraz przebiegi na PR-ach zadania (`pr-review`, także `REVIEW_PASS`/`REVIEW_FAIL`); jeden przebieg liczy się raz | więcej niż 8 |
 | koszt przebiegów | `costUsd` tych przebiegów (wycena API) | więcej niż 5 USD |
 | sesje w tle | `RUN_STARTED` zadania (handoff) | więcej niż 12 |
 

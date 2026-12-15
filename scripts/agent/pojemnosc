@@ -171,21 +171,38 @@ def transitions(st, readings, now):
     return out
 
 
-def readings(now, usage=None):
-    """{okno: (pct, reset_ts)} from usage.json; {} when it is missing or older than MAX_AGE."""
-    usage = usage or USAGE
+def read_at(u, mtime):
+    """When the limit lines were read: usage.json `ts` (HOM-1000/HOM-1646: a failed ask keeps the
+    old lines up to 15 min), never later than the write; the mtime when there is no `ts`.
+    Same rule as merge_guard.sources.usage_read_at."""
+    ts = u.get("ts") if isinstance(u, dict) else None
+    if isinstance(ts, bool) or not isinstance(ts, (int, float)) or ts <= 0:
+        return mtime
+    return min(float(ts), mtime)
+
+
+def fresh_usage(now, usage):
+    """(usage.json dict, read time) or None when it is missing, unreadable or older than MAX_AGE."""
     try:
-        mtime = os.path.getmtime(usage)
-        if now - mtime > MAX_AGE:
-            return {}
         with open(usage) as f:
+            mtime = os.fstat(f.fileno()).st_mtime
             u = json.load(f)
     except (OSError, ValueError):
+        return None
+    at = read_at(u, mtime)
+    return None if now - at > MAX_AGE else (u, at)
+
+
+def readings(now, usage=None):
+    """{okno: (pct, reset_ts)} from usage.json; {} when it is missing or older than MAX_AGE."""
+    got = fresh_usage(now, usage or USAGE)
+    if not got:
         return {}
+    u, at = got
     parse = load("limit_guard_mod", LIMIT_GUARD).parse_usage
     out = {}
     for okno, key in WINDOWS.items():
-        p = parse(u.get(key, ""), mtime) if isinstance(u, dict) else None
+        p = parse(u.get(key, ""), at) if isinstance(u, dict) else None
         if p:
             out[okno] = p
     return out
@@ -197,12 +214,12 @@ def pace_readings(now, usage=None):
     out = readings(now, usage)
     if "5h" not in out:
         try:
-            if now - os.path.getmtime(usage) <= MAX_AGE:
-                with open(usage) as f:
-                    m = re.match(r"\s*(\d+)\s*%\s*$", json.load(f).get(WINDOWS["5h"], ""))
+            got = fresh_usage(now, usage)
+            if got:
+                m = re.match(r"\s*(\d+)\s*%\s*$", got[0].get(WINDOWS["5h"], ""))
                 if m:
                     out["5h"] = (int(m.group(1)), None)
-        except (OSError, ValueError, AttributeError, TypeError):
+        except (AttributeError, TypeError):
             pass
     return out
 
