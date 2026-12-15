@@ -25,8 +25,8 @@ MIN_CONTEXT = 70_000   # below it a fresh session saves little (HOM-1606 A0)
 TAIL_BYTES = 2_000_000
 STATE_DIR = os.path.expanduser("~/.cache/claude-cache-guard")
 MARKER_DAYS = 7
-# Cezar (CT 104) agents have no person to resend a blocked prompt; cezar.service sets CEZ_REMOTE.
-CEZAR_ENV = ("CEZ_REMOTE", "CEZ_TREE_DIR", "CEZ_BIN")
+# Engine agents (CT 104) have no person to resend a blocked prompt; only the old engine set these.
+ORCA_ENV = ("CEZ_REMOTE", "CEZ_TREE_DIR", "CEZ_BIN")
 CHILD_ENV = "CACHE_GUARD_CHILD"  # set for the Haiku call, whose own hooks must not recurse
 HAIKU = "claude-haiku-5-5"
 SUMMARY_TIMEOUT = 60   # settings.json gives the hook 90 s
@@ -187,7 +187,7 @@ def summarize(transcript):
 def main():
     if os.environ.get("CACHE_GUARD") == "0" or os.environ.get(CHILD_ENV):
         return 0
-    if any(os.environ.get(k) for k in CEZAR_ENV):
+    if any(os.environ.get(k) for k in ORCA_ENV):
         return 0
     try:
         data = json.load(sys.stdin)

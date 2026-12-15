@@ -318,7 +318,7 @@ class ProcessTest(unittest.TestCase):
         self.assertIn("is behind origin/main", note)
         self.assertIsNone(self.hook())
 
-    def test_main_branch_cezar_and_bad_input(self):
+    def test_main_branch_engine_and_bad_input(self):
         git("checkout", "-q", "main", cwd=self.repo)
         self.prs("CONFLICTING", branch="main")
         self.scan()

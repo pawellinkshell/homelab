@@ -1,6 +1,6 @@
 ---
 name: model-routing
-description: Which agent and which Claude model does which homelab task, and how to set the model (CT 103 sessions, handoff, Cezar workflow steps, pr-review). Use before starting a session, a handoff, a Cezar run or a probe, and when editing .ai/orca/workflows/.
+description: Which agent and which Claude model does which homelab task, and how to set the model (CT 103 sessions, handoff, Orca workflow nodes, pr-review). Use before starting a session, a handoff, an Orca run or a probe, and when editing .ai/orca/workflows/.
 ---
 
 # Model routing (HOM-95)
@@ -20,45 +20,45 @@ Owner decision 2026-11-08. This skill is the single source of the tables (R16): 
 | Research that chooses a design (architecture, trade-offs, a plan others implement) or a deploy without written steps, or one that changes the plan | CT 103 `handoff --model opus` | opus | judgment |
 | Probe: state of a unit, a run, a file | no agent: `ssh pve-op status/logs`, `scripts/orca/rejestr.py runs\|get`, `pve-diag` | none | 0 tokens |
 | Probe that needs an agent (read-only, one question) | Agent tool subagent with `model: haiku` | haiku | reads, no decisions |
-| `homelab-pr` implement, review | Cezar | opus | code + review of code |
-| `pr-review`: PR only under `docs/` | Cezar, `scripts/agent/pr-review` sets run model | sonnet | docs-only review |
-| `pr-review`: anything else | Cezar | opus | `deploy/`, `.ai/`, `scripts/agent/`, `scripts/checks/`, `CLAUDE.md` |
-| `pve-diagnoza` diagnose, review | Cezar, step `model: sonnet` | sonnet | read-only answer from `pve-diag` |
-| `host-op` plan, review | Cezar | opus | root safety (HOM-82 review found a real hole on Opus) |
-| `host-op` verify and report | Cezar, step `model: sonnet` | sonnet | read-only check |
-| `agent-eval` cases backup, snapshot | Cezar, step `model: sonnet` | sonnet | mirror `pve-diagnoza` |
-| `agent-eval` case code | Cezar | opus | mirror `homelab-pr` |
-| `agent-eval-rfc` Clean Agent cases (HOM-527) | Cezar, step `model: sonnet` | sonnet | rule following on simulated tools, not coding |
-| `graf-proba` (dry graph probe, HOM-388) | Cezar, node `model: haiku` | haiku | echoes a canned verdict, no judgment |
-| Command steps (`checks`, `verdict`, `execute`, `grade`, triage) | Cezar | none | deterministic |
+| `homelab-pr` implement, review | Orca | opus | code + review of code |
+| `pr-review`: PR only under `docs/` | Orca, check `scope` of `pr-review` picks the node | sonnet | docs-only review |
+| `pr-review`: anything else | Orca | opus | `deploy/`, `.ai/`, `scripts/agent/`, `scripts/checks/`, `CLAUDE.md` |
+| `pve-diagnoza` diagnose, review | Orca, node `model: sonnet` | sonnet | read-only answer from `pve-diag` |
+| `host-op` plan, review | Orca | opus | root safety (HOM-82 review found a real hole on Opus) |
+| `host-op` verify and report | Orca, node `model: sonnet` | sonnet | read-only check |
+| `agent-eval` cases backup, snapshot | Orca, node `model: sonnet` | sonnet | mirror `pve-diagnoza` |
+| `agent-eval` case code | Orca | opus | mirror `homelab-pr` |
+| `agent-eval-rfc` Clean Agent cases (HOM-527) | Orca, node `model: sonnet` | sonnet | rule following on simulated tools, not coding |
+| `proba` (dry graph probe, HOM-656) | Orca, node `model: haiku` | haiku | echoes a canned verdict, no judgment |
+| Command steps (`checks`, `verdict`, `execute`, `grade`, triage) | Orca | none | deterministic |
 | Command gate, triage | Jev (OpenRouter) | Jev | fractions of a cent |
 
-Never save tokens by skipping a Cezar review, CI, or a check before a root change.
+Never save tokens by skipping an Orca review, CI, or a check before a root change.
 
 ## Step type → model → effort (HOM-575)
 
-Pick the row by what the step does, not by who runs it. Effort is `medium` everywhere today (owner 2026-11-12; since HOM-718 the shared managed file `deploy/claude-code/managed-settings.d/10-wspolne.json` forces it on CT 103, CT 104 and the laptop, so `/effort` and `--effort` do nothing; Cezar 0.18 has no per-step effort), so the column records the target (`CLI default` = `claude -p` in a CT 101 service without an effort setting, not Cezar's `medium`); `low` is not used until the measurement below shows no loss. `pr-review` and class C work stay on Opus (out of HOM-575 scope).
+Pick the row by what the step does, not by who runs it. Effort is `medium` everywhere today (owner 2026-11-12; since HOM-718 the shared managed file `deploy/claude-code/managed-settings.d/10-wspolne.json` forces it on CT 103, CT 104 and the laptop, so `/effort` and `--effort` do nothing; Orca nodes have no effort setting), so the column records the target (`CLI default` = `claude -p` in a CT 101 service without an effort setting); `low` is not used until the measurement below shows no loss. `pr-review` and class C work stay on Opus (out of HOM-575 scope).
 
 | Step type | Model | Effort | Where it is set (state 2026-11-25) |
 | -- | -- | -- | -- |
-| CI: run checks, read the failing log | none | – | `run_checks.py`, Cezar `checks`/`ci` |
+| CI: run checks, read the failing log | none | – | `run_checks.py`, Orca `checks`/`ci` |
 | CI fix, mechanical: lint, format, OKF fields, PR body, expected text in a test | sonnet | medium | `handoff --model sonnet --domain ci`, prompt names the failing check |
 | CI fix that changes logic or a design | opus | medium | `handoff --domain ci` (default opus) |
-| Deploy + smoke with written steps | sonnet | medium | `handoff --model sonnet --domain deploy`; Cezar `host-op/verify` `model: sonnet` |
-| Deploy without written steps, root plan | opus | medium | `handoff --model opus`; Cezar `host-op/plan` `model: opus` |
-| Linear: comments, checkpoint, owner ask, status, PR note | sonnet | medium | `scripts/agent/owner-inbox` `MODEL = "sonnet"`; Cezar `homelab-pr/pr-note` `model: sonnet` |
+| Deploy + smoke with written steps | sonnet | medium | `handoff --model sonnet --domain deploy`; Orca `host-op/verify` `model: sonnet` |
+| Deploy without written steps, root plan | opus | medium | `handoff --model opus`; Orca `host-op/plan` `model: opus` |
+| Linear: comments, checkpoint, owner ask, status, PR note | sonnet | medium | `scripts/agent/owner-inbox` `MODEL = "sonnet"`; Orca `homelab-pr/pr-text` `model: sonnet` |
 | OKF lint: `check_okf`, `okf validate` | none | – | command |
 | OKF fix of lint findings (fields, links, byte limit) | sonnet | medium | `handoff --model sonnet --domain docs` |
 | Mail triage (labels) | Jev | – | `.ai/modules/poczta/kod/jev.py` (OpenRouter), rule tree first |
 | Mail review, travel offers | sonnet | CLI default | `odsiew.py` `ODSIEW_PRZEGLAD_MODEL`, `ODSIEW_NOCLEGI_MODEL` |
 | Document classification, fields, OCR, receipts | sonnet | CLI default | `paperless/terminy` `TERMINY_CLAUDE_MODEL`, `TERMINY_OCR_MODEL`, `TERMINY_PARAGONY_MODEL`; `scripts/finanse/paragony.py` |
 | Voice questions (short answer, no tools) | haiku | CLI default | `pytania/serwer.py` `PYTANIA_MODEL` |
-| Fixed-list judgment (hygiene candidates, read-only diagnosis) | sonnet | medium | Cezar `higiena/triage`, `pve-diagnoza/diagnose`, `review` `model: sonnet` |
-| Canned echo, dry graph probe, read-only probe subagent | haiku | medium | Cezar `graf-proba/review`; Agent tool `model: haiku` |
+| Fixed-list judgment (hygiene candidates, read-only diagnosis) | sonnet | medium | Orca `higiena/triage`, `pve-diagnoza/diagnose`, `review` `model: sonnet` |
+| Canned echo, dry graph probe, read-only probe subagent | haiku | medium | Orca `proba/review`; Agent tool `model: haiku` |
 | Plan, design, research that chooses | opus | medium | main session, `handoff --model opus` |
 | Debugging (red CI with unknown cause, host or service fault) | opus | medium | `handoff --model opus --domain ci` or `ops` |
-| Implementation of code | opus | medium | `handoff` default; Cezar `homelab-pr/implement`, `agent-eval/code` `model: opus` |
-| Review of code, `deploy/`, `.ai/`, root plans | opus | medium | `pr-review` (script), Cezar `homelab-pr/review`, `host-op/review` `model: opus` |
+| Implementation of code | opus | medium | `handoff` default; Orca `homelab-pr/implement`, `agent-eval/code` `model: opus` |
+| Review of code, `deploy/`, `.ai/`, root plans | opus | medium | `pr-review` (script), Orca `homelab-pr/review`, `host-op/review` `model: opus` |
 | Review of a `docs/`-only PR | sonnet | medium | `scripts/agent/pr-review` run model |
 
 A new agent step picks its row here first. The before/after measurement of these rows is tracked in HOM-616.
@@ -67,15 +67,14 @@ A new agent step picks its row here first. The before/after measurement of these
 
 ## Output
 
-The model (`opus`, `sonnet`, `haiku` or none), the row it comes from, and where it is set: the CLI or `handoff` flag, the step's `model:` key, or the run body. Example: `sonnet` (row „Handoff session: only docs/ / Linear text”), `scripts/agent/handoff --model sonnet --domain docs`.
+The model (`opus`, `sonnet`, `haiku` or none), the row it comes from, and where it is set: the CLI or `handoff` flag, or the node's `model:` key. Example: `sonnet` (row „Handoff session: only docs/ / Linear text”), `scripts/agent/handoff --model sonnet --domain docs`.
 
 ## How to set the model
 
-**Never rely on a default model (HOM-178).** Cezar config has `defaultModels: {}` and the CLI default moved to Fable 5.2 on 2026-11-10 (2.5x the Opus price). Every agent entry point names its model: handoff passes `--model opus` unless told otherwise, `pr-review` always sends the run model, and every agent step of a Cezar workflow (files deleted in HOM-1571) has `model:`, except `pr-review/review`, which takes the run model from `scripts/agent/pr-review` (start that workflow only through the script). A new agent step without `model:` is a review FAIL.
+**Never rely on a default model (HOM-178).** The CLI default moved to Fable 5.2 on 2026-11-10 (2.5x the Opus price). Every agent entry point names its model: handoff passes `--model opus` unless told otherwise, and every agent node of an Orca workflow has `model:` (`scripts/orca/silnik.py` refuses a workflow with an agent node without it). In `pr-review` the check `scope` picks the review node: Sonnet for docs-only PRs, Opus otherwise. A new agent node without `model:` is a review FAIL.
 
 - **CT 103 session:** `claude --model <opus|sonnet|haiku>`; handoff: `scripts/agent/handoff --model sonnet --issue HOM-xx --domain docs "<prompt>"` (no flag = `--model opus`, `--domain impl`).
-- **Cezar workflow step:** `model: sonnet` under the step `id`/`name` of the workflow file. A step model wins over the run model (Cezar 0.18 `run.js`: `step.model ?? input.model`), unless `modelsLocked` is set in Cezar config.
-- **Cezar run:** `"model": "sonnet"` in the `POST /runs` body; applies to steps without their own `model`. `scripts/agent/pr-review` always sends it: `sonnet` for docs-only PRs, `opus` otherwise.
+- **Orca workflow node:** `model: sonnet` on the agent node (beside `runner:` and `prompt:`) of the file under `.ai/orca/workflows/`; there is no run-level model.
 - Valid ids: the aliases `opus`, `sonnet`, `haiku`.
 - After a workflow change under `.ai/orca/workflows/`: `python3 scripts/orca/przebieg validate .ai/orca/workflows/*.yaml`.
 

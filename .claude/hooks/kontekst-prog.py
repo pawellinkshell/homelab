@@ -22,7 +22,7 @@ _spec.loader.exec_module(cg)
 
 
 def main():
-    if any(os.environ.get(k) for k in cg.CEZAR_ENV):
+    if any(os.environ.get(k) for k in cg.ORCA_ENV):
         return 0
     try:
         data = json.load(sys.stdin)

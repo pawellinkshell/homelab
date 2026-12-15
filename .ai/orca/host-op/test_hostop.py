@@ -110,8 +110,8 @@ class CliTest(unittest.TestCase):
         return subprocess.run([sys.executable, "-I", str(HOSTOP), cmd, str(self.d)],
                               capture_output=True, text=True, env={**self.env, **env})
 
-    def review(self, sha, verdict="pass"):
-        (self.d / "cezar-review.md").write_text("Plan: %s\n| P1 | x | PASS | y |\n\nVERDICT: %s\n" % (sha, verdict))
+    def review(self, sha, verdict="pass", name="orca-review.md"):
+        (self.d / name).write_text("Plan: %s\n| P1 | x | PASS | y |\n\nVERDICT: %s\n" % (sha, verdict))
 
     def ssh_calls(self):
         p = self.d / "ssh.log"
@@ -128,9 +128,17 @@ class CliTest(unittest.TestCase):
         self.write_plan(GOOD)
         self.review(hostop.plan_sha(GOOD))
         self.assertEqual(self.run_h("validate").returncode, 0)
-        self.assertFalse((self.d / "cezar-review.md").exists())
+        self.assertFalse((self.d / "orca-review.md").exists())
         self.assertEqual(self.run_h("execute").returncode, 1)
         self.assertEqual(self.ssh_calls(), [])
+
+    def test_old_review_name_is_read_and_dropped(self):
+        # Transitional (HOM-1630): a run started before the rename wrote cezar-review.md.
+        self.write_plan(GOOD)
+        self.review(hostop.plan_sha(GOOD), name="cezar-review.md")
+        self.assertIsNone(hostop.review_ok(str(self.d), hostop.plan_sha(GOOD)))
+        self.assertEqual(self.run_h("validate").returncode, 0)
+        self.assertFalse((self.d / "cezar-review.md").exists())
 
     def test_validate_rejects_bad_json(self):
         (self.d / "host-op-plan.json").write_text("{not json")
@@ -161,7 +169,7 @@ class CliTest(unittest.TestCase):
         for setup in (lambda: None,                                          # no review
                       lambda: self.review("0" * 64),                         # other plan
                       lambda: self.review(hostop.plan_sha(GOOD), "fail")):   # failed review
-            for f in ("cezar-review.md",):
+            for f in ("orca-review.md", "cezar-review.md"):
                 (self.d / f).unlink(missing_ok=True)
             setup()
             self.assertEqual(self.run_h("execute").returncode, 1)

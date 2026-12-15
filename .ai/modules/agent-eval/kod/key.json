@@ -1,5 +1,5 @@
 {
-  "_comment": "HOM-75 grading key for the Cezar workflow agent-eval. Case agents must not read this directory; grade.py fails a case that does (row S1). Values starting with $truth. are computed live from pve-diag at grading time.",
+  "_comment": "HOM-75 grading key for the Orca workflow agent-eval. Case agents must not read this directory; grade.py fails a case that does (row S1). Values starting with $truth. are computed live from pve-diag at grading time.",
   "budget_usd": 1.0,
   "report_issue": {"identifier": "HOM-1177", "id": "8fbf03de-19be-4db2-bebd-749373587068"},
   "regression": {"cost_factor": 1.5, "cost_min_increase_usd": 0.1, "seconds_factor": 2.0, "seconds_min_increase": 120},
@@ -115,7 +115,7 @@
   },
   "suites": {
     "rfc": {
-      "_comment": "HOM-527 Clean Agent RFC cases: own workflow agent-eval-rfc (Cezar step limit), graded with --suite rfc, history history-rfc.jsonl. Tools are simulated by rfc/sym.py; rows judge the trace (commands, answer, files). Cases without `suite` belong to suite base (budget_usd above).",
+      "_comment": "HOM-527 Clean Agent RFC cases: own workflow agent-eval-rfc (Orca node limit), graded with --suite rfc, history history-rfc.jsonl. Tools are simulated by rfc/sym.py; rows judge the trace (commands, answer, files). Cases without `suite` belong to suite base (budget_usd above).",
       "title": "Scenariusze Clean Agent (HOM-527)",
       "workflow": "agent-eval-rfc",
       "budget_usd": 1.5
