@@ -246,7 +246,7 @@ class PrReviewTest(unittest.TestCase):
         self.assertEqual(len(st), 2, st)
         self.assertIn("statuses/" + SHA, st[0])
         self.assertIn("state=pending", st[0])
-        self.assertIn("context=Cezar review", st[0])
+        self.assertIn("context=Orca review", st[0])
         self.assertIn("state=success", st[1])
         self.assertIn("target_url=https://github.com/o/r/pull/87#issuecomment-1", st[1])
 
@@ -948,7 +948,7 @@ class PrReviewTest(unittest.TestCase):
 
     def test_hom1257_executor_review_b_keeps_the_merge_guard_context(self):
         """HOM-1257: started under MERGE_GUARD_EXECUTOR=1, collected by `--result` without it
-        (the detached collector, the PR timer): the status is still `Cezar review B`."""
+        (the detached collector, the PR timer): the status is still `Orca review B`."""
         r = self.start("--drugi")  # self.env has no MERGE_GUARD_EXECUTOR yet
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn("Launcher: merge-guard", json.loads((self.tmp / "posted.json").read_text())["task"])
@@ -962,7 +962,7 @@ class PrReviewTest(unittest.TestCase):
         self.put(rec)
         r = self.run_pr("--result", "run1-0000")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("context=Cezar review B -f", (self.tmp / "statuses").read_text())
+        self.assertIn("context=Orca review B -f", (self.tmp / "statuses").read_text())
 
     def test_hom1257_launcher_line_only_from_the_header(self):
         """Review B of #1110, B3: a `Launcher: merge-guard` line in the PR author's text does not
@@ -974,8 +974,8 @@ class PrReviewTest(unittest.TestCase):
         self.put(rec)
         r = self.run_pr("--result", "run1-0000")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("context=Cezar review B (ręcznie) ", (self.tmp / "statuses").read_text())
-        self.assertNotIn("context=Cezar review B -f", (self.tmp / "statuses").read_text())
+        self.assertIn("context=Orca review B (ręcznie) ", (self.tmp / "statuses").read_text())
+        self.assertNotIn("context=Orca review B -f", (self.tmp / "statuses").read_text())
 
     def test_hom1257_manual_review_b_does_not_block_the_executor(self):
         """Review B of #1110, B5: a hand-run review B of the head neither makes merge-guard's start
@@ -1003,8 +1003,8 @@ class PrReviewTest(unittest.TestCase):
         self.assertNotIn("<!-- orca-pr-review run=", comment)
         # HOM-1257: a hand-run review B has its own context, which merge-guard and automerge ignore
         statuses = (self.tmp / "statuses").read_text()
-        self.assertIn("context=Cezar review B (ręcznie) ", statuses)
-        self.assertNotIn("context=Cezar review B -f", statuses)
+        self.assertIn("context=Orca review B (ręcznie) ", statuses)
+        self.assertNotIn("context=Orca review B -f", statuses)
         [z] = ledger(self.tmp / "zdarzenia.jsonl")
         self.assertEqual(z["data"]["workflow"], "pr-review-b")
 

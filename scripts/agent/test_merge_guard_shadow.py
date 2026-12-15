@@ -129,7 +129,7 @@ class ShadowWritesNothing(Sandbox):
         1: (HEAD, "scripts/a.py", [check("success")], []),
         2: (OLD, "deploy/homepage/x.yaml", [check("failure")], []),
         3: ("c" * 40, "CLAUDE.md", [check("success")],
-            [status("Cezar review", "success"), status("Cezar review B", "success")]),
+            [status("Orca review", "success"), status("Orca review B", "success")]),
     }
 
     def setup_prs(self):
@@ -355,7 +355,7 @@ class Log(Sandbox):
         self.write("etap2/%s.json" % HEAD, {"sha": HEAD, "ok": True})
         return FakeGh(github({
             1: (HEAD, "scripts/a.py", [check("success")],
-                [status("Cezar review", "pending", now - 60, "Przerwane limitem; po resecie")]),
+                [status("Orca review", "pending", now - 60, "Przerwane limitem; po resecie")]),
             2: (OLD, "docs/b.md", [check("failure")], [])}))
 
     def test_limit_status_holds_only_the_claude_review(self):
@@ -437,9 +437,9 @@ class Mappings(Sandbox):
 
     def test_reviews(self):
         results, running = sources.review_facts(HEAD, [
-            status("Cezar review", "success", 300), status("Cezar review", "pending", 200, "Recenzja trwa"),
-            status("Cezar review", "failure", 100, "FAIL (przebieg x)"),
-            status("Cezar review B", "pending", 100, "Recenzja trwa (przebieg y)"),
+            status("Orca review", "success", 300), status("Orca review", "pending", 200, "Recenzja trwa"),
+            status("Orca review", "failure", 100, "FAIL (przebieg x)"),
+            status("Orca review B", "pending", 100, "Recenzja trwa (przebieg y)"),
             status("Sprawdzenia", "failure")])
         self.assertEqual(self.states(results), [State.FAIL, State.PASS])
         self.assertEqual(running, [Stage.REVIEW_B])
@@ -449,15 +449,15 @@ class Mappings(Sandbox):
         newest status of a stage wins whatever its name."""
         results, running = sources.review_facts(HEAD, [
             status("Orca review B", "success", 300),
-            status("Cezar review B", "failure", 100, "FAIL (przebieg y)"),
+            status("Orca review B", "failure", 100, "FAIL (przebieg y)"),
             status("Orca review", "pending", 200, "Recenzja trwa")])
         self.assertEqual(self.states(results), [State.FAIL, State.PASS])
         self.assertEqual(running, [Stage.REVIEW_CLAUDE])
 
     def test_two_statuses_of_one_second_keep_githubs_order(self):
         results, running = sources.review_facts(HEAD, [  # newest first, as GitHub lists them
-            status("Cezar review", "success", 100),
-            status("Cezar review", "pending", 100, "Recenzja trwa")])
+            status("Orca review", "success", 100),
+            status("Orca review", "pending", 100, "Recenzja trwa")])
         self.assertEqual((self.states(results), running), ([State.PASS], []))
 
     def test_review_status_kinds(self):
@@ -465,7 +465,7 @@ class Mappings(Sandbox):
                 ("failure", "FAIL etap 2: run_checks", []), ("failure", "FAIL S2 (przebieg x)", []),
                 ("error", "", [State.UNKNOWN]),
                 ("pending", "Przerwane limitem; uruchom recenzję ponownie po resecie", [State.LIMIT])):
-            results, running = sources.review_facts(HEAD, [status("Cezar review B", state, 1, text)])
+            results, running = sources.review_facts(HEAD, [status("Orca review B", state, 1, text)])
             self.assertEqual((self.states(results), running), (want, []), text)
 
     def test_history_counts_only_the_owners_failed_older_heads(self):

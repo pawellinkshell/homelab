@@ -40,7 +40,6 @@ import time
 
 PLAN = "host-op-plan.json"
 REVIEW = "orca-review.md"
-OLD_REVIEW = "cezar-review.md"  # transitional (HOM-1630): read and cleaned until HOM-1620 drops it
 RESULT = "host-op-result.json"
 SHA_FILE = "host-op-plan.sha256"
 JOURNAL = "host-op-journal.jsonl"
@@ -134,8 +133,7 @@ def load(d):
 
 def review_ok(d, sha):
     try:
-        name = REVIEW if os.path.exists(os.path.join(d, REVIEW)) else OLD_REVIEW
-        lines = [l.strip() for l in open(os.path.join(d, name), encoding="utf-8") if l.strip()]
+        lines = [l.strip() for l in open(os.path.join(d, REVIEW), encoding="utf-8") if l.strip()]
     except OSError:
         return "no review file"
     if "Plan: " + sha not in lines:
@@ -158,7 +156,7 @@ def cmd_validate(d):
     sha = plan_sha(plan)
     with open(os.path.join(d, SHA_FILE), "w") as f:
         f.write(sha + "\n")
-    for stale in (REVIEW, OLD_REVIEW, RESULT):
+    for stale in (REVIEW, RESULT):
         try:
             os.unlink(os.path.join(d, stale))
         except FileNotFoundError:

@@ -45,7 +45,7 @@ def plan_with(**kw):
 class ValidateTest(unittest.TestCase):
     def test_good_plan(self):
         self.assertEqual(hostop.validate(GOOD), [])
-        logs = plan_with(ops=[{"op": "logs", "args": ["104", "cezar.service", "--since", "2h",
+        logs = plan_with(ops=[{"op": "logs", "args": ["104", "orca.service", "--since", "2h",
                                                       "--lines", "200"], "why": "read"}])
         self.assertEqual(hostop.validate(logs), [])
         new_ops = plan_with(ops=[
@@ -74,7 +74,7 @@ class ValidateTest(unittest.TestCase):
             {"op": "logs", "args": ["104", "x", "--follow", "1"], "why": "x"},
             {"op": "logs", "args": ["104", "x", "--since", "1;id"], "why": "x"},
             {"op": "restart", "args": ["104", 7], "why": "x"},
-            {"op": "deploy", "args": ["cezar", "extra"], "why": "x"},
+            {"op": "deploy", "args": ["orca", "extra"], "why": "x"},
             {"op": "diag", "args": ["101"], "why": "x"},
             {"op": "diag", "args": ["101", "/etc/shadow"], "why": "x"},
             {"op": "app-deploy", "args": ["homepage/.env"], "why": "x"},
@@ -132,14 +132,6 @@ class CliTest(unittest.TestCase):
         self.assertEqual(self.run_h("execute").returncode, 1)
         self.assertEqual(self.ssh_calls(), [])
 
-    def test_old_review_name_is_read_and_dropped(self):
-        # Transitional (HOM-1630): a run started before the rename wrote cezar-review.md.
-        self.write_plan(GOOD)
-        self.review(hostop.plan_sha(GOOD), name="cezar-review.md")
-        self.assertIsNone(hostop.review_ok(str(self.d), hostop.plan_sha(GOOD)))
-        self.assertEqual(self.run_h("validate").returncode, 0)
-        self.assertFalse((self.d / "cezar-review.md").exists())
-
     def test_validate_rejects_bad_json(self):
         (self.d / "host-op-plan.json").write_text("{not json")
         self.assertEqual(self.run_h("validate").returncode, 1)
@@ -169,8 +161,7 @@ class CliTest(unittest.TestCase):
         for setup in (lambda: None,                                          # no review
                       lambda: self.review("0" * 64),                         # other plan
                       lambda: self.review(hostop.plan_sha(GOOD), "fail")):   # failed review
-            for f in ("orca-review.md", "cezar-review.md"):
-                (self.d / f).unlink(missing_ok=True)
+            (self.d / "orca-review.md").unlink(missing_ok=True)
             setup()
             self.assertEqual(self.run_h("execute").returncode, 1)
         self.assertEqual(self.ssh_calls(), [])

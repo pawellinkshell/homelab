@@ -59,8 +59,7 @@ PR_REVIEW_FORMA=<file> runs another validator (tests).
 HOM-659/HOM-1326: Orca is the only engine (the old engine was stopped 2026-12-09, no PR_REVIEW_SILNIK). Runs
 come from the run registry (scripts/orca/rejestr.py: local in CT 104, HTTP from CT 103) and post the
 marker `orca-pr-review` (`orca-pr-review-b`); the run limit, the reviewed-SHA rule and the
-incremental review count Orca runs of the PR only. Old `cezar-pr-review` markers stay on old PR
-comments and are read by merge-guard, not written here. An Orca run stopped by the usage limit is
+incremental review count Orca runs of the PR only. An Orca run stopped by the usage limit is
 not resumed: it is not counted, and the same head may be reviewed again.
 
 HOM-731: the checks run before the reviewer. The workflow's `checks` node runs
@@ -135,7 +134,7 @@ MATRIX_FILE = ".ai/verifiability-matrix.json"
 DOWODY_FILE = "scripts/agent/kryteria-dowody"
 DECISIONS_DIR = ".ai/platform/decisions"
 SECOND = False
-# HOM-659: the comment marker; merge-guard and the label script also read the old-name marker until HOM-1620.
+# HOM-659: the comment marker; the label script also reads the old-name marker until HOM-1636.
 MARKERS = {False: "<!-- orca-pr-review run={run} sha={sha} verdict={verdict} -->",
            True: "<!-- orca-pr-review-b run={run} sha={sha} verdict={verdict} -->"}
 ACTIVE = {"queued", "pending", "running", "waiting", "starting"}
@@ -189,9 +188,9 @@ def launched(run):
 
 
 def launcher_context(executor):
-    """Only a run merge-guard launched publishes `Cezar review B`; a hand-run review B gets a
+    """Only a run merge-guard launched publishes `Orca review B`; a hand-run review B gets a
     context of its own, so it cannot poison the head (comment and verdict stay)."""
-    return "Cezar review B" if executor else "Cezar review B (ręcznie)"
+    return "Orca review B" if executor else "Orca review B (ręcznie)"
 
 
 def marker(run):
@@ -203,7 +202,7 @@ def die(code, msg):
     sys.exit(code)
 
 
-STATUS_CONTEXT = "Cezar review"
+STATUS_CONTEXT = "Orca review"
 
 
 def set_status(sha, state, description, url=None):
@@ -430,7 +429,7 @@ def dowody_inputs(pr, mod, from_main):
 def build_task(pr, issue_text, incremental="", header=""):
     """Header lines (PR, Head, Base and, for later runs, Previous-Run/Previous-Head) come only
     from this script; author text starts after the first blank line."""
-    launcher = LAUNCHER_LINE + "\n" if WORKFLOW == SECOND_WORKFLOW and STATUS_CONTEXT == "Cezar review B" else ""
+    launcher = LAUNCHER_LINE + "\n" if WORKFLOW == SECOND_WORKFLOW and STATUS_CONTEXT == "Orca review B" else ""
     return ("PR: #%d\nHead: %s\nBase: origin/main\n%s%s\n%s"
             "## PR title\n%s\n\n## PR body\n%s\n\n## Linear issue\n%s\n"
             % (pr["number"], pr["headRefOid"], launcher, header, incremental, pr["title"],

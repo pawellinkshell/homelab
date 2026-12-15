@@ -321,7 +321,7 @@ class Wiring(unittest.TestCase):
 
 
 # HOM-757 A8: every script that reads machine-local state says where it works
-STATE = re.compile(r"""\.config/homelab|\.local/bin|cezar-api|["']\.config["'], *["']homelab|"""
+STATE = re.compile(r"""\.config/homelab|\.local/bin|["']\.config["'], *["']homelab|"""
                    r"""["']\.local["'] */ *["']bin|["']\.local["'], *["']bin["']""")
 DATA = (".json", ".jsonl", ".md", ".txt")
 MODES = {"lokalnie", "przez-ct103", "tylko-ct103", "biblioteka"}

@@ -19,8 +19,8 @@ Opis, warstwy ochrony i model zagrożeń: [`docs/pve-op.md`](../../docs/pve-op.m
 ```bash
 # z CT 103 (konto claude) albo CT 104 (konto dev)
 ssh pve-op help
-ssh pve-op status 104 cezar.service
-ssh pve-op logs 104 cezar.service --since 2h --lines 50
+ssh pve-op status 104 caddy.service
+ssh pve-op logs 104 caddy.service --since 2h --lines 50
 ssh pve-op restart 104 caddy.service
 ssh pve-op snapshot 104 przed-aktualizacja
 ssh pve-op recent 20

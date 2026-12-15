@@ -582,7 +582,7 @@ class CollectStuck(unittest.TestCase):
     """HOM-758: a finished review started with --no-wait that nobody collected gets its verdict."""
     RUN = "0cc84295"
 
-    def status(self, desc="Recenzja trwa (przebieg 0cc84295)", state="pending", ctx="Cezar review"):
+    def status(self, desc="Recenzja trwa (przebieg 0cc84295)", state="pending", ctx="Orca review"):
         return {"context": ctx, "state": state, "description": desc}
 
     def stuck(self, statuses, prs=None):
@@ -590,7 +590,7 @@ class CollectStuck(unittest.TestCase):
 
     def test_a1_finished_run_collected_once(self):
         stuck = self.stuck([self.status(), self.status(ctx="CI", state="success", desc="x")])
-        self.assertEqual(stuck, [(783, "h" * 40, "Cezar review", self.RUN)])
+        self.assertEqual(stuck, [(783, "h" * 40, "Orca review", self.RUN)])
         calls, state = [], {}
         collect = lambda run: calls.append(run) or "pass"
         did = pp.collect_sweep(state, stuck, NOW, collected=set(), alive=(set(), set()), collect=collect)
@@ -599,8 +599,8 @@ class CollectStuck(unittest.TestCase):
         self.assertEqual(calls, [self.RUN])                           # once per run
 
     def test_a1_second_review_context_and_ledger_known_run(self):
-        stuck = self.stuck([self.status(ctx="Cezar review B", desc="Recenzja trwa (przebieg b9224432)")])
-        self.assertEqual(stuck, [(783, "h" * 40, "Cezar review B", "b9224432")])
+        stuck = self.stuck([self.status(ctx="Orca review B", desc="Recenzja trwa (przebieg b9224432)")])
+        self.assertEqual(stuck, [(783, "h" * 40, "Orca review B", "b9224432")])
         calls = []
         did = pp.collect_sweep({}, stuck, NOW, collected={"b9224432-full-id"}, alive=(set(), set()),
                                collect=lambda run: calls.append(run) or "pass")
@@ -659,7 +659,7 @@ class CollectStuck(unittest.TestCase):
             pp.subprocess.run = old
 
     def test_error_retried_after_wait_and_per_run_cap(self):
-        stuck = [(i, "h" * 40, "Cezar review", "%08x" % i) for i in range(1, 8)]
+        stuck = [(i, "h" * 40, "Orca review", "%08x" % i) for i in range(1, 8)]
         calls, state = [], {}
         collect = lambda run: calls.append(run) or "error 3"
         pp.collect_sweep(state, stuck, NOW, collected=set(), alive=(set(), set()), collect=collect)

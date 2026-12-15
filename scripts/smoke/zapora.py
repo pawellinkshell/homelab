@@ -43,7 +43,7 @@ EXPECT = {
                              (APPS, 22, "ssh docker"), (APPS, 8100, "Firefly (skrypty finansowe)"),
                              (APPS, 10200, "Piper (smoke glos)"), (APPS, 10300, "Speech-to-Phrase (smoke glos)"),
                              (APPS, 10301, "Whisper (smoke pytania)"),
-                             (ORCA, 80, "cezar-api"),
+                             (ORCA, 80, "Caddy: rejestr Orca /orca/"),
                              (ORCA, 22, "ssh CT 104: odczyt transkrypcji do Langfuse (HOM-1433)"),
                              ("192.168.51.27", 3000, "Langfuse (langfuse-import, HOM-519)")],
         "closed": CLOSED_BOTH,

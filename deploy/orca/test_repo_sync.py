@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests of deploy/orca/homelab-repo-sync (HOM-1523): interrupted fast-forward and silent stall;
-HOM-1556: one-time removal of the units under the old name (fake systemctl, files under a temp root).
+HOM-1597: one-time removal of an old root copy (fake systemctl, files under a temp root).
 Each test runs the script as the current user on a throwaway clone with a bare origin, never
 on /home/dev/homelab. Linux only. Run: python3 deploy/orca/test_repo_sync.py"""
 import os
@@ -147,36 +147,6 @@ class RepoSync(unittest.TestCase):
         os.makedirs(os.path.dirname(full), exist_ok=True)
         open(full, "w").close()
         return full
-
-    def test_old_names_are_removed_once(self):
-        # HOM-1556: deploy leaves the files of the renamed units; the first sync removes them
-        old = [self.old_file(p) for p in (
-            "etc/systemd/system/cezar-repo-sync.timer", "etc/systemd/system/cezar-repo-sync.service",
-            "etc/systemd/system/cezar-npm-update.timer", "etc/systemd/system/cezar-npm-update.service",
-            "usr/local/sbin/cezar-repo-sync", "usr/local/sbin/cezar-npm-update",
-            "usr/local/sbin/cezar-mcp-przegladarka", "var/lib/cezar-repo-sync/skips",
-            "var/lib/systemd/timers/stamp-cezar-npm-update.timer",
-            "etc/apt/apt.conf.d/53cezar-gh", "etc/apt/apt.conf.d/53cezar-tailscale")]
-        keep = self.old_file("etc/systemd/system/homelab-repo-sync.timer")
-        r = self.run_sync()
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertEqual([p for p in old if os.path.exists(p)], [])
-        self.assertFalse(os.path.exists(os.path.join(self.old, "var/lib/cezar-repo-sync")))
-        self.assertTrue(os.path.exists(keep))
-        self.assertEqual(self.systemctl_calls(), ["disable --now cezar-repo-sync.timer",
-                                                  "disable --now cezar-npm-update.timer", "daemon-reload"])
-        self.assertEqual(self.rev("HEAD"), self.b)  # the sync itself still runs
-        r = self.run_sync()  # idempotent: nothing left, no systemctl call
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertEqual(len(self.systemctl_calls()), 3)
-        self.assertNotIn("Removed", r.stdout)
-
-    def test_a_partly_cleaned_host_finishes_without_disabling_a_missing_timer(self):
-        left = self.old_file("etc/apt/apt.conf.d/53cezar-gh")
-        r = self.run_sync()
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertFalse(os.path.exists(left))
-        self.assertEqual(self.systemctl_calls(), ["daemon-reload"])
 
     def test_old_triage_copy_is_removed_once(self):
         # HOM-1597: the root copy of the removed Jev triage step goes, no systemctl call

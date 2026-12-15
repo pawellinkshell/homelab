@@ -429,7 +429,7 @@ class Engine:
             "ORCA_BASE": self.run["base"], "ORCA_BASE_SHA": self.run.get("baseSha") or "",
             "ORCA_WORKFLOW": self.run["workflow"],
             "ORCA_ISSUE": self.run.get("issue") or "", "ORCA_PR": str(self.run.get("pr") or ""),
-            # Scripts written for Cezar read these two (HOM-659 renames them). CEZ_BASE is the remote
+            # Scripts written for the previous engine read these two (HOM-659 renames them). CEZ_BASE is the remote
             # ref: a worktree's local base branch may be stale (review a5aab012).
             "CEZ_BASE": "origin/" + self.run["base"], "CEZ_RUN_ID": self.run["id"],
         })

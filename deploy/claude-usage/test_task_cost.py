@@ -291,7 +291,6 @@ class Build(unittest.TestCase):
         # HOM-1538 A1: the laptop counts, and the CT 104 twin of run a2 does not.
         self.assertEqual(t["by_source"], {"ct103": 7.0, "laptop": 16.0, "orca": 2.0})
         self.assertEqual((t["usd"], t["usd_ct103"], t["usd_ct104"], t["usd_window"]), (25.0, 7.0, 2.0, 24.0))
-        self.assertEqual(t["usd_cezar"], t["usd_ct104"])  # old name until HOM-1620
         self.assertEqual(t["model"], "claude-fable-5-2")
         self.assertEqual(t["tokens"], {"input": 1_000_000 + 100 + 4 * 100, "output": 100_000 + 4 * 100,
                                        "cache_read": 4 * 700, "cache_write": 1_000_000 + 4 * 200})
@@ -367,7 +366,6 @@ class Build(unittest.TestCase):
         u = d["unattributed"]
         self.assertEqual(u["ct104_runs"], 1)  # c2 is older than the window
         self.assertEqual(u["ct104_usd"], 2.0)
-        self.assertEqual((u["cezar_runs"], u["cezar_usd"]), (1, 2.0))  # old names until HOM-1620
         self.assertEqual(u["ct103_tokens"], 1_000_000)  # m3 only; m5 has an issue
         self.assertEqual(u["by_source"], {"ct103": 20.0, "orca": 2.0})
 

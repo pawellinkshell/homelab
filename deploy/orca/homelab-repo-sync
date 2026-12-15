@@ -25,28 +25,7 @@ skip() {  # <reason>: count the skip, fail the unit once the clone has stood sti
 }
 mkdir -p "$STATE"
 
-# HOM-1556: the units and files under the old engine name (renamed in HOM-661 C1). pve-op deploy
-# never removes a file, so the first sync after the rename removes them, once: no old file, no action.
-# shortcut: checks the old paths on every run; drop this block in HOM-661 F, once CT 104 is clean.
 OLD=${HOMELAB_REPO_SYNC_OLD_ROOT:-}  # the variable exists for test_repo_sync.py only
-old_units="cezar-repo-sync cezar-npm-update"
-old_files=""
-for u in $old_units; do
-    old_files="$old_files $OLD/etc/systemd/system/$u.timer $OLD/etc/systemd/system/$u.service"
-    old_files="$old_files $OLD/usr/local/sbin/$u $OLD/var/lib/systemd/timers/stamp-$u.timer"
-done
-old_files="$old_files $OLD/usr/local/sbin/cezar-mcp-przegladarka $OLD/var/lib/cezar-repo-sync"
-old_files="$old_files $OLD/etc/apt/apt.conf.d/53cezar-gh $OLD/etc/apt/apt.conf.d/53cezar-tailscale"
-left=""
-for f in $old_files; do if [ -e "$f" ]; then left="$left $f"; fi; done
-if [ -n "$left" ]; then
-    for u in $old_units; do  # the timer only: a running old sync finishes on its own
-        if [ -e "$OLD/etc/systemd/system/$u.timer" ]; then systemctl disable --now "$u.timer"; fi
-    done
-    rm -rf $left
-    systemctl daemon-reload
-    echo "Removed the old units and files:$left"
-fi
 
 # HOM-1597: the Jev triage step is gone; pve-op deploy never removes a file, so the sync does.
 if [ -e "$OLD/usr/local/lib/jev-gate/triage.py" ]; then

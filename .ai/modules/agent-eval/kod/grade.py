@@ -984,16 +984,9 @@ def result_line(cur, head):
 # --- main ----------------------------------------------------------------------------------
 
 def history_dir():
-    """History and the cost-posted stamp: $AGENT_EVAL_CACHE_DIR/agent-eval, default ~/.cache/homelab.
-
-    Transitional (HOM-1630, removed by HOM-1620): without the variable, a missing new directory
-    with the old engine's one present keeps the old one until the files move, so a run neither
-    loses the comparison base nor posts the weekly cost twice; history and stamp stay together."""
-    if os.environ.get("AGENT_EVAL_CACHE_DIR"):
-        return os.path.join(os.environ["AGENT_EVAL_CACHE_DIR"], "agent-eval")
-    new = os.path.expanduser("~/.cache/homelab/agent-eval")
-    old = os.path.expanduser("~/.cezar/cache/homelab/agent-eval")
-    return old if not os.path.isdir(new) and os.path.isdir(old) else new
+    """History and the cost-posted stamp: $AGENT_EVAL_CACHE_DIR/agent-eval, default ~/.cache/homelab."""
+    return os.path.join(os.environ.get("AGENT_EVAL_CACHE_DIR") or os.path.expanduser("~/.cache/homelab"),
+                        "agent-eval")
 
 
 def main(argv=None):

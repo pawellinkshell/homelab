@@ -27,7 +27,7 @@ wejscie -> [ci | run_checks] -> ewaluacja* -> [recenzja_claude | recenzja_b**] -
 * Klasa B scala się tylko przy PASS obu recenzji (A i B) tej samej głowy, w każdej
   rundzie (decyzja właściciela 2026-12-05, HOM-1078; zastępuje D2 z HOM-883). Każdy FAIL recenzji B
   oddaje PR do poprawki jak FAIL recenzji A. Tuż przed `automerge` merge-guard czyta jeszcze raz
-  statusy `Cezar review` i `Cezar review B` głowy; jeśli któryś nie jest `success`, nie scala.
+  statusy `Orca review` i `Orca review B` głowy; jeśli któryś nie jest `success`, nie scala.
   Kontrole K1–K3 blokują dalej w `run_checks` (etap 2) i w `automerge`.
 * Wyjątek (HOM-1251): właściciel może odrzucić FAIL recenzji B jednej głowy kodem TOTP (link
   „Odrzuć uwagi B” w panelu, [merge-guard-rundy](../merge-guard-rundy/README.md#odrzucenie-uwag-recenzji-b-hom-1251)).
@@ -162,7 +162,7 @@ pct exec 103 -- sh -c 'mkdir -p /etc/homelab && echo "854 1 HOM-865 jeszcze jedn
 * W każdym przebiegu usługa czyta `/var/lib/claude-usage/usage.json` od nowa: odczyt wolny i nowszy
   niż wynik `LIMIT` kończy pauzę od razu. Trzeci `LIMIT` z rzędu mimo wolnego odczytu czeka do
   resetu z wyniku albo 5 h.
-* `LIMIT` recenzji B (status „Cezar review B”) to ta sama pauza Claude co `LIMIT` recenzji A.
+* `LIMIT` recenzji B (status „Orca review B”) to ta sama pauza Claude co `LIMIT` recenzji A.
 * Zmiana konta Claude (`Pro` → `Max`) nie wymaga restartu. Żeby nie czekać na nowy odczyt:
   `pct exec 103 -- systemctl start claude-usage.service`.
 

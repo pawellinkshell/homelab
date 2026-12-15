@@ -869,16 +869,16 @@ class SameTick(K5Harness):
 
     def test_hom1078_a1_class_b_rechecks_both_reviews_before_the_automerge_key(self):
         """HOM-1078 A1: the facts said both reviews PASS, but right before automerge GitHub shows
-        `Cezar review B` pending (the #981 race) or failed: no automerge, no merge key; once both
+        `Orca review B` pending (the #981 race) or failed: no automerge, no merge key; once both
         are `success` again the next tick merges."""
         pr = self.ready(63, "B")
         src = base.FakeSource([pr])
         self.github.files[63] = ["deploy/homepage/config/services.yaml"]
         key = "mg:63:%s:automerge" % HEAD
         for last in ("pending", "failure"):
-            self.github.statuses[HEAD] = [review_status("Cezar review", "success", 1),
-                                          review_status("Cezar review B", "success", 1),
-                                          review_status("Cezar review B", last, 2)]
+            self.github.statuses[HEAD] = [review_status("Orca review", "success", 1),
+                                          review_status("Orca review B", "success", 1),
+                                          review_status("Orca review B", last, 2)]
             self.tick(src)
             self.assertEqual(self.calls.merges, [], last)
             with open(ex.state_path(self.log), encoding="utf-8") as f:
@@ -894,7 +894,7 @@ class SameTick(K5Harness):
         src = base.FakeSource([pr])
         self.github.files[69] = ["deploy/homepage/config/services.yaml"]
         self.github.statuses[HEAD] = [review_status("Orca review", "success", 1),
-                                      review_status("Cezar review B", "success", 1),
+                                      review_status("Orca review B", "success", 1),
                                       review_status("Orca review B", "failure", 2)]
         self.tick(src)
         self.assertEqual(self.calls.merges, [])
@@ -904,19 +904,19 @@ class SameTick(K5Harness):
 
     def test_hom1251_a1_dismissed_b_failure_status_does_not_hold_the_merge(self):
         """HOM-1251 A1/A3: the owner dismissed the review B FAIL of the head, so its failed
-        `Cezar review B` status no longer holds automerge; a failed `Cezar review` still does
+        `Orca review B` status no longer holds automerge; a failed `Orca review` still does
         (without the dismissal: test_hom1078_a1)."""
         pr = self.ready(68, "B")
         pr.results[-1] = base.Result(pr.sha, Stage.REVIEW_B, State.FAIL, base.T0)
         src = base.FakeSource([pr])
         self.github.files[68] = ["deploy/homepage/config/services.yaml"]
-        self.github.statuses[HEAD] = [review_status("Cezar review", "failure", 1),
-                                      review_status("Cezar review B", "failure", 1)]
+        self.github.statuses[HEAD] = [review_status("Orca review", "failure", 1),
+                                      review_status("Orca review B", "failure", 1)]
         pr.b_dismissed = True
         self.tick(src)
         self.assertEqual(self.calls.merges, [])  # review A failed: held
-        self.github.statuses[HEAD] = [review_status("Cezar review", "success", 1),
-                                      review_status("Cezar review B", "failure", 1)]
+        self.github.statuses[HEAD] = [review_status("Orca review", "success", 1),
+                                      review_status("Orca review B", "failure", 1)]
         self.tick(src)
         self.assertEqual(len(self.calls.merges), 1)
 
@@ -927,7 +927,7 @@ class SameTick(K5Harness):
         pr.add(Stage.CI, State.PASS, base.T0)
         src = base.FakeSource([pr])
         self.github.files[65] = ["deploy/homepage/compose.yaml"]
-        self.github.statuses[HEAD] = [review_status("Cezar review B", "failure", 1)]
+        self.github.statuses[HEAD] = [review_status("Orca review B", "failure", 1)]
         rows = self.tick(src)
         self.assertEqual(rows[65]["action"], "MERGE")
         self.assertEqual(self.statuses()[-1]["state"], "success")

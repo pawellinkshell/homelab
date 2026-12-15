@@ -459,7 +459,7 @@ class EvalGlowaTest(unittest.TestCase):
             json.dump({"id": "r1", "task": task,
                        "steps": [{"id": "utracone-pr", "type": "agent", "status": "done"}]}, f)
         env = dict(os.environ, ORCA_RUN_FILE=runfile, ORCA_BASE_SHA=base or self.base,
-                   CEZ_SHARED_CACHE_DIR=os.path.join(self.tmp, "cache"),
+                   AGENT_EVAL_CACHE_DIR=os.path.join(self.tmp, "cache"),
                    HOME=os.path.join(self.tmp, "home"))
         return subprocess.run(["bash", "-c", (nodes or self.nodes)[node_id]["command"]], cwd=self.work,
                               env=env, capture_output=True, text=True)

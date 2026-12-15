@@ -19,7 +19,7 @@ OTHER = "b" * 40
 
 
 def marker(sha, verdict="pass"):
-    return "<!-- cezar-pr-review run=r1 sha=%s verdict=%s -->\n**Recenzja**" % (sha, verdict)
+    return "<!-- orca-pr-review run=r1 sha=%s verdict=%s -->\n**Recenzja**" % (sha, verdict)
 
 
 class DecideTest(unittest.TestCase):

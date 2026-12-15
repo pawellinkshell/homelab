@@ -104,8 +104,7 @@ COLLECTS_PER_RUN = 4           # collects of finished, uncollected reviews per t
 COLLECT_TIMEOUT = 600          # s for one `PR_REVIEW_IF_DONE=1 pr-review --result`
 COLLECT_KEEP_D = 7             # collected run ids remembered this long
 NOT_DONE = 10                  # PR_REVIEW_IF_DONE=1 pr-review --result: run not finished, nothing changed
-# the old names until pr-review writes the new ones (HOM-1620)
-REVIEW_CONTEXTS = ("Orca review", "Orca review B", "Cezar review", "Cezar review B")
+REVIEW_CONTEXTS = ("Orca review", "Orca review B")
 RUNNING = re.compile(r"^Recenzja trwa \(przebieg ([0-9a-f]{8})\)$")  # set by pr-review start
 HANDOFFS_PER_RUN = 1           # CI fix sessions started per timer run
 LOG_LINES = 60                 # tail of the failed log handed to the fixer
