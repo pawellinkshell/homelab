@@ -1766,10 +1766,11 @@ class AppDeploy(DeployBase):
         rc, out = self.main("app-diff", "homepage", checked)
         self.assertEqual(rc, 0, out)
         self.hp_commit(services="- B\n")          # main moves on
-        for pin in (checked, checked[:12]):
+        for i, pin in enumerate((checked, checked[:12])):
             with self.subTest(pin=pin):
                 self.ct.clear()
-                rc, out = self.main("app-deploy", "homepage", pin)
+                rc, out = self.main("app-deploy", "homepage", pin,  # new minute: own backup stamp
+                                    now=NOON + dt.timedelta(minutes=i))
                 self.assertEqual(rc, 0, out)
                 self.assertIn(f"origin/main {checked[:12]}", out)  # wdroz.sha_of reads this
                 self.assertEqual(self.ct[("101", "/opt/homepage/config/services.yaml")][0], b"- A\n")
