@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the oracles of the Verifiability Matrix that the changed files call for (HOM-70, HOM-394).
 
-Used by the Cezar workflow `homelab-pr` and by PR checks in CI.
+Used by the Orca workflow `homelab-pr` and by PR checks in CI.
 
 Changed files = diff of the merge base with --base, plus uncommitted and untracked files.
 Which checks run comes from `.ai/verifiability-matrix.json` (scripts/checks/matrix.py), not from
@@ -11,7 +11,7 @@ the matrix's oracle order. Type `checks` (scripts/checks/**, the matrix itself) 
 every static oracle plus the check tests, not every module's tests (HOM-858); --all runs every
 oracle of stage `checks`. Oracles of stage `advisory` (macierz-replay, HOM-859: information for
 the review, run by hand in CT 103), `ci` (mkdocs build), `review` (pr-review) and `deploy`
-(wdroz.py smoke, Cezar load) are listed, not run here, not even with --all.
+(wdroz.py smoke, Orca load) are listed, not run here, not even with --all.
 
 Fixed rules outside the matrix:
 - no changes at all -> error with --require-changes (the task was not done), else nothing to check,

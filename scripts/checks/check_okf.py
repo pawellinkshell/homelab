@@ -293,7 +293,7 @@ def domain_files(root=ROOT):
 
 def validate_services(root=ROOT):
     """Errors for the narrow agent folders and the domain files (HOM-380, HOM-1457). The domain in
-    agent.yaml follows the new domain model and may differ from the Cezar domain file: not compared."""
+    agent.yaml follows the new domain model and may differ from the domain file: not compared."""
     errors = []
     homes = agent_homes(root)
     for name, where in domain_files(root).items():

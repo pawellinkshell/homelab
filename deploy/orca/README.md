@@ -1,10 +1,10 @@
 # Orca w CT 104
 
-Silnik przebiegów agentów w CT 104 to Orca (`orcad`, rejestr przebiegów `orca-rejestr`). Do grudnia 2026 był nim Cezar ([open-mercato/cezar](https://github.com/open-mercato/cezar)), panel zadań dla agentów programistycznych; katalog nazywał się wtedy `deploy/cezar`. Cezar jest wyłączony ([HOM-662](https://linear.app/pawel-linkshell-homelab/issue/HOM-662)), a plik `cezar.service` zniknął z repo ([HOM-1275](https://linear.app/pawel-linkshell-homelab/issue/HOM-1275)). Jednostki synchronizacji i aktualizacji npm mają od HOM-1556 nazwy `homelab-repo-sync` i `homelab-npm-update`; skrypty haseł Caddy od HOM-1558 nazywają się `orca-add-agent` i `orca-set-password`, a plik z hashami `/etc/caddy/orca-auth.env`. Jak wrócić do Cezara: [Powrót Cezara](#powrot-cezara). Opis kontenera i uprawnień: [Lenovo PVE → Cezar (CT 104)](../../docs/lenovo-pve.md#cezar-ct-104). Wdrożenie: [HOM-52](https://linear.app/pawel-linkshell-homelab/issue/HOM-52).
+Silnik przebiegów agentów w CT 104 to Orca (`orcad`, rejestr przebiegów `orca-rejestr`). Jednostki synchronizacji i aktualizacji npm mają od HOM-1556 nazwy `homelab-repo-sync` i `homelab-npm-update`; skrypty haseł Caddy od HOM-1558 nazywają się `orca-add-agent` i `orca-set-password`, a plik z hashami `/etc/caddy/orca-auth.env`. Opis kontenera i uprawnień: [Lenovo PVE → Orca (CT 104)](../../docs/lenovo-pve.md#cezar-ct-104). Wdrożenie: [HOM-52](https://linear.app/pawel-linkshell-homelab/issue/HOM-52). Dawny silnik: [Historia](#historia).
 
 | Plik | Cel w CT 104 |
 |---|---|
-| `Caddyfile` | `/etc/caddy/Caddyfile` — `:80` z basic auth; `/orca/*` → rejestr Orca `127.0.0.1:4322`, reszta odpowiada 404 (trasa do panelu Cezara `127.0.0.1:4321` usunięta w HOM-1275); bez hasła tylko `/orca/zdrowie` → zdrowie rejestru Orca dla Homepage i Gatus (HOM-1106) |
+| `Caddyfile` | `/etc/caddy/Caddyfile` — `:80` z basic auth; `/orca/*` → rejestr Orca `127.0.0.1:4322`, reszta odpowiada 404; bez hasła tylko `/orca/zdrowie` → zdrowie rejestru Orca dla Homepage i Gatus (HOM-1106) |
 | `caddy-orca-auth.conf` | `/etc/systemd/system/caddy.service.d/orca-auth.conf` — wczytuje `/etc/caddy/orca-auth.env`; brak pliku = Caddy nie startuje |
 | `orca-rejestr-http` | `/usr/local/lib/orca-rejestr/orca-rejestr-http` (755, root) — rejestr przebiegów Orca po HTTP dla CT 103 (HOM-659), opis niżej |
 | `orca-rejestr.service` | `/etc/systemd/system/orca-rejestr.service` — serwer rejestru jako `dev`, tylko `127.0.0.1:4322`, za Caddy pod `/orca/` |
@@ -29,29 +29,6 @@ Silnik przebiegów agentów w CT 104 to Orca (`orcad`, rejestr przebiegów `orca
 | `../../.ai/orca/host-op/hostop.py` | `/usr/local/lib/host-op/hostop.py` (644, root) — sprawdzenie planu i wykonanie w workflow `host-op` (HOM-82); instaluje `homelab-repo-sync` |
 
 **Aktualizacja plików po merge'u:** `ssh pve-op deploy orca` (z CT 103 albo CT 104) instaluje pliki z tabeli według [`manifest.json`](manifest.json), z wyjątkiem plików bramki Jev (instaluje je `homelab-repo-sync`). Opis: [docs/pve-op.md](../../docs/pve-op.md#wdrożenie-z-repo-deploy).
-
-<a id="powrot-cezara"></a>
-
-## Powrót Cezara (HOM-662, HOM-1275)
-
-Cezar jest zatrzymany: `systemctl disable --now cezar.service` w CT 104 (krok A2 w HOM-662). `ssh pve-op deploy orca` nie usuwa plików spoza manifestu, więc `/etc/systemd/system/cezar.service`, pakiet `cezar-run` i dane Cezara w `/home/dev` zostają w CT 104.
-
-Powrót zależy od czasu, jaki minął od wdrożenia:
-
-1. **Do 24 h po `ssh pve-op deploy orca`:** `ssh pve-op deploy-rollback orca` przywraca poprzedni `Caddyfile` z trasą do `127.0.0.1:4321` i restartuje Caddy. Potem właściciel na `pve`: `pct exec 104 -- systemctl enable --now cezar.service`. Agenci wracają do Cezara przez `HOMELAB_SILNIK=cezar`.
-2. **Po 24 h, przed usunięciem kodu przebiegów Cezara ([HOM-1276](https://linear.app/pawel-linkshell-homelab/issue/HOM-1276)):** właściciel w CT 104 jako root, w repo `dev`:
-
-   ```bash
-   cp -p /etc/caddy/Caddyfile /etc/caddy/Caddyfile.bak-hom1275
-   git -C /home/dev/homelab show 8ead9e2c:deploy/cezar/Caddyfile > /etc/caddy/Caddyfile
-   caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy
-   systemctl enable --now cezar.service
-   ```
-
-   `8ead9e2c` to ostatni commit `main` przed HOM-1275. Potem `HOMELAB_SILNIK=cezar` jak w punkcie 1.
-3. **Po HOM-1276:** cofnięcie PR-ów HOM-1276, HOM-1275 i [HOM-1571](https://linear.app/pawel-linkshell-homelab/issue/HOM-1571) (pliki workflow i `config.json` Cezara) przez nowy PR, potem `ssh pve-op self-update`, `ssh pve-op deploy cezar` i krok `enable --now` z punktu 1.
-
-Sprawdzenie: `ssh pve-op status 104 cezar.service` pokazuje `active (running)`, a `curl -u … http://orca.home/api/v1/runs` zwraca listę przebiegów.
 
 ## Instalacja (wykonane 2026-11-07)
 
@@ -116,31 +93,19 @@ Na Zenbooku (RTX 3070, 8 GB VRAM) testowaliśmy model lokalny: OpenCode + Ollama
 | HOM-66: dlaczego snapshot CT 101 się nie udał (`pve-diagnoza`) | ✅ 30 s, $0.28: przyczyna `mp0` z dowodami z `pve-diag`, zamienniki snapshotu zgodne z `docs/aktualizacje.md` | — (nie testowany po decyzji z HOM-68) |
 | HOM-65: czy nocny backup się udał (`pve-diagnoza`) | ✅ 24 s, $0.27, pełna odpowiedź i dodatkowe obserwacje | ❌ zatrzymał się po pierwszym kroku; po podpowiedzi przekłamał czas backupu (10 s zamiast 1 min 9 s) |
 
-Model 9B nie mieścił się w całości w VRAM i był ok. 5× wolniejszy. Mały model poprawnie wywołuje narzędzia, ale nie domyka rozumowania i przekłamuje liczby z wyników. Decyzja ([HOM-68](https://linear.app/pawel-linkshell-homelab/issue/HOM-68)): Ollama i OpenCode zostały usunięte, nie kupujemy serwera GPU ([HOM-57](https://linear.app/pawel-linkshell-homelab/issue/HOM-57)), a jedynym runnerem Cezara jest `claude`. Sprawdzenia w workflow zostają, bo zatrzymały błędne zmiany i pozorny sukces bez zmian.
+Model 9B nie mieścił się w całości w VRAM i był ok. 5× wolniejszy. Mały model poprawnie wywołuje narzędzia, ale nie domyka rozumowania i przekłamuje liczby z wyników. Decyzja ([HOM-68](https://linear.app/pawel-linkshell-homelab/issue/HOM-68)): Ollama i OpenCode zostały usunięte, nie kupujemy serwera GPU ([HOM-57](https://linear.app/pawel-linkshell-homelab/issue/HOM-57)), a jedynym runnerem agentów jest `claude`. Sprawdzenia w workflow zostają, bo zatrzymały błędne zmiany i pozorny sukces bez zmian.
 
-## Zadania z Lineara i workflow `homelab-pr` (HOM-53)
-
-Konfiguracja Cezara dla repo leżała w jego katalogu w `.ai/`. Cezar jest zatrzymany, więc [HOM-1571](https://linear.app/pawel-linkshell-homelab/issue/HOM-1571) usunął te pliki (przeniósł żywe: `host-op/`, `obszary.yaml` i `tozsamosci.yaml` do `.ai/orca/`, pliki domen do `.ai/domains/<domena>/domena.yaml`); przy powrocie Cezara przywróć je z historii gita (punkt 3 w „Powrót Cezara”):
-
-| Plik | Cel |
-|---|---|
-| `config.json` | gałąź bazowa `main`, domyślny runner `claude` (Claude Code) |
-| `workflows/homelab-pr.yaml` | graf `version: 2` (HOM-398): zmiana zgodna z `CLAUDE.md` → scalenie świeżego `main` (`git.sync-base`) → `run_checks.py` → recenzja wobec kryteriów akceptacji → pliki klasy C (`CLAUDE.md`, `.claude/`, `.github/`, `scripts/agent/`, reszta wg `scripts/agent/automerge`) czekają na zgodę właściciela w Cezarze (3 dni, potem koniec bez PR) → wpis `Closes HOM-xx` w dzienniku przebiegu (agent Cezara nie może edytować PR) → szkic PR: tytuł = tytuł przebiegu (po polsku, na końcu `(HOM-xx)`), opis = treść zadania i dziennik → czekanie na CI (do 60 min). Konflikt, błąd sprawdzeń, FAIL recenzji i czerwone CI wracają do zmiany, każde do 2 razy. Wynik przebiegu: `status` i ścieżka w `graphState.taken`, nie stan kroków |
-| `workflows/pve-diagnoza.yaml` | pytanie o stan Proxmoxa → odpowiedź z `pve-diag` → recenzja dowodów (przy FAIL do 2 poprawek), bez zmian w repo (HOM-54) |
-| `workflows/pr-review.yaml` | recenzja otwartego PR na jego head SHA → macierz PASS/FAIL (kryteria, `CLAUDE.md`, poprawność, bezpieczeństwo, testy), bez zmian w repo; uruchamia `scripts/agent/pr-review` z CT 103, wynik czyta `scripts/agent/automerge` (HOM-86, [opis](../../docs/pr-review.md)) |
-| `workflows/host-op.yaml` | operacja root na `pve`: plan JSON → sprawdzenie planu (`hostop.py`, Jev w trybie cienia) → recenzja przypięta do skrótu planu → wykonanie przez `ssh pve-op` (krok-polecenie) → weryfikacja `pve-diag` i raport (HOM-82, [opis](../../docs/pve-op.md#workflow-cezara-host-op)) |
+## Zadania z Lineara i weryfikacja wyniku (HOM-53)
 
 Prompty workflow są po angielsku, bo to treść dla agentów: mniej tokenów ([HOM-76](https://linear.app/pawel-linkshell-homelab/issue/HOM-76), zasada w `CLAUDE.md`). Odpowiedź `pve-diagnoza` też jest po angielsku; agent w CT 103 streszcza ją właścicielowi po polsku.
 
 ### Weryfikacja wyniku (HOM-70)
 
-Oba workflow same sprawdzają swój wynik.
-
-Workflow z plików ma dwie postaci. Plik v1 to liniowa lista `steps`, a krok z `onFail` cofa przebieg do wskazanego kroku; klucz `graph:` wewnątrz pliku v1 Cezar po cichu pomija. Graf (pętle, rozgałęzienia `if`, werdykty) to osobny plik z `version: 2`, `nodes` i `edges`, przykład był w `workflows/graf-proba.yaml`, usuniętym w HOM-1571 ([HOM-388](https://linear.app/pawel-linkshell-homelab/issue/HOM-388)). Przebieg grafu oceniaj po `status` i `graphState` w `GET /runs/<id>`, nie po krokach `done`. Po zmianie pliku i restarcie sprawdź w API Cezara (`GET /api/v1/workflows`), że pole `issues` jest puste, a `steps` mają oczekiwaną kolejność.
+Przebiegi same sprawdzają swój wynik.
 
 - **`scripts/checks/run_checks.py`** wybiera sprawdzenia według zmienionych plików względem `main`: mapa IP zawsze, Homepage przy zmianie w `.ai/modules/homepage/kod/`, linki przy zmianie Markdownu albo usunięciu pliku. Zmiana w `deploy/` bez dokumentacji to błąd. Z `--require-changes` brak zmian też jest błędem. Uruchomienie bez argumentów robi to samo lokalnie przed PR.
-- **Krok `review`** (osobny agent Claude, bez zmian w repo) buduje macierz PASS/FAIL: wiersze A z sekcji „Kryteria akceptacji” zadania i wiersze R z zasad `CLAUDE.md` (w `pve-diagnoza`: wiersze D, czyli zgodność odpowiedzi z wynikiem `pve-diag`). Zapisuje ją do `cezar-review.md` w katalogu git worktree (`git rev-parse --git-dir`), poza diffem. Ostatnia linia to `VERDICT: pass` albo `VERDICT: fail`.
-- **Krok `verdict`** (polecenie) kończy się błędem, gdy werdykt nie jest `pass`. Wtedy `onFail` cofa przebieg do agenta, który czyta macierz i poprawia wiersze FAIL, najwyżej 2 razy. Potem przebieg kończy się błędem. W `pve-diagnoza` odpowiedź trafia też do `cezar-answer.md` w tym samym katalogu, bo stamtąd czyta ją recenzent.
+- **Krok `review`** (osobny agent Claude, bez zmian w repo) buduje macierz PASS/FAIL: wiersze A z sekcji „Kryteria akceptacji” zadania i wiersze R z zasad `CLAUDE.md` (w `pve-diagnoza`: wiersze D, czyli zgodność odpowiedzi z wynikiem `pve-diag`). Zapisuje ją w pliku w katalogu git worktree (`git rev-parse --git-dir`), poza diffem. Ostatnia linia to `VERDICT: pass` albo `VERDICT: fail`.
+- **Krok `verdict`** (polecenie) kończy się błędem, gdy werdykt nie jest `pass`. Wtedy `onFail` cofa przebieg do agenta, który czyta macierz i poprawia wiersze FAIL, najwyżej 2 razy. Potem przebieg kończy się błędem.
 - Koszt przebiegu rośnie o około połowę (recenzent czyta diff i `CLAUDE.md`).
 
 Szablon zadania dla agenta (opis zadania w Linearze):
@@ -172,68 +137,29 @@ Wzorce ze spec-kit i OpenSpec ([HOM-611](https://linear.app/pawel-linkshell-home
 
 Kryterium, którego nie da się sprawdzić w repo (wymaga hosta albo przebiegu), recenzent oznacza N/A i tego nie liczy jako FAIL, o ile linia dowodu podaje powód.
 
-Przebiegi Cezar zapisuje w `runs/` swojego katalogu w klonie CT 104 (poza gitem). Workflow Cezar wczytuje przy starcie, więc po zmianie trzeba go zrestartować.
-
-Robi to sam `homelab-repo-sync.timer` (HOM-80). Co 5 minut skrypt pobiera `main` do `/home/dev/homelab`, tylko przez fast-forward. Gdy klon nie jest na `main` albo ma lokalne zmiany w śledzonych plikach, nic nie robi i zapisuje powód w dzienniku (`Skip: … (N in a row)`). Tak samo liczy się nieudany `git fetch` (np. chwilowy błąd DNS): pojedynczy nie psuje smoke, a trwały wychodzi po godzinie (HOM-1555). Licznik kolejnych pominięć jest w `/var/lib/homelab-repo-sync/skips`; udany przebieg go zeruje. Po 12 pominięciach z rzędu (1 h) przebieg kończy się kodem 1 (`Stall: …`), więc `homelab-repo-sync.service` jest `failed`, a smoke `orca` (kafel Homepage) pokazuje FAIL do pierwszego udanego przebiegu (HOM-1523). Przerwany fast-forward (indeks i pliki przesunięte, `HEAD` nie, bo `HEAD.lock` był zajęty; HOM-1521) skrypt kończy sam: gdy poza indeksem nie ma zmian, a drzewo indeksu jest drzewem commita z `HEAD..origin/main`, robi `git reset --soft` na ten commit (`Interrupted fast-forward finished`) i dalej zwykły fast-forward. Gdy `HEAD.lock` wciąż istnieje, reset pada i jednostka jest `failed`; blokady skrypt nie usuwa. Testy: `python3 deploy/orca/test_repo_sync.py` (Linux, klon tymczasowy). Cezara nie restartuje (zatrzymany w HOM-662, restart usunięty w HOM-1276); stary plik `/var/lib/homelab-repo-sync/pending` w CT 104 nic już nie znaczy.
+Klon w CT 104 aktualizuje `homelab-repo-sync.timer` (HOM-80). Co 5 minut skrypt pobiera `main` do `/home/dev/homelab`, tylko przez fast-forward. Gdy klon nie jest na `main` albo ma lokalne zmiany w śledzonych plikach, nic nie robi i zapisuje powód w dzienniku (`Skip: … (N in a row)`). Tak samo liczy się nieudany `git fetch` (np. chwilowy błąd DNS): pojedynczy nie psuje smoke, a trwały wychodzi po godzinie (HOM-1555). Licznik kolejnych pominięć jest w `/var/lib/homelab-repo-sync/skips`; udany przebieg go zeruje. Po 12 pominięciach z rzędu (1 h) przebieg kończy się kodem 1 (`Stall: …`), więc `homelab-repo-sync.service` jest `failed`, a smoke `orca` (kafel Homepage) pokazuje FAIL do pierwszego udanego przebiegu (HOM-1523). Przerwany fast-forward (indeks i pliki przesunięte, `HEAD` nie, bo `HEAD.lock` był zajęty; HOM-1521) skrypt kończy sam: gdy poza indeksem nie ma zmian, a drzewo indeksu jest drzewem commita z `HEAD..origin/main`, robi `git reset --soft` na ten commit (`Interrupted fast-forward finished`) i dalej zwykły fast-forward. Gdy `HEAD.lock` wciąż istnieje, reset pada i jednostka jest `failed`; blokady skrypt nie usuwa. Testy: `python3 deploy/orca/test_repo_sync.py` (Linux, klon tymczasowy). Stary plik `/var/lib/homelab-repo-sync/pending` w CT 104 nic już nie znaczy.
 
 Wymagania w CT 104: `apt-get install -y python3-yaml python3-venv` (`python3-yaml` dla `check_homepage.py`, `python3-venv` dla `.ai/modules/glos/kod/test_slownik.py`).
 
 Do CT 104 wchodzi się z powłoki węzła `pve` (PVE → pve → Powłoka) poleceniem `pct enter 104`. Konsola kontenera w PVE prosi o login, a root w CT 104 nie ma hasła. Polecenia dla kontenera wklejaj dopiero po wejściu, osobno od `pct enter` — linie wklejone razem z nim przepadają.
 
-Linear podłącza właściciel w panelu: osobny **personal API key** z uprawnieniem **Read**, tylko zespół HOM (Linear → Settings → Account → Security & access → Personal API keys). W Cezarze: projekt → **Settings → Issue tracker → Configure Linear credentials**, wklej klucz, **Browse** → zespół HOM → **Connect**. Klucz trafia do zaszyfrowanego sejfu projektu. Agenci go nie dostają, a zmienna `LINEAR_API_KEY` nie jest czytana. Od 2026-11-08 klucz `cezar-ct104` ma też **Create and update issues** i **Create comments** (tylko zespół Homelab, HOM-71), więc Cezar może komentować i zmieniać status zadania, ale tylko w przebiegu z automatyzacji, która ma te uprawnienia.
+## Rejestr przebiegów Orca dla CT 103 (HOM-659)
 
-Zlecenie zadania ręcznie: przeglądarka zadań Lineara w Cezarze → wybór zadania, workflow (`homelab-pr` albo `pve-diagnoza`) i runnera `claude` → **Start**. Agent dostaje identyfikator, tytuł, link i opis zadania, bez komentarzy. Taki przebieg nic nie pisze do Lineara.
+Rejestr przebiegów Orca dla skryptów w CT 103 (`pr-review`, `higiena`, dziennik zdarzeń, koszty, Langfuse). Zapora pozwala CT 103 łączyć się z CT 104 tylko na porcie 80, więc rejestr stoi za Caddy i loginem `claude-ct103`.
 
-### Start bez klikania: etykieta `agent` (HOM-71)
+- `http://orca.home/orca/api/v1/runs` → Caddy obcina `/orca` → `orca-rejestr.service` na `127.0.0.1:4322`. Login `claude-ct103` ma dostęp tylko do `/api/v1/*` i `/orca/api/v1/*` (reguła w [`Caddyfile`](Caddyfile)), a interfejs w przeglądarce zwraca mu 403.
+- Trasy: `GET /runs` (wszystkie przebiegi, najnowsze pierwsze), `GET /runs/<id>`, `POST /runs` (tylko workflow `pr-review`, `pr-review-b`, `higiena`, `agent-eval-rfc` i `promocja-uwag`; przed startem repo serwera `~dev/orca/homelab` jest przewijane do `origin/main`), `POST /runs/<id>/archive` (tylko zakończone), `GET /runs/<id>/files/<nazwa>` (HOM-807: pełny raport recenzji zachowany przez silnik w `<id>.files/`, tylko `orca-review.md` i `orca-review-b.md`, zwykły plik do 2 MB → `{name, text}`; inaczej 404 albo 413; czyta go `pr-review --result`).
+- Dane: `~dev/.local/state/homelab/orca-runs/` — rejestr przebiegów Orca w CT 104. Kopia zapasowa: nocny `vzdump` całego CT 104.
+- Klient: `scripts/orca/rejestr.py` (w CT 104 czyta katalog, w CT 103 HTTP; adres i login z `~/.config/homelab/orca-rejestr`, klucze `ORCA_REJESTR_URL`, `ORCA_REJESTR_USER`, `ORCA_REJESTR_PASS`, HOM-1531). Hasło wygenerował agent w CT 103 i trzyma je w tym pliku (600); do CT 104 trafia tylko hash bcrypt, który nie jest sekretem.
+- Aktualizacje: kod z repo przez `ssh pve-op deploy orca`; Python z `unattended-upgrades`.
 
-Zadanie HOM utworzone z etykietą `agent` uruchamia `homelab-pr` samo, a wynik wraca do Lineara.
-
-Automatyzację zakłada właściciel w panelu (raz). Uprawnień do komentarzy i zmiany statusu nie da się nadać przez API ani CLI Cezara, tylko w edytorze:
-
-1. Cezar → **Automations → New automation → When Jira / Linear changes**.
-2. Zdarzenie **Issue created**, **Required labels**: `agent` (bez tej etykiety zadanie nie startuje).
-3. Workflow `homelab-pr`, runner `claude`, **Autonomous**, interwał sprawdzania 5 min.
-4. Polecenie: `{{tracker.key}}: {{tracker.title}} ({{tracker.url}}). Opis i kryteria akceptacji są w kontekście zadania z Lineara.`
-5. Uprawnienia: zaznacz **comment** i **status transition**.
-6. Zapisz jako wstrzymaną, **Preview**, potem **Enable**. Automatyzacja startuje od chwili włączenia, starych zadań nie uruchamia.
-
-Co robi przebieg na końcu (kroki `raport-*`, `zglos-*` w `workflows/homelab-pr.yaml`):
-
-- Skrypt `tracker-raport/raport.py` (usunięty w [HOM-1571](https://linear.app/pawel-linkshell-homelab/issue/HOM-1571); zawsze wersja z `origin/main`, nie z gałęzi przebiegu) układa komentarz: wynik, link do PR, koszt przebiegu z API Cezara i macierz recenzji. Po zielonym CI dokłada zmianę statusu na **In Review**; po porażce tylko komentarz z nazwą kroku, który zawiódł.
-- Krok agenta (Sonnet) wykonuje te polecenia (`node "$CEZ_BIN" tracker comment|transition`). Tylko krok agenta dostaje od Cezara uprawnienie do zadania; krok `check` go nie ma.
-- Krok `zglos-*-check` sprawdza potwierdzenia Cezara (`runs/<przebieg>.tracker-operations/`), nie odpowiedź agenta. Brak potwierdzenia albo `unknown` po zielonym CI kończy przebieg jako `no-report` (`failed`): PR jest gotowy, ale raport trzeba sprawdzić w Linearze.
-- Identyfikatory operacji wynikają z przebiegu i zadania, więc powtórzony krok nie dubluje komentarza.
-- Przebieg uruchomiony ręcznie nie ma kontekstu zadania: krok `raport-*` kończy się `fail` i przebieg kończy się jak dawniej.
-
-Pliki workflow Cezara usunięto w [HOM-1571](https://linear.app/pawel-linkshell-homelab/issue/HOM-1571); przywrócone z historii trafią do klonu przez timer `homelab-repo-sync`, a Cezar wczyta je dopiero po ręcznym restarcie (HOM-1276).
-
-## API Cezara dla agenta w CT 103 (HOM-69)
-
-Agent w CT 103 sam sprawdza, czy przebieg się skończył i z jakim wynikiem, i sam może go uruchomić. Właściciel nie przekleja wyników.
-
-- W Caddy jest drugi login, `claude-ct103`. Ma dostęp tylko do `/api/v1/*` (i rejestru Orca `/orca/api/v1/*`, niżej), a interfejs w przeglądarce zwraca mu 403. Reguła jest w [`Caddyfile`](Caddyfile).
-- Hasło wygenerował agent w CT 103 i trzyma je w `~/.config/homelab/cezar-api` (600). Do CT 104 trafia tylko hash bcrypt, który nie jest sekretem.
-- Klient `cezar-api` (`runs`, `show`) usunięto w HOM-1276 (Cezar zatrzymany, HOM-662). Ten sam login czyta teraz tylko rejestr Orca (`scripts/orca/rejestr.py`).
-
-Uwaga: API pozwala też uruchamiać, kontynuować i anulować przebiegi. Agenci w CT 104 nie mają dostępu do hostów, więc granica bezpieczeństwa się nie zmienia.
-
-Wdrożenie: `Caddyfile` i skrypt instaluje `ssh pve-op deploy orca`. Login agenta ustawia właściciel w CT 104 jako root:
+Login agenta ustawia właściciel w CT 104 jako root (`Caddyfile` i skrypt instaluje `ssh pve-op deploy orca`):
 
 ```bash
 /usr/local/sbin/orca-add-agent '<hash od agenta>'
 ```
 
 Skrypt przed restartem sprawdza konfigurację (`caddy validate`). Gdy coś się nie zgadza, przywraca poprzedni plik z hasłami (`/etc/caddy/orca-auth.env.bak`).
-
-## Rejestr przebiegów Orca dla CT 103 (HOM-659)
-
-Następca API Cezara dla skryptów w CT 103 (`pr-review`, `higiena`, dziennik zdarzeń, koszty, Langfuse). Zapora pozwala CT 103 łączyć się z CT 104 tylko na porcie 80, więc rejestr stoi za tym samym Caddy i tym samym loginem `claude-ct103`.
-
-- `http://orca.home/orca/api/v1/runs` → Caddy obcina `/orca` → `orca-rejestr.service` na `127.0.0.1:4322`. Login agenta ma dostęp do `/api/v1/*` i `/orca/api/v1/*`.
-- Trasy: `GET /runs` (wszystkie przebiegi, najnowsze pierwsze), `GET /runs/<id>`, `POST /runs` (tylko workflow `pr-review`, `pr-review-b`, `higiena`, `agent-eval-rfc` i `promocja-uwag`; przed startem repo serwera `~dev/orca/homelab` jest przewijane do `origin/main`), `POST /runs/<id>/archive` (tylko zakończone), `GET /runs/<id>/files/<nazwa>` (HOM-807: pełny raport recenzji zachowany przez silnik w `<id>.files/`, tylko `orca-review.md` i `orca-review-b.md`, zwykły plik do 2 MB → `{name, text}`; inaczej 404 albo 413; czyta go `pr-review --result`).
-- Dane: `~dev/.local/state/homelab/orca-runs/` — jeden rejestr dla wszystkich silników w CT 104. Kopia zapasowa: nocny `vzdump` całego CT 104.
-- Klient: `scripts/orca/rejestr.py` (w CT 104 czyta katalog, w CT 103 HTTP; login i adres z `~/.config/homelab/cezar-api`, `/api/v1` → `/orca/api/v1`). Nowego sekretu nie ma.
-- Aktualizacje: kod z repo przez `ssh pve-op deploy orca`; Python z `unattended-upgrades`.
 
 Sprawdzenie w CT 104: `curl -s 127.0.0.1:4322/api/v1/runs | head -c 200`; z CT 103: `python3 scripts/orca/rejestr.py runs --limit 3`.
 
@@ -255,7 +181,7 @@ Czego nie ma: logu systemowego węzła (`syslog`/`journal` wymagają `Sys.Syslog
 Wdrożenie (właściciel). Na `pve` — osobny użytkownik i token z separacją uprawnień, nie token Homepage ani CT 103:
 
 ```bash
-pveum user add cezar-agent@pve --comment "CT 104 Cezar: pve-diag, HOM-54"
+pveum user add cezar-agent@pve --comment "CT 104 Orca: pve-diag, HOM-54"
 pveum acl modify / --users cezar-agent@pve --roles PVEAuditor
 pveum user token add cezar-agent@pve diag --privsep 1 --comment "pve-diag, tylko odczyt"
 pveum acl modify / --tokens 'cezar-agent@pve!diag' --roles PVEAuditor
@@ -266,7 +192,6 @@ pveum acl modify / --tokens 'cezar-agent@pve!diag' --roles PVEAuditor
 ```bash
 su - dev -c 'git -C ~/homelab pull'
 install -m 755 /home/dev/homelab/deploy/orca/pve-diag /usr/local/bin/pve-diag
-systemctl restart cezar    # wczytuje nowy workflow pve-diagnoza
 su - dev
 ```
 
@@ -281,18 +206,16 @@ pve-diag backups
 
 Aktualizacja skryptu: po zmianie w repo `git pull` i ponowny `install` jak wyżej. Zależności (`python3`, `curl`) aktualizuje `unattended-upgrades`. Token leży w CT 104, więc jest w nocnym `vzdump` razem z resztą kontenera.
 
-W Cezarze pytania diagnostyczne idą workflow `pve-diagnoza` (plik usunięty w [HOM-1571](https://linear.app/pawel-linkshell-homelab/issue/HOM-1571)): agent odpowiada na podstawie `pve-diag`, bez zmian w repo i bez PR.
-
 ## Bramka poleceń: Jev (HOM-74)
 
 Każde wywołanie narzędzia przez agenta Claude w CT 104 (Bash, Read, Edit, Write, Grep, Glob) przechodzi najpierw przez hook `PreToolUse`. Kolejno działają twarde reguły, lista dozwolonych i ocena ryzyka przez Jev. Bramka może tylko zablokować, a każdy błąd oznacza blokadę. Zasady i wyniki pomiaru: [docs/jev.md](../../docs/jev.md#bramka-poleceń-w-ct-104-hom-74).
 
 - Hook jest w **ustawieniach zarządzanych** `/etc/claude-code/managed-settings.json` (root). Agent (`dev`) nie może go zmienić ani wyłączyć swoimi ustawieniami, a twarde reguły blokują też dostęp do `~/.claude` i `/etc/claude-code`. Wyjątek (HOM-198): recenzent może **czytać** pliki `.claude/` z repozytorium w worktree przebiegu — narzędziami Read/Grep/Glob po pełnej ścieżce w worktree (bez dowiązań wychodzących poza niego) albo przez `git show HEAD:.claude/…` / `git diff <rewizja> -- .claude/` uruchomione w worktree (bez `cd`, bez zmiennych `GIT_*`, bez ścieżek spoza repozytorium, bo wtedy `git diff` sam przechodzi w tryb `--no-index` i czyta pliki przez dowiązania). Zapis, uruchamianie (`python3 .claude/…`) i `cat .claude/…` nadal są zablokowane; testy hooków uruchamia `scripts/checks/run_checks.py`.
 - Kod bramki leży w `/usr/local/lib/jev-gate/` (root) i uruchamia się przez `python3 -I`, więc `PYTHONPATH` ani pliki w worktree go nie podmienią.
-- Aktualizacje: `homelab-repo-sync` co 5 min instaluje `scripts/jev/gate.py`, `scripts/jev/jev.py`, `claude-managed-settings.json`, `../claude-code/managed-settings.d/10-wspolne.json`, `codex-requirements.toml`, `codex-managed-config.toml` i `.ai/orca/host-op/hostop.py` (tylko z tej ścieżki, bez zapasu starej `.ai/cezar/host-op/`, HOM-1590) z `origin/main`. Kasuje też starą kopię `/usr/local/lib/jev-gate/triage.py` po usuniętym kroku triage Jev (HOM-1597). Bierze je z obiektu git, nie z katalogu roboczego, więc lokalna zmiana agenta w klonie `dev` nie trafia do hooka. Nowa wersja działa od następnego przebiegu (Claude Code czyta ustawienia przy starcie).
+- Aktualizacje: `homelab-repo-sync` co 5 min instaluje `scripts/jev/gate.py`, `scripts/jev/jev.py`, `claude-managed-settings.json`, `../claude-code/managed-settings.d/10-wspolne.json`, `codex-requirements.toml`, `codex-managed-config.toml` i `.ai/orca/host-op/hostop.py` z `origin/main`. Kasuje też starą kopię `/usr/local/lib/jev-gate/triage.py` po usuniętym kroku triage Jev (HOM-1597). Bierze je z obiektu git, nie z katalogu roboczego, więc lokalna zmiana agenta w klonie `dev` nie trafia do hooka. Nowa wersja działa od następnego przebiegu (Claude Code czyta ustawienia przy starcie).
 - Klucz Jev: `~dev/.config/homelab/openrouter-jev` (`jev-ct104-agenci`, [HOM-77](https://linear.app/pawel-linkshell-homelab/issue/HOM-77)). Bez klucza każde polecenie spoza listy dozwolonych zostaje zablokowane.
 - Log decyzji: `~dev/.local/state/jev-gate/decisions.jsonl`.
-- **Orca (HOM-660):** ustawienia zarządzane obejmują każdy proces Claude Code konta `dev`, więc też kroki agentów w przebiegach Orca. Bramka zna trzy katalogi worktree: Cezar `/home/dev/homelab/.ai/cezar/worktrees/`, Orca `/home/dev/orca/workspaces/homelab/` i lokalny zapas silnika Orca `/home/dev/orca/homelab/.ai/orca/worktrees/`; zmienne przebiegu `$ORCA_RUN_ID`, `$ORCA_RUN_FILE`, `$ORCA_BASE`, `$ORCA_WORKFLOW`, `$ORCA_ISSUE`, `$ORCA_PR` są na liście dozwolonych jak `$CEZ_*`. Twarde reguły chronią też login Codex (`~/.codex`), politykę `/etc/codex` i token demona Orca (`~/.orca/daemon`, `~/.orca-remote`).
+- **Orca (HOM-660):** ustawienia zarządzane obejmują każdy proces Claude Code konta `dev`, więc też kroki agentów w przebiegach Orca. Bramka zna trzy katalogi worktree: dawny katalog silnika `/home/dev/homelab/.ai/cezar/worktrees/` (nazwa zewnętrzna, usunięcie w osobnym zgłoszeniu HOM-1620), Orca `/home/dev/orca/workspaces/homelab/` i lokalny zapas silnika Orca `/home/dev/orca/homelab/.ai/orca/worktrees/`; zmienne przebiegu `$ORCA_RUN_ID`, `$ORCA_RUN_FILE`, `$ORCA_BASE`, `$ORCA_WORKFLOW`, `$ORCA_ISSUE`, `$ORCA_PR` są na liście dozwolonych. Twarde reguły chronią też login Codex (`~/.codex`), politykę `/etc/codex` i token demona Orca (`~/.orca/daemon`, `~/.orca-remote`).
 - **Codex (HOM-660):** kroki Codex nie czytają ustawień Claude Code. Ten sam `gate.py` działa u nich jako hook zarządzany z `/etc/codex/requirements.toml` (polecenia `Bash` i edycje `apply_patch`: bramka sprawdza ścieżki z nagłówków łatki). Wymagania dopuszczają tylko piaskownicę `read-only` i `workspace-write` (zapis w worktree i `/tmp`, bez sieci: ani LAN, ani internet), a `/etc/codex/managed_config.toml` wyłącza sieć w `workspace-write`. Sprawdzone 2026-11-26 w CT 104: piaskownica działa w kontenerze (zapis w `$HOME` odrzucony, DNS i `192.168.51.25` niedostępne). Hooki Orca w `~dev/.codex/hooks.json` działają dalej (`allow_managed_hooks_only = false`); nie mogą wyłączyć hooka zarządzanego. Hooki Codex nie obejmują narzędzi hostowanych (np. wyszukiwania w sieci), a Codex sam opisuje je jako zabezpieczenie, nie pełną granicę: granicą jest piaskownica.
 
 Wdrożenie zmian HOM-660 po merge'u: `ssh pve-op deploy orca` (nowy `homelab-repo-sync` i `/etc/apt/apt.conf.d/53orca-gh`), potem `ssh pve-op run-unit 104 homelab-repo-sync.service` albo do 5 min czekania: timer instaluje `gate.py` i `/etc/codex/*.toml`. Sprawdzenie jako `dev`: `ls -l /etc/codex/` (dwa pliki root 644) i `python3 /usr/local/lib/jev-gate/gate.py --check --no-jev 'cat ~/.codex/auth.json'` → `deny`, warstwa `rule`.
@@ -322,23 +245,23 @@ Wyłączenie awaryjne: `rm /etc/claude-code/managed-settings.json` w CT 104 (Cod
 
 ## Limity terminali Orca (HOM-660)
 
-Przebiegi Orca nie mają limitu Cezara `resources.memoryLimitMb` (1536 MiB, pauza przebiegu po przekroczeniu). Zastępuje go limit Orca na każdy terminal agenta: demon terminali Orca uruchamia każdy terminal w osobnym zakresie systemd użytkownika `dev` (`systemd-run --user --scope`) z limitami z trzech zmiennych w `/etc/environment` CT 104:
+Każdy terminal agenta Orca ma własny limit: demon terminali Orca uruchamia go w osobnym zakresie systemd użytkownika `dev` (`systemd-run --user --scope`) z limitami z trzech zmiennych w `/etc/environment` CT 104:
 
 | Zmienna | Wartość | Zakres systemd |
 |---|---|---|
-| `ORCA_TERMINAL_MEMORY_MAX` | `1536M` (jak `memoryLimitMb` Cezara) | `MemoryMax` |
+| `ORCA_TERMINAL_MEMORY_MAX` | `1536M` | `MemoryMax` |
 | `ORCA_TERMINAL_MEMORY_SWAP_MAX` | `256M` | `MemorySwapMax` |
 | `ORCA_TERMINAL_PROCESS_CEILING` | `512` | `TasksMax` |
 
-- Różnica wobec Cezara: to twardy limit jądra (cgroup), nie pauza. Proces terminala ponad `MemoryMax` zabija OOM, a krok agenta kończy się błędem (`OOMPolicy=continue`: reszta terminala i inne terminale działają dalej). Silnik przebiegów widzi to jako nieudany krok i idzie portem `failed`.
+- To twardy limit jądra (cgroup), nie pauza. Proces terminala ponad `MemoryMax` zabija OOM, a krok agenta kończy się błędem (`OOMPolicy=continue`: reszta terminala i inne terminale działają dalej). Silnik przebiegów widzi to jako nieudany krok i idzie portem `failed`.
 - Wymagania: magistrala D-Bus użytkownika `dev` (pakiet `dbus-user-session`, gniazdo `/run/user/1000/bus`) i zmienne w środowisku procesu `orcad`. `orcad` startuje z `ssh` bez `.bashrc` i `.profile`, dlatego zmienne leżą w `/etc/environment` (czyta je PAM przy logowaniu SSH). Bez magistrali demon zapisuje w `~/.orca/logs/daemon.log` zdarzenie `terminal-scopes` z `off: no_user_manager` i terminale działają bez limitu (stan z 2026-11-26).
 - Zmiana wartości: wpis w `/etc/environment` (root, właściciel), potem restart `orcad` i demona Orca bez trwających przebiegów i ponowne połączenie Orca na laptopie.
 - Sprawdzenie, jako `dev`: `grep terminal- ~/.orca/logs/daemon.log | tail -2` (zakresy włączone, `MemoryMax=1610612736`), a dla terminala agenta `systemctl --user show <zakres> -p MemoryMax -p TasksMax`.
-- Cały CT 104 ma 6 GiB RAM i 2 GiB swap ([HOM-793](https://linear.app/pawel-linkshell-homelab/issue/HOM-793)): limit terminala liczy się dla każdego terminala osobno, więc w limicie kontenera muszą się zmieścić wszystkie naraz oraz Cezar, system i pliki w pamięci. Przy 3 GiB kontener się dławił.
+- Cały CT 104 ma 6 GiB RAM i 2 GiB swap ([HOM-793](https://linear.app/pawel-linkshell-homelab/issue/HOM-793)): limit terminala liczy się dla każdego terminala osobno, więc w limicie kontenera muszą się zmieścić wszystkie naraz oraz system i pliki w pamięci. Przy 3 GiB kontener się dławił.
 
 ## Dostęp do panelu
 
-**http://orca.home/orca/** (rejestr Orca; od HOM-1275 bez trasy do panelu Cezara, reszta 404) — w domu przez LAN, poza domem przez trasę subnetu Tailscale. Login i hasło sprawdza Caddy. Zapasowo: https://orca.tail5ef6d5.ts.net (Tailscale Serve → ten sam Caddy).
+**http://orca.home/orca/** (rejestr Orca, reszta 404) — w domu przez LAN, poza domem przez trasę subnetu Tailscale. Login i hasło sprawdza Caddy. Zapasowo: https://orca.tail5ef6d5.ts.net (Tailscale Serve → ten sam Caddy).
 
 Ustawienie lub zmiana hasła, na `pve`: `pct enter 104`, potem `/usr/local/sbin/orca-set-password` (pełna ścieżka — sesja `pct enter` nie ma `/usr/local/sbin` w PATH).
 
@@ -360,8 +283,12 @@ Zapasowo, bez Tailscale: `ssh -L 4322:127.0.0.1:4322 dev@orca.home`, potem http:
 
 ## Bezpieczeństwo
 
-- Cezar nie ma logowania: każda droga (LAN, Tailscale Serve) idzie przez Caddy z hasłem. Port `4321` słucha tylko na `127.0.0.1`. **Nigdy nie włączaj `tailscale funnel`.**
-- Terminal w przeglądarce wyłączony (`CEZ_TERMINAL=0`); `CEZ_REMOTE=1` wyłącza też funkcje lokalnej maszyny.
+- Rejestr Orca nie ma własnego logowania: każda droga (LAN, Tailscale Serve) idzie przez Caddy z hasłem, a port `4322` słucha tylko na `127.0.0.1`. **Nigdy nie włączaj `tailscale funnel`.**
 - Agenci mają pełną powłokę w worktree (bez sandboksa). Granicą jest CT 104. Dodatkowo każde polecenie sprawdza [bramka Jev](#bramka-poleceń-jev-hom-74).
 - CT 104 nie ma kluczy SSH do `pve`, ASUS-a ani CT 101 i nie ma Dockera.
-- Każdy token jest osobny dla CT 104, z minimalnymi uprawnieniami. Token PVE `cezar-agent@pve!diag` ma tylko `PVEAuditor`.
+- Każdy token jest osobny dla CT 104, z minimalnymi uprawnieniami. Token PVE `cezar-agent@pve!diag` (nazwa zewnętrzna, zmiana w osobnym zgłoszeniu) ma tylko `PVEAuditor`.
+
+## Historia
+
+Do grudnia 2026 silnikiem agentów w CT 104 był Cezar ([open-mercato/cezar](https://github.com/open-mercato/cezar)), panel zadań z własnym workflow i API przebiegów. Zatrzymano go w [HOM-662](https://linear.app/pawel-linkshell-homelab/issue/HOM-662), a kod i konfigurację usunięto w [HOM-1275](https://linear.app/pawel-linkshell-homelab/issue/HOM-1275), [HOM-1276](https://linear.app/pawel-linkshell-homelab/issue/HOM-1276) i [HOM-1571](https://linear.app/pawel-linkshell-homelab/issue/HOM-1571). Dawne pliki są w historii gita (np. commit `8ead9e2c`, ostatni `main` przed HOM-1275). Dawny plik loginu rejestru w CT 103, `~/.config/homelab/cezar-api`, zastąpił `orca-rejestr` (HOM-1531). Jednostka `cezar.service` została w CT 104 wyłączona; jej usunięcie to osobne zgłoszenie ([HOM-1620](https://linear.app/pawel-linkshell-homelab/issue/HOM-1620)).
+

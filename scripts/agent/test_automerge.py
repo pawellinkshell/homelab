@@ -815,7 +815,7 @@ class EndToEndTest(unittest.TestCase):
                      "name: homepage\nwrite_paths: [deploy/homepage/**, docs/homepage.md]\n")
         r = self.run_am("--check")
         self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
-        self.assertIn("K3 no Cezar agent has deploy/homepage/config/settings.yaml", r.stdout)
+        self.assertIn("K3 no agent has deploy/homepage/config/settings.yaml", r.stdout)
 
     def test_hom1137_class_a_module_file_beside_an_old_folder_is_merged(self):
         """HOM-1137: no module file check for class A any more (HOM-991 B3 needed it for MIGRATED)."""
@@ -867,10 +867,32 @@ class EndToEndTest(unittest.TestCase):
             self.fixture(statuses=sts if b is not None else "not a list")
             r = self.run_am()
             self.assertEqual(r.returncode, 4, (b, r.stdout + r.stderr))
-            self.assertIn("Cezar review B", r.stdout + r.stderr)
+            self.assertIn("Orca review B", r.stdout + r.stderr)
             self.assertFalse((self.tmp / "merged").exists(), b)
         (self.tmp / "statuses.json").unlink()
         self.assertEqual(self.run_am().returncode, 0)
+
+    def test_hom1619_a3_review_statuses_read_both_names_newest_in_the_pair_wins(self):
+        at = "2026-11-08T1%d:00:00Z"
+        real = am.call
+        def st(*rows):
+            return [{"context": c, "state": x, "created_at": at % i} for c, x, i in rows]
+        try:
+            for sts, want, dismissed in (
+                    (st(("Cezar review", "success", 0), ("Cezar review B", "success", 0)), [], False),
+                    (st(("Orca review", "success", 0), ("Orca review B", "success", 0)), [], False),
+                    (st(("Orca review", "success", 0), ("Cezar review B", "failure", 1),
+                        ("Orca review B", "success", 2)), [], False),
+                    (st(("Cezar review", "success", 0), ("Orca review B", "success", 1),
+                        ("Orca review B", "pending", 2)),
+                     ["status Orca review B of aaaaaaa is pending"], False),
+                    (st(("Orca review", "success", 0), ("Orca review B", "success", 1),
+                        ("Cezar review B", "failure", 2)), [], True),
+                    (st(("Orca review B", "success", 0)), ["status Orca review of aaaaaaa is missing"], False)):
+                am.call = lambda argv, s=sts: subprocess.CompletedProcess(argv, 0, json.dumps(s), "")
+                self.assertEqual(am.status_reasons(SHA, dismissed=dismissed), want, sts)
+        finally:
+            am.call = real
 
     def test_hom1251_a2_b_dismissed_only_by_the_root_line_of_the_head(self):
         f = Path(_mkdtemp()) / "rundy"
@@ -897,7 +919,7 @@ class EndToEndTest(unittest.TestCase):
         at = "2026-11-08T1%d:00:00Z"
         real = am.call
         try:
-            for b, want in (("failure", []), ("pending", ["status Cezar review B of aaaaaaa is pending"])):
+            for b, want in (("failure", []), ("pending", ["status Orca review B of aaaaaaa is pending"])):
                 sts = [{"context": "Cezar review", "state": "success", "created_at": at % 0},
                        {"context": "Cezar review B", "state": b, "created_at": at % 1}]
                 am.call = lambda argv, s=sts: subprocess.CompletedProcess(argv, 0, json.dumps(s), "")
@@ -930,8 +952,8 @@ class EndToEndTest(unittest.TestCase):
         self.class_b("title: Homelab\n", extra=[mod("deploy/jellyfin/config/x.yaml")])
         r = self.run_am()
         self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
-        self.assertIn("K3 no Cezar agent has deploy/jellyfin/config/x.yaml", r.stdout)
-        self.assertNotIn("K3 no Cezar agent has deploy/homepage", r.stdout)
+        self.assertIn("K3 no agent has deploy/jellyfin/config/x.yaml", r.stdout)
+        self.assertNotIn("K3 no agent has deploy/homepage", r.stdout)
 
     def test_class_b_base_rules_unreadable(self):
         self.class_b("title: Homelab\n")
@@ -980,7 +1002,7 @@ class EndToEndTest(unittest.TestCase):
 
     def test_registry_missing_is_error(self):
         """HOM-1276: with Cezar's source gone, an unreadable Orca registry stops the merge."""
-        r = self.run_am(ORCA_RUNS_DIR=str(self.tmp / "missing"), CEZAR_API_CONF=str(self.tmp / "none"))
+        r = self.run_am(ORCA_RUNS_DIR=str(self.tmp / "missing"), ORCA_REJESTR_CONF=str(self.tmp / "none"))
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertIn("Orca run registry", r.stdout + r.stderr)
 
@@ -1124,7 +1146,7 @@ class EndToEndTest(unittest.TestCase):
                              mod("deploy/jellyfin/docker-compose.yml",
                                  patch="@@ -0,0 +1 @@\n+token: ghp_" + "A1b2" * 10 + "\n")]])
         self.refused("second review check K2 github-token",
-                     "K3 no Cezar agent has deploy/jellyfin/docker-compose.yml")
+                     "K3 no agent has deploy/jellyfin/docker-compose.yml")
 
     def test_hom1185_renovate_kill_switch(self):
         self.renovate()

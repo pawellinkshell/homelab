@@ -5,7 +5,7 @@ description: Process designer - P2 gates outside the prompt, typed gate input, a
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-12-04T23:25:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-15T09:00:00Z}
 sources:
   - {id: HOM-528, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-528"}
   - {id: HOM-534, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-534"}
@@ -16,7 +16,7 @@ sources:
 Standard WF-01..WF-10, risk levels P0/P1/P2 and the homelab mechanism map: `docs/clean-ai-workflow.md`. Agent-level rules (mandate, data vs instructions, secrets, evidence, report, status list) live in [clean-agent](clean-agent.md) and are not repeated here. Principle: deterministic commitments, free method.
 
 ## Process designer
-Applies when you add or change a process: Cezar workflow, timer or cron with writes, `automerge`, `pr-review`, `handoff`, renowacja, `host-op`, an importer (Firefly, Paperless, Linear).
+Applies when you add or change a process: Orca workflow, timer or cron with writes, `automerge`, `pr-review`, `handoff`, renowacja, `host-op`, an importer (Firefly, Paperless, Linear).
 - **WF-03 Gate.** A P2 transition (merge, deploy, `pve-op`, write to Firefly/Paperless/Linear, outgoing message) runs only on a condition that code, the target system or an entitled human evaluates at execution time for that version; check and act are atomic or the act carries a version condition (`--match-head-commit`). No P2 transition decided only by a model's text.
 - **WF-06 Gate contract.** Fields that feed a gate carry unit or currency, version, environment and object identity; normalize before the gate; the value equal to the threshold has a defined path or escalates. Test the boundary.
 - **WF-07 At most one effect.** A P2 write that a retry, resume or second run can repeat records intent before the call and uses an idempotency key from the business id, or reads the target before writing again. Neither possible → stop as `nieznane`, no blind retry.

@@ -4,7 +4,7 @@ description: Root of the agent engine in the platform tier - which part runs, ga
 domain: agent-factory
 code_refs: []
 docs: [docs/agent-handoff.md, docs/claude-gate.md, docs/jev.md, docs/tozsamosc-agentow.md]
-generated: {by: claude-code/homelab, at: 2026-12-14T20:56:25Z}
+generated: {by: claude-code/homelab, at: 2026-12-15T09:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Engine (agent factory)
@@ -16,14 +16,13 @@ Part of [platform](../card.md) (tier 0), id `okf:platform/engine`. A pointer and
 - Parts (from the services of `.ai/domains/agent-factory/domena.yaml`, `claude-gate` of `.ai/domains/platform/domena.yaml` and the `domain: agent-factory` cards):
   - [claude-code](claude-code/card.md): CT 103, the resident agent host; sessions, handoff, managed settings.
   - [orca](orca/card.md): the workflow engine of agent runs in CT 104.
-  - [cezar](cezar/card.md): the old task runner in CT 104, being retired (HOM-662).
   - [jev](jev/card.md): the command gate of every unattended agent step and the Jev measurements.
   - [claude-gate](claude-gate/card.md): lane 2 toggle and judge on `pve` and ASUS.
   - [gh-runner](gh-runner/card.md): CT 105, the self-hosted CI runner.
   - [pr-flow](pr-flow/card.md): merge-guard and the PR path: checks, review, merge classes, timers, ledger.
   - [tokens](tokens/card.md): usage and limits: limit guards, supervisor, budget, cost per task.
 - Platform standards the engine follows, not repeated here: [handoff](../standards/handoff/card.md), [model-routing](../standards/model-routing/card.md), [token-economy](../standards/token-economy/card.md), [verifiability](../standards/verifiability/card.md), [host-access](../standards/host-access/card.md), [secrets](../standards/secrets/card.md).
-- Hosts are infra cards: [claude](okf:infra/compute/claude) (CT 103), [cezar](okf:infra/compute/cezar) (CT 104), [gh-runner](okf:infra/compute/gh-runner) (CT 105), [langfuse](okf:infra/compute/langfuse) (CT 110).
+- Hosts are infra cards: [claude](okf:infra/compute/claude) (CT 103), [orca](okf:infra/compute/orca) (CT 104), [gh-runner](okf:infra/compute/gh-runner) (CT 105), [langfuse](okf:infra/compute/langfuse) (CT 110).
 - `agent-factory` cards with no part of their own, and where they route:
   - ledger [event-ledger](../../okf/event-ledger.md), [event-names](../../okf/event-names.md), [event-hosts](../../okf/event-hosts.md); owner side [owner-loop](../../okf/owner-loop.md), [owner-inbox](../../okf/owner-inbox.md), [triage](../../okf/triage.md), [hygiene-review](../../okf/hygiene-review.md), [factory-metrics](../../okf/factory-metrics.md) → part pr-flow.
   - [agent-hooks](../../okf/agent-hooks.md), [agent-memory](../../okf/agent-memory.md), [langfuse](../../okf/langfuse.md), [agent-browser](../../okf/agent-browser.md) → part claude-code; [agent-eval](../../okf/agent-eval.md) → part jev.

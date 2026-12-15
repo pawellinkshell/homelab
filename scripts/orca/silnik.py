@@ -3,7 +3,7 @@
 
 Orca has no declarative workflow engine: its orchestration is driven by an agent. Our policy
 `clean-workflow` wants gates outside the prompt and bounded retries, so this engine walks a
-`version: 2` graph file (the Cezar 0.20.0 graph shape, `.ai/orca/workflows/*.yaml`) itself and
+`version: 2` graph file (`.ai/orca/workflows/*.yaml`, the graph shape of the former engine) itself and
 uses Orca only for what Orca is good at:
 
 - a worktree per run (`orca worktree create`), visible in Orca's sidebar,
@@ -15,7 +15,7 @@ When the `orca` CLI is missing or fails (tests, a host without Orca), each of th
 to plain git/subprocess and a file-based decision (`przebieg decyzja <id> approve|reject`), so the
 graph semantics never depend on Orca being reachable.
 
-Node types and their ports (an unwired port ends the run `failed`, as in Cezar):
+Node types and their ports (an unwired port ends the run `failed`):
   start                         -> (single edge from `start`)
   agent   runner claude|codex   -> done | failed
   check   command               -> pass | fail
@@ -29,7 +29,7 @@ Node types and their ports (an unwired port ends the run `failed`, as in Cezar):
   end     status success|failed
 
 Run record: `~/.local/state/homelab/orca-runs/<id>.json` (`ORCA_RUNS_DIR`, HOM-659) with the
-field names Cezar's API used (`status`, `workflow`, `costUsd`, `tokensUsed`, `steps`,
+field names of the former engine's API (`status`, `workflow`, `costUsd`, `tokensUsed`, `steps`,
 `graphState.taken`, `archived`), so consumers (pr-review, automerge, ledger, cost reports)
 change their source, not their parsing.
 """
@@ -617,7 +617,7 @@ class Engine:
 
     @staticmethod
     def glob_match(path, glob):
-        """Cezar's `paths-changed` glob: `*` within a segment, `**` across segments, `?`."""
+        """The `paths-changed` glob: `*` within a segment, `**` across segments, `?`."""
         rx = ""
         i = 0
         while i < len(glob):

@@ -23,7 +23,7 @@
         "bez": ["*.md"]
       },
       {
-        "_opis": "HOM-732 A3: a Cezar or Orca workflow or the model choice quotes an eval run, or gives `redakcyjna: <powód>` / `nie dotyczy: <powód>`.",
+        "_opis": "HOM-732 A3: an Orca workflow or the model choice quotes an eval run, or gives `redakcyjna: <powód>` / `nie dotyczy: <powód>`.",
         "linia": "Eval",
         "sciezki": [".ai/orca/workflows/*", ".claude/skills/model-routing/*", ".ai/okf/decisions/model-routing.md", ".ai/platform/decisions/model-routing.md"],
         "bez_powodu": ["redakcyjna", "nie dotyczy"]
