@@ -17,7 +17,8 @@ and not stopped by the usage limit) and retries (runs that failed or were cancel
 repeated agent steps). `window` adds up the whole window: tasks, other issues, unattributed.
 tasks-all.json (beside it): every HOM issue with its total since SINCE_ALL.
 A registry or Langfuse that does not answer is an error: the previous files stay. The `*ct104*`
-fields cover CT 104 (Orca runs, CT 104 transcripts and older runs of the previous engine).
+fields cover CT 104 (Orca runs and CT 104 transcripts; older runs of the previous engine were
+moved to the `orca` environment, HOM-1664).
 
 Every USD figure is an estimate at API list prices, not money charged: the subscription
 covers it. Real money is only the extra usage credits (tile line `kredyty`).
@@ -44,7 +45,7 @@ HOME = os.path.expanduser("~")
 LANGFUSE_KEYS = os.environ.get("CU_LANGFUSE_KEYS", os.path.join(HOME, ".config/homelab/langfuse-ct103"))
 LANGFUSE_HOST = "http://192.168.51.27:3000"  # LANGFUSE_HOST= in the key file overrides it
 SINCE_ALL = "2026-11-01T00:00:00Z"  # first traces in Langfuse
-MACHINES_104 = ("ct104", "orca", "cezar")
+MACHINES_104 = ("ct104", "orca")
 # The registry client from the clean origin/main worktree that ct103-zadanie keeps (HOM-418).
 REJESTR = os.environ.get("CU_REJESTR", os.path.join(
     HOME, "homelab/.claude/worktrees/main-ro/scripts/orca/rejestr.py"))
@@ -78,14 +79,15 @@ KINDS = ("input", "output", "cache_read", "cache_write")
 ISSUE_RE = re.compile(r"\bhom-(\d+)", re.I)
 WORKTREE_RE = re.compile(r"/worktrees/(?:cf-)?hom-(\d+)", re.I)
 CLOSES_RE = re.compile(r"\b(?:closes|fixes|resolves)\s+(HOM-\d+)", re.I)
-# The space keeps the second review (`-pr-review-b`) out.
-PASS_RE = re.compile(r"<!-- (?:cezar|orca)-pr-review [^>]*verdict=pass")
+# Any engine name: old PR comments keep the previous engine's (HOM-1664). The space keeps the
+# second review (`-pr-review-b`) out.
+PASS_RE = re.compile(r"<!-- [a-z]+-pr-review [^>]*verdict=pass")
 PR_RE = re.compile(r"^PR: #(\d+)", re.M)
 LIMIT_RE = re.compile(r"hit your [\w -]*limit", re.I)
 # Task type from the paths the task's PRs changed: the area with the most files.
 AREAS = (
     ("agenci", (".ai/", ".claude/", "CLAUDE.md", "scripts/agent/", "scripts/checks/",
-                "scripts/jev/", "deploy/cezar/", "deploy/orca/", "deploy/claude-", "deploy/pve-op/")),
+                "scripts/jev/", "deploy/orca/", "deploy/claude-", "deploy/pve-op/")),
     ("usługi", ("deploy/",)),
     ("skrypty", ("scripts/",)),
     ("dokumentacja", ("docs/", "README.md", "mkdocs.yml")),
@@ -257,7 +259,7 @@ def usage_of(observations, run_issue, pr_of_run, since):
         if parse_ts(start) >= since:
             u["window"][source] += usd
             u["window_tokens"][source] += sum(tokens.values())
-        if o.get("sessionId") and source not in ("orca", "cezar", "ct101"):
+        if o.get("sessionId") and source not in ("orca", "ct101"):
             u["sessions"].add(o["sessionId"])
         u["first"] = min(u["first"] or start, start)
         u["last"] = max(u["last"] or start, start)
@@ -427,12 +429,11 @@ def trace_id(run_id):
 
 def source_of(o):
     """Machine or runner of an observation: its environment; `default` (before HOM-1007) from
-    the tags, where `orca` and the old engine's tag come before the `ct104` their runs also
-    carry (old traces keep that tag: read for good, HOM-1636)."""
+    the tags, where `orca` comes before the `ct104` its runs also carry."""
     if o.get("environment") != "default":
         return o.get("environment")
     tags = o.get("tags") or []
-    return next((s for s in ("orca", "cezar", "ct104", "laptop", "wsl", "ct101", "ct103")
+    return next((s for s in ("orca", "ct104", "laptop", "wsl", "ct101", "ct103")
                  if s in tags), "default")
 
 
