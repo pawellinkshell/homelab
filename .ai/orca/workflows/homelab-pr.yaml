@@ -238,7 +238,8 @@ nodes:
                     "A1=`python3 -m unittest scripts/orca/test_silnik.py` → OK; scripts/orca/silnik.py:620"
                   - the SHA of the commit that meets it: "A2=commit 2605ec6b dodaje opis w docs/jev.md"
                   - a test red, then green: "A3=test test_glob czerwony @ec5c108b → zielony @2605ec6b"
-                  - no check possible before the merge: "A4=N/A: wymaga działającego hosta"
+                  - the effect exists only after the merge, with the reason and a check command or an
+                    issue: "A4=N/A: skutek dopiero po wdrożeniu, sprawdzi `systemctl is-active x` (HOM-123)"
                   A file:line alone is not evidence, also not in backticks: backticks here hold only
                   a command that really ran. Copy the command and its result from the criterion's row
                   in the matrix. If the row has none and none of the forms above fits, write
