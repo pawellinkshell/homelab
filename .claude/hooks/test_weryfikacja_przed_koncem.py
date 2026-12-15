@@ -43,7 +43,6 @@ class DecideTest(unittest.TestCase):
         self.p = [
             mock.patch.object(wk, "STATE_DIR", self.tmp.name),
             mock.patch.object(wk, "STATE", os.path.join(self.tmp.name, "seen.json")),
-            mock.patch.dict(os.environ, {k: "" for k in wk.ORCA_ENV}),
         ]
         for p in self.p:
             p.start()
@@ -107,11 +106,6 @@ class DecideTest(unittest.TestCase):
     def test_stop_hook_active(self):
         rows = [prompt("x"), EDIT, say("Done.")]
         self.assertIsNone(self.decide(rows, stop_hook_active=True))
-
-    def test_engine_session_skipped(self):
-        rows = [prompt("x"), EDIT, say("Done.")]
-        with mock.patch.dict(os.environ, {"CEZ_TREE_DIR": "/t"}):
-            self.assertIsNone(self.decide(rows))
 
     def test_edit_outside_cwd_does_not_count(self):
         """HOM-748 A1: agent memory or a scratchpad is not a repo change."""

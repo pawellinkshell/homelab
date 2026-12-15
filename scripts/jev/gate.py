@@ -776,7 +776,6 @@ DEV_OK = ("/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty", "/dev/zero")
 # The git dir holds the engines' notes (orca-review.md, host-op-report.md) and
 # reviewers' scratch files; these entries change what git runs or which repo it uses, so not them.
 GITDIR_DENY = ("config", "config.worktree", "commondir", "gitdir", "hooks", "info", "objects", "modules")
-HANDOFF = re.compile(r"^\$\{?CEZ_HANDOFF_FILE\}?$")
 OPAQUE, OUTSIDE = "opaque", "outside"
 INSIDE = "inside"  # relative path with no known cwd (manual checks, tests)
 
@@ -861,8 +860,6 @@ class _Ctx:
 
     def check(self, word):
         """None when word may be written, else OUTSIDE or OPAQUE with the path."""
-        if HANDOFF.match(word):
-            return None
         p = self.resolve(word)
         if p == INSIDE:
             return None
@@ -1228,7 +1225,7 @@ def write_check(cmd, cwd=None, _ctx=None, _depth=0):
     for seg, _ in segs:
         for var, val in alias.items():
             seg = re.sub(r"\$(\{%s\}|%s\b)" % (var, var), val, seg)
-        m = re.match(r"""^([A-Za-z_]\w*)=(["']?)(%s[\w./-]*|\$\{?CEZ_HANDOFF_FILE\}?|"""
+        m = re.match(r"""^([A-Za-z_]\w*)=(["']?)(%s[\w./-]*|"""
                      r"""(~[\w.-]*|\$HOME\b|\$\{HOME\}|/)[\w./-]*)\2$""" % GITDIR, seg)
         if m:
             alias[m.group(1)] = m.group(3)
@@ -1634,9 +1631,9 @@ def _git_disk_ok(args, used_c):
 
 GH_OK = {("pr", "create"), ("pr", "view"), ("pr", "list"), ("pr", "diff"), ("pr", "checks"),
          ("pr", "status"), ("run", "list"), ("run", "view"), ("issue", "view"), ("issue", "list")}
-# Run variables set by the engine (legacy CEZ_*, Orca ORCA_RUN_* and friends, HOM-660); never
+# Run variables set by the engine (Orca ORCA_RUN_* and friends, HOM-660; HOMELAB_BASE, HOM-1644); never
 # ORCA_TERMINAL_HANDLE or other Orca variables.
-SAFE_VAR = re.compile(r"\$(\?|\{?(CEZ_[A-Z_]+|ORCA_(RUN_ID|RUN_FILE|BASE|WORKFLOW|ISSUE|PR)(?!\w))(:-[\w./-]*)?\}?)")
+SAFE_VAR = re.compile(r"\$(\?|\{?(HOMELAB_BASE(?!\w)|ORCA_(RUN_ID|RUN_FILE|BASE|WORKFLOW|ISSUE|PR)(?!\w))(:-[\w./-]*)?\}?)")
 REDIR = re.compile(r"^(\d*|&)(>>?|<)(&\d+|.*)$")
 
 
@@ -1656,7 +1653,7 @@ def _ok_path(p, write):
         return re.match(r"^@GITDIR@/orca-[\w-]+\.md$", p) is not None or not write
     if p.startswith("/tmp/"):
         return True
-    if p.startswith(WORKTREES) or re.match(r"^\$\{?CEZ_HANDOFF_FILE\}?$", p):
+    if p.startswith(WORKTREES):
         return True
     if p.startswith(("/", "~", "$")):
         return not write
@@ -1758,11 +1755,11 @@ def allowlisted(cmd):
     segs, info = split_shell(text)
     if info["subst"]:
         return False
-    alias = {}  # G="$(git rev-parse --git-dir)" or f="$CEZ_HANDOFF_FILE": later $G / $f mean the same
+    alias = {}  # G="$(git rev-parse --git-dir)": later $G means the same
     for seg, _ in segs:
         for var, val in alias.items():
             seg = re.sub(r"\$(\{%s\}|%s\b)" % (var, var), val, seg)
-        m = re.match(r"""^([A-Za-z_]\w*)=(["']?)(%s(/%s)?|\$\{?CEZ_HANDOFF_FILE\}?)\2$""" % (GITDIR, REVIEW_NAME), seg)
+        m = re.match(r"""^([A-Za-z_]\w*)=(["']?)(%s(/%s)?)\2$""" % (GITDIR, REVIEW_NAME), seg)
         if m:
             alias[m.group(1)] = m.group(3)
             continue
@@ -1916,7 +1913,7 @@ BOT_NAME = re.compile(r"^[a-z][a-z0-9-]{0,40}$")
 
 def bot_of(cwd, transcript):
     """The bot name of this session, or None."""
-    if os.environ.get("ORCA_RUN_ID") or os.environ.get("CEZ_RUN_ID"):
+    if os.environ.get("ORCA_RUN_ID"):
         return None
     if not cwd or not transcript or ".." in transcript.split("/"):
         return None

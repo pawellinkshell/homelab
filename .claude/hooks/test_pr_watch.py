@@ -123,7 +123,7 @@ class ProcessTest(unittest.TestCase):
             f.write("#!/bin/sh\necho \"$@\" >> %s\nexit ${HANDOFF_RC:-0}\n" % self.calls)
         os.chmod(gh, 0o755)
         os.chmod(handoff, 0o755)
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith("CEZ_")}
+        self.env = dict(os.environ)
         self.env.update(HOME=self.tmp, PR_WATCH_DIR=self.dir, PR_WATCH_REPO=self.repo, PR_WATCH_GH=gh,
                         PR_WATCH_HANDOFF=handoff, PR_WATCH_NO_SCAN="1")
 
@@ -325,7 +325,6 @@ class ProcessTest(unittest.TestCase):
         self.prs("CONFLICTING", branch="main")
         self.scan()
         self.assertIsNone(self.hook())
-        self.assertIsNone(self.hook(env=dict(self.env, CEZ_REMOTE="1")))
         r = subprocess.run([sys.executable, HOOK], input="nope", capture_output=True, text=True, env=self.env)
         self.assertEqual((r.returncode, r.stdout), (0, ""))
 

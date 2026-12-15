@@ -10,7 +10,7 @@
 Wymaga PyYAML, hassil i home-assistant-intents. Brak: skrypt sam tworzy venv w
 ~/.cache/homelab-glos-venv (albo $HOMELAB_GLOS_VENV) i uruchamia się w nim ponownie.
 Gdy venv nie powstaje (brak python3-venv, brak sieci dla pip), a `.ai/modules/glos/kod/` nie różni się
-od bazy ($CEZ_BASE, inaczej origin/main), test kończy się wierszem
+od bazy ($HOMELAB_BASE, inaczej origin/main), test kończy się wierszem
 `SKIP .ai/modules/glos/kod/test_slownik.py: …` i kodem 0, żeby środowisko nie dawało czerwonego wyniku
 (HOM-731). Gdy `.ai/modules/glos/kod/` się zmienił albo różnicy nie da się odczytać, brak venv jest błędem.
 """
@@ -30,7 +30,7 @@ WYMAGANE = ("pyyaml==6.0.3", "hassil==3.12.1", "home-assistant-intents==2026.10.
 def _glos_bez_zmian():
     """HOM-731: True only when git shows .ai/modules/glos/kod/ equal to the base and clean in the tree.
     Any git error counts as a change, so a broken dictionary never skips its own test."""
-    baza = os.environ.get("CEZ_BASE") or "origin/main"
+    baza = os.environ.get("HOMELAB_BASE") or "origin/main"
     repo = os.path.abspath(os.path.join(HERE, "..", "..", "..", ".."))
     for cmd in (["git", "diff", "--quiet", baza, "--", HERE],  # committed and uncommitted changes
                 ["git", "ls-files", "--others", "--exclude-standard", "--error-unmatch", HERE]):
@@ -153,7 +153,7 @@ class TestBrakVenv(unittest.TestCase):
     """HOM-731: without a venv the test skips only an unchanged .ai/modules/glos/kod/."""
 
     def uruchom(self, baza):
-        env = dict(os.environ, HOMELAB_GLOS_VENV="/proc/nope/venv", CEZ_BASE=baza)
+        env = dict(os.environ, HOMELAB_GLOS_VENV="/proc/nope/venv", HOMELAB_BASE=baza)
         env.pop("HOMELAB_GLOS_REEXEC", None)
         # the system python has no hassil, so the script goes to _w_venv() and cannot build it
         return subprocess.run(["/usr/bin/python3", "-I", os.path.abspath(__file__)], env=env,

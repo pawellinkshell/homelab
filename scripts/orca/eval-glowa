@@ -10,7 +10,7 @@ without it evaluates its fork point (main).
                           with or without a head, key.json and grade.py then leave the disk
                           (HOM-1473, HOM-1508; agent-eval runs it too, HOM-1509)
     eval-glowa head       print the PR head, `-` for a run without one
-    eval-glowa baza       print the commit the case steps start from (grading CEZ_BASE)
+    eval-glowa baza       print the commit the case steps start from (grading ORCA_EVAL_BASE)
 
 The workflow runs it from the fork point (`git show $ORCA_BASE_SHA:...`), never the PR's copy.
 Exit: 0 ok, 1 refused or failed, 2 bad input. Stdlib only.

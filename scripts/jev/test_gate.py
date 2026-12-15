@@ -134,10 +134,9 @@ class Allowlist(unittest.TestCase):
             "cat > docs/new.md <<'EOF'\n# Tytuł\nEOF\ngit add docs/new.md",
             'git push -u origin HEAD && gh pr create --draft --title "x" --body "y"',
             "grep -E '\\.md$' x | wc -l",
-            '[ -n "$CEZ_HANDOFF_FILE" ] && cat "$CEZ_HANDOFF_FILE" | head -30',
+            'git diff "${HOMELAB_BASE:-main}"...HEAD',
             "ls ~/homelab",
             'G="$(git rev-parse --git-dir)"; cat > "$G/orca-answer.md" <<\'EOF\'\nok\nEOF',
-            'f="$CEZ_HANDOFF_FILE"; cat "$f" | head -5',
             'cat "$(git rev-parse --absolute-git-dir)/orca-review.md"',
         ]:
             with self.subTest(cmd=cmd):
@@ -206,7 +205,7 @@ class ReviewFile(unittest.TestCase):
             'G=$(git rev-parse --git-dir); rm -f "$G/hooks/pre-commit"',
             'f="$(git rev-parse --git-dir)/hooks/pre-commit"; cat > "$f" ' + self.BODY,
             'f="$(git rev-parse --git-dir)/orca-review.md.sh"; cat > "$f" ' + self.BODY,
-            'f="$(git rev-parse --git-dir)/orca-review.md"; cat > "$f" ' + self.BODY + '\nnode "$CEZ_BIN" handoff log x',
+            'f="$(git rev-parse --git-dir)/orca-review.md"; cat > "$f" ' + self.BODY + '\nnode "$NODE_BIN" handoff log x',
             'rm -f orca-review.md',
         ]:
             with self.subTest(cmd=cmd):
@@ -897,7 +896,7 @@ class Bots(unittest.TestCase):
         cwd = cwd or ctx.get("cwd")
         transcript = transcript or ctx.get("transcript")
         with mock.patch.dict(os.environ, env or {}, clear=False):
-            for k in ("ORCA_RUN_ID", "CEZ_RUN_ID"):
+            for k in ("ORCA_RUN_ID",):
                 if k not in (env or {}):
                     os.environ.pop(k, None)
             return gate.decide_command(cmd, use_jev=False, cwd=cwd, transcript=transcript)[:2]
@@ -923,7 +922,6 @@ class Bots(unittest.TestCase):
             self.assertNotEqual(self.dec(self.DECIDE, cwd=cwd, transcript=tr)[1], "bot", (cwd, tr))
         self.assertNotEqual(self.dec(self.DECIDE, "homelab", env={"ORCA_RUN_ID": "abc"})[1], "bot",
                             "a run step is never a bot")
-        self.assertNotEqual(self.dec(self.DECIDE, "homelab", env={"CEZ_RUN_ID": "1"})[1], "bot")
 
     def test_variants_of_bot_commands_go_to_jev(self):
         bad = [
@@ -953,7 +951,6 @@ class Bots(unittest.TestCase):
         ctx = self.bot_ctx(bot) if bot else {}
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop("ORCA_RUN_ID", None)
-            os.environ.pop("CEZ_RUN_ID", None)
             return gate.decide_tool(tool, ti, use_jev=False, cwd=cwd or ctx.get("cwd"),
                                     transcript=transcript or ctx.get("transcript"))[:2]
 
@@ -986,7 +983,6 @@ class Bots(unittest.TestCase):
                 mock.patch("sys.stdin", io.StringIO(json.dumps(payload))), \
                 mock.patch("sys.stdout", new_callable=io.StringIO) as out:
             os.environ.pop("ORCA_RUN_ID", None)
-            os.environ.pop("CEZ_RUN_ID", None)
             gate.hook()
             with open(os.path.join(d, "log.jsonl"), encoding="utf-8") as f:
                 log = [json.loads(l) for l in f]
@@ -1102,7 +1098,7 @@ class WriteTargets(unittest.TestCase):
             "echo x > $(git rev-parse --git-dir)/orca-review.md",
             "G=$(git rev-parse --absolute-git-dir); echo x > \"$G/orca-answer.md\"",
             "echo x > " + self.gd + "/host-op-report.md",
-            "echo x > \"$CEZ_HANDOFF_FILE\"", "tar -xf a.tar", "tar -tf ~/a.tar", "tar czf out.tgz docs",
+            "tar -xf a.tar", "tar -tf ~/a.tar", "tar czf out.tgz docs",
             "unzip a.zip", "sed -n 1p ~/x", "sed -i s/a/b/ docs/x.md", "gzip -c ~/x > out.gz",
             "git -C ~ status", "git -C ~/r log", "git config user.name x", "git config --get core.hooksPath",
             "git config --list", "cd docs && echo x > a.md", "cd " + self.wt + "/docs && touch a",
@@ -1123,7 +1119,7 @@ class WriteTargets(unittest.TestCase):
 
     def test_unresolvable_target_goes_to_jev(self):
         for cmd in ["echo x > \"$OUT\"", "echo x > $(mktemp)", "cd \"$D\" && echo x > a", "cd - && touch a",
-                    "cp a \"$CEZ_RUN_DIR/x\"", "echo x > `pwd`/a", "bash -c 'echo x > \"$Y\"'"]:
+                    "cp a \"$RUN_DIR/x\"", "echo x > `pwd`/a", "bash -c 'echo x > \"$Y\"'"]:
             with self.subTest(cmd=cmd):
                 self.assertEqual(gate.write_check(cmd, self.wt)[0], "jev")
                 self.assertEqual(self.decide(cmd)[1], "jev-skipped")

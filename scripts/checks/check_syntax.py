@@ -108,7 +108,7 @@ def check(path):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
     ap.add_argument("paths", nargs="*")
-    ap.add_argument("--base", default=os.environ.get("CEZ_BASE") or "main")
+    ap.add_argument("--base", default=os.environ.get("HOMELAB_BASE") or "main")
     ap.add_argument("--all", action="store_true", help="every tracked file")
     a = ap.parse_args(argv)
     paths = a.paths or (git("ls-files").splitlines() if a.all else changed(a.base))

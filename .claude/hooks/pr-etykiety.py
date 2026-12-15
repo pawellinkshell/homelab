@@ -34,8 +34,6 @@ def main():
         data = json.load(sys.stdin)
     except ValueError:
         return 0
-    if any(os.environ.get(k) for k in ("CEZ_REMOTE", "CEZ_TREE_DIR", "CEZ_BIN")):
-        return 0
     n = pr_number(data)
     if n is None:
         return 0

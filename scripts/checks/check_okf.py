@@ -944,7 +944,7 @@ def index_generated(root=ROOT):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--base", default=os.environ.get("CEZ_BASE") or "main")
+    ap.add_argument("--base", default=os.environ.get("HOMELAB_BASE") or "main")
     args = ap.parse_args()
     cards = load_cards()
     tracked = git("ls-files").splitlines()

@@ -206,7 +206,7 @@ class HookTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tmp, True)  # HOM-850
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith("CEZ_")}
+        self.env = dict(os.environ)
         self.env.update(HOME=self.tmp, LIMIT_GUARD_USAGE=os.path.join(self.tmp, "usage.json"),
                         HANDOFF_LOG=os.path.join(self.tmp, "handoff.jsonl"),
                         JEV_KEY_FILE=os.path.join(self.tmp, "no-key"), CLAUDE_CODE_SESSION_ID="sess-1234")
@@ -333,9 +333,8 @@ class HookTest(unittest.TestCase):
         self.setup_usage([30, 30, 31, 31], ctx=50_000, week=(40, 47))
         self.assertIsNone(self.run_hook())
 
-    def test_engine_and_broken_input(self):
+    def test_broken_input(self):
         self.setup_usage([10, 27, 43, 60])
-        self.assertIsNone(self.run_hook(env=dict(self.env, CEZ_REMOTE="1")))
         r = subprocess.run([sys.executable, HOOK], input="not json", capture_output=True, text=True,
                            env=self.env)
         self.assertEqual((r.returncode, r.stdout), (0, ""))
