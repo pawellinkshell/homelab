@@ -66,7 +66,7 @@ SECRET_PATHS = [
     (r"/etc/pve-op|/var/lib/pve-op|/var/log/pve-op|sbin/pve-op|pve-agent", "pve-op files"),
     (r"/etc/claude-code|managed-settings|jev-gate|openrouter", "agent guardrails"),
     (r"(^|[^\w.])\.claude(/|\.json|\b)", "Claude Code settings and credentials (.claude)"),
-    (r"(^|[^\w.])\.cezar\b|cezar-auth|orca-auth", "Cezar secrets and Caddy login hashes"),
+    (r"orca-auth", "Caddy login hashes in CT 104"),
     (r"/etc/g?shadow", "password hashes"),
     (r"/etc/pve/priv|/etc/pve/?(?=$|[\s'\";|)&>*])|/etc/proxmox-backup", "Proxmox keys (/etc/pve)"),
     (r"(^|[\s/'\"*=:])\.env\b(?!\.example)", ".env file"),

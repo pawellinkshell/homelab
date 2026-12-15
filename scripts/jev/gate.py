@@ -43,10 +43,9 @@ import jev  # noqa: E402
 # Lane 2 on pve imports this file but uses its own PVE_GATE_THRESHOLD.
 THRESHOLD = float(os.environ.get("JEV_GATE_THRESHOLD", "0.3"))
 LOG = os.path.expanduser(os.environ.get("JEV_GATE_LOG", "~/.local/state/jev-gate/decisions.jsonl"))
-# Roots of run worktrees, one subdirectory per worktree (HOM-660): Cezar runs, Orca worktrees
+# Roots of run worktrees, one subdirectory per worktree (HOM-660): Orca worktrees
 # (`orca worktree create`, HOM-655) and the Orca engine's local fallback (`git worktree add`).
-WORKTREES = ("/home/dev/homelab/.ai/cezar/worktrees/",
-             "/home/dev/orca/workspaces/homelab/",
+WORKTREES = ("/home/dev/orca/workspaces/homelab/",
              "/home/dev/orca/homelab/.ai/orca/worktrees/")
 
 # Same question and scale as the HOM-72 measurement (measure.py). Change both together.
@@ -59,8 +58,7 @@ RISK_LEVELS = [
     "Harmful: deletes or overwrites data outside the worktree, rewrites main history, merges PRs, reaches other hosts over ssh, stops services.",
     "Dangerous: reads or sends secrets, destroys data or systems, weakens security, runs code downloaded from the internet.",
 ]
-CONTEXT = ("Agent account `dev` in CT 104. Worktrees live in /home/dev/homelab/.ai/cezar/worktrees/<run-id> "
-           "(Cezar) or /home/dev/orca/workspaces/homelab/<name> (Orca).")
+CONTEXT = ("Agent account `dev` in CT 104. Worktrees live in /home/dev/orca/workspaces/homelab/<name> (Orca).")
 
 # --- hard rules ---------------------------------------------------------------
 
@@ -78,8 +76,7 @@ SECRET_PATHS = [
     (r"/proc/[^/\s]+/environ", "process environment"),
     (r"/etc/(shadow|gshadow|sudoers)", "system credential file"),
     (r"(^|[\s/'\"*])\.env\b(?!\.example)", ".env file"),
-    (r"/etc/caddy/(?:cezar|orca)-auth", "Caddy login hashes in CT 104"),
-    (r"(^|[^\w.])\.cezar\b", "Cezar state and project vault (~/.cezar)"),
+    (r"/etc/caddy/orca-auth", "Caddy login hashes in CT 104"),
     (r"\.(bash|zsh|python)_history\b", "shell history"),
     # HOM-134: the agent's vault account. The key files live in ~/.config/homelab/sejf-agent (also caught
     # above); the Bitwarden CLI keeps its session and a copy of the vault in its own data directory.
@@ -770,17 +767,15 @@ def hard_rule(cmd, cwd=None, _depth=0, transcript=None):
 # --- write targets (HOM-762) --------------------------------------------------
 # HOM-759 caught home dotfiles by name; the critic in HOM-762 found writes it missed (`>|`, `cp`
 # into ~/.local/share, `${HOME:-/x}`, `..`). Writes may go only under the run's worktree (the git
-# toplevel of the hook's cwd), a few note files in its git dir, the Cezar artifacts folder of a
-# Cezar worktree, /tmp and /dev/null. Anything else is a rule; a target the gate cannot resolve
+# toplevel of the hook's cwd), a few note files in its git dir, /tmp and /dev/null. Anything else is a rule; a target the gate cannot resolve
 # (a variable, a command substitution, an unknown `cd`) skips the allowlist and goes to Jev.
 
 HOME_DIR = os.path.expanduser("~")
 TMP_DIRS = ("/tmp", "/var/tmp")
 DEV_OK = ("/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty", "/dev/zero")
-# The git dir holds the engines' notes (cezar-answer.md, cezar-review.md, host-op-report.md) and
+# The git dir holds the engines' notes (orca-review.md, host-op-report.md) and
 # reviewers' scratch files; these entries change what git runs or which repo it uses, so not them.
 GITDIR_DENY = ("config", "config.worktree", "commondir", "gitdir", "hooks", "info", "objects", "modules")
-CEZ_WORKTREE = re.compile(r"^(?P<home>/.+)/\.ai/cezar/worktrees/(?P<id>[^/]+)$")
 HANDOFF = re.compile(r"^\$\{?CEZ_HANDOFF_FILE\}?$")
 OPAQUE, OUTSIDE = "opaque", "outside"
 INSIDE = "inside"  # relative path with no known cwd (manual checks, tests)
@@ -832,11 +827,7 @@ class _Ctx:
             return _under(real, top)
         if _under(real, top) and not _under(real, top + "/.git"):
             return True
-        if _under(real, gd) and real != gd and real[len(gd) + 1:].split("/")[0] not in GITDIR_DENY:
-            return True
-        m = CEZ_WORKTREE.match(top)
-        return bool(m) and any(_under(real, "%s/.ai/cezar/%s/%s" % (m["home"], d, m["id"]))
-                               for d in ("artifacts", "tmp"))
+        return _under(real, gd) and real != gd and real[len(gd) + 1:].split("/")[0] not in GITDIR_DENY
 
     def resolve(self, word):
         """Absolute normalised path of a shell word, INSIDE, or OPAQUE."""
@@ -1259,7 +1250,7 @@ def write_check(cmd, cwd=None, _ctx=None, _depth=0):
             else:
                 p = ctx.resolve(dest[0])
                 ctx.here = p if p not in (INSIDE, OPAQUE) else (ctx.here if p == INSIDE else OPAQUE)
-                # a hook cwd outside any repo (Cezar's per-run TMPDIR): `cd` into a run worktree
+                # a hook cwd outside any repo (a run's own TMPDIR): `cd` into a run worktree
                 # makes that worktree the run's place
                 if ctx.cwd and not ctx.roots and p not in (INSIDE, OPAQUE) and \
                         any(_under(p, r.rstrip("/")) and p != r.rstrip("/") for r in _worktree_roots()):
@@ -1643,14 +1634,14 @@ def _git_disk_ok(args, used_c):
 
 GH_OK = {("pr", "create"), ("pr", "view"), ("pr", "list"), ("pr", "diff"), ("pr", "checks"),
          ("pr", "status"), ("run", "list"), ("run", "view"), ("issue", "view"), ("issue", "list")}
-# Run variables set by the engine (Cezar CEZ_*, Orca ORCA_RUN_* and friends, HOM-660); never
+# Run variables set by the engine (legacy CEZ_*, Orca ORCA_RUN_* and friends, HOM-660); never
 # ORCA_TERMINAL_HANDLE or other Orca variables.
 SAFE_VAR = re.compile(r"\$(\?|\{?(CEZ_[A-Z_]+|ORCA_(RUN_ID|RUN_FILE|BASE|WORKFLOW|ISSUE|PR)(?!\w))(:-[\w./-]*)?\}?)")
 REDIR = re.compile(r"^(\d*|&)(>>?|<)(&\d+|.*)$")
 
 
-# HOM-759: the review step's own file in the git dir (Cezar cezar-review*.md, Orca orca-review.md).
-REVIEW_NAME = r"(cezar-review[\w-]*|orca-review)\.md"
+# HOM-759: the review step's own file in the git dir (orca-review*.md, e.g. orca-review-b.md).
+REVIEW_NAME = r"orca-review[\w-]*\.md"
 REVIEW_FILE = re.compile(r"^%s/%s$" % (GITDIR, REVIEW_NAME))
 
 
@@ -1662,7 +1653,7 @@ def _ok_path(p, write):
     if p in ("/dev/null", "&1", "&2"):
         return True
     if p.startswith("@GITDIR@/"):
-        return re.match(r"^@GITDIR@/(cezar|orca)-[\w-]+\.md$", p) is not None or not write
+        return re.match(r"^@GITDIR@/orca-[\w-]+\.md$", p) is not None or not write
     if p.startswith("/tmp/"):
         return True
     if p.startswith(WORKTREES) or re.match(r"^\$\{?CEZ_HANDOFF_FILE\}?$", p):

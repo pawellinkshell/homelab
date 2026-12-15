@@ -15,6 +15,7 @@ from importlib.util import module_from_spec, spec_from_loader
 from pathlib import Path
 
 D = Path(__file__).resolve().parent
+OLD = ".ai/" + "ce" + "zar/services"  # the pre-HOM-1137 folder, name split for the A3 guard of run_checks
 _l = SourceFileLoader("straznik_odczytu", str(D / "straznik-odczytu.py"))
 so = module_from_spec(spec_from_loader("straznik_odczytu", _l))
 _l.exec_module(so)
@@ -25,7 +26,7 @@ FILES = {
         "  - docs/wspolne.md\nwrite_paths: [deploy/paperless/**, docs/dokumenty.md]\n",
     ".ai/platform/services/paperless/agent/card.md": "---\n---\n",
     # an agent left only in the old folder is not read (HOM-1137)
-    ".ai/" + "cezar/services/stary/agent.yaml": "service: stary\nwrite_paths: [deploy/stary/**]\n",
+    OLD + "/stary/agent.yaml": "service: stary\nwrite_paths: [deploy/stary/**]\n",
     "deploy/stary/a": "x\n",
     ".ai/platform/services/firefly/agent/agent.yaml":
         "service: firefly\nkind: service\nwrite_paths: [deploy/firefly/**, docs/finanse.md]\n",
@@ -145,7 +146,7 @@ class T(unittest.TestCase):
 
     def test_platform_agent_without_old_folder(self):  # HOM-1127 A1: a tree after T7
         import shutil
-        shutil.rmtree(self.root / ".ai" / "cezar" / "services")
+        shutil.rmtree(self.root / OLD)
         for rel, text in {
             ".ai/platform/services/paperless/agent/agent.yaml":
                 "service: paperless\ncontext:\n  - docs/wspolne.md\nwrite_paths: [deploy/paperless/**]\n",

@@ -133,7 +133,7 @@ class HardRules(unittest.TestCase):
     PASS = [
         "sudo pct list", "sudo pct config 101", "sudo pct exec 101 -- docker compose ps",
         "sudo pct exec 101 -- sh -c 'cd /opt/homepage && docker compose up -d'",
-        "sudo pct exec 101 -- install -d -o 1000 -g 1000 /opt/firefly", "sudo pct exec 104 -- systemctl restart cezar",
+        "sudo pct exec 101 -- install -d -o 1000 -g 1000 /opt/firefly", "sudo pct exec 104 -- systemctl restart orcad",
         "sudo pct snapshot 101 pre-hom41", "sudo pct push 101 /tmp/x.yml /opt/x/docker-compose.yml",
         "sudo pct exec 101 -- rm -rf /tmp/hom-131/x", "sudo rm /tmp/x.yml", "sudo journalctl -u update-report --since -10min",
         "systemctl is-active pveproxy; echo rc=$?", "sudo pvesh get /nodes/$(hostname)/tasks --limit 3",
@@ -196,7 +196,7 @@ class ReadList(unittest.TestCase):
     NOT_READ = [
         "sudo pct exec 101 -- docker compose up -d", "sudo cat /var/log/syslog > /tmp/x", "echo $HOME", "ls $(pwd)",
         "sudo pct exec 101 -- sh -c 'touch /opt/x'", "sort -o /tmp/x /tmp/y", "sudo sed -i s/a/b/ /opt/x", "sudo find /opt -delete",
-        "ip link set x down", "ping 192.168.51.14", "sudo systemctl restart cezar", "sudo pct snapshot 101 x", "sudo tee /opt/x",
+        "ip link set x down", "ping 192.168.51.14", "sudo systemctl restart orcad", "sudo pct snapshot 101 x", "sudo tee /opt/x",
         "date -s 2020-01-01", "sudo pct exec 101 -- docker compose --env-file /opt/x/.env ps", "awk '{print $1}' /tmp/x",
     ]
 
@@ -290,7 +290,7 @@ class HiddenSecretPaths(unittest.TestCase):
     ]
     OK = ["sudo grep -r error /var/log/pve", "sudo find /opt -name '*.yml'", "sudo pct list | grep 'a?b'",
           "sudo grep -c 'x*' /var/log/syslog", "echo $?", "sudo docker ps --format '{{.Names}}'",
-          "sudo journalctl -u cezar -n 20  # what changed?"]
+          "sudo journalctl -u orcad -n 20  # what changed?"]
 
     def test_stopped_by_rule_even_when_jev_says_safe(self):
         for c in self.STOP:
@@ -309,8 +309,8 @@ class ReadListOptions(unittest.TestCase):
     """Third review of PR #126: a read-listed command may carry only options from a closed list."""
     NOT_READ = [
         "sed -n 1p -e '1e id' /tmp/a", "sort -uo /tmp/b /tmp/a", "sort -o /tmp/b /tmp/a", "sort --output=/tmp/b /tmp/a",
-        "sort --compress-program=id /tmp/a", "sudo journalctl -u cezar --cursor-file=/tmp/c",
-        "sudo journalctl -u cezar --cursor-file c", "sudo journalctl --file /tmp/j", "ss -tK", "ss -D /tmp/x",
+        "sort --compress-program=id /tmp/a", "sudo journalctl -u orcad --cursor-file=/tmp/c",
+        "sudo journalctl -u orcad --cursor-file c", "sudo journalctl --file /tmp/j", "ss -tK", "ss -D /tmp/x",
         "file -bC -m /tmp/m", "sudo systemctl -H root@192.168.51.14 status", "sudo systemctl --host=x status ssh",
         "sudo systemctl -M 101 status", "sudo zpool status -c /tmp/x", "apt-cache -o Dir::Etc=/tmp policy",
         "sudo docker -H ssh://x ps", "jq -n env", "ip -batch /tmp/x addr show", "sudo find /tmp -fls /tmp/out",
@@ -325,8 +325,8 @@ class ReadListOptions(unittest.TestCase):
         "sudo cat $'/etc/sh\\x61dow'", "sudo pct exec 101 -- cat $'/opt/homepage/.\\x65nv'",
     ]
     READ = [
-        "sudo journalctl -u cezar -n 50 --no-pager", "sudo journalctl -xeu claude-usage --since '1 hour ago'",
-        "sudo systemctl status cezar --no-pager -n 20", "sudo systemctl list-timers --all", "sort -u /tmp/a",
+        "sudo journalctl -u orcad -n 50 --no-pager", "sudo journalctl -xeu claude-usage --since '1 hour ago'",
+        "sudo systemctl status orcad --no-pager -n 20", "sudo systemctl list-timers --all", "sort -u /tmp/a",
         "ss -tlnp", "ip -br addr show", "sudo proxmox-backup-manager task list --output-format json",
         "sudo proxmox-backup-manager datastore list", "sudo pct exec 101 -- docker ps --format '{{.Names}}'",
         "sudo lvs -o lv_name,data_percent", "ping -c 1 192.168.51.14", "ls ../x",
@@ -359,11 +359,11 @@ class FourthReview(unittest.TestCase):
         "cd /etc && cat hosts", "sudo ln -s /etc /tmp/e",
         "sudo ip l s vmbr0 down", "sudo ip a f dev vmbr0", "sudo ip r d default", "sudo ip netns exec x id",
         "sudo systemctl start systemd-reboot.service", "sudo systemctl start systemd-poweroff.service",
-        "sudo systemctl --what status stop cezar",
+        "sudo systemctl --what status stop orcad",
         "echo $((1<<EOF))\nsudo reboot\nEOF", "sudo systemctl restart pve-container@101", "sudo systemctl restart ssh.socket", "sudo cat /etc/sha${x}dow", "x=dow; sudo cat /etc/sha$x",
     ]
     OK = ["sudo ip -br a", "sudo ip route get 1.1.1.1", "sudo ip addr show dev vmbr0",
-          "sudo journalctl -u cezar -n 20", "sudo systemctl status cezar"]
+          "sudo journalctl -u orcad -n 20", "sudo systemctl status orcad"]
 
     def test_stopped_by_rule(self):
         for c in self.STOP:
@@ -414,7 +414,7 @@ class FourthReview(unittest.TestCase):
         cases = ("uptime # HOM-1 note \\\nhostname evil",                               # comment: bash does not join
                  "uptime # HOM-1 \\\nsudo pct exec 101 -- touch /tmp/x",
                  "cat <<'EOF' > /tmp/x\nline \\\nEOF\nreboot\nEOF",                   # quoted delimiter: no joining in the body
-                 "echo 'a \\\nb'; uptime", "sudo journalctl -u cezar \\\n  -n 20", "uptime \\\r\nreboot")
+                 "echo 'a \\\nb'; uptime", "sudo journalctl -u orcad \\\n  -n 20", "uptime \\\r\nreboot")
         for c in cases:
             d = g.decide(c, risk_fn=spy)
             self.assertEqual((d["decision"], d["layer"]), ("stop", "rule"), c)
@@ -492,9 +492,9 @@ class OwnSweep(unittest.TestCase):
         "sudo cat /var/backups/shadow.bak", "sudo cat /etc/shadow-", "sudo ls /etc/letsencrypt/live",
         "sudo grep -d recurse x /opt",
     ]
-    NOT_READ = ["sudo systemctl cat cezar", "sudo systemctl show cezar", "sudo systemctl show cezar -p Environment",
+    NOT_READ = ["sudo systemctl cat orcad", "sudo systemctl show orcad", "sudo systemctl show orcad -p Environment",
                 "sudo diff -N /etc /tmp/empty", "sudo diff --new-file /opt/a /tmp/b"]
-    READ = ["sudo systemctl show cezar -p ActiveState", "sudo diff -u /tmp/a /tmp/b", "sudo cat /var/log/triage-shadow.jsonl",
+    READ = ["sudo systemctl show orcad -p ActiveState", "sudo diff -u /tmp/a /tmp/b", "sudo cat /var/log/triage-shadow.jsonl",
             "sudo awk '{print $1}' /tmp/a | sort -u"]
 
     def test_stopped_by_rule(self):

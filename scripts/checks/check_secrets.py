@@ -41,6 +41,8 @@ IGNORED = {
 }
 # Paths in text that are not files: scratch copies and traversal examples in tests or docs.
 IGNORED_SUFFIXES = (".tmp", ".example")
+# Recorded session states (HOM-1633): they name files deleted since, so they are not a source of truth.
+HISTORICAL = {"scripts/jev/data/sesje_stan.jsonl"}
 
 
 # Secret values (HOM-524): (rule name, regex). Group 1, when present, is the value itself.
@@ -100,7 +102,7 @@ def normalize(path):
 def tracked_files():
     out = subprocess.run(["git", "ls-files"], check=True, capture_output=True, text=True).stdout
     return [p for p in out.splitlines()
-            if p != REGISTRY and not p.rsplit("/", 1)[-1].startswith("test_")]
+            if p != REGISTRY and p not in HISTORICAL and not p.rsplit("/", 1)[-1].startswith("test_")]
 
 
 def secret_paths(text):

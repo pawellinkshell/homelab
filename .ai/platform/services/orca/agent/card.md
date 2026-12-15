@@ -3,7 +3,7 @@ type: Module
 description: CT 104 `orca` (192.168.51.16): Orca run registry and server behind Caddy basic auth; workflows homelab-pr, pr-review, host-op.
 code_refs: [deploy/orca/**, .ai/platform/services/orca/agent/events.yaml, .ai/platform/services/orca/agent/invariants.yaml, .ai/platform/services/orca/agent/agent.yaml]
 docs: [deploy/orca/README.md, docs/lenovo-pve.md]
-generated: {by: claude-code/homelab, at: 2026-12-15T12:32:42Z}
+generated: {by: claude-code/homelab, at: 2026-12-15T13:42:56Z}
 stale_after: "2027-02-22"
 ---
 # CT 104 `orca` (host agent card)
@@ -20,7 +20,7 @@ Narrow host agent (HOM-516). Rules: `invariants.yaml`; events: `events.yaml`; ag
 - CT 103 reaches only the Orca run registry at `/orca/api/v1` (`orca-rejestr.service`, 127.0.0.1:4322) with the API-only login file `~/.config/homelab/orca-rejestr` (keys `ORCA_REJESTR_URL`, `_USER`, `_PASS`; HOM-69, HOM-1531); the old engine client left the repo in HOM-1276; `GET /runs/<id>/files/orca-review.md|orca-review-b.md` gives the full kept review report to `pr-review --result` (HOM-807).
 - pve-op `deploy orca` enables and restarts `orca-rejestr.service` because the manifest installs its unit file; `status` of it is not in the pve-op policy, so check it with `curl -s 127.0.0.1:4322/api/v1/runs` in CT 104. It enables `orcad.service` (Orca server, HOM-1186) but never restarts it: live reviews and schedules run there.
 - Workflow and process detail: cards [orca](../../../../okf/orca.md), [orca-ct104](../../../../okf/orca-ct104.md).
-- Linear (HOM-71): key `cezar-ct104` reads and writes (issues + comments, team Homelab only). The label `agent` is read by `scripts/orca/wyzwalacz` (card orca).
+- Linear (HOM-71): key `orca_dev_ct_104` (HOM-1631) reads and writes (issues + comments, team Homelab only). The label `agent` is read by `scripts/orca/wyzwalacz` (card orca).
 
 ## Do
 1. After an owner merge of `deploy/orca/**`: `ssh pve-op deploy-diff orca`, `ssh pve-op deploy orca`, then `ssh pve-op status 104 caddy.service` and `curl -s http://192.168.51.16/orca/zdrowie`.
