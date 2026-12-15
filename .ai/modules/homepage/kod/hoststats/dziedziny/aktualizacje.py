@@ -207,13 +207,14 @@ def render_lxc_updates(vmid):
     if uu.get("reboot_required"):
         stan += " · 🔄 restart kontenera zalecany"
     return {"stan": stan, "wersja": g.get("os") or "?", "pakiety": names_txt(g.get("packages", []), n),
-            "auto": unattended_label(uu), "sprawdzono": f"raport {when(rep['ts'])}"}
+            # ASUS raportuje tylko w nocy: wiek przebiegu liczymy od raportu, nie od zegara (HOM-1190).
+            "auto": unattended_label(uu, rep.get("ts") if host == "pbs" else None), "sprawdzono": f"raport {when(rep['ts'])}"}
 
 
 UU_STALE = 36 * 3600  # przebieg codziennie ok. 05:30; dłuższa przerwa oznacza problem
 
 
-def unattended_label(uu):
+def unattended_label(uu, now=None):
     """Ostatni przebieg unattended-upgrades (HOM-43)."""
     if not uu:
         return "⚪ brak danych"
@@ -233,7 +234,7 @@ def unattended_label(uu):
         txt = f"✅ {when(t)} · nic do zainstalowania"
     else:
         txt = f"✅ {when(t)} · zainstalowano {names_txt(last.get('upgraded', []), n, limit=3)}"
-    if time.time() - t > UU_STALE:
+    if (now or time.time()) - t > UU_STALE:
         txt = "⚠️ dawno nie działało · " + txt
     return txt
 
