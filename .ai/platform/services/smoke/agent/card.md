@@ -3,7 +3,7 @@ type: Module
 description: deploy/smoke in CT 103: smoke every 30 min, renowacja (deploy after every merge + rollback + drift), drift check, image cleanup.
 code_refs: [deploy/smoke/**, scripts/smoke/**, .ai/platform/services/smoke/agent/events.yaml, .ai/platform/services/smoke/agent/invariants.yaml, .ai/platform/services/smoke/agent/agent.yaml]
 docs: [deploy/smoke/README.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-16T09:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-15T23:24:42Z}
 stale_after: "2027-02-18"
 ---
 # Smoke and deployments (service card)
