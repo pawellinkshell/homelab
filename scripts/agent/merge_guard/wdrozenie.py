@@ -160,6 +160,8 @@ def owner_text(entry):
     if status == NOT_RUN:
         return "renowacja nie wdrożyła zmiany (wstrzymany stos albo błąd wdrożenia).%s" % link
     if status == MANUAL:
+        if issues:  # HOM-1197: renowacja opened an owner task (database migration)
+            return "czeka na decyzję właściciela:%s" % link
         return "katalog bez automatycznego wdrożenia: agent wdraża ręcznie (`wdroz.py`)."
     if status == UNKNOWN:
         return ("brak wyniku renowacji po %d h: sprawdź `journalctl -u homelab-renowacja` "

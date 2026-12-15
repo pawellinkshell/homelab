@@ -1227,7 +1227,7 @@ class Views(Base):
 
     def test_hom1011_offer_matches_the_owner_line(self):
         row = dict(self.row(action="WAIT_OWNER"), exhausted=True, rounds=3, max_rounds=3)
-        self.assertIn("`7 %d HOM-xx`" % web.rounds_offer(row)["od"],
+        self.assertIn("`7 %d HOM-n`" % web.rounds_offer(row)["od"],
                       web.github_reporter.owner_line(row))
 
     # ---------- A2: the eval ----------
