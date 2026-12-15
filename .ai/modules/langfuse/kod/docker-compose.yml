@@ -1,4 +1,4 @@
-# Langfuse v4 w CT 110 `langfuse` (HOM-519): ślady pracy agentów LLM (sesje CT 103, przebiegi Cezara).
+# Langfuse v4 w CT 110 `langfuse` (HOM-519): ślady pracy agentów LLM (sesje CT 103, przebiegi Orca).
 # Opis: README.md. Na podstawie oficjalnego docker-compose.yml Langfuse, bez ai-gateway.
 # Tylko LAN: z zewnątrz otwarty jest wyłącznie interfejs WWW na 192.168.51.27:3000.
 # Sekrety tylko w langfuse.env (600, tworzy go utworz-ct.sh); dane w wolumenach Dockera,

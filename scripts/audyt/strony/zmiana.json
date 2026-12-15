@@ -29,7 +29,7 @@
    "co": "Zanim ruszy jakakolwiek sesja, skrypt bez modelu sprawdza zadanie: czy nie czeka na Ciebie, czy nie blokuje go inne zadanie, czy nie przekroczyło budżetu i czy jest wolne miejsce. Wynik: ready, running albo blocked z powodem.",
    "jak": [
     "scripts/agent/macierz --json",
-    "budżet: 8 przebiegów Cezara, 5 USD, 12 startów",
+    "budżet: 8 przebiegów Orca, 5 USD, 12 startów",
     "nadzorca: tik co 20 min"
    ],
    "zdarzenia": [
@@ -64,7 +64,7 @@
   "zmiana": {
    "nazwa": "Zmiana i kontrole lokalne",
    "kto": "auto",
-   "co": "Agent pracuje we własnym worktree. run_checks.py dobiera wyrocznie z macierzy weryfikowalności do rodzaju zmiany, a karta OKF zmienia się w tym samym PR. Agent Cezara może edytować tylko pliki swojej domeny.",
+   "co": "Agent pracuje we własnym worktree. run_checks.py dobiera wyrocznie z macierzy weryfikowalności do rodzaju zmiany, a karta OKF zmienia się w tym samym PR. Agent Orca może edytować tylko pliki swojej domeny.",
    "jak": [
     "python3 scripts/checks/run_checks.py",
     ".ai/verifiability-matrix.json",
@@ -112,7 +112,7 @@
    "zdarzenia": [
     "REVIEW_PASS",
     "REVIEW_FAIL",
-    "execution.cezar_run.finished"
+    "execution.orca_run.finished"
    ],
    "zadania": [
     "HOM-180",
