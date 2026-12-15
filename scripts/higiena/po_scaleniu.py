@@ -3,7 +3,7 @@
 
 Finds three kinds of findings and reports each new one as one Linear issue:
   (a) bez-recenzji     a merged PR whose merged head SHA has no pr-review PASS: no
-                       `cezar-pr-review`/`orca-pr-review` comment marker with verdict=pass for that
+                       `orca-pr-review` comment marker with verdict=pass for that
                        SHA from a trusted publisher (the repo owner, env AUDYT_RECENZENCI), and no
                        passing `pr-review` run for that PR and SHA in the Orca registry, recorded
                        at or before mergedAt (PRs by the Renovate App are exempt: no pr-review;
@@ -65,7 +65,7 @@ RENOVATE_LOGINS = {"app/renovate", "renovate[bot]"}   # gh pr list shows the App
 # never one issue each (186 of them on 2026-12-01; Linear's issue limit).
 START = os.environ.get("AUDYT_OD", "2026-12-01T00:00:00Z")
 # same marker as scripts/agent/pr-etykiety (HOM-659): the old and the Orca marker, never the -b second review
-MARKER = re.compile(r"<!-- (cezar|orca)-pr-review run=(\S+) sha=([0-9a-f]+) verdict=(\w+) -->")
+MARKER = re.compile(r"<!-- (orca)-pr-review run=(\S+) sha=([0-9a-f]+) verdict=(\w+) -->")
 PR_FIELDS = "number,title,url,author,headRefName,headRefOid,mergedAt,labels,comments"
 KIND_TITLE = {
     "bez-recenzji": "Scalenie bez PASS recenzji",
