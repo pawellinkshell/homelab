@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 import atexit
@@ -634,6 +635,11 @@ class HandoffTest(unittest.TestCase):
         old = 1_000_000_000
         os.utime(u, (old, old))  # stale file is ignored
         self.assertEqual(self.run_h("--check").returncode, 0)
+        # HOM-1646 A1: a fresh file whose `ts` (time of the reading) is stale is ignored too
+        u.write_text(json.dumps({"limit_5h": "99%", "ts": int(time.time()) - 3 * 3600}))
+        self.assertEqual(self.run_h("--check").returncode, 0)
+        u.write_text(json.dumps({"limit_5h": "99%", "ts": int(time.time()) - 60}))
+        self.assertEqual(self.run_h("--check").returncode, 7)
 
     def week_usage(self, pct):
         # The week started 121 h ago and resets in 47 h (as on 2026-11-17).

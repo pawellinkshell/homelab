@@ -557,9 +557,14 @@ def parent_label(me):
 def usage_5h():
     """Percent of the 5-hour limit used, or None when unknown (no file, stale, unparsable)."""
     try:
-        if time.time() - USAGE.stat().st_mtime > USAGE_MAX_AGE:
+        u = json.loads(USAGE.read_text())
+        ts = u.get("ts")  # HOM-1646: read time, not the write; same rule as merge-guard usage_read_at
+        at = USAGE.stat().st_mtime
+        if isinstance(ts, (int, float)) and not isinstance(ts, bool) and ts > 0:
+            at = min(ts, at)
+        if time.time() - at > USAGE_MAX_AGE:
             return None
-        m = re.match(r"\s*(\d+)\s*%", json.loads(USAGE.read_text()).get("limit_5h", ""))
+        m = re.match(r"\s*(\d+)\s*%", u.get("limit_5h", ""))
         return int(m.group(1)) if m else None
     except (OSError, ValueError, AttributeError, TypeError):
         return None

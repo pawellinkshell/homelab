@@ -143,6 +143,23 @@ class TempoTest(unittest.TestCase):
             os.utime(usage, (now - 3600, now - 3600))
             self.assertEqual(pj.pace_readings(now, usage), {})
 
+    def test_age_from_ts_not_mtime(self):
+        """HOM-1646 A1: a fresh write that kept old limit lines (`ts` 20 min back) is stale."""
+        with tempfile.TemporaryDirectory() as d:
+            usage = os.path.join(d, "usage.json")
+            now = time.time()
+            body = {"limit_5h": "40% · odnowienie 23:59", "limit_tydzien": "34% · odnowienie czw 26.11 15:00"}
+            with open(usage, "w") as f:
+                json.dump(dict(body, ts=int(now - 20 * 60)), f)
+            self.assertEqual(pj.readings(now, usage), {})
+            self.assertEqual(pj.pace_readings(now, usage), {})
+            with open(usage, "w") as f:
+                json.dump(dict(body, ts=int(now - 60)), f)
+            self.assertEqual(pj.readings(now, usage)["5h"][0], 40)
+            with open(usage, "w") as f:
+                json.dump(dict(body, ts=0), f)   # no reading known: fall back to the mtime
+            self.assertEqual(pj.readings(now, usage)["5h"][0], 40)
+
 
 class CliTest(unittest.TestCase):
     def test_zapisz_from_usage_json(self):
