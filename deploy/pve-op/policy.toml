@@ -97,16 +97,10 @@ apt_upgrade = true
 snapshot = true
 
 [targets.104]
-kind = "ct"          # cezar: Orca engine (deploy/orca); cezar.service stays readable until K8 (HOM-1276)
+kind = "ct"          # Orca engine (deploy/orca)
 read_units = [
     "caddy.service",
-    "cezar.service",
     "tailscaled.service",
-    "cezar-repo-sync.service",
-    "cezar-repo-sync.timer",
-    "cezar-npm-update.service",
-    "cezar-npm-update.timer",
-    # HOM-1557: new names of the sync units (HOM-661 C1); shortcut: the old ones stay until HOM-661 F
     "homelab-repo-sync.service",
     "homelab-repo-sync.timer",
     "homelab-npm-update.service",
@@ -115,8 +109,7 @@ read_units = [
     "homelab-tmp-clean.timer",
     "unattended-upgrades.service",
 ]
-run_units = ["cezar-repo-sync.service", "cezar-npm-update.service", "homelab-repo-sync.service",
-             "homelab-npm-update.service", "homelab-tmp-clean.service"]
+run_units = ["homelab-repo-sync.service", "homelab-npm-update.service", "homelab-tmp-clean.service"]
 restart_units = ["caddy.service"]
 apt_upgrade = true
 snapshot = true

@@ -58,7 +58,7 @@ elif a[0] == "api" and "/statuses" in a[-1]:  # HOM-1083: both reviews success u
     if not os.path.exists(f):
         import json
         print(json.dumps([{"context": c, "state": "success", "created_at": "2026-11-08T10:00:00Z"}
-                          for c in ("Cezar review", "Cezar review B")]))
+                          for c in ("Orca review", "Orca review B")]))
     else: print(open(f).read())
 elif a[0] == "api" and "/comments" in a[-1]:
     f = d + "/comments.json"
@@ -135,8 +135,8 @@ class UnitTest(unittest.TestCase):
                   "scripts/checks/check_okf.py", "scripts/checks/run_checks.py", "scripts/checks/sub/test_x.py",
                   "scripts/checks/test_x.sh", ".ai/okf/decisions/x.md", ".ai/okf/policies/x.md",
                   ".ai/orca/host-op/hostop.py", ".ai/verifiability-matrix.json",
-                  # installed live as root by cezar-repo-sync, no pipeline or rollback (review 1/5)
-                  "deploy/orca/claude-managed-settings.json", "deploy/orca/cezar-repo-sync",
+                  # installed live as root by homelab-repo-sync, no pipeline or rollback (review 1/5)
+                  "deploy/orca/claude-managed-settings.json", "deploy/orca/homelab-repo-sync",
                   "scripts/jev/jev.py", "scripts/jev/gate.py", ".claude/hooks/macierz-akcji.py",
                   "deploy/pve-op/policy.toml", "deploy/pve-op/README.md", "deploy/claude-gate/x",
                   "deploy/claude-code/managed-settings.json", "deploy/bramka/manifest.json",
@@ -512,7 +512,7 @@ class EvalGateTest(unittest.TestCase):
 
     def test_other_workflow_file_or_base_or_engine(self):
         for kw in ({"workflowSha": "0" * 64}, {"workflowSha": None}, {"base": "x"},
-                   {"_silnik": "cezar"}):
+                   {"_silnik": "inny"}):
             self.refused("no agent-eval-rfc result", eval_run(**kw))
 
     # HOM-766: a case that fails on main too does not block; a new one does.
@@ -542,7 +542,7 @@ class EvalGateTest(unittest.TestCase):
         self.refused("new: literowka", *runs, eval_run(fail=["literowka"]))
 
     def test_untrusted_main_run_is_no_baseline(self):
-        for kw in ({"workflowSha": "0" * 64}, {"base": "x"}, {"_silnik": "cezar"}):
+        for kw in ({"workflowSha": "0" * 64}, {"base": "x"}, {"_silnik": "inny"}):
             base = self.main_run("mmmmmmmmmmmm", fail=["utkniecie"], **kw)
             self.refused("FAIL for head", base, eval_run(fail=["utkniecie"]))
         pr_run = eval_run("pppppppppppp", sha=OLD, fail=["utkniecie"])  # another head is not main
@@ -811,7 +811,7 @@ class EndToEndTest(unittest.TestCase):
         self.class_b("title: Homelab\n")
         shutil.rmtree(self.tmp / "contents" / BASE / ".ai/platform")
         self.content(BASE, ".ai/modules/other/agent/agent.yaml", "name: other\n")
-        self.content(BASE, ".ai/" + "cezar/services/homepage/agent.yaml",  # split: removed in HOM-1457
+        self.content(BASE, ".ai/stary/services/homepage/agent.yaml",  # an unread old folder (HOM-1457)
                      "name: homepage\nwrite_paths: [deploy/homepage/**, docs/homepage.md]\n")
         r = self.run_am("--check")
         self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
@@ -862,8 +862,8 @@ class EndToEndTest(unittest.TestCase):
         for b in ([dict(state="success", created_at=at % 0), dict(state="failure", created_at=at % 1)],
                   [dict(state="pending", created_at=at % 1)], [], None):
             self.class_b("title: Homelab\n")
-            sts = [{"context": "Cezar review", "state": "success", "created_at": at % 0}]
-            sts += [dict(x, context="Cezar review B") for x in b or ()]
+            sts = [{"context": "Orca review", "state": "success", "created_at": at % 0}]
+            sts += [dict(x, context="Orca review B") for x in b or ()]
             self.fixture(statuses=sts if b is not None else "not a list")
             r = self.run_am()
             self.assertEqual(r.returncode, 4, (b, r.stdout + r.stderr))
@@ -872,25 +872,22 @@ class EndToEndTest(unittest.TestCase):
         (self.tmp / "statuses.json").unlink()
         self.assertEqual(self.run_am().returncode, 0)
 
-    def test_hom1619_a3_review_statuses_read_both_names_newest_in_the_pair_wins(self):
+    def test_hom1620_a1_only_the_orca_review_statuses_count(self):
         at = "2026-11-08T1%d:00:00Z"
         real = am.call
         def st(*rows):
             return [{"context": c, "state": x, "created_at": at % i} for c, x, i in rows]
+        old = "Cez" + "ar review"  # the pre-HOM-1620 name, built from parts for the A3 check
         try:
-            for sts, want, dismissed in (
-                    (st(("Cezar review", "success", 0), ("Cezar review B", "success", 0)), [], False),
-                    (st(("Orca review", "success", 0), ("Orca review B", "success", 0)), [], False),
-                    (st(("Orca review", "success", 0), ("Cezar review B", "failure", 1),
-                        ("Orca review B", "success", 2)), [], False),
-                    (st(("Cezar review", "success", 0), ("Orca review B", "success", 1),
-                        ("Orca review B", "pending", 2)),
-                     ["status Orca review B of aaaaaaa is pending"], False),
+            for sts, want in (
+                    (st(("Orca review", "success", 0), ("Orca review B", "success", 0)), []),
                     (st(("Orca review", "success", 0), ("Orca review B", "success", 1),
-                        ("Cezar review B", "failure", 2)), [], True),
-                    (st(("Orca review B", "success", 0)), ["status Orca review of aaaaaaa is missing"], False)):
+                        ("Orca review B", "pending", 2)), ["status Orca review B of aaaaaaa is pending"]),
+                    (st((old, "success", 0), (old + " B", "success", 0)),
+                     ["status Orca review of aaaaaaa is missing", "status Orca review B of aaaaaaa is missing"]),
+                    (st(("Orca review B", "success", 0)), ["status Orca review of aaaaaaa is missing"])):
                 am.call = lambda argv, s=sts: subprocess.CompletedProcess(argv, 0, json.dumps(s), "")
-                self.assertEqual(am.status_reasons(SHA, dismissed=dismissed), want, sts)
+                self.assertEqual(am.status_reasons(SHA), want, sts)
         finally:
             am.call = real
 
@@ -920,8 +917,8 @@ class EndToEndTest(unittest.TestCase):
         real = am.call
         try:
             for b, want in (("failure", []), ("pending", ["status Orca review B of aaaaaaa is pending"])):
-                sts = [{"context": "Cezar review", "state": "success", "created_at": at % 0},
-                       {"context": "Cezar review B", "state": b, "created_at": at % 1}]
+                sts = [{"context": "Orca review", "state": "success", "created_at": at % 0},
+                       {"context": "Orca review B", "state": b, "created_at": at % 1}]
                 am.call = lambda argv, s=sts: subprocess.CompletedProcess(argv, 0, json.dumps(s), "")
                 self.assertEqual(am.status_reasons(SHA, dismissed=True), want)
                 self.assertTrue(am.status_reasons(SHA))
@@ -1001,7 +998,7 @@ class EndToEndTest(unittest.TestCase):
         self.assertIn("Orca review 01234567 did not pass", r.stdout)
 
     def test_registry_missing_is_error(self):
-        """HOM-1276: with Cezar's source gone, an unreadable Orca registry stops the merge."""
+        """HOM-1276: with the old engine's source gone, an unreadable Orca registry stops the merge."""
         r = self.run_am(ORCA_RUNS_DIR=str(self.tmp / "missing"), ORCA_REJESTR_CONF=str(self.tmp / "none"))
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertIn("Orca run registry", r.stdout + r.stderr)

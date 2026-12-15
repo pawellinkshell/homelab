@@ -3,7 +3,7 @@
 
 PR #612 and #613 (2026-11-24) were opened, went green and their sessions ended without
 `scripts/agent/pr-review`. This hook runs when the session's turn ends: if the branch of the
-session's cwd has an open PR and no `orca-pr-review ... sha=<head>` (or the old `cezar-pr-review`)
+session's cwd has an open PR and no `orca-pr-review ... sha=<head>`
 comment exists for the head SHA, it blocks the stop once and tells the session what to run. The PR timer
 (`pr-powiadomienia`, HOM-564) stays the safety net for sessions that still end.
 
@@ -25,7 +25,7 @@ STATE_DIR = os.environ.get("RECENZJA_DIR", os.path.join(HOME, ".cache/claude-rec
 STATE = os.path.join(STATE_DIR, "seen.json")
 ORCA_ENV = ("CEZ_REMOTE", "CEZ_TREE_DIR", "CEZ_BIN")
 KEEP = 7 * 86400
-MARKER = re.compile(r"<!-- (?:cezar|orca)-pr-review run=\S+ sha=([0-9a-f]{40}) verdict=(\w+) -->")
+MARKER = re.compile(r"<!-- orca-pr-review run=\S+ sha=([0-9a-f]{40}) verdict=(\w+) -->")
 
 
 def run(cmd, cwd=None, timeout=15):

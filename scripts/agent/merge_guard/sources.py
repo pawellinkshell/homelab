@@ -40,10 +40,8 @@ RENOVATE = ("renovate[bot]", "app/renovate")
 USAGE_MAX_AGE = 15 * 60  # s; claude-usage writes every 5 min
 
 API_PATH = re.compile(r"repos/\{owner\}/\{repo\}/[A-Za-z0-9_./-]+(\?[A-Za-z0-9_=&.-]+)?")
-# The commit statuses of scripts/agent/pr-review; the old names until pr-review writes the new
-# ones (HOM-1620), then they go. Callers group by stage, so a head may carry either name.
-REVIEW_CONTEXTS = {"Orca review": Stage.REVIEW_CLAUDE, "Orca review B": Stage.REVIEW_B,
-                   "Cezar review": Stage.REVIEW_CLAUDE, "Cezar review B": Stage.REVIEW_B}
+# The commit statuses of scripts/agent/pr-review.
+REVIEW_CONTEXTS = {"Orca review": Stage.REVIEW_CLAUDE, "Orca review B": Stage.REVIEW_B}
 CHECKS_FAILURES = ("FAIL etap 2", "FAIL S2")  # a review status that reports red checks
 LIMIT_STATUS = "Przerwane limitem"
 # HOM-1368: the changed files with the fields automerge.stack_move() reads; a patch only for a
@@ -56,7 +54,7 @@ COMPARE_PATH = re.compile(r"repos/\{owner\}/\{repo\}/compare/[0-9a-f]{40}\.\.\.[
 HISTORY_JQ = ("(.merge_base_commit | {sha, tree: .commit.tree.sha, parents: []}), "
               "(.commits[] | {sha, tree: .commit.tree.sha, parents: [.parents[].sha]}) | tojson")
 SHA = re.compile(r"[0-9a-f]{40}")
-MARKER = re.compile(r"<!-- (?:cezar|orca)-pr-review(-b)? run=\S+ sha=([0-9a-f]{40}) "
+MARKER = re.compile(r"<!-- orca-pr-review(-b)? run=\S+ sha=([0-9a-f]{40}) "
                     r"verdict=(pass|fail) -->")
 # The CI workflow, read through the Actions API: the agent token cannot read check runs.
 CI_WORKFLOW = ".github/workflows/pr-checks.yml"

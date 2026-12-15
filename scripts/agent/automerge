@@ -577,8 +577,8 @@ def k_reasons(files, fetch, agents):
     return out + list(dict.fromkeys(failed))
 
 
-# commit statuses of both reviews, new name first; the old names stay readable until HOM-1620
-REVIEW_CONTEXTS = (("Orca review", "Cezar review"), ("Orca review B", "Cezar review B"))
+# commit statuses of both reviews
+REVIEW_CONTEXTS = (("Orca review",), ("Orca review B",))
 
 
 def status_reasons(sha, dismissed=False):

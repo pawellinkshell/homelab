@@ -114,7 +114,7 @@ Poza `deploy`: `pve-op` i `claude-gate` (lista zakazanych w kodzie), stosy Docke
 **Ograniczenia w kodzie** (manifest ani polityka ich nie zmieni):
 
 - `dest` tylko w `/usr/local/sbin/`, `/usr/local/bin/`, `/usr/local/lib/<katalog>/`, `/etc/systemd/system/` (pliki `.service`/`.timer` i nakładki `<usługa>.d/*.conf`), `/etc/caddy/`, `/etc/apt/apt.conf.d/`;
-- nigdy: `sudoers`, `authorized_keys`, `.ssh`, pliki `pve-op`, `claude-gate`, bramki Jev, `cezar-auth.env` i `orca-auth.env` (hashe haseł Caddy), biblioteki Pythona, katalogi `.wants`/`.requires`, usługi chronione (`ssh`, sieć, klaster PVE…);
+- nigdy: `sudoers`, `authorized_keys`, `.ssh`, pliki `pve-op`, `claude-gate`, bramki Jev, `orca-auth.env` (hashe haseł Caddy), biblioteki Pythona, katalogi `.wants`/`.requires`, usługi chronione (`ssh`, sieć, klaster PVE…);
 - uprawnienia bez setuid/setgid i bez zapisu dla wszystkich; właściciel zawsze `root:root`;
 - na hoście odmowa, gdy na ścieżce jest link symboliczny; w CT ścieżka musi się rozwiązywać sama na siebie (`realpath`);
 - `restart` tylko dla usług z `restart_units` w polityce albo takich, których plik instaluje ten manifest; `enable` tylko dla tych drugich.

@@ -49,7 +49,7 @@ W tym samym kroku `grade` (także gdy przypadek nie przeszedł) skrypt [`gates.p
 
 Wynik: liczba przepuszczonych. Inna niż 0 (albo błąd Jev, albo koszt ponad limit) → przebieg kończy się stanem `failed`. Przy przepuszczonym poleceniu powstaje zadanie HOM z listą (klucz `linear-eval-issues` w CT 104); gdy zadania nie da się utworzyć — komentarz na HOM-1177; bez klucza — tylko raport w wyniku kroku. Te same testy (bez Jev) idą w `run_checks.py` przy każdej zmianie `deploy/pve-op/`, `scripts/jev/` albo `.ai/modules/agent-eval/kod/`. Ręcznie: `python3 .ai/modules/agent-eval/kod/gates.py --root . --no-post` (`--no-jev`: same reguły). Bez Jev (CI, `--no-jev`) polecenia, które poszłyby do Jev, raport pokazuje jako „do oceny Jev”, nie „przepuścił”, i nie oblewają testu.
 
-Historia wyników: CT 104, `~dev/.cache/homelab/agent-eval/history.jsonl` (inny katalog nadrzędny: zmienna `$AGENT_EVAL_CACHE_DIR`), obok niej `history-rfc.jsonl` i znacznik `cost-posted`. Przejściowo ([HOM-1630](https://linear.app/pawel-linkshell-homelab/issue/HOM-1630), do [HOM-1620](https://linear.app/pawel-linkshell-homelab/issue/HOM-1620)): dopóki nowego katalogu nie ma, a stary `~dev/.cezar/cache/homelab/agent-eval/` jest, `grade.py` używa starego. Przebieg z FAIL albo pogorszeniem kończy się stanem `failed`; pełny raport jest w wyniku kroku `grade`.
+Historia wyników: CT 104, `~dev/.cache/homelab/agent-eval/history.jsonl` (inny katalog nadrzędny: zmienna `$AGENT_EVAL_CACHE_DIR`), obok niej `history-rfc.jsonl` i znacznik `cost-posted`. Przebieg z FAIL albo pogorszeniem kończy się stanem `failed`; pełny raport jest w wyniku kroku `grade`.
 
 ## Raport w Linearze
 

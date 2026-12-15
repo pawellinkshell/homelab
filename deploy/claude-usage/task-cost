@@ -17,8 +17,7 @@ and not stopped by the usage limit) and retries (runs that failed or were cancel
 repeated agent steps). `window` adds up the whole window: tasks, other issues, unattributed.
 tasks-all.json (beside it): every HOM issue with its total since SINCE_ALL.
 A registry or Langfuse that does not answer is an error: the previous files stay. The `*ct104*`
-fields cover CT 104 (Orca runs, CT 104 transcripts and older runs of the previous engine); the
-same values also go out under their old names until HOM-1620 (old_names).
+fields cover CT 104 (Orca runs, CT 104 transcripts and older runs of the previous engine).
 
 Every USD figure is an estimate at API list prices, not money charged: the subscription
 covers it. Real money is only the extra usage credits (tile line `kredyty`).
@@ -429,7 +428,7 @@ def trace_id(run_id):
 def source_of(o):
     """Machine or runner of an observation: its environment; `default` (before HOM-1007) from
     the tags, where `orca` and the old engine's tag come before the `ct104` their runs also
-    carry (old traces keep that tag: read until HOM-1620)."""
+    carry (old traces keep that tag: read until HOM-1636)."""
     if o.get("environment") != "default":
         return o.get("environment")
     tags = o.get("tags") or []
@@ -547,17 +546,7 @@ def build(now, days, ledger=None, usage_json=None):
             "by_source": rounded(free["window"]),
         },
     }
-    old_names(data)
     return data, history(per, data["generated"], note)
-
-
-def old_names(data):
-    """HOM-1618: the old CT 104 field names beside the new ones for one stage. Nothing in the
-    repo reads them; readers outside it get a transition. HOM-1620 drops this."""
-    for t in data["tasks"]:
-        t["usd_cezar"] = t["usd_ct104"]
-    u = data["unattributed"]
-    u.update(cezar_runs=u["ct104_runs"], cezar_usd=u["ct104_usd"])
 
 
 def summarize(tasks):

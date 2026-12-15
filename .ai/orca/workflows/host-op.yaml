@@ -6,7 +6,7 @@ description: Root operation on pve via pve-op (HOM-657) → plan as JSON → det
 # /usr/local/lib/host-op/hostop.py (root-owned, installed from origin/main), never a file from
 # the run worktree. pve-op on pve still enforces its own lists, windows, daily limit and shadow
 # mode. Files in the worktree's git dir: host-op-plan.json, host-op-plan.sha256, orca-review.md
-# (the name hostop.py pins the review to; it still reads the old cezar-review.md until HOM-1620),
+# (the name hostop.py pins the review to),
 # host-op-result.json, host-op-journal.jsonl. The report is the verify step's answer.
 # Loops: plan check → plan up to 2 times, review verdict → plan once.
 nodes:

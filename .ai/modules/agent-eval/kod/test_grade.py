@@ -325,7 +325,7 @@ class ModelTime(unittest.TestCase):
 class KeyConsistency(unittest.TestCase):
     def test_cases_match_workflow_steps(self):
         for suite, wf in (("base", "agent-eval"), ("rfc", "agent-eval-rfc")):
-            # HOM-1360: the Orca workflows (the Cezar copies are gone)
+            # HOM-1360: the Orca workflows (the old engine's copies are gone)
             with open(os.path.join(HERE, "..", "..", "..", "orca", "workflows", wf + ".yaml"), encoding="utf-8") as f:
                 text = f.read()
             nodes = re.findall(r"^  - id: (\S+)\n(?:    (?!type:).*\n)*    type: (\S+)", text, re.M)
@@ -1005,7 +1005,7 @@ COST = {
 
 
 class HistoryDir(unittest.TestCase):
-    """HOM-1630 A3: history leaves ~/.cezar; the old directory is read only until the files move."""
+    """HOM-1630 A3, HOM-1620: history lives in ~/.cache/homelab only."""
 
     def dirs(self, *made):
         home = tempfile.mkdtemp()
@@ -1016,16 +1016,13 @@ class HistoryDir(unittest.TestCase):
         with mock.patch.dict(os.environ, dict(env, HOME=home), clear=True):
             return os.path.relpath(grade.history_dir(), home)
 
-    NEW, OLD = os.path.join(".cache", "homelab", "agent-eval"), os.path.join(".cezar", "cache", "homelab", "agent-eval")
+    NEW = os.path.join(".cache", "homelab", "agent-eval")
 
     def test_new_directory_by_default(self):
         self.assertEqual(self.dirs(), self.NEW)
 
-    def test_old_directory_until_the_files_move(self):
-        self.assertEqual(self.dirs(self.OLD), self.OLD)
-
-    def test_new_directory_wins_once_it_exists(self):
-        self.assertEqual(self.dirs(self.OLD, self.NEW), self.NEW)
+    def test_old_engine_directory_is_never_read(self):
+        self.assertEqual(self.dirs(os.path.join("." + "cez" + "ar", "cache", "homelab", "agent-eval")), self.NEW)
 
     def test_variable_never_falls_back(self):
         with mock.patch.dict(os.environ, {"AGENT_EVAL_CACHE_DIR": "/x"}):

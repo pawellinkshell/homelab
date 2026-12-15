@@ -32,7 +32,7 @@ Na laptopie właściciela (WSL) `pr-review` i `automerge` wykonują się w CT 10
 
 ## Silnik recenzji (HOM-728)
 
-`pr-review` (także `--drugi`) startuje przebiegi w Orca (rejestr przebiegów w CT 104, usługa `orca-rejestr`) i od [HOM-1326](https://linear.app/pawel-linkshell-homelab/issue/HOM-1326) to jedyny silnik. Komentarz recenzji ma nagłówek „Recenzja Orca” i znacznik `orca-pr-review`; stare znaczniki `cezar-pr-review` na dawnych PR dalej czytają `merge-guard`, `automerge` i `pr-etykiety`, a checki zostają pod nazwami „Cezar review”, „Cezar review B” i „Cezar review B (ręcznie)”, bo te nazwy czytają `merge-guard` i `automerge`. Higiena też działa tylko w Orca ([HOM-1325](https://linear.app/pawel-linkshell-homelab/issue/HOM-1325)). Limit 5 przebiegów na PR, zasada „ten commit już zrecenzowany” i recenzja przyrostowa liczą wyłącznie przebiegi Orca. Gdy rejestr Orca nie odpowiada, start recenzji kończy się kodem 3. `--result` istniejącego przebiegu szuka go w rejestrze Orca. Gdy laptop nie jest połączony (brak serwera Orca), przebieg działa w tle w usłudze `orca-rejestr` (limit 512 MB pamięci). 
+`pr-review` (także `--drugi`) startuje przebiegi w Orca (rejestr przebiegów w CT 104, usługa `orca-rejestr`) i od [HOM-1326](https://linear.app/pawel-linkshell-homelab/issue/HOM-1326) to jedyny silnik. Komentarz recenzji ma nagłówek „Recenzja Orca” i znacznik `orca-pr-review`; stary znacznik sprzed Orca na dawnych PR czyta już tylko `pr-etykiety` (do [HOM-1636](https://linear.app/pawel-linkshell-homelab/issue/HOM-1636)), a checki nazywają się „Orca review”, „Orca review B” i „Orca review B (ręcznie)” ([HOM-1620](https://linear.app/pawel-linkshell-homelab/issue/HOM-1620)). Higiena też działa tylko w Orca ([HOM-1325](https://linear.app/pawel-linkshell-homelab/issue/HOM-1325)). Limit 5 przebiegów na PR, zasada „ten commit już zrecenzowany” i recenzja przyrostowa liczą wyłącznie przebiegi Orca. Gdy rejestr Orca nie odpowiada, start recenzji kończy się kodem 3. `--result` istniejącego przebiegu szuka go w rejestrze Orca. Gdy laptop nie jest połączony (brak serwera Orca), przebieg działa w tle w usłudze `orca-rejestr` (limit 512 MB pamięci). 
 
 ## Forma commitów i opisu PR (HOM-645)
 
@@ -114,7 +114,7 @@ Sprawdzenia liczą dwa procesy w tle: nadzorca i uruchomiony przez niego worker,
 
 Gdy recenzent trafi na limit Claude („You've hit your 5-hour limit”), przebieg Orca kończy się jako nieudany i nikt go nie wznawia. Taki przebieg nie jest FAILem:
 
-- `pr-review` kończy się kodem 7, nie wstawia komentarza na PR, a check „Cezar review” zostaje żółty („Przerwane limitem”);
+- `pr-review` kończy się kodem 7, nie wstawia komentarza na PR, a check „Orca review” zostaje żółty („Przerwane limitem”);
 - przerwany przebieg nie liczy się do limitu 5, a kolejny przebieg przyrostowy bierze za punkt odniesienia ostatnią prawdziwą recenzję;
 - ten sam commit można zrecenzować ponownie po resecie limitu (nowy przebieg, bez wznawiania).
 
@@ -122,9 +122,9 @@ Pusty przebieg (HOM-1268, HOM-1332): gdy krok modelu nie wystartował (kod kroku
 
 Kody wyjścia: 0 PASS, 1 FAIL, 2 zły PR albo wywołanie, 3 błąd rejestru Orca, 4 przekroczony czas, 5 limit przebiegów, 6 commit już recenzowany, 7 przebieg przerwany limitem użycia (po resecie uruchom recenzję ponownie), 13 pusty przebieg bez modelu (awaria hosta, uruchom ponownie), 8 błędy formy PR albo odmowa ewaluacji, 11 ewaluacja przed recenzją ruszyła albo trwa, 12 głowica PR jest inna niż w `PR_REVIEW_GLOWICA` (ustawia ją timer; nic nie startuje).
 
-## Check „Cezar review” na PR (HOM-101)
+## Check „Orca review” na PR (HOM-101)
 
-Recenzję widać na liście checków PR jako **Cezar review**:
+Recenzję widać na liście checków PR jako **Orca review**:
 
 - żółty (pending) „Recenzja trwa” od startu przebiegu,
 - zielony (PASS) albo czerwony (FAIL) po werdykcie, z linkiem do komentarza z macierzą.
@@ -160,10 +160,10 @@ Czego skrypt nie wykryje: szkodliwej zmiany w kodzie albo konfiguracji. Tu stra�
 
 #### Druga recenzja klasy B (HOM-586)
 
-PR klasy B scala się i wdraża bez człowieka, więc dostaje dwie recenzje tego samego SHA. `merge-guard` i `automerge` scalają klasę B tylko przy PASS obu recenzji tej samej głowy, w każdej rundzie; każdy FAIL drugiej recenzji blokuje, a tuż przed scaleniem oba czytają jeszcze raz statusy `Cezar review` i `Cezar review B` głowy ([HOM-1078](https://linear.app/pawel-linkshell-homelab/issue/HOM-1078), [HOM-1083](https://linear.app/pawel-linkshell-homelab/issue/HOM-1083), decyzja właściciela 2026-12-05, zastępuje D2 z [HOM-866](https://linear.app/pawel-linkshell-homelab/issue/HOM-866) i [HOM-883](https://linear.app/pawel-linkshell-homelab/issue/HOM-883)):
+PR klasy B scala się i wdraża bez człowieka, więc dostaje dwie recenzje tego samego SHA. `merge-guard` i `automerge` scalają klasę B tylko przy PASS obu recenzji tej samej głowy, w każdej rundzie; każdy FAIL drugiej recenzji blokuje, a tuż przed scaleniem oba czytają jeszcze raz statusy `Orca review` i `Orca review B` głowy ([HOM-1078](https://linear.app/pawel-linkshell-homelab/issue/HOM-1078), [HOM-1083](https://linear.app/pawel-linkshell-homelab/issue/HOM-1083), decyzja właściciela 2026-12-05, zastępuje D2 z [HOM-866](https://linear.app/pawel-linkshell-homelab/issue/HOM-866) i [HOM-883](https://linear.app/pawel-linkshell-homelab/issue/HOM-883)):
 
 1. zwykłej recenzji `pr-review` (Opus, macierz kryteriów),
-2. drugiej recenzji: `scripts/agent/pr-review <PR> --issue-file F --drugi` uruchamia w Orca workflow `pr-review-b` (`.ai/orca/workflows/pr-review-b.yaml`). Ma inny prompt (szuka tego, co zepsuje albo osłabi działający stos: uruchomienie, dane, ekspozycja, wycofanie, zgodność z opisem PR), inny model (Claude Sonnet, ustawiony w pliku workflow, nie przez skrypt; [HOM-1334](https://linear.app/pawel-linkshell-homelab/issue/HOM-1334)), nie czyta pierwszej recenzji i zawsze recenzuje cały PR. Komentarz w PR ma znacznik `orca-pr-review-b`, status commita „Cezar review B” (tylko z przebiegu `merge-guard`; ręcznie uruchomiona druga recenzja publikuje status „Cezar review B (ręcznie)”, którego `merge-guard` ani `automerge` nie liczą, HOM-1257), osobny limit przebiegów (5 ręcznie, budżet rund przy `merge-guard`).
+2. drugiej recenzji: `scripts/agent/pr-review <PR> --issue-file F --drugi` uruchamia w Orca workflow `pr-review-b` (`.ai/orca/workflows/pr-review-b.yaml`). Ma inny prompt (szuka tego, co zepsuje albo osłabi działający stos: uruchomienie, dane, ekspozycja, wycofanie, zgodność z opisem PR), inny model (Claude Sonnet, ustawiony w pliku workflow, nie przez skrypt; [HOM-1334](https://linear.app/pawel-linkshell-homelab/issue/HOM-1334)), nie czyta pierwszej recenzji i zawsze recenzuje cały PR. Komentarz w PR ma znacznik `orca-pr-review-b`, status commita „Orca review B” (tylko z przebiegu `merge-guard`; ręcznie uruchomiona druga recenzja publikuje status „Orca review B (ręcznie)”, którego `merge-guard` ani `automerge` nie liczą, HOM-1257), osobny limit przebiegów (5 ręcznie, budżet rund przy `merge-guard`).
 
 W drugiej recenzji są trzy kontrole deterministyczne bez modelu, skrypt `scripts/agent/recenzja-b`. Zasady bierze zawsze z bazy (`origin/main`), nigdy z PR, więc PR nie poluzuje reguł, które go oceniają:
 
@@ -196,7 +196,7 @@ Zawsze Ty, nawet gdy plik pasuje też do klasy A albo B:
 - GitHub Actions dla head SHA jest zielony: każdy krok ocenia najnowszy przebieg, w którym ten krok się wykonał ([HOM-236](https://linear.app/pawel-linkshell-homelab/issue/HOM-236)). Nowszy zielony przebieg zastępuje więc starszy czerwony, np. po poprawie opisu PR. Przebieg po edycji opisu sprawdza tylko opis, więc nie zakryje czerwonego kroku kodu z wcześniejszego pełnego przebiegu. Każdy niezakończony przebieg tego SHA wstrzymuje merge,
 - najnowszy przebieg `pr-review` dla tego PR i tego samego SHA skończył się (`status` `done`), a jego ścieżka w grafie (`graphState.taken`) kończy się wyjściem `pass` kroku `verdict`; sam stan kroku „done” nie wystarcza, bo w grafie krok `if` jest „done” na obu wyjściach (HOM-398). Przebieg bez ścieżki ocenia się po stanie kroku `verdict` (sprawdzane w rejestrze Orca, nie w komentarzach PR); dla przebiegu wznowionego po limicie ta sama reguła na tekście ostatniego kroku ([wyżej](#przebieg-przerwany-limitem-użycia-hom-153)),
 - każdy plik jest klasy A albo B i nie trafia żadna odmowa klasy B,
-- dla klasy B: najnowszy przebieg drugiej recenzji (`pr-review-b`) tego SHA przeszedł, a jej kontrole K1–K3 nic nie znalazły ([druga recenzja](#druga-recenzja-klasy-b-hom-586)); tuż przed `gh pr merge` najnowsze statusy `Cezar review` i `Cezar review B` głowy są `success` (HOM-1083).
+- dla klasy B: najnowszy przebieg drugiej recenzji (`pr-review-b`) tego SHA przeszedł, a jej kontrole K1–K3 nic nie znalazły ([druga recenzja](#druga-recenzja-klasy-b-hom-586)); tuż przed `gh pr merge` najnowsze statusy `Orca review` i `Orca review B` głowy są `success` (HOM-1083).
 
 Wyjątek (decyzja D5, [HOM-866](https://linear.app/pawel-linkshell-homelab/issue/HOM-866)): PR tylko z dokumentacją (`automerge.docs_only`: każdy plik, także źródło przeniesienia, jest klasy A i leży w `docs/`, jest kartą `.ai/okf/**/*.md` albo plikiem `*.md` poza `.ai/`, bez ścieżek `model-prompt`) nie potrzebuje przebiegu `pr-review`; w dzienniku `review_run: docs-only`. CI, forma i klasy obowiązują dalej.
 
@@ -248,7 +248,7 @@ PR, który zmienia tylko pliki w `docs/`, recenzuje Sonnet: wybiera go węzeł `
 
 `python3 scripts/agent/test_pr_review.py` (udawane `gh`, silnik i rejestr Orca): komentarz i check na PR, limit 5 przebiegów i `--owner-approved`, odmowa tego samego commita, treść przebiegu przyrostowego (HOM-180), przebieg przerwany limitem (HOM-153).
 
-`python3 scripts/agent/test_automerge.py` (udawane `gh` i `cezar-api`, nic nie merguje): każda klasa, każda odmowa klasy B, `CODEOWNERS` równy wygenerowanemu z `klasy.json`, listy stosów i komponentów zgodne z `pve-op`. `run_checks.py` uruchamia testy z `scripts/agent/` przy każdej zmianie w tym katalogu.
+`python3 scripts/agent/test_automerge.py` (udawane `gh` i rejestr Orca, nic nie merguje): każda klasa, każda odmowa klasy B, `CODEOWNERS` równy wygenerowanemu z `klasy.json`, listy stosów i komponentów zgodne z `pve-op`. `run_checks.py` uruchamia testy z `scripts/agent/` przy każdej zmianie w tym katalogu.
 
 ## Macierz Sprawdzalności (HOM-394)
 

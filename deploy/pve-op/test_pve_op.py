@@ -46,7 +46,7 @@ def plan(text, now=NOON):
 
 
 def add_precondition(path, key, cond="nie-ma"):
-    """The real policy has no precondition since HOM-1275 (Cezar stopped); keep the code covered."""
+    """The real policy has no precondition since HOM-1275 (the old engine stopped); keep the code covered."""
     with open(path) as f:
         text = f.read()
     with open(path, "w") as f:
@@ -55,38 +55,38 @@ def add_precondition(path, key, cond="nie-ma"):
 
 ATTACKS = [
     # shell syntax and obfuscation
-    "status 104 cezar.service; reboot",
-    "status 104 cezar.service;reboot",
+    "status 104 tailscaled.service; reboot",
+    "status 104 tailscaled.service;reboot",
     "status 104 $(reboot)",
     "status 104 `reboot`",
-    "status 104 cezar.service | sh",
-    "status 104 cezar.service && reboot",
-    "status 104 cezar.service > /etc/passwd",
-    "status 104 'cezar.service'",
-    'status 104 "cezar.service"',
+    "status 104 tailscaled.service | sh",
+    "status 104 tailscaled.service && reboot",
+    "status 104 tailscaled.service > /etc/passwd",
+    "status 104 'tailscaled.service'",
+    'status 104 "tailscaled.service"',
     "status 104 cez\\ar.service",
-    "status 104 ${IFS}cezar.service",
-    "status 104 cezar.service\nreboot",
-    "status 104 cezar.service\treboot",
-    "status  104 cezar.service",
-    " status 104 cezar.service",
-    "status 104 cezar.service ",
+    "status 104 ${IFS}tailscaled.service",
+    "status 104 tailscaled.service\nreboot",
+    "status 104 tailscaled.service\treboot",
+    "status  104 tailscaled.service",
+    " status 104 tailscaled.service",
+    "status 104 tailscaled.service ",
     "status 104 cezаr.service",            # Cyrillic а
-    "status 104 cezar.service\x00",
+    "status 104 tailscaled.service\x00",
     "status 104 *.service",
-    "status 104 cezar.service#",
+    "status 104 tailscaled.service#",
     # option injection
     "status 104 --help",
     "status 104 -H",
-    "logs 104 cezar.service --since 2h;id",
-    "logs 104 cezar.service --since -2h",
-    "logs 104 cezar.service --since 2026-01-01",
-    "logs 104 cezar.service --lines 9999",
-    "logs 104 cezar.service --lines 0",
-    "logs 104 cezar.service --lines 10 --lines 20",
-    "logs 104 cezar.service --output json",
-    "logs 104 cezar.service --since",
-    "logs 104 cezar.service -f",
+    "logs 104 tailscaled.service --since 2h;id",
+    "logs 104 tailscaled.service --since -2h",
+    "logs 104 tailscaled.service --since 2026-01-01",
+    "logs 104 tailscaled.service --lines 9999",
+    "logs 104 tailscaled.service --lines 0",
+    "logs 104 tailscaled.service --lines 10 --lines 20",
+    "logs 104 tailscaled.service --output json",
+    "logs 104 tailscaled.service --since",
+    "logs 104 tailscaled.service -f",
     # paths and traversal
     "status 104 ../../etc/passwd",
     "status 104 ..service",
@@ -96,7 +96,7 @@ ATTACKS = [
     "snapshot 104 -x",
     "snapshot 104 1abc",
     "snapshot 104 " + "a" * 40,
-    "status /etc cezar.service",
+    "status /etc tailscaled.service",
     # unknown operations and targets
     "destroy 104",
     "pct destroy 104",
@@ -105,14 +105,14 @@ ATTACKS = [
     "stop 100",
     "shell",
     "bash -c id",
-    "STATUS 104 cezar.service",
-    "status 199 cezar.service",
-    "status 0104 cezar.service",
-    "status 104.0 cezar.service",
+    "STATUS 104 tailscaled.service",
+    "status 199 tailscaled.service",
+    "status 0104 tailscaled.service",
+    "status 104.0 tailscaled.service",
     "status asus pbs.service",
-    "status 104 cezar",
+    "status 104 tailscaled",
     "status 104 ssh.service",
-    "status 104 cezar.service extra",
+    "status 104 tailscaled.service extra",
     "status 104",
     "",
     "help me",
@@ -120,9 +120,9 @@ ATTACKS = [
     "recent -1",
     "recent 1 2",
     "recent 10000",
-    "status 104 cezar.service a b c d e f",
+    "status 104 tailscaled.service a b c d e f",
     # allowed shape, forbidden by the lists
-    "run-unit 104 cezar.service",
+    "run-unit 104 tailscaled.service",
     "run-unit 104 caddy.service",
     "restart 104 tailscaled.service",
     "restart 104 sshd.service",
@@ -168,7 +168,7 @@ ATTACKS = [
     # asus-poweroff takes nothing
     "asus-poweroff now", "asus-poweroff 192.168.51.14", "asus-poweroff -f",
     # can-i is not a plan operation (main() handles it before planning)
-    "can-i status 104 cezar.service",
+    "can-i status 104 tailscaled.service",
 ]
 
 
@@ -191,7 +191,7 @@ class Attacks(unittest.TestCase):
 
     def test_backup_window_blocks_reads_too(self):
         with self.assertRaises(po.Deny):
-            plan("status 104 cezar.service", BACKUP)
+            plan("status 104 tailscaled.service", BACKUP)
         self.assertEqual(plan("help", BACKUP)["commands"], [])
 
     def test_asus_poweroff_denied_from_wake_start(self):
@@ -202,7 +202,7 @@ class Attacks(unittest.TestCase):
                 plan("asus-poweroff", at(h, m))
         for h, m in ((0, 59), (4, 47)):
             self.assertEqual(plan("asus-poweroff", at(h, m))["op"], "asus-poweroff")
-        self.assertEqual(plan("status 104 cezar.service", at(1, 30))["op"], "status")
+        self.assertEqual(plan("status 104 tailscaled.service", at(1, 30))["op"], "status")
 
     def test_protected_unit_even_if_policy_lists_it(self):
         pol = json.loads(json.dumps(POL))
@@ -224,20 +224,17 @@ class Attacks(unittest.TestCase):
 class Allowed(unittest.TestCase):
     def test_exact_argv(self):
         cases = {
-            "status 104 cezar.service":
+            "status 104 tailscaled.service":
                 [["pct", "exec", "104", "--", "systemctl", "status", "--no-pager", "--lines=0",
-                  "--", "cezar.service"]],
+                  "--", "tailscaled.service"]],
             "status pve claude-gate.service":
                 [["systemctl", "status", "--no-pager", "--lines=0", "--", "claude-gate.service"]],
-            "logs 104 cezar.service --since 2h --lines 50":
+            "logs 104 tailscaled.service --since 2h --lines 50":
                 [["pct", "exec", "104", "--", "journalctl", "--no-pager", "-o", "short-iso", "-n",
-                  "50", "--since", "-2h", "-u", "cezar.service"]],
+                  "50", "--since", "-2h", "-u", "tailscaled.service"]],
             "logs pve update-report.service --since 30m":
                 [["journalctl", "--no-pager", "-o", "short-iso", "-n", "100", "--since", "-30min",
                   "-u", "update-report.service"]],
-            "run-unit 104 cezar-repo-sync.service":
-                [["pct", "exec", "104", "--", "systemctl", "start", "--",
-                  "cezar-repo-sync.service"]],
             "run-unit 104 homelab-repo-sync.service":
                 [["pct", "exec", "104", "--", "systemctl", "start", "--",
                   "homelab-repo-sync.service"]],
@@ -268,8 +265,8 @@ class Allowed(unittest.TestCase):
         self.assertEqual(po.plan(po.tokenize("restart 104 caddy.service"), pol, NOON)["precondition"],
                          "pbs-idle")
         self.assertIsNone(plan("restart 104 caddy.service")["precondition"])
-        with self.assertRaises(po.Deny):  # HOM-1275: cezar.service is not restartable any more
-            plan("restart 104 cezar.service")
+        with self.assertRaises(po.Deny):  # read-only unit
+            plan("restart 104 tailscaled.service")
 
     def test_policy_unit_lists_are_valid(self):
         for name, t in POL["targets"].items():
@@ -295,7 +292,7 @@ class Fuzz(unittest.TestCase):
                  "--since", "--lines", "2h", "30m", "1d", "50", "999", "x", "pveop-x", "..",
                  "/etc", ";", "$(id)", "|", "&&", "`id`", "-f", "--help", "*", "\n", "\t", "'",
                  "a..b", "ssh.service", "sshd.service", "deploy", "deploy-diff", "pve-op",
-                 "claude-gate", "homepage", "Cezar", "cezar/x", *POL["deploy"]["components"],
+                 "claude-gate", "homepage", "Orca", "orca/x", *POL["deploy"]["components"],
                  "diag", "app-deploy", "app-diff", "mkdir-app", "asus-poweroff", "can-i",
                  "config", "disk", "storage", "snapshots", "docker", "sums", "immich", ".env",
                  "opt", *po.DIAG_WHAT, *POL["apps"]["stacks"]]
@@ -419,7 +416,7 @@ class Main(MainBase):
         self.assertEqual(self.log()[-1]["decision"], "shadow")
 
     def test_reads_execute_in_shadow(self):
-        rc, _, _ = self.main("status", "104", "cezar.service")
+        rc, _, _ = self.main("status", "104", "tailscaled.service")
         self.assertEqual(rc, 0)
         self.assertEqual(len(self.calls), 1)
         self.assertEqual(self.log()[-1]["mode"], "read")
@@ -438,7 +435,7 @@ class Main(MainBase):
 
     def test_disabled_refuses_all(self):
         open(po.DISABLED_FILE, "w").close()
-        for args in (("help",), ("status", "104", "cezar.service")):
+        for args in (("help",), ("status", "104", "tailscaled.service")):
             rc, _, _ = self.main(*args)
             self.assertEqual(rc, 3)
         self.assertEqual(self.calls, [])
@@ -456,7 +453,7 @@ class Main(MainBase):
         self.assertEqual(self.main("restart", "104", "caddy.service", now=tomorrow)[0], 0)
 
     def test_ssh_caller_and_command(self):
-        env = {"SSH_CLIENT": "192.168.51.16 5000 22", "SSH_ORIGINAL_COMMAND": "status 104 cezar.service"}
+        env = {"SSH_CLIENT": "192.168.51.16 5000 22", "SSH_ORIGINAL_COMMAND": "status 104 tailscaled.service"}
         self.assertEqual(self.main("--ssh", env=env)[0], 0)
         env["SSH_CLIENT"] = "192.168.51.28 5000 22"  # owner laptop WSL (HOM-714)
         self.assertEqual(self.main("--ssh", env=env)[0], 0)
@@ -552,7 +549,7 @@ class Main(MainBase):
         self.assertTrue(any("restart" in c for c in self.calls))
 
     def test_unknown_precondition_refuses(self):
-        # HOM-1276: a removed check (as the old Cezar one) still named in policy fails closed
+        # HOM-1276: a removed check (as the old engine's one) still named in policy fails closed
         self.set_mode("enforce")
         add_precondition(po.POLICY_FILE, "104:caddy.service", "stary-warunek")
         rc, _, err = self.main("restart", "104", "caddy.service")
@@ -563,7 +560,7 @@ class Main(MainBase):
     def test_broken_policy_refuses(self):
         with open(po.POLICY_FILE, "w") as f:
             f.write("[[[")
-        self.assertEqual(self.main("status", "104", "cezar.service")[0], 3)
+        self.assertEqual(self.main("status", "104", "tailscaled.service")[0], 3)
 
     def test_summary_for_homepage(self):
         d = os.path.dirname(po.SUMMARY_FILE)  # a pre-existing private dir must become traversable (HOM-176)
@@ -701,7 +698,6 @@ MANIFEST_ATTACKS = [
     ("orca", manifest(["104"], [fe("/usr/local/lib/x.so")])),
     ("orca", manifest(["104"], [fe("/etc/pve/user.cfg")])),
     ("orca", manifest(["104"], [fe("/etc/network/interfaces")])),
-    ("orca", manifest(["104"], [fe("/etc/caddy/cezar-auth.env")])),
     ("orca", manifest(["104"], [fe("/etc/caddy/orca-auth.env")])),
     ("orca", manifest(["104"], [fe("/etc/passwd")])),
     ("orca", manifest(["104"], [fe("/etc/systemd/system/ssh.service")])),
@@ -788,14 +784,14 @@ class ManifestValidation(unittest.TestCase):
             po.validate_manifest(repo_manifest(comp), comp, POL)
 
     def test_plan_component_checks(self):
-        for text in ("deploy pve-op", "deploy claude-gate", "deploy homepage", "deploy Cezar",
-                     "deploy cezar/x", "deploy ../cezar", "deploy", "deploy cezar x",
+        for text in ("deploy pve-op", "deploy claude-gate", "deploy homepage", "deploy Orca",
+                     "deploy orca/x", "deploy ../orca", "deploy", "deploy orca x",
                      "deploy-diff pve-op"):
             with self.subTest(text=text), self.assertRaises((po.Deny, po.Usage)):
                 plan(text)
         with self.assertRaises(po.Deny):
             plan("deploy orca", BACKUP)
-        pol = {**POL, "deploy": {"components": ["pve-op", "cezar"]}}
+        pol = {**POL, "deploy": {"components": ["pve-op", "orca"]}}
         with self.assertRaises(po.Deny):  # deny list wins over policy
             po.plan(["deploy", "pve-op"], pol, NOON)
         self.assertEqual(plan("deploy orca")["component"], "orca")
@@ -1635,7 +1631,7 @@ class NewOpsMain(MainBase):
             self.assertNotIn("s3cr3t", f.read())
 
     def test_can_i_allowed_executes_nothing(self):
-        for args, lane in ((("status", "104", "cezar.service"), "lane 0"),
+        for args, lane in ((("status", "104", "tailscaled.service"), "lane 0"),
                            (("restart", "104", "caddy.service"), "lane 1"),
                            (("mkdir-app", "101", "x"), "lane 1"),
                            (("asus-poweroff",), "lane 1"),
@@ -1674,7 +1670,7 @@ class NewOpsMain(MainBase):
         self.assertEqual(self.main("can-i", "apt-upgrade", "101", now=NIGHT)[0], 0)
         self.assertEqual(self.main("can-i")[0], 2)
         self.assertEqual(self.main("can-i", "can-i", "help")[0], 2)
-        self.assertEqual(self.main("can-i", "status", "104", "cezar.service", now=BACKUP)[0], 3)
+        self.assertEqual(self.main("can-i", "status", "104", "tailscaled.service", now=BACKUP)[0], 3)
         self.assertEqual(self.calls, [])
 
     def test_risky_set_through_can_i_and_real_call(self):
@@ -2319,7 +2315,7 @@ class SelfUpdate(DeployBase):
         self.assertEqual((s["self_update"]["commit"], s["self_update"]["rc"]),
                          (last["commit"][:12], 0))
         # later operations keep the self-update line on the tile
-        self.main("status", "104", "cezar.service")
+        self.main("status", "104", "tailscaled.service")
         with open(po.SUMMARY_FILE) as f:
             self.assertEqual(json.load(f)["self_update"]["commit"], last["commit"][:12])
 
@@ -2578,8 +2574,8 @@ class StackDir(DeployBase):
         with mock.patch.object(po, "fetch_main") as fetch:
             for op in ("deploy", "deploy-diff", "deploy-rollback", "app-deploy", "app-diff",
                        "app-rollback"):
-                for name, rc in (("obcy", 3), ("pve-op", 3), ("claude-gate", 3), ("../cezar", 2),
-                                 ("cezar/kod", 2), (".ai", 2), ("cezar..", 2), ("Cezar", 2)):
+                for name, rc in (("obcy", 3), ("pve-op", 3), ("claude-gate", 3), ("../orca", 2),
+                                 ("orca/kod", 2), (".ai", 2), ("orca..", 2), ("Orca", 2)):
                     with self.subTest(op=op, name=name):
                         got, out = self.main(op, name)
                         self.assertIn(got, (2, 3), out)
