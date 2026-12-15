@@ -540,7 +540,7 @@ class PrReviewTest(unittest.TestCase):
         # HOM-611: kryteria-dowody findings are E lines of the trusted header, after V lines.
         self.env["PR_REVIEW_DOWODY"] = str(PR_REVIEW.with_name("kryteria-dowody"))
         pr = json.loads((self.tmp / "pr.json").read_text())
-        pr["files"].append({"path": ".ai/okf/cezar.md"})
+        pr["files"].append({"path": ".ai/okf/orca.md"})
         (self.tmp / "pr.json").write_text(json.dumps(pr))
         self.start()
         header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
@@ -563,13 +563,13 @@ class PrReviewTest(unittest.TestCase):
         self.env["PR_REVIEW_DOWODY"] = str(PR_REVIEW.with_name("kryteria-dowody"))
         pr = json.loads((self.tmp / "pr.json").read_text())
         pr["body"] += ("\n\n## Weryfikacja\n\n* A1: `python3 t.py` OK\n\n## Delta karty\n"
-                       "- `.ai/okf/cezar.md`: Zmienione: opis\n")
-        pr["files"] += [{"path": "deploy/homepage/compose.yaml"}, {"path": ".ai/okf/cezar.md"}]
+                       "- `.ai/okf/orca.md`: Zmienione: opis\n")
+        pr["files"] += [{"path": "deploy/homepage/compose.yaml"}, {"path": ".ai/okf/orca.md"}]
         (self.tmp / "pr.json").write_text(json.dumps(pr))
-        card = (PR_REVIEW.parents[2] / ".ai/okf/cezar.md").read_text().split("\n")
+        card = (PR_REVIEW.parents[2] / ".ai/okf/orca.md").read_text().split("\n")
         at = next(n for n, line in enumerate(card, 1) if line.startswith("domain:"))
         (self.tmp / "pr.diff").write_text(
-            "diff --git a/.ai/okf/cezar.md b/.ai/okf/cezar.md\n--- a/.ai/okf/cezar.md\n+++ b/.ai/okf/cezar.md\n"
+            "diff --git a/.ai/okf/orca.md b/.ai/okf/orca.md\n--- a/.ai/okf/orca.md\n+++ b/.ai/okf/orca.md\n"
             "@@ -%d,1 +%d,1 @@\n-%s\n+domain: b\n" % (at, at, card[at - 1]) +
             "diff --git a/scripts/agent/kryteria-dowody b/scripts/agent/kryteria-dowody\n"
             "--- a/scripts/agent/kryteria-dowody\n+++ b/scripts/agent/kryteria-dowody\n"
@@ -577,7 +577,7 @@ class PrReviewTest(unittest.TestCase):
         r = self.start()
         header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
         self.assertEqual([l[:60] for l in header.splitlines()[3:]], [
-            "E: card delta for .ai/okf/cezar.md does not name the changed",
+            "E: card delta for .ai/okf/orca.md does not name the changed ",
             "E: deploy command missing: PR changes stack homepage but the",
             "E: warning (not FAIL): flag --zzz-nowa of scripts/agent/kryt"], r.stderr)
         # Review B round 5 B3: the diff is of the reviewed head, not of the PR number.
@@ -597,9 +597,9 @@ class PrReviewTest(unittest.TestCase):
         # compare diff is unavailable; the source comes from the PR files API (previous_filename).
         self.env["PR_REVIEW_DOWODY"] = str(PR_REVIEW.with_name("kryteria-dowody"))
         pr = json.loads((self.tmp / "pr.json").read_text())
-        pr["files"].append({"path": "docs/moved-cezar.md"})
+        pr["files"].append({"path": "docs/moved-orca.md"})
         (self.tmp / "pr.json").write_text(json.dumps(pr))
-        (self.tmp / "renames").write_text(json.dumps(".ai/okf/cezar.md") + "\n")
+        (self.tmp / "renames").write_text(json.dumps(".ai/okf/orca.md") + "\n")
         r = self.start()  # no pr.diff: the compare call exits 9
         self.assertIn("no PR diff for E rows", r.stderr)
         header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
@@ -609,9 +609,9 @@ class PrReviewTest(unittest.TestCase):
         # Review B (#1020, round 9): sources of another revision must not reach the rows of this head.
         self.env["PR_REVIEW_DOWODY"] = str(PR_REVIEW.with_name("kryteria-dowody"))
         pr = json.loads((self.tmp / "pr.json").read_text())
-        pr["files"].append({"path": "docs/moved-cezar.md"})
+        pr["files"].append({"path": "docs/moved-orca.md"})
         (self.tmp / "pr.json").write_text(json.dumps(pr))
-        (self.tmp / "renames").write_text(json.dumps(".ai/okf/cezar.md") + "\n")
+        (self.tmp / "renames").write_text(json.dumps(".ai/okf/orca.md") + "\n")
         (self.tmp / "headsha").write_text("c" * 40)
         r = self.start()
         self.assertIn("no rename sources for E rows", r.stderr)

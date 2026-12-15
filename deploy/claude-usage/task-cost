@@ -2,7 +2,7 @@
 """Cost per HOM issue from every machine (HOM-175, HOM-1538). Runs in CT 103, daily.
 
 Cost and tokens come from Langfuse (CT 110): every GENERATION since SINCE_ALL, from CT 103,
-the laptop, WSL, CT 104 (transcripts and Orca runs), CT 101 and the old Cezar runs.
+the laptop, WSL, CT 104 (transcripts and Orca runs) and CT 101.
   - One run is counted once: a `ct104` transcript line in the worktree of an Orca run that has
     priced `orca` observations is dropped (`dedupe`).
   - One observation belongs to one issue: that of its Orca run, else the `hom-NNN` of its git
@@ -16,8 +16,9 @@ posts). Its cost covers all its work, not only the window. From the Orca run reg
 and not stopped by the usage limit) and retries (runs that failed or were cancelled, plus
 repeated agent steps). `window` adds up the whole window: tasks, other issues, unattributed.
 tasks-all.json (beside it): every HOM issue with its total since SINCE_ALL.
-A registry or Langfuse that does not answer is an error: the previous files stay. The `*cezar*`
-field names mean „CT 104” (Orca runs, CT 104 transcripts, Cezar) until HOM-661 renames them.
+A registry or Langfuse that does not answer is an error: the previous files stay. The `*ct104*`
+fields cover CT 104 (Orca runs, CT 104 transcripts and older runs of the previous engine); the
+same values also go out under their old names until HOM-1620 (old_names).
 
 Every USD figure is an estimate at API list prices, not money charged: the subscription
 covers it. Real money is only the extra usage credits (tile line `kredyty`).
@@ -60,7 +61,7 @@ USAGE_JSON = os.environ.get("CU_USAGE_JSON", "/var/lib/claude-usage/usage.json")
 CI_TYPES = ("CI_FAILED", "verification.ci.failed")  # old and new ledger name (HOM-379)
 
 # USD per million tokens: input, output, cache write 5 min, cache write 1 h, cache read.
-# Opus, Fable and Sonnet fit Cezar's costUsd per turn exactly (2026-11-13, HOM-175); the
+# Opus, Fable and Sonnet fit the recorded costUsd per turn exactly (2026-11-13, HOM-175); the
 # 5-minute write is the usual 1.25 x input. All rows checked against the price list on 2026-11-30
 # (https://platform.claude.com/docs/en/about-claude/pricing, HOM-751). Copies in
 # scripts/tokeny/baseline.py and session-cost; test_price_tables_agree compares them.
@@ -427,7 +428,8 @@ def trace_id(run_id):
 
 def source_of(o):
     """Machine or runner of an observation: its environment; `default` (before HOM-1007) from
-    the tags, where `orca` and `cezar` come before the `ct104` their runs also carry."""
+    the tags, where `orca` and the old engine's tag come before the `ct104` their runs also
+    carry (old traces keep that tag: read until HOM-1620)."""
     if o.get("environment") != "default":
         return o.get("environment")
     tags = o.get("tags") or []
@@ -500,7 +502,7 @@ def build(now, days, ledger=None, usage_json=None):
             "retries": r["retries"],
             "ci_reruns": ci.get(issue, 0),
             "usd_ct103": round(u["by_source"]["ct103"], 4),
-            "usd_cezar": round(sum(u["by_source"][s] for s in MACHINES_104), 4),
+            "usd_ct104": round(sum(u["by_source"][s] for s in MACHINES_104), 4),
             "usd_window": round(sum(u["window"].values()), 4),
             "unpriced_lines": sum(m["unpriced"] for m in u["models"].values()),
         }))
@@ -540,12 +542,22 @@ def build(now, days, ledger=None, usage_json=None):
         "unattributed": {
             "ct103_tokens": free["window_tokens"]["ct103"],
             "ct103_usd": round(free["window"]["ct103"], 2),
-            "cezar_runs": free_runs,
-            "cezar_usd": round(sum(free["window"][s] for s in MACHINES_104), 2),
+            "ct104_runs": free_runs,
+            "ct104_usd": round(sum(free["window"][s] for s in MACHINES_104), 2),
             "by_source": rounded(free["window"]),
         },
     }
+    old_names(data)
     return data, history(per, data["generated"], note)
+
+
+def old_names(data):
+    """HOM-1618: the old CT 104 field names beside the new ones for one stage. Nothing in the
+    repo reads them; readers outside it get a transition. HOM-1620 drops this."""
+    for t in data["tasks"]:
+        t["usd_cezar"] = t["usd_ct104"]
+    u = data["unattributed"]
+    u.update(cezar_runs=u["ct104_runs"], cezar_usd=u["ct104_usd"])
 
 
 def summarize(tasks):

@@ -1,6 +1,6 @@
 version: 2
 name: proba
-description: Dry probe of the Orca engine (HOM-656, successor of Cezar's graf-proba) → the agent echoes a canned verdict from the task, an `if` node branches on it, a `loop` allows one repeat. No review, no repo changes, no PR.
+description: Dry probe of the Orca engine (HOM-656) → the agent echoes a canned verdict from the task, an `if` node branches on it, a `loop` allows one repeat. No review, no repo changes, no PR.
 # Start with task text `Dry-Verdict: pass` (run ends done, path start→review→verdict.true→ok) or
 # `Dry-Verdict: fail` (verdict.false→retry repeats review once, then retry.exhausted→failed).
 # The path is in the run's `graphState.taken` (`scripts/orca/przebiegi show <id>`). Cheap

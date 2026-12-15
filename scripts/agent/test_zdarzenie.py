@@ -549,7 +549,7 @@ class TestMetrics(Base):
         self.assertEqual(r("MERGE_REFUSED", reasons=["not class A or B"]), "merge klasy C")
         self.assertEqual(r("MERGE_REFUSED", reasons=["compose, Dockerfile, .env.example"]),
                          "merge plików runtime")
-        self.assertIsNone(r("MERGE_REFUSED", reasons=["no Cezar pr-review run"]))
+        self.assertIsNone(r("MERGE_REFUSED", reasons=["no pr-review run"]))
         self.assertEqual(r("MERGE_REFUSED", reasons=["YAML/JSON that could be a compose file"]),
                          "merge plików runtime")
         self.assertEqual(r("MERGE_REFUSED", reasons=["removal outside docs/: x"]), "merge klasy C")

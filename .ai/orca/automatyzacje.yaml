@@ -24,7 +24,7 @@ wyzwalacze:
   linear-agent:
     zespol: HOM
     etykieta: agent
-    # Issues created earlier belong to Cezar's tracker automation (HOM-71); move this to the
+    # Issues created earlier belong to the previous tracker automation (HOM-71); move this to the
     # cutover time when HOM-662 enables the automation.
     od: "2026-11-27T00:00:00Z"
     # Linear state types that still wait for work (a started or reviewed issue is skipped).

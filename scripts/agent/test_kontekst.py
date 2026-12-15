@@ -128,12 +128,6 @@ class KontekstTest(unittest.TestCase):
             self.assertIn(name, K.agent_names())
             self.assertEqual(K.agent_dir(name), f".ai/platform/services/{name}/agent", name)
 
-    def test_platform_context_moved(self):  # HOM-1137 A4: context off the old folder (removed in HOM-1457)
-        old_root = ".ai/" + "cezar/services"
-        for p in sorted((K.REPO / ".ai/platform/services").glob("*/agent/agent.yaml")):
-            name, ctx = p.parents[1].name, K.agent(p.parents[1].name).get("context") or []
-            self.assertFalse([c for c in ctx if c.startswith(old_root)], name)
-
     def test_module_wins_over_old_folder(self):  # HOM-928 A2: one source, the module file
         for m in ("firefly", "paperless"):
             self.assertEqual(K.agent_file(m), f".ai/modules/{m}/agent/agent.yaml")
@@ -297,19 +291,6 @@ class KontekstTest(unittest.TestCase):
         self.assertNotIn("mcp__paperless", r.stdout)
         r = subprocess.run([str(PATH), "--labels", "nic"], capture_output=True, text=True)
         self.assertEqual(r.returncode, 3)
-
-
-
-
-class NoOldServiceRoot(unittest.TestCase):  # HOM-1137 A3
-    def test_hooks_and_scripts_do_not_name_old_root(self):
-        # tests build trees of their own; the folder itself is gone since HOM-1457
-        old_root, repo = ".ai/" + "cezar/services", K.REPO
-        self.assertFalse((repo / old_root).exists())
-        files = [p for d in (".claude/hooks", "scripts/agent") for p in (repo / d).rglob("*")
-                 if p.is_file() and not p.name.startswith("test_") and p.suffix not in (".pyc", ".json")]
-        bad = [p.relative_to(repo).as_posix() for p in files if old_root in p.read_text(encoding="utf-8", errors="replace")]
-        self.assertEqual(bad, [])
 
 
 if __name__ == "__main__":

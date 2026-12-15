@@ -397,7 +397,7 @@ class TestSource(unittest.TestCase):
         self.assertEqual(li.source_of({}), "ct103")
         self.assertEqual(li.source_of({"LANGFUSE_ZRODLO": "wsl"}), "wsl")
         self.assertEqual(li.source_of({"LANGFUSE_ZRODLO": "laptop"}), "laptop")
-        for bad in ("../x", "ct104", "cezar"):        # only the listed machines lift the guard
+        for bad in ("../x", "ct104", "orca"):        # only the listed machines lift the guard
             with self.assertRaises(SystemExit):
                 li.source_of({"LANGFUSE_ZRODLO": bad})
         self.assertEqual(li.keys_path("wsl", {}).name, "langfuse-wsl")

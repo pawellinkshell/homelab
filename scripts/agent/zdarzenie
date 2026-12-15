@@ -115,17 +115,18 @@ TYPES = {
     # HOM-396: a session reached a stage of its unit (limit-guard progress); a replay point.
     "execution.stage.reached": (None, "a session recorded a stage (data: stage, sha, branch); "
                                 "written by .claude/hooks/limit-guard.py progress"),
-    # HOM-389, context execution: Cezar runs in CT 104, imported by zdarzenia-hostow from
-    # `cezar-api GET /runs` (polling, webhooks stay off). issue = HOM-xx from the run
+    # HOM-389, context execution: runs of the previous engine in CT 104 (imported from `cezar-api GET /runs`
+    # until HOM-1276; zdalne.json keys on that name, HOM-1619). Kept so old ledger lines still
+    # validate; HOM-1620 decides. issue = HOM-xx from the run
     # title or null; data: id, run, workflow, model, pr, koszt_usd, min, powod.
-    "execution.cezar_run.started": (None, "a Cezar run started (data: run, workflow, model)"),
-    "execution.cezar_run.finished": (None, "a Cezar run ended done (data: run, workflow, koszt_usd, min)"),
-    "execution.cezar_run.failed": (None, "a Cezar run ended failed (data: run, workflow, krok, koszt_usd)"),
-    "execution.cezar_run.cancelled": (None, "a Cezar run was cancelled (data: run, workflow)"),
-    "execution.cezar_pr.linked": (None, "a Cezar run is tied to a PR (data: run, workflow, pr, skad)"),
-    # HOM-809: Orca runs (successor of Cezar), imported by zdarzenia-hostow from the run registry
+    "execution.cezar_run.started": (None, "an old-engine run started (data: run, workflow, model)"),
+    "execution.cezar_run.finished": (None, "an old-engine run ended done (data: run, workflow, koszt_usd, min)"),
+    "execution.cezar_run.failed": (None, "an old-engine run ended failed (data: run, workflow, krok, koszt_usd)"),
+    "execution.cezar_run.cancelled": (None, "an old-engine run was cancelled (data: run, workflow)"),
+    "execution.cezar_pr.linked": (None, "an old-engine run is tied to a PR (data: run, workflow, pr, skad)"),
+    # HOM-809: Orca runs, imported by zdarzenia-hostow from the run registry
     # (scripts/orca/rejestr.py). issue = the run's `issue`, else HOM-xx from its title; data as
-    # the Cezar events plus silnik=orca; powod = the run's `error`.
+    # the old-engine events above plus silnik=orca; powod = the run's `error`.
     "execution.orca_run.started": (None, "an Orca run started (data: run, workflow, model)"),
     "execution.orca_run.finished": (None, "an Orca run ended done (data: run, workflow, koszt_usd, min)"),
     "execution.orca_run.failed": (None, "an Orca run ended failed (data: run, workflow, krok, koszt_usd, powod)"),
@@ -987,7 +988,7 @@ def ct103_load(path, start=None, end=None):
 # CODEOWNERS syntax of automerge `matches`; the factory = class C of klasy.json plus this list.
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FACTORY_PATHS = ["/scripts/agent/", "/scripts/orca/", "/scripts/higiena/", "/scripts/jev/",
-                 "/scripts/okf/", "/scripts/cezar/", "/.ai/", "/.agents/", "/.codex/",
+                 "/scripts/okf/", "/.ai/", "/.agents/", "/.codex/",
                  "/AGENTS.md", "/deploy/claude-usage/", "/deploy/gh-runner/", "/deploy/langfuse/",
                  "/scripts/audyt/", "/.ai/modules/homepage/kod/audyt/"]  # audit pages built from OKF cards
 DOC_PATHS = ["/docs/", "/.ai/okf/*.md", "/.ai/platform/services/*/agent/card.md", "README.md", "/mkdocs.yml"]

@@ -228,7 +228,7 @@ class Import(unittest.TestCase):
 
 
 class RunIdentity(unittest.TestCase):
-    """HOM-595: account and profile of a run (Cezar's reader went with HOM-1276)."""
+    """HOM-595: account and profile of a run."""
     RUN = {"id": "99b89ac2-2696-4588-86d3-fecf5f436d13", "title": "HOM-389: webhooki",
            "task": "Fix HOM-180 rules", "workflow": "homelab-pr", "model": "opus",
            "status": "failed", "createdAt": "2026-11-23T01:06:32.241Z",
@@ -256,7 +256,7 @@ class RunIdentity(unittest.TestCase):
         self.assertEqual(qt[0]["data"]["profil"], "zmiana", "only homelab-pr resolves a domain agent")
 
     def test_profiles_consistent(self):
-        """Every profile token and add-on is a known name (the Cezar workflow files are gone, HOM-1571)."""
+        """Every profile token and add-on is a known name."""
         cfg = zh.tozsamosci()
         prof = cfg["profile"]
         names = set(cfg["tokeny_ct104"]) | {"gh-odczyt-ct104"}

@@ -135,7 +135,7 @@ MATRIX_FILE = ".ai/verifiability-matrix.json"
 DOWODY_FILE = "scripts/agent/kryteria-dowody"
 DECISIONS_DIR = ".ai/platform/decisions"
 SECOND = False
-# HOM-659: the comment marker; merge-guard and the label script also read the old `cezar-pr-review`.
+# HOM-659: the comment marker; merge-guard and the label script also read the old-name marker until HOM-1620.
 MARKERS = {False: "<!-- orca-pr-review run={run} sha={sha} verdict={verdict} -->",
            True: "<!-- orca-pr-review-b run={run} sha={sha} verdict={verdict} -->"}
 ACTIVE = {"queued", "pending", "running", "waiting", "starting"}

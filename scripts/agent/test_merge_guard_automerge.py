@@ -887,6 +887,21 @@ class SameTick(K5Harness):
         self.tick(src)
         self.assertEqual(len(self.calls.merges), 1)
 
+    def test_hom1618_a2_new_review_names_are_read_before_the_automerge(self):
+        """HOM-1618 A2: the re-read takes „Orca review B” as review B: a newer failure under the
+        new name holds the merge, a newer success under it releases it."""
+        pr = self.ready(69, "B")
+        src = base.FakeSource([pr])
+        self.github.files[69] = ["deploy/homepage/config/services.yaml"]
+        self.github.statuses[HEAD] = [review_status("Orca review", "success", 1),
+                                      review_status("Cezar review B", "success", 1),
+                                      review_status("Orca review B", "failure", 2)]
+        self.tick(src)
+        self.assertEqual(self.calls.merges, [])
+        self.github.statuses[HEAD][-1] = review_status("Orca review B", "success", 2)
+        self.tick(src)
+        self.assertEqual(len(self.calls.merges), 1)
+
     def test_hom1251_a1_dismissed_b_failure_status_does_not_hold_the_merge(self):
         """HOM-1251 A1/A3: the owner dismissed the review B FAIL of the head, so its failed
         `Cezar review B` status no longer holds automerge; a failed `Cezar review` still does
@@ -906,7 +921,7 @@ class SameTick(K5Harness):
         self.assertEqual(len(self.calls.merges), 1)
 
     def test_hom1185_renovate_b_merges_after_ci_without_review_statuses(self):
-        """HOM-1185: a Renovate class B head has no Cezar reviews; the HOM-1078 re-read does not
+        """HOM-1185: a Renovate class B head has no reviews; the HOM-1078 re-read does not
         apply, CI alone (with its statuses, read by sources) leads to the merge."""
         pr = RenovatePR(65, "B")
         pr.add(Stage.CI, State.PASS, base.T0)

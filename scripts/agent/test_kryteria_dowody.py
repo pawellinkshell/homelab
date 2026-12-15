@@ -237,7 +237,7 @@ class OtherIssueNumber(unittest.TestCase):
 
 
 class Delta(unittest.TestCase):
-    FILES = [".ai/okf/cezar.md", "scripts/agent/x", ".ai/okf/index.md", ".ai/platform/services/orca/agent/generated.md"]
+    FILES = [".ai/okf/orca.md", "scripts/agent/x", ".ai/okf/index.md", ".ai/platform/services/orca/agent/generated.md"]
 
     def test_no_card_no_delta_needed(self):
         self.assertEqual(kd.findings(ISSUE, [BODY_OK], ["scripts/agent/x", ".ai/okf/index.md"]), [])
@@ -246,19 +246,19 @@ class Delta(unittest.TestCase):
         out = kd.findings(ISSUE, [BODY_OK], self.FILES)
         self.assertEqual(len(out), 1)
         self.assertIn("card delta missing", out[0])
-        self.assertIn(".ai/okf/cezar.md", out[0])
+        self.assertIn(".ai/okf/orca.md", out[0])
 
     def test_delta_ok(self):
-        body = BODY_OK + "\n## Delta karty\n\n`cezar`: Dodane: reguła kontrakt najpierw. Zmienione: brak.\n" \
+        body = BODY_OK + "\n## Delta karty\n\n`orca`: Dodane: reguła kontrakt najpierw. Zmienione: brak.\n" \
             "`platform/services/orca/agent`: Dodane: fakt.\n"
         self.assertEqual(kd.findings(ISSUE, [body], self.FILES + [".ai/platform/services/orca/agent/card.md"]), [])
 
     def test_delta_without_words_or_card(self):
         body = BODY_OK + "\n## Delta karty\n\nkarta agent-workflow: nowe zdanie\n"
-        out = kd.findings(ISSUE, [body], [".ai/okf/cezar.md", ".ai/okf/agent-workflow.md"])
+        out = kd.findings(ISSUE, [body], [".ai/okf/orca.md", ".ai/okf/agent-workflow.md"])
         self.assertEqual(len(out), 2)
         self.assertIn("none of", out[0])
-        self.assertIn(".ai/okf/cezar.md", out[1])
+        self.assertIn(".ai/okf/orca.md", out[1])
 
     def test_card_id_not_prefix_match(self):
         body = BODY_OK + "\n## Delta karty\nZmienione: homepage-hoststats\n"
@@ -442,11 +442,11 @@ class Cli(unittest.TestCase):
             i, b, f = Path(d, "i"), Path(d, "b"), Path(d, "f")
             i.write_text(ISSUE)
             b.write_text(BODY_OK)
-            f.write_text(".ai/okf/cezar.md\n")
+            f.write_text(".ai/okf/orca.md\n")
             r = self.run_cli("--issue-file", str(i), "--body-file", str(b))
             self.assertEqual((r.returncode, r.stdout), (0, ""))
             r = self.run_cli("--issue-file", str(i), "--body-file", str(b), "--changed-files", "-",
-                             stdin=".ai/okf/cezar.md\n")
+                             stdin=".ai/okf/orca.md\n")
             self.assertEqual(r.returncode, 1)
             self.assertTrue(r.stdout.startswith("E: card delta missing"))
             r = self.run_cli("--issue-file", str(Path(d, "nope")))
@@ -586,9 +586,9 @@ class DeltaMatchesDiff(unittest.TestCase):
         self.assertEqual(self.run_delta("- `.ai/okf/pr-review.md`: Zmienione: fakt\n", diff), [])
 
     def test_entry_of_other_card_does_not_count(self):
-        diff = diff_of(self.CARD, [], ["- Nowy fakt."], start=20) + diff_of(".ai/okf/cezar.md", [], ["- x"], start=20)
-        body = BODY_OK + "\n## Delta karty\n- `.ai/okf/pr-review.md`: Zmienione: y\n- `.ai/okf/cezar.md`: Dodane: x\n"
-        out = kd.findings(ISSUE, [body], [self.CARD, ".ai/okf/cezar.md"], diff=diff)
+        diff = diff_of(self.CARD, [], ["- Nowy fakt."], start=20) + diff_of(".ai/okf/orca.md", [], ["- x"], start=20)
+        body = BODY_OK + "\n## Delta karty\n- `.ai/okf/pr-review.md`: Zmienione: y\n- `.ai/okf/orca.md`: Dodane: x\n"
+        out = kd.findings(ISSUE, [body], [self.CARD, ".ai/okf/orca.md"], diff=diff)
         self.assertEqual([o for o in out if "„Dodane”" in o and "pr-review" in o], out)
         self.assertEqual(len(out), 1)
 
@@ -670,7 +670,7 @@ class FrontMatterNotation(unittest.TestCase):
 
 class EmptyEntry(unittest.TestCase):
     """HOM-1105 B5: an empty entry needs no diff to be seen."""
-    A, B = ".ai/okf/pr-review.md", ".ai/okf/cezar.md"
+    A, B = ".ai/okf/pr-review.md", ".ai/okf/orca.md"
     EMPTY = "E: card delta entry for %s is empty (Dodane / Zmienione / Usunięte with text)"
 
     def out(self, delta, diff=None):
@@ -684,11 +684,11 @@ class EmptyEntry(unittest.TestCase):
 
     def test_grouped_and_nested_entries_pass_with_and_without_a_diff(self):
         diff = diff_of(self.A, ["a"], ["b"], start=20) + diff_of(self.B, ["a"], ["b"], start=20)
-        for delta in ("- Dodane:\n  - `pr-review`: fakt\n  - `cezar`: inny\n",
-                      "Dodane:\n- `pr-review`: fakt\n- `cezar`: inny\n",
-                      "- `pr-review`, `cezar`: Zmienione: opis\n",
-                      "- `pr-review`:\n  - Dodane: fakt\n- `cezar`:\n  - Zmienione: opis\n",
-                      "- `pr-review`: Dodane: a; `cezar`: Zmienione: b\n"):
+        for delta in ("- Dodane:\n  - `pr-review`: fakt\n  - `orca`: inny\n",
+                      "Dodane:\n- `pr-review`: fakt\n- `orca`: inny\n",
+                      "- `pr-review`, `orca`: Zmienione: opis\n",
+                      "- `pr-review`:\n  - Dodane: fakt\n- `orca`:\n  - Zmienione: opis\n",
+                      "- `pr-review`: Dodane: a; `orca`: Zmienione: b\n"):
             self.assertEqual(self.out(delta, diff), [], delta)
             self.assertEqual(self.out(delta), [], delta)
 

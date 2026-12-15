@@ -1,11 +1,11 @@
 version: 2
 name: pr-review
-description: Review of an open GitHub PR at one head commit (port of Cezar pr-review, HOM-657) → deterministic checkout of the pinned head → docs-only PR to Sonnet, anything else to Opus → PASS/FAIL matrix (acceptance criteria + CLAUDE.md + bugs/security) in orca-review.md → verdict check. No repo changes, no PR.
+description: Review of an open GitHub PR at one head commit (HOM-657) → deterministic checkout of the pinned head → docs-only PR to Sonnet, anything else to Opus → PASS/FAIL matrix (acceptance criteria + CLAUDE.md + bugs/security) in orca-review.md → verdict check. No repo changes, no PR.
 # HOM-86, HOM-190, HOM-657. The task header (`PR:`, `Head:`, `Base:`, optional `Previous-Run:`,
 # `Previous-Head:`, `F:`, `V:`, `K:`, `E:` lines, then one blank line) is written by the review script
 # (scripts/agent/pr-review; moved to Orca in stage 4, HOM-658). `checkout` pins the worktree to
 # the `Head:` SHA before any agent runs, with scripts/orca/glowa-pr from the base branch (never
-# the PR's copy). `scope` replaces the model the Cezar script sent (review_model, HOM-95): only
+# the PR's copy). `scope` picks the model (review_model, HOM-95): only
 # docs/ changed = Sonnet, else Opus; both nodes name their model (skill model-routing).
 # HOM-731: `checks` runs scripts/checks/run_checks.py on the pinned head before any model; red
 # ends the run on `checks.fail` without a model call. scripts/agent/pr-review --result posts the
@@ -110,8 +110,8 @@ nodes:
          With them (incremental review, HOM-190), verify the previous run yourself, P = Previous-Head:
          a. `git fetch -q origin P && git merge-base --is-ancestor P HEAD`.
          b. `gh pr view <n> --json comments --jq '.comments[] | {body, includesCreatedEdit}'` and
-            find the comment with `<!-- cezar-pr-review run=<Previous-Run> sha=<P> verdict=<v> -->`
-            or, for an Orca run, `<!-- orca-pr-review run=<Previous-Run> sha=<P> verdict=<v> -->`.
+            find the comment with `<!-- orca-pr-review run=<Previous-Run> sha=<P> verdict=<v> -->`
+            (an older comment may carry `cezar-pr-review` in place of `orca-pr-review`).
             Exactly one must match, be unedited (`includesCreatedEdit` false) and carry a full
             matrix; that matrix is the previous result (an older comment with a Criterion column
             is still a full matrix; one with only an S1, S2 or S3 row is not). <v> must equal the verdict named in the task

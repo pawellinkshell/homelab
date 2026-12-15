@@ -444,6 +444,16 @@ class Mappings(Sandbox):
         self.assertEqual(self.states(results), [State.FAIL, State.PASS])
         self.assertEqual(running, [Stage.REVIEW_B])
 
+    def test_hom1618_new_review_names_count_with_the_old_ones(self):
+        """HOM-1618 A2: „Orca review”/„Orca review B” are the same stages as the old names; the
+        newest status of a stage wins whatever its name."""
+        results, running = sources.review_facts(HEAD, [
+            status("Orca review B", "success", 300),
+            status("Cezar review B", "failure", 100, "FAIL (przebieg y)"),
+            status("Orca review", "pending", 200, "Recenzja trwa")])
+        self.assertEqual(self.states(results), [State.FAIL, State.PASS])
+        self.assertEqual(running, [Stage.REVIEW_CLAUDE])
+
     def test_two_statuses_of_one_second_keep_githubs_order(self):
         results, running = sources.review_facts(HEAD, [  # newest first, as GitHub lists them
             status("Cezar review", "success", 100),
@@ -454,7 +464,7 @@ class Mappings(Sandbox):
         for state, text, want in (
                 ("failure", "FAIL etap 2: run_checks", []), ("failure", "FAIL S2 (przebieg x)", []),
                 ("error", "", [State.UNKNOWN]),
-                ("pending", "Przerwane limitem; Cezar wznowi przebieg x", [State.LIMIT])):
+                ("pending", "Przerwane limitem; uruchom recenzję ponownie po resecie", [State.LIMIT])):
             results, running = sources.review_facts(HEAD, [status("Cezar review B", state, 1, text)])
             self.assertEqual((self.states(results), running), (want, []), text)
 

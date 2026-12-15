@@ -606,6 +606,11 @@ class CollectStuck(unittest.TestCase):
                                collect=lambda run: calls.append(run) or "pass")
         self.assertEqual((did, calls), ({}, []))                      # verdict already in the ledger
 
+    def test_hom1618_new_review_names_collected(self):
+        """HOM-1618: a stuck status under the new names is collected like the old ones."""
+        for ctx in ("Orca review", "Orca review B"):
+            self.assertEqual(self.stuck([self.status(ctx=ctx)]), [(783, "h" * 40, ctx, self.RUN)])
+
     def test_a2_running_run_untouched_and_retried(self):
         stuck = self.stuck([self.status()])
         calls, state = [], {}
@@ -615,7 +620,7 @@ class CollectStuck(unittest.TestCase):
         self.assertEqual(calls, [self.RUN, self.RUN])                 # not marked: asked again later
 
     def test_a2_limit_stop_and_final_statuses_not_selected(self):
-        for st in (self.status(desc="Przerwane limitem; Cezar wznowi przebieg 0cc84295"),
+        for st in (self.status(desc="Przerwane limitem; uruchom recenzję ponownie po resecie"),
                    self.status(state="success", desc="PASS (przebieg 0cc84295, $0.50)"),
                    self.status(state="failure", desc="FAIL (przebieg 0cc84295, $0.50)")):
             self.assertEqual(self.stuck([st]), [], st)

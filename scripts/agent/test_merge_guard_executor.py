@@ -646,11 +646,11 @@ class ClassC(Sandbox):
         self.assertEqual(rows[42]["action"], "RETRY")
 
     def test_hom846_process_failures_stay_unknown(self):
-        """A3: a closed PR, a permanent gh answer (404), the Cezar API (not GitHub), a timeout:
+        """A3: a closed PR, a permanent gh answer (404), the run registry (not GitHub), a timeout:
         still a stored `nieznane` at once."""
         for n, answer in ((43, (2, "", "pr-review: PR #43 is CLOSED")),
                           (44, (2, "", "pr-review: gh pr view 44: HTTP 404: Not Found")),
-                          (45, (3, "", "pr-review: cezar-api GET /runs: HTTP 502 Bad Gateway")),
+                          (45, (3, "", "pr-review: rejestr runs: HTTP 502 Bad Gateway")),
                           (46, (4, "", "pr-review: run x still running after 600s"))):
             pr, src = self.reviewable(n)
             self.calls.review = answer
@@ -676,7 +676,7 @@ class ClassC(Sandbox):
                           (2, "pr-review: gh pr view 1: HTTP 404: Not Found"),
                           (2, "pr-review: gh api x: HTTP 422: Unprocessable"),
                           (2, "pr-review: gh api x: HTTP 403: Resource not accessible by personal access token"),
-                          (3, "pr-review: cezar-api GET /runs: HTTP 502"),
+                          (3, "pr-review: rejestr runs: HTTP 502"),
                           (5, "automerge: gh pr merge failed: Pull Request is not mergeable"),
                           (4, "automerge: refused PR #1"),
                           (1, "pr-review: gh pr view 1: HTTP 502"),

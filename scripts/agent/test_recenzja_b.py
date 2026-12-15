@@ -246,12 +246,6 @@ class FindingsTest(unittest.TestCase):
                       ".ai/modules/media/agent/agent.yaml": "write_paths: [deploy/spliit/**]\n"})
         self.assertEqual(rb.findings([mod("deploy/spliit/a.yaml")], r, ["homepage"]), [])
 
-    def test_old_only_agent_covers_nothing(self):
-        # HOM-1137 A3: the old service folder is never read, even with no newer file
-        r = reader(**{".ai/" + "cezar/services/firefly/agent.yaml": "write_paths: [deploy/firefly/**]\n"})
-        self.assertEqual(rb.findings([mod("deploy/firefly/a.yaml")], r, ["firefly"]),
-                         ["K3 no Cezar agent has deploy/firefly/a.yaml in write_paths"])
-
     def test_module_file_beside_platform_only_agent_has_no_old_folder_finding(self):
         # HOM-1110 B5: after T7 a platform-only component has no old folder, so its module file is fine
         base = {".github/CODEOWNERS": CODEOWNERS, "scripts/checks/check_secrets.py": SECRETS,
@@ -353,19 +347,6 @@ class GitModeTest(unittest.TestCase):
         self.commit()
         r = self.run_cli()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-
-    def test_base_with_only_old_folder_covers_nothing(self):
-        # HOM-1137 A3, git mode: the old service folder is not read
-        shutil.rmtree(self.d / ".ai/platform")
-        self.write(".ai/" + "cezar/services/homepage/agent.yaml", AGENT)  # split: removed in HOM-1457
-        self.git("add", "-A")
-        self.git("commit", "-qm", "old")
-        self.git("branch", "-f", "main")
-        self.write("deploy/homepage/a.yaml", "a: 2\n")
-        self.commit()
-        r = self.run_cli()
-        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-        self.assertIn("K3 no Cezar agent has deploy/homepage/a.yaml in write_paths", r.stdout)
 
     def test_pr_cannot_add_its_own_module_file(self):
         # HOM-991 A5

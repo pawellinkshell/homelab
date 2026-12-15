@@ -18,8 +18,8 @@ tc = importlib.util.module_from_spec(spec)
 loader.exec_module(tc)
 
 NOW = dt.datetime(2026, 11, 13, 12, 0, tzinfo=dt.timezone.utc)
-PASS = "<!-- cezar-pr-review run=r1 sha=abc verdict=pass -->"
-FAIL = "<!-- cezar-pr-review run=r0 sha=abb verdict=fail -->"
+PASS = "<!-- orca-pr-review run=r1 sha=abc verdict=pass -->"
+FAIL = "<!-- orca-pr-review run=r0 sha=abb verdict=fail -->"
 ORCA_PASS = "<!-- orca-pr-review run=o1 sha=abc verdict=pass -->"
 REPO_ROOT = os.path.dirname(os.path.dirname(HERE))
 
@@ -101,8 +101,8 @@ class Pure(unittest.TestCase):
         self.assertAlmostEqual(tc.line_usd("claude-fable-5-2", no_split), 16)
         self.assertIsNone(tc.line_usd("claude-new-9", u))
 
-    def test_prices_match_cezar_turns(self):
-        # Real turns (2026-11-13): Cezar costUsd for the same tokens.
+    def test_prices_match_recorded_turns(self):
+        # Real turns (2026-11-13): the recorded costUsd for the same tokens.
         for model, (inp, out, cr, cw, usd) in {
                 "claude-opus-5-5": (12, 5062, 223561, 37394, 0.4451522),
                 "claude-fable-5-2": (18, 20150, 567154, 84850, 2.2771748),
@@ -290,7 +290,8 @@ class Build(unittest.TestCase):
         self.assertEqual(t["retries"], 4)  # failed, limit stop, cancelled, one repeated step
         # HOM-1538 A1: the laptop counts, and the CT 104 twin of run a2 does not.
         self.assertEqual(t["by_source"], {"ct103": 7.0, "laptop": 16.0, "orca": 2.0})
-        self.assertEqual((t["usd"], t["usd_ct103"], t["usd_cezar"], t["usd_window"]), (25.0, 7.0, 2.0, 24.0))
+        self.assertEqual((t["usd"], t["usd_ct103"], t["usd_ct104"], t["usd_window"]), (25.0, 7.0, 2.0, 24.0))
+        self.assertEqual(t["usd_cezar"], t["usd_ct104"])  # old name until HOM-1620
         self.assertEqual(t["model"], "claude-fable-5-2")
         self.assertEqual(t["tokens"], {"input": 1_000_000 + 100 + 4 * 100, "output": 100_000 + 4 * 100,
                                        "cache_read": 4 * 700, "cache_write": 1_000_000 + 4 * 200})
@@ -364,8 +365,9 @@ class Build(unittest.TestCase):
         self.assertEqual(set(s["by_type"]), {"usługi", "agenci"})
         self.assertIn("claude-opus-5-5", s["by_model"])
         u = d["unattributed"]
-        self.assertEqual(u["cezar_runs"], 1)  # c2 is older than the window
-        self.assertEqual(u["cezar_usd"], 2.0)
+        self.assertEqual(u["ct104_runs"], 1)  # c2 is older than the window
+        self.assertEqual(u["ct104_usd"], 2.0)
+        self.assertEqual((u["cezar_runs"], u["cezar_usd"]), (1, 2.0))  # old names until HOM-1620
         self.assertEqual(u["ct103_tokens"], 1_000_000)  # m3 only; m5 has an issue
         self.assertEqual(u["by_source"], {"ct103": 20.0, "orca": 2.0})
 
