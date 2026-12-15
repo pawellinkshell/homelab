@@ -1,7 +1,7 @@
 ---
 type: Guide
 description: Format of the homelab OKF knowledge cards (OKF v0.3) and the local modular-monolith extensions.
-generated: {by: claude-code/homelab, at: 2026-12-14T20:56:25Z}
+generated: {by: claude-code/homelab, at: 2026-12-15T22:41:00Z}
 ---
 # OKF cards: format (HOM-179, HOM-185, HOM-450, HOM-451, HOM-455)
 
@@ -120,8 +120,11 @@ Module file roles (`.ai/modules/<m>/`):
 | `agent/events.yaml` | hand | events the module emits and consumes: `events.yaml` of Service folders without `consumers`/`producer` (Invariant 1) |
 | `agent/invariants.yaml` | hand | checkable rules, kinds as in Service folders; `service_facts.py` checks them against `deploy/<s>/docker-compose.yml`, `<s>` = the module's `deploy/<s>/**` code ref, else `<m>` (HOM-992) |
 | `skills/<s>/SKILL.md` | hand | a procedure loaded by path; NOT a Claude Code skill (never in `.claude/skills/`) |
-| `deploy/DEPLOY.md` | hand | deploy knowledge; the code stays in `deploy/<x>/` until T8 |
+| `kod/` | hand | the unit's code (moved from `deploy/<x>/` and `scripts/<x>/`) and its one Polish `README.md`; see Code next to the card |
+| `deploy/DEPLOY.md` | hand | deploy knowledge of code not moved yet; merges into `kod/README.md` when the code moves |
 | `module.yaml` | hand, optional | own metadata that `deploy/<x>/manifest.json` does not carry (format: [module.yaml](#moduleyaml-runner-contract-t5)) |
+
+**Code next to the card** ([decision](platform/decisions/code-next-to-card.md), HOM-1657). Every unit keeps its code in `kod/` next to its `card.md`: `.ai/infra/compute/<ct>/kod/`, `.ai/infra/updates/<x>/kod/`, `.ai/platform/services/<x>/kod/`, `.ai/platform/engine/<x>/kod/`, `.ai/modules/<m>/kod/`; one Polish `README.md` per unit absorbs its `docs/*.md`. `scripts/okf/jednostki.json` maps every folder still in `deploy/` or `scripts/` to its unit and stage; `scripts/okf/jednostki.py` (oracle `unit-map`) fails on an unmapped folder or a row whose folder is gone. A move, in one PR: code to `kod/`, `code_refs` and every reader of the old path (KORZENIE in `deploy/pve-op/pve-op` and `scripts/smoke/stosy.py`, `klasy.json`, `renovate.json`, `verifiability-matrix.json`, hooks, managed settings, host files listed in the stage issue), the map row deleted, docs into the README.
 
 No `SOUL.md` (D7: that is the Orca chat bot persona). Never name a file `AGENTS.md` or `CLAUDE.md` inside these roots (class C patterns).
 
