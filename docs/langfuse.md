@@ -12,7 +12,6 @@ Langfuse pokazuje pracę agentów krok po kroku: każda sesja Claude Code z CT 1
 | Wszystko o zadaniu HOM-xx | Tracing → filtr **Tags** = `HOM-xx` |
 | Rodzaj pracy (impl, review, deploy…) | Tags = domena z tytułu sesji `handoff` |
 | Jedną sesję krok po kroku | kliknij ślad: oś czasu odpowiedzi i narzędzi |
-| Przebiegi Cezara | Tags = `cezar` (albo nazwa workflow, np. `pr-review`); wszystkie przeglądy jednego PR to sesja `cezar:pr-<numer>` |
 | Przebiegi Orca | Tags = `orca`; przeglądy jednego PR to sesja `orca:pr-<numer>` |
 | Sesje z laptopa | Tags = `laptop` (Windows) albo `wsl` (WSL Debian) |
 | Koszt wg źródła (maszyny) | zakładka **Users**: użytkownik = źródło (lista źródeł w „Nazwy modeli i źródła”) |
@@ -24,16 +23,16 @@ Langfuse pokazuje pracę agentów krok po kroku: każda sesja Claude Code z CT 1
 
 Z API (klucz CT 103): `GET /api/public/v2/observations?fields=core&filter=` z filtrem `[{"type":"arrayOptions","column":"tags","operator":"any of","value":["HOM-xx"]}]`. Parametr `traceTags` jest w Langfuse 4 pomijany, a `/api/public/traces` i `/api/public/sessions` nie działają w trybie `events_only`.
 
-Nazwa śladu to tytuł sesji `handoff` („HOM-xx · domena · #n”), a bez niego pierwszy wiersz polecenia. Ślad Cezara nazywa się „workflow · tytuł przebiegu”, a ślad usługi nazwą usługi.
+Nazwa śladu to tytuł sesji `handoff` („HOM-xx · domena · #n”), a bez niego pierwszy wiersz polecenia. Ślad przebiegu nazywa się „workflow · tytuł przebiegu”, a ślad usługi nazwą usługi.
 
 ## Co znaczy ERROR, a co ocena werdyktu
 
-Dotyczy przebiegów Cezara i Orca ([HOM-1005](https://linear.app/pawel-linkshell-homelab/issue/HOM-1005)). Oba silniki zapisują jako „failed” zarówno awarię, jak i krok sprawdzający, który odpowiedział „nie”.
+Dotyczy przebiegów Orca ([HOM-1005](https://linear.app/pawel-linkshell-homelab/issue/HOM-1005)). Rejestr zapisuje jako „failed” zarówno awarię, jak i krok sprawdzający, który odpowiedział „nie”.
 
 - **ERROR to awaria:** brak pliku przeglądu, przegląd innego commita, błąd checkoutu, przerwany krok agenta (np. limit), czerwone `run_checks.py`.
 - **Zwykła odpowiedź nie jest błędem:** krok sprawdzający, którego ostatni wiersz wyniku to `VERDICT: fail` albo `docs-only: no (…)`, ma zwykły poziom, a wynik zostaje w kroku. Cały przebieg, który skończył się niepowodzeniem tylko przez takie odpowiedzi, w tym werdykt FAIL, też nie ma ERROR.
 - Nadal jako ERROR widać: znaleziska K1–K3 (`kontrole`), oceny ewaluacji agentów (`grade`) i wyczerpane pętle poprawek.
-- **Werdykt przeglądu** to ocena śladu `verdict` o wartości `PASS` albo `FAIL`, z komentarzem „runda N”. Runda pochodzi z tytułu przebiegu Orca („run N”), a bez niego to kolejne wykonanie kroku w przebiegu. Przebiegi Cezara nie mają rundy.
+- **Werdykt przeglądu** to ocena śladu `verdict` o wartości `PASS` albo `FAIL`, z komentarzem „runda N”. Runda pochodzi z tytułu przebiegu Orca („run N”), a bez niego to kolejne wykonanie kroku w przebiegu.
 - Z API: `GET /api/public/v3/scores?name=verdict` albo metryki z widokiem `scores-categorical`.
 - Ślady wysłane przed wdrożeniem HOM-1005 mają stare poziomy i nie mają ocen.
 
@@ -76,7 +75,7 @@ Dotyczy przebiegów Cezara i Orca ([HOM-1005](https://linear.app/pawel-linkshell
 
 ([HOM-1007](https://linear.app/pawel-linkshell-homelab/issue/HOM-1007))
 
-- **Model ma jedną nazwę:** pełny identyfikator, jak w sesjach Claude Code. Krótkie nazwy z przebiegów Orca, Cezara i usług (`opus`, `sonnet`, `haiku`, `anthropic/…`) są zamieniane przy imporcie, np. `opus` na `claude-opus-5-5`.
+- **Model ma jedną nazwę:** pełny identyfikator, jak w sesjach Claude Code. Krótkie nazwy z przebiegów Orca i usług (`opus`, `sonnet`, `haiku`, `anthropic/…`) są zamieniane przy imporcie, np. `opus` na `claude-opus-5-5`.
 - **Źródło** (`ct103`, `laptop`, `wsl`, `cezar`, `orca`, `ct101`, `ct104`, `lenovo-pve-bramka`, `zadania`, `testy`) jest na każdej obserwacji jako użytkownik (**Users**) i jako środowisko (**Environment**). Oceny `verdict` tych pól nie mają.
 - **Codex ma „koszt: nieznany”:** Codex nie zapisuje kosztu w pieniądzach. Sesje z laptopa mają `koszt: nieznany`, model i tokeny; kwotę przy odpowiedzi dolicza sam Langfuse po cenniku API, jeśli zna model. To szacunek, nie wydatek. Sesje Codex z CT 104 nie mają żadnej kwoty: ich liczniki tokenów mają przedrostek `codex_` (`codex_input`, `codex_output`…), którego cennik Langfuse nie zna. Krok Codexa w przebiegu Orca bez kosztu trafia do Langfuse bez kosztu i tokenów, z metadanymi `koszt: nieznany`. To nie znaczy, że był darmowy.
 - **Dawne środowisko `default`:** importery przed HOM-1007 nie ustawiały środowiska, więc ślady z 8.11–5.12.2026 trafiały do `default`, z pustym użytkownikiem (na wykresach „Unknown”) i krótkimi nazwami modeli. To 104 860 obserwacji w 2109 śladach, 2630,98 USD. HOM-1535 wysłał je ponownie z tymi samymi id do prawdziwych źródeł (`ct103`, `laptop`, `wsl`, `orca`, `cezar`, `ct101`, `testy`), z pełnymi nazwami modeli i kosztem wg typu. 67 obserwacji bramki z `pve` przeszło do `lenovo-pve-bramka`. Stare kopie w `default` i `pve` usuwa właściciel w ClickHouse, bo środowisko jest częścią klucza i klucze API nie mogą usuwać (HOM-1550). Do tego czasu sumy kosztu w całym projekcie liczą te obserwacje dwa razy; filtr Environment bez `default` i `pve` daje poprawną sumę.
@@ -91,7 +90,7 @@ Dotyczy przebiegów Cezara i Orca ([HOM-1005](https://linear.app/pawel-linkshell
 | `ct103` | CT 103 (Lenovo) | sesje Claude Code agentów CT 103 |
 | `ct104` | CT 104 (Lenovo) | sesje Claude Code w CT 104, w tym kroki agentów Orca, sesje Codex (z katalogu Codex tylko pliki sesji) i decyzje bramki Jev |
 | `orca` | CT 104 (Lenovo) | przebiegi Orca: kroki, model, tokeny, koszt kroku |
-| `cezar` | CT 104 (Lenovo) | dawne przebiegi Cezara (do HOM-1325) |
+| `cezar` | CT 104 (Lenovo) | dawne przebiegi sprzed Orca (do HOM-1325) |
 | `ct101` | CT 101 (Lenovo) | wywołania `claude -p` w usługach (Paperless, poczta, pytania) |
 | `laptop` | laptop Windows | sesje Claude Code i Codex z laptopa |
 | `wsl` | laptop, WSL Debian | sesje Claude Code z WSL |
@@ -151,8 +150,7 @@ Ograniczenia:
 - Przy pierwszym uruchomieniu importowane są pliki zmienione w ostatnich 7 dniach (`--dni`).
 - Wysyłka idzie przez OTLP (`/api/public/otel/v1/traces`, JSON). Langfuse 4 działa w trybie `events_only`, w którym stare API `/api/public/ingestion` przyjmuje już tylko oceny. Wywołanie narzędzia trafia do Langfuse dopiero razem z wynikiem. Wywołania bez wyniku czekają w pliku stanu, a po 2 dniach idą bez wyniku z poziomem **WARNING**.
 - Dlaczego import, a nie OpenTelemetry: Claude Code eksportuje przez OpenTelemetry metryki i zdarzenia (logi), ale nie ślady. Langfuse przyjmuje przez OTLP tylko ślady. Import transkrypcji sam buduje ślady i wysyła je przez OTLP. Transkrypcje mają wszystko (treść, narzędzia, wyniki, tokeny) i nie wymagają zmian w ustawieniach sesji.
-- **Przebiegi Cezara:** od [HOM-1325](https://linear.app/pawel-linkshell-homelab/issue/HOM-1325) nie są wysyłane; ślady wysłane wcześniej zostają.
-- **Przebiegi Orca (CT 104)** ([HOM-976](https://linear.app/pawel-linkshell-homelab/issue/HOM-976)): `scripts/agent/langfuse-zrodla` w tym samym zadaniu co 10 min czyta rejestr przebiegów Orca (`scripts/orca/rejestr.py`) i wysyła zakończone przebiegi (zrobione, nieudane, anulowane). Ślad ma zadanie jako wejście, a w środku kroki: krok agenta z modelem, tokenami (także cache) i kosztem, krok sprawdzający z wynikiem. Tagi `orca`, `ct104`, nazwa workflow i `HOM-xx`; wszystkie przeglądy jednego PR to sesja `orca:pr-<numer>`. Od przejścia z Cezara na Orca tu jest większość pracy CT 104.
+- **Przebiegi Orca (CT 104)** ([HOM-976](https://linear.app/pawel-linkshell-homelab/issue/HOM-976)): `scripts/agent/langfuse-zrodla` w tym samym zadaniu co 10 min czyta rejestr przebiegów Orca (`scripts/orca/rejestr.py`) i wysyła zakończone przebiegi (zrobione, nieudane, anulowane). Ślad ma zadanie jako wejście, a w środku kroki: krok agenta z modelem, tokenami (także cache) i kosztem, krok sprawdzający z wynikiem. Tagi `orca`, `ct104`, nazwa workflow i `HOM-xx`; wszystkie przeglądy jednego PR to sesja `orca:pr-<numer>`.
 - **Sesje Claude Code na laptopie i w WSL** (HOM-976): ten sam `langfuse-import` działa na laptopie ze zmienną `LANGFUSE_ZRODLO=laptop` (Windows) albo `LANGFUSE_ZRODLO=wsl` (WSL Debian). Ślady mają wtedy tag `laptop` albo `wsl` zamiast `ct103`. Harmonogram co 10 min zakłada `scripts/agent/langfuse-laptop instaluj laptop|wsl`: w Windows zadanie Harmonogramu `homelab-langfuse` (bez okna), w WSL timer użytkownika `homelab-langfuse.timer`. Każde uruchomienie najpierw aktualizuje kopię repo w `~/.local/share/homelab/langfuse-ro` (`git pull`), a log zapisuje w `~/.local/state/homelab/langfuse-laptop.log`. Laptop wysyła wprost do Langfuse w LAN. Wycofanie: wystarczy cofnąć zmianę w repo. Pierwsze uruchomienie, po którego `git pull` nie ma już `langfuse-laptop`, samo usuwa swoje zadanie albo timer. Ręcznie: `scripts/agent/langfuse-laptop usun laptop|wsl`.
 - **Usługi `claude -p` w CT 101** (Paperless, poczta, pytania): ten sam skrypt czyta przez `ssh docker` dzienniki kosztów `claude-koszty.jsonl` usług. Każde wywołanie to jeden ślad z modelem, liczbą tokenów i kosztem. Dziennik nie zapisuje pytania ani odpowiedzi, więc ślad ich nie ma; dodanie treści wymagałoby zmiany trzech usług.
 - **Sesje Claude Code z CT 104** ([HOM-1433](https://linear.app/pawel-linkshell-homelab/issue/HOM-1433)): `langfuse-zrodla ct104` co 10 min łączy się z CT 103 przez ssh do CT 104 osobnym kluczem tylko do odczytu. W CT 104 ten klucz może uruchomić wyłącznie kopię czytnika `/usr/local/lib/langfuse-czytnik/langfuse-czytnik` (właściciel root, agenci nie mogą jej zmienić), która oddaje nowe pełne linie transkrypcji `~/.claude/projects/**/*.jsonl`, dziennik decyzji bramki Jev i pliki sesji Codex `~/.codex/sessions/**/*.jsonl`, i nic więcej. Z katalogu Codex czytane są tylko pliki sesji: `auth.json` i reszta katalogu, dowiązania prowadzące poza `sessions/` oraz `sessions/` będące dowiązaniem dostają odmowę. Na raz najwyżej 32 MiB, więc import starszej historii rozkłada się na kolejne uruchomienia. Ślady wyglądają jak sesje CT 103, ze środowiskiem i tagiem `ct104`. Kroki agentów Orca też są sesjami Claude Code w CT 104, więc ich koszt widać dwa razy: w środowisku `orca` i w `ct104`. Nie sumuj kosztu tych dwóch środowisk. Kopię czytnika instaluje właściciel z commita na `main` (`install -o root -g root -m 0755` ze `scripts/agent/langfuse-czytnik`) i instaluje ją ponownie po każdej zmianie tego pliku; dopóki tego nie zrobi, CT 104 odpowiada starą wersją.
@@ -161,7 +159,7 @@ Ograniczenia:
 - CT 104 i CT 101 niczego nie wysyłają: wszystko zbiera CT 103, więc zapora CT 104 nie potrzebuje reguły do Langfuse. Zapora CT 103 przepuszcza ssh do CT 104 (`192.168.51.16:22`).
 - **Sesje Codex na laptopie** ([HOM-1435](https://linear.app/pawel-linkshell-homelab/issue/HOM-1435)): `scripts/agent/langfuse-import --codex` (parser `langfuse_codex.py`) działa w tym samym zadaniu `homelab-langfuse`, po imporcie sesji Claude. Czyta tylko pliki sesji `~/.codex/sessions` (nigdy plików logowania). Ślady mają usługę `laptop-codex`, środowisko `laptop` i tagi `laptop`, `codex`, `HOM-xx`, a w środku polecenia, odpowiedzi z modelem i tokenami oraz wywołania narzędzi. Importer nie wysyła kosztu, ślad ma `koszt: nieznany` (o kwocie w Langfuse: punkt wyżej). Rozmowy Claude zaimportowane do Codex Desktop są pomijane, bo są już w Langfuse. Sesje zarchiwizowane w Codex (`.jsonl.zst`) nie są czytane.
 - **Sesje Codex z CT 104** ([HOM-1591](https://linear.app/pawel-linkshell-homelab/issue/HOM-1591), decyzja właściciela z 14.12.2026): `langfuse-zrodla codex` pobiera je tym samym czytnikiem i kluczem co transkrypcje, tym samym parserem co sesje z laptopa. Ślady mają usługę `ct104-codex`, środowisko `ct104`, tagi `ct104`, `codex`, `HOM-xx` i `koszt: nieznany`, bez żadnej kwoty. Stan (offsety) jest osobno od transkrypcji Claude. Dopóki kopia czytnika w CT 104 jest starsza, źródło jest pomijane. Czy działa: w CT 103 `journalctl -u 'ct103-zadanie@langfuse'`, linie `langfuse-zrodla codex` (liczba sesji zamiast `skipped`), potem usługa `ct104-codex` w Langfuse ([HOM-1598](https://linear.app/pawel-linkshell-homelab/issue/HOM-1598)). Kroki Codexa w przebiegach Orca są też w środowisku `orca`. Sesje z laptopa nadal nie czytają katalogu Codex w CT 104 (hook HOM-1125).
-- **Czego nie ma w Langfuse:** sesji Codex z WSL. Źródło bez pliku klucza jest pomijane po cichu: przez to przebiegi Cezara i usługi CT 101 nie trafiały do Langfuse od 24 listopada do 4 grudnia 2026.
+- **Czego nie ma w Langfuse:** sesji Codex z WSL. Źródło bez pliku klucza jest pomijane po cichu: przez to przebiegi CT 104 i usługi CT 101 nie trafiały do Langfuse od 24 listopada do 4 grudnia 2026.
 
 ## Prywatność
 

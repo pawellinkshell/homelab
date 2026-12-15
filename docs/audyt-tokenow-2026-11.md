@@ -1,6 +1,6 @@
 # Audyt zużycia tokenów Claude — listopad 2026
 
-Zadanie: [HOM-339](https://linear.app/pawel-linkshell-homelab/issue/HOM-339). Stan na 17.11.2026. Zakres: sesje Claude Code w CT 103 (rozmowy z właścicielem przez Remote Control, sesje przekazane `scripts/agent/handoff`, nadzorca `homelab-ea`), Cezar w CT 104, usługi wołające `claude -p`, Linear i GitHub od strony tokenów.
+Zadanie: [HOM-339](https://linear.app/pawel-linkshell-homelab/issue/HOM-339). Stan na 17.11.2026. Zakres: sesje Claude Code w CT 103 (rozmowy z właścicielem przez Remote Control, sesje przekazane `scripts/agent/handoff`, nadzorca `homelab-ea`), przebiegi w CT 104, usługi wołające `claude -p`, Linear i GitHub od strony tokenów.
 
 ## Najważniejsze w skrócie
 
@@ -8,7 +8,7 @@ Zadanie: [HOM-339](https://linear.app/pawel-linkshell-homelab/issue/HOM-339). St
 2. **Wcześniejsze poprawki zadziałały.** Mediana kontekstu spadła z 214 tys. tokenów (11.11) do ok. 90 tys. (14–16.11). Zapisy cache po bezczynności spadły z ok. 20 USD dziennie do ok. 0,5 USD dziennie (`cache-guard`, HOM-179). Model jest przypięty, więc Fable już nie wraca.
 3. **Teraz koszt to przede wszystkim liczba sesji, a nie ich rozmiar.** Od 14.11 sesje przekazane to 57% kosztu w CT 103 (138 sesji w 3,5 doby). Ok. 24% ich kosztu idzie na pierwsze 10 wywołań, czyli na rozpoznanie: pamięć, Linear, karty.
 4. **Nadzorca `homelab-ea` kosztuje ok. 22 USD dziennie** (20% kosztu w CT 103 od 14.11). Każdy tick czyta od nowa ok. 117 tys. tokenów kontekstu. To największa pojedyncza pozycja do odzyskania.
-5. **Recenzje Cezara kosztują ok. 178 USD tygodniowo.** 18 z 80 negatywnych recenzji (FAIL) dotyczyło wyłącznie języka opisu commita (reguły R8/R1). Prosty skrypt w `run_checks.py` wyłapałby to przed recenzją.
+5. **Recenzje PR w CT 104 kosztują ok. 178 USD tygodniowo.** 18 z 80 negatywnych recenzji (FAIL) dotyczyło wyłącznie języka opisu commita (reguły R8/R1). Prosty skrypt w `run_checks.py` wyłapałby to przed recenzją.
 6. **Pomniejsze wycieki:** ładowanie schematów Linear MCP przez ToolSearch (ok. 30 USD tygodniowo), nieistniejące polecenie `claude ps`, które za każdym razem uruchamia nową sesję (ok. 8 USD tygodniowo), oraz `MEMORY.md` o rozmiarze 18,7 tys. znaków, wczytywany w każdej sesji.
 
 Kwoty w USD to **szacunek po cennikach API**, a nie wydatek. Subskrypcja pokrywa to zużycie. Kwoty służą tylko do porównywania, bo limity subskrypcji rosną mniej więcej proporcjonalnie do tej wyceny. Realnym wydatkiem są tylko kredyty ponad limit, a te są wyłączone.
@@ -27,7 +27,7 @@ Kwoty w USD to **szacunek po cennikach API**, a nie wydatek. Subskrypcja pokrywa
   - nadzorca (`homelab-ea` albo sesja z pętlą `/loop`)
   - subagent
   - `claude -p`
-- **Cezar:** `cezar-api GET /runs` (308 przebiegów) i treść 80 recenzji FAIL.
+- **Przebiegi CT 104:** `GET /runs` (308 przebiegów) i treść 80 recenzji FAIL.
 - **Limity:** `/var/lib/claude-usage/usage.json` (kafelek „Claude: limity”) i `~/.local/state/claude-limit-guard/decisions.jsonl` (190 decyzji).
 - **Okna czasowe:**
   - główne: 10–17.11
@@ -45,10 +45,10 @@ Skrypty audytu działały poza repozytorium, tylko do odczytu. Nie zapisywały a
 | 3–10.11 (CT 103) | 4 726 | 347 USD | |
 | 10–17.11 (CT 103) | 17 749 | 1 103 USD | w tym Fable 277 USD (10–12.11, przed przypięciem modelu) |
 | 14–17.11 (CT 103) | 8 970 | 384 USD | ok. 110 USD na dobę |
-| Cezar, 7 dni | 298 przebiegów `pr-review` od 12.11 | 178 USD | prawie wyłącznie recenzje |
+| CT 104, 7 dni | 298 przebiegów `pr-review` od 12.11 | 178 USD | prawie wyłącznie recenzje |
 | Usługi `claude -p` (Paperless, poczta, pytania) | kilkadziesiąt dziennie | < 1 USD na dobę | np. Paperless 17.11: 0,26 USD za 18 dokumentów |
 
-Kafelek pokazuje 59,4 mln tokenów w CT 103 i 30,2 mln w Cezarze w ciągu 7 dni.
+Kafelek pokazuje 59,4 mln tokenów w CT 103 i 30,2 mln w CT 104 w ciągu 7 dni.
 
 ### Na co idą pieniądze w jednym wywołaniu
 
@@ -171,7 +171,7 @@ Na schematy narzędzi `claude-code-remote` nie mamy wpływu. Wpływ mamy na **CL
 
 Przy ok. 460 sesjach tygodniowo ten wspólny początek kosztuje ok. 50 USD tygodniowo (zapis raz na sesję plus odczyt w każdym wywołaniu). Około dwóch trzecich z tego to `MEMORY.md`.
 
-### Cezar: recenzje PR
+### CT 104: recenzje PR
 
 - Od 12.11 było 298 przebiegów, 177 USD. Mediana przebiegu: 2,23 USD na Fable (12.11), potem ok. 0,50 USD na Opusie (p90 0,84 USD).
 - Przebieg to jedno wywołanie agenta. Ok. 105 tys. tokenów, prawie wszystko z cache. Ok. 5,4 tys. tokenów wyjścia (mediana).
@@ -180,12 +180,12 @@ Przy ok. 460 sesjach tygodniowo ten wspólny początek kosztuje ok. 50 USD tygod
 - **80 przebiegów zakończyło się FAIL (58 USD).** 27 z nich zawiera R8 lub R1 (język commita lub tekstu). **18 to FAIL wyłącznie z tego powodu**: 8,4 USD samych recenzji i do tego poprawki w sesjach. Ponieważ force push jest zabroniony, poprawka opisu commita oznacza czasem nowy PR (np. #375 → #376).
 - Docs-only PR są recenzowane na Sonnecie (`model-routing`). Reszta jest na Opusie i tak powinno zostać: recenzja na Opusie znalazła realną lukę w HOM-82.
 
-Cezar korzysta z tej samej subskrypcji, więc jego ok. 178 USD tygodniowo to ok. 15–20% wspólnego limitu tygodniowego.
+Przebiegi w CT 104 korzystają z tej samej subskrypcji, więc ich ok. 178 USD tygodniowo to ok. 15–20% wspólnego limitu tygodniowego.
 
 ### Limity subskrypcji
 
 - **Limit 5-godzinny** (z `limit-guard`): maksimum 92% (13.11), 91% (15.11), 80% (14.11). Od 16.11 najwyżej 50%. Na 190 decyzji `limit-guard` tylko dwie nie brzmiały „continue” (jeden `handoff`, jeden `compact`, oba 14.11).
-- **Limit tygodniowy: 86% we wtorek 17.11 o 13:22**, odnowienie w czwartek 19.11 o 15:00. Tydzień liczony jest od czwartku 12.11 o 15:00. To średnio ok. 17,5% na dobę, więc przy tym tempie limit skończy się w środę rano. Kredyty są wyłączone, więc po przekroczeniu sesje i Cezar staną do czwartku.
+- **Limit tygodniowy: 86% we wtorek 17.11 o 13:22**, odnowienie w czwartek 19.11 o 15:00. Tydzień liczony jest od czwartku 12.11 o 15:00. To średnio ok. 17,5% na dobę, więc przy tym tempie limit skończy się w środę rano. Kredyty są wyłączone, więc po przekroczeniu sesje i przebiegi CT 104 staną do czwartku.
 - `limit-guard` i `handoff-par` (dzienny limit 100 sesji) nie biorą limitu tygodniowego pod uwagę. Kafelek go pokazuje, ale nikt na niego automatycznie nie reaguje.
 
 ### Usługi `claude -p`
@@ -206,10 +206,10 @@ Jev działa na OpenRouterze, nie na subskrypcji Claude, więc nie wlicza się do
 
 ## Co już działa (nie ruszać)
 
-- Przypięty model i effort medium w sesjach przekazanych i w Cezarze (HOM-178)
+- Przypięty model i effort medium w sesjach przekazanych i w CT 104 (HOM-178)
 - `cache-guard` (HOM-179): zapis po bezczynności spadł ok. 40 razy
 - Limit 5 rund recenzji i przyrostowa recenzja (HOM-180, HOM-186, HOM-190)
-- Sprawdzanie stanu bez agenta: `ssh pve-op`, `cezar-api`, `sesje-stan` (HOM-305)
+- Sprawdzanie stanu bez agenta: `ssh pve-op`, `sesje-stan` (HOM-305)
 - `autoCompactWindow: 200000` i przekazywanie sesji przy ~150 tys.
 - Usługi `claude -p` bez narzędzi i z limitami
 
@@ -221,7 +221,7 @@ Kolejność według zysku i ryzyka. „Klasa” oznacza klasę zmiany w repozyto
 |---|---|---|---|---|---|
 | 1 | Limit tygodniowy w `limit-guard` i `handoff-par`: wyhamowanie nowych sesji, Sonnet zamiast Opusa i pierwszeństwo dla zadań pilnych, gdy prognoza mówi „koniec przed odnowieniem” | chroni przed przestojem do czwartku | niskie | C | [HOM-340](https://linear.app/pawel-linkshell-homelab/issue/HOM-340) |
 | 2 | Nadzorca bez stałej sesji: tick jako skrypt (`sesje-stan` z timera), Claude uruchamiany tylko wtedy, gdy jest decyzja do podjęcia, w krótkiej sesji na Sonnecie z małym kontekstem | ok. 15–20 USD na dobę (14–18% kosztu CT 103) | średnie: trzeba odtworzyć logikę kolejki | C | [HOM-341](https://linear.app/pawel-linkshell-homelab/issue/HOM-341) |
-| 3 | Sprawdzenie języka commitów (angielski, `HOM-xx`) w `run_checks.py` i w CI, przed recenzją Cezara | ok. 18 recenzji FAIL mniej na 5 dni (stan od 12.11), mniej poprawek i zastępczych PR | niskie | C | [HOM-342](https://linear.app/pawel-linkshell-homelab/issue/HOM-342) |
+| 3 | Sprawdzenie języka commitów (angielski, `HOM-xx`) w `run_checks.py` i w CI, przed recenzją PR | ok. 18 recenzji FAIL mniej na 5 dni (stan od 12.11), mniej poprawek i zastępczych PR | niskie | C | [HOM-342](https://linear.app/pawel-linkshell-homelab/issue/HOM-342) |
 | 4 | Tańszy start sesji przekazanej: prompt `handoff` zawiera już stan (ostatni komentarz Linear, plik pamięci, ścieżkę worktree), a sesja nie szuka go sama; Sonnet dla `research` bez decyzji projektowych i dla `deploy` z gotowym planem | ok. 5–10 USD na dobę | niskie–średnie: Sonnet musi przejść ocenę `agent-eval` | C | [HOM-343](https://linear.app/pawel-linkshell-homelab/issue/HOM-343) |
 | 5 | Linear przez `scripts/agent/linear` zamiast MCP w sesjach (reguła w karcie i w `CLAUDE.md`), MCP tylko do rzeczy, których CLI nie umie | ok. 4 USD na dobę, krótszy kontekst | niskie | A (karta) / C (`CLAUDE.md`) | [HOM-344](https://linear.app/pawel-linkshell-homelab/issue/HOM-344) |
 | 6 | Porządki w `MEMORY.md`: usunięcie wpisów „DONE” i duplikatów, jedna linia ≤ 120 znaków na wpis, stan spraw w Linear; cel ≤ 9 tys. znaków | ok. 2–3 USD na dobę, każda sesja | niskie | pamięć agenta (poza repo) | [HOM-345](https://linear.app/pawel-linkshell-homelab/issue/HOM-345) |
@@ -232,9 +232,9 @@ Kolejność według zysku i ryzyka. „Klasa” oznacza klasę zmiany w repozyto
 
 ### Czego nie polecam
 
-- **Sonnet do recenzji kodu w Cezarze.** Recenzje na Opusie łapią realne błędy, a przebieg kosztuje tylko ok. 0,5 USD. Łatwiej zmniejszyć liczbę rund (punkt 3).
+- **Sonnet do recenzji kodu w CT 104.** Recenzje na Opusie łapią realne błędy, a przebieg kosztuje tylko ok. 0,5 USD. Łatwiej zmniejszyć liczbę rund (punkt 3).
 - **Krótszy TTL cache w rozmowach.** Przy 1 h pojedyncza przerwa nie zeruje cache, a `cache-guard` pilnuje przerw dłuższych.
-- **Zmiana wzorca „kod zamiast wywołań MCP” (code execution with MCP).** Anthropic podaje spadek ze 150 tys. do 2 tys. tokenów, ale w zadaniu przenoszącym dużo danych między usługami. Tutaj taki odpowiednik już istnieje: CLI `scripts/agent/linear`, `gh`, `pve-op`, `cezar-api`. Wystarczy z niego korzystać (punkt 5).
+- **Zmiana wzorca „kod zamiast wywołań MCP” (code execution with MCP).** Anthropic podaje spadek ze 150 tys. do 2 tys. tokenów, ale w zadaniu przenoszącym dużo danych między usługami. Tutaj taki odpowiednik już istnieje: CLI `scripts/agent/linear`, `gh`, `pve-op`. Wystarczy z niego korzystać (punkt 5).
 - **Ręczne `/compact` w środku zadania „na zapas”.** Każde kompaktowanie to jedno drogie wywołanie na pełnym kontekście i nowy zapis cache. Lepiej skończyć zadanie i przekazać sesję.
 
 ## Dobre praktyki ze źródeł
@@ -259,5 +259,5 @@ Kolejność według zysku i ryzyka. „Klasa” oznacza klasę zmiany w repozyto
 - **Koszt zadań:** `http://192.168.51.15:8770/tasks.json` (timer `task-cost`, codziennie) i cotygodniowy komentarz w HOM-75.
 - **Limity:** kafelek „Claude: limity” (`/var/lib/claude-usage/usage.json`) oraz `~/.local/state/claude-limit-guard/decisions.jsonl`.
 - **Nadzorca:** `scripts/agent/sesje-stan ticks <transkrypcje nadzorcy>.jsonl --since <data>`.
-- **Cezar:** `cezar-api GET "/runs?limit=100"` (`costUsd`, `workflow`, `status`).
+- **Przebiegi CT 104:** `GET "/runs?limit=100"` (`costUsd`, `workflow`, `status`).
 - **Następny audyt:** tydzień po wdrożeniu punktów 1–4, w tych samych podziałach (klasa, kontekst, domena), żeby porównać z liczbami z tego raportu.

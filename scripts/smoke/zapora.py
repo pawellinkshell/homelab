@@ -18,7 +18,7 @@ import socket
 import sys
 
 TIMEOUT = 3
-APPS, PVE, HA, ADGUARD, ROUTER, ASUS, CEZAR = ("192.168.51.12", "192.168.51.10", "192.168.51.11",
+APPS, PVE, HA, ADGUARD, ROUTER, ASUS, ORCA = ("192.168.51.12", "192.168.51.10", "192.168.51.11",
                                               "192.168.51.13", "192.168.51.1", "192.168.51.14",
                                               "192.168.51.16")
 BRAMKA = "192.168.51.25"   # CT 108 bramka: agent read-only gate (HOM-309)
@@ -43,8 +43,8 @@ EXPECT = {
                              (APPS, 22, "ssh docker"), (APPS, 8100, "Firefly (skrypty finansowe)"),
                              (APPS, 10200, "Piper (smoke glos)"), (APPS, 10300, "Speech-to-Phrase (smoke glos)"),
                              (APPS, 10301, "Whisper (smoke pytania)"),
-                             (CEZAR, 80, "cezar-api"),
-                             (CEZAR, 22, "ssh CT 104: odczyt transkrypcji do Langfuse (HOM-1433)"),
+                             (ORCA, 80, "cezar-api"),
+                             (ORCA, 22, "ssh CT 104: odczyt transkrypcji do Langfuse (HOM-1433)"),
                              ("192.168.51.27", 3000, "Langfuse (langfuse-import, HOM-519)")],
         "closed": CLOSED_BOTH,
     },

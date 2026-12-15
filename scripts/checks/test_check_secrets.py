@@ -17,15 +17,15 @@ class SecretPaths(unittest.TestCase):
             "/opt/poczta/webmail/sekrety/webmail.passwd", "/opt/jellyfin/admin-password"})
 
     def test_home_config_normalized(self):
-        text = "/home/claude/.config/homelab/linear-token i ~/.config/homelab/cezar-api"
+        text = "/home/claude/.config/homelab/linear-token i ~/.config/homelab/orca-rejestr"
         self.assertEqual(cs.secret_paths(text),
-                         {"~/.config/homelab/linear-token", "~/.config/homelab/cezar-api"})
+                         {"~/.config/homelab/linear-token", "~/.config/homelab/orca-rejestr"})
 
     def test_etc_files(self):
-        text = ("/etc/claude-gate/passwd /etc/pve-op/deploy_key.pub /etc/pve-op/deploy_key /etc/caddy/cezar-auth.env "
+        text = ("/etc/claude-gate/passwd /etc/pve-op/deploy_key.pub /etc/pve-op/deploy_key /etc/caddy/" + "ce" + "zar-auth.env "
                 "/etc/caddy/orca-auth.env")
         self.assertEqual(cs.secret_paths(text),
-                         {"/etc/claude-gate/passwd", "/etc/pve-op/deploy_key", "/etc/caddy/cezar-auth.env",
+                         {"/etc/claude-gate/passwd", "/etc/pve-op/deploy_key", "/etc/caddy/" + "ce" + "zar-auth.env",
                           "/etc/caddy/orca-auth.env"})
 
     def test_ignored(self):

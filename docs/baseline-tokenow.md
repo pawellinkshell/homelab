@@ -6,7 +6,7 @@ Kwoty w USD to **szacunek po cennikach API**, a nie wydatek (jak w [audycie toke
 
 ## Co mierzymy
 
-Jeden wiersz na przebieg (Orca, Cezar) albo na sesję (transkrypcja Claude Code). Pola:
+Jeden wiersz na przebieg (CT 104) albo na sesję (transkrypcja Claude Code). Pola:
 
 | Pole | Znaczenie |
 |---|---|
@@ -18,7 +18,7 @@ Jeden wiersz na przebieg (Orca, Cezar) albo na sesję (transkrypcja Claude Code)
 | `turns`, `requests` | tury agenta (`num_turns`) i unikalne wywołania API |
 | `tool_calls` | unikalne wywołania narzędzi (`tool_use`) |
 | `retries` | powtórzone kroki agenta w przebiegu (ta sama gałąź pętli) |
-| `cost_usd` | koszt podany przez CLI lub Cezara; dla transkrypcji wycena z tabeli cen |
+| `cost_usd` | koszt podany przez CLI lub silnik przebiegów; dla transkrypcji wycena z tabeli cen |
 | `success` | 1 = przebieg `done`; 0 = `failed`/`cancelled`; puste = nieznane |
 | `model`, `models` | modele przebiegu (`opus+sonnet` = kilka, pierwszy najdroższy) i koszt na model |
 
@@ -46,7 +46,7 @@ python3 scripts/tokeny/baseline.py \
   --csv scripts/tokeny/baseline-2026-11-27.csv --json scripts/tokeny/baseline-2026-11-27.json
 ```
 
-CT 103 (sesje; źródło Cezara usunięte w HOM-1276):
+CT 103 (sesje):
 
 ```bash
 python3 scripts/tokeny/baseline.py --transcripts "$HOME/.claude/projects" \
@@ -67,8 +67,7 @@ Na wyjściu: tabela podsumowania (Markdown) na stdout, wiersze w CSV, wiersze i 
 ## Czego nie widać (luki)
 
 - **Codex** (`pr-review-b`): `codex exec` nie zapisuje zużycia, więc koszt i tokeny = 0. Potrzebny inny odczyt (HOM-695).
-- **Myślenie** jest tylko w `.result` (`output_tokens_details.thinking_tokens`); w transkrypcjach zwykle brak, w Cezarze brak.
-- **Cezar:** tylko sumy wejścia i wyjścia na przebieg, bez podziału na cache i bez narzędzi (szczegół jest w zdarzeniach SSE, patrz `task-cost`).
+- **Myślenie** jest tylko w `.result` (`output_tokens_details.thinking_tokens`); w transkrypcjach zwykle brak.
 - **Ponowienia wewnątrz sesji** (błędy API, ponowione narzędzia) nie są liczone; `retries` to tylko powtórzone kroki przebiegu.
 - **Sukces** dla `pr-review` = przebieg `done`; werdykt FAIL kończy przebieg `failed`, choć sam przepływ zadziałał. Rozróżnia to pole `end`.
 

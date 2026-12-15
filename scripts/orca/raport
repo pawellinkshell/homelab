@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """raport: Linear report at the end of a homelab-pr run on Orca (HOM-71 port, HOM-657).
 
-A `check` step runs this; there is no agent step in between (Cezar needed one because only agent
-steps had the tracker capability). The text and the status change are fixed here (WF-03), and the
+A `check` step runs this; there is no agent step in between.
+The text and the status change are fixed here (WF-03), and the
 Linear writes go through `orca linear` on the Orca server, which holds the key.
 
     raport ok      comment „PR gotowy, CI zielone” + status In Review

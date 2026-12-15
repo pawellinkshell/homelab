@@ -144,7 +144,7 @@ flowchart LR
 1. **Brak zdarzenia „Odtworzenie sprawdzone”.** Noc dowodzi, że kopia powstała, nie że da się odtworzyć dane. Test odtworzenia (HOM-18) czeka na przełącznik ASUS.
 2. **Stan zadania w dwóch źródłach:** statusy i etykiety Linear oraz dziennik.
 3. **Zdarzenie „Właściciel odpowiedział” tylko po etykiecie.** Od HOM-441 nadzorca zapisuje `factory.owner_ask.answered` (zdjęta etykieta albo zamknięte zadanie) i liczy czas czekania. Sam komentarz właściciela nie jest sygnałem: agenci i właściciel mają w Linearze jedno konto.
-4. **Integracja domowa przez pliki i odpytywanie.** Paperless nie wypycha zdarzeń; webhooki Cezara wyłączone (HOM-389).
+4. **Integracja domowa przez pliki i odpytywanie.** Paperless nie wypycha zdarzeń; webhooki dawnego silnika wyłączone (HOM-389).
 5. **Okno subskrypcji AI bez właściciela.** Agenci, terminy, paragony i przejęcia głosu biorą z tego samego okna.
 6. **Trzy konwencje nazw zdarzeń:** `TASK_READY`, polskie kroki nocy, `paperless.document.consumed`.
 7. **Kod 3/4 pve-op zapisany jako odmowa** (HOM-401).

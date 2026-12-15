@@ -1,5 +1,5 @@
 # Platform domain agent for pve-op (HOM-440). Class A (HOM-584: the agent merges it; host access itself stays class C,
-# deploy/pve-op/** is class C in CODEOWNERS). Not wired into Cezar yet.
+# deploy/pve-op/** is class C in CODEOWNERS).
 service: pve-op
 kind: gate
 domain: platform

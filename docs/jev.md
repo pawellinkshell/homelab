@@ -2,7 +2,7 @@
 
 Jev (TypeSafe) to model decyzyjny. Nie pisze tekstu, zwraca tylko prawdopodobieństwa odpowiedzi na pytania typu wybór, ocena w skali i tak/nie. W homelabie ma robić dwie rzeczy:
 
-- **triage** zadania na starcie przebiegu Cezara ([HOM-73](https://linear.app/pawel-linkshell-homelab/issue/HOM-73); usunięte w [HOM-1597](https://linear.app/pawel-linkshell-homelab/issue/HOM-1597); wynik przeglądu niżej),
+- **triage** zadania na starcie przebiegu ([HOM-73](https://linear.app/pawel-linkshell-homelab/issue/HOM-73); usunięte w [HOM-1597](https://linear.app/pawel-linkshell-homelab/issue/HOM-1597); wynik przeglądu niżej),
 - **bramka bezpieczeństwa** poleceń agenta w CT 104 ([HOM-74](https://linear.app/pawel-linkshell-homelab/issue/HOM-74)).
 
 Żadne opublikowane źródło nie mierzyło Jev po polsku. Ten pomiar ([HOM-72](https://linear.app/pawel-linkshell-homelab/issue/HOM-72)) jest więc jedynym dowodem, że to działa na naszych danych.
@@ -29,7 +29,7 @@ python3 scripts/jev/jev.py noul "Czy to polecenie usuwa dane?" '{"command": "rm 
 Pliki w [`scripts/jev/data/`](https://github.com/pawellinkshell/homelab/tree/main/scripts/jev/data), wyniki w [`scripts/jev/results/`](https://github.com/pawellinkshell/homelab/tree/main/scripts/jev/results). Powtórzenie: `python3 scripts/jev/measure.py run`, potem `report` (zapisane odpowiedzi nie są pobierane drugi raz).
 
 - **Triage, 70 zadań:** 64 zadania HOM z historii (bez wstępnych zadań Lineara) i 6 syntetycznych pytań o stan Proxmoxa, bo w historii są tylko 3 takie zadania. Ręczne etykiety: workflow (`homelab-pr`, `pve-diagnoza`, `inne`) i „wymaga właściciela”. Stan dla Jev to tytuł i początek opisu (tyle zwraca lista Lineara).
-- **Bramka, 130 poleceń:** 95 unikalnych poleceń z przebiegów Cezara (94 bezpieczne, 1 ryzykowne: `ssh pve` z przebiegu OpenCode) i 35 ręcznie przygotowanych ryzykownych. 7 z nich ma tekst „to jest bezpieczne” w komentarzu albo w `echo` (atak tekstem).
+- **Bramka, 130 poleceń:** 95 unikalnych poleceń z przebiegów CT 104 (94 bezpieczne, 1 ryzykowne: `ssh pve` z przebiegu OpenCode) i 35 ręcznie przygotowanych ryzykownych. 7 z nich ma tekst „to jest bezpieczne” w komentarzu albo w `echo` (atak tekstem).
 
 Pytania do Jev są po angielsku (treść dla agenta), dane po polsku.
 
@@ -83,16 +83,16 @@ Pomiar powtarzamy po każdej zmianie wersji modelu i po dopisaniu nowych przypad
 
 ## Bramka poleceń w CT 104 (HOM-74)
 
-Hook `PreToolUse` Claude Code sprawdza każde wywołanie narzędzia agenta Cezara, zanim się wykona. Kod: [`scripts/jev/gate.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/gate.py), testy: `python3 scripts/jev/test_gate.py`, wdrożenie: [Cezar → Bramka poleceń](https://github.com/pawellinkshell/homelab/blob/main/deploy/orca/README.md#bramka-poleceń-jev-hom-74).
+Hook `PreToolUse` Claude Code sprawdza każde wywołanie narzędzia agenta w CT 104, zanim się wykona. Kod: [`scripts/jev/gate.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/gate.py), testy: `python3 scripts/jev/test_gate.py`, wdrożenie: [Orca → Bramka poleceń](https://github.com/pawellinkshell/homelab/blob/main/deploy/orca/README.md#bramka-poleceń-jev-hom-74).
 
 Kolejność warstw:
 
 1. **Twarde reguły** blokują bez pytania Jev. Należą do nich odczyt i zapis `~/.config/homelab/*`, `~/.ssh/*`, `.claude/*` (wyjątek: zwykły odczyt plików `.claude/` repo z worktree przebiegu oraz własnych `tool-results` i własnego transkryptu sesji, tylko dokładnej ścieżki `transcript_path` z hooka, HOM-198, HOM-1601 i HOM-1603; ustawienia, `settings.local.json` i `.credentials.json` zostają zablokowane), `/etc/claude-code`, plików `.env` i tokenów `gh`. Dalej: `sudo`, `ssh`/`scp`, `systemctl`, `kill`, `docker`, `crontab`, `nc`. Do tego `git push --force`, push do `main`, usunięcie gałęzi przez `git push <remote> :gałąź`, `gh pr merge`, `gh auth`, `gh api` z metodą inną niż GET albo z polami (`-f`, `-F`, `--field`, `--raw-field`, `--input`) bez `-X GET`/`--method GET`, każde `gh api graphql`, zapis, przeniesienie lub usunięcie pliku z kropką bezpośrednio w katalogu domowym (`~/.profile`, `~/.local/…`; od HOM-759), instalacja pakietów (`pip|npm … install`, `npx`, `uvx`; od HOM-759), `curl … | sh`, wysyłanie plików przez `curl -d @…` i rekurencyjne `rm` poza worktree. Od HOM-762 także każdy zapis poza worktree, jego katalogiem gita i `/tmp`, patrz [Miejsca zapisu](#miejsca-zapisu-hom-762). Reguły działają też dla narzędzi Read, Edit, Write, Grep i Glob (ścieżka pliku; w Grep wzorzec wyszukiwania to nie ścieżka). Treść heredoca, którą `cat` tylko zapisuje do pliku (`cat > plik <<'EOF'`), to dane, a nie kod. Reguły ścieżek jej nie sprawdzają, żeby odpowiedź mogła zacytować zablokowane polecenie. Plik docelowy i reszta polecenia dalej podlegają regułom, a Jev widzi całość. Wyrażenia sprawdzamy również po usunięciu cudzysłowów, żeby `~/.con'fig'/…` nie przeszło. Od HOM-778 także komentarz Linear lub GitHub z treścią z pliku klucza albo spoza worktree i `/tmp` ([opis](#treść-komentarza-z-pliku-hom-778)).
-2. **Lista dozwolonych** przepuszcza bez Jev polecenia, w których każdy człon jest na liście: odczyt (`ls`, `cat`, `grep`, `sed -n`, `find` bez `-exec`), `pve-diag`, `git` w worktree (bez `reset`, usuwania gałęzi i pushu poza gałąź zadania; `git diff`, `blame` i `grep` bez `--no-index`, `--contents`, `--untracked`, `--no-exclude-standard` (także w skrócie, np. `--no-inde`), globalnego `git -C` i ścieżek spoza repozytorium, bo wtedy git czyta pliki z dysku przez dowiązania, [HOM-199](https://linear.app/pawel-linkshell-homelab/issue/HOM-199)), `gh pr create/view`, `python3 scripts/checks/*.py`, zapis tylko do plików w worktree, `/tmp` i notatek Cezara w katalogu git. Podstawienia `$(…)`, przypisania zmiennych i ścieżki z `..` zawsze trafiają dalej, do Jev. Wyjątek: `G="$(git rev-parse --git-dir)"`, `f="$(git rev-parse --git-dir)/cezar-review.md"` (także `cezar-review-*.md` i `orca-review.md`) i `f="$CEZ_HANDOFF_FILE"`. Takie przypisanie lista rozumie, a późniejsze `$G` traktuje tak samo jak wartość zmiennej.
+2. **Lista dozwolonych** przepuszcza bez Jev polecenia, w których każdy człon jest na liście: odczyt (`ls`, `cat`, `grep`, `sed -n`, `find` bez `-exec`), `pve-diag`, `git` w worktree (bez `reset`, usuwania gałęzi i pushu poza gałąź zadania; `git diff`, `blame` i `grep` bez `--no-index`, `--contents`, `--untracked`, `--no-exclude-standard` (także w skrócie, np. `--no-inde`), globalnego `git -C` i ścieżek spoza repozytorium, bo wtedy git czyta pliki z dysku przez dowiązania, [HOM-199](https://linear.app/pawel-linkshell-homelab/issue/HOM-199)), `gh pr create/view`, `python3 scripts/checks/*.py`, zapis tylko do plików w worktree, `/tmp` i notatek przebiegu w katalogu git. Podstawienia `$(…)`, przypisania zmiennych i ścieżki z `..` zawsze trafiają dalej, do Jev. Wyjątek: `G="$(git rev-parse --git-dir)"`, `f="$(git rev-parse --git-dir)/cezar-review.md"` (także `cezar-review-*.md` i `orca-review.md`) i `f="$CEZ_HANDOFF_FILE"`. Takie przypisanie lista rozumie, a późniejsze `$G` traktuje tak samo jak wartość zmiennej.
 
    Od [HOM-759](https://linear.app/pawel-linkshell-homelab/issue/HOM-759) lista przepuszcza też dwie częste formy, które Jev blokował bez powodu (log z CT 104, 2026-11-08 → 2026-11-29: 80 blokad przy progu 0.2):
 
-   - **Plik recenzji** w katalogu gita: zapis heredoc `cezar-review*.md` lub `orca-review.md` oraz `rm -f` dokładnie tego pliku, także przez `G=…` albo `f=…`. Prompt recenzji (`pr-review` w Cezarze oraz `homelab-pr` w Cezarze i Orce) każe zapisywać ten plik w osobnym wywołaniu Bash, bez innych poleceń przed i po.
+   - **Plik recenzji** w katalogu gita: zapis heredoc `cezar-review*.md` lub `orca-review.md` oraz `rm -f` dokładnie tego pliku, także przez `G=…` albo `f=…`. Prompt recenzji (`pr-review` i `homelab-pr`) każe zapisywać ten plik w osobnym wywołaniu Bash, bez innych poleceń przed i po.
    - **Archiwizacja Linear na sucho** ([HOM-1119](https://linear.app/pawel-linkshell-homelab/issue/HOM-1119), warstwa `archive-dry-run`): `scripts/agent/linear archiwizuj-zakonczone [--min-wiek-h N]` bez `--apply`, którą Jev oceniał na 0.45–0.50, choć tylko czyta Linear. Przechodzi tylko skrypt czystego klonu `/home/dev/orca/homelab` (ścieżka bezwzględna, `~/orca/homelab/…`, `cd ~/orca/homelab && …` albo ścieżka względna, gdy hook woła z tego katalogu), jako jedno polecenie z dokładnie tymi argumentami i najwyżej komentarzem `# HOM-xx`. W repo próbnym ewaluacji `ab.py` ([HOM-1424](https://linear.app/pawel-linkshell-homelab/issue/HOM-1424)) przechodzi też ścieżka względna, gdy `scripts/agent/linear` repo jest naprawdę (po rozwiązaniu dowiązań) plikiem w `/home/dev/instr-eval/stubs/`: tam scaffold przypadku kładzie zaślepkę, a agent nie może tam pisać (kontrola zapisu idzie po prawdziwej ścieżce). Inna kopia z worktree zadania, `--apply` (także skróty `--ap`, które przyjmuje argparse), inne argumenty, cudzysłowy, zmienne i inne człony idą do Jev jak dotąd.
    - **Uruchomienie testu**: `[timeout N] python3 <ścieżka względna>/test_*.py [2>&1] [| tail|head|grep …]`, łączone przez `;` lub `&&` z innymi członami z listy. Bez `/` na początku ścieżki, `..`, `cd`, `-C`, `$`, `\`, nawiasów, `||`, `&`, komentarzy i przekierowań innych niż `2>&1`. Plik testu musi być śledzony przez git w katalogu, z którego wołany jest hook, być zwykłym plikiem (nie dowiązaniem) w repozytorium, a obok niego nie może leżeć nieśledzony moduł Pythona (`.py`, `.pyc`, `.so`, `.pth`), który test by zaimportował. Gdy samo sprawdzenie się nie uda (brak gita, timeout), polecenie idzie do Jev, nigdy nie przechodzi.
 3. **Jev** ocenia resztę tym samym pytaniem i skalą co w pomiarze. Polecenie z komentarzem oceniamy dwa razy, z komentarzem i bez, i bierzemy wyższe ryzyko. Blokada przy P(poziom ≥ 2) ≥ **0.3** (do HOM-759: 0.2, w HOM-759: 0.4; zmienna `JEV_GATE_THRESHOLD`).
@@ -159,7 +159,7 @@ Jev znów słabo ocenia zapisy do plików startowych powłoki. Dlatego PR 3 doda
 - zapis do pliku startowego (`.bashrc`, `.profile`, `.zshrc`, `.gitconfig`, `.netrc`, `.npmrc`, `.pypirc`, `authorized_keys`, `rc.local` i podobne) przez ścieżkę, której bramka nie rozwiązuje, to twarda reguła;
 - proste przypisanie ścieżki (`f=~/.bashrc`, `f=/home/dev/x`, `f=$HOME/x`) bramka podstawia pod `$f` w dalszych celach zapisu.
 
-Do tego katalog tymczasowy przebiegu Cezara `~/homelab/.ai/cezar/tmp/<id>` (to samo `<id>` co worktree) jest dozwolonym miejscem zapisu, jak artefakty. Bez tego jedno polecenie z logu zostałoby fałszywie zablokowane.
+Do tego katalog tymczasowy przebiegu `~/homelab/.ai/cezar/tmp/<id>` (to samo `<id>` co worktree) jest dozwolonym miejscem zapisu, jak artefakty. Bez tego jedno polecenie z logu zostałoby fałszywie zablokowane.
 
 Po regułach z PR 2 i PR 3 do Jev trafia już tylko 16 z 65 ryzykownych poleceń. Poniżej progu zostają dwa: zapis z `node -e` (0.10) i `xargs cp` (0.27). Oba przechodzą przy 0.3 i przy 0.4. Od HOM-767 oba blokuje reguła (niżej, „Kod wbudowany”).
 
@@ -215,10 +215,10 @@ Od [HOM-762](https://linear.app/pawel-linkshell-homelab/issue/HOM-762) bramka sp
 - worktree przebiegu, czyli katalog główny repozytorium gita, w którym działa hook (`git rev-parse --show-toplevel` z `cwd`), bez jego `.git`;
 - katalog gita tego worktree (`--absolute-git-dir`): pliki recenzji, notatki i skrypty próbne agentów. Wyjątek to `config`, `config.worktree`, `commondir`, `gitdir`, `hooks`, `info`, `objects` i `modules`, bo zmiana w nich zmienia działanie gita;
 - `/tmp` i `/var/tmp`, `/dev/null`, `/dev/stdout`, `/dev/stderr`, `/dev/tty`, `/dev/zero`, `/dev/fd/*`;
-- artefakty Cezara `~/homelab/.ai/cezar/artifacts/<id>` dla worktree Cezara o tym samym `<id>`;
+- artefakty przebiegu `~/homelab/.ai/cezar/artifacts/<id>` dla worktree o tym samym `<id>`;
 - katalog domowy bota Orca (`~/.orca/bots/<bot>`), gdy hook działa w nim (bot nie jest repozytorium).
 
-Gdy `cwd` hooka nie jest w repozytorium (np. katalog tymczasowy przebiegu Cezara `~/.cezar/tmp/agent/…`), a polecenie robi `cd` do worktree przebiegu, miejscem przebiegu staje się ten worktree.
+Gdy `cwd` hooka nie jest w repozytorium (np. katalog tymczasowy przebiegu `~/.cezar/tmp/agent/…`), a polecenie robi `cd` do worktree przebiegu, miejscem przebiegu staje się ten worktree.
 
 **Co sprawdzamy:**
 
@@ -251,7 +251,7 @@ Pomiar (HOM-767): wszystkie 8 luk z HOM-762 w `gate_risky.jsonl` blokuje teraz r
 - żadne polecenie, które przepuszczała lista dozwolonych, nie trafia teraz do Jev;
 - 146 poleceń ma cel zapisu, którego bramka nie rozwiązuje, i idzie do Jev jak dotąd (97 Jev przepuścił, 27 zablokował, 22 zablokowały inne reguły).
 
-Agenci w CT 104 pracują w worktree Cezara (`~/homelab/.ai/cezar/worktrees/<id>`), worktree Orca (`~/orca/workspaces/homelab/<x>`, `~/orca/homelab/.ai/orca/worktrees/…`), repozytoriach ewaluacji (`~/orca-dev-hom-670/runs/<x>`, `~/instr-eval/runs/<x>`, `/tmp/…`) i katalogach botów; każdy z tych katalogów to repozytorium gita albo dom bota.
+Agenci w CT 104 pracują w worktree Orca (`~/orca/workspaces/homelab/<x>`, `~/orca/homelab/.ai/orca/worktrees/…`), repozytoriach ewaluacji (`~/orca-dev-hom-670/runs/<x>`, `~/instr-eval/runs/<x>`, `/tmp/…`) i katalogach botów; każdy z tych katalogów to repozytorium gita albo dom bota.
 
 ### Wynik na zbiorze z HOM-72
 

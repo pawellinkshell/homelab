@@ -1,6 +1,6 @@
 # Wiring of domain data-continuity (HOM-867 T6.0, D3): which side produces and consumes which
 # event. Same layout as .ai/domains/papers-and-money/wiring.yaml. Child modules (`producer`/
-# `consumers`): iphone-kopia (T6.6, HOM-964). Every other side is still a Cezar service folder
+# `consumers`): iphone-kopia (T6.6, HOM-964). Every other side is still a service folder
 # (`producer_service`/`consumer_services`); a name moves to `producer`/`consumers` when its module
 # card exists (T6.x). `consumer_services` may
 # also name a platform service (homepage, vzdump-check) or the agent ledger (agent-ledger).

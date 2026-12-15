@@ -9,7 +9,7 @@ Bypass Permissions screen. Its stdout is the precheck output in `orca automation
 
 Kinds (rodzaj):
   linear-agent  HOM issues with label `agent`, created since `od`, state type in `stany`
-                → workflow homelab-pr --issue (replaces Cezar's tracker automation, HOM-71)
+                → workflow homelab-pr --issue (HOM-71)
   pr-review     open non-draft non-Renovate PRs with `Closes HOM-` whose head CI (pr-checks.yml runs) is green
                 → pr-review --pr (one per head SHA, at most `limit_recenzji` Orca reviews per
                 PR, runs stopped on red checks and main merges after a PASS (pr-review merge_only, HOM-1087) not counted); a class B PR whose pr-review of that head ended `ok` → pr-review-b
@@ -29,7 +29,7 @@ Time budget under the 600 s precheck timeout: sync <= 60 s, each start <= 200 s 
 delegated kinds (higiena, linear-triaz) <= 480 s.
 
 Before choosing, the cycle fast-forwards the server clone to origin/main when it is on main and
-clean, so merged workflow changes go live within one tick (as Cezar's repo sync did).
+clean, so merged workflow changes go live within one tick.
 
 Usage:
   wyzwalacz cykl RODZAJ [--proba] [--tylko PR|HOM-x]

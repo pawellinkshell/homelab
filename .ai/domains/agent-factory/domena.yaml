@@ -6,7 +6,7 @@ type: core
 services: [claude-code, orca, gh-runner, langfuse]
 contexts:
   planning: {name_pl: Planowanie pracy, aggregates: [Zadanie], owns: "scripts/agent/macierz, nadzorca, affected-paths"}
-  execution: {name_pl: Wykonanie, aggregates: [Sesja], owns: "scripts/agent/handoff, Cezar runs"}
+  execution: {name_pl: Wykonanie, aggregates: [Sesja], owns: "scripts/agent/handoff, engine runs"}
   verification: {name_pl: Weryfikacja zmian, aggregates: [PullRequest], owns: "run_checks.py, verifiability matrix, pr-review"}
   integration: {name_pl: Integracja i klasy merge, aggregates: [PullRequest], owns: "scripts/agent/automerge, CODEOWNERS"}
   knowledge: {name_pl: Wiedza (OKF), aggregates: [Karta], owns: ".ai/okf, service cards"}
@@ -44,7 +44,7 @@ invariants:
     enforced_by: scripts/agent/handoff (exit 8)
   - id: explicit-model
     aggregate: Sesja
-    rule: Every session and Cezar step names its model; never the CLI default.
+    rule: Every session and engine step names its model; never the CLI default.
     enforced_by: CLAUDE.md rule; scripts/agent/handoff always passes --model (default opus)
   - id: no-handoff-red-ci
     aggregate: Sesja

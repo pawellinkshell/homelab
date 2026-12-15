@@ -1,7 +1,7 @@
 # Wiring of domain home (HOM-867 T6.0, D3): which side produces and consumes which event.
 # Same layout as .ai/domains/papers-and-money/wiring.yaml. Child modules (`producer`/`consumers`):
 # homeassistant (T6.1, HOM-952), glos (T6.4, HOM-959), ezviz-proxy (T6.7, HOM-973), pytania (T6.8, HOM-982),
-# ha-asus-ladowanie (T6.10, HOM-990). Every other side is still a Cezar service folder
+# ha-asus-ladowanie (T6.10, HOM-990). Every other side is still a service folder
 # (`producer_service`/`consumer_services`); a name moves to `producer`/`consumers` when its module
 # card exists (T6.x). A side outside the
 # homelab (the owner, a household member) is `producer_external`/`consumer_external`.

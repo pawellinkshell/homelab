@@ -93,7 +93,7 @@ class TrustedVerdicts(unittest.TestCase):
         self.assertEqual(len(f), 1)
         self.assertIn("FAIL", f[0]["detail"])
 
-    def test_newer_cezar_marker_beats_older_registry_run(self):
+    def test_newer_old_marker_beats_older_registry_run(self):
         late = {"body": marker(SHA, "fail", "cezar", "c9"), "author": {"login": "owner"},
                 "createdAt": "2026-12-08T09:30:00Z"}
         p = pr(labels=["recenzja:pass"], comments=[late])
@@ -164,7 +164,7 @@ class EditedMarkers(unittest.TestCase):
 
 
 class Ledger(unittest.TestCase):
-    """Second review B5 (bc803b26): A1 names the event ledger; Cezar-era verdicts live only there."""
+    """Second review B5 (bc803b26): A1 names the event ledger; older verdicts live only there."""
 
     def test_ledger_pass_before_merge_is_clean(self):
         runs = ps.ledger_runs([event("REVIEW_PASS", 900, SHA, "c1")])

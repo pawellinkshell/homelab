@@ -242,12 +242,12 @@ mode: single
 Agent Claude może szukać i czytać Twoje dokumenty, np. „pokaż polisę OC samochodu” albo „kiedy kończy się gwarancja pralki” ([HOM-165](https://linear.app/pawel-linkshell-homelab/issue/HOM-165)). Służy do tego serwer MCP obok Paperlessa (`http://192.168.51.12:8130`).
 
 - **Tylko odczyt.** Claude nie doda, nie zmieni ani nie usunie dokumentu, tagu ani notatki. Pilnują tego trzy blokady: konto `mcp` w Paperlessie ma tylko prawo podglądu, serwer udostępnia tylko narzędzia do czytania, a każdy agent ma własny klucz.
-- **Gdzie działa:** Claude Code w CT 103 (sesje agenta) i Cezar w CT 104. Jev z niego nie korzysta: ocenia tylko pytania typu tak/nie i nie czyta plików.
+- **Gdzie działa:** Claude Code w CT 103 (sesje agenta) i Orca w CT 104. Jev z niego nie korzysta: ocenia tylko pytania typu tak/nie i nie czyta plików.
 - **Co widzi Claude:** tytuł, typ, tagi, daty, pola własne (np. termin) i rozpoznany tekst dokumentu. Treść wysłana do Claude'a przechodzi przez Anthropic, tak jak cała rozmowa z agentem.
 - **Link do dokumentu** w odpowiedzi agenta prowadzi do adresu w domu (`192.168.51.12:8000`).
 - Zapis przez MCP (np. tagowanie przez Claude'a) to osobna decyzja po okresie próbnym.
 
-Raz, żeby włączyć to w Cezarze (CT 104): na `pve` jako root, jedna linia kopiuje klucz `ct104` z CT 101 do konta `dev` w CT 104 i dodaje serwer do Claude Code. Klucz nie pojawia się na ekranie.
+Raz, żeby włączyć to w Orca (CT 104): na `pve` jako root, jedna linia kopiuje klucz `ct104` z CT 101 do konta `dev` w CT 104 i dodaje serwer do Claude Code. Klucz nie pojawia się na ekranie.
 
 ```bash
 pct exec 101 -- cat /opt/paperless/sekrety/mcp/ct104.token | pct exec 104 -- su - dev -c 'umask 077; mkdir -p ~/.config/homelab; cat > ~/.config/homelab/paperless-mcp; claude mcp add --scope user --transport http paperless http://192.168.51.12:8130/mcp --header "Authorization: Bearer $(cat ~/.config/homelab/paperless-mcp)"; claude mcp list | grep paperless'
