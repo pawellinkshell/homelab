@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -185,6 +186,7 @@ class WeekForecastTest(unittest.TestCase):
 class HookTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)  # HOM-850
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("CEZ_")}
         self.env.update(HOME=self.tmp, LIMIT_GUARD_USAGE=os.path.join(self.tmp, "usage.json"),
                         HANDOFF_LOG=os.path.join(self.tmp, "handoff.jsonl"),

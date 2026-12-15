@@ -6,6 +6,7 @@ A fake `claude` first on PATH stands in for Haiku: a real call would spend the 5
 import json
 import os
 import stat
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -38,6 +39,7 @@ def entry(minutes_ago, ctx, sidechain=False, uuid="u1", model="claude-opus-5-5")
 class CacheGuardTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)  # HOM-850
         self.transcript = os.path.join(self.tmp, "t.jsonl")
         bindir = os.path.join(self.tmp, "bin")
         os.makedirs(bindir)
