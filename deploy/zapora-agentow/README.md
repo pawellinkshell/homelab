@@ -34,12 +34,12 @@ Wszystko, czego nie ma w tabeli, kończy się odmową (`REJECT`: od razu „poł
 | **Wyjątek:** asystent głosowy `192.168.51.12:10200` i `:10300` | ✅ | ❌ | test `smoke glos` pyta Piper i Speech-to-Phrase o opis (Wyoming `describe`). Protokół Wyoming nie ma haseł ani HTTP, więc bramka go nie przeniesie; usługi tylko zamieniają tekst na mowę i mowę na tekst, a przez Wyoming nie da się dostać do HA ([stos](../../.ai/modules/glos/kod/README.md)) |
 | **Wyjątek:** Whisper `192.168.51.12:10301` | ✅ | ❌ | test `smoke pytania` pyta Whisper o opis (Wyoming `describe`); jak Piper: tylko mowa na tekst, bez drogi do HA. Port pytań do Claude'a `:11434` zostaje zamknięty: smoke czyta listę modeli przez bramkę (`/zdrowie/pytania`), więc agent nie zużyje dziennego limitu ([stos](../../.ai/modules/pytania/kod/README.md)) |
 | ASUS `192.168.51.14:22` | ✅ | ❌ | pasy 2 i 3 na ASUS-ie (`ssh asus`, `asus-ask`) |
-| Cezar `192.168.51.16:80` | ✅ | — | `cezar-api` z CT 103 |
+| Orca `192.168.51.16:80` | ✅ | — | rejestr przebiegów Orca (`orca-rejestr`) z CT 103 |
 | CT 104 `192.168.51.16:22` | ✅ | — | `langfuse-zrodla` czyta nowe linie transkrypcji Claude'a i decyzji bramki Jev z CT 104 i wysyła je do Langfuse. Używa osobnego klucza z `command=` i `restrict`, który pozwala tylko na odczyt. CT 104 nie dostaje klucza Langfuse ani nowego wyjścia ([HOM-1433](https://linear.app/pawel-linkshell-homelab/issue/HOM-1433)) |
-| Langfuse `192.168.51.27:3000` | ✅ | ❌ | `langfuse-import` wysyła ślady sesji, `langfuse-zrodla` przebiegi Cezara (z `cezar-api`) i wywołania `claude -p` z CT 101 (przez `ssh docker`), test `smoke langfuse` ([HOM-519](https://linear.app/pawel-linkshell-homelab/issue/HOM-519), [HOM-520](https://linear.app/pawel-linkshell-homelab/issue/HOM-520)); CT 104 nic nie wysyła, więc bez reguły w `104.fw` |
+| Langfuse `192.168.51.27:3000` | ✅ | ❌ | `langfuse-import` wysyła ślady sesji, `langfuse-zrodla` przebiegi Orca (z rejestru Orca) i wywołania `claude -p` z CT 101 (przez `ssh docker`), test `smoke langfuse` ([HOM-519](https://linear.app/pawel-linkshell-homelab/issue/HOM-519), [HOM-520](https://linear.app/pawel-linkshell-homelab/issue/HOM-520)); CT 104 nic nie wysyła, więc bez reguły w `104.fw` |
 | CT 103 `192.168.51.15:8770` | — | ✅ | koszty zadań dla cotygodniowej oceny agentów (`agent-eval`, `grade.py`) |
 
-**Ruch przychodzący do CT 104** nie jest filtrowany (`policy_in: ACCEPT`), więc Orca na laptopie łączy się ze swoim serwerem w CT 104 przez SSH (`dev@orca.home`, [HOM-660](https://linear.app/pawel-linkshell-homelab/issue/HOM-660)). Serwer Orca (`orcad`) słucha tylko na `127.0.0.1`, a laptop dostaje adres z puli DHCP, więc reguła na adres źródłowy nie miałaby sensu. Kroki agentów Orca wychodzą z CT 104 tymi samymi drzwiami co Cezar (tabela wyżej); kroki Codex dodatkowo nie mają sieci w swojej piaskownicy. `scripts/smoke/test_zapora.py` pilnuje, żeby `104.fw` nie dostał reguły `IN`.
+**Ruch przychodzący do CT 104** nie jest filtrowany (`policy_in: ACCEPT`), więc Orca na laptopie łączy się ze swoim serwerem w CT 104 przez SSH (`dev@orca.home`, [HOM-660](https://linear.app/pawel-linkshell-homelab/issue/HOM-660)). Serwer Orca (`orcad`) słucha tylko na `127.0.0.1`, a laptop dostaje adres z puli DHCP, więc reguła na adres źródłowy nie miałaby sensu. Kroki agentów Orca wychodzą z CT 104 drzwiami z tabeli wyżej; kroki Codex dodatkowo nie mają sieci w swojej piaskownicy. `scripts/smoke/test_zapora.py` pilnuje, żeby `104.fw` nie dostał reguły `IN`.
 
 Zablokowane między innymi: wszystkie inne porty CT 101 (Immich, Paperless, Jellyfin, Navidrome, Spliit, File Browser, poczta), porty aplikacji CT 109 (Homepage z zapisanymi danymi logowania widżetów, panel „Dom”, `hoststats`, Gatus, Beszel), `pve:8006` (API i panel PVE), Home Assistant, panele AdGuarda i routera oraz urządzenia smart home: `inwentarz.py` w CT 103 łączy się dziś wprost z mostkiem Hue, Dirigerą i Roombami i po włączeniu zapory przestanie (tak jak HA: smart home tylko przez bramkę). Budzenie ASUS-a (WoL) nie idzie z CT 103, tylko przez `ssh pve-ask` (procedura okna w [aktualizacjach](../../docs/aktualizacje.md)). IPv6 w LAN też jest zablokowany (CT 104 ma adres ULA, ale DNS i połączenia idą po IPv4).
 
@@ -52,7 +52,7 @@ Zablokowane między innymi: wszystkie inne porty CT 101 (Immich, Paperless, Jell
 
 1. Bramka działa: `python3 scripts/smoke/smoke.py bramka` w CT 103 bez ❌.
 2. Testy smoke w nowej wersji (przez bramkę) wdrożone: `ssh pve-op deploy smoke`.
-3. Token bramki leży też w CT 104 (`~dev/.config/homelab/bramka-token`), inaczej `pve-diag` Cezara straci API PVE.
+3. Token bramki leży też w CT 104 (`~dev/.config/homelab/bramka-token`), inaczej `pve-diag` w CT 104 straci API PVE.
 4. Po konserwacji hosta ([HOM-49](https://linear.app/pawel-linkshell-homelab/issue/HOM-49)), nie w trakcie.
 
 ## Włączenie (właściciel, na `pve` jako root)
@@ -104,7 +104,7 @@ Oczekiwane: `pve-firewall status` → `Status: enabled/running`; `compile` → l
 | 3 | `curl -sS -m 5 http://192.168.51.12:2283/api/server/ping` | CT 103 | `Connection refused` |
 | 4 | `curl -sS -m 5 -H "Authorization: Bearer $(cat ~/.config/homelab/bramka-token)" http://192.168.51.25:8201/api/server/ping` | CT 103 (użytkownik `claude`) | `{"res":"pong"}` |
 | 5 | `python3 /usr/local/lib/homelab-smoke/smoke.py` | CT 103 (użytkownik `claude`) | 0 ❌ (kafelek „Testy działania” zielony po następnym przebiegu) |
-| 6 | `ssh pve-op status 103`, `ssh docker true`, `cezar-api` z CT 103 | CT 103 | działają |
+| 6 | `ssh pve-op status 103`, `ssh docker true`, rejestr Orca z CT 103 | CT 103 | działają |
 | 7 | `pve-diag node` | CT 104 (użytkownik `dev`) | stan węzła (przez bramkę `:8203`) |
 | 8 | `curl -sS -m 5 https://api.github.com/zen` | CT 103, CT 104 | odpowiedź (internet otwarty) |
 | 9 | `grep -E 'veth10[34]' /var/log/pve-firewall.log \| tail` po dobie | `pve` | tylko odmowy, których się spodziewamy; nieoczekiwane → nowy wyjątek w tym pliku i w tabeli |

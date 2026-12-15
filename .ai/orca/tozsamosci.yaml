@@ -9,12 +9,12 @@
 # „Propozycja: tokeny zadań Orca”), not the current state.
 konto: dev
 tokeny_ct104:            # what account `dev` can read now (audit HOM-576)
-  - gh-ct104-cezar       # ~dev/.config/gh/hosts.yml, fine-grained PAT, contents/PR write
+  - gh-ct104-orca        # ~dev/.config/gh/hosts.yml, fine-grained PAT, contents/PR write
   - linear-eval-comments # ~dev/.config/homelab/linear-eval-comments (Read + Create comments, HOM-1048)
   - linear-eval-issues   # ~dev/.config/homelab/linear-eval-issues (+ Create issues)
   - bramka-token         # ~dev/.config/homelab/bramka-token
   - sejf-agent-ct104     # ~dev/.config/homelab/sejf-agent/
-  - pve-diag             # PVEAuditor token behind the pve-diag command
+  - pve-diag             # PVEAuditor reads of the pve-diag command (through bramka-token, no PVE token in CT 104)
   - paperless-mcp-ct104  # /opt/paperless/sekrety/mcp/ct104.token
   - openrouter-jev-ct104 # ~dev/.config/homelab/openrouter-jev (Jev gate)
   - claude-subskrypcja   # ~dev/.claude/.credentials.json (shared subscription, T6)
@@ -46,7 +46,7 @@ profile:
     tokeny_rozdzielone: false
   zmiana:
     workflows: [homelab-pr, quick-task]
-    tokeny: [gh-ct104-cezar, openrouter-jev-ct104, claude-subskrypcja]
+    tokeny: [gh-ct104-orca, openrouter-jev-ct104, claude-subskrypcja]
     tokeny_rozdzielone: false
   inny:
     workflows: []

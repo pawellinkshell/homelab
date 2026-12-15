@@ -22,10 +22,10 @@ class SecretPaths(unittest.TestCase):
                          {"~/.config/homelab/linear-token", "~/.config/homelab/orca-rejestr"})
 
     def test_etc_files(self):
-        text = ("/etc/claude-gate/passwd /etc/pve-op/deploy_key.pub /etc/pve-op/deploy_key /etc/caddy/" + "ce" + "zar-auth.env "
+        text = ("/etc/claude-gate/passwd /etc/pve-op/deploy_key.pub /etc/pve-op/deploy_key "
                 "/etc/caddy/orca-auth.env")
         self.assertEqual(cs.secret_paths(text),
-                         {"/etc/claude-gate/passwd", "/etc/pve-op/deploy_key", "/etc/caddy/" + "ce" + "zar-auth.env",
+                         {"/etc/claude-gate/passwd", "/etc/pve-op/deploy_key",
                           "/etc/caddy/orca-auth.env"})
 
     def test_ignored(self):

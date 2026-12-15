@@ -32,13 +32,11 @@ Silnik przebiegów agentów w CT 104 to Orca (`orcad`, rejestr przebiegów `orca
 
 ## Instalacja (wykonane 2026-11-07)
 
-Zapis historyczny: kontener powstał z `--hostname cezar`; od 2026-12-14 ma hostname `orca` (`pct set 104 --hostname orca`, [HOM-1566](https://linear.app/pawel-linkshell-homelab/issue/HOM-1566)).
-
 Na `pve`:
 
 ```bash
 pct create 104 local:vztmpl/debian-13-standard_13.6-1_amd64.tar.zst \
-  --hostname cezar --unprivileged 1 --features nesting=1 \
+  --hostname orca --unprivileged 1 --features nesting=1 \
   --cores 4 --memory 6144 --swap 2048 --cpuunits 50 --rootfs local-lvm:32 \
   --net0 name=eth0,bridge=vmbr0,gw=192.168.51.1,ip=192.168.51.16/24,type=veth \
   --nameserver "192.168.51.13 192.168.51.1" --searchdomain home --onboot 1 \
@@ -52,12 +50,10 @@ Jako `dev` w CT 104:
 
 ```bash
 npm config set prefix ~/.npm-global
-npm install -g cezar-run @anthropic-ai/claude-code
+npm install -g @anthropic-ai/claude-code
 ```
 
 Poprawki bezpieczeństwa: [`deploy/unattended-upgrades`](../unattended-upgrades/README.md) (`install.sh 104`).
-
-Usługa (historycznie): `pct push 104 cezar.service /etc/systemd/system/cezar.service`, potem w CT 104 `systemctl daemon-reload && systemctl enable --now cezar`. Plik jednostki został w CT 104; od HOM-1275 nie ma go w repo.
 
 Aktualizacje npm: `pct push` trzech plików `homelab-npm-update*` jak w tabeli, potem `systemctl daemon-reload && systemctl enable --now homelab-npm-update.timer`. Wynik: `journalctl -u homelab-npm-update`.
 
@@ -165,7 +161,7 @@ Sprawdzenie w CT 104: `curl -s 127.0.0.1:4322/api/v1/runs | head -c 200`; z CT 1
 
 ## Diagnostyka Proxmoxa: `pve-diag` (HOM-54)
 
-Agenci w CT 104 czytają stan węzła `pve` przez API PVE, bez SSH. `pve-diag` to skrypt Pythona (tylko biblioteka standardowa i `curl` z Debiana). Wysyła wyłącznie żądania GET tokenem z rolą `PVEAuditor` i przypina klucz publiczny certyfikatu `pve` (`curl --pinnedpubkey`). Gdy serwer pokaże inny klucz, skrypt kończy się błędem.
+Agenci w CT 104 czytają stan węzła `pve` przez API PVE, bez SSH. `pve-diag` to skrypt Pythona (tylko biblioteka standardowa i `curl` z Debiana). Wysyła wyłącznie żądania GET (przez bramkę, token z rolą `PVEAuditor`) i przypina klucz publiczny certyfikatu `pve` (`curl --pinnedpubkey`). Gdy serwer pokaże inny klucz, skrypt kończy się błędem.
 
 | Polecenie | Odpowiada na pytanie |
 |---|---|
@@ -178,33 +174,9 @@ Agenci w CT 104 czytają stan węzła `pve` przez API PVE, bez SSH. `pve-diag` t
 
 Czego nie ma: logu systemowego węzła (`syslog`/`journal` wymagają `Sys.Syslog`, którego `PVEAuditor` nie ma) i stanu PBS na ASUS-ie (włączany tylko nocą). Działania zmieniające stan (start, restart, migracja) idą przez CT 103 i claude-gate.
 
-Wdrożenie (właściciel). Na `pve` — osobny użytkownik i token z separacją uprawnień, nie token Homepage ani CT 103:
+Skąd token: `pve-diag` w CT 104 czyta API przez bramkę agentów `http://192.168.51.25:8203` (CT 108, HOM-247), która dokłada własny token `bramka@pve!podglad` (`PVEAuditor`); agent ma tylko `~/.config/homelab/bramka-token`. Osobny token PVE dla CT 104 usunięto w [HOM-1631](https://linear.app/pawel-linkshell-homelab/issue/HOM-1631): zapora CT 104 i tak blokuje port 8006. Skrypt umie czytać API wprost z pliku `PVE_TOKEN_FILE`, ale w CT 104 takiego pliku nie ma.
 
-```bash
-pveum user add cezar-agent@pve --comment "CT 104 Orca: pve-diag, HOM-54"
-pveum acl modify / --users cezar-agent@pve --roles PVEAuditor
-pveum user token add cezar-agent@pve diag --privsep 1 --comment "pve-diag, tylko odczyt"
-pveum acl modify / --tokens 'cezar-agent@pve!diag' --roles PVEAuditor
-```
-
-`token add` wypisuje sekret (`value`) tylko raz. Potem `pct enter 104` i jako root zainstaluj skrypt z repo `dev`:
-
-```bash
-su - dev -c 'git -C ~/homelab pull'
-install -m 755 /home/dev/homelab/deploy/orca/pve-diag /usr/local/bin/pve-diag
-su - dev
-```
-
-Jako `dev` wklej sekret w `read`, nie w linię polecenia:
-
-```bash
-mkdir -p -m 700 ~/.config/homelab
-read -rs S && printf 'PVEAPIToken=cezar-agent@pve!diag=%s\n' "$S" > ~/.config/homelab/pve-token && unset S
-chmod 600 ~/.config/homelab/pve-token
-pve-diag backups
-```
-
-Aktualizacja skryptu: po zmianie w repo `git pull` i ponowny `install` jak wyżej. Zależności (`python3`, `curl`) aktualizuje `unattended-upgrades`. Token leży w CT 104, więc jest w nocnym `vzdump` razem z resztą kontenera.
+Instalacja i aktualizacja skryptu: `ssh pve-op deploy orca` (tabela wyżej). Zależności (`python3`, `curl`) aktualizuje `unattended-upgrades`.
 
 ## Bramka poleceń: Jev (HOM-74)
 
@@ -286,9 +258,9 @@ Zapasowo, bez Tailscale: `ssh -L 4322:127.0.0.1:4322 dev@orca.home`, potem http:
 - Rejestr Orca nie ma własnego logowania: każda droga (LAN, Tailscale Serve) idzie przez Caddy z hasłem, a port `4322` słucha tylko na `127.0.0.1`. **Nigdy nie włączaj `tailscale funnel`.**
 - Agenci mają pełną powłokę w worktree (bez sandboksa). Granicą jest CT 104. Dodatkowo każde polecenie sprawdza [bramka Jev](#bramka-poleceń-jev-hom-74).
 - CT 104 nie ma kluczy SSH do `pve`, ASUS-a ani CT 101 i nie ma Dockera.
-- Każdy token jest osobny dla CT 104, z minimalnymi uprawnieniami. Token PVE `cezar-agent@pve!diag` (nazwa zewnętrzna, zmiana w osobnym zgłoszeniu) ma tylko `PVEAuditor`.
+- Każdy token jest osobny dla CT 104, z minimalnymi uprawnieniami. CT 104 nie ma własnego tokenu PVE: API czyta przez bramkę (`PVEAuditor`).
 
 ## Historia
 
-Do grudnia 2026 silnikiem agentów w CT 104 był Cezar ([open-mercato/cezar](https://github.com/open-mercato/cezar)), panel zadań z własnym workflow i API przebiegów. Zatrzymano go w [HOM-662](https://linear.app/pawel-linkshell-homelab/issue/HOM-662), a kod i konfigurację usunięto w [HOM-1275](https://linear.app/pawel-linkshell-homelab/issue/HOM-1275), [HOM-1276](https://linear.app/pawel-linkshell-homelab/issue/HOM-1276) i [HOM-1571](https://linear.app/pawel-linkshell-homelab/issue/HOM-1571). Dawne pliki są w historii gita (np. commit `8ead9e2c`, ostatni `main` przed HOM-1275). Dawny plik loginu rejestru w CT 103, `~/.config/homelab/cezar-api`, zastąpił `orca-rejestr` (HOM-1531). Jednostka `cezar.service` została w CT 104 wyłączona; jej usunięcie to osobne zgłoszenie ([HOM-1620](https://linear.app/pawel-linkshell-homelab/issue/HOM-1620)).
+Do grudnia 2026 w CT 104 działał inny silnik agentów: panel zadań z własnym workflow i API przebiegów. Zatrzymano go w [HOM-662](https://linear.app/pawel-linkshell-homelab/issue/HOM-662), a kod i konfigurację usunięto w [HOM-1275](https://linear.app/pawel-linkshell-homelab/issue/HOM-1275), [HOM-1276](https://linear.app/pawel-linkshell-homelab/issue/HOM-1276) i [HOM-1571](https://linear.app/pawel-linkshell-homelab/issue/HOM-1571). Dawne pliki są w historii gita (np. commit `8ead9e2c`, ostatni `main` przed HOM-1275). Dawny plik loginu rejestru w CT 103 zastąpił `orca-rejestr` (HOM-1531), a jednostkę systemd silnika właściciel usunął z CT 104 14.12.2026 ([HOM-1620](https://linear.app/pawel-linkshell-homelab/issue/HOM-1620)).
 
