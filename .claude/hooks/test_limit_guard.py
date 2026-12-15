@@ -77,6 +77,25 @@ class ForecastTest(unittest.TestCase):
         self.assertAlmostEqual(fc["rate"], 0.2, places=2)
 
 
+class SampleTest(unittest.TestCase):
+    def test_age_and_time_from_ts(self):
+        """HOM-1647 A1: a fresh write that kept old lines is aged by its `ts`, not the mtime."""
+        with tempfile.TemporaryDirectory() as d:
+            usage, hist = os.path.join(d, "usage.json"), os.path.join(d, "h.jsonl")
+            now = time.time()
+            with open(usage, "w") as f:
+                json.dump({"limit_5h": "40% · odnowienie 23:59", "ts": int(now - 20 * 60)}, f)
+            self.assertEqual(lg.sample(now, hist, usage=usage), [])
+            with open(usage, "w") as f:
+                json.dump({"limit_5h": "40% · odnowienie 23:59", "ts": int(now - 60)}, f)
+            got = lg.sample(now, hist, usage=usage)
+            self.assertEqual([(r["ts"], r["pct"]) for r in got], [(int(now - 60), 40)])
+            self.assertEqual(len(lg.sample(now, hist, usage=usage)), 1)  # same reading, no duplicate
+            with open(usage, "w") as f:
+                json.dump({"limit_5h": "41% · odnowienie 23:59"}, f)  # no ts: the mtime
+            self.assertEqual(lg.sample(now, hist, usage=usage)[-1]["pct"], 41)
+
+
 class DecideTest(unittest.TestCase):
     def fc(self, to_full, to_reset=200, pct=50):
         return {"pct": pct, "rate": 1.0, "to_full": to_full, "to_reset": to_reset}
