@@ -685,6 +685,12 @@ class Parsing(unittest.TestCase):
         entry = wdrozenie.new_entry(1, "B", "a" * 40, MERGE_SHA, 0, ["immich"])
         wdrozenie.observe(entry, [{"at": 1, "id": 1, "body": b} for b in said], 2, 0)
         self.assertEqual(entry["status"], wdrozenie.MANUAL)
+        self.assertIn("czeka na decyzję właściciela", wdrozenie.owner_text(entry))  # HOM-1197
+        self.assertIn(ISSUE_URL, wdrozenie.owner_text(entry))
+        plain = wdrozenie.new_entry(1, "B", "a" * 40, MERGE_SHA, 0, ["homepage"])
+        wdrozenie.observe(plain, [{"at": 1, "id": 1, "body": b} for b in
+                                  renowacja_comments(1, "homepage", 0, manual="stos ręczny")], 2, 0)
+        self.assertIn("agent wdraża ręcznie", wdrozenie.owner_text(plain))
 
     def test_other_comments_are_not_results(self):
         for body in ("", "LGTM", "<!-- merge-guard:checklist -->\n**merge-guard**",
