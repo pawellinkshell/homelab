@@ -16,7 +16,7 @@ Interpretacja R03 i R14: „nie zgadzam się” ze statusem „odłożone” alb
 
 - Zdarzenie Stop, tylko Claude Code (CT 103, CT 104, laptop).
 - Blokuje zakończenie raz, gdy ostatnia odpowiedź twierdzi, że praca jest „gotowa”, „zielona”, „naprawiona” albo „wdrożona”, a w transkrypcji po ostatniej edycji pliku nie ma polecenia, które to dowodzi (`run_checks.py`, testy, `gh pr checks`, smoke po wdrożeniu).
-- Nigdy nie więzi sesji: najwyżej jedna blokada na sesję i stan, przepuszcza przy `stop_hook_active` i przy każdym błędzie; pomija sesje Cezara.
+- Nigdy nie więzi sesji: najwyżej jedna blokada na sesję i stan, przepuszcza przy `stop_hook_active` i przy każdym błędzie; pomija sesje Orca.
 - Testy hooka w `.claude/hooks/test_weryfikacja_przed_koncem.py`, jak przy innych hookach.
 - Ryzyko z debaty zostaje: wykrywanie twierdzeń po słowach jest przybliżone. Dlatego hook tylko przypomina (jedna blokada), a nie zabrania.
 
