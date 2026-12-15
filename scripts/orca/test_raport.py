@@ -98,6 +98,14 @@ class RaportTest(unittest.TestCase):
         self.assertIn("VERDICT: pass", st["comments"][0])
         self.assertIn(raport.marker("r1", "ok"), st["comments"][0])
 
+    def test_cache_tokens_shown_apart_from_input(self):
+        # HOM-1656 A2: a step's `input` includes cache reads and writes (HOM-727)
+        self.assertIn("1.50 USD, 15 tokenów\n", raport.build("ok", self.run, self.gd))
+        run = dict(self.run, tokensUsed={"input": 1010, "output": 5}, steps=[
+            {"id": "implement", "status": "done",
+             "outputs": {"tokens": {"input": 1010, "output": 5, "cacheRead": 900, "cacheWrite": 100}}}])
+        self.assertIn("1.50 USD, 15 tokenów (+1000 z cache)", raport.build("ok", run, self.gd))
+
     def test_second_call_writes_nothing(self):
         self.assertEqual(raport.report("ok", self.run, self.gd), 0)
         self.assertEqual(raport.report("ok", self.run, self.gd), 0)
