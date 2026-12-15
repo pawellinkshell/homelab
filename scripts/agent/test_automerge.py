@@ -217,6 +217,10 @@ class UnitTest(unittest.TestCase):
         self.assertEqual(am.classify(".ai/infra/compute/lab/kod/Caddyfile"), "B")
         self.assertEqual(am.classify(".ai/infra/updates/update-report/kod/x"), "B")
         self.assertIsNone(am.classify(".ai/infra/compute/nas/kod/utworz-ct.sh"))
+        # only a file in place of the unit folder has no class; files inside a unit outside kod/ stay A
+        self.assertIsNone(am.classify(".ai/infra/compute/nas"))
+        self.assertEqual(am.classify(".ai/infra/compute/nas/utworz-ct.sh"), "A")
+        self.assertEqual(am.classify(".ai/platform/services/smoke/module.yaml"), "A")
         for p in (".ai/infra/compute/nas/card.md", ".ai/infra/compute/103.md", ".ai/infra/card.md",
                   ".ai/platform/services/x/agent/agent.yaml", ".ai/infra/nodes/lenovo/deploy/x",
                   ".ai/infra/compute/lab/kodx/a.md"):
