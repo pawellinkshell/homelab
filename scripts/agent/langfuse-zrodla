@@ -160,6 +160,8 @@ DOCS_NO_RE = re.compile(r"docs-only: no \(\w+\)")
 
 def last_line(out):
     lines = [x for x in str(out.get("output") or "").splitlines() if x.strip()]
+    while lines and lines[-1] in ("Exit yes", "Exit no"):  # HOM-1638: the shared session-status line (HOM-1634)
+        lines.pop()
     return lines[-1] if lines else ""
 
 
