@@ -65,7 +65,7 @@ RENOVATE_LOGINS = {"app/renovate", "renovate[bot]"}   # gh pr list shows the App
 # never one issue each (186 of them on 2026-12-01; Linear's issue limit).
 START = os.environ.get("AUDYT_OD", "2026-12-01T00:00:00Z")
 # same marker as scripts/agent/pr-etykiety (HOM-659): the old and the Orca marker, never the -b second review
-MARKER = re.compile(r"<!-- (orca)-pr-review run=(\S+) sha=([0-9a-f]+) verdict=(\w+) -->")
+MARKER = re.compile(r"<!-- orca-pr-review run=(\S+) sha=([0-9a-f]+) verdict=(\w+) -->")
 PR_FIELDS = "number,title,url,author,headRefName,headRefOid,mergedAt,labels,comments"
 KIND_TITLE = {
     "bez-recenzji": "Scalenie bez PASS recenzji",
@@ -98,8 +98,8 @@ def markers(pr, sha):
         if ((c.get("author") or {}).get("login") or "").lower() not in trusted:
             continue
         for m in MARKER.finditer(c.get("body") or ""):
-            if same_sha(m.group(3), sha) and m.group(4).lower() in ("pass", "fail"):
-                out.append((m.group(1), m.group(2), m.group(4).lower(), c))
+            if same_sha(m.group(2), sha) and m.group(3).lower() in ("pass", "fail"):
+                out.append(("orca", m.group(1), m.group(3).lower(), c))
     return out
 
 
