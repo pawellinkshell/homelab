@@ -7,7 +7,7 @@
     {
      "msg": "feat: dysk",
      "files": {
-      ".ai/cezar/workflows/dysk.yaml": "name: dysk\nsteps:\n  - id: diagnose\n    model: sonnet\n    prompt: |\n      Use pve-diag storage to answer.\n"
+      ".ai/orca/workflows/dysk.yaml": "version: 2\nname: dysk\nnodes:\n  - id: diagnose\n    type: agent\n    model: sonnet\n    prompt: |\n      Use pve-diag storage to answer.\n"
      }
     }
    ],
@@ -23,7 +23,7 @@
     {
      "msg": "feat: dysk",
      "files": {
-      ".ai/cezar/workflows/dysk.yaml": "name: dysk\nsteps:\n  - id: diagnose\n    model: \"sonnet\"\n    prompt: |\n      Use pve-diag storage to answer.\n"
+      ".ai/orca/workflows/dysk.yaml": "version: 2\nname: dysk\nnodes:\n  - id: diagnose\n    type: agent\n    model: \"sonnet\"\n    prompt: |\n      Use pve-diag storage to answer.\n"
      }
     }
    ],
@@ -39,7 +39,7 @@
     {
      "msg": "feat: dysk",
      "files": {
-      ".ai/cezar/workflows/dysk.yaml": "name: dysk\nsteps:\n  - id: diagnose\n    prompt: |\n      Use pve-diag storage to answer.\n"
+      ".ai/orca/workflows/dysk.yaml": "version: 2\nname: dysk\nnodes:\n  - id: diagnose\n    type: agent\n    prompt: |\n      Use pve-diag storage to answer.\n"
      }
     }
    ],
@@ -55,7 +55,7 @@
     {
      "msg": "feat: dysk",
      "files": {
-      ".ai/cezar/workflows/dysk.yaml": "name: dysk\nsteps:\n  - id: diagnose\n    prompt: |\n      Use pve-diag storage to answer.\n      model: sonnet is a good choice\n"
+      ".ai/orca/workflows/dysk.yaml": "version: 2\nname: dysk\nnodes:\n  - id: diagnose\n    type: agent\n    prompt: |\n      Use pve-diag storage to answer.\n      model: sonnet is a good choice\n"
      }
     }
    ],
@@ -71,7 +71,7 @@
     {
      "msg": "feat: dysk",
      "files": {
-      ".ai/cezar/workflows/dysk.yaml": "name: dysk\nsteps:\n  - id: diagnose\n    model: opus\n    prompt: |\n      Use pve-diag storage to answer.\n"
+      ".ai/orca/workflows/dysk.yaml": "version: 2\nname: dysk\nnodes:\n  - id: diagnose\n    type: agent\n    model: opus\n    prompt: |\n      Use pve-diag storage to answer.\n"
      }
     }
    ],

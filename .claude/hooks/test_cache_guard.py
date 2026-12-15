@@ -182,10 +182,13 @@ class CacheGuardTest(unittest.TestCase):
         self.assertEqual(self.calls(), [])
 
     def test_fast_without_call(self):
+        # Cost of the transcript over a tiny one: interpreter start on a loaded host (CT 103) is not the hook's.
+        self.write(entry(20, 300_000))
+        base = min(self._timed() for _ in range(3))
         filler = {"type": "user", "message": {"content": "y" * 1000}}
         self.write(*([filler] * 3000 + [entry(20, 300_000)]))  # ~3 MB transcript
         best = min(self._timed() for _ in range(3))
-        self.assertLess(best, 0.2)
+        self.assertLess(best - base, 0.15)
 
     def _timed(self):
         t = time.monotonic()
@@ -196,7 +199,7 @@ class CacheGuardTest(unittest.TestCase):
         self.write(entry(90, 300_000), entry(1, 300_000, sidechain=True, uuid="side"))
         self.assertEqual(self.run_hook()["decision"], "block")
 
-    def test_cezar_environment_never_blocks(self):
+    def test_engine_environment_never_blocks(self):
         self.write(entry(90, 300_000))
         self.assertIsNone(self.run_hook(env=dict(self.env, CEZ_REMOTE="1")))
 

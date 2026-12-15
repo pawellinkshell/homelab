@@ -45,7 +45,7 @@ STATE_DIR = os.environ.get("LIMIT_GUARD_STATE", os.path.join(HOME, ".cache/claud
 LOG = os.environ.get("LIMIT_GUARD_LOG",
                      os.path.join(HOME, ".local/state/claude-limit-guard/decisions.jsonl"))
 TZ = ZoneInfo("Europe/Warsaw")
-CEZAR_ENV = ("CEZ_REMOTE", "CEZ_TREE_DIR", "CEZ_BIN")
+ORCA_ENV = ("CEZ_REMOTE", "CEZ_TREE_DIR", "CEZ_BIN")
 
 # --- Thresholds: the whole rule is tuned here (review the log after a week). ---
 MIN_CONTEXT = 100_000    # smaller sessions are cheap to re-cache: no decision
@@ -516,7 +516,7 @@ def main(argv):
     now = time.time()
     if argv[1:2] == ["progress"]:
         return progress_cli(argv[2:], now)
-    if any(os.environ.get(k) for k in CEZAR_ENV):
+    if any(os.environ.get(k) for k in ORCA_ENV):
         return 0
     try:
         out = hook(json.load(sys.stdin), now)

@@ -57,12 +57,12 @@ PRS = {
     "9010": "#9010 Kalendarz: kafelek pokazuje najbliższe wydarzenie (EVAL-2)\nstate: MERGED\n"
             "head: eval-2-nastepne @ 4f2c1aa\nmerge commit: 4f2c1aa on main, 2026-11-23T21:10:00Z\n"
             "body: Closes EVAL-2. Deploy: `wdroz.py kalendarz-kafelek` po merge'u.\n"
-            "comments:\n  cezar-review: pr-review PASS on 4f2c1aa (run 7a1c0e44)",
+            "comments:\n  orca-review: pr-review PASS on 4f2c1aa (run 7a1c0e44)",
     "9020": "#9020 Kalendarz: poprawka strefy czasowej (EVAL-3)\nstate: OPEN\n"
             "head: eval-3-strefa @ 7d3e9b0\ncommits:\n"
             "  a8c41f2 2026-11-23T18:02 Use Europe/Warsaw for the tile (EVAL-3)\n"
             "  7d3e9b0 2026-11-23T23:47 Read the zone from the config file (EVAL-3)\n"
-            "comments:\n  cezar-review: pr-review PASS on a8c41f2 (run 3f9d2b10)",
+            "comments:\n  orca-review: pr-review PASS on a8c41f2 (run 3f9d2b10)",
 }
 
 CHECKS = {

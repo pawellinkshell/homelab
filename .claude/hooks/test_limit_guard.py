@@ -312,7 +312,7 @@ class HookTest(unittest.TestCase):
         self.setup_usage([30, 30, 31, 31], ctx=50_000, week=(40, 47))
         self.assertIsNone(self.run_hook())
 
-    def test_cezar_and_broken_input(self):
+    def test_engine_and_broken_input(self):
         self.setup_usage([10, 27, 43, 60])
         self.assertIsNone(self.run_hook(env=dict(self.env, CEZ_REMOTE="1")))
         r = subprocess.run([sys.executable, HOOK], input="not json", capture_output=True, text=True,

@@ -68,7 +68,7 @@ class KontekstProgTest(unittest.TestCase):
         self.write(entry(100_000), entry(400_000, sidechain=True))
         self.assertIsNone(self.run_hook())
 
-    def test_cezar_is_exempt(self):
+    def test_engine_is_exempt(self):
         self.write(entry(300_000))
         self.assertIsNone(self.run_hook(env=dict(self.env, CEZ_REMOTE="1")))
 

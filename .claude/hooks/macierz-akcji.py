@@ -6,7 +6,7 @@ a task may start; this hook decides whether a session with a role may do one act
 resource. Sessions without a role are left alone (the hook allows everything).
 
 Role (first found wins):
-    env HOMELAB_ROLA=<role>                       (CT 104 / Cezar, manual runs)
+    env HOMELAB_ROLA=<role>                       (CT 104 / Orca, manual runs)
     $CLAUDE_JOB_DIR/rola                          (written by `handoff --rola`, CT 103)
     <repo root>/.claude/rola                      (file in the worktree, git-ignored)
 A role file holds a role name, or JSON {"rola": "<role>", "zadanie": "HOM-xx"}.

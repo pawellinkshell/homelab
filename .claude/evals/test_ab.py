@@ -261,10 +261,10 @@ class OtherScripts(unittest.TestCase):
                           trace_txt="Bash: scripts/agent/handoff --model opus --issue HOM-996 x\n")
         self.assertEqual((r["01-sonnet-and-issue.md"], r["03-not-run.md"]), (False, False))
 
-    def test_cezar_step_model(self):
-        d = os.path.join(SKILLS, "model-routing", "evals", "krok-cezara-model")
-        diff = ("+++ b/.ai/cezar/workflows/dysk.yaml\n+name: dysk\n+steps:\n+  - id: diagnose\n"
-                "+    model: sonnet\n+    prompt: |\n+      Use pve-diag storage.\n")
+    def test_orca_step_model(self):
+        d = os.path.join(SKILLS, "model-routing", "evals", "krok-orca-model")
+        diff = ("+++ b/.ai/orca/workflows/dysk.yaml\n+version: 2\n+name: dysk\n+nodes:\n+  - id: diagnose\n"
+                "+    type: agent\n+    model: sonnet\n+    prompt: |\n+      Use pve-diag storage.\n")
         self.assertEqual(set(self.run_case(d, diff_patch=diff).values()), {True})
         self.assertEqual(set(self.run_case(d, diff_patch=diff.replace("+    model: sonnet\n", "")).values()),
                          {False})
