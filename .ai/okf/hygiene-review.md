@@ -4,7 +4,7 @@ description: Hygiene review: scripts/higiena scan (duplicates, orphan files, sta
 domain: agent-factory
 code_refs: [scripts/higiena/higiena, scripts/higiena/test_higiena.py, deploy/claude-usage/ct103-higiena.timer, scripts/higiena/po_scaleniu.py, scripts/higiena/test_po_scaleniu.py, scripts/orca/promocja-uwag, scripts/orca/test_promocja_uwag.py, .ai/orca/workflows/promocja-uwag.yaml]
 docs: [docs/agent-handoff.md, deploy/claude-usage/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-14T20:55:47Z}
+generated: {by: claude-code/homelab, at: 2026-12-15T15:28:46Z}
 stale_after: "2027-02-21"
 ---
 # Hygiene review

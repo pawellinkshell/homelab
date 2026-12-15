@@ -4,7 +4,7 @@ description: Host events in the ledger: deploys from pve-op, nightly backup step
 domain: agent-factory
 code_refs: [scripts/agent/zdarzenia-hostow, deploy/claude-usage/ct103-zdarzenia-hostow.timer, deploy/claude-usage/ct103-zadanie-zdarzenia-hostow.conf, scripts/agent/test_zdarzenia_hostow.py]
 docs: [docs/event-storming.md]
-generated: {by: claude-code/homelab, at: 2026-12-14T20:55:47Z}
+generated: {by: claude-code/homelab, at: 2026-12-15T15:28:46Z}
 stale_after: "2027-02-21"
 ---
 # Host events in the ledger
