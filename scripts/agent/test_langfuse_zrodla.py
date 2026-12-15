@@ -221,6 +221,18 @@ class Poziomy(unittest.TestCase):
         broken = check_run("verdict", "No file\n")
         self.assertEqual(lz.orca_scores(broken), [])
 
+    def test_verdict_score_skips_trailing_exit_lines_only(self):
+        # HOM-1638: the session-status line after the verdict (HOM-1634) must not hide it
+        def score(text, code):
+            return lz.verdict_score("r1", "r1:verdict", {"exitCode": code, "output": text}, "2026-12-15T10:00:00Z")
+        self.assertEqual(score("T\nVERDICT: pass\nExit yes\n", 0)["value"], "PASS")
+        self.assertEqual(score("T\nVERDICT: pass\nExit yes\nExit no\n\n", 0)["value"], "PASS")
+        self.assertEqual(score("T\nVERDICT: fail\nExit no\n", 1)["value"], "FAIL")
+        self.assertIsNone(score("T\nVERDICT: pass\nthanks\n", 0))
+        self.assertIsNone(score("T\nVERDICT: pass\nExit maybe\n", 0))
+        self.assertIsNone(score("T\nVERDICT: pass\nExit yes\nthanks\n", 0))
+        self.assertIsNone(score("Exit yes\n", 0))
+
     def test_verdict_score_takes_the_round_from_the_run_title(self):
         # HOM-1045 A7: pr-review titles end with " run N", with a note when the run is not counted
         for note in ("", ", not counted: main merge only"):
