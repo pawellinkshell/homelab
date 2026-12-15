@@ -288,10 +288,13 @@ def owner_line(row, conflicted=False):
         if needed > engine.MAX_EXTRA:
             return prefix + "limit rund wyczerpany (%s), ponad %d dodatkowych: zamknij PR" % (
                 _rounds(row), engine.MAX_EXTRA)
+        # HOM-1020: the parser skips a line without digits after HOM-, so the line is ready to paste
+        issue = row.get("issue")
+        hint = "" if issue else " (PR nie ma `Closes HOM-n`: wpisz numer zadania zamiast `HOM-n`)"
         return prefix + ("limit rund wyczerpany (%s): „Dodaj rundy” w panelu merge-guard z kodem TOTP "
                 "(HOM-1011), albo dopisz w CT 103 do `/etc/homelab/merge-guard-rundy` "
-                "linię `%s %d HOM-xx` (jedna runda więcej), albo zamknij PR"
-                % (_rounds(row), row.get("pr") or "<PR>", needed))
+                "linię `%s %d %s` (jedna runda więcej)%s, albo zamknij PR"
+                % (_rounds(row), row.get("pr") or "<PR>", needed, issue or "HOM-n", hint))
     if "scalenie" in (row.get("stages") or []):
         return "wszystkie bramy zaliczone: PR gotowy do scalenia przez właściciela"
     return "eskalacja (%s): %s" % (", ".join(row.get("stages") or []) or "-", row.get("reason") or "")
