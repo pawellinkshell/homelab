@@ -238,9 +238,6 @@ class Allowed(unittest.TestCase):
             "run-unit 104 homelab-repo-sync.service":
                 [["pct", "exec", "104", "--", "systemctl", "start", "--",
                   "homelab-repo-sync.service"]],
-            "run-unit 104 homelab-repo-sync.service":
-                [["pct", "exec", "104", "--", "systemctl", "start", "--",
-                  "homelab-repo-sync.service"]],
             "run-unit pve update-report.service":
                 [["systemctl", "start", "--", "update-report.service"]],
             "restart 104 caddy.service":

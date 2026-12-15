@@ -444,9 +444,8 @@ class Mappings(Sandbox):
         self.assertEqual(self.states(results), [State.FAIL, State.PASS])
         self.assertEqual(running, [Stage.REVIEW_B])
 
-    def test_hom1618_new_review_names_count_with_the_old_ones(self):
-        """HOM-1618 A2: „Orca review”/„Orca review B” are the same stages as the old names; the
-        newest status of a stage wins whatever its name."""
+    def test_newest_status_of_each_review_stage_wins(self):
+        """HOM-1618 A2, HOM-1620: per stage the newest status counts, whatever the input order."""
         results, running = sources.review_facts(HEAD, [
             status("Orca review B", "success", 300),
             status("Orca review B", "failure", 100, "FAIL (przebieg y)"),
