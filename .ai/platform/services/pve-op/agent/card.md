@@ -3,7 +3,7 @@ type: Module
 description: pve-op service card (deploy/pve-op on pve): deploy and host-operation events, rules and agent profile; facts stay in OKF card host-access.
 code_refs: [.ai/platform/services/pve-op/agent/events.yaml, .ai/platform/services/pve-op/agent/invariants.yaml, .ai/platform/services/pve-op/agent/agent.yaml]
 docs: [deploy/pve-op/README.md, docs/claude-gate.md]
-generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-15T10:00:00Z}
 stale_after: "2027-02-18"
 ---
 # pve-op (service card)

@@ -11,7 +11,7 @@ documented:
     rule: At most the policy limit of changing ops per local day (40 today); denied when used up.
     enforced_by: deploy/pve-op/policy.toml [limits] mutating_per_day, test_pve_op.py
   - id: deploy-from-origin-main
-    rule: deploy and app-deploy take files only from origin/main of the read-only mirror.
+    rule: deploy and app-deploy take files only from origin/main of the read-only mirror (app-deploy/app-diff may name a commit in its history, HOM-1624).
     enforced_by: deploy/pve-op/pve-op (repo.git, deploy key), test_pve_op.py
   - id: failed-deploy-rolls-back
     rule: A failed app-deploy or self-update restores the previous files and is logged.
