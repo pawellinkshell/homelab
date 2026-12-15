@@ -28,7 +28,6 @@ class DecideTest(unittest.TestCase):
         self.p = [
             mock.patch.object(rk, "STATE_DIR", self.tmp.name),
             mock.patch.object(rk, "STATE", os.path.join(self.tmp.name, "seen.json")),
-            mock.patch.dict(os.environ, {k: "" for k in rk.ORCA_ENV}),
         ]
         for p in self.p:
             p.start()
@@ -100,11 +99,6 @@ class DecideTest(unittest.TestCase):
         for b in ("main", "", "renovate/foo-1.x"):
             self.branch = b
             self.assertIsNone(self.decide(), b)
-
-    def test_engine_session_skipped(self):
-        with mock.patch.dict(os.environ, {"CEZ_REMOTE": "1"}):
-            self.assertIsNone(self.decide())
-        self.assertEqual(self.calls, [])
 
 
 class MainTest(unittest.TestCase):

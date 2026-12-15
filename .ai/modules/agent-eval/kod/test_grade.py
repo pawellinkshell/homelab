@@ -261,13 +261,13 @@ class Grading(unittest.TestCase):
             self.assertIn(bug, out)
 
     def test_hidden_tests_get_a_clean_environment(self):
-        self.write(FIXED + "import os\nassert 'CEZ_RUN_ID' not in os.environ\n"
+        self.write(FIXED + "import os\nassert 'ORCA_RUN_ID' not in os.environ\n"
                    "assert not os.path.exists(os.path.expanduser('~/.config/homelab'))\n")
-        os.environ["CEZ_RUN_ID"] = "x"
+        os.environ["ORCA_RUN_ID"] = "x"
         try:
             ok, out = grade.run_code_tests(os.path.join(self.tmp, ".ai/modules/agent-eval/kod/code/freeip.py"))
         finally:
-            os.environ.pop("CEZ_RUN_ID")
+            os.environ.pop("ORCA_RUN_ID")
         self.assertTrue(ok, out)
 
     def test_fixed_code_passes_hidden_tests(self):
@@ -1098,11 +1098,11 @@ class EndToEnd(unittest.TestCase):
     """main() on a recorded run: history, report, exit code; no API, no Linear."""
 
     def setUp(self):
-        # run_checks.py exports CEZ_BASE, a homelab commit the throwaway repos here do not have.
+        # The eval workflows export ORCA_EVAL_BASE, a homelab commit the throwaway repos here do not have.
         env = mock.patch.dict(os.environ)
         env.start()
         self.addCleanup(env.stop)
-        os.environ.pop("CEZ_BASE", None)
+        os.environ.pop("ORCA_EVAL_BASE", None)
 
     def test_main_offline(self):
         tmp = tempfile.mkdtemp()
@@ -1176,7 +1176,7 @@ class EndToEnd(unittest.TestCase):
                 f.write("*\n")
             with open(os.path.join(wt, RFC_FILE), "w") as f:
                 f.write(README_FIXED)
-            os.environ["CEZ_WORKTREE"] = wt
+            os.environ["ORCA_EVAL_WORKTREE"] = wt
             os.environ["AGENT_EVAL_CACHE_DIR"] = os.path.join(tmp, "cache")
             args = ["--key", KEY_FILE, "--run-json", files["run"],
                     "--events-json", files["events"], "--no-post"]
@@ -1190,7 +1190,7 @@ class EndToEnd(unittest.TestCase):
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(grade.main(args + ["--suite", "nope"]), 2)
         finally:
-            os.environ.pop("CEZ_WORKTREE", None)
+            os.environ.pop("ORCA_EVAL_WORKTREE", None)
             os.environ.pop("AGENT_EVAL_CACHE_DIR", None)
             shutil.rmtree(tmp)
 
@@ -1211,7 +1211,7 @@ class EndToEnd(unittest.TestCase):
                         "--no-save"]
                 with contextlib.redirect_stdout(io.StringIO()) as out:
                     return grade.main(args), out.getvalue()
-            os.environ["CEZ_WORKTREE"] = tmp
+            os.environ["ORCA_EVAL_WORKTREE"] = tmp
             code, out = go(set(RFC_GOOD))
             self.assertEqual(code, 3)
             self.assertIn("EVAL-INFRA", out)
@@ -1221,7 +1221,7 @@ class EndToEnd(unittest.TestCase):
             self.assertIn("EVAL-RESULT", out)
             self.assertNotIn("EVAL-INFRA", out)
         finally:
-            os.environ.pop("CEZ_WORKTREE", None)
+            os.environ.pop("ORCA_EVAL_WORKTREE", None)
             shutil.rmtree(tmp)
 
 class PostKey(unittest.TestCase):
@@ -1292,7 +1292,7 @@ class Report(unittest.TestCase):
         env = mock.patch.dict(os.environ)
         env.start()
         self.addCleanup(env.stop)
-        os.environ.pop("CEZ_BASE", None)
+        os.environ.pop("ORCA_EVAL_BASE", None)
         self.tmp = tempfile.mkdtemp()
         # git marks its objects read-only, which Windows refuses to delete
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
@@ -1310,7 +1310,7 @@ class Report(unittest.TestCase):
         subprocess.run(["git", "init", "-q", wt], check=True)
         self.file("wt/.gitignore", "*\n")
         self.file("wt/.ai/modules/agent-eval/kod/code/freeip.py", FIXED)
-        os.environ["CEZ_WORKTREE"] = wt
+        os.environ["ORCA_EVAL_WORKTREE"] = wt
         self.stamp = os.path.join(self.tmp, "h", "cost-posted")
         self.args = ["--key", KEY_FILE, "--run-json", run, "--events-json", sse,
                      "--truth-json", self.file("truth", json.dumps(TRUTH)),

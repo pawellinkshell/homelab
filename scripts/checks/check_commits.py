@@ -71,7 +71,7 @@ def commits(rng):
 
 
 def default_range():
-    base = os.environ.get("CEZ_BASE") or "origin/main"
+    base = os.environ.get("HOMELAB_BASE") or "origin/main"
     ok = subprocess.run(["git", "rev-parse", "--verify", "-q", base], capture_output=True).returncode == 0
     return f"{base if ok else 'main'}..HEAD"
 

@@ -22,7 +22,7 @@ class KontekstProgTest(unittest.TestCase):
         self.tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tmp, True)  # HOM-850
         self.transcript = os.path.join(self.tmp, "t.jsonl")
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith("CEZ_")}
+        self.env = dict(os.environ)
         self.env["HOME"] = self.env["USERPROFILE"] = self.tmp  # USERPROFILE: ~ on Windows
 
     def write(self, *entries):
@@ -69,10 +69,6 @@ class KontekstProgTest(unittest.TestCase):
     def test_sidechain_usage_is_ignored(self):
         self.write(entry(100_000), entry(400_000, sidechain=True))
         self.assertIsNone(self.run_hook())
-
-    def test_engine_is_exempt(self):
-        self.write(entry(300_000))
-        self.assertIsNone(self.run_hook(env=dict(self.env, CEZ_REMOTE="1")))
 
     def test_missing_transcript_never_fails(self):
         self.assertIsNone(self.run_hook())

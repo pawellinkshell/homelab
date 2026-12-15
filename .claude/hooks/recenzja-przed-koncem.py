@@ -10,7 +10,7 @@ comment exists for the head SHA, it blocks the stop once and tells the session w
 Never traps a session:
   - blocks at most once per (session, head SHA), and never when `stop_hook_active` is set;
   - lets the stop through on any error (no network, `gh` failure, timeout, bad input);
-  - skips engine sessions (`ORCA_ENV`), `main`, detached HEAD and Renovate branches.
+  - skips `main`, detached HEAD and Renovate branches.
 """
 import json
 import os
@@ -23,7 +23,6 @@ HOME = os.path.expanduser("~")
 GH = os.environ.get("RECENZJA_GH", os.path.join(HOME, ".local/bin/gh"))
 STATE_DIR = os.environ.get("RECENZJA_DIR", os.path.join(HOME, ".cache/claude-recenzja-przed-koncem"))
 STATE = os.path.join(STATE_DIR, "seen.json")
-ORCA_ENV = ("CEZ_REMOTE", "CEZ_TREE_DIR", "CEZ_BIN")
 KEEP = 7 * 86400
 MARKER = re.compile(r"<!-- orca-pr-review run=\S+ sha=([0-9a-f]{40}) verdict=(\w+) -->")
 
@@ -97,7 +96,7 @@ def save_seen(seen):
 
 def decide(data, now):
     """The hook's JSON output as a dict, or None to let the stop through."""
-    if data.get("stop_hook_active") or any(os.environ.get(k) for k in ORCA_ENV):
+    if data.get("stop_hook_active"):
         return None
     cwd = data.get("cwd") or os.getcwd()
     branch = branch_of(cwd)

@@ -31,7 +31,6 @@ MAX_PROMPT = 80          # a longer prompt is a new instruction, not a bare "con
 LIVE_HOURS = 12          # cursors of other windows older than this are not listed
 KEEP_DAYS = 7            # dead windows' cursors are removed after this
 TAIL_BYTES = 400_000
-ORCA_ENV = ("CEZ_REMOTE", "CEZ_TREE_DIR", "CEZ_BIN")   # engine agents: no window, no /clear
 
 
 def _stat(pid):
@@ -250,8 +249,6 @@ def hook(data, now, win=None):
 
 
 def main():
-    if any(os.environ.get(k) for k in ORCA_ENV):
-        return 0
     try:
         out = hook(json.load(sys.stdin), time.time())
     except Exception:  # noqa: BLE001 - a hook must never block the session

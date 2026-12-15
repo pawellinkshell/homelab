@@ -526,7 +526,7 @@ def main(argv=None):
                      - {n for s, rel in rules for n in (s, rel.split("/")[-3])})
     # Drift fails only a change that touches the inputs (HOM-380 review): a Renovate PR or a
     # PR elsewhere must not fail on a file it never touched; it gets a warning instead.
-    changed = None if args.write else changed_since(os.environ.get("CEZ_BASE") or "main", ROOT)
+    changed = None if args.write else changed_since(os.environ.get("HOMELAB_BASE") or "main", ROOT)
     renovate = os.environ.get("PR_AUTHOR") == "renovate[bot]"
     errors, warnings = [f"no platform agent or module {n}" for n in unknown], []
     for rel, s in todo:

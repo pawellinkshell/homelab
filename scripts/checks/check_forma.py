@@ -284,7 +284,7 @@ def read(path):
 
 
 def default_base():
-    base = os.environ.get("CEZ_BASE") or "origin/main"
+    base = os.environ.get("HOMELAB_BASE") or "origin/main"
     ok = subprocess.run(["git", "-C", ROOT, "rev-parse", "--verify", "-q", base],
                         capture_output=True).returncode == 0
     return base if ok else "main"
@@ -293,8 +293,8 @@ def default_base():
 def default_head():
     """PR head, not HEAD: on a pull_request event actions/checkout checks out the merge
     commit with a newer main, whose commits and cards are not the PR's (HOM-645)."""
-    head = os.environ.get("CEZ_HEAD")
-    if not head and os.environ.get("GITHUB_EVENT_PATH"):
+    head = None
+    if os.environ.get("GITHUB_EVENT_PATH"):
         try:
             with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as f:
                 head = (json.load(f).get("pull_request") or {}).get("head", {}).get("sha")

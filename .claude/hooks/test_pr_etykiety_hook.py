@@ -17,7 +17,7 @@ class Hook(unittest.TestCase):
             mark = Path(d) / "called"
             fake = Path(d) / "fake"
             fake.write_text("import sys, pathlib\npathlib.Path(%r).write_text(' '.join(sys.argv[1:]))\n" % str(mark))
-            env = {k: v for k, v in os.environ.items() if not k.startswith("CEZ_")}
+            env = dict(os.environ)
             env["PR_ETYKIETY_BIN"] = str(fake)
             data = {"tool_name": tool, "tool_input": {"command": cmd},
                     "tool_response": {"stdout": stdout, "stderr": ""}}

@@ -66,7 +66,7 @@ PORTS = {
 }
 MODELS = {"claude": ("haiku", "sonnet", "opus"), "codex": None}
 RUN_ENV_KEYS = ("ORCA_RUN_ID", "ORCA_RUN_FILE", "ORCA_BASE", "ORCA_BASE_SHA", "ORCA_WORKFLOW",
-                "ORCA_ISSUE", "ORCA_PR", "CEZ_BASE", "CEZ_RUN_ID")
+                "ORCA_ISSUE", "ORCA_PR", "HOMELAB_BASE")
 OWNER_LABEL = "czeka-na-właściciela"
 AGENT_POLL_S = 2
 # Workflows that deliver no repo change: their worktree is removed once the run ended (HOM-709;
@@ -432,9 +432,9 @@ class Engine:
             "ORCA_BASE": self.run["base"], "ORCA_BASE_SHA": self.run.get("baseSha") or "",
             "ORCA_WORKFLOW": self.run["workflow"],
             "ORCA_ISSUE": self.run.get("issue") or "", "ORCA_PR": str(self.run.get("pr") or ""),
-            # Scripts written for the previous engine read these two (HOM-659 renames them). CEZ_BASE is the remote
+            # The repo checks diff against HOMELAB_BASE (HOM-1644): the remote
             # ref: a worktree's local base branch may be stale (review a5aab012).
-            "CEZ_BASE": "origin/" + self.run["base"], "CEZ_RUN_ID": self.run["id"],
+            "HOMELAB_BASE": "origin/" + self.run["base"],
         })
         return env
 

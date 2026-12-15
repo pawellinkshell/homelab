@@ -14,8 +14,7 @@ goes through.
 
 Never traps a session:
   - blocks at most once per session, and never when `stop_hook_active` is set;
-  - lets the stop through on any error (no transcript, bad JSON, unreadable state);
-  - skips engine sessions (`ORCA_ENV`).
+  - lets the stop through on any error (no transcript, bad JSON, unreadable state).
 """
 import json
 import os
@@ -26,7 +25,6 @@ import time
 HOME = os.path.expanduser("~")
 STATE_DIR = os.environ.get("WERYFIKACJA_DIR", os.path.join(HOME, ".cache/claude-weryfikacja-przed-koncem"))
 STATE = os.path.join(STATE_DIR, "seen.json")
-ORCA_ENV = ("CEZ_REMOTE", "CEZ_TREE_DIR", "CEZ_BIN")
 KEEP = 7 * 86400
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 
@@ -145,7 +143,7 @@ def save_seen(seen):
 
 def decide(data, now):
     """The hook's JSON output as a dict, or None to let the stop through."""
-    if data.get("stop_hook_active") or any(os.environ.get(k) for k in ORCA_ENV):
+    if data.get("stop_hook_active"):
         return None
     path = data.get("transcript_path")
     if not path:

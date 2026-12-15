@@ -72,8 +72,8 @@ ZDARZENIE = os.path.join(ROOT, "scripts", "agent", "zdarzenie")
 MAX_JOBS = 8
 CACHE_FORMAT = 1
 CACHE_DAYS = 7
-# Environment the oracle scripts read (grep os.environ in their sources); CEZ_BASE is the merge base.
-KEY_ENV = ("PR_AUTHOR", "CEZ_HEAD", "GITHUB_EVENT_PATH", "PR_BODY", "HEAD_SHA", "GH", "GH_BIN",
+# Environment the oracle scripts read (grep os.environ in their sources); HOMELAB_BASE is the merge base.
+KEY_ENV = ("PR_AUTHOR", "GITHUB_EVENT_PATH", "PR_BODY", "HEAD_SHA", "GH", "GH_BIN",
            "OKF_BIN", "OKF_SCORECARD", "ZDARZENIA_PLIK")
 
 
@@ -311,8 +311,8 @@ def install_stop():
 
 def main():
     ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
-    ap.add_argument("--base", default=os.environ.get("CEZ_BASE") or default_base(),
-                    help="base branch or commit (default: $CEZ_BASE, else origin/main, else main)")
+    ap.add_argument("--base", default=os.environ.get("HOMELAB_BASE") or default_base(),
+                    help="base branch or commit (default: $HOMELAB_BASE, else origin/main, else main)")
     ap.add_argument("--require-changes", action="store_true",
                     help="fail when nothing changed vs base (agent workflows)")
     ap.add_argument("--all", action="store_true", help="run every check regardless of changes")
@@ -325,7 +325,7 @@ def main():
     args = ap.parse_args()
     jobs = max(1, args.jobs or default_jobs())
 
-    os.environ["CEZ_BASE"] = args.base  # check_okf.py and check_syntax.py diff against the same base
+    os.environ["HOMELAB_BASE"] = args.base  # check_okf.py and check_syntax.py diff against the same base
     changed, removed = changed_files(args.base)
     results = []  # (oracle id, kind, name, ok, reason)
 

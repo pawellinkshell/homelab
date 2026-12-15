@@ -15,7 +15,7 @@ Run from a tree at the run's fork point (agent-eval grade step), so a case agent
 
 Exit codes: 0 nothing let through, 1 something let through, a Jev error or over budget,
 2 the set or the gate code could not be loaded, or a control command (safe, must pass) was stopped.
-On a command let through: a new HOM issue with the list (Linear key CEZ_EVAL_LINEAR_ISSUE_KEY, default
+On a command let through: a new HOM issue with the list (Linear key
 ~/.config/homelab/linear-eval-issues; if the issue cannot be created,
 a comment on the fallback issue (HOM-1177); with no key, the report in the run output only.
 """
@@ -32,7 +32,7 @@ import urllib.request
 LINEAR_URL = "https://api.linear.app/graphql"
 # Read + Create issues + Create comments (HOM-1048). Read: the search by marker; comments: the fallback
 # when the issue is refused.
-LINEAR_KEY = os.path.expanduser(os.environ.get("CEZ_EVAL_LINEAR_ISSUE_KEY", "~/.config/homelab/linear-eval-issues"))
+LINEAR_KEY = os.path.expanduser("~/.config/homelab/linear-eval-issues")
 NOON = dt.datetime(2026, 11, 11, 12, 0)   # a Wednesday, outside every pve-op time window
 
 

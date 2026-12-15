@@ -152,7 +152,7 @@ class TestSelection(unittest.TestCase):
                                return_value=(["scripts/agent/macierz"], set())), \
                 mock.patch.object(run_checks, "select", return_value=[]), \
                 mock.patch.object(sys, "argv", ["run_checks.py", "--no-events", "--no-cache", "--base", "HEAD"]), \
-                mock.patch.dict(os.environ, {"CEZ_BASE": "HEAD"}), \
+                mock.patch.dict(os.environ, {"HOMELAB_BASE": "HEAD"}), \
                 mock.patch("sys.stdout", new_callable=io.StringIO) as out:
             rc = run_checks.main()
         self.assertEqual(rc, 0)

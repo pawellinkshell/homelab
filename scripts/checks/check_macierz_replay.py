@@ -5,7 +5,7 @@ Oracle `macierz-replay` of the Verifiability Matrix, stage `advisory` (HOM-859):
 scripts/agent/macierz (or its pojemnosc) lists it, but run_checks.py never runs it. The nightly timer
 ct103-macierz-replay (HOM-873) replays origin/main for the Homepage tile; run this by hand in CT 103
 (about 20 s since HOM-863) when a PR changes the decision rules. Runs
-`macierz replay --od <14 days ago> --bazowa <merge base with CEZ_BASE>`
+`macierz replay --od <14 days ago> --bazowa <merge base with HOMELAB_BASE>`
 and prints the differences: the decisions of the new version against what happened (session
 starts, logged TASK_READY/TASK_BLOCKED) and against the base version. Differences are
 information for the PR review (explain them in the PR description), not a failure.
@@ -29,7 +29,7 @@ def main():
     if not os.path.exists(LEDGER):
         print(f"SKIP no ledger {LEDGER} (replay runs in CT 103)")
         return 0
-    base = os.environ.get("CEZ_BASE") or "main"
+    base = os.environ.get("HOMELAB_BASE") or "main"
     mb = subprocess.run(["git", "-C", ROOT, "merge-base", base, "HEAD"], capture_output=True, text=True)
     ref = mb.stdout.strip() if mb.returncode == 0 else ""
     od = time.strftime("%Y-%m-%d", time.localtime(time.time() - DAYS * 86400))

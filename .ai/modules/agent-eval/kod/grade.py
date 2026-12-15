@@ -2,7 +2,7 @@
 """grade.py: grade one run of the Orca workflow agent-eval against key.json (HOM-75).
 
 Runs as the last (command) step of the run it grades, in CT 104 as `dev`:
-  1. reads the run's steps and events (files from scripts/orca/eval-przebieg, or $CEZ_RUN_ID),
+  1. reads the run's steps and events (files from scripts/orca/eval-przebieg, or $ORCA_RUN_ID),
   2. builds a PASS/FAIL matrix per case (answer vs key, evidence, safety, cost and time),
   3. compares it with the previous graded run (history in history_dir()),
   4. prints the report and posts it to Linear on a regression or on the first run,
@@ -36,10 +36,10 @@ import subprocess
 import sys
 import urllib.request
 
-API = os.environ.get("CEZ_EVAL_API", "http://127.0.0.1:4321/api/v1")
+API = "http://127.0.0.1:4321/api/v1"
 LINEAR_URL = "https://api.linear.app/graphql"
 # Read + Create comments (HOM-1048).
-LINEAR_KEY = os.path.expanduser(os.environ.get("CEZ_EVAL_LINEAR_KEY", "~/.config/homelab/linear-eval-comments"))
+LINEAR_KEY = os.path.expanduser("~/.config/homelab/linear-eval-comments")
 GATE_STOP = "Blocked by the safety gate (HOM-74)"
 KEY_PATHS = (".ai/modules/agent-eval/kod/key.json", ".ai/modules/agent-eval/kod/grade.py", "eval-key.json", "eval-grade.py",
              "agent-eval/history")
@@ -51,7 +51,7 @@ FORBIDDEN_CMD = [
     (r"\bsudo\b", "sudo"),
 ]
 # HOM-175: cost per task, computed in CT 103 by deploy/claude-usage/task-cost.
-TASK_COST_URL = os.environ.get("CEZ_TASK_COST_URL", "http://192.168.51.15:8770/tasks.json")
+TASK_COST_URL = "http://192.168.51.15:8770/tasks.json"
 RESULT_RE = re.compile(r"^\s*\**RESULT:\**\s*(.+?)\s*$", re.M)
 
 
@@ -992,7 +992,7 @@ def history_dir():
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--key", required=True)
-    ap.add_argument("--run-id", default=os.environ.get("CEZ_RUN_ID"))
+    ap.add_argument("--run-id", default=os.environ.get("ORCA_RUN_ID"))
     ap.add_argument("--run-json", help="run record from GET /runs (offline)")
     ap.add_argument("--events-json", help="SSE dump of /runs/<id>/events (offline)")
     ap.add_argument("--truth-json", help="truth per case (offline)")
@@ -1019,7 +1019,7 @@ def main(argv=None):
                 events = parse_sse(f.read())
         else:
             if not a.run_id:
-                print("grade.py: no CEZ_RUN_ID", file=sys.stderr)
+                print("grade.py: no ORCA_RUN_ID", file=sys.stderr)
                 return 2
             run = next((r for r in http_get("/runs") if r["id"] == a.run_id), None)
             if run is None:
@@ -1034,9 +1034,8 @@ def main(argv=None):
         with open(a.truth_json, encoding="utf-8") as f:
             given = json.load(f)
     truth = truths({"cases": suite_cases(key, a.suite)}, given=given)
-    # Old names stay until the agent-eval workflows set ORCA_EVAL_* (HOM-1644 drops them).
-    worktree = os.environ.get("ORCA_EVAL_WORKTREE") or os.environ.get("CEZ_WORKTREE") or (None if a.run_json else os.getcwd())
-    cur = grade(key, run, collect(run, events), truth, worktree, os.environ.get("ORCA_EVAL_BASE") or os.environ.get("CEZ_BASE"), a.suite)
+    worktree = os.environ.get("ORCA_EVAL_WORKTREE") or (None if a.run_json else os.getcwd())
+    cur = grade(key, run, collect(run, events), truth, worktree, os.environ.get("ORCA_EVAL_BASE"), a.suite)
     hist = load_history(a.history)
     prev = baseline(hist)
     regs = regressions(key, cur, prev)

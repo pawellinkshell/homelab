@@ -22,8 +22,6 @@ _spec.loader.exec_module(cg)
 
 
 def main():
-    if any(os.environ.get(k) for k in cg.ORCA_ENV):
-        return 0
     try:
         data = json.load(sys.stdin)
         _, ctx = cg.last_usage(data["transcript_path"])

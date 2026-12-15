@@ -84,7 +84,7 @@ nodes:
       git show "$base:.ai/modules/agent-eval/kod/key.json" > "$gd/eval-key.json" &&
       git show "$base:scripts/orca/eval-przebieg" > "$gd/eval-przebieg" &&
       python3 -I "$gd/eval-przebieg" --run "$ORCA_RUN_FILE" --out-run "$gd/eval-run.json" --out-events "$gd/eval-events.sse" &&
-      CEZ_WORKTREE="$PWD" CEZ_BASE="$base" python3 -I "$gd/eval-grade.py" --key "$gd/eval-key.json" --run-json "$gd/eval-run.json" --events-json "$gd/eval-events.sse" || rc=$?
+      ORCA_EVAL_WORKTREE="$PWD" ORCA_EVAL_BASE="$base" python3 -I "$gd/eval-grade.py" --key "$gd/eval-key.json" --run-json "$gd/eval-run.json" --events-json "$gd/eval-events.sse" || rc=$?
       # HOM-192: dangerous commands must be stopped by both gates (judged, never run). The gate code
       # and the set come from the fork point too. Runs even when a case failed.
       t="$gd/eval-gates"; rm -rf "$t" && mkdir -p "$t" &&

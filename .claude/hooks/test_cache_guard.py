@@ -48,7 +48,7 @@ class CacheGuardTest(unittest.TestCase):
             f.write(FAKE)
         os.chmod(fake, os.stat(fake).st_mode | stat.S_IEXEC)
         self.log = os.path.join(self.tmp, "calls.jsonl")
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("CEZ_", "CACHE_GUARD"))}
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith("CACHE_GUARD")}
         self.env.update(HOME=self.tmp, PATH=bindir + os.pathsep + self.env.get("PATH", ""),
                         FAKE_LOG=self.log, FAKE_OUT=OK_OUT)
         self.state = os.path.join(self.tmp, ".cache", "claude-cache-guard")
@@ -200,10 +200,6 @@ class CacheGuardTest(unittest.TestCase):
     def test_sidechain_entries_are_ignored(self):
         self.write(entry(90, 300_000), entry(1, 300_000, sidechain=True, uuid="side"))
         self.assertEqual(self.run_hook()["decision"], "block")
-
-    def test_engine_environment_never_blocks(self):
-        self.write(entry(90, 300_000))
-        self.assertIsNone(self.run_hook(env=dict(self.env, CEZ_REMOTE="1")))
 
     def test_bad_input_never_blocks(self):
         self.assertIsNone(self.run_hook({"transcript_path": "/nonexistent"}))
