@@ -1,6 +1,6 @@
 # Dysk sieciowy: CT 106 `nas` z Sambą
 
-Wdrożenie [szybkiego dysku sieciowego](../../docs/szybki-dysk-sieciowy.md) ([HOM-281](https://linear.app/pawel-linkshell-homelab/issue/HOM-281)) na dysku właściciela: **HDD 2,5" 750 GB, 7200 obr./min**. Opis w [Lenovo PVE](../../docs/lenovo-pve.md#dysk-sieciowy-ct-106), adres w [mapie adresów](../../docs/service-addresses.md).
+Wdrożenie [szybkiego dysku sieciowego](../../../../../docs/szybki-dysk-sieciowy.md) ([HOM-281](https://linear.app/pawel-linkshell-homelab/issue/HOM-281)) na dysku właściciela: **HDD 2,5" 750 GB, 7200 obr./min**. Opis w [Lenovo PVE](../../../../../docs/lenovo-pve.md#dysk-sieciowy-ct-106), adres w [mapie adresów](../../../../../docs/service-addresses.md).
 
 | Element | Ustawienie |
 |---|---|
@@ -22,7 +22,7 @@ Wdrożenie [szybkiego dysku sieciowego](../../docs/szybki-dysk-sieciowy.md) ([HO
 | `utworz-ct.sh` | `pve`, root | Tworzy CT 106 (jeśli go nie ma), uruchamia `ct/setup.sh` i instaluje `unattended-upgrades` |
 | `ct/setup.sh` | CT 106, root | Samba, konta, katalogi udziałów, nftables, wyłączone `nmbd` i SSH, sprawdzenia na końcu |
 | `ct/smb.conf`, `ct/nftables.conf` | CT 106 | Konfiguracja Samby i zapory |
-| `test_nas.py` | CT 103 / CI | `python3 deploy/nas/test_nas.py` |
+| `test_nas.py` | CT 103 / CI | `python3 .ai/infra/compute/nas/kod/test_nas.py` |
 
 ## Wdrożenie
 
@@ -31,13 +31,13 @@ Dysk w zatoce 2,5" L480 musi mieć **7 mm** grubości. Dysk 9,5 mm (większość
 Kroki 2–4 to polecenia na `pve` jako root. Agent wysyła je z CT 103 jednym wywołaniem (pas 3, `ssh pve-ask`, zatwierdza właściciel), z kopii plików z `origin/main`. Przykład dla kroku 2:
 
 ```bash
-cd ~/homelab && git fetch -q origin && git archive origin/main deploy/nas deploy/unattended-upgrades | ssh pve-ask 'set -e; rm -rf /tmp/hom281; mkdir /tmp/hom281; tar -C /tmp/hom281 -xf -; sudo python3 /tmp/hom281/deploy/nas/nas-dysk lista # HOM-281'
+cd ~/homelab && git fetch -q origin && git archive origin/main .ai/infra/compute/nas/kod deploy/unattended-upgrades | ssh pve-ask 'set -e; rm -rf /tmp/hom281; mkdir /tmp/hom281; tar -C /tmp/hom281 -xf -; sudo python3 /tmp/hom281/.ai/infra/compute/nas/kod/nas-dysk lista # HOM-281'
 ```
 
 1. **Właściciel:** podłącza dysk do Lenovo i zakłada na routerze rezerwację `192.168.51.23` dla MAC `BC:24:11:4E:A5:06`, nazwa `nas`.
 2. **Rozpoznanie (tylko odczyt):** `nas-dysk lista`, potem `nas-dysk sprawdz <numer>`. Oczekiwane: SMART `PASSED`, 0 realokowanych i oczekujących sektorów, rozmiar ok. 750 GB, a w kolumnie stanu „kandydat”.
 3. **Formatowanie (usuwa dane z tego dysku):** `nas-dysk formatuj <numer> --potwierdz <numer>`. Na końcu rusza długi test SMART (ok. 2 h, dysk działa w tym czasie); wynik w `nas-dysk sprawdz <numer>`.
-4. **Kontener:** `utworz-ct.sh` (z katalogu `/tmp/hom281/deploy/nas`). Na końcu pokazuje konfigurację CT i czy adres odpowiada.
+4. **Kontener:** `utworz-ct.sh` (z katalogu `/tmp/hom281/.ai/infra/compute/nas/kod`). Na końcu pokazuje konfigurację CT i czy adres odpowiada.
 5. **Hasła (właściciel):** niżej.
 6. **Panel, kontrola i kopia:** po scaleniu PR agent wdraża `homepage`, `nightly-backup` i `vzdump-check` przez pve-op, a po pierwszej nocy sprawdza grupę `host/nas-auto` w PBS i log `vzdump-check`.
 

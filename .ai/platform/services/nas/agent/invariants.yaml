@@ -5,4 +5,4 @@ invariants: []
 documented:
   - id: no-guest
     rule: No guest access; 445 only from the LAN.
-    enforced_by: deploy/nas/ct smb.conf, test_nas.py
+    enforced_by: .ai/infra/compute/nas/kod/ct smb.conf, test_nas.py

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Creates CT 106 nas (HOM-281) on pve and prepares it: Samba (ct/setup.sh) and security-only
-# unattended-upgrades (../unattended-upgrades/install.sh). Run as root on pve from a copy of
-# deploy/ that holds nas/ and unattended-upgrades/ side by side (README.md, "Wdrożenie").
+# unattended-upgrades (deploy/unattended-upgrades/install.sh). Run as root on pve from a copy of
+# the repo with .ai/infra/compute/nas/kod and deploy/unattended-upgrades (README.md, "Wdrożenie").
 # Needs /mnt/szybki mounted (nas-dysk formatuj). Idempotent: an existing CT 106 is only set up.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -44,7 +44,7 @@ done
 pct exec "$CTID" -- /root/nas-setup/setup.sh
 
 echo "== unattended-upgrades"
-../unattended-upgrades/install.sh "$CTID"
+../../../../../deploy/unattended-upgrades/install.sh "$CTID"  # repo root is five levels up
 
 echo "== after"
 pct config "$CTID" | grep -E '^(hostname|mp0|net0|onboot|unprivileged):'
