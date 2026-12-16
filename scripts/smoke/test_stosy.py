@@ -37,6 +37,17 @@ class Katalog(unittest.TestCase):
             self.assertEqual(stosy.katalog("firefly", root=root), "deploy/firefly")
             self.assertEqual(stosy.katalog("nowy", root=root), "deploy/nowy")
 
+    def test_new_roots_in_order(self):
+        # HOM-1670: the four roots of the decision code-next-to-card; modules first, deploy/ last
+        roots = [".ai/modules/x/kod", ".ai/platform/engine/x/kod", ".ai/platform/services/x/kod",
+                 ".ai/infra/updates/x/kod", ".ai/infra/compute/x/kod", "deploy/x"]
+        self.assertEqual([p.format(x="x") for p in stosy.KORZENIE], roots)
+        for i, want in enumerate(roots):
+            self.assertEqual(stosy.katalog("x", exists=set(roots[i:]).__contains__), want)
+        # langfuse: the CT setup in infra/compute never hides the stack in modules
+        have = {".ai/modules/langfuse/kod", ".ai/infra/compute/langfuse/kod"}
+        self.assertEqual(stosy.katalog("langfuse", exists=have.__contains__), ".ai/modules/langfuse/kod")
+
     def test_exists_injected(self):
         # pve-op passes a blob-tree lookup instead of the file system
         seen = {".ai/modules/pve-op/kod"}
@@ -66,6 +77,11 @@ class ZeSciezki(unittest.TestCase):
         self.assertEqual(f("deploy/homepage/config/services.yaml"), "homepage")
         self.assertEqual(f(".ai/modules/homepage/kod/config/services.yaml"), "homepage")
         self.assertEqual(f(".ai/modules/homepage/kod/x"), "homepage")
+        for root in ("platform/engine", "platform/services", "infra/updates", "infra/compute"):  # HOM-1670
+            self.assertEqual(f(".ai/%s/lab/kod/Caddyfile" % root), "lab")
+            self.assertIsNone(f(".ai/%s/lab/card.md" % root))
+            self.assertIsNone(f(".ai/%s/lab/kod" % root))
+        self.assertIsNone(f(".ai/infra/nodes/lab/kod/x"))
         for p in ("deploy/README.md", "deploy/homepage", ".ai/modules/homepage/card.md",
                   ".ai/modules/homepage/kod", ".ai/modules/homepage/kodx/a", "docs/deploy/x/y",
                   "scripts/smoke/stosy.py", ""):

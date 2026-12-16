@@ -200,6 +200,37 @@ class UnitTest(unittest.TestCase):
         self.assertIn("/.ai/modules/pve-op/kod/ @pawellinkshell",
                       (REPO / ".github/CODEOWNERS").read_text().splitlines())
 
+    def test_new_kod_roots_keep_deploy_class(self):
+        # HOM-1670: kod/ in the other roots of KORZENIE keeps the class of deploy/<x>/ too
+        roots = (".ai/platform/engine", ".ai/platform/services", ".ai/infra/updates", ".ai/infra/compute")
+        names = sorted(d.name for d in (REPO / "deploy").iterdir() if d.is_dir()) + ["nowy-stos"]
+        for root in roots:
+            for x in names:
+                for f in ("x", "README.md", "docker-compose.yml", "ts-config/x", "sub/a.py"):
+                    old, new = "deploy/%s/%s" % (x, f), "%s/%s/kod/%s" % (root, x, f)
+                    if am.classify(old) != "C":  # C homes are listed at their target root only
+                        self.assertEqual(am.classify(new), am.classify(old), new)
+                for link in ("%s/%s/kod" % (root, x), "%s/%s" % (root, x)):
+                    self.assertIsNone(am.classify(link), link)
+        self.assertEqual(am.classify(".ai/platform/services/pve-op/kod/pve-op"), "C")
+        self.assertEqual(am.classify(".ai/platform/engine/claude-gate/kod/x"), "C")
+        self.assertEqual(am.classify(".ai/infra/compute/lab/kod/Caddyfile"), "B")
+        self.assertEqual(am.classify(".ai/infra/updates/update-report/kod/x"), "B")
+        self.assertIsNone(am.classify(".ai/infra/compute/nas/kod/utworz-ct.sh"))
+        # only a file in place of the unit folder has no class; files inside a unit outside kod/ stay A
+        self.assertIsNone(am.classify(".ai/infra/compute/nas"))
+        self.assertEqual(am.classify(".ai/infra/compute/nas/utworz-ct.sh"), "A")
+        self.assertEqual(am.classify(".ai/platform/services/smoke/module.yaml"), "A")
+        for p in (".ai/infra/compute/nas/card.md", ".ai/infra/compute/103.md", ".ai/infra/card.md",
+                  ".ai/platform/services/x/agent/agent.yaml", ".ai/infra/nodes/lenovo/deploy/x",
+                  ".ai/infra/compute/lab/kodx/a.md"):
+            self.assertEqual(am.classify(p), "A", p)
+        # every C deploy/<x>/ has its future home at the unit of scripts/okf/jednostki.json as C
+        units = json.loads((REPO / "scripts/okf/jednostki.json").read_text())["deploy"]
+        for x, row in units.items():
+            if am.classify("deploy/%s/x" % x) == "C" and row["unit"].startswith(("platform/", "infra/")):
+                self.assertEqual(am.classify(".ai/%s/kod/x" % row["unit"]), "C", x)
+
     def test_no_class(self):
         # live with no rollback, or not on any list: the owner merges
         for p in ("deploy/vaultwarden/docker-compose.yml", "deploy/newstack/docker-compose.yml",

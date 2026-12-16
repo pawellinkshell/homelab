@@ -866,7 +866,8 @@ def blob(commit, path):
 
 # copy of KORZENIE and katalog() from scripts/smoke/stosy.py (one file on the host, no import from
 # the repo); test_a3_parity_with_stosy keeps them equal. No file-system default for `exists` here.
-KORZENIE = (".ai/modules/{x}/kod", "deploy/{x}")
+KORZENIE = (".ai/modules/{x}/kod", ".ai/platform/engine/{x}/kod", ".ai/platform/services/{x}/kod",
+            ".ai/infra/updates/{x}/kod", ".ai/infra/compute/{x}/kod", "deploy/{x}")
 
 
 def katalog(name, exists):
