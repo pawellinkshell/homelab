@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for deploy/nas (HOM-281). Run: python3 deploy/nas/test_nas.py"""
+"""Tests for the nas unit (HOM-281). Run: python3 .ai/infra/compute/nas/kod/test_nas.py"""
 import importlib.machinery
 import importlib.util
 import os
@@ -9,7 +9,7 @@ import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.join(HERE, "..", "..")
+ROOT = os.path.join(HERE, "..", "..", "..", "..", "..")
 loader = importlib.machinery.SourceFileLoader("nas_dysk", os.path.join(HERE, "nas-dysk"))
 spec = importlib.util.spec_from_loader("nas_dysk", loader)
 nd = importlib.util.module_from_spec(spec)

@@ -247,7 +247,7 @@ Szybki dysk sieciowy dla domu według [badania HOM-15](szybki-dysk-sieciowy.md),
 | Backup | System CT: nocny `vzdump`. Dane: krok `host/nas-auto` w `immich-pbs-backup` (rok wstecz). Zajętość > 85 % i błędy SMART zgłasza `vzdump-check` |
 | Aktualizacje | `unattended-upgrades` (security, ok. 05:30); Samba z repozytorium Debiana |
 
-Instalacja i hasła: [`deploy/nas`](https://github.com/pawellinkshell/homelab/tree/main/deploy/nas).
+Instalacja i hasła: [`.ai/infra/compute/nas/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/infra/compute/nas/kod).
 
 ### Bramka podglądu (CT 108) { #bramka-podgladu-ct-108 }
 

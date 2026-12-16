@@ -17,7 +17,7 @@ tools:
   read: []
   host:
     - ssh pve-op apt-upgrade 106
-write_paths: [.ai/infra/compute/nas/kod/**, deploy/nas/**, .ai/okf/nas.md, .ai/platform/services/nas/agent/card.md, .ai/platform/services/nas/agent/generated.md]
+write_paths: [.ai/infra/compute/nas/kod/**, .ai/okf/nas.md, .ai/platform/services/nas/agent/card.md, .ai/platform/services/nas/agent/generated.md]
 never:
   - read private shares
   - handle Samba passwords
