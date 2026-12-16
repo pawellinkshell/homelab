@@ -1,11 +1,11 @@
 ---
 name: statement-import
-description: Imports bank history from statement files into Firefly with the CSV importers in scripts/finanse (ING, PayPal, Revolut, Alior/Erste/PKO and the PKO credit card), counts first and writes only with --apply; run when the owner uploads statements for a bank not linked through Enable Banking or for history before a bank's first pulled day.
+description: Imports bank history from statement files into Firefly with the CSV importers in .ai/modules/firefly/kod/finanse (ING, PayPal, Revolut, Alior/Erste/PKO and the PKO credit card), counts first and writes only with --apply; run when the owner uploads statements for a bank not linked through Enable Banking or for history before a bank's first pulled day.
 ---
 
 # Procedure: statement import (scripts)
 
-Unit of work: `scripts/finanse/ing_import.py`, `paypal_import.py`, `revolut_import.py`, `bank_csv_import.py` (shared API call `firefly_api.py`, retry on 5xx). Not deployed; run by hand in CT 103 from the repo. Module card: [card.md](@/card.md).
+Unit of work: `.ai/modules/firefly/kod/finanse/ing_import.py`, `paypal_import.py`, `revolut_import.py`, `bank_csv_import.py` (shared API call `firefly_api.py`, retry on 5xx). Not deployed; run by hand in CT 103 from the repo. Module card: [card.md](@/card.md).
 
 ## When
 - The owner put statements into the FileBrowser folder `finanse-import` (Alior until it is linked; history before a bank's `od`). [`docs/finanse.md` „Import historii z wyciągów (skrypty)”]
@@ -20,5 +20,5 @@ Unit of work: `scripts/finanse/ing_import.py`, `paypal_import.py`, `revolut_impo
 
 ## Check
 - The script's final balance equals the statement; the Homepage tile „Firefly III” shows the account.
-- `python3 scripts/finanse/test_finanse.py` after any change to an importer (test data is made up).
+- `python3 .ai/modules/firefly/kod/finanse/test_finanse.py` after any change to an importer (test data is made up).
 - Never commit statements, script output, account numbers or amounts.

@@ -346,12 +346,12 @@ class TestModuleSelection(unittest.TestCase):
         self.assertFalse({s for s in got if s.startswith((S("poczta"), S("beets")))})
 
     def test_module_change_runs_tests_of_its_other_write_paths(self):
-        # HOM-1115 A2: zmiana deploy/firefly/ uruchamia też scripts/finanse/test_*.py (write_paths modułu)
+        # HOM-1115 A2: zmiana deploy/firefly/ uruchamia też .ai/modules/firefly/kod/finanse/test_*.py (write_paths modułu)
         got = scripts([S("firefly", "app.py")])
-        self.assertIn("scripts/finanse/test_finanse.py", got)
+        self.assertIn(".ai/modules/firefly/kod/finanse/test_finanse.py", got)
         self.assertIn(S("nightly-backup", "test_nightly_backup.py"),
                       scripts([S("vzdump-check", "x.sh")]))  # platform service nightly-backup
-        self.assertIn(S("firefly", "test_cron.py"), scripts(["scripts/finanse/x.py"]))
+        self.assertIn(S("firefly", "test_cron.py"), scripts([".ai/modules/firefly/kod/finanse/x.py"]))
 
     def test_unassigned_change_runs_everything(self):
         # HOM-1115 A3: plik bez przypisania -> wszystko; docs/ nie; scripts/checks/** bez zmian (HOM-858)
@@ -381,7 +381,7 @@ class TestModuleSelection(unittest.TestCase):
         # HOM-1115 A4: powód w logu, np. `modul: firefly ← deploy/firefly/app.py`
         app, op = S("firefly", "app.py"), S("ct101-op", "x.py")
         reasons = {r for _, s, r in run_checks.select([app], set(), m=M)
-                   if s == "scripts/finanse/test_finanse.py"}
+                   if s == ".ai/modules/firefly/kod/finanse/test_finanse.py"}
         self.assertTrue(any("modul: firefly ← " + app in r for r in reasons), reasons)
         reasons = {r for _, s, r in run_checks.select([op], set(), m=M)
                    if s == S("ct101-op", "test_ct101_op.py")}

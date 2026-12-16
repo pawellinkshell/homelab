@@ -6,8 +6,8 @@ went: income -> accounts -> expense categories, loan instalments, savings. Outpu
 report on stdout and, with --html, one self-contained HTML file with a Sankey chart (inline SVG,
 no scripts, nothing fetched from the internet).
 
-  python3 scripts/finanse/przeplywy.py                 # previous month, report on stdout
-  python3 scripts/finanse/przeplywy.py 2026-10 --html /tmp/przeplywy.html
+  python3 .ai/modules/firefly/kod/finanse/przeplywy.py                 # previous month, report on stdout
+  python3 .ai/modules/firefly/kod/finanse/przeplywy.py 2026-10 --html /tmp/przeplywy.html
 
 Token: env FIREFLY_TOKEN (a read-only use; the script only sends GET requests).
 
