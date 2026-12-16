@@ -17,7 +17,7 @@ tools:
   host:
     - ssh krytyczne
     - ssh pve-op status 109
-write_paths: [.ai/infra/compute/krytyczne/kod/**, deploy/krytyczne/**, .ai/platform/services/krytyczne/agent/card.md, .ai/platform/services/krytyczne/agent/generated.md]
+write_paths: [.ai/infra/compute/krytyczne/kod/**, .ai/platform/services/krytyczne/agent/card.md, .ai/platform/services/krytyczne/agent/generated.md]
 never:
   - run utworz-ct.sh again on an existing CT 109
   - put CT 101 data-heavy apps into CT 109

@@ -16,7 +16,7 @@
 ## Etapy
 
 1. Utworzenie CT (ten katalog, [HOM-366](https://linear.app/pawel-linkshell-homelab/issue/HOM-366)); CT 109 utworzony 18.11.2026.
-2. Panel bez danych użytkownika ([HOM-367](https://linear.app/pawel-linkshell-homelab/issue/HOM-367)): stos `homepage` (Homepage, `homepage-dom`, `hoststats`, Gatus, hub Beszela) z `"ct": "109"`. To, co musi widzieć Dockera CT 101 (WUD, `docker-socket-proxy`, agent Beszela), i pliki stanu aplikacji dla `hoststats` (`metryki-stan`, `192.168.51.12:8185`) są w stosie [`metryki`](../../.ai/modules/metryki/kod/README.md) w CT 101. `ct/setup.sh` włącza `"live-restore": true` w `/etc/docker/daemon.json` (nocna aktualizacja Dockera nie restartuje kontenerów); zmiana wymaga ponownego kroku 1 instalacji.
+2. Panel bez danych użytkownika ([HOM-367](https://linear.app/pawel-linkshell-homelab/issue/HOM-367)): stos `homepage` (Homepage, `homepage-dom`, `hoststats`, Gatus, hub Beszela) z `"ct": "109"`. To, co musi widzieć Dockera CT 101 (WUD, `docker-socket-proxy`, agent Beszela), i pliki stanu aplikacji dla `hoststats` (`metryki-stan`, `192.168.51.12:8185`) są w stosie [`metryki`](../../../../modules/metryki/kod/README.md) w CT 101. `ct/setup.sh` włącza `"live-restore": true` w `/etc/docker/daemon.json` (nocna aktualizacja Dockera nie restartuje kontenerów); zmiana wymaga ponownego kroku 1 instalacji.
 3. Pocket ID + oauth2-proxy i Vaultwarden: osobny etap z zapowiedzianą przerwą (HOM-359).
 
 ## Instalacja (raz)
@@ -24,7 +24,7 @@
 1. Z CT 103, ścieżką 3 (`ssh pve-ask`, zatwierdza właściciel; przełącznik Agenci → Claude musi być włączony); skrypt działa jako root na `pve`:
 
    ```bash
-   cd ~/homelab && git fetch -q origin && git archive origin/main deploy/krytyczne .ai/infra/updates/unattended-upgrades/kod | ssh pve-ask 'set -e; rm -rf /tmp/hom359; mkdir /tmp/hom359; tar -C /tmp/hom359 -xf -; sudo bash /tmp/hom359/deploy/krytyczne/utworz-ct.sh; rm -rf /tmp/hom359 # HOM-359'
+   cd ~/homelab && git fetch -q origin && git archive origin/main .ai/infra/compute/krytyczne/kod .ai/infra/updates/unattended-upgrades/kod | ssh pve-ask 'set -e; rm -rf /tmp/hom359; mkdir /tmp/hom359; tar -C /tmp/hom359 -xf -; sudo bash /tmp/hom359/.ai/infra/compute/krytyczne/kod/utworz-ct.sh; rm -rf /tmp/hom359 # HOM-359'
    ```
 
    Skrypt jest idempotentny: istniejący CT 109 tylko konfiguruje ponownie. Na końcu wypisuje klucz hosta.
