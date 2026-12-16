@@ -901,7 +901,7 @@
      "trigger": "container",
      "schedule": "statystyki co 15 s, df co 30 min, rozmiary co 6 h (omija 01:00-05:30)",
      "host": "CT 101",
-     "source": ".ai/modules/metryki/kod/*, deploy/glances/glances-api@.service",
+     "source": ".ai/modules/metryki/kod/*, .ai/platform/services/glances/kod/glances-api@.service",
      "steps": [
       {
        "name": "eksporter :8180 + stan :8185 + Beszel agent",
@@ -3259,7 +3259,7 @@
   },
   {
    "kind": "other",
-   "desc": "Wszystkie CT 101-109 i 201 mają wiersz w LXC_TILES; deploy/glances dotyczy tylko pve i ASUS.",
+   "desc": "Wszystkie CT 101-109 i 201 mają wiersz w LXC_TILES; .ai/platform/services/glances/kod dotyczy tylko pve i ASUS.",
    "severity": "low",
    "area": "monitoring",
    "id": "R27"

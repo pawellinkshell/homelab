@@ -15,7 +15,7 @@ Panel: <http://192.168.51.26:3000>. Panel rodziny „Dom”: <https://lab.home:3
 | ASUS PVE | `homepage@pve!homepage` (osobny realm na ASUS-ie) | `PVEAuditor` |
 | PBS | `homepage@pbs!homepage` | `Audit` |
 | PBS dla `hoststats` (pamięć danych kopii, [HOM-242](https://linear.app/pawel-linkshell-homelab/issue/HOM-242)) | `homepage@pbs!hoststats` (`HOSTSTATS_PBS_TOKEN_ID`, `HOSTSTATS_PBS_TOKEN_SECRET`) | `Audit` na `/datastore/wd12` |
-| Glances na obu hostach | użytkownik `glances` + hasło | tylko wtyczki `sensors` i `fs` — patrz [`deploy/glances`](../../../../deploy/glances/README.md) |
+| Glances na obu hostach | użytkownik `glances` + hasło | tylko wtyczki `sensors` i `fs` — patrz [`.ai/platform/services/glances/kod`](../../../platform/services/glances/kod/README.md) |
 
 - **Nie wczytuj `.env` przez `source`/`.`** — przy błędzie składni bash wypisuje linię razem z sekretem. Czytaj pojedyncze zmienne: `grep -m1 '^NAZWA=' .env | cut -d= -f2-`.
 - Wklejając sekret przy `read -rsp`, wklej **tylko** wartość. Niepoprawna wartość (np. z cudzysłowem) trafia do YAML-a i psuje wszystkie kafelki naraz.
@@ -104,7 +104,7 @@ Jak to jest zrobione:
 
 ASUS jest włączany tylko na nocny backup, więc poza oknem ok. 01:00–04:47 kafelek ASUS PVE ma jedną linię: „uśpiony · następny backup ok. 01:00 · ostatnie dane z …” (`/api/asus/wiersze`; nocą pełne wiersze), a kafelek „PBS · WD12” pokazuje dane zapamiętane ostatniej nocy. „Ostatni vzdump” czyta dane z Lenovo i działa zawsze; nieudaną albo brakującą nocną kopię pokazuje też „Stan homelabu”.
 
-Glances zwraca listy, a kafelki biorą pozycje `sensors.0`, `fs.0`, `fs.1`. Kolejność jest stała dzięki filtrom `show` w `/etc/glances/glances.conf` na hostach (patrz [`deploy/glances`](../../../../deploy/glances/README.md)) — bez nich pierwszy czujnik zależy od kolejności ładowania sterowników.
+Glances zwraca listy, a kafelki biorą pozycje `sensors.0`, `fs.0`, `fs.1`. Kolejność jest stała dzięki filtrom `show` w `/etc/glances/glances.conf` na hostach (patrz [`.ai/platform/services/glances/kod`](../../../platform/services/glances/kod/README.md)) — bez nich pierwszy czujnik zależy od kolejności ładowania sterowników.
 
 ## Zbieracz `hoststats`
 

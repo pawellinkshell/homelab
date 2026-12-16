@@ -352,7 +352,7 @@ def speed_txt(mb):
 def link_label(d, cfg):
     iface, expected, desc = cfg["uplink"]
     if not d["net_plugin"]:
-        return "— włącz wtyczkę network w Glances (deploy/glances)"
+        return "— włącz wtyczkę network w Glances (.ai/platform/services/glances/kod)"
     u = d["uplink"]
     if not u:
         return f"— brak interfejsu {iface} w Glances"

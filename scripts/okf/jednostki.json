@@ -8,7 +8,6 @@
     "codex": {"unit": "platform/engine/codex", "stage": "HOM-1661", "owner_merge": true, "note": "class C folder"},
     "ct101-op": {"unit": "infra/compute/docker", "stage": "HOM-1659", "owner_merge": false, "note": "pve-op component of CT 101"},
     "gh-runner": {"unit": "platform/engine/gh-runner", "stage": "HOM-1661", "owner_merge": false, "note": "services/gh-runner/agent moves under the engine card"},
-    "glances": {"unit": "platform/services/glances", "stage": "HOM-1660", "owner_merge": false, "note": "pve-op component"},
     "ha-asus-ladowanie": {"unit": "modules/ha-asus-ladowanie", "stage": "HOM-1662", "owner_merge": false, "note": ""},
     "iphone-kopia": {"unit": "split", "stage": "HOM-1659", "owner_merge": true, "note": "ct/ -> infra/compute/iphone-kopia (HOM-1659); asus/, ha/ -> modules/iphone-kopia (HOM-1662); renovate.json pattern is class C"},
     "krytyczne": {"unit": "infra/compute/krytyczne", "stage": "HOM-1659", "owner_merge": false, "note": "services/krytyczne/agent folds into the compute card"},

@@ -1,9 +1,9 @@
 ---
 type: Module
 description: Glances REST API unit on pve and pbs: temperatures, battery, disks, NIC, live Lenovo charts for Homepage.
-code_refs: [deploy/glances/**, .ai/platform/services/glances/agent/events.yaml, .ai/platform/services/glances/agent/invariants.yaml, .ai/platform/services/glances/agent/agent.yaml]
-docs: [deploy/glances/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-12T16:28:15Z}
+code_refs: [.ai/platform/services/glances/kod/**, .ai/platform/services/glances/agent/events.yaml, .ai/platform/services/glances/agent/invariants.yaml, .ai/platform/services/glances/agent/agent.yaml]
+docs: [.ai/platform/services/glances/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-16T23:03:26Z}
 stale_after: "2027-02-18"
 ---
 # Glances (service card)

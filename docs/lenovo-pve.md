@@ -138,7 +138,7 @@ Program `/usr/local/sbin/pve-op` wykonuje jako root tylko operacje z zamkniętej
 
 ### Glances (host `pve`)
 
-Usługa `glances-api@192.168.51.10` udostępnia Homepage temperaturę CPU i zajętość `/` oraz `/mnt/crucial` przez REST API na porcie `61208` (Basic auth, tylko wtyczki `sensors` i `fs`, bez interfejsu WWW). Konfiguracja i instalacja: [`deploy/glances`](https://github.com/pawellinkshell/homelab/tree/main/deploy/glances).
+Usługa `glances-api@192.168.51.10` udostępnia Homepage temperaturę CPU i zajętość `/` oraz `/mnt/crucial` przez REST API na porcie `61208` (Basic auth, tylko wtyczki `sensors` i `fs`, bez interfejsu WWW). Konfiguracja i instalacja: [`.ai/platform/services/glances/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/platform/services/glances/kod).
 
 ### Agent Claude Code (CT 103)
 
