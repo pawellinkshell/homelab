@@ -20,7 +20,7 @@ tools:
     - ssh pve-op deploy-diff smoke
     - ssh pve-op deploy smoke
     - ssh pve-op drift json
-write_paths: [deploy/smoke/**, scripts/smoke/**, .ai/okf/updates.md, .ai/platform/services/smoke/agent/card.md, .ai/platform/services/smoke/agent/generated.md]
+write_paths: [.ai/platform/services/smoke/kod/**, deploy/smoke/**, scripts/smoke/**, .ai/okf/updates.md, .ai/platform/services/smoke/agent/card.md, .ai/platform/services/smoke/agent/generated.md]
 never:
   - point a smoke HTTP check at an app port instead of the gate
   - edit the deploy/smoke copies without the scripts/smoke originals (test keeps them identical)

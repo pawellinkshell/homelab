@@ -20,7 +20,7 @@ tools:
     - ssh pve-op can-i
     - ssh pve-op self-update-diff
     - ssh pve-op self-update   # only after an owner merge
-write_paths: [deploy/pve-op/**, .ai/okf/host-access.md, .ai/platform/services/pve-op/agent/card.md, .ai/platform/services/pve-op/agent/generated.md]
+write_paths: [.ai/platform/services/pve-op/kod/**, deploy/pve-op/**, .ai/okf/host-access.md, .ai/platform/services/pve-op/agent/card.md, .ai/platform/services/pve-op/agent/generated.md]
 never:
   - widen policy.toml (ops, guests, limits) without an owner decision
   - install or restart claude-gate (owner only)

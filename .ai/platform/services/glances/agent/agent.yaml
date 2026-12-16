@@ -16,7 +16,7 @@ tools:
   host:
     - ssh pve-op deploy-diff glances
     - ssh pve-op deploy glances
-write_paths: [deploy/glances/**, .ai/platform/services/glances/agent/card.md, .ai/platform/services/glances/agent/generated.md]
+write_paths: [.ai/platform/services/glances/kod/**, deploy/glances/**, .ai/platform/services/glances/agent/card.md, .ai/platform/services/glances/agent/generated.md]
 never:
   - turn on the Glances web UI or the process list plugin
   - write the Glances password or /etc/glances/glances.conf into the repo

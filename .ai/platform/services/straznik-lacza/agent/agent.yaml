@@ -17,7 +17,7 @@ tools:
     - ssh pve-op deploy-diff straznik-lacza
     - ssh pve-op deploy straznik-lacza
     - ssh pve-op logs straznik-lacza.service
-write_paths: [deploy/straznik-lacza/**, .ai/platform/services/straznik-lacza/agent/card.md, .ai/platform/services/straznik-lacza/agent/generated.md]
+write_paths: [.ai/platform/services/straznik-lacza/kod/**, deploy/straznik-lacza/**, .ai/platform/services/straznik-lacza/agent/card.md, .ai/platform/services/straznik-lacza/agent/generated.md]
 never:
   - reboot the host from the guard
   - raise the daily action cap above 6 without the owner
