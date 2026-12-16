@@ -451,9 +451,11 @@ class Ct104Codex(Ct104Ssh):
     PATH = "/home/dev/.codex/sessions/2026/12/14/rollout-2026-12-14T10-00-00-x.jsonl"
     SID = "01a2b3c4-1111-7000-8000-000000000002"
     TURN = "01a2b3c4-0000-7000-8000-000000000001"
+    # pending tool calls are flushed after 2 days, so the lines must be recent (HOM-1681)
+    T0 = (dt.datetime.now(UTC) - dt.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:")
 
     def rows(self, *rows):
-        return b"".join(json.dumps({"type": k, "timestamp": f"2026-12-14T10:00:{i:02d}Z", "payload": p}).encode()
+        return b"".join(json.dumps({"type": k, "timestamp": f"{self.T0}{i:02d}Z", "payload": p}).encode()
                         + b"\n" for k, i, p in rows)
 
     def first(self):
