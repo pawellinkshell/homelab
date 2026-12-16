@@ -258,16 +258,20 @@ class StackPaths(Base):  # HOM-1155: stack paths come from scripts/smoke/stosy.p
     def test_a1_parity_for_every_deploy_dir_of_this_repo(self):
         files = AP.tracked(AP.REPO)
         old = sorted({f.split("/")[1] for f in files if f.startswith("deploy/") and f.count("/") >= 2})
-        kod_roots = ("modules", "platform/engine", "platform/services", "infra/updates", "infra/compute")  # HOM-1685
-        kod = sorted({f.split("/")[1 + r.count("/") + 1] for f in files for r in kod_roots
-                      if f.startswith(".ai/%s/" % r) and f.split("/")[2 + r.count("/") + 1:3 + r.count("/") + 1] == ["kod"]})
+        kod = {}  # moved stacks, first root wins like stosy.KORZENIE (HOM-1258, HOM-1685)
+        for r in ("modules", "platform/engine", "platform/services", "infra/updates", "infra/compute"):
+            for f in files:
+                head = f".ai/{r}/"
+                parts = f[len(head):].split("/") if f.startswith(head) else []
+                if len(parts) > 2 and parts[1] == "kod":
+                    kod.setdefault(parts[0], head + parts[0] + "/kod")
         self.assertTrue(old)
         self.assertEqual(AP.stacks(files), sorted(set(old) | set(kod)))  # kod = moved stacks (HOM-1258)
         # langfuse moved to kod/ but deploy/langfuse/utworz-ct.sh stays on purpose (HOM-1382)
         for name in set(old) - {"langfuse"}:
             self.assertEqual(AP.stosy.katalog(name, root=AP.REPO), "deploy/" + name)
-        for name in kod:
-            self.assertEqual(AP.stosy.katalog(name, root=AP.REPO), f".ai/modules/{name}/kod")
+        for name, path in kod.items():
+            self.assertEqual(AP.stosy.katalog(name, root=AP.REPO), path)
 
     def test_a2_stack_name_gives_the_new_home(self):
         self.put(".ai/modules/foo/kod/docker-compose.yml")
