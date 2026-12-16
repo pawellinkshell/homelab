@@ -4,7 +4,7 @@ description: Physical node nas - the 750 GB HDD on Lenovo and the Samba containe
 domain: data-continuity
 code_refs: [.ai/infra/compute/nas/kod/README.md, .ai/infra/compute/nas/kod/ct/nftables.conf, .ai/infra/compute/nas/kod/ct/smb.conf, docs/szybki-dysk-sieciowy.md]
 docs: [.ai/infra/compute/nas/kod/README.md, docs/szybki-dysk-sieciowy.md, docs/lenovo-pve.md]
-generated: {by: claude-code/homelab, at: 2026-12-16T15:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-16T13:55:00Z}
 stale_after: "2027-03-04"
 ---
 # Node `nas`: network disk (HDD + CT 106 Samba)

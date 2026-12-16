@@ -7,7 +7,7 @@ description: Compute unit CT 106 `nas` on node lenovo (192.168.51.23) - thin con
 domain: data-continuity
 code_refs: [.ai/infra/compute/nas/kod/utworz-ct.sh]
 docs: [docs/lenovo-pve.md, docs/service-addresses.md, .ai/infra/compute/nas/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-16T15:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-16T13:55:00Z}
 stale_after: "2027-03-04"
 ---
 # Compute `nas`: CT 106
