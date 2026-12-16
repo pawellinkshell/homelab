@@ -38,7 +38,7 @@ Skrypt na koniec pokazuje następne uruchomienie timerów i aktywną listę źr�
 
 ## Sprawdzenie
 
-- Kafelek „Systemy” (strona Kopie i aktualizacje): wiersz CT dopisuje **auto-poprawki**, gdy przebieg ma ostrzeżenie; data ostatniego przebiegu i pakiety są pod `/api/updates/ct10x`. Dane zbiera [`update-report`](../update-report/README.md) na `pve` z `/var/log/unattended-upgrades/unattended-upgrades.log`.
+- Kafelek „Systemy” (strona Kopie i aktualizacje): wiersz CT dopisuje **auto-poprawki**, gdy przebieg ma ostrzeżenie; data ostatniego przebiegu i pakiety są pod `/api/updates/ct10x`. Dane zbiera [`update-report`](../../.ai/infra/updates/update-report/kod/README.md) na `pve` z `/var/log/unattended-upgrades/unattended-upgrades.log`.
 - Ręcznie: `pct exec 101 -- tail -n 20 /var/log/unattended-upgrades/unattended-upgrades.log`
 - Podgląd bez instalacji: `pct exec 101 -- unattended-upgrade --dry-run -v`. Uwaga: dry-run też zapisuje się w logu i do następnego przebiegu kafelek pokaże „w toku”.
 
