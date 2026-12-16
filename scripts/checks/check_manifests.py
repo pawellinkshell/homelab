@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check deploy manifests for `pve-op deploy` (HOM-82) and `pve-op app-deploy` (HOM-130).
 
-Every deploy/<x>/manifest.json and .ai/modules/<x>/kod/manifest.json (D12, HOM-1254) must pass
+Every manifest.json in deploy/<x>/ or a kod/ root of pve-op KORZENIE (D12, HOM-1254, HOM-1678) must pass
 the same validation pve-op runs on the host (allowed directories, deny list, modes, units,
 policy targets), every `src` must be a regular file next to it, and the policy lists must match
 the manifests: [deploy] for host components, [apps] for Docker Compose stacks (manifests with "ct").
@@ -34,12 +34,14 @@ def main(root=ROOT):
     apps = set(pol.get("apps", {}).get("stacks", []))
     errors = []
     found, found_apps = set(), set()
-    paths = glob.glob(os.path.join(root, "deploy", "*", "manifest.json"))
-    paths += glob.glob(os.path.join(root, ".ai", "modules", "*", "kod", "manifest.json"))
-    for path in sorted(paths):
+    paths = []  # (path, component): every unit root pve-op resolves (HOM-1678)
+    for pat in po.KORZENIE:
+        at = pat.split("/").index("{x}")
+        paths += [(p, os.path.relpath(p, root).replace(os.sep, "/").split("/")[at])
+                  for p in glob.glob(os.path.join(root, pat.format(x="*"), "manifest.json"))]
+    for path, comp in sorted(paths):
         rel = os.path.relpath(path, root).replace(os.sep, "/")
         here = os.path.dirname(rel)
-        comp = rel.split("/")[1] if rel.startswith("deploy/") else rel.split("/")[2]
         try:
             with open(path) as f:
                 m = json.load(f)
