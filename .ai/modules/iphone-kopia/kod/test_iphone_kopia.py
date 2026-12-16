@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests for the iPhone backup scripts (HOM-120) with fake tools; no phone, CT or PBS needed.
 
-Run: python3 deploy/iphone-kopia/test_iphone_kopia.py
+Run: python3 .ai/modules/iphone-kopia/kod/test_iphone_kopia.py
 """
 import json
 import os
@@ -12,7 +12,7 @@ import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KOPIA = os.path.join(HERE, "ct", "iphone-kopia")
+KOPIA = os.path.join(HERE, *[".."] * 4, "deploy", "iphone-kopia", "ct", "iphone-kopia")
 NOC = os.path.join(HERE, "asus", "iphone-kopia-noc")
 POWEROFF = os.path.join(HERE, "asus", "asus-poweroff-po-iphone")
 UDID = "00008150-000A1B2C3D4E5F60"

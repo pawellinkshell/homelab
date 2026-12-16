@@ -658,7 +658,7 @@
      "trigger": "timer",
      "schedule": "codziennie 02:05 (próby do 04:15)",
      "host": "asus (CT 201)",
-     "source": "deploy/iphone-kopia/asus/iphone-kopia-noc.timer",
+     "source": ".ai/modules/iphone-kopia/kod/asus/iphone-kopia-noc.timer",
      "steps": [
       {
        "name": "idevicebackup2 przez Wi-Fi",

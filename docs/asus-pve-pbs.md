@@ -157,7 +157,7 @@ Skrypt Immicha nie weryfikuje wyniku wcześniejszego `vzdump`; przed uznaniem pe
 | Archiwum zdrowia (surowe pliki) | `/mnt/crucial/zdrowie/surowe` na Lenovo | Grupa `host/zdrowie-auto`; po poczcie, przed mediami; `keep-daily=14`, `keep-weekly=8`, `keep-monthly=12` ([HOM-278](https://linear.app/pawel-linkshell-homelab/issue/HOM-278)) |
 | Dysk sieciowy (CT 106 `nas`) | `/mnt/szybki` na Lenovo | Grupa `host/nas-auto`; po archiwum zdrowia, przed mediami; `keep-daily=14`, `keep-weekly=8`, `keep-monthly=12` ([HOM-281](https://linear.app/pawel-linkshell-homelab/issue/HOM-281)) |
 | Filmy i muzyka | `/mnt/crucial/media` na Lenovo | Grupa `host/media-library-auto`; po backupie Immicha, `keep-daily=7`, `keep-weekly=4` ([HOM-96](https://linear.app/pawel-linkshell-homelab/issue/HOM-96)) |
-| Kopia iPhone'a | CT 201 `iphone-kopia` na ASUS-ie, katalog `/mnt/datastore/wd12/iphone-kopia` | Grupa `host/iphone-auto`; po nocnej kopii telefonu przez Wi-Fi (02:05–04:15), `keep-daily=7`, `keep-weekly=4`, `keep-monthly=6` ([HOM-120](https://linear.app/pawel-linkshell-homelab/issue/HOM-120), [`deploy/iphone-kopia`](https://github.com/pawellinkshell/homelab/blob/main/deploy/iphone-kopia/README.md)) |
+| Kopia iPhone'a | CT 201 `iphone-kopia` na ASUS-ie, katalog `/mnt/datastore/wd12/iphone-kopia` | Grupa `host/iphone-auto`; po nocnej kopii telefonu przez Wi-Fi (02:05–04:15), `keep-daily=7`, `keep-weekly=4`, `keep-monthly=6` ([HOM-120](https://linear.app/pawel-linkshell-homelab/issue/HOM-120), [`deploy/iphone-kopia`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/iphone-kopia/kod/README.md)) |
 
 ### Retencja kopii
 
