@@ -47,7 +47,7 @@ pct exec "$CTID" -- /root/krytyczne-setup/setup.sh
 pct exec "$CTID" -- rm -rf /root/krytyczne-setup
 
 echo "== unattended-upgrades"
-../../../updates/unattended-upgrades/kod/install.sh "$CTID"  # .ai/infra is three levels up
+../../../updates/unattended-upgrades/kod/install.sh "$CTID"  # ../../../ = .ai/infra
 
 echo "== after"
 pct config "$CTID" | grep -E '^(hostname|cores|memory|swap|rootfs|net0|onboot|unprivileged|features):'

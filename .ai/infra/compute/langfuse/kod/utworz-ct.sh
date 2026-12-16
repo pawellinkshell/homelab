@@ -50,7 +50,7 @@ pct exec "$CTID" -- /root/langfuse-setup/setup.sh
 pct exec "$CTID" -- rm -rf /root/langfuse-setup
 
 echo "== unattended-upgrades"
-../../../updates/unattended-upgrades/kod/install.sh "$CTID"  # .ai/infra is three levels up
+../../../updates/unattended-upgrades/kod/install.sh "$CTID"  # ../../../ = .ai/infra
 
 echo "== /opt/langfuse and langfuse.env (random values, not printed)"
 pct exec "$CTID" -- install -d -m 0755 -o 1000 -g 1000 /opt/langfuse
