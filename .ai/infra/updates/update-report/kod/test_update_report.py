@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests for the agent activity counters in update-report (HOM-133).
-Run: python3 deploy/update-report/test_update_report.py"""
+Run: python3 .ai/infra/updates/update-report/kod/test_update_report.py"""
 import datetime
 import importlib.machinery
 import importlib.util

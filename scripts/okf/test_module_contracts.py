@@ -376,7 +376,7 @@ class Resolver(unittest.TestCase):
     """HOM-1153: stack paths come from scripts/smoke/stosy.py."""
 
     def test_a1_card_refs_as_today(self):
-        old = re.compile(r"^(?:deploy/([^/*]+)|\.ai/modules/([^/*]+)/kod)/\*\*$")  # DEPLOY_REF before HOM-1153, plus kod (HOM-1258)
+        old = re.compile(r"^(?:deploy/([^/*]+)|\.ai/(?:modules|platform/engine|platform/services|infra/updates|infra/compute)/([^/*]+)/kod)/\*\*$")  # DEPLOY_REF before HOM-1153, plus every kod root (HOM-1258, HOM-1686)
         refs = ["deploy/a/**", "deploy/a/b/**", "deploy/a*/**", "deploy/a/f", "scripts/a/**"]
         for parent in mc.OWNER_DIRS:
             for name in sorted(os.listdir(os.path.join(ROOT, parent))):
