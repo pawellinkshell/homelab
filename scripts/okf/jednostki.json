@@ -12,7 +12,6 @@
     "ha-asus-ladowanie": {"unit": "modules/ha-asus-ladowanie", "stage": "HOM-1662", "owner_merge": false, "note": ""},
     "iphone-kopia": {"unit": "split", "stage": "HOM-1659", "owner_merge": true, "note": "ct/ -> infra/compute/iphone-kopia (HOM-1659); asus/, ha/ -> modules/iphone-kopia (HOM-1662); renovate.json pattern is class C"},
     "krytyczne": {"unit": "infra/compute/krytyczne", "stage": "HOM-1659", "owner_merge": false, "note": "services/krytyczne/agent folds into the compute card"},
-    "lab": {"unit": "infra/compute/lab", "stage": "HOM-1659", "owner_merge": false, "note": "pve-op component; services/lab/agent folds into the compute card"},
     "langfuse": {"unit": "infra/compute/langfuse", "stage": "HOM-1659", "owner_merge": false, "note": "CT setup only; the stack is modules/langfuse"},
     "merge-guard": {"unit": "platform/engine/merge-guard", "stage": "HOM-1661", "owner_merge": false, "note": "units installed on CT 103 run scripts/agent/merge_guard from main-ro (PYTHONPATH)"},
     "merge-guard-rundy": {"unit": "platform/engine/merge-guard-rundy", "stage": "HOM-1661", "owner_merge": true, "note": "class C; CT 103 merge-guard-rundy-zainstaluj fetches raw .../main/deploy/merge-guard-rundy"},

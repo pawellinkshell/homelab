@@ -10,4 +10,4 @@ invariants:
 documented:
   - id: groups-decide
     rule: Access is decided by Pocket ID group (admin, rodzina), not by email.
-    enforced_by: allowed_groups in snippet (sso), deploy/lab/Caddyfile
+    enforced_by: allowed_groups in snippet (sso), .ai/infra/compute/lab/kod/Caddyfile

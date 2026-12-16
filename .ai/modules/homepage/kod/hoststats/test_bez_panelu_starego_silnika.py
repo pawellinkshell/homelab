@@ -15,7 +15,7 @@ except ImportError:  # CT 103 has no PyYAML; CI has it
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG = os.path.join(HERE, "..", "config")
-LAB = os.path.join(HERE, "..", "..", "..", "..", "..", "deploy", "lab")
+LAB = os.path.join(HERE, "..", "..", "..", "..", "..", ".ai", "infra", "compute", "lab", "kod")
 OLD_PANEL = re.compile(r"^(?:https?://192\.168\.51\.16(?::80)?/?$|https://lab\.home:4321)")
 ORCA_HEALTH = "http://192.168.51.16/orca/zdrowie"
 

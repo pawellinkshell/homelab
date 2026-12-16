@@ -2,7 +2,7 @@
 
 > **Stan:** 13 listopada 2026 r. — dokument powstał jako projekt; później wdrożono Pocket ID, forward auth i logowanie Pocket ID w FileBrowserze (opis niżej). Zadanie: [HOM-229](https://linear.app/pawel-linkshell-homelab/issue/HOM-229); projekt w Linear: „Jedno logowanie i podgląd dla agentów”.
 
-> **Zmiana 15 listopada 2026 r.:** właściciel zdecydował: **bez kupowania domeny i bez publicznych certyfikatów**. HTTPS daje własne CA w CT 107 `lab` (`https://lab.home:<port>`), certyfikat główny instalowany raz na naszych urządzeniach ([HOM-230](https://linear.app/pawel-linkshell-homelab/issue/HOM-230), [opis](https://github.com/pawellinkshell/homelab/tree/main/deploy/lab)). Poniższy wariant A z domeną i Cloudflare jest nieaktualny. Passkeys bez publicznej domeny trzeba najpierw sprawdzić na iPhonie (pierwszy krok [HOM-231](https://linear.app/pawel-linkshell-homelab/issue/HOM-231)).
+> **Zmiana 15 listopada 2026 r.:** właściciel zdecydował: **bez kupowania domeny i bez publicznych certyfikatów**. HTTPS daje własne CA w CT 107 `lab` (`https://lab.home:<port>`), certyfikat główny instalowany raz na naszych urządzeniach ([HOM-230](https://linear.app/pawel-linkshell-homelab/issue/HOM-230), [opis](https://github.com/pawellinkshell/homelab/tree/main/.ai/infra/compute/lab/kod)). Poniższy wariant A z domeną i Cloudflare jest nieaktualny. Passkeys bez publicznej domeny trzeba najpierw sprawdzić na iPhonie (pierwszy krok [HOM-231](https://linear.app/pawel-linkshell-homelab/issue/HOM-231)).
 
 > **Pocket ID, 15 listopada 2026 r.:** stos [`.ai/modules/pocket-id/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/modules/pocket-id/kod) pod adresem `https://lab.home:1411` ([HOM-231](https://linear.app/pawel-linkshell-homelab/issue/HOM-231)). FileBrowser loguje się przez Pocket ID (OIDC), a forward auth opisuje następny akapit. Sekcja [Pocket ID: passkeye bez domeny](#pocket-id-passkeye-bez-domeny) niżej.
 
@@ -102,7 +102,7 @@ Sidecary Tailscale (`docs`, `finanse`, `poczta`, …) zostają do czasu przełą
 | FileBrowser Quantum | `http://192.168.51.12:8090` | `admin` | `File Browser — admin` | tak (OIDC pod `https://lab.home:8090`, HOM-231) | `.ai/modules/filebrowser/kod/README.md` |
 | Wymiana plików (Funnel) | `https://wymiana.tail5ef6d5.ts.net` | `admin` | `Wymiana plików — admin` | nie | `.ai/modules/wymiana/kod/README.md` |
 | Wizjer EZVIZ | `http://192.168.51.12:1984` (przez Pocket ID tylko `https://lab.home:1984`) | `wizjer`; przez lab.home najpierw Pocket ID | `Wizjer — odtwarzacz` | tak (grupy `admin`, `rodzina`) + hasło odtwarzacza | `.ai/modules/ezviz-proxy/kod/README.md` |
-| Spliit | `http://192.168.51.12:8120` (przez Pocket ID tylko `https://lab.home:8120`) | brak loginu w LAN; przez lab.home Pocket ID | — | tak, tylko pod lab.home (HOM-317) | Caddyfile `deploy/lab` |
+| Spliit | `http://192.168.51.12:8120` (przez Pocket ID tylko `https://lab.home:8120`) | brak loginu w LAN; przez lab.home Pocket ID | — | tak, tylko pod lab.home (HOM-317) | Caddyfile `.ai/infra/compute/lab/kod` |
 | Panel „Dom” | `https://lab.home:3001` | Pocket ID | — | tak (HOM-317, HOM-245) | `.ai/modules/pocket-id/kod/README.md` |
 | Pocket ID | `https://lab.home:1411` | `pawel` (passkey) | `Pocket ID — odzyskanie` (notatka) | to jest logowanie | sekcja „Urządzenia” wyżej |
 | AdGuard Home | `http://192.168.51.13` | `admin` | `AdGuard — admin` | nie | rejestr sekretów |
@@ -169,7 +169,7 @@ Zasady:
 ### Pocket ID: passkeye bez domeny { #pocket-id-passkeye-bez-domeny }
 
 - Adres: **tylko** `https://lab.home:1411`. Passkey jest przypisany do nazwy `lab.home` (RP ID, bez portu); pod adresem IP albo przez `http://` przeglądarka passkeya nie użyje.
-- Warunek na każdym urządzeniu: certyfikat główny „Homelab CA” zainstalowany i włączony jako zaufany ([`deploy/lab`](https://github.com/pawellinkshell/homelab/tree/main/deploy/lab)). Bez tego Safari nie uzna strony za bezpieczną i passkey się nie zapisze.
+- Warunek na każdym urządzeniu: certyfikat główny „Homelab CA” zainstalowany i włączony jako zaufany ([`.ai/infra/compute/lab/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/infra/compute/lab/kod)). Bez tego Safari nie uzna strony za bezpieczną i passkey się nie zapisze.
 - Badanie (15.11.2026): specyfikacja WebAuthn nie wymaga publicznej domeny, a `lab.home` jest poprawną nazwą dla passkeya; nie znalazłem źródła, które potwierdza albo wyklucza to na iOS. Rozstrzyga test na iPhonie: pierwsze konto przez `https://lab.home:1411/setup`, passkey, wylogowanie i ponowne logowanie Face ID.
 - Jeśli passkey nie zadziała: logowanie kodem jednorazowym zostaje, a wybór domeny wraca do właściciela.
 - Wynik testu 16.11.2026: **działa** na iPhonie. Dodanie urządzenia, odcięcie zgubionego: sekcja [Urządzenia](#urzadzenia) niżej; odzyskanie konta bez passkeya: [`.ai/modules/pocket-id/kod/README.md`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/pocket-id/kod/README.md).
@@ -178,7 +178,7 @@ Zasady:
 
 Test 16.11.2026: passkey na iPhonie działa pod `https://lab.home:1411` (Face ID, konto `pawel`). Konto powinno mieć **co najmniej dwa passkeye** (telefon + komputer), żeby utrata jednego urządzenia nie zamykała drogi do usług.
 
-Warunek na każdym nowym urządzeniu: certyfikat główny „Homelab CA” zainstalowany i zaufany (pobranie: `http://lab.home/homelab-ca.crt`, kroki dla iPhone'a, Maca i Windows: [`deploy/lab`](https://github.com/pawellinkshell/homelab/tree/main/deploy/lab)).
+Warunek na każdym nowym urządzeniu: certyfikat główny „Homelab CA” zainstalowany i zaufany (pobranie: `http://lab.home/homelab-ca.crt`, kroki dla iPhone'a, Maca i Windows: [`.ai/infra/compute/lab/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/infra/compute/lab/kod)).
 
 **Dodanie urządzenia (np. komputer):**
 
@@ -210,7 +210,7 @@ Każda usługa zachowuje **lokalne konto awaryjne** (hasło w sejfie). Logowanie
 
 ## Grupy i panele { #grupy-i-panele }
 
-Homepage nie ma własnych kont, więc „konta” w panelu to dwa osobne panele i grupy w Pocket ID ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)). Grupę sprawdza oauth2-proxy przy jednym logowaniu: blok usługi w [`deploy/lab/Caddyfile`](https://github.com/pawellinkshell/homelab/blob/main/deploy/lab/Caddyfile) ma `import sso admin` albo `import sso admin,rodzina`. Kto jest zalogowany, ale nie ma grupy, dostaje „Brak dostępu”.
+Homepage nie ma własnych kont, więc „konta” w panelu to dwa osobne panele i grupy w Pocket ID ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)). Grupę sprawdza oauth2-proxy przy jednym logowaniu: blok usługi w [`.ai/infra/compute/lab/kod/Caddyfile`](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/compute/lab/kod/Caddyfile) ma `import sso admin` albo `import sso admin,rodzina`. Kto jest zalogowany, ale nie ma grupy, dostaje „Brak dostępu”.
 
 | Grupa w Pocket ID | Kto | Panel admina `https://lab.home:3000` | Panel „Dom” `https://lab.home:3001` | Usługi bez logowania (Spliit, wizjer) |
 |---|---|---|---|---|

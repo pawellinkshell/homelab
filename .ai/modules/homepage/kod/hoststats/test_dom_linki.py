@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Panel „Dom” shortcuts take one route (HOM-446): https://lab.home (HTTPS with the home CA, SSO).
 No http://, no IP address. The only exception is Vaultwarden, which stays tailnet-only by the
-owner's decision (HOM-230, deploy/lab/README.md: „Vaultwarden zostaje przy Tailscale”).
+owner's decision (HOM-230, .ai/infra/compute/lab/kod/README.md: „Vaultwarden zostaje przy Tailscale”).
 Run: python3 .ai/modules/homepage/kod/hoststats/test_dom_linki.py (needs PyYAML; skipped without it).
 """
 import os
