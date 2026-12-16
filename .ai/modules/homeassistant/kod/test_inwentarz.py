@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for inwentarz.py on small hand-made exports (HOM-267). Run: python3 scripts/smart-home/test_inwentarz.py"""
+"""Tests for inwentarz.py on small hand-made exports (HOM-267). Run: python3 .ai/modules/homeassistant/kod/test_inwentarz.py"""
 import hashlib, hmac, json, os, stat, sys, tempfile, unittest
 from unittest import mock
 

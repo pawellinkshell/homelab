@@ -29,7 +29,7 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HA_ADMIN = os.path.join(HERE, "..", "agent", "ha-admin")
+HA_ADMIN = os.path.join(HERE, *[".."] * 4, "scripts", "agent", "ha-admin")
 INWENTARZ = os.path.expanduser("~/smart-home-inwentarz")
 
 # Aqara room name → HA area_id (areas already exist; "Outdoor" is created on first apply).

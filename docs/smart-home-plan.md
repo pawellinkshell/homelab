@@ -371,7 +371,7 @@ Koniec czasu pieczenia i sonda nie były jeszcze testowane na żywo.
 
 ## Wynik etapu 4: pomieszczenia, panel „Dom” i pierwsza automatyzacja ([HOM-265](https://linear.app/pawel-linkshell-homelab/issue/HOM-265), 19.11.2026)
 
-Agent zmienia HA przez bramkę `ha-admin` (port 8206, [bramka-podgladu.md](bramka-podgladu.md)). HOM-265 dodaje do niej wąskie operacje: nowy obszar, obszar i nazwa urządzenia oraz zapis jednego panelu `dashboard-dom`. Automatyzacji agent nie zapisuje; YAML wkleja właściciel. Skrypt: `scripts/smart-home/dom.py` (`plan`, `obszary --zapisz`, `panel --zapisz`).
+Agent zmienia HA przez bramkę `ha-admin` (port 8206, [bramka-podgladu.md](bramka-podgladu.md)). HOM-265 dodaje do niej wąskie operacje: nowy obszar, obszar i nazwa urządzenia oraz zapis jednego panelu `dashboard-dom`. Automatyzacji agent nie zapisuje; YAML wkleja właściciel. Skrypt: `.ai/modules/homeassistant/kod/dom.py` (`plan`, `obszary --zapisz`, `panel --zapisz`).
 
 ### Pomieszczenia
 
@@ -397,7 +397,7 @@ Adres: `http://192.168.51.11/dashboard-dom` (pozycja „Dom” w menu bocznym HA
 
 Panel jest w HA pod tym samym adresem, więc nie dostaje osobnego kafelka w Homepage; kafelek Home Assistant już jest. Panel dla rodziny z innymi usługami to [HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245).
 
-Odtworzenie po zmianach w domu (nowe urządzenie, nowy pokój): `python3 scripts/smart-home/dom.py plan`, potem `obszary --zapisz` i `panel --zapisz`. Ręczne zmiany panelu w HA skrypt nadpisuje.
+Odtworzenie po zmianach w domu (nowe urządzenie, nowy pokój): `python3 .ai/modules/homeassistant/kod/dom.py plan`, potem `obszary --zapisz` i `panel --zapisz`. Ręczne zmiany panelu w HA skrypt nadpisuje.
 
 ### Jeden właściciel automatyzacji na urządzenie
 

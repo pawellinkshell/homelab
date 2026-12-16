@@ -1682,7 +1682,7 @@
      "trigger": "manual",
      "schedule": "na żądanie agenta w CT 103",
      "host": "CT 103",
-     "source": "scripts/agent/ha-admin, deploy/bramka/ha_admin.py, scripts/smart-home/dom.py",
+     "source": "scripts/agent/ha-admin, deploy/bramka/ha_admin.py, .ai/modules/homeassistant/kod/dom.py",
      "steps": [
       {
        "name": "dom.py plan (odczyt obszarów, urządzeń, eksportu Aqara)",

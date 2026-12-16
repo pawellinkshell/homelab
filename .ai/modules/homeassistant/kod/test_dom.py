@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for dom.py (HOM-265) on a hand-made registry. Run: python3 scripts/smart-home/test_dom.py"""
+"""Tests for dom.py (HOM-265) on a hand-made registry. Run: python3 .ai/modules/homeassistant/kod/test_dom.py"""
 import importlib.machinery
 import importlib.util
 import json
@@ -13,7 +13,7 @@ import dom  # noqa: E402
 
 
 def load_gate():
-    path = os.path.join(HERE, "..", "..", "deploy", "bramka", "ha_admin.py")
+    path = os.path.join(HERE, *[".."] * 4, "deploy", "bramka", "ha_admin.py")
     loader = importlib.machinery.SourceFileLoader("ha_admin_dom_test", path)
     spec = importlib.util.spec_from_loader(loader.name, loader)
     assert spec

@@ -2,13 +2,13 @@
 type: Module
 description: Updates outside apt and image Renovate: restic/rclone, Node tools in CT 103, CT 201 iphone-kopia, Mermaid, pinned pip.
 domain: platform
-code_refs: [scripts/agent/node-update, deploy/nightly-backup/kopia-poza-domem-narzedzia.*, deploy/iphone-kopia/ct/setup.sh, deploy/iphone-kopia/ct/requirements-narzedzia.txt, scripts/audyt/mermaid.json, scripts/audyt/mermaid.py, scripts/smart-home/requirements.txt]
+code_refs: [scripts/agent/node-update, deploy/nightly-backup/kopia-poza-domem-narzedzia.*, deploy/iphone-kopia/ct/setup.sh, deploy/iphone-kopia/ct/requirements-narzedzia.txt, scripts/audyt/mermaid.json, scripts/audyt/mermaid.py, .ai/modules/homeassistant/kod/requirements.txt]
 docs: [docs/aktualizacje.md, docs/smart-home-inwentarz.md]
-generated: {by: claude-code/homelab, at: 2026-12-14T14:43:49Z}
+generated: {by: claude-code/homelab, at: 2026-12-16T23:29:43Z}
 stale_after: "2027-02-11"
 sources:
-  - {id: c-pip, resource: "https://github.com/pawellinkshell/homelab/blob/main/renovate.json#L41", x-homelab-sha: "f32c1ee18daf"}
-  - {id: c-pip-disable, resource: "https://github.com/pawellinkshell/homelab/blob/main/renovate.json#L138", x-homelab-sha: "fe0091aa2a5e"}
+  - {id: c-pip, resource: "https://github.com/pawellinkshell/homelab/blob/main/renovate.json#L41", x-homelab-sha: "c477d3f5ea9d"}
+  - {id: c-pip-disable, resource: "https://github.com/pawellinkshell/homelab/blob/main/renovate.json#L138", x-homelab-sha: "788f6a528622"}
 ---
 # Updates of tools outside apt and image Renovate
 
@@ -20,4 +20,4 @@ Part of [updates](updates.md) (who updates what, rules for Renovate PRs).
 - Laptop WSL (HOM-1527): `scripts/agent/node-update instaluj-wsl` writes the user units `homelab-node-update.{service,timer}` (daily, `Persistent=true`, no sudo): `git pull --ff-only` of `~/.local/share/homelab/langfuse-ro`, then from that copy `pyright` (with node), `okf`, `gh`; no claude-hud. A change to the unit text needs a re-run of `instaluj-wsl`.
 - `update-report` lists LXC on both hosts (ASUS: CT 201). CT 201 `iphone-kopia` gets `unattended-upgrade` from the nightly `iphone-kopia-noc` (its own 05:15/05:30 timers never fire, ASUS is off); netmuxd pinned in `deploy/iphone-kopia/ct/setup.sh` (Renovate regex manager, rerun setup.sh after merge), pip tools in `requirements-narzedzia.txt` (HOM-120; Renovate PRs, see `renovate.json`).
 - Mermaid for the audit pages (HOM-422): `custom.regex` manager on `"wersja"` in `scripts/audyt/mermaid.json` (datasource npm, depName mermaid), no automerge. The Renovate PR stays red until someone runs `python3 scripts/audyt/mermaid.py` on its branch (new `.ai/modules/homepage/kod/audyt/lib/mermaid-N.js` parts) and adds the new gitleaks fingerprint of `mermaid-5.js`-like hits to `.gitleaksignore`; then `ssh pve-op app-deploy homepage`.
-- CT 103 smart-home inventory (HOM-267): `roombapy` and `garminconnect` pinned in `scripts/smart-home/requirements.txt` (Renovate `pip_requirements`, owner merges); after merge the agent reinstalls the venv `~/.local/share/smart-home-inwentarz/venv` (`docs/smart-home-inwentarz.md`, „Zależności”). `deploy/iphone-kopia/ct/requirements-narzedzia.txt` is in the `pip_requirements` file patterns[^c-pip] and `!deploy/iphone-kopia/**` exempts it from the disable rule[^c-pip-disable], so it gets Renovate PRs (owner merges; rerun `setup.sh` after merge).
+- CT 103 smart-home inventory (HOM-267): `roombapy` and `garminconnect` pinned in `.ai/modules/homeassistant/kod/requirements.txt` (Renovate `pip_requirements`, owner merges); after merge the agent reinstalls the venv `~/.local/share/smart-home-inwentarz/venv` (`docs/smart-home-inwentarz.md`, „Zależności”). `deploy/iphone-kopia/ct/requirements-narzedzia.txt` is in the `pip_requirements` file patterns[^c-pip] and `!deploy/iphone-kopia/**` exempts it from the disable rule[^c-pip-disable], so it gets Renovate PRs (owner merges; rerun `setup.sh` after merge).

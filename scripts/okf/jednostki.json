@@ -36,7 +36,6 @@
     "orca": {"unit": "platform/engine/orca", "stage": "HOM-1661", "owner_merge": true, "note": "silnik.py is class C; CT 104 homelab-npm-update and orca-rejestr; CT 103 claude-usage and task-cost read rejestr.py from main-ro"},
     "raport": {"unit": "platform/engine/raport", "stage": "HOM-1661", "owner_merge": false, "note": ""},
     "sejf": {"unit": "platform/services/vaultwarden", "stage": "HOM-1660", "owner_merge": false, "note": ""},
-    "smart-home": {"unit": "modules/homeassistant", "stage": "HOM-1662", "owner_merge": true, "note": "requirements.txt is a renovate.json pattern (class C)"},
     "smoke": {"unit": "platform/services/smoke", "stage": "HOM-1660", "owner_merge": true, "note": "stosy.py holds KORZENIE (parity with pve-op, class C); merges with deploy/smoke"},
     "tokeny": {"unit": "platform/engine/tokens", "stage": "HOM-1661", "owner_merge": false, "note": ""},
     "triage": {"unit": "platform/engine/triage", "stage": "HOM-1661", "owner_merge": false, "note": ""},
