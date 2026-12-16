@@ -20,7 +20,7 @@ Konfiguracja `vmbr0` korzysta z fizycznego interfejsu USB Ethernet `enx6c1ff7d34
 
 Przy diagnozie transferu sprawdź wynegocjowaną prędkość interfejsu USB (2,5 Gb/s) i to, czy kabel jest w porcie 10G, a nie w porcie 1G routera.
 
-Karta USB potrafi zawisnąć po cichu: nie zgłasza utraty nośnej, a ruch nie przechodzi ([incydent 22.11](#incydent-utraty-lacza-2026-11-22)). Pilnuje jej [`straznik-lacza`](https://github.com/pawellinkshell/homelab/tree/main/deploy/straznik-lacza) (timer co minutę): ping routera przez `vmbr0`, po ok. 3 min bez odpowiedzi diagnostyka w dzienniku i naprawa krokami (`ip link` down/up, ponowne podpięcie sterownika `r8152`, ponowne wykrycie USB), bez restartu hosta. Gdy łącze nie wróci w ok. 10 min, Gatus wysyła alert „Lenovo bez łącza do routera” ([HOM-475](https://linear.app/pawel-linkshell-homelab/issue/HOM-475)). Od 24.11.2026 wbudowana karta Intel `nic1` (`e1000e`, 1 Gb/s) też ma kabel do routera: to łącze zapasowe ([HOM-478](https://linear.app/pawel-linkshell-homelab/issue/HOM-478)), opis niżej.
+Karta USB potrafi zawisnąć po cichu: nie zgłasza utraty nośnej, a ruch nie przechodzi ([incydent 22.11](#incydent-utraty-lacza-2026-11-22)). Pilnuje jej [`straznik-lacza`](https://github.com/pawellinkshell/homelab/tree/main/.ai/platform/services/straznik-lacza/kod) (timer co minutę): ping routera przez `vmbr0`, po ok. 3 min bez odpowiedzi diagnostyka w dzienniku i naprawa krokami (`ip link` down/up, ponowne podpięcie sterownika `r8152`, ponowne wykrycie USB), bez restartu hosta. Gdy łącze nie wróci w ok. 10 min, Gatus wysyła alert „Lenovo bez łącza do routera” ([HOM-475](https://linear.app/pawel-linkshell-homelab/issue/HOM-475)). Od 24.11.2026 wbudowana karta Intel `nic1` (`e1000e`, 1 Gb/s) też ma kabel do routera: to łącze zapasowe ([HOM-478](https://linear.app/pawel-linkshell-homelab/issue/HOM-478)), opis niżej.
 
 ### Łącze zapasowe: bond karty USB i `nic1` (HOM-478)
 
@@ -29,7 +29,7 @@ Obie karty tworzą `bond0` w trybie **active-backup**; `vmbr0` stoi na `bond0`, 
 - Ruch idzie kartą USB 2,5 Gb/s (`bond-primary`). Karta Intel 1 Gb/s czeka.
 - Bond co sekundę wysyła zapytanie ARP do routera (`bond-arp-ip-target 192.168.51.1`, `arp_validate all`). Gdy karta USB przestaje przepuszczać ruch, także przy cichym zawieszeniu bez utraty nośnej, bond po ok. 2–3 s przełącza ruch na `nic1`.
 - **Bond nie wraca sam na kartę USB** (`primary_reselect failure`, [HOM-649](https://linear.app/pawel-linkshell-homelab/issue/HOM-649)). 25.11.2026 przejściówka USB sypała `Tx status -71`, a przy `primary_reselect always` bond co chwilę wracał na nią i przy przełączaniu gubił obie karty: łącze zrywało się co kilka sekund, 60% strat pingu z LAN-u.
-- Decyzja właściciela (25.11): po wykryciu problemu z kartą USB ruch zostaje na `nic1` 1 Gb/s. `straznik-lacza` wyjmuje wtedy kartę USB z bonda, zapisuje stan „USB wyłączona” i raz wysyła alert. Szczegóły i ręczny powrót: [`deploy/straznik-lacza/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/straznik-lacza/README.md).
+- Decyzja właściciela (25.11): po wykryciu problemu z kartą USB ruch zostaje na `nic1` 1 Gb/s. `straznik-lacza` wyjmuje wtedy kartę USB z bonda, zapisuje stan „USB wyłączona” i raz wysyła alert. Szczegóły i ręczny powrót: [`.ai/platform/services/straznik-lacza/kod/README.md`](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/straznik-lacza/kod/README.md).
 
 Fragment `/etc/network/interfaces`, działa od 24.11.2026 (zmienia tylko właściciel, z konsoli lub z zabezpieczeniem przez automatyczny powrót; kroki w HOM-478). ifupdown2 3.3 w Proxmoksie po cichu pomija opcje `bond-arp-*` w trybie active-backup (zapisuje to tylko na poziomie info), dlatego monitor ARP ustawiają wiersze `post-up` bezpośrednio w jądrze:
 
@@ -334,7 +334,7 @@ Jeśli poprzedni boot nie jest dostępny, przyczyna pozostaje nieustalona. Zobac
 
 Od ok. 11:05 do restartu o 14:34 Lenovo nie widziało routera (`no route to host` do `192.168.51.1`), a wszystko na hoście działało: Homepage, CT, AdGuard dla nazw lokalnych. Z telefonu i laptopa nic nie było widać. Karta USB `enx6c1ff7d340ad` (RTL8156B, `r8152`) zawisła po cichu: jądro nie zapisało utraty nośnej ani resetu USB. Wcześniej ta karta gubiła nośną 17.11 (00:11–00:22, 3 razy) i 18.11 (16:01). Incydent z 06.11 (wyżej) miał te same objawy.
 
-Decyzja właściciela (wariant B): karta USB zostaje, dochodzi strażnik łącza i alert Gatusa ([HOM-475](https://linear.app/pawel-linkshell-homelab/issue/HOM-475), [opis strażnika](https://github.com/pawellinkshell/homelab/tree/main/deploy/straznik-lacza)). Drugi kabel do wbudowanej karty Intel jako łącze zapasowe: [HOM-478](https://linear.app/pawel-linkshell-homelab/issue/HOM-478).
+Decyzja właściciela (wariant B): karta USB zostaje, dochodzi strażnik łącza i alert Gatusa ([HOM-475](https://linear.app/pawel-linkshell-homelab/issue/HOM-475), [opis strażnika](https://github.com/pawellinkshell/homelab/tree/main/.ai/platform/services/straznik-lacza/kod)). Drugi kabel do wbudowanej karty Intel jako łącze zapasowe: [HOM-478](https://linear.app/pawel-linkshell-homelab/issue/HOM-478).
 
 Przy następnej przerwie: `journalctl -u straznik-lacza` pokazuje stan karty przed naprawą i wykonane kroki (ostatni zwykle pomógł) (`łącze wróciło po … ; kroki: …`).
 
@@ -356,7 +356,7 @@ Skrypty i jednostki są w repo: [`deploy/nightly-backup`](https://github.com/paw
 | `/usr/local/sbin/pbs-poweroff` | Czeka na koniec `vzdump` (maks. 2 h) i wyłącza ASUS-a, niezależnie od wyniku backupu Immicha |
 | `/etc/proxmox-backup/immich-backup.env` | Dane repozytorium i uwierzytelnianie — plik poufny |
 | Nakładka `immich-library-backup.service.d/vzdump-order.conf` → `/usr/local/sbin/wait-for-vzdump` | Przed backupem Immicha czeka na koniec zadania `vzdump` (maks. 10 min; po limicie backup Immicha jest pomijany, ASUS i tak się wyłącza) |
-| `/usr/local/sbin/straznik-lacza`, `straznik-lacza.timer` (co minutę) | Strażnik łącza do routera: ping przez `vmbr0`, diagnostyka i naprawa karty USB, nigdy restart hosta ([`deploy/straznik-lacza`](https://github.com/pawellinkshell/homelab/tree/main/deploy/straznik-lacza), HOM-475) |
+| `/usr/local/sbin/straznik-lacza`, `straznik-lacza.timer` (co minutę) | Strażnik łącza do routera: ping przez `vmbr0`, diagnostyka i naprawa karty USB, nigdy restart hosta ([`.ai/platform/services/straznik-lacza/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/platform/services/straznik-lacza/kod), HOM-475) |
 | `/usr/local/sbin/vzdump-check`, `vzdump-check.timer`, nakładka `immich-library-backup.service.d/vzdump-check.conf` | Wynik ostatniego zadania `vzdump` w dzienniku: po backupie Immicha i o 06:00 (HOM-21); także zrzuty baz z tej nocy (HOM-250) i stan kopii poza domem (HOM-251) |
 
 Raport aktualizacji dla Homepage: `/usr/local/sbin/update-report` z `update-report.timer` (co godzinę, root). Zbiera pakiety hosta i kontenerów LXC oraz wersje AdGuarda i HA OS. Opis: [`.ai/infra/updates/update-report/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/infra/updates/update-report/kod).
