@@ -32,7 +32,7 @@
 
 **7. Usage measurement is ordered last and described as "no usage telemetry"; it should be first and costs nothing.**
 - **Evidence:** I grepped `"name":"Skill"` in `~/.claude/projects/**/*.jsonl` and got 23 hits in the first 10 files. The `session-report` plugin is enabled (`.claude/settings.json:160`).
-- **Limits:** the laptop history only starts 2026-11-28, so CT 103 has the useful data. I have not checked Cezar traces.
+- **Limits:** the laptop history only starts 2026-11-28, so CT 103 has the useful data. I have not checked Orca traces.
 - **Instead:** step 0 is a one-off count per skill on CT 103, with no class C code. It decides which skills deserve eval money, which is Schmid's own homework ("pick the most used skill").
 - **Confidence:** high.
 
@@ -42,7 +42,7 @@
 - **Confidence:** medium.
 
 **9. "Explicit invocation mode (PR/commit workflows user-invoked)" is a no-op here.**
-- **Evidence:** the repo has no PR or commit skill. Most sessions are headless (handoff, Cezar, bots), where nobody types a slash. `reguly.md:204` already concludes the flags likely stay off.
+- **Evidence:** the repo has no PR or commit skill. Most sessions are headless (handoff, Orca, bots), where nobody types a slash. `reguly.md:204` already concludes the flags likely stay off.
 - **Instead:** one sentence in the guide, no per-skill review.
 - **Confidence:** high.
 
