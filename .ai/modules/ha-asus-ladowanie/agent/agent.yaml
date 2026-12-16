@@ -1,6 +1,6 @@
 # Agent contract of module ha-asus-ladowanie (HOM-867 T6.10, HOM-990, D7). Copied from
 # the old service folder's agent.yaml (removed in HOM-1457) and tidied: context points at the module
-# and domain files. deploy/ha-asus-ladowanie/ is neither a pve-op stack nor a component
+# and domain files. .ai/modules/ha-asus-ladowanie/kod/ is neither a pve-op stack nor a component
 # (scripts/agent/klasy.json), so its code goes to the owner; module cards and docs are class A.
 service: ha-asus-ladowanie
 kind: service
@@ -20,7 +20,7 @@ mcp: []               # MCP servers besides okf and claude_ai_Linear; others den
 tools:
   read: []
   host: []
-write_paths: [deploy/ha-asus-ladowanie/**, docs/asus-ladowanie-gniazdko.md, .ai/modules/ha-asus-ladowanie/**]
+write_paths: [.ai/modules/ha-asus-ladowanie/kod/**, .ai/modules/ha-asus-ladowanie/**]
 never:
   - install the package in Home Assistant (archived proposal, HOM-20/HOM-421; reviving it is an owner decision)
   - switch the plug off while the ASUS host is up (backup window about 01:00-04:47)

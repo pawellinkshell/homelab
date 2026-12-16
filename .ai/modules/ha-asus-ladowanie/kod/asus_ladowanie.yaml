@@ -2,7 +2,7 @@
 # Archiwalna propozycja, NIE wdrożona (HOM-20, HOM-421); wznowienie tylko po nowej decyzji właściciela.
 # Wtedy pakiet HA /config/packages/asus_ladowanie.yaml (configuration.yaml: homeassistant: { packages: !include_dir_named packages }).
 # Plik ma klucze najwyższego poziomu (input_boolean, automation), więc NIE nadaje się do automations.yaml.
-# Opis: docs/asus-ladowanie-gniazdko.md.
+# Opis: README.md obok.
 # Zastąp encje: switch.asus_zasilacz (gniazdko Aqara, TYLKO zasilacz ASUS-a),
 # binary_sensor.asus_ping (integracja Ping, 192.168.51.14), binary_sensor.pbs_8007 (opcjonalnie: port PBS).
 #
