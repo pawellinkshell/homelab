@@ -82,7 +82,7 @@ pct exec 201 -- bash /root/iphone-kopia/setup.sh
 bash asus/install.sh
 ```
 
-Automatyczne poprawki w CT: [`deploy/unattended-upgrades/install.sh 201`](../unattended-upgrades/README.md), uruchomione na ASUS-ie. Raport aktualizacji ASUS-a ([`.ai/infra/updates/update-report/kod`](../../.ai/infra/updates/update-report/kod/README.md)) w nowej wersji pokazuje CT 201 w kafelku „Systemy”; skopiuj go na ASUS-a tak jak wcześniej.
+Automatyczne poprawki w CT: [`.ai/infra/updates/unattended-upgrades/kod/install.sh 201`](../../.ai/infra/updates/unattended-upgrades/kod/README.md), uruchomione na ASUS-ie. Raport aktualizacji ASUS-a ([`.ai/infra/updates/update-report/kod`](../../.ai/infra/updates/update-report/kod/README.md)) w nowej wersji pokazuje CT 201 w kafelku „Systemy”; skopiuj go na ASUS-a tak jak wcześniej.
 
 ## Parowanie
 

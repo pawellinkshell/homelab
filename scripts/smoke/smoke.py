@@ -707,7 +707,7 @@ def usluga_lokalna(unit, unit_dir="/etc/systemd/system"):
     return check
 
 
-# Targets of deploy/unattended-upgrades/manifest.json (CT 106 left out until it exists, HOM-560).
+# Targets of .ai/infra/updates/unattended-upgrades/kod/manifest.json (CT 106 left out until it exists, HOM-560).
 UU_CTS = ["101", "102", "103", "104", "105", "107", "108", "109", "110"]
 
 

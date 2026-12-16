@@ -1,7 +1,7 @@
 #!/bin/bash
 # Creates CT 108 bramka (HOM-309) on pve and moves the agent read-only gate into it: Docker
 # (ct/setup.sh), the gate files, the credentials and security-only unattended-upgrades. Run as
-# root on pve from a copy of deploy/ that holds bramka/ and unattended-upgrades/ side by side
+# root on pve from a copy of the repo that holds deploy/bramka/ and .ai/infra/updates/unattended-upgrades/kod/
 # (README.md, "Instalacja"). Idempotent: an existing CT 108 is only set up again; an existing
 # /etc/bramka/bramka.env is kept. Secrets go host-side from CT 101 to CT 108 and are never printed.
 set -euo pipefail
@@ -64,7 +64,7 @@ pct exec "$CTID" -- systemctl restart bramka.service
 pct exec "$CTID" -- systemctl is-active bramka.service
 
 echo "== unattended-upgrades"
-../unattended-upgrades/install.sh "$CTID"
+../../.ai/infra/updates/unattended-upgrades/kod/install.sh "$CTID"
 
 echo "== after"
 pct config "$CTID" | grep -E '^(hostname|net0|onboot|unprivileged|features):'

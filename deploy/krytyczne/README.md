@@ -24,7 +24,7 @@
 1. Z CT 103, ścieżką 3 (`ssh pve-ask`, zatwierdza właściciel; przełącznik Agenci → Claude musi być włączony); skrypt działa jako root na `pve`:
 
    ```bash
-   cd ~/homelab && git fetch -q origin && git archive origin/main deploy/krytyczne deploy/unattended-upgrades | ssh pve-ask 'set -e; rm -rf /tmp/hom359; mkdir /tmp/hom359; tar -C /tmp/hom359 -xf -; sudo bash /tmp/hom359/deploy/krytyczne/utworz-ct.sh; rm -rf /tmp/hom359 # HOM-359'
+   cd ~/homelab && git fetch -q origin && git archive origin/main deploy/krytyczne .ai/infra/updates/unattended-upgrades/kod | ssh pve-ask 'set -e; rm -rf /tmp/hom359; mkdir /tmp/hom359; tar -C /tmp/hom359 -xf -; sudo bash /tmp/hom359/deploy/krytyczne/utworz-ct.sh; rm -rf /tmp/hom359 # HOM-359'
    ```
 
    Skrypt jest idempotentny: istniejący CT 109 tylko konfiguruje ponownie. Na końcu wypisuje klucz hosta.

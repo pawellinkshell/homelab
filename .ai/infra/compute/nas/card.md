@@ -7,7 +7,7 @@ description: Compute unit CT 106 `nas` on node lenovo (192.168.51.23) - thin con
 domain: data-continuity
 code_refs: [.ai/infra/compute/nas/kod/utworz-ct.sh]
 docs: [docs/lenovo-pve.md, docs/service-addresses.md, .ai/infra/compute/nas/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-16T13:55:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-16T17:15:00Z}
 stale_after: "2027-03-04"
 ---
 # Compute `nas`: CT 106
@@ -17,7 +17,7 @@ Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenov
 ## Facts
 - LXC 106 `nas` on `pve`, created by `.ai/infra/compute/nas/kod/utworz-ct.sh` (unprivileged, 2 cores, 1 GB RAM, 4 GB rootfs, HDD as `mp0` with `backup=0`). [`.ai/infra/compute/nas/kod/utworz-ct.sh` `pct create`]
 - Address `192.168.51.23`, MAC `BC:24:11:4E:A5:06`, static in PVE; router reservation still to add (`nas.home`). [`docs/service-addresses.md` „Mapa adresów”]
-- Not in `deploy/unattended-upgrades/manifest.json` targets yet (added by the PR that creates the CT). [`deploy/unattended-upgrades/manifest.json`]
+- Not in `.ai/infra/updates/unattended-upgrades/kod/manifest.json` targets yet (added by the PR that creates the CT). [`.ai/infra/updates/unattended-upgrades/kod/manifest.json`]
 
 ## Don't
 - Never add CT 106 facts here that node [nas](okf:infra/nodes/nas) already holds.

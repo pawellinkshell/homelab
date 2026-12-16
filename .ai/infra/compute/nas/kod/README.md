@@ -31,7 +31,7 @@ Dysk w zatoce 2,5" L480 musi mieć **7 mm** grubości. Dysk 9,5 mm (większość
 Kroki 2–4 to polecenia na `pve` jako root. Agent wysyła je z CT 103 jednym wywołaniem (pas 3, `ssh pve-ask`, zatwierdza właściciel), z kopii plików z `origin/main`. Przykład dla kroku 2:
 
 ```bash
-cd ~/homelab && git fetch -q origin && git archive origin/main .ai/infra/compute/nas/kod deploy/unattended-upgrades | ssh pve-ask 'set -e; rm -rf /tmp/hom281; mkdir /tmp/hom281; tar -C /tmp/hom281 -xf -; sudo python3 /tmp/hom281/.ai/infra/compute/nas/kod/nas-dysk lista # HOM-281'
+cd ~/homelab && git fetch -q origin && git archive origin/main .ai/infra/compute/nas/kod .ai/infra/updates/unattended-upgrades/kod | ssh pve-ask 'set -e; rm -rf /tmp/hom281; mkdir /tmp/hom281; tar -C /tmp/hom281 -xf -; sudo python3 /tmp/hom281/.ai/infra/compute/nas/kod/nas-dysk lista # HOM-281'
 ```
 
 1. **Właściciel:** podłącza dysk do Lenovo i zakłada na routerze rezerwację `192.168.51.23` dla MAC `BC:24:11:4E:A5:06`, nazwa `nas`.

@@ -1,6 +1,6 @@
 # unattended-upgrades — poprawki bezpieczeństwa w kontenerach LXC
 
-Faza 3 projektu [Aktualizacje](../../docs/aktualizacje.md) ([HOM-43](https://linear.app/pawel-linkshell-homelab/issue/HOM-43)). Dotyczy CT 101 (`docker`), CT 102 (`adguard`), CT 103 (`claude`) CT 104 (`orca`, od [HOM-52](https://linear.app/pawel-linkshell-homelab/issue/HOM-52)) CT 105 (`gh-runner`, od [HOM-212](https://linear.app/pawel-linkshell-homelab/issue/HOM-212)) CT 106 (`nas`, od [HOM-281](https://linear.app/pawel-linkshell-homelab/issue/HOM-281); instalacja przy tworzeniu CT przez `.ai/infra/compute/nas/kod/utworz-ct.sh`), CT 107 (`lab`, od [HOM-230](https://linear.app/pawel-linkshell-homelab/issue/HOM-230), `.ai/infra/compute/lab/kod/utworz-ct.sh`, plus `53lab-caddy` dla Caddy), CT 108 (`bramka`, od [HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309), `deploy/bramka/utworz-ct.sh`, plus `53bramka-docker`) oraz CT 109 (`krytyczne`, od [HOM-359](https://linear.app/pawel-linkshell-homelab/issue/HOM-359); instalacja przy tworzeniu CT przez `deploy/krytyczne/utworz-ct.sh`, plus `53krytyczne-docker` dla Dockera z download.docker.com).
+Faza 3 projektu [Aktualizacje](../../../../../docs/aktualizacje.md) ([HOM-43](https://linear.app/pawel-linkshell-homelab/issue/HOM-43)). Dotyczy CT 101 (`docker`), CT 102 (`adguard`), CT 103 (`claude`) CT 104 (`orca`, od [HOM-52](https://linear.app/pawel-linkshell-homelab/issue/HOM-52)) CT 105 (`gh-runner`, od [HOM-212](https://linear.app/pawel-linkshell-homelab/issue/HOM-212)) CT 106 (`nas`, od [HOM-281](https://linear.app/pawel-linkshell-homelab/issue/HOM-281); instalacja przy tworzeniu CT przez `.ai/infra/compute/nas/kod/utworz-ct.sh`), CT 107 (`lab`, od [HOM-230](https://linear.app/pawel-linkshell-homelab/issue/HOM-230), `.ai/infra/compute/lab/kod/utworz-ct.sh`, plus `53lab-caddy` dla Caddy), CT 108 (`bramka`, od [HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309), `deploy/bramka/utworz-ct.sh`, plus `53bramka-docker`) oraz CT 109 (`krytyczne`, od [HOM-359](https://linear.app/pawel-linkshell-homelab/issue/HOM-359); instalacja przy tworzeniu CT przez `deploy/krytyczne/utworz-ct.sh`, plus `53krytyczne-docker` dla Dockera z download.docker.com).
 
 ## Zasady
 
@@ -28,7 +28,7 @@ Zmiana plików konfiguracji w CT, gdy pakiet jest już zainstalowany: `ssh pve-o
 Z CT 103, przy włączonym dostępie do `pve` w claude-gate:
 
 ```bash
-cd deploy/unattended-upgrades
+cd .ai/infra/updates/unattended-upgrades/kod
 tar -cf - install.sh 20auto-upgrades 52homelab-unattended-upgrades apt-daily*.timer.conf | ssh pve 'set -e
   rm -rf /tmp/uu && mkdir /tmp/uu && tar -C /tmp/uu -xf -
   sudo /tmp/uu/install.sh 101 102 103 104; rm -rf /tmp/uu'
@@ -38,7 +38,7 @@ Skrypt na koniec pokazuje następne uruchomienie timerów i aktywną listę źr�
 
 ## Sprawdzenie
 
-- Kafelek „Systemy” (strona Kopie i aktualizacje): wiersz CT dopisuje **auto-poprawki**, gdy przebieg ma ostrzeżenie; data ostatniego przebiegu i pakiety są pod `/api/updates/ct10x`. Dane zbiera [`update-report`](../../.ai/infra/updates/update-report/kod/README.md) na `pve` z `/var/log/unattended-upgrades/unattended-upgrades.log`.
+- Kafelek „Systemy” (strona Kopie i aktualizacje): wiersz CT dopisuje **auto-poprawki**, gdy przebieg ma ostrzeżenie; data ostatniego przebiegu i pakiety są pod `/api/updates/ct10x`. Dane zbiera [`update-report`](../../update-report/kod/README.md) na `pve` z `/var/log/unattended-upgrades/unattended-upgrades.log`.
 - Ręcznie: `pct exec 101 -- tail -n 20 /var/log/unattended-upgrades/unattended-upgrades.log`
 - Podgląd bez instalacji: `pct exec 101 -- unattended-upgrade --dry-run -v`. Uwaga: dry-run też zapisuje się w logu i do następnego przebiegu kafelek pokaże „w toku”.
 

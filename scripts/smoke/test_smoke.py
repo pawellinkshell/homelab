@@ -506,7 +506,7 @@ class Coverage(unittest.TestCase):
                     check()
 
     def test_uu_targets_follow_the_manifest(self):
-        with open(os.path.join(smoke.HERE, "..", "..", "deploy", "unattended-upgrades", "manifest.json")) as f:
+        with open(os.path.join(smoke.HERE, "..", "..", ".ai", "infra", "updates", "unattended-upgrades", "kod", "manifest.json")) as f:
             self.assertEqual(smoke.UU_CTS, json.load(f)["targets"])
 
     def test_container_checks_use_the_stack_ct(self):

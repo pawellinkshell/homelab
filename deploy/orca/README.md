@@ -53,7 +53,7 @@ npm config set prefix ~/.npm-global
 npm install -g @anthropic-ai/claude-code
 ```
 
-Poprawki bezpieczeństwa: [`deploy/unattended-upgrades`](../unattended-upgrades/README.md) (`install.sh 104`).
+Poprawki bezpieczeństwa: [`.ai/infra/updates/unattended-upgrades/kod`](../../.ai/infra/updates/unattended-upgrades/kod/README.md) (`install.sh 104`).
 
 Aktualizacje npm: `pct push` trzech plików `homelab-npm-update*` jak w tabeli, potem `systemctl daemon-reload && systemctl enable --now homelab-npm-update.timer`. Wynik: `journalctl -u homelab-npm-update`.
 

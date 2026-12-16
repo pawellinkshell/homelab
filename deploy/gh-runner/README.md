@@ -27,7 +27,7 @@ Własny runner dla sprawdzeń PR (`.github/workflows/pr-checks.yml`). Repo jest 
      --onboot 1 --ostype debian --start 1
    ```
 2. `setup.sh` i `nftables.conf` do CT (`pct push`), potem `pct exec 105 -- bash /root/gh-runner/setup.sh`.
-3. Automatyczne poprawki: [`deploy/unattended-upgrades/install.sh 105`](../unattended-upgrades/README.md).
+3. Automatyczne poprawki: [`.ai/infra/updates/unattended-upgrades/kod/install.sh 105`](../../.ai/infra/updates/unattended-upgrades/kod/README.md).
 4. Rejestracja (niżej).
 
 ## Rejestracja

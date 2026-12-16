@@ -361,7 +361,7 @@ Skrypty i jednostki są w repo: [`deploy/nightly-backup`](https://github.com/paw
 
 Raport aktualizacji dla Homepage: `/usr/local/sbin/update-report` z `update-report.timer` (co godzinę, root). Zbiera pakiety hosta i kontenerów LXC oraz wersje AdGuarda i HA OS. Opis: [`.ai/infra/updates/update-report/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/infra/updates/update-report/kod).
 
-Kontenery CT 101, 102, 103, 104 i 105 same instalują poprawki bezpieczeństwa Debiana (`unattended-upgrades`, codziennie ok. 05:30, po oknie backupu, bez restartu). Opis: [`deploy/unattended-upgrades`](https://github.com/pawellinkshell/homelab/tree/main/deploy/unattended-upgrades).
+Kontenery CT 101, 102, 103, 104 i 105 same instalują poprawki bezpieczeństwa Debiana (`unattended-upgrades`, codziennie ok. 05:30, po oknie backupu, bez restartu). Opis: [`.ai/infra/updates/unattended-upgrades/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/infra/updates/unattended-upgrades/kod).
 
 ### Kolejność codziennych zadań
 
