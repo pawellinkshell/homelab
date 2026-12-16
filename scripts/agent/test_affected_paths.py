@@ -258,7 +258,9 @@ class StackPaths(Base):  # HOM-1155: stack paths come from scripts/smoke/stosy.p
     def test_a1_parity_for_every_deploy_dir_of_this_repo(self):
         files = AP.tracked(AP.REPO)
         old = sorted({f.split("/")[1] for f in files if f.startswith("deploy/") and f.count("/") >= 2})
-        kod = sorted({f.split("/")[2] for f in files if f.startswith(".ai/modules/") and f.split("/")[3:4] == ["kod"]})
+        kod_roots = ("modules", "platform/engine", "platform/services", "infra/updates", "infra/compute")  # HOM-1685
+        kod = sorted({f.split("/")[1 + r.count("/") + 1] for f in files for r in kod_roots
+                      if f.startswith(".ai/%s/" % r) and f.split("/")[2 + r.count("/") + 1:3 + r.count("/") + 1] == ["kod"]})
         self.assertTrue(old)
         self.assertEqual(AP.stacks(files), sorted(set(old) | set(kod)))  # kod = moved stacks (HOM-1258)
         # langfuse moved to kod/ but deploy/langfuse/utworz-ct.sh stays on purpose (HOM-1382)
