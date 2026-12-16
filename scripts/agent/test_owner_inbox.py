@@ -91,6 +91,17 @@ class OwnerInboxTest(unittest.TestCase):
         other = other.replace("kliknij „Merge pull request”", "kliknij przełącznik")
         self.assertEqual(self.m.lint_body(other), [])           # „bez scalenia” in Po co is no ask
 
+    def test_owner_creates_pr_ask_waits_for_merge_guard(self):  # HOM-1694 A1, A2
+        ask = ("**Dla właściciela**\n**Co:** utwórz PR i scal go.\n**Po co:** workflow zmienia tylko właściciel.\n"
+               "**Kroki:**\n1. `gh pr create --title 'ci: x (HOM-1)' --body-file /tmp/b.md`\n"
+               "2. Poczekaj na zielony `merge-guard`, dopiero wtedy scal.\n"
+               "**Jak sprawdzić:** PR scalony.\n**Co agent zrobi potem:** sprawdzi.")
+        self.assertEqual(self.m.lint_body(ask) + self.m.merge_ask_problems(ask), [])
+        for text in (ask.replace("zielony `merge-guard`", "CI"),       # no wait for merge-guard
+                     ask.replace("gh pr create", "git push"),          # not a PR-creation ask
+                     ask.replace("i scal go", "i scal PR #5")):        # the PR already exists
+            self.assertTrue(any("review PASS" in e for e in self.m.lint_body(text)), text)
+
     def test_no_ask(self):
         self.assertEqual(self.m.lint_body(None), ["no comment starting with **Dla właściciela**"])
 
