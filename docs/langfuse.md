@@ -76,9 +76,9 @@ Dotyczy przebiegów Orca ([HOM-1005](https://linear.app/pawel-linkshell-homelab/
 ([HOM-1007](https://linear.app/pawel-linkshell-homelab/issue/HOM-1007))
 
 - **Model ma jedną nazwę:** pełny identyfikator, jak w sesjach Claude Code. Krótkie nazwy z przebiegów Orca i usług (`opus`, `sonnet`, `haiku`, `anthropic/…`) są zamieniane przy imporcie, np. `opus` na `claude-opus-5-5`.
-- **Źródło** (`ct103`, `laptop`, `wsl`, `cezar`, `orca`, `ct101`, `ct104`, `lenovo-pve-bramka`, `zadania`, `testy`) jest na każdej obserwacji jako użytkownik (**Users**) i jako środowisko (**Environment**). Oceny `verdict` tych pól nie mają.
+- **Źródło** (`ct103`, `laptop`, `wsl`, `orca`, `ct101`, `ct104`, `lenovo-pve-bramka`, `zadania`, `testy`) jest na każdej obserwacji jako użytkownik (**Users**) i jako środowisko (**Environment**). Oceny `verdict` tych pól nie mają.
 - **Codex ma „koszt: nieznany”:** Codex nie zapisuje kosztu w pieniądzach. Sesje z laptopa mają `koszt: nieznany`, model i tokeny; kwotę przy odpowiedzi dolicza sam Langfuse po cenniku API, jeśli zna model. To szacunek, nie wydatek. Sesje Codex z CT 104 nie mają żadnej kwoty: ich liczniki tokenów mają przedrostek `codex_` (`codex_input`, `codex_output`…), którego cennik Langfuse nie zna. Krok Codexa w przebiegu Orca bez kosztu trafia do Langfuse bez kosztu i tokenów, z metadanymi `koszt: nieznany`. To nie znaczy, że był darmowy.
-- **Dawne środowisko `default`:** importery przed HOM-1007 nie ustawiały środowiska, więc ślady z 8.11–5.12.2026 trafiały do `default`, z pustym użytkownikiem (na wykresach „Unknown”) i krótkimi nazwami modeli. To 104 860 obserwacji w 2109 śladach, 2630,98 USD. HOM-1535 wysłał je ponownie z tymi samymi id do prawdziwych źródeł (`ct103`, `laptop`, `wsl`, `orca`, `cezar`, `ct101`, `testy`), z pełnymi nazwami modeli i kosztem wg typu. 67 obserwacji bramki z `pve` przeszło do `lenovo-pve-bramka`. Stare kopie w `default` i `pve` usuwa właściciel w ClickHouse, bo środowisko jest częścią klucza i klucze API nie mogą usuwać (HOM-1550). Do tego czasu sumy kosztu w całym projekcie liczą te obserwacje dwa razy; filtr Environment bez `default` i `pve` daje poprawną sumę.
+- **Dawne środowisko `default`:** importery przed HOM-1007 nie ustawiały środowiska, więc ślady z 8.11–5.12.2026 trafiały do `default`, z pustym użytkownikiem (na wykresach „Unknown”) i krótkimi nazwami modeli. To 104 860 obserwacji w 2109 śladach, 2630,98 USD. HOM-1535 wysłał je ponownie z tymi samymi id do prawdziwych źródeł (`ct103`, `laptop`, `wsl`, `orca`, `ct101`, `testy`), z pełnymi nazwami modeli i kosztem wg typu. 67 obserwacji bramki z `pve` przeszło do `lenovo-pve-bramka`. Stare kopie w `default` i `pve` usuwa właściciel w ClickHouse, bo środowisko jest częścią klucza i klucze API nie mogą usuwać (HOM-1550). Do tego czasu sumy kosztu w całym projekcie liczą te obserwacje dwa razy; filtr Environment bez `default` i `pve` daje poprawną sumę.
 - **Co zostaje w `default`:** oceny, których usuwanie nie obejmuje: `jev_risk` (10 422), `verdict` (1064) i `proba-hom-1005` (1). Nie mają kosztu, więc nie zmieniają wykresów kosztu ani użytkowników; widać je tylko w widokach ocen jako środowisko `default`.
 
 ### Źródła: maszyna i rodzaj danych
@@ -89,8 +89,7 @@ Dotyczy przebiegów Orca ([HOM-1005](https://linear.app/pawel-linkshell-homelab/
 |---|---|---|
 | `ct103` | CT 103 (Lenovo) | sesje Claude Code agentów CT 103 |
 | `ct104` | CT 104 (Lenovo) | sesje Claude Code w CT 104, w tym kroki agentów Orca, sesje Codex (z katalogu Codex tylko pliki sesji) i decyzje bramki Jev |
-| `orca` | CT 104 (Lenovo) | przebiegi Orca: kroki, model, tokeny, koszt kroku |
-| `cezar` | CT 104 (Lenovo) | dawne przebiegi sprzed Orca (do HOM-1325) |
+| `orca` | CT 104 (Lenovo) | przebiegi Orca: kroki, model, tokeny, koszt kroku; także dawne przebiegi sprzed Orca (do HOM-1325), przeniesione z osobnego środowiska w HOM-1664 (299 obserwacji, 61,20 USD) |
 | `ct101` | CT 101 (Lenovo) | wywołania `claude -p` w usługach (Paperless, poczta, pytania) |
 | `laptop` | laptop Windows | sesje Claude Code i Codex z laptopa |
 | `wsl` | laptop, WSL Debian | sesje Claude Code z WSL |

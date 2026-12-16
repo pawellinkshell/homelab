@@ -86,7 +86,6 @@ class Pure(unittest.TestCase):
         self.assertEqual(tc.task_type(["deploy/media/compose.yaml", "deploy/media/x", "docs/m.md"]),
                          "usługi")
         self.assertEqual(tc.task_type(["scripts/agent/pr-review", "docs/pr-review.md"]), "agenci")
-        self.assertEqual(tc.task_type(["deploy/cezar/x", "deploy/claude-usage/y"]), "agenci")
         self.assertEqual(tc.task_type(["deploy/orca/x", "deploy/claude-usage/y"]), "agenci")  # HOM-1275
         self.assertEqual(tc.task_type(["docs/a.md"]), "dokumentacja")
         self.assertEqual(tc.task_type([]), "inne")
@@ -159,6 +158,11 @@ class Pure(unittest.TestCase):
     def test_orca_pass_counts_second_review_marker_does_not(self):
         t = tc.tasks_of([pr(1, "HOM-1", comments=(ORCA_PASS,)),
                          pr(2, "HOM-2", comments=("<!-- orca-pr-review-b run=o sha=a verdict=pass -->",))])
+        self.assertEqual(sorted(t), ["HOM-1"])
+
+    def test_pass_marker_of_any_engine_name_counts(self):  # HOM-1664: old PR comments keep their engine name
+        t = tc.tasks_of([pr(1, "HOM-1", comments=("<!-- abc-pr-review run=x sha=a verdict=pass -->",)),
+                         pr(2, "HOM-2", comments=("<!-- abc-pr-review-b run=x sha=a verdict=pass -->",))])
         self.assertEqual(sorted(t), ["HOM-1"])
 
     def test_orca_issue_field_branch_pr_field_pr_line(self):
