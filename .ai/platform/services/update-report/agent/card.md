@@ -1,9 +1,9 @@
 ---
 type: Module
 description: update-report on pve (and by hand on ASUS): pending host/CT packages, kernels, AdGuard/HAOS versions, agent lane counters for hoststats.
-code_refs: [deploy/update-report/**, .ai/platform/services/update-report/agent/events.yaml, .ai/platform/services/update-report/agent/invariants.yaml, .ai/platform/services/update-report/agent/agent.yaml]
-docs: [deploy/update-report/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T15:00:00Z}
+code_refs: [.ai/infra/updates/update-report/kod/**, .ai/platform/services/update-report/agent/events.yaml, .ai/platform/services/update-report/agent/invariants.yaml, .ai/platform/services/update-report/agent/agent.yaml]
+docs: [.ai/infra/updates/update-report/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-16T14:20:00Z}
 stale_after: "2027-02-18"
 ---
 # update-report (service card)
@@ -18,7 +18,7 @@ Context „Aktualizacje” (`updates`) of domain platform. Shared update facts s
 - POSTs JSON to hoststats `http://192.168.51.26:8080/api/report/<hostname>` ([homepage](okf:modules/homepage)); `pve` accepted only from `.10`, `pbs` only from `.14`.
 
 ## Do
-1. Change: edit, `python3 deploy/update-report/test_update_report.py`, PR, `ssh pve-op deploy update-report`; ASUS copy by the owner in a window.
+1. Change: edit, `python3 .ai/infra/updates/update-report/kod/test_update_report.py`, PR, `ssh pve-op deploy update-report`; ASUS copy by the owner in a window.
 
 ## Don't
 - Never make it install, upgrade or reboot; never read `/var/lib/pve-manager/pkgupdates` (stale on ASUS).

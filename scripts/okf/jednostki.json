@@ -23,7 +23,6 @@
     "smoke": {"unit": "platform/services/smoke", "stage": "HOM-1660", "owner_merge": false, "note": "pve-op component; merges with scripts/smoke into one copy"},
     "straznik-lacza": {"unit": "platform/services/straznik-lacza", "stage": "HOM-1660", "owner_merge": false, "note": "pve-op component"},
     "unattended-upgrades": {"unit": "infra/updates/unattended-upgrades", "stage": "HOM-1659", "owner_merge": false, "note": "pve-op component; services/unattended-upgrades/agent folds in"},
-    "update-report": {"unit": "infra/updates/update-report", "stage": "HOM-1659", "owner_merge": false, "note": "pve-op component; services/update-report/agent folds in"},
     "vaultwarden": {"unit": "platform/services/vaultwarden", "stage": "HOM-1660", "owner_merge": false, "note": "no manifest"},
     "vzdump-check": {"unit": "platform/services/vzdump-check", "stage": "HOM-1660", "owner_merge": false, "note": "pve-op component"},
     "zapora-agentow": {"unit": "platform/engine/zapora-agentow", "stage": "HOM-1661", "owner_merge": true, "note": "class C folder"}

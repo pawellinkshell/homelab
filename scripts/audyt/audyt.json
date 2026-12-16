@@ -827,7 +827,7 @@
      "trigger": "timer",
      "schedule": "node-update 05:25; homelab-npm-update 05:45; update-report co 1 h",
      "host": "CT 103, CT 104, pve",
-     "source": "scripts/agent/node-update, deploy/orca/homelab-npm-update.timer, deploy/update-report/update-report.timer",
+     "source": "scripts/agent/node-update, deploy/orca/homelab-npm-update.timer, .ai/infra/updates/update-report/kod/update-report.timer",
      "steps": [
       {
        "name": "Node, pyright, claude-hud, npm w CT 104",

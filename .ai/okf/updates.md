@@ -2,9 +2,9 @@
 type: Module
 description: Who updates what, and the safe deploy path.
 domain: platform
-code_refs: [deploy/unattended-upgrades/**, deploy/update-report/**, renovate.json, docs/aktualizacje.md]
-docs: [docs/aktualizacje.md, deploy/unattended-upgrades/README.md, deploy/update-report/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-14T21:47:05Z}
+code_refs: [deploy/unattended-upgrades/**, .ai/infra/updates/update-report/kod/**, renovate.json, docs/aktualizacje.md]
+docs: [docs/aktualizacje.md, deploy/unattended-upgrades/README.md, .ai/infra/updates/update-report/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-16T14:20:00Z}
 verified: [{by: claude-code/homelab, at: 2026-11-21T09:42:20Z}]
 stale_after: "2027-02-11"
 sources:

@@ -65,7 +65,7 @@ Przypięte wersje są **dokładnie tymi, które działały** (porównane po `sha
 
 | Kafelek | Skąd dane |
 |---|---|
-| Lenovo PVE, ASUS PVE/PBS | [`update-report`](https://github.com/pawellinkshell/homelab/tree/main/deploy/update-report) na hoście co godzinę: pakiety apt (z poprawkami bezpieczeństwa), wersje PVE/PBS, potrzeba restartu po nowym jądrze |
+| Lenovo PVE, ASUS PVE/PBS | [`update-report`](https://github.com/pawellinkshell/homelab/tree/main/.ai/infra/updates/update-report/kod) na hoście co godzinę: pakiety apt (z poprawkami bezpieczeństwa), wersje PVE/PBS, potrzeba restartu po nowym jądrze |
 | Systemy CT 101, 102, 103 | `update-report` na `pve`: `apt list --upgradable` w każdym uruchomionym kontenerze |
 | Aplikacje (jeden wiersz na stos w CT 101) | What's Up Docker w stosie Homepage: porównuje tagi działających obrazów z rejestrem |
 | AdGuard Home, Home Assistant OS | Wersja z `update-report` (`pct exec 102`, `qm agent 100`) i najnowsze wydanie z GitHuba |
@@ -281,36 +281,4 @@ Pakiety apt w WSL aktualizuje osobno `unattended-upgrades` z tą samą konfigura
 
 ## Faza 5: okno serwisowe hostów PVE i PBS
 
-[HOM-45](https://linear.app/pawel-linkshell-homelab/issue/HOM-45). Hosty `pve` (Lenovo) i `pbs` (ASUS) aktualizujemy ręcznie, w **sobotę od 10:00**, po PR-ach Renovate z tego samego ranka. Liczbę oczekujących pakietów i stan jądra pokazują kafelki „Lenovo PVE” i „ASUS PVE/PBS” w sekcji Aktualizacje ([`update-report`](https://github.com/pawellinkshell/homelab/tree/main/deploy/update-report)). Każde okno ma zgłoszenie „Okno serwisowe RRRR-MM-DD” w projekcie Linear „Utrzymanie”. Pierwsze to [HOM-49](https://linear.app/pawel-linkshell-homelab/issue/HOM-49) (2026-11-14).
-
-**Skutki restartu Lenovo** (ok. 5–10 min): nie działają Home Assistant, Immich, Vaultwarden, Homepage i AdGuard. DNS przejmuje router (zapasowy serwer z DHCP). Wyłącza się też agent w CT 103. Restart ASUS-a nie ma skutków dla domu.
-
-### Warunki startu (właściciel)
-
-- Właściciel jest przy Lenovo. Laptop może wymagać ręcznego włączenia.
-- Nocny backup się udał: `vzdump` i biblioteka Immicha, ASUS wyłączony automatycznie.
-- Dostęp agenta do `pve` i `asus` włączony na 4 h (claude-gate). Stan dostępu jest zapisany na dysku, więc przetrwa restart `pve`.
-
-### Procedura (agent)
-
-Najpierw ASUS, potem Lenovo. Agent działa na Lenovo, więc ASUS-a prowadzi od początku do końca, a restart Lenovo jest ostatnim krokiem.
-
-1. **ASUS: włączenie.** WoL z CT 103 (MAC `10:c3:7b:1b:fa:6a`), czekamy na SSH.
-2. **Zabezpieczenie** (oba hosty): `tar czf /root/etc-pre-<zadanie>.tgz /etc`. Na Lenovo dodatkowo migawki `pre-<zadanie>` dla CT 102, CT 103 i VM 100. CT 101 nie ma migawek, chroni go nocny backup PBS.
-3. **Symulacja:** `apt-get update && apt-get -s dist-upgrade`. Przerwać, jeśli usuwa pakiet `proxmox-*` lub `pve-*`.
-4. **Aktualizacja:** `apt-get dist-upgrade -y`. Zapisać wersje `pveversion` i `proxmox-backup-manager versions` przed i po.
-5. **Restart tylko przy nowym jądrze:** porównać `uname -r` z najnowszym `/boot/vmlinuz-*`.
-    - ASUS: `reboot`, potem kontrola PBS (`:8007`, `proxmox-backup-manager datastore list`, datastore `wd12`) i `systemctl poweroff`.
-    - Lenovo: najpierw komentarz-checkpoint w zgłoszeniu okna, potem `systemd-run --on-active=60 systemctl reboot`. Po restarcie właściciel pisze w Claude Code „kontynuuj”. Usługa `claude-rc` startuje sama.
-6. **Kontrola:** `systemctl --failed` na hoście, wszyscy goście działają (`onboot=1`), `claude-gate` i `update-report` działają, kafelki Homepage są zielone. Sprawdzić Immich (`/api/server/ping`), Vaultwarden (`/alive`), AdGuard (`:80`) i Home Assistant (`:8123`).
-7. **Dziennik:** komentarz w zgłoszeniu okna z hostem, wersjami przed → po, informacją o restarcie, wynikiem kontroli i ewentualnym powrotem.
-
-### Powrót
-
-| Problem | Działanie |
-|---|---|
-| Gość nie działa po aktualizacji | `pct rollback <id> pre-<zadanie>` / `qm rollback` |
-| Host nie startuje z nowym jądrem | Właściciel przy konsoli wybiera poprzednie jądro w GRUB. Potem `proxmox-boot-tool kernel pin <wersja>` do czasu poprawki |
-| Pakiet psuje usługę | `apt install <pakiet>=<wersja>` z `/var/cache/apt/archives`, wpis w zgłoszeniu |
-
-**Sprzątanie po 7 dniach:** migawki `pre-<zadanie>`, `/root/etc-pre-<zadanie>.tgz` i stare jądra (`apt autoremove`; zostają dwa ostatnie).
+[HOM-45](https://linear.app/pawel-linkshell-homelab/issue/HOM-45). Hosty `pve` (Lenovo) i `pbs` (ASUS) aktualizujemy ręcznie, w **sobotę od 10:00**. Warunki startu, procedura i powrót: [README `update-report`](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/updates/update-report/kod/README.md#okno-serwisowe-hostów-pve-i-pbs) (od HOM-1686).
