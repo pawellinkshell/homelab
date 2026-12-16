@@ -7,7 +7,7 @@ description: Compute unit CT 107 `lab` on node lenovo (192.168.51.24) - small co
 domain: foundations
 code_refs: [.ai/infra/compute/lab/kod/utworz-ct.sh, .ai/infra/compute/lab/kod/53lab-caddy]
 docs: [.ai/infra/compute/lab/kod/README.md, docs/lenovo-pve.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-16T06:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Compute `lab`: CT 107

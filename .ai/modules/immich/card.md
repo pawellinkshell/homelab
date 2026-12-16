@@ -4,7 +4,7 @@ description: Module immich - the photo and video library (Immich server, machine
 parent: personal-data
 code_refs: [.ai/modules/immich/kod/**, scripts/immich/**]
 docs: [.ai/modules/immich/kod/README.md, docs/immich-duplikaty.md, docs/service-addresses.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-11T11:49:56Z}
+generated: {by: claude-code/homelab, at: 2026-12-16T06:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Module: immich

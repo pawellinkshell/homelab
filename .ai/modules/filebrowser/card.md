@@ -4,7 +4,7 @@ description: Module filebrowser - FileBrowser Quantum in CT 101 on :8090, contex
 parent: personal-data
 code_refs: [.ai/modules/filebrowser/kod/**]
 docs: [.ai/modules/filebrowser/kod/README.md, docs/service-addresses.md, docs/lenovo-pve.md, docs/logowanie.md, docs/dokumenty.md, docs/sekrety.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T14:03:47Z}
+generated: {by: claude-code/homelab, at: 2026-12-16T06:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Module: filebrowser
