@@ -40,7 +40,9 @@ FAKE_GH = r"""#!/usr/bin/env python3
 import os, sys
 d = os.environ["FAKE_DIR"]
 a = sys.argv[1:]
-if a[:2] == ["pr", "view"]: print(open(d + "/pr.json").read())
+if a[:2] == ["pr", "view"] and a[-1] == "labels" and os.path.exists(d + "/labels.json"):
+    print(open(d + "/labels.json").read())  # HOM-1679: the labels of the last read
+elif a[:2] == ["pr", "view"]: print(open(d + "/pr.json").read())
 elif a[0] == "api" and "/contents/" in a[-1]:
     path, ref = a[-1].split("/contents/", 1)[1].split("?ref=")
     f = os.path.join(d, "contents", ref, path)
@@ -735,6 +737,31 @@ class EndToEndTest(unittest.TestCase):
         r = self.run_am()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertTrue((self.tmp / "merged").exists())
+
+    def test_hom1679_a1_hold_refused_outside_renovate(self):
+        for label in ("hold", "wip"):
+            pr = json.loads((self.tmp / "pr.json").read_text())
+            self.fixture(pr=dict(pr, labels=[{"name": label}]))
+            r = self.run_am()
+            self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+            self.assertIn("label `%s`" % label, r.stdout)
+            self.assertFalse((self.tmp / "merged").exists())
+
+    def test_hom1679_a1_hold_added_after_the_check_stops_the_merge(self):
+        # PR #1372: no label at the first read, `hold` by the time of the merge
+        self.fixture(labels={"labels": [{"name": "hold"}]})
+        r = self.run_am(MERGE_GUARD_EXECUTOR="1")
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("last read before the merge", r.stdout)
+        self.assertIn("label `hold`", r.stdout)
+        self.assertFalse((self.tmp / "merged").exists())
+        self.assertEqual(self.log()[-1]["result"], "refused")
+        (self.tmp / "labels.json").write_text("not json")  # unreadable refuses too
+        r = self.run_am()
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("cannot read the labels of the PR", r.stdout)
+        self.fixture(labels={"labels": [{"name": "hold"}, {"name": "guard:override"}]})
+        self.assertEqual(self.run_am().returncode, 0)  # the owner's override, as in merge-guard
 
     def test_check_does_not_merge(self):
         r = self.run_am("--check")

@@ -321,8 +321,25 @@ def deploy_hint(files):
     return "; ".join(out)
 
 
+def hold_reasons(pr):
+    """HOM-1679: `hold` and `wip` stop every PR, not only Renovate ones; the owner's
+    `guard:override` passes them, as in merge-guard (`engine.OVERRIDE_LABEL`)."""
+    labels = {(l or {}).get("name") for l in pr.get("labels") or ()}
+    if "guard:override" in labels:
+        return []
+    return ["label `%s`" % l for l in HOLD_LABELS if l in labels]
+
+
+def labels_now(number):
+    """HOM-1679 A1: the labels read again right before the merge; unreadable refuses."""
+    try:
+        return hold_reasons(gh_json("pr", "view", str(number), "--json", "labels"))
+    except (RuntimeError, ValueError) as e:
+        return ["cannot read the labels of the PR: %s" % str(e)[:200]]
+
+
 def pr_reasons(pr, renovate=False):
-    out = []
+    out = hold_reasons(pr)
     if pr.get("state") != "OPEN":
         out.append("PR is %s, not OPEN" % pr.get("state"))
     if pr.get("isDraft"):
@@ -347,7 +364,7 @@ def renovate_reasons(pr, statuses):
     """HOM-1185: the gates of a Renovate PR in place of the issue and the reviews. `statuses`:
     the commit statuses of the head (GitHub, newest first) or an error text."""
     labels = {(l or {}).get("name") for l in pr.get("labels") or ()}
-    out = ["label `%s`" % l for l in HOLD_LABELS if l in labels]
+    out = []  # HOM-1679: the hold labels are in pr_reasons for every PR
     if pr.get("mergeable") == "CONFLICTING":
         out.append("PR conflicts with main")
     if isinstance(statuses, str):
@@ -936,11 +953,11 @@ def main():
               % (a.pr, sha[:7], cls))
         log({**entry, "result": "merge-guard"})
         sys.exit(4)
-    # HOM-1083: last read before the merge
-    late = (status_reasons(sha, entry.get("review_b_dismissed") is True)
-            if cls == "B" and not renovate else [])
+    # HOM-1083: last read before the merge; HOM-1679: a `hold` added after the check stops it
+    late = labels_now(a.pr) + (status_reasons(sha, entry.get("review_b_dismissed") is True)
+                               if cls == "B" and not renovate else [])
     if late:
-        print("automerge: refused PR #%d at %s; the reviews of the head are not both PASS:"
+        print("automerge: refused PR #%d at %s on the last read before the merge:"
               % (a.pr, sha[:7]))
         for x in late:
             print("  - " + x)
