@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the „Wiedza” page: OKF cards from .ai/ as one self-contained HTML file (HOM-453).
 
-    python3 scripts/wiedza/zbuduj.py --out <dir> [--root <repo>] [--sha <git sha>]
+    python3 .ai/modules/wiedza/kod/budowa/zbuduj.py --out <dir> [--root <repo>] [--sha <git sha>]
 
 Writes <dir>/index.html (graph, reader, filters, stale list; data and JS inline, no CDN)
 and <dir>/zdrowie ("ok <sha> <time>", for smoke and Gatus). Standard library only; card
@@ -16,7 +16,7 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "checks"))
+sys.path.insert(0, os.path.join(HERE, *[".."] * 5, "scripts", "checks"))
 import check_okf as okf  # noqa: E402
 
 REPO_URL = "https://github.com/pawellinkshell/homelab/blob/main/"

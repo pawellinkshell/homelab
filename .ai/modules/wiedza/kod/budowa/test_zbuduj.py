@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for the Wiedza page generator (HOM-453): python3 scripts/wiedza/test_zbuduj.py"""
+"""Tests for the Wiedza page generator (HOM-453): python3 .ai/modules/wiedza/kod/budowa/test_zbuduj.py"""
 import datetime as dt
 import json
 import os
