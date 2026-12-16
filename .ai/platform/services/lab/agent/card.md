@@ -1,8 +1,8 @@
 ---
 type: Module
 description: HTTPS for LAN services through Caddy with the homelab CA in CT 107 (lab.home).
-code_refs: [deploy/lab/**, .ai/platform/services/lab/agent/events.yaml, .ai/platform/services/lab/agent/invariants.yaml, .ai/platform/services/lab/agent/agent.yaml]
-docs: [deploy/lab/README.md, docs/service-addresses.md, docs/logowanie.md]
+code_refs: [.ai/infra/compute/lab/kod/**, .ai/platform/services/lab/agent/events.yaml, .ai/platform/services/lab/agent/invariants.yaml, .ai/platform/services/lab/agent/agent.yaml]
+docs: [.ai/infra/compute/lab/kod/README.md, docs/service-addresses.md, docs/logowanie.md]
 generated: {by: claude-code/homelab, at: 2026-12-14T20:56:25Z}
 stale_after: "2027-02-13"
 ---

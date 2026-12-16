@@ -4,7 +4,7 @@ Jedno wejście HTTPS do usług homelabu bez kupowania domeny ([HOM-230](https://
 
 ## Jak to działa
 
-- Mały kontener **CT 107 `lab`**, adres **`192.168.51.24`**, nazwa **`lab.home`** z rezerwacji na routerze. Nazwa działa w AdGuardzie i w routerze, więc także wtedy, gdy AdGuard nie działa ([zasada nazw `.home`](../../docs/service-addresses.md#dns-i-aliasy-home)).
+- Mały kontener **CT 107 `lab`**, adres **`192.168.51.24`**, nazwa **`lab.home`** z rezerwacji na routerze. Nazwa działa w AdGuardzie i w routerze, więc także wtedy, gdy AdGuard nie działa ([zasada nazw `.home`](../../../../../docs/service-addresses.md#dns-i-aliasy-home)).
 - W kontenerze działa **Caddy** (reverse proxy). Każda usługa ma **ten sam numer portu co dotąd**, zmienia się tylko początek adresu: `http://192.168.51.12:8000` → `https://lab.home:8000`.
 - **Własne CA:** certyfikat główny „Homelab CA (lab.home)” tworzy [`ct/setup.sh`](ct/setup.sh) (openssl, ważny 10 lat). Caddy podpisuje nim certyfikat pośredni (7 dni) i certyfikaty usług (12 godzin) i sam je odnawia.
 - **Ograniczenie nazw:** certyfikat główny może podpisać tylko nazwy w domenie `home` i adresy `192.168.51.0/24`. Nawet ktoś, kto ukradłby klucz, nie podrobi strony banku ani Google na urządzeniach, które ufają naszemu CA.
@@ -28,7 +28,7 @@ Jedno wejście HTTPS do usług homelabu bez kupowania domeny ([HOM-230](https://
 | Spliit | `https://lab.home:8120` | `http://192.168.51.12:8120` | Jedno logowanie (grupy `admin`, `rodzina`, [HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317)) |
 | Zdrowie (Grafana) | `https://lab.home:8150` | `http://192.168.51.12:8150` | |
 | Logowanie (Pocket ID) | `https://lab.home:1411` | — | Passkeye działają tylko pod tym adresem (RP ID `lab.home`); `192.168.51.26:1411` tylko dla Caddy ([HOM-231](https://linear.app/pawel-linkshell-homelab/issue/HOM-231)) |
-| Jedno logowanie (forward auth) | `https://lab.home:4180` | — | Strona testowa „Zalogowano: …” i powrót z Pocket ID ([HOM-232](https://linear.app/pawel-linkshell-homelab/issue/HOM-232), [opis](../../.ai/modules/pocket-id/kod/README.md#jedno-logowanie-forward-auth)) |
+| Jedno logowanie (forward auth) | `https://lab.home:4180` | — | Strona testowa „Zalogowano: …” i powrót z Pocket ID ([HOM-232](https://linear.app/pawel-linkshell-homelab/issue/HOM-232), [opis](../../../../../.ai/modules/pocket-id/kod/README.md#jedno-logowanie-forward-auth)) |
 | Wizjer (odtwarzacz go2rtc) | `https://lab.home:1984` | `http://192.168.51.12:1984` | Jedno logowanie (grupy `admin`, `rodzina`) i hasło odtwarzacza bez zmian ([HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317)) |
 | Wiedza agentów | `https://lab.home:8175` | `http://192.168.51.12:8175` | Karty OKF jako graf; jedno logowanie (grupa `admin`) ([HOM-453](https://linear.app/pawel-linkshell-homelab/issue/HOM-453)) |
 | Panel „Dom” (Homepage rodziny) | `https://lab.home:3001` | `http://192.168.51.26:3001` (CT 109) | Same skróty do aplikacji; po HOM-317 logowanie grupą `admin` lub `rodzina` ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)) |
@@ -58,7 +58,7 @@ W kontenerze: klucz i certyfikat główny w `/etc/caddy/ca/` (`root.key` 0640 `r
 2. **Kontener** (agent z CT 103, pas 3 `ssh pve-ask`, zatwierdza właściciel), z plików z `origin/main`:
 
    ```bash
-   cd ~/homelab && git fetch -q origin && git archive origin/main deploy/lab deploy/unattended-upgrades | ssh pve-ask 'set -e; rm -rf /tmp/hom230; mkdir /tmp/hom230; tar -C /tmp/hom230 -xf -; sudo bash /tmp/hom230/deploy/lab/utworz-ct.sh; rm -rf /tmp/hom230 # HOM-230'
+   cd ~/homelab && git fetch -q origin && git archive origin/main .ai/infra/compute/lab/kod deploy/unattended-upgrades | ssh pve-ask 'set -e; rm -rf /tmp/hom230; mkdir /tmp/hom230; tar -C /tmp/hom230 -xf -; sudo bash /tmp/hom230/.ai/infra/compute/lab/kod/utworz-ct.sh; rm -rf /tmp/hom230 # HOM-230'
    ```
 
    Skrypt kończy się słowem `done`; wcześniej pokazuje odcisk `SHA256 Fingerprint=…` certyfikatu głównego. Agent wpisuje odcisk do HOM-230.
@@ -107,7 +107,7 @@ Stan wiedzy przed testem na naszych telefonach; zmieniamy adres w aplikacji dopi
 | Immich | do sprawdzenia | Część osób musiała włączyć w aplikacji „Allow self-signed SSL certificates”, mimo zaufanego CA |
 | Klienci Subsonic, Jellyfin | zostają na HTTP | |
 
-**Home Assistant za Caddy** (HOM-230) — Caddy nie wysyła do HA nagłówka `X-Forwarded-For` (`header_up -X-Forwarded-For` w `Caddyfile`). Działający HA odrzucał ten nagłówek („not set-up for reverse proxies”, odpowiedź 400) mimo wpisu w `configuration.yaml` (sprawdzone 17.11; od HA 2026.11 pomijanego). Skutek: HA widzi każde zapytanie przez `https://lab.home:8123` jako pochodzące z `192.168.51.24`, także w dzienniku logowań. Zaufane proxy HA ustawia się w interfejsie (Ustawienia → System → Sieć → Serwer HTTP → Odwrotne proxy; od HA 2026.11 `configuration.yaml` tego nie czyta), wpisy mogą zostać; `https://ha.tail5ef6d5.ts.net` korzysta z wpisu `192.168.51.12` ([tailnet](../../.ai/modules/tailnet/kod/README.md)). `http://ha.home` działa bez zmian.
+**Home Assistant za Caddy** (HOM-230) — Caddy nie wysyła do HA nagłówka `X-Forwarded-For` (`header_up -X-Forwarded-For` w `Caddyfile`). Działający HA odrzucał ten nagłówek („not set-up for reverse proxies”, odpowiedź 400) mimo wpisu w `configuration.yaml` (sprawdzone 17.11; od HA 2026.11 pomijanego). Skutek: HA widzi każde zapytanie przez `https://lab.home:8123` jako pochodzące z `192.168.51.24`, także w dzienniku logowań. Zaufane proxy HA ustawia się w interfejsie (Ustawienia → System → Sieć → Serwer HTTP → Odwrotne proxy; od HA 2026.11 `configuration.yaml` tego nie czyta), wpisy mogą zostać; `https://ha.tail5ef6d5.ts.net` korzysta z wpisu `192.168.51.12` ([tailnet](../../../../../.ai/modules/tailnet/kod/README.md)). `http://ha.home` działa bez zmian.
 
 ## Passkeys (HOM-231)
 
@@ -115,7 +115,7 @@ Passkeys wymagają HTTPS bez błędów certyfikatu. Strona z certyfikatem od zau
 
 ## Jedno logowanie (HOM-232)
 
-W `Caddyfile` jest fragment `(sso)`: Caddy pyta oauth2-proxy (stos `pocket-id`), czy przeglądarka ma sesję; bez sesji odsyła do logowania Pocket ID i z powrotem. Usługę zasłania się, dopisując `import sso <grupy>` w jej bloku przed `reverse_proxy`: `import sso admin` (tylko właściciel) albo `import sso admin,rodzina` (cała rodzina); oauth2-proxy sprawdza grupę z Pocket ID i bez niej odpowiada „Brak dostępu” (403) ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)). Używają go Spliit (`8120`), wizjer (`1984`), panel „Dom” (`3001`), Wiedza (`8175`) i panel admina (`3000`, [HOM-337](https://linear.app/pawel-linkshell-homelab/issue/HOM-337)) ([HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317)). Bez sesji Caddy sam pyta oauth2-proxy o `/oauth2/start` i podaje adres powrotu w nagłówku `X-Auth-Request-Redirect` (cały adres, także z `&`). Opis i kolejność: [`.ai/modules/pocket-id/kod`](../../.ai/modules/pocket-id/kod/README.md#jedno-logowanie-forward-auth).
+W `Caddyfile` jest fragment `(sso)`: Caddy pyta oauth2-proxy (stos `pocket-id`), czy przeglądarka ma sesję; bez sesji odsyła do logowania Pocket ID i z powrotem. Usługę zasłania się, dopisując `import sso <grupy>` w jej bloku przed `reverse_proxy`: `import sso admin` (tylko właściciel) albo `import sso admin,rodzina` (cała rodzina); oauth2-proxy sprawdza grupę z Pocket ID i bez niej odpowiada „Brak dostępu” (403) ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)). Używają go Spliit (`8120`), wizjer (`1984`), panel „Dom” (`3001`), Wiedza (`8175`) i panel admina (`3000`, [HOM-337](https://linear.app/pawel-linkshell-homelab/issue/HOM-337)) ([HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317)). Bez sesji Caddy sam pyta oauth2-proxy o `/oauth2/start` i podaje adres powrotu w nagłówku `X-Auth-Request-Redirect` (cały adres, także z `&`). Opis i kolejność: [`.ai/modules/pocket-id/kod`](../../../../../.ai/modules/pocket-id/kod/README.md#jedno-logowanie-forward-auth).
 
 ## Kopia i przywracanie
 
