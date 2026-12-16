@@ -7,11 +7,20 @@ the code and must delete the row), and on a row without unit or stage. Prints no
 """
 import json
 import os
+import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 MAP = "scripts/okf/jednostki.json"
 TOPS = ("deploy", "scripts")
+
+
+def tracked_dirs(root, top):
+    """Folders directly under top that hold a tracked file: after `git mv` an ignored __pycache__/
+    keeps the old folder on disk in long-lived clones (HOM-1675)."""
+    out = subprocess.run(["git", "-C", root, "ls-files", "-z", "--", top],
+                         capture_output=True, text=True, check=True).stdout
+    return sorted({p.split("/")[1] for p in out.split("\0") if p.count("/") >= 2})
 
 
 def problems(root=ROOT):
@@ -20,10 +29,7 @@ def problems(root=ROOT):
     out = []
     for top in TOPS:
         rows = data.get(top, {})
-        base = os.path.join(root, top)
-        dirs = sorted(d for d in os.listdir(base)
-                      if os.path.isdir(os.path.join(base, d)) and not d.startswith((".", "__"))) \
-            if os.path.isdir(base) else []
+        dirs = tracked_dirs(root, top)
         for d in dirs:
             if d not in rows:
                 out.append(f"{top}/{d}: no row in {MAP} (add its target unit, stage and owner_merge)")
