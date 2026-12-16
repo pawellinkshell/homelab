@@ -85,7 +85,7 @@ Trasa subnetu musi być zatwierdzona w konsoli administracyjnej Tailscale; po re
 | 104 | CT | `orca` | Orca (zadania agentów), `192.168.51.16` |
 | 105 | CT | `gh-runner` | Runner GitHub Actions (CI pull requestów), `192.168.51.17` |
 | 106 | CT | `nas` | Dysk sieciowy (Samba) na dysku HDD 750 GB `/mnt/szybki`, `192.168.51.23` |
-| 107 | CT | `lab` | HTTPS w domu: reverse proxy Caddy z własnym CA, `192.168.51.24`, `https://lab.home`; opis: [`deploy/lab`](https://github.com/pawellinkshell/homelab/tree/main/deploy/lab) ([HOM-230](https://linear.app/pawel-linkshell-homelab/issue/HOM-230)) |
+| 107 | CT | `lab` | HTTPS w domu: reverse proxy Caddy z własnym CA, `192.168.51.24`, `https://lab.home`; opis: [`.ai/infra/compute/lab/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/infra/compute/lab/kod) ([HOM-230](https://linear.app/pawel-linkshell-homelab/issue/HOM-230)) |
 | 108 | CT | `bramka` | Bramka podglądu dla agentów (Caddy + przeglądarka agentów, tylko odczyt), `192.168.51.25`; opis: [Bramka podglądu](bramka-podgladu.md) ([HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309)) |
 | 109 | CT | `krytyczne` | Usługi krytyczne niezależne od CT 101 (panel od HOM-367; logowanie Pocket ID i sejf Vaultwarden od HOM-370), `192.168.51.26`, Docker; opis: [`deploy/krytyczne`](https://github.com/pawellinkshell/homelab/tree/main/deploy/krytyczne) ([HOM-359](https://linear.app/pawel-linkshell-homelab/issue/HOM-359)) |
 | 110 | CT | `langfuse` | Langfuse: ślady pracy agentów LLM, tylko LAN, `192.168.51.27`, Docker; opis: [Langfuse](langfuse.md) ([HOM-519](https://linear.app/pawel-linkshell-homelab/issue/HOM-519)) |

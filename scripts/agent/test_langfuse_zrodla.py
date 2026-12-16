@@ -448,7 +448,7 @@ class Ct104(Ct104Ssh):
 
 class Ct104Codex(Ct104Ssh):
     """HOM-1591: Codex sessions of CT 104 through the same reader; content invented."""
-    PATH = "/home/dev/.codex/sessions/2026/12/14/rollout-2026-12-14T10-00-00-x.jsonl"
+    PATH = "/home/dev/.codex/sessions/rollout-x.jsonl"
     SID = "01a2b3c4-1111-7000-8000-000000000002"
     TURN = "01a2b3c4-0000-7000-8000-000000000001"
     # pending tool calls are flushed after 2 days, so the lines must be recent (HOM-1681)

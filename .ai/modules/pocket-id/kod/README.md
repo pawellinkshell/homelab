@@ -4,7 +4,7 @@
 
 | Pole | Wartość |
 |---|---|
-| Adres | **`https://lab.home:1411`** (Caddy w CT 107, własne CA, [`deploy/lab`](../../../../deploy/lab/README.md)) |
+| Adres | **`https://lab.home:1411`** (Caddy w CT 107, własne CA, [`.ai/infra/compute/lab/kod`](../../../../.ai/infra/compute/lab/kod/README.md)) |
 | Host | CT 109 `krytyczne` (od [HOM-370](https://linear.app/pawel-linkshell-homelab/issue/HOM-370), wcześniej CT 101), katalog `/opt/pocket-id` |
 | Port w LAN | `192.168.51.26:1411`, tylko dla Caddy i testu zdrowia (`/healthz`); przez `http://` passkeye nie działają. `192.168.51.26:4180`: oauth2-proxy (forward auth), tylko dla Caddy, po włączeniu profilu `sso` |
 | Obraz | `ghcr.io/pocket-id/pocket-id` i `quay.io/oauth2-proxy/oauth2-proxy` (wersje przypięte z digestem; Renovate + WUD) |
@@ -62,7 +62,7 @@ Usługi bez własnego logowania (Spliit, odtwarzacz wizjera, panel „Dom”, Wi
 | Panel „Dom” (Homepage rodziny) | `import sso admin,rodzina` w bloku `lab.home:3001` ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)) | brak | port `192.168.51.26:3001` (pokazuje tylko skróty, bez danych) |
 | Homepage (panel admina) | `import sso admin` po przeniesieniu na HTTPS: dziś woła `http://` API, które strona `https://` blokuje ([HOM-337](https://linear.app/pawel-linkshell-homelab/issue/HOM-337)) | `hoststats` i inne API wołane z serwera Homepage (`192.168.51.12`) i z `192.168.51.10` | port `3000` |
 
-Wyjątek dla API maszynowego w bloku usługi: `@maszyna remote_ip 192.168.51.10` + `handle @maszyna { reverse_proxy … }`, reszta w `handle { import sso … }` (wzór w [`deploy/lab/Caddyfile`](../../../../deploy/lab/Caddyfile)). Porty w LAN zamykamy dopiero po tygodniu działania logowania; w Dockerze port opublikowany na `192.168.51.12` widzi cała sieć, więc ograniczenie do CT 107 wymaga reguły zapory (`DOCKER-USER`) albo zapory z [HOM-49](https://linear.app/pawel-linkshell-homelab/issue/HOM-49).
+Wyjątek dla API maszynowego w bloku usługi: `@maszyna remote_ip 192.168.51.10` + `handle @maszyna { reverse_proxy … }`, reszta w `handle { import sso … }` (wzór w [`.ai/infra/compute/lab/kod/Caddyfile`](../../../../.ai/infra/compute/lab/kod/Caddyfile)). Porty w LAN zamykamy dopiero po tygodniu działania logowania; w Dockerze port opublikowany na `192.168.51.12` widzi cała sieć, więc ograniczenie do CT 107 wymaga reguły zapory (`DOCKER-USER`) albo zapory z [HOM-49](https://linear.app/pawel-linkshell-homelab/issue/HOM-49).
 
 ### Włączenie
 

@@ -569,7 +569,7 @@
      "trigger": "manual",
      "schedule": "jednorazowo (utworz-ct.sh); liście odnawia Caddy co 12 h",
      "host": "CT 107",
-     "source": "deploy/lab/ct/setup.sh, deploy/lab/Caddyfile",
+     "source": ".ai/infra/compute/lab/kod/ct/setup.sh, .ai/infra/compute/lab/kod/Caddyfile",
      "steps": [
       {
        "name": "Instalacja CT i roota CA",
@@ -1608,7 +1608,7 @@
      "trigger": "event",
      "schedule": "przy każdym wejściu, sesja 30 dni",
      "host": "CT 101",
-     "source": "deploy/lab/Caddyfile, .ai/modules/pocket-id/kod/docker-compose.yml",
+     "source": ".ai/infra/compute/lab/kod/Caddyfile, .ai/modules/pocket-id/kod/docker-compose.yml",
      "steps": [
       {
        "name": "Caddy pyta oauth2-proxy :4180, przekierowanie do Pocket ID",
