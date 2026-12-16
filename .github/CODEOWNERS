@@ -30,6 +30,14 @@ AGENTS.md @pawellinkshell
 /.ai/modules/zapora-agentow/kod/ @pawellinkshell
 /.ai/modules/merge-guard-rundy/kod/ @pawellinkshell
 /.ai/modules/agent-eval/kod/ @pawellinkshell
+/.ai/platform/services/pve-op/kod/ @pawellinkshell
+/.ai/platform/engine/claude-gate/kod/ @pawellinkshell
+/.ai/platform/engine/claude-code/kod/ @pawellinkshell
+/.ai/platform/engine/codex/kod/ @pawellinkshell
+/.ai/platform/engine/orca/kod/ @pawellinkshell
+/.ai/platform/engine/bramka/kod/ @pawellinkshell
+/.ai/platform/engine/zapora-agentow/kod/ @pawellinkshell
+/.ai/platform/engine/merge-guard-rundy/kod/ @pawellinkshell
 /.ai/orca/host-op/ @pawellinkshell
 /scripts/jev/jev.py @pawellinkshell
 /scripts/jev/gate.py @pawellinkshell

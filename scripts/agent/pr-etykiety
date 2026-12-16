@@ -139,7 +139,7 @@ def stack_files(files, root=REPO):
             continue
         manifest = root / stosy.manifest(name, root=root)
         # matched inside the stack dir, so a PR from before a stack move still hits today's manifest
-        rel = re.sub(r"^(deploy/[^/]+|\.ai/modules/[^/]+/kod)/", "", path)
+        rel = re.sub(r"^(deploy/[^/]+|\.ai/(?:modules|platform/engine|platform/services|infra/updates|infra/compute)/[^/]+/kod)/", "", path)
         listed = manifest.exists()
         entries = json.loads(manifest.read_text(encoding="utf-8")).get("files", []) if listed else []
         present = (root / stosy.katalog(name, root=root)).is_dir()

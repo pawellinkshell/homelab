@@ -230,8 +230,8 @@ def deploy_targets(files):
     out = []
     for f in files:
         for p in (f.get("filename"), f.get("previous_filename")):
-            # both layouts of automerge's stack_dir: deploy/<x>/ and .ai/modules/<x>/kod/ (D12)
-            m = re.match(r"(?:deploy/|\.ai/modules/(?=[^/]+/kod/))([A-Za-z0-9_.-]+)/", p or "")
+            # both layouts of automerge's stack_dir: deploy/<x>/ and <root>/<x>/kod/ (D12, HOM-1670)
+            m = re.match(r"(?:deploy/|\.ai/(?:modules|platform/engine|platform/services|infra/updates|infra/compute)/(?=[^/]+/kod/))([A-Za-z0-9_.-]+)/", p or "")
             name = (p or "").rsplit("/", 1)[-1]
             if m and not name.endswith(".md") and not re.match(r"test_.*\.py$", name):
                 out.append(m.group(1))

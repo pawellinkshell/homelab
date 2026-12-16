@@ -2,7 +2,6 @@ name: Usuń gałąź po zamknięciu PR
 
 # Scalone PR-y obsługuje ustawienie repo „Automatically delete head branches”.
 # Ten workflow usuwa gałąź PR-a zamkniętego BEZ scalenia.
-# `pull_request_target`: plik zawsze z main, działa też przy konflikcie z main.
 # Nie pobiera i nie uruchamia kodu z PR.
 on:
   # `pull_request`: `pull_request_target` z runnerem self-hosted w publicznym repo kończy się startup_failure (HOM-1568).

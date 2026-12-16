@@ -41,7 +41,7 @@ SECRETS = "scripts/checks/check_secrets.py"
 # order as in scripts/agent/kontekst (HOM-928, HOM-1137): the module file wins; the old folder is not read
 AGENT_DIRS = (".ai/modules/{}/agent", ".ai/platform/services/{}/agent")
 # module code is judged like deploy/ (D12, HOM-1195); no import: this file runs alone
-KOD_RE = re.compile(r"\.ai/modules/[^/]+/kod/")
+KOD_RE = re.compile(r"\.ai/(?:modules|platform/engine|platform/services|infra/updates|infra/compute)/[^/]+/kod/")  # roots of KORZENIE (HOM-1670)
 BLOB_LIMIT = 1024 * 1024
 WRITE_RE = re.compile(r"^write_paths:\s*\[(.*)\]\s*$", re.M)
 
@@ -265,12 +265,12 @@ def content_free(f):
 
 
 def stack_move(f):
-    """HOM-1280: a content-free rename deploy/<x>/... -> .ai/modules/<x>/kod/... with the same mode
+    """HOM-1280: a content-free rename deploy/<x>/... -> <root>/<x>/kod/... (KORZENIE) with the same mode
     and blob: the path rule of automerge stack_move() (HOM-1278) without its class part, which K1
     and automerge keep; test_k3_stack_move.py holds them consistent (no import: this file runs
     alone). Git mode checks the entries in git_files(); a GitHub entry is checked here, and an
     unreadable mode keeps the source judged. HOM-1319: content_free() also lets link fixes pass."""
-    m = re.match(r"\.ai/modules/([^/]+)/kod/", f["filename"])
+    m = re.match(r"\.ai/(?:modules|platform/engine|platform/services|infra/updates|infra/compute)/([^/]+)/kod/", f["filename"])
     return bool(m and (f.get("previous_filename") or "").startswith("deploy/%s/" % m.group(1))
                 and content_free(f))
 

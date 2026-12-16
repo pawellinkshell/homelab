@@ -24,3 +24,4 @@ These cards apply ([okf-format](../../okf-format.md) „Agent memory”); the ol
 * [model-routing](model-routing.md) - Use the cheapest model that keeps quality per task kind; Opus for code, host ops and class C reviews.
 * [knowledge-tools](knowledge-tools.md) - okf-agent-memory (pinned okf binary, MCP) is used; knowledge-compiler and openwiki are not deployed.
 * [ripgrep](ripgrep.md) - Agents and scripts search with ripgrep (rg) instead of grep; grep only where rg is not installed yet.
+* [code-next-to-card](code-next-to-card.md) - Every unit's code moves from deploy/ and scripts/ into kod/ next to its card in one of five roots, with one Polish README; units are small, cohesive and never share a responsibility; updates split by layer.

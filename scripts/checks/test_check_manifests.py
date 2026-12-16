@@ -33,6 +33,12 @@ class ModuleCode(unittest.TestCase):
         self.assertIn("OK   .ai/modules/wymiana/kod/manifest.json: 2 file(s) -> 101:/opt/wymiana", lines)
         self.assertFalse([x for x in lines if x.startswith("FAIL") and "wymiana" in x], lines)
 
+    def test_manifest_in_infra_code_is_checked(self):
+        # HOM-1678 A1: zakładając manifest w .ai/infra/compute/<x>/kod/, wtedy komponent <x> jest obecny
+        rc, lines = self.run_in(".ai/infra/compute/wymiana/kod")
+        self.assertIn("OK   .ai/infra/compute/wymiana/kod/manifest.json: 2 file(s) -> 101:/opt/wymiana", lines)
+        self.assertFalse([x for x in lines if x.startswith("FAIL") and "wymiana" in x], lines)
+
     def test_missing_src_in_module_code_fails(self):
         rc, lines = self.run_in(".ai/modules/wymiana/kod", drop="docker-compose.yml")
         self.assertEqual(rc, 1)

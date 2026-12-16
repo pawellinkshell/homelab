@@ -124,11 +124,12 @@ def _tests_oracle(run):
     return {"kind": "behavioral", "stage": "checks", "run": run, "what": "tests of the touched stack or module"}
 
 
-_STACK = re.compile(r"^(?:deploy/([^/]+)|\.ai/modules/([^/]+)/kod)/.")  # stosy.stos_z_sciezki (D12)
+KOD_ROOTS = ("modules", "platform/engine", "platform/services", "infra/updates", "infra/compute")  # KORZENIE (HOM-1670)
+_STACK = re.compile(r"^(?:deploy/([^/]+)|\.ai/(?:%s)/([^/]+)/kod)/." % "|".join(KOD_ROOTS))  # stosy.stos_z_sciezki
 
 
 def stack_of(path):
-    """Stack of a path under deploy/<x>/ or .ai/modules/<x>/kod/ (HOM-1254), else None."""
+    """Stack of a path under deploy/<x>/ or .ai/<root>/<x>/kod/ (HOM-1254, HOM-1670), else None."""
     m = _STACK.match(path)
     return (m.group(1) or m.group(2)) if m else None
 
@@ -143,8 +144,9 @@ def expand(m, changed=()):
     modules = _modules()
     stacks = {d for d in os.listdir(os.path.join(ROOT, "deploy")) if os.path.isdir(os.path.join(ROOT, "deploy", d))}
     stacks |= {os.path.basename(os.path.dirname(os.path.normpath(p)))
-               for p in glob.glob(os.path.join(ROOT, ".ai", "modules", "*", "kod", ""))}
-    oracles = {"stos:" + s: _tests_oracle(["deploy/%s/**/test_*.py" % s, ".ai/modules/%s/kod/**/test_*.py" % s])
+               for r in KOD_ROOTS for p in glob.glob(os.path.join(ROOT, ".ai", r, "*", "kod", ""))}
+    oracles = {"stos:" + s: _tests_oracle(["deploy/%s/**/test_*.py" % s]
+                                          + [".ai/%s/%s/kod/**/test_*.py" % (r, s) for r in KOD_ROOTS])
                for s in sorted(stacks)}
     oracles.update({"modul:" + n: _tests_oracle([w + "/test_*.py" for w in wp if w.endswith("/**")])
                     for n, wp in modules.items()})
