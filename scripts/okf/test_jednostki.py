@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -17,13 +18,26 @@ class Jednostki(unittest.TestCase):
     def setUp(self):
         self.root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.root)
-        for d in ("deploy/a", "scripts/b", "scripts/__pycache__"):
+        subprocess.run(["git", "init", "-q", self.root], check=True)
+        for d in ("deploy/a", "scripts/b"):
+            self.track(d + "/f")
+        # untracked leftovers of a `git mv` (ignored __pycache__/) are not folders (HOM-1675)
+        for d in ("scripts/__pycache__", "deploy/gone/__pycache__"):
             os.makedirs(os.path.join(self.root, d))
+            open(os.path.join(self.root, d, "x.pyc"), "w").close()
+
+    def track(self, rel):
+        path = os.path.join(self.root, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if not os.path.exists(path):
+            open(path, "w").close()
+        subprocess.run(["git", "-C", self.root, "add", "--", rel], check=True)
 
     def write_map(self, data):
         os.makedirs(os.path.join(self.root, "scripts/okf"), exist_ok=True)
         with open(os.path.join(self.root, jednostki.MAP), "w", encoding="utf-8") as f:
             json.dump(data, f)
+        self.track(jednostki.MAP)
 
     def test_full_map_passes(self):
         self.write_map({"deploy": {"a": ROW}, "scripts": {"b": ROW, "okf": ROW}})
