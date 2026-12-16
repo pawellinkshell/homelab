@@ -58,7 +58,7 @@ W kontenerze: klucz i certyfikat główny w `/etc/caddy/ca/` (`root.key` 0640 `r
 2. **Kontener** (agent z CT 103, pas 3 `ssh pve-ask`, zatwierdza właściciel), z plików z `origin/main`:
 
    ```bash
-   cd ~/homelab && git fetch -q origin && git archive origin/main .ai/infra/compute/lab/kod deploy/unattended-upgrades | ssh pve-ask 'set -e; rm -rf /tmp/hom230; mkdir /tmp/hom230; tar -C /tmp/hom230 -xf -; sudo bash /tmp/hom230/.ai/infra/compute/lab/kod/utworz-ct.sh; rm -rf /tmp/hom230 # HOM-230'
+   cd ~/homelab && git fetch -q origin && git archive origin/main deploy/lab deploy/unattended-upgrades | ssh pve-ask 'set -e; rm -rf /tmp/hom230; mkdir /tmp/hom230; tar -C /tmp/hom230 -xf -; sudo bash /tmp/hom230/deploy/lab/utworz-ct.sh; rm -rf /tmp/hom230 # HOM-230'
    ```
 
    Skrypt kończy się słowem `done`; wcześniej pokazuje odcisk `SHA256 Fingerprint=…` certyfikatu głównego. Agent wpisuje odcisk do HOM-230.

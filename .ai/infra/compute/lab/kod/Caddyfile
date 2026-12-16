@@ -4,7 +4,7 @@
 # with it and renews them itself.
 # Naming rule: a service keeps its old port number, only the host becomes https://lab.home.
 # Old http://192.168.51.x:<port> addresses stay unchanged; Caddy only adds a second way in.
-# Installed to /etc/caddy/Caddyfile by `ssh pve-op deploy lab` (manifest.json next to this file).
+# Installed to /etc/caddy/Caddyfile by `ssh pve-op deploy lab` (deploy/lab/manifest.json).
 {
 	skip_install_trust
 	pki {

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Creates CT 107 lab (HOM-230) on pve and sets it up: Caddy + homelab root CA (ct/setup.sh)
-# and security-only unattended-upgrades (deploy/unattended-upgrades/install.sh). Run as root on
-# pve from a copy of the repo that holds .ai/infra/compute/lab/kod/ and deploy/unattended-upgrades/
+# and security-only unattended-upgrades (../unattended-upgrades/install.sh). Run as root on
+# pve from a copy of deploy/ that holds lab/ and unattended-upgrades/ side by side
 # (README.md, "Instalacja"). Idempotent: an existing CT 107 is only set up again; its CA stays.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -41,7 +41,7 @@ pct push "$CTID" strona/index.html /root/lab-setup/index.html --perms 0644
 pct exec "$CTID" -- /root/lab-setup/setup.sh
 
 echo "== unattended-upgrades"
-../../../../../deploy/unattended-upgrades/install.sh "$CTID"  # repo root is five levels up
+../unattended-upgrades/install.sh "$CTID"
 
 echo "== after"
 pct config "$CTID" | grep -E '^(hostname|net0|onboot|unprivileged):'
