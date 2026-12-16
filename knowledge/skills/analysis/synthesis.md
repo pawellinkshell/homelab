@@ -273,7 +273,7 @@ The GitHub owner slug in the `gh api` fallback is a guess — verify with `gh re
 1. Keep `evals/<case>/` for behaviour; add `evals/triggers.yaml` per skill: `should` (≥3, reworded, Polish) and `should_not` (≥2 near-misses from neighbour skills), labels written first; 60/40 split once ≥10 prompts.
 2. Trigger runner (`scripts/agent/skill-trigger-eval`, class B): fresh `claude -p --model sonnet --output-format stream-json` per prompt in a clean worktree, 3 runs; loaded = Skill tool call or Read of that `SKILL.md`; pass = should ≥2/3, should_not ≤1/3. Run on every PR that touches a skill (advisory first).
 3. Lift: per behaviour case 3 pairs with vs without (skill off via `skillOverrides` in a temp settings file), same model/snapshot; frozen graders + blinded Opus pairwise judge; 1 identical pair for noise. Keep if it beats noise or saves ≥20% tokens at equal grades. Record skill SHA, model, date, k, W/L/T, tokens, cost in `evals/results.md`.
-4. When: triggers per skill PR; lift after merge via a Orca agent-eval-style workflow, after each default-model change (`--model` per model, R26), quarterly prune review using usage counts.
+4. When: triggers per skill PR; lift after merge via an Orca agent-eval-style workflow, after each default-model change (`--model` per model, R26), quarterly prune review using usage counts.
 5. Budget: Sonnet runs, Opus judge only; bounded retries (clean-workflow P2).
 6. Bot skills: `evals/` are stripped on deploy, so run them from the repo.
 
