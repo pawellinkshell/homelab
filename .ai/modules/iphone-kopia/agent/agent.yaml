@@ -22,7 +22,7 @@ tools:
     - bramka           # HA helper of the last backup
   host:
     - ssh asus-ask <command>  # lane 3, inside the night window
-write_paths: [deploy/iphone-kopia/**, .ai/modules/iphone-kopia/**]
+write_paths: [.ai/infra/compute/iphone-kopia/kod/**, deploy/iphone-kopia/**, .ai/modules/iphone-kopia/**]
 never:
   - read or copy backup contents
   - handle the backup encryption password

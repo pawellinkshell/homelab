@@ -16,7 +16,7 @@ tools:
   host:
     - ssh pve-op deploy-diff update-report
     - ssh pve-op deploy update-report
-write_paths: [deploy/update-report/**, .ai/okf/updates.md, .ai/platform/services/update-report/agent/card.md, .ai/platform/services/update-report/agent/generated.md]
+write_paths: [.ai/infra/updates/update-report/kod/**, deploy/update-report/**, .ai/okf/updates.md, .ai/platform/services/update-report/agent/card.md, .ai/platform/services/update-report/agent/generated.md]
 never:
   - install or upgrade a package from update-report (it only refreshes apt lists)
   - put command text into the agents block (counters only)
