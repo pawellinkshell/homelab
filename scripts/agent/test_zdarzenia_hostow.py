@@ -416,7 +416,7 @@ class KopiaZdarzenie(unittest.TestCase):
         ib = (nb / "immich-library-backup.service").read_text()
         self.assertLess(ib.index("kopia-zdarzenie kopia\n"), ib.index("ExecStopPost=-/usr/local/sbin/pbs-poweroff"))
         self.assertIn("ExecStopPost=-/usr/local/sbin/kopia-zdarzenie sprawdzenie",
-                      (REPO / "deploy/vzdump-check/vzdump-check.service").read_text())
+                      (REPO / ".ai/platform/services/vzdump-check/kod/vzdump-check.service").read_text())
         man = json.loads((nb / "manifest.json").read_text())
         self.assertIn("kopia-zdarzenie", [f["src"] for f in man["files"]])
         self.assertEqual(set(kz.KROKI), set(zd.NIGHT_STEPS))

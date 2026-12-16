@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for vzdump-check (HOM-21, HOM-103). Run: python3 deploy/vzdump-check/test_vzdump_check.py"""
+"""Tests for vzdump-check (HOM-21, HOM-103). Run: python3 .ai/platform/services/vzdump-check/kod/test_vzdump_check.py"""
 import importlib.machinery
 import importlib.util
 import os
