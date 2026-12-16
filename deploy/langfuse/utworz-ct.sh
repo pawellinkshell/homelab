@@ -2,8 +2,8 @@
 # Creates CT 110 langfuse (HOM-519) on pve: Debian 13, Docker and account `claude` (the same
 # ../krytyczne/ct/setup.sh as CT 109), security-only unattended-upgrades, empty /opt/langfuse
 # for uid 1000 and langfuse.env with random internal passwords (600, never printed). Run as root
-# on pve from a copy of deploy/ that holds langfuse/, krytyczne/ and unattended-upgrades/ side by
-# side (README.md, "Instalacja"). Idempotent: an existing CT is only set up again and an existing
+# on pve from a copy of the repo that holds deploy/langfuse/, deploy/krytyczne/ and
+# .ai/infra/updates/unattended-upgrades/kod (README.md, "Instalacja"). Idempotent: an existing CT is only set up again and an existing
 # langfuse.env is kept. Starts no stack: the agent runs `ssh pve-op app-deploy langfuse` next.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -50,7 +50,7 @@ pct exec "$CTID" -- /root/langfuse-setup/setup.sh
 pct exec "$CTID" -- rm -rf /root/langfuse-setup
 
 echo "== unattended-upgrades"
-../unattended-upgrades/install.sh "$CTID"
+../../.ai/infra/updates/unattended-upgrades/kod/install.sh "$CTID"
 
 echo "== /opt/langfuse and langfuse.env (random values, not printed)"
 pct exec "$CTID" -- install -d -m 0755 -o 1000 -g 1000 /opt/langfuse

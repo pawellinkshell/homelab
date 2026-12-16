@@ -20,7 +20,7 @@ Caddy, przez który agenci AI z CT 103 i CT 104 czytają Immich, Paperless, API 
 Z CT 103 (konto `claude`), ścieżką 3 (`ssh pve-ask`, zatwierdza właściciel); skrypt działa jako root na `pve`:
 
 ```bash
-cd ~/homelab && git fetch -q origin && git archive origin/main deploy/bramka deploy/unattended-upgrades | ssh pve-ask 'set -e; rm -rf /tmp/hom309; mkdir /tmp/hom309; tar -C /tmp/hom309 -xf -; sudo bash /tmp/hom309/deploy/bramka/utworz-ct.sh; rm -rf /tmp/hom309 # HOM-309'
+cd ~/homelab && git fetch -q origin && git archive origin/main deploy/bramka .ai/infra/updates/unattended-upgrades/kod | ssh pve-ask 'set -e; rm -rf /tmp/hom309; mkdir /tmp/hom309; tar -C /tmp/hom309 -xf -; sudo bash /tmp/hom309/deploy/bramka/utworz-ct.sh; rm -rf /tmp/hom309 # HOM-309'
 ```
 
 Skrypt kończy się listą kluczy z `bramka.env` (tylko „set”/„empty”, bez wartości) i sprawdzeniem `http://192.168.51.25:8200/zdrowie`. Gdy nie ma ani `bramka.env`, ani `.env` dawnej bramki w CT 101, skrypt zatrzymuje się i podaje, jak wpisać klucze przez `read -rs`.

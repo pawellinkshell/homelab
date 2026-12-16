@@ -4,7 +4,7 @@ description: Physical node nas - the 750 GB HDD on Lenovo and the Samba containe
 domain: data-continuity
 code_refs: [.ai/infra/compute/nas/kod/README.md, .ai/infra/compute/nas/kod/ct/nftables.conf, .ai/infra/compute/nas/kod/ct/smb.conf, docs/szybki-dysk-sieciowy.md]
 docs: [.ai/infra/compute/nas/kod/README.md, docs/szybki-dysk-sieciowy.md, docs/lenovo-pve.md]
-generated: {by: claude-code/homelab, at: 2026-12-16T13:55:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-16T17:15:00Z}
 stale_after: "2027-03-04"
 ---
 # Node `nas`: network disk (HDD + CT 106 Samba)
@@ -20,7 +20,7 @@ Tier 0 node of `.ai/infra/` (epic HOM-867; the root card `.ai/infra/card.md` com
 - Throughput: an HDD gives about 100–130 MB/s, matching a 1 GbE client. [card [nas](../../../okf/nas.md)]
 - Backup: the CT system in nightly vzdump; the data `/mnt/szybki` as PBS group `host/nas-auto` (14 daily, 8 weekly, 12 monthly). `vzdump-check` flags an unmounted disk, bad SMART or usage over 85 %. [`.ai/infra/compute/nas/kod/README.md` table; card [backup](../../../okf/backup.md)]
 - Panel state in the repo: the Homepage tile still says „W przygotowaniu (HOM-281, czeka na dysk)” without ping or PVE status (HOM-425); live state of CT 106 is not confirmed here. [`.ai/modules/homepage/kod/config/services.yaml` lines 91–93]
-- Not a pve-op deploy component; CT 106 is outside pve-op targets until it runs (also absent from `deploy/unattended-upgrades/manifest.json` targets). [card [nas](../../../okf/nas.md)]
+- Not a pve-op deploy component; CT 106 is outside pve-op targets until it runs (also absent from `.ai/infra/updates/unattended-upgrades/kod/manifest.json` targets). [card [nas](../../../okf/nas.md)]
 
 ## Do
 1. Host steps (`nas-dysk`, `utworz-ct.sh`) only as described in [DEPLOY.md](deploy/DEPLOY.md).

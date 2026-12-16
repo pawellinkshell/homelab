@@ -4,7 +4,7 @@ description: Network disk for the home: CT 106 nas (Samba) on the owner's 750 GB
 domain: data-continuity
 code_refs: [.ai/infra/compute/nas/kod/**]
 docs: [.ai/infra/compute/nas/kod/README.md, docs/szybki-dysk-sieciowy.md, docs/lenovo-pve.md]
-generated: {by: claude-code/homelab, at: 2026-12-16T13:55:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-16T17:15:00Z}
 stale_after: "2027-02-13"
 ---
 # NAS: CT 106 Samba on /mnt/szybki
@@ -22,7 +22,7 @@ Infra node card (tier 0): [infra/nodes/nas](../infra/nodes/nas/card.md).
 - Not in pve-op yet: no deploy component; CT 106 not in pve-op targets or uu manifest until it exists (follow-up in HOM-281).
 
 ## Do
-1. Host steps (nas-dysk, utworz-ct.sh) run as root on pve via one lane-3 call from a `git archive origin/main .ai/infra/compute/nas/kod deploy/unattended-upgrades` copy (README „Wdrożenie”), checks before/after in the same call.
+1. Host steps (nas-dysk, utworz-ct.sh) run as root on pve via one lane-3 call from a `git archive origin/main .ai/infra/compute/nas/kod .ai/infra/updates/unattended-upgrades/kod` copy (README „Wdrożenie”), checks before/after in the same call.
 2. Change Samba config: edit `ct/smb.conf`, `python3 .ai/infra/compute/nas/kod/test_nas.py`, after merge rerun `utworz-ct.sh` (idempotent).
 
 ## Don't

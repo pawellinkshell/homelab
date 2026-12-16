@@ -737,7 +737,7 @@
      "trigger": "timer",
      "schedule": "apt-daily 05:15 (+10 min), upgrade 05:30 (+15 min), Persistent=false",
      "host": "CT 101-105, 109",
-     "source": "deploy/unattended-upgrades/*.timer.conf, manifest.json",
+     "source": ".ai/infra/updates/unattended-upgrades/kod/*.timer.conf, manifest.json",
      "steps": [
       {
        "name": "Odświeżenie list i instalacja security",
@@ -3237,7 +3237,7 @@
   },
   {
    "kind": "manual-to-automate",
-   "desc": "Zamknięte w HOM-420: deploy/unattended-upgrades/manifest.json obejmuje CT 101-109 (pve-op: cel 106, MAX_TARGETS 10), drift widzi rozjazd konfiguracji.",
+   "desc": "Zamknięte w HOM-420: .ai/infra/updates/unattended-upgrades/kod/manifest.json obejmuje CT 101-109 (pve-op: cel 106, MAX_TARGETS 10), drift widzi rozjazd konfiguracji.",
    "severity": "low",
    "area": "aktualizacje",
    "id": "R23",
@@ -3748,7 +3748,7 @@
    "name": "Aktualizacje",
    "kind": "auto",
    "short": "unattended-upgrades, Renovate, WUD, timery npm/pip",
-   "source": "deploy/unattended-upgrades, renovate.json, deploy/smoke/homelab-renowacja.timer",
+   "source": ".ai/infra/updates/unattended-upgrades/kod, renovate.json, deploy/smoke/homelab-renowacja.timer",
    "desc": "System: unattended-upgrades w CT. Obrazy: Renovate (PR) + WUD (podgląd). Reszta: timery (homelab-npm-update, node-update) lub raport aktualizacji.",
    "points": [
     {

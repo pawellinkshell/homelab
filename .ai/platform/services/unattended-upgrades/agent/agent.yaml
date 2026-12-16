@@ -16,7 +16,7 @@ tools:
   host:
     - ssh pve-op deploy-diff unattended-upgrades
     - ssh pve-op deploy unattended-upgrades
-write_paths: [.ai/infra/updates/unattended-upgrades/kod/**, deploy/unattended-upgrades/**, .ai/okf/updates.md, .ai/platform/services/unattended-upgrades/agent/card.md, .ai/platform/services/unattended-upgrades/agent/generated.md]
+write_paths: [.ai/infra/updates/unattended-upgrades/kod/**, .ai/okf/updates.md, .ai/platform/services/unattended-upgrades/agent/card.md, .ai/platform/services/unattended-upgrades/agent/generated.md]
 never:
   - allow sources other than ${distro_codename}-security
   - turn on Automatic-Reboot or package removal
