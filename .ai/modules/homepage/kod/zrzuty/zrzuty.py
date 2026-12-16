@@ -32,7 +32,7 @@ Not committed to git on purpose: the pages show balances, document names and mai
 counts, and git history cannot be cleaned without force push; a Linear comment can.
 
 Usage:
-  python3 scripts/homepage/zrzuty.py [--zrodlo panel|galaz] [--panel admin|dom] [--strony start,ai]
+  python3 .ai/modules/homepage/kod/zrzuty/zrzuty.py [--zrodlo panel|galaz] [--panel admin|dom] [--strony start,ai]
       [--szerokosci 1440,390] [--wyjscie DIR] [--czekaj 7] [--linear HOM-xx]
 """
 import argparse

@@ -239,15 +239,15 @@ Stos zawiera też dwa narzędzia monitoringu: Beszel (hub `beszel`, port 8160; a
 
 ## Zrzuty panelu
 
-Każdy PR, który zmienia wygląd panelu, ma zrzuty wszystkich stron w szerokości laptopa (1440 px) i iPhone'a (390 px), na całą wysokość strony ([HOM-239](https://linear.app/pawel-linkshell-homelab/issue/HOM-239)). Robi je skrypt [`scripts/homepage/zrzuty.py`](../../../../scripts/homepage/zrzuty.py), uruchamiany w CT 103 (agent) albo z dowolnej kopii repo z dostępem `ssh docker` (CT 101) i `ssh krytyczne` (CT 109):
+Każdy PR, który zmienia wygląd panelu, ma zrzuty wszystkich stron w szerokości laptopa (1440 px) i iPhone'a (390 px), na całą wysokość strony ([HOM-239](https://linear.app/pawel-linkshell-homelab/issue/HOM-239)). Robi je skrypt [`zrzuty/zrzuty.py`](zrzuty/zrzuty.py), uruchamiany w CT 103 (agent) albo z dowolnej kopii repo z dostępem `ssh docker` (CT 101) i `ssh krytyczne` (CT 109):
 
 ```bash
 # działający panel (192.168.51.26:3000, CT 109)
-python3 scripts/homepage/zrzuty.py
+python3 .ai/modules/homepage/kod/zrzuty/zrzuty.py
 # wersja z bieżącej gałęzi, przed scaleniem, i wysyłka do zadania w Linear
-python3 scripts/homepage/zrzuty.py --zrodlo galaz --linear HOM-240
+python3 .ai/modules/homepage/kod/zrzuty/zrzuty.py --zrodlo galaz --linear HOM-240
 # tylko wybrane strony i szerokości
-python3 scripts/homepage/zrzuty.py --strony start,ai --szerokosci 390
+python3 .ai/modules/homepage/kod/zrzuty/zrzuty.py --strony start,ai --szerokosci 390
 ```
 
 - Pliki trafiają do `zrzuty-homepage/<data-czas>/` (`<strona>-<szerokość>.jpg`), zmienia to `--wyjscie`.
