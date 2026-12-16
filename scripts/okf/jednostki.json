@@ -30,7 +30,6 @@
     "finanse": {"unit": "modules/firefly", "stage": "HOM-1662", "owner_merge": false, "note": ""},
     "higiena": {"unit": "platform/engine/higiena", "stage": "HOM-1661", "owner_merge": false, "note": "ct103-zadanie runs it from main-ro"},
     "homepage": {"unit": "modules/homepage", "stage": "HOM-1662", "owner_merge": false, "note": ""},
-    "immich": {"unit": "modules/immich", "stage": "HOM-1662", "owner_merge": false, "note": ""},
     "jev": {"unit": "platform/engine/jev", "stage": "HOM-1661", "owner_merge": true, "note": "class C (jev.py, gate.py); pve-op GATE_FILES; CT 104 homelab-repo-sync installs jev.py and gate.py by path"},
     "okf": {"unit": "platform/engine/okf", "stage": "HOM-1661", "owner_merge": true, "note": "verifiability-matrix.json service-folder type names scripts/okf (class C)"},
     "orca": {"unit": "platform/engine/orca", "stage": "HOM-1661", "owner_merge": true, "note": "silnik.py is class C; CT 104 homelab-npm-update and orca-rejestr; CT 103 claude-usage and task-cost read rejestr.py from main-ro"},
