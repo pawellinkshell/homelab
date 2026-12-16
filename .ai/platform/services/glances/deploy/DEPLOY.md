@@ -1,6 +1,6 @@
 # Deploy of service `glances`
 
-Deploy knowledge for the Glances API unit. Code stays in `.ai/platform/services/glances/kod/` until T8 (HOM-867, D1); this file only routes. Card: [glances](../card.md).
+Deploy knowledge for the Glances API unit. Code is in `.ai/platform/services/glances/kod/`; this file only routes. Card: [glances](../card.md).
 
 - Pipeline: host component in pve-op `[deploy]` (target `pve`): only `glances-api@.service`; `ssh pve-op deploy-diff glances`, then `ssh pve-op deploy glances` (install, `daemon-reload`, restart `glances-api@192.168.51.10`). [`.ai/platform/services/glances/kod/manifest.json`; `deploy/pve-op/policy.toml` `[deploy]`, `restart_units`]
 - After a merge renowacja deploys it itself (set `KOMPONENTY`). [`deploy/smoke/renowacja.py` `KOMPONENTY`]
