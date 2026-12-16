@@ -827,7 +827,7 @@ def usd(x):
 
 
 SOURCES = {"laptop": "laptop", "wsl": "WSL", "ct103": "CT 103", "ct104": "CT 104", "orca": "CT 104 Orca",
-           "ct101": "CT 101"}
+           "cezar": "CT 104 Cezar", "ct101": "CT 101"}
 
 
 def by_source(d):
@@ -851,7 +851,7 @@ def cost_report(data, err=None, now=None, top=5):
     if data is None:
         return "\n".join(lines + ["Brak danych z CT 103 (`%s`): %s." % (TASK_COST_URL, err)])
     s, tasks = data.get("summary") or {}, data.get("tasks") or []
-    lines.append("Zadania HOM zamknięte z PASS recenzji Orca, PR scalone w ostatnich "
+    lines.append("Zadania HOM zamknięte z PASS recenzji (Cezar lub Orca), PR scalone w ostatnich "
                  "%s dniach (od %s), dane z %s." % (data.get("days"), (data.get("since") or "?")[:10],
                                                     (data.get("generated") or "?")[:16].replace("T", " ")))
     now = now or datetime.datetime.now(datetime.timezone.utc)
@@ -863,7 +863,7 @@ def cost_report(data, err=None, now=None, top=5):
         pass
     for source in data.get("missing_sources") or []:
         lines.append("**Uwaga: brak przebiegów %s**, koszt CT 104 jest zaniżony."
-                     % {"orca": "Orca"}.get(source, source))
+                     % {"cezar": "Cezar", "orca": "Orca"}.get(source, source))
     lines += ["", "_Kwoty USD to szacunek po cennikach API, nie wydatek: subskrypcja je pokrywa. "
                   "Realny koszt to tylko kredyty extra usage (kafelek „Claude: limity”, linia "
                   "„Kredyty (realny koszt)”). Koszt wszystkich źródeł `task-cost` bierze z Langfuse._", ""]
