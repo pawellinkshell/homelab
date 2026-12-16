@@ -196,7 +196,7 @@ class ResolverTest(unittest.TestCase):
         want = [(n, kod.get(n, ROOT / "deploy" / n)) for n in names]
         self.assertEqual(list(wdrozenia.katalogi(ROOT).items()), want)
         old = [p.relative_to(ROOT).as_posix() for pat in ("*.timer", "*.timer.conf", "*-time.conf")
-               for p in sorted(ROOT.glob(f"deploy/**/{pat}"))]
+               for p in sorted(f for _, d in want for f in d.glob(f"**/{pat}"))]  # moved units too (HOM-1686)
         self.assertEqual([p.relative_to(ROOT).as_posix() for p in buduj.timer_files()], old)
 
     def test_leftover_pycache_dir_is_not_a_stack(self):  # HOM-1365 A1
