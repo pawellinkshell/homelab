@@ -1,6 +1,6 @@
 # Runner GitHub Actions (CT 105 `gh-runner`)
 
-Własny runner dla sprawdzeń PR (`.github/workflows/pr-checks.yml`). Repo jest prywatne, a darmowe 2000 minut Actions miesięcznie skończyło się 2026-11-13. Minuty własnego runnera nie są liczone do tego limitu ([HOM-211](https://linear.app/pawel-linkshell-homelab/issue/HOM-211), [HOM-212](https://linear.app/pawel-linkshell-homelab/issue/HOM-212)). Opis kontenera: [Lenovo PVE](../../docs/lenovo-pve.md#runner-github-actions-ct-105).
+Własny runner dla sprawdzeń PR (`.github/workflows/pr-checks.yml`). Repo jest prywatne, a darmowe 2000 minut Actions miesięcznie skończyło się 2026-11-13. Minuty własnego runnera nie są liczone do tego limitu ([HOM-211](https://linear.app/pawel-linkshell-homelab/issue/HOM-211), [HOM-212](https://linear.app/pawel-linkshell-homelab/issue/HOM-212)). Opis kontenera: [Lenovo PVE](../../../../../docs/lenovo-pve.md#runner-github-actions-ct-105).
 
 ## Jak działa
 
@@ -27,7 +27,7 @@ Własny runner dla sprawdzeń PR (`.github/workflows/pr-checks.yml`). Repo jest 
      --onboot 1 --ostype debian --start 1
    ```
 2. `setup.sh` i `nftables.conf` do CT (`pct push`), potem `pct exec 105 -- bash /root/gh-runner/setup.sh`.
-3. Automatyczne poprawki: [`.ai/infra/updates/unattended-upgrades/kod/install.sh 105`](../../.ai/infra/updates/unattended-upgrades/kod/README.md).
+3. Automatyczne poprawki: [`.ai/infra/updates/unattended-upgrades/kod/install.sh 105`](../../../../infra/updates/unattended-upgrades/kod/README.md).
 4. Rejestracja (niżej).
 
 ## Rejestracja
