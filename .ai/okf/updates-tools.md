@@ -2,7 +2,7 @@
 type: Module
 description: Updates outside apt and image Renovate: restic/rclone, Node tools in CT 103, CT 201 iphone-kopia, Mermaid, pinned pip.
 domain: platform
-code_refs: [scripts/agent/node-update, deploy/nightly-backup/kopia-poza-domem-narzedzia.*, deploy/iphone-kopia/ct/setup.sh, deploy/iphone-kopia/ct/requirements-narzedzia.txt, .ai/modules/homepage/kod/audyt-budowa/mermaid.json, .ai/modules/homepage/kod/audyt-budowa/mermaid.py, .ai/modules/homeassistant/kod/requirements.txt]
+code_refs: [scripts/agent/node-update, .ai/platform/services/nightly-backup/kod/kopia-poza-domem-narzedzia.*, deploy/iphone-kopia/ct/setup.sh, deploy/iphone-kopia/ct/requirements-narzedzia.txt, .ai/modules/homepage/kod/audyt-budowa/mermaid.json, .ai/modules/homepage/kod/audyt-budowa/mermaid.py, .ai/modules/homeassistant/kod/requirements.txt]
 docs: [docs/aktualizacje.md, docs/smart-home-inwentarz.md]
 generated: {by: claude-code/homelab, at: 2026-12-17T10:33:21Z}
 stale_after: "2027-02-11"
@@ -15,7 +15,7 @@ sources:
 Part of [updates](updates.md) (who updates what, rules for Renovate PRs).
 
 ## Facts
-- restic and rclone on pve (offsite copy, HOM-251): `kopia-poza-domem-narzedzia.timer` Sat 10:30 runs their signed self-update; first install from `PINS` in `deploy/nightly-backup/kopia-poza-domem` (sha256). Versions on tile „Kopia poza domem”.
+- restic and rclone on pve (offsite copy, HOM-251): `kopia-poza-domem-narzedzia.timer` Sat 10:30 runs their signed self-update; first install from `PINS` in `.ai/platform/services/nightly-backup/kod/kopia-poza-domem` (sha256). Versions on tile „Kopia poza domem”.
 - Node.js 22 LTS, `pyright`, claude-hud and `okf` for CT 103 (HOM-374): user-level in `~/.local` via `scripts/agent/node-update` (timer `ct103-node-update` daily 05:25, HOM-418, sha256-checked Node tarball; pyright `latest`; claude-hud pinned `HUD_COMMIT`, bump only by PR, class C; `okf` binary of okf-agent-memory pinned `OKF_VERSION`, sha256 from the release `checksums.txt`, Renovate custom regex manager bumps it, HOM-452; `gh` pinned `GH_VERSION` with release checksums, target `gh`, HOM-757: repo scripts call `~/.local/bin/gh`). `.claude/settings.json` `statusLine` runs `hud.mjs`. Details in `docs/aktualizacje.md`. CT 103 also has Debian's apt `nodejs` (20, owner install 2026-12-06, security updates by unattended-upgrades) in `/usr/bin` for plain ssh shells; `merge-guard.service` has `~/.local/bin` first on PATH, so etap2 `run_checks` runs the panel tests `PanelBlocks` with Node 22. Without any node they fail, never skip (HOM-1100).
 - Laptop WSL (HOM-1527): `scripts/agent/node-update instaluj-wsl` writes the user units `homelab-node-update.{service,timer}` (daily, `Persistent=true`, no sudo): `git pull --ff-only` of `~/.local/share/homelab/langfuse-ro`, then from that copy `pyright` (with node), `okf`, `gh`; no claude-hud. A change to the unit text needs a re-run of `instaluj-wsl`.
 - `update-report` lists LXC on both hosts (ASUS: CT 201). CT 201 `iphone-kopia` gets `unattended-upgrade` from the nightly `iphone-kopia-noc` (its own 05:15/05:30 timers never fire, ASUS is off); netmuxd pinned in `deploy/iphone-kopia/ct/setup.sh` (Renovate regex manager, rerun setup.sh after merge), pip tools in `requirements-narzedzia.txt` (HOM-120; Renovate PRs, see `renovate.json`).

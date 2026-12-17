@@ -173,7 +173,7 @@ class Generate(unittest.TestCase):
         write(self.root, "deploy/foo/.env.example", ENV_EXAMPLE)
         write(self.root, "deploy/foo/manifest.json", '{"ct": "101", "files": [{"src": "docker-compose.yml"}]}')
         write(self.root, sf.HOMEPAGE_SERVICES, SERVICES_YAML)
-        write(self.root, "deploy/nightly-backup/moduly.json", BACKUP)
+        write(self.root, ".ai/platform/services/nightly-backup/kod/moduly.json", BACKUP)
         write(self.root, P + "foo/agent/agent.yaml", "service: foo\nkind: service\n")
         write(self.root, P + "foo/agent/invariants.yaml", INVARIANTS)
 
@@ -201,7 +201,7 @@ class Generate(unittest.TestCase):
               "    - Obcy:\n        href: http://192.168.51.11:22830\n"
               "    - Telefon:\n        href: https://github.com/o/homelab/blob/main/deploy/bar/README.md\n")
         write(self.root, "deploy/bar/asus/bar.timer", "[Timer]\nOnCalendar=*-*-* 02:05:00\n")
-        write(self.root, "deploy/nightly-backup/job", 'x media-library.pxar:"$CRUCIAL/foo/media" --backup-id foo-auto\n')
+        write(self.root, ".ai/platform/services/nightly-backup/kod/job", 'x media-library.pxar:"$CRUCIAL/foo/media" --backup-id foo-auto\n')
         out = sf.generate("foo", self.root)
         self.assertIn("„Grupa” → „Foo”", out)
         self.assertNotIn("Obcy", out)
@@ -221,7 +221,7 @@ class Generate(unittest.TestCase):
 
     def test_drift_fails_only_when_inputs_change(self):
         # a backup data file with no module.yaml in the tree is itself a finding (HOM-1031)
-        os.remove(os.path.join(self.root, "deploy/nightly-backup/moduly.json"))
+        os.remove(os.path.join(self.root, ".ai/platform/services/nightly-backup/kod/moduly.json"))
         write(self.root, P + "foo/agent/generated.md", "stale\n")
         old_root = sf.ROOT
         sf.ROOT = self.root
@@ -255,7 +255,7 @@ class Generate(unittest.TestCase):
         # HOM-872 A3: a module card with code_refs deploy/foo/** gets .ai/modules/m/generated.md;
         # when it differs, the check exits 1 and names the file.
         # a backup data file with no module.yaml in the tree is itself a finding (HOM-1031)
-        os.remove(os.path.join(self.root, "deploy/nightly-backup/moduly.json"))
+        os.remove(os.path.join(self.root, ".ai/platform/services/nightly-backup/kod/moduly.json"))
         write(self.root, P + "foo/agent/generated.md", sf.stamp(sf.generate("foo", self.root), None))
         write(self.root, ".ai/modules/m/card.md", MODULE_CARD)
         write(self.root, ".ai/modules/m/generated.md", "stale\n")
@@ -280,18 +280,18 @@ class Generate(unittest.TestCase):
         self.assertNotIn("do-not-print-me", sf.generate("foo", self.root))
 
     def test_uncovered_crucial_folder(self):
-        os.remove(os.path.join(self.root, "deploy/nightly-backup/moduly.json"))
+        os.remove(os.path.join(self.root, ".ai/platform/services/nightly-backup/kod/moduly.json"))
         self.assertIn("No nightly copy found for: `/mnt/crucial/foo/media`", sf.generate("foo", self.root))
 
     def test_subfolder_copies(self):
         # HOM-385: a copy of a subfolder covers only that subfolder; offsite entries count.
-        os.remove(os.path.join(self.root, "deploy/nightly-backup/moduly.json"))
-        write(self.root, "deploy/nightly-backup/backup", 'M="$CRUCIAL/foo/media"\n"$PBC" backup m.pxar:"$M" --backup-id m-auto\n'
+        os.remove(os.path.join(self.root, ".ai/platform/services/nightly-backup/kod/moduly.json"))
+        write(self.root, ".ai/platform/services/nightly-backup/kod/backup", 'M="$CRUCIAL/foo/media"\n"$PBC" backup m.pxar:"$M" --backup-id m-auto\n'
               'X="$CRUCIAL/foo/other"\n"$PBC" backup x.pxar:"$X" --backup-id x-auto\n')
-        write(self.root, "deploy/nightly-backup/offsite", 'RUNNER_SOURCES = ["foo/media"]\n')
+        write(self.root, ".ai/platform/services/nightly-backup/kod/offsite", 'RUNNER_SOURCES = ["foo/media"]\n')
         out = sf.generate("foo", self.root)
         self.assertIn("`/mnt/crucial/foo/media` → PBS `host/m-auto`", out)
-        self.assertIn("`/mnt/crucial/foo/media` in the offsite copy (`deploy/nightly-backup/offsite` RUNNER_SOURCES)", out)
+        self.assertIn("`/mnt/crucial/foo/media` in the offsite copy (`.ai/platform/services/nightly-backup/kod/offsite` RUNNER_SOURCES)", out)
         self.assertNotIn("x-auto", out)
         self.assertNotIn("No nightly copy", out)
         self.assertTrue(sf.covers("foo", "foo/media") and not sf.covers("foo/media", "foo")

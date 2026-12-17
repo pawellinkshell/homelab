@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for asus-zasilanie (HOM-272). Run: python3 deploy/nightly-backup/test_asus_zasilanie.py"""
+"""Tests for asus-zasilanie (HOM-272). Run: python3 .ai/platform/services/nightly-backup/kod/test_asus_zasilanie.py"""
 import importlib.machinery
 import importlib.util
 import json

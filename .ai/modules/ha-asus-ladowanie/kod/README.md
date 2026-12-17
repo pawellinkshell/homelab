@@ -48,7 +48,7 @@ Ping OFF od 15 min jest sygnałem „host wyłączony”; wyłączenie po 05:00 
 | ASUS nie wyłączył się po backupie | gniazdko zostaje ON | alarm 06:30 |
 | Ping chwilowo OFF w oknie (restart ASUS) | brak skutku | warunek czasowy blokuje OFF do 05:00 |
 | Zanik prądu / hub Aqara M3 offline | gniazdko niedostępne | ON po zaniku prądu; brak huba = bez zmiany stanu, alarm 02:20 |
-| Zmiana godziny timera WoL | ON za późno | przy zmianie `wake-pbs-for-backup-time.conf` zaktualizować 01:20 (dopisać do README `deploy/nightly-backup`) |
+| Zmiana godziny timera WoL | ON za późno | przy zmianie `wake-pbs-for-backup-time.conf` zaktualizować 01:20 (dopisać do README `.ai/platform/services/nightly-backup/kod`) |
 
 ## Plan testów
 

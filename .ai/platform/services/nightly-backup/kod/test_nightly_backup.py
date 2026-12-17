@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for deploy/nightly-backup (HOM-92). Run: python3 deploy/nightly-backup/test_nightly_backup.py"""
+"""Tests for .ai/platform/services/nightly-backup/kod (HOM-92). Run: python3 .ai/platform/services/nightly-backup/kod/test_nightly_backup.py"""
 import os
 import re
 import sys

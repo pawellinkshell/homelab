@@ -18,7 +18,7 @@ Vaultwarden w CT 109 `krytyczne` to jedyny sejf. Do 22.11.2026 sejf był w CT 10
 
 Baza Vaultwardena to plik SQLite `/opt/vaultwarden/vw-data/db.sqlite3` w CT 109. Nocny `vzdump` kopiuje dysk CT 109 w trakcie pracy Vaultwardena, więc sam plik bazy w kopii może być „w pół zapisu”. Dlatego tuż przed `vzdump` powstaje osobna, spójna kopia:
 
-1. 02:00 startuje zadanie `vzdump` do `pbs-wd12`. Hook `immich-after-vzdump` w fazie `job-start` uruchamia na `pve` skrypt `vaultwarden-db-backup` ([`deploy/nightly-backup`](https://github.com/pawellinkshell/homelab/tree/main/deploy/nightly-backup)).
+1. 02:00 startuje zadanie `vzdump` do `pbs-wd12`. Hook `immich-after-vzdump` w fazie `job-start` uruchamia na `pve` skrypt `vaultwarden-db-backup` ([`.ai/platform/services/nightly-backup/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/platform/services/nightly-backup/kod)).
 2. Skrypt wywołuje w CT 109 wbudowane polecenie `vaultwarden backup` (SQLite `VACUUM INTO`, działa przy pracującym serwerze).
 3. Plik `db_<data i godzina UTC>.sqlite3` trafia do `/opt/vaultwarden/vw-data/kopie/` (prawa `700`/`600`, root). Skrypt sprawdza go (`PRAGMA integrity_check`, co najmniej jeden użytkownik) i zostawia 7 najnowszych.
 4. Ten sam `vzdump` zabiera kopię razem z CT 109 do PBS (retencja 14 dni, 8 tygodni, 12 miesięcy).

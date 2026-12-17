@@ -1,7 +1,7 @@
 ---
 type: Module
 description: Vaultwarden vault in CT 109 krytyczne: stack, nightly DB copy, restore, /admin state, owner emergency access.
-code_refs: [.ai/platform/services/vaultwarden/kod/**, deploy/nightly-backup/vaultwarden-db-backup, .ai/platform/services/vaultwarden/agent/events.yaml, .ai/platform/services/vaultwarden/agent/invariants.yaml, .ai/platform/services/vaultwarden/agent/agent.yaml]
+code_refs: [.ai/platform/services/vaultwarden/kod/**, .ai/platform/services/nightly-backup/kod/vaultwarden-db-backup, .ai/platform/services/vaultwarden/agent/events.yaml, .ai/platform/services/vaultwarden/agent/invariants.yaml, .ai/platform/services/vaultwarden/agent/agent.yaml]
 docs: [docs/sejf-awaryjnie.md, docs/sekrety.md, docs/sejf-agenci.md]
 generated: {by: claude-code/homelab, at: 2026-12-17T03:23:14Z}
 stale_after: "2027-02-12"
@@ -24,7 +24,7 @@ Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`
 
 ## Do
 1. Restore / emergency steps: `docs/sejf-awaryjnie.md` (Polish, owner-facing).
-2. Change the copy: edit `deploy/nightly-backup/vaultwarden-db-backup`, run `python3 deploy/nightly-backup/test_nightly_backup.py`, deploy per card [backup](../../../../okf/backup.md).
+2. Change the copy: edit `.ai/platform/services/nightly-backup/kod/vaultwarden-db-backup`, run `python3 .ai/platform/services/nightly-backup/kod/test_nightly_backup.py`, deploy per card [backup](../../../../okf/backup.md).
 
 ## Don't
 - Never read, copy out or log `vw-data` files beyond a throwaway restore test that is deleted afterwards (`rsa_key.pem` signs sessions).

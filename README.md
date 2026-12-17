@@ -79,7 +79,7 @@ Lenovo pve --WoL--> ASUS pbs/PBS gotowy
                                       +--> ograniczone SSH: wyłącz ASUS-a
 ```
 
-Warunki błędów, limity oczekiwania i dokładne logi do sprawdzenia opisuje [przebieg automatyzacji](docs/automation-inventory.md#kolejność-przebiegu-i-warunki-zakończenia). Globalny hook `/usr/local/sbin/immich-after-vzdump` uruchamia usługę Immicha po fazie `job-end` (albo `job-abort`) dla `STOREID=pbs-wd12`; po niej `pbs-poweroff` wyłącza ASUS-a, także po błędzie backupu. Pliki: [`deploy/nightly-backup`](deploy/nightly-backup/README.md). Wynik `vzdump` sprawdza osobno `vzdump-check` (06:00). Incydent utraty łączności z Lenovo PVE i ręczny restart 2026-11-06 opisano w [procedurze diagnostycznej](docs/lenovo-pve.md#incydent-lenovo-link-2026-11-06).
+Warunki błędów, limity oczekiwania i dokładne logi do sprawdzenia opisuje [przebieg automatyzacji](docs/automation-inventory.md#kolejność-przebiegu-i-warunki-zakończenia). Globalny hook `/usr/local/sbin/immich-after-vzdump` uruchamia usługę Immicha po fazie `job-end` (albo `job-abort`) dla `STOREID=pbs-wd12`; po niej `pbs-poweroff` wyłącza ASUS-a, także po błędzie backupu. Pliki: [`.ai/platform/services/nightly-backup/kod`](.ai/platform/services/nightly-backup/kod/README.md). Wynik `vzdump` sprawdza osobno `vzdump-check` (06:00). Incydent utraty łączności z Lenovo PVE i ręczny restart 2026-11-06 opisano w [procedurze diagnostycznej](docs/lenovo-pve.md#incydent-lenovo-link-2026-11-06).
 
 ## Który dokument do czego
 

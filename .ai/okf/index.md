@@ -142,7 +142,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [nas](nas.md) - Network disk for the home: CT 106 nas (Samba) on the owner's 750 GB HDD at /mnt/szybki.
 * [nightly-backup](../platform/flows/nightly-backup/card.md) - Flow of the nightly backup chain across Lenovo PVE, ASUS PBS, Home Assistant, data domains, offsite storage, morning verification and manual ASUS power.
 * [nas](../platform/services/nas/agent/card.md) - CT 106 `nas` (192.168.51.23): Samba on the 750 GB HDD /mnt/szybki; shares wspolne, prywatne-pawel, prywatne-wiktoria.
-* [nightly-backup](../platform/services/nightly-backup/agent/card.md) - Nightly backup chain service card (deploy/nightly-backup on pve): events, process rules and agent profile; facts stay in OKF card backup.
+* [nightly-backup](../platform/services/nightly-backup/agent/card.md) - Nightly backup chain service card (.ai/platform/services/nightly-backup/kod on pve): events, process rules and agent profile; facts stay in OKF card backup.
 * [pbs](../platform/services/pbs/agent/card.md) - ASUS N550JK `pbs` (192.168.51.14): Proxmox VE + PBS, datastore wd12; on only ~01:00–04:47 for the nightly backup.
 * [backup](../platform/standards/backup/card.md) - Platform standard for backup - what the nightly vzdump covers, what needs its own job, the offsite copy, restore tests and how to check a night.
 

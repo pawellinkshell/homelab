@@ -14,4 +14,4 @@ documented:
     enforced_by: .ai/modules/jellyfin/kod/docker-compose.yml (volume with :ro)
   - id: cache-not-backed-up
     rule: The cache /mnt/crucial/cache/jellyfin is rebuildable and stays out of every backup.
-    enforced_by: deploy/nightly-backup/immich-pbs-backup (copies /mnt/crucial/media, not the cache)
+    enforced_by: .ai/platform/services/nightly-backup/kod/immich-pbs-backup (copies /mnt/crucial/media, not the cache)

@@ -9,7 +9,7 @@ documented:
     enforced_by: read-only API key ~/.config/homelab/immich-duplikaty (HOM-9) and the read-only gate (192.168.51.25:8201)
   - id: library-backed-up
     rule: The library /mnt/crucial/immich is copied to PBS host/immich-library-auto every night.
-    enforced_by: deploy/nightly-backup/immich-pbs-backup
+    enforced_by: .ai/platform/services/nightly-backup/kod/immich-pbs-backup
   - id: dump-before-upgrade
     rule: A new Immich version is deployed only after a pg_dumpall of the database; Immich is not in renowacja AUTO.
     enforced_by: deploy/smoke/renowacja.py RECZNE; docs/aktualizacje.md „Procedura wdrożenia (agent)”
