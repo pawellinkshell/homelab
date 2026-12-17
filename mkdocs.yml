@@ -74,7 +74,6 @@ nav:
       - "Aqara i Home Assistant (rekomendacja)": aqara-home-assistant.md
       - "Tag NFC i gniazdko Aqara (instrukcja)": tag-nfc-gniazdko.md
       - "Smart home: inwentarz i raport": smart-home-inwentarz.md
-      - "Dokumenty: jak dodawać": dokumenty.md
       - "Jev: pomiar": jev.md
       - "pve-op: operacje root dla agentów": pve-op.md
       - "Sekrety i sejf Bitwarden": sekrety.md
