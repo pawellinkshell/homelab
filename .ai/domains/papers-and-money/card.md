@@ -3,8 +3,8 @@ type: Guide
 description: Domain card of papers-and-money (Papiery i pieniądze) - contexts mail, documents and finance, the events that tie them, and which module card to read.
 domain: papers-and-money
 code_refs: []
-docs: [docs/event-storming.md, docs/finanse.md]
-generated: {by: claude-code/homelab, at: 2026-12-14T12:30:00Z}
+docs: [docs/event-storming.md, .ai/modules/firefly/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-17T15:34:30Z}
 stale_after: "2027-03-04"
 ---
 # Domain: papers-and-money

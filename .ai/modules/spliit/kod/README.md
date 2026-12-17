@@ -1,6 +1,6 @@
 # Spliit
 
-Rozliczenia wspólnych wydatków z partnerką ([HOM-155](https://linear.app/pawel-linkshell-homelab/issue/HOM-155), część [HOM-148](https://linear.app/pawel-linkshell-homelab/issue/HOM-148), projekt „Finanse domowe”). Zastępuje Settle Up: kto za co zapłacił, kto komu ile jest winien. Spliit jest źródłem prawdy o podziale kosztów (także mieszkania); Firefly III tylko rozpoznaje przelewy wyrównujące. Instrukcja dla właściciela: [Finanse domowe](../../../../docs/finanse.md).
+Rozliczenia wspólnych wydatków z partnerką ([HOM-155](https://linear.app/pawel-linkshell-homelab/issue/HOM-155), część [HOM-148](https://linear.app/pawel-linkshell-homelab/issue/HOM-148), projekt „Finanse domowe”). Zastępuje Settle Up: kto za co zapłacił, kto komu ile jest winien. Spliit jest źródłem prawdy o podziale kosztów (także mieszkania); Firefly III tylko rozpoznaje przelewy wyrównujące. Instrukcja dla właściciela: [Finanse domowe](../../firefly/kod/README.md#finanse-domowe).
 
 | Pole | Wartość |
 |---|---|
