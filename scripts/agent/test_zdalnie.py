@@ -340,9 +340,9 @@ class A8Inventory(unittest.TestCase):
                     "HOME": str(self.tmp), "PYTHONDONTWRITEBYTECODE": "1"}
 
     def found(self):
-        # shortcut: module scripts (.ai/modules/*/kod) count only once listed; scan them all when
+        # shortcut: module and platform scripts (.ai/modules|platform/**/kod) count only once listed; scan them all when
         # their other state readers (agent-eval, glos, poczta) get a mode too
-        modules = [k for k in self.scripts if k.startswith(".ai/modules/")]
+        modules = [k for k in self.scripts if k.startswith((".ai/modules/", ".ai/platform/"))]
         listed = subprocess.run(["git", "ls-files", "-z", "--", "scripts", ".claude/hooks", *modules],
                                 cwd=ROOT, capture_output=True, text=True, check=True).stdout
         names = set()
@@ -368,7 +368,7 @@ class A8Inventory(unittest.TestCase):
     def test_ct103_only_scripts_refuse_on_the_laptop(self):
         only = sorted(k for k, v in self.scripts.items() if v == "tylko-ct103")
         self.assertIn("scripts/agent/sekret", only)
-        self.assertIn("scripts/sejf/sejf-dostep", only)
+        self.assertIn(".ai/platform/services/vaultwarden/kod/sejf-dostep", only)
         for name in only:
             with self.subTest(script=name):
                 main = (ROOT / name).read_text().partition('\nif __name__ == "__main__":')[2]

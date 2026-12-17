@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/sejf/sejf-dostep (HOM-134). No network: evaluate() and check_files() only."""
+"""Tests for .ai/platform/services/vaultwarden/kod/sejf-dostep (HOM-134). No network: evaluate() and check_files() only."""
 import importlib.machinery
 import importlib.util
 import os

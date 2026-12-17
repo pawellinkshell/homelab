@@ -692,7 +692,7 @@ const DATA = {
      "trigger": "manual",
      "schedule": "na żądanie",
      "host": "CT 103",
-     "source": "scripts/agent/sekret, scripts/sejf/sejf-dostep",
+     "source": "scripts/agent/sekret, .ai/platform/services/vaultwarden/kod/sejf-dostep",
      "steps": [
       {
        "name": "właściciel tworzy wpis w kolekcji Agenci",
@@ -1677,7 +1677,7 @@ const DATA = {
      "trigger": "manual",
      "schedule": "po merge, nie 01:55-05:00",
      "host": "CT 101",
-     "source": "deploy/vaultwarden/docker-compose.yml",
+     "source": ".ai/platform/services/vaultwarden/kod/docker-compose.yml",
      "steps": [
       {
        "name": "Ręczne wdrożenie compose (lane 2/3, .bak-pr)",
@@ -3096,7 +3096,7 @@ const DATA = {
    "from": "ct104",
    "to": "vaultwarden",
    "type": "ssh",
-   "label": "klucz permitopen (deploy/vaultwarden/tunel-ct104)",
+   "label": "klucz permitopen (.ai/platform/services/vaultwarden/kod/tunel-ct104)",
    "areas": [
     "vaultwarden"
    ]

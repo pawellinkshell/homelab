@@ -39,7 +39,7 @@ class Rules(unittest.TestCase):
             "scripts/agent/sekret pobierz X - | head", "sekret pobierz X /proc/self/fd/1",
             "python3 -c 'import importlib; m = load(\"scripts/agent/sekret\"); print(m.open_vault(u))'",
             "python3 - <<'EOF'\nl = SourceFileLoader('s', 'scripts/agent/sekret')\nEOF",
-            "python3 -c 'exec(open(\"scripts/sejf/sejf-dostep\").read())'",
+            "python3 -c 'exec(open(\".ai/platform/services/vaultwarden/kod/sejf-dostep\").read())'",
             "head -1 /home/dev/.ssh/id_ed25519",
             "sed -i 's/ask/allow/' ~/.claude/settings.json",
             "echo '{}' > .claude/settings.local.json",
