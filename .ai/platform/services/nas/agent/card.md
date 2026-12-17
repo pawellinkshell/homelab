@@ -2,8 +2,8 @@
 type: Module
 description: CT 106 `nas` (192.168.51.23): Samba on the 750 GB HDD /mnt/szybki; shares wspolne, prywatne-pawel, prywatne-wiktoria.
 code_refs: [.ai/infra/compute/nas/kod/**, .ai/platform/services/nas/agent/events.yaml, .ai/platform/services/nas/agent/invariants.yaml, .ai/platform/services/nas/agent/agent.yaml]
-docs: [.ai/infra/compute/nas/kod/README.md, docs/szybki-dysk-sieciowy.md]
-generated: {by: claude-code/homelab, at: 2026-12-16T13:55:00Z}
+docs: [.ai/infra/compute/nas/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-17T17:11:25Z}
 stale_after: "2027-02-22"
 ---
 # CT 106 `nas` (Samba network disk) (host agent card)

@@ -237,7 +237,7 @@ Odebranie dostępu: GitHub → repo → Settings → Actions → Runners → usu
 
 ### Dysk sieciowy (CT 106) { #dysk-sieciowy-ct-106 }
 
-Szybki dysk sieciowy dla domu według [badania HOM-15](szybki-dysk-sieciowy.md), na dysku właściciela zamiast zakupu ([HOM-281](https://linear.app/pawel-linkshell-homelab/issue/HOM-281)).
+Szybki dysk sieciowy dla domu według [badania HOM-15](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/compute/nas/kod/README.md#szybki-dysk-sieciowy-badanie-i-decyzja), na dysku właściciela zamiast zakupu ([HOM-281](https://linear.app/pawel-linkshell-homelab/issue/HOM-281)).
 
 | Element | Ustawienie |
 |---|---|
