@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests for scripts/agent/zdarzenia-hostow, the HOM-386 parts of zdarzenie and
-deploy/nightly-backup/kopia-zdarzenie."""
+.ai/platform/services/nightly-backup/kod/kopia-zdarzenie."""
 import contextlib
 import datetime as dt
 import io
@@ -28,7 +28,7 @@ def load(name, path):
 
 zh = load("zdarzenia_hostow", HERE / "zdarzenia-hostow")
 zd = zh.zd
-kz = load("kopia_zdarzenie", REPO / "deploy/nightly-backup/kopia-zdarzenie")
+kz = load("kopia_zdarzenie", REPO / ".ai/platform/services/nightly-backup/kod/kopia-zdarzenie")
 
 DEPLOY = {"ts": "2026-11-19T15:38:40+01:00", "caller": "192.168.51.15",
           "request": "app-deploy poczta", "op": "app-deploy", "target": "101",
@@ -364,7 +364,7 @@ class KopiaZdarzenie(unittest.TestCase):
 
     def run_cli(self, *args, **env):
         e = {"PATH": "/usr/bin:/bin", "KOPIA_ZDARZENIA_PLIK": self.path, **env}
-        return subprocess.run([sys.executable, str(REPO / "deploy/nightly-backup/kopia-zdarzenie"),
+        return subprocess.run([sys.executable, str(REPO / ".ai/platform/services/nightly-backup/kod/kopia-zdarzenie"),
                                *args], capture_output=True, text=True, env=e)
 
     def lines(self):
@@ -406,7 +406,7 @@ class KopiaZdarzenie(unittest.TestCase):
         self.assertFalse(os.path.exists(self.path))
 
     def test_units_and_hook_wired(self):
-        nb = REPO / "deploy/nightly-backup"
+        nb = REPO / ".ai/platform/services/nightly-backup/kod"
         for unit, krok in (("wake-pbs-for-backup.service", "wybudzenie"),
                            ("immich-library-backup.service", "kopia"),
                            ("kopia-poza-domem.service", "poza-domem")):
@@ -428,13 +428,13 @@ class KopiaZdarzenie(unittest.TestCase):
         os.chmod(fake, 0o755)
         # job-end/job-abort would call the real systemctl: only job-start runs, the rest is read
         for phase in ("job-start",):
-            subprocess.run(["bash", str(REPO / "deploy/nightly-backup/immich-after-vzdump"), phase],
+            subprocess.run(["bash", str(REPO / ".ai/platform/services/nightly-backup/kod/immich-after-vzdump"), phase],
                            env={"PATH": "/usr/bin:/bin", "STOREID": "pbs-wd12",
                                 "KOPIA_ZDARZENIE": fake, "VW_BACKUP": "/bin/true",
                                 "ZRZUTY": "/bin/true"}, capture_output=True, text=True)
         with open(fake + ".log") as f:
             self.assertEqual(f.read(), "vzdump start\n")
-        hook = (REPO / "deploy/nightly-backup/immich-after-vzdump").read_text()
+        hook = (REPO / ".ai/platform/services/nightly-backup/kod/immich-after-vzdump").read_text()
         self.assertIn('if [[ "$phase" == "job-end" ]]; then zdarzenie ok; else zdarzenie blad '
                       'job-abort; fi', hook)
 

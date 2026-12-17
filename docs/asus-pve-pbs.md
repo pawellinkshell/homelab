@@ -100,7 +100,7 @@ Gdy nie ma czasu na diagnozę albo test się nie udaje: zostaw włączonego ASUS
 
 Cel: zasilacz ASUS-a nie wisi pod prądem ok. 19 h na dobę (bateria stoi wtedy na 100%). Gniazdko wyłącza Lenovo, a nie HA:
 
-1. Po poleceniu wyłączenia Lenovo uruchamia `listwa-asus-wylacz.service` (`deploy/nightly-backup/listwa-asus-wylacz`).
+1. Po poleceniu wyłączenia Lenovo uruchamia `listwa-asus-wylacz.service` (`.ai/platform/services/nightly-backup/kod/listwa-asus-wylacz`).
 2. Skrypt czeka, aż ASUS milczy (brak pingu, brak portów 8007 i 22) przez 90 s, potem jeszcze 2 min, aż dysk WD12 się zatrzyma. Gdy ASUS znów odpowie, liczy od nowa; po 6 h się poddaje i listwa zostaje włączona.
 3. Nigdy nie wyłącza w oknie 00:45–05:00 (czeka do 05:00) ani w trakcie budzenia (`wake-pbs-for-backup.service` lub przycisk **Włącz** w toku).
 4. Tuż przed wyłączeniem sprawdza ciszę jeszcze raz i wywołuje drugi webhook HA, który umie tylko wyłączyć to gniazdko.
@@ -125,7 +125,7 @@ Kafelek **ASUS PVE** (strona Infrastruktura) ma przyciski **Włącz** i **Wyłą
 - Pod przyciskami widać wynik ostatniego polecenia: co, o której i czy się udało.
 - ASUS włączony ręcznie w dzień nie wyłączy się sam — kliknij **Wyłącz**, albo wyłączy go nocna kopia po zakończeniu.
 
-Droga polecenia: przeglądarka → `claude-gate` na Lenovo (`POST /api/asus`, hasło) → plik zlecenia → usługa `asus-zasilanie` (root na Lenovo, `deploy/nightly-backup`) → WoL albo `pve-op asus-poweroff`. Zlecenie starsze niż 2 minuty jest odrzucane. Każde wyłączenie liczy się do dziennego limitu pve-op (100). Dziennik: `journalctl -u asus-zasilanie`.
+Droga polecenia: przeglądarka → `claude-gate` na Lenovo (`POST /api/asus`, hasło) → plik zlecenia → usługa `asus-zasilanie` (root na Lenovo, `.ai/platform/services/nightly-backup/kod`) → WoL albo `pve-op asus-poweroff`. Zlecenie starsze niż 2 minuty jest odrzucane. Każde wyłączenie liczy się do dziennego limitu pve-op (100). Dziennik: `journalctl -u asus-zasilanie`.
 
 ### Przepływ pracy ASUS-a
 
@@ -166,7 +166,7 @@ Ustalona w [HOM-26](https://linear.app/pawel-linkshell-homelab/issue/HOM-26). Wc
 | Dane | Ile wstecz | Ustawienie |
 |---|---|---|
 | VM i CT (`vzdump`), w tym bazy Immicha, Paperlessa, Firefly i Home Assistanta | rok | `keep-daily=14`, `keep-weekly=8`, `keep-monthly=12` w zadaniu PVE |
-| Zdjęcia (Immich), dokumenty, poczta | rok | to samo, `KEEP_LONG` w [`immich-pbs-backup`](https://github.com/pawellinkshell/homelab/blob/main/deploy/nightly-backup/immich-pbs-backup) |
+| Zdjęcia (Immich), dokumenty, poczta | rok | to samo, `KEEP_LONG` w [`immich-pbs-backup`](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/nightly-backup/kod/immich-pbs-backup) |
 | Filmy i muzyka | miesiąc | `keep-daily=7`, `keep-weekly=4`, `KEEP_MEDIA`; da się je pobrać ponownie, a to największy zbiór |
 
 Taki zestaw daje 14 kopii dziennych, potem 8 tygodniowych, potem 12 miesięcznych, razem do 34 kopii w grupie. PBS deduplikuje dane, więc każda kopia kosztuje tylko to, co zmieniło się od poprzedniej. Przykład: nocna kopia Immicha z 2026-11-06 dodała 195 MiB do 836 GiB. Przy około 0,9 TB zajętych z 11,3 TB dłuższa retencja mieści się z dużym zapasem. Miejsce po kopiach usuniętych przez `prune` zwalnia dopiero garbage collection datastore `wd12`.

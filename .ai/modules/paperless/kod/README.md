@@ -390,7 +390,7 @@ Dokumenty testowe usunięte (także z kosza).
 
 ## Kopia i aktualizacje
 
-- Kopia: `/mnt/crucial/dokumenty` (także `oryginaly` i `do-konwersji`) co noc w grupie `host/documents-auto` na PBS `wd12`, poprzedzona świeżym eksportem Paperlessa ([nightly-backup](../../../../deploy/nightly-backup/README.md#dokumenty-hom-105)). Baza i indeks w `vzdump` CT 101. Odtworzenie na czysto: eksport z PBS + `document_importer`.
+- Kopia: `/mnt/crucial/dokumenty` (także `oryginaly` i `do-konwersji`) co noc w grupie `host/documents-auto` na PBS `wd12`, poprzedzona świeżym eksportem Paperlessa ([nightly-backup](../../../../.ai/platform/services/nightly-backup/kod/README.md#dokumenty-hom-105)). Baza i indeks w `vzdump` CT 101. Odtworzenie na czysto: eksport z PBS + `document_importer`.
 - Pola własne z terminami są w bazie Paperlessa (vzdump CT 101 i nocny eksport); `/opt/paperless/stan` i token w `sekrety/` obejmuje vzdump, a stan da się odtworzyć jednym przebiegiem.
 - Baza paragonów `/opt/paperless/stan/paragony/paragony.sqlite` (pozycje, słownik kategorii) jest w nocnym `vzdump` CT 101; odczyty da się powtórzyć z oryginałów w Paperlessie, poprawki właściciela tylko z kopii.
 - Serwer MCP nie ma danych; jego sekrety w `sekrety/mcp` obejmuje vzdump CT 101.

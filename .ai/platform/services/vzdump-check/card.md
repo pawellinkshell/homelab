@@ -4,7 +4,7 @@ description: Platform service vzdump-check - read-only verdict on the nightly ba
 domain: foundations
 code_refs: [.ai/platform/services/vzdump-check/kod/**]
 docs: [.ai/platform/services/vzdump-check/kod/README.md, docs/asus-pve-pbs.md]
-generated: {by: claude-code/homelab, at: 2026-12-16T23:10:11Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T15:53:35Z}
 stale_after: "2027-03-04"
 ---
 # Service: vzdump-check
@@ -17,7 +17,7 @@ Shared platform service (tier 0, [platform](../../card.md)) that checks the [bac
 - Exit 0 = every task `OK`; 1 = a task with warnings or errors, still running, no task since 01:55, a failed `wake-pbs-for-backup.service`, a failed or missing database dump, an offsite-copy error, or a bad network disk; 2 = `pvesh` failed. [`.ai/platform/services/vzdump-check/kod/README.md` table; `.ai/platform/services/vzdump-check/kod/vzdump-check` docstring]
 - Further inputs, all state files without secrets: `/mnt/crucial/zrzuty-stan/stan.json` (database dumps of the night), `/mnt/crucial/zrzuty-stan/poza-domem.json` (offsite copy: error after a failed run or no success for 30 h). [`.ai/platform/services/vzdump-check/kod/vzdump-check` `DUMPS_STATE`, `OFFSITE_STATE`, `OFFSITE_MAX_AGE`]
 - Network disk of CT 106 (`/mnt/szybki`, only when it is in `/etc/fstab`): unmounted, SMART not `PASSED`, sectors 5/197/198 above 0, a failed self-test, or more than 85 % used = exit 1. [`.ai/platform/services/vzdump-check/kod/vzdump-check` `NAS_*`; `.ai/platform/services/vzdump-check/kod/README.md`]
-- Runs twice: `vzdump-check.timer` daily 06:00 (`Persistent=true`, a failed check leaves the unit `failed`), and as a drop-in `ExecStopPost=-` on the nightly library-backup unit of `deploy/nightly-backup`, where a failure does not fail that unit. [`.ai/platform/services/vzdump-check/kod/vzdump-check.timer`; `.ai/platform/services/vzdump-check/kod/README.md` „Kiedy działa”]
+- Runs twice: `vzdump-check.timer` daily 06:00 (`Persistent=true`, a failed check leaves the unit `failed`), and as a drop-in `ExecStopPost=-` on the nightly library-backup unit of `.ai/platform/services/nightly-backup/kod`, where a failure does not fail that unit. [`.ai/platform/services/vzdump-check/kod/vzdump-check.timer`; `.ai/platform/services/vzdump-check/kod/README.md` „Kiedy działa”]
 - After each timer run the unit writes step `sprawdzenie` for the agents' ledger (`kopia-zdarzenie`, from nightly-backup, optional). [`.ai/platform/services/vzdump-check/kod/vzdump-check.service` `ExecStopPost`]
 - No own state, only the journal; the Homepage tile „Ostatni vzdump” shows only the last task. [`.ai/platform/services/vzdump-check/kod/README.md` „Kiedy działa”, „Kopia i aktualizacje”]
 

@@ -4,7 +4,7 @@ description: Module zdrowie - the health data stack in CT 101, context health of
 parent: personal-data
 code_refs: [.ai/modules/zdrowie/kod/**]
 docs: [.ai/modules/zdrowie/kod/README.md, docs/sekrety.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T16:25:25Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T18:46:49Z}
 stale_after: "2027-03-04"
 ---
 # Module: zdrowie
@@ -19,7 +19,7 @@ Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `hea
 - Export files are charted too: Tanita CSV in `tanita/eksport/` (a snapshot row wins on equal time), the Withings app zip in `withings/eksport/` (the API wins on equal type and time, a later import wins, an unstamped hand copy counts as oldest) and an Apple Health zip or XML in `apple/eksport/` (`export.xml` or `eksport.xml`; its Withings copies are dropped when Withings has the same type and time). Imported by hand: the owner's My TANITA export on 2026-11-14 (304 rows, 10 exact duplicates, 294 chart points) and the first Withings export `data_JKO_1794856803.zip` (history 2020-02..2026-05) on 2026-11-16, copied without the stamp prefix (sha256 checked). [`.ai/modules/zdrowie/kod/zbieracz/wykresy.py`]
 - State `/mnt/crucial/zdrowie/stan/stan.json` (times, errors, file counts, chart point count; no measurement values) feeds the Homepage tile „Pobieranie danych zdrowotnych”; `czeka na konfigurację` means a missing owner step. Input event `health.export.uploaded`, output `health.measurements.fetched`. [`zbieracz.py`; the start panel's services.yaml; [events.yaml](@/agent/events.yaml)]
 - Secrets, names only: `/opt/zdrowie/.env`, `/opt/zdrowie/sekrety/` (Withings app and refresh token, Garmin tokens), `/opt/zdrowie/garminconnect-tokens`, `/opt/zdrowie/tanita-konfig/scaleconnect.yaml`. The Withings app is the stack's own (scope `user.metrics`): the refresh token rotates on use, so it is not shared. Standard: [secrets](okf:platform/standards/secrets). [`docs/sekrety.md`; `.ai/modules/zdrowie/kod/README.md`]
-- Backup: `surowe/` to PBS `host/zdrowie-auto` (daily 14, weekly 8, monthly 12) and to the offsite restic when not empty; `/opt/zdrowie` in vzdump of CT 101; `stan/` and `do-importu/` have no nightly copy. Standard: [backup](okf:platform/standards/backup). [`deploy/nightly-backup/immich-pbs-backup`; `deploy/nightly-backup/kopia-poza-domem`; [generated.md](@/generated.md)]
+- Backup: `surowe/` to PBS `host/zdrowie-auto` (daily 14, weekly 8, monthly 12) and to the offsite restic when not empty; `/opt/zdrowie` in vzdump of CT 101; `stan/` and `do-importu/` have no nightly copy. Standard: [backup](okf:platform/standards/backup). [`.ai/platform/services/nightly-backup/kod/immich-pbs-backup`; `.ai/platform/services/nightly-backup/kod/kopia-poza-domem`; [generated.md](@/generated.md)]
 - Monitoring: smoke `zdrowie` checks the containers only; the browser test opens Grafana through the gate. [`.ai/platform/services/smoke/kod/smoke.py`; `.ai/platform/services/smoke/kod/e2e.py`]
 - Updates: manual. Renovate opens PRs, merge-guard merges, the agent deploys by hand: Grafana migrates its database on a version change and app-rollback restores only the compose files; renowacja leaves the stack alone (`RECZNE`). WUD skips the local `zbieracz` image. [`renovate.json` `packageRules`; `.ai/platform/services/smoke/kod/renowacja.py`; `.ai/modules/zdrowie/kod/README.md`; compose `labels`]
 

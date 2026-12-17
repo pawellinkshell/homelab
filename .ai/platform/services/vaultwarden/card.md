@@ -3,9 +3,9 @@ type: Module
 description: Platform service Vaultwarden - the only password vault, in CT 109 behind a Tailscale sidecar; deployed by hand by the owner (deploy manual, no pve-op manifest).
 domain: foundations
 deploy: manual
-code_refs: [.ai/platform/services/vaultwarden/kod/**, deploy/nightly-backup/vaultwarden-db-backup]
-docs: [docs/sekrety.md, .ai/platform/services/vaultwarden/kod/README.md, .ai/platform/services/vaultwarden/kod/README.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T19:01:41Z}
+code_refs: [.ai/platform/services/vaultwarden/kod/**, .ai/platform/services/nightly-backup/kod/vaultwarden-db-backup]
+docs: [docs/sekrety.md, .ai/platform/services/vaultwarden/kod/README.md, docs/aktualizacje.md]
+generated: {by: claude-code/homelab, at: 2026-12-17T20:30:36Z}
 stale_after: "2027-03-04"
 ---
 # Service: Vaultwarden
@@ -18,7 +18,7 @@ Shared platform service (tier 0, [platform](../../card.md)): the vault named by 
 - One user (the owner), `SIGNUPS_ALLOWED=false`; master-password login is owner-only. [`.ai/platform/services/vaultwarden/kod/docker-compose.yml`; agent folder vaultwarden]
 - Agent access: the sidecar publishes `127.0.0.1:8222` inside CT 109 only; agents reach it through an SSH tunnel (CT 103 via `ssh krytyczne`, CT 104 via a key limited to `permitopen="127.0.0.1:8222"`). [`.ai/platform/services/vaultwarden/kod/docker-compose.yml`; `.ai/platform/services/vaultwarden/kod/tunel-ct104`; `.ai/platform/services/vaultwarden/kod/README.md`]
 - Health probe: the sidecar joins the external Docker network `sejf-zdrowie` (alias `sejf`, created by stack `homepage`), so Gatus and the tile probe `http://sejf/alive` without a LAN port. [`.ai/platform/services/vaultwarden/kod/docker-compose.yml`; `.ai/modules/homepage/kod/docker-compose.yml`]
-- Data `vw-data/` (SQLite, attachments, `rsa_key.pem`) is root-owned on the CT 109 disk, so in the nightly vzdump; plus a nightly checked DB copy (vzdump hook, keep 7) that `zrzuty-baz` takes offsite, card [backup](../../../okf/backup.md). [`deploy/nightly-backup/vaultwarden-db-backup`; agent folder vaultwarden; card backup]
+- Data `vw-data/` (SQLite, attachments, `rsa_key.pem`) is root-owned on the CT 109 disk, so in the nightly vzdump; plus a nightly checked DB copy (vzdump hook, keep 7) that `zrzuty-baz` takes offsite, card [backup](../../../okf/backup.md). [`.ai/platform/services/nightly-backup/kod/vaultwarden-db-backup`; agent folder vaultwarden; card backup]
 
 ## Do
 - Change of the stack: only as described in [DEPLOY.md](deploy/DEPLOY.md). Restore or emergency: `.ai/platform/services/vaultwarden/kod/README.md` (owner-facing).

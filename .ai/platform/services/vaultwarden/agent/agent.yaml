@@ -17,7 +17,7 @@ tools:
     - sekret            # scripts/agent/sekret (tunnel ssh krytyczne)
   host:
     - ssh krytyczne
-write_paths: [.ai/platform/services/vaultwarden/kod/**, deploy/nightly-backup/vaultwarden-db-backup, .ai/platform/services/vaultwarden/kod/README.md, .ai/platform/services/vaultwarden/kod/README.md, .ai/platform/services/vaultwarden/agent/card.md, .ai/platform/services/vaultwarden/agent/generated.md]
+write_paths: [.ai/platform/services/vaultwarden/kod/**, .ai/platform/services/nightly-backup/kod/vaultwarden-db-backup, .ai/platform/services/vaultwarden/kod/README.md, .ai/platform/services/vaultwarden/agent/card.md, .ai/platform/services/vaultwarden/agent/generated.md]
 never:
   - read, copy out or log vw-data beyond a throwaway restore test
   - enable /admin with a plain-text token

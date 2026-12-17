@@ -342,7 +342,7 @@ Przy następnej przerwie: `journalctl -u straznik-lacza` pokazuje stan karty prz
 
 Lenovo wysyła WoL do ASUS-a (MAC `10:c3:7b:1b:fa:6a`, broadcast `192.168.51.255`, UDP `9`) i czeka na usługę PBS pod `192.168.51.14:8007`. Timer uruchamia się codziennie o `01:00` (potwierdzone 2026-11-06). Po backupie Immicha `pbs-poweroff` czeka na koniec zadań `vzdump`, a następnie używa ograniczonego klucza SSH do wyłączenia ASUS-a. Robi to także wtedy, gdy backup Immicha się nie udał albo w ogóle nie wystartował ([HOM-92](https://linear.app/pawel-linkshell-homelab/issue/HOM-92)).
 
-Skrypty i jednostki są w repo: [`deploy/nightly-backup`](https://github.com/pawellinkshell/homelab/tree/main/deploy/nightly-backup). Instaluje je `pve-op deploy nightly-backup`, zgodność z hostem pokazuje `ssh pve-op deploy-diff nightly-backup`. Na hoście zostają tylko sekrety (`immich-backup.env`, klucz `pbs-poweroff-auto`) i linia `script:` w `/etc/vzdump.conf`.
+Skrypty i jednostki są w repo: [`.ai/platform/services/nightly-backup/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/platform/services/nightly-backup/kod). Instaluje je `pve-op deploy nightly-backup`, zgodność z hostem pokazuje `ssh pve-op deploy-diff nightly-backup`. Na hoście zostają tylko sekrety (`immich-backup.env`, klucz `pbs-poweroff-auto`) i linia `script:` w `/etc/vzdump.conf`.
 
 | Plik / jednostka na Lenovo | Funkcja |
 |---|---|

@@ -87,7 +87,7 @@ Wszystkie w projekcie „Kopia poza domem”, każde zawiera kafelek Homepage, k
 
 ## Zrzuty baz { #zrzuty-baz }
 
-Krok 1 wdrożenia ([HOM-250](https://linear.app/pawel-linkshell-homelab/issue/HOM-250)). Co noc ok. 02:00, na początku nocnego `vzdump`, skrypt `zrzuty-baz` na `pve` odkłada bazy z CT 101 jako zwykłe pliki w `/mnt/crucial/zrzuty`, skąd restic ([HOM-251](https://linear.app/pawel-linkshell-homelab/issue/HOM-251)) wyśle je poza dom razem z resztą Cruciala. Szczegóły techniczne: [`deploy/nightly-backup`](https://github.com/pawellinkshell/homelab/blob/main/deploy/nightly-backup/README.md) (sekcja „Zrzuty baz przed kopią poza domem”).
+Krok 1 wdrożenia ([HOM-250](https://linear.app/pawel-linkshell-homelab/issue/HOM-250)). Co noc ok. 02:00, na początku nocnego `vzdump`, skrypt `zrzuty-baz` na `pve` odkłada bazy z CT 101 jako zwykłe pliki w `/mnt/crucial/zrzuty`, skąd restic ([HOM-251](https://linear.app/pawel-linkshell-homelab/issue/HOM-251)) wyśle je poza dom razem z resztą Cruciala. Szczegóły techniczne: [`.ai/platform/services/nightly-backup/kod`](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/nightly-backup/kod/README.md) (sekcja „Zrzuty baz przed kopią poza domem”).
 
 | Usługa | Plik w `/mnt/crucial/zrzuty` | Sprawdzenie co noc |
 |---|---|---|
@@ -136,7 +136,7 @@ Sejf (CT 109 od HOM-370): `pct push 109 /mnt/crucial/zrzuty/vaultwarden/db_RRRRM
 
 ## Wysyłka poza dom { #wysylka }
 
-Krok 2 wdrożenia ([HOM-251](https://linear.app/pawel-linkshell-homelab/issue/HOM-251)). Skrypt `kopia-poza-domem` na `pve` co dzień o 05:00 wysyła dane z Cruciala programem restic przez rclone na Google Drive. Szczegóły techniczne: [`deploy/nightly-backup`](https://github.com/pawellinkshell/homelab/blob/main/deploy/nightly-backup/README.md) (sekcja „Kopia poza domem”).
+Krok 2 wdrożenia ([HOM-251](https://linear.app/pawel-linkshell-homelab/issue/HOM-251)). Skrypt `kopia-poza-domem` na `pve` co dzień o 05:00 wysyła dane z Cruciala programem restic przez rclone na Google Drive. Szczegóły techniczne: [`.ai/platform/services/nightly-backup/kod`](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/nightly-backup/kod/README.md) (sekcja „Kopia poza domem”).
 
 ### Ustawienia na start
 
@@ -144,7 +144,7 @@ Na pytania 1–5 z HOM-17 nie ma jeszcze odpowiedzi, więc wdrożenie przyjmuje 
 
 | Ustawienie | Wartość | Jak zmienić |
 |---|---|---|
-| Zakres | `/mnt/crucial/immich` (bez `thumbs` i `encoded-video`, Immich odtwarza je z oryginałów), `dokumenty`, `poczta`, `zrzuty` (sejf, Firefly, Spliit); ok. 715 GB; do tego `zdrowie/surowe`, gdy niepuste ([HOM-278](https://linear.app/pawel-linkshell-homelab/issue/HOM-278)) | `backup.offsite` w `module.yaml` modułu (generowany `deploy/nightly-backup/moduly.json`); `zrzuty` w skrypcie |
+| Zakres | `/mnt/crucial/immich` (bez `thumbs` i `encoded-video`, Immich odtwarza je z oryginałów), `dokumenty`, `poczta`, `zrzuty` (sejf, Firefly, Spliit); ok. 715 GB; do tego `zdrowie/surowe`, gdy niepuste ([HOM-278](https://linear.app/pawel-linkshell-homelab/issue/HOM-278)) | `backup.offsite` w `module.yaml` modułu (generowany `.ai/platform/services/nightly-backup/kod/moduly.json`); `zrzuty` w skrypcie |
 | Cel | Google Drive, folder `homelab-restic`, własny klient OAuth z zakresem `drive` ([niżej](#client-id)) | `KOPIA_REPO` (plan wyjścia niżej) |
 | Limit wysyłania | **1500 KiB/s, ok. 12 Mb/s**; pobieranie bez limitu | `KOPIA_LIMIT_KIB` w `kopia-poza-domem.service` albo nakładka (niżej) |
 | Godziny | start 05:00, po nocnym backupie i oknie ASUS-a (01:00–04:47); najpóźniej o 01:30 przebieg się kończy, żeby nie konkurować z backupem o 02:00 | `kopia-poza-domem.timer`, `TimeoutStartSec` |

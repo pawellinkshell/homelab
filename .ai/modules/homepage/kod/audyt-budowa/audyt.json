@@ -549,7 +549,7 @@
      "trigger": "timer",
      "schedule": "codziennie 01:00 (drop-in) do ok. 04:47",
      "host": "pve",
-     "source": "deploy/nightly-backup/wake-pbs-for-backup.timer, wake-pbs-for-backup-time.conf",
+     "source": ".ai/platform/services/nightly-backup/kod/wake-pbs-for-backup.timer, wake-pbs-for-backup-time.conf",
      "steps": [
       {
        "name": "WoL ASUS-a z pve",
@@ -623,7 +623,7 @@
      "trigger": "timer",
      "schedule": "codziennie 01:00 wake, 02:00 vzdump (jobs.cfg poza repo)",
      "host": "pve",
-     "source": "deploy/nightly-backup/*, hook immich-after-vzdump, immich-library-backup",
+     "source": ".ai/platform/services/nightly-backup/kod/*, hook immich-after-vzdump, immich-library-backup",
      "steps": [
       {
        "name": "Wybudzenie ASUS-a, czekanie na PBS :8007",
@@ -683,7 +683,7 @@
      "trigger": "timer",
      "schedule": "codziennie 05:00; narzędzia sob. 10:30",
      "host": "pve",
-     "source": "deploy/nightly-backup/kopia-poza-domem.timer, kopia-poza-domem-narzedzia.timer",
+     "source": ".ai/platform/services/nightly-backup/kod/kopia-poza-domem.timer, kopia-poza-domem-narzedzia.timer",
      "steps": [
       {
        "name": "restic przez rclone do Google Drive",
@@ -1000,7 +1000,7 @@
      "trigger": "timer",
      "schedule": "nocą po vzdump (hak immich-after-vzdump), offsite 05:00",
      "host": "pve",
-     "source": "deploy/nightly-backup/immich-pbs-backup, kopia-poza-domem",
+     "source": ".ai/platform/services/nightly-backup/kod/immich-pbs-backup, kopia-poza-domem",
      "steps": [
       {
        "name": "document_exporter do eksport/",
@@ -1258,7 +1258,7 @@
      "trigger": "pr",
      "schedule": "po merge; kopia ok. 02:00",
      "host": "CT 101",
-     "source": ".ai/modules/firefly/kod, .ai/modules/spliit/kod, deploy/nightly-backup/zrzuty-baz",
+     "source": ".ai/modules/firefly/kod, .ai/modules/spliit/kod, .ai/platform/services/nightly-backup/kod/zrzuty-baz",
      "steps": [
       {
        "name": "pve-op app-deploy firefly, spliit",
@@ -1332,7 +1332,7 @@
      "trigger": "timer",
      "schedule": "nocą po vzdump; offsite od 05:00",
      "host": "pve",
-     "source": "deploy/nightly-backup/immich-pbs-backup",
+     "source": ".ai/platform/services/nightly-backup/kod/immich-pbs-backup",
      "steps": [
       {
        "name": "PBS host/immich-library-auto",
@@ -1421,7 +1421,7 @@
      "trigger": "timer",
      "schedule": "nocą po vzdump",
      "host": "pve",
-     "source": "deploy/nightly-backup/immich-pbs-backup",
+     "source": ".ai/platform/services/nightly-backup/kod/immich-pbs-backup",
      "steps": [
       {
        "name": "PBS host/media-library-auto",
@@ -1475,7 +1475,7 @@
      "trigger": "timer",
      "schedule": "nocą w job-start vzdump (okno od 01:55)",
      "host": "pve",
-     "source": "deploy/nightly-backup/vaultwarden-db-backup, zrzuty-baz",
+     "source": ".ai/platform/services/nightly-backup/kod/vaultwarden-db-backup, zrzuty-baz",
      "steps": [
       {
        "name": "vaultwarden backup (VACUUM INTO) do vw-data/kopie, 7 sztuk",
@@ -1564,7 +1564,7 @@
      "trigger": "timer",
      "schedule": "nocą po vzdump",
      "host": "pve",
-     "source": "deploy/nightly-backup/immich-pbs-backup",
+     "source": ".ai/platform/services/nightly-backup/kod/immich-pbs-backup",
      "steps": [
       {
        "name": "PBS host/zdrowie-auto (surowe) i restic offsite",
@@ -3723,7 +3723,7 @@
    "name": "Kopie",
    "kind": "auto",
    "short": "vzdump nocny do PBS na ASUS, kopia poza domem",
-   "source": "deploy/nightly-backup, .ai/platform/services/vzdump-check/kod",
+   "source": ".ai/platform/services/nightly-backup/kod, .ai/platform/services/vzdump-check/kod",
    "desc": "ASUS budzi się przed 02:00, vzdump all=1 kopiuje wszystkie gości do PBS, dane z /mnt/crucial osobnym skryptem, rano vzdump-check. Kopia poza domem o 05:00.",
    "points": [
     {
@@ -3946,7 +3946,7 @@
   },
   {
    "name": "Klasa C: komponenty roota",
-   "desc": "deploy/nightly-backup, glances, update-report, vzdump-check, unattended-upgrades, claude-usage, smoke, lab, bramka (pve-op deploy).",
+   "desc": ".ai/platform/services/nightly-backup/kod, glances, update-report, vzdump-check, unattended-upgrades, claude-usage, smoke, lab, bramka (pve-op deploy).",
    "source": "obszar: cykl-zmian"
   },
   {

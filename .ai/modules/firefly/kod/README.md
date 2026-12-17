@@ -184,7 +184,7 @@ Testy: `python3 .ai/modules/firefly/kod/test_paragony.py`.
 
 ## Kopia zapasowa
 
-Całość leży na dysku CT 101, więc trafia do nocnego `vzdump` (`all=1`), także stan strony paragonów (`stan/paragony`) i zdjęcia dla Spliit (`/opt/spliit/paragony`). Dodatkowo `zrzuty-baz` zrzuca co noc bazę (`pg_dump -Fc`) i załączniki Firefly do `/mnt/crucial/zrzuty/firefly/` na `pve` ([nightly-backup](../../../../deploy/nightly-backup/README.md)); to część kopii poza domem.
+Całość leży na dysku CT 101, więc trafia do nocnego `vzdump` (`all=1`), także stan strony paragonów (`stan/paragony`) i zdjęcia dla Spliit (`/opt/spliit/paragony`). Dodatkowo `zrzuty-baz` zrzuca co noc bazę (`pg_dump -Fc`) i załączniki Firefly do `/mnt/crucial/zrzuty/firefly/` na `pve` ([nightly-backup](../../../../.ai/platform/services/nightly-backup/kod/README.md)); to część kopii poza domem.
 
 ## Aktualizacje
 

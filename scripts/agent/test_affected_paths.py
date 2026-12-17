@@ -37,7 +37,7 @@ FILES = {
     "deploy/jellyfin/Dockerfile": "",
     "deploy/homepage/config/services.yaml": "",
     "deploy/nas/README.md": "",
-    "deploy/nightly-backup/run.sh": "",
+    ".ai/platform/services/nightly-backup/kod/run.sh": "",
     "deploy/vaultwarden/docker-compose.yml": "",
     ".ai/okf/index.md": "",
     ".ai/okf/media.md": "---\ntype: Module\ncode_refs: [deploy/jellyfin/**, docs/media.md]\n---\n",
@@ -160,9 +160,9 @@ class ServiceMap(Base):
 
 class Classes(Base):
     def test_owner_and_root_installed(self):
-        paths, cls = self.run_("Stos `vaultwarden` i deploy/nightly-backup/run.sh")
+        paths, cls = self.run_("Stos `vaultwarden` i .ai/platform/services/nightly-backup/kod/run.sh")
         self.assertEqual(paths["deploy/vaultwarden/**"]["class"], "owner")
-        self.assertEqual(paths["deploy/nightly-backup/run.sh"]["class"], "B")  # HOM-584
+        self.assertEqual(paths[".ai/platform/services/nightly-backup/kod/run.sh"]["class"], "B")  # HOM-584
         self.assertEqual(cls, "owner")
 
     def test_runtime_files_of_app_stack(self):

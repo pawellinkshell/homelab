@@ -45,7 +45,7 @@ def dumps_render(now=None):
     now = time.time() if now is None else now
     s = _dumps_json()
     if not s or not s.get("ts"):
-        return {"stan": "⚪ zrzuty baz nie wdrożone (deploy/nightly-backup)", "pozycje": "—"}
+        return {"stan": "⚪ zrzuty baz nie wdrożone (.ai/platform/services/nightly-backup/kod)", "pozycje": "—"}
     items = s.get("pozycje") or {}
     lines, bad = [], 0
     for key, v in sorted(items.items(), key=lambda kv: list(DUMPS_NAMES).index(kv[0])
@@ -89,7 +89,7 @@ def offsite_render(now=None):
                       + ("" if (t.get(n) or {}).get("ok", True) else " ❌")
                       for n in ("restic", "rclone")) if t else "—"
     if not s or not s.get("wynik"):
-        return {"stan": "⚪ nie wdrożona (deploy/nightly-backup)", "szczegoly": "—", "narzedzia": vers}
+        return {"stan": "⚪ nie wdrożona (.ai/platform/services/nightly-backup/kod)", "szczegoly": "—", "narzedzia": vers}
     wynik, opis = s["wynik"], str(s.get("opis") or "")[:120]
     last_ok, start = s.get("ostatni_sukces"), s.get("start") or 0
     limit = f"limit {num((s.get('limit_kib') or 0) * 8 / 1000, 0)} Mb/s"

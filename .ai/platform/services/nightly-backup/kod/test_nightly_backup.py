@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for deploy/nightly-backup (HOM-92). Run: python3 deploy/nightly-backup/test_nightly_backup.py"""
+"""Tests for .ai/platform/services/nightly-backup/kod (HOM-92). Run: python3 .ai/platform/services/nightly-backup/kod/test_nightly_backup.py"""
 import os
 import re
 import sys
@@ -19,6 +19,10 @@ def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the pro
 
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.join(HERE, *[".."] * 5)  # .ai/platform/services/nightly-backup/kod
+# the gate module ha_admin: deploy/bramka until its lane moves it next to its card
+BRAMKA = next(d for d in (os.path.join(ROOT, ".ai/platform/engine/bramka/kod"),
+                          os.path.join(ROOT, "deploy/bramka")) if os.path.isdir(d))
 
 
 def path(name):
@@ -673,7 +677,7 @@ class Listwa(unittest.TestCase):
 
     def test_built_in_id_matches_gate(self):
         import re
-        sys.path.insert(0, os.path.join(os.path.dirname(path("wake-pbs-for-backup")), "..", "bramka"))
+        sys.path.insert(0, BRAMKA)
         import ha_admin
         built_in = re.search(r'LISTWA_ID_DOMYSLNY="([^"]+)"', read("wake-pbs-for-backup")).group(1)
         self.assertEqual(built_in, ha_admin.ASUS_LISTWA_WEBHOOK)
@@ -825,7 +829,7 @@ class ListwaWylacz(unittest.TestCase):
         self.assertFalse(self.m.in_window(d(2026, 11, 25, 0, 44)))
 
     def test_ids_and_window_match_gate(self):
-        sys.path.insert(0, os.path.join(HERE, "..", "bramka"))
+        sys.path.insert(0, BRAMKA)
         import ha_admin
         self.assertEqual(self.m.WEBHOOK_ID_DOMYSLNY, ha_admin.ASUS_LISTWA_WYLACZ_WEBHOOK)
         # the pve window covers HA's own (HOM-1470: it starts earlier, with the wake)

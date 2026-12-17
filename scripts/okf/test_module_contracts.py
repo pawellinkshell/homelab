@@ -248,7 +248,7 @@ class Generate(unittest.TestCase):
 # --- parity with the lists the runners still hold (replaced runner by runner, T5) ------------
 # The smoke runner has switched (HOM-1027): its tests are in scripts/smoke/test_smoke.py.
 # The nightly backup has switched (HOM-1031): its calls are pinned in
-# deploy/nightly-backup/test_nightly_backup.py.
+# .ai/platform/services/nightly-backup/kod/test_nightly_backup.py.
 # hoststats has switched (HOM-1039): test_hoststats pins the generated block and what stays by hand.
 # A change to a runner file read here runs this file too (matrix type module-parity, HOM-1046);
 # each runner's T5 PR replaces its part.
@@ -335,11 +335,11 @@ class Parity(unittest.TestCase):
     def test_backup(self):
         """One place per entry: what a module.yaml holds is not written in a backup script;
         the scripts keep only the copies no single owner writes."""
-        scripts = {n: source(f"deploy/nightly-backup/{n}") for n in BACKUP_SCRIPTS}
+        scripts = {n: source(f".ai/platform/services/nightly-backup/kod/{n}") for n in BACKUP_SCRIPTS}
         pbs = scripts["immich-pbs-backup"]
         self.assertEqual(sorted(re.findall(r"--backup-id\s+([a-z][\w-]*)", pbs)),
                          ["media-library-auto", "nas-auto"])
-        self.assertEqual(constants("deploy/nightly-backup/kopia-poza-domem", "RUNNER_SOURCES"), [["zrzuty"]])
+        self.assertEqual(constants(".ai/platform/services/nightly-backup/kod/kopia-poza-domem", "RUNNER_SOURCES"), [["zrzuty"]])
         data = json.loads(source(mc.BACKUP_DATA))
         written = [e[k] for e in data["pbs"] for k in ("id", "archive")]
         written += [f"$CRUCIAL/{e['folder']}" for e in data["pbs"]]
