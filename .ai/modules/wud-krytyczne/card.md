@@ -4,7 +4,7 @@ description: Module wud-krytyczne - What's Up Docker for CT 109, read-only image
 parent: foundations
 code_refs: [.ai/modules/wud-krytyczne/kod/**]
 docs: [.ai/modules/wud-krytyczne/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T06:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T04:45:00Z}
 stale_after: "2027-03-10"
 ---
 # Module: wud-krytyczne

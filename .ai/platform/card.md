@@ -4,7 +4,7 @@ description: Root card of the platform tier - cross-cutting software standards e
 domain: platform
 code_refs: []
 docs: [docs/sekrety.md, docs/logowanie.md, docs/kopia-poza-domem.md, docs/pve-op.md, docs/claude-gate.md, docs/model-routing.md, docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T06:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T04:45:00Z}
 stale_after: "2027-03-04"
 ---
 # Platform (tier 0)

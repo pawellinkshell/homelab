@@ -3,7 +3,7 @@ type: Module
 description: Security-only unattended-upgrades config for CT 101-110: lists 05:15, install 05:30, no reboot, no removal.
 code_refs: [.ai/infra/updates/unattended-upgrades/kod/**, .ai/platform/services/unattended-upgrades/agent/events.yaml, .ai/platform/services/unattended-upgrades/agent/invariants.yaml, .ai/platform/services/unattended-upgrades/agent/agent.yaml]
 docs: [.ai/infra/updates/unattended-upgrades/kod/README.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T06:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T04:45:00Z}
 stale_after: "2027-02-18"
 ---
 # unattended-upgrades (service card)
