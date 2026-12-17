@@ -2,9 +2,9 @@
 type: Policy
 description: Platform standard for secrets - registry, vault, one token per service, what agents may and may not do with a secret.
 domain: foundations
-code_refs: [docs/sekrety.md, docs/sejf-agenci.md]
-docs: [docs/sekrety.md, docs/sejf-agenci.md, docs/tozsamosc-agentow.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T16:05:00Z}
+code_refs: [docs/sekrety.md, .ai/platform/services/vaultwarden/kod/README.md]
+docs: [docs/sekrety.md, .ai/platform/services/vaultwarden/kod/README.md, docs/tozsamosc-agentow.md]
+generated: {by: claude-code/homelab, at: 2026-12-17T19:01:41Z}
 stale_after: "2027-03-04"
 ---
 # Standard: secrets
@@ -18,8 +18,8 @@ Platform standard (tier 0, [platform](../../card.md)). Host paths, token lists a
 - The vault holds what cannot be recreated or what a person uses (logins, recovery codes, third-party keys); internal DB passwords generated at install stay only in `.env` and are covered by the nightly vzdump. [`docs/sekrety.md` „Zasady”]
 - Registry: `docs/sekrety.md` „Rejestr sekretów” lists every secret file and account (where, purpose, rights, vault or not, vault item name). `scripts/checks/check_secrets.py` fails when a secret path in tracked files is missing from it. [card secrets]
 - `check_secrets.py` also holds token-shaped value rules, used by the outgoing-text hook `.claude/hooks/sekrety-wychodzace.py`; a new token format = a new rule and test there. [card secrets]
-- Agent collection `Agenci` holds only secrets the agent must place on a host for a service; `Agenci — wygenerowane` is the only collection where agents may edit items (passwords the agent generates). [`docs/sekrety.md` „Zasady”; `docs/sejf-agenci.md` „Co zostaje poza sejfem agentów”; card secrets]
-- Never in `Agenci`: the claude-gate password, SSH keys, PVE/PBS tokens, the agent's own vault key, GitHub/Claude/Tailscale credentials, owner logins: they would widen the agent's own access. [`docs/sejf-agenci.md` „Co zostaje poza sejfem agentów”; card secrets]
+- Agent collection `Agenci` holds only secrets the agent must place on a host for a service; `Agenci — wygenerowane` is the only collection where agents may edit items (passwords the agent generates). [`docs/sekrety.md` „Zasady”; `.ai/platform/services/vaultwarden/kod/README.md` „Co zostaje poza sejfem agentów”; card secrets]
+- Never in `Agenci`: the claude-gate password, SSH keys, PVE/PBS tokens, the agent's own vault key, GitHub/Claude/Tailscale credentials, owner logins: they would widen the agent's own access. [`.ai/platform/services/vaultwarden/kod/README.md` „Co zostaje poza sejfem agentów”; card secrets]
 - Internal app keys are generated in place at install and never leave the host; an encryption key such as an OIDC provider's must never be rotated. [card secrets]
 - Agent identities (agent → account/token → rights → log) are tabled in `docs/tozsamosc-agentow.md`; a new agent role or token adds its row there and in the registry. [card secrets]
 
