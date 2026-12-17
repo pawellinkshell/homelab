@@ -4394,6 +4394,60 @@ const DATA = {
    "days": null
   },
   {
+   "id": "homelab-drift.timer",
+   "name": "Drift: repo vs hosty",
+   "area": "monitoring",
+   "kind": "auto",
+   "host": "pve",
+   "source": ".ai/platform/services/smoke/kod/homelab-drift.timer",
+   "dur": 15,
+   "when": "codziennie 09:40",
+   "at": [
+    [
+     9,
+     40
+    ]
+   ],
+   "days": null
+  },
+  {
+   "id": "homelab-renowacja.timer",
+   "name": "Renowacja: wdrożenie obrazów Renovate",
+   "area": "aktualizacje",
+   "kind": "auto",
+   "host": "pve",
+   "source": ".ai/platform/services/smoke/kod/homelab-renowacja.timer",
+   "dur": 15,
+   "when": "co 30 min",
+   "every": 30,
+   "at": [],
+   "days": null
+  },
+  {
+   "id": "homelab-smoke.timer",
+   "name": "Smoke usług",
+   "area": "monitoring",
+   "kind": "auto",
+   "host": "pve",
+   "source": ".ai/platform/services/smoke/kod/homelab-smoke.timer",
+   "dur": 15,
+   "when": "co 30 min",
+   "every": 30,
+   "at": [],
+   "days": null
+  },
+  {
+   "id": "homelab-sprzatanie.timer",
+   "name": "Sprzątanie (Docker, logi)",
+   "area": "monitoring",
+   "kind": "auto",
+   "host": "pve",
+   "source": ".ai/platform/services/smoke/kod/homelab-sprzatanie.timer",
+   "dur": 15,
+   "when": "*-*-* *:10:00",
+   "unparsed": true
+  },
+  {
    "id": "straznik-lacza.timer",
    "name": "Strażnik łącza do routera",
    "area": "monitoring",
@@ -4770,60 +4824,6 @@ const DATA = {
    "source": "deploy/orca/homelab-tmp-clean.timer",
    "dur": 15,
    "when": "hourly",
-   "unparsed": true
-  },
-  {
-   "id": "homelab-drift.timer",
-   "name": "Drift: repo vs hosty",
-   "area": "monitoring",
-   "kind": "auto",
-   "host": "pve",
-   "source": ".ai/platform/services/smoke/kod/homelab-drift.timer",
-   "dur": 15,
-   "when": "codziennie 09:40",
-   "at": [
-    [
-     9,
-     40
-    ]
-   ],
-   "days": null
-  },
-  {
-   "id": "homelab-renowacja.timer",
-   "name": "Renowacja: wdrożenie obrazów Renovate",
-   "area": "aktualizacje",
-   "kind": "auto",
-   "host": "pve",
-   "source": ".ai/platform/services/smoke/kod/homelab-renowacja.timer",
-   "dur": 15,
-   "when": "co 30 min",
-   "every": 30,
-   "at": [],
-   "days": null
-  },
-  {
-   "id": "homelab-smoke.timer",
-   "name": "Smoke usług",
-   "area": "monitoring",
-   "kind": "auto",
-   "host": "pve",
-   "source": ".ai/platform/services/smoke/kod/homelab-smoke.timer",
-   "dur": 15,
-   "when": "co 30 min",
-   "every": 30,
-   "at": [],
-   "days": null
-  },
-  {
-   "id": "homelab-sprzatanie.timer",
-   "name": "Sprzątanie (Docker, logi)",
-   "area": "monitoring",
-   "kind": "auto",
-   "host": "pve",
-   "source": ".ai/platform/services/smoke/kod/homelab-sprzatanie.timer",
-   "dur": 15,
-   "when": "*-*-* *:10:00",
    "unparsed": true
   },
   {
