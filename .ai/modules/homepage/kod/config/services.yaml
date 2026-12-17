@@ -347,7 +347,7 @@
         siteMonitor: http://192.168.51.12:8150/api/health
     - Pobieranie danych zdrowotnych:
         icon: mdi-heart-pulse
-        href: https://github.com/pawellinkshell/homelab/blob/main/docs/zdrowie.md
+        href: https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/zdrowie/kod/README.md
         description: Codziennie 06:30 · surowe archiwum na Crucialu, wykresy w Grafanie · tylko czasy pobrań, bez wartości
         widget:
           type: customapi

@@ -760,7 +760,7 @@ def health_render(now=None):
     now = time.time() if now is None else now
     s = _health_json()
     if not s or not s.get("ts"):
-        return {"stan": "⚪ zbieracz zdrowia nie wdrożony (docs/zdrowie.md)", "zrodla": "—", "wykresy": "—"}
+        return {"stan": "⚪ zbieracz zdrowia nie wdrożony (README modułu zdrowie)", "zrodla": "—", "wykresy": "—"}
     srcs = s.get("zrodla") or {}
     lines = [health_line(HEALTH_NAMES[k], srcs.get(k) or {}, now) for k in HEALTH_NAMES]
     bad = sum(1 for _, lvl in lines if lvl == 2)
