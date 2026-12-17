@@ -47,7 +47,7 @@ Plik w manifeście stosu może mieć `"build": ["<usługa>"]` (HOM-417): gdy `ap
 
 ## Aktualizacja `pve-op` i `policy.toml`
 
-Od HOM-286 po merge'u PR ze zmianą w `deploy/pve-op/` agent uruchamia `ssh pve-op self-update` ([opis](../../docs/pve-op.md#aktualizacja-samego-siebie-self-update)). Ręcznie (właściciel, poziom 3) tylko pierwszą wersję z `self-update`, albo gdy `self-update` jest wyłączony lub zepsuty. Na `pve` jako root; pierwsze polecenie pobiera `main` do lustra `pve-op`:
+Od HOM-286 po merge'u PR ze zmianą w `deploy/pve-op/` agent uruchamia `ssh pve-op self-update` ([opis](../../docs/pve-op.md#aktualizacja-samego-siebie-self-update)). `self-update` bierze `pve-op`, `policy.toml` i testy z katalogu komponentu (`deploy/pve-op/` albo, po przenosinach, `.ai/platform/services/pve-op/kod/`), HOM-1706. Ręcznie (właściciel, poziom 3) tylko pierwszą wersję z `self-update`, albo gdy `self-update` jest wyłączony lub zepsuty. Na `pve` jako root; pierwsze polecenie pobiera `main` do lustra `pve-op`:
 
 ```bash
 pve-op deploy-diff update-report

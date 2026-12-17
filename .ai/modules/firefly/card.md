@@ -2,9 +2,9 @@
 type: Module
 description: Module firefly - household ledger (Firefly III, Data Importer, bank-sync, dokumenty, paragony, nakladka, cron, Tailscale) in CT 101, context finance of papers-and-money.
 parent: papers-and-money
-code_refs: [.ai/modules/firefly/kod/**, scripts/finanse/**]
+code_refs: [.ai/modules/firefly/kod/**]
 docs: [.ai/modules/firefly/kod/README.md, docs/finanse.md, docs/finanse-dokumenty.md, docs/finanse-zobowiazania.md]
-generated: {by: claude-code/homelab, at: 2026-12-11T12:00:22Z}
+generated: {by: claude-code/homelab, at: 2026-12-16T23:23:32Z}
 stale_after: "2027-03-04"
 ---
 # Module: firefly
@@ -21,14 +21,14 @@ Tier 2 module of domain [papers-and-money](okf:domains/papers-and-money) (contex
 - Backup: everything on the CT 101 disk (nightly vzdump `all=1`), plus nightly `pg_dump -Fc` of db `firefly` and a tar of the `upload` volume to `pve:/mnt/crucial/zrzuty/firefly`. Standard: [backup](okf:platform/standards/backup). [`module.yaml` `backup.dump`; `deploy/nightly-backup/zrzuty-baz` `dump_postgres`]
 - Monitoring: Gatus „Firefly III” (`:8100/health`) and „Paragony → Spliit” (`/homelab/paragony/zdrowie`); smoke `firefly` (logowanie, API); Homepage tiles in [generated.md](@/generated.md). [Gatus config of the start panel; `deploy/smoke/smoke.py`]
 - Updates: Renovate + WUD (`version-X.Y.Z` tags, python `3.13.x-alpine`); renowacja deploys it (`AUTO`); Firefly III migrates its database on start. [compose labels; `deploy/smoke/renowacja.py:72`; README „Aktualizacje”]
-- Scripts outside the stack (not in the manifest, run by hand): `scripts/finanse/` (bank CSV importers, categories, cash-flow, manual receipt reader; tests `test_*.py`). [`.ai/okf/finance.md` Facts; `.ai/modules/firefly/kod/manifest.json`]
+- Scripts outside the stack (not in the manifest, run by hand): `.ai/modules/firefly/kod/finanse/` (bank CSV importers, categories, cash-flow, manual receipt reader; tests `test_*.py`). [`.ai/okf/finance.md` Facts; `.ai/modules/firefly/kod/manifest.json`]
 
 ## Procedures
 Loaded by path, one unit of work each (not Claude Code skills):
 - `eb_sync.py`: [bank-consent](@/skills/bank-consent/SKILL.md) (new bank, renewed consent, statement copies); [bank-balance-mismatch](@/skills/bank-balance-mismatch/SKILL.md) (tile ❌ or „Saldo” ⚠️, own transfers).
 - `dokumenty.py`: [documents-manual-list](@/skills/documents-manual-list/SKILL.md); `kredyty.py`: [loan-contract](@/skills/loan-contract/SKILL.md); `paragony.py` + `paragony.js`: [receipts-contract-test](@/skills/receipts-contract-test/SKILL.md).
-- `scripts/finanse/`: importers [statement-import](@/skills/statement-import/SKILL.md); `kategorie.py` [category-rules](@/skills/category-rules/SKILL.md); `przeplywy.py` [cash-flow-report](@/skills/cash-flow-report/SKILL.md); `paragony.py` [receipt-read-manual](@/skills/receipt-read-manual/SKILL.md).
-- No procedure, on purpose: `cron.py` (one call a day, retries alone; check `docker compose logs cron`, test `test_cron.py`); `nakladka/**`, `ts-config/**`, `docker-compose.yml` (config, changed only by a deploy: [DEPLOY.md](@/deploy/DEPLOY.md)); `scripts/finanse/firefly_api.py` (library of the importers); `test_*.py` (checks, not work).
+- `.ai/modules/firefly/kod/finanse/`: importers [statement-import](@/skills/statement-import/SKILL.md); `kategorie.py` [category-rules](@/skills/category-rules/SKILL.md); `przeplywy.py` [cash-flow-report](@/skills/cash-flow-report/SKILL.md); `paragony.py` [receipt-read-manual](@/skills/receipt-read-manual/SKILL.md).
+- No procedure, on purpose: `cron.py` (one call a day, retries alone; check `docker compose logs cron`, test `test_cron.py`); `nakladka/**`, `ts-config/**`, `docker-compose.yml` (config, changed only by a deploy: [DEPLOY.md](@/deploy/DEPLOY.md)); `.ai/modules/firefly/kod/finanse/firefly_api.py` (library of the importers); `test_*.py` (checks, not work).
 
 ## Glossary
 - bank-sync: our container that runs the Data Importer for every connected bank.
@@ -47,4 +47,4 @@ Loaded by path, one unit of work each (not Claude Code skills):
 - Never let `dokumenty` change amounts, categories, descriptions or an existing `external_url`.
 
 ## Check
-- `python3 scripts/smoke/smoke.py firefly`; tests `.ai/modules/firefly/kod/test_*.py`, `scripts/finanse/test_*.py`.
+- `python3 scripts/smoke/smoke.py firefly`; tests `.ai/modules/firefly/kod/test_*.py`, `.ai/modules/firefly/kod/finanse/test_*.py`.

@@ -303,7 +303,7 @@
         siteMonitor: http://192.168.51.12:8110
     - Poczta (archiwum):
         icon: mdi-email-sync
-        href: https://github.com/pawellinkshell/homelab/blob/main/docs/poczta.md
+        href: https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/poczta/kod/README.md
         target: _blank
         description: "WP, 3× Gmail, Outlook, Hotmail · tylko odczyt · odsiew Jev i raport na iPhone'a · konfiguracja w dokumentacji"
         widget:
@@ -347,7 +347,7 @@
         siteMonitor: http://192.168.51.12:8150/api/health
     - Pobieranie danych zdrowotnych:
         icon: mdi-heart-pulse
-        href: https://github.com/pawellinkshell/homelab/blob/main/docs/zdrowie.md
+        href: https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/zdrowie/kod/README.md
         description: Codziennie 06:30 · surowe archiwum na Crucialu, wykresy w Grafanie · tylko czasy pobrań, bez wartości
         widget:
           type: customapi
@@ -433,7 +433,7 @@
         proxmoxType: lxc
     - Usługi krytyczne (CT 109):
         icon: mdi-shield-home-outline
-        href: https://github.com/pawellinkshell/homelab/blob/main/deploy/krytyczne/README.md
+        href: https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/compute/krytyczne/kod/README.md
         description: Panel, hoststats, Gatus i Beszel niezależne od CT 101 · logowanie i sejf w kolejnym etapie · CT 109
         ping: 192.168.51.26
         proxmoxNode: pve
@@ -728,7 +728,7 @@
               label: Koniec
     - Kopia iPhone'a:
         icon: mdi-cellphone-arrow-down
-        href: https://github.com/pawellinkshell/homelab/blob/main/deploy/iphone-kopia/README.md
+        href: https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/iphone-kopia/kod/README.md
         description: Zaszyfrowana kopia telefonu przez Wi-Fi co noc · CT 201 na ASUS-ie → WD12, historia w PBS (grupa iphone-auto)
         proxmoxNode: pbs
         proxmoxVMID: 201

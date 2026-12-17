@@ -38,7 +38,7 @@
       "depNameTemplate": "mermaid"
     }
   ],
-  "pip_requirements": { "managerFilePatterns": ["/^(?:deploy/ezviz-proxy|\\.ai/modules/ezviz-proxy/kod)/requirements\\.txt$/", "/^(?:deploy/beets|\\.ai/modules/beets/kod)/essentia/requirements(-shazam)?\\.txt$/", "/^(?:deploy/iphone-kopia|\\.ai/modules/iphone-kopia/kod)/ct/requirements-narzedzia\\.txt$/", "/^(?:deploy/zdrowie|\\.ai/modules/zdrowie/kod)/requirements\\.txt$/", "/^scripts/smart-home/requirements\\.txt$/"] },
+  "pip_requirements": { "managerFilePatterns": ["/^(?:deploy/ezviz-proxy|\\.ai/modules/ezviz-proxy/kod)/requirements\\.txt$/", "/^(?:deploy/beets|\\.ai/modules/beets/kod)/essentia/requirements(-shazam)?\\.txt$/", "/^(?:deploy/iphone-kopia|\\.ai/modules/iphone-kopia/kod)/ct/requirements-narzedzia\\.txt$/", "/^(?:deploy/zdrowie|\\.ai/modules/zdrowie/kod)/requirements\\.txt$/", "/^\\.ai/modules/homeassistant/kod/requirements\\.txt$/"] },
   "labels": ["aktualizacje", "renovate"],
   "automerge": false,
   "automergeType": "pr",
@@ -135,7 +135,7 @@
     {
       "description": "Menedżery dockerfile i pip_requirements tylko dla deploy/ezviz-proxy, deploy/beets, deploy/iphone-kopia, obrazu terminy Paperlessa, zbieracza zdrowia, pytań asystenta głosowego i bibliotek inwentarza smart home (managerFilePatterns dodaje się do domyślnych wzorców).",
       "matchManagers": ["dockerfile", "pip_requirements"],
-      "matchFileNames": ["!deploy/ezviz-proxy/**", "!.ai/modules/ezviz-proxy/kod/**", "!deploy/beets/**", "!.ai/modules/beets/kod/**", "!deploy/iphone-kopia/**", "!.ai/modules/iphone-kopia/kod/**", "!deploy/paperless/terminy/**", "!.ai/modules/paperless/kod/terminy/**", "!deploy/zdrowie/**", "!.ai/modules/zdrowie/kod/**", "!deploy/pytania/**", "!.ai/modules/pytania/kod/**", "!scripts/smart-home/**"],
+      "matchFileNames": ["!deploy/ezviz-proxy/**", "!.ai/modules/ezviz-proxy/kod/**", "!deploy/beets/**", "!.ai/modules/beets/kod/**", "!deploy/iphone-kopia/**", "!.ai/modules/iphone-kopia/kod/**", "!deploy/paperless/terminy/**", "!.ai/modules/paperless/kod/terminy/**", "!deploy/zdrowie/**", "!.ai/modules/zdrowie/kod/**", "!deploy/pytania/**", "!.ai/modules/pytania/kod/**", "!.ai/modules/homeassistant/kod/**"],
       "enabled": false
     },
     {

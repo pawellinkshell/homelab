@@ -3,7 +3,7 @@ type: Module
 description: Nightly backup chain service card (deploy/nightly-backup on pve): events, process rules and agent profile; facts stay in OKF card backup.
 code_refs: [.ai/platform/services/nightly-backup/agent/events.yaml, .ai/platform/services/nightly-backup/agent/invariants.yaml, .ai/platform/services/nightly-backup/agent/agent.yaml]
 docs: [deploy/nightly-backup/README.md, docs/asus-pve-pbs.md, docs/kopia-poza-domem.md]
-generated: {by: claude-code/homelab, at: 2026-12-11T12:45:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-16T23:10:11Z}
 stale_after: "2027-02-18"
 ---
 # Noc kopii (service card)
@@ -12,7 +12,7 @@ Context „Kopie zapasowe” (`backup`) of domain data-continuity. Host stack on
 
 ## Facts
 - Chain, retention and step order live in card [backup](../../../../okf/backup.md); this card does not copy them.
-- Step events exist: `kopia-zdarzenie KROK [WYNIK]` appends to `/mnt/crucial/zrzuty-stan/kopia-zdarzenia.jsonl`; CT 103 `zdarzenia-hostow` imports them as ledger types `BACKUP_STEP_STARTED|DONE|FAILED` (old names; mapping HOM-442). Steps: wybudzenie, vzdump, kopia, sprawdzenie (from `deploy/vzdump-check`), poza-domem.
+- Step events exist: `kopia-zdarzenie KROK [WYNIK]` appends to `/mnt/crucial/zrzuty-stan/kopia-zdarzenia.jsonl`; CT 103 `zdarzenia-hostow` imports them as ledger types `BACKUP_STEP_STARTED|DONE|FAILED` (old names; mapping HOM-442). Steps: wybudzenie, vzdump, kopia, sprawdzenie (from `.ai/platform/services/vzdump-check/kod`), poza-domem.
 - „Noc sprawdzona” (`backup.night.checked`) is proposed: nothing writes a positive verdict. Today `zdarzenia-hostow` judges each night and writes only the bad side, `INVARIANT_VIOLATED` `noc-kompletna` / `noc-bez-bledow` plus a Linear bug; `scripts/agent/zdarzenie noc DATE` shows a night.
 - „Test odtworzenia” (`backup.restore.tested`) is written to the ledger by hand per guest (HOM-479); `scripts/agent/zdarzenie lista` shows it. Details in card backup.
 - `invariants.yaml` has no compose checks (host stack); its `documented` list names what enforces each night rule.

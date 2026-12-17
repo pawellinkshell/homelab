@@ -3,8 +3,8 @@ type: Policy
 description: Platform standard for backup - what the nightly vzdump covers, what needs its own job, the offsite copy, restore tests and how to check a night.
 domain: data-continuity
 code_refs: [docs/kopia-poza-domem.md]
-docs: [deploy/nightly-backup/README.md, deploy/vzdump-check/README.md, docs/kopia-poza-domem.md]
-generated: {by: claude-code/homelab, at: 2026-12-12T16:28:15Z}
+docs: [deploy/nightly-backup/README.md, .ai/platform/services/vzdump-check/kod/README.md, docs/kopia-poza-domem.md]
+generated: {by: claude-code/homelab, at: 2026-12-16T23:10:11Z}
 stale_after: "2027-03-04"
 ---
 # Standard: backup
