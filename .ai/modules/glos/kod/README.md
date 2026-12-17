@@ -126,7 +126,7 @@ Projekt i warunki: [rozdział „Claude dla pytań”](#claude-dla-pytan) i [HOM
 
 ### Stan w dniu analizy (16.11.2026)
 
-- **Home Assistant** działa w VM 100 (`192.168.51.11`, 2 rdzenie, 4 GB RAM, zajęte ok. 2,4 GB). Jest prawie pusty: urządzenia i sceny żyją w Aqara Home (hub M3) i Apple HomeKit. Sposób połączenia Aqara z HA jest już wybrany: hub M3 przez Matter ([rekomendacja HOM-11](../../../../docs/aqara-home-assistant.md)); pilot to [HOM-258](https://linear.app/pawel-linkshell-homelab/issue/HOM-258).
+- **Home Assistant** działa w VM 100 (`192.168.51.11`, 2 rdzenie, 4 GB RAM, zajęte ok. 2,4 GB). Jest prawie pusty: urządzenia i sceny żyją w Aqara Home (hub M3) i Apple HomeKit. Sposób połączenia Aqara z HA jest już wybrany: hub M3 przez Matter ([rekomendacja HOM-11](../../homeassistant/kod/README.md#aqara-home-assistant)); pilot to [HOM-258](https://linear.app/pawel-linkshell-homelab/issue/HOM-258).
 - **Lenovo PVE:** i7-8550U (4 rdzenie, 8 wątków, bez GPU do AI), 32 GB RAM, zajęte ok. 12,5 GB. Zapas jest, ale procesor jest wolny jak na rozpoznawanie mowy.
 - **HomePod mini:** Siri nadal nie mówi po polsku. Apple nie podał daty, a w październiku 2026 r. zapowiedział inne języki. HomePod nie może służyć HA jako mikrofon. Może za to odtwarzać odpowiedzi HA jako głośnik AirPlay.
 

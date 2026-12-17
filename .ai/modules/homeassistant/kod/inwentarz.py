@@ -620,7 +620,7 @@ def need(module):
         return importlib.import_module(module)
     except ImportError:
         raise Blad(f"brak modułu {module}: zainstaluj zależności w {VENV} "
-                   "(docs/smart-home-inwentarz.md, „Zależności”)") from None
+                   "(.ai/modules/homeassistant/kod/README.md, „Zależności”)") from None
 
 
 def in_venv():

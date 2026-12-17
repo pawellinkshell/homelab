@@ -5,7 +5,7 @@ description: Creates or updates a power-gated room light „Światło <pokój>�
 
 # Procedure: room light
 
-Unit of work: the gate helpers `ha-admin swiatlo-pomieszczenia`, `barwa-pomieszczenia`, `swiatlo-adaptacyjne` (`scripts/agent/ha-admin`, CT 103). Module card: [card.md](@/card.md); detail and map: [smart-home-lights](../../../../okf/smart-home-lights.md), table in `docs/aqara-home-assistant.md` „Światła pomieszczeń z odcinaniem zasilania”.
+Unit of work: the gate helpers `ha-admin swiatlo-pomieszczenia`, `barwa-pomieszczenia`, `swiatlo-adaptacyjne` (`scripts/agent/ha-admin`, CT 103). Module card: [card.md](@/card.md); detail and map: [smart-home-lights](../../../../okf/smart-home-lights.md), table in `.ai/modules/homeassistant/kod/README.md` „Światła pomieszczeń z odcinaniem zasilania”.
 
 ## When
 - A Hue lamp or an Aqara relay of a room changed, or a new room needs a light.
@@ -21,4 +21,4 @@ Unit of work: the gate helpers `ha-admin swiatlo-pomieszczenia`, `barwa-pomieszc
 
 ## Check
 - With the owner's ok: `ha-admin swiatlo wlacz light.swiatlo_<pokój> --jasnosc 40 --kelwiny 2700`, then `ha-admin stany --domena light --wzor swiatlo_<pokój>` shows on, brightness and colour; `ha-admin swiatlo wylacz …` and the relays read off.
-- Update the map in `.ai/okf/smart-home-lights.md` and `docs/aqara-home-assistant.md` in the same PR.
+- Update the map in `.ai/okf/smart-home-lights.md` and `.ai/modules/homeassistant/kod/README.md` in the same PR.

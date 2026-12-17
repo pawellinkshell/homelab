@@ -2,9 +2,9 @@
 type: Module
 description: Smart home hubs on the LAN, how each reaches Home Assistant, and the rules for automations across them.
 domain: home
-code_refs: [docs/smart-home-plan.md]
-docs: [docs/smart-home-plan.md, docs/aqara-home-assistant.md, docs/smart-home-inwentarz.md]
-generated: {by: claude-code/homelab, at: 2026-12-16T23:25:56Z}
+code_refs: [.ai/modules/homeassistant/kod/README.md]
+docs: [.ai/modules/homeassistant/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-17T15:41:15Z}
 stale_after: "2027-02-22"
 ---
 # Smart home (hubs → Home Assistant)
@@ -27,7 +27,7 @@ Narrow cards: [smart-home-matter](smart-home-matter.md) (Matter fabrics, radio p
 - Split: in-system scenes stay in the vendor hub; HA owns cross-system automations, notifications and the dashboard; one automation owner per device.
 
 ## Do
-1. Owner steps and phases: `docs/smart-home-plan.md`; Aqara pilot: HOM-258.
+1. Owner steps and phases: `.ai/modules/homeassistant/kod/README.md`; Aqara pilot: HOM-258.
 
 ## Don't
 - Never suggest HomeKit Controller for a hub already paired with Apple Home (one HomeKit controller only).

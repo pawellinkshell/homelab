@@ -5,7 +5,7 @@ description: Checks and changes which HA entities Assist sees, their Polish name
 
 # Procedure: Assist exposure, names and aliases
 
-Unit of work: `scripts/agent/ha-admin udostepnione | udostepnij [--nie] | nazwa-encji | alias-encji | alias-obszaru` (CT 103). Module card: [card.md](@/card.md); rules: [smart-home-lights](../../../../okf/smart-home-lights.md) „Don't”; `docs/aqara-home-assistant.md` „Sceny Hue i nastroje w Assist”, „Gniazdka w Assist”.
+Unit of work: `scripts/agent/ha-admin udostepnione | udostepnij [--nie] | nazwa-encji | alias-encji | alias-obszaru` (CT 103). Module card: [card.md](@/card.md); rules: [smart-home-lights](../../../../okf/smart-home-lights.md) „Don't”; `.ai/modules/homeassistant/kod/README.md` „Sceny Hue i nastroje w Assist”, „Gniazdka w Assist”.
 
 ## When
 - New devices joined HA (new entities are often exposed by default), Assist acts on a raw relay or a Hue scene, or the context sent to Claude got long.
