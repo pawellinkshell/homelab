@@ -1,4 +1,4 @@
-"""Tests for scripts/audyt/buduj.py (HOM-415)."""
+"""Tests for .ai/modules/homepage/kod/audyt-budowa/buduj.py (HOM-415)."""
 import json
 import subprocess
 import sys
@@ -12,7 +12,7 @@ import buduj  # noqa: E402
 import kafelki  # noqa: E402
 import wdrozenia  # noqa: E402
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[5]
 
 
 class CalendarTest(unittest.TestCase):
@@ -166,7 +166,7 @@ class FreshnessTest(unittest.TestCase):
 class WdrozeniaTest(unittest.TestCase):
     def test_example_paths_exist(self):
         """Every example path shown on the page exists (HOM-580 review: the page names them as files)."""
-        data = json.loads((ROOT / "scripts/audyt/wdrozenia.json").read_text(encoding="utf-8"))
+        data = json.loads((ROOT / ".ai/modules/homepage/kod/audyt-budowa/wdrozenia.json").read_text(encoding="utf-8"))
         missing = [s["przyklad"] for s in data["sciezki"] if not (ROOT / s["przyklad"]).exists()]
         self.assertEqual(missing, [])
 

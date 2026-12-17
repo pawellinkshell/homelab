@@ -25,7 +25,6 @@
   },
   "scripts": {
     "agent": {"unit": "split", "stage": "HOM-1661", "owner_merge": true, "note": "per file into engine units (pr-flow, merge-guard, handoff, tokens, ledger, claude-code, langfuse); ha-admin -> platform/engine/bramka; sekret -> platform/services/vaultwarden; automerge and klasy.json are class C; main-ro consumers on CT 103 (ct103-zadanie, nadzorca, pr-powiadomienia, handoff-par, merge-guard units) change first"},
-    "audyt": {"unit": "modules/homepage", "stage": "HOM-1662", "owner_merge": true, "note": "audit page of the Homepage tile; buduj.py and wdrozenia.py glob deploy/*/manifest.json and KORZENIE, update them for the new roots; mermaid.json is a renovate.json pattern (class C)"},
     "checks": {"unit": "platform/engine/checks", "stage": "HOM-1661", "owner_merge": true, "note": "class C (except test_*.py); CI and every hook call run_checks.py"},
     "finanse": {"unit": "modules/firefly", "stage": "HOM-1662", "owner_merge": false, "note": ""},
     "higiena": {"unit": "platform/engine/higiena", "stage": "HOM-1661", "owner_merge": false, "note": "ct103-zadanie runs it from main-ro"},

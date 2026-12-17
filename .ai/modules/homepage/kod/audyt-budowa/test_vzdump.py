@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/audyt/vzdump.py (HOM-468): comparison only, no PVE API."""
+"""Tests for .ai/modules/homepage/kod/audyt-budowa/vzdump.py (HOM-468): comparison only, no PVE API."""
 import copy
 import json
 import sys

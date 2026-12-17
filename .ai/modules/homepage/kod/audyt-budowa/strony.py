@@ -6,8 +6,8 @@ Each page is a dict rendered by strona.html (client side, same file for every pa
     podstrony [{tytul, plik, opis}] (sub-navigation, e.g. use cases),
     warianty {id: {tytul, opis, udzial, diagramy}} (views of the same file under #id: the use cases live
     in przypadki.html because pve-op deploys at most 40 files per manifest).
-Extra pages from other issues: scripts/audyt/strony/<name>.json with the same keys (tytul, kolejnosc,
-opis required); when scripts/audyt/strony/<name>.html exists it is used as the template instead and
+Extra pages from other issues: .ai/modules/homepage/kod/audyt-budowa/strony/<name>.json with the same keys (tytul, kolejnosc,
+opis required); when .ai/modules/homepage/kod/audyt-budowa/strony/<name>.html exists it is used as the template instead and
 `/*__DANE__*/` is replaced by the page JSON plus "nav" and `<!--__MERMAID__-->` by the script tags of
 the vendored Mermaid parts. A table with "opisy_kafelkow" instead of "wiersze" gets its rows from the
 Homepage config (kafelki.py, HOM-447).
@@ -389,7 +389,7 @@ def extra_pages():
         p = kafelki.fill(json.loads(path.read_text(encoding="utf-8")))
         for key in ("tytul", "kolejnosc", "opis"):
             if key not in p:
-                raise SystemExit(f"{path.relative_to(HERE.parents[1])}: missing key {key}")
+                raise SystemExit(f"{path.relative_to(HERE.parents[4])}: missing key {key}")
         p["plik"] = f"{path.stem}.html"
         tpl = path.with_suffix(".html")
         if tpl.exists():

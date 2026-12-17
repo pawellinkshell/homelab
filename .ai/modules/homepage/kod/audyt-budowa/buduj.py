@@ -2,7 +2,7 @@
 """Build the homelab audit map (HOM-415): one self-contained HTML page for the Homepage tile „Audyt”.
 
 Inputs (all from the repo, nothing from hosts):
-- scripts/audyt/audyt.json   curated audit: areas, workflows, steps (auto/hybrid/manual), gates,
+- .ai/modules/homepage/kod/audyt-budowa/audyt.json   curated audit: areas, workflows, steps (auto/hybrid/manual), gates,
                              lifecycle, mismatches, graph nodes/edges, extra schedules (cron, containers)
 - deploy/**/*.timer, *.timer.conf   systemd schedules (OnCalendar, OnUnitActiveSec) -> timeline
 - deploy/*/manifest.json, deploy/pve-op/policy.toml [apps] stacks   -> coverage: how each part deploys
@@ -10,19 +10,19 @@ Inputs (all from the repo, nothing from hosts):
                              (with settings.yaml tabs, kafelki.py, HOM-447)
 - docs/service-addresses.md   -> address table (service, host, IP, port, Tailscale)
 - .ai/okf/index.md   -> list of OKF cards
-- scripts/audyt/szablon.html   page template; the data replaces the __DATA__ marker
+- .ai/modules/homepage/kod/audyt-budowa/szablon.html   page template; the data replaces the __DATA__ marker
 
-- scripts/audyt/strony.py + strona.html   small pages with Mermaid diagrams (HOM-422): context,
+- .ai/modules/homepage/kod/audyt-budowa/strony.py + strona.html   small pages with Mermaid diagrams (HOM-422): context,
                              containers, dark factory, use cases, schedule, gaps; extra pages from
-                             scripts/audyt/strony/*.json
+                             .ai/modules/homepage/kod/audyt-budowa/strony/*.json
 
 Output: .ai/modules/homepage/kod/audyt/index.html (full map) and .ai/modules/homepage/kod/audyt/<page>.html (served by
 Homepage from /app/public/audyt, see .ai/modules/homepage/kod/README.md „Audyt”). Mermaid itself is vendored
-by scripts/audyt/mermaid.py into .ai/modules/homepage/kod/audyt/lib/.
+by .ai/modules/homepage/kod/audyt-budowa/mermaid.py into .ai/modules/homepage/kod/audyt/lib/.
 
 Usage (repo root):
-    python3 scripts/audyt/buduj.py            # rebuild the page
-    python3 scripts/audyt/buduj.py --sprawdz  # exit 1 when a committed page or the Mermaid copy is stale
+    python3 .ai/modules/homepage/kod/audyt-budowa/buduj.py            # rebuild the page
+    python3 .ai/modules/homepage/kod/audyt-budowa/buduj.py --sprawdz  # exit 1 when a committed page or the Mermaid copy is stale
 Refresh: edit audyt.json when a workflow changes (same PR as the change), timers and addresses
 are read on every build.
 """
@@ -37,7 +37,7 @@ import mermaid
 import strony
 import wdrozenia
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[5]
 HERE = Path(__file__).resolve().parent
 OUT = ROOT / ".ai/modules/homepage/kod/audyt/index.html"
 OUT_DIR = OUT.parent
@@ -256,7 +256,7 @@ def main():
     if args.sprawdz:
         stale = [p for p, html in pages.items() if not p.exists() or p.read_text(encoding="utf-8") != html]
         orphans = sorted(set(OUT_DIR.glob("*.html")) - set(pages))
-        problems = [f"{p.relative_to(ROOT)} is stale: run python3 scripts/audyt/buduj.py" for p in stale]
+        problems = [f"{p.relative_to(ROOT)} is stale: run python3 .ai/modules/homepage/kod/audyt-budowa/buduj.py" for p in stale]
         problems += [f"{p.relative_to(ROOT)} is no longer generated: remove it" for p in orphans]
         problems += mermaid.check(mermaid.load_pin())
         for p in problems:

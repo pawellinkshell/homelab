@@ -848,7 +848,7 @@
      "tylko link (strona statyczna /audyt)",
      "—",
      "—",
-     "scripts/audyt/buduj.py + app-deploy homepage",
+     ".ai/modules/homepage/kod/audyt-budowa/buduj.py + app-deploy homepage",
      "—"
     ],
     "Audyt homelaba / Kontenery i adresy": [
@@ -858,7 +858,7 @@
      "tylko link (strona statyczna /audyt)",
      "—",
      "—",
-     "scripts/audyt/buduj.py + app-deploy homepage",
+     ".ai/modules/homepage/kod/audyt-budowa/buduj.py + app-deploy homepage",
      "—"
     ],
     "Audyt homelaba / Wdrożenia i klasa C": [
@@ -868,7 +868,7 @@
      "tylko link (strona statyczna /audyt)",
      "—",
      "—",
-     "scripts/audyt/buduj.py + app-deploy homepage",
+     ".ai/modules/homepage/kod/audyt-budowa/buduj.py + app-deploy homepage",
      "—"
     ],
     "Audyt homelaba / Jak przechodzi zmiana": [
@@ -878,7 +878,7 @@
      "tylko link (strona statyczna /audyt)",
      "—",
      "—",
-     "scripts/audyt/buduj.py + app-deploy homepage",
+     ".ai/modules/homepage/kod/audyt-budowa/buduj.py + app-deploy homepage",
      "—"
     ],
     "Audyt homelaba / Przypadki użycia": [
@@ -888,7 +888,7 @@
      "tylko link (strona statyczna /audyt)",
      "—",
      "—",
-     "scripts/audyt/buduj.py + app-deploy homepage",
+     ".ai/modules/homepage/kod/audyt-budowa/buduj.py + app-deploy homepage",
      "—"
     ],
     "Audyt homelaba / Harmonogram": [
@@ -898,7 +898,7 @@
      "tylko link (strona statyczna /audyt)",
      "—",
      "—",
-     "scripts/audyt/buduj.py + app-deploy homepage",
+     ".ai/modules/homepage/kod/audyt-budowa/buduj.py + app-deploy homepage",
      "—"
     ],
     "Audyt homelaba / Luki i rozbieżności": [
@@ -908,7 +908,7 @@
      "tylko link (strona statyczna /audyt)",
      "—",
      "—",
-     "scripts/audyt/buduj.py + app-deploy homepage",
+     ".ai/modules/homepage/kod/audyt-budowa/buduj.py + app-deploy homepage",
      "—"
     ],
     "Audyt homelaba / Panel Homepage": [
@@ -918,7 +918,7 @@
      "tylko link (strona statyczna /audyt)",
      "—",
      "—",
-     "scripts/audyt/buduj.py + app-deploy homepage",
+     ".ai/modules/homepage/kod/audyt-budowa/buduj.py + app-deploy homepage",
      "—"
     ],
     "Audyt homelaba / Pełna mapa": [
@@ -928,7 +928,7 @@
      "tylko link (strona statyczna /audyt)",
      "—",
      "—",
-     "scripts/audyt/buduj.py + app-deploy homepage",
+     ".ai/modules/homepage/kod/audyt-budowa/buduj.py + app-deploy homepage",
      "—"
     ],
     "Usługi zewnętrzne / GitHub — repo homelab": [

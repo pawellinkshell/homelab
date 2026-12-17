@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Audyt homelaba</title>
-<!-- Strona z scripts/audyt/strona.html, dane z scripts/audyt/audyt.json (HOM-422).
-     Nie edytuj ręcznie: python3 scripts/audyt/buduj.py -->
+<!-- Strona z .ai/modules/homepage/kod/audyt-budowa/strona.html, dane z .ai/modules/homepage/kod/audyt-budowa/audyt.json (HOM-422).
+     Nie edytuj ręcznie: python3 .ai/modules/homepage/kod/audyt-budowa/buduj.py -->
 <style>
 :root {
   color-scheme: light;
@@ -306,8 +306,8 @@ code { font-size: 0.9em; background: #dfe6ea; padding: 0.05em 0.3em; }
 
   const foot = document.getElementById("stopka");
   foot.append(
-    el("p", {}, "Dane: ", el("code", {}, "scripts/audyt/audyt.json"), ", timery z ", el("code", {}, "deploy/"),
-      ", stan z " + D.meta.date + ". Przebudowa wszystkich stron: ", el("code", {}, "python3 scripts/audyt/buduj.py"), "."),
+    el("p", {}, "Dane: ", el("code", {}, ".ai/modules/homepage/kod/audyt-budowa/audyt.json"), ", timery z ", el("code", {}, "deploy/"),
+      ", stan z " + D.meta.date + ". Przebudowa wszystkich stron: ", el("code", {}, "python3 .ai/modules/homepage/kod/audyt-budowa/buduj.py"), "."),
     el("p", {}, "Diagramy rysuje Mermaid " + D.meta.mermaid + " z kopii w repo, bez połączeń poza panel."));
 
   // Mermaid leży w częściach lib/mermaid-N.js (pve-op wdraża pliki do 1 MiB); składamy je w jeden skrypt
