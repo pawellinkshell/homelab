@@ -75,9 +75,6 @@ nav:
       - "Tag NFC i gniazdko Aqara (instrukcja)": tag-nfc-gniazdko.md
       - "Smart home: inwentarz i raport": smart-home-inwentarz.md
       - "Dokumenty: jak dodawać": dokumenty.md
-      - Finanse domowe: finanse.md
-      - "Finanse: kredyty i raty": finanse-zobowiazania.md
-      - "Finanse: paragony z poczty": finanse-dokumenty.md
       - "Jev: pomiar": jev.md
       - "pve-op: operacje root dla agentów": pve-op.md
       - "Sekrety i sejf Bitwarden": sekrety.md

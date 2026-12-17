@@ -2,9 +2,9 @@
 type: Module
 description: dokumenty container: linking mail documents, attachments and receipt scans to Firefly transactions, Paperless backlinks, nakladka column.
 domain: papers-and-money
-code_refs: [.ai/modules/firefly/kod/dokumenty.py, .ai/modules/firefly/kod/test_dokumenty.py, .ai/modules/firefly/kod/nakladka/**, docs/finanse-dokumenty.md]
-docs: [docs/finanse-dokumenty.md]
-generated: {by: claude-code/homelab, at: 2026-12-11T12:00:22Z}
+code_refs: [.ai/modules/firefly/kod/dokumenty.py, .ai/modules/firefly/kod/test_dokumenty.py, .ai/modules/firefly/kod/nakladka/**]
+docs: [.ai/modules/firefly/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-17T15:34:30Z}
 stale_after: "2027-02-23"
 ---
 # Finance: document matching (dokumenty, nakladka)

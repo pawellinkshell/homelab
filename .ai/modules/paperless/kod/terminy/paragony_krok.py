@@ -31,7 +31,7 @@ the schema (paragon_odczyt.clean). Paperless writes: type when empty, tags added
 field `Firefly` only when empty. Nothing is deleted.
 
 Off unless TERMINY_PARAGONY=1. Stage 3 (monthly view) and 4 (split with the partner, Spliit)
-read BAZA (tables documented in docs/finanse.md „Paragony”); stage 4 also reads the receipt
+read BAZA (tables documented in .ai/modules/firefly/kod/README.md „Paragony”); stage 4 also reads the receipt
 photos this step writes to ZDJECIA.
 """
 import base64
