@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""deploy/smoke installs copies of scripts/smoke; they must not drift (HOM-174)."""
+""".ai/platform/services/smoke/kod installs copies of scripts/smoke; they must not drift (HOM-174)."""
 import json
 import os
 import shutil
@@ -9,7 +9,8 @@ import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(HERE, "..", "..", "scripts", "smoke")
+ROOT = os.path.join(HERE, *[".."] * 5)  # .ai/platform/services/smoke/kod
+SRC = os.path.join(ROOT, "scripts", "smoke")
 
 
 class Copies(unittest.TestCase):
@@ -17,11 +18,11 @@ class Copies(unittest.TestCase):
         for name in ("smoke.py", "smoke.json", "moduly.json", "e2e.py", "wdroz.py", "renowacja.py",
                      "sonda_paperless_gotenberg.py", "sprzatanie.py", "notatki.py", "drift.py", "stosy.py"):
             with open(os.path.join(HERE, name), "rb") as a, open(os.path.join(SRC, name), "rb") as b:
-                self.assertEqual(a.read(), b.read(), f"cp scripts/smoke/{name} deploy/smoke/")
+                self.assertEqual(a.read(), b.read(), f"cp scripts/smoke/{name} .ai/platform/services/smoke/kod/")
         # HOM-302: notatki.py imports the Jev client from its own directory once deployed.
         with open(os.path.join(HERE, "jev.py"), "rb") as a, \
-                open(os.path.join(HERE, "..", "..", "scripts", "jev", "jev.py"), "rb") as b:
-            self.assertEqual(a.read(), b.read(), "cp scripts/jev/jev.py deploy/smoke/")
+                open(os.path.join(ROOT, "scripts", "jev", "jev.py"), "rb") as b:
+            self.assertEqual(a.read(), b.read(), "cp scripts/jev/jev.py .ai/platform/services/smoke/kod/")
 
     def test_installed_directory_imports_the_resolver(self):
         """HOM-1154: only what the manifest puts in /usr/local/lib/homelab-smoke, no repo around."""

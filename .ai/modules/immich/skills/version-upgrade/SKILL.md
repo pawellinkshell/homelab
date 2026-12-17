@@ -8,7 +8,7 @@ description: Deploys a new Immich version after the owner merged the Renovate PR
 Unit of work: the image tags of `immich-server` and `immich-machine-learning` (same tag) and the Postgres image in `.ai/modules/immich/kod/docker-compose.yml`. Module card: [card.md](@/card.md); deploy: [DEPLOY.md](@/deploy/DEPLOY.md); host: [CT 101](okf:infra/compute/docker).
 
 ## When
-- The owner merged a Renovate PR for an Immich image; renowacja does not deploy it (`RECZNE`), so drift lists the stack until you do. [`deploy/smoke/renowacja.py` `RECZNE`; `.ai/modules/immich/kod/README.md`]
+- The owner merged a Renovate PR for an Immich image; renowacja does not deploy it (`RECZNE`), so drift lists the stack until you do. [`.ai/platform/services/smoke/kod/renowacja.py` `RECZNE`; `.ai/modules/immich/kod/README.md`]
 
 ## Steps
 1. Read the release notes in the PR body, especially „breaking changes”; stop and ask the owner on a required manual step. Note the image ids: `docker compose -f /opt/immich/docker-compose.yml images`. [`docs/aktualizacje.md` „Procedura wdrożenia (agent)” step 1]

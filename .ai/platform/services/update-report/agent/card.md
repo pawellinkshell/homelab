@@ -3,7 +3,7 @@ type: Module
 description: update-report on pve (and by hand on ASUS): pending host/CT packages, kernels, AdGuard/HAOS versions, agent lane counters for hoststats.
 code_refs: [.ai/infra/updates/update-report/kod/**, .ai/platform/services/update-report/agent/events.yaml, .ai/platform/services/update-report/agent/invariants.yaml, .ai/platform/services/update-report/agent/agent.yaml]
 docs: [.ai/infra/updates/update-report/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T04:45:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T16:25:25Z}
 stale_after: "2027-02-18"
 ---
 # update-report (service card)
@@ -14,7 +14,7 @@ Context „Aktualizacje” (`updates`) of domain platform. Generated facts: `gen
 ## Facts
 - `/usr/local/sbin/update-report` on `pve`, `update-report.timer` 3 min after boot (`OnBootSec=3min`), then hourly (`OnUnitActiveSec=1h`); ASUS `pbs` copy installed by hand (host awake only at night).
 - Never installs anything: refreshes apt lists older than 12 h, then reads `apt list --upgradable`, `dpkg-query`, running vs newest kernel, CT packages and the last `unattended-upgrades` run via `pct exec`, AdGuard (`pct exec 102`) and HAOS (`qm agent 100`) versions.
-- It reports, the owner updates: PVE and PBS hosts in a manual window Saturday 10:00 (ASUS first, Lenovo reboot last, only on a new kernel); HA OS (VM 100) and AdGuard (CT 102) use their own updaters. Renowacja deploys the component after a merge (set `KOMPONENTY` in `deploy/smoke/renowacja.py`).
+- It reports, the owner updates: PVE and PBS hosts in a manual window Saturday 10:00 (ASUS first, Lenovo reboot last, only on a new kernel); HA OS (VM 100) and AdGuard (CT 102) use their own updaters. Renowacja deploys the component after a merge (set `KOMPONENTY` in `.ai/platform/services/smoke/kod/renowacja.py`).
 - Agent block: 7-day counters of lanes 1–3 from `/var/log/pve-op.jsonl` and `/var/lib/claude-gate/decisions.jsonl` (no command text) → tile „Czynności agentów”.
 - POSTs JSON to hoststats `http://192.168.51.26:8080/api/report/<hostname>` ([homepage](okf:modules/homepage)); `pve` accepted only from `.10`, `pbs` only from `.14`.
 

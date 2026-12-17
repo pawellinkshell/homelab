@@ -11,6 +11,6 @@ command="/usr/local/sbin/ct101-op --ssh",from="192.168.51.15",restrict ssh-ed255
 Operacje (`ssh docker-op help`): `czytaj <plik z listy>`, `ps <stos>`, `inspect <kontener>` (bez zmiennych środowiska i montowań), `logs <kontener> [<minuty>]`, `sonda <stos>` (paperless: konwersja Gotenberg, poczta: Dovecot widzi INBOX), `df`, `obrazy`, `usun-obraz <id|repo:tag>…` (nigdy `-f`), `cache-prune [wszystko]`. Każde wywołanie trafia do `journalctl -t ct101-op`.
 
 - Działa jako `claude` (grupa `docker`), bez `sudo`. Plik należy do roota, więc agent nie może sam poszerzyć listy.
-- Instalacja: `ssh pve-op deploy ct101-op` (CT 101 zmienia się tylko w nocy, 23:00–06:00). `sonda_paperless.py` to kopia `deploy/smoke/sonda_paperless_gotenberg.py` (test pilnuje zgodności).
+- Instalacja: `ssh pve-op deploy ct101-op` (CT 101 zmienia się tylko w nocy, 23:00–06:00). `sonda_paperless.py` to kopia `.ai/platform/services/smoke/kod/sonda_paperless_gotenberg.py` (test pilnuje zgodności).
 - Przełączenie timera: zmienna hosta z wartością `docker-op` (`WDROZ_SSH_HOST`, `SMOKE_SSH_HOST`, `SPRZATANIE_SSH_HOST`, `ZDARZENIA_SSH_HOST`, `PRZEJECIA_SSH_HOST`, `CU_SSH_HOST`, `LANGFUSE_SSH_HOST`).
 - Testy: `python3 deploy/ct101-op/test_ct101_op.py`.
