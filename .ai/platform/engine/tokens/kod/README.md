@@ -10,4 +10,4 @@ python3 .ai/platform/engine/tokens/kod/baseline.py --help
 python3 .ai/platform/engine/tokens/kod/aag_bench/bench.py summary --md
 ```
 
-Testy: `python3 -m unittest .ai/platform/engine/tokens/kod/test_baseline.py .ai/platform/engine/tokens/kod/aag_bench/test_bench.py`.
+Testy: `python3 .ai/platform/engine/tokens/kod/test_baseline.py` i `python3 .ai/platform/engine/tokens/kod/aag_bench/test_bench.py`.
