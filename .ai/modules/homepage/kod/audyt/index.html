@@ -885,7 +885,7 @@ const DATA = {
      "trigger": "timer",
      "schedule": "codziennie 06:00 (+ ExecStopPost po kopii)",
      "host": "pve",
-     "source": "deploy/vzdump-check/vzdump-check.timer",
+     "source": ".ai/platform/services/vzdump-check/kod/vzdump-check.timer",
      "steps": [
       {
        "name": "pvesh + zrzuty baz + nas_check",
@@ -3900,7 +3900,7 @@ const DATA = {
    "name": "Kopie",
    "kind": "auto",
    "short": "vzdump nocny do PBS na ASUS, kopia poza domem",
-   "source": "deploy/nightly-backup, deploy/vzdump-check",
+   "source": "deploy/nightly-backup, .ai/platform/services/vzdump-check/kod",
    "desc": "ASUS budzi się przed 02:00, vzdump all=1 kopiuje wszystkie gości do PBS, dane z /mnt/crucial osobnym skryptem, rano vzdump-check. Kopia poza domem o 05:00.",
    "points": [
     {
@@ -4390,6 +4390,23 @@ const DATA = {
    "days": null
   },
   {
+   "id": "vzdump-check.timer",
+   "name": "vzdump-check (sprawdzenie kopii)",
+   "area": "kopie",
+   "kind": "auto",
+   "host": "pve",
+   "source": ".ai/platform/services/vzdump-check/kod/vzdump-check.timer",
+   "dur": 15,
+   "when": "codziennie 06:00",
+   "at": [
+    [
+     6,
+     0
+    ]
+   ],
+   "days": null
+  },
+  {
    "id": "claude-usage.timer",
    "name": "claude-usage: zużycie Claude",
    "area": "sesje-agentow",
@@ -4808,23 +4825,6 @@ const DATA = {
    "dur": 15,
    "when": "*-*-* *:10:00",
    "unparsed": true
-  },
-  {
-   "id": "vzdump-check.timer",
-   "name": "vzdump-check (sprawdzenie kopii)",
-   "area": "kopie",
-   "kind": "auto",
-   "host": "pve",
-   "source": "deploy/vzdump-check/vzdump-check.timer",
-   "dur": 15,
-   "when": "codziennie 06:00",
-   "at": [
-    [
-     6,
-     0
-    ]
-   ],
-   "days": null
   },
   {
    "id": "apt-daily-upgrade.timer",
