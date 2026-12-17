@@ -5,4 +5,4 @@ invariants: []
 documented:
   - id: runner-isolated
     rule: PR jobs reach only internet and DNS.
-    enforced_by: deploy/gh-runner/nftables.conf
+    enforced_by: .ai/platform/engine/gh-runner/kod/nftables.conf

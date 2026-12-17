@@ -3,8 +3,8 @@ type: Guide
 description: Engine part gh-runner - CT 105, the one self-hosted GitHub Actions runner that runs the PR checks; routed to the host folder and card agent-workflow.
 domain: agent-factory
 code_refs: []
-docs: [deploy/gh-runner/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
+docs: [.ai/platform/engine/gh-runner/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-17T15:35:00Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: gh-runner
