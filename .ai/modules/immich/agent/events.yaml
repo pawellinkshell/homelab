@@ -8,5 +8,5 @@ emits:
     status: proposed
     carrier: uploads land in the Immich DB and /mnt/crucial/immich/library; who reads them is the domain wiring.yaml
   - name: media.duplicates.measured
-    carrier: report of scripts/immich/duplikaty.py (stdout or --json file), numbers copied into docs/immich-duplikaty.md
+    carrier: report of .ai/modules/immich/kod/duplikaty.py (stdout or --json file), numbers copied into .ai/modules/immich/kod/README.md
 consumes: []

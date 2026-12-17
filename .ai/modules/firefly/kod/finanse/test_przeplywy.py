@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Unit tests for the monthly cash-flow view (HOM-156). No network: Firefly III data is made up.
 
-Run: python3 scripts/finanse/test_przeplywy.py
+Run: python3 .ai/modules/firefly/kod/finanse/test_przeplywy.py
 """
 import datetime
 import importlib.util

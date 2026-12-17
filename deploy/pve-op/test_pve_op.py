@@ -2258,10 +2258,10 @@ class SelfUpdate(DeployBase):
             self.policy = f.read()
 
     def self_commit(self, binary="#!/usr/bin/python3 -I\nprint('v2')\n", policy=None,
-                    tests="import sys\nsys.exit(0)\n"):
-        self.commit({"deploy/pve-op/pve-op": binary,
-                     "deploy/pve-op/policy.toml": self.policy if policy is None else policy,
-                     "deploy/pve-op/test_pve_op.py": tests})
+                    tests="import sys\nsys.exit(0)\n", where="deploy/pve-op"):
+        self.commit({f"{where}/pve-op": binary,
+                     f"{where}/policy.toml": self.policy if policy is None else policy,
+                     f"{where}/test_pve_op.py": tests})
 
     def put(self, dest, content, mode=0o644):
         path = self.host(dest)
@@ -2280,8 +2280,7 @@ class SelfUpdate(DeployBase):
 
     def test_file_list_is_fixed_in_code(self):
         self.assertEqual([d for _, d, _ in po.SELF_FILES], [self.BIN, self.POLICY])
-        self.assertEqual([s for s, _, _ in po.SELF_FILES],
-                         ["deploy/pve-op/pve-op", "deploy/pve-op/policy.toml"])
+        self.assertEqual([s for s, _, _ in po.SELF_FILES], ["pve-op", "policy.toml"])
         self.assertIn("pve-op", po.DEPLOY_DENY_COMPONENTS)   # never through `deploy`
         self.assertIn("claude-gate", po.DEPLOY_DENY_COMPONENTS)
         self.assertTrue(POL["self_update"]["allowed"])
@@ -2323,6 +2322,16 @@ class SelfUpdate(DeployBase):
         rc, out = self.main("self-update")
         self.assertEqual((rc, self.calls), (0, []), out)
         self.assertIn("nothing to do", out)
+
+    def test_reads_the_moved_folder(self):
+        """HOM-1660: after the move to its kod/ folder, self-update installs from there."""
+        self.old_install()
+        self.self_commit(binary="#!/usr/bin/python3 -I\nprint('old place')\n")
+        self.self_commit(where=".ai/platform/services/pve-op/kod")
+        rc, out = self.main("self-update")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.read(self.BIN), "#!/usr/bin/python3 -I\nprint('v2')\n")
+        self.assertTrue(self.calls[0][2].endswith("/.ai/platform/services/pve-op/kod" + self.TESTS))
 
     def test_diff_reads_only(self):
         self.old_install()
@@ -2467,11 +2476,13 @@ class SelfUpdate(DeployBase):
                 self.sh("git", "-C", self.src, "rm", "-q", f"deploy/{name}/manifest.json")
                 self.commit({f".ai/modules/{name}/kod/manifest.json": repo_manifest(name)})
             commit = po.fetch_main()
-            new = {src: po.blob(commit, src) for src, _, _ in po.SELF_FILES}
+            new = {f"deploy/pve-op/{n}": po.blob(commit, f"deploy/pve-op/{n}")
+                   for n, _, _ in po.SELF_FILES}
             manifests = po.self_manifests(commit, new["deploy/pve-op/policy.toml"])
             self.assertEqual(sum(p.startswith(".ai/") for p in manifests), len(moved))
             with self.subTest(moved=moved), mock.patch.object(po, "run", REAL_RUN):
-                ok, tail = po.self_tests(new, po.blob(commit, po.SELF_TESTS), manifests)
+                ok, tail = po.self_tests(new, po.blob(commit, f"deploy/pve-op/{po.SELF_TESTS}"),
+                                         manifests)
                 self.assertTrue(ok, tail)
                 self.assertIn("skipped=2", tail)
 

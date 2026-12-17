@@ -9,7 +9,7 @@ For each group it picks the asset to keep with the keep-best rule (see
 assets, reclaimable bytes, breakdown by source (deviceId, file type, year).
 
 Usage:
-  python3 scripts/immich/duplikaty.py [--url http://192.168.51.12:2283]
+  python3 .ai/modules/immich/kod/duplikaty.py [--url http://192.168.51.12:2283]
       [--klucz PATH] [--json plik.json] [--z-pliku duplicates.json]
 """
 from __future__ import annotations
@@ -164,7 +164,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "agent"))
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), *[".."] * 4, "scripts", "agent"))
     try:
         import zdalnie
     except ModuleNotFoundError:
