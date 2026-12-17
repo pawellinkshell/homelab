@@ -4,7 +4,7 @@ One place for what a receipt reading is: the closed list of product categories, 
 schema of the answer, the reading rules given to Claude and the checks of the answer (items
 add up to the total, date and shop present). Used by:
 - paragony_krok.py: step of the terminy container in CT 101, reads new scans by itself,
-- scripts/finanse/paragony.py: manual reader in CT 103 (`--dokument`, `--plik`).
+- .ai/modules/firefly/kod/finanse/paragony.py: manual reader in CT 103 (`--dokument`, `--plik`).
 
 Stdlib only. Nothing here talks to the network or runs a program.
 """

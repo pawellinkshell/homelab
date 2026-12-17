@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Unit tests for the receipt reader (HOM-158). No network and no model call: everything is made up.
 
-Run: python3 scripts/finanse/test_paragony.py
+Run: python3 .ai/modules/firefly/kod/finanse/test_paragony.py
 """
 import datetime
 import importlib.util

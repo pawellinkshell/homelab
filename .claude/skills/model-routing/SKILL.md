@@ -51,7 +51,7 @@ Pick the row by what the step does, not by who runs it. Effort is `medium` every
 | OKF fix of lint findings (fields, links, byte limit) | sonnet | medium | `handoff --model sonnet --domain docs` |
 | Mail triage (labels) | Jev | – | `.ai/modules/poczta/kod/jev.py` (OpenRouter), rule tree first |
 | Mail review, travel offers | sonnet | CLI default | `odsiew.py` `ODSIEW_PRZEGLAD_MODEL`, `ODSIEW_NOCLEGI_MODEL` |
-| Document classification, fields, OCR, receipts | sonnet | CLI default | `paperless/terminy` `TERMINY_CLAUDE_MODEL`, `TERMINY_OCR_MODEL`, `TERMINY_PARAGONY_MODEL`; `scripts/finanse/paragony.py` |
+| Document classification, fields, OCR, receipts | sonnet | CLI default | `paperless/terminy` `TERMINY_CLAUDE_MODEL`, `TERMINY_OCR_MODEL`, `TERMINY_PARAGONY_MODEL`; `.ai/modules/firefly/kod/finanse/paragony.py` |
 | Voice questions (short answer, no tools) | haiku | CLI default | `pytania/serwer.py` `PYTANIA_MODEL` |
 | Fixed-list judgment (hygiene candidates, read-only diagnosis) | sonnet | medium | Orca `higiena/triage`, `pve-diagnoza/diagnose`, `review` `model: sonnet` |
 | Canned echo, dry graph probe, read-only probe subagent | haiku | medium | Orca `proba/review`; Agent tool `model: haiku` |

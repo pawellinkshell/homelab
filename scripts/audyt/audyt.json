@@ -1234,11 +1234,11 @@
     },
     {
      "id": "finanse-skrypty",
-     "name": "Skrypty scripts/finanse",
+     "name": "Skrypty .ai/modules/firefly/kod/finanse",
      "trigger": "manual",
      "schedule": "na żądanie",
      "host": "CT 103",
-     "source": "scripts/finanse/*.py",
+     "source": ".ai/modules/firefly/kod/finanse/*.py",
      "steps": [
       {
        "name": "kategorie.py, przeplywy.py, importy CSV",
@@ -4454,7 +4454,7 @@
    "area": "finanse",
    "kind": "auto",
    "host": "CT 101 (kontener)",
-   "source": "scripts/finanse, .ai/modules/firefly/kod",
+   "source": ".ai/modules/firefly/kod/finanse, .ai/modules/firefly/kod",
    "when": "codziennie 05:30",
    "at": [
     [
