@@ -1,6 +1,6 @@
 <?php
 // Roundcube as a read-only window into the mail archive (HOM-136). Loaded after the image's
-// generated config (mounted as /var/roundcube/config/poczta.php). Opis: docs/poczta.md.
+// generated config (mounted as /var/roundcube/config/poczta.php). Opis: README.md.
 
 $config['product_name'] = 'Poczta (archiwum)';
 $config['language'] = 'pl_PL';

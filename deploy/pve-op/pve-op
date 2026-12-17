@@ -270,9 +270,11 @@ GATE_FILES = (("deploy/claude-gate/claude-gate.py", "/usr/local/sbin/claude-gate
 # --- self-update (tier 2, HOM-286) ----------------------------------------------------------
 # pve-op updates only itself and its policy, only from origin/main, only these files (code, not
 # policy or manifest). claude-gate (the lane-2 guard) stays owner-installed.
-SELF_FILES = (("deploy/pve-op/pve-op", "/usr/local/sbin/pve-op", "0755"),
-              ("deploy/pve-op/policy.toml", "/etc/pve-op/policy.toml", "0644"))
-SELF_TESTS = "deploy/pve-op/test_pve_op.py"  # run from a temp copy before the swap
+# names inside stack_dir(commit, SELF_COMPONENT): deploy/pve-op now, its kod/ folder after the
+# move (HOM-1660), so the same code reads either place
+SELF_FILES = (("pve-op", "/usr/local/sbin/pve-op", "0755"),
+              ("policy.toml", "/etc/pve-op/policy.toml", "0644"))
+SELF_TESTS = "test_pve_op.py"                 # run from a temp copy before the swap
 SELF_COMPONENT = "pve-op"                     # backups in BACKUP_DIR/pve-op/<time>-<commit>/
 SELF_TEST_TIMEOUT = 600
 SELF_CHECK_TIMEOUT = 60
@@ -1228,21 +1230,21 @@ def self_manifests(commit, policy_src):
     return out
 
 
-def self_tests(new, tests, manifests=None):
-    """Run the new version's test_pve_op.py from a fresh temp copy laid out like the repo
-    (deploy/pve-op/ plus the manifests from self_manifests). Returns (ok, output tail)."""
+def self_tests(new, tests, manifests=None, tests_path=f"deploy/pve-op/{SELF_TESTS}"):
+    """Run the new version's test_pve_op.py (at tests_path) from a fresh temp copy laid out like
+    the repo (pve-op's folder plus the manifests from self_manifests). Returns (ok, output tail)."""
     os.makedirs(TMP_DIR, mode=0o700, exist_ok=True)
     d = os.path.join(TMP_DIR, f"self-update-{os.getpid()}")
     os.mkdir(d, 0o700)
     try:
-        for path, data in [*new.items(), (SELF_TESTS, tests), *(manifests or {}).items()]:
+        for path, data in [*new.items(), (tests_path, tests), *(manifests or {}).items()]:
             dest = os.path.join(d, path)
             os.makedirs(os.path.dirname(dest), mode=0o700, exist_ok=True)
             with open(dest, "wb") as fh:
                 fh.write(data)
         env = {**CHILD_ENV, "HOME": d, "TMPDIR": d}
         try:
-            r = run(["python3", "-I", os.path.join(d, SELF_TESTS)],
+            r = run(["python3", "-I", os.path.join(d, tests_path)],
                     SELF_TEST_TIMEOUT, capture=True, env=env)
         except subprocess.TimeoutExpired:
             return False, f"tests timed out after {SELF_TEST_TIMEOUT} s"
@@ -1264,7 +1266,9 @@ def self_update(p, now, entry, mode):
     entry["commit"] = commit
     print(f"pve-op: origin/main {commit[:12]}")
     new, changes = {}, []  # changes: (dest, mode, new, old, old_mode)
-    for src, dest, fmode in SELF_FILES:
+    here = stack_dir(commit, SELF_COMPONENT)
+    for name, dest, fmode in SELF_FILES:
+        src = f"{here}/{name}"
         new[src] = blob(commit, src)
         old, old_mode = read_current("pve", dest)
         state = "new" if old is None else "changed" if old != new[src] else \
@@ -1281,8 +1285,9 @@ def self_update(p, now, entry, mode):
     for src, data in new.items():
         if why := self_check(data, src):
             return finish(entry, 1, f"new version rejected: {why}; nothing installed")
-    ok, out = self_tests(new, blob(commit, SELF_TESTS),
-                         self_manifests(commit, new["deploy/pve-op/policy.toml"]))
+    tests_path = f"{here}/{SELF_TESTS}"
+    ok, out = self_tests(new, blob(commit, tests_path),
+                         self_manifests(commit, new[f"{here}/policy.toml"]), tests_path)
     print(out)
     if not ok:
         return finish(entry, 1, "new version rejected: its tests failed; nothing installed",

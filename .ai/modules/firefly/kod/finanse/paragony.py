@@ -5,8 +5,8 @@ Takes one receipt (a Paperless-ngx document or a local file), has Claude read it
 product category each, checks that the items add up to the receipt total and points at the matching
 Firefly III transaction. Nothing is written anywhere: the result is JSON on stdout.
 
-  FIREFLY_TOKEN=... python3 scripts/finanse/paragony.py --dokument 123
-  python3 scripts/finanse/paragony.py --plik /tmp/paragon.jpg --bez-firefly
+  FIREFLY_TOKEN=... python3 .ai/modules/firefly/kod/finanse/paragony.py --dokument 123
+  python3 .ai/modules/firefly/kod/finanse/paragony.py --plik /tmp/paragon.jpg --bez-firefly
 
 The reader is the `claude` CLI in print mode (owner decision 2026-11-11: receipts are read by an AI
 model; CT 103 has no Anthropic API key, the CLI runs on the subscription). The receipt is copied to a
@@ -37,7 +37,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kategorie import Firefly  # noqa: E402
 
 # Categories, schema, rules and checks are shared with the automaton in CT 101 (HOM-331).
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".ai", "modules", "paperless", "kod", "terminy"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "paperless", "kod", "terminy"))
 from paragon_odczyt import (CATEGORIES, CENT, DISCOUNTS, RULES, SCHEMA, check, lines_total,  # noqa: E402,F401
                             money, normalise, parse_date)
 
@@ -258,7 +258,7 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "agent"))
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), *[".."] * 5, "scripts", "agent"))
     try:
         import zdalnie
     except ModuleNotFoundError:

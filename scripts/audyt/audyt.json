@@ -708,7 +708,7 @@
      "trigger": "timer",
      "schedule": "codziennie 06:00 (+ ExecStopPost po kopii)",
      "host": "pve",
-     "source": "deploy/vzdump-check/vzdump-check.timer",
+     "source": ".ai/platform/services/vzdump-check/kod/vzdump-check.timer",
      "steps": [
       {
        "name": "pvesh + zrzuty baz + nas_check",
@@ -1234,11 +1234,11 @@
     },
     {
      "id": "finanse-skrypty",
-     "name": "Skrypty scripts/finanse",
+     "name": "Skrypty .ai/modules/firefly/kod/finanse",
      "trigger": "manual",
      "schedule": "na żądanie",
      "host": "CT 103",
-     "source": "scripts/finanse/*.py",
+     "source": ".ai/modules/firefly/kod/finanse/*.py",
      "steps": [
       {
        "name": "kategorie.py, przeplywy.py, importy CSV",
@@ -1312,7 +1312,7 @@
      "trigger": "manual",
      "schedule": "na żądanie",
      "host": "CT 103",
-     "source": "scripts/immich/duplikaty.py",
+     "source": ".ai/modules/immich/kod/duplikaty.py",
      "steps": [
       {
        "name": "duplikaty.py (GET /api/duplicates)",
@@ -1717,7 +1717,7 @@
      "trigger": "timer",
      "schedule": "01:20 włącz, 06:30/07:00 kontrola (propozycja)",
      "host": "VM 100",
-     "source": "deploy/ha-asus-ladowanie/asus_ladowanie.yaml, docs/asus-ladowanie-gniazdko.md",
+     "source": ".ai/modules/ha-asus-ladowanie/kod/asus_ladowanie.yaml, .ai/modules/ha-asus-ladowanie/kod/README.md",
      "steps": [
       {
        "name": "Wgranie pakietu do /config/packages (packages: !include_dir_named)",
@@ -3723,7 +3723,7 @@
    "name": "Kopie",
    "kind": "auto",
    "short": "vzdump nocny do PBS na ASUS, kopia poza domem",
-   "source": "deploy/nightly-backup, deploy/vzdump-check",
+   "source": "deploy/nightly-backup, .ai/platform/services/vzdump-check/kod",
    "desc": "ASUS budzi się przed 02:00, vzdump all=1 kopiuje wszystkie gości do PBS, dane z /mnt/crucial osobnym skryptem, rano vzdump-check. Kopia poza domem o 05:00.",
    "points": [
     {
@@ -4454,7 +4454,7 @@
    "area": "finanse",
    "kind": "auto",
    "host": "CT 101 (kontener)",
-   "source": "scripts/finanse, .ai/modules/firefly/kod",
+   "source": ".ai/modules/firefly/kod/finanse, .ai/modules/firefly/kod",
    "when": "codziennie 05:30",
    "at": [
     [

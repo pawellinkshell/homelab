@@ -5,8 +5,8 @@ The table below is the single source of truth. The script turns it into Firefly 
 (rule group "Kategorie i tagi"), so new transactions are categorised at import time, and fires
 the rules over the existing history. Everything stays local: no transaction data leaves home.
 
-  python3 scripts/finanse/kategorie.py            # report only: coverage of the last 12 months
-  python3 scripts/finanse/kategorie.py --apply    # sync categories, tags and rules, fire them
+  python3 .ai/modules/firefly/kod/finanse/kategorie.py            # report only: coverage of the last 12 months
+  python3 .ai/modules/firefly/kod/finanse/kategorie.py --apply    # sync categories, tags and rules, fire them
 
 Token: env FIREFLY_TOKEN. Pattern syntax (case-insensitive):
   "text"    destination account name contains text
@@ -368,7 +368,7 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "agent"))
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), *[".."] * 5, "scripts", "agent"))
     try:
         import zdalnie
     except ModuleNotFoundError:

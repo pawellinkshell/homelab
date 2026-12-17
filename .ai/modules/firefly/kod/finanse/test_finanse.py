@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for the Firefly III importers (HOM-151) and categories (HOM-146): python3 scripts/finanse/test_finanse.py
+"""Unit tests for the Firefly III importers (HOM-151) and categories (HOM-146): python3 .ai/modules/firefly/kod/finanse/test_finanse.py
 
 All fixtures are synthetic: no real statement data, names or account numbers.
 """

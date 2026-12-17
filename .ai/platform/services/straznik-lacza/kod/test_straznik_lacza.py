@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for straznik-lacza (HOM-475). Run: python3 deploy/straznik-lacza/test_straznik_lacza.py"""
+"""Tests for straznik-lacza (HOM-475). Run: python3 .ai/platform/services/straznik-lacza/kod/test_straznik_lacza.py"""
 import importlib.machinery
 import importlib.util
 import json

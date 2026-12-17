@@ -82,7 +82,7 @@ Przelew między własnymi kontami oznacz jako **transfer**, inaczej policzy się
 
 ## Import historii z wyciągów (skrypty)
 
-Importer w przeglądarce nie radzi sobie z tysiącami transakcji naraz, dlatego pełną historię wczytują skrypty z [`scripts/finanse`](https://github.com/pawellinkshell/homelab/tree/main/scripts/finanse). Każdy czyta wyciąg pobrany z banku, zapisuje transakcje przez API Firefly III i na końcu porównuje saldo konta z wyciągiem.
+Importer w przeglądarce nie radzi sobie z tysiącami transakcji naraz, dlatego pełną historię wczytują skrypty z [`.ai/modules/firefly/kod/finanse`](https://github.com/pawellinkshell/homelab/tree/main/.ai/modules/firefly/kod/finanse). Każdy czyta wyciąg pobrany z banku, zapisuje transakcje przez API Firefly III i na końcu porównuje saldo konta z wyciągiem.
 
 | Skrypt | Źródło | Co robi poza zwykłym importem |
 |---|---|---|
@@ -104,13 +104,13 @@ Zasady:
 - Wiersze z CSV nie mają identyfikatorów banku. Kolejne pobrania przez Enable Banking ustawiaj od dnia, na którym kończy się wyciąg, inaczej transakcje się zdublują.
 - Konto w Firefly III musi istnieć przed importem (importer i skrypty dopasowują je po numerze IBAN).
 
-Testy: `python3 scripts/finanse/test_finanse.py` (dane testowe są zmyślone).
+Testy: `python3 .ai/modules/firefly/kod/finanse/test_finanse.py` (dane testowe są zmyślone).
 
 ## Kategorie i tagi
 
 Każdy wydatek dostaje kategorię z reguł Firefly III (grupa reguł „Kategorie i tagi”). Reguły działają przy imporcie, więc nowe transakcje są skategoryzowane od razu. Wszystko dzieje się lokalnie, bez AI.
 
-Źródłem reguł jest tabela w [`scripts/finanse/kategorie.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/finanse/kategorie.py): kategoria i lista wzorców odbiorcy albo opisu.
+Źródłem reguł jest tabela w [`.ai/modules/firefly/kod/finanse/kategorie.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/firefly/kod/finanse/kategorie.py): kategoria i lista wzorców odbiorcy albo opisu.
 
 | Kategoria | Przykłady |
 |---|---|
@@ -137,7 +137,7 @@ Tagi: `mieszkanie Wrocław` i `nieruchomość Kożuchów` nadają reguły (opła
 Jak zmienić reguły:
 
 1. Popraw tabelę w `kategorie.py` (PR).
-2. `python3 scripts/finanse/kategorie.py` liczy, jaka część wydatków z ostatnich 12 miesięcy (wg kwoty) ma kategorię, wypisuje największych odbiorców bez kategorii i wzorce, które pasują do dwóch kategorii. Nic nie zapisuje.
+2. `python3 .ai/modules/firefly/kod/finanse/kategorie.py` liczy, jaka część wydatków z ostatnich 12 miesięcy (wg kwoty) ma kategorię, wypisuje największych odbiorców bez kategorii i wzorce, które pasują do dwóch kategorii. Nic nie zapisuje.
 3. `--apply` tworzy brakujące kategorie i tagi, zastępuje reguły w grupie i uruchamia je po kolei na całej historii (kilkanaście minut). Przy kilku pasujących regułach wygrywa ta wyżej w tabeli.
 
 Uwaga: `--apply` nadpisuje kategorię nadaną ręcznie, gdy do transakcji pasuje wzorzec z tabeli. Ręczna kategoria zostaje tylko tam, gdzie nie pasuje żaden wzorzec.
@@ -162,7 +162,7 @@ Wzorce z nazwiskami osób i nazwą pracodawcy nie trafiają do repo. Są w pliku
 
 - W regułach nie ma kwot. Reguła poznaje przelew po nadawcy lub odbiorcy, niezależnie od sumy.
 - Litery spoza ASCII są porównywane z rozróżnieniem wielkości: dla nazwiska z „ł” wpisz obie pisownie albo sam początek bez polskich liter.
-- `python3 scripts/finanse/kategorie.py --apply --local-only` zastępuje tylko tę grupę i uruchamia ją na historii (około minuty na regułę). Zwykłe `--apply` robi to razem z resztą; reguły lokalne wygrywają z tabelą.
+- `python3 .ai/modules/firefly/kod/finanse/kategorie.py --apply --local-only` zastępuje tylko tę grupę i uruchamia ją na historii (około minuty na regułę). Zwykłe `--apply` robi to razem z resztą; reguły lokalne wygrywają z tabelą.
 - Bez pliku skrypt zostawia tę grupę w Firefly III bez zmian.
 
 Stan 12.11.2026: plik istnieje, obie reguły działają (39 rozliczeń z partnerką od 03.2024, 43 wpłaty wynagrodzenia).
@@ -186,13 +186,13 @@ Miesięczny raport (następna sekcja) pokazuje przelewy od partnerki i do niej o
 
 ## Miesięczny widok przepływów
 
-Skrypt [`scripts/finanse/przeplywy.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/finanse/przeplywy.py) pokazuje dla jednego miesiąca, skąd przyszły pieniądze i na co poszły. Czyta dane z Firefly III (tylko odczyt), niczego nie zapisuje i nie łączy się z internetem.
+Skrypt [`.ai/modules/firefly/kod/finanse/przeplywy.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/firefly/kod/finanse/przeplywy.py) pokazuje dla jednego miesiąca, skąd przyszły pieniądze i na co poszły. Czyta dane z Firefly III (tylko odczyt), niczego nie zapisuje i nie łączy się z internetem.
 
 Uruchomienie (w CT 103, z katalogu repo; token to osobisty token dostępu z Firefly III → strona [/profile/oauth](http://192.168.51.12:8100/profile/oauth), menu użytkownika → „Remote access and tokens”):
 
 ```bash
 read -rs FIREFLY_TOKEN && export FIREFLY_TOKEN
-python3 scripts/finanse/przeplywy.py 2026-10 --html ~/przeplywy-2026-10.html
+python3 .ai/modules/firefly/kod/finanse/przeplywy.py 2026-10 --html ~/przeplywy-2026-10.html
 ```
 
 Bez podanego miesiąca skrypt bierze poprzedni. Raport tekstowy (Markdown) trafia na ekran. Opcja `--html` zapisuje dodatkowo jedną stronę HTML z wykresem Sankeya i tabelami; otwórz ją w przeglądarce. Raport zawiera prawdziwe kwoty i nazwy, więc zapisuj go poza repo; plik HTML powstaje z prawami 600 (czyta go tylko właściciel). Przy braku tokenu albo złym miesiącu skrypt wypisuje krótki komunikat.
@@ -321,7 +321,7 @@ Szczegóły techniczne: [.ai/modules/firefly/kod/README.md](https://github.com/p
 
 ### Ręczny odczyt (etap 1)
 
-Skrypt [`scripts/finanse/paragony.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/finanse/paragony.py) czyta jeden paragon i pokazuje, co zostało kupione. Niczego nie zapisuje. Reguły odczytu i lista kategorii są wspólne z automatem (`.ai/modules/paperless/kod/terminy/paragon_odczyt.py`).
+Skrypt [`.ai/modules/firefly/kod/finanse/paragony.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/firefly/kod/finanse/paragony.py) czyta jeden paragon i pokazuje, co zostało kupione. Niczego nie zapisuje. Reguły odczytu i lista kategorii są wspólne z automatem (`.ai/modules/paperless/kod/terminy/paragon_odczyt.py`).
 
 Co robi skrypt:
 
@@ -335,8 +335,8 @@ Uruchomienie (w CT 103, z katalogu repo):
 
 ```bash
 read -rs FIREFLY_TOKEN && export FIREFLY_TOKEN
-python3 scripts/finanse/paragony.py --dokument 123 > ~/paragon-123.json
-python3 scripts/finanse/paragony.py --plik ~/paragon.jpg --bez-firefly
+python3 .ai/modules/firefly/kod/finanse/paragony.py --dokument 123 > ~/paragon-123.json
+python3 .ai/modules/firefly/kod/finanse/paragony.py --plik ~/paragon.jpg --bez-firefly
 ```
 
 `--dokument` to numer dokumentu z adresu w Paperlessie. Skrypt pobiera go przez [bramkę podglądu](bramka-podgladu.md) (`:8202`, token agenta `~/.config/homelab/bramka-token`, HOM-247). `PAPERLESS_TOKEN` (token użytkownika Paperlessa z prawem odczytu) przełącza na sam Paperless pod `PAPERLESS_URL`, np. poza CT 103; `FIREFLY_TOKEN` to osobisty token dostępu z Firefly III (skrypt wysyła tylko zapytania odczytu). Bez `FIREFLY_TOKEN` albo z `--bez-firefly` skrypt pomija szukanie transakcji. `--model` zmienia model (domyślnie `sonnet`). Wynik zawiera prawdziwe zakupy, więc zapisuj go poza repo.

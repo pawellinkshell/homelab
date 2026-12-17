@@ -2,7 +2,7 @@
 
 Skrypty i jednostki systemd, które co noc budzą ASUS-a, po `vzdump` robią backup biblioteki Immicha do PBS i na końcu wyłączają ASUS-a ([HOM-92](https://linear.app/pawel-linkshell-homelab/issue/HOM-92)). Do HOM-92 istniały tylko na hoście. Przebieg i stan: [spis automatyzacji](../../docs/automation-inventory.md#backup-immicha).
 
-Sprawdzanie wyniku `vzdump` to osobny komponent: [`deploy/vzdump-check`](../vzdump-check/README.md) (własna nakładka `vzdump-check.conf` na tę samą usługę).
+Sprawdzanie wyniku `vzdump` to osobny komponent: [`.ai/platform/services/vzdump-check/kod`](../../.ai/platform/services/vzdump-check/kod/README.md) (własna nakładka `vzdump-check.conf` na tę samą usługę).
 
 ## Przebieg
 
@@ -109,7 +109,7 @@ Każdy krok łańcucha dopisuje jedną linię JSON do `/mnt/crucial/zrzuty-stan/
 | `wybudzenie` | `wake-pbs-for-backup.service` (`ExecStartPre`, `ExecStopPost`) | start, ok/blad |
 | `vzdump` | hook `immich-after-vzdump` (`job-start`, `job-end`, `job-abort`) | start, ok, blad |
 | `kopia` | `immich-library-backup.service` (przed `pbs-poweroff`) | start, ok/blad |
-| `sprawdzenie` | `vzdump-check.service` o 06:00 ([`deploy/vzdump-check`](../vzdump-check/README.md)) | ok/blad |
+| `sprawdzenie` | `vzdump-check.service` o 06:00 ([`.ai/platform/services/vzdump-check/kod`](../../.ai/platform/services/vzdump-check/kod/README.md)) | ok/blad |
 | `poza-domem` | `kopia-poza-domem.service` | start, ok/przerwane/blad |
 
 Bez podanego wyniku skrypt bierze go z systemd (`SERVICE_RESULT`: `success` → ok, `timeout` → przerwane, inne → blad). Pole `noc` to data początku nocy: czas minus 45 min (budzenie rusza o 01:00), a dla `poza-domem` minus 1 h 45 min, więc kopia poza domem kończąca się o 01:30 zostaje w swojej nocy. Skrypt nigdy nie psuje kroku: błąd to linia w dzienniku systemd i kod 0; bez zamontowanego Crucial nic nie zapisuje (brak kroku to sygnał). Plik czyta z CT 103 `scripts/agent/zdarzenia-hostow` (przez `ssh docker`), sprawdza komplet kroków i przy braku albo błędzie zakłada zadanie: [agent-handoff.md](../../docs/agent-handoff.md#wdrożenia-i-nocna-kopia-w-dzienniku-hom-386). Wdrożyć najpierw `nightly-backup`, potem `vzdump-check` (jego jednostka woła `kopia-zdarzenie`; brak pliku jest ignorowany).
@@ -139,7 +139,7 @@ Baza sejfu leży na dysku CT 109 (od HOM-370), Firefly i Spliit na dysku CT 101,
 - Każdy plik powstaje w swoim CT (sejf w CT 109, Firefly i Spliit w CT 101) w `/var/tmp/zrzuty-baz` (700), trafia na host przez `pct pull` i jest porównany sumą sha256; katalog tymczasowy jest potem usuwany.
 - Katalog `/mnt/crucial/zrzuty` ma prawa `700`, pliki `600`, właściciel root hosta. CT 101 i CT 109 są nieuprzywilejowane, więc nikt w nich (także kontenery z bind mountem Cruciala) nie czyta tych plików.
 - Zostaje 7 ostatnich plików każdego rodzaju (`ZRZUTY_KEEP`). Starsze noce są w `vzdump` CT 101 i CT 109 na PBS.
-- Stan bez sekretów: `/mnt/crucial/zrzuty-stan/stan.json` (`755`/`644`): `ts`, `wynik` (`ok`/`blad`), `pozycje` (plik, rozmiar, opis albo błąd). Czyta go kafelek Homepage **Kopie zapasowe → Zrzuty baz** (`hoststats` `/api/zrzuty`) i `vzdump-check` o 06:00 (brak zrzutów z tej nocy = błąd, [`deploy/vzdump-check`](../vzdump-check/README.md)).
+- Stan bez sekretów: `/mnt/crucial/zrzuty-stan/stan.json` (`755`/`644`): `ts`, `wynik` (`ok`/`blad`), `pozycje` (plik, rozmiar, opis albo błąd). Czyta go kafelek Homepage **Kopie zapasowe → Zrzuty baz** (`hoststats` `/api/zrzuty`) i `vzdump-check` o 06:00 (brak zrzutów z tej nocy = błąd, [`.ai/platform/services/vzdump-check/kod`](../../.ai/platform/services/vzdump-check/kod/README.md)).
 - Wynik w logu zadania `vzdump` (linie `Zrzut firefly: …`, `Zrzuty baz OK: …` albo `BŁĄD: zrzut …`) i w dzienniku z tagiem `zrzuty-baz`.
 
 Ręcznie (poza oknem 01:55–05:00): `/usr/local/sbin/zrzuty-baz` na `pve`, kod 0 = wszystkie zrzuty OK.
