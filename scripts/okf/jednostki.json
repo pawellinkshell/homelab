@@ -19,7 +19,6 @@
     "okf": {"unit": "platform/engine/okf", "stage": "HOM-1661", "owner_merge": true, "note": "verifiability-matrix.json service-folder type names scripts/okf (class C)"},
     "orca": {"unit": "platform/engine/orca", "stage": "HOM-1661", "owner_merge": true, "note": "silnik.py is class C; CT 104 homelab-npm-update and orca-rejestr; CT 103 claude-usage and task-cost read rejestr.py from main-ro"},
     "smoke": {"unit": "platform/services/smoke", "stage": "HOM-1660", "owner_merge": true, "note": "stosy.py holds KORZENIE (parity with pve-op, class C); merges with .ai/platform/services/smoke/kod"},
-    "tokeny": {"unit": "platform/engine/tokens", "stage": "HOM-1661", "owner_merge": false, "note": ""},
     "triage": {"unit": "platform/engine/triage", "stage": "HOM-1661", "owner_merge": false, "note": ""}
   }
 }
