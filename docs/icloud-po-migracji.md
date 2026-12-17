@@ -17,7 +17,7 @@
 | **Optymalizuj miejsce** | nie dotyczy | Jeśli jest włączone, na telefonie część oryginałów to miniatury. Wyłączenie Zdjęć iCloud bez pobrania oryginałów zostawia na telefonie tylko to, co jest lokalnie. |
 | **Kopia iCloud** (aplikacje, ustawienia, wiadomości, układ ekranu) | nie, dopiero [HOM-120](https://linear.app/pawel-linkshell-homelab/issue/HOM-120) | Dziś jedyna kopia stanu telefonu poza zdjęciami. |
 | **iCloud Drive** i dane aplikacji | nie | Do sprawdzenia na telefonie, ile zajmuje i czy coś na nim żyje (np. vault Obsidiana, [HOM-27](forgejo-czy-github.md)). |
-| **Udostępnione albumy** | nie | Zdjęcia w nich nie liczą się do limitu, ale znikną dla znajomych po wyłączeniu iCloud. Do przeniesienia ręcznie ([udostępnianie plików](udostepnianie-plikow.md)). |
+| **Udostępnione albumy** | nie | Zdjęcia w nich nie liczą się do limitu, ale znikną dla znajomych po wyłączeniu iCloud. Do przeniesienia ręcznie ([udostępnianie plików](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/wymiana/kod/README.md#udostepnianie-plikow)). |
 | **Pęk kluczy, Znajdź, Apple ID, poczta @icloud** | nie | Nie zależą od planu płatnego (darmowe 5 GB), nie wymagają zmian. |
 
 **Najważniejsze ryzyko:** biblioteka Immicha i jej kopia PBS stoją w tym samym mieszkaniu. Dopóki [kopia poza domem](kopia-poza-domem.md) nie działa, **iCloud jest jedyną kopią zdjęć poza domem**. Rezygnacja z iCloud przed HOM-17 zostawia 13 080 zdjęć bez ochrony przed pożarem, zalaniem i kradzieżą.
