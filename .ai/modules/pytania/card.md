@@ -27,7 +27,7 @@ Tier 2 module of domain [home](okf:domains/home) (context `voice`, „Asystent g
 - Secret: `sekrety/claude` (own `claude setup-token`, mode 600, uid 1000, vault item „Token Claude — pytania”). Standard: [secrets](okf:platform/standards/secrets). [README „Pliki w CT 101”]
 - Hardening of `claude`: uid 1000, read-only root, `cap_drop: ALL`, `no-new-privileges`. No password on either port: anyone on the LAN can use up the daily limit. [compose; README „Bezpieczeństwo”]
 - Backup: everything on the CT 101 disk (nightly vzdump `all=1`); model and counter rebuild. Standard: [backup](okf:platform/standards/backup). [README „Kopia i aktualizacje”]
-- Monitoring: smoke `pytania` (model list through the gate route `/zdrowie/pytania`, Whisper `describe` on 10301; never `/api/chat`); Homepage tile with a site monitor. Port 11434 stays closed to agents. [`.ai/platform/services/smoke/kod/smoke.py:658-661`; `deploy/bramka/Caddyfile:138`; `deploy/zapora-agentow/103.fw:24`; the start panel's services.yaml]
+- Monitoring: smoke `pytania` (model list through the gate route `/zdrowie/pytania`, Whisper `describe` on 10301; never `/api/chat`); Homepage tile with a site monitor. Port 11434 stays closed to agents. [`.ai/platform/services/smoke/kod/smoke.py:570,756-761`; `deploy/bramka/Caddyfile:138`; `deploy/zapora-agentow/103.fw:24`; the start panel's services.yaml]
 
 ## Procedures
 Loaded by path, one unit of work each (not Claude Code skills):
