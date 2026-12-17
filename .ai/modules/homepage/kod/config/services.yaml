@@ -147,7 +147,7 @@
         siteMonitor: http://192.168.51.12:11434/api/tags
     - Plan smart home:
         icon: mdi-floor-plan
-        href: https://github.com/pawellinkshell/homelab/blob/main/docs/smart-home-plan.md
+        href: https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/homeassistant/kod/README.md
         description: Huby, Thread, Matter i Zigbee · co jest w sieci i co spinamy w Home Assistancie
 
 - Budżet i rozliczenia:
