@@ -3,8 +3,8 @@ type: Module
 description: Module wymiana - second FileBrowser Quantum in CT 101 for file exchange with friends, context media of personal-data; configured as the public instance behind Tailscale Funnel, sees only its own folder, files cleaned after 30 days, deployed automatically except data/config.yaml.
 parent: personal-data
 code_refs: [.ai/modules/wymiana/kod/**]
-docs: [.ai/modules/wymiana/kod/README.md, docs/udostepnianie-plikow.md, docs/service-addresses.md, docs/lenovo-pve.md, docs/logowanie.md, docs/sekrety.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T14:03:47Z}
+docs: [.ai/modules/wymiana/kod/README.md, docs/service-addresses.md, docs/lenovo-pve.md, docs/logowanie.md, docs/sekrety.md, docs/aktualizacje.md]
+generated: {by: claude-code/homelab, at: 2026-12-17T15:58:32Z}
 stale_after: "2027-03-04"
 ---
 # Module: wymiana
