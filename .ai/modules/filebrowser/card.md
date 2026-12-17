@@ -3,8 +3,8 @@ type: Module
 description: Module filebrowser - FileBrowser Quantum in CT 101 on :8090, context media of personal-data; browser uploads of films, music and documents into watched folders, password login plus Pocket ID, deployed automatically except data/config.yaml.
 parent: personal-data
 code_refs: [.ai/modules/filebrowser/kod/**]
-docs: [.ai/modules/filebrowser/kod/README.md, docs/service-addresses.md, docs/lenovo-pve.md, docs/logowanie.md, docs/dokumenty.md, docs/sekrety.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-16T06:00:00Z}
+docs: [.ai/modules/filebrowser/kod/README.md, docs/service-addresses.md, docs/lenovo-pve.md, docs/logowanie.md, docs/sekrety.md, docs/aktualizacje.md]
+generated: {by: claude-code/homelab, at: 2026-12-17T15:52:49Z}
 stale_after: "2027-03-04"
 ---
 # Module: filebrowser
@@ -15,7 +15,7 @@ Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `med
 - Stack `filebrowser` in `/opt/filebrowser`: one container, image `gtstef/filebrowser` on a `X.Y.Z-stable` tag pinned by digest, runs as `1000:1000`, limit 256m. [`.ai/modules/filebrowser/kod/docker-compose.yml`]
 - Access: `http://192.168.51.12:8090` (published on the CT 101 address only); `https://lab.home:8090` through Caddy in CT 107; off home `https://pliki.tail5ef6d5.ts.net`, a node of the shared `tailnet` stack. The stack has no sidecar and no Funnel. [compose `ports`; `.ai/infra/compute/lab/kod/Caddyfile`; `ts-config/pliki/serve.json` of the `tailnet` stack]
 - Sources in the UI (all `defaultEnabled`): `media` (`/mnt/crucial/media`), `do-importu` (`dokumenty/consume`), `do-konwersji` and `do-druku` (same names under `/mnt/crucial/dokumenty`). New files get mode 664, folders 775. [compose `volumes`; `.ai/modules/filebrowser/kod/data/config.yaml`]
-- Uploads become events: films into `filmy/` (`media.film.uploaded`), music into `muzyka-do-importu/` (`media.track.uploaded`), documents into `do-importu` or `do-konwersji` (`scan.uploaded`; the files disappear once imported). `do-druku` holds sheets to print. [README; `docs/dokumenty.md`; [events.yaml](@/agent/events.yaml)]
+- Uploads become events: films into `filmy/` (`media.film.uploaded`), music into `muzyka-do-importu/` (`media.track.uploaded`), documents into `do-importu` or `do-konwersji` (`scan.uploaded`; the files disappear once imported). `do-druku` holds sheets to print. [README; [events.yaml](@/agent/events.yaml)]
 - Login: password (min 12, no signup) with the local `admin` as fallback; OIDC with Pocket ID is enabled in the config, callback only under `https://lab.home:8090` (`trustProxyHeaders`), group `filebrowser_admin` = admin, TLS verified with the homelab CA through `SSL_CERT_DIR`. Standard: [sso](okf:platform/standards/sso). [config; compose; README „Logowanie przez Pocket ID (HOM-231)”]
 - Secrets, names only: `/opt/filebrowser/.env` (`FILEBROWSER_OIDC_CLIENT_ID`, `FILEBROWSER_OIDC_CLIENT_SECRET`, optional for the start) and `/opt/filebrowser/admin-password` (vault entry `File Browser — admin`). Standard: [secrets](okf:platform/standards/secrets). [compose `env_file`; `.env.example`; `docs/sekrety.md`]
 - Data: config and database in `/opt/filebrowser/data` (`config.yaml` from the repo, `database.sqlite`); previews and temporary files in `/mnt/crucial/cache/filebrowser`. [compose; README]

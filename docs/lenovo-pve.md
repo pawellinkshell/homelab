@@ -88,7 +88,7 @@ Trasa subnetu musi być zatwierdzona w konsoli administracyjnej Tailscale; po re
 | 107 | CT | `lab` | HTTPS w domu: reverse proxy Caddy z własnym CA, `192.168.51.24`, `https://lab.home`; opis: [`.ai/infra/compute/lab/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/infra/compute/lab/kod) ([HOM-230](https://linear.app/pawel-linkshell-homelab/issue/HOM-230)) |
 | 108 | CT | `bramka` | Bramka podglądu dla agentów (Caddy + przeglądarka agentów, tylko odczyt), `192.168.51.25`; opis: [Bramka podglądu](bramka-podgladu.md) ([HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309)) |
 | 109 | CT | `krytyczne` | Usługi krytyczne niezależne od CT 101 (panel od HOM-367; logowanie Pocket ID i sejf Vaultwarden od HOM-370), `192.168.51.26`, Docker; opis: [`.ai/infra/compute/krytyczne/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/infra/compute/krytyczne/kod) ([HOM-359](https://linear.app/pawel-linkshell-homelab/issue/HOM-359)) |
-| 110 | CT | `langfuse` | Langfuse: ślady pracy agentów LLM, tylko LAN, `192.168.51.27`, Docker; opis: [Langfuse](langfuse.md) ([HOM-519](https://linear.app/pawel-linkshell-homelab/issue/HOM-519)) |
+| 110 | CT | `langfuse` | Langfuse: ślady pracy agentów LLM, tylko LAN, `192.168.51.27`, Docker; opis: [Langfuse](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/langfuse/kod/README.md#langfuse-agenci) ([HOM-519](https://linear.app/pawel-linkshell-homelab/issue/HOM-519)) |
 
 Szybkie przejścia: [VM 100](https://pve.home:8006/#v1:0:=qemu%2F100) · [CT 101](https://pve.home:8006/#v1:0:=lxc%2F101) · [CT 102](https://pve.home:8006/#v1:0:=lxc%2F102) · [CT 103](https://pve.home:8006/#v1:0:=lxc%2F103) · [CT 104](https://pve.home:8006/#v1:0:=lxc%2F104) · [CT 105](https://pve.home:8006/#v1:0:=lxc%2F105) · [CT 107](https://pve.home:8006/#v1:0:=lxc%2F107) · [CT 108](https://pve.home:8006/#v1:0:=lxc%2F108) · [CT 109](https://pve.home:8006/#v1:0:=lxc%2F109) · [CT 110](https://pve.home:8006/#v1:0:=lxc%2F110).
 
@@ -265,7 +265,7 @@ Instalacja: [`deploy/bramka`](https://github.com/pawellinkshell/homelab/tree/mai
 
 ### Home Assistant (VM 100)
 
-Instancja ma wdrożone integracje (Hue, Matter, Tuya, Samsung, Electrolux; szczegóły w [planie smart home](smart-home-plan.md)). Automatyka domu żyje też w Aqara Home (hub Aqara M3, setki scen i automatyzacji) i w Apple HomeKit. Przenosin do HA nie robić kosztem utraty scen Aqara — patrz projekt [Home Assistant i Aqara](https://linear.app/pawel-linkshell-homelab/project/home-assistant-i-aqara-deeb745b9a16) w Linear i [rekomendacja integracji](aqara-home-assistant.md) (HOM-11).
+Instancja ma wdrożone integracje (Hue, Matter, Tuya, Samsung, Electrolux; szczegóły w [planie smart home](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/homeassistant/kod/README.md#smart-home-plan)). Automatyka domu żyje też w Aqara Home (hub Aqara M3, setki scen i automatyzacji) i w Apple HomeKit. Przenosin do HA nie robić kosztem utraty scen Aqara — patrz projekt [Home Assistant i Aqara](https://linear.app/pawel-linkshell-homelab/project/home-assistant-i-aqara-deeb745b9a16) w Linear i [rekomendacja integracji](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/homeassistant/kod/README.md#aqara-home-assistant) (HOM-11).
 
 Linki usług: [Immich](http://192.168.51.12:2283) · [Immich Power Tools](http://192.168.51.12:8001) · [Vaultwarden](https://vault.tail5ef6d5.ts.net). Adresy Home Assistant i AdGuard są w [katalogu usług](service-addresses.md) i wymagają uzupełnienia.
 

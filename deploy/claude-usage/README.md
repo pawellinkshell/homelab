@@ -275,7 +275,7 @@ Stan: `~/.local/state/homelab/higiena.json` (ostatni przegląd, trwający przebi
 
 ## Audyt po scaleniu (HOM-799)
 
-Codziennie po `higiena cykl` to samo zadanie `ct103-zadanie@higiena` (timer `ct103-higiena`, 07:10) uruchamia `scripts/agent/pr-etykiety --uzgodnij`, a potem `scripts/higiena/po_scaleniu.py cykl`. `--uzgodnij` sprawdza przez `pve-op drift json` każdy scalony PR z etykietą `do-wdrożenia`, także po wdrożeniu ręcznym ([HOM-1347](https://linear.app/pawel-linkshell-homelab/issue/HOM-1347)). Audyt nie ma własnego timera, więc wycofanie zmiany niczego po sobie nie zostawia. Kod wyjścia zadania to najgorszy z czterech kroków.
+Codziennie po `higiena cykl` to samo zadanie `ct103-zadanie@higiena` (timer `ct103-higiena`, 07:10) uruchamia `scripts/agent/pr-etykiety --uzgodnij`, a potem `scripts/higiena/po_scaleniu.py cykl`. `--uzgodnij` sprawdza przez `pve-op drift json` każdy scalony PR z etykietą `do-wdrożenia`, także po wdrożeniu ręcznym ([HOM-1347](https://linear.app/pawel-linkshell-homelab/issue/HOM-1347)). Audyt nie ma własnego timera, więc wycofanie zmiany niczego po sobie nie zostawia. Kod wyjścia zadania to najgorszy z czterech kroków. Oba skrypty higieny zadanie bierze z `.ai/platform/engine/higiena/kod/`, gdy ten katalog jest już w main-ro, a inaczej z `scripts/higiena/` ([HOM-1734](https://linear.app/pawel-linkshell-homelab/issue/HOM-1734)), więc przeniesienie nie psuje przebiegu przed `ssh pve-op deploy claude-usage`.
 
 Audyt działa bez modelu i tylko czyta GitHuba (`gh pr list`), rejestr Orki oraz dziennik zdarzeń (`REVIEW_PASS`/`REVIEW_FAIL`). Szuka trzech rzeczy:
 

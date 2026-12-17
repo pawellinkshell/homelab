@@ -1,11 +1,11 @@
 ---
 name: homekit-bridge
-description: Refreshes the HA HomeKit Bridge „HA Aqara” entity list from the Jinja template in docs/aqara-home-assistant.md as an owner step; run after new Aqara devices, when Siri misses an Aqara device, or when the template's skipped-manufacturer line shows an Aqara variant.
+description: Refreshes the HA HomeKit Bridge „HA Aqara” entity list from the Jinja template in .ai/modules/homeassistant/kod/README.md as an owner step; run after new Aqara devices, when Siri misses an Aqara device, or when the template's skipped-manufacturer line shows an Aqara variant.
 ---
 
 # Procedure: HomeKit Bridge „HA Aqara”
 
-Unit of work: the template in `docs/aqara-home-assistant.md` „Aqara w Apple Home przez Home Assistanta” and the `homekit:` block in HA `configuration.yaml` (owner-only, not in the repo). Module card: [card.md](@/card.md); detail: [smart-home-matter](../../../../okf/smart-home-matter.md).
+Unit of work: the template in `.ai/modules/homeassistant/kod/README.md` „Aqara w Apple Home przez Home Assistanta” and the `homekit:` block in HA `configuration.yaml` (owner-only, not in the repo). Module card: [card.md](@/card.md); detail: [smart-home-matter](../../../../okf/smart-home-matter.md).
 
 ## When
 - New Aqara devices joined HA (the list is static), or one is missing in Apple Home.

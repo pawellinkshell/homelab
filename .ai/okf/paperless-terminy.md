@@ -3,8 +3,8 @@ type: Module
 description: Paperless sidecar `terminy`: deadline rules, Claude, OCR, receipt and date steps, mail documents into consume/poczta.
 domain: documents
 code_refs: [.ai/modules/paperless/kod/terminy/**, .ai/modules/paperless/kod/docker-compose.yml]
-docs: [docs/dokumenty.md, .ai/modules/paperless/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-16T23:23:32Z}
+docs: [.ai/modules/paperless/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-17T15:52:49Z}
 stale_after: "2027-02-21"
 sources:
   - {id: c-ocr-ai, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/paperless/kod/docker-compose.yml#L172", x-homelab-sha: "b60eb09e9788"}

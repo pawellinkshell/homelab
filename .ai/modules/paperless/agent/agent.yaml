@@ -25,7 +25,7 @@ tools:
     - smoke             # python3 scripts/smoke/smoke.py paperless
   host:
     - ssh pve-op        # app-diff paperless, app-deploy paperless, logs
-write_paths: [docs/dokumenty.md, .ai/okf/paperless-terminy.md, .ai/modules/paperless/**]
+write_paths: [.ai/okf/paperless-terminy.md, .ai/modules/paperless/**]
 never:
   - send document text to Jev or any non-Claude model
   - add write tools to MCP or change/add/delete perms to the mcp account
