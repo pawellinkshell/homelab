@@ -1,6 +1,6 @@
 # Langfuse (CT 110)
 
-Ślady pracy agentów LLM ([HOM-519](https://linear.app/pawel-linkshell-homelab/issue/HOM-519)). Jak korzystać: [docs/langfuse.md](../../../../docs/langfuse.md).
+Ślady pracy agentów LLM ([HOM-519](https://linear.app/pawel-linkshell-homelab/issue/HOM-519)). Jak korzystać: [rozdział „Langfuse: jak pracują agenci LLM”](#langfuse-agenci); skąd są dane: [docs/langfuse.md](../../../../docs/langfuse.md).
 
 | Plik | Rola |
 |---|---|
@@ -58,3 +58,161 @@ done'
 ## Kopia i odtworzenie
 
 Wszystko (wolumeny Dockera i `langfuse.env`) jest na dysku CT 110, więc obejmuje go nocny `vzdump` (`all=1`). Odtworzenie to przywrócenie CT 110 z PBS. Utrata danych oznacza tylko utratę historii śladów, bo transkrypcje źródłowe zostają w CT 103.
+
+<a id="langfuse-agenci"></a>
+
+## Langfuse: jak pracują agenci LLM
+
+Langfuse pokazuje pracę agentów krok po kroku: każda sesja Claude Code z CT 103 to jeden **ślad** (trace). W środku są odpowiedzi modelu (tokeny, koszt) i wywołania narzędzi (Bash, Edit, ssh) z wejściem, wynikiem i błędami. Tak samo trafiają sesje Claude Code z CT 104. Osobne ślady mają przebiegi Orca (CT 104) i wywołania `claude -p` w usługach CT 101. Zgłoszenia: [HOM-519](https://linear.app/pawel-linkshell-homelab/issue/HOM-519), [HOM-520](https://linear.app/pawel-linkshell-homelab/issue/HOM-520).
+
+- Adres: [http://192.168.51.27:3000](http://192.168.51.27:3000) (tylko LAN), kafelek „Langfuse” na stronie Agenci.
+- Host: CT 110 `langfuse` na Lenovo, stos Docker Compose `/opt/langfuse`.
+- Skąd są dane (importery i klucze źródeł): [docs/langfuse.md](../../../../docs/langfuse.md).
+
+### Jak szukać
+
+| Chcę zobaczyć | Gdzie w Langfuse |
+|---|---|
+| Wszystko o zadaniu HOM-xx | Tracing → filtr **Tags** = `HOM-xx` |
+| Rodzaj pracy (impl, review, deploy…) | Tags = domena z tytułu sesji `handoff` |
+| Jedną sesję krok po kroku | kliknij ślad: oś czasu odpowiedzi i narzędzi |
+| Przebiegi Orca | Tags = `orca`; przeglądy jednego PR to sesja `orca:pr-<numer>` |
+| Sesje z laptopa | Tags = `laptop` (Windows) albo `wsl` (WSL Debian) |
+| Koszt wg źródła (maszyny) | zakładka **Users**: użytkownik = źródło (lista źródeł w „Nazwy modeli i źródła”) |
+| Wykres wg źródła | wymiar albo filtr **Environment**; po użytkowniku Langfuse 4 nie grupuje wykresów |
+| Wywołania `claude -p` w usługach | Tags = `ct101` albo nazwa usługi (`paperless-terminy`, `poczta-odsiew`, `pytania`…) |
+| Nieudane polecenia i awarie przebiegów | kroki z poziomem **ERROR** ([co znaczy ERROR](#co-znaczy-error-a-co-ocena-werdyktu)) |
+| Werdykty przeglądów (PASS/FAIL) | ocena (**Score**) `verdict` śladu: w szczegółach śladu i na liście Scores |
+| Koszt i tokeny w czasie | Dashboard; koszt to szacunek po cenniku API (jak w `task-cost`), nie wydatek |
+
+Z API (klucz CT 103): `GET /api/public/v2/observations?fields=core&filter=` z filtrem `[{"type":"arrayOptions","column":"tags","operator":"any of","value":["HOM-xx"]}]`. Parametr `traceTags` jest w Langfuse 4 pomijany, a `/api/public/traces` i `/api/public/sessions` nie działają w trybie `events_only`.
+
+Nazwa śladu to tytuł sesji `handoff` („HOM-xx · domena · #n”), a bez niego pierwszy wiersz polecenia. Ślad przebiegu nazywa się „workflow · tytuł przebiegu”, a ślad usługi nazwą usługi.
+
+### Co znaczy ERROR, a co ocena werdyktu
+
+Dotyczy przebiegów Orca ([HOM-1005](https://linear.app/pawel-linkshell-homelab/issue/HOM-1005)). Rejestr zapisuje jako „failed” zarówno awarię, jak i krok sprawdzający, który odpowiedział „nie”.
+
+- **ERROR to awaria:** brak pliku przeglądu, przegląd innego commita, błąd checkoutu, przerwany krok agenta (np. limit), czerwone `run_checks.py`.
+- **Zwykła odpowiedź nie jest błędem:** krok sprawdzający, którego ostatni wiersz wyniku to `VERDICT: fail` albo `docs-only: no (…)`, ma zwykły poziom, a wynik zostaje w kroku. Cały przebieg, który skończył się niepowodzeniem tylko przez takie odpowiedzi, w tym werdykt FAIL, też nie ma ERROR.
+- Nadal jako ERROR widać: znaleziska K1–K3 (`kontrole`), oceny ewaluacji agentów (`grade`) i wyczerpane pętle poprawek.
+- **Werdykt przeglądu** to ocena śladu `verdict` o wartości `PASS` albo `FAIL`, z komentarzem „runda N”. Runda pochodzi z tytułu przebiegu Orca („run N”), a bez niego to kolejne wykonanie kroku w przebiegu.
+- Z API: `GET /api/public/v3/scores?name=verdict` albo metryki z widokiem `scores-categorical`.
+- Ślady wysłane przed wdrożeniem HOM-1005 mają stare poziomy i nie mają ocen.
+
+### Oceny zadań i dashboard „Agenci — homelab”
+
+([HOM-1537](https://linear.app/pawel-linkshell-homelab/issue/HOM-1537))
+
+**Oceny** liczy kod (`scripts/agent/langfuse-oceny`, bez modelu językowego), tym samym zadaniem co import, co 10 minut. Jedno zadanie HOM to jeden ślad `HOM-xx` w środowisku `zadania`, bez tokenów i kosztu. Obejmują zadania, których pierwszy PR ma najwyżej 30 dni.
+
+| Ocena | Co znaczy |
+| --- | --- |
+| `pr_scalony` | któryś PR zadania jest scalony |
+| `rundy_recenzji` | liczba różnych commitów (head) z `VERDICT: fail` w przeglądach Orca (`pr-review`, `pr-review-b`), zsumowana po wszystkich PR zadania |
+| `ci_pierwsze_zielone` | pierwsze zakończone „Sprawdzenia PR” pierwszego PR przeszły za pierwszą próbą |
+| `koszt_zadania_usd` | `usd` zadania z `tasks-all.json` skryptu `task-cost`: pełna historia od 1 listopada 2026 (szacunek po cenniku API) |
+
+- PR należy do jednego zadania: gdy ma kilka `Closes`, decyduje nazwa gałęzi (`hom-NNNN`), inaczej pierwszy `Closes`.
+- Brak danych to brak oceny, nie zero: na przykład zadanie bez przeglądu w rejestrze Orca nie ma `rundy_recenzji`, a zadanie spoza `tasks-all.json` nie dostaje kosztu.
+- Raz wysłany `koszt_zadania_usd` zostaje z ostatnią wartością, także gdy zadanie później wypadnie z `tasks-all.json` (np. HOM-1539 z oceną 0, stan 14.12.2026; [HOM-1565](https://linear.app/pawel-linkshell-homelab/issue/HOM-1565)). Klucze API z CT 103 nie mogą usuwać ocen (403), a wysłanie zera udawałoby znany koszt. Aktualny koszt sprawdzaj w `tasks-all.json`: brak wpisu to koszt nieznany.
+- `rundy_recenzji` to nie to samo co `review_rounds` w `tasks.json`: tam liczone są wszystkie przebiegi `pr-review`, tu tylko commity z FAIL (tak jak rundy merge-guard).
+- Ponowne wysłanie nadpisuje ocenę (stały identyfikator i data pierwszego PR). Stan: `~/.local/state/homelab/langfuse-oceny.json`.
+- Podgląd bez wysyłania: `scripts/agent/langfuse-oceny --proba` w CT 103. Z API: `GET /api/public/v3/scores?name=rundy_recenzji`.
+
+**Dashboard „Agenci — homelab”** jest opisany w `scripts/agent/langfuse-dashboard.json`: koszt w czasie, wg modelu i wg typu tokenów, narzędzia (liczba, w czasie, czas p95), werdykty przeglądów, oceny zadań i najdroższe ślady. Sumy kosztu pomijają środowisko `orca`, bo te same tokeny przychodzą też z `ct104`.
+
+- Po zmianie definicji, w CT 103: `scripts/agent/langfuse-dashboard`. Aktualizuje widgety po nazwie, nie usuwa kafli dodanych ręcznie.
+- Kontrola, że żaden widget nie jest pusty przez ostatnie 30 dni: `scripts/agent/langfuse-dashboard --sprawdz`.
+- API dashboardów Langfuse ma status „unstable”: po aktualizacji Langfuse może wymagać poprawki skryptu.
+
+**Widgety gotowych dashboardów Langfuse, których nie da się wypełnić:**
+
+| Widget | Dlaczego jest pusty albo mylący |
+| --- | --- |
+| Total Tool Calls, Top 20 Called Tools, narzędzia w czasie | Liczą wywołania zapisane w wyjściu odpowiedzi modelu. My wysyłamy każde narzędzie jako osobną obserwację `tool`, więc miara `toolCalls` jest pusta. Zastępują je widgety „Narzędzia” z naszego dashboardu. |
+| Time To First Token, Avg Output Tokens/s | Zapisy sesji Claude Code nie mają czasu pierwszego tokenu (`completionStartTime`), a początek i koniec odpowiedzi często są tą samą chwilą. |
+| Max Latency by User Id | Mierzy długość całego śladu, czyli całej sesji, a nie czas odpowiedzi. |
+| Evaluators | Ocena przez model (LLM-as-a-judge) wymaga płatnego klucza API. Poza zakresem. |
+
+### Nazwy modeli i źródła
+
+([HOM-1007](https://linear.app/pawel-linkshell-homelab/issue/HOM-1007))
+
+- **Model ma jedną nazwę:** pełny identyfikator, jak w sesjach Claude Code. Krótkie nazwy z przebiegów Orca i usług (`opus`, `sonnet`, `haiku`, `anthropic/…`) są zamieniane przy imporcie, np. `opus` na `claude-opus-5-5`.
+- **Źródło** (`ct103`, `laptop`, `wsl`, `orca`, `ct101`, `ct104`, `lenovo-pve-bramka`, `zadania`, `testy`) jest na każdej obserwacji jako użytkownik (**Users**) i jako środowisko (**Environment**). Oceny `verdict` tych pól nie mają.
+- **Codex ma „koszt: nieznany”:** Codex nie zapisuje kosztu w pieniądzach. Sesje z laptopa mają `koszt: nieznany`, model i tokeny; kwotę przy odpowiedzi dolicza sam Langfuse po cenniku API, jeśli zna model. To szacunek, nie wydatek. Sesje Codex z CT 104 nie mają żadnej kwoty: ich liczniki tokenów mają przedrostek `codex_` (`codex_input`, `codex_output`…), którego cennik Langfuse nie zna. Krok Codexa w przebiegu Orca bez kosztu trafia do Langfuse bez kosztu i tokenów, z metadanymi `koszt: nieznany`. To nie znaczy, że był darmowy.
+- **Dawne środowisko `default`:** importery przed HOM-1007 nie ustawiały środowiska, więc ślady z 8.11–5.12.2026 trafiały do `default`, z pustym użytkownikiem (na wykresach „Unknown”) i krótkimi nazwami modeli. To 104 860 obserwacji w 2109 śladach, 2630,98 USD. HOM-1535 wysłał je ponownie z tymi samymi id do prawdziwych źródeł (`ct103`, `laptop`, `wsl`, `orca`, `ct101`, `testy`), z pełnymi nazwami modeli i kosztem wg typu. 67 obserwacji bramki z `pve` przeszło do `lenovo-pve-bramka`. Stare kopie w `default` i `pve` usuwa właściciel w ClickHouse, bo środowisko jest częścią klucza i klucze API nie mogą usuwać (HOM-1550). Do tego czasu sumy kosztu w całym projekcie liczą te obserwacje dwa razy; filtr Environment bez `default` i `pve` daje poprawną sumę.
+- **Co zostaje w `default`:** oceny, których usuwanie nie obejmuje: `jev_risk` (10 422), `verdict` (1064) i `proba-hom-1005` (1). Nie mają kosztu, więc nie zmieniają wykresów kosztu ani użytkowników; widać je tylko w widokach ocen jako środowisko `default`.
+
+#### Źródła: maszyna i rodzaj danych
+
+([HOM-1535](https://linear.app/pawel-linkshell-homelab/issue/HOM-1535)) Użytkownik (**Users**) i środowisko (**Environment**) mają tę samą wartość.
+
+| Użytkownik / środowisko | Maszyna | Rodzaj danych |
+|---|---|---|
+| `ct103` | CT 103 (Lenovo) | sesje Claude Code agentów CT 103 |
+| `ct104` | CT 104 (Lenovo) | sesje Claude Code w CT 104, w tym kroki agentów Orca, sesje Codex (z katalogu Codex tylko pliki sesji) i decyzje bramki Jev |
+| `orca` | CT 104 (Lenovo) | przebiegi Orca: kroki, model, tokeny, koszt kroku; także dawne przebiegi sprzed Orca (do HOM-1325), przeniesione z osobnego środowiska w HOM-1664 (299 obserwacji, 61,20 USD) |
+| `ct101` | CT 101 (Lenovo) | wywołania `claude -p` w usługach (Paperless, poczta, pytania) |
+| `laptop` | laptop Windows | sesje Claude Code i Codex z laptopa |
+| `wsl` | laptop, WSL Debian | sesje Claude Code z WSL |
+| `lenovo-pve-bramka` | host Proxmox Lenovo (`pve`) | decyzje bramki `claude-gate`, bez poleceń i bez kosztu; do HOM-1535 środowisko `pve` |
+| `zadania` | CT 103 (Lenovo) | ślady zadań HOM z `langfuse-oceny`: tylko oceny, bez tokenów i kosztu (HOM-1537) |
+| `testy` | różne, próby ręczne | dawne ślady testowe usług `hom520-test` i `proba-hom-1005` (5 obserwacji, 0,53 USD), przeniesione z `default`; nowe tu nie trafiają |
+
+ASUS niczego nie wysyła do Langfuse.
+
+#### Koszt: dwa razy ten sam krok Orca
+
+Krok agenta Orca to zwykła sesja Claude Code w CT 104. Jego koszt jest więc zarówno w środowisku `orca` (koszt kroku z rejestru Orca), jak i w `ct104` (ta sama sesja z transkrypcji). **Suma wszystkich środowisk liczy ten koszt dwa razy.** Całkowity koszt agentów to suma bez `orca`. Środowisko `orca` służy do oglądania kosztu przebiegów i workflow, nie do sumowania.
+
+#### Koszt wg typu tokenów
+
+Każda odpowiedź modelu ma koszt osobno dla `input`, `output`, `cache_read_input_tokens` i `cache_creation_input_tokens` (u doradcy z przedrostkiem `advisor_`) oraz `total`, liczony po cenniku `task-cost`. Kroki Orca zapisują tylko łączny koszt: wejście, wyjście i odczyt cache są liczone po cenniku, a reszta kwoty to zapis do cache. Widget „Koszt wg typu tokenów” na dashboardzie „Agenci — homelab” pokazuje też słupek `total` (API Langfuse nie pozwala go odfiltrować). Starsze obserwacje mają tylko `total`, więc słupki typów nie sumują się do niego.
+
+Rozmiar kontekstu odpowiedzi czytaj z metadanych generacji `context_tokens` (ostatnia iteracja `message`), a nie z sumy `input + cache_read + cache_creation` z `usage_details`: w turze z doradcą ta suma jest około dwa razy za duża ([HOM-1536](https://linear.app/pawel-linkshell-homelab/issue/HOM-1536)). Pole mają tylko generacje z transkrypcji Claude wysłane po tej zmianie.
+
+#### Tokeny wg typu: wejście, ciepły i zimny cache, wyjście
+
+Tokeny wejściowe każdej odpowiedzi są w `usage_details` w trzech kluczach: `input` (zwykłe wejście, bez cache), `cache_read_input_tokens` (odczyt z cache, czyli ciepły cache, ok. 0,05× ceny wejścia na Opus i Sonnet 5.5) i `cache_creation_input_tokens` (zapis do cache, czyli zimny cache, 1,25× przy TTL 5 min albo 2× przy TTL 1 h). Wyjście (`output`) nie ma podziału na cache. Widgety „Tokeny wg typu” i „Tokeny wg typu w czasie” na dashboardzie „Agenci — homelab” pokazują te liczby (ze słupkiem `total`, jak przy koszcie). Udział ciepłego cache wg źródła widać na wykresach „Tokeny wg typu w czasie: laptop / ct104 / ct103”: API metryk nie pozwala filtrować po typie tokenów, więc zamiast ilorazu jest osobny wykres na źródło.
+
+Od [HOM-1604](https://linear.app/pawel-linkshell-homelab/issue/HOM-1604) generacje z transkrypcji Claude mają też w metadanych `cache_write_5m` i `cache_write_1h`: ile tokenów zapisu poszło z TTL 5 min, a ile z 1 h. Linia bez tego podziału liczy się w całości jako 1 h, tak jak w cenniku `task-cost`. Ten podział jest w metadanych, a nie w `usage_details`, bo Langfuse dodaje każdy klucz `usage_details` do sumy tokenów. Kroki Orca nie mają podziału 5 min / 1 h, a źródła `uslugi` mają tylko sumę tokenów.
+
+#### Utracony cache i amortyzacja zapisu
+
+([HOM-1611](https://linear.app/pawel-linkshell-homelab/issue/HOM-1611))
+
+Od drugiej odpowiedzi w sesji importer dopisuje do metadanych generacji:
+
+- `cache_lost`: kontekst poprzedniej odpowiedzi (`context_tokens`) minus odczyt z cache w tej odpowiedzi, nie mniej niż 0;
+- `cache_event`: przyczyna straty, pusta przy stracie do 10 tys. tokenów. Sprawdzane w tej kolejności: `cold_resume` (przerwa ponad 60 min), `model_switch` (inny model), `compaction` (kontekst o ponad połowę mniejszy), `prefix_change` (pozostałe).
+
+Niepuste `cache_event` trafia też do pola `version` obserwacji, bo API metryk nie pozwala grupować po metadanych.
+
+| Widget na „Agenci — homelab” | Co pokazuje |
+|---|---|
+| Amortyzacja zapisu cache | Sumy odczytu i zapisu cache wg źródła (`laptop`, `ct104`, `ct103`). Poniżej ok. 1,1 (odczyt / zapis) zapis z TTL 1 h się nie zwraca. API metryk nie liczy ilorazu, liczy go raport. |
+| Koszt wg źródła i typu tokenów | USD po cenniku API, bez środowiska `orca`. |
+| Utracony cache: generacje wg `cache_event` w czasie | Liczba zdarzeń każdego typu. |
+
+**Raport**, w CT 103: `scripts/agent/langfuse-cache-raport --dni 7`. Dla `laptop`, `ct104` i `ct103` wypisuje liczbę i dopłatę (USD) zdarzeń każdego typu, `cold_resume` wg kontekstu przed przerwą, amortyzację zapisu i medianę stałego prefiksu (`context_tokens` pierwszej odpowiedzi sesji). Dopłata to utracone tokeny (nie więcej niż zapisane w tej odpowiedzi) razy różnica ceny zapisu 1 h i odczytu.
+
+Ograniczenia:
+
+- Tylko generacje z transkrypcji Claude: bez kroków Orca, Codexa i `uslugi` (te mają tylko sumy).
+- Starych śladów nie wysyłamy ponownie. Raport sam ocenia starsze generacje, które mają `context_tokens`, ale tylko w głównym wątku; pozostałe podaje jako „nie oceniane”.
+- Każdy subagent to osobny wątek w obrębie sesji (metadane `agent_id`).
+- Importer pamięta poprzednią odpowiedź przez 30 dni; raport czyta 2 dni przed okresem, więc sesja po dłuższej przerwie liczy się w nim jako nowa.
+- Raport pomija źródło `wsl`.
+- USD to cena API, przy subskrypcji nie jest wydatkiem.
+
+### Prywatność
+
+Ślady zawierają treść rozmów agentów, w tym fragmenty plików i wyników poleceń. Dlatego Langfuse działa tylko w LAN, bez telemetrii i z wyłączoną rejestracją kont. Dane leżą na dysku CT 110 i trafiają do nocnej kopii `vzdump`.
+
+### Utrzymanie
+
+- **Kopia:** cały CT 110 w nocnym `vzdump` (`all=1`).
+- **Dysk** ([HOM-1006](https://linear.app/pawel-linkshell-homelab/issue/HOM-1006)): logi samego ClickHouse są ograniczone (`.ai/modules/langfuse/kod/clickhouse/system-logs.xml`: część wyłączona, reszta 7 dni). Śladów nic nie usuwa. Alarm Gatus od 70 %; jednorazowe zwalnianie miejsca opisuje [rozdział „Dysk i logi ClickHouse”](#dysk-i-logi-clickhouse).
+- **Aktualizacje:** system CT przez `unattended-upgrades`; obrazy przez Renovate (`.ai/modules/langfuse/kod/docker-compose.yml`), wdrożenie `ssh pve-op app-deploy langfuse`.
