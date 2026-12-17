@@ -9,7 +9,7 @@ Unit of work: `.ai/modules/ezviz-proxy/kod/{Dockerfile,entrypoint.sh,requirement
 
 ## When
 - A merged PR changed one of the three files. [`.ai/modules/ezviz-proxy/kod/manifest.json`]
-- renowacja skipped the auto deploy with „zmienione pliki poza docker-compose.yml … obraz budowany lokalnie”. [`deploy/smoke/renowacja.py:645-649`]
+- renowacja skipped the auto deploy with „zmienione pliki poza docker-compose.yml … obraz budowany lokalnie”. [`.ai/platform/services/smoke/kod/renowacja.py:645-649`]
 
 ## Steps
 1. Renovate PRs with image files stay with the owner (not automerged); Python stays on 3.13.x. [`docs/aktualizacje.md:130`; `renovate.json:154-158`]

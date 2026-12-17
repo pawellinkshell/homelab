@@ -16,7 +16,7 @@ Context „Aktualizacje” (`updates`) of domain platform. Generated facts: `gen
 - `52homelab-unattended-upgrades` clears the origins of `50unattended-upgrades` (`#clear`) and keeps only `${distro_codename}-security`; `Automatic-Reboot "false"`, removal options off.
 - Timer drop-ins: lists 05:15 (+10 min), install 05:30 (+15 min), `Persistent=false` (never catches up into the backup window).
 - Other CTs get it from their own setup: CT 106 nas, CT 107 lab (`53lab-caddy`), CT 108 bramka, CT 109 Docker origin (`53krytyczne-docker`), CT 201 from `iphone-kopia-noc`.
-- Every existing CT is in the manifest, so `pve-op drift` sees a config gap (HOM-420); pve-op allows at most `MAX_TARGETS` 10 targets. Renowacja deploys the component after a merge (set `KOMPONENTY` in `deploy/smoke/renowacja.py`).
+- Every existing CT is in the manifest, so `pve-op drift` sees a config gap (HOM-420); pve-op allows at most `MAX_TARGETS` 10 targets. Renowacja deploys the component after a merge (set `KOMPONENTY` in `.ai/platform/services/smoke/kod/renowacja.py`).
 - Result visible in tile „Systemy” via [update-report](../../update-report/agent/card.md) („🔄 restart kontenera zalecany” on `/run/reboot-required`).
 
 ## Do

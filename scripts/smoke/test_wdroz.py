@@ -343,7 +343,7 @@ class Wdroz(unittest.TestCase):
         tries, wait = map(int, re.search(r"^STATE_TRIES, STATE_WAIT = (\d+), (\d+)", src, re.M).groups())
         self.assertGreaterEqual(wdroz.SSH_TIMEOUT, num["BUILD_TIMEOUT"] + num["COMPOSE_TIMEOUT"] + tries * wait)
         self.assertGreaterEqual(wdroz.ROLLBACK_RESERVE, wdroz.SSH_TIMEOUT)
-        unit = open(os.path.join(root, "deploy", "smoke", "homelab-renowacja.service"), encoding="utf-8").read()
+        unit = open(os.path.join(root, ".ai", "platform", "services", "smoke", "kod", "homelab-renowacja.service"), encoding="utf-8").read()
         limit = int(re.search(r"^TimeoutStartSec=(\d+)", unit, re.M).group(1))
         self.assertLess(renowacja.PASS_BUDGET.total_seconds() + renowacja.WDROZ_TIMEOUT, limit)
 

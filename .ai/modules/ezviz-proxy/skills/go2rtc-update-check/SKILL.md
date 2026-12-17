@@ -8,7 +8,7 @@ description: Re-checks the go2rtc web player hardening (password, api.allow_path
 Unit of work: the `go2rtc` service in `.ai/modules/ezviz-proxy/kod/docker-compose.yml:25-43` and `.ai/modules/ezviz-proxy/kod/go2rtc.yaml`. Module card: [card.md](@/card.md); deploy: [DEPLOY.md](@/deploy/DEPLOY.md).
 
 ## When
-- A go2rtc tag or digest changed (Renovate, automerged for patch/minor/digest and deployed by renowacja). [`renovate.json:51-77`; `deploy/smoke/renowacja.py:72`]
+- A go2rtc tag or digest changed (Renovate, automerged for patch/minor/digest and deployed by renowacja). [`renovate.json:51-77`; `.ai/platform/services/smoke/kod/renowacja.py:72`]
 - `go2rtc.yaml` changed (`api`, `exec`, `rtsp`, `streams`).
 
 ## Steps

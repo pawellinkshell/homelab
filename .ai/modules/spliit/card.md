@@ -21,8 +21,8 @@ Tier 2 module of domain [papers-and-money](okf:domains/papers-and-money) (contex
 - Balances per group are read out as event `finance.settlement.computed` (who reads it: `wiring.yaml` of [the domain](okf:domains/papers-and-money)). [`.ai/domains/papers-and-money/wiring.yaml`]
 - Secrets: `/opt/spliit/.env` (600) with `SPLIIT_DBPASS` (letters and digits only, it is part of a URL) and `TS_AUTHKEY`; names in `.env.example`. Standard: [secrets](okf:platform/standards/secrets). [`.ai/modules/spliit/kod/.env.example`]
 - Backup: everything sits on the CT 101 disk (nightly vzdump `all=1`); plus a nightly `pg_dump -Fc` to `pve:/mnt/crucial/zrzuty/spliit` for the offsite copy. Standard: [backup](okf:platform/standards/backup). [README „Kopia zapasowa”; `.ai/okf/backup.md` `zrzuty-baz`]
-- Monitoring: Gatus „Rozliczenia (Spliit)” on `/api/health`; smoke `spliit` = health through the agent gate; Homepage tiles in [generated.md](@/generated.md). [Gatus config of the start panel; `deploy/smoke/smoke.py` `spliit`]
-- Updates: Renovate (automerge minor/patch, majors by the owner) and WUD (plain `X.Y.Z` tags); renowacja deploys it (in `AUTO`). [compose labels; `.ai/okf/updates-deploy.md`; `deploy/smoke/renowacja.py` `AUTO`]
+- Monitoring: Gatus „Rozliczenia (Spliit)” on `/api/health`; smoke `spliit` = health through the agent gate; Homepage tiles in [generated.md](@/generated.md). [Gatus config of the start panel; `.ai/platform/services/smoke/kod/smoke.py` `spliit`]
+- Updates: Renovate (automerge minor/patch, majors by the owner) and WUD (plain `X.Y.Z` tags); renowacja deploys it (in `AUTO`). [compose labels; `.ai/okf/updates-deploy.md`; `.ai/platform/services/smoke/kod/renowacja.py` `AUTO`]
 
 ## Glossary
 - grupa: a Spliit group (owner + partner); its id is the access key.
