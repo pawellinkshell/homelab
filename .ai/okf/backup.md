@@ -2,8 +2,8 @@
 type: Module
 description: What is backed up, when, and how to verify the night.
 domain: data-continuity
-code_refs: [deploy/nightly-backup/**, deploy/vzdump-check/**, deploy/iphone-kopia/**, .ai/modules/iphone-kopia/kod/**, .ai/infra/compute/nas/kod/**]
-docs: [deploy/nightly-backup/README.md, deploy/vzdump-check/README.md, docs/asus-pve-pbs.md]
+code_refs: [deploy/nightly-backup/**, .ai/platform/services/vzdump-check/kod/**, deploy/iphone-kopia/**, .ai/modules/iphone-kopia/kod/**, .ai/infra/compute/nas/kod/**]
+docs: [deploy/nightly-backup/README.md, .ai/platform/services/vzdump-check/kod/README.md, docs/asus-pve-pbs.md]
 generated: {by: claude-code/homelab, at: 2026-12-16T23:35:57Z}
 stale_after: "2027-02-11"
 ---

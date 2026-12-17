@@ -16,16 +16,16 @@ Skrypt na Lenovo (`pve`) sprawdza wynik nocnych zadań `vzdump` w historii zada�
 
 Do tego wynik `wake-pbs-for-backup.service` (`systemctl show -p Result -p ExecMainStartTimestamp`). Gdy usługa ruszyła w tej nocy (od 00:55, budzenie startuje o 01:00) i zakończyła się błędem (ASUS nie wstał), pierwsza linia to `BŁĄD WoL: wake-pbs-for-backup.service z <data> zakończony „exit-code” …`, a kod wyjścia to 1, także przy udanym `vzdump`. Udany WoL nie dodaje linii.
 
-Na końcu sprawdza zrzuty baz z tej nocy ([HOM-250](https://linear.app/pawel-linkshell-homelab/issue/HOM-250), skrypt `zrzuty-baz` w [`deploy/nightly-backup`](../nightly-backup/README.md)) w pliku `/mnt/crucial/zrzuty-stan/stan.json`. Gdy pliku nie ma, gdy zrzuty są sprzed ostatniej 01:55 albo któraś pozycja (sejf, Firefly, Spliit) ma błąd, dopisuje linię `BŁĄD zrzuty baz: …` i kończy się kodem 1, także przy udanym `vzdump`. Udane zrzuty dają jedną linię `zrzuty baz OK: …`.
+Na końcu sprawdza zrzuty baz z tej nocy ([HOM-250](https://linear.app/pawel-linkshell-homelab/issue/HOM-250), skrypt `zrzuty-baz` w [`deploy/nightly-backup`](../../../../../deploy/nightly-backup/README.md)) w pliku `/mnt/crucial/zrzuty-stan/stan.json`. Gdy pliku nie ma, gdy zrzuty są sprzed ostatniej 01:55 albo któraś pozycja (sejf, Firefly, Spliit) ma błąd, dopisuje linię `BŁĄD zrzuty baz: …` i kończy się kodem 1, także przy udanym `vzdump`. Udane zrzuty dają jedną linię `zrzuty baz OK: …`.
 
-Potem stan kopii poza domem ([HOM-251](https://linear.app/pawel-linkshell-homelab/issue/HOM-251), `kopia-poza-domem` w [`deploy/nightly-backup`](../nightly-backup/README.md)) z `/mnt/crucial/zrzuty-stan/poza-domem.json`. Błąd (kod 1, linia `BŁĄD kopia poza domem: …`): ostatni przebieg zakończony błędem albo brak udanej kopii od ponad 30 godzin. Bez błędu: brak stanu albo kopia jeszcze nieskonfigurowana (linia `OSTRZEŻENIE`, czeka na właściciela), pierwsze wysyłanie w toku lub przerwane limitem czasu (do 27 h od startu przebiegu), przebieg w toku przy udanej kopii sprzed mniej niż 54 h, nieczytelne pojedyncze pliki (`OSTRZEŻENIE`).
+Potem stan kopii poza domem ([HOM-251](https://linear.app/pawel-linkshell-homelab/issue/HOM-251), `kopia-poza-domem` w [`deploy/nightly-backup`](../../../../../deploy/nightly-backup/README.md)) z `/mnt/crucial/zrzuty-stan/poza-domem.json`. Błąd (kod 1, linia `BŁĄD kopia poza domem: …`): ostatni przebieg zakończony błędem albo brak udanej kopii od ponad 30 godzin. Bez błędu: brak stanu albo kopia jeszcze nieskonfigurowana (linia `OSTRZEŻENIE`, czeka na właściciela), pierwsze wysyłanie w toku lub przerwane limitem czasu (do 27 h od startu przebiegu), przebieg w toku przy udanej kopii sprzed mniej niż 54 h, nieczytelne pojedyncze pliki (`OSTRZEŻENIE`).
 
 Na końcu dysk sieciowy CT 106 `nas` ([HOM-281](https://linear.app/pawel-linkshell-homelab/issue/HOM-281), `/mnt/szybki`), tylko gdy ma wpis w `/etc/fstab`. Błąd (kod 1): dysk niezamontowany, SMART nieczytelny, zdrowie inne niż `PASSED`, realokowane, oczekujące lub nieodczytywalne sektory albo nieudany ostatni test SMART (`BŁĄD dysk sieciowy …`); zajętość powyżej 85 % (`OSTRZEŻENIE dysk sieciowy zajęty …`, też kod 1, żeby było widać). Dobry stan daje linię `dysk sieciowy OK: …`.
 
 ## Kiedy działa
 
 1. **Po backupie Immicha** — nakładka na `immich-library-backup.service` (`ExecStopPost=-…`). Uruchamia się po zakończeniu skryptu Immicha, czyli po końcu `vzdump` i po zleceniu wyłączenia ASUS-a. Wynik trafia do dziennika usługi Immicha. Znak `-` sprawia, że błąd `vzdump` nie oznacza backupu Immicha jako nieudanego.
-2. **Codziennie o 06:00** — `vzdump-check.timer` (`Persistent=true`). Działa także wtedy, gdy hook `vzdump` w ogóle nie uruchomił backupu Immicha. Przy błędzie `vzdump-check.service` kończy się stanem `failed`. Po każdym uruchomieniu jednostka zapisuje krok `sprawdzenie` dla dziennika agentów (`kopia-zdarzenie` z [`nightly-backup`](../nightly-backup/README.md#zdarzenia-kroków-dla-dziennika-hom-386), HOM-386).
+2. **Codziennie o 06:00** — `vzdump-check.timer` (`Persistent=true`). Działa także wtedy, gdy hook `vzdump` w ogóle nie uruchomił backupu Immicha. Przy błędzie `vzdump-check.service` kończy się stanem `failed`. Po każdym uruchomieniu jednostka zapisuje krok `sprawdzenie` dla dziennika agentów (`kopia-zdarzenie` z [`nightly-backup`](../../../../../deploy/nightly-backup/README.md#zdarzenia-kroków-dla-dziennika-hom-386), HOM-386).
 
 Na Homepage kafelek **Kopie zapasowe → Ostatni vzdump** (API PVE, pole „Wynik”) pokazuje tylko ostatnie zadanie. Nieudane wcześniejsze zadanie z tej samej nocy widać tylko w dzienniku `vzdump-check` (zmiana kafelka poza zakresem HOM-103).
 
@@ -40,12 +40,12 @@ Na Homepage kafelek **Kopie zapasowe → Ostatni vzdump** (API PVE, pole „Wyni
 
 ## Instalacja
 
-Po merge'u: `ssh pve-op deploy vzdump-check` według [`manifest.json`](manifest.json). Wymaga polityki `pve-op` z `vzdump-check` na liście `[deploy]` (ten sam PR) — politykę instaluje właściciel ([opis](../../docs/pve-op.md#kopia-i-aktualizacje)).
+Po merge'u: `ssh pve-op deploy vzdump-check` według [`manifest.json`](manifest.json). Wymaga polityki `pve-op` z `vzdump-check` na liście `[deploy]` (ten sam PR) — politykę instaluje właściciel ([opis](../../../../../docs/pve-op.md#kopia-i-aktualizacje)).
 
 Do tego czasu ręcznie na `pve` jako root (właściciel), z klonu repo na `origin/main`:
 
 ```bash
-cd deploy/vzdump-check
+cd .ai/platform/services/vzdump-check/kod
 install -m 0755 vzdump-check /usr/local/sbin/vzdump-check
 install -m 0644 vzdump-check.service vzdump-check.timer /etc/systemd/system/
 install -d -m 0755 /etc/systemd/system/immich-library-backup.service.d
@@ -62,8 +62,8 @@ ssh pve-op logs pve vzdump-check.service --since 1d
 ssh pve-op logs pve immich-library-backup.service --since 1d   # linia „vzdump OK …” na końcu
 ```
 
-Testy: `python3 deploy/vzdump-check/test_vzdump_check.py`.
+Testy: `python3 .ai/platform/services/vzdump-check/kod/test_vzdump_check.py`.
 
 ## Kopia i aktualizacje
 
-Stanu nie ma (tylko dziennik), więc kopii nie potrzeba. Skrypt używa `pvesh` i Pythona z systemu hosta; aktualizują się z hostem `pve` w oknie serwisowym ([Aktualizacje](../../docs/aktualizacje.md)). Nowa wersja skryptu: PR i `ssh pve-op deploy vzdump-check`.
+Stanu nie ma (tylko dziennik), więc kopii nie potrzeba. Skrypt używa `pvesh` i Pythona z systemu hosta; aktualizują się z hostem `pve` w oknie serwisowym ([Aktualizacje](../../../../../docs/aktualizacje.md)). Nowa wersja skryptu: PR i `ssh pve-op deploy vzdump-check`.

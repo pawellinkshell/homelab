@@ -237,7 +237,7 @@ Wbudowane AI Paperlessa 3.4 (ustawienia → AI) tylko podpowiada w oknie edycji,
 
 ### Krok paragony: zdjęcia paragonów (HOM-331)
 
-`terminy/paragony_krok.py` w tym samym kontenerze czyta nowe skany paragonów przez Claude Code (jak krok ocr-ai: obrazy z `pdftoppm`, `--tools ""`), zapisuje pozycje i kategorie produktów w SQLite i przekazuje paragon do dopasowania w Firefly III. Reguły odczytu, schemat odpowiedzi i lista kategorii są w `terminy/paragon_odczyt.py`, wspólnym ze skryptem ręcznym `scripts/finanse/paragony.py`. Opis dla użytkownika: [`docs/finanse.md`](../../../../docs/finanse.md#automat-paragonów-etap-2).
+`terminy/paragony_krok.py` w tym samym kontenerze czyta nowe skany paragonów przez Claude Code (jak krok ocr-ai: obrazy z `pdftoppm`, `--tools ""`), zapisuje pozycje i kategorie produktów w SQLite i przekazuje paragon do dopasowania w Firefly III. Reguły odczytu, schemat odpowiedzi i lista kategorii są w `terminy/paragon_odczyt.py`, wspólnym ze skryptem ręcznym `.ai/modules/firefly/kod/finanse/paragony.py`. Opis dla użytkownika: [`docs/finanse.md`](../../../../docs/finanse.md#automat-paragonów-etap-2).
 
 | Element | Opis |
 |---|---|

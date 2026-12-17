@@ -3,8 +3,8 @@ type: Module
 description: Stack pytania: fake Ollama API for HA, Claude answers with a daily limit, Parakeet STT, tool takeovers and the weekly dictionary update.
 domain: home
 code_refs: [.ai/modules/pytania/kod/serwer.py, .ai/modules/pytania/kod/docker-compose.yml, .ai/modules/glos/kod/przejecia.py]
-docs: [.ai/modules/pytania/kod/README.md, docs/asystent-glosowy.md]
-generated: {by: claude-code/homelab, at: 2026-12-14T13:06:42Z}
+docs: [.ai/modules/pytania/kod/README.md, .ai/modules/glos/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-17T03:35:58Z}
 stale_after: "2027-02-22"
 ---
 # Smart home: free questions (pytania)

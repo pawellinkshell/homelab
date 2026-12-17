@@ -3,8 +3,8 @@ type: Module
 description: City break proposals from the mail stack: wyjazdy.py scoring, loty.py fares (Travelpayouts), hotels via Claude, mail signals.
 domain: papers-and-money
 code_refs: [.ai/modules/poczta/kod/wyjazdy.py, .ai/modules/poczta/kod/loty.py, .ai/modules/poczta/kod/dojazdy.json, .ai/modules/poczta/kod/kierunki.json, .ai/modules/poczta/kod/test_wyjazdy.py, .ai/modules/poczta/kod/test_loty.py, .ai/modules/poczta/kod/test_noclegi.py, .ai/modules/poczta/kod/README.md]
-docs: [docs/poczta.md, .ai/modules/poczta/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-16T23:27:30Z}
+docs: [.ai/modules/poczta/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-17T05:12:37Z}
 stale_after: "2027-02-11"
 ---
 # Mail: city break (fares, hotels, mail signals)

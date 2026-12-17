@@ -3,8 +3,8 @@ type: Module
 description: Module poczta - read-only local archive of private mailboxes (mbsync, odsiew triage with Jev, webmail Dovecot + Roundcube, manual source cleanup, Tailscale) in CT 101, context mail of papers-and-money.
 parent: papers-and-money
 code_refs: [.ai/modules/poczta/kod/**]
-docs: [docs/poczta.md, .ai/modules/poczta/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-16T23:27:30Z}
+docs: [.ai/modules/poczta/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-17T05:12:37Z}
 stale_after: "2027-03-04"
 ---
 # Module: poczta

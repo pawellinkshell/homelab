@@ -2,9 +2,9 @@
 type: Module
 description: Physical node network - router ASUS RT-AX89X, LAN 192.168.51.0/24, DNS (AdGuard + router fallback), cabling, link guard and remote access.
 domain: platform
-code_refs: [docs/architecture.md, docs/switch-multigig.md, deploy/straznik-lacza/README.md]
-docs: [docs/service-addresses.md, docs/architecture.md, docs/switch-multigig.md, deploy/straznik-lacza/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
+code_refs: [docs/architecture.md, docs/switch-multigig.md, .ai/platform/services/straznik-lacza/kod/README.md]
+docs: [docs/service-addresses.md, docs/architecture.md, docs/switch-multigig.md, .ai/platform/services/straznik-lacza/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-16T23:07:27Z}
 stale_after: "2027-03-04"
 ---
 # Node `network`: router, LAN, DNS, link guard
@@ -20,7 +20,7 @@ Tier 0 node of `.ai/infra/` (epic HOM-867; the root card `.ai/infra/card.md` com
 - DNS: DHCP hands out AdGuard `192.168.51.13` (CT 102, primary, filtering, upstream Quad9 DoH) and the router `192.168.51.1` (fallback), search domain `home`. Both must answer `*.home` the same: names come only from router reservations, never AdGuard-only aliases (HOM-30: a CT took `.13` and broke DNS). [`docs/service-addresses.md` „DNS i aliasy `*.home`”]
 - When Lenovo is down, devices fall back to the router: internet and `*.home` keep working, filtering and Lenovo services do not. AdGuard limits a client to 20 queries/s by default. [`docs/service-addresses.md` „DNS i aliasy `*.home`”]
 - Remote access: Tailscale subnet router on `pve` for `192.168.51.0/24`, tailnet `tail5ef6d5.ts.net`, split DNS for `home` to `.13` then `.1`. Tailnet-only Serve is the pattern; Funnel only with an owner decision. [`docs/service-addresses.md` „Dostęp zdalny (Tailscale)”]
-- Link guard `straznik-lacza` on `pve` (timer every minute) pings the router through `vmbr0` and repairs the Lenovo USB NIC step by step, never rebooting; a failing USB primary leaves `bond0` once, with one alert, and returns only by hand. [`deploy/straznik-lacza/README.md`, `manifest.json` description; `docs/lenovo-pve.md` „Łącze zapasowe”]
+- Link guard `straznik-lacza` on `pve` (timer every minute) pings the router through `vmbr0` and repairs the Lenovo USB NIC step by step, never rebooting; a failing USB primary leaves `bond0` once, with one alert, and returns only by hand. [`.ai/platform/services/straznik-lacza/kod/README.md`, `manifest.json` description; `docs/lenovo-pve.md` „Łącze zapasowe”]
 
 ## Do
 1. New static address: follow card [network-ip](../../../okf/network-ip.md) „Do” and ask the owner for the router reservation.
