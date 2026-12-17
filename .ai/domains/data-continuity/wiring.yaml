@@ -50,7 +50,7 @@ events:
     consumer_services: [agent-ledger]
   - name: backup.iphone.done
     context: backup
-    carrier: /srv/iphone/stan.json in CT 201 (wynik ok, ostatnia_udana) and a POST to the HA webhook in /etc/iphone-kopia/ha.webhook (deploy/iphone-kopia/ct/iphone-kopia)
+    carrier: /srv/iphone/stan.json in CT 201 (wynik ok, ostatnia_udana) and a POST to the HA webhook in /etc/iphone-kopia/ha.webhook (.ai/infra/compute/iphone-kopia/kod/ct/iphone-kopia)
     producer: iphone-kopia
     # consumer: domain home (Home Assistant), see flow_candidates
   - name: backup.iphone.stored

@@ -12,7 +12,7 @@ import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KOPIA = os.path.join(HERE, *[".."] * 4, "deploy", "iphone-kopia", "ct", "iphone-kopia")
+KOPIA = os.path.join(HERE, *[".."] * 3, "infra", "compute", "iphone-kopia", "kod", "ct", "iphone-kopia")
 NOC = os.path.join(HERE, "asus", "iphone-kopia-noc")
 POWEROFF = os.path.join(HERE, "asus", "asus-poweroff-po-iphone")
 UDID = "00008150-000A1B2C3D4E5F60"
