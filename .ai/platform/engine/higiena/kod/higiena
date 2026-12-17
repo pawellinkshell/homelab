@@ -24,9 +24,9 @@ Detectors (`skanuj`):
 State: ~/.local/state/homelab/higiena.json (HIGIENA_STAN). Idempotency: event key `skan`.
 
 Usage:
-    scripts/higiena/higiena skanuj [--json] [--dzis YYYY-MM-DD]
-    scripts/higiena/higiena cykl [--proba]     # --proba: scan and print the task, start nothing
-    scripts/higiena/higiena zadanie RUN_ID     # print the issue text a finished run would give
+    .ai/platform/engine/higiena/kod/higiena skanuj [--json] [--dzis YYYY-MM-DD]
+    .ai/platform/engine/higiena/kod/higiena cykl [--proba]     # --proba: scan and print the task, start nothing
+    .ai/platform/engine/higiena/kod/higiena zadanie RUN_ID     # print the issue text a finished run would give
 
 Exit codes: 0 ok, 1 the run failed (state cleared, next cycle starts again), 2 bad usage,
 3 Orca/Linear error.
@@ -41,8 +41,8 @@ import re
 import subprocess
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "agent"))
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), *[".."] * 5))  # .ai/platform/engine/higiena/kod
+sys.path.insert(0, os.path.join(ROOT, "scripts", "agent"))
 sys.path.insert(0, os.path.join(ROOT, "scripts", "orca"))
 import rejestr  # noqa: E402  HOM-659: Orca run registry
 HOME = os.path.expanduser("~")
@@ -325,7 +325,7 @@ def issue_text(skan, run_id, confirmed, scanned):
               "* Każdy kandydat: osobne zadanie z poprawką albo komentarz, dlaczego zostaje.", "",
               "+++ Agent notes", "",
               "Scan `%s`, Orca run `%s` (workflow `higiena`, Sonnet): %d of %d candidates "
-              "confirmed. Source: `scripts/higiena/higiena`." % (skan, run_id, len(confirmed),
+              "confirmed. Source: `.ai/platform/engine/higiena/kod/higiena`." % (skan, run_id, len(confirmed),
                                                                   scanned),
               "", "+++"]
     return "\n".join(lines)
@@ -541,7 +541,7 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "agent"))
+    sys.path.insert(0, os.path.join(ROOT, "scripts", "agent"))
     try:
         import zdalnie
     except ModuleNotFoundError:

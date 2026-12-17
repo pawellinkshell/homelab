@@ -14,8 +14,8 @@ Kinds (rodzaj):
                 → pr-review --pr (one per head SHA, at most `limit_recenzji` Orca reviews per
                 PR, runs stopped on red checks and main merges after a PASS (pr-review merge_only, HOM-1087) not counted); a class B PR whose pr-review of that head ended `ok` → pr-review-b
   agent-eval    once per ISO week → agent-eval
-  higiena       delegates to `scripts/higiena/higiena cykl` (its own due rule and state)
-  linear-triaz  delegates to `scripts/triaz/triaz cykl` (its own due rule and state: the first
+  higiena       delegates to `.ai/platform/engine/higiena/kod/higiena cykl` (its own due rule and state)
+  linear-triaz  delegates to `.ai/platform/engine/triaz/kod/triaz cykl` (its own due rule and state: the first
                 tick of a workday starts the run, later ones post the report once, HOM-677)
 
 Idempotency: ledger `<state dir>/<rodzaj>.json`, one key per unit of work (`HOM-x`,
@@ -60,8 +60,8 @@ CONFIG = os.path.join(ROOT, ".ai", "orca", "automatyzacje.yaml")
 RODZAJE = ("linear-agent", "pr-review", "agent-eval", "higiena", "linear-triaz")
 # Kinds that hand the whole cycle to their own script (its own due rule and state); the
 # wrapper holds only this kind's cycle lock, so two ticks never run the script at once.
-DELEGOWANE = {"higiena": ("scripts", "higiena", "higiena"),
-              "linear-triaz": ("scripts", "triaz", "triaz")}
+DELEGOWANE = {"higiena": (".ai", "platform", "engine", "higiena", "kod", "higiena"),
+              "linear-triaz": (".ai", "platform", "engine", "triaz", "kod", "triaz")}
 SKIP_AGENT = 1  # precheck exit code: Orca skips the agent session
 
 

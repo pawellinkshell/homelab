@@ -306,10 +306,11 @@ def _existing_comment(ident, marker):
 
 
 def _raport_problems(body):
-    """Problems `scripts/raport/raport check` finds in a final report (Clean Agent M6, HOM-550)."""
+    """Problems `.ai/platform/engine/raport/kod/raport check` finds in a final report (Clean Agent M6, HOM-550)."""
     import importlib.machinery
     import importlib.util
-    path = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "raport", "raport")
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))),
+                        ".ai", "platform", "engine", "raport", "kod", "raport")
     loader = importlib.machinery.SourceFileLoader("raport_cli", path)
     spec = importlib.util.spec_from_loader("raport_cli", loader)
     mod = importlib.util.module_from_spec(spec)
@@ -328,7 +329,7 @@ def cmd_comment(a):
     if a.raport:
         problems = _raport_problems(body)
         if problems:
-            raise Fail(6, "report rejected, nothing written (scripts/raport/raport check):\n  "
+            raise Fail(6, "report rejected, nothing written (.ai/platform/engine/raport/kod/raport check):\n  "
                        + "\n  ".join(problems))
     if a.key:
         marker = _check_key(a.key)
@@ -471,7 +472,7 @@ def cmd_update(a):
 
 _OWNER_LABEL = "czeka-na-właściciela"
 _OWNER_ASK = "Dla właściciela"
-# the post-merge audit comments here every week (scripts/higiena/po_scaleniu.py); Linear takes no
+# the post-merge audit comments here every week (.ai/platform/engine/higiena/kod/po_scaleniu.py); Linear takes no
 # comment on an archived issue (HOM-1461)
 _AUDIT_SUMMARY_MARKER = "`agent-key: audyt-po-scaleniu:podsumowania`"
 

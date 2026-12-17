@@ -248,8 +248,8 @@ class Delegated(Base):
             lines = wz.delegate("linear-triaz", proba, sh=sh)
             self.assertEqual(lines, ["linear-triaz: rc 0", "Run abc started: 2 to judge, 1 certain."])
         self.assertEqual([c[0][1:] for c in calls],
-                         [[os.path.join(ROOT, "scripts", "triaz", "triaz"), "cykl"],
-                          [os.path.join(ROOT, "scripts", "triaz", "triaz"), "cykl", "--proba"]])
+                         [[os.path.join(ROOT, ".ai", "platform", "engine", "triaz", "kod", "triaz"), "cykl"],
+                          [os.path.join(ROOT, ".ai", "platform", "engine", "triaz", "kod", "triaz"), "cykl", "--proba"]])
         self.assertTrue(all(cwd == ROOT and timeout < 600 for _, cwd, timeout in calls))
         self.assertTrue(os.path.isfile(calls[0][0][1]))
 

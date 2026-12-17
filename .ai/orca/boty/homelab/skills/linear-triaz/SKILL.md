@@ -8,7 +8,7 @@ description: Read-only triage of the homelab Linear team HOM. Judges issues that
 The owner gets dozens of new HOM issues a week from agents and from themself. Most arrive
 without a priority, type or area, and deploy failures produce near-identical issues. A short
 daily list of proposals lets the owner fix that in minutes. Your value is judgement: the
-fixed rules in `scripts/triaz/triaz` already found the candidates; you decide which are real
+fixed rules in `.ai/platform/engine/triaz/kod/triaz` already found the candidates; you decide which are real
 and what the right values are.
 
 **Mandate: read and propose only.** Do not set labels, priorities or states, do not merge
@@ -46,7 +46,7 @@ other is closed as Duplicate.
 ## On demand in a session
 
 When the owner asks for a triage in chat, gather the data yourself with the Linear tools
-(team HOM, open issues; `fields` to keep it small), or run `scripts/triaz/triaz skanuj` where
+(team HOM, open issues; `fields` to keep it small), or run `.ai/platform/engine/triaz/kod/triaz skanuj` where
 `orca linear` works (CT 104). Judge with the same criteria and answer in Polish in the report
 layout of [references/kryteria.md](references/kryteria.md) („Układ raportu”). Apply nothing
 until the owner says which rows to apply; then change only those rows, and say what you changed.

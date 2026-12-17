@@ -93,7 +93,7 @@ TYPES = {
     # HOM-405: the weekly hygiene review (the issue's HYGIENE_REPORT, named per HOM-442); no issue
     # of its own, `issue` = the created report issue or null when nothing was confirmed.
     "factory.hygiene.reported": (None, "the repo hygiene review finished (data: skan, sha, kandydaci, "
-                                 "potwierdzone, rodzaje, run); written by scripts/higiena/higiena"),
+                                 "potwierdzone, rodzaje, run); written by .ai/platform/engine/higiena/kod/higiena"),
     # HOM-479, context backup: a restore test of one guest from PBS (HOM-18). One event per
     # guest; data: gosc ("VM 100"), kopia (backup id/time), odtworzenie_s, start_s, wynik
     # (ok|blad), optional opis. Written by hand (`zdarzenie dodaj`); key = gosc + kopia.
@@ -980,7 +980,7 @@ def ct103_load(path, start=None, end=None):
 # HOM-680: Kaizen (the factory changes itself) vs Ralph (the product changes). Patterns use the
 # CODEOWNERS syntax of automerge `matches`; the factory = class C of klasy.json plus this list.
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-FACTORY_PATHS = ["/scripts/agent/", "/scripts/orca/", "/scripts/higiena/", "/scripts/jev/",
+FACTORY_PATHS = ["/scripts/agent/", "/scripts/orca/", "/scripts/jev/",
                  "/scripts/okf/", "/.ai/", "/.agents/", "/.codex/",
                  "/AGENTS.md", "/deploy/claude-usage/", "/deploy/gh-runner/",
                  "/.ai/modules/homepage/kod/audyt-budowa/", "/.ai/modules/homepage/kod/audyt/"]  # audit pages built from OKF cards

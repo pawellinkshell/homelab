@@ -27,11 +27,11 @@ State: ~/.local/state/homelab/triaz.json (TRIAZ_STAN). The comment carries
 `<!-- linear-triaz dzien=YYYY-MM-DD -->` and is read back before any write (never twice).
 
 Usage:
-    scripts/triaz/triaz skanuj [--json] [--wejscie FILE] [--pelny] [--od ISO]
-    scripts/triaz/triaz cykl [--proba]          # --proba: scan and print the task, write nothing
-    scripts/triaz/triaz raport RUN_ID           # print the comment a finished run would give
-    scripts/triaz/triaz sprawdz FILE TASK_FILE  # format check of a saved kept list
-    scripts/triaz/triaz sprawdz-przebieg        # the same for the answer of the run in $ORCA_RUN_FILE
+    .ai/platform/engine/triaz/kod/triaz skanuj [--json] [--wejscie FILE] [--pelny] [--od ISO]
+    .ai/platform/engine/triaz/kod/triaz cykl [--proba]          # --proba: scan and print the task, write nothing
+    .ai/platform/engine/triaz/kod/triaz raport RUN_ID           # print the comment a finished run would give
+    .ai/platform/engine/triaz/kod/triaz sprawdz FILE TASK_FILE  # format check of a saved kept list
+    .ai/platform/engine/triaz/kod/triaz sprawdz-przebieg        # the same for the answer of the run in $ORCA_RUN_FILE
                                                 # (workflow check)
 
 Exit codes: 0 ok, 1 a write failed or its result is unknown, 2 bad usage, 3 Linear/Orca error.
@@ -48,7 +48,7 @@ import subprocess
 import sys
 from zoneinfo import ZoneInfo
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), *[".."] * 5))  # .ai/platform/engine/triaz/kod
 STAN = os.environ.get("TRIAZ_STAN", os.path.expanduser("~/.local/state/homelab/triaz.json"))
 ZESPOL = "HOM"
 ZADANIE_RAPORTOW = os.environ.get("TRIAZ_ZADANIE", "HOM-674")

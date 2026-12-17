@@ -21,7 +21,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [event-names](event-names.md) - Ledger event type names: old UPPER_CASE types and their <context>.<noun>.<past verb> names (NEW_NAMES).
 * [factory-metrics](factory-metrics.md) - Weekly factory metrics: zdarzenie metryki (FPY, fixes, owner asks, cost, Kaizen/Ralph commits), P-HOM-16 status update, ct103-metryki timer, label kaizen.
 * [handoff](handoff.md) - Starting the next session: handoff flags and exit codes, preamble, issue state, bounded context, prompt body.
-* [hygiene-review](hygiene-review.md) - Hygiene review: scripts/higiena scan (duplicates, orphan files, stale cards, glossary), Orca workflow higiena, one Linear issue, ct103-higiena timer.
+* [hygiene-review](hygiene-review.md) - Hygiene review: .ai/platform/engine/higiena/kod scan (duplicates, orphan files, stale cards, glossary), Orca workflow higiena, one Linear issue, ct103-higiena timer.
 * [claude](../infra/compute/claude/card.md) - Compute unit CT 103 `claude` on node lenovo (192.168.51.15) - container of the resident Claude Code agent and its timers.
 * [gh-runner](../infra/compute/gh-runner/card.md) - Compute unit CT 105 `gh-runner` on node lenovo (192.168.51.17) - locked-down container of the self-hosted CI runner, no inbound services.
 * [orca](../infra/compute/orca/card.md) - Compute unit CT 104 `orca` on node lenovo (192.168.51.16) - container that is the security boundary for unattended CLI agents.
@@ -38,10 +38,13 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [claude-code](../platform/engine/claude-code/card.md) - Engine part claude-code - CT 103, the resident Claude Code agent host - sessions, handoff, managed settings, hooks and usage, routed to the host folder and the older cards.
 * [claude-gate](../platform/engine/claude-gate/card.md) - Engine part claude-gate - the owner's lane 2 toggle and judge for `ssh pve|asus` and lane 3 owner approval; routed to the gate folder and standard host-access.
 * [gh-runner](../platform/engine/gh-runner/card.md) - Engine part gh-runner - CT 105, the one self-hosted GitHub Actions runner that runs the PR checks; routed to the host folder and card agent-workflow.
+* [higiena](../platform/engine/higiena/card.md) - Engine part higiena - repo hygiene scan and the post-merge audit, run daily by ct103-zadanie higiena from main-ro; mechanics in card hygiene-review.
 * [jev](../platform/engine/jev/card.md) - Engine part jev - the command gate hook of every unattended Claude and Codex step in CT 104, the lane 2 judge, and the Jev measurements; routed to card jev-gate.
 * [orca](../platform/engine/orca/card.md) - Engine part orca - the workflow engine of unattended agent runs in CT 104 (graph files, run registry, local fallback); routed to card orca.
 * [pr-flow](../platform/engine/pr-flow/card.md) - Engine part pr-flow - the path of a PR from CI to merge and deploy (merge-guard, pr-review, automerge classes, PR timer) and the event ledger behind it; routed to the older cards.
+* [raport](../platform/engine/raport/card.md) - Engine part raport - checker of the final report (Clean Agent M6) that `scripts/agent/linear comment --raport` runs before it writes; rules stay in policy clean-agent.
 * [tokens](../platform/engine/tokens/card.md) - Engine part tokens - subscription usage and limits of agent work (limit guards, supervisor pace, budget per issue, cost per task); routed to the older cards and standard token-economy.
+* [triaz](../platform/engine/triaz/card.md) - Engine part triaz - read-only Linear triage: fixed-rule candidates, Orca workflow linear-triaz judges them, one report comment on HOM-674; mechanics in card orca.
 * [issue-to-session](../platform/flows/issue-to-session/card.md) - Flow from a Linear HOM issue through executability matrix, supervisor pacing and handoff into an agent session that opens a PR or parks an owner ask.
 * [pr-to-deploy](../platform/flows/pr-to-deploy/card.md) - Flow of a Pull Request from CI and local checks through merge-guard review, eval, merge and post-merge deploy with smoke verification and rollback.
 * [claude-code](../platform/services/claude-code/agent/card.md) - CT 103 `claude` (192.168.51.15): Claude Code Remote Control sessions, handoff, supervisor, usage timer; managed settings in deploy/claude-code.

@@ -21,8 +21,8 @@ per finding key, so a later run never duplicates it) and once per ISO week one s
 (`linear comment --key`, on the issue keyed SUMMARY_KEY, created if missing), plus its own state file. Fixing a finding is a separate task.
 
 Usage:
-    scripts/higiena/po_scaleniu.py skanuj [--json]      # print findings, write nothing
-    scripts/higiena/po_scaleniu.py cykl [--proba]       # report new findings + weekly summary
+    .ai/platform/engine/higiena/kod/po_scaleniu.py skanuj [--json]      # print findings, write nothing
+    .ai/platform/engine/higiena/kod/po_scaleniu.py cykl [--proba]       # report new findings + weekly summary
 Options: --dni N (merged PRs of the last N days for (a)/(c), default 14), --max-nowych N
 (new issues per run, default 10; the rest waits for the next run).
 Exit codes: 0 done (findings or not), 1 a Linear write failed, 2 bad usage, 3 GitHub unreadable.
@@ -37,7 +37,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent.parent
+ROOT = HERE.parents[4]  # .ai/platform/engine/higiena/kod
 sys.path.insert(0, str(ROOT / "scripts" / "orca"))
 import rejestr  # noqa: E402  read-only use: runs()
 
@@ -54,7 +54,7 @@ KEY = "audyt-po-scaleniu"
 # its marker keeps the issue out of `linear archiwizuj-zakonczone` (HOM-1461)
 SUMMARY_KEY = KEY + ":podsumowania"
 SUMMARY_TITLE = "Audyt po scaleniu: tygodniowe podsumowania"
-SUMMARY_BODY = ("Tu audyt po scaleniu (`scripts/higiena/po_scaleniu.py`) dodaje raz w tygodniu "
+SUMMARY_BODY = ("Tu audyt po scaleniu (`.ai/platform/engine/higiena/kod/po_scaleniu.py`) dodaje raz w tygodniu "
                 "komentarz z podsumowaniem. To nie jest zadanie do wykonania: nie zamykać i nie "
                 "archiwizować.")
 DO_WDROZENIA = "do-wdrożenia"
@@ -551,7 +551,7 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "agent"))
+    sys.path.insert(0, str(ROOT / "scripts" / "agent"))
     try:
         import zdalnie
     except ModuleNotFoundError:

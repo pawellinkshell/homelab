@@ -1,0 +1,26 @@
+---
+type: Guide
+description: Engine part higiena - repo hygiene scan and the post-merge audit, run daily by ct103-zadanie higiena from main-ro; mechanics in card hygiene-review.
+domain: agent-factory
+code_refs: [.ai/platform/engine/higiena/kod/**]
+docs: [docs/clean-ai-workflow.md]
+generated: {by: claude-code/homelab, at: 2026-12-17T16:13:00Z}
+stale_after: "2027-03-17"
+---
+# Engine part: higiena (repo hygiene)
+
+Part of [engine](../card.md). Detail stays in card [hygiene-review](../../../okf/hygiene-review.md); this card only routes. Sources in brackets.
+
+## Facts
+- `ct103-zadanie higiena` (timer `ct103-higiena` 07:10, CT 103, main-ro) runs `kod/higiena cykl`, then `scripts/agent/pr-etykiety --uzgodnij`, `kod/po_scaleniu.py cykl` and `scripts/orca/promocja-uwag cykl`. [`deploy/claude-usage/ct103-zadanie`]
+- `kod/higiena cykl` starts Orca workflow `higiena` and files one Linear issue per confirmed scan. [`kod/higiena`; `.ai/orca/workflows/higiena.yaml`]
+- Both scripts work only in CT 103 (`tylko-ct103` in `deploy/claude-code/zdalne.json`). [`kod/higiena`; `kod/po_scaleniu.py`]
+
+## Do
+- A path change of `kod/` updates `ct103-zadanie`, `zdalne.json` and the matrix in the same PR; the installed `ct103-zadanie` changes only after `ssh pve-op deploy claude-usage`.
+
+## Don't
+- Never make the scan write to the repo.
+
+## Check
+- `python3 .ai/platform/engine/higiena/kod/test_higiena.py` and `test_po_scaleniu.py` (oracle `higiena-tests`).

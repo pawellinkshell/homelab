@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of scripts/raport/raport (HOM-533). Run: python3 scripts/raport/test_raport.py"""
+"""Tests of .ai/platform/engine/raport/kod/raport (HOM-533). Run: python3 .ai/platform/engine/raport/kod/test_raport.py"""
 import importlib.machinery
 import importlib.util
 import io

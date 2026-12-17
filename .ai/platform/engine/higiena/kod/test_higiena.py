@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of scripts/higiena/higiena (HOM-405). Run: python3 scripts/higiena/test_higiena.py"""
+"""Tests of .ai/platform/engine/higiena/kod/higiena (HOM-405). Run: python3 .ai/platform/engine/higiena/kod/test_higiena.py"""
 import datetime as dt
 import importlib.machinery
 import importlib.util
@@ -281,7 +281,7 @@ class Cykl(unittest.TestCase):
 
 class Workflow(unittest.TestCase):
     def test_workflow_matches_script(self):
-        root = os.path.dirname(os.path.dirname(HERE))
+        root = os.path.abspath(os.path.join(HERE, *[".."] * 5))
         with open(os.path.join(root, ".ai/orca/workflows/higiena.yaml"), encoding="utf-8") as f:
             text = f.read()
         self.assertIn("name: %s\n" % h.WORKFLOW, text)

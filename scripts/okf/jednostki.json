@@ -18,14 +18,11 @@
   "scripts": {
     "agent": {"unit": "split", "stage": "HOM-1661", "owner_merge": true, "note": "per file into engine units (pr-flow, merge-guard, handoff, tokens, ledger, claude-code, langfuse); ha-admin -> platform/engine/bramka; sekret -> platform/services/vaultwarden; automerge and klasy.json are class C; main-ro consumers on CT 103 (ct103-zadanie, nadzorca, pr-powiadomienia, handoff-par, merge-guard units) change first"},
     "checks": {"unit": "platform/engine/checks", "stage": "HOM-1661", "owner_merge": true, "note": "class C (except test_*.py); CI and every hook call run_checks.py"},
-    "higiena": {"unit": "platform/engine/higiena", "stage": "HOM-1661", "owner_merge": false, "note": "ct103-zadanie runs it from main-ro"},
     "jev": {"unit": "platform/engine/jev", "stage": "HOM-1661", "owner_merge": true, "note": "class C (jev.py, gate.py); pve-op GATE_FILES; CT 104 homelab-repo-sync installs jev.py and gate.py by path"},
     "okf": {"unit": "platform/engine/okf", "stage": "HOM-1661", "owner_merge": true, "note": "verifiability-matrix.json service-folder type names scripts/okf (class C)"},
     "orca": {"unit": "platform/engine/orca", "stage": "HOM-1661", "owner_merge": true, "note": "silnik.py is class C; CT 104 homelab-npm-update and orca-rejestr; CT 103 claude-usage and task-cost read rejestr.py from main-ro"},
-    "raport": {"unit": "platform/engine/raport", "stage": "HOM-1661", "owner_merge": false, "note": ""},
     "smoke": {"unit": "platform/services/smoke", "stage": "HOM-1660", "owner_merge": true, "note": "stosy.py holds KORZENIE (parity with pve-op, class C); merges with deploy/smoke"},
     "tokeny": {"unit": "platform/engine/tokens", "stage": "HOM-1661", "owner_merge": false, "note": ""},
-    "triage": {"unit": "platform/engine/triage", "stage": "HOM-1661", "owner_merge": false, "note": ""},
-    "triaz": {"unit": "platform/engine/triaz", "stage": "HOM-1661", "owner_merge": false, "note": ""}
+    "triage": {"unit": "platform/engine/triage", "stage": "HOM-1661", "owner_merge": false, "note": ""}
   }
 }
