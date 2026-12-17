@@ -21,7 +21,7 @@ title: Panel homelabu
 
     [Otwórz panel PVE](https://pve.home:8006){ .md-button .md-button--primary }
 
-    [Węzeł PVE](notatki-proxmox/lenovo-wezel-pve.md) · [Centrum danych](notatki-proxmox/lenovo-centrum-danych.md) · [Instrukcja](lenovo-pve.md)
+    [Węzeł PVE](notatki-proxmox/lenovo-wezel-pve.md) · [Centrum danych](notatki-proxmox/lenovo-centrum-danych.md) · [Instrukcja](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/lenovo/kod/README.md)
 
 -   :material-server: **ASUS N550JK**
 
@@ -111,7 +111,7 @@ title: Panel homelabu
 
 **Cel kopii:** PBS `192.168.51.14:8007` → datastore `wd12` → dysk USB WD 12 TB. Szczegółowy [diagram kolejności i warunków zakończenia](automation-inventory.md#kolejność-przebiegu-i-warunki-zakończenia).
 
-Incydent niedostępności Lenovo PVE i ręczny restart 2026-11-06 opisano w [procedurze diagnostycznej](lenovo-pve.md#incydent-lenovo-link-2026-11-06).
+Incydent niedostępności Lenovo PVE i ręczny restart 2026-11-06 opisano w [procedurze diagnostycznej](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/lenovo/kod/README.md#incydent-lenovo-link-2026-11-06).
 
 !!! info "Stan nie jest odczytywany na żywo"
     Panel zawiera linki i ostatnio udokumentowaną konfigurację. Nie monitoruje dostępności usług ani powodzenia najnowszej kopii. Weryfikuj kopie w historii zadań PVE i w zawartości datastore PBS.
@@ -150,7 +150,7 @@ Incydent niedostępności Lenovo PVE i ręczny restart 2026-11-06 opisano w [pro
 
 | Host | Centrum danych | Węzeł | Operacje |
 |---|---|---|---|
-| Lenovo L480 · `pve` | [Notatka](notatki-proxmox/lenovo-centrum-danych.md) | [Notatka](notatki-proxmox/lenovo-wezel-pve.md) | [PVE](lenovo-pve.md) · [Automatyzacje](automation-inventory.md) |
+| Lenovo L480 · `pve` | [Notatka](notatki-proxmox/lenovo-centrum-danych.md) | [Notatka](notatki-proxmox/lenovo-wezel-pve.md) | [PVE](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/lenovo/kod/README.md) · [Automatyzacje](automation-inventory.md) |
 | ASUS N550JK · `pbs` | [Notatka](notatki-proxmox/asus-centrum-danych.md) | [Notatka](notatki-proxmox/asus-wezel-pbs.md) | [PVE/PBS](asus-pve-pbs.md) · [Automatyzacje](automation-inventory.md) |
 
 *Dokumentacja opisuje konfigurację ostatnio potwierdzoną w rozmowie. Adresy lub aliasy oznaczone `TODO: Uzupełnij` wymagają sprawdzenia.*

@@ -3,8 +3,8 @@ type: Module
 description: Network disk for the home: CT 106 nas (Samba) on the owner's 750 GB HDD at /mnt/szybki.
 domain: data-continuity
 code_refs: [.ai/infra/compute/nas/kod/**]
-docs: [.ai/infra/compute/nas/kod/README.md, docs/lenovo-pve.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T17:11:25Z}
+docs: [.ai/infra/compute/nas/kod/README.md, .ai/infra/nodes/lenovo/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-17T23:55:22Z}
 stale_after: "2027-02-13"
 ---
 # NAS: CT 106 Samba on /mnt/szybki

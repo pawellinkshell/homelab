@@ -6,8 +6,8 @@ ip: 192.168.51.25
 description: Compute unit CT 108 `bramka` on node lenovo (192.168.51.25) - sealed container of the agents' read-only gate; no agent account.
 domain: platform
 code_refs: [deploy/bramka/utworz-ct.sh, deploy/bramka/53bramka-docker]
-docs: [docs/bramka-podgladu.md, docs/lenovo-pve.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
+docs: [docs/bramka-podgladu.md, .ai/infra/nodes/lenovo/kod/README.md, docs/service-addresses.md]
+generated: {by: claude-code/homelab, at: 2026-12-17T23:55:22Z}
 stale_after: "2027-03-04"
 ---
 # Compute `bramka`: CT 108
@@ -15,11 +15,11 @@ stale_after: "2027-03-04"
 Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenovo). The gate itself (ports, credentials, allow-lists, deploy) is in its service folder [bramka](../../../platform/services/bramka/agent/card.md); this card holds only the container. `deploy/bramka/**` is class C (owner merges): this card only points at it. Sources in brackets.
 
 ## Facts
-- LXC 108 `bramka` on `pve`: Debian 13, unprivileged, `nesting=1`, `keyctl=1`, `onboot=1`, 2 cores, 2048 MiB RAM + 512 MiB swap, rootfs 8 GB on `local-lvm`. [`deploy/bramka/utworz-ct.sh` `pct create`; `docs/lenovo-pve.md` „Bramka podglądu (CT 108)”]
+- LXC 108 `bramka` on `pve`: Debian 13, unprivileged, `nesting=1`, `keyctl=1`, `onboot=1`, 2 cores, 2048 MiB RAM + 512 MiB swap, rootfs 8 GB on `local-lvm`. [`deploy/bramka/utworz-ct.sh` `pct create`; `.ai/infra/nodes/lenovo/kod/README.md` „Bramka podglądu (CT 108)”]
 - Address `192.168.51.25`, MAC `BC:24:11:6C:08:25`, router name `bramka` (`bramka.home`); reservation still to be added. [`docs/service-addresses.md` „Mapa adresów”]
-- Separate CT so an agent with `ssh docker` (CT 101) cannot read the gate's credentials (HOM-309). No agent account, `ssh` masked; the owner enters with `pct enter 108`. [`docs/lenovo-pve.md` „Bramka podglądu (CT 108)”]
-- Docker from `download.docker.com`; files arrive only through `ssh pve-op deploy bramka`. [`docs/lenovo-pve.md`]
-- Backup: nightly vzdump (`all=1`) keeps `/etc/bramka/bramka.env` and `/var/log/bramka`; the rest is in the repo, rebuild with `deploy/bramka/utworz-ct.sh`. Updates: unattended-upgrades security + `download.docker.com` (`53bramka-docker`). [`docs/lenovo-pve.md`]
+- Separate CT so an agent with `ssh docker` (CT 101) cannot read the gate's credentials (HOM-309). No agent account, `ssh` masked; the owner enters with `pct enter 108`. [`.ai/infra/nodes/lenovo/kod/README.md` „Bramka podglądu (CT 108)”]
+- Docker from `download.docker.com`; files arrive only through `ssh pve-op deploy bramka`. [`.ai/infra/nodes/lenovo/kod/README.md`]
+- Backup: nightly vzdump (`all=1`) keeps `/etc/bramka/bramka.env` and `/var/log/bramka`; the rest is in the repo, rebuild with `deploy/bramka/utworz-ct.sh`. Updates: unattended-upgrades security + `download.docker.com` (`53bramka-docker`). [`.ai/infra/nodes/lenovo/kod/README.md`]
 - Egress firewall of the agent CTs 103/104 that forces them through this gate: `deploy/zapora-agentow/` (owner installs, class C). [`deploy/zapora-agentow/README.md`]
 
 ## Do
