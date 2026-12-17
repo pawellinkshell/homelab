@@ -11,7 +11,7 @@ Unit of work: one source's credentials in `/opt/zdrowie`. Every step needs an ow
 - `docker compose run --rm zbieracz stan` shows `czeka na konfigurację` or a login error for a source. A short network outage is no reason: the next run retries. [`.ai/modules/zdrowie/kod/zbieracz/zbieracz.py`]
 
 ## Steps
-1. Park a „Dla właściciela” ask with the steps of `docs/zdrowie.md` „Konfiguracja” (run in CT 101: `pct enter 101`, then `cd /opt/zdrowie`). Secrets are typed in the terminal or written with `read -rs`, never pasted into chat.
+1. Park a „Dla właściciela” ask with the steps of `.ai/modules/zdrowie/kod/README.md` „Konfiguracja” (run in CT 101: `pct enter 101`, then `cd /opt/zdrowie`). Secrets are typed in the terminal or written with `read -rs`, never pasted into chat.
 2. Withings: own developer application of this stack; client id and secret into `sekrety/withings-client-id` and `sekrety/withings-client-secret`, then `docker compose run --rm -it zbieracz withings-autoryzuj`. Do not reuse another application: its refresh token would be invalidated.
 3. Garmin, two separate logins: `docker compose run --rm -it zbieracz garmin-loguj`, and `docker compose run --rm -it garmin-fetch-data` (stop with Ctrl+C once it fetches, then `docker compose up -d garmin-fetch-data`).
 4. Tanita: My TANITA login in `tanita-konfig/scaleconnect.yaml` (mode 600, template `.ai/modules/zdrowie/kod/scaleconnect.yaml.example`; the password must have no spaces), then `docker compose up -d smartscaleconnect`.

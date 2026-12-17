@@ -1,9 +1,9 @@
 ---
 type: Module
 description: straznik-lacza on pve: pings the router every minute; a failing USB bond primary leaves bond0 for good (manual return), other ports recover step by step; never reboots.
-code_refs: [deploy/straznik-lacza/**, .ai/platform/services/straznik-lacza/agent/events.yaml, .ai/platform/services/straznik-lacza/agent/invariants.yaml, .ai/platform/services/straznik-lacza/agent/agent.yaml]
-docs: [deploy/straznik-lacza/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T15:00:00Z}
+code_refs: [.ai/platform/services/straznik-lacza/kod/**, .ai/platform/services/straznik-lacza/agent/events.yaml, .ai/platform/services/straznik-lacza/agent/invariants.yaml, .ai/platform/services/straznik-lacza/agent/agent.yaml]
+docs: [.ai/platform/services/straznik-lacza/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-16T23:07:27Z}
 stale_after: "2027-02-18"
 ---
 # Link guard (service card)
@@ -21,7 +21,7 @@ Host stack on `pve` (HOM-475). Addressing facts stay in card [network-ip](../../
 - Cause on 2026-11-22: USB 2.5 GbE RTL8156B stopped forwarding without losing carrier; cable follow-up HOM-478.
 
 ## Do
-1. Change: edit, `python3 deploy/straznik-lacza/test_straznik_lacza.py`, PR, `ssh pve-op deploy straznik-lacza`.
+1. Change: edit, `python3 .ai/platform/services/straznik-lacza/kod/test_straznik_lacza.py`, PR, `ssh pve-op deploy straznik-lacza`.
 
 ## Don't
 - Never add a reboot step; never hard-code the NIC name.

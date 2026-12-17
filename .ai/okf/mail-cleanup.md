@@ -3,8 +3,8 @@ type: Module
 description: Manual source cleanup of mailboxes (sprzatanie.py): IMAP MOVE of approved bulk domains to the provider Trash.
 domain: papers-and-money
 code_refs: [.ai/modules/poczta/kod/sprzatanie.py, .ai/modules/poczta/kod/test_sprzatanie.py]
-docs: [docs/poczta.md, .ai/modules/poczta/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T18:20:06Z}
+docs: [.ai/modules/poczta/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-17T05:12:37Z}
 stale_after: "2027-02-11"
 ---
 # Mail: source cleanup (sprzatanie)

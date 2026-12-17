@@ -3,7 +3,7 @@
 # Warstwa 1: surowe archiwum tylko do dopisywania, /mnt/crucial/zdrowie/surowe (kopia nocna i
 # poza domem). Warstwa 2: wykresy (InfluxDB + Grafana), zawsze do odbudowania z archiwum.
 # LAN: http://192.168.51.12:8150. Poza domem: Tailscale (https://zdrowie.tail5ef6d5.ts.net), bez
-# Funnel. Sekrety tylko w ./.env i ./sekrety, wzór: .env.example. Opis: docs/zdrowie.md.
+# Funnel. Sekrety tylko w ./.env i ./sekrety, wzór: .env.example. Opis: README.md.
 name: zdrowie
 services:
   influxdb:

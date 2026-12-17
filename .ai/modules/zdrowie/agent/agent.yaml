@@ -23,7 +23,7 @@ tools:
   host:
     - ssh pve-op app-diff zdrowie
     - ssh pve-op app-deploy zdrowie   # wdroz.py rolls back on a ❌ check (DEPLOY.md)
-write_paths: [.ai/modules/zdrowie/kod/**, docs/zdrowie.md, .ai/modules/zdrowie/**]
+write_paths: [.ai/modules/zdrowie/kod/**, .ai/modules/zdrowie/**]
 never:
   - write health values to Linear, the repo, logs or the state file
   - delete or rewrite files in /mnt/crucial/zdrowie/surowe

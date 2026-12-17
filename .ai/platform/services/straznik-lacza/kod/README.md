@@ -63,7 +63,7 @@ Na hoście to samo robi `systemctl start straznik-lacza-usb-wroc.service` albo `
 
 ## Alert dla właściciela
 
-Gatus (CT 109) sprawdza „Router” co 2 min. Po 5 kolejnych błędach (ok. 10 min) wysyła alert „Lenovo bez łącza do routera” przez webhook Home Assistanta (konfiguracja w [`.ai/modules/homepage/kod/gatus/config.yaml`](../../.ai/modules/homepage/kod/gatus/config.yaml)). Strażnik zaczyna naprawę po ok. 3 min, więc alert oznacza, że naprawa nie pomogła.
+Gatus (CT 109) sprawdza „Router” co 2 min. Po 5 kolejnych błędach (ok. 10 min) wysyła alert „Lenovo bez łącza do routera” przez webhook Home Assistanta (konfiguracja w [`.ai/modules/homepage/kod/gatus/config.yaml`](../../../../modules/homepage/kod/gatus/config.yaml)). Strażnik zaczyna naprawę po ok. 3 min, więc alert oznacza, że naprawa nie pomogła.
 
 **Ograniczenie:** gdy Lenovo nie ma łącza, nie ma go też Home Assistant (VM 100 na tym samym hoście). Webhook dochodzi do HA, ale push na telefon nie wyjdzie, bo HA nie ma internetu. Zostaje wpis w dzwonku HA („Powiadomienia”). Na telefon przychodzi dopiero wiadomość o powrocie łącza („🟢 Koniec alarmu: Lenovo bez łącza do routera”; tytuł składa się z opisu alertu, wspólny szablon z alertem CT 103, [HOM-544](https://linear.app/pawel-linkshell-homelab/issue/HOM-544)). Prawdziwe powiadomienie w trakcie awarii wymaga drugiej drogi do internetu (np. zapasowe łącze z [HOM-478](https://linear.app/pawel-linkshell-homelab/issue/HOM-478)).
 
@@ -95,7 +95,7 @@ Konfiguracja webhooka (raz, właściciel):
 
     Wpis w dzwonku jest pierwszy, bo push w trakcie awarii się nie uda.
 
-2. W CT 109 dopisz adres do `/opt/homepage/.env` (zmienna `GATUS_HA_WEBHOOK`, wzór w [`.env.example`](../../.ai/modules/homepage/kod/.env.example)), np. `read -rs` i dopisanie linii `GATUS_HA_WEBHOOK=http://192.168.51.11/api/webhook/<webhook_id>`.
+2. W CT 109 dopisz adres do `/opt/homepage/.env` (zmienna `GATUS_HA_WEBHOOK`, wzór w [`.env.example`](../../../../modules/homepage/kod/.env.example)), np. `read -rs` i dopisanie linii `GATUS_HA_WEBHOOK=http://192.168.51.11/api/webhook/<webhook_id>`.
 3. Wdrożenie stosu `homepage` (agent: `python3 scripts/smoke/wdroz.py homepage`) tworzy kontener `gatus` od nowa ze zmienną.
 
 Bez zmiennej Gatus pomija alert (ostrzeżenie w dzienniku `gatus`), a sondy działają dalej.
@@ -131,7 +131,7 @@ ssh pve-op logs pve straznik-lacza.service   # pierwszy przebieg: „łącze OK:
 
 Na hoście: `straznik-lacza --proba` (sprawdzenie bez naprawy i bez zapisu stanu), `straznik-lacza --stan` (historia przerw). Zdrowe przebiegi nie piszą do dziennika; wpisy pojawiają się tylko przy braku odpowiedzi routera i po powrocie łącza.
 
-Testy: `python3 deploy/straznik-lacza/test_straznik_lacza.py`.
+Testy: `python3 .ai/platform/services/straznik-lacza/kod/test_straznik_lacza.py`.
 
 **Próba naprawy na żywo** (przerwa w sieci ok. kilku sekund do minuty) tylko za zgodą właściciela: na `pve` `systemctl stop straznik-lacza.timer`, ręczne kroki z tabeli wyżej, potem `systemctl start straznik-lacza.timer`.
 
