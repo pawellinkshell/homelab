@@ -70,7 +70,7 @@
     "scripts/agent/sekret": "tylko-ct103",
     "scripts/agent/sesje-stan": "lokalnie",
     "scripts/agent/stanowisko-check": "lokalnie",
-    "scripts/audyt/vzdump.py": "tylko-ct103",
+    ".ai/modules/homepage/kod/audyt-budowa/vzdump.py": "tylko-ct103",
     "scripts/checks/check_forma.py": "lokalnie",
     "scripts/checks/check_okf.py": "lokalnie",
     "scripts/checks/check_secrets.py": "lokalnie",

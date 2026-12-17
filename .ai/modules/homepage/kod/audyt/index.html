@@ -6227,7 +6227,7 @@ const DATA = {
   {
    "name": "updates",
    "path": "updates.md",
-   "desc": "Who updates what, and the safe deploy path."
+   "desc": "Docker image updates - Renovate PRs, merge by merge-guard, deploy by renowacja, rollback; the platform's image mechanism."
   },
   {
    "name": "updates-checks",
@@ -6325,11 +6325,6 @@ const DATA = {
    "desc": "Platform service smoke - smoke checks of every stack and component every 30 min, renowacja (deploy after merge with rollback), daily drift check and weekly image cleanup, timers in CT 103."
   },
   {
-   "name": "updates",
-   "path": "../platform/services/updates/card.md",
-   "desc": "Platform service updates - one service from three code folders - security-only unattended-upgrades in the containers, the hourly update report of the Proxmox hosts, and WUD watching the CT 109 images."
-  },
-  {
    "name": "vaultwarden",
    "path": "../platform/services/vaultwarden/card.md",
    "desc": "Platform service Vaultwarden - the only password vault, in CT 109 behind a Tailscale sidecar; deployed by hand by the owner (deploy manual, no pve-op manifest)."
@@ -6353,6 +6348,11 @@ const DATA = {
    "name": "sso",
    "path": "../platform/standards/sso/card.md",
    "desc": "Platform standard for login - one passkey identity provider (Pocket ID, OIDC), forward auth behind Caddy, access by group, a local emergency account per app."
+  },
+  {
+   "name": "updates",
+   "path": "../platform/standards/updates/card.md",
+   "desc": "Platform standard for updates - every layer is updated automatically or reported, the risk model per layer, and the rules every layer's update path keeps."
   },
   {
    "name": "secrets",

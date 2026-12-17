@@ -1,5 +1,5 @@
 {
- "opis": "Nocne zadanie vzdump na pve (HOM-26, HOM-468). Źródło prawdy dla /etc/pve/jobs.cfg; sprawdzenie: python3 scripts/audyt/vzdump.py. Zmianę na hoście robi właściciel (Centrum danych → Kopie zapasowe), potem ten plik w tym samym PR co dokumentacja.",
+ "opis": "Nocne zadanie vzdump na pve (HOM-26, HOM-468). Źródło prawdy dla /etc/pve/jobs.cfg; sprawdzenie: python3 .ai/modules/homepage/kod/audyt-budowa/vzdump.py. Zmianę na hoście robi właściciel (Centrum danych → Kopie zapasowe), potem ten plik w tym samym PR co dokumentacja.",
  "zadania": [
   {
    "type": "vzdump",

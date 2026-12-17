@@ -226,7 +226,7 @@ journalctl -u 'ct103-zadanie-alarm@*' -n 20
 systemctl show ct103-zadanie@langfuse -p OnFailure
 ```
 
-Nowe zadanie: dopisać je do `ct103-zadanie`, dodać `ct103-<zadanie>.timer` i wpis w `manifest.json`. Dawne polecenia `install-cron` usunięto (HOM-467). Harmonogram `vzdump` sprawdza `python3 scripts/audyt/vzdump.py` (HOM-468).
+Nowe zadanie: dopisać je do `ct103-zadanie`, dodać `ct103-<zadanie>.timer` i wpis w `manifest.json`. Dawne polecenia `install-cron` usunięto (HOM-467). Harmonogram `vzdump` sprawdza `python3 .ai/modules/homepage/kod/audyt-budowa/vzdump.py` (HOM-468).
 
 `handoff-par` (nadpisanie właściciela: do 4 sesji naraz, limit dzienny 100) jest w `scripts/agent/handoff-par` (HOM-467). `~/.local/bin/handoff-par` to dowiązanie do pliku w worktree `main-ro`, które zakłada się raz:
 

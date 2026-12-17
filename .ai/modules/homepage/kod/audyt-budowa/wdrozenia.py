@@ -1,13 +1,13 @@
 """Audit page „Wdrożenia i klasa C” (HOM-580): how far every deploy/<x> is from a safe automatic deploy.
 
-Curated: scripts/audyt/wdrozenia.json (stages of HOM-579, agent-permission folders, repo path rules
+Curated: .ai/modules/homepage/kod/audyt-budowa/wdrozenia.json (stages of HOM-579, agent-permission folders, repo path rules
 with their target class, target pipeline diagram). Computed on every build, from the repo only:
 - deploy/*/                       one row per folder
 - deploy/pve-op/policy.toml       [apps] stacks (app-deploy) and [deploy] components (pve-op deploy)
 - scripts/smoke/smoke.py STACKS   which rows have smoke checks
 - scripts/agent/automerge         classify(): who merges a change today (A/B agent, C/none owner)
 - deploy/pve-op/pve-op            `deploy-rollback` in its help: components roll back (HOM-581)
-Template: scripts/audyt/wdrozenia.html, written to .ai/modules/homepage/kod/audyt/fabryka.html (the Homepage
+Template: .ai/modules/homepage/kod/audyt-budowa/wdrozenia.html, written to .ai/modules/homepage/kod/audyt/fabryka.html (the Homepage
 manifest is at the pve-op limit of 40 files, so this page took the file of „Ciemna fabryka”, whose
 diagram now lives in przypadki.html#fabryka).
 """
@@ -18,11 +18,11 @@ import sys
 import tomllib
 from pathlib import Path
 
-sys.path.append(str(Path(__file__).resolve().parents[1] / "smoke"))
+sys.path.append(str(Path(__file__).resolve().parents[5] / "scripts" / "smoke"))
 import stosy  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
+ROOT = HERE.parents[4]
 PLIK = "fabryka.html"
 
 
