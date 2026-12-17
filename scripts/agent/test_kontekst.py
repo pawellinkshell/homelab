@@ -157,7 +157,7 @@ class KontekstTest(unittest.TestCase):
         b = K.build(K.targets(["paperless"]))
         self.assertTrue(b.startswith("Bounded Context (HOM-381): Obszar/paperless → service `paperless`."))
         self.assertIn("do not read the OKF index", b)
-        self.assertIn("- Write only: docs/dokumenty.md", b)
+        self.assertIn("- Write only: .ai/okf/paperless-terminy.md, .ai/modules/paperless/**", b)
         self.assertIn("- MCP servers: claude_ai_Linear, okf, paperless.", b)
         self.assertIn("  - barcode-dpi: ", b)
         for f in ("modules/paperless/card.md", "modules/paperless/generated.md",
