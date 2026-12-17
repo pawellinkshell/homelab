@@ -3,8 +3,8 @@ type: Module
 description: Module pytania - stack in CT 101 that gives Home Assistant a Claude conversation agent (fake Ollama API, tool takeovers, daily limit, cost log) and Parakeet speech to text, context voice of home.
 parent: home
 code_refs: [.ai/modules/pytania/kod/**]
-docs: [.ai/modules/pytania/kod/README.md, docs/asystent-glosowy.md]
-generated: {by: claude-code/homelab, at: 2026-12-14T13:06:42Z}
+docs: [.ai/modules/pytania/kod/README.md, .ai/modules/glos/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-17T03:35:58Z}
 stale_after: "2027-03-04"
 ---
 # Module: pytania
