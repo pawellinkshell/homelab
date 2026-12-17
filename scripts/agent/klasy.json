@@ -83,6 +83,8 @@
     ["A", "/.ai/index.md"],
     ["B", "stosy"],
     ["B", "komponenty"],
+    ["A", "/.ai/infra/nodes/*/kod/README.md"],
+    ["A", "/.ai/infra/compute/nas/kod/README.md"],
     [null, "/.ai/infra/*/*/kod/"],
     [null, "/.ai/infra/*/*/kod"],
     ["A", "/.ai/infra/*/*.md"],
