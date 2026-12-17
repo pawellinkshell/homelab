@@ -257,9 +257,15 @@ def on_calendar(texts):
     return values
 
 
-def tile_section(tiles):
+def tile_section(tiles, own=""):
+    """A link into another module's folder is not written: a module names events, not modules (HOM-867)."""
+    mine = re.match(r"\.ai/modules/[\w-]+/", own)
+
+    def link(h):
+        m = re.search(r"\.ai/modules/[\w-]+/", h)
+        return h if not m or (mine and m.group(0) == mine.group(0)) else "(link into another module)"
     return ["", "## Homepage tiles", ""] + (
-        [f"- „{g}” → „{t}”{f' (widget `{w}`)' if w else ''}: {h}" for g, t, h, w in tiles] or ["- none"])
+        [f"- „{g}” → „{t}”{f' (widget `{w}`)' if w else ''}: {link(h)}" for g, t, h, w in tiles] or ["- none"])
 
 
 def folder_files(path):
@@ -405,7 +411,7 @@ def generate(service, root=ROOT):
     out.append("- " + (", ".join(f"`{f['src']}`" + (f" (restart {', '.join(f['restart'])})" if f.get("restart") else "")
                                  for f in files) or "none in manifest"))
 
-    out += tile_section(homepage_tiles(root, endpoints, ts_names))
+    out += tile_section(homepage_tiles(root, endpoints, ts_names), deploy)
 
     out += ["", "## Backup", ""]
     out.append(f"- CT {ct} disk (`./data`, databases under `/opt/{service}`): nightly vzdump (`all=1`)"
