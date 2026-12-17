@@ -227,6 +227,10 @@ class UnitTest(unittest.TestCase):
                   ".ai/platform/services/x/agent/agent.yaml", ".ai/infra/nodes/lenovo/deploy/x",
                   ".ai/infra/compute/lab/kodx/a.md"):
             self.assertEqual(am.classify(p), "A", p)
+        # HOM-1754: a docs-only README in nodes/nas kod is A, the rest of that kod stays the owner's
+        for p in (".ai/infra/nodes/asus/kod/README.md", ".ai/infra/compute/nas/kod/README.md"):
+            self.assertEqual(am.classify(p), "A", p)
+        self.assertIsNone(am.classify(".ai/infra/compute/nas/kod/ct/smb.conf"))
         # every C deploy/<x>/ has its future home at the unit of scripts/okf/jednostki.json as C
         units = json.loads((REPO / "scripts/okf/jednostki.json").read_text())["deploy"]
         for x, row in units.items():
