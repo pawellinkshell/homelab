@@ -85,7 +85,7 @@
     "scripts/orca/promocja-uwag": "lokalnie",
     "scripts/orca/rejestr.py": "tylko-ct103",
     "scripts/sejf/sejf-dostep": "tylko-ct103",
-    "scripts/smart-home/inwentarz.py": "tylko-ct103",
+    ".ai/modules/homeassistant/kod/inwentarz.py": "tylko-ct103",
     "scripts/smoke/e2e.py": "tylko-ct103",
     "scripts/smoke/notatki.py": "biblioteka",
     "scripts/smoke/renowacja.py": "tylko-ct103",
