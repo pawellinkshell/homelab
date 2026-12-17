@@ -28,7 +28,7 @@ _loader.exec_module(po)
 
 POL = po.load_policy(os.path.join(HERE, "policy.toml"))
 ROOT = os.path.dirname(os.path.dirname(HERE))
-STOSY = os.path.join(ROOT, "scripts", "smoke", "stosy.py")  # not in the self-update temp copy
+STOSY = os.path.join(ROOT, ".ai", "platform", "services", "smoke", "kod", "stosy.py")  # not in the self-update temp copy
 
 
 def repo_manifest(name):
@@ -2463,7 +2463,7 @@ class SelfUpdate(DeployBase):
 
     @unittest.skipUnless(os.path.isfile(STOSY), "self-update temp copy: would run itself again")
     def test_real_tests_pass_in_the_temp_copy(self):
-        """HOM-1156 A3: this file passes without scripts/smoke/, manifests in either place."""
+        """HOM-1156 A3: this file passes without .ai/platform/services/smoke/kod/, manifests in either place."""
         files = {}
         for name in ("pve-op", "policy.toml", "test_pve_op.py"):
             with open(os.path.join(HERE, name)) as f:
@@ -2598,7 +2598,7 @@ class StackDir(DeployBase):
             with self.subTest(name=name), self.assertRaises(po.Deny):  # bad name in the policy
                 po.stack_dir(commit, name)
 
-    @unittest.skipUnless(os.path.isfile(STOSY), "self-update temp copy has no scripts/smoke/")
+    @unittest.skipUnless(os.path.isfile(STOSY), "self-update temp copy has no .ai/platform/services/smoke/kod/")
     def test_a3_parity_with_stosy(self):
         stosy = load_stosy()
         self.assertEqual(po.KORZENIE, stosy.KORZENIE)

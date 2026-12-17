@@ -21,4 +21,4 @@ Unit of work: `/opt/filebrowser/.env` (`FILEBROWSER_OIDC_CLIENT_ID`, `FILEBROWSE
 
 ## Check
 - The owner signs in with the Pocket ID button on `https://lab.home:8090`; members of group `filebrowser_admin` see the admin settings.
-- `python3 scripts/smoke/smoke.py filebrowser`.
+- `python3 .ai/platform/services/smoke/kod/smoke.py filebrowser`.

@@ -2,8 +2,8 @@
 """zapora.py: does the agent egress firewall hold? (HOM-247, deploy/zapora-agentow)
 
 Run inside CT 103 or CT 104 (stdlib only, read-only: TCP connects, no data sent):
-    python3 scripts/smoke/zapora.py           # table + exit 0 when every door is as expected
-    python3 scripts/smoke/zapora.py --json
+    python3 .ai/platform/services/smoke/kod/zapora.py           # table + exit 0 when every door is as expected
+    python3 .ai/platform/services/smoke/kod/zapora.py --json
 
 Each probe is a TCP connect with a short timeout. "open" = the connection was accepted;
 "closed" = refused (the firewall REJECT answers with a TCP reset) or timed out. Before the

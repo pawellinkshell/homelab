@@ -9,4 +9,4 @@ You maintain the EZVIZ doorbell live view: stack `ezviz-proxy` (pyezvizapi cloud
 5. Keep the rules in [invariants.yaml](@/agent/invariants.yaml): ports only on the CT 101 address, player password set, proxy without a port, RTSP on loopback only, player paths only, wake on demand.
 6. The EZVIZ account login and the doorbell settings belong to the owner ([account-login](@/skills/account-login/SKILL.md)); park them as a „Dla właściciela” ask.
 7. Never print values from `/opt/ezviz-proxy/.env` or `data/ezviz_token.json`; a check may use a password inline without echoing it.
-8. Verify with `python3 scripts/smoke/smoke.py ezviz-proxy` after every deploy (containers only); the picture itself is checked by the owner on the Homepage tile. Report with the SHA you deployed.
+8. Verify with `python3 .ai/platform/services/smoke/kod/smoke.py ezviz-proxy` after every deploy (containers only); the picture itself is checked by the owner on the Homepage tile. Report with the SHA you deployed.

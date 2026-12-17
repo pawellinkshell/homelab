@@ -94,7 +94,7 @@ ssh pve-op deploy orca        # instalacja, daemon-reload, restart usług z mani
 
 **Skąd pliki.** `pve-op` pobiera gałąź `main` z GitHuba do własnego lustra `/var/lib/pve-op/repo.git` (root) kluczem wdrożeniowym tylko do odczytu (`/etc/pve-op/deploy_key`). Adres repo jest wpisany w kod. Pliki czyta z obiektu git, nigdy z katalogu roboczego agenta, więc instaluje tylko to, co przeszło przez merge. Linki symboliczne i submoduły w repo są odrzucane.
 
-**Katalog stosu lub komponentu.** `pve-op` szuka w `main` katalogu `<x>/kod/` kolejno w `.ai/modules/`, `.ai/platform/engine/`, `.ai/platform/services/`, `.ai/infra/updates/` i `.ai/infra/compute/` (lista `KORZENIE`, [HOM-1670](https://linear.app/pawel-linkshell-homelab/issue/HOM-1670)); bierze manifest i wszystkie pliki `<x>` z pierwszego znalezionego, inaczej z `deploy/<x>/` ([HOM-1156](https://linear.app/pawel-linkshell-homelab/issue/HOM-1156)). `.ai/modules/` jest pierwszy, bo `.ai/infra/compute/<x>/` może mieć tę samą nazwę co stos (langfuse, iphone-kopia), a trzyma tylko konfigurację kontenera. Nigdy nie miesza obu miejsc. Dotyczy to `deploy`, `app-deploy`, ich `-diff`, `drift`, `diag … sums`, `can-i` i manifestów do testów `self-update`. Lista dozwolonych nazw (`policy.toml`) i kontrola manifestu są te same dla obu miejsc. Sam `pve-op` i `claude-gate` są czytane tylko z `deploy/`. Funkcja jest kopią z `scripts/smoke/stosy.py`; test w `test_pve_op.py` pilnuje, że obie dają ten sam wynik.
+**Katalog stosu lub komponentu.** `pve-op` szuka w `main` katalogu `<x>/kod/` kolejno w `.ai/modules/`, `.ai/platform/engine/`, `.ai/platform/services/`, `.ai/infra/updates/` i `.ai/infra/compute/` (lista `KORZENIE`, [HOM-1670](https://linear.app/pawel-linkshell-homelab/issue/HOM-1670)); bierze manifest i wszystkie pliki `<x>` z pierwszego znalezionego, inaczej z `deploy/<x>/` ([HOM-1156](https://linear.app/pawel-linkshell-homelab/issue/HOM-1156)). `.ai/modules/` jest pierwszy, bo `.ai/infra/compute/<x>/` może mieć tę samą nazwę co stos (langfuse, iphone-kopia), a trzyma tylko konfigurację kontenera. Nigdy nie miesza obu miejsc. Dotyczy to `deploy`, `app-deploy`, ich `-diff`, `drift`, `diag … sums`, `can-i` i manifestów do testów `self-update`. Lista dozwolonych nazw (`policy.toml`) i kontrola manifestu są te same dla obu miejsc. Sam `pve-op` i `claude-gate` są czytane tylko z `deploy/`. Funkcja jest kopią z `.ai/platform/services/smoke/kod/stosy.py`; test w `test_pve_op.py` pilnuje, że obie dają ten sam wynik.
 
 **Manifest.** `deploy/<komponent>/manifest.json` w repo: cele (`pve` albo numery CT), pliki (`src` w katalogu komponentu, `dest`, `mode`) i usługi (`restart` przy zmianie pliku, `enable` dla timerów). Komponent musi być na liście `[deploy]` w `policy.toml`. Przykład: [`deploy/orca/manifest.json`](https://github.com/pawellinkshell/homelab/blob/main/deploy/orca/manifest.json).
 
@@ -131,7 +131,7 @@ Poza `deploy`: `pve-op` i `claude-gate` (lista zakazanych w kodzie), stosy Docke
 - jednostki, których plik wdrożenie dodało i włączyło, wyłącza (`disable --now`), potem usuwa dodane pliki, przywraca poprzednie z ich uprawnieniami, zapisuje znacznik, `daemon-reload`, restartuje te same usługi co wdrożenie i sprawdza `is-active`;
 - w trybie cienia tylko wypisuje plan.
 
-Agent nie woła go sam: robi to `scripts/smoke/wdroz.py <komponent>` po ❌ smoke albo po `files installed, then …` z `deploy`.
+Agent nie woła go sam: robi to `.ai/platform/services/smoke/kod/wdroz.py <komponent>` po ❌ smoke albo po `files installed, then …` z `deploy`.
 
 ### Jednorazowa konfiguracja (właściciel, poziom 3)
 
@@ -191,7 +191,7 @@ ssh pve-op mkdir-app 109 homepage # to samo w CT 109 `krytyczne` (HOM-359)
 
 **Wskazany commit** ([HOM-1624](https://linear.app/pawel-linkshell-homelab/issue/HOM-1624)). `app-diff` i `app-deploy` przyjmują opcjonalny drugi argument: SHA commita (7–40 znaków hex, małe litery). `pve-op` najpierw pobiera `main`, potem sprawdza, że commit istnieje i leży w historii `origin/main`; inaczej odmawia (kod 3), zanim cokolwiek przeczyta lub zapisze w CT. Manifest, pliki, kopia i `built.json` pochodzą wtedy z tego commita. Dzięki temu wywołujący instaluje dokładnie to, co sprawdził przez `app-diff`, nawet gdy `main` w międzyczasie ruszył. Bez argumentu działa jak wcześniej (najnowszy `origin/main`). Starszy commit z historii `main` też przejdzie, czyli to cofnięcie stosu; robi się je świadomie.
 
-Agent nie woła `app-deploy` wprost, tylko `python3 scripts/smoke/wdroz.py <stos>`: wdrożenie, smoke, a przy błędzie `app-rollback` ([docs/aktualizacje.md](aktualizacje.md#wycofanie-po-nieudanym-smoke)).
+Agent nie woła `app-deploy` wprost, tylko `python3 .ai/platform/services/smoke/kod/wdroz.py <stos>`: wdrożenie, smoke, a przy błędzie `app-rollback` ([docs/aktualizacje.md](aktualizacje.md#wycofanie-po-nieudanym-smoke)).
 
 **Manifest stosu.** `deploy/<stos>/manifest.json` z kluczem `"ct": "101"` albo `"ct": "109"` (zamiast `targets`): lista plików (`src` względem `deploy/<stos>/`, `mode`, opcjonalnie `restart`: usługi compose do restartu, gdy plik się zmienił). Cel to zawsze `/opt/<stos>/<src>`. Stos musi być na liście `[apps]` w `policy.toml`. Aktualna lista stosów to `[apps] stacks` w [`deploy/pve-op/policy.toml`](https://github.com/pawellinkshell/homelab/blob/main/deploy/pve-op/policy.toml). Ręcznie wdrażany pozostaje tylko `vaultwarden`.
 

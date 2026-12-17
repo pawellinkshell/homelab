@@ -22,7 +22,7 @@ tools:
   read:
     - paperless-mcp     # http://192.168.51.12:8130/mcp, client token ct103/ct104, read tools only
     - bramka            # agent gate 192.168.51.25:8202 (Paperless API, read only)
-    - smoke             # python3 scripts/smoke/smoke.py paperless
+    - smoke             # python3 .ai/platform/services/smoke/kod/smoke.py paperless
   host:
     - ssh pve-op        # app-diff paperless, app-deploy paperless, logs
 write_paths: [.ai/okf/paperless-terminy.md, .ai/modules/paperless/**]

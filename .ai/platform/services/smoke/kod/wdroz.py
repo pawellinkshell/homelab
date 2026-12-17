@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Deploy an app stack or a host component, smoke-test it, roll it back on failure (HOM-174, HOM-581).
 
-    python3 scripts/smoke/wdroz.py [--renovate] <stack|component>      # e.g. homepage, paperless, bramka
+    python3 .ai/platform/services/smoke/kod/wdroz.py [--renovate] <stack|component>      # e.g. homepage, paperless, bramka
 
 One entry for both (HOM-581): a name in pve-op `[deploy] components` (deploy/pve-op/policy.toml)
 is a host component: `ssh pve-op deploy-diff` (nothing to do → no deploy), `ssh pve-op deploy`,
@@ -14,7 +14,7 @@ Every run but shadow ends with one `deployments.smoke.finished` event in the age
 po_wycofaniu, powod, rc); a ledger error is only a warning.
 
 Steps: `ssh pve-op app-deploy <stack>`; when files were installed, the stack's smoke checks
-(scripts/smoke/smoke.py) run up to ATTEMPTS times, WAIT s apart, because containers need a
+(.ai/platform/services/smoke/kod/smoke.py) run up to ATTEMPTS times, WAIT s apart, because containers need a
 moment after `up -d`. A failed check, or app-deploy reporting "files installed, then ..."
 (compose up failed or a container is not running), runs `ssh pve-op app-rollback <stack>`
 and smoke again, and the exit code is 1. Exit 0: deployed (or nothing to do) and smoke has
@@ -115,9 +115,9 @@ SSH_HOSTS = {"101": CT101, "109": "krytyczne"}  # manifest "ct" → ssh alias (H
 def ssh_host(stack):
     """ssh alias of the CT that runs <stack>: its manifest.json "ct" (stosy.py), default 101.
 
-    The manifest comes from this checkout (scripts/smoke) or, for the installed copy in
+    The manifest comes from this checkout (.ai/platform/services/smoke/kod) or, for the installed copy in
     /usr/local/lib/homelab-smoke (homelab-renowacja), from the checkout in ~/homelab."""
-    for root in (os.path.join(HERE, "..", ".."), os.path.expanduser("~/homelab")):
+    for root in (os.path.join(HERE, *[".."] * 5), os.path.expanduser("~/homelab")):
         try:
             # root always explicit: stosy.REPO means nothing for the installed copy
             with open(os.path.join(root, stosy.manifest(stack, root=root)), encoding="utf-8") as f:
@@ -274,7 +274,7 @@ def rollback(stack, why, ev):
 def policy():
     """pve-op policy.toml of this checkout or of ~/homelab (installed copy); {} if none."""
     import tomllib
-    for root in (os.path.join(HERE, "..", ".."), os.path.expanduser("~/homelab")):
+    for root in (os.path.join(HERE, *[".."] * 5), os.path.expanduser("~/homelab")):
         try:
             path = os.path.join(root, stosy.katalog("pve-op", root=root), "policy.toml")
             with open(path, "rb") as f:
@@ -293,7 +293,7 @@ def kind(name):
 
 def ledger(ev):
     """One deployments.smoke.finished event per run in the agent ledger (HOM-581); never fails the deploy."""
-    for root in (os.path.join(HERE, "..", ".."), os.path.expanduser("~/homelab")):
+    for root in (os.path.join(HERE, *[".."] * 5), os.path.expanduser("~/homelab")):
         tool = os.path.join(root, "scripts", "agent", "zdarzenie")
         if os.path.isfile(tool):
             break
@@ -395,7 +395,7 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, os.path.join(HERE, "..", "agent"))
+    sys.path.insert(0, os.path.join(HERE, *[".."] * 5, "scripts", "agent"))
     try:
         import zdalnie  # HOM-757: on the owner's laptop the deploy and smoke run in CT 103
     except ModuleNotFoundError:  # the installed copy (homelab-renowacja) has no scripts/agent

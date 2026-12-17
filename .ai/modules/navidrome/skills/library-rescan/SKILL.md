@@ -18,4 +18,4 @@ Unit of work: `.ai/modules/navidrome/kod/navidrome.toml`, the `ND_PID_ALBUM` and
 
 ## Check
 - A track with a style shows both genres (for example „House” and „Electro House”). [README]
-- `python3 scripts/smoke/smoke.py navidrome`.
+- `python3 .ai/platform/services/smoke/kod/smoke.py navidrome`.

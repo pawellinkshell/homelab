@@ -6,12 +6,12 @@ service's start page through the agent gate and checks that an expected element 
 It also checks that the browser reaches nothing but the gate (internet, other LAN ports, HTTPS).
 
 Usage (from CT 103 or CT 104, stdlib only, needs ~/.config/homelab/bramka-token):
-    python3 scripts/smoke/e2e.py                 # every check
-    python3 scripts/smoke/e2e.py --list
-    python3 scripts/smoke/e2e.py --stos immich    # only the pages of one stack or component
-    python3 scripts/smoke/e2e.py --json
-    python3 scripts/smoke/e2e.py --pokaz http://192.168.51.25:8202/   # print the page snapshot
-    python3 scripts/smoke/e2e.py --zapisz PATH   # summary in the smoke.json tile format
+    python3 .ai/platform/services/smoke/kod/e2e.py                 # every check
+    python3 .ai/platform/services/smoke/kod/e2e.py --list
+    python3 .ai/platform/services/smoke/kod/e2e.py --stos immich    # only the pages of one stack or component
+    python3 .ai/platform/services/smoke/kod/e2e.py --json
+    python3 .ai/platform/services/smoke/kod/e2e.py --pokaz http://192.168.51.25:8202/   # print the page snapshot
+    python3 .ai/platform/services/smoke/kod/e2e.py --zapisz PATH   # summary in the smoke.json tile format
 
 A page passes when it opens, has its expected element, the console has no error from the page's
 own origin and no request to that origin failed or answered 5xx (HOM-561, level A: no login, no
@@ -436,7 +436,7 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "agent"))
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), *[".."] * 5, "scripts", "agent"))
     try:
         import zdalnie
     except ModuleNotFoundError:

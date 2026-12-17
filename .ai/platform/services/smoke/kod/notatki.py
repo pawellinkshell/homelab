@@ -6,7 +6,7 @@ measurement scripts/jev/renovate_notes.py (same question, same chunks, same thre
 Renovate automerges only when every status on the commit is green, so a `failure` status
 keeps the PR for the owner.
 
-    python3 scripts/smoke/notatki.py <PR number>   # score one PR, prints JSON (needs gh, Jev key)
+    python3 .ai/platform/services/smoke/kod/notatki.py <PR number>   # score one PR, prints JSON (needs gh, Jev key)
 
 Measured on 81 hand-labelled release notes (docs/jev.md, „Renovate: informacje o wydaniu”):
 threshold 0.5 missed 1 of 22 notes that need manual work and held 5 of 59 that do not.
@@ -19,7 +19,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # Deployed: jev.py is copied next to this file (.ai/platform/services/smoke/kod). In the repo: scripts/jev.
-for _p in (HERE, os.path.join(HERE, "..", "jev")):
+for _p in (HERE, os.path.join(HERE, *[".."] * 5, "scripts", "jev")):
     if os.path.exists(os.path.join(_p, "jev.py")):
         sys.path.insert(0, _p)
         break

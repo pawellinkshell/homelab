@@ -18,6 +18,6 @@ Unit of work: `/opt/wymiana/data/config.yaml`, the one repo file `app-deploy` do
 5. Copy and restart: `scp .ai/modules/wymiana/kod/data/config.yaml docker:/opt/wymiana/data/config.yaml`, then `ssh docker 'cd /opt/wymiana && docker compose restart filebrowser'`. Running transfers are cut. [compose]
 
 ## Check
-- `python3 scripts/smoke/smoke.py wymiana`; `ssh docker 'cd /opt/wymiana && docker compose logs --tail 50 filebrowser'` shows no config error.
+- `python3 .ai/platform/services/smoke/kod/smoke.py wymiana`; `ssh docker 'cd /opt/wymiana && docker compose logs --tail 50 filebrowser'` shows no config error.
 - The public health check from the [card](@/card.md) gives `200`.
 - Rollback: copy `config.yaml.bak` back and restart.
