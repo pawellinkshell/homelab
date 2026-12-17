@@ -1717,7 +1717,7 @@
      "trigger": "timer",
      "schedule": "01:20 włącz, 06:30/07:00 kontrola (propozycja)",
      "host": "VM 100",
-     "source": "deploy/ha-asus-ladowanie/asus_ladowanie.yaml, docs/asus-ladowanie-gniazdko.md",
+     "source": ".ai/modules/ha-asus-ladowanie/kod/asus_ladowanie.yaml, .ai/modules/ha-asus-ladowanie/kod/README.md",
      "steps": [
       {
        "name": "Wgranie pakietu do /config/packages (packages: !include_dir_named)",
