@@ -257,7 +257,7 @@ Gałęzie `worktree-*` (domyślna nazwa EnterWorktree) są poza konwencją `hom-
 
 Raz w tygodniu (albo gdy od ostatniego przeglądu scalono 10 PR) `.ai/platform/engine/higiena/kod/higiena cykl` szuka w repo kandydatów do sprzątania, tylko do odczytu:
 
-- zduplikowana logika w `scripts/` i `deploy/` (6+ takich samych linii kodu w dwóch plikach; identyczne kopie, np. `deploy/smoke` ← `scripts/smoke`, są pomijane),
+- zduplikowana logika w `scripts/` i `deploy/` (6+ takich samych linii kodu w dwóch plikach; identyczne kopie, np. `.ai/platform/services/smoke/kod` ← `scripts/smoke`, są pomijane),
 - pliki w `scripts/` i `deploy/`, których nazwy nie wymienia żaden inny plik,
 - karty OKF po `stale_after`,
 - sprzeczne nazwy w słownikach folderów usług i domen (ten sam termin z różnym znaczeniem albo dwie nazwy jednego pojęcia).
