@@ -461,7 +461,7 @@ const DATA = {
      "trigger": "pr",
      "schedule": "przy PR: opened, edited, synchronize, reopened, ready_for_review",
      "host": "CT 105",
-     "source": ".github/workflows/pr-checks.yml, scripts/checks/run_checks.py, deploy/gh-runner/",
+     "source": ".github/workflows/pr-checks.yml, scripts/checks/run_checks.py, .ai/platform/engine/gh-runner/kod/",
      "steps": [
       {
        "name": "Opis PR: Closes HOM-xx, bez WIP (Renovate bez Closes)",
@@ -3724,7 +3724,7 @@ const DATA = {
    "name": "CI",
    "kind": "auto",
    "short": "GitHub Actions na runnerze CT 105",
-   "source": ".github/workflows/pr-checks.yml, deploy/gh-runner",
+   "source": ".github/workflows/pr-checks.yml, .ai/platform/engine/gh-runner/kod/",
    "desc": "Jeden self-hosted runner w CT 105: zadanie Linear w PR, gitleaks, mapa IP, Homepage, docker compose config, mkdocs --strict. Czerwone CI wraca do sesji agenta z przyciętym logiem, a konflikt z main timer co 5 min scala sam.",
    "points": [
     {

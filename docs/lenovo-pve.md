@@ -88,7 +88,7 @@ Trasa subnetu musi być zatwierdzona w konsoli administracyjnej Tailscale; po re
 | 107 | CT | `lab` | HTTPS w domu: reverse proxy Caddy z własnym CA, `192.168.51.24`, `https://lab.home`; opis: [`.ai/infra/compute/lab/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/infra/compute/lab/kod) ([HOM-230](https://linear.app/pawel-linkshell-homelab/issue/HOM-230)) |
 | 108 | CT | `bramka` | Bramka podglądu dla agentów (Caddy + przeglądarka agentów, tylko odczyt), `192.168.51.25`; opis: [Bramka podglądu](bramka-podgladu.md) ([HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309)) |
 | 109 | CT | `krytyczne` | Usługi krytyczne niezależne od CT 101 (panel od HOM-367; logowanie Pocket ID i sejf Vaultwarden od HOM-370), `192.168.51.26`, Docker; opis: [`.ai/infra/compute/krytyczne/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/infra/compute/krytyczne/kod) ([HOM-359](https://linear.app/pawel-linkshell-homelab/issue/HOM-359)) |
-| 110 | CT | `langfuse` | Langfuse: ślady pracy agentów LLM, tylko LAN, `192.168.51.27`, Docker; opis: [Langfuse](langfuse.md) ([HOM-519](https://linear.app/pawel-linkshell-homelab/issue/HOM-519)) |
+| 110 | CT | `langfuse` | Langfuse: ślady pracy agentów LLM, tylko LAN, `192.168.51.27`, Docker; opis: [Langfuse](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/langfuse/kod/README.md#langfuse-agenci) ([HOM-519](https://linear.app/pawel-linkshell-homelab/issue/HOM-519)) |
 
 Szybkie przejścia: [VM 100](https://pve.home:8006/#v1:0:=qemu%2F100) · [CT 101](https://pve.home:8006/#v1:0:=lxc%2F101) · [CT 102](https://pve.home:8006/#v1:0:=lxc%2F102) · [CT 103](https://pve.home:8006/#v1:0:=lxc%2F103) · [CT 104](https://pve.home:8006/#v1:0:=lxc%2F104) · [CT 105](https://pve.home:8006/#v1:0:=lxc%2F105) · [CT 107](https://pve.home:8006/#v1:0:=lxc%2F107) · [CT 108](https://pve.home:8006/#v1:0:=lxc%2F108) · [CT 109](https://pve.home:8006/#v1:0:=lxc%2F109) · [CT 110](https://pve.home:8006/#v1:0:=lxc%2F110).
 
@@ -228,9 +228,9 @@ Sprawdzenia PR (`.github/workflows/pr-checks.yml`) działają na własnym runner
 | Element | Ustawienie |
 |---|---|
 | Kontener | CT 105 `gh-runner`, Debian 13, unprivileged, `nesting=1`, `onboot=1`, 2 rdzenie, 2 GB RAM, dysk 12 GB, `192.168.51.17` |
-| Runner | `/home/runner/actions-runner`, usługa systemd `actions.runner.pawellinkshell-homelab.gh-runner.service`, konto `runner` bez sudo; etykiety `self-hosted`, `homelab`. Instalacja: [`deploy/gh-runner`](https://github.com/pawellinkshell/homelab/tree/main/deploy/gh-runner) |
+| Runner | `/home/runner/actions-runner`, usługa systemd `actions.runner.pawellinkshell-homelab.gh-runner.service`, konto `runner` bez sudo; etykiety `self-hosted`, `homelab`. Instalacja: [`.ai/platform/engine/gh-runner/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/platform/engine/gh-runner/kod) |
 | Sieć | Runner sam łączy się z GitHubem (HTTPS, wychodząco); nic nie jest wystawione, Tailscale niepotrzebny. nftables w CT: wyjście do internetu i DNS (AdGuard, router), sieć domowa, Tailscale i IPv6 zablokowane, ruch przychodzący odrzucany; SSH wyłączone (dostęp: `pct enter 105`) |
-| Backup | Nocny `vzdump` (`all=1`). W CT nie ma danych, tylko instalacja runnera i jego rejestracja; odtworzenie od zera: [`deploy/gh-runner`](https://github.com/pawellinkshell/homelab/tree/main/deploy/gh-runner) |
+| Backup | Nocny `vzdump` (`all=1`). W CT nie ma danych, tylko instalacja runnera i jego rejestracja; odtworzenie od zera: [`.ai/platform/engine/gh-runner/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/platform/engine/gh-runner/kod) |
 | Aktualizacje | Debian: `unattended-upgrades` (security, ok. 05:30). Runner aktualizuje się sam (GitHub wymaga aktualnej wersji) |
 
 Odebranie dostępu: GitHub → repo → Settings → Actions → Runners → usuń `gh-runner`; `pct stop 105`.

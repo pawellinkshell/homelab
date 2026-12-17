@@ -863,7 +863,7 @@ def term_render(now=None):
     if s and s.get("blad") and not s.get("ts"):   # the service runs, but no pass has succeeded yet
         return {"stan": f"❌ odczyt terminów nie działa: {str(s['blad'])[:120]}", "najblizsze": "—", "po_terminie": "—"}
     if not s or not s.get("ts"):
-        return {"stan": "⚪ terminy z dokumentów nie wdrożone (docs/dokumenty.md)", "najblizsze": "—", "po_terminie": "—"}
+        return {"stan": "⚪ terminy z dokumentów nie wdrożone (README modułu paperless)", "najblizsze": "—", "po_terminie": "—"}
     # the file holds dated items; what is overdue is decided now, not when the file was written
     today = datetime.date.fromtimestamp(now).isoformat()
     items = (s.get("po_terminie") or []) + (s.get("najblizsze") or [])

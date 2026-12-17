@@ -429,7 +429,7 @@ Zasady liczenia:
 
 Projekt [HOM-149](https://linear.app/pawel-linkshell-homelab/issue/HOM-149). Etap 1 ([HOM-158](https://linear.app/pawel-linkshell-homelab/issue/HOM-158)): ręczny odczyt jednego paragonu skryptem. Etap 2 ([HOM-331](https://linear.app/pawel-linkshell-homelab/issue/HOM-331)): automat, który sam czyta nowe zdjęcia paragonów i zapisuje pozycje. Etap 4 ([HOM-332](https://linear.app/pawel-linkshell-homelab/issue/HOM-332)): podział pozycji z Wiką i wysyłka do Spliit, niżej. Kolejny etap: widok miesięczny (etap 3).
 
-Jak dodać paragon: w aplikacji Paperlessa na iPhonie **+** → **Skanuj** ([Dokumenty: jak dodawać](../../../../docs/dokumenty.md)). Oryginał zostaje w Paperlessie. Resztę robi automat.
+Jak dodać paragon: w aplikacji Paperlessa na iPhonie **+** → **Skanuj** ([Dokumenty: jak dodawać](../../paperless/kod/README.md#dokumenty)). Oryginał zostaje w Paperlessie. Resztę robi automat.
 
 Paragony i rachunki z poczty (Bolt, Uber, Enea) trafiają do Paperlessa same, a transakcja w Firefly III dostaje odnośnik do dokumentu: [Finanse: paragony z poczty](#paragony-i-rachunki-z-poczty). Automat paragonów ich nie czyta.
 

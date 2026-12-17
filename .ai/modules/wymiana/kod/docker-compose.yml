@@ -1,4 +1,4 @@
-# Wymiana plików ze znajomymi (HOM-257, badanie HOM-16: docs/udostepnianie-plikow.md).
+# Wymiana plików ze znajomymi (HOM-257, badanie HOM-16: README.md).
 # CT 101: /opt/wymiana. Osobna instancja FileBrowser Quantum, PUBLICZNA przez Tailscale Funnel
 # (https://wymiana.tail5ef6d5.ts.net; zgoda właściciela 2026-11-14, tylko ta instancja).
 # Widzi wyłącznie /mnt/crucial/wymiana; nigdy nie montuj tu mediów, dokumentów ani /opt.

@@ -24,7 +24,7 @@ tools:
   host:
     - ssh pve-op app-diff wymiana
     - ssh pve-op app-deploy wymiana   # or scripts/smoke/wdroz.py wymiana
-write_paths: [.ai/modules/wymiana/kod/**, docs/udostepnianie-plikow.md, .ai/okf/media.md, .ai/modules/wymiana/**]
+write_paths: [.ai/modules/wymiana/kod/**, .ai/okf/media.md, .ai/modules/wymiana/**]
 never:
   - mount other shared data than /mnt/crucial/wymiana (the app also has ./data and its cache)
   - publish a LAN port (Funnel only)

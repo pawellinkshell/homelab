@@ -67,7 +67,7 @@ title: Panel homelabu
 
     [Otwórz Paperless](http://192.168.51.12:8000){ .md-button .md-button--primary }
 
-    [Jak dodawać dokumenty](dokumenty.md)
+    [Jak dodawać dokumenty](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/paperless/kod/README.md#dokumenty)
 
 -   :material-key-chain: **Vaultwarden**
 
