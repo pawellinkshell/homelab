@@ -52,7 +52,7 @@ class Katalog(unittest.TestCase):
         # pve-op passes a blob-tree lookup instead of the file system
         seen = {".ai/modules/pve-op/kod"}
         self.assertEqual(stosy.katalog("pve-op", exists=seen.__contains__), ".ai/modules/pve-op/kod")
-        self.assertEqual(stosy.katalog("smoke", exists=seen.__contains__), ".ai/platform/services/smoke/kod")
+        self.assertEqual(stosy.katalog("smoke", exists=seen.__contains__), "deploy/smoke")
 
     def test_symlink_on_the_path_is_not_a_directory(self):
         # same as pve-op's git tree lookup: a linked kod/ or module dir is not the new place

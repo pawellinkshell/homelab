@@ -4,7 +4,7 @@ description: Headless Chromium (Playwright MCP) for agents that sees only the re
 domain: agent-factory
 code_refs: [deploy/bramka/docker-compose.yml, deploy/bramka/Caddyfile, scripts/smoke/e2e.py, deploy/orca/homelab-mcp-przegladarka]
 docs: [docs/bramka-podgladu.md]
-generated: {by: claude-code/homelab, at: 2026-12-14T20:55:47Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T16:25:25Z}
 stale_after: "2027-02-12"
 ---
 # Agent browser (Playwright MCP behind the gate)

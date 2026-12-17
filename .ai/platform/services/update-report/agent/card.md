@@ -3,7 +3,7 @@ type: Module
 description: update-report on pve (and by hand on ASUS): pending host/CT packages, kernels, AdGuard/HAOS versions, agent lane counters for hoststats.
 code_refs: [.ai/infra/updates/update-report/kod/**, .ai/platform/services/update-report/agent/events.yaml, .ai/platform/services/update-report/agent/invariants.yaml, .ai/platform/services/update-report/agent/agent.yaml]
 docs: [.ai/infra/updates/update-report/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T04:45:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T16:25:25Z}
 stale_after: "2027-02-18"
 ---
 # update-report (service card)

@@ -4,7 +4,7 @@ description: Docker image updates - Renovate PRs, merge by merge-guard, deploy b
 domain: platform
 code_refs: [renovate.json, docs/aktualizacje.md]
 docs: [docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T04:45:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T16:25:25Z}
 verified: [{by: claude-code/homelab, at: 2026-11-21T09:42:20Z}]
 stale_after: "2027-02-11"
 sources:

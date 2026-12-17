@@ -4,7 +4,7 @@ description: Homepage monitoring parts: smoke/drift tiles, Glances live charts a
 domain: platform
 code_refs: [.ai/modules/homepage/kod/docker-compose.yml, .ai/modules/homepage/kod/gatus/**, .ai/modules/homepage/kod/beszel.env.example]
 docs: [.ai/modules/homepage/kod/README.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-16T23:03:26Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T16:25:25Z}
 stale_after: "2027-02-21"
 ---
 # Homepage: charts, Beszel, Gatus and probes

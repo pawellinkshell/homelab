@@ -4,7 +4,7 @@ description: Module glos - Polish voice assistant stack (Wyoming Piper, Speech-t
 parent: home
 code_refs: [.ai/modules/glos/kod/**]
 docs: [.ai/modules/glos/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T03:35:58Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T16:25:25Z}
 stale_after: "2027-03-04"
 ---
 # Module: glos

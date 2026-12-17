@@ -4,7 +4,7 @@ description: Module pytania - stack in CT 101 that gives Home Assistant a Claude
 parent: home
 code_refs: [.ai/modules/pytania/kod/**]
 docs: [.ai/modules/pytania/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T03:35:58Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T16:25:25Z}
 stale_after: "2027-03-04"
 ---
 # Module: pytania

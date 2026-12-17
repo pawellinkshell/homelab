@@ -4,7 +4,7 @@ description: Module spliit - shared-cost settlement with the partner (Spliit, Po
 parent: papers-and-money
 code_refs: [.ai/modules/spliit/kod/**]
 docs: [.ai/modules/spliit/kod/README.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T15:34:30Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T16:25:25Z}
 stale_after: "2027-03-04"
 ---
 # Module: spliit

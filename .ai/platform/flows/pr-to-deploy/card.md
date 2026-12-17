@@ -4,7 +4,7 @@ description: Flow of a Pull Request from CI and local checks through merge-guard
 domain: agent-factory
 code_refs: []
 docs: [docs/event-storming.md, docs/agent-handoff.md, deploy/merge-guard/README.md, .ai/platform/services/smoke/kod/README.md]
-generated: {by: gemini/homelab, at: 2026-12-10T15:00:00Z}
+generated: {by: gemini/homelab, at: 2026-12-17T16:25:25Z}
 stale_after: "2027-03-06"
 ---
 # Flow: PR → CI → merge-guard → deploy → smoke
