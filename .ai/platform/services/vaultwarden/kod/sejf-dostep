@@ -15,9 +15,9 @@ Key files (mode 600, directory 700), written by the owner with `read -rs`:
   ~/.config/homelab/sejf-agent/haslo                       (master password; not used here, only checked)
 
 The vault has no LAN port: the API is on 127.0.0.1:8222 in CT 109 (HOM-370) and reached through an SSH tunnel.
-  scripts/sejf/sejf-dostep --tunel krytyczne    # CT 103 (ssh alias krytyczne)
-  scripts/sejf/sejf-dostep --tunel sejf-tunel    # CT 104 (deploy/vaultwarden/tunel-ct104)
-  scripts/sejf/sejf-dostep --url http://127.0.0.1:8222   # tunnel already open (CT 103 only: the CT 104
+  .ai/platform/services/vaultwarden/kod/sejf-dostep --tunel krytyczne    # CT 103 (ssh alias krytyczne)
+  .ai/platform/services/vaultwarden/kod/sejf-dostep --tunel sejf-tunel    # CT 104 (.ai/platform/services/vaultwarden/kod/tunel-ct104)
+  .ai/platform/services/vaultwarden/kod/sejf-dostep --url http://127.0.0.1:8222   # tunnel already open (CT 103 only: the CT 104
                                                          # gate stops 127.0.0.1:8222 on the command line)
 
 Exit: 0 access as designed, 1 access differs from the design, 2 usage, 3 network or login error, 4 key files.
@@ -223,7 +223,8 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "agent"))
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)),
+                                    "..", "..", "..", "..", "..", "scripts", "agent"))
     try:
         import zdalnie
     except ModuleNotFoundError:

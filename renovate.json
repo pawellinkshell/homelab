@@ -101,7 +101,7 @@
     },
     {
       "description": "Vaultwarden i jego Tailscale razem.",
-      "matchFileNames": ["deploy/vaultwarden/**", ".ai/modules/vaultwarden/kod/**"],
+      "matchFileNames": ["deploy/vaultwarden/**", ".ai/modules/vaultwarden/kod/**", ".ai/platform/services/vaultwarden/kod/**"],
       "groupName": "Vaultwarden"
     },
     {

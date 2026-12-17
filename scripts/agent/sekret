@@ -16,7 +16,7 @@ notatka, uzytkownik, or pole:<name> for a custom field.
 The script is a small Bitwarden client in pure Python (no `bw`, no third-party modules): it logs in with
 the agent account's API key, derives the master key from `haslo` (PBKDF2-SHA256 only), decrypts the
 organization key and then only the items it needs. Key files and the SSH tunnel are the same as for
-scripts/sejf/sejf-dostep (~/.config/homelab/sejf-agent, tunnel via `--tunel`, default $SEJF_TUNEL or
+.ai/platform/services/vaultwarden/kod/sejf-dostep (~/.config/homelab/sejf-agent, tunnel via `--tunel`, default $SEJF_TUNEL or
 `krytyczne` (CT 109 since HOM-370); CT 104 uses `--tunel sejf-tunel`).
 
 Exit: 0 done, 1 item missing, ambiguous or refused by the vault, 2 usage, 3 network or login,
@@ -53,7 +53,7 @@ class Fail(Exception):
 
 
 def _load_sejf_dostep():
-    path = os.path.join(HERE, "..", "sejf", "sejf-dostep")
+    path = os.path.join(HERE, "..", "..", ".ai", "platform", "services", "vaultwarden", "kod", "sejf-dostep")
     loader = importlib.machinery.SourceFileLoader("sejf_dostep", path)
     spec = importlib.util.spec_from_loader("sejf_dostep", loader)
     mod = importlib.util.module_from_spec(spec)

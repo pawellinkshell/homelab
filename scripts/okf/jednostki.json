@@ -19,7 +19,6 @@
     "pve-op": {"unit": "platform/services/pve-op", "stage": "HOM-1660", "owner_merge": true, "note": "class C; SELF_FILES/SELF_TESTS: merge a pve-op that reads the new path, self-update, then move"},
     "smoke": {"unit": "platform/services/smoke", "stage": "HOM-1660", "owner_merge": false, "note": "pve-op component; merges with scripts/smoke into one copy"},
     "straznik-lacza": {"unit": "platform/services/straznik-lacza", "stage": "HOM-1660", "owner_merge": false, "note": "pve-op component"},
-    "vaultwarden": {"unit": "platform/services/vaultwarden", "stage": "HOM-1660", "owner_merge": false, "note": "no manifest"},
     "vzdump-check": {"unit": "platform/services/vzdump-check", "stage": "HOM-1660", "owner_merge": false, "note": "pve-op component"},
     "zapora-agentow": {"unit": "platform/engine/zapora-agentow", "stage": "HOM-1661", "owner_merge": true, "note": "class C folder"}
   },
@@ -35,7 +34,6 @@
     "okf": {"unit": "platform/engine/okf", "stage": "HOM-1661", "owner_merge": true, "note": "verifiability-matrix.json service-folder type names scripts/okf (class C)"},
     "orca": {"unit": "platform/engine/orca", "stage": "HOM-1661", "owner_merge": true, "note": "silnik.py is class C; CT 104 homelab-npm-update and orca-rejestr; CT 103 claude-usage and task-cost read rejestr.py from main-ro"},
     "raport": {"unit": "platform/engine/raport", "stage": "HOM-1661", "owner_merge": false, "note": ""},
-    "sejf": {"unit": "platform/services/vaultwarden", "stage": "HOM-1660", "owner_merge": false, "note": ""},
     "smart-home": {"unit": "modules/homeassistant", "stage": "HOM-1662", "owner_merge": true, "note": "requirements.txt is a renovate.json pattern (class C)"},
     "smoke": {"unit": "platform/services/smoke", "stage": "HOM-1660", "owner_merge": true, "note": "stosy.py holds KORZENIE (parity with pve-op, class C); merges with deploy/smoke"},
     "tokeny": {"unit": "platform/engine/tokens", "stage": "HOM-1661", "owner_merge": false, "note": ""},
