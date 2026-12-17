@@ -23,7 +23,7 @@ MAP = "scripts/okf/jednostki.json"
 TOPIC = re.compile(r"updat|upgrad|aktualiz", re.I)
 ROOT_FILES = {"renovate.json": "platform"}
 # Cards of other stages still to split; each entry names the issue that removes it.
-WYJATKI = {}
+WYJATKI = {".ai/okf/updates-tools.md": "HOM-1720"}
 
 
 def layer(ref, units):

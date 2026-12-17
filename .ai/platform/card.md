@@ -4,7 +4,7 @@ description: Root card of the platform tier - cross-cutting software standards e
 domain: platform
 code_refs: []
 docs: [docs/sekrety.md, docs/logowanie.md, docs/kopia-poza-domem.md, docs/pve-op.md, docs/claude-gate.md, docs/model-routing.md, docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-15T10:38:47Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T06:30:00Z}
 stale_after: "2027-03-04"
 ---
 # Platform (tier 0)
@@ -22,6 +22,7 @@ Root of `.ai/platform/` (id `okf:platform`), one of the two tier-0 roots of the 
   - [token-economy](standards/token-economy/card.md): short sessions, effort medium, cache-aware breaks.
   - [model-routing](standards/model-routing/card.md): cheapest model that keeps quality, always pinned.
   - [handoff](standards/handoff/card.md): checkpoint, fresh session, short English prompt.
+  - [updates](standards/updates/card.md): every layer updated automatically or reported, risk model per layer.
 - `services/<x>/card.md` (id `okf:platform/services/<x>`): one shared platform service, its code in `deploy/<x>/` (`code_refs`), deploy knowledge in `services/<x>/deploy/DEPLOY.md`. Identity and access now:
   - [pocket-id](okf:modules/pocket-id): passkey identity provider and forward auth; a module of domain foundations since HOM-1351.
   - [tailnet](okf:modules/tailnet): shared Tailscale Serve nodes for remote names; a module of domain foundations since HOM-1116.
@@ -32,7 +33,6 @@ Root of `.ai/platform/` (id `okf:platform`), one of the two tier-0 roots of the 
   - [vzdump-check](services/vzdump-check/card.md): read-only verdict on the nightly backup.
   - [glances](services/glances/card.md): host sensors API for Homepage.
 - Operations and views now:
-  - [updates](services/updates/card.md): security-only container upgrades, host update report, image watcher of CT 109.
   - [wiedza](okf:modules/wiedza): the page that shows every knowledge card; a module of domain foundations since HOM-1116.
   - [homepage](okf:modules/homepage): the start panel that renders tiles, its API and probes; a module of domain foundations since HOM-1412.
 - [engine](engine/card.md) (id `okf:platform/engine`): the agent engine of domain `agent-factory` - one routing card per part (claude-code, orca, jev, claude-gate, gh-runner, pr-flow, tokens), detail in the older `.ai/okf/` cards.

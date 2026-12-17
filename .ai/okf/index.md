@@ -95,7 +95,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [unattended-upgrades](../platform/services/unattended-upgrades/agent/card.md) - Security-only unattended-upgrades config for CT 101-110: lists 05:15, install 05:30, no reboot, no removal.
 * [update-report](../platform/services/update-report/agent/card.md) - update-report on pve (and by hand on ASUS): pending host/CT packages, kernels, AdGuard/HAOS versions, agent lane counters for hoststats.
 * [host-access](../platform/standards/host-access/card.md) - Platform standard for host access - three lanes (pve-op, claude-gate toggle, owner approval), their limits and what never to work around.
-* [updates](updates.md) - Who updates what, and the safe deploy path.
+* [updates](updates.md) - Docker image updates - Renovate PRs, merge by merge-guard, deploy by renowacja, rollback; the platform's image mechanism.
 * [updates-checks](updates-checks.md) - Checks after updates: smoke of all stacks every 30 min, E2E via the agent browser, image cleanup, drift check.
 * [updates-deploy](updates-deploy.md) - Deploying merges and image updates: wdroz.py per stack with smoke and rollback, renowacja timer for every merge (HOM-582), Jev before automerge.
 * [updates-tools](updates-tools.md) - Updates outside apt and image Renovate: restic/rclone, Node tools in CT 103, CT 201 iphone-kopia, Mermaid, pinned pip.
@@ -118,12 +118,12 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [glances](../platform/services/glances/card.md) - Platform service glances - REST-only Glances API on the Proxmox hosts (temperature, battery, disks, NIC, live CPU and memory) for Homepage, unit glances-api@<ip>.
 * [lab](../platform/services/lab/agent/card.md) - HTTPS for LAN services through Caddy with the homelab CA in CT 107 (lab.home).
 * [smoke](../platform/services/smoke/card.md) - Platform service smoke - smoke checks of every stack and component every 30 min, renowacja (deploy after merge with rollback), daily drift check and weekly image cleanup, timers in CT 103.
-* [updates](../platform/services/updates/card.md) - Platform service updates - one service from three code folders - security-only unattended-upgrades in the containers, the hourly update report of the Proxmox hosts, and WUD watching the CT 109 images.
 * [vaultwarden](../platform/services/vaultwarden/card.md) - Platform service Vaultwarden - the only password vault, in CT 109 behind a Tailscale sidecar; deployed by hand by the owner (deploy manual, no pve-op manifest).
 * [vaultwarden](../platform/services/vaultwarden/agent/card.md) - Vaultwarden vault in CT 109 krytyczne: stack, nightly DB copy, restore, /admin state, owner emergency access.
 * [vzdump-check](../platform/services/vzdump-check/card.md) - Platform service vzdump-check - read-only verdict on the nightly backup on pve (all vzdump tasks since 01:55, ASUS wake, database dumps, offsite copy, network disk), daily 06:00 and after the night.
 * [secrets](../platform/standards/secrets/card.md) - Platform standard for secrets - registry, vault, one token per service, what agents may and may not do with a secret.
 * [sso](../platform/standards/sso/card.md) - Platform standard for login - one passkey identity provider (Pocket ID, OIDC), forward auth behind Caddy, access by group, a local emergency account per app.
+* [updates](../platform/standards/updates/card.md) - Platform standard for updates - every layer is updated automatically or reported, the risk model per layer, and the rules every layer's update path keeps.
 * [secrets](secrets.md) - Where secrets live, the registry in docs/sekrety.md, the vault, and what agents may do with them.
 * [sso](sso.md) - One login for LAN services - Pocket ID passkeys (OIDC) and oauth2-proxy forward auth behind Caddy in CT 107.
 * [tailscale](tailscale.md) - Tailnet names (*.tail5ef6d5.ts.net) for apps: per-stack sidecars, the shared `tailnet` stack, subnet route for the rest.

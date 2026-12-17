@@ -4,12 +4,12 @@ description: Module wud-krytyczne - What's Up Docker for CT 109, read-only image
 parent: foundations
 code_refs: [.ai/modules/wud-krytyczne/kod/**]
 docs: [.ai/modules/wud-krytyczne/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-14T14:43:49Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T06:30:00Z}
 stale_after: "2027-03-10"
 ---
 # Module: wud-krytyczne
 
-Tier 2 module of domain [foundations](okf:domains/foundations) (context `observation`, coordinator's choice 2026-12-09, HOM-1116): a read model of the CT 109 images, no domain events and a maintenance agent, not a domain agent. Shared update facts stay in card [updates](../../okf/updates.md) and platform service [updates](okf:platform/services/updates); this card does not copy them. Computed facts: [generated.md](@/generated.md); agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); runner contract: [module.yaml](@/module.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Sources in brackets.
+Tier 2 module of domain [foundations](okf:domains/foundations) (context `observation`, coordinator's choice 2026-12-09, HOM-1116): a read model of the CT 109 images, no domain events and a maintenance agent, not a domain agent. Image updates: card [updates](../../okf/updates.md); the rule: standard [updates](okf:platform/standards/updates). Computed facts: [generated.md](@/generated.md); agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); runner contract: [module.yaml](@/module.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Sources in brackets.
 
 ## Facts
 - CT 109 `/opt/wud-krytyczne`: `wud-krytyczne` (192 MB, cron `47 */6 * * *`) + read-only `docker-socket-proxy` (`CONTAINERS`, `IMAGES`, `INFO`, no POST, no port, 64 MB). [`.ai/modules/wud-krytyczne/kod/docker-compose.yml`; `.ai/modules/wud-krytyczne/kod/manifest.json`]
