@@ -181,7 +181,7 @@ Sekcja znika, gdy nie ma propozycji z noclegiem albo plik `city-break.json` ma w
 - Bez scraperów Skyscannera, Google Flights i Bookingu (regulamin, niepewność).
 - Nic nie jest rezerwowane ani kupowane.
 
-### Kroki właściciela
+### Kroki właściciela: city break
 
 Prośba „Dla właściciela” w [HOM-172](https://linear.app/pawel-linkshell-homelab/issue/HOM-172): bezpłatne konto partnera na travelpayouts.com i token API zapisany w CT 101:
 
