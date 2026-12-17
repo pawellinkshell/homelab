@@ -7,7 +7,7 @@ invariants: []
 documented:
   - id: encrypted-only
     rule: Backups are always encrypted; with encryption off the attempt stops without a backup.
-    enforced_by: deploy/iphone-kopia/ct/iphone-kopia (exit 4, IsEncrypted check); test_iphone_kopia.py test_unencrypted_refused
+    enforced_by: .ai/infra/compute/iphone-kopia/kod/ct/iphone-kopia (exit 4, IsEncrypted check); test_iphone_kopia.py test_unencrypted_refused
   - id: night-window-only
     rule: A backup starts only from the 02:05 timer, with no new attempt after 04:15; a daytime ASUS start never backs up.
     enforced_by: .ai/modules/iphone-kopia/kod/asus/iphone-kopia-noc.timer (Persistent=false); asus/iphone-kopia-noc DEADLINE
@@ -16,4 +16,4 @@ documented:
     enforced_by: .ai/modules/iphone-kopia/kod/asus/asus-poweroff-po-iphone (WAIT_S 5400); test_wait_mode_gives_up_after_limit
   - id: pairing-owner-only
     rule: Only the owner pairs or unpairs the phone; the pairing record stays on WD12.
-    enforced_by: deploy/iphone-kopia/ct/iphone-kopia-paruj needs a cable and the phone's trust prompt; agent.yaml never
+    enforced_by: .ai/infra/compute/iphone-kopia/kod/ct/iphone-kopia-paruj needs a cable and the phone's trust prompt; agent.yaml never

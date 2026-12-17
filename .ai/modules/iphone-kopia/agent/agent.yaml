@@ -1,6 +1,6 @@
 # Agent contract of module iphone-kopia (HOM-867 T6.6, D7). Copied from
 # the old service folder's agent.yaml (removed in HOM-1457). scripts/agent/kontekst and the hooks macierz-akcji
-# and straznik-odczytu read this file; the old one is removed (HOM-1457). deploy/iphone-kopia/ is neither a pve-op
+# and straznik-odczytu read this file; the old one is removed (HOM-1457). its code is neither a pve-op
 # stack nor a component (scripts/agent/klasy.json), so its code goes to the owner; README.md files
 # and module cards are class A.
 service: iphone-kopia
@@ -22,7 +22,7 @@ tools:
     - bramka           # HA helper of the last backup
   host:
     - ssh asus-ask <command>  # lane 3, inside the night window
-write_paths: [.ai/infra/compute/iphone-kopia/kod/**, deploy/iphone-kopia/**, .ai/modules/iphone-kopia/**]
+write_paths: [.ai/infra/compute/iphone-kopia/kod/**, .ai/modules/iphone-kopia/**]
 never:
   - read or copy backup contents
   - handle the backup encryption password
