@@ -55,7 +55,7 @@ Gdy WoL się nie uda, `vzdump` do `pbs-wd12` kończy się błędem, hook urucham
 | `wake-pbs-for-backup.timer` | `/etc/systemd/system/wake-pbs-for-backup.timer` | `0644` |
 | `wake-pbs-for-backup-time.conf` | `/etc/systemd/system/wake-pbs-for-backup.timer.d/time.conf` (godzina 01:00) | `0644` |
 | `immich-after-vzdump` | `/usr/local/sbin/immich-after-vzdump` (hook) | `0700` |
-| `vaultwarden-db-backup` | `/usr/local/sbin/vaultwarden-db-backup` (spójna kopia bazy sejfu przed `vzdump`, [Sejf: kopia i dostęp awaryjny](../../../../../docs/sejf-awaryjnie.md)) | `0700` |
+| `vaultwarden-db-backup` | `/usr/local/sbin/vaultwarden-db-backup` (spójna kopia bazy sejfu przed `vzdump`, [Sejf: kopia i dostęp awaryjny](../../vaultwarden/kod/README.md#sejf-awaryjnie)) | `0700` |
 | `zrzuty-baz` | `/usr/local/sbin/zrzuty-baz` (zrzuty baz do `/mnt/crucial/zrzuty` przed kopią poza domem, opis niżej) | `0700` |
 | `wait-for-vzdump` | `/usr/local/sbin/wait-for-vzdump` | `0700` |
 | `immich-pbs-backup` | `/usr/local/sbin/immich-pbs-backup` | `0700` |

@@ -353,7 +353,7 @@ STOSY = {
 }
 # Stacks and components without a browser check, with the reason.
 BEZ_E2E = {
-    "ct101-op": "polecenie SSH w CT 101 bez strony (HOM-625)",
+    "docker": "polecenie SSH ct101-op w CT 101 bez strony (HOM-625)",
     "update-report": "raport aktualizacji, bez WWW",
     "orca": "rejestr i API Orca za hasłem, bez strony dla przeglądarki",
     "unattended-upgrades": "konfiguracja systemu, bez WWW",

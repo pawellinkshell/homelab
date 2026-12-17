@@ -746,7 +746,7 @@ STACKS = {
                     ("103 merge-guard-rundy.service", usluga_lokalna("merge-guard-rundy.service"))],
     "lab": jednostki("107", ["caddy.service"]),
     "straznik-lacza": jednostki("pve", ["straznik-lacza.timer"]),
-    "ct101-op": [("ct101-op", ct101_op)],
+    "docker": [("ct101-op", ct101_op)],
 }
 
 

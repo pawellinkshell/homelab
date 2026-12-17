@@ -234,7 +234,7 @@ class TestSelection(unittest.TestCase):
                 self.assertIn("agent-tests", oracles([path]))
 
     def test_raport_runs_linear_tests(self):
-        got = oracles(["scripts/raport/raport.py"])
+        got = oracles([".ai/platform/engine/raport/kod/raport.py"])
         self.assertTrue({"raport-tests", "linear-tests"} <= got)
         self.assertNotIn("agent-tests", got)
 
@@ -334,7 +334,7 @@ class TestModuleSelection(unittest.TestCase):
     def test_stack_change_runs_its_tests_not_other_stacks(self):
         # HOM-1115 A1: zakładając zmianę tylko w deploy/<x>/, wtedy testy <x> i wspólne, nie innych stosów
         for stack, want in (("beets", "test_enrich.py"), ("beets", "essentia/test_find_cutoff.py"),
-                            ("nightly-backup", "test_nightly_backup.py"), ("ct101-op", "test_ct101_op.py")):
+                            ("nightly-backup", "test_nightly_backup.py"), ("docker", "test_docker.py")):
             with self.subTest(stack):
                 got = scripts([S(stack, "zzz.py")])
                 self.assertIn(S(stack, want), got)
@@ -379,13 +379,13 @@ class TestModuleSelection(unittest.TestCase):
 
     def test_log_names_module_and_path(self):
         # HOM-1115 A4: powód w logu, np. `modul: firefly ← deploy/firefly/app.py`
-        app, op = S("firefly", "app.py"), S("ct101-op", "x.py")
+        app, op = S("firefly", "app.py"), S("docker", "x.py")
         reasons = {r for _, s, r in run_checks.select([app], set(), m=M)
                    if s == ".ai/modules/firefly/kod/finanse/test_finanse.py"}
         self.assertTrue(any("modul: firefly ← " + app in r for r in reasons), reasons)
         reasons = {r for _, s, r in run_checks.select([op], set(), m=M)
-                   if s == S("ct101-op", "test_ct101_op.py")}
-        self.assertTrue(any("stos: ct101-op ← " + op in r for r in reasons), reasons)
+                   if s == S("docker", "test_docker.py")}
+        self.assertTrue(any("stos: docker ← " + op in r for r in reasons), reasons)
 
     def test_stack_move_runs_the_stack_path_tests(self):
         # HOM-1328 A2: zakładając PR, który przenosi stos (deploy/<x>/ -> .ai/modules/<x>/kod/),
@@ -424,7 +424,7 @@ class TestModuleSelection(unittest.TestCase):
         for changed, run_all in ((["docs/a.md"], False), (["deploy/firefly/app.py"], False), ([], True)):
             with self.subTest(changed):
                 got = {s for _, s, _ in run_checks.select(changed, set(), run_all, M) if s}
-                self.assertIn("scripts/triaz/test_triaz.py", got)
+                self.assertIn("scripts/triage/test_triage.py", got)
         every = {p for o in matrix.expand(M)["oracles"].values() if o.get("stage") == "checks"
                  for p in matrix.resolve(o)}
         tests = {os.path.relpath(p, matrix.ROOT) for p in
@@ -436,7 +436,7 @@ class TestModuleSelection(unittest.TestCase):
         with mock.patch("sys.stdout", out):
             self.assertEqual(matrix.main(["--validate"]), 0)
         self.assertIn("unmapped tests", out.getvalue())
-        self.assertIn("scripts/triaz/test_triaz.py", out.getvalue())
+        self.assertIn("scripts/triage/test_triage.py", out.getvalue())
 
 
 class TestSyntax(unittest.TestCase):

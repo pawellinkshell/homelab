@@ -91,7 +91,7 @@ Krok 1 wdrożenia ([HOM-250](https://linear.app/pawel-linkshell-homelab/issue/HO
 
 | Usługa | Plik w `/mnt/crucial/zrzuty` | Sprawdzenie co noc |
 |---|---|---|
-| Vaultwarden (sejf) | `vaultwarden/db_<czas>.sqlite3` (nocna kopia bazy, [Sejf](sejf-awaryjnie.md#kopia)) + `vaultwarden-pliki_<czas>.tar.gz` (załączniki, Send) | spójność bazy SQLite, co najmniej 1 użytkownik |
+| Vaultwarden (sejf) | `vaultwarden/db_<czas>.sqlite3` (nocna kopia bazy, [Sejf](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/vaultwarden/kod/README.md#kopia)) + `vaultwarden-pliki_<czas>.tar.gz` (załączniki, Send) | spójność bazy SQLite, co najmniej 1 użytkownik |
 | Firefly III | `firefly/firefly_<czas>.dump` + `firefly-pliki_<czas>.tar.gz` (załączniki) | zrzut ma dane tabel, plik po skopiowaniu jest identyczny |
 | Spliit | `spliit/spliit_<czas>.dump` | jak Firefly |
 
@@ -132,7 +132,7 @@ rm /root/spliit.dump
 
 Po odtworzeniu na nowym CT 101 (pusty stos) najpierw `docker compose up -d db`, potem `pg_restore` jak wyżej, potem reszta stosu.
 
-Sejf (CT 109 od HOM-370): `pct push 109 /mnt/crucial/zrzuty/vaultwarden/db_RRRRMMDD_GGMMSS.sqlite3 /opt/vaultwarden/vw-data/kopie/db_RRRRMMDD_GGMMSS.sqlite3` i dalej jak w [Sejf → Sama baza](sejf-awaryjnie.md#odtwarzanie). Załączniki: `tar -C /opt/vaultwarden/vw-data -xzf vaultwarden-pliki_….tar.gz` w CT 109 przy zatrzymanym Vaultwardenie.
+Sejf (CT 109 od HOM-370): `pct push 109 /mnt/crucial/zrzuty/vaultwarden/db_RRRRMMDD_GGMMSS.sqlite3 /opt/vaultwarden/vw-data/kopie/db_RRRRMMDD_GGMMSS.sqlite3` i dalej jak w [Sejf → Sama baza](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/vaultwarden/kod/README.md#odtwarzanie). Załączniki: `tar -C /opt/vaultwarden/vw-data -xzf vaultwarden-pliki_….tar.gz` w CT 109 przy zatrzymanym Vaultwardenie.
 
 ## Wysyłka poza dom { #wysylka }
 

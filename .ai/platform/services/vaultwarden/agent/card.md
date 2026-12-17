@@ -2,8 +2,8 @@
 type: Module
 description: Vaultwarden vault in CT 109 krytyczne: stack, nightly DB copy, restore, /admin state, owner emergency access.
 code_refs: [.ai/platform/services/vaultwarden/kod/**, .ai/platform/services/nightly-backup/kod/vaultwarden-db-backup, .ai/platform/services/vaultwarden/agent/events.yaml, .ai/platform/services/vaultwarden/agent/invariants.yaml, .ai/platform/services/vaultwarden/agent/agent.yaml]
-docs: [docs/sejf-awaryjnie.md, docs/sekrety.md, docs/sejf-agenci.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T15:53:35Z}
+docs: [.ai/platform/services/vaultwarden/kod/README.md, docs/sekrety.md]
+generated: {by: claude-code/homelab, at: 2026-12-17T20:30:36Z}
 stale_after: "2027-02-12"
 ---
 # Vaultwarden: the only vault
@@ -19,11 +19,11 @@ Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`
 - Offsite input (HOM-250): `zrzuty-baz` right after copies the newest `kopie/` file (< 3 h old, rechecked) + `attachments/`/`sends/` tar to `pve:/mnt/crucial/zrzuty/vaultwarden/` (host root 700/600), card [backup](../../../../okf/backup.md).
 - Result line lands in the vzdump task log (PVE API `/nodes/pve/tasks/<UPID>/log`): `Vaultwarden: kopia kopie/db_…: integrity ok, …` or `BŁĄD: …`.
 - `/admin` disabled (no `ADMIN_TOKEN`, no `config.json`), checked 2026-11-14. No SMTP, `INVITATIONS_ALLOWED` default (true): an org invite to a new address is auto-accepted and that address can register despite `SIGNUPS_ALLOWED=false`; the owner then confirms the member.
-- Agent access (HOM-134, `docs/sejf-agenci.md`): sidecar publishes `127.0.0.1:8222` in CT 109 only (no LAN port); CT 103 tunnels via `ssh krytyczne` (`scripts/agent/sekret` default), CT 104 via a key limited to `permitopen="127.0.0.1:8222"` (`.ai/platform/services/vaultwarden/kod/tunel-ct104`, run on pve as root).
+- Agent access (HOM-134, `.ai/platform/services/vaultwarden/kod/README.md`): sidecar publishes `127.0.0.1:8222` in CT 109 only (no LAN port); CT 103 tunnels via `ssh krytyczne` (`scripts/agent/sekret` default), CT 104 via a key limited to `permitopen="127.0.0.1:8222"` (`.ai/platform/services/vaultwarden/kod/tunel-ct104`, run on pve as root).
 - Restore test on a copy passed 2026-11-14 (separate container on 127.0.0.1, 1 user, 478 ciphers). Master-password login is owner-only.
 
 ## Do
-1. Restore / emergency steps: `docs/sejf-awaryjnie.md` (Polish, owner-facing).
+1. Restore / emergency steps: `.ai/platform/services/vaultwarden/kod/README.md` (Polish, owner-facing).
 2. Change the copy: edit `.ai/platform/services/nightly-backup/kod/vaultwarden-db-backup`, run `python3 .ai/platform/services/nightly-backup/kod/test_nightly_backup.py`, deploy per card [backup](../../../../okf/backup.md).
 
 ## Don't

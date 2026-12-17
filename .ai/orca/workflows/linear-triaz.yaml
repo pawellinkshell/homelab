@@ -1,7 +1,7 @@
 version: 2
 name: linear-triaz
 description: Workday read-only triage of Linear HOM issues (HOM-673, bot homelab) → the agent judges fixed candidates (issues missing priority/type/area, possible duplicates) with skill linear-triaz and proposes values → format check. No Linear writes, no repo changes.
-# HOM-673. Started only by `scripts/triaz/triaz cykl` (automation homelab/linear-triaz), which
+# HOM-673. Started only by `.ai/platform/engine/triaz/kod/triaz cykl` (automation homelab/linear-triaz), which
 # reads Linear with fixed rules and puts the candidates into the task. The same script reads the
 # agent's last message (`TRIAGE:` + ```json block) and posts the one report comment on HOM-674.
 # The agent gets everything in the task: it never needs Linear, so it cannot change it.
@@ -40,7 +40,7 @@ nodes:
     type: check
     command: |
       [ -z "$(git status --porcelain)" ] || { echo "The triage step changed repo files."; exit 1; }
-      python3 scripts/triaz/triaz sprawdz-przebieg
+      python3 .ai/platform/engine/triaz/kod/triaz sprawdz-przebieg
   - id: ok
     name: Triage list ready
     type: end
