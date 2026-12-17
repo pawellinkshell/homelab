@@ -5,7 +5,7 @@
 # Poczta: /mnt/crucial/poczta/<konto>/ (nocny backup na PBS, grupa mail-auto).
 # Sekrety tylko w /opt/poczta/sekrety (700, uid 1000); loginy i ID aplikacji Microsoft w ./.env.
 # Obraz budowany lokalnie (Dockerfile): `docker compose build --pull && docker compose up -d`.
-# Opis: docs/poczta.md.
+# Opis: README.md.
 services:
   poczta:
     build: .
@@ -94,7 +94,7 @@ services:
   # Jedyny kod, który pisze do skrzynek u dostawców: tylko przeniesienie do Kosza przez IMAP,
   # nigdy trwałe usunięcie. Archiwum tylko do odczytu; plan i dziennik w ./stan/sprzatanie
   # (utwórz katalog jako uid 1000 przed pierwszym uruchomieniem). Sekrety jak w `poczta`
-  # (rw: Microsoft odświeża token). Opis: docs/poczta.md, „Sprzątanie skrzynek źródłowych”.
+  # (rw: Microsoft odświeża token). Opis: README.md, „Sprzątanie skrzynek źródłowych”.
   sprzatanie:
     image: homelab/poczta:local
     pull_policy: never

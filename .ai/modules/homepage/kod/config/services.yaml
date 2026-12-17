@@ -303,7 +303,7 @@
         siteMonitor: http://192.168.51.12:8110
     - Poczta (archiwum):
         icon: mdi-email-sync
-        href: https://github.com/pawellinkshell/homelab/blob/main/docs/poczta.md
+        href: https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/poczta/kod/README.md
         target: _blank
         description: "WP, 3× Gmail, Outlook, Hotmail · tylko odczyt · odsiew Jev i raport na iPhone'a · konfiguracja w dokumentacji"
         widget:

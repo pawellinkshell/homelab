@@ -57,7 +57,7 @@ def mail_line(s, now):
     if wynik == "nieuzywane":  # extra account without an address (HOM-139)
         return "— nieużywane (brak adresu)", 0
     if wynik == "brak-sekretu":
-        return "⚪ czeka na hasło lub logowanie (docs/poczta.md)", 1
+        return "⚪ czeka na hasło lub logowanie (README modułu poczta)", 1
     if wynik == "blad":
         return f"❌ {s.get('blad', 'błąd')[:160]} · {ok_txt}", 2
     start = s.get("start") or s.get("ostatnia_proba") or now
@@ -101,12 +101,12 @@ TRIAGE_LABELS = (("do-zrobienia", "do zrobienia"), ("wazne", "ważne"), ("podejr
 def triage_line(s, now):
     """Tile line for the mail triage: state, today's counts, last report."""
     if not s or not s.get("ts"):
-        return "⚪ nie wdrożony (docs/poczta.md)"
+        return "⚪ nie wdrożony (README modułu poczta)"
     if now - s["ts"] > max(3 * s.get("co_ile", 600), MAIL_ALIVE):
         return f"❌ usługa odsiew nie działa (ostatnio {when(s['ts'])})"
     blad = s.get("blad")
     if blad == "brak-klucza":
-        return "⚪ czeka na klucz Jev (docs/poczta.md)"
+        return "⚪ czeka na klucz Jev (README modułu poczta)"
     dzis = s.get("dzis") or {}
     counts = ", ".join(f"{dzis[k]} {name}" for k, name in TRIAGE_LABELS if dzis.get(k)) or "brak nowej poczty"
     rap = s.get("raport") or {}
