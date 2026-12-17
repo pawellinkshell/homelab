@@ -117,15 +117,15 @@ SCALENIA = AUTO | stosy("after-owner-merge")
 # Host components (pve-op `[deploy] components`; pve-op and claude-gate are refused in its code
 # and installed by the owner, so never here). `smoke` replaces this script: deployed last.
 KOMPONENTY = {"update-report", "orca", "unattended-upgrades", "nightly-backup", "claude-usage",
-              "lab", "bramka", "straznik-lacza", "ct101-op",
+              "lab", "bramka", "straznik-lacza", "docker",
               *(s for s, d in TRYBY.items() if d["component"])}
 # Deployed by hand on purpose (mode `manual`; the reason is the PR comment), e.g. a database
 # migrated on start that app-rollback does not undo (HOM-420). homelab-drift reports them until
 # someone deploys them.
 RECZNE = {
     # HOM-625: pve-op changes CT 101 only at night (23:00-06:00), renowacja runs by day
-    "ct101-op": "komponent w CT 101, a pve-op zmienia CT 101 tylko w nocy (23:00–06:00); "
-                "wdrożenie ręczne `ssh pve-op deploy ct101-op` w nocy",
+    "docker": "komponent w CT 101, a pve-op zmienia CT 101 tylko w nocy (23:00–06:00); "
+                "wdrożenie ręczne `ssh pve-op deploy docker` w nocy",
     **{s: d["why"] for s, d in TRYBY.items() if d["mode"] == "manual"},
 }
 WINDOW = (dt.time(1, 30), dt.time(5, 0))
