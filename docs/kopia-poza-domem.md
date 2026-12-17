@@ -4,7 +4,7 @@
 
 ## Problem
 
-Wszystkie kopie ([nocny backup](asus-pve-pbs.md), PBS `wd12`) leżą w tym samym mieszkaniu co oryginały: Lenovo PVE, Crucial i ASUS z WD12 stoją obok siebie. Pożar, zalanie, kradzież albo przepięcie zabiera dane i kopię naraz. Chroni przed tym tylko kopia w innym miejscu.
+Wszystkie kopie ([nocny backup](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/asus/kod/README.md), PBS `wd12`) leżą w tym samym mieszkaniu co oryginały: Lenovo PVE, Crucial i ASUS z WD12 stoją obok siebie. Pożar, zalanie, kradzież albo przepięcie zabiera dane i kopię naraz. Chroni przed tym tylko kopia w innym miejscu.
 
 ## Co ma trafić poza dom
 
