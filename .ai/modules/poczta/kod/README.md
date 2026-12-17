@@ -70,7 +70,7 @@ suma = lot (cena w obie strony × 2)
 
 - **Dojazd:** dla każdego lotniska tabela ma kilka sposobów (komunikacja, taksówka, auto). Bilet liczy się za osobę, taksówka i opłaty drogowe za całe auto, auto po `zl_za_km` (0,75 zł/km: paliwo i zużycie), parking za każdą rozpoczętą dobę od dnia wylotu do dnia powrotu. Wygrywa najtańszy. Pole `koszt_godziny` (domyślnie 0 zł) pozwala doliczyć wartość czasu w drodze, jeśli długi dojazd ma przegrywać z autem.
 - **Bagaż:** jedna walizka kabinowa 10 kg na dwie osoby, w obie strony, 150 zł. Mały plecak jest w cenie biletu.
-- **Transfer na miejscu:** 30 zł za osobę w jedną stronę; dla dalekich lotnisk (Beauvais, Charleroi, Skavsta, Torp, Stansted, Luton, Bergamo, Ciampino) więcej, według tabeli `lotniska_docelowe`.
+- **Transfer na miejscu:** 30 zł za osobę w jedną stronę; dla dalekich lotnisk (Beauvais, Charleroi, Skavsta, Torp, Stansted, Luton, Bergamo) więcej, według tabeli `lotniska_docelowe`.
 
 Dojazd z centrum Wrocławia i powrót dla dwóch osób, 3 noce (`python3 .ai/modules/poczta/kod/wyjazdy.py dojazdy`):
 
