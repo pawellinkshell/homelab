@@ -51,7 +51,7 @@ class Warstwy(unittest.TestCase):
         self.assertEqual(warstwy.problems(self.root), [])
 
     def test_exception_list_skips_card(self):
-        self.card(".ai/okf/updates-tools.md", ["deploy/smoke/a", "scripts/audyt/b"])
+        self.card(".ai/okf/updates-tools.md", [".ai/platform/services/smoke/kod/a", "scripts/audyt/b"])
         old = dict(warstwy.WYJATKI)
         self.addCleanup(lambda: (warstwy.WYJATKI.clear(), warstwy.WYJATKI.update(old)))
         warstwy.WYJATKI[".ai/okf/updates-tools.md"] = "HOM-1"

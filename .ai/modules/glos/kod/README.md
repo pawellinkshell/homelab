@@ -74,7 +74,7 @@ Pytanie o barwę światła w pokoju (HOM-1552) czyta czujnik „Barwa <pokój>�
 1. Merge PR (właściciel: compose i lista stosów w pve-op), potem `ssh pve-op self-update` (nowa lista stosów) i `ssh pve-op app-deploy glos`.
 2. Token: `scripts/agent/sekret pobierz "Home Assistant — speech-to-phrase" /opt/glos/.env --host docker --zmienna HA_TOKEN`, potem w CT 101 `docker compose -f /opt/glos/docker-compose.yml up -d speech-to-phrase`.
 3. Sprawdzenie: `python3 scripts/smoke/smoke.py glos` (odpowiedź Wyoming „info” i polski głos / model), `ssh pve-op diag 101 docker` (oba kontenery `healthy`). Pierwszy start Speech-to-Phrase pobiera model i trenuje zdania (kilka minut, `start_period` 15 min).
-4. Usunąć `glos` z `"wylaczone"` w `scripts/smoke/smoke.json` (i kopii w `deploy/smoke/`), żeby test działał w timerze.
+4. Usunąć `glos` z `"wylaczone"` w `scripts/smoke/smoke.json` (i kopii w `.ai/platform/services/smoke/kod/`), żeby test działał w timerze.
 
 ## Konfiguracja w Home Assistancie (Ty)
 
