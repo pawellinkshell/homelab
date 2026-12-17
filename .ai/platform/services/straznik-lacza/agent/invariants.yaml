@@ -1,5 +1,5 @@
 # Link guard invariants (HOM-385). Checked by scripts/okf/service_facts.py against
-# deploy/straznik-lacza/docker-compose.yml (a host stack has none, so `invariants: []`); a failing rule fails run_checks.py. Kinds: okf-format.md.
+# .ai/platform/services/straznik-lacza/kod/docker-compose.yml (a host stack has none, so `invariants: []`); a failing rule fails run_checks.py. Kinds: okf-format.md.
 service: straznik-lacza
 invariants: []
 documented:

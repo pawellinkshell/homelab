@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Mail archive (HOM-123): run mbsync per account in a loop and record the result.
 
-Commands (run inside the container, see docs/poczta.md):
+Commands (run inside the container, see README.md):
   loop             one thread per account: mbsync, status file, sleep; default command
   token <account>  print a fresh OAuth2 access token (mbsync PassCmd for Outlook/Hotmail)
   login <account>  one-time Microsoft sign-in (device code); stores the refresh token

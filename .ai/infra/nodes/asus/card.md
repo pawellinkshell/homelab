@@ -3,8 +3,8 @@ type: Module
 description: Physical node ASUS N550JK - Proxmox VE `pbs` + Proxmox Backup Server (192.168.51.14) - backup disk, WoL, power strip and the nightly window.
 domain: data-continuity
 code_refs: [docs/asus-pve-pbs.md, docs/architecture.md]
-docs: [docs/asus-pve-pbs.md, docs/asus-ladowanie-gniazdko.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-11T12:45:00Z}
+docs: [docs/asus-pve-pbs.md, .ai/modules/ha-asus-ladowanie/kod/README.md, docs/service-addresses.md]
+generated: {by: claude-code/homelab, at: 2026-12-16T23:25:56Z}
 stale_after: "2027-03-04"
 ---
 # Node `asus`: Proxmox VE `pbs` + Proxmox Backup Server

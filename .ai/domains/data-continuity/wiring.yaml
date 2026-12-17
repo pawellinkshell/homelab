@@ -55,7 +55,7 @@ events:
     # consumer: domain home (Home Assistant), see flow_candidates
   - name: backup.iphone.stored
     context: backup
-    carrier: PBS snapshot of group host/iphone-auto on datastore wd12, prune 7/4/6 (deploy/iphone-kopia/asus/iphone-kopia-noc)
+    carrier: PBS snapshot of group host/iphone-auto on datastore wd12, prune 7/4/6 (.ai/modules/iphone-kopia/kod/asus/iphone-kopia-noc)
     producer: iphone-kopia
     consumer_services: [homepage]
 policies:
@@ -73,12 +73,12 @@ policies:
     when: iphone-kopia-noc.timer on the ASUS (02:05, Persistent=false)
     then: backup.iphone.done, backup.iphone.stored
     how: attempts in CT 201 every 20 min until 04:15 (phone absent = retry, encryption off or two errors = stop), pxar copy to PBS host/iphone-auto after a success, security updates in the CT always
-    source: deploy/iphone-kopia/asus/iphone-kopia-noc; docs/event-storming.md:36 „Kopia iPhone'a zrobiona”
+    source: .ai/modules/iphone-kopia/kod/asus/iphone-kopia-noc; docs/event-storming.md:36 „Kopia iPhone'a zrobiona”
   - name: asus-poweroff-waits-for-iphone
     when: Lenovo's power-off key reaches the ASUS (nightly-backup pbs-poweroff or pve-op asus-poweroff)
     then: ASUS powered off (invariant asus-always-off)
     how: forced command asus-poweroff-po-iphone waits for an active iphone-kopia-noc.service at most 90 min, else powers off at once; the owner swaps command= in /root/.ssh/authorized_keys after install
-    source: deploy/iphone-kopia/asus/asus-poweroff-po-iphone; deploy/iphone-kopia/README.md „Wyłączanie ASUS-a”
+    source: .ai/modules/iphone-kopia/kod/asus/asus-poweroff-po-iphone; .ai/modules/iphone-kopia/kod/README.md „Wyłączanie ASUS-a”
 flow_candidates:
   - name: paperless.export.done
     from: papers-and-money (paperless)
@@ -101,7 +101,7 @@ flow_candidates:
   - name: backup.iphone.done
     from: data-continuity (iphone-kopia)
     to: home (homeassistant)
-    carrier: POST to the HA webhook sets input_datetime.iphone_kopia_ostatnia; HA notifies the phone at 09:00 after 3 days without a backup (deploy/iphone-kopia/ha/iphone-kopia.yaml)
+    carrier: POST to the HA webhook sets input_datetime.iphone_kopia_ostatnia; HA notifies the phone at 09:00 after 3 days without a backup (.ai/modules/iphone-kopia/kod/ha/iphone-kopia.yaml)
 invariants:
   - id: noc-kompletna
     aggregate: Noc kopii

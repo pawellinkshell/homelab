@@ -237,7 +237,8 @@ def build():
     # the date comes from the audit data, not from the build, so a rebuild without changes is identical
     data["meta"]["commit"] = data["meta"].get("commit", "?")
     page = (HERE / "szablon.html").read_text(encoding="utf-8")
-    blob = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    # one field per line: PRs that regenerate the page then merge instead of colliding on one line (HOM-1723)
+    blob = json.dumps(data, ensure_ascii=False, indent=1).replace("</", "<\\/")
     out = {OUT: page.replace("__DATA__", blob)}
     small = dict(data, **pages_data)
     meta = {"date": data["meta"]["date"], "mermaid": mermaid.load_pin()["wersja"]}

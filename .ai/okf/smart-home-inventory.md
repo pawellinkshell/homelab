@@ -2,9 +2,9 @@
 type: Module
 description: Smart home device inventory (smart-home-inwentarz), Aqara API limits, raw mDNS discovery from CT 103.
 domain: home
-code_refs: [scripts/smart-home/inwentarz.py]
+code_refs: [.ai/modules/homeassistant/kod/inwentarz.py]
 docs: [docs/smart-home-inwentarz.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T19:40:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-16T23:29:43Z}
 stale_after: "2027-02-22"
 ---
 # Smart home: inventory and LAN discovery
@@ -20,4 +20,4 @@ Procedures (module homeassistant): [device-inventory](../modules/homeassistant/s
 ## Do
 1. LAN inventory without tools: raw mDNS query from CT 103 (Python stdlib socket to 224.0.0.251:5353, PTR `_services._dns-sd._udp.local`, then `_matter._tcp`, `_hap._tcp`, `_meshcop._udp`); hostnames via `dig -x <ip> @192.168.51.1`.
 2. Matter fabric = the 16-hex prefix of a `_matter._tcp` instance name; HA (python-matter-server) uses small sequential node ids.
-3. Inventory: `smart-home-inwentarz stan|eksport|raport` (Roomba and Garmin need the venv from `scripts/smart-home/requirements.txt`, see the doc's „Zależności”).
+3. Inventory: `smart-home-inwentarz stan|eksport|raport` (Roomba and Garmin need the venv from `.ai/modules/homeassistant/kod/requirements.txt`, see the doc's „Zależności”).

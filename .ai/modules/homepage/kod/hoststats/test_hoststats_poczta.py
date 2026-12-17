@@ -72,12 +72,12 @@ class MailTile(unittest.TestCase):
 
     def test_triage_line(self):
         t, now = self.h.triage_line, self.now
-        self.assertEqual(t(None, now), "⚪ nie wdrożony (docs/poczta.md)")
+        self.assertEqual(t(None, now), "⚪ nie wdrożony (README modułu poczta)")
         base = {"ts": now - 60, "co_ile": 600, "limit": 400, "blad": None,
                 "dzis": {"do-zrobienia": 2, "szum": 40, "wlasna": 3}}
         self.assertIn("5 alerty kont", t({**base, "dzis": {"alert": 5}}, now))
         self.assertEqual(t(base, now), "🧪 tryb próbny · dziś: 2 do zrobienia, 40 szum")
-        self.assertEqual(t({**base, "blad": "brak-klucza"}, now), "⚪ czeka na klucz Jev (docs/poczta.md)")
+        self.assertEqual(t({**base, "blad": "brak-klucza"}, now), "⚪ czeka na klucz Jev (README modułu poczta)")
         self.assertTrue(t({**base, "blad": "limit-dzienny"}, now).startswith("⚠️ limit dzienny Jev (400)"))
         self.assertTrue(t({**base, "blad": "Jev: HTTP 503"}, now).startswith("❌ Jev: HTTP 503"))
         self.assertTrue(t({**base, "ts": now - 3 * 3600}, now).startswith("❌ usługa odsiew nie działa"))
@@ -87,7 +87,7 @@ class MailTile(unittest.TestCase):
         self.assertEqual(t({**base, "dzis": {}}, now), "🧪 tryb próbny · dziś: brak nowej poczty")
 
     def test_render_has_triage_field(self):
-        self.assertEqual(self.h.mail_render(self.now)["odsiew"], "⚪ nie wdrożony (docs/poczta.md)")
+        self.assertEqual(self.h.mail_render(self.now)["odsiew"], "⚪ nie wdrożony (README modułu poczta)")
 
 
 if __name__ == "__main__":

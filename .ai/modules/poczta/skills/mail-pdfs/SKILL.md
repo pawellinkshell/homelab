@@ -13,11 +13,11 @@ Unit of work: `zalaczniki` in `.ai/modules/poczta/kod/odsiew.py` (constants `ZAL
 
 ## Steps
 1. Counts per sender domain: `zalaczniki`. Dry run over the archive (writes nothing): `zalaczniki 2025-01-01`; save at once: `zalaczniki <DATE> --zapisz`. [`odsiew.py` docstring]
-2. Backfill in daily batches, oldest first: `zalaczniki 2010-01-01 --dziennie 30` (meta `zalaczniki_historia`; the loop drops about N a day until a short batch without failed mails sets `koniec`; `--dziennie 0` stops). Keep N at the documents side's daily limit (30 a day today). [`docs/poczta.md` „Dokumenty PDF z poczty”; mail-odsiew]
+2. Backfill in daily batches, oldest first: `zalaczniki 2010-01-01 --dziennie 30` (meta `zalaczniki_historia`; the loop drops about N a day until a short batch without failed mails sets `koniec`; `--dziennie 0` stops). Keep N at the documents side's daily limit (30 a day today). [`.ai/modules/poczta/kod/README.md` „Dokumenty PDF z poczty”; mail-odsiew]
 3. Before a backfill the list `/opt/poczta/stan/zalaczniki-w-paperless.txt` (one checksum per line, SHA-256 or MD5) must hold the checksums already in the documents archive; it is produced on the documents side (owner or that module's agent, see the domain `wiring.yaml`), never by this module. A matching PDF gets a row with `plik='w-paperless'`, not a file. [`odsiew.py:1832`; mail-odsiew]
 4. Zip pass: `zalaczniki 2010-01-01 --zip` (dry run), add `--zapisz` to save; only unencrypted zips, members judged by their own name, PDFs with `/Encrypt` skipped, limits `ZIP_MAX_PLIKOW`, `ZIP_MAX_RAZEM`, `DOK_MAX`. [mail-odsiew; HOM-557]
 5. Rules: every PDF from a person (`DOMENY_PRYWATNE`) or a sender in `ZAL_NADAWCY`, else the file name must pass `ZAL_TAK` and not `ZAL_NIE`; own mail, szum and `DOKUMENTY` sources are skipped. A new sender or pattern is a code change with a test case in class `Attachments`; the person rule is an owner decision (2026-11-20). [`odsiew.py:1725-1750`]
-6. Pause: `ODSIEW_ZALACZNIKI=0` in `/opt/poczta/.env` (owner, never read `.env`), then `docker compose up -d odsiew`. [`docs/poczta.md`]
+6. Pause: `ODSIEW_ZALACZNIKI=0` in `/opt/poczta/.env` (owner, never read `.env`), then `docker compose up -d odsiew`. [`.ai/modules/poczta/kod/README.md`]
 
 ## Check
 - `python3 .ai/modules/poczta/kod/test_odsiew.py` (class `Attachments`) after a code change; deploy per [DEPLOY.md](@/deploy/DEPLOY.md).
