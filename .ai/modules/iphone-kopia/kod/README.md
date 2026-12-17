@@ -31,50 +31,19 @@ To jest wersjonowanie na tym samym dysku, nie druga lokalizacja. Kopię poza dom
 
 ## Pliki
 
-Część CT (`ct/`) leży w `deploy/iphone-kopia/ct/`.
+Część CT (`ct/`: `setup.sh`, netmuxd, skrypty kopii, parowania i testu odczytu) i utworzenie kontenera opisuje [README CT 201](../../../infra/compute/iphone-kopia/kod/README.md).
 
 | Plik w repo | Gdzie | Rola |
 |---|---|---|
-| [`ct/setup.sh`](../../../../deploy/iphone-kopia/ct/setup.sh) | CT 201, root | Instalacja (idempotentna): `libimobiledevice-utils`, netmuxd z GitHuba (wersja przypięta, SHA-256 z informacji o wydaniu), skrypty, `netmuxd.service` |
-| [`ct/netmuxd.service`](../../../../deploy/iphone-kopia/ct/netmuxd.service) | CT 201 | netmuxd zamiast `usbmuxd`: USB i Wi-Fi (mDNS) na tym samym gnieździe `/var/run/usbmuxd`; rekordy parowania w `/srv/iphone/lockdown` |
-| [`ct/iphone-kopia`](../../../../deploy/iphone-kopia/ct/iphone-kopia) | CT 201, `/usr/local/sbin` | Jedna próba kopii. Kod 0 = kopia, 3 = brak telefonu, 4 = szyfrowanie wyłączone (bez kopii), 1 = błąd. Po sukcesie webhook do Home Assistanta |
-| [`ct/iphone-kopia-paruj`](../../../../deploy/iphone-kopia/ct/iphone-kopia-paruj) | CT 201 | Jednorazowo: parowanie kablem, Wi-Fi, szyfrowanie |
-| [`ct/iphone-kopia-sprawdz`](../../../../deploy/iphone-kopia/ct/iphone-kopia-sprawdz) | CT 201 | Test odtwarzalności: odszyfrowanie manifestu i jednego pliku |
-| [`ct/requirements-narzedzia.txt`](../../../../deploy/iphone-kopia/ct/requirements-narzedzia.txt) | CT 201 | Wersje `pymobiledevice3` i `iphone-backup-decrypt`; oba skrypty instalują je w tymczasowym venv i usuwają |
 | [`asus/iphone-kopia-noc`](asus/iphone-kopia-noc) + `.service` + `.timer` | ASUS `pbs` | Noc: próby, kopia do PBS, poprawki w CT |
 | [`asus/asus-poweroff-po-iphone`](asus/asus-poweroff-po-iphone) | ASUS `pbs` | Wymuszone polecenie klucza wyłączania z Lenovo: czeka na kopię iPhone'a |
 | [`asus/install.sh`](asus/install.sh) | ASUS `pbs`, root | Instaluje część na hoście i włącza timer |
 | [`ha/iphone-kopia.yaml`](ha/iphone-kopia.yaml) | Home Assistant | Dwie automatyzacje: zapis ostatniej kopii, alarm po 3 dniach |
 | [`test_iphone_kopia.py`](test_iphone_kopia.py) | repo | Testy skryptów na atrapach: `python3 .ai/modules/iphone-kopia/kod/test_iphone_kopia.py` |
 
-## Kontener
-
-CT 201 na ASUS-ie (węzeł `pbs`), Debian 13, **uprzywilejowany**, bo parowanie i awaryjna kopia idą przez USB telefonu. Numer 201, żeby grupa nie myliła się z kopiami gości Lenovo (100–105) w tym samym datastore. Adres `192.168.51.18` ([mapa adresów](../../../../docs/service-addresses.md#adresacja)).
-
-Na ASUS-ie jako root (nazwy storage i mostu sprawdź w `pvesm status` i `ip -br link`):
-
-```bash
-mkdir -p /mnt/datastore/wd12/iphone-kopia && chmod 700 /mnt/datastore/wd12/iphone-kopia
-pveam update && pveam available --section system | grep debian-13
-pveam download local debian-13-standard_13.<wersja>_amd64.tar.zst
-pct create 201 local:vztmpl/debian-13-standard_13.<wersja>_amd64.tar.zst --hostname iphone-kopia \
-  --cores 2 --memory 1024 --swap 512 --rootfs local-lvm:8 \
-  --net0 name=eth0,bridge=vmbr0,gw=192.168.51.1,ip=192.168.51.18/24,type=veth \
-  --nameserver "192.168.51.13 192.168.51.1" --unprivileged 0 --onboot 1 --ostype debian \
-  --mp0 /mnt/datastore/wd12/iphone-kopia,mp=/srv/iphone,backup=0
-cat >> /etc/pve/lxc/201.conf <<'EOF'
-lxc.cgroup2.devices.allow: c 189:* rwm
-lxc.mount.entry: /dev/bus/usb dev/bus/usb none bind,optional,create=dir
-EOF
-pct start 201
-pct exec 201 -- ip -br addr show eth0
-```
-
-Rezerwacja na routerze: MAC z `pct config 201 | grep net0`, adres `.18`, nazwa `iphone-kopia`.
-
 ## Instalacja
 
-Pliki z tego katalogu i katalog `ct/` z `deploy/iphone-kopia/ct/` trafiają na ASUS-a (np. do `/root/iphone-kopia`, z `ct/` jako podkatalogiem), potem jako root na ASUS-ie:
+Pliki z tego katalogu i katalog `ct/` z `.ai/infra/compute/iphone-kopia/kod/ct/` trafiają na ASUS-a (np. do `/root/iphone-kopia`, z `ct/` jako podkatalogiem), potem jako root na ASUS-ie:
 
 ```bash
 cd /root/iphone-kopia

@@ -1,9 +1,9 @@
 ---
 type: Module
 description: CT 105 `gh-runner` (192.168.51.17): self-hosted GitHub Actions runner for PR checks, locked down by nftables.
-code_refs: [deploy/gh-runner/**, .ai/platform/services/gh-runner/agent/events.yaml, .ai/platform/services/gh-runner/agent/invariants.yaml, .ai/platform/services/gh-runner/agent/agent.yaml]
-docs: [deploy/gh-runner/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
+code_refs: [.ai/platform/engine/gh-runner/kod/**, .ai/platform/services/gh-runner/agent/events.yaml, .ai/platform/services/gh-runner/agent/invariants.yaml, .ai/platform/services/gh-runner/agent/agent.yaml]
+docs: [.ai/platform/engine/gh-runner/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-17T15:35:00Z}
 stale_after: "2027-02-22"
 ---
 # CT 105 `gh-runner` (GitHub Actions runner) (host agent card)
