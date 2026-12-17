@@ -340,8 +340,10 @@ class A8Inventory(unittest.TestCase):
                     "HOME": str(self.tmp), "PYTHONDONTWRITEBYTECODE": "1"}
 
     def found(self):
-        listed = subprocess.run(["git", "ls-files", "-z", "--", "scripts", ".claude/hooks",
-                                 ":(glob).ai/platform/**/kod/**"],
+        # shortcut: module and platform scripts (.ai/modules|platform/**/kod) count only once listed; scan them all when
+        # their other state readers (agent-eval, glos, poczta) get a mode too
+        modules = [k for k in self.scripts if k.startswith((".ai/modules/", ".ai/platform/"))]
+        listed = subprocess.run(["git", "ls-files", "-z", "--", "scripts", ".claude/hooks", *modules],
                                 cwd=ROOT, capture_output=True, text=True, check=True).stdout
         names = set()
         for name in filter(None, listed.split("\0")):

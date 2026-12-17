@@ -7,7 +7,7 @@ invariants: []
 documented:
   - id: never-off-while-up
     rule: The package switches the plug off only after the ASUS has not answered ping for 15 minutes, never between 01:15 and 05:00; its brake blocks only the switch-off.
-    enforced_by: conditions of the automation asus_zasilacz_wylacz_po_backupie in deploy/ha-asus-ladowanie/asus_ladowanie.yaml (not deployed)
+    enforced_by: conditions of the automation asus_zasilacz_wylacz_po_backupie in .ai/modules/ha-asus-ladowanie/kod/asus_ladowanie.yaml (not deployed)
   - id: archived-not-deployed
     rule: The package is not installed in Home Assistant; reviving it needs a new owner decision.
-    enforced_by: review; docs/asus-ladowanie-gniazdko.md header (HOM-20, HOM-421); agent.yaml never
+    enforced_by: review; .ai/modules/ha-asus-ladowanie/kod/README.md header (HOM-20, HOM-421); agent.yaml never

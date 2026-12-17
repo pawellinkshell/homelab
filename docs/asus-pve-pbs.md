@@ -157,7 +157,7 @@ Skrypt Immicha nie weryfikuje wyniku wcześniejszego `vzdump`; przed uznaniem pe
 | Archiwum zdrowia (surowe pliki) | `/mnt/crucial/zdrowie/surowe` na Lenovo | Grupa `host/zdrowie-auto`; po poczcie, przed mediami; `keep-daily=14`, `keep-weekly=8`, `keep-monthly=12` ([HOM-278](https://linear.app/pawel-linkshell-homelab/issue/HOM-278)) |
 | Dysk sieciowy (CT 106 `nas`) | `/mnt/szybki` na Lenovo | Grupa `host/nas-auto`; po archiwum zdrowia, przed mediami; `keep-daily=14`, `keep-weekly=8`, `keep-monthly=12` ([HOM-281](https://linear.app/pawel-linkshell-homelab/issue/HOM-281)) |
 | Filmy i muzyka | `/mnt/crucial/media` na Lenovo | Grupa `host/media-library-auto`; po backupie Immicha, `keep-daily=7`, `keep-weekly=4` ([HOM-96](https://linear.app/pawel-linkshell-homelab/issue/HOM-96)) |
-| Kopia iPhone'a | CT 201 `iphone-kopia` na ASUS-ie, katalog `/mnt/datastore/wd12/iphone-kopia` | Grupa `host/iphone-auto`; po nocnej kopii telefonu przez Wi-Fi (02:05–04:15), `keep-daily=7`, `keep-weekly=4`, `keep-monthly=6` ([HOM-120](https://linear.app/pawel-linkshell-homelab/issue/HOM-120), [`deploy/iphone-kopia`](https://github.com/pawellinkshell/homelab/blob/main/deploy/iphone-kopia/README.md)) |
+| Kopia iPhone'a | CT 201 `iphone-kopia` na ASUS-ie, katalog `/mnt/datastore/wd12/iphone-kopia` | Grupa `host/iphone-auto`; po nocnej kopii telefonu przez Wi-Fi (02:05–04:15), `keep-daily=7`, `keep-weekly=4`, `keep-monthly=6` ([HOM-120](https://linear.app/pawel-linkshell-homelab/issue/HOM-120), [`deploy/iphone-kopia`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/iphone-kopia/kod/README.md)) |
 
 ### Retencja kopii
 
@@ -201,7 +201,7 @@ Sekrety są tylko w `/opt/homepage/.env` w CT 109. Szczegóły: [`.ai/modules/ho
 
 N550JK z BIOS-em `N550JK.210` nie udostępnił w sprawdzonych interfejsach `/sys` pliku limitu ładowania `charge_control_end_threshold`; `asusctl` nie był zainstalowany. Limit ładowania nie został potwierdzony jako aktywny.
 
-**Plan:** sterować zasilaczem ASUS-a gniazdkiem Aqara, żeby bateria nie wisiała stale na 100% (Lenovo ma limit 60%). Projekt i automatyka HA: [ASUS: ograniczenie ładowania gniazdkiem Aqara](asus-ladowanie-gniazdko.md) ([HOM-20](https://linear.app/pawel-linkshell-homelab/issue/HOM-20)).
+**Plan:** sterować zasilaczem ASUS-a gniazdkiem Aqara, żeby bateria nie wisiała stale na 100% (Lenovo ma limit 60%). Projekt i automatyka HA: [ASUS: ograniczenie ładowania gniazdkiem Aqara](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/ha-asus-ladowanie/kod/README.md) ([HOM-20](https://linear.app/pawel-linkshell-homelab/issue/HOM-20)).
 
 !!! warning "Konflikt z WoL"
     Sprawdzono, że ASUS **bez podłączonego zasilacza nie wybudza się z WoL**. Jeśli gniazdko Aqara odetnie zasilacz przed oknem kopii, nocny backup się nie uruchomi. Gniazdko musi włączać zasilacz przed timerem WoL (01:00) i wyłączać go dopiero po zakończeniu backupu i wyłączeniu hosta — albo w ogóle nie ingerować w zasilanie w nocy. Uwaga też na WD12 na tej samej listwie: odcięcie listwy w trakcie pracy PBS grozi uszkodzeniem datastore.

@@ -23,7 +23,7 @@ tools:
     - smoke             # python3 scripts/smoke/smoke.py firefly
   host:
     - ssh pve-op        # app-diff firefly, app-deploy firefly (or scripts/smoke/wdroz.py firefly)
-write_paths: [.ai/modules/firefly/kod/**, scripts/finanse/**, docs/finanse*.md, .ai/okf/finance*.md, .ai/modules/firefly/**]
+write_paths: [.ai/modules/firefly/kod/**, docs/finanse*.md, .ai/okf/finance*.md, .ai/modules/firefly/**]
 never:
   - change amounts, categories, descriptions or an existing external_url
   - store a fixed partner share in Firefly

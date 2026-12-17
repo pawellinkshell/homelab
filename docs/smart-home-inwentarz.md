@@ -2,7 +2,7 @@
 
 Jeden skrypt pobiera z każdego systemu wszystko, co jego API udostępnia: urządzenia, pokoje, sceny, automatyzacje (z warunkami i urządzeniami, których dotyczą), stan połączenia, baterie i firmware. Z tego powstaje raport po polsku: co działa, co nie, które automatyzacje opierają się na martwych urządzeniach, jakie obszary założyć w Home Assistancie. Zadanie: HOM-267, plan całości: HOM-261 (`docs/smart-home-plan.md`, PR #265).
 
-Skrypt: `scripts/smart-home/inwentarz.py`. Huby i chmury obsługuje biblioteką standardową Pythona; Roomba i Garmin potrzebują dwóch przypiętych bibliotek (`scripts/smart-home/requirements.txt`, sekcja „Zależności”). Agent instaluje skrypt w CT 103 jako `~/.local/bin/smart-home-inwentarz`.
+Skrypt: `.ai/modules/homeassistant/kod/inwentarz.py`. Huby i chmury obsługuje biblioteką standardową Pythona; Roomba i Garmin potrzebują dwóch przypiętych bibliotek (`.ai/modules/homeassistant/kod/requirements.txt`, sekcja „Zależności”). Agent instaluje skrypt w CT 103 jako `~/.local/bin/smart-home-inwentarz`.
 
 ## Skąd dane
 
@@ -123,16 +123,16 @@ Sprawdzenie, które systemy są gotowe (pokazuje tylko nazwy plików): `smart-ho
 
 ## Zależności
 
-Roomba i Garmin potrzebują bibliotek `roombapy` i `garminconnect` w wersjach z `scripts/smart-home/requirements.txt`. Leżą w osobnym środowisku `~/.local/share/smart-home-inwentarz/venv`; gdy ono istnieje, `smart-home-inwentarz` sam uruchamia się jego Pythonem. Bez niego pozostałe systemy działają, a Roomba i Garmin kończą się jednym komunikatem „brak modułu”.
+Roomba i Garmin potrzebują bibliotek `roombapy` i `garminconnect` w wersjach z `.ai/modules/homeassistant/kod/requirements.txt`. Leżą w osobnym środowisku `~/.local/share/smart-home-inwentarz/venv`; gdy ono istnieje, `smart-home-inwentarz` sam uruchamia się jego Pythonem. Bez niego pozostałe systemy działają, a Roomba i Garmin kończą się jednym komunikatem „brak modułu”.
 
 CT 103 potrzebuje raz pakietu `python3-venv` (root, właściciel). Potem agent instaluje albo aktualizuje biblioteki tymi samymi poleceniami (także po aktualizacji pinów przez Renovate):
 
 ```bash
 cd ~/homelab && git fetch -q origin main
 python3 -m venv ~/.local/share/smart-home-inwentarz/venv
-git show origin/main:scripts/smart-home/requirements.txt > ~/.local/share/smart-home-inwentarz/requirements.txt
+git show origin/main:.ai/modules/homeassistant/kod/requirements.txt > ~/.local/share/smart-home-inwentarz/requirements.txt
 ~/.local/share/smart-home-inwentarz/venv/bin/pip install -q -r ~/.local/share/smart-home-inwentarz/requirements.txt
-git show origin/main:scripts/smart-home/inwentarz.py > ~/.local/bin/smart-home-inwentarz && chmod 755 ~/.local/bin/smart-home-inwentarz
+git show origin/main:.ai/modules/homeassistant/kod/inwentarz.py > ~/.local/bin/smart-home-inwentarz && chmod 755 ~/.local/bin/smart-home-inwentarz
 ```
 
 `smart-home-inwentarz stan` pokazuje wiersz „zależności”, gdy środowiska brakuje.

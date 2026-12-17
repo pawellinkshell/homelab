@@ -267,8 +267,9 @@ class StackPaths(Base):  # HOM-1155: stack paths come from scripts/smoke/stosy.p
                     kod.setdefault(parts[0], head + parts[0] + tail)
         self.assertTrue(old)
         self.assertEqual(AP.stacks(files), sorted(set(old) | set(kod)))  # kod = moved stacks (HOM-1258)
-        # langfuse moved to kod/ but deploy/langfuse/utworz-ct.sh stays on purpose (HOM-1382)
-        for name in set(old) - {"langfuse"}:
+        for name in old:
+            if name in kod:
+                continue  # split stack: module dir plus a deploy/ leftover, checked below (HOM-1724)
             self.assertEqual(AP.stosy.katalog(name, root=AP.REPO), "deploy/" + name)
         for name, path in kod.items():
             self.assertEqual(AP.stosy.katalog(name, root=AP.REPO), path)
