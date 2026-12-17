@@ -4,7 +4,7 @@ description: What is backed up, when, and how to verify the night.
 domain: data-continuity
 code_refs: [.ai/platform/services/nightly-backup/kod/**, .ai/platform/services/vzdump-check/kod/**, .ai/modules/iphone-kopia/kod/**, .ai/infra/compute/iphone-kopia/kod/**, .ai/infra/compute/nas/kod/**]
 docs: [.ai/platform/services/nightly-backup/kod/README.md, .ai/platform/services/vzdump-check/kod/README.md, docs/asus-pve-pbs.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T12:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T18:33:43Z}
 stale_after: "2027-02-11"
 ---
 # Backup: nightly vzdump + Crucial copies to PBS
