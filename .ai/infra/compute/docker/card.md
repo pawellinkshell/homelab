@@ -5,9 +5,9 @@ node: okf:infra/nodes/lenovo
 ip: 192.168.51.12
 description: Compute unit CT 101 `docker` on node lenovo (192.168.51.12) - the shared Docker container that hosts most app stacks.
 domain: platform
-code_refs: [deploy/ct101-op/README.md]
+code_refs: [.ai/infra/compute/docker/kod/**]
 docs: [docs/lenovo-pve.md, docs/service-addresses.md, docs/aktualizacje.md, docs/pve-op.md]
-generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T12:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Compute `docker`: CT 101
@@ -19,7 +19,7 @@ Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenov
 - Address `192.168.51.12` from a router DHCP reservation (MAC `BC:24:11:D0:93:04`; `net0` has `ip=dhcp` in PVE, unlike the static guests). The router name differs from the hostname (see the map). [`docs/lenovo-pve.md`; `docs/service-addresses.md` „Mapa adresów”]
 - Bind mount `mp0: /mnt/crucial` from the host, so PVE refuses snapshots („snapshot feature is not available”, 2026-11-07); a change is protected by copies of compose files, the previous image kept locally and the nightly backup. [`docs/aktualizacje.md` „Zasady wspólne”]
 - Change window: pve-op changes CT 101 only 23:00–06:00, except snapshot, `app-deploy` of one stack and `mkdir-app`. [`docs/pve-op.md` targets]
-- Agent access: `ssh docker` (key `claude@ct103-docker-ct101`, group `docker`) and the closed list `ssh docker-op` (`ct101-op`, forced command, no shell), both only from `192.168.51.15`. [`docs/lenovo-pve.md` CT 103 access table; `deploy/ct101-op/README.md`]
+- Agent access: `ssh docker` (key `claude@ct103-docker-ct101`, group `docker`) and the closed list `ssh docker-op` (`ct101-op`, forced command, no shell), both only from `192.168.51.15`. [`docs/lenovo-pve.md` CT 103 access table; `.ai/infra/compute/docker/kod/README.md`]
 - Backup: CT disk in nightly vzdump (02:00, `all=1`); `/mnt/crucial` data goes to PBS by the separate post-vzdump script. Updates: unattended-upgrades security; images through Renovate and `app-deploy`. [`docs/lenovo-pve.md` „Kopie zapasowe”; `docs/aktualizacje.md` table]
 
 ## Do
