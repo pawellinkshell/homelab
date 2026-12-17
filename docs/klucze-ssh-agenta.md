@@ -122,10 +122,10 @@ Krok 1 ([HOM-624](https://linear.app/pawel-linkshell-homelab/issue/HOM-624)), os
 
 Krok 2 ([HOM-625](https://linear.app/pawel-linkshell-homelab/issue/HOM-625)), `ct101-op` dla timerów (PR z komponentem `deploy/` i jego testami, wdrożenie przez `pve-op deploy`):
 
-> **Stan 25.11:** komponent [`ct101-op`](https://github.com/pawellinkshell/homelab/tree/main/.ai/infra/compute/docker/kod) (od HOM-1676 komponent pve-op `docker`) gotowy w PR (klasa C: dopisanie do listy `pve-op` i klas). Klucz `id_ed25519_ct101_op` (odcisk `…YKg`) jest już w CT 101 z wymuszonym poleceniem, alias `docker-op` w CT 103; do wdrożenia logowanie kończy się błędem „brak pliku”, więc klucz nic nie daje. **Bez `sudo`:** `ct101-op` działa jako `claude` (grupa `docker`, jak dziś `ssh docker`); przed poszerzeniem chroni go to, że plik należy do roota. Dzięki temu nie ma pliku `sudoers`, którego `pve-op deploy` i tak nie instaluje. Każdy timer ma własną zmienną hosta: `WDROZ_SSH_HOST`, `SMOKE_SSH_HOST`, `SPRZATANIE_SSH_HOST`, `ZDARZENIA_SSH_HOST`, `PRZEJECIA_SSH_HOST`, `CU_SSH_HOST`, `LANGFUSE_SSH_HOST`; wartość kończąca się na `-op` przełącza go na słowa `ct101-op`, domyślne `docker` nic nie zmienia.
+> **Stan:** komponent działa; klucz, operacje, instalację i przełączanie timerów opisuje [README komponentu `docker`](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/compute/docker/kod/README.md) (HOM-1732).
 
 1. Skrypt `ct101-op` z zamkniętą listą z sekcji wyżej, log każdego wywołania (`journalctl -t ct101-op` w CT 101). Wpis w `sudoers` okazał się zbędny (stan wyżej).
-2. Nowy klucz `id_ed25519_ct101_op`, wpis z wymuszonym poleceniem w CT 101, alias `docker-op`.
+2. Nowy klucz `id_ed25519_ct101_op` z wymuszonym poleceniem w CT 101 (szczegóły w README komponentu, link wyżej).
 3. Timery po kolei przechodzą na `docker-op` (zmienne `CU_SSH_HOST`, `LANGFUSE_SSH_HOST` już istnieją; `wdroz.py`, `smoke.py`, `sprzatanie.py`, `zdarzenia-hostow`, `przejecia.py` dostają taką samą zmienną). Każdy po przełączeniu: jeden przebieg próbny (`przejecia.py --proba`, `sprzatanie.py --sucho`, `zdarzenia-hostow --dry-run`; `wdroz.py` i `smoke.py` nie mają trybu próbnego, więc ręczne wywołanie dla jednego stosu i odczyt wyniku) i jeden prawdziwy, potem następny.
 4. Gdy wszystkie timery są na `docker-op`, klucz `docker` przestaje być potrzebny bez człowieka; można rozważyć wyłączanie go poza sesją (osobne zadanie).
 
