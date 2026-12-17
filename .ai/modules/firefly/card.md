@@ -3,8 +3,8 @@ type: Module
 description: Module firefly - household ledger (Firefly III, Data Importer, bank-sync, dokumenty, paragony, nakladka, cron, Tailscale) in CT 101, context finance of papers-and-money.
 parent: papers-and-money
 code_refs: [.ai/modules/firefly/kod/**]
-docs: [.ai/modules/firefly/kod/README.md, docs/finanse.md, docs/finanse-dokumenty.md, docs/finanse-zobowiazania.md]
-generated: {by: claude-code/homelab, at: 2026-12-16T23:23:32Z}
+docs: [.ai/modules/firefly/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-17T15:34:30Z}
 stale_after: "2027-03-04"
 ---
 # Module: firefly

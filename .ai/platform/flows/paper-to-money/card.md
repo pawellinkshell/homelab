@@ -3,8 +3,8 @@ type: Guide
 description: Flow from incoming mail and scanned documents through Paperless OCR/deadlines/receipts into Firefly bank matching and Spliit shared-expense settlement.
 domain: papers-and-money
 code_refs: []
-docs: [docs/event-storming.md, docs/finanse.md]
-generated: {by: gemini/homelab, at: 2026-12-10T15:00:00Z}
+docs: [docs/event-storming.md, .ai/modules/firefly/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-17T15:34:30Z}
 stale_after: "2027-03-06"
 ---
 # Flow: paper → money (Papier → pieniądze)
