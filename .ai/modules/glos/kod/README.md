@@ -122,7 +122,7 @@ Projekt i warunki: [rozdział „Claude dla pytań”](#claude-dla-pytan) i [HOM
 
 ## Rekomendacja i pilot (HOM-13)
 
-> **Stan:** 16 listopada 2026 r. Analiza i rekomendacja: [HOM-13](https://linear.app/pawel-linkshell-homelab/issue/HOM-13). Pilot wariantu A: [HOM-259](https://linear.app/pawel-linkshell-homelab/issue/HOM-259), stos ten stos (`.ai/modules/glos/kod`) (Piper i Speech-to-Phrase w CT 101) wdrożony 16.11.2026: Piper (`:10200`) i Speech-to-Phrase (`:10300`, polskie zdania wytrenowane z encji HA) działają, `smoke glos` zielony; czekają kliknięcia w HA i test 20 zdań. Fakty o produktach sprawdzone w sieci 14.11.2026 (źródła na końcu). Czasy odpowiedzi i zużycie RAM to szacunki: pilot je zmierzy.
+> **Stan:** 16 listopada 2026 r. Analiza i rekomendacja: [HOM-13](https://linear.app/pawel-linkshell-homelab/issue/HOM-13). Pilot wariantu A: [HOM-259](https://linear.app/pawel-linkshell-homelab/issue/HOM-259), ten stos (`.ai/modules/glos/kod`) (Piper i Speech-to-Phrase w CT 101) wdrożony 16.11.2026: Piper (`:10200`) i Speech-to-Phrase (`:10300`, polskie zdania wytrenowane z encji HA) działają, `smoke glos` zielony; czekają kliknięcia w HA i test 20 zdań. Fakty o produktach sprawdzone w sieci 14.11.2026 (źródła na końcu). Czasy odpowiedzi i zużycie RAM to szacunki: pilot je zmierzy.
 
 ### Stan w dniu analizy (16.11.2026)
 
@@ -241,7 +241,7 @@ Odpowiedzi z 15.11.2026 (komentarz w HOM-259):
 
 ### Wyniki pilota
 
-Uzupełnimy po teście 20 poleceń z [rozdział README](#test-pilota): odsetek trafień, czas odpowiedzi, wybrany głos Piper i zdania, których brakowało. Próg: 80% trafień.
+Uzupełnimy po teście 20 poleceń z [rozdziału README](#test-pilota): odsetek trafień, czas odpowiedzi, wybrany głos Piper i zdania, których brakowało. Próg: 80% trafień.
 
 <a id="claude-dla-pytan"></a>
 
