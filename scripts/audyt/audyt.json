@@ -1312,7 +1312,7 @@
      "trigger": "manual",
      "schedule": "na żądanie",
      "host": "CT 103",
-     "source": "scripts/immich/duplikaty.py",
+     "source": ".ai/modules/immich/kod/duplikaty.py",
      "steps": [
       {
        "name": "duplikaty.py (GET /api/duplicates)",
