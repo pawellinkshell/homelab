@@ -234,7 +234,7 @@ class TestSelection(unittest.TestCase):
                 self.assertIn("agent-tests", oracles([path]))
 
     def test_raport_runs_linear_tests(self):
-        got = oracles(["scripts/raport/raport.py"])
+        got = oracles([".ai/platform/engine/raport/kod/raport.py"])
         self.assertTrue({"raport-tests", "linear-tests"} <= got)
         self.assertNotIn("agent-tests", got)
 
@@ -424,7 +424,7 @@ class TestModuleSelection(unittest.TestCase):
         for changed, run_all in ((["docs/a.md"], False), (["deploy/firefly/app.py"], False), ([], True)):
             with self.subTest(changed):
                 got = {s for _, s, _ in run_checks.select(changed, set(), run_all, M) if s}
-                self.assertIn("scripts/triaz/test_triaz.py", got)
+                self.assertIn("scripts/triage/test_triage.py", got)
         every = {p for o in matrix.expand(M)["oracles"].values() if o.get("stage") == "checks"
                  for p in matrix.resolve(o)}
         tests = {os.path.relpath(p, matrix.ROOT) for p in
@@ -436,7 +436,7 @@ class TestModuleSelection(unittest.TestCase):
         with mock.patch("sys.stdout", out):
             self.assertEqual(matrix.main(["--validate"]), 0)
         self.assertIn("unmapped tests", out.getvalue())
-        self.assertIn("scripts/triaz/test_triaz.py", out.getvalue())
+        self.assertIn("scripts/triage/test_triage.py", out.getvalue())
 
 
 class TestSyntax(unittest.TestCase):

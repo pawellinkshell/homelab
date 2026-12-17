@@ -206,7 +206,7 @@ Zadania konta `claude` w CT 103 nie są już w crontabie. Każde ma swój timer 
 | `ct103-macierz-stan.timer` | co 30 min (:07, :37) | `scripts/agent/macierz zapisz-stan`: historia stanu zadań do odtwarzania macierzy (HOM-384, `docs/agent-handoff.md`) |
 | `ct103-macierz-replay.timer` | codziennie 05:05 | `scripts/agent/macierz replay --od <14 dni temu> --zapisz` (HOM-873): powtórka decyzji macierzy z 14 dni wersją z `origin/main`. Pełny wynik idzie do dziennika (`journalctl -u ct103-zadanie@macierz-replay`). Podsumowanie trafia do `/var/lib/claude-usage/macierz-replay.json` dla kafelka „Powtórka macierzy”: starty i decyzje zgodne, różnice z pierwszymi zadaniami, czas. Recenzja zmiany `macierz` czyta je zamiast ręcznego uruchomienia |
 | `ct103-langfuse.timer` | co 10 min | `scripts/agent/langfuse-import`, `scripts/agent/langfuse-zrodla wszystko`, potem `scripts/agent/langfuse-oceny` (oceny zadań, [HOM-1537](https://linear.app/pawel-linkshell-homelab/issue/HOM-1537)); kod wyjścia to najgorszy z trzech. Opis: [docs/langfuse.md](../../docs/langfuse.md) |
-| `ct103-higiena.timer` | codziennie 07:10 (przegląd co 7 dni albo po 10 scalonych PR) | `scripts/higiena/higiena cykl` (HOM-405), potem `scripts/agent/pr-etykiety --uzgodnij` (HOM-1347), `po_scaleniu.py cykl` i `scripts/orca/promocja-uwag cykl` (HOM-684, opisy niżej) |
+| `ct103-higiena.timer` | codziennie 07:10 (przegląd co 7 dni albo po 10 scalonych PR) | `.ai/platform/engine/higiena/kod/higiena cykl` (HOM-405), potem `scripts/agent/pr-etykiety --uzgodnij` (HOM-1347), `po_scaleniu.py cykl` i `scripts/orca/promocja-uwag cykl` (HOM-684, opisy niżej) |
 | `ct103-sprzatanie.timer` | codziennie 04:40 | `scripts/agent/sprzataj zdalne --wykonaj`, potem `sprzataj wszystko --wykonaj` (HOM-648, opis niżej) |
 
 Każdy timer uruchamia `ct103-zadanie@<zadanie>.service` (oneshot, użytkownik `claude`). Skrypt `/usr/local/bin/ct103-zadanie` najpierw przestawia worktree `~/homelab/.claude/worktrees/main-ro` na `origin/main` (pod blokadą; gdy się nie uda, pracuje na poprzednim stanie i to zapisuje), potem uruchamia zadanie. `KillMode=process`, bo `owner-inbox ensure` startuje sesję w tle, która ma przeżyć usługę.
@@ -255,7 +255,7 @@ Gałęzie `worktree-*` (domyślna nazwa EnterWorktree) są poza konwencją `hom-
 
 ## Przegląd higieny repo (HOM-405)
 
-Raz w tygodniu (albo gdy od ostatniego przeglądu scalono 10 PR) `scripts/higiena/higiena cykl` szuka w repo kandydatów do sprzątania, tylko do odczytu:
+Raz w tygodniu (albo gdy od ostatniego przeglądu scalono 10 PR) `.ai/platform/engine/higiena/kod/higiena cykl` szuka w repo kandydatów do sprzątania, tylko do odczytu:
 
 - zduplikowana logika w `scripts/` i `deploy/` (6+ takich samych linii kodu w dwóch plikach; identyczne kopie, np. `.ai/platform/services/smoke/kod` ← `scripts/smoke`, są pomijane),
 - pliki w `scripts/` i `deploy/`, których nazwy nie wymienia żaden inny plik,
@@ -265,8 +265,8 @@ Raz w tygodniu (albo gdy od ostatniego przeglądu scalono 10 PR) `scripts/higien
 Reguły są stałe (bez modelu); kandydatów sprawdza w kodzie przebieg Orca `higiena` (Sonnet, `.ai/orca/workflows/higiena.yaml`). Potwierdzeni trafiają do jednego zadania HOM w projekcie „Dark factory”; poprawki to osobne zadania. Brak znalezisk = brak zadania. Każdy przegląd zapisuje w dzienniku zdarzenie `factory.hygiene.reported` (to „HYGIENE_REPORT” z HOM-405, nazwa według konwencji HOM-442), z kluczem `skan`, więc powtórka nie zakłada drugiego zadania.
 
 ```bash
-scripts/higiena/higiena skanuj            # sami kandydaci, nic nie uruchamia
-scripts/higiena/higiena cykl --proba      # treść zadania dla Orca, nic nie uruchamia
+.ai/platform/engine/higiena/kod/higiena skanuj            # sami kandydaci, nic nie uruchamia
+.ai/platform/engine/higiena/kod/higiena cykl --proba      # treść zadania dla Orca, nic nie uruchamia
 journalctl -u ct103-zadanie@higiena -n 30
 scripts/agent/zdarzenie lista -n 50 | grep hygiene
 ```
@@ -275,7 +275,7 @@ Stan: `~/.local/state/homelab/higiena.json` (ostatni przegląd, trwający przebi
 
 ## Audyt po scaleniu (HOM-799)
 
-Codziennie po `higiena cykl` to samo zadanie `ct103-zadanie@higiena` (timer `ct103-higiena`, 07:10) uruchamia `scripts/agent/pr-etykiety --uzgodnij`, a potem `scripts/higiena/po_scaleniu.py cykl`. `--uzgodnij` sprawdza przez `pve-op drift json` każdy scalony PR z etykietą `do-wdrożenia`, także po wdrożeniu ręcznym ([HOM-1347](https://linear.app/pawel-linkshell-homelab/issue/HOM-1347)). Audyt nie ma własnego timera, więc wycofanie zmiany niczego po sobie nie zostawia. Kod wyjścia zadania to najgorszy z czterech kroków. Oba skrypty higieny zadanie bierze z `.ai/platform/engine/higiena/kod/`, gdy ten katalog jest już w main-ro, a inaczej z `scripts/higiena/` ([HOM-1734](https://linear.app/pawel-linkshell-homelab/issue/HOM-1734)), więc przeniesienie nie psuje przebiegu przed `ssh pve-op deploy claude-usage`.
+Codziennie po `higiena cykl` to samo zadanie `ct103-zadanie@higiena` (timer `ct103-higiena`, 07:10) uruchamia `scripts/agent/pr-etykiety --uzgodnij`, a potem `.ai/platform/engine/higiena/kod/po_scaleniu.py cykl`. `--uzgodnij` sprawdza przez `pve-op drift json` każdy scalony PR z etykietą `do-wdrożenia`, także po wdrożeniu ręcznym ([HOM-1347](https://linear.app/pawel-linkshell-homelab/issue/HOM-1347)). Audyt nie ma własnego timera, więc wycofanie zmiany niczego po sobie nie zostawia. Kod wyjścia zadania to najgorszy z czterech kroków.
 
 Audyt działa bez modelu i tylko czyta GitHuba (`gh pr list`), rejestr Orki oraz dziennik zdarzeń (`REVIEW_PASS`/`REVIEW_FAIL`). Szuka trzech rzeczy:
 
@@ -286,8 +286,8 @@ Audyt działa bez modelu i tylko czyta GitHuba (`gh pr list`), rejestr Orki oraz
 Każde nowe znalezisko daje jedno zadanie w Linearze (projekt „Dark factory”, klucz idempotencji). Raz w tygodniu pojawia się komentarz-podsumowanie w zadaniu „Audyt po scaleniu: tygodniowe podsumowania” (skrypt znajduje je po kluczu `audyt-po-scaleniu:podsumowania`, a gdy go nie ma, tworzy; `archiwizuj-zakonczone` nigdy go nie archiwizuje). PR-y scalone przed 2026-12-01 trafiają tylko na listę zaległości w podsumowaniu. Naprawa znaleziska to osobne zadanie.
 
 ```bash
-python3 scripts/higiena/po_scaleniu.py skanuj          # znaleziska, nic nie zapisuje
-python3 scripts/higiena/po_scaleniu.py cykl --proba    # co by zapisał w Linearze
+python3 .ai/platform/engine/higiena/kod/po_scaleniu.py skanuj          # znaleziska, nic nie zapisuje
+python3 .ai/platform/engine/higiena/kod/po_scaleniu.py cykl --proba    # co by zapisał w Linearze
 ```
 
 Stan: `~/.local/state/homelab/audyt-po-scaleniu.json` (znane klucze, tygodnie z podsumowaniem).

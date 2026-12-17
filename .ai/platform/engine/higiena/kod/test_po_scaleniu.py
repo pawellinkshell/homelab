@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/higiena/po_scaleniu.py (HOM-799): findings (a)-(c), idempotency, read-only."""
+"""Tests for .ai/platform/engine/higiena/kod/po_scaleniu.py (HOM-799): findings (a)-(c), idempotency, read-only."""
 import contextlib
 import datetime as dt
 import importlib.util

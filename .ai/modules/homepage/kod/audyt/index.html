@@ -3868,7 +3868,7 @@ const DATA = {
    "name": "Dziennik i metryki",
    "kind": "auto",
    "short": "każdy krok zostawia zdarzenie; co tydzień metryki i higiena",
-   "source": "scripts/agent/zdarzenie, scripts/agent/zdarzenia-hostow, scripts/higiena, .ai/okf/agent-workflow.md",
+   "source": "scripts/agent/zdarzenie, scripts/agent/zdarzenia-hostow, .ai/platform/engine/higiena/kod, .ai/okf/agent-workflow.md",
    "desc": "Dziennik zdarzeń w CT 103 dostaje wpis z każdego etapu: start, kontrole, CI, przegląd, scalenie, wdrożenie, kopie. Z niego liczą się metryki fabryki, czas czekania na Ciebie i odtworzenie decyzji macierzy.",
    "points": [
     {
@@ -5173,6 +5173,15 @@ const DATA = {
     "—"
    ],
    [
+    "higiena",
+    "",
+    true,
+    "ręcznie",
+    "vzdump nocny",
+    "—",
+    "—"
+   ],
+   [
     "homeassistant",
     "",
     true,
@@ -5362,6 +5371,15 @@ const DATA = {
     "—"
    ],
    [
+    "raport",
+    "",
+    true,
+    "ręcznie",
+    "vzdump nocny",
+    "—",
+    "—"
+   ],
+   [
     "smoke",
     "smoke, drift, renowacja",
     true,
@@ -5395,6 +5413,15 @@ const DATA = {
     "app-deploy (CT 101)",
     "vzdump nocny",
     "Renovate + WUD",
+    "—"
+   ],
+   [
+    "triaz",
+    "",
+    false,
+    "ręcznie",
+    "vzdump nocny",
+    "—",
     "—"
    ],
    [
@@ -5872,7 +5899,7 @@ const DATA = {
   {
    "name": "hygiene-review",
    "path": "hygiene-review.md",
-   "desc": "Hygiene review: scripts/higiena scan (duplicates, orphan files, stale cards, glossary), Orca workflow higiena, one Linear issue, ct103-higiena timer."
+   "desc": "Hygiene review: .ai/platform/engine/higiena/kod scan (duplicates, orphan files, stale cards, glossary), Orca workflow higiena, one Linear issue, ct103-higiena timer."
   },
   {
    "name": "claude",
@@ -5955,6 +5982,11 @@ const DATA = {
    "desc": "Engine part gh-runner - CT 105, the one self-hosted GitHub Actions runner that runs the PR checks; routed to the host folder and card agent-workflow."
   },
   {
+   "name": "higiena",
+   "path": "../platform/engine/higiena/card.md",
+   "desc": "Engine part higiena - repo hygiene scan and the post-merge audit, run daily by ct103-zadanie higiena from main-ro; mechanics in card hygiene-review."
+  },
+  {
    "name": "jev",
    "path": "../platform/engine/jev/card.md",
    "desc": "Engine part jev - the command gate hook of every unattended Claude and Codex step in CT 104, the lane 2 judge, and the Jev measurements; routed to card jev-gate."
@@ -5970,9 +6002,19 @@ const DATA = {
    "desc": "Engine part pr-flow - the path of a PR from CI to merge and deploy (merge-guard, pr-review, automerge classes, PR timer) and the event ledger behind it; routed to the older cards."
   },
   {
+   "name": "raport",
+   "path": "../platform/engine/raport/card.md",
+   "desc": "Engine part raport - checker of the final report (Clean Agent M6) that `scripts/agent/linear comment --raport` runs before it writes; rules stay in policy clean-agent."
+  },
+  {
    "name": "tokens",
    "path": "../platform/engine/tokens/card.md",
    "desc": "Engine part tokens - subscription usage and limits of agent work (limit guards, supervisor pace, budget per issue, cost per task); routed to the older cards and standard token-economy."
+  },
+  {
+   "name": "triaz",
+   "path": "../platform/engine/triaz/card.md",
+   "desc": "Engine part triaz - read-only Linear triage: fixed-rule candidates, Orca workflow linear-triaz judges them, one report comment on HOM-674; mechanics in card orca."
   },
   {
    "name": "issue-to-session",

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of scripts/triaz/triaz (HOM-673). Run: python3 scripts/triaz/test_triaz.py"""
+"""Tests of .ai/platform/engine/triaz/kod/triaz (HOM-673). Run: python3 .ai/platform/engine/triaz/kod/test_triaz.py"""
 import datetime as dt
 import importlib.machinery
 import importlib.util
