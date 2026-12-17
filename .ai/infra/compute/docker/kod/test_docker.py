@@ -134,8 +134,8 @@ class Builds(unittest.TestCase):
 class Files(unittest.TestCase):
     def test_probe_copy_matches_smoke(self):
         with open(os.path.join(HERE, "sonda_paperless.py"), "rb") as a, \
-                open(os.path.join(HERE, "..", "..", ".ai", "platform", "services", "smoke", "kod", "sonda_paperless_gotenberg.py"), "rb") as b:
-            self.assertEqual(a.read(), b.read(), "cp .ai/platform/services/smoke/kod/sonda_paperless_gotenberg.py deploy/ct101-op/sonda_paperless.py")
+                open(os.path.join(HERE, *[".."] * 5, ".ai", "platform", "services", "smoke", "kod", "sonda_paperless_gotenberg.py"), "rb") as b:
+            self.assertEqual(a.read(), b.read(), "cp .ai/platform/services/smoke/kod/sonda_paperless_gotenberg.py .ai/infra/compute/docker/kod/sonda_paperless.py")
 
     def test_manifest(self):
         with open(os.path.join(HERE, "manifest.json"), encoding="utf-8") as f:
