@@ -17,11 +17,11 @@ workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
   read:
-    - duplikaty         # python3 scripts/immich/duplikaty.py (GET only, key in CT 103)
+    - duplikaty         # python3 .ai/modules/immich/kod/duplikaty.py (GET only, key in CT 103)
     - smoke             # python3 scripts/smoke/smoke.py immich
   host:
     - ssh pve-op        # app-diff immich, app-deploy immich (or scripts/smoke/wdroz.py immich)
-write_paths: [.ai/modules/immich/kod/**, scripts/immich/**, docs/immich-duplikaty.md, .ai/modules/immich/**]
+write_paths: [.ai/modules/immich/kod/**, .ai/modules/immich/**]
 never:
   - delete, trash or resolve duplicates without the owner's decision in HOM-9
   - read the Immich database directly to get around a missing API key

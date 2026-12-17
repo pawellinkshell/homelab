@@ -1,8 +1,8 @@
 #!/bin/bash
 # Creates CT 110 langfuse (HOM-519) on pve: Debian 13, Docker and account `claude` (the same
-# ../krytyczne/ct/setup.sh as CT 109), security-only unattended-upgrades, empty /opt/langfuse
+# ../../krytyczne/kod/ct/setup.sh as CT 109), security-only unattended-upgrades, empty /opt/langfuse
 # for uid 1000 and langfuse.env with random internal passwords (600, never printed). Run as root
-# on pve from a copy of the repo that holds deploy/langfuse/, deploy/krytyczne/ and
+# on pve from a copy of the repo that holds .ai/infra/compute/langfuse/kod/, .ai/infra/compute/krytyczne/kod/ and
 # .ai/infra/updates/unattended-upgrades/kod (README.md, "Instalacja"). Idempotent: an existing CT is only set up again and an existing
 # langfuse.env is kept. Starts no stack: the agent runs `ssh pve-op app-deploy langfuse` next.
 set -euo pipefail
@@ -40,17 +40,17 @@ if ! pct status "$CTID" >/dev/null 2>&1; then
 fi
 pct status "$CTID" | grep -q running || pct start "$CTID"
 
-echo "== Docker, account claude, ssh (krytyczne/ct/setup.sh)"
+echo "== Docker, account claude, ssh (krytyczne/kod/ct/setup.sh)"
 pct exec "$CTID" -- rm -rf /root/langfuse-setup
 pct exec "$CTID" -- mkdir -p /root/langfuse-setup
-pct push "$CTID" ../krytyczne/ct/setup.sh /root/langfuse-setup/setup.sh --perms 0755
-pct push "$CTID" ../krytyczne/ct/claude.pub /root/langfuse-setup/claude.pub --perms 0644
-pct push "$CTID" ../krytyczne/53krytyczne-docker /root/langfuse-setup/53krytyczne-docker --perms 0644
+pct push "$CTID" ../../krytyczne/kod/ct/setup.sh /root/langfuse-setup/setup.sh --perms 0755
+pct push "$CTID" ../../krytyczne/kod/ct/claude.pub /root/langfuse-setup/claude.pub --perms 0644
+pct push "$CTID" ../../krytyczne/kod/53krytyczne-docker /root/langfuse-setup/53krytyczne-docker --perms 0644
 pct exec "$CTID" -- /root/langfuse-setup/setup.sh
 pct exec "$CTID" -- rm -rf /root/langfuse-setup
 
 echo "== unattended-upgrades"
-../../.ai/infra/updates/unattended-upgrades/kod/install.sh "$CTID"
+../../../updates/unattended-upgrades/kod/install.sh "$CTID"  # ../../../ = .ai/infra
 
 echo "== /opt/langfuse and langfuse.env (random values, not printed)"
 pct exec "$CTID" -- install -d -m 0755 -o 1000 -g 1000 /opt/langfuse

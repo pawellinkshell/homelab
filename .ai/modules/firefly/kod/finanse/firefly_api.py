@@ -1,4 +1,4 @@
-"""Shared Firefly III API call for the CSV importers in scripts/finanse (HOM-632).
+"""Shared Firefly III API call for the CSV importers in .ai/modules/firefly/kod/finanse (HOM-632).
 
 call(method, path, token, body=None) -> (status, json): retries network errors and 5xx up to
 4 times; 4xx returns at once. status 0 = no answer. Base URL: env FIREFLY_URL.

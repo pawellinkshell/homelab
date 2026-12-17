@@ -3,7 +3,7 @@ type: Module
 description: Read-only Caddy gate through which agents read Immich, Paperless, the PVE API and HA without holding app credentials; plus the allow-listed HA admin door :8206.
 code_refs: [deploy/bramka/**, deploy/zapora-agentow/**, scripts/smoke/smoke.py, scripts/smoke/zapora.py, scripts/agent/ha-admin, .ai/platform/services/bramka/agent/events.yaml, .ai/platform/services/bramka/agent/invariants.yaml, .ai/platform/services/bramka/agent/agent.yaml]
 docs: [docs/bramka-podgladu.md, docs/logowanie.md]
-generated: {by: claude-code/homelab, at: 2026-12-12T16:28:15Z}
+generated: {by: claude-code/homelab, at: 2026-12-16T23:23:32Z}
 stale_after: "2027-02-11"
 ---
 # Agent gate (bramka podglądu)
@@ -22,7 +22,7 @@ Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`
 - 8206 HA webhook (HOM-1240): `POST /api/webhook/<HA_WEBHOOK_PR>` (exact URI; id only in `bramka.env`) → HA, no credential; other `/api/*` 403. User: `pr-powiadomienia`.
 - Access log CT 108 `/var/log/bramka/dostep.log` (JSON, 5×10 MiB, Authorization redacted); field `agent` = `ct103`, `ct104`, `przegladarka`, `ct10x-wspolny` or empty.
 - PBS (ASUS `.14:8007`) not in the gate (host up only ~01:00–04:47; later: `Audit` token, CA inline).
-- Tools via the gate (HOM-247): smoke (all app checks via 8200/8201/8202; direct only DNS and Paperless MCP :8130), `scripts/finanse/paragony.py` (Paperless via 8202 unless PAPERLESS_TOKEN), `pve-diag` in CT 104 (8203 when `~/.config/homelab/bramka-token` exists, else direct). `scripts/smoke/test_smoke.py` fails if a smoke HTTP check leaves the allowed ports.
+- Tools via the gate (HOM-247): smoke (all app checks via 8200/8201/8202; direct only DNS and Paperless MCP :8130), `.ai/modules/firefly/kod/finanse/paragony.py` (Paperless via 8202 unless PAPERLESS_TOKEN), `pve-diag` in CT 104 (8203 when `~/.config/homelab/bramka-token` exists, else direct). `scripts/smoke/test_smoke.py` fails if a smoke HTTP check leaves the allowed ports.
 - Egress firewall for CT 103/104: `deploy/zapora-agentow/` (PVE `103.fw`/`104.fw`, `cluster.fw` enable + policy ACCEPT, `host.fw` enable 0; owner installs from the pve-op mirror; steps, tests: README). On since 2026-12-05. `zapora.py` probes them; `test_zapora.py` keeps probes and .fw in sync.
 - Bypasses no firewall closes: `ssh docker` (stays, owner 2026-12-05) (docker group = root in CT 101: app data, not the gate credentials) and CT 104's Tailscale node (tailnet ACL).
 - Web UIs (cookie login) show only their login page.

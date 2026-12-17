@@ -486,5 +486,18 @@ class Resolver(unittest.TestCase):
         self.assertNotIn("host stack lacks", "\n".join(sf.check_invariants("foo", d.name, rel)))
 
 
+class TileSection(unittest.TestCase):
+    def test_a_link_into_another_module_is_not_written(self):  # HOM-1717
+        gh = "https://github.com/pawellinkshell/homelab/blob/main/"
+        tiles = [("Dom", "A", gh + ".ai/modules/glos/kod/README.md", ""),
+                 ("Dom", "B", gh + ".ai/modules/metryki/kod/README.md", ""),
+                 ("Dom", "C", gh + "docs/x.md", "")]
+        out = "\n".join(sf.tile_section(tiles, ".ai/modules/metryki/kod"))
+        self.assertNotIn(".ai/modules/glos/", out)
+        self.assertIn("„A”: (link into another module)", out)
+        self.assertIn(".ai/modules/metryki/kod/README.md", out)
+        self.assertIn("docs/x.md", out)
+
+
 if __name__ == "__main__":
     unittest.main()
