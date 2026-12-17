@@ -175,7 +175,7 @@ Przegląd WF-06 ([HOM-532](https://linear.app/pawel-linkshell-homelab/issue/HOM-
 | **Smoke `homepage`** w `renowacja` (pamięć i dysk CT 101) | % | brak | ≥ 85 % = ⚠️ | **luka, poprawione** ([HOM-551](https://linear.app/pawel-linkshell-homelab/issue/HOM-551)): ❌ cofało aktualizację `homepage`, choć pamięć zajmują inne stosy. Teraz to ⚠️ (stan całego CT 101, nie stosu): widać je w smoke i na kafelku, ale `wdroz.py` i `renowacja` niczego nie wycofują; testy granicy | `scripts/smoke/smoke.py` `Warn`, `homepage_pamiec`, `homepage_dysk`; `Ct101Thresholds`, `test_ct101_memory_warning_never_rolls_back` |
 | **Kafelki dysków i pamięci** (hoststats) | % | brak | ≥ próg = kolor ostrzeżenia | OK: tylko wyświetlanie | `.ai/modules/homepage/kod/hoststats/dziedziny/hosty.py:324`, `podsumowanie.py:405-428` |
 | **Gatus** | ms (`[RESPONSE_TIME]`), kod HTTP | — | `< 5000` ms, `< 400`/`< 500` | OK: jednostki z dokumentacji Gatusa | `.ai/modules/homepage/kod/gatus/config.yaml` |
-| **Strażnik łącza** | liczba nieudanych przebiegów, akcji na dobę | — | `≥ PROG`, `≥ LIMIT_DZIENNY` | OK, test limitu | `deploy/straznik-lacza/straznik-lacza:250-289` |
+| **Strażnik łącza** | liczba nieudanych przebiegów, akcji na dobę | — | `≥ PROG`, `≥ LIMIT_DZIENNY` | OK, test limitu | `.ai/platform/services/straznik-lacza/kod/straznik-lacza:250-289` |
 
 Założenie bez decyzji właściciela: kwota w polskim dokumencie bez waluty to PLN.
 

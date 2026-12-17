@@ -398,7 +398,7 @@ def regula(adres, reguly):
 
 # --- layer 1b: fixed rule tree (HOM-168) ------------------------------------------
 # A readable file in the repo (.ai/modules/poczta/kod/drzewo-regul.txt; syntax in its header and in
-# docs/poczta.md). "szum", "paragon" and "praca" are final and cost no Jev call. The groups are a
+# README.md). "szum", "paragon" and "praca" are final and cost no Jev call. The groups are a
 # floor like the owner's "wazne": Jev still checks scams, required action and advertising.
 DRZEWO_PLIK = os.environ.get("ODSIEW_DRZEWO", os.path.join(HERE, "drzewo-regul.txt"))
 BEZ_JEV = ("szum", "paragon", "praca")

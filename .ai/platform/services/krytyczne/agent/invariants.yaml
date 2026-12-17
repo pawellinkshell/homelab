@@ -1,5 +1,5 @@
 # CT 109 krytyczne invariants (HOM-385). Checked by scripts/okf/service_facts.py against
-# deploy/krytyczne/docker-compose.yml (a host stack has none, so `invariants: []`); a failing rule fails run_checks.py. Kinds: okf-format.md.
+# .ai/infra/compute/krytyczne/kod/docker-compose.yml (a host stack has none, so `invariants: []`); a failing rule fails run_checks.py. Kinds: okf-format.md.
 service: krytyczne
 invariants: []
 documented:

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Creates CT 109 krytyczne (HOM-359, stage 1) on pve: Debian 13, Docker (ct/setup.sh), account
 # `claude` for the agent in CT 103 and security-only unattended-upgrades. Run as root on pve from a
-# copy of the repo that holds deploy/krytyczne/ and .ai/infra/updates/unattended-upgrades/kod/ (README.md,
+# copy of the repo that holds .ai/infra/compute/krytyczne/kod/ and .ai/infra/updates/unattended-upgrades/kod/ (README.md,
 # "Instalacja"). Idempotent: an existing CT 109 is only set up again. Starts no app stack: panel,
 # login and vault move in later stages with `pve-op app-deploy` ("ct": "109").
 set -euo pipefail
@@ -47,7 +47,7 @@ pct exec "$CTID" -- /root/krytyczne-setup/setup.sh
 pct exec "$CTID" -- rm -rf /root/krytyczne-setup
 
 echo "== unattended-upgrades"
-../../.ai/infra/updates/unattended-upgrades/kod/install.sh "$CTID"
+../../../updates/unattended-upgrades/kod/install.sh "$CTID"  # ../../../ = .ai/infra
 
 echo "== after"
 pct config "$CTID" | grep -E '^(hostname|cores|memory|swap|rootfs|net0|onboot|unprivileged|features):'

@@ -87,9 +87,10 @@ Opis krok po kroku: [Konfiguracja](#konfiguracja). W skrócie: aplikacja dewelop
 
 ## Prywatność
 
-- Wartości zdrowotne nie trafiają do repo, Linear, logów ani pliku stanu. Logi zawierają tylko nazwy źródeł, liczby plików i błędy HTTP.
-- Dostęp tylko z LAN i tailnetu. Grafana z hasłem; rejestracja wyłączona.
+- Wartości zdrowotne nie trafiają do repo, Linear, logów, pliku stanu ani kafelka. Logi zawierają tylko nazwy źródeł, liczby plików i błędy HTTP; kafelek pokazuje tylko, kiedy udało się pobrać dane.
+- Dostęp tylko z LAN i tailnetu, bez Funnel i bez przekierowania portów. Grafana z hasłem; rejestracja wyłączona.
 - Archiwum poza domem jest szyfrowane przez restic.
+- Klucze i hasła tylko w CT 101 (`/opt/zdrowie/.env`, `/opt/zdrowie/sekrety/`), opisane w [Sekretach](../../../../docs/sekrety.md).
 
 <a id="opis-dla-wlasciciela-hom-278"></a>
 
@@ -203,8 +204,4 @@ scp ~/Downloads/garmin-eksport.zip root@192.168.51.10:/mnt/crucial/zdrowie/do-im
 - Archiwum: nocna kopia PBS (grupa `host/zdrowie-auto`, rok wstecz) i kopia poza domem (restic, szyfrowana). Bazy wykresów i konfiguracja: nocny `vzdump` CT 101.
 - Obrazy: Renovate i WUD; ten stos aktualizujesz Ty (merge PR), agent wdraża.
 
-### Prywatność
-
-- Wartości zdrowotne nie trafiają do repo, Linear, logów ani kafelka. Kafelek pokazuje tylko, kiedy udało się pobrać dane.
-- Dostęp tylko w sieci domowej i przez Tailscale; bez Funnel, bez przekierowania portów.
-- Klucze i hasła tylko w CT 101 (`/opt/zdrowie/.env`, `/opt/zdrowie/sekrety/`), opisane w [Sekretach](../../../../docs/sekrety.md).
+Zasady prywatności: [Prywatność](#prywatność) wyżej.

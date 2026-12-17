@@ -14,8 +14,8 @@ Unit of work: `.ai/modules/poczta/kod/webmail-haslo` (in CT 101 as `/opt/poczta/
 ## Steps
 1. The agent never asks for, prints or stores the password. Owner step (park as „Dla właściciela” in Linear): in CT 101 `/opt/poczta/webmail-haslo` (login `poczta`) or `/opt/poczta/webmail-haslo <login>`; it asks twice with `read -rs`, needs at least 12 characters and passes the password to `doveadm pw -s ARGON2ID` on stdin. [`webmail-haslo` header]
 2. The file holds one line per login and is replaced, not appended; Dovecot reads it at every login, so no restart. Run as root it also gives `webmail/sekrety` and `/mnt/crucial/poczta-indeks` to uid 1000. [`webmail-haslo`]
-3. A changed script reaches CT 101 only by a copy by hand (`docs/poczta.md` „Wdrożenie”), never through `app-deploy`. [`.ai/modules/poczta/kod/manifest.json` description]
-4. Tailnet: owner reads the login link with `docker logs poczta-tailscale 2>&1 | grep -o 'https://login.tailscale.com/[^ ]*' | tail -1`, approves node `poczta` and disables its key expiry. [`docs/poczta.md` step 9]
+3. A changed script reaches CT 101 only by a copy by hand (`.ai/modules/poczta/kod/README.md` „Wdrożenie”), never through `app-deploy`. [`.ai/modules/poczta/kod/manifest.json` description]
+4. Tailnet: owner reads the login link with `docker logs poczta-tailscale 2>&1 | grep -o 'https://login.tailscale.com/[^ ]*' | tail -1`, approves node `poczta` and disables its key expiry. [`.ai/modules/poczta/kod/README.md` step 9]
 
 ## Check
 - Login at `:8110` works; the smoke `python3 scripts/smoke/smoke.py poczta` passes (webmail, IMAP).

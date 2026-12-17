@@ -1,4 +1,4 @@
-# Drzewo stałych reguł poczty (HOM-168). Czyta je odsiew przed Jev; opis: docs/poczta.md („Drzewo reguł”).
+# Drzewo stałych reguł poczty (HOM-168). Czyta je odsiew przed Jev; opis: README.md („Drzewo reguł”).
 #
 # [etykieta]                  sekcja: nadawcy poniżej dostają tę etykietę
 #   temat <regex> -> <cel>    wcięte zaraz pod sekcją: wyjątek dla wszystkich nadawców sekcji
