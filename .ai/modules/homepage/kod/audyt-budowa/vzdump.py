@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare the vzdump jobs on pve with scripts/audyt/vzdump.json (HOM-468). Read only.
+"""Compare the vzdump jobs on pve with .ai/modules/homepage/kod/audyt-budowa/vzdump.json (HOM-468). Read only.
 
 The schedule and retention live in /etc/pve/jobs.cfg (root, set by the owner). This script
 reads them through the PVE API (`GET /cluster/backup`, token PVEAuditor in
@@ -8,8 +8,8 @@ every difference against the repo file. Volatile fields (id, next-run) are ignor
 matched by its schedule and storage.
 
 Usage (repo root, CT 103):
-    python3 scripts/audyt/vzdump.py            # exit 0 same, 1 differences, 3 API error
-    python3 scripts/audyt/vzdump.py --plik F   # JSON of /cluster/backup from a file instead of the API
+    python3 .ai/modules/homepage/kod/audyt-budowa/vzdump.py            # exit 0 same, 1 differences, 3 API error
+    python3 .ai/modules/homepage/kod/audyt-budowa/vzdump.py --plik F   # JSON of /cluster/backup from a file instead of the API
 """
 import argparse
 import json
@@ -80,12 +80,12 @@ def main(argv=None):
     for r in roznice:
         print(r)
     if not roznice:
-        print("vzdump: %d zadanie(a) na hoście zgodne z %s" % (len(wzor), WZOR.relative_to(HERE.parents[1])))
+        print("vzdump: %d zadanie(a) na hoście zgodne z %s" % (len(wzor), WZOR.relative_to(HERE.parents[4])))
     return 1 if roznice else 0
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "agent"))
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), *[".."] * 5, "scripts", "agent"))
     try:
         import zdalnie
     except ModuleNotFoundError:

@@ -983,10 +983,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 FACTORY_PATHS = ["/scripts/agent/", "/scripts/orca/", "/scripts/higiena/", "/scripts/jev/",
                  "/scripts/okf/", "/.ai/", "/.agents/", "/.codex/",
                  "/AGENTS.md", "/deploy/claude-usage/", "/deploy/gh-runner/",
-                 "/scripts/audyt/", "/.ai/modules/homepage/kod/audyt/"]  # audit pages built from OKF cards
+                 "/.ai/modules/homepage/kod/audyt-budowa/", "/.ai/modules/homepage/kod/audyt/"]  # audit pages built from OKF cards
 DOC_PATHS = ["/docs/", "/.ai/okf/*.md", "/.ai/platform/services/*/agent/card.md", "README.md", "/mkdocs.yml"]
-# Stack code moved under .ai/ (D12) is still the product; the audit pages stay factory.
-STACK_CODE, AUDIT_PAGES = "/.ai/modules/*/kod/", "/.ai/modules/homepage/kod/audyt/"
+# Stack code moved under .ai/ (D12) is still the product; the audit pages and their builder stay factory.
+STACK_CODE, AUDIT_PAGES = "/.ai/modules/*/kod/", ("/.ai/modules/homepage/kod/audyt/", "/.ai/modules/homepage/kod/audyt-budowa/")
 _MATCHES = []
 
 
@@ -1023,7 +1023,7 @@ def kaizen_ralph(commits, wzorce, matches=None):
             if any(match(w, p) for w in wzorce["dokumentacja"]):
                 kinds.add("dokumentacja")
             elif any(match(w, p) for w in wzorce["fabryka"]) and not (
-                    match(STACK_CODE, p) and not match(AUDIT_PAGES, p)):
+                    match(STACK_CODE, p) and not any(match(a, p) for a in AUDIT_PAGES)):
                 kinds.add("kaizen")
             else:
                 kinds.add("ralph")

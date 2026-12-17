@@ -2,9 +2,9 @@
 type: Module
 description: Module homepage - the start panel that renders one tile per host and app, its hoststats API, the family panel, Gatus and the Beszel hub, context observation of foundations; stack homepage in CT 109, deployed automatically.
 parent: foundations
-code_refs: [.ai/modules/homepage/kod/**, scripts/audyt/**]
+code_refs: [.ai/modules/homepage/kod/**]
 docs: [.ai/modules/homepage/kod/README.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-16T23:01:08Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T10:33:21Z}
 stale_after: "2027-03-10"
 ---
 # Module: homepage

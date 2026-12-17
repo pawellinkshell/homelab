@@ -4,7 +4,7 @@ description: Platform standard for backup - what the nightly vzdump covers, what
 domain: data-continuity
 code_refs: [docs/kopia-poza-domem.md]
 docs: [deploy/nightly-backup/README.md, .ai/platform/services/vzdump-check/kod/README.md, docs/kopia-poza-domem.md]
-generated: {by: claude-code/homelab, at: 2026-12-16T23:10:11Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T10:33:21Z}
 stale_after: "2027-03-04"
 ---
 # Standard: backup
@@ -12,7 +12,7 @@ stale_after: "2027-03-04"
 Platform standard (tier 0, [platform](../../card.md)). The nightly chain (timers, units, the backup host, retention, open incidents) stays in card [backup](../../../okf/backup.md); this card holds the rules. Sources in brackets.
 
 ## Facts
-- Every guest is in the nightly vzdump job (`all=1`, new guests included) to PBS storage `pbs-wd12`, keep daily 14, weekly 8, monthly 12; the job lives in `/etc/pve/jobs.cfg` (owner), its copy in `scripts/audyt/vzdump.json`, compared by `python3 scripts/audyt/vzdump.py`. [card backup; `CLAUDE.md` „Easy to forget”]
+- Every guest is in the nightly vzdump job (`all=1`, new guests included) to PBS storage `pbs-wd12`, keep daily 14, weekly 8, monthly 12; the job lives in `/etc/pve/jobs.cfg` (owner), its copy in `.ai/modules/homepage/kod/audyt-budowa/vzdump.json`, compared by `python3 .ai/modules/homepage/kod/audyt-budowa/vzdump.py`. [card backup; `CLAUDE.md` „Easy to forget”]
 - Not in vzdump: bind-mount data under `/mnt/crucial` (own pxar jobs after vzdump), the PVE host itself (its files are in the repo), rebuildable indexes and caches, temporary shares. [card backup]
 - Database dumps (`zrzuty-baz`, never fatal) run at vzdump job start, keep 7 per kind and write a state file without secrets for the tile and `vzdump-check`. [card backup; `docs/kopia-poza-domem.md` „Zrzuty baz”]
 - Offsite copy: restic over rclone to Google Drive, daily, retention 7/4/12, weekly prune and partial data check; secrets owner-only on the host; refuses unmounted or empty source disks. [card backup; `docs/kopia-poza-domem.md` „Wysyłka poza dom”]

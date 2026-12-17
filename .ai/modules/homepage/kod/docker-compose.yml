@@ -21,7 +21,7 @@ services:
       - no-new-privileges:true
     volumes:
       - ./config:/app/config
-      # Audyt homelaba (HOM-415): statyczna strona z scripts/audyt/buduj.py, adres /audyt/index.html.
+      # Audyt homelaba (HOM-415): statyczna strona z .ai/modules/homepage/kod/audyt-budowa/buduj.py, adres /audyt/index.html.
       - ./audyt:/app/public/audyt:ro
 
   # Panel „Dom” dla rodziny (HOM-245): ten sam obraz, osobna konfiguracja ./dom (same skróty do

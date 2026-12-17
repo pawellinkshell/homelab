@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Wdrożenia i klasa C | Audyt homelaba</title>
-<!-- Szablon scripts/audyt/wdrozenia.html, dane scripts/audyt/wdrozenia.json + wdrozenia.py (HOM-580).
-     Nie edytuj pliku w deploy/: python3 scripts/audyt/buduj.py -->
+<!-- Szablon .ai/modules/homepage/kod/audyt-budowa/wdrozenia.html, dane .ai/modules/homepage/kod/audyt-budowa/wdrozenia.json + wdrozenia.py (HOM-580).
+     Nie edytuj pliku w deploy/: python3 .ai/modules/homepage/kod/audyt-budowa/buduj.py -->
 <style>
 :root {
   --papier: #e8edf0;
@@ -282,7 +282,7 @@ footer { max-width: 1240px; margin: 0 auto; padding: 0 1.25rem 2rem; color: var(
     det.addEventListener("toggle", () => { if (det.open) rysuj(plansza, d.mermaid, i); }, { once: true });
     main.append(det);
   }
-  document.getElementById("stopka").append(el("p", {}, "Stan na " + D.meta.date + ". Etapy: scripts/audyt/wdrozenia.json; tablica liczona z deploy/, pve-op policy.toml, smoke.py i reguł automerge."));
+  document.getElementById("stopka").append(el("p", {}, "Stan na " + D.meta.date + ". Etapy: .ai/modules/homepage/kod/audyt-budowa/wdrozenia.json; tablica liczona z deploy/, pve-op policy.toml, smoke.py i reguł automerge."));
 
   const CLASSES = [
     "classDef auto fill:#d9eee8,stroke:#2f7d6d,stroke-width:1.5px,color:#13322c",
