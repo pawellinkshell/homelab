@@ -38,5 +38,5 @@ Related: [updates-deploy](updates-deploy.md) (wdroz.py, renowacja, Jev, deploy s
 
 ## Check
 - Homepage → Kopie i aktualizacje page (tiles „Systemy”, „Aplikacje”); `ssh pve-op diag <target> docker` for container state (see `ssh pve-op help`). Rollback: `[apps]` stacks via `wdroz.py`/`app-rollback`; manual stacks: restore `.bak-pr<N>`, `docker compose up -d` (old image stays local).
-- After changing `.ai/platform/services/smoke/kod/` (smoke, wdroz, renowacja, sonda_*): `cp` to `.ai/platform/services/smoke/kod/` (test), after merge `ssh pve-op deploy smoke`.
+- After changing `.ai/platform/services/smoke/kod/` (smoke, wdroz, renowacja, sonda_*): test there, after merge `ssh pve-op deploy smoke`.
 - `ssh pve-op logs 103 homelab-renowacja.service --since 1d`; Renovate config errors show in the Dependency Dashboard issue.
