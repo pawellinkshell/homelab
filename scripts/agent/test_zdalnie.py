@@ -325,6 +325,8 @@ STATE = re.compile(r"""\.config/homelab|\.local/bin|["']\.config["'], *["']homel
                    r"""["']\.local["'] */ *["']bin|["']\.local["'], *["']bin["']""")
 DATA = (".json", ".jsonl", ".md", ".txt")
 MODES = {"lokalnie", "przez-ct103", "tylko-ct103", "biblioteka"}
+# generated pages, not scripts: the audit page quotes paths from audyt.json (HOM-1716)
+GENERATED = {".ai/modules/homepage/kod/audyt/index.html"}
 
 
 class A8Inventory(unittest.TestCase):
@@ -340,15 +342,16 @@ class A8Inventory(unittest.TestCase):
                     "HOME": str(self.tmp), "PYTHONDONTWRITEBYTECODE": "1"}
 
     def found(self):
-        # shortcut: module and platform scripts (.ai/modules|platform/**/kod) count only once listed; scan them all when
-        # their other state readers (agent-eval, glos, poczta) get a mode too
-        modules = [k for k in self.scripts if k.startswith((".ai/modules/", ".ai/platform/"))]
-        listed = subprocess.run(["git", "ls-files", "-z", "--", "scripts", ".claude/hooks", *modules],
+        # shortcut: platform scripts (.ai/platform/**/kod) count only once listed; scan them all when the smoke
+        # scripts (HOM-1738) have settled there
+        platform = [k for k in self.scripts if k.startswith(".ai/platform/")]
+        listed = subprocess.run(["git", "ls-files", "-z", "--", "scripts", ".claude/hooks",
+                                 ".ai/modules/*/kod/*", *platform],
                                 cwd=ROOT, capture_output=True, text=True, check=True).stdout
         names = set()
         for name in filter(None, listed.split("\0")):
             path = Path(name)
-            if (path.name.startswith("test_") or path.suffix in DATA
+            if (path.name.startswith("test_") or path.suffix in DATA or name in GENERATED
                     or {"data", "fixtures"} & set(path.parts)):
                 continue
             if STATE.search((ROOT / path).read_text(errors="replace")):
