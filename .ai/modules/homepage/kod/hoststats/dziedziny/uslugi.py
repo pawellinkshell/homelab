@@ -201,7 +201,7 @@ def fin_render(now=None):
     now = time.time() if now is None else now
     s = _fin_json()
     if not s or not s.get("ts"):
-        return {"stan": "⚪ pobieranie z banków nie wdrożone (docs/finanse.md)", "banki": "—", "zgody": "—"}
+        return {"stan": "⚪ pobieranie z banków nie wdrożone (README modułu firefly)", "banki": "—", "zgody": "—"}
     banks = s.get("banki") or {}
     lines = []
     for key, b in sorted(banks.items()):
@@ -513,7 +513,7 @@ def fin_loans(now=None):
     now = time.time() if now is None else now
     s = _loans_json()
     if not s or not s.get("ts"):
-        return {"kredyty": [], "stan": "⚪ brak danych (kontener dokumenty, docs/finanse-zobowiazania.md)"}
+        return {"kredyty": [], "stan": "⚪ brak danych (kontener dokumenty, README modułu firefly)"}
     rows = [loan_row(r) for r in s.get("kredyty") or [] if isinstance(r, dict)]
     if now - s["ts"] > LOANS_STALE:
         stan = f"❌ dane z {when(s['ts'])}"
@@ -863,7 +863,7 @@ def term_render(now=None):
     if s and s.get("blad") and not s.get("ts"):   # the service runs, but no pass has succeeded yet
         return {"stan": f"❌ odczyt terminów nie działa: {str(s['blad'])[:120]}", "najblizsze": "—", "po_terminie": "—"}
     if not s or not s.get("ts"):
-        return {"stan": "⚪ terminy z dokumentów nie wdrożone (docs/dokumenty.md)", "najblizsze": "—", "po_terminie": "—"}
+        return {"stan": "⚪ terminy z dokumentów nie wdrożone (README modułu paperless)", "najblizsze": "—", "po_terminie": "—"}
     # the file holds dated items; what is overdue is decided now, not when the file was written
     today = datetime.date.fromtimestamp(now).isoformat()
     items = (s.get("po_terminie") or []) + (s.get("najblizsze") or [])
@@ -955,7 +955,7 @@ def receipts_render(now=None):
     s = _term_json() or {}
     p = s.get("paragony") or {}
     if not p.get("wlaczone"):
-        return {"stan": "⚪ automat paragonów wyłączony (docs/finanse.md)", "liczby": "—", "dzis": "—"}
+        return {"stan": "⚪ automat paragonów wyłączony (README modułu firefly)", "liczby": "—", "dzis": "—"}
     n, chk, ff = (int(p.get(k) or 0) for k in ("paragony", "do_sprawdzenia", "w_firefly"))
     if p.get("blad"):
         stan = f"⚠️ {str(p['blad'])[:120]}"
@@ -1012,7 +1012,7 @@ def spliit_render(now=None):
     now = time.time() if now is None else now
     s = _spliit_json()
     if not s or not s.get("ts"):
-        return {"pozycje": [{"nazwa": "Spliit", "stan": "⚪ brak danych z grup (docs/finanse.md)"}]}
+        return {"pozycje": [{"nazwa": "Spliit", "stan": "⚪ brak danych z grup (README modułu firefly)"}]}
     rows = []
     if now - s["ts"] > SPLIIT_STALE:
         rows.append({"nazwa": "Spliit", "stan": f"⚠️ dane z {when(s['ts'])}"})

@@ -2,9 +2,9 @@
 type: Module
 description: Household ledger fed by banks, plus partner settlements.
 domain: papers-and-money
-code_refs: [.ai/modules/firefly/kod/.env.example, .ai/modules/firefly/kod/README.md, .ai/modules/firefly/kod/cron.py, .ai/modules/firefly/kod/test_cron.py, .ai/modules/firefly/kod/docker-compose.yml, .ai/modules/firefly/kod/manifest.json, .ai/modules/firefly/kod/ts-config/**, .ai/modules/firefly/kod/finanse/**, docs/finanse.md]
-docs: [docs/finanse.md, docs/finanse-zobowiazania.md, docs/finanse-dokumenty.md, .ai/modules/firefly/kod/README.md, .ai/modules/spliit/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-16T23:23:32Z}
+code_refs: [.ai/modules/firefly/kod/.env.example, .ai/modules/firefly/kod/README.md, .ai/modules/firefly/kod/cron.py, .ai/modules/firefly/kod/test_cron.py, .ai/modules/firefly/kod/docker-compose.yml, .ai/modules/firefly/kod/manifest.json, .ai/modules/firefly/kod/ts-config/**, .ai/modules/firefly/kod/finanse/**]
+docs: [.ai/modules/firefly/kod/README.md, .ai/modules/spliit/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-17T15:34:30Z}
 stale_after: "2027-02-11"
 ---
 # Finance: Firefly III, Data Importer, Spliit

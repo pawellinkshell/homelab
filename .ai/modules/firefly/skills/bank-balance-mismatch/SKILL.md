@@ -8,7 +8,7 @@ description: Finds why a Firefly account balance differs from the bank (tile row
 Unit of work: the daily pull and its checks in `bank-sync` (`.ai/modules/firefly/kod/eb_sync.py`: run, `check_balances`, `reconcile`). Module card: [card.md](@/card.md); detail facts: [finance-bank-sync](../../../../okf/finance-bank-sync.md). Commands run in CT 101 in `/opt/firefly`.
 
 ## When
-- A bank tile shows ❌ (limit, expired consent, no daily pull, error) or its row „Saldo” shows ⚠️ with a difference; the difference also lands in „Do zrobienia dla mnie”. [`docs/finanse.md` „Gdzie widać stan”]
+- A bank tile shows ❌ (limit, expired consent, no daily pull, error) or its row „Saldo” shows ⚠️ with a difference; the difference also lands in „Do zrobienia dla mnie”. [`.ai/modules/firefly/kod/README.md` „Gdzie widać stan”]
 
 ## Steps
 1. Read the last runs: `docker compose logs bank-sync`. No new transactions and `[a115]` (already known) are a correct result. [`.ai/modules/firefly/kod/README.md` „Dzienne pobieranie z banków”]

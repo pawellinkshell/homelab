@@ -46,7 +46,7 @@ class Pure(unittest.TestCase):
         self.assertEqual(k.bank_id("Credit Agricole – raty"), "bank")
 
     def test_instalments_from_debt(self):
-        # Values from Firefly 11.2026 (docs/finanse-zobowiazania.md): last instalment a few grosze smaller.
+        # Values from Firefly 11.2026 (README.md, „Kredyty i raty”): last instalment a few grosze smaller.
         self.assertEqual(k.instalments(859.00, 122.73), 7)
         self.assertEqual(k.instalments(5757.54, 479.80), 12)
         self.assertEqual(k.instalments(5883.28, 127.90), 46)

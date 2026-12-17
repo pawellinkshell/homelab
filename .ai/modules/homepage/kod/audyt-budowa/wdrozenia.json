@@ -33,7 +33,7 @@
   {"wzor": "deploy/<komponent hosta>/**", "przyklad": ".ai/platform/services/nightly-backup/kod/wait-for-vzdump", "docelowo": "B", "powod": "po zadaniach 1 i 3: smoke i wycofanie"},
   {"wzor": "deploy/<stos>/docker-compose.yml", "przyklad": ".ai/modules/poczta/kod/docker-compose.yml", "docelowo": "B", "powod": "po zadaniach 1 i 3: smoke i wycofanie"},
   {"wzor": "deploy/<stos>/** (reszta)", "przyklad": ".ai/modules/poczta/kod/roundcube-plugin", "docelowo": "B", "powod": "bez zmian"},
-  {"wzor": "docs/**, karty OKF", "przyklad": "docs/dokumenty.md", "docelowo": "A", "powod": "bez zmian"}
+  {"wzor": "docs/**, karty OKF", "przyklad": "docs/service-addresses.md", "docelowo": "A", "powod": "bez zmian"}
  ],
  "diagram": "flowchart LR\n  scal([\"Scalenie PR\"]):::auto --> wdr[\"Wdrożenie<br/>app-deploy albo deploy\"]:::auto\n  wdr --> smoke{\"Smoke\"}:::auto\n  smoke -->|\"zielone\"| ok([\"Zdarzenie: wdrożone\"]):::auto\n  smoke -->|\"❌\"| wyc[\"Wycofanie<br/>do poprzedniej kopii\"]:::auto\n  wyc --> smoke2{\"Smoke po wycofaniu\"}:::auto\n  smoke2 -->|\"zielone\"| zad[\"Zdarzenie: wycofane<br/>i zadanie w Linear\"]:::hybrid\n  smoke2 -->|\"❌\"| ty[\"Prośba do Ciebie\"]:::manual"
 }

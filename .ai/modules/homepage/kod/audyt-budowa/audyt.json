@@ -1702,7 +1702,7 @@
       {
        "name": "Automatyki (Ściemniacze Hue, Pranie, Zmywarka, Piekarnik) wklejane w UI HA",
        "kind": "manual",
-       "when": "bramka nie ma automations; YAML w docs/smart-home-plan.md"
+       "when": "bramka nie ma automations; YAML w .ai/modules/homeassistant/kod/README.md"
       },
       {
        "name": "Aliasy obszarów w miejscowniku, wyłączanie duchów Tuya",
