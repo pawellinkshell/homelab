@@ -36,7 +36,7 @@ Odrzucone: tanie niezarządzalne switche 8 × 2,5 GbE bez portu SFP+ (np. seria 
 
 | Host | Dziś | Po zakupie |
 |---|---|---|
-| Lenovo (`pve`, 192.168.51.10) | przejściówka USB 2,5 GbE w porcie 10G routera | to samo 2,5 GbE w porcie switcha, **bez zysku prędkości**. 10 GbE wymaga adaptera Thunderbolt 3 → 10 GbE (ok. 500–900 zł) i portu SFP+ lub 10G; ma sens dopiero z szybkim dyskiem NVMe, zob. [szybki dysk sieciowy](szybki-dysk-sieciowy.md) |
+| Lenovo (`pve`, 192.168.51.10) | przejściówka USB 2,5 GbE w porcie 10G routera | to samo 2,5 GbE w porcie switcha, **bez zysku prędkości**. 10 GbE wymaga adaptera Thunderbolt 3 → 10 GbE (ok. 500–900 zł) i portu SFP+ lub 10G; ma sens dopiero z szybkim dyskiem NVMe, zob. [szybki dysk sieciowy](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/compute/nas/kod/README.md#szybki-dysk-sieciowy-badanie-i-decyzja) |
 | ASUS (`pbs`, 192.168.51.14) | wbudowane 1 GbE | bez zysku (karta 1 GbE); nocny backup ogranicza dysk, nie sieć |
 | Komputery w pokojach | 1 GbE lub Wi-Fi | do ok. 280 MB/s po Cat6 w ścianach, jeśli mają kartę 2,5 GbE |
 | Router RT-AX89X | porty 1 GbE (część zajęta, do sprawdzenia) | zwolnione porty 1 GbE; port 10G RJ45 wolny po przeniesieniu Lenovo |
