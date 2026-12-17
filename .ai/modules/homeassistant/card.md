@@ -4,7 +4,7 @@ description: Module homeassistant - Home Assistant OS in VM 100 (hub integration
 parent: home
 code_refs: [.ai/modules/homeassistant/kod/*, deploy/bramka/automatyki/**]
 docs: [.ai/modules/homeassistant/kod/README.md, docs/bramka-podgladu.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T15:41:25Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T16:25:25Z}
 stale_after: "2027-03-04"
 ---
 # Module: homeassistant
@@ -24,7 +24,7 @@ No `generated.md`: `scripts/okf/service_facts.py` computes facts only for a modu
 - Device inventory: `.ai/modules/homeassistant/kod/inwentarz.py` (`smart-home-inwentarz`) exports every hub and cloud to CT 103 `~/smart-home-inwentarz/` (never the repo or Linear); secrets in `~/.config/homelab/smart-home`. Detail: [smart-home-inventory](../../okf/smart-home-inventory.md). [`.ai/modules/homeassistant/kod/inwentarz.py:1-35`]
 - Events: consumes `monitoring.summary.published` (REST sensors) and `monitoring.probe.failed` (Gatus webhook); emits none with a carrier. Carriers: [events.yaml](@/agent/events.yaml); the other side: the domain `wiring.yaml`.
 - Backup: whole VM in nightly vzdump; no separate HA backup (restore = restore the VM). Updates: HA OS and Core through HA's own updater, manual (HA backs itself up first). Standards: [backup](okf:platform/standards/backup), [secrets](okf:platform/standards/secrets). [`.ai/okf/smart-home.md`; compute card]
-- Monitoring: Gatus „Home Assistant” (`http://192.168.51.11`, group „Lenovo · VM 100 Home Assistant”); smoke `homeassistant` (gate health route). [Gatus config of the start panel; `deploy/smoke/smoke.py:657`]
+- Monitoring: Gatus „Home Assistant” (`http://192.168.51.11`, group „Lenovo · VM 100 Home Assistant”); smoke `homeassistant` (gate health route). [Gatus config of the start panel; `.ai/platform/services/smoke/kod/smoke.py:756-761`]
 
 ## Procedures
 Loaded by path, one unit of work each (not Claude Code skills):

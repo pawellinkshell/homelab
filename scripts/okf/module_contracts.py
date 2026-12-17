@@ -29,7 +29,7 @@ OWNER_DIRS = (".ai/modules", ".ai/platform/services")
 POLICY = "deploy/pve-op/policy.toml"
 SMOKE_PY = "scripts/smoke/smoke.py"
 # The smoke runner's data, committed twice like every file of scripts/smoke (test_smoke_copy.py).
-SMOKE_DATA = ("scripts/smoke/moduly.json", "deploy/smoke/moduly.json")
+SMOKE_DATA = ("scripts/smoke/moduly.json", ".ai/platform/services/smoke/kod/moduly.json")
 # The nightly backup runner's data (HOM-1031) and the script that defines its named steps:
 # `before: a-b` is the bash function before_a_b.
 BACKUP_DATA = "deploy/nightly-backup/moduly.json"

@@ -18,7 +18,7 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# Deployed: jev.py is copied next to this file (deploy/smoke). In the repo: scripts/jev.
+# Deployed: jev.py is copied next to this file (.ai/platform/services/smoke/kod). In the repo: scripts/jev.
 for _p in (HERE, os.path.join(HERE, "..", "jev")):
     if os.path.exists(os.path.join(_p, "jev.py")):
         sys.path.insert(0, _p)
