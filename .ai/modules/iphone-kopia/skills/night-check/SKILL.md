@@ -8,7 +8,7 @@ description: Checks read-only whether last night's iPhone backup happened and re
 Unit of work: the result of `iphone-kopia-noc` on the ASUS and `iphone-kopia` in CT 201. Module card: [card.md](@/card.md). Events: `backup.iphone.done`, `backup.iphone.stored` ([events.yaml](@/agent/events.yaml)).
 
 ## When
-- The owner asks whether the iPhone is backed up, or the HA notice „Brak kopii iPhone'a od ponad 3 dni” came. [`deploy/iphone-kopia/ha/iphone-kopia.yaml`]
+- The owner asks whether the iPhone is backed up, or the HA notice „Brak kopii iPhone'a od ponad 3 dni” came. [`.ai/modules/iphone-kopia/kod/ha/iphone-kopia.yaml`]
 - After a new install or a netmuxd update ([DEPLOY.md](@/deploy/DEPLOY.md)).
 
 ## Steps
@@ -18,4 +18,4 @@ Unit of work: the result of `iphone-kopia-noc` on the ASUS and `iphone-kopia` in
 4. Report the night with its date and the lines quoted; never print file names from the backup.
 
 ## Check
-- Nothing changes: this procedure only reads. A fix to the scripts goes through a PR with `python3 deploy/iphone-kopia/test_iphone_kopia.py`.
+- Nothing changes: this procedure only reads. A fix to the scripts goes through a PR with `python3 .ai/modules/iphone-kopia/kod/test_iphone_kopia.py`.

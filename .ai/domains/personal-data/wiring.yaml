@@ -32,7 +32,7 @@ events:
     consumer_external: [owner]
   - name: media.duplicates.measured
     context: media
-    carrier: report of scripts/immich/duplikaty.py (stdout or --json file), numbers copied into docs/immich-duplikaty.md
+    carrier: report of .ai/modules/immich/kod/duplikaty.py (stdout or --json file), numbers copied into .ai/modules/immich/kod/README.md
     producer: immich
     consumer_external: [owner]
   - name: health.export.uploaded

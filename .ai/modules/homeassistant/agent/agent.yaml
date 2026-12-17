@@ -26,7 +26,7 @@ tools:
   host:
     - ha-admin          # scripts/agent/ha-admin, gate 192.168.51.25:8206 (CT 103 only, allow-list, logged)
     - ssh pve-op snapshot 100 <name>
-write_paths: [scripts/smart-home/**, docs/smart-home-plan.md, docs/aqara-home-assistant.md, docs/smart-home-inwentarz.md, .ai/okf/smart-home.md, .ai/okf/smart-home-matter.md, .ai/okf/smart-home-lights.md, .ai/okf/smart-home-appliances.md, .ai/okf/smart-home-inventory.md, .ai/modules/homeassistant/**]
+write_paths: [.ai/modules/homeassistant/kod/**, docs/smart-home-plan.md, docs/aqara-home-assistant.md, docs/smart-home-inwentarz.md, .ai/okf/smart-home.md, .ai/okf/smart-home-matter.md, .ai/okf/smart-home-lights.md, .ai/okf/smart-home-appliances.md, .ai/okf/smart-home-inventory.md, .ai/modules/homeassistant/**]
 never:
   - toggle real devices or relays to test without the owner's warning
   - use, read or store the HA admin token

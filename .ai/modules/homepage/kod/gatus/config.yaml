@@ -318,7 +318,7 @@ endpoints:
     url: "http://192.168.51.1"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 500"]
-    # HOM-475: 5 kolejnych błędów co 2 min ≈ 10 min; strażnik łącza na pve (deploy/straznik-lacza)
+    # HOM-475: 5 kolejnych błędów co 2 min ≈ 10 min; strażnik łącza na pve (.ai/platform/services/straznik-lacza/kod)
     # zaczyna naprawę karty już po ok. 3 min, więc alert znaczy: sama naprawa nie pomogła.
     alerts:
       - type: custom

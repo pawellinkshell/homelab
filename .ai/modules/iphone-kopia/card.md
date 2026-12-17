@@ -2,9 +2,9 @@
 type: Module
 description: Module iphone-kopia - the nightly encrypted iPhone backup (idevicebackup2 over Wi-Fi or cable) in CT 201 on the ASUS, its PBS history host/iphone-auto and the HA alert; context backup of data-continuity.
 parent: data-continuity
-code_refs: [deploy/iphone-kopia/**]
-docs: [deploy/iphone-kopia/README.md, docs/automation-inventory.md, docs/event-storming.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T14:03:47Z}
+code_refs: [.ai/modules/iphone-kopia/kod/**, deploy/iphone-kopia/**]
+docs: [.ai/modules/iphone-kopia/kod/README.md, docs/automation-inventory.md, docs/event-storming.md]
+generated: {by: claude-code/homelab, at: 2026-12-16T23:35:57Z}
 stale_after: "2027-03-04"
 ---
 # Module: iphone-kopia
@@ -13,7 +13,7 @@ Tier 2 module of domain [data-continuity](okf:domains/data-continuity) (context 
 
 ## Facts
 - State: live, read on the ASUS 2026-12-06: CT 201 running, timer active; phone paired 2026-11-15 per HOM-120 (not re-checked); first full backup not recorded (HOM-120 steps 7-12 open); owner decided 2026-11-23 to move to an evening backup with a notification; CT fault open in HOM-1147. [HOM-1099; HOM-120; `docs/automation-inventory.md`; compute card]
-- Night: `iphone-kopia-noc.timer` on the ASUS at 02:05 (`Persistent=false`, a daytime start never backs up) runs `iphone-kopia-noc`: starts CT 201 if needed, then `pct exec 201 -- iphone-kopia`; phone absent (exit 3) → retry every 20 min, no new attempt after 04:15; two errors or encryption off (exit 4) stop. [`deploy/iphone-kopia/asus/iphone-kopia-noc.timer`; `asus/iphone-kopia-noc`]
+- Night: `iphone-kopia-noc.timer` on the ASUS at 02:05 (`Persistent=false`, a daytime start never backs up) runs `iphone-kopia-noc`: starts CT 201 if needed, then `pct exec 201 -- iphone-kopia`; phone absent (exit 3) → retry every 20 min, no new attempt after 04:15; two errors or encryption off (exit 4) stop. [`.ai/modules/iphone-kopia/kod/asus/iphone-kopia-noc.timer`; `asus/iphone-kopia-noc`]
 - One attempt in the CT: cable first, then Wi-Fi (netmuxd, mDNS); refuses to back up when `WillEncrypt` is not `true`; after `idevicebackup2` requires a fresh `Status.plist` and `IsEncrypted` in `Manifest.plist`; writes `/srv/iphone/stan.json` (`wynik`, `ostatnia_udana`); on success POSTs to the HA webhook in `/etc/iphone-kopia/ha.webhook`. [`deploy/iphone-kopia/ct/iphone-kopia`]
 - Data: WD12 `/mnt/datastore/wd12/iphone-kopia` (in the CT `/srv/iphone`, `mp0` with `backup=0`): `kopia/<UDID>/` one current state, `lockdown/` pairing records (survive a CT rebuild), `stan.json`. A folder beside the PBS datastore, not in it. [README „Jak działa”; `ct/netmuxd.service`]
 - History: after a success a pxar copy of that folder to the local PBS, group `host/iphone-auto`, change detection `metadata`, token `iphone-kopia@pbs!asus` from `/etc/proxmox-backup/iphone-kopia.env`; retention 7 daily / 4 weekly / 6 monthly, not the 14/8/12 of the vzdump night. Same disk, not a second location (offsite: HOM-17). [`asus/iphone-kopia-noc` `KEEP`; `asus/iphone-kopia-noc.service`; README „Historia w PBS”]
@@ -29,7 +29,7 @@ Tier 2 module of domain [data-continuity](okf:domains/data-continuity) (context 
 - hasło kopii: the iOS backup encryption password, in Vaultwarden; never handled by agents.
 
 ## Do
-- Change code in `deploy/iphone-kopia/` with its tests; install per [DEPLOY.md](@/deploy/DEPLOY.md) (owner, lane 3).
+- Change code in `kod/` (CT part: `deploy/iphone-kopia/ct/`) with its tests; install per [DEPLOY.md](@/deploy/DEPLOY.md) (owner, lane 3).
 - Check a night with [night-check](@/skills/night-check/SKILL.md).
 
 ## Don't
@@ -37,4 +37,4 @@ Tier 2 module of domain [data-continuity](okf:domains/data-continuity) (context 
 - Never treat silence outside the night window as a failure.
 
 ## Check
-- `python3 deploy/iphone-kopia/test_iphone_kopia.py` (scripts on fakes).
+- `python3 .ai/modules/iphone-kopia/kod/test_iphone_kopia.py` (scripts on fakes).
