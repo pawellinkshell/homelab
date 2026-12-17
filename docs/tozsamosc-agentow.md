@@ -139,7 +139,7 @@ Ograniczenia, które trzeba znać:
 **Tworzenie i przeniesienie:**
 
 1. Właściciel tworzy token w GitHubie: <https://github.com/settings/personal-access-tokens/new>, „Only select repositories” → `homelab`, uprawnienia z tabeli, data wygaśnięcia jak dziś.
-2. Wszystkie trzy tokeny to dostęp samego agenta, więc żaden nie trafia do kolekcji `Agenci` ([sejf `Agenci`](sejf-agenci.md), HOM-134; karta `secrets`): skrypt `sekret` ich nie przenosi. Właściciel zapisuje je w CT 103 sam, bez pokazywania wartości (token agenta wymieniać, gdy żadna sesja nie pracuje, bo `gh auth login` nadpisuje `hosts.yml`):
+2. Wszystkie trzy tokeny to dostęp samego agenta, więc żaden nie trafia do kolekcji `Agenci` ([sejf `Agenci`](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/vaultwarden/kod/README.md#sejf-agenci), HOM-134; karta `secrets`): skrypt `sekret` ich nie przenosi. Właściciel zapisuje je w CT 103 sam, bez pokazywania wartości (token agenta wymieniać, gdy żadna sesja nie pracuje, bo `gh auth login` nadpisuje `hosts.yml`):
 
 ```bash
 read -rs T && (umask 077 && printf 'GH_TOKEN=%s\n' "$T" > /home/claude/.config/homelab/github-odczyt.env) && unset T
