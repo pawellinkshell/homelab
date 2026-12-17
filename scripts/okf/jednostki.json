@@ -8,7 +8,6 @@
     "codex": {"unit": "platform/engine/codex", "stage": "HOM-1661", "owner_merge": true, "note": "class C folder"},
     "ct101-op": {"unit": "infra/compute/docker", "stage": "HOM-1659", "owner_merge": false, "note": "pve-op component of CT 101"},
     "gh-runner": {"unit": "platform/engine/gh-runner", "stage": "HOM-1661", "owner_merge": false, "note": "services/gh-runner/agent moves under the engine card"},
-    "iphone-kopia": {"unit": "split", "stage": "HOM-1659", "owner_merge": true, "note": "ct/ -> infra/compute/iphone-kopia (HOM-1659); asus/, ha/ -> modules/iphone-kopia (HOM-1662); renovate.json pattern is class C"},
     "merge-guard": {"unit": "platform/engine/merge-guard", "stage": "HOM-1661", "owner_merge": false, "note": "units installed on CT 103 run scripts/agent/merge_guard from main-ro (PYTHONPATH)"},
     "merge-guard-rundy": {"unit": "platform/engine/merge-guard-rundy", "stage": "HOM-1661", "owner_merge": true, "note": "class C; CT 103 merge-guard-rundy-zainstaluj fetches raw .../main/deploy/merge-guard-rundy"},
     "nightly-backup": {"unit": "platform/services/nightly-backup", "stage": "HOM-1660", "owner_merge": false, "note": "pve-op component; vaultwarden-db-backup -> platform/services/vaultwarden"},

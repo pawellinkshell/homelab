@@ -6,7 +6,7 @@
 service: iphone-kopia
 emits:
   - name: backup.iphone.done
-    carrier: /srv/iphone/stan.json (wynik ok, ostatnia_udana) and a POST to the HA webhook in /etc/iphone-kopia/ha.webhook (deploy/iphone-kopia/ct/iphone-kopia)
+    carrier: /srv/iphone/stan.json (wynik ok, ostatnia_udana) and a POST to the HA webhook in /etc/iphone-kopia/ha.webhook (.ai/infra/compute/iphone-kopia/kod/ct/iphone-kopia)
   - name: backup.iphone.stored
     carrier: PBS snapshot of group host/iphone-auto on datastore wd12, then prune 7/4/6 (.ai/modules/iphone-kopia/kod/asus/iphone-kopia-noc)
 consumes: []
