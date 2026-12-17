@@ -287,7 +287,7 @@
         tailscale: docs.tail5ef6d5.ts.net
     - Paperless dla Claude (MCP):
         icon: mdi-robot-outline
-        href: https://github.com/pawellinkshell/homelab/blob/main/docs/dokumenty.md#claude-i-dokumenty
+        href: https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/paperless/kod/README.md#claude-i-dokumenty
         description: "Agenci Claude szukają i czytają dokumenty · tylko odczyt · token dla każdego klienta"
         lan: 192.168.51.12:8130
         tailscale: trasa

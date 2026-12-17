@@ -69,7 +69,6 @@ nav:
       - "Switch multi-gig (rekomendacja)": switch-multigig.md
       - "Forgejo czy GitHub (rekomendacja)": forgejo-czy-github.md
       - "iCloud po migracji (rekomendacja)": icloud-po-migracji.md
-      - "Dokumenty: jak dodawać": dokumenty.md
       - "Jev: pomiar": jev.md
       - "pve-op: operacje root dla agentów": pve-op.md
       - "Sekrety i sejf Bitwarden": sekrety.md
