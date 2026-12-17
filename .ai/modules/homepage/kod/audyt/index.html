@@ -4394,6 +4394,59 @@ const DATA = {
    "days": null
   },
   {
+   "id": "kopia-poza-domem-narzedzia.timer",
+   "name": "Kopia poza domem: narzędzia",
+   "area": "kopie",
+   "kind": "auto",
+   "host": "pve",
+   "source": ".ai/platform/services/nightly-backup/kod/kopia-poza-domem-narzedzia.timer",
+   "dur": 15,
+   "when": "sob 10:30",
+   "at": [
+    [
+     10,
+     30
+    ]
+   ],
+   "days": [
+    5
+   ]
+  },
+  {
+   "id": "kopia-poza-domem.timer",
+   "name": "Kopia poza domem",
+   "area": "kopie",
+   "kind": "auto",
+   "host": "pve",
+   "source": ".ai/platform/services/nightly-backup/kod/kopia-poza-domem.timer",
+   "dur": 15,
+   "when": "codziennie 05:00",
+   "at": [
+    [
+     5,
+     0
+    ]
+   ],
+   "days": null
+  },
+  {
+   "id": "wake-pbs-for-backup.timer",
+   "name": "Budzenie ASUS (WoL) przed kopią",
+   "area": "kopie",
+   "kind": "auto",
+   "host": "pve",
+   "source": ".ai/platform/services/nightly-backup/kod/wake-pbs-for-backup-time.conf",
+   "dur": 15,
+   "when": "codziennie 01:00",
+   "at": [
+    [
+     1,
+     0
+    ]
+   ],
+   "days": null
+  },
+  {
    "id": "straznik-lacza.timer",
    "name": "Strażnik łącza do routera",
    "area": "monitoring",
@@ -4674,59 +4727,6 @@ const DATA = {
     [
      5,
      40
-    ]
-   ],
-   "days": null
-  },
-  {
-   "id": "kopia-poza-domem-narzedzia.timer",
-   "name": "Kopia poza domem: narzędzia",
-   "area": "kopie",
-   "kind": "auto",
-   "host": "pve",
-   "source": ".ai/platform/services/nightly-backup/kod/kopia-poza-domem-narzedzia.timer",
-   "dur": 15,
-   "when": "sob 10:30",
-   "at": [
-    [
-     10,
-     30
-    ]
-   ],
-   "days": [
-    5
-   ]
-  },
-  {
-   "id": "kopia-poza-domem.timer",
-   "name": "Kopia poza domem",
-   "area": "kopie",
-   "kind": "auto",
-   "host": "pve",
-   "source": ".ai/platform/services/nightly-backup/kod/kopia-poza-domem.timer",
-   "dur": 15,
-   "when": "codziennie 05:00",
-   "at": [
-    [
-     5,
-     0
-    ]
-   ],
-   "days": null
-  },
-  {
-   "id": "wake-pbs-for-backup.timer",
-   "name": "Budzenie ASUS (WoL) przed kopią",
-   "area": "kopie",
-   "kind": "auto",
-   "host": "pve",
-   "source": ".ai/platform/services/nightly-backup/kod/wake-pbs-for-backup-time.conf",
-   "dur": 15,
-   "when": "codziennie 01:00",
-   "at": [
-    [
-     1,
-     0
     ]
    ],
    "days": null
