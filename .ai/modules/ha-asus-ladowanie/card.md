@@ -4,7 +4,7 @@ description: Module ha-asus-ladowanie - archived proposal of a Home Assistant pa
 parent: home
 code_refs: [.ai/modules/ha-asus-ladowanie/kod/**]
 docs: [.ai/modules/ha-asus-ladowanie/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-16T23:25:56Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T15:53:35Z}
 stale_after: "2027-03-04"
 ---
 # Module: ha-asus-ladowanie

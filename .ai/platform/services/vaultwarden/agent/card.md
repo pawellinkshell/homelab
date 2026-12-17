@@ -3,7 +3,7 @@ type: Module
 description: Vaultwarden vault in CT 109 krytyczne: stack, nightly DB copy, restore, /admin state, owner emergency access.
 code_refs: [.ai/platform/services/vaultwarden/kod/**, .ai/platform/services/nightly-backup/kod/vaultwarden-db-backup, .ai/platform/services/vaultwarden/agent/events.yaml, .ai/platform/services/vaultwarden/agent/invariants.yaml, .ai/platform/services/vaultwarden/agent/agent.yaml]
 docs: [docs/sejf-awaryjnie.md, docs/sekrety.md, docs/sejf-agenci.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T03:23:14Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T15:53:35Z}
 stale_after: "2027-02-12"
 ---
 # Vaultwarden: the only vault

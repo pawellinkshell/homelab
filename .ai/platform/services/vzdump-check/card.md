@@ -4,7 +4,7 @@ description: Platform service vzdump-check - read-only verdict on the nightly ba
 domain: foundations
 code_refs: [.ai/platform/services/vzdump-check/kod/**]
 docs: [.ai/platform/services/vzdump-check/kod/README.md, docs/asus-pve-pbs.md]
-generated: {by: claude-code/homelab, at: 2026-12-16T23:10:11Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T15:53:35Z}
 stale_after: "2027-03-04"
 ---
 # Service: vzdump-check

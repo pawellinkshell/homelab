@@ -5,7 +5,7 @@ domain: foundations
 deploy: manual
 code_refs: [.ai/platform/services/vaultwarden/kod/**, .ai/platform/services/nightly-backup/kod/vaultwarden-db-backup]
 docs: [docs/sekrety.md, docs/sejf-agenci.md, docs/sejf-awaryjnie.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T03:23:14Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T15:53:35Z}
 stale_after: "2027-03-04"
 ---
 # Service: Vaultwarden

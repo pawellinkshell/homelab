@@ -3,7 +3,7 @@ type: Module
 description: Nightly backup chain service card (.ai/platform/services/nightly-backup/kod on pve): events, process rules and agent profile; facts stay in OKF card backup.
 code_refs: [.ai/platform/services/nightly-backup/agent/events.yaml, .ai/platform/services/nightly-backup/agent/invariants.yaml, .ai/platform/services/nightly-backup/agent/agent.yaml]
 docs: [.ai/platform/services/nightly-backup/kod/README.md, docs/asus-pve-pbs.md, docs/kopia-poza-domem.md]
-generated: {by: claude-code/homelab, at: 2026-12-16T23:10:11Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T15:53:35Z}
 stale_after: "2027-02-18"
 ---
 # Noc kopii (service card)

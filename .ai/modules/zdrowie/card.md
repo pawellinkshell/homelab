@@ -4,7 +4,7 @@ description: Module zdrowie - the health data stack in CT 101, context health of
 parent: personal-data
 code_refs: [.ai/modules/zdrowie/kod/**]
 docs: [.ai/modules/zdrowie/kod/README.md, docs/sekrety.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T04:41:55Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T15:53:35Z}
 stale_after: "2027-03-04"
 ---
 # Module: zdrowie
