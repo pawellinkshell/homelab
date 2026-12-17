@@ -30,7 +30,6 @@
     "smoke": {"unit": "platform/services/smoke", "stage": "HOM-1660", "owner_merge": true, "note": "stosy.py holds KORZENIE (parity with pve-op, class C); merges with deploy/smoke"},
     "tokeny": {"unit": "platform/engine/tokens", "stage": "HOM-1661", "owner_merge": false, "note": ""},
     "triage": {"unit": "platform/engine/triage", "stage": "HOM-1661", "owner_merge": false, "note": ""},
-    "triaz": {"unit": "platform/engine/triaz", "stage": "HOM-1661", "owner_merge": false, "note": ""},
-    "wiedza": {"unit": "modules/wiedza", "stage": "HOM-1662", "owner_merge": false, "note": "CT 103 wiedza-budowa archives scripts/wiedza, scripts/checks, scripts/okf by path"}
+    "triaz": {"unit": "platform/engine/triaz", "stage": "HOM-1661", "owner_merge": false, "note": ""}
   }
 }
