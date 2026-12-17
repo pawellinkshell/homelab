@@ -426,7 +426,7 @@ class Pass(unittest.TestCase):
         self.assertEqual(r.tryb("immich", other)[0], "komentarz")      # the agent merged it
         mixed = {"files": [], "inne": True, "renovate": True}                # Renovate and the agent in one batch
         self.assertEqual(r.tryb("immich", mixed)[0], "wlasciciel")
-        self.assertEqual(r.tryb("ct101-op", other)[0], "komentarz")    # night-only component
+        self.assertEqual(r.tryb("docker", other)[0], "komentarz")    # night-only component
         self.assertEqual(r.tryb("bramka", bot)[0], "komentarz")        # Renovate in a component
         self.assertEqual(r.tryb("vaultwarden", bot)[0], "komentarz")
 

@@ -1,9 +1,9 @@
 ---
 type: Module
 description: CT 101 `docker` (192.168.51.12): Docker host of most app stacks in /opt/<stack>; agent for the CT, not for a single stack.
-code_refs: [deploy/ct101-op/**, .ai/platform/services/docker/agent/events.yaml, .ai/platform/services/docker/agent/invariants.yaml, .ai/platform/services/docker/agent/agent.yaml]
+code_refs: [.ai/infra/compute/docker/kod/**, .ai/platform/services/docker/agent/events.yaml, .ai/platform/services/docker/agent/invariants.yaml, .ai/platform/services/docker/agent/agent.yaml]
 docs: [docs/lenovo-pve.md]
-generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T12:00:00Z}
 stale_after: "2027-02-22"
 ---
 # CT 101 `docker` (app host) (host agent card)
@@ -17,7 +17,7 @@ Narrow host agent (HOM-516). Rules: `invariants.yaml`; events: `events.yaml`; ag
 - Deploys only via `ssh pve-op app-deploy <stack>` (files from origin/main, owner uid 1000); `ssh docker` = account `claude` in group docker, for reads.
 - Data on `/mnt/crucial` bind mounts, copied nightly by nightly-backup; the CT system in vzdump.
 - Image updates: Renovate + WUD (stack `metryki`); OS: unattended-upgrades.
-- `ssh docker-op` (HOM-625): key `claude@ct103-ct101-op` with forced `/usr/local/sbin/ct101-op --ssh` (component `deploy/ct101-op`, `pve-op deploy ct101-op`, night only): closed list `czytaj`, `ps`, `inspect`, `logs`, `sonda`, `df`, `obrazy`, `usun-obraz`, `cache-prune`; runs as `claude`, no sudo; log `journalctl -t ct101-op`. Timers switch with their own `*_SSH_HOST=docker-op`; sessions and `zrzuty.py`, `paperless-konto.py`, `sekret --host docker` stay on `docker`.
+- `ssh docker-op` (HOM-625): key `claude@ct103-ct101-op` with forced `/usr/local/sbin/ct101-op --ssh` (component `docker` in `.ai/infra/compute/docker/kod`, `pve-op deploy docker`, night only): closed list `czytaj`, `ps`, `inspect`, `logs`, `sonda`, `df`, `obrazy`, `usun-obraz`, `cache-prune`; runs as `claude`, no sudo; log `journalctl -t ct101-op`. Timers switch with their own `*_SSH_HOST=docker-op`; sessions and `zrzuty.py`, `paperless-konto.py`, `sekret --host docker` stay on `docker`.
 
 ## Do
 1. A change to one stack goes to its folder; this agent owns cross-stack matters (memory, disk, Docker daemon, new `/opt/<name>` via `ssh pve-op mkdir-app 101 <name>`).

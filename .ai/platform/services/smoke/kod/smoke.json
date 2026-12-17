@@ -1,1 +1,1 @@
-{"wylaczone": {"ct101-op": "HOM-625: czeka na nocne `ssh pve-op deploy ct101-op`; usunąć po wdrożeniu"}, "oczekiwane": {}}
+{"wylaczone": {"docker": "HOM-625: czeka na nocne `ssh pve-op deploy docker`; usunąć po wdrożeniu"}, "oczekiwane": {}}
