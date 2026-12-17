@@ -54,13 +54,13 @@ automatyzacje:
     zaleglosc_min: 720
     wlaczona: true
   - nazwa: homelab/higiena
-    opis: Codzienny cykl higieny repo (scripts/higiena/higiena cykl)
+    opis: Codzienny cykl higieny repo (.ai/platform/engine/higiena/kod/higiena cykl)
     rodzaj: higiena
     harmonogram: "20 6 * * *"
     zaleglosc_min: 720
     wlaczona: false
   - nazwa: homelab/linear-triaz
-    opis: Codzienny triaż Lineara HOM, tylko odczyt (scripts/triaz/triaz cykl, raport w HOM-674)
+    opis: Codzienny triaż Lineara HOM, tylko odczyt (.ai/platform/engine/triaz/kod/triaz cykl, raport w HOM-674)
     rodzaj: linear-triaz
     # Every 15 min 07:00-09:45 on workdays: the first tick starts the run, a later one posts the
     # report once the run ended; the rest do nothing (triaz cykl is idempotent).

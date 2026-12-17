@@ -6,7 +6,7 @@ Sejf to **Vaultwarden** w CT 109 `krytyczne` ([https://vault.tail5ef6d5.ts.net](
 
 Ten dokument ma dwie części:
 
-1. [Jak urządzić sejf](#jak-urzadzic-sejf) — instrukcja dla Ciebie, klik po kliku. Kopia, odtwarzanie, zestaw awaryjny, 2FA i eksport: [Sejf: kopia i dostęp awaryjny](sejf-awaryjnie.md).
+1. [Jak urządzić sejf](#jak-urzadzic-sejf) — instrukcja dla Ciebie, klik po kliku. Kopia, odtwarzanie, zestaw awaryjny, 2FA i eksport: [Sejf: kopia i dostęp awaryjny](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/vaultwarden/kod/README.md#sejf-awaryjnie).
 2. [Rejestr sekretów homelabu](#rejestr-sekretow) — co, gdzie leży i czy ma być w sejfie. **Bez żadnych wartości.**
 
 ## Zasady
@@ -15,7 +15,7 @@ Ten dokument ma dwie części:
 - Na hostach sekret leży w pliku z prawami `600` (albo `640` dla grupy usługi), w `.env` stosu albo w katalogu `sekrety/`.
 - Każda usługa ma **własny** token, z najmniejszymi uprawnieniami (tylko odczyt, gdzie się da). Jeden wyciek = wymiana jednego tokena.
 - Do sejfu trafia to, czego **nie da się odtworzyć** albo czego **używa człowiek**: hasła logowania, kody odzyskiwania, klucze od zewnętrznych firm. Wewnętrzne hasła baz danych generowane przy instalacji zostają tylko w `.env` — kopia jest w nocnym `vzdump`.
-- Tokeny tworzysz Ty i dodajesz je w sejfie do kolekcji `Agenci` pod nazwą z kolumny „Wpis w sejfie”; agent sam przenosi wartość na host skryptem `scripts/agent/sekret` ([HOM-228](https://linear.app/pawel-linkshell-homelab/issue/HOM-228), [sejf dla agentów](sejf-agenci.md)). Hasła, które agent generuje sam, zapisuje w kolekcji `Agenci — wygenerowane`. Polecenie `read -rs` zostaje tylko dla sekretów, których nie wolno wkładać do `Agenci` (klucze sejfu agenta, hasło `claude-gate`, pliki w `pve:/etc`).
+- Tokeny tworzysz Ty i dodajesz je w sejfie do kolekcji `Agenci` pod nazwą z kolumny „Wpis w sejfie”; agent sam przenosi wartość na host skryptem `scripts/agent/sekret` ([HOM-228](https://linear.app/pawel-linkshell-homelab/issue/HOM-228), [sejf dla agentów](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/vaultwarden/kod/README.md#sejf-agenci)). Hasła, które agent generuje sam, zapisuje w kolekcji `Agenci — wygenerowane`. Polecenie `read -rs` zostaje tylko dla sekretów, których nie wolno wkładać do `Agenci` (klucze sejfu agenta, hasło `claude-gate`, pliki w `pve:/etc`).
 
 ## Jak urządzić sejf { #jak-urzadzic-sejf }
 
@@ -40,7 +40,7 @@ Sprawy homelabu trzymaj w organizacji, a prywatne — w swoim sejfie. Dzięki te
 | `Infrastruktura` | `root@pam` obu Proxmoxów, PBS, router, konto Tailscale, kody odzyskiwania 2FA |
 | `Usługi — konta` | Loginy do aplikacji: Immich, Paperless, Firefly, Jellyfin, Navidrome, Home Assistant, webmail, AdGuard, File Browser, Orca |
 | `Tokeny i klucze API` | Tokeny tworzone przez Ciebie dla usług: Proxmox, Enable Banking, OpenRouter, Linear, Last.fm, aplikacja Microsoft dla poczty |
-| `Agenci` | Tylko to, co agent ma przenieść na host dla usługi; konta agentów widzą wyłącznie tę kolekcję ([sejf dla agentów](sejf-agenci.md), [HOM-134](https://linear.app/pawel-linkshell-homelab/issue/HOM-134)) |
+| `Agenci` | Tylko to, co agent ma przenieść na host dla usługi; konta agentów widzą wyłącznie tę kolekcję ([sejf dla agentów](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/vaultwarden/kod/README.md#sejf-agenci), [HOM-134](https://linear.app/pawel-linkshell-homelab/issue/HOM-134)) |
 
 ### 3. Foldery w prywatnym sejfie
 
@@ -196,7 +196,7 @@ Wartości tajne dodatkowe (drugi klucz, sekret klienta OAuth) — pole typu **Uk
 | Klucz SSH Orca z laptopa do CT 103 (HOM-768) | laptop właściciela, Windows `~/.ssh/id_ed25519` (ten sam plik co dla CT 104; Host `ct103-orca` w `~/.ssh/config`); klucz publiczny `pawel@LAPTOP-2V7F9JBU` w CT 103 `~claude/.ssh/authorized_keys`, `from="192.168.51.28"` (decyzja właściciela 13.12, wpisuje właściciel, [HOM-1528](https://linear.app/pawel-linkshell-homelab/issue/HOM-1528)) | logowanie jako `claude` do CT 103: serwer Orca i terminale agentów | Ty · nowy klucz na laptopie, zamiana klucza publicznego w CT 103 i CT 104 | nie | — |
 | Klucz wdrożeniowy `pve-op` | `pve:/etc/pve-op/deploy_key` | tylko odczyt repo z GitHuba | Ty · nowy klucz, klucz publiczny w Deploy keys repo | — | — |
 | Klucze SSH agenta | CT 103 `~/.ssh/` | `ssh docker`, `pve-op` i pasy; osobny plik na drogę, opis i plan podziału w [klucze SSH agenta](klucze-ssh-agenta.md); `id_ed25519_ct101_op` (`claude@ct103-ct101-op`, alias `docker-op`) daje w CT 101 tylko zamkniętą listę [`ct101-op`](https://github.com/pawellinkshell/homelab/tree/main/.ai/infra/compute/docker/kod) dla timerów (HOM-625) | agent · nowy klucz, klucz publiczny na hostach | — | — |
-| Klucz sejfu agenta CT 103 (HOM-134) | CT 103 `~/.config/homelab/sejf-agent/client_id`, `~/.config/homelab/sejf-agent/client_secret`, `~/.config/homelab/sejf-agent/haslo` | konto `agent-ct103@sejf.home.arpa`: klucz API i hasło główne; tylko podgląd kolekcji `Agenci` ([sejf dla agentów](sejf-agenci.md)) | Ty · Zmień klucz API na koncie agenta, zapis przez `read -rs` | tak | `Vaultwarden — agent CT 103` (kolekcja `Infrastruktura`) |
+| Klucz sejfu agenta CT 103 (HOM-134) | CT 103 `~/.config/homelab/sejf-agent/client_id`, `~/.config/homelab/sejf-agent/client_secret`, `~/.config/homelab/sejf-agent/haslo` | konto `agent-ct103@sejf.home.arpa`: klucz API i hasło główne; tylko podgląd kolekcji `Agenci` ([sejf dla agentów](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/vaultwarden/kod/README.md#sejf-agenci)) | Ty · Zmień klucz API na koncie agenta, zapis przez `read -rs` | tak | `Vaultwarden — agent CT 103` (kolekcja `Infrastruktura`) |
 | Klucz sejfu agenta CT 104 (HOM-134) | CT 104 `/home/dev/.config/homelab/sejf-agent/client_id`, `/home/dev/.config/homelab/sejf-agent/client_secret`, `/home/dev/.config/homelab/sejf-agent/haslo` | konto `agent-ct104@sejf.home.arpa`, jak wyżej | Ty · jak wyżej | tak | `Vaultwarden — agent CT 104` (kolekcja `Infrastruktura`) |
 | Klucz tunelu do sejfu z CT 104 | CT 104 `/home/dev/.ssh/id_ed25519_sejf` | tylko przekierowanie na `127.0.0.1:8222` w CT 109 | `.ai/platform/services/vaultwarden/kod/tunel-ct104` · nowy klucz tym skryptem | — | — |
 | Kopia Immicha do PBS | `pve:/etc/proxmox-backup/immich-backup.env` | repozytorium i hasło PBS | Ty · nowe hasło konta PBS, wpis w pliku | tak | `PBS — konto kopii Immicha` |
@@ -231,6 +231,6 @@ Skrypt `/root/claude-konto.sh pro|max` należy do właściciela, nie ma go w rep
 | Zadanie | Co da |
 |---|---|
 | [HOM-227](https://linear.app/pawel-linkshell-homelab/issue/HOM-227) | Kopia sejfu i zestaw awaryjny: co, gdy padnie Lenovo albo zapomnisz hasła |
-| [HOM-134](https://linear.app/pawel-linkshell-homelab/issue/HOM-134) | Konta agentów z dostępem tylko do kolekcji `Agenci` ([sejf dla agentów](sejf-agenci.md)) |
+| [HOM-134](https://linear.app/pawel-linkshell-homelab/issue/HOM-134) | Konta agentów z dostępem tylko do kolekcji `Agenci` ([sejf dla agentów](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/vaultwarden/kod/README.md#sejf-agenci)) |
 | [HOM-228](https://linear.app/pawel-linkshell-homelab/issue/HOM-228) | Agent sam pobiera i zapisuje sekrety — zamiast poleceń `read -rs` dodajesz wpis w sejfie |
 | [Jedno logowanie](https://linear.app/pawel-linkshell-homelab/project/jedno-logowanie-i-podglad-dla-agentow-1739b0c2d223) | Mniej haseł do usług: logowanie passkeyem raz na urządzeniu |

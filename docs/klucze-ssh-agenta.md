@@ -131,4 +131,4 @@ Krok 2 ([HOM-625](https://linear.app/pawel-linkshell-homelab/issue/HOM-625)), `c
 
 ## Poza zakresem
 
-Pliki `/etc/claude-gate`, `pve-op` i klucze pasów 2–3 (klasa C, właściciel), klucz tunelu CT 104 do sejfu ([sejf dla agentów](sejf-agenci.md)) i zapora CT 103 ([HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247)); po jej włączeniu port 22 CT 101 zostaje otwarty dla CT 103, więc zapora nie zastępuje podziału kluczy.
+Pliki `/etc/claude-gate`, `pve-op` i klucze pasów 2–3 (klasa C, właściciel), klucz tunelu CT 104 do sejfu ([sejf dla agentów](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/vaultwarden/kod/README.md#sejf-agenci)) i zapora CT 103 ([HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247)); po jej włączeniu port 22 CT 101 zostaje otwarty dla CT 103, więc zapora nie zastępuje podziału kluczy.

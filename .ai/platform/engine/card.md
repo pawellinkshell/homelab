@@ -4,7 +4,7 @@ description: Root of the agent engine in the platform tier - which part runs, ga
 domain: agent-factory
 code_refs: []
 docs: [docs/agent-handoff.md, docs/claude-gate.md, docs/jev.md, docs/tozsamosc-agentow.md]
-generated: {by: claude-code/homelab, at: 2026-12-15T09:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T16:13:00Z}
 stale_after: "2027-03-04"
 ---
 # Engine (agent factory)
@@ -21,6 +21,9 @@ Part of [platform](../card.md) (tier 0), id `okf:platform/engine`. A pointer and
   - [gh-runner](gh-runner/card.md): CT 105, the self-hosted CI runner.
   - [pr-flow](pr-flow/card.md): merge-guard and the PR path: checks, review, merge classes, timers, ledger.
   - [tokens](tokens/card.md): usage and limits: limit guards, supervisor, budget, cost per task.
+  - [raport](raport/card.md): checker of the final report (Clean Agent M6).
+  - [triaz](triaz/card.md): read-only Linear triage (workflow `linear-triaz`).
+  - [higiena](higiena/card.md): repo hygiene scan and post-merge audit (`ct103-zadanie higiena`).
 - Platform standards the engine follows, not repeated here: [handoff](../standards/handoff/card.md), [model-routing](../standards/model-routing/card.md), [token-economy](../standards/token-economy/card.md), [verifiability](../standards/verifiability/card.md), [host-access](../standards/host-access/card.md), [secrets](../standards/secrets/card.md).
 - Hosts are infra cards: [claude](okf:infra/compute/claude) (CT 103), [orca](okf:infra/compute/orca) (CT 104), [gh-runner](okf:infra/compute/gh-runner) (CT 105), [langfuse](okf:infra/compute/langfuse) (CT 110).
 - `agent-factory` cards with no part of their own, and where they route:
