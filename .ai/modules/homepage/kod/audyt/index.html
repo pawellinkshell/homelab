@@ -835,7 +835,7 @@ const DATA = {
      "trigger": "timer",
      "schedule": "codziennie 02:05 (próby do 04:15)",
      "host": "asus (CT 201)",
-     "source": "deploy/iphone-kopia/asus/iphone-kopia-noc.timer",
+     "source": ".ai/modules/iphone-kopia/kod/asus/iphone-kopia-noc.timer",
      "steps": [
       {
        "name": "idevicebackup2 przez Wi-Fi",
@@ -4377,6 +4377,23 @@ const DATA = {
    "days": null
   },
   {
+   "id": "iphone-kopia-noc.timer",
+   "name": "Kopia iPhone'a (noc)",
+   "area": "kopie",
+   "kind": "auto",
+   "host": "ASUS",
+   "source": ".ai/modules/iphone-kopia/kod/asus/iphone-kopia-noc.timer",
+   "dur": 15,
+   "when": "codziennie 02:05",
+   "at": [
+    [
+     2,
+     5
+    ]
+   ],
+   "days": null
+  },
+  {
    "id": "straznik-lacza.timer",
    "name": "Strażnik łącza do routera",
    "area": "monitoring",
@@ -4643,23 +4660,6 @@ const DATA = {
    "dur": 15,
    "when": "*-*-* *:07/30",
    "unparsed": true
-  },
-  {
-   "id": "iphone-kopia-noc.timer",
-   "name": "Kopia iPhone'a (noc)",
-   "area": "kopie",
-   "kind": "auto",
-   "host": "ASUS",
-   "source": "deploy/iphone-kopia/asus/iphone-kopia-noc.timer",
-   "dur": 15,
-   "when": "codziennie 02:05",
-   "at": [
-    [
-     2,
-     5
-    ]
-   ],
-   "days": null
   },
   {
    "id": "merge-guard-rundy-sync.timer",

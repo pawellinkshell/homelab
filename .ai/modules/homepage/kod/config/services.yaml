@@ -728,7 +728,7 @@
               label: Koniec
     - Kopia iPhone'a:
         icon: mdi-cellphone-arrow-down
-        href: https://github.com/pawellinkshell/homelab/blob/main/deploy/iphone-kopia/README.md
+        href: https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/iphone-kopia/kod/README.md
         description: Zaszyfrowana kopia telefonu przez Wi-Fi co noc · CT 201 na ASUS-ie → WD12, historia w PBS (grupa iphone-auto)
         proxmoxNode: pbs
         proxmoxVMID: 201

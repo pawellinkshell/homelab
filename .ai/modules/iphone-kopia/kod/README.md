@@ -31,23 +31,25 @@ To jest wersjonowanie na tym samym dysku, nie druga lokalizacja. Kopię poza dom
 
 ## Pliki
 
+Część CT (`ct/`) leży w `deploy/iphone-kopia/ct/`.
+
 | Plik w repo | Gdzie | Rola |
 |---|---|---|
-| [`ct/setup.sh`](ct/setup.sh) | CT 201, root | Instalacja (idempotentna): `libimobiledevice-utils`, netmuxd z GitHuba (wersja przypięta, SHA-256 z informacji o wydaniu), skrypty, `netmuxd.service` |
-| [`ct/netmuxd.service`](ct/netmuxd.service) | CT 201 | netmuxd zamiast `usbmuxd`: USB i Wi-Fi (mDNS) na tym samym gnieździe `/var/run/usbmuxd`; rekordy parowania w `/srv/iphone/lockdown` |
-| [`ct/iphone-kopia`](ct/iphone-kopia) | CT 201, `/usr/local/sbin` | Jedna próba kopii. Kod 0 = kopia, 3 = brak telefonu, 4 = szyfrowanie wyłączone (bez kopii), 1 = błąd. Po sukcesie webhook do Home Assistanta |
-| [`ct/iphone-kopia-paruj`](ct/iphone-kopia-paruj) | CT 201 | Jednorazowo: parowanie kablem, Wi-Fi, szyfrowanie |
-| [`ct/iphone-kopia-sprawdz`](ct/iphone-kopia-sprawdz) | CT 201 | Test odtwarzalności: odszyfrowanie manifestu i jednego pliku |
-| [`ct/requirements-narzedzia.txt`](ct/requirements-narzedzia.txt) | CT 201 | Wersje `pymobiledevice3` i `iphone-backup-decrypt`; oba skrypty instalują je w tymczasowym venv i usuwają |
+| [`ct/setup.sh`](../../../../deploy/iphone-kopia/ct/setup.sh) | CT 201, root | Instalacja (idempotentna): `libimobiledevice-utils`, netmuxd z GitHuba (wersja przypięta, SHA-256 z informacji o wydaniu), skrypty, `netmuxd.service` |
+| [`ct/netmuxd.service`](../../../../deploy/iphone-kopia/ct/netmuxd.service) | CT 201 | netmuxd zamiast `usbmuxd`: USB i Wi-Fi (mDNS) na tym samym gnieździe `/var/run/usbmuxd`; rekordy parowania w `/srv/iphone/lockdown` |
+| [`ct/iphone-kopia`](../../../../deploy/iphone-kopia/ct/iphone-kopia) | CT 201, `/usr/local/sbin` | Jedna próba kopii. Kod 0 = kopia, 3 = brak telefonu, 4 = szyfrowanie wyłączone (bez kopii), 1 = błąd. Po sukcesie webhook do Home Assistanta |
+| [`ct/iphone-kopia-paruj`](../../../../deploy/iphone-kopia/ct/iphone-kopia-paruj) | CT 201 | Jednorazowo: parowanie kablem, Wi-Fi, szyfrowanie |
+| [`ct/iphone-kopia-sprawdz`](../../../../deploy/iphone-kopia/ct/iphone-kopia-sprawdz) | CT 201 | Test odtwarzalności: odszyfrowanie manifestu i jednego pliku |
+| [`ct/requirements-narzedzia.txt`](../../../../deploy/iphone-kopia/ct/requirements-narzedzia.txt) | CT 201 | Wersje `pymobiledevice3` i `iphone-backup-decrypt`; oba skrypty instalują je w tymczasowym venv i usuwają |
 | [`asus/iphone-kopia-noc`](asus/iphone-kopia-noc) + `.service` + `.timer` | ASUS `pbs` | Noc: próby, kopia do PBS, poprawki w CT |
 | [`asus/asus-poweroff-po-iphone`](asus/asus-poweroff-po-iphone) | ASUS `pbs` | Wymuszone polecenie klucza wyłączania z Lenovo: czeka na kopię iPhone'a |
 | [`asus/install.sh`](asus/install.sh) | ASUS `pbs`, root | Instaluje część na hoście i włącza timer |
 | [`ha/iphone-kopia.yaml`](ha/iphone-kopia.yaml) | Home Assistant | Dwie automatyzacje: zapis ostatniej kopii, alarm po 3 dniach |
-| [`test_iphone_kopia.py`](test_iphone_kopia.py) | repo | Testy skryptów na atrapach: `python3 deploy/iphone-kopia/test_iphone_kopia.py` |
+| [`test_iphone_kopia.py`](test_iphone_kopia.py) | repo | Testy skryptów na atrapach: `python3 .ai/modules/iphone-kopia/kod/test_iphone_kopia.py` |
 
 ## Kontener
 
-CT 201 na ASUS-ie (węzeł `pbs`), Debian 13, **uprzywilejowany**, bo parowanie i awaryjna kopia idą przez USB telefonu. Numer 201, żeby grupa nie myliła się z kopiami gości Lenovo (100–105) w tym samym datastore. Adres `192.168.51.18` ([mapa adresów](../../docs/service-addresses.md#adresacja)).
+CT 201 na ASUS-ie (węzeł `pbs`), Debian 13, **uprzywilejowany**, bo parowanie i awaryjna kopia idą przez USB telefonu. Numer 201, żeby grupa nie myliła się z kopiami gości Lenovo (100–105) w tym samym datastore. Adres `192.168.51.18` ([mapa adresów](../../../../docs/service-addresses.md#adresacja)).
 
 Na ASUS-ie jako root (nazwy storage i mostu sprawdź w `pvesm status` i `ip -br link`):
 
@@ -72,7 +74,7 @@ Rezerwacja na routerze: MAC z `pct config 201 | grep net0`, adres `.18`, nazwa `
 
 ## Instalacja
 
-Pliki z tego katalogu trafiają na ASUS-a (np. do `/root/iphone-kopia`), potem jako root na ASUS-ie:
+Pliki z tego katalogu i katalog `ct/` z `deploy/iphone-kopia/ct/` trafiają na ASUS-a (np. do `/root/iphone-kopia`, z `ct/` jako podkatalogiem), potem jako root na ASUS-ie:
 
 ```bash
 cd /root/iphone-kopia
@@ -82,7 +84,7 @@ pct exec 201 -- bash /root/iphone-kopia/setup.sh
 bash asus/install.sh
 ```
 
-Automatyczne poprawki w CT: [`.ai/infra/updates/unattended-upgrades/kod/install.sh 201`](../../.ai/infra/updates/unattended-upgrades/kod/README.md), uruchomione na ASUS-ie. Raport aktualizacji ASUS-a ([`.ai/infra/updates/update-report/kod`](../../.ai/infra/updates/update-report/kod/README.md)) w nowej wersji pokazuje CT 201 w kafelku „Systemy”; skopiuj go na ASUS-a tak jak wcześniej.
+Automatyczne poprawki w CT: [`.ai/infra/updates/unattended-upgrades/kod/install.sh 201`](../../../../.ai/infra/updates/unattended-upgrades/kod/README.md), uruchomione na ASUS-ie. Raport aktualizacji ASUS-a ([`.ai/infra/updates/update-report/kod`](../../../../.ai/infra/updates/update-report/kod/README.md)) w nowej wersji pokazuje CT 201 w kafelku „Systemy”; skopiuj go na ASUS-a tak jak wcześniej.
 
 ## Parowanie
 
@@ -128,7 +130,7 @@ unset S
 
 ## Wyłączanie ASUS-a
 
-Lenovo (nocny `pbs-poweroff` i `ssh pve-op asus-poweroff`) wyłącza ASUS-a kluczem z wymuszonym poleceniem `systemctl poweroff --no-block` ([ASUS PVE](../../docs/asus-pve-pbs.md#wol-i-wyłączanie)). Kopia iPhone'a może wtedy jeszcze trwać. W `/root/.ssh/authorized_keys` na ASUS-ie, w linii tego klucza (ograniczonej do `192.168.51.10`), zamień tylko wartość `command="…"` na:
+Lenovo (nocny `pbs-poweroff` i `ssh pve-op asus-poweroff`) wyłącza ASUS-a kluczem z wymuszonym poleceniem `systemctl poweroff --no-block` ([ASUS PVE](../../../../docs/asus-pve-pbs.md#wol-i-wyłączanie)). Kopia iPhone'a może wtedy jeszcze trwać. W `/root/.ssh/authorized_keys` na ASUS-ie, w linii tego klucza (ograniczonej do `192.168.51.10`), zamień tylko wartość `command="…"` na:
 
 ```text
 command="/usr/local/sbin/asus-poweroff-po-iphone"
