@@ -202,7 +202,7 @@ endpoints:
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
 
   # HOM-609: goście bez własnych usług WWW.
-  # CT 105 runner CI nie ma portów przychodzących; zapora (.ai/platform/engine/gh-runner/kod/nftables.conf) przepuszcza
+  # CT 105 runner CI nie ma portów przychodzących; zapora (deploy/gh-runner/nftables.conf) przepuszcza
   # tylko ICMP, więc sprawdzamy, czy żyje, pingiem. Gatus (uid 1000) pinguje gniazdem bez roota:
   # potrzebny sysctl net.ipv4.ping_group_range w docker-compose.yml.
   - name: Runner CI (ping)

@@ -982,7 +982,7 @@ def ct103_load(path, start=None, end=None):
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FACTORY_PATHS = ["/scripts/agent/", "/scripts/orca/", "/scripts/higiena/", "/scripts/jev/",
                  "/scripts/okf/", "/.ai/", "/.agents/", "/.codex/",
-                 "/AGENTS.md", "/deploy/claude-usage/",
+                 "/AGENTS.md", "/deploy/claude-usage/", "/deploy/gh-runner/",
                  "/.ai/modules/homepage/kod/audyt-budowa/", "/.ai/modules/homepage/kod/audyt/"]  # audit pages built from OKF cards
 DOC_PATHS = ["/docs/", "/.ai/okf/*.md", "/.ai/platform/services/*/agent/card.md", "README.md", "/mkdocs.yml"]
 # Stack code moved under .ai/ (D12) is still the product; the audit pages and their builder stay factory.
