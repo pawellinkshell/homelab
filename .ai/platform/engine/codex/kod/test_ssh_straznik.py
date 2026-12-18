@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of deploy/codex: the Codex SSH guard hook and the managed requirements (HOM-714 A9)."""
+"""Tests of .ai/platform/engine/codex/kod: the Codex SSH guard hook and the managed requirements (HOM-714 A9)."""
 import json
 import subprocess
 import sys

@@ -8,7 +8,7 @@ Plik [`managed-settings.json`](managed-settings.json) to ustawienia zarządzane 
 | Kto zmienia | Właściciel, po merge'u PR. Konto `claude` nie ma `sudo` w CT 103, więc agent nie zmieni własnych reguł |
 | Pierwszeństwo | Ustawienia zarządzane wygrywają z `~/.claude/settings.json` i z ustawieniami repo. Reguła `ask` stąd wygrywa z `allow` z innych plików |
 
-Ten sam plik ma laptop właściciela w WSL (`/etc/claude-code/managed-settings.json`, instaluje właściciel z `sudo`; [HOM-714](https://linear.app/pawel-linkshell-homelab/issue/HOM-714)). Zgodność obu stanowisk sprawdza [`scripts/agent/stanowisko-check`](../../scripts/agent/stanowisko-check) (opis niżej). Ustawienia wspólne dla CT 103, CT 104 i laptopa są w osobnym pliku ([niżej](#ustawienia-wspólne-hom-718)). Codex ma osobne reguły: [`deploy/codex`](../codex/README.md). Recenzję, scalanie, przekazanie i wdrożenie ze smoke laptop [wykonuje w CT 103](#laptop-polecenia-wykonywane-w-ct-103-hom-757).
+Ten sam plik ma laptop właściciela w WSL (`/etc/claude-code/managed-settings.json`, instaluje właściciel z `sudo`; [HOM-714](https://linear.app/pawel-linkshell-homelab/issue/HOM-714)). Zgodność obu stanowisk sprawdza [`scripts/agent/stanowisko-check`](../../scripts/agent/stanowisko-check) (opis niżej). Ustawienia wspólne dla CT 103, CT 104 i laptopa są w osobnym pliku ([niżej](#ustawienia-wspólne-hom-718)). Codex ma osobne reguły: [`.ai/platform/engine/codex/kod`](../../.ai/platform/engine/codex/kod/README.md). Recenzję, scalanie, przekazanie i wdrożenie ze smoke laptop [wykonuje w CT 103](#laptop-polecenia-wykonywane-w-ct-103-hom-757).
 
 ## Co zawiera
 
@@ -203,7 +203,7 @@ Inne kody pochodzą od uruchomionego skryptu. Nic nie przełącza się po cichu 
 
 **Pozostałe skrypty.** `zdalne.json` (pole `skrypty`) mówi o każdym skrypcie ze stanem na maszynie, gdzie działa. Skrypty `tylko-ct103` (m.in. `sekret`, `sejf-dostep`, `smoke.py`, `higiena`) na laptopie kończą się komunikatem i kodem 69: uruchom je w sesji CT 103 (Remote Control). Test pilnuje, żeby nowy skrypt nie został bez wpisu.
 
-**Granice.** Działa tylko z sieci domowej (`from="192.168.51.28"`); poza domem użyj Remote Control. Codex nie ma dostępu do CT 103 ([`deploy/codex`](../codex/README.md)). Bramka ogranicza, co może uruchomić klucz laptopa; nie chroni przed samym kontem `claude` w CT 103.
+**Granice.** Działa tylko z sieci domowej (`from="192.168.51.28"`); poza domem użyj Remote Control. Codex nie ma dostępu do CT 103 ([`.ai/platform/engine/codex/kod`](../../.ai/platform/engine/codex/kod/README.md)). Bramka ogranicza, co może uruchomić klucz laptopa; nie chroni przed samym kontem `claude` w CT 103.
 
 ### Instalacja (właściciel, po merge'u)
 
@@ -238,7 +238,7 @@ Inne kody pochodzą od uruchomionego skryptu. Nic nie przełącza się po cichu 
       | pct exec 103 -- su claude -c 'cat >> ~/.ssh/authorized_keys'
     ```
 
-3. W WSL: `gh` i reguły Codexa ([„Instalacja”](../codex/README.md#instalacja-właściciel-w-wsl-po-mergeu)), potem sprawdzenie.
+3. W WSL: `gh` i reguły Codexa ([„Instalacja”](../../.ai/platform/engine/codex/kod/README.md#instalacja-właściciel-w-wsl-po-mergeu)), potem sprawdzenie.
 
     ```bash
     cd ~/projekty/homelab

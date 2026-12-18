@@ -58,7 +58,7 @@ Wpisy na hostach `pve` i ASUS dodaje właściciel. Ustawienia zarządzane z [`de
 
 Odciski kluczy pasów z WSL: pas 2 `claude@laptop-wsl-hosts` `…Z9ok`, pas 3 `claude@laptop-wsl-hosts-ask` `…bmpU`. Dziennik decyzji claude-gate nie zapisuje, skąd przyszło polecenie. Odcisk klucza widać tylko w dzienniku `sshd` hosta: `Accepted publickey for claude from 192.168.51.28 … ED25519 SHA256:…`.
 
-Codex działa na tym samym koncie, więc widzi te klucze. Reguły z [`deploy/codex`](https://github.com/pawellinkshell/homelab/tree/main/deploy/codex) zostawiają mu do `pve` i ASUS-a tylko `ssh pve-op` (zabezpieczenie przed pomyłką, nie granica bezpieczeństwa). Do CT 103 Codex nie ma dostępu.
+Codex działa na tym samym koncie, więc widzi te klucze. Reguły z [`.ai/platform/engine/codex/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/platform/engine/codex/kod) zostawiają mu do `pve` i ASUS-a tylko `ssh pve-op` (zabezpieczenie przed pomyłką, nie granica bezpieczeństwa). Do CT 103 Codex nie ma dostępu.
 
 Klucz `ct103` uruchamia w CT 103 tylko recenzję, scalanie, przekazanie i wdrożenie ze smoke ([HOM-757](https://linear.app/pawel-linkshell-homelab/issue/HOM-757)); instalacja i granice: [`deploy/claude-code`](https://github.com/pawellinkshell/homelab/blob/main/deploy/claude-code/README.md).
 

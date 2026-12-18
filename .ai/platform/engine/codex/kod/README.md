@@ -1,6 +1,6 @@
 # codex — reguły Codexa na laptopie właściciela
 
-Codex na laptopie (WSL, [HOM-714](https://linear.app/pawel-linkshell-homelab/issue/HOM-714)) działa na tym samym koncie co Claude Code, więc widzi klucze SSH pasów 2 i 3. Ustawienia zarządzane Claude Code ([`deploy/claude-code`](../claude-code/README.md)) go nie obejmują. Te pliki zostawiają Codexowi do `pve` i ASUS-a tylko `ssh pve-op <operacja>`. Blokują też logowanie do CT 103 (także kluczem `id_ed25519_ct103`) i uruchamianie `handoff` ([HOM-757](https://linear.app/pawel-linkshell-homelab/issue/HOM-757)).
+Codex na laptopie (WSL, [HOM-714](https://linear.app/pawel-linkshell-homelab/issue/HOM-714)) działa na tym samym koncie co Claude Code, więc widzi klucze SSH pasów 2 i 3. Ustawienia zarządzane Claude Code ([`deploy/claude-code`](../../../../../deploy/claude-code/README.md)) go nie obejmują. Te pliki zostawiają Codexowi do `pve` i ASUS-a tylko `ssh pve-op <operacja>`. Blokują też logowanie do CT 103 (także kluczem `id_ed25519_ct103`) i uruchamianie `handoff` ([HOM-757](https://linear.app/pawel-linkshell-homelab/issue/HOM-757)).
 
 | Plik w repo | Cel na laptopie (`root:root`) | Co robi |
 |---|---|---|
@@ -24,18 +24,18 @@ Twardą granicą byłoby osobne konto Linux dla Codexa, bez kluczy `id_ed25519_h
 
 ```bash
 cd ~/projekty/homelab && git fetch -q origin
-git show origin/main:deploy/codex/requirements.toml | sudo install -D -m 644 /dev/stdin /etc/codex/requirements.toml
-git show origin/main:deploy/codex/ssh-straznik.py   | sudo install -D -m 644 /dev/stdin /etc/codex/hooks/ssh-straznik.py
+git show origin/main:.ai/platform/engine/codex/kod/requirements.toml | sudo install -D -m 644 /dev/stdin /etc/codex/requirements.toml
+git show origin/main:.ai/platform/engine/codex/kod/ssh-straznik.py   | sudo install -D -m 644 /dev/stdin /etc/codex/hooks/ssh-straznik.py
 scripts/agent/stanowisko-check
 ```
 
-Po każdej zmianie plików w repo instalację trzeba powtórzyć; różnicę pokazuje [`scripts/agent/stanowisko-check`](../../scripts/agent/stanowisko-check). Nowe reguły obowiązują w sesjach Codexa uruchomionych po instalacji.
+Po każdej zmianie plików w repo instalację trzeba powtórzyć; różnicę pokazuje [`scripts/agent/stanowisko-check`](../../../../../scripts/agent/stanowisko-check). Nowe reguły obowiązują w sesjach Codexa uruchomionych po instalacji.
 
 ## Sprawdzenie
 
 W nowej sesji Codexa w repo poproś o `ssh pve-ask true`: odpowiedź to `Command blocked by PreToolUse hook: ssh-straznik …`. `ssh pve-op help` działa. Przy włączonym przełączniku pasów nie testuj tego, zanim `stanowisko-check` nie pokaże zgodności.
 
-Testy w repo: `python3 -m unittest deploy/codex/test_ssh_straznik.py`.
+Testy w repo: `python3 .ai/platform/engine/codex/kod/test_ssh_straznik.py`.
 
 ## Kopia, aktualizacje i wycofanie
 

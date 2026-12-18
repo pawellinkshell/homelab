@@ -69,8 +69,8 @@ class Workstation:
         self.aliases = dict(ALIASES, **(ALIASES_WSL if role == "wsl" else {}))
         self.gate = "ok"
         self.write(self.repo / "deploy/claude-code/managed-settings.json", MANAGED)
-        self.write(self.repo / "deploy/codex/requirements.toml", REQUIREMENTS)
-        self.write(self.repo / "deploy/codex/ssh-straznik.py", GUARD)
+        self.write(self.repo / ".ai/platform/engine/codex/kod/requirements.toml", REQUIREMENTS)
+        self.write(self.repo / ".ai/platform/engine/codex/kod/ssh-straznik.py", GUARD)
         self.write(self.repo / "scripts/agent/node-update", NODE_UPDATE)
         self.write(self.repo / ".mcp.json",
                    '{"mcpServers": {"okf": {"command": "${HOME}/.local/bin/okf", "args": ["mcp", ".ai"]}}}')
