@@ -46,9 +46,12 @@ LANGFUSE_KEYS = os.environ.get("CU_LANGFUSE_KEYS", os.path.join(HOME, ".config/h
 LANGFUSE_HOST = "http://192.168.51.27:3000"  # LANGFUSE_HOST= in the key file overrides it
 SINCE_ALL = "2026-11-01T00:00:00Z"  # first traces in Langfuse
 MACHINES_104 = ("ct104", "orca")
-# The registry client from the clean origin/main worktree that ct103-zadanie keeps (HOM-418).
-REJESTR = os.environ.get("CU_REJESTR", os.path.join(
-    HOME, "homelab/.claude/worktrees/main-ro/scripts/orca/rejestr.py"))
+# The registry client from the clean origin/main worktree that ct103-zadanie keeps (HOM-418);
+# HOM-1798: the new engine path first until the move of HOM-1796 is on main, neither = the run fails.
+_REJESTRY = [os.path.join(HOME, "homelab/.claude/worktrees/main-ro", d, "rejestr.py")
+             for d in (".ai/platform/engine/orca/kod", "scripts/orca")]
+REJESTR = os.environ.get("CU_REJESTR") or next(
+    (p for p in _REJESTRY if os.path.exists(p)), _REJESTRY[-1])
 RUN_LIMIT = 100000  # `rejestr runs` prints 20 by default; read them all
 # Orca steps name a model alias; the priced ids keep one name per model across sources.
 ORCA_MODELS = {"opus": "claude-opus-5-5", "fable": "claude-fable-5-2",

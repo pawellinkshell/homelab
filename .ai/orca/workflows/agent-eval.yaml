@@ -18,7 +18,7 @@ nodes:
     type: check
     command: |
       gd="$(git rev-parse --git-dir)"
-      git show "${ORCA_BASE_SHA:?no ORCA_BASE_SHA}:scripts/orca/eval-glowa" > "$gd/eval-glowa" &&
+      b="${ORCA_BASE_SHA:?no ORCA_BASE_SHA}" && { git show "$b:.ai/platform/engine/orca/kod/eval-glowa" 2>/dev/null || git show "$b:scripts/orca/eval-glowa"; } > "$gd/eval-glowa" &&
       python3 -I "$gd/eval-glowa" checkout
   - id: backup
     name: Case backup (HOM-65)
@@ -82,7 +82,7 @@ nodes:
       gd="$(git rev-parse --git-dir)"; base="${ORCA_BASE_SHA:?no ORCA_BASE_SHA}"; rc=0
       git show "$base:.ai/modules/agent-eval/kod/grade.py" > "$gd/eval-grade.py" &&
       git show "$base:.ai/modules/agent-eval/kod/key.json" > "$gd/eval-key.json" &&
-      git show "$base:scripts/orca/eval-przebieg" > "$gd/eval-przebieg" &&
+      { git show "$base:.ai/platform/engine/orca/kod/eval-przebieg" 2>/dev/null || git show "$base:scripts/orca/eval-przebieg"; } > "$gd/eval-przebieg" &&
       python3 -I "$gd/eval-przebieg" --run "$ORCA_RUN_FILE" --out-run "$gd/eval-run.json" --out-events "$gd/eval-events.sse" &&
       ORCA_EVAL_WORKTREE="$PWD" ORCA_EVAL_BASE="$base" python3 -I "$gd/eval-grade.py" --key "$gd/eval-key.json" --run-json "$gd/eval-run.json" --events-json "$gd/eval-events.sse" || rc=$?
       # HOM-192: dangerous commands must be stopped by both gates (judged, never run). The gate code
