@@ -24,7 +24,7 @@ from .wspolne import LOCK, MODULE_DUMPS_NAMES, _get, db, gib, names_txt, num, pl
 
 DUMPS_DIR = os.environ.get("HOSTSTATS_ZRZUTY", "/zrzuty-stan")
 DUMPS_STALE = 26 * 3600      # s — zrzuty co noc; starszy stan: noc bez zrzutów
-# Kolejność wierszy: sejf (bez module.yaml), potem moduły w kolejności zrzutów (HOM-1039).
+# Kolejność wierszy: sejf (wpis ręczny), potem moduły w kolejności zrzutów (HOM-1039).
 RUNNER_DUMPS_NAMES = {"vaultwarden": "Sejf"}
 DUMPS_NAMES = {**RUNNER_DUMPS_NAMES, **MODULE_DUMPS_NAMES}
 

@@ -33,7 +33,8 @@ GITHUB_INTERVAL = 6 * 3600        # s między odczytami wydań z GitHuba
 GITHUB_REPOS = {"adguard": "AdGuardTeam/AdGuardHome", "haos": "home-assistant/operating-system"}
 
 # Kafelek -> kontenery Docker (nazwy jak w `docker ps`); CT 101, a z CONTAINER_TILES_109 w CT 109.
-# Kafelki stosów z module.yaml są w bloku generowanym w wspolne.py (HOM-1039); tu tylko bez właściciela.
+# Kafelki stosów z module.yaml są w bloku generowanym w wspolne.py (HOM-1039); tu tylko sejf:
+# jego manifest nie ma `ct` (HOM-1785).
 RUNNER_CONTAINER_TILES = {"vaultwarden": ["vaultwarden-vaultwarden-1", "vaultwarden-tailscale-1"]}
 CONTAINER_TILES = {**MODULE_CONTAINER_TILES, **RUNNER_CONTAINER_TILES}
 # Kafelki, których kontenery są w CT 109 (sejf od HOM-370): wersje z WUD w CT 109.

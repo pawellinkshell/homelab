@@ -1,4 +1,6 @@
 smoke:
+  checks:
+    - {name: kontenery sejfu, kind: custom, fn: sejf_kontenery}
   e2e:
     none: 'skrypt kopii bazy na pve, bez WWW; stos sejfu wdraża właściciel'
 deploy:
