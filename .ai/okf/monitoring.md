@@ -2,9 +2,9 @@
 type: Module
 description: Per-container and per-stack metrics of CT 101 (stack `metryki`), what each metric means, where storage and dashboard go.
 domain: platform
-code_refs: [.ai/modules/metryki/kod/**, docs/monitoring.md]
-docs: [docs/monitoring.md, .ai/modules/metryki/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T22:21:04Z}
+code_refs: [.ai/modules/metryki/kod/**]
+docs: [.ai/modules/metryki/kod/README.md, .ai/modules/homepage/kod/README.md, .ai/infra/compute/docker/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-18T09:19:50Z}
 stale_after: "2027-02-16"
 ---
 # Monitoring: metrics per stack and container in CT 101
