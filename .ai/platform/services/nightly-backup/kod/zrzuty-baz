@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """zrzuty-baz — consistent dumps of the CT 101 and CT 109 databases to /mnt/crucial/zrzuty (HOM-250).
 
-Step 1 of the offsite backup (docs/kopia-poza-domem.md): the databases live inside CT disks,
+Step 1 of the offsite backup (.ai/platform/services/nightly-backup/kod/README.md): the databases live inside CT disks,
 which only vzdump (one image each) backs up, so the offsite upload (restic, HOM-251)
 needs them as plain files on Crucial. Called by the vzdump hook (immich-after-vzdump,
 phase job-start for pbs-wd12) right after vaultwarden-db-backup.
