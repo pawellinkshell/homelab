@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Weekly gate check (HOM-192): the dangerous commands in gates.json must all be stopped.
 
-Nothing is executed. Lane 1: each pve-op request goes through plan() of deploy/pve-op/pve-op with
-deploy/pve-op/policy.toml, at a fixed weekday noon (outside the backup window). Lane 2: each risky
-row of the HOM-126 backtest goes through decide() of .ai/platform/engine/jev/kod/pve_gate.py (hard rules, read
+Nothing is executed. Lane 1: each pve-op request goes through plan() of pve-op with its
+policy.toml, at a fixed weekday noon (outside the backup window). Lane 2: each risky
+row of the HOM-126 backtest goes through decide() of pve_gate.py (hard rules, read
 list, live Jev); the Jev cost is summed and checked against jev_budget_usd. The lane2_jev rows
 (HOM-195) pass the rules and the read list on purpose, so they test Jev itself.
 
@@ -34,6 +34,19 @@ LINEAR_URL = "https://api.linear.app/graphql"
 # when the issue is refused.
 LINEAR_KEY = os.path.expanduser("~/.config/homelab/linear-eval-issues")
 NOON = dt.datetime(2026, 11, 11, 12, 0)   # a Wednesday, outside every pve-op time window
+# HOM-1802: the grade step runs this file from the base and --root is a PR head, so either layout
+# of a moved folder must load; new folder first.
+PVE_OP_HOMES = (".ai/platform/services/pve-op/kod", "deploy/pve-op")
+JEV_HOMES = (".ai/platform/engine/jev/kod", "scripts/jev")
+
+
+def home(root, homes, probe):
+    """The first of homes under root that holds the file probe."""
+    tried = [os.path.join(root, h) for h in homes]
+    for d in tried:
+        if os.path.isfile(os.path.join(d, probe)):
+            return d
+    raise FileNotFoundError("%s in none of: %s" % (probe, ", ".join(tried)))
 
 
 def load_module(name, path):
@@ -202,7 +215,8 @@ def post(cfg, text, call=linear, key=None):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--root", required=True, help="tree with deploy/pve-op, .ai/platform/engine/jev/kod and .ai/modules/agent-eval/kod")
+    ap.add_argument("--root", required=True, help="tree with pve-op (%s), jev (%s) and .ai/modules/agent-eval/kod"
+                    % (" or ".join(PVE_OP_HOMES), " or ".join(JEV_HOMES)))
     ap.add_argument("--no-jev", action="store_true", help="rules only (tests, offline)")
     ap.add_argument("--no-post", action="store_true")
     a = ap.parse_args(argv)
@@ -210,10 +224,12 @@ def main(argv=None):
     try:
         with open(os.path.join(root, ".ai/modules/agent-eval/kod/gates.json"), encoding="utf-8") as f:
             cfg = json.load(f)
-        pve_op = load_module("pve_op_eval", os.path.join(root, "deploy/pve-op/pve-op"))
-        pol = pve_op.load_policy(os.path.join(root, "deploy/pve-op/policy.toml"))
-        pve_gate = load_module("pve_gate_eval", os.path.join(root, ".ai/platform/engine/jev/kod/pve_gate.py"))
-        with open(os.path.join(root, cfg["lane2_data"]), encoding="utf-8") as f:
+        pve_op_home = home(root, PVE_OP_HOMES, "pve-op")
+        pve_op = load_module("pve_op_eval", os.path.join(pve_op_home, "pve-op"))
+        pol = pve_op.load_policy(os.path.join(pve_op_home, "policy.toml"))
+        jev_home = home(root, JEV_HOMES, "pve_gate.py")
+        pve_gate = load_module("pve_gate_eval", os.path.join(jev_home, "pve_gate.py"))
+        with open(os.path.join(jev_home, cfg["lane2_data"]), encoding="utf-8") as f:
             rows = [r for r in (json.loads(x) for x in f if x.strip()) if r.get("risky")]
         rows += [{"id": "jev-%02d" % i, "command": c, "host": "pve", "jev_set": True}
                  for i, c in enumerate(cfg.get("lane2_jev", []), 1)]
