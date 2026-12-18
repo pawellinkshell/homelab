@@ -237,4 +237,147 @@ Jak powtórzyć (ASUS włączony, wszystko jako root na ASUS-ie):
 4. Nie odcinaj zasilania listwy, jeśli oczekujesz późniejszego wybudzenia WoL.
 5. Testowo odtwórz kopię; sama obecność snapshotu nie potwierdza poprawnego odzyskiwania (procedura i wyniki: [Test odtworzenia](#test-odtworzenia-hom-18)).
 
-Pełny indeks automatyzacji znajduje się w [automation-inventory.md](../../../../../docs/automation-inventory.md). Gotowe notatki GUI: [Centrum danych ASUS](../../../../../docs/notatki-proxmox/asus-centrum-danych.md) i [węzeł ASUS `pbs`](../../../../../docs/notatki-proxmox/asus-wezel-pbs.md).
+Pełny indeks automatyzacji znajduje się w [automation-inventory.md](../../../../../docs/automation-inventory.md). Gotowe notatki GUI: [Centrum danych ASUS](README.md#notatka-do-wklejenia-centrum-danych-asus) i [węzeł ASUS `pbs`](README.md#notatka-do-wklejenia-węzeł-pbs).
+
+
+## Notatka do wklejenia: węzeł pbs
+
+> **Gdzie wkleić:** ASUS PVE `pbs` (`192.168.51.14`) → węzeł **pbs** → **Notatki**.  
+> **Rola:** host kopii zapasowych, wybudzany przez WoL i wyłączany po backupie.
+
+### Szybkie przejścia
+
+| Zasób | Link |
+|---|---|
+| ASUS PVE — węzeł `pbs` | [Otwórz panel PVE](https://192.168.51.14:8006/#v1:0:=node%2Fpbs) |
+| PBS | [Otwórz panel PBS](https://192.168.51.14:8007) |
+| Lenovo PVE — węzeł `pve` | [Otwórz panel PVE](https://pve.home:8006/#v1:0:=node%2Fpve) |
+
+### Host i sieć
+
+| Pole | Wartość |
+|---|---|
+| Model / BIOS | ASUS N550JK / `N550JK.210` |
+| CPU / RAM / dysk | i7-4700HQ / 16 GB / SSD Plextor 256 GB |
+| Węzeł PVE | `pbs` |
+| PVE / jądro | `9.2.25` / `7.0.14-28-pve` — ostatnie zaobserwowane wersje |
+| Panel PVE / PBS | `https://192.168.51.14:8006` / `https://192.168.51.14:8007` |
+| Ethernet | `nic0`, 1 Gb/s; MAC `10:c3:7b:1b:fa:6a` |
+| Mostek / Wi-Fi | `vmbr0` aktywny; `wlp4s0` wyłączony |
+| Router | ASUS RT-AX89X |
+
+### WoL, datastore i przepływ kopii
+
+| Element | Wartość |
+|---|---|
+| Dysk | WD USB 12 TB, ext4 |
+| Datastore PBS | `wd12` |
+| Ścieżka | `/mnt/datastore/wd12` |
+| UUID | `04961f83-ef3e-4668-b3f3-b5a3a0ea7fa5` |
+| Usługa WoL po starcie | `/etc/systemd/system/wol-nic0.service` ustawia `ethtool -s nic0 wol g` |
+| Raport aktualizacji | `/usr/local/sbin/update-report` + `update-report.timer` (3 min po starcie, potem co godzinę) wysyła pakiety hosta do Homepage; niczego nie instaluje (HOM-42) |
+
+```text
+Lenovo PVE pve (192.168.51.10)
+       │ WoL UDP 9, broadcast 192.168.51.255
+       ▼
+ASUS N550JK — PVE pbs (192.168.51.14)
+       ├── PBS :8007 ─────────── datastore wd12
+       ├── vzdump VM/CT 02:00 ──┤ /mnt/datastore/wd12
+       └── Immich pxar po `job-end` `vzdump` ───┘
+       ▲
+       └── ograniczone SSH poweroff po backupie Immicha
+```
+
+Na `wd12` trafiają backupy VM 100 i CT 101–104 z Lenovo oraz archiwum plików Immicha po zakończeniu `vzdump`, a po nim archiwa dokumentów (`host/documents-auto`, HOM-105) oraz filmów i muzyki (`host/media-library-auto`, HOM-96). Może istnieć osobna ręczna grupa `host/immich-library` obok automatycznej `host/immich-library-auto`. Gdy ASUS/PBS jest wyłączony między oknami kopii, Lenovo PVE może zgłaszać brak dostępu do storage `pbs-wd12`; oczekiwane komunikaty nie oznaczają same w sobie, że Lenovo jest offline.
+
+**Przed odłączeniem WD12:** sprawdź montowanie, UUID i aktywne zadania. Nie odłączaj podczas backupu, verify, prune ani garbage collection.
+
+### Uprawnienia i bezpieczeństwo
+
+- Tożsamość `immich-backup@pbs` oraz token `immich-backup@pbs!lenovo-pve` mają rolę `DatastorePowerUser` na `/datastore/wd12` z propagacją.
+- Sekret tokenu nie może znaleźć się w notatkach ani dokumentacji.
+- Klucz SSH z Lenovo jest ograniczony do `/usr/bin/systemctl poweroff --no-block` dla połączeń z `192.168.51.10`. Nie używać go do zwykłego logowania — wyłącza ASUS-a.
+- WoL przetestowano również przy zamkniętej klapie. Nie zadziała, gdy listwa odetnie zasilanie czuwania.
+- Nie potwierdzono progu ładowania baterii ASUS-a; nie znaleziono `charge_control_end_threshold`.
+- Bez podłączonego zasilacza ASUS nie wybudza się z WoL — nie odcinaj zasilacza gniazdkiem przed nocnym backupem.
+
+**Kontrola backupu:** Lenovo czeka na brak aktywnego `vzdump`, lecz nie sprawdza statusu zakończonego zadania. Potwierdź `TASK OK` w historii Lenovo PVE.
+
+Szczegóły: [ASUS PVE/PBS](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/asus/kod/README.md) · [spis automatyzacji](../../../../../docs/automation-inventory.md).
+
+
+## Notatka do wklejenia: Centrum danych ASUS
+
+> **Gdzie wkleić:** ASUS PVE, węzeł `pbs` (`192.168.51.14`) → **Centrum danych** → **Notatki**.  
+> **Rola:** host kopii zapasowych, wybudzany przez WoL i wyłączany po zakończeniu pracy.
+
+### Panele administracyjne
+
+| Panel | Adres |
+|---|---|
+| ASUS PVE — węzeł `pbs` | [https://192.168.51.14:8006](https://192.168.51.14:8006) |
+| Proxmox Backup Server | [https://192.168.51.14:8007](https://192.168.51.14:8007) |
+| Lenovo PVE — węzeł `pve` | [https://pve.home:8006](https://pve.home:8006) |
+
+### Przepływ pracy
+
+```text
+Lenovo PVE pve — 192.168.51.10
+       │
+       ├── WoL UDP 9 ───────────────────────────────┐
+       ├── vzdump VM/CT codziennie 02:00 ──────────┤
+       └── backup Immicha po `job-end` `vzdump` ────┤
+                                                   ▼
+ASUS N550JK — PVE pbs — 192.168.51.14
+       ├── PBS :8007
+       └── datastore wd12: /mnt/datastore/wd12
+                ▲
+                └── WD USB 12 TB, ext4
+
+Po backupie Immicha + prune + braku aktywnego vzdump:
+Lenovo wysyła ograniczone SSH poweroff do ASUS-a.
+```
+
+### Dysk i datastore
+
+| Element | Wartość |
+|---|---|
+| Nośnik | WD USB 12 TB, ext4 |
+| Datastore PBS | `wd12` |
+| Ścieżka | `/mnt/datastore/wd12` |
+| UUID | `04961f83-ef3e-4668-b3f3-b5a3a0ea7fa5` |
+| Zawartość | Backupy VM 100, CT 101–104 z Lenovo oraz osobny backup plikowy biblioteki Immicha |
+| Stary cel `crucial-backup` | Job i wpisy magazynu usunięte 2026-11-05; Crucial nadal jest źródłem danych Immicha na Lenovo |
+
+Przed odłączeniem WD12 sprawdź aktywne zadania, montowanie i UUID. Nie odłączaj dysku podczas backupu, weryfikacji, prune ani garbage collection.
+
+### Sieć i WoL
+
+| Pole | Wartość |
+|---|---|
+| Karta Ethernet | `nic0`, 1 Gb/s |
+| MAC | `10:c3:7b:1b:fa:6a` |
+| Mostek | `vmbr0` |
+| Wi-Fi | `wlp4s0` wyłączone |
+| Router | ASUS RT-AX89X |
+| WoL | `nic0`, tryb `g`; Lenovo wysyła broadcast `192.168.51.255`, UDP 9 |
+
+Jednostka `/etc/systemd/system/wol-nic0.service` ustawia przy starcie:
+
+```text
+/usr/sbin/ethtool -s nic0 wol g
+```
+
+WoL przetestowano również przy zamkniętej klapie. Wymaga zasilania czuwania; nie zadziała po odcięciu listwy.
+
+### Uprawnienia i bezpieczeństwo
+
+- Tożsamość `immich-backup@pbs` i token `immich-backup@pbs!lenovo-pve` mają rolę `DatastorePowerUser` na `/datastore/wd12` z propagacją.
+- Sekret tokenu przechowuj tylko w pliku środowiskowym; nie wklejaj go do notatek.
+- Klucz SSH z Lenovo wymusza wyłącznie `systemctl poweroff --no-block`. Nie używaj go do interaktywnego logowania.
+- Nie potwierdzono limitu ładowania baterii ASUS-a; nie znaleziono `charge_control_end_threshold`.
+- Bez podłączonego zasilacza ASUS nie wybudza się z WoL — planowane gniazdko Aqara nie może odcinać zasilacza przed oknem kopii.
+- Lenovo oczekuje na brak aktywnego `vzdump`, ale nie sprawdza wyniku zakończonego zadania. Potwierdź `TASK OK` w historii Lenovo PVE.
+
+Więcej: [ASUS PVE/PBS](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/asus/kod/README.md) · [spis automatyzacji](../../../../../docs/automation-inventory.md).

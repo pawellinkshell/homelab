@@ -21,7 +21,7 @@ title: Panel homelabu
 
     [Otwórz panel PVE](https://pve.home:8006){ .md-button .md-button--primary }
 
-    [Węzeł PVE](notatki-proxmox/lenovo-wezel-pve.md) · [Centrum danych](notatki-proxmox/lenovo-centrum-danych.md) · [Instrukcja](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/lenovo/kod/README.md)
+    [Węzeł PVE](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/lenovo/kod/README.md#notatka-do-wklejenia-węzeł-pve) · [Centrum danych](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/lenovo/kod/README.md#notatka-do-wklejenia-centrum-danych-lenovo) · [Instrukcja](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/lenovo/kod/README.md)
 
 -   :material-server: **ASUS N550JK**
 
@@ -33,7 +33,7 @@ title: Panel homelabu
 
     [Panel PBS](https://192.168.51.14:8007){ .md-button }
 
-    [Węzeł i PBS](notatki-proxmox/asus-wezel-pbs.md) · [Centrum danych](notatki-proxmox/asus-centrum-danych.md) · [Instrukcja](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/asus/kod/README.md)
+    [Węzeł i PBS](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/asus/kod/README.md#notatka-do-wklejenia-węzeł-pbs) · [Centrum danych](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/asus/kod/README.md#notatka-do-wklejenia-centrum-danych-asus) · [Instrukcja](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/asus/kod/README.md)
 
 </div>
 
@@ -150,7 +150,7 @@ Incydent niedostępności Lenovo PVE i ręczny restart 2026-11-06 opisano w [pro
 
 | Host | Centrum danych | Węzeł | Operacje |
 |---|---|---|---|
-| Lenovo L480 · `pve` | [Notatka](notatki-proxmox/lenovo-centrum-danych.md) | [Notatka](notatki-proxmox/lenovo-wezel-pve.md) | [PVE](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/lenovo/kod/README.md) · [Automatyzacje](automation-inventory.md) |
-| ASUS N550JK · `pbs` | [Notatka](notatki-proxmox/asus-centrum-danych.md) | [Notatka](notatki-proxmox/asus-wezel-pbs.md) | [PVE/PBS](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/asus/kod/README.md) · [Automatyzacje](automation-inventory.md) |
+| Lenovo L480 · `pve` | [Notatka](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/lenovo/kod/README.md#notatka-do-wklejenia-centrum-danych-lenovo) | [Notatka](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/lenovo/kod/README.md#notatka-do-wklejenia-węzeł-pve) | [PVE](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/lenovo/kod/README.md) · [Automatyzacje](automation-inventory.md) |
+| ASUS N550JK · `pbs` | [Notatka](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/asus/kod/README.md#notatka-do-wklejenia-centrum-danych-asus) | [Notatka](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/asus/kod/README.md#notatka-do-wklejenia-węzeł-pbs) | [PVE/PBS](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/asus/kod/README.md) · [Automatyzacje](automation-inventory.md) |
 
 *Dokumentacja opisuje konfigurację ostatnio potwierdzoną w rozmowie. Adresy lub aliasy oznaczone `TODO: Uzupełnij` wymagają sprawdzenia.*
