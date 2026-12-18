@@ -4,7 +4,7 @@ description: Platform standard for updates - every layer is updated automaticall
 domain: foundations
 code_refs: [docs/aktualizacje.md, scripts/agent/node-update]
 docs: [docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T10:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T08:42:00Z}
 stale_after: "2027-03-17"
 ---
 # Standard: updates

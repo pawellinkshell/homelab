@@ -5,7 +5,7 @@ description: Task → card map; open this first, then read only the cards your t
 domain: cross-cutting
 code_refs: []
 docs: [CLAUDE.md, .ai/okf-format.md]
-generated: {by: claude-code/homelab, at: 2026-12-15T09:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T08:42:00Z}
 stale_after: "2027-02-18"
 ---
 # Quickstart: which card for which task

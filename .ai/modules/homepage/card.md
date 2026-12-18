@@ -4,7 +4,7 @@ description: Module homepage - the start panel that renders one tile per host an
 parent: foundations
 code_refs: [.ai/modules/homepage/kod/**]
 docs: [.ai/modules/homepage/kod/README.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T10:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T08:42:00Z}
 stale_after: "2027-03-10"
 ---
 # Module: homepage
