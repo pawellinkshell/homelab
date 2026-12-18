@@ -19,4 +19,4 @@ Unit of work: the `go2rtc` service in `.ai/modules/ezviz-proxy/kod/docker-compos
 5. Any other answer: roll back (`app-rollback ezviz-proxy` within 24 h) and open an issue; never widen `allow_paths`.
 
 ## Check
-- `python3 scripts/smoke/smoke.py ezviz-proxy`; Gatus „Wizjer EZVIZ” green; the owner opens the tile once (wakes the doorbell).
+- `python3 .ai/platform/services/smoke/kod/smoke.py ezviz-proxy`; Gatus „Wizjer EZVIZ” green; the owner opens the tile once (wakes the doorbell).

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/smoke/renowacja.py (HOM-213). Run: python3 scripts/smoke/test_renowacja.py"""
+"""Tests for .ai/platform/services/smoke/kod/renowacja.py (HOM-213). Run: python3 .ai/platform/services/smoke/kod/test_renowacja.py"""
 import datetime as dt
 import io
 import json
@@ -15,7 +15,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import renowacja as r  # noqa: E402
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "agent"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), *[".."] * 5, "scripts", "agent"))
 from merge_guard import wdrozenie  # noqa: E402  (pure; reads renowacja's comments)
 
 DAY = dt.datetime(2026, 11, 14, 10, 5)
@@ -377,7 +377,7 @@ class Pass(unittest.TestCase):
     def test_one_list_splits_every_apps_stack(self):
         """HOM-1192 A3: each pve-op `[apps]` stack is either deployed or manual, never both;
         manual = a database migrated on start (or no pipeline)."""
-        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), *[".."] * 5,
                                "deploy", "pve-op", "policy.toml"), "rb") as f:
             stacks = set(tomllib.load(f)["apps"]["stacks"])
         self.assertEqual(r.SCALENIA | (set(r.RECZNE) - r.KOMPONENTY), stacks)
@@ -388,7 +388,7 @@ class Pass(unittest.TestCase):
     def test_auto_stacks_have_the_jev_rule(self):
         """HOM-1217: a stack renowacja deploys after Renovate has its compose in the automerge
         rule of renovate.json (label `automerge` = Jev reads the release notes first, HOM-302)."""
-        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), *[".."] * 5,
                                "renovate.json"), encoding="utf-8") as f:
             rules = [p for p in json.load(f)["packageRules"] if "automerge" in p.get("addLabels", [])]
         names = {n for p in rules for n in p.get("matchFileNames", [])}
@@ -548,7 +548,7 @@ class Pass(unittest.TestCase):
                                      {"homepage": "ok"}))
 
     def test_component_and_stack_sets_match_pve_op(self):
-        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), *[".."] * 5,
                                "deploy", "pve-op", "policy.toml"), "rb") as f:
             pol = tomllib.load(f)
         self.assertEqual(r.KOMPONENTY, set(pol["deploy"]["components"]) - {"pve-op", "claude-gate"})
@@ -756,7 +756,7 @@ class Stosy(unittest.TestCase):
             return r.collect([commit("c1", "x (#1)")], {})
 
     def test_a1_same_stacks_and_files_as_before(self):
-        root = os.path.join(r.HERE, "..", "..")
+        root = os.path.join(r.HERE, *[".."] * 5)
         files = ["deploy/README.md", "docs/deploy/x/y"]
         for d in sorted(os.listdir(os.path.join(root, "deploy"))):
             if os.path.isfile(os.path.join(root, "deploy", d, "manifest.json")):

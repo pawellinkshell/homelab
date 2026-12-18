@@ -6,8 +6,8 @@ ip: 192.168.51.11
 description: Compute unit VM 100 `homeassistant` on node lenovo (192.168.51.11) - the only VM, an appliance OS with its own updater.
 domain: home
 code_refs: [docs/lenovo-pve.md]
-docs: [docs/lenovo-pve.md, docs/service-addresses.md, docs/aktualizacje.md, docs/asus-pve-pbs.md]
-generated: {by: claude-code/homelab, at: 2026-12-16T17:15:00Z}
+docs: [docs/lenovo-pve.md, docs/service-addresses.md, docs/aktualizacje.md, .ai/infra/nodes/asus/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-17T23:34:26Z}
 stale_after: "2027-03-04"
 ---
 # Compute `homeassistant`: VM 100
@@ -18,7 +18,7 @@ Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenov
 - VM 100 `homeassistant` on `pve`: the only VM; every other guest is an LXC. Its OS is Home Assistant OS. Cores, RAM and disk are not recorded in the repo. [`docs/lenovo-pve.md` „Maszyny i aplikacje”; `docs/aktualizacje.md` table]
 - Address `192.168.51.11`, MAC `02:89:5A:63:B6:B4`, router reservation `ha` (`ha.home`). [`docs/service-addresses.md` „Mapa adresów”]
 - Updates: the guest OS updates itself (manual, with a dashboard notice; it takes its own backup first); before a host change a `qm snapshot` on `local-lvm`, kept 7 days. [`docs/aktualizacje.md` table and „Zasady wspólne”]
-- Backup: whole VM in nightly vzdump (02:00, `all=1`, PBS `wd12`, 14/8/12). A restore test on the ASUS (2026-11-22) brought it up as guest 9100 without network. [`docs/lenovo-pve.md` „Kopie zapasowe”; `docs/asus-pve-pbs.md` „Test odtworzenia”]
+- Backup: whole VM in nightly vzdump (02:00, `all=1`, PBS `wd12`, 14/8/12). A restore test on the ASUS (2026-11-22) brought it up as guest 9100 without network. [`docs/lenovo-pve.md` „Kopie zapasowe”; `.ai/infra/nodes/asus/kod/README.md` „Test odtworzenia”]
 - Not in `.ai/infra/updates/unattended-upgrades/kod/manifest.json` targets (no apt in the guest). [`.ai/infra/updates/unattended-upgrades/kod/manifest.json`]
 
 ## Do

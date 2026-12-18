@@ -8,4 +8,4 @@ You maintain the beets stack: the music tagger, context `media` of domain [perso
 4. Keep the rules in [invariants.yaml](@/agent/invariants.yaml): music is moved aside and never deleted, quiet hours at night, no audio download from Spotify.
 5. A library-wide change by hand: [bulk-library-change](@/skills/bulk-library-change/SKILL.md); files stay in the inbox: [inbox-not-imported](@/skills/inbox-not-imported/SKILL.md); Discogs token missing: [discogs-token](@/skills/discogs-token/SKILL.md) (owner secret).
 6. Never read or print `/opt/beets/config/discogs.yaml`; never ask for a token in chat.
-7. Verify with `python3 scripts/smoke/smoke.py beets` and the import loop log after every deploy; report with the SHA you deployed.
+7. Verify with `python3 .ai/platform/services/smoke/kod/smoke.py beets` and the import loop log after every deploy; report with the SHA you deployed.

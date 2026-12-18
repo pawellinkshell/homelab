@@ -5,8 +5,8 @@ ip: 192.168.51.10
 description: Compute unit pve-control - the Proxmox control plane, not a guest - PVE on `pve`, PBS on `pbs` and the root lanes pve-op and claude-gate.
 domain: platform
 code_refs: [deploy/pve-op/README.md, deploy/claude-gate/README.md, .ai/orca/host-op/hostop.py]
-docs: [docs/lenovo-pve.md, docs/pve-op.md, docs/claude-gate.md, docs/asus-pve-pbs.md]
-generated: {by: claude-code/homelab, at: 2026-12-14T20:56:25Z}
+docs: [docs/lenovo-pve.md, docs/pve-op.md, docs/claude-gate.md, .ai/infra/nodes/asus/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-17T23:34:26Z}
 stale_after: "2027-03-04"
 ---
 # Compute `pve-control`: Proxmox control plane
@@ -15,7 +15,7 @@ Tier 0 compute unit of [infra](okf:infra): what runs as root on the hypervisors 
 
 ## Facts
 - Proxmox VE on `pve` (`192.168.51.10`): GUI `https://pve.home:8006`, `root@pam` with TOTP; agents never use the GUI. [`docs/lenovo-pve.md` „Dostęp i bezpieczeństwo hosta”]
-- Proxmox VE + PBS on `pbs` (`192.168.51.14`, PBS GUI `:8007`), on only in the nightly window; no pve-op there. [`docs/asus-pve-pbs.md`; node [asus](okf:infra/nodes/asus)]
+- Proxmox VE + PBS on `pbs` (`192.168.51.14`, PBS GUI `:8007`), on only in the nightly window; no pve-op there. [`.ai/infra/nodes/asus/kod/README.md`; node [asus](okf:infra/nodes/asus)]
 - Lane 1 `pve-op`: `/usr/local/sbin/pve-op` runs as root only the ops of `/etc/pve-op/policy.toml`, called from CT 103 and CT 104 with a forced-command key (account `pve-agent`); `enforce` since 2026-11-11, daily limit, log `/var/log/pve-op.jsonl`; `deploy` installs from `origin/main` only. [`docs/lenovo-pve.md` „pve-op (host `pve`)”; `deploy/pve-op/README.md`]
 - Lane 2/3 `claude-gate` (`192.168.51.10:8765`): judges the agent's root commands on `pve` and `pbs` while the owner's panel toggle is on; decisions in `/var/lib/claude-gate/decisions.jsonl`. [`docs/lenovo-pve.md` „claude-gate (host `pve`)”; `deploy/claude-gate/README.md`]
 - Host-op (`.ai/orca/host-op/hostop.py`, Orca workflow `host-op`): checks a plan of pve-op ops, requires a review pinned to its hash, then runs each op via `ssh pve-op` from CT 104; agents there cannot run ssh themselves. [`.ai/orca/host-op/hostop.py` docstring]

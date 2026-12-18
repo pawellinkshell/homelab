@@ -34,22 +34,22 @@ Do pliku nie trafia żadna treść promptów ani odpowiedzi: tylko identyfikator
 
 ## Jak uruchomić
 
-Skrypt: [`scripts/tokeny/baseline.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/tokeny/baseline.py) (tylko biblioteka standardowa, tylko odczyt, niczego nie uruchamia i nie woła API).
+Skrypt: [`.ai/platform/engine/tokens/kod/baseline.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/tokens/kod/baseline.py) (tylko biblioteka standardowa, tylko odczyt, niczego nie uruchamia i nie woła API).
 
 CT 104 (Orca), z katalogu repo:
 
 ```bash
-python3 scripts/tokeny/baseline.py \
+python3 .ai/platform/engine/tokens/kod/baseline.py \
   --runs /home/dev/.local/state/homelab/orca-runs \
   --results /home/dev/orca/homelab/.git --results /home/dev/orca-dev \
   --results /home/dev/orca-dev-hom-659 --results /home/dev/orca-dev-hom-673 \
-  --csv scripts/tokeny/baseline-2026-11-27.csv --json scripts/tokeny/baseline-2026-11-27.json
+  --csv .ai/platform/engine/tokens/kod/baseline-2026-11-27.csv --json .ai/platform/engine/tokens/kod/baseline-2026-11-27.json
 ```
 
 CT 103 (sesje):
 
 ```bash
-python3 scripts/tokeny/baseline.py --transcripts "$HOME/.claude/projects" \
+python3 .ai/platform/engine/tokens/kod/baseline.py --transcripts "$HOME/.claude/projects" \
   --csv baseline-ct103.csv --json baseline-ct103.json
 ```
 

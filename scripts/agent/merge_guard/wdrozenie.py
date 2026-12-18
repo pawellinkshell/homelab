@@ -1,6 +1,6 @@
 """merge-guard K5 (HOM-824): what happens after merge-guard merged a PR. Pure, no I/O.
 
-The deploy of class B is not run here. homelab-renowacja (scripts/smoke/renowacja.py, CT 103,
+The deploy of class B is not run here. homelab-renowacja (.ai/platform/services/smoke/kod/renowacja.py, CT 103,
 :20/:50) deploys every merge to main since HOM-582: `wdroz.py <dir>` per stack or component,
 smoke, and on ❌ at once `app-rollback` / `deploy-rollback`, then a Linear issue „Dla
 właściciela” and the stack held. A second deployer would collide with it on pve-op, and a second

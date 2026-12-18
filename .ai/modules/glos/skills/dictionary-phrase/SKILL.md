@@ -20,4 +20,4 @@ Unit of work: `.ai/modules/glos/kod/slownik/pl.yaml` and the files `.ai/modules/
 6. If `ha-zdania/` changed, follow [ha-sentences](@/skills/ha-sentences/SKILL.md).
 
 ## Check
-- `python3 scripts/smoke/smoke.py glos` after the deploy; the owner speaks or types the example in Assist (Ustawienia → Asystenci głosowi → Debuguj).
+- `python3 .ai/platform/services/smoke/kod/smoke.py glos` after the deploy; the owner speaks or types the example in Assist (Ustawienia → Asystenci głosowi → Debuguj).

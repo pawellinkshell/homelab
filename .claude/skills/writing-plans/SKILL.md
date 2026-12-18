@@ -13,7 +13,7 @@ What a homelab plan needs that a generic one misses:
 
 - **Owner and host steps first** (router reservation, tokens, toggles, a new CT via `pve-ask`), each parked in Linear with `czeka-na-właściciela`, so the code goes ahead meanwhile.
 - **Side duties of a new CT or app** (CLAUDE.md „Changes to the repo”): address map `docs/service-addresses.md`, Homepage tile (and `LXC_TILES` for a CT), backup, updates for every layer, docs.
-- **Deploy, rollback and the check after it**: `python3 scripts/smoke/wdroz.py <stack|component>` (deploy + smoke + rollback), or `ssh pve-op app-deploy <stack>` / `app-rollback <stack>`.
+- **Deploy, rollback and the check after it**: `python3 .ai/platform/services/smoke/kod/wdroz.py <stack|component>` (deploy + smoke + rollback), or `ssh pve-op app-deploy <stack>` / `app-rollback <stack>`.
 - **Scope**: independent parts become separate issues, each with its own PR and „Kryteria akceptacji”. Every criterion maps to a task; tasks name exact paths and commands.
 - **Lists come from data, not memory** (HOM-922: a plan copied six compute units and missed CT 101): take the items to change from a query (`grep` of `deploy/*/manifest.json`, `ls .ai/modules/*/agent .ai/platform/services/`, the domain YAML), put the query in the plan, and write the criterion as coverage („każdy X ma Y”).
 

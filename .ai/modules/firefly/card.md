@@ -4,7 +4,7 @@ description: Module firefly - household ledger (Firefly III, Data Importer, bank
 parent: papers-and-money
 code_refs: [.ai/modules/firefly/kod/**]
 docs: [.ai/modules/firefly/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T18:46:49Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
 stale_after: "2027-03-04"
 ---
 # Module: firefly
@@ -47,4 +47,4 @@ Loaded by path, one unit of work each (not Claude Code skills):
 - Never let `dokumenty` change amounts, categories, descriptions or an existing `external_url`.
 
 ## Check
-- `python3 scripts/smoke/smoke.py firefly`; tests `.ai/modules/firefly/kod/test_*.py`, `.ai/modules/firefly/kod/finanse/test_*.py`.
+- `python3 .ai/platform/services/smoke/kod/smoke.py firefly`; tests `.ai/modules/firefly/kod/test_*.py`, `.ai/modules/firefly/kod/finanse/test_*.py`.

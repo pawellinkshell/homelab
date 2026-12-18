@@ -28,7 +28,7 @@ emits:
     consumers: [update-report]
   - name: deployments.smoke.passed
     status: proposed
-    carrier: none from pve-op; scripts/smoke/wdroz.py in CT 103 runs the smoke after app-deploy and keeps the result in its exit code
+    carrier: none from pve-op; .ai/platform/services/smoke/kod/wdroz.py in CT 103 runs the smoke after app-deploy and keeps the result in its exit code
     consumers: [agent-ledger]
 consumes:
   - name: integration.pr.merged

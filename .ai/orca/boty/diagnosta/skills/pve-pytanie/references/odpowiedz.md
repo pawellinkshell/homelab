@@ -33,5 +33,5 @@ Dowody (`pve-diag backups`):
 2026-11-24 02:00  vzdump  OK
 
 Sprawdzenie: recenzja przebiegu 7f6824dccf1c: PASS
-Zalecenie: sprawdzić zasilanie ASUS-a (docs/asus-pve-pbs.md) — do zrobienia przez Ciebie.
+Zalecenie: sprawdzić zasilanie ASUS-a (.ai/infra/nodes/asus/kod/README.md) — do zrobienia przez Ciebie.
 ```

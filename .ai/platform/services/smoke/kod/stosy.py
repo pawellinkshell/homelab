@@ -11,7 +11,7 @@ import re
 # modules first: infra/compute/<x> may share a stack name (langfuse, iphone-kopia) and hold no stack
 KORZENIE = (".ai/modules/{x}/kod", ".ai/platform/engine/{x}/kod", ".ai/platform/services/{x}/kod",
             ".ai/infra/updates/{x}/kod", ".ai/infra/compute/{x}/kod", "deploy/{x}")
-REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), *[".."] * 5))
 _SCIEZKA = re.compile(r"^(?:deploy/([^/]+)|\.ai/(?:modules|platform/engine|platform/services|infra/updates|infra/compute)/([^/]+)/kod)/.")
 
 

@@ -33,6 +33,6 @@ Skrypt kończy się listą kluczy z `bramka.env` (tylko „set”/„empty”, b
 - System i Docker: `unattended-upgrades`.
 - Kopia: nocny `vzdump` (`all=1`).
 
-Test: `python3 scripts/smoke/smoke.py bramka` (każda usługa: odczyt działa, zapis dostaje `403`).
+Test: `python3 .ai/platform/services/smoke/kod/smoke.py bramka` (każda usługa: odczyt działa, zapis dostaje `403`).
 Zmiany w HA: `python3 deploy/bramka/test_ha_admin.py` (lista dozwolonych operacji, na podróbce HA), na żywo testy `ha-admin` w `smoke.py bramka`.
-Przeglądarka: `python3 scripts/smoke/e2e.py` (strony usług przez przeglądarkę, próby wyjścia poza bramkę odrzucone).
+Przeglądarka: `python3 .ai/platform/services/smoke/kod/e2e.py` (strony usług przez przeglądarkę, próby wyjścia poza bramkę odrzucone).

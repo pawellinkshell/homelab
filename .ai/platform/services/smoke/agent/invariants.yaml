@@ -4,8 +4,8 @@ service: smoke
 invariants: []
 documented:
   - id: copies-identical
-    rule: .ai/platform/services/smoke/kod/{smoke.py,e2e.py,smoke.json,…} equal their scripts/smoke originals.
-    enforced_by: .ai/platform/services/smoke/kod/test_smoke_copy.py
+    rule: .ai/platform/services/smoke/kod/jev.py equals scripts/jev/jev.py.
+    enforced_by: .ai/platform/services/smoke/kod/test_instalacja.py
   - id: outside-backup-window
     rule: renowacja and sprzatanie skip 01:30-05:00.
     enforced_by: time checks in renowacja.py and sprzatanie.py

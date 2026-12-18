@@ -90,7 +90,7 @@ Pewność: `high`/`medium`/`low`. „Stan w repo” na bazie `0b3a4a8`.
 
 - **Dlaczego:** Deterministyczność; kod skryptu nie zajmuje kontekstu; skrypt wyrównuje też różnice między modelami (gdy słabszy model pomija krok, skryptuj go).
 - **Pewność:** high; **da się wymusić checkiem:** nie; **źródeł:** 13
-- **Stan w repo:** spełnione — okf/SKILL.md:9 scripts/okf/service_facts.py; kryterium-test-najpierw/SKILL.md:10 scripts/agent/kryteria-dowody; writing-plans/SKILL.md:16 scripts/smoke/wdroz.py
+- **Stan w repo:** spełnione — okf/SKILL.md:9 scripts/okf/service_facts.py; kryterium-test-najpierw/SKILL.md:10 scripts/agent/kryteria-dowody; writing-plans/SKILL.md:16 .ai/platform/services/smoke/kod/wdroz.py
 - **Co poprawić:** Brak.
 - **Źródła:** Don't Build Agents, Build Skills Instead (2025-12-08); Agent Skills Specification; addyosmani/agent-skills; IBM 5 Best Practices; Shailesh Sharma; 5 Best Practices; Writing Better Agent Skills; Part 12; 4 Habits; Hype Kevin Uber; Authoring k6 Tests (2026-04-10); Everything You Know About Skills IS OUTDATED (2026-10-01); Don't Ship Skills Without Evals (DeepMind, 2026-07-14)
 

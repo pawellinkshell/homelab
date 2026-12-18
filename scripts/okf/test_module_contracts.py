@@ -14,7 +14,7 @@ import unittest.mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, HERE)
-sys.path.insert(0, os.path.join(ROOT, "scripts", "smoke"))
+sys.path.insert(0, os.path.join(ROOT, ".ai", "platform", "services", "smoke", "kod"))
 import miniyaml  # noqa: E402
 import module_contracts as mc  # noqa: E402
 import service_facts as sf  # noqa: E402
@@ -53,7 +53,7 @@ def tree(owners, policy=POLICY):
             f.write(text)
 
     put("deploy/pve-op/policy.toml", policy)
-    put("scripts/smoke/smoke.py", SMOKE_PY)
+    put(".ai/platform/services/smoke/kod/smoke.py", SMOKE_PY)
     put(mc.BACKUP_SH, "before_paperless_export() {\n  true\n}\n")
     put("deploy/app/manifest.json", '{"ct": "101"}')
     put("deploy/app/docker-compose.yml", "services:\n  web:\n    image: x\n")
@@ -167,7 +167,7 @@ class Generate(unittest.TestCase):
         with tree({".ai/modules/app": ("deploy/app/**", GOOD)}) as d:
             for rel in mc.SMOKE_DATA:
                 os.makedirs(os.path.dirname(os.path.join(d, rel)), exist_ok=True)
-            self.assertEqual(len(mc.check(d)), 4)
+            self.assertEqual(len(mc.check(d)), 3)
             self.assertEqual(mc.check(d, write=True), [])
             self.assertEqual(mc.check(d), [])
             with open(os.path.join(d, mc.SMOKE_DATA[0]), encoding="utf-8") as f:
@@ -176,7 +176,7 @@ class Generate(unittest.TestCase):
             self.assertEqual(app["deploy"], {"mode": "auto", "component": False})
             with open(os.path.join(d, ".ai/modules/app/module.yaml"), "w", encoding="utf-8") as f:
                 f.write(GOOD.replace("port: 80,", "port: 81,"))
-            self.assertEqual(len(mc.check(d)), 2)
+            self.assertEqual(len(mc.check(d)), 1)
 
     def test_backup_data(self):   # HOM-1031
         other = ("deploy: {mode: auto}\nsmoke:\n  checks:\n    - {name: c, kind: containers}\n"
@@ -246,7 +246,7 @@ class Generate(unittest.TestCase):
 
 
 # --- parity with the lists the runners still hold (replaced runner by runner, T5) ------------
-# The smoke runner has switched (HOM-1027): its tests are in scripts/smoke/test_smoke.py.
+# The smoke runner has switched (HOM-1027): its tests are in .ai/platform/services/smoke/kod/test_smoke.py.
 # The nightly backup has switched (HOM-1031): its calls are pinned in
 # .ai/platform/services/nightly-backup/kod/test_nightly_backup.py.
 # hoststats has switched (HOM-1039): test_hoststats pins the generated block and what stays by hand.
@@ -273,7 +273,7 @@ BACKUP_SCRIPTS = ("immich-pbs-backup", "zrzuty-baz", "kopia-poza-domem")
 
 def runner_stacks():
     """(stacks the smoke runner names, stacks any runner names)."""
-    with open(os.path.join(ROOT, "scripts/smoke/smoke.json"), encoding="utf-8") as f:
+    with open(os.path.join(ROOT, ".ai/platform/services/smoke/kod/smoke.json"), encoding="utf-8") as f:
         known = set(json.load(f)) - {"wylaczone", "oczekiwane"}
     checks = known | set(smoke.STACKS) | set(e2e.STRONY) | set(e2e.STOSY) | set(e2e.BEZ_E2E)
     names, tiles = constants(UPDATES_PY, "RUNNER_STACK_NAMES", "RUNNER_CONTAINER_TILES")
@@ -373,7 +373,7 @@ class Parity(unittest.TestCase):
 
 
 class Resolver(unittest.TestCase):
-    """HOM-1153: stack paths come from scripts/smoke/stosy.py."""
+    """HOM-1153: stack paths come from .ai/platform/services/smoke/kod/stosy.py."""
 
     def test_a1_card_refs_as_today(self):
         old = re.compile(r"^(?:deploy/([^/*]+)|\.ai/(?:modules|platform/engine|platform/services|infra/updates|infra/compute)/([^/*]+)/kod)/\*\*$")  # DEPLOY_REF before HOM-1153, plus every kod root (HOM-1258, HOM-1686)

@@ -4,7 +4,7 @@ Curated: .ai/modules/homepage/kod/audyt-budowa/wdrozenia.json (stages of HOM-579
 with their target class, target pipeline diagram). Computed on every build, from the repo only:
 - deploy/*/                       one row per folder
 - deploy/pve-op/policy.toml       [apps] stacks (app-deploy) and [deploy] components (pve-op deploy)
-- scripts/smoke/smoke.py STACKS   which rows have smoke checks
+- .ai/platform/services/smoke/kod/smoke.py STACKS   which rows have smoke checks
 - scripts/agent/automerge         classify(): who merges a change today (A/B agent, C/none owner)
 - deploy/pve-op/pve-op            `deploy-rollback` in its help: components roll back (HOM-581)
 Template: .ai/modules/homepage/kod/audyt-budowa/wdrozenia.html, written to .ai/modules/homepage/kod/audyt/fabryka.html (the Homepage
@@ -18,7 +18,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-sys.path.append(str(Path(__file__).resolve().parents[5] / "scripts" / "smoke"))
+sys.path.append(str(Path(__file__).resolve().parents[5] / ".ai/platform/services/smoke/kod"))
 import stosy  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -48,7 +48,7 @@ def _automerge():
 
 
 def _smoke_stacks():
-    sys.path.insert(0, str(ROOT / "scripts/smoke"))
+    sys.path.insert(0, str(ROOT / ".ai/platform/services/smoke/kod"))
     try:
         import smoke
     finally:

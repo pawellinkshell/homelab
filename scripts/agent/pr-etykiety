@@ -11,7 +11,7 @@ as it is):
   recenzja:pass|fail    the pr-review comment marker for the current head SHA; a push
                         without a new review removes the label
   do-wdrożenia|wdrożone|wycofane  a merged PR that changes a file of a stack with a manifest.json
-                        (deploy/<x>/ or .ai/modules/<x>/kod/, scripts/smoke/stosy.py) other than
+                        (deploy/<x>/ or .ai/modules/<x>/kod/, .ai/platform/services/smoke/kod/stosy.py) other than
                         *.md and tests; otherwise do-wdrożenia is removed (HOM-1347),
                         unless it changes a hand-installed file of a stack without a manifest
                         (pve-op, zapora-agentow). pve-op, policy.toml and the claude-gate files
@@ -130,8 +130,8 @@ def recenzja(comments, sha):
 def stack_files(files, root=REPO):
     """(file, stack, path inside it, manifest entry or None, has a manifest, stack dir exists)
     for each changed file of a stack."""
-    # loaded here, not at the top: pr-review form_check runs klasa() from a tree without scripts/smoke
-    stosy = _load("stosy_mod", HERE.parent / "smoke" / "stosy.py")
+    # loaded here, not at the top: pr-review form_check runs klasa() from a tree without .ai/platform/services/smoke/kod
+    stosy = _load("stosy_mod", HERE.parent.parent / ".ai/platform/services/smoke/kod" / "stosy.py")
     for f in files:
         path = f["filename"]
         name = stosy.stos_z_sciezki(path)

@@ -8,4 +8,4 @@ You maintain Home Assistant in VM 100: hub integrations, areas, room lights, the
 4. Other modules are reached only through events ([events.yaml](@/agent/events.yaml)); who sends or reads them is the domain's `wiring.yaml`. A change to a carrier HA reads (REST sensor URL, webhook, camera stream) changes that file too, in the same PR.
 5. Keep the rules in [invariants.yaml](@/agent/invariants.yaml): no live device tests without the owner's warning, writes only through the gate, Aqara stays on the M3, narrow Assist exposure, no pairing secrets.
 6. Inventory exports and reports stay in CT 103 `~/smart-home-inwentarz/`; never copy device lists, serials or tokens into the repo, Linear or a PR.
-7. Verify with `python3 scripts/smoke/smoke.py homeassistant`, a read through `ha-admin` (`stany`, `encje`) and the tests in `.ai/modules/homeassistant/kod/`; report with the SHA and the `ha-admin` calls you made.
+7. Verify with `python3 .ai/platform/services/smoke/kod/smoke.py homeassistant`, a read through `ha-admin` (`stany`, `encje`) and the tests in `.ai/modules/homeassistant/kod/`; report with the SHA and the `ha-admin` calls you made.

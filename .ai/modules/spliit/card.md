@@ -4,7 +4,7 @@ description: Module spliit - shared-cost settlement with the partner (Spliit, Po
 parent: papers-and-money
 code_refs: [.ai/modules/spliit/kod/**]
 docs: [.ai/modules/spliit/kod/README.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T16:25:25Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
 stale_after: "2027-03-04"
 ---
 # Module: spliit
@@ -40,4 +40,4 @@ Tier 2 module of domain [papers-and-money](okf:domains/papers-and-money) (contex
 - Never publish a port other than `nakladka`'s, enable Funnel or add S3 upload without an owner decision.
 
 ## Check
-- `python3 scripts/smoke/smoke.py spliit`; `curl -s http://192.168.51.12:8120/api/health` → `{"status":"healthy",…}`.
+- `python3 .ai/platform/services/smoke/kod/smoke.py spliit`; `curl -s http://192.168.51.12:8120/api/health` → `{"status":"healthy",…}`.

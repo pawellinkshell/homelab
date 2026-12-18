@@ -18,10 +18,10 @@ workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
   read:
-    - smoke             # python3 scripts/smoke/smoke.py jellyfin
+    - smoke             # python3 .ai/platform/services/smoke/kod/smoke.py jellyfin
   host:
     - ssh pve-op app-diff jellyfin
-    - ssh pve-op app-deploy jellyfin   # or scripts/smoke/wdroz.py jellyfin
+    - ssh pve-op app-deploy jellyfin   # or .ai/platform/services/smoke/kod/wdroz.py jellyfin
 write_paths: [.ai/modules/jellyfin/kod/**, .ai/okf/media.md, .ai/modules/jellyfin/**]
 never:
   - mount the film library read-write

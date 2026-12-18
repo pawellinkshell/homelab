@@ -20,9 +20,9 @@ workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
   read:
-    - smoke             # python3 scripts/smoke/smoke.py firefly
+    - smoke             # python3 .ai/platform/services/smoke/kod/smoke.py firefly
   host:
-    - ssh pve-op        # app-diff firefly, app-deploy firefly (or scripts/smoke/wdroz.py firefly)
+    - ssh pve-op        # app-diff firefly, app-deploy firefly (or .ai/platform/services/smoke/kod/wdroz.py firefly)
 write_paths: [.ai/modules/firefly/kod/**, .ai/okf/finance*.md, .ai/modules/firefly/**]
 never:
   - change amounts, categories, descriptions or an existing external_url

@@ -134,7 +134,7 @@ TYPES = {
     "DEPLOY_STARTED": (None, "pve-op started deploy/app-deploy/self-update (data: stos, op, sha, wersja)"),
     "DEPLOY_FAILED": (None, "that deploy ended with an error (data: stos, op, sha, rc, msg)"),
     "ROLLED_BACK": (None, "previous files of a stack/component are back (app-rollback, deploy-rollback or pve-op restore)"),
-    # HOM-581: written by scripts/smoke/wdroz.py, the one deploy entry for stacks and components
+    # HOM-581: written by .ai/platform/services/smoke/kod/wdroz.py, the one deploy entry for stacks and components
     "deployments.smoke.finished": (None, "smoke after a wdroz.py deploy (data: stos, rodzaj, sha, wdrozono, wynik ok|fail|brak, bledy, wycofano, po_wycofaniu, rc)"),
     "BACKUP_STEP_STARTED": (None, "a step of the nightly backup chain started (data: noc, krok)"),
     "BACKUP_STEP_DONE": (None, "a backup step ended ok (data: noc, krok, wynik ok|przerwane)"),

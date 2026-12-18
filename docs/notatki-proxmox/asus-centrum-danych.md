@@ -71,4 +71,4 @@ WoL przetestowano również przy zamkniętej klapie. Wymaga zasilania czuwania; 
 - Bez podłączonego zasilacza ASUS nie wybudza się z WoL — planowane gniazdko Aqara nie może odcinać zasilacza przed oknem kopii.
 - Lenovo oczekuje na brak aktywnego `vzdump`, ale nie sprawdza wyniku zakończonego zadania. Potwierdź `TASK OK` w historii Lenovo PVE.
 
-Więcej: [ASUS PVE/PBS](../asus-pve-pbs.md) · [spis automatyzacji](../automation-inventory.md).
+Więcej: [ASUS PVE/PBS](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/asus/kod/README.md) · [spis automatyzacji](../automation-inventory.md).

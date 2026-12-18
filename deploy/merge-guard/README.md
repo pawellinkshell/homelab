@@ -296,7 +296,7 @@ Dyspozytor wstrzymuje etapy Claude według konta domyślnego. Logi panelu:
 
 ## Test działania
 
-Stos `merge-guard` w `scripts/smoke/smoke.py` (kafelek „Testy działania”) ma dwa wiersze:
+Stos `merge-guard` w `.ai/platform/services/smoke/kod/smoke.py` (kafelek „Testy działania”) ma dwa wiersze:
 `merge-guard.service` i `merge-guard-ui.service` (`systemctl is-active` w CT 103): ⏭️ bez pliku
 jednostki, ✅ `active`, ❌ zainstalowana i nie działa.
 

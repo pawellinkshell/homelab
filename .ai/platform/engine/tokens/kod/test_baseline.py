@@ -1,4 +1,4 @@
-"""Tests of scripts/tokeny/baseline.py (HOM-694): python3 -m unittest scripts/tokeny/test_baseline.py"""
+"""Tests of .ai/platform/engine/tokens/kod/baseline.py (HOM-694): python3 .ai/platform/engine/tokens/kod/test_baseline.py"""
 import csv
 import importlib.util
 import io

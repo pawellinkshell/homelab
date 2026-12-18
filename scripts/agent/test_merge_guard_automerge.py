@@ -45,7 +45,7 @@ def load_file(name, path):
     return mod
 
 
-RENOWACJA = load_file("renowacja_k5_test", os.path.join(sources.ROOT, "scripts", "smoke", "renowacja.py"))
+RENOWACJA = load_file("renowacja_k5_test", os.path.join(sources.ROOT, ".ai", "platform", "services", "smoke", "kod", "renowacja.py"))
 
 
 def renowacja_comments(pr, stack, rc, out="", drift="ok", held=None, manual=None, tries=0,
@@ -712,7 +712,7 @@ def dirs_of(files, known):
 
 
 class StackPathsFromResolver(unittest.TestCase):
-    """HOM-1152: stack paths come from scripts/smoke/stosy.py, loaded as the services run."""
+    """HOM-1152: stack paths come from .ai/platform/services/smoke/kod/stosy.py, loaded as the services run."""
 
     def stacks(self):
         deploy = os.path.join(sources.ROOT, "deploy")
@@ -748,7 +748,7 @@ class StackPathsFromResolver(unittest.TestCase):
             executor = ex.Executor(os.path.join(tmp, "executor.json"), github=github,
                                    renowacja={"homepage"}, out=said.append)
             self.assertEqual(executor._dirs({"pr": 1}), ["homepage"])
-            with mock.patch.object(sources, "STACK_PATHS", "scripts/smoke/brak.py"):
+            with mock.patch.object(sources, "STACK_PATHS", ".ai/platform/services/smoke/kod/brak.py"):
                 self.assertIsNone(executor._dirs({"pr": 1}))   # read again next tick
         self.assertIn("brak.py", said[-1])
 

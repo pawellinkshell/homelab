@@ -18,11 +18,11 @@ workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
   read:
-    - smoke             # python3 scripts/smoke/smoke.py filebrowser
+    - smoke             # python3 .ai/platform/services/smoke/kod/smoke.py filebrowser
     - logs              # ssh docker 'docker logs --tail 50 filebrowser' (from CT 103)
   host:
     - ssh pve-op app-diff filebrowser
-    - ssh pve-op app-deploy filebrowser   # or scripts/smoke/wdroz.py filebrowser
+    - ssh pve-op app-deploy filebrowser   # or .ai/platform/services/smoke/kod/wdroz.py filebrowser
 write_paths: [.ai/modules/filebrowser/kod/**, .ai/okf/media.md, .ai/modules/filebrowser/**]
 never:
   - mount more than the media and document folders

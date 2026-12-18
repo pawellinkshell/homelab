@@ -18,4 +18,4 @@ Unit of work: `/opt/ezviz-proxy/data/ezviz_token.json` and `EZVIZ_MEDIA_KEY`/`EZ
 4. After the owner confirms: `cd /opt/ezviz-proxy && docker compose up -d`.
 
 ## Check
-- `python3 scripts/smoke/smoke.py ezviz-proxy`; the owner opens the camera in HA once. Never print the token, the `.env` or the code length beyond what the README command prints.
+- `python3 .ai/platform/services/smoke/kod/smoke.py ezviz-proxy`; the owner opens the camera in HA once. Never print the token, the `.env` or the code length beyond what the README command prints.
