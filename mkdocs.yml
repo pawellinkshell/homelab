@@ -64,7 +64,6 @@ nav:
       - "Langfuse: skąd są dane agentów": langfuse.md
       - "Ocena: monitoring kontenerów i dostępności": monitoring-ocena.md
       - "Kopia poza domem (rekomendacja)": kopia-poza-domem.md
-      - "Switch multi-gig (rekomendacja)": switch-multigig.md
       - "Forgejo czy GitHub (rekomendacja)": forgejo-czy-github.md
       - "iCloud po migracji (rekomendacja)": icloud-po-migracji.md
       - "Jev: pomiar": jev.md
