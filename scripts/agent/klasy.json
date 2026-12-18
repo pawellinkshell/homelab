@@ -12,7 +12,7 @@
     "reguly: for every other path, the first match decides: A (nothing live), B (live, with a deploy",
     "pipeline, smoke and rollback, HOM-581/583), null (the owner: live with no rollback, or new).",
     "stosy and komponenty: deploy/<name>/ is class B; stosy = pve-op [apps], komponenty = pve-op [deploy]",
-    "minus the C ones (tests compare both lists with deploy/pve-op/policy.toml).",
+    "minus the C ones (tests compare both lists with .ai/platform/services/pve-op/kod/policy.toml).",
     "Knowledge roots .ai/infra|platform|domains|modules are A (cards only); their policies/ and decisions/ are C (HOM-869).",
     "Except .ai/modules/<name>/kod/: the new home of deploy/<name>/ keeps the class it has there (D12, HOM-1117);",
     "stosy and komponenty cover both places, the C components have both, the other kod/ dirs are null,",

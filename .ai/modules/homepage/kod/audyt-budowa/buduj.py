@@ -5,7 +5,7 @@ Inputs (all from the repo, nothing from hosts):
 - .ai/modules/homepage/kod/audyt-budowa/audyt.json   curated audit: areas, workflows, steps (auto/hybrid/manual), gates,
                              lifecycle, mismatches, graph nodes/edges, extra schedules (cron, containers)
 - deploy/**/*.timer, *.timer.conf   systemd schedules (OnCalendar, OnUnitActiveSec) -> timeline
-- deploy/*/manifest.json, deploy/pve-op/policy.toml [apps] stacks   -> coverage: how each part deploys
+- deploy/*/manifest.json, .ai/platform/services/pve-op/kod/policy.toml [apps] stacks   -> coverage: how each part deploys
 - .ai/modules/homepage/kod/config/services.yaml   -> coverage: Homepage tile; tile map of „Panel Homepage”
                              (with settings.yaml tabs, kafelki.py, HOM-447)
 - docs/service-addresses.md   -> address table (service, host, IP, port, Tailscale)
@@ -130,13 +130,13 @@ def describe(e):
 
 
 def app_stacks():
-    text = (ROOT / "deploy/pve-op/policy.toml").read_text(encoding="utf-8")
+    text = (ROOT / ".ai/platform/services/pve-op/kod/policy.toml").read_text(encoding="utf-8")
     m = re.search(r"\[apps\].*?stacks\s*=\s*\[(.*?)\]", text, re.S)
     return re.findall(r'"([^"]+)"', m.group(1)) if m else []
 
 
 def deploy_components():
-    text = (ROOT / "deploy/pve-op/pve-op").read_text(encoding="utf-8")
+    text = (ROOT / ".ai/platform/services/pve-op/kod/pve-op").read_text(encoding="utf-8")
     comps = []
     for name, d in wdrozenia.katalogi(ROOT).items():
         mf = d / "manifest.json"

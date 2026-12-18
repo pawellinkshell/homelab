@@ -2,7 +2,7 @@
 
 Deploy knowledge for the Jellyfin stack. Code lives in `.ai/modules/jellyfin/kod/` (moved from `deploy/jellyfin/` in T8, D12); this file only routes. Card: [jellyfin](@/card.md); host: [CT 101](okf:infra/compute/docker).
 
-- Pipeline: stack in pve-op `[apps]` with `manifest.json` (`"ct": "101"`): `docker-compose.yml` and `ts-config/serve.json` (a change restarts `tailscale`). Preview `ssh pve-op app-diff jellyfin`; install with smoke and rollback: `python3 .ai/platform/services/smoke/kod/wdroz.py jellyfin`, or `ssh pve-op app-deploy jellyfin` and then the smoke. [`.ai/modules/jellyfin/kod/manifest.json`; `deploy/pve-op/policy.toml`; `.ai/okf/updates-deploy.md`]
+- Pipeline: stack in pve-op `[apps]` with `manifest.json` (`"ct": "101"`): `docker-compose.yml` and `ts-config/serve.json` (a change restarts `tailscale`). Preview `ssh pve-op app-diff jellyfin`; install with smoke and rollback: `python3 .ai/platform/services/smoke/kod/wdroz.py jellyfin`, or `ssh pve-op app-deploy jellyfin` and then the smoke. [`.ai/modules/jellyfin/kod/manifest.json`; `.ai/platform/services/pve-op/kod/policy.toml`; `.ai/okf/updates-deploy.md`]
 - A `.ai/modules/jellyfin/kod/` change is class B (stack in `scripts/agent/klasy.json` `stosy`): merge, then deploy and verify. [`scripts/agent/klasy.json`]
 - Automatic: Renovate merges non-major image bumps and renowacja deploys them (`AUTO`); majors are the owner's. [`.ai/platform/services/smoke/kod/renowacja.py` `AUTO`; `docs/aktualizacje.md`]
 - Not in the manifest, never touched by a deploy: `.env` (`TS_AUTHKEY`), `config/` (database, users, settings) and `ts-state/`. [`.ai/modules/jellyfin/kod/manifest.json` description]

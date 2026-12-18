@@ -266,7 +266,7 @@ class Wdroz(unittest.TestCase):
         """HOM-1448 A1: the longest pve-op compose_up (build, up -d, restarts, state check) fits SSH_TIMEOUT."""
         import importlib.machinery
         import importlib.util
-        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), *[".."] * 5, "deploy", "pve-op", "pve-op")
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), *[".."] * 5, ".ai", "platform", "services", "pve-op", "kod", "pve-op")
         loader = importlib.machinery.SourceFileLoader("pve_op_limits", path)
         po = importlib.util.module_from_spec(importlib.util.spec_from_loader("pve_op_limits", loader))
         loader.exec_module(po)
@@ -337,7 +337,7 @@ class Wdroz(unittest.TestCase):
         import re
         import renowacja
         root = os.path.join(os.path.dirname(os.path.abspath(__file__)), *[".."] * 5)
-        src = open(os.path.join(root, "deploy", "pve-op", "pve-op"), encoding="utf-8").read()
+        src = open(os.path.join(root, ".ai", "platform", "services", "pve-op", "kod", "pve-op"), encoding="utf-8").read()
         num = {k: int(re.search(rf"^{k} = (\d+)", src, re.M).group(1))
                for k in ("BUILD_TIMEOUT", "COMPOSE_TIMEOUT")}
         tries, wait = map(int, re.search(r"^STATE_TRIES, STATE_WAIT = (\d+), (\d+)", src, re.M).groups())
@@ -355,7 +355,7 @@ class Wdroz(unittest.TestCase):
     def test_every_app_stack_has_smoke(self):
         """HOM-583: no way out through NO_SMOKE any more (the full check is in test_smoke.py)."""
         import tomllib
-        path = os.path.join(wdroz.smoke.HERE, *[".."] * 5, "deploy", "pve-op", "policy.toml")
+        path = os.path.join(wdroz.smoke.HERE, *[".."] * 5, ".ai", "platform", "services", "pve-op", "kod", "policy.toml")
         with open(path, "rb") as f:
             stacks = tomllib.load(f)["apps"]["stacks"]
         self.assertIn("homepage", stacks)
@@ -520,7 +520,7 @@ class Stosy(unittest.TestCase):
                 with open(path, encoding="utf-8") as f:
                     ct = str(json.load(f).get("ct", "101"))
                 self.assertEqual(wdroz.ssh_host(d), wdroz.SSH_HOSTS.get(ct, wdroz.CT101), d)
-        with open(os.path.join(deploy, "pve-op", "policy.toml"), "rb") as f:
+        with open(os.path.join(deploy, "..", ".ai", "platform", "services", "pve-op", "kod", "policy.toml"), "rb") as f:
             self.assertEqual(wdroz.policy(), tomllib.load(f))
 
     def test_a2_installed_copy_reads_moved_stack_from_home_checkout(self):

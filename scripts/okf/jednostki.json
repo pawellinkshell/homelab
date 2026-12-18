@@ -7,7 +7,6 @@
     "merge-guard": {"unit": "platform/engine/merge-guard", "stage": "HOM-1661", "owner_merge": false, "note": "units installed on CT 103 run scripts/agent/merge_guard from main-ro (PYTHONPATH)"},
     "merge-guard-rundy": {"unit": "platform/engine/merge-guard-rundy", "stage": "HOM-1661", "owner_merge": true, "note": "class C; CT 103 merge-guard-rundy-zainstaluj fetches raw .../main/deploy/merge-guard-rundy"},
     "orca": {"unit": "platform/engine/orca", "stage": "HOM-1661", "owner_merge": true, "note": "class C folder"},
-    "pve-op": {"unit": "platform/services/pve-op", "stage": "HOM-1660", "owner_merge": true, "note": "class C; SELF_FILES/SELF_TESTS: merge a pve-op that reads the new path, self-update, then move"},
     "zapora-agentow": {"unit": "platform/engine/zapora-agentow", "stage": "HOM-1661", "owner_merge": true, "note": "class C folder"}
   },
   "scripts": {

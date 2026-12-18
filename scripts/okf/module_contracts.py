@@ -26,7 +26,7 @@ import stosy  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 OWNER_DIRS = (".ai/modules", ".ai/platform/services")
-POLICY = "deploy/pve-op/policy.toml"
+POLICY = ".ai/platform/services/pve-op/kod/policy.toml"
 SMOKE_PY = ".ai/platform/services/smoke/kod/smoke.py"
 # The smoke runner's data (one copy since HOM-1738).
 SMOKE_DATA = (".ai/platform/services/smoke/kod/moduly.json",)

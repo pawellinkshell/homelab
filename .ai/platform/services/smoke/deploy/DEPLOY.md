@@ -2,7 +2,7 @@
 
 Deploy knowledge for the smoke and deploy timers. Code lives in `.ai/platform/services/smoke/kod/` (HOM-1737, one copy since HOM-1738); this file only routes. Card: [smoke](../card.md).
 
-- Pipeline: host component in pve-op `[deploy]` (target `103`, files from `manifest.json`); `ssh pve-op deploy-diff smoke` shows the drift, `ssh pve-op deploy smoke` installs and enables the four timers. [`.ai/platform/services/smoke/kod/manifest.json`; `deploy/pve-op/policy.toml` `[deploy]`; `.ai/platform/services/smoke/kod/README.md` „Wdrożenie”]
+- Pipeline: host component in pve-op `[deploy]` (target `103`, files from `manifest.json`); `ssh pve-op deploy-diff smoke` shows the drift, `ssh pve-op deploy smoke` installs and enables the four timers. [`.ai/platform/services/smoke/kod/manifest.json`; `.ai/platform/services/pve-op/kod/policy.toml` `[deploy]`; `.ai/platform/services/smoke/kod/README.md` „Wdrożenie”]
 - After a merge renowacja deploys it itself (set `KOMPONENTY`), last in its pass, because the new files replace the running script. [`.ai/platform/services/smoke/kod/renowacja.py` `KOMPONENTY`]
 - Before the PR: change `.ai/platform/services/smoke/kod/`, run `python3 .ai/platform/services/smoke/kod/test_instalacja.py` and `python3 .ai/platform/services/smoke/kod/test_sekrety_jednostek.py`. [`.ai/platform/services/smoke/kod/README.md`]
 - The units run the scripts with `python3 -I`, so each script that imports `smoke` adds its own directory to `sys.path`. [`.ai/platform/services/smoke/kod/README.md`]
