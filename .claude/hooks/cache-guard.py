@@ -32,7 +32,7 @@ SUMMARY_TAIL = 8_000_000
 SUMMARY_CAP = 240_000  # chars, < 100k tokens: Haiku's long-prompt tier costs 5x
 PIECE = 400            # chars kept of one tool call or tool result
 TASK_COST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
-                         "deploy", "claude-usage", "task-cost")
+                         ".ai", "platform", "engine", "tokens", "kod", "task-cost")
 SYSTEM = """You write the handoff prompt for a fresh Claude Code session that continues the work of an \
 old session whose prompt cache expired. Input: the old session's transcript, condensed, oldest to \
 newest, cut at the start. Output only the prompt text: English, at most 250 words, no preamble, no \
