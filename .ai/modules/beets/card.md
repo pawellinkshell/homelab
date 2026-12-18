@@ -3,8 +3,8 @@ type: Module
 description: Module beets - the music tagger in CT 101, context media of personal-data; hourly import from an inbox into the music library, essentia sound analysis, music moved aside instead of deleted, deployed by hand after a merge.
 parent: personal-data
 code_refs: [.ai/modules/beets/kod/**]
-docs: [.ai/modules/beets/kod/README.md, docs/lenovo-pve.md, docs/aktualizacje.md, docs/monitoring.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
+docs: [.ai/modules/beets/kod/README.md, .ai/infra/nodes/lenovo/kod/README.md, docs/aktualizacje.md, docs/monitoring.md]
+generated: {by: claude-code/homelab, at: 2026-12-18T09:18:22Z}
 stale_after: "2027-03-04"
 ---
 # Module: beets

@@ -35,7 +35,7 @@ NODE = os.environ.get("PVE_NODE", "pve")
 TOKEN_FILE = os.path.expanduser(
     os.environ.get("PVE_TOKEN_FILE", "~/.config/homelab/pve-token"))
 # Klucz publiczny certyfikatu pve (pve-ssl.pem). Zmienia się tylko przy
-# wygenerowaniu nowego klucza — wtedy zaktualizuj też docs/lenovo-pve.md.
+# wygenerowaniu nowego klucza — wtedy zaktualizuj też .ai/infra/nodes/lenovo/kod/README.md.
 PIN = os.environ.get(
     "PVE_PIN", "sha256//1LMkpytzEatDoNoxGs0tlthdfCdaogkeUwtwP30HXuc=")
 BRAMKA = os.environ.get("PVE_BRAMKA", "http://192.168.51.25:8203")

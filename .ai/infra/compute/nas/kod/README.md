@@ -1,6 +1,6 @@
 # Dysk sieciowy: CT 106 `nas` z Sambą
 
-Wdrożenie [szybkiego dysku sieciowego](#szybki-dysk-sieciowy-badanie-i-decyzja) ([HOM-281](https://linear.app/pawel-linkshell-homelab/issue/HOM-281)) na dysku właściciela: **HDD 2,5" 750 GB, 7200 obr./min**. Opis w [Lenovo PVE](../../../../../docs/lenovo-pve.md#dysk-sieciowy-ct-106), adres w [mapie adresów](../../../../../docs/service-addresses.md).
+Wdrożenie [szybkiego dysku sieciowego](#szybki-dysk-sieciowy-badanie-i-decyzja) ([HOM-281](https://linear.app/pawel-linkshell-homelab/issue/HOM-281)) na dysku właściciela: **HDD 2,5" 750 GB, 7200 obr./min**. Opis w [Lenovo PVE](../../../nodes/lenovo/kod/README.md#dysk-sieciowy-ct-106), adres w [mapie adresów](../../../../../docs/service-addresses.md).
 
 | Element | Ustawienie |
 |---|---|
@@ -87,7 +87,7 @@ Oczekiwanie: HDD 7200 obr./min daje ok. 100–130 MB/s, czyli tyle, ile klient n
 
 > **Stan:** 14 listopada 2026 r. Zadanie: [HOM-15](https://linear.app/pawel-linkshell-homelab/issue/HOM-15), projekt „Multi-gig, SFP+ i szybki dysk sieciowy”. To badanie i rekomendacja, nie wdrożenie. Ceny są orientacyjne (przedziały z końca 2026 r., bez sprawdzania sklepów): przed zakupem sprawdź bieżące. Dane o dyskach pochodzą z API PVE (token tylko do odczytu) i `df` w CT 101; fizyczne zatoki laptopa trzeba obejrzeć.
 
-> **Decyzja i wdrożenie (15 listopada 2026 r., [HOM-281](https://linear.app/pawel-linkshell-homelab/issue/HOM-281)):** zamiast kupować SSD właściciel daje własny dysk **HDD 2,5" 750 GB, 7200 obr./min**. Taki dysk (ok. 100–130 MB/s) wystarcza dla klientów na 1 GbE; przy 2,5 GbE jest wąskim gardłem, więc SSD z wariantu B zostaje na później. Uwaga fizyczna: zatoka L480 ma **7 mm**, a większość dysków 750 GB 7200 obr./min ma **9,5 mm** i się w niej nie zmieści; wtedy dysk idzie do obudowy USB 3 (wolny port: patrz HOM-281). Adres to `.23`, nie `.18` (`.18` dostał CT 201, `.21`–`.22` są proponowane dla pralki i suszarki). Wdrożenie: [Lenovo PVE, CT 106](../../../../../docs/lenovo-pve.md#dysk-sieciowy-ct-106), instalacja: rozdział [Wdrożenie](#wdrożenie) wyżej.
+> **Decyzja i wdrożenie (15 listopada 2026 r., [HOM-281](https://linear.app/pawel-linkshell-homelab/issue/HOM-281)):** zamiast kupować SSD właściciel daje własny dysk **HDD 2,5" 750 GB, 7200 obr./min**. Taki dysk (ok. 100–130 MB/s) wystarcza dla klientów na 1 GbE; przy 2,5 GbE jest wąskim gardłem, więc SSD z wariantu B zostaje na później. Uwaga fizyczna: zatoka L480 ma **7 mm**, a większość dysków 750 GB 7200 obr./min ma **9,5 mm** i się w niej nie zmieści; wtedy dysk idzie do obudowy USB 3 (wolny port: patrz HOM-281). Adres to `.23`, nie `.18` (`.18` dostał CT 201, `.21`–`.22` są proponowane dla pralki i suszarki). Wdrożenie: [Lenovo PVE, CT 106](../../../nodes/lenovo/kod/README.md#dysk-sieciowy-ct-106), instalacja: rozdział [Wdrożenie](#wdrożenie) wyżej.
 
 ### Wymagania
 

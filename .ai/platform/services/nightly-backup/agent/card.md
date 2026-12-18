@@ -1,9 +1,9 @@
 ---
 type: Module
 description: Nightly backup chain service card (.ai/platform/services/nightly-backup/kod on pve): events, process rules and agent profile; facts stay in OKF card backup.
-code_refs: [.ai/platform/services/nightly-backup/agent/events.yaml, .ai/platform/services/nightly-backup/agent/invariants.yaml, .ai/platform/services/nightly-backup/agent/agent.yaml]
+code_refs: [.ai/platform/services/nightly-backup/agent/events.yaml, .ai/platform/services/nightly-backup/agent/invariants.yaml, .ai/platform/services/nightly-backup/agent/agent.yaml, .ai/platform/services/nightly-backup/kod/kopia-poza-domem-narzedzia.*]
 docs: [.ai/platform/services/nightly-backup/kod/README.md, .ai/infra/nodes/asus/kod/README.md, docs/kopia-poza-domem.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T23:34:26Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T08:42:00Z}
 stale_after: "2027-02-18"
 ---
 # Noc kopii (service card)
@@ -16,6 +16,7 @@ Context „Kopie zapasowe” (`backup`) of domain data-continuity. Host stack on
 - „Noc sprawdzona” (`backup.night.checked`) is proposed: nothing writes a positive verdict. Today `zdarzenia-hostow` judges each night and writes only the bad side, `INVARIANT_VIOLATED` `noc-kompletna` / `noc-bez-bledow` plus a Linear bug; `scripts/agent/zdarzenie noc DATE` shows a night.
 - „Test odtworzenia” (`backup.restore.tested`) is written to the ledger by hand per guest (HOM-479); `scripts/agent/zdarzenie lista` shows it. Details in card backup.
 - `invariants.yaml` has no compose checks (host stack); its `documented` list names what enforces each night rule.
+- restic and rclone on pve (offsite copy, HOM-251): `kopia-poza-domem-narzedzia.timer` Sat 10:30 runs their signed self-update; first install from `PINS` in `.ai/platform/services/nightly-backup/kod/kopia-poza-domem` (sha256). Versions on tile „Kopia poza domem”.
 
 ## Do
 1. Read card [backup](../../../../okf/backup.md) before a change in `.ai/platform/services/nightly-backup/kod/`; deploy only outside 01:00–05:00.
