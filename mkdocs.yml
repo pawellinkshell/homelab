@@ -72,5 +72,4 @@ nav:
       - "Testy regresji agentów": agent-eval.md
       - "Modele agentów i oszczędzanie tokenów": model-routing.md
   - Plany i otwarte wątki: plans.md
-  - Archiwum:
 

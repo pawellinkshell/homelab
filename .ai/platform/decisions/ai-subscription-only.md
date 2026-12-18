@@ -5,10 +5,10 @@ description: AI work runs on the Claude subscription (claude -p); no pay-as-you-
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-12-18T13:52:06Z}
+generated: {by: claude-code/homelab, at: 2026-12-15T09:00:00Z}
 sources:
   - {id: HOM-166, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-166"}
-  - {id: audyt-tokenow, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/tokens/kod/audyt-tokenow-2026-11.md"}
+  - {id: audyt-tokenow, resource: "https://github.com/pawellinkshell/homelab/blob/main/docs/audyt-tokenow-2026-11.md"}
 ---
 # Decision: AI only from the Claude subscription
 

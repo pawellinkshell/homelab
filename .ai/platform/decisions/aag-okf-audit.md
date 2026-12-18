@@ -5,11 +5,11 @@ description: Proposed - AAG token claims fail independent counts; no AAG rewrite
 domain: agent-factory
 status: draft
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-12-18T13:52:06Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T11:09:00Z}
 sources:
   - {id: HOM-693, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-693"}
   - {id: HOM-692, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-692"}
-  - {id: audyt-aag-okf, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/tokens/kod/audyt-aag-okf-2026-11.md"}
+  - {id: audyt-aag-okf, resource: "https://github.com/pawellinkshell/homelab/blob/main/docs/audyt-aag-okf-2026-11.md"}
   - {id: upstream-74e5863, resource: "https://github.com/okf-memory/okf-agent-memory/tree/74e5863fee02caac5ee1476f97efaa0e8bdf3764"}
 ---
 # Decision: AAG not adopted on upstream claims; OKF memory stays
