@@ -4,7 +4,10 @@
 #   zainstaluj --kod    merge-guard-rundy-sync.timer, daily: only the code and units, restart on change
 # Files come over HTTPS straight from the public repo, never from a clone that `claude` can change.
 set -eu
-RAW=https://raw.githubusercontent.com/pawellinkshell/homelab/main/deploy/merge-guard-rundy
+RAW=https://raw.githubusercontent.com/pawellinkshell/homelab/main
+# HOM-1791: the folder moves (HOM-1783); both paths are class C in scripts/agent/klasy.json
+NEW=.ai/platform/engine/merge-guard-rundy/kod
+OLD=deploy/merge-guard-rundy
 LIB=/usr/local/lib/merge-guard-rundy
 UNITS=/etc/systemd/system
 ROUNDS=/etc/homelab/merge-guard-rundy
@@ -16,12 +19,17 @@ case "$MODE" in ""|--kod) ;; *) echo "użycie: zainstaluj [--kod]" >&2; exit 2 ;
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-for f in merge-guard-rundy.py merge-guard-rundy.service merge-guard-rundy-sync.service \
-         merge-guard-rundy-sync.timer zainstaluj; do
-    curl -fsS --proto =https --max-time 30 -o "$tmp/$f" "$RAW/$f" \
-        || { echo "zainstaluj: nie pobrano $f, nic nie zmieniam" >&2; exit 1; }
-    [ -s "$tmp/$f" ] || { echo "zainstaluj: pusty $f, nic nie zmieniam" >&2; exit 1; }
-done
+fetch() {  # <folder>: the whole set from this one folder, else 1 (never a mix of two folders)
+    for f in merge-guard-rundy.py merge-guard-rundy.service merge-guard-rundy-sync.service \
+             merge-guard-rundy-sync.timer zainstaluj; do
+        rm -f "$tmp/$f"
+        curl -fsS --proto =https --max-time 30 -o "$tmp/$f" "$RAW/$1/$f" \
+            || { echo "zainstaluj: nie pobrano $1/$f" >&2; return 1; }
+        [ -s "$tmp/$f" ] || { echo "zainstaluj: pusty $1/$f" >&2; return 1; }
+    done
+}
+fetch "$NEW" || fetch "$OLD" \
+    || { echo "zainstaluj: brak pełnego zestawu plików, nic nie zmieniam" >&2; exit 1; }
 python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' \
     "$tmp/merge-guard-rundy.py" || { echo "zainstaluj: kod się nie parsuje" >&2; exit 1; }
 
