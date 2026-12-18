@@ -11,7 +11,7 @@
 |---|---|
 | Zobaczyć architekturę, hosty i przepływ kopii | [Mapa homelabu](#mapa-homelabu) |
 | Skonfigurować lub serwisować Lenovo | [Lenovo L480 — PVE `pve`](.ai/infra/nodes/lenovo/kod/README.md) |
-| Skonfigurować lub serwisować ASUS-a | [ASUS N550JK — PVE `pbs` i PBS](docs/asus-pve-pbs.md) |
+| Skonfigurować lub serwisować ASUS-a | [ASUS N550JK — PVE `pbs` i PBS](.ai/infra/nodes/asus/kod/README.md) |
 | Sprawdzić timery, skrypty i automatyzacje | [Spis automatyzacji](docs/automation-inventory.md) |
 | Znaleźć adresy, aliasy i szybkie linki usług | [Katalog adresów i aliasów](docs/service-addresses.md) |
 | Wejść do labu spoza domu (Tailscale) | [Dostęp zdalny](docs/service-addresses.md#dostęp-zdalny-tailscale) |
@@ -86,7 +86,7 @@ Warunki błędów, limity oczekiwania i dokładne logi do sprawdzenia opisuje [p
 ### Dokumentacja operacyjna
 
 - [Lenovo PVE](.ai/infra/nodes/lenovo/kod/README.md) — maszyny, sieć, Crucial, usługi, backupy oraz czynności kontrolne.
-- [ASUS PVE/PBS](docs/asus-pve-pbs.md) — WD12, datastore, WoL, automatyczne wyłączanie, bateria i kwestie niepotwierdzone.
+- [ASUS PVE/PBS](.ai/infra/nodes/asus/kod/README.md) — WD12, datastore, WoL, automatyczne wyłączanie, bateria i kwestie niepotwierdzone.
 - [Automatyzacje](docs/automation-inventory.md) — indeks zadań, plików systemd, skryptów, harmonogramów i zależności.
 - [Plany i otwarte wątki](docs/plans.md) — odnośniki do projektów w Linear, gdzie prowadzimy plany, pomysły i zadania.
 

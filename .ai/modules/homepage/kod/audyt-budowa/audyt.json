@@ -1020,7 +1020,7 @@
      "trigger": "pr",
      "schedule": "po merge",
      "host": "CT 101",
-     "source": ".ai/modules/paperless/kod/manifest.json, scripts/smoke/renowacja.py",
+     "source": ".ai/modules/paperless/kod/manifest.json, .ai/platform/services/smoke/kod/renowacja.py",
      "steps": [
       {
        "name": "pve-op app-diff i app-deploy paperless",
@@ -1757,7 +1757,7 @@
      "trigger": "cron",
      "schedule": "vzdump codziennie 02:00; aktualizacja ręczna",
      "host": "pve",
-     "source": "docs/asus-pve-pbs.md:87, docs/aktualizacje.md:12",
+     "source": ".ai/infra/nodes/asus/kod/README.md:87, docs/aktualizacje.md:12",
      "steps": [
       {
        "name": "vzdump VM 100 do PBS (keep 14d/8w/12m)",
@@ -3664,7 +3664,7 @@
    "name": "Smoke i weryfikacja",
    "kind": "auto",
    "short": "stan kontenerów, homelab-smoke co 30 min",
-   "source": ".ai/platform/services/smoke/kod, scripts/smoke",
+   "source": ".ai/platform/services/smoke/kod",
    "desc": "app-deploy sprawdza stan kontenerów po compose up. homelab-smoke co 30 min sprawdza usługi. homelab-renowacja wdraża obrazy Renovate, robi smoke i cofa przy błędzie (także firefly, spliit, filebrowser, Power Tools).",
    "points": [
     {

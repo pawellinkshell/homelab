@@ -184,7 +184,7 @@ class WdrozeniaTest(unittest.TestCase):
 
 
 class ResolverTest(unittest.TestCase):
-    """HOM-1153: stack paths come from scripts/smoke/stosy.py."""
+    """HOM-1153: stack paths come from .ai/platform/services/smoke/kod/stosy.py."""
 
     def test_a1_paths_of_today(self):
         kod = {}  # moved units, first root wins (HOM-1258, HOM-1677)

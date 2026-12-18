@@ -99,7 +99,7 @@ unset S
 
 ## Wyłączanie ASUS-a
 
-Lenovo (nocny `pbs-poweroff` i `ssh pve-op asus-poweroff`) wyłącza ASUS-a kluczem z wymuszonym poleceniem `systemctl poweroff --no-block` ([ASUS PVE](../../../../docs/asus-pve-pbs.md#wol-i-wyłączanie)). Kopia iPhone'a może wtedy jeszcze trwać. W `/root/.ssh/authorized_keys` na ASUS-ie, w linii tego klucza (ograniczonej do `192.168.51.10`), zamień tylko wartość `command="…"` na:
+Lenovo (nocny `pbs-poweroff` i `ssh pve-op asus-poweroff`) wyłącza ASUS-a kluczem z wymuszonym poleceniem `systemctl poweroff --no-block` ([ASUS PVE](../../../infra/nodes/asus/kod/README.md#wol-i-wyłączanie)). Kopia iPhone'a może wtedy jeszcze trwać. W `/root/.ssh/authorized_keys` na ASUS-ie, w linii tego klucza (ograniczonej do `192.168.51.10`), zamień tylko wartość `command="…"` na:
 
 ```text
 command="/usr/local/sbin/asus-poweroff-po-iphone"

@@ -18,5 +18,5 @@ Unit of work: `/opt/filebrowser/data/config.yaml`, the one repo file `app-deploy
 5. Never remove the password method. [[invariants.yaml](@/agent/invariants.yaml)]
 
 ## Check
-- `python3 scripts/smoke/smoke.py filebrowser`; `ssh docker 'docker logs --tail 50 filebrowser'` shows no config error.
+- `python3 .ai/platform/services/smoke/kod/smoke.py filebrowser`; `ssh docker 'docker logs --tail 50 filebrowser'` shows no config error.
 - Rollback: copy `config.yaml.bak` back and restart.

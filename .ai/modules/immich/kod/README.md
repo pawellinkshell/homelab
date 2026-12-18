@@ -6,7 +6,7 @@ Biblioteka zdjęć. Opis biblioteki, kopii i dostępu agentów: karta OKF `immic
 |---|---|
 | Host | CT 101 `docker`, katalog `/opt/immich` |
 | Adresy | `http://192.168.51.12:2283` (aplikacja na iPhonie, LAN i Tailscale); `https://lab.home:2283` (Caddy w CT 107, logowanie przez Pocket ID) |
-| Wdrożenie | `ssh pve-op app-diff immich`, potem `python3 scripts/smoke/wdroz.py immich` (pliki z [`manifest.json`](manifest.json), od HOM-321) |
+| Wdrożenie | `ssh pve-op app-diff immich`, potem `python3 .ai/platform/services/smoke/kod/wdroz.py immich` (pliki z [`manifest.json`](manifest.json), od HOM-321) |
 | Poza repo | `.env` (`DB_PASSWORD`, root `600`), `postgres/` (baza), `homelab-ca/homelab-ca.crt`, biblioteka `/mnt/crucial/immich` |
 
 ## Logowanie przez Pocket ID (HOM-321)
@@ -41,12 +41,12 @@ Potem agent (`ssh docker`) kładzie certyfikat, a `pve-op` wgrywa pliki z `main`
 ```bash
 ssh docker 'mkdir -p /opt/immich/homelab-ca && curl -fsS http://lab.home/homelab-ca.crt > /opt/immich/homelab-ca/homelab-ca.crt'
 ssh pve-op app-diff immich
-python3 scripts/smoke/wdroz.py immich   # app-deploy + smoke, app-rollback przy ❌
+python3 .ai/platform/services/smoke/kod/wdroz.py immich   # app-deploy + smoke, app-rollback przy ❌
 ```
 
 Przed zmianą wersji Immicha najpierw zrzut bazy (`pg_dumpall` do `/opt/immich/pre-pr<N>.sql.gz`, [`docs/aktualizacje.md`](../../../../docs/aktualizacje.md)): `app-rollback` przywraca pliki, nie bazę po migracji.
 
-Aktualizacje obrazów z Renovate nie wdrażają się same (Immich nie jest w `AUTO` w `scripts/smoke/renowacja.py`, powód w `RECZNE`, [HOM-420](https://linear.app/pawel-linkshell-homelab/issue/HOM-420)): Immich przy starcie migruje bazę Postgres, a `app-rollback` przywraca tylko pliki compose, więc automatyczne wycofanie uruchomiłoby stary obraz na nowej bazie. Po scaleniu PR Renovate agent czyta informacje o wydaniu, robi zrzut bazy (`docs/aktualizacje.md`, „Procedura wdrożenia (agent)”) i `python3 scripts/smoke/wdroz.py immich`. Do czasu wdrożenia stos jest na liście kafelka „Zgodność wdrożeń”.
+Aktualizacje obrazów z Renovate nie wdrażają się same (Immich nie jest w `AUTO` w `.ai/platform/services/smoke/kod/renowacja.py`, powód w `RECZNE`, [HOM-420](https://linear.app/pawel-linkshell-homelab/issue/HOM-420)): Immich przy starcie migruje bazę Postgres, a `app-rollback` przywraca tylko pliki compose, więc automatyczne wycofanie uruchomiłoby stary obraz na nowej bazie. Po scaleniu PR Renovate agent czyta informacje o wydaniu, robi zrzut bazy (`docs/aktualizacje.md`, „Procedura wdrożenia (agent)”) i `python3 .ai/platform/services/smoke/kod/wdroz.py immich`. Do czasu wdrożenia stos jest na liście kafelka „Zgodność wdrożeń”.
 
 ## Duplikaty: ocena i bezpieczne sprzątanie (HOM-9)
 
@@ -111,7 +111,7 @@ Przy rozwiązywaniu grupy Immich przenosi na zachowane zdjęcie albumy, ulubione
 1. **Najpierw importy:** HOM-6 (`s20plus`, `Jan_Devices`), HOM-7 (dysk `I:`) i HOM-113 (Takeout drugiego konta). Każdy import doda nowe duplikaty, więc sprzątanie przed nimi trzeba by powtarzać.
 2. **Ponowne wykrywanie:** Administracja → Zadania → „Wykrywanie duplikatów” → „Wszystkie”. Poczekać, aż kolejka będzie pusta.
 3. **Pomiar:** agent uruchamia `python3 .ai/modules/immich/kod/duplikaty.py --json …` (w CT 103) i dopisuje liczby do tabeli wyżej.
-4. **Kopia przed sprzątaniem:** sprawdzić, że ostatnia nocna kopia biblioteki do PBS (`host/immich-library-auto`, [opis](../../../../docs/asus-pve-pbs.md)) skończyła się dobrze i jest z ostatniej nocy. Ta kopia trzyma 14 dziennych, 8 tygodniowych i 12 miesięcznych kopii (około roku), więc usunięte oryginały da się odtworzyć długo po opróżnieniu kosza.
+4. **Kopia przed sprzątaniem:** sprawdzić, że ostatnia nocna kopia biblioteki do PBS (`host/immich-library-auto`, [opis](../../../infra/nodes/asus/kod/README.md)) skończyła się dobrze i jest z ostatniej nocy. Ta kopia trzyma 14 dziennych, 8 tygodniowych i 12 miesięcznych kopii (około roku), więc usunięte oryginały da się odtworzyć długo po opróżnieniu kosza.
 5. **Kosz z 30 dniami:** Administracja → Ustawienia → Kosz: włączony, 30 dni. Duplikaty idą do kosza, nie są kasowane od razu.
 6. **Próba na małej partii:** w „Przejrzyj duplikaty” rozwiązać ręcznie 20–30 grup, sprawdzić albumy i ulubione na zachowanych zdjęciach.
 7. **Reszta:** grupami, z podglądem. Grupy z ulubionym po stronie kosza i serie: ręcznie.

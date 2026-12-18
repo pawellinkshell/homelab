@@ -1276,7 +1276,7 @@
       "confidence": "high",
       "enforceable": false,
       "repo_status": "spełnione",
-      "repo_evidence": "okf/SKILL.md:9 scripts/okf/service_facts.py; kryterium-test-najpierw/SKILL.md:10 scripts/agent/kryteria-dowody; writing-plans/SKILL.md:16 scripts/smoke/wdroz.py",
+      "repo_evidence": "okf/SKILL.md:9 scripts/okf/service_facts.py; kryterium-test-najpierw/SKILL.md:10 scripts/agent/kryteria-dowody; writing-plans/SKILL.md:16 .ai/platform/services/smoke/kod/wdroz.py",
       "fix_pl": "Brak."
     },
     {

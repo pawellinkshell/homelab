@@ -18,5 +18,5 @@ Unit of work: `.ai/modules/paperless/kod/konto-podgladu.py` (env `KONTO` picks t
 5. Never add `change_*`, `add_*` or `delete_*` to `mcp` or `bramka`, or write tools to `PAPERLESS_MCP_TOOLS_ALLOW`, without an owner decision (invariant `mcp-read-only`, [invariants.yaml](@/agent/invariants.yaml)).
 
 ## Check
-- Last line `perms [...]` equals the profile; for `mcp`: `python3 scripts/smoke/smoke.py paperless` (MCP and „MCP bez tokenu” rows).
+- Last line `perms [...]` equals the profile; for `mcp`: `python3 .ai/platform/services/smoke/kod/smoke.py paperless` (MCP and „MCP bez tokenu” rows).
 - Never print token files or `tokens.toml`.

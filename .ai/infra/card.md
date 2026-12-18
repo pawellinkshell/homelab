@@ -3,8 +3,8 @@ type: Guide
 description: Root card of tier 0 `.ai/infra/` - topology, network, power and the LXC-vs-VM rule; routes to the node cards (nodes/) and the compute cards (compute/).
 domain: platform
 code_refs: []
-docs: [docs/architecture.md, .ai/infra/nodes/lenovo/kod/README.md, docs/service-addresses.md, docs/asus-pve-pbs.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T23:55:22Z}
+docs: [docs/architecture.md, .ai/infra/nodes/lenovo/kod/README.md, docs/service-addresses.md, .ai/infra/nodes/asus/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-18T09:18:22Z}
 stale_after: "2027-03-04"
 ---
 # infra: hosts, network and compute units (tier 0)

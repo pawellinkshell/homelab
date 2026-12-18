@@ -4,7 +4,7 @@ description: Module navidrome - the music server in CT 101 on :4533, context med
 parent: personal-data
 code_refs: [.ai/modules/navidrome/kod/**]
 docs: [.ai/modules/navidrome/kod/README.md, docs/service-addresses.md, .ai/infra/nodes/lenovo/kod/README.md, docs/logowanie.md, docs/sekrety.md, docs/aktualizacje.md, docs/monitoring.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T23:55:22Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T09:18:22Z}
 stale_after: "2027-03-04"
 ---
 # Module: navidrome
@@ -36,4 +36,4 @@ Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `med
 - Never publish `:4533` on all addresses (invariant `lan-only-on-ct101`).
 
 ## Check
-- `python3 scripts/smoke/smoke.py navidrome`.
+- `python3 .ai/platform/services/smoke/kod/smoke.py navidrome`.

@@ -7,4 +7,4 @@ You maintain the WUD stack of CT 109, context `observation` of domain [foundatio
 3. The module emits `updates.image.found` and consumes only the deploy after a merge ([events.yaml](@/agent/events.yaml)); who consumes it is in the domain's `wiring.yaml`.
 4. Keep the rules in [invariants.yaml](@/agent/invariants.yaml): ports only on `192.168.51.26`, a memory cap on every container.
 5. Never give WUD a trigger that updates containers, never publish the `docker-socket-proxy` port, never print `wud.env`.
-6. Verify with `python3 scripts/smoke/smoke.py wud-krytyczne` after every deploy; report with the SHA you deployed.
+6. Verify with `python3 .ai/platform/services/smoke/kod/smoke.py wud-krytyczne` after every deploy; report with the SHA you deployed.

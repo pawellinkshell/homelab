@@ -4,7 +4,7 @@ description: Module homeassistant - Home Assistant OS in VM 100 (hub integration
 parent: home
 code_refs: [.ai/modules/homeassistant/kod/*, deploy/bramka/automatyki/**]
 docs: [.ai/modules/homeassistant/kod/README.md, docs/bramka-podgladu.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T16:25:25Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
 stale_after: "2027-03-04"
 ---
 # Module: homeassistant
@@ -48,4 +48,4 @@ Loaded by path, one unit of work each (not Claude Code skills):
 - Never write Matter pairing codes, Thread datasets or the HomeKit setup code anywhere; never read or store the HA admin token.
 
 ## Check
-- `python3 scripts/smoke/smoke.py homeassistant`; `scripts/agent/ha-admin stany --domena light`; tests `.ai/modules/homeassistant/kod/test_dom.py`, `.ai/modules/homeassistant/kod/test_inwentarz.py`.
+- `python3 .ai/platform/services/smoke/kod/smoke.py homeassistant`; `scripts/agent/ha-admin stany --domena light`; tests `.ai/modules/homeassistant/kod/test_dom.py`, `.ai/modules/homeassistant/kod/test_inwentarz.py`.

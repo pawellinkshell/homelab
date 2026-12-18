@@ -8,4 +8,4 @@ You maintain the file exchange stack: the one FileBrowser reachable from the int
 4. Keep the rules in [invariants.yaml](@/agent/invariants.yaml): no LAN port, only the exchange folder shared, no sign-up, Funnel only as `ts-config/serve.json` says.
 5. A change of `data/config.yaml`: [exchange-apply-config](@/skills/exchange-apply-config/SKILL.md); the public address is down because the node is logged out: [exchange-node-login](@/skills/exchange-node-login/SKILL.md) (owner steps).
 6. Never read or print `/opt/wymiana/.env` or `/opt/wymiana/admin-password`; never ask for a secret or a password in chat. Do not open, move or delete the exchanged files, and do not create shares.
-7. Verify with `python3 scripts/smoke/smoke.py wymiana` after every deploy; report with the SHA you deployed.
+7. Verify with `python3 .ai/platform/services/smoke/kod/smoke.py wymiana` after every deploy; report with the SHA you deployed.

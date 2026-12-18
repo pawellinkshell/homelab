@@ -64,7 +64,7 @@ CI_TYPES = ("CI_FAILED", "verification.ci.failed")  # old and new ledger name (H
 # Opus, Fable and Sonnet fit the recorded costUsd per turn exactly (2026-11-13, HOM-175); the
 # 5-minute write is the usual 1.25 x input. All rows checked against the price list on 2026-11-30
 # (https://platform.claude.com/docs/en/about-claude/pricing, HOM-751). Copies in
-# scripts/tokeny/baseline.py and session-cost; test_price_tables_agree compares them.
+# .ai/platform/engine/tokens/kod/baseline.py and session-cost; test_price_tables_agree compares them.
 PRICES = {
     "claude-opus-5-5": (4, 20, 5, 8, 0.2),
     "claude-fable-5-2": (8, 40, 10, 16, 0.2),

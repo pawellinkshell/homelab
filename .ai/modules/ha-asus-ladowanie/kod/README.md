@@ -6,7 +6,7 @@ Poprawka składni ([HOM-402](https://linear.app/pawel-linkshell-homelab/issue/HO
 
 ## Problem i ograniczenia
 
-- N550JK nie ma limitu ładowania (`charge_control_end_threshold`), bateria stoi na 100% ([ASUS — bateria](../../../../docs/asus-pve-pbs.md#bateria)).
+- N550JK nie ma limitu ładowania (`charge_control_end_threshold`), bateria stoi na 100% ([ASUS — bateria](../../../infra/nodes/asus/kod/README.md#bateria)).
 - Bez zasilacza ASUS **nie wybudza się z WoL**, więc zasilacz musi być pod prądem przed timerem `wake-pbs-for-backup` (01:00).
 - Okno kopii: ok. 01:00–04:47. `pbs-poweroff` czeka na koniec `vzdump` do 2 h, potem wyłącza ASUS-a przez SSH.
 - WD12 (datastore PBS) stoi na tej samej listwie: odcięcie jego zasilania w trakcie pracy PBS grozi uszkodzeniem danych.
@@ -21,9 +21,9 @@ ASUS jest wyłączony ok. 21 godzin na dobę, więc **procent baterii jest wtedy
 
 ## Warunek sprzętowy (do sprawdzenia przez właściciela)
 
-> **Stan od 24.11.2026 ([HOM-20](https://linear.app/pawel-linkshell-homelab/issue/HOM-20)):** właściciel zgodził się na wyłączanie całej listwy (z WD12) po wyłączeniu ASUS-a. Wdrożony wariant steruje Lenovo, nie ten pakiet HA: [ASUS — wyłączanie listwy](../../../../docs/asus-pve-pbs.md#wyłączanie-listwy-po-wyłączeniu-asus-a-hom-20). Pakiet poniżej zostaje jako archiwalna propozycja.
+> **Stan od 24.11.2026 ([HOM-20](https://linear.app/pawel-linkshell-homelab/issue/HOM-20)):** właściciel zgodził się na wyłączanie całej listwy (z WD12) po wyłączeniu ASUS-a. Wdrożony wariant steruje Lenovo, nie ten pakiet HA: [ASUS — wyłączanie listwy](../../../infra/nodes/asus/kod/README.md#wyłączanie-listwy-po-wyłączeniu-asus-a-hom-20). Pakiet poniżej zostaje jako archiwalna propozycja.
 >
-> **Stan od 24.11.2026 ([HOM-602](https://linear.app/pawel-linkshell-homelab/issue/HOM-602)):** gniazdko `switch.aqara_power_plug_h2_eu_2` zasila całą listwę, razem z WD12. Warunek poniżej nie jest spełniony, więc automatycznego wyłączania nie wdrażamy bez nowej decyzji. Włączanie przed WoL działa już w `wake-pbs-for-backup` ([ASUS — listwa](../../../../docs/asus-pve-pbs.md#listwa-i-gniazdko-aqara-hom-602)).
+> **Stan od 24.11.2026 ([HOM-602](https://linear.app/pawel-linkshell-homelab/issue/HOM-602)):** gniazdko `switch.aqara_power_plug_h2_eu_2` zasila całą listwę, razem z WD12. Warunek poniżej nie jest spełniony, więc automatycznego wyłączania nie wdrażamy bez nowej decyzji. Włączanie przed WoL działa już w `wake-pbs-for-backup` ([ASUS — listwa](../../../infra/nodes/asus/kod/README.md#listwa-i-gniazdko-aqara-hom-602)).
 
 Gniazdko Aqara zasila **wyłącznie zasilacz ASUS-a**. WD12 i reszta urządzeń zostają w gniazdach listwy, które gniazdko nie przełącza. Jeśli gniazdko ma być wpięte do listwy, a WD12 do jej innych gniazd: OK. Jeśli WD12 miałby iść przez gniazdko Aqara: **nie realizować** tego projektu.
 

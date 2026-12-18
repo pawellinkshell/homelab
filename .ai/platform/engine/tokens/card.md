@@ -2,9 +2,9 @@
 type: Guide
 description: Engine part tokens - subscription usage and limits of agent work (limit guards, supervisor pace, budget per issue, cost per task); routed to the older cards and standard token-economy.
 domain: agent-factory
-code_refs: []
+code_refs: [.ai/platform/engine/tokens/kod/**]
 docs: [docs/model-routing.md]
-generated: {by: claude-code/homelab, at: 2026-12-14T20:56:25Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T21:57:37Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: tokens (usage and limits)
@@ -19,6 +19,7 @@ Part of [engine](../card.md). Rules stay in standards [token-economy](../../stan
 - CT 103 resource brake: `scripts/agent/pojemnosc` caps the session pace from CPU and memory pressure and available memory. [card ai-capacity]
 - merge-guard pauses Claude review and eval starts while the limit is hit and goes on with everything else. [card [merge-guard](../../../okf/merge-guard.md)]
 - Cost per task and per handoff session: `task-cost` and `handoff-cost`, counting Orca runs. [cards task-cost, [orca](../../../okf/orca.md)]
+- Token measurements run by hand: `kod/baseline.py` (baseline per workflow and model) and `kod/aag_bench/` (command grammar benchmark). [kod/README.md]
 
 ## Do
 - Pin the model on every session and step; keep sessions short and hand off near ~150k tokens. [standards token-economy, model-routing]

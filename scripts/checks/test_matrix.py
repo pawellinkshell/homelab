@@ -14,7 +14,7 @@ from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-sys.path.insert(0, os.path.join(HERE, "..", "smoke"))
+sys.path.insert(0, os.path.join(HERE, "..", "..", ".ai", "platform", "services", "smoke", "kod"))
 import check_syntax  # noqa: E402
 import matrix  # noqa: E402
 import run_checks  # noqa: E402
@@ -309,7 +309,7 @@ class TestSelection(unittest.TestCase):
 
     def test_workflow_type_rows(self):  # HOM-535: process changes get the WF review rows
         for path in (".ai/orca/workflows/homelab-pr.yaml", "scripts/agent/automerge",
-                     "scripts/agent/handoff", "scripts/smoke/renowacja.py", "scripts/agent/macierz",
+                     "scripts/agent/handoff", ".ai/platform/services/smoke/kod/renowacja.py", "scripts/agent/macierz",
                      ".ai/verifiability-matrix.json", ".claude/hooks/macierz-akcji.py"):
             with self.subTest(path):
                 self.assertIn("workflow", [t["id"] for t in matrix.types_for(M, [path])])
@@ -390,7 +390,7 @@ class TestModuleSelection(unittest.TestCase):
     def test_stack_move_runs_the_stack_path_tests(self):
         # HOM-1328 A2: zakładając PR, który przenosi stos (deploy/<x>/ -> .ai/modules/<x>/kod/),
         # wtedy selektywne CI uruchamia test_matrix i test_smoke (mają ścieżki stosów), nie cały check-tests
-        want = {"scripts/checks/test_matrix.py", "scripts/smoke/test_smoke.py"}
+        want = {"scripts/checks/test_matrix.py", ".ai/platform/services/smoke/kod/test_smoke.py"}
         for changed, removed in ((["deploy/zz/x.py"], ()), ([".ai/modules/zz/kod/x.py"], ()),
                                  (["deploy/zz/x.py", ".ai/modules/zz/kod/x.py"], ["deploy/zz/x.py"])):
             with self.subTest(changed):

@@ -4,7 +4,7 @@ description: Module immich - the photo and video library (Immich server, machine
 parent: personal-data
 code_refs: [.ai/modules/immich/kod/**]
 docs: [.ai/modules/immich/kod/README.md, docs/service-addresses.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T18:46:49Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
 stale_after: "2027-03-04"
 ---
 # Module: immich
@@ -41,4 +41,4 @@ Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `med
 - Never turn on OIDC „Auto register”; never add Immich to renowacja `AUTO` without an owner decision.
 
 ## Check
-- `curl -s http://192.168.51.12:2283/api/server/version` (no auth); `python3 scripts/smoke/smoke.py immich`.
+- `curl -s http://192.168.51.12:2283/api/server/version` (no auth); `python3 .ai/platform/services/smoke/kod/smoke.py immich`.

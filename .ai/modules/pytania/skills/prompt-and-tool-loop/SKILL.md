@@ -19,4 +19,4 @@ Unit of work: `.ai/modules/pytania/kod/serwer.py` (prompts `SYSTEM`, `SYSTEM_NAR
 5. PR `Closes HOM-n` (class B), merge, deploy per [DEPLOY.md](@/deploy/DEPLOY.md).
 
 ## Check
-- Replay result `Wynik: n/n`; `python3 scripts/smoke/smoke.py pytania` after the deploy; the voice test is the owner's.
+- Replay result `Wynik: n/n`; `python3 .ai/platform/services/smoke/kod/smoke.py pytania` after the deploy; the voice test is the owner's.

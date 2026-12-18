@@ -4,7 +4,7 @@ description: Module ezviz-proxy - EZVIZ DP2C doorbell live view in CT 101 (pyezv
 parent: home
 code_refs: [.ai/modules/ezviz-proxy/kod/**]
 docs: [.ai/modules/ezviz-proxy/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T16:25:25Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
 stale_after: "2027-03-04"
 ---
 # Module: ezviz-proxy
@@ -41,4 +41,4 @@ Tier 2 module of domain [home](okf:domains/home) (context `automation`, „Autom
 - Never print values from `.env` or `data/ezviz_token.json` (logs, Linear, PR).
 
 ## Check
-- `python3 scripts/smoke/smoke.py ezviz-proxy`; `ssh docker 'cd /opt/ezviz-proxy && docker compose ps'`; the Homepage tile „Wizjer EZVIZ” (owner, wakes the doorbell).
+- `python3 .ai/platform/services/smoke/kod/smoke.py ezviz-proxy`; `ssh docker 'cd /opt/ezviz-proxy && docker compose ps'`; the Homepage tile „Wizjer EZVIZ” (owner, wakes the doorbell).

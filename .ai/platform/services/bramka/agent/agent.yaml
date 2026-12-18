@@ -15,7 +15,7 @@ workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
   read:
-    - smoke             # python3 scripts/smoke/smoke.py bramka
+    - smoke             # python3 .ai/platform/services/smoke/kod/smoke.py bramka
     - ha-admin          # scripts/agent/ha-admin
   host:
     - ssh pve-op deploy-diff bramka

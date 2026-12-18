@@ -2,7 +2,7 @@
 # Owner installs it on pve as /etc/pve/firewall/104.fw (deploy/zapora-agentow/README.md).
 # Incoming traffic is not filtered (Caddy on orca.home, Orca run registry from CT 103, claude-gate to Jev,
 # HOM-660: Orca on the owner's laptop over SSH to dev@orca.home; the Orca server listens on 127.0.0.1 only).
-# Internet stays open (Claude, GitHub, OpenRouter, Tailscale). Check: python3 scripts/smoke/zapora.py
+# Internet stays open (Claude, GitHub, OpenRouter, Tailscale). Check: python3 .ai/platform/services/smoke/kod/zapora.py
 # Tailscale in CT 104 is a tunnel this firewall cannot see into: the tailnet ACL decides there.
 [OPTIONS]
 

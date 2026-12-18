@@ -79,7 +79,8 @@ class DecideTest(unittest.TestCase):
 
     def test_other_proofs(self):
         for cmd in ("gh run list --branch b", "python3 -m unittest discover -s .claude/evals",
-                    "python3 scripts/smoke/wdroz.py homepage", "ssh pve-op app-deploy wiki",
+                    "python3 .ai/platform/services/smoke/kod/wdroz.py homepage", "python3 scripts/smoke/smoke.py glos",
+                    "ssh pve-op app-deploy wiki",
                     "python3 .claude/hooks/test_kursor.py"):
             with self.subTest(cmd=cmd):
                 rows = [prompt("x"), EDIT, tool("Bash", command=cmd), say("Wdrożone.")]
