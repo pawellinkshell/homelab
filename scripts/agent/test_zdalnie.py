@@ -343,6 +343,13 @@ class A8Inventory(unittest.TestCase):
         self.env = {**os.environ, "ZDALNIE_OSRELEASE": str(self.tmp / "wsl"),
                     "HOME": str(self.tmp), "PYTHONDONTWRITEBYTECODE": "1"}
 
+    def hidden(self):
+        """Tracked files an eval keeps off the disk (eval-glowa): never read from the index, the key stays hidden."""
+        listed = subprocess.run(["git", "ls-files", "-v", "-z"], cwd=ROOT, capture_output=True,
+                                text=True, check=True).stdout
+        return {entry[2:] for entry in listed.split("\0")
+                if entry.startswith("S ") and not (ROOT / entry[2:]).exists()}
+
     def found(self):
         # shortcut: platform scripts (.ai/platform/**/kod) count only once listed; scan them all when the smoke
         # scripts (HOM-1738) have settled there
@@ -351,7 +358,7 @@ class A8Inventory(unittest.TestCase):
                                  ".ai/modules/*/kod/*", *platform],
                                 cwd=ROOT, capture_output=True, text=True, check=True).stdout
         names = set()
-        for name in filter(None, listed.split("\0")):
+        for name in sorted(set(filter(None, listed.split("\0"))) - self.hidden()):
             path = Path(name)
             if (path.name.startswith("test_") or path.suffix in DATA or name in GENERATED
                     or {"data", "fixtures"} & set(path.parts)):
@@ -364,7 +371,7 @@ class A8Inventory(unittest.TestCase):
         found = self.found()
         self.assertEqual(sorted(found - set(self.scripts)), [],
                          "add to deploy/claude-code/zdalne.json `skrypty`")
-        self.assertEqual(sorted(set(self.scripts) - found - self.delegated), [],
+        self.assertEqual(sorted(set(self.scripts) - found - self.delegated - self.hidden()), [],
                          "stale entry in `skrypty`")
         self.assertEqual({v for v in self.scripts.values()} - MODES, set())
         self.assertEqual({k for k, v in self.scripts.items() if v == "przez-ct103"},
