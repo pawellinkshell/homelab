@@ -97,7 +97,8 @@ def types_for(m, changed, removed=()):
 
 
 GENERIC = {"any", "script", "app-stack", "class-c", "removed"}  # no module tests (HOM-1115; app-stack: shared stack-path-tests only)
-AGENTS = (".ai/modules/*/agent/agent.yaml", ".ai/platform/services/*/agent/agent.yaml")
+AGENTS = (".ai/modules/*/agent/agent.yaml", ".ai/platform/engine/*/agent/agent.yaml",  # HOM-1794
+          ".ai/infra/compute/*/agent/agent.yaml", ".ai/platform/services/*/agent/agent.yaml")
 
 
 def _modules():

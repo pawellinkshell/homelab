@@ -273,7 +273,7 @@ class FindingsTest(unittest.TestCase):
         loader.exec_module(kontekst)
         # HOM-1127: kontekst reads the platform service root too, in the same order as K3
         self.assertEqual(rb.AGENT_DIRS, kontekst.AGENT_DIRS)
-        self.assertEqual(rb.AGENT_DIRS[1], ".ai/platform/services/{}/agent")
+        self.assertEqual(rb.AGENT_DIRS[-1], ".ai/platform/services/{}/agent")
 
     def test_platform_service_file_alone_decides(self):
         # HOM-1110 A4, HOM-1137: its narrower write_paths are all K3 reads

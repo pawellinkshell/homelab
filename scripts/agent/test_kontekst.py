@@ -143,16 +143,17 @@ class KontekstTest(unittest.TestCase):
             K.REPO = old
 
     def test_host_agents_outside_old_folder(self):  # HOM-1137 A2
-        for name in ("adguard", "docker", "pbs", "pve", "router"):
+        for name in ("adguard", "pbs", "pve", "router"):
             self.assertIn(name, K.agent_names())
             self.assertEqual(K.agent_dir(name), f".ai/platform/services/{name}/agent", name)
+        self.assertEqual(K.agent_dir("docker"), ".ai/infra/compute/docker/agent")  # HOM-1794
 
     def test_module_wins_over_old_folder(self):  # HOM-928 A2: one source, the module file
         for m in ("firefly", "paperless"):
             self.assertEqual(K.agent_file(m), f".ai/modules/{m}/agent/agent.yaml")
             self.assertIn(f".ai/modules/{m}/**", K.agent(m)["write_paths"])
         # HOM-1137: no agent resolves to the old service folder any more
-        self.assertEqual([n for n in K.agent_names() if not K.agent_file(n).startswith((".ai/modules/", ".ai/platform/"))], [])
+        self.assertEqual([n for n in K.agent_names() if not K.agent_file(n).startswith((".ai/modules/", ".ai/platform/", ".ai/infra/compute/"))], [])
         self.assertIsNone(K.agent_file("nie-ma-takiego"))
         self.assertEqual(K.agent_names().count("paperless"), 1)
         b = K.build(K.targets(["paperless"]))

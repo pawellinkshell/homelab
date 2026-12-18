@@ -137,9 +137,11 @@ def name_agents(text=""):
                   if len(n) >= 4 and n not in COMMON_WORDS and re.search(rf"(?<![\w/-]){re.escape(n)}(?![\w/-])", low))
 
 
-# HOM-928: an agent is a module (.ai/modules/<m>/agent/) or a platform service (HOM-1127,
-# same order as scripts/agent/recenzja-b); the old service folders are not read (HOM-1137).
-AGENT_DIRS = (".ai/modules/{}/agent", ".ai/platform/services/{}/agent")
+# HOM-928: an agent is a module (.ai/modules/<m>/agent/), an engine or compute unit (HOM-1794) or
+# a platform service (HOM-1127, same order as scripts/agent/recenzja-b); the old service folders are
+# not read (HOM-1137).
+AGENT_DIRS = (".ai/modules/{}/agent", ".ai/platform/engine/{}/agent", ".ai/infra/compute/{}/agent",
+              ".ai/platform/services/{}/agent")
 
 
 def agent_names():

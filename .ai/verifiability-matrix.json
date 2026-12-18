@@ -94,7 +94,7 @@
     {
       "id": "service-folder",
       "name": "Agent folder or domain (HOM-380, HOM-1457)",
-      "paths": [".ai/platform/services/*", ".ai/domains/*/domena.yaml", "scripts/okf/*", ".ai/orca/obszary.yaml"],
+      "paths": [".ai/platform/services/*", ".ai/platform/engine/*/agent/*", ".ai/platform/engine/*/generated.md", ".ai/infra/compute/*/agent/*", ".ai/infra/compute/*/generated.md", ".ai/domains/*/domena.yaml", "scripts/okf/*", ".ai/orca/obszary.yaml"],
       "static": ["service-facts", "syntax"],
       "behavioral": ["service-folder-tests"],
       "cross": ["pr-review"],

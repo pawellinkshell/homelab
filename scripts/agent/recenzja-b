@@ -39,7 +39,8 @@ import types
 CODEOWNERS = ".github/CODEOWNERS"
 SECRETS = "scripts/checks/check_secrets.py"
 # order as in scripts/agent/kontekst (HOM-928, HOM-1137): the module file wins; the old folder is not read
-AGENT_DIRS = (".ai/modules/{}/agent", ".ai/platform/services/{}/agent")
+AGENT_DIRS = (".ai/modules/{}/agent", ".ai/platform/engine/{}/agent", ".ai/infra/compute/{}/agent",
+              ".ai/platform/services/{}/agent")  # HOM-1794: engine and compute units
 # module code is judged like deploy/ (D12, HOM-1195); no import: this file runs alone
 KOD_RE = re.compile(r"\.ai/(?:modules|platform/engine|platform/services|infra/updates|infra/compute)/[^/]+/kod/")  # roots of KORZENIE (HOM-1670)
 BLOB_LIMIT = 1024 * 1024

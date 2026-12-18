@@ -12,6 +12,7 @@ Role (first found wins):
 A role file holds a role name, or JSON {"rola": "<role>", "zadanie": "HOM-xx"}.
 
 A role is a module or service (`.ai/modules/<role>/agent/agent.yaml`, which wins over
+`.ai/platform/engine/<role>/agent/`, `.ai/infra/compute/<role>/agent/` (HOM-1794) and
 `.ai/platform/services/<role>/agent/agent.yaml`, HOM-928, HOM-1127; the old service folders are
 not read, HOM-1137; paths = `write_paths`, or the card's `code_refs` when there are none), a
 domain (`.ai/domains/<role>/domena.yaml`: the paths of its services and of the agents whose
@@ -132,27 +133,32 @@ def frontmatter(path):
     return m.group(1) if m else ""
 
 
-MODULE_DIR = ".ai/modules/{}"
-PLATFORM_DIR = ".ai/platform/services/{}/agent"  # HOM-1127; its card.md is the agent card (HOM-1137)
+# Card folders of an agent, first wins: the unit card next to agent/ (modules HOM-928, engine and
+# compute units HOM-1794), then a platform service whose agent/card.md is the card (HOM-1127, HOM-1137).
+AGENT_HOMES = (".ai/modules/{}", ".ai/platform/engine/{}", ".ai/infra/compute/{}", ".ai/platform/services/{}/agent")
+AGENT_ROOTS = tuple(h.split("/{}")[0] for h in AGENT_HOMES)
+
+
+def agent_folder(home, svc):
+    """The folder holding agent.yaml for a card folder of AGENT_HOMES."""
+    f = home.format(svc)
+    return f if f.endswith("/agent") else f + "/agent"
 
 
 def agent_yaml(root, svc):
-    """(text, card folder) of the agent's agent.yaml: the module file .ai/modules/<m>/agent/agent.yaml
-    wins over the platform file .ai/platform/services/<s>/agent/agent.yaml (HOM-928, HOM-1127);
-    None when none exists."""
-    for path, folder in ((MODULE_DIR.format(svc) + "/agent/agent.yaml", MODULE_DIR.format(svc)),
-                         (PLATFORM_DIR.format(svc) + "/agent.yaml", PLATFORM_DIR.format(svc))):
+    """(text, card folder) of the agent's agent.yaml, first of AGENT_HOMES; None when none exists."""
+    for home in AGENT_HOMES:
         try:
-            return (Path(root) / path).read_text(encoding="utf-8"), folder
+            return (Path(root) / agent_folder(home, svc) / "agent.yaml").read_text(encoding="utf-8"), home.format(svc)
         except OSError:
             continue
     return None
 
 
 def agent_names(root):
-    """Agent names of both roots (modules and platform services with agent/agent.yaml)."""
+    """Agent names of every root with <name>/agent/agent.yaml."""
     out = set()
-    for r in (".ai/modules", ".ai/platform/services"):
+    for r in AGENT_ROOTS:
         out |= {p.parent.parent.name for p in (Path(root) / r).glob("*/agent/agent.yaml")}
     return sorted(out)
 
@@ -186,14 +192,15 @@ def role_paths(root, role):
     svcs = as_list(yaml_key(dom, "services"))
     cards = [c for c in sorted((Path(root) / ".ai/okf").glob("*.md"))
              if yaml_key(frontmatter(c), "domain") == role]
-    for r in (".ai/modules", ".ai/platform/services"):  # HOM-928, HOM-1137: the domain is in agent.yaml
+    for r in AGENT_ROOTS:  # HOM-928, HOM-1137: the domain is in agent.yaml
         for m in sorted((Path(root) / r).glob("*/agent/agent.yaml")):
             if yaml_key(m.read_text(encoding="utf-8"), "domain") != role:
                 continue
             if m.parent.parent.name not in svcs:
                 svcs.append(m.parent.parent.name)
-            if r != ".ai/modules" and (m.parent / "card.md").is_file():
-                cards.append(m.parent / "card.md")
+            card = m.parent / "card.md" if r == ".ai/platform/services" else m.parent.parent / "card.md"
+            if r != ".ai/modules" and card.is_file():
+                cards.append(card)
     for svc in svcs:
         paths += service_paths(root, svc) or []
     for card in cards:

@@ -234,10 +234,10 @@ class BoundedContext(Base):
 
     def test_real_repo_roles_resolve(self):
         root = D.parent.parent
-        for svc in sorted(p.parent.parent.name for p in (root / P).glob("*/agent/agent.yaml")):
+        for svc in ma.agent_names(root):  # HOM-1794: every root, the card in its card folder
             paths = ma.role_paths(root, svc)
             self.assertTrue(paths, svc)
-            self.assertTrue(ma.allowed(f"{P}/{svc}/agent/card.md", paths), svc)
+            self.assertTrue(ma.allowed(f"{ma.agent_yaml(root, svc)[1]}/card.md", paths), svc)
         for dom in (root / ".ai/domains").glob("*/domena.yaml"):
             self.assertIsNotNone(ma.role_paths(root, dom.parent.name), dom.parent.name)
 
