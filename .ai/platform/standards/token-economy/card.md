@@ -2,9 +2,9 @@
 type: Policy
 description: Platform standard for token economy - short sessions, pinned models, effort medium, small context and cache-aware breaks, to keep the owner's subscription limits.
 domain: agent-factory
-code_refs: [docs/audyt-tokenow-2026-11.md]
-docs: [docs/model-routing.md, docs/audyt-tokenow-2026-11.md, docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-09T19:33:00Z}
+code_refs: [.ai/platform/engine/tokens/kod/audyt-tokenow-2026-11.md]
+docs: [docs/model-routing.md, .ai/platform/engine/tokens/kod/audyt-tokenow-2026-11.md, docs/agent-handoff.md]
+generated: {by: claude-code/homelab, at: 2026-12-18T13:52:06Z}
 stale_after: "2027-03-04"
 ---
 # Standard: token economy
