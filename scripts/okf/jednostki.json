@@ -5,7 +5,6 @@
     "claude-code": {"unit": "platform/engine/claude-code", "stage": "HOM-1661", "owner_merge": true, "note": "class C; managed settings installed on CT 103/104 (homelab-repo-sync reads deploy/claude-code/managed-settings.d/10-wspolne.json)"},
     "claude-gate": {"unit": "platform/engine/claude-gate", "stage": "HOM-1661", "owner_merge": true, "note": "class C; pve-op GATE_FILES"},
     "claude-usage": {"unit": "split", "stage": "HOM-1661", "owner_merge": false, "note": "pve-op component; claude-usage*, session-cost, task-cost -> platform/engine/tokens; nadzorca*, pr-powiadomienia* -> platform/engine/pr-flow; ct103-zadanie*, ct103-*.timer -> infra/compute/claude; wiedza-budowa* -> modules/wiedza"},
-    "codex": {"unit": "platform/engine/codex", "stage": "HOM-1661", "owner_merge": true, "note": "class C folder"},
     "merge-guard": {"unit": "platform/engine/merge-guard", "stage": "HOM-1661", "owner_merge": false, "note": "units installed on CT 103 run scripts/agent/merge_guard from main-ro (PYTHONPATH)"},
     "merge-guard-rundy": {"unit": "platform/engine/merge-guard-rundy", "stage": "HOM-1661", "owner_merge": true, "note": "class C; CT 103 merge-guard-rundy-zainstaluj fetches raw .../main/deploy/merge-guard-rundy"},
     "orca": {"unit": "platform/engine/orca", "stage": "HOM-1661", "owner_merge": true, "note": "class C folder"},

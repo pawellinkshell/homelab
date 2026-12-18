@@ -37,6 +37,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [engine](../platform/engine/card.md) - Root of the agent engine in the platform tier - which part runs, gates or merges agent work, and which older card holds the detail; domain agent-factory keeps its name (D5).
 * [claude-code](../platform/engine/claude-code/card.md) - Engine part claude-code - CT 103, the resident Claude Code agent host - sessions, handoff, managed settings, hooks and usage, routed to the host folder and the older cards.
 * [claude-gate](../platform/engine/claude-gate/card.md) - Engine part claude-gate - the owner's lane 2 toggle and judge for `ssh pve|asus` and lane 3 owner approval; routed to the gate folder and standard host-access.
+* [codex](../platform/engine/codex/card.md) - Engine part codex - managed requirements and the SSH guard hook that keep Codex on the owner's laptop on lane 1 (ssh pve-op); installed by the owner.
 * [gh-runner](../platform/engine/gh-runner/card.md) - Engine part gh-runner - CT 105, the one self-hosted GitHub Actions runner that runs the PR checks; routed to the host folder and card agent-workflow.
 * [higiena](../platform/engine/higiena/card.md) - Engine part higiena - repo hygiene scan and the post-merge audit, run daily by ct103-zadanie higiena from main-ro; mechanics in card hygiene-review.
 * [jev](../platform/engine/jev/card.md) - Engine part jev - the command gate hook of every unattended Claude and Codex step in CT 104, the lane 2 judge, and the Jev measurements; routed to card jev-gate.

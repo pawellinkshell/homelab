@@ -65,8 +65,8 @@ MANAGED = (
     ("deploy/claude-code/managed-settings.json", "claude-code/managed-settings.json", WORKSTATIONS),
     ("deploy/orca/claude-managed-settings.json", "claude-code/managed-settings.json", ("ct104",)),
     ("deploy/claude-code/managed-settings.d/10-wspolne.json", DROP_INS + "/10-wspolne.json", ROLES),
-    ("deploy/codex/requirements.toml", "codex/requirements.toml", ("wsl",)),
-    ("deploy/codex/ssh-straznik.py", "codex/hooks/ssh-straznik.py", ("wsl",)),
+    (".ai/platform/engine/codex/kod/requirements.toml", "codex/requirements.toml", ("wsl",)),
+    (".ai/platform/engine/codex/kod/ssh-straznik.py", "codex/hooks/ssh-straznik.py", ("wsl",)),
 )
 
 

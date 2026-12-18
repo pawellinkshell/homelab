@@ -7,4 +7,4 @@ Only what differs for Codex:
 - Skills named there live in `.claude/skills/<name>/SKILL.md`: read the file and follow it.
 - OKF cards: MCP server `okf`, or `okf search --for-path <file> .ai`.
 - Claude Code hooks do not run for you, so run the checks they would remind you of yourself.
-- Hosts `pve` and ASUS: only `ssh pve-op <op>`. Other routes are blocked on the owner's laptop ([deploy/codex](deploy/codex/README.md)).
+- Hosts `pve` and ASUS: only `ssh pve-op <op>`. Other routes are blocked on the owner's laptop ([.ai/platform/engine/codex/kod](.ai/platform/engine/codex/kod/README.md)).
