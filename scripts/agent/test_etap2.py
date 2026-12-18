@@ -42,7 +42,8 @@ REAL_RUN_WORKER = et.run_worker
 REAL_POLICY_SOURCE = et.policy_source
 REAL_POLICY_AT = et.policy_at
 # no unit test reads git: the plan's inputs are these files unless a test restores the real read
-_POLICY = tuple((HERE / ".." / ".." / "deploy" / "pve-op" / n).read_bytes() for n in ("policy.toml", "pve-op"))
+_HOME = next(d for d in (HERE.parent.parent / h for h in et.PVE_OP_HOMES) if d.is_dir())
+_POLICY = tuple((_HOME / n).read_bytes() for n in ("policy.toml", "pve-op"))
 POLICY_STUBS = [mock.patch.object(et, name, return_value=_POLICY) for name in ("policy_source", "policy_at")]
 
 
@@ -367,7 +368,7 @@ class RulesTest(unittest.TestCase):
 
     def test_a_policy_change_makes_the_pr_class_c_with_no_plan(self):
         """HOM-1143 B5: so pr-utworz never needs the head's own policy."""
-        for path in ("deploy/pve-op/policy.toml", "deploy/pve-op/pve-op"):
+        for path in (h + "/" + n for h in et.PVE_OP_HOMES for n in ("policy.toml", "pve-op")):
             files = STACK + [{"filename": path, "status": "modified"}]
             self.assertEqual(et.klasa(files), "C")
             self.assertFalse(et.plan("", files, et.klasa(files))["wymagany"])
@@ -436,12 +437,29 @@ class RulesTest(unittest.TestCase):
             self.assertEqual(REAL_POLICY_SOURCE(), (b"x", b"x"))
         self.assertEqual([c[0][0] for c in run.call_args_list],
                          [["git", "fetch", "-q", "origin", "main"],
-                          ["git", "show", "origin/main:deploy/pve-op/policy.toml"],
-                          ["git", "show", "origin/main:deploy/pve-op/pve-op"]])
+                          ["git", "show", "origin/main:.ai/platform/services/pve-op/kod/policy.toml"],
+                          ["git", "show", "origin/main:.ai/platform/services/pve-op/kod/pve-op"]])
+
+    def test_the_policy_is_read_from_either_folder_never_mixed(self):
+        """HOM-1793: main before the move has deploy/pve-op only; a folder with one file is skipped."""
+        new, old = et.PVE_OP_HOMES
+        for have, want in (({old + "/policy.toml", old + "/pve-op"}, old),
+                           ({new + "/policy.toml", old + "/policy.toml", old + "/pve-op"}, old),
+                           ({h + "/" + n for h in (new, old) for n in ("policy.toml", "pve-op")}, new),
+                           ({new + "/policy.toml", old + "/pve-op"}, None), (set(), None)):
+            def run(cmd, **kw):
+                path = cmd[2].split(":", 1)[1]
+                return mock.Mock(returncode=0 if path in have else 128, stdout=path.encode(), stderr=b"gone")
+            with mock.patch.object(et.subprocess, "run", side_effect=run), self.subTest(have=sorted(have)):
+                if want:
+                    self.assertEqual(REAL_POLICY_AT("origin/main"),
+                                     ((want + "/policy.toml").encode(), (want + "/pve-op").encode()))
+                else:
+                    self.assertRaises(OSError, REAL_POLICY_AT, "origin/main")
 
     def test_a_failed_policy_read_raises(self):
         ok = mock.Mock(returncode=0, stdout=b"", stderr=b"")
-        for failing in ("fetch", "show", "origin/main:deploy/pve-op/pve-op"):
+        for failing in ("fetch", "show"):
             def run(cmd, **kw):
                 text = kw.get("text")
                 bad = mock.Mock(returncode=128, stdout="" if text else b"", stderr="gone" if text else b"gone")
