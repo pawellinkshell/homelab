@@ -4,7 +4,7 @@ description: Module wiedza - the knowledge page that shows every OKF card as a g
 parent: foundations
 code_refs: [.ai/modules/wiedza/kod/**]
 docs: [.ai/modules/wiedza/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T17:41:00Z}
 stale_after: "2027-03-04"
 ---
 # Module: wiedza
@@ -12,7 +12,7 @@ stale_after: "2027-03-04"
 Tier 2 module of domain [foundations](okf:domains/foundations) (context `observation`, coordinator's choice 2026-12-09, HOM-1116): a read model of the agents' knowledge cards for people and the agent browser, no domain events; maintenance agent: [AGENT.md](@/agent/AGENT.md). Built on [claude](okf:infra/compute/claude) (CT 103), served from [docker](okf:infra/compute/docker) (CT 101). Generator detail (what becomes a node, an edge, a trust mark) stays in card [wiedza](../../okf/wiedza.md). Computed facts: [generated.md](@/generated.md); runner contract: [module.yaml](@/module.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Sources in brackets.
 
 ## Facts
-- Two parts: the build `wiedza-budowa` in CT 103 (component `claude-usage`, timer at :07 and :37) and the stack `wiedza` in CT 101 `/opt/wiedza`, which only serves files. [`.ai/modules/wiedza/kod/docker-compose.yml` header; `.ai/modules/wiedza/kod/README.md` „Jak to działa”]
+- Two parts: the build `wiedza-budowa` in CT 103 (component `claude`, timer at :07 and :37) and the stack `wiedza` in CT 101 `/opt/wiedza`, which only serves files. [`.ai/modules/wiedza/kod/docker-compose.yml` header; `.ai/modules/wiedza/kod/README.md` „Jak to działa”]
 - Build: `git archive` of `origin/main` (never a working tree), `.ai/modules/wiedza/kod/budowa/zbuduj.py` writes one self-contained `index.html` (data and script inline, nothing loaded from the internet) and `zdrowie`; copied over `ssh docker` into `/opt/wiedza/strona`; runs only when `main` changed. [`.ai/modules/wiedza/kod/README.md` „Jak to działa”; card wiedza]
 - The page loads cards through `scripts/checks/check_okf.py`, so every card the checker loads (also from the tier roots under `.ai/`) is on the page without a generator change. [card wiedza]
 - Serve: nginx alpine as `1000:1000`, `read_only`, `cap_drop: ALL`, `no-new-privileges`, 32 MB, port `192.168.51.12:8175`; healthcheck on `/serwer`. [`.ai/modules/wiedza/kod/docker-compose.yml`]

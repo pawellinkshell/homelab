@@ -818,7 +818,7 @@
      "siteMonitor (HTTP /zdrowie) + status PVE",
      "serwer: Homepage",
      "HOMEPAGE_VAR_PVE_TOKEN_*",
-     "app-deploy wiedza · budowa co 30 min (claude-usage)",
+     "app-deploy wiedza · budowa co 30 min (claude)",
      "—"
     ],
     "Orca i CI / Runner GitHub Actions": [

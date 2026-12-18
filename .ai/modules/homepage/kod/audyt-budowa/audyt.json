@@ -250,7 +250,7 @@
      "trigger": "timer",
      "schedule": "claude-usage co 5 min; task-cost 06:40; node-update 05:25",
      "host": "CT 103",
-     "source": ".ai/infra/compute/claude/kod/*.timer, scripts/agent/node-update",
+     "source": ".ai/platform/engine/tokens/kod/*.timer, .ai/infra/compute/claude/kod/ct103-node-update.timer, scripts/agent/node-update",
      "steps": [
       {
        "name": "claude-usage.timer: podsumowanie limitów (*:0/5)",
