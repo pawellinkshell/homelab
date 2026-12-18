@@ -45,5 +45,5 @@ Wniosek: obecne serwery nie zyskają prędkości. Switch ma sens głównie dla g
 
 ## Zakres wdrożenia (po decyzji właściciela, nowe zadanie)
 
-1. Właściciel kupuje switch i kabel DAC; agent przygotowuje rezerwację adresu (mapa w [service-addresses.md](service-addresses.md)), kafelek Homepage, kopię konfiguracji switcha i aktualizacje firmware.
+1. Właściciel kupuje switch i kabel DAC; agent przygotowuje rezerwację adresu (mapa w [service-addresses.md](../../../../../docs/service-addresses.md)), kafelek Homepage, kopię konfiguracji switcha i aktualizacje firmware.
 2. Przepięcie Lenovo i kabli ze ścian w oknie serwisowym (krótka przerwa łączności), test `iperf3`.
