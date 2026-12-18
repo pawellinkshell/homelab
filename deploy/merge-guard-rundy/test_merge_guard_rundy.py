@@ -4,6 +4,7 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import threading
@@ -354,6 +355,71 @@ class Setup(unittest.TestCase):
         self.assertEqual(mgr.ROUNDS_LINE.pattern, sources.ROUNDS_LINE.pattern)
         self.assertEqual(mgr.B_LINE.pattern, sources.B_LINE.pattern)
         self.assertEqual((mgr.BASE_ROUNDS, mgr.MAX_N), (engine.MAX_ROUNDS, engine.MAX_EXTRA))
+
+
+class Installer(unittest.TestCase):
+    """HOM-1791: zainstaluj takes the whole set from one folder, the new one first, or changes nothing."""
+    NEW, OLD = ".ai/platform/engine/merge-guard-rundy/kod", "deploy/merge-guard-rundy"
+    FILES = ("merge-guard-rundy.py", "merge-guard-rundy.service", "merge-guard-rundy-sync.service",
+             "merge-guard-rundy-sync.timer", "zainstaluj")
+    STUBS = {
+        "id": "echo 0",
+        "cmp": "exit 1",  # every target differs
+        "curl": 'while [ $# -gt 1 ]; do [ "$1" = -o ] && out=$2; shift; done\n'
+                'f=$REMOTE/${1#https://raw.githubusercontent.com/pawellinkshell/homelab/main/}\n'
+                '[ -f "$f" ] || exit 22\ncat "$f" > "$out"',
+        "install": 'while [ $# -gt 2 ]; do shift; done\n'
+                   'echo "install $2 $(cat "$1" 2>/dev/null)" >> "$CALLS"',
+        **{n: f'echo "{n} $*" >> "$CALLS"' for n in ("chown", "chmod", "systemctl")},
+    }
+
+    def run_installer(self, *sets):
+        """sets: (folder, files, content); returns (exit code, recorded changes)."""
+        with tempfile.TemporaryDirectory() as d:
+            stubs, remote, calls = (os.path.join(d, x) for x in ("bin", "remote", "calls"))
+            os.mkdir(stubs)
+            for name, text in self.STUBS.items():
+                with open(os.path.join(stubs, name), "w", encoding="utf-8") as f:
+                    f.write(f"#!/bin/sh\n{text}\n")
+                os.chmod(f.name, 0o755)
+            for folder, files, content in sets:
+                os.makedirs(os.path.join(remote, folder))
+                for name in files:
+                    with open(os.path.join(remote, folder, name), "w", encoding="utf-8") as f:
+                        f.write(content)
+            open(calls, "w").close()
+            env = dict(os.environ, PATH=stubs + os.pathsep + os.environ["PATH"], REMOTE=remote, CALLS=calls)
+            r = subprocess.run(["sh", os.path.join(HERE, "zainstaluj"), "--kod"], env=env,
+                               capture_output=True, text=True, timeout=60)
+            with open(calls, encoding="utf-8") as f:
+                return r.returncode, f.read()
+
+    def assert_installed(self, result, content):
+        code_, calls = result
+        self.assertEqual(code_, 0)
+        sources_ = [line.split(" ", 2)[2] for line in calls.splitlines()
+                    if line.startswith("install /") and "merge-guard-rundy" in line and "# " in line]
+        self.assertEqual(sources_, [content] * len(self.FILES), calls)
+
+    def test_old_folder_only(self):
+        self.assert_installed(self.run_installer((self.OLD, self.FILES, "# old")), "# old")
+
+    def test_new_folder_only(self):
+        self.assert_installed(self.run_installer((self.NEW, self.FILES, "# new")), "# new")
+
+    def test_new_folder_wins(self):
+        self.assert_installed(self.run_installer((self.OLD, self.FILES, "# old"),
+                                                 (self.NEW, self.FILES, "# new")), "# new")
+
+    def test_incomplete_new_folder_is_never_mixed_with_the_old(self):
+        self.assert_installed(self.run_installer((self.NEW, self.FILES[:-1], "# new"),
+                                                 (self.OLD, self.FILES, "# old")), "# old")
+
+    def test_no_complete_set_changes_nothing(self):
+        for sets in ((), ((self.NEW, self.FILES[:-1], "# new"), (self.OLD, self.FILES[1:], "# old")),
+                     ((self.OLD, self.FILES, ""),)):
+            with self.subTest(sets=sets):
+                self.assertEqual(self.run_installer(*sets), (1, ""))
 
 
 if __name__ == "__main__":
