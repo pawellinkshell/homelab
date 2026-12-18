@@ -4,7 +4,7 @@ description: Module iphone-kopia - the nightly encrypted iPhone backup (ideviceb
 parent: data-continuity
 code_refs: [.ai/modules/iphone-kopia/kod/**, .ai/infra/compute/iphone-kopia/kod/**]
 docs: [.ai/modules/iphone-kopia/kod/README.md, docs/automation-inventory.md, docs/event-storming.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T08:42:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T12:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Module: iphone-kopia
@@ -22,8 +22,6 @@ Tier 2 module of domain [data-continuity](okf:domains/data-continuity) (context 
 - No manifest: the host side is installed by root on the ASUS (`asus/install.sh`), the CT side by `ct/setup.sh` pushed with `pct push`; pve-op has no ASUS target, so there is no `manifest.json` and `generated.md` has no Runtime section (host facts: compute card). [`asus/install.sh` and `ct/setup.sh` headers; README „Instalacja”]
 - Events: emits `backup.iphone.done` and `backup.iphone.stored`; who reads them: `wiring.yaml` of [the domain](okf:domains/data-continuity). [`docs/event-storming.md:36` „Kopia iPhone'a zrobiona”]
 - Monitoring: Homepage tile „Kopia iPhone'a” (hoststats `/api/pbs/grupa/iphone-auto`); Gatus group „ASUS · CT 201 kopia iPhone'a” pings `192.168.51.18` only in the window. Standard: [backup](okf:platform/standards/backup). [the start panel's services.yaml; hoststats `kopie.py` of the start panel]
-- `update-report` lists LXC on both hosts (ASUS: CT 201). CT 201 `iphone-kopia` gets `unattended-upgrade` from the nightly `iphone-kopia-noc` (its own 05:15/05:30 timers never fire, ASUS is off); netmuxd pinned in `.ai/infra/compute/iphone-kopia/kod/ct/setup.sh` (Renovate regex manager, rerun setup.sh after merge), pip tools in `requirements-narzedzia.txt` (HOM-120, Renovate PRs as below).
-- `.ai/infra/compute/iphone-kopia/kod/ct/requirements-narzedzia.txt` is in the `pip_requirements` file patterns of `renovate.json` and `!.ai/infra/compute/iphone-kopia/kod/**` exempts it from the pip disable rule, so it gets Renovate PRs (owner merges; rerun `setup.sh` after merge). [`renovate.json`]
 
 ## Glossary
 - kopia iPhone'a: one `idevicebackup2` full encrypted backup; one state on disk, history in PBS.

@@ -4,7 +4,7 @@ description: Platform standard for updates - every layer is updated automaticall
 domain: foundations
 code_refs: [docs/aktualizacje.md, scripts/agent/node-update]
 docs: [docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T08:42:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T09:08:58Z}
 stale_after: "2027-03-17"
 ---
 # Standard: updates
@@ -18,7 +18,7 @@ Platform standard (tier 0, [platform](../../card.md)). Updates are split by laye
   - Docker images: Renovate PR, merge-guard merges after green gates, renowacja deploys with smoke and rollback — [updates](../../../okf/updates.md) (image mechanism), each module's own images in its card.
   - PVE and PBS hosts: pending-package report only; manual window Saturday 10:00 — [update-report](../../services/update-report/agent/card.md).
   - Appliances (HA OS VM 100, AdGuard Home CT 102): their own updaters, by hand, versions shown on Homepage — [update-report](../../services/update-report/agent/card.md) reads the versions.
-  - Agent tools (Claude Code, `homelab-npm-update` 05:45, Node tools, pinned pip and binaries): self-update or their own timer, each in its unit card — restic/rclone [nightly-backup](../../services/nightly-backup/agent/card.md), CT 201 [iphone-kopia](../../../modules/iphone-kopia/card.md), Mermaid [homepage](../../../modules/homepage/card.md), smart-home inventory pip [homeassistant](../../../modules/homeassistant/card.md); Node tools below.
+  - Agent tools (Claude Code, `homelab-npm-update` 05:45, Node tools, pinned pip and binaries): self-update or their own timer, each in its unit card — restic/rclone [nightly-backup](../../services/nightly-backup/agent/card.md), CT 201 [compute iphone-kopia](../../../infra/compute/iphone-kopia/card.md), Mermaid [homepage](../../../modules/homepage/card.md), smart-home inventory pip [homeassistant](../../../modules/homeassistant/card.md); Node tools below.
 - Node.js 22 LTS, `pyright`, claude-hud and `okf` for CT 103 (HOM-374): user-level in `~/.local` via `scripts/agent/node-update` (timer `ct103-node-update` daily 05:25, HOM-418, sha256-checked Node tarball; pyright `latest`; claude-hud pinned `HUD_COMMIT`, bump only by PR, class C; `okf` binary of okf-agent-memory pinned `OKF_VERSION`, sha256 from the release `checksums.txt`, Renovate custom regex manager bumps it, HOM-452; `gh` pinned `GH_VERSION` with release checksums, target `gh`, HOM-757: repo scripts call `~/.local/bin/gh`). `.claude/settings.json` `statusLine` runs `hud.mjs`. Details in `docs/aktualizacje.md`. CT 103 also has Debian's apt `nodejs` (20, owner install 2026-12-06, security updates by unattended-upgrades) in `/usr/bin` for plain ssh shells; `merge-guard.service` has `~/.local/bin` first on PATH, so etap2 `run_checks` runs the panel tests `PanelBlocks` with Node 22. Without any node they fail, never skip (HOM-1100). Moves to the node-update unit card with `scripts/agent/node-update` (lane 1661).
 - Laptop WSL (HOM-1527): `scripts/agent/node-update instaluj-wsl` writes the user units `homelab-node-update.{service,timer}` (daily, `Persistent=true`, no sudo): `git pull --ff-only` of `~/.local/share/homelab/langfuse-ro`, then from that copy `pyright` (with node), `okf`, `gh`; no claude-hud. A change to the unit text needs a re-run of `instaluj-wsl`.
 - Anything apt and Renovate cannot see (npm, pip, binaries) gets its own timer or an entry in the update report. [`docs/aktualizacje.md`]
