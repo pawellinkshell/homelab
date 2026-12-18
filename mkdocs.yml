@@ -52,7 +52,6 @@ nav:
   - Lenovo L480:
       - Węzeł PVE: notatki-proxmox/lenovo-wezel-pve.md
       - Centrum danych: notatki-proxmox/lenovo-centrum-danych.md
-      - Dokumentacja operacyjna: lenovo-pve.md
   - ASUS N550JK:
       - Węzeł PVE i PBS: notatki-proxmox/asus-wezel-pbs.md
       - Centrum danych: notatki-proxmox/asus-centrum-danych.md

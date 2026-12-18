@@ -72,7 +72,7 @@ Sprawdzenie: `cat /proc/net/bonding/bond0` (`Currently Active Slave: enx6c1ff7d3
 | Panel | [`https://pve.home:8006`](https://pve.home:8006) lub `https://192.168.51.10:8006` |
 | Tailscale na hoście | Subnet router dla `192.168.51.0/24`, uruchomiony z `--ssh` i `--accept-dns=false`; pozwala wejść do całej sieci domowej spoza domu (np. z biura) |
 
-Trasa subnetu musi być zatwierdzona w konsoli administracyjnej Tailscale; po reinstalacji hosta zatwierdź ją ponownie. Szczegóły dostępu: [Dostęp zdalny](service-addresses.md#dostęp-zdalny-tailscale).
+Trasa subnetu musi być zatwierdzona w konsoli administracyjnej Tailscale; po reinstalacji hosta zatwierdź ją ponownie. Szczegóły dostępu: [Dostęp zdalny](../../../../../docs/service-addresses.md#dostęp-zdalny-tailscale).
 
 ## Maszyny i aplikacje
 
@@ -86,7 +86,7 @@ Trasa subnetu musi być zatwierdzona w konsoli administracyjnej Tailscale; po re
 | 105 | CT | `gh-runner` | Runner GitHub Actions (CI pull requestów), `192.168.51.17` |
 | 106 | CT | `nas` | Dysk sieciowy (Samba) na dysku HDD 750 GB `/mnt/szybki`, `192.168.51.23` |
 | 107 | CT | `lab` | HTTPS w domu: reverse proxy Caddy z własnym CA, `192.168.51.24`, `https://lab.home`; opis: [`.ai/infra/compute/lab/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/infra/compute/lab/kod) ([HOM-230](https://linear.app/pawel-linkshell-homelab/issue/HOM-230)) |
-| 108 | CT | `bramka` | Bramka podglądu dla agentów (Caddy + przeglądarka agentów, tylko odczyt), `192.168.51.25`; opis: [Bramka podglądu](bramka-podgladu.md) ([HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309)) |
+| 108 | CT | `bramka` | Bramka podglądu dla agentów (Caddy + przeglądarka agentów, tylko odczyt), `192.168.51.25`; opis: [Bramka podglądu](../../../../../docs/bramka-podgladu.md) ([HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309)) |
 | 109 | CT | `krytyczne` | Usługi krytyczne niezależne od CT 101 (panel od HOM-367; logowanie Pocket ID i sejf Vaultwarden od HOM-370), `192.168.51.26`, Docker; opis: [`.ai/infra/compute/krytyczne/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/infra/compute/krytyczne/kod) ([HOM-359](https://linear.app/pawel-linkshell-homelab/issue/HOM-359)) |
 | 110 | CT | `langfuse` | Langfuse: ślady pracy agentów LLM, tylko LAN, `192.168.51.27`, Docker; opis: [Langfuse](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/langfuse/kod/README.md#langfuse-agenci) ([HOM-519](https://linear.app/pawel-linkshell-homelab/issue/HOM-519)) |
 
@@ -99,7 +99,7 @@ CT 101 ma adres `192.168.51.12` z rezerwacji DHCP na routerze (MAC `BC:24:11:D0:
 | Katalog | Usługa | Dostęp | Uwagi |
 |---|---|---|---|
 | `/opt/immich` | Immich v3 | [http://192.168.51.12:2283](http://192.168.51.12:2283), alias `http://immich.home:2283` | Biblioteka w `/mnt/crucial/immich` (bind mount z hosta) |
-| `/opt/immich-power-tools` | Immich Power Tools | [http://192.168.51.12:8001](http://192.168.51.12:8001) | Osobny compose dołączony do sieci `immich_default`; logowanie kontem Immicha; klucz API Immicha w `power-tools.env` ([sekrety](sekrety.md)) |
+| `/opt/immich-power-tools` | Immich Power Tools | [http://192.168.51.12:8001](http://192.168.51.12:8001) | Osobny compose dołączony do sieci `immich_default`; logowanie kontem Immicha; klucz API Immicha w `power-tools.env` ([sekrety](../../../../../docs/sekrety.md)) |
 | `/opt/vaultwarden` (od 22.11.2026 w CT 109, [HOM-370](https://linear.app/pawel-linkshell-homelab/issue/HOM-370); tu zatrzymana stara kopia) | Vaultwarden + sidecar Tailscale | [https://vault.tail5ef6d5.ts.net](https://vault.tail5ef6d5.ts.net) | Wyłącznie przez Tailscale; w CT 109 także `127.0.0.1:8222` tylko dla tunelu SSH kont agentów ([HOM-134](https://linear.app/pawel-linkshell-homelab/issue/HOM-134), [sejf dla agentów](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/vaultwarden/kod/README.md#sejf-agenci)); konta: właściciel i konta agentów |
 | `/opt/navidrome` | Navidrome 0.64 + sidecar Tailscale `music` (serwer muzyki) | [http://192.168.51.12:4533](http://192.168.51.12:4533) · [https://music.tail5ef6d5.ts.net](https://music.tail5ef6d5.ts.net) | Muzyka tylko do odczytu z `/mnt/crucial/media/muzyka`; aplikacje Subsonic na iPhonie; opis: [`.ai/modules/navidrome/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/modules/navidrome/kod) ([HOM-98](https://linear.app/pawel-linkshell-homelab/issue/HOM-98)) |
 | `/opt/jellyfin` | Jellyfin 12.4 + sidecar Tailscale `movies` (filmy) | [http://192.168.51.12:8096](http://192.168.51.12:8096) · [https://movies.tail5ef6d5.ts.net](https://movies.tail5ef6d5.ts.net) | Filmy tylko do odczytu z `/mnt/crucial/media/filmy`; cache w `/mnt/crucial/cache/jellyfin` (bez kopii); przekodowanie sprzętowe przez `dev0` (`/dev/dri/renderD128`); opis: [`.ai/modules/jellyfin/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/modules/jellyfin/kod) ([HOM-99](https://linear.app/pawel-linkshell-homelab/issue/HOM-99)) |
@@ -123,18 +123,18 @@ Po aktualizacji Immicha sprawdź, czy Power Tools nadal widzi sieć `immich_defa
 
 ### Klienci Immicha
 
-- iPhone: aplikacja Immich robi kopię zdjęć ([HOM-121](https://linear.app/pawel-linkshell-homelab/issue/HOM-121)). Bez sidecara Tailscale: poza domem ruch idzie przez Tailscale i subnet router `pve` na zwykły adres LAN. Tailscale ma tryb On Demand (sieć komórkowa: zawsze; domowe Wi-Fi: wyłączony, „Except On”; [Dostęp zdalny](service-addresses.md#dostęp-zdalny-tailscale)). Sprawdzone 2026-11-15 na LTE: tunel włącza się sam, `http://192.168.51.12:2283` odpowiada.
+- iPhone: aplikacja Immich robi kopię zdjęć ([HOM-121](https://linear.app/pawel-linkshell-homelab/issue/HOM-121)). Bez sidecara Tailscale: poza domem ruch idzie przez Tailscale i subnet router `pve` na zwykły adres LAN. Tailscale ma tryb On Demand (sieć komórkowa: zawsze; domowe Wi-Fi: wyłączony, „Except On”; [Dostęp zdalny](../../../../../docs/service-addresses.md#dostęp-zdalny-tailscale)). Sprawdzone 2026-11-15 na LTE: tunel włącza się sam, `http://192.168.51.12:2283` odpowiada.
     - Adres serwera: w aplikacji włączone „Automatic URL switching”; w domowym Wi-Fi adres lokalny `http://immich.home:2283`, na liście adresów zewnętrznych ten sam adres LAN (przez tunel).
     - „Opcje kopii zapasowej”: **„Zdjęcia: używaj danych komórkowych” włączone** (przy wyłączonym wysyłka poza domem stoi; po włączeniu doszło 44 zdjęć). **Filmy przez dane komórkowe: wyłączone** (decyzja właściciela, filmy czekają na Wi-Fi). Synchronizacja albumów wyłączona.
 - Masowy import z komputera: oficjalny Immich CLI; archiwa Google Takeout były importowane narzędziem `immich-go`.
 
 ### claude-gate (host `pve`)
 
-Usługa `claude-gate` (`192.168.51.10:8765`) decyduje, kiedy agent z CT 103 ma dostęp SSH do `pve` i ASUS-a; sterowana przełącznikami z Homepage. Przy włączonym przełączniku ocenia polecenia root agenta ([Bramka pasa 2](claude-gate.md): twarde reguły, lista odczytu, Jev; zapis w `/var/lib/claude-gate/decisions.jsonl`). Opis i procedury awaryjne: [`deploy/claude-gate`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-gate).
+Usługa `claude-gate` (`192.168.51.10:8765`) decyduje, kiedy agent z CT 103 ma dostęp SSH do `pve` i ASUS-a; sterowana przełącznikami z Homepage. Przy włączonym przełączniku ocenia polecenia root agenta ([Bramka pasa 2](../../../../../docs/claude-gate.md): twarde reguły, lista odczytu, Jev; zapis w `/var/lib/claude-gate/decisions.jsonl`). Opis i procedury awaryjne: [`deploy/claude-gate`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-gate).
 
 ### pve-op (host `pve`)
 
-Program `/usr/local/sbin/pve-op` wykonuje jako root tylko operacje z zamkniętej listy (status, logi, start i restart wybranych usług, snapshot, `apt-upgrade` w CT), wywoływany przez agentów z CT 103 i CT 104 osobnym kluczem SSH z wymuszonym poleceniem (konto `pve-agent`). Od 2026-11-11 tryb `enforce`: operacje z listy wykonują się naprawdę, z limitem dziennym i logiem. Operacja `deploy <komponent>` instaluje pliki z `origin/main` według `deploy/<komponent>/manifest.json` (lustro repo `/var/lib/pve-op/repo.git`, klucz wdrożeniowy GitHuba tylko do odczytu `/etc/pve-op/deploy_key`, kopie w `/var/lib/pve-op/backup/`). Kafelek **pve-op** w grupie AI na Homepage. Opis i model zagrożeń: [pve-op](pve-op.md) ([HOM-82](https://linear.app/pawel-linkshell-homelab/issue/HOM-82)).
+Program `/usr/local/sbin/pve-op` wykonuje jako root tylko operacje z zamkniętej listy (status, logi, start i restart wybranych usług, snapshot, `apt-upgrade` w CT), wywoływany przez agentów z CT 103 i CT 104 osobnym kluczem SSH z wymuszonym poleceniem (konto `pve-agent`). Od 2026-11-11 tryb `enforce`: operacje z listy wykonują się naprawdę, z limitem dziennym i logiem. Operacja `deploy <komponent>` instaluje pliki z `origin/main` według `deploy/<komponent>/manifest.json` (lustro repo `/var/lib/pve-op/repo.git`, klucz wdrożeniowy GitHuba tylko do odczytu `/etc/pve-op/deploy_key`, kopie w `/var/lib/pve-op/backup/`). Kafelek **pve-op** w grupie AI na Homepage. Opis i model zagrożeń: [pve-op](../../../../../docs/pve-op.md) ([HOM-82](https://linear.app/pawel-linkshell-homelab/issue/HOM-82)).
 
 ### Glances (host `pve`)
 
@@ -151,13 +151,13 @@ Stały agent homelabu: Claude Code w trybie Remote Control. Prace planuje w Line
 | Sieć | `192.168.51.15/24` statycznie w PVE, brama `192.168.51.1`. Na routerze ten sam adres jest zarezerwowany dla MAC `BC:24:11:57:72:A8` |
 | DNS | `192.168.51.13` (AdGuard) ustawiony w PVE (`nameserver`), domena `home`, `options single-request-reopen`. Do 2026-11-06 obejście `1.1.1.1`/`9.9.9.9` z czasu konfliktu IP ([HOM-30](https://linear.app/pawel-linkshell-homelab/issue/HOM-30)); pozostałe obejścia (IPv6 wyłączone w `/etc/sysctl.d/99-noipv6.conf`, IPv4 preferowane w `/etc/gai.conf`) zostały — są nieszkodliwe |
 | Usługa | `claude-rc.service`: tmux z `claude remote-control --name homelab --spawn=same-dir --permission-mode auto`, katalog roboczy `/home/claude/homelab`. `--spawn=same-dir` jest wymagane: `/home/claude/homelab` to repo git, więc bez tej flagi Remote Control po restarcie czeka na ręczny wybór trybu spawn i agent jest niedostępny |
-| Przekazanie pracy | Po skończonym etapie agent sam startuje nową sesję w tle (`scripts/agent/handoff`, Remote Control), zamiast prosić o `/clear`. Wyłącznik `~/.config/homelab/handoff-disabled`, limit 6 na dobę. Opis: [Przekazanie pracy agenta](agent-handoff.md) |
+| Przekazanie pracy | Po skończonym etapie agent sam startuje nową sesję w tle (`scripts/agent/handoff`, Remote Control), zamiast prosić o `/clear`. Wyłącznik `~/.config/homelab/handoff-disabled`, limit 6 na dobę. Opis: [Przekazanie pracy agenta](../../../../../docs/agent-handoff.md) |
 | Zużycie Claude | `claude-usage.timer` co 5 min zapisuje `/var/lib/claude-usage/usage.json` (limity 5 h i tygodniowy, kredyty, tokeny CT 103 i przebiegów CT 104); `claude-usage-http.service` wystawia go na `192.168.51.15:8770` dla Homepage. Obok `zasoby.json` (co 5 min, `pojemnosc zasoby`): obciążenie, PSI i swap CT 103 dla kafelka „CT 103 — obciążenie” i alertu Gatusa; ten sam odczyt hamuje liczbę równoległych sesji agentów ([HOM-544](https://linear.app/pawel-linkshell-homelab/issue/HOM-544)). Co noc o 05:05 `ct103-macierz-replay.timer` zapisuje `macierz-replay.json`: podsumowanie powtórki macierzy wykonalności z 14 dni dla kafelka „Powtórka macierzy” ([HOM-873](https://linear.app/pawel-linkshell-homelab/issue/HOM-873)). `task-cost.timer` codziennie o 06:40 zapisuje obok `tasks.json`: koszt zadań HOM zamkniętych z PASS ([HOM-175](https://linear.app/pawel-linkshell-homelab/issue/HOM-175)). Opis: [`deploy/claude-usage`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-usage) ([HOM-94](https://linear.app/pawel-linkshell-homelab/issue/HOM-94)) |
 | Dyspozytor recenzji PR (cień) | `merge-guard.service` ([HOM-811](https://linear.app/pawel-linkshell-homelab/issue/HOM-811)): co 5 min czyta otwarte PR-y i dopisuje decyzje do `/var/lib/merge-guard/decisions.jsonl`, niczego nie zmienia; logi `journalctl -u merge-guard.service`. Po scaleniu instaluje ją właściciel: [`deploy/merge-guard`](https://github.com/pawellinkshell/homelab/tree/main/deploy/merge-guard) |
 | Panel `merge-guard` | `merge-guard-ui.service` ([HOM-813](https://linear.app/pawel-linkshell-homelab/issue/HOM-813)): [http://192.168.51.15:8090](http://192.168.51.15:8090), tylko odczyt: tabela otwartych PR-ów i ostatnie decyzje z plików w `/var/lib/merge-guard/` oraz plan i limit aktywnego konta Claude (`CLAUDE_CONFIG_DIR` z `/etc/default/merge-guard`). Po scaleniu instaluje ją właściciel: [`deploy/merge-guard`](https://github.com/pawellinkshell/homelab/tree/main/deploy/merge-guard) |
 | Rundy `merge-guard` | `merge-guard-rundy.service` (root, port `8091`, [HOM-1011](https://linear.app/pawel-linkshell-homelab/issue/HOM-1011)): własna strona „Dodaj rundy” (panel do niej linkuje): po kodzie TOTP dopisuje jedną linię do `/etc/homelab/merge-guard-rundy`. Sekret TOTP w `/etc/homelab/merge-guard-rundy.totp` (root, 0600), stan w `/var/lib/merge-guard-rundy/`. Kod z `origin/main` instaluje właściciel skryptem `zainstaluj`, potem codziennie `merge-guard-rundy-sync.timer`: [`deploy/merge-guard-rundy`](https://github.com/pawellinkshell/homelab/tree/main/deploy/merge-guard-rundy) |
 | Testy działania stosów | `homelab-smoke.timer` co 30 min uruchamia smoke wszystkich stosów i zapisuje `/var/lib/claude-usage/smoke.json`; ten sam serwer `:8770` wystawia go dla kafelka „Testy działania”. Opis: [`.ai/platform/services/smoke/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/platform/services/smoke/kod) ([HOM-174](https://linear.app/pawel-linkshell-homelab/issue/HOM-174)) |
-| Kontrola rozjazdu wdrożeń | `homelab-drift.timer` codziennie o 09:40 wywołuje `ssh pve-op drift json` (komponenty `deploy` i stosy `app-deploy` kontra `origin/main`, tylko odczyt) i zapisuje `/var/lib/claude-usage/drift.json` dla kafelka „Zgodność wdrożeń”; rozjazd >24 h zakłada zadanie dla agentów. Opis: [Aktualizacje](aktualizacje.md#kontrola-rozjazdu-wdrożeń-z-main-hom-313) ([HOM-313](https://linear.app/pawel-linkshell-homelab/issue/HOM-313)) |
+| Kontrola rozjazdu wdrożeń | `homelab-drift.timer` codziennie o 09:40 wywołuje `ssh pve-op drift json` (komponenty `deploy` i stosy `app-deploy` kontra `origin/main`, tylko odczyt) i zapisuje `/var/lib/claude-usage/drift.json` dla kafelka „Zgodność wdrożeń”; rozjazd >24 h zakłada zadanie dla agentów. Opis: [Aktualizacje](../../../../../docs/aktualizacje.md#kontrola-rozjazdu-wdrożeń-z-main-hom-313) ([HOM-313](https://linear.app/pawel-linkshell-homelab/issue/HOM-313)) |
 | Wdrażanie aktualizacji Renovate | `homelab-renowacja.timer` co 30 min (:20 i :50, nigdy w oknie backupu 01:30–05:00) wdraża w CT 101 aktualizacje obrazów, które Renovate scalił do `main`, dla stosów z `[apps]`: `app-deploy`, test działania, przy ❌ `app-rollback`. Wynik trafia do komentarza pod PR-em Renovate; przy ❌ powstaje zadanie w Linear, a stos czeka na jego zamknięcie. Stan: `/var/lib/homelab-renowacja/stan.json`. Opis: [`.ai/platform/services/smoke/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/platform/services/smoke/kod) ([HOM-213](https://linear.app/pawel-linkshell-homelab/issue/HOM-213)) |
 | Użytkownik | `claude`, bez sudo; Claude Code w `~/.local/bin/claude`, `gh` w `~/.local/bin/gh` |
 | Reguły uprawnień | `/etc/claude-code/managed-settings.json` (`root`, agent nie ma zapisu): `ask` dla `ssh pve`, `ssh asus` i `scp` do hostów, `allow` dla `ssh pve-op`, opis środowiska dla trybu auto. Źródło i instalacja: [`deploy/claude-code`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-code). Ustawienia wspólne z CT 104 i laptopem (effort, autokompakcja, limity wyjścia, wyłączone konektory): `/etc/claude-code/managed-settings.d/10-wspolne.json` ([HOM-718](https://linear.app/pawel-linkshell-homelab/issue/HOM-718)) |
@@ -168,16 +168,16 @@ Uprawnienia agenta są celowo wąskie:
 |---|---|---|
 | GitHub | Fine-grained PAT tylko dla `pawellinkshell/homelab`: Contents i Pull requests (zapis), Actions i Metadata (odczyt) | `~/.config/gh/hosts.yml` w CT 103 |
 | Linear | MCP przez konektor claude.ai; gdy claude.ai ma awarię: skrypt `scripts/agent/linear` z własnym kluczem API `claude-ct103` (Read + Write, tylko zespół HOM) prosto do `api.linear.app` ([HOM-210](https://linear.app/pawel-linkshell-homelab/issue/HOM-210)) | Konektor: poza kontenerem (konto claude.ai); klucz: `~/.config/homelab/linear-token` (600) w CT 103 |
-| SSH do CT 101 i CT 109 | `claude` (grupa `docker`, czyli w praktyce root w CT 101 i CT 109); osobny klucz na kontener, oba tylko z `192.168.51.15`: `claude@ct103-docker-ct101` (`ssh docker`) i `claude@ct103-docker-ct109` (`ssh krytyczne`, przekierowanie tylko do sejfu). Opis: [klucze SSH agenta](klucze-ssh-agenta.md) | `~/.ssh/id_ed25519_ct101` i `~/.ssh/id_ed25519_ct109` w CT 103 |
-| SSH do hostów `pve` i ASUS | Konto `claude` z `sudo`, klucz `claude@ct103-hosts` tylko z `192.168.51.15`; **dostęp domyślnie wyłączony**, włączany przełącznikiem na Homepage (Agenci → Claude) na 1 h / 4 h / do końca dnia przez [`claude-gate`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-gate); `ssh pve`/`ssh asus` ocenia [bramka pasa 2](claude-gate.md), a `ssh pve-ask`/`ssh asus-ask` (klucz `claude@ct103-hosts-ask`) zatwierdza właściciel w Claude Code | `~/.ssh/id_ed25519_hosts` i `~/.ssh/id_ed25519_hosts_ask` w CT 103 |
+| SSH do CT 101 i CT 109 | `claude` (grupa `docker`, czyli w praktyce root w CT 101 i CT 109); osobny klucz na kontener, oba tylko z `192.168.51.15`: `claude@ct103-docker-ct101` (`ssh docker`) i `claude@ct103-docker-ct109` (`ssh krytyczne`, przekierowanie tylko do sejfu). Opis: [klucze SSH agenta](../../../../../docs/klucze-ssh-agenta.md) | `~/.ssh/id_ed25519_ct101` i `~/.ssh/id_ed25519_ct109` w CT 103 |
+| SSH do hostów `pve` i ASUS | Konto `claude` z `sudo`, klucz `claude@ct103-hosts` tylko z `192.168.51.15`; **dostęp domyślnie wyłączony**, włączany przełącznikiem na Homepage (Agenci → Claude) na 1 h / 4 h / do końca dnia przez [`claude-gate`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-gate); `ssh pve`/`ssh asus` ocenia [bramka pasa 2](../../../../../docs/claude-gate.md), a `ssh pve-ask`/`ssh asus-ask` (klucz `claude@ct103-hosts-ask`) zatwierdza właściciel w Claude Code | `~/.ssh/id_ed25519_hosts` i `~/.ssh/id_ed25519_hosts_ask` w CT 103 |
 | `ct101-op` w CT 101 (HOM-625) | Konto `claude`, klucz `claude@ct103-ct101-op` tylko z `192.168.51.15`, wymuszone polecenie [`ct101-op`](https://github.com/pawellinkshell/homelab/tree/main/.ai/infra/compute/docker/kod) (komponent pve-op `docker`) z `restrict` (bez powłoki): odczyt stałych dzienników, `ps`, `inspect`, `logs`, testy działania stosów, sprzątanie obrazów; alias `ssh docker-op`, dla timerów CT 103 | `~/.ssh/id_ed25519_ct101_op` w CT 103 |
-| `pve-op` na `pve` | Konto `pve-agent`, klucz `pve-op@ct103` tylko z `192.168.51.15`, wymuszone polecenie `pve-op` (bez powłoki); operacje z zamkniętej listy **bez przełącznika i bez zatwierdzania** (reguła `allow` dla `ssh pve-op`). Opis: [pve-op](pve-op.md) | `~/.ssh/id_ed25519_pve_op` w CT 103 |
+| `pve-op` na `pve` | Konto `pve-agent`, klucz `pve-op@ct103` tylko z `192.168.51.15`, wymuszone polecenie `pve-op` (bez powłoki); operacje z zamkniętej listy **bez przełącznika i bez zatwierdzania** (reguła `allow` dla `ssh pve-op`). Opis: [pve-op](../../../../../docs/pve-op.md) | `~/.ssh/id_ed25519_pve_op` w CT 103 |
 | API PVE | Token `claude-agent@pve!ro`, rola `PVEAuditor` na `/`, privsep; tylko odczyt. Połączenie przypina klucz publiczny certyfikatu `pve.home` | `~/.config/homelab/pve-token` (600) w CT 103 |
 | Rejestr przebiegów Orki (CT 104) | Login `claude-ct103` w Caddy, tylko API (`/orca/api/v1/*`; interfejs → 403). Odczyt i uruchamianie przebiegów, bez dostępu do powłoki CT 104 ([HOM-69](https://linear.app/pawel-linkshell-homelab/issue/HOM-69)) | `~/.config/homelab/orca-rejestr` (600) w CT 103; w CT 104 tylko hash bcrypt |
 
 Odebranie dostępu: unieważnij PAT na GitHubie; `pveum user token remove claude-agent@pve ro` na `pve`; usuń linie `ORCA_AGENT_*` z `/etc/caddy/orca-auth.env` w CT 104 i `systemctl restart caddy` (Caddy nie wystartuje z Caddyfile wymagającym tych zmiennych — wtedy przywróć `Caddyfile` sprzed HOM-69); usuń klucz z `/home/claude/.ssh/authorized_keys` w CT 101 i CT 109. Dostęp do hostów: wyłącz przełącznik na Homepage albo `systemctl stop claude-gate` na `pve`; całkowicie — `rm /etc/sudoers.d/claude-agent /home/claude/.ssh/authorized_keys` na każdym hoście.
 
-### Orca (CT 104) { #orca-ct-104 }
+### Orca (CT 104)
 
 Zadanie z Lineara → osobny git worktree → agent → testy → diff → PR. Projekt [Lokalne AI i agenci](https://linear.app/pawel-linkshell-homelab/project/lokalne-ai-i-agenci-5ef8844ad16b), wdrożenie [HOM-52](https://linear.app/pawel-linkshell-homelab/issue/HOM-52).
 
@@ -188,13 +188,13 @@ Osobny kontener, a nie CT 103, bo agenci Orca mają pełną powłokę w worktree
 | Kontener | CT 104 `orca`, Debian 13, unprivileged, `nesting=1`, `onboot=1`, strefa `Europe/Warsaw` (bez niej kontener działa w UTC i timery ruszają godzinę później, [HOM-67](https://linear.app/pawel-linkshell-homelab/issue/HOM-67)) |
 | Zasoby | 4 rdzenie, 6 GiB RAM (+2 GiB swap), `cpuunits 50`, 32 GB na `local-lvm`; usługa ma `MemoryMax=6G`. Limit 3 GiB (+1 GiB swap) z [HOM-542](https://linear.app/pawel-linkshell-homelab/issue/HOM-542) okazał się za mały: 1.12 CT dławił się ([HOM-793](https://linear.app/pawel-linkshell-homelab/issue/HOM-793)) |
 | Sieć | `192.168.51.16/24` statycznie w PVE, brama `192.168.51.1`, DNS `192.168.51.13` i `192.168.51.1`. Na routerze rezerwacja dla MAC `BC:24:11:96:C5:98` |
-| Serwer Orca | `orcad.service` (użytkownik `dev`), nasłuch tylko `127.0.0.1` (zwykle port `6800`), start z kontenerem bez laptopa. Opis: [niżej](#serwer-orca-ct-104), [HOM-1186](https://linear.app/pawel-linkshell-homelab/issue/HOM-1186) |
+| Serwer Orca | `orcad.service` (użytkownik `dev`), nasłuch tylko `127.0.0.1` (zwykle port `6800`), start z kontenerem bez laptopa. Opis: [niżej](#serwer-orca-orcad), [HOM-1186](https://linear.app/pawel-linkshell-homelab/issue/HOM-1186) |
 | Rejestr przebiegów Orca | `orca-rejestr.service` (użytkownik `dev`), nasłuch tylko `127.0.0.1:4322`, za Caddy pod `http://orca.home/orca/api/v1/` dla skryptów w CT 103 (login `claude-ct103`). Dane: `~dev/.local/state/homelab/orca-runs/` (w nocnym `vzdump`). Opis: [`deploy/orca`](https://github.com/pawellinkshell/homelab/blob/main/deploy/orca/README.md#rejestr-przebiegów-orca-dla-ct-103-hom-659), [HOM-659](https://linear.app/pawel-linkshell-homelab/issue/HOM-659) |
 | Agenci | Claude Code w `~/.npm-global/bin` użytkownika `dev`, jedyny runner. Model lokalny (OpenCode + Ollama) przetestowany i odrzucony — [wyniki pilota](https://github.com/pawellinkshell/homelab/blob/main/deploy/orca/README.md#wyniki-pilota-tylko-runner-claude), [HOM-68](https://linear.app/pawel-linkshell-homelab/issue/HOM-68) |
 | Bramka poleceń | Hook `PreToolUse` w `/etc/claude-code/managed-settings.json`: twarde reguły, lista dozwolonych, potem ocena ryzyka przez Jev; błąd oznacza blokadę ([HOM-74](https://linear.app/pawel-linkshell-homelab/issue/HOM-74), [opis](https://github.com/pawellinkshell/homelab/blob/main/docs/jev.md#bramka-poleceń-w-ct-104-hom-74)). Obok leży plik wspólny `managed-settings.d/10-wspolne.json` z `deploy/claude-code` ([HOM-718](https://linear.app/pawel-linkshell-homelab/issue/HOM-718)), bez hooków |
 | Dostęp do panelu | [http://orca.home](http://orca.home): Caddy na `:80` z basic auth ([HOM-60](https://linear.app/pawel-linkshell-homelab/issue/HOM-60)); od [HOM-1275](https://linear.app/pawel-linkshell-homelab/issue/HOM-1275) tylko rejestr Orca `/orca/*`. Drugi login `claude-ct103` (agent w CT 103) ma tylko rejestr Orca `/orca/api/v1/*` ([HOM-659](https://linear.app/pawel-linkshell-homelab/issue/HOM-659)). Hash hasła w `/etc/caddy/orca-auth.env` (600, poza repo), zmiana: na `pve` `pct enter 104`, potem `/usr/local/sbin/orca-set-password` (sesja `pct enter` nie ma `/usr/local/sbin` w PATH); bez pliku Caddy nie startuje. Tailscale: węzeł `orca` (userspace), `tailscale serve` → Caddy, [https://orca.tail5ef6d5.ts.net](https://orca.tail5ef6d5.ts.net), tylko tailnet, bez Funnela ([HOM-58](https://linear.app/pawel-linkshell-homelab/issue/HOM-58)) |
 | Backup | Nocny `vzdump` (`all=1`, tryb snapshot) obejmuje cały CT 104: repo, worktree, stan Tailscale (`/var/lib/tailscale`), konfiguracja Caddy (`/etc/caddy`) i logowania. Brak bind mountów |
-| Aktualizacje | Debian: `unattended-upgrades` (security, ok. 05:30; obejmuje też Caddy z Debiana); w CT 104 także repozytoria Tailscale (`/etc/apt/apt.conf.d/53orca-tailscale`) i GitHub CLI (`53orca-gh`, HOM-660). Narzędzia npm (Claude Code, Codex): `homelab-npm-update.timer` codziennie ok. 05:45, `npm update -g`; po zmianie wersji Claude Code start [testów regresji agentów](agent-eval.md) w Orce, gdy automatyzacja `homelab/agent-eval` jest włączona (HOM-75, HOM-1036). Sprzątanie `/tmp` (tmpfs): `homelab-tmp-clean.timer` co godzinę usuwa katalogi tymczasowe `dev` starsze niż doba i zgłasza błąd przy zajętości i-węzłów powyżej 80% (HOM-848). Repo i workflow: `homelab-repo-sync.timer` co 5 min, `git pull` `main` (HOM-80). Ten sam timer instaluje z `origin/main` bramkę poleceń Jev (HOM-74) |
+| Aktualizacje | Debian: `unattended-upgrades` (security, ok. 05:30; obejmuje też Caddy z Debiana); w CT 104 także repozytoria Tailscale (`/etc/apt/apt.conf.d/53orca-tailscale`) i GitHub CLI (`53orca-gh`, HOM-660). Narzędzia npm (Claude Code, Codex): `homelab-npm-update.timer` codziennie ok. 05:45, `npm update -g`; po zmianie wersji Claude Code start [testów regresji agentów](../../../../../docs/agent-eval.md) w Orce, gdy automatyzacja `homelab/agent-eval` jest włączona (HOM-75, HOM-1036). Sprzątanie `/tmp` (tmpfs): `homelab-tmp-clean.timer` co godzinę usuwa katalogi tymczasowe `dev` starsze niż doba i zgłasza błąd przy zajętości i-węzłów powyżej 80% (HOM-848). Repo i workflow: `homelab-repo-sync.timer` co 5 min, `git pull` `main` (HOM-80). Ten sam timer instaluje z `origin/main` bramkę poleceń Jev (HOM-74) |
 
 Rejestr Orca **nie ma własnego logowania**, dlatego każda droga do niego (LAN i Tailscale) przechodzi przez Caddy z hasłem. Nie wystawiaj portu `4322` i nie włączaj Funnela.
 
@@ -204,12 +204,12 @@ Uprawnienia:
 |---|---|---|
 | GitHub | Fine-grained PAT tylko dla `pawellinkshell/homelab`: Contents, Pull requests i Commit statuses (zapis; statusy od HOM-660 dla `pr-review` z CT 104), Actions i Metadata (odczyt); bez Workflows. Odczytu „check runs” token fine-grained nie dostaje (GitHub zawsze zwraca 403), CI czyta się przez `gh run list`. Osobny od PAT-a CT 103. Bez odczytu Actions i Commit statuses węzeł `github.wait-ci` nie widzi wyniku CI i czeka do limitu czasu ([HOM-490](https://linear.app/pawel-linkshell-homelab/issue/HOM-490)) | `~dev/.config/gh/hosts.yml` w CT 104 |
 | API PVE | Bez własnego tokenu PVE (dawny token diagnostyczny CT 104 usunął właściciel 15.12.2026, HOM-1620). Narzędzie [`pve-diag`](https://github.com/pawellinkshell/homelab/blob/main/deploy/orca/README.md#diagnostyka-proxmoxa-pve-diag-hom-54) czyta API przez bramkę podglądu (CT 108, jej token `PVEAuditor`, HOM-247) | `~dev/.config/homelab/bramka-token` (600) w CT 104 |
-| SSH do hostów i CT 101 | Powłoki **brak**. Na `pve` tylko [`pve-op`](pve-op.md) (konto `pve-agent`, klucz `pve-op@ct104` tylko z `192.168.51.16`, zamknięta lista operacji); reszta działań na hostach idzie przez CT 103 i claude-gate | `~dev/.ssh/id_ed25519_pve_op` w CT 104 |
+| SSH do hostów i CT 101 | Powłoki **brak**. Na `pve` tylko [`pve-op`](../../../../../docs/pve-op.md) (konto `pve-agent`, klucz `pve-op@ct104` tylko z `192.168.51.16`, zamknięta lista operacji); reszta działań na hostach idzie przez CT 103 i claude-gate | `~dev/.ssh/id_ed25519_pve_op` w CT 104 |
 | Docker | Brak | — |
 
 Odebranie dostępu: unieważnij PAT na GitHubie; usuń `~dev/.config/homelab/bramka-token` w CT 104; `systemctl stop caddy` i `tailscale serve --https=443 off` w CT 104 (lub usuń węzeł `orca` w panelu Tailscale); `systemctl disable --now orcad` w CT 104 albo `pct stop 104`.
 
-#### Serwer Orca (`orcad`) { #serwer-orca-ct-104 }
+#### Serwer Orca (`orcad`)
 
 `orcad` prowadzi harmonogramy, boty i terminale agentów w CT 104. Instaluje i aktualizuje go aplikacja Orca z laptopa (`~dev/.orca-remote`), a [`orcad.service`](https://github.com/pawellinkshell/homelab/blob/main/deploy/orca/orcad.service) uruchamia zainstalowaną wersję przy starcie kontenera ([HOM-1186](https://linear.app/pawel-linkshell-homelab/issue/HOM-1186)). Skrypt [`orcad-start`](https://github.com/pawellinkshell/homelab/blob/main/deploy/orca/orcad-start) zostawia te same pliki stanu co laptop, więc laptop po połączeniu używa działającego serwera zamiast uruchamiać drugi.
 
@@ -221,7 +221,7 @@ Odebranie dostępu: unieważnij PAT na GitHubie; usuń `~dev/.config/homelab/bra
 
 Ograniczenia: serwer uruchomiony przez laptop (na przykład po aktualizacji Orca) działa poza usługą do następnego startu kontenera. Jego awarię pokaże Gatus, ale systemd go nie podniesie. Bez włączonych automatyzacji `orcad` może sam się zakończyć po 15 minutach bezczynności i usługa go wtedy nie wznawia.
 
-### Runner GitHub Actions (CT 105) { #runner-github-actions-ct-105 }
+### Runner GitHub Actions (CT 105)
 
 Sprawdzenia PR (`.github/workflows/pr-checks.yml`) działają na własnym runnerze zamiast na serwerach GitHuba, bo repo jest prywatne, a darmowy limit 2000 minut miesięcznie skończył się 2026-11-13 ([HOM-211](https://linear.app/pawel-linkshell-homelab/issue/HOM-211), ([HOM-212](https://linear.app/pawel-linkshell-homelab/issue/HOM-212))). Minuty własnego runnera nie są liczone do limitu.
 
@@ -235,7 +235,7 @@ Sprawdzenia PR (`.github/workflows/pr-checks.yml`) działają na własnym runner
 
 Odebranie dostępu: GitHub → repo → Settings → Actions → Runners → usuń `gh-runner`; `pct stop 105`.
 
-### Dysk sieciowy (CT 106) { #dysk-sieciowy-ct-106 }
+### Dysk sieciowy (CT 106)
 
 Szybki dysk sieciowy dla domu według [badania HOM-15](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/compute/nas/kod/README.md#szybki-dysk-sieciowy-badanie-i-decyzja), na dysku właściciela zamiast zakupu ([HOM-281](https://linear.app/pawel-linkshell-homelab/issue/HOM-281)).
 
@@ -249,9 +249,9 @@ Szybki dysk sieciowy dla domu według [badania HOM-15](https://github.com/pawell
 
 Instalacja i hasła: [`.ai/infra/compute/nas/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/infra/compute/nas/kod).
 
-### Bramka podglądu (CT 108) { #bramka-podgladu-ct-108 }
+### Bramka podglądu (CT 108)
 
-Bramka, przez którą agenci czytają usługi tylko do odczytu ([Bramka podglądu](bramka-podgladu.md)). Osobny CT, żeby agent z `ssh docker` (CT 101) nie mógł odczytać jej danych logowania ([HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309)).
+Bramka, przez którą agenci czytają usługi tylko do odczytu ([Bramka podglądu](../../../../../docs/bramka-podgladu.md)). Osobny CT, żeby agent z `ssh docker` (CT 101) nie mógł odczytać jej danych logowania ([HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309)).
 
 | Element | Ustawienie |
 |---|---|
@@ -267,7 +267,7 @@ Instalacja: [`deploy/bramka`](https://github.com/pawellinkshell/homelab/tree/mai
 
 Instancja ma wdrożone integracje (Hue, Matter, Tuya, Samsung, Electrolux; szczegóły w [planie smart home](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/homeassistant/kod/README.md#smart-home-plan)). Automatyka domu żyje też w Aqara Home (hub Aqara M3, setki scen i automatyzacji) i w Apple HomeKit. Przenosin do HA nie robić kosztem utraty scen Aqara — patrz projekt [Home Assistant i Aqara](https://linear.app/pawel-linkshell-homelab/project/home-assistant-i-aqara-deeb745b9a16) w Linear i [rekomendacja integracji](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/homeassistant/kod/README.md#aqara-home-assistant) (HOM-11).
 
-Linki usług: [Immich](http://192.168.51.12:2283) · [Immich Power Tools](http://192.168.51.12:8001) · [Vaultwarden](https://vault.tail5ef6d5.ts.net). Adresy Home Assistant i AdGuard są w [katalogu usług](service-addresses.md) i wymagają uzupełnienia.
+Linki usług: [Immich](http://192.168.51.12:2283) · [Immich Power Tools](http://192.168.51.12:8001) · [Vaultwarden](https://vault.tail5ef6d5.ts.net). Adresy Home Assistant i AdGuard są w [katalogu usług](../../../../../docs/service-addresses.md) i wymagają uzupełnienia.
 
 ## Crucial X9 Pro: dane Immicha, dokumenty, poczta, filmy i muzyka
 
@@ -302,7 +302,7 @@ Linki usług: [Immich](http://192.168.51.12:2283) · [Immich Power Tools](http:/
 | Backup dysku sieciowego | W tym samym skrypcie, po archiwum zdrowia, przed mediami; `/mnt/szybki` (CT 106 `nas`) bez `lost+found`; brak wpisu w fstab = pominięty, dysk odłączony = błąd | PBS datastore `wd12`; grupa `host/nas-auto` | `keep-daily=14`, `keep-weekly=8`, `keep-monthly=12` ([HOM-281](https://linear.app/pawel-linkshell-homelab/issue/HOM-281)) |
 | Backup filmów i muzyki | W tym samym skrypcie, po Immichu; pusty folder jest pomijany | PBS datastore `wd12`; grupa `host/media-library-auto` | `keep-daily=7`, `keep-weekly=4` ([HOM-96](https://linear.app/pawel-linkshell-homelab/issue/HOM-96)) |
 
-Ostatni potwierdzony `vzdump` z 2026-11-06 zakończył się `OK` około 02:01 dla VM 100, CT 101 i CT 102. CT 103 powstał później tego dnia; zadanie ma `all=1`, więc obejmie go od przebiegu w nocy z 6 na 7.11 — do potwierdzenia w historii zadań. Backup Immicha z 2026-11-06 zakończył się około 04:47: przetworzył `836,555 GiB`, ponownie wykorzystał `836,364 GiB`, a do backupu miał `195,47 MiB`; skan trwał około 46 min 52 s. Po wdrożeniu hooka Immich nie ma stałej godziny startu. Szczegóły znajdują się w [spisie automatyzacji](automation-inventory.md).
+Ostatni potwierdzony `vzdump` z 2026-11-06 zakończył się `OK` około 02:01 dla VM 100, CT 101 i CT 102. CT 103 powstał później tego dnia; zadanie ma `all=1`, więc obejmie go od przebiegu w nocy z 6 na 7.11 — do potwierdzenia w historii zadań. Backup Immicha z 2026-11-06 zakończył się około 04:47: przetworzył `836,555 GiB`, ponownie wykorzystał `836,364 GiB`, a do backupu miał `195,47 MiB`; skan trwał około 46 min 52 s. Po wdrożeniu hooka Immich nie ma stałej godziny startu. Szczegóły znajdują się w [spisie automatyzacji](../../../../../docs/automation-inventory.md).
 
 <a id="incydent-lenovo-link-2026-11-06"></a>
 
@@ -326,7 +326,7 @@ journalctl -b -1 --since "2026-11-06 13:20" --until "2026-11-06 13:40" --no-page
 journalctl -k -b -1 --since "2026-11-06 13:20" --until "2026-11-06 13:40" --no-pager
 ```
 
-Jeśli poprzedni boot nie jest dostępny, przyczyna pozostaje nieustalona. Zobacz [pełny opis i dalsze kroki](automation-inventory.md#incydent-lenovo-pbs-2026-11-06).
+Jeśli poprzedni boot nie jest dostępny, przyczyna pozostaje nieustalona. Zobacz [pełny opis i dalsze kroki](../../../../../docs/automation-inventory.md#incydent-lenovo-pbs-2026-11-06).
 
 <a id="incydent-utraty-lacza-2026-11-22"></a>
 
@@ -351,8 +351,8 @@ Skrypty i jednostki są w repo: [`.ai/platform/services/nightly-backup/kod`](htt
 | `/usr/local/sbin/immich-after-vzdump` (hook, `script:` w `/etc/vzdump.conf`) | Po `job-end` albo `job-abort` zadania do `pbs-wd12` uruchamia backup Immicha |
 | `/usr/local/sbin/immich-pbs-backup` | Backup Immicha, potem filmów i muzyki (`/mnt/crucial/media`), prune obu grup |
 | `immich-library-backup.service` | Usługa uruchamiana hookiem; `ExecStopPost` = `pbs-poweroff` (dawny timer 04:00 usunięty 2026-11-08, HOM-92) |
-| `/usr/local/sbin/zrzuty-baz` | W hooku `job-start`, po kopii bazy Vaultwardena: zrzuty sejfu, Firefly i Spliit do `/mnt/crucial/zrzuty` ([Kopia poza domem](kopia-poza-domem.md#zrzuty-baz), HOM-250) |
-| `/usr/local/sbin/kopia-poza-domem`, `kopia-poza-domem.timer` (05:00), `kopia-poza-domem-narzedzia.timer` (sobota 10:30) | Kopia Cruciala poza dom: restic przez rclone na Google Drive, z limitem wysyłania; restic i rclone w `/usr/local/bin`, sekrety w `/etc/kopia-poza-domem/` (tylko właściciel) ([Kopia poza domem](kopia-poza-domem.md#wysylka), HOM-251) |
+| `/usr/local/sbin/zrzuty-baz` | W hooku `job-start`, po kopii bazy Vaultwardena: zrzuty sejfu, Firefly i Spliit do `/mnt/crucial/zrzuty` ([Kopia poza domem](../../../../../docs/kopia-poza-domem.md#zrzuty-baz), HOM-250) |
+| `/usr/local/sbin/kopia-poza-domem`, `kopia-poza-domem.timer` (05:00), `kopia-poza-domem-narzedzia.timer` (sobota 10:30) | Kopia Cruciala poza dom: restic przez rclone na Google Drive, z limitem wysyłania; restic i rclone w `/usr/local/bin`, sekrety w `/etc/kopia-poza-domem/` (tylko właściciel) ([Kopia poza domem](../../../../../docs/kopia-poza-domem.md#wysylka), HOM-251) |
 | `/usr/local/sbin/pbs-poweroff` | Czeka na koniec `vzdump` (maks. 2 h) i wyłącza ASUS-a, niezależnie od wyniku backupu Immicha |
 | `/etc/proxmox-backup/immich-backup.env` | Dane repozytorium i uwierzytelnianie — plik poufny |
 | Nakładka `immich-library-backup.service.d/vzdump-order.conf` → `/usr/local/sbin/wait-for-vzdump` | Przed backupem Immicha czeka na koniec zadania `vzdump` (maks. 10 min; po limicie backup Immicha jest pomijany, ASUS i tak się wyłącza) |
@@ -380,7 +380,7 @@ flowchart TD
     I --> J
 ```
 
-Kolejność ręczna do sprawdzenia następnego dnia: najpierw log WoL, potem historia `vzdump` w PVE, następnie log usługi Immich, a na końcu stan ASUS/PBS. Szczegóły i ASCII przebieg znajdują się w [spisie automatyzacji](automation-inventory.md#kolejność-przebiegu-i-warunki-zakończenia).
+Kolejność ręczna do sprawdzenia następnego dnia: najpierw log WoL, potem historia `vzdump` w PVE, następnie log usługi Immich, a na końcu stan ASUS/PBS. Szczegóły i ASCII przebieg znajdują się w [spisie automatyzacji](../../../../../docs/automation-inventory.md#kolejność-przebiegu-i-warunki-zakończenia).
 
 **Wynik `vzdump`:** skrypty czekają tylko na koniec zadania `vzdump`. Wynik zadania sprawdza osobno [`vzdump-check`](https://github.com/pawellinkshell/homelab/tree/main/.ai/platform/services/vzdump-check/kod) ([HOM-21](https://linear.app/pawel-linkshell-homelab/issue/HOM-21)): po backupie Immicha (wpis w dzienniku `immich-library-backup.service`) i codziennie o 06:00 (`vzdump-check.timer`; przy błędzie usługa ma stan `failed`). Nieudany `vzdump` nie zatrzymuje wyłączenia ASUS-a. Na Homepage wynik pokazuje kafelek „Ostatni vzdump”.
 
@@ -397,4 +397,4 @@ Użytkownik usunął zadanie `crucial-backup`, jego widoczne archiwa oraz wpis s
 3. W PBS pod `192.168.51.14:8007` sprawdź snapshoty datastore `wd12`, w tym `host/immich-library-auto`, `host/documents-auto` i `host/media-library-auto`.
 4. Przed traktowaniem kopii jako ochrony produkcyjnej wykonaj test odtwarzania.
 
-Gotowe notatki w GUI: [Centrum danych Lenovo](notatki-proxmox/lenovo-centrum-danych.md) i [węzeł Lenovo `pve`](notatki-proxmox/lenovo-wezel-pve.md).
+Gotowe notatki w GUI: [Centrum danych Lenovo](../../../../../docs/notatki-proxmox/lenovo-centrum-danych.md) i [węzeł Lenovo `pve`](../../../../../docs/notatki-proxmox/lenovo-wezel-pve.md).

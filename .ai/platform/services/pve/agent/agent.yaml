@@ -23,7 +23,7 @@ tools:
     - ssh pve-op diag pve storage
     - ssh pve-op drift
     - ssh pve-op recent
-write_paths: [docs/lenovo-pve.md, .ai/platform/services/pve/agent/card.md, .ai/platform/services/pve/agent/generated.md]
+write_paths: [.ai/infra/nodes/lenovo/kod/README.md, .ai/platform/services/pve/agent/card.md, .ai/platform/services/pve/agent/generated.md]
 never:
   - change host network, storage, fstab or guest config (owner, lane 3)
   - reboot pve or stop a guest without an owner decision

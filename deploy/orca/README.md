@@ -1,6 +1,6 @@
 # Orca w CT 104
 
-Silnik przebiegów agentów w CT 104 to Orca (`orcad`, rejestr przebiegów `orca-rejestr`). Jednostki synchronizacji i aktualizacji npm mają od HOM-1556 nazwy `homelab-repo-sync` i `homelab-npm-update`; skrypty haseł Caddy od HOM-1558 nazywają się `orca-add-agent` i `orca-set-password`, a plik z hashami `/etc/caddy/orca-auth.env`. Opis kontenera i uprawnień: [Lenovo PVE → Orca (CT 104)](../../docs/lenovo-pve.md#orca-ct-104). Wdrożenie: [HOM-52](https://linear.app/pawel-linkshell-homelab/issue/HOM-52). Dawny silnik: [Historia](#historia).
+Silnik przebiegów agentów w CT 104 to Orca (`orcad`, rejestr przebiegów `orca-rejestr`). Jednostki synchronizacji i aktualizacji npm mają od HOM-1556 nazwy `homelab-repo-sync` i `homelab-npm-update`; skrypty haseł Caddy od HOM-1558 nazywają się `orca-add-agent` i `orca-set-password`, a plik z hashami `/etc/caddy/orca-auth.env`. Opis kontenera i uprawnień: [Lenovo PVE → Orca (CT 104)](../../.ai/infra/nodes/lenovo/kod/README.md#orca-ct-104). Wdrożenie: [HOM-52](https://linear.app/pawel-linkshell-homelab/issue/HOM-52). Dawny silnik: [Historia](#historia).
 
 | Plik | Cel w CT 104 |
 |---|---|
