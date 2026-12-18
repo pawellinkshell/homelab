@@ -106,6 +106,7 @@ ssh pve-op deploy orca        # instalacja, daemon-reload, restart usług z mani
 | `straznik-lacza` | `pve` | timer `straznik-lacza` (co minutę, [HOM-475](https://linear.app/pawel-linkshell-homelab/issue/HOM-475)) |
 | `vzdump-check` | `pve` | timer `vzdump-check`; nakładka na `immich-library-backup.service` bez restartu |
 | `nightly-backup` | `pve` | timer `wake-pbs-for-backup`; hook `vzdump`, usługa i skrypty backupu Immicha, wyłączanie ASUS-a; bez restartu (usługi jednorazowe) |
+| `vaultwarden` | `pve` | tylko skrypt nocnej kopii bazy sejfu `vaultwarden-db-backup` ([HOM-1710](https://linear.app/pawel-linkshell-homelab/issue/HOM-1710)), bez usług; stos sejfu w CT 109 wdraża właściciel ręcznie |
 | `bramka` | CT 108 | bramka podglądu agentów ([HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309)): pliki w `/usr/local/lib/bramka`, restart `bramka.service` (`docker compose up`) przy zmianie stosu; `bramka.env` w CT zapisuje tylko właściciel |
 | `unattended-upgrades` | CT 101–104 | restart timerów `apt-daily*`; **tylko w nocy** (CT 101 i 102) |
 

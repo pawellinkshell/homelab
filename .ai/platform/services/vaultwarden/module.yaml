@@ -1,0 +1,6 @@
+smoke:
+  e2e:
+    none: 'skrypt kopii bazy na pve, bez WWW; stos sejfu wdraża właściciel'
+deploy:
+  mode: manual
+  why: 'sejf haseł: stos wdraża właściciel (HOM-417), a skrypt kopii bazy agent przez `ssh pve-op deploy vaultwarden` poza 01:00–05:00'

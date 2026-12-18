@@ -1,0 +1,7 @@
+{
+  "description": "Consistent Vaultwarden database copy on pve, run by the vzdump hook of nightly-backup (HOM-227). Only this script: the vault stack itself is deployed by hand.",
+  "targets": ["pve"],
+  "files": [
+    {"src": "vaultwarden-db-backup", "dest": "/usr/local/sbin/vaultwarden-db-backup", "mode": "0700"}
+  ]
+}
