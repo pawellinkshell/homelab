@@ -13,6 +13,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 FILES = ("scripts/agent/zdalnie.py", "deploy/claude-code/laptop-brama",
@@ -342,6 +343,13 @@ class A8Inventory(unittest.TestCase):
         self.env = {**os.environ, "ZDALNIE_OSRELEASE": str(self.tmp / "wsl"),
                     "HOME": str(self.tmp), "PYTHONDONTWRITEBYTECODE": "1"}
 
+    def hidden(self):
+        """Tracked files an eval keeps off the disk (eval-glowa): never read from the index, the key stays hidden."""
+        listed = subprocess.run(["git", "ls-files", "-v", "-z"], cwd=ROOT, capture_output=True,
+                                text=True, check=True).stdout
+        return {entry[2:] for entry in listed.split("\0")
+                if entry.startswith("S ") and not (ROOT / entry[2:]).exists()}
+
     def found(self):
         # shortcut: platform scripts (.ai/platform/**/kod) count only once listed; scan them all when the smoke
         # scripts (HOM-1738) have settled there
@@ -350,7 +358,7 @@ class A8Inventory(unittest.TestCase):
                                  ".ai/modules/*/kod/*", *platform],
                                 cwd=ROOT, capture_output=True, text=True, check=True).stdout
         names = set()
-        for name in filter(None, listed.split("\0")):
+        for name in sorted(set(filter(None, listed.split("\0"))) - self.hidden()):
             path = Path(name)
             if (path.name.startswith("test_") or path.suffix in DATA or name in GENERATED
                     or {"data", "fixtures"} & set(path.parts)):
@@ -363,11 +371,36 @@ class A8Inventory(unittest.TestCase):
         found = self.found()
         self.assertEqual(sorted(found - set(self.scripts)), [],
                          "add to deploy/claude-code/zdalne.json `skrypty`")
-        self.assertEqual(sorted(set(self.scripts) - found - self.delegated), [],
+        self.assertEqual(sorted(set(self.scripts) - found - self.delegated - self.hidden()), [],
                          "stale entry in `skrypty`")
         self.assertEqual({v for v in self.scripts.values()} - MODES, set())
         self.assertEqual({k for k, v in self.scripts.items() if v == "przez-ct103"},
                          self.delegated)
+
+    def test_only_a_file_hidden_by_skip_worktree_is_left_out(self):
+        """An eval worktree keeps grade.py off the disk (eval-glowa); no other missing file passes."""
+        repo, name = self.tmp / "hidden", ".ai/modules/x/kod/grade.py"
+        path = repo / name
+        path.parent.mkdir(parents=True)
+        path.write_text("KEY = '~/.config/homelab/key'\n")
+        self.scripts = {name: "lokalnie"}
+
+        def git(*args):
+            subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+
+        git("init", "-q")
+        git("add", ".")
+        with mock.patch.dict(globals(), ROOT=repo):
+            self.assertEqual(self.found(), {name})
+            path.unlink()
+            with self.assertRaises(FileNotFoundError):
+                self.found()
+            git("update-index", "--skip-worktree", "--", name)
+            self.assertEqual(self.found(), set())
+            self.assertEqual(self.hidden(), {name})
+            path.write_text("KEY = '~/.config/homelab/key'\n")
+            self.assertEqual(self.found(), {name})
+            self.assertEqual(self.hidden(), set())
 
     def test_ct103_only_scripts_refuse_on_the_laptop(self):
         only = sorted(k for k, v in self.scripts.items() if v == "tylko-ct103")
