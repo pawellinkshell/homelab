@@ -194,7 +194,9 @@ class UnitTest(unittest.TestCase):
         self.assertEqual(am.classify(".ai/modules/firefly/kod/docker-compose.yml"), "B")
         self.assertEqual(am.classify(".ai/modules/pve-op/kod/pve-op"), "C")
         self.assertEqual(am.classify(".ai/modules/agent-eval/kod/key.json"), "C")  # HOM-1360: no deploy twin
-        self.assertIsNone(am.classify(".ai/modules/vaultwarden/kod/docker-compose.yml"))
+        # HOM-1785: the vault is the owner's although pve-op installs its backup script
+        for f in ("docker-compose.yml", "sejf-dostep", "vaultwarden-db-backup"):
+            self.assertEqual(am.classify(".ai/platform/services/vaultwarden/kod/" + f), "C", f)
         # the module's cards around kod/ stay class A
         for p in (".ai/modules/firefly/card.md", ".ai/modules/pve-op/card.md", ".ai/modules/x/kodx/a.md",
                   ".ai/modules/firefly/agent/kod/a.md", ".ai/modules/index.md"):
@@ -242,8 +244,8 @@ class UnitTest(unittest.TestCase):
 
     def test_no_class(self):
         # live with no rollback, or not on any list: the owner merges
-        for p in ("deploy/vaultwarden/docker-compose.yml", "deploy/newstack/docker-compose.yml",
-                  "deploy/README.md", "deploy/homepage", "deploy/vaultwarden/README.md",
+        for p in ("deploy/newstack/docker-compose.yml",
+                  "deploy/README.md", "deploy/homepage", "deploy/newstack/README.md",
                   "deploy/gh-runner/x", ".ai/orca/eval/key.json", ".ai/orca/config.json",
                   ".ai/okf/sub/x.md", ".ai/okf/x.py", ".ai/orca/inne.yaml", ".ai/inne/s/card.md",
                   ".gitignore", "Makefile", "requirements.txt"):
