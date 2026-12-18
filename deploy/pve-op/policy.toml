@@ -15,7 +15,7 @@ mutating_per_day = 100
 # pve-op and claude-gate are refused in code (tier 3) even if listed here.
 components = ["update-report", "glances", "orca", "unattended-upgrades", "vzdump-check",
               "nightly-backup", "claude-usage", "smoke", "lab", "bramka", "straznik-lacza",
-              "docker"]   # HOM-625: CT 101 forced command ct101-op of the timer key; night only (CT 101); HOM-1676 renamed
+              "docker", "vaultwarden"]   # HOM-625: CT 101 forced command ct101-op of the timer key; night only (CT 101); HOM-1676 renamed
 
 [apps]
 # Docker Compose stacks that `app-deploy` may install from origin/main into /opt/<stack> in
@@ -27,7 +27,8 @@ components = ["update-report", "glances", "orca", "unattended-upgrades", "vzdump
 cts = ["101", "109", "110"]
 # bramka left for CT 108 (HOM-309): root `deploy bramka`, so agents cannot read its credentials.
 # HOM-417: firefly, spliit, zdrowie, beets, filebrowser, immich-power-tools joined; vaultwarden
-# stays manual (owner decision in card vaultwarden: the password vault is deployed by hand).
+# stays manual (owner decision in card vaultwarden: the password vault is deployed by hand);
+# its `[deploy]` component installs only the database copy script on pve (HOM-1710).
 stacks = ["homepage", "navidrome", "jellyfin", "paperless", "poczta", "ezviz-proxy", "wymiana", "glos", "pytania",
           "tailnet", "pocket-id", "immich", "metryki", "wud-krytyczne", "wiedza", "firefly", "spliit", "zdrowie",
           "beets", "filebrowser", "immich-power-tools", "langfuse"]

@@ -17,4 +17,4 @@ invariants:
 documented:
   - id: nightly-db-copy
     rule: vzdump job-start runs vaultwarden-db-backup (integrity check, keep 7).
-    enforced_by: .ai/platform/services/nightly-backup/kod/vaultwarden-db-backup (test_nightly_backup.py)
+    enforced_by: .ai/platform/services/vaultwarden/kod/vaultwarden-db-backup (test_vaultwarden_db_backup.py)
