@@ -307,6 +307,21 @@ class Platform(unittest.TestCase):  # HOM-1127 A1: a tree after T7, no old servi
             self.assertEqual(ma.agent_yaml(root, "homepage")[1], ".ai/platform/services/homepage/agent")
             self.assertEqual(ma.role_paths(root, "homepage"), ["deploy/homepage/**"])
 
+    def test_unit_agent_found(self):  # HOM-1794 A2: agent/ next to an engine or compute card
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            for unit, dom in ((".ai/platform/engine/bramka", "platform"), (".ai/infra/compute/docker", "platform")):
+                (root / unit / "agent").mkdir(parents=True)
+                (root / unit / "agent/agent.yaml").write_text(f"service: {Path(unit).name}\ndomain: {dom}\n")
+                (root / unit / "card.md").write_text(f"---\ncode_refs: [{unit}/kod/**]\n---\n")
+            self.assertEqual(ma.agent_names(root), ["bramka", "docker"])
+            self.assertEqual(ma.agent_yaml(root, "bramka")[1], ".ai/platform/engine/bramka")
+            self.assertEqual(ma.role_paths(root, "docker"),
+                             [".ai/infra/compute/docker/kod/**", ".ai/infra/compute/docker/card.md"])
+            (root / ".ai/domains/platform").mkdir(parents=True)
+            (root / ".ai/domains/platform/domena.yaml").write_text("domain: platform\n")
+            self.assertTrue(ma.allowed(".ai/platform/engine/bramka/card.md", ma.role_paths(root, "platform")))
+
 
 class Dependencies(Base):
     def test_manifest_denied_even_inside_context(self):

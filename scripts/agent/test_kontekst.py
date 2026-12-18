@@ -96,6 +96,25 @@ class KontekstTest(unittest.TestCase):
         self.assertIn("- Write only: .ai/modules/spliit/kod/**, .ai/modules/spliit/**.", b)
         self.assertIn("Service `spliit` (domain `papers-and-money`).", b)
 
+    def test_unit_agent(self):  # HOM-1794 A2: agent/ next to an engine or compute card
+        root = Path(_mkdtemp())
+        for rel, text in {".ai/platform/engine/bramka/agent/agent.yaml": "service: bramka\nmcp: []\n",
+                          ".ai/infra/compute/docker/agent/agent.yaml": "service: docker\nmcp: []\n",
+                          ".ai/infra/compute/docker/agent/invariants.yaml":
+                              "service: docker\ninvariants:\n  - id: one-host\n    why: only 101\n"}.items():
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_text(text, encoding="utf-8")
+        K._miniyaml()
+        old = K.REPO
+        K.REPO = root
+        try:
+            self.assertEqual(K.agent_names(), ["bramka", "docker"])
+            self.assertEqual(K.agent_file("bramka"), ".ai/platform/engine/bramka/agent/agent.yaml")
+            self.assertEqual(K.service_folder("docker"), ".ai/infra/compute/docker")
+            self.assertIn("- one-host: only 101 (checked by run_checks.py)", K._invariants("docker"))
+        finally:
+            K.REPO = old
+
     def test_platform_agent_without_old_folder(self):  # HOM-1127 A1: a tree after T7
         root = Path(_mkdtemp())
         files = {

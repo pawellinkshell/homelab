@@ -70,6 +70,17 @@ class T(unittest.TestCase):
                     "CLAUDE.md", ".ai/okf/backup.md"):
             self.assertIsNone(self.run_hook("Read", rel), rel)
 
+    def test_unit_agent_reads_its_folder(self):  # HOM-1794 A2: agent/ next to the compute card
+        for rel, text in ((".ai/infra/compute/docker/agent/agent.yaml", "service: docker\nwrite_paths: [x/**]\n"),
+                          (".ai/infra/compute/docker/agent/invariants.yaml", "x\n"),
+                          (".ai/infra/compute/docker/generated.md", "x\n")):
+            (self.root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / rel).write_text(text)
+        scope = so.read_scope(self.root, "docker")
+        for rel in (".ai/infra/compute/docker/agent/invariants.yaml", ".ai/infra/compute/docker/generated.md"):
+            self.assertTrue(so.ma.allowed(rel, scope), rel)
+            self.assertIsNone(self.run_hook("Read", rel, {"HOMELAB_ROLA": "docker"}), rel)
+
     def test_out_of_scope_names_owner(self):
         got = self.run_hook("Read", "deploy/firefly/compose.yaml")
         self.assertIn("firefly", got["additionalContext"])
