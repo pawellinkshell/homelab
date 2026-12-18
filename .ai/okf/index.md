@@ -66,7 +66,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 
 ## Platforma (`platform`)
 
-* [agent-gate (moved)](agent-gate.md) - Moved: the Agent gate card is now the platform agent folder .ai/platform/services/bramka/agent/.
+* [agent-gate (moved)](agent-gate.md) - Moved: the Agent gate card is now the engine part card .ai/platform/engine/bramka/card.md.
 * [ha-admin](ha-admin.md) - HA admin door :8206 of the read-only gate (CT 108) - allow-list OPERACJE in ha_admin.py, the ha-admin CLI, logs and error codes.
 * [homepage (moved)](homepage.md) - Moved: the Homepage card is now the service folder .ai/modules/homepage/.
 * [homepage-hoststats](homepage-hoststats.md) - hoststats API behind the panel tiles: updates, ASUS, PBS, dumps, offsite, owner to-do, deadlines for HA, agents, health, CT 101 disk/memory.
@@ -83,11 +83,13 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [network](../infra/nodes/network/card.md) - Physical node network - router ASUS RT-AX89X, LAN 192.168.51.0/24, DNS (AdGuard + router fallback), cabling, link guard and remote access.
 * [monitoring](monitoring.md) - Per-container and per-stack metrics of CT 101 (stack `metryki`), what each metric means, where storage and dashboard go.
 * [platform](../platform/card.md) - Root card of the platform tier - cross-cutting software standards every module and agent follows, and where each one lives.
+* [bramka](../platform/engine/bramka/card.md) - Read-only Caddy gate through which agents read Immich, Paperless, the PVE API and HA without holding app credentials; plus the allow-listed HA admin door :8206.
+* [zapora-agentow](../platform/engine/zapora-agentow/card.md) - Engine part zapora-agentow - PVE egress firewall rules of the agent CTs 103 and 104 that force them through the read-only gate; installed by the owner.
 * [flows](../platform/flows/card.md) - Root of cross-module and cross-tier flows in the platform tier - routes end-to-end homelab processes to the owning module, domain, platform and infra cards without copying facts.
 * [image-updates](../platform/flows/image-updates/card.md) - Flow of container image updates (Renovate, Jev release-notes gate, renowacja deploy/rollback) and automated host/CT security patching and update reporting.
 * [monitoring-and-alerts](../platform/flows/monitoring-and-alerts/card.md) - Flow of observability read models, Homepage tiles, Gatus/Home Assistant alerts and automated failure triage across infra, platform and business domains.
 * [adguard](../platform/services/adguard/agent/card.md) - CT 102 AdGuard Home (192.168.51.13): primary DNS of the home network; router 192.168.51.1 is the fallback.
-* [bramka](../platform/services/bramka/agent/card.md) - Read-only Caddy gate through which agents read Immich, Paperless, the PVE API and HA without holding app credentials; plus the allow-listed HA admin door :8206.
+* [bramka](../platform/services/bramka/agent/card.md) - Pointer to the agent gate card in platform/engine/bramka (HOM-1780); the service agent files stay here.
 * [claude-gate](../platform/services/claude-gate/agent/card.md) - claude-gate on pve and ASUS: owner toggle for lane 2 `ssh pve|asus`, hard rules, read list, Jev judge, log and snapshot; owner installs.
 * [docker](../platform/services/docker/agent/card.md) - Pointer to the CT 101 `docker` card in infra/compute (HOM-1732); the host agent files stay here.
 * [glances](../platform/services/glances/agent/card.md) - Glances REST API unit on pve and pbs: temperatures, battery, disks, NIC, live Lenovo charts for Homepage.

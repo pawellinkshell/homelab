@@ -1,6 +1,6 @@
 # Zapora dla agentów: CT 103 i CT 104 tylko przez bramkę (HOM-247)
 
-Agenci AI (CT 103 `claude`, CT 104 `orca`) czytają aplikacje przez [bramkę podglądu](../../docs/bramka-podgladu.md). Bez zapory mogą ją ominąć, bo porty aplikacji w LAN są otwarte (Immich `:2283`, Paperless `:8000`, PVE `:8006`, Home Assistant). Te pliki to reguły zapory Proxmoxa dla ruchu **wychodzącego** z obu kontenerów do LAN. Internet zostaje otwarty (Claude, GitHub, Linear, OpenRouter), ruch przychodzący też.
+Agenci AI (CT 103 `claude`, CT 104 `orca`) czytają aplikacje przez [bramkę podglądu](../../../../../docs/bramka-podgladu.md). Bez zapory mogą ją ominąć, bo porty aplikacji w LAN są otwarte (Immich `:2283`, Paperless `:8000`, PVE `:8006`, Home Assistant). Te pliki to reguły zapory Proxmoxa dla ruchu **wychodzącego** z obu kontenerów do LAN. Internet zostaje otwarty (Claude, GitHub, Linear, OpenRouter), ruch przychodzący też.
 
 Zadanie: [HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247). Reguły włącza właściciel na `pve`; agent ich nie włącza, bo błąd odciąłby działające sesje agentów.
 
@@ -26,13 +26,13 @@ Wszystko, czego nie ma w tabeli, kończy się odmową (`REJECT`: od razu „poł
 | Bramka `192.168.51.25:8207–8218` (CT 108) | ✅ | ✅ | panel Homepage i strony startowe aplikacji przez bramkę ([HOM-554](https://linear.app/pawel-linkshell-homelab/issue/HOM-554), [HOM-620](https://linear.app/pawel-linkshell-homelab/issue/HOM-620)); smoke w CT 103 używa m.in. `8208`, `8209`, `8212`, `8215` |
 | Bramka `192.168.51.25:8206` (CT 108) | ✅ | ❌ | zmiany konfiguracji Home Assistant przez listę dozwolonych operacji, tylko sesje Claude'a w CT 103 ([HOM-354](https://linear.app/pawel-linkshell-homelab/issue/HOM-354)); bramka i tak wpuszcza tu tylko CT 103 |
 | `pve` `192.168.51.10:22` | ✅ | ✅ | `ssh pve-op` (oba), pasy 2 i 3 `ssh pve` / `pve-ask` (CT 103) |
-| CT 109 `192.168.51.26:22` | ✅ | ✅ | CT 103: `ssh krytyczne` (smoke `wud-krytyczne`, sejf); CT 104: tunel `sejf-tunel` do sejfu agentów ([sejf](../../.ai/platform/services/vaultwarden/kod/README.md#sejf-agenci)). Porty aplikacji CT 109 (Homepage, `hoststats`, Gatus, Beszel) zostają zamknięte |
+| CT 109 `192.168.51.26:22` | ✅ | ✅ | CT 103: `ssh krytyczne` (smoke `wud-krytyczne`, sejf); CT 104: tunel `sejf-tunel` do sejfu agentów ([sejf](../../../services/vaultwarden/kod/README.md#sejf-agenci)). Porty aplikacji CT 109 (Homepage, `hoststats`, Gatus, Beszel) zostają zamknięte |
 | ping (ICMP) w LAN | ✅ | ✅ | diagnostyka |
 | **Wyjątek:** Paperless MCP `192.168.51.12:8130` | ✅ | ✅ | agenci szukają dokumentów przez MCP; MCP ma własny token na każdy CT i sam działa tylko do odczytu, więc bramka nic by nie dodała |
 | **Wyjątek:** `ssh docker` `192.168.51.12:22` | ✅ | ❌ | wdrożenia i zrzuty panelu z CT 103. Uwaga: grupa `docker` w CT 101 to pełny dostęp do CT 101, więc ta droga omija zaporę; od HOM-309 bramka i jej dane logowania są w osobnym CT 108, poza tą drogą |
 | **Wyjątek:** Firefly `192.168.51.12:8100` | ✅ | ❌ | skrypty finansowe (`.ai/modules/firefly/kod/finanse`) z Twoim tokenem podanym przez `read -rs`. Bramka nie może dać Firefly tylko do odczytu (tokeny Firefly mają pełny dostęp), a agent bez tokenu widzi tylko stronę logowania |
-| **Wyjątek:** asystent głosowy `192.168.51.12:10200` i `:10300` | ✅ | ❌ | test `smoke glos` pyta Piper i Speech-to-Phrase o opis (Wyoming `describe`). Protokół Wyoming nie ma haseł ani HTTP, więc bramka go nie przeniesie; usługi tylko zamieniają tekst na mowę i mowę na tekst, a przez Wyoming nie da się dostać do HA ([stos](../../.ai/modules/glos/kod/README.md)) |
-| **Wyjątek:** Whisper `192.168.51.12:10301` | ✅ | ❌ | test `smoke pytania` pyta Whisper o opis (Wyoming `describe`); jak Piper: tylko mowa na tekst, bez drogi do HA. Port pytań do Claude'a `:11434` zostaje zamknięty: smoke czyta listę modeli przez bramkę (`/zdrowie/pytania`), więc agent nie zużyje dziennego limitu ([stos](../../.ai/modules/pytania/kod/README.md)) |
+| **Wyjątek:** asystent głosowy `192.168.51.12:10200` i `:10300` | ✅ | ❌ | test `smoke glos` pyta Piper i Speech-to-Phrase o opis (Wyoming `describe`). Protokół Wyoming nie ma haseł ani HTTP, więc bramka go nie przeniesie; usługi tylko zamieniają tekst na mowę i mowę na tekst, a przez Wyoming nie da się dostać do HA ([stos](../../../../modules/glos/kod/README.md)) |
+| **Wyjątek:** Whisper `192.168.51.12:10301` | ✅ | ❌ | test `smoke pytania` pyta Whisper o opis (Wyoming `describe`); jak Piper: tylko mowa na tekst, bez drogi do HA. Port pytań do Claude'a `:11434` zostaje zamknięty: smoke czyta listę modeli przez bramkę (`/zdrowie/pytania`), więc agent nie zużyje dziennego limitu ([stos](../../../../modules/pytania/kod/README.md)) |
 | ASUS `192.168.51.14:22` | ✅ | ❌ | pasy 2 i 3 na ASUS-ie (`ssh asus`, `asus-ask`) |
 | Orca `192.168.51.16:80` | ✅ | — | rejestr przebiegów Orca (`orca-rejestr`) z CT 103 |
 | CT 104 `192.168.51.16:22` | ✅ | — | `langfuse-zrodla` czyta nowe linie transkrypcji Claude'a i decyzji bramki Jev z CT 104 i wysyła je do Langfuse. Używa osobnego klucza z `command=` i `restrict`, który pozwala tylko na odczyt. CT 104 nie dostaje klucza Langfuse ani nowego wyjścia ([HOM-1433](https://linear.app/pawel-linkshell-homelab/issue/HOM-1433)) |
@@ -41,7 +41,7 @@ Wszystko, czego nie ma w tabeli, kończy się odmową (`REJECT`: od razu „poł
 
 **Ruch przychodzący do CT 104** nie jest filtrowany (`policy_in: ACCEPT`), więc Orca na laptopie łączy się ze swoim serwerem w CT 104 przez SSH (`dev@orca.home`, [HOM-660](https://linear.app/pawel-linkshell-homelab/issue/HOM-660)). Serwer Orca (`orcad`) słucha tylko na `127.0.0.1`, a laptop dostaje adres z puli DHCP, więc reguła na adres źródłowy nie miałaby sensu. Kroki agentów Orca wychodzą z CT 104 drzwiami z tabeli wyżej; kroki Codex dodatkowo nie mają sieci w swojej piaskownicy. `.ai/platform/services/smoke/kod/test_zapora.py` pilnuje, żeby `104.fw` nie dostał reguły `IN`.
 
-Zablokowane między innymi: wszystkie inne porty CT 101 (Immich, Paperless, Jellyfin, Navidrome, Spliit, File Browser, poczta), porty aplikacji CT 109 (Homepage z zapisanymi danymi logowania widżetów, panel „Dom”, `hoststats`, Gatus, Beszel), `pve:8006` (API i panel PVE), Home Assistant, panele AdGuarda i routera oraz urządzenia smart home: `inwentarz.py` w CT 103 łączy się dziś wprost z mostkiem Hue, Dirigerą i Roombami i po włączeniu zapory przestanie (tak jak HA: smart home tylko przez bramkę). Budzenie ASUS-a (WoL) nie idzie z CT 103, tylko przez `ssh pve-ask` (procedura okna w [aktualizacjach](../../docs/aktualizacje.md)). IPv6 w LAN też jest zablokowany (CT 104 ma adres ULA, ale DNS i połączenia idą po IPv4).
+Zablokowane między innymi: wszystkie inne porty CT 101 (Immich, Paperless, Jellyfin, Navidrome, Spliit, File Browser, poczta), porty aplikacji CT 109 (Homepage z zapisanymi danymi logowania widżetów, panel „Dom”, `hoststats`, Gatus, Beszel), `pve:8006` (API i panel PVE), Home Assistant, panele AdGuarda i routera oraz urządzenia smart home: `inwentarz.py` w CT 103 łączy się dziś wprost z mostkiem Hue, Dirigerą i Roombami i po włączeniu zapory przestanie (tak jak HA: smart home tylko przez bramkę). Budzenie ASUS-a (WoL) nie idzie z CT 103, tylko przez `ssh pve-ask` (procedura okna w [aktualizacjach](../../../../../docs/aktualizacje.md)). IPv6 w LAN też jest zablokowany (CT 104 ma adres ULA, ale DNS i połączenia idą po IPv4).
 
 ## Ograniczenia
 
@@ -73,10 +73,10 @@ put() { t=$(g "$1") && [ -n "$t" ] && printf '%s
 pve-firewall status; ls /etc/pve/firewall/ /etc/pve/nodes/pve/host.fw 2>&1
 
 # 2. Pliki reguł (bez efektu, dopóki karty nie mają firewall=1)
-put deploy/zapora-agentow/103.fw /etc/pve/firewall/103.fw
-put deploy/zapora-agentow/104.fw /etc/pve/firewall/104.fw
-put deploy/zapora-agentow/host.fw /etc/pve/nodes/pve/host.fw
-put deploy/zapora-agentow/cluster.fw /etc/pve/firewall/cluster.fw
+put .ai/platform/engine/zapora-agentow/kod/103.fw /etc/pve/firewall/103.fw
+put .ai/platform/engine/zapora-agentow/kod/104.fw /etc/pve/firewall/104.fw
+put .ai/platform/engine/zapora-agentow/kod/host.fw /etc/pve/nodes/pve/host.fw
+put .ai/platform/engine/zapora-agentow/kod/cluster.fw /etc/pve/firewall/cluster.fw
 sleep 15; pve-firewall status
 
 # 3. Filtrowanie kart CT 103 i CT 104 (sieć kontenera mruga na kilka sekund;
@@ -125,4 +125,4 @@ Całkiem: dodatkowo `sed -i 's/^enable: 1/enable: 0/' /etc/pve/firewall/cluster.
 
 ## Zmiana reguł
 
-Zmiana w tym katalogu przez PR, potem właściciel kopiuje plik jak w krokach 0 i 2 (wystarczy `S=…`, `G=…`, `g()`, `put()` i `put deploy/zapora-agentow/103.fw /etc/pve/firewall/103.fw`). `.ai/platform/services/smoke/kod/test_zapora.py` pilnuje, żeby `zapora.py` i pliki reguł mówiły to samo.
+Zmiana w tym katalogu przez PR, potem właściciel kopiuje plik jak w krokach 0 i 2 (wystarczy `S=…`, `G=…`, `g()`, `put()` i `put .ai/platform/engine/zapora-agentow/kod/103.fw /etc/pve/firewall/103.fw`). `.ai/platform/services/smoke/kod/test_zapora.py` pilnuje, żeby `zapora.py` i pliki reguł mówiły to samo.

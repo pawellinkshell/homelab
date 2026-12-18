@@ -380,7 +380,7 @@ Koniec czasu pieczenia i sonda nie były jeszcze testowane na żywo.
 - „Wizjer EZVIZ offline”: encja jest `unavailable` ponad godzinę (wizjer offline albo nie działa integracja); drugi push po powrocie. Restart HA w trakcie przerwy zeruje licznik.
 - „Wizjer EZVIZ słaba bateria”: poniżej 20%, jeden raz.
 
-> Automatyzacje poniżej (pranie, suszenie, zmywanie, piekarnik, ściemniacze) zapisuje agent z `deploy/bramka/automatyki/*.json` poleceniem `ha-admin automatyka <nazwa>` ([HOM-421](https://linear.app/pawel-linkshell-homelab/issue/HOM-421)); plik JSON w repozytorium jest źródłem, YAML w tym dokumencie to opis.
+> Automatyzacje poniżej (pranie, suszenie, zmywanie, piekarnik, ściemniacze) zapisuje agent z `.ai/platform/engine/bramka/kod/automatyki/*.json` poleceniem `ha-admin automatyka <nazwa>` ([HOM-421](https://linear.app/pawel-linkshell-homelab/issue/HOM-421)); plik JSON w repozytorium jest źródłem, YAML w tym dokumencie to opis.
 
 ### Wynik etapu 4: pomieszczenia, panel „Dom” i pierwsza automatyzacja ([HOM-265](https://linear.app/pawel-linkshell-homelab/issue/HOM-265), 19.11.2026)
 

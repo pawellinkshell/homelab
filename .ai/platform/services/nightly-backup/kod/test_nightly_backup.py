@@ -20,9 +20,7 @@ def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the pro
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, *[".."] * 5)  # .ai/platform/services/nightly-backup/kod
-# the gate module ha_admin: deploy/bramka until its lane moves it next to its card
-BRAMKA = next(d for d in (os.path.join(ROOT, ".ai/platform/engine/bramka/kod"),
-                          os.path.join(ROOT, "deploy/bramka")) if os.path.isdir(d))
+BRAMKA = os.path.join(ROOT, ".ai/platform/engine/bramka/kod")  # the gate module ha_admin
 
 
 def path(name):

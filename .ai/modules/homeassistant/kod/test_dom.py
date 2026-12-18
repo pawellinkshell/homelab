@@ -13,7 +13,7 @@ import dom  # noqa: E402
 
 
 def load_gate():
-    path = os.path.join(HERE, *[".."] * 4, "deploy", "bramka", "ha_admin.py")
+    path = os.path.join(HERE, *[".."] * 4, ".ai", "platform", "engine", "bramka", "kod", "ha_admin.py")
     loader = importlib.machinery.SourceFileLoader("ha_admin_dom_test", path)
     spec = importlib.util.spec_from_loader(loader.name, loader)
     assert spec

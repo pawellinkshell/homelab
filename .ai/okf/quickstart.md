@@ -5,7 +5,7 @@ description: Task → card map; open this first, then read only the cards your t
 domain: cross-cutting
 code_refs: []
 docs: [CLAUDE.md, .ai/okf-format.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T08:42:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T14:54:10Z}
 stale_after: "2027-02-18"
 ---
 # Quickstart: which card for which task
@@ -21,7 +21,7 @@ Every task: [agent-workflow](agent-workflow.md) (PR, CI, review loop, merge, han
 | Login, passkeys, OIDC, `import sso` | [sso](sso.md) |
 | Remote access `*.ts.net` | [tailscale](tailscale.md) |
 | Token, password, secret file | [secrets](secrets.md), [vaultwarden](../platform/services/vaultwarden/agent/card.md) |
-| Agent reads a service API or page | [agent-gate](../platform/services/bramka/agent/card.md), [agent-browser](agent-browser.md) |
+| Agent reads a service API or page | [agent-gate](../platform/engine/bramka/card.md), [agent-browser](agent-browser.md) |
 | Orca workflow, pr-review run | [orca](orca.md), [orca-ct104](orca-ct104.md) |
 | Jev command gate, agent-eval | [jev-gate](jev-gate.md), [agent-eval](agent-eval.md) |
 | New PR dispatcher `merge-guard` (shadow mode) | [merge-guard](merge-guard.md) |

@@ -4,7 +4,7 @@ description: Media stack in CT 101 on `/mnt/crucial/media`.
 domain: personal-data
 code_refs: [.ai/modules/jellyfin/kod/**, .ai/modules/navidrome/kod/**, .ai/modules/beets/kod/**, .ai/modules/filebrowser/kod/**, .ai/modules/wymiana/kod/**, .ai/modules/ezviz-proxy/kod/**]
 docs: [.ai/modules/jellyfin/kod/README.md, .ai/modules/navidrome/kod/README.md, .ai/modules/beets/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T09:19:50Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T14:54:10Z}
 stale_after: "2027-02-11"
 ---
 # Media: Jellyfin (films), Navidrome (music), beets (tagging)
@@ -44,4 +44,4 @@ Domain (tier 1, HOM-867): [personal-data](okf:domains/personal-data).
 
 ## Check
 - `docker logs --tail 50 beets`; `docker exec beets beet stats`.
-- `curl -s -o /dev/null -w '%{http_code}' http://192.168.51.12:4533/ping` (Navidrome; smoke checks the same `/ping` through the bramka gate, `deploy/bramka/Caddyfile`).
+- `curl -s -o /dev/null -w '%{http_code}' http://192.168.51.12:4533/ping` (Navidrome; smoke checks the same `/ping` through the bramka gate, `.ai/platform/engine/bramka/kod/Caddyfile`).

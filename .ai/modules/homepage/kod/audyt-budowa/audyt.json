@@ -461,7 +461,7 @@
      "trigger": "manual",
      "schedule": "na żądanie agenta i smoke co 30 min",
      "host": "CT 108",
-     "source": "deploy/bramka/Caddyfile",
+     "source": ".ai/platform/engine/bramka/kod/Caddyfile",
      "steps": [
       {
        "name": "źródło .15 lub .16, Bearer bramka-token, GET/HEAD",
@@ -486,7 +486,7 @@
      "trigger": "manual",
      "schedule": "po merge właściciela",
      "host": "CT 108",
-     "source": "deploy/bramka/manifest.json",
+     "source": ".ai/platform/engine/bramka/kod/manifest.json",
      "steps": [
       {
        "name": "ssh pve-op deploy bramka, smoke bramka, e2e",
@@ -1682,7 +1682,7 @@
      "trigger": "manual",
      "schedule": "na żądanie agenta w CT 103",
      "host": "CT 103",
-     "source": "scripts/agent/ha-admin, deploy/bramka/ha_admin.py, .ai/modules/homeassistant/kod/dom.py",
+     "source": "scripts/agent/ha-admin, .ai/platform/engine/bramka/kod/ha_admin.py, .ai/modules/homeassistant/kod/dom.py",
      "steps": [
       {
        "name": "dom.py plan (odczyt obszarów, urządzeń, eksportu Aqara)",
@@ -3921,7 +3921,7 @@
   },
   {
    "name": "Bramka agenta Paperlessa (:8202)",
-   "source": "deploy/bramka, .ai/okf/agent-gate.md",
+   "source": ".ai/platform/engine/bramka/kod, .ai/okf/agent-gate.md",
    "desc": "Agent czyta Paperlessa tylko przez bramkę w CT 108: źródło CT 103/104, Bearer, tylko GET/HEAD, token konta „bramka” z uprawnieniami view_*. Podobnie Immich :8201, PVE :8203, HA :8204/:8206."
   },
   {
@@ -4046,7 +4046,7 @@
   },
   {
    "name": "Zapora agentów",
-   "desc": "deploy/zapora-agentow: reguły 103/104.fw gotowe, nie zastosowane; do tego czasu CT 103 i 104 sięgają aplikacji bezpośrednio",
+   "desc": ".ai/platform/engine/zapora-agentow/kod: reguły 103/104.fw gotowe, nie zastosowane; do tego czasu CT 103 i 104 sięgają aplikacji bezpośrednio",
    "source": "obszar: bramka-agentow"
   },
   {

@@ -1,5 +1,5 @@
 # Agent gate invariants (HOM-385). Checked by scripts/okf/service_facts.py against
-# deploy/bramka/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
+# .ai/platform/engine/bramka/kod/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
 service: bramka
 invariants:
   - id: ports-on-host-ip
@@ -15,5 +15,5 @@ invariants:
       key: read_only
 documented:
   - id: class-c
-    rule: deploy/bramka/** merges only by the owner.
+    rule: .ai/platform/engine/bramka/kod/** merges only by the owner.
     enforced_by: automerge OWNER_ONLY_PREFIXES, .github/CODEOWNERS

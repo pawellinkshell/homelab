@@ -4,7 +4,7 @@ description: Module ezviz-proxy - EZVIZ DP2C doorbell live view in CT 101 (pyezv
 parent: home
 code_refs: [.ai/modules/ezviz-proxy/kod/**]
 docs: [.ai/modules/ezviz-proxy/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T14:54:10Z}
 stale_after: "2027-03-04"
 ---
 # Module: ezviz-proxy
@@ -23,7 +23,7 @@ Tier 2 module of domain [home](okf:domains/home) (context `automation`, „Autom
 - Events: emits `automation.doorbell.streamed`; consumes `integration.pr.merged`. Carriers: [events.yaml](@/agent/events.yaml); other sides: the domain `wiring.yaml`.
 - Backup: `/opt/ezviz-proxy` (config, `.env`, token) on the CT 101 disk, nightly vzdump `all=1`; the image rebuilds from the repo. Standard: [backup](okf:platform/standards/backup). [README „Kopia i aktualizacje”]
 - Monitoring: Gatus „Wizjer EZVIZ” (`http://192.168.51.12:1984/`, page only, every 2 min); smoke `ezviz-proxy` checks container state only, the owner checks the picture on the tile. [Gatus config of the start panel; `.ai/platform/services/smoke/kod/smoke.py:618`]
-- Alerts (offline > 1 h, recovery, battery < 20 %) are HA automations on HA's EZVIZ integration, not part of this stack: [appliances](../../okf/smart-home-appliances.md). Never add a second `pyezvizapi` client on `data/ezviz_token.json`: a re-login rotates `rf_session_id` and the running proxy keeps the old one (HOM-1421). [`deploy/bramka/automatyki/wizjer_siec.json`]
+- Alerts (offline > 1 h, recovery, battery < 20 %) are HA automations on HA's EZVIZ integration, not part of this stack: [appliances](../../okf/smart-home-appliances.md). Never add a second `pyezvizapi` client on `data/ezviz_token.json`: a re-login rotates `rf_session_id` and the running proxy keeps the old one (HOM-1421). [`.ai/platform/engine/bramka/kod/automatyki/wizjer_siec.json`]
 - Updates: Renovate group „Proxy wizjera EZVIZ” (all of `.ai/modules/ezviz-proxy/kod/**`; Python 3.13.x only); a compose-only go2rtc patch/minor/digest PR is automerged (Saturday, release ≥ 3 days) and deployed by renowacja (`AUTO`); a PR that also touches the image files gets no auto deploy; WUD skips the local image (`wud.watch=false`). [`renovate.json:51-77,129-133,146-150`; `.ai/platform/services/smoke/kod/renowacja.py:111-116,836-839`]
 
 ## Glossary
