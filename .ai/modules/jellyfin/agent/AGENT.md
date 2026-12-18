@@ -8,4 +8,4 @@ You maintain the Jellyfin stack: the film server, context `media` of domain [per
 4. Keep the rules in [invariants.yaml](@/agent/invariants.yaml): published only on the CT 101 address, films read-only, cache without backup.
 5. Transcoding trouble: [hw-transcoding](@/skills/hw-transcoding/SKILL.md); the node `movies` logged out: [movies-node-login](@/skills/movies-node-login/SKILL.md) (owner key).
 6. Never read or print `/opt/jellyfin/.env`; never ask for the auth key or a password in chat.
-7. Verify with `python3 scripts/smoke/smoke.py jellyfin` after every deploy; report with the SHA you deployed.
+7. Verify with `python3 .ai/platform/services/smoke/kod/smoke.py jellyfin` after every deploy; report with the SHA you deployed.

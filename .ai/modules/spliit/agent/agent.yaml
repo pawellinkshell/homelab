@@ -17,9 +17,9 @@ workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
   read:
-    - smoke             # python3 scripts/smoke/smoke.py spliit
+    - smoke             # python3 .ai/platform/services/smoke/kod/smoke.py spliit
   host:
-    - ssh pve-op        # app-diff spliit, app-deploy spliit (or scripts/smoke/wdroz.py spliit)
+    - ssh pve-op        # app-diff spliit, app-deploy spliit (or .ai/platform/services/smoke/kod/wdroz.py spliit)
 write_paths: [.ai/modules/spliit/kod/**, .ai/modules/spliit/**]
 never:
   - write a Spliit group id, amounts or expense items into the repo, Linear or a PR

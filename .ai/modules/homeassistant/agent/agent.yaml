@@ -22,7 +22,7 @@ workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
   read:
-    - smoke             # python3 scripts/smoke/smoke.py homeassistant
+    - smoke             # python3 .ai/platform/services/smoke/kod/smoke.py homeassistant
   host:
     - ha-admin          # scripts/agent/ha-admin, gate 192.168.51.25:8206 (CT 103 only, allow-list, logged)
     - ssh pve-op snapshot 100 <name>

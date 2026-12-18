@@ -512,7 +512,7 @@ def przekaz(issue, pr_url, ha_zmiana):
     """Hand the PR to a Sonnet session; a refusal is recorded in Linear (the PR waits, pr-powiadomienia watches)."""
     prompt = (f"Weekly voice dictionary PR {pr_url} for {issue}, opened by .ai/modules/glos/kod/przejecia.py (HOM-378). "
               "Wait for CI (gh run list --branch), fix only what the dictionary test needs, one pr-review, "
-              "automerge (class B, stack glos), then python3 scripts/smoke/wdroz.py glos and verify. "
+              "automerge (class B, stack glos), then python3 .ai/platform/services/smoke/kod/wdroz.py glos and verify. "
               + ("ha-zdania/ changed: post a „Dla właściciela” ask to copy the HA files (as in HOM-375), "
                  "label czeka-na-właściciela. " if ha_zmiana else "")
               + "Then close the issue, checkpoint and archive yourself.")
@@ -521,7 +521,7 @@ def przekaz(issue, pr_url, ha_zmiana):
     r = run(cmd + ["--model", "sonnet", "--issue", issue, "--domain", "review", prompt], timeout=300)
     if r.returncode != 0:
         skomentuj(issue, f"Przekazanie sesji odmówione (kod {r.returncode}). Następny krok: CI, `pr-review`, "
-                         f"`automerge`, `scripts/smoke/wdroz.py glos` dla {pr_url}.\n", f"przejecia:{issue}:przekazanie")
+                         f"`automerge`, `.ai/platform/services/smoke/kod/wdroz.py glos` dla {pr_url}.\n", f"przejecia:{issue}:przekazanie")
     return r.returncode
 
 

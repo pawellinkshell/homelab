@@ -4,7 +4,7 @@ description: merge-guard, the PR dispatcher in CT 103 (target architecture after
 domain: agent-factory
 code_refs: [scripts/agent/merge_guard/**, scripts/agent/test_merge_guard.py, scripts/agent/test_merge_guard_shadow.py, scripts/agent/test_merge_guard_cleanup.py, scripts/agent/test_merge_guard_github.py, deploy/merge-guard/**]
 docs: [deploy/merge-guard/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-16T15:37:07Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
 stale_after: "2027-03-01"
 ---
 # merge-guard (HOM-811 … HOM-888)
@@ -30,7 +30,7 @@ Related: [merge-guard-executor](merge-guard-executor.md) (actions, keys, merge, 
 - Snapshot: every tick that read the PR list rewrites `state.json` next to the log (rows with class, stage statuses, `unknown` streaks, rounds/`max_rounds`, action, `keys`, `mode` per row; top level `mode` live/shadow, `classes`, `merging`, `reporting`, `hold`).
 - Run: `python3 -m merge_guard [--once] [--interval S]` with `scripts/agent` on `PYTHONPATH`. Env: `SHADOW_MODE`, `MERGE_GUARD_CHECK_KIND`, `MERGE_GUARD_UI_ENV_FILE` (env file path, tests), `MERGE_GUARD_LOG`, `MERGE_GUARD_INTERVAL` (≥ 30, default 60, HOM-861; the unit sets 60 too, HOM-885), `MERGE_GUARD_GH`, `MERGE_GUARD_ETAP2_DIR`, `MERGE_GUARD_USAGE`. Exit: 0 done (also on a code or class-rule change: systemd restarts), 2 bad usage, `SHADOW_MODE=0` or no gh, 3 a read failed (`--once`).
 - Unit `deploy/merge-guard/merge-guard.service` (CT 103, user `claude`, `KillMode=process`, `StateDirectory=merge-guard`, `EnvironmentFile=-/etc/default/merge-guard`, `MERGE_GUARD_INTERVAL=60` since HOM-885); no manifest, the owner installs unit changes. Code from worktree `main-ro`, which every `ct103-zadanie` timer moves to origin/main (`ct103-pojemnosc` every 5 min) and merge-guard fast-forwards itself right after each of its own merges (HOM-861, owner D4; executor card); the service restarts itself on a code change (after the next sleep). A class C PR the owner merges still waits for the timer.
-- Smoke: stack `merge-guard` in `scripts/smoke/smoke.py` (`usluga_lokalna`): `merge-guard.service`, `merge-guard-ui.service`; no unit file = SKIP, installed and not active = FAIL.
+- Smoke: stack `merge-guard` in `.ai/platform/services/smoke/kod/smoke.py` (`usluga_lokalna`): `merge-guard.service`, `merge-guard-ui.service`; no unit file = SKIP, installed and not active = FAIL.
 - Label cleanup (HOM-816, one-time, owner): `merge_guard/cleanup_labels.py [--dry-run | --apply]` deletes GitHub labels `obszar:*`; exit 0 done, 1 a label left, 2 usage/no gh, 3 list not read; nothing imports it (test).
 
 ## Do

@@ -29,7 +29,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import miniyaml  # noqa: E402
 import module_contracts  # noqa: E402
-import stosy  # noqa: E402 - module_contracts puts scripts/smoke on the path
+import stosy  # noqa: E402 - module_contracts puts .ai/platform/services/smoke/kod on the path
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 # HOM-872 (epic HOM-867): module cards whose code_refs hold deploy/<s>/** get generated.md too,

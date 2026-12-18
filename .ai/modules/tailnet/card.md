@@ -4,7 +4,7 @@ description: Module tailnet - shared Tailscale Serve nodes in CT 101 that give L
 parent: foundations
 code_refs: [.ai/modules/tailnet/kod/**]
 docs: [.ai/modules/tailnet/kod/README.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T09:15:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
 stale_after: "2027-03-10"
 ---
 # Module: tailnet
@@ -30,4 +30,4 @@ Tier 2 module of domain [foundations](okf:domains/foundations) (context `network
 - Never put a `TS_AUTHKEY` value in the repo or Linear. [standard [secrets](../../platform/standards/secrets/card.md)]
 
 ## Check
-- `python3 scripts/smoke/smoke.py tailnet`; from a tailnet device `https://<node>.tail5ef6d5.ts.net`.
+- `python3 .ai/platform/services/smoke/kod/smoke.py tailnet`; from a tailnet device `https://<node>.tail5ef6d5.ts.net`.

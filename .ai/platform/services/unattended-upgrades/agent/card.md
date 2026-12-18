@@ -3,7 +3,7 @@ type: Module
 description: Security-only unattended-upgrades config for CT 101-110: lists 05:15, install 05:30, no reboot, no removal.
 code_refs: [.ai/infra/updates/unattended-upgrades/kod/**, .ai/platform/services/unattended-upgrades/agent/events.yaml, .ai/platform/services/unattended-upgrades/agent/invariants.yaml, .ai/platform/services/unattended-upgrades/agent/agent.yaml]
 docs: [.ai/infra/updates/unattended-upgrades/kod/README.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T16:25:25Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
 stale_after: "2027-02-18"
 ---
 # unattended-upgrades (service card)
@@ -27,7 +27,7 @@ Context „Aktualizacje” (`updates`) of domain platform. Generated facts: `gen
 - Never add non-security origins here; never enable reboot or removal.
 
 ## Check
-- `ssh pve-op deploy-diff unattended-upgrades` is empty; `python3 scripts/smoke/smoke.py unattended-upgrades`; tile „Systemy” shows the last run per CT.
+- `ssh pve-op deploy-diff unattended-upgrades` is empty; `python3 .ai/platform/services/smoke/kod/smoke.py unattended-upgrades`; tile „Systemy” shows the last run per CT.
 
 ## Glossary
 - **security origin**: Debian `<codename>-security` archive, the only one upgraded unattended.

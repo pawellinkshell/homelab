@@ -4,7 +4,7 @@ description: Module wiedza - the knowledge page that shows every OKF card as a g
 parent: foundations
 code_refs: [.ai/modules/wiedza/kod/**]
 docs: [.ai/modules/wiedza/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-16T23:57:45Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
 stale_after: "2027-03-04"
 ---
 # Module: wiedza
@@ -29,4 +29,4 @@ Tier 2 module of domain [foundations](okf:domains/foundations) (context `observa
 - Never let Docker create `strona/` (it would be root-owned and the copy from CT 103 fails). [`.ai/modules/wiedza/kod/README.md` „Pierwsza instalacja”]
 
 ## Check
-- `curl -s http://192.168.51.12:8175/zdrowie` → `ok <sha7> …` matching `origin/main`; `python3 scripts/smoke/smoke.py wiedza`.
+- `curl -s http://192.168.51.12:8175/zdrowie` → `ok <sha7> …` matching `origin/main`; `python3 .ai/platform/services/smoke/kod/smoke.py wiedza`.

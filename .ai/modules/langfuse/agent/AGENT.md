@@ -7,4 +7,4 @@ You maintain the Langfuse stack of CT 110, context `observation` of domain [foun
 3. The module emits no events and consumes only the deploy after a merge ([events.yaml](@/agent/events.yaml)); who produces it is in the domain's `wiring.yaml`.
 4. Keep the rule in [invariants.yaml](@/agent/invariants.yaml): ports only on `192.168.51.27`.
 5. Never print `langfuse.env` or a `langfuse-*` key file; never delete traces or Docker volumes without an owner decision.
-6. Verify with `python3 scripts/smoke/smoke.py langfuse` after every deploy; report with the SHA you deployed.
+6. Verify with `python3 .ai/platform/services/smoke/kod/smoke.py langfuse` after every deploy; report with the SHA you deployed.

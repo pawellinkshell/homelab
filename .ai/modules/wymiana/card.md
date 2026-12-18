@@ -4,7 +4,7 @@ description: Module wymiana - second FileBrowser Quantum in CT 101 for file exch
 parent: personal-data
 code_refs: [.ai/modules/wymiana/kod/**]
 docs: [.ai/modules/wymiana/kod/README.md, docs/service-addresses.md, docs/lenovo-pve.md, docs/logowanie.md, docs/sekrety.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T16:25:25Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
 stale_after: "2027-03-04"
 ---
 # Module: wymiana
@@ -38,5 +38,5 @@ Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `med
 - Never change what Funnel exposes (`ts-config/serve.json`) without an owner-merged PR.
 
 ## Check
-- `python3 scripts/smoke/smoke.py wymiana` (containers).
+- `python3 .ai/platform/services/smoke/kod/smoke.py wymiana` (containers).
 - From outside the tailnet: `curl -s -o /dev/null -w '%{http_code}' https://wymiana.tail5ef6d5.ts.net/health` gives `200`. [README „Tailscale i Funnel”]

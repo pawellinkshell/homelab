@@ -39,7 +39,7 @@ Wszystko, czego nie ma w tabeli, kończy się odmową (`REJECT`: od razu „poł
 | Langfuse `192.168.51.27:3000` | ✅ | ❌ | `langfuse-import` wysyła ślady sesji, `langfuse-zrodla` przebiegi Orca (z rejestru Orca) i wywołania `claude -p` z CT 101 (przez `ssh docker`), test `smoke langfuse` ([HOM-519](https://linear.app/pawel-linkshell-homelab/issue/HOM-519), [HOM-520](https://linear.app/pawel-linkshell-homelab/issue/HOM-520)); CT 104 nic nie wysyła, więc bez reguły w `104.fw` |
 | CT 103 `192.168.51.15:8770` | — | ✅ | koszty zadań dla cotygodniowej oceny agentów (`agent-eval`, `grade.py`) |
 
-**Ruch przychodzący do CT 104** nie jest filtrowany (`policy_in: ACCEPT`), więc Orca na laptopie łączy się ze swoim serwerem w CT 104 przez SSH (`dev@orca.home`, [HOM-660](https://linear.app/pawel-linkshell-homelab/issue/HOM-660)). Serwer Orca (`orcad`) słucha tylko na `127.0.0.1`, a laptop dostaje adres z puli DHCP, więc reguła na adres źródłowy nie miałaby sensu. Kroki agentów Orca wychodzą z CT 104 drzwiami z tabeli wyżej; kroki Codex dodatkowo nie mają sieci w swojej piaskownicy. `scripts/smoke/test_zapora.py` pilnuje, żeby `104.fw` nie dostał reguły `IN`.
+**Ruch przychodzący do CT 104** nie jest filtrowany (`policy_in: ACCEPT`), więc Orca na laptopie łączy się ze swoim serwerem w CT 104 przez SSH (`dev@orca.home`, [HOM-660](https://linear.app/pawel-linkshell-homelab/issue/HOM-660)). Serwer Orca (`orcad`) słucha tylko na `127.0.0.1`, a laptop dostaje adres z puli DHCP, więc reguła na adres źródłowy nie miałaby sensu. Kroki agentów Orca wychodzą z CT 104 drzwiami z tabeli wyżej; kroki Codex dodatkowo nie mają sieci w swojej piaskownicy. `.ai/platform/services/smoke/kod/test_zapora.py` pilnuje, żeby `104.fw` nie dostał reguły `IN`.
 
 Zablokowane między innymi: wszystkie inne porty CT 101 (Immich, Paperless, Jellyfin, Navidrome, Spliit, File Browser, poczta), porty aplikacji CT 109 (Homepage z zapisanymi danymi logowania widżetów, panel „Dom”, `hoststats`, Gatus, Beszel), `pve:8006` (API i panel PVE), Home Assistant, panele AdGuarda i routera oraz urządzenia smart home: `inwentarz.py` w CT 103 łączy się dziś wprost z mostkiem Hue, Dirigerą i Roombami i po włączeniu zapory przestanie (tak jak HA: smart home tylko przez bramkę). Budzenie ASUS-a (WoL) nie idzie z CT 103, tylko przez `ssh pve-ask` (procedura okna w [aktualizacjach](../../docs/aktualizacje.md)). IPv6 w LAN też jest zablokowany (CT 104 ma adres ULA, ale DNS i połączenia idą po IPv4).
 
@@ -50,7 +50,7 @@ Zablokowane między innymi: wszystkie inne porty CT 101 (Immich, Paperless, Jell
 
 ## Wymagania przed włączeniem
 
-1. Bramka działa: `python3 scripts/smoke/smoke.py bramka` w CT 103 bez ❌.
+1. Bramka działa: `python3 .ai/platform/services/smoke/kod/smoke.py bramka` w CT 103 bez ❌.
 2. Testy smoke w nowej wersji (przez bramkę) wdrożone: `ssh pve-op deploy smoke`.
 3. Token bramki leży też w CT 104 (`~dev/.config/homelab/bramka-token`), inaczej `pve-diag` w CT 104 straci API PVE.
 4. Po konserwacji hosta ([HOM-49](https://linear.app/pawel-linkshell-homelab/issue/HOM-49)), nie w trakcie.
@@ -91,8 +91,8 @@ pve-firewall compile 2>&1 | grep -c 'veth10[34]i0'
 
 # 4. Sprawdzenie (plan testów niżej); pve-firewall wczytuje reguły ok. 10 s
 sleep 15
-g scripts/smoke/zapora.py | pct exec 103 -- python3 -
-g scripts/smoke/zapora.py | pct exec 104 -- python3 -
+g .ai/platform/services/smoke/kod/zapora.py | pct exec 103 -- python3 -
+g .ai/platform/services/smoke/kod/zapora.py | pct exec 104 -- python3 -
 ```
 
 Oczekiwane: po kroku 2 `pve-firewall status` → `Status: enabled/running`; po kroku 3 (już po `firewall=1`) `compile` → liczba większa od zera; w kroku 4, po odczekaniu 15 s, obie tabele `zapora.py` bez ❌. `compile` przed `pct set` daje 0, a `zapora.py` uruchomiony od razu pokazuje ❌ (05.12.2026): to kolejność, nie błąd reguł.
@@ -101,7 +101,7 @@ Oczekiwane: po kroku 2 `pve-firewall status` → `Status: enabled/running`; po k
 
 | # | Test | Gdzie | Oczekiwane |
 |---|---|---|---|
-| 1 | `python3 scripts/smoke/zapora.py` przed włączeniem | CT 103, CT 104 | porty z listy „zamknięte” są otwarte (❌): to droga obejścia bramki, która zniknie. Wynik z 05.12: CT 103 18 takich portów, CT 104 25 |
+| 1 | `python3 .ai/platform/services/smoke/kod/zapora.py` przed włączeniem | CT 103, CT 104 | porty z listy „zamknięte” są otwarte (❌): to droga obejścia bramki, która zniknie. Wynik z 05.12: CT 103 18 takich portów, CT 104 25 |
 | 2 | to samo po włączeniu | CT 103, CT 104 | 0 ❌: drzwi z tabeli otwarte, reszta odrzucona |
 | 3 | `curl -sS -m 5 http://192.168.51.12:2283/api/server/ping` | CT 103 | `Connection refused` |
 | 4 | `curl -sS -m 5 -H "Authorization: Bearer $(cat ~/.config/homelab/bramka-token)" http://192.168.51.25:8201/api/server/ping` | CT 103 (użytkownik `claude`) | `{"res":"pong"}` |
@@ -125,4 +125,4 @@ Całkiem: dodatkowo `sed -i 's/^enable: 1/enable: 0/' /etc/pve/firewall/cluster.
 
 ## Zmiana reguł
 
-Zmiana w tym katalogu przez PR, potem właściciel kopiuje plik jak w krokach 0 i 2 (wystarczy `S=…`, `G=…`, `g()`, `put()` i `put deploy/zapora-agentow/103.fw /etc/pve/firewall/103.fw`). `scripts/smoke/test_zapora.py` pilnuje, żeby `zapora.py` i pliki reguł mówiły to samo.
+Zmiana w tym katalogu przez PR, potem właściciel kopiuje plik jak w krokach 0 i 2 (wystarczy `S=…`, `G=…`, `g()`, `put()` i `put deploy/zapora-agentow/103.fw /etc/pve/firewall/103.fw`). `.ai/platform/services/smoke/kod/test_zapora.py` pilnuje, żeby `zapora.py` i pliki reguł mówiły to samo.

@@ -4,7 +4,7 @@ description: Module pytania - stack in CT 101 that gives Home Assistant a Claude
 parent: home
 code_refs: [.ai/modules/pytania/kod/**]
 docs: [.ai/modules/pytania/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T16:25:25Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
 stale_after: "2027-03-04"
 ---
 # Module: pytania
@@ -48,4 +48,4 @@ Loaded by path, one unit of work each (not Claude Code skills):
 - Never give Claude a Home Assistant token; never call `/api/chat` in a check (it spends the quota).
 
 ## Check
-- `python3 scripts/smoke/smoke.py pytania`; tests `.ai/modules/pytania/kod/test_*.py`.
+- `python3 .ai/platform/services/smoke/kod/smoke.py pytania`; tests `.ai/modules/pytania/kod/test_*.py`.

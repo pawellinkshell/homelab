@@ -18,9 +18,9 @@ mcp: []                # MCP servers besides okf and claude_ai_Linear; others de
 tools:
   read:
     - duplikaty         # python3 .ai/modules/immich/kod/duplikaty.py (GET only, key in CT 103)
-    - smoke             # python3 scripts/smoke/smoke.py immich
+    - smoke             # python3 .ai/platform/services/smoke/kod/smoke.py immich
   host:
-    - ssh pve-op        # app-diff immich, app-deploy immich (or scripts/smoke/wdroz.py immich)
+    - ssh pve-op        # app-diff immich, app-deploy immich (or .ai/platform/services/smoke/kod/wdroz.py immich)
 write_paths: [.ai/modules/immich/kod/**, .ai/modules/immich/**]
 never:
   - delete, trash or resolve duplicates without the owner's decision in HOM-9

@@ -18,11 +18,11 @@ workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
   read:
-    - smoke             # python3 scripts/smoke/smoke.py ezviz-proxy (container state only)
+    - smoke             # python3 .ai/platform/services/smoke/kod/smoke.py ezviz-proxy (container state only)
     - containers        # ssh docker 'cd /opt/ezviz-proxy && docker compose ps'
   host:
     - ssh pve-op app-diff ezviz-proxy
-    - ssh pve-op app-deploy ezviz-proxy   # or scripts/smoke/wdroz.py ezviz-proxy
+    - ssh pve-op app-deploy ezviz-proxy   # or .ai/platform/services/smoke/kod/wdroz.py ezviz-proxy
 write_paths: [.ai/modules/ezviz-proxy/kod/**, .ai/modules/ezviz-proxy/**]
 never:
   - publish the stream without a password
