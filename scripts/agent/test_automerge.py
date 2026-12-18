@@ -216,6 +216,9 @@ class UnitTest(unittest.TestCase):
                     self.assertIsNone(am.classify(link), link)
         self.assertEqual(am.classify(".ai/platform/services/pve-op/kod/pve-op"), "C")
         self.assertEqual(am.classify(".ai/platform/engine/claude-gate/kod/x"), "C")
+        for name, cls in (("jev.py", "C"), ("gate.py", "C"), ("pve_gate.py", "B"), ("test_gate.py", "B")):
+            self.assertEqual(am.classify(f"scripts/jev/{name}"), cls)      # HOM-1786: the move keeps the class
+            self.assertEqual(am.classify(f".ai/platform/engine/jev/kod/{name}"), cls)
         self.assertEqual(am.classify(".ai/infra/compute/lab/kod/Caddyfile"), "B")
         self.assertEqual(am.classify(".ai/infra/updates/update-report/kod/x"), "B")
         self.assertIsNone(am.classify(".ai/infra/compute/nas/kod/utworz-ct.sh"))
