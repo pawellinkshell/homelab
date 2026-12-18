@@ -4,7 +4,7 @@ description: Root of the agent engine in the platform tier - which part runs, ga
 domain: agent-factory
 code_refs: []
 docs: [docs/agent-handoff.md, docs/claude-gate.md, docs/jev.md, docs/tozsamosc-agentow.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T08:42:10Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T09:09:51Z}
 stale_after: "2027-03-04"
 ---
 # Engine (agent factory)

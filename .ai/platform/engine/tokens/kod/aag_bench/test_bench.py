@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests for the HOM-695 benchmark harness: rule coverage per variant, hook detectors, graders.
 
-Run: python3 -m unittest scripts/tokeny/aag_bench/test_bench.py  (no API calls)
+Run: python3 .ai/platform/engine/tokens/kod/aag_bench/test_bench.py  (no API calls)
 """
 import argparse
 import contextlib

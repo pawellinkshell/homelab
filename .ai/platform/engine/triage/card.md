@@ -4,7 +4,7 @@ description: Engine part triage - failure-signal digest zbierz and the triage ha
 domain: agent-factory
 code_refs: [.ai/platform/engine/triage/kod/**]
 docs: [docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T08:42:10Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T09:09:51Z}
 stale_after: "2027-03-18"
 ---
 # Engine part: triage (failure signals)

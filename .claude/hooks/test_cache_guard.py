@@ -3,6 +3,7 @@
 
 A fake `claude` first on PATH stands in for Haiku: a real call would spend the 5-hour limit.
 """
+import importlib.util
 import json
 import os
 import stat
@@ -34,6 +35,26 @@ def entry(minutes_ago, ctx, sidechain=False, uuid="u1", model="claude-opus-5-5")
             "message": {"model": model, "content": [{"type": "text", "text": "Done with step 2."}],
                         "usage": {"input_tokens": 2, "cache_creation_input_tokens": 1000,
                                   "cache_read_input_tokens": ctx - 1002}}}
+
+
+class CountedFile:
+    """Counts the bytes read through read(); any other way of reading the file fails the test."""
+    def __init__(self, f):
+        self.f, self.n = f, 0
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.f.close()
+
+    def __getattr__(self, name):
+        return getattr(self.f, name)
+
+    def read(self, *a):
+        b = self.f.read(*a)
+        self.n += len(b)
+        return b
 
 
 class CacheGuardTest(unittest.TestCase):
@@ -184,18 +205,20 @@ class CacheGuardTest(unittest.TestCase):
         self.assertEqual(self.calls(), [])
 
     def test_fast_without_call(self):
-        # Cost of the transcript over a tiny one: interpreter start on a loaded host (CT 103) is not the hook's.
-        self.write(entry(20, 300_000))
-        base = min(self._timed() for _ in range(3))
+        # Guard: a big transcript is read only from its tail, and an active session calls nothing.
+        # Counts bytes, not seconds: wall-clock bounds flaked under CT 104 load (HOM-1758).
         filler = {"type": "user", "message": {"content": "y" * 1000}}
-        self.write(*([filler] * 3000 + [entry(20, 300_000)]))  # ~3 MB transcript
-        best = min(self._timed() for _ in range(3))
-        self.assertLess(best - base, 0.15)
-
-    def _timed(self):
-        t = time.monotonic()
+        self.write(*([filler] * 3000 + [entry(20, 300_000)]))  # ~3 MB transcript, over TAIL_BYTES
         self.assertIsNone(self.run_hook())
-        return time.monotonic() - t
+        self.assertEqual(self.calls(), [])
+        spec = importlib.util.spec_from_file_location("cache_guard", HOOK)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        files = []
+        mod.open = lambda *a, **k: files.append(CountedFile(open(*a, **k))) or files[-1]
+        self.assertEqual(mod.last_entry(self.transcript)[1], 300_000)
+        self.assertLessEqual(sum(f.n for f in files), mod.TAIL_BYTES)
+        self.assertGreater(os.path.getsize(self.transcript), mod.TAIL_BYTES)
 
     def test_sidechain_entries_are_ignored(self):
         self.write(entry(90, 300_000), entry(1, 300_000, sidechain=True, uuid="side"))

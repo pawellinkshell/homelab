@@ -4,7 +4,7 @@ description: Orca workflow engine for the agent factory - graph files, run regis
 domain: agent-factory
 code_refs: [scripts/orca/**, .ai/orca/workflows/**, .ai/orca/automatyzacje.yaml, .ai/platform/engine/triaz/kod/**, .ai/orca/boty/**]
 docs: [https://github.com/pawellinkshell/homelab/blob/main/scripts/orca/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T08:42:10Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T09:09:51Z}
 stale_after: "2027-02-24"
 ---
 # Orca: workflow engine (HOM-654)
