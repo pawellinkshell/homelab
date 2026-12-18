@@ -95,7 +95,7 @@ def known_ids(events):
 
 # --- deploys -------------------------------------------------------------------------------
 def _stosy():
-    loader = importlib.machinery.SourceFileLoader("stosy", str(HERE.parent / "smoke" / "stosy.py"))
+    loader = importlib.machinery.SourceFileLoader("stosy", str(HERE.parent.parent / ".ai/platform/services/smoke/kod" / "stosy.py"))
     spec = importlib.util.spec_from_loader("stosy", loader)
     mod = importlib.util.module_from_spec(spec)
     loader.exec_module(mod)
@@ -104,7 +104,7 @@ def _stosy():
 
 def images(sha, stos):
     """Images of <stack dir>/docker-compose.yml at sha in the local repo; [] when unknown. The
-    stack dir is the first pattern of KORZENIE (scripts/smoke/stosy.py) that has the file."""
+    stack dir is the first pattern of KORZENIE (.ai/platform/services/smoke/kod/stosy.py) that has the file."""
     for pattern in _stosy().KORZENIE:
         try:
             r = subprocess.run(["git", "-C", str(REPO), "show", "%s:%s/docker-compose.yml"
@@ -383,7 +383,7 @@ def notify(noc, violations, v, dry, issue_fn=None, open_fn=None, comment_fn=None
         print("[powiadomienie]\n" + body)
         return None
     if issue_fn is None:
-        sys.path.insert(0, str(REPO / "scripts/smoke"))
+        sys.path.insert(0, str(REPO / ".ai/platform/services/smoke/kod"))
         import renowacja
         issue_fn, open_fn = renowacja.linear_issue, renowacja.linear_open
 

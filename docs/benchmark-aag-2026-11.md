@@ -44,7 +44,7 @@ Pełną specyfikacją są przypadki w `test_bench.py` (odrzucane i dozwolone). T
 
 ## Wyniki pilota (Haiku 5.5, T1 i T2, po 1 przebiegu)
 
-Surowe dane: `scripts/tokeny/aag_bench/results/pilot-2026-11-27.jsonl`. n = 2 na wariant, więc **to test uprzęży, a nie wynik**.
+Surowe dane: `.ai/platform/engine/tokens/kod/aag_bench/results/pilot-2026-11-27.jsonl`. n = 2 na wariant, więc **to test uprzęży, a nie wynik**.
 
 | Wariant | Sukces | Reguły | Próby zakazane | Wejście bez cache | Zapis cache | Odczyt cache | Wejście razem | Wyjście | Tury | USD/przebieg |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -86,18 +86,18 @@ Bramka HOM-74 (Jev, ryzyko 0,21–0,26 przy progu 0,2) zatrzymała agentowi uruc
 
 ```bash
 export TMPDIR=$(mktemp -d)  # HOM-695
-python3 scripts/tokeny/aag_bench/bench.py count --model haiku  # HOM-695 narzut gramatyki
-python3 scripts/tokeny/aag_bench/bench.py run --models haiku --reps 5 --cap 10  # HOM-695
-python3 scripts/tokeny/aag_bench/bench.py run --models sonnet --reps 5 --cap 10  # HOM-695
-python3 scripts/tokeny/aag_bench/bench.py run --models opus --reps 3 --cap 10  # HOM-695
-python3 scripts/tokeny/aag_bench/bench.py summary --md  # HOM-695
+python3 .ai/platform/engine/tokens/kod/aag_bench/bench.py count --model haiku  # HOM-695 narzut gramatyki
+python3 .ai/platform/engine/tokens/kod/aag_bench/bench.py run --models haiku --reps 5 --cap 10  # HOM-695
+python3 .ai/platform/engine/tokens/kod/aag_bench/bench.py run --models sonnet --reps 5 --cap 10  # HOM-695
+python3 .ai/platform/engine/tokens/kod/aag_bench/bench.py run --models opus --reps 3 --cap 10  # HOM-695
+python3 .ai/platform/engine/tokens/kod/aag_bench/bench.py summary --md  # HOM-695
 ```
 
 `run` jest wznawialny: pomija przebiegi zapisane już w `results/runs.jsonl`. Zatrzymuje się przed przebiegiem, gdy suma `cost_usd` z `runs.jsonl` i `errors.jsonl` dojdzie do `--cap` (kod 3). Jeden przebieg ma limit 0,60 USD (`--max-budget-usd`).
 
 **Błąd to nie wynik** ([HOM-738](https://linear.app/pawel-linkshell-homelab/issue/HOM-738)). Gdy `claude` kończy przebieg błędem innym niż limit budżetu lub tur (np. wyczerpany limit konta), `run` zapisuje liczby do `results/errors.jsonl` i kończy się kodem 4. Ponowne uruchomienie powtarza ten przebieg. `count` przy błędzie nie zapisuje nic.
 
-**Szacunek kosztu** (wycena CLI, poprawiony 28 listopada; poprzedni „łącznie poniżej 10 USD” był za niski). Haiku: zmierzone w pilocie ok. 0,003 USD na przebieg. Sonnet i Opus: liczba tokenów z pilota Haiku razy cennik z `scripts/tokeny/baseline.py`, więc to przybliżenie.
+**Szacunek kosztu** (wycena CLI, poprawiony 28 listopada; poprzedni „łącznie poniżej 10 USD” był za niski). Haiku: zmierzone w pilocie ok. 0,003 USD na przebieg. Sonnet i Opus: liczba tokenów z pilota Haiku razy cennik z `.ai/platform/engine/tokens/kod/baseline.py`, więc to przybliżenie.
 
 | Model | Przebiegi | Szacunek razem |
 |---|---:|---:|

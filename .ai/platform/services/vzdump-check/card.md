@@ -3,8 +3,8 @@ type: Module
 description: Platform service vzdump-check - read-only verdict on the nightly backup on pve (all vzdump tasks since 01:55, ASUS wake, database dumps, offsite copy, network disk), daily 06:00 and after the night.
 domain: foundations
 code_refs: [.ai/platform/services/vzdump-check/kod/**]
-docs: [.ai/platform/services/vzdump-check/kod/README.md, docs/asus-pve-pbs.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T15:53:35Z}
+docs: [.ai/platform/services/vzdump-check/kod/README.md, .ai/infra/nodes/asus/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-17T23:34:26Z}
 stale_after: "2027-03-04"
 ---
 # Service: vzdump-check

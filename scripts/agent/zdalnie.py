@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """zdalnie: on the owner's laptop, run a homelab command in CT 103 over SSH (HOM-757).
 
-`pr-review`, `automerge`, `handoff` and `scripts/smoke/wdroz.py` call `przekaz` first;
+`pr-review`, `automerge`, `handoff` and `.ai/platform/services/smoke/kod/wdroz.py` call `przekaz` first;
 scripts that need CT 103 state call `tylko_ct103` (list: `skrypty` in zdalne.json). On the
 laptop (WSL) it sends the call to CT 103 (`ssh ct103`, forced command
 deploy/claude-code/laptop-brama), prints the same output and exits with the same code; state,

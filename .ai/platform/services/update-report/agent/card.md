@@ -3,7 +3,7 @@ type: Module
 description: update-report on pve (and by hand on ASUS): pending host/CT packages, kernels, AdGuard/HAOS versions, agent lane counters for hoststats.
 code_refs: [.ai/infra/updates/update-report/kod/**, .ai/platform/services/update-report/agent/events.yaml, .ai/platform/services/update-report/agent/invariants.yaml, .ai/platform/services/update-report/agent/agent.yaml]
 docs: [.ai/infra/updates/update-report/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T16:25:25Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
 stale_after: "2027-02-18"
 ---
 # update-report (service card)
@@ -25,7 +25,7 @@ Context „Aktualizacje” (`updates`) of domain platform. Generated facts: `gen
 - Never make it install, upgrade or reboot; never read `/var/lib/pve-manager/pkgupdates` (stale on ASUS).
 
 ## Check
-- Tile „Systemy” (Kopie i aktualizacje) shows a fresh `pve` row; `ssh pve-op logs update-report.service`; `python3 scripts/smoke/smoke.py update-report`.
+- Tile „Systemy” (Kopie i aktualizacje) shows a fresh `pve` row; `ssh pve-op logs update-report.service`; `python3 .ai/platform/services/smoke/kod/smoke.py update-report`.
 
 ## Glossary
 - **raport**: one JSON report per host for the update tiles.

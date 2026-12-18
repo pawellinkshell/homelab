@@ -9,7 +9,7 @@ i gdy jakiś komponent odstaje dłużej niż 24 h, zakłada jedno zadanie dla ag
 poprzednie jest otwarte i wymienia każdy z tych komponentów (HOM-1342; stan: `--stan`,
 domyślnie /var/lib/homelab-drift/stan.json).
 
-    python3 scripts/smoke/drift.py --sucho          # tylko wypisz, bez zapisu i zadania
+    python3 .ai/platform/services/smoke/kod/drift.py --sucho          # tylko wypisz, bez zapisu i zadania
 """
 import argparse
 import datetime as dt

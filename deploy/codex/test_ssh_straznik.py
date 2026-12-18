@@ -115,7 +115,7 @@ ALLOWED = (
     # HOM-757 A7: delegated commands without a session of their own, and reading files
     "scripts/agent/pr-review 790",
     "scripts/agent/automerge 790 --check",
-    "python3 scripts/smoke/wdroz.py paperless",
+    "python3 .ai/platform/services/smoke/kod/wdroz.py paperless",
     "python3 scripts/agent/zdalnie.py ping",
     "cat scripts/agent/handoff",
     "python3 -m unittest scripts/agent/test_handoff.py",

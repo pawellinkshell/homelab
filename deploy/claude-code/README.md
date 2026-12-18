@@ -187,7 +187,7 @@ Laptop (WSL) nie ma stanu, z którego korzystają niektóre skrypty: rejestru Or
 | `scripts/agent/pr-review` | plik z `--issue-file` jest wysyłany jako treść |
 | `scripts/agent/automerge` | `--codeowners` działa lokalnie |
 | `scripts/agent/handoff` | nowa sesja startuje **w CT 103**; wymaga czystego `git status` i wypchniętego `HEAD` (nie dotyczy `--check` i `--tree`) |
-| `scripts/smoke/wdroz.py` | wdrożenie, smoke i wycofanie z CT 103 |
+| `.ai/platform/services/smoke/kod/wdroz.py` | wdrożenie, smoke i wycofanie z CT 103 |
 
 Dozwolone polecenia i flagi wymienia [`zdalne.json`](zdalne.json). `-h` i `--help` działają lokalnie.
 

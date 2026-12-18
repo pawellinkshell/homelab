@@ -18,4 +18,4 @@ Unit of work: `devices` and `group_add` of `jellyfin` in `.ai/modules/jellyfin/k
 
 ## Check
 - Play a file with a forced lower bitrate: the FFmpeg log shows `-init_hw_device vaapi=…renderD128` and encoder `h264_qsv`. [README „Test (2026-11-08)”]
-- `python3 scripts/smoke/smoke.py jellyfin`.
+- `python3 .ai/platform/services/smoke/kod/smoke.py jellyfin`.

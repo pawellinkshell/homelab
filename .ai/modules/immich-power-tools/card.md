@@ -4,7 +4,7 @@ description: Module immich-power-tools - the owner-only helper web app for bulk 
 parent: personal-data
 code_refs: [.ai/modules/immich-power-tools/kod/**]
 docs: [docs/service-addresses.md, docs/lenovo-pve.md, docs/bramka-podgladu.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-11T12:00:22Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
 stale_after: "2027-03-04"
 ---
 # Module: immich-power-tools
@@ -19,8 +19,8 @@ Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `med
 - Access: `http://192.168.51.12:8001` (LAN); off home only through the Tailscale subnet route (tile field `tailscale: trasa`); agents see the start page read-only through the preview gate `192.168.51.25:8217`. [`docs/service-addresses.md`; the start panel's services.yaml; `deploy/bramka/Caddyfile` `:8217`; `docs/bramka-podgladu.md`]
 - Secrets: `power-tools.env` (600) and `/opt/immich/.env` stay on the host, never in the manifest; `power-tools.env.example` lists no names (the host file was never read); whether it holds an Immich API key is open (HOM-970). Standard: [secrets](okf:platform/standards/secrets). [`.ai/modules/immich-power-tools/kod/manifest.json` description; `power-tools.env.example`]
 - Backup: no bind mounts; the volume and `/opt/immich-power-tools` are in the nightly vzdump of CT 101. Standard: [backup](okf:platform/standards/backup). [`generated.md` Backup]
-- Monitoring: Gatus „Immich Power Tools” on `:8001`; Homepage tile „Immich Power Tools” in group „Zdjęcia, filmy i muzyka” (missing from `generated.md`: port published on `0.0.0.0`, same cause as HOM-955); smoke = containers only. [Gatus config of the start panel; the start panel's services.yaml; `scripts/smoke/smoke.py`]
-- Updates: Renovate merges non-major image updates and renowacja deploys them (`AUTO`), with smoke and rollback; see [DEPLOY.md](@/deploy/DEPLOY.md). [`renovate.json` automerge rule; `scripts/smoke/renowacja.py` `AUTO`]
+- Monitoring: Gatus „Immich Power Tools” on `:8001`; Homepage tile „Immich Power Tools” in group „Zdjęcia, filmy i muzyka” (missing from `generated.md`: port published on `0.0.0.0`, same cause as HOM-955); smoke = containers only. [Gatus config of the start panel; the start panel's services.yaml; `.ai/platform/services/smoke/kod/smoke.py`]
+- Updates: Renovate merges non-major image updates and renowacja deploys them (`AUTO`), with smoke and rollback; see [DEPLOY.md](@/deploy/DEPLOY.md). [`renovate.json` automerge rule; `.ai/platform/services/smoke/kod/renowacja.py` `AUTO`]
 
 ## Glossary
 - Power Tools: the third-party web UI on `:8001`, acting with the owner's own Immich browser session.
@@ -33,4 +33,4 @@ Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `med
 - Never read or print `power-tools.env` or `/opt/immich/.env`.
 
 ## Check
-- `curl -s -o /dev/null -w '%{http_code}' http://192.168.51.12:8001/` (200 = page served); `python3 scripts/smoke/smoke.py immich-power-tools`.
+- `curl -s -o /dev/null -w '%{http_code}' http://192.168.51.12:8001/` (200 = page served); `python3 .ai/platform/services/smoke/kod/smoke.py immich-power-tools`.

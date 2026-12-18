@@ -140,7 +140,7 @@ class Pure(unittest.TestCase):
             got = {t.id: ast.literal_eval(n.value) for n in body if isinstance(n, ast.Assign)
                    for t in n.targets if isinstance(t, ast.Name) and t.id in names}
             return [got[n] for n in names]
-        self.assertEqual(consts("scripts/tokeny/baseline.py", "PRICES", "LONG_PROMPT", "PRICES_LONG"),
+        self.assertEqual(consts(".ai/platform/engine/tokens/kod/baseline.py", "PRICES", "LONG_PROMPT", "PRICES_LONG"),
                          [tc.PRICES, tc.LONG_PROMPT, tc.PRICES_LONG])
 
         def family(table):

@@ -249,7 +249,7 @@ class Cli(Base):
         self.assertIn("ledger", err)
 
 
-class StackPaths(Base):  # HOM-1155: stack paths come from scripts/smoke/stosy.py
+class StackPaths(Base):  # HOM-1155: stack paths come from .ai/platform/services/smoke/kod/stosy.py
     def put(self, name, body=""):
         p = self.repo / name
         p.parent.mkdir(parents=True, exist_ok=True)

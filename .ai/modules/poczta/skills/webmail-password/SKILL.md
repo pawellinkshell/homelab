@@ -18,5 +18,5 @@ Unit of work: `.ai/modules/poczta/kod/webmail-haslo` (in CT 101 as `/opt/poczta/
 4. Tailnet: owner reads the login link with `docker logs poczta-tailscale 2>&1 | grep -o 'https://login.tailscale.com/[^ ]*' | tail -1`, approves node `poczta` and disables its key expiry. [`.ai/modules/poczta/kod/README.md` step 9]
 
 ## Check
-- Login at `:8110` works; the smoke `python3 scripts/smoke/smoke.py poczta` passes (webmail, IMAP).
+- Login at `:8110` works; the smoke `python3 .ai/platform/services/smoke/kod/smoke.py poczta` passes (webmail, IMAP).
 - Never copy `webmail.passwd`, the hash or the login link into Linear or a PR.

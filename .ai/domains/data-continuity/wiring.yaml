@@ -45,7 +45,7 @@ events:
     consumer_services: [agent-ledger]
   - name: backup.restore.tested
     context: backup
-    carrier: ledger event backup.restore.tested (scripts/agent/zdarzenie, one per guest), written by hand after a restore test (HOM-18 procedure, docs/asus-pve-pbs.md)
+    carrier: ledger event backup.restore.tested (scripts/agent/zdarzenie, one per guest), written by hand after a restore test (HOM-18 procedure, .ai/infra/nodes/asus/kod/README.md)
     producer_external: owner
     consumer_services: [agent-ledger]
   - name: backup.iphone.done

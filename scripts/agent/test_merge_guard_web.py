@@ -1614,7 +1614,7 @@ class Start(unittest.TestCase):
 
 
 class UsageScriptFromResolver(unittest.TestCase):
-    """HOM-1157: the panel loads claude-usage from the directory scripts/smoke/stosy.py names."""
+    """HOM-1157: the panel loads claude-usage from the directory .ai/platform/services/smoke/kod/stosy.py names."""
 
     def loaded(self):
         """The file the panel's Account loads."""

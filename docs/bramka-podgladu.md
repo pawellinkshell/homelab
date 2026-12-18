@@ -132,9 +132,9 @@ claude mcp get przegladarka
 
 W CT 104 (Orca) serwer `przegladarka` rejestruje sam `homelab-mcp-przegladarka` (wołany przez `homelab-repo-sync` co 5 min), o ile istnieje `~dev/.config/homelab/bramka-token`.
 
-Bez MCP (skrypt, przebieg Orca): `python3 scripts/smoke/e2e.py --pokaz http://192.168.51.25:8202/` wypisuje drzewo dostępności strony.
+Bez MCP (skrypt, przebieg Orca): `python3 .ai/platform/services/smoke/kod/e2e.py --pokaz http://192.168.51.25:8202/` wypisuje drzewo dostępności strony.
 
-Testy: `python3 scripts/smoke/e2e.py` — dla każdej usługi „strona się otwiera i pokazuje oczekiwany element” (Immich, Paperless, PVE, HA, stan bramki; usługa bez danych logowania w bramce = ⏭️) oraz trzy próby wyjścia poza bramkę (internet, inny port LAN, HTTPS), które muszą skończyć się odmową. Te testy wchodzą też do `smoke.py` (stos `przegladarka`), czyli do kafelka „Testy działania”. Znany, zaparkowany błąd można wpisać w `scripts/smoke/smoke.json` pod `oczekiwane` (stos → test → powód); pokazuje się wtedy jako ⏭️. Dziś lista jest pusta. Strony budowane w przeglądarce (Immich) mają pusty snapshot zaraz po otwarciu, więc `e2e.py` robi kolejne snapshoty do 10 s, aż strona coś pokaże ([HOM-310](https://linear.app/pawel-linkshell-homelab/issue/HOM-310)).
+Testy: `python3 .ai/platform/services/smoke/kod/e2e.py` — dla każdej usługi „strona się otwiera i pokazuje oczekiwany element” (Immich, Paperless, PVE, HA, stan bramki; usługa bez danych logowania w bramce = ⏭️) oraz trzy próby wyjścia poza bramkę (internet, inny port LAN, HTTPS), które muszą skończyć się odmową. Te testy wchodzą też do `smoke.py` (stos `przegladarka`), czyli do kafelka „Testy działania”. Znany, zaparkowany błąd można wpisać w `.ai/platform/services/smoke/kod/smoke.json` pod `oczekiwane` (stos → test → powód); pokazuje się wtedy jako ⏭️. Dziś lista jest pusta. Strony budowane w przeglądarce (Immich) mają pusty snapshot zaraz po otwarciu, więc `e2e.py` robi kolejne snapshoty do 10 s, aż strona coś pokaże ([HOM-310](https://linear.app/pawel-linkshell-homelab/issue/HOM-310)).
 
 Od [HOM-561](https://linear.app/pawel-linkshell-homelab/issue/HOM-561) strona przechodzi test tylko wtedy, gdy konsola nie ma błędów tej usługi, a żadne zapytanie do niej nie kończy się błędem ani odpowiedzią 5xx. Na każdej stronie aplikacji przeglądarka wysyła też POST, PUT i DELETE na nieistniejącą ścieżkę `/zz-e2e-zapis`. Każde z nich musi dostać 403 od bramki. Testy nie klikają i nie logują się. Błędy innych adresów (ikony z CDN, inne hosty LAN) to skutek odcięcia przeglądarki, więc się nie liczą. Odpowiedzi 4xx też nie: aplikacja bez logowania często dostaje 401. `e2e.py --stos <stos>` uruchamia testy jednego stosu, a `wdroz.py` robi to po każdym wdrożeniu. Mapa stos → strony to `STOSY` w `e2e.py`. Stosy bez testów mają powód w `BEZ_E2E`, a `test_smoke.py` nie przepuści stosu ani komponentu, który nie jest na żadnej z tych list.
 
@@ -146,7 +146,7 @@ Od [HOM-561](https://linear.app/pawel-linkshell-homelab/issue/HOM-561) strona pr
 - **Tailscale w CT 104**: CT 104 jest w tailnecie, a tam aplikacje mają własne węzły. Zapora PVE tego nie widzi; zamykają to reguły dostępu (ACL) w panelu Tailscale.
 - **Strony WWW** (nie API): Paperless, PVE i Home Assistant logują przeglądarkę własnym formularzem i ciasteczkiem sesji, a bramka ciasteczek nie przepuszcza. Przeglądarka agentów pokaże więc ich stronę logowania, a dane czyta się przez API. Tak samo Immich: aplikacja WWW sama sprawdza swoje ciasteczko logowania i bez niego przechodzi na `/auth/login`; klucza API bramki (`x-api-key`) nie używa. Test `immich strona` sprawdza więc stronę logowania Immicha („Login - Immich”), a zdjęcia i albumy agent czyta przez API (`/api/...`). Przepuszczanie ciasteczek sesji nie wchodzi w grę: sesja pozwala na zapis ([HOM-310](https://linear.app/pawel-linkshell-homelab/issue/HOM-310)).
 - **PBS na ASUSie** nie jest w bramce: ASUS działa tylko ok. 01:00–04:47. Dopiszemy go, gdy agent będzie potrzebował podglądu kopii (token z rolą `Audit`).
-- Kolejne usługi (Firefly, Homepage, Spliit) — dopisanie portu w `deploy/bramka/Caddyfile`, testu w `scripts/smoke/smoke.py` i wiersza tutaj.
+- Kolejne usługi (Firefly, Homepage, Spliit) — dopisanie portu w `deploy/bramka/Caddyfile`, testu w `.ai/platform/services/smoke/kod/smoke.py` i wiersza tutaj.
 
 ## Wdrożenie
 
@@ -186,7 +186,7 @@ Kroki właściciela (klucze, których agent nie może utworzyć):
     pct exec 108 -- systemctl restart bramka.service
     ```
 
-Sprawdzenie: `python3 scripts/smoke/smoke.py bramka` — odczyt każdej usługi ✅, trzy próby zapisu na usługę ✅ (`403` od bramki).
+Sprawdzenie: `python3 .ai/platform/services/smoke/kod/smoke.py bramka` — odczyt każdej usługi ✅, trzy próby zapisu na usługę ✅ (`403` od bramki).
 
 ### Tokeny agentów
 

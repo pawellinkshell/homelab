@@ -62,4 +62,4 @@ Na `wd12` trafiają backupy VM 100 i CT 101–104 z Lenovo oraz archiwum plików
 
 **Kontrola backupu:** Lenovo czeka na brak aktywnego `vzdump`, lecz nie sprawdza statusu zakończonego zadania. Potwierdź `TASK OK` w historii Lenovo PVE.
 
-Szczegóły: [ASUS PVE/PBS](../asus-pve-pbs.md) · [spis automatyzacji](../automation-inventory.md).
+Szczegóły: [ASUS PVE/PBS](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/asus/kod/README.md) · [spis automatyzacji](../automation-inventory.md).

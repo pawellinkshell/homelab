@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """renowacja.py: deploy every merge to main, with smoke, rollback and drift check (HOM-213, HOM-582).
 
-    python3 scripts/smoke/renowacja.py            # one pass (timer homelab-renowacja, every 30 min)
-    python3 scripts/smoke/renowacja.py --sucho    # dry run: what would be deployed, changes nothing
+    python3 .ai/platform/services/smoke/kod/renowacja.py            # one pass (timer homelab-renowacja, every 30 min)
+    python3 .ai/platform/services/smoke/kod/renowacja.py --sucho    # dry run: what would be deployed, changes nothing
 
 One pass:
 0. Open Renovate PRs labelled `automerge`: Jev reads their release notes (notatki.py, HOM-302) once
@@ -992,7 +992,7 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "agent"))
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), *[".."] * 5, "scripts", "agent"))
     try:
         import zdalnie
     except ModuleNotFoundError:

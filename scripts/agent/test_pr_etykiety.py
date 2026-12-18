@@ -166,7 +166,7 @@ class OrcaMarkerTest(unittest.TestCase):
         legacy = "<!-- %s-pr-review run=0123456789ab sha=%s verdict=pass -->" % ("ce" + "zar", sha)
         self.assertIsNone(pe.recenzja([legacy], sha))
 
-class StackPaths(unittest.TestCase):  # HOM-1155: stack paths come from scripts/smoke/stosy.py
+class StackPaths(unittest.TestCase):  # HOM-1155: stack paths come from .ai/platform/services/smoke/kod/stosy.py
     def test_a1_parity_for_every_deploy_file_of_this_repo(self):
         root = HERE.parent.parent
         seen = 0

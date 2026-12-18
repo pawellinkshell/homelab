@@ -4,7 +4,7 @@ description: Docker image updates - Renovate PRs, merge by merge-guard, deploy b
 domain: platform
 code_refs: [renovate.json, docs/aktualizacje.md]
 docs: [docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T16:25:25Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
 verified: [{by: claude-code/homelab, at: 2026-11-21T09:42:20Z}]
 stale_after: "2027-02-11"
 sources:
@@ -38,5 +38,5 @@ Related: [updates-deploy](updates-deploy.md) (wdroz.py, renowacja, Jev, deploy s
 
 ## Check
 - Homepage → Kopie i aktualizacje page (tiles „Systemy”, „Aplikacje”); `ssh pve-op diag <target> docker` for container state (see `ssh pve-op help`). Rollback: `[apps]` stacks via `wdroz.py`/`app-rollback`; manual stacks: restore `.bak-pr<N>`, `docker compose up -d` (old image stays local).
-- After changing `scripts/smoke/` (smoke, wdroz, renowacja, sonda_*): `cp` to `.ai/platform/services/smoke/kod/` (test), after merge `ssh pve-op deploy smoke`.
+- After changing `.ai/platform/services/smoke/kod/` (smoke, wdroz, renowacja, sonda_*): test there, after merge `ssh pve-op deploy smoke`.
 - `ssh pve-op logs 103 homelab-renowacja.service --since 1d`; Renovate config errors show in the Dependency Dashboard issue.
