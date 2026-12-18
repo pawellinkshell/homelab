@@ -13,6 +13,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 FILES = ("scripts/agent/zdalnie.py", "deploy/claude-code/laptop-brama",
@@ -368,6 +369,31 @@ class A8Inventory(unittest.TestCase):
         self.assertEqual({v for v in self.scripts.values()} - MODES, set())
         self.assertEqual({k for k, v in self.scripts.items() if v == "przez-ct103"},
                          self.delegated)
+
+    def test_only_a_file_hidden_by_skip_worktree_is_left_out(self):
+        """An eval worktree keeps grade.py off the disk (eval-glowa); no other missing file passes."""
+        repo, name = self.tmp / "hidden", ".ai/modules/x/kod/grade.py"
+        path = repo / name
+        path.parent.mkdir(parents=True)
+        path.write_text("KEY = '~/.config/homelab/key'\n")
+        self.scripts = {name: "lokalnie"}
+
+        def git(*args):
+            subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+
+        git("init", "-q")
+        git("add", ".")
+        with mock.patch.dict(globals(), ROOT=repo):
+            self.assertEqual(self.found(), {name})
+            path.unlink()
+            with self.assertRaises(FileNotFoundError):
+                self.found()
+            git("update-index", "--skip-worktree", "--", name)
+            self.assertEqual(self.found(), set())
+            self.assertEqual(self.hidden(), {name})
+            path.write_text("KEY = '~/.config/homelab/key'\n")
+            self.assertEqual(self.found(), {name})
+            self.assertEqual(self.hidden(), set())
 
     def test_ct103_only_scripts_refuse_on_the_laptop(self):
         only = sorted(k for k, v in self.scripts.items() if v == "tylko-ct103")
