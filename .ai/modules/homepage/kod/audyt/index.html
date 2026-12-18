@@ -1652,7 +1652,7 @@ const DATA = {
      "trigger": "timer",
      "schedule": "nocą w job-start vzdump (okno od 01:55)",
      "host": "pve",
-     "source": ".ai/platform/services/nightly-backup/kod/vaultwarden-db-backup, zrzuty-baz",
+     "source": ".ai/platform/services/vaultwarden/kod/vaultwarden-db-backup, .ai/platform/services/nightly-backup/kod/zrzuty-baz",
      "steps": [
       {
        "name": "vaultwarden backup (VACUUM INTO) do vw-data/kopie, 7 sztuk",
@@ -5464,7 +5464,7 @@ const DATA = {
     "vaultwarden",
     "sejf haseł",
     true,
-    "właściciel (klasa poza automerge)",
+    "pve-op deploy (pve)",
     "vzdump nocny",
     "Renovate + WUD",
     "—"
@@ -6392,7 +6392,7 @@ const DATA = {
   {
    "name": "vaultwarden",
    "path": "../platform/services/vaultwarden/card.md",
-   "desc": "Platform service Vaultwarden - the only password vault, in CT 109 behind a Tailscale sidecar; deployed by hand by the owner (deploy manual, no pve-op manifest)."
+   "desc": "Platform service Vaultwarden - the only password vault, in CT 109 behind a Tailscale sidecar; stack deployed by hand by the owner (deploy manual); pve-op component `vaultwarden` installs only the database copy script on pve."
   },
   {
    "name": "vaultwarden",

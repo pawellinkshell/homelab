@@ -38,7 +38,7 @@ FILES = {
     "deploy/homepage/config/services.yaml": "",
     "deploy/nas/README.md": "",
     ".ai/platform/services/nightly-backup/kod/run.sh": "",
-    "deploy/vaultwarden/docker-compose.yml": "",
+    "deploy/nowystos/docker-compose.yml": "",
     ".ai/okf/index.md": "",
     ".ai/okf/media.md": "---\ntype: Module\ncode_refs: [deploy/jellyfin/**, docs/media.md]\n---\n",
     ".ai/okf/agent-workflow.md": "---\ncode_refs: [scripts/agent/**, scripts/checks/**]\n---\n",
@@ -160,8 +160,8 @@ class ServiceMap(Base):
 
 class Classes(Base):
     def test_owner_and_root_installed(self):
-        paths, cls = self.run_("Stos `vaultwarden` i .ai/platform/services/nightly-backup/kod/run.sh")
-        self.assertEqual(paths["deploy/vaultwarden/**"]["class"], "owner")
+        paths, cls = self.run_("Stos `nowystos` i .ai/platform/services/nightly-backup/kod/run.sh")
+        self.assertEqual(paths["deploy/nowystos/**"]["class"], "owner")
         self.assertEqual(paths[".ai/platform/services/nightly-backup/kod/run.sh"]["class"], "B")  # HOM-584
         self.assertEqual(cls, "owner")
 
@@ -174,7 +174,7 @@ class Classes(Base):
         self.assertEqual(cls, "B")
 
     def test_c_wins_over_owner_regardless_of_order(self):
-        _, cls = self.run_("deploy/vaultwarden/x.conf i scripts/agent/automerge")
+        _, cls = self.run_("deploy/nowystos/x.conf i scripts/agent/automerge")
         self.assertEqual(cls, "C")
 
     def test_docs_only_is_a(self):
