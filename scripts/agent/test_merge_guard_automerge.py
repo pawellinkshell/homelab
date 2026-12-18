@@ -700,7 +700,7 @@ class Parsing(unittest.TestCase):
     def test_dirs_come_from_renowacja_sets(self):
         known = wdrozenie.known_dirs(RENOWACJA)
         self.assertIn("homepage", known)
-        self.assertIn("claude-usage", known)
+        self.assertIn("tokens", known)
         self.assertIn("immich", known)  # RECZNE: renowacja comments „wdrożenie ręczne”
         files = [{"filename": f} for f in ("deploy/homepage/a", "deploy/vaultwarden/x",
                                            "deploy/README.md", "scripts/agent/x")]
@@ -774,8 +774,8 @@ class OldPathsStepBack(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.file = os.path.join(tmp.name, "merge-guard")
         self.am = load_file("automerge_k5", os.path.join(HERE, "automerge"))
-        self.pp = load_file("pr_pow_k5", os.path.join(sources.ROOT, "deploy", "claude-usage",
-                                                      "pr-powiadomienia"))
+        self.pp = load_file("pr_pow_k5", os.path.join(sources.ROOT, ".ai", "platform", "engine",
+                                                      "pr-flow", "kod", "pr-powiadomienia"))
         self.pp.MERGE_GUARD_ENV = self.file
         self.pp.MERGE_GUARD_TRYB = os.path.join(sources.HERE, "tryb.py")
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for nadzorca (HOM-341). Run: python3 deploy/claude-usage/test_nadzorca.py"""
+"""Tests for nadzorca (HOM-341). Run: python3 .ai/platform/engine/pr-flow/kod/test_nadzorca.py"""
 import contextlib
 import datetime as dt
 import importlib.machinery
@@ -28,7 +28,7 @@ loader.exec_module(nz)
 # HOM-379: ledger events of every test go to a temp file, through this checkout's script
 LEDGER_DIR = _mkdtemp()
 os.environ["ZDARZENIA_PLIK"] = os.path.join(LEDGER_DIR, "zdarzenia.jsonl")
-nz.ZDARZENIE = os.path.join(HERE, "..", "..", "scripts", "agent", "zdarzenie")
+nz.ZDARZENIE = os.path.join(HERE, "..", "..", "..", "..", "..", "scripts", "agent", "zdarzenie")
 
 
 def ledger_events():
@@ -575,7 +575,7 @@ class MatrixTest(unittest.TestCase):
         self.assertTrue(any("HOM-21: kolejka" in n for n in rec["notes"]))
 
     def test_overlap_same_as_macierz(self):
-        mac = os.path.join(HERE, "..", "..", "scripts", "agent", "macierz")
+        mac = os.path.join(HERE, "..", "..", "..", "..", "..", "scripts", "agent", "macierz")
         ld = importlib.machinery.SourceFileLoader("macierz_t", mac)
         mz = importlib.util.module_from_spec(importlib.util.spec_from_loader("macierz_t", ld))
         ld.exec_module(mz)
@@ -713,7 +713,7 @@ class ParkRealLinearTest(unittest.TestCase):
     """HOM-808: park() with the real scripts/agent/linear module, only gql stubbed."""
 
     def test_park_writes_comment_and_label(self):
-        repo_linear = os.path.join(HERE, "..", "..", "scripts", "agent", "linear")
+        repo_linear = os.path.join(HERE, "..", "..", "..", "..", "..", "scripts", "agent", "linear")
         with mock.patch.object(nz, "LINEAR", repo_linear):
             lin = nz.load_linear()
         calls = []

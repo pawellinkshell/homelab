@@ -9,7 +9,7 @@ per session, split by model, by domain and by whether the prompt had the state b
 
 A handed-off session is one whose first user prompt starts with "Session HOM-".
 Calls are counted once per (message.id, requestId) and priced like
-deploy/claude-usage/task-cost (API prices, an estimate; the subscription covers it).
+.ai/platform/engine/tokens/kod/task-cost (API prices, an estimate; the subscription covers it).
 A request of a model without a price adds no USD and is reported as INCOMPLETE (HOM-1081).
 Subagent transcripts are left out. Read-only.
 
@@ -45,7 +45,7 @@ TITLE_RE = re.compile(r"^Session (HOM-\d+) · (\w+) · #(\d+)")
 
 
 def task_cost():
-    path = str(REPO / "deploy/claude-usage/task-cost")
+    path = str(REPO / ".ai/platform/engine/tokens/kod/task-cost")
     loader = SourceFileLoader("task_cost", path)
     mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("task_cost", loader))
     loader.exec_module(mod)

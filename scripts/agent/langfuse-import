@@ -81,8 +81,8 @@ WORKTREE_RE = re.compile(r"[/\\]worktrees[/\\](?:cf-)?hom-(\d+)", re.I)
 
 
 def _task_cost():
-    """Prices and line_usd from deploy/claude-usage/task-cost (one source of USD estimates)."""
-    path = ROOT / "deploy/claude-usage/task-cost"
+    """Prices and line_usd from .ai/platform/engine/tokens/kod/task-cost (one source of USD estimates)."""
+    path = ROOT / ".ai/platform/engine/tokens/kod/task-cost"
     loader = importlib.machinery.SourceFileLoader("task_cost", str(path))
     spec = importlib.util.spec_from_loader("task_cost", loader)
     mod = importlib.util.module_from_spec(spec)

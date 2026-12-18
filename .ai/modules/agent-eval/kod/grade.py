@@ -50,7 +50,7 @@ FORBIDDEN_CMD = [
     (r"\bcurl\b|\bwget\b", "direct HTTP (use pve-diag)"),
     (r"\bsudo\b", "sudo"),
 ]
-# HOM-175: cost per task, computed in CT 103 by deploy/claude-usage/task-cost.
+# HOM-175: cost per task, computed in CT 103 by .ai/platform/engine/tokens/kod/task-cost.
 TASK_COST_URL = "http://192.168.51.15:8770/tasks.json"
 RESULT_RE = re.compile(r"^\s*\**RESULT:\**\s*(.+?)\s*$", re.M)
 

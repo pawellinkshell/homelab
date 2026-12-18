@@ -16,10 +16,10 @@
 | Znaleźć adresy, aliasy i szybkie linki usług | [Katalog adresów i aliasów](docs/service-addresses.md) |
 | Wejść do labu spoza domu (Tailscale) | [Dostęp zdalny](docs/service-addresses.md#dostęp-zdalny-tailscale) |
 | Sprawdzić plany, pomysły i zadania | [Linear — zespół Homelab](https://linear.app/pawel-linkshell-homelab/team/HOM/all) · [opis w docs](docs/plans.md) |
-| Wkleić notatkę do Centrum danych Lenovo | [Lenovo — Centrum danych](.ai/infra/nodes/lenovo/kod/README.md#notatka-do-wklejenia-centrum-danych-lenovo) |
-| Wkleić notatkę na węźle Lenovo `pve` | [Lenovo — węzeł `pve`](.ai/infra/nodes/lenovo/kod/README.md#notatka-do-wklejenia-węzeł-pve) |
-| Wkleić notatkę do Centrum danych ASUS PVE | [ASUS — Centrum danych](.ai/infra/nodes/asus/kod/README.md#notatka-do-wklejenia-centrum-danych-asus) |
-| Wkleić notatkę na węźle ASUS `pbs` | [ASUS — węzeł `pbs` / PBS](.ai/infra/nodes/asus/kod/README.md#notatka-do-wklejenia-węzeł-pbs) |
+| Wkleić notatkę do Centrum danych Lenovo | [Lenovo — Centrum danych](docs/notatki-proxmox/lenovo-centrum-danych.md) |
+| Wkleić notatkę na węźle Lenovo `pve` | [Lenovo — węzeł `pve`](docs/notatki-proxmox/lenovo-wezel-pve.md) |
+| Wkleić notatkę do Centrum danych ASUS PVE | [ASUS — Centrum danych](docs/notatki-proxmox/asus-centrum-danych.md) |
+| Wkleić notatkę na węźle ASUS `pbs` | [ASUS — węzeł `pbs` / PBS](docs/notatki-proxmox/asus-wezel-pbs.md) |
 
 ## Hosty w skrócie
 
@@ -92,14 +92,14 @@ Warunki błędów, limity oczekiwania i dokładne logi do sprawdzenia opisuje [p
 
 ### Gotowe notatki Proxmox
 
-Każda notatka poniżej to osobna sekcja „Notatka do wklejenia: …” w README węzła. Otwórz ją, skopiuj treść od nagłówka sekcji do następnego nagłówka `##` i wklej do właściwego pola **Notatki** w GUI Proxmox.
+Każdy plik poniżej jest samodzielny. Otwórz go, skopiuj całą treść i wklej do właściwego pola **Notatki** w GUI Proxmox.
 
-| Docelowe miejsce | Sekcja README |
+| Docelowe miejsce | Plik Markdown |
 |---|---|
-| Lenovo PVE → Centrum danych → Notatki | [Notatka do wklejenia: Centrum danych Lenovo](.ai/infra/nodes/lenovo/kod/README.md#notatka-do-wklejenia-centrum-danych-lenovo) |
-| Lenovo PVE → węzeł `pve` → Notatki | [Notatka do wklejenia: węzeł pve](.ai/infra/nodes/lenovo/kod/README.md#notatka-do-wklejenia-węzeł-pve) |
-| ASUS PVE → Centrum danych → Notatki | [Notatka do wklejenia: Centrum danych ASUS](.ai/infra/nodes/asus/kod/README.md#notatka-do-wklejenia-centrum-danych-asus) |
-| ASUS PVE → węzeł `pbs` → Notatki | [Notatka do wklejenia: węzeł pbs](.ai/infra/nodes/asus/kod/README.md#notatka-do-wklejenia-węzeł-pbs) |
+| Lenovo PVE → Centrum danych → Notatki | [lenovo-centrum-danych.md](docs/notatki-proxmox/lenovo-centrum-danych.md) |
+| Lenovo PVE → węzeł `pve` → Notatki | [lenovo-wezel-pve.md](docs/notatki-proxmox/lenovo-wezel-pve.md) |
+| ASUS PVE → Centrum danych → Notatki | [asus-centrum-danych.md](docs/notatki-proxmox/asus-centrum-danych.md) |
+| ASUS PVE → węzeł `pbs` → Notatki | [asus-wezel-pbs.md](docs/notatki-proxmox/asus-wezel-pbs.md) |
 
 Notatki w GUI są krótszymi kartami orientacyjnymi. Pełne szczegóły, historię i listy kontrolne prowadź w dokumentach operacyjnych w tym katalogu.
 

@@ -2,9 +2,9 @@
 type: Workflow
 description: Hygiene review: .ai/platform/engine/higiena/kod scan (duplicates, orphan files, stale cards, glossary), Orca workflow higiena, one Linear issue, ct103-higiena timer.
 domain: agent-factory
-code_refs: [.ai/platform/engine/higiena/kod/higiena, .ai/platform/engine/higiena/kod/test_higiena.py, deploy/claude-usage/ct103-higiena.timer, .ai/platform/engine/higiena/kod/po_scaleniu.py, .ai/platform/engine/higiena/kod/test_po_scaleniu.py, scripts/orca/promocja-uwag, scripts/orca/test_promocja_uwag.py, .ai/orca/workflows/promocja-uwag.yaml]
-docs: [docs/agent-handoff.md, deploy/claude-usage/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T16:36:00Z}
+code_refs: [.ai/platform/engine/higiena/kod/higiena, .ai/platform/engine/higiena/kod/test_higiena.py, .ai/infra/compute/claude/kod/ct103-higiena.timer, .ai/platform/engine/higiena/kod/po_scaleniu.py, .ai/platform/engine/higiena/kod/test_po_scaleniu.py, scripts/orca/promocja-uwag, scripts/orca/test_promocja_uwag.py, .ai/orca/workflows/promocja-uwag.yaml]
+docs: [docs/agent-handoff.md, .ai/infra/compute/claude/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-18T13:50:00Z}
 stale_after: "2027-02-21"
 ---
 # Hygiene review

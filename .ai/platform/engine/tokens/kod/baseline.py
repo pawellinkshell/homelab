@@ -27,7 +27,7 @@ import re
 import sys
 
 # USD per million tokens: input, output, cache write 5 min, cache write 1 h, cache read
-# (same table as deploy/claude-usage/task-cost; its test_price_tables_agree compares them).
+# (same table as .ai/platform/engine/tokens/kod/task-cost; its test_price_tables_agree compares them).
 PRICES = {
     "claude-opus-5-5": (4, 20, 5, 8, 0.2),
     "claude-fable-5-2": (8, 40, 10, 16, 0.2),

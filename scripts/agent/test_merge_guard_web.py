@@ -1622,18 +1622,18 @@ class UsageScriptFromResolver(unittest.TestCase):
 
     def test_today_the_same_file(self):
         self.assertEqual(self.loaded(),
-                         os.path.join(sources.ROOT, "deploy", "claude-usage", "claude-usage"))
+                         os.path.join(sources.ROOT, ".ai", "platform", "engine", "tokens", "kod", "claude-usage"))
 
     def test_new_root_gives_the_new_file(self):
         real = web.usage_script
         with tempfile.TemporaryDirectory() as root:
-            for d in (".ai/modules/claude-usage/kod", "deploy/claude-usage"):
+            for d in (".ai/modules/tokens/kod", "deploy/tokens"):
                 os.makedirs(os.path.join(root, d))
                 with open(os.path.join(root, d, "claude-usage"), "w") as f:
                     f.write("X = 1\n")
             with mock.patch.object(web, "usage_script", lambda: real(root)):
                 self.assertEqual(self.loaded(), os.path.join(
-                    root, ".ai", "modules", "claude-usage", "kod", "claude-usage"))
+                    root, ".ai", "modules", "tokens", "kod", "claude-usage"))
 
 
 if __name__ == "__main__":

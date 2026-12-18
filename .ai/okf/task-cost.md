@@ -2,9 +2,9 @@
 type: Module
 description: Cost per agent task and per handoff session: task-cost tasks.json and tasks-all.json, handoff-cost, where the numbers come from.
 domain: agent-factory
-code_refs: [deploy/claude-usage/task-cost, deploy/claude-usage/claude-usage, scripts/agent/handoff-cost, .ai/platform/engine/tokens/kod/baseline.py]
+code_refs: [.ai/platform/engine/tokens/kod/task-cost, .ai/platform/engine/tokens/kod/claude-usage, scripts/agent/handoff-cost, .ai/platform/engine/tokens/kod/baseline.py]
 docs: [docs/agent-eval.md, docs/audyt-tokenow-2026-11.md, docs/baseline-tokenow.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T21:57:37Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T13:50:00Z}
 stale_after: "2027-02-11"
 ---
 # Cost per task

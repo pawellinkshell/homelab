@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for task-cost (HOM-175). Run: python3 deploy/claude-usage/test_task_cost.py"""
+"""Tests for task-cost (HOM-175). Run: python3 .ai/platform/engine/tokens/kod/test_task_cost.py"""
 import ast
 import datetime as dt
 import importlib.machinery
@@ -21,7 +21,7 @@ NOW = dt.datetime(2026, 11, 13, 12, 0, tzinfo=dt.timezone.utc)
 PASS = "<!-- orca-pr-review run=r1 sha=abc verdict=pass -->"
 FAIL = "<!-- orca-pr-review run=r0 sha=abb verdict=fail -->"
 ORCA_PASS = "<!-- orca-pr-review run=o1 sha=abc verdict=pass -->"
-REPO_ROOT = os.path.dirname(os.path.dirname(HERE))
+REPO_ROOT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", ".."))
 
 
 def tline(ts, mid, branch="", cwd="/home/claude/homelab", model="claude-opus-5-5", session="s1",
@@ -145,7 +145,7 @@ class Pure(unittest.TestCase):
 
         def family(table):
             return {"haiku-5-5" if "haiku-5-5" in k else k.split("-")[1]: v for k, v in table.items()}
-        p, long_prompt, p_long = consts("deploy/claude-usage/session-cost", "P", "LONG_PROMPT", "P_LONG")
+        p, long_prompt, p_long = consts(".ai/platform/engine/tokens/kod/session-cost", "P", "LONG_PROMPT", "P_LONG")
         p.pop("haiku")  # older Haiku versions, not in task-cost
         self.assertEqual([p, long_prompt, p_long],
                          [family(tc.PRICES), tc.LONG_PROMPT, family(tc.PRICES_LONG)])

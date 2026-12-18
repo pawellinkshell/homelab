@@ -288,7 +288,7 @@ const DATA = {
      "trigger": "timer",
      "schedule": "co 5 min (*:02/5)",
      "host": "CT 103",
-     "source": "deploy/claude-usage/pr-powiadomienia, pr-powiadomienia.timer",
+     "source": ".ai/platform/engine/pr-flow/kod/pr-powiadomienia, pr-powiadomienia.timer",
      "steps": [
       {
        "name": "Merge origin/main w PR z konfliktem, run_checks, push",
@@ -327,7 +327,7 @@ const DATA = {
      "trigger": "timer",
      "schedule": "co 20 min (*:0/20)",
      "host": "CT 103",
-     "source": "deploy/claude-usage/nadzorca, nadzorca.timer, scripts/agent/macierz, sesje-stan",
+     "source": ".ai/platform/engine/pr-flow/kod/nadzorca, nadzorca.timer, scripts/agent/macierz, sesje-stan",
      "steps": [
       {
        "name": "sesje-stan, zatrzymanie skończonych i zaparkowanych",
@@ -4364,6 +4364,188 @@ const DATA = {
  ],
  "timeline": [
   {
+   "id": "ct103-glos-przejecia.timer",
+   "name": "Słownik głosowy z przejęć",
+   "area": "glos",
+   "kind": "auto",
+   "host": "CT 103",
+   "source": ".ai/infra/compute/claude/kod/ct103-glos-przejecia.timer",
+   "dur": 15,
+   "when": "pon 06:40",
+   "at": [
+    [
+     6,
+     40
+    ]
+   ],
+   "days": [
+    0
+   ]
+  },
+  {
+   "id": "ct103-higiena.timer",
+   "name": "Higiena repo (przegląd co tydzień)",
+   "area": "sesje-agentow",
+   "kind": "auto",
+   "host": "CT 103",
+   "source": ".ai/infra/compute/claude/kod/ct103-higiena.timer",
+   "dur": 15,
+   "when": "codziennie 07:10",
+   "at": [
+    [
+     7,
+     10
+    ]
+   ],
+   "days": null
+  },
+  {
+   "id": "ct103-langfuse.timer",
+   "name": "Langfuse: sesje agentów, Orca i claude -p co 10 min",
+   "area": "sesje-agentow",
+   "kind": "auto",
+   "host": "CT 103",
+   "source": ".ai/infra/compute/claude/kod/ct103-langfuse.timer",
+   "dur": 15,
+   "when": "co 10 min",
+   "every": 10,
+   "at": [],
+   "days": null
+  },
+  {
+   "id": "ct103-macierz-replay.timer",
+   "name": "Nocna powtórka macierzy z 14 dni (kafelek)",
+   "area": "sesje-agentow",
+   "kind": "auto",
+   "host": "CT 103",
+   "source": ".ai/infra/compute/claude/kod/ct103-macierz-replay.timer",
+   "dur": 15,
+   "when": "codziennie 05:05",
+   "at": [
+    [
+     5,
+     5
+    ]
+   ],
+   "days": null
+  },
+  {
+   "id": "ct103-macierz-stan.timer",
+   "name": "Historia stanu zadań (replay macierzy)",
+   "area": "sesje-agentow",
+   "kind": "auto",
+   "host": "CT 103",
+   "source": ".ai/infra/compute/claude/kod/ct103-macierz-stan.timer",
+   "dur": 15,
+   "when": "co 30 min",
+   "every": 30,
+   "at": [],
+   "days": null
+  },
+  {
+   "id": "ct103-metryki.timer",
+   "name": "Metryki fabryki: tydzień do P-HOM-16",
+   "area": "sesje-agentow",
+   "kind": "auto",
+   "host": "CT 103",
+   "source": ".ai/infra/compute/claude/kod/ct103-metryki.timer",
+   "dur": 15,
+   "when": "pon 07:10",
+   "at": [
+    [
+     7,
+     10
+    ]
+   ],
+   "days": [
+    0
+   ]
+  },
+  {
+   "id": "ct103-node-update.timer",
+   "name": "Aktualizacja Node (CT 103)",
+   "area": "aktualizacje",
+   "kind": "auto",
+   "host": "CT 103",
+   "source": ".ai/infra/compute/claude/kod/ct103-node-update.timer",
+   "dur": 15,
+   "when": "codziennie 05:25",
+   "at": [
+    [
+     5,
+     25
+    ]
+   ],
+   "days": null
+  },
+  {
+   "id": "ct103-owner-inbox.timer",
+   "name": "Właściciel: start sesji do próśb",
+   "area": "sesje-agentow",
+   "kind": "auto",
+   "host": "CT 103",
+   "source": ".ai/infra/compute/claude/kod/ct103-owner-inbox.timer",
+   "dur": 15,
+   "when": "co 10 min",
+   "every": 10,
+   "at": [],
+   "days": null
+  },
+  {
+   "id": "ct103-pojemnosc.timer",
+   "name": "Pojemność sesji agentów",
+   "area": "sesje-agentow",
+   "kind": "auto",
+   "host": "CT 103",
+   "source": ".ai/infra/compute/claude/kod/ct103-pojemnosc.timer",
+   "dur": 15,
+   "when": "co 5 min",
+   "every": 5,
+   "at": [],
+   "days": null
+  },
+  {
+   "id": "ct103-sprzatanie.timer",
+   "name": "Sprzątanie worktree i gałęzi po zakończonych zadaniach",
+   "area": "sesje-agentow",
+   "kind": "auto",
+   "host": "CT 103",
+   "source": ".ai/infra/compute/claude/kod/ct103-sprzatanie.timer",
+   "dur": 15,
+   "when": "codziennie 04:40",
+   "at": [
+    [
+     4,
+     40
+    ]
+   ],
+   "days": null
+  },
+  {
+   "id": "ct103-zdarzenia-hostow.timer",
+   "name": "Dziennik zdarzeń hostów",
+   "area": "sesje-agentow",
+   "kind": "auto",
+   "host": "CT 103",
+   "source": ".ai/infra/compute/claude/kod/ct103-zdarzenia-hostow.timer",
+   "dur": 15,
+   "when": "co 15 min",
+   "every": 15,
+   "at": [],
+   "days": null
+  },
+  {
+   "id": "wiedza-budowa.timer",
+   "name": "Wiedza: budowa grafu kart OKF",
+   "area": "monitoring",
+   "kind": "auto",
+   "host": "CT 103",
+   "source": ".ai/infra/compute/claude/kod/wiedza-budowa.timer",
+   "dur": 15,
+   "when": "*-*-* *:07/30",
+   "unparsed": true
+  },
+  {
    "id": "update-report.timer",
    "name": "Raport aktualizacji",
    "area": "aktualizacje",
@@ -4389,6 +4571,62 @@ const DATA = {
     [
      2,
      5
+    ]
+   ],
+   "days": null
+  },
+  {
+   "id": "nadzorca.timer",
+   "name": "Nadzorca sesji",
+   "area": "sesje-agentow",
+   "kind": "auto",
+   "host": "CT 103",
+   "source": ".ai/platform/engine/pr-flow/kod/nadzorca.timer",
+   "dur": 15,
+   "when": "co 20 min",
+   "every": 20,
+   "at": [],
+   "days": null
+  },
+  {
+   "id": "pr-powiadomienia.timer",
+   "name": "Powiadomienia o PR",
+   "area": "sesje-agentow",
+   "kind": "auto",
+   "host": "CT 103",
+   "source": ".ai/platform/engine/pr-flow/kod/pr-powiadomienia.timer",
+   "dur": 15,
+   "when": "co 5 min",
+   "every": 5,
+   "at": [],
+   "days": null
+  },
+  {
+   "id": "claude-usage.timer",
+   "name": "claude-usage: zużycie Claude",
+   "area": "sesje-agentow",
+   "kind": "auto",
+   "host": "CT 103",
+   "source": ".ai/platform/engine/tokens/kod/claude-usage.timer",
+   "dur": 15,
+   "when": "co 5 min",
+   "every": 5,
+   "at": [],
+   "days": null
+  },
+  {
+   "id": "task-cost.timer",
+   "name": "Koszt zadań",
+   "area": "sesje-agentow",
+   "kind": "auto",
+   "host": "CT 103",
+   "source": ".ai/platform/engine/tokens/kod/task-cost.timer",
+   "dur": 15,
+   "when": "codziennie 06:40",
+   "at": [
+    [
+     6,
+     40
     ]
    ],
    "days": null
@@ -4529,244 +4767,6 @@ const DATA = {
     ]
    ],
    "days": null
-  },
-  {
-   "id": "claude-usage.timer",
-   "name": "claude-usage: zużycie Claude",
-   "area": "sesje-agentow",
-   "kind": "auto",
-   "host": "CT 103",
-   "source": "deploy/claude-usage/claude-usage.timer",
-   "dur": 15,
-   "when": "co 5 min",
-   "every": 5,
-   "at": [],
-   "days": null
-  },
-  {
-   "id": "ct103-glos-przejecia.timer",
-   "name": "Słownik głosowy z przejęć",
-   "area": "glos",
-   "kind": "auto",
-   "host": "CT 103",
-   "source": "deploy/claude-usage/ct103-glos-przejecia.timer",
-   "dur": 15,
-   "when": "pon 06:40",
-   "at": [
-    [
-     6,
-     40
-    ]
-   ],
-   "days": [
-    0
-   ]
-  },
-  {
-   "id": "ct103-higiena.timer",
-   "name": "Higiena repo (przegląd co tydzień)",
-   "area": "sesje-agentow",
-   "kind": "auto",
-   "host": "CT 103",
-   "source": "deploy/claude-usage/ct103-higiena.timer",
-   "dur": 15,
-   "when": "codziennie 07:10",
-   "at": [
-    [
-     7,
-     10
-    ]
-   ],
-   "days": null
-  },
-  {
-   "id": "ct103-langfuse.timer",
-   "name": "Langfuse: sesje agentów, Orca i claude -p co 10 min",
-   "area": "sesje-agentow",
-   "kind": "auto",
-   "host": "CT 103",
-   "source": "deploy/claude-usage/ct103-langfuse.timer",
-   "dur": 15,
-   "when": "co 10 min",
-   "every": 10,
-   "at": [],
-   "days": null
-  },
-  {
-   "id": "ct103-macierz-replay.timer",
-   "name": "Nocna powtórka macierzy z 14 dni (kafelek)",
-   "area": "sesje-agentow",
-   "kind": "auto",
-   "host": "CT 103",
-   "source": "deploy/claude-usage/ct103-macierz-replay.timer",
-   "dur": 15,
-   "when": "codziennie 05:05",
-   "at": [
-    [
-     5,
-     5
-    ]
-   ],
-   "days": null
-  },
-  {
-   "id": "ct103-macierz-stan.timer",
-   "name": "Historia stanu zadań (replay macierzy)",
-   "area": "sesje-agentow",
-   "kind": "auto",
-   "host": "CT 103",
-   "source": "deploy/claude-usage/ct103-macierz-stan.timer",
-   "dur": 15,
-   "when": "co 30 min",
-   "every": 30,
-   "at": [],
-   "days": null
-  },
-  {
-   "id": "ct103-metryki.timer",
-   "name": "Metryki fabryki: tydzień do P-HOM-16",
-   "area": "sesje-agentow",
-   "kind": "auto",
-   "host": "CT 103",
-   "source": "deploy/claude-usage/ct103-metryki.timer",
-   "dur": 15,
-   "when": "pon 07:10",
-   "at": [
-    [
-     7,
-     10
-    ]
-   ],
-   "days": [
-    0
-   ]
-  },
-  {
-   "id": "ct103-node-update.timer",
-   "name": "Aktualizacja Node (CT 103)",
-   "area": "aktualizacje",
-   "kind": "auto",
-   "host": "CT 103",
-   "source": "deploy/claude-usage/ct103-node-update.timer",
-   "dur": 15,
-   "when": "codziennie 05:25",
-   "at": [
-    [
-     5,
-     25
-    ]
-   ],
-   "days": null
-  },
-  {
-   "id": "ct103-owner-inbox.timer",
-   "name": "Właściciel: start sesji do próśb",
-   "area": "sesje-agentow",
-   "kind": "auto",
-   "host": "CT 103",
-   "source": "deploy/claude-usage/ct103-owner-inbox.timer",
-   "dur": 15,
-   "when": "co 10 min",
-   "every": 10,
-   "at": [],
-   "days": null
-  },
-  {
-   "id": "ct103-pojemnosc.timer",
-   "name": "Pojemność sesji agentów",
-   "area": "sesje-agentow",
-   "kind": "auto",
-   "host": "CT 103",
-   "source": "deploy/claude-usage/ct103-pojemnosc.timer",
-   "dur": 15,
-   "when": "co 5 min",
-   "every": 5,
-   "at": [],
-   "days": null
-  },
-  {
-   "id": "ct103-sprzatanie.timer",
-   "name": "Sprzątanie worktree i gałęzi po zakończonych zadaniach",
-   "area": "sesje-agentow",
-   "kind": "auto",
-   "host": "CT 103",
-   "source": "deploy/claude-usage/ct103-sprzatanie.timer",
-   "dur": 15,
-   "when": "codziennie 04:40",
-   "at": [
-    [
-     4,
-     40
-    ]
-   ],
-   "days": null
-  },
-  {
-   "id": "ct103-zdarzenia-hostow.timer",
-   "name": "Dziennik zdarzeń hostów",
-   "area": "sesje-agentow",
-   "kind": "auto",
-   "host": "CT 103",
-   "source": "deploy/claude-usage/ct103-zdarzenia-hostow.timer",
-   "dur": 15,
-   "when": "co 15 min",
-   "every": 15,
-   "at": [],
-   "days": null
-  },
-  {
-   "id": "nadzorca.timer",
-   "name": "Nadzorca sesji",
-   "area": "sesje-agentow",
-   "kind": "auto",
-   "host": "CT 103",
-   "source": "deploy/claude-usage/nadzorca.timer",
-   "dur": 15,
-   "when": "co 20 min",
-   "every": 20,
-   "at": [],
-   "days": null
-  },
-  {
-   "id": "pr-powiadomienia.timer",
-   "name": "Powiadomienia o PR",
-   "area": "sesje-agentow",
-   "kind": "auto",
-   "host": "CT 103",
-   "source": "deploy/claude-usage/pr-powiadomienia.timer",
-   "dur": 15,
-   "when": "co 5 min",
-   "every": 5,
-   "at": [],
-   "days": null
-  },
-  {
-   "id": "task-cost.timer",
-   "name": "Koszt zadań",
-   "area": "sesje-agentow",
-   "kind": "auto",
-   "host": "CT 103",
-   "source": "deploy/claude-usage/task-cost.timer",
-   "dur": 15,
-   "when": "codziennie 06:40",
-   "at": [
-    [
-     6,
-     40
-    ]
-   ],
-   "days": null
-  },
-  {
-   "id": "wiedza-budowa.timer",
-   "name": "Wiedza: budowa grafu kart OKF",
-   "area": "monitoring",
-   "kind": "auto",
-   "host": "CT 103",
-   "source": "deploy/claude-usage/wiedza-budowa.timer",
-   "dur": 15,
-   "when": "*-*-* *:07/30",
-   "unparsed": true
   },
   {
    "id": "merge-guard-rundy-sync.timer",
@@ -5065,6 +5065,15 @@ const DATA = {
     "Gatus"
    ],
    [
+    "claude",
+    "",
+    true,
+    "pve-op deploy (103)",
+    "vzdump nocny",
+    "—",
+    "—"
+   ],
+   [
     "claude-code",
     "konfiguracja Claude Code",
     false,
@@ -5080,15 +5089,6 @@ const DATA = {
     "właściciel (HOM-412)",
     "vzdump? (pve host: nie)",
     "—",
-    "—"
-   ],
-   [
-    "claude-usage",
-    "zużycie i nadzorca",
-    true,
-    "pve-op deploy (103)",
-    "vzdump nocny",
-    "apt",
     "—"
    ],
    [
@@ -5353,6 +5353,15 @@ const DATA = {
     "—"
    ],
    [
+    "pr-flow",
+    "",
+    false,
+    "pve-op deploy (103)",
+    "vzdump nocny",
+    "—",
+    "—"
+   ],
+   [
     "pve-op",
     "operacje roota",
     true,
@@ -5419,7 +5428,7 @@ const DATA = {
     "tokens",
     "",
     false,
-    "ręcznie",
+    "pve-op deploy (103)",
     "vzdump nocny",
     "—",
     "—"

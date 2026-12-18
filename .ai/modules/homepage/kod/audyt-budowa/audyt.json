@@ -111,7 +111,7 @@
      "trigger": "timer",
      "schedule": "co 5 min (*:02/5)",
      "host": "CT 103",
-     "source": "deploy/claude-usage/pr-powiadomienia, pr-powiadomienia.timer",
+     "source": ".ai/platform/engine/pr-flow/kod/pr-powiadomienia, pr-powiadomienia.timer",
      "steps": [
       {
        "name": "Merge origin/main w PR z konfliktem, run_checks, push",
@@ -150,7 +150,7 @@
      "trigger": "timer",
      "schedule": "co 20 min (*:0/20)",
      "host": "CT 103",
-     "source": "deploy/claude-usage/nadzorca, nadzorca.timer, scripts/agent/macierz, sesje-stan",
+     "source": ".ai/platform/engine/pr-flow/kod/nadzorca, nadzorca.timer, scripts/agent/macierz, sesje-stan",
      "steps": [
       {
        "name": "sesje-stan, zatrzymanie skończonych i zaparkowanych",

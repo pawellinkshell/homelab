@@ -29,7 +29,7 @@ class Errors(unittest.TestCase):
 
     def test_no_file_is_kept(self):
         # HOM-1664: no exceptions, historical data and cost readers included
-        hits = ["scripts/jev/data/sesje_stan.jsonl", "deploy/claude-usage/task-cost",
+        hits = ["scripts/jev/data/sesje_stan.jsonl", ".ai/platform/engine/tokens/kod/task-cost",
                 "knowledge/skills/analysis/x.md", ".claude/evals/wyniki/2026-11-29-a.json"]
         self.assertEqual(len(c.errors([], hits)), 4)
         self.assertFalse(hasattr(c, "KEEP") or hasattr(c, "KEEP_PREFIXES"))

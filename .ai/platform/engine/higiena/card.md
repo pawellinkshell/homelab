@@ -4,7 +4,7 @@ description: Engine part higiena - repo hygiene scan and the post-merge audit, r
 domain: agent-factory
 code_refs: [.ai/platform/engine/higiena/kod/**]
 docs: [docs/clean-ai-workflow.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T16:13:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T13:50:00Z}
 stale_after: "2027-03-17"
 ---
 # Engine part: higiena (repo hygiene)
@@ -12,7 +12,7 @@ stale_after: "2027-03-17"
 Part of [engine](../card.md). Detail stays in card [hygiene-review](../../../okf/hygiene-review.md); this card only routes. Sources in brackets.
 
 ## Facts
-- `ct103-zadanie higiena` (timer `ct103-higiena` 07:10, CT 103, main-ro) runs `kod/higiena cykl`, then `scripts/agent/pr-etykiety --uzgodnij`, `kod/po_scaleniu.py cykl` and `scripts/orca/promocja-uwag cykl`. [`deploy/claude-usage/ct103-zadanie`]
+- `ct103-zadanie higiena` (timer `ct103-higiena` 07:10, CT 103, main-ro) runs `kod/higiena cykl`, then `scripts/agent/pr-etykiety --uzgodnij`, `kod/po_scaleniu.py cykl` and `scripts/orca/promocja-uwag cykl`. [`.ai/infra/compute/claude/kod/ct103-zadanie`]
 - `kod/higiena cykl` starts Orca workflow `higiena` and files one Linear issue per confirmed scan. [`kod/higiena`; `.ai/orca/workflows/higiena.yaml`]
 - Both scripts work only in CT 103 (`tylko-ct103` in `deploy/claude-code/zdalne.json`). [`kod/higiena`; `kod/po_scaleniu.py`]
 

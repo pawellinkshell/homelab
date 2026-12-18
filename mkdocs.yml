@@ -49,6 +49,12 @@ nav:
   - Panel homelabu: index.md
   - Architektura: architecture.md
   - Event storming (domeny): event-storming.md
+  - Lenovo L480:
+      - Węzeł PVE: notatki-proxmox/lenovo-wezel-pve.md
+      - Centrum danych: notatki-proxmox/lenovo-centrum-danych.md
+  - ASUS N550JK:
+      - Węzeł PVE i PBS: notatki-proxmox/asus-wezel-pbs.md
+      - Centrum danych: notatki-proxmox/asus-centrum-danych.md
   - Usługi i automatyzacje:
       - Adresy i aliasy: service-addresses.md
       - Spis automatyzacji: automation-inventory.md
