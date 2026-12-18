@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-GATE = ROOT / "scripts" / "jev" / "gate.py"
+GATE = ROOT / ".ai" / "platform" / "engine" / "jev" / "kod" / "gate.py"
 PROMPTS = (".ai/orca/workflows/pr-review.yaml", ".ai/orca/workflows/pr-review-b.yaml")
 OUTPUT_LIMIT = 15000  # BASH_MAX_OUTPUT_LENGTH, deploy/claude-code/managed-settings.d
 STEP = 12000
