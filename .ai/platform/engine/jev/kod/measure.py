@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """HOM-72: measure Jev on the Polish homelab test sets.
 
-    python3 scripts/jev/measure.py run      # calls Jev, writes results/*.jsonl (cached per item)
-    python3 scripts/jev/measure.py report   # prints metrics from results/
-    python3 scripts/jev/measure.py repeat [N]      # HOM-759: N more gate passes (default 3)
-    python3 scripts/jev/measure.py repeat-report   # spread across those passes, threshold
+    python3 .ai/platform/engine/jev/kod/measure.py run      # calls Jev, writes results/*.jsonl (cached per item)
+    python3 .ai/platform/engine/jev/kod/measure.py report   # prints metrics from results/
+    python3 .ai/platform/engine/jev/kod/measure.py repeat [N]      # HOM-759: N more gate passes (default 3)
+    python3 .ai/platform/engine/jev/kod/measure.py repeat-report   # spread across those passes, threshold
 
 Triage (data/triage.jsonl): per issue two requests with the option order
 reversed (option-order bias), each with a `choice` workflow question and a

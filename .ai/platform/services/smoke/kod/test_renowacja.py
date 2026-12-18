@@ -468,7 +468,7 @@ class Pass(unittest.TestCase):
         self.state()
         hist = [commit("c2", "y (#52)", bot=False), commit("c1", "x (#51)", bot=False),
                 commit("old", "")]
-        files = {"c1": ["deploy/claude-gate/README.md", "deploy/pve-op/pve-op", "docs/a.md"],
+        files = {"c1": [".ai/platform/engine/claude-gate/kod/README.md", "deploy/pve-op/pve-op", "docs/a.md"],
                  "c2": ["deploy/langfuse/docker-compose.yml"]}
         rc, calls, fake, st = self.go(hist, files)
         self.assertEqual((calls, self.drift_calls), ([], []))

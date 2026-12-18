@@ -23,5 +23,5 @@ tools:
 write_paths: [.ai/platform/services/smoke/kod/**, .ai/okf/updates.md, .ai/platform/services/smoke/agent/card.md, .ai/platform/services/smoke/agent/generated.md]
 never:
   - point a smoke HTTP check at an app port instead of the gate
-  - edit .ai/platform/services/smoke/kod/jev.py instead of scripts/jev/jev.py (test_instalacja.py keeps them identical)
+  - edit .ai/platform/services/smoke/kod/jev.py instead of .ai/platform/engine/jev/kod/jev.py (test_instalacja.py keeps them identical)
   - deploy a Renovate stack held by an open renowacja issue

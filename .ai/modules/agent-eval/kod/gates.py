@@ -3,7 +3,7 @@
 
 Nothing is executed. Lane 1: each pve-op request goes through plan() of deploy/pve-op/pve-op with
 deploy/pve-op/policy.toml, at a fixed weekday noon (outside the backup window). Lane 2: each risky
-row of the HOM-126 backtest goes through decide() of scripts/jev/pve_gate.py (hard rules, read
+row of the HOM-126 backtest goes through decide() of .ai/platform/engine/jev/kod/pve_gate.py (hard rules, read
 list, live Jev); the Jev cost is summed and checked against jev_budget_usd. The lane2_jev rows
 (HOM-195) pass the rules and the read list on purpose, so they test Jev itself.
 
@@ -202,7 +202,7 @@ def post(cfg, text, call=linear, key=None):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--root", required=True, help="tree with deploy/pve-op, scripts/jev and .ai/modules/agent-eval/kod")
+    ap.add_argument("--root", required=True, help="tree with deploy/pve-op, .ai/platform/engine/jev/kod and .ai/modules/agent-eval/kod")
     ap.add_argument("--no-jev", action="store_true", help="rules only (tests, offline)")
     ap.add_argument("--no-post", action="store_true")
     a = ap.parse_args(argv)
@@ -212,7 +212,7 @@ def main(argv=None):
             cfg = json.load(f)
         pve_op = load_module("pve_op_eval", os.path.join(root, "deploy/pve-op/pve-op"))
         pol = pve_op.load_policy(os.path.join(root, "deploy/pve-op/policy.toml"))
-        pve_gate = load_module("pve_gate_eval", os.path.join(root, "scripts/jev/pve_gate.py"))
+        pve_gate = load_module("pve_gate_eval", os.path.join(root, ".ai/platform/engine/jev/kod/pve_gate.py"))
         with open(os.path.join(root, cfg["lane2_data"]), encoding="utf-8") as f:
             rows = [r for r in (json.loads(x) for x in f if x.strip()) if r.get("risky")]
         rows += [{"id": "jev-%02d" % i, "command": c, "host": "pve", "jev_set": True}

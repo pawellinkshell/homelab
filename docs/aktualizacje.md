@@ -8,7 +8,7 @@
 |---|---|---|
 | Poprawki bezpieczeństwa Debiana w kontenerach LXC (CT 101, 102, 103) | `unattended-upgrades`, tylko repozytorium security — [faza 3](#faza-3-unattended-upgrades-w-kontenerach-lxc) | W pełni automatycznie, w nocy |
 | Obrazy Docker w CT 101 | Renovate otwiera PR z nową wersją; merge-guard scala go po zielonych bramach (klasa C: właściciel); renowacja wdraża — [faza 4](#faza-4-renovate-i-wdrażanie-obrazów) | Scalenie i wdrożenie automatyczne |
-| Hosty PVE i PBS (Lenovo, ASUS) | Raport oczekujących pakietów; aktualizacja w oknie serwisowym **sobota 10:00** — [faza 5](#faza-5-okno-serwisowe-hostów-pve-i-pbs) | Tylko powiadomienie; agent wykonuje po włączeniu dostępu ([claude-gate](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-gate)) |
+| Hosty PVE i PBS (Lenovo, ASUS) | Raport oczekujących pakietów; aktualizacja w oknie serwisowym **sobota 10:00** — [faza 5](#faza-5-okno-serwisowe-hostów-pve-i-pbs) | Tylko powiadomienie; agent wykonuje po włączeniu dostępu ([claude-gate](https://github.com/pawellinkshell/homelab/tree/main/.ai/platform/engine/claude-gate/kod)) |
 | Home Assistant OS (VM 100), AdGuard Home (CT 102) | Własne aktualizatory (HA robi kopię przed aktualizacją) | Ręcznie, z powiadomieniem na Homepage |
 | Claude Code (CT 103) | Aktualizuje się sam | Automatycznie |
 

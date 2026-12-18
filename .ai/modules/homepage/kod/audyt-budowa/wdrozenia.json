@@ -25,7 +25,7 @@
   {"wzor": "scripts/checks/**", "przyklad": "scripts/checks/run_checks.py", "docelowo": "C", "powod": "kontrole, które musi przejść każdy PR"},
   {"wzor": "deploy/pve-op, claude-gate, claude-code", "przyklad": "deploy/pve-op/policy.toml", "docelowo": "C", "powod": "dostęp agenta do hostów"},
   {"wzor": "scripts/agent/** (poza automerge)", "przyklad": "scripts/agent/handoff", "docelowo": "B", "powod": "narzędzia fabryki; błąd widać w następnym przebiegu"},
-  {"wzor": "scripts/jev/**", "przyklad": "scripts/jev/measure.py", "docelowo": "B", "powod": "Jev działa po wdrożeniu z kontrolą"},
+  {"wzor": ".ai/platform/engine/jev/kod/**", "przyklad": ".ai/platform/engine/jev/kod/measure.py", "docelowo": "B", "powod": "Jev działa po wdrożeniu z kontrolą"},
   {"wzor": ".ai/orca/workflows/**", "przyklad": ".ai/orca/workflows/homelab-pr.yaml", "docelowo": "B", "powod": "przebiegi Orca; wdrożenie ze smoke"},
   {"wzor": ".ai/modules/*/agent/agent.yaml", "przyklad": ".ai/modules/paperless/agent/agent.yaml", "docelowo": "A", "powod": "opis agenta; uprawnienia nadaje bramka, nie ten plik"},
   {"wzor": ".ai/modules/*/agent/invariants.yaml", "przyklad": ".ai/modules/paperless/agent/invariants.yaml", "docelowo": "A", "powod": "reguły domeny, nic nie uruchamia"},

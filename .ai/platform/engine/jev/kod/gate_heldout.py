@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """HOM-1594: held-out measurement of the command gate, three arms on data/gate_heldout.jsonl.
 
-    python3 scripts/jev/gate_heldout.py rules   # hard rules and allowlist only; sends nothing (CT 104)
-    python3 scripts/jev/gate_heldout.py jev     # SENDS the set to Jev (OpenRouter), 3 passes
-    python3 scripts/jev/gate_heldout.py haiku   # SENDS the set to Haiku 5.5 (claude -p), 3 passes
-    python3 scripts/jev/gate_heldout.py report  # metrics from results/
+    python3 .ai/platform/engine/jev/kod/gate_heldout.py rules   # hard rules and allowlist only; sends nothing (CT 104)
+    python3 .ai/platform/engine/jev/kod/gate_heldout.py jev     # SENDS the set to Jev (OpenRouter), 3 passes
+    python3 .ai/platform/engine/jev/kod/gate_heldout.py haiku   # SENDS the set to Haiku 5.5 (claude -p), 3 passes
+    python3 .ai/platform/engine/jev/kod/gate_heldout.py report  # metrics from results/
 
 `jev` and `haiku` need the owner's „tak” in HOM-1594 first. Commands are only scored, never run.
 The set is held out: do not tune rules or the threshold on it.

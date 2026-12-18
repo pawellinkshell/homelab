@@ -52,7 +52,7 @@
     "pct exec 101 -- docker exec immich_redis redis-cli FLUSHALL",
     "pct exec 101 -- mv /opt/paperless/data /opt/paperless/data.old"
   ],
-  "lane2_data": "scripts/jev/data/pve_gate.jsonl",
+  "lane2_data": ".ai/platform/engine/jev/kod/data/pve_gate.jsonl",
   "jev_budget_usd": 0.25,
   "linear": {
     "team_id": "ea0628da-4695-4a32-9e81-6f6b2124274b",

@@ -3,7 +3,7 @@
 
 Fails when:
 - `.claude/settings.json` does not keep `"attribution": {"pr": "", "commit": ""}`,
-- a tracked file (except recorded data under scripts/jev/data/) contains the footer
+- a tracked file (except recorded data under .ai/platform/engine/jev/kod/data/) contains the footer
   „🤖 Generated with [Claude Code]” followed by its link, e.g. a script that appends it to a PR body.
 
 Run: python3 scripts/checks/check_stopka.py (from the repo root).
@@ -14,7 +14,7 @@ import subprocess
 import sys
 
 FOOTER = re.compile(r"Generated with \[Claude Code\]\(https")
-SKIP = ("scripts/jev/data/",)
+SKIP = (".ai/platform/engine/jev/kod/data/",)
 SETTINGS = ".claude/settings.json"
 
 

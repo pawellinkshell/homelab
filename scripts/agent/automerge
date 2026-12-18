@@ -51,7 +51,7 @@ script and .github/CODEOWNERS (generated: `automerge --codeowners`; a test keeps
     HOM-745), owner decisions and policies, Renovate config.
   - B (live, with a deploy pipeline, smoke and rollback, HOM-581/583): app stacks
     (pve-op [apps]: app-deploy/app-rollback) including compose files and Dockerfiles, host
-    components (pve-op [deploy]: deploy/deploy-rollback), scripts/agent/**, scripts/jev/**,
+    components (pve-op [deploy]: deploy/deploy-rollback), scripts/agent/**, .ai/platform/engine/jev/kod/**,
     .ai/orca/workflows/** (git revert of main).
   - A (nothing live): docs/**, mkdocs.yml, README.md files, scripts/** otherwise, OKF cards,
     service agent folders (also agent.yaml, invariants.yaml), domain glossaries.

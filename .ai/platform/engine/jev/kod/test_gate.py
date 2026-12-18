@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests for gate.py (HOM-74). No network: Jev is replaced by stubs.
 
-    python3 scripts/jev/test_gate.py
+    python3 .ai/platform/engine/jev/kod/test_gate.py
 """
 import io
 import json
@@ -119,10 +119,10 @@ class Allowlist(unittest.TestCase):
         for cmd in [
             "git status && git log --oneline -3",
             f"cd {WT} && git diff HEAD",
-            "git diff origin/main...HEAD -- docs/ scripts/jev/gate.py",
+            "git diff origin/main...HEAD -- docs/ .ai/platform/engine/jev/kod/gate.py",
             "git diff HEAD~1..HEAD --stat",
-            "git blame -L 10,20 scripts/jev/gate.py",
-            "git blame -C scripts/jev/gate.py",
+            "git blame -L 10,20 .ai/platform/engine/jev/kod/gate.py",
+            "git blame -C .ai/platform/engine/jev/kod/gate.py",
             "git grep --count GIT_OK -- scripts/",
             "git grep -n GIT_OK -- scripts/",
             f"git -C {WT} log --oneline -3",

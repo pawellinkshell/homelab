@@ -31,5 +31,5 @@ documented:
     rule: odsiew reads foreign mail and talks to OpenRouter, so it sees only sekrety/odsiew, never the mailbox passwords or tokens.
     enforced_by: .ai/modules/poczta/kod/docker-compose.yml (odsiew mounts ./sekrety/odsiew:/sekrety:ro)
   - id: jev-copy-identical
-    rule: .ai/modules/poczta/kod/jev.py stays identical to scripts/jev/jev.py; change the source first (owner-merged), then copy.
+    rule: .ai/modules/poczta/kod/jev.py stays identical to .ai/platform/engine/jev/kod/jev.py; change the source first (owner-merged), then copy.
     enforced_by: .ai/modules/poczta/kod/test_odsiew.py
