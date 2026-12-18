@@ -27,7 +27,7 @@ class Duplicates(unittest.TestCase):
         self.assertIn("~8", out[0]["opis"])
 
     def test_identical_mirror_tests_and_out_of_scope_skipped(self):
-        files = {".ai/platform/services/smoke/kod/jev.py": BLOCK, "scripts/jev/jev.py": BLOCK,
+        files = {".ai/platform/services/smoke/kod/jev.py": BLOCK, ".ai/platform/engine/jev/kod/jev.py": BLOCK,
                  "scripts/a/test_x.py": "x = 1\n" + BLOCK, ".claude/hooks/h.py": "y = 2\n" + BLOCK,
                  "docs/a.md": BLOCK}
         self.assertEqual(h.duplicates(files), [])

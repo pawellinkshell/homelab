@@ -3,7 +3,6 @@
   "deploy": {
     "bramka": {"unit": "platform/engine/bramka", "stage": "HOM-1661", "owner_merge": true, "note": "class C folder; services/bramka/agent moves under the engine card"},
     "claude-code": {"unit": "platform/engine/claude-code", "stage": "HOM-1661", "owner_merge": true, "note": "class C; managed settings installed on CT 103/104 (homelab-repo-sync reads deploy/claude-code/managed-settings.d/10-wspolne.json)"},
-    "claude-gate": {"unit": "platform/engine/claude-gate", "stage": "HOM-1661", "owner_merge": true, "note": "class C; pve-op GATE_FILES"},
     "merge-guard": {"unit": "platform/engine/merge-guard", "stage": "HOM-1661", "owner_merge": false, "note": "units installed on CT 103 run scripts/agent/merge_guard from main-ro (PYTHONPATH)"},
     "merge-guard-rundy": {"unit": "platform/engine/merge-guard-rundy", "stage": "HOM-1661", "owner_merge": true, "note": "class C; CT 103 merge-guard-rundy-zainstaluj fetches raw .../main/deploy/merge-guard-rundy"},
     "orca": {"unit": "platform/engine/orca", "stage": "HOM-1661", "owner_merge": true, "note": "class C folder"},
@@ -12,7 +11,6 @@
   "scripts": {
     "agent": {"unit": "split", "stage": "HOM-1661", "owner_merge": true, "note": "per file into engine units (pr-flow, merge-guard, handoff, tokens, ledger, claude-code, langfuse); ha-admin -> platform/engine/bramka; sekret -> platform/services/vaultwarden; automerge and klasy.json are class C; main-ro consumers on CT 103 (ct103-zadanie, nadzorca, pr-powiadomienia, handoff-par, merge-guard units) change first"},
     "checks": {"unit": "platform/engine/checks", "stage": "HOM-1661", "owner_merge": true, "note": "class C (except test_*.py); CI and every hook call run_checks.py"},
-    "jev": {"unit": "platform/engine/jev", "stage": "HOM-1661", "owner_merge": true, "note": "class C (jev.py, gate.py); pve-op GATE_FILES; CT 104 homelab-repo-sync installs jev.py and gate.py by path"},
     "okf": {"unit": "platform/engine/okf", "stage": "HOM-1661", "owner_merge": true, "note": "verifiability-matrix.json service-folder type names scripts/okf (class C)"},
     "orca": {"unit": "platform/engine/orca", "stage": "HOM-1661", "owner_merge": true, "note": "silnik.py is class C; CT 104 homelab-npm-update and orca-rejestr; CT 103 claude-usage and task-cost read rejestr.py from main-ro"}
   }

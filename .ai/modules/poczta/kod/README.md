@@ -19,7 +19,7 @@ Pełny opis, wdrożenie i kroki właściciela (hasła aplikacji, zgoda OAuth): [
 | `poczta.py` | pętla synchronizacji, pliki stanu dla kafelka, token i logowanie Microsoft |
 | `odsiew.py` | usługa `odsiew`: etykiety dla nowej poczty (listy właściciela + Jev), raport dzienny i zestawienie tygodniowe przez webhook Home Assistanta, lista subskrypcji z poczty, cotygodniowy przegląd drzewa reguł przez Claude (komentarz w Linear), pełny raport dla webmaila, cotygodniowa próbka i historia ocen; sekrety tylko z `sekrety/odsiew/` |
 | (odsiew, HOM-171) | paragony i rachunki od znanych nadawców (oraz od HOM-108 PDF-y od firm wyglądające na dokument, podkatalog `zalaczniki`) do `/mnt/crucial/dokumenty/consume/poczta` (montowanie do zapisu, tylko ten katalog) i kolejka `stan/dokumenty/dokumenty.json` dla stosu Firefly; w raporcie liczba i lista dokumentów do decyzji z `/opt/firefly/stan` (tylko odczyt, HOM-217); opis: [Finanse: paragony z poczty](../../firefly/kod/README.md#paragony-i-rachunki-z-poczty) |
-| `jev.py` | klient Jev dla odsiewu: kopia `scripts/jev/jev.py` (test pilnuje zgodności), instalowana z manifestu |
+| `jev.py` | klient Jev dla odsiewu: kopia `.ai/platform/engine/jev/kod/jev.py` (test pilnuje zgodności), instalowana z manifestu |
 | `claude_koszty.py` | dziennik kosztów Claude (`stan/claude-koszty.jsonl`): kopia `.ai/modules/pytania/kod/claude_koszty.py` (test pilnuje zgodności, HOM-630), instalowana z manifestu |
 | `test_odsiew.py` | testy: `python3 .ai/modules/poczta/kod/test_odsiew.py` |
 | `test_poczta.py` | testy: `python3 .ai/modules/poczta/kod/test_poczta.py` |
@@ -461,7 +461,7 @@ pct push 101 konfiguruj.sh /usr/local/sbin/poczta-konfiguruj --perms 0755 --user
 
 Bez przełącznika robi to właściciel tymi samymi poleceniami.
 
-Odsiew (HOM-135): do `/opt/poczta` dochodzą `odsiew.py` oraz `jev.py`. Oba pliki instaluje `ssh pve-op app-deploy poczta` z [`manifest.json`](manifest.json) i restartuje usługę `odsiew`. `.ai/modules/poczta/kod/jev.py` to kopia [`scripts/jev/jev.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/jev.py); test `test_odsiew.py` pilnuje, żeby były identyczne (po zmianie źródła: `cp scripts/jev/jev.py .ai/modules/poczta/kod/jev.py`). Tak samo `claude_koszty.py` (dziennik kosztów Claude, HOM-630) to kopia `.ai/modules/pytania/kod/claude_koszty.py`, montowana w usługach `odsiew` i `sprzatanie`. Plik `jev.py` i katalog `sekrety/odsiew` muszą istnieć przed `docker compose up -d`, inaczej Docker utworzy je sam jako katalogi roota.
+Odsiew (HOM-135): do `/opt/poczta` dochodzą `odsiew.py` oraz `jev.py`. Oba pliki instaluje `ssh pve-op app-deploy poczta` z [`manifest.json`](manifest.json) i restartuje usługę `odsiew`. `.ai/modules/poczta/kod/jev.py` to kopia [`.ai/platform/engine/jev/kod/jev.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/jev/kod/jev.py); test `test_odsiew.py` pilnuje, żeby były identyczne (po zmianie źródła: `cp .ai/platform/engine/jev/kod/jev.py .ai/modules/poczta/kod/jev.py`). Tak samo `claude_koszty.py` (dziennik kosztów Claude, HOM-630) to kopia `.ai/modules/pytania/kod/claude_koszty.py`, montowana w usługach `odsiew` i `sprzatanie`. Plik `jev.py` i katalog `sekrety/odsiew` muszą istnieć przed `docker compose up -d`, inaczej Docker utworzy je sam jako katalogi roota.
 
 Homepage: `docker-compose.yml`, `services.yaml` i `hoststats.py` z repo do `/opt/homepage`, potem `docker compose up -d` (nowe montowanie `/opt/poczta/stan` w hoststats). Nocny backup: `pve-op deploy nightly-backup`.
 

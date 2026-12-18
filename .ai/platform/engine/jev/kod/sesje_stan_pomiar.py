@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """HOM-303: can Jev classify the state of a background Claude session from its log tail?
 
-    python3 scripts/jev/sesje_stan_pomiar.py run      # calls Jev (cached per item+variant)
-    python3 scripts/jev/sesje_stan_pomiar.py report   # accuracy, confusion, thresholds
+    python3 .ai/platform/engine/jev/kod/sesje_stan_pomiar.py run      # calls Jev (cached per item+variant)
+    python3 .ai/platform/engine/jev/kod/sesje_stan_pomiar.py report   # accuracy, confusion, thresholds
 
 Data: data/sesje_stan.jsonl, one labelled tail per line (built from
 ~/.claude/projects/*/<job>.jsonl transcripts of past background sessions,

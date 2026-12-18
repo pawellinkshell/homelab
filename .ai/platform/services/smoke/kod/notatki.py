@@ -2,7 +2,7 @@
 """notatki.py: Jev reads the release notes of a Renovate PR before automerge (HOM-302).
 
 Used by renowacja.py (status `jev/informacje-o-wydaniu` on the PR head commit) and by the
-measurement scripts/jev/renovate_notes.py (same question, same chunks, same threshold).
+measurement .ai/platform/engine/jev/kod/renovate_notes.py (same question, same chunks, same threshold).
 Renovate automerges only when every status on the commit is green, so a `failure` status
 keeps the PR for the owner.
 
@@ -18,8 +18,8 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# Deployed: jev.py is copied next to this file (.ai/platform/services/smoke/kod). In the repo: scripts/jev.
-for _p in (HERE, os.path.join(HERE, *[".."] * 5, "scripts", "jev")):
+# Deployed: jev.py is copied next to this file (.ai/platform/services/smoke/kod). In the repo: .ai/platform/engine/jev/kod.
+for _p in (HERE, os.path.join(HERE, "..", "..", "..", "engine", "jev", "kod")):
     if os.path.exists(os.path.join(_p, "jev.py")):
         sys.path.insert(0, _p)
         break

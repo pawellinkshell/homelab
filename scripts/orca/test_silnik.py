@@ -308,7 +308,7 @@ class HomelabPrTest(Base):
     ROOT = os.path.dirname(os.path.dirname(HERE))
     BARE = [  # run de1c735ab806: pr-utworz refused both
         "A1=.ai/platform/engine/tokens/kod/claude-usage:108; testy: test_session_tokens_count_advisor_iterations",
-        "A2=scripts/jev/router_replay.py:232 (ctx z msgs[-1])"]
+        "A2=.ai/platform/engine/jev/kod/router_replay.py:232 (ctx z msgs[-1])"]
 
     def setUp(self):
         super().setUp()

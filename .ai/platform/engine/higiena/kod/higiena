@@ -147,7 +147,7 @@ def duplicates(files):
     out = []
     for (a, b), p in sorted(pairs.items(), key=lambda kv: (-kv[1]["okna"], kv[0])):
         if files.get(a) == files.get(b):
-            continue  # a byte-identical mirror (e.g. .ai/platform/services/smoke/kod/jev.py ← scripts/jev/jev.py) is on purpose
+            continue  # a byte-identical mirror (e.g. .ai/platform/services/smoke/kod/jev.py ← .ai/platform/engine/jev/kod/jev.py) is on purpose
         n = p["okna"] + WINDOW - 1
         out.append({"rodzaj": "duplikat", "gdzie": ["%s:%d" % (a, p["linie"][0]),
                                                      "%s:%d" % (b, p["linie"][1])],

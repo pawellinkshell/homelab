@@ -16,8 +16,8 @@ class Copies(unittest.TestCase):
     def test_jev_client_matches_scripts_jev(self):
         # HOM-302: notatki.py imports the Jev client from its own directory once deployed.
         with open(os.path.join(HERE, "jev.py"), "rb") as a, \
-                open(os.path.join(ROOT, "scripts", "jev", "jev.py"), "rb") as b:
-            self.assertEqual(a.read(), b.read(), "cp scripts/jev/jev.py .ai/platform/services/smoke/kod/")
+                open(os.path.join(ROOT, ".ai", "platform", "engine", "jev", "kod", "jev.py"), "rb") as b:
+            self.assertEqual(a.read(), b.read(), "cp .ai/platform/engine/jev/kod/jev.py .ai/platform/services/smoke/kod/")
 
     def test_installed_directory_imports_the_resolver(self):
         """HOM-1154: only what the manifest puts in /usr/local/lib/homelab-smoke, no repo around."""

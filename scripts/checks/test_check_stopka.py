@@ -19,7 +19,7 @@ class TestStopka(unittest.TestCase):
 
     def test_footer(self):
         files = {"a.py": "x\n" + LINE + "\n", "b.md": "Generated with Claude Code\n",
-                 "scripts/jev/data/x.jsonl": LINE}
+                 ".ai/platform/engine/jev/kod/data/x.jsonl": LINE}
         errs = c.footer_errors(list(files), files.__getitem__)
         self.assertEqual(errs, ["a.py:2: Claude Code PR footer (HOM-613)"])
 

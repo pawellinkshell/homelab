@@ -444,28 +444,28 @@ class HostEvidence(unittest.TestCase):  # HOM-1384: files outside a manifest tha
 
     def test_host_match_marks_files_outside_a_manifest_deployed(self):  # A1
         for paths in (["deploy/pve-op/pve-op", "deploy/pve-op/policy.toml", "deploy/pve-op/test_pve_op.py"],
-                      ["deploy/claude-gate/claude-gate.py", "deploy/claude-gate/claude-gate.service"],
+                      [".ai/platform/engine/claude-gate/kod/claude-gate.py", ".ai/platform/engine/claude-gate/kod/claude-gate.service"],
                       ["deploy/pve-op/pve-op", "deploy/homepage/config/services.yaml"]):
             self.assertEqual(self.uzgodnij(paths), "#7 +wdrożone -do-wdrożenia", paths)
 
     def test_no_evidence_or_a_difference_keeps_the_waiting_label(self):  # A2
         pve_op = ["deploy/pve-op/pve-op"]
-        gate = ["deploy/claude-gate/claude-gate.py"]
+        gate = [".ai/platform/engine/claude-gate/kod/claude-gate.py"]
         for paths, kw in ((pve_op, {"self_diff": self.DIFFERS}),
                           (pve_op, {"self_diff": "pve-op: denied: backup window", "rc": 3}),
                           (pve_op + ["deploy/homepage/config/services.yaml"], {"self_diff": self.DIFFERS}),
                           (pve_op + gate, {"gate": "differs"}),
                           (gate, {"gate": "differs"}),
-                          (["deploy/claude-gate/extra.conf"], {}),
+                          ([".ai/platform/engine/claude-gate/kod/extra.conf"], {}),
                           (["deploy/zapora-agentow/103.fw"], {}),
-                          (["deploy/claude-gate/claude-gate-check"], {})):  # also on ASUS, unchecked
+                          ([".ai/platform/engine/claude-gate/kod/claude-gate-check"], {})):  # also on ASUS, unchecked
             self.assertEqual(self.uzgodnij(paths, **kw), "#7 bez zmian", (paths, kw))
 
 
     def test_gate_check_waits_after_merge(self):  # A2: no evidence for the ASUS copy
         pr = {"state": "MERGED", "headRefOid": SHA, "labels": []}
         drift = {"components": [{"name": "claude-gate", "state": "ok"}]}
-        got = pe.desired(pr, [f("deploy/claude-gate/claude-gate-check")], [], [], drift=drift)
+        got = pe.desired(pr, [f(".ai/platform/engine/claude-gate/kod/claude-gate-check")], [], [], drift=drift)
         self.assertEqual(got["wdrozenie"], {"do-wdrożenia"})
 
     BEETS = ".ai/modules/beets/kod/Dockerfile"

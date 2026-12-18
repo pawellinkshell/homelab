@@ -14,7 +14,7 @@ Layers:
      domain) and subject or body exceptions -> szum, paragon or praca (job offers, HOM-169;
      final, no Jev), or a group (ludzie, rachunki, urzedy, podroze) that Jev still checks
      like "wazne".
-  2. Jev (decision model, scripts/jev/jev.py) answers six questions per mail, twice, with
+  2. Jev (decision model, .ai/platform/engine/jev/kod/jev.py) answers six questions per mail, twice, with
      the category options in reversed order. Different categories -> label "niepewne".
 Labels: do-zrobienia, wazne, informacja, szum, podejrzane, niepewne, alert (automatic account
 or security notice, one-time code: counted in the report, not listed), okazja (money without
@@ -80,7 +80,7 @@ import urllib.request
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# jev.py next to this file is a copy of scripts/jev/jev.py (a test keeps the two equal), so
+# jev.py next to this file is a copy of .ai/platform/engine/jev/kod/jev.py (a test keeps the two equal), so
 # the stack installs from .ai/modules/poczta/kod alone (manifest.json).
 sys.path.insert(1, HERE)
 import jev  # noqa: E402

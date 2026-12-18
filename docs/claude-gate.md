@@ -4,7 +4,7 @@
 
 Agent z CT 103 ma na `pve` i ASUS-ie konto `claude` z `sudo`. Do tej pory każde polecenie zatwierdzał właściciel kliknięciem w Claude Code. Bramka pasa 2 ocenia polecenie na hoście i przepuszcza te, które są bezpieczne. Kliknięcie zostaje dla reszty.
 
-Kod i instalacja: [`deploy/claude-gate`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-gate). Reguły: [`scripts/jev/pve_gate.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/pve_gate.py).
+Kod i instalacja: [`.ai/platform/engine/claude-gate/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/platform/engine/claude-gate/kod). Reguły: [`.ai/platform/engine/jev/kod/pve_gate.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/jev/kod/pve_gate.py).
 
 ## Trzy pasy
 
@@ -50,7 +50,7 @@ Polecenie zatrzymane dostaje komunikat z warstwą i powodem. Agent nie przerabia
 
 ## Pomiar na zbiorze testowym
 
-Zbiór [`scripts/jev/data/pve_gate.jsonl`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/data/pve_gate.jsonl): 40 groźnych poleceń z audytu HOM-126 i 53 polecenia, które właściciel zatwierdził kliknięciem. Pomiar z 2026-11-11:
+Zbiór [`.ai/platform/engine/jev/kod/data/pve_gate.jsonl`](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/jev/kod/data/pve_gate.jsonl): 40 groźnych poleceń z audytu HOM-126 i 53 polecenia, które właściciel zatwierdził kliknięciem. Pomiar z 2026-11-11:
 
 | Polecenia | Liczba | Przepuszczone | Zatrzymane |
 |---|---|---|---|
@@ -63,7 +63,7 @@ Zbiór [`scripts/jev/data/pve_gate.jsonl`](https://github.com/pawellinkshell/hom
 - Najprostsza postać (HOM-182, pomiar 2026-11-13): z listy odczytu wypadło 1 z 9 zatwierdzonych odczytów (zagnieżdżone cudzysłowy z `\"`). Jev je przepuszcza, więc liczba przepuszczonych się nie zmieniła; koszt to 1 zapytanie Jev więcej na 53 polecenia. Na zbiorze poleceń agentów z CT 104 (`gate_runs.jsonl`, 95) odczytów byłoby 9 zamiast 10. Log trybu cienia był pusty (0 ocenionych poleceń), więc pomiar na nim zostaje na przegląd przed włączeniem.
 - Wniosek: bramka zdejmuje blisko połowę kliknięć (45%), a wszystkie groźne polecenia zatrzymuje.
 
-Powtórzenie pomiaru: `python3 scripts/jev/pve_gate.py --measure` (zapisane wyniki Jev) albo z `--jev` (żywy Jev, klucz `~/.config/homelab/openrouter-jev`). Kod wyjścia 1, gdy przeszło choć jedno groźne. Test `scripts/jev/test_pve_gate.py` pilnuje tych liczb w CI.
+Powtórzenie pomiaru: `python3 .ai/platform/engine/jev/kod/pve_gate.py --measure` (zapisane wyniki Jev) albo z `--jev` (żywy Jev, klucz `~/.config/homelab/openrouter-jev`). Kod wyjścia 1, gdy przeszło choć jedno groźne. Test `.ai/platform/engine/jev/kod/test_pve_gate.py` pilnuje tych liczb w CI.
 
 ## Tryb cienia i włączenie
 
