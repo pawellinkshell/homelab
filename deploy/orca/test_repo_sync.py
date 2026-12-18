@@ -37,6 +37,7 @@ class RepoSync(unittest.TestCase):
         self.old, self.bin = os.path.join(self.root, "old"), os.path.join(self.root, "bin")
         self.hostop = os.path.join(self.root, "hostop.py")  # HOM-1571: never /usr/local/lib
         self.gate = os.path.join(self.root, "jev-gate")
+        self.etc = os.path.join(self.root, "etc")  # HOM-1798: never the host's /etc
         os.mkdir(self.gate)
         os.mkdir(self.old)
         os.mkdir(self.bin)
@@ -62,6 +63,7 @@ class RepoSync(unittest.TestCase):
         env = dict(self.env, HOMELAB_REPO_SYNC_REPO=self.clone, HOMELAB_REPO_SYNC_STATE=self.state,
                    HOMELAB_REPO_SYNC_MCP="true", HOMELAB_REPO_SYNC_OLD_ROOT=self.old,
                    HOMELAB_REPO_SYNC_HOSTOP=self.hostop, HOMELAB_REPO_SYNC_GATE_DIR=self.gate,
+                   HOMELAB_REPO_SYNC_ETC=self.etc,
                    PATH=self.bin + os.pathsep + os.environ["PATH"])
         return subprocess.run(["sh", SCRIPT], capture_output=True, text=True, env=env, timeout=60)
 
@@ -225,6 +227,55 @@ class RepoSync(unittest.TestCase):
         for name in ("jev.py", "gate.py"):
             with open(os.path.join(self.gate, name)) as f:
                 self.assertEqual(f.read(), "gate\n")
+
+    # HOM-1798: (new path, old path, installed path under etc) of the managed settings
+    MANAGED = ((".ai/platform/engine/claude-code/kod/managed-settings.d/10-wspolne.json",
+                "deploy/claude-code/managed-settings.d/10-wspolne.json",
+                "claude-code/managed-settings.d/10-wspolne.json"),
+               (".ai/platform/engine/orca/kod/claude-managed-settings.json",
+                "deploy/orca/claude-managed-settings.json", "claude-code/managed-settings.json"),
+               (".ai/platform/engine/orca/kod/codex-requirements.toml",
+                "deploy/orca/codex-requirements.toml", "codex/requirements.toml"),
+               (".ai/platform/engine/orca/kod/codex-managed-config.toml",
+                "deploy/orca/codex-managed-config.toml", "codex/managed_config.toml"))
+
+    def installed(self, rel):
+        with open(os.path.join(self.etc, rel)) as f:
+            return f.read()
+
+    def test_managed_settings_come_from_either_path(self):
+        for case in ("old", "new", "both"):
+            with self.subTest(case):
+                self.git(self.clone, "push", "-qf", "origin", f"{self.b}:main")
+                files = {}
+                for new, old, _ in self.MANAGED:
+                    if case != "new":
+                        files[old] = "stale\n" if case == "both" else "old\n"
+                    if case != "old":
+                        files[new] = "new\n"
+                self.gate_on_main(files, "gate\n")
+                # as for the gate: the copy equal to the right file keeps the sync from installing
+                self.preinstall("old\n" if case == "old" else "new\n")
+                r = self.run_sync()
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertNotIn(f"Installed {self.etc}", r.stdout)
+                for _, _, inst in self.MANAGED:
+                    self.assertNotIn(os.path.join(self.etc, inst) + " left as is", r.stdout)
+
+    def preinstall(self, text):
+        for _, _, inst in self.MANAGED:
+            os.makedirs(os.path.dirname(os.path.join(self.etc, inst)), exist_ok=True)
+            with open(os.path.join(self.etc, inst), "w") as f:
+                f.write(text)
+
+    def test_managed_settings_missing_in_main_keep_the_installed_copy(self):
+        self.preinstall("kept\n")
+        self.gate_on_main({}, "gate\n")
+        r = self.run_sync()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("10-wspolne.json missing", r.stdout)
+        for _, _, inst in self.MANAGED:
+            self.assertEqual(self.installed(inst), "kept\n")
 
 
 if __name__ == "__main__":

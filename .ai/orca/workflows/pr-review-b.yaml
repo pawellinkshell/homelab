@@ -20,7 +20,7 @@ nodes:
     type: check
     command: |
       git fetch -q origin "$ORCA_BASE" &&
-      git show "origin/$ORCA_BASE:scripts/orca/glowa-pr" > "$ORCA_RUN_FILE.glowa-pr" &&
+      { git show "origin/$ORCA_BASE:.ai/platform/engine/orca/kod/glowa-pr" 2>/dev/null || git show "origin/$ORCA_BASE:scripts/orca/glowa-pr"; } > "$ORCA_RUN_FILE.glowa-pr" &&
       python3 -I "$ORCA_RUN_FILE.glowa-pr" checkout &&
       git show origin/main:scripts/agent/recenzja-b > "$ORCA_RUN_FILE.recenzja-b" &&
       git rev-parse HEAD > "$ORCA_RUN_FILE.head" &&

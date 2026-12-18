@@ -909,6 +909,14 @@ class Bots(unittest.TestCase):
                     self.O + "przebieg decyzja 3f2a9c41b7d0 reject", *self.READS):
             self.assertEqual(self.dec(cmd, "homelab"), ("allow", "bot"), cmd)
 
+    def test_bot_commands_pass_from_the_new_engine_path(self):
+        # HOM-1798: both paths until the move of HOM-1796 is on main
+        new = "python3 /home/dev/orca/homelab/.ai/platform/engine/orca/kod/"
+        for cmd in (self.START_PR, self.REVIEW, self.DECIDE, *self.READS):
+            self.assertEqual(self.dec(cmd.replace(self.O, new), "homelab"), ("allow", "bot"), cmd)
+        other = "python3 /home/dev/orca/homelab/.ai/platform/engine/jev/kod/"
+        self.assertNotEqual(self.dec(self.DECIDE.replace(self.O, other), "homelab")[1], "bot")
+
     def test_commands_of_one_bot_are_not_open_to_the_other(self):
         self.assertNotEqual(self.dec(self.DECIDE, "diagnosta")[1], "bot")
         self.assertNotEqual(self.dec(self.START_PR, "diagnosta")[1], "bot")

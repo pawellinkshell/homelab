@@ -418,6 +418,21 @@ class Apply(unittest.TestCase):
         self.assertEqual(len(st["automations"]), 2)
         self.assertTrue(all(c[1] == "list" for c in st["calls"]))
 
+    def test_precheck_runs_wyzwalacz_from_either_path(self):
+        # HOM-1798: new path first, then the old one, until the move of HOM-1796 is on main
+        stub = "import sys; print(sys.argv[0], *sys.argv[1:]); sys.exit(1)\n"
+        for have in (("scripts/orca",), (".ai/platform/engine/orca/kod",),
+                     ("scripts/orca", ".ai/platform/engine/orca/kod")):
+            with self.subTest(have), tempfile.TemporaryDirectory() as t:
+                for d in have:
+                    os.makedirs(os.path.join(t, d))
+                    with open(os.path.join(t, d, "wyzwalacz"), "w") as f:
+                        f.write(stub)
+                r = subprocess.run(["sh", "-c", au.PRECHECK % "pr-review"], cwd=t,
+                                   capture_output=True, text=True, timeout=30)
+                self.assertEqual(r.returncode, 1, r.stderr)
+                self.assertEqual(r.stdout.split(), [have[-1] + "/wyzwalacz", "cykl", "pr-review"])
+
     def test_apply_reconciles_only_managed(self):
         self.assertEqual(au.main(["apply"]), 0)
         names = sorted(a["name"] for a in self.read()["automations"])
@@ -427,7 +442,7 @@ class Apply(unittest.TestCase):
         for e in entries:
             self.assertIn(e["nazwa"], names)
         a = [x for x in self.read()["automations"] if x["name"] == "homelab/pr-review"][0]
-        self.assertEqual(a["precheck"]["command"], "python3 scripts/orca/wyzwalacz cykl pr-review")
+        self.assertEqual(a["precheck"]["command"], au.PRECHECK % "pr-review")
         self.assertFalse(a["enabled"])
         self.assertEqual(a["extraAgentArgs"], "--model haiku")
         # second apply: in sync, no write calls

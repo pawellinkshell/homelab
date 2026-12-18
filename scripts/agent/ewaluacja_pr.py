@@ -25,7 +25,9 @@ ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "scripts", "orca"))
 import rejestr  # noqa: E402
 
-DIRS = ("scripts/checks", "scripts/agent", "scripts/orca")  # what automerge needs to load
+# What automerge needs to load. HOM-1798: the engine dir from either path until the move of
+# HOM-1796 is on main; only the ones origin/main has are extracted.
+DIRS = ("scripts/checks", "scripts/agent", "scripts/orca", ".ai/platform/engine/orca/kod")
 MAX_STARTS = 3  # eval runs per head in the registry, ungraded ones included
 NIEPOTRZEBNA, PRZESZLA, BRAK, TRWA, ODMOWA, NIECZYTELNE = (
     "niepotrzebna", "przeszla", "brak", "trwa", "odmowa", "nieczytelne")
@@ -76,13 +78,17 @@ def reguly(gh):
                         tgz = _tarball(gh)
                     except Blad as e:
                         raise Blad("%s; %s" % (why, e))
+                    # tar fails on a pattern with no member, so it checks no exit code: _load
+                    # below fails when scripts/agent/automerge is missing.
                     subprocess.run(["tar", "-xz", "-C", tmp, "--strip-components=1", "--wildcards",
                                     *("*/%s/*" % d for d in DIRS)],
-                                   input=tgz, check=True, timeout=60)
+                                   input=tgz, capture_output=True, timeout=60)
                 else:
-                    arch = subprocess.run(["git", "-C", ROOT, "archive", "origin/main", *DIRS],
-                                          capture_output=True, timeout=60)
-                    if arch.returncode:
+                    have = _call(["git", "-C", ROOT, "ls-tree", "-d", "--name-only", "origin/main",
+                                  *DIRS], timeout=60)
+                    arch = subprocess.run(["git", "-C", ROOT, "archive", "origin/main",
+                                           *have.stdout.split()], capture_output=True, timeout=60)
+                    if have.returncode or arch.returncode:
                         raise Blad("git archive origin/main failed")
                     subprocess.run(["tar", "-x", "-C", tmp], input=arch.stdout, check=True,
                                    timeout=60)
