@@ -25,9 +25,9 @@ ssh pve-op mkdir-app 101 wiedza        # /opt/wiedza (właściciel claude)
 /usr/local/bin/wiedza-budowa --force   # pierwsza strona; tworzy /opt/wiedza/strona
 ssh pve-op deploy bramka               # /zdrowie/wiedza dla smoke i przeglądarki agentów
 ssh pve-op deploy smoke
-python3 scripts/smoke/wdroz.py wiedza  # wdrożenie stosu + smoke, przy błędzie wycofanie
+python3 .ai/platform/services/smoke/kod/wdroz.py wiedza  # wdrożenie stosu + smoke, przy błędzie wycofanie
 ssh pve-op deploy lab                  # https://lab.home:8175
-python3 scripts/smoke/wdroz.py homepage  # kafelek „Wiedza agentów” i wpis w Gatusie (CT 109)
+python3 .ai/platform/services/smoke/kod/wdroz.py homepage  # kafelek „Wiedza agentów” i wpis w Gatusie (CT 109)
 ```
 
 Kolejność ma znaczenie:

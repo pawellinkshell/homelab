@@ -7,4 +7,4 @@ You maintain the knowledge page, context `observation` of domain [foundations](o
 3. The module emits and consumes no events ([events.yaml](@/agent/events.yaml)).
 4. Keep the rule in [invariants.yaml](@/agent/invariants.yaml): the port only on `192.168.51.12`.
 5. Never load anything external into the page except GitHub links.
-6. Verify with `python3 scripts/smoke/smoke.py wiedza` after every deploy; report with the SHA you deployed.
+6. Verify with `python3 .ai/platform/services/smoke/kod/smoke.py wiedza` after every deploy; report with the SHA you deployed.

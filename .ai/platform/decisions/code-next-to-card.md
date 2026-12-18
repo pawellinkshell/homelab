@@ -5,7 +5,7 @@ description: Every unit's code moves from deploy/ and scripts/ into kod/ next to
 domain: cross-cutting
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-12-15T22:40:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
 sources:
   - {id: HOM-1657, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-1657"}
   - {id: HOM-1658, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-1658"}
@@ -35,7 +35,7 @@ Code sits in `deploy/<x>/` and `scripts/<x>/`, knowledge in `.ai/`, owner docs i
 
 ## Consequences
 - Stages: HOM-1659 infra, HOM-1660 platform services, HOM-1661 engine, HOM-1662 modules, HOM-1663 drops MkDocs and `docs/`. Each stage moves its units' code, cards and docs, and removes its rows from the map.
-- Before any move to `.ai/infra/` or `.ai/platform/`: `klasy.json` keeps the old class for those `kod/` folders (today they are class A), and pve-op `KORZENIE` with its copy in `scripts/smoke/stosy.py` lists the new roots, deployed by `ssh pve-op self-update`. Both are class C (first PR of HOM-1659); HOM-1660 and HOM-1661 wait for it.
+- Before any move to `.ai/infra/` or `.ai/platform/`: `klasy.json` keeps the old class for those `kod/` folders (today they are class A), and pve-op `KORZENIE` with its copy in `.ai/platform/services/smoke/kod/stosy.py` lists the new roots, deployed by `ssh pve-op self-update`. Both are class C (first PR of HOM-1659); HOM-1660 and HOM-1661 wait for it.
 - A stage whose rows say `owner_merge` (class C folder or a class C consumer: pve-op lists, `klasy.json`, `renovate.json`, managed settings, `.github/`, `CLAUDE.md`, the Jev gate, `verifiability-matrix.json`) ends with an owner merge ask.
 - Host consumers that read repo paths at run time (main-ro on CT 103, `homelab-repo-sync` on CT 104, pve-op on pve) are listed per stage in HOM-1658; a move changes them in the same PR or first.
 - How cards and code move: [okf-format](../../okf-format.md) „Code next to the card”.

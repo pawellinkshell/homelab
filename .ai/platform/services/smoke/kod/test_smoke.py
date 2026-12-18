@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/smoke/smoke.py (HOM-174). Run: python3 scripts/smoke/test_smoke.py"""
+"""Tests for .ai/platform/services/smoke/kod/smoke.py (HOM-174). Run: python3 .ai/platform/services/smoke/kod/test_smoke.py"""
 import ast
 import json
 import os
@@ -336,7 +336,7 @@ class Runner(unittest.TestCase):
             self.assertEqual(smoke.config(), {})
 
 
-POLICY = os.path.join(smoke.HERE, "..", "..", "deploy", "pve-op", "policy.toml")
+POLICY = os.path.join(smoke.HERE, *[".."] * 5, "deploy", "pve-op", "policy.toml")
 
 
 def policy():
@@ -506,7 +506,7 @@ class Coverage(unittest.TestCase):
                     check()
 
     def test_uu_targets_follow_the_manifest(self):
-        with open(os.path.join(smoke.HERE, "..", "..", ".ai", "infra", "updates", "unattended-upgrades", "kod", "manifest.json")) as f:
+        with open(os.path.join(smoke.HERE, *[".."] * 5, ".ai", "infra", "updates", "unattended-upgrades", "kod", "manifest.json")) as f:
             self.assertEqual(smoke.UU_CTS, json.load(f)["targets"])
 
     def test_container_checks_use_the_stack_ct(self):
@@ -718,7 +718,7 @@ class E2eCoverage(unittest.TestCase):
     def test_every_deployable_has_e2e_or_a_reason(self):
         import tomllib
         import e2e
-        policy = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
+        policy = os.path.join(os.path.dirname(os.path.abspath(__file__)), *[".."] * 5,
                               "deploy", "pve-op", "policy.toml")
         with open(policy, "rb") as f:
             p = tomllib.load(f)

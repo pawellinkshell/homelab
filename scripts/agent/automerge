@@ -146,7 +146,7 @@ KOD_RE = re.compile(r"\.ai/(?:modules|platform/engine|platform/services|infra/up
 
 def stack_dir(path):
     """Name <x> of a file under deploy/<x>/ or its new home <root>/<x>/kod/ (D12, HOM-1670), else None.
-    Own parser on purpose: scripts/smoke/stosy.py is class A, so it must not decide merge classes."""
+    Own parser on purpose: .ai/platform/services/smoke/kod/stosy.py is class A, so it must not decide merge classes."""
     parts = path.split("/")
     if len(parts) > 2 and parts[0] == "deploy":
         return parts[1]
@@ -351,7 +351,7 @@ def pr_reasons(pr, renovate=False):
 
 RENOVATE_AUTHORS = ("app/renovate", "renovate[bot]")  # `gh pr view` login, REST login
 HOLD_LABELS = ("hold", "wip")
-JEV_CONTEXT = "jev/informacje-o-wydaniu"  # scripts/smoke/renowacja.py JEV_CONTEXT
+JEV_CONTEXT = "jev/informacje-o-wydaniu"  # .ai/platform/services/smoke/kod/renowacja.py JEV_CONTEXT
 JEV_LABEL = "automerge"                   # renowacja's Jev reads only PRs with this label
 OWN_CONTEXT = "merge-guard"               # the status merge-guard writes: the gate, not an input
 

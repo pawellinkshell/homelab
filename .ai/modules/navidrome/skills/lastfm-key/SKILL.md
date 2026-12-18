@@ -18,4 +18,4 @@ Unit of work: `ND_LASTFM_APIKEY` and `ND_LASTFM_SECRET` in `/opt/navidrome/.env`
 3. Owner: in Navidrome user menu → Personalizacja → „Scrobbluj do Last.fm”, then „Yes, allow access” on Last.fm. [README]
 
 ## Check
-- The Last.fm switch in Navidrome can be enabled; `python3 scripts/smoke/smoke.py navidrome`.
+- The Last.fm switch in Navidrome can be enabled; `python3 .ai/platform/services/smoke/kod/smoke.py navidrome`.

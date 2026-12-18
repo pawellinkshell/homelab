@@ -4,7 +4,7 @@ description: Module homepage - the start panel that renders one tile per host an
 parent: foundations
 code_refs: [.ai/modules/homepage/kod/**]
 docs: [.ai/modules/homepage/kod/README.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T10:33:21Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
 stale_after: "2027-03-10"
 ---
 # Module: homepage
@@ -35,4 +35,4 @@ Tier 2 module of domain [foundations](okf:domains/foundations) (context `observa
 - Never describe here what a module tile shows: that belongs to the module card.
 
 ## Check
-- `curl -s http://192.168.51.26:3000 | head -c 200`; `python3 scripts/smoke/smoke.py homepage`.
+- `curl -s http://192.168.51.26:3000 | head -c 200`; `python3 .ai/platform/services/smoke/kod/smoke.py homepage`.

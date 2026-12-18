@@ -35,7 +35,7 @@ NEGATION = re.compile(r"\b(nie|not|no longer|isn't|nie jest|jeszcze nie)\s+(\S+\
 PROOF = re.compile(
     r"run_checks\.py|\bunittest\b|\bpytest\b|\btest_\w+\.py\b|check_\w+\.py"
     r"|\bgh\s+(run\s+(list|view|watch)|pr\s+checks)\b"
-    r"|scripts/smoke/|\bwdroz\.py\b|\bapp-deploy\b|\bpve-op\s+deploy\b"
+    r"|scripts/smoke/|\.ai/platform/services/smoke/kod/|\bwdroz\.py\b|\bapp-deploy\b|\bpve-op\s+deploy\b"
     r"|\b(npm|make)\s+test\b")
 
 

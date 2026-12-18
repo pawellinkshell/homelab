@@ -19,11 +19,11 @@ workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
   read:
-    - smoke             # python3 scripts/smoke/smoke.py wymiana
+    - smoke             # python3 .ai/platform/services/smoke/kod/smoke.py wymiana
     - logs              # ssh docker 'cd /opt/wymiana && docker compose logs --tail 50' (from CT 103)
   host:
     - ssh pve-op app-diff wymiana
-    - ssh pve-op app-deploy wymiana   # or scripts/smoke/wdroz.py wymiana
+    - ssh pve-op app-deploy wymiana   # or .ai/platform/services/smoke/kod/wdroz.py wymiana
 write_paths: [.ai/modules/wymiana/kod/**, .ai/okf/media.md, .ai/modules/wymiana/**]
 never:
   - mount other shared data than /mnt/crucial/wymiana (the app also has ./data and its cache)

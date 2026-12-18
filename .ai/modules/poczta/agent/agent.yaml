@@ -19,7 +19,7 @@ workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
   read:
-    - smoke             # python3 scripts/smoke/smoke.py poczta
+    - smoke             # python3 .ai/platform/services/smoke/kod/smoke.py poczta
   host:
     - ssh pve-op        # app-diff poczta, app-deploy poczta, logs
 write_paths: [.ai/modules/poczta/kod/**, .ai/okf/mail*.md, .ai/modules/poczta/**]

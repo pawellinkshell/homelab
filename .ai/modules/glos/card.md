@@ -4,7 +4,7 @@ description: Module glos - Polish voice assistant stack (Wyoming Piper, Speech-t
 parent: home
 code_refs: [.ai/modules/glos/kod/**]
 docs: [.ai/modules/glos/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T16:25:25Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
 stale_after: "2027-03-04"
 ---
 # Module: glos
@@ -40,4 +40,4 @@ Tier 2 module of domain [home](okf:domains/home) (context `voice`, „Asystent g
 - Never lift the 1.4.x pin before a newer s2p line ships Polish.
 
 ## Check
-- `python3 scripts/smoke/smoke.py glos`; `python3 .ai/modules/glos/kod/test_slownik.py`; `python3 .ai/modules/glos/kod/przejecia.py --proba` (dry run).
+- `python3 .ai/platform/services/smoke/kod/smoke.py glos`; `python3 .ai/modules/glos/kod/test_slownik.py`; `python3 .ai/modules/glos/kod/przejecia.py --proba` (dry run).

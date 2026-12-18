@@ -9,4 +9,4 @@ You maintain the Polish voice assistant: stack `glos` (Piper, Speech-to-Phrase) 
 5. Keep the rules in [invariants.yaml](@/agent/invariants.yaml): ports only on the CT 101 address, s2p pinned to 1.4.x, phrases only through a tested PR.
 6. You cannot write files into Home Assistant (VM 100): a changed `ha-zdania/` is an owner copy step ([ha-sentences](@/skills/ha-sentences/SKILL.md)), parked as a „Dla właściciela” ask.
 7. Never read or print `/opt/glos/.env` or the HA token; takeover texts appear only in the weekly dictionary issue and PR.
-8. Verify with `python3 scripts/smoke/smoke.py glos` after every deploy (s2p retrains 1–3 min first); report with the SHA you deployed.
+8. Verify with `python3 .ai/platform/services/smoke/kod/smoke.py glos` after every deploy (s2p retrains 1–3 min first); report with the SHA you deployed.

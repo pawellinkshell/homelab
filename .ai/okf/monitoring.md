@@ -4,7 +4,7 @@ description: Per-container and per-stack metrics of CT 101 (stack `metryki`), wh
 domain: platform
 code_refs: [.ai/modules/metryki/kod/**, docs/monitoring.md]
 docs: [docs/monitoring.md, .ai/modules/metryki/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T21:53:51Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T22:21:04Z}
 stale_after: "2027-02-16"
 ---
 # Monitoring: metrics per stack and container in CT 101
@@ -23,7 +23,7 @@ stale_after: "2027-02-16"
 - Host temperatures and disks come from [glances](../platform/services/glances/agent/card.md). Storage + Grafana dashboard: CT 109 [krytyczne](../platform/services/krytyczne/agent/card.md) (HOM-359), not built yet; plan VictoriaMetrics scraping `:8180` every 30 s, retention 1 year, `up == 0` = collector down.
 
 ## Do
-- First deploy: `ssh pve-op mkdir-app 101 metryki`, then `python3 scripts/smoke/wdroz.py metryki` (or `ssh pve-op app-diff metryki` + `app-deploy metryki`).
+- First deploy: `ssh pve-op mkdir-app 101 metryki`, then `python3 .ai/platform/services/smoke/kod/wdroz.py metryki` (or `ssh pve-op app-diff metryki` + `app-deploy metryki`).
 - Code change: edit `.ai/modules/metryki/kod/*.py`, run `python3 .ai/modules/metryki/kod/test_metryki.py`.
 - Manual run on the host (no proxy): `DOCKER_HOST=unix:///var/run/docker.sock PORT=19180 python3 -I eksporter.py`.
 
