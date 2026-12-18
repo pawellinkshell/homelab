@@ -1554,7 +1554,7 @@ class ChecksFirstTest(unittest.TestCase):
             import yaml  # noqa: F401
         except ImportError:
             self.skipTest("PyYAML missing")
-        sys.path.insert(0, str(PR_REVIEW.parents[1] / "orca"))
+        sys.path.insert(0, str(PR_REVIEW.parents[2] / ".ai/platform/engine/orca/kod"))
         import silnik
         wf = silnik.load_workflow(str(PR_REVIEW.parents[2] / ".ai/orca/workflows/pr-review.yaml"))
         nodes = {n["id"]: n for n in wf["nodes"]}
@@ -1572,7 +1572,7 @@ class ChecksFirstTest(unittest.TestCase):
             import yaml  # noqa: F401
         except ImportError:
             self.skipTest("PyYAML missing")
-        sys.path.insert(0, str(PR_REVIEW.parents[1] / "orca"))
+        sys.path.insert(0, str(PR_REVIEW.parents[2] / ".ai/platform/engine/orca/kod"))
         import silnik
         wf = silnik.load_workflow(str(PR_REVIEW.parents[2] / ".ai/orca/workflows/pr-review.yaml"))
         command = {n["id"]: n for n in wf["nodes"]}["checks"]["command"]
