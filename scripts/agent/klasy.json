@@ -91,6 +91,7 @@
     [null, "/.ai/infra/*/*"],
     ["A", "/.ai/platform/engine/raport/kod/"],
     ["A", "/.ai/platform/engine/triaz/kod/"],
+    ["A", "/.ai/platform/engine/tokens/kod/"],
     ["A", "/.ai/platform/engine/higiena/kod/"],
     [null, "/.ai/platform/*/*/kod/"],
     [null, "/.ai/platform/*/*/kod"],
