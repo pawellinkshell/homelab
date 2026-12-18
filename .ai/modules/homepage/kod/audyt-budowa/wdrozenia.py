@@ -3,10 +3,10 @@
 Curated: .ai/modules/homepage/kod/audyt-budowa/wdrozenia.json (stages of HOM-579, agent-permission folders, repo path rules
 with their target class, target pipeline diagram). Computed on every build, from the repo only:
 - deploy/*/                       one row per folder
-- deploy/pve-op/policy.toml       [apps] stacks (app-deploy) and [deploy] components (pve-op deploy)
+- .ai/platform/services/pve-op/kod/policy.toml       [apps] stacks (app-deploy) and [deploy] components (pve-op deploy)
 - .ai/platform/services/smoke/kod/smoke.py STACKS   which rows have smoke checks
 - scripts/agent/automerge         classify(): who merges a change today (A/B agent, C/none owner)
-- deploy/pve-op/pve-op            `deploy-rollback` in its help: components roll back (HOM-581)
+- .ai/platform/services/pve-op/kod/pve-op            `deploy-rollback` in its help: components roll back (HOM-581)
 Template: .ai/modules/homepage/kod/audyt-budowa/wdrozenia.html, written to .ai/modules/homepage/kod/audyt/fabryka.html (the Homepage
 manifest is at the pve-op limit of 40 files, so this page took the file of „Ciemna fabryka”, whose
 diagram now lives in przypadki.html#fabryka).
@@ -58,7 +58,7 @@ def _smoke_stacks():
 
 def _deploy_rollback():
     """True once pve-op has `deploy-rollback` (HOM-581, class C): components get rolled back."""
-    return "deploy-rollback <component>" in (ROOT / "deploy/pve-op/pve-op").read_text(encoding="utf-8")
+    return "deploy-rollback <component>" in (ROOT / ".ai/platform/services/pve-op/kod/pve-op").read_text(encoding="utf-8")
 
 
 def _who(cls):
@@ -116,7 +116,7 @@ def wiersz(name, policy, smoke, am, permissions):
 
 def page():
     data = json.loads((HERE / "wdrozenia.json").read_text(encoding="utf-8"))
-    policy = tomllib.loads((ROOT / "deploy/pve-op/policy.toml").read_text(encoding="utf-8"))
+    policy = tomllib.loads((ROOT / ".ai/platform/services/pve-op/kod/policy.toml").read_text(encoding="utf-8"))
     smoke, am = _smoke_stacks(), _automerge()
     permissions = set(data.pop("uprawnienia"))
     names = [n for n in katalogi(ROOT) if not n.startswith(".")]

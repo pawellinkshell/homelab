@@ -345,7 +345,7 @@ STACKS = {
                      *[(f"{label} zablokowany", zakazane(label)) for label in ZAKAZANE]],
 }
 
-# Stack (deploy/pve-op/policy.toml [apps]) or component ([deploy]) → its browser checks, run by
+# Stack (.ai/platform/services/pve-op/kod/policy.toml [apps]) or component ([deploy]) → its browser checks, run by
 # wdroz.py after each deploy. HA and PVE are no stack: only the 30-min timer checks them.
 STOSY = {
     "bramka": ["bramka strona", *[f"{label} zablokowany" for label in ZAKAZANE]],

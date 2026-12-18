@@ -14,7 +14,7 @@ Unit of work: `.ai/modules/ezviz-proxy/kod/{Dockerfile,entrypoint.sh,requirement
 ## Steps
 1. Renovate PRs with image files stay with the owner (not automerged); Python stays on 3.13.x. [`docs/aktualizacje.md:130`; `renovate.json:154-158`]
 2. Before `app-deploy`, keep the previous image: `ssh docker 'docker tag homelab/ezviz-proxy:local homelab/ezviz-proxy:pre-deploy'`. [`.ai/modules/ezviz-proxy/kod/README.md:115`]
-3. Outside the backup window 01:55–05:00: `ssh pve-op app-diff ezviz-proxy`, then `ssh pve-op app-deploy ezviz-proxy`; it copies the files, runs `docker compose build --pull` and `up -d`, and checks state. [`deploy/pve-op/README.md`]
+3. Outside the backup window 01:55–05:00: `ssh pve-op app-diff ezviz-proxy`, then `ssh pve-op app-deploy ezviz-proxy`; it copies the files, runs `docker compose build --pull` and `up -d`, and checks state. [`.ai/platform/services/pve-op/kod/README.md`]
 
 ## Check
 - `python3 .ai/platform/services/smoke/kod/smoke.py ezviz-proxy` (both containers running); the proxy logs show no „No /data/ezviz_token.json” (`entrypoint.sh:6-9`).

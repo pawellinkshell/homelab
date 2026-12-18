@@ -662,7 +662,7 @@ def ct101_op():
 
 def jednostka(target, unit, oneshot=False):
     """HOM-583: a host component's unit through `ssh pve-op status` (lane 0, read; the unit must be
-    in the target's read_units in deploy/pve-op/policy.toml). Timers and long-running services:
+    in the target's read_units in .ai/platform/services/pve-op/kod/policy.toml). Timers and long-running services:
     `Active: active` passes, anything else (failed, inactive) is a FAIL. `oneshot` (HOM-848): a
     oneshot service between its runs is `inactive`, so only `failed` is a FAIL. In the nightly backup
     window pve-op refuses all operations, so the check is SKIP there and does not call it."""

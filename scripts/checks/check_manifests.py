@@ -16,7 +16,7 @@ import os
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-PVE_OP = os.path.join(ROOT, "deploy", "pve-op", "pve-op")
+PVE_OP = os.path.join(ROOT, ".ai", "platform", "services", "pve-op", "kod", "pve-op")
 
 
 def load_pve_op():
@@ -29,7 +29,7 @@ def load_pve_op():
 
 def main(root=ROOT):
     po = load_pve_op()
-    pol = po.load_policy(os.path.join(root, "deploy", "pve-op", "policy.toml"))
+    pol = po.load_policy(os.path.join(root, ".ai", "platform", "services", "pve-op", "kod", "policy.toml"))
     listed = set(pol.get("deploy", {}).get("components", []))
     apps = set(pol.get("apps", {}).get("stacks", []))
     errors = []

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests for pve-op (HOM-82). No host access: subprocess is replaced by stubs.
 
-    python3 deploy/pve-op/test_pve_op.py
+    python3 .ai/platform/services/pve-op/kod/test_pve_op.py
 """
 import datetime as dt
 import fcntl
@@ -27,7 +27,8 @@ po = importlib.util.module_from_spec(_spec)
 _loader.exec_module(po)
 
 POL = po.load_policy(os.path.join(HERE, "policy.toml"))
-ROOT = os.path.dirname(os.path.dirname(HERE))
+KOD = ".ai/platform/services/pve-op/kod"  # this folder in the repo (HOM-1793)
+ROOT = os.path.abspath(os.path.join(HERE, *[".."] * len(KOD.split("/"))))
 STOSY = os.path.join(ROOT, ".ai", "platform", "services", "smoke", "kod", "stosy.py")  # not in the self-update temp copy
 
 
@@ -2283,7 +2284,7 @@ class SelfUpdate(DeployBase):
             self.policy = f.read()
 
     def self_commit(self, binary="#!/usr/bin/python3 -I\nprint('v2')\n", policy=None,
-                    tests="import sys\nsys.exit(0)\n", where="deploy/pve-op"):
+                    tests="import sys\nsys.exit(0)\n", where=KOD):
         self.commit({f"{where}/pve-op": binary,
                      f"{where}/policy.toml": self.policy if policy is None else policy,
                      f"{where}/test_pve_op.py": tests})
@@ -2351,8 +2352,8 @@ class SelfUpdate(DeployBase):
     def test_reads_the_moved_folder(self):
         """HOM-1660: after the move to its kod/ folder, self-update installs from there."""
         self.old_install()
-        self.self_commit(binary="#!/usr/bin/python3 -I\nprint('old place')\n")
-        self.self_commit(where=".ai/platform/services/pve-op/kod")
+        self.self_commit(binary="#!/usr/bin/python3 -I\nprint('old place')\n", where="deploy/pve-op")
+        self.self_commit()
         rc, out = self.main("self-update")
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.read(self.BIN), "#!/usr/bin/python3 -I\nprint('v2')\n")
@@ -2451,7 +2452,7 @@ class SelfUpdate(DeployBase):
 
     def test_self_tests_real_python(self):
         """The temp copy holds all three files side by side and is removed afterwards."""
-        new = {"deploy/pve-op/pve-op": b"x", "deploy/pve-op/policy.toml": b"y"}
+        new = {f"{KOD}/pve-op": b"x", f"{KOD}/policy.toml": b"y"}
         check = (b"import os, sys\nh = os.path.dirname(os.path.abspath(__file__))\n"
                  b"sys.exit(0 if sorted(os.listdir(h)) == ['policy.toml', 'pve-op', "
                  b"'test_pve_op.py'] else 5)\n")
@@ -2463,11 +2464,11 @@ class SelfUpdate(DeployBase):
         self.assertEqual(os.listdir(po.TMP_DIR), [])
 
     def test_self_tests_see_repo_manifests(self):
-        """HOM-309: the new tests read deploy/<x>/manifest.json next to deploy/pve-op/."""
-        new = {"deploy/pve-op/pve-op": b"x", "deploy/pve-op/policy.toml": b"y"}
+        """HOM-309: the new tests read deploy/<x>/manifest.json under the same root as pve-op's folder."""
+        new = {f"{KOD}/pve-op": b"x", f"{KOD}/policy.toml": b"y"}
         check = (b"import os, sys\nh = os.path.dirname(os.path.abspath(__file__))\n"
-                 b"sys.exit(0 if open(os.path.join(h, '..', 'bramka', 'manifest.json')).read()"
-                 b" == '{}' else 5)\n")
+                 b"sys.exit(0 if open(os.path.join(h, *['..'] * 5, 'deploy', 'bramka',"
+                 b" 'manifest.json')).read() == '{}' else 5)\n")
         with mock.patch.object(po, "run", REAL_RUN):
             self.assertEqual(po.self_tests(new, check, {"deploy/bramka/manifest.json": b"{}"})[0],
                              True)
@@ -2492,7 +2493,7 @@ class SelfUpdate(DeployBase):
         files = {}
         for name in ("pve-op", "policy.toml", "test_pve_op.py"):
             with open(os.path.join(HERE, name)) as f:
-                files[f"deploy/pve-op/{name}"] = f.read()
+                files[f"{KOD}/{name}"] = f.read()
         for name in POL["deploy"]["components"] + POL["apps"]["stacks"]:
             files[f"deploy/{name}/manifest.json"] = repo_manifest(name)
         self.commit(files)
@@ -2501,13 +2502,13 @@ class SelfUpdate(DeployBase):
                 self.sh("git", "-C", self.src, "rm", "-q", f"deploy/{name}/manifest.json")
                 self.commit({f".ai/modules/{name}/kod/manifest.json": repo_manifest(name)})
             commit = po.fetch_main()
-            new = {f"deploy/pve-op/{n}": po.blob(commit, f"deploy/pve-op/{n}")
+            new = {f"{KOD}/{n}": po.blob(commit, f"{KOD}/{n}")
                    for n, _, _ in po.SELF_FILES}
-            manifests = po.self_manifests(commit, new["deploy/pve-op/policy.toml"])
+            manifests = po.self_manifests(commit, new[f"{KOD}/policy.toml"])
             self.assertEqual(sum(p.startswith(".ai/") for p in manifests), len(moved))
             with self.subTest(moved=moved), mock.patch.object(po, "run", REAL_RUN):
-                ok, tail = po.self_tests(new, po.blob(commit, f"deploy/pve-op/{po.SELF_TESTS}"),
-                                         manifests)
+                ok, tail = po.self_tests(new, po.blob(commit, f"{KOD}/{po.SELF_TESTS}"),
+                                         manifests, f"{KOD}/{po.SELF_TESTS}")
                 self.assertTrue(ok, tail)
                 self.assertIn("skipped=2", tail)
 

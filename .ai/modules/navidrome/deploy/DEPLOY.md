@@ -2,7 +2,7 @@
 
 Deploy knowledge for the Navidrome stack. Code lives in `kod/` of this module (`.ai/modules/navidrome/kod/`, HOM-1116); this file only routes. Card: [navidrome](@/card.md); host: [CT 101](okf:infra/compute/docker).
 
-- Pipeline: stack in pve-op `[apps]` with `manifest.json` (`"ct": "101"`): `docker-compose.yml`, `navidrome.toml` (a change restarts `navidrome`) and `ts-config/serve.json` (a change restarts `tailscale`). Preview `ssh pve-op app-diff navidrome`; install with smoke and rollback: `python3 .ai/platform/services/smoke/kod/wdroz.py navidrome`, or `ssh pve-op app-deploy navidrome` and then the smoke. [`.ai/modules/navidrome/kod/manifest.json`; `deploy/pve-op/policy.toml`; `.ai/okf/updates-deploy.md`]
+- Pipeline: stack in pve-op `[apps]` with `manifest.json` (`"ct": "101"`): `docker-compose.yml`, `navidrome.toml` (a change restarts `navidrome`) and `ts-config/serve.json` (a change restarts `tailscale`). Preview `ssh pve-op app-diff navidrome`; install with smoke and rollback: `python3 .ai/platform/services/smoke/kod/wdroz.py navidrome`, or `ssh pve-op app-deploy navidrome` and then the smoke. [`.ai/modules/navidrome/kod/manifest.json`; `.ai/platform/services/pve-op/kod/policy.toml`; `.ai/okf/updates-deploy.md`]
 - A `.ai/modules/navidrome/kod/` change is class B (stack in `scripts/agent/klasy.json` `stosy`): merge, then deploy and verify. [`scripts/agent/klasy.json`]
 - Automatic: Renovate merges non-major image bumps and renowacja deploys them (`AUTO`); majors are the owner's. [`.ai/platform/services/smoke/kod/renowacja.py` `AUTO`; `docs/aktualizacje.md`]
 - After a change of `navidrome.toml` the deploy is not enough: run a full scan ([library-rescan](@/skills/library-rescan/SKILL.md)). [`.ai/modules/navidrome/kod/README.md`]

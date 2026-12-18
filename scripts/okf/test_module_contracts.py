@@ -52,7 +52,7 @@ def tree(owners, policy=POLICY):
         with open(path, "w", encoding="utf-8", newline="") as f:
             f.write(text)
 
-    put("deploy/pve-op/policy.toml", policy)
+    put(".ai/platform/services/pve-op/kod/policy.toml", policy)
     put(".ai/platform/services/smoke/kod/smoke.py", SMOKE_PY)
     put(mc.BACKUP_SH, "before_paperless_export() {\n  true\n}\n")
     put("deploy/app/manifest.json", '{"ct": "101"}')
