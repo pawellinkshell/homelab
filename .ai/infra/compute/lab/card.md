@@ -6,8 +6,8 @@ ip: 192.168.51.24
 description: Compute unit CT 107 `lab` on node lenovo (192.168.51.24) - small container for the HTTPS reverse proxy with the homelab CA, no Docker.
 domain: foundations
 code_refs: [.ai/infra/compute/lab/kod/utworz-ct.sh, .ai/infra/compute/lab/kod/53lab-caddy]
-docs: [.ai/infra/compute/lab/kod/README.md, docs/lenovo-pve.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-16T06:00:00Z}
+docs: [.ai/infra/compute/lab/kod/README.md, .ai/infra/nodes/lenovo/kod/README.md, docs/service-addresses.md]
+generated: {by: claude-code/homelab, at: 2026-12-17T23:55:22Z}
 stale_after: "2027-03-04"
 ---
 # Compute `lab`: CT 107

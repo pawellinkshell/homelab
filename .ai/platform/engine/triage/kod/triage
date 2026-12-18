@@ -2,7 +2,7 @@
 """triage: phase 2 harness of homelab triage (HOM-689) — validate the report, route it to Linear.
 
 The triage agent (Orca workflow `triage`; a session skill is planned in HOM-690) reads the digest
-of `scripts/triage/zbierz` and writes `triage.json`. This script holds the deterministic parts:
+of `.ai/platform/engine/triage/kod/zbierz` and writes `triage.json`. This script holds the deterministic parts:
 
   sprawdz  the report is well formed and grounded: every evidence line appears verbatim in the
            digest, every digest problem id is either ranked or listed in `pozostale` with a
@@ -23,9 +23,9 @@ Report (`triage.json`):
    "brak_danych": ["<source>: <what could not be checked>"]}
 
 Usage:
-  scripts/triage/triage sprawdz --skrot DIGEST --wynik TRIAGE.json [--run-file $ORCA_RUN_FILE]
-  scripts/triage/triage zglos --wynik TRIAGE.json [--tak]
-  scripts/triage/triage cykl [--proba]
+  .ai/platform/engine/triage/kod/triage sprawdz --skrot DIGEST --wynik TRIAGE.json [--run-file $ORCA_RUN_FILE]
+  .ai/platform/engine/triage/kod/triage zglos --wynik TRIAGE.json [--tak]
+  .ai/platform/engine/triage/kod/triage cykl [--proba]
 Exit codes: 0 ok, 1 report invalid / run failed, 2 bad usage, 3 registry or Linear error.
 """
 import argparse
@@ -39,7 +39,7 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(os.path.dirname(HERE))
+ROOT = os.path.abspath(os.path.join(HERE, "../../../../.."))
 OBSZARY = os.path.join(ROOT, ".ai/orca/obszary.yaml")
 LINEAR = os.environ.get("TRIAGE_LINEAR", os.path.join(ROOT, "scripts/agent/linear"))
 STAN = os.path.expanduser(os.environ.get("TRIAGE_STAN", "~/.local/state/homelab/triage.json"))

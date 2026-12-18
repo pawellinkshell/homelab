@@ -248,7 +248,7 @@ def homepage_dysk():
         raise Skip("hoststats bez pola dysk_ct101 (stara wersja?)")
     if d["procent"] >= CT101_DISK_WARN:
         raise Warn(f"dysk CT 101 zajęty w {d['procent']} % (wolne {d['wolne_gb']} GB), "
-                   f"próg {CT101_DISK_WARN} %: docs/monitoring.md")
+                   f"próg {CT101_DISK_WARN} %: .ai/infra/compute/docker/kod/README.md")
     return f"{d['procent']} % zajęte, wolne {d['wolne_gb']} GB"
 
 
@@ -264,7 +264,7 @@ def homepage_pamiec():
         raise Skip("hoststats: brak świeżego odczytu pamięci CT 101 z PVE")
     if m["procent"] >= CT101_MEM_WARN:
         raise Warn(f"pamięć CT 101 zajęta w {m['procent']} % ({m['uzyte_gib']} z {m['limit_gib']} GiB), "
-                   f"próg {CT101_MEM_WARN} %: docs/monitoring.md")
+                   f"próg {CT101_MEM_WARN} %: .ai/infra/compute/docker/kod/README.md")
     return f"{m['procent']} % zajęte ({m['uzyte_gib']} z {m['limit_gib']} GiB)"
 
 

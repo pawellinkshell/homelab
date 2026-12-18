@@ -1914,7 +1914,7 @@ const DATA = {
      "trigger": "container",
      "schedule": "ciągły",
      "host": "CT 101",
-     "source": ".ai/modules/ezviz-proxy/kod/*, docs/lenovo-pve.md:67",
+     "source": ".ai/modules/ezviz-proxy/kod/*, .ai/infra/nodes/lenovo/kod/README.md:67",
      "steps": [
       {
        "name": "pyezvizapi (chmura EZVIZ) -> MPEG-TS -> go2rtc, odtwarzacz :1984",
@@ -5425,6 +5425,15 @@ const DATA = {
     "—"
    ],
    [
+    "triage",
+    "",
+    false,
+    "ręcznie",
+    "vzdump nocny",
+    "—",
+    "—"
+   ],
+   [
     "triaz",
     "",
     false,
@@ -6026,6 +6035,11 @@ const DATA = {
    "desc": "Engine part tokens - subscription usage and limits of agent work (limit guards, supervisor pace, budget per issue, cost per task); routed to the older cards and standard token-economy."
   },
   {
+   "name": "triage",
+   "path": "../platform/engine/triage/card.md",
+   "desc": "Engine part triage - failure-signal digest zbierz and the triage harness behind Orca workflow triage; mechanics in card triage."
+  },
+  {
    "name": "triaz",
    "path": "../platform/engine/triaz/card.md",
    "desc": "Engine part triaz - read-only Linear triage: fixed-rule candidates, Orca workflow linear-triaz judges them, one report comment on HOM-674; mechanics in card orca."
@@ -6103,7 +6117,7 @@ const DATA = {
   {
    "name": "triage",
    "path": "triage.md",
-   "desc": "Homelab failure triage (HOM-689): scripts/triage/zbierz digests failure signals, Orca workflow triage ranks root causes with verbatim evidence and an Obszar, Linear issues only after the owner's gate; a session skill follows in HOM-690."
+   "desc": "Homelab failure triage (HOM-689): .ai/platform/engine/triage/kod/zbierz digests failure signals, Orca workflow triage ranks root causes with verbatim evidence and an Obszar, Linear issues only after the owner's gate; a session skill follows in HOM-690."
   },
   {
    "name": "verifiability",
@@ -6294,11 +6308,6 @@ const DATA = {
    "name": "updates-deploy",
    "path": "updates-deploy.md",
    "desc": "Deploying merges and image updates: wdroz.py per stack with smoke and rollback, renowacja timer for every merge (HOM-582), Jev before automerge."
-  },
-  {
-   "name": "updates-tools",
-   "path": "updates-tools.md",
-   "desc": "Updates outside apt and image Renovate: restic/rclone, Node tools in CT 103, CT 201 iphone-kopia, Mermaid, pinned pip."
   },
   {
    "name": "foundations",

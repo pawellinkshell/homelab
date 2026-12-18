@@ -3,8 +3,8 @@ type: Module
 description: Module jellyfin - the film server in CT 101 on :8096, context media of personal-data; read-only film library, Intel QSV transcoding, Tailscale `movies`, deployed automatically.
 parent: personal-data
 code_refs: [.ai/modules/jellyfin/kod/**]
-docs: [.ai/modules/jellyfin/kod/README.md, docs/service-addresses.md, docs/lenovo-pve.md, docs/logowanie.md, docs/aktualizacje.md, docs/monitoring.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
+docs: [.ai/modules/jellyfin/kod/README.md, docs/service-addresses.md, .ai/infra/nodes/lenovo/kod/README.md, docs/logowanie.md, docs/aktualizacje.md, .ai/infra/compute/docker/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-18T09:19:50Z}
 stale_after: "2027-03-04"
 ---
 # Module: jellyfin
@@ -12,10 +12,10 @@ stale_after: "2027-03-04"
 Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `media`): the film server for the TV, the iPhone and the browser. Host: CT 101 `docker` ([compute](okf:infra/compute/docker)). Computed facts: [generated.md](@/generated.md); agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md); procedures: [hw-transcoding](@/skills/hw-transcoding/SKILL.md), [movies-node-login](@/skills/movies-node-login/SKILL.md). Sources in brackets.
 
 ## Facts
-- Stack `jellyfin` in `/opt/jellyfin`: `jellyfin` (image `jellyfin/jellyfin:12.4` with digest, runs as `1000:1000`) and the sidecar `tailscale` (node `movies`). Memory limits: Jellyfin 1280m (peak 295 MB, HOM-358; reservation 192m), sidecar 128m. [`.ai/modules/jellyfin/kod/docker-compose.yml`; `docs/monitoring.md` „Pamięć CT 101”]
+- Stack `jellyfin` in `/opt/jellyfin`: `jellyfin` (image `jellyfin/jellyfin:12.4` with digest, runs as `1000:1000`) and the sidecar `tailscale` (node `movies`). Memory limits: Jellyfin 1280m (peak 295 MB, HOM-358; reservation 192m), sidecar 128m. [`.ai/modules/jellyfin/kod/docker-compose.yml`; `.ai/infra/compute/docker/kod/README.md` „Pamięć CT 101”]
 - Access: `http://192.168.51.12:8096` (published on the CT 101 address only, own network, so the LAN works with the Tailscale node logged out); `https://lab.home:8096` through Caddy in CT 107; off home `https://movies.tail5ef6d5.ts.net` (Serve `:443` → `http://jellyfin:8096`) from the sidecar of this stack, not from the shared `tailnet` stack. [compose `ports`; `.ai/modules/jellyfin/kod/ts-config/serve.json`; `.ai/infra/compute/lab/kod/Caddyfile`; `docs/service-addresses.md`]
 - Films: `/mnt/crucial/media/filmy` mounted read-only at `/media/filmy`; the owner uploads them (event `media.film.uploaded`), ideally as `Tytuł (rok)/Tytuł (rok).mkv` so covers match, then a library scan picks them up. [compose `volumes`; `.ai/modules/jellyfin/kod/README.md`; [events.yaml](@/agent/events.yaml)]
-- Transcoding: Intel QSV/VA-API (UHD 620) through `/dev/dri/renderD128`, group `992`; CT 101 gets the device as `dev0`, without it the container does not start. The cache `/mnt/crucial/cache/jellyfin` holds images and transcodes and is rebuildable. [compose `devices`, `group_add`; `docs/lenovo-pve.md` „Urządzenie CT 101”; README „Przekodowanie sprzętowe”]
+- Transcoding: Intel QSV/VA-API (UHD 620) through `/dev/dri/renderD128`, group `992`; CT 101 gets the device as `dev0`, without it the container does not start. The cache `/mnt/crucial/cache/jellyfin` holds images and transcodes and is rebuildable. [compose `devices`, `group_add`; `.ai/infra/nodes/lenovo/kod/README.md` „Urządzenie CT 101”; README „Przekodowanie sprzętowe”]
 - Login: Jellyfin's own accounts (`admin`, vault entry `Jellyfin — admin`); no Pocket ID, the SSO plugin is listed as „później”. [`docs/logowanie.md`; `docs/sekrety.md`]
 - Agent reads: no API key through the read-only gate; the gate serves the health path `:8200/zdrowie/jellyfin` and the start page on `192.168.51.25:8209` (login form). [`deploy/bramka/Caddyfile`; `.ai/platform/services/smoke/kod/e2e.py`]
 - Secrets: `/opt/jellyfin/.env` holds only `TS_AUTHKEY` (one-time key, used only while the node is logged out). Standard: [secrets](okf:platform/standards/secrets). [compose; `.ai/modules/jellyfin/kod/.env.example`]

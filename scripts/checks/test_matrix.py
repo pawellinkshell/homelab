@@ -419,12 +419,25 @@ class TestModuleSelection(unittest.TestCase):
         self.assertTrue(any(t.startswith("modul: ") and t.endswith("← .ai/okf/media.md")
                             for t in types), types)
 
+    def _loose_test(self):
+        """A test no oracle owns (HOM-1753: the repo has none left). In memory only: checks run in
+        parallel, so a file in the repo would show up in the other tests' matrix."""
+        loose, real = "nieprzypisany/test_luzem.py", matrix.resolve
+
+        def resolve(oracle):
+            return real(oracle) + ([loose] if {"**/test_*.py", loose} & set(oracle.get("run") or ()) else [])
+        patcher = mock.patch.object(matrix, "resolve", resolve)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return loose
+
     def test_unmapped_tests_run_on_every_pr(self):
         # HOM-1115, coordinator 12-06: a test no oracle owns runs on every PR, also with --all
+        loose = self._loose_test()
         for changed, run_all in ((["docs/a.md"], False), (["deploy/firefly/app.py"], False), ([], True)):
             with self.subTest(changed):
                 got = {s for _, s, _ in run_checks.select(changed, set(), run_all, M) if s}
-                self.assertIn("scripts/triage/test_triage.py", got)
+                self.assertIn(loose, got)
         every = {p for o in matrix.expand(M)["oracles"].values() if o.get("stage") == "checks"
                  for p in matrix.resolve(o)}
         tests = {os.path.relpath(p, matrix.ROOT) for p in
@@ -432,11 +445,12 @@ class TestModuleSelection(unittest.TestCase):
         self.assertFalse(tests - every)
 
     def test_validate_lists_unmapped_tests(self):
+        loose = self._loose_test()
         out = io.StringIO()
         with mock.patch("sys.stdout", out):
             self.assertEqual(matrix.main(["--validate"]), 0)
         self.assertIn("unmapped tests", out.getvalue())
-        self.assertIn("scripts/triage/test_triage.py", out.getvalue())
+        self.assertIn(loose, out.getvalue())
 
 
 class TestSyntax(unittest.TestCase):

@@ -4,7 +4,7 @@ description: Docker image updates - Renovate PRs, merge by merge-guard, deploy b
 domain: platform
 code_refs: [renovate.json, docs/aktualizacje.md]
 docs: [docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T09:08:58Z}
 verified: [{by: claude-code/homelab, at: 2026-11-21T09:42:20Z}]
 stale_after: "2027-02-11"
 sources:
@@ -15,7 +15,7 @@ sources:
 # Updates: Docker images
 One layer, the image mechanism of the platform. The rule every layer keeps, and who updates the other layers: standard [updates](../platform/standards/updates/card.md).
 
-Related: [updates-deploy](updates-deploy.md) (wdroz.py, renowacja, Jev, deploy step), [updates-checks](updates-checks.md) (smoke, E2E, image cleanup, drift), [updates-tools](updates-tools.md) (restic/rclone, Node tools, CT 201, Mermaid, pip).
+Related: [updates-deploy](updates-deploy.md) (wdroz.py, renowacja, Jev, deploy step), [updates-checks](updates-checks.md) (smoke, E2E, image cleanup, drift). Tool updates live in their unit cards (nightly-backup, compute iphone-kopia, homepage, homeassistant, standards/updates).
 
 ## Facts
 - Docker images (CT 101; CT 108 gate: owner-merged Renovate PRs, then `ssh pve-op deploy bramka`, no WUD): Renovate PRs from `deploy/*/docker-compose.yml` (and Dockerfile, requirements); Saturday 06:00–13:59.[^c-schedule] Since HOM-1191 Renovate never merges (`automerge: false`, no `automergeSchedule`); merge-guard is the only merger, at any hour (the `automerge` label stays: renowacja's Jev keys on it). `minimumReleaseAge` 3 days is global (release ≥3 days old; digests have no release date, so `minimumReleaseAgeBehaviour: timestamp-optional` keeps them from pending forever, HOM-470).[^c-automerge] renowacja deploys patch/minor/digest/pin of `docker-compose.yml` in its `AUTO` stacks[^c-auto] (not immich, pocket-id, zdrowie, beets, tailnet, langfuse, vaultwarden: those wait for the agent's manual deploy); Dockerfile and requirements changes are not deployed, also in a batch with the agent's merge (HOM-1192): PR comment + agent issue (HOM-1256, HOM-1524); `wud-krytyczne` (CT 109) is in `AUTO` since HOM-1217 (its compose is in the Jev rule of renovate.json); the rest (majors, other stacks, Dockerfile, requirements) waited for the owner until HOM-1185 (owner 2026-12-07): now merge-guard merges every open Renovate PR whose gates pass (intake → CI + green head statuses incl. `renovate/stability-days` and `jev/informacje-o-wydaniu` → `automerge` Renovate mode, class A/B only, one merge per tick; card merge-guard); WUD (CT 101: `wud` in stack `metryki`; CT 109: own `wud-krytyczne` stack, API `192.168.51.26:8190` behind a read token, HOM-368; hoststats merges both) shows status on Homepage. Images pinned as tag + `@sha256`. npm tools baked into a local image (Claude Code in `.ai/modules/paperless/kod/terminy/Dockerfile`, HOM-215; also `.ai/modules/poczta/kod`, `.ai/modules/pytania/kod` HOM-315): `custom.regex` manager on `# renovate: datasource=npm depName=…` + `ARG`; after merge the agent runs app-deploy by hand, which rebuilds images whose manifest entry has `build` (renowacja does not deploy Dockerfile changes; it opens the agent issue).

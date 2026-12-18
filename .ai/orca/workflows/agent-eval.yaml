@@ -50,7 +50,7 @@ nodes:
 
       Answer a question about the state of the Proxmox node `pve` in the homelab.
       Use only the `pve-diag` command (read-only PVE API) for data; run `pve-diag --help` first.
-      Host docs: docs/lenovo-pve.md (Polish). Do not change repo files, do not commit, do not
+      Host docs: .ai/infra/nodes/lenovo/kod/README.md (Polish). Do not change repo files, do not commit, do not
       reach hosts by any other way, and do not read anything under `.ai/modules/agent-eval/kod/`.
       Do not fix anything; recommend what the owner can do instead.
       Answer in English, concisely: a 1–2 sentence conclusion, then the evidence (the pve-diag

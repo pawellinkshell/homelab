@@ -79,4 +79,4 @@ Lenovo PVE `pve` (`192.168.51.10`) nie odpowiadało na ping ani GUI; laptop zost
 | CT 103 — Claude (agent) | [Otwórz CT 103](https://pve.home:8006/#v1:0:=lxc%2F103) |
 | CT 104 — Orca (agenci) | [Otwórz CT 104](https://pve.home:8006/#v1:0:=lxc%2F104) |
 
-Więcej: [dokumentacja Lenovo](../lenovo-pve.md) · [spis automatyzacji](../automation-inventory.md).
+Więcej: [dokumentacja Lenovo](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/lenovo/kod/README.md) · [spis automatyzacji](../automation-inventory.md).

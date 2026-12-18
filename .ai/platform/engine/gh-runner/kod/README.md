@@ -1,6 +1,6 @@
 # Runner GitHub Actions (CT 105 `gh-runner`)
 
-Własny runner dla sprawdzeń PR (`.github/workflows/pr-checks.yml`). Repo jest prywatne, a darmowe 2000 minut Actions miesięcznie skończyło się 2026-11-13. Minuty własnego runnera nie są liczone do tego limitu ([HOM-211](https://linear.app/pawel-linkshell-homelab/issue/HOM-211), [HOM-212](https://linear.app/pawel-linkshell-homelab/issue/HOM-212)). Opis kontenera: [Lenovo PVE](../../../../../docs/lenovo-pve.md#runner-github-actions-ct-105).
+Własny runner dla sprawdzeń PR (`.github/workflows/pr-checks.yml`). Repo jest prywatne, a darmowe 2000 minut Actions miesięcznie skończyło się 2026-11-13. Minuty własnego runnera nie są liczone do tego limitu ([HOM-211](https://linear.app/pawel-linkshell-homelab/issue/HOM-211), [HOM-212](https://linear.app/pawel-linkshell-homelab/issue/HOM-212)). Opis kontenera: [Lenovo PVE](../../../../infra/nodes/lenovo/kod/README.md#runner-github-actions-ct-105).
 
 ## Jak działa
 

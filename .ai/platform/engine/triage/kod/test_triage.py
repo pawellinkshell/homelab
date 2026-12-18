@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Tests of scripts/triage/zbierz and scripts/triage/triage (HOM-689).
-Run: python3 scripts/triage/test_triage.py"""
+"""Tests of .ai/platform/engine/triage/kod/zbierz and .ai/platform/engine/triage/kod/triage (HOM-689).
+Run: python3 .ai/platform/engine/triage/kod/test_triage.py"""
 import contextlib
 import datetime as dt
 import importlib.machinery

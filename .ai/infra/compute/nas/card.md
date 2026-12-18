@@ -6,8 +6,8 @@ ip: 192.168.51.23
 description: Compute unit CT 106 `nas` on node lenovo (192.168.51.23) - thin contract card; the container is described by node nas.
 domain: data-continuity
 code_refs: [.ai/infra/compute/nas/kod/utworz-ct.sh]
-docs: [docs/lenovo-pve.md, docs/service-addresses.md, .ai/infra/compute/nas/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-16T17:15:00Z}
+docs: [.ai/infra/nodes/lenovo/kod/README.md, docs/service-addresses.md, .ai/infra/compute/nas/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-17T23:55:22Z}
 stale_after: "2027-03-04"
 ---
 # Compute `nas`: CT 106

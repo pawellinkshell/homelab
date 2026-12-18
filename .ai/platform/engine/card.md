@@ -4,7 +4,7 @@ description: Root of the agent engine in the platform tier - which part runs, ga
 domain: agent-factory
 code_refs: []
 docs: [docs/agent-handoff.md, docs/claude-gate.md, docs/jev.md, docs/tozsamosc-agentow.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T10:01:01Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T11:27:45Z}
 stale_after: "2027-03-04"
 ---
 # Engine (agent factory)
@@ -25,10 +25,11 @@ Part of [platform](../card.md) (tier 0), id `okf:platform/engine`. A pointer and
   - [triaz](triaz/card.md): read-only Linear triage (workflow `linear-triaz`).
   - [codex](codex/card.md): laptop rules of Codex: managed requirements and the SSH guard.
   - [higiena](higiena/card.md): repo hygiene scan and post-merge audit (`ct103-zadanie higiena`).
+  - [triage](triage/card.md): failure-signal digest and triage harness (workflow `triage`).
 - Platform standards the engine follows, not repeated here: [handoff](../standards/handoff/card.md), [model-routing](../standards/model-routing/card.md), [token-economy](../standards/token-economy/card.md), [verifiability](../standards/verifiability/card.md), [host-access](../standards/host-access/card.md), [secrets](../standards/secrets/card.md).
 - Hosts are infra cards: [claude](okf:infra/compute/claude) (CT 103), [orca](okf:infra/compute/orca) (CT 104), [gh-runner](okf:infra/compute/gh-runner) (CT 105), [langfuse](okf:infra/compute/langfuse) (CT 110).
 - `agent-factory` cards with no part of their own, and where they route:
-  - ledger [event-ledger](../../okf/event-ledger.md), [event-names](../../okf/event-names.md), [event-hosts](../../okf/event-hosts.md); owner side [owner-loop](../../okf/owner-loop.md), [owner-inbox](../../okf/owner-inbox.md), [triage](../../okf/triage.md), [hygiene-review](../../okf/hygiene-review.md), [factory-metrics](../../okf/factory-metrics.md) → part pr-flow.
+  - ledger [event-ledger](../../okf/event-ledger.md), [event-names](../../okf/event-names.md), [event-hosts](../../okf/event-hosts.md); owner side [owner-loop](../../okf/owner-loop.md), [owner-inbox](../../okf/owner-inbox.md), [hygiene-review](../../okf/hygiene-review.md), [factory-metrics](../../okf/factory-metrics.md) → part pr-flow.
   - [agent-hooks](../../okf/agent-hooks.md), [agent-memory](../../okf/agent-memory.md), [langfuse](../../okf/langfuse.md), [agent-browser](../../okf/agent-browser.md) → part claude-code; [agent-eval](../../okf/agent-eval.md) → part jev.
   - [wiedza](okf:modules/wiedza) is a module of domain foundations; [handoff](../../okf/handoff.md), [verifiability](../../okf/verifiability.md), [token-economy](../../okf/token-economy.md) back the standards above.
   - owner [policies](../policies/index.md) and [decisions](../decisions/index.md) are platform cards (class C); `.ai/okf/policies/` and `.ai/okf/decisions/` keep only pointers (HOM-1029).

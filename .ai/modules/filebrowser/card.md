@@ -3,8 +3,8 @@ type: Module
 description: Module filebrowser - FileBrowser Quantum in CT 101 on :8090, context media of personal-data; browser uploads of films, music and documents into watched folders, password login plus Pocket ID, deployed automatically except data/config.yaml.
 parent: personal-data
 code_refs: [.ai/modules/filebrowser/kod/**]
-docs: [.ai/modules/filebrowser/kod/README.md, docs/service-addresses.md, docs/lenovo-pve.md, docs/logowanie.md, docs/sekrety.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
+docs: [.ai/modules/filebrowser/kod/README.md, docs/service-addresses.md, .ai/infra/nodes/lenovo/kod/README.md, docs/logowanie.md, docs/sekrety.md, docs/aktualizacje.md]
+generated: {by: claude-code/homelab, at: 2026-12-18T09:18:22Z}
 stale_after: "2027-03-04"
 ---
 # Module: filebrowser
