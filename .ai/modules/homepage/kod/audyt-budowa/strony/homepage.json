@@ -708,7 +708,7 @@
      "widżet customapi /usage.json",
      "serwer: Homepage",
      "—",
-     "pve-op deploy claude-usage",
+     "pve-op deploy tokens",
      "✅"
     ],
     "Claude Code / merge-guard": [
@@ -738,7 +738,7 @@
      "widżet customapi /zasoby.json",
      "serwer: Homepage",
      "—",
-     "pve-op deploy claude-usage",
+     "pve-op deploy claude",
      "✅"
     ],
     "Claude Code / Powtórka macierzy": [
@@ -748,7 +748,7 @@
      "widżet customapi /macierz-replay.json",
      "serwer: Homepage",
      "—",
-     "właściciel instaluje jednostkę (pve-op deploy claude-usage)",
+     "właściciel instaluje jednostkę (pve-op deploy claude)",
      "✅"
     ],
     "Dostęp do hostów / Czynności agentów": [
@@ -818,7 +818,7 @@
      "siteMonitor (HTTP /zdrowie) + status PVE",
      "serwer: Homepage",
      "HOMEPAGE_VAR_PVE_TOKEN_*",
-     "app-deploy wiedza · budowa co 30 min (claude-usage)",
+     "app-deploy wiedza · budowa co 30 min (claude)",
      "—"
     ],
     "Orca i CI / Runner GitHub Actions": [

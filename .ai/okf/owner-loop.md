@@ -2,9 +2,9 @@
 type: Workflow
 description: What runs without a session around the owner: nadzorca pace brake and owner answers; links to inbox, pr-watch, PR timer, metrics, hygiene cards.
 domain: agent-factory
-code_refs: [deploy/claude-usage/nadzorca]
+code_refs: [.ai/platform/engine/pr-flow/kod/nadzorca]
 docs: [docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-05T11:54:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T13:50:00Z}
 stale_after: "2027-02-21"
 ---
 # Owner loop: supervisor and owner answers

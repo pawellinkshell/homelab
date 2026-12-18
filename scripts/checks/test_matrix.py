@@ -212,7 +212,7 @@ class TestSelection(unittest.TestCase):
         self.assertNotIn("scripts/agent/test_handoff.py", got)
 
     def test_tryb_runs_the_timer_tests(self):
-        """HOM-858 A2: pr-powiadomienia (deploy/claude-usage) loads merge_guard/tryb.py."""
+        """HOM-858 A2: pr-powiadomienia (pr-flow) loads merge_guard/tryb.py."""
         got = oracles(["scripts/agent/merge_guard/tryb.py"])
         self.assertTrue({"merge-guard-tests", "claude-usage-tests"} <= got)
         self.assertNotIn("deploy-docs", got)

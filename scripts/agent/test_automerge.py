@@ -116,7 +116,7 @@ class UnitTest(unittest.TestCase):
                   "deploy/homepage/manifest.json", "deploy/navidrome/README.md",
                   ".ai/modules/poczta/kod/Dockerfile", "deploy/immich/docker-compose.yml",
                   "deploy/navidrome/compose.override.yml", "deploy/firefly/.env.example",
-                  "deploy/nightly-backup/wait-for-vzdump", "deploy/claude-usage/x", "deploy/smoke/x",
+                  "deploy/nightly-backup/wait-for-vzdump", "deploy/tokens/x", "deploy/smoke/x",
                   "deploy/glances/manifest.json", "scripts/jev/measure.py",
                   "scripts/agent/handoff", "scripts/agent/test_handoff.py", "scripts/agent/zdarzenie",
                   "scripts/agent/README.md", ".ai/orca/workflows/homelab-pr.yaml",

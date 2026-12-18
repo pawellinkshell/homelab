@@ -5,7 +5,7 @@ Dwa skrypty uruchamiane codziennie o 07:10 w CT 103 przez `ct103-zadanie higiena
 - `higiena cykl`: raz w tygodniu (albo po 10 scalonych PR) szuka duplikatów, nieużywanych plików, nieaktualnych kart; przebieg Orki `higiena` potwierdza kandydatów, a skrypt zakłada jedno zadanie w Linearze.
 - `po_scaleniu.py cykl`: szuka scalonych PR bez recenzji, niewdrożonych i ze sprzeczną etykietą.
 
-Opis dla właściciela: [deploy/claude-usage/README.md](../../../../../deploy/claude-usage/README.md) (części o przeglądzie higieny i audycie po scaleniu). Oba działają tylko w CT 103.
+Opis dla właściciela: [.ai/infra/compute/claude/kod/README.md](../../../../infra/compute/claude/kod/README.md) (części o przeglądzie higieny i audycie po scaleniu). Oba działają tylko w CT 103.
 
 ```
 .ai/platform/engine/higiena/kod/higiena skanuj

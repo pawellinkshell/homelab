@@ -179,9 +179,9 @@ _TASK_COST = []
 
 
 def task_cost():
-    """deploy/claude-usage/task-cost, the repo's one price table (loaded once)."""
+    """.ai/platform/engine/tokens/kod/task-cost, the repo's one price table (loaded once)."""
     if not _TASK_COST:
-        path = os.path.join(HERE, "..", "..", "deploy", "claude-usage", "task-cost")
+        path = os.path.join(HERE, "..", "..", ".ai", "platform", "engine", "tokens", "kod", "task-cost")
         loader = SourceFileLoader("task_cost", path)
         mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("task_cost", loader))
         loader.exec_module(mod)

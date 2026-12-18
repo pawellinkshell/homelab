@@ -1,0 +1,44 @@
+{
+  "description": "nadzorca (HOM-341) and pr-powiadomienia (HOM-351) in CT 103: supervisor tick every 20 min (claude -p only when a decision is needed); every 5 min iPhone notice via HA webhook for merged PRs and PRs to fix, auto-merge of main into conflicting PRs, conflict handoff, red CI back to a fix session (HOM-397). Split from deploy/claude-usage (HOM-1781).",
+  "targets": [
+    "103"
+  ],
+  "files": [
+    {
+      "src": "nadzorca",
+      "dest": "/usr/local/bin/nadzorca",
+      "mode": "0755"
+    },
+    {
+      "src": "nadzorca.service",
+      "dest": "/etc/systemd/system/nadzorca.service",
+      "mode": "0644"
+    },
+    {
+      "src": "nadzorca.timer",
+      "dest": "/etc/systemd/system/nadzorca.timer",
+      "mode": "0644",
+      "enable": [
+        "nadzorca.timer"
+      ]
+    },
+    {
+      "src": "pr-powiadomienia",
+      "dest": "/usr/local/bin/pr-powiadomienia",
+      "mode": "0755"
+    },
+    {
+      "src": "pr-powiadomienia.service",
+      "dest": "/etc/systemd/system/pr-powiadomienia.service",
+      "mode": "0644"
+    },
+    {
+      "src": "pr-powiadomienia.timer",
+      "dest": "/etc/systemd/system/pr-powiadomienia.timer",
+      "mode": "0644",
+      "enable": [
+        "pr-powiadomienia.timer"
+      ]
+    }
+  ]
+}

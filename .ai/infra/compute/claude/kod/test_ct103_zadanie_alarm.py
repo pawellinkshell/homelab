@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for ct103-zadanie-alarm (HOM-1532). Run: python3 deploy/claude-usage/test_ct103_zadanie_alarm.py"""
+"""Tests for ct103-zadanie-alarm (HOM-1532). Run: python3 .ai/infra/compute/claude/kod/test_ct103_zadanie_alarm.py"""
 import importlib.machinery
 import importlib.util
 import os

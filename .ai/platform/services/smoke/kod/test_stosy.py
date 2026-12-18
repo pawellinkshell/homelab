@@ -95,7 +95,7 @@ class Stosy(unittest.TestCase):
         self.assertEqual(s["smoke"], "component")
         self.assertNotIn("pve-op", s)
         self.assertEqual(len([n for n, k in s.items() if k == "app"]), 22)
-        self.assertEqual(len([n for n, k in s.items() if k == "component"]), 13)
+        self.assertEqual(len([n for n, k in s.items() if k == "component"]), 15)
 
 
 if __name__ == "__main__":

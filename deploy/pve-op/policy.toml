@@ -14,7 +14,7 @@ mutating_per_day = 100
 # Components that `deploy` may install from origin/main (deploy/<name>/manifest.json).
 # pve-op and claude-gate are refused in code (tier 3) even if listed here.
 components = ["update-report", "glances", "orca", "unattended-upgrades", "vzdump-check",
-              "nightly-backup", "claude-usage", "smoke", "lab", "bramka", "straznik-lacza",
+              "nightly-backup", "tokens", "pr-flow", "claude", "smoke", "lab", "bramka", "straznik-lacza",
               "docker", "vaultwarden"]   # HOM-625: CT 101 forced command ct101-op of the timer key; night only (CT 101); HOM-1676 renamed
 
 [apps]
@@ -93,7 +93,9 @@ read_units = ["claude-rc.service", "unattended-upgrades.service", "claude-usage.
               "homelab-renowacja.timer", "task-cost.service",
               "task-cost.timer",
               # HOM-857: read only (status, logs); never in run/restart lists
-              "merge-guard.service", "merge-guard-ui.service", "pr-powiadomienia.service"]
+              "merge-guard.service", "merge-guard-ui.service", "pr-powiadomienia.service",
+              # HOM-1781: timers checked by smoke for the pr-flow and claude components
+              "nadzorca.timer", "pr-powiadomienia.timer", "ct103-pojemnosc.timer", "ct103-langfuse.timer"]
 apt_upgrade = true
 snapshot = true
 

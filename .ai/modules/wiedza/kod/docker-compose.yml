@@ -1,6 +1,6 @@
 # Wiedza (HOM-453): karty OKF agentów jako jedna strona (graf, czytnik, filtry). CT 101: /opt/wiedza.
 # LAN: http://192.168.51.12:8175 (tylko dla lab.home i bramki), dla ludzi https://lab.home:8175 (SSO admin).
-# Stronę buduje CT 103 (deploy/claude-usage/wiedza-budowa) i kopiuje do ./strona; tu tylko serwer plików.
+# Stronę buduje CT 103 (.ai/infra/compute/claude/kod/wiedza-budowa) i kopiuje do ./strona; tu tylko serwer plików.
 # Bez danych do kopii: ./strona odtwarza się przy następnym budowaniu (co 30 min).
 services:
   wiedza:

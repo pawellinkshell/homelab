@@ -744,7 +744,9 @@ STACKS = {
     "unattended-upgrades": [c for ct in UU_CTS for c in jednostki(ct, ["unattended-upgrades.service"])],
     "nightly-backup": jednostki("pve", ["wake-pbs-for-backup.timer", "kopia-poza-domem.timer",
                                         "kopia-poza-domem-narzedzia.timer"]),
-    "claude-usage": jednostki("103", ["claude-usage-http.service", "task-cost.timer"]),
+    "tokens": jednostki("103", ["claude-usage-http.service", "task-cost.timer"]),
+    "pr-flow": jednostki("103", ["nadzorca.timer", "pr-powiadomienia.timer"]),
+    "claude": jednostki("103", ["ct103-pojemnosc.timer", "ct103-langfuse.timer"]),
     "merge-guard": [("103 merge-guard.service", usluga_lokalna("merge-guard.service")),
                     ("103 merge-guard-ui.service", usluga_lokalna("merge-guard-ui.service")),
                     # HOM-1011: the owner's add-rounds service (root, :8091)
