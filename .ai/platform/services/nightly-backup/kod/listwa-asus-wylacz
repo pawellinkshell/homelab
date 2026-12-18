@@ -6,7 +6,7 @@ switch.aqara_power_plug_h2_eu_2 (HOM-602). With the strip on all day the laptop 
 100 %; cutting it after the night saves the battery. The strip comes back on with every wake
 (wake-pbs-for-backup, 01:00) and at 01:45 (HA), so the off state is safe as long as WoL works after an
 AC cut. That is still to be proven by one owner test with the Homepage buttons; until then the
-night path stays off (docs/asus-pve-pbs.md, section on switching the strip off, HOM-20).
+night path stays off (.ai/infra/nodes/asus/kod/README.md, section on switching the strip off, HOM-20).
 
 Started with `systemctl start --no-block listwa-asus-wylacz.service` by pbs-poweroff (night,
 only when LISTWA_WYLACZ_PO_NOCY=1 there) and by asus-zasilanie (owner's „Wyłącz” button).

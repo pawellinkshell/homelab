@@ -3,8 +3,8 @@ type: Module
 description: What is backed up, when, and how to verify the night.
 domain: data-continuity
 code_refs: [.ai/platform/services/nightly-backup/kod/**, .ai/platform/services/vzdump-check/kod/**, .ai/modules/iphone-kopia/kod/**, .ai/infra/compute/iphone-kopia/kod/**, .ai/infra/compute/nas/kod/**]
-docs: [.ai/platform/services/nightly-backup/kod/README.md, .ai/platform/services/vzdump-check/kod/README.md, docs/asus-pve-pbs.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T18:33:43Z}
+docs: [.ai/platform/services/nightly-backup/kod/README.md, .ai/platform/services/vzdump-check/kod/README.md, .ai/infra/nodes/asus/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-17T23:34:26Z}
 stale_after: "2027-02-11"
 ---
 # Backup: nightly vzdump + Crucial copies to PBS
@@ -31,7 +31,7 @@ Service folder (events, rules, agent profile): [nightly-backup](../platform/serv
 - Step events (HOM-386): `kopia-zdarzenie KROK [WYNIK]` (nightly-backup, `/usr/local/sbin`, never fails, exit 0) appends `{id, ts, noc, krok, wynik, opis}` to `/mnt/crucial/zrzuty-stan/kopia-zdarzenia.jsonl`. Steps: `wybudzenie` (wake unit ExecStartPre/ExecStopPost), `vzdump` (hook job-start/job-end/job-abort), `kopia` (immich-library-backup, before pbs-poweroff), `sprawdzenie` (vzdump-check.service, i.e. the 06:00 run), `poza-domem` (kopia-poza-domem.service). No WYNIK = from `SERVICE_RESULT` (success ok, timeout przerwane, else blad). `noc` = date of (time − 1h45m). Day ASUS wakes (asus-zasilanie runs the script, not the unit) emit nothing. CT 103 `scripts/agent/zdarzenia-hostow` imports it and judges the night (card [event-hosts](event-hosts.md)). Deploy `nightly-backup` before `vzdump-check`.
 - Restore test event (HOM-479): `backup.restore.tested` in the ledger (`scripts/agent/zdarzenie`, one per guest; data `gosc`, `kopia`, `odtworzenie_s`, `start_s`, `wynik` ok|blad; key gosc+kopia). Written by hand after a test: `zdarzenie dodaj backup.restore.tested --issue HOM-xx [--ts ISO] "gosc=CT 102 adguard" "kopia=ct/102/<czas>" odtworzenie_s=22 start_s=6 wynik=ok`. Backfill for 2026-11-22 (HOM-18): CT 102 22 s/6 s, VM 100 60 s/14 s, CT 101 810 s/20 s, all ok. No warning yet when the last test is old (optional part of HOM-479, not done).
 - CT 101 cannot take snapshots (Crucial bind mount); vzdump is its protection.
-- Restore test (HOM-18, 2026-11-22, `docs/asus-pve-pbs.md` „Test odtworzenia”): VM 100, CT 101, CT 102 restored on ASUS as 9100–9102 without network, all booted (CT 101 60 GiB in 13.5 min, ~77 MiB/s). ASUS PVE has no PBS storage: add a temporary read-only token + `pvesm add pbs` to 127.0.0.1, remove after. Never start a restored CT 101 with network while the original runs (same Tailscale node identities).
+- Restore test (HOM-18, 2026-11-22, `.ai/infra/nodes/asus/kod/README.md` „Test odtworzenia”): VM 100, CT 101, CT 102 restored on ASUS as 9100–9102 without network, all booted (CT 101 60 GiB in 13.5 min, ~77 MiB/s). ASUS PVE has no PBS storage: add a temporary read-only token + `pvesm add pbs` to 127.0.0.1, remove after. Never start a restored CT 101 with network while the original runs (same Tailscale node identities).
 
 ## Do
 1. Change files in `.ai/platform/services/nightly-backup/kod/`, run `python3 .ai/platform/services/nightly-backup/kod/test_nightly_backup.py` (and `test_asus_zasilanie.py`).
