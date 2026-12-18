@@ -427,7 +427,7 @@ const DATA = {
      "trigger": "timer",
      "schedule": "claude-usage co 5 min; task-cost 06:40; node-update 05:25",
      "host": "CT 103",
-     "source": "deploy/claude-usage/*.timer, scripts/agent/node-update",
+     "source": ".ai/infra/compute/claude/kod/*.timer, scripts/agent/node-update",
      "steps": [
       {
        "name": "claude-usage.timer: podsumowanie limitów (*:0/5)",

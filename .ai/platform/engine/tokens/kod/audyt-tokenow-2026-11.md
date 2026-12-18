@@ -16,7 +16,7 @@ Kwoty w USD to **szacunek po cennikach API**, a nie wydatek. Subskrypcja pokrywa
 ## Metoda
 
 - **Źródło dla CT 103:** transkrypcje `~/.claude/projects/**/*.jsonl`. Każde wywołanie API występuje w kilku liniach, więc liczę je raz, po parze (`message.id`, `requestId`). Na wywołanie zapisuję: model, effort, tokeny wejścia, odczytu cache, zapisu cache (5 min i 1 h) i wyjścia, rozmiar kontekstu oraz klasę sesji.
-- **Cennik** (USD za mln tokenów: wejście / wyjście / zapis cache 5 min / zapis cache 1 h / odczyt cache), ten sam co w `deploy/claude-usage/task-cost`:
+- **Cennik** (USD za mln tokenów: wejście / wyjście / zapis cache 5 min / zapis cache 1 h / odczyt cache), ten sam co w `.ai/platform/engine/tokens/kod/task-cost`:
   - Opus: 4 / 20 / 5 / 8 / 0,2
   - Fable: 8 / 40 / 10 / 16 / 0,2
   - Sonnet: 2 / 10 / 2,5 / 4 / 0,1

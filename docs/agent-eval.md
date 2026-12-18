@@ -95,7 +95,7 @@ read -rs K && printf '%s\n' "$K" > ~/.config/homelab/linear-eval-issues && unset
 
 ## Koszt zadań (HOM-175)
 
-Raz w tygodniu skrypt dodaje do HOM-1177 osobny komentarz „Koszt zadań agentów”, także bez pogorszenia. `agent-eval` rusza też po każdej aktualizacji Claude Code, więc komentarz idzie najwyżej raz na 6 dni (data ostatniego w `cost-posted` obok historii wyników). Dane pobiera z [tasks.json](http://192.168.51.15:8770/tasks.json) w CT 103 (`task-cost`, codziennie o 06:40, koszt z Langfuse ze wszystkich maszyn; opis w [`deploy/claude-usage`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-usage)).
+Raz w tygodniu skrypt dodaje do HOM-1177 osobny komentarz „Koszt zadań agentów”, także bez pogorszenia. `agent-eval` rusza też po każdej aktualizacji Claude Code, więc komentarz idzie najwyżej raz na 6 dni (data ostatniego w `cost-posted` obok historii wyników). Dane pobiera z [tasks.json](http://192.168.51.15:8770/tasks.json) w CT 103 (`task-cost`, codziennie o 06:40, koszt z Langfuse ze wszystkich maszyn; opis w [`.ai/platform/engine/tokens/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/platform/engine/tokens/kod)).
 
 Zakres: zadania HOM, których PR z `Closes HOM-xx` scalono w ostatnich 7 dniach, z komentarzem PASS recenzji.
 
