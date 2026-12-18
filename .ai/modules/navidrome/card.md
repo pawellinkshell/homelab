@@ -4,7 +4,7 @@ description: Module navidrome - the music server in CT 101 on :4533, context med
 parent: personal-data
 code_refs: [.ai/modules/navidrome/kod/**]
 docs: [.ai/modules/navidrome/kod/README.md, docs/service-addresses.md, .ai/infra/nodes/lenovo/kod/README.md, .ai/platform/standards/sso/card.md, docs/sekrety.md, docs/aktualizacje.md, .ai/infra/compute/docker/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T14:51:25Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T20:44:34Z}
 stale_after: "2027-03-04"
 ---
 # Module: navidrome

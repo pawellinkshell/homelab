@@ -4,7 +4,7 @@ description: Module jellyfin - the film server in CT 101 on :8096, context media
 parent: personal-data
 code_refs: [.ai/modules/jellyfin/kod/**]
 docs: [.ai/modules/jellyfin/kod/README.md, docs/service-addresses.md, .ai/infra/nodes/lenovo/kod/README.md, .ai/platform/standards/sso/card.md, docs/aktualizacje.md, .ai/infra/compute/docker/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T14:51:25Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T20:44:34Z}
 stale_after: "2027-03-04"
 ---
 # Module: jellyfin
