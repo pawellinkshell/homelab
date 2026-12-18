@@ -3838,7 +3838,7 @@
     ],
     [
      "C",
-     "CLAUDE.md, .claude/**, .ai/** poza kartami, .github/**, scripts/agent|checks, .ai/platform/engine/jev/kod, .ai/platform/services/pve-op/kod, .ai/platform/engine/claude-gate/kod, deploy/claude-code|orca, komponenty roota (nightly-backup, glances, update-report, vzdump-check, unattended-upgrades, claude-usage, smoke, lab, bramka), Renovate",
+     "CLAUDE.md, .claude/**, .ai/** poza kartami, .github/**, scripts/agent|checks, .ai/platform/engine/jev/kod, .ai/platform/services/pve-op/kod, .ai/platform/engine/claude-gate|claude-code|orca/kod, komponenty roota (nightly-backup, glances, update-report, vzdump-check, unattended-upgrades, claude-usage, smoke, lab, bramka), Renovate",
      "tylko właściciel"
     ],
     [
