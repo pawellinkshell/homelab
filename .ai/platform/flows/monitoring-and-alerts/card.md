@@ -16,7 +16,7 @@ Crosses `infra`, `platform` (`glances`, `metryki`, `updates`, `smoke`, `tokens`,
 - 2. **Domain read state:** `papers-and-money` (`eb-sync.json`, `spliit.json`, `terminy.json`), `personal-data` (`zdrowie` state) and `data-continuity` (`stan.json`, `poza-domem.json`, `iphone-kopia`) feed tile mirrors — [papers-and-money](okf:domains/papers-and-money), [personal-data](okf:domains/personal-data), [data-continuity](okf:domains/data-continuity).
 - 3. **Aggregation & probes:** `homepage` (`hoststats`, `beszel`, `gatus`) on CT 109 renders panels and runs uptime probes — [homepage](okf:modules/homepage), [krytyczne](okf:infra/compute/krytyczne).
 - 4. **Home Assistant bridge:** `hoststats` serves `monitoring.summary.published` (`/api/terminy/ha`) and Gatus sends `monitoring.probe.failed` webhooks to `homeassistant` — [homeassistant](okf:modules/homeassistant), [home](okf:domains/home).
-- 5. **Failure triage:** `scripts/triage/zbierz` collects Gatus, PVE, `pve-op`, `orca`, CI, `metryki` and `glances` signals for Orca `triage` (Linear issue after owner gate) — [orca](okf:platform/engine/orca), [owner-asks](okf:platform/policies/owner-asks), [triage](../../../okf/triage.md).
+- 5. **Failure triage:** `.ai/platform/engine/triage/kod/zbierz` collects Gatus, PVE, `pve-op`, `orca`, CI, `metryki` and `glances` signals for Orca `triage` (Linear issue after owner gate) — [orca](okf:platform/engine/orca), [owner-asks](okf:platform/policies/owner-asks), [triage](../../../okf/triage.md).
 
 ## Do
 - Expose module state for tiles as whitelisted read-only JSON files through [metryki](okf:modules/metryki) and [homepage](okf:modules/homepage).

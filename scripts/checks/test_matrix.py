@@ -419,12 +419,20 @@ class TestModuleSelection(unittest.TestCase):
         self.assertTrue(any(t.startswith("modul: ") and t.endswith("← .ai/okf/media.md")
                             for t in types), types)
 
+    def _loose_test(self):
+        """A test_*.py no oracle owns, in a temp dir of the repo (HOM-1753: the repo has none left)."""
+        d = tempfile.mkdtemp(prefix="nieprzypisany-", dir=matrix.ROOT)
+        self.addCleanup(shutil.rmtree, d)
+        open(os.path.join(d, "test_luzem.py"), "w").close()
+        return os.path.relpath(os.path.join(d, "test_luzem.py"), matrix.ROOT)
+
     def test_unmapped_tests_run_on_every_pr(self):
         # HOM-1115, coordinator 12-06: a test no oracle owns runs on every PR, also with --all
+        loose = self._loose_test()
         for changed, run_all in ((["docs/a.md"], False), (["deploy/firefly/app.py"], False), ([], True)):
             with self.subTest(changed):
                 got = {s for _, s, _ in run_checks.select(changed, set(), run_all, M) if s}
-                self.assertIn("scripts/triage/test_triage.py", got)
+                self.assertIn(loose, got)
         every = {p for o in matrix.expand(M)["oracles"].values() if o.get("stage") == "checks"
                  for p in matrix.resolve(o)}
         tests = {os.path.relpath(p, matrix.ROOT) for p in
@@ -432,11 +440,12 @@ class TestModuleSelection(unittest.TestCase):
         self.assertFalse(tests - every)
 
     def test_validate_lists_unmapped_tests(self):
+        loose = self._loose_test()
         out = io.StringIO()
         with mock.patch("sys.stdout", out):
             self.assertEqual(matrix.main(["--validate"]), 0)
         self.assertIn("unmapped tests", out.getvalue())
-        self.assertIn("scripts/triage/test_triage.py", out.getvalue())
+        self.assertIn(loose, out.getvalue())
 
 
 class TestSyntax(unittest.TestCase):
