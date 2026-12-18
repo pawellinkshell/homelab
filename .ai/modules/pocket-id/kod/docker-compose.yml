@@ -1,5 +1,5 @@
 # Pocket ID: logowanie passkeyami i dostawca OIDC dla usług domu (HOM-231, projekt
-# „Jedno logowanie i podgląd dla agentów”, docs/logowanie.md). CT 109 `krytyczne` (HOM-370): /opt/pocket-id.
+# „Jedno logowanie i podgląd dla agentów”, .ai/modules/pocket-id/kod/README.md). CT 109 `krytyczne` (HOM-370): /opt/pocket-id.
 # Jedyny adres do używania: https://lab.home:1411 (Caddy w CT 107 z własnym CA, deploy/lab).
 # Port 1411 w LAN jest tylko dla Caddy i testu zdrowia: przez http:// passkeye nie działają
 # (przeglądarka wymaga HTTPS), a APP_URL i tak kieruje na https://lab.home:1411.

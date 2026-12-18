@@ -2,9 +2,9 @@
 type: Policy
 description: Platform standard for login - one passkey identity provider (Pocket ID, OIDC), forward auth behind Caddy, access by group, a local emergency account per app.
 domain: foundations
-code_refs: [docs/logowanie.md]
-docs: [docs/logowanie.md, .ai/modules/pocket-id/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-09T19:57:48Z}
+code_refs: [.ai/modules/pocket-id/kod/README.md]
+docs: [.ai/modules/pocket-id/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-18T14:07:25Z}
 stale_after: "2027-03-04"
 ---
 # Standard: SSO
@@ -12,13 +12,13 @@ stale_after: "2027-03-04"
 Platform standard (tier 0, [platform](../../card.md)). Hosts, ports, the list of protected apps and recovery commands stay in card [sso](../../../okf/sso.md); this card holds the rules. Sources in brackets.
 
 ## Facts
-- One identity provider: Pocket ID, passkeys only (no passwords to leak), OIDC for apps; Caddy is the reverse proxy. [`docs/logowanie.md` „Rekomendacja”]
+- One identity provider: Pocket ID, passkeys only (no passwords to leak), OIDC for apps; Caddy is the reverse proxy. [`.ai/modules/pocket-id/kod/README.md` „Rekomendacja”]
 - Pocket ID is reached only at `https://lab.home:1411`: the passkey RP ID is `lab.home`, so an IP or `http://` cannot use passkeys. [card sso]
-- Three ways an app joins: native OIDC, forward auth (oauth2-proxy behind the Caddy snippet `import sso`), or a header from the proxy. [`docs/logowanie.md` „Rekomendacja”; card sso]
+- Three ways an app joins: native OIDC, forward auth (oauth2-proxy behind the Caddy snippet `import sso`), or a header from the proxy. [`.ai/modules/pocket-id/kod/README.md` „Rekomendacja”; card sso]
 - Access is decided by group, not email: groups `admin` (owner) and `rodzina`; logged in without a group = 403 „Brak dostępu”. Pocket ID always sends `email_verified=false`, so oauth2-proxy allows unverified email. [card sso]
-- Every app keeps a local emergency account; its password is in the vault. [card sso; `docs/logowanie.md` „Ryzyka i zasady”]
-- One gate is one target: the provider only in LAN and the tailnet, no open ports; updates via Renovate + WUD; its DB copy in the nightly vzdump. [`docs/logowanie.md` „Ryzyka i zasady”]
-- Proxy headers are safe only when the app cannot be reached past the proxy: close its LAN port in the same PR. [`docs/logowanie.md` „Ryzyka i zasady”]
+- Every app keeps a local emergency account; its password is in the vault. [card sso; `.ai/modules/pocket-id/kod/README.md` „Ryzyka i zasady”]
+- One gate is one target: the provider only in LAN and the tailnet, no open ports; updates via Renovate + WUD; its DB copy in the nightly vzdump. [`.ai/modules/pocket-id/kod/README.md` „Ryzyka i zasady”]
+- Proxy headers are safe only when the app cannot be reached past the proxy: close its LAN port in the same PR. [`.ai/modules/pocket-id/kod/README.md` „Ryzyka i zasady”]
 - Provider data is useless without its `.env` (encryption key); never rotate that key. [card sso; card [secrets](../secrets/card.md)]
 - The provider stack is updated by hand, not by automatic rollout: its SQLite migrates on start and an app rollback does not undo that. [card sso]
 

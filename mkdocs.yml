@@ -53,10 +53,7 @@ nav:
       - Adresy i aliasy: service-addresses.md
       - Spis automatyzacji: automation-inventory.md
       - Aktualizacje: aktualizacje.md
-      - "Langfuse: skąd są dane agentów": langfuse.md
-      - "Ocena: monitoring kontenerów i dostępności": monitoring-ocena.md
       - "Kopia poza domem (rekomendacja)": kopia-poza-domem.md
-      - "Forgejo czy GitHub (rekomendacja)": forgejo-czy-github.md
       - "iCloud po migracji (rekomendacja)": icloud-po-migracji.md
       - "Jev: pomiar": jev.md
       - "pve-op: operacje root dla agentów": pve-op.md
@@ -64,7 +61,6 @@ nav:
       - "Tożsamość agentów": tozsamosc-agentow.md
       - "Klucze SSH agenta": klucze-ssh-agenta.md
       - "Bramka pasa 2: polecenia root bez kliknięcia": claude-gate.md
-      - "Jedno logowanie i podgląd dla agentów": logowanie.md
       - "Bramka podglądu dla agentów": bramka-podgladu.md
       - "Przekazanie pracy agenta": agent-handoff.md
       - "Recenzja PR i auto-merge": pr-review.md
