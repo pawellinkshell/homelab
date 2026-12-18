@@ -30,7 +30,7 @@ Snapshot sources say nothing about the past 72 h. Every line parser counts the r
 not read and prints `pominięto N nieczytelnych` in the status line.
 
 Usage:
-  scripts/triage/zbierz [--okno-h 72] [--fixture DIR] [--stan FILE | --bez-stanu] [--json]
+  .ai/platform/engine/triage/kod/zbierz [--okno-h 72] [--fixture DIR] [--stan FILE | --bez-stanu] [--json]
     --fixture DIR  read sources from files (gatus.json, metryki.json, glances.json,
                    pve-backup.txt, pve-zadania.txt, pve-op.jsonl, orca.json, ci.json,
                    git.txt, teraz.txt = the clock); a missing file = source unavailable.
@@ -55,7 +55,7 @@ import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(os.path.dirname(HERE))
+ROOT = os.path.abspath(os.path.join(HERE, "../../../../.."))
 GATUS_URL = os.environ.get("TRIAGE_GATUS_URL", "http://192.168.51.26:8170")
 METRYKI_URL = os.environ.get("TRIAGE_METRYKI_URL", "http://192.168.51.12:8180")
 GLANCES_URL = os.environ.get("TRIAGE_GLANCES_URL", "http://192.168.51.10:61208")
@@ -557,7 +557,7 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "agent"))
+    sys.path.insert(0, os.path.join(ROOT, "scripts", "agent"))
     try:
         import zdalnie
     except ModuleNotFoundError:

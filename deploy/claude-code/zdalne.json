@@ -95,6 +95,6 @@
     ".ai/platform/services/smoke/kod/renowacja.py": "tylko-ct103",
     ".ai/platform/services/smoke/kod/smoke.py": "tylko-ct103",
     ".ai/platform/services/smoke/kod/wdroz.py": "przez-ct103",
-    "scripts/triage/zbierz": "tylko-ct103"
+    ".ai/platform/engine/triage/kod/zbierz": "tylko-ct103"
   }
 }
