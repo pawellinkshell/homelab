@@ -500,7 +500,7 @@ const DATA = {
      "trigger": "manual",
      "schedule": "na żądanie agenta",
      "host": "pve",
-     "source": "deploy/pve-op/policy.toml, docs/pve-op.md",
+     "source": ".ai/platform/services/pve-op/kod/policy.toml, docs/pve-op.md",
      "steps": [
       {
        "name": "can-i, help, drift (odczyt, bez licznika)",
@@ -515,7 +515,7 @@ const DATA = {
       {
        "name": "self-update pve-op po merge właściciela",
        "kind": "hybrid",
-       "when": "agent odpala po merge deploy/pve-op; claude-gate tylko właściciel"
+       "when": "agent odpala po merge .ai/platform/services/pve-op/kod; claude-gate tylko właściciel"
       }
      ]
     },
@@ -3813,7 +3813,7 @@ const DATA = {
    "name": "Wdrożenie",
    "kind": "auto",
    "short": "ssh pve-op app-deploy / deploy z origin/main",
-   "source": "deploy/pve-op/pve-op, docs/pve-op.md",
+   "source": ".ai/platform/services/pve-op/kod/pve-op, docs/pve-op.md",
    "desc": "Agent wdraża przez pve-op: app-deploy dla stosów Docker w CT 101/109, deploy dla komponentów roota. Pliki zawsze z origin/main, sekrety i dane nigdy. Limit 40 zmian na dobę.",
    "points": [
     {
@@ -4015,7 +4015,7 @@ const DATA = {
     ],
     [
      "C",
-     "CLAUDE.md, .claude/**, .ai/** poza kartami, .github/**, scripts/agent|checks|jev, deploy/pve-op|claude-gate|claude-code|orca, komponenty roota (nightly-backup, glances, update-report, vzdump-check, unattended-upgrades, claude-usage, smoke, lab, bramka), Renovate",
+     "CLAUDE.md, .claude/**, .ai/** poza kartami, .github/**, scripts/agent|checks, .ai/platform/engine/jev/kod, .ai/platform/services/pve-op/kod, .ai/platform/engine/claude-gate/kod, deploy/claude-code|orca, komponenty roota (nightly-backup, glances, update-report, vzdump-check, unattended-upgrades, claude-usage, smoke, lab, bramka), Renovate",
      "tylko właściciel"
     ],
     [
@@ -4043,7 +4043,7 @@ const DATA = {
   {
    "name": "pve-op: pasy 0, 1, 2",
    "head": true,
-   "source": "deploy/pve-op/pve-op, deploy/pve-op/policy.toml, docs/pve-op.md",
+   "source": ".ai/platform/services/pve-op/kod/pve-op, .ai/platform/services/pve-op/kod/policy.toml, docs/pve-op.md",
    "desc": "Zamknięta lista operacji roota na pve przez SSH z wymuszonym poleceniem. Tryb enforce (shadow tylko loguje), limit 40 zmian na dobę.",
    "rows": [
     [
@@ -4118,7 +4118,7 @@ const DATA = {
   },
   {
    "name": "Klasa C (tylko właściciel)",
-   "desc": "CLAUDE.md i CLAUDE.local.md wszędzie, .claude/**, .ai/** poza kartami, .github/**, scripts/agent, checks, jev, deploy/pve-op, claude-gate, claude-code, orca, Renovate, .gitmodules.",
+   "desc": "CLAUDE.md i CLAUDE.local.md wszędzie, .claude/**, .ai/** poza kartami, .github/**, scripts/agent, checks, jev, .ai/platform/services/pve-op/kod, claude-gate, claude-code, orca, Renovate, .gitmodules.",
    "source": "obszar: cykl-zmian"
   },
   {
@@ -6275,7 +6275,7 @@ const DATA = {
   {
    "name": "pve-op",
    "path": "../platform/services/pve-op/agent/card.md",
-   "desc": "pve-op service card (deploy/pve-op on pve): deploy and host-operation events, rules and agent profile; facts stay in OKF card host-access."
+   "desc": "pve-op service card (.ai/platform/services/pve-op/kod on pve): deploy and host-operation events, rules and agent profile; facts stay in OKF card host-access."
   },
   {
    "name": "pve",

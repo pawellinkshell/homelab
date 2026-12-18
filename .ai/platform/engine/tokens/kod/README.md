@@ -47,7 +47,7 @@ systemctl start claude-usage.service
 curl -s http://192.168.51.15:8770/usage.json
 ```
 
-Kolejne wersje: `ssh pve-op deploy tokens` (komponent w `deploy/pve-op/policy.toml`, `manifest.json` obok).
+Kolejne wersje: `ssh pve-op deploy tokens` (komponent w `.ai/platform/services/pve-op/kod/policy.toml`, `manifest.json` obok).
 
 ## Koszt zadań (HOM-175)
 
@@ -97,7 +97,7 @@ Testy: `python3 .ai/platform/engine/tokens/kod/test_baseline.py` i `python3 .ai/
 
 ## Wdrożenie i testy
 
-`ssh pve-op deploy tokens` (komponent w `deploy/pve-op/policy.toml`, `manifest.json` obok). Kopia: brak danych do kopiowania, stan odtwarza się sam; CT 103 jest w nocnym `vzdump`. Aktualizacje: Python i system przez `unattended-upgrades`; skrypty z repo przez `pve-op deploy`.
+`ssh pve-op deploy tokens` (komponent w `.ai/platform/services/pve-op/kod/policy.toml`, `manifest.json` obok). Kopia: brak danych do kopiowania, stan odtwarza się sam; CT 103 jest w nocnym `vzdump`. Aktualizacje: Python i system przez `unattended-upgrades`; skrypty z repo przez `pve-op deploy`.
 
 ```bash
 python3 .ai/platform/engine/tokens/kod/test_claude_usage.py

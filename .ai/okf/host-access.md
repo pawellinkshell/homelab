@@ -2,9 +2,9 @@
 type: Policy
 description: How the agent changes hosts without root shells.
 domain: platform
-code_refs: [deploy/pve-op/**, .ai/platform/engine/claude-gate/kod/**, deploy/claude-code/**, .ai/platform/engine/codex/kod/**, scripts/agent/zdalnie.py, scripts/agent/test_zdalnie.py]
+code_refs: [.ai/platform/services/pve-op/kod/**, .ai/platform/engine/claude-gate/kod/**, deploy/claude-code/**, .ai/platform/engine/codex/kod/**, scripts/agent/zdalnie.py, scripts/agent/test_zdalnie.py]
 docs: [docs/pve-op.md, docs/claude-gate.md, .ai/platform/engine/claude-gate/kod/README.md, deploy/claude-code/README.md, .ai/platform/engine/codex/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T14:50:04Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T16:29:44Z}
 stale_after: "2027-02-11"
 ---
 # Host access: pve-op first, toggle last
@@ -35,7 +35,7 @@ Host and gate agents (HOM-516): [pve](../platform/services/pve/agent/card.md), [
 - Never touch the router, Tailscale admin, or root-owned managed settings (`/etc/claude-code/managed-settings.json`): owner only.
 - No delayed write inside a background ssh (`ssh host 'sleep N; gh pr edit … --remove-label hold'`): stopping the task (TaskStop, kill) ends only the local client, the remote shell has no tty and runs on, so the write still fires (HOM-1559: `hold` left #1280 28 min later, after the session had re-added it). Wait locally, then ssh: `sleep N; ssh host '…'`.
 
-- After an owner merge touching `deploy/pve-op/**`: `ssh pve-op self-update-diff`, then `ssh pve-op self-update`, then `ssh pve-op help | tail -3`. Changes to `.ai/platform/engine/claude-gate/kod/**` still go to the owner (install + restart); `pve-op drift` compares the claude-gate files on pve since HOM-420 (row `claude-gate`, kind `owner`; the ASUS copy of `claude-gate-check` is not checked), so a skipped install shows up within a day (HOM-412: Homepage tile broke after HOM-362). Right after such a merge, post the owner ask with the install commands, then verify from CT 103 (e.g. `curl -D- -H 'Origin: <panel>' http://192.168.51.10:8765/api/state`).
+- After an owner merge touching `.ai/platform/services/pve-op/kod/**`: `ssh pve-op self-update-diff`, then `ssh pve-op self-update`, then `ssh pve-op help | tail -3`. Changes to `.ai/platform/engine/claude-gate/kod/**` still go to the owner (install + restart); `pve-op drift` compares the claude-gate files on pve since HOM-420 (row `claude-gate`, kind `owner`; the ASUS copy of `claude-gate-check` is not checked), so a skipped install shows up within a day (HOM-412: Homepage tile broke after HOM-362). Right after such a merge, post the owner ask with the install commands, then verify from CT 103 (e.g. `curl -D- -H 'Origin: <panel>' http://192.168.51.10:8765/api/state`).
 
 ## Check
 - `ssh pve-op status <target>`, `ssh pve-op logs <unit>`.

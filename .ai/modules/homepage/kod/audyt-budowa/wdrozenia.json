@@ -23,7 +23,7 @@
   {"wzor": ".github/**", "przyklad": ".github/workflows/pr-checks.yml", "docelowo": "C", "powod": "CI i CODEOWNERS pilnują reszty"},
   {"wzor": "scripts/agent/automerge", "przyklad": "scripts/agent/automerge", "docelowo": "C", "powod": "decyduje, co scala się samo"},
   {"wzor": "scripts/checks/**", "przyklad": "scripts/checks/run_checks.py", "docelowo": "C", "powod": "kontrole, które musi przejść każdy PR"},
-  {"wzor": "deploy/pve-op, claude-gate, claude-code", "przyklad": "deploy/pve-op/policy.toml", "docelowo": "C", "powod": "dostęp agenta do hostów"},
+  {"wzor": ".ai/platform/services/pve-op/kod, claude-gate, claude-code", "przyklad": ".ai/platform/services/pve-op/kod/policy.toml", "docelowo": "C", "powod": "dostęp agenta do hostów"},
   {"wzor": "scripts/agent/** (poza automerge)", "przyklad": "scripts/agent/handoff", "docelowo": "B", "powod": "narzędzia fabryki; błąd widać w następnym przebiegu"},
   {"wzor": ".ai/platform/engine/jev/kod/**", "przyklad": ".ai/platform/engine/jev/kod/measure.py", "docelowo": "B", "powod": "Jev działa po wdrożeniu z kontrolą"},
   {"wzor": ".ai/orca/workflows/**", "przyklad": ".ai/orca/workflows/homelab-pr.yaml", "docelowo": "B", "powod": "przebiegi Orca; wdrożenie ze smoke"},

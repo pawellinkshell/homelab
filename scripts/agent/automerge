@@ -46,7 +46,7 @@ CLASSES BY RISK (HOM-584): the data is scripts/agent/klasy.json, the one source 
 script and .github/CODEOWNERS (generated: `automerge --codeowners`; a test keeps them equal).
   - C (owner only, wins over the rest): files that set what the agent may do: CLAUDE.md,
     CLAUDE.local.md and .claude/** in any directory, .github/**, this script, its test and
-    klasy.json, scripts/checks/** (not their tests), deploy/pve-op, claude-gate, claude-code,
+    klasy.json, scripts/checks/** (not their tests), pve-op, claude-gate, claude-code,
     bramka, zapora-agentow, .ai/orca/host-op, scripts/orca/silnik.py (agent permission flags,
     HOM-745), owner decisions and policies, Renovate config.
   - B (live, with a deploy pipeline, smoke and rollback, HOM-581/583): app stacks

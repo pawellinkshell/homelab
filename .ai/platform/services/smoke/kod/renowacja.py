@@ -108,7 +108,7 @@ def stosy(mode):
 
 
 # The sets below list by hand only what no module.yaml owns; the rest comes from TRYBY.
-# AUTO: stacks pve-op app-deploy can install (deploy/pve-op/policy.toml `[apps]`); wdroz.py smokes
+# AUTO: stacks pve-op app-deploy can install (.ai/platform/services/pve-op/kod/policy.toml `[apps]`); wdroz.py smokes
 # them. bramka is not here: CT 108, root `pve-op deploy bramka` after an owner merge (HOM-309).
 AUTO = stosy("auto")
 # Stacks deployed after every merge, Renovate's too (HOM-582, HOM-1192). AUTO differs only in

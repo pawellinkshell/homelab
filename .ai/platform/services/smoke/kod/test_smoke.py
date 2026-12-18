@@ -336,7 +336,7 @@ class Runner(unittest.TestCase):
             self.assertEqual(smoke.config(), {})
 
 
-POLICY = os.path.join(smoke.HERE, *[".."] * 5, "deploy", "pve-op", "policy.toml")
+POLICY = os.path.join(smoke.HERE, *[".."] * 5, ".ai", "platform", "services", "pve-op", "kod", "policy.toml")
 
 
 def policy():
@@ -719,7 +719,7 @@ class E2eCoverage(unittest.TestCase):
         import tomllib
         import e2e
         policy = os.path.join(os.path.dirname(os.path.abspath(__file__)), *[".."] * 5,
-                              "deploy", "pve-op", "policy.toml")
+                              ".ai", "platform", "services", "pve-op", "kod", "policy.toml")
         with open(policy, "rb") as f:
             p = tomllib.load(f)
         names = set(p["apps"]["stacks"]) | set(p["deploy"]["components"])
