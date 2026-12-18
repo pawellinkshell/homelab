@@ -420,11 +420,16 @@ class TestModuleSelection(unittest.TestCase):
                             for t in types), types)
 
     def _loose_test(self):
-        """A test_*.py no oracle owns, in a temp dir of the repo (HOM-1753: the repo has none left)."""
-        d = tempfile.mkdtemp(prefix="nieprzypisany-", dir=matrix.ROOT)
-        self.addCleanup(shutil.rmtree, d)
-        open(os.path.join(d, "test_luzem.py"), "w").close()
-        return os.path.relpath(os.path.join(d, "test_luzem.py"), matrix.ROOT)
+        """A test no oracle owns (HOM-1753: the repo has none left). In memory only: checks run in
+        parallel, so a file in the repo would show up in the other tests' matrix."""
+        loose, real = "nieprzypisany/test_luzem.py", matrix.resolve
+
+        def resolve(oracle):
+            return real(oracle) + ([loose] if {"**/test_*.py", loose} & set(oracle.get("run") or ()) else [])
+        patcher = mock.patch.object(matrix, "resolve", resolve)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return loose
 
     def test_unmapped_tests_run_on_every_pr(self):
         # HOM-1115, coordinator 12-06: a test no oracle owns runs on every PR, also with --all
