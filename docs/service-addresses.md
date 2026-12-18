@@ -241,7 +241,7 @@ Jeśli po restarcie Lenovo adresy `192.168.51.x` nie odpowiadają przez Tailscal
 |---|---|
 | Adresy, aliasy i URL-e aplikacji | Ten dokument: [usługi homelabu](#uslugi-homelabu) |
 | VM/CT, dyski i dane Lenovo | [Lenovo PVE](lenovo-pve.md) |
-| Dysk WD12, PBS i WoL ASUS-a | [ASUS PVE/PBS](asus-pve-pbs.md) |
+| Dysk WD12, PBS i WoL ASUS-a | [ASUS PVE/PBS](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/asus/kod/README.md) |
 | Timery, skrypty i zadania | [Spis automatyzacji](automation-inventory.md) |
 | Główna mapa dokumentacji | [Panel homelabu](index.md) |
 

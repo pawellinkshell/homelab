@@ -237,4 +237,4 @@ Jak powtórzyć (ASUS włączony, wszystko jako root na ASUS-ie):
 4. Nie odcinaj zasilania listwy, jeśli oczekujesz późniejszego wybudzenia WoL.
 5. Testowo odtwórz kopię; sama obecność snapshotu nie potwierdza poprawnego odzyskiwania (procedura i wyniki: [Test odtworzenia](#test-odtworzenia-hom-18)).
 
-Pełny indeks automatyzacji znajduje się w [automation-inventory.md](automation-inventory.md). Gotowe notatki GUI: [Centrum danych ASUS](notatki-proxmox/asus-centrum-danych.md) i [węzeł ASUS `pbs`](notatki-proxmox/asus-wezel-pbs.md).
+Pełny indeks automatyzacji znajduje się w [automation-inventory.md](../../../../../docs/automation-inventory.md). Gotowe notatki GUI: [Centrum danych ASUS](../../../../../docs/notatki-proxmox/asus-centrum-danych.md) i [węzeł ASUS `pbs`](../../../../../docs/notatki-proxmox/asus-wezel-pbs.md).

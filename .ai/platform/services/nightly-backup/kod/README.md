@@ -65,8 +65,8 @@ Gdy WoL się nie uda, `vzdump` do `pbs-wd12` kończy się błędem, hook urucham
 | `kopia-poza-domem` | `/usr/local/sbin/kopia-poza-domem` (kopia poza domem, opis niżej) | `0700` |
 | `kopia-poza-domem.service`, `kopia-poza-domem.timer` | `/etc/systemd/system/` (codziennie 05:00) | `0644` |
 | `kopia-poza-domem-narzedzia.service`, `kopia-poza-domem-narzedzia.timer` | `/etc/systemd/system/` (sobota 10:30 i 10 min po włączeniu) | `0644` |
-| `asus-zasilanie` | `/usr/local/sbin/asus-zasilanie` (przyciski „Włącz”/„Wyłącz” ASUS-a na Homepage, [HOM-272](https://linear.app/pawel-linkshell-homelab/issue/HOM-272), opis w [ASUS: WoL i wyłączanie](../../../../../docs/asus-pve-pbs.md#ręcznie-przyciski-na-homepage)) | `0700` |
-| `listwa-asus-wylacz` | `/usr/local/sbin/listwa-asus-wylacz` (wyłącza listwę ASUS-a, gdy ASUS milczy; [HOM-20](https://linear.app/pawel-linkshell-homelab/issue/HOM-20), opis w [ASUS: wyłączanie listwy](../../../../../docs/asus-pve-pbs.md#wyłączanie-listwy-po-wyłączeniu-asus-a-hom-20)) | `0700` |
+| `asus-zasilanie` | `/usr/local/sbin/asus-zasilanie` (przyciski „Włącz”/„Wyłącz” ASUS-a na Homepage, [HOM-272](https://linear.app/pawel-linkshell-homelab/issue/HOM-272), opis w [ASUS: WoL i wyłączanie](../../../../infra/nodes/asus/kod/README.md#ręcznie-przyciski-na-homepage)) | `0700` |
+| `listwa-asus-wylacz` | `/usr/local/sbin/listwa-asus-wylacz` (wyłącza listwę ASUS-a, gdy ASUS milczy; [HOM-20](https://linear.app/pawel-linkshell-homelab/issue/HOM-20), opis w [ASUS: wyłączanie listwy](../../../../infra/nodes/asus/kod/README.md#wyłączanie-listwy-po-wyłączeniu-asus-a-hom-20)) | `0700` |
 | `listwa-asus-wylacz.service` | `/etc/systemd/system/` (bez timera; uruchamiają go `asus-zasilanie` i `pbs-poweroff` przy `LISTWA_WYLACZ_PO_NOCY=1`) | `0644` |
 | `kopia-zdarzenie` | `/usr/local/sbin/kopia-zdarzenie` (zdarzenia kroków dla dziennika agentów, opis niżej) | `0755` |
 | `asus-zasilanie.service` | `/etc/systemd/system/` (działa stale, co 2 s sprawdza zlecenie od `claude-gate`) | `0644` |
@@ -77,7 +77,7 @@ Tylko na hoście (nie w repo):
 - `/etc/vzdump.conf`: jedyna aktywna linia `script: /usr/local/sbin/immich-after-vzdump`.
 - `/etc/kopia-poza-domem/haslo` (hasło restica) i `/etc/kopia-poza-domem/rclone.conf` (token Google Drive): tworzy właściciel ([konfiguracja](../../../../../docs/kopia-poza-domem.md#konfiguracja-wlasciciel)), root `600`. Sekrety; nigdy ich nie wyświetlaj.
 - `/usr/local/bin/restic`, `/usr/local/bin/rclone`: instaluje i aktualizuje `kopia-poza-domem narzedzia`; `/var/cache/restic`: pamięć podręczna restica.
-- `/etc/pve/jobs.cfg`: zadanie `vzdump` o 02:00 (zmiany w GUI PVE albo `pvesh`; harmonogram poza repozytorium, retencja opisana w [asus-pve-pbs.md](../../../../../docs/asus-pve-pbs.md#retencja-kopii), [HOM-26](https://linear.app/pawel-linkshell-homelab/issue/HOM-26)).
+- `/etc/pve/jobs.cfg`: zadanie `vzdump` o 02:00 (zmiany w GUI PVE albo `pvesh`; harmonogram poza repozytorium, retencja opisana w [README węzła asus](../../../../infra/nodes/asus/kod/README.md#retencja-kopii), [HOM-26](https://linear.app/pawel-linkshell-homelab/issue/HOM-26)).
 
 Dawny `immich-library-backup.timer` (04:00, wyłączony) nie jest w repo. `pve-op deploy` nie usuwa plików, więc przy wdrożeniu HOM-92 usuwa go agent z przełącznikiem `claude-gate` albo właściciel (poziom 3).
 
