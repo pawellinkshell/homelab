@@ -299,7 +299,7 @@ def decide(ctx, fc, need, pct):
 
 def ask_jev(ctx, fc, need, pct):
     """Jev chooses in the borderline zone; any error → None (caller uses the safe default)."""
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../scripts/jev"))
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../.ai/platform/engine/jev/kod"))
     try:
         import jev
         q = {"d": {"type": "choice", "instructions": (

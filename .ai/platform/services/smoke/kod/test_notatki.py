@@ -94,7 +94,7 @@ class Notes(unittest.TestCase):
             self.assertTrue(out.stdout.strip().startswith(d))
 
     def test_question_and_chunking_match_the_measurement(self):
-        sys.path.insert(0, os.path.join(HERE, *[".."] * 5, "scripts", "jev"))
+        sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "engine", "jev", "kod"))
         import renovate_notes
         self.assertEqual(renovate_notes.Q_PLAIN, n.PYTANIE)
         self.assertIs(renovate_notes.chunks, n.chunks)

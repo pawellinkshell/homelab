@@ -22,7 +22,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 MAX_AGE_H = 24
 # kind "owner" (HOM-420): pve-op only compares, the owner installs (claude-gate, tier 3).
-OWNER_NOTE = {"owner": " (instaluje właściciel według deploy/claude-gate/README.md: prośba "
+OWNER_NOTE = {"owner": " (instaluje właściciel według .ai/platform/engine/claude-gate/kod/README.md: prośba "
                        "„Dla właściciela” w zadaniu)"}
 RETRIES = 4          # pve-op ma jeden zamek: inna operacja trwa → ponów po minucie
 RETRY_WAIT = 60

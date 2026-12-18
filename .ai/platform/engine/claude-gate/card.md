@@ -2,9 +2,9 @@
 type: Guide
 description: Engine part claude-gate - the owner's lane 2 toggle and judge for `ssh pve|asus` and lane 3 owner approval; routed to the gate folder and standard host-access.
 domain: agent-factory
-code_refs: []
+code_refs: [.ai/platform/engine/claude-gate/kod/**]
 docs: [docs/claude-gate.md]
-generated: {by: claude-code/homelab, at: 2026-12-14T10:40:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T14:50:04Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: claude-gate
@@ -15,7 +15,7 @@ Part of [engine](../card.md). Listed in `.ai/domains/platform/domena.yaml` (cont
 - Account `claude` on `pve` and ASUS; lane 2 is open only while the owner's Homepage toggle is on (off by default, expiring). [gate folder claude-gate]
 - Lane 2 `ssh pve|asus <cmd>`: hard rules → read list → Jev judge; logged; snapshot before the first change; `lane2-mode` `shadow` runs nothing. [gate folder claude-gate]
 - Lane 3 `ssh pve-ask|asus-ask`: a separate key and an owner click. [gate folder claude-gate]
-- `deploy/claude-gate/**` is class C; the owner installs and restarts the gate. [gate folder claude-gate; `CLAUDE.md` „Changes to the repo”]
+- `.ai/platform/engine/claude-gate/kod/**` is class C; the owner installs and restarts the gate. [gate folder claude-gate; `CLAUDE.md` „Changes to the repo”]
 - Lane 1 `ssh pve-op <op>` needs no toggle and comes first. [standard host-access]
 
 ## Do
@@ -26,4 +26,4 @@ Part of [engine](../card.md). Listed in `.ai/domains/platform/domena.yaml` (cont
 - Never install or restart claude-gate yourself. [gate folder claude-gate]
 
 ## Check
-- `python3 deploy/claude-gate/test_claude_gate.py`; `ssh pve-op drift` row `claude-gate`. [gate folder claude-gate]
+- `python3 .ai/platform/engine/claude-gate/kod/test_claude_gate.py`; `ssh pve-op drift` row `claude-gate`. [gate folder claude-gate]

@@ -2081,8 +2081,8 @@ class Deployment(unittest.TestCase):
 
     def test_jev_copy_matches_the_source(self):
         with open(os.path.join(HERE, "jev.py"), "rb") as a, \
-                open(os.path.join(HERE, "..", "..", "..", "..", "scripts", "jev", "jev.py"), "rb") as b:
-            self.assertEqual(a.read(), b.read(), "run: cp scripts/jev/jev.py .ai/modules/poczta/kod/jev.py")
+                open(os.path.join(HERE, "..", "..", "..", "platform", "engine", "jev", "kod", "jev.py"), "rb") as b:
+            self.assertEqual(a.read(), b.read(), "run: cp .ai/platform/engine/jev/kod/jev.py .ai/modules/poczta/kod/jev.py")
 
     def test_claude_koszty_copy_matches_the_source(self):
         # HOM-630: one cost logger for 3 services; installed and mounted wherever odsiew.py is

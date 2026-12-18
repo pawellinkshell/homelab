@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """HOM-302: does Jev spot release notes that need manual work before an update?
 
-    python3 scripts/jev/renovate_notes.py run      # fetch notes (gh), ask Jev, cache answers
-    python3 scripts/jev/renovate_notes.py report   # thresholds table for every variant
+    python3 .ai/platform/engine/jev/kod/renovate_notes.py run      # fetch notes (gh), ask Jev, cache answers
+    python3 .ai/platform/engine/jev/kod/renovate_notes.py report   # thresholds table for every variant
 
 Set: data/renovate_notes.jsonl, hand labels `manual` (1 = the notes tell the
 person upgrading to migrate data, change configuration or adapt to a changed
@@ -24,7 +24,7 @@ sys.path.insert(0, HERE)
 import jev  # noqa: E402
 
 # Question, chunking and threshold the renowacja step uses (.ai/platform/services/smoke/kod/notatki.py).
-sys.path.insert(0, os.path.join(HERE, "..", "..", ".ai", "platform", "services", "smoke", "kod"))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "services", "smoke", "kod"))
 from notatki import PYTANIE, CHUNK, split_pr_body, chunks, state  # noqa: E402
 
 DATA = os.path.join(HERE, "data", "renovate_notes.jsonl")

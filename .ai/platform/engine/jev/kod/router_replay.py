@@ -4,15 +4,15 @@
 jev-router (@ediri/jev-router, reviewed at 1.6.0) asks Jev one tier question per human
 turn and picks Haiku / Sonnet / Opus for the turn. This script asks Jev the same
 question (text copied from the package's config/default.json and src/jev.mjs) through
-scripts/jev/jev.py (OpenRouter Decisions API, pinned build, redact() on every state),
+.ai/platform/engine/jev/kod/jev.py (OpenRouter Decisions API, pinned build, redact() on every state),
 then applies the router's policy (ratchet, accept thresholds, 10 min idle reset) to the
 owner's real interactive turns and prices the result with the per-call usage recorded
 in the transcripts, including the prompt-cache loss on every model switch.
 
 Subcommands:
   extract              transcripts (~/.claude/projects) -> local states file (text, not in repo)
-                       + scripts/jev/results/router_turns.jsonl (usage only, no text)
-  run owner|bench      ask Jev; answers cached in scripts/jev/results/router_<set>.jsonl
+                       + .ai/platform/engine/jev/kod/results/router_turns.jsonl (usage only, no text)
+  run owner|bench      ask Jev; answers cached in .ai/platform/engine/jev/kod/results/router_<set>.jsonl
   report [--json]      tier distribution, eval accuracy, saving vs cache loss
 
 Prompt text never enters the repo: owner states live in $ROUTER_STATES
@@ -181,7 +181,7 @@ _TASK_COST = []
 def task_cost():
     """.ai/platform/engine/tokens/kod/task-cost, the repo's one price table (loaded once)."""
     if not _TASK_COST:
-        path = os.path.join(HERE, "..", "..", ".ai", "platform", "engine", "tokens", "kod", "task-cost")
+        path = os.path.join(HERE, *[".."] * 5, ".ai", "platform", "engine", "tokens", "kod", "task-cost")
         loader = SourceFileLoader("task_cost", path)
         mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("task_cost", loader))
         loader.exec_module(mod)

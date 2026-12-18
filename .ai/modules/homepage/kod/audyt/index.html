@@ -525,7 +525,7 @@ const DATA = {
      "trigger": "manual",
      "schedule": "na żądanie, gdy właściciel włączy przełącznik",
      "host": "pve",
-     "source": "deploy/claude-gate/claude-gate.py, docs/claude-gate.md",
+     "source": ".ai/platform/engine/claude-gate/kod/claude-gate.py, docs/claude-gate.md",
      "steps": [
       {
        "name": "twarde reguły, lista odczytu, Jev",
@@ -3464,7 +3464,7 @@ const DATA = {
   },
   {
    "kind": "manual-to-automate",
-   "desc": "jev.py w .ai/modules/poczta/kod musi być ręcznie identyczny z scripts/jev/jev.py (tylko test pilnuje).",
+   "desc": "jev.py w .ai/modules/poczta/kod musi być ręcznie identyczny z .ai/platform/engine/jev/kod/jev.py (tylko test pilnuje).",
    "severity": "low",
    "area": "poczta",
    "id": "R34"
@@ -4015,7 +4015,7 @@ const DATA = {
     ],
     [
      "C",
-     "CLAUDE.md, .claude/**, .ai/** poza kartami, .github/**, scripts/agent|checks|jev, .ai/platform/services/pve-op/kod, deploy/claude-gate|claude-code|orca, komponenty roota (nightly-backup, glances, update-report, vzdump-check, unattended-upgrades, claude-usage, smoke, lab, bramka), Renovate",
+     "CLAUDE.md, .claude/**, .ai/** poza kartami, .github/**, scripts/agent|checks, .ai/platform/engine/jev/kod, .ai/platform/services/pve-op/kod, .ai/platform/engine/claude-gate/kod, deploy/claude-code|orca, komponenty roota (nightly-backup, glances, update-report, vzdump-check, unattended-upgrades, claude-usage, smoke, lab, bramka), Renovate",
      "tylko właściciel"
     ],
     [
@@ -4071,7 +4071,7 @@ const DATA = {
   {
    "name": "claude-gate: tory 1, 2, 3",
    "head": true,
-   "source": "docs/claude-gate.md, deploy/claude-gate",
+   "source": "docs/claude-gate.md, .ai/platform/engine/claude-gate/kod",
    "desc": "Jak agent dostaje się do hostów. Nigdy nie przeformułowuj polecenia zatrzymanego w torze 2; dopisuj # HOM-xx.",
    "rows": [
     [
@@ -5233,6 +5233,15 @@ const DATA = {
     "app-deploy (CT 101)",
     "vzdump nocny",
     "Renovate + WUD",
+    "—"
+   ],
+   [
+    "jev",
+    "",
+    true,
+    "ręcznie",
+    "vzdump nocny",
+    "—",
     "—"
    ],
    [

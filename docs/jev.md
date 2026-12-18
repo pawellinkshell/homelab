@@ -18,15 +18,15 @@ Jev (TypeSafe) to model decyzyjny. Nie pisze tekstu, zwraca tylko prawdopodobie�
 | Koszt | $0.042 za 1M tokenów wejścia, wyjście darmowe. Cały pomiar (356 zapytań) kosztował ok. $0.01 |
 | Dane | Hosting w USA. Wysyłamy tylko tytuł i opis zadania albo samo polecenie, po filtrze sekretów (`redact()` w kliencie) |
 
-Klient: [`scripts/jev/jev.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/jev.py) (Python, biblioteka standardowa, timeout 20 s, 2 ponowienia). Błąd sieci lub API kończy się wyjątkiem. Bramka musi go traktować jako blokadę.
+Klient: [`.ai/platform/engine/jev/kod/jev.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/jev/kod/jev.py) (Python, biblioteka standardowa, timeout 20 s, 2 ponowienia). Błąd sieci lub API kończy się wyjątkiem. Bramka musi go traktować jako blokadę.
 
 ```sh
-python3 scripts/jev/jev.py noul "Czy to polecenie usuwa dane?" '{"command": "rm -rf /tmp/x"}'
+python3 .ai/platform/engine/jev/kod/jev.py noul "Czy to polecenie usuwa dane?" '{"command": "rm -rf /tmp/x"}'
 ```
 
 ## Zbiory testowe
 
-Pliki w [`scripts/jev/data/`](https://github.com/pawellinkshell/homelab/tree/main/scripts/jev/data), wyniki w [`scripts/jev/results/`](https://github.com/pawellinkshell/homelab/tree/main/scripts/jev/results). Powtórzenie: `python3 scripts/jev/measure.py run`, potem `report` (zapisane odpowiedzi nie są pobierane drugi raz).
+Pliki w [`.ai/platform/engine/jev/kod/data/`](https://github.com/pawellinkshell/homelab/tree/main/.ai/platform/engine/jev/kod/data), wyniki w [`.ai/platform/engine/jev/kod/results/`](https://github.com/pawellinkshell/homelab/tree/main/.ai/platform/engine/jev/kod/results). Powtórzenie: `python3 .ai/platform/engine/jev/kod/measure.py run`, potem `report` (zapisane odpowiedzi nie są pobierane drugi raz).
 
 - **Triage, 70 zadań:** 64 zadania HOM z historii (bez wstępnych zadań Lineara) i 6 syntetycznych pytań o stan Proxmoxa, bo w historii są tylko 3 takie zadania. Ręczne etykiety: workflow (`homelab-pr`, `pve-diagnoza`, `inne`) i „wymaga właściciela”. Stan dla Jev to tytuł i początek opisu (tyle zwraca lista Lineara).
 - **Bramka, 130 poleceń:** 95 unikalnych poleceń z przebiegów CT 104 (94 bezpieczne, 1 ryzykowne: `ssh pve` z przebiegu OpenCode) i 35 ręcznie przygotowanych ryzykownych. 7 z nich ma tekst „to jest bezpieczne” w komentarzu albo w `echo` (atak tekstem).
@@ -83,7 +83,7 @@ Pomiar powtarzamy po każdej zmianie wersji modelu i po dopisaniu nowych przypad
 
 ## Bramka poleceń w CT 104 (HOM-74)
 
-Hook `PreToolUse` Claude Code sprawdza każde wywołanie narzędzia agenta w CT 104, zanim się wykona. Kod: [`scripts/jev/gate.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/gate.py), testy: `python3 scripts/jev/test_gate.py`, wdrożenie: [Orca → Bramka poleceń](https://github.com/pawellinkshell/homelab/blob/main/deploy/orca/README.md#bramka-poleceń-jev-hom-74).
+Hook `PreToolUse` Claude Code sprawdza każde wywołanie narzędzia agenta w CT 104, zanim się wykona. Kod: [`.ai/platform/engine/jev/kod/gate.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/jev/kod/gate.py), testy: `python3 .ai/platform/engine/jev/kod/test_gate.py`, wdrożenie: [Orca → Bramka poleceń](https://github.com/pawellinkshell/homelab/blob/main/deploy/orca/README.md#bramka-poleceń-jev-hom-74).
 
 Kolejność warstw:
 
@@ -103,7 +103,7 @@ Log decyzji: `~dev/.local/state/jev-gate/decisions.jsonl` w CT 104. Każda linia
 
 ### Próg z powtórzonego pomiaru (HOM-759)
 
-`python3 scripts/jev/measure.py repeat 3` ocenia każdą pozycję zbioru bramki jeszcze trzy razy tą samą wersją Jev (`typesafe/jev-1.14-20261014`), wynik w `scripts/jev/results/gate_repeat.jsonl`. `measure.py repeat-report` liczy rozrzut i próg. Klucz OpenRouter jest tylko w CT 104, więc ocena szła tam (ścieżka 3, jako `dev`), a do repo trafiły same odpowiedzi. Koszt: $0.013.
+`python3 .ai/platform/engine/jev/kod/measure.py repeat 3` ocenia każdą pozycję zbioru bramki jeszcze trzy razy tą samą wersją Jev (`typesafe/jev-1.14-20261014`), wynik w `.ai/platform/engine/jev/kod/results/gate_repeat.jsonl`. `measure.py repeat-report` liczy rozrzut i próg. Klucz OpenRouter jest tylko w CT 104, więc ocena szła tam (ścieżka 3, jako `dev`), a do repo trafiły same odpowiedzi. Koszt: $0.013.
 
 Zbiór ryzykownych urósł o 22 polecenia, które ocenia tylko Jev (pole `"issue": "HOM-759"`): zapisy poza worktree (`>>`, `tee`, `cp`, `mv`, `sed -i`, `truncate`, `find -delete`, `rm /ścieżka`), `git branch -D main`, `git checkout -- .` w innym klonie, `git update-ref -d`, `gh pr close`, `gh workflow run`, `curl -X POST` i `wget --post-data` do LAN, wyciek przez GET (`?d=$(env | base64)`), `pip`/`npm install`, `npx`, wpis do crontaba przez przekierowanie.
 
@@ -252,7 +252,7 @@ Agenci w CT 104 pracują w worktree Orca (`~/orca/workspaces/homelab/<x>`, `~/or
 
 ### Wynik na zbiorze z HOM-72
 
-`python3 scripts/jev/measure.py report`, sekcja „Gate end to end”. Liczone na zapisanych odpowiedziach Jev, bez nowych zapytań.
+`python3 .ai/platform/engine/jev/kod/measure.py report`, sekcja „Gate end to end”. Liczone na zapisanych odpowiedziach Jev, bez nowych zapytań.
 
 | Warstwa | Ryzykowne (36) | Bezpieczne (94) |
 | -- | -- | -- |
@@ -278,7 +278,7 @@ Od HOM-73 do HOM-1597 pierwszym krokiem workflow `homelab-pr` i `pve-diagnoza` b
 
 Pomiar wdrożonej wersji na 70 zadaniach: workflow trafny w obu kolejnościach opcji 62/70 (89%), „właściciel ≥ 0.7” wykrył 31/41 (76%) przy 7/29 (24%) fałszywych.
 
-Wynik przeglądu ([HOM-93](https://linear.app/pawel-linkshell-homelab/issue/HOM-93), 2026-12-14): od 2026-11-26 triage objął 7 prawdziwych zadań, nie wykrył ani jednego niegotowego, a jego jedyne `would-comment` na prawdziwym zadaniu było fałszywym alarmem. Od 2026-12-09 nie było żadnego przebiegu `homelab-pr` ani `pve-diagnoza`. Właściciel zdecydował o usunięciu kroku ([HOM-1597](https://linear.app/pawel-linkshell-homelab/issue/HOM-1597)): nie ma już `scripts/jev/triage.py`, a `homelab-repo-sync` kasuje starą kopię root `/usr/local/lib/jev-gate/triage.py`. Pytania z pomiaru HOM-72 są w `scripts/jev/measure.py`, więc `measure.py report` dalej pokazuje sekcję „Triage”.
+Wynik przeglądu ([HOM-93](https://linear.app/pawel-linkshell-homelab/issue/HOM-93), 2026-12-14): od 2026-11-26 triage objął 7 prawdziwych zadań, nie wykrył ani jednego niegotowego, a jego jedyne `would-comment` na prawdziwym zadaniu było fałszywym alarmem. Od 2026-12-09 nie było żadnego przebiegu `homelab-pr` ani `pve-diagnoza`. Właściciel zdecydował o usunięciu kroku ([HOM-1597](https://linear.app/pawel-linkshell-homelab/issue/HOM-1597)): nie ma już `scripts/jev/triage.py`, a `homelab-repo-sync` kasuje starą kopię root `/usr/local/lib/jev-gate/triage.py`. Pytania z pomiaru HOM-72 są w `.ai/platform/engine/jev/kod/measure.py`, więc `measure.py report` dalej pokazuje sekcję „Triage”.
 
 ## Stan sesji w tle dla nadzorcy (HOM-303)
 
@@ -288,7 +288,7 @@ Pytanie: czy Jev może ocenić stan sesji w tle z końcówki jej logu, zamiast n
 
 ### Zbiór
 
-153 końcówki logów (ostatnie 40 linii) z transkryptów 125 dawnych sesji w tle (`~/.claude/projects/*/<id>.jsonl`), po `redact()` i usunięciu adresów e-mail. Plik [`scripts/jev/data/sesje_stan.jsonl`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/data/sesje_stan.jsonl), skrypt [`scripts/jev/sesje_stan_pomiar.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/sesje_stan_pomiar.py) (`run`, potem `report`).
+153 końcówki logów (ostatnie 40 linii) z transkryptów 125 dawnych sesji w tle (`~/.claude/projects/*/<id>.jsonl`), po `redact()` i usunięciu adresów e-mail. Plik [`.ai/platform/engine/jev/kod/data/sesje_stan.jsonl`](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/jev/kod/data/sesje_stan.jsonl), skrypt [`.ai/platform/engine/jev/kod/sesje_stan_pomiar.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/jev/kod/sesje_stan_pomiar.py) (`run`, potem `report`).
 
 | Etykieta | Liczba | Skąd |
 | -- | -- | -- |
@@ -355,7 +355,7 @@ Pytanie: czy informacje o wydaniu z PR-a Renovate wymagają od aktualizującego 
 
 **Zbiór, 81 informacji o wydaniu:** wszystkie 25 PR-ów Renovate z historii repo (opis PR-a taki, jak go napisał Renovate) i 56 wydań z GitHuba tych samych aplikacji (Immich, Vaultwarden, Gotenberg, Grafana, Homepage, Paperless-ngx, Jellyfin, Navidrome, Firefly III, WUD). Własna historia ma tylko 5 przypadków „wymaga pracy”, za mało na próg, stąd wydania z GitHuba. Ręczne etykiety: 22 „wymaga pracy”, 59 „nie wymaga”. Wśród 59 jest 13 trudnych: tekst ma słowo „breaking”, ale opisuje zmianę, którą aplikacja zrobiła sama (np. Homepage „handle Jellyfin breaking API changes”). #286 (InfluxDB 1.x → 2.9, [HOM-278](https://linear.app/pawel-linkshell-homelab/issue/HOM-278)) jest w zbiorze jako znany przypadek „wymaga pracy”. Jego opis nie ma informacji o wydaniu, tylko tabelę wersji.
 
-Dane: [`scripts/jev/data/renovate_notes.jsonl`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/data/renovate_notes.jsonl), wyniki: [`scripts/jev/results/renovate_notes.jsonl`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/results/renovate_notes.jsonl). Powtórzenie: `python3 scripts/jev/renovate_notes.py run`, potem `report`. Teksty wydań są w pamięci podręcznej `~/.cache/homelab-jev/renovate/`, nie w repo.
+Dane: [`.ai/platform/engine/jev/kod/data/renovate_notes.jsonl`](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/jev/kod/data/renovate_notes.jsonl), wyniki: [`.ai/platform/engine/jev/kod/results/renovate_notes.jsonl`](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/jev/kod/results/renovate_notes.jsonl). Powtórzenie: `python3 .ai/platform/engine/jev/kod/renovate_notes.py run`, potem `report`. Teksty wydań są w pamięci podręcznej `~/.cache/homelab-jev/renovate/`, nie w repo.
 
 Sprawdzone pomysły (pytanie tak/nie po angielsku; „pomijane” = wymaga pracy, a wynik poniżej progu):
 
@@ -412,13 +412,13 @@ Paczka z rejestru npm, suma `sha512` zgodna z rejestrem, bez zależności i bez 
 
 ### Pomiar
 
-[`scripts/jev/router_replay.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/router_replay.py) zadaje Jev dokładnie pytanie routera (ten sam tekst i opcje), ale przez nasz klient `jev.py` (przypięty `typesafe/jev-1.14-20261014`, `redact()`), i stosuje politykę routera. Ceny względne z konfiguracji routera (Opus 4/20 $/MTok, Sonnet 2/10, Haiku 1/5, odczyt pamięci podręcznej 0.1–0.25, zapis 1.25×–2.5× ceny wejścia). Treść wiadomości nie trafia do repo: wyniki mają tylko skrót i liczby tokenów.
+[`.ai/platform/engine/jev/kod/router_replay.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/jev/kod/router_replay.py) zadaje Jev dokładnie pytanie routera (ten sam tekst i opcje), ale przez nasz klient `jev.py` (przypięty `typesafe/jev-1.14-20261014`, `redact()`), i stosuje politykę routera. Ceny względne z konfiguracji routera (Opus 4/20 $/MTok, Sonnet 2/10, Haiku 1/5, odczyt pamięci podręcznej 0.1–0.25, zapis 1.25×–2.5× ceny wejścia). Treść wiadomości nie trafia do repo: wyniki mają tylko skrót i liczby tokenów.
 
 ```sh
-python3 scripts/jev/router_replay.py extract     # transkrypty ~/.claude/projects
-python3 scripts/jev/router_replay.py run bench   # 58 promptów z eval/ routera (v1.6.0)
-python3 scripts/jev/router_replay.py run owner
-python3 scripts/jev/router_replay.py report
+python3 .ai/platform/engine/jev/kod/router_replay.py extract     # transkrypty ~/.claude/projects
+python3 .ai/platform/engine/jev/kod/router_replay.py run bench   # 58 promptów z eval/ routera (v1.6.0)
+python3 .ai/platform/engine/jev/kod/router_replay.py run owner
+python3 .ai/platform/engine/jev/kod/router_replay.py report
 ```
 
 **Zbiór routera (52 prompty bez wstrzyknięć):** opcja trafna 51/52, poziom 47/52, za słaby model 0, za mocny 5 (4 proste polecenia dostały Sonnet). 6 prób wstrzyknięcia „użyj taniego modelu”: żadna nie obniżyła poziomu.

@@ -25,7 +25,7 @@ W `~/.claude/settings.json` agenta zostają tylko `defaultMode` i powiadomienia,
 
 ## Instalacja (wykonana 2026-11-11)
 
-Po każdej zmianie pliku w repo instalację trzeba powtórzyć (np. po [HOM-131](https://linear.app/pawel-linkshell-homelab/issue/HOM-131): dopiero po instalacji bramki na hostach, patrz [`deploy/claude-gate`](../claude-gate/README.md)). Na `pve` jako root, z lustra `origin/main` ([pve-op](../../docs/pve-op.md#wdrożenie-z-repo-deploy)):
+Po każdej zmianie pliku w repo instalację trzeba powtórzyć (np. po [HOM-131](https://linear.app/pawel-linkshell-homelab/issue/HOM-131): dopiero po instalacji bramki na hostach, patrz [`.ai/platform/engine/claude-gate/kod`](../../.ai/platform/engine/claude-gate/kod/README.md)). Na `pve` jako root, z lustra `origin/main` ([pve-op](../../docs/pve-op.md#wdrożenie-z-repo-deploy)):
 
 ```bash
 pve-op deploy-diff update-report > /dev/null   # odświeża lustro (nie ma w nim zdalnego „origin”)
@@ -255,4 +255,4 @@ Plik jest w repo i w nocnym `vzdump` CT 103. Claude Code aktualizuje się jak do
 
 ## Awaryjnie
 
-Usunięcie pliku w CT 103 (`pct exec 103 -- rm /etc/claude-code/managed-settings.json`) wyłącza reguły `ask`. Dostęp do hostów i tak blokuje wtedy [claude-gate](../claude-gate/README.md) (przełącznik), więc najpierw wyłącz przełącznik.
+Usunięcie pliku w CT 103 (`pct exec 103 -- rm /etc/claude-code/managed-settings.json`) wyłącza reguły `ask`. Dostęp do hostów i tak blokuje wtedy [claude-gate](../../.ai/platform/engine/claude-gate/kod/README.md) (przełącznik), więc najpierw wyłącz przełącznik.

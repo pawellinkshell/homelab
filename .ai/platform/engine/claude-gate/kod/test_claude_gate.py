@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Tests of the claude-gate lanes (HOM-131). Run: python3 deploy/claude-gate/test_claude_gate.py
+"""Tests of the claude-gate lanes (HOM-131). Run: python3 .ai/platform/engine/claude-gate/kod/test_claude_gate.py
 
-The rules themselves are tested in scripts/jev/test_pve_gate.py; here evaluate() is a stub.
+The rules themselves are tested in .ai/platform/engine/jev/kod/test_pve_gate.py; here evaluate() is a stub.
 """
 import importlib.machinery
 import importlib.util

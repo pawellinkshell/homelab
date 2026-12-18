@@ -42,7 +42,7 @@ IGNORED = {
 # Paths in text that are not files: scratch copies and traversal examples in tests or docs.
 IGNORED_SUFFIXES = (".tmp", ".example")
 # Recorded session states (HOM-1633): they name files deleted since, so they are not a source of truth.
-HISTORICAL = {"scripts/jev/data/sesje_stan.jsonl"}
+HISTORICAL = {".ai/platform/engine/jev/kod/data/sesje_stan.jsonl"}
 
 
 # Secret values (HOM-524): (rule name, regex). Group 1, when present, is the value itself.

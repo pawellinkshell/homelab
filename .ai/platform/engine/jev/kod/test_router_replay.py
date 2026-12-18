@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests for router_replay.py (HOM-301). No network, no transcripts.
 
-    python3 scripts/jev/test_router_replay.py
+    python3 .ai/platform/engine/jev/kod/test_router_replay.py
 """
 import os
 import sys

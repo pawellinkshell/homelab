@@ -57,7 +57,7 @@ TAIL_LINES = 40
 FINISHED_STATES = ("done", "stopped", "completed", "failed", "archived")
 STOP = ("finished", "asking-owner")
 
-# Rules. The owner/final patterns start from the HOM-303 baseline (scripts/jev/sesje_stan_pomiar.py).
+# Rules. The owner/final patterns start from the HOM-303 baseline (.ai/platform/engine/jev/kod/sesje_stan_pomiar.py).
 # Harness messages only (not tool output such as `gh run list --limit 4` or "Linear API error").
 LIMIT_RE = re.compile(r"(^|● )You'(ve|re) (hit|reached|out of) [^\n]{0,40}(limit|usage)|"
                       r"(^|● )(API Error: \d|Claude AI usage limit)|overloaded_error|^Try again$",

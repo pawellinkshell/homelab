@@ -54,9 +54,9 @@ class Podziel(unittest.TestCase):
         self.assertEqual(names(agent), ["deploy/homepage/config/services.yaml"])
 
     def test_test_of_class_c_script_goes_with_it(self):
-        owner, agent, notes = pp.podziel([f("scripts/jev/jev.py"), f("scripts/jev/test_jev.py"),
+        owner, agent, notes = pp.podziel([f(".ai/platform/engine/jev/kod/jev.py"), f(".ai/platform/engine/jev/kod/test_jev.py"),
                                           f("scripts/agent/test_linear.py"), f("docs/x.md")])
-        self.assertEqual(names(owner), ["scripts/jev/jev.py", "scripts/jev/test_jev.py"])
+        self.assertEqual(names(owner), [".ai/platform/engine/jev/kod/jev.py", ".ai/platform/engine/jev/kod/test_jev.py"])
         self.assertEqual(names(agent), ["scripts/agent/test_linear.py", "docs/x.md"])
         self.assertEqual(len(notes), 1)
 
