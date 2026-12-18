@@ -38,6 +38,9 @@ class Odmowa(Exception):
 
 
 def na_laptopie():
+    # native Windows has no /proc; ZDALNIE_OSRELEASE (tests, the fake CT 103) still decides alone
+    if sys.platform == "win32" and "ZDALNIE_OSRELEASE" not in os.environ:
+        return True
     path = os.environ.get("ZDALNIE_OSRELEASE", "/proc/sys/kernel/osrelease")
     try:
         return "microsoft" in Path(path).read_text().lower()

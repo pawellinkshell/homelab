@@ -191,7 +191,7 @@ Laptop (WSL) nie ma stanu, z którego korzystają niektóre skrypty: rejestru Or
 
 Dozwolone polecenia i flagi wymienia [`zdalne.json`](zdalne.json). `-h` i `--help` działają lokalnie.
 
-**Jak to działa.** `scripts/agent/zdalnie.py` rozpoznaje WSL i wysyła zapytanie przez `ssh ct103`. Klucz laptopa ma w CT 103 wymuszone polecenie [`laptop-brama`](laptop-brama): sprawdza listę, uruchamia skrypt z checkoutu `/home/claude/homelab` bez powłoki i odsyła wynik. Skrypt kończy pracę także po zerwaniu połączenia. Gdy ten checkout jest nieaktualny, działa stara wersja skryptu.
+**Jak to działa.** `scripts/agent/zdalnie.py` rozpoznaje WSL i natywnego Pythona Windows ([HOM-1777](https://linear.app/pawel-linkshell-homelab/issue/HOM-1777); zmienna `ZDALNIE_OSRELEASE` rozstrzyga sama, gdy jest ustawiona) i wysyła zapytanie przez `ssh ct103`. Na natywnym Windows alias `ct103` istnieje tylko, gdy właściciel doda go w `~/.ssh/config`; bez niego `automerge`, `handoff` i `wdroz.py` kończą się kodem 69 z komunikatem „brak połączenia z CT 103”, bez uruchomienia czegokolwiek lokalnie (`pr-review` na Windows i tak nie startuje: brak modułu `fcntl`). Klucz laptopa ma w CT 103 wymuszone polecenie [`laptop-brama`](laptop-brama): sprawdza listę, uruchamia skrypt z checkoutu `/home/claude/homelab` bez powłoki i odsyła wynik. Skrypt kończy pracę także po zerwaniu połączenia. Gdy ten checkout jest nieaktualny, działa stara wersja skryptu.
 
 | Kod | Znaczenie |
 |---|---|
