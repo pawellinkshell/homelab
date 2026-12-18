@@ -322,6 +322,31 @@ class Wiring(unittest.TestCase):
                 self.assertEqual(declared, listed)
 
 
+class NativeWindows(unittest.TestCase):
+    """HOM-1777 A1: native Windows Python is the laptop too, not only WSL."""
+
+    def run_guard(self, platform, osrelease):
+        code = ("import sys; sys.platform = %r; sys.path.insert(0, %r); import zdalnie; "
+                "zdalnie.tylko_ct103('x'); print('ran')" % (platform, str(ROOT / "scripts/agent")))
+        env = {k: v for k, v in os.environ.items() if k != "ZDALNIE_OSRELEASE"}
+        if osrelease:
+            env["ZDALNIE_OSRELEASE"] = osrelease
+        return subprocess.run([sys.executable, "-I", "-X", "utf8", "-c", code], env=env, capture_output=True,
+                              text=True, encoding="utf-8", timeout=30)
+
+    def test_native_windows_refuses_ct103_only_script(self):
+        r = self.run_guard("win32", "")
+        self.assertEqual(r.returncode, 69, r.stderr)
+        self.assertIn("działa tylko w CT 103", r.stderr)
+        self.assertNotIn("ran", r.stdout)
+
+    def test_osrelease_file_still_decides_when_set(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pve = Path(tmp) / "pve"
+            pve.write_text("7.0.14-25-pve\n")
+            self.assertEqual(self.run_guard("win32", str(pve)).returncode, 0)
+
+
 # HOM-757 A8: every script that reads machine-local state says where it works
 STATE = re.compile(r"""\.config/homelab|\.local/bin|["']\.config["'], *["']homelab|"""
                    r"""["']\.local["'] */ *["']bin|["']\.local["'], *["']bin["']""")
