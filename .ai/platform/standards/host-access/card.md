@@ -4,7 +4,7 @@ description: Platform standard for host access - three lanes (pve-op, claude-gat
 domain: platform
 code_refs: [docs/pve-op.md, docs/claude-gate.md]
 docs: [docs/pve-op.md, docs/claude-gate.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T16:29:44Z}
 stale_after: "2027-03-04"
 ---
 # Standard: host access
@@ -18,7 +18,7 @@ Platform standard (tier 0, [platform](../../card.md)). The op list, callers, vau
 - `deploy <component>` and `app-deploy <stack>` install from `origin/main` per the `manifest.json` in `.ai/modules/<x>/kod/` when that directory exists, else in `deploy/<x>/` (HOM-1156); the agent runs `.ai/platform/services/smoke/kod/wdroz.py <x>` (deploy + smoke + rollback on failure). [card host-access]
 - Lane 2 in `shadow` mode (`/etc/claude-gate/lane2-mode`) runs nothing: use lane 3. Read list = plainest form only; any other form goes to Jev plus a snapshot. [card host-access]
 - Lane 3's click comes only from the managed `ask` rule, so managed settings disable bypass mode; `scp`, `rsync`, ssh options and IP forms always ask. [card host-access; `docs/claude-gate.md` „Trzy pasy”]
-- After an owner merge touching `deploy/pve-op/**`: `ssh pve-op self-update-diff`, then `self-update`. `deploy/claude-gate/**` is installed by the owner only. [card host-access]
+- After an owner merge touching `.ai/platform/services/pve-op/kod/**`: `ssh pve-op self-update-diff`, then `self-update`. `deploy/claude-gate/**` is installed by the owner only. [card host-access]
 
 ## Do
 - Prefer pve-op; else lane 2; lane 3 when lane 2 is in shadow or stopped the command. Add `# HOM-xx` to lane 2 and 3 commands, never to `ssh pve-op` (a quoted `#` is rejected, an unquoted one never reaches it; its call log names the op); one combined call: state before, change, verify. [card host-access; `CLAUDE.md` „Host access”]

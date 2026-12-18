@@ -266,7 +266,7 @@ class UnitTest(unittest.TestCase):
 
     def test_deploy_dirs_follow_pve_op(self):
         # B = what pve-op deploys with a rollback: [apps] and [deploy] minus the class C ones
-        policy = (REPO / "deploy/pve-op/policy.toml").read_text()
+        policy = (REPO / ".ai/platform/services/pve-op/kod/policy.toml").read_text()
         apps = re.search(r"^\[apps\].*?^stacks = \[(.*?)\]", policy, re.M | re.S).group(1)
         self.assertEqual(sorted(re.findall(r'"([^"]+)"', apps)), sorted(am.APP_STACKS))
         comps = re.search(r"^\[deploy\].*?^components = \[(.*?)\]", policy, re.M | re.S).group(1)

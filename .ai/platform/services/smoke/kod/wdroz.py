@@ -3,7 +3,7 @@
 
     python3 .ai/platform/services/smoke/kod/wdroz.py [--renovate] <stack|component>      # e.g. homepage, paperless, bramka
 
-One entry for both (HOM-581): a name in pve-op `[deploy] components` (deploy/pve-op/policy.toml)
+One entry for both (HOM-581): a name in pve-op `[deploy] components` (.ai/platform/services/pve-op/kod/policy.toml)
 is a host component: `ssh pve-op deploy-diff` (nothing to do → no deploy), `ssh pve-op deploy`,
 the component's smoke checks when smoke.STACKS has them (else pve-op's own `systemctl is-active`
 after the restart is the check), and on ❌ or "files installed, then ..." `ssh pve-op

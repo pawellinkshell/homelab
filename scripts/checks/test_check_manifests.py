@@ -17,8 +17,9 @@ class ModuleCode(unittest.TestCase):
     def run_in(self, stack_dir, drop=None):
         root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, root)
-        os.makedirs(os.path.join(root, "deploy", "pve-op"))
-        shutil.copy(os.path.join(cm.ROOT, "deploy", "pve-op", "policy.toml"), os.path.join(root, "deploy", "pve-op"))
+        pve_op = os.path.join(".ai", "platform", "services", "pve-op", "kod")
+        os.makedirs(os.path.join(root, pve_op))
+        shutil.copy(os.path.join(cm.ROOT, pve_op, "policy.toml"), os.path.join(root, pve_op))
         shutil.copytree(os.path.join(cm.ROOT, ".ai", "modules", "wymiana", "kod"), os.path.join(root, stack_dir))
         if drop:
             os.remove(os.path.join(root, stack_dir, drop))

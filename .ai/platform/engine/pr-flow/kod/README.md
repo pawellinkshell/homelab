@@ -98,7 +98,7 @@ Kopia: stan jest w nocnym `vzdump` CT 103 i odtwarza się sam (pierwszy przebieg
 
 ## Wdrożenie i testy
 
-`ssh pve-op deploy pr-flow` (komponent w `deploy/pve-op/policy.toml`, `manifest.json` obok). Kopia: brak danych do kopiowania, stan odtwarza się sam; CT 103 jest w nocnym `vzdump`. Aktualizacje: Python i system przez `unattended-upgrades`; skrypty z repo przez `pve-op deploy`.
+`ssh pve-op deploy pr-flow` (komponent w `.ai/platform/services/pve-op/kod/policy.toml`, `manifest.json` obok). Kopia: brak danych do kopiowania, stan odtwarza się sam; CT 103 jest w nocnym `vzdump`. Aktualizacje: Python i system przez `unattended-upgrades`; skrypty z repo przez `pve-op deploy`.
 
 ```bash
 python3 .ai/platform/engine/pr-flow/kod/test_nadzorca.py

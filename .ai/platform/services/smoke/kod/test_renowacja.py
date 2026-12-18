@@ -378,7 +378,7 @@ class Pass(unittest.TestCase):
         """HOM-1192 A3: each pve-op `[apps]` stack is either deployed or manual, never both;
         manual = a database migrated on start (or no pipeline)."""
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), *[".."] * 5,
-                               "deploy", "pve-op", "policy.toml"), "rb") as f:
+                               ".ai", "platform", "services", "pve-op", "kod", "policy.toml"), "rb") as f:
             stacks = set(tomllib.load(f)["apps"]["stacks"])
         self.assertEqual(r.SCALENIA | (set(r.RECZNE) - r.KOMPONENTY), stacks)
         self.assertFalse(set(r.RECZNE) & r.SCALENIA)
@@ -468,7 +468,7 @@ class Pass(unittest.TestCase):
         self.state()
         hist = [commit("c2", "y (#52)", bot=False), commit("c1", "x (#51)", bot=False),
                 commit("old", "")]
-        files = {"c1": ["deploy/claude-gate/README.md", "deploy/pve-op/pve-op", "docs/a.md"],
+        files = {"c1": ["deploy/claude-gate/README.md", ".ai/platform/services/pve-op/kod/pve-op", "docs/a.md"],
                  "c2": ["deploy/langfuse/docker-compose.yml"]}
         rc, calls, fake, st = self.go(hist, files)
         self.assertEqual((calls, self.drift_calls), ([], []))
@@ -550,7 +550,7 @@ class Pass(unittest.TestCase):
 
     def test_component_and_stack_sets_match_pve_op(self):
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), *[".."] * 5,
-                               "deploy", "pve-op", "policy.toml"), "rb") as f:
+                               ".ai", "platform", "services", "pve-op", "kod", "policy.toml"), "rb") as f:
             pol = tomllib.load(f)
         self.assertEqual(r.KOMPONENTY, set(pol["deploy"]["components"]) - {"pve-op", "claude-gate"})
         self.assertLessEqual(r.SCALENIA, set(pol["apps"]["stacks"]))

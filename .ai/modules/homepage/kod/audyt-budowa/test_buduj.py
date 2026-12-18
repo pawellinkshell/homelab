@@ -211,8 +211,8 @@ class ResolverTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             for rel, text in {
-                    "deploy/pve-op/policy.toml": '[apps]\nstacks = ["app"]\n[deploy]\ncomponents = ["comp"]\n',
-                    "deploy/pve-op/pve-op": "",
+                    ".ai/platform/services/pve-op/kod/policy.toml": '[apps]\nstacks = ["app"]\n[deploy]\ncomponents = ["comp"]\n',
+                    ".ai/platform/services/pve-op/kod/pve-op": "",
                     ".ai/modules/homepage/kod/config/services.yaml": "",
                     "deploy/app/manifest.json": '{"ct": "999"}',
                     ".ai/modules/app/kod/manifest.json": '{"ct": "101"}',

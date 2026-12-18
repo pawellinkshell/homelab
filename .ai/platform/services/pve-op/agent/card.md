@@ -1,9 +1,9 @@
 ---
 type: Module
-description: pve-op service card (deploy/pve-op on pve): deploy and host-operation events, rules and agent profile; facts stay in OKF card host-access.
+description: pve-op service card (.ai/platform/services/pve-op/kod on pve): deploy and host-operation events, rules and agent profile; facts stay in OKF card host-access.
 code_refs: [.ai/platform/services/pve-op/agent/events.yaml, .ai/platform/services/pve-op/agent/invariants.yaml, .ai/platform/services/pve-op/agent/agent.yaml]
-docs: [deploy/pve-op/README.md, docs/claude-gate.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
+docs: [.ai/platform/services/pve-op/kod/README.md, docs/claude-gate.md]
+generated: {by: claude-code/homelab, at: 2026-12-18T16:29:44Z}
 stale_after: "2027-02-18"
 ---
 # pve-op (service card)
@@ -20,7 +20,7 @@ Contexts „Wdrożenia” (`deployments`) and „Dostęp do hostów” (`host-ac
 - Daily counter and Homepage view: `/var/lib/pve-op/state.json`, `/var/lib/pve-op-status/summary.json` (served by claude-gate).
 
 ## Do
-1. Read card [host-access](../../../../okf/host-access.md) before a change in `deploy/pve-op/`; after the owner merge: `self-update-diff`, `self-update`.
+1. Read card [host-access](../../../../okf/host-access.md) before a change in `.ai/platform/services/pve-op/kod/`; after the owner merge: `self-update-diff`, `self-update`.
 2. A new op that changes a host: decide whether `zdarzenia-hostow` should import it and add the event here.
 
 ## Don't
@@ -28,7 +28,7 @@ Contexts „Wdrożenia” (`deployments`) and „Dostęp do hostów” (`host-ac
 - Never deploy past pve-op (no `ssh docker` copies when the daily limit is used up).
 
 ## Check
-- `python3 deploy/pve-op/test_pve_op.py`; `scripts/agent/zdarzenie historia <stack>`.
+- `python3 .ai/platform/services/pve-op/kod/test_pve_op.py`; `scripts/agent/zdarzenie historia <stack>`.
 
 ## Glossary
 - op: one pve-op operation; read ops are free, changing ops count toward the daily limit.

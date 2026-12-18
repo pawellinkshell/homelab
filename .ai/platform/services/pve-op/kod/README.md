@@ -1,6 +1,6 @@
 # pve-op — zamknięta lista operacji root na `pve` (HOM-82)
 
-Opis, warstwy ochrony i model zagrożeń: [`docs/pve-op.md`](../../docs/pve-op.md).
+Opis, warstwy ochrony i model zagrożeń: [`docs/pve-op.md`](../../../../../docs/pve-op.md).
 
 | Plik | Cel na `pve` | Uwagi |
 |---|---|---|
@@ -11,8 +11,8 @@ Opis, warstwy ochrony i model zagrożeń: [`docs/pve-op.md`](../../docs/pve-op.m
 | — | `/var/lib/pve-op-status/summary.json` (katalog `0755`, plik `0644`) | Podsumowanie dla kafelka pve-op (czyta `claude-gate`); `/var/lib/pve-op` zostaje `0700` ([HOM-176](https://linear.app/pawel-linkshell-homelab/issue/HOM-176)) |
 | — | `/etc/pve-op/deploy_key`, `/etc/pve-op/github_known_hosts` | Klucz wdrożeniowy GitHuba tylko do odczytu i klucz hosta `github.com` (dla `deploy`) |
 | — | `/var/lib/pve-op/repo.git`, `/var/lib/pve-op/backup/` | Lustro `main` i poprzednie wersje plików po `deploy` i `self-update` (`backup/pve-op/`) |
-| `test_pve_op.py` | — (tylko w repo) | `python3 deploy/pve-op/test_pve_op.py` (też w `run_checks.py`); czekanie na blokadę sprawdza kolejność zdarzeń, nie czas (HOM-1323); polecenia, które w teście mają się nie udać, są w `self.failing`, nie w `self.fail` (to metoda `unittest`, HOM-1215) |
-| `../*/manifest.json` | — (czytane z `origin/main`) | Manifesty `deploy` i `app-deploy` (z kluczem `"ct"`); sprawdza je `scripts/checks/check_manifests.py` |
+| `test_pve_op.py` | — (tylko w repo) | `python3 .ai/platform/services/pve-op/kod/test_pve_op.py` (też w `run_checks.py`); czekanie na blokadę sprawdza kolejność zdarzeń, nie czas (HOM-1323); polecenia, które w teście mają się nie udać, są w `self.failing`, nie w `self.fail` (to metoda `unittest`, HOM-1215) |
+| `manifest.json` stosów i komponentów (`.ai/**/kod/` albo `deploy/*/`) | — (czytane z `origin/main`) | Manifesty `deploy` i `app-deploy` (z kluczem `"ct"`); sprawdza je `scripts/checks/check_manifests.py` |
 
 ## Użycie
 
@@ -43,17 +43,17 @@ ssh pve-op self-update              # instalacja obu z origin/main: testy, kopia
 
 Plik w manifeście stosu może mieć `"build": ["<usługa>"]` (HOM-417): gdy `app-deploy` go zmienia, najpierw uruchamia `docker compose build --pull <usługa>` (limit 900 s), potem `up -d`, które odtwarza kontener z nowym obrazem; `app-rollback` buduje go z przywróconych plików. Udaną przebudowę (build, `up -d` i test stanu) `pve-op` zapisuje w `built.json`, a `drift json` pokazuje ją w wierszu stosu jako `built: {usługa: commit}`; `app-rollback` ten zapis usuwa. `pr-etykiety` jeszcze tego pola nie czyta; czytnik to [HOM-1400](https://linear.app/pawel-linkshell-homelab/issue/HOM-1400). Tak działają obrazy lokalne `terminy` (paperless), `zbieracz` (zdrowie), `beets` i `essentia` (beets). Gdy kontekst budowania to katalog stosu z danymi, obok `Dockerfile` leży `Dockerfile.dockerignore` (BuildKit), żeby `build` nie wysyłał danych do Dockera (zdrowie, beets).
 
-`deploy` wymaga jednorazowej konfiguracji (klucz wdrożeniowy, lustro repo): [docs/pve-op.md](../../docs/pve-op.md#wdrożenie-z-repo-deploy).
+`deploy` wymaga jednorazowej konfiguracji (klucz wdrożeniowy, lustro repo): [docs/pve-op.md](../../../../../docs/pve-op.md#wdrożenie-z-repo-deploy).
 
 ## Aktualizacja `pve-op` i `policy.toml`
 
-Od HOM-286 po merge'u PR ze zmianą w `deploy/pve-op/` agent uruchamia `ssh pve-op self-update` ([opis](../../docs/pve-op.md#aktualizacja-samego-siebie-self-update)). `self-update` bierze `pve-op`, `policy.toml` i testy z katalogu komponentu (`deploy/pve-op/` albo, po przenosinach, `.ai/platform/services/pve-op/kod/`), HOM-1706. Ręcznie (właściciel, poziom 3) tylko pierwszą wersję z `self-update`, albo gdy `self-update` jest wyłączony lub zepsuty. Na `pve` jako root; pierwsze polecenie pobiera `main` do lustra `pve-op`:
+Od HOM-286 po merge'u PR ze zmianą w `.ai/platform/services/pve-op/kod/` agent uruchamia `ssh pve-op self-update` ([opis](../../../../../docs/pve-op.md#aktualizacja-samego-siebie-self-update)). `self-update` bierze `pve-op`, `policy.toml` i testy z katalogu komponentu (`.ai/platform/services/pve-op/kod/`, przed HOM-1793 `deploy/pve-op/`), HOM-1706. Ręcznie (właściciel, poziom 3) tylko pierwszą wersję z `self-update`, albo gdy `self-update` jest wyłączony lub zepsuty. Na `pve` jako root; pierwsze polecenie pobiera `main` do lustra `pve-op`:
 
 ```bash
 pve-op deploy-diff update-report
 G="git --git-dir=/var/lib/pve-op/repo.git"
-$G show refs/remotes/origin/main:deploy/pve-op/pve-op      | install -m 0755 /dev/stdin /usr/local/sbin/pve-op
-$G show refs/remotes/origin/main:deploy/pve-op/policy.toml | install -m 0644 /dev/stdin /etc/pve-op/policy.toml
+$G show refs/remotes/origin/main:.ai/platform/services/pve-op/kod/pve-op      | install -m 0755 /dev/stdin /usr/local/sbin/pve-op
+$G show refs/remotes/origin/main:.ai/platform/services/pve-op/kod/policy.toml | install -m 0644 /dev/stdin /etc/pve-op/policy.toml
 pve-op help | tail -4
 ```
 
@@ -65,8 +65,8 @@ Pliki zawsze z `origin/main` (obiekt git), nigdy z katalogu roboczego. Tak samo 
 # pve (root)
 useradd --system --create-home --shell /bin/sh pve-agent      # bez hasła, logowanie tylko kluczem
 install -d -m 0755 /etc/pve-op
-git -C <klon repo> show origin/main:deploy/pve-op/pve-op      | install -m 0755 /dev/stdin /usr/local/sbin/pve-op
-git -C <klon repo> show origin/main:deploy/pve-op/policy.toml | install -m 0644 /dev/stdin /etc/pve-op/policy.toml
+git -C <klon repo> show origin/main:.ai/platform/services/pve-op/kod/pve-op      | install -m 0755 /dev/stdin /usr/local/sbin/pve-op
+git -C <klon repo> show origin/main:.ai/platform/services/pve-op/kod/policy.toml | install -m 0644 /dev/stdin /etc/pve-op/policy.toml
 echo shadow > /etc/pve-op/mode
 
 cat > /etc/sudoers.d/pve-agent <<'EOF'
@@ -84,7 +84,7 @@ command="sudo -n /usr/local/sbin/pve-op --ssh",restrict,from="192.168.51.28" ssh
 
 Klucze: CT 103 `~claude/.ssh/id_ed25519_pve_op`, CT 104 `~dev/.ssh/id_ed25519_pve_op`, laptop właściciela w WSL `~pawel/.ssh/id_ed25519_pve_op` ([HOM-714](https://linear.app/pawel-linkshell-homelab/issue/HOM-714); działa tylko w domu, z adresu `192.168.51.28`). We wszystkich wpis `Host pve-op` w `~/.ssh/config` (`HostName 192.168.51.10`, `User pve-agent`, `StrictHostKeyChecking yes`; w CT 104 klucz hosta `pve` w `~/.ssh/known_hosts.pve-op`, wpisany z samego `pve`).
 
-W CT 103 Claude Code ma w ustawieniach zarządzanych ([`deploy/claude-code`](../claude-code/README.md)) regułę `allow` dla `Bash(ssh pve-op:*)` i `deny` dla `Bash(ssh pve-op -*)` oraz `Bash(ssh -* pve-op*)`: opcja ssh po nazwie hosta (np. `-o ProxyCommand=…`) uruchomiłaby polecenie lokalnie z pominięciem zatwierdzania.
+W CT 103 Claude Code ma w ustawieniach zarządzanych ([`deploy/claude-code`](../../../../../deploy/claude-code/README.md)) regułę `allow` dla `Bash(ssh pve-op:*)` i `deny` dla `Bash(ssh pve-op -*)` oraz `Bash(ssh -* pve-op*)`: opcja ssh po nazwie hosta (np. `-o ProxyCommand=…`) uruchomiłaby polecenie lokalnie z pominięciem zatwierdzania.
 
 Kafelek Homepage czyta `GET http://192.168.51.10:8765/api/pve-op` z `claude-gate` (po zmianie `claude-gate.py` zainstaluj go i zrestartuj `claude-gate`).
 

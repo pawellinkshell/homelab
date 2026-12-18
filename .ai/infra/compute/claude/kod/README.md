@@ -116,7 +116,7 @@ Stan: `~/.local/state/homelab/promocja-uwag.json` (ostatni tydzień, trwający p
 
 ## Wdrożenie i testy
 
-`ssh pve-op deploy claude` (komponent w `deploy/pve-op/policy.toml`, `manifest.json` obok). Kopia: brak danych do kopiowania, stan odtwarza się sam; CT 103 jest w nocnym `vzdump`. Aktualizacje: Python i system przez `unattended-upgrades`; skrypty z repo przez `pve-op deploy`.
+`ssh pve-op deploy claude` (komponent w `.ai/platform/services/pve-op/kod/policy.toml`, `manifest.json` obok). Kopia: brak danych do kopiowania, stan odtwarza się sam; CT 103 jest w nocnym `vzdump`. Aktualizacje: Python i system przez `unattended-upgrades`; skrypty z repo przez `pve-op deploy`.
 
 ```bash
 python3 .ai/infra/compute/claude/kod/test_ct103_zadanie_alarm.py

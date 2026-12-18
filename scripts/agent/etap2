@@ -102,8 +102,10 @@ SITO_PLIKI = 100  # HOM-894: at most this many files, checks and types in `run_c
 MATRIX_FILE = ".ai/verifiability-matrix.json"
 RECENZJA_B = "scripts/agent/recenzja-b"
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
-POLICY_PATH = "deploy/pve-op/policy.toml"
-OPS_PATH = "deploy/pve-op/pve-op"
+# HOM-1793: main may hold pve-op in either folder while it moves; the first that has both files wins
+PVE_OP_HOMES = (".ai/platform/services/pve-op/kod", "deploy/pve-op")
+POLICY_NAME = "pve-op policy.toml"  # names for messages
+PROGRAM_NAME = "pve-op program"
 # the three parts of a deploy plan are named by their labels, never inferred from words (HOM-1143 B5)
 LABEL = re.compile(r"(?<![\w-])(Przed wdrożeniem|Wdrożenie|Sprawdzenie|Wycofanie)\s*:", re.I)
 LABEL_FORM = "Sprawdzenie: <jak>; Wycofanie: <jak>"  # what the author writes; the step is generated
@@ -239,15 +241,22 @@ def deploy_targets(files):
 
 
 def policy_at(rev, cwd=None):
-    """Bytes of (pve-op policy, pve-op program) at `rev`; OSError when one cannot be read."""
-    out = []
-    for path in (POLICY_PATH, OPS_PATH):
-        r = subprocess.run(["git", "show", "%s:%s" % (rev, path)], cwd=cwd or ROOT, capture_output=True,
-                           timeout=120)
-        if r.returncode:
-            raise OSError("git show %s:%s: %s" % (rev, path, r.stderr.decode(errors="replace").strip()[:200]))
-        out.append(r.stdout)
-    return tuple(out)
+    """Bytes of (pve-op policy, pve-op program) at `rev`, both from one of PVE_OP_HOMES; OSError when
+    no folder gives both."""
+    errors = []
+    for home in PVE_OP_HOMES:
+        out = []
+        for name in ("policy.toml", "pve-op"):
+            path = "%s/%s" % (home, name)
+            r = subprocess.run(["git", "show", "%s:%s" % (rev, path)], cwd=cwd or ROOT, capture_output=True,
+                               timeout=120)
+            if r.returncode:
+                errors.append("git show %s:%s: %s" % (rev, path, r.stderr.decode(errors="replace").strip()[:200]))
+                break
+            out.append(r.stdout)
+        else:
+            return tuple(out)
+    raise OSError("; ".join(errors))
 
 
 def policy_source():
@@ -256,7 +265,7 @@ def policy_source():
     policy or the program is class C, so it needs no plan and its own copy is never read."""
     r = git("fetch", "-q", "origin", "main", timeout=180)
     if r.returncode:
-        raise OSError("git fetch for %s: %s" % (POLICY_PATH, r.stderr.strip()[-200:]))
+        raise OSError("git fetch for %s: %s" % (POLICY_NAME, r.stderr.strip()[-200:]))
     return policy_at("origin/main")
 
 
@@ -277,7 +286,7 @@ def parse_policy(data):
         section = pol.get(table, {})
         names = section.get(key, []) if isinstance(section, dict) else None
         if not isinstance(names, list) or not all(isinstance(x, str) for x in names):
-            raise ValueError("%s: [%s] %s is not a list of strings" % (POLICY_PATH, table, key))
+            raise ValueError("%s: [%s] %s is not a list of strings" % (POLICY_NAME, table, key))
     return pol
 
 
@@ -300,11 +309,11 @@ def parse_ops(data):
         values = {t.id: ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign)
                   for t in n.targets if isinstance(t, ast.Name) and t.id in names}
     except (SyntaxError, TypeError, ValueError, RecursionError) as e:
-        raise ValueError("%s: %s" % (OPS_PATH, e))
+        raise ValueError("%s: %s" % (PROGRAM_NAME, e))
     read, lanes = (values.get(x) for x in names)
     if (any(stores.count(x) != 1 for x in names) or not isinstance(read, set) or not isinstance(lanes, dict)
             or not all(isinstance(x, str) for x in (*read, *lanes))):
-        raise ValueError("%s: READ_OPS and LANES are not one literal set and dict of strings" % OPS_PATH)
+        raise ValueError("%s: READ_OPS and LANES are not one literal set and dict of strings" % PROGRAM_NAME)
     return read, set(lanes) - read
 
 

@@ -5,8 +5,7 @@
     "claude-gate": {"unit": "platform/engine/claude-gate", "stage": "HOM-1661", "owner_merge": true, "note": "class C; pve-op GATE_FILES"},
     "merge-guard": {"unit": "platform/engine/merge-guard", "stage": "HOM-1661", "owner_merge": false, "note": "units installed on CT 103 run scripts/agent/merge_guard from main-ro (PYTHONPATH)"},
     "merge-guard-rundy": {"unit": "platform/engine/merge-guard-rundy", "stage": "HOM-1661", "owner_merge": true, "note": "class C; CT 103 merge-guard-rundy-zainstaluj fetches raw .../main/deploy/merge-guard-rundy"},
-    "orca": {"unit": "platform/engine/orca", "stage": "HOM-1661", "owner_merge": true, "note": "class C folder"},
-    "pve-op": {"unit": "platform/services/pve-op", "stage": "HOM-1660", "owner_merge": true, "note": "class C; SELF_FILES/SELF_TESTS: merge a pve-op that reads the new path, self-update, then move"}
+    "orca": {"unit": "platform/engine/orca", "stage": "HOM-1661", "owner_merge": true, "note": "class C folder"}
   },
   "scripts": {
     "agent": {"unit": "split", "stage": "HOM-1661", "owner_merge": true, "note": "per file into engine units (pr-flow, merge-guard, handoff, tokens, ledger, claude-code, langfuse); ha-admin -> platform/engine/bramka; sekret -> platform/services/vaultwarden; automerge and klasy.json are class C; main-ro consumers on CT 103 (ct103-zadanie, nadzorca, pr-powiadomienia, handoff-par, merge-guard units) change first"},
