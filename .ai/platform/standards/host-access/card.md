@@ -4,7 +4,7 @@ description: Platform standard for host access - three lanes (pve-op, claude-gat
 domain: platform
 code_refs: [docs/pve-op.md, docs/claude-gate.md]
 docs: [docs/pve-op.md, docs/claude-gate.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T16:29:44Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T22:25:48Z}
 stale_after: "2027-03-04"
 ---
 # Standard: host access
