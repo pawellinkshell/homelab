@@ -235,7 +235,7 @@ Zakładka „Audyt” ma kafelki z małymi stronami. Każda strona opisuje jeden
 
 ## Beszel i Gatus (HOM-249)
 
-> Ocena i wybór narzędzi: [monitoring-ocena.md](../../../../docs/monitoring-ocena.md) (HOM-246). Metryki każdego stosu i kontenera CT 101: [README modułu metryki](../../metryki/kod/README.md#metryki-stosow). Limity pamięci i dysk CT 101: [README komponentu docker](../../../infra/compute/docker/kod/README.md#pamięć-ct-101-limity-kontenerów).
+> Ocena i wybór narzędzi: [monitoring-ocena.md](../../../../docs/monitoring-ocena.md) (HOM-246). Metryki każdego stosu i kontenera CT 101: [README modułu metryki](../../metryki/kod/README.md#metryki-każdego-stosu-i-kontenera). Limity pamięci i dysk CT 101: [README komponentu docker](../../../infra/compute/docker/kod/README.md#pamięć-ct-101-limity-kontenerów).
 
 | Narzędzie | Adres | Co pokazuje | Kafelek Homepage |
 |---|---|---|---|
