@@ -520,7 +520,7 @@ class Stosy(unittest.TestCase):
                 with open(path, encoding="utf-8") as f:
                     ct = str(json.load(f).get("ct", "101"))
                 self.assertEqual(wdroz.ssh_host(d), wdroz.SSH_HOSTS.get(ct, wdroz.CT101), d)
-        with open(os.path.join(deploy, "pve-op", "policy.toml"), "rb") as f:
+        with open(os.path.join(deploy, "..", ".ai", "platform", "services", "pve-op", "kod", "policy.toml"), "rb") as f:
             self.assertEqual(wdroz.policy(), tomllib.load(f))
 
     def test_a2_installed_copy_reads_moved_stack_from_home_checkout(self):
