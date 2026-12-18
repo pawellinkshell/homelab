@@ -22,7 +22,7 @@ from merge_guard.model import Action, Decision, Facts, Result, Stage, State  # n
 HEAD, OLD = "a" * 40, "b" * 40
 # etap2.podsumuj's text for a model-prompt head without origin/main (HOM-864)
 BEHIND_FINDING = "model-prompt: głowa nie zawiera origin/main (.claude/hooks/x.py)"
-UNIT = os.path.join(sources.ROOT, "deploy", "merge-guard", "merge-guard.service")
+UNIT = os.path.join(sources.ROOT, ".ai/platform/engine/merge-guard/kod", "merge-guard.service")
 
 
 def iso(epoch):
