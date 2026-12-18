@@ -4,7 +4,7 @@ description: Engine part triaz - read-only Linear triage: fixed-rule candidates,
 domain: agent-factory
 code_refs: [.ai/platform/engine/triaz/kod/**]
 docs: [docs/model-routing.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T16:13:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T20:01:52Z}
 stale_after: "2027-03-17"
 ---
 # Engine part: triaz (Linear triage)

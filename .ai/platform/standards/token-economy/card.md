@@ -4,7 +4,7 @@ description: Platform standard for token economy - short sessions, pinned models
 domain: agent-factory
 code_refs: [.ai/platform/engine/tokens/kod/audyt-tokenow-2026-11.md]
 docs: [docs/model-routing.md, .ai/platform/engine/tokens/kod/audyt-tokenow-2026-11.md, docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T13:52:06Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T20:01:52Z}
 stale_after: "2027-03-04"
 ---
 # Standard: token economy

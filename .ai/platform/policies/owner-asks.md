@@ -5,7 +5,7 @@ description: How to report to and ask the owner: Polish, full commands, full lin
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-12-16T22:36:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T20:01:52Z}
 sources:
   - {id: HOM-220, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-220"}
   - {id: HOM-564, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-564"}

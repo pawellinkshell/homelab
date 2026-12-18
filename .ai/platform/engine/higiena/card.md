@@ -4,7 +4,7 @@ description: Engine part higiena - repo hygiene scan and the post-merge audit, r
 domain: agent-factory
 code_refs: [.ai/platform/engine/higiena/kod/**]
 docs: [docs/clean-ai-workflow.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T17:17:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T20:01:52Z}
 stale_after: "2027-03-17"
 ---
 # Engine part: higiena (repo hygiene)

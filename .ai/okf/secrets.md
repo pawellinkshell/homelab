@@ -4,7 +4,7 @@ description: Where secrets live, the registry in docs/sekrety.md, the vault, and
 domain: foundations
 code_refs: [docs/sekrety.md, .ai/platform/services/vaultwarden/kod/README.md, docs/tozsamosc-agentow.md, docs/klucze-ssh-agenta.md, .ai/platform/services/vaultwarden/kod/**, scripts/agent/sekret, scripts/agent/test_sekret.py, scripts/checks/check_secrets.py, scripts/checks/test_check_secrets.py]
 docs: [docs/sekrety.md, docs/tozsamosc-agentow.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T14:54:10Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T20:01:52Z}
 stale_after: "2027-02-11"
 ---
 # Secrets: registry, vault, agent rules

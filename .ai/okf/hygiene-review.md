@@ -4,7 +4,7 @@ description: Hygiene review: .ai/platform/engine/higiena/kod scan (duplicates, o
 domain: agent-factory
 code_refs: [.ai/platform/engine/higiena/kod/higiena, .ai/platform/engine/higiena/kod/test_higiena.py, .ai/infra/compute/claude/kod/ct103-higiena.timer, .ai/platform/engine/higiena/kod/po_scaleniu.py, .ai/platform/engine/higiena/kod/test_po_scaleniu.py, .ai/platform/engine/orca/kod/promocja-uwag, .ai/platform/engine/orca/kod/test_promocja_uwag.py, .ai/orca/workflows/promocja-uwag.yaml]
 docs: [docs/agent-handoff.md, .ai/infra/compute/claude/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T13:50:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T20:01:52Z}
 stale_after: "2027-02-21"
 ---
 # Hygiene review

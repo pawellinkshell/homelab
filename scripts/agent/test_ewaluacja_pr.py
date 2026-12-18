@@ -59,7 +59,7 @@ sys.exit(3)
 class GateTest(unittest.TestCase):
     def setUp(self):
         base.PrReviewTest.setUp(self)
-        (self.tmp / "repo/.ai/platform/engine/orca/kod/przebieg").write_text(ENGINE)
+        (self.tmp / "repo/scripts/orca/przebieg").write_text(ENGINE)
         # HOM-1450: a local start-eval needs the engine repo's workflow file equal to origin/main
         wf = self.tmp / "repo/.ai/orca/workflows/agent-eval-rfc.yaml"
         wf.parent.mkdir(parents=True)

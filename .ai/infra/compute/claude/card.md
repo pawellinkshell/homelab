@@ -7,7 +7,7 @@ description: Compute unit CT 103 `claude` on node lenovo (192.168.51.15) - conta
 domain: agent-factory
 code_refs: [.ai/platform/engine/claude-code/kod/README.md, .ai/infra/compute/claude/kod/**]
 docs: [.ai/infra/nodes/lenovo/kod/README.md, docs/service-addresses.md, docs/aktualizacje.md, docs/architecture.md, .ai/platform/engine/claude-code/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T13:50:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T20:01:52Z}
 stale_after: "2027-03-04"
 ---
 # Compute `claude`: CT 103

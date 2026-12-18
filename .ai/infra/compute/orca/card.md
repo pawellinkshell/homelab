@@ -7,7 +7,7 @@ description: Compute unit CT 104 `orca` on node lenovo (192.168.51.16) - contain
 domain: agent-factory
 code_refs: [.ai/platform/engine/orca/kod/README.md, .ai/platform/engine/zapora-agentow/kod/104.fw]
 docs: [.ai/infra/nodes/lenovo/kod/README.md, docs/service-addresses.md, .ai/platform/engine/zapora-agentow/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T14:54:10Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T20:01:52Z}
 stale_after: "2027-03-04"
 ---
 # Compute `orca`: CT 104
