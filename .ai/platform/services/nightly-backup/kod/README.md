@@ -55,7 +55,6 @@ Gdy WoL się nie uda, `vzdump` do `pbs-wd12` kończy się błędem, hook urucham
 | `wake-pbs-for-backup.timer` | `/etc/systemd/system/wake-pbs-for-backup.timer` | `0644` |
 | `wake-pbs-for-backup-time.conf` | `/etc/systemd/system/wake-pbs-for-backup.timer.d/time.conf` (godzina 01:00) | `0644` |
 | `immich-after-vzdump` | `/usr/local/sbin/immich-after-vzdump` (hook) | `0700` |
-| `vaultwarden-db-backup` | `/usr/local/sbin/vaultwarden-db-backup` (spójna kopia bazy sejfu przed `vzdump`, [Sejf: kopia i dostęp awaryjny](../../vaultwarden/kod/README.md#sejf-awaryjnie)) | `0700` |
 | `zrzuty-baz` | `/usr/local/sbin/zrzuty-baz` (zrzuty baz do `/mnt/crucial/zrzuty` przed kopią poza domem, opis niżej) | `0700` |
 | `wait-for-vzdump` | `/usr/local/sbin/wait-for-vzdump` | `0700` |
 | `immich-pbs-backup` | `/usr/local/sbin/immich-pbs-backup` | `0700` |
@@ -120,7 +119,7 @@ Wpisy kopii należące do modułów (grupy PBS, foldery kopii poza domem, zrzuty
 
 ## Testy
 
-`python3 .ai/platform/services/nightly-backup/kod/test_nightly_backup.py`: wzorzec procesu `vzdump` (zadanie z harmonogramu, ręczne, bez fałszywych trafień na `vzdump-check` i `wait-for-vzdump`), limit czasu `wait-for-vzdump`, fazy hooka (`job-start` → kopia Vaultwardena, której błąd nie zatrzymuje `vzdump`), kopia Vaultwardena (przeniesienie do `kopie/`, prawa, retencja, błąd przy pustej bazie i nieoczekiwanym wyniku CLI), zrzuty baz (komplet plików, prawa 700/600, retencja, stara kopia sejfu, błąd `pg_dump`, plik bez nagłówka `PGDMP`, niezgodna suma po `pct pull`, CT 101 niedostępny), powiązanie `ExecStopPost`, składnia bash, brak sekretów, backup mediów po Immichu (pusty folder pominięty, błąd = kod 1), dokładna kolejność wywołań `backup`/`prune`, `required` i `before`, źródła i wykluczenia restic, brak pliku danych = błąd, kopia poza domem z udawanym resticiem (brak konfiguracji to nie błąd, hasło z prawami innymi niż 600 odrzucone, niezamontowany albo pusty Crucial = błąd, brak repozytorium, limit pasma i wykluczenia w poleceniu, niedzielny `prune` i `check`, nieczytelne pliki = ostrzeżenie, błąd nie kasuje daty ostatniej udanej kopii, instalacja narzędzi tylko przy zgodnej sumie, aktualizacja przez `self-update`, koniec przed 01:55).
+`python3 .ai/platform/services/nightly-backup/kod/test_nightly_backup.py`: wzorzec procesu `vzdump` (zadanie z harmonogramu, ręczne, bez fałszywych trafień na `vzdump-check` i `wait-for-vzdump`), limit czasu `wait-for-vzdump`, fazy hooka (`job-start` → kopia Vaultwardena, której błąd nie zatrzymuje `vzdump`), zrzuty baz (komplet plików, prawa 700/600, retencja, stara kopia sejfu, błąd `pg_dump`, plik bez nagłówka `PGDMP`, niezgodna suma po `pct pull`, CT 101 niedostępny), powiązanie `ExecStopPost`, składnia bash, brak sekretów, backup mediów po Immichu (pusty folder pominięty, błąd = kod 1), dokładna kolejność wywołań `backup`/`prune`, `required` i `before`, źródła i wykluczenia restic, brak pliku danych = błąd, kopia poza domem z udawanym resticiem (brak konfiguracji to nie błąd, hasło z prawami innymi niż 600 odrzucone, niezamontowany albo pusty Crucial = błąd, brak repozytorium, limit pasma i wykluczenia w poleceniu, niedzielny `prune` i `check`, nieczytelne pliki = ostrzeżenie, błąd nie kasuje daty ostatniej udanej kopii, instalacja narzędzi tylko przy zgodnej sumie, aktualizacja przez `self-update`, koniec przed 01:55).
 
 `python3 scripts/agent/test_zdarzenia_hostow.py`: `kopia-zdarzenie` (granica nocy, wynik z systemd, prawa 644, nigdy kod błędu), podpięcie w jednostkach i hooku.
 
@@ -128,7 +127,7 @@ Wpisy kopii należące do modułów (grupy PBS, foldery kopii poza domem, zrzuty
 
 ## Zrzuty baz przed kopią poza domem (HOM-250)
 
-Baza sejfu leży na dysku CT 109 (od HOM-370), Firefly i Spliit na dysku CT 101, więc w kopii są tylko jako część obrazu `vzdump`. Kopia poza domem ([Kopia poza domem](../../../../../docs/kopia-poza-domem.md), restic w [HOM-251](https://linear.app/pawel-linkshell-homelab/issue/HOM-251)) wysyła pliki z Cruciala, dlatego `zrzuty-baz` co noc odkłada je tam jako zwykłe pliki. Działa w hooku `job-start`, zaraz po `vaultwarden-db-backup`; błąd nie zatrzymuje `vzdump` (limit 15 min).
+Baza sejfu leży na dysku CT 109 (od HOM-370), Firefly i Spliit na dysku CT 101, więc w kopii są tylko jako część obrazu `vzdump`. Kopia poza domem ([Kopia poza domem](../../../../../docs/kopia-poza-domem.md), restic w [HOM-251](https://linear.app/pawel-linkshell-homelab/issue/HOM-251)) wysyła pliki z Cruciala, dlatego `zrzuty-baz` co noc odkłada je tam jako zwykłe pliki. Działa w hooku `job-start`, zaraz po `vaultwarden-db-backup` (komponent `vaultwarden`, [Sejf: kopia i dostęp awaryjny](../../vaultwarden/kod/README.md#sejf-awaryjnie)); błąd nie zatrzymuje `vzdump` (limit 15 min).
 
 | Katalog na `pve` | Co | Sprawdzenie |
 |---|---|---|

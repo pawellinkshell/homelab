@@ -1,9 +1,9 @@
 ---
 type: Module
 description: Vaultwarden vault in CT 109 krytyczne: stack, nightly DB copy, restore, /admin state, owner emergency access.
-code_refs: [.ai/platform/services/vaultwarden/kod/**, .ai/platform/services/nightly-backup/kod/vaultwarden-db-backup, .ai/platform/services/vaultwarden/agent/events.yaml, .ai/platform/services/vaultwarden/agent/invariants.yaml, .ai/platform/services/vaultwarden/agent/agent.yaml]
+code_refs: [.ai/platform/services/vaultwarden/kod/**, .ai/platform/services/vaultwarden/agent/events.yaml, .ai/platform/services/vaultwarden/agent/invariants.yaml, .ai/platform/services/vaultwarden/agent/agent.yaml]
 docs: [.ai/platform/services/vaultwarden/kod/README.md, docs/sekrety.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T20:30:36Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T11:41:54Z}
 stale_after: "2027-02-12"
 ---
 # Vaultwarden: the only vault
@@ -14,7 +14,7 @@ Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`
 ## Facts
 - CT 109 `krytyczne` `/opt/vaultwarden` (moved from CT 101 on 2026-11-22, HOM-370; stopped old copy stays in CT 101 until the owner confirms): `vaultwarden/server` + Tailscale sidecar `vault` (https://vault.tail5ef6d5.ts.net, Tailscale only, no LAN port). One user (owner), `SIGNUPS_ALLOWED=false`.
 - Data `/opt/vaultwarden/vw-data` (SQLite `db.sqlite3` + WAL, `attachments/`, `rsa_key.pem`, `icon_cache/`), root-owned; on the CT 109 disk, so in nightly vzdump (nights before 2026-11-22: CT 101 backups).
-- Not an `app-deploy` stack (not in `deploy/pve-op/policy.toml` `[apps]`): compose changes are deployed by hand (lane 2/3, `.bak-pr<n>`), see `docs/aktualizacje.md`. Decision kept in HOM-417: the password vault stays out of `[apps]` and class B (owner deploys it). The compose joins the external Docker network `sejf-zdrowie` (created by stack `homepage`, alias `sejf`): Gatus and the tile probe `http://sejf/alive` (HOM-370); deploy homepage first.
+- Not an `app-deploy` stack (not in `deploy/pve-op/policy.toml` `[apps]`): compose changes are deployed by hand (the pve-op component `vaultwarden` installs only the copy script on `pve`, HOM-1710; lane 2/3, `.bak-pr<n>`), see `docs/aktualizacje.md`. Decision kept in HOM-417: the password vault stays out of `[apps]` and class B (owner deploys it). The compose joins the external Docker network `sejf-zdrowie` (created by stack `homepage`, alias `sejf`): Gatus and the tile probe `http://sejf/alive` (HOM-370); deploy homepage first.
 - Nightly DB copy (HOM-227): vzdump hook phase `job-start` (pbs-wd12) runs `pve:/usr/local/sbin/vaultwarden-db-backup` → `pct exec 109` `vaultwarden backup` (built-in CLI, VACUUM INTO) → `vw-data/kopie/db_<UTC>.sqlite3` (700/600 root), `integrity_check` + users ≥ 1, keep 7. A failure never stops vzdump.
 - Offsite input (HOM-250): `zrzuty-baz` right after copies the newest `kopie/` file (< 3 h old, rechecked) + `attachments/`/`sends/` tar to `pve:/mnt/crucial/zrzuty/vaultwarden/` (host root 700/600), card [backup](../../../../okf/backup.md).
 - Result line lands in the vzdump task log (PVE API `/nodes/pve/tasks/<UPID>/log`): `Vaultwarden: kopia kopie/db_…: integrity ok, …` or `BŁĄD: …`.
@@ -24,7 +24,7 @@ Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`
 
 ## Do
 1. Restore / emergency steps: `.ai/platform/services/vaultwarden/kod/README.md` (Polish, owner-facing).
-2. Change the copy: edit `.ai/platform/services/nightly-backup/kod/vaultwarden-db-backup`, run `python3 .ai/platform/services/nightly-backup/kod/test_nightly_backup.py`, deploy per card [backup](../../../../okf/backup.md).
+2. Change the copy: edit `.ai/platform/services/vaultwarden/kod/vaultwarden-db-backup`, run `python3 .ai/platform/services/vaultwarden/kod/test_vaultwarden_db_backup.py`; class C, after the owner's merge `ssh pve-op deploy vaultwarden` outside 01:00–05:00.
 
 ## Don't
 - Never read, copy out or log `vw-data` files beyond a throwaway restore test that is deleted afterwards (`rsa_key.pem` signs sessions).

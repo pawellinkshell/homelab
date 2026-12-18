@@ -360,8 +360,11 @@ class Parity(unittest.TestCase):
             mc.HOSTSTATS_PY, "MODULE_STACK_NAMES", "MODULE_CONTAINER_TILES", "MODULE_PINNED_BY",
             "MODULE_DUMPS_NAMES")
         owned = {stack: data["hoststats"] for stack, data, _ in self.each() if "hoststats" in data}
+        # HOM-1785: update_tile needs `ct` in the manifest, and the vault's installs only on pve, so
+        # its entries stay by hand, all of them, and its module.yaml has no `hoststats`
+        self.assertNotIn("vaultwarden", owned)
         for runner in (names, tiles, tiles_109, dump_names):
-            self.assertEqual(set(runner) & {stack for stack, _ in self.owners.values()}, set())
+            self.assertEqual(set(runner) & {stack for stack, _ in self.owners.values()}, {"vaultwarden"})
         self.assertEqual(module_names, {s: h["name"] for s, h in owned.items() if "name" in h})
         self.assertEqual({s: sorted(c) for s, c in module_tiles.items()},
                          {"immich": ["immich_machine_learning", "immich_postgres", "immich_redis",

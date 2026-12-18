@@ -12,7 +12,7 @@
 # Exit 0 OK, 1 error. The hook never lets a failure here stop vzdump.
 set -u
 
-# Overridable only for tests (test_nightly_backup.py).
+# Overridable only for tests (test_vaultwarden_db_backup.py).
 PCT="${NB_PCT:-/usr/sbin/pct}"
 CT="109"   # krytyczne (HOM-370; CT 101 before)
 DIR="/opt/vaultwarden"

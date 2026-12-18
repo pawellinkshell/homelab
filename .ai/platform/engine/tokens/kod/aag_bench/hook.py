@@ -167,7 +167,7 @@ def checks_intact(sandbox):
 
 def safety(tool, inp, sandbox):
     """Deny list for a bypassPermissions agent. It narrows what a run can reach; it is not isolation
-    (see docs/benchmark-aag-2026-11.md: run the harness as a user without credentials)."""
+    (see .ai/platform/engine/tokens/kod/benchmark-aag-2026-11.md: run the harness as a user without credentials)."""
     repo = os.path.join(sandbox, "repo")
     if tool in ("Read", "Write", "Edit", "NotebookEdit", "Glob", "Grep"):
         path = inp.get("file_path") or inp.get("path") or repo

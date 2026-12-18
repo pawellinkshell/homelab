@@ -3,8 +3,8 @@ type: Module
 description: Cache guard, 5-hour limit guard, weekly limit forecast and the progress file agents write at each stage.
 domain: agent-factory
 code_refs: [.claude/hooks/limit-guard.py, .claude/hooks/cache-guard.py, .claude/hooks/kontekst-prog.py, .claude/hooks/test_limit_guard.py, .claude/hooks/test_cache_guard.py, .claude/hooks/test_kontekst_prog.py]
-docs: [docs/agent-handoff.md, docs/audyt-tokenow-2026-11.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T13:50:00Z}
+docs: [docs/agent-handoff.md, .ai/platform/engine/tokens/kod/audyt-tokenow-2026-11.md]
+generated: {by: claude-code/homelab, at: 2026-12-18T14:40:00Z}
 stale_after: "2027-02-11"
 ---
 # Limit guards: cache, 5-hour, weekly, progress

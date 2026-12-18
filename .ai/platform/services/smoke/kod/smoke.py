@@ -531,6 +531,11 @@ def wud_krytyczne_kontenery():
     return kontenery("wud-krytyczne", "krytyczne")()
 
 
+def sejf_kontenery():
+    # HOM-1785: the component is one oneshot script run by the vzdump hook; it copies the database through this container
+    return kontenery("vaultwarden", "krytyczne")()
+
+
 def serwer_orca():
     """HOM-1186: /orca/zdrowie of CT 104 (no login) is 503 when orcad is down, also when the laptop
     started it, which `systemctl` would not show."""

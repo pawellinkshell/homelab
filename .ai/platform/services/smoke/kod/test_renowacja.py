@@ -369,7 +369,7 @@ class Pass(unittest.TestCase):
         """HOM-1192 A4: no app-deploy pipeline → no deploy, a reason, no owner issue."""
         self.state()
         hist = [commit("c1", "x (#22)"), commit("old", "")]
-        rc, calls, fake, st = self.go(hist, {"c1": ["deploy/vaultwarden/docker-compose.yml"]})
+        rc, calls, fake, st = self.go(hist, {"c1": ["deploy/nowystos/docker-compose.yml"]})
         self.assertEqual(calls, [])
         self.assertFalse(self.linear.called)
         self.assertIn("brak potoku `app-deploy`", dict(fake.comments())["22"])
@@ -429,6 +429,7 @@ class Pass(unittest.TestCase):
         self.assertEqual(r.tryb("docker", other)[0], "komentarz")    # night-only component
         self.assertEqual(r.tryb("bramka", bot)[0], "komentarz")        # Renovate in a component
         self.assertEqual(r.tryb("vaultwarden", bot)[0], "komentarz")
+        self.assertEqual(r.tryb("vaultwarden", other)[0], "komentarz")  # HOM-1785: never deployed by itself
 
     # --- HOM-1613: the zdrowie ask ----------------------------------------
     ZDROWIE = {"c1": [".ai/modules/zdrowie/kod/docker-compose.yml"]}

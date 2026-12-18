@@ -3,8 +3,8 @@ type: Module
 description: How many agent sessions run at once: nadzorca supervisor, pace from limits and resources, budget per issue, parallel handoff.
 domain: agent-factory
 code_refs: [.ai/platform/engine/pr-flow/kod/nadzorca, scripts/agent/pojemnosc, scripts/agent/handoff-par, scripts/agent/sesje-stan]
-docs: [docs/agent-handoff.md, docs/audyt-tokenow-2026-11.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T13:50:00Z}
+docs: [docs/agent-handoff.md, .ai/platform/engine/tokens/kod/audyt-tokenow-2026-11.md]
+generated: {by: claude-code/homelab, at: 2026-12-18T14:40:00Z}
 stale_after: "2027-02-11"
 ---
 # AI capacity: supervisor, pace, budget, parallel sessions

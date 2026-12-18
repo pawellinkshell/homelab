@@ -701,8 +701,9 @@ class Parsing(unittest.TestCase):
         known = wdrozenie.known_dirs(RENOWACJA)
         self.assertIn("homepage", known)
         self.assertIn("tokens", known)
+        self.assertIn("vaultwarden", known)
         self.assertIn("immich", known)  # RECZNE: renowacja comments „wdrożenie ręczne”
-        files = [{"filename": f} for f in ("deploy/homepage/a", "deploy/vaultwarden/x",
+        files = [{"filename": f} for f in ("deploy/homepage/a", "deploy/nowystos/x",
                                            "deploy/README.md", "scripts/agent/x")]
         self.assertEqual(dirs_of(files, known), ["homepage"])
 
