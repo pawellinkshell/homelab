@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/smoke/wdroz.py (HOM-174). Run: python3 scripts/smoke/test_wdroz.py"""
+"""Tests for .ai/platform/services/smoke/kod/wdroz.py (HOM-174). Run: python3 .ai/platform/services/smoke/kod/test_wdroz.py"""
 import io
 import json
 import os
@@ -266,7 +266,7 @@ class Wdroz(unittest.TestCase):
         """HOM-1448 A1: the longest pve-op compose_up (build, up -d, restarts, state check) fits SSH_TIMEOUT."""
         import importlib.machinery
         import importlib.util
-        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "deploy", "pve-op", "pve-op")
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), *[".."] * 5, "deploy", "pve-op", "pve-op")
         loader = importlib.machinery.SourceFileLoader("pve_op_limits", path)
         po = importlib.util.module_from_spec(importlib.util.spec_from_loader("pve_op_limits", loader))
         loader.exec_module(po)
@@ -336,7 +336,7 @@ class Wdroz(unittest.TestCase):
         unit's TimeoutStartSec holds with the real numbers."""
         import re
         import renowacja
-        root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+        root = os.path.join(os.path.dirname(os.path.abspath(__file__)), *[".."] * 5)
         src = open(os.path.join(root, "deploy", "pve-op", "pve-op"), encoding="utf-8").read()
         num = {k: int(re.search(rf"^{k} = (\d+)", src, re.M).group(1))
                for k in ("BUILD_TIMEOUT", "COMPOSE_TIMEOUT")}
@@ -355,7 +355,7 @@ class Wdroz(unittest.TestCase):
     def test_every_app_stack_has_smoke(self):
         """HOM-583: no way out through NO_SMOKE any more (the full check is in test_smoke.py)."""
         import tomllib
-        path = os.path.join(wdroz.smoke.HERE, "..", "..", "deploy", "pve-op", "policy.toml")
+        path = os.path.join(wdroz.smoke.HERE, *[".."] * 5, "deploy", "pve-op", "policy.toml")
         with open(path, "rb") as f:
             stacks = tomllib.load(f)["apps"]["stacks"]
         self.assertIn("homepage", stacks)
@@ -446,7 +446,7 @@ class Ledger(unittest.TestCase):
     def test_event_reaches_zdarzenie(self):
         with tempfile.TemporaryDirectory() as d, \
                 mock.patch.dict(os.environ, {"ZDARZENIA_PLIK": os.path.join(d, "z.jsonl")}):
-            r = subprocess.run([sys.executable, "-I", os.path.join(wdroz.HERE, "..", "agent",
+            r = subprocess.run([sys.executable, "-I", os.path.join(wdroz.HERE, *[".."] * 5, "scripts", "agent",
                                                                    "zdarzenie"), "typy"],
                                capture_output=True, text=True)
             known = "deployments.smoke.finished" in r.stdout
@@ -513,7 +513,7 @@ class Stosy(unittest.TestCase):
     """HOM-1154: manifest and policy paths come from stosy.py."""
 
     def test_a1_same_host_and_policy_as_before(self):
-        deploy = os.path.join(wdroz.HERE, "..", "..", "deploy")
+        deploy = os.path.join(wdroz.HERE, *[".."] * 5, "deploy")
         for d in sorted(os.listdir(deploy)):
             path = os.path.join(deploy, d, "manifest.json")
             if os.path.isfile(path):

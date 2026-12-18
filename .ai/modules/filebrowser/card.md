@@ -4,7 +4,7 @@ description: Module filebrowser - FileBrowser Quantum in CT 101 on :8090, contex
 parent: personal-data
 code_refs: [.ai/modules/filebrowser/kod/**]
 docs: [.ai/modules/filebrowser/kod/README.md, docs/service-addresses.md, docs/lenovo-pve.md, docs/logowanie.md, docs/sekrety.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T18:46:49Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
 stale_after: "2027-03-04"
 ---
 # Module: filebrowser
@@ -35,4 +35,4 @@ Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `med
 - Never publish `:8090` on all addresses (invariant `lan-only-on-ct101`) and never put this instance behind Funnel.
 
 ## Check
-- `python3 scripts/smoke/smoke.py filebrowser`.
+- `python3 .ai/platform/services/smoke/kod/smoke.py filebrowser`.

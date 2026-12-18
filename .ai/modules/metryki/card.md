@@ -4,7 +4,7 @@ description: Module metryki - per-container and per-stack metrics exporter, stat
 parent: foundations
 code_refs: [.ai/modules/metryki/kod/**]
 docs: [.ai/modules/metryki/kod/README.md, docs/monitoring.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T15:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
 stale_after: "2027-03-04"
 ---
 # Module: metryki
@@ -35,4 +35,4 @@ Tier 2 module of domain [foundations](okf:domains/foundations) (context `observa
 - Never give the file-reading container a network.
 
 ## Check
-- `curl -s http://192.168.51.12:8180/zdrowie` → `stats_wiek_s` below 60; `python3 scripts/smoke/smoke.py metryki`.
+- `curl -s http://192.168.51.12:8180/zdrowie` → `stats_wiek_s` below 60; `python3 .ai/platform/services/smoke/kod/smoke.py metryki`.

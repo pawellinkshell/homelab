@@ -2,11 +2,11 @@
 """smoke.py: tests that services work, not only that a port answers (HOM-174).
 
 Usage (from CT 103 or any LAN host, read-only, stdlib only):
-    python3 scripts/smoke/smoke.py              # every stack
-    python3 scripts/smoke/smoke.py immich adguard
-    python3 scripts/smoke/smoke.py --list
-    python3 scripts/smoke/smoke.py --json paperless
-    python3 scripts/smoke/smoke.py --zapisz /var/lib/claude-usage/smoke.json   # Homepage tile
+    python3 .ai/platform/services/smoke/kod/smoke.py              # every stack
+    python3 .ai/platform/services/smoke/kod/smoke.py immich adguard
+    python3 .ai/platform/services/smoke/kod/smoke.py --list
+    python3 .ai/platform/services/smoke/kod/smoke.py --json paperless
+    python3 .ai/platform/services/smoke/kod/smoke.py --zapisz /var/lib/claude-usage/smoke.json   # Homepage tile
 
 Every app check goes through the agent read-only gate on CT 101 (HOM-247): health paths via
 port 8200 `/zdrowie/<app>` (no credentials), data reads via the per-service gate ports with the
@@ -900,7 +900,7 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "agent"))
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), *[".."] * 5, "scripts", "agent"))
     try:
         import zdalnie
     except ModuleNotFoundError:

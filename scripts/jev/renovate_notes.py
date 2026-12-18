@@ -23,8 +23,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import jev  # noqa: E402
 
-# Question, chunking and threshold the renowacja step uses (scripts/smoke/notatki.py).
-sys.path.insert(0, os.path.join(HERE, "..", "smoke"))
+# Question, chunking and threshold the renowacja step uses (.ai/platform/services/smoke/kod/notatki.py).
+sys.path.insert(0, os.path.join(HERE, "..", "..", ".ai", "platform", "services", "smoke", "kod"))
 from notatki import PYTANIE, CHUNK, split_pr_body, chunks, state  # noqa: E402
 
 DATA = os.path.join(HERE, "data", "renovate_notes.jsonl")

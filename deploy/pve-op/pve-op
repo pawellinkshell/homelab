@@ -866,7 +866,7 @@ def blob(commit, path):
     return git("cat-file", "blob", parts[2], text=False)
 
 
-# copy of KORZENIE and katalog() from scripts/smoke/stosy.py (one file on the host, no import from
+# copy of KORZENIE and katalog() from .ai/platform/services/smoke/kod/stosy.py (one file on the host, no import from
 # the repo); test_a3_parity_with_stosy keeps them equal. No file-system default for `exists` here.
 KORZENIE = (".ai/modules/{x}/kod", ".ai/platform/engine/{x}/kod", ".ai/platform/services/{x}/kod",
             ".ai/infra/updates/{x}/kod", ".ai/infra/compute/{x}/kod", "deploy/{x}")

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/smoke/notatki.py (HOM-302). Run: python3 scripts/smoke/test_notatki.py"""
+"""Tests for .ai/platform/services/smoke/kod/notatki.py (HOM-302). Run: python3 .ai/platform/services/smoke/kod/test_notatki.py"""
 import os
 import sys
 import unittest
@@ -82,7 +82,7 @@ class Notes(unittest.TestCase):
         import shutil
         import subprocess
         import tempfile
-        root = os.path.join(HERE, "..", "..")
+        root = os.path.join(HERE, *[".."] * 5)
         with tempfile.TemporaryDirectory() as d:
             for f in ("renowacja.py", "moduly.json", "notatki.py", "jev.py", "stosy.py"):
                 shutil.copy(os.path.join(root, ".ai", "platform", "services", "smoke", "kod", f), d)
@@ -94,7 +94,7 @@ class Notes(unittest.TestCase):
             self.assertTrue(out.stdout.strip().startswith(d))
 
     def test_question_and_chunking_match_the_measurement(self):
-        sys.path.insert(0, os.path.join(HERE, "..", "jev"))
+        sys.path.insert(0, os.path.join(HERE, *[".."] * 5, "scripts", "jev"))
         import renovate_notes
         self.assertEqual(renovate_notes.Q_PLAIN, n.PYTANIE)
         self.assertIs(renovate_notes.chunks, n.chunks)

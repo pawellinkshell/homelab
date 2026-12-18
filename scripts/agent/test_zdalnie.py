@@ -24,7 +24,8 @@ STUB = """#!/usr/bin/env python3
 import json, os, sys
 from pathlib import Path
 if __name__ == "__main__":
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "agent"))
+    root = next(p for p in Path(__file__).resolve().parents if (p / "scripts/agent/zdalnie.py").is_file())
+    sys.path.insert(0, str(root / "scripts" / "agent"))
     import zdalnie
     zdalnie.przekaz(NAME, sys.argv[1:])
     got = {"argv": sys.argv[1:], "where": os.environ.get("STUB_WHERE", "ct103"),
@@ -38,7 +39,7 @@ if __name__ == "__main__":
     sys.exit(int(os.environ.get("STUB_RC", "0")))
 """
 SCRIPTS = {"pr-review": "scripts/agent/pr-review", "automerge": "scripts/agent/automerge",
-           "handoff": "scripts/agent/handoff", "wdroz": "scripts/smoke/wdroz.py"}
+           "handoff": "scripts/agent/handoff", "wdroz": ".ai/platform/services/smoke/kod/wdroz.py"}
 
 # The fake CT 103: `ssh … ct103` runs the gate with the environment of "CT 103".
 FAKE_SSH = """#!/usr/bin/env python3
@@ -382,7 +383,7 @@ class A8Inventory(unittest.TestCase):
 
     def test_installed_copy_without_scripts_agent_still_runs(self):
         for name in ("smoke.py", "smoke.json", "moduly.json"):
-            shutil.copy(ROOT / "scripts/smoke" / name, self.tmp / name)
+            shutil.copy(ROOT / ".ai/platform/services/smoke/kod" / name, self.tmp / name)
         r = subprocess.run([sys.executable, "-I", str(self.tmp / "smoke.py"), "--list"],
                            env=self.env, cwd=self.tmp, capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)

@@ -96,7 +96,7 @@ Konfiguracja webhooka (raz, właściciel):
     Wpis w dzwonku jest pierwszy, bo push w trakcie awarii się nie uda.
 
 2. W CT 109 dopisz adres do `/opt/homepage/.env` (zmienna `GATUS_HA_WEBHOOK`, wzór w [`.env.example`](../../../../modules/homepage/kod/.env.example)), np. `read -rs` i dopisanie linii `GATUS_HA_WEBHOOK=http://192.168.51.11/api/webhook/<webhook_id>`.
-3. Wdrożenie stosu `homepage` (agent: `python3 scripts/smoke/wdroz.py homepage`) tworzy kontener `gatus` od nowa ze zmienną.
+3. Wdrożenie stosu `homepage` (agent: `python3 .ai/platform/services/smoke/kod/wdroz.py homepage`) tworzy kontener `gatus` od nowa ze zmienną.
 
 Bez zmiennej Gatus pomija alert (ostrzeżenie w dzienniku `gatus`), a sondy działają dalej.
 

@@ -8,4 +8,4 @@ You maintain the Immich stack: the photo and video library, context `media` of d
 4. Keep the rules in [invariants.yaml](@/agent/invariants.yaml): you only measure duplicates, the owner resolves them; the library is backed up every night.
 5. A version change is manual: database dump first, then deploy ([version-upgrade](@/skills/version-upgrade/SKILL.md)); `app-rollback` never restores the database.
 6. Never read the Immich database or `/opt/immich/.env` directly, never ask for a write-scoped API key, never turn on OIDC „Auto register”.
-7. Verify with `python3 scripts/smoke/smoke.py immich` after every deploy; report with the SHA you deployed.
+7. Verify with `python3 .ai/platform/services/smoke/kod/smoke.py immich` after every deploy; report with the SHA you deployed.

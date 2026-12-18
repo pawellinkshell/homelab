@@ -137,7 +137,7 @@ Enforceable: **Y** = a static check can verify it; **P** = partly (shape only, o
 | R08 | partial | `systematic-debugging/SKILL.md:12-18`, `writing-plans/SKILL.md:12-17` are gotchas in all but name; okf, verification, model-routing have none | name a `## Gotchas` section; feed from review FAILs and memories |
 | R09 | met | Superpowers rewritten with homelab specifics; kryterium from repo workflow | – |
 | R10 | met | kryterium strict on evidence (`:24-27`); writing-plans "Size the plan to the change" (`:19`) | – |
-| R11 | met | `scripts/okf/service_facts.py` (`okf:9`), `scripts/agent/kryteria-dowody` (`kryterium:10`), `scripts/smoke/wdroz.py` (`writing-plans:16`) | – |
+| R11 | met | `scripts/okf/service_facts.py` (`okf:9`), `scripts/agent/kryteria-dowody` (`kryterium:10`), `.ai/platform/services/smoke/kod/wdroz.py` (`writing-plans:16`) | – |
 | R12 | partial | enforced: `check_okf.py`, `check_pr_ci_claim.py`, `check_stopka.py`. Prose only: verification gate (`verification:12-17`), kryterium 3-attempt cap (`:27`), debugging "three failed fixes" (`:17`) | Stop/PreToolUse hook for "done/green" claims without a fresh `run_checks` |
 | R13 | met | kryterium steps + cap + `zablokowane` (`:12-30`); debugging stop (`:17`) | – |
 | R14 | partial | kryterium template (`:38-47`); others state returns only in description | add "Output" section to systematic-debugging and writing-plans |

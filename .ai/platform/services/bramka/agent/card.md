@@ -1,9 +1,9 @@
 ---
 type: Module
 description: Read-only Caddy gate through which agents read Immich, Paperless, the PVE API and HA without holding app credentials; plus the allow-listed HA admin door :8206.
-code_refs: [deploy/bramka/**, deploy/zapora-agentow/**, scripts/smoke/smoke.py, scripts/smoke/zapora.py, scripts/agent/ha-admin, .ai/platform/services/bramka/agent/events.yaml, .ai/platform/services/bramka/agent/invariants.yaml, .ai/platform/services/bramka/agent/agent.yaml]
+code_refs: [deploy/bramka/**, deploy/zapora-agentow/**, .ai/platform/services/smoke/kod/smoke.py, .ai/platform/services/smoke/kod/zapora.py, scripts/agent/ha-admin, .ai/platform/services/bramka/agent/events.yaml, .ai/platform/services/bramka/agent/invariants.yaml, .ai/platform/services/bramka/agent/agent.yaml]
 docs: [docs/bramka-podgladu.md, docs/logowanie.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T16:25:25Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
 stale_after: "2027-02-11"
 ---
 # Agent gate (bramka podglądu)
@@ -22,16 +22,16 @@ Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`
 - 8206 HA webhook (HOM-1240): `POST /api/webhook/<HA_WEBHOOK_PR>` (exact URI; id only in `bramka.env`) → HA, no credential; other `/api/*` 403. User: `pr-powiadomienia`.
 - Access log CT 108 `/var/log/bramka/dostep.log` (JSON, 5×10 MiB, Authorization redacted); field `agent` = `ct103`, `ct104`, `przegladarka`, `ct10x-wspolny` or empty.
 - PBS (ASUS `.14:8007`) not in the gate (host up only ~01:00–04:47; later: `Audit` token, CA inline).
-- Tools via the gate (HOM-247): smoke (all app checks via 8200/8201/8202; direct only DNS and Paperless MCP :8130), `.ai/modules/firefly/kod/finanse/paragony.py` (Paperless via 8202 unless PAPERLESS_TOKEN), `pve-diag` in CT 104 (8203 when `~/.config/homelab/bramka-token` exists, else direct). `scripts/smoke/test_smoke.py` fails if a smoke HTTP check leaves the allowed ports.
+- Tools via the gate (HOM-247): smoke (all app checks via 8200/8201/8202; direct only DNS and Paperless MCP :8130), `.ai/modules/firefly/kod/finanse/paragony.py` (Paperless via 8202 unless PAPERLESS_TOKEN), `pve-diag` in CT 104 (8203 when `~/.config/homelab/bramka-token` exists, else direct). `.ai/platform/services/smoke/kod/test_smoke.py` fails if a smoke HTTP check leaves the allowed ports.
 - Egress firewall for CT 103/104: `deploy/zapora-agentow/` (PVE `103.fw`/`104.fw`, `cluster.fw` enable + policy ACCEPT, `host.fw` enable 0; owner installs from the pve-op mirror; steps, tests: README). On since 2026-12-05. `zapora.py` probes them; `test_zapora.py` keeps probes and .fw in sync.
 - Bypasses no firewall closes: `ssh docker` (stays, owner 2026-12-05) (docker group = root in CT 101: app data, not the gate credentials) and CT 104's Tailscale node (tailnet ACL).
 - Web UIs (cookie login) show only their login page.
 - 8205 = agent browser MCP, 127.0.0.1 = its proxy :8299 (sources allowed besides .15/.16); see [agent-browser](../../../../okf/agent-browser.md).
 
 ## Do
-1. New service without a gate credential: one `import zdrowie_aplikacji <name> <host:port> <path>` line under :8200 and `f"{ZDROWIE}/<name>"` in smoke. New service with one: add a port block in `Caddyfile` (import `wejscie`, `@zapis`, `@brak_danych`, `route { import odmowy … }`), a `BRAMKA`/`BRAMKA_ZAPIS` entry in `scripts/smoke/smoke.py` (copy to `.ai/platform/services/smoke/kod/`), a row in `docs/bramka-podgladu.md`, port in `docs/service-addresses.md` and `network-ip` card.
+1. New service without a gate credential: one `import zdrowie_aplikacji <name> <host:port> <path>` line under :8200 and `f"{ZDROWIE}/<name>"` in smoke. New service with one: add a port block in `Caddyfile` (import `wejscie`, `@zapis`, `@brak_danych`, `route { import odmowy … }`), a `BRAMKA`/`BRAMKA_ZAPIS` entry in `.ai/platform/services/smoke/kod/smoke.py`, a row in `docs/bramka-podgladu.md`, port in `docs/service-addresses.md` and `network-ip` card.
 2. Validate without a local binary: `ssh docker 'docker run --rm -i caddy:2.11.9-alpine sh -c "cat > /tmp/C; caddy validate --adapter caddyfile --config /tmp/C" # HOM-xx' < deploy/bramka/Caddyfile` (needs env vars set with `-e`).
-3. Deploy after the owner merge: `ssh pve-op deploy-diff bramka`, `ssh pve-op deploy bramka`, then `python3 scripts/smoke/smoke.py bramka` and `python3 scripts/smoke/e2e.py` (no automatic rollback: on ❌ revert PR).
+3. Deploy after the owner merge: `ssh pve-op deploy-diff bramka`, `ssh pve-op deploy bramka`, then `python3 .ai/platform/services/smoke/kod/smoke.py bramka` and `python3 .ai/platform/services/smoke/kod/e2e.py` (no automatic rollback: on ❌ revert PR).
 
 ## Don't
 - Never point an agent tool or smoke check at an app port directly; use the gate (the firewall will refuse it). New exception = rule in `deploy/zapora-agentow/10x.fw` + `zapora.py` + README row, owner installs (latest: CT 103 → CT 104 `:22` for Langfuse, HOM-1433).
@@ -42,7 +42,7 @@ Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`
 - Never ship `.env`/`.pem` through the manifest; inline public certs.
 
 ## Check
-- `python3 scripts/smoke/smoke.py bramka`: read ✅ per service, write blocked ✅ (403 with the gate mark), `ha-admin odczyt`/`dozwolone` (⏭️ without HA_ADMIN_TOKEN), `poza listą` 400/403 with the mark.
+- `python3 .ai/platform/services/smoke/kod/smoke.py bramka`: read ✅ per service, write blocked ✅ (403 with the gate mark), `ha-admin odczyt`/`dozwolone` (⏭️ without HA_ADMIN_TOKEN), `poza listą` 400/403 with the mark.
 - `ssh pve-op status 108 bramka.service`, `ssh pve-op logs 108 bramka.service`; `curl -s http://192.168.51.25:8200/zdrowie`.
 
 - Beszel agent (HOM-562): `beszel-agent` `192.168.51.25:45876` (hub key only; `KEY=` in `/usr/local/lib/bramka/beszel-agent.env`, owner-made, outside the repo) + `beszel-proxy` (read-only Docker, internal network `obrazy`). The key file must exist before deploy: without `KEY` the agent crash-loops and the deploy fails.

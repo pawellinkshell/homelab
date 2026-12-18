@@ -8,7 +8,7 @@ Deterministic, no model. Sources, in this order:
      (a new file in an existing directory counts: "new": true); a bare file name
      (`run_checks.py`) counts when exactly one tracked file has that name;
   2. the service map: a word equal to a stack name or an OKF card id (`.ai/okf/<id>.md`) adds
-     the stack's directory (`<dir>/**`, scripts/smoke/stosy.py: `.ai/modules/<stack>/kod/` before
+     the stack's directory (`<dir>/**`, .ai/platform/services/smoke/kod/stosy.py: `.ai/modules/<stack>/kod/` before
      `deploy/<stack>/`, HOM-1155) or the card's `code_refs`.
      Common Polish/English words (ASCII_WORDS) count only in backticks or as a path;
      A platform agent name (`.ai/platform/services/<name>/agent/`, HOM-380, HOM-1137) adds its
@@ -68,7 +68,7 @@ def load(name, path):
     return mod
 
 
-stosy = load("stosy_mod", HERE.parent / "smoke" / "stosy.py")
+stosy = load("stosy_mod", HERE.parent.parent / ".ai/platform/services/smoke/kod" / "stosy.py")
 
 
 def classify_fn():

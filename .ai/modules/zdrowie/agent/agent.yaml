@@ -18,7 +18,7 @@ workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
   read:
-    - smoke             # python3 scripts/smoke/smoke.py zdrowie
+    - smoke             # python3 .ai/platform/services/smoke/kod/smoke.py zdrowie
     - stan              # ssh docker 'cd /opt/zdrowie && docker compose run --rm zbieracz stan'
   host:
     - ssh pve-op app-diff zdrowie

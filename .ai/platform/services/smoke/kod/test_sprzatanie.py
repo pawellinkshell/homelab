@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for the weekly Docker cleanup plan (HOM-249). Run: python3 scripts/smoke/test_sprzatanie.py"""
+"""Tests for the weekly Docker cleanup plan (HOM-249). Run: python3 .ai/platform/services/smoke/kod/test_sprzatanie.py"""
 import datetime as dt
 import os
 import sys

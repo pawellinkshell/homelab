@@ -40,7 +40,7 @@
       "lokalnie_gdy": ["HANDOFF_CLAUDE"]
     },
     "wdroz": {
-      "skrypt": "scripts/smoke/wdroz.py",
+      "skrypt": ".ai/platform/services/smoke/kod/wdroz.py",
       "pozycyjne": "nazwa",
       "flagi": {}
     }
@@ -86,11 +86,11 @@
     "scripts/orca/rejestr.py": "tylko-ct103",
     ".ai/platform/services/vaultwarden/kod/sejf-dostep": "tylko-ct103",
     ".ai/modules/homeassistant/kod/inwentarz.py": "tylko-ct103",
-    "scripts/smoke/e2e.py": "tylko-ct103",
-    "scripts/smoke/notatki.py": "biblioteka",
-    "scripts/smoke/renowacja.py": "tylko-ct103",
-    "scripts/smoke/smoke.py": "tylko-ct103",
-    "scripts/smoke/wdroz.py": "przez-ct103",
+    ".ai/platform/services/smoke/kod/e2e.py": "tylko-ct103",
+    ".ai/platform/services/smoke/kod/notatki.py": "biblioteka",
+    ".ai/platform/services/smoke/kod/renowacja.py": "tylko-ct103",
+    ".ai/platform/services/smoke/kod/smoke.py": "tylko-ct103",
+    ".ai/platform/services/smoke/kod/wdroz.py": "przez-ct103",
     "scripts/triage/zbierz": "tylko-ct103"
   }
 }

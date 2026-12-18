@@ -18,11 +18,11 @@ workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
   read:
-    - smoke             # python3 scripts/smoke/smoke.py beets
+    - smoke             # python3 .ai/platform/services/smoke/kod/smoke.py beets
     - logs              # ssh docker 'docker logs --tail 50 beets' (from CT 103)
   host:
     - ssh pve-op app-diff beets
-    - ssh pve-op app-deploy beets   # or scripts/smoke/wdroz.py beets
+    - ssh pve-op app-deploy beets   # or .ai/platform/services/smoke/kod/wdroz.py beets
 write_paths: [.ai/modules/beets/kod/**, .ai/okf/media.md, .ai/modules/beets/**]
 never:
   - delete music (worse copies go to /mnt/crucial/cache/muzyka-odlozone)

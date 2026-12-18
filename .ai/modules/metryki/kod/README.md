@@ -22,7 +22,7 @@ Podział jest celowy: kontener z dostępem do plików (w tym `.env` innych stos�
 
 ```bash
 ssh pve-op mkdir-app 101 metryki   # tylko pierwszy raz
-python3 scripts/smoke/wdroz.py metryki
+python3 .ai/platform/services/smoke/kod/wdroz.py metryki
 ```
 
 Sprawdzenie: `curl -s http://192.168.51.12:8180/zdrowie` → `{"stats_wiek_s": …}` poniżej 60; `curl -s 'http://192.168.51.12:8180/zdrowie/wymiana?uslugi=filebrowser,tailscale'` → 200 `"ok": true` (503 z `brakujace_uslugi`, dopóki sidecar Tailscale nie działa).

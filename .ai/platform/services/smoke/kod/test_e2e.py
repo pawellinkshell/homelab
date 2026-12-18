@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/smoke/e2e.py (HOM-234). Run: python3 scripts/smoke/test_e2e.py"""
+"""Tests for .ai/platform/services/smoke/kod/e2e.py (HOM-234). Run: python3 .ai/platform/services/smoke/kod/test_e2e.py"""
 import io
 import json
 import os

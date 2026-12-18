@@ -4,7 +4,7 @@ description: Module paperless - document archive (Paperless-ngx with OCR, import
 parent: papers-and-money
 code_refs: [.ai/modules/paperless/kod/**]
 docs: [.ai/modules/paperless/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T18:46:49Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
 stale_after: "2027-03-04"
 ---
 # Module: paperless
@@ -49,4 +49,4 @@ Loaded by path, one unit of work each (not Claude Code skills):
 - Never change stored originals on disk; shrinking happens only at import.
 
 ## Check
-- `python3 scripts/smoke/smoke.py paperless`; tests `.ai/modules/paperless/kod/pre-consume/test_zmniejsz.py`, `.ai/modules/paperless/kod/terminy/test_*.py`.
+- `python3 .ai/platform/services/smoke/kod/smoke.py paperless`; tests `.ai/modules/paperless/kod/pre-consume/test_zmniejsz.py`, `.ai/modules/paperless/kod/terminy/test_*.py`.

@@ -4,7 +4,7 @@ description: Module poczta - read-only local archive of private mailboxes (mbsyn
 parent: papers-and-money
 code_refs: [.ai/modules/poczta/kod/**]
 docs: [.ai/modules/poczta/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T18:46:49Z}
+generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
 stale_after: "2027-03-04"
 ---
 # Module: poczta
@@ -23,7 +23,7 @@ Tier 2 module of domain [papers-and-money](okf:domains/papers-and-money) (contex
 - Secrets: `/opt/poczta/.env` (logins, Microsoft app id, `TS_AUTHKEY`; names in `.env.example`), `sekrety/` (mailbox passwords and OAuth tokens, 700), `sekrety/odsiew/` (Jev key, HA webhook, optional Linear key, Claude token; the only subfolder `odsiew` sees), `webmail/sekrety/` (password hash). Standard: [secrets](okf:platform/standards/secrets). [compose comments]
 - Backup: `/opt/poczta` (state, `odsiew.db`, webmail DB) on the CT 101 disk (nightly vzdump `all=1`); `/mnt/crucial/poczta` nightly to PBS `host/mail-auto` (keep 14 daily, 8 weekly, 12 monthly) and in the offsite copy; Dovecot indexes `/mnt/crucial/poczta-indeks` on purpose not (they rebuild). Standard: [backup](okf:platform/standards/backup). [`module.yaml` `backup`; `.ai/platform/services/nightly-backup/kod/moduly.json`; `.ai/platform/services/nightly-backup/kod/immich-pbs-backup` `copy`]
 - Monitoring: Gatus „Poczta (webmail)” (`:8110`); smoke `poczta` (webmail, IMAP); Homepage tiles in [generated.md](@/generated.md). [Gatus config of the start panel; `.ai/platform/services/smoke/kod/smoke.py:484-511`]
-- Updates: Renovate (Dockerfile base Python 3.13.x, `ARG CLAUDE_CODE_VERSION`, pinned webmail images) + WUD (not the local image); renowacja deploys a Renovate `docker-compose.yml` change (`AUTO`); a Renovate Dockerfile change is not deployed by renowacja (PR comment + agent issue, HOM-1524): the agent runs `app-deploy`, which builds the local image (HOM-1349); see [DEPLOY.md](@/deploy/DEPLOY.md). [`renovate.json`; `scripts/smoke/renowacja.py` `tryb`, `batch_tail`; `.ai/modules/poczta/kod/manifest.json`]
+- Updates: Renovate (Dockerfile base Python 3.13.x, `ARG CLAUDE_CODE_VERSION`, pinned webmail images) + WUD (not the local image); renowacja deploys a Renovate `docker-compose.yml` change (`AUTO`); a Renovate Dockerfile change is not deployed by renowacja (PR comment + agent issue, HOM-1524): the agent runs `app-deploy`, which builds the local image (HOM-1349); see [DEPLOY.md](@/deploy/DEPLOY.md). [`renovate.json`; `.ai/platform/services/smoke/kod/renowacja.py` `tryb`, `batch_tail`; `.ai/modules/poczta/kod/manifest.json`]
 
 ## Procedures
 Loaded by path, one unit of work each (not Claude Code skills):
@@ -48,4 +48,4 @@ Loaded by path, one unit of work each (not Claude Code skills):
 - Never add a work mailbox; never read or print `.env` or `sekrety/`.
 
 ## Check
-- `python3 scripts/smoke/smoke.py poczta`; tests `.ai/modules/poczta/kod/test_*.py`.
+- `python3 .ai/platform/services/smoke/kod/smoke.py poczta`; tests `.ai/modules/poczta/kod/test_*.py`.

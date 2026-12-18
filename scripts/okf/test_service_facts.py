@@ -447,7 +447,7 @@ class Repo(unittest.TestCase):
 
 
 class Resolver(unittest.TestCase):
-    """HOM-1153: stack paths come from scripts/smoke/stosy.py."""
+    """HOM-1153: stack paths come from .ai/platform/services/smoke/kod/stosy.py."""
 
     def test_a1_paths_of_today(self):
         # HOM-1365: tracked files only, so an untracked __pycache__ of a moved stack is no stack

@@ -8,4 +8,4 @@ You maintain the FileBrowser Quantum stack: the upload door, context `media` of 
 4. Keep the rules in [invariants.yaml](@/agent/invariants.yaml): published only on the CT 101 address, password login stays, only the media and document folders mounted.
 5. A change of `data/config.yaml`: [apply-config](@/skills/apply-config/SKILL.md); Pocket ID login fails or the client secret changes: [oidc-client](@/skills/oidc-client/SKILL.md) (owner secret).
 6. Never read or print `/opt/filebrowser/.env` or `/opt/filebrowser/admin-password`; never ask for a secret or a password in chat. Do not open, move or delete the owner's uploaded files.
-7. Verify with `python3 scripts/smoke/smoke.py filebrowser` after every deploy; report with the SHA you deployed.
+7. Verify with `python3 .ai/platform/services/smoke/kod/smoke.py filebrowser` after every deploy; report with the SHA you deployed.
