@@ -116,7 +116,7 @@ TYPES = {
     "execution.stage.reached": (None, "a session recorded a stage (data: stage, sha, branch); "
                                 "written by .claude/hooks/limit-guard.py progress"),
     # HOM-809, context execution: Orca runs, imported by zdarzenia-hostow from the run registry
-    # (scripts/orca/rejestr.py). issue = the run's `issue`, else HOM-xx from its title; data: id,
+    # (.ai/platform/engine/orca/kod/rejestr.py). issue = the run's `issue`, else HOM-xx from its title; data: id,
     # run, workflow, model, pr, koszt_usd, min, silnik=orca, konto, profil, tokeny_rozdzielone;
     # powod = the run's `error`. The previous engine's run types left TYPES in HOM-1636: their
     # old ledger lines are skipped as unreadable.
@@ -980,7 +980,7 @@ def ct103_load(path, start=None, end=None):
 # HOM-680: Kaizen (the factory changes itself) vs Ralph (the product changes). Patterns use the
 # CODEOWNERS syntax of automerge `matches`; the factory = class C of klasy.json plus this list.
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-FACTORY_PATHS = ["/scripts/agent/", "/scripts/orca/", "/scripts/jev/",
+FACTORY_PATHS = ["/scripts/agent/", "/.ai/platform/engine/orca/kod/", "/scripts/orca/", "/scripts/jev/",
                  "/scripts/okf/", "/.ai/", "/.agents/", "/.codex/",
                  "/AGENTS.md", "/deploy/gh-runner/",
                  "/.ai/modules/homepage/kod/audyt-budowa/", "/.ai/modules/homepage/kod/audyt/"]  # audit pages built from OKF cards

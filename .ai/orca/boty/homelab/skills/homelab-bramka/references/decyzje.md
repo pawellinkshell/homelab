@@ -1,7 +1,7 @@
 # Gate decisions: examples
 
-`show` = `python3 /home/dev/orca/homelab/scripts/orca/przebiegi show <id>`;
-`decyzja` = `python3 /home/dev/orca/homelab/scripts/orca/przebieg decyzja <id> approve|reject`.
+`show` = `python3 /home/dev/orca/homelab/.ai/platform/engine/orca/kod/przebiegi show <id>`;
+`decyzja` = `python3 /home/dev/orca/homelab/.ai/platform/engine/orca/kod/przebieg decyzja <id> approve|reject`.
 
 | Owner's message (own turn) | State | Do |
 |---|---|---|

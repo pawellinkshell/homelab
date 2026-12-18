@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of scripts/orca/rejestr.py, the Orca run registry client (HOM-659)."""
+"""Tests of .ai/platform/engine/orca/kod/rejestr.py, the Orca run registry client (HOM-659)."""
 import base64
 import http.server
 import json

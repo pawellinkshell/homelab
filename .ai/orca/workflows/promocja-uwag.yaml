@@ -1,7 +1,7 @@
 version: 2
 name: promocja-uwag
 description: Weekly promotion of repeated review findings (HOM-684) → the agent gets the FAIL-row summary of one week and proposes one check, matrix row or test per group seen in 3+ PRs → format check. No repo changes, no PR.
-# HOM-684. Started only by `scripts/orca/promocja-uwag cykl` (ct103-zadanie higiena), which reads
+# HOM-684. Started only by `.ai/platform/engine/orca/kod/promocja-uwag cykl` (ct103-zadanie higiena), which reads
 # the review comments without a model and puts the grouped summary into the task. The same script
 # reads the agent's last message (`PROMOCJA:` + ```json block) and creates the one Linear issue
 # of the week. `check` only guards the format and that the repo was not changed.

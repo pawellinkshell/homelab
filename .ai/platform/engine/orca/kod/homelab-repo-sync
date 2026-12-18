@@ -7,7 +7,7 @@
 # HOM-1523: an interrupted fast-forward is finished; more than STALL_AFTER skips in a row fail the unit.
 # HOM-1555: a failed fetch is such a skip, so one network hiccup does not turn the smoke check red.
 set -eu
-# The HOMELAB_REPO_SYNC_* variables (also _OLD_ROOT, _HOSTOP, _GATE_DIR, _ETC below) exist for deploy/orca/test_repo_sync.py only.
+# The HOMELAB_REPO_SYNC_* variables (also _OLD_ROOT, _HOSTOP, _GATE_DIR, _ETC below) exist for .ai/platform/engine/orca/kod/test_repo_sync.py only.
 REPO=${HOMELAB_REPO_SYNC_REPO:-/home/dev/homelab}
 STATE=${HOMELAB_REPO_SYNC_STATE:-/var/lib/homelab-repo-sync}
 MCP=${HOMELAB_REPO_SYNC_MCP:-/usr/local/sbin/homelab-mcp-przegladarka}

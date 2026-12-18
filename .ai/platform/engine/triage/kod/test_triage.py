@@ -148,7 +148,7 @@ class Check(unittest.TestCase):
 
 
 class FakeRejestr:
-    """Stub of scripts/orca/rejestr.py for cykl."""
+    """Stub of .ai/platform/engine/orca/kod/rejestr.py for cykl."""
     FINISHED = ("done", "failed", "cancelled")
 
     class RejestrError(RuntimeError):

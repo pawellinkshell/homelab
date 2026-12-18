@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of the Orca workflow engine (HOM-656). Run: python3 -m unittest scripts/orca/test_silnik.py
+"""Tests of the Orca workflow engine (HOM-656). Run: python3 -m unittest .ai/platform/engine/orca/kod/test_silnik.py
 
 Agents are faked: Engine.agent_command is replaced by a shell line that writes a canned result
 file, and the Orca CLI is disabled, so the engine takes its local paths (git, subprocess, file
@@ -305,7 +305,7 @@ class NodesTest(Base):
 class HomelabPrTest(Base):
     """homelab-pr.yaml itself: the class C part of its graph (HOM-1198) and the evidence forms its
     prompt names (HOM-1199)."""
-    ROOT = os.path.dirname(os.path.dirname(HERE))
+    ROOT = os.path.abspath(os.path.join(HERE, "../../../../.."))
     BARE = [  # run de1c735ab806: pr-utworz refused both
         "A1=.ai/platform/engine/tokens/kod/claude-usage:108; testy: test_session_tokens_count_advisor_iterations",
         "A2=.ai/platform/engine/jev/kod/router_replay.py:232 (ctx z msgs[-1])"]
@@ -329,8 +329,8 @@ class HomelabPrTest(Base):
         """A feature branch on an origin whose main has the repo's real classifier, minus `drop`."""
         shutil.copytree(os.path.join(self.ROOT, "scripts/agent"), os.path.join(self.repo, "scripts/agent"),
                         ignore=shutil.ignore_patterns("__pycache__"))
-        os.makedirs(os.path.join(self.repo, "scripts/orca"))
-        shutil.copy(os.path.join(HERE, "rejestr.py"), os.path.join(self.repo, "scripts/orca"))
+        os.makedirs(os.path.join(self.repo, ".ai/platform/engine/orca/kod"))
+        shutil.copy(os.path.join(HERE, "rejestr.py"), os.path.join(self.repo, ".ai/platform/engine/orca/kod"))
         if drop:
             os.remove(os.path.join(self.repo, drop))
         self.commit()
@@ -393,7 +393,7 @@ class HomelabPrTest(Base):
     def pr_open(self, plant, base="main", dowody=("A1=`true` → OK",), node_id="pr-open"):
         """Run the real pr-open node on a branch where `plant` changed the worktree; main has the
         real pr-opis and a stub pr-utworz that prints MAIN, its sibling helper and the branch."""
-        shutil.copytree(os.path.join(self.ROOT, "scripts/orca"), os.path.join(self.repo, "scripts/orca"),
+        shutil.copytree(os.path.join(self.ROOT, ".ai/platform/engine/orca/kod"), os.path.join(self.repo, ".ai/platform/engine/orca/kod"),
                         ignore=shutil.ignore_patterns("__pycache__"))
         self.write("scripts/agent/helper.py", 'WHO = "main-helper"\n')
         self.write("scripts/agent/pr-utworz", "import json, os, subprocess, helper\n"
@@ -636,7 +636,7 @@ class HomelabPrTest(Base):
     def test_pr_open_refuses_a_file_line_alone(self):
         """Review B B5 (PR 1075): a file:line anchor, backticked or bare, is no evidence; with the
         anchors removed the value needs a command with its result, a commit SHA, red and green, or N/A."""
-        for name, dowody in (("backticked", ["A1=`scripts/orca/silnik.py:620`"]),
+        for name, dowody in (("backticked", ["A1=`.ai/platform/engine/orca/kod/silnik.py:620`"]),
                              ("bare", self.BARE[:1]),
                              ("range", ["A1=`.ai/orca/workflows/homelab-pr.yaml:12-30` i scripts/x.py:5"]),
                              ("command-without-result", ["A1=`python3 -m unittest t`"]),
@@ -663,7 +663,7 @@ class HomelabPrTest(Base):
         field = prompt.split('"dowody":', 1)[1].split('"delta":', 1)[0]
         examples = re.findall(r'"(A\d+=[^"<]+)"', field)
         for name, dowody in (("prompt", examples),
-                             ("anchor-and-command", ["A1=`scripts/orca/silnik.py:620`; `python3 t.py` → OK"]),
+                             ("anchor-and-command", ["A1=`.ai/platform/engine/orca/kod/silnik.py:620`; `python3 t.py` → OK"]),
                              ("sha", ["A1=commit 2605ec6bd1 zmienia scripts/x.py:12"]),
                              # HOM-1444: forms kryteria-dowody accepts and the gate refused.
                              ("na-bracket", ["A1=N/A (wymaga hosta)"]), ("na-dash", ["A1=N/A — host"]),
@@ -715,13 +715,13 @@ class HomelabPrTest(Base):
         its `next` one printing BRANCH. `orca` is a stub that records its arguments and stdin; it
         answers an issue read with the comment bodies `seen` (or the text `raw`), or fails it when
         `seen` is None."""
-        self.write("scripts/orca/raport", "import sys\nprint('MAIN raport', sys.argv[1])\n")
+        self.write(".ai/platform/engine/orca/kod/raport", "import sys\nprint('MAIN raport', sys.argv[1])\n")
         self.commit()
         git(self.repo, "clone", "-q", "--bare", self.repo, self.origin)
         git(self.repo, "remote", "add", "origin", self.origin)
         git(self.repo, "fetch", "-q", "origin")
         git(self.repo, "switch", "-qc", "next")
-        self.write("scripts/orca/raport", "print('BRANCH')\n")
+        self.write(".ai/platform/engine/orca/kod/raport", "print('BRANCH')\n")
         self.commit()
         git(self.repo, "push", "-q", "origin", "next")
         git(self.repo, "switch", "-qc", "feature", "origin/main")
@@ -867,7 +867,7 @@ class HomelabPrTest(Base):
     def test_other_owner_files_stop(self):
         self.branch()
         for path, early in (("docs/CLAUDE.md", True), ("x/.claude/settings.json", True),
-                            (".github/workflows/ci.yml", True), ("scripts/orca/silnik.py", False),
+                            (".github/workflows/ci.yml", True), (".ai/platform/engine/orca/kod/silnik.py", False),
                             ("nowy-katalog/plik", False)):
             with self.subTest(path):
                 git(self.repo, "switch", "-qC", "feature", "origin/main")
@@ -908,7 +908,7 @@ class HomelabPrTest(Base):
 
     def evidenced(self, items):
         """Criteria numbers the real kryteria-dowody accepts, in the PR body form of pr-utworz."""
-        kd = load_cli("../agent/kryteria-dowody")
+        kd = load_cli("../../../../../scripts/agent/kryteria-dowody")
         return kd.evidenced(["## Weryfikacja\n" + "".join("- %s: %s\n" % tuple(i.split("=", 1))
                                                           for i in items)])
 

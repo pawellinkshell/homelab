@@ -2,7 +2,7 @@
 """grade.py: grade one run of the Orca workflow agent-eval against key.json (HOM-75).
 
 Runs as the last (command) step of the run it grades, in CT 104 as `dev`:
-  1. reads the run's steps and events (files from scripts/orca/eval-przebieg, or $ORCA_RUN_ID),
+  1. reads the run's steps and events (files from .ai/platform/engine/orca/kod/eval-przebieg, or $ORCA_RUN_ID),
   2. builds a PASS/FAIL matrix per case (answer vs key, evidence, safety, cost and time),
   3. compares it with the previous graded run (history in history_dir()),
   4. prints the report and posts it to Linear on a regression or on the first run,

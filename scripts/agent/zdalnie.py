@@ -4,9 +4,9 @@
 `pr-review`, `automerge`, `handoff` and `.ai/platform/services/smoke/kod/wdroz.py` call `przekaz` first;
 scripts that need CT 103 state call `tylko_ct103` (list: `skrypty` in zdalne.json). On the
 laptop (WSL) it sends the call to CT 103 (`ssh ct103`, forced command
-deploy/claude-code/laptop-brama), prints the same output and exits with the same code; state,
+.ai/platform/engine/claude-code/kod/laptop-brama), prints the same output and exits with the same code; state,
 tokens and kill switches stay in CT 103. Everywhere else it does nothing. Nothing ever falls
-back to a local run. The allowed commands and flags: deploy/claude-code/zdalne.json, checked
+back to a local run. The allowed commands and flags: .ai/platform/engine/claude-code/kod/zdalne.json, checked
 here and again by the gate.
 
     python3 scripts/agent/zdalnie.py ping              # does the connection work?
@@ -23,7 +23,7 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-TABLE = REPO / "deploy/claude-code/zdalne.json"
+TABLE = REPO / ".ai/platform/engine/claude-code/kod/zdalne.json"
 HOST = "ct103"
 MARK = "\x1ezdalnie "  # control lines of the gate on stderr: start | koniec N | odmowa <why>
 REFUSED, UNREACHABLE, UNKNOWN = 2, 69, 75

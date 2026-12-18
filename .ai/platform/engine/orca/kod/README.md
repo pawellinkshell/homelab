@@ -1,6 +1,6 @@
 # Orca w CT 104
 
-Silnik przebiegów agentów w CT 104 to Orca (`orcad`, rejestr przebiegów `orca-rejestr`). Jednostki synchronizacji i aktualizacji npm mają od HOM-1556 nazwy `homelab-repo-sync` i `homelab-npm-update`; skrypty haseł Caddy od HOM-1558 nazywają się `orca-add-agent` i `orca-set-password`, a plik z hashami `/etc/caddy/orca-auth.env`. Opis kontenera i uprawnień: [Lenovo PVE → Orca (CT 104)](../../.ai/infra/nodes/lenovo/kod/README.md#orca-ct-104). Wdrożenie: [HOM-52](https://linear.app/pawel-linkshell-homelab/issue/HOM-52). Dawny silnik: [Historia](#historia).
+Silnik przebiegów agentów w CT 104 to Orca (`orcad`, rejestr przebiegów `orca-rejestr`). Jednostki synchronizacji i aktualizacji npm mają od HOM-1556 nazwy `homelab-repo-sync` i `homelab-npm-update`; skrypty haseł Caddy od HOM-1558 nazywają się `orca-add-agent` i `orca-set-password`, a plik z hashami `/etc/caddy/orca-auth.env`. Opis kontenera i uprawnień: [Lenovo PVE → Orca (CT 104)](../../../../infra/nodes/lenovo/kod/README.md#orca-ct-104). Wdrożenie: [HOM-52](https://linear.app/pawel-linkshell-homelab/issue/HOM-52). Dawny silnik: [Historia](#historia).
 
 | Plik | Cel w CT 104 |
 |---|---|
@@ -16,19 +16,19 @@ Silnik przebiegów agentów w CT 104 to Orca (`orcad`, rejestr przebiegów `orca
 | `53orca-gh` | `/etc/apt/apt.conf.d/53orca-gh` — `unattended-upgrades` aktualizuje też GitHub CLI (`gh`) z repozytorium cli.github.com (HOM-660) |
 | `homelab-npm-update` | `/usr/local/sbin/homelab-npm-update` (755) |
 | `pve-diag` | `/usr/local/bin/pve-diag` (755) — diagnostyka Proxmoxa tylko do odczytu (HOM-54), opis niżej |
-| `homelab-npm-update.service`, `.timer` | `/etc/systemd/system/` — codziennie ok. 05:45 `npm update -g` jako `dev`, bez restartu żadnej usługi (HOM-1556); po zmianie wersji Claude Code start testów regresji `agent-eval` w Orce, gdy automatyzacja `homelab/agent-eval` jest włączona (HOM-75, [opis](../../docs/agent-eval.md)) |
+| `homelab-npm-update.service`, `.timer` | `/etc/systemd/system/` — codziennie ok. 05:45 `npm update -g` jako `dev`, bez restartu żadnej usługi (HOM-1556); po zmianie wersji Claude Code start testów regresji `agent-eval` w Orce, gdy automatyzacja `homelab/agent-eval` jest włączona (HOM-75, [opis](../../../../../docs/agent-eval.md)) |
 | `homelab-tmp-clean`, `.service`, `.timer` | `/usr/local/sbin/homelab-tmp-clean` (755), `/etc/systemd/system/` — co godzinę jako `dev`: (1) usuwa katalogi tymczasowe `dev` w `/tmp` starsze niż doba (`tmpXXXXXXXX` z Pythona, `tmp.XXXXXXXXXX` z `mktemp -d`); (2) usuwa klony zadań `~/orca-dev-hom-<n>` (także z dopiskiem, `~/orca-dev-hom-<n>-<dopisek>`) z sesji z laptopa, gdy nic w nich nie może zginąć: od 2 dni nie zmienił się żaden plik (daty katalogów się nie liczą, zmienia je sam `git`), żaden proces ich nie używa, obok `homelab/` nie ma innego katalogu, nie ma dowiązanego worktree, zmian ani stash, a każda gałąź i `HEAD` są w `origin/main`, są końcówką zamkniętego PR albo, według GitHuba, przodkiem końcówki zamkniętego PR z gałęzi o tej samej nazwie (HOM-1443; klon powstaje od nowa przy następnym użyciu); (3) usuwa `~/.npm/_cacache`, gdy `~/.npm` przekracza 1 GB. Kończy się błędem, a smoke (stos `orca`, kafelek „Testy działania”) pokazuje FAIL, gdy zajętość dysku `/` przekracza 85%, i-węzłów `/tmp` 80% albo nie da się odczytać listy PR (wtedy żaden klon nie znika). `/tmp` to tmpfs ze stałą liczbą i-węzłów: 3 grudnia 2026 testy zajęły wszystkie (HOM-848); 9 grudnia 2026 klony i cache npm zapełniły `/` (HOM-1356). Ręcznie: `ssh pve-op run-unit 104 homelab-tmp-clean.service`, wynik: `journalctl -u homelab-tmp-clean`; na sucho w CT 104 jako `dev`: `HOMELAB_TMP_DRY_RUN=1 homelab-tmp-clean` (wypisuje klony do usunięcia, nic nie usuwa) |
 | `homelab-repo-sync` | `/usr/local/sbin/homelab-repo-sync` (755) — `git pull` `main` w klonie `dev` i instalacja bramek z `origin/main` (HOM-80); pierwszy przebieg po zmianie nazw jednostek (HOM-1556) wyłącza timery o starych nazwach i usuwa ich pliki, kolejne już nic nie usuwają |
 | `homelab-mcp-przegladarka` | `/usr/local/sbin/homelab-mcp-przegladarka` (755) — wpisuje serwer MCP `przegladarka` (przeglądarka agentów za bramką, HOM-234) do `~dev/.claude.json`; token czytany z `~dev/.config/homelab/bramka-token`; wołany przez `homelab-repo-sync` co 5 min, bez pliku tokenu nic nie robi (HOM-256) |
 | `homelab-repo-sync.service`, `.timer` | `/etc/systemd/system/` — co 5 min, opis niżej |
 | `claude-managed-settings.json` | `/etc/claude-code/managed-settings.json` (644, root) — hooki `PreToolUse`: bramka Jev (HOM-74) i macierz akcji (HOM-395); instaluje `homelab-repo-sync` |
-| `../claude-code/managed-settings.d/10-wspolne.json` | `/etc/claude-code/managed-settings.d/10-wspolne.json` (644, root) — ustawienia globalne Claude Code wspólne z CT 103 i laptopem: effort, autokompakcja, limity wyjścia, wyłączone skille i konektory ([HOM-718](../claude-code/README.md#ustawienia-wspólne-hom-718)); instaluje `homelab-repo-sync` |
+| `../claude-code/managed-settings.d/10-wspolne.json` | `/etc/claude-code/managed-settings.d/10-wspolne.json` (644, root) — ustawienia globalne Claude Code wspólne z CT 103 i laptopem: effort, autokompakcja, limity wyjścia, wyłączone skille i konektory ([HOM-718](../../claude-code/kod/README.md#ustawienia-wspólne-hom-718)); instaluje `homelab-repo-sync` |
 | `codex-requirements.toml`, `codex-managed-config.toml` | `/etc/codex/requirements.toml`, `/etc/codex/managed_config.toml` (644, root) — polityka Codex dla kroków agentów Orca: ta sama bramka Jev jako hook zarządzany, piaskownica tylko `read-only` albo `workspace-write`, bez sieci (HOM-660); instaluje `homelab-repo-sync` |
-| `../../.claude/hooks/macierz-akcji.py` | `/usr/local/lib/jev-gate/macierz-akcji.py` (644, root) — macierz akcji: sesja z rolą edytuje tylko swój Bounded Context (HOM-395, [opis](../../docs/agent-handoff.md)); instaluje `homelab-repo-sync` |
+| `../../.claude/hooks/macierz-akcji.py` | `/usr/local/lib/jev-gate/macierz-akcji.py` (644, root) — macierz akcji: sesja z rolą edytuje tylko swój Bounded Context (HOM-395, [opis](../../../../../docs/agent-handoff.md)); instaluje `homelab-repo-sync` |
 | `../../.ai/platform/engine/jev/kod/gate.py`, `jev.py` | `/usr/local/lib/jev-gate/` (644, root) — bramka poleceń agenta (HOM-74); instaluje `homelab-repo-sync`, najpierw z `.ai/platform/engine/jev/kod/`, a gdy tam pliku nie ma, ze starego `scripts/jev/` (HOM-1786) |
 | `../../.ai/orca/host-op/hostop.py` | `/usr/local/lib/host-op/hostop.py` (644, root) — sprawdzenie planu i wykonanie w workflow `host-op` (HOM-82); instaluje `homelab-repo-sync` |
 
-**Aktualizacja plików po merge'u:** `ssh pve-op deploy orca` (z CT 103 albo CT 104) instaluje pliki z tabeli według [`manifest.json`](manifest.json), z wyjątkiem plików bramki Jev (instaluje je `homelab-repo-sync`). Opis: [docs/pve-op.md](../../docs/pve-op.md#wdrożenie-z-repo-deploy).
+**Aktualizacja plików po merge'u:** `ssh pve-op deploy orca` (z CT 103 albo CT 104) instaluje pliki z tabeli według [`manifest.json`](manifest.json), z wyjątkiem plików bramki Jev (instaluje je `homelab-repo-sync`). Opis: [docs/pve-op.md](../../../../../docs/pve-op.md#wdrożenie-z-repo-deploy).
 
 ## Instalacja (wykonane 2026-11-07)
 
@@ -53,7 +53,7 @@ npm config set prefix ~/.npm-global
 npm install -g @anthropic-ai/claude-code
 ```
 
-Poprawki bezpieczeństwa: [`.ai/infra/updates/unattended-upgrades/kod`](../../.ai/infra/updates/unattended-upgrades/kod/README.md) (`install.sh 104`).
+Poprawki bezpieczeństwa: [`.ai/infra/updates/unattended-upgrades/kod`](../../../../infra/updates/unattended-upgrades/kod/README.md) (`install.sh 104`).
 
 Aktualizacje npm: `pct push` trzech plików `homelab-npm-update*` jak w tabeli, potem `systemctl daemon-reload && systemctl enable --now homelab-npm-update.timer`. Wynik: `journalctl -u homelab-npm-update`.
 
@@ -133,7 +133,7 @@ Wzorce ze spec-kit i OpenSpec ([HOM-611](https://linear.app/pawel-linkshell-home
 
 Kryterium, którego recenzent nie może sprawdzić lokalnie ([HOM-754](https://linear.app/pawel-linkshell-homelab/issue/HOM-754)), dostaje PASS tylko z dowodem w opisie PR (linia `A<n>: …` w „Weryfikacja” w formie, którą przyjmuje `kryteria-dowody`: polecenie z wynikiem, SHA commita albo test czerwony → zielony), a bez dowodu FAIL. N/A zostaje dla kryterium, które nie dotyczy zmiany, i dla skutku możliwego dopiero po scaleniu, gdy linia `A<n>: N/A: …` podaje powód oraz polecenie sprawdzające albo zadanie HOM-xx. Brak czegoś, co mogło powstać w repo (kod, dokument, lista, konfiguracja), to FAIL, także gdy opis przenosi to do innego zadania, a nadal zamyka bieżące. Tak samo ocenia recenzja w przebiegu `homelab-pr`.
 
-Klon w CT 104 aktualizuje `homelab-repo-sync.timer` (HOM-80). Co 5 minut skrypt pobiera `main` do `/home/dev/homelab`, tylko przez fast-forward. Gdy klon nie jest na `main` albo ma lokalne zmiany w śledzonych plikach, nic nie robi i zapisuje powód w dzienniku (`Skip: … (N in a row)`). Tak samo liczy się nieudany `git fetch` (np. chwilowy błąd DNS): pojedynczy nie psuje smoke, a trwały wychodzi po godzinie (HOM-1555). Licznik kolejnych pominięć jest w `/var/lib/homelab-repo-sync/skips`; udany przebieg go zeruje. Po 12 pominięciach z rzędu (1 h) przebieg kończy się kodem 1 (`Stall: …`), więc `homelab-repo-sync.service` jest `failed`, a smoke `orca` (kafel Homepage) pokazuje FAIL do pierwszego udanego przebiegu (HOM-1523). Przerwany fast-forward (indeks i pliki przesunięte, `HEAD` nie, bo `HEAD.lock` był zajęty; HOM-1521) skrypt kończy sam: gdy poza indeksem nie ma zmian, a drzewo indeksu jest drzewem commita z `HEAD..origin/main`, robi `git reset --soft` na ten commit (`Interrupted fast-forward finished`) i dalej zwykły fast-forward. Gdy `HEAD.lock` wciąż istnieje, reset pada i jednostka jest `failed`; blokady skrypt nie usuwa. Testy: `python3 deploy/orca/test_repo_sync.py` (Linux, klon tymczasowy). Stary plik `/var/lib/homelab-repo-sync/pending` w CT 104 nic już nie znaczy.
+Klon w CT 104 aktualizuje `homelab-repo-sync.timer` (HOM-80). Co 5 minut skrypt pobiera `main` do `/home/dev/homelab`, tylko przez fast-forward. Gdy klon nie jest na `main` albo ma lokalne zmiany w śledzonych plikach, nic nie robi i zapisuje powód w dzienniku (`Skip: … (N in a row)`). Tak samo liczy się nieudany `git fetch` (np. chwilowy błąd DNS): pojedynczy nie psuje smoke, a trwały wychodzi po godzinie (HOM-1555). Licznik kolejnych pominięć jest w `/var/lib/homelab-repo-sync/skips`; udany przebieg go zeruje. Po 12 pominięciach z rzędu (1 h) przebieg kończy się kodem 1 (`Stall: …`), więc `homelab-repo-sync.service` jest `failed`, a smoke `orca` (kafel Homepage) pokazuje FAIL do pierwszego udanego przebiegu (HOM-1523). Przerwany fast-forward (indeks i pliki przesunięte, `HEAD` nie, bo `HEAD.lock` był zajęty; HOM-1521) skrypt kończy sam: gdy poza indeksem nie ma zmian, a drzewo indeksu jest drzewem commita z `HEAD..origin/main`, robi `git reset --soft` na ten commit (`Interrupted fast-forward finished`) i dalej zwykły fast-forward. Gdy `HEAD.lock` wciąż istnieje, reset pada i jednostka jest `failed`; blokady skrypt nie usuwa. Testy: `python3 .ai/platform/engine/orca/kod/test_repo_sync.py` (Linux, klon tymczasowy). Stary plik `/var/lib/homelab-repo-sync/pending` w CT 104 nic już nie znaczy.
 
 Wymagania w CT 104: `apt-get install -y python3-yaml python3-venv` (`python3-yaml` dla `check_homepage.py`, `python3-venv` dla `.ai/modules/glos/kod/test_slownik.py`).
 
@@ -146,7 +146,7 @@ Rejestr przebiegów Orca dla skryptów w CT 103 (`pr-review`, `higiena`, dzienni
 - `http://orca.home/orca/api/v1/runs` → Caddy obcina `/orca` → `orca-rejestr.service` na `127.0.0.1:4322`. Login `claude-ct103` ma dostęp tylko do `/api/v1/*` i `/orca/api/v1/*` (reguła w [`Caddyfile`](Caddyfile)), a interfejs w przeglądarce zwraca mu 403.
 - Trasy: `GET /runs` (wszystkie przebiegi, najnowsze pierwsze), `GET /runs/<id>`, `POST /runs` (tylko workflow `pr-review`, `pr-review-b`, `higiena`, `agent-eval-rfc` i `promocja-uwag`; przed startem repo serwera `~dev/orca/homelab` jest przewijane do `origin/main`), `POST /runs/<id>/archive` (tylko zakończone), `GET /runs/<id>/files/<nazwa>` (HOM-807: pełny raport recenzji zachowany przez silnik w `<id>.files/`, tylko `orca-review.md` i `orca-review-b.md`, zwykły plik do 2 MB → `{name, text}`; inaczej 404 albo 413; czyta go `pr-review --result`).
 - Dane: `~dev/.local/state/homelab/orca-runs/` — rejestr przebiegów Orca w CT 104. Kopia zapasowa: nocny `vzdump` całego CT 104.
-- Klient: `scripts/orca/rejestr.py` (w CT 104 czyta katalog, w CT 103 HTTP; adres i login z `~/.config/homelab/orca-rejestr`, klucze `ORCA_REJESTR_URL`, `ORCA_REJESTR_USER`, `ORCA_REJESTR_PASS`, HOM-1531). Hasło wygenerował agent w CT 103 i trzyma je w tym pliku (600); do CT 104 trafia tylko hash bcrypt, który nie jest sekretem.
+- Klient: `.ai/platform/engine/orca/kod/rejestr.py` (w CT 104 czyta katalog, w CT 103 HTTP; adres i login z `~/.config/homelab/orca-rejestr`, klucze `ORCA_REJESTR_URL`, `ORCA_REJESTR_USER`, `ORCA_REJESTR_PASS`, HOM-1531). Hasło wygenerował agent w CT 103 i trzyma je w tym pliku (600); do CT 104 trafia tylko hash bcrypt, który nie jest sekretem.
 - Aktualizacje: kod z repo przez `ssh pve-op deploy orca`; Python z `unattended-upgrades`.
 
 Login agenta ustawia właściciel w CT 104 jako root (`Caddyfile` i skrypt instaluje `ssh pve-op deploy orca`):
@@ -157,7 +157,7 @@ Login agenta ustawia właściciel w CT 104 jako root (`Caddyfile` i skrypt insta
 
 Skrypt przed restartem sprawdza konfigurację (`caddy validate`). Gdy coś się nie zgadza, przywraca poprzedni plik z hasłami (`/etc/caddy/orca-auth.env.bak`).
 
-Sprawdzenie w CT 104: `curl -s 127.0.0.1:4322/api/v1/runs | head -c 200`; z CT 103: `python3 scripts/orca/rejestr.py runs --limit 3`.
+Sprawdzenie w CT 104: `curl -s 127.0.0.1:4322/api/v1/runs | head -c 200`; z CT 103: `python3 .ai/platform/engine/orca/kod/rejestr.py runs --limit 3`.
 
 ## Diagnostyka Proxmoxa: `pve-diag` (HOM-54)
 
@@ -180,7 +180,7 @@ Instalacja i aktualizacja skryptu: `ssh pve-op deploy orca` (tabela wyżej). Zal
 
 ## Bramka poleceń: Jev (HOM-74)
 
-Każde wywołanie narzędzia przez agenta Claude w CT 104 (Bash, Read, Edit, Write, Grep, Glob) przechodzi najpierw przez hook `PreToolUse`. Kolejno działają twarde reguły, lista dozwolonych i ocena ryzyka przez Jev. Bramka może tylko zablokować, a każdy błąd oznacza blokadę. Zasady i wyniki pomiaru: [docs/jev.md](../../docs/jev.md#bramka-poleceń-w-ct-104-hom-74).
+Każde wywołanie narzędzia przez agenta Claude w CT 104 (Bash, Read, Edit, Write, Grep, Glob) przechodzi najpierw przez hook `PreToolUse`. Kolejno działają twarde reguły, lista dozwolonych i ocena ryzyka przez Jev. Bramka może tylko zablokować, a każdy błąd oznacza blokadę. Zasady i wyniki pomiaru: [docs/jev.md](../../../../../docs/jev.md#bramka-poleceń-w-ct-104-hom-74).
 
 - Hook jest w **ustawieniach zarządzanych** `/etc/claude-code/managed-settings.json` (root). Agent (`dev`) nie może go zmienić ani wyłączyć swoimi ustawieniami, a twarde reguły blokują też dostęp do `~/.claude` i `/etc/claude-code`. Wyjątek (HOM-198): recenzent może **czytać** pliki `.claude/` z repozytorium w worktree przebiegu — narzędziami Read/Grep/Glob po pełnej ścieżce w worktree (bez dowiązań wychodzących poza niego) albo przez `git show HEAD:.claude/…` / `git diff <rewizja> -- .claude/` uruchomione w worktree (bez `cd`, bez zmiennych `GIT_*`, bez ścieżek spoza repozytorium, bo wtedy `git diff` sam przechodzi w tryb `--no-index` i czyta pliki przez dowiązania). Zapis, uruchamianie (`python3 .claude/…`) i `cat .claude/…` nadal są zablokowane; testy hooków uruchamia `scripts/checks/run_checks.py`.
 - Kod bramki leży w `/usr/local/lib/jev-gate/` (root) i uruchamia się przez `python3 -I`, więc `PYTHONPATH` ani pliki w worktree go nie podmienią.
@@ -207,7 +207,7 @@ Wdrożenie (właściciel, jednorazowo po merge'u, bo `homelab-repo-sync` nie akt
 ```bash
 ls -l /etc/claude-code/ 2>&1                          # zwykle "No such file"; inny plik niż nasz zostanie nadpisany
 su - dev -c 'git -C ~/homelab pull -q'
-install -m 755 /home/dev/homelab/deploy/orca/homelab-repo-sync /usr/local/sbin/homelab-repo-sync
+install -m 755 /home/dev/homelab/.ai/platform/engine/orca/kod/homelab-repo-sync /usr/local/sbin/homelab-repo-sync
 systemctl start homelab-repo-sync && journalctl -u homelab-repo-sync -n 5 --no-pager   # "Installed ..." x3
 ls -l /usr/local/lib/jev-gate/ /etc/claude-code/managed-settings.json
 su - dev -c 'python3 /usr/local/lib/jev-gate/gate.py --check "python3 -c \"print(1)\""'   # layer "jev", decision "allow"
@@ -264,3 +264,115 @@ Zapasowo, bez Tailscale: `ssh -L 4322:127.0.0.1:4322 dev@orca.home`, potem http:
 
 Do grudnia 2026 w CT 104 działał inny silnik agentów: panel zadań z własnym workflow i API przebiegów. Zatrzymano go w [HOM-662](https://linear.app/pawel-linkshell-homelab/issue/HOM-662), a kod i konfigurację usunięto w [HOM-1275](https://linear.app/pawel-linkshell-homelab/issue/HOM-1275), [HOM-1276](https://linear.app/pawel-linkshell-homelab/issue/HOM-1276) i [HOM-1571](https://linear.app/pawel-linkshell-homelab/issue/HOM-1571). Dawne pliki są w historii gita (np. commit `8ead9e2c`, ostatni `main` przed HOM-1275). Dawny plik loginu rejestru w CT 103 zastąpił `orca-rejestr` (HOM-1531), a jednostkę systemd silnika właściciel usunął z CT 104 14.12.2026 ([HOM-1620](https://linear.app/pawel-linkshell-homelab/issue/HOM-1620)).
 
+## Silnik przebiegów Orca (HOM-656) (dawniej `scripts/orca/README.md`)
+
+Silnik workflow fabryki agentów ([HOM-654](https://linear.app/pawel-linkshell-homelab/issue/HOM-654)). Orca nie ma deklaratywnego silnika workflow: jej orkiestracją kieruje agent. Dlatego `silnik.py` sam przechodzi graf z pliku YAML, a z Orca bierze worktree, terminale agentów i bramki decyzji. Sprawdzenia, limity powtórzeń i zgoda właściciela zostają poza promptem (polityka `clean-workflow`).
+
+| Plik | Cel |
+|---|---|
+| `silnik.py` | silnik: walidacja grafu, przejście węzłów, rekord przebiegu |
+| `przebieg` | uruchamianie: `start`, `resume`, `decyzja`, `cancel`, `validate`, `sprzataj` |
+| `przebiegi` | rejestr przebiegów: `runs`, `show`, `get`, `archive` |
+| `test_silnik.py` | testy silnika i walidacja każdego pliku z `.ai/orca/workflows/` |
+| `glowa-pr` | krok recenzji: pobiera i wybiera commit PR podany w nagłówku zadania (`Head:`), sprawdza, czy PR zmienia tylko `docs/` |
+| `eval-przebieg` | zamienia przebieg Orca na pliki, które czyta `.ai/modules/agent-eval/kod/grade.py` (agent-eval) |
+| `weryfikatory` | krok recenzji `pr-review` (HOM-683): jedno wywołanie Sonneta na każdy wiersz `V:` macierzy weryfikowalności (najwyżej 8), wynik w `orca-weryfikatory.md`; `gate` oblewa recenzję, która zgubiła FAIL weryfikatora |
+| `test_weryfikatory.py` | testy `weryfikatory` |
+| `test_pomocnicze.py` | testy `glowa-pr` i `eval-przebieg` |
+| `pr-opis` | krok `homelab-pr`: z danych agenta (`orca-pr.json`) otwiera albo poprawia PR przez `scripts/agent/pr-utworz` |
+| `raport` | krok `homelab-pr`: komentarz z wynikiem w zadaniu Linear i status In Review po sukcesie (`orca linear`) |
+| `test_raport.py` | testy `raport` i `pr-opis` |
+| `automatyzacje` | automatyzacje i boty Orca jako kod: `apply` uzgadnia serwer Orca z `.ai/orca/automatyzacje.yaml` (HOM-658) i katalogi botów z `.ai/orca/boty/` (HOM-678), `--dry-run` pokazuje różnice |
+| `wyzwalacz` | precheck automatyzacji: wybiera pracę stałymi regułami i uruchamia przebiegi (`linear-agent`, `pr-review`, `agent-eval`, `higiena`, `linear-triaz`) |
+| `test_wyzwalacz.py` | testy `wyzwalacz` i `automatyzacje` |
+| `promocja-uwag` | cotygodniowy przegląd wierszy FAIL z recenzji PR: `podsumowanie` grupuje je bez modelu, `cykl` raz na tydzień uruchamia workflow i zakłada jedno zadanie Linear (HOM-684, [opis](../../../../infra/compute/claude/kod/README.md#przegląd-uwag-z-recenzji-hom-684)) |
+| `test_promocja_uwag.py` | testy `promocja-uwag` |
+
+### Workflow
+
+| Workflow | Co robi | Modele |
+|---|---|---|
+| `homelab-pr` | zadanie HOM → zmiana → sprawdzenia → recenzja → bramka klasy C → PR → CI → raport do Lineara; każda pętla najwyżej 2 razy | Opus (zmiana, recenzja), Sonnet (tekst PR) |
+| `pr-review` | recenzja PR dla jednego commita; recenzent odpowiada raz, krok `verdict` robi z odpowiedzi `orca-review.md` z macierzą PASS/FAIL (HOM-746) | Sonnet (tylko `docs/`) albo Opus |
+| `pr-review-b` | druga, niezależna recenzja PR klasy B i kontrole K1–K3 | Claude Sonnet (inny model niż Opus z recenzji A, HOM-1334) |
+| `pve-diagnoza` | odpowiedź o stanie Proxmoksa z `pve-diag` i jej sprawdzenie | Sonnet |
+| `host-op` | plan operacji root przez `pve-op`, recenzja planu, wykonanie, raport | Opus (plan, recenzja), Sonnet (raport) |
+| `agent-eval`, `agent-eval-rfc` | cotygodniowe testy agentów; scenariusze Clean Agent dla głowicy PR przed scaleniem ([`docs/agent-eval.md`](../../../../../docs/agent-eval.md)), ocena kluczem z `main` | Sonnet, Opus (przypadek kodu) |
+| `higiena` | przegląd kandydatów do sprzątania repo | Sonnet |
+| `promocja-uwag` | dla powtarzających się uwag z recenzji proponuje sprawdzenie, wiersz `review` albo test; repozytorium tylko czyta | Sonnet |
+| `proba`, `proba-bramka` | próby silnika i bramki | Haiku |
+
+Anulowanie (`przebieg cancel`) zapisuje znacznik `<id>.json.cancel`; silnik zatrzymuje się przy najbliższym sprawdzeniu. Anulowanie przy bramce zdejmuje etykietę `czeka-na-właściciela` i zamyka bramkę w Orca.
+
+Workflow leżą w [`.ai/orca/workflows/`](../../../../orca/workflows/). Format to graf `version: 2`. Opis węzłów i portów jest w karcie [`orca`](../../../../okf/orca.md).
+
+### Uruchomienie
+
+```bash
+python3 .ai/platform/engine/orca/kod/przebieg start --workflow proba --task "Dry-Verdict: pass"
+python3 .ai/platform/engine/orca/kod/przebieg start --workflow proba --task "Dry-Verdict: fail" --detach
+python3 .ai/platform/engine/orca/kod/przebieg start --workflow pr-review --pr 123 --detach
+python3 .ai/platform/engine/orca/kod/przebieg start --workflow homelab-pr --issue HOM-<n> --detach
+python3 .ai/platform/engine/orca/kod/przebiegi runs
+python3 .ai/platform/engine/orca/kod/przebiegi show <id>
+```
+
+Przebieg `homelab-pr` dla zadania z Lineara kończy się PR i komentarzem w tym zadaniu.
+
+Każdy przebieg dostaje własny worktree: w Orca (widać go w panelu bocznym), a bez Orca `git worktree add` w `.ai/orca/worktrees/`. Kroki agentów działają w terminalach Orca, więc można je oglądać na żywo. Rekord przebiegu zapisuje się w jednym rejestrze na hosta, `~/.local/state/homelab/orca-runs/<id>.json` (zmienna `ORCA_RUNS_DIR`), wspólnym dla wszystkich klonów, automatyzacji i serwera rejestru ([HOM-659](https://linear.app/pawel-linkshell-homelab/issue/HOM-659)). Skrypty czytają go przez `.ai/platform/engine/orca/kod/rejestr.py`: w CT 104 z katalogu, gdzie indziej (CT 103) przez HTTP.
+
+Po zakończeniu przebiegu recenzji (`pr-review`, `pr-review-b`) albo oceny (`agent-eval`, `agent-eval-rfc`), z wynikiem zakończony, nieudany lub anulowany, silnik usuwa jego worktree w Orca ([HOM-709](https://linear.app/pawel-linkshell-homelab/issue/HOM-709), [HOM-775](https://linear.app/pawel-linkshell-homelab/issue/HOM-775)). Wcześniej kopiuje pliki z wynikiem agenta i `orca-review*.md` do katalogu `<id>.files/` w rejestrze; gdy kopia się nie uda, worktree zostaje. Worktree pozostałych przebiegów zostają. Silnik działający w terminalu Orca (każdy przebieg z `--detach`) zleca usunięcie osobnemu, odłączonemu procesowi `przebieg sprzataj --id <id>`, bo `orca worktree rm` zabija całą sesję terminali tego worktree ([HOM-722](https://linear.app/pawel-linkshell-homelab/issue/HOM-722)). Wynik trafia do rekordu chwilę po końcu przebiegu, a wyjście tego procesu do `<id>.json.log`. Zaległe worktree recenzji i ocen usuwa polecenie:
+
+```bash
+python3 .ai/platform/engine/orca/kod/przebieg sprzataj --proba   # tylko lista
+python3 .ai/platform/engine/orca/kod/przebieg sprzataj           # usuwa, lista przed i po
+```
+
+Z `--detach` sam silnik też działa w terminalu Orca (`przebieg resume <id>`). Tak trzeba uruchamiać przebiegi z bramką: przebiegi i bramki orkiestracji Orca przyjmuje tylko od procesu w terminalu Orca.
+
+### Automatyzacje
+
+Wyzwalacze fabryki to automatyzacje Orca na serwerze w CT 104. Ich definicje są w [`.ai/orca/automatyzacje.yaml`](../../../../orca/automatyzacje.yaml). Zarządzane są tylko automatyzacje z nazwą `homelab/…`:
+
+```bash
+python3 .ai/platform/engine/orca/kod/automatyzacje apply --dry-run   # różnice, nic nie zmienia
+python3 .ai/platform/engine/orca/kod/automatyzacje apply             # tworzy, poprawia, usuwa
+python3 .ai/platform/engine/orca/kod/automatyzacje list              # stan i najbliższe uruchomienie
+python3 .ai/platform/engine/orca/kod/wyzwalacz cykl pr-review --proba   # co wyzwalacz by uruchomił
+```
+
+Automatyzacja jest podpięta pod identyfikator projektu na serwerze. Gdy projektu dla ścieżki `repo` nie ma w `orca repo list`, `apply` (także `--dry-run`) kończy się błędem i podaje `orca repo add --path …`. Gdy automatyzacja wskazuje inny identyfikator (np. po usunięciu i ponownym dodaniu projektu), `apply` podpina ją pod obecny; o włączeniu nadal decyduje plik YAML ([HOM-1175](https://linear.app/pawel-linkshell-homelab/issue/HOM-1175)).
+
+Całą pracę wykonuje precheck automatyzacji (`wyzwalacz cykl <rodzaj>`). Wybiera on pracę stałymi regułami, uruchamia przebiegi i zawsze kończy się kodem 1, więc Orca nie startuje sesji agenta. Wynik każdego cyklu widać w `orca automations runs --id <id> --json` (pole `precheckResult.stdout`). Włączona jest tylko `homelab/agent-eval` ([HOM-1040](https://linear.app/pawel-linkshell-homelab/issue/HOM-1040)); pozostałe są wyłączone ([HOM-662](https://linear.app/pawel-linkshell-homelab/issue/HOM-662), `linear-agent` decyzją właściciela). Serwer Orca w CT 104 startuje z kontenerem przez `orcad.service` ([HOM-1186](https://linear.app/pawel-linkshell-homelab/issue/HOM-1186)).
+
+### Boty
+
+Boty Orca `homelab` i `diagnosta` tworzy właściciel w Orca. Ich opis (`SOUL.md`) i skille są w [`.ai/orca/boty/`](../../../../orca/boty/) (HOM-678). To samo `automatyzacje apply` kopiuje je do katalogu bota na serwerze, `~/.orca/bots/<bot>/`. `SOUL.md` trafia do `SOUL.md`, a `skills/<skill>/` do `.claude/skills/<skill>/`, bez `evals/`. Sesja bota działa w tym katalogu, więc Claude widzi te skille. Pliki Orca (`AGENTS.md`, `CLAUDE.md`, `bot.json`, `MEMORY.md`, `memory/`) zostają nietknięte. `SOUL.md` jest tylko zastępowany, nigdy usuwany. Usuwane są tylko pliki skilli, których nie ma w repo.
+
+Przed każdą zmianą lub usunięciem `apply` kopiuje stary plik do `~/.local/state/homelab/bot-backups/<czas>/<bot>/…` i wypisuje ten katalog.
+
+Przywrócenie poprzedniego stanu bota (w CT 104 jako `dev`):
+
+```
+B=~/.local/state/homelab/bot-backups/<czas z wyjścia apply>
+cp -a "$B/<bot>/." ~/.orca/bots/<bot>/        # przywraca zastąpione i usunięte pliki
+ls ~/.orca/bots/<bot>/.claude/skills/          # skille dodane przez apply usuń ręcznie: rm -r …
+```
+
+Wycofanie zmiany z repo: po revercie w `main` uruchom `apply` z klonu serwera. Przywraca on `SOUL.md` i skille z poprzedniej wersji repo. Gdy poprzednia wersja nie miała katalogu bota, `apply` go pomija: przywróć wtedy kopię jak wyżej.
+
+### Zgoda właściciela
+
+Węzeł `gate` zakłada bramkę decyzji w orkiestracji Orca i dodaje zadaniu w Linearze etykietę `czeka-na-właściciela`. Orca nie ma ekranu, w którym człowiek rozstrzyga bramkę. Właściciel decyduje więc poleceniem albo przez bota Orca (HOM-658), który rozstrzyga bramkę na jego wyraźne polecenie:
+
+```bash
+python3 .ai/platform/engine/orca/kod/przebieg decyzja <id> approve   # albo reject
+```
+
+Agent może rozstrzygnąć bramkę (`orca orchestration gate-resolve`) wyłącznie na wyraźną decyzję właściciela. Brak decyzji w czasie `timeoutMs` (domyślnie 3 dni) kończy węzeł portem `timeout`.
+
+### Praca bez Orca
+
+Gdy polecenie `orca` jest niedostępne albo zwraca błąd, silnik przechodzi na tryb lokalny: zwykły git, podprocesy i decyzje z pliku. Zmienna `ORCA_ENGINE_LOCAL=1` wymusza ten tryb, czego używają testy.
+
+Kroki sprawdzające, które potrzebują treści zadania, czytają ją z pliku przebiegu (`$ORCA_RUN_FILE`), nigdy z szablonu: tak robi `scripts/agent/kontekst --orca`.

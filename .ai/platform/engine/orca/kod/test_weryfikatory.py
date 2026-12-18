@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Tests of scripts/orca/weryfikatory (HOM-683): one model call per review row V of the
+"""Tests of .ai/platform/engine/orca/kod/weryfikatory (HOM-683): one model call per review row V of the
 Verifiability Matrix, its call limit, answer parsing and the gate in the `verdict` node.
-Run: python3 -m unittest scripts/orca/test_weryfikatory.py"""
+Run: python3 -m unittest .ai/platform/engine/orca/kod/test_weryfikatory.py"""
 import importlib.machinery
 import importlib.util
 import json
@@ -14,7 +14,7 @@ import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(os.path.dirname(HERE))
+ROOT = os.path.abspath(os.path.join(HERE, "../../../../.."))
 sys.path.insert(0, os.path.join(ROOT, "scripts", "checks"))
 import matrix  # noqa: E402
 
@@ -63,7 +63,7 @@ class RowsTest(unittest.TestCase):
     def test_same_selection_as_pr_review(self):
         # The rows a PR gets from scripts/agent/pr-review (matrix.review_rows) all find their files.
         m = matrix.load()
-        changed = ["docs/pr-review.md", ".ai/okf/pr-review.md", "scripts/orca/weryfikatory"]
+        changed = ["docs/pr-review.md", ".ai/okf/pr-review.md", ".ai/platform/engine/orca/kod/weryfikatory"]
         for tid, _ in matrix.review_rows(matrix.types_for(m, changed)):
             with self.subTest(tid):
                 self.assertTrue(w.files_for(m, tid, changed))
@@ -275,7 +275,7 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn('d="$ORCA_RUN_FILE.weryfikatory.d"', cmd)
         self.assertIn('--out "$d/orca-weryfikatory.md"', cmd)
         self.assertNotIn("$gd/weryfikatory.d", cmd)
-        self.assertIn('git show "origin/$ORCA_BASE:scripts/orca/weryfikatory"', cmd)
+        self.assertIn('git show "origin/$ORCA_BASE:.ai/platform/engine/orca/kod/weryfikatory"', cmd)
         self.assertIn('git show "origin/$ORCA_BASE:scripts/checks/matrix.py"', cmd)
         self.assertIn("--model sonnet", cmd)
         self.assertIn("--limit %d" % w.LIMIT, cmd)

@@ -12,7 +12,7 @@ Agent Claude Code w CT 103 sam czyści kontekst. Po skończonym etapie zapisuje 
 
 Opcja `--model sonnet` startuje sesję na Sonnecie, np. dla zadania tylko z dokumentacją. Bez niej sesja dostaje Opus (model jest zawsze przypięty). Zasady wyboru: [Modele agentów](model-routing.md).
 
-Z laptopa (WSL) to samo polecenie wykonuje się w CT 103 i tam startuje nowa sesja. Przedtem zrób commit i push ([jak to działa](https://github.com/pawellinkshell/homelab/blob/main/deploy/claude-code/README.md), [HOM-757](https://linear.app/pawel-linkshell-homelab/issue/HOM-757)).
+Z laptopa (WSL) to samo polecenie wykonuje się w CT 103 i tam startuje nowa sesja. Przedtem zrób commit i push ([jak to działa](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/claude-code/kod/README.md), [HOM-757](https://linear.app/pawel-linkshell-homelab/issue/HOM-757)).
 
 ## Nazwy sesji i rodowód ([HOM-218](https://linear.app/pawel-linkshell-homelab/issue/HOM-218))
 
@@ -293,7 +293,7 @@ Dziennik obejmuje też to, co sami wdrażamy i uruchamiamy. Zbiera to `scripts/a
 
 - **Wdrożenia:** `ssh pve-op recent 999`, czyli własny log pve-op (odczyt, bez licznika). Każde wykonane `deploy`, `app-deploy`, `self-update` daje `DEPLOY_STARTED` i `DEPLOYED` albo `DEPLOY_FAILED`; `app-rollback` i przywrócenie plików przez pve-op dają `ROLLED_BACK`. W danych: stos lub komponent, SHA, wersja (krótki SHA), dla stosów aplikacji także obrazy z `docker-compose.yml` tego commita. „Nothing to do”, tryb shadow i odmowy to nie wdrożenia. Liczą się więc wdrożenia agentów, Renovate (`homelab-renowacja`) i właściciela.
 - **Nocna kopia:** na `pve` mały skrypt `kopia-zdarzenie` (z `.ai/platform/services/nightly-backup/kod`) dopisuje krok do `/mnt/crucial/zrzuty-stan/kopia-zdarzenia.jsonl`: wybudzenie ASUS-a, vzdump, kopia do PBS, sprawdzenie (`vzdump-check` o 06:00), kopia poza domem (start). Zbieracz czyta plik przez `ssh docker` i dopisuje `BACKUP_STEP_STARTED`, `BACKUP_STEP_DONE`, `BACKUP_STEP_FAILED`.
-- **Przebiegi Orca** ([HOM-809](https://linear.app/pawel-linkshell-homelab/issue/HOM-809)): rejestr przebiegów Orca (`scripts/orca/rejestr.py`; w CT 104 katalog lokalny, z CT 103 serwer `orca-rejestr`). Zdarzenia `execution.orca_run.*` i `execution.orca_pr.linked`, z polem `silnik: orca`. Zadanie HOM bierzemy z pola `issue` przebiegu, a gdy go brak, z tytułu. Przebieg czekający na bramkę (`waiting`) nie jest końcem. Gdy jedno źródło nie odpowiada, `cykl` kończy się kodem 3, ale pozostałe importy i tak się wykonują. 
+- **Przebiegi Orca** ([HOM-809](https://linear.app/pawel-linkshell-homelab/issue/HOM-809)): rejestr przebiegów Orca (`.ai/platform/engine/orca/kod/rejestr.py`; w CT 104 katalog lokalny, z CT 103 serwer `orca-rejestr`). Zdarzenia `execution.orca_run.*` i `execution.orca_pr.linked`, z polem `silnik: orca`. Zadanie HOM bierzemy z pola `issue` przebiegu, a gdy go brak, z tytułu. Przebieg czekający na bramkę (`waiting`) nie jest końcem. Gdy jedno źródło nie odpowiada, `cykl` kończy się kodem 3, ale pozostałe importy i tak się wykonują. 
 
 Każde zdarzenie ma `id`, więc powtórny import niczego nie dubluje. Każdy przebieg ocenia wczorajszą noc, a po 07:30 także dzisiejszą (przerwa w działaniu CT 103 nie gubi nocy): brak kroku to `INVARIANT_VIOLATED` z regułą `noc-kompletna`, krok z błędem to `noc-bez-bledow`, każda raz na noc. Wtedy powstaje zadanie dla agentów (etykiety Bug, Obszar/backup); dopóki jest otwarte, kolejne złe noce trafiają do niego jako komentarze. Noce sprzed pierwszego zdarzenia kopii nie są oceniane.
 

@@ -40,4 +40,4 @@ Tier 2 module of domain [home](okf:domains/home) (context `voice`, „Asystent g
 - Never lift the 1.4.x pin before a newer s2p line ships Polish.
 
 ## Check
-- `python3 .ai/platform/services/smoke/kod/smoke.py glos`; `python3 .ai/modules/glos/kod/test_slownik.py`; `python3 .ai/modules/glos/kod/przejecia.py --proba` (dry run; CT 103 only: on the laptop it exits 69, mode `tylko-ct103` in `deploy/claude-code/zdalne.json`, HOM-1716).
+- `python3 .ai/platform/services/smoke/kod/smoke.py glos`; `python3 .ai/modules/glos/kod/test_slownik.py`; `python3 .ai/modules/glos/kod/przejecia.py --proba` (dry run; CT 103 only: on the laptop it exits 69, mode `tylko-ct103` in `.ai/platform/engine/claude-code/kod/zdalne.json`, HOM-1716).

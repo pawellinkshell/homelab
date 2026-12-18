@@ -14,7 +14,7 @@ Part of [engine](../card.md). Detail stays in card [triage](../../../okf/triage.
 ## Facts
 - `kod/zbierz` (stdlib, no model) digests failure signals; Orca workflow `triage` runs it first, then `kod/triage sprawdz` validates the report. [`.ai/orca/workflows/triage.yaml`]
 - `kod/triage cykl` starts the workflow and files Linear issues only for a finished run whose gate the owner approved; `kod/triage zglos` prints a draft and writes only with `--tak`. [`kod/triage`]
-- `kod/zbierz` refuses to run on the laptop (exit 69, mode `tylko-ct103`); it runs in CT 103 and CT 104. [`deploy/claude-code/zdalne.json`; `scripts/agent/zdalnie.py`]
+- `kod/zbierz` refuses to run on the laptop (exit 69, mode `tylko-ct103`); it runs in CT 103 and CT 104. [`.ai/platform/engine/claude-code/kod/zdalne.json`; `scripts/agent/zdalnie.py`]
 
 ## Do
 - A path change of `kod/` updates `triage.yaml`, `zdalne.json` and the card triage in the same PR.

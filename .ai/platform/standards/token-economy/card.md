@@ -26,7 +26,7 @@ Platform standard (tier 0, [platform](../../card.md)). Measurements, settings pe
 - Pick the model at start; do not switch mid-session (new cache). [card token-economy]
 - Trim output, read file ranges, read OKF cards before docs. [card token-economy; `docs/model-routing.md` „Zasady dla agentów”]
 - Linear through `scripts/agent/linear`; MCP only for what the CLI cannot do. [card token-economy]
-- Probes without agents: `ssh pve-op`, `scripts/orca/rejestr.py`, `pve-diag`. [card token-economy]
+- Probes without agents: `ssh pve-op`, `.ai/platform/engine/orca/kod/rejestr.py`, `pve-diag`. [card token-economy]
 - Keep `MEMORY.md` ≤ 9000 chars, one line ≤ 120 chars per entry; drop entries of done issues. [card token-economy]
 
 ## Don't

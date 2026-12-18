@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Tests of deploy/orca/homelab-npm-update (HOM-1036) with fake `su`, `systemctl`, `curl` and `git`.
-Linux only (POSIX sh). Run: python3 deploy/orca/test_npm_update.py"""
+"""Tests of .ai/platform/engine/orca/kod/homelab-npm-update (HOM-1036) with fake `su`, `systemctl`, `curl` and `git`.
+Linux only (POSIX sh). Run: python3 .ai/platform/engine/orca/kod/test_npm_update.py"""
 import os
 import shutil
 import subprocess
@@ -117,7 +117,7 @@ class NpmUpdate(unittest.TestCase):
         self.assertNotIn("uruchomiony", p.stdout)
 
     def test_switch_exists_in_the_repo_and_detached_run_survives_the_oneshot(self):
-        root = os.path.dirname(os.path.dirname(HERE))
+        root = os.path.abspath(os.path.join(HERE, "../../../../.."))
         with open(os.path.join(root, ".ai", "orca", "automatyzacje.yaml"), encoding="utf-8") as f:
             self.assertIn("nazwa: homelab/agent-eval", f.read())
         # without an Orca terminal `--detach` leaves a child, which systemd would kill with the unit

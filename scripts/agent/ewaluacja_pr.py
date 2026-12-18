@@ -22,7 +22,8 @@ import tempfile
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
-sys.path.insert(0, os.path.join(ROOT, "scripts", "orca"))
+sys.path.insert(0, os.path.join(ROOT, "scripts", "orca"))  # HOM-1796: old path of a main before the move
+sys.path.insert(0, os.path.join(ROOT, ".ai", "platform", "engine", "orca", "kod"))
 import rejestr  # noqa: E402
 
 # What automerge needs to load. HOM-1798: the engine dir from either path until the move of

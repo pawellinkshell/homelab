@@ -49,7 +49,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [triaz](../platform/engine/triaz/card.md) - Engine part triaz - read-only Linear triage: fixed-rule candidates, Orca workflow linear-triaz judges them, one report comment on HOM-674; mechanics in card orca.
 * [issue-to-session](../platform/flows/issue-to-session/card.md) - Flow from a Linear HOM issue through executability matrix, supervisor pacing and handoff into an agent session that opens a PR or parks an owner ask.
 * [pr-to-deploy](../platform/flows/pr-to-deploy/card.md) - Flow of a Pull Request from CI and local checks through merge-guard review, eval, merge and post-merge deploy with smoke verification and rollback.
-* [claude-code](../platform/services/claude-code/agent/card.md) - CT 103 `claude` (192.168.51.15): Claude Code Remote Control sessions, handoff, supervisor, usage timer; managed settings in deploy/claude-code.
+* [claude-code](../platform/services/claude-code/agent/card.md) - CT 103 `claude` (192.168.51.15): Claude Code Remote Control sessions, handoff, supervisor, usage timer; managed settings in .ai/platform/engine/claude-code/kod.
 * [gh-runner](../platform/services/gh-runner/agent/card.md) - CT 105 `gh-runner` (192.168.51.17): self-hosted GitHub Actions runner for PR checks, locked down by nftables.
 * [orca](../platform/services/orca/agent/card.md) - CT 104 `orca` (192.168.51.16): Orca run registry and server behind Caddy basic auth; workflows homelab-pr, pr-review, host-op.
 * [handoff](../platform/standards/handoff/card.md) - Platform standard for handoff - one unit per session, checkpoint first, then a fresh pinned-model session with a short English prompt, and the old session archives itself.

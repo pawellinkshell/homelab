@@ -5,7 +5,7 @@ Owner decision 2026-12-01: the deterministic checks of a PR run once per head SH
 before any model. `scripts/agent/pr-review` reads this result instead of running the checks
 itself: a failed result stops the review with no run and no model cost (exit 8), a passed one goes
 into the task header as `S2: pass <sha> ...`, and the Orca nodes `checks` (pr-review) and
-`kontrole` (pr-review-b) skip their run (`scripts/orca/glowa-pr etap2`).
+`kontrole` (pr-review-b) skip their run (`.ai/platform/engine/orca/kod/glowa-pr etap2`).
 
 Fields of the result (`$ETAP2_DIR/<sha>.json`, default ~/.local/state/homelab/etap2):
   run_checks     scripts/checks/run_checks.py --base origin/main --no-events on the head

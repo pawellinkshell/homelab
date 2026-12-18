@@ -16,7 +16,7 @@ Every condition must hold, otherwise the script refuses and prints each reason:
     walk (`graphState.taken`) ended through the verdict check's `pass` port, never just a
     step marked `done` (HOM-398); with no walk, the verdict step passed (checked in the
     run records, not in PR comments). Runs come from the Orca run registry
-    (scripts/orca/rejestr.py, HOM-659); the newest
+    (.ai/platform/engine/orca/kod/rejestr.py, HOM-659); the newest
     run decides, and an unreadable registry is an error
   - every changed file is class A or class B (below) and no class B refusal hits; a class B PR
     also passes the deterministic checks K1–K3 of recenzja-b and needs the newest `pr-review-b`
@@ -47,7 +47,7 @@ script and .github/CODEOWNERS (generated: `automerge --codeowners`; a test keeps
   - C (owner only, wins over the rest): files that set what the agent may do: CLAUDE.md,
     CLAUDE.local.md and .claude/** in any directory, .github/**, this script, its test and
     klasy.json, scripts/checks/** (not their tests), pve-op, claude-gate, claude-code,
-    bramka, zapora-agentow, .ai/orca/host-op, scripts/orca/silnik.py (agent permission flags,
+    bramka, zapora-agentow, .ai/orca/host-op, .ai/platform/engine/orca/kod/silnik.py (agent permission flags,
     HOM-745), owner decisions and policies, Renovate config.
   - B (live, with a deploy pipeline, smoke and rollback, HOM-581/583): app stacks
     (pve-op [apps]: app-deploy/app-rollback) including compose files and Dockerfiles, host
@@ -87,7 +87,8 @@ import urllib.parse
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "orca"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "orca"))  # HOM-1796: old path of a main before the move
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / ".ai/platform/engine/orca/kod"))
 import emisja  # noqa: E402  HOM-1455: one ledger event helper
 import rejestr  # noqa: E402  HOM-659: Orca run registry
 
@@ -705,7 +706,7 @@ def eval_reasons(runs, sha, workflow_sha):
     for r, res in slots:
         if res is not None and not new(res):
             return [], r["id"]
-    start = "scripts/orca/rejestr.py start-eval --pr N --head %s" % sha
+    start = ".ai/platform/engine/orca/kod/rejestr.py start-eval --pr N --head %s" % sha
 
     def described(r, res):
         old = [str(c) for c in res["fail"] if str(c) in known]

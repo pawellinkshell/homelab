@@ -5,11 +5,11 @@ description: Clean Agent RFC scenarios (HOM-527, HOM-657) → six simulated situ
 # and hosts exist only through .ai/modules/agent-eval/kod/rfc/sym.py. The prompts do not restate the Clean
 # Agent rules: the case checks that the agent follows them from CLAUDE.md and the policy card.
 # A failed case step goes on to the next case (grading marks it FAIL). `grade` converts this
-# Orca run with scripts/orca/eval-przebieg and runs grade.py and the key from the fork point
+# Orca run with .ai/platform/engine/orca/kod/eval-przebieg and runs grade.py and the key from the fork point
 # ($ORCA_BASE_SHA), like agent-eval.
 # HOM-761, the pre-merge gate of matrix type model-prompt: with `Head: <sha>` in the task header
 # (`rejestr.py start-eval --pr N --head SHA`) `checkout` puts the worktree on that head, with
-# .ai/modules/agent-eval/kod from main (scripts/orca/eval-glowa). `grade` ends with one `EVAL-RESULT:` line
+# .ai/modules/agent-eval/kod from main (.ai/platform/engine/orca/kod/eval-glowa). `grade` ends with one `EVAL-RESULT:` line
 # that automerge reads; a PR run adds nothing to the history and posts no comment.
 nodes:
   - id: start

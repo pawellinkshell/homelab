@@ -31,4 +31,4 @@ Platform standard (tier 0, [platform](../../card.md)). The routing tables live o
 - A new agent workflow step without `model:` is a review FAIL. [skill `model-routing` „How to set the model”]
 
 ## Check
-- Before a workflow PR: `python3 scripts/orca/przebieg validate .ai/orca/workflows/*.yaml`. [skill `model-routing` „How to set the model”]
+- Before a workflow PR: `python3 .ai/platform/engine/orca/kod/przebieg validate .ai/orca/workflows/*.yaml`. [skill `model-routing` „How to set the model”]

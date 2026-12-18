@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests of the laptop → CT 103 delegation (HOM-757): scripts/agent/zdalnie.py, the forced
-command deploy/claude-code/laptop-brama and the table deploy/claude-code/zdalne.json.
+command .ai/platform/engine/claude-code/kod/laptop-brama and the table .ai/platform/engine/claude-code/kod/zdalne.json.
 
 The tests copy the three files into a temporary tree with stub scripts; a fake `ssh` runs the
 copied gate, so the whole path client → gate → script runs without a network."""
@@ -16,8 +16,8 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
-FILES = ("scripts/agent/zdalnie.py", "deploy/claude-code/laptop-brama",
-         "deploy/claude-code/zdalne.json")
+FILES = ("scripts/agent/zdalnie.py", ".ai/platform/engine/claude-code/kod/laptop-brama",
+         ".ai/platform/engine/claude-code/kod/zdalne.json")
 SESSION = "2fe35c9f-9b0c-5c28-a7e0-ab82d368c046"
 
 # A delegated script: the delegation call, then a report of what it received.
@@ -83,7 +83,7 @@ class Base(unittest.TestCase):
                  if not k.startswith(("HANDOFF_", "PR_REVIEW_", "AUTOMERGE_", "WDROZ_"))}
         self.env = {**clean, "ZDALNIE_SSH": str(ssh), "ZDALNIE_OSRELEASE": str(self.tmp / "wsl"),
                     "CT103_OSRELEASE": str(self.tmp / "pve"),
-                    "GATE": str(self.tree / "deploy/claude-code/laptop-brama"),
+                    "GATE": str(self.tree / ".ai/platform/engine/claude-code/kod/laptop-brama"),
                     "SSH_LOG": str(self.tmp / "ssh.log"), "STUB_LOG": str(self.tmp / "stub.log"),
                     "CLAUDE_CODE_SESSION_ID": SESSION}
 
@@ -223,7 +223,7 @@ class A3KillSwitch(unittest.TestCase):
                    "AUTOMERGE_LOG": str(Path(d) / "log.jsonl"),
                    "ZDARZENIA_PLIK": str(Path(d) / "z.jsonl"),
                    "ZDALNIE_OSRELEASE": str(Path(d) / "pve")}
-            r = subprocess.run([sys.executable, str(ROOT / "deploy/claude-code/laptop-brama")],
+            r = subprocess.run([sys.executable, str(ROOT / ".ai/platform/engine/claude-code/kod/laptop-brama")],
                                input=json.dumps({"v": 1, "cmd": "automerge", "argv": ["1"],
                                                  "files": {}, "session": SESSION}),
                                capture_output=True, text=True, env=env, timeout=60)
@@ -310,7 +310,7 @@ class A5Handoff(Base):
 class Wiring(unittest.TestCase):
     def test_table_matches_the_real_scripts(self):
         """Every listed flag exists in the script, and no script flag is left unlisted."""
-        table = json.loads((ROOT / "deploy/claude-code/zdalne.json").read_text())
+        table = json.loads((ROOT / ".ai/platform/engine/claude-code/kod/zdalne.json").read_text())
         self.assertEqual(sorted(table["polecenia"]), sorted(SCRIPTS))
         for name, spec in table["polecenia"].items():
             with self.subTest(name=name):
@@ -358,7 +358,7 @@ GENERATED = {".ai/modules/homepage/kod/audyt/index.html"}
 
 class A8Inventory(unittest.TestCase):
     def setUp(self):
-        table = json.loads((ROOT / "deploy/claude-code/zdalne.json").read_text(encoding="utf-8"))
+        table = json.loads((ROOT / ".ai/platform/engine/claude-code/kod/zdalne.json").read_text(encoding="utf-8"))
         self.scripts = table.get("skrypty", {})
         self.delegated = {spec["skrypt"] for spec in table["polecenia"].values()}
         tmp = tempfile.TemporaryDirectory()
@@ -395,7 +395,7 @@ class A8Inventory(unittest.TestCase):
     def test_every_script_with_local_state_has_a_mode(self):
         found = self.found()
         self.assertEqual(sorted(found - set(self.scripts)), [],
-                         "add to deploy/claude-code/zdalne.json `skrypty`")
+                         "add to .ai/platform/engine/claude-code/kod/zdalne.json `skrypty`")
         self.assertEqual(sorted(set(self.scripts) - found - self.delegated - self.hidden()), [],
                          "stale entry in `skrypty`")
         self.assertEqual({v for v in self.scripts.values()} - MODES, set())

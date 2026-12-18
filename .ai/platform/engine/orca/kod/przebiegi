@@ -10,7 +10,7 @@ Usage:
 
 Run records live in one registry per host, ~/.local/state/homelab/orca-runs/<id>.json (env
 ORCA_RUNS_DIR), shared by every clone and automation (HOM-659). Scripts read it through
-scripts/orca/rejestr.py, which also works over HTTP from CT 103.
+.ai/platform/engine/orca/kod/rejestr.py, which also works over HTTP from CT 103.
 The field names are those of /api/v1/runs: `status`, `workflow`, `costUsd`, `tokensUsed`,
 `steps`, `graphState.taken` and `archived`.
 """
@@ -118,7 +118,7 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "agent"))
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../../../../../scripts/agent"))
     try:
         import zdalnie
     except ModuleNotFoundError:

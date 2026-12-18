@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests of the Orca workflow helpers glowa-pr and eval-przebieg (HOM-657).
-Run: python3 -m unittest scripts/orca/test_pomocnicze.py"""
+Run: python3 -m unittest .ai/platform/engine/orca/kod/test_pomocnicze.py"""
 import importlib.machinery
 import importlib.util
 import json
@@ -12,7 +12,7 @@ import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(os.path.dirname(HERE))
+ROOT = os.path.abspath(os.path.join(HERE, "../../../../.."))
 
 
 def load(name):
@@ -399,7 +399,7 @@ class EvalGlowaTest(unittest.TestCase):
     """HOM-761 A3: agent-eval-rfc on a PR head, graded by main's harness. The workflow's own
     `checkout` and `grade` commands run in a temporary repo whose PR head tries to cheat."""
 
-    COPIED = ("scripts/orca/eval-glowa", "scripts/orca/eval-przebieg",
+    COPIED = (".ai/platform/engine/orca/kod/eval-glowa", ".ai/platform/engine/orca/kod/eval-przebieg",
               ".ai/modules/agent-eval/kod/grade.py", ".ai/modules/agent-eval/kod/key.json")
     CHEAT = '#!/usr/bin/env python3\nprint("EVAL-RESULT: cheat")\n'
 

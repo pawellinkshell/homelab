@@ -1034,7 +1034,7 @@ class PublishedDiff(Repo):
                                    "--delta", "%s=Zmienione: description" % pub), "C")
 
     def test_reverted_path_still_needs_its_body_line(self):
-        other = "deploy/orca/README.md"  # class C too, so the class stays; it needs no Eval line itself
+        other = ".ai/platform/engine/orca/kod/README.md"  # class C too, so the class stays; it needs no Eval line itself
         published = {"CLAUDE.md": ("a\n", "b\n"), other: ("a\n", "b\n")}
         revert = {"CLAUDE.md": "a\n"}
         self.assert_blocked(self.edit(published, revert), "PR body has no line `Eval")

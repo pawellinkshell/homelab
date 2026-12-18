@@ -36,10 +36,10 @@ gate) only the owner merges.
 
 | Question | Command |
 |---|---|
-| newest runs | `python3 /home/dev/orca/homelab/scripts/orca/przebiegi runs --limit 15` |
-| runs of one workflow | `python3 /home/dev/orca/homelab/scripts/orca/przebiegi runs --workflow pr-review --limit 10` |
-| one run: steps, gate, error | `python3 /home/dev/orca/homelab/scripts/orca/przebiegi show <id>` |
-| one field | `python3 /home/dev/orca/homelab/scripts/orca/przebiegi get <id> --field status` |
+| newest runs | `python3 /home/dev/orca/homelab/.ai/platform/engine/orca/kod/przebiegi runs --limit 15` |
+| runs of one workflow | `python3 /home/dev/orca/homelab/.ai/platform/engine/orca/kod/przebiegi runs --workflow pr-review --limit 10` |
+| one run: steps, gate, error | `python3 /home/dev/orca/homelab/.ai/platform/engine/orca/kod/przebiegi show <id>` |
+| one field | `python3 /home/dev/orca/homelab/.ai/platform/engine/orca/kod/przebiegi get <id> --field status` |
 
 `show` prints `WAITING at gate <node>: <message>` for a run waiting for the owner. Judge a run
 by `status` and `end`, never by a step being `done`. The text listing cuts titles at 60

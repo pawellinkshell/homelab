@@ -218,7 +218,7 @@ def zglos(wynik, tak=False):
 
 
 def _rejestr():
-    sys.path.insert(0, os.path.join(ROOT, "scripts/orca"))
+    sys.path.insert(0, os.path.join(ROOT, ".ai/platform/engine/orca/kod"))
     import rejestr
     return rejestr
 

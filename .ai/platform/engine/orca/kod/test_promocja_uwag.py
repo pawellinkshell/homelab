@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of scripts/orca/promocja-uwag (HOM-684): row parsing, grouping, empty week, cycle."""
+"""Tests of .ai/platform/engine/orca/kod/promocja-uwag (HOM-684): row parsing, grouping, empty week, cycle."""
 import contextlib
 import datetime as dt
 import importlib.machinery

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Tests of deploy/orca/homelab-repo-sync (HOM-1523): interrupted fast-forward and silent stall;
+"""Tests of .ai/platform/engine/orca/kod/homelab-repo-sync (HOM-1523): interrupted fast-forward and silent stall;
 HOM-1597: one-time removal of an old root copy (fake systemctl, files under a temp root).
 Each test runs the script as the current user on a throwaway clone with a bare origin, never
-on /home/dev/homelab. Linux only. Run: python3 deploy/orca/test_repo_sync.py"""
+on /home/dev/homelab. Linux only. Run: python3 .ai/platform/engine/orca/kod/test_repo_sync.py"""
 import os
 import shutil
 import subprocess

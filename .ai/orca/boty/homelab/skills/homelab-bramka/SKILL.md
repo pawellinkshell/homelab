@@ -27,7 +27,7 @@ All four must hold, in the current conversation:
 Then, once:
 
 ```
-python3 /home/dev/orca/homelab/scripts/orca/przebieg decyzja <id> approve
+python3 /home/dev/orca/homelab/.ai/platform/engine/orca/kod/przebieg decyzja <id> approve
 ```
 
 (or `reject`). Reply in Polish with the run id, the gate and the decision as passed, then check

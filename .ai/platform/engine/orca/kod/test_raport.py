@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Tests of scripts/orca/raport and scripts/orca/pr-opis (HOM-657).
-Run: python3 -m unittest scripts/orca/test_raport.py
+"""Tests of .ai/platform/engine/orca/kod/raport and .ai/platform/engine/orca/kod/pr-opis (HOM-657).
+Run: python3 -m unittest .ai/platform/engine/orca/kod/test_raport.py
 
 `orca` is a fake on ORCA_BIN that keeps the issue's comments and status in a JSON file and can
 be told to lose the answer of a write (the write happens, the CLI fails)."""
@@ -160,7 +160,7 @@ class RaportTest(unittest.TestCase):
         """HOM-1207 A1: every path of the `Eval:` rule that needs agent-eval-rfc, and listed in the
         pr-text prompt, is not excused from naming it."""
         import yaml
-        root = os.path.abspath(os.path.join(HERE, "..", ".."))
+        root = os.path.abspath(os.path.join(HERE, "../../../../.."))
         with open(os.path.join(root, ".ai/orca/workflows/homelab-pr.yaml"), encoding="utf-8") as f:
             nodes = {n["id"]: n for n in yaml.safe_load(f)["nodes"]}
         with open(os.path.join(root, "scripts/checks/forma.json"), encoding="utf-8") as f:

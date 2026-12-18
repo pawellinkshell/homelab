@@ -39,7 +39,7 @@ class Warstwy(unittest.TestCase):
     def test_layer_from_unit_map_and_renovate(self):
         self.card(".ai/okf/updates.md", ["renovate.json", "scripts/audyt/x.py"])
         self.assertIn("modules, platform", warstwy.problems(self.root)[0])
-        self.assertEqual(warstwy.layer("scripts/orca/x", MAP), "engine")
+        self.assertEqual(warstwy.layer(".ai/platform/engine/orca/kod/x", MAP), "engine")
         self.assertIsNone(warstwy.layer("deploy/iphone-kopia/ct/setup.sh", MAP))
 
     def test_one_layer_own_folder_and_other_topics_pass(self):
