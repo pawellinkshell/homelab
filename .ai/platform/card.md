@@ -3,8 +3,8 @@ type: Guide
 description: Root card of the platform tier - cross-cutting software standards every module and agent follows, and where each one lives.
 domain: platform
 code_refs: []
-docs: [docs/sekrety.md, docs/logowanie.md, docs/kopia-poza-domem.md, docs/pve-op.md, docs/claude-gate.md, docs/model-routing.md, docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T04:45:00Z}
+docs: [docs/sekrety.md, .ai/modules/pocket-id/kod/README.md, docs/kopia-poza-domem.md, docs/pve-op.md, docs/claude-gate.md, docs/model-routing.md, docs/agent-handoff.md]
+generated: {by: claude-code/homelab, at: 2026-12-18T14:07:25Z}
 stale_after: "2027-03-04"
 ---
 # Platform (tier 0)

@@ -16,7 +16,7 @@
 | **Zdjęcia iCloud** (biblioteka, synchronizacja między urządzeniami) | tak, dla archiwum | Immich ma kopię, ale nie ma synchronizacji z aplikacją Zdjęcia ani edycji „przy okazji”. Nowe zdjęcia muszą trafiać do Immicha aplikacją Immich (kopia w tle). |
 | **Optymalizuj miejsce** | nie dotyczy | Jeśli jest włączone, na telefonie część oryginałów to miniatury. Wyłączenie Zdjęć iCloud bez pobrania oryginałów zostawia na telefonie tylko to, co jest lokalnie. |
 | **Kopia iCloud** (aplikacje, ustawienia, wiadomości, układ ekranu) | nie, dopiero [HOM-120](https://linear.app/pawel-linkshell-homelab/issue/HOM-120) | Dziś jedyna kopia stanu telefonu poza zdjęciami. |
-| **iCloud Drive** i dane aplikacji | nie | Do sprawdzenia na telefonie, ile zajmuje i czy coś na nim żyje (np. vault Obsidiana, [HOM-27](forgejo-czy-github.md)). |
+| **iCloud Drive** i dane aplikacji | nie | Do sprawdzenia na telefonie, ile zajmuje i czy coś na nim żyje (np. vault Obsidiana, [HOM-27](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/wiedza/kod/README.md#forgejo-czy-github-dla-domowej-wiedzy)). |
 | **Udostępnione albumy** | nie | Zdjęcia w nich nie liczą się do limitu, ale znikną dla znajomych po wyłączeniu iCloud. Do przeniesienia ręcznie ([udostępnianie plików](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/wymiana/kod/README.md#udostepnianie-plikow)). |
 | **Pęk kluczy, Znajdź, Apple ID, poczta @icloud** | nie | Nie zależą od planu płatnego (darmowe 5 GB), nie wymagają zmian. |
 

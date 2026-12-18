@@ -3,8 +3,8 @@ type: Module
 description: Langfuse in CT 110 for LLM agent traces; langfuse-import sends CT 103, laptop and WSL sessions, langfuse-zrodla Orca runs, CT 104 transcripts and Jev gate decisions, pve claude-gate decisions and CT 101 claude -p calls, langfuse-import --codex laptop Codex sessions, every 10 min, tags HOM-xx.
 domain: foundations
 code_refs: [.ai/modules/langfuse/kod/**, scripts/agent/langfuse-import, scripts/agent/test_langfuse_import.py, scripts/agent/langfuse-zrodla, scripts/agent/test_langfuse_zrodla.py, scripts/agent/langfuse-czytnik, scripts/agent/test_langfuse_czytnik.py, scripts/agent/langfuse-laptop, scripts/agent/test_langfuse_laptop.py, scripts/agent/langfuse_codex.py, scripts/agent/test_langfuse_codex.py, deploy/claude-usage/ct103-langfuse.timer, deploy/claude-usage/ct103-zadanie, scripts/agent/langfuse-oceny, scripts/agent/test_langfuse_oceny.py, scripts/agent/langfuse-dashboard*, scripts/agent/test_langfuse_dashboard.py, scripts/agent/langfuse-cache-raport, scripts/agent/test_langfuse_cache_raport.py]
-docs: [docs/langfuse.md, .ai/modules/langfuse/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T16:05:00Z}
+docs: [.ai/modules/langfuse/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-18T14:07:25Z}
 stale_after: "2027-02-21"
 ---
 # Langfuse: LLM agent traces
