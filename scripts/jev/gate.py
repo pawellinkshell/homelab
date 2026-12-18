@@ -1906,7 +1906,8 @@ def jev_risk(cmd):
 
 BOT_HOMES = "/home/dev/.orca/bots/"
 BOT_PROJECTS = "/home/dev/.claude/projects/-home-dev--orca-bots-"
-ORCA_SCRIPTS = "/home/dev/orca/homelab/scripts/orca/"
+# HOM-1798: both paths until the move of HOM-1796 is on main (the bot skills name one of them).
+ORCA_SCRIPTS = ("/home/dev/orca/homelab/.ai/platform/engine/orca/kod/", "/home/dev/orca/homelab/scripts/orca/")
 RUN_ID = re.compile(r"^[0-9a-f]{12}$")
 BOT_NAME = re.compile(r"^[a-z][a-z0-9-]{0,40}$")
 
@@ -1960,7 +1961,8 @@ READS = {
 def _bot_argv_ok(bot, w):
     if len(w) < 3 or w[0] != "python3" or not w[1].startswith(ORCA_SCRIPTS):
         return False
-    tool, args = w[1][len(ORCA_SCRIPTS):], w[2:]
+    tool = next(w[1][len(p):] for p in ORCA_SCRIPTS if w[1].startswith(p))
+    args = w[2:]
     if tool == "przebiegi":  # read-only registry views, every bot
         if args[0] == "runs":
             return _opts(args[1:], READS["runs"]) is not None

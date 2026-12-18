@@ -179,11 +179,12 @@ nodes:
     # Any error is also non-zero, so it goes to the owner, never to pr-text.
     type: check
     command: |
-      # scripts/agent and scripts/orca of pinned main: automerge imports modules from both.
+      # scripts/agent and the engine dir of pinned main (either path, HOM-1798): automerge imports
+      # modules from both.
       set -o pipefail
       gd="$(git rev-parse --git-dir)"; rm -rf "$gd/orca-klasy" && mkdir -p "$gd/orca-klasy" &&
       git --no-replace-objects fetch -q origin +refs/heads/main && main="$(git rev-parse FETCH_HEAD)" && echo "trusted scripts: main $main" &&
-      git --no-replace-objects archive "$main" scripts/agent scripts/orca | tar -x -C "$gd/orca-klasy" &&
+      git --no-replace-objects archive "$main" scripts/agent $(git --no-replace-objects ls-tree -d --name-only "$main" scripts/orca .ai/platform/engine/orca/kod) | tar -x -C "$gd/orca-klasy" &&
       python3 -I - "$gd/orca-klasy/scripts/agent/automerge" <<'EOF'
       import importlib.machinery, importlib.util, os, subprocess, sys
       base = os.environ.get("ORCA_BASE") or "main"
@@ -330,10 +331,11 @@ nodes:
       GIT_DIR="$safe" git config core.bare false && cp "$gd/orca-pr.json" "$safe/" &&
       export GIT_DIR="$safe" GIT_WORK_TREE="$wt" &&
       git --no-replace-objects fetch -q origin +refs/heads/main && main="$(git rev-parse FETCH_HEAD)" && echo "trusted scripts: main $main" &&
-      git --no-replace-objects archive HEAD | tar -x -C "$snap" && rm -rf "$snap/scripts" &&
-      git --no-replace-objects archive "$main" scripts | tar -x -C "$snap" &&
+      git --no-replace-objects archive HEAD | tar -x -C "$snap" && rm -rf "$snap/scripts" "$snap/.ai/platform/engine/orca/kod" &&
+      git --no-replace-objects archive "$main" scripts $(git --no-replace-objects ls-tree -d --name-only "$main" .ai/platform/engine/orca/kod) | tar -x -C "$snap" &&
+      p=.ai/platform/engine/orca/kod/pr-opis && { [ -e "$snap/$p" ] || p=scripts/orca/pr-opis; } &&
       cd "$snap" && env -u PYTHONPATH PYTHONNOUSERSITE=1 \
-        PYTHONDONTWRITEBYTECODE=1 python3 -I -B scripts/orca/pr-opis --dry-run
+        PYTHONDONTWRITEBYTECODE=1 python3 -I -B "$p" --dry-run
   - id: pr-open
     name: PR through pr-utworz
     # Form rules (HOM-645) hold before GitHub sees the PR; not a draft (HOM-564); a second round
@@ -398,10 +400,11 @@ nodes:
       GIT_DIR="$safe" git config core.bare false && cp "$gd/orca-pr.json" "$safe/" &&
       export GIT_DIR="$safe" GIT_WORK_TREE="$wt" &&
       git --no-replace-objects fetch -q origin +refs/heads/main && main="$(git rev-parse FETCH_HEAD)" && echo "trusted scripts: main $main" &&
-      git --no-replace-objects archive HEAD | tar -x -C "$snap" && rm -rf "$snap/scripts" &&
-      git --no-replace-objects archive "$main" scripts | tar -x -C "$snap" &&
+      git --no-replace-objects archive HEAD | tar -x -C "$snap" && rm -rf "$snap/scripts" "$snap/.ai/platform/engine/orca/kod" &&
+      git --no-replace-objects archive "$main" scripts $(git --no-replace-objects ls-tree -d --name-only "$main" .ai/platform/engine/orca/kod) | tar -x -C "$snap" &&
+      p=.ai/platform/engine/orca/kod/pr-opis && { [ -e "$snap/$p" ] || p=scripts/orca/pr-opis; } &&
       cd "$snap" && env -u PYTHONPATH PYTHONNOUSERSITE=1 \
-        PYTHONDONTWRITEBYTECODE=1 python3 -I -B scripts/orca/pr-opis
+        PYTHONDONTWRITEBYTECODE=1 python3 -I -B "$p"
   - id: pr
     name: Record the PR
     # Records the open PR pr-opis opened for this branch (number for wait-ci); never creates one.
@@ -425,7 +428,7 @@ nodes:
     command: |
       gd="$(git rev-parse --git-dir)"
       git --no-replace-objects fetch -q origin +refs/heads/main && main="$(git rev-parse FETCH_HEAD)" && echo "trusted scripts: main $main" &&
-      git --no-replace-objects show "$main:scripts/orca/raport" > "$gd/raport" && python3 -I "$gd/raport" ok
+      { git --no-replace-objects show "$main:.ai/platform/engine/orca/kod/raport" 2>/dev/null || git --no-replace-objects show "$main:scripts/orca/raport"; } > "$gd/raport" && python3 -I "$gd/raport" ok
   - id: raport-blad
     name: Linear report (failure)
     type: check
@@ -435,7 +438,7 @@ nodes:
       # this run's marker already there, or a failed read, means no write (review B B3, PR 1075).
       gd="$(git rev-parse --git-dir)"
       if git --no-replace-objects fetch -q origin +refs/heads/main && main="$(git rev-parse FETCH_HEAD)" && echo "trusted scripts: main $main"; then
-        git --no-replace-objects show "$main:scripts/orca/raport" > "$gd/raport" && python3 -I "$gd/raport" blad
+        { git --no-replace-objects show "$main:.ai/platform/engine/orca/kod/raport" 2>/dev/null || git --no-replace-objects show "$main:scripts/orca/raport"; } > "$gd/raport" && python3 -I "$gd/raport" blad
       else
         mark="<!-- orca-raport run=$ORCA_RUN_ID wynik=blad -->"
         if [ -z "$ORCA_ISSUE" ]; then

@@ -315,8 +315,11 @@ class GateTest(unittest.TestCase):
         if have.returncode:
             self.skipTest("no origin/main")
         tgz = self.tmp / "main.tgz"
+        # HOM-1798: main has only one of the engine paths, so one DIRS pattern finds no member
+        dirs = subprocess.run(["git", "-C", str(ROOT), "ls-tree", "-d", "--name-only", "origin/main",
+                               *ewaluacja_pr.DIRS], capture_output=True, text=True, check=True)
         subprocess.run(["git", "-C", str(ROOT), "archive", "--format=tar.gz", "--prefix=o-r-1a2b/",
-                        "-o", str(tgz), "origin/main", *ewaluacja_pr.DIRS], check=True)
+                        "-o", str(tgz), "origin/main", *dirs.stdout.split()], check=True)
         gh = self.tmp / "gh-tar"
         gh.write_text("#!/bin/sh\n[ \"$1 $2\" = \"api repos/{owner}/{repo}/tarball/main\" ] || exit 1\n"
                       "cat %s\n" % tgz)
