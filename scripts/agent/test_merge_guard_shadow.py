@@ -286,7 +286,7 @@ class ShadowWritesNothing(Sandbox):
         self.assertEqual((line["action"], line["stage"]), ("RETURN_FOR_FIX", "ci"))
 
     def test_renovate_class_c_goes_to_the_owner(self):
-        data = github({4: (HEAD, "deploy/merge-guard/x", [check("success")], [])})
+        data = github({4: (HEAD, ".ai/platform/engine/merge-guard/kod/x", [check("success")], [])})
         data["pulls"][0]["user"] = "renovate[bot]"
         self.assertEqual(self.run_once(FakeGh(data))[0], 0)
         self.assertEqual(self.lines()[-1]["action"], "ASK_OWNER_MERGE")
@@ -559,7 +559,7 @@ class Mappings(Sandbox):
         rules = sources.Rules()
         for name, klasa, needs_eval in (
                 ("docs/a.md", "A", False), ("deploy/homepage/x.yaml", "B", False),
-                ("deploy/merge-guard/merge-guard.service", "C", False),
+                (".ai/platform/engine/merge-guard/kod/merge-guard.service", "C", False),
                 (".ai/orca/workflows/pr-review.yaml", "B", True), ("CLAUDE.md", "C", True)):
             r = rules.intake(HEAD, [{"filename": name, "status": "modified"}], 1)
             self.assertEqual((r.state, r.klasa, r.needs_eval), (State.PASS, klasa, needs_eval), name)

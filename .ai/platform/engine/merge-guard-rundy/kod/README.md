@@ -2,7 +2,7 @@
 
 Gdy PR wyczerpie rundy poprawek, merge-guard czeka na właściciela. Dotąd trzeba było wejść do
 CT 103 z Proxmoxa i dopisać linię `<PR> <N> HOM-xx` do `/etc/homelab/merge-guard-rundy`. Teraz
-w [panelu merge-guard](../merge-guard/README.md#panel-www) każdy PR z wyczerpanym limitem ma w
+w [panelu merge-guard](../../merge-guard/kod/README.md#panel-www) każdy PR z wyczerpanym limitem ma w
 kolumnie „Rundy” lampki do nowego limitu (do 11). Klikasz lampkę, a przycisk „Dodaj N rund” otwiera
 stronę tej usługi ([http://192.168.51.15:8091](http://192.168.51.15:8091)) z tym wyborem. Tam
 widzisz te same lampki (szare: limit bazowy, białe: dodane wcześniej, bursztynowe: dodajesz teraz),
@@ -53,7 +53,7 @@ niczego nie dowodzi. Dowodzi tylko kod z Twojego telefonu. Sekret TOTP leży w
 * Usługa działa jako root bez żadnych uprawnień ponad właściciela plików (`CapabilityBoundingSet=`),
   a zapisać może tylko plik rund i swój stan w `/var/lib/merge-guard-rundy/`.
 * Kod usługi root pobiera z `origin/main` na GitHubie (HTTPS), nigdy z kopii repo użytkownika
-  `claude`. Ścieżka `deploy/merge-guard-rundy/` ma klasę C: scala tylko właściciel.
+  `claude`. Ścieżka `.ai/platform/engine/merge-guard-rundy/kod/` ma klasę C: scala tylko właściciel.
 
 ## Instalacja (właściciel, raz)
 
@@ -63,7 +63,7 @@ W konsoli Proxmoxa:
 pct enter 103
 apt install -y qrencode   # opcjonalnie: kod QR w terminalu
 curl -fsS --proto =https -o /root/merge-guard-rundy-zainstaluj \
-  https://raw.githubusercontent.com/pawellinkshell/homelab/main/deploy/merge-guard-rundy/zainstaluj
+  https://raw.githubusercontent.com/pawellinkshell/homelab/main/.ai/platform/engine/merge-guard-rundy/kod/zainstaluj
 sh /root/merge-guard-rundy-zainstaluj
 ```
 
@@ -81,9 +81,8 @@ Skrypt pobiera kod i jednostki z `origin/main` i restartuje usługę tylko po zm
 pliku rund nie rusza. Kod to sama biblioteka standardowa Pythona, więc nie ma innych zależności.
 System aktualizuje `unattended-upgrades` CT 103.
 
-Pliki pochodzą zawsze z jednego katalogu: najpierw `.ai/platform/engine/merge-guard-rundy/kod/`
-(nowe miejsce, HOM-1783), a gdy brakuje tam choć jednego, `deploy/merge-guard-rundy/`. Bez pełnego
-zestawu skrypt kończy się błędem i nic nie zmienia: usługa i plik rund zostają takie, jak były.
+Pliki pochodzą z `.ai/platform/engine/merge-guard-rundy/kod/`. Bez pełnego zestawu skrypt kończy się
+błędem i nic nie zmienia: usługa i plik rund zostają takie, jak były.
 
 ## Kopia zapasowa
 
@@ -109,5 +108,5 @@ rund działa jak dawniej.
 
 ## Testy
 
-`python3 deploy/merge-guard-rundy/test_merge_guard_rundy.py` (w CT 104 albo CT 103, nie na
+`python3 .ai/platform/engine/merge-guard-rundy/kod/test_merge_guard_rundy.py` (w CT 104 albo CT 103, nie na
 Windowsie).

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of merge-guard-rundy (HOM-1011). Run: python3 deploy/merge-guard-rundy/test_merge_guard_rundy.py"""
+"""Tests of merge-guard-rundy (HOM-1011). Run: python3 .ai/platform/engine/merge-guard-rundy/kod/test_merge_guard_rundy.py"""
 import importlib.machinery
 import importlib.util
 import json
@@ -19,7 +19,7 @@ spec = importlib.util.spec_from_loader("merge_guard_rundy", loader)
 mgr = importlib.util.module_from_spec(spec)
 loader.exec_module(mgr)
 
-sys.path.insert(0, os.path.join(HERE, "..", "..", "scripts", "agent"))
+sys.path.insert(0, os.path.join(HERE, *[".."] * 5, "scripts", "agent"))
 from merge_guard import engine, sources  # noqa: E402  the reader of the rounds file
 
 SECRET = "JBSWY3DPEHPK3PXP"  # base32 of b"Hello!\xde\xad\xbe\xef"
@@ -358,8 +358,8 @@ class Setup(unittest.TestCase):
 
 
 class Installer(unittest.TestCase):
-    """HOM-1791: zainstaluj takes the whole set from one folder, the new one first, or changes nothing."""
-    NEW, OLD = ".ai/platform/engine/merge-guard-rundy/kod", "deploy/merge-guard-rundy"
+    """HOM-1783: zainstaluj takes the whole set from its folder, or changes nothing."""
+    FOLDER = ".ai/platform/engine/merge-guard-rundy/kod"
     FILES = ("merge-guard-rundy.py", "merge-guard-rundy.service", "merge-guard-rundy-sync.service",
              "merge-guard-rundy-sync.timer", "zainstaluj")
     STUBS = {
@@ -401,23 +401,12 @@ class Installer(unittest.TestCase):
                     if line.startswith("install /") and "merge-guard-rundy" in line and "# " in line]
         self.assertEqual(sources_, [content] * len(self.FILES), calls)
 
-    def test_old_folder_only(self):
-        self.assert_installed(self.run_installer((self.OLD, self.FILES, "# old")), "# old")
-
-    def test_new_folder_only(self):
-        self.assert_installed(self.run_installer((self.NEW, self.FILES, "# new")), "# new")
-
-    def test_new_folder_wins(self):
-        self.assert_installed(self.run_installer((self.OLD, self.FILES, "# old"),
-                                                 (self.NEW, self.FILES, "# new")), "# new")
-
-    def test_incomplete_new_folder_is_never_mixed_with_the_old(self):
-        self.assert_installed(self.run_installer((self.NEW, self.FILES[:-1], "# new"),
-                                                 (self.OLD, self.FILES, "# old")), "# old")
+    def test_complete_set_is_installed(self):
+        self.assert_installed(self.run_installer((self.FOLDER, self.FILES, "# new")), "# new")
 
     def test_no_complete_set_changes_nothing(self):
-        for sets in ((), ((self.NEW, self.FILES[:-1], "# new"), (self.OLD, self.FILES[1:], "# old")),
-                     ((self.OLD, self.FILES, ""),)):
+        for sets in ((), ((self.FOLDER, self.FILES[:-1], "# new"),), ((self.FOLDER, self.FILES, ""),),
+                     (("deploy/merge-guard-rundy", self.FILES, "# old"),)):
             with self.subTest(sets=sets):
                 self.assertEqual(self.run_installer(*sets), (1, ""))
 
