@@ -3,8 +3,8 @@ type: Guide
 description: Domain card of foundations (Fundamenty) - shared configuration every app relies on (identity, secrets, addresses, read models of the shared host, agent traces, knowledge cards, the CT 109 images and the start panel), its modules and which card to read today.
 domain: foundations
 code_refs: []
-docs: [docs/event-storming.md, docs/logowanie.md, docs/monitoring.md, docs/langfuse.md]
-generated: {by: claude-code/homelab, at: 2026-12-14T10:40:00Z}
+docs: [docs/event-storming.md, docs/logowanie.md, .ai/modules/homepage/kod/README.md, docs/langfuse.md]
+generated: {by: claude-code/homelab, at: 2026-12-18T09:19:50Z}
 stale_after: "2027-03-04"
 ---
 # Domain: foundations
