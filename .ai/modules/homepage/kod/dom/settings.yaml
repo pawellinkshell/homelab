@@ -1,7 +1,7 @@
 # Panel „Dom” dla rodziny (HOM-245): drugi Homepage z tego samego obrazu (kontener homepage-dom,
 # port 3001, https://lab.home:3001). Tylko skróty do aplikacji dużymi ikonami i jedna linia stanu.
 # Bez hostów, agentów, kopii, aktualizacji i widżetów z danymi (saldo, liczby dokumentów):
-# kto otworzy panel, widzi tylko skróty, a każda aplikacja ma własne konto (docs/logowanie.md).
+# kto otworzy panel, widzi tylko skróty, a każda aplikacja ma własne konto (.ai/modules/pocket-id/kod/README.md).
 # Panel administratora: .ai/modules/homepage/kod/config (port 3000), bez zmian.
 title: Dom
 theme: dark

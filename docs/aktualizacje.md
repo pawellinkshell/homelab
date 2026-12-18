@@ -273,7 +273,7 @@ Timer użytkownika `homelab-node-update` w WSL (Debian, konto `pawel`, bez `sudo
 
 Pakiety apt w WSL aktualizuje osobno `unattended-upgrades` z tą samą konfiguracją co w kontenerach (tylko security, bez restartu; włączone przez właściciela, [HOM-1534](https://linear.app/pawel-linkshell-homelab/issue/HOM-1534)).
 
-- **Co robi:** `git pull --ff-only` kopii `~/.local/share/homelab/langfuse-ro` (ta sama kopia co w [langfuse.md](langfuse.md), HOM-976), potem z niej `node-update pyright` (razem z `node`), `okf` i `gh`. Gdy `pull` się nie uda, działa starsza kopia.
+- **Co robi:** `git pull --ff-only` kopii `~/.local/share/homelab/langfuse-ro` (ta sama kopia co w [langfuse.md](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/langfuse/kod/README.md#langfuse-skąd-są-dane-pracy-agentów), HOM-976), potem z niej `node-update pyright` (razem z `node`), `okf` i `gh`. Gdy `pull` się nie uda, działa starsza kopia.
 - **Harmonogram:** raz na dobę (`OnCalendar=daily`, `Persistent=true`, losowe opóźnienie do 5 min). WSL działa tylko wtedy, gdy jest uruchomiony: pominięty termin rusza po najbliższym starcie. Po nieudanym przebiegu następna próba jest dopiero w kolejnym terminie.
 - **Instalacja** (w WSL, w klonie repo): `scripts/agent/node-update instaluj-wsl`. Pliki timera i usługi nie aktualizują się same: po ich zmianie w skrypcie uruchom instalację ponownie.
 - **Sprawdzenie:** `systemctl --user list-timers homelab-node-update.timer`, `journalctl --user -u homelab-node-update -n 30`, `scripts/agent/stanowisko-check` (brak wierszy `DIFF okf`, `DIFF gh`).

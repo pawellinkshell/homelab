@@ -133,7 +133,7 @@ WantedBy=timers.target
 
 def instaluj(source):
     if not key_path(source).exists():
-        sys.exit(f"langfuse-laptop: no key {key_path(source)}; the owner creates it first (docs/langfuse.md)")
+        sys.exit(f"langfuse-laptop: no key {key_path(source)}; the owner creates it first (.ai/modules/langfuse/kod/README.md)")
     err = checkout()
     if err:
         sys.exit("langfuse-laptop: " + err)

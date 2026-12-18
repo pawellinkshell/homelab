@@ -15,7 +15,7 @@ Plany, pomysły i zadania prowadzimy w **[Linear — zespół Homelab (`HOM`)](h
 | [Kopia poza domem](https://linear.app/pawel-linkshell-homelab/project/kopia-poza-domem-f1aeaed2e0e0) | Zaplanowany |
 | [Test odtwarzania backupów](https://linear.app/pawel-linkshell-homelab/project/test-odtwarzania-backupow-145e02e5870f) | Zaplanowany |
 | [Sekrety i Bitwarden](https://linear.app/pawel-linkshell-homelab/project/sekrety-i-bitwarden-80e756aaa20f) | W toku |
-| [Jedno logowanie i podgląd dla agentów](https://linear.app/pawel-linkshell-homelab/project/jedno-logowanie-i-podglad-dla-agentow-1739b0c2d223) | Zaplanowany — projekt: [Jedno logowanie](logowanie.md) |
+| [Jedno logowanie i podgląd dla agentów](https://linear.app/pawel-linkshell-homelab/project/jedno-logowanie-i-podglad-dla-agentow-1739b0c2d223) | Zaplanowany — projekt: [Jedno logowanie](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/pocket-id/kod/README.md#jedno-logowanie-i-podgląd-dla-agentów) |
 
 ## Etykiety
 
