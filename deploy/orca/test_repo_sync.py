@@ -36,6 +36,8 @@ class RepoSync(unittest.TestCase):
         self.git(self.clone, "reset", "-q", "--hard", self.a)  # clone one commit behind origin/main
         self.old, self.bin = os.path.join(self.root, "old"), os.path.join(self.root, "bin")
         self.hostop = os.path.join(self.root, "hostop.py")  # HOM-1571: never /usr/local/lib
+        self.gate = os.path.join(self.root, "jev-gate")
+        os.mkdir(self.gate)
         os.mkdir(self.old)
         os.mkdir(self.bin)
         fake = os.path.join(self.bin, "systemctl")
@@ -59,7 +61,7 @@ class RepoSync(unittest.TestCase):
         # never the real MCP registration in ~dev, never the host's /etc or a real systemctl
         env = dict(self.env, HOMELAB_REPO_SYNC_REPO=self.clone, HOMELAB_REPO_SYNC_STATE=self.state,
                    HOMELAB_REPO_SYNC_MCP="true", HOMELAB_REPO_SYNC_OLD_ROOT=self.old,
-                   HOMELAB_REPO_SYNC_HOSTOP=self.hostop,
+                   HOMELAB_REPO_SYNC_HOSTOP=self.hostop, HOMELAB_REPO_SYNC_GATE_DIR=self.gate,
                    PATH=self.bin + os.pathsep + os.environ["PATH"])
         return subprocess.run(["sh", SCRIPT], capture_output=True, text=True, env=env, timeout=60)
 
@@ -185,6 +187,44 @@ class RepoSync(unittest.TestCase):
         r = self.run_sync()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertNotIn("hostop.py missing", r.stdout)
+
+    def gate_on_main(self, files, installed):
+        # HOM-1786: as above: a file equal to the installed copy keeps the sync silent
+        self.git(self.clone, "reset", "-q", "--hard", self.b)
+        for path, text in files.items():
+            full = os.path.join(self.clone, path)
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, "w") as f:
+                f.write(text)
+            self.git(self.clone, "add", path)
+        self.git(self.clone, "commit", "-qm", "gate", "--allow-empty")
+        self.git(self.clone, "push", "-q", "origin", "HEAD:main")
+        self.git(self.clone, "reset", "-q", "--hard", self.a)
+        for name in ("jev.py", "gate.py"):
+            with open(os.path.join(self.gate, name), "w") as f:
+                f.write(installed)
+
+    def test_gate_comes_from_either_path(self):
+        old, new = "scripts/jev/", ".ai/platform/engine/jev/kod/"
+        for case, files in (("old", {old: "gate\n"}), ("new", {new: "gate\n"}),
+                            ("both", {old: "stale\n", new: "gate\n"})):
+            with self.subTest(case):
+                self.git(self.clone, "push", "-qf", "origin", f"{self.b}:main")
+                self.gate_on_main({d + n: t for d, t in files.items() for n in ("jev.py", "gate.py")}, "gate\n")
+                r = self.run_sync()
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertNotIn("jev.py missing", r.stdout)
+                self.assertNotIn("gate.py missing", r.stdout)
+                self.assertNotIn(f"Installed {self.gate}", r.stdout)
+
+    def test_gate_missing_in_main_keeps_the_installed_copy(self):
+        self.gate_on_main({}, "gate\n")
+        r = self.run_sync()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("jev.py missing", r.stdout)
+        for name in ("jev.py", "gate.py"):
+            with open(os.path.join(self.gate, name)) as f:
+                self.assertEqual(f.read(), "gate\n")
 
 
 if __name__ == "__main__":
