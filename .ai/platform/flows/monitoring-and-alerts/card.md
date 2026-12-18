@@ -4,7 +4,7 @@ description: Flow of observability read models, Homepage tiles, Gatus/Home Assis
 domain: platform
 code_refs: []
 docs: [docs/event-storming.md, docs/agent-handoff.md]
-generated: {by: gemini/homelab, at: 2026-12-17T04:45:00Z}
+generated: {by: gemini/homelab, at: 2026-12-18T09:20:38Z}
 stale_after: "2027-03-06"
 ---
 # Flow: monitoring & alerts (Obserwacja)
