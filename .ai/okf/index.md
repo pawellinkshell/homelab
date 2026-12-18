@@ -101,7 +101,6 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [updates](updates.md) - Docker image updates - Renovate PRs, merge by merge-guard, deploy by renowacja, rollback; the platform's image mechanism.
 * [updates-checks](updates-checks.md) - Checks after updates: smoke of all stacks every 30 min, E2E via the agent browser, image cleanup, drift check.
 * [updates-deploy](updates-deploy.md) - Deploying merges and image updates: wdroz.py per stack with smoke and rollback, renowacja timer for every merge (HOM-582), Jev before automerge.
-* [updates-tools](updates-tools.md) - Updates outside apt and image Renovate: restic/rclone, Node tools in CT 103, CT 201 iphone-kopia, Mermaid, pinned pip.
 
 ## Fundamenty (`foundations`)
 
