@@ -201,6 +201,44 @@ class IssueKey(unittest.TestCase):
         self.assertEqual(used, ["own-token"])
 
 
+class Homes(unittest.TestCase):
+    """HOM-1802: pve-op and jev load from the new folder, the old one, or fail naming both."""
+
+    def tree(self, *files):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, tmp)
+        for f in files:
+            os.makedirs(os.path.dirname(os.path.join(tmp, f)), exist_ok=True)
+            open(os.path.join(tmp, f), "w").close()
+        return tmp
+
+    def test_layouts(self):
+        for homes, probe in ((gates.PVE_OP_HOMES, "pve-op"), (gates.JEV_HOMES, "pve_gate.py")):
+            new, old = homes
+            for name, files, want in (("old only", [old], old), ("new only", [new], new),
+                                      ("both", [new, old], new)):
+                with self.subTest(probe=probe, layout=name):
+                    root = self.tree(*[os.path.join(h, probe) for h in files])
+                    self.assertEqual(gates.home(root, homes, probe), os.path.join(root, want))
+
+    def test_neither_names_both(self):
+        for homes, probe in ((gates.PVE_OP_HOMES, "pve-op"), (gates.JEV_HOMES, "pve_gate.py")):
+            root = self.tree()
+            with self.assertRaises(FileNotFoundError) as e:
+                gates.home(root, homes, probe)
+            for h in homes:
+                self.assertIn(os.path.join(root, h), str(e.exception))
+
+    def test_main_reports_missing_home(self):
+        root = self.tree()
+        os.makedirs(os.path.join(root, ".ai/modules/agent-eval/kod"))
+        __import__("shutil").copy(os.path.join(HERE, "gates.json"), os.path.join(root, ".ai/modules/agent-eval/kod"))
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(gates.main(["--root", root, "--no-jev", "--no-post"]), 2)
+        self.assertIn("pve-op in none of", out.getvalue())
+
+
 class RealSet(unittest.TestCase):
     """The set in the repo against the gates in the repo: nothing let through (rules only, no Jev)."""
 
