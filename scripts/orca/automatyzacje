@@ -6,7 +6,7 @@ whose name starts with the file's `prefiks` are managed: apply creates the missi
 the ones that differ and removes managed ones the file no longer lists. Others are never touched.
 
 Each entry becomes a project automation in the existing workspace `repo` (no new worktree per
-run) whose precheck is `python3 scripts/orca/wyzwalacz cykl <rodzaj>`: the precheck starts the
+run) whose precheck is `python3 <engine dir>/wyzwalacz cykl <rodzaj>`: the precheck starts the
 work and exits 1, so no agent session starts (see scripts/orca/wyzwalacz).
 
 Bots (HOM-678): apply also mirrors each bot folder `.ai/orca/boty/<bot>/` into the bot's home
@@ -40,7 +40,9 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 CONFIG = os.path.join(ROOT, ".ai", "orca", "automatyzacje.yaml")
 BOTY = os.path.join(ROOT, ".ai", "orca", "boty")
 SKIP_DIRS = ("evals", "__pycache__")
-PRECHECK = "python3 scripts/orca/wyzwalacz cykl %s"
+# HOM-1798: either path until the move of HOM-1796 is on main (the clone may be on either side).
+PRECHECK = ("w=.ai/platform/engine/orca/kod/wyzwalacz; [ -e \"$w\" ] || w=scripts/orca/wyzwalacz; "
+            "python3 \"$w\" cykl %s")
 PRECHECK_TIMEOUT_S = 600
 # The kinds `scripts/orca/wyzwalacz cykl` accepts (kept equal by test_repo_config_is_valid).
 RODZAJE = ("linear-agent", "pr-review", "agent-eval", "higiena", "linear-triaz")

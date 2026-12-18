@@ -784,7 +784,11 @@ class PrReviewTest(unittest.TestCase):
         dirs = list(mod.FORMA_DIRS)
         self.assertIn("scripts/orca", dirs)
         root = PR_REVIEW.parents[2]
-        arch = subprocess.run(["git", "-C", str(root), "archive", "HEAD", *dirs], capture_output=True)
+        # HOM-1798: as pr-review does, only the engine path the tree has
+        have = subprocess.run(["git", "-C", str(root), "ls-tree", "-d", "--name-only", "HEAD", *dirs],
+                              capture_output=True, text=True, check=True)
+        arch = subprocess.run(["git", "-C", str(root), "archive", "HEAD", *have.stdout.split()],
+                              capture_output=True)
         self.assertEqual(arch.returncode, 0, arch.stderr)
         tree = self.tmp / "tree"
         tree.mkdir()

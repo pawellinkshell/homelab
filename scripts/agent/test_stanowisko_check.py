@@ -189,6 +189,27 @@ class StanowiskoCheckTest(unittest.TestCase):
                     version = "v24.1.0" if (role, name) == ("ct104", "node") else TOOLS[name]
                     self.assertIn("tool %s: %s" % (name, version), r.stdout.splitlines())
 
+    def test_reference_settings_from_the_new_path_first(self):
+        # HOM-1798: new path, then the old one, until the move of HOM-1796 is on main
+        moves = (("deploy/claude-code/", ".ai/platform/engine/claude-code/kod/"),
+                 ("deploy/orca/", ".ai/platform/engine/orca/kod/"))
+        for role in ("wsl", "ct104"):
+            with self.subTest(role=role):
+                w = self.station(role)
+                for rel in ("deploy/claude-code/managed-settings.json", SHARED_REL,
+                            "deploy/orca/claude-managed-settings.json"):
+                    old = w.repo / rel
+                    new = w.repo / next(n + rel[len(o):] for o, n in moves if rel.startswith(o))
+                    new.parent.mkdir(parents=True, exist_ok=True)
+                    new.write_bytes(old.read_bytes())
+                    old.write_text("stale\n")
+                r = w.run()
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertNotIn("DIFF ", r.stdout)
+        w = self.station("wsl")
+        (w.repo / SHARED_REL).unlink()
+        self.assert_difference(w, "no reference file .ai/platform/engine/claude-code/kod/")
+
     def test_ct104_needs_no_okf_pyright_or_plugins(self):
         # HOM-723 A1
         w = self.station("ct104")

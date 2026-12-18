@@ -619,7 +619,9 @@ def split_hint(number, files):
 FORMA_FILE = "scripts/checks/check_forma.py"
 # What the form validator needs from origin/main. scripts/orca too: automerge (loaded through
 # pr-etykiety for the classes) imports scripts/orca/rejestr.py since #716 (HOM-688).
-FORMA_DIRS = ("scripts/checks", "scripts/agent", "scripts/orca")
+# HOM-1798: the engine dir from either path until the move of HOM-1796 is on main; git archive
+# fails on a path origin/main lacks, so only the ones `git ls-tree` finds are archived.
+FORMA_DIRS = ("scripts/checks", "scripts/agent", "scripts/orca", ".ai/platform/engine/orca/kod")
 
 
 class _Done(Exception):
@@ -644,9 +646,11 @@ def form_check(number, issue_file):
                 raise _Done(r)
             subprocess.run(["git", "-C", ROOT, "fetch", "-q", "origin", "main"], capture_output=True,
                            timeout=60)
-            arch = subprocess.run(["git", "-C", ROOT, "archive", "origin/main", *FORMA_DIRS],
+            have = subprocess.run(["git", "-C", ROOT, "ls-tree", "-d", "--name-only", "origin/main",
+                                   *FORMA_DIRS], capture_output=True, text=True, timeout=60)
+            arch = subprocess.run(["git", "-C", ROOT, "archive", "origin/main", *have.stdout.split()],
                                   capture_output=True, timeout=60)
-            if arch.returncode:
+            if have.returncode or arch.returncode:
                 raise RuntimeError("git archive origin/main failed")
             subprocess.run(["tar", "-x", "-C", tmp], input=arch.stdout, check=True, timeout=60)
             script = os.path.join(tmp, FORMA_FILE)
