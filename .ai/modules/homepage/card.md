@@ -4,7 +4,7 @@ description: Module homepage - the start panel that renders one tile per host an
 parent: foundations
 code_refs: [.ai/modules/homepage/kod/**]
 docs: [.ai/modules/homepage/kod/README.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T10:00:00Z}
 stale_after: "2027-03-10"
 ---
 # Module: homepage
@@ -23,6 +23,7 @@ Tier 2 module of domain [foundations](okf:domains/foundations) (context `observa
 - Own read-only credentials: `homepage@pve!homepage` (`PVEAuditor`, both PVE), `homepage@pbs!homepage` (`Audit`), Glances user `glances`. [`.ai/modules/homepage/kod/README.md` „Zasady”]
 - The stack manifest holds 40 files, the pve-op limit `MAX_FILES`: a new hoststats module or page file needs room first. [`.ai/modules/homepage/kod/manifest.json`]
 - Logos (HOM-536): one shared set served by hoststats `/logo/<id>.svg` (`LOGO` in `wspolne.py`); never hotlink external logos or add files under `public/`. [`.ai/modules/homepage/kod/README.md` „Logo banków i firm”]
+- Mermaid for the audit pages (HOM-422): `custom.regex` manager on `"wersja"` in `.ai/modules/homepage/kod/audyt-budowa/mermaid.json` (datasource npm, depName mermaid), no automerge. The Renovate PR stays red until someone runs `python3 .ai/modules/homepage/kod/audyt-budowa/mermaid.py` on its branch (new `.ai/modules/homepage/kod/audyt/lib/mermaid-N.js` parts) and adds the new gitleaks fingerprint of `mermaid-5.js`-like hits to `.gitleaksignore`; then `ssh pve-op app-deploy homepage`.
 
 ## Do (contract for a module or app)
 - Every new guest and app gets a tile in `config/services.yaml`: link, description, `proxmoxNode`/`proxmoxVMID`; a CT also an `LXC_TILES` entry in `hoststats.py` and a row in tile „Systemy”. [CLAUDE.md; `.ai/modules/homepage/kod/README.md` „Układ panelu”]

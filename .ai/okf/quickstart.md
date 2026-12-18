@@ -29,7 +29,7 @@ Every task: [agent-workflow](agent-workflow.md) (PR, CI, review loop, merge, han
 | See all cards as a graph, the „Wiedza” page | [wiedza](wiedza.md) |
 | Metrics, health checks, Gatus | [monitoring](monitoring.md) |
 | Nightly backup, restore, offsite | [backup](backup.md), [nas](nas.md), service folder [nightly-backup](../platform/services/nightly-backup/agent/card.md) |
-| Image or OS update, Renovate PR | [updates](updates.md), deploy [updates-deploy](updates-deploy.md), smoke/drift [updates-checks](updates-checks.md), tools [updates-tools](updates-tools.md) |
+| Image or OS update, Renovate PR | [updates](updates.md), deploy [updates-deploy](updates-deploy.md), smoke/drift [updates-checks](updates-checks.md) |
 | Mail archive, triage, mail reports | [mail](mail.md), triage [mail-odsiew](mail-odsiew.md), city break [mail-travel](mail-travel.md), cleanup [mail-cleanup](mail-cleanup.md), service folder [poczta](../modules/poczta/card.md) |
 | Documents, scans, Paperless | service folder [paperless](../modules/paperless/card.md) |
 | Money, bank sync, receipts, Spliit | [finance](finance.md), service folder [firefly](../modules/firefly/card.md) |
