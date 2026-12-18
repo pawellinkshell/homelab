@@ -8,7 +8,7 @@ description: Runs, checks or finishes the weekly takeover-to-dictionary step (pr
 Unit of work: `.ai/modules/glos/kod/przejecia.py` and its tests `.ai/modules/glos/kod/test_przejecia.py`; it consumes `voice.takeover.recorded` and emits `voice.dictionary.extended` ([events.yaml](@/agent/events.yaml)). Module card: [card.md](@/card.md).
 
 ## When
-- Monday 06:40: timer `ct103-glos-przejecia` in CT 103 runs `przejecia.py --cron` (fresh worktree from `origin/main`). [`deploy/claude-usage/ct103-glos-przejecia.timer`; `deploy/claude-usage/ct103-zadanie:36`]
+- Monday 06:40: timer `ct103-glos-przejecia` in CT 103 runs `przejecia.py --cron` (fresh worktree from `origin/main`). [`.ai/infra/compute/claude/kod/ct103-glos-przejecia.timer`; `.ai/infra/compute/claude/kod/ct103-zadanie:36`]
 - A weekly HOM issue and dictionary PR exist, or `journalctl -u ct103-zadanie@glos-przejecia` shows a failure.
 
 ## Steps

@@ -3,7 +3,7 @@ type: Module
 description: Read-only Caddy gate through which agents read Immich, Paperless, the PVE API and HA without holding app credentials; plus the allow-listed HA admin door :8206.
 domain: platform
 code_refs: [.ai/platform/engine/bramka/kod/**, .ai/platform/engine/zapora-agentow/kod/**, .ai/platform/services/smoke/kod/smoke.py, .ai/platform/services/smoke/kod/zapora.py, scripts/agent/ha-admin, .ai/platform/services/bramka/agent/events.yaml, .ai/platform/services/bramka/agent/invariants.yaml, .ai/platform/services/bramka/agent/agent.yaml]
-docs: [docs/bramka-podgladu.md, docs/logowanie.md]
+docs: [docs/bramka-podgladu.md, .ai/modules/pocket-id/kod/README.md]
 generated: {by: claude-code/homelab, at: 2026-12-18T14:54:10Z}
 stale_after: "2027-02-11"
 ---

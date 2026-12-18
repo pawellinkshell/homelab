@@ -41,7 +41,7 @@ Nowe zdanie: dopisz szablon i przykład w `slownik/pl.yaml` (składnia [hassil](
 
 ### Co tydzień: zdania z dziennika przejęć (HOM-378)
 
-Polecenia, których Assist nie znał i które wykonał Claude (asystent „Polski (Claude)”), trafiają do dziennika `/opt/pytania/stan/przejecia.jsonl` ([HOM-376](https://linear.app/pawel-linkshell-homelab/issue/HOM-376)). W poniedziałek o 6:40 skrypt [`przejecia.py`](przejecia.py) w CT 103 (timer `ct103-glos-przejecia` z `deploy/claude-usage`, HOM-418) czyta ten dziennik przez `ssh docker`, bierze ostatnie 7 dni i grupuje polecenia po tekście.
+Polecenia, których Assist nie znał i które wykonał Claude (asystent „Polski (Claude)”), trafiają do dziennika `/opt/pytania/stan/przejecia.jsonl` ([HOM-376](https://linear.app/pawel-linkshell-homelab/issue/HOM-376)). W poniedziałek o 6:40 skrypt [`przejecia.py`](przejecia.py) w CT 103 (timer `ct103-glos-przejecia` z komponentu `claude`, HOM-418) czyta ten dziennik przez `ssh docker`, bierze ostatnie 7 dni i grupuje polecenia po tekście.
 
 - Polecenie powtórzone **co najmniej 2 razy**, wykonane jednym narzędziem HA (odczyty `GetLiveContext` się nie liczą), którego intencję słownik już zna (np. `HassTurnOn`, `HassLightSet`), dostaje szablon i przykład w kategorii `przejecia` w `slownik/pl.yaml`. Pokój zamienia się na `{area}`, urządzenie ze słownika na `{name}`, reszta argumentów idzie do `sloty`. Wpis wchodzi tylko, gdy hassil potwierdzi: HA daje tę intencję, Speech-to-Phrase zna zdanie, a wszystkie inne przykłady dalej przechodzą.
 - Pozostałe powtórzone polecenia (nowa intencja, kilka narzędzi naraz, błąd HA, zdanie już w słowniku) trafiają do komentarza z listą. Pojedyncze są pomijane.

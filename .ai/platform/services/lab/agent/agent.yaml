@@ -18,7 +18,7 @@ tools:
     - ssh pve-op deploy-diff lab
     - ssh pve-op deploy lab
     - ssh pve-op status 107 caddy.service
-write_paths: [.ai/infra/compute/lab/kod/**, docs/service-addresses.md, docs/logowanie.md, .ai/platform/services/lab/agent/card.md, .ai/platform/services/lab/agent/generated.md]
+write_paths: [.ai/infra/compute/lab/kod/**, docs/service-addresses.md, .ai/modules/pocket-id/kod/README.md, .ai/platform/services/lab/agent/card.md, .ai/platform/services/lab/agent/generated.md]
 never:
   - regenerate an existing root CA
   - serve /etc/caddy/ca over HTTP or copy root.key out of the CT

@@ -1,6 +1,6 @@
 # Bramka podglądu dla agentów
 
-Agenci AI (sesje Claude w CT 103, Orca w CT 104) oglądają usługi homelabu **tylko do odczytu**. Bramka to osobny Caddy w CT 108 `bramka` (`192.168.51.25`, [HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309)), który sam trzyma dane logowania i przepuszcza wyłącznie odczyt. Narzędzia agenta nie dostają żadnego hasła ani klucza aplikacji. Wyjątek opisuje sekcja [Ograniczenia](#ograniczenia). Projekt: [Jedno logowanie i podgląd dla agentów](logowanie.md#bramka-podglądu-dla-agentów), zadanie [HOM-233](https://linear.app/pawel-linkshell-homelab/issue/HOM-233).
+Agenci AI (sesje Claude w CT 103, Orca w CT 104) oglądają usługi homelabu **tylko do odczytu**. Bramka to osobny Caddy w CT 108 `bramka` (`192.168.51.25`, [HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309)), który sam trzyma dane logowania i przepuszcza wyłącznie odczyt. Narzędzia agenta nie dostają żadnego hasła ani klucza aplikacji. Wyjątek opisuje sekcja [Ograniczenia](#ograniczenia). Projekt: [Jedno logowanie i podgląd dla agentów](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/pocket-id/kod/README.md#jedno-logowanie-i-podgląd-dla-agentów), zadanie [HOM-233](https://linear.app/pawel-linkshell-homelab/issue/HOM-233).
 
 ## Adresy
 

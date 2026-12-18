@@ -60,11 +60,16 @@ ALIASES_ROLE = {"wsl": {"ct103": (("192.168.51.15", "claude.home"), "claude", "i
 
 DROP_INS = "claude-code/managed-settings.d"
 
-# (reference file in the repo, installed path under /etc, roles)
+# (reference file in the repo, installed path under /etc, roles). HOM-1798: a tuple = new path,
+# then the old one, until the move of HOM-1796 is on main.
+CC, OR = ".ai/platform/engine/claude-code/kod/", ".ai/platform/engine/orca/kod/"
 MANAGED = (
-    ("deploy/claude-code/managed-settings.json", "claude-code/managed-settings.json", WORKSTATIONS),
-    ("deploy/orca/claude-managed-settings.json", "claude-code/managed-settings.json", ("ct104",)),
-    ("deploy/claude-code/managed-settings.d/10-wspolne.json", DROP_INS + "/10-wspolne.json", ROLES),
+    ((CC + "managed-settings.json", "deploy/claude-code/managed-settings.json"),
+     "claude-code/managed-settings.json", WORKSTATIONS),
+    ((OR + "claude-managed-settings.json", "deploy/orca/claude-managed-settings.json"),
+     "claude-code/managed-settings.json", ("ct104",)),
+    ((CC + "managed-settings.d/10-wspolne.json", "deploy/claude-code/managed-settings.d/10-wspolne.json"),
+     DROP_INS + "/10-wspolne.json", ROLES),
     (".ai/platform/engine/codex/kod/requirements.toml", "codex/requirements.toml", ("wsl",)),
     (".ai/platform/engine/codex/kod/ssh-straznik.py", "codex/hooks/ssh-straznik.py", ("wsl",)),
 )
@@ -102,16 +107,25 @@ class Check:
     def diff(self, item, text):
         self.diffs.append("DIFF %s: %s" % (item, text))
 
-    def reference(self, rel):
-        """Bytes of the file on the local origin/main, else in the working tree."""
+    def reference(self, rel, tree=True):
+        """Bytes of the file on the local origin/main, else in the working tree (unless not tree)."""
         data = output([self.which("git") or "git", "-C", str(self.repo), "show", "origin/main:" + rel],
                       text=False)
-        if data is not None:
+        if data is not None or not tree:
             return data
         try:
             return (self.repo / rel).read_bytes()
         except OSError:
             return None
+
+    def first_reference(self, rels):
+        """HOM-1798: (path, bytes) of the first of rels on origin/main, else in the working tree."""
+        for tree in (False, True):
+            for rel in rels:
+                data = self.reference(rel, tree)
+                if data is not None:
+                    return rel, data
+        return rels[0], None
 
     def which(self, name):
         return shutil.which(name, path=self.path)
@@ -206,7 +220,7 @@ class Check:
                 continue
             path = self.etc / self.native(installed)
             wanted.add(path)
-            expected = self.reference(rel)
+            rel, expected = self.first_reference((rel,) if isinstance(rel, str) else rel)
             if expected is None:
                 self.diff(str(path), "no reference file %s in the repo" % rel)
                 continue

@@ -1,6 +1,6 @@
 """The one switch of merge-guard: the fuse `SHADOW_MODE=all` (HOM-855, K7). Standard library only.
 
-No relative imports: scripts/agent/automerge and deploy/claude-usage/pr-powiadomienia load this file
+No relative imports: scripts/agent/automerge and .ai/platform/engine/pr-flow/kod/pr-powiadomienia load this file
 by path, so they read the fuse the same way merge-guard does.
 
 - Default (no fuse): classes A, B and C are live, merge-guard merges A and B itself (through

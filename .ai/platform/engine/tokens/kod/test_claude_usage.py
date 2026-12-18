@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for claude-usage (HOM-94). Run: python3 deploy/claude-usage/test_claude_usage.py"""
+"""Tests for claude-usage (HOM-94). Run: python3 .ai/platform/engine/tokens/kod/test_claude_usage.py"""
 import datetime as dt
 import importlib.machinery
 import importlib.util

@@ -1,6 +1,6 @@
 # Langfuse (CT 110)
 
-Ślady pracy agentów LLM ([HOM-519](https://linear.app/pawel-linkshell-homelab/issue/HOM-519)). Jak korzystać: [rozdział „Langfuse: jak pracują agenci LLM”](#langfuse-agenci); skąd są dane: [docs/langfuse.md](../../../../docs/langfuse.md).
+Ślady pracy agentów LLM ([HOM-519](https://linear.app/pawel-linkshell-homelab/issue/HOM-519)). Jak korzystać: [rozdział „Langfuse: jak pracują agenci LLM”](#langfuse-agenci); skąd są dane: [rozdział „Langfuse: skąd są dane pracy agentów”](#langfuse-skąd-są-dane-pracy-agentów).
 
 | Plik | Rola |
 |---|---|
@@ -26,7 +26,7 @@ Wystawione są tylko port `192.168.51.27:3000` (WWW i API) i `192.168.51.27:4587
      | sed 's/^LANGFUSE_INIT_PROJECT_/LANGFUSE_/' \
      | pct exec 103 -- su claude -c 'umask 077; mkdir -p ~/.config/homelab; cat > ~/.config/homelab/langfuse-ct103'
    ```
-5. **Agent:** `ssh pve-op deploy claude-usage` (timer `ct103-langfuse`), potem `scripts/agent/langfuse-import` i sprawdzenie śladu w UI.
+5. **Agent:** `ssh pve-op deploy claude` (timer `ct103-langfuse`), potem `scripts/agent/langfuse-import` i sprawdzenie śladu w UI.
 6. **Właściciel, logowanie:** e-mail `wlasciciel@homelab.local`, hasło odczytaj na pve: `pct exec 110 -- grep LANGFUSE_INIT_USER_PASSWORD /opt/langfuse/langfuse.env`. Zapisz je w Vaultwardenie. Zmiana hasła w UI wymaga kodu wysłanego mailem, a Langfuse nie ma skonfigurowanej poczty (adres `homelab.local` nie istnieje), więc zostaje wygenerowane hasło (24 znaki szesnastkowe z `openssl rand`, [HOM-552](https://linear.app/pawel-linkshell-homelab/issue/HOM-552)).
 
 ## Pamięć
@@ -67,7 +67,7 @@ Langfuse pokazuje pracę agentów krok po kroku: każda sesja Claude Code z CT 1
 
 - Adres: [http://192.168.51.27:3000](http://192.168.51.27:3000) (tylko LAN), kafelek „Langfuse” na stronie Agenci.
 - Host: CT 110 `langfuse` na Lenovo, stos Docker Compose `/opt/langfuse`.
-- Skąd są dane (importery i klucze źródeł): [docs/langfuse.md](../../../../docs/langfuse.md).
+- Skąd są dane (importery i klucze źródeł): [rozdział „Langfuse: skąd są dane pracy agentów”](#langfuse-skąd-są-dane-pracy-agentów).
 
 ### Jak szukać
 
@@ -216,3 +216,29 @@ Ograniczenia:
 - **Kopia:** cały CT 110 w nocnym `vzdump` (`all=1`).
 - **Dysk** ([HOM-1006](https://linear.app/pawel-linkshell-homelab/issue/HOM-1006)): logi samego ClickHouse są ograniczone (`.ai/modules/langfuse/kod/clickhouse/system-logs.xml`: część wyłączona, reszta 7 dni). Śladów nic nie usuwa. Alarm Gatus od 70 %; jednorazowe zwalnianie miejsca opisuje [rozdział „Dysk i logi ClickHouse”](#dysk-i-logi-clickhouse).
 - **Aktualizacje:** system CT przez `unattended-upgrades`; obrazy przez Renovate (`.ai/modules/langfuse/kod/docker-compose.yml`), wdrożenie `ssh pve-op app-deploy langfuse`.
+
+
+## Langfuse: skąd są dane pracy agentów
+
+Jak korzystać z Langfuse (adres, wyszukiwanie, oceny i dashboard, koszt, prywatność, utrzymanie): [README modułu langfuse](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/langfuse/kod/README.md#langfuse-agenci). Ta strona opisuje, skąd Langfuse dostaje dane: importery i klucze źródeł.
+
+### Skąd są dane
+
+- **Sesje CT 103:** `scripts/agent/langfuse-import` co 10 min (timer `ct103-langfuse.timer`, zadanie `ct103-zadanie@langfuse`) czyta nowe linie transkrypcji `~/.claude/projects/**/*.jsonl` i wysyła je do Langfuse. Tagi: `HOM-xx` (z gałęzi, katalogu worktree albo logu `handoff`), domena, `ct103`. Teksty są skracane do 4000 znaków na pole.
+- Przy pierwszym uruchomieniu importowane są pliki zmienione w ostatnich 7 dniach (`--dni`).
+- Wysyłka idzie przez OTLP (`/api/public/otel/v1/traces`, JSON). Langfuse 4 działa w trybie `events_only`, w którym stare API `/api/public/ingestion` przyjmuje już tylko oceny. Wywołanie narzędzia trafia do Langfuse dopiero razem z wynikiem. Wywołania bez wyniku czekają w pliku stanu, a po 2 dniach idą bez wyniku z poziomem **WARNING**.
+- Dlaczego import, a nie OpenTelemetry: Claude Code eksportuje przez OpenTelemetry metryki i zdarzenia (logi), ale nie ślady. Langfuse przyjmuje przez OTLP tylko ślady. Import transkrypcji sam buduje ślady i wysyła je przez OTLP. Transkrypcje mają wszystko (treść, narzędzia, wyniki, tokeny) i nie wymagają zmian w ustawieniach sesji.
+- **Przebiegi Orca (CT 104)** ([HOM-976](https://linear.app/pawel-linkshell-homelab/issue/HOM-976)): `scripts/agent/langfuse-zrodla` w tym samym zadaniu co 10 min czyta rejestr przebiegów Orca (`scripts/orca/rejestr.py`) i wysyła zakończone przebiegi (zrobione, nieudane, anulowane). Ślad ma zadanie jako wejście, a w środku kroki: krok agenta z modelem, tokenami (także cache) i kosztem, krok sprawdzający z wynikiem. Tagi `orca`, `ct104`, nazwa workflow i `HOM-xx`; wszystkie przeglądy jednego PR to sesja `orca:pr-<numer>`.
+- **Sesje Claude Code na laptopie i w WSL** (HOM-976): ten sam `langfuse-import` działa na laptopie ze zmienną `LANGFUSE_ZRODLO=laptop` (Windows) albo `LANGFUSE_ZRODLO=wsl` (WSL Debian). Ślady mają wtedy tag `laptop` albo `wsl` zamiast `ct103`. Harmonogram co 10 min zakłada `scripts/agent/langfuse-laptop instaluj laptop|wsl`: w Windows zadanie Harmonogramu `homelab-langfuse` (bez okna), w WSL timer użytkownika `homelab-langfuse.timer`. Każde uruchomienie najpierw aktualizuje kopię repo w `~/.local/share/homelab/langfuse-ro` (`git pull`), a log zapisuje w `~/.local/state/homelab/langfuse-laptop.log`. Laptop wysyła wprost do Langfuse w LAN. Wycofanie: wystarczy cofnąć zmianę w repo. Pierwsze uruchomienie, po którego `git pull` nie ma już `langfuse-laptop`, samo usuwa swoje zadanie albo timer. Ręcznie: `scripts/agent/langfuse-laptop usun laptop|wsl`.
+- **Usługi `claude -p` w CT 101** (Paperless, poczta, pytania): ten sam skrypt czyta przez `ssh docker` dzienniki kosztów `claude-koszty.jsonl` usług. Każde wywołanie to jeden ślad z modelem, liczbą tokenów i kosztem. Dziennik nie zapisuje pytania ani odpowiedzi, więc ślad ich nie ma; dodanie treści wymagałoby zmiany trzech usług.
+- **Sesje Claude Code z CT 104** ([HOM-1433](https://linear.app/pawel-linkshell-homelab/issue/HOM-1433)): `langfuse-zrodla ct104` co 10 min łączy się z CT 103 przez ssh do CT 104 osobnym kluczem tylko do odczytu. W CT 104 ten klucz może uruchomić wyłącznie kopię czytnika `/usr/local/lib/langfuse-czytnik/langfuse-czytnik` (właściciel root, agenci nie mogą jej zmienić), która oddaje nowe pełne linie transkrypcji `~/.claude/projects/**/*.jsonl`, dziennik decyzji bramki Jev i pliki sesji Codex `~/.codex/sessions/**/*.jsonl`, i nic więcej. Z katalogu Codex czytane są tylko pliki sesji: `auth.json` i reszta katalogu, dowiązania prowadzące poza `sessions/` oraz `sessions/` będące dowiązaniem dostają odmowę. Na raz najwyżej 32 MiB, więc import starszej historii rozkłada się na kolejne uruchomienia. Ślady wyglądają jak sesje CT 103, ze środowiskiem i tagiem `ct104`. Kroki agentów Orca też są sesjami Claude Code w CT 104, więc ich koszt widać dwa razy: w środowisku `orca` i w `ct104`. Nie sumuj kosztu tych dwóch środowisk. Kopię czytnika instaluje właściciel z commita na `main` (`install -o root -g root -m 0755` ze `scripts/agent/langfuse-czytnik`) i instaluje ją ponownie po każdej zmianie tego pliku; dopóki tego nie zrobi, CT 104 odpowiada starą wersją.
+- **Decyzje bramki Jev z CT 104** ([HOM-1492](https://linear.app/pawel-linkshell-homelab/issue/HOM-1492)): `langfuse-zrodla jev` tym samym czytnikiem pobiera dziennik decyzji bramki Jev. Każda decyzja to krok `bramka` w śladzie sesji CT 104, której dotyczy: narzędzie, decyzja, warstwa, powód i czas. Odmowa ma poziom WARNING. Ocena ryzyka Jev trafia jako ocena `jev_risk` (liczba) przy kroku. Samo polecenie (`input`) i katalog roboczy nie są wysyłane, bo mogą zawierać sekrety. Klucz ten sam co dla sesji CT 104.
+- **Decyzje bramki `claude-gate` z `pve`** ([HOM-1434](https://linear.app/pawel-linkshell-homelab/issue/HOM-1434)): `langfuse-zrodla pve_gate` co 10 min woła z CT 103 `ssh pve-op gate-decisions --since <czas>`. Ta operacja tylko czyta `/var/lib/claude-gate/decisions.jsonl` (i `.1`) i oddaje wiersze bez polecenia: czas, host, pas, tryb, decyzja, warstwa, ryzyko, powód, zadanie, snapshot, czas oceny i skrót wiersza. Log nie ma sesji, więc decyzje dnia trafiają do jednego śladu `pve-gate:<data>` w środowisku `lenovo-pve-bramka` (do HOM-1535: `pve`). Każda decyzja to krok `bramka`, zatrzymanie ma poziom WARNING, ryzyko Jev to ocena `pve_gate_risk`. W oknie backupu (01:55–04:47) `pve-op` odmawia i przebieg czeka na następny. Klucz: własny klucz CT 103 (`langfuse-ct103`).
+- CT 104 i CT 101 niczego nie wysyłają: wszystko zbiera CT 103, więc zapora CT 104 nie potrzebuje reguły do Langfuse. Zapora CT 103 przepuszcza ssh do CT 104 (`192.168.51.16:22`).
+- **Sesje Codex na laptopie** ([HOM-1435](https://linear.app/pawel-linkshell-homelab/issue/HOM-1435)): `scripts/agent/langfuse-import --codex` (parser `langfuse_codex.py`) działa w tym samym zadaniu `homelab-langfuse`, po imporcie sesji Claude. Czyta tylko pliki sesji `~/.codex/sessions` (nigdy plików logowania). Ślady mają usługę `laptop-codex`, środowisko `laptop` i tagi `laptop`, `codex`, `HOM-xx`, a w środku polecenia, odpowiedzi z modelem i tokenami oraz wywołania narzędzi. Importer nie wysyła kosztu, ślad ma `koszt: nieznany` (o kwocie w Langfuse: punkt wyżej). Rozmowy Claude zaimportowane do Codex Desktop są pomijane, bo są już w Langfuse. Sesje zarchiwizowane w Codex (`.jsonl.zst`) nie są czytane.
+- **Sesje Codex z CT 104** ([HOM-1591](https://linear.app/pawel-linkshell-homelab/issue/HOM-1591), decyzja właściciela z 14.12.2026): `langfuse-zrodla codex` pobiera je tym samym czytnikiem i kluczem co transkrypcje, tym samym parserem co sesje z laptopa. Ślady mają usługę `ct104-codex`, środowisko `ct104`, tagi `ct104`, `codex`, `HOM-xx` i `koszt: nieznany`, bez żadnej kwoty. Stan (offsety) jest osobno od transkrypcji Claude. Dopóki kopia czytnika w CT 104 jest starsza, źródło jest pomijane. Czy działa: w CT 103 `journalctl -u 'ct103-zadanie@langfuse'`, linie `langfuse-zrodla codex` (liczba sesji zamiast `skipped`), potem usługa `ct104-codex` w Langfuse ([HOM-1598](https://linear.app/pawel-linkshell-homelab/issue/HOM-1598)). Kroki Codexa w przebiegach Orca są też w środowisku `orca`. Sesje z laptopa nadal nie czytają katalogu Codex w CT 104 (hook HOM-1125).
+- **Czego nie ma w Langfuse:** sesji Codex z WSL. Źródło bez pliku klucza jest pomijane po cichu: przez to przebiegi CT 104 i usługi CT 101 nie trafiały do Langfuse od 24 listopada do 4 grudnia 2026.
+
+### Klucze
+
+Projekt „Agenci” i para kluczy dla CT 103 powstają przy pierwszym starcie z `langfuse.env`. Klucz CT 103 leży w `~/.config/homelab/langfuse-ct103` (600). Każde źródło ma własny klucz (Settings → API Keys): przebiegi Orca `~/.config/homelab/langfuse-orca`, usługi CT 101 `~/.config/homelab/langfuse-ct101`, sesje CT 104 `~/.config/homelab/langfuse-ct104` (wszystkie w CT 103, 600; do tego klucz ssh `~/.ssh/id_ed25519_langfuse_ct104`), laptop `%USERPROFILE%\.config\homelab\langfuse-laptop`, WSL `~/.config/homelab/langfuse-wsl`. Bez pliku klucza dane źródło jest pomijane.

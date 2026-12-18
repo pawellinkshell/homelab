@@ -2,9 +2,9 @@
 type: Guide
 description: Engine part pr-flow - the path of a PR from CI to merge and deploy (merge-guard, pr-review, automerge classes, PR timer) and the event ledger behind it; routed to the older cards.
 domain: agent-factory
-code_refs: []
+code_refs: [.ai/platform/engine/pr-flow/kod/**]
 docs: [docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-08T16:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T13:50:00Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: pr-flow (merge-guard and the PR path)
@@ -21,6 +21,7 @@ Part of [engine](../card.md). Runs in [claude](okf:infra/compute/claude) (CT 103
 - PR timer `pr-powiadomienia` (CT 103): conflict auto-merge, red CI loop, draft → ready, owner merges; starts no review. Session hook: card [pr-watch](../../../okf/pr-watch.md). [card [pr-timer](../../../okf/pr-timer.md)]
 - Ledger: `scripts/agent/zdarzenie` appends JSONL events in CT 103 and never rewrites them; it is the source of truth for what the factory did. [cards [event-ledger](../../../okf/event-ledger.md), [event-names](../../../okf/event-names.md), [event-hosts](../../../okf/event-hosts.md)]
 - Owner side without a session (supervisor brake, owner inbox, triage, hygiene scan, weekly metrics): card [owner-loop](../../../okf/owner-loop.md) and the cards it links.
+- pve-op component `pr-flow` (`kod/`): `nadzorca` and `pr-powiadomienia` with their timers; `ssh pve-op deploy pr-flow` (HOM-1781). [kod/README.md]
 
 ## Do
 - Own the CI result and the review loop until merged (policy [pr-loop](../../policies/pr-loop.md)).

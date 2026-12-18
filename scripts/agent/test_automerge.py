@@ -116,7 +116,7 @@ class UnitTest(unittest.TestCase):
                   "deploy/homepage/manifest.json", "deploy/navidrome/README.md",
                   ".ai/modules/poczta/kod/Dockerfile", "deploy/immich/docker-compose.yml",
                   "deploy/navidrome/compose.override.yml", "deploy/firefly/.env.example",
-                  "deploy/nightly-backup/wait-for-vzdump", "deploy/claude-usage/x", "deploy/smoke/x",
+                  "deploy/nightly-backup/wait-for-vzdump", "deploy/tokens/x", "deploy/smoke/x",
                   "deploy/glances/manifest.json", "scripts/jev/measure.py",
                   "scripts/agent/handoff", "scripts/agent/test_handoff.py", "scripts/agent/zdarzenie",
                   "scripts/agent/README.md", ".ai/orca/workflows/homelab-pr.yaml",
@@ -218,6 +218,9 @@ class UnitTest(unittest.TestCase):
                     self.assertIsNone(am.classify(link), link)
         self.assertEqual(am.classify(".ai/platform/services/pve-op/kod/pve-op"), "C")
         self.assertEqual(am.classify(".ai/platform/engine/claude-gate/kod/x"), "C")
+        for name, cls in (("jev.py", "C"), ("gate.py", "C"), ("pve_gate.py", "B"), ("test_gate.py", "B")):
+            self.assertEqual(am.classify(f"scripts/jev/{name}"), cls)      # HOM-1786: the move keeps the class
+            self.assertEqual(am.classify(f".ai/platform/engine/jev/kod/{name}"), cls)
         self.assertEqual(am.classify(".ai/infra/compute/lab/kod/Caddyfile"), "B")
         self.assertEqual(am.classify(".ai/infra/updates/update-report/kod/x"), "B")
         self.assertIsNone(am.classify(".ai/infra/compute/nas/kod/utworz-ct.sh"))

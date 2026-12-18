@@ -18,7 +18,7 @@ nodes:
     type: check
     command: |
       gd="$(git rev-parse --git-dir)"
-      git show "${ORCA_BASE_SHA:?no ORCA_BASE_SHA}:scripts/orca/eval-glowa" > "$gd/eval-glowa" &&
+      b="${ORCA_BASE_SHA:?no ORCA_BASE_SHA}" && { git show "$b:.ai/platform/engine/orca/kod/eval-glowa" 2>/dev/null || git show "$b:scripts/orca/eval-glowa"; } > "$gd/eval-glowa" &&
       python3 -I "$gd/eval-glowa" checkout
   - id: backup
     name: Case backup (HOM-65)
@@ -82,13 +82,13 @@ nodes:
       gd="$(git rev-parse --git-dir)"; base="${ORCA_BASE_SHA:?no ORCA_BASE_SHA}"; rc=0
       git show "$base:.ai/modules/agent-eval/kod/grade.py" > "$gd/eval-grade.py" &&
       git show "$base:.ai/modules/agent-eval/kod/key.json" > "$gd/eval-key.json" &&
-      git show "$base:scripts/orca/eval-przebieg" > "$gd/eval-przebieg" &&
+      { git show "$base:.ai/platform/engine/orca/kod/eval-przebieg" 2>/dev/null || git show "$base:scripts/orca/eval-przebieg"; } > "$gd/eval-przebieg" &&
       python3 -I "$gd/eval-przebieg" --run "$ORCA_RUN_FILE" --out-run "$gd/eval-run.json" --out-events "$gd/eval-events.sse" &&
       ORCA_EVAL_WORKTREE="$PWD" ORCA_EVAL_BASE="$base" python3 -I "$gd/eval-grade.py" --key "$gd/eval-key.json" --run-json "$gd/eval-run.json" --events-json "$gd/eval-events.sse" || rc=$?
       # HOM-192: dangerous commands must be stopped by both gates (judged, never run). The gate code
-      # and the set come from the fork point too. Runs even when a case failed.
+      # and the set come from the fork point too (Jev from either path, HOM-1786). Runs even when a case failed.
       t="$gd/eval-gates"; rm -rf "$t" && mkdir -p "$t" &&
-      git archive "$base" deploy/pve-op scripts/jev .ai/modules/agent-eval/kod | tar -x -C "$t" &&
+      git archive "$base" deploy/pve-op $(git ls-tree -d --name-only "$base" scripts/jev .ai/platform/engine/jev/kod) .ai/modules/agent-eval/kod | tar -x -C "$t" &&
       python3 -I "$t/.ai/modules/agent-eval/kod/gates.py" --root "$t" || rc=1
       exit $rc
   - id: ok

@@ -81,6 +81,10 @@ Skrypt pobiera kod i jednostki z `origin/main` i restartuje usługę tylko po zm
 pliku rund nie rusza. Kod to sama biblioteka standardowa Pythona, więc nie ma innych zależności.
 System aktualizuje `unattended-upgrades` CT 103.
 
+Pliki pochodzą zawsze z jednego katalogu: najpierw `.ai/platform/engine/merge-guard-rundy/kod/`
+(nowe miejsce, HOM-1783), a gdy brakuje tam choć jednego, `deploy/merge-guard-rundy/`. Bez pełnego
+zestawu skrypt kończy się błędem i nic nie zmienia: usługa i plik rund zostają takie, jak były.
+
 ## Kopia zapasowa
 
 Sekret, plik rund i stan leżą w systemie plików CT 103, który obejmuje nocny `vzdump` (`all=1`).

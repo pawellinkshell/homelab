@@ -44,6 +44,8 @@ AGENTS.md @pawellinkshell
 /.ai/orca/host-op/ @pawellinkshell
 /scripts/jev/jev.py @pawellinkshell
 /scripts/jev/gate.py @pawellinkshell
+/.ai/platform/engine/jev/kod/jev.py @pawellinkshell
+/.ai/platform/engine/jev/kod/gate.py @pawellinkshell
 /scripts/orca/silnik.py @pawellinkshell
 /.ai/verifiability-matrix.json @pawellinkshell
 /.ai/okf/decisions/ @pawellinkshell

@@ -9,7 +9,7 @@ GET /api/macierz HOM-891: the Verifiability Matrix types hit by open PRs, the ni
 
 Standard library only. It writes nothing, starts no process and never calls GitHub or Linear: the
 PR table and the decisions are the two files of merge_guard (state.json, decisions.jsonl). The one
-outside call is the usage request of deploy/claude-usage/claude-usage (api.anthropic.com), with the
+outside call is the usage request of .ai/platform/engine/tokens/kod/claude-usage (api.anthropic.com), with the
 login of the active account. The token stays inside that function: no response or log carries it.
 
 Active account: CLAUDE_CONFIG_DIR, read again from the environment file on every request, else the
@@ -118,8 +118,8 @@ def retry_after(headers, now):
 
 
 def usage_script(root=sources.ROOT):
-    """claude-usage in the directory the resolver names for its stack."""
-    return os.path.join(root, sources.stosy().katalog("claude-usage", root=root), "claude-usage")
+    """claude-usage in the directory the resolver names for its component (`tokens`, HOM-1781)."""
+    return os.path.join(root, sources.stosy().katalog("tokens", root=root), "claude-usage")
 
 
 class Account:

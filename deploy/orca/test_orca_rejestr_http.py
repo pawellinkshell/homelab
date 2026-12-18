@@ -137,6 +137,31 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(args[args.index("--pr") + 1], "7")
         self.assertEqual((runs_dir, cwd), (srv.RUNS, srv.REPO))
 
+    def engine_on_main(self, new, old):  # HOM-1798: new and old path of the engine; None = no file
+        origin = os.path.join(self.tmp.name, "origin")
+        for rel, text in ((".ai/platform/engine/orca/kod/przebieg", new), ("scripts/orca/przebieg", old)):
+            path = os.path.join(origin, rel)
+            if text is None:
+                git(origin, "rm", "-q", rel)
+                continue
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as f:
+                f.write(text)
+            git(origin, "add", rel)
+        git(origin, "commit", "-qm", "move")
+
+    def test_start_takes_the_engine_from_the_new_path_first(self):
+        self.engine_on_main(FAKE_ENGINE, "raise SystemExit('old engine')\n")
+        code, data = self.call("POST", "/api/v1/runs", {"workflow": "pr-review", "task": "PR: #7\n", "pr": 7})
+        self.assertEqual((code, data), (201, {"id": "0123456789ab"}))
+
+    def test_start_without_an_engine_fails(self):
+        self.engine_on_main(FAKE_ENGINE, None)
+        git(os.path.join(self.tmp.name, "origin"), "rm", "-q", ".ai/platform/engine/orca/kod/przebieg")
+        git(os.path.join(self.tmp.name, "origin"), "commit", "-qm", "gone")
+        code, _ = self.call("POST", "/api/v1/runs", {"workflow": "pr-review", "task": "PR: #7\n", "pr": 7})
+        self.assertEqual(code, 503)
+
     def test_start_eval_allowed(self):  # HOM-761: the merge gate needs a run per PR head
         code, data = self.call("POST", "/api/v1/runs",
                                {"workflow": "agent-eval-rfc", "task": "PR: #7\n", "pr": 7})

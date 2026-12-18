@@ -3,8 +3,8 @@ type: Module
 description: Module pocket-id - the one passkey identity provider (OIDC) plus oauth2-proxy forward auth, context identity of foundations; stack pocket-id in CT 109, deployed by hand.
 parent: foundations
 code_refs: [.ai/modules/pocket-id/kod/**]
-docs: [.ai/modules/pocket-id/kod/README.md, docs/logowanie.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T16:25:25Z}
+docs: [.ai/modules/pocket-id/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-18T14:07:25Z}
 stale_after: "2027-03-04"
 ---
 # Module: pocket-id

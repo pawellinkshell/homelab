@@ -130,7 +130,9 @@ class TestSelection(unittest.TestCase):
         self.assertIn("service-folder-tests", oracles(["scripts/okf/service_facts.py"]))
 
     def test_poczta_by_shared_files(self):
-        self.assertIn("poczta-tests", oracles(["scripts/jev/jev.py"]))
+        for jev in ("scripts/jev/jev.py", ".ai/platform/engine/jev/kod/jev.py"):   # HOM-1786: both paths until HOM-1782 moves it
+            self.assertIn("poczta-tests", oracles([jev]))
+            self.assertIn("jev-tests", oracles([jev]))
         self.assertIn("poczta-tests", oracles([".ai/modules/homepage/kod/hoststats/hoststats.py"]))
 
     def test_macierz_change_lists_replay_as_advisory(self):  # HOM-384, HOM-859 A1
@@ -210,7 +212,7 @@ class TestSelection(unittest.TestCase):
         self.assertNotIn("scripts/agent/test_handoff.py", got)
 
     def test_tryb_runs_the_timer_tests(self):
-        """HOM-858 A2: pr-powiadomienia (deploy/claude-usage) loads merge_guard/tryb.py."""
+        """HOM-858 A2: pr-powiadomienia (pr-flow) loads merge_guard/tryb.py."""
         got = oracles(["scripts/agent/merge_guard/tryb.py"])
         self.assertTrue({"merge-guard-tests", "claude-usage-tests"} <= got)
         self.assertNotIn("deploy-docs", got)

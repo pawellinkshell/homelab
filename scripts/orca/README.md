@@ -19,7 +19,7 @@ Silnik workflow fabryki agentów ([HOM-654](https://linear.app/pawel-linkshell-h
 | `automatyzacje` | automatyzacje i boty Orca jako kod: `apply` uzgadnia serwer Orca z `.ai/orca/automatyzacje.yaml` (HOM-658) i katalogi botów z `.ai/orca/boty/` (HOM-678), `--dry-run` pokazuje różnice |
 | `wyzwalacz` | precheck automatyzacji: wybiera pracę stałymi regułami i uruchamia przebiegi (`linear-agent`, `pr-review`, `agent-eval`, `higiena`, `linear-triaz`) |
 | `test_wyzwalacz.py` | testy `wyzwalacz` i `automatyzacje` |
-| `promocja-uwag` | cotygodniowy przegląd wierszy FAIL z recenzji PR: `podsumowanie` grupuje je bez modelu, `cykl` raz na tydzień uruchamia workflow i zakłada jedno zadanie Linear (HOM-684, [opis](../../deploy/claude-usage/README.md#przegląd-uwag-z-recenzji-hom-684)) |
+| `promocja-uwag` | cotygodniowy przegląd wierszy FAIL z recenzji PR: `podsumowanie` grupuje je bez modelu, `cykl` raz na tydzień uruchamia workflow i zakłada jedno zadanie Linear (HOM-684, [opis](../../.ai/infra/compute/claude/kod/README.md#przegląd-uwag-z-recenzji-hom-684)) |
 | `test_promocja_uwag.py` | testy `promocja-uwag` |
 
 ## Workflow

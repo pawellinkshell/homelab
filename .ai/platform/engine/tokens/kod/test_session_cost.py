@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for session-cost (HOM-347). Run: python3 deploy/claude-usage/test_session_cost.py"""
+"""Tests for session-cost (HOM-347). Run: python3 .ai/platform/engine/tokens/kod/test_session_cost.py"""
 import json
 import os
 import subprocess

@@ -15,7 +15,7 @@ import sys
 
 MAX_MSG = 1000                 # phone notice; the full log stays in the journal
 TAIL_LINES = 10
-DOC_URL = "https://github.com/pawellinkshell/homelab/blob/main/deploy/claude-usage/README.md#alarm-przy-nieudanym-zadaniu-hom-1532"
+DOC_URL = "https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/compute/claude/kod/README.md#alarm-przy-nieudanym-zadaniu-hom-1532"
 
 
 def pr_pow():

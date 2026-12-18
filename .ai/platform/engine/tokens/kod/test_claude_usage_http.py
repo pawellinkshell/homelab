@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for claude-usage-http (HOM-547). Run: python3 deploy/claude-usage/test_claude_usage_http.py"""
+"""Tests for claude-usage-http (HOM-547). Run: python3 .ai/platform/engine/tokens/kod/test_claude_usage_http.py"""
 import functools
 import http.server
 import importlib.machinery
