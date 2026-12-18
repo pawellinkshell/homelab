@@ -209,7 +209,7 @@ Drugi Homepage z tego samego obrazu dla rodziny ([HOM-245](https://linear.app/pa
 
 - **Co jest:** skróty do wszystkich aplikacji dla rodziny (decyzja właściciela 15.11.2026) dużymi ikonami i jedna linia „🟢 Wszystko działa / 🔴 Nie działa: …”. Linia pochodzi z `hoststats` (`GET /api/dom`): ostatni wynik sond Gatusa tylko dla aplikacji z tego panelu; nazwy sond są w `DOM_APPS` w `hoststats.py` (test pilnuje, że są w `gatus/config.yaml`).
 - **Czego nie ma:** hostów, agentów, kopii, aktualizacji, liczników, przełączników Claude'a, widżetów z danymi aplikacji (saldo, liczby dokumentów) i narzędzi administratora (Immich Power Tools, Beszel, Gatus, Proxmox). Poza panelem zostają też aplikacje z danymi tylko właściciela: webmail (jego skrzynki), Grafana zdrowia, wymiana plików.
-- **Kto widzi:** po włączeniu jednego logowania ([HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317)) blok `lab.home:3001` dostaje `import sso admin,rodzina`; grupy w [`.ai/modules/pocket-id/kod/README.md`](../../pocket-id/kod/README.md#jedno-logowanie-i-podgląd-dla-agentów). Do tego czasu panel otwiera każdy w domowej sieci, ale pokazuje tylko skróty, a każda aplikacja ma własne konto.
+- **Kto widzi:** po włączeniu jednego logowania ([HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317)) blok `lab.home:3001` dostaje `import sso admin,rodzina`; grupy w [`.ai/modules/pocket-id/kod/README.md`](../../pocket-id/kod/README.md#grupy-i-panele). Do tego czasu panel otwiera każdy w domowej sieci, ale pokazuje tylko skróty, a każda aplikacja ma własne konto.
 - **Nowa aplikacja dla rodziny:** kafelek w `dom/services.yaml` (bez widżetu z danymi), a gdy ma sondę Gatusa, wpis w `DOM_APPS`. Link tylko `https://lab.home:<port>` (bez `http://` i IP); wyjątek: Vaultwarden przez Tailscale. Pilnuje tego `python3 hoststats/test_dom_linki.py` ([HOM-446](https://linear.app/pawel-linkshell-homelab/issue/HOM-446)).
 - Bez `.env` i sekretów. Kopia: konfiguracja w repo, kontener nie ma danych (vzdump CT 109 i tak obejmuje `/opt/homepage/dom`). Aktualizacje: ten sam przypięty obraz co panel admina (Renovate zmienia oba wpisy w `docker-compose.yml`, WUD widzi kontener `homepage-dom`).
 
@@ -235,7 +235,7 @@ Zakładka „Audyt” ma kafelki z małymi stronami. Każda strona opisuje jeden
 
 ## Beszel i Gatus (HOM-249)
 
-> Ocena i wybór narzędzi: [monitoring-ocena.md](README.md#ocena-monitoring-kontenerów-i-historia-dostępności) (HOM-246). Metryki każdego stosu i kontenera CT 101: [README modułu metryki](../../metryki/kod/README.md#metryki-każdego-stosu-i-kontenera). Limity pamięci i dysk CT 101: [README komponentu docker](../../../infra/compute/docker/kod/README.md#pamięć-ct-101-limity-kontenerów).
+> Ocena i wybór narzędzi: [ocena narzędzi](README.md#ocena-monitoring-kontenerów-i-historia-dostępności) (HOM-246). Metryki każdego stosu i kontenera CT 101: [README modułu metryki](../../metryki/kod/README.md#metryki-każdego-stosu-i-kontenera). Limity pamięci i dysk CT 101: [README komponentu docker](../../../infra/compute/docker/kod/README.md#pamięć-ct-101-limity-kontenerów).
 
 | Narzędzie | Adres | Co pokazuje | Kafelek Homepage |
 |---|---|---|---|
