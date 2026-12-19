@@ -34,8 +34,9 @@ nodes:
     name: Checks (run_checks.py, S2)
     type: check
     command: |
+      r=.ai/platform/engine/checks/kod/run_checks.py; [ -e "$r" ] || r=scripts/checks/run_checks.py
       python3 -I "$(git rev-parse --git-dir)/glowa-pr" etap2 ||
-      python3 -u scripts/checks/run_checks.py --base "origin/$ORCA_BASE" --no-events 2>&1
+      python3 -u "$r" --base "origin/$ORCA_BASE" --no-events 2>&1
   - id: weryfikatory
     name: Verifiers of the V rows (Sonnet)
     type: check
@@ -45,7 +46,7 @@ nodes:
       d="$ORCA_RUN_FILE.weryfikatory.d"
       rm -rf "$d" "$(git rev-parse --absolute-git-dir)/orca-weryfikatory.md" && mkdir -p "$d" &&
       git show "origin/$ORCA_BASE:.ai/platform/engine/orca/kod/weryfikatory" > "$d/weryfikatory" &&
-      git show "origin/$ORCA_BASE:scripts/checks/matrix.py" > "$d/matrix.py" &&
+      { git show "origin/$ORCA_BASE:.ai/platform/engine/checks/kod/matrix.py" 2>/dev/null || git show "origin/$ORCA_BASE:scripts/checks/matrix.py"; } > "$d/matrix.py" &&
       python3 -I "$d/weryfikatory" run --model sonnet --limit 8 --out "$d/orca-weryfikatory.md"
   - id: scope
     name: Docs-only PR?

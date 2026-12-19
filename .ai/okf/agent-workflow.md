@@ -4,7 +4,7 @@ description: The path every change takes (issue → PR → CI → review → mer
 domain: agent-factory
 code_refs: [scripts/agent/linear, .ai/platform/engine/higiena/kod/**, .github/workflows/**, scripts/checks/run_checks.py, scripts/checks/check_commits.py, scripts/checks/check_forma.py, scripts/checks/forma.json, scripts/checks/hooks/commit-msg, scripts/agent/pr-utworz, scripts/checks/check_okf.py, .gitattributes, scripts/agent/test_linear.py]
 docs: [docs/pr-review.md, docs/agent-handoff.md, docs/event-storming.md]
-generated: {by: claude-code/homelab, at: 2026-12-19T08:42:45Z}
+generated: {by: claude-code/homelab, at: 2026-12-19T09:11:56Z}
 stale_after: "2027-02-11"
 ---
 # Agent workflow: issue → PR → CI → review → merge → handoff
@@ -26,6 +26,7 @@ Related: [pr-review](pr-review.md) (review runs, labels, automerge classes), [ha
 - GitHub CI (HOM-211): one workflow `pr-checks.yml`, one job „Sprawdzenia PR” (PR description, gitleaks, IP map, Homepage, `mkdocs build --strict` only when `docs/**`, `mkdocs.yml`, `requirements.txt` or the workflow changes). No run on push to `main` (`pages.yml` removed, no Pages). `edited` checks only the description, in its own concurrency group. Private repo, 2000 Actions min/month, each job billed as ≥1 min: never split checks into extra jobs or add push/schedule triggers without the owner.
 - CI runner (HOM-212): the job runs on the self-hosted runner `gh-runner` in CT 105 (`runs-on: [self-hosted, homelab]`, `.ai/platform/engine/gh-runner/kod/`), so it uses no GitHub minutes. One runner: PR jobs queue one after another. The runner has no sudo and nftables blocks the LAN, tailnet and IPv6, so steps need no root and no home-network host; Python tools go into a venv in `$RUNNER_TEMP` (no `setup-python` on Debian 13). A job stuck in „Queued” means the runner is down: `ssh pve-op status 105`.
 - Merge (HOM-132): only `scripts/agent/automerge <PR>` or the owner; classes A/B/C as in CLAUDE.md, details and CI rule in [pr-review](pr-review.md). Merge conflicts of `generated:` lines: `okf` merge driver (`.gitattributes`, newer line wins; `git config merge.okf.driver "/usr/local/bin/pr-powiadomienia okf-merge %O %A %B"`). `.gitattributes` also forces LF in the working tree on every OS (`* text=auto eol=lf`, HOM-1121), so OKF byte budgets match Linux on a Windows clone.
+- Two places (HOM-1810, until HOM-1808): `scripts/agent`, `scripts/okf` and `scripts/checks` move to `.ai/platform/engine/<unit>/kod/` lane by lane (map: HOM-1797). Every reader looks in the new folder first, then the old one: `_kod(unit, name)` in Python, `git show new || git show old` in workflows. `scripts/agent/test_dwie_sciezki.py` builds each layout and fails on a reader that knows one place; class C readers are HOM-1809.
 - Matrices (which checks per change type, can an issue run): [verifiability](verifiability.md). Ledger events: [event-ledger](event-ledger.md). Next session: [handoff](handoff.md).
 
 ## Do
