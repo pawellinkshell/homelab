@@ -212,6 +212,66 @@ class UnitTest(unittest.TestCase):
         self.assertIn("/.ai/modules/pve-op/kod/ @pawellinkshell",
                       (REPO / ".github/CODEOWNERS").read_text().splitlines())
 
+    def test_agent_okf_checks_class_in_the_new_place(self):
+        """HOM-1809 A1: each file of the three folders has the class of the HOM-1797 table in its unit folder."""
+        e, agent = ".ai/platform/engine/", "scripts/agent/"
+        # unit folder, class there, the old names (a name also covers its test_<name>.py)
+        table = ((e + "pr-flow/kod/", "C", "automerge test_automerge.py klasy.json"),
+                 (e + "pr-flow/kod/", "B", "etap2 ewaluacja_pr.py kryteria-dowody podziel-pr pr-etykiety pr-review "
+                  "test_pr_review_diff.py pr-utworz recenzja-b linear macierz owner-inbox affected-paths "
+                  "test_automerge_przeniesienie.py test_k3_stack_move.py test_przeniesienie_linki.py "
+                  "test_dwie_sciezki.py dane-testowe/macierz-replay/historia.jsonl "
+                  "dane-testowe/macierz-replay/oczekiwane.json dane-testowe/macierz-replay/zdarzenia.jsonl"),
+                 (e + "handoff/kod/", "B", "handoff handoff-par kontekst sesje-stan sprzataj"),
+                 (e + "tokens/kod/", "B", "handoff-cost pojemnosc"),
+                 (e + "ledger/kod/", "B", "zdarzenie zdarzenia-hostow emisja.py"),
+                 (e + "langfuse/kod/", "B", "langfuse-import langfuse-oceny langfuse-zrodla langfuse-laptop "
+                  "langfuse-dashboard langfuse-dashboard.json langfuse-cache-raport langfuse-czytnik langfuse_codex.py"),
+                 (e + "claude-code/kod/", "C", "zdalnie.py stanowisko-check test_przycinanie_ustawien.py"),
+                 (".ai/infra/compute/claude/kod/", "B", "node-update"),
+                 (e + "bramka/kod/", "C", "ha-admin"),
+                 (".ai/platform/services/vaultwarden/kod/", "C", "sekret"),
+                 (e + "merge-guard/kod/", "B", "test_merge_guard.py test_merge_guard_automerge.py "
+                  "test_merge_guard_cleanup.py test_merge_guard_executor.py test_merge_guard_github.py "
+                  "test_merge_guard_shadow.py test_merge_guard_web.py"))
+        want = {}
+        for folder, cls, names in table:
+            for n in names.split():
+                test = "test_%s.py" % n.removesuffix(".py").replace("-", "_")
+                for old in (n, test)[:1 if n.startswith("test_") or "/" in n or n.endswith(".json") else 2]:
+                    want.setdefault(agent + old, (folder + old, cls))
+        for f in ("merge_guard/engine.py", "merge_guard/panel.html"):
+            want[agent + f] = (e + "merge-guard/kod/" + f, "B")
+        for f in ("run_checks.py", "matrix.py", "forma.json", "hooks/commit-msg", "sub/test_x.py"):
+            want["scripts/checks/" + f] = (e + "checks/kod/" + f, "C")
+        for f in ("miniyaml.py", "jednostki.json", "test_refs.py"):
+            want["scripts/okf/" + f] = (e + "okf/kod/" + f, "A")
+        want["scripts/checks/test_matrix.py"] = (e + "checks/kod/test_matrix.py", "A")
+        for d in ("agent", "okf", "checks"):  # every file still in an old folder has its row
+            for p in (REPO / "scripts" / d).rglob("*"):
+                old = p.relative_to(REPO).as_posix()
+                if not p.is_file() or "__pycache__" in old or old in want:
+                    continue
+                if d != "agent":
+                    top_test = d == "checks" and re.fullmatch(r"test_\w+\.py", p.name) and p.parent.name == d
+                    want[old] = (e + "%s/kod/" % d + old.split("/", 2)[2], "A" if d == "okf" or top_test else "C")
+                elif old.startswith(agent + "merge_guard/"):
+                    want[old] = (e + "merge-guard/kod/" + old[len(agent):], "B")
+                else:
+                    self.fail("%s: no row in the HOM-1797 table" % old)
+        owners = (REPO / ".github/CODEOWNERS").read_text().splitlines()
+        for old, (new, cls) in sorted(want.items()):
+            with self.subTest(old=old, new=new):
+                self.assertEqual(am.classify(new), cls)
+                self.assertGreaterEqual(cls, am.classify(old), "a lower class than today")
+        for n in ("automerge", "klasy.json", "test_automerge.py"):
+            self.assertIn("/%spr-flow/kod/%s @pawellinkshell" % (e, n), owners)
+        # only the package of merge_guard is class B; its units and install files stay the owner's
+        for n in ("merge-guard.service", "merge_guard.py", "README.md"):
+            self.assertIsNone(am.classify(e + "merge-guard/kod/" + n), n)
+        for unit in ("handoff", "ledger", "okf", "checks"):  # a symlink in place of the folder
+            self.assertIsNone(am.classify(e + unit + "/kod"), unit)
+
     def test_new_kod_roots_keep_deploy_class(self):
         # HOM-1670: kod/ in the other roots of KORZENIE keeps the class of deploy/<x>/ too
         roots = (".ai/platform/engine", ".ai/platform/services", ".ai/infra/updates", ".ai/infra/compute")
