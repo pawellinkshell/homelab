@@ -131,7 +131,7 @@ def _kod(unit, name, old="scripts/agent"):
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, os.path.dirname(_kod("ledger", "emisja.py")))
-sys.path.insert(0, os.path.dirname(_kod("orca", "rejestr.py", "scripts/orca")))
+sys.path.insert(0, os.path.dirname(_kod("orca", "rejestr.py")))
 import emisja  # noqa: E402  HOM-1455
 import ewaluacja_pr  # noqa: E402  HOM-788: the pre-merge eval of a model-prompt PR
 import rejestr  # noqa: E402  HOM-659: Orca run registry

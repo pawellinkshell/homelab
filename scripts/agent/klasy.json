@@ -20,7 +20,7 @@
     ".ai/modules/agent-eval/kod/ has no deploy twin: the eval key, grader and gates are C (HOM-1360).",
     "HOM-1670: the same holds for kod/ in the other roots of KORZENIE (.ai/platform/engine|services/<name>/kod/,",
     ".ai/infra/updates|compute/<name>/kod/); the C ones are listed at their target unit (scripts/okf/jednostki.json).",
-    "HOM-1809: scripts/agent, scripts/okf and scripts/checks keep their class in the unit folders (both places until HOM-1808)."
+    "HOM-1809: scripts/agent, scripts/okf and scripts/checks keep their class in the unit folders (both places until HOM-1821)."
   ],
   "wlasciciel": "@pawellinkshell",
   "C": [

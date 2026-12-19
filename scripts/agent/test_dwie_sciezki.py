@@ -2,7 +2,7 @@
 
 Copies the repo once per layout (nothing moved, one lane of HOM-1797 moved, everything moved) and
 loads the readers there: a path that points at the folder a script has left fails the test. Goes
-away with the old paths (HOM-1808).
+away with the old paths (HOM-1821).
 """
 import concurrent.futures
 import json
@@ -164,7 +164,7 @@ def build(dst, moved):
     for f in filter(None, files):
         src = ROOT / f
         if not src.is_file() or "/test_" in f or (
-                f.startswith(("docs/", ".ai/modules/homepage/kod/audyt/")) and f != "docs/service-addresses.md"):
+                f.startswith(("docs/", ".ai/modules/homepage/kod/audyt/"))):
             continue
         out = dst / place(place(f, back), moved)
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -405,7 +405,8 @@ CALLERS = [o for o in (
     ".ai/modules/homepage/kod/audyt-budowa/vzdump.py", ".ai/modules/immich/kod/duplikaty.py",
     ENGINE + "higiena/kod/higiena", ENGINE + "higiena/kod/po_scaleniu.py", ENGINE + "triage/kod/zbierz",
     *(".ai/platform/services/smoke/kod/" + n for n in ("e2e.py", "renowacja.py", "smoke.py", "wdroz.py")),
-    ENGINE + "orca/kod/przebiegi", ENGINE + "orca/kod/rejestr.py",
+    ENGINE + "orca/kod/przebiegi", ENGINE + "orca/kod/rejestr.py", ENGINE + "pr-flow/kod/nadzorca",
+    ENGINE + "pr-flow/kod/pr-powiadomienia", ENGINE + "tokens/kod/task-cost",
     ".ai/platform/services/vaultwarden/kod/sejf-dostep")]
 
 if __name__ == "__main__":
