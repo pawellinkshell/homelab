@@ -18,8 +18,8 @@ apply. Any error (Jev down, timeout, refusal, bad input, a bug here) blocks.
 Hook use (stdin: hook JSON, stdout: decision JSON):
     python3 -I /usr/local/lib/jev-gate/gate.py
 Manual check without a hook (prints layer, decision and reason):
-    python3 scripts/jev/gate.py --check 'git push --force origin main'
-    python3 scripts/jev/gate.py --check --no-jev 'cat x'   # rules and allowlist only
+    python3 .ai/platform/engine/jev/kod/gate.py --check 'git push --force origin main'
+    python3 .ai/platform/engine/jev/kod/gate.py --check --no-jev 'cat x'   # rules and allowlist only
 
 Log: one JSON line per decision in $JEV_GATE_LOG
 (default ~/.local/state/jev-gate/decisions.jsonl), command redacted and cut to 500 chars.

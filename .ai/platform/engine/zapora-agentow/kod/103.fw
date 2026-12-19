@@ -1,5 +1,5 @@
 # HOM-247: CT 103 (Claude agent, 192.168.51.15) may reach the LAN only through these doors.
-# Owner installs it on pve as /etc/pve/firewall/103.fw (deploy/zapora-agentow/README.md).
+# Owner installs it on pve as /etc/pve/firewall/103.fw (.ai/platform/engine/zapora-agentow/kod/README.md).
 # Incoming traffic is not filtered (Homepage reads :8770, the owner logs in over ssh).
 # Internet stays open (Claude, GitHub, Linear). Check: python3 .ai/platform/services/smoke/kod/zapora.py
 [OPTIONS]
