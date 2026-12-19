@@ -89,9 +89,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [image-updates](../platform/flows/image-updates/card.md) - Flow of container image updates (Renovate, Jev release-notes gate, renowacja deploy/rollback) and automated host/CT security patching and update reporting.
 * [monitoring-and-alerts](../platform/flows/monitoring-and-alerts/card.md) - Flow of observability read models, Homepage tiles, Gatus/Home Assistant alerts and automated failure triage across infra, platform and business domains.
 * [adguard](../platform/services/adguard/agent/card.md) - CT 102 AdGuard Home (192.168.51.13): primary DNS of the home network; router 192.168.51.1 is the fallback.
-* [bramka](../platform/services/bramka/agent/card.md) - Pointer to the agent gate card in platform/engine/bramka (HOM-1780); the service agent files stay here.
 * [claude-gate](../platform/services/claude-gate/agent/card.md) - claude-gate on pve and ASUS: owner toggle for lane 2 `ssh pve|asus`, hard rules, read list, Jev judge, log and snapshot; owner installs.
-* [docker](../platform/services/docker/agent/card.md) - Pointer to the CT 101 `docker` card in infra/compute (HOM-1732); the host agent files stay here.
 * [glances](../platform/services/glances/agent/card.md) - Glances REST API unit on pve and pbs: temperatures, battery, disks, NIC, live Lenovo charts for Homepage.
 * [krytyczne](../platform/services/krytyczne/agent/card.md) - CT 109 krytyczne: Docker host for the panel, login, vault and WUD, independent of CT 101 (HOM-359).
 * [pve-op](../platform/services/pve-op/agent/card.md) - pve-op service card (.ai/platform/services/pve-op/kod on pve): deploy and host-operation events, rules and agent profile; facts stay in OKF card host-access.

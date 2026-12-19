@@ -11,7 +11,8 @@ Deterministic, no model. Sources, in this order:
      the stack's directory (`<dir>/**`, .ai/platform/services/smoke/kod/stosy.py: `.ai/modules/<stack>/kod/` before
      `deploy/<stack>/`, HOM-1155) or the card's `code_refs`.
      Common Polish/English words (ASCII_WORDS) count only in backticks or as a path;
-     A platform agent name (`.ai/platform/services/<name>/agent/`, HOM-380, HOM-1137) adds its
+     A platform agent name (`.ai/platform/services/<name>/agent/`, HOM-380, HOM-1137, or
+     `.ai/platform/engine|infra/compute/<name>/agent/` with the card beside it, HOM-1794) adds its
      agent card.md and the card's `code_refs` (source service:<name>); a module name
      (`.ai/modules/<m>/`, HOM-928) adds its card.md and the card's `code_refs`, and a path inside `.ai/modules/<m>/` adds the
      module card (source module:<m>);
@@ -103,12 +104,18 @@ def cards(repo):
 
 
 def services(repo):
-    """Agent name -> (card path, code_refs) from .ai/platform/services/<name>/agent/card.md (HOM-380, HOM-1137)."""
+    """Agent name -> (card path, code_refs) from .ai/platform/services/<name>/agent/card.md (HOM-380, HOM-1137)
+    or the card next to .ai/platform/engine/<name>/agent/ and .ai/infra/compute/<name>/agent/ (HOM-1794)."""
     res = {}
-    for f in sorted((repo / ".ai/platform/services").glob("*/agent/card.md")):
+    cards = [y.parent.parent / "card.md" for r in (".ai/platform/engine", ".ai/infra/compute")
+             for y in sorted((repo / r).glob("*/agent/agent.yaml"))]
+    for f in cards + sorted((repo / ".ai/platform/services").glob("*/agent/card.md")):
+        if not f.is_file():
+            continue
+        name = f.parent.name if f.parent.name != "agent" else f.parent.parent.name
         m = re.search(r"^code_refs:\s*\[(.*)\]\s*$", f.read_text(encoding="utf-8"), re.M)
         refs = [r.strip().strip("'\"") for r in m.group(1).split(",") if r.strip()] if m else []
-        res[f.parent.parent.name] = (str(f.relative_to(repo).as_posix()), refs)
+        res.setdefault(name, (str(f.relative_to(repo).as_posix()), refs))
     return res
 
 

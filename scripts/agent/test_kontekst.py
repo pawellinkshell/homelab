@@ -96,6 +96,25 @@ class KontekstTest(unittest.TestCase):
         self.assertIn("- Write only: .ai/modules/spliit/kod/**, .ai/modules/spliit/**.", b)
         self.assertIn("Service `spliit` (domain `papers-and-money`).", b)
 
+    def test_unit_agent(self):  # HOM-1794 A2: agent/ next to an engine or compute card
+        root = Path(_mkdtemp())
+        for rel, text in {".ai/platform/engine/bramka/agent/agent.yaml": "service: bramka\nmcp: []\n",
+                          ".ai/infra/compute/docker/agent/agent.yaml": "service: docker\nmcp: []\n",
+                          ".ai/infra/compute/docker/agent/invariants.yaml":
+                              "service: docker\ninvariants:\n  - id: one-host\n    why: only 101\n"}.items():
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_text(text, encoding="utf-8")
+        K._miniyaml()
+        old = K.REPO
+        K.REPO = root
+        try:
+            self.assertEqual(K.agent_names(), ["bramka", "docker"])
+            self.assertEqual(K.agent_file("bramka"), ".ai/platform/engine/bramka/agent/agent.yaml")
+            self.assertEqual(K.service_folder("docker"), ".ai/infra/compute/docker")
+            self.assertIn("- one-host: only 101 (checked by run_checks.py)", K._invariants("docker"))
+        finally:
+            K.REPO = old
+
     def test_platform_agent_without_old_folder(self):  # HOM-1127 A1: a tree after T7
         root = Path(_mkdtemp())
         files = {
@@ -124,16 +143,17 @@ class KontekstTest(unittest.TestCase):
             K.REPO = old
 
     def test_host_agents_outside_old_folder(self):  # HOM-1137 A2
-        for name in ("adguard", "docker", "pbs", "pve", "router"):
+        for name in ("adguard", "pbs", "pve", "router"):
             self.assertIn(name, K.agent_names())
             self.assertEqual(K.agent_dir(name), f".ai/platform/services/{name}/agent", name)
+        self.assertEqual(K.agent_dir("docker"), ".ai/infra/compute/docker/agent")  # HOM-1794
 
     def test_module_wins_over_old_folder(self):  # HOM-928 A2: one source, the module file
         for m in ("firefly", "paperless"):
             self.assertEqual(K.agent_file(m), f".ai/modules/{m}/agent/agent.yaml")
             self.assertIn(f".ai/modules/{m}/**", K.agent(m)["write_paths"])
         # HOM-1137: no agent resolves to the old service folder any more
-        self.assertEqual([n for n in K.agent_names() if not K.agent_file(n).startswith((".ai/modules/", ".ai/platform/"))], [])
+        self.assertEqual([n for n in K.agent_names() if not K.agent_file(n).startswith((".ai/modules/", ".ai/platform/", ".ai/infra/compute/"))], [])
         self.assertIsNone(K.agent_file("nie-ma-takiego"))
         self.assertEqual(K.agent_names().count("paperless"), 1)
         b = K.build(K.targets(["paperless"]))

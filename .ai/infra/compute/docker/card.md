@@ -5,14 +5,14 @@ node: okf:infra/nodes/lenovo
 ip: 192.168.51.12
 description: Compute unit CT 101 `docker` on node lenovo (192.168.51.12) - the shared Docker container that hosts most app stacks.
 domain: platform
-code_refs: [.ai/infra/compute/docker/kod/**, .ai/platform/services/docker/agent/agent.yaml, .ai/platform/services/docker/agent/events.yaml, .ai/platform/services/docker/agent/invariants.yaml]
+code_refs: [.ai/infra/compute/docker/kod/**, .ai/infra/compute/docker/agent/agent.yaml, .ai/infra/compute/docker/agent/events.yaml, .ai/infra/compute/docker/agent/invariants.yaml]
 docs: [.ai/infra/nodes/lenovo/kod/README.md, docs/service-addresses.md, docs/aktualizacje.md, docs/pve-op.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T23:55:22Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T20:51:29Z}
 stale_after: "2027-03-04"
 ---
 # Compute `docker`: CT 101
 
-Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenovo). Stacks on it name their host with `"ct": "101"` in their manifest; `service_facts.py` writes their Runtime section from this card. It is also the knowledge card of the narrow host agent `docker` (HOM-516; `agent.yaml`, `events.yaml`, `invariants.yaml` and the generated facts stay in [platform/services/docker/agent](../../../platform/services/docker/agent/card.md), where the agent tools look for them; the card there is a pointer, HOM-1732). This card names no stack; the agent owns cross-stack matters, each stack keeps its own folder. Sources in brackets.
+Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenovo). Stacks on it name their host with `"ct": "101"` in their manifest; `service_facts.py` writes their Runtime section from this card. It is also the knowledge card of the narrow host agent `docker` (HOM-516; `agent.yaml`, `events.yaml` and `invariants.yaml` sit in `agent/` next to this card, the generated facts in [generated.md](generated.md), HOM-1794). This card names no stack; the agent owns cross-stack matters, each stack keeps its own folder. Sources in brackets.
 
 ## Facts
 - LXC 101 `docker` on `pve`: Docker with stacks in `/opt/<stack>`; system disk `local-lvm:vm-101-disk-0` 60 GB (grown from 40 GB on 2026-11-11, HOM-128). Cores and RAM are not recorded in the repo. [`.ai/infra/nodes/lenovo/kod/README.md` „Maszyny i aplikacje”]

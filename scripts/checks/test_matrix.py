@@ -113,6 +113,16 @@ class TestSelection(unittest.TestCase):
                 run = matrix.expand(M)["oracles"]["stos:zz"]["run"]
         self.assertIn(".ai/modules/zz/kod/**/test_*.py", run)
 
+    def test_modules_reads_unit_agents(self):  # HOM-1794 A2: agent/ next to an engine or compute card
+        sys.path.insert(0, os.path.join(matrix.ROOT, "scripts", "okf"))  # miniyaml of the real repo
+        with tempfile.TemporaryDirectory() as d:
+            for unit, wp in ((".ai/platform/engine/bramka", "a/**"), (".ai/infra/compute/docker", "b/**")):
+                os.makedirs(os.path.join(d, unit, "agent"))
+                with open(os.path.join(d, unit, "agent", "agent.yaml"), "w") as f:
+                    f.write(f"write_paths: [{wp}]\n")
+            with mock.patch.object(matrix, "ROOT", d):
+                self.assertEqual(matrix._modules(), {"bramka": ["a/**"], "docker": ["b/**"]})
+
     def test_deploy_globs_have_module_code_twin(self):
         # HOM-1254 A4: every deploy/<x> glob of the matrix also names .ai/modules/<x>/kod
         lists = [t.get(k, []) for t in M["types"] for k in ("paths", "exclude", "exclude_keep")]

@@ -1,7 +1,7 @@
 ---
 type: Guide
 description: Format of the homelab OKF knowledge cards (OKF v0.3) and the local modular-monolith extensions.
-generated: {by: claude-code/homelab, at: 2026-12-18T16:29:44Z}
+generated: {by: claude-code/homelab, at: 2026-12-19T01:22:39Z}
 ---
 # OKF cards: format (HOM-179, HOM-185, HOM-450, HOM-451, HOM-455)
 
@@ -73,7 +73,7 @@ A card whose content moved keeps a pointer file: frontmatter `type`, `descriptio
 
 ## Service folders (HOM-380)
 
-Each service has one agent folder (name = the module or `deploy/<service>/`, English): a module agent reads `.ai/modules/<m>/` (`card.md`, `generated.md`, `agent/`), a platform or host agent reads these five files in `.ai/platform/services/<s>/agent/` (HOM-1137: tier card `card.md` without `service`/`domain`, `generated.md` written by `service_facts.py`). A domain agent reads it instead of the whole repo. Cross-cutting cards (agent-workflow, host-access, network-ip, backup, secrets, token-economy) stay in `.ai/okf/`.
+Each service has one agent folder (name = the module or `deploy/<service>/`, English): a module agent reads `.ai/modules/<m>/` (`card.md`, `generated.md`, `agent/`), a platform or host agent reads these five files in `.ai/platform/services/<s>/agent/` (HOM-1137: tier card `card.md` without `service`/`domain`, `generated.md` written by `service_facts.py`), or, for an engine or compute unit, `card.md` and `generated.md` in `.ai/platform/engine/<s>/` or `.ai/infra/compute/<s>/` with the YAML files in its `agent/` (HOM-1794; one name in one root only, `check_okf.py`). A domain agent reads it instead of the whole repo. Cross-cutting cards (agent-workflow, host-access, network-ip, backup, secrets, token-economy) stay in `.ai/okf/`.
 
 | File | Written by | Content |
 |---|---|---|
@@ -116,7 +116,7 @@ Module file roles (`.ai/modules/<m>/`):
 | `card.md` | hand | OKF card (format above, at most 60 lines): contract and routing; `code_refs: [deploy/<x>/**]` points at the code (no second `manifest.json`) |
 | `generated.md` | generator only | computed facts; never edit by hand |
 | `agent/AGENT.md` | hand | the module agent's instructions |
-| `agent/agent.yaml` | hand | engine-neutral contract (`model`, `context`, `write_paths`, …), the platform contract read by `scripts/agent/kontekst`, `scripts/agent/affected-paths` and the hooks `macierz-akcji`, `straznik-odczytu`. **Rule (HOM-928): the module file wins**: when both `.ai/modules/<m>/agent/agent.yaml` and `.ai/platform/services/<m>/agent/agent.yaml` exist, the tools read only the module one (and its `invariants.yaml`) |
+| `agent/agent.yaml` | hand | engine-neutral contract (`model`, `context`, `write_paths`, …), the platform contract read by `scripts/agent/kontekst`, `scripts/agent/affected-paths` and the hooks `macierz-akcji`, `straznik-odczytu`. **Rule (HOM-928): the module file wins** (then engine, compute, platform/services, HOM-1794): when both `.ai/modules/<m>/agent/agent.yaml` and `.ai/platform/services/<m>/agent/agent.yaml` exist, the tools read only the module one (and its `invariants.yaml`) |
 | `agent/events.yaml` | hand | events the module emits and consumes: `events.yaml` of Service folders without `consumers`/`producer` (Invariant 1) |
 | `agent/invariants.yaml` | hand | checkable rules, kinds as in Service folders; `service_facts.py` checks them against `deploy/<s>/docker-compose.yml`, `<s>` = the module's `deploy/<s>/**` code ref, else `<m>` (HOM-992) |
 | `skills/<s>/SKILL.md` | hand | a procedure loaded by path; NOT a Claude Code skill (never in `.claude/skills/`) |
