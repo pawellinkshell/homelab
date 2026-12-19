@@ -12,7 +12,7 @@
 | Zobaczyć architekturę, hosty i przepływ kopii | [Mapa homelabu](#mapa-homelabu) |
 | Skonfigurować lub serwisować Lenovo | [Lenovo L480 — PVE `pve`](.ai/infra/nodes/lenovo/kod/README.md) |
 | Skonfigurować lub serwisować ASUS-a | [ASUS N550JK — PVE `pbs` i PBS](.ai/infra/nodes/asus/kod/README.md) |
-| Sprawdzić timery, skrypty i automatyzacje | [Spis automatyzacji](docs/automation-inventory.md) |
+| Sprawdzić timery, skrypty i automatyzacje | [Spis automatyzacji](.ai/platform/services/nightly-backup/kod/README.md#spis-automatyzacji-homelabu) |
 | Znaleźć adresy, aliasy i szybkie linki usług | [Katalog adresów i aliasów](docs/service-addresses.md) |
 | Wejść do labu spoza domu (Tailscale) | [Dostęp zdalny](docs/service-addresses.md#dostęp-zdalny-tailscale) |
 | Sprawdzić plany, pomysły i zadania | [Linear — zespół Homelab](https://linear.app/pawel-linkshell-homelab/team/HOM/all) · [opis w docs](docs/plans.md) |
@@ -79,7 +79,7 @@ Lenovo pve --WoL--> ASUS pbs/PBS gotowy
                                       +--> ograniczone SSH: wyłącz ASUS-a
 ```
 
-Warunki błędów, limity oczekiwania i dokładne logi do sprawdzenia opisuje [przebieg automatyzacji](docs/automation-inventory.md#kolejność-przebiegu-i-warunki-zakończenia). Globalny hook `/usr/local/sbin/immich-after-vzdump` uruchamia usługę Immicha po fazie `job-end` (albo `job-abort`) dla `STOREID=pbs-wd12`; po niej `pbs-poweroff` wyłącza ASUS-a, także po błędzie backupu. Pliki: [`.ai/platform/services/nightly-backup/kod`](.ai/platform/services/nightly-backup/kod/README.md). Wynik `vzdump` sprawdza osobno `vzdump-check` (06:00). Incydent utraty łączności z Lenovo PVE i ręczny restart 2026-11-06 opisano w [procedurze diagnostycznej](.ai/infra/nodes/lenovo/kod/README.md#incydent-lenovo-link-2026-11-06).
+Warunki błędów, limity oczekiwania i dokładne logi do sprawdzenia opisuje [przebieg automatyzacji](.ai/platform/services/nightly-backup/kod/README.md#kolejność-przebiegu-i-warunki-zakończenia). Globalny hook `/usr/local/sbin/immich-after-vzdump` uruchamia usługę Immicha po fazie `job-end` (albo `job-abort`) dla `STOREID=pbs-wd12`; po niej `pbs-poweroff` wyłącza ASUS-a, także po błędzie backupu. Pliki: [`.ai/platform/services/nightly-backup/kod`](.ai/platform/services/nightly-backup/kod/README.md). Wynik `vzdump` sprawdza osobno `vzdump-check` (06:00). Incydent utraty łączności z Lenovo PVE i ręczny restart 2026-11-06 opisano w [procedurze diagnostycznej](.ai/infra/nodes/lenovo/kod/README.md#incydent-lenovo-link-2026-11-06).
 
 ## Który dokument do czego
 
@@ -87,7 +87,7 @@ Warunki błędów, limity oczekiwania i dokładne logi do sprawdzenia opisuje [p
 
 - [Lenovo PVE](.ai/infra/nodes/lenovo/kod/README.md) — maszyny, sieć, Crucial, usługi, backupy oraz czynności kontrolne.
 - [ASUS PVE/PBS](.ai/infra/nodes/asus/kod/README.md) — WD12, datastore, WoL, automatyczne wyłączanie, bateria i kwestie niepotwierdzone.
-- [Automatyzacje](docs/automation-inventory.md) — indeks zadań, plików systemd, skryptów, harmonogramów i zależności.
+- [Automatyzacje](.ai/platform/services/nightly-backup/kod/README.md#spis-automatyzacji-homelabu) — indeks zadań, plików systemd, skryptów, harmonogramów i zależności.
 - [Plany i otwarte wątki](docs/plans.md) — odnośniki do projektów w Linear, gdzie prowadzimy plany, pomysły i zadania.
 
 ### Gotowe notatki Proxmox

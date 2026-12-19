@@ -134,7 +134,7 @@ Adapter 10 GbE (tylko jeśli w HOM-14 powstanie switch z 10G): Thunderbolt 3 →
 
 - Dysk z danymi **nie wchodzi w `vzdump`** (bind mount, `backup=0` na `mp0`): kopia kontenera obejmuje tylko system i konfigurację Samby (małe).
 - Dane: nowy krok `pxar` w `immich-pbs-backup` (grupa `host/nas-auto`, retencja jak dokumenty: dzień 14, tydzień 8, miesiąc 12), w nocnym oknie na ASUS. Zajętość PBS: `wd12` ma 10,3 TB wolne, więc nawet 2 TB mieści się z dużym zapasem (dedup).
-- **Granica ochrony:** kopia jest raz na dobę, więc dane z ostatniego dnia mogą przepaść przy awarii dysku. To nie jest RAID: awaria dysku wymaga odtworzenia z PBS (godziny). Dla plików, które muszą przetrwać zawsze, trzymaj drugą kopię poza domem ([Kopia poza domem](../../../../../docs/kopia-poza-domem.md)).
+- **Granica ochrony:** kopia jest raz na dobę, więc dane z ostatniego dnia mogą przepaść przy awarii dysku. To nie jest RAID: awaria dysku wymaga odtworzenia z PBS (godziny). Dla plików, które muszą przetrwać zawsze, trzymaj drugą kopię poza domem ([Kopia poza domem](../../../../platform/services/nightly-backup/kod/README.md#kopia-poza-domem-zakres-szyfrowanie-rekomendacja)).
 - Nie dotykać `wd12` ani w oknie backupu 01:55–04:47 (CLAUDE.md, karta `backup`).
 
 ### Rekomendacja

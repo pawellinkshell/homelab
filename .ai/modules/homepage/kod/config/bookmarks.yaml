@@ -79,4 +79,4 @@
           href: https://github.com/pawellinkshell/homelab/blob/main/docs/service-addresses.md
     - Automatyzacje i backupy:
         - abbr: BCK
-          href: https://github.com/pawellinkshell/homelab/blob/main/docs/automation-inventory.md
+          href: https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/nightly-backup/kod/README.md#spis-automatyzacji-homelabu

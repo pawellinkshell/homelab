@@ -3,8 +3,8 @@ type: Guide
 description: Flow of the nightly backup chain across Lenovo PVE, ASUS PBS, Home Assistant, data domains, offsite storage, morning verification and manual ASUS power.
 domain: data-continuity
 code_refs: []
-docs: [docs/event-storming.md, .ai/infra/nodes/asus/kod/README.md, docs/kopia-poza-domem.md]
-generated: {by: gemini/homelab, at: 2026-12-17T23:34:26Z}
+docs: [docs/event-storming.md, .ai/infra/nodes/asus/kod/README.md, .ai/platform/services/nightly-backup/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-18T20:44:23Z}
 stale_after: "2027-03-06"
 ---
 # Flow: nightly backup (Noc kopii)

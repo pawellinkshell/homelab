@@ -3,7 +3,7 @@
 > **Stan:** 6 listopada 2026 r.  
 > Adresy pochodzą z rozmowy i udostępnionych zrzutów. Linki otwierają panele lub usługi w przeglądarce; zalogowanie nadal wymaga sesji użytkownika. Nie dopisuję niepotwierdzonych adresów ani aliasów — brakujące pola mają `TODO: Uzupełnij`.
 
-Przepływ nocnego backupu i kolejność działań: [diagram automatyzacji](automation-inventory.md#kolejność-przebiegu-i-warunki-zakończenia).
+Przepływ nocnego backupu i kolejność działań: [diagram automatyzacji](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/nightly-backup/kod/README.md#kolejność-przebiegu-i-warunki-zakończenia).
 
 ## Szybkie linki do hostów Proxmox
 
@@ -242,7 +242,7 @@ Jeśli po restarcie Lenovo adresy `192.168.51.x` nie odpowiadają przez Tailscal
 | Adresy, aliasy i URL-e aplikacji | Ten dokument: [usługi homelabu](#uslugi-homelabu) |
 | VM/CT, dyski i dane Lenovo | [Lenovo PVE](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/lenovo/kod/README.md) |
 | Dysk WD12, PBS i WoL ASUS-a | [ASUS PVE/PBS](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/asus/kod/README.md) |
-| Timery, skrypty i zadania | [Spis automatyzacji](automation-inventory.md) |
+| Timery, skrypty i zadania | [Spis automatyzacji](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/nightly-backup/kod/README.md#spis-automatyzacji-homelabu) |
 | Główna mapa dokumentacji | [Panel homelabu](index.md) |
 
 ## Do uzupełnienia

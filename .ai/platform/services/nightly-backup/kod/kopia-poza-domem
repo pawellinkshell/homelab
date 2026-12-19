@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """kopia-poza-domem — nightly offsite copy of Crucial data with restic over rclone (HOM-251).
 
-Plan and decisions: docs/kopia-poza-domem.md. Runs on pve as root.
+Plan and decisions: .ai/platform/services/nightly-backup/kod/README.md. Runs on pve as root.
 
   kopia-poza-domem            (= `nocna`, kopia-poza-domem.timer 05:00) one backup run:
                               restic backup of SOURCES, forget by retention, on CHECK_DAY
@@ -50,7 +50,7 @@ STATE_DIR = ENV("KOPIA_STAN", "/mnt/crucial/zrzuty-stan")   # mounted read-only 
 STATE = os.path.join(STATE_DIR, "poza-domem.json")
 TOOLS_STATE = os.path.join(STATE_DIR, "poza-domem-narzedzia.json")
 CRUCIAL = ENV("KOPIA_CRUCIAL", "/mnt/crucial")
-# What goes offsite (docs/kopia-poza-domem.md, „Zakres rekomendowany”): the folders of the
+# What goes offsite (.ai/platform/services/nightly-backup/kod/README.md, „Zakres rekomendowany”): the folders of the
 # modules from DATA, generated from their module.yaml files (HOM-1031), plus the runner's own.
 DATA = ENV("NB_DANE", "/usr/local/lib/nightly-backup/moduly.json")
 RUNNER_SOURCES = ["zrzuty"]
