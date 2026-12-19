@@ -201,7 +201,7 @@ class Reader:
     def orca(self):
         if self.fixture:
             return json.loads(self._file("orca.json"))
-        out = run([sys.executable, "-I", os.path.join(ROOT, "scripts/orca/rejestr.py"),
+        out = run([sys.executable, "-I", os.path.join(ROOT, ".ai/platform/engine/orca/kod/rejestr.py"),
                    "runs", "--json", "--limit", str(LIMIT_ORCA)])
         return json.loads(out)
 

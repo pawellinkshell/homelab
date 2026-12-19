@@ -546,7 +546,7 @@ def serwer_orca():
 
 def rejestr_orca():
     """HOM-659: the Orca run registry of CT 104 (orca-rejestr.service behind Caddy), read the way
-    CT 103 scripts read it (scripts/orca/rejestr.py): URL and login from the orca-rejestr file.
+    CT 103 scripts read it (.ai/platform/engine/orca/kod/rejestr.py): URL and login from the orca-rejestr file.
     Without that login file (not CT 103) or in the backup window: SKIP."""
     if in_backup_window():
         raise Skip("okno kopii zapasowej 01:55-04:47")

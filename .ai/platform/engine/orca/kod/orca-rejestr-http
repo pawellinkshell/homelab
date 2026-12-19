@@ -4,20 +4,20 @@
 Serves /api/v1/runs to the scripts in CT 103 (pr-review, higiena, the event
 ledger, costs, Langfuse), which reach CT 104 only on port 80. Caddy (Caddyfile) puts the same
 login in front and strips `/orca`, so `http://orca.home/orca/api/v1/runs` lands here as
-`/api/v1/runs`. Listens on 127.0.0.1 only. Client: scripts/orca/rejestr.py.
+`/api/v1/runs`. Listens on 127.0.0.1 only. Client: .ai/platform/engine/orca/kod/rejestr.py.
 
   GET  /zdrowie                   200 {"ok": true} when orcad runs too, else 503 (HOM-1186)
   GET  /api/v1/runs               every run, newest first (the JSON the engine writes)
   GET  /api/v1/runs/<id>          one run (id or a unique prefix)
   POST /api/v1/runs               {"workflow", "task"?, "pr"?, "issue"?, "title"?} → 201 {"id"}
                                   only START_WORKFLOWS; fast-forwards $ORCA_REPO to origin/main,
-                                  then `scripts/orca/przebieg start --detach` there
+                                  then `.ai/platform/engine/orca/kod/przebieg start --detach` there
   POST /api/v1/runs/<id>/archive  mark a finished run archived → the run
   GET  /api/v1/runs/<id>/files/<name>  a review file the engine kept in `<id>.files/` (HOM-807):
                                   only REVIEW_FILES → {"name", "text"}; 404 when it is not there
 
 Registry: $ORCA_RUNS_DIR, default ~/.local/state/homelab/orca-runs (same as the engine).
-Installed root-owned by deploy/orca/manifest.json; runs as dev (orca-rejestr.service).
+Installed root-owned by .ai/platform/engine/orca/kod/manifest.json; runs as dev (orca-rejestr.service).
 """
 import json
 import os

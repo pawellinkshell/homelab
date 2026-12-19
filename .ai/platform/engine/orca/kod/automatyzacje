@@ -7,7 +7,7 @@ the ones that differ and removes managed ones the file no longer lists. Others a
 
 Each entry becomes a project automation in the existing workspace `repo` (no new worktree per
 run) whose precheck is `python3 <engine dir>/wyzwalacz cykl <rodzaj>`: the precheck starts the
-work and exits 1, so no agent session starts (see scripts/orca/wyzwalacz).
+work and exits 1, so no agent session starts (see .ai/platform/engine/orca/kod/wyzwalacz).
 
 Bots (HOM-678): apply also mirrors each bot folder `.ai/orca/boty/<bot>/` into the bot's home
 on this host, `~/.orca/bots/<bot>/` (env ORCA_BOTS_DIR): `SOUL.md` -> `SOUL.md` and
@@ -17,7 +17,7 @@ longer has are removed; SOUL.md is only ever replaced, never removed; Orca's own
 (AGENTS.md, CLAUDE.md, bot.json, MEMORY.md, memory/) are never touched. Every file apply
 replaces or removes is first copied to `~/.local/state/homelab/bot-backups/<time>/<bot>/`
 (env ORCA_BOT_BACKUPS), and apply prints that folder. A missing bot home is an error: the owner
-creates bots in Orca. Restore: see scripts/orca/README.md („Boty”).
+creates bots in Orca. Restore: see .ai/platform/engine/orca/kod/README.md („Boty”).
 
 Usage (on the Orca server, CT 104, user dev):
   automatyzacje apply [--dry-run]   # --dry-run: print the diff, change nothing
@@ -36,7 +36,7 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(os.path.dirname(HERE))
+ROOT = os.path.abspath(os.path.join(HERE, "../../../../.."))
 CONFIG = os.path.join(ROOT, ".ai", "orca", "automatyzacje.yaml")
 BOTY = os.path.join(ROOT, ".ai", "orca", "boty")
 SKIP_DIRS = ("evals", "__pycache__")
@@ -44,7 +44,7 @@ SKIP_DIRS = ("evals", "__pycache__")
 PRECHECK = ("w=.ai/platform/engine/orca/kod/wyzwalacz; [ -e \"$w\" ] || w=scripts/orca/wyzwalacz; "
             "python3 \"$w\" cykl %s")
 PRECHECK_TIMEOUT_S = 600
-# The kinds `scripts/orca/wyzwalacz cykl` accepts (kept equal by test_repo_config_is_valid).
+# The kinds `.ai/platform/engine/orca/kod/wyzwalacz cykl` accepts (kept equal by test_repo_config_is_valid).
 RODZAJE = ("linear-agent", "pr-review", "agent-eval", "higiena", "linear-triaz")
 MODEL_ARGS = "--model haiku"
 PROMPT = ("This automation does its work in its precheck (`%s`), which starts the Orca runs "

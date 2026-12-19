@@ -2,7 +2,7 @@
 """langfuse-zrodla (HOM-520): Orca runs (CT 104) and claude -p calls of CT 101 services as
 Langfuse traces. Runs in CT 103 next to langfuse-import and reuses its span helpers and send();
 CT 104 and CT 101 send nothing themselves.
-  orca    (HOM-976) the Orca run registry (`scripts/orca/rejestr.py`, http from CT 103): one
+  orca    (HOM-976) the Orca run registry (`.ai/platform/engine/orca/kod/rejestr.py`, http from CT 103): one
           trace per settled run (status done|failed|cancelled). Name "<workflow> · <title>", tags
           HOM-xx (the run's `issue`, title, branch or the PR's title/branch), workflow, "orca",
           "ct104"; session "orca:pr-<n>" (all reviews of one PR) or the run id. One root span with
@@ -370,7 +370,7 @@ def orca_spans(run, pr_issue=None):
 
 
 def orca_runs():
-    sys.path.insert(0, str(HERE.parent / "orca"))
+    sys.path.insert(0, str(HERE.parent.parent / ".ai/platform/engine/orca/kod"))
     import rejestr
     try:
         return [r for r in rejestr.runs() if isinstance(r, dict) and r.get("id")]

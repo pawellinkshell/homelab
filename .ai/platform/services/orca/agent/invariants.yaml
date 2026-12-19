@@ -4,5 +4,5 @@ service: orca
 invariants: []
 documented:
   - id: owner-merge-orca
-    rule: "deploy/orca/** is class C: owner merge before deploy."
+    rule: ".ai/platform/engine/orca/kod/** is class C: owner merge before deploy."
     enforced_by: .github/CODEOWNERS

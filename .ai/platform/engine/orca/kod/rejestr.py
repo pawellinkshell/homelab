@@ -6,7 +6,7 @@ this module instead of calling the old engine API. Stdlib only, so CT 103 can us
 
 Where the runs are:
   local  the registry directory exists on this machine (CT 104): `$ORCA_RUNS_DIR`, default
-         ~/.local/state/homelab/orca-runs, written by every engine (scripts/orca/silnik.py).
+         ~/.local/state/homelab/orca-runs, written by every engine (.ai/platform/engine/orca/kod/silnik.py).
   http   anywhere else (CT 103): the registry server `orca-rejestr` in CT 104 behind
          Caddy, `<url>/runs`. Login and URL from the 600 file ~/.config/homelab/orca-rejestr
          (`$ORCA_REJESTR_CONF`; keys ORCA_REJESTR_URL, _USER, _PASS; HOM-1531);
@@ -36,7 +36,7 @@ import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(os.path.dirname(HERE))
+ROOT = os.path.abspath(os.path.join(HERE, "../../../../.."))
 DEFAULT_DIR = "~/.local/state/homelab/orca-runs"   # same default as silnik.RUNS_DIR
 CONF = "~/.config/homelab/orca-rejestr"
 # what scripts may start (the server has its own list)
@@ -289,7 +289,10 @@ def start(workflow, task=None, pr=None, issue=None, title=None, src=None):
         raise RejestrError("claude is not on PATH, so no run was started; "
                            "run again with PATH=$HOME/.npm-global/bin:$PATH")
     repo =os.path.expanduser(os.environ.get("ORCA_REPO") or ROOT)
-    cmd = [sys.executable, os.path.join(repo, "scripts", "orca", "przebieg"), "start",
+    engine = os.path.join(repo, ".ai", "platform", "engine", "orca", "kod", "przebieg")
+    if not os.path.exists(engine):  # HOM-1796: ORCA_REPO may be a clone from before the move
+        engine = os.path.join(repo, "scripts", "orca", "przebieg")
+    cmd = [sys.executable, engine, "start",
            "--workflow", workflow, "--detach"]
     for flag, val in (("--task", task), ("--pr", pr), ("--issue", issue), ("--title", title)):
         if val:
@@ -403,7 +406,7 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "agent"))
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../../../../../scripts/agent"))
     try:
         import zdalnie
     except ModuleNotFoundError:

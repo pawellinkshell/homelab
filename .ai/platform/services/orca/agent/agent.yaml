@@ -15,13 +15,13 @@ workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
   read:
-    - python3 scripts/orca/rejestr.py runs
+    - python3 .ai/platform/engine/orca/kod/rejestr.py runs
   host:
     - ssh pve-op deploy-diff orca
     - ssh pve-op deploy orca
     - ssh pve-op status 104 caddy.service
     - ssh pve-op run-unit 104 homelab-repo-sync.service
-write_paths: [deploy/orca/**, .ai/okf/orca-ct104.md, .ai/platform/services/orca/agent/card.md, .ai/platform/services/orca/agent/generated.md]
+write_paths: [.ai/platform/engine/orca/kod/**, .ai/okf/orca-ct104.md, .ai/platform/services/orca/agent/card.md, .ai/platform/services/orca/agent/generated.md]
 never:
   - change Caddy basic auth or registry logins (owner)
-  - deploy deploy/orca before an owner merge
+  - deploy .ai/platform/engine/orca/kod before an owner merge

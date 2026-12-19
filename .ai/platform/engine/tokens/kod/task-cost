@@ -12,7 +12,7 @@ the laptop, WSL, CT 104 (transcripts and Orca runs) and CT 101.
 tasks.json: a task is a HOM issue named in `Closes HOM-xx` of a PR merged in the last N days
 (default 7) that got a pr-review PASS (the `verdict=pass` marker comment `scripts/agent/pr-review`
 posts). Its cost covers all its work, not only the window. From the Orca run registry
-(`scripts/orca/rejestr.py`, HOM-727) come its runs, review rounds (pr-review runs not cancelled
+(`.ai/platform/engine/orca/kod/rejestr.py`, HOM-727) come its runs, review rounds (pr-review runs not cancelled
 and not stopped by the usage limit) and retries (runs that failed or were cancelled, plus
 repeated agent steps). `window` adds up the whole window: tasks, other issues, unattributed.
 tasks-all.json (beside it): every HOM issue with its total since SINCE_ALL.
@@ -90,7 +90,7 @@ LIMIT_RE = re.compile(r"hit your [\w -]*limit", re.I)
 # Task type from the paths the task's PRs changed: the area with the most files.
 AREAS = (
     ("agenci", (".ai/", ".claude/", "CLAUDE.md", "scripts/agent/", "scripts/checks/",
-                "scripts/jev/", "deploy/orca/", "deploy/claude-", "deploy/pve-op/")),
+                "scripts/jev/", ".ai/platform/engine/orca/kod/", "deploy/claude-", "deploy/pve-op/")),
     ("usługi", ("deploy/",)),
     ("skrypty", ("scripts/",)),
     ("dokumentacja", ("docs/", "README.md", "mkdocs.yml")),

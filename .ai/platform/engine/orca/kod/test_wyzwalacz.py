@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Tests of scripts/orca/wyzwalacz and scripts/orca/automatyzacje (HOM-658).
-Run: python3 -m unittest scripts/orca/test_wyzwalacz.py
+"""Tests of .ai/platform/engine/orca/kod/wyzwalacz and .ai/platform/engine/orca/kod/automatyzacje (HOM-658).
+Run: python3 -m unittest .ai/platform/engine/orca/kod/test_wyzwalacz.py
 
 Live sources (Linear, GitHub, registry, przebieg) are passed in as fakes; `automatyzacje` talks
 to a fake `orca` on ORCA_BIN that keeps the automations in a JSON file."""
@@ -15,7 +15,7 @@ import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(os.path.dirname(HERE))
+ROOT = os.path.abspath(os.path.join(HERE, "../../../../.."))
 
 
 def load(name):

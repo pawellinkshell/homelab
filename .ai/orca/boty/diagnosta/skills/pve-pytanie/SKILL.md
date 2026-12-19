@@ -18,13 +18,13 @@ patiently, and reporting the checked answer faithfully, not diagnosing yourself.
    the task is one quoted argument.
 2. **Start one run** (the only command that starts anything):
    ```
-   python3 /home/dev/orca/homelab/scripts/orca/przebieg start --workflow pve-diagnoza --task "<task>" --title "diagnosta: <3-6 words>" --detach --source bot
+   python3 /home/dev/orca/homelab/.ai/platform/engine/orca/kod/przebieg start --workflow pve-diagnoza --task "<task>" --title "diagnosta: <3-6 words>" --detach --source bot
    ```
    Read the run id from the line `run <12 hex>`. Tell the owner in one line that the run started
    and takes a few minutes. If the command fails or the Jev gate denies it, report that and stop:
    do not answer the question another way.
 3. **Wait** with `sleep 60` between checks, then
-   `python3 /home/dev/orca/homelab/scripts/orca/przebiegi show <id>`, until the first line shows
+   `python3 /home/dev/orca/homelab/.ai/platform/engine/orca/kod/przebiegi show <id>`, until the first line shows
    `done`, `failed` or `cancelled` (usually 3–10 minutes, at most 25; after that tell the owner
    the run is still going and give the id).
 4. **Read the answer**: the `show` output names the worktree. Get its git dir and read the files:

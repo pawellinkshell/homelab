@@ -46,9 +46,9 @@ import sys
 import time
 import uuid
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../../.."))
 # HOM-659: one registry for every engine on the host (session clones, automations, the
-# orca-rejestr server), outside any clone; scripts/orca/rejestr.py reads the same default.
+# orca-rejestr server), outside any clone; .ai/platform/engine/orca/kod/rejestr.py reads the same default.
 RUNS_DIR = os.path.expanduser(os.environ.get("ORCA_RUNS_DIR") or "~/.local/state/homelab/orca-runs")
 WORKFLOWS_DIR = os.path.join(ROOT, ".ai", "orca", "workflows")
 OUTPUT_LIMIT = 20000
@@ -1066,7 +1066,7 @@ def start_detached_cleanup(run_id):
     env.pop("ORCA_TERMINAL_HANDLE", None)
     with open(run_path(run_id) + ".log", "a", encoding="utf-8") as log:
         subprocess.run(["setsid", "-f", sys.executable,
-                        os.path.join(ROOT, "scripts", "orca", "przebieg"), "sprzataj", "--id",
+                        os.path.join(ROOT, ".ai", "platform", "engine", "orca", "kod", "przebieg"), "sprzataj", "--id",
                         run_id], cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=log,
                        stderr=subprocess.STDOUT, check=True)
 

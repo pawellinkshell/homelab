@@ -6,7 +6,7 @@ All commands run from the bot home; scripts come from the Orca server's clean `m
 ## `homelab-pr` for an issue
 
 ```
-python3 /home/dev/orca/homelab/scripts/orca/przebieg start --workflow homelab-pr --issue HOM-686 --detach --source bot
+python3 /home/dev/orca/homelab/.ai/platform/engine/orca/kod/przebieg start --workflow homelab-pr --issue HOM-686 --detach --source bot
 ```
 
 - Reads the issue from Linear, creates an Orca worktree, runs implement → checks → PR → review.
@@ -19,7 +19,7 @@ python3 /home/dev/orca/homelab/scripts/orca/przebieg start --workflow homelab-pr
 ## Review of a PR
 
 ```
-python3 /home/dev/orca/homelab/scripts/orca/wyzwalacz cykl pr-review --tylko 725
+python3 /home/dev/orca/homelab/.ai/platform/engine/orca/kod/wyzwalacz cykl pr-review --tylko 725
 ```
 
 This is the same cycle the `homelab/pr-review` automation runs, narrowed to one PR, so a review
@@ -48,5 +48,5 @@ and tell the owner which one; a new review needs a new commit, never a rerun of 
 
 ## Following a run
 
-`python3 /home/dev/orca/homelab/scripts/orca/przebiegi show <id>`: status, steps, a waiting gate
+`python3 /home/dev/orca/homelab/.ai/platform/engine/orca/kod/przebiegi show <id>`: status, steps, a waiting gate
 (`WAITING at gate …`, decided through skill `homelab-bramka`), `error:` on failure.

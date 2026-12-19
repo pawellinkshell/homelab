@@ -356,16 +356,16 @@ class HostStack(unittest.TestCase):
         self.assertIn(".ai/platform/engine/bramka/", sf.inputs_of("bramka", self.root))
 
     def test_orca_folder_reads_orca_stack(self):
-        """HOM-1279: the orca service folder reads deploy/orca/."""
-        write(self.root, "deploy/orca/manifest.json", """{"targets": ["ct104"], "files": [
+        """HOM-1279: the orca service folder reads .ai/platform/engine/orca/kod/."""
+        write(self.root, ".ai/platform/engine/orca/kod/manifest.json", """{"targets": ["ct104"], "files": [
           {"src": "o.timer", "dest": "/etc/systemd/system/o.timer", "mode": "0644"}]}""")
-        write(self.root, "deploy/orca/o.timer", "[Timer]\nOnCalendar=daily\n")
+        write(self.root, ".ai/platform/engine/orca/kod/o.timer", "[Timer]\nOnCalendar=daily\n")
         write(self.root, P + "orca/agent/agent.yaml", "service: orca\nkind: host\n")
         out = sf.generate("orca", self.root)
-        self.assertIn("manifest `deploy/orca/manifest.json`, `ssh pve-op deploy orca`", out)
+        self.assertIn("manifest `.ai/platform/engine/orca/kod/manifest.json`, `ssh pve-op deploy orca`", out)
         self.assertIn("`o.timer`: `daily`", out)
-        self.assertIn("from deploy/orca/, Homepage", out)
-        self.assertEqual(sf.inputs_of("orca", self.root)[0], "deploy/orca/")
+        self.assertIn("from .ai/platform/engine/orca/kod/, Homepage", out)
+        self.assertEqual(sf.inputs_of("orca", self.root)[0], ".ai/platform/engine/orca/kod/")
 
     def test_invariants_need_compose(self):
         self.assertEqual(sf.check_invariants("bar", self.root), [])

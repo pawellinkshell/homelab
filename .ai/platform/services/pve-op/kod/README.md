@@ -25,7 +25,7 @@ ssh pve-op restart 104 caddy.service
 ssh pve-op snapshot 104 przed-aktualizacja
 ssh pve-op recent 20
 ssh pve-op deploy-diff orca        # co różni CT 104 od origin/main
-ssh pve-op deploy orca             # instalacja według deploy/orca/manifest.json
+ssh pve-op deploy orca             # instalacja według .ai/platform/engine/orca/kod/manifest.json
 ssh pve-op can-i app-deploy homepage   # pas i powód, bez wykonania (HOM-130)
 ssh pve-op diag 101 docker          # odczyt: config, disk, storage, snapshots, docker, sums
 ssh pve-op app-diff homepage        # co różni /opt/homepage w CT stosu (manifest "ct") od origin/main
@@ -84,7 +84,7 @@ command="sudo -n /usr/local/sbin/pve-op --ssh",restrict,from="192.168.51.28" ssh
 
 Klucze: CT 103 `~claude/.ssh/id_ed25519_pve_op`, CT 104 `~dev/.ssh/id_ed25519_pve_op`, laptop właściciela w WSL `~pawel/.ssh/id_ed25519_pve_op` ([HOM-714](https://linear.app/pawel-linkshell-homelab/issue/HOM-714); działa tylko w domu, z adresu `192.168.51.28`). We wszystkich wpis `Host pve-op` w `~/.ssh/config` (`HostName 192.168.51.10`, `User pve-agent`, `StrictHostKeyChecking yes`; w CT 104 klucz hosta `pve` w `~/.ssh/known_hosts.pve-op`, wpisany z samego `pve`).
 
-W CT 103 Claude Code ma w ustawieniach zarządzanych ([`deploy/claude-code`](../../../../../deploy/claude-code/README.md)) regułę `allow` dla `Bash(ssh pve-op:*)` i `deny` dla `Bash(ssh pve-op -*)` oraz `Bash(ssh -* pve-op*)`: opcja ssh po nazwie hosta (np. `-o ProxyCommand=…`) uruchomiłaby polecenie lokalnie z pominięciem zatwierdzania.
+W CT 103 Claude Code ma w ustawieniach zarządzanych ([`.ai/platform/engine/claude-code/kod`](../../../engine/claude-code/kod/README.md)) regułę `allow` dla `Bash(ssh pve-op:*)` i `deny` dla `Bash(ssh pve-op -*)` oraz `Bash(ssh -* pve-op*)`: opcja ssh po nazwie hosta (np. `-o ProxyCommand=…`) uruchomiłaby polecenie lokalnie z pominięciem zatwierdzania.
 
 Kafelek Homepage czyta `GET http://192.168.51.10:8765/api/pve-op` z `claude-gate` (po zmianie `claude-gate.py` zainstaluj go i zrestartuj `claude-gate`).
 

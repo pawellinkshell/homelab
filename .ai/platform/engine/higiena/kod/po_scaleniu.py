@@ -38,7 +38,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[4]  # .ai/platform/engine/higiena/kod
-sys.path.insert(0, str(ROOT / "scripts" / "orca"))
+sys.path.insert(0, str(ROOT / ".ai/platform/engine/orca/kod"))
 import rejestr  # noqa: E402  read-only use: runs()
 
 GH = os.environ.get("AUDYT_GH") or os.environ.get("GH_BIN") or (

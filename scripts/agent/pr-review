@@ -57,7 +57,7 @@ A missing validator on main or a validator error only warns. PR_REVIEW_FORMA=non
 PR_REVIEW_FORMA=<file> runs another validator (tests).
 
 HOM-659/HOM-1326: Orca is the only engine (the old engine was stopped 2026-12-09, no PR_REVIEW_SILNIK). Runs
-come from the run registry (scripts/orca/rejestr.py: local in CT 104, HTTP from CT 103) and post the
+come from the run registry (.ai/platform/engine/orca/kod/rejestr.py: local in CT 104, HTTP from CT 103) and post the
 marker `orca-pr-review` (`orca-pr-review-b`); the run limit, the reviewed-SHA rule and the
 incremental review count Orca runs of the PR only. An Orca run stopped by the usage limit is
 not resumed: it is not counted, and the same head may be reviewed again.
@@ -72,7 +72,7 @@ head's stage-2 result of scripts/agent/etap2 (run_checks, K1–K3 for class B, m
 contains origin/main, deploy plan; one saved result per SHA, computed once) decides. Failed →
 exit 8 like form findings: no run, no model cost, not a round, commit status „FAIL etap 2”.
 Passed → header line `S2: pass <sha> run_checks [K1-K3]`, and the Orca nodes `checks` and
-`kontrole` skip their checks (scripts/orca/glowa-pr etap2). No result (worker error or still
+`kontrole` skip their checks (.ai/platform/engine/orca/kod/glowa-pr etap2). No result (worker error or still
 running after ETAP2_WAIT) only warns: the workflow runs its own checks, as before.
 PR_REVIEW_ETAP2=none skips it, PR_REVIEW_ETAP2=<file> loads another module (tests).
 
@@ -617,8 +617,8 @@ def split_hint(number, files):
 
 
 FORMA_FILE = "scripts/checks/check_forma.py"
-# What the form validator needs from origin/main. scripts/orca too: automerge (loaded through
-# pr-etykiety for the classes) imports scripts/orca/rejestr.py since #716 (HOM-688).
+# What the form validator needs from origin/main. .ai/platform/engine/orca/kod too: automerge (loaded through
+# pr-etykiety for the classes) imports .ai/platform/engine/orca/kod/rejestr.py since #716 (HOM-688).
 # HOM-1798: the engine dir from either path until the move of HOM-1796 is on main; git archive
 # fails on a path origin/main lacks, so only the ones `git ls-tree` finds are archived.
 FORMA_DIRS = ("scripts/checks", "scripts/agent", "scripts/orca", ".ai/platform/engine/orca/kod")
@@ -1091,7 +1091,7 @@ def main():
     if a.drugi:
         use_second()
     if a.result:
-        # HOM-758: env, not a flag (the laptop table deploy/claude-code/zdalne.json lists flags);
+        # HOM-758: env, not a flag (the laptop table .ai/platform/engine/claude-code/kod/zdalne.json lists flags);
         # only the PR timer in CT 103 uses it
         sys.exit(report(a.result, not a.no_comment, os.environ.get("PR_REVIEW_IF_DONE") == "1"))
     if not a.pr or not a.issue_file:

@@ -5,14 +5,14 @@ node: okf:infra/nodes/lenovo
 ip: 192.168.51.15
 description: Compute unit CT 103 `claude` on node lenovo (192.168.51.15) - container of the resident Claude Code agent and its timers.
 domain: agent-factory
-code_refs: [deploy/claude-code/README.md, .ai/infra/compute/claude/kod/**]
-docs: [.ai/infra/nodes/lenovo/kod/README.md, docs/service-addresses.md, docs/aktualizacje.md, docs/architecture.md, deploy/claude-code/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T13:50:00Z}
+code_refs: [.ai/platform/engine/claude-code/kod/README.md, .ai/infra/compute/claude/kod/**]
+docs: [.ai/infra/nodes/lenovo/kod/README.md, docs/service-addresses.md, docs/aktualizacje.md, docs/architecture.md, .ai/platform/engine/claude-code/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-18T20:01:52Z}
 stale_after: "2027-03-04"
 ---
 # Compute `claude`: CT 103
 
-Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenovo). Sessions, timers and settings are in the host agent folder [claude-code](../../../platform/services/claude-code/agent/card.md); this card holds only the container. `deploy/claude-code/**` is class C (owner merges): this card only points at it. Sources in brackets.
+Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenovo). Sessions, timers and settings are in the host agent folder [claude-code](../../../platform/services/claude-code/agent/card.md); this card holds only the container. `.ai/platform/engine/claude-code/kod/**` is class C (owner merges): this card only points at it. Sources in brackets.
 
 ## Facts
 - LXC 103 `claude` on `pve`: Debian 13, unprivileged, `nesting=1`, `onboot=1`; 4 cores, 8 GB RAM, 2 GB swap, 16 GB on `local-lvm` (state 2026-11-24, HOM-544). [`.ai/infra/nodes/lenovo/kod/README.md` „Agent Claude Code (CT 103)”]

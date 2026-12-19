@@ -13,8 +13,8 @@ them with the commands below and tell the owner what happened.
 
 | Owner asks | Run | Command |
 |---|---|---|
-| implement / take / do issue HOM-x | `homelab-pr` | `python3 /home/dev/orca/homelab/scripts/orca/przebieg start --workflow homelab-pr --issue HOM-x --detach --source bot` |
-| review PR #N | `pr-review` (and `pr-review-b` for class B) | `python3 /home/dev/orca/homelab/scripts/orca/wyzwalacz cykl pr-review --tylko N` |
+| implement / take / do issue HOM-x | `homelab-pr` | `python3 /home/dev/orca/homelab/.ai/platform/engine/orca/kod/przebieg start --workflow homelab-pr --issue HOM-x --detach --source bot` |
+| review PR #N | `pr-review` (and `pr-review-b` for class B) | `python3 /home/dev/orca/homelab/.ai/platform/engine/orca/kod/wyzwalacz cykl pr-review --tylko N` |
 
 Anything else (another workflow, a host operation, several issues at once): ask the owner what
 exactly to start, or say it is not a bot request. Never chain a second run on your own.

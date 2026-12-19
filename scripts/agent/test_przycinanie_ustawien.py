@@ -8,8 +8,8 @@ import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-README = REPO / "deploy/claude-code/README.md"
-SHARED = REPO / "deploy/claude-code/managed-settings.d/10-wspolne.json"
+README = REPO / ".ai/platform/engine/claude-code/kod/README.md"
+SHARED = REPO / ".ai/platform/engine/claude-code/kod/managed-settings.d/10-wspolne.json"
 OWN = {
     "theme": "dark",
     "skillOverrides": {"update-config": "name-only", "anthropic-skills:docx": "off"},

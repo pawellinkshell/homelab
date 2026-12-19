@@ -17,7 +17,7 @@ Zadania konta `claude` w CT 103 nie są już w crontabie. Każde ma swój timer 
 | `ct103-macierz-stan.timer` | co 30 min (:07, :37) | `scripts/agent/macierz zapisz-stan`: historia stanu zadań do odtwarzania macierzy (HOM-384, `docs/agent-handoff.md`) |
 | `ct103-macierz-replay.timer` | codziennie 05:05 | `scripts/agent/macierz replay --od <14 dni temu> --zapisz` (HOM-873): powtórka decyzji macierzy z 14 dni wersją z `origin/main`. Pełny wynik idzie do dziennika (`journalctl -u ct103-zadanie@macierz-replay`). Podsumowanie trafia do `/var/lib/claude-usage/macierz-replay.json` dla kafelka „Powtórka macierzy”: starty i decyzje zgodne, różnice z pierwszymi zadaniami, czas. Recenzja zmiany `macierz` czyta je zamiast ręcznego uruchomienia |
 | `ct103-langfuse.timer` | co 10 min | `scripts/agent/langfuse-import`, `scripts/agent/langfuse-zrodla wszystko`, potem `scripts/agent/langfuse-oceny` (oceny zadań, [HOM-1537](https://linear.app/pawel-linkshell-homelab/issue/HOM-1537)); kod wyjścia to najgorszy z trzech. Opis: [.ai/modules/langfuse/kod/README.md](../../../../modules/langfuse/kod/README.md#langfuse-skąd-są-dane-pracy-agentów) |
-| `ct103-higiena.timer` | codziennie 07:10 (przegląd co 7 dni albo po 10 scalonych PR) | `.ai/platform/engine/higiena/kod/higiena cykl` (HOM-405), potem `scripts/agent/pr-etykiety --uzgodnij` (HOM-1347), `po_scaleniu.py cykl` i `scripts/orca/promocja-uwag cykl` (HOM-684, opisy niżej) |
+| `ct103-higiena.timer` | codziennie 07:10 (przegląd co 7 dni albo po 10 scalonych PR) | `.ai/platform/engine/higiena/kod/higiena cykl` (HOM-405), potem `scripts/agent/pr-etykiety --uzgodnij` (HOM-1347), `po_scaleniu.py cykl` i `.ai/platform/engine/orca/kod/promocja-uwag cykl` (HOM-684, opisy niżej) |
 | `ct103-sprzatanie.timer` | codziennie 04:40 | `scripts/agent/sprzataj zdalne --wykonaj`, potem `sprzataj wszystko --wykonaj` (HOM-648, opis niżej) |
 
 Każdy timer uruchamia `ct103-zadanie@<zadanie>.service` (oneshot, użytkownik `claude`). Skrypt `/usr/local/bin/ct103-zadanie` najpierw przestawia worktree `~/homelab/.claude/worktrees/main-ro` na `origin/main` (pod blokadą; gdy się nie uda, pracuje na poprzednim stanie i to zapisuje), potem uruchamia zadanie. `KillMode=process`, bo `owner-inbox ensure` startuje sesję w tle, która ma przeżyć usługę.
@@ -105,11 +105,11 @@ Stan: `~/.local/state/homelab/audyt-po-scaleniu.json` (znane klucze, tygodnie z 
 
 ## Przegląd uwag z recenzji (HOM-684)
 
-Ostatni krok `ct103-zadanie@higiena`: `scripts/orca/promocja-uwag cykl`. Raz na tydzień ISO bierze komentarze recenzji (`orca-pr-review` i dawny znacznik sprzed Orca, warianty `-b`) właściciela repo z poprzedniego pełnego tygodnia i grupuje wiersze FAIL bez modelu. Gdy żadna grupa nie występuje w co najmniej 3 PR, nic nie uruchamia. W przeciwnym razie workflow Orca `promocja-uwag` (Sonnet, `.ai/orca/workflows/promocja-uwag.yaml`) proponuje dla takich grup sprawdzenie, wiersz macierzy `review` albo test, a skrypt zakłada jedno zadanie w projekcie „Dark factory” z kluczem tygodnia. Repozytorium się nie zmienia; wdrożenie propozycji to osobne zadania. Nieudany przebieg: kod 1 (alarm), bez ponowienia w tym tygodniu.
+Ostatni krok `ct103-zadanie@higiena`: `.ai/platform/engine/orca/kod/promocja-uwag cykl`. Raz na tydzień ISO bierze komentarze recenzji (`orca-pr-review` i dawny znacznik sprzed Orca, warianty `-b`) właściciela repo z poprzedniego pełnego tygodnia i grupuje wiersze FAIL bez modelu. Gdy żadna grupa nie występuje w co najmniej 3 PR, nic nie uruchamia. W przeciwnym razie workflow Orca `promocja-uwag` (Sonnet, `.ai/orca/workflows/promocja-uwag.yaml`) proponuje dla takich grup sprawdzenie, wiersz macierzy `review` albo test, a skrypt zakłada jedno zadanie w projekcie „Dark factory” z kluczem tygodnia. Repozytorium się nie zmienia; wdrożenie propozycji to osobne zadania. Nieudany przebieg: kod 1 (alarm), bez ponowienia w tym tygodniu.
 
 ```bash
-scripts/orca/promocja-uwag podsumowanie --od 2026-11-13 --do 2026-12-13   # samo grupowanie, nic nie zapisuje
-scripts/orca/promocja-uwag cykl --proba                                   # treść zadania dla Orca, nic nie uruchamia
+.ai/platform/engine/orca/kod/promocja-uwag podsumowanie --od 2026-11-13 --do 2026-12-13   # samo grupowanie, nic nie zapisuje
+.ai/platform/engine/orca/kod/promocja-uwag cykl --proba                                   # treść zadania dla Orca, nic nie uruchamia
 ```
 
 Stan: `~/.local/state/homelab/promocja-uwag.json` (ostatni tydzień, trwający przebieg).

@@ -4,7 +4,7 @@ description: Review of an open GitHub PR at one head commit (HOM-657) → determ
 # HOM-86, HOM-190, HOM-657. The task header (`PR:`, `Head:`, `Base:`, optional `Previous-Run:`,
 # `Previous-Head:`, `F:`, `V:`, `K:`, `E:` lines, then one blank line) is written by the review script
 # (scripts/agent/pr-review; moved to Orca in stage 4, HOM-658). `checkout` pins the worktree to
-# the `Head:` SHA before any agent runs, with scripts/orca/glowa-pr from the base branch (never
+# the `Head:` SHA before any agent runs, with .ai/platform/engine/orca/kod/glowa-pr from the base branch (never
 # the PR's copy). `scope` picks the model (review_model, HOM-95): only
 # docs/ changed = Sonnet, else Opus; both nodes name their model (skill model-routing).
 # HOM-731: `checks` runs scripts/checks/run_checks.py on the pinned head before any model; red
@@ -12,7 +12,7 @@ description: Review of an open GitHub PR at one head commit (HOM-657) → determ
 # `S2 | FAIL` comment for such a run itself, and it does not count toward the 5-run limit.
 # HOM-800: when the header has `S2: pass <Head> run_checks` (the saved stage-2 result of this head,
 # scripts/agent/etap2, written by pr-review), `checks` does not run run_checks.py again.
-# HOM-683: `weryfikatory` (scripts/orca/weryfikatory from the base branch) gives each `V:` row one
+# HOM-683: `weryfikatory` (.ai/platform/engine/orca/kod/weryfikatory from the base branch) gives each `V:` row one
 # Sonnet call (at most 8, read-only tools) and writes orca-weryfikatory.md; both ports go on, so it
 # never ends the run. Script and result are pinned in the run dir ($ORCA_RUN_FILE.weryfikatory.d),
 # where the Jev gate lets no reviewer write; the git dir gets only a copy for the reviewer to read.

@@ -243,7 +243,7 @@ services:
     mem_limit: 768m  # HOM-358: peak 290 MB; JVM heap defaults to 1/4 of the limit
     restart: unless-stopped
   tailscale:
-    image: tailscale/tailscale:v1.106.4@sha256:f35eb2bb8142b452a8f3bd04b163406200c3a28cb11437b539efdec9bad23a9c
+    image: tailscale/tailscale:v1.106.6@sha256:b6f00ab1c0a8423591e587847c58ac21f64c043fc644a161a7f85791dbd94f45
     hostname: docs
     environment:
       - TS_STATE_DIR=/var/lib/tailscale

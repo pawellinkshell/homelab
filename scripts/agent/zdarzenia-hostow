@@ -9,7 +9,7 @@ Three sources, all read-only and already allowed to the agent (no new host acces
     commit, from the local git), zmiany, rc, msg. "nothing to do", shadow and denied are no deploy.
   - `ssh docker cat /mnt/crucial/zrzuty-stan/kopia-zdarzenia.jsonl`: step lines written on pve by
     kopia-zdarzenie (.ai/platform/services/nightly-backup/kod) → BACKUP_STEP_STARTED | DONE | FAILED (noc, krok, wynik).
-  - the Orca run registry (HOM-809, `scripts/orca/rejestr.py`: local dir in CT 104, orca-rejestr
+  - the Orca run registry (HOM-809, `.ai/platform/engine/orca/kod/rejestr.py`: local dir in CT 104, orca-rejestr
     over http elsewhere) → execution.orca_run.started | .finished | .failed | .cancelled and
     execution.orca_pr.linked, data silnik=orca.
 Every imported event carries data.id; an id already in the ledger is skipped, so the import
@@ -286,7 +286,7 @@ def run_identity(run, cfg):
 # --- Orca runs (HOM-809) -------------------------------------------------------------------
 ORCA_END = {"done": "execution.orca_run.finished", "failed": "execution.orca_run.failed",
             "cancelled": "execution.orca_run.cancelled"}
-_rejestr_loader = importlib.machinery.SourceFileLoader("rejestr", str(REPO / "scripts/orca/rejestr.py"))
+_rejestr_loader = importlib.machinery.SourceFileLoader("rejestr", str(REPO / ".ai/platform/engine/orca/kod/rejestr.py"))
 rejestr = importlib.util.module_from_spec(importlib.util.spec_from_loader("rejestr", _rejestr_loader))
 _rejestr_loader.exec_module(rejestr)
 
@@ -297,7 +297,7 @@ def orca_registry_runs():
 
 
 def orca_run_events(run, cfg=None):
-    """One Orca run record (scripts/orca/silnik.py) → ledger events.
+    """One Orca run record (.ai/platform/engine/orca/kod/silnik.py) → ledger events.
     Start = createdAt, one PR (`pr`), model = the first agent step's; ids `orca:<id>:...`."""
     rid = run["id"]
     issue = run.get("issue") if ISSUE_RE.fullmatch(run.get("issue") or "") else run_issue(run)

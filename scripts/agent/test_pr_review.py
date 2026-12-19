@@ -782,7 +782,7 @@ class PrReviewTest(unittest.TestCase):
         mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
         loader.exec_module(mod)  # main() runs only as a script, so this only defines names
         dirs = list(mod.FORMA_DIRS)
-        self.assertIn("scripts/orca", dirs)
+        self.assertIn(".ai/platform/engine/orca/kod", dirs)
         root = PR_REVIEW.parents[2]
         # HOM-1798: as pr-review does, only the engine path the tree has
         have = subprocess.run(["git", "-C", str(root), "ls-tree", "-d", "--name-only", "HEAD", *dirs],
@@ -1017,7 +1017,7 @@ class PrReviewTest(unittest.TestCase):
 
 ORCA_ID = "0123456789ab"
 # Fake engine: `przebieg start --workflow W --detach --task T --pr N --title X` writes a finished
-# run into $ORCA_RUNS_DIR the way scripts/orca/silnik.py does, with FAKE_ORCA_END deciding it.
+# run into $ORCA_RUNS_DIR the way .ai/platform/engine/orca/kod/silnik.py does, with FAKE_ORCA_END deciding it.
 FAKE_ENGINE = r"""import json, os, sys
 a = sys.argv[1:]
 task = a[a.index("--task") + 1]
@@ -1554,7 +1554,7 @@ class ChecksFirstTest(unittest.TestCase):
             import yaml  # noqa: F401
         except ImportError:
             self.skipTest("PyYAML missing")
-        sys.path.insert(0, str(PR_REVIEW.parents[1] / "orca"))
+        sys.path.insert(0, str(PR_REVIEW.parents[2] / ".ai/platform/engine/orca/kod"))
         import silnik
         wf = silnik.load_workflow(str(PR_REVIEW.parents[2] / ".ai/orca/workflows/pr-review.yaml"))
         nodes = {n["id"]: n for n in wf["nodes"]}
@@ -1572,7 +1572,7 @@ class ChecksFirstTest(unittest.TestCase):
             import yaml  # noqa: F401
         except ImportError:
             self.skipTest("PyYAML missing")
-        sys.path.insert(0, str(PR_REVIEW.parents[1] / "orca"))
+        sys.path.insert(0, str(PR_REVIEW.parents[2] / ".ai/platform/engine/orca/kod"))
         import silnik
         wf = silnik.load_workflow(str(PR_REVIEW.parents[2] / ".ai/orca/workflows/pr-review.yaml"))
         command = {n["id"]: n for n in wf["nodes"]}["checks"]["command"]

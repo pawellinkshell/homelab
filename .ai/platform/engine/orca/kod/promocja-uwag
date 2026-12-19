@@ -16,8 +16,8 @@ previous ISO week is read once. State ~/.local/state/homelab/promocja-uwag.json
 (PROMOCJA_STAN). A failed run is not started again for its week.
 
 Usage:
-    scripts/orca/promocja-uwag [podsumowanie] [--od YYYY-MM-DD] [--do YYYY-MM-DD]
-    scripts/orca/promocja-uwag cykl [--proba]    # --proba: print the task, start nothing
+    .ai/platform/engine/orca/kod/promocja-uwag [podsumowanie] [--od YYYY-MM-DD] [--do YYYY-MM-DD]
+    .ai/platform/engine/orca/kod/promocja-uwag cykl [--proba]    # --proba: print the task, start nothing
 
 Exit codes: 0 ok, 1 the run failed, 2 bad usage, 3 GitHub/Orca/Linear error.
 """
@@ -30,7 +30,7 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.realpath(__file__))
-ROOT = os.path.dirname(os.path.dirname(HERE))
+ROOT = os.path.abspath(os.path.join(HERE, "../../../../.."))
 sys.path.insert(0, HERE)
 import rejestr  # noqa: E402
 
@@ -166,7 +166,7 @@ def issue_text(week, run_id, proposals):
     out += ["## Kryteria akceptacji", "",
             "* Każda propozycja ma osobne zadanie albo komentarz, dlaczego odpada.", "",
             "+++ Agent notes", "",
-            "Orca run `%s` (workflow `%s`, Sonnet). Raw rows: `scripts/orca/promocja-uwag`."
+            "Orca run `%s` (workflow `%s`, Sonnet). Raw rows: `.ai/platform/engine/orca/kod/promocja-uwag`."
             % (run_id, WORKFLOW), "", "+++"]
     return "\n".join(out)
 
