@@ -124,7 +124,7 @@ for name in names:
                 bad.append(rel)
         for k in ("ROOT", "REPO"):
             v = str(getattr(m, k, None) or tree)
-            if os.path.isabs(v) and os.path.normpath(v) != tree:
+            if v.startswith(tree) and os.path.normpath(v) != tree:  # ~/homelab is right for some
                 bad.append("%s=%s" % (k, v))
     except Exception as e:
         bad.append("%s: %s" % (type(e).__name__, e))

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Tests for scripts/agent/automerge with a fake `gh` and a temporary Orca run registry (HOM-86, HOM-132)."""
+import fnmatch
 import importlib.machinery
 import importlib.util
 import hashlib
@@ -21,7 +22,7 @@ def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the pro
 
 
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parent.parent
+REPO = next((p for p in HERE.parents if (p / ".ai").is_dir()), HERE.parent.parent)  # old or new folder (HOM-1809)
 AUTOMERGE = HERE / "automerge"
 _loader = importlib.machinery.SourceFileLoader("automerge", str(AUTOMERGE))
 _spec = importlib.util.spec_from_loader("automerge", _loader)
@@ -212,8 +213,8 @@ class UnitTest(unittest.TestCase):
         self.assertIn("/.ai/modules/pve-op/kod/ @pawellinkshell",
                       (REPO / ".github/CODEOWNERS").read_text().splitlines())
 
-    def test_agent_okf_checks_class_in_the_new_place(self):
-        """HOM-1809 A1: each file of the three folders has the class of the HOM-1797 table in its unit folder."""
+    def _new_places(self):
+        """{old path: (path in the unit folder, class there)}: the table of HOM-1797."""
         e, agent = ".ai/platform/engine/", "scripts/agent/"
         # unit folder, class there, the old names (a name also covers its test_<name>.py)
         table = ((e + "pr-flow/kod/", "C", "automerge test_automerge.py klasy.json"),
@@ -259,6 +260,23 @@ class UnitTest(unittest.TestCase):
                     want[old] = (e + "merge-guard/kod/" + old[len(agent):], "B")
                 else:
                     self.fail("%s: no row in the HOM-1797 table" % old)
+        return want
+
+    def test_matrix_gives_the_new_place_the_same_oracles(self):
+        """HOM-1809 A2: types and oracle scripts of .ai/verifiability-matrix.json cover both places."""
+        m = json.loads((REPO / ".ai/verifiability-matrix.json").read_text())
+        hit = lambda path, globs: any(fnmatch.fnmatchcase(path, g) for g in globs or ())
+        types = lambda p: {t["id"] for t in m["types"] if hit(p, t.get("paths")) and (
+            not hit(p, t.get("exclude")) or hit(p, t.get("exclude_keep")))} - {"script"}  # `script` only compiles
+        runs = lambda p: {o for o, v in m["oracles"].items() if hit(p, v.get("run"))}
+        for old, (new, _) in sorted(self._new_places().items()):
+            with self.subTest(old=old, new=new):
+                self.assertLessEqual(types(old), types(new))
+                self.assertLessEqual(runs(old), runs(new))
+
+    def test_agent_okf_checks_class_in_the_new_place(self):
+        """HOM-1809 A1: each file of the three folders has the class of the HOM-1797 table in its unit folder."""
+        e, want = ".ai/platform/engine/", self._new_places()
         owners = (REPO / ".github/CODEOWNERS").read_text().splitlines()
         for old, (new, cls) in sorted(want.items()):
             with self.subTest(old=old, new=new):
@@ -547,7 +565,7 @@ class UnitTest(unittest.TestCase):
 
 WF_TEXT = "name: agent-eval-rfc\n"
 WF_SHA = hashlib.sha256(WF_TEXT.encode()).hexdigest()
-MATRIX_TEXT = (Path(__file__).resolve().parents[2] / ".ai/verifiability-matrix.json").read_text()
+MATRIX_TEXT = (REPO / ".ai/verifiability-matrix.json").read_text()
 
 
 def eval_run(rid="aaaaaaaaaaaa", sha=SHA, fail=(), created="2026-11-29T10:00:00Z",
