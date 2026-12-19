@@ -1014,4 +1014,12 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), *[".."] * 5, "scripts", "agent"))
+    try:
+        import zdalnie
+    except ModuleNotFoundError:
+        pass  # installed copy without scripts/agent
+    else:
+        if sys.argv[1:2] not in (["okf-merge"], ["po-ci"]):  # these two use no CT 103 state, any clone may call them
+            zdalnie.tylko_ct103("pr-powiadomienia")
     sys.exit(main(sys.argv))
