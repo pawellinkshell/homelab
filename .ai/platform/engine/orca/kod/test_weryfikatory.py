@@ -320,7 +320,7 @@ class EndToEndTest(unittest.TestCase):
         self.pinned = os.path.join(d, "orca-weryfikatory.md")
         os.makedirs(d)
         shutil.copy(os.path.join(HERE, "weryfikatory"), d)
-        shutil.copy(os.path.join(ROOT, "scripts", "checks", "matrix.py"), d)
+        shutil.copy(matrix.__file__, d)
         self.bin = os.path.join(self.tmp, "bin")
         os.makedirs(self.bin)
         with open(self.runfile, "w") as f:

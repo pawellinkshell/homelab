@@ -332,8 +332,10 @@ class HomelabPrTest(Base):
 
     def branch(self, drop=None):
         """A feature branch on an origin whose main has the repo's real classifier, minus `drop`."""
-        shutil.copytree(os.path.join(self.ROOT, AGENT), os.path.join(self.repo, AGENT),
-                        ignore=shutil.ignore_patterns("__pycache__"))
+        for d in (AGENT, ".ai/platform/engine/ledger/kod"):  # automerge imports emisja from the ledger folder
+            if os.path.isdir(os.path.join(self.ROOT, d)):
+                shutil.copytree(os.path.join(self.ROOT, d), os.path.join(self.repo, d),
+                                ignore=shutil.ignore_patterns("__pycache__"))
         os.makedirs(os.path.join(self.repo, ".ai/platform/engine/orca/kod"))
         shutil.copy(os.path.join(HERE, "rejestr.py"), os.path.join(self.repo, ".ai/platform/engine/orca/kod"))
         if drop:

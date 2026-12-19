@@ -401,7 +401,8 @@ class TestModuleSelection(unittest.TestCase):
     def test_stack_move_runs_the_stack_path_tests(self):
         # HOM-1328 A2: zakładając PR, który przenosi stos (deploy/<x>/ -> .ai/modules/<x>/kod/),
         # wtedy selektywne CI uruchamia test_matrix i test_smoke (mają ścieżki stosów), nie cały check-tests
-        want = {"scripts/checks/test_matrix.py", ".ai/platform/services/smoke/kod/test_smoke.py"}
+        want = {os.path.relpath(os.path.abspath(__file__), matrix.ROOT).replace(os.sep, "/"),
+                ".ai/platform/services/smoke/kod/test_smoke.py"}
         for changed, removed in ((["deploy/zz/x.py"], ()), ([".ai/modules/zz/kod/x.py"], ()),
                                  (["deploy/zz/x.py", ".ai/modules/zz/kod/x.py"], ["deploy/zz/x.py"])):
             with self.subTest(changed):

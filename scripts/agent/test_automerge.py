@@ -915,7 +915,7 @@ class EndToEndTest(unittest.TestCase):
     def modules_only(self, module):
         """class_b on a base where the only agent file is the module `module`."""
         self.class_b("title: Homelab\n")
-        shutil.rmtree(self.tmp / "contents" / BASE / ".ai/platform")
+        shutil.rmtree(self.tmp / "contents" / BASE / ".ai/platform/services")
         self.content(BASE, ".ai/modules/%s/agent/agent.yaml" % module,
                      "name: %s\nwrite_paths: [deploy/homepage/**, docs/homepage.md]\n" % module)
 
@@ -969,7 +969,7 @@ class EndToEndTest(unittest.TestCase):
     def test_hom1137_old_only_agent_does_not_cover(self):
         """HOM-1137: the old service folder is not read, so it covers no class B path."""
         self.class_b("title: Homelab\n")
-        shutil.rmtree(self.tmp / "contents" / BASE / ".ai/platform")
+        shutil.rmtree(self.tmp / "contents" / BASE / ".ai/platform/services")
         self.content(BASE, ".ai/modules/other/agent/agent.yaml", "name: other\n")
         self.content(BASE, ".ai/stary/services/homepage/agent.yaml",  # an unread old folder (HOM-1457)
                      "name: homepage\nwrite_paths: [deploy/homepage/**, docs/homepage.md]\n")
