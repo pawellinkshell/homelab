@@ -619,9 +619,8 @@ def split_hint(number, files):
 FORMA_FILE = "scripts/checks/check_forma.py"
 # What the form validator needs from origin/main. .ai/platform/engine/orca/kod too: automerge (loaded through
 # pr-etykiety for the classes) imports .ai/platform/engine/orca/kod/rejestr.py since #716 (HOM-688).
-# HOM-1798: the engine dir from either path until the move of HOM-1796 is on main; git archive
-# fails on a path origin/main lacks, so only the ones `git ls-tree` finds are archived.
-FORMA_DIRS = ("scripts/checks", "scripts/agent", "scripts/orca", ".ai/platform/engine/orca/kod")
+# git archive fails on a path origin/main lacks, so only the ones `git ls-tree` finds are archived.
+FORMA_DIRS = ("scripts/checks", "scripts/agent", ".ai/platform/engine/orca/kod")
 
 
 class _Done(Exception):

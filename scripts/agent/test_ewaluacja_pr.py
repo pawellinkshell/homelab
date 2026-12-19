@@ -59,7 +59,7 @@ sys.exit(3)
 class GateTest(unittest.TestCase):
     def setUp(self):
         base.PrReviewTest.setUp(self)
-        (self.tmp / "repo/scripts/orca/przebieg").write_text(ENGINE)
+        (self.tmp / "repo/.ai/platform/engine/orca/kod/przebieg").write_text(ENGINE)
         # HOM-1450: a local start-eval needs the engine repo's workflow file equal to origin/main
         wf = self.tmp / "repo/.ai/orca/workflows/agent-eval-rfc.yaml"
         wf.parent.mkdir(parents=True)
@@ -315,7 +315,6 @@ class GateTest(unittest.TestCase):
         if have.returncode:
             self.skipTest("no origin/main")
         tgz = self.tmp / "main.tgz"
-        # HOM-1798: main has only one of the engine paths, so one DIRS pattern finds no member
         dirs = subprocess.run(["git", "-C", str(ROOT), "ls-tree", "-d", "--name-only", "origin/main",
                                *ewaluacja_pr.DIRS], capture_output=True, text=True, check=True)
         subprocess.run(["git", "-C", str(ROOT), "archive", "--format=tar.gz", "--prefix=o-r-1a2b/",

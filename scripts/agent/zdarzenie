@@ -980,7 +980,7 @@ def ct103_load(path, start=None, end=None):
 # HOM-680: Kaizen (the factory changes itself) vs Ralph (the product changes). Patterns use the
 # CODEOWNERS syntax of automerge `matches`; the factory = class C of klasy.json plus this list.
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-FACTORY_PATHS = ["/scripts/agent/", "/.ai/platform/engine/orca/kod/", "/scripts/orca/",
+FACTORY_PATHS = ["/scripts/agent/", "/.ai/platform/engine/orca/kod/",
                  "/scripts/okf/", "/.ai/", "/.agents/", "/.codex/",
                  "/AGENTS.md",
                  "/.ai/modules/homepage/kod/audyt-budowa/", "/.ai/modules/homepage/kod/audyt/"]  # audit pages built from OKF cards

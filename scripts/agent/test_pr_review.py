@@ -149,7 +149,7 @@ class PrReviewTest(unittest.TestCase):
         p = self.tmp / "gh"
         p.write_text(FAKE_GH)
         p.chmod(0o755)
-        engine = self.tmp / "repo" / "scripts" / "orca" / "przebieg"
+        engine = self.tmp / "repo" / ".ai/platform/engine/orca/kod" / "przebieg"
         engine.parent.mkdir(parents=True)
         engine.write_text(FAKE_ENGINE)
         claude = self.tmp / "bin" / "claude"  # a local start needs it on PATH (HOM-1002); CI has none
@@ -784,7 +784,7 @@ class PrReviewTest(unittest.TestCase):
         dirs = list(mod.FORMA_DIRS)
         self.assertIn(".ai/platform/engine/orca/kod", dirs)
         root = PR_REVIEW.parents[2]
-        # HOM-1798: as pr-review does, only the engine path the tree has
+        # as pr-review does, only the paths the tree has
         have = subprocess.run(["git", "-C", str(root), "ls-tree", "-d", "--name-only", "HEAD", *dirs],
                               capture_output=True, text=True, check=True)
         arch = subprocess.run(["git", "-C", str(root), "archive", "HEAD", *have.stdout.split()],

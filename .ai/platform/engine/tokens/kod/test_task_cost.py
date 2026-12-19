@@ -192,21 +192,12 @@ class Pure(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 tc.orca_runs()
 
-    def test_rejestr_from_the_new_engine_path_first(self):
-        # HOM-1798: new path, else old; neither = the old path, whose run then fails.
-        main_ro = ".claude/worktrees/main-ro"
-        for have, want in ((("scripts/orca",), "scripts/orca"),
-                           ((".ai/platform/engine/orca/kod", "scripts/orca"), ".ai/platform/engine/orca/kod"),
-                           ((), "scripts/orca")):
-            with self.subTest(have=have), tempfile.TemporaryDirectory() as home:
-                for d in have:
-                    os.makedirs(os.path.join(home, "homelab", main_ro, d))
-                    open(os.path.join(home, "homelab", main_ro, d, "rejestr.py"), "w").close()
-                env = {k: v for k, v in os.environ.items() if k != "CU_REJESTR"}
-                with mock.patch.dict(os.environ, dict(env, HOME=home), clear=True):
-                    m = importlib.util.module_from_spec(spec)
-                    loader.exec_module(m)
-                self.assertEqual(m.REJESTR, os.path.join(home, "homelab", main_ro, want, "rejestr.py"))
+    def test_rejestr_from_the_main_worktree(self):
+        env = {k: v for k, v in os.environ.items() if k != "CU_REJESTR"}
+        with mock.patch.dict(os.environ, dict(env, HOME="/h"), clear=True):
+            m = importlib.util.module_from_spec(spec)
+            loader.exec_module(m)
+        self.assertEqual(m.REJESTR, "/h/homelab/.claude/worktrees/main-ro/.ai/platform/engine/orca/kod/rejestr.py")
 
 def obs(oid, env="ct103", trace="t", tags=(), cwd="", branch="", usd=1.0, start="2026-11-12T10:00:00Z",
         model="claude-opus-5-5", session=None, usage=None):

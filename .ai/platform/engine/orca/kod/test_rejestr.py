@@ -117,9 +117,9 @@ class LocalTest(Base):
 
     def test_start_runs_engine_detached(self):
         repo = os.path.join(self.tmp.name, "repo")
-        os.makedirs(os.path.join(repo, "scripts", "orca"))
+        os.makedirs(os.path.join(repo, ".ai", "platform", "engine", "orca", "kod"))
         log = os.path.join(self.tmp.name, "args.json")
-        with open(os.path.join(repo, "scripts", "orca", "przebieg"), "w") as f:
+        with open(os.path.join(repo, ".ai", "platform", "engine", "orca", "kod", "przebieg"), "w") as f:
             f.write("import json, os, sys\njson.dump([sys.argv[1:], os.environ['ORCA_RUNS_DIR']], "
                     "open(%r, 'w'))\nprint('run 0123456789ab  workflow pr-review  worktree /w')\n"
                     "print('run 0123456789ab runs in the background')\nsys.exit(3)\n" % log)
@@ -143,9 +143,9 @@ class LocalTest(Base):
         repo = os.path.join(self.tmp.name, "repo")
         wf = os.path.join(repo, ".ai", "orca", "workflows", "agent-eval-rfc.yaml")
         os.makedirs(os.path.dirname(wf))
-        os.makedirs(os.path.join(repo, "scripts", "orca"))
+        os.makedirs(os.path.join(repo, ".ai", "platform", "engine", "orca", "kod"))
         started = os.path.join(self.tmp.name, "started")
-        with open(os.path.join(repo, "scripts", "orca", "przebieg"), "w") as f:
+        with open(os.path.join(repo, ".ai", "platform", "engine", "orca", "kod", "przebieg"), "w") as f:
             f.write("open(%r, 'w').close()\nprint('run 0123456789ab  workflow agent-eval-rfc')\n" % started)
         os.environ["ORCA_REPO"] = repo
         self.addCleanup(os.environ.pop, "ORCA_REPO", None)
@@ -173,9 +173,9 @@ class LocalTest(Base):
         """A run without claude ends with exit 127 in every agent step and still burns one of the
         two tries per SHA, so start-eval refuses before the engine is called."""
         repo = os.path.join(self.tmp.name, "repo")
-        os.makedirs(os.path.join(repo, "scripts", "orca"))
+        os.makedirs(os.path.join(repo, ".ai", "platform", "engine", "orca", "kod"))
         started = os.path.join(self.tmp.name, "started")
-        with open(os.path.join(repo, "scripts", "orca", "przebieg"), "w") as f:
+        with open(os.path.join(repo, ".ai", "platform", "engine", "orca", "kod", "przebieg"), "w") as f:
             f.write("open(%r, 'w').close()\nprint('run 0123456789ab  workflow agent-eval-rfc')\n" % started)
         empty = os.path.join(self.tmp.name, "empty")
         os.makedirs(empty)

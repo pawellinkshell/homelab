@@ -41,12 +41,9 @@ TZ = ZoneInfo("Europe/Warsaw")
 HOME = os.path.expanduser("~")
 CREDENTIALS = os.environ.get("CU_CREDENTIALS", os.path.join(HOME, ".claude/.credentials.json"))
 PROJECTS = os.environ.get("CU_PROJECTS", os.path.join(HOME, ".claude/projects"))
-# The registry client from the clean origin/main worktree that ct103-zadanie keeps (HOM-418);
-# HOM-1798: the new engine path first until the move of HOM-1796 is on main, neither = the run fails.
-_REJESTRY = [os.path.join(HOME, "homelab/.claude/worktrees/main-ro", d, "rejestr.py")
-             for d in (".ai/platform/engine/orca/kod", "scripts/orca")]
-REJESTR = os.environ.get("CU_REJESTR") or next(
-    (p for p in _REJESTRY if os.path.exists(p)), _REJESTRY[-1])
+# The registry client from the clean origin/main worktree that ct103-zadanie keeps (HOM-418).
+REJESTR = os.environ.get("CU_REJESTR") or os.path.join(
+    HOME, "homelab/.claude/worktrees/main-ro/.ai/platform/engine/orca/kod/rejestr.py")
 SSH_HOST = os.environ.get("CU_SSH_HOST", "docker")
 SERVICE_LOGS = os.environ.get("CU_SERVICE_LOGS", " ".join(
     "/opt/%s/stan/claude-koszty.jsonl" % d for d in ("paperless", "poczta", "pytania"))).split()

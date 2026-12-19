@@ -19,7 +19,7 @@ REQUIREMENTS = "[features]\nhooks = true\n"
 GUARD = "#!/usr/bin/env python3\n"
 CT104_MANAGED = '{"hooks": {}}\n'
 SHARED = '{"autoCompactWindow": 200000}\n'
-SHARED_REL = "deploy/claude-code/managed-settings.d/10-wspolne.json"
+SHARED_REL = ".ai/platform/engine/claude-code/kod/managed-settings.d/10-wspolne.json"
 SHARED_ETC = "claude-code/managed-settings.d/10-wspolne.json"
 # HOM-1035: native Windows reads only C:\Program Files\ClaudeCode (STANOWISKO_ETC = C:\Program Files)
 WINDOWS_SHARED_ETC = "ClaudeCode/managed-settings.d/10-wspolne.json"
@@ -68,7 +68,7 @@ class Workstation:
             d.mkdir(parents=True)
         self.aliases = dict(ALIASES, **(ALIASES_WSL if role == "wsl" else {}))
         self.gate = "ok"
-        self.write(self.repo / "deploy/claude-code/managed-settings.json", MANAGED)
+        self.write(self.repo / ".ai/platform/engine/claude-code/kod/managed-settings.json", MANAGED)
         self.write(self.repo / ".ai/platform/engine/codex/kod/requirements.toml", REQUIREMENTS)
         self.write(self.repo / ".ai/platform/engine/codex/kod/ssh-straznik.py", GUARD)
         self.write(self.repo / "scripts/agent/node-update", NODE_UPDATE)
@@ -76,7 +76,7 @@ class Workstation:
                    '{"mcpServers": {"okf": {"command": "${HOME}/.local/bin/okf", "args": ["mcp", ".ai"]}}}')
         self.write(self.repo / ".claude/settings.json", json.dumps(
             {"enabledMcpjsonServers": ["okf"], "enabledPlugins": {name: True for name in PLUGINS}}))
-        self.write(self.repo / "deploy/orca/claude-managed-settings.json", CT104_MANAGED)
+        self.write(self.repo / ".ai/platform/engine/orca/kod/claude-managed-settings.json", CT104_MANAGED)
         self.write(self.repo / SHARED_REL, SHARED)
         self.write(self.etc / SHARED_ETC, SHARED)
         self.plugins(PLUGINS)
@@ -189,23 +189,7 @@ class StanowiskoCheckTest(unittest.TestCase):
                     version = "v24.1.0" if (role, name) == ("ct104", "node") else TOOLS[name]
                     self.assertIn("tool %s: %s" % (name, version), r.stdout.splitlines())
 
-    def test_reference_settings_from_the_new_path_first(self):
-        # HOM-1798: new path, then the old one, until the move of HOM-1796 is on main
-        moves = (("deploy/claude-code/", ".ai/platform/engine/claude-code/kod/"),
-                 ("deploy/orca/", ".ai/platform/engine/orca/kod/"))
-        for role in ("wsl", "ct104"):
-            with self.subTest(role=role):
-                w = self.station(role)
-                for rel in ("deploy/claude-code/managed-settings.json", SHARED_REL,
-                            "deploy/orca/claude-managed-settings.json"):
-                    old = w.repo / rel
-                    new = w.repo / next(n + rel[len(o):] for o, n in moves if rel.startswith(o))
-                    new.parent.mkdir(parents=True, exist_ok=True)
-                    new.write_bytes(old.read_bytes())
-                    old.write_text("stale\n")
-                r = w.run()
-                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-                self.assertNotIn("DIFF ", r.stdout)
+    def test_missing_reference_file_is_a_difference(self):
         w = self.station("wsl")
         (w.repo / SHARED_REL).unlink()
         self.assert_difference(w, "no reference file .ai/platform/engine/claude-code/kod/")

@@ -40,9 +40,7 @@ ROOT = os.path.abspath(os.path.join(HERE, "../../../../.."))
 CONFIG = os.path.join(ROOT, ".ai", "orca", "automatyzacje.yaml")
 BOTY = os.path.join(ROOT, ".ai", "orca", "boty")
 SKIP_DIRS = ("evals", "__pycache__")
-# HOM-1798: either path until the move of HOM-1796 is on main (the clone may be on either side).
-PRECHECK = ("w=.ai/platform/engine/orca/kod/wyzwalacz; [ -e \"$w\" ] || w=scripts/orca/wyzwalacz; "
-            "python3 \"$w\" cykl %s")
+PRECHECK = "python3 .ai/platform/engine/orca/kod/wyzwalacz cykl %s"
 PRECHECK_TIMEOUT_S = 600
 # The kinds `.ai/platform/engine/orca/kod/wyzwalacz cykl` accepts (kept equal by test_repo_config_is_valid).
 RODZAJE = ("linear-agent", "pr-review", "agent-eval", "higiena", "linear-triaz")

@@ -581,7 +581,7 @@ class MatrixTest(unittest.TestCase):
         ld.exec_module(mz)
         paths = ["deploy/homepage/**", "deploy/homepage/config/services.yaml", "deploy/homepage",
                  "deploy/home/x", "scripts/agent/", "scripts/agent/macierz", "docs/*.md", "docs/a.md",
-                 ".ai/okf/orca.md", "CLAUDE.md", "deploy/*/README.md", "deploy/orca/README.md"]
+                 ".ai/okf/orca.md", "CLAUDE.md", "deploy/*/README.md", "deploy/smoke/README.md"]
         for a in paths:
             for b in paths:
                 self.assertEqual(nz.overlap(a, b), mz.overlap(a, b), (a, b))

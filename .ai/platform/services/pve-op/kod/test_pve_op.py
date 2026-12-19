@@ -1142,8 +1142,8 @@ class Deploy(DeployBase):
             fe("/etc/systemd/system/orca-rejestr.service", src="orca-rejestr.service",
                restart=["orca-rejestr.service"]),
             fe("/etc/caddy/Caddyfile", src="Caddyfile", restart=["caddy.service"])]}
-        self.commit({"deploy/orca/manifest.json": m, "deploy/orca/orca-rejestr.service": "[Unit]\n",
-                     "deploy/orca/Caddyfile": ":80\n"})
+        self.commit({".ai/platform/engine/orca/kod/manifest.json": m, ".ai/platform/engine/orca/kod/orca-rejestr.service": "[Unit]\n",
+                     ".ai/platform/engine/orca/kod/Caddyfile": ":80\n"})
         rc, out = self.main("deploy", "orca")  # unknown precondition "nie-ma" fails closed
         self.assertEqual(rc, 4, out)
         self.assertEqual(self.ct, {})
@@ -1161,7 +1161,7 @@ class Deploy(DeployBase):
                                 ["systemctl", "is-active", "--quiet", "--", "caddy.service"]])
         # Caddyfile only: caddy restart, no orca-rejestr restart, no daemon-reload
         self.calls.clear()
-        self.commit({"deploy/orca/Caddyfile": ":81\n"})
+        self.commit({".ai/platform/engine/orca/kod/Caddyfile": ":81\n"})
         rc, out = self.main("deploy", "orca")  # a failing precondition does not matter now
         self.assertEqual(rc, 0, out)
         tail = [c[4:] for c in self.calls if c[:2] == ["pct", "exec"] and c[4] == "systemctl"]
@@ -1171,7 +1171,7 @@ class Deploy(DeployBase):
     def test_failed_restart_reports_backup(self):
         m = {"targets": ["104"], "files": [
             fe("/etc/caddy/Caddyfile", src="Caddyfile", restart=["caddy.service"])]}
-        self.commit({"deploy/orca/manifest.json": m, "deploy/orca/Caddyfile": ":80\n"})
+        self.commit({".ai/platform/engine/orca/kod/manifest.json": m, ".ai/platform/engine/orca/kod/Caddyfile": ":80\n"})
         self.ct[("104", "/etc/caddy/Caddyfile")] = (b"old\n", "0644")
         self.failing = {"is-active --quiet -- caddy.service"}
         rc, out = self.main("deploy", "orca")
@@ -1185,8 +1185,8 @@ class Deploy(DeployBase):
         m = {"targets": ["104"], "files": [
             fe("/etc/caddy/Caddyfile", src="Caddyfile", restart=["caddy.service"])]}
         for i, rc_fail in enumerate((3, 4)):
-            self.commit({"deploy/orca/manifest.json": m,
-                         "deploy/orca/Caddyfile": f":80{i}\n"})
+            self.commit({".ai/platform/engine/orca/kod/manifest.json": m,
+                         ".ai/platform/engine/orca/kod/Caddyfile": f":80{i}\n"})
             self.failing, self.failing_rc = {"is-active --quiet -- caddy.service"}, rc_fail
             rc, out = self.main("deploy", "orca")
             self.assertEqual(rc, rc_fail, out)

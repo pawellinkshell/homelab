@@ -114,10 +114,8 @@ def start(body):
             p = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
             if p.returncode:
                 raise Problem(503, "%s: %s" % (" ".join(cmd[3:5]), (p.stderr or p.stdout).strip()[-300:]))
-        # HOM-1798: the engine from either path until the move of HOM-1796 is on main.
-        engine = next((e for e in (os.path.join(REPO, ".ai", "platform", "engine", "orca", "kod", "przebieg"),
-                                   os.path.join(REPO, "scripts", "orca", "przebieg")) if os.path.exists(e)), None)
-        if engine is None:
+        engine = os.path.join(REPO, ".ai", "platform", "engine", "orca", "kod", "przebieg")
+        if not os.path.exists(engine):
             raise Problem(503, "no przebieg in the clone")
         p = subprocess.run([sys.executable, engine, "start"]
                            + args, cwd=REPO, capture_output=True, text=True, timeout=600,
