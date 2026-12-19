@@ -4,7 +4,7 @@ description: Engine part orca - the workflow engine of unattended agent runs in 
 domain: agent-factory
 code_refs: []
 docs: [.ai/platform/engine/orca/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T18:37:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-19T20:00:49Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: orca
