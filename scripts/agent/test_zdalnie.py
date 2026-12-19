@@ -376,11 +376,8 @@ class A8Inventory(unittest.TestCase):
                 if entry.startswith("S ") and not (ROOT / entry[2:]).exists()}
 
     def found(self):
-        # shortcut: platform scripts (.ai/platform/**/kod) count only once listed; scan them all when the smoke
-        # scripts (HOM-1738) have settled there
-        platform = [k for k in self.scripts if k.startswith(".ai/platform/")]
         listed = subprocess.run(["git", "ls-files", "-z", "--", "scripts", ".claude/hooks",
-                                 ".ai/modules/*/kod/*", *platform],
+                                 ".ai/modules/*/kod/*", ".ai/platform/*/kod/*"],
                                 cwd=ROOT, capture_output=True, text=True, check=True).stdout
         names = set()
         for name in sorted(set(filter(None, listed.split("\0"))) - self.hidden()):
