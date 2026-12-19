@@ -1,7 +1,7 @@
 ---
 type: Guide
 description: Format of the homelab OKF knowledge cards (OKF v0.3) and the local modular-monolith extensions.
-generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
+generated: {by: claude-code/homelab, at: 2026-12-19T19:31:03Z}
 ---
 # OKF cards: format (HOM-179, HOM-185, HOM-450, HOM-451, HOM-455)
 
@@ -85,7 +85,7 @@ Each service has one agent folder (name = the module or `deploy/<service>/`, Eng
 
 A task names its Bounded Context with a Linear label `Obszar/<x>` or an `Obszar: <x>` line; `.ai/orca/obszary.yaml` maps `<x>` to `{service: <folder>}` or `{domain: <domain>}` (HOM-381, the only mapping; `scripts/agent/test_kontekst.py` checks every target exists).
 
-A domain shared by several services is a thin file `.ai/domains/<domain>/domena.yaml`: `domain:`, `services: [..]`, `glossary:` (term: one-line meaning). Service-specific terms stay in the card's `## Glossary`. Domains from the event storming (HOM-438/439, `docs/event-storming.md`) add `name_pl`, `type` (core, supporting, generic), `contexts` (key → `name_pl`, `aggregates`, `owns` or `file`), `pivotal_events`, `upstream`, `downstream`, optional `relations` and, for core domains, process `invariants` (`id`, `aggregate`, `rule`, `enforced_by`; documented, not machine-checked); `services: []` until their service folders exist. A context file such as `documents/domena.yaml` names its domain in `parent:`.
+A domain shared by several services is a thin file `.ai/domains/<domain>/domena.yaml`: `domain:`, `services: [..]`, `glossary:` (term: one-line meaning). Service-specific terms stay in the card's `## Glossary`. Domains from the event storming (HOM-438/439, `.ai/domains/README.md`) add `name_pl`, `type` (core, supporting, generic), `contexts` (key → `name_pl`, `aggregates`, `owns` or `file`), `pivotal_events`, `upstream`, `downstream`, optional `relations` and, for core domains, process `invariants` (`id`, `aggregate`, `rule`, `enforced_by`; documented, not machine-checked); `services: []` until their service folders exist. A context file such as `documents/domena.yaml` names its domain in `parent:`.
 
 The YAML files use the subset `scripts/okf/miniyaml.py` reads (anchors, aliases and `<<` merge keys work since HOM-486; no tags, no multi-line quoted scalars), so the checks run without PyYAML. `scripts/okf/indeks.py` lists each agent `card.md` in `index.md` with the other tier cards.
 

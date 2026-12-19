@@ -16,7 +16,7 @@
 | Sprawdzić timery, skrypty i automatyzacje | [Spis automatyzacji](.ai/platform/services/nightly-backup/kod/README.md#spis-automatyzacji-homelabu) |
 | Znaleźć adresy, aliasy i szybkie linki usług | [Katalog adresów i aliasów](.ai/infra/nodes/network/kod/README.md) |
 | Wejść do labu spoza domu (Tailscale) | [Dostęp zdalny](.ai/infra/nodes/network/kod/README.md#dostęp-zdalny-tailscale) |
-| Sprawdzić plany, pomysły i zadania | [Linear — zespół Homelab](https://linear.app/pawel-linkshell-homelab/team/HOM/all) · [opis w docs](docs/plans.md) |
+| Sprawdzić plany, pomysły i zadania | [Linear — zespół Homelab](https://linear.app/pawel-linkshell-homelab/team/HOM/all) · [etykiety](#plany-i-etykiety-w-linear) |
 | Wkleić notatkę do Centrum danych Lenovo | [Lenovo — Centrum danych](.ai/infra/nodes/lenovo/kod/README.md#notatka-do-wklejenia-centrum-danych-lenovo) |
 | Wkleić notatkę na węźle Lenovo `pve` | [Lenovo — węzeł `pve`](.ai/infra/nodes/lenovo/kod/README.md#notatka-do-wklejenia-węzeł-pve) |
 | Wkleić notatkę do Centrum danych ASUS PVE | [ASUS — Centrum danych](.ai/infra/nodes/asus/kod/README.md#notatka-do-wklejenia-centrum-danych-asus) |

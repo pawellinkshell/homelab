@@ -5,9 +5,9 @@ description: A small context Pojemność AI tracks subscription limit windows fo
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-12-05T10:16:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-19T19:31:03Z}
 sources:
-  - {id: event-storming, resource: "https://github.com/pawellinkshell/homelab/blob/main/docs/event-storming.md"}
+  - {id: event-storming, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/domains/README.md"}
   - {id: HOM-443, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-443"}
 ---
 # Decision: Small context AI capacity

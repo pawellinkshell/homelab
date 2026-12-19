@@ -15,7 +15,7 @@ One folder per module (`modules/<m>/`: card, generated facts, `agent/` with inva
 
 # Domains
 
-YAML assets from the event storming (contexts, glossary, relations; `docs/event-storming.md`):
+YAML assets from the event storming (contexts, glossary, relations; `.ai/domains/README.md`):
 
 * [agent-factory](domains/agent-factory/domena.yaml) - Fabryka agentów (core)
 * [data-continuity](domains/data-continuity/domena.yaml) - Ciągłość danych

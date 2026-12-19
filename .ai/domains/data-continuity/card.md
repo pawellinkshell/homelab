@@ -3,8 +3,8 @@ type: Guide
 description: Domain card of data-continuity (Ciągłość danych) - context backup, the nightly backup flow and its events, the planned modules and which tier 0 card holds the detail.
 domain: data-continuity
 code_refs: []
-docs: [docs/event-storming.md]
-generated: {by: claude-code/homelab, at: 2026-12-14T10:40:00Z}
+docs: [.ai/domains/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-19T19:31:03Z}
 stale_after: "2027-03-04"
 ---
 # Domain: data-continuity
@@ -13,7 +13,7 @@ Tier 1 domain of the modular monolith (format: [okf-format](../../okf-format.md)
 
 ## Facts
 - Context: `backup` (Kopie zapasowe): vzdump, the pxar jobs, nightly-backup, offsite and zdarzenia-hostow; aggregate Noc kopii. [`.ai/domains/data-continuity/domena.yaml` `contexts`]
-- Flow „Noc kopii”: wake ASUS → PBS answers → vzdump `all=1` (vault copy and database dumps at its start) → pxar copies after `job-end` → offsite copy → ASUS always powered off at the end → the morning check → night checked or incomplete. [`docs/event-storming.md` „Poziom procesów” 2; [wiring.yaml](wiring.yaml)]
+- Flow „Noc kopii”: wake ASUS → PBS answers → vzdump `all=1` (vault copy and database dumps at its start) → pxar copies after `job-end` → offsite copy → ASUS always powered off at the end → the morning check → night checked or incomplete. [`.ai/domains/README.md` „Poziom procesów” 2; [wiring.yaml](wiring.yaml)]
 - Pivotal event: `backup.night.checked`, still proposed: no positive verdict is written; a bad night writes INVARIANT_VIOLATED `noc-kompletna` / `noc-bez-bledow`. Events with a carrier today: `backup.step.started`, `backup.step.finished`, `backup.step.failed`, `backup.dumps.written`, `backup.offsite.sent`, `backup.restore.tested`. [`.ai/domains/data-continuity/domena.yaml`; `.ai/platform/services/nightly-backup/agent/events.yaml`]
 - Upstream: every context with data (conformist; Paperless publishes an export). Downstream: the agent factory (a Linear bug on a bad night). [`.ai/domains/data-continuity/domena.yaml`]
 - Where the detail lives (not repeated here):
@@ -35,7 +35,7 @@ Tier 1 domain of the modular monolith (format: [okf-format](../../okf-format.md)
 
 ## Don't
 - Never copy host, job or time facts into this card; link the tier 0 card.
-- Never let a database dump stop the night (aggregate Noc kopii, `docs/event-storming.md` „Agregaty”).
+- Never let a database dump stop the night (aggregate Noc kopii, `.ai/domains/README.md` „Agregaty”).
 - Never let a future module name another module; name the event (Invariant 1).
 
 ## Check

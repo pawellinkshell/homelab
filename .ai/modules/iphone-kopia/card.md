@@ -3,8 +3,8 @@ type: Module
 description: Module iphone-kopia - the nightly encrypted iPhone backup (idevicebackup2 over Wi-Fi or cable) in CT 201 on the ASUS, its PBS history host/iphone-auto and the HA alert; context backup of data-continuity.
 parent: data-continuity
 code_refs: [.ai/modules/iphone-kopia/kod/**, .ai/infra/compute/iphone-kopia/kod/**]
-docs: [.ai/modules/iphone-kopia/kod/README.md, .ai/platform/services/nightly-backup/kod/README.md, docs/event-storming.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T20:44:23Z}
+docs: [.ai/modules/iphone-kopia/kod/README.md, .ai/platform/services/nightly-backup/kod/README.md, .ai/domains/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-19T19:31:03Z}
 stale_after: "2027-03-04"
 ---
 # Module: iphone-kopia
@@ -20,7 +20,7 @@ Tier 2 module of domain [data-continuity](okf:domains/data-continuity) (context 
 - Power-off: Lenovo's power-off key on the ASUS runs `asus-poweroff-po-iphone` as forced command (`command=` swapped, HOM-120 2026-11-22); while `iphone-kopia-noc.service` is active it waits at most 90 min, then powers off. [`asus/asus-poweroff-po-iphone` `WAIT_S`; README „Wyłączanie ASUS-a”]
 - Alerts: HA helper `input_datetime.iphone_kopia_ostatnia` set by the webhook; at 09:00 a phone notice when the last backup is older than 3 days. Unofficial tools: a major iOS update can break Wi-Fi backup; cable stays the fallback. [`ha/iphone-kopia.yaml`; README]
 - No manifest: the host side is installed by root on the ASUS (`asus/install.sh`), the CT side by `ct/setup.sh` pushed with `pct push`; pve-op has no ASUS target, so there is no `manifest.json` and `generated.md` has no Runtime section (host facts: compute card). [`asus/install.sh` and `ct/setup.sh` headers; README „Instalacja”]
-- Events: emits `backup.iphone.done` and `backup.iphone.stored`; who reads them: `wiring.yaml` of [the domain](okf:domains/data-continuity). [`docs/event-storming.md:36` „Kopia iPhone'a zrobiona”]
+- Events: emits `backup.iphone.done` and `backup.iphone.stored`; who reads them: `wiring.yaml` of [the domain](okf:domains/data-continuity). [`.ai/domains/README.md` „Big Picture”, „Kopia iPhone'a zrobiona”]
 - Monitoring: Homepage tile „Kopia iPhone'a” (hoststats `/api/pbs/grupa/iphone-auto`); Gatus group „ASUS · CT 201 kopia iPhone'a” pings `192.168.51.18` only in the window. Standard: [backup](okf:platform/standards/backup). [the start panel's services.yaml; hoststats `kopie.py` of the start panel]
 
 ## Glossary
