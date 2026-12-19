@@ -87,7 +87,6 @@ import urllib.parse
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "orca"))  # HOM-1796: old path of a main before the move
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / ".ai/platform/engine/orca/kod"))
 import emisja  # noqa: E402  HOM-1455: one ledger event helper
 import rejestr  # noqa: E402  HOM-659: Orca run registry

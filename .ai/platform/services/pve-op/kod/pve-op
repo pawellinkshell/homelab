@@ -255,20 +255,18 @@ MAX_TARGETS = 10    # unattended-upgrades: CT 101-110 (HOM-420, HOM-519)
 MAX_BLOB = 1 << 20
 
 # --- claude-gate drift (read only, HOM-420) -------------------------------------------------
-# claude-gate (the lane-2 guard) stays owner-installed (deploy/claude-gate/README.md), so `deploy`
+# claude-gate (the lane-2 guard) stays owner-installed (its README.md), so `deploy`
 # refuses it; `drift` only compares these files on pve against origin/main (HOM-420), so a
 # skipped install is not silent. The ASUS copy of claude-gate-check is not checked (ASUS is off
 # outside the backup window).
-GATE_FILES = (("deploy/claude-gate/claude-gate.py", "/usr/local/sbin/claude-gate", "0755"),
-              ("deploy/claude-gate/claude-gate-check", "/usr/local/sbin/claude-gate-check", "0755"),
-              ("deploy/claude-gate/claude-gate.service", "/etc/systemd/system/claude-gate.service",
-               "0644"),
-              ("scripts/jev/pve_gate.py", "/usr/local/lib/claude-gate/pve_gate.py", "0644"),
-              ("scripts/jev/gate.py", "/usr/local/lib/claude-gate/gate.py", "0644"),
-              ("scripts/jev/jev.py", "/usr/local/lib/claude-gate/jev.py", "0644"))
-# HOM-1786: the same folders after the move of HOM-1782; gate_src() takes the new path when main has it
-GATE_HOMES = (("deploy/claude-gate/", ".ai/platform/engine/claude-gate/kod/"),
-              ("scripts/jev/", ".ai/platform/engine/jev/kod/"))
+GATE_FILES = ((".ai/platform/engine/claude-gate/kod/claude-gate.py", "/usr/local/sbin/claude-gate", "0755"),
+              (".ai/platform/engine/claude-gate/kod/claude-gate-check", "/usr/local/sbin/claude-gate-check",
+               "0755"),
+              (".ai/platform/engine/claude-gate/kod/claude-gate.service",
+               "/etc/systemd/system/claude-gate.service", "0644"),
+              (".ai/platform/engine/jev/kod/pve_gate.py", "/usr/local/lib/claude-gate/pve_gate.py", "0644"),
+              (".ai/platform/engine/jev/kod/gate.py", "/usr/local/lib/claude-gate/gate.py", "0644"),
+              (".ai/platform/engine/jev/kod/jev.py", "/usr/local/lib/claude-gate/jev.py", "0644"))
 
 # --- self-update (tier 2, HOM-286) ----------------------------------------------------------
 # pve-op updates only itself and its policy, only from origin/main, only these files (code, not
@@ -893,17 +891,6 @@ def stack_dir(commit, name):
         meta, _, found = git("ls-tree", "-z", commit, "--", path).rstrip("\0").partition("\t")
         return found == path and meta.startswith("040000 tree ")
     return katalog(name, exists)
-
-
-def gate_src(commit, path):
-    """Path of a GATE_FILES source at commit: its new home when anything is there, else the old path.
-    Nothing is hidden: blob() refuses a path that is missing or not a regular file."""
-    for old, new in GATE_HOMES:
-        if path.startswith(old):
-            moved = new + path[len(old):]
-            if git("ls-tree", "-z", commit, "--", moved):
-                return moved
-    return path
 
 
 def load_manifest(commit, comp):
@@ -1558,7 +1545,7 @@ def read_many(t, dests):
 def drift_files(commit, name, kind, pol):
     """[(target, files)] that drift compares for a component, a stack or the gate files."""
     if kind == "owner":
-        return [("pve", [{"path": gate_src(commit, s), "dest": d, "mode": md} for s, d, md in GATE_FILES])]
+        return [("pve", [{"path": s, "dest": d, "mode": md} for s, d, md in GATE_FILES])]
     if kind:
         stack_ct, files = validate_app_manifest(load_manifest(commit, name), name, pol)
         return [(stack_ct, files)]

@@ -128,7 +128,7 @@ class UnitTest(unittest.TestCase):
                   ".ai/modules/poczta/kod/Dockerfile", "deploy/immich/docker-compose.yml",
                   "deploy/navidrome/compose.override.yml", "deploy/firefly/.env.example",
                   "deploy/nightly-backup/wait-for-vzdump", "deploy/tokens/x", "deploy/smoke/x",
-                  "deploy/glances/manifest.json", "scripts/jev/measure.py",
+                  "deploy/glances/manifest.json", ".ai/platform/engine/jev/kod/measure.py",
                   "scripts/agent/handoff", "scripts/agent/test_handoff.py", "scripts/agent/zdarzenie",
                   "scripts/agent/README.md", ".ai/orca/workflows/homelab-pr.yaml",
                   ".ai/orca/automatyzacje.yaml", ".ai/orca/boty/homelab/SOUL.md",
@@ -149,11 +149,11 @@ class UnitTest(unittest.TestCase):
                   "scripts/checks/test_x.sh", ".ai/okf/decisions/x.md", ".ai/okf/policies/x.md",
                   ".ai/orca/host-op/hostop.py", ".ai/verifiability-matrix.json",
                   # installed live as root by homelab-repo-sync, no pipeline or rollback (review 1/5)
-                  "deploy/orca/claude-managed-settings.json", "deploy/orca/homelab-repo-sync",
-                  "scripts/jev/jev.py", "scripts/jev/gate.py", ".claude/hooks/macierz-akcji.py",
-                  "deploy/pve-op/policy.toml", "deploy/pve-op/README.md", "deploy/claude-gate/x",
-                  "deploy/claude-code/managed-settings.json", "deploy/bramka/manifest.json",
-                  "deploy/zapora-agentow/README.md", "renovate.json", ".gitmodules",
+                  ".ai/platform/engine/orca/kod/claude-managed-settings.json", ".ai/platform/engine/orca/kod/homelab-repo-sync",
+                  ".ai/platform/engine/jev/kod/jev.py", ".ai/platform/engine/jev/kod/gate.py", ".claude/hooks/macierz-akcji.py",
+                  "deploy/pve-op/policy.toml", "deploy/pve-op/README.md", ".ai/platform/engine/claude-gate/kod/x",
+                  ".ai/platform/engine/claude-code/kod/managed-settings.json", ".ai/platform/engine/bramka/kod/manifest.json",
+                  ".ai/platform/engine/zapora-agentow/kod/README.md", "renovate.json", ".gitmodules",
                   "docs/CLAUDE.md", "deploy/homepage/CLAUDE.md", "scripts/finanse/CLAUDE.local.md",
                   ".ai/modules/poczta/kod/.claude/settings.json", "docs/.claude/skills/x/SKILL.md",
                   ".ai/modules/paperless/CLAUDE.md",
@@ -168,13 +168,10 @@ class UnitTest(unittest.TestCase):
 
     def test_orca_engine_is_class_c(self):
         # HOM-745: silnik.py sets the permission flags every agent in CT 104 starts with
-        p = "scripts/orca/silnik.py"
+        p = ".ai/platform/engine/orca/kod/silnik.py"
         self.assertEqual(am.classify(p), "C")
         self.assertEqual(am.file_reasons([mod(p)]), ["class C (owner only): " + p])
-        self.assertIn("/" + p + " @pawellinkshell", (REPO / ".github/CODEOWNERS").read_text().splitlines())
-        # the rest of the engine folder stays class A
-        for other in ("scripts/orca/test_silnik.py", "scripts/orca/rejestr.py", "scripts/orca/README.md"):
-            self.assertEqual(am.classify(other), "A", other)
+        self.assertIn("/.ai/platform/engine/orca/kod/ @pawellinkshell", (REPO / ".github/CODEOWNERS").read_text().splitlines())
 
     def test_knowledge_roots_are_class_a(self):
         # HOM-869 (epic HOM-867): the four knowledge roots are cards, nothing live
@@ -230,7 +227,6 @@ class UnitTest(unittest.TestCase):
         self.assertEqual(am.classify(".ai/platform/services/pve-op/kod/pve-op"), "C")
         self.assertEqual(am.classify(".ai/platform/engine/claude-gate/kod/x"), "C")
         for name, cls in (("jev.py", "C"), ("gate.py", "C"), ("pve_gate.py", "B"), ("test_gate.py", "B")):
-            self.assertEqual(am.classify(f"scripts/jev/{name}"), cls)      # HOM-1786: the move keeps the class
             self.assertEqual(am.classify(f".ai/platform/engine/jev/kod/{name}"), cls)
         self.assertEqual(am.classify(".ai/infra/compute/lab/kod/Caddyfile"), "B")
         self.assertEqual(am.classify(".ai/infra/updates/update-report/kod/x"), "B")
@@ -247,12 +243,13 @@ class UnitTest(unittest.TestCase):
         for p in (".ai/infra/nodes/asus/kod/README.md", ".ai/infra/compute/nas/kod/README.md"):
             self.assertEqual(am.classify(p), "A", p)
         self.assertIsNone(am.classify(".ai/infra/compute/nas/kod/ct/smb.conf"))
-        # every unit whose deploy/<x>/ was C is C at its real home (deploy/ is empty, HOM-1783)
-        owner = [(r, p.parent.name) for r in roots for p in REPO.glob(r + "/*/kod")
-                 if am.classify("deploy/%s/x" % p.parent.name) == "C"]
-        self.assertGreater(len(owner), 5)
-        for root, x in owner:
-            self.assertEqual(am.classify("%s/%s/kod/x" % (root, x)), "C", x)
+        # the owner's units are C at their real home; by name, since the old deploy/<x>/ entries go away (HOM-1808)
+        for unit in ("services/pve-op", "services/vaultwarden", "engine/bramka", "engine/claude-code",
+                     "engine/claude-gate", "engine/codex", "engine/merge-guard-rundy", "engine/orca",
+                     "engine/zapora-agentow"):
+            home = ".ai/platform/%s/kod" % unit
+            self.assertTrue((REPO / home).is_dir(), home)
+            self.assertEqual(am.classify(home + "/x"), "C", home)
 
     def test_no_class(self):
         # live with no rollback, or not on any list: the owner merges
@@ -283,7 +280,9 @@ class UnitTest(unittest.TestCase):
         self.assertEqual(sorted(re.findall(r'"([^"]+)"', apps)), sorted(am.APP_STACKS))
         comps = re.search(r"^\[deploy\].*?^components = \[(.*?)\]", policy, re.M | re.S).group(1)
         comps = set(re.findall(r'"([^"]+)"', comps))
-        owner = {c for c in comps if am.classify("deploy/%s/x" % c) == "C"}
+        # a class C component lives in deploy/ or, when moved, in platform/engine (HOM-1808)
+        owner = {c for c in comps
+                 if "C" in (am.classify(p % c) for p in ("deploy/%s/x", ".ai/platform/engine/%s/kod/x"))}
         self.assertEqual(sorted(comps - owner), sorted(am.COMPONENTS))
         for stack in am.APP_STACKS:
             dirs = (REPO / "deploy" / stack, REPO / ".ai/modules" / stack / "kod")  # kod = moved stack (HOM-1258)
@@ -793,10 +792,10 @@ class EndToEndTest(unittest.TestCase):
 
     def test_high_risk_refused_with_reasons(self):
         self.fixture(files=[[{"filename": "docs/jev.md", "status": "modified"},
-                             {"filename": "deploy/claude-code/README.md", "status": "modified"}]])
+                             {"filename": ".ai/platform/engine/claude-code/kod/README.md", "status": "modified"}]])
         r = self.run_am()
         self.assertEqual(r.returncode, 4)
-        self.assertIn("class C (owner only): deploy/claude-code/README.md", r.stdout)
+        self.assertIn("class C (owner only): .ai/platform/engine/claude-code/kod/README.md", r.stdout)
         self.assertFalse((self.tmp / "merged").exists())
         self.assertEqual(self.log()[-1]["result"], "refused")
         [z] = ledger(self.tmp / "zdarzenia.jsonl")
@@ -1175,8 +1174,8 @@ class EndToEndTest(unittest.TestCase):
 
     def test_hom1185_renovate_class_c_refused(self):
         self.renovate()
-        self.fixture(files=[[mod("deploy/claude-code/README.md")]])
-        self.refused("class C (owner only): deploy/claude-code/README.md")
+        self.fixture(files=[[mod(".ai/platform/engine/claude-code/kod/README.md")]])
+        self.refused("class C (owner only): .ai/platform/engine/claude-code/kod/README.md")
 
     def test_hom1185_renovate_red_or_pending_status_refused(self):
         for state, desc in (("failure", "failure"), ("error", "error"), ("pending", "pending")):

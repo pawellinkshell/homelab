@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""zapora.py: does the agent egress firewall hold? (HOM-247, deploy/zapora-agentow)
+"""zapora.py: does the agent egress firewall hold? (HOM-247, .ai/platform/engine/zapora-agentow/kod)
 
 Run inside CT 103 or CT 104 (stdlib only, read-only: TCP connects, no data sent):
     python3 .ai/platform/services/smoke/kod/zapora.py           # table + exit 0 when every door is as expected
@@ -23,7 +23,7 @@ APPS, PVE, HA, ADGUARD, ROUTER, ASUS, ORCA = ("192.168.51.12", "192.168.51.10", 
                                               "192.168.51.16")
 BRAMKA = "192.168.51.25"   # CT 108 bramka: agent read-only gate (HOM-309)
 KRYTYCZNE = "192.168.51.26"  # CT 109: Homepage, hoststats, Gatus, Beszel, vault tunnel
-# Doors both agent CTs keep (deploy/zapora-agentow/10x.fw).
+# Doors both agent CTs keep (.ai/platform/engine/zapora-agentow/kod/10x.fw).
 OPEN_BOTH = [(ADGUARD, 53, "DNS AdGuard"), (ROUTER, 53, "DNS router"),
              *[(BRAMKA, p, f"bramka :{p}") for p in (8200, 8201, 8202, 8203, 8204, 8205, 8207, 8218)],
              (APPS, 8130, "Paperless MCP"), (PVE, 22, "pve-op / ssh pve"),

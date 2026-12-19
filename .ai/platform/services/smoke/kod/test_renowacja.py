@@ -497,7 +497,7 @@ class Pass(unittest.TestCase):
     def test_components_after_stacks_smoke_last(self):
         self.state()
         hist = [commit("c1", "x (#53)", bot=False), commit("old", "")]
-        files = {"c1": ["deploy/smoke/renowacja.py", "deploy/bramka/x.py",
+        files = {"c1": ["deploy/smoke/renowacja.py", ".ai/platform/engine/bramka/kod/x.py",
                         "deploy/tailnet/docker-compose.yml", "deploy/homepage/a.py"]}
         rc, calls, fake, st = self.go(hist, files)
         self.assertEqual(calls, ["homepage", "tailnet", "bramka", "smoke"])
@@ -518,7 +518,7 @@ class Pass(unittest.TestCase):
         self.state()
         out = "smoke ❌\nwdroz: smoke ma ❌ po wdrożeniu → wycofuję"
         hist = [commit("c1", "x (#55)", bot=False), commit("old", "")]
-        rc, calls, fake, st = self.go(hist, {"c1": ["deploy/bramka/x.py"]}, wdroz=(1, out))
+        rc, calls, fake, st = self.go(hist, {"c1": [".ai/platform/engine/bramka/kod/x.py"]}, wdroz=(1, out))
         self.assertEqual(st["wstrzymane"], {"bramka": "HOM-900"})
         self.assertTrue(self.linear.call_args[0][0].startswith("Wdrożenie: bramka po scaleniu"))
         self.assertFalse(any(p.endswith("/refs") for _, p, _ in fake.posts))  # no revert branch
@@ -532,7 +532,7 @@ class Pass(unittest.TestCase):
                "wdroz: deploy-rollback nie zadziałał (kod 1): popraw ręcznie")
         self.assertEqual(r.rollback_state(out), "failed")
         hist = [commit("c1", "x (#56)", bot=False), commit("old", "")]
-        rc, calls, fake, st = self.go(hist, {"c1": ["deploy/bramka/x.py"]}, wdroz=(1, out))
+        rc, calls, fake, st = self.go(hist, {"c1": [".ai/platform/engine/bramka/kod/x.py"]}, wdroz=(1, out))
         ask = self.linear.call_args[0][2]
         self.assertIn("na hoście komponentu działa nowa wersja", ask)
         self.assertNotIn("CT 101", ask)
@@ -543,7 +543,7 @@ class Pass(unittest.TestCase):
     def test_label_once_per_pr_over_all_its_dirs(self):
         rolled = "wdroz: smoke ma ❌ po wdrożeniu → wycofuję"
         hist = [commit("c1", "x (#57)", bot=False), commit("old", "")]
-        files = {"c1": ["deploy/homepage/a.py", "deploy/bramka/x.py"]}
+        files = {"c1": ["deploy/homepage/a.py", ".ai/platform/engine/bramka/kod/x.py"]}
         # one dir rolled back, the other deployed and ok → wycofane, never wdrożone
         self.state()
         fake = FakeGH(hist, files)

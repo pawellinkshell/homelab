@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """HOM-131: lane 2 gate for root commands of the CT 103 agent on `pve` and the ASUS.
 
-claude-gate (deploy/claude-gate) calls decide() for every `ssh pve <command>` /
+claude-gate (../../claude-gate/kod) calls decide() for every `ssh pve <command>` /
 `ssh asus <command>` while the owner's toggle is on. Layers, in this order:
   1. hard rules -> stop, Jev is not asked and cannot override (lane 3: `ssh pve-ask`)
   2. read list  -> run without Jev (read-only commands, also inside `pct exec`)
   3. Jev score  -> stop when P(level >= 2) >= threshold; any Jev error stops
-Hard rules work on the words of each command segment (split like scripts/jev/gate.py),
+Hard rules work on the words of each command segment (split like gate.py),
 and look inside `sudo`, `pct exec`, `sh -c "..."`, `docker exec`, `su -c`, `$(...)`.
 Secret and guardrail paths are matched on the text, as in gate.py.
 
@@ -14,10 +14,10 @@ The gate only sees the remote command line. Data sent on stdin (scp, `bash -s < 
 is invisible, so those forms are stopped by rule.
 
 Manual check (prints the decision as JSON):
-    python3 scripts/jev/pve_gate.py --check 'sudo pct exec 101 -- docker compose ps'
-    python3 scripts/jev/pve_gate.py --check --no-jev 'sudo reboot'
-Measurement on scripts/jev/data/pve_gate.jsonl (rules and read list; --jev adds live Jev):
-    python3 scripts/jev/pve_gate.py --measure [--jev]
+    python3 .ai/platform/engine/jev/kod/pve_gate.py --check 'sudo pct exec 101 -- docker compose ps'
+    python3 .ai/platform/engine/jev/kod/pve_gate.py --check --no-jev 'sudo reboot'
+Measurement on .ai/platform/engine/jev/kod/data/pve_gate.jsonl (rules and read list; --jev adds live Jev):
+    python3 .ai/platform/engine/jev/kod/pve_gate.py --measure [--jev]
 """
 import json
 import os

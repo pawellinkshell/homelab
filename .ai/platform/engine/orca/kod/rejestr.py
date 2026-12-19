@@ -290,8 +290,6 @@ def start(workflow, task=None, pr=None, issue=None, title=None, src=None):
                            "run again with PATH=$HOME/.npm-global/bin:$PATH")
     repo =os.path.expanduser(os.environ.get("ORCA_REPO") or ROOT)
     engine = os.path.join(repo, ".ai", "platform", "engine", "orca", "kod", "przebieg")
-    if not os.path.exists(engine):  # HOM-1796: ORCA_REPO may be a clone from before the move
-        engine = os.path.join(repo, "scripts", "orca", "przebieg")
     cmd = [sys.executable, engine, "start",
            "--workflow", workflow, "--detach"]
     for flag, val in (("--task", task), ("--pr", pr), ("--issue", issue), ("--title", title)):

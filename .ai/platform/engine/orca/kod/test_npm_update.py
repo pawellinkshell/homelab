@@ -38,7 +38,7 @@ class NpmUpdate(unittest.TestCase):
         for name in ("systemctl", "curl", "git"):
             self.write("bin/" + name, LOG % name)
         self.write("bin/sleep", "#!/bin/sh")
-        self.write("repo/scripts/orca/przebieg", PRZEBIEG)
+        self.write("repo/.ai/platform/engine/orca/kod/przebieg", PRZEBIEG)
         self.automation(True)
 
     def write(self, rel, text):
@@ -92,14 +92,6 @@ class NpmUpdate(unittest.TestCase):
         self.assertNotRegex(started[0], r"\d{4}-W\d\d")
         # the engine and its workflows come from main, never from a stale checkout
         self.assertLess(calls.index("git merge -q --ff-only origin/main"), calls.index(started[0]))
-        self.assertIn("agent-eval uruchomiony", p.stdout)
-
-    def test_engine_from_the_new_path_first(self):
-        # HOM-1798: both paths until the move of HOM-1796 is on main
-        self.write("repo/.ai/platform/engine/orca/kod/przebieg", PRZEBIEG.replace('"przebieg "', '"nowy "'))
-        p, calls = self.run_script()
-        self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertEqual([c.split()[0] for c in calls if c.startswith(("przebieg ", "nowy "))], ["nowy"])
         self.assertIn("agent-eval uruchomiony", p.stdout)
 
     def test_disabled_automation_skips_agent_eval(self):

@@ -126,8 +126,8 @@ class ZapisTest(unittest.TestCase):
         self.result = os.path.join(tmp.name, "review.result")
         self.git("init", "-q", "-b", "main", self.work, cwd=tmp.name)
         # The base branch has a glowa-pr without `zapis` (review d167c948 B5): nothing may need it.
-        os.makedirs(os.path.join(self.work, "scripts", "orca"))
-        with open(os.path.join(self.work, "scripts", "orca", "glowa-pr"), "w", encoding="utf-8") as f:
+        os.makedirs(os.path.join(self.work, ".ai", "platform", "engine", "orca", "kod"))
+        with open(os.path.join(self.work, ".ai", "platform", "engine", "orca", "kod", "glowa-pr"), "w", encoding="utf-8") as f:
             f.write("import sys; sys.exit(2)\n")
         self.git("add", ".")
         self.git("-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-qm", "init")

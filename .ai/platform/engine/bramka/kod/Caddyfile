@@ -110,7 +110,7 @@
 
 # Health for Homepage and smoke; no token. /zdrowie is the gate itself. /zdrowie/<app> lets smoke
 # in CT 103 check apps it may not reach directly once the CT 103/104 egress firewall is on
-# (deploy/zapora-agentow): GET/HEAD only, the agent's Authorization and cookies are dropped, so
+# (.ai/platform/engine/zapora-agentow/kod): GET/HEAD only, the agent's Authorization and cookies are dropped, so
 # a health path cannot carry a credential to the app. Only the paths below exist.
 :8200 {
 	respond /zdrowie "ok" 200

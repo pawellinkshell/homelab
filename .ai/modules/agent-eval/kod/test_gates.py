@@ -202,7 +202,7 @@ class IssueKey(unittest.TestCase):
 
 
 class Homes(unittest.TestCase):
-    """HOM-1802: pve-op and jev load from the new folder, the old one, or fail naming both."""
+    """HOM-1802: pve-op loads from the new folder or the old one, jev from its one home; else fail naming all."""
 
     def tree(self, *files):
         tmp = tempfile.mkdtemp()
@@ -214,12 +214,17 @@ class Homes(unittest.TestCase):
 
     def test_layouts(self):
         for homes, probe in ((gates.PVE_OP_HOMES, "pve-op"), (gates.JEV_HOMES, "pve_gate.py")):
-            new, old = homes
+            new, old = homes[0], homes[-1]
             for name, files, want in (("old only", [old], old), ("new only", [new], new),
-                                      ("both", [new, old], new)):
+                                      ("both", {new, old}, new)):
                 with self.subTest(probe=probe, layout=name):
                     root = self.tree(*[os.path.join(h, probe) for h in files])
                     self.assertEqual(gates.home(root, homes, probe), os.path.join(root, want))
+
+    def test_jev_at_the_old_path_is_not_loaded(self):
+        """HOM-1799: fail closed; scripts/jev here is the old path on purpose."""
+        with self.assertRaises(FileNotFoundError):
+            gates.home(self.tree("scripts/jev/pve_gate.py"), gates.JEV_HOMES, "pve_gate.py")
 
     def test_neither_names_both(self):
         for homes, probe in ((gates.PVE_OP_HOMES, "pve-op"), (gates.JEV_HOMES, "pve_gate.py")):

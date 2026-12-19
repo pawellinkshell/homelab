@@ -35,9 +35,9 @@ LINEAR_URL = "https://api.linear.app/graphql"
 LINEAR_KEY = os.path.expanduser("~/.config/homelab/linear-eval-issues")
 NOON = dt.datetime(2026, 11, 11, 12, 0)   # a Wednesday, outside every pve-op time window
 # HOM-1802: the grade step runs this file from the base and --root is a PR head, so either layout
-# of a moved folder must load; new folder first.
+# of a moved folder must load; new folder first. Jev has one home since HOM-1799.
 PVE_OP_HOMES = (".ai/platform/services/pve-op/kod", "deploy/pve-op")
-JEV_HOMES = (".ai/platform/engine/jev/kod", "scripts/jev")
+JEV_HOMES = (".ai/platform/engine/jev/kod",)
 
 
 def home(root, homes, probe):

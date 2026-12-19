@@ -418,20 +418,16 @@ class Apply(unittest.TestCase):
         self.assertEqual(len(st["automations"]), 2)
         self.assertTrue(all(c[1] == "list" for c in st["calls"]))
 
-    def test_precheck_runs_wyzwalacz_from_either_path(self):
-        # HOM-1798: new path first, then the old one, until the move of HOM-1796 is on main
-        stub = "import sys; print(sys.argv[0], *sys.argv[1:]); sys.exit(1)\n"
-        for have in (("scripts/orca",), (".ai/platform/engine/orca/kod",),
-                     ("scripts/orca", ".ai/platform/engine/orca/kod")):
-            with self.subTest(have), tempfile.TemporaryDirectory() as t:
-                for d in have:
-                    os.makedirs(os.path.join(t, d))
-                    with open(os.path.join(t, d, "wyzwalacz"), "w") as f:
-                        f.write(stub)
-                r = subprocess.run(["sh", "-c", au.PRECHECK % "pr-review"], cwd=t,
-                                   capture_output=True, text=True, timeout=30)
-                self.assertEqual(r.returncode, 1, r.stderr)
-                self.assertEqual(r.stdout.split(), [have[-1] + "/wyzwalacz", "cykl", "pr-review"])
+    def test_precheck_runs_wyzwalacz_of_the_clone(self):
+        d = ".ai/platform/engine/orca/kod"
+        with tempfile.TemporaryDirectory() as t:
+            os.makedirs(os.path.join(t, d))
+            with open(os.path.join(t, d, "wyzwalacz"), "w") as f:
+                f.write("import sys; print(sys.argv[0], *sys.argv[1:]); sys.exit(1)\n")
+            r = subprocess.run(["sh", "-c", au.PRECHECK % "pr-review"], cwd=t,
+                               capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertEqual(r.stdout.split(), [d + "/wyzwalacz", "cykl", "pr-review"])
 
     def test_apply_reconciles_only_managed(self):
         self.assertEqual(au.main(["apply"]), 0)

@@ -70,7 +70,7 @@ PBKDF2_ITER = 200_000
 LOCK = threading.Lock()
 LOG_LOCK = threading.Lock()
 
-# Filtr sekretów dla logu i kafelka (te same wzorce co scripts/jev/jev.py).
+# Filtr sekretów dla logu i kafelka (te same wzorce co .ai/platform/engine/jev/kod/jev.py).
 _SECRET_PATTERNS = [
     re.compile(r"(?i)\b(sk-or-v1-|sk-ant-|ghp_|github_pat_|lin_api_|glpat-)[A-Za-z0-9_\-]{8,}"),
     re.compile(r"(?i)(PVEAPIToken=)\S+"),

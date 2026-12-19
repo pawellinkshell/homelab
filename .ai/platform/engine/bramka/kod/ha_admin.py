@@ -289,7 +289,7 @@ OPERACJE = {
     "lovelace/config": ({"url_path": only_dashboard}, ("url_path",), False),
     "lovelace/config/save": ({"url_path": only_dashboard, "config": dashboard_config},
                              ("url_path", "config"), True),
-    # HOM-421: automations from the repo (deploy/bramka/automatyki/<nazwa>.json); the agent sends a name only.
+    # HOM-421: automations from the repo (.ai/platform/engine/bramka/kod/automatyki/<nazwa>.json); the agent sends a name only.
     "bramka/automatyka": ({"nazwa": lambda v: isinstance(v, str) and bool(AUTOMATION_NAME.match(v))},
                           ("nazwa",), True),
     "homeassistant/expose_entity": ({"assistants": only_conversation, "entity_ids": entity_ids,

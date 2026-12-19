@@ -880,7 +880,7 @@ class Orca(unittest.TestCase):
 class Bots(unittest.TestCase):
     """HOM-710: Orca bots (sessions with the bot home as cwd and transcript) may run their few
     exact commands without Jev; the same commands from anywhere else still go to Jev."""
-    O = "python3 /home/dev/orca/homelab/scripts/orca/"
+    O = "python3 /home/dev/orca/homelab/.ai/platform/engine/orca/kod/"
     START_PVE = O + 'przebieg start --workflow pve-diagnoza --task "Czy kopia z nocy sie udala?" --title "diagnosta: kopia" --detach --source bot'
     START_PR = O + "przebieg start --workflow homelab-pr --issue HOM-686 --detach --source bot"
     REVIEW = O + "wyzwalacz cykl pr-review --tylko 731"
@@ -909,13 +909,11 @@ class Bots(unittest.TestCase):
                     self.O + "przebieg decyzja 3f2a9c41b7d0 reject", *self.READS):
             self.assertEqual(self.dec(cmd, "homelab"), ("allow", "bot"), cmd)
 
-    def test_bot_commands_pass_from_the_new_engine_path(self):
-        # HOM-1798: both paths until the move of HOM-1796 is on main
-        new = "python3 /home/dev/orca/homelab/.ai/platform/engine/orca/kod/"
-        for cmd in (self.START_PR, self.REVIEW, self.DECIDE, *self.READS):
-            self.assertEqual(self.dec(cmd.replace(self.O, new), "homelab"), ("allow", "bot"), cmd)
-        other = "python3 /home/dev/orca/homelab/.ai/platform/engine/jev/kod/"
-        self.assertNotEqual(self.dec(self.DECIDE.replace(self.O, other), "homelab")[1], "bot")
+    def test_bot_commands_pass_only_from_the_engine_folder(self):
+        # HOM-1804: scripts/orca is the folder from before HOM-1796
+        for d in (".ai/platform/engine/jev/kod/", "scripts/orca/"):
+            other = "python3 /home/dev/orca/homelab/" + d
+            self.assertNotEqual(self.dec(self.DECIDE.replace(self.O, other), "homelab")[1], "bot", d)
 
     def test_commands_of_one_bot_are_not_open_to_the_other(self):
         self.assertNotEqual(self.dec(self.DECIDE, "diagnosta")[1], "bot")

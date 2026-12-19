@@ -4,7 +4,7 @@ description: Engine part orca - the workflow engine of unattended agent runs in 
 domain: agent-factory
 code_refs: []
 docs: [.ai/platform/engine/orca/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T18:37:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-19T20:00:49Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: orca
@@ -18,7 +18,7 @@ Part of [engine](../card.md). Host: [orca](okf:infra/compute/orca) (CT 104). Det
 - Server: the Orca SSH-managed server in CT 104, repo `homelab` = clean clone `/home/dev/orca/homelab`, worktrees under `/home/dev/orca/workspaces/homelab/`. [card orca]
 - Default engine since HOM-728: `scripts/agent/pr-review` and `.ai/platform/engine/higiena/kod/higiena` start Orca runs. [card orca]
 - `ORCA_ENGINE_LOCAL=1` forces the local fallback (plain git worktree, decision by `przebieg decyzja`). [card orca]
-- Code sits in `kod/` since HOM-1796: the engine scripts (formerly `scripts/orca`) and the CT 104 host files (formerly `deploy/orca`); installed readers try `kod/` first, then the old path. [`kod/README.md`]
+- Code sits in `kod/` since HOM-1796: the engine scripts (formerly `scripts/orca`) and the CT 104 host files (formerly `deploy/orca`). [`kod/README.md`]
 - Every agent step passes the [jev](../jev/card.md) gate of CT 104's managed settings. [cards orca, [jev-gate](../../../okf/jev-gate.md)]
 
 ## Do
