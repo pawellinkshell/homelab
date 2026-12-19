@@ -29,7 +29,7 @@ x-langfuse-env: &langfuse-env
 
 services:
   langfuse-worker:
-    image: langfuse/langfuse-worker:4.95.0@sha256:9ef1e278d51ba2d348fea78965cb8bd7d13c078bff63026a2fe4a2644acd2dc1
+    image: langfuse/langfuse-worker:4.99.0@sha256:973218e5588f79a87ba9a52d4bda92e921cc72399d2804bf102db30a5f121103
     container_name: langfuse-worker
     restart: unless-stopped
     mem_limit: 768m
@@ -81,7 +81,7 @@ services:
       start_period: 5s
 
   minio:
-    image: cgr.dev/chainguard/minio:latest@sha256:8f5871e8b468f4495c6c25abd7823e8b41dd8e74eb3c6befc0447a22bcb24ad5
+    image: cgr.dev/chainguard/minio:latest@sha256:a9e0dbb756a51d4fdbf529f1b8918ef497578517cb964d9a1c57ab7978dacd4a
     container_name: langfuse-minio
     restart: unless-stopped
     mem_limit: 256m
