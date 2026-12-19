@@ -256,8 +256,9 @@ class PathsTest(unittest.TestCase):
     def test_overlap(self):
         yes = [("deploy/homepage/**", "deploy/homepage/config/services.yaml"),
                ("deploy/homepage", "deploy/homepage/x"), ("scripts/agent/", "scripts/agent/linear"),
-               ("docs/*.md", "docs/a.md"), ("deploy/*/README.md", "deploy/smoke/README.md"),
-               ("deploy/smoke/**", "deploy/**"), ("CLAUDE.md", "CLAUDE.md")]
+               ("docs/*.md", "docs/a.md"),
+               (".ai/platform/services/*/kod/README.md", ".ai/platform/services/smoke/kod/README.md"),
+               (".ai/platform/services/smoke/kod/**", ".ai/platform/**"), ("CLAUDE.md", "CLAUDE.md")]
         no = [("deploy/homepage/**", "deploy/home/x"), ("deploy/homepage", "deploy/homepage2"),
               ("docs/a.md", "docs/b.md"), ("scripts/agent/linear", "scripts/agent/linear2")]
         for a, b in yes:
@@ -267,11 +268,11 @@ class PathsTest(unittest.TestCase):
 
     def test_collision_paths_precise_first(self):
         found = [{"path": "scripts/agent/macierz", "source": ["text"]},
-                 {"path": "deploy/smoke/**", "source": ["stack:smoke"]},
+                 {"path": ".ai/platform/services/smoke/kod/**", "source": ["stack:smoke"]},
                  {"path": ".ai/orca/workflows/**", "source": ["card:orca"]},
                  {"path": ".ai/okf/agent-workflow.md", "source": ["okf:scripts/agent/macierz"]},
                  {"path": "scripts/", "source": ["text"]}]
-        self.assertEqual(mz.collision_paths(found), ["deploy/smoke/**", "scripts/agent/macierz"])
+        self.assertEqual(mz.collision_paths(found), [".ai/platform/services/smoke/kod/**", "scripts/agent/macierz"])
 
     def test_collision_paths_cards_when_nothing_precise(self):
         found = [{"path": ".ai/orca/workflows/**", "source": ["card:orca"]},
