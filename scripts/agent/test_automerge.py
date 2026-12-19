@@ -247,11 +247,12 @@ class UnitTest(unittest.TestCase):
         for p in (".ai/infra/nodes/asus/kod/README.md", ".ai/infra/compute/nas/kod/README.md"):
             self.assertEqual(am.classify(p), "A", p)
         self.assertIsNone(am.classify(".ai/infra/compute/nas/kod/ct/smb.conf"))
-        # every C deploy/<x>/ has its future home at the unit of scripts/okf/jednostki.json as C
-        units = json.loads((REPO / "scripts/okf/jednostki.json").read_text())["deploy"]
-        for x, row in units.items():
-            if am.classify("deploy/%s/x" % x) == "C" and row["unit"].startswith(("platform/", "infra/")):
-                self.assertEqual(am.classify(".ai/%s/kod/x" % row["unit"]), "C", x)
+        # every unit whose deploy/<x>/ was C is C at its real home (deploy/ is empty, HOM-1783)
+        owner = [(r, p.parent.name) for r in roots for p in REPO.glob(r + "/*/kod")
+                 if am.classify("deploy/%s/x" % p.parent.name) == "C"]
+        self.assertGreater(len(owner), 5)
+        for root, x in owner:
+            self.assertEqual(am.classify("%s/%s/kod/x" % (root, x)), "C", x)
 
     def test_no_class(self):
         # live with no rollback, or not on any list: the owner merges
