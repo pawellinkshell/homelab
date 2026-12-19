@@ -20,9 +20,11 @@ import shutil
 import subprocess
 import sys
 import urllib.parse
+from pathlib import Path
 
 PREFIX = "obszar:"
-ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", ".."))
+ROOT = str(next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()),
+                Path(__file__).resolve().parents[3]))
 LABELS = "repos/{owner}/{repo}/labels"  # gh fills the repo in from the checkout (cwd=ROOT)
 
 

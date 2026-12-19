@@ -3,7 +3,9 @@ when a live PR needs it (it loads automerge's rules from origin/main and the Orc
 import os
 import sys
 
-_AGENT = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
+from . import sources
+
+_AGENT = os.path.dirname(os.path.join(sources.ROOT, sources._agent("ewaluacja_pr.py")))
 
 
 def _module():

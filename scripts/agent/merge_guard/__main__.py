@@ -170,8 +170,8 @@ def fingerprint(root=sources.ROOT):
     """What the process loaded once: a change means restart."""
     paths = glob.glob(os.path.join(sources.HERE, "*.py"))
     paths += [os.path.join(root, p) for p in
-              (sources.CLASS_RULES, "scripts/agent/automerge", "scripts/agent/klasy.json",
-               sources.USAGE_PARSER)]
+              (*(d + n for d in (".ai/platform/engine/pr-flow/kod/", "scripts/agent/")  # HOM-1810: both places
+                 for n in ("pr-etykiety", "automerge", "klasy.json")), sources.USAGE_PARSER)]
     return tuple(sorted((p, os.path.getmtime(p)) for p in paths if os.path.exists(p)))
 
 
