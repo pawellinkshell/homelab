@@ -46,9 +46,6 @@ markdown_extensions:
           format: !!python/name:pymdownx.superfences.fence_code_format
 
 nav:
-  - Panel homelabu: index.md
-  - Architektura: architecture.md
-  - Event storming (domeny): event-storming.md
   - Usługi i automatyzacje:
       - "Jev: pomiar": jev.md
       - "pve-op: operacje root dla agentów": pve-op.md
@@ -60,5 +57,4 @@ nav:
       - "Recenzja PR i auto-merge": pr-review.md
       - "Clean AI Workflow: standard procesu": clean-ai-workflow.md
       - "Modele agentów i oszczędzanie tokenów": model-routing.md
-  - Plany i otwarte wątki: plans.md
 

@@ -3,13 +3,14 @@
 > **Stan dokumentacji:** 6 listopada 2026 r. (uzupełniono o wiedzę z wcześniejszych rozmów z Claude: sprzęt, ścieżki compose, Tailscale, plany).  
 > Informacje zebrano z rozmowy, zrzutów ekranu i wyników poleceń. To nie jest bieżący odczyt hostów. Przed zmianą konfiguracji sprawdź jej aktualny stan w odpowiednim panelu lub konsoli.
 
-> **Panel homelabu:** [Otwórz dashboard nawigacyjny](docs/index.md) — szybkie linki do Lenovo PVE, ASUS PVE/PBS, aplikacji i procedur.
+> **Panel homelabu:** [Otwórz Homepage](http://192.168.51.26:3000) — kafelki do Lenovo PVE, ASUS PVE/PBS, aplikacji i procedur. Działa w sieci domowej i przez Tailscale.
 
 ## Szybki indeks
 
 | Potrzebuję… | Otwórz |
 |---|---|
-| Zobaczyć architekturę, hosty i przepływ kopii | [Mapa homelabu](#mapa-homelabu) |
+| Zobaczyć architekturę, hosty i przepływ kopii | [Mapa homelabu](#mapa-homelabu) · [Architektura](.ai/infra/README.md) |
+| Zobaczyć domeny, zdarzenia i mapę kontekstów | [Event storming](.ai/domains/README.md) |
 | Skonfigurować lub serwisować Lenovo | [Lenovo L480 — PVE `pve`](.ai/infra/nodes/lenovo/kod/README.md) |
 | Skonfigurować lub serwisować ASUS-a | [ASUS N550JK — PVE `pbs` i PBS](.ai/infra/nodes/asus/kod/README.md) |
 | Sprawdzić timery, skrypty i automatyzacje | [Spis automatyzacji](.ai/platform/services/nightly-backup/kod/README.md#spis-automatyzacji-homelabu) |
@@ -88,7 +89,8 @@ Warunki błędów, limity oczekiwania i dokładne logi do sprawdzenia opisuje [p
 - [Lenovo PVE](.ai/infra/nodes/lenovo/kod/README.md) — maszyny, sieć, Crucial, usługi, backupy oraz czynności kontrolne.
 - [ASUS PVE/PBS](.ai/infra/nodes/asus/kod/README.md) — WD12, datastore, WoL, automatyczne wyłączanie, bateria i kwestie niepotwierdzone.
 - [Automatyzacje](.ai/platform/services/nightly-backup/kod/README.md#spis-automatyzacji-homelabu) — indeks zadań, plików systemd, skryptów, harmonogramów i zależności.
-- [Plany i otwarte wątki](docs/plans.md) — odnośniki do projektów w Linear, gdzie prowadzimy plany, pomysły i zadania.
+- [Architektura](.ai/infra/README.md) — hosty, sieć domowa, usługi na Lenovo i przepływ backupu.
+- [Domeny i zdarzenia](.ai/domains/README.md) — wynik event stormingu: domeny, agregaty, konteksty i decyzje właściciela.
 
 ### Gotowe notatki Proxmox
 
@@ -102,6 +104,18 @@ Każda notatka poniżej to osobna sekcja „Notatka do wklejenia: …” w READM
 | ASUS PVE → węzeł `pbs` → Notatki | [Notatka do wklejenia: węzeł pbs](.ai/infra/nodes/asus/kod/README.md#notatka-do-wklejenia-węzeł-pbs) |
 
 Notatki w GUI są krótszymi kartami orientacyjnymi. Pełne szczegóły, historię i listy kontrolne prowadź w dokumentach operacyjnych w tym katalogu.
+
+## Plany i etykiety w Linear
+
+Plany, pomysły i zadania prowadzimy w [Linear — zespół Homelab (`HOM`)](https://linear.app/pawel-linkshell-homelab/team/HOM/all). Dokumentacja opisuje tylko to, co już działa: po wdrożeniu opis trafia do dokumentu właściwego hosta lub usługi, a PR zamyka zgłoszenie (`Closes HOM-xx`).
+
+| Etykieta | Znaczenie |
+|---|---|
+| `Pomysł` | Luźna myśl, jeszcze nie zadanie |
+| `Do sprawdzenia` | Fakt w dokumentacji niepotwierdzony na żywo — sprawdzić na hoście i poprawić opis |
+| Grupa `Obszar` | `lenovo-pve`, `asus-pbs`, `sieć`, `backup`, `immich`, `smart-home`, `dokumentacja`, `bezpieczeństwo` (sekrety, logowanie, dostęp agentów) |
+
+Pomysły trafiają do statusu **Backlog**, zadania gotowe do zrobienia do **Todo**.
 
 ## Zasady bezpieczeństwa i utrzymania
 
