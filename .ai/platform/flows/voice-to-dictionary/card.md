@@ -3,8 +3,8 @@ type: Guide
 description: Flow from an unrecognised voice command in Home Assistant through Claude takeover and cost tracking to a weekly dictionary PR and glos redeploy.
 domain: home
 code_refs: []
-docs: [docs/event-storming.md]
-generated: {by: gemini/homelab, at: 2026-12-06T13:18:00Z}
+docs: [.ai/domains/README.md]
+generated: {by: gemini/homelab, at: 2026-12-19T19:31:03Z}
 stale_after: "2027-03-06"
 ---
 # Flow: voice → dictionary PR

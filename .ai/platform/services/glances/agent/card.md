@@ -3,13 +3,13 @@ type: Module
 description: Glances REST API unit on pve and pbs: temperatures, battery, disks, NIC, live Lenovo charts for Homepage.
 code_refs: [.ai/platform/services/glances/kod/**, .ai/platform/services/glances/agent/events.yaml, .ai/platform/services/glances/agent/invariants.yaml, .ai/platform/services/glances/agent/agent.yaml]
 docs: [.ai/platform/services/glances/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-16T23:03:26Z}
+generated: {by: claude-code/homelab, at: 2026-12-19T19:31:03Z}
 stale_after: "2027-02-18"
 ---
 # Glances (service card)
 Platform service (tier 0): [platform/services/glances](../card.md).
 
-Host stack (no containers). Read model „Obserwacja” (`docs/event-storming.md`): no domain events, so `events.yaml` lists only technical feeds, and `agent.yaml` is a maintenance profile, not a domain agent. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
+Host stack (no containers). Read model „Obserwacja” (`.ai/domains/README.md`): no domain events, so `events.yaml` lists only technical feeds, and `agent.yaml` is a maintenance profile, not a domain agent. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 
 ## Facts
 - Unit `glances-api@<ip>.service`: Lenovo `http://192.168.51.10:61208/api/4/`, ASUS `http://192.168.51.14:61208/api/4/` (ASUS only ~01:00–04:47).

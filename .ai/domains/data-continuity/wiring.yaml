@@ -6,7 +6,7 @@
 # also name a platform service (homepage, vzdump-check) or the agent ledger (agent-ledger).
 # `flow_candidates` lists flows that cross into another domain: candidates for platform/flows/
 # (T7), recorded here and not wired. Copied from .ai/domains/data-continuity/domena.yaml and
-# docs/event-storming.md, which stay until T7, and from the old service folders' events.yaml (removed in HOM-1457). Hosts, jobs and times: .ai/okf/backup.md and the tier 0 cards named in card.md.
+# .ai/domains/README.md, which stay until T7, and from the old service folders' events.yaml (removed in HOM-1457). Hosts, jobs and times: .ai/okf/backup.md and the tier 0 cards named in card.md.
 domain: data-continuity
 events:
   - name: backup.step.started
@@ -63,7 +63,7 @@ policies:
     when: wake-pbs-for-backup.timer (01:00)
     then: backup.step.started / backup.step.finished / backup.step.failed per step, backup.dumps.written, backup.offsite.sent
     how: wake ASUS, vzdump all=1 (vault copy and database dumps at job-start), pxar copies after job-end, offsite at 05:00, ASUS always powered off at the end
-    source: docs/event-storming.md „Poziom procesów” 2; .ai/okf/backup.md
+    source: .ai/domains/README.md „Poziom procesów” 2; .ai/okf/backup.md
   - name: night-verdict
     when: backup.step.* lines of the night (imported every 15 min)
     then: backup.night.checked (proposed); today only INVARIANT_VIOLATED and one Linear issue on a bad night
@@ -73,7 +73,7 @@ policies:
     when: iphone-kopia-noc.timer on the ASUS (02:05, Persistent=false)
     then: backup.iphone.done, backup.iphone.stored
     how: attempts in CT 201 every 20 min until 04:15 (phone absent = retry, encryption off or two errors = stop), pxar copy to PBS host/iphone-auto after a success, security updates in the CT always
-    source: .ai/modules/iphone-kopia/kod/asus/iphone-kopia-noc; docs/event-storming.md:36 „Kopia iPhone'a zrobiona”
+    source: .ai/modules/iphone-kopia/kod/asus/iphone-kopia-noc; .ai/domains/README.md „Big Picture”, „Kopia iPhone'a zrobiona”
   - name: asus-poweroff-waits-for-iphone
     when: Lenovo's power-off key reaches the ASUS (nightly-backup pbs-poweroff or pve-op asus-poweroff)
     then: ASUS powered off (invariant asus-always-off)

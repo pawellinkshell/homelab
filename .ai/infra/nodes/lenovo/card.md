@@ -2,9 +2,9 @@
 type: Module
 description: Physical node Lenovo ThinkPad L480 - Proxmox VE host `pve` (192.168.51.10) - hardware, disks, NICs, power and host access.
 domain: platform
-code_refs: [.ai/infra/nodes/lenovo/kod/README.md, docs/architecture.md]
+code_refs: [.ai/infra/nodes/lenovo/kod/README.md, .ai/infra/README.md]
 docs: [.ai/infra/nodes/lenovo/kod/README.md, .ai/infra/nodes/network/kod/README.md, docs/pve-op.md]
-generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
+generated: {by: claude-code/homelab, at: 2026-12-19T19:31:03Z}
 stale_after: "2027-03-04"
 ---
 # Node `lenovo`: Proxmox VE host `pve`

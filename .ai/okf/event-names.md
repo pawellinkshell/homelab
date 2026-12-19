@@ -3,8 +3,8 @@ type: Module
 description: Ledger event type names: old UPPER_CASE types and their <context>.<noun>.<past verb> names (NEW_NAMES).
 domain: agent-factory
 code_refs: [.ai/platform/decisions/event-names.md]
-docs: [docs/event-storming.md]
-generated: {by: claude-code/homelab, at: 2026-12-11T12:00:22Z}
+docs: [.ai/domains/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-19T19:31:03Z}
 stale_after: "2027-02-21"
 ---
 # Event type names

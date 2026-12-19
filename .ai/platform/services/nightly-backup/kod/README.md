@@ -534,7 +534,7 @@ Hasło restica się nie zmienia, snapshoty zostają.
 | Wyłączyć auto-merge PR agenta | CT 103, konto `claude`: `touch ~/.config/homelab/automerge-disabled` ([opis](../../../../../docs/pr-review.md)) |
 | Wyłączyć testy regresji agentów | Cotygodniowe i po aktualizacji Claude Code: `wlaczona: false` przy `homelab/agent-eval` w `.ai/orca/automatyzacje.yaml`, przez PR, potem `automatyzacje apply` ([opis](../../../../modules/agent-eval/kod/README.md)) |
 | Wyłączyć przekazywanie pracy do nowej sesji agenta | CT 103, konto `claude`: `touch ~/.config/homelab/handoff-disabled` ([opis](../../../../../docs/agent-handoff.md)) |
-| Otworzyć gotowe notatki | [Panel homelabu](../../../../../docs/index.md) |
+| Otworzyć gotowe notatki | [Główny README](../../../../../README.md#gotowe-notatki-proxmox) |
 
 ### Schemat wykonania
 

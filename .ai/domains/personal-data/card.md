@@ -3,8 +3,8 @@ type: Guide
 description: Domain card of personal-data (Dane osobiste) - contexts health and media, the upload and import flows, its modules and which card to read today.
 domain: personal-data
 code_refs: []
-docs: [docs/event-storming.md]
-generated: {by: claude-code/homelab, at: 2026-12-14T10:40:00Z}
+docs: [.ai/domains/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-19T19:31:03Z}
 stale_after: "2027-03-04"
 ---
 # Domain: personal-data

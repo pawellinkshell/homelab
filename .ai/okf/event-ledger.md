@@ -3,8 +3,8 @@ type: Module
 description: The JSONL event ledger (zdarzenie): writers, readers, ids and keys, restart point, weekly metrics.
 domain: agent-factory
 code_refs: [scripts/agent/zdarzenie, scripts/agent/test_zdarzenie.py]
-docs: [docs/event-storming.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
+docs: [.ai/domains/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-19T19:31:03Z}
 stale_after: "2027-02-21"
 ---
 # Event ledger

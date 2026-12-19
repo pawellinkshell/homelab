@@ -5,9 +5,9 @@ description: New event types are named <context>.<noun>.<past verb> in English; 
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-12-11T11:49:56Z}
+generated: {by: claude-code/homelab, at: 2026-12-19T19:31:03Z}
 sources:
-  - {id: event-storming, resource: "https://github.com/pawellinkshell/homelab/blob/main/docs/event-storming.md"}
+  - {id: event-storming, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/domains/README.md"}
   - {id: HOM-442, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-442"}
 ---
 # Decision: Event name convention context.noun.past-verb

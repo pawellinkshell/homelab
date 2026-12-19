@@ -3,8 +3,8 @@ type: Guide
 description: Flow of container image updates (Renovate, Jev release-notes gate, renowacja deploy/rollback) and automated host/CT security patching and update reporting.
 domain: platform
 code_refs: []
-docs: [docs/event-storming.md, .ai/platform/standards/updates/kod/README.md, .ai/platform/services/smoke/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
+docs: [.ai/domains/README.md, .ai/platform/standards/updates/kod/README.md, .ai/platform/services/smoke/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-19T19:31:03Z}
 stale_after: "2027-03-06"
 ---
 # Flow: image & OS updates

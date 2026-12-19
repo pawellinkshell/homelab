@@ -6,9 +6,9 @@ domain: agent-factory
 status: deprecated
 superseded_by: agent-per-responsibility.md
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-12-05T10:16:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-19T19:31:03Z}
 sources:
-  - {id: event-storming, resource: "https://github.com/pawellinkshell/homelab/blob/main/docs/event-storming.md"}
+  - {id: event-storming, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/domains/README.md"}
 ---
 # Decision: One agent per domain first
 
