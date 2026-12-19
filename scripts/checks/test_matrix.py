@@ -104,8 +104,7 @@ class TestSelection(unittest.TestCase):
 
     def test_expand_finds_stack_in_module_code_dir(self):
         # HOM-1254 review: a real .ai/modules/<x>/kod/ adds stos:<x> (no None in the stacks)
-        with tempfile.TemporaryDirectory() as d:
-            os.makedirs(os.path.join(d, "deploy"))
+        with tempfile.TemporaryDirectory() as d:  # no deploy/ in the tree: no stacks there (HOM-1783)
             kod = os.path.join(d, ".ai", "modules", "zz", "kod")
             os.makedirs(kod)
             open(os.path.join(kod, "test_zz.py"), "w").close()
