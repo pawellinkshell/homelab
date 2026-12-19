@@ -14,9 +14,9 @@ from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-sys.path.insert(0, os.path.join(HERE, "..", "..", ".ai", "platform", "services", "smoke", "kod"))
 import check_syntax  # noqa: E402
 import matrix  # noqa: E402
+sys.path.insert(0, os.path.join(matrix.ROOT, ".ai", "platform", "services", "smoke", "kod"))
 import run_checks  # noqa: E402
 import stosy  # noqa: E402
 
@@ -113,7 +113,7 @@ class TestSelection(unittest.TestCase):
         self.assertIn(".ai/modules/zz/kod/**/test_*.py", run)
 
     def test_modules_reads_unit_agents(self):  # HOM-1794 A2: agent/ next to an engine or compute card
-        sys.path.insert(0, os.path.join(matrix.ROOT, "scripts", "okf"))  # miniyaml of the real repo
+        sys.path[:0] = [os.path.join(matrix.ROOT, d) for d in (".ai/platform/engine/okf/kod", "scripts/okf")]  # miniyaml of the real repo
         with tempfile.TemporaryDirectory() as d:
             for unit, wp in ((".ai/platform/engine/bramka", "a/**"), (".ai/infra/compute/docker", "b/**")):
                 os.makedirs(os.path.join(d, unit, "agent"))
@@ -250,9 +250,8 @@ class TestSelection(unittest.TestCase):
         self.assertNotIn("agent-tests", got)
 
     def test_every_agent_test_reachable(self):
-        """HOM-858: each scripts/agent/test_*.py runs for a change of itself, and --all runs all."""
-        tests = sorted(os.path.relpath(p, matrix.ROOT).replace(os.sep, "/")
-                       for p in glob.glob(os.path.join(matrix.ROOT, "scripts", "agent", "test_*.py")))
+        """HOM-858: each agent test (old or new folder, HOM-1809) runs for a change of itself, and --all runs all."""
+        tests = [p.replace(os.sep, "/") for p in matrix.resolve(M["oracles"]["agent-tests"])]
         self.assertGreater(len(tests), 30)
         every = {s.replace(os.sep, "/") for _, s, _ in run_checks.select([], set(), True, M) if s}
         for t in tests:
@@ -262,8 +261,8 @@ class TestSelection(unittest.TestCase):
 
     def test_all_flag(self):
         got = {s for _, s, _ in run_checks.select([], set(), True, M) if s}
-        self.assertIn("scripts/agent/test_zdarzenie.py", got)
-        self.assertIn("scripts/checks/test_matrix.py", got)
+        names = {os.path.basename(s) for s in got}
+        self.assertLessEqual({"test_zdarzenie.py", "test_matrix.py"}, names)
 
     def test_class_c_excludes_okf_cards(self):
         ids = [t["id"] for t in matrix.types_for(M, [".ai/okf/backup.md"])]
@@ -283,14 +282,15 @@ class TestSelection(unittest.TestCase):
                 self.assertIn("class-c", [t["id"] for t in matrix.types_for(M, [p])])
 
     def test_class_c_agrees_with_klasy(self):  # HOM-917 A2: class A paths of klasy.json are not class-c
-        with open(os.path.join(HERE, "..", "agent", "klasy.json"), encoding="utf-8") as f:
+        places = [os.path.join(matrix.ROOT, d, "klasy.json") for d in (".ai/platform/engine/pr-flow/kod", "scripts/agent")]
+        with open(next(p for p in places if os.path.exists(p)), encoding="utf-8") as f:
             klasy = json.load(f)
 
         def sample(pattern):
             p = pattern.lstrip("/").replace("*", "x")
             return p + "x.md" if p.endswith("/") else p
         for cls, pattern in klasy["reguly"]:
-            if cls == "A":
+            if cls == "A" and pattern not in klasy["C_poza"]:  # tests of the checks keep the row, as in scripts/checks (HOM-1809)
                 with self.subTest(pattern):
                     self.assertNotIn("class-c", [t["id"] for t in matrix.types_for(M, [sample(pattern)])])
         for pattern in klasy["C"]:

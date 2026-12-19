@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import unittest
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -56,7 +57,7 @@ class Errors(unittest.TestCase):
 
 class Repo(unittest.TestCase):
     def test_repo_passes(self):
-        root = os.path.dirname(os.path.dirname(HERE))
+        root = next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), Path(__file__).resolve().parents[2])
         r = subprocess.run([sys.executable, os.path.join(HERE, "check_stara_nazwa.py")], cwd=root,
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
