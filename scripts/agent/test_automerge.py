@@ -149,10 +149,10 @@ class UnitTest(unittest.TestCase):
                   "scripts/checks/test_x.sh", ".ai/okf/decisions/x.md", ".ai/okf/policies/x.md",
                   ".ai/orca/host-op/hostop.py", ".ai/verifiability-matrix.json",
                   # installed live as root by homelab-repo-sync, no pipeline or rollback (review 1/5)
-                  "deploy/orca/claude-managed-settings.json", "deploy/orca/homelab-repo-sync",
+                  ".ai/platform/engine/orca/kod/claude-managed-settings.json", ".ai/platform/engine/orca/kod/homelab-repo-sync",
                   ".ai/platform/engine/jev/kod/jev.py", ".ai/platform/engine/jev/kod/gate.py", ".claude/hooks/macierz-akcji.py",
                   "deploy/pve-op/policy.toml", "deploy/pve-op/README.md", ".ai/platform/engine/claude-gate/kod/x",
-                  "deploy/claude-code/managed-settings.json", ".ai/platform/engine/bramka/kod/manifest.json",
+                  ".ai/platform/engine/claude-code/kod/managed-settings.json", ".ai/platform/engine/bramka/kod/manifest.json",
                   ".ai/platform/engine/zapora-agentow/kod/README.md", "renovate.json", ".gitmodules",
                   "docs/CLAUDE.md", "deploy/homepage/CLAUDE.md", "scripts/finanse/CLAUDE.local.md",
                   ".ai/modules/poczta/kod/.claude/settings.json", "docs/.claude/skills/x/SKILL.md",
@@ -168,13 +168,10 @@ class UnitTest(unittest.TestCase):
 
     def test_orca_engine_is_class_c(self):
         # HOM-745: silnik.py sets the permission flags every agent in CT 104 starts with
-        p = "scripts/orca/silnik.py"
+        p = ".ai/platform/engine/orca/kod/silnik.py"
         self.assertEqual(am.classify(p), "C")
         self.assertEqual(am.file_reasons([mod(p)]), ["class C (owner only): " + p])
-        self.assertIn("/" + p + " @pawellinkshell", (REPO / ".github/CODEOWNERS").read_text().splitlines())
-        # the rest of the engine folder stays class A
-        for other in ("scripts/orca/test_silnik.py", "scripts/orca/rejestr.py", "scripts/orca/README.md"):
-            self.assertEqual(am.classify(other), "A", other)
+        self.assertIn("/.ai/platform/engine/orca/kod/ @pawellinkshell", (REPO / ".github/CODEOWNERS").read_text().splitlines())
 
     def test_knowledge_roots_are_class_a(self):
         # HOM-869 (epic HOM-867): the four knowledge roots are cards, nothing live
@@ -794,10 +791,10 @@ class EndToEndTest(unittest.TestCase):
 
     def test_high_risk_refused_with_reasons(self):
         self.fixture(files=[[{"filename": "docs/jev.md", "status": "modified"},
-                             {"filename": "deploy/claude-code/README.md", "status": "modified"}]])
+                             {"filename": ".ai/platform/engine/claude-code/kod/README.md", "status": "modified"}]])
         r = self.run_am()
         self.assertEqual(r.returncode, 4)
-        self.assertIn("class C (owner only): deploy/claude-code/README.md", r.stdout)
+        self.assertIn("class C (owner only): .ai/platform/engine/claude-code/kod/README.md", r.stdout)
         self.assertFalse((self.tmp / "merged").exists())
         self.assertEqual(self.log()[-1]["result"], "refused")
         [z] = ledger(self.tmp / "zdarzenia.jsonl")
@@ -1176,8 +1173,8 @@ class EndToEndTest(unittest.TestCase):
 
     def test_hom1185_renovate_class_c_refused(self):
         self.renovate()
-        self.fixture(files=[[mod("deploy/claude-code/README.md")]])
-        self.refused("class C (owner only): deploy/claude-code/README.md")
+        self.fixture(files=[[mod(".ai/platform/engine/claude-code/kod/README.md")]])
+        self.refused("class C (owner only): .ai/platform/engine/claude-code/kod/README.md")
 
     def test_hom1185_renovate_red_or_pending_status_refused(self):
         for state, desc in (("failure", "failure"), ("error", "error"), ("pending", "pending")):
