@@ -4,7 +4,7 @@ description: The „Wiedza” page — every OKF card as a graph and a reader (d
 domain: foundations
 code_refs: [.ai/modules/wiedza/kod/**, .ai/infra/compute/claude/kod/wiedza-budowa*]
 docs: [.ai/modules/wiedza/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-19T09:11:56Z}
+generated: {by: claude-code/homelab, at: 2026-12-19T20:24:45Z}
 stale_after: "2027-02-18"
 ---
 # Wiedza: OKF card viewer (HOM-453)
