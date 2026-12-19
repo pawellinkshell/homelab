@@ -15,6 +15,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+# merge-guard runs the checks with main-ro/scripts/agent here: scripts would find their modules there
+os.environ.pop("PYTHONPATH", None)
 HERE = Path(__file__).resolve().parent
 ROOT = next((p for p in HERE.parents if (p / ".ai").is_dir()), HERE.parent.parent)
 ENGINE = ".ai/platform/engine/"
