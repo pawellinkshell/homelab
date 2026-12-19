@@ -220,7 +220,7 @@ def pr_review():
     """scripts/agent/pr-review as a module, loaded once (read-only use: merge_only, HOM-1087)."""
     if not _PR_REVIEW:
         loader = importlib.machinery.SourceFileLoader(
-            "pr_review_limit", os.path.join(ROOT, "scripts", "agent", "pr-review"))
+            "pr_review_limit", silnik.agent_script("pr-flow", "pr-review"))
         mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
         loader.exec_module(mod)
         _PR_REVIEW.append(mod)
@@ -348,7 +348,7 @@ def klasa(number):
     data, err = run_json([gh_bin(), "pr", "view", str(number), "--json", "files"])
     if err:
         return None
-    path = os.path.join(ROOT, "scripts", "agent", "automerge")
+    path = silnik.agent_script("pr-flow", "automerge")
     loader = importlib.machinery.SourceFileLoader("automerge_klasy", path)
     spec = importlib.util.spec_from_loader(loader.name, loader)
     mod = importlib.util.module_from_spec(spec)
