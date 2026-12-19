@@ -183,6 +183,8 @@ Testy (bez beets i Essentia): `python3 .ai/modules/beets/kod/test_analysis.py` (
 - Stan przed (1199 utworów): bez okładki 564, bez tekstu 698, bez gatunku 147 (+31 śmieciowych), bez roku 303, bez ReplayGain 1155, bez BPM 1097, bez tonacji 1190, single bez Album Artist 195.
 - Wyniki: komentarz w [HOM-116](https://linear.app/pawel-linkshell-homelab/issue/HOM-116).
 
+<a id="nastrój-i-style"></a>
+
 ## Nastrój i style (2026-11-11, HOM-117)
 
 - Przed zmianami: kopia całej muzyki i bazy w `/mnt/crucial/cache/muzyka-przed-hom117`.
