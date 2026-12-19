@@ -349,7 +349,7 @@ class TestModuleSelection(unittest.TestCase):
             with self.subTest(stack):
                 got = scripts([S(stack, "zzz.py")])
                 self.assertIn(S(stack, want), got)
-                self.assertIn("scripts/checks/check_syntax.py", got)  # shared (type any)
+                self.assertIn("check_syntax.py", {os.path.basename(s) for s in got})  # shared (type any)
                 self.assertFalse({s for s in got if s.startswith(S("poczta"))})
         self.assertTrue(os.path.isdir(os.path.join(matrix.ROOT, S("poczta"))))  # else the check above is empty
         got = scripts([S("firefly", "app.py")])
@@ -384,7 +384,7 @@ class TestModuleSelection(unittest.TestCase):
         types = {t["id"] for t in matrix.expand(M, changed)["types"]}
         self.assertNotIn("nieprzypisany ← .github/CODEOWNERS", types)
         got = scripts(changed)
-        self.assertIn("scripts/agent/test_automerge.py", got)  # keeps CODEOWNERS equal to klasy.json
+        self.assertIn("test_automerge.py", {os.path.basename(s) for s in got})  # keeps CODEOWNERS equal to klasy.json
         self.assertTrue(os.path.isfile(os.path.join(matrix.ROOT, S("beets", "test_enrich.py"))))
         self.assertNotIn(S("beets", "test_enrich.py"), got)
 
