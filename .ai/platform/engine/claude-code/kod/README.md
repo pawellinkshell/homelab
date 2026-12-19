@@ -201,7 +201,7 @@ Dozwolone polecenia i flagi wymienia [`zdalne.json`](zdalne.json). `-h` i `--hel
 
 Inne kody pochodzą od uruchomionego skryptu. Nic nie przełącza się po cichu na uruchomienie lokalne.
 
-**Pozostałe skrypty.** `zdalne.json` (pole `skrypty`) mówi o każdym skrypcie ze stanem na maszynie, gdzie działa. Skrypty `tylko-ct103` (m.in. `sekret`, `sejf-dostep`, `smoke.py`, `higiena`, `przejecia.py` modułu glos) na laptopie kończą się komunikatem i kodem 69: uruchom je w sesji CT 103 (Remote Control). Test pilnuje, żeby nowy skrypt w `scripts/`, `.claude/hooks/` i `.ai/modules/**/kod/` nie został bez wpisu.
+**Pozostałe skrypty.** `zdalne.json` (pole `skrypty`) mówi o każdym skrypcie ze stanem na maszynie, gdzie działa. Skrypty `tylko-ct103` (m.in. `sekret`, `sejf-dostep`, `smoke.py`, `higiena`, `przejecia.py` modułu glos) na laptopie kończą się komunikatem i kodem 69: uruchom je w sesji CT 103 (Remote Control). Test pilnuje, żeby nowy skrypt w `scripts/`, `.claude/hooks/`, `.ai/modules/**/kod/` i `.ai/platform/**/kod/` nie został bez wpisu.
 
 **Granice.** Działa tylko z sieci domowej (`from="192.168.51.28"`); poza domem użyj Remote Control. Codex nie ma dostępu do CT 103 ([`.ai/platform/engine/codex/kod`](../../codex/kod/README.md)). Bramka ogranicza, co może uruchomić klucz laptopa; nie chroni przed samym kontem `claude` w CT 103.
 

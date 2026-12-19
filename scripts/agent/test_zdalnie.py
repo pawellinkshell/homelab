@@ -350,7 +350,8 @@ class NativeWindows(unittest.TestCase):
 # HOM-757 A8: every script that reads machine-local state says where it works
 STATE = re.compile(r"""\.config/homelab|\.local/bin|["']\.config["'], *["']homelab|"""
                    r"""["']\.local["'] */ *["']bin|["']\.local["'], *["']bin["']""")
-DATA = (".json", ".jsonl", ".md", ".txt")
+# not scripts: systemd units quote the state paths they bind, .env.example is a config template (HOM-1775)
+DATA = (".json", ".jsonl", ".md", ".txt", ".service", ".example")
 MODES = {"lokalnie", "przez-ct103", "tylko-ct103", "biblioteka"}
 # generated pages, not scripts: the audit page quotes paths from audyt.json (HOM-1716)
 GENERATED = {".ai/modules/homepage/kod/audyt/index.html"}
@@ -376,11 +377,8 @@ class A8Inventory(unittest.TestCase):
                 if entry.startswith("S ") and not (ROOT / entry[2:]).exists()}
 
     def found(self):
-        # shortcut: platform scripts (.ai/platform/**/kod) count only once listed; scan them all when the smoke
-        # scripts (HOM-1738) have settled there
-        platform = [k for k in self.scripts if k.startswith(".ai/platform/")]
         listed = subprocess.run(["git", "ls-files", "-z", "--", "scripts", ".claude/hooks",
-                                 ".ai/modules/*/kod/*", *platform],
+                                 ".ai/modules/*/kod/*", ".ai/platform/*/kod/*"],
                                 cwd=ROOT, capture_output=True, text=True, check=True).stdout
         names = set()
         for name in sorted(set(filter(None, listed.split("\0"))) - self.hidden()):
