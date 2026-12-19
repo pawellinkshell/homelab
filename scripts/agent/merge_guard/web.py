@@ -89,7 +89,7 @@ REVIEW_RUN = re.compile(r"przebieg ([0-9a-f]{8})")  # executor.review_outcome's 
 HEAD_LOG = 50                    # log lines of one head in the PR view
 CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
        "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
-# HOM-1011: deploy/merge-guard-rundy (root, its own TOTP page); the panel only links to it
+# HOM-1011: .ai/platform/engine/merge-guard-rundy/kod (root, its own TOTP page); the panel only links to it
 RUNDY_PORT = 8091
 HOM_RE = re.compile(r"HOM-[1-9][0-9]{0,5}")
 

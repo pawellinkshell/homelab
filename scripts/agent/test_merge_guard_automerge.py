@@ -716,26 +716,30 @@ class StackPathsFromResolver(unittest.TestCase):
     """HOM-1152: stack paths come from .ai/platform/services/smoke/kod/stosy.py, loaded as the services run."""
 
     def stacks(self):
-        deploy = os.path.join(sources.ROOT, "deploy")
-        names = [n for n in os.listdir(deploy)
-                 if os.path.isfile(os.path.join(deploy, n, "manifest.json"))]
-        moved = glob.glob(os.path.join(sources.ROOT, ".ai", "modules", "*", "kod", "manifest.json"))
-        self.assertGreater(len(names) + len(moved), 20)  # T8 empties deploy/ (HOM-1328)
-        return names
+        """{name: directory} of every stack with a manifest, first root of KORZENIE wins (HOM-1783)."""
+        found = {}
+        for pattern in sources.stosy().KORZENIE:
+            at = pattern.split("/").index("{x}")
+            for path in glob.glob(os.path.join(sources.ROOT, *pattern.format(x="*").split("/"), "manifest.json")):
+                rel = os.path.dirname(os.path.relpath(path, sources.ROOT)).replace(os.sep, "/")
+                found.setdefault(rel.split("/")[at], rel)
+        self.assertGreater(len(found), 20)
+        return found
 
     def test_parity_for_every_stack_with_a_manifest(self):
         edge = ["deploy/README.md", "deploy/homepage", "scripts/agent/x", "x/deploy/homepage/a",
                 ".ai/modules/homepage/module.yaml", ""]
-        known = set(self.stacks())
-        for name in sorted(known):
+        stacks = self.stacks()
+        known = set(stacks)
+        for name, home in sorted(stacks.items()):
             files = ["deploy/%s/manifest.json" % name, "deploy/%s/a/b" % name] + edge
             before = sorted({n.split("/")[1] for n in files          # the rule until HOM-1152
                              if n.startswith("deploy/") and n.count("/") >= 2} & known)
             self.assertEqual(dirs_of([{"filename": f} for f in files], known), before, name)
             self.assertEqual(before, [name])
-            self.assertEqual(os.path.normpath(os.path.join(
-                sources.ROOT, sources.stosy().katalog(name))),
-                os.path.join(sources.ROOT, "deploy", name))
+            moved = [{"filename": home + f} for f in ("/manifest.json", "/a/b")]
+            self.assertEqual(dirs_of(moved, known), [name])
+            self.assertEqual(sources.stosy().katalog(name), home)
 
     def test_new_root_gives_the_new_paths(self):
         files = [{"filename": ".ai/modules/homepage/kod/compose.yaml"}]

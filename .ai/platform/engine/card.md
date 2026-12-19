@@ -4,7 +4,7 @@ description: Root of the agent engine in the platform tier - which part runs, ga
 domain: agent-factory
 code_refs: []
 docs: [docs/agent-handoff.md, docs/claude-gate.md, docs/jev.md, docs/tozsamosc-agentow.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T14:54:10Z}
+generated: {by: claude-code/homelab, at: 2026-12-19T05:21:38Z}
 stale_after: "2027-03-04"
 ---
 # Engine (agent factory)
@@ -22,6 +22,8 @@ Part of [platform](../card.md) (tier 0), id `okf:platform/engine`. A pointer and
   - [zapora-agentow](zapora-agentow/card.md): egress firewall of CT 103 and CT 104 that forces them through the gate.
   - [gh-runner](gh-runner/card.md): CT 105, the self-hosted CI runner.
   - [pr-flow](pr-flow/card.md): merge-guard and the PR path: checks, review, merge classes, timers, ledger.
+  - [merge-guard](merge-guard/card.md): systemd units of the PR dispatcher and its panel (CT 103).
+  - [merge-guard-rundy](merge-guard-rundy/card.md): root service on :8091 that adds review rounds (TOTP).
   - [tokens](tokens/card.md): usage and limits: limit guards, supervisor, budget, cost per task.
   - [raport](raport/card.md): checker of the final report (Clean Agent M6).
   - [triaz](triaz/card.md): read-only Linear triage (workflow `linear-triaz`).

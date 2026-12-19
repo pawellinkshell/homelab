@@ -1108,11 +1108,11 @@ class ConflictWithMain(unittest.TestCase):
 class Unit(unittest.TestCase):
     def test_both_units_read_the_same_environment_file(self):
         for name in ("merge-guard.service", "merge-guard-ui.service"):
-            with open(os.path.join(sources.ROOT, "deploy", "merge-guard", name), encoding="utf-8") as f:
+            with open(os.path.join(sources.ROOT, ".ai/platform/engine/merge-guard/kod", name), encoding="utf-8") as f:
                 self.assertIn("EnvironmentFile=-/etc/default/merge-guard", f.read().splitlines(), name)
 
     def test_the_report_flag_is_not_switched_on_by_the_unit(self):
-        with open(os.path.join(sources.ROOT, "deploy", "merge-guard", "merge-guard.service"),
+        with open(os.path.join(sources.ROOT, ".ai/platform/engine/merge-guard/kod", "merge-guard.service"),
                   encoding="utf-8") as f:
             self.assertEqual([x for x in f.read().splitlines()
                               if "GITHUB_REPORT" in x and not x.startswith("#")], [])

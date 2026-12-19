@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests for .ai/platform/services/smoke/kod/renowacja.py (HOM-213). Run: python3 .ai/platform/services/smoke/kod/test_renowacja.py"""
 import datetime as dt
+import glob
 import io
 import json
 import subprocess
@@ -14,6 +15,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import renowacja as r  # noqa: E402
+from stosy import KORZENIE  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), *[".."] * 5, "scripts", "agent"))
 from merge_guard import wdrozenie  # noqa: E402  (pure; reads renowacja's comments)
@@ -757,17 +759,20 @@ class Stosy(unittest.TestCase):
             return r.collect([commit("c1", "x (#1)")], {})
 
     def test_a1_same_stacks_and_files_as_before(self):
+        # both shapes of every stack with a manifest: history has deploy/<x>/, the tree kod/ (HOM-1783)
         root = os.path.join(r.HERE, *[".."] * 5)
-        files = ["deploy/README.md", "docs/deploy/x/y"]
-        for d in sorted(os.listdir(os.path.join(root, "deploy"))):
-            if os.path.isfile(os.path.join(root, "deploy", d, "manifest.json")):
-                files += [f"deploy/{d}/manifest.json", f"deploy/{d}/a/b"]
-        old = {f.split("/")[1] for f in files if f.startswith("deploy/") and f.count("/") >= 2}
-        got = self.collect(files)
-        self.assertEqual(set(got), old)
-        for stack, e in got.items():
-            self.assertEqual(e["files"], sorted(f for f in files
-                                                if f.startswith(f"deploy/{stack}/")), stack)
+        want = {}
+        for pattern in KORZENIE:
+            at = pattern.split("/").index("{x}")
+            for path in glob.glob(os.path.join(root, *pattern.format(x="*").split("/"), "manifest.json")):
+                d = os.path.dirname(os.path.relpath(path, root)).replace(os.sep, "/")
+                name = d.split("/")[at]
+                want.setdefault(name, set()).update(f"{p}/{f}" for p in (d, f"deploy/{name}")
+                                                    for f in ("manifest.json", "a/b"))
+        self.assertGreater(len(want), 20)
+        got = self.collect(["deploy/README.md", "docs/deploy/x/y"] + [f for fs in want.values() for f in fs])
+        self.assertEqual({stack: e["files"] for stack, e in got.items()},
+                         {stack: sorted(fs) for stack, fs in want.items()})
 
     def test_a2_module_code_counts_for_its_stack(self):
         moved = ".ai/modules/homepage/kod/docker-compose.yml"

@@ -308,7 +308,7 @@ class Mappings(unittest.TestCase):
                 ex.check_exec(bad)
 
     def test_unit_keeps_detached_workers(self):
-        unit = os.path.join(sources.ROOT, "deploy", "merge-guard", "merge-guard.service")
+        unit = os.path.join(sources.ROOT, ".ai/platform/engine/merge-guard/kod", "merge-guard.service")
         with open(unit, encoding="utf-8") as f:
             text = f.read()
         self.assertIn("KillMode=process", text)

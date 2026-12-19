@@ -3,8 +3,8 @@ type: Workflow
 description: merge-guard executor - what each engine action starts (etap2, reviews A and B, eval, automerge of A/B), exit codes as facts, idempotency keys in executor.json, watchdog, passing GitHub API errors, the class B deploy delegated to homelab-renowacja and read back (deploy, smoke, rollback keys), session automerge stepping back (owns_merge, K5 marker).
 domain: agent-factory
 code_refs: [scripts/agent/merge_guard/executor.py, scripts/agent/merge_guard/wdrozenie.py, scripts/agent/merge_guard/_eval.py, scripts/agent/merge_guard/tryb.py, scripts/agent/test_merge_guard_executor.py, scripts/agent/test_merge_guard_automerge.py, scripts/agent/automerge]
-docs: [deploy/merge-guard/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
+docs: [.ai/platform/engine/merge-guard/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-18T15:02:57Z}
 stale_after: "2027-03-01"
 ---
 # merge-guard executor: actions, merge and deploy (HOM-819, HOM-821, HOM-824, HOM-846, HOM-855, HOM-861)

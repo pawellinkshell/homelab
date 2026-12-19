@@ -27,7 +27,7 @@ HEAD = "a" * 40
 TOKEN = "sk-ant-oat01-TEST-ONLY-not-a-real-token"
 NOW = 1_800_000_000.0
 SOON, LATER = "2027-01-15T09:00:00+00:00", "2027-01-20T09:00:00+00:00"
-UNIT = os.path.join(sources.ROOT, "deploy", "merge-guard", "merge-guard-ui.service")
+UNIT = os.path.join(sources.ROOT, ".ai/platform/engine/merge-guard/kod", "merge-guard-ui.service")
 REAL_URLOPEN = urllib.request.urlopen
 
 

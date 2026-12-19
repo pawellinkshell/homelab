@@ -11,7 +11,7 @@ Dawne flagi etapów migracji (`MERGE_GUARD_LIVE_CLASSES`, `MERGE_GUARD_AUTOMERGE
 `MERGE_GUARD_K6`, `MERGE_GUARD_GITHUB_REPORT`) zostały usunięte w K7 (HOM-855): pełny tryb jest
 domyślny.
 
-Kod: [`scripts/agent/merge_guard/`](../../scripts/agent/merge_guard/), jednostki:
+Kod: [`scripts/agent/merge_guard/`](../../../../../scripts/agent/merge_guard/), jednostki:
 [`merge-guard.service`](merge-guard.service) i [`merge-guard-ui.service`](merge-guard-ui.service)
 (CT 103, użytkownik `claude`). Podgląd w przeglądarce: [panel WWW](#panel-www).
 
@@ -30,7 +30,7 @@ wejscie -> [ci | run_checks] -> ewaluacja* -> [recenzja_claude | recenzja_b**] -
   statusy `Orca review` i `Orca review B` głowy; jeśli któryś nie jest `success`, nie scala.
   Kontrole K1–K3 blokują dalej w `run_checks` (etap 2) i w `automerge`.
 * Wyjątek (HOM-1251): właściciel może odrzucić FAIL recenzji B jednej głowy kodem TOTP (link
-  „Odrzuć uwagi B” w panelu, [merge-guard-rundy](../merge-guard-rundy/README.md#odrzucenie-uwag-recenzji-b-hom-1251)).
+  „Odrzuć uwagi B” w panelu, [merge-guard-rundy](../../merge-guard-rundy/kod/README.md#odrzucenie-uwag-recenzji-b-hom-1251)).
   Wtedy recenzja B ma stan „odrzucona przez właściciela”, nie zużywa rundy, a merge-guard
   i `automerge` scalają po PASS reszty bramek. Nowy commit wymaga nowego odrzucenia.
 * Recenzja Claude jest wymagana dla każdej klasy, recenzja B **tylko dla klasy B**. W klasie
@@ -115,7 +115,7 @@ bo token agenta działa tam jako właściciel.
 
 Najprościej z panelu (HOM-1011): przy każdym PR-ze z wyczerpanym limitem klikasz w kolumnie
 „Rundy” lampkę nowego limitu, a przycisk „Dodaj N rund” otwiera stronę usługi roota
-[`merge-guard-rundy`](../merge-guard-rundy/README.md) (port 8091). Tam wpisujesz kod TOTP z
+[`merge-guard-rundy`](../../merge-guard-rundy/kod/README.md) (port 8091). Tam wpisujesz kod TOTP z
 telefonu, a usługa dopisuje linię.
 Ręcznie, z powłoki Proxmoksa:
 
@@ -231,8 +231,8 @@ Zmiana pliku jednostki wymaga instalacji jako root (najpierw **przeczytaj** plik
 zapisywalnym dla agenta):
 
 ```bash
-pct exec 103 -- cat /home/claude/homelab/.claude/worktrees/main-ro/deploy/merge-guard/merge-guard.service
-pct exec 103 -- install -m 0644 -o root -g root /home/claude/homelab/.claude/worktrees/main-ro/deploy/merge-guard/merge-guard.service /etc/systemd/system/merge-guard.service
+pct exec 103 -- cat /home/claude/homelab/.claude/worktrees/main-ro/.ai/platform/engine/merge-guard/kod/merge-guard.service
+pct exec 103 -- install -m 0644 -o root -g root /home/claude/homelab/.claude/worktrees/main-ro/.ai/platform/engine/merge-guard/kod/merge-guard.service /etc/systemd/system/merge-guard.service
 pct exec 103 -- systemctl daemon-reload
 pct exec 103 -- systemctl enable --now merge-guard.service
 pct exec 103 -- systemctl restart merge-guard.service
@@ -284,10 +284,10 @@ poprawki), scalenia i wdrożenia, oś zdarzeń i dziennik decyzji. PR-y Renovate
 | Tryb | `/etc/default/merge-guard` | przy każdym żądaniu |
 | Decyzje, oś zdarzeń | `decisions.jsonl` | linia przy każdej zmianie |
 | Scalenia i wdrożenia | `executor.json` | co przebieg |
-| Plan i zużycie Claude | plan: plik logowania konta; zużycie konta domyślnego: `usage.json` timera [`claude-usage`](../../.ai/platform/engine/tokens/kod/README.md) (`MERGE_GUARD_USAGE`, HOM-1000); innego `CLAUDE_CONFIG_DIR`: `fetch_usage` z `claude-usage` | plan przy każdym żądaniu; `usage.json` co zapis timera, najwyżej 15 min według `ts`; endpoint najwyżej raz na 60 s (`MERGE_GUARD_UI_USAGE_TTL`) |
+| Plan i zużycie Claude | plan: plik logowania konta; zużycie konta domyślnego: `usage.json` timera [`claude-usage`](../../tokens/kod/README.md) (`MERGE_GUARD_USAGE`, HOM-1000); innego `CLAUDE_CONFIG_DIR`: `fetch_usage` z `claude-usage` | plan przy każdym żądaniu; `usage.json` co zapis timera, najwyżej 15 min według `ts`; endpoint najwyżej raz na 60 s (`MERGE_GUARD_UI_USAGE_TTL`) |
 
 Przy PR-ze z wyczerpanym limitem rund panel pokazuje lampki wyboru nowego limitu i przycisk
-„Dodaj N rund” (HOM-1011) do strony usługi roota [`merge-guard-rundy`](../merge-guard-rundy/README.md) na porcie 8091. Kod TOTP
+„Dodaj N rund” (HOM-1011) do strony usługi roota [`merge-guard-rundy`](../../merge-guard-rundy/kod/README.md) na porcie 8091. Kod TOTP
 wpisujesz tam, nigdy w panelu. Sam panel dalej niczego nie zapisuje (`POST` na :8090 zwraca 501).
 
 Panel pokazuje konto `~claude/.claude` albo `CLAUDE_CONFIG_DIR` z `/etc/default/merge-guard`.
@@ -321,7 +321,7 @@ scalenia przez merge-guard.
 
 ## Sprzątanie etykiet obszar (raz, właściciel)
 
-[`cleanup_labels.py`](../../scripts/agent/merge_guard/cleanup_labels.py) usuwa stare etykiety
+[`cleanup_labels.py`](../../../../../scripts/agent/merge_guard/cleanup_labels.py) usuwa stare etykiety
 GitHuba `obszar:*` (HOM-816). Najpierw `--dry-run`, potem `--apply`; kod 0 = wszystkie usunięte.
 Etykiet „Obszar” w Linearze nie dotyka.
 
