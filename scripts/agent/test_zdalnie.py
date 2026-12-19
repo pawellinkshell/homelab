@@ -350,7 +350,8 @@ class NativeWindows(unittest.TestCase):
 # HOM-757 A8: every script that reads machine-local state says where it works
 STATE = re.compile(r"""\.config/homelab|\.local/bin|["']\.config["'], *["']homelab|"""
                    r"""["']\.local["'] */ *["']bin|["']\.local["'], *["']bin["']""")
-DATA = (".json", ".jsonl", ".md", ".txt")
+# not scripts: systemd units quote the state paths they bind, .env.example is a config template (HOM-1775)
+DATA = (".json", ".jsonl", ".md", ".txt", ".service", ".example")
 MODES = {"lokalnie", "przez-ct103", "tylko-ct103", "biblioteka"}
 # generated pages, not scripts: the audit page quotes paths from audyt.json (HOM-1716)
 GENERATED = {".ai/modules/homepage/kod/audyt/index.html"}
