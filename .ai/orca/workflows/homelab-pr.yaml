@@ -137,8 +137,8 @@ nodes:
   # Class C (owner-only): the engine's own `paths-changed` first, for the files that define agent
   # rules and the merge classes themselves, so the classifier below cannot be changed and then
   # trusted in the same run; then the full class rule from scripts/agent/automerge (origin/main).
-  # One literal path per node: `paths-changed` knows only `*`, `**` and `?`, and a wider glob would
-  # send class B files of scripts/agent/ to the owner (HOM-1198).
+  # One file name per node, in its old or its new folder (HOM-1809): `paths-changed` knows only `*`,
+  # `**` and `?`, and a wider glob would send class B files of the agent to the owner (HOM-1198).
   - id: c-claude-md
     name: Class C - CLAUDE.md?
     type: if
@@ -162,19 +162,19 @@ nodes:
     type: if
     condition:
       kind: paths-changed
-      glob: "scripts/agent/automerge"
+      glob: "**/automerge"
   - id: c-klasy
     name: Class C - klasy.json?
     type: if
     condition:
       kind: paths-changed
-      glob: "scripts/agent/klasy.json"
+      glob: "**/klasy.json"
   - id: c-test-automerge
     name: Class C - test_automerge.py?
     type: if
     condition:
       kind: paths-changed
-      glob: "scripts/agent/test_automerge.py"
+      glob: "**/test_automerge.py"
   - id: c-classes
     name: Class C - full rule
     # Exit 0: every changed file is class A or B. Exit 1: a class C file or a file in no class

@@ -26,7 +26,7 @@
     {
       "description": "okf (okf-agent-memory, HOM-452) i gh (HOM-757): wersje w scripts/agent/node-update; skrypt sprawdza sumy z listy wydania i instaluje je w CT 103 o 05:25 (na laptopie ręcznie: node-update okf, node-update gh). Scala właściciel.",
       "customType": "regex",
-      "managerFilePatterns": ["/^scripts/agent/node-update$/"],
+      "managerFilePatterns": ["/^scripts/agent/node-update$/", "/^\\.ai/infra/compute/claude/kod/node-update$/"],
       "matchStrings": ["# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+\\w+_VERSION=(?<currentValue>\\S+)"]
     },
     {
