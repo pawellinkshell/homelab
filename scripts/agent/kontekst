@@ -41,14 +41,23 @@ import sys
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
-REPO = Path(os.environ.get("KONTEKST_REPO") or Path(__file__).resolve().parents[2])
+REPO = Path(os.environ.get("KONTEKST_REPO") or next(
+    (p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), Path(__file__).resolve().parents[2]))
+
+
+def _kod(unit, name, old="scripts/agent"):
+    """New unit folder first, then the old one (HOM-1810)."""
+    new = REPO / ".ai/platform/engine" / unit / "kod" / name
+    return str(new if new.exists() else REPO / old / name)
+
+
 MAPPING = ".ai/orca/obszary.yaml"
 MAX_CHARS = int(os.environ.get("KONTEKST_MAX_CHARS", "45000"))  # ~12k tokens
 BASE_MCP = ("okf", "claude_ai_Linear")          # every session keeps these
 KNOWN_MCP = ("okf", "przegladarka", "paperless")  # servers installed in CT 103/104 (docs)
 FIELD_RE = re.compile(r"^\s*\**Obszar\**\s*[:/]\s*\**\s*([\w./-]+)", re.I | re.M)
 ISSUE_RE = re.compile(r"\bHOM-\d{1,5}\b")
-LINEAR = os.environ.get("KONTEKST_LINEAR", str(REPO / "scripts/agent/linear"))
+LINEAR = os.environ.get("KONTEKST_LINEAR", _kod("pr-flow", "linear"))
 MARK = "Bounded Context (HOM-381)"
 # HOM-514: each agent's own memory, outside git like the global memory (CT 103 only;
 # absent in CT 104 → no memory part). base.md = facts every agent needs.
@@ -64,7 +73,7 @@ _MY = []
 
 def _miniyaml():
     if not _MY:
-        loader = SourceFileLoader("miniyaml", str(REPO / "scripts/okf/miniyaml.py"))
+        loader = SourceFileLoader("miniyaml", _kod("okf", "miniyaml.py", "scripts/okf"))
         mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("miniyaml", loader))
         loader.exec_module(mod)
         _MY.append(mod)

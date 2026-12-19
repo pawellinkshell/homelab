@@ -32,6 +32,7 @@ import re
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GH = os.environ.get("GH", "gh")
@@ -335,7 +336,10 @@ def read_prs():
 def read_issues(numbers):
     """{HOM-n: state type} for the branch issues; None when Linear is unreadable."""
     try:
-        loader = importlib.machinery.SourceFileLoader("linear_mod", os.path.join(HERE, "linear"))
+        repo = next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), Path(HERE, "..", ".."))
+        new = repo / ".ai/platform/engine/pr-flow/kod/linear"  # HOM-1810: new place first
+        path = str(new if new.exists() else repo / "scripts/agent/linear")
+        loader = importlib.machinery.SourceFileLoader("linear_mod", path)
         mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("linear_mod", loader))  # type: ignore[arg-type]
         loader.exec_module(mod)
         out, nums = {}, sorted(numbers)

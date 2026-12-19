@@ -22,12 +22,18 @@ PAR = int(os.environ.get("HANDOFF_PARALLEL", "4"))
 WT = os.environ.get("HANDOFF_PAR_WORKTREE", os.path.expanduser("~/homelab/.claude/worktrees/main-ro"))
 
 
+def _kod(repo, unit, name):
+    """New unit folder first, then scripts/agent (HOM-1810)."""
+    new = os.path.join(repo, ".ai/platform/engine", unit, "kod", name)
+    return new if os.path.exists(new) else os.path.join(repo, "scripts/agent", name)
+
+
 def handoff_path():
     if os.path.isdir(WT):
         subprocess.run(["git", "-C", WT, "fetch", "-q", "origin", "main"], check=False)
         subprocess.run(["git", "-C", WT, "checkout", "-q", "--detach", "origin/main"], check=False)
-        return os.path.join(WT, "scripts/agent/handoff")
-    return os.path.expanduser("~/homelab/scripts/agent/handoff")
+        return _kod(WT, "handoff", "handoff")
+    return _kod(os.path.expanduser("~/homelab"), "handoff", "handoff")
 
 
 def brake(agent_dir, par=None):
@@ -36,7 +42,10 @@ def brake(agent_dir, par=None):
     if os.environ.get("HANDOFF_PAR_BEZ_HAMULCA") == "1":
         return par, None
     try:
-        loader = SourceFileLoader("pojemnosc_par", os.path.join(agent_dir, "pojemnosc"))
+        path = os.path.join(agent_dir, "pojemnosc")
+        if not os.path.exists(path):  # HOM-1810: the new unit folders, handoff/kod beside tokens/kod
+            path = os.path.join(agent_dir, "../../tokens/kod/pojemnosc")
+        loader = SourceFileLoader("pojemnosc_par", path)
         spec = importlib.util.spec_from_loader("pojemnosc_par", loader)
         pj = importlib.util.module_from_spec(spec)
         loader.exec_module(pj)
@@ -68,11 +77,10 @@ def load(path):
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "agent"))
-    try:
+    from pathlib import Path
+    repo = next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), None)
+    if repo:  # no repo = an installed copy; in a repo a missing zdalnie.py must crash (HOM-1810)
+        sys.path[:0] = [str(repo / d) for d in (".ai/platform/engine/claude-code/kod", "scripts/agent")]
         import zdalnie
-    except ModuleNotFoundError:
-        pass  # installed copy without scripts/agent
-    else:
         zdalnie.tylko_ct103("handoff-par")
     sys.exit(load(handoff_path()).main())

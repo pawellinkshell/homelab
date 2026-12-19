@@ -42,7 +42,8 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parent.parent
+REPO = next((p for p in HERE.parents if (p / ".ai").is_dir()), HERE.parent.parent)
+KOD = REPO  # where the scripts are; tests point REPO at another repo
 _loader = importlib.machinery.SourceFileLoader("zdarzenie", str(HERE / "zdarzenie"))
 _spec = importlib.util.spec_from_loader("zdarzenie", _loader)
 zd = importlib.util.module_from_spec(_spec)
@@ -95,7 +96,7 @@ def known_ids(events):
 
 # --- deploys -------------------------------------------------------------------------------
 def _stosy():
-    loader = importlib.machinery.SourceFileLoader("stosy", str(HERE.parent.parent / ".ai/platform/services/smoke/kod" / "stosy.py"))
+    loader = importlib.machinery.SourceFileLoader("stosy", str(KOD / ".ai/platform/services/smoke/kod/stosy.py"))
     spec = importlib.util.spec_from_loader("stosy", loader)
     mod = importlib.util.module_from_spec(spec)
     loader.exec_module(mod)
@@ -252,7 +253,9 @@ _KONTEKST = []
 
 def kontekst():
     if not _KONTEKST:
-        loader = importlib.machinery.SourceFileLoader("kontekst", str(HERE / "kontekst"))
+        new = KOD / ".ai/platform/engine/handoff/kod/kontekst"  # HOM-1810: new place first
+        loader = importlib.machinery.SourceFileLoader(
+            "kontekst", str(new if new.exists() else KOD / "scripts/agent/kontekst"))
         mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("kontekst", loader))
         loader.exec_module(mod)
         _KONTEKST.append(mod)
@@ -479,11 +482,9 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "agent"))
-    try:
+    repo = next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), None)
+    if repo:  # no repo = an installed copy; in a repo a missing zdalnie.py must crash (HOM-1810)
+        sys.path[:0] = [str(repo / d) for d in (".ai/platform/engine/claude-code/kod", "scripts/agent")]
         import zdalnie
-    except ModuleNotFoundError:
-        pass  # installed copy without scripts/agent
-    else:
         zdalnie.tylko_ct103("zdarzenia-hostow")
     sys.exit(main())

@@ -86,7 +86,17 @@ import time
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
-sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+HERE = Path(__file__).resolve().parent
+REPO = next((p for p in HERE.parents if (p / ".ai").is_dir()), HERE.parent.parent)
+
+
+def _kod(unit, name):
+    """New unit folder first, then scripts/agent (HOM-1810)."""
+    new = REPO / ".ai/platform/engine" / unit / "kod" / name
+    return str(new if new.exists() else REPO / "scripts/agent" / name)
+
+
+sys.path.insert(0, os.path.dirname(_kod("ledger", "emisja.py")))
 import emisja  # noqa: E402  HOM-1455
 
 HOME = Path.home()
@@ -105,8 +115,7 @@ USAGE_MAX_AGE = 2 * 3600            # s; an older usage file is ignored
 WEEK_GUARD = os.environ.get("HANDOFF_WEEK_GUARD", "1") != "0"
 ACTIVE = ("working", "blocked")     # background states that still use the limit
 FINISHED = ("done", "stopped", "completed", "failed", "archived")
-REPO = Path(__file__).resolve().parents[2]
-ZDARZENIE = os.environ.get("ZDARZENIE_BIN", str(Path(__file__).resolve().parent / "zdarzenie"))
+ZDARZENIE = os.environ.get("ZDARZENIE_BIN", _kod("ledger", "zdarzenie"))
 MIN_PROMPT = 20
 ISSUE_RE = r"HOM-\d{1,5}"
 # HOM-648 A1: before the next session starts, the issue's finished worktrees and branches go
@@ -190,7 +199,7 @@ def preamble(name, issue, domain, parent_label, start):
 # Issue state in the prompt (HOM-343): the first ~10 calls of a handed-off session
 # (memory, Linear, worktree lookup) were 24% of its cost (audit HOM-339). handoff
 # collects that state once and the new session does not fetch it again.
-LINEAR = os.environ.get("HANDOFF_LINEAR", str(REPO / "scripts/agent/linear"))
+LINEAR = os.environ.get("HANDOFF_LINEAR", _kod("pr-flow", "linear"))
 MEMORY_DIR = Path(os.environ.get(
     "HANDOFF_MEMORY_DIR",
     HOME / ".claude/projects" / re.sub(r"[^A-Za-z0-9]", "-", re.sub(
@@ -333,7 +342,7 @@ def replay_block(p, branches):
 
 
 def podziel_mod():
-    loader = importlib.machinery.SourceFileLoader("podziel_pr", str(REPO / "scripts/agent/podziel-pr"))
+    loader = importlib.machinery.SourceFileLoader("podziel_pr", _kod("pr-flow", "podziel-pr"))
     spec = importlib.util.spec_from_loader("podziel_pr", loader)
     mod = importlib.util.module_from_spec(spec)
     loader.exec_module(mod)
@@ -862,7 +871,7 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+    sys.path[:0] = [str(REPO / d) for d in (".ai/platform/engine/claude-code/kod", "scripts/agent")]
     import zdalnie  # HOM-757: on the owner's laptop this runs in CT 103
     zdalnie.przekaz("handoff", sys.argv[1:])
     sys.exit(main())

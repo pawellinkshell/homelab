@@ -76,6 +76,7 @@ import tempfile
 import time
 import tomllib
 import uuid
+from pathlib import Path
 
 try:
     import fcntl
@@ -83,7 +84,8 @@ except ImportError:  # Windows: only the unit tests run there, in one process
     fcntl = None
 
 HERE = os.path.dirname(os.path.realpath(__file__))
-ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
+ROOT = str(next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()),
+                Path(__file__).resolve().parent.parent.parent))
 # pr-review passes its gh in ETAP2_GH (also to the worker); run by hand: PR_REVIEW_GH or gh on PATH
 GH = os.environ.get("ETAP2_GH") or os.environ.get("PR_REVIEW_GH") or shutil.which("gh") or "gh"
 DIR = os.environ.get("ETAP2_DIR", os.path.expanduser("~/.local/state/homelab/etap2"))
@@ -100,7 +102,9 @@ PRIVATE = re.compile(r"([0-9a-f]{40})\.(\d+)-[0-9a-f]{32}\.(json|json\.tmp|err)$
 TAIL = 40
 SITO_PLIKI = 100  # HOM-894: at most this many files, checks and types in `run_checks.sito`
 MATRIX_FILE = ".ai/verifiability-matrix.json"
-RECENZJA_B = "scripts/agent/recenzja-b"
+# HOM-1810: main may hold a script in either folder while it moves
+RECENZJA_B = (".ai/platform/engine/pr-flow/kod/recenzja-b", "scripts/agent/recenzja-b")
+RUN_CHECKS = (".ai/platform/engine/checks/kod/run_checks.py", "scripts/checks/run_checks.py")
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 # HOM-1793: main may hold pve-op in either folder while it moves; the first that has both files wins
 PVE_OP_HOMES = (".ai/platform/services/pve-op/kod", "deploy/pve-op")
@@ -540,7 +544,8 @@ def run_checks(sha):
         r = git("worktree", "add", "-q", "--detach", wt, sha, timeout=120)
         if r.returncode:
             raise RuntimeError("git worktree add %s: %s" % (sha[:7], r.stderr.strip()[-200:]))
-        out, rc = run_group([sys.executable, "-u", "scripts/checks/run_checks.py", "--base",
+        script = next((p for p in RUN_CHECKS if os.path.exists(os.path.join(wt, p))), RUN_CHECKS[-1])
+        out, rc = run_group([sys.executable, "-u", script, "--base",
                              "origin/main", "--no-events"], wt, CHECKS_TIMEOUT)
         # HOM-896: the end of run_checks, not of the worktree cleanup below
         koniec = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time()))
@@ -645,9 +650,12 @@ def sito(lines):
 def k1_k3(sha, cls):
     if cls != "B":
         return {"wymagany": False, "ok": True}
-    src = git("show", "origin/main:%s" % RECENZJA_B)
-    if src.returncode:
-        raise RuntimeError("origin/main has no %s" % RECENZJA_B)
+    for path in RECENZJA_B:
+        src = git("show", "origin/main:%s" % path)
+        if src.returncode == 0:
+            break
+    else:
+        raise RuntimeError("origin/main has no %s" % " or ".join(RECENZJA_B))
     with tempfile.TemporaryDirectory(prefix="etap2-k-") as tmp:
         script = os.path.join(tmp, "recenzja-b")
         with open(script, "w", encoding="utf-8") as f:

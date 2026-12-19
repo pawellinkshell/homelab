@@ -36,7 +36,7 @@ import sys
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), Path(__file__).resolve().parents[2])
 PROJECTS = os.environ.get("CU_PROJECTS", os.path.expanduser("~/.claude/projects"))
 STATE_MARK = "Issue state, collected by handoff"
 BOUNDED_MARK = "Bounded Context (HOM-381)"

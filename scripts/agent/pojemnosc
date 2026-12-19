@@ -62,9 +62,18 @@ from importlib.util import module_from_spec, spec_from_loader
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ZDARZENIE = os.environ.get("ZDARZENIE_BIN", str(HERE / "zdarzenie"))
+ROOT = next((p for p in HERE.parents if (p / ".ai").is_dir()), HERE.parent.parent)
+
+
+def _kod(unit, name):
+    """New unit folder first, then scripts/agent (HOM-1810)."""
+    new = ROOT / ".ai/platform/engine" / unit / "kod" / name
+    return str(new if new.exists() else ROOT / "scripts/agent" / name)
+
+
+ZDARZENIE = os.environ.get("ZDARZENIE_BIN", _kod("ledger", "zdarzenie"))
 LIMIT_GUARD = os.environ.get("POJEMNOSC_LIMIT_GUARD",
-                             str(HERE.parent.parent / ".claude/hooks/limit-guard.py"))
+                             str(ROOT / ".claude/hooks/limit-guard.py"))
 USAGE = os.environ.get("POJEMNOSC_USAGE", "/var/lib/claude-usage/usage.json")
 MAX_AGE = 15 * 60          # s; same as the limit guard
 SAME_WINDOW = 600          # s; the reset time of one window moves by minutes at most

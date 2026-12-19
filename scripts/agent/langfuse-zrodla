@@ -370,7 +370,8 @@ def orca_spans(run, pr_issue=None):
 
 
 def orca_runs():
-    sys.path.insert(0, str(HERE.parent.parent / ".ai/platform/engine/orca/kod"))
+    repo = next((p for p in HERE.parents if (p / ".ai").is_dir()), HERE.parent.parent)
+    sys.path.insert(0, str(repo / ".ai/platform/engine/orca/kod"))
     import rejestr
     try:
         return [r for r in rejestr.runs() if isinstance(r, dict) and r.get("id")]
@@ -773,11 +774,9 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "agent"))
-    try:
+    repo = next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), None)
+    if repo:  # no repo = an installed copy; in a repo a missing zdalnie.py must crash (HOM-1810)
+        sys.path[:0] = [str(repo / d) for d in (".ai/platform/engine/claude-code/kod", "scripts/agent")]
         import zdalnie
-    except ModuleNotFoundError:
-        pass  # installed copy without scripts/agent
-    else:
         zdalnie.tylko_ct103("langfuse-zrodla")
     sys.exit(main())

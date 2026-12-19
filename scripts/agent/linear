@@ -309,8 +309,10 @@ def _raport_problems(body):
     """Problems `.ai/platform/engine/raport/kod/raport check` finds in a final report (Clean Agent M6, HOM-550)."""
     import importlib.machinery
     import importlib.util
-    path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))),
-                        ".ai", "platform", "engine", "raport", "kod", "raport")
+    from pathlib import Path
+    here = Path(__file__).resolve()
+    root = next((p for p in here.parents if (p / ".ai").is_dir()), here.parents[2])
+    path = str(root / ".ai/platform/engine/raport/kod/raport")
     loader = importlib.machinery.SourceFileLoader("raport_cli", path)
     spec = importlib.util.spec_from_loader("raport_cli", loader)
     mod = importlib.util.module_from_spec(spec)

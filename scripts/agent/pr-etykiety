@@ -48,10 +48,18 @@ import urllib.parse
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parent.parent
+REPO = next((p for p in HERE.parents if (p / ".ai").is_dir()), HERE.parent.parent)
+
+
+def _kod(unit, name):
+    """New unit folder first, then scripts/agent (HOM-1810)."""
+    new = REPO / ".ai/platform/engine" / unit / "kod" / name
+    return str(new if new.exists() else REPO / "scripts/agent" / name)
+
+
 GH = os.environ.get("PR_ETYKIETY_GH") or os.environ.get("GH_BIN") or (
     str(Path.home() / ".local/bin/gh") if (Path.home() / ".local/bin/gh").exists() else "gh")
-LINEAR = os.environ.get("PR_ETYKIETY_LINEAR", str(HERE / "linear"))
+LINEAR = os.environ.get("PR_ETYKIETY_LINEAR", _kod("pr-flow", "linear"))
 
 
 def _load(name, path):

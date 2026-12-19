@@ -59,11 +59,12 @@ import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 GH = os.environ.get("GH", os.path.expanduser("~/.local/bin/gh"))
 # Checkout of this script; pr-review exec()s the source without __file__ and passes its inputs.
-ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(globals().get("__file__", "."))),
-                                     "..", ".."))
+_FILE = Path(globals().get("__file__", ".")).resolve()
+ROOT = str(next((p for p in _FILE.parents if (p / ".ai").is_dir()), _FILE.parent.parent.parent))
 CRITERIA = "kryteria akceptacji"
 QUESTIONS = "pytania otwarte"
 EVIDENCE = "weryfikacja"
@@ -681,8 +682,11 @@ def repo_cards(root):
 
 def load_repo(root):
     """klasy.json and OKF cards of a checkout; a missing part is None (its check skips)."""
+    path = os.path.join(root, ".ai/platform/engine/pr-flow/kod/klasy.json")  # HOM-1810: new place first
+    if not os.path.exists(path):
+        path = os.path.join(root, "scripts/agent/klasy.json")
     try:
-        with open(os.path.join(root, "scripts/agent/klasy.json"), encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             klasy = json.load(f)
     except (OSError, ValueError):
         klasy = None

@@ -207,8 +207,8 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    if str(HERE) not in sys.path:
-        sys.path.insert(0, str(HERE))
+    repo = next((p for p in HERE.parents if (p / ".ai").is_dir()), HERE.parent.parent)
+    sys.path[:0] = [str(repo / d) for d in (".ai/platform/engine/claude-code/kod", "scripts/agent")]
     import zdalnie
     zdalnie.tylko_ct103("langfuse-oceny")
     sys.exit(main())

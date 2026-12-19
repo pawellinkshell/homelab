@@ -127,10 +127,12 @@ Description=Update agent tools of WSL to the versions of main (HOM-1527)
 
 [Service]
 Type=oneshot
+WorkingDirectory=-%h/.local/share/homelab/langfuse-ro
+# The new folder of node-update first, then the old one (HOM-1810)
 ExecStartPre=-/usr/bin/git -C %h/.local/share/homelab/langfuse-ro pull --ff-only -q
-ExecStart=%h/.local/share/homelab/langfuse-ro/scripts/agent/node-update pyright
-ExecStart=%h/.local/share/homelab/langfuse-ro/scripts/agent/node-update okf
-ExecStart=%h/.local/share/homelab/langfuse-ro/scripts/agent/node-update gh
+ExecStart=/bin/sh -c 'p=.ai/infra/compute/claude/kod/node-update; [ -e $$p ] || p=scripts/agent/node-update; exec $$p pyright'
+ExecStart=/bin/sh -c 'p=.ai/infra/compute/claude/kod/node-update; [ -e $$p ] || p=scripts/agent/node-update; exec $$p okf'
+ExecStart=/bin/sh -c 'p=.ai/infra/compute/claude/kod/node-update; [ -e $$p ] || p=scripts/agent/node-update; exec $$p gh'
 TimeoutStartSec=15min
 UNIT
   cat > "$units/homelab-node-update.timer" <<'UNIT'
