@@ -11,7 +11,7 @@ Usage (from CT 103 or any LAN host, read-only, stdlib only):
 Every app check goes through the agent read-only gate on CT 101 (HOM-247): health paths via
 port 8200 `/zdrowie/<app>` (no credentials), data reads via the per-service gate ports with the
 agent token. CT 103/104 may reach apps only that way once the egress firewall is on
-(deploy/zapora-agentow). Direct exceptions: DNS (AdGuard, router) and Paperless MCP :8130.
+(.ai/platform/engine/zapora-agentow/kod). Direct exceptions: DNS (AdGuard, router) and Paperless MCP :8130.
 
 Each check is PASS, FAIL, SKIP or WARN. WARN = a state of the whole host (CT 101 disk or
 memory over its threshold), not of the stack under test: shown, but never a FAIL, so it
@@ -43,7 +43,7 @@ APPS = "192.168.51.12"           # CT 101 docker
 BRAMKA_HOST = "192.168.51.25"    # CT 108 bramka: agent read-only gate (HOM-309)
 ADGUARD = "192.168.51.13"
 ROUTER = "192.168.51.1"
-ZDROWIE = f"http://{BRAMKA_HOST}:8200/zdrowie"   # gate health paths, one per app (deploy/bramka/Caddyfile)
+ZDROWIE = f"http://{BRAMKA_HOST}:8200/zdrowie"   # gate health paths, one per app (.ai/platform/engine/bramka/kod/Caddyfile)
 TIMEOUT = 10
 TOKEN_DIR = os.path.expanduser(os.environ.get("SMOKE_TOKEN_DIR", "~/.config/homelab"))
 # Agent token of the read-only gate (CLAUDE.md „Secrets”). The file holds only the token.

@@ -13,13 +13,10 @@ CLAUDE.local.md @pawellinkshell
 /scripts/agent/klasy.json @pawellinkshell
 /scripts/checks/ @pawellinkshell
 /deploy/pve-op/ @pawellinkshell
-/deploy/claude-gate/ @pawellinkshell
 /deploy/claude-code/ @pawellinkshell
 /deploy/codex/ @pawellinkshell
 AGENTS.md @pawellinkshell
 /deploy/orca/ @pawellinkshell
-/deploy/bramka/ @pawellinkshell
-/deploy/zapora-agentow/ @pawellinkshell
 /deploy/merge-guard-rundy/ @pawellinkshell
 /deploy/vaultwarden/ @pawellinkshell
 /.ai/modules/pve-op/kod/ @pawellinkshell
@@ -42,8 +39,6 @@ AGENTS.md @pawellinkshell
 /.ai/platform/engine/zapora-agentow/kod/ @pawellinkshell
 /.ai/platform/engine/merge-guard-rundy/kod/ @pawellinkshell
 /.ai/orca/host-op/ @pawellinkshell
-/scripts/jev/jev.py @pawellinkshell
-/scripts/jev/gate.py @pawellinkshell
 /.ai/platform/engine/jev/kod/jev.py @pawellinkshell
 /.ai/platform/engine/jev/kod/gate.py @pawellinkshell
 /scripts/orca/silnik.py @pawellinkshell

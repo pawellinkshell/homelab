@@ -1339,7 +1339,7 @@ class Drift(DeployBase):
             os.chmod(path, int(mode, 8))
         _, rows = self.rows()
         self.assertEqual(rows["claude-gate"]["state"], "ok")
-        self.commit({"scripts/jev/gate.py": "# new rules\n"})
+        self.commit({".ai/platform/engine/jev/kod/gate.py": "# new rules\n"})
         first = self.sh("git", "-C", self.src, "log", "-1", "--format=%cI").strip()
         _, rows = self.rows()
         r = rows["claude-gate"]
@@ -1351,27 +1351,21 @@ class Drift(DeployBase):
         self.assertEqual(len(rows["claude-gate"]["files"]), 2)
         self.assertEqual(self.main("deploy", "claude-gate")[0], 3)   # still tier 3
 
-    def test_claude_gate_files_at_their_new_home(self):
-        """HOM-1786: drift compares the same files before and after the move; none is skipped."""
-        homes = {src: next(new + src[len(old):] for old, new in po.GATE_HOMES if src.startswith(old))
-                 for src, _, _ in po.GATE_FILES}
+    def test_claude_gate_file_missing_at_its_home_is_an_error(self):
+        """HOM-1799: fail closed; a copy at the old path (scripts/jev) must not stand in for the gate file."""
+        files = {src: f"# {src}\n" for src, _, _ in po.GATE_FILES}
         for src, dest, mode in po.GATE_FILES:
             path = po.HOST_ROOT + dest
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w") as f:
-                f.write(f"# {src}\n")
+                f.write(files[src])
             os.chmod(path, int(mode, 8))
-        self.commit({new: f"# {src}\n" for src, new in homes.items()})   # only the new layout
+        self.commit(files)
         _, rows = self.rows()
         self.assertEqual(rows["claude-gate"]["state"], "ok", rows["claude-gate"])
-        self.commit({"scripts/jev/gate.py": "# stale copy\n"})            # both: the new one counts
-        _, rows = self.rows()
-        self.assertEqual(rows["claude-gate"]["state"], "ok", rows["claude-gate"])
-        self.commit({homes["scripts/jev/gate.py"]: "# new rules\n"})
-        _, rows = self.rows()
-        self.assertEqual(rows["claude-gate"]["files"], ["pve:/usr/local/lib/claude-gate/gate.py"])
-        self.sh("git", "-C", self.src, "rm", "-q", homes["scripts/jev/jev.py"])
-        self.commit({"docs/x.md": "x\n"})                                # missing in both: an error, not ok
+        jev = ".ai/platform/engine/jev/kod/jev.py"
+        self.sh("git", "-C", self.src, "rm", "-q", jev)
+        self.commit({"scripts/jev/jev.py": files[jev]})
         _, rows = self.rows()
         self.assertEqual(rows["claude-gate"]["state"], "error")
         self.assertIn("jev.py", rows["claude-gate"]["error"])
@@ -2467,10 +2461,10 @@ class SelfUpdate(DeployBase):
         """HOM-309: the new tests read deploy/<x>/manifest.json under the same root as pve-op's folder."""
         new = {f"{KOD}/pve-op": b"x", f"{KOD}/policy.toml": b"y"}
         check = (b"import os, sys\nh = os.path.dirname(os.path.abspath(__file__))\n"
-                 b"sys.exit(0 if open(os.path.join(h, *['..'] * 5, 'deploy', 'bramka',"
+                 b"sys.exit(0 if open(os.path.join(h, *['..'] * 5, 'deploy', 'smoke',"
                  b" 'manifest.json')).read() == '{}' else 5)\n")
         with mock.patch.object(po, "run", REAL_RUN):
-            self.assertEqual(po.self_tests(new, check, {"deploy/bramka/manifest.json": b"{}"})[0],
+            self.assertEqual(po.self_tests(new, check, {"deploy/smoke/manifest.json": b"{}"})[0],
                              True)
         self.assertEqual(os.listdir(po.TMP_DIR), [])
 

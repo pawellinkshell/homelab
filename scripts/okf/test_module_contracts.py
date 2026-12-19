@@ -130,7 +130,7 @@ class Validate(unittest.TestCase):
 
     def test_owner_rules(self):
         only_smoke = "smoke:\n  e2e: {none: no page}\n"
-        self.assertEqual(errors(only_smoke, refs="scripts/x/**, deploy/bramka/automatyki/**",
+        self.assertEqual(errors(only_smoke, refs="scripts/x/**, .ai/platform/engine/bramka/kod/automatyki/**",
                                 owner=".ai/modules/ha"), [])
         self.assertTrue(errors(only_smoke + "deploy: {mode: auto}\n", refs="scripts/x/**"))
         self.assertTrue(errors(only_smoke, refs="deploy/app/**, deploy/comp/**"))

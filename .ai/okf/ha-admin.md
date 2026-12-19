@@ -4,10 +4,10 @@ description: HA admin door :8206 of the read-only gate (CT 108) - allow-list OPE
 domain: platform
 code_refs: [.ai/platform/engine/bramka/kod/ha_admin.py, scripts/agent/ha-admin]
 docs: [docs/bramka-podgladu.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T14:54:10Z}
+generated: {by: claude-code/homelab, at: 2026-12-19T01:52:12Z}
 stale_after: "2027-02-12"
 sources:
-  - {id: c-ops, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/bramka/kod/ha_admin.py#L256-L298", x-homelab-sha: "14a12005c2a9"}
+  - {id: c-ops, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/bramka/kod/ha_admin.py#L256-L298", x-homelab-sha: "9f094126fc93"}
 ---
 # HA admin door :8206 (ha-admin)
 

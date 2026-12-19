@@ -87,7 +87,8 @@ CLOSES_RE = re.compile(r"\b(?:closes|fixes|resolves)\s+(HOM-\d+)", re.I)
 PASS_RE = re.compile(r"<!-- [a-z]+-pr-review [^>]*verdict=pass")
 PR_RE = re.compile(r"^PR: #(\d+)", re.M)
 LIMIT_RE = re.compile(r"hit your [\w -]*limit", re.I)
-# Task type from the paths the task's PRs changed: the area with the most files.
+# Task type from the paths the task's PRs changed: the area with the most files. Old folders stay:
+# past PRs changed files there.
 AREAS = (
     ("agenci", (".ai/", ".claude/", "CLAUDE.md", "scripts/agent/", "scripts/checks/",
                 "scripts/jev/", ".ai/platform/engine/orca/kod/", "deploy/claude-", "deploy/pve-op/")),

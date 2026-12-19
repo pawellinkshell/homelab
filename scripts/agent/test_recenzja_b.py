@@ -52,7 +52,7 @@ class CodeownersTest(unittest.TestCase):
         for p in ("CLAUDE.md", "deploy/x/CLAUDE.md", ".claude/hooks/a.py", "a/.claude/b",
                   ".github/workflows/x.yml", "scripts/agent/automerge",
                   "scripts/agent/test_automerge.py", "scripts/agent/klasy.json",
-                  "scripts/checks/check_okf.py", "deploy/bramka/x.py", "renovate.json"):
+                  "scripts/checks/check_okf.py", ".ai/platform/engine/bramka/kod/x.py", "renovate.json"):
             self.assertTrue(self.owned(p), p)
 
     def test_free_paths(self):

@@ -128,7 +128,7 @@ class UnitTest(unittest.TestCase):
                   ".ai/modules/poczta/kod/Dockerfile", "deploy/immich/docker-compose.yml",
                   "deploy/navidrome/compose.override.yml", "deploy/firefly/.env.example",
                   "deploy/nightly-backup/wait-for-vzdump", "deploy/tokens/x", "deploy/smoke/x",
-                  "deploy/glances/manifest.json", "scripts/jev/measure.py",
+                  "deploy/glances/manifest.json", ".ai/platform/engine/jev/kod/measure.py",
                   "scripts/agent/handoff", "scripts/agent/test_handoff.py", "scripts/agent/zdarzenie",
                   "scripts/agent/README.md", ".ai/orca/workflows/homelab-pr.yaml",
                   ".ai/orca/automatyzacje.yaml", ".ai/orca/boty/homelab/SOUL.md",
@@ -150,10 +150,10 @@ class UnitTest(unittest.TestCase):
                   ".ai/orca/host-op/hostop.py", ".ai/verifiability-matrix.json",
                   # installed live as root by homelab-repo-sync, no pipeline or rollback (review 1/5)
                   "deploy/orca/claude-managed-settings.json", "deploy/orca/homelab-repo-sync",
-                  "scripts/jev/jev.py", "scripts/jev/gate.py", ".claude/hooks/macierz-akcji.py",
-                  "deploy/pve-op/policy.toml", "deploy/pve-op/README.md", "deploy/claude-gate/x",
-                  "deploy/claude-code/managed-settings.json", "deploy/bramka/manifest.json",
-                  "deploy/zapora-agentow/README.md", "renovate.json", ".gitmodules",
+                  ".ai/platform/engine/jev/kod/jev.py", ".ai/platform/engine/jev/kod/gate.py", ".claude/hooks/macierz-akcji.py",
+                  "deploy/pve-op/policy.toml", "deploy/pve-op/README.md", ".ai/platform/engine/claude-gate/kod/x",
+                  "deploy/claude-code/managed-settings.json", ".ai/platform/engine/bramka/kod/manifest.json",
+                  ".ai/platform/engine/zapora-agentow/kod/README.md", "renovate.json", ".gitmodules",
                   "docs/CLAUDE.md", "deploy/homepage/CLAUDE.md", "scripts/finanse/CLAUDE.local.md",
                   ".ai/modules/poczta/kod/.claude/settings.json", "docs/.claude/skills/x/SKILL.md",
                   ".ai/modules/paperless/CLAUDE.md",
@@ -230,7 +230,6 @@ class UnitTest(unittest.TestCase):
         self.assertEqual(am.classify(".ai/platform/services/pve-op/kod/pve-op"), "C")
         self.assertEqual(am.classify(".ai/platform/engine/claude-gate/kod/x"), "C")
         for name, cls in (("jev.py", "C"), ("gate.py", "C"), ("pve_gate.py", "B"), ("test_gate.py", "B")):
-            self.assertEqual(am.classify(f"scripts/jev/{name}"), cls)      # HOM-1786: the move keeps the class
             self.assertEqual(am.classify(f".ai/platform/engine/jev/kod/{name}"), cls)
         self.assertEqual(am.classify(".ai/infra/compute/lab/kod/Caddyfile"), "B")
         self.assertEqual(am.classify(".ai/infra/updates/update-report/kod/x"), "B")
@@ -283,7 +282,9 @@ class UnitTest(unittest.TestCase):
         self.assertEqual(sorted(re.findall(r'"([^"]+)"', apps)), sorted(am.APP_STACKS))
         comps = re.search(r"^\[deploy\].*?^components = \[(.*?)\]", policy, re.M | re.S).group(1)
         comps = set(re.findall(r'"([^"]+)"', comps))
-        owner = {c for c in comps if am.classify("deploy/%s/x" % c) == "C"}
+        # a class C component lives in deploy/ or, when moved, in platform/engine (HOM-1808)
+        owner = {c for c in comps
+                 if "C" in (am.classify(p % c) for p in ("deploy/%s/x", ".ai/platform/engine/%s/kod/x"))}
         self.assertEqual(sorted(comps - owner), sorted(am.COMPONENTS))
         for stack in am.APP_STACKS:
             dirs = (REPO / "deploy" / stack, REPO / ".ai/modules" / stack / "kod")  # kod = moved stack (HOM-1258)

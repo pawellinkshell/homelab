@@ -340,7 +340,7 @@ class NeverInstalled(unittest.TestCase):  # HOM-1379
 
     def test_reconcile_marks_installed_and_never_installed_files_as_deployed(self):  # A1
         paths = ["deploy/homepage/config/services.yaml", "deploy/homepage/.env.example",
-                 "deploy/bramka/utworz-ct.sh", ".ai/modules/glos/kod/przejecia.py",
+                 ".ai/platform/engine/bramka/kod/utworz-ct.sh", ".ai/modules/glos/kod/przejecia.py",
                  "deploy/stary/managed-settings.json"]  # a stack dir that no longer exists
         self.assertEqual(self.run_fake(["do-wdrożenia"], paths, ["--uzgodnij"]), "#7 +wdrożone -do-wdrożenia")
 
@@ -380,9 +380,9 @@ class NeverInstalled(unittest.TestCase):  # HOM-1379
             root = Path(d)
             (root / "deploy/filebrowser").mkdir(parents=True)
             (root / "deploy/filebrowser/manifest.json").write_text(manifest("docker-compose.yml"))
-            (root / "deploy/zapora-agentow").mkdir()
+            (root / ".ai/platform/engine/zapora-agentow/kod").mkdir(parents=True)
             pr = {"state": "MERGED", "headRefOid": SHA, "labels": [{"name": "do-wdrożenia"}]}
-            for path in ("deploy/filebrowser/data/config.yaml", "deploy/zapora-agentow/103.fw"):
+            for path in ("deploy/filebrowser/data/config.yaml", ".ai/platform/engine/zapora-agentow/kod/103.fw"):
                 files = [f(path), f("deploy/filebrowser/.env.example")]
                 got = pe.desired(pr, files, [], [], root=root, drift=ok)
                 self.assertEqual(got.get("wdrozenie", {"do-wdrożenia"}), {"do-wdrożenia"}, path)
@@ -459,7 +459,7 @@ class HostEvidence(unittest.TestCase):  # HOM-1384: files outside a manifest tha
                           (pve_op + gate, {"gate": "differs"}),
                           (gate, {"gate": "differs"}),
                           ([".ai/platform/engine/claude-gate/kod/extra.conf"], {}),
-                          (["deploy/zapora-agentow/103.fw"], {}),
+                          ([".ai/platform/engine/zapora-agentow/kod/103.fw"], {}),
                           ([".ai/platform/engine/claude-gate/kod/claude-gate-check"], {})):  # also on ASUS, unchecked
             self.assertEqual(self.uzgodnij(paths, **kw), "#7 bez zmian", (paths, kw))
 
