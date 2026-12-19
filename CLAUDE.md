@@ -1,6 +1,6 @@
 # CLAUDE.md — working rules for the `homelab` repo
 
-Repo: homelab docs (MkDocs, `docs/`) and host config (`deploy/`). Tasks: Linear team **HOM**. These rules bind every agent and are the basis for PR review; rules shared by all instances are in `claudeMd` of `.ai/platform/engine/claude-code/kod/managed-settings.d/10-wspolne.json`.
+Repo: homelab docs (MkDocs, `docs/`) and host config and code (`kod/` directories under `.ai/`). Tasks: Linear team **HOM**. These rules bind every agent and are the basis for PR review; rules shared by all instances are in `claudeMd` of `.ai/platform/engine/claude-code/kod/managed-settings.d/10-wspolne.json`.
 
 **Knowledge first:** read `.ai/okf/index.md` and only the cards the task touches (skill `okf`), then `docs/` or code by range for what a card lacks. Update the card in the same PR when behaviour in its scope changes.
 
@@ -13,7 +13,7 @@ Repo: homelab docs (MkDocs, `docs/`) and host config (`deploy/`). Tasks: Linear 
 
 - Every change reaches `main` through a PR with `Closes HOM-xx`; create the issue first, with „Kryteria akceptacji”. Exception: Renovate PRs (`.ai/platform/standards/updates/kod/README.md`).
 - Open a PR only for finished work, never as a Draft (HOM-564).
-- A `deploy/` change updates its docs in the same PR.
+- A change in a `kod/` directory under `.ai/` updates its docs in the same PR.
 - **Every new PVE guest, app or service gets, in the same PR:** (1) Homepage tile (`.ai/modules/homepage/kod/README.md`; a CT also needs `LXC_TILES` in `hoststats.py`); (2) backup, checked after the first night; (3) automatic updates for every layer (OS, images, the rest).
 - `.github/workflows/` changes: give the owner a diff (no Workflows permission).
 - No Claude attribution in commits or PRs: no `Co-Authored-By`, no PR footer.
