@@ -143,7 +143,8 @@ def expand(m, changed=()):
     all: true for a non-doc path that only generic types match. The new types match any path."""
     m = dict(m, oracles=dict(m["oracles"]), types=list(m["types"]), expanded=True)
     modules = _modules()
-    stacks = {d for d in os.listdir(os.path.join(ROOT, "deploy")) if os.path.isdir(os.path.join(ROOT, "deploy", d))}
+    # glob, not listdir: a tree without deploy/ has no stacks there (HOM-1783)
+    stacks = {os.path.basename(os.path.normpath(p)) for p in glob.glob(os.path.join(ROOT, "deploy", "*", ""))}
     stacks |= {os.path.basename(os.path.dirname(os.path.normpath(p)))
                for r in KOD_ROOTS for p in glob.glob(os.path.join(ROOT, ".ai", r, "*", "kod", ""))}
     oracles = {"stos:" + s: _tests_oracle(["deploy/%s/**/test_*.py" % s]
