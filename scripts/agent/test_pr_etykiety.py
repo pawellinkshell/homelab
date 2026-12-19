@@ -167,15 +167,17 @@ class OrcaMarkerTest(unittest.TestCase):
         self.assertIsNone(pe.recenzja([legacy], sha))
 
 class StackPaths(unittest.TestCase):  # HOM-1155: stack paths come from .ai/platform/services/smoke/kod/stosy.py
-    def test_a1_parity_for_every_deploy_file_of_this_repo(self):
+    def test_a1_parity_for_every_manifest_file_of_this_repo(self):
         root = HERE.parent.parent
         seen = 0
-        for m in (root / "deploy").glob("*/manifest.json"):
+        stosy = pe._load("stosy_mod", root / ".ai/platform/services/smoke/kod/stosy.py")
+        for name in stosy.stosy(root):
+            m = root / stosy.manifest(name, root=root)
             for entry in json.loads(m.read_text(encoding="utf-8")).get("files", []):
-                name = "deploy/%s/%s" % (m.parent.name, entry["src"])
-                self.assertEqual(pe.deploy_dirs([f(name)]), {m.parent.name}, name)
+                path = "%s/%s" % (stosy.katalog(name, root=root), entry["src"])
+                self.assertEqual(pe.deploy_dirs([f(path)]), {name}, path)
                 seen += 1
-            self.assertEqual(pe.deploy_dirs([f("deploy/%s/README.md" % m.parent.name)]), set(), m)
+            self.assertEqual(pe.deploy_dirs([f("%s/README.md" % stosy.katalog(name, root=root))]), set(), m)
         self.assertTrue(seen)
 
     def test_a2_moved_stack_needs_deploy(self):
