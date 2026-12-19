@@ -279,7 +279,7 @@ class StackPaths(Base):  # HOM-1155: stack paths come from .ai/platform/services
                 parts = f[len(head):].split("/") if f.startswith(head) else []
                 if len(parts) > 2 and "/" + parts[1] == tail:
                     kod.setdefault(parts[0], head + parts[0] + tail)
-        self.assertTrue(old)
+        self.assertGreater(len(kod), 20)  # deploy/ itself may be gone (HOM-1783)
         self.assertEqual(AP.stacks(files), sorted(set(old) | set(kod)))  # kod = moved stacks (HOM-1258)
         for name in old:
             if name in kod:

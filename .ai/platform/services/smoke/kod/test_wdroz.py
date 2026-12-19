@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Tests for .ai/platform/services/smoke/kod/wdroz.py (HOM-174). Run: python3 .ai/platform/services/smoke/kod/test_wdroz.py"""
+import glob
 import io
 import json
 import os
@@ -513,14 +514,18 @@ class Stosy(unittest.TestCase):
     """HOM-1154: manifest and policy paths come from stosy.py."""
 
     def test_a1_same_host_and_policy_as_before(self):
-        deploy = os.path.join(wdroz.HERE, *[".."] * 5, "deploy")
-        for d in sorted(os.listdir(deploy)):
-            path = os.path.join(deploy, d, "manifest.json")
-            if os.path.isfile(path):
-                with open(path, encoding="utf-8") as f:
-                    ct = str(json.load(f).get("ct", "101"))
-                self.assertEqual(wdroz.ssh_host(d), wdroz.SSH_HOSTS.get(ct, wdroz.CT101), d)
-        with open(os.path.join(deploy, "..", ".ai", "platform", "services", "pve-op", "kod", "policy.toml"), "rb") as f:
+        repo = os.path.join(wdroz.HERE, *[".."] * 5)
+        found = {}  # first root of KORZENIE wins (HOM-1783)
+        for pattern in wdroz.stosy.KORZENIE:
+            at = pattern.split("/").index("{x}")
+            for path in glob.glob(os.path.join(repo, *pattern.format(x="*").split("/"), "manifest.json")):
+                found.setdefault(os.path.relpath(path, repo).split(os.sep)[at], path)
+        self.assertGreater(len(found), 20)
+        for name, path in sorted(found.items()):
+            with open(path, encoding="utf-8") as f:
+                ct = str(json.load(f).get("ct", "101"))
+            self.assertEqual(wdroz.ssh_host(name), wdroz.SSH_HOSTS.get(ct, wdroz.CT101), name)
+        with open(os.path.join(repo, ".ai", "platform", "services", "pve-op", "kod", "policy.toml"), "rb") as f:
             self.assertEqual(wdroz.policy(), tomllib.load(f))
 
     def test_a2_installed_copy_reads_moved_stack_from_home_checkout(self):

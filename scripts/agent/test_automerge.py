@@ -31,6 +31,16 @@ _loader.exec_module(am)
 SHA = "a" * 40
 OLD = "b" * 40
 BASE = "c" * 40
+KOD_ROOTS = (".ai/modules", ".ai/platform/engine", ".ai/platform/services", ".ai/infra/updates", ".ai/infra/compute")
+
+
+def kod_units():
+    """Names of the units with a kod/ directory in this repo; deploy/ itself may be gone (HOM-1783)."""
+    names = sorted({p.parent.name for root in KOD_ROOTS for p in REPO.glob(root + "/*/kod")})
+    assert len(names) > 20, names
+    return names
+
+
 def mod(name, status="modified", **kw):
     return {"filename": name, "status": status, **kw}
 
@@ -183,7 +193,7 @@ class UnitTest(unittest.TestCase):
 
     def test_module_code_keeps_deploy_class(self):
         # HOM-1117 T8.0a (D12): .ai/modules/<x>/kod/ is the new home of deploy/<x>/ and keeps its class
-        names = sorted(d.name for d in (REPO / "deploy").iterdir() if d.is_dir()) + ["nowy-stos"]
+        names = kod_units() + ["nowy-stos"]
         for x in names:
             for f in ("x", "README.md", "docker-compose.yml", "ts-config/x", "CLAUDE.md", "sub/a.py"):
                 old, new = "deploy/%s/%s" % (x, f), ".ai/modules/%s/kod/%s" % (x, f)
@@ -207,7 +217,7 @@ class UnitTest(unittest.TestCase):
     def test_new_kod_roots_keep_deploy_class(self):
         # HOM-1670: kod/ in the other roots of KORZENIE keeps the class of deploy/<x>/ too
         roots = (".ai/platform/engine", ".ai/platform/services", ".ai/infra/updates", ".ai/infra/compute")
-        names = sorted(d.name for d in (REPO / "deploy").iterdir() if d.is_dir()) + ["nowy-stos"]
+        names = kod_units() + ["nowy-stos"]
         for root in roots:
             for x in names:
                 for f in ("x", "README.md", "docker-compose.yml", "ts-config/x", "sub/a.py"):
@@ -276,8 +286,10 @@ class UnitTest(unittest.TestCase):
         for stack in am.APP_STACKS:
             dirs = (REPO / "deploy" / stack, REPO / ".ai/modules" / stack / "kod")  # kod = moved stack (HOM-1258)
             self.assertTrue(any((d / "docker-compose.yml").is_file() for d in dirs), stack)
-        # every deploy/<x>/manifest.json is class B or C
-        for man in sorted((REPO / "deploy").glob("*/manifest.json")):
+        # every manifest of a unit is class B or C
+        mans = [m for root in KOD_ROOTS for m in sorted(REPO.glob(root + "/*/kod/manifest.json"))]
+        self.assertGreater(len(mans), 20)
+        for man in mans:
             rel = man.relative_to(REPO).as_posix()
             self.assertIn(am.classify(rel), ("B", "C"), rel)
 

@@ -192,7 +192,8 @@ class ResolverTest(unittest.TestCase):
             for p in sorted(ROOT.glob(f"{root}/*/kod")):
                 if p.is_dir() and wdrozenia.ma_pliki(p):
                     kod.setdefault(p.parent.name, p)
-        names = sorted({p.name for p in (ROOT / "deploy").iterdir() if p.is_dir() and wdrozenia.ma_pliki(p)} | set(kod))
+        self.assertGreater(len(kod), 20)
+        names = sorted({p.name for p in (ROOT / "deploy").glob("*") if p.is_dir() and wdrozenia.ma_pliki(p)} | set(kod))
         want = [(n, kod.get(n, ROOT / "deploy" / n)) for n in names]
         self.assertEqual(list(wdrozenia.katalogi(ROOT).items()), want)
         old = [p.relative_to(ROOT).as_posix() for pat in ("*.timer", "*.timer.conf", "*-time.conf")

@@ -65,10 +65,16 @@ class Katalog(unittest.TestCase):
             self.assertEqual(stosy.katalog("b", root=root), "deploy/b")
 
     def test_a1_repo_today(self):
-        # every deploy/<x>/ of this checkout resolves to itself while no kod/ copy exists
-        for d in sorted((REPO / "deploy").iterdir()):
-            if d.is_dir() and not (REPO / ".ai/modules" / d.name / "kod").is_dir():
-                self.assertEqual(stosy.katalog(d.name), "deploy/" + d.name, d.name)
+        # every unit with a manifest resolves to its own directory, first root wins (HOM-1783)
+        found = {}
+        for pattern in stosy.KORZENIE:
+            at = pattern.split("/").index("{x}")
+            for m in sorted(REPO.glob(pattern.format(x="*") + "/manifest.json")):
+                rel = m.parent.relative_to(REPO)
+                found.setdefault(rel.parts[at], rel.as_posix())
+        self.assertGreater(len(found), 20)
+        for name, path in found.items():
+            self.assertEqual(stosy.katalog(name), path, name)
 
 
 class ZeSciezki(unittest.TestCase):
