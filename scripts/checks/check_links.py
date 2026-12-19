@@ -15,6 +15,9 @@ Reguły:
 - `@/ścieżka` i `okf:<korzeń>/<ścieżka>` rozwiązuje scripts/okf/refs.py (HOM-892, .ai/okf-format.md),
 - pomijane są adresy ze schematem (https:, mailto: itp.)
   oraz linki w blokach kodu i w `kodzie w linii`,
+- wyjątek (HOM-1806): pełny adres GitHub do pliku .md tego repo na `main` z `#kotwicą` jest sprawdzany
+  w każdym śledzonym pliku tekstowym (także .yaml i w kodzie), bez sieci, na pliku lokalnym;
+  kotwice liczone są jak na GitHubie, również dla docs/; `tree/main/<katalog>` to jego README.md,
 - link względny z pliku w docs/ nie może wychodzić poza docs/: MkDocs (`build --strict`)
   widzi tylko pliki z docs/, więc do reszty repo linkujemy przez adres na GitHubie (HOM-81).
 
@@ -46,6 +49,8 @@ TAG_RE = re.compile(r"</?[A-Za-z!][^<>]*>")
 
 DOCS_DIR = "docs"
 GITHUB = "https://github.com/pawellinkshell/homelab"
+GITHUB_URL_RE = re.compile(re.escape(GITHUB) + r"/(?:blob|tree)/main/([^\s()\"'<>|`\\#?]*)(?:\?[^\s()\"'<>|`\\#]*)?"
+                           r"#([^\s()\"'<>|`\\]*[^\s()\"'<>|`\\.,;:])")
 
 
 def _in_docs(path):
@@ -196,17 +201,42 @@ def check_file(path):
     return errors
 
 
-def main():
-    files = subprocess.run(["git", "ls-files", "*.md"], capture_output=True, text=True, check=True).stdout.splitlines()
+def check_github_urls(path, cache):
+    """Błędy kotwic w pełnych adresach GitHub do plików .md repo (HOM-1806); `cache`: plik → kotwice."""
     errors = []
+    for no, line in enumerate((read_text(path) or "").splitlines(), 1):
+        for m in GITHUB_URL_RE.finditer(line):
+            full = os.path.normpath(unquote(m.group(1)))
+            if os.path.isdir(full):
+                full = os.path.join(full, "README.md")
+            if not full.endswith(".md"):
+                continue
+            if full not in cache:
+                content = read_text(full)
+                cache[full] = None if content is None else anchors_in(content, False)
+            anchor = unquote(m.group(2))
+            if cache[full] is None:
+                errors.append(f"{path}:{no}: {m.group(0)} — brak pliku {full}")
+            elif anchor not in cache[full]:
+                errors.append(f"{path}:{no}: {m.group(0)} — brak kotwicy #{anchor} w {full} (na GitHubie)")
+    return errors
+
+
+def main():
+    tracked = subprocess.run(["git", "ls-files", "-z"], capture_output=True, encoding="utf-8",
+                             check=True).stdout.split("\0")[:-1]
+    files = [path for path in tracked if path.endswith(".md")]
+    errors, cache = [], {}
     for path in files:
         errors.extend(check_file(path))
+    for path in tracked:
+        errors.extend(check_github_urls(path, cache))
     if errors:
-        print("Linki względne — błędy (plik: link):")
+        print("Linki — błędy (plik: link):")
         for e in errors:
             print(f"  ✗ {e}")
         sys.exit(1)
-    print(f"Linki względne OK: sprawdzono {len(files)} plików Markdown, wszystkie linki prowadzą do istniejących plików i kotwic.")
+    print(f"Linki względne OK: sprawdzono {len(files)} plików Markdown, wszystkie linki prowadzą do istniejących plików i kotwic, także kotwice w adresach GitHub.")
 
 
 if __name__ == "__main__":
