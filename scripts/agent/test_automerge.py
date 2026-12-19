@@ -243,12 +243,13 @@ class UnitTest(unittest.TestCase):
         for p in (".ai/infra/nodes/asus/kod/README.md", ".ai/infra/compute/nas/kod/README.md"):
             self.assertEqual(am.classify(p), "A", p)
         self.assertIsNone(am.classify(".ai/infra/compute/nas/kod/ct/smb.conf"))
-        # every unit whose deploy/<x>/ was C is C at its real home (deploy/ is empty, HOM-1783)
-        owner = [(r, p.parent.name) for r in roots for p in REPO.glob(r + "/*/kod")
-                 if am.classify("deploy/%s/x" % p.parent.name) == "C"]
-        self.assertGreater(len(owner), 5)
-        for root, x in owner:
-            self.assertEqual(am.classify("%s/%s/kod/x" % (root, x)), "C", x)
+        # the owner's units are C at their real home; by name, since the old deploy/<x>/ entries go away (HOM-1808)
+        for unit in ("services/pve-op", "services/vaultwarden", "engine/bramka", "engine/claude-code",
+                     "engine/claude-gate", "engine/codex", "engine/merge-guard-rundy", "engine/orca",
+                     "engine/zapora-agentow"):
+            home = ".ai/platform/%s/kod" % unit
+            self.assertTrue((REPO / home).is_dir(), home)
+            self.assertEqual(am.classify(home + "/x"), "C", home)
 
     def test_no_class(self):
         # live with no rollback, or not on any list: the owner merges
