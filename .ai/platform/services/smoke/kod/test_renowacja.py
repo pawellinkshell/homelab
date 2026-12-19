@@ -23,6 +23,23 @@ from merge_guard import wdrozenie  # noqa: E402  (pure; reads renowacja's commen
 DAY = dt.datetime(2026, 11, 14, 10, 5)
 
 
+def setUpModule():
+    """No test reaches live Linear or pve-op: a missed mock once took the owner label off a real ask."""
+    for p in (mock.patch.object(r.urllib.request, "urlopen", side_effect=OSError("network blocked in tests")),
+              mock.patch.object(r, "drift_states", side_effect=r.Fail("pve-op blocked in tests"))):
+        p.start()
+        unittest.addModuleCleanup(p.stop)
+
+
+class NoLiveCalls(unittest.TestCase):
+    def test_unmocked_linear_and_drift_fail(self):
+        with tempfile.NamedTemporaryFile("w") as f, mock.patch.object(r, "LINEAR_TOKEN", f.name), \
+                self.assertRaisesRegex(OSError, "blocked in tests"):
+            r.linear("query { viewer { id } }")
+        with self.assertRaises(r.Fail):
+            r.drift_states()
+
+
 def commit(sha, msg, bot=True):
     who = r.BOT if bot else "pawellinkshell"
     return {"sha": sha, "author": {"login": who}, "commit": {"message": msg, "author": {"name": who}}}
