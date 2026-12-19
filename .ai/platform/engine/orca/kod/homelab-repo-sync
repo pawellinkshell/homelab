@@ -37,8 +37,7 @@ as_dev 'git fetch -q origin main' || skip "git fetch failed"
 
 # HOM-74: gate files come from the fetched origin/main object, so local edits by an agent in
 # dev's clone never reach the installed hook. Runs even when the pull below is skipped.
-install_from_main() {  # <path in repo> <target> <mode> [<old path, used only when main has no file at the first>]
-    if [ -n "${4:-}" ] && ! as_dev "git cat-file -e origin/main:$1" 2>/dev/null; then set -- "$4" "$2" "$3"; fi
+install_from_main() {  # <path in repo> <target> <mode>
     tmp=$(mktemp)
     if as_dev "git show origin/main:$1" > "$tmp" 2>/dev/null && [ -s "$tmp" ]; then
         if ! cmp -s "$tmp" "$2"; then
@@ -49,21 +48,19 @@ install_from_main() {  # <path in repo> <target> <mode> [<old path, used only wh
     fi
     rm -f "$tmp"
 }
-# HOM-1786: both paths until the move of HOM-1782 is on main.
 GATE_DIR=${HOMELAB_REPO_SYNC_GATE_DIR:-/usr/local/lib/jev-gate}
-install_from_main .ai/platform/engine/jev/kod/jev.py "$GATE_DIR/jev.py" 644 scripts/jev/jev.py
-install_from_main .ai/platform/engine/jev/kod/gate.py "$GATE_DIR/gate.py" 644 scripts/jev/gate.py
+install_from_main .ai/platform/engine/jev/kod/jev.py "$GATE_DIR/jev.py" 644
+install_from_main .ai/platform/engine/jev/kod/gate.py "$GATE_DIR/gate.py" 644
 # HOM-395: action matrix hook (role sessions edit only their Bounded Context), before the settings
 # that name it.
 install_from_main .claude/hooks/macierz-akcji.py /usr/local/lib/jev-gate/macierz-akcji.py 644
 # HOM-718: global settings shared with CT 103 and the laptop; the hooks stay in the base file below.
-# HOM-1798: both paths until the move of HOM-1796 is on main.
 CC=.ai/platform/engine/claude-code/kod OR=.ai/platform/engine/orca/kod ETC=${HOMELAB_REPO_SYNC_ETC:-/etc}
-install_from_main $CC/managed-settings.d/10-wspolne.json $ETC/claude-code/managed-settings.d/10-wspolne.json 644 deploy/claude-code/managed-settings.d/10-wspolne.json
-install_from_main $OR/claude-managed-settings.json $ETC/claude-code/managed-settings.json 644 deploy/orca/claude-managed-settings.json
+install_from_main $CC/managed-settings.d/10-wspolne.json $ETC/claude-code/managed-settings.d/10-wspolne.json 644
+install_from_main $OR/claude-managed-settings.json $ETC/claude-code/managed-settings.json 644
 # HOM-660: Codex agent steps (Orca runs) get the same gate as a managed hook, no full-access sandbox.
-install_from_main $OR/codex-requirements.toml $ETC/codex/requirements.toml 644 deploy/orca/codex-requirements.toml
-install_from_main $OR/codex-managed-config.toml $ETC/codex/managed_config.toml 644 deploy/orca/codex-managed-config.toml
+install_from_main $OR/codex-requirements.toml $ETC/codex/requirements.toml 644
+install_from_main $OR/codex-managed-config.toml $ETC/codex/managed_config.toml 644
 # HOM-82: plan check and executor of the host-op workflow, root-owned like the gate.
 install_from_main .ai/orca/host-op/hostop.py "${HOMELAB_REPO_SYNC_HOSTOP:-/usr/local/lib/host-op/hostop.py}" 644
 

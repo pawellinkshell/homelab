@@ -191,7 +191,7 @@ class RepoSync(unittest.TestCase):
         self.assertNotIn("hostop.py missing", r.stdout)
 
     def gate_on_main(self, files, installed):
-        # HOM-1786: as above: a file equal to the installed copy keeps the sync silent
+        # as above: a file equal to the installed copy keeps the sync silent
         self.git(self.clone, "reset", "-q", "--hard", self.b)
         for path, text in files.items():
             full = os.path.join(self.clone, path)
@@ -206,21 +206,17 @@ class RepoSync(unittest.TestCase):
             with open(os.path.join(self.gate, name), "w") as f:
                 f.write(installed)
 
-    def test_gate_comes_from_either_path(self):
-        old, new = "scripts/jev/", ".ai/platform/engine/jev/kod/"
-        for case, files in (("old", {old: "gate\n"}), ("new", {new: "gate\n"}),
-                            ("both", {old: "stale\n", new: "gate\n"})):
-            with self.subTest(case):
-                self.git(self.clone, "push", "-qf", "origin", f"{self.b}:main")
-                self.gate_on_main({d + n: t for d, t in files.items() for n in ("jev.py", "gate.py")}, "gate\n")
-                r = self.run_sync()
-                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-                self.assertNotIn("jev.py missing", r.stdout)
-                self.assertNotIn("gate.py missing", r.stdout)
-                self.assertNotIn(f"Installed {self.gate}", r.stdout)
+    def test_gate_comes_from_main(self):
+        self.gate_on_main({".ai/platform/engine/jev/kod/" + n: "gate\n" for n in ("jev.py", "gate.py")}, "gate\n")
+        r = self.run_sync()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("jev.py missing", r.stdout)
+        self.assertNotIn("gate.py missing", r.stdout)
+        self.assertNotIn(f"Installed {self.gate}", r.stdout)
 
     def test_gate_missing_in_main_keeps_the_installed_copy(self):
-        self.gate_on_main({}, "gate\n")
+        # HOM-1808: a file only at the old path counts as missing
+        self.gate_on_main({"scripts/jev/jev.py": "old\n", "scripts/jev/gate.py": "old\n"}, "gate\n")
         r = self.run_sync()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("jev.py missing", r.stdout)
@@ -228,53 +224,40 @@ class RepoSync(unittest.TestCase):
             with open(os.path.join(self.gate, name)) as f:
                 self.assertEqual(f.read(), "gate\n")
 
-    # HOM-1798: (new path, old path, installed path under etc) of the managed settings
+    # (path in the repo, installed path under etc) of the managed settings
     MANAGED = ((".ai/platform/engine/claude-code/kod/managed-settings.d/10-wspolne.json",
-                "deploy/claude-code/managed-settings.d/10-wspolne.json",
                 "claude-code/managed-settings.d/10-wspolne.json"),
-               (".ai/platform/engine/orca/kod/claude-managed-settings.json",
-                "deploy/orca/claude-managed-settings.json", "claude-code/managed-settings.json"),
-               (".ai/platform/engine/orca/kod/codex-requirements.toml",
-                "deploy/orca/codex-requirements.toml", "codex/requirements.toml"),
-               (".ai/platform/engine/orca/kod/codex-managed-config.toml",
-                "deploy/orca/codex-managed-config.toml", "codex/managed_config.toml"))
+               (".ai/platform/engine/orca/kod/claude-managed-settings.json", "claude-code/managed-settings.json"),
+               (".ai/platform/engine/orca/kod/codex-requirements.toml", "codex/requirements.toml"),
+               (".ai/platform/engine/orca/kod/codex-managed-config.toml", "codex/managed_config.toml"))
 
     def installed(self, rel):
         with open(os.path.join(self.etc, rel)) as f:
             return f.read()
 
-    def test_managed_settings_come_from_either_path(self):
-        for case in ("old", "new", "both"):
-            with self.subTest(case):
-                self.git(self.clone, "push", "-qf", "origin", f"{self.b}:main")
-                files = {}
-                for new, old, _ in self.MANAGED:
-                    if case != "new":
-                        files[old] = "stale\n" if case == "both" else "old\n"
-                    if case != "old":
-                        files[new] = "new\n"
-                self.gate_on_main(files, "gate\n")
-                # as for the gate: the copy equal to the right file keeps the sync from installing
-                self.preinstall("old\n" if case == "old" else "new\n")
-                r = self.run_sync()
-                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-                self.assertNotIn(f"Installed {self.etc}", r.stdout)
-                for _, _, inst in self.MANAGED:
-                    self.assertNotIn(os.path.join(self.etc, inst) + " left as is", r.stdout)
+    def test_managed_settings_come_from_main(self):
+        self.gate_on_main({rel: "new\n" for rel, _ in self.MANAGED}, "gate\n")
+        # as for the gate: the copy equal to the right file keeps the sync from installing
+        self.preinstall("new\n")
+        r = self.run_sync()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn(f"Installed {self.etc}", r.stdout)
+        for _, inst in self.MANAGED:
+            self.assertNotIn(os.path.join(self.etc, inst) + " left as is", r.stdout)
 
     def preinstall(self, text):
-        for _, _, inst in self.MANAGED:
+        for _, inst in self.MANAGED:
             os.makedirs(os.path.dirname(os.path.join(self.etc, inst)), exist_ok=True)
             with open(os.path.join(self.etc, inst), "w") as f:
                 f.write(text)
 
     def test_managed_settings_missing_in_main_keep_the_installed_copy(self):
         self.preinstall("kept\n")
-        self.gate_on_main({}, "gate\n")
+        self.gate_on_main({"deploy/orca/claude-managed-settings.json": "old\n"}, "gate\n")  # HOM-1804: as above
         r = self.run_sync()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("10-wspolne.json missing", r.stdout)
-        for _, _, inst in self.MANAGED:
+        for _, inst in self.MANAGED:
             self.assertEqual(self.installed(inst), "kept\n")
 
 
