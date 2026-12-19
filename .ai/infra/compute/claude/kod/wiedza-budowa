@@ -23,7 +23,10 @@ fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/src" "$work/out"
-git -C "$REPO" archive "$sha" .ai scripts/checks scripts/okf | tar -x -C "$work/src"
+# HOM-1810: git archive fails on a path the commit lacks; after the move both come with .ai
+old=$(git -C "$REPO" ls-tree -d --name-only "$sha" scripts/checks scripts/okf)
+# shellcheck disable=SC2086 # two fixed names without spaces
+git -C "$REPO" archive "$sha" .ai $old | tar -x -C "$work/src"
 python3 -I "$work/src/.ai/modules/wiedza/kod/budowa/zbuduj.py" --root "$work/src" --out "$work/out" --sha "$sha"
 
 # New files go to a side folder first, then replace the old ones by rename (no half-written page).

@@ -110,13 +110,21 @@ HANDOFFS_PER_RUN = 1           # CI fix sessions started per timer run
 LOG_LINES = 60                 # tail of the failed log handed to the fixer
 LOG_CHARS = 3000
 OWNER_LABEL = "czeka-na-właściciela"
-LINEAR = os.environ.get("PR_POW_LINEAR", os.path.join(REPO, "scripts/agent/linear"))
-ZDARZENIE = os.environ.get("ZDARZENIE_BIN", os.path.join(REPO, "scripts/agent/zdarzenie"))
+
+
+def _kod(unit, name):
+    """New unit folder first, then scripts/agent (HOM-1810)."""
+    new = os.path.join(REPO, ".ai/platform/engine", unit, "kod", name)
+    return new if os.path.exists(new) else os.path.join(REPO, "scripts/agent", name)
+
+
+LINEAR = os.environ.get("PR_POW_LINEAR", _kod("pr-flow", "linear"))
+ZDARZENIE = os.environ.get("ZDARZENIE_BIN", _kod("ledger", "zdarzenie"))
 LEDGER = os.environ.get("ZDARZENIA_PLIK", os.path.join(HOME, ".local/state/homelab/zdarzenia.jsonl"))
-PR_REVIEW = os.environ.get("PR_POW_PR_REVIEW", os.path.join(REPO, "scripts/agent/pr-review"))
+PR_REVIEW = os.environ.get("PR_POW_PR_REVIEW", _kod("pr-flow", "pr-review"))
 HOM = re.compile(r"HOM-\d+")
 # merge-guard's mode (tryb.owns_merge: the classes it merges itself; no „PR gotowy” notice for them)
-MERGE_GUARD_TRYB = os.path.join(REPO, "scripts/agent/merge_guard/tryb.py")
+MERGE_GUARD_TRYB = _kod("merge-guard", "merge_guard/tryb.py")
 MERGE_GUARD_ENV = os.environ.get("PR_POW_MERGE_GUARD_ENV", "/etc/default/merge-guard")
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
@@ -440,7 +448,7 @@ def pr_klasa(n):
     files = [json.loads(line) for line in r.stdout.split("\n") if line.strip()]
     if not files:
         raise RuntimeError("no files listed")
-    return _load_file("pr_etykiety_klasy", os.path.join(REPO, "scripts/agent/pr-etykiety")).klasa(files)
+    return _load_file("pr_etykiety_klasy", _kod("pr-flow", "pr-etykiety")).klasa(files)
 
 
 def merge_guard_merges(n, env=None, klasa_of=None, path=None):
@@ -710,7 +718,10 @@ def autofix(pr, main):
         if r.returncode:
             git(["merge", "--abort"], cwd=wt)
             return False, "conflict"
-        r = subprocess.run([sys.executable, "scripts/checks/run_checks.py", "--base", "origin/main"], cwd=wt,
+        checks = ".ai/platform/engine/checks/kod/run_checks.py"  # HOM-1810: new place first
+        if not os.path.exists(os.path.join(wt, checks)):
+            checks = "scripts/checks/run_checks.py"
+        r = subprocess.run([sys.executable, checks, "--base", "origin/main"], cwd=wt,
                            capture_output=True, text=True, timeout=CHECKS_TIMEOUT)
         if r.returncode:
             return False, "checks"
@@ -949,7 +960,7 @@ def main(argv):
             print("collect: error %s" % type(e).__name__)
     else:
         try:
-            handoff = pw.HANDOFF if pw else os.path.join(REPO, "scripts/agent/handoff")
+            handoff = pw.HANDOFF if pw else _kod("handoff", "handoff")
             notes = os.path.join(pw.STATE_DIR, "ci-notes.json") if pw else None
             cifix = ci_fix(state, open_prs, runs, heartbeats, now, handoff, notes)
         except Exception as e:  # noqa: BLE001 — notifications go on without the CI loop

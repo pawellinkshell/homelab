@@ -74,13 +74,21 @@ from importlib.util import module_from_spec, spec_from_loader
 
 HOME = os.path.expanduser("~")
 REPO = os.environ.get("NADZORCA_REPO", os.path.join(HOME, "homelab"))
-SESJE_STAN = os.environ.get("NADZORCA_SESJE_STAN", os.path.join(REPO, "scripts/agent/sesje-stan"))
-LINEAR = os.environ.get("NADZORCA_LINEAR", os.path.join(REPO, "scripts/agent/linear"))
-OWNER_INBOX = os.environ.get("NADZORCA_OWNER_INBOX", os.path.join(REPO, "scripts/agent/owner-inbox"))
-ZDARZENIE = os.environ.get("ZDARZENIE_BIN", os.path.join(REPO, "scripts/agent/zdarzenie"))
-AFFECTED = os.environ.get("NADZORCA_AFFECTED", os.path.join(REPO, "scripts/agent/affected-paths"))
-MACIERZ = os.environ.get("NADZORCA_MACIERZ", os.path.join(REPO, "scripts/agent/macierz"))
-POJEMNOSC = os.environ.get("NADZORCA_POJEMNOSC", os.path.join(REPO, "scripts/agent/pojemnosc"))
+
+
+def _kod(unit, name):
+    """New unit folder first, then scripts/agent (HOM-1810)."""
+    new = os.path.join(REPO, ".ai/platform/engine", unit, "kod", name)
+    return new if os.path.exists(new) else os.path.join(REPO, "scripts/agent", name)
+
+
+SESJE_STAN = os.environ.get("NADZORCA_SESJE_STAN", _kod("handoff", "sesje-stan"))
+LINEAR = os.environ.get("NADZORCA_LINEAR", _kod("pr-flow", "linear"))
+OWNER_INBOX = os.environ.get("NADZORCA_OWNER_INBOX", _kod("pr-flow", "owner-inbox"))
+ZDARZENIE = os.environ.get("ZDARZENIE_BIN", _kod("ledger", "zdarzenie"))
+AFFECTED = os.environ.get("NADZORCA_AFFECTED", _kod("pr-flow", "affected-paths"))
+MACIERZ = os.environ.get("NADZORCA_MACIERZ", _kod("pr-flow", "macierz"))
+POJEMNOSC = os.environ.get("NADZORCA_POJEMNOSC", _kod("tokens", "pojemnosc"))
 CLAUDE = os.environ.get("NADZORCA_CLAUDE", os.path.join(HOME, ".local/bin/claude"))
 HANDOFF = os.environ.get("NADZORCA_HANDOFF", os.path.join(HOME, ".local/bin/handoff-par"))
 STATE_DIR = os.environ.get("NADZORCA_STATE", os.path.join(HOME, ".local/state/nadzorca"))

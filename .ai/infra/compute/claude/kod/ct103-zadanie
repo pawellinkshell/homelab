@@ -30,17 +30,19 @@ esac
 mkdir -p "$HOME/.cache" "$HOME/.local/state/homelab"
 odswiez
 cd "$WT" || exit 1
+# HOM-1810: a script in its new unit folder, else in scripts/agent: kod <unit> <name>
+kod() { local p=".ai/$1/kod/$2"; [ -e "$p" ] && echo "$p" || echo "scripts/agent/$2"; }
 echo "ct103-zadanie $1 @ $(git rev-parse --short HEAD)"
 case "$1" in
-  node-update)      cd "$WT" && exec scripts/agent/node-update ;;
+  node-update)      cd "$WT" && exec "$(kod infra/compute/claude node-update)" ;;
   glos-przejecia)   cd "$WT" && exec python3 .ai/modules/glos/kod/przejecia.py --cron ;;
-  zdarzenia-hostow) cd "$WT" && exec scripts/agent/zdarzenia-hostow cykl ;;
-  pojemnosc)        cd "$WT" && { scripts/agent/pojemnosc zasoby --zapisz || echo "ct103-zadanie: zasoby failed" >&2; exec scripts/agent/pojemnosc zapisz; } ;;
-  owner-inbox)      cd "$WT" && exec scripts/agent/owner-inbox ensure ;;
-  macierz-stan)     cd "$WT" && exec scripts/agent/macierz zapisz-stan ;;
-  macierz-replay)   cd "$WT" && exec scripts/agent/macierz replay --od "$(date -d '14 days ago' +%F)" --zapisz ;;
-  higiena)          cd "$WT" && { H=.ai/platform/engine/higiena/kod; "$H/higiena" cykl; a=$?; scripts/agent/pr-etykiety --uzgodnij; c=$?; python3 "$H/po_scaleniu.py" cykl; b=$?; b=$(( c > b ? c : b )); .ai/platform/engine/orca/kod/promocja-uwag cykl; c=$?; b=$(( c > b ? c : b )); exit $(( a > b ? a : b )); } ;;
-  metryki)          cd "$WT" && exec scripts/agent/zdarzenie metryki --tydzien --opublikuj ;;
-  sprzatanie)       cd "$WT" && { scripts/agent/sprzataj zdalne --wykonaj; a=$?; scripts/agent/sprzataj wszystko --wykonaj; b=$?; exit $(( a > b ? a : b )); } ;;
-  langfuse)         cd "$WT" && { scripts/agent/langfuse-import; a=$?; scripts/agent/langfuse-zrodla wszystko; b=$?; scripts/agent/langfuse-oceny; c=$?; m=$(( a > b ? a : b )); exit $(( m > c ? m : c )); } ;;
+  zdarzenia-hostow) cd "$WT" && exec "$(kod platform/engine/ledger zdarzenia-hostow)" cykl ;;
+  pojemnosc)        cd "$WT" && { P="$(kod platform/engine/tokens pojemnosc)"; "$P" zasoby --zapisz || echo "ct103-zadanie: zasoby failed" >&2; exec "$P" zapisz; } ;;
+  owner-inbox)      cd "$WT" && exec "$(kod platform/engine/pr-flow owner-inbox)" ensure ;;
+  macierz-stan)     cd "$WT" && exec "$(kod platform/engine/pr-flow macierz)" zapisz-stan ;;
+  macierz-replay)   cd "$WT" && exec "$(kod platform/engine/pr-flow macierz)" replay --od "$(date -d '14 days ago' +%F)" --zapisz ;;
+  higiena)          cd "$WT" && { H=.ai/platform/engine/higiena/kod; "$H/higiena" cykl; a=$?; "$(kod platform/engine/pr-flow pr-etykiety)" --uzgodnij; c=$?; python3 "$H/po_scaleniu.py" cykl; b=$?; b=$(( c > b ? c : b )); .ai/platform/engine/orca/kod/promocja-uwag cykl; c=$?; b=$(( c > b ? c : b )); exit $(( a > b ? a : b )); } ;;
+  metryki)          cd "$WT" && exec "$(kod platform/engine/ledger zdarzenie)" metryki --tydzien --opublikuj ;;
+  sprzatanie)       cd "$WT" && { S="$(kod platform/engine/handoff sprzataj)"; "$S" zdalne --wykonaj; a=$?; "$S" wszystko --wykonaj; b=$?; exit $(( a > b ? a : b )); } ;;
+  langfuse)         cd "$WT" && { "$(kod platform/engine/langfuse langfuse-import)"; a=$?; "$(kod platform/engine/langfuse langfuse-zrodla)" wszystko; b=$?; "$(kod platform/engine/langfuse langfuse-oceny)"; c=$?; m=$(( a > b ? a : b )); exit $(( m > c ? m : c )); } ;;
 esac
