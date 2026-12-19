@@ -502,7 +502,7 @@
 - Kontrola:
     - Testy działania:
         icon: mdi-check-network-outline
-        href: https://github.com/pawellinkshell/homelab/blob/main/docs/aktualizacje.md#wycofanie-po-nieudanym-smoke
+        href: https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/standards/updates/kod/README.md#wycofanie-po-nieudanym-smoke
         description: Smoke wszystkich stosów co 30 min i po każdym wdrożeniu · CT 103
         widget:
           type: customapi
@@ -522,7 +522,7 @@
               label: Stan z
     - Zgodność wdrożeń:
         icon: mdi-source-branch-check
-        href: https://github.com/pawellinkshell/homelab/blob/main/docs/aktualizacje.md#kontrola-rozjazdu-wdrożeń-z-main
+        href: https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/standards/updates/kod/README.md#kontrola-rozjazdu-wdrożeń-z-main-hom-313
         description: Komponenty hostów i stosy CT 101 kontra main, raz na dobę · CT 103
         widget:
           type: customapi
@@ -759,7 +759,7 @@
             target: "{link}"
     - Aplikacje:
         icon: mdi-docker
-        href: https://github.com/pawellinkshell/homelab/blob/main/docs/aktualizacje.md
+        href: https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/standards/updates/kod/README.md
         description: Obrazy Docker w CT 101 i CT 109 (Renovate i WUD), AdGuard i Home Assistant · jeden wiersz na aplikację · wiersz otwiera obrazy stosu
         widget:
           type: customapi

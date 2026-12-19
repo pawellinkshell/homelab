@@ -12,7 +12,7 @@ Unit of work: the sidecar `tailscale` of the stack (`ts-state`, `ts-config/serve
 
 ## Steps
 1. These are owner steps (Tailscale admin and a secret): park them as a „Dla właściciela” ask. [README „Tailscale i Funnel (właściciel)”]
-2. Owner: in Access controls the tag `tag:wymiana` must exist and have the `funnel` node attribute, for this tag only. [README; `docs/service-addresses.md`]
+2. Owner: in Access controls the tag `tag:wymiana` must exist and have the `funnel` node attribute, for this tag only. [README; `.ai/infra/nodes/network/kod/README.md`]
 3. Owner: Settings → Keys → Generate auth key, one-time, with tag `tag:wymiana`. [README]
 4. Owner, in CT 101 (`pct enter 101` on `pve`):
    `cd /opt/wymiana && read -rs -p "Klucz Tailscale: " k && echo && sed -i "s|^TS_AUTHKEY=.*|TS_AUTHKEY=$k|" .env && unset k && docker compose up -d`

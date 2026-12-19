@@ -183,7 +183,7 @@ def dla_collector():
 def dla_remote(src, now):
     """(note, items, level) for Linear or GitHub from the cache; note None = plain count."""
     if not os.environ.get(DLA_FETCH[src][0], "").strip():
-        return "⚪ brak klucza (docs/sekrety.md)", [], 0
+        return "⚪ brak klucza (.ai/platform/services/vaultwarden/kod/README.md)", [], 0
     with LOCK:
         items, ts, err = DLA[src]["items"], DLA[src]["ts"], DLA[src]["error"]
     if items is None:

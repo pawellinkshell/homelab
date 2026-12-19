@@ -3,8 +3,8 @@ type: Module
 description: hoststats API behind the panel tiles: updates, ASUS, PBS, dumps, offsite, owner to-do, deadlines for HA, agents, health, CT 101 disk/memory.
 domain: platform
 code_refs: [.ai/modules/homepage/kod/hoststats/**]
-docs: [.ai/modules/homepage/kod/README.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T14:40:00Z}
+docs: [.ai/modules/homepage/kod/README.md, .ai/infra/nodes/network/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
 stale_after: "2027-02-21"
 ---
 # Homepage: hoststats tiles and API

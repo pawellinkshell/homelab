@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sprawdza spójność adresów 192.168.51.x z mapą w docs/service-addresses.md.
+"""Sprawdza spójność adresów 192.168.51.x z mapą w .ai/infra/nodes/network/kod/README.md.
 
 Reguły (patrz sekcja „Adresacja sieci” w katalogu adresów):
 - każdy adres 192.168.51.x użyty w repo musi być przydzielony w mapie
@@ -13,7 +13,7 @@ import re
 import subprocess
 import sys
 
-DOC = "docs/service-addresses.md"
+DOC = ".ai/infra/nodes/network/kod/README.md"
 PREFIX = "192.168.51."
 IP_RE = re.compile(r"(?<![\d.])192\.168\.51\.(\d{1,3})(?![\d])")
 ADDR_RE = re.compile(r"`\.(\d{1,3})`(?:\s*[–-]\s*`\.(\d{1,3})`)?")

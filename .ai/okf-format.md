@@ -1,7 +1,7 @@
 ---
 type: Guide
 description: Format of the homelab OKF knowledge cards (OKF v0.3) and the local modular-monolith extensions.
-generated: {by: claude-code/homelab, at: 2026-12-19T12:32:51Z}
+generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
 ---
 # OKF cards: format (HOM-179, HOM-185, HOM-450, HOM-451, HOM-455)
 
@@ -131,7 +131,7 @@ No `SOUL.md` (D7: that is the Orca chat bot persona). Never name a file `AGENTS.
 - **Anchor `@/`:** a path starting with `@/` resolves from the nearest ancestor directory of the file that contains a `card.md` (the module, domain or infra unit root); `@/agent/agent.yaml` in `.ai/modules/m/skills/s/SKILL.md` is `.ai/modules/m/agent/agent.yaml`. No such ancestor: the path is an error.
 - **Id `okf:<root>/<path>`:** names a card across roots. `<root>` is `infra`, `platform`, `domains` or `modules`; it resolves to whichever of `.ai/<root>/<path>.md` and `.ai/<root>/<path>/card.md` exists; neither or both existing is an error. Example: `okf:infra/nodes/pve` → `.ai/infra/nodes/pve.md` or `.ai/infra/nodes/pve/card.md`. Only tier 0 has a root card: a bare `okf:infra` / `okf:platform` is `.ai/infra/card.md` / `.ai/platform/card.md` (id `infra`, `platform`); a `card.md` directly in `.ai/domains/` or `.ai/modules/` is an error (HOM-904).
 - **Invariant 1: a module names events, not modules.** A module never names another module (tier 0 cards such as its compute card are fine); module-to-module relations go only through events (`<context>.<noun>.<past verb>`), and `consumers:` and `producer:` live only in the parent domain's `wiring.yaml` (D3), never in a module.
-- **Compute card contract** (`.ai/infra/compute/<id>/card.md`, for T1c): frontmatter `type: lxc | vm` (a local extension of the `type` list above, only for compute cards), `vmid` (Proxmox VMID), `node` (`okf:infra/nodes/<n>`), `ip` (from `docs/service-addresses.md`). The host of a module = field `ct` of `deploy/<x>/manifest.json` → `.ai/infra/compute/<ct>`. The control plane on the hypervisors themselves (`compute/pve-control`, HOM-902) has `type: host` and no `vmid`: it is no guest, so no manifest points at it.
+- **Compute card contract** (`.ai/infra/compute/<id>/card.md`, for T1c): frontmatter `type: lxc | vm` (a local extension of the `type` list above, only for compute cards), `vmid` (Proxmox VMID), `node` (`okf:infra/nodes/<n>`), `ip` (from `.ai/infra/nodes/network/kod/README.md`). The host of a module = field `ct` of `deploy/<x>/manifest.json` → `.ai/infra/compute/<ct>`. The control plane on the hypervisors themselves (`compute/pve-control`, HOM-902) has `type: host` and no `vmid`: it is no guest, so no manifest points at it.
 
 ### module.yaml: runner contract (T5)
 

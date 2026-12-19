@@ -50,12 +50,8 @@ nav:
   - Architektura: architecture.md
   - Event storming (domeny): event-storming.md
   - Usługi i automatyzacje:
-      - Adresy i aliasy: service-addresses.md
-      - Aktualizacje: aktualizacje.md
-      - "iCloud po migracji (rekomendacja)": icloud-po-migracji.md
       - "Jev: pomiar": jev.md
       - "pve-op: operacje root dla agentów": pve-op.md
-      - "Sekrety i sejf Bitwarden": sekrety.md
       - "Tożsamość agentów": tozsamosc-agentow.md
       - "Klucze SSH agenta": klucze-ssh-agenta.md
       - "Bramka pasa 2: polecenia root bez kliknięcia": claude-gate.md
@@ -63,7 +59,6 @@ nav:
       - "Przekazanie pracy agenta": agent-handoff.md
       - "Recenzja PR i auto-merge": pr-review.md
       - "Clean AI Workflow: standard procesu": clean-ai-workflow.md
-      - "Testy regresji agentów": agent-eval.md
       - "Modele agentów i oszczędzanie tokenów": model-routing.md
   - Plany i otwarte wątki: plans.md
 

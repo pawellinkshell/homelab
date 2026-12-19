@@ -2,9 +2,9 @@
 type: Policy
 description: Pick a free address and keep DNS working.
 domain: foundations
-code_refs: [docs/service-addresses.md, .ai/platform/services/straznik-lacza/kod/**]
-docs: [docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T23:55:22Z}
+code_refs: [.ai/infra/nodes/network/kod/README.md, .ai/platform/services/straznik-lacza/kod/**]
+docs: [.ai/infra/nodes/network/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
 stale_after: "2027-02-11"
 ---
 # Network and IP addresses: 192.168.51.0/24
@@ -26,7 +26,7 @@ Infra node card (tier 0): [infra/nodes/network](../infra/nodes/network/card.md).
 1. Check the address map and the router reservation list; check nothing answers (`arping`/ARP).
 2. Take the first free address from `.16`–`.99`.
 3. Ask the owner for a router reservation for the NIC MAC, with the host name as the DNS name.
-4. Add the address to the map in `docs/service-addresses.md` in the same PR; run `python3 scripts/checks/run_checks.py` (IP map check).
+4. Add the address to the map in `.ai/infra/nodes/network/kod/README.md` in the same PR; run `python3 scripts/checks/run_checks.py` (IP map check).
 
 ## Don't
 - Never use `.2`–`.9` or the DHCP pool; never reuse AdGuard's `.13` (HOM-30: CT 103 took it and DNS went down).

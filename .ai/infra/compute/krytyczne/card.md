@@ -6,8 +6,8 @@ ip: 192.168.51.26
 description: Compute unit CT 109 `krytyczne` on node lenovo (192.168.51.26) - Docker host that must survive a CT 101 failure.
 domain: platform
 code_refs: [.ai/infra/compute/krytyczne/kod/utworz-ct.sh, .ai/infra/compute/krytyczne/kod/53krytyczne-docker]
-docs: [.ai/infra/compute/krytyczne/kod/README.md, docs/service-addresses.md, .ai/infra/nodes/lenovo/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T23:55:22Z}
+docs: [.ai/infra/compute/krytyczne/kod/README.md, .ai/infra/nodes/network/kod/README.md, .ai/infra/nodes/lenovo/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
 stale_after: "2027-03-04"
 ---
 # Compute `krytyczne`: CT 109
@@ -16,7 +16,7 @@ Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenov
 
 ## Facts
 - LXC 109 `krytyczne` on `pve`: Debian 13, unprivileged, `nesting=1`, `keyctl=1`, `onboot=1`, 2 cores, 2048 MiB RAM + 512 MiB swap, rootfs 16 GB on `local-lvm`. [`.ai/infra/compute/krytyczne/kod/utworz-ct.sh` `pct create`]
-- Address `192.168.51.26`, MAC `BC:24:11:6C:09:26`, router reservation `krytyczne` (`krytyczne.home`, 2026-11-18). [`docs/service-addresses.md` „Mapa adresów”]
+- Address `192.168.51.26`, MAC `BC:24:11:6C:09:26`, router reservation `krytyczne` (`krytyczne.home`, 2026-11-18). [`.ai/infra/nodes/network/kod/README.md` „Mapa adresów”]
 - Role: services that must keep working when CT 101 fails, kept apart from the shared Docker CT. [`.ai/infra/nodes/lenovo/kod/README.md` „Maszyny i aplikacje”]
 - Docker Engine from docker.com, container logs 10 MB × 3, `live-restore`; agent account `claude` (group `docker`) only from `192.168.51.15` (`ssh krytyczne` in CT 103). [`.ai/infra/compute/krytyczne/kod/README.md`]
 - Created once by `.ai/infra/compute/krytyczne/kod/utworz-ct.sh` (owner, lane 3); its `ct/setup.sh` is reused by CT 110. [`.ai/infra/compute/krytyczne/kod/README.md`]

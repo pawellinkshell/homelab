@@ -35,7 +35,7 @@ invariants:
       containers: [webserver, terminy, gotenberg, tika]
       key: mem_limit
   - id: lan-only-ports
-    why: Ports bind to the CT 101 address only (address map, docs/service-addresses.md).
+    why: Ports bind to the CT 101 address only (address map, .ai/infra/nodes/network/kod/README.md).
     check:
       kind: ports_bound_to
       ip: 192.168.51.12

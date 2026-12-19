@@ -4,7 +4,7 @@ Jedno wejście HTTPS do usług homelabu bez kupowania domeny ([HOM-230](https://
 
 ## Jak to działa
 
-- Mały kontener **CT 107 `lab`**, adres **`192.168.51.24`**, nazwa **`lab.home`** z rezerwacji na routerze. Nazwa działa w AdGuardzie i w routerze, więc także wtedy, gdy AdGuard nie działa ([zasada nazw `.home`](../../../../../docs/service-addresses.md#dns-i-aliasy-home)).
+- Mały kontener **CT 107 `lab`**, adres **`192.168.51.24`**, nazwa **`lab.home`** z rezerwacji na routerze. Nazwa działa w AdGuardzie i w routerze, więc także wtedy, gdy AdGuard nie działa ([zasada nazw `.home`](../../../nodes/network/kod/README.md#dns-i-aliasy-home)).
 - W kontenerze działa **Caddy** (reverse proxy). Każda usługa ma **ten sam numer portu co dotąd**, zmienia się tylko początek adresu: `http://192.168.51.12:8000` → `https://lab.home:8000`.
 - **Własne CA:** certyfikat główny „Homelab CA (lab.home)” tworzy [`ct/setup.sh`](ct/setup.sh) (openssl, ważny 10 lat). Caddy podpisuje nim certyfikat pośredni (7 dni) i certyfikaty usług (12 godzin) i sam je odnawia.
 - **Ograniczenie nazw:** certyfikat główny może podpisać tylko nazwy w domenie `home` i adresy `192.168.51.0/24`. Nawet ktoś, kto ukradłby klucz, nie podrobi strony banku ani Google na urządzeniach, które ufają naszemu CA.

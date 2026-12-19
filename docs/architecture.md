@@ -27,7 +27,7 @@ flowchart TB
 | Okablowanie | Cat6 ekranowany w ścianach, ekranowane gniazda; kable schodzą się w skrzynce teletechnicznej obok routera |
 | Lenovo → router | Przejściówka USB 2,5 GbE (UGREEN) wpięta w port 10G routera — realny limit łącza to 2,5 Gb/s |
 | ASUS → router | Wbudowany Ethernet 1 Gb/s (Realtek) |
-| Dostęp spoza domu | Tailscale na hoście Lenovo `pve` jako subnet router dla `192.168.51.0/24` — szczegóły w [katalogu adresów](service-addresses.md#dostęp-zdalny-tailscale) |
+| Dostęp spoza domu | Tailscale na hoście Lenovo `pve` jako subnet router dla `192.168.51.0/24` — szczegóły w [katalogu adresów](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/network/kod/README.md#dostęp-zdalny-tailscale) |
 
 Plan rozbudowy sieci (SFP+, multi-gig, szybki udział sieciowy) opisuje projekt [Multi-gig, SFP+ i szybki dysk sieciowy](https://linear.app/pawel-linkshell-homelab/project/multi-gig-sfp-i-szybki-dysk-sieciowy-c91cbe8376ce) w Linear.
 
@@ -80,6 +80,6 @@ Internet / sieć domowa
 ## Granice pewności
 
 - Nazwa `pbs` jest nazwą węzła Proxmox VE ASUS-a. Usługa PBS (`proxmox-backup-server` 4.2.8-1) działa bezpośrednio na tym hoście, nie w VM/CT — ASUS PVE nie ma żadnych gości (potwierdzone 2026-11-06).
-- Niektóre adresy usług nie zostały podane. Są oznaczone jako `TODO: Uzupełnij` w [katalogu adresów](service-addresses.md).
+- Niektóre adresy usług nie zostały podane. Są oznaczone jako `TODO: Uzupełnij` w [katalogu adresów](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/network/kod/README.md).
 - Timery, interfejsy, dostępność WoL i ustawienia baterii należy traktować jako ostatnio zaobserwowany stan, dopóki nie zostaną ponownie sprawdzone. Timer Immicha o 04:00 jest wyłączony; hook `vzdump` uruchamia backup po zakończeniu zadania na `pbs-wd12`. Incydent utraty łączności z Lenovo PVE 2026-11-06 zakończył się ręcznym wyłączeniem i ponownym uruchomieniem hosta; błąd `termproxy` wskazuje na problem PTY, ale nie wyjaśnia przyczyny niedostępności hosta. Zobacz [incydent i diagnostykę](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/lenovo/kod/README.md#incydent-lenovo-link-2026-11-06).
 

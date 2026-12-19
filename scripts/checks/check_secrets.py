@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Every secret file named in the repo has a row in the secrets registry (HOM-235).
 
-The registry is docs/sekrety.md (HOM-226): where each secret lives, what it is for,
+The registry is .ai/platform/services/vaultwarden/kod/README.md (HOM-226): where each secret lives, what it is for,
 whether it belongs in the vault. Values are never in the repo, only paths.
 
 A path counts as a secret when it matches SECRET_RE (stack .env and <name>.env files, sekrety/
@@ -19,7 +19,7 @@ import re
 import subprocess
 import sys
 
-REGISTRY = "docs/sekrety.md"
+REGISTRY = ".ai/platform/services/vaultwarden/kod/README.md"
 
 SECRET_RE = re.compile(
     r"(?:/opt/[a-z0-9-]+/(?:[a-z0-9-]+/)?(?:[a-z0-9-]*\.env|admin-password|eb-private\.pem)(?![\w-]|\.\w)"

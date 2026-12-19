@@ -14,7 +14,7 @@
 # pomija dostawcę „custom” i alert (ostrzeżenie w dzienniku), sondy działają dalej.
 # Grupy (HOM-608): host i gość, w którym działa usługa: „Lenovo · CT 101 docker”, „Lenovo · VM 100
 # Home Assistant”, „ASUS” (host pbs, działa tylko nocą), „ASUS · CT 201 kopia iPhone'a” (HOM-609); router i internet w „Sieć i internet”. Nowa sonda
-# trafia do grupy gościa z jej adresu (mapa: docs/service-addresses.md). Zmiana grupy = nowy klucz
+# trafia do grupy gościa z jej adresu (mapa: .ai/infra/nodes/network/kod/README.md). Zmiana grupy = nowy klucz
 # sondy w Gatusie, więc jej historia zaczyna się od nowa.
 # Aplikacje sprawdzamy pod adresem w LAN (CT 101: 192.168.51.12, panel w CT 109: 192.168.51.26),
 # tak jak siteMonitor.

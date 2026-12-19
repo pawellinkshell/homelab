@@ -3,8 +3,8 @@ type: Module
 description: Module wymiana - second FileBrowser Quantum in CT 101 for file exchange with friends, context media of personal-data; configured as the public instance behind Tailscale Funnel, sees only its own folder, files cleaned after 30 days, deployed automatically except data/config.yaml.
 parent: personal-data
 code_refs: [.ai/modules/wymiana/kod/**]
-docs: [.ai/modules/wymiana/kod/README.md, docs/service-addresses.md, .ai/infra/nodes/lenovo/kod/README.md, .ai/platform/standards/sso/card.md, docs/sekrety.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T14:07:25Z}
+docs: [.ai/modules/wymiana/kod/README.md, .ai/infra/nodes/network/kod/README.md, .ai/infra/nodes/lenovo/kod/README.md, .ai/platform/standards/sso/card.md, .ai/platform/services/vaultwarden/kod/README.md, .ai/platform/standards/updates/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
 stale_after: "2027-03-04"
 ---
 # Module: wymiana
@@ -19,11 +19,11 @@ Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `med
 - Login: password only (min 16, no signup, passkey off), session 4 h. [`.ai/modules/wymiana/kod/data/config.yaml` `auth`]
 - Sharing is the owner's action in the UI: a link with expiry and password, optionally a download limit or „allow create” so a friend can upload; the password goes by another channel. [README „Jak wysłać plik znajomemu”]
 - `sprzatanie` once a day deletes files with `ctime` older than 30 days, then empty folders unchanged that long. [compose `command`]
-- Secrets, names only: `/opt/wymiana/.env` (`TS_AUTHKEY`, used only while the node is logged out) and `/opt/wymiana/admin-password` (vault entry `Wymiana plików — admin`). Standard: [secrets](okf:platform/standards/secrets). [compose; `.env.example`; `docs/sekrety.md`]
+- Secrets, names only: `/opt/wymiana/.env` (`TS_AUTHKEY`, used only while the node is logged out) and `/opt/wymiana/admin-password` (vault entry `Wymiana plików — admin`). Standard: [secrets](okf:platform/standards/secrets). [compose; `.env.example`; `.ai/platform/services/vaultwarden/kod/README.md`]
 - Data: `/opt/wymiana/data` (`config.yaml` from the repo, `database.sqlite`) and `/opt/wymiana/ts-state` (node identity). [compose; README „Kopia i aktualizacje”]
 - Backup: `/opt/wymiana` in vzdump of CT 101; `/mnt/crucial/wymiana` and the cache have no nightly copy, on purpose for the temporary exchange files. Standard: [backup](okf:platform/standards/backup). [[generated.md](@/generated.md); README „Kopia i aktualizacje”; `.ai/okf/backup.md`]
 - Monitoring: Homepage tile „Wymiana plików (FileBrowser)” in group „Pliki”, its status from the metrics exporter for `filebrowser` and `tailscale`; smoke `wymiana` checks container state only, and there is no browser test. [the start panel's services.yaml; `.ai/platform/services/smoke/kod/smoke.py`; `.ai/platform/services/smoke/kod/e2e.py` `BEZ_E2E`]
-- Updates: Renovate merges non-major image bumps and renowacja deploys them with smoke and rollback (`AUTO`); majors stay with the owner. [`renovate.json`; `.ai/platform/services/smoke/kod/renowacja.py` `AUTO`; `docs/aktualizacje.md`]
+- Updates: Renovate merges non-major image bumps and renowacja deploys them with smoke and rollback (`AUTO`); majors stay with the owner. [`renovate.json`; `.ai/platform/services/smoke/kod/renowacja.py` `AUTO`; `.ai/platform/standards/updates/kod/README.md`]
 
 ## Glossary
 - Funnel: the Tailscale feature that publishes a tailnet HTTPS name to the internet.

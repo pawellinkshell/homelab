@@ -114,7 +114,7 @@ Do sprawdzenia po zalogowaniu węzła: link w Safari na iPhonie poza domem (sie�
 - Zero przekierowań portów na routerze (brak dostępu do routera, a otwarty port to ryzyko).
 - Znajomy to osoba nietechniczna, często z iPhonem: najlepiej klika link i pobiera plik, bez konta i bez instalowania VPN.
 - Wymiana działa w obie strony (znajomy też może przesłać plik), ale przede wszystkim: ja wysyłam, on pobiera.
-- Pasuje do tego, co już jest: FileBrowser Quantum w CT 101 (tylko LAN, [`.ai/modules/filebrowser/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/modules/filebrowser/kod)) i wzorzec Tailscale Serve ([service-addresses.md](../../../../docs/service-addresses.md)).
+- Pasuje do tego, co już jest: FileBrowser Quantum w CT 101 (tylko LAN, [`.ai/modules/filebrowser/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/modules/filebrowser/kod)) i wzorzec Tailscale Serve ([service-addresses.md](../../../infra/nodes/network/kod/README.md)).
 
 ### Porównanie
 
@@ -163,4 +163,4 @@ Stos [`.ai/modules/wymiana/kod`](https://github.com/pawellinkshell/homelab/tree/
 2. Kafelek Homepage, backup (konfiguracja i `/var/lib/tailscale`; sama zawartość `wymiana` jest tymczasowa i może być poza backupem), automatyczne aktualizacje (Renovate + WUD).
 3. Timer czyszczący pliki starsze niż 30 dni.
 4. Test: link z hasłem i terminem w Safari na iPhonie poza domem, wygasanie, brak dostępu do `/mnt/crucial/media`.
-5. Aktualizacja `service-addresses.md` (sekcja Tailscale, z adnotacją o Funnel).
+5. Aktualizacja mapy adresów w `.ai/infra/nodes/network/kod/README.md` (sekcja Tailscale, z adnotacją o Funnel).

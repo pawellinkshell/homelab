@@ -8,7 +8,7 @@ description: Sets or replaces the Last.fm API key and shared secret of Navidrome
 Unit of work: `ND_LASTFM_APIKEY` and `ND_LASTFM_SECRET` in `/opt/navidrome/.env`. Module card: [card.md](@/card.md); secrets: [standard](okf:platform/standards/secrets).
 
 ## When
-- „Klucz-API Last.fm jest nieskonfigurowany”, or a new key (vault entry `Token Last.fm — Navidrome`). [`.ai/modules/navidrome/kod/README.md`; `docs/sekrety.md`]
+- „Klucz-API Last.fm jest nieskonfigurowany”, or a new key (vault entry `Token Last.fm — Navidrome`). [`.ai/modules/navidrome/kod/README.md`; `.ai/platform/services/vaultwarden/kod/README.md`]
 
 ## Steps
 1. Owner steps (an account and secrets): park them as a „Dla właściciela” ask. API account: https://www.last.fm/api/account/create. [README „Last.fm (HOM-119)”]

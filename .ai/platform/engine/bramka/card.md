@@ -4,7 +4,7 @@ description: Read-only Caddy gate through which agents read Immich, Paperless, t
 domain: platform
 code_refs: [.ai/platform/engine/bramka/kod/**, .ai/platform/engine/zapora-agentow/kod/**, .ai/platform/services/smoke/kod/smoke.py, .ai/platform/services/smoke/kod/zapora.py, scripts/agent/ha-admin, .ai/platform/engine/bramka/agent/events.yaml, .ai/platform/engine/bramka/agent/invariants.yaml, .ai/platform/engine/bramka/agent/agent.yaml]
 docs: [docs/bramka-podgladu.md, .ai/modules/pocket-id/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T20:51:29Z}
+generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
 stale_after: "2027-02-11"
 ---
 # Agent gate (bramka podglądu)
@@ -30,7 +30,7 @@ Agent files (`agent.yaml`, `events.yaml`, `invariants.yaml`) sit in `agent/` nex
 - 8205 = agent browser MCP, 127.0.0.1 = its proxy :8299 (sources allowed besides .15/.16); see [agent-browser](../../../okf/agent-browser.md).
 
 ## Do
-1. New service without a gate credential: one `import zdrowie_aplikacji <name> <host:port> <path>` line under :8200 and `f"{ZDROWIE}/<name>"` in smoke. New service with one: add a port block in `Caddyfile` (import `wejscie`, `@zapis`, `@brak_danych`, `route { import odmowy … }`), a `BRAMKA`/`BRAMKA_ZAPIS` entry in `.ai/platform/services/smoke/kod/smoke.py`, a row in `docs/bramka-podgladu.md`, port in `docs/service-addresses.md` and `network-ip` card.
+1. New service without a gate credential: one `import zdrowie_aplikacji <name> <host:port> <path>` line under :8200 and `f"{ZDROWIE}/<name>"` in smoke. New service with one: add a port block in `Caddyfile` (import `wejscie`, `@zapis`, `@brak_danych`, `route { import odmowy … }`), a `BRAMKA`/`BRAMKA_ZAPIS` entry in `.ai/platform/services/smoke/kod/smoke.py`, a row in `docs/bramka-podgladu.md`, port in `.ai/infra/nodes/network/kod/README.md` and `network-ip` card.
 2. Validate without a local binary: `ssh docker 'docker run --rm -i caddy:2.11.9-alpine sh -c "cat > /tmp/C; caddy validate --adapter caddyfile --config /tmp/C" # HOM-xx' < .ai/platform/engine/bramka/kod/Caddyfile` (needs env vars set with `-e`).
 3. Deploy after the owner merge: `ssh pve-op deploy-diff bramka`, `ssh pve-op deploy bramka`, then `python3 .ai/platform/services/smoke/kod/smoke.py bramka` and `python3 .ai/platform/services/smoke/kod/e2e.py` (no automatic rollback: on ❌ revert PR).
 

@@ -52,7 +52,7 @@ Węzły logują się jednym tagowanym kluczem (`tag:usluga`). Tagowane węzły n
 - **Immich:** Ustawienia → Sieć → **Automatyczna zmiana adresu URL**: sieć domowa `http://192.168.51.12:2283`, adres zewnętrzny `https://immich.tail5ef6d5.ts.net`.
 - **Home Assistant (Companion):** Ustawienia → Aplikacja towarzysząca → serwer → **Zewnętrzny URL** `https://ha.tail5ef6d5.ts.net`, **Wewnętrzny URL** `http://ha.home` dla domowej sieci Wi-Fi.
 
-iPhone z Tailscale On Demand ma Tailscale wyłączony w domowym Wi-Fi, więc w domu otwiera adresy LAN; adresy `*.ts.net` działają w domu dopiero po ręcznym włączeniu Tailscale ([Adresy usług](../../../../docs/service-addresses.md#uslugi-tylko-w-tailnecie)).
+iPhone z Tailscale On Demand ma Tailscale wyłączony w domowym Wi-Fi, więc w domu otwiera adresy LAN; adresy `*.ts.net` działają w domu dopiero po ręcznym włączeniu Tailscale ([Adresy usług](../../../infra/nodes/network/kod/README.md#usługi-tylko-w-tailnecie)).
 
 ## Sprawdzenie
 

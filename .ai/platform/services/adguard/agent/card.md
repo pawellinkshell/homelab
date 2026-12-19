@@ -2,8 +2,8 @@
 type: Module
 description: CT 102 AdGuard Home (192.168.51.13): primary DNS of the home network; router 192.168.51.1 is the fallback.
 code_refs: [.ai/platform/services/adguard/agent/events.yaml, .ai/platform/services/adguard/agent/invariants.yaml, .ai/platform/services/adguard/agent/agent.yaml]
-docs: [docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
+docs: [.ai/infra/nodes/network/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
 stale_after: "2027-02-22"
 ---
 # CT 102 `adguard` (DNS) (host agent card)

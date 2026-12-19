@@ -44,9 +44,9 @@ ssh pve-op app-diff immich
 python3 .ai/platform/services/smoke/kod/wdroz.py immich   # app-deploy + smoke, app-rollback przy ❌
 ```
 
-Przed zmianą wersji Immicha najpierw zrzut bazy (`pg_dumpall` do `/opt/immich/pre-pr<N>.sql.gz`, [`docs/aktualizacje.md`](../../../../docs/aktualizacje.md)): `app-rollback` przywraca pliki, nie bazę po migracji.
+Przed zmianą wersji Immicha najpierw zrzut bazy (`pg_dumpall` do `/opt/immich/pre-pr<N>.sql.gz`, [`.ai/platform/standards/updates/kod/README.md`](../../../platform/standards/updates/kod/README.md)): `app-rollback` przywraca pliki, nie bazę po migracji.
 
-Aktualizacje obrazów z Renovate nie wdrażają się same (Immich nie jest w `AUTO` w `.ai/platform/services/smoke/kod/renowacja.py`, powód w `RECZNE`, [HOM-420](https://linear.app/pawel-linkshell-homelab/issue/HOM-420)): Immich przy starcie migruje bazę Postgres, a `app-rollback` przywraca tylko pliki compose, więc automatyczne wycofanie uruchomiłoby stary obraz na nowej bazie. Po scaleniu PR Renovate agent czyta informacje o wydaniu, robi zrzut bazy (`docs/aktualizacje.md`, „Procedura wdrożenia (agent)”) i `python3 .ai/platform/services/smoke/kod/wdroz.py immich`. Do czasu wdrożenia stos jest na liście kafelka „Zgodność wdrożeń”.
+Aktualizacje obrazów z Renovate nie wdrażają się same (Immich nie jest w `AUTO` w `.ai/platform/services/smoke/kod/renowacja.py`, powód w `RECZNE`, [HOM-420](https://linear.app/pawel-linkshell-homelab/issue/HOM-420)): Immich przy starcie migruje bazę Postgres, a `app-rollback` przywraca tylko pliki compose, więc automatyczne wycofanie uruchomiłoby stary obraz na nowej bazie. Po scaleniu PR Renovate agent czyta informacje o wydaniu, robi zrzut bazy (`.ai/platform/standards/updates/kod/README.md`, „Procedura wdrożenia (agent)”) i `python3 .ai/platform/services/smoke/kod/wdroz.py immich`. Do czasu wdrożenia stos jest na liście kafelka „Zgodność wdrożeń”.
 
 ## Duplikaty: ocena i bezpieczne sprzątanie (HOM-9)
 

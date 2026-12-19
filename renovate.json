@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Aktualizacje obrazów Docker w deploy/*/docker-compose.yml (HOM-44) oraz obrazów i pakietów pip budowanych lokalnie: proxy wizjera (HOM-114), beets i essentia (HOM-117), archiwum poczty (HOM-123), terminy Paperlessa z Claude Code (HOM-215), zbieracz danych zdrowotnych (HOM-278). Opis: docs/aktualizacje.md, sekcja Faza 4.",
+  "description": "Aktualizacje obrazów Docker w deploy/*/docker-compose.yml (HOM-44) oraz obrazów i pakietów pip budowanych lokalnie: proxy wizjera (HOM-114), beets i essentia (HOM-117), archiwum poczty (HOM-123), terminy Paperlessa z Claude Code (HOM-215), zbieracz danych zdrowotnych (HOM-278). Opis: .ai/platform/standards/updates/kod/README.md, sekcja Faza 4.",
   "extends": [
     "config:recommended",
     "docker:pinDigests",

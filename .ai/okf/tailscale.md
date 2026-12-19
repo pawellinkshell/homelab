@@ -3,8 +3,8 @@ type: Module
 description: Tailnet names (*.tail5ef6d5.ts.net) for apps: per-stack sidecars, the shared `tailnet` stack, subnet route for the rest.
 domain: foundations
 code_refs: [.ai/modules/tailnet/kod/**]
-docs: [.ai/modules/tailnet/kod/README.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-14T20:55:48Z}
+docs: [.ai/modules/tailnet/kod/README.md, .ai/infra/nodes/network/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
 stale_after: "2027-02-13"
 ---
 # Tailscale: app names in the tailnet
@@ -21,7 +21,7 @@ stale_after: "2027-02-13"
 
 ## Do
 1. New name for an app in another stack: add a service to `.ai/modules/tailnet/kod/docker-compose.yml` (image line per service for Renovate) + `ts-config/<name>/serve.json` + manifest entry; for a new stack prefer a sidecar in that stack.
-2. Same PR: tile `tailscale: <name>.tail5ef6d5.ts.net` (services.yaml), bookmark in „Poza domem (Tailscale)” (bookmarks.yaml), row in `docs/service-addresses.md` (table + „Dostęp zdalny”).
+2. Same PR: tile `tailscale: <name>.tail5ef6d5.ts.net` (services.yaml), bookmark in „Poza domem (Tailscale)” (bookmarks.yaml), row in `.ai/infra/nodes/network/kod/README.md` (table + „Dostęp zdalny”).
 3. Login needs the owner's key: park a „Dla właściciela” ask; never ask for the key in chat.
 
 ## Don't

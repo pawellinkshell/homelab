@@ -66,4 +66,4 @@ Testy: `python3 .ai/platform/services/vzdump-check/kod/test_vzdump_check.py`.
 
 ## Kopia i aktualizacje
 
-Stanu nie ma (tylko dziennik), więc kopii nie potrzeba. Skrypt używa `pvesh` i Pythona z systemu hosta; aktualizują się z hostem `pve` w oknie serwisowym ([Aktualizacje](../../../../../docs/aktualizacje.md)). Nowa wersja skryptu: PR i `ssh pve-op deploy vzdump-check`.
+Stanu nie ma (tylko dziennik), więc kopii nie potrzeba. Skrypt używa `pvesh` i Pythona z systemu hosta; aktualizują się z hostem `pve` w oknie serwisowym ([Aktualizacje](../../../standards/updates/kod/README.md)). Nowa wersja skryptu: PR i `ssh pve-op deploy vzdump-check`.

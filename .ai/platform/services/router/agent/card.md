@@ -2,8 +2,8 @@
 type: Module
 description: Router ASUS RT-AX89X 192.168.51.1: gateway, DHCP, reservations, fallback DNS; agents read only, the owner changes it.
 code_refs: [.ai/platform/services/router/agent/events.yaml, .ai/platform/services/router/agent/invariants.yaml, .ai/platform/services/router/agent/agent.yaml]
-docs: [docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
+docs: [.ai/infra/nodes/network/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
 stale_after: "2027-02-22"
 ---
 # Router ASUS RT-AX89X (read only) (host agent card)
@@ -17,7 +17,7 @@ Narrow host agent (HOM-516). Rules: `invariants.yaml`; events: `events.yaml`; ag
 - No agent has router access: the agent prepares the reservation request (MAC, IP, name) for the owner.
 
 ## Do
-1. Before a static IP: map in `docs/service-addresses.md`, ARP from a host, then an owner ask for the reservation (card [network-ip](../../../../okf/network-ip.md)).
+1. Before a static IP: map in `.ai/infra/nodes/network/kod/README.md`, ARP from a host, then an owner ask for the reservation (card [network-ip](../../../../okf/network-ip.md)).
 
 ## Don't
 - Never log in to the router, change DHCP, DNS, port forwarding or firmware.

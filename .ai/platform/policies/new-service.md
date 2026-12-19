@@ -5,10 +5,10 @@ description: A new CT/VM, app or service ships with a Homepage tile, a backup an
 domain: platform
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-12-04T23:25:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
 sources:
   - {id: CLAUDE.md, resource: "https://github.com/pawellinkshell/homelab/blob/main/CLAUDE.md"}
-  - {id: service-addresses, resource: "https://github.com/pawellinkshell/homelab/blob/main/docs/service-addresses.md"}
+  - {id: service-addresses, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/network/kod/README.md"}
 ---
 # Policy: Every new guest or service is complete
 

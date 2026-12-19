@@ -2,7 +2,7 @@
 # HOM-374: Node.js (LTS line NODE_MAJOR), pyright (npm) and claude-hud (pinned commit) for
 # the `claude` account in CT 103, all under ~/.local (the account has no sudo). okf and gh also
 # serve the owner's laptop (`node-update okf`, `node-update gh`; HOM-757).
-# Daily from the user crontab (docs/aktualizacje.md); safe to rerun. Not run as root.
+# Daily from the user crontab (.ai/platform/standards/updates/kod/README.md); safe to rerun. Not run as root.
 # `instaluj-wsl`: a daily systemd user timer in the laptop's WSL (HOM-1527).
 set -euo pipefail
 [ "$(id -u)" -ne 0 ] || { echo "node-update: run as the claude account, not root" >&2; exit 1; }

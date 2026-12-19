@@ -3,8 +3,8 @@ type: Module
 description: Module tailnet - shared Tailscale Serve nodes in CT 101 that give LAN apps without their own sidecar an HTTPS name in the tailnet; context network of foundations, stack tailnet.
 parent: foundations
 code_refs: [.ai/modules/tailnet/kod/**]
-docs: [.ai/modules/tailnet/kod/README.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
+docs: [.ai/modules/tailnet/kod/README.md, .ai/infra/nodes/network/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
 stale_after: "2027-03-10"
 ---
 # Module: tailnet

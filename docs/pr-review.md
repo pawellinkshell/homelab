@@ -47,7 +47,7 @@ Decyzja właściciela z 25.11: reguły formy są sztywne i sprawdzane determinis
 
 ## Ewaluacja przed recenzją (HOM-788)
 
-PR ze ścieżkami typu `model-prompt` potrzebuje przed scaleniem zaliczonej ewaluacji `agent-eval-rfc` swojej głowicy ([opis](agent-eval.md#bramka-przed-scaleniem)). `pr-review` sprawdza ją przed płatnym przebiegiem:
+PR ze ścieżkami typu `model-prompt` potrzebuje przed scaleniem zaliczonej ewaluacji `agent-eval-rfc` swojej głowicy ([opis](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/agent-eval/kod/README.md#bramka-przed-scaleniem)). `pr-review` sprawdza ją przed płatnym przebiegiem:
 
 | Stan ewaluacji głowicy | Co robi `pr-review` |
 |---|---|

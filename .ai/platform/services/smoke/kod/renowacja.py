@@ -704,7 +704,7 @@ def one_pass(now, dry=False):
                 continue
             for pr in prs:
                 comment(pr, f"ℹ️ `renowacja`: `{stack}` bez automatycznego wdrożenia: {why}. "
-                            f"Wdrożenie ręczne: docs/aktualizacje.md, „Procedura wdrożenia "
+                            f"Wdrożenie ręczne: .ai/platform/standards/updates/kod/README.md, „Procedura wdrożenia "
                             f"(agent)”." + tail, dry)
             del pending[stack]
             continue
@@ -724,7 +724,7 @@ def one_pass(now, dry=False):
                 continue
             for pr in prs:
                 comment(pr, f"ℹ️ `renowacja`: `{stack}` bez automatycznego wdrożenia: {why}. Wdrożenie "
-                            f"ręczne: docs/aktualizacje.md, „Procedura wdrożenia (agent)”." + tail, dry)
+                            f"ręczne: .ai/platform/standards/updates/kod/README.md, „Procedura wdrożenia (agent)”." + tail, dry)
         elif rc == 1:
             ident, url, revert = fail_report(stack, entry, out, head, dry)
             state["wstrzymane"][stack] = ident
@@ -787,7 +787,7 @@ def agent_issue(stack, entry, why, out):
            "Zmiany Renovate poza docker-compose.yml wdraża agent, a")
         + f" nikt go jeszcze nie wdrożył. Agent: przejrzeć "
         f"`ssh pve-op app-diff {stack}` i wdrożyć ręcznie przez `wdroz.py {stack}` "
-        f"(docs/aktualizacje.md, „Procedura wdrożenia (agent)”)."
+        f"(.ai/platform/standards/updates/kod/README.md, „Procedura wdrożenia (agent)”)."
         + (f"\n\n+++ Agent notes\n\n```\n{out[-OUT_LIMIT:]}\n```\n\n+++" if out else ""),
         labels=AGENT_LABELS, key=stack_key("renowacja-partia", stack, entry))
 
