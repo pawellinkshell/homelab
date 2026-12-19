@@ -45,11 +45,19 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), *[".."] * 5))  # 
 sys.path.insert(0, os.path.join(ROOT, "scripts", "agent"))
 sys.path.insert(0, os.path.join(ROOT, ".ai", "platform", "engine", "orca", "kod"))
 import rejestr  # noqa: E402  HOM-659: Orca run registry
+
+
+def _kod(unit, name):
+    """New unit folder first, then scripts/agent (HOM-1810)."""
+    new = os.path.join(ROOT, ".ai/platform/engine", unit, "kod", name)
+    return new if os.path.exists(new) else os.path.join(ROOT, "scripts/agent", name)
+
+
 HOME = os.path.expanduser("~")
 STAN = os.environ.get("HIGIENA_STAN", os.path.join(HOME, ".local/state/homelab/higiena.json"))
 GH = os.environ.get("HIGIENA_GH", os.path.join(HOME, ".local/bin/gh"))
-LINEAR = os.environ.get("HIGIENA_LINEAR", os.path.join(ROOT, "scripts/agent/linear"))
-ZDARZENIE = os.environ.get("ZDARZENIE_BIN", os.path.join(ROOT, "scripts/agent/zdarzenie"))
+LINEAR = os.environ.get("HIGIENA_LINEAR", _kod("pr-flow", "linear"))
+ZDARZENIE = os.environ.get("ZDARZENIE_BIN", _kod("ledger", "zdarzenie"))
 
 EVENT = "factory.hygiene.reported"
 WORKFLOW = "higiena"
@@ -541,11 +549,10 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, os.path.join(ROOT, "scripts", "agent"))
-    try:
+    from pathlib import Path
+    repo = next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), None)
+    if repo:  # no repo = an installed copy; in a repo a missing zdalnie.py must crash (HOM-1810)
+        sys.path[:0] = [str(repo / d) for d in (".ai/platform/engine/claude-code/kod", "scripts/agent")]
         import zdalnie
-    except ModuleNotFoundError:
-        pass  # installed copy without scripts/agent
-    else:
         zdalnie.tylko_ct103("higiena")
     sys.exit(main())

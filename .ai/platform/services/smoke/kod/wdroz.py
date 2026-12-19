@@ -293,12 +293,13 @@ def kind(name):
 
 def ledger(ev):
     """One deployments.smoke.finished event per run in the agent ledger (HOM-581); never fails the deploy."""
-    for root in (os.path.join(HERE, *[".."] * 5), os.path.expanduser("~/homelab")):
-        tool = os.path.join(root, "scripts", "agent", "zdarzenie")
+    roots = (os.path.join(HERE, *[".."] * 5), os.path.expanduser("~/homelab"))
+    for tool in (os.path.join(root, d, "zdarzenie") for root in roots
+                 for d in (".ai/platform/engine/ledger/kod", "scripts/agent")):  # HOM-1810: new place first
         if os.path.isfile(tool):
             break
     else:
-        print("wdroz: brak scripts/agent/zdarzenie: wynik nie trafił do dziennika", file=sys.stderr)
+        print("wdroz: brak skryptu zdarzenie (ledger/kod ani scripts/agent): wynik nie trafił do dziennika", file=sys.stderr)
         return
     try:
         r = subprocess.run([sys.executable, "-I", tool, "dodaj", "deployments.smoke.finished",
@@ -395,11 +396,10 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, os.path.join(HERE, *[".."] * 5, "scripts", "agent"))
-    try:
+    from pathlib import Path
+    repo = next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), None)
+    if repo:  # no repo = an installed copy; in a repo a missing zdalnie.py must crash (HOM-1810)
+        sys.path[:0] = [str(repo / d) for d in (".ai/platform/engine/claude-code/kod", "scripts/agent")]
         import zdalnie  # HOM-757: on the owner's laptop the deploy and smoke run in CT 103
-    except ModuleNotFoundError:  # the installed copy (homelab-renowacja) has no scripts/agent
-        pass
-    else:
         zdalnie.przekaz("wdroz", sys.argv[1:])
     sys.exit(main())

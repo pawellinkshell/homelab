@@ -41,7 +41,8 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "../../../../.."))
 OBSZARY = os.path.join(ROOT, ".ai/orca/obszary.yaml")
-LINEAR = os.environ.get("TRIAGE_LINEAR", os.path.join(ROOT, "scripts/agent/linear"))
+_LINEAR = [os.path.join(ROOT, d, "linear") for d in (".ai/platform/engine/pr-flow/kod", "scripts/agent")]  # HOM-1810
+LINEAR = os.environ.get("TRIAGE_LINEAR", next((p for p in _LINEAR if os.path.exists(p)), _LINEAR[-1]))
 STAN = os.path.expanduser(os.environ.get("TRIAGE_STAN", "~/.local/state/homelab/triage.json"))
 WORKFLOW = "triage"
 SLOTY = ((7, 15), (17, 15))      # local start times; a slot stays open for 2 h
