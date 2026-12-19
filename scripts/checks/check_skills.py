@@ -27,8 +27,9 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
 
-ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+ROOT = str(next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), Path(__file__).resolve().parents[2]))
 SKILLS = os.path.join(ROOT, ".claude", "skills")
 KNOWN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "skills_znane.json")
 

@@ -72,7 +72,7 @@ def main():
     files = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard"],
                            capture_output=True, text=True, check=True).stdout.split()
     for path in files:
-        if path.startswith("scripts/checks/"):
+        if path.startswith(("scripts/checks/", ".ai/platform/engine/checks/kod/")):  # HOM-1809: old and new folder
             continue
         try:
             text = open(path, encoding="utf-8").read()

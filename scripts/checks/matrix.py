@@ -14,8 +14,10 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
 
-ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+# the repo root from the old or the new folder (HOM-1809)
+ROOT = str(next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), Path(__file__).resolve().parents[2]))
 MATRIX = os.path.join(ROOT, ".ai", "verifiability-matrix.json")
 KINDS = ("static", "behavioral", "cross")
 # advisory (HOM-859): information for the review, run by hand or by a timer, never by run_checks.py
@@ -103,9 +105,8 @@ AGENTS = (".ai/modules/*/agent/agent.yaml", ".ai/platform/engine/*/agent/agent.y
 
 def _modules():
     """{module: write_paths} from the module and platform-service agent.yaml files (HOM-1115)."""
-    okf = os.path.join(ROOT, "scripts", "okf")
-    if okf not in sys.path:
-        sys.path.insert(0, okf)
+    okf = [os.path.join(ROOT, d) for d in (".ai/platform/engine/okf/kod", "scripts/okf")]  # HOM-1809
+    sys.path[:0] = [d for d in okf if d not in sys.path]
     import miniyaml  # the YAML subset of the cards, as check_okf.py reads them
     out = {}
     for pattern in AGENTS:

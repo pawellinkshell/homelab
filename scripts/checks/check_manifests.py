@@ -14,8 +14,9 @@ import importlib.util
 import json
 import os
 import sys
+from pathlib import Path
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ROOT = str(next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), Path(__file__).resolve().parents[2]))
 PVE_OP = os.path.join(ROOT, ".ai", "platform", "services", "pve-op", "kod", "pve-op")
 
 

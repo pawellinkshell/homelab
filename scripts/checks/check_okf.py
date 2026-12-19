@@ -68,9 +68,11 @@ import posixpath
 import re
 import subprocess
 import sys
+from pathlib import Path
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-sys.path.insert(0, os.path.join(ROOT, "scripts", "okf"))
+ROOT = str(next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), Path(__file__).resolve().parents[2]))
+OKF_PATH = [os.path.join(ROOT, d) for d in (".ai/platform/engine/okf/kod", "scripts/okf")]  # HOM-1809
+sys.path[:0] = OKF_PATH
 import miniyaml  # noqa: E402
 import claims as claims_mod  # noqa: E402
 import refs as ref_mod  # noqa: E402
@@ -940,7 +942,7 @@ def scorecard(binary=None):
 
 def index_generated(root=ROOT):
     """Errors unless .ai/okf/index.md equals the output of scripts/okf/indeks.py (HOM-1113)."""
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "okf"))
+    sys.path[:0] = OKF_PATH
     import indeks  # lazy: indeks imports this module
     try:
         want = indeks.generate(root)
