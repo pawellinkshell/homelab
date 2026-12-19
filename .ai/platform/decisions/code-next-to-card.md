@@ -9,7 +9,6 @@ generated: {by: claude-code/homelab, at: 2026-12-18T20:51:29Z}
 sources:
   - {id: HOM-1657, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-1657"}
   - {id: HOM-1658, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-1658"}
-  - {id: map, resource: "https://github.com/pawellinkshell/homelab/blob/main/scripts/okf/jednostki.json"}
 ---
 # Decision: Code next to its card, one README per unit
 
