@@ -196,6 +196,11 @@ class FindingsTest(unittest.TestCase):
         for content in (b"\x89PNG\0\0", b"\xff\xfe\xfa", b"a" * (1024 * 1024 + 1), None):
             self.assertEqual(self.blob_findings(content), refusal)
 
+    def test_unit_agent_write_paths(self):  # HOM-1794 A2: agent/ next to an engine or compute card
+        read = reader(**{".ai/platform/engine/bramka/agent/agent.yaml": "write_paths: [a/**]\n",
+                         ".ai/infra/compute/docker/agent/agent.yaml": "write_paths: [b/**]\n"})
+        self.assertEqual(rb.write_paths(read, ["bramka", "docker"]), {"bramka": ["a/**"], "docker": ["b/**"]})
+
     def test_scope_write_paths(self):
         out = rb.findings([mod("deploy/jellyfin/a.yaml"), mod("deploy/homepage/a.yaml")],
                           reader(), ["homepage"])
@@ -268,7 +273,7 @@ class FindingsTest(unittest.TestCase):
         loader.exec_module(kontekst)
         # HOM-1127: kontekst reads the platform service root too, in the same order as K3
         self.assertEqual(rb.AGENT_DIRS, kontekst.AGENT_DIRS)
-        self.assertEqual(rb.AGENT_DIRS[1], ".ai/platform/services/{}/agent")
+        self.assertEqual(rb.AGENT_DIRS[-1], ".ai/platform/services/{}/agent")
 
     def test_platform_service_file_alone_decides(self):
         # HOM-1110 A4, HOM-1137: its narrower write_paths are all K3 reads

@@ -137,9 +137,9 @@ class TestAppend(Base):
 
     def test_new_names_match_service_events(self):
         # `ledger: OLD` in a service events.yaml names the same event as NEW_NAMES[OLD]
-        root = SCRIPT.parents[2] / ".ai" / "platform" / "services"
+        ai = SCRIPT.parents[2] / ".ai"
         seen = 0
-        for f in sorted(root.glob("*/agent/events.yaml")):
+        for f in sorted(f for r in ("platform/services", "platform/engine", "infra/compute") for f in (ai / r).glob("*/agent/events.yaml")):
             name = None
             for line in f.read_text().splitlines():
                 s = line.strip()

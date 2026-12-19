@@ -7,7 +7,7 @@
 - Immich ma 13 080 z 13 080 zdjęć i filmów. Biblioteka (848 GB, łącznie z innymi źródłami niż iPhone) leży na Crucial i trafia do nocnego backupu PBS (`host/immich-library-auto`).
 - iPhone „iPhoneJan” (256 GB, zajęte ok. 205 GB) ma dziś włączone Zdjęcia iCloud i Kopię iCloud. Plan iCloud jest wykupiony i według zadania zapełniony (stan konta do sprawdzenia na telefonie).
 - Kopia całego telefonu na ASUS-ie zamiast Kopii iCloud: [HOM-120](https://linear.app/pawel-linkshell-homelab/issue/HOM-120) (PR #242; CT 201 działa na ASUS-ie, odczyt 6 grudnia 2026 r., [HOM-1099](https://linear.app/pawel-linkshell-homelab/issue/HOM-1099); pierwsza pełna kopia jeszcze niezapisana w HOM-120).
-- Kopia poza domem: [rekomendacja HOM-17](kopia-poza-domem.md), jeszcze niewdrożona.
+- Kopia poza domem: [rekomendacja HOM-17](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/nightly-backup/kod/README.md#kopia-poza-domem-zakres-szyfrowanie-rekomendacja), jeszcze niewdrożona.
 
 ## Od czego dziś zależy iCloud
 
@@ -20,7 +20,7 @@
 | **Udostępnione albumy** | nie | Zdjęcia w nich nie liczą się do limitu, ale znikną dla znajomych po wyłączeniu iCloud. Do przeniesienia ręcznie ([udostępnianie plików](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/wymiana/kod/README.md#udostepnianie-plikow)). |
 | **Pęk kluczy, Znajdź, Apple ID, poczta @icloud** | nie | Nie zależą od planu płatnego (darmowe 5 GB), nie wymagają zmian. |
 
-**Najważniejsze ryzyko:** biblioteka Immicha i jej kopia PBS stoją w tym samym mieszkaniu. Dopóki [kopia poza domem](kopia-poza-domem.md) nie działa, **iCloud jest jedyną kopią zdjęć poza domem**. Rezygnacja z iCloud przed HOM-17 zostawia 13 080 zdjęć bez ochrony przed pożarem, zalaniem i kradzieżą.
+**Najważniejsze ryzyko:** biblioteka Immicha i jej kopia PBS stoją w tym samym mieszkaniu. Dopóki [kopia poza domem](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/nightly-backup/kod/README.md#kopia-poza-domem-zakres-szyfrowanie-rekomendacja) nie działa, **iCloud jest jedyną kopią zdjęć poza domem**. Rezygnacja z iCloud przed HOM-17 zostawia 13 080 zdjęć bez ochrony przed pożarem, zalaniem i kradzieżą.
 
 ## Opcje
 

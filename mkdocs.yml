@@ -51,9 +51,7 @@ nav:
   - Event storming (domeny): event-storming.md
   - Usługi i automatyzacje:
       - Adresy i aliasy: service-addresses.md
-      - Spis automatyzacji: automation-inventory.md
       - Aktualizacje: aktualizacje.md
-      - "Kopia poza domem (rekomendacja)": kopia-poza-domem.md
       - "iCloud po migracji (rekomendacja)": icloud-po-migracji.md
       - "Jev: pomiar": jev.md
       - "pve-op: operacje root dla agentów": pve-op.md

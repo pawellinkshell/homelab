@@ -302,7 +302,7 @@ Linki usług: [Immich](http://192.168.51.12:2283) · [Immich Power Tools](http:/
 | Backup dysku sieciowego | W tym samym skrypcie, po archiwum zdrowia, przed mediami; `/mnt/szybki` (CT 106 `nas`) bez `lost+found`; brak wpisu w fstab = pominięty, dysk odłączony = błąd | PBS datastore `wd12`; grupa `host/nas-auto` | `keep-daily=14`, `keep-weekly=8`, `keep-monthly=12` ([HOM-281](https://linear.app/pawel-linkshell-homelab/issue/HOM-281)) |
 | Backup filmów i muzyki | W tym samym skrypcie, po Immichu; pusty folder jest pomijany | PBS datastore `wd12`; grupa `host/media-library-auto` | `keep-daily=7`, `keep-weekly=4` ([HOM-96](https://linear.app/pawel-linkshell-homelab/issue/HOM-96)) |
 
-Ostatni potwierdzony `vzdump` z 2026-11-06 zakończył się `OK` około 02:01 dla VM 100, CT 101 i CT 102. CT 103 powstał później tego dnia; zadanie ma `all=1`, więc obejmie go od przebiegu w nocy z 6 na 7.11 — do potwierdzenia w historii zadań. Backup Immicha z 2026-11-06 zakończył się około 04:47: przetworzył `836,555 GiB`, ponownie wykorzystał `836,364 GiB`, a do backupu miał `195,47 MiB`; skan trwał około 46 min 52 s. Po wdrożeniu hooka Immich nie ma stałej godziny startu. Szczegóły znajdują się w [spisie automatyzacji](../../../../../docs/automation-inventory.md).
+Ostatni potwierdzony `vzdump` z 2026-11-06 zakończył się `OK` około 02:01 dla VM 100, CT 101 i CT 102. CT 103 powstał później tego dnia; zadanie ma `all=1`, więc obejmie go od przebiegu w nocy z 6 na 7.11 — do potwierdzenia w historii zadań. Backup Immicha z 2026-11-06 zakończył się około 04:47: przetworzył `836,555 GiB`, ponownie wykorzystał `836,364 GiB`, a do backupu miał `195,47 MiB`; skan trwał około 46 min 52 s. Po wdrożeniu hooka Immich nie ma stałej godziny startu. Szczegóły znajdują się w [spisie automatyzacji](../../../../platform/services/nightly-backup/kod/README.md#spis-automatyzacji-homelabu).
 
 <a id="incydent-lenovo-link-2026-11-06"></a>
 
@@ -326,7 +326,7 @@ journalctl -b -1 --since "2026-11-06 13:20" --until "2026-11-06 13:40" --no-page
 journalctl -k -b -1 --since "2026-11-06 13:20" --until "2026-11-06 13:40" --no-pager
 ```
 
-Jeśli poprzedni boot nie jest dostępny, przyczyna pozostaje nieustalona. Zobacz [pełny opis i dalsze kroki](../../../../../docs/automation-inventory.md#incydent-lenovo-pbs-2026-11-06).
+Jeśli poprzedni boot nie jest dostępny, przyczyna pozostaje nieustalona. Zobacz [pełny opis i dalsze kroki](../../../../platform/services/nightly-backup/kod/README.md#incydent-lenovo-pbs-2026-11-06).
 
 <a id="incydent-utraty-lacza-2026-11-22"></a>
 
@@ -351,8 +351,8 @@ Skrypty i jednostki są w repo: [`.ai/platform/services/nightly-backup/kod`](htt
 | `/usr/local/sbin/immich-after-vzdump` (hook, `script:` w `/etc/vzdump.conf`) | Po `job-end` albo `job-abort` zadania do `pbs-wd12` uruchamia backup Immicha |
 | `/usr/local/sbin/immich-pbs-backup` | Backup Immicha, potem filmów i muzyki (`/mnt/crucial/media`), prune obu grup |
 | `immich-library-backup.service` | Usługa uruchamiana hookiem; `ExecStopPost` = `pbs-poweroff` (dawny timer 04:00 usunięty 2026-11-08, HOM-92) |
-| `/usr/local/sbin/zrzuty-baz` | W hooku `job-start`, po kopii bazy Vaultwardena: zrzuty sejfu, Firefly i Spliit do `/mnt/crucial/zrzuty` ([Kopia poza domem](../../../../../docs/kopia-poza-domem.md#zrzuty-baz), HOM-250) |
-| `/usr/local/sbin/kopia-poza-domem`, `kopia-poza-domem.timer` (05:00), `kopia-poza-domem-narzedzia.timer` (sobota 10:30) | Kopia Cruciala poza dom: restic przez rclone na Google Drive, z limitem wysyłania; restic i rclone w `/usr/local/bin`, sekrety w `/etc/kopia-poza-domem/` (tylko właściciel) ([Kopia poza domem](../../../../../docs/kopia-poza-domem.md#wysylka), HOM-251) |
+| `/usr/local/sbin/zrzuty-baz` | W hooku `job-start`, po kopii bazy Vaultwardena: zrzuty sejfu, Firefly i Spliit do `/mnt/crucial/zrzuty` ([Kopia poza domem](../../../../platform/services/nightly-backup/kod/README.md#zrzuty-baz), HOM-250) |
+| `/usr/local/sbin/kopia-poza-domem`, `kopia-poza-domem.timer` (05:00), `kopia-poza-domem-narzedzia.timer` (sobota 10:30) | Kopia Cruciala poza dom: restic przez rclone na Google Drive, z limitem wysyłania; restic i rclone w `/usr/local/bin`, sekrety w `/etc/kopia-poza-domem/` (tylko właściciel) ([Kopia poza domem](../../../../platform/services/nightly-backup/kod/README.md#wysyłka-poza-dom), HOM-251) |
 | `/usr/local/sbin/pbs-poweroff` | Czeka na koniec `vzdump` (maks. 2 h) i wyłącza ASUS-a, niezależnie od wyniku backupu Immicha |
 | `/etc/proxmox-backup/immich-backup.env` | Dane repozytorium i uwierzytelnianie — plik poufny |
 | Nakładka `immich-library-backup.service.d/vzdump-order.conf` → `/usr/local/sbin/wait-for-vzdump` | Przed backupem Immicha czeka na koniec zadania `vzdump` (maks. 10 min; po limicie backup Immicha jest pomijany, ASUS i tak się wyłącza) |
@@ -380,7 +380,7 @@ flowchart TD
     I --> J
 ```
 
-Kolejność ręczna do sprawdzenia następnego dnia: najpierw log WoL, potem historia `vzdump` w PVE, następnie log usługi Immich, a na końcu stan ASUS/PBS. Szczegóły i ASCII przebieg znajdują się w [spisie automatyzacji](../../../../../docs/automation-inventory.md#kolejność-przebiegu-i-warunki-zakończenia).
+Kolejność ręczna do sprawdzenia następnego dnia: najpierw log WoL, potem historia `vzdump` w PVE, następnie log usługi Immich, a na końcu stan ASUS/PBS. Szczegóły i ASCII przebieg znajdują się w [spisie automatyzacji](../../../../platform/services/nightly-backup/kod/README.md#kolejność-przebiegu-i-warunki-zakończenia).
 
 **Wynik `vzdump`:** skrypty czekają tylko na koniec zadania `vzdump`. Wynik zadania sprawdza osobno [`vzdump-check`](https://github.com/pawellinkshell/homelab/tree/main/.ai/platform/services/vzdump-check/kod) ([HOM-21](https://linear.app/pawel-linkshell-homelab/issue/HOM-21)): po backupie Immicha (wpis w dzienniku `immich-library-backup.service`) i codziennie o 06:00 (`vzdump-check.timer`; przy błędzie usługa ma stan `failed`). Nieudany `vzdump` nie zatrzymuje wyłączenia ASUS-a. Na Homepage wynik pokazuje kafelek „Ostatni vzdump”.
 
@@ -509,9 +509,9 @@ po job-end ├──────── Immich pxar + prune ───────
 
 **Kontrola:** sprawdź `TASK OK` dla `vzdump` w Historii zadań Lenovo PVE. Skrypty czekają na koniec zadania `vzdump`, ale nie weryfikują jego statusu przed wyłączeniem ASUS-a; wynik sprawdza `vzdump-check` o 06:00.
 
-Incydent niedostępności Lenovo z 2026-11-06 zakończył się ręcznym restartem. Fragment logu z 13:34–13:35 potwierdza szerszą utratę łączności: oprócz PBS `192.168.51.14:8007` zawiodły połączenia Tailscale do wielu adresów oraz DNS do bramy `192.168.51.1`. Uplink `vmbr0` to USB Ethernet `enx6c1ff7d340ad`; `nic0` nie jest urządzeniem. Przyczyna sprzętowa lub konfiguracyjna pozostaje nieustalona, a w przekazanym fragmencie brak potwierdzenia zaniku linku uplinku. Błąd `termproxy` był skutkiem przerwanej sesji konsoli. [Opis i logi diagnostyczne](../../../../../docs/automation-inventory.md#incydent-lenovo-pbs-2026-11-06).
+Incydent niedostępności Lenovo z 2026-11-06 zakończył się ręcznym restartem. Fragment logu z 13:34–13:35 potwierdza szerszą utratę łączności: oprócz PBS `192.168.51.14:8007` zawiodły połączenia Tailscale do wielu adresów oraz DNS do bramy `192.168.51.1`. Uplink `vmbr0` to USB Ethernet `enx6c1ff7d340ad`; `nic0` nie jest urządzeniem. Przyczyna sprzętowa lub konfiguracyjna pozostaje nieustalona, a w przekazanym fragmencie brak potwierdzenia zaniku linku uplinku. Błąd `termproxy` był skutkiem przerwanej sesji konsoli. [Opis i logi diagnostyczne](../../../../platform/services/nightly-backup/kod/README.md#incydent-lenovo-pbs-2026-11-06).
 
-Szczegóły: [dokumentacja Lenovo](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/lenovo/kod/README.md) · [spis automatyzacji](../../../../../docs/automation-inventory.md).
+Szczegóły: [dokumentacja Lenovo](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/lenovo/kod/README.md) · [spis automatyzacji](../../../../platform/services/nightly-backup/kod/README.md#spis-automatyzacji-homelabu).
 
 
 ## Notatka do wklejenia: Centrum danych Lenovo
@@ -583,7 +583,7 @@ Szczegóły: [dokumentacja Lenovo](https://github.com/pawellinkshell/homelab/blo
 
 ### Incydent z 2026-11-06
 
-Lenovo PVE `pve` (`192.168.51.10`) nie odpowiadało na ping ani GUI; laptop został ręcznie wyłączony i ponownie uruchomiony. Logi pokazały, że od 13:29 storage `pbs-wd12` nie mógł połączyć się z PBS `192.168.51.14:8007`. ASUS/PBS był automatycznie wyłączony po backupie około 04:47, więc niedostępność `pbs-wd12` o 13:29 może być oczekiwana i sama nie tłumaczy niedostępności Lenovo. Błąd `termproxy` dotyczył sesji konsoli PTY. Przyczyna utraty pinga pozostaje nieustalona. Szczegóły: [incydent i dalsze kroki](../../../../../docs/automation-inventory.md#incydent-lenovo-pbs-2026-11-06).
+Lenovo PVE `pve` (`192.168.51.10`) nie odpowiadało na ping ani GUI; laptop został ręcznie wyłączony i ponownie uruchomiony. Logi pokazały, że od 13:29 storage `pbs-wd12` nie mógł połączyć się z PBS `192.168.51.14:8007`. ASUS/PBS był automatycznie wyłączony po backupie około 04:47, więc niedostępność `pbs-wd12` o 13:29 może być oczekiwana i sama nie tłumaczy niedostępności Lenovo. Błąd `termproxy` dotyczył sesji konsoli PTY. Przyczyna utraty pinga pozostaje nieustalona. Szczegóły: [incydent i dalsze kroki](../../../../platform/services/nightly-backup/kod/README.md#incydent-lenovo-pbs-2026-11-06).
 
 ### Szybkie przejścia do maszyn
 
@@ -595,4 +595,4 @@ Lenovo PVE `pve` (`192.168.51.10`) nie odpowiadało na ping ani GUI; laptop zost
 | CT 103 — Claude (agent) | [Otwórz CT 103](https://pve.home:8006/#v1:0:=lxc%2F103) |
 | CT 104 — Orca (agenci) | [Otwórz CT 104](https://pve.home:8006/#v1:0:=lxc%2F104) |
 
-Więcej: [dokumentacja Lenovo](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/lenovo/kod/README.md) · [spis automatyzacji](../../../../../docs/automation-inventory.md).
+Więcej: [dokumentacja Lenovo](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/lenovo/kod/README.md) · [spis automatyzacji](../../../../platform/services/nightly-backup/kod/README.md#spis-automatyzacji-homelabu).

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Generate and check generated.md of the service agents and modules (HOM-380).
 
-For every platform agent folder .ai/platform/services/<service>/agent/ the facts in generated.md are
+For every platform agent folder .ai/platform/services/<service>/agent/ (or agent/ next to an engine or
+compute card, generated.md beside the card, HOM-1794) the facts in generated.md are
 computed from deploy/<service>/ (docker-compose.yml, manifest.json, .env.example; a host stack
 without docker-compose.yml lists its manifest files and timers instead, HOM-440),
 the Homepage tiles (.ai/modules/homepage/kod/config/services.yaml) and the nightly backup
@@ -38,6 +39,7 @@ MODULES_DIR = ".ai/modules"
 # HOM-1137: a platform or host agent keeps card, generated.md and invariants in its own agent/ folder
 PLATFORM_DIR = ".ai/platform/services"
 COMPUTE_DIR = ".ai/infra/compute"
+UNIT_DIRS = (".ai/platform/engine", COMPUTE_DIR)  # agent/ next to the unit card, generated.md beside it (HOM-1794)
 HOMEPAGE_SERVICES = ".ai/modules/homepage/kod/config/services.yaml"
 BACKUP_DIR = ".ai/platform/services/nightly-backup/kod"
 # OKF v0.3 frontmatter: generated.md is a concept of the .ai/ bundle (HOM-450). generated.at is
@@ -83,7 +85,7 @@ def image_ref(image):
 def inputs_of(service, root=ROOT):
     """Repo path prefixes generated.md of a service is computed from."""
     return (stack_dir(service, root) + "/", HOMEPAGE_SERVICES, BACKUP_DIR + "/", "scripts/okf/",
-            f"{PLATFORM_DIR}/{service}/", COMPUTE_DIR + "/", MODULES_DIR + "/")
+            agent_home(service, root)[0] + "/", f"{PLATFORM_DIR}/{service}/", COMPUTE_DIR + "/", MODULES_DIR + "/")
 
 
 def frontmatter(root, rel):
@@ -320,7 +322,7 @@ def generate_host(service, root=ROOT):
 
 def agent_kind(service, root=ROOT):
     """`kind:` of the platform agent.yaml (HOM-512, HOM-1137), or None."""
-    text = read(root, f"{PLATFORM_DIR}/{service}/agent/agent.yaml")
+    text = read(root, agent_home(service, root)[1] + "/agent.yaml")
     return (miniyaml.loads(text or "") or {}).get("kind")
 
 
@@ -438,14 +440,14 @@ def module_invariants(root=ROOT):
     deploy/<s>/** code ref, else deploy/<m>/ (HOM-992: kontekst says these rules are checked)."""
     targets_ = module_targets(root)
     rels = [(m, f"{MODULES_DIR}/{m}/agent/invariants.yaml") for m in subdirs(root, MODULES_DIR)]
-    rels += [(s, f"{PLATFORM_DIR}/{s}/agent/invariants.yaml") for s in platform_agents(root)]  # HOM-1137
+    rels += [(s, agent_home(s, root)[1] + "/invariants.yaml") for s in platform_agents(root)]  # HOM-1137
     return [(targets_.get(m, m), rel) for m, rel in rels if os.path.exists(os.path.join(root, rel))]
 
 
 def check_invariants(service, root=ROOT, rel=None):
     """Errors for rules of invariants.yaml (default: the platform agent's) that
     deploy/<service>/docker-compose.yml breaks."""
-    rel = rel or f"{PLATFORM_DIR}/{service}/agent/invariants.yaml"
+    rel = rel or agent_home(service, root)[1] + "/invariants.yaml"
     text = read(root, rel)
     if text is None:
         return [f"{rel} missing"]
@@ -488,16 +490,28 @@ def check_invariants(service, root=ROOT, rel=None):
     return errors
 
 
+def agent_home(service, root=ROOT):
+    """(folder of generated.md, folder of agent.yaml): <unit>/ and <unit>/agent/ in UNIT_DIRS when
+    that agent.yaml exists (HOM-1794), else .ai/platform/services/<s>/agent/ for both (HOM-1137)."""
+    for d in UNIT_DIRS:
+        if os.path.exists(os.path.join(root, d, service, "agent", "agent.yaml")):
+            return f"{d}/{service}", f"{d}/{service}/agent"
+    return (f"{PLATFORM_DIR}/{service}/agent",) * 2
+
+
 def platform_agents(root=ROOT):
-    """Platform and host agents with a folder .ai/platform/services/<s>/agent/ (HOM-1137)."""
-    return [s for s in subdirs(root, PLATFORM_DIR) if os.path.exists(os.path.join(root, PLATFORM_DIR, s, "agent", "agent.yaml"))]
+    """Platform and host agents with <s>/agent/agent.yaml in UNIT_DIRS or .ai/platform/services (HOM-1137)."""
+    out = []
+    for d in UNIT_DIRS + (PLATFORM_DIR,):
+        out += [s for s in subdirs(root, d) if s not in out and os.path.exists(os.path.join(root, d, s, "agent", "agent.yaml"))]
+    return out
 
 
 def targets(names, root=ROOT):
     """(generated.md path, service) for the module cards and platform agents; a name selects a
     platform agent, a module, or every module of that service."""
     out = [(f"{MODULES_DIR}/{m}/generated.md", s) for m, s in module_targets(root).items()]
-    out += [(f"{PLATFORM_DIR}/{s}/agent/generated.md", s) for s in platform_agents(root)]
+    out += [(agent_home(s, root)[0] + "/generated.md", s) for s in platform_agents(root)]
     return [t for t in out if not names or t[1] in names or t[0].split("/")[-2] in names]
 
 

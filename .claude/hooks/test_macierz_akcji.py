@@ -234,10 +234,10 @@ class BoundedContext(Base):
 
     def test_real_repo_roles_resolve(self):
         root = D.parent.parent
-        for svc in sorted(p.parent.parent.name for p in (root / P).glob("*/agent/agent.yaml")):
+        for svc in ma.agent_names(root):  # HOM-1794: every root, the card in its card folder
             paths = ma.role_paths(root, svc)
             self.assertTrue(paths, svc)
-            self.assertTrue(ma.allowed(f"{P}/{svc}/agent/card.md", paths), svc)
+            self.assertTrue(ma.allowed(f"{ma.agent_yaml(root, svc)[1]}/card.md", paths), svc)
         for dom in (root / ".ai/domains").glob("*/domena.yaml"):
             self.assertIsNotNone(ma.role_paths(root, dom.parent.name), dom.parent.name)
 
@@ -306,6 +306,21 @@ class Platform(unittest.TestCase):  # HOM-1127 A1: a tree after T7, no old servi
             self.assertEqual(ma.agent_names(root), ["homepage"])
             self.assertEqual(ma.agent_yaml(root, "homepage")[1], ".ai/platform/services/homepage/agent")
             self.assertEqual(ma.role_paths(root, "homepage"), ["deploy/homepage/**"])
+
+    def test_unit_agent_found(self):  # HOM-1794 A2: agent/ next to an engine or compute card
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            for unit, dom in ((".ai/platform/engine/bramka", "platform"), (".ai/infra/compute/docker", "platform")):
+                (root / unit / "agent").mkdir(parents=True)
+                (root / unit / "agent/agent.yaml").write_text(f"service: {Path(unit).name}\ndomain: {dom}\n")
+                (root / unit / "card.md").write_text(f"---\ncode_refs: [{unit}/kod/**]\n---\n")
+            self.assertEqual(ma.agent_names(root), ["bramka", "docker"])
+            self.assertEqual(ma.agent_yaml(root, "bramka")[1], ".ai/platform/engine/bramka")
+            self.assertEqual(ma.role_paths(root, "docker"),
+                             [".ai/infra/compute/docker/kod/**", ".ai/infra/compute/docker/card.md"])
+            (root / ".ai/domains/platform").mkdir(parents=True)
+            (root / ".ai/domains/platform/domena.yaml").write_text("domain: platform\n")
+            self.assertTrue(ma.allowed(".ai/platform/engine/bramka/card.md", ma.role_paths(root, "platform")))
 
 
 class Dependencies(Base):

@@ -49,7 +49,7 @@ title: Panel homelabu
 
     [Otwórz Immich](http://192.168.51.12:2283){ .md-button .md-button--primary }
 
-    [Backup biblioteki](automation-inventory.md#backup-immicha)
+    [Backup biblioteki](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/nightly-backup/kod/README.md#backupy-i-wyłączanie)
 
 -   :material-home-assistant: **Home Assistant**
 
@@ -103,13 +103,13 @@ title: Panel homelabu
 
 | Kiedy | Co się dzieje | Gdzie sprawdzić wynik |
 |---|---|---|
-| 01:00 | Lenovo wysyła WoL do ASUS-a i czeka na PBS | [Timer i log WoL](automation-inventory.md#wybudzanie-asus-a) |
+| 01:00 | Lenovo wysyła WoL do ASUS-a i czeka na PBS | [Timer i log WoL](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/nightly-backup/kod/README.md#wybudzanie-asus-a) |
 | 02:00 | PVE wykonuje `vzdump` wszystkich VM/CT (`all=1`: VM 100, CT 101–104) do PBS | Historia zadań na [Lenovo PVE](https://pve.home:8006) |
-| Po zakończeniu `vzdump` | Hook na Lenovo uruchamia backup biblioteki Immicha jako `pxar`, potem wykonuje `prune` | [Automatyzacja Immicha](automation-inventory.md#backup-immicha) |
-| Po zakończeniu | Lenovo zleca ASUS-owi wyłączenie przez ograniczony klucz SSH | [Log usługi Immich](automation-inventory.md#backup-immicha) |
-| Po backupie Immicha i o 06:00 | `vzdump-check` zapisuje w dzienniku wynik ostatniego zadania `vzdump`; błąd = wpis `err` i usługa `failed` | Kafelek „Ostatni vzdump” na Homepage, [`vzdump-check`](automation-inventory.md#backup-immicha) |
+| Po zakończeniu `vzdump` | Hook na Lenovo uruchamia backup biblioteki Immicha jako `pxar`, potem wykonuje `prune` | [Automatyzacja Immicha](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/nightly-backup/kod/README.md#backupy-i-wyłączanie) |
+| Po zakończeniu | Lenovo zleca ASUS-owi wyłączenie przez ograniczony klucz SSH | [Log usługi Immich](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/nightly-backup/kod/README.md#backupy-i-wyłączanie) |
+| Po backupie Immicha i o 06:00 | `vzdump-check` zapisuje w dzienniku wynik ostatniego zadania `vzdump`; błąd = wpis `err` i usługa `failed` | Kafelek „Ostatni vzdump” na Homepage, [`vzdump-check`](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/nightly-backup/kod/README.md#backupy-i-wyłączanie) |
 
-**Cel kopii:** PBS `192.168.51.14:8007` → datastore `wd12` → dysk USB WD 12 TB. Szczegółowy [diagram kolejności i warunków zakończenia](automation-inventory.md#kolejność-przebiegu-i-warunki-zakończenia).
+**Cel kopii:** PBS `192.168.51.14:8007` → datastore `wd12` → dysk USB WD 12 TB. Szczegółowy [diagram kolejności i warunków zakończenia](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/nightly-backup/kod/README.md#kolejność-przebiegu-i-warunki-zakończenia).
 
 Incydent niedostępności Lenovo PVE i ręczny restart 2026-11-06 opisano w [procedurze diagnostycznej](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/lenovo/kod/README.md#incydent-lenovo-link-2026-11-06).
 
@@ -126,7 +126,7 @@ Incydent niedostępności Lenovo PVE i ręczny restart 2026-11-06 opisano w [pro
 
 -   **Sprawdzić harmonogram lub log**
 
-    [Spis automatyzacji](automation-inventory.md)
+    [Spis automatyzacji](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/nightly-backup/kod/README.md#spis-automatyzacji-homelabu)
 
 -   **Odtworzyć architekturę**
 
@@ -150,7 +150,7 @@ Incydent niedostępności Lenovo PVE i ręczny restart 2026-11-06 opisano w [pro
 
 | Host | Centrum danych | Węzeł | Operacje |
 |---|---|---|---|
-| Lenovo L480 · `pve` | [Notatka](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/lenovo/kod/README.md#notatka-do-wklejenia-centrum-danych-lenovo) | [Notatka](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/lenovo/kod/README.md#notatka-do-wklejenia-węzeł-pve) | [PVE](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/lenovo/kod/README.md) · [Automatyzacje](automation-inventory.md) |
-| ASUS N550JK · `pbs` | [Notatka](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/asus/kod/README.md#notatka-do-wklejenia-centrum-danych-asus) | [Notatka](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/asus/kod/README.md#notatka-do-wklejenia-węzeł-pbs) | [PVE/PBS](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/asus/kod/README.md) · [Automatyzacje](automation-inventory.md) |
+| Lenovo L480 · `pve` | [Notatka](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/lenovo/kod/README.md#notatka-do-wklejenia-centrum-danych-lenovo) | [Notatka](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/lenovo/kod/README.md#notatka-do-wklejenia-węzeł-pve) | [PVE](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/lenovo/kod/README.md) · [Automatyzacje](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/nightly-backup/kod/README.md#spis-automatyzacji-homelabu) |
+| ASUS N550JK · `pbs` | [Notatka](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/asus/kod/README.md#notatka-do-wklejenia-centrum-danych-asus) | [Notatka](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/asus/kod/README.md#notatka-do-wklejenia-węzeł-pbs) | [PVE/PBS](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/asus/kod/README.md) · [Automatyzacje](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/nightly-backup/kod/README.md#spis-automatyzacji-homelabu) |
 
 *Dokumentacja opisuje konfigurację ostatnio potwierdzoną w rozmowie. Adresy lub aliasy oznaczone `TODO: Uzupełnij` wymagają sprawdzenia.*

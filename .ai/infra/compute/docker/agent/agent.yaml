@@ -7,7 +7,7 @@ model: sonnet            # pinned (skill model-routing)
 effort: medium
 context:
   - .ai/infra/compute/docker/card.md
-  - .ai/platform/services/docker/agent/generated.md
+  - .ai/infra/compute/docker/generated.md
   - .ai/okf/host-access.md
   - .ai/okf/backup.md
   - .ai/okf/updates.md
@@ -24,7 +24,7 @@ tools:
     - ssh pve-op mkdir-app 101 <name>
     - ssh pve-op apt-upgrade 101
     - ssh docker  # read: docker ps, logs
-write_paths: [.ai/infra/nodes/lenovo/kod/README.md, .ai/platform/services/docker/agent/card.md, .ai/infra/compute/docker/card.md, .ai/infra/compute/docker/kod/README.md, .ai/platform/services/docker/agent/generated.md]
+write_paths: [.ai/infra/nodes/lenovo/kod/README.md, .ai/infra/compute/docker/card.md, .ai/infra/compute/docker/kod/README.md, .ai/infra/compute/docker/generated.md]
 never:
   - copy files into /opt over ssh instead of app-deploy
   - mount the host root or use root workarounds

@@ -132,6 +132,20 @@ class ServiceMap(Base):
         paths, _ = self.run_("Popraw docs/dokumenty.md")
         self.assertEqual(paths[".ai/platform/services/paperless/agent/card.md"]["source"], ["okf:docs/dokumenty.md"])
 
+    def test_unit_agent_card(self):  # HOM-1794 A2: agent/ next to an engine or compute card
+        for rel, body in {".ai/platform/engine/bramka/card.md": "---\ncode_refs: [.ai/platform/engine/bramka/kod/**]\n---\n",
+                          ".ai/platform/engine/bramka/agent/agent.yaml": "service: bramka\n",
+                          ".ai/platform/engine/bramka/kod/Caddyfile": "",
+                          ".ai/infra/compute/docker/card.md": "---\ncode_refs: [.ai/infra/compute/docker/kod/**]\n---\n",
+                          ".ai/infra/compute/docker/agent/agent.yaml": "service: docker\n",
+                          ".ai/infra/compute/docker/kod/ct101-op": ""}.items():
+            (self.repo / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.repo / rel).write_text(body, encoding="utf-8")
+        paths, _ = self.run_("Brama `bramka` i host `docker`.")
+        self.assertEqual(paths[".ai/platform/engine/bramka/card.md"]["source"], ["service:bramka"])
+        self.assertEqual(paths[".ai/infra/compute/docker/card.md"]["source"], ["service:docker"])
+        self.assertIn("service:docker", paths[".ai/infra/compute/docker/kod/**"]["source"])
+
     def test_module_folder_maps_to_module(self):  # HOM-928 A4
         for rel, body in {".ai/modules/spliit/card.md": "---\ntype: Module\ncode_refs: [deploy/spliit/**, docs/rozliczenia.md]\n---\n",
                           ".ai/modules/spliit/agent/agent.yaml": "service: spliit\n", "docs/rozliczenia.md": "",

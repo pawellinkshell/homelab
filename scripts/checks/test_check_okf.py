@@ -286,6 +286,20 @@ class ServiceFolders(unittest.TestCase):
         self.assertEqual(c.validate_services(root), [])
         self.assertIn("platform/services/foo/agent", c.load_cards(root))
 
+    def test_unit_agent(self):
+        # HOM-1794 A2: an engine or compute unit keeps its card in <unit>/ and its YAML in agent/
+        files = {k: v for k, v in self.folder().items() if not k.startswith(".ai/platform/services/")}
+        files[".ai/domains/things/domena.yaml"] = "domain: things\nservices: [bramka, docker]\n"
+        for unit in (".ai/platform/engine/bramka/", ".ai/infra/compute/docker/"):
+            s = unit.rstrip("/").rsplit("/", 1)[1]
+            files.update({unit + "card.md": SERVICE_CARD, unit + "agent/agent.yaml": f"service: {s}\nkind: host\n",
+                          unit + "agent/events.yaml": f"service: {s}\nemits: []\n",
+                          unit + "agent/invariants.yaml": f"service: {s}\ninvariants: []\n"})
+        self.assertEqual(c.validate_services(self.make(files)), [])
+        files[".ai/infra/compute/bramka/agent/agent.yaml"] = "service: bramka\nkind: host\n"  # one name, two roots
+        errs = c.validate_services(self.make(files))
+        self.assertTrue(any("bramka" in e and "two" in e for e in errs), errs)
+
     def test_module_agent(self):
         # HOM-1457: a module agent keeps its card in .ai/modules/<s>/ and its YAML in agent/
         files = {k: v for k, v in self.folder().items() if not k.startswith(".ai/platform/")}

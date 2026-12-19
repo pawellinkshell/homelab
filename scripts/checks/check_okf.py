@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check the OKF knowledge cards in .ai/okf/ (OKF v0.3, HOM-450) and the narrow agent
-folders (HOM-380, HOM-1457): .ai/platform/services/<s>/agent/ and .ai/modules/<s>/ with agent/.
+folders (HOM-380, HOM-1457): .ai/platform/services/<s>/agent/ and .ai/modules/<s>/,
+.ai/platform/engine/<s>/, .ai/infra/compute/<s>/ with agent/ (HOM-1794).
 The bundle root is .ai/ (root index.md with okf_version "0.3").
 
 Errors:
@@ -209,17 +210,26 @@ def card_id(path):
     return None
 
 
-def agent_homes(root=ROOT):
+UNIT_AGENT_ROOTS = ("modules", "platform/engine", "infra/compute")  # card in <unit>/, YAML in agent/ (HOM-1794)
+
+
+def agent_homes(root=ROOT, twice=None):
     """{service: (knowledge dir, agent dir)} of every narrow agent: .ai/platform/services/<s>/agent/
-    (both) and .ai/modules/<s>/ with agent/agent.yaml (HOM-1457)."""
+    (both) and <unit>/ with agent/agent.yaml in UNIT_AGENT_ROOTS (HOM-1457, HOM-1794); the first
+    root wins, a name found again goes to the list `twice`."""
     out = {}
-    for y in sorted(glob.glob(os.path.join(root, BUNDLE, "modules", "*", "agent", "agent.yaml"))):
-        m = os.path.basename(os.path.dirname(os.path.dirname(y)))
-        out[m] = (f"{BUNDLE}/modules/{m}", f"{BUNDLE}/modules/{m}/agent")
+    def put(s, home):
+        if s in out and twice is not None:
+            twice.append(s)
+        out.setdefault(s, home)
+    for r in UNIT_AGENT_ROOTS:
+        for y in sorted(glob.glob(os.path.join(root, BUNDLE, *r.split("/"), "*", "agent", "agent.yaml"))):
+            m = os.path.basename(os.path.dirname(os.path.dirname(y)))
+            put(m, (f"{BUNDLE}/{r}/{m}", f"{BUNDLE}/{r}/{m}/agent"))
     for d in sorted(glob.glob(os.path.join(root, BUNDLE, "platform", "services", "*", "agent"))):
         if os.path.isdir(d):
             s = os.path.basename(os.path.dirname(d))
-            out[s] = (f"{BUNDLE}/platform/services/{s}/agent",) * 2
+            put(s, (f"{BUNDLE}/platform/services/{s}/agent",) * 2)
     return out
 
 
@@ -294,8 +304,9 @@ def domain_files(root=ROOT):
 def validate_services(root=ROOT):
     """Errors for the narrow agent folders and the domain files (HOM-380, HOM-1457). The domain in
     agent.yaml follows the new domain model and may differ from the domain file: not compared."""
-    errors = []
-    homes = agent_homes(root)
+    errors, twice = [], []
+    homes = agent_homes(root, twice)
+    errors += [f"agent {s} has an agent folder in two roots: one name, one agent (HOM-1794)" for s in twice]
     for name, where in domain_files(root).items():
         try:
             data = miniyaml.load(os.path.join(root, where)) or {}
@@ -308,7 +319,8 @@ def validate_services(root=ROOT):
         for s in data.get("services") or []:
             if str(s) not in homes:
                 errors.append(f"{where}: service {s} has no agent folder "
-                              f"({BUNDLE}/platform/services/{s}/agent/ or {BUNDLE}/modules/{s}/agent/)")
+                              f"({BUNDLE}/platform/services/{s}/agent/ or <unit>/agent/ in {BUNDLE}/"
+                              f"{{{','.join(UNIT_AGENT_ROOTS)}}})")
     for s, (know, agent) in sorted(homes.items()):
         if not os.path.exists(os.path.join(root, know, "card.md")):
             errors.append(f"{know}/card.md missing (the knowledge card of agent {s})")

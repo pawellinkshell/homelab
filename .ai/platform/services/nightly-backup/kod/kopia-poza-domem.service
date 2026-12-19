@@ -1,6 +1,6 @@
 [Unit]
 Description=Kopia poza domem: restic → Google Drive przez rclone (HOM-251)
-Documentation=https://github.com/pawellinkshell/homelab/blob/main/docs/kopia-poza-domem.md
+Documentation=https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/nightly-backup/kod/README.md#kopia-poza-domem-zakres-szyfrowanie-rekomendacja
 After=network-online.target
 Wants=network-online.target
 WantsMountsFor=/mnt/crucial
@@ -8,7 +8,7 @@ WantsMountsFor=/mnt/crucial
 [Service]
 Type=oneshot
 # Limit wysyłania w KiB/s (1500 KiB/s ≈ 12 Mb/s). Zmiana: KOPIA_LIMIT_KIB tutaj (PR)
-# albo nakładka `systemctl edit kopia-poza-domem.service` (docs/kopia-poza-domem.md).
+# albo nakładka `systemctl edit kopia-poza-domem.service` (.ai/platform/services/nightly-backup/kod/README.md).
 Environment=KOPIA_LIMIT_KIB=1500
 # HOM-386: step events (timeout = przerwane, not an error) for the ledger (kopia-zdarzenie never fails; "-" ignores a missing binary).
 ExecStartPre=-/usr/local/sbin/kopia-zdarzenie poza-domem start

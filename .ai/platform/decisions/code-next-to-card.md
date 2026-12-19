@@ -5,7 +5,7 @@ description: Every unit's code moves from deploy/ and scripts/ into kod/ next to
 domain: cross-cutting
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T20:51:29Z}
 sources:
   - {id: HOM-1657, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-1657"}
   - {id: HOM-1658, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-1658"}
@@ -31,6 +31,7 @@ Code sits in `deploy/<x>/` and `scripts/<x>/`, knowledge in `.ai/`, owner docs i
 - `platform/engine/<x>` over `platform/services/<x>/agent` for bramka, claude-code, claude-gate, gh-runner, orca (its `agent/` folder moves under the engine card).
 - `infra/compute/<ct>` over `platform/services/<ct>/agent` for docker, krytyczne, lab, nas.
 - `infra/updates/<x>` over `platform/services/<x>/agent` for unattended-upgrades, update-report; `platform/services/updates/card.md` (shared) is split: rule to a standard, parts to their units.
+- Agent folder next to the card (HOM-1794): agent tools (`macierz-akcji`, `straznik-odczytu`, `affected-paths`, `service_facts.py`, `kontekst`, `recenzja-b`, `check_okf.py`, `matrix.py`) read `<unit>/agent/{agent,events,invariants}.yaml` under `platform/engine/` and `infra/compute/` too, with `generated.md` beside `card.md` and no pointer; the agent name is the unit folder name, one name in one root only (`check_okf.py`). Precedence: modules, engine, compute, then `platform/services/<x>/agent`. bramka and docker moved first; the other doubles follow with their stage.
 - Not doubles (split by code): `infra/compute/iphone-kopia` (CT setup) and `modules/iphone-kopia`; `infra/compute/langfuse` (CT) and `modules/langfuse` (stack).
 
 ## Consequences

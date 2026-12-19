@@ -676,7 +676,7 @@
             label: stan
     - Zrzuty baz:
         icon: mdi-database-export
-        href: https://github.com/pawellinkshell/homelab/blob/main/docs/kopia-poza-domem.md
+        href: https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/nightly-backup/kod/README.md#kopia-poza-domem-zakres-szyfrowanie-rekomendacja
         description: Sejf, Firefly i Spliit jako pliki na Crucialu · co noc ok. 02:00 · krok 1 kopii poza domem
         widget:
           type: customapi
@@ -690,7 +690,7 @@
               label: Bazy
     - Kopia poza domem:
         icon: mdi-cloud-lock
-        href: https://github.com/pawellinkshell/homelab/blob/main/docs/kopia-poza-domem.md
+        href: https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/nightly-backup/kod/README.md#kopia-poza-domem-zakres-szyfrowanie-rekomendacja
         description: restic → Google Drive, szyfrowana · Immich, dokumenty, poczta, zrzuty baz · co dzień od 05:00 z limitem pasma
         widget:
           type: customapi

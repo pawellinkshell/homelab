@@ -344,6 +344,17 @@ class HostStack(unittest.TestCase):
         with self.assertRaises(SystemExit):
             sf.generate("nic", self.root)
 
+    def test_unit_agent_targets(self):  # HOM-1794 A2: agent/ next to an engine or compute card
+        write(self.root, ".ai/platform/engine/bramka/agent/agent.yaml", "service: bramka\nkind: host\n")
+        write(self.root, ".ai/platform/engine/bramka/agent/invariants.yaml", "invariants: []\n")
+        write(self.root, ".ai/infra/compute/docker/agent/agent.yaml", "service: docker\nkind: host\n")
+        got = dict(sf.targets(["bramka", "docker"], self.root))
+        self.assertEqual(got, {".ai/platform/engine/bramka/generated.md": "bramka",
+                               ".ai/infra/compute/docker/generated.md": "docker"})
+        self.assertEqual(sf.agent_kind("docker", self.root), "host")
+        self.assertIn(("bramka", ".ai/platform/engine/bramka/agent/invariants.yaml"), sf.module_invariants(self.root))
+        self.assertIn(".ai/platform/engine/bramka/", sf.inputs_of("bramka", self.root))
+
     def test_orca_folder_reads_orca_stack(self):
         """HOM-1279: the orca service folder reads .ai/platform/engine/orca/kod/."""
         write(self.root, ".ai/platform/engine/orca/kod/manifest.json", """{"targets": ["ct104"], "files": [

@@ -2,15 +2,15 @@
 type: Module
 description: Read-only Caddy gate through which agents read Immich, Paperless, the PVE API and HA without holding app credentials; plus the allow-listed HA admin door :8206.
 domain: platform
-code_refs: [.ai/platform/engine/bramka/kod/**, .ai/platform/engine/zapora-agentow/kod/**, .ai/platform/services/smoke/kod/smoke.py, .ai/platform/services/smoke/kod/zapora.py, scripts/agent/ha-admin, .ai/platform/services/bramka/agent/events.yaml, .ai/platform/services/bramka/agent/invariants.yaml, .ai/platform/services/bramka/agent/agent.yaml]
+code_refs: [.ai/platform/engine/bramka/kod/**, .ai/platform/engine/zapora-agentow/kod/**, .ai/platform/services/smoke/kod/smoke.py, .ai/platform/services/smoke/kod/zapora.py, scripts/agent/ha-admin, .ai/platform/engine/bramka/agent/events.yaml, .ai/platform/engine/bramka/agent/invariants.yaml, .ai/platform/engine/bramka/agent/agent.yaml]
 docs: [docs/bramka-podgladu.md, .ai/modules/pocket-id/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T14:54:10Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T20:51:29Z}
 stale_after: "2027-02-11"
 ---
 # Agent gate (bramka podglądu)
 Infra compute card (tier 0): [infra/compute/bramka](../../../infra/compute/bramka/card.md).
 
-Agent files (`agent.yaml`, `events.yaml`, `invariants.yaml`, generated facts) stay in `.ai/platform/services/bramka/agent/`, where the agent tools read them.
+Agent files (`agent.yaml`, `events.yaml`, `invariants.yaml`) sit in `agent/` next to this card, the generated facts in [generated.md](generated.md) (HOM-1794).
 
 ## Facts
 - CT 108 (facts: compute card): `bramka.service` runs `docker compose` from `/usr/local/lib/bramka` with `/etc/bramka/bramka.env`; changes via `ssh pve-op deploy bramka`. Image `caddy:2.11.9-alpine` pinned by digest, read-only rootfs, user 1000, no caps.

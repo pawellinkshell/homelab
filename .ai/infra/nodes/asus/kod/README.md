@@ -237,7 +237,7 @@ Jak powtórzyć (ASUS włączony, wszystko jako root na ASUS-ie):
 4. Nie odcinaj zasilania listwy, jeśli oczekujesz późniejszego wybudzenia WoL.
 5. Testowo odtwórz kopię; sama obecność snapshotu nie potwierdza poprawnego odzyskiwania (procedura i wyniki: [Test odtworzenia](#test-odtworzenia-hom-18)).
 
-Pełny indeks automatyzacji znajduje się w [automation-inventory.md](../../../../../docs/automation-inventory.md). Gotowe notatki GUI: [Centrum danych ASUS](README.md#notatka-do-wklejenia-centrum-danych-asus) i [węzeł ASUS `pbs`](README.md#notatka-do-wklejenia-węzeł-pbs).
+Pełny indeks automatyzacji znajduje się w [spisie automatyzacji](../../../../platform/services/nightly-backup/kod/README.md#spis-automatyzacji-homelabu). Gotowe notatki GUI: [Centrum danych ASUS](README.md#notatka-do-wklejenia-centrum-danych-asus) i [węzeł ASUS `pbs`](README.md#notatka-do-wklejenia-węzeł-pbs).
 
 
 ## Notatka do wklejenia: węzeł pbs
@@ -304,7 +304,7 @@ Na `wd12` trafiają backupy VM 100 i CT 101–104 z Lenovo oraz archiwum plików
 
 **Kontrola backupu:** Lenovo czeka na brak aktywnego `vzdump`, lecz nie sprawdza statusu zakończonego zadania. Potwierdź `TASK OK` w historii Lenovo PVE.
 
-Szczegóły: [ASUS PVE/PBS](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/asus/kod/README.md) · [spis automatyzacji](../../../../../docs/automation-inventory.md).
+Szczegóły: [ASUS PVE/PBS](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/asus/kod/README.md) · [spis automatyzacji](../../../../platform/services/nightly-backup/kod/README.md#spis-automatyzacji-homelabu).
 
 
 ## Notatka do wklejenia: Centrum danych ASUS
@@ -380,4 +380,4 @@ WoL przetestowano również przy zamkniętej klapie. Wymaga zasilania czuwania; 
 - Bez podłączonego zasilacza ASUS nie wybudza się z WoL — planowane gniazdko Aqara nie może odcinać zasilacza przed oknem kopii.
 - Lenovo oczekuje na brak aktywnego `vzdump`, ale nie sprawdza wyniku zakończonego zadania. Potwierdź `TASK OK` w historii Lenovo PVE.
 
-Więcej: [ASUS PVE/PBS](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/asus/kod/README.md) · [spis automatyzacji](../../../../../docs/automation-inventory.md).
+Więcej: [ASUS PVE/PBS](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/asus/kod/README.md) · [spis automatyzacji](../../../../platform/services/nightly-backup/kod/README.md#spis-automatyzacji-homelabu).
