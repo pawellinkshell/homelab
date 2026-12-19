@@ -1,9 +1,9 @@
 # Orca automations of the agent factory as code (HOM-658, epic HOM-654).
-# Deployed with `scripts/orca/automatyzacje apply` on the Orca server in CT 104 (user dev);
+# Deployed with `.ai/platform/engine/orca/kod/automatyzacje apply` on the Orca server in CT 104 (user dev);
 # `apply --dry-run` prints the diff. Only automations whose name starts with `prefiks` are
 # managed: apply creates, edits and removes those, never any other.
 #
-# Every automation is a schedule whose precheck IS the trigger: `scripts/orca/wyzwalacz cykl
+# Every automation is a schedule whose precheck IS the trigger: `.ai/platform/engine/orca/kod/wyzwalacz cykl
 # <rodzaj>` picks the work with fixed rules, starts the Orca runs (`przebieg start --detach`)
 # and always exits 1, so Orca starts no agent session (Orca's Claude TUI in CT 104 stops at the
 # Bypass Permissions screen, and choosing work needs no model). What it did is the precheck

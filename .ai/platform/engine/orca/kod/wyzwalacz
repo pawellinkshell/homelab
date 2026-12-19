@@ -3,7 +3,7 @@
 
 Each Orca automation in `.ai/orca/automatyzacje.yaml` runs `wyzwalacz cykl <rodzaj>` as its
 precheck. The cycle picks the work with fixed rules, starts at most `max_startow` Orca runs
-(`scripts/orca/przebieg start --detach --source automation`) and ALWAYS exits 1, so Orca starts
+(`.ai/platform/engine/orca/kod/przebieg start --detach --source automation`) and ALWAYS exits 1, so Orca starts
 no agent session: the choice needs no model, and Orca's Claude TUI in CT 104 stops at the
 Bypass Permissions screen. Its stdout is the precheck output in `orca automations runs`.
 
@@ -52,7 +52,7 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(os.path.dirname(HERE))
+ROOT = os.path.abspath(os.path.join(HERE, "../../../../.."))
 sys.path.insert(0, HERE)
 import silnik  # noqa: E402  read-only use: list_runs() of the registry
 

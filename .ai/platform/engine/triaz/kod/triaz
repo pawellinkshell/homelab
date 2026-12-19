@@ -348,7 +348,7 @@ def post(dzien, body):
     # raport finds orca on PATH only; an Orca precheck or ssh shell may lack ~/.orca/cli/bin
     os.environ.setdefault("ORCA_BIN", shutil.which("orca") or os.path.expanduser(
         "~/.orca/cli/bin/orca"))
-    raport = _load("raport", os.path.join(ROOT, "scripts", "orca", "raport"))
+    raport = _load("raport", os.path.join(ROOT, ".ai", "platform", "engine", "orca", "kod", "raport"))
     seen = raport.comments(ZADANIE_RAPORTOW)
     if seen is None:
         print("Cannot read the comments of %s: no write." % ZADANIE_RAPORTOW)
@@ -371,7 +371,7 @@ def finish(stan, now, read_run=None, poster=None, save=None):
     """Report a started run once it ended. Returns exit code, or None while it runs.
     read_run/poster/save are injected by tests."""
     if read_run is None:
-        read_run = _load("rejestr", os.path.join(ROOT, "scripts", "orca", "rejestr.py")).run
+        read_run = _load("rejestr", os.path.join(ROOT, ".ai", "platform", "engine", "orca", "kod", "rejestr.py")).run
     post_ = poster or post
     save = save or write_stan
     r = read_run(stan["run"])
@@ -413,7 +413,7 @@ def cykl(proba):
         print("Pewne: %d" % len(scan["pewne"]))
         return 0
     if scan["ocena"]:
-        rejestr = _load("rejestr", os.path.join(ROOT, "scripts", "orca", "rejestr.py"))
+        rejestr = _load("rejestr", os.path.join(ROOT, ".ai", "platform", "engine", "orca", "kod", "rejestr.py"))
         run_id = existing_run(rejestr.runs(), dzien)
         if run_id:
             print("Run %s for %s already in the registry: adopted, not started again." % (
@@ -468,7 +468,7 @@ def main(argv=None):
         if a.cmd == "cykl":
             return cykl(a.proba)
         if a.cmd == "raport":
-            rejestr = _load("rejestr", os.path.join(ROOT, "scripts", "orca", "rejestr.py"))
+            rejestr = _load("rejestr", os.path.join(ROOT, ".ai", "platform", "engine", "orca", "kod", "rejestr.py"))
             kept = kept_from_answer(rejestr.last_marked(rejestr.run(a.run_id), MARKER_WYNIKU))
             print(report("?", "podgląd", [], kept or []) or "(nic do zgłoszenia)")
             return 0

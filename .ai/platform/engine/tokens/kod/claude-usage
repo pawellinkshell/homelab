@@ -6,7 +6,7 @@ Writes one flat JSON (strings for Homepage customapi, plus the number `ts`) with
     endpoint `/usage` in Claude Code uses, with the login token of the `claude` account;
   - tokens today / last 7 days of Claude Code sessions in CT 103 (local transcripts);
   - tokens and cost today / last 7 days of agent runs in CT 104 from the Orca registry
-    (`scripts/orca/rejestr.py`, HOM-727);
+    (`.ai/platform/engine/orca/kod/rejestr.py`, HOM-727);
   - tokens and cost today / last 7 days of the `claude -p` services in CT 101 (HOM-348): Paperless
     terminy and OCR, mail odsiew and hotels, voice questions; each appends a JSONL line to
     claude-koszty.jsonl in its state dir, read here with `ssh docker cat`;

@@ -43,7 +43,7 @@ import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), *[".."] * 5))  # .ai/platform/engine/higiena/kod
 sys.path.insert(0, os.path.join(ROOT, "scripts", "agent"))
-sys.path.insert(0, os.path.join(ROOT, "scripts", "orca"))
+sys.path.insert(0, os.path.join(ROOT, ".ai", "platform", "engine", "orca", "kod"))
 import rejestr  # noqa: E402  HOM-659: Orca run registry
 HOME = os.path.expanduser("~")
 STAN = os.environ.get("HIGIENA_STAN", os.path.join(HOME, ".local/state/homelab/higiena.json"))

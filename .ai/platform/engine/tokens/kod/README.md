@@ -7,7 +7,7 @@ Podsumowanie zużycia Claude dla kafelka **Agenci → Claude — limity** na Hom
 | Limit 5 h, limit tygodniowy (procent, odnowienie) | To samo źródło co `/usage` w Claude Code, z tokenem logowania konta `claude` |
 | Kredyty (realny koszt): dodatkowe kredyty, wykorzystane / limit miesięczny | jak wyżej (`extra_usage`) |
 | Tokeny CT 103 (dziś, 7 dni) | Transkrypcje sesji `~/.claude/projects/**/*.jsonl` |
-| CT 104, czyli przebiegi Orca (tokeny i koszt, dziś, 7 dni) | rejestr Orca przez `scripts/orca/rejestr.py` (`tokensUsed`, kroki agentów, `costUsd`) |
+| CT 104, czyli przebiegi Orca (tokeny i koszt, dziś, 7 dni) | rejestr Orca przez `.ai/platform/engine/orca/kod/rejestr.py` (`tokensUsed`, kroki agentów, `costUsd`) |
 | Usługi `claude -p` CT 101 (tokeny i koszt, dziś, 7 dni) | `claude-koszty.jsonl` w katalogu stanu usługi (`/opt/paperless/stan`, `/opt/poczta/stan`, `/opt/pytania/stan`), czytane przez `ssh docker` ([HOM-348](https://linear.app/pawel-linkshell-homelab/issue/HOM-348)) |
 
 Dziennik kosztów usług: każde wywołanie `claude -p` (Paperless `paperless-terminy` i `paperless-ocr`, poczta `poczta-odsiew` i `poczta-noclegi`, `pytania`) dopisuje jedną linię JSON: `ts`, `service`, `model`, `tokens` (wejście + zapis do cache + wyjście), `total_cost_usd` z `--output-format json`. Błąd zapisu nie psuje wywołania. Brak pliku (usługa jeszcze nie wdrożona albo nie wołana) jest pomijany. USD to wycena API, subskrypcja je pokrywa.
@@ -58,7 +58,7 @@ Kolejne wersje: `ssh pve-op deploy tokens` (komponent w `.ai/platform/services/p
   - [tasks-all.json](http://192.168.51.15:8770/tasks-all.json): pełna historia, każde zadanie HOM z sumą od 1 listopada 2026, także starsze niż 7 dni ([HOM-1538](https://linear.app/pawel-linkshell-homelab/issue/HOM-1538)).
 - Źródła:
   - koszt i tokeny: Langfuse w CT 110, wszystkie generacje od 1 listopada (CT 103, laptop, WSL, CT 104, Orca, CT 101). Klucz: `~/.config/homelab/langfuse-ct103` użytkownika `claude`. USD to wartość policzona w Langfuse;
-  - przebiegi, rundy recenzji i ponowienia: rejestr Orca w CT 104 (`scripts/orca/rejestr.py` z worktree `main-ro`, [HOM-727](https://linear.app/pawel-linkshell-homelab/issue/HOM-727));
+  - przebiegi, rundy recenzji i ponowienia: rejestr Orca w CT 104 (`.ai/platform/engine/orca/kod/rejestr.py` z worktree `main-ro`, [HOM-727](https://linear.app/pawel-linkshell-homelab/issue/HOM-727));
   - scalone PR z GitHuba (`gh pr list`), osobne zapytanie na każdy dzień i do 4 prób. Jedno zapytanie o cały tydzień (~175 PR z plikami i komentarzami) GitHub odrzucał błędem 502/504.
 - Deduplikacja: krok agenta przebiegu Orca jest w Langfuse dwa razy, z rejestru (`orca`) i z transkrypcji CT 104 (`ct104`). Gdy przebieg ma wycenione ślady `orca`, ślady `ct104` z katalogu jego worktree są pomijane. Ich kwotę za okno pokazuje `window.duplicates_usd`.
 - Jedno wywołanie modelu liczy się w jednym zadaniu, według pierwszej znanej wskazówki: pole `issue` lub gałąź przebiegu Orca, gałąź lub katalog worktree, najwyższy tag `HOM-xx`, PR przebiegu Orca. Dlatego sesja z kilkoma tagami może w `tasks.json` kosztować mniej niż w filtrze Langfuse po jednym tagu.

@@ -4,7 +4,7 @@ description: Weekly agent regression suite (HOM-75, HOM-657) → three fixed cas
 # HOM-75, HOM-657. Each case is a fresh Claude session in the same worktree. A failed case step
 # goes on to the next case: grading marks it FAIL (X1), so one broken case never hides the rest.
 # The cases do not grade themselves: `grade` turns this Orca run (record + stream-json trace of
-# every case, scripts/orca/eval-przebieg) into the run/events files grade.py reads, checks the
+# every case, .ai/platform/engine/orca/kod/eval-przebieg) into the run/events files grade.py reads, checks the
 # answers against the key and the live PVE state, and keeps the history. grade.py, the key, the
 # converter and the gate set all come from the fork point ($ORCA_BASE_SHA), so an edit or a commit
 # by a case agent in the worktree cannot change the grading.

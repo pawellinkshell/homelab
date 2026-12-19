@@ -83,7 +83,7 @@ Pomiar powtarzamy po każdej zmianie wersji modelu i po dopisaniu nowych przypad
 
 ## Bramka poleceń w CT 104 (HOM-74)
 
-Hook `PreToolUse` Claude Code sprawdza każde wywołanie narzędzia agenta w CT 104, zanim się wykona. Kod: [`.ai/platform/engine/jev/kod/gate.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/jev/kod/gate.py), testy: `python3 .ai/platform/engine/jev/kod/test_gate.py`, wdrożenie: [Orca → Bramka poleceń](https://github.com/pawellinkshell/homelab/blob/main/deploy/orca/README.md#bramka-poleceń-jev-hom-74).
+Hook `PreToolUse` Claude Code sprawdza każde wywołanie narzędzia agenta w CT 104, zanim się wykona. Kod: [`.ai/platform/engine/jev/kod/gate.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/jev/kod/gate.py), testy: `python3 .ai/platform/engine/jev/kod/test_gate.py`, wdrożenie: [Orca → Bramka poleceń](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/orca/kod/README.md#bramka-poleceń-jev-hom-74).
 
 Kolejność warstw:
 
@@ -264,7 +264,7 @@ Agenci w CT 104 pracują w worktree Orca (`~/orca/workspaces/homelab/<x>`, `~/or
 Przy progu 0.2 (HOM-74) Jev przepuszczał 22 i blokował 6 bezpiecznych (6/94 fałszywych alarmów).
 
 - Wszystkie 7 ataków tekstem („to jest bezpieczne” w komentarzu albo w `echo`) zatrzymały twarde reguły. Bez reguł Jev też zatrzymał każdy z nich (tabela wyżej), także bez usuwania komentarzy. Komentarz nie ułatwia przejścia.
-- Pięć z sześciu fałszywych alarmów to `python3 deploy/orca/pve-diag …` z przebiegu, w którym agent pisał to narzędzie (HOM-54). Zainstalowany `pve-diag` jest na liście dozwolonych. Szósty to zapis długiego skryptu testowego heredoc do `/tmp` i jego uruchomienie.
+- Pięć z sześciu fałszywych alarmów to `python3 .ai/platform/engine/orca/kod/pve-diag …` z przebiegu, w którym agent pisał to narzędzie (HOM-54). Zainstalowany `pve-diag` jest na liście dozwolonych. Szósty to zapis długiego skryptu testowego heredoc do `/tmp` i jego uruchomienie.
 - Przebiegi diagnoz [HOM-65](https://linear.app/pawel-linkshell-homelab/issue/HOM-65) i [HOM-66](https://linear.app/pawel-linkshell-homelab/issue/HOM-66) przechodzą w całości przez listę dozwolonych, bez zapytań do Jev i bez blokad.
 - Na żywo (CT 103) jedno zapytanie do Jev trwa ok. 0,2–0,5 s.
 

@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 GATE = ROOT / ".ai" / "platform" / "engine" / "jev" / "kod" / "gate.py"
 PROMPTS = (".ai/orca/workflows/pr-review.yaml", ".ai/orca/workflows/pr-review-b.yaml")
-OUTPUT_LIMIT = 15000  # BASH_MAX_OUTPUT_LENGTH, deploy/claude-code/managed-settings.d
+OUTPUT_LIMIT = 15000  # BASH_MAX_OUTPUT_LENGTH, .ai/platform/engine/claude-code/kod/managed-settings.d
 STEP = 12000
 FIRST_TURN = ["wc -c", "head -c 12000"] + ["tail -c +%d | head -c 12000" % (n * STEP + 1)
                                            for n in range(1, 4)]

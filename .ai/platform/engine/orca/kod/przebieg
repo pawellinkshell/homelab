@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Start and drive a workflow run on Orca (HOM-656). Engine: scripts/orca/silnik.py.
+"""Start and drive a workflow run on Orca (HOM-656). Engine: .ai/platform/engine/orca/kod/silnik.py.
 
 Usage:
   przebieg start --workflow NAME|PATH (--issue HOM-x | --pr N | --task TEXT) [--title T]

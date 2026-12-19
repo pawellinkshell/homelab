@@ -2,7 +2,7 @@ version: 2
 name: homelab-pr
 description: HOM task from Linear (HOM-398, HOM-657) → Bounded Context → change (Opus) → merge the fresh base → run_checks.py → review vs acceptance criteria (Opus, PASS/FAIL matrix) → class C files and files in no class go to the owner's gate → PR text (Sonnet, data only) → form check before the push (pr-opis --dry-run) → push → PR through pr-utworz (not a draft) → wait for CI (red → fix) → Linear report (comment; In Review on success). Every fix loop at most 2 rounds.
 # Start with `przebieg start --workflow homelab-pr --issue HOM-x --detach` (the gate needs an
-# Orca terminal). Engine rules (scripts/orca/silnik.py, card orca):
+# Orca terminal). Engine rules (.ai/platform/engine/orca/kod/silnik.py, card orca):
 # - Every cycle passes through a `loop` node; its counter never resets within a run.
 # - An unwired failure port ends the run `failed`; every port here is wired on purpose.
 # - Judge a run by `status`, `end` and `graphState.taken`, never by a step being `done`.
@@ -236,7 +236,7 @@ nodes:
                   in one line. The next step accepts only these forms (the examples show the form,
                   never copy their content):
                   - a command in backticks and its result, then optionally file:line:
-                    "A1=`python3 -m unittest scripts/orca/test_silnik.py` → OK; scripts/orca/silnik.py:620"
+                    "A1=`python3 -m unittest .ai/platform/engine/orca/kod/test_silnik.py` → OK; .ai/platform/engine/orca/kod/silnik.py:620"
                   - the SHA of the commit that meets it: "A2=commit 2605ec6b dodaje opis w docs/jev.md"
                   - a test red, then green: "A3=test test_glob czerwony @ec5c108b → zielony @2605ec6b"
                   - the effect exists only after the merge, with the reason and a check command or an
@@ -420,7 +420,7 @@ nodes:
     type: loop
     max: 2
   # HOM-71: report to the Linear issue of the run (a run started with --task has none: the
-  # script says so and passes). Text and status change are fixed by scripts/orca/raport from pinned
+  # script says so and passes). Text and status change are fixed by .ai/platform/engine/orca/kod/raport from pinned
   # main; it reads the issue's comments before any write (marker per run and result).
   - id: raport-ok
     name: Linear report (success)

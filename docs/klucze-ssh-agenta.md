@@ -41,9 +41,9 @@ Od 28.11 laptop właściciela uruchamia Claude Code i Codexa w WSL ([HOM-714](ht
 | `id_ed25519_hosts` | `claude@laptop-wsl-hosts` | `pve`, `asus` (pas 2) | `claude` | `command="claude-gate-check <host>"`, `from="192.168.51.28"` |
 | `id_ed25519_hosts_ask` | `claude@laptop-wsl-hosts-ask` | `pve-ask`, `asus-ask` (pas 3) | `claude` | `command="claude-gate-check <host> ask"`, `from="192.168.51.28"` |
 | `id_ed25519_ct101`, `_ct101_op`, `_ct109` | `claude@laptop-wsl-…` | `docker`, `docker-op`, `krytyczne` | `claude` | jak CT 103, `from="192.168.51.28"` (wpisuje agent) |
-| `id_ed25519_ct103` | `claude@laptop-wsl-ct103` | `ct103` | `claude` (CT 103) | `restrict`, `from="192.168.51.28"`, `command="…/deploy/claude-code/laptop-brama"` (wpisuje właściciel) |
+| `id_ed25519_ct103` | `claude@laptop-wsl-ct103` | `ct103` | `claude` (CT 103) | `restrict`, `from="192.168.51.28"`, `command="…/.ai/platform/engine/claude-code/kod/laptop-brama"` (wpisuje właściciel) |
 
-Wpisy na hostach `pve` i ASUS dodaje właściciel. Ustawienia zarządzane z [`deploy/claude-code`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-code) leżą w WSL w `/etc/claude-code/managed-settings.json`, tak jak w CT 103.
+Wpisy na hostach `pve` i ASUS dodaje właściciel. Ustawienia zarządzane z [`.ai/platform/engine/claude-code/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/platform/engine/claude-code/kod) leżą w WSL w `/etc/claude-code/managed-settings.json`, tak jak w CT 103.
 
 **Stan 28.11:** `pve-op`, pasy 2–3 na `pve`, `ssh docker` i `ssh krytyczne` działają (hosty widzą `192.168.51.28`; przekierowanie na `127.0.0.1:22` w CT 101 i CT 109 kończy się `administratively prohibited`). Klucz `docker-op` jest przyjęty, ale `ct101-op` nie jest jeszcze zainstalowany w CT 101 (jak opisano niżej). Na ASUS-ie wpisów nie ma (odłożone). Wiersze w CT 101 i CT 109, wpisane przez właściciela z `pve`, mają ograniczenia: `docker` `from="192.168.51.28",no-agent-forwarding,no-X11-forwarding,no-port-forwarding`; `docker-op` `command="/usr/local/sbin/ct101-op --ssh",from="192.168.51.28",restrict`; `krytyczne` `from="192.168.51.28",no-agent-forwarding,no-X11-forwarding,permitopen="127.0.0.1:8222"`.
 
@@ -60,7 +60,7 @@ Odciski kluczy pasów z WSL: pas 2 `claude@laptop-wsl-hosts` `…Z9ok`, pas 3 `c
 
 Codex działa na tym samym koncie, więc widzi te klucze. Reguły z [`.ai/platform/engine/codex/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/platform/engine/codex/kod) zostawiają mu do `pve` i ASUS-a tylko `ssh pve-op` (zabezpieczenie przed pomyłką, nie granica bezpieczeństwa). Do CT 103 Codex nie ma dostępu.
 
-Klucz `ct103` uruchamia w CT 103 tylko recenzję, scalanie, przekazanie i wdrożenie ze smoke ([HOM-757](https://linear.app/pawel-linkshell-homelab/issue/HOM-757)); instalacja i granice: [`deploy/claude-code`](https://github.com/pawellinkshell/homelab/blob/main/deploy/claude-code/README.md).
+Klucz `ct103` uruchamia w CT 103 tylko recenzję, scalanie, przekazanie i wdrożenie ze smoke ([HOM-757](https://linear.app/pawel-linkshell-homelab/issue/HOM-757)); instalacja i granice: [`.ai/platform/engine/claude-code/kod`](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/claude-code/kod/README.md).
 
 Zgodność stanowiska (narzędzia, wersje, MCP, aliasy SSH, ustawienia zarządzane, reguły Codexa, przypięty `gh`, połączenie laptopa z CT 103) sprawdza `scripts/agent/stanowisko-check`; uruchom go w CT 103 albo w WSL, kod 0 = zgodne. Kluczy na hostach nie sprawdza.
 

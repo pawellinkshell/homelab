@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """HOM-1634: a verdict reader tolerates trailing `Exit yes|no` lines and nothing else.
-Run: python3 -m unittest scripts/orca/test_verdict_exit.py"""
+Run: python3 -m unittest .ai/platform/engine/orca/kod/test_verdict_exit.py"""
 import glob
 import importlib.machinery
 import importlib.util
@@ -12,7 +12,7 @@ import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(os.path.dirname(HERE))
+ROOT = os.path.abspath(os.path.join(HERE, "../../../../.."))
 WORKFLOWS = os.path.join(ROOT, ".ai", "orca", "workflows")
 READER = re.compile(r'^\s*(\[ "\$\(.*= "VERDICT: pass" \])\s*$', re.M)
 

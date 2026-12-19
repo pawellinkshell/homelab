@@ -559,7 +559,7 @@ const DATA = {
      "trigger": "timer",
      "schedule": "co 5 min (start +2 min po boocie)",
      "host": "CT 104",
-     "source": "deploy/orca/homelab-repo-sync.timer",
+     "source": ".ai/platform/engine/orca/kod/homelab-repo-sync.timer",
      "steps": [
       {
        "name": "pull main (bez restartu silnika od HOM-1276)",
@@ -584,7 +584,7 @@ const DATA = {
      "trigger": "timer",
      "schedule": "codziennie 05:45 (+do 5 min)",
      "host": "CT 104",
-     "source": "deploy/orca/homelab-npm-update.timer",
+     "source": ".ai/platform/engine/orca/kod/homelab-npm-update.timer",
      "steps": [
       {
        "name": "npm update Claude Code",
@@ -1004,7 +1004,7 @@ const DATA = {
      "trigger": "timer",
      "schedule": "node-update 05:25; homelab-npm-update 05:45; update-report co 1 h",
      "host": "CT 103, CT 104, pve",
-     "source": "scripts/agent/node-update, deploy/orca/homelab-npm-update.timer, .ai/infra/updates/update-report/kod/update-report.timer",
+     "source": "scripts/agent/node-update, .ai/platform/engine/orca/kod/homelab-npm-update.timer, .ai/infra/updates/update-report/kod/update-report.timer",
      "steps": [
       {
        "name": "Node, pyright, claude-hud, npm w CT 104",
@@ -3623,7 +3623,7 @@ const DATA = {
    "name": "Pomysł i zadanie",
    "kind": "hybrid",
    "short": "Linear HOM-xx z kryteriami akceptacji",
-   "source": "CLAUDE.md, deploy/orca/README.md (szablon zadania)",
+   "source": "CLAUDE.md, .ai/platform/engine/orca/kod/README.md (szablon zadania)",
    "desc": "Każda zmiana zaczyna się od zadania w zespole HOM: opis po polsku, „Kryteria akceptacji”, czasem „Poza zakresem”. Agent zakłada zadanie sam albo dostaje je od właściciela.",
    "points": [
     {
@@ -4015,7 +4015,7 @@ const DATA = {
     ],
     [
      "C",
-     "CLAUDE.md, .claude/**, .ai/** poza kartami, .github/**, scripts/agent|checks, .ai/platform/engine/jev/kod, .ai/platform/services/pve-op/kod, .ai/platform/engine/claude-gate/kod, deploy/claude-code|orca, komponenty roota (nightly-backup, glances, update-report, vzdump-check, unattended-upgrades, claude-usage, smoke, lab, bramka), Renovate",
+     "CLAUDE.md, .claude/**, .ai/** poza kartami, .github/**, scripts/agent|checks, .ai/platform/engine/jev/kod, .ai/platform/services/pve-op/kod, .ai/platform/engine/claude-gate|claude-code|orca/kod, komponenty roota (nightly-backup, glances, update-report, vzdump-check, unattended-upgrades, claude-usage, smoke, lab, bramka), Renovate",
      "tylko właściciel"
     ],
     [
@@ -4576,6 +4576,47 @@ const DATA = {
    "days": null
   },
   {
+   "id": "homelab-npm-update.timer",
+   "name": "Orca: aktualizacja npm",
+   "area": "aktualizacje",
+   "kind": "auto",
+   "host": "CT 104",
+   "source": ".ai/platform/engine/orca/kod/homelab-npm-update.timer",
+   "dur": 15,
+   "when": "codziennie 05:45",
+   "at": [
+    [
+     5,
+     45
+    ]
+   ],
+   "days": null
+  },
+  {
+   "id": "homelab-repo-sync.timer",
+   "name": "Orca: synchronizacja repo",
+   "area": "orca",
+   "kind": "auto",
+   "host": "CT 104",
+   "source": ".ai/platform/engine/orca/kod/homelab-repo-sync.timer",
+   "dur": 15,
+   "when": "co 5 min",
+   "every": 5,
+   "at": [],
+   "days": null
+  },
+  {
+   "id": "homelab-tmp-clean.timer",
+   "name": "CT 104: sprzątanie /tmp",
+   "area": "orca",
+   "kind": "auto",
+   "host": "CT 104",
+   "source": ".ai/platform/engine/orca/kod/homelab-tmp-clean.timer",
+   "dur": 15,
+   "when": "hourly",
+   "unparsed": true
+  },
+  {
    "id": "nadzorca.timer",
    "name": "Nadzorca sesji",
    "area": "sesje-agentow",
@@ -4784,47 +4825,6 @@ const DATA = {
     ]
    ],
    "days": null
-  },
-  {
-   "id": "homelab-npm-update.timer",
-   "name": "Orca: aktualizacja npm",
-   "area": "aktualizacje",
-   "kind": "auto",
-   "host": "CT 104",
-   "source": "deploy/orca/homelab-npm-update.timer",
-   "dur": 15,
-   "when": "codziennie 05:45",
-   "at": [
-    [
-     5,
-     45
-    ]
-   ],
-   "days": null
-  },
-  {
-   "id": "homelab-repo-sync.timer",
-   "name": "Orca: synchronizacja repo",
-   "area": "orca",
-   "kind": "auto",
-   "host": "CT 104",
-   "source": "deploy/orca/homelab-repo-sync.timer",
-   "dur": 15,
-   "when": "co 5 min",
-   "every": 5,
-   "at": [],
-   "days": null
-  },
-  {
-   "id": "homelab-tmp-clean.timer",
-   "name": "CT 104: sprzątanie /tmp",
-   "area": "orca",
-   "kind": "auto",
-   "host": "CT 104",
-   "source": "deploy/orca/homelab-tmp-clean.timer",
-   "dur": 15,
-   "when": "hourly",
-   "unparsed": true
   },
   {
    "id": "apt-daily-upgrade.timer",
@@ -6075,7 +6075,7 @@ const DATA = {
   {
    "name": "claude-code",
    "path": "../platform/services/claude-code/agent/card.md",
-   "desc": "CT 103 `claude` (192.168.51.15): Claude Code Remote Control sessions, handoff, supervisor, usage timer; managed settings in deploy/claude-code."
+   "desc": "CT 103 `claude` (192.168.51.15): Claude Code Remote Control sessions, handoff, supervisor, usage timer; managed settings in .ai/platform/engine/claude-code/kod."
   },
   {
    "name": "gh-runner",

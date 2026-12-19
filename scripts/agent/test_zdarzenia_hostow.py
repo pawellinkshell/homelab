@@ -274,7 +274,7 @@ class RunIdentity(unittest.TestCase):
 
 
 class OrcaRuns(unittest.TestCase):
-    """HOM-809: Orca runs from the run registry (scripts/orca/rejestr.py) into the ledger."""
+    """HOM-809: Orca runs from the run registry (.ai/platform/engine/orca/kod/rejestr.py) into the ledger."""
     RUN = {"id": "3f2a9c1be4d07a55", "workflow": "pr-review", "title": "pr-review: PR #812",
            "task": "Review PR. HOM-180 rules", "issue": "HOM-809", "pr": 812, "status": "failed",
            "createdAt": "2026-12-01T10:00:00Z", "finishedAt": "2026-12-01T10:12:30Z",

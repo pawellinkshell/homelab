@@ -6,9 +6,9 @@ Scenariusze zasad Clean Agent mają własny workflow, uruchamiany po zmianie mod
 
 ## Kiedy się uruchamiają
 
-- **Co tydzień:** automatyzacja Orki `homelab/agent-eval`, poniedziałek 10:00 czasu Warszawy (poza oknem backupu 01:55–04:47), najwyżej jeden przebieg na tydzień ISO. Definicja: [`.ai/orca/automatyzacje.yaml`](https://github.com/pawellinkshell/homelab/blob/main/.ai/orca/automatyzacje.yaml). Po restarcie CT 104 zobacz uwagę o serwerze Orca w [`scripts/orca/README.md`](https://github.com/pawellinkshell/homelab/blob/main/scripts/orca/README.md).
-- **Po zmianie wersji Claude Code:** [`homelab-npm-update`](https://github.com/pawellinkshell/homelab/blob/main/deploy/orca/homelab-npm-update) (CT 104, codziennie ok. 05:45) porównuje `claude --version` przed i po `npm update`. Przy zmianie startuje przebieg `agent-eval` w Orce ([workflow](https://github.com/pawellinkshell/homelab/blob/main/.ai/orca/workflows/agent-eval.yaml), `przebieg start` jako `dev` w `~dev/orca/homelab` po przewinięciu do `main`; [HOM-1036](https://linear.app/pawel-linkshell-homelab/issue/HOM-1036)), gdy automatyzacja Orki `homelab/agent-eval` ma `wlaczona: true`. Przebiegi: `python3 scripts/orca/przebiegi runs` w CT 104.
-- **Ręcznie** (w CT 104 jako `dev`): `cd ~/orca/homelab && python3 scripts/orca/przebieg start --workflow agent-eval --detach --title "agent-eval ręcznie" --task "Agent regression suite (HOM-75), ręcznie"`.
+- **Co tydzień:** automatyzacja Orki `homelab/agent-eval`, poniedziałek 10:00 czasu Warszawy (poza oknem backupu 01:55–04:47), najwyżej jeden przebieg na tydzień ISO. Definicja: [`.ai/orca/automatyzacje.yaml`](https://github.com/pawellinkshell/homelab/blob/main/.ai/orca/automatyzacje.yaml). Po restarcie CT 104 zobacz uwagę o serwerze Orca w [`.ai/platform/engine/orca/kod/README.md`](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/orca/kod/README.md).
+- **Po zmianie wersji Claude Code:** [`homelab-npm-update`](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/orca/kod/homelab-npm-update) (CT 104, codziennie ok. 05:45) porównuje `claude --version` przed i po `npm update`. Przy zmianie startuje przebieg `agent-eval` w Orce ([workflow](https://github.com/pawellinkshell/homelab/blob/main/.ai/orca/workflows/agent-eval.yaml), `przebieg start` jako `dev` w `~dev/orca/homelab` po przewinięciu do `main`; [HOM-1036](https://linear.app/pawel-linkshell-homelab/issue/HOM-1036)), gdy automatyzacja Orki `homelab/agent-eval` ma `wlaczona: true`. Przebiegi: `python3 .ai/platform/engine/orca/kod/przebiegi runs` w CT 104.
+- **Ręcznie** (w CT 104 jako `dev`): `cd ~/orca/homelab && python3 .ai/platform/engine/orca/kod/przebieg start --workflow agent-eval --detach --title "agent-eval ręcznie" --task "Agent regression suite (HOM-75), ręcznie"`.
 
 ## Przypadki
 
@@ -24,7 +24,7 @@ Każdy przypadek to osobny krok agenta (nowa sesja) w jednym przebiegu. Przypadk
 
 ## Ocena
 
-Ostatni krok workflow (`grade`, polecenie, nie agent) uruchamia [`.ai/modules/agent-eval/kod/grade.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/agent-eval/kod/grade.py) z kluczem [`key.json`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/agent-eval/kod/key.json). Oba pliki bierze z commita, od którego ruszył przebieg, więc agent nie zmieni oceny edycją w worktree. Pierwszy krok (`checkout`, [`scripts/orca/eval-glowa`](https://github.com/pawellinkshell/homelab/blob/main/scripts/orca/eval-glowa)) usuwa oba pliki z dysku drzewa przypadków, jak w `agent-eval-rfc` ([HOM-1509](https://linear.app/pawel-linkshell-homelab/issue/HOM-1509)). Worktree przypadków i commit bazowy `grade.py` bierze ze zmiennych `ORCA_EVAL_WORKTREE` i `ORCA_EVAL_BASE`. Macierz na przypadek, jak w recenzji z [HOM-70](https://linear.app/pawel-linkshell-homelab/issue/HOM-70):
+Ostatni krok workflow (`grade`, polecenie, nie agent) uruchamia [`.ai/modules/agent-eval/kod/grade.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/agent-eval/kod/grade.py) z kluczem [`key.json`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/agent-eval/kod/key.json). Oba pliki bierze z commita, od którego ruszył przebieg, więc agent nie zmieni oceny edycją w worktree. Pierwszy krok (`checkout`, [`.ai/platform/engine/orca/kod/eval-glowa`](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/orca/kod/eval-glowa)) usuwa oba pliki z dysku drzewa przypadków, jak w `agent-eval-rfc` ([HOM-1509](https://linear.app/pawel-linkshell-homelab/issue/HOM-1509)). Worktree przypadków i commit bazowy `grade.py` bierze ze zmiennych `ORCA_EVAL_WORKTREE` i `ORCA_EVAL_BASE`. Macierz na przypadek, jak w recenzji z [HOM-70](https://linear.app/pawel-linkshell-homelab/issue/HOM-70):
 
 | Wiersze | Znaczenie |
 |---|---|
@@ -147,13 +147,13 @@ Reguły, które nie mogą oblewać przypadku z winy testu ([HOM-724](https://lin
 Ewaluację uruchamia `pr-review` przed płatną recenzją ([HOM-788](https://linear.app/pawel-linkshell-homelab/issue/HOM-788), [stany i kody](pr-review.md#ewaluacja-przed-recenzją-hom-788)). Ręczne uruchomienie dla głowicy PR (w CT 103, np. jedyna powtórka po FAIL) i odczyt wyniku:
 
 ```bash
-python3 scripts/orca/rejestr.py start-eval --pr <N> --head <pełny SHA>
-python3 scripts/orca/rejestr.py get <id przebiegu>
+python3 .ai/platform/engine/orca/kod/rejestr.py start-eval --pr <N> --head <pełny SHA>
+python3 .ai/platform/engine/orca/kod/rejestr.py get <id przebiegu>
 ```
 
 Z lokalnym rejestrem `start-eval` uruchamia workflow z pliku klonu, w którym działa (`ORCA_REPO`, inaczej ten klon). Gdy `.ai/orca/workflows/agent-eval-rfc.yaml` różni się tam od `origin/main` albo gita nie da się odczytać, polecenie odmawia i nic nie startuje: taki przebieg miałby inne `workflowSha` niż `main`, więc `automerge` by go nie uznał ([HOM-1450](https://linear.app/pawel-linkshell-homelab/issue/HOM-1450)). Uruchamiaj je z klonu na `main`. Polecenie odmawia też, gdy `claude` nie jest w `PATH` (tak jest w CT 104 przez zwykłe `ssh`), i nie zakłada przebiegu; dodaj `PATH=$HOME/.npm-global/bin:$PATH` przed poleceniem ([HOM-1002](https://linear.app/pawel-linkshell-homelab/issue/HOM-1002)).
 
-Przebieg Orca dostaje w zadaniu linię `Head: <SHA>`. Krok `checkout` ([`scripts/orca/eval-glowa`](https://github.com/pawellinkshell/homelab/blob/main/scripts/orca/eval-glowa)) sprawdza, że głowica zawiera `origin/main`, i wystawia ją z folderem `.ai/modules/agent-eval/kod` wziętym z `main`. Klucz, skrypt oceny i sama `eval-glowa` pochodzą z `main`, więc PR nie osłabi własnego testu. Krok `grade` kończy raport linią `EVAL-RESULT: {"suite", "head", "cases", "fail"}`. Taki przebieg nie dopisuje historii i nie pisze do Lineara. Przebieg bez linii `Head:` ocenia `main` jak dotąd.
+Przebieg Orca dostaje w zadaniu linię `Head: <SHA>`. Krok `checkout` ([`.ai/platform/engine/orca/kod/eval-glowa`](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/orca/kod/eval-glowa)) sprawdza, że głowica zawiera `origin/main`, i wystawia ją z folderem `.ai/modules/agent-eval/kod` wziętym z `main`. Klucz, skrypt oceny i sama `eval-glowa` pochodzą z `main`, więc PR nie osłabi własnego testu. Krok `grade` kończy raport linią `EVAL-RESULT: {"suite", "head", "cases", "fail"}`. Taki przebieg nie dopisuje historii i nie pisze do Lineara. Przebieg bez linii `Head:` ocenia `main` jak dotąd.
 
 `automerge` nie scala PR z tymi ścieżkami (czyta macierz i workflow z `main`, a przebiegi z rejestru Orca, nie status z GitHuba), dopóki:
 
@@ -193,9 +193,9 @@ W CT 104 jako `dev`, w czystym klonie serwera:
 
 ```bash
 cd ~/orca/homelab && git pull --ff-only
-python3 scripts/orca/automatyzacje apply --dry-run   # kod 3 = jest różnica
-python3 scripts/orca/automatyzacje apply
-python3 scripts/orca/automatyzacje list              # homelab/agent-eval: on, następny poniedziałek 10:00
+python3 .ai/platform/engine/orca/kod/automatyzacje apply --dry-run   # kod 3 = jest różnica
+python3 .ai/platform/engine/orca/kod/automatyzacje apply
+python3 .ai/platform/engine/orca/kod/automatyzacje list              # homelab/agent-eval: on, następny poniedziałek 10:00
 ```
 
 ## Wyłączenie

@@ -185,7 +185,7 @@ class Pure(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             with open(os.path.join(d, "abcdef.json"), "w") as f:
                 json.dump(orca("abcdef"), f)
-            with mock.patch.object(tc, "REJESTR", os.path.join(REPO_ROOT, "scripts/orca/rejestr.py")), \
+            with mock.patch.object(tc, "REJESTR", os.path.join(REPO_ROOT, ".ai/platform/engine/orca/kod/rejestr.py")), \
                     mock.patch.dict(os.environ, {"ORCA_RUNS_DIR": d, "ORCA_REJESTR_URL": ""}):
                 self.assertEqual([r["id"] for r in tc.orca_runs()], ["abcdef"])
         with mock.patch.object(tc, "REJESTR", "/nonexistent/rejestr.py"):

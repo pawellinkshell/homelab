@@ -8,12 +8,12 @@ Plik [`managed-settings.json`](managed-settings.json) to ustawienia zarządzane 
 | Kto zmienia | Właściciel, po merge'u PR. Konto `claude` nie ma `sudo` w CT 103, więc agent nie zmieni własnych reguł |
 | Pierwszeństwo | Ustawienia zarządzane wygrywają z `~/.claude/settings.json` i z ustawieniami repo. Reguła `ask` stąd wygrywa z `allow` z innych plików |
 
-Ten sam plik ma laptop właściciela w WSL (`/etc/claude-code/managed-settings.json`, instaluje właściciel z `sudo`; [HOM-714](https://linear.app/pawel-linkshell-homelab/issue/HOM-714)). Zgodność obu stanowisk sprawdza [`scripts/agent/stanowisko-check`](../../scripts/agent/stanowisko-check) (opis niżej). Ustawienia wspólne dla CT 103, CT 104 i laptopa są w osobnym pliku ([niżej](#ustawienia-wspólne-hom-718)). Codex ma osobne reguły: [`.ai/platform/engine/codex/kod`](../../.ai/platform/engine/codex/kod/README.md). Recenzję, scalanie, przekazanie i wdrożenie ze smoke laptop [wykonuje w CT 103](#laptop-polecenia-wykonywane-w-ct-103-hom-757).
+Ten sam plik ma laptop właściciela w WSL (`/etc/claude-code/managed-settings.json`, instaluje właściciel z `sudo`; [HOM-714](https://linear.app/pawel-linkshell-homelab/issue/HOM-714)). Zgodność obu stanowisk sprawdza [`scripts/agent/stanowisko-check`](../../../../../scripts/agent/stanowisko-check) (opis niżej). Ustawienia wspólne dla CT 103, CT 104 i laptopa są w osobnym pliku ([niżej](#ustawienia-wspólne-hom-718)). Codex ma osobne reguły: [`.ai/platform/engine/codex/kod`](../../codex/kod/README.md). Recenzję, scalanie, przekazanie i wdrożenie ze smoke laptop [wykonuje w CT 103](#laptop-polecenia-wykonywane-w-ct-103-hom-757).
 
 ## Co zawiera
 
-- **`allow`:** `ssh pve-op <op>` ([pve-op](../../docs/pve-op.md), zamknięta lista operacji) oraz `ssh pve <polecenie>` i `ssh asus <polecenie>` (pas 2: polecenie ocenia na hoście [bramka pasa 2](../../docs/claude-gate.md)).
-- **`deny`:** `ssh` do `pve-op` z opcjami (`-o …`), żeby nie dało się podmienić połączenia; `bw`/`rbw` i odczyt narzędziem Read klucza sejfu agenta (`~/.config/homelab/sejf-agent`) oraz danych `Bitwarden CLI` ([HOM-134](https://linear.app/pawel-linkshell-homelab/issue/HOM-134), [sejf dla agentów](../../.ai/platform/services/vaultwarden/kod/README.md#sejf-agenci)): sejfu agent używa tylko przez skrypt, który niczego nie wypisuje.
+- **`allow`:** `ssh pve-op <op>` ([pve-op](../../../../../docs/pve-op.md), zamknięta lista operacji) oraz `ssh pve <polecenie>` i `ssh asus <polecenie>` (pas 2: polecenie ocenia na hoście [bramka pasa 2](../../../../../docs/claude-gate.md)).
+- **`deny`:** `ssh` do `pve-op` z opcjami (`-o …`), żeby nie dało się podmienić połączenia; `bw`/`rbw` i odczyt narzędziem Read klucza sejfu agenta (`~/.config/homelab/sejf-agent`) oraz danych `Bitwarden CLI` ([HOM-134](https://linear.app/pawel-linkshell-homelab/issue/HOM-134), [sejf dla agentów](../../../services/vaultwarden/kod/README.md#sejf-agenci)): sejfu agent używa tylko przez skrypt, który niczego nie wypisuje.
 - **`ask`:** każde `ssh` z `-ask` w dowolnej wielkości liter (`ssh pve-ask`, `ssh asus-ask`, pas 3; `ssh` nie rozróżnia wielkości liter w nazwie hosta, stąd 8 wariantów wzorca) oraz każda inna droga do hostów, która omija ocenę albo wybiera klucz: `ssh` z opcjami przed albo po nazwie hosta, `ssh` po adresie IP, z nazwą użytkownika (`claude@pve`, `root@asus`) albo pełną nazwą (`pve.home`, `pbs`), `scp`, `rsync` i `sftp` do tych hostów, a także każde polecenie z nazwą pliku klucza `id_ed25519_hosts*`. Reguła `ask` wygrywa z `allow`, więc bez kliknięcia przechodzi tylko dokładna forma `ssh pve <polecenie>` / `ssh asus <polecenie>` ([HOM-131](https://linear.app/pawel-linkshell-homelab/issue/HOM-131)).
 - **`autoMode.environment`:** opis zaufanego środowiska dla klasyfikatora trybu auto (hosty homelabu, repo, Linear). `"$defaults"` zostawia wbudowane reguły klasyfikatora bez zmian.
 
@@ -25,11 +25,11 @@ W `~/.claude/settings.json` agenta zostają tylko `defaultMode` i powiadomienia,
 
 ## Instalacja (wykonana 2026-11-11)
 
-Po każdej zmianie pliku w repo instalację trzeba powtórzyć (np. po [HOM-131](https://linear.app/pawel-linkshell-homelab/issue/HOM-131): dopiero po instalacji bramki na hostach, patrz [`.ai/platform/engine/claude-gate/kod`](../../.ai/platform/engine/claude-gate/kod/README.md)). Na `pve` jako root, z lustra `origin/main` ([pve-op](../../docs/pve-op.md#wdrożenie-z-repo-deploy)):
+Po każdej zmianie pliku w repo instalację trzeba powtórzyć (np. po [HOM-131](https://linear.app/pawel-linkshell-homelab/issue/HOM-131): dopiero po instalacji bramki na hostach, patrz [`.ai/platform/engine/claude-gate/kod`](../../claude-gate/kod/README.md)). Na `pve` jako root, z lustra `origin/main` ([pve-op](../../../../../docs/pve-op.md#wdrożenie-z-repo-deploy)):
 
 ```bash
 pve-op deploy-diff update-report > /dev/null   # odświeża lustro (nie ma w nim zdalnego „origin”)
-git --git-dir=/var/lib/pve-op/repo.git show origin/main:deploy/claude-code/managed-settings.json > /tmp/managed-settings.json
+git --git-dir=/var/lib/pve-op/repo.git show origin/main:.ai/platform/engine/claude-code/kod/managed-settings.json > /tmp/managed-settings.json
 python3 -m json.tool /tmp/managed-settings.json > /dev/null
 pct exec 103 -- install -d -m 0755 /etc/claude-code
 pct push 103 /tmp/managed-settings.json /etc/claude-code/managed-settings.json --perms 0644 --user 0 --group 0
@@ -46,9 +46,9 @@ Instaluje właściciel (`sudo`) po każdej zmianie pliku bazowego albo wspólneg
 
 ```bash
 cd ~/projekty/homelab && git checkout main && git pull --ff-only
-python3 -m json.tool deploy/claude-code/managed-settings.json > /dev/null && python3 -m json.tool deploy/claude-code/managed-settings.d/10-wspolne.json > /dev/null
-sudo install -D -m 644 -o root -g root deploy/claude-code/managed-settings.json /etc/claude-code/managed-settings.json
-sudo install -D -m 644 -o root -g root deploy/claude-code/managed-settings.d/10-wspolne.json /etc/claude-code/managed-settings.d/10-wspolne.json
+python3 -m json.tool .ai/platform/engine/claude-code/kod/managed-settings.json > /dev/null && python3 -m json.tool .ai/platform/engine/claude-code/kod/managed-settings.d/10-wspolne.json > /dev/null
+sudo install -D -m 644 -o root -g root .ai/platform/engine/claude-code/kod/managed-settings.json /etc/claude-code/managed-settings.json
+sudo install -D -m 644 -o root -g root .ai/platform/engine/claude-code/kod/managed-settings.d/10-wspolne.json /etc/claude-code/managed-settings.d/10-wspolne.json
 ```
 
 Sprawdzenie: `python3 scripts/agent/stanowisko-check` nie pokazuje wierszy `DIFF /etc/claude-code/…`. W nowej sesji `claude -p` polecenia `ssh -o BatchMode=yes pve-op help` i `bw --version` są odrzucone przez reguły `deny`. Bramka Jev działa tylko w CT 104 ([„Ustawienia wspólne”](#ustawienia-wspólne-hom-718): „Celowo różne zostają”).
@@ -68,7 +68,7 @@ Instaluje właściciel po każdej zmianie pliku wspólnego na `main`. W PowerShe
 
 ```powershell
 cd C:\Users\pawel\workspace\homelab; git fetch origin
-cmd /c "git show origin/main:deploy/claude-code/managed-settings.d/10-wspolne.json > %TEMP%\10-wspolne.json"
+cmd /c "git show origin/main:.ai/platform/engine/claude-code/kod/managed-settings.d/10-wspolne.json > %TEMP%\10-wspolne.json"
 python3 -m json.tool $env:TEMP\10-wspolne.json > $null
 New-Item -ItemType Directory -Force "C:\Program Files\ClaudeCode\managed-settings.d" > $null
 Copy-Item $env:TEMP\10-wspolne.json "C:\Program Files\ClaudeCode\managed-settings.d\10-wspolne.json" -Force; Remove-Item $env:TEMP\10-wspolne.json
@@ -81,7 +81,7 @@ Sprawdzenie:
 1. `python3 scripts/agent/stanowisko-check` pokazuje `stanowisko windows: OK`; brak albo stara wersja pliku to wiersz `DIFF C:\Program Files\ClaudeCode\managed-settings.d\10-wspolne.json`.
 2. W nowej sesji `/status`: wiersz `Setting sources` zawiera `Enterprise managed settings (drop-ins)`.
 
-Projektowy `statusLine` (`~/.local/bin/node` z claude-hud, [aktualizacje](../../docs/aktualizacje.md#nodejs-pyright-claude-hud-i-okf-w-ct-103-hom-374-hom-452)) na laptopie z natywnym Windows nie działa i nic się tam nie instaluje (decyzja właściciela 2026-12-13, HOM-1035): pasek stanu jest pusty.
+Projektowy `statusLine` (`~/.local/bin/node` z claude-hud, [aktualizacje](../../../../../docs/aktualizacje.md#nodejs-pyright-claude-hud-i-okf-w-ct-103-hom-374-hom-452)) na laptopie z natywnym Windows nie działa i nic się tam nie instaluje (decyzja właściciela 2026-12-13, HOM-1035): pasek stanu jest pusty.
 
 ## Ustawienia wspólne (HOM-718)
 
@@ -119,7 +119,7 @@ Skilli `init` i `keybindings-help` nie było na liście także bez pliku, a skil
 | CT 103 (`claude`) | `stanowisko-check` `OK`; wyłączonych skilli brak; Linear, `przegladarka` i `okf` połączone; `/context` 24,2k przed i po (skille 1,9k → 1,7k) |
 | Laptop | `stanowisko-check` `OK` po instalacji wtyczek |
 
-Celowo różne zostają: reguły uprawnień (plik bazowy CT 103 i laptopa), bramka Jev (plik bazowy CT 104, [`deploy/orca`](../orca/README.md#bramka-poleceń-jev-hom-74)) i klucze SSH. Domyślnego modelu plik nie ustawia.
+Celowo różne zostają: reguły uprawnień (plik bazowy CT 103 i laptopa), bramka Jev (plik bazowy CT 104, [`.ai/platform/engine/orca/kod`](../../orca/kod/README.md#bramka-poleceń-jev-hom-74)) i klucze SSH. Domyślnego modelu plik nie ustawia.
 
 ### Instalacja
 
@@ -127,14 +127,14 @@ Celowo różne zostają: reguły uprawnień (plik bazowy CT 103 i laptopa), bram
 |---|---|
 | CT 104 | `homelab-repo-sync` z `origin/main`, do 5 minut po merge'u. Nowy `homelab-repo-sync` instaluje raz `ssh pve-op deploy orca` |
 | CT 103 | właściciel, jako root na `pve` (polecenia niżej) |
-| Laptop (WSL) | właściciel, w klonie repo na `main`: `sudo install -D -m 644 deploy/claude-code/managed-settings.d/10-wspolne.json /etc/claude-code/managed-settings.d/10-wspolne.json` |
+| Laptop (WSL) | właściciel, w klonie repo na `main`: `sudo install -D -m 644 .ai/platform/engine/claude-code/kod/managed-settings.d/10-wspolne.json /etc/claude-code/managed-settings.d/10-wspolne.json` |
 | Laptop (natywny Windows) | właściciel, PowerShell jako administrator, do `C:\Program Files\ClaudeCode\managed-settings.d\10-wspolne.json` ([polecenia](#laptop-natywny-windows-hom-1035)) |
 
 CT 103, na `pve`:
 
 ```bash
 pve-op deploy-diff update-report > /dev/null   # odświeża lustro
-git --git-dir=/var/lib/pve-op/repo.git show origin/main:deploy/claude-code/managed-settings.d/10-wspolne.json > /tmp/10-wspolne.json
+git --git-dir=/var/lib/pve-op/repo.git show origin/main:.ai/platform/engine/claude-code/kod/managed-settings.d/10-wspolne.json > /tmp/10-wspolne.json
 python3 -m json.tool /tmp/10-wspolne.json > /dev/null
 pct exec 103 -- install -d -m 0755 /etc/claude-code/managed-settings.d
 pct push 103 /tmp/10-wspolne.json /etc/claude-code/managed-settings.d/10-wspolne.json --perms 0644 --user 0 --group 0
@@ -168,7 +168,7 @@ Zmień zawartość pliku na `main` albo ustaw `{}` (CT 104 zainstaluje go sama; 
 `scripts/agent/stanowisko-check` działa na wszystkich instancjach (rola wykrywana sama: `ct103`, `ct104`, `wsl`, `windows`). Sieci używa tylko na laptopie, do sprawdzenia połączenia z CT 103. Porównuje z lokalnym `origin/main`:
 
 - wszędzie: sha256 pliku bazowego danej roli i pliku wspólnego (obcy `*.json` w `managed-settings.d/` to też różnica), narzędzia `claude`, `git` i `node`; szuka ich też w `~/.local/bin` i `~/.npm-global/bin`, i wypisuje znalezione wersje;
-- CT 103 i laptop: dodatkowo pozostałe narzędzia (w tym `okf` i `pyright`), przypięte wersje `okf` i `node`, serwer MCP `okf`, wtyczki z `enabledPlugins` w [`.claude/settings.json`](../../.claude/settings.json), aliasy i klucze SSH, `~/.local/bin/gh` w wersji przypiętej w [`node-update`](../../scripts/agent/node-update); laptop także reguły Codexa oraz alias `ct103` i odpowiedź bramki w CT 103 (`zdalnie.py ping`).
+- CT 103 i laptop: dodatkowo pozostałe narzędzia (w tym `okf` i `pyright`), przypięte wersje `okf` i `node`, serwer MCP `okf`, wtyczki z `enabledPlugins` w [`.claude/settings.json`](../../../../../.claude/settings.json), aliasy i klucze SSH, `~/.local/bin/gh` w wersji przypiętej w [`node-update`](../../../../../scripts/agent/node-update); laptop także reguły Codexa oraz alias `ct103` i odpowiedź bramki w CT 103 (`zdalnie.py ping`).
 
 Rola `windows` (laptop z natywnym Windows, [HOM-1035](https://linear.app/pawel-linkshell-homelab/issue/HOM-1035)) sprawdza tylko narzędzia `claude`, `git` i `python3` (wymagany przez hooki repo) oraz plik wspólny w `C:\Program Files\ClaudeCode\managed-settings.d\` (obcy `*.json` tam to też różnica); pliku bazowego, SSH, wtyczek ani Codexa nie sprawdza.
 
@@ -203,7 +203,7 @@ Inne kody pochodzą od uruchomionego skryptu. Nic nie przełącza się po cichu 
 
 **Pozostałe skrypty.** `zdalne.json` (pole `skrypty`) mówi o każdym skrypcie ze stanem na maszynie, gdzie działa. Skrypty `tylko-ct103` (m.in. `sekret`, `sejf-dostep`, `smoke.py`, `higiena`, `przejecia.py` modułu glos) na laptopie kończą się komunikatem i kodem 69: uruchom je w sesji CT 103 (Remote Control). Test pilnuje, żeby nowy skrypt w `scripts/`, `.claude/hooks/` i `.ai/modules/**/kod/` nie został bez wpisu.
 
-**Granice.** Działa tylko z sieci domowej (`from="192.168.51.28"`); poza domem użyj Remote Control. Codex nie ma dostępu do CT 103 ([`.ai/platform/engine/codex/kod`](../../.ai/platform/engine/codex/kod/README.md)). Bramka ogranicza, co może uruchomić klucz laptopa; nie chroni przed samym kontem `claude` w CT 103.
+**Granice.** Działa tylko z sieci domowej (`from="192.168.51.28"`); poza domem użyj Remote Control. Codex nie ma dostępu do CT 103 ([`.ai/platform/engine/codex/kod`](../../codex/kod/README.md)). Bramka ogranicza, co może uruchomić klucz laptopa; nie chroni przed samym kontem `claude` w CT 103.
 
 ### Instalacja (właściciel, po merge'u)
 
@@ -234,11 +234,11 @@ Inne kody pochodzą od uruchomionego skryptu. Nic nie przełącza się po cichu 
 
     ```bash
     pct exec 103 -- su claude -c 'install -d -m 700 ~/.ssh && touch ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys'
-    printf 'restrict,from="192.168.51.28",command="/home/claude/homelab/deploy/claude-code/laptop-brama" %s\n' "$KLUCZ" \
+    printf 'restrict,from="192.168.51.28",command="/home/claude/homelab/.ai/platform/engine/claude-code/kod/laptop-brama" %s\n' "$KLUCZ" \
       | pct exec 103 -- su claude -c 'cat >> ~/.ssh/authorized_keys'
     ```
 
-3. W WSL: `gh` i reguły Codexa ([„Instalacja”](../../.ai/platform/engine/codex/kod/README.md#instalacja-właściciel-w-wsl-po-mergeu)), potem sprawdzenie.
+3. W WSL: `gh` i reguły Codexa ([„Instalacja”](../../codex/kod/README.md#instalacja-właściciel-w-wsl-po-mergeu)), potem sprawdzenie.
 
     ```bash
     cd ~/projekty/homelab
@@ -251,8 +251,8 @@ Inne kody pochodzą od uruchomionego skryptu. Nic nie przełącza się po cichu 
 
 ## Kopia i aktualizacje
 
-Plik jest w repo i w nocnym `vzdump` CT 103. Claude Code aktualizuje się jak dotąd ([Aktualizacje](../../docs/aktualizacje.md)); po zmianie wersji sprawdź `claude auto-mode config`.
+Plik jest w repo i w nocnym `vzdump` CT 103. Claude Code aktualizuje się jak dotąd ([Aktualizacje](../../../../../docs/aktualizacje.md)); po zmianie wersji sprawdź `claude auto-mode config`.
 
 ## Awaryjnie
 
-Usunięcie pliku w CT 103 (`pct exec 103 -- rm /etc/claude-code/managed-settings.json`) wyłącza reguły `ask`. Dostęp do hostów i tak blokuje wtedy [claude-gate](../../.ai/platform/engine/claude-gate/kod/README.md) (przełącznik), więc najpierw wyłącz przełącznik.
+Usunięcie pliku w CT 103 (`pct exec 103 -- rm /etc/claude-code/managed-settings.json`) wyłącza reguły `ask`. Dostęp do hostów i tak blokuje wtedy [claude-gate](../../claude-gate/kod/README.md) (przełącznik), więc najpierw wyłącz przełącznik.

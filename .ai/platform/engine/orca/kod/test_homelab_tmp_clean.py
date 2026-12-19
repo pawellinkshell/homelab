@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Tests of deploy/orca/homelab-tmp-clean (HOM-848, HOM-1356, HOM-1443). Linux only (find -regextype, df --output).
+"""Tests of .ai/platform/engine/orca/kod/homelab-tmp-clean (HOM-848, HOM-1356, HOM-1443). Linux only (find -regextype, df --output).
 Every test works in its own temp root, never in the host's /tmp itself.
-Run: python3 deploy/orca/test_homelab_tmp_clean.py"""
+Run: python3 .ai/platform/engine/orca/kod/test_homelab_tmp_clean.py"""
 import os
 import shutil
 import subprocess
