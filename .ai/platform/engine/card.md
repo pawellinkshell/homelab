@@ -4,7 +4,7 @@ description: Root of the agent engine in the platform tier - which part runs, ga
 domain: agent-factory
 code_refs: []
 docs: [docs/agent-handoff.md, docs/claude-gate.md, docs/jev.md, docs/tozsamosc-agentow.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T11:27:45Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T14:54:10Z}
 stale_after: "2027-03-04"
 ---
 # Engine (agent factory)
@@ -18,6 +18,8 @@ Part of [platform](../card.md) (tier 0), id `okf:platform/engine`. A pointer and
   - [orca](orca/card.md): the workflow engine of agent runs in CT 104.
   - [jev](jev/card.md): the command gate of every unattended agent step and the Jev measurements.
   - [claude-gate](claude-gate/card.md): lane 2 toggle and judge on `pve` and ASUS.
+  - [bramka](bramka/card.md): CT 108, the read-only gate through which agents read the apps, and the HA admin door.
+  - [zapora-agentow](zapora-agentow/card.md): egress firewall of CT 103 and CT 104 that forces them through the gate.
   - [gh-runner](gh-runner/card.md): CT 105, the self-hosted CI runner.
   - [pr-flow](pr-flow/card.md): merge-guard and the PR path: checks, review, merge classes, timers, ledger.
   - [tokens](tokens/card.md): usage and limits: limit guards, supervisor, budget, cost per task.

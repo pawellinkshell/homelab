@@ -9,7 +9,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import zapora  # noqa: E402
 
-FW_DIR = os.path.join(HERE, *[".."] * 5, "deploy", "zapora-agentow")
+FW_DIR = os.path.join(HERE, *[".."] * 5, ".ai", "platform", "engine", "zapora-agentow", "kod")
 CT = {"192.168.51.15": "103.fw", "192.168.51.16": "104.fw"}
 RULE = re.compile(r"^OUT (ACCEPT|REJECT) -dest (\S+)(?: -p (\w+))?(?: -dport (\S+))?")
 

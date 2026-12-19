@@ -4,7 +4,7 @@ description: Module navidrome - the music server in CT 101 on :4533, context med
 parent: personal-data
 code_refs: [.ai/modules/navidrome/kod/**]
 docs: [.ai/modules/navidrome/kod/README.md, docs/service-addresses.md, .ai/infra/nodes/lenovo/kod/README.md, .ai/platform/standards/sso/card.md, docs/sekrety.md, docs/aktualizacje.md, .ai/infra/compute/docker/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T14:51:25Z}
+generated: {by: claude-code/homelab, at: 2026-12-18T20:44:34Z}
 stale_after: "2027-03-04"
 ---
 # Module: navidrome
@@ -18,10 +18,10 @@ Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `med
 - Tags: an album is the MusicBrainz id, or album artist + name, without the release date (`ND_PID_ALBUM`); `navidrome.toml` adds the `STYLE` tag to the genres. [compose; `.ai/modules/navidrome/kod/navidrome.toml`]
 - Last.fm (scrobbling, biographies, similar artists) needs the owner's API key pair; interface language `pl`, usage statistics off. [compose; README „Last.fm (HOM-119)”]
 - Login: Navidrome's own accounts (`admin`, vault entry `Navidrome — admin`); Subsonic clients sign in with their own password. [pocket-id kod/README.md, „Gdzie jaki login”]
-- Agent reads: no API key through the read-only gate; the gate serves the health path `:8200/zdrowie/navidrome` and the start page on `192.168.51.25:8208`. [`deploy/bramka/Caddyfile`; `.ai/platform/services/smoke/kod/e2e.py`]
+- Agent reads: no API key through the read-only gate; the gate serves the health path `:8200/zdrowie/navidrome` and the start page on `192.168.51.25:8208`. [`.ai/platform/engine/bramka/kod/Caddyfile`; `.ai/platform/services/smoke/kod/e2e.py`]
 - Secrets: `/opt/navidrome/.env` holds `TS_AUTHKEY`, `ND_LASTFM_APIKEY`, `ND_LASTFM_SECRET`. Standard: [secrets](okf:platform/standards/secrets). [`.ai/modules/navidrome/kod/.env.example`; `docs/sekrety.md`]
 - Backup: `/opt/navidrome` (`data`: database, covers; `ts-state`) in vzdump of CT 101; music in PBS `host/media-library-auto` (daily 7, weekly 4); `/mnt/crucial/media` is not among the sources of the offsite restic copy. Standard: [backup](okf:platform/standards/backup). [README „Kopia i aktualizacje”; `.ai/platform/services/nightly-backup/kod/immich-pbs-backup`; `.ai/platform/services/nightly-backup/kod/moduly.json` `offsite`; `.ai/platform/services/nightly-backup/kod/kopia-poza-domem` `RUNNER_SOURCES`]
-- Monitoring: Gatus „Navidrome” on `http://192.168.51.12:4533`; Homepage tile „Navidrome” in group „Zdjęcia, filmy i muzyka”; smoke `navidrome` checks the health path (`/ping` behind the gate). [Gatus config of the start panel; the start panel's services.yaml; `.ai/platform/services/smoke/kod/smoke.py`; `deploy/bramka/Caddyfile`]
+- Monitoring: Gatus „Navidrome” on `http://192.168.51.12:4533`; Homepage tile „Navidrome” in group „Zdjęcia, filmy i muzyka”; smoke `navidrome` checks the health path (`/ping` behind the gate). [Gatus config of the start panel; the start panel's services.yaml; `.ai/platform/services/smoke/kod/smoke.py`; `.ai/platform/engine/bramka/kod/Caddyfile`]
 - Updates: Renovate merges non-major image bumps and renowacja deploys them with smoke and rollback (`AUTO`); majors stay with the owner. [`.ai/platform/services/smoke/kod/renowacja.py` `AUTO`; `docs/aktualizacje.md`]
 
 ## Glossary

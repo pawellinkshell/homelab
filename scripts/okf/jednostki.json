@@ -1,12 +1,10 @@
 {
   "_doc": "Map of every deploy/* and scripts/* folder to its target unit (decision .ai/platform/decisions/code-next-to-card.md, HOM-1658). unit = target card folder under .ai/; stage = the HOM issue that moves it; owner_merge = the move touches class C (folder or consumer). A stage deletes its rows when the folder is gone; jednostki.py fails on an unmapped folder or a row without a folder.",
   "deploy": {
-    "bramka": {"unit": "platform/engine/bramka", "stage": "HOM-1661", "owner_merge": true, "note": "class C folder; services/bramka/agent moves under the engine card"},
     "claude-code": {"unit": "platform/engine/claude-code", "stage": "HOM-1661", "owner_merge": true, "note": "class C; managed settings installed on CT 103/104 (homelab-repo-sync reads deploy/claude-code/managed-settings.d/10-wspolne.json)"},
     "merge-guard": {"unit": "platform/engine/merge-guard", "stage": "HOM-1661", "owner_merge": false, "note": "units installed on CT 103 run scripts/agent/merge_guard from main-ro (PYTHONPATH)"},
     "merge-guard-rundy": {"unit": "platform/engine/merge-guard-rundy", "stage": "HOM-1661", "owner_merge": true, "note": "class C; CT 103 merge-guard-rundy-zainstaluj fetches raw .../main/deploy/merge-guard-rundy"},
-    "orca": {"unit": "platform/engine/orca", "stage": "HOM-1661", "owner_merge": true, "note": "class C folder"},
-    "zapora-agentow": {"unit": "platform/engine/zapora-agentow", "stage": "HOM-1661", "owner_merge": true, "note": "class C folder"}
+    "orca": {"unit": "platform/engine/orca", "stage": "HOM-1661", "owner_merge": true, "note": "class C folder"}
   },
   "scripts": {
     "agent": {"unit": "split", "stage": "HOM-1661", "owner_merge": true, "note": "per file into engine units (pr-flow, merge-guard, handoff, tokens, ledger, claude-code, langfuse); ha-admin -> platform/engine/bramka; sekret -> platform/services/vaultwarden; automerge and klasy.json are class C; main-ro consumers on CT 103 (ct103-zadanie, nadzorca, pr-powiadomienia, handoff-par, merge-guard units) change first"},

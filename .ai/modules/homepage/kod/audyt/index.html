@@ -638,7 +638,7 @@ const DATA = {
      "trigger": "manual",
      "schedule": "na żądanie agenta i smoke co 30 min",
      "host": "CT 108",
-     "source": "deploy/bramka/Caddyfile",
+     "source": ".ai/platform/engine/bramka/kod/Caddyfile",
      "steps": [
       {
        "name": "źródło .15 lub .16, Bearer bramka-token, GET/HEAD",
@@ -663,7 +663,7 @@ const DATA = {
      "trigger": "manual",
      "schedule": "po merge właściciela",
      "host": "CT 108",
-     "source": "deploy/bramka/manifest.json",
+     "source": ".ai/platform/engine/bramka/kod/manifest.json",
      "steps": [
       {
        "name": "ssh pve-op deploy bramka, smoke bramka, e2e",
@@ -1859,7 +1859,7 @@ const DATA = {
      "trigger": "manual",
      "schedule": "na żądanie agenta w CT 103",
      "host": "CT 103",
-     "source": "scripts/agent/ha-admin, deploy/bramka/ha_admin.py, .ai/modules/homeassistant/kod/dom.py",
+     "source": "scripts/agent/ha-admin, .ai/platform/engine/bramka/kod/ha_admin.py, .ai/modules/homeassistant/kod/dom.py",
      "steps": [
       {
        "name": "dom.py plan (odczyt obszarów, urządzeń, eksportu Aqara)",
@@ -4098,7 +4098,7 @@ const DATA = {
   },
   {
    "name": "Bramka agenta Paperlessa (:8202)",
-   "source": "deploy/bramka, .ai/okf/agent-gate.md",
+   "source": ".ai/platform/engine/bramka/kod, .ai/okf/agent-gate.md",
    "desc": "Agent czyta Paperlessa tylko przez bramkę w CT 108: źródło CT 103/104, Bearer, tylko GET/HEAD, token konta „bramka” z uprawnieniami view_*. Podobnie Immich :8201, PVE :8203, HA :8204/:8206."
   },
   {
@@ -4223,7 +4223,7 @@ const DATA = {
   },
   {
    "name": "Zapora agentów",
-   "desc": "deploy/zapora-agentow: reguły 103/104.fw gotowe, nie zastosowane; do tego czasu CT 103 i 104 sięgają aplikacji bezpośrednio",
+   "desc": ".ai/platform/engine/zapora-agentow/kod: reguły 103/104.fw gotowe, nie zastosowane; do tego czasu CT 103 i 104 sięgają aplikacji bezpośrednio",
    "source": "obszar: bramka-agentow"
   },
   {
@@ -6145,7 +6145,7 @@ const DATA = {
   {
    "name": "agent-gate (moved)",
    "path": "agent-gate.md",
-   "desc": "Moved: the Agent gate card is now the platform agent folder .ai/platform/services/bramka/agent/."
+   "desc": "Moved: the Agent gate card is now the engine part card .ai/platform/engine/bramka/card.md."
   },
   {
    "name": "ha-admin",
@@ -6228,6 +6228,16 @@ const DATA = {
    "desc": "Root card of the platform tier - cross-cutting software standards every module and agent follows, and where each one lives."
   },
   {
+   "name": "bramka",
+   "path": "../platform/engine/bramka/card.md",
+   "desc": "Read-only Caddy gate through which agents read Immich, Paperless, the PVE API and HA without holding app credentials; plus the allow-listed HA admin door :8206."
+  },
+  {
+   "name": "zapora-agentow",
+   "path": "../platform/engine/zapora-agentow/card.md",
+   "desc": "Engine part zapora-agentow - PVE egress firewall rules of the agent CTs 103 and 104 that force them through the read-only gate; installed by the owner."
+  },
+  {
    "name": "flows",
    "path": "../platform/flows/card.md",
    "desc": "Root of cross-module and cross-tier flows in the platform tier - routes end-to-end homelab processes to the owning module, domain, platform and infra cards without copying facts."
@@ -6250,7 +6260,7 @@ const DATA = {
   {
    "name": "bramka",
    "path": "../platform/services/bramka/agent/card.md",
-   "desc": "Read-only Caddy gate through which agents read Immich, Paperless, the PVE API and HA without holding app credentials; plus the allow-listed HA admin door :8206."
+   "desc": "Pointer to the agent gate card in platform/engine/bramka (HOM-1780); the service agent files stay here."
   },
   {
    "name": "claude-gate",

@@ -24,7 +24,7 @@ gate log (CT 108 /var/log/bramka/ha-admin.log). Docs: docs/bramka-podgladu.md.
     ha-admin usun-swiatlo-pomieszczenia ENTRY_ID   # only titles „Światło …” / „Barwa …”
     ha-admin barwa-pomieszczenia "Barwa salon" light.swiatlo_salon     # HOM-651: sensor K for Assist
     ha-admin swiatlo-adaptacyjne "Światło adaptacyjne salon" light.swiatlo_salon scene.…_swiatlo_naturalne
-    ha-admin automatyka NAZWA                      # HOM-421: save deploy/bramka/automatyki/NAZWA.json (repo-held)
+    ha-admin automatyka NAZWA                      # HOM-421: save .ai/platform/engine/bramka/kod/automatyki/NAZWA.json (repo-held)
     ha-admin nowy-obszar NAZWA                     # HOM-265: new area (name only)
     ha-admin obszar-urzadzenia DEVICE_ID AREA|-    # HOM-265: device → area ('-' = none)
     ha-admin nazwa-urzadzenia DEVICE_ID NAZWA|-    # HOM-265: device name_by_user ('-' = integration's own)
