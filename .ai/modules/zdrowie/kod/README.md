@@ -90,7 +90,7 @@ Opis krok po kroku: [Konfiguracja](#konfiguracja). W skrócie: aplikacja dewelop
 - Wartości zdrowotne nie trafiają do repo, Linear, logów, pliku stanu ani kafelka. Logi zawierają tylko nazwy źródeł, liczby plików i błędy HTTP; kafelek pokazuje tylko, kiedy udało się pobrać dane.
 - Dostęp tylko z LAN i tailnetu, bez Funnel i bez przekierowania portów. Grafana z hasłem; rejestracja wyłączona.
 - Archiwum poza domem jest szyfrowane przez restic.
-- Klucze i hasła tylko w CT 101 (`/opt/zdrowie/.env`, `/opt/zdrowie/sekrety/`), opisane w [Sekretach](../../../../docs/sekrety.md).
+- Klucze i hasła tylko w CT 101 (`/opt/zdrowie/.env`, `/opt/zdrowie/sekrety/`), opisane w [Sekretach](../../../platform/services/vaultwarden/kod/README.md#sekrety-i-sejf-bitwarden).
 
 <a id="opis-dla-wlasciciela-hom-278"></a>
 

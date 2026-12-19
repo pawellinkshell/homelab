@@ -15,7 +15,7 @@ mcp: []                # MCP servers besides okf and claude_ai_Linear; others de
 tools:
   read: []
   host: []
-write_paths: [docs/service-addresses.md, .ai/platform/services/router/agent/card.md, .ai/platform/services/router/agent/generated.md]
+write_paths: [.ai/infra/nodes/network/kod/README.md, .ai/platform/services/router/agent/card.md, .ai/platform/services/router/agent/generated.md]
 never:
   - log in to or change the router (owner only)
   - add an AdGuard-only *.home alias

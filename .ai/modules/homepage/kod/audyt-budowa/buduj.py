@@ -8,7 +8,7 @@ Inputs (all from the repo, nothing from hosts):
 - deploy/*/manifest.json, .ai/platform/services/pve-op/kod/policy.toml [apps] stacks   -> coverage: how each part deploys
 - .ai/modules/homepage/kod/config/services.yaml   -> coverage: Homepage tile; tile map of „Panel Homepage”
                              (with settings.yaml tabs, kafelki.py, HOM-447)
-- docs/service-addresses.md   -> address table (service, host, IP, port, Tailscale)
+- .ai/infra/nodes/network/kod/README.md   -> address table (service, host, IP, port, Tailscale)
 - .ai/okf/index.md   -> list of OKF cards
 - .ai/modules/homepage/kod/audyt-budowa/szablon.html   page template; the data replaces the __DATA__ marker
 
@@ -184,7 +184,7 @@ def strip_md(cell):
 
 def addresses():
     rows, in_table = [], False
-    for line in (ROOT / "docs/service-addresses.md").read_text(encoding="utf-8").splitlines():
+    for line in (ROOT / ".ai/infra/nodes/network/kod/README.md").read_text(encoding="utf-8").splitlines():
         if line.startswith("| Usługa | Host"):
             in_table = True
             continue

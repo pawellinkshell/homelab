@@ -507,7 +507,7 @@
    "id": "sekrety",
    "name": "Sekrety",
    "card": ".ai/okf/secrets.md",
-   "summary": "Rejestr w docs/sekrety.md, sejf Vaultwarden, agent czyta tylko przez sejf-dostep i sekret; check_secrets pilnuje rejestru.",
+   "summary": "Rejestr w .ai/platform/services/vaultwarden/kod/README.md, sejf Vaultwarden, agent czyta tylko przez sejf-dostep i sekret; check_secrets pilnuje rejestru.",
    "workflows": [
     {
      "id": "sekret-pobierz",
@@ -757,7 +757,7 @@
      "trigger": "pr",
      "schedule": "sobota: PR 06:00-08:59, merge 10:00-13:59",
      "host": "github",
-     "source": "renovate.json, docs/aktualizacje.md Faza 4",
+     "source": "renovate.json, .ai/platform/standards/updates/kod/README.md Faza 4",
      "steps": [
       {
        "name": "PR patch/minor/digest, wydanie starsze niż 3 dni",
@@ -1757,7 +1757,7 @@
      "trigger": "cron",
      "schedule": "vzdump codziennie 02:00; aktualizacja ręczna",
      "host": "pve",
-     "source": ".ai/infra/nodes/asus/kod/README.md:87, docs/aktualizacje.md:12",
+     "source": ".ai/infra/nodes/asus/kod/README.md:87, .ai/platform/standards/updates/kod/README.md:12",
      "steps": [
       {
        "name": "vzdump VM 100 do PBS (keep 14d/8w/12m)",
@@ -3209,7 +3209,7 @@
   },
   {
    "kind": "other",
-   "desc": "Lista CT w karcie network-ip zgodna z LXC_TILES hoststats.py (101-109, 201); wiersze CT 104-109 w docs/service-addresses.md nie sprawdzone w całości.",
+   "desc": "Lista CT w karcie network-ip zgodna z LXC_TILES hoststats.py (101-109, 201); wiersze CT 104-109 w .ai/infra/nodes/network/kod/README.md nie sprawdzone w całości.",
    "severity": "low",
    "area": "hosty-siec",
    "id": "R17"
@@ -3359,7 +3359,7 @@
   },
   {
    "kind": "manual-to-automate",
-   "desc": "Aktualizacja HA OS/integracji ręczna (docs/aktualizacje.md:12); brak śledzenia wersji integracji HACS",
+   "desc": "Aktualizacja HA OS/integracji ręczna (.ai/platform/standards/updates/kod/README.md:12); brak śledzenia wersji integracji HACS",
    "severity": "low",
    "area": "dom-ha",
    "id": "R56"
@@ -4410,7 +4410,7 @@
    "area": "aktualizacje",
    "kind": "manual",
    "host": "pve, ASUS",
-   "source": "docs/aktualizacje.md",
+   "source": ".ai/platform/standards/updates/kod/README.md",
    "when": "sob 10:00",
    "at": [
     [

@@ -40,4 +40,4 @@ Dlatego najwięcej daje krótka sesja, a dopiero potem tańszy model.
 
 ## Kontrola jakości
 
-Po zmianie modelu agent uruchamia [testy regresji agentów](agent-eval.md), po merge'u także [scenariusze Clean Agent](agent-eval.md#scenariusze-clean-agent-hom-527) (`agent-eval-rfc`), i porównuje wynik i koszt z poprzednim przebiegiem. Jeśli krok wypada gorzej, wraca na Opus, a tabela dostaje adnotację. Co tydzień: zużycie przed i po (kafelek z [HOM-94](https://linear.app/pawel-linkshell-homelab/issue/HOM-94)).
+Po zmianie modelu agent uruchamia [testy regresji agentów](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/agent-eval/kod/README.md), po merge'u także [scenariusze Clean Agent](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/agent-eval/kod/README.md#scenariusze-clean-agent-hom-527) (`agent-eval-rfc`), i porównuje wynik i koszt z poprzednim przebiegiem. Jeśli krok wypada gorzej, wraca na Opus, a tabela dostaje adnotację. Co tydzień: zużycie przed i po (kafelek z [HOM-94](https://linear.app/pawel-linkshell-homelab/issue/HOM-94)).

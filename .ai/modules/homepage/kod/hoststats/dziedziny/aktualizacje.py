@@ -433,7 +433,7 @@ def render_apps():
 
 
 DETAILS_BASE = os.environ.get("HOSTSTATS_PUBLIC", "http://192.168.51.26:8080")
-UPDATES_DOC = "https://github.com/pawellinkshell/homelab/blob/main/docs/aktualizacje.md"
+UPDATES_DOC = "https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/standards/updates/kod/README.md"
 
 
 def detail_link(key):

@@ -225,7 +225,7 @@ Wariant C to abonament za usługę, nie płatność za każde użycie AI. Mimo t
 
 Każdy krok to osobne zadanie HOM z PR. Wdrożenie w CT 101 według zasad repo: kafelek Homepage, backup, aktualizacje.
 
-1. **Usługi lokalne:** kontenery `wyoming-piper` i `speech-to-phrase` w CT 101 (porty Wyoming tylko w LAN, wpis w [katalogu adresów](../../../../docs/service-addresses.md)). W HA: integracja Wyoming i potok Assist „Polski (lokalnie)”, język polski. Obraz `speech-to-phrase` przypięty do wersji 1.4.x: Renovate (`allowedVersions`) i WUD proponują tylko poprawki 1.4.x, dopóki nowsza wersja nie obsłuży polskiego (inaczej aktualizacja wyłączy polski).
+1. **Usługi lokalne:** kontenery `wyoming-piper` i `speech-to-phrase` w CT 101 (porty Wyoming tylko w LAN, wpis w [katalogu adresów](../../../infra/nodes/network/kod/README.md)). W HA: integracja Wyoming i potok Assist „Polski (lokalnie)”, język polski. Obraz `speech-to-phrase` przypięty do wersji 1.4.x: Renovate (`allowedVersions`) i WUD proponują tylko poprawki 1.4.x, dopóki nowsza wersja nie obsłuży polskiego (inaczej aktualizacja wyłączy polski).
 2. **Test na iPhonie (tydzień):** 20 typowych poleceń po polsku (światła, rolety, temperatura, timer, „dobranoc”). Mierzymy odsetek trafień i czas odpowiedzi. Wybór głosu Piper po odsłuchu 2–3 głosów.
 3. **Ocena:** jeśli trafień jest mniej niż 80%, dodajemy faster-whisper `small` i mierzymy ponownie; jeśli dalej słabo, właściciel decyduje o miesiącu próbnym Nabu Casa.
 4. **Satelita:** zakup Voice PE do jednego pokoju, odpowiedzi przez jego głośnik albo przez HomePod mini (AirPlay).

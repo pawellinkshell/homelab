@@ -144,7 +144,7 @@ class HardRules(unittest.TestCase):
         "sudo proxmox-backup-manager task list", "curl -s -o /dev/null -w '%{http_code}' http://192.168.51.12:3000/",
         ": HOM-131; sudo pct exec 101 -- docker compose -f /opt/homepage/docker-compose.yml pull",
         "sudo pct exec 101 -- cat /opt/vaultwarden/docker-compose.yml",
-        # HOM-476: hand deploy of the vault stack in CT 109 stays possible (docs/aktualizacje.md)
+        # HOM-476: hand deploy of the vault stack in CT 109 stays possible (.ai/platform/standards/updates/kod/README.md)
         "sudo pct exec 109 -- cat /opt/vaultwarden/docker-compose.yml", "sudo pct pull 109 /opt/vaultwarden/docker-compose.yml /tmp/x",
         "sudo pct push 109 /tmp/x.yml /opt/vaultwarden/docker-compose.yml",
         "sudo pct exec 109 -- cp /opt/vaultwarden/docker-compose.yml /opt/vaultwarden/docker-compose.yml.bak-pr505",

@@ -3,8 +3,8 @@ type: Policy
 description: Platform standard for model routing - the cheapest model that keeps quality, always pinned, Opus where judgment or root safety matters.
 domain: agent-factory
 code_refs: [docs/model-routing.md]
-docs: [docs/model-routing.md, docs/agent-eval.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T20:01:52Z}
+docs: [docs/model-routing.md, .ai/modules/agent-eval/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
 stale_after: "2027-03-04"
 ---
 # Standard: model routing

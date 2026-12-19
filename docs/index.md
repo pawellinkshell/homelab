@@ -57,7 +57,7 @@ title: Panel homelabu
 
     ---
 
-    [Adres i dostęp](service-addresses.md#uslugi-homelabu)
+    [Adres i dostęp](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/network/kod/README.md#usługi-homelabu)
 
 -   :material-file-document-multiple: **Dokumenty (Paperless-ngx)**
 
@@ -77,9 +77,9 @@ title: Panel homelabu
 
     [Otwórz Vaultwarden](https://vault.tail5ef6d5.ts.net){ .md-button .md-button--primary }
 
-    [Adres i dostęp](service-addresses.md#uslugi-homelabu)
+    [Adres i dostęp](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/network/kod/README.md#usługi-homelabu)
 
-    [Jak urządzić sejf i gdzie są sekrety](sekrety.md)
+    [Jak urządzić sejf i gdzie są sekrety](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/vaultwarden/kod/README.md#sekrety-i-sejf-bitwarden)
 
 -   :material-shield-check: **AdGuard Home**
 
@@ -87,7 +87,7 @@ title: Panel homelabu
 
     ---
 
-    [Adres i dostęp](service-addresses.md#uslugi-homelabu)
+    [Adres i dostęp](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/network/kod/README.md#usługi-homelabu)
 
 -   :material-image-filter-center-focus: **Immich Power Tools**
 
@@ -122,7 +122,7 @@ Incydent niedostępności Lenovo PVE i ręczny restart 2026-11-06 opisano w [pro
 
 -   **Sprawdzić adres usługi**
 
-    [Katalog usług, portów i aliasów](service-addresses.md)
+    [Katalog usług, portów i aliasów](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/network/kod/README.md)
 
 -   **Sprawdzić harmonogram lub log**
 
@@ -138,7 +138,7 @@ Incydent niedostępności Lenovo PVE i ręczny restart 2026-11-06 opisano w [pro
 
 -   **Wejść spoza domu**
 
-    [Tailscale i subnet router](service-addresses.md#dostęp-zdalny-tailscale)
+    [Tailscale i subnet router](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/network/kod/README.md#dostęp-zdalny-tailscale)
 
 -   **Wkleić notatki do Proxmoxa**
 

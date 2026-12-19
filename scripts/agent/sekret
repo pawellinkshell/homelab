@@ -8,7 +8,7 @@
          [--zmienna NAME] [--rodzaj R]            „Agenci — wygenerowane”, then write it like pobierz
          [--dlugosc N] [--nadpisz]
 
-<wpis> is the exact item name (registry column „Wpis w sejfie”, docs/sekrety.md). <plik> is an absolute
+<wpis> is the exact item name (registry column „Wpis w sejfie”, .ai/platform/services/vaultwarden/kod/README.md). <plik> is an absolute
 path or ~/...; with --host it is a path on that SSH host (e.g. `docker` = CT 101), written over SSH stdin.
 --pole: haslo (login password, default; falls back to the note when the item has no password),
 notatka, uzytkownik, or pole:<name> for a custom field.

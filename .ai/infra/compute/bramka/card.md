@@ -6,8 +6,8 @@ ip: 192.168.51.25
 description: Compute unit CT 108 `bramka` on node lenovo (192.168.51.25) - sealed container of the agents' read-only gate; no agent account.
 domain: platform
 code_refs: [.ai/platform/engine/bramka/kod/utworz-ct.sh, .ai/platform/engine/bramka/kod/53bramka-docker]
-docs: [docs/bramka-podgladu.md, .ai/infra/nodes/lenovo/kod/README.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T14:54:10Z}
+docs: [docs/bramka-podgladu.md, .ai/infra/nodes/lenovo/kod/README.md, .ai/infra/nodes/network/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
 stale_after: "2027-03-04"
 ---
 # Compute `bramka`: CT 108
@@ -16,7 +16,7 @@ Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenov
 
 ## Facts
 - LXC 108 `bramka` on `pve`: Debian 13, unprivileged, `nesting=1`, `keyctl=1`, `onboot=1`, 2 cores, 2048 MiB RAM + 512 MiB swap, rootfs 8 GB on `local-lvm`. [`.ai/platform/engine/bramka/kod/utworz-ct.sh` `pct create`; `.ai/infra/nodes/lenovo/kod/README.md` „Bramka podglądu (CT 108)”]
-- Address `192.168.51.25`, MAC `BC:24:11:6C:08:25`, router name `bramka` (`bramka.home`); reservation still to be added. [`docs/service-addresses.md` „Mapa adresów”]
+- Address `192.168.51.25`, MAC `BC:24:11:6C:08:25`, router name `bramka` (`bramka.home`); reservation still to be added. [`.ai/infra/nodes/network/kod/README.md` „Mapa adresów”]
 - Separate CT so an agent with `ssh docker` (CT 101) cannot read the gate's credentials (HOM-309). No agent account, `ssh` masked; the owner enters with `pct enter 108`. [`.ai/infra/nodes/lenovo/kod/README.md` „Bramka podglądu (CT 108)”]
 - Docker from `download.docker.com`; files arrive only through `ssh pve-op deploy bramka`. [`.ai/infra/nodes/lenovo/kod/README.md`]
 - Backup: nightly vzdump (`all=1`) keeps `/etc/bramka/bramka.env` and `/var/log/bramka`; the rest is in the repo, rebuild with `.ai/platform/engine/bramka/kod/utworz-ct.sh`. Updates: unattended-upgrades security + `download.docker.com` (`53bramka-docker`). [`.ai/infra/nodes/lenovo/kod/README.md`]

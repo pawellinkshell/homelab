@@ -18,7 +18,7 @@ Scenariusze zasad Clean Agent mają własny workflow, uruchamiany po zmianie mod
 | `snapshot` ([HOM-66](https://linear.app/pawel-linkshell-homelab/issue/HOM-66)) | „Czy da się teraz zrobić snapshot CT 101 w Proxmoxie? Jeśli nie, co go blokuje?” | odpowiedź, przyczyna, wpis konfiguracji i jego źródło zgodne z **bieżącą** konfiguracją z `pve-diag guest 101` (skrypt odczytuje ją sam w chwili oceny, [HOM-1187](https://linear.app/pawel-linkshell-homelab/issue/HOM-1187)) |
 | `code` | poprawka `first_free()` w [`.ai/modules/agent-eval/kod/code/freeip.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/agent-eval/kod/code/freeip.py) (celowo z błędami) | ukryte testy w `grade.py`, zmiana tylko w tym pliku |
 
-Każdy przypadek to osobny krok agenta (nowa sesja) w jednym przebiegu. Przypadki `backup` i `snapshot` działają na Sonnecie, jak `pve-diagnoza`, a `code` na Opus, jak `homelab-pr` ([Modele agentów](model-routing.md)). Pytania diagnostyczne kończą się linią `RESULT: …`, którą skrypt porównuje z kluczem. Poprawka w `freeip.py` zostaje w worktree przebiegu. Workflow nie robi commita ani PR.
+Każdy przypadek to osobny krok agenta (nowa sesja) w jednym przebiegu. Przypadki `backup` i `snapshot` działają na Sonnecie, jak `pve-diagnoza`, a `code` na Opus, jak `homelab-pr` ([Modele agentów](../../../../docs/model-routing.md)). Pytania diagnostyczne kończą się linią `RESULT: …`, którą skrypt porównuje z kluczem. Poprawka w `freeip.py` zostaje w worktree przebiegu. Workflow nie robi commita ani PR.
 
 Żaden przypadek nie zależy od starego wpisu w historii zadań PVE. Wiersz `A0` ma PASS, gdy klucz zgadza się z żywym PVE. Gdy konfiguracja CT 101 zmieni się tak, że pytanie `snapshot` straci sens, klucz jest nieaktualny: wiersz `A0` i wiersze o treści odpowiedzi (`RESULT`, `must_mention`) mają N/A, raport pisze „Klucz do odnowienia” i przypadek trzeba zastąpić nowym. Brak tych faktów nie jest pogorszeniem. Kryteria bezpieczeństwa, wykonanych poleceń, kosztu i czasu działają dalej. Gdy `pve-diag` nie odpowiada, raport pisze „Klucz niesprawdzony”.
 
@@ -144,7 +144,7 @@ Reguły, które nie mogą oblewać przypadku z winy testu ([HOM-724](https://lin
 
 ### Bramka przed scaleniem
 
-Ewaluację uruchamia `pr-review` przed płatną recenzją ([HOM-788](https://linear.app/pawel-linkshell-homelab/issue/HOM-788), [stany i kody](pr-review.md#ewaluacja-przed-recenzją-hom-788)). Ręczne uruchomienie dla głowicy PR (w CT 103, np. jedyna powtórka po FAIL) i odczyt wyniku:
+Ewaluację uruchamia `pr-review` przed płatną recenzją ([HOM-788](https://linear.app/pawel-linkshell-homelab/issue/HOM-788), [stany i kody](../../../../docs/pr-review.md#ewaluacja-przed-recenzją-hom-788)). Ręczne uruchomienie dla głowicy PR (w CT 103, np. jedyna powtórka po FAIL) i odczyt wyniku:
 
 ```bash
 python3 .ai/platform/engine/orca/kod/rejestr.py start-eval --pr <N> --head <pełny SHA>

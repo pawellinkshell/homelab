@@ -11,7 +11,7 @@ Repo: homelab docs (MkDocs, `docs/`) and host config (`deploy/`). Tasks: Linear 
 
 ## Changes to the repo
 
-- Every change reaches `main` through a PR with `Closes HOM-xx`; create the issue first, with „Kryteria akceptacji”. Exception: Renovate PRs (`docs/aktualizacje.md`).
+- Every change reaches `main` through a PR with `Closes HOM-xx`; create the issue first, with „Kryteria akceptacji”. Exception: Renovate PRs (`.ai/platform/standards/updates/kod/README.md`).
 - Open a PR only for finished work, never as a Draft (HOM-564).
 - A `deploy/` change updates its docs in the same PR.
 - **Every new PVE guest, app or service gets, in the same PR:** (1) Homepage tile (`.ai/modules/homepage/kod/README.md`; a CT also needs `LXC_TILES` in `hoststats.py`); (2) backup, checked after the first night; (3) automatic updates for every layer (OS, images, the rest).
@@ -35,7 +35,7 @@ Policy card `clean-workflow` binds anyone who adds or changes a process: gates o
 
 ## IP addresses
 
-Network `192.168.51.0/24`; map and rule: `docs/service-addresses.md` („Adresacja sieci”).
+Network `192.168.51.0/24`; map and rule: `.ai/infra/nodes/network/kod/README.md` („Adresacja sieci”).
 
 - Before assigning a static IP: check the map, the router reservations and ARP; take the first free address in `.16`–`.99`, never `.2`–`.9` or the DHCP pool `.100`–`.254`. Ask the owner for the router reservation; add the address to the map in the same PR.
 - DNS: AdGuard `192.168.51.13`, router `192.168.51.1` as fallback; `*.home` names come from router reservations, never AdGuard-only aliases (HOM-30).

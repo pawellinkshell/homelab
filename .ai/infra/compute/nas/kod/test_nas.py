@@ -128,7 +128,7 @@ class Samba(unittest.TestCase):
 class Wiring(unittest.TestCase):
     def test_address_matches_map(self):
         ip = re.search(r"^IP=(\S+)", read("utworz-ct.sh"), re.M).group(1)
-        with open(os.path.join(ROOT, "docs", "service-addresses.md")) as f:
+        with open(os.path.join(ROOT, ".ai", "infra", "nodes", "network", "kod", "README.md")) as f:
             self.assertRegex(f.read(), r"CT 106 `nas`.*`%s`" % re.escape(ip))
 
     def test_ct_in_homepage(self):

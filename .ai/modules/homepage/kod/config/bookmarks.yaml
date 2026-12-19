@@ -76,7 +76,7 @@
           href: https://github.com/pawellinkshell/homelab
     - Adresy usług:
         - abbr: URL
-          href: https://github.com/pawellinkshell/homelab/blob/main/docs/service-addresses.md
+          href: https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/network/kod/README.md
     - Automatyzacje i backupy:
         - abbr: BCK
           href: https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/nightly-backup/kod/README.md#spis-automatyzacji-homelabu

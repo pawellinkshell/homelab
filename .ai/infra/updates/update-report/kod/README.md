@@ -61,7 +61,7 @@ Poprawny przebieg kończy się wpisem `raport wysłany: HTTP 200, pakiety hosta:
 
 ## Okno serwisowe hostów PVE i PBS
 
-Faza 5 projektu [Aktualizacje](../../../../../docs/aktualizacje.md).
+Faza 5 projektu [Aktualizacje](../../../../platform/standards/updates/kod/README.md).
 [HOM-45](https://linear.app/pawel-linkshell-homelab/issue/HOM-45). Hosty `pve` (Lenovo) i `pbs` (ASUS) aktualizujemy ręcznie, w **sobotę od 10:00**, po PR-ach Renovate z tego samego ranka. Liczbę oczekujących pakietów i stan jądra pokazują kafelki „Lenovo PVE” i „ASUS PVE/PBS” w sekcji Aktualizacje (ten raport). Każde okno ma zgłoszenie „Okno serwisowe RRRR-MM-DD” w projekcie Linear „Utrzymanie”. Pierwsze to [HOM-49](https://linear.app/pawel-linkshell-homelab/issue/HOM-49) (2026-11-14).
 
 **Skutki restartu Lenovo** (ok. 5–10 min): nie działają Home Assistant, Immich, Vaultwarden, Homepage i AdGuard. DNS przejmuje router (zapasowy serwer z DHCP). Wyłącza się też agent w CT 103. Restart ASUS-a nie ma skutków dla domu.

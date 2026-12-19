@@ -3,8 +3,8 @@ type: Module
 description: Platform service smoke - smoke checks of every stack and component every 30 min, renowacja (deploy after merge with rollback), daily drift check and weekly image cleanup, timers in CT 103.
 domain: foundations
 code_refs: [.ai/platform/services/smoke/kod/**]
-docs: [.ai/platform/services/smoke/kod/README.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T22:25:48Z}
+docs: [.ai/platform/services/smoke/kod/README.md, .ai/platform/standards/updates/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
 stale_after: "2027-03-04"
 ---
 # Service: smoke

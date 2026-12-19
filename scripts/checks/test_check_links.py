@@ -99,6 +99,38 @@ class TestAnchors(AnchorCase):
         self.assertEqual(self.links("README.md", "deploy/x/run.sh#L1"), [])
 
 
+class TestGithubUrls(AnchorCase):
+    """HOM-1806 A2: anchors in full GitHub URLs to files of this repo, in every tracked text file.
+    The URLs are built from GITHUB, so the check does not read these fixtures as real links."""
+    BLOB = check_links.GITHUB + "/blob/main/"
+    TREE = check_links.GITHUB + "/tree/main/"
+
+    def dead(self, text, path="config/services.yaml"):
+        self.write(path, text)
+        return [e.split(": ", 1)[1].split(" ", 1)[0] for e in check_links.check_github_urls(path, {})]
+
+    def test_github_url_with_missing_anchor_is_reported(self):
+        # Zakładając plik bez nagłówka, gdy adres GitHub wskazuje jego kotwicę, wtedy jest błąd
+        self.write("m/README.md", '<a id="stara"></a>\n## Nastrój i style (HOM-117)\n')
+        ok = [self.BLOB + "m/README.md#nastrój-i-style-hom-117", self.BLOB + "m/README.md?plain=1#stara",
+              self.BLOB + "m/README.md#nastr%C3%B3j-i-style-hom-117", self.TREE + "m#stara"]
+        bad = [self.BLOB + "m/README.md#nastrój-i-style", self.TREE + "m/#nie-ma", self.BLOB + "m/brak.md#x"]
+        self.assertEqual(self.dead("".join(f"href: {u}\n" for u in ok + bad)), bad)
+        self.assertEqual(self.dead(f"[a]({bad[0]}), zob. {ok[0]}. Adres `{bad[1]}`\n", "docs/a.md"), bad[:2])
+
+    def test_github_url_to_docs_uses_github_slugs(self):
+        # GitHub ignores the MkDocs `{ #id }`, the relative link in docs/ needs it
+        self.write("docs/b.md", "## Wyłączanie { #wylaczanie }\n")
+        self.assertEqual(self.dead(self.BLOB + "docs/b.md#wylaczanie"), [self.BLOB + "docs/b.md#wylaczanie"])
+        self.assertEqual(self.links("docs/a.md", "b.md#wylaczanie"), [])
+
+    def test_line_anchors_other_refs_and_repos_are_skipped(self):
+        self.write("a.py", "x = 1\n")
+        urls = (self.BLOB + "a.py#L10", check_links.GITHUB + "/blob/abc123/m.md#x",
+                "https://github.com/inny/repo/blob/main/m.md#x", self.BLOB + "m.md")
+        self.assertEqual(self.dead("\n".join(urls)), [])
+
+
 class TestRefs(AnchorCase):
     """HOM-892: the anchor @/ and the id okf:<root>/<path> (spec .ai/okf-format.md)."""
 

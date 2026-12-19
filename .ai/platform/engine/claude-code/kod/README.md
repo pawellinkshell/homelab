@@ -81,7 +81,7 @@ Sprawdzenie:
 1. `python3 scripts/agent/stanowisko-check` pokazuje `stanowisko windows: OK`; brak albo stara wersja pliku to wiersz `DIFF C:\Program Files\ClaudeCode\managed-settings.d\10-wspolne.json`.
 2. W nowej sesji `/status`: wiersz `Setting sources` zawiera `Enterprise managed settings (drop-ins)`.
 
-Projektowy `statusLine` (`~/.local/bin/node` z claude-hud, [aktualizacje](../../../../../docs/aktualizacje.md#nodejs-pyright-claude-hud-i-okf-w-ct-103-hom-374-hom-452)) na laptopie z natywnym Windows nie działa i nic się tam nie instaluje (decyzja właściciela 2026-12-13, HOM-1035): pasek stanu jest pusty.
+Projektowy `statusLine` (`~/.local/bin/node` z claude-hud, [aktualizacje](../../../standards/updates/kod/README.md#nodejs-pyright-claude-hud-i-okf-w-ct-103-hom-374-hom-452)) na laptopie z natywnym Windows nie działa i nic się tam nie instaluje (decyzja właściciela 2026-12-13, HOM-1035): pasek stanu jest pusty.
 
 ## Ustawienia wspólne (HOM-718)
 
@@ -251,7 +251,7 @@ Inne kody pochodzą od uruchomionego skryptu. Nic nie przełącza się po cichu 
 
 ## Kopia i aktualizacje
 
-Plik jest w repo i w nocnym `vzdump` CT 103. Claude Code aktualizuje się jak dotąd ([Aktualizacje](../../../../../docs/aktualizacje.md)); po zmianie wersji sprawdź `claude auto-mode config`.
+Plik jest w repo i w nocnym `vzdump` CT 103. Claude Code aktualizuje się jak dotąd ([Aktualizacje](../../../standards/updates/kod/README.md)); po zmianie wersji sprawdź `claude auto-mode config`.
 
 ## Awaryjnie
 

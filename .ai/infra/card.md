@@ -3,8 +3,8 @@ type: Guide
 description: Root card of tier 0 `.ai/infra/` - topology, network, power and the LXC-vs-VM rule; routes to the node cards (nodes/) and the compute cards (compute/).
 domain: platform
 code_refs: []
-docs: [docs/architecture.md, .ai/infra/nodes/lenovo/kod/README.md, docs/service-addresses.md, .ai/infra/nodes/asus/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T09:18:22Z}
+docs: [docs/architecture.md, .ai/infra/nodes/lenovo/kod/README.md, .ai/infra/nodes/network/kod/README.md, .ai/infra/nodes/asus/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
 stale_after: "2027-03-04"
 ---
 # infra: hosts, network and compute units (tier 0)
@@ -33,13 +33,13 @@ Root card (id `infra`, epic HOM-867). Tier 0 holds no apps: a module names its h
 | [langfuse](okf:infra/compute/langfuse) | LXC 110 | `192.168.51.27` |
 | [iphone-kopia](okf:infra/compute/iphone-kopia) | LXC 201 on `pbs` | `192.168.51.18` |
 
-Every guest of `.ai/infra/nodes/lenovo/kod/README.md` „Maszyny i aplikacje” and `docs/service-addresses.md` „Mapa adresów” has a card (HOM-908). [`.ai/infra/nodes/lenovo/kod/README.md`; `docs/service-addresses.md`]
+Every guest of `.ai/infra/nodes/lenovo/kod/README.md` „Maszyny i aplikacje” and `.ai/infra/nodes/network/kod/README.md` „Mapa adresów” has a card (HOM-908). [`.ai/infra/nodes/lenovo/kod/README.md`; `.ai/infra/nodes/network/kod/README.md`]
 
 ## Power
 - Lenovo always on its charger, battery limited to 60 %; it powers the ASUS on by WoL at 01:00 and off after the jobs. ASUS charger and WD 12 TB disk sit on a smart-plug strip that must be on before any wake. Details: nodes [lenovo](okf:infra/nodes/lenovo), [asus](okf:infra/nodes/asus).
 
 ## LXC vs VM
-- Practice today: every guest is an unprivileged Debian 13 LXC except CT 201 (privileged for USB, [iphone-kopia](okf:infra/compute/iphone-kopia)) (`nesting=1` + `keyctl=1` only where Docker runs); the one VM is VM 100, Home Assistant OS, an appliance OS with its own updater. [`.ai/infra/nodes/lenovo/kod/README.md` „Maszyny i aplikacje” and the CT tables; `docs/aktualizacje.md` table; `.ai/modules/iphone-kopia/kod/README.md` „Kontener”]
+- Practice today: every guest is an unprivileged Debian 13 LXC except CT 201 (privileged for USB, [iphone-kopia](okf:infra/compute/iphone-kopia)) (`nesting=1` + `keyctl=1` only where Docker runs); the one VM is VM 100, Home Assistant OS, an appliance OS with its own updater. [`.ai/infra/nodes/lenovo/kod/README.md` „Maszyny i aplikacje” and the CT tables; `.ai/platform/standards/updates/kod/README.md` table; `.ai/modules/iphone-kopia/kod/README.md` „Kontener”]
 - A separate CT is the isolation unit: a service whose credentials or failure must not be shared gets its own CT instead of a stack in CT 101 (CT 104 agents, CT 108 gate, CT 109 critical services, CT 106 disk). [`.ai/infra/nodes/lenovo/kod/README.md` „Orca (CT 104)”, „Bramka podglądu (CT 108)”; `.ai/infra/compute/nas/kod/README.md` „Protokół i architektura”]
 - New guest: free address per card [network-ip](../okf/network-ip.md), fixed MAC in `utworz-ct.sh`, created by the owner over lane 3; same PR adds the Homepage tile, backup and updates (`CLAUDE.md` „Changes to the repo”).
 

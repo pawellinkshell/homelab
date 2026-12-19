@@ -151,7 +151,7 @@ input[type=search]{width:100%;background:#0f1620;color:var(--txt);border:1px sol
     <div id="matrix"></div>
   </section>
   <section class="view" id="v-adresy">
-    <p class="note">Adresy usług w LAN i nazwy w Tailscale (z docs/service-addresses.md przy każdym przebudowaniu strony).</p>
+    <p class="note">Adresy usług w LAN i nazwy w Tailscale (z .ai/infra/nodes/network/kod/README.md przy każdym przebudowaniu strony).</p>
     <div id="addr"></div>
     <h3 style="margin-top:18px">Karty OKF (wiedza dla agentów)</h3>
     <div id="okf"></div>
@@ -684,7 +684,7 @@ const DATA = {
    "id": "sekrety",
    "name": "Sekrety",
    "card": ".ai/okf/secrets.md",
-   "summary": "Rejestr w docs/sekrety.md, sejf Vaultwarden, agent czyta tylko przez sejf-dostep i sekret; check_secrets pilnuje rejestru.",
+   "summary": "Rejestr w .ai/platform/services/vaultwarden/kod/README.md, sejf Vaultwarden, agent czyta tylko przez sejf-dostep i sekret; check_secrets pilnuje rejestru.",
    "workflows": [
     {
      "id": "sekret-pobierz",
@@ -934,7 +934,7 @@ const DATA = {
      "trigger": "pr",
      "schedule": "sobota: PR 06:00-08:59, merge 10:00-13:59",
      "host": "github",
-     "source": "renovate.json, docs/aktualizacje.md Faza 4",
+     "source": "renovate.json, .ai/platform/standards/updates/kod/README.md Faza 4",
      "steps": [
       {
        "name": "PR patch/minor/digest, wydanie starsze niż 3 dni",
@@ -1934,7 +1934,7 @@ const DATA = {
      "trigger": "cron",
      "schedule": "vzdump codziennie 02:00; aktualizacja ręczna",
      "host": "pve",
-     "source": ".ai/infra/nodes/asus/kod/README.md:87, docs/aktualizacje.md:12",
+     "source": ".ai/infra/nodes/asus/kod/README.md:87, .ai/platform/standards/updates/kod/README.md:12",
      "steps": [
       {
        "name": "vzdump VM 100 do PBS (keep 14d/8w/12m)",
@@ -3386,7 +3386,7 @@ const DATA = {
   },
   {
    "kind": "other",
-   "desc": "Lista CT w karcie network-ip zgodna z LXC_TILES hoststats.py (101-109, 201); wiersze CT 104-109 w docs/service-addresses.md nie sprawdzone w całości.",
+   "desc": "Lista CT w karcie network-ip zgodna z LXC_TILES hoststats.py (101-109, 201); wiersze CT 104-109 w .ai/infra/nodes/network/kod/README.md nie sprawdzone w całości.",
    "severity": "low",
    "area": "hosty-siec",
    "id": "R17"
@@ -3536,7 +3536,7 @@ const DATA = {
   },
   {
    "kind": "manual-to-automate",
-   "desc": "Aktualizacja HA OS/integracji ręczna (docs/aktualizacje.md:12); brak śledzenia wersji integracji HACS",
+   "desc": "Aktualizacja HA OS/integracji ręczna (.ai/platform/standards/updates/kod/README.md:12); brak śledzenia wersji integracji HACS",
    "severity": "low",
    "area": "dom-ha",
    "id": "R56"
@@ -4917,7 +4917,7 @@ const DATA = {
    "area": "aktualizacje",
    "kind": "manual",
    "host": "pve, ASUS",
-   "source": "docs/aktualizacje.md",
+   "source": ".ai/platform/standards/updates/kod/README.md",
    "when": "sob 10:00",
    "at": [
     [
@@ -6450,7 +6450,7 @@ const DATA = {
   {
    "name": "secrets",
    "path": "secrets.md",
-   "desc": "Where secrets live, the registry in docs/sekrety.md, the vault, and what agents may do with them."
+   "desc": "Where secrets live, the registry in .ai/platform/services/vaultwarden/kod/README.md, the vault, and what agents may do with them."
   },
   {
    "name": "sso",

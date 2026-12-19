@@ -12,7 +12,7 @@ documented:
     enforced_by: .ai/platform/services/nightly-backup/kod/immich-pbs-backup
   - id: dump-before-upgrade
     rule: A new Immich version is deployed only after a pg_dumpall of the database; Immich is not in renowacja AUTO.
-    enforced_by: .ai/platform/services/smoke/kod/renowacja.py RECZNE; docs/aktualizacje.md „Procedura wdrożenia (agent)”
+    enforced_by: .ai/platform/services/smoke/kod/renowacja.py RECZNE; .ai/platform/standards/updates/kod/README.md „Procedura wdrożenia (agent)”
   - id: oidc-no-auto-register
     rule: OIDC „Auto register” stays off, so an email mismatch fails instead of creating an empty account.
     enforced_by: Immich admin settings (database); .ai/modules/immich/kod/README.md

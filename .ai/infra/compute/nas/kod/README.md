@@ -1,6 +1,6 @@
 # Dysk sieciowy: CT 106 `nas` z Sambą
 
-Wdrożenie [szybkiego dysku sieciowego](#szybki-dysk-sieciowy-badanie-i-decyzja) ([HOM-281](https://linear.app/pawel-linkshell-homelab/issue/HOM-281)) na dysku właściciela: **HDD 2,5" 750 GB, 7200 obr./min**. Opis w [Lenovo PVE](../../../nodes/lenovo/kod/README.md#dysk-sieciowy-ct-106), adres w [mapie adresów](../../../../../docs/service-addresses.md).
+Wdrożenie [szybkiego dysku sieciowego](#szybki-dysk-sieciowy-badanie-i-decyzja) ([HOM-281](https://linear.app/pawel-linkshell-homelab/issue/HOM-281)) na dysku właściciela: **HDD 2,5" 750 GB, 7200 obr./min**. Opis w [Lenovo PVE](../../../nodes/lenovo/kod/README.md#dysk-sieciowy-ct-106), adres w [mapie adresów](../../../nodes/network/kod/README.md).
 
 | Element | Ustawienie |
 |---|---|

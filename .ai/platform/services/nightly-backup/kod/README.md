@@ -159,7 +159,7 @@ Plan, ustawienia na start, konfiguracja właściciela i odtworzenie: [Kopia poza
 
 ## Kopia i aktualizacje
 
-Kopia: pliki są w repo; host `pve` nie jest w `vzdump`. Aktualizacje: `bash`, `proxmox-backup-client` i `python3` (także `sqlite3` w `zrzuty-baz`) przychodzą z aktualizacjami hosta `pve` ([Aktualizacje](../../../../../docs/aktualizacje.md)); nowa wersja skryptów = PR i `pve-op deploy nightly-backup`. `pg_dump` i `pg_restore` pochodzą z obrazu `postgres` w stosach Firefly i Spliit, więc zawsze pasują do wersji bazy i aktualizują się z nim (Renovate). Nowych programów `zrzuty-baz` nie instaluje. `restic` i `rclone` (kopia poza domem) aktualizuje co sobotę `kopia-poza-domem-narzedzia.timer`, opis wyżej.
+Kopia: pliki są w repo; host `pve` nie jest w `vzdump`. Aktualizacje: `bash`, `proxmox-backup-client` i `python3` (także `sqlite3` w `zrzuty-baz`) przychodzą z aktualizacjami hosta `pve` ([Aktualizacje](../../../standards/updates/kod/README.md)); nowa wersja skryptów = PR i `pve-op deploy nightly-backup`. `pg_dump` i `pg_restore` pochodzą z obrazu `postgres` w stosach Firefly i Spliit, więc zawsze pasują do wersji bazy i aktualizują się z nim (Renovate). Nowych programów `zrzuty-baz` nie instaluje. `restic` i `rclone` (kopia poza domem) aktualizuje co sobotę `kopia-poza-domem-narzedzia.timer`, opis wyżej.
 
 ## Dokumenty (HOM-105)
 
@@ -190,7 +190,7 @@ Rozmiary zmierzone 14.11.2026 (tylko do odczytu, `ssh docker`, `du` w `/mnt/cruc
 | Media (muzyka, filmy) | `/mnt/crucial/media` | 15 GB | tak, z oryginalnych źródeł | nie |
 | Cache, indeks Dovecota, `poczta-indeks` | `/mnt/crucial/cache`, `poczta-indeks` | 71 GB + 6 GB | tak | nie |
 
-**Zakres rekomendowany:** Immich + Paperless + poczta + zrzuty baz i sejfu + sekrety (rejestr z [Sekretów](../../../../../docs/sekrety.md) bez wartości) = **ok. 860 GB, z czego 99% to Immich**. Zmienia się mało: Immich nocą dokłada kilkaset MB (np. 195 MiB 6.11), więc po pierwszym wysłaniu codzienny przyrost to setki MB.
+**Zakres rekomendowany:** Immich + Paperless + poczta + zrzuty baz i sejfu + sekrety (rejestr z [Sekretów](../../vaultwarden/kod/README.md#sekrety-i-sejf-bitwarden) bez wartości) = **ok. 860 GB, z czego 99% to Immich**. Zmienia się mało: Immich nocą dokłada kilkaset MB (np. 195 MiB 6.11), więc po pierwszym wysłaniu codzienny przyrost to setki MB.
 
 Luka do zamknięcia przy wdrożeniu: dane Vaultwardena i baz leżą dziś tylko w obrazie CT 101 na PBS (vzdump), którego nie da się wysłać plik po pliku. Zamyka ją krok „zrzut do katalogu na Crucial" przed wysyłką (analogicznie do eksportu Paperlessa), wdrożony jako [Zrzuty baz](#zrzuty-baz).
 
@@ -220,7 +220,7 @@ Dlaczego nie C: PBS u rodziny wymaga drugiego serwera pod opieką, a ASUS jest w
    - wydrukowany w zaklejonej kopercie u zaufanej osoby poza domem albo w sejfie,
    - w menedżerze haseł w chmurze innym niż Vaultwarden (opcjonalnie).
    Bez klucza kopia jest bezużyteczna, więc test odtworzenia z samego wydruku to część wdrożenia.
-7. **Co wysyłamy z tajemnic:** rejestr z [Sekretów](../../../../../docs/sekrety.md) (nazwy, nie wartości) i same sekrety w sejfie (przez eksport Vaultwardena, zaszyfrowany plik JSON). Pliki `.env` zostają poza kopią repozytorium, ale ich zrzut do sejfu idzie z nim.
+7. **Co wysyłamy z tajemnic:** rejestr z [Sekretów](../../vaultwarden/kod/README.md#sekrety-i-sejf-bitwarden) (nazwy, nie wartości) i same sekrety w sejfie (przez eksport Vaultwardena, zaszyfrowany plik JSON). Pliki `.env` zostają poza kopią repozytorium, ale ich zrzut do sejfu idzie z nim.
 
 #### Pierwsze wysłanie
 
@@ -258,7 +258,7 @@ Krok 1 wdrożenia ([HOM-250](https://linear.app/pawel-linkshell-homelab/issue/HO
 
 | Usługa | Plik w `/mnt/crucial/zrzuty` | Sprawdzenie co noc |
 |---|---|---|
-| Vaultwarden (sejf) | `vaultwarden/db_<czas>.sqlite3` (nocna kopia bazy, [Sejf](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/vaultwarden/kod/README.md#kopia)) + `vaultwarden-pliki_<czas>.tar.gz` (załączniki, Send) | spójność bazy SQLite, co najmniej 1 użytkownik |
+| Vaultwarden (sejf) | `vaultwarden/db_<czas>.sqlite3` (nocna kopia bazy, [Sejf](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/vaultwarden/kod/README.md#sejf-kopia-i-dostęp-awaryjny)) + `vaultwarden-pliki_<czas>.tar.gz` (załączniki, Send) | spójność bazy SQLite, co najmniej 1 użytkownik |
 | Firefly III | `firefly/firefly_<czas>.dump` + `firefly-pliki_<czas>.tar.gz` (załączniki) | zrzut ma dane tabel, plik po skopiowaniu jest identyczny |
 | Spliit | `spliit/spliit_<czas>.dump` | jak Firefly |
 
@@ -532,7 +532,7 @@ Hasło restica się nie zmienia, snapshoty zostają.
 | Ustawić WoL po starcie ASUS-a | ASUS `pbs` (`192.168.51.14`): `/etc/systemd/system/wol-nic0.service` |
 | Zobaczyć cel wszystkich kopii | ASUS PBS: datastore `wd12`, `/mnt/datastore/wd12` |
 | Wyłączyć auto-merge PR agenta | CT 103, konto `claude`: `touch ~/.config/homelab/automerge-disabled` ([opis](../../../../../docs/pr-review.md)) |
-| Wyłączyć testy regresji agentów | Cotygodniowe i po aktualizacji Claude Code: `wlaczona: false` przy `homelab/agent-eval` w `.ai/orca/automatyzacje.yaml`, przez PR, potem `automatyzacje apply` ([opis](../../../../../docs/agent-eval.md)) |
+| Wyłączyć testy regresji agentów | Cotygodniowe i po aktualizacji Claude Code: `wlaczona: false` przy `homelab/agent-eval` w `.ai/orca/automatyzacje.yaml`, przez PR, potem `automatyzacje apply` ([opis](../../../../modules/agent-eval/kod/README.md)) |
 | Wyłączyć przekazywanie pracy do nowej sesji agenta | CT 103, konto `claude`: `touch ~/.config/homelab/handoff-disabled` ([opis](../../../../../docs/agent-handoff.md)) |
 | Otworzyć gotowe notatki | [Panel homelabu](../../../../../docs/index.md) |
 

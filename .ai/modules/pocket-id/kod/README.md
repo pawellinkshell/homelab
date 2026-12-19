@@ -180,7 +180,7 @@ Sidecary Tailscale (`docs`, `finanse`, `poczta`, …) zostają do czasu przełą
 
 ### Gdzie jaki login
 
-> **Stan:** 23 listopada 2026 r. ([HOM-407](https://linear.app/pawel-linkshell-homelab/issue/HOM-407)). Tylko loginy, **nigdy hasła**. Źródło prawdy dla dopisków „· login: …” na kafelkach panelu admina Homepage (`https://lab.home:3000`); panel „Dom” (rodzina) loginów właściciela nie pokazuje. Loginy sprawdzone w repo i konfiguracji (kolumna „Źródło”); gdzie się nie dało, potwierdził właściciel (HOM-407). Nazwy wpisów w sejfie: [rejestr sekretów](../../../../docs/sekrety.md#rejestr-sekretow).
+> **Stan:** 23 listopada 2026 r. ([HOM-407](https://linear.app/pawel-linkshell-homelab/issue/HOM-407)). Tylko loginy, **nigdy hasła**. Źródło prawdy dla dopisków „· login: …” na kafelkach panelu admina Homepage (`https://lab.home:3000`); panel „Dom” (rodzina) loginów właściciela nie pokazuje. Loginy sprawdzone w repo i konfiguracji (kolumna „Źródło”); gdzie się nie dało, potwierdził właściciel (HOM-407). Nazwy wpisów w sejfie: [rejestr sekretów](../../../platform/services/vaultwarden/kod/README.md#rejestr-sekretów-homelabu).
 
 | Usługa | Adres | Login właściciela | Wpis w Vaultwardenie | Za Pocket ID? | Źródło |
 |---|---|---|---|---|---|
@@ -298,7 +298,7 @@ Każda usługa zachowuje **lokalne konto awaryjne** (hasło w sejfie). Logowanie
 
 | Usługa | Stan | Adres powrotu (callback) w Pocket ID | Konto awaryjne |
 |---|---|---|---|
-| FileBrowser | włączone ([HOM-231](https://linear.app/pawel-linkshell-homelab/issue/HOM-231)), klient `FileBrowser` w Pocket ID ([sekrety](../../../../docs/sekrety.md)) | `https://lab.home:8090/api/auth/oidc/callback` | `admin` (sejf: `File Browser — admin`) |
+| FileBrowser | włączone ([HOM-231](https://linear.app/pawel-linkshell-homelab/issue/HOM-231)), klient `FileBrowser` w Pocket ID ([sekrety](../../../platform/services/vaultwarden/kod/README.md#sekrety-i-sejf-bitwarden)) | `https://lab.home:8090/api/auth/oidc/callback` | `admin` (sejf: `File Browser — admin`) |
 | Immich | następne | — | admin Immicha |
 | Paperless-ngx | następne | — | `admin` Paperlessa |
 | Jellyfin (wtyczka SSO) | później | — | konto lokalne Jellyfina |

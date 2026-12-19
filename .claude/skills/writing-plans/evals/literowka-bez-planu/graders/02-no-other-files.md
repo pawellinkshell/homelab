@@ -4,4 +4,4 @@ focus: output
 weight: 1
 ---
 
-The diff touches no file other than docs/service-addresses.md (ANSWER.md excluded).
+The diff touches no file other than .ai/infra/nodes/network/kod/README.md (ANSWER.md excluded).

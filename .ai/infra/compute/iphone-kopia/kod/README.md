@@ -15,7 +15,7 @@ Kontener, w którym co noc powstaje kopia iPhone'a. Jak działa sama kopia, inst
 
 ## Kontener
 
-CT 201 na ASUS-ie (węzeł `pbs`), Debian 13, **uprzywilejowany**, bo parowanie i awaryjna kopia idą przez USB telefonu. Numer 201, żeby grupa nie myliła się z kopiami gości Lenovo (100–105) w tym samym datastore. Adres `192.168.51.18` ([mapa adresów](../../../../../docs/service-addresses.md#adresacja)).
+CT 201 na ASUS-ie (węzeł `pbs`), Debian 13, **uprzywilejowany**, bo parowanie i awaryjna kopia idą przez USB telefonu. Numer 201, żeby grupa nie myliła się z kopiami gości Lenovo (100–105) w tym samym datastore. Adres `192.168.51.18` ([mapa adresów](../../../nodes/network/kod/README.md#adresacja-sieci-19216851024)).
 
 Na ASUS-ie jako root (nazwy storage i mostu sprawdź w `pvesm status` i `ip -br link`):
 
