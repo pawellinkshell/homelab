@@ -46,10 +46,10 @@ ALL = {o: n for lane in LANES.values() for o, n in lane.items()}
 READERS = (
     ".ai/modules/glos/kod/przejecia.py", ".ai/modules/homeassistant/kod/dom.py",
     ".ai/modules/wiedza/kod/budowa/zbuduj.py", ENGINE + "higiena/kod/higiena", ENGINE + "higiena/kod/po_scaleniu.py",
-    ENGINE + "triage/kod/triage", ENGINE + "pr-flow/kod/nadzorca", ENGINE + "pr-flow/kod/pr-powiadomienia")
-# Class C files wait for HOM-1809 (owner merge). Stand-in here: both places on sys.path.
-CLASS_C = (AGENT + "automerge", "scripts/checks/check_okf.py", "scripts/checks/check_forma.py")
-OWN_TEST_SKIP = {"automerge"}
+    ENGINE + "triage/kod/triage", ENGINE + "pr-flow/kod/nadzorca", ENGINE + "pr-flow/kod/pr-powiadomienia",
+    # class C (HOM-1809)
+    *(ENGINE + "orca/kod/" + n for n in ("silnik.py", "przebieg", "promocja-uwag", "wyzwalacz")),
+    *(".claude/hooks/" + n for n in ("limit-guard.py", "macierz-akcji.py", "pr-etykiety.py", "pr-watch.py")))
 
 # Runs inside a layout: loads every script, prints {script: [missing paths or errors]}.
 PROBE = r'''
@@ -92,6 +92,16 @@ def extra(name, m):
         m._check_okf()
     elif n == "jednostki.py":
         m.problems(tree)
+    elif n == "macierz-akcji.py":
+        yield m.zdarzenie(tree)
+    elif n == "wyzwalacz":
+        assert m.pr_review()
+    elif n == "check_okf.py":
+        m.index_generated()
+    elif n == "check_forma.py":
+        m.dowody(), m.klasa([])
+    elif n == "matrix.py":
+        assert m.load() and m._modules()
 
 for name in names:
     sys.path[:] = base
@@ -112,6 +122,10 @@ for name in names:
             rel = os.path.relpath(p, tree)
             if p.startswith(tree) and re.match(r"scripts/|.*/kod/", rel) and not os.path.exists(p):
                 bad.append(rel)
+        for k in ("ROOT", "REPO"):
+            v = str(getattr(m, k, None) or tree)
+            if os.path.isabs(v) and os.path.normpath(v) != tree:
+                bad.append("%s=%s" % (k, v))
     except Exception as e:
         bad.append("%s: %s" % (type(e).__name__, e))
 print(json.dumps(out))
@@ -149,17 +163,12 @@ def build(dst, moved):
     back = {n: o for o, n in ALL.items()}
     for f in filter(None, files):
         src = ROOT / f
-        if not src.is_file() or "/test_" in f or f.startswith(("docs/", ".ai/modules/homepage/kod/audyt/")):
+        if not src.is_file() or "/test_" in f or (
+                f.startswith(("docs/", ".ai/modules/homepage/kod/audyt/")) and f != "docs/service-addresses.md"):
             continue
         out = dst / place(place(f, back), moved)
         out.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, out)
-    for f in CLASS_C:
-        p = dst / place(f, moved)
-        dirs = [str(dst / d) for d in (ENGINE + "okf/kod", "scripts/okf", ENGINE + "ledger/kod", "scripts/agent",
-                                       ENGINE + "orca/kod")]
-        p.write_text(re.sub(r"^(?=(?:import|from) (?:emisja|miniyaml|claims|refs|rejestr)\b)",
-                            "sys.path[:0] = %r\n" % dirs, p.read_text(), count=1, flags=re.M))
     git = ("git", "-C", str(dst), "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false")
     for c in (("init", "-q", "-b", "main"), ("add", "-A", "-f"), ("commit", "-qm", "x"),
               ("remote", "add", "origin", str(dst)), ("fetch", "-q", "origin")):
@@ -176,8 +185,8 @@ def scripts(moved):
         src = ROOT / now(old)
         for f in (sorted(src.glob("*.py")) if src.is_dir() and src.name != "merge_guard" else [src]):
             rel = old + ("/" + f.name if src.is_dir() else "")
-            if (f.is_file() and not f.name.startswith("test_") and f.name not in OWN_TEST_SKIP
-                    and "/checks" not in old and (f.suffix == ".py" or b"python3" in f.read_bytes()[:40])):
+            if (f.is_file() and not f.name.startswith("test_")
+                    and (f.suffix == ".py" or b"python3" in f.read_bytes()[:40])):
                 out.append(place(rel, moved))
     return out
 
@@ -251,6 +260,58 @@ class TwoPaths(unittest.TestCase):
             r = run(sys.executable, "-I", os.path.join(d, "smoke.py"), "--help", cwd="/")
             self.assertEqual(r.returncode, 0, r.stderr)
 
+    def test_secret_check_of_the_linear_hook(self):
+        """HOM-1809 A2: the hook denies a secret in `linear comment` wherever linear and checks are."""
+        value = "lin_api_" + "a1B2" * 10
+        for k, tree in self.trees.items():
+            for old in (AGENT + "linear", ".ai/platform/engine/pr-flow/kod/linear"):
+                data = {"tool_name": "Bash", "tool_input": {"command": "%s comment HOM-1 '%s'" % (old, value)}}
+                with self.subTest(layout=k, linear=old):
+                    r = subprocess.run([sys.executable, str(tree / ".claude/hooks/sekrety-wychodzace.py")],
+                                       input=json.dumps(data), capture_output=True, text=True, timeout=60)
+                    self.assertEqual(r.returncode, 0, r.stderr)
+                    self.assertIn('"deny"', r.stdout)
+
+    def test_session_start_hook_and_commit_msg(self):
+        """HOM-1809 A2: settings.json starts stanowisko-check, commit-msg starts check_forma, in both places."""
+        settings = json.loads((ROOT / ".claude/settings.json").read_text())
+        cmd, = [h["command"] for g in settings["hooks"]["SessionStart"] for h in g["hooks"]
+                if "stanowisko-check" in h["command"]]
+        for k, tree in self.trees.items():
+            moved = self.layouts[k]
+            check, saved = tree / place(AGENT + "stanowisko-check", moved), None
+            with self.subTest(layout=k, hook="SessionStart"):
+                try:
+                    saved = check.read_text()
+                    check.write_text("import sys\nprint('RUN', *sys.argv[1:])\n")
+                    r = run("sh", "-c", cmd, cwd="/", CLAUDE_PROJECT_DIR=str(tree))
+                    self.assertEqual(r.stdout, "RUN --quiet\n", r.stderr)
+                finally:
+                    check.write_text(saved)
+            hook = str(tree / place("scripts/checks/hooks/commit-msg", moved))
+            for text, ok in (("feat: both places (HOM-1809)\n", True), ("bez typu\n", False)):
+                with self.subTest(layout=k, hook="commit-msg", text=text), tempfile.NamedTemporaryFile("w") as f:
+                    f.write(text)
+                    f.flush()
+                    r = run("sh", hook, f.name, cwd=str(tree))
+                    self.assertEqual(r.returncode == 0, ok, r.stdout + r.stderr)
+                    self.assertNotIn("No such file", r.stderr)
+
+    def test_ip_map_skips_the_checks_folder(self):
+        for k in ("old", "checks"):
+            with self.subTest(layout=k):
+                tree = self.trees[k]
+                own = tree / place("scripts/checks/check_ip_map.py", self.layouts[k])
+                example = own.parent / "przyklad.txt"  # an address outside the map, as in a test of this folder
+                example.write_text("192.168.51." + "77\n")
+                try:
+                    run("git", "add", "-A", cwd=str(tree))
+                    r = run(sys.executable, str(own), cwd=str(tree))
+                    self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                finally:
+                    example.unlink()
+                    run("git", "add", "-A", cwd=str(tree))
+
     def test_ct103_jobs(self):
         job_file = ROOT / ".ai/infra/compute/claude/kod/ct103-zadanie"
         jobs = run("bash", str(job_file), "lista").stdout.split()
@@ -319,7 +380,7 @@ class TwoPaths(unittest.TestCase):
         for k in ("old", "all"):
             tree, moved = self.trees[k], self.layouts[k]
             names = [place(o, moved) for o in ALL if (ROOT / now(o)).is_file() and ALL[o].startswith(ENGINE)]
-            names += [place(f, moved) for f in CLASS_C[1:]]
+            names += [place("scripts/checks/" + n, moved) for n in ("check_okf.py", "check_forma.py")]
             main = {n: (tree / n).read_bytes() for n in names}
             git = ("git", "-C", str(tree), "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false")
             try:
@@ -336,14 +397,16 @@ class TwoPaths(unittest.TestCase):
 
 
 CALLERS = [o for o in (
-    *(AGENT + n for n in ("ha-admin", "handoff", "handoff-par", "langfuse-cache-raport", "langfuse-dashboard",
+    *(AGENT + n for n in ("automerge", "ha-admin", "handoff", "handoff-par", "langfuse-cache-raport", "langfuse-dashboard",
                           "langfuse-import", "langfuse-oceny", "langfuse-zrodla", "pr-review", "sekret",
                           "zdarzenia-hostow")),
     ".ai/modules/firefly/kod/finanse/kategorie.py", ".ai/modules/firefly/kod/finanse/paragony.py",
     ".ai/modules/glos/kod/przejecia.py", ".ai/modules/homeassistant/kod/inwentarz.py",
     ".ai/modules/homepage/kod/audyt-budowa/vzdump.py", ".ai/modules/immich/kod/duplikaty.py",
     ENGINE + "higiena/kod/higiena", ENGINE + "higiena/kod/po_scaleniu.py", ENGINE + "triage/kod/zbierz",
-    *(".ai/platform/services/smoke/kod/" + n for n in ("e2e.py", "renowacja.py", "smoke.py", "wdroz.py")))]
+    *(".ai/platform/services/smoke/kod/" + n for n in ("e2e.py", "renowacja.py", "smoke.py", "wdroz.py")),
+    ENGINE + "orca/kod/przebiegi", ENGINE + "orca/kod/rejestr.py",
+    ".ai/platform/services/vaultwarden/kod/sejf-dostep")]
 
 if __name__ == "__main__":
     unittest.main()
