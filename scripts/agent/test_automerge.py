@@ -35,8 +35,9 @@ KOD_ROOTS = (".ai/modules", ".ai/platform/engine", ".ai/platform/services", ".ai
 
 
 def kod_units():
-    """Names of the units with a kod/ directory in this repo; deploy/ itself may be gone (HOM-1783)."""
-    names = sorted({p.parent.name for root in KOD_ROOTS for p in REPO.glob(root + "/*/kod")})
+    """Names of this repo's kod/ units that have a class at their old deploy/<x>/ path (HOM-1783)."""
+    names = sorted({p.parent.name for root in KOD_ROOTS for p in REPO.glob(root + "/*/kod")
+                    if am.classify("deploy/%s/x" % p.parent.name)})
     assert len(names) > 20, names
     return names
 

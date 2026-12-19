@@ -462,14 +462,18 @@ class Resolver(unittest.TestCase):
 
     def test_a1_paths_of_today(self):
         # HOM-1365: tracked files only, so an untracked __pycache__ of a moved stack is no stack
-        tracked = subprocess.run(["git", "ls-files", "--", "deploy"], cwd=ROOT, capture_output=True,
+        tracked = subprocess.run(["git", "ls-files", "--", "deploy", ".ai"], cwd=ROOT, capture_output=True,
                                  text=True, encoding="utf-8", check=True).stdout.splitlines()
-        names = sorted({rel.split("/")[1] for rel in tracked if rel.count("/") > 1})
-        self.assertTrue(names)
-        for n in names:
-            # HOM-1382: a stack moved to kod/ may leave a CT creation script in deploy/<n>/
-            moved = os.path.isdir(os.path.join(ROOT, ".ai", "modules", n, "kod"))
-            self.assertEqual(sf.inputs_of(n)[0], f".ai/modules/{n}/kod/" if moved else f"deploy/{n}/", n)
+        homes = {}  # first root of KORZENIE wins; deploy/ itself may be gone (HOM-1783)
+        for pattern in sf.stosy.KORZENIE:
+            head, tail = pattern.split("{x}")
+            for rel in tracked:
+                n, _, rest = rel[len(head):].partition("/") if rel.startswith(head) else ("", "", "")
+                if rest and ("/" + rest).startswith(tail + "/"):
+                    homes.setdefault(n, f"{head}{n}{tail}/")
+        self.assertGreater(len(homes), 20)
+        for n, home in homes.items():
+            self.assertEqual(sf.inputs_of(n)[0], home, n)
 
     def test_a2_new_place(self):
         d = tempfile.TemporaryDirectory()
