@@ -16,7 +16,7 @@ import shlex
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, os.path.join(ROOT, "scripts", "checks"))
+sys.path[:0] = [os.path.join(ROOT, d) for d in (".ai/platform/engine/checks/kod", "scripts/checks")]  # HOM-1809
 import check_secrets as cs  # noqa: E402
 
 OUTGOING = re.compile(

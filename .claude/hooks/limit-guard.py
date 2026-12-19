@@ -453,8 +453,10 @@ def merge_week(out, week, background, event):
     return out
 
 
-ZDARZENIE = os.environ.get("ZDARZENIE_BIN", os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "scripts/agent/zdarzenie"))
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_ZDARZENIE = [os.path.join(_ROOT, d, "zdarzenie")  # HOM-1809: new folder first, then the old one
+              for d in (".ai/platform/engine/ledger/kod", "scripts/agent")]
+ZDARZENIE = os.environ.get("ZDARZENIE_BIN", next((p for p in _ZDARZENIE if os.path.exists(p)), _ZDARZENIE[-1]))
 
 
 def stage_event(stage, issue, sid):

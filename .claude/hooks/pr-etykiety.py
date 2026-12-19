@@ -12,7 +12,9 @@ import subprocess
 import sys
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../.."))
-BIN = os.environ.get("PR_ETYKIETY_BIN", os.path.join(REPO, "scripts/agent/pr-etykiety"))
+_BIN = [os.path.join(REPO, d, "pr-etykiety")  # HOM-1809: new folder first, then the old one
+        for d in (".ai/platform/engine/pr-flow/kod", "scripts/agent")]
+BIN = os.environ.get("PR_ETYKIETY_BIN", next((p for p in _BIN if os.path.exists(p)), _BIN[-1]))
 CREATE = re.compile(r"(?:^|[;&|(\s])gh\s+pr\s+create\b|(?:^|[;&|(\s/])pr-utworz\b(?![^;&|\n]*--(?:dry-run|edytuj))")
 URL = re.compile(r"https://github\.com/[^/\s]+/[^/\s]+/pull/(\d+)")
 
