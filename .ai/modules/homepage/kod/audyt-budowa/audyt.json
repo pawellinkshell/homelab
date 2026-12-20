@@ -250,7 +250,7 @@
      "trigger": "timer",
      "schedule": "claude-usage co 5 min; task-cost 06:40; node-update 05:25",
      "host": "CT 103",
-     "source": ".ai/platform/engine/tokens/kod/*.timer, .ai/infra/compute/claude/kod/ct103-node-update.timer, scripts/agent/node-update",
+     "source": ".ai/platform/engine/tokens/kod/*.timer, .ai/infra/compute/claude/kod/ct103-node-update.timer, .ai/infra/compute/claude/kod/node-update",
      "steps": [
       {
        "name": "claude-usage.timer: podsumowanie limitów (*:0/5)",
@@ -827,7 +827,7 @@
      "trigger": "timer",
      "schedule": "node-update 05:25; homelab-npm-update 05:45; update-report co 1 h",
      "host": "CT 103, CT 104, pve",
-     "source": "scripts/agent/node-update, .ai/platform/engine/orca/kod/homelab-npm-update.timer, .ai/infra/updates/update-report/kod/update-report.timer",
+     "source": ".ai/infra/compute/claude/kod/node-update, .ai/platform/engine/orca/kod/homelab-npm-update.timer, .ai/infra/updates/update-report/kod/update-report.timer",
      "steps": [
       {
        "name": "Node, pyright, claude-hud, npm w CT 104",

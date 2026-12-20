@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of the laptop → CT 103 delegation (HOM-757): scripts/agent/zdalnie.py, the forced
+"""Tests of the laptop → CT 103 delegation (HOM-757): .ai/platform/engine/claude-code/kod/zdalnie.py, the forced
 command .ai/platform/engine/claude-code/kod/laptop-brama and the table .ai/platform/engine/claude-code/kod/zdalne.json.
 
 The tests copy the three files into a temporary tree with stub scripts; a fake `ssh` runs the
@@ -15,8 +15,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-ROOT = Path(__file__).resolve().parents[2]
-FILES = ("scripts/agent/zdalnie.py", ".ai/platform/engine/claude-code/kod/laptop-brama",
+ROOT = next(p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir())
+FILES = (".ai/platform/engine/claude-code/kod/zdalnie.py", ".ai/platform/engine/claude-code/kod/laptop-brama",
          ".ai/platform/engine/claude-code/kod/zdalne.json")
 SESSION = "2fe35c9f-9b0c-5c28-a7e0-ab82d368c046"
 
@@ -25,8 +25,8 @@ STUB = """#!/usr/bin/env python3
 import json, os, sys
 from pathlib import Path
 if __name__ == "__main__":
-    root = next(p for p in Path(__file__).resolve().parents if (p / "scripts/agent/zdalnie.py").is_file())
-    sys.path.insert(0, str(root / "scripts" / "agent"))
+    root = next(p for p in Path(__file__).resolve().parents if (p / ".ai/platform/engine/claude-code/kod/zdalnie.py").is_file())
+    sys.path.insert(0, str(root / ".ai/platform/engine/claude-code/kod"))
     import zdalnie
     zdalnie.przekaz(NAME, sys.argv[1:])
     got = {"argv": sys.argv[1:], "where": os.environ.get("STUB_WHERE", "ct103"),
@@ -169,7 +169,7 @@ class A1Delegation(Base):
                 self.assertEqual(self.sshed(), "")
 
     def test_ping(self):
-        r = subprocess.run([sys.executable, str(self.tree / "scripts/agent/zdalnie.py"), "ping"],
+        r = subprocess.run([sys.executable, str(self.tree / ".ai/platform/engine/claude-code/kod/zdalnie.py"), "ping"],
                            capture_output=True, text=True, env=self.env, timeout=60)
         self.assertEqual((r.returncode, r.stdout), (0, "pong\n"), r.stderr)
 
@@ -327,7 +327,7 @@ class NativeWindows(unittest.TestCase):
 
     def run_guard(self, platform, osrelease):
         code = ("import sys; sys.platform = %r; sys.path.insert(0, %r); import zdalnie; "
-                "zdalnie.tylko_ct103('x'); print('ran')" % (platform, str(ROOT / "scripts/agent")))
+                "zdalnie.tylko_ct103('x'); print('ran')" % (platform, str(ROOT / ".ai/platform/engine/claude-code/kod")))
         env = {k: v for k, v in os.environ.items() if k != "ZDALNIE_OSRELEASE"}
         if osrelease:
             env["ZDALNIE_OSRELEASE"] = osrelease
@@ -378,7 +378,7 @@ class A8Inventory(unittest.TestCase):
 
     def found(self):
         listed = subprocess.run(["git", "ls-files", "-z", "--", "scripts", ".claude/hooks",
-                                 ".ai/modules/*/kod/*", ".ai/platform/*/kod/*"],
+                                 ".ai/modules/*/kod/*", ".ai/platform/*/kod/*", ".ai/infra/*/kod/*"],
                                 cwd=ROOT, capture_output=True, text=True, check=True).stdout
         names = set()
         for name in sorted(set(filter(None, listed.split("\0"))) - self.hidden()):

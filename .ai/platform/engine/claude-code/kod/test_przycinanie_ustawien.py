@@ -7,7 +7,7 @@ import subprocess
 import unittest
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = next(p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir())
 README = REPO / ".ai/platform/engine/claude-code/kod/README.md"
 SHARED = REPO / ".ai/platform/engine/claude-code/kod/managed-settings.d/10-wspolne.json"
 OWN = {

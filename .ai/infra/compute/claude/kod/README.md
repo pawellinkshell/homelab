@@ -8,7 +8,7 @@ Zadania konta `claude` w CT 103 nie są już w crontabie. Każde ma swój timer 
 
 | Timer | Kiedy | Polecenie (z worktree `main-ro` na `origin/main`) |
 | --- | --- | --- |
-| `ct103-node-update.timer` | codziennie 05:25 | `scripts/agent/node-update` (HOM-374) |
+| `ct103-node-update.timer` | codziennie 05:25 | `.ai/infra/compute/claude/kod/node-update` (HOM-374) |
 | `ct103-glos-przejecia.timer` | poniedziałek 06:40 | `.ai/modules/glos/kod/przejecia.py --cron` (HOM-378) |
 | `ct103-zdarzenia-hostow.timer` | co 15 min | `.ai/platform/engine/ledger/kod/zdarzenia-hostow cykl` (HOM-386); kod 1 = złamana noc już zapisana, drop-in `ct103-zadanie-zdarzenia-hostow.conf` nie oznacza wtedy usługi jako `failed` (HOM-472) |
 | `ct103-pojemnosc.timer` | co 5 min (:01, :06, …) | `scripts/agent/pojemnosc zasoby --zapisz` (HOM-544: `/var/lib/claude-usage/zasoby.json` dla kafelka „CT 103 — obciążenie” i alertu Gatusa, historia 8 dni w `~/.local/state/homelab/zasoby.jsonl` dla tygodniowych metryk), potem `scripts/agent/pojemnosc zapisz` (HOM-443) |

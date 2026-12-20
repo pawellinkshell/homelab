@@ -62,7 +62,7 @@ Codex działa na tym samym koncie, więc widzi te klucze. Reguły z [`.ai/platfo
 
 Klucz `ct103` uruchamia w CT 103 tylko recenzję, scalanie, przekazanie i wdrożenie ze smoke ([HOM-757](https://linear.app/pawel-linkshell-homelab/issue/HOM-757)); instalacja i granice: [`.ai/platform/engine/claude-code/kod`](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/claude-code/kod/README.md).
 
-Zgodność stanowiska (narzędzia, wersje, MCP, aliasy SSH, ustawienia zarządzane, reguły Codexa, przypięty `gh`, połączenie laptopa z CT 103) sprawdza `scripts/agent/stanowisko-check`; uruchom go w CT 103 albo w WSL, kod 0 = zgodne. Kluczy na hostach nie sprawdza.
+Zgodność stanowiska (narzędzia, wersje, MCP, aliasy SSH, ustawienia zarządzane, reguły Codexa, przypięty `gh`, połączenie laptopa z CT 103) sprawdza `.ai/platform/engine/claude-code/kod/stanowisko-check`; uruchom go w CT 103 albo w WSL, kod 0 = zgodne. Kluczy na hostach nie sprawdza.
 
 ## Laptop właściciela (Windows, aplikacja Orca)
 

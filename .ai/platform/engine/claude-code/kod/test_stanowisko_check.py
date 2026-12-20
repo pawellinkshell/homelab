@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of scripts/agent/stanowisko-check (HOM-714 A6, HOM-718): black box, fake HOME, /etc and PATH."""
+"""Tests of .ai/platform/engine/claude-code/kod/stanowisko-check (HOM-714 A6, HOM-718): black box, fake HOME, /etc and PATH."""
 import importlib.machinery
 import importlib.util
 import json
@@ -71,7 +71,7 @@ class Workstation:
         self.write(self.repo / ".ai/platform/engine/claude-code/kod/managed-settings.json", MANAGED)
         self.write(self.repo / ".ai/platform/engine/codex/kod/requirements.toml", REQUIREMENTS)
         self.write(self.repo / ".ai/platform/engine/codex/kod/ssh-straznik.py", GUARD)
-        self.write(self.repo / "scripts/agent/node-update", NODE_UPDATE)
+        self.write(self.repo / ".ai/infra/compute/claude/kod/node-update", NODE_UPDATE)
         self.write(self.repo / ".mcp.json",
                    '{"mcpServers": {"okf": {"command": "${HOME}/.local/bin/okf", "args": ["mcp", ".ai"]}}}')
         self.write(self.repo / ".claude/settings.json", json.dumps(
@@ -364,7 +364,7 @@ class StanowiskoCheckTest(unittest.TestCase):
         self.assertEqual(len(r.stdout.splitlines()), 1, r.stdout)
         warning = json.loads(r.stdout)["systemMessage"]
         self.assertEqual(len(warning.splitlines()), 1, warning)
-        for needle in ("3", "10-wspolne.json", "scripts/agent/stanowisko-check"):
+        for needle in ("3", "10-wspolne.json", ".ai/platform/engine/claude-code/kod/stanowisko-check"):
             self.assertIn(needle, warning)
         # a check that breaks says so in one line and still exits 0
         w.write(w.repo / ".claude/settings.json", "[]")
@@ -372,7 +372,7 @@ class StanowiskoCheckTest(unittest.TestCase):
         self.assertEqual((r.returncode, r.stderr), (0, ""), r.stdout + r.stderr)
         self.assertIn("AttributeError", json.loads(r.stdout)["systemMessage"])
         # the project hook runs the quiet mode and exits 0 even without a runnable script
-        settings = json.loads((SCRIPT.parents[2] / ".claude/settings.json").read_text())
+        settings = json.loads((next(p for p in SCRIPT.parents if (p / ".ai").is_dir()) / ".claude/settings.json").read_text())
         commands = [hook["command"] for group in settings["hooks"]["SessionStart"]
                     for hook in group["hooks"] if "stanowisko-check" in hook["command"]]
         self.assertEqual(len(commands), 1, commands)

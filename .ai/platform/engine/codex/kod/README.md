@@ -26,10 +26,10 @@ Twardą granicą byłoby osobne konto Linux dla Codexa, bez kluczy `id_ed25519_h
 cd ~/projekty/homelab && git fetch -q origin
 git show origin/main:.ai/platform/engine/codex/kod/requirements.toml | sudo install -D -m 644 /dev/stdin /etc/codex/requirements.toml
 git show origin/main:.ai/platform/engine/codex/kod/ssh-straznik.py   | sudo install -D -m 644 /dev/stdin /etc/codex/hooks/ssh-straznik.py
-scripts/agent/stanowisko-check
+.ai/platform/engine/claude-code/kod/stanowisko-check
 ```
 
-Po każdej zmianie plików w repo instalację trzeba powtórzyć; różnicę pokazuje [`scripts/agent/stanowisko-check`](../../../../../scripts/agent/stanowisko-check). Nowe reguły obowiązują w sesjach Codexa uruchomionych po instalacji.
+Po każdej zmianie plików w repo instalację trzeba powtórzyć; różnicę pokazuje [`.ai/platform/engine/claude-code/kod/stanowisko-check`](../../claude-code/kod/stanowisko-check). Nowe reguły obowiązują w sesjach Codexa uruchomionych po instalacji.
 
 ## Sprawdzenie
 

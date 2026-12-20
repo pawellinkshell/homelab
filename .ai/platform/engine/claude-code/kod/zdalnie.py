@@ -9,8 +9,8 @@ tokens and kill switches stay in CT 103. Everywhere else it does nothing. Nothin
 back to a local run. The allowed commands and flags: .ai/platform/engine/claude-code/kod/zdalne.json, checked
 here and again by the gate.
 
-    python3 scripts/agent/zdalnie.py ping              # does the connection work?
-    python3 scripts/agent/zdalnie.py tylko-ct103 NAME  # exit 69 with a message on the laptop
+    python3 .ai/platform/engine/claude-code/kod/zdalnie.py ping              # does the connection work?
+    python3 .ai/platform/engine/claude-code/kod/zdalnie.py tylko-ct103 NAME  # exit 69 with a message on the laptop
 
 Exit codes of its own: 2 refused (nothing ran), 69 CT 103 unreachable (nothing ran), 75 the
 connection dropped after the start (result unknown: read the state before a retry).
@@ -191,7 +191,7 @@ def wyslij(data):
                 "pr-review --result, handoff --tree, ssh pve-op recent) przed ponowieniem.")
         return UNKNOWN
     powiedz("brak połączenia z CT 103 (`ssh %s`, kod %d). Nic nie zostało uruchomione. Sprawdź "
-            "`python3 scripts/agent/stanowisko-check`; poza siecią domową użyj Remote Control."
+            "`python3 .ai/platform/engine/claude-code/kod/stanowisko-check`; poza siecią domową użyj Remote Control."
             % (HOST, p.returncode))
     return UNREACHABLE
 

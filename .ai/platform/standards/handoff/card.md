@@ -4,7 +4,7 @@ description: Platform standard for handoff - one unit per session, checkpoint fi
 domain: agent-factory
 code_refs: [docs/agent-handoff.md]
 docs: [docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-14T10:40:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T11:28:02Z}
 stale_after: "2027-03-04"
 ---
 # Standard: handoff
@@ -17,7 +17,7 @@ Platform standard (tier 0, [platform](../../card.md)). Flags, exit codes, issue-
 - Exit codes stop it on purpose: 3 kill switch, 4 daily limit, 6 another background session busy, 7 5-hour limit ≥ 85 %, 8 another live session has the same issue, 9 weekly-limit forecast ≥ 100 %. [card handoff]
 - The script prepends a preamble (scope = the issue, first session or resume, owner text in Polish) and the issue state from Linear, so the new session does not re-fetch it. [card handoff]
 - Bounded Context: a label `Obszar/<x>` or an `Obszar: <x>` line mapped in `.ai/orca/obszary.yaml` (the only mapping) puts the agent's context files, invariants, write paths and never-rules into the prompt. [card handoff]
-- From the owner's laptop the same command runs in CT 103 through `scripts/agent/zdalnie.py`; refused with uncommitted or unpushed work. [card handoff]
+- From the owner's laptop the same command runs in CT 103 through `.ai/platform/engine/claude-code/kod/zdalnie.py`; refused with uncommitted or unpushed work. [card handoff]
 
 ## Do
 - Hand off when the unit is done, when context passes ~150k tokens, or before a break longer than ~50 min ([token-economy](../token-economy/card.md)). [`CLAUDE.md` „Sessions, handoff and tokens”]

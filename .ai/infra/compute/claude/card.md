@@ -7,7 +7,7 @@ description: Compute unit CT 103 `claude` on node lenovo (192.168.51.15) - conta
 domain: agent-factory
 code_refs: [.ai/platform/engine/claude-code/kod/README.md, .ai/infra/compute/claude/kod/**]
 docs: [.ai/infra/nodes/lenovo/kod/README.md, .ai/infra/nodes/network/kod/README.md, .ai/platform/standards/updates/kod/README.md, .ai/infra/README.md, .ai/platform/engine/claude-code/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-19T19:31:03Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T11:28:02Z}
 stale_after: "2027-03-04"
 ---
 # Compute `claude`: CT 103
@@ -21,7 +21,7 @@ Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenov
 - Agent user `claude` without sudo; permission rules in root-owned `/etc/claude-code/managed-settings.json`. Keys to other guests and hosts accept logins only from `192.168.51.15`. [`.ai/infra/nodes/lenovo/kod/README.md` CT 103 tables]
 - Load: `zasoby.json` every 5 min (load, PSI, swap) feeds a dashboard tile, a Gatus alert and the cap on parallel agent sessions. [`.ai/infra/nodes/lenovo/kod/README.md` „Zużycie Claude”]
 - Updates: unattended-upgrades security; before a host change a `pct snapshot`, kept 7 days. Backup: CT disk in nightly vzdump (`all=1`). [`.ai/platform/standards/updates/kod/README.md`; `.ai/infra/nodes/lenovo/kod/README.md` „Kopie zapasowe”]
-- Scheduled jobs of user `claude` (`ct103-zadanie@<job>`, its `ct103-*.timer` files, the failure alarm) and `wiedza-budowa` are pve-op component `claude`, code in `kod/` (HOM-1781; `wiedza-budowa` lives here because `modules/wiedza/kod/manifest.json` is the CT 101 stack manifest). [kod/README.md]
+- Scheduled jobs of user `claude` (`ct103-zadanie@<job>`, its `ct103-*.timer` files, the failure alarm) and `wiedza-budowa` are pve-op component `claude`, code in `kod/` (HOM-1781; `wiedza-budowa` lives here because `modules/wiedza/kod/manifest.json` is the CT 101 stack manifest). `node-update` (Node, `okf`, `gh`; pins in its head) runs from a checkout through `ct103-node-update.timer`; it is not in the manifest. [kod/README.md]
 
 ## Do
 1. Resource changes: owner with `pct set` over lane 3, with a plan in Linear.

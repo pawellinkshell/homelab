@@ -55,7 +55,7 @@ ALIASES = {
     "docker-op": (CT101, "claude", "id_ed25519_ct101_op"),
     "krytyczne": (CT109, "claude", "id_ed25519_ct109"),
 }
-# the laptop runs pr-review, automerge, handoff and wdroz in CT 103 (scripts/agent/zdalnie.py)
+# the laptop runs pr-review, automerge, handoff and wdroz in CT 103 (.ai/platform/engine/claude-code/kod/zdalnie.py)
 ALIASES_ROLE = {"wsl": {"ct103": (("192.168.51.15", "claude.home"), "claude", "id_ed25519_ct103")}}
 
 DROP_INS = "claude-code/managed-settings.d"
@@ -129,7 +129,7 @@ class Check:
             if output([found["python3"], "-c", "import " + module]) is None:
                 self.diff("python3", "module %s not importable" % module)
         if found["gh"] and not (self.home / ".local/bin/gh").is_file():
-            self.diff("gh", "~/.local/bin/gh is missing, run scripts/agent/node-update gh")
+            self.diff("gh", "~/.local/bin/gh is missing, run .ai/infra/compute/claude/kod/node-update gh")
             found["gh"] = None
         pins = (self.reference(".ai/infra/compute/claude/kod/node-update")
                 or self.reference("scripts/agent/node-update") or b"").decode(errors="replace")
@@ -139,7 +139,7 @@ class Check:
                 ("gh", ["--version"], r"\d+\.\d+\.\d+", r"^GH_VERSION=v([\d.]+)", "")):
             pin = re.search(wanted, pins, re.M)
             if not pin:
-                self.diff(name, "no pinned version in scripts/agent/node-update")
+                self.diff(name, "no pinned version in .ai/infra/compute/claude/kod/node-update")
                 continue
             expected = prefix + pin.group(1)
             if not found.get(name):
@@ -291,10 +291,10 @@ def quiet(role, repo, etc):
             return 0
         names = [line[len("DIFF "):].split(": ", 1)[0] for line in diffs]
         more = ", +%d" % (len(names) - 3) if len(names) > 3 else ""
-        text = "Rozjazd stanowiska (%s), różnic: %d (%s%s). Szczegóły: scripts/agent/stanowisko-check" % (
+        text = "Rozjazd stanowiska (%s), różnic: %d (%s%s). Szczegóły: .ai/platform/engine/claude-code/kod/stanowisko-check" % (
             role, len(diffs), ", ".join(names[:3]), more)
     except Exception as e:  # a broken check must not get in the way of a session
-        text = "stanowisko-check nie zadziałał (%s); uruchom scripts/agent/stanowisko-check" % type(e).__name__
+        text = "stanowisko-check nie zadziałał (%s); uruchom .ai/platform/engine/claude-code/kod/stanowisko-check" % type(e).__name__
     print(json.dumps({"systemMessage": " ".join(text.split())}))
     return 0
 

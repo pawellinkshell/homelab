@@ -1,5 +1,5 @@
 {
-  "_opis": "HOM-757: what the laptop may run in CT 103 (scripts/agent/zdalnie.py, laptop-brama) and where each script with machine-local state works (`skrypty`; a test fails on a missing or stale entry): lokalnie = the same on every machine; przez-ct103 = the laptop runs it in CT 103 (`polecenia`); tylko-ct103 = refuses on the laptop (`zdalnie.tylko_ct103`); biblioteka = imported by other scripts, the caller's entry decides. Flag kinds: null = switch, liczba/nazwa/id/tekst = value (tekst? = optional value), plik = file, sent as content.",
+  "_opis": "HOM-757: what the laptop may run in CT 103 (.ai/platform/engine/claude-code/kod/zdalnie.py, laptop-brama) and where each script with machine-local state works (`skrypty`; a test fails on a missing or stale entry): lokalnie = the same on every machine; przez-ct103 = the laptop runs it in CT 103 (`polecenia`); tylko-ct103 = refuses on the laptop (`zdalnie.tylko_ct103`); biblioteka = imported by other scripts, the caller's entry decides. Flag kinds: null = switch, liczba/nazwa/id/tekst = value (tekst? = optional value), plik = file, sent as content.",
   "polecenia": {
     "pr-review": {
       "skrypt": "scripts/agent/pr-review",
@@ -66,14 +66,14 @@
     ".ai/platform/engine/langfuse/kod/langfuse-zrodla": "tylko-ct103",
     ".ai/platform/engine/pr-flow/kod/linear": "lokalnie",
     ".ai/platform/engine/pr-flow/kod/macierz": "lokalnie",
-    "scripts/agent/node-update": "lokalnie",
+    ".ai/infra/compute/claude/kod/node-update": "lokalnie",
     ".ai/platform/engine/pr-flow/kod/owner-inbox": "lokalnie",
     "scripts/agent/podziel-pr": "lokalnie",
     "scripts/agent/pr-etykiety": "lokalnie",
     "scripts/agent/pr-review": "przez-ct103",
     ".ai/platform/services/vaultwarden/kod/sekret": "tylko-ct103",
     "scripts/agent/sesje-stan": "lokalnie",
-    "scripts/agent/stanowisko-check": "lokalnie",
+    ".ai/platform/engine/claude-code/kod/stanowisko-check": "lokalnie",
     ".ai/modules/homepage/kod/audyt-budowa/vzdump.py": "tylko-ct103",
     "scripts/checks/check_forma.py": "lokalnie",
     "scripts/checks/check_okf.py": "lokalnie",

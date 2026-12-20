@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/agent/node-update (HOM-374): HOME in a temp dir, stub curl/npm on PATH."""
+"""Tests for .ai/infra/compute/claude/kod/node-update (HOM-374): HOME in a temp dir, stub curl/npm on PATH."""
 import hashlib
 import io
 import os

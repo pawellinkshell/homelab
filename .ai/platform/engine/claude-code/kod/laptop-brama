@@ -2,7 +2,7 @@
 """laptop-brama: the only thing the laptop's SSH key can run in CT 103 (HOM-757).
 
 Forced command in /home/claude/.ssh/authorized_keys of CT 103 (line in README.md). Reads one
-JSON request from stdin, checks it against zdalne.json (scripts/agent/zdalnie.py `sprawdz`)
+JSON request from stdin, checks it against zdalne.json (.ai/platform/engine/claude-code/kod/zdalnie.py `sprawdz`)
 and runs the listed script of this checkout without a shell. SSH_ORIGINAL_COMMAND is ignored.
 File arguments arrive as contents and are written to a private temporary directory, so the
 laptop never names a path in CT 103. The script finishes even when the connection drops.
