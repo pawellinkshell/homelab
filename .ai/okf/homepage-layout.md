@@ -4,7 +4,7 @@ description: Homepage layout: pages (tabs), mobile bar, tile addresses, CSS/JS c
 domain: platform
 code_refs: [.ai/modules/homepage/kod/config/**, .ai/modules/homepage/kod/dom/**, .ai/modules/homepage/kod/audyt/**, .ai/modules/homepage/kod/audyt-budowa/**, .ai/modules/homepage/kod/zrzuty/**]
 docs: [.ai/modules/homepage/kod/README.md, .ai/infra/nodes/network/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T17:36:32Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
 stale_after: "2027-02-21"
 ---
 # Homepage: pages, mobile bar, panel Dom and look

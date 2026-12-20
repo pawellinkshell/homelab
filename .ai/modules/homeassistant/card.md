@@ -4,7 +4,7 @@ description: Module homeassistant - Home Assistant OS in VM 100 (hub integration
 parent: home
 code_refs: [.ai/modules/homeassistant/kod/*, .ai/platform/engine/bramka/kod/automatyki/**]
 docs: [.ai/modules/homeassistant/kod/README.md, docs/bramka-podgladu.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T11:27:59Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
 stale_after: "2027-03-04"
 ---
 # Module: homeassistant

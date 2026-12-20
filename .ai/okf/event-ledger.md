@@ -4,7 +4,7 @@ description: The JSONL event ledger (zdarzenie): writers, readers, ids and keys,
 domain: agent-factory
 code_refs: [.ai/platform/engine/ledger/kod/zdarzenie, .ai/platform/engine/ledger/kod/test_zdarzenie.py]
 docs: [.ai/domains/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T11:28:03Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
 stale_after: "2027-02-21"
 ---
 # Event ledger
