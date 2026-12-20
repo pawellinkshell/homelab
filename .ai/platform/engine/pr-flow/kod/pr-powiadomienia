@@ -113,9 +113,8 @@ OWNER_LABEL = "czeka-na-właściciela"
 
 
 def _kod(unit, name):
-    """New unit folder first, then scripts/agent (HOM-1810)."""
-    new = os.path.join(REPO, ".ai/platform/engine", unit, "kod", name)
-    return new if os.path.exists(new) else os.path.join(REPO, "scripts/agent", name)
+    """Path of a script in its engine unit."""
+    return os.path.join(REPO, ".ai/platform/engine", unit, "kod", name)
 
 
 LINEAR = os.environ.get("PR_POW_LINEAR", _kod("pr-flow", "linear"))
@@ -718,9 +717,7 @@ def autofix(pr, main):
         if r.returncode:
             git(["merge", "--abort"], cwd=wt)
             return False, "conflict"
-        checks = ".ai/platform/engine/checks/kod/run_checks.py"  # HOM-1810: new place first
-        if not os.path.exists(os.path.join(wt, checks)):
-            checks = "scripts/checks/run_checks.py"
+        checks = ".ai/platform/engine/checks/kod/run_checks.py"
         r = subprocess.run([sys.executable, checks, "--base", "origin/main"], cwd=wt,
                            capture_output=True, text=True, timeout=CHECKS_TIMEOUT)
         if r.returncode:
@@ -1028,7 +1025,7 @@ if __name__ == "__main__":
     from pathlib import Path
     repo = next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), None)
     if repo:  # no repo = an installed copy; in a repo a missing zdalnie.py must crash (HOM-1810)
-        sys.path[:0] = [str(repo / d) for d in (".ai/platform/engine/claude-code/kod", "scripts/agent")]
+        sys.path.insert(0, str(repo / ".ai/platform/engine/claude-code/kod"))
         import zdalnie
         if sys.argv[1:2] not in (["okf-merge"], ["po-ci"]):  # these two use no CT 103 state, any clone may call them
             zdalnie.tylko_ct103("pr-powiadomienia")

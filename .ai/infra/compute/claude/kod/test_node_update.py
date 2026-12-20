@@ -168,8 +168,7 @@ class NodeUpdate(unittest.TestCase):
         units = self.home / ".config/systemd/user"
         service = (units / "homelab-node-update.service").read_text()
         for tool in ("pyright", "okf", "gh"):
-            self.assertIn("p=.ai/infra/compute/claude/kod/node-update; [ -e $$p ] || p=scripts/agent/node-update; "
-                          f"exec $$p {tool}'\n", service)
+            self.assertIn(f"ExecStart=%h/.local/share/homelab/langfuse-ro/.ai/infra/compute/claude/kod/node-update {tool}\n", service)
         self.assertIn("pull --ff-only", service)
         self.assertIn("Persistent=true", (units / "homelab-node-update.timer").read_text())
         calls = (self.stub / "calls").read_text()

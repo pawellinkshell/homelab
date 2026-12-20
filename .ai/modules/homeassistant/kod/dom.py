@@ -29,9 +29,7 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# HOM-1810: the new unit folder first, then scripts/agent
-_HA_ADMIN = [os.path.join(HERE, *[".."] * 4, d, "ha-admin") for d in (".ai/platform/engine/bramka/kod", "scripts/agent")]
-HA_ADMIN = next((p for p in _HA_ADMIN if os.path.exists(p)), _HA_ADMIN[-1])
+HA_ADMIN = os.path.join(HERE, *[".."] * 4, ".ai/platform/engine/bramka/kod/ha-admin")
 INWENTARZ = os.path.expanduser("~/smart-home-inwentarz")
 
 # Aqara room name → HA area_id (areas already exist; "Outdoor" is created on first apply).

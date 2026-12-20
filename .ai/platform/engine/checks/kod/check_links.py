@@ -33,7 +33,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 _REPO = next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), Path(__file__).resolve().parents[2])
-sys.path[:0] = [str(_REPO / d) for d in (".ai/platform/engine/okf/kod", "scripts/okf")]  # HOM-1809
+sys.path.insert(0, str(_REPO / ".ai/platform/engine/okf/kod"))
 import refs  # noqa: E402
 
 LINK_RE = re.compile(r"\[[^\]]*\]\(\s*(<[^>]*>|[^)\s]*)[^)]*\)")

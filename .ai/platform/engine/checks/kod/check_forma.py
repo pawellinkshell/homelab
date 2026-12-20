@@ -38,10 +38,7 @@ from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = str(next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), Path(__file__).resolve().parents[2]))
-# HOM-1809: kryteria-dowody and pr-etykiety move together, the new folder first
 AGENT = os.path.join(ROOT, ".ai/platform/engine/pr-flow/kod")
-if not os.path.exists(os.path.join(AGENT, "pr-etykiety")):
-    AGENT = os.path.join(ROOT, "scripts", "agent")
 RULES_FILE = os.path.join(HERE, "forma.json")
 GH = os.environ.get("GH") or (os.path.expanduser("~/.local/bin/gh")
                               if os.path.exists(os.path.expanduser("~/.local/bin/gh")) else "gh")

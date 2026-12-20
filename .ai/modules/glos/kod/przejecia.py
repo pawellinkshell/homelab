@@ -35,9 +35,8 @@ REPO = os.path.abspath(os.path.join(HERE, "..", "..", "..", ".."))
 
 
 def _kod(unit, name, root=REPO):
-    """New unit folder first, then scripts/agent (HOM-1810)."""
-    new = os.path.join(root, ".ai/platform/engine", unit, "kod", name)
-    return new if os.path.exists(new) else os.path.join(root, "scripts/agent", name)
+    """Path of a script in its engine unit."""
+    return os.path.join(root, ".ai/platform/engine", unit, "kod", name)
 
 
 SLOWNIK = os.path.join(HERE, "slownik", "pl.yaml")
@@ -477,7 +476,7 @@ def skomentuj(issue, tekst, klucz):
 
 def wiadomosc_commitu(issue, dopisane, tyg, pliki):
     """Commit message waiving every card that owns a changed file (HOM-1042: check_okf drift, not a fixed list)."""
-    sys.path[:0] = [os.path.join(REPO, d) for d in (".ai/platform/engine/checks/kod", "scripts/checks")]
+    sys.path.insert(0, os.path.join(REPO, ".ai/platform/engine/checks/kod"))
     import check_okf
     karty = check_okf.load_cards(REPO)
     wlasciciele = sorted({c for p in pliki for c in check_okf.owners(p, karty, REPO)})
@@ -638,7 +637,7 @@ if __name__ == "__main__":
     from pathlib import Path
     repo = next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), None)
     if repo:  # no repo = an installed copy; in a repo a missing zdalnie.py must crash (HOM-1810)
-        sys.path[:0] = [str(repo / d) for d in (".ai/platform/engine/claude-code/kod", "scripts/agent")]
+        sys.path.insert(0, str(repo / ".ai/platform/engine/claude-code/kod"))
         import zdalnie
         zdalnie.tylko_ct103("przejecia.py")
     sys.exit(main())

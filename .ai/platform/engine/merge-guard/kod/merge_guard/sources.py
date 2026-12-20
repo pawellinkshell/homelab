@@ -36,10 +36,9 @@ ROOT = str(next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_d
                 Path(__file__).resolve().parents[3]))
 
 
-def _agent(name, root=ROOT):
-    """Repo path of a pr-flow script: the new unit folder first, then scripts/agent (HOM-1810)."""
-    new = ".ai/platform/engine/pr-flow/kod/" + name
-    return new if os.path.exists(os.path.join(root, new)) else "scripts/agent/" + name
+def _agent(name):
+    """Repo path of a pr-flow script."""
+    return ".ai/platform/engine/pr-flow/kod/" + name
 
 
 MATRIX_FILE = ".ai/verifiability-matrix.json"

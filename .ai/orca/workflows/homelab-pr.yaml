@@ -23,8 +23,7 @@ nodes:
     # HOM-381: the task's service or domain (task from $ORCA_RUN_FILE) → orca-kontekst.md in
     # the git dir, read by `implement` instead of the OKF index. Never fails the run.
     command: |
-      k=.ai/platform/engine/handoff/kod/kontekst; [ -e "$k" ] || k=scripts/agent/kontekst  # HOM-1810
-      python3 "$k" --orca ||
+      python3 .ai/platform/engine/handoff/kod/kontekst --orca ||
       echo "kontekst: failed; the run continues without a Bounded Context."
   - id: implement
     name: Change
@@ -53,7 +52,7 @@ nodes:
       `gh run view <id> --log-failed` (`gh pr checks` is not allowed for this token), then fix the cause.
       Do not push, open or edit pull requests, or write to Linear: later workflow steps do that.
       The task is done only when you have changed files in the repo; a text answer alone is not enough.
-      Run your code against the real repo files, then `run_checks.py` (python3; in `.ai/platform/engine/checks/kod/` or, until it moves there, `scripts/checks/`).
+      Run your code against the real repo files, then `run_checks.py` (python3; in `.ai/platform/engine/checks/kod/`).
       Commit with an English message in the repo's form (`type(scope): summary HOM-xx`).
   - id: sync
     name: Merge the latest base
@@ -68,8 +67,7 @@ nodes:
     # --require-changes: no changes vs base = task not done (HOM-53).
     type: check
     command: |
-      r=.ai/platform/engine/checks/kod/run_checks.py; [ -e "$r" ] || r=scripts/checks/run_checks.py
-      python3 "$r" --require-changes --base "origin/$ORCA_BASE"
+      python3 .ai/platform/engine/checks/kod/run_checks.py --require-changes --base "origin/$ORCA_BASE"
   - id: check-rounds
     name: Check fix rounds
     type: loop
@@ -182,13 +180,12 @@ nodes:
     # Any error is also non-zero, so it goes to the owner, never to pr-text.
     type: check
     command: |
-      # The script dirs of pinned main that exist (old and new paths, HOM-1810): automerge
-      # imports modules from them.
+      # The script dirs of pinned main: automerge imports modules from them.
       set -o pipefail
       gd="$(git rev-parse --git-dir)"; rm -rf "$gd/orca-klasy" && mkdir -p "$gd/orca-klasy" &&
       git --no-replace-objects fetch -q origin +refs/heads/main && main="$(git rev-parse FETCH_HEAD)" && echo "trusted scripts: main $main" &&
-      git --no-replace-objects archive "$main" $(git --no-replace-objects ls-tree -d --name-only "$main" scripts/agent .ai/platform/engine/pr-flow/kod .ai/platform/engine/ledger/kod .ai/platform/engine/orca/kod) | tar -x -C "$gd/orca-klasy" &&
-      am="$gd/orca-klasy/.ai/platform/engine/pr-flow/kod/automerge" && { [ -e "$am" ] || am="$gd/orca-klasy/scripts/agent/automerge"; } &&
+      git --no-replace-objects archive "$main" .ai/platform/engine/pr-flow/kod .ai/platform/engine/ledger/kod .ai/platform/engine/orca/kod | tar -x -C "$gd/orca-klasy" &&
+      am="$gd/orca-klasy/.ai/platform/engine/pr-flow/kod/automerge" &&
       python3 -I - "$am" <<'EOF'
       import importlib.machinery, importlib.util, os, subprocess, sys
       base = os.environ.get("ORCA_BASE") or "main"

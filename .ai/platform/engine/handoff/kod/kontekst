@@ -45,10 +45,9 @@ REPO = Path(os.environ.get("KONTEKST_REPO") or next(
     (p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), Path(__file__).resolve().parents[2]))
 
 
-def _kod(unit, name, old="scripts/agent"):
-    """New unit folder first, then the old one (HOM-1810)."""
-    new = REPO / ".ai/platform/engine" / unit / "kod" / name
-    return str(new if new.exists() else REPO / old / name)
+def _kod(unit, name):
+    """Path of a script in its engine unit."""
+    return str(REPO / ".ai/platform/engine" / unit / "kod" / name)
 
 
 MAPPING = ".ai/orca/obszary.yaml"
@@ -73,7 +72,7 @@ _MY = []
 
 def _miniyaml():
     if not _MY:
-        loader = SourceFileLoader("miniyaml", _kod("okf", "miniyaml.py", "scripts/okf"))
+        loader = SourceFileLoader("miniyaml", _kod("okf", "miniyaml.py"))
         mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("miniyaml", loader))
         loader.exec_module(mod)
         _MY.append(mod)

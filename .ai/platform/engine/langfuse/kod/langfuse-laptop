@@ -53,9 +53,8 @@ def log(text, path=None):
 
 
 def skrypt(name):
-    """New unit folder of the clone first, then scripts/agent (HOM-1810)."""
-    new = DIR / ".ai/platform/engine/langfuse/kod" / name
-    return new if new.exists() else DIR / "scripts/agent" / name
+    """Path of a Langfuse script in the clone."""
+    return DIR / ".ai/platform/engine/langfuse/kod" / name
 
 
 def checkout():

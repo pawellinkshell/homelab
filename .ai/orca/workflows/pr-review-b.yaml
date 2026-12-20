@@ -22,7 +22,7 @@ nodes:
       git fetch -q origin "$ORCA_BASE" &&
       git show "origin/$ORCA_BASE:.ai/platform/engine/orca/kod/glowa-pr" > "$ORCA_RUN_FILE.glowa-pr" &&
       python3 -I "$ORCA_RUN_FILE.glowa-pr" checkout &&
-      { git show "origin/main:.ai/platform/engine/pr-flow/kod/recenzja-b" 2>/dev/null || git show "origin/main:scripts/agent/recenzja-b"; } > "$ORCA_RUN_FILE.recenzja-b" &&
+      git show "origin/main:.ai/platform/engine/pr-flow/kod/recenzja-b" > "$ORCA_RUN_FILE.recenzja-b" &&
       git rev-parse HEAD > "$ORCA_RUN_FILE.head" &&
       git rev-parse --absolute-git-dir > "$ORCA_RUN_FILE.gitdir"
   - id: review

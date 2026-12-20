@@ -30,8 +30,8 @@ esac
 mkdir -p "$HOME/.cache" "$HOME/.local/state/homelab"
 odswiez
 cd "$WT" || exit 1
-# HOM-1810: a script in its new unit folder, else in scripts/agent: kod <unit> <name>
-kod() { local p=".ai/$1/kod/$2"; [ -e "$p" ] && echo "$p" || echo "scripts/agent/$2"; }
+# a script of a unit: kod <unit> <name>
+kod() { echo ".ai/$1/kod/$2"; }
 echo "ct103-zadanie $1 @ $(git rev-parse --short HEAD)"
 case "$1" in
   node-update)      cd "$WT" && exec "$(kod infra/compute/claude node-update)" ;;

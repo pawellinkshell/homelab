@@ -90,14 +90,13 @@ HERE = Path(__file__).resolve().parent
 ROOT = next((p for p in HERE.parents if (p / ".ai").is_dir()), HERE.parents[1])
 
 
-def _kod(unit, name, old="scripts/agent"):
-    """New unit folder first, then the old one (HOM-1809)."""
-    new = ROOT / ".ai/platform/engine" / unit / "kod" / name
-    return new if new.exists() else ROOT / old / name
+def _kod(unit, name):
+    """Path of a script in its engine unit."""
+    return ROOT / ".ai/platform/engine" / unit / "kod" / name
 
 
 sys.path[:0] = [str(ROOT / d) for d in (
-    ".ai/platform/engine/orca/kod", ".ai/platform/engine/ledger/kod", "scripts/agent")]
+    ".ai/platform/engine/orca/kod", ".ai/platform/engine/ledger/kod")]
 import emisja  # noqa: E402  HOM-1455: one ledger event helper
 import rejestr  # noqa: E402  HOM-659: Orca run registry
 
@@ -133,7 +132,7 @@ GREEN = {"success", "skipped", "neutral"}
 # run, so a newer green run never re-runs them; automerge judges them again itself (check_forma).
 DESCRIPTION_STEPS = ("Forma PR i commitów",)
 CHECK_FORMA = os.environ.get("AUTOMERGE_CHECK_FORMA",
-                             str(_kod("checks", "check_forma.py", "scripts/checks")))
+                             str(_kod("checks", "check_forma.py")))
 
 
 
@@ -996,7 +995,7 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.path[:0] = [str(ROOT / d) for d in (".ai/platform/engine/claude-code/kod", "scripts/agent")]
+    sys.path.insert(0, str(ROOT / ".ai/platform/engine/claude-code/kod"))
     import zdalnie  # HOM-757: on the owner's laptop this runs in CT 103
     zdalnie.przekaz("automerge", sys.argv[1:])
     main()

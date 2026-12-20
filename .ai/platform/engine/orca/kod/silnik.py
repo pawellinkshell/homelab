@@ -918,9 +918,8 @@ class Engine:
 
 
 def agent_script(unit, name):
-    """A script of the agent: new unit folder first, then scripts/agent (HOM-1809)."""
-    new = os.path.join(ROOT, ".ai/platform/engine", unit, "kod", name)
-    return new if os.path.exists(new) else os.path.join(ROOT, "scripts/agent", name)
+    """Path of a script in its engine unit."""
+    return os.path.join(ROOT, ".ai/platform/engine", unit, "kod", name)
 
 
 def label_issue(issue, add, orca=None):

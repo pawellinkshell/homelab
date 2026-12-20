@@ -682,9 +682,7 @@ def repo_cards(root):
 
 def load_repo(root):
     """klasy.json and OKF cards of a checkout; a missing part is None (its check skips)."""
-    path = os.path.join(root, ".ai/platform/engine/pr-flow/kod/klasy.json")  # HOM-1810: new place first
-    if not os.path.exists(path):
-        path = os.path.join(root, "scripts/agent/klasy.json")
+    path = os.path.join(root, ".ai/platform/engine/pr-flow/kod/klasy.json")
     try:
         with open(path, encoding="utf-8") as f:
             klasy = json.load(f)

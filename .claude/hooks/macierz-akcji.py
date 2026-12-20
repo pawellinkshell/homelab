@@ -383,11 +383,10 @@ def branch_issue(cwd):
 
 
 def zdarzenie(root):
-    """The ledger script: ZDARZENIE, else the repo's (HOM-1809: new folder first, then the old one)."""
+    """The ledger script: ZDARZENIE, else the repo's."""
     if ZDARZENIE or not root:
         return ZDARZENIE or None
-    new = Path(root) / ".ai/platform/engine/ledger/kod/zdarzenie"
-    return str(new if new.exists() else Path(root) / "scripts/agent/zdarzenie")
+    return str(Path(root) / ".ai/platform/engine/ledger/kod/zdarzenie")
 
 
 def log_denial(root, issue, session, rule, role, tool, target):
