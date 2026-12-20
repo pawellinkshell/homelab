@@ -4,7 +4,7 @@ description: Module beets - the music tagger in CT 101, context media of persona
 parent: personal-data
 code_refs: [.ai/modules/beets/kod/**]
 docs: [.ai/modules/beets/kod/README.md, .ai/infra/nodes/lenovo/kod/README.md, .ai/platform/standards/updates/kod/README.md, .ai/infra/compute/docker/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T11:31:48Z}
 stale_after: "2027-03-04"
 ---
 # Module: beets
@@ -20,7 +20,7 @@ Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `med
 - Moved, not deleted: singles under 45 s go to `dzwonki/`, worse copies to `odlozone/`, unpacked archives to `odlozone/archiwa/`, broken ones to `odlozone/archiwa-uszkodzone/` (their partial output is removed). Nothing is overwritten: a taken name of an archive set aside or an unpack folder gets `-1`, `-2`, ... (HOM-1042). An archive unpacks into its own hidden `.rozpakowywanie*` folder next to the target; a leftover after an interrupted run stays there for manual cleanup (HOM-1050). [`.ai/modules/beets/kod/enrich.py`; `inbox-loop.sh`]
 - Secret: Discogs token in `/opt/beets/config/discogs.yaml`, never in the repo; the stack has no `.env`. Standard: [secrets](okf:platform/standards/secrets). [`.ai/modules/beets/kod/discogsfill.py`; [generated.md](@/generated.md)]
 - Backup: `/opt/beets` (config, `library.db`, token) in vzdump of CT 101; `/mnt/crucial/media` (library, inbox, ringtones) in PBS `host/media-library-auto` (daily 7, weekly 4), not among the offsite restic sources; `/mnt/crucial/cache` (set-aside files, safety copies) has no nightly copy. Standard: [backup](okf:platform/standards/backup). [`.ai/platform/services/nightly-backup/kod/immich-pbs-backup`; `.ai/platform/services/nightly-backup/kod/moduly.json` `offsite`; `.ai/platform/services/nightly-backup/kod/kopia-poza-domem` `RUNNER_SOURCES`; [generated.md](@/generated.md)]
-- Monitoring: smoke `beets` checks the containers only; no browser test (loop without a web page). No Homepage tile. [`.ai/platform/services/smoke/kod/smoke.py`; `.ai/platform/services/smoke/kod/e2e.py`; [generated.md](@/generated.md)]
+- Monitoring: smoke `beets` checks the containers only; the `beets` healthcheck turns unhealthy when a plugin fails to load, which beets itself only skips (HOM-1850); no browser test (loop without a web page). No Homepage tile. [`.ai/platform/services/smoke/kod/smoke.py`; `.ai/platform/services/smoke/kod/e2e.py`; `.ai/modules/beets/kod/docker-compose.yml` `healthcheck`; [generated.md](@/generated.md)]
 - Updates: manual. Renovate opens PRs for the two Dockerfiles and the essentia requirements, merge-guard merges, the agent deploys by hand (the import rewrites tags and `library.db` with no pre-deploy backup); renowacja leaves the stack alone (`RECZNE`). The essentia base stays below Python 3.15. WUD skips both local images. [`renovate.json`; `.ai/platform/services/smoke/kod/renowacja.py` `RECZNE`; `.ai/platform/standards/updates/kod/README.md`; compose `labels`]
 
 ## Glossary

@@ -5,6 +5,7 @@ import sys
 import time
 import types
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -155,6 +156,31 @@ class Cutoff(unittest.TestCase):
         self.assertIn("cutoff: checked=1/3 apply=True", err.getvalue())
         self.assertEqual([i.get("cutoff") for i in items], [16000, None, None])
         self.assertEqual([i.stored for i in items], [1, 0, 0])
+
+
+class MediaFields(unittest.TestCase):
+    """HOM-1850: mediafile 0.18 has `mood` built in and refuses a second one."""
+
+    def load(self, builtin):
+        fields, item = set(builtin), types.SimpleNamespace(_media_fields=set())
+
+        class Plugin(an.Analysis):
+            def add_media_field(self, name, _descriptor):
+                if name in fields:
+                    raise ValueError(f'property "{name}" already exists on MediaFile')
+                fields.add(name)
+                item._media_fields.add(name)
+
+        mediafile = mock.MagicMock()
+        mods = {"mediafile": mediafile, "beets.dbcore": mock.MagicMock(),
+                "beets.library": types.SimpleNamespace(Item=item)}
+        with mock.patch.dict(sys.modules, mods):
+            Plugin()
+        return item._media_fields
+
+    def test_mood_synced_with_and_without_the_builtin_field(self):
+        self.assertEqual(self.load([]), {"mood", "style"})
+        self.assertEqual(self.load(["mood"]), {"mood", "style"})
 
 
 if __name__ == "__main__":
