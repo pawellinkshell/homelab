@@ -5065,6 +5065,15 @@ const DATA = {
     "Gatus"
    ],
    [
+    "checks",
+    "",
+    true,
+    "ręcznie",
+    "vzdump nocny",
+    "—",
+    "—"
+   ],
+   [
     "claude",
     "",
     true,
@@ -6028,6 +6037,11 @@ const DATA = {
    "name": "engine",
    "path": "../platform/engine/card.md",
    "desc": "Root of the agent engine in the platform tier - which part runs, gates or merges agent work, and which older card holds the detail; domain agent-factory keeps its name (D5)."
+  },
+  {
+   "name": "checks",
+   "path": "../platform/engine/checks/card.md",
+   "desc": "Engine part checks - the repo checks `run_checks.py` runs per the verifiability matrix (CI, review, hooks, agents before a PR) and the commit-msg hook; which check covers what is in card verifiability."
   },
   {
    "name": "claude-code",
