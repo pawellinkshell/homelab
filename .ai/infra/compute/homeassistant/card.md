@@ -7,7 +7,7 @@ description: Compute unit VM 100 `homeassistant` on node lenovo (192.168.51.11) 
 domain: home
 code_refs: [.ai/infra/nodes/lenovo/kod/README.md]
 docs: [.ai/infra/nodes/lenovo/kod/README.md, .ai/infra/nodes/network/kod/README.md, .ai/platform/standards/updates/kod/README.md, .ai/infra/nodes/asus/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T21:30:34Z}
 stale_after: "2027-03-04"
 ---
 # Compute `homeassistant`: VM 100
@@ -28,4 +28,4 @@ Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenov
 - Never change the VM config from an agent session (card [host-access](../../../okf/host-access.md)).
 
 ## Check
-- `ssh pve-op diag 100 config` or `diag 100 snapshots` (CT and VM, secrets stripped; `docs/pve-op.md`).
+- `ssh pve-op diag 100 config` or `diag 100 snapshots` (CT and VM, secrets stripped; `.ai/platform/services/pve-op/kod/README.md`).

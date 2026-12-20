@@ -6,7 +6,7 @@
 # Idempotent: creates missing items only. The account's permissions are reset to the profile on every run,
 # so a permission added by hand in the UI disappears here. An existing workflow stays untouched.
 # Tokens are created separately: .ai/modules/paperless/kod/README.md („Home Assistant”, „Serwer MCP”),
-# .ai/modules/firefly/kod/README.md („Dokumenty z poczty”), docs/bramka-podgladu.md („Wdrożenie”).
+# .ai/modules/firefly/kod/README.md („Dokumenty z poczty”), .ai/platform/engine/bramka/kod/README.md („Wdrożenie”).
 import os
 
 from django.contrib.auth.models import Permission, User

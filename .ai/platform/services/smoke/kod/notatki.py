@@ -8,7 +8,7 @@ keeps the PR for the owner.
 
     python3 .ai/platform/services/smoke/kod/notatki.py <PR number>   # score one PR, prints JSON (needs gh, Jev key)
 
-Measured on 81 hand-labelled release notes (docs/jev.md, „Renovate: informacje o wydaniu”):
+Measured on 81 hand-labelled release notes (.ai/platform/engine/jev/kod/README.md, „Renovate: informacje o wydaniu”):
 threshold 0.5 missed 1 of 22 notes that need manual work and held 5 of 59 that do not.
 """
 import json

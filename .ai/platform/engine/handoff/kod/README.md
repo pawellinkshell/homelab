@@ -1,6 +1,6 @@
 # handoff: przekazywanie pracy między sesjami
 
-Skrypty, które w CT 103 startują kolejną sesję agenta i sprzątają po skończonym zadaniu. Opis dla właściciela jest w [docs/agent-handoff.md](../../../../../docs/agent-handoff.md), a fakty dla agentów w [karcie handoff](../card.md).
+Skrypty, które w CT 103 startują kolejną sesję agenta i sprzątają po skończonym zadaniu. Opis dla właściciela jest w [.ai/platform/standards/handoff/README.md](../../../standards/handoff/README.md), a fakty dla agentów w [karcie handoff](../card.md).
 
 | Skrypt | Co robi |
 |---|---|

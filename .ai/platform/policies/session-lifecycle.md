@@ -5,10 +5,10 @@ description: One unit per session; claim, checkpoint, hand off, archive yourself
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-12-04T23:25:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T21:30:34Z}
 sources:
   - {id: HOM-218, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-218"}
-  - {id: agent-handoff, resource: "https://github.com/pawellinkshell/homelab/blob/main/docs/agent-handoff.md"}
+  - {id: agent-handoff, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/standards/handoff/README.md"}
 ---
 # Policy: Session lifecycle
 

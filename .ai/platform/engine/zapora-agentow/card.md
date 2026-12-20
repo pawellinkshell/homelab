@@ -3,8 +3,8 @@ type: Guide
 description: Engine part zapora-agentow - PVE egress firewall rules of the agent CTs 103 and 104 that force them through the read-only gate; installed by the owner.
 domain: platform
 code_refs: [.ai/platform/engine/zapora-agentow/kod/**]
-docs: [docs/bramka-podgladu.md, .ai/infra/nodes/network/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T17:36:29Z}
+docs: [.ai/platform/engine/bramka/kod/README.md, .ai/infra/nodes/network/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-20T21:30:34Z}
 stale_after: "2027-03-18"
 ---
 # Engine part: zapora-agentow (egress firewall of the agents)

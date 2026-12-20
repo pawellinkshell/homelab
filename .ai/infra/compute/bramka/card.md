@@ -6,8 +6,8 @@ ip: 192.168.51.25
 description: Compute unit CT 108 `bramka` on node lenovo (192.168.51.25) - sealed container of the agents' read-only gate; no agent account.
 domain: platform
 code_refs: [.ai/platform/engine/bramka/kod/utworz-ct.sh, .ai/platform/engine/bramka/kod/53bramka-docker]
-docs: [docs/bramka-podgladu.md, .ai/infra/nodes/lenovo/kod/README.md, .ai/infra/nodes/network/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-19T23:58:54Z}
+docs: [.ai/platform/engine/bramka/kod/README.md, .ai/infra/nodes/lenovo/kod/README.md, .ai/infra/nodes/network/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-20T21:30:34Z}
 stale_after: "2027-03-04"
 ---
 # Compute `bramka`: CT 108

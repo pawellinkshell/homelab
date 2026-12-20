@@ -96,7 +96,7 @@ Jak to jest zrobione:
 | Aktualizacje | Systemy, Aplikacje | `hoststats` (`/api/updates/systemy`, `/api/updates/aplikacje`) | jeden wiersz na host, CT albo aplikację — zob. [Aktualizacje](#aktualizacje) |
 | Kopie zapasowe | Ostatni vzdump | hoststats `/api/vzdump` (odczyt API PVE Lenovo `nodes/pve/tasks` co 10 min, HOM-444) | stan z tymi samymi progami co „Stan homelabu” (🔴 nieudana, 🟡 ostrzeżenia lub brak kopii > 36 h), wynik, start i koniec |
 | Claude Code | Claude | `claude-gate` na `pve` (`/api/state`) + przełączniki z `custom.js` | dostęp agenta do `pve` i ASUS-a (włączony do / wyłączony), 3 ostatnie polecenia agenta (✅ wpuszczone, ⛔ odrzucone); przełączniki z hasłem właściciela — [`.ai/platform/engine/claude-gate/kod`](../../../../.ai/platform/engine/claude-gate/kod/README.md) |
-| Dostęp do hostów | Bramka pasa 2 | `claude-gate` na `pve` (`/api/lane2`) | tryb (cień / ocenia i wykonuje), liczniki dnia (bez kliknięcia, zatrzymane, z kliknięciem), postęp trybu cienia i 3 ostatnie decyzje z warstwą — [Bramka pasa 2](../../../../docs/claude-gate.md) ([HOM-131](https://linear.app/pawel-linkshell-homelab/issue/HOM-131)) |
+| Dostęp do hostów | Bramka pasa 2 | `claude-gate` na `pve` (`/api/lane2`) | tryb (cień / ocenia i wykonuje), liczniki dnia (bez kliknięcia, zatrzymane, z kliknięciem), postęp trybu cienia i 3 ostatnie decyzje z warstwą — [Bramka pasa 2](../../../platform/engine/claude-gate/kod/README.md#bramka-pasa-2-polecenia-root-agenta-bez-kliknięcia) ([HOM-131](https://linear.app/pawel-linkshell-homelab/issue/HOM-131)) |
 | Usługi zewnętrzne | GitHub, Linear, Tailscale, OpenRouter | — (same linki) | repo i PR-y na GitHubie; aktywne zadania HOM w Linearze; konsola Tailscale i pobranie klienta; klucze OpenRouter (Jev, [HOM-72](https://linear.app/pawel-linkshell-homelab/issue/HOM-72)) |
 | Poza domem (Tailscale) | Filmy, Muzyka, Finanse, Import, Rozliczenia, Dokumenty, Poczta, Hasła, Zdjęcia, Dom, Pliki, Dostępność usług, Kontenery, Zdrowie, Wymiana plików | — (zakładki w `bookmarks.yaml`) | adresy `*.tail5ef6d5.ts.net` do użycia spoza domu; `check_homepage.py` pilnuje, żeby każdy adres `tailscale:` z kafelków miał tu zakładkę ([HOM-445](https://linear.app/pawel-linkshell-homelab/issue/HOM-445)) |
 
@@ -144,7 +144,7 @@ Wykresy i min/maks liczone są z odczytów co minutę, więc krótkie skoki poni
 
 Testy: `python3 .ai/modules/homepage/kod/hoststats/test_wykresy.py`.
 
-Kafelek **Agenci → Czynności agentów** (`/api/agenci`, [HOM-133](https://linear.app/pawel-linkshell-homelab/issue/HOM-133)) pokazuje blok `agents` z raportu aktualizacji `pve`: liczniki pasów 1–3 z dzisiaj i z 7 dni. Znaczenie liczników opisuje [Bramka pasa 2](../../../../docs/claude-gate.md#kafelek-na-homepage).
+Kafelek **Agenci → Czynności agentów** (`/api/agenci`, [HOM-133](https://linear.app/pawel-linkshell-homelab/issue/HOM-133)) pokazuje blok `agents` z raportu aktualizacji `pve`: liczniki pasów 1–3 z dzisiaj i z 7 dni. Znaczenie liczników opisuje [Bramka pasa 2](../../../platform/engine/claude-gate/kod/README.md#kafelek-na-homepage).
 
 ### Podsumowanie (`/api/summary`)
 
@@ -298,7 +298,7 @@ python3 .ai/modules/homepage/kod/zrzuty/zrzuty.py --strony start,ai --szerokosci
 
 ## Wdrożenie zmian
 
-Po merge'u do `main` agent wdraża stos sam, bez kliknięć ([pve-op `app-deploy`](../../../../docs/pve-op.md#stosy-dockera-w-ct-101-app-deploy), HOM-130; pliki według [`manifest.json`](manifest.json), bez `.env` i `beszel.env`; `app-deploy` wybiera CT według pola `"ct": "109"`):
+Po merge'u do `main` agent wdraża stos sam, bez kliknięć ([pve-op `app-deploy`](../../../platform/services/pve-op/kod/README.md#stosy-dockera-w-ct-101-app-deploy), HOM-130; pliki według [`manifest.json`](manifest.json), bez `.env` i `beszel.env`; `app-deploy` wybiera CT według pola `"ct": "109"`):
 
 ```bash
 ssh pve-op app-diff homepage

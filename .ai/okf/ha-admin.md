@@ -3,8 +3,8 @@ type: Module
 description: HA admin door :8206 of the read-only gate (CT 108) - allow-list OPERACJE in ha_admin.py, the ha-admin CLI, logs and error codes.
 domain: platform
 code_refs: [.ai/platform/engine/bramka/kod/ha_admin.py, .ai/platform/engine/bramka/kod/ha-admin]
-docs: [docs/bramka-podgladu.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
+docs: [.ai/platform/engine/bramka/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-20T21:30:34Z}
 stale_after: "2027-02-12"
 sources:
   - {id: c-ops, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/bramka/kod/ha_admin.py#L256-L298", x-homelab-sha: "9f094126fc93"}

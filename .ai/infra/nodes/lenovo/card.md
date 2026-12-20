@@ -3,8 +3,8 @@ type: Module
 description: Physical node Lenovo ThinkPad L480 - Proxmox VE host `pve` (192.168.51.10) - hardware, disks, NICs, power and host access.
 domain: platform
 code_refs: [.ai/infra/nodes/lenovo/kod/README.md, .ai/infra/README.md]
-docs: [.ai/infra/nodes/lenovo/kod/README.md, .ai/infra/nodes/network/kod/README.md, docs/pve-op.md]
-generated: {by: claude-code/homelab, at: 2026-12-19T19:31:03Z}
+docs: [.ai/infra/nodes/lenovo/kod/README.md, .ai/infra/nodes/network/kod/README.md, .ai/platform/services/pve-op/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-20T21:30:34Z}
 stale_after: "2027-03-04"
 ---
 # Node `lenovo`: Proxmox VE host `pve`
@@ -24,7 +24,7 @@ Tier 0 node of `.ai/infra/` (epic HOM-867; the root card `.ai/infra/card.md` com
 - Guests: VM 100 and CT 101–110 (list and roles in `.ai/infra/nodes/lenovo/kod/README.md` „Maszyny i aplikacje” and `.ai/infra/nodes/network/kod/README.md` „Mapa adresów”); one compute card each from T2b.
 
 ## Do
-1. Read-only first: `ssh pve-op diag pve config|disk|storage|snapshots`, `ssh pve-op drift`. [`docs/pve-op.md`]
+1. Read-only first: `ssh pve-op diag pve config|disk|storage|snapshots`, `ssh pve-op drift`. [`.ai/platform/services/pve-op/kod/README.md`]
 2. Host network, fstab, storage or guest config changes: an owner step over lane 3 with a plan in Linear (card [host-access](../../../okf/host-access.md)).
 
 ## Don't

@@ -2,8 +2,8 @@
 type: Module
 description: Lenovo ThinkPad L480 `pve` (192.168.51.10): Proxmox VE host of VM 100 and CT 101–110; agent for host-level changes.
 code_refs: [.ai/platform/services/pve/agent/events.yaml, .ai/platform/services/pve/agent/invariants.yaml, .ai/platform/services/pve/agent/agent.yaml]
-docs: [.ai/infra/nodes/lenovo/kod/README.md, docs/pve-op.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T23:55:22Z}
+docs: [.ai/infra/nodes/lenovo/kod/README.md, .ai/platform/services/pve-op/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-20T21:30:34Z}
 stale_after: "2027-02-22"
 ---
 # Lenovo `pve` (Proxmox VE host) (host agent card)

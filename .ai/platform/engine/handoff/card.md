@@ -3,8 +3,8 @@ type: Guide
 description: Engine part handoff - the scripts that start the next agent session, give it its context, read session state and clean up after a finished task; flags and exit codes stay in card handoff.
 domain: agent-factory
 code_refs: [.ai/platform/engine/handoff/kod/**]
-docs: [.ai/platform/engine/handoff/kod/README.md, docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T20:48:36Z}
+docs: [.ai/platform/engine/handoff/kod/README.md, .ai/platform/standards/handoff/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-20T21:30:34Z}
 stale_after: "2027-03-20"
 ---
 # Engine part: handoff (sessions)

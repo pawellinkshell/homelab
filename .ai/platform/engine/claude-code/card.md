@@ -3,8 +3,8 @@ type: Guide
 description: Engine part claude-code - CT 103, the resident Claude Code agent host - sessions, handoff, managed settings, hooks and usage, routed to the host folder and the older cards.
 domain: agent-factory
 code_refs: []
-docs: [.ai/platform/engine/claude-code/kod/README.md, docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T11:28:03Z}
+docs: [.ai/platform/engine/claude-code/kod/README.md, .ai/platform/standards/handoff/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-20T21:30:34Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: claude-code

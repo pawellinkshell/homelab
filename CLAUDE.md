@@ -46,7 +46,7 @@ Card `host-access`. Lane 1 `ssh pve-op <op>` first; lane 2 `ssh pve|asus <comman
 
 ## Sessions, handoff and owner asks
 
-Cards `token-economy`, `handoff`; details `docs/agent-handoff.md`.
+Cards `token-economy`, `handoff`; details `.ai/platform/standards/handoff/README.md`.
 
 - One unit per session. When done (PR green, or merged + deployed + verified): checkpoint (Linear, memory, push), `.ai/platform/engine/handoff/kod/handoff` with an explicit model, one short Polish message with the link, then archive your own session. Hand off also past ~150k tokens or before a break over ~50 minutes. Orca sessions on the laptop relay at ~140k instead (skill `orca-koordynacja-sesji`, section 7).
 - No handoff while your CI is red; exit 8 = another live session has the issue, never start a duplicate.

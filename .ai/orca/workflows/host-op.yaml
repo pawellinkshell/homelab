@@ -25,10 +25,10 @@ nodes:
       You plan a root operation on the Proxmox node `pve`. You do not run it: a later step
       runs your plan through `pve-op` (a closed list of root operations on `pve`).
       Do not change repo files, commit, or try to reach hosts (ssh is blocked here).
-      Read docs/pve-op.md (Polish) for the operations, targets and limits. For the current
+      Read .ai/platform/services/pve-op/kod/README.md (Polish) for the operations, targets and limits. For the current
       state use `pve-diag` (read-only PVE API; `pve-diag --help`).
 
-      Allowed operations (args exactly as in docs/pve-op.md):
+      Allowed operations (args exactly as in .ai/platform/services/pve-op/kod/README.md):
         status <target> <unit> · logs <target> <unit> [--since 30m|2h|1d] [--lines N]
         run-unit <target> <unit> · restart <target> <unit> · snapshot <guest> <name>
         apt-upgrade <ct> · deploy <component> · deploy-diff <component>
@@ -84,8 +84,8 @@ nodes:
       Rows A<n>: each item of the task's „Kryteria akceptacji”, as is; n is the label the item starts with (`A3:`, `A3.`, `**A3**`) when every item has its own, else its position, as .ai/platform/engine/pr-flow/kod/kryteria-dowody numbers them. If there is no
       such section, A1 is "the plan reaches the task's goal".
       P1 every operation is needed for the goal; nothing extra
-      P2 targets and units are the right ones (check with pve-diag and docs/pve-op.md)
-      P3 the plan respects docs/pve-op.md: deny list, CT 101/102 only at night (except
+      P2 targets and units are the right ones (check with pve-diag and .ai/platform/services/pve-op/kod/README.md)
+      P3 the plan respects .ai/platform/services/pve-op/kod/README.md: deny list, CT 101/102 only at night (except
          snapshot, app-deploy of one stack and mkdir-app), nothing in the backup window
          01:55–04:47; app-deploy
          after app-diff when the stack may have local changes

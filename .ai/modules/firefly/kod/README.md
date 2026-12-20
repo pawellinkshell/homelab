@@ -543,7 +543,7 @@ python3 .ai/modules/firefly/kod/finanse/paragony.py --dokument 123 > ~/paragon-1
 python3 .ai/modules/firefly/kod/finanse/paragony.py --plik ~/paragon.jpg --bez-firefly
 ```
 
-`--dokument` to numer dokumentu z adresu w Paperlessie. Skrypt pobiera go przez [bramkę podglądu](../../../../docs/bramka-podgladu.md) (`:8202`, token agenta `~/.config/homelab/bramka-token`, HOM-247). `PAPERLESS_TOKEN` (token użytkownika Paperlessa z prawem odczytu) przełącza na sam Paperless pod `PAPERLESS_URL`, np. poza CT 103; `FIREFLY_TOKEN` to osobisty token dostępu z Firefly III (skrypt wysyła tylko zapytania odczytu). Bez `FIREFLY_TOKEN` albo z `--bez-firefly` skrypt pomija szukanie transakcji. `--model` zmienia model (domyślnie `sonnet`). Wynik zawiera prawdziwe zakupy, więc zapisuj go poza repo.
+`--dokument` to numer dokumentu z adresu w Paperlessie. Skrypt pobiera go przez [bramkę podglądu](../../../platform/engine/bramka/kod/README.md#bramka-podglądu-dla-agentów) (`:8202`, token agenta `~/.config/homelab/bramka-token`, HOM-247). `PAPERLESS_TOKEN` (token użytkownika Paperlessa z prawem odczytu) przełącza na sam Paperless pod `PAPERLESS_URL`, np. poza CT 103; `FIREFLY_TOKEN` to osobisty token dostępu z Firefly III (skrypt wysyła tylko zapytania odczytu). Bez `FIREFLY_TOKEN` albo z `--bez-firefly` skrypt pomija szukanie transakcji. `--model` zmienia model (domyślnie `sonnet`). Wynik zawiera prawdziwe zakupy, więc zapisuj go poza repo.
 
 Wynik to JSON:
 

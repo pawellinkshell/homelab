@@ -24,7 +24,7 @@ tools:
     - ssh pve-op deploy tokens
     - ssh pve-op deploy pr-flow
     - ssh pve-op deploy claude
-write_paths: [.ai/platform/engine/claude-code/kod/**, .ai/platform/engine/tokens/kod/**, .ai/platform/engine/pr-flow/kod/**, .ai/infra/compute/claude/kod/**, docs/agent-handoff.md, .ai/platform/services/claude-code/agent/card.md, .ai/platform/services/claude-code/agent/generated.md]
+write_paths: [.ai/platform/engine/claude-code/kod/**, .ai/platform/engine/tokens/kod/**, .ai/platform/engine/pr-flow/kod/**, .ai/infra/compute/claude/kod/**, .ai/platform/standards/handoff/README.md, .ai/platform/services/claude-code/agent/card.md, .ai/platform/services/claude-code/agent/generated.md]
 never:
   - widen your own permissions (managed settings, settings.json)
   - stop the owner's session or a working one
