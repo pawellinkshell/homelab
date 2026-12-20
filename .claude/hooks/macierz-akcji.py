@@ -348,7 +348,7 @@ def decide_bash(role, command, issue, events):
                     "więc nie sprawdzę CHECK_PASSED w dzienniku")
         got = last_check(events, issue)
         if got not in CHECK_PASSED:
-            return ("pr-after-check", f"PR dopiero po zielonym `python3 scripts/checks/run_checks.py`: "
+            return ("pr-after-check", f"PR dopiero po zielonym `python3 .ai/platform/engine/checks/kod/run_checks.py`: "
                     f"ostatnie sprawdzenie {issue} w dzienniku to {got or 'brak'}, nie CHECK_PASSED")
     return None
 

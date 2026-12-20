@@ -1,0 +1,1002 @@
+#!/usr/bin/env python3
+"""automerge: the agent merges a class A or class B PR itself (HOM-86, HOM-132).
+
+Every condition must hold, otherwise the script refuses and prints each reason:
+  - kill switch ~/.config/homelab/automerge-disabled does not exist
+  - PR is open, not a draft, its body has `Closes HOM-xx`
+  - Renovate mode (HOM-1185, owner 2026-12-07): a PR of `renovate[bot]` needs no `Closes HOM-xx`
+    and no review run (its diff is a version or a digest); instead no label `hold`/`wip`, no
+    conflict with main, and every commit status of the head `success` (`renovate/stability-days`,
+    `jev/informacje-o-wydaniu` and the rest; `merge-guard` itself aside), with the Jev status
+    present on a PR labelled `automerge` (renowacja reads its release notes first). Class C still
+    goes to the owner; a class B PR still passes K1–K3. Every other rule below holds
+  - GitHub Actions runs for the head SHA exist and all finished green
+  - unless the PR is docs-only (`docs_only`, owner D5, HOM-866), a `pr-review` run for this PR
+    and this head SHA finished (`status` done) and its
+    walk (`graphState.taken`) ended through the verdict check's `pass` port, never just a
+    step marked `done` (HOM-398); with no walk, the verdict step passed (checked in the
+    run records, not in PR comments). Runs come from the Orca run registry
+    (.ai/platform/engine/orca/kod/rejestr.py, HOM-659); the newest
+    run decides, and an unreadable registry is an error
+  - every changed file is class A or class B (below) and no class B refusal hits; a class B PR
+    also passes the deterministic checks K1–K3 of recenzja-b and needs the newest `pr-review-b`
+    run of the head passed (HOM-1083), unless the owner dismissed its finished FAIL for that head
+    on the TOTP page of merge-guard-rundy (HOM-1251: a line `<PR> B <sha> HOM-xx` of the
+    root-owned /etc/homelab/merge-guard-rundy); K1–K3 hold either way
+  - HOM-761: when a changed file matches matrix type `model-prompt` (matrix of origin/main), the
+    head contains origin/main and the Orca registry has an `agent-eval-rfc` run of this head,
+    started from main's workflow, whose `grade` step reports no FAIL case. Only the first two
+    graded or running runs of a head count (one retry); a run that never reached grading does
+    not. Only the owner overrides it, by SHA, in the root-owned /etc/homelab/eval-override
+    (.ai/modules/agent-eval/kod/README.md). Anything unreadable refuses
+The merge is a squash pinned to the checked SHA (`--match-head-commit`), so a
+push after the check makes GitHub reject it.
+
+merge-guard (HOM-824; the default since K7, HOM-855): merge-guard merges classes A and B itself.
+Where /etc/default/merge-guard exists (CT 103; `MERGE_GUARD_UI_ENV_FILE` in tests) and holds no
+fuse `SHADOW_MODE=all`, a call without `MERGE_GUARD_EXECUTOR=1` (a session) refuses a class A or B
+PR with exit 4 after the checks, so nothing merges twice; `--check` still works. merge-guard's own
+call sets `MERGE_GUARD_EXECUTOR=1` and merges as before. Any unreadable switch keeps automerge
+merging (merge-guard's tryb.py, read now). On any other host (CT 104 sessions) the PR itself says
+it: merge-guard's checklist comment of a head it merges carries `<!-- merge-guard:k5 -->` (author
+OWNER); while it is there the same refusal holds. merge-guard removes it on its next tick under the
+fuse; a comment that cannot be read keeps automerge merging.
+
+CLASSES BY RISK (HOM-584): the data is .ai/platform/engine/pr-flow/kod/klasy.json, the one source for this
+script and .github/CODEOWNERS (generated: `automerge --codeowners`; a test keeps them equal).
+  - C (owner only, wins over the rest): files that set what the agent may do: CLAUDE.md,
+    CLAUDE.local.md and .claude/** in any directory, .github/**, this script, its test and
+    klasy.json, .ai/platform/engine/checks/kod/** (not their tests), pve-op, claude-gate, claude-code,
+    bramka, zapora-agentow, .ai/orca/host-op, .ai/platform/engine/orca/kod/silnik.py (agent permission flags,
+    HOM-745), owner decisions and policies, Renovate config.
+  - B (live, with a deploy pipeline, smoke and rollback, HOM-581/583): app stacks
+    (pve-op [apps]: app-deploy/app-rollback) including compose files and Dockerfiles, host
+    components (pve-op [deploy]: deploy/deploy-rollback), scripts/agent/**, .ai/platform/engine/jev/kod/**,
+    .ai/orca/workflows/** (git revert of main).
+  - A (nothing live): docs/**, mkdocs.yml, README.md files, scripts/** otherwise, OKF cards,
+    service agent folders (also agent.yaml, invariants.yaml), domain glossaries.
+  - no class (the owner): every other path, e.g. other deploy/ directories (no pipeline:
+    vaultwarden, a new stack), the rest of .ai/, files in the repo root.
+  - .ai/modules/<x>/kod/** (the new home of deploy/<x>/, D12 HOM-1117) has the class of deploy/<x>/**;
+    so has <x>/kod/** in .ai/platform/engine, .ai/platform/services, .ai/infra/updates and
+    .ai/infra/compute (HOM-1670, decision code-next-to-card).
+Class B files that still go to the owner: <stack>/ts-config/** (Tailscale Serve/Funnel:
+exposure beyond the LAN is not undone by a rollback). An `.env` file never belongs in the
+repo. A file removed or renamed away is allowed only under docs/.
+Changing the classes is class C: klasy.json and this script are owner only.
+
+Usage:
+    .ai/platform/engine/pr-flow/kod/automerge 87            # check, then merge
+    .ai/platform/engine/pr-flow/kod/automerge 87 --check    # check only
+Exit codes: 0 merged (or --check passed), 2 bad usage, 3 kill switch,
+4 refused (reasons printed), 5 merge failed.
+Log: ~/.local/state/claude-automerge/log.jsonl (one JSON line per attempt).
+After a merge the agent comments on the Linear issue (Linear MCP).
+"""
+import argparse
+import datetime as dt
+import fnmatch
+import hashlib
+import json
+import os
+import re
+import stat
+import subprocess
+import sys
+import urllib.parse
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = next((p for p in HERE.parents if (p / ".ai").is_dir()), HERE.parents[1])
+
+
+def _kod(unit, name, old="scripts/agent"):
+    """New unit folder first, then the old one (HOM-1809)."""
+    new = ROOT / ".ai/platform/engine" / unit / "kod" / name
+    return new if new.exists() else ROOT / old / name
+
+
+sys.path[:0] = [str(ROOT / d) for d in (
+    ".ai/platform/engine/orca/kod", ".ai/platform/engine/ledger/kod", "scripts/agent")]
+import emisja  # noqa: E402  HOM-1455: one ledger event helper
+import rejestr  # noqa: E402  HOM-659: Orca run registry
+
+HOME = Path.home()
+GH = os.environ.get("AUTOMERGE_GH", str(HOME / ".local/bin/gh"))
+ETYKIETY = os.environ.get("PR_ETYKIETY_BIN", str(_kod("pr-flow", "pr-etykiety")))
+KILL_SWITCH = Path(os.environ.get("AUTOMERGE_DISABLED_FILE",
+                                  HOME / ".config/homelab/automerge-disabled"))
+LOG = Path(os.environ.get("AUTOMERGE_LOG", HOME / ".local/state/claude-automerge/log.jsonl"))
+ZDARZENIE = os.environ.get("ZDARZENIE_BIN", str(_kod("ledger", "zdarzenie")))
+RECENZJA_B = os.environ.get("AUTOMERGE_RECENZJA_B", str(_kod("pr-flow", "recenzja-b")))
+SECOND_WORKFLOW = "pr-review-b"  # HOM-586: second, independent review of class B
+LAUNCHER_LINE = "Launcher: merge-guard"  # HOM-1277: same header line as .ai/platform/engine/pr-flow/kod/pr-review
+# HOM-761: the pre-merge eval of matrix type model-prompt (Clean Agent M9)
+EVAL_WORKFLOW = "agent-eval-rfc"
+EVAL_WORKFLOW_FILE = ".ai/orca/workflows/agent-eval-rfc.yaml"
+MATRIX_FILE = ".ai/verifiability-matrix.json"
+EVAL_TYPE = "model-prompt"
+EVAL_TRIES = 2  # one retry per head
+EVAL_LINE = re.compile(r"^EVAL-RESULT: (\{.*\})$", re.M)
+OVERRIDE_FILE = os.environ.get("AUTOMERGE_EVAL_OVERRIDE", "/etc/homelab/eval-override")
+# HOM-1251: the owner's dismissal of review B, by SHA (merge_guard/sources.py B_LINE, the same file)
+ROUNDS_FILE = os.environ.get("AUTOMERGE_ROUNDS_FILE", "/etc/homelab/merge-guard-rundy")
+B_LINE = re.compile(r"(\d{1,9})\s+B\s+([0-9a-f]{40})\s+HOM-\d+(?:\s.*)?")
+
+MERGE_GUARD_TRYB = _kod("merge-guard", "merge_guard/tryb.py")  # HOM-824
+KLASY_FILE = HERE / "klasy.json"
+KLASY = json.loads(KLASY_FILE.read_text())
+APP_STACKS = tuple(KLASY["stosy"])
+COMPONENTS = tuple(KLASY["komponenty"])
+GREEN = {"success", "skipped", "neutral"}
+# HOM-765: steps of „Sprawdzenia PR” that read the PR description but are skipped by an `edited`
+# run, so a newer green run never re-runs them; automerge judges them again itself (check_forma).
+DESCRIPTION_STEPS = ("Forma PR i commitów",)
+CHECK_FORMA = os.environ.get("AUTOMERGE_CHECK_FORMA",
+                             str(_kod("checks", "check_forma.py", "scripts/checks")))
+
+
+
+def matches(pattern, path):
+    """CODEOWNERS-style pattern: leading / anchors at the root, trailing / = everything below,
+    no inner / = any directory, * never crosses /."""
+    anchored = pattern.startswith("/") or "/" in pattern.rstrip("/")
+    body = pattern.strip("/")
+    rx = "/".join(re.escape(part).replace(r"\*", "[^/]*") for part in body.split("/"))
+    rx = ("" if anchored else "(?:.*/)?") + rx + ("/.+" if pattern.endswith("/") else "")
+    return re.fullmatch(rx, path) is not None
+
+
+# HOM-1670: roots of a unit's kod/ besides .ai/modules (KORZENIE of pve-op, decision code-next-to-card)
+KOD_ROOTS = ((".ai", "platform", "engine"), (".ai", "platform", "services"),
+             (".ai", "infra", "updates"), (".ai", "infra", "compute"))
+KOD_RE = re.compile(r"\.ai/(?:modules|platform/engine|platform/services|infra/updates|infra/compute)"
+                    r"/([^/]+)/kod/")
+
+
+def stack_dir(path):
+    """Name <x> of a file under deploy/<x>/ or its new home <root>/<x>/kod/ (D12, HOM-1670), else None.
+    Own parser on purpose: .ai/platform/services/smoke/kod/stosy.py is class A, so it must not decide merge classes."""
+    parts = path.split("/")
+    if len(parts) > 2 and parts[0] == "deploy":
+        return parts[1]
+    if len(parts) > 4 and parts[:2] == [".ai", "modules"] and parts[3] == "kod":
+        return parts[2]
+    if len(parts) > 5 and tuple(parts[:3]) in KOD_ROOTS and parts[4] == "kod":
+        return parts[3]
+    return None
+
+
+def _rule_matches(pattern, path):
+    if pattern in ("stosy", "komponenty"):
+        return stack_dir(path) in (APP_STACKS if pattern == "stosy" else COMPONENTS)
+    return matches(pattern, path)
+
+
+def classify(path):
+    """'A', 'B', 'C' (owner only) or None (in no class: also the owner)."""
+    parts = path.split("/")
+    if (".." in parts or "" in parts or "." in parts
+            or (any(matches(p, path) for p in KLASY["C"])
+                and not any(matches(p, path) for p in KLASY["C_poza"]))):
+        return "C"
+    for cls, pattern in KLASY["reguly"]:
+        if _rule_matches(pattern, path):
+            return cls
+    return None
+
+
+def codeowners():
+    """.github/CODEOWNERS generated from klasy.json: C with the owner, then C_poza without one
+    (in CODEOWNERS the last matching line wins)."""
+    head = ["# Class C: paths that only the owner merges (HOM-584, docs/pr-review.md).",
+            "# GENERATED from .ai/platform/engine/pr-flow/kod/klasy.json by `.ai/platform/engine/pr-flow/kod/automerge --codeowners`;",
+            "# do not edit by hand (test_automerge.py fails when the two differ).",
+            "# GitHub Free does not enforce code owners in a private repo: this file documents",
+            "# the rule and starts to bind when branch protection becomes available.", ""]
+    return "\n".join(head + ["%s %s" % (p, KLASY["wlasciciel"]) for p in KLASY["C"]]
+                     + ["", "# Inside a class C pattern but not class C"] + KLASY["C_poza"]) + "\n"
+
+
+def _base(path):
+    return path.rsplit("/", 1)[-1].lower()
+
+
+def is_env_example(path):
+    return "env.example" in _base(path)
+
+
+def is_env_file(path):
+    b = _base(path)
+    return not is_env_example(path) and (b.endswith(".env") or b.startswith(".env"))
+
+
+def runtime_file(path):
+    """Class B files the owner merges anyway: Tailscale Serve/Funnel config of a stack."""
+    return classify(path) == "B" and "ts-config" in path.split("/")
+
+
+def stack_move(f):
+    """HOM-1271/HOM-1278: a content-free rename deploy/<x>/... -> <root>/<x>/kod/... (KOD_RE) of an A/B
+    file that is no runtime file keeps its class; HOM-1319: so does one that changes only relative
+    link targets (_links_only()). pr-etykiety klasa() uses this same rule.
+    HOM-1290: the files API has no file modes; an entry with them (add_modes()) also needs both
+    read and equal, so a rename that adds the executable bit is no clean move."""
+    name, prev = f["filename"], f.get("previous_filename") or ""
+    if ("mode" in f or "previous_mode" in f) and (f.get("mode") is None
+                                                  or f.get("mode") != f.get("previous_mode")):
+        return False
+    m = KOD_RE.match(name)
+    return bool(m and prev.startswith("deploy/%s/" % m.group(1))
+                and classify(prev) in ("A", "B") and not runtime_file(prev)
+                and (f.get("changes") == 0 or _links_only(f)))
+
+
+def _links_only(f):
+    """HOM-1319: a diff of relative link targets only, by links_only() of recenzja-b, the parser
+    K3 uses too; an unloadable recenzja-b refuses."""
+    try:
+        return recenzja_b().links_only(f["filename"], f.get("patch"), f.get("changes"))
+    except (OSError, SyntaxError):
+        return False
+
+
+def add_modes(files, base, head, api):
+    """HOM-1290: `previous_mode` (merge base) and `mode` (head) from the git trees for every
+    candidate stack move; None when unreadable, so stack_move() refuses. api(path) -> JSON or raises.
+    No candidate, no API call."""
+    moves = [f for f in files if stack_move(f)]
+    if not moves:
+        return files
+
+    def modes(sha):
+        tree = api("repos/{owner}/{repo}/git/trees/%s?recursive=1" % sha)
+        return {} if tree.get("truncated") else {e["path"]: e["mode"] for e in tree["tree"]}
+    try:
+        mb = api("repos/{owner}/{repo}/compare/%s...%s" % (base, head))["merge_base_commit"]["sha"]
+        old, new = modes(mb), modes(head)
+    except (RuntimeError, OSError, ValueError, KeyError, TypeError, AttributeError):
+        old = new = {}
+    for f in moves:
+        f["previous_mode"], f["mode"] = old.get(f["previous_filename"]), new.get(f["filename"])
+    return files
+
+
+def _docs_path(path):
+    """HOM-866 (owner D5): a path of a docs-only PR: class A and under docs/, an OKF card
+    (.ai/okf/**/*.md) or a Markdown file outside .ai/ (README.md files and the like). CLAUDE.md,
+    AGENTS.md, .claude/**, decision and policy cards are class C, so never here."""
+    if classify(path) != "A":
+        return False
+    if path.startswith("docs/"):
+        return True
+    if path.startswith(".ai/"):
+        return path.startswith(".ai/okf/") and path.endswith(".md")
+    return path.endswith(".md")
+
+
+def docs_only(files):
+    """HOM-866 (owner D5): every changed path (and rename source) is documentation, so the PR needs
+    no model review; the deterministic checks (CI, forma, class) still apply. None of these paths
+    is of matrix type model-prompt. merge-guard reads the same function (pr-etykiety `.am`)."""
+    names = [n for f in files for n in (f["filename"], f.get("previous_filename")) if n]
+    return bool(names) and all(_docs_path(n) for n in names)
+
+
+def pr_class(files):
+    """'B' when the PR touches an app stack, else 'A'. Only meaningful without refusals."""
+    return "B" if any(classify(f["filename"]) == "B" for f in files) else "A"
+
+
+def file_reasons(files):
+    """files: GitHub PR file entries (filename, status, previous_filename)."""
+    out = []
+    if not files:
+        out.append("PR changes no files")
+    for f in files:
+        name, status, prev = f["filename"], f.get("status"), f.get("previous_filename")
+        cls = classify(name)
+        if cls == "C":
+            out.append("class C (owner only): %s" % name)
+        elif cls is None:
+            out.append("not class A or B: %s" % name)
+        if status == "removed" and not name.startswith("docs/"):
+            out.append("removal outside docs/: %s" % name)
+        if prev:
+            if classify(prev) == "C":
+                out.append("class C (owner only, renamed from): %s" % prev)
+            elif classify(prev) is None:
+                out.append("not class A or B (renamed from): %s" % prev)
+            elif not prev.startswith("docs/") and not stack_move(f):
+                out.append("rename away from a path outside docs/: %s" % prev)
+        if status == "removed":
+            continue
+        if is_env_file(name):
+            out.append(".env file in the repo: %s" % name)
+        if runtime_file(name):
+            out.append("Tailscale config, exposure beyond the LAN (the owner merges): %s" % name)
+    return out
+
+
+def deploy_hint(files):
+    """What to deploy and verify after a class B merge."""
+    names = {stack_dir(f["filename"]) for f in files
+             if classify(f["filename"]) == "B" and stack_dir(f["filename"])}
+    out = ["deploy and verify each: " + ", ".join(
+        ("`ssh pve-op app-deploy %s`" if n in APP_STACKS else "`ssh pve-op deploy %s`") % n
+        for n in sorted(names))] if names else []
+    if any(classify(f["filename"]) == "B" and not stack_dir(f["filename"]) for f in files):
+        out.append("scripts and Orca workflows act from main: verify the next run "
+                   "(rollback = revert PR)")
+    return "; ".join(out)
+
+
+def hold_reasons(pr):
+    """HOM-1679: `hold` and `wip` stop every PR, not only Renovate ones; the owner's
+    `guard:override` passes them, as in merge-guard (`engine.OVERRIDE_LABEL`)."""
+    labels = {(l or {}).get("name") for l in pr.get("labels") or ()}
+    if "guard:override" in labels:
+        return []
+    return ["label `%s`" % l for l in HOLD_LABELS if l in labels]
+
+
+def labels_now(number):
+    """HOM-1679 A1: the labels read again right before the merge; unreadable refuses."""
+    try:
+        return hold_reasons(gh_json("pr", "view", str(number), "--json", "labels"))
+    except (RuntimeError, ValueError) as e:
+        return ["cannot read the labels of the PR: %s" % str(e)[:200]]
+
+
+def pr_reasons(pr, renovate=False):
+    out = hold_reasons(pr)
+    if pr.get("state") != "OPEN":
+        out.append("PR is %s, not OPEN" % pr.get("state"))
+    if pr.get("isDraft"):
+        out.append("PR is a draft")
+    if not renovate and not re.search(r"\bCloses HOM-\d+\b", pr.get("body") or ""):
+        out.append("PR body has no `Closes HOM-xx`")
+    return out
+
+
+RENOVATE_AUTHORS = ("app/renovate", "renovate[bot]")  # `gh pr view` login, REST login
+HOLD_LABELS = ("hold", "wip")
+JEV_CONTEXT = "jev/informacje-o-wydaniu"  # .ai/platform/services/smoke/kod/renowacja.py JEV_CONTEXT
+JEV_LABEL = "automerge"                   # renowacja's Jev reads only PRs with this label
+OWN_CONTEXT = "merge-guard"               # the status merge-guard writes: the gate, not an input
+
+
+def is_renovate(pr):
+    return (pr.get("author") or {}).get("login") in RENOVATE_AUTHORS
+
+
+def renovate_reasons(pr, statuses):
+    """HOM-1185: the gates of a Renovate PR in place of the issue and the reviews. `statuses`:
+    the commit statuses of the head (GitHub, newest first) or an error text."""
+    labels = {(l or {}).get("name") for l in pr.get("labels") or ()}
+    out = []  # HOM-1679: the hold labels are in pr_reasons for every PR
+    if pr.get("mergeable") == "CONFLICTING":
+        out.append("PR conflicts with main")
+    if isinstance(statuses, str):
+        return out + ["cannot read the commit statuses of the head: %s" % statuses]
+    newest = {}  # GitHub lists the newest first: reversed and a stable sort keep the newest last
+    for st in sorted((x for x in reversed(statuses) if isinstance(x, dict)),
+                     key=lambda x: x.get("created_at") or ""):
+        if st.get("context") != OWN_CONTEXT:
+            newest[st.get("context")] = st
+    out += ["status %s is %s (%s)" % (c, st.get("state"), (st.get("description") or "")[:80])
+            for c, st in sorted(newest.items()) if st.get("state") != "success"]
+    if JEV_LABEL in labels and JEV_CONTEXT not in newest:
+        out.append("no status %s yet (renowacja reads the release notes of an `%s` PR first)"
+                   % (JEV_CONTEXT, JEV_LABEL))
+    return out
+
+
+def head_statuses(sha):
+    """Commit statuses of the head (list), or the error text."""
+    r = call([GH, "api", "repos/{owner}/{repo}/commits/%s/statuses?per_page=100" % sha])
+    try:
+        if r.returncode:
+            raise ValueError(r.stderr.strip()[:200])
+        sts = json.loads(r.stdout)
+        if not isinstance(sts, list):
+            raise ValueError("not a list")
+        return sts
+    except ValueError as e:
+        return str(e) or "unreadable"
+
+
+def ci_reasons(runs, sha, rejudge=None):
+    """Refusal reasons from the GitHub Actions runs of the head SHA (HOM-236).
+
+    A newer run supersedes an older one of the same workflow name, step by step: each step is
+    judged by the newest run in which it ran (not skipped). An `edited` run of „Sprawdzenia PR”
+    checks only the PR description and skips the code steps, so it fixes a red description check
+    but never hides a red code step of an older full run. A run that failed with no failed step
+    (setup, billing block) counts only while it is the newest of its name. Runs without `jobs`
+    are judged as a whole, newest per name. Any run not completed refuses.
+
+    HOM-765: a red step of DESCRIPTION_STEPS in an older run that a newer green run skipped
+    (an `edited` run checks the new description only in „Opis PR”) is judged again now by
+    rejudge(step name) -> bool; True supersedes it. Without rejudge it stays red."""
+    mine = [r for r in runs if r.get("headSha") == sha]
+    if not mine:
+        return ["no GitHub Actions run for head %s" % sha[:7]]
+    out = []
+    by_name = {}
+    for r in mine:
+        by_name.setdefault(r.get("name"), []).append(r)
+    for name, group in sorted(by_name.items(), key=lambda kv: str(kv[0])):
+        group.sort(key=lambda r: r.get("databaseId") or 0, reverse=True)
+        newest = group[0]
+        running = [r for r in group if r.get("status") != "completed"]
+        if running:  # any unfinished run waits, also an older full run behind a newer `edited` one
+            out += ["CI %s still %s (run %s)" % (name, r.get("status"), r.get("databaseId")) for r in running]
+            continue
+        seen = set()
+        for r in group:
+            steps = run_steps(r)
+            if steps is None:  # no job data: the newest run decides
+                if r is newest and r.get("conclusion") not in GREEN:
+                    out.append("CI %s is %s" % (name, r.get("conclusion")))
+                continue
+            failed = False
+            for key, concl in steps:
+                if concl in (None, "skipped") or key in seen:
+                    continue
+                seen.add(key)
+                if concl not in GREEN and rejudge and r is not newest and redescribed(group, r, key) \
+                        and rejudge(key[1]):
+                    continue
+                if concl not in GREEN:
+                    failed = True
+                    out.append("CI %s: step „%s” is %s (run %s)" % (name, key[1], concl, r.get("databaseId")))
+            if r is newest and not failed and r.get("conclusion") not in GREEN:
+                out.append("CI %s is %s" % (name, r.get("conclusion")))
+    return out
+
+
+def redescribed(group, run, key):
+    """True when key is a description step and a newer green run of the group skipped it."""
+    if not str(key[1]).startswith(DESCRIPTION_STEPS):
+        return False
+    newer = [g for g in group if (g.get("databaseId") or 0) > (run.get("databaseId") or 0)]
+    return any(g.get("conclusion") in GREEN and (key, "skipped") in (run_steps(g) or [])
+               for g in newer)
+
+
+def forma_now(number):
+    """rejudge for ci_reasons: check_forma on the PR as it is now (title, body, commits; HOM-765)."""
+    memo = {}
+
+    def judge(step):
+        if "ok" not in memo:
+            try:
+                r = subprocess.run([sys.executable, CHECK_FORMA, "pr", "--pr", str(number)],
+                                   capture_output=True, text=True, timeout=180)
+                memo["ok"] = r.returncode == 0
+            except (OSError, subprocess.SubprocessError):
+                memo["ok"] = False
+        return memo["ok"]
+    return judge
+
+
+def run_steps(run):
+    """[((job, step), conclusion)] of a run with job data (`gh run view --json jobs`), else None."""
+    jobs = run.get("jobs")
+    if jobs is None:
+        return None
+    return [((j.get("name"), s.get("name")), s.get("conclusion"))
+            for j in jobs for s in j.get("steps") or []]
+
+
+def task_ids(task):
+    sha = re.search(r"^Head: ([0-9a-f]{40})$", task or "", re.M)
+    pr = re.search(r"^PR: #(\d+)$", task or "", re.M)
+    return (sha.group(1) if sha else None), (int(pr.group(1)) if pr else None)
+
+
+def steps_of(run):
+    s = run.get("steps") or []
+    if isinstance(s, str):
+        import ast
+        s = ast.literal_eval(s)
+    return {x["id"]: x for x in s}
+
+
+def verdict_port(run):
+    """HOM-398: the walk decides, not a step's status (in a graph an `if` step is `done` on
+    both ports). True when the run's last graph transition left `verdict` by `pass`, False
+    when it left elsewhere, None when the run has no graph walk (older API)."""
+    taken = (run.get("graphState") or {}).get("taken") or []
+    return taken[-1].startswith("verdict.pass->") if taken else None
+
+
+def review_reasons(runs, number, sha, workflow="pr-review"):
+    """Newest run of `workflow` for this PR and SHA decides; it must have passed. HOM-1277: for
+    review B only runs merge-guard launched count (LAUNCHER_LINE in the script-written header
+    before the first blank line, as pr-review launched()), so a hand run cannot veto its PASS."""
+    mine = [r for r in runs if r.get("workflow") == workflow
+            and task_ids(r.get("task")) == (sha, number)
+            and (workflow != SECOND_WORKFLOW
+                 or LAUNCHER_LINE in (r.get("task") or "").split("\n\n", 1)[0].splitlines())]
+    if not mine:
+        return ["no %s run in the Orca registry for PR #%d at %s" % (workflow, number, sha[:7])], None
+    run = max(mine, key=lambda r: r.get("createdAt") or "")
+    verdict = steps_of(run).get("verdict", {}).get("status")
+    port = verdict_port(run)
+    passed = port if port is not None else verdict == "done"
+    if run.get("status") != "done" or not passed:
+        return ["Orca %s %s did not pass (run %s, verdict step %s)"
+                % ("review" if workflow == "pr-review" else workflow, run["id"][:8],
+                   run.get("status"), verdict)], run["id"]
+    return [], run["id"]
+
+
+def recenzja_b():
+    """.ai/platform/engine/pr-flow/kod/recenzja-b as a module (deterministic checks K1–K3, HOM-586)."""
+    import importlib.machinery
+    import importlib.util
+    loader = importlib.machinery.SourceFileLoader("recenzja_b", RECENZJA_B)
+    spec = importlib.util.spec_from_loader("recenzja_b", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+def base_agents(pr):
+    """Agent names at the PR base: the folders under the roots of recenzja-b AGENT_DIRS (GitHub
+    contents API). A missing root lists nothing; None, so a refusal, on any other failure and
+    when no root exists (a bad ref answers 404 too, HOM-1110)."""
+    if not pr.get("baseRefOid"):
+        return None
+    names, found = [], False
+    try:
+        for d in recenzja_b().AGENT_DIRS:
+            r = call([GH, "api", "repos/{owner}/{repo}/contents/%s?ref=%s"
+                      % (d.split("/{}")[0], pr["baseRefOid"])])
+            if r.returncode:
+                if "(HTTP 404)" in r.stderr:
+                    continue
+                return None
+            found = True
+            names += [e["name"] for e in json.loads(r.stdout) if e.get("type") == "dir"]
+    except (OSError, SyntaxError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+    return list(dict.fromkeys(names)) if found else None
+
+
+def second_reasons(runs, number, sha, files, fetch, agents, dismissed=False):
+    """HOM-586: a class B PR also needs the newest `pr-review-b` run of the head passed (owner
+    decision 2026-12-05, HOM-1083: replaces the advisory D2 of HOM-866) and no finding of the
+    deterministic checks K1–K3 of the second review, run here again on the base rules
+    (CODEOWNERS, check_secrets, agent write_paths). HOM-1251: `dismissed` (b_dismissed_for)
+    passes a finished run's FAIL only; no run, a running or a broken one still refuses."""
+    out, run_id = review_reasons(runs, number, sha, workflow=SECOND_WORKFLOW)
+    if out and dismissed and any(r.get("id") == run_id and r.get("status") == "done" for r in runs):
+        out = []
+    return out + k_reasons(files, fetch, agents), run_id
+
+
+def b_dismissed_for(number, sha, path=None, owner=0):
+    """HOM-1251: whether the owner dismissed review B of head `sha` of PR `number` (TOTP page of
+    merge-guard-rundy). The file must be a regular file of root, writable by nobody else, so an
+    agent can neither write nor fake it; anything odd dismisses nothing."""
+    try:
+        fd = os.open(path or ROUNDS_FILE, os.O_RDONLY | os.O_NONBLOCK | getattr(os, "O_NOFOLLOW", 0))
+        with open(fd, encoding="utf-8") as f:
+            st = os.fstat(f.fileno())
+            if not stat.S_ISREG(st.st_mode) or st.st_uid != owner or st.st_mode & 0o022:
+                return False
+            return any(m and int(m.group(1)) == number and m.group(2) == sha
+                       for m in map(B_LINE.fullmatch, (x.strip() for x in f)))
+    except (OSError, UnicodeError, ValueError):
+        return False
+
+
+def k_reasons(files, fetch, agents):
+    """Findings of the deterministic checks K1–K3 of recenzja-b on the base rules (no model run)."""
+    if agents is None:
+        return ["cannot list the agent folders at the base for the write_paths check"]
+    try:
+        mod = recenzja_b()
+    except (OSError, SyntaxError) as e:
+        return ["cannot load %s: %s" % (RECENZJA_B, e)]
+    out, failed = [], []
+
+    def read(path):
+        try:
+            return fetch(path, "base", strict=True)
+        except OSError as e:
+            # "" is not None: a failed read never makes recenzja-b fall through to the next root (HOM-991 B5)
+            failed.append("cannot read %s at the base: %s" % (path, e))
+            return ""
+    out += ["second review check " + x for x in mod.findings(files, read, agents)]
+    return out + list(dict.fromkeys(failed))
+
+
+# commit statuses of both reviews
+REVIEW_CONTEXTS = (("Orca review",), ("Orca review B",))
+
+
+def status_reasons(sha, dismissed=False):
+    """HOM-1083 A2: right before a class B merge, the newest commit status of both reviews must
+    be `success`, so a FAIL published after the run check still stops the merge; unreadable
+    statuses refuse too. HOM-1251: `dismissed` passes a `failure` of review B only."""
+    r = call([GH, "api", "repos/{owner}/{repo}/commits/%s/statuses?per_page=100" % sha])
+    try:
+        if r.returncode:
+            raise ValueError(r.stderr.strip()[:200])
+        sts = json.loads(r.stdout)
+        if not isinstance(sts, list):
+            raise ValueError("not a list")
+    except ValueError as e:
+        return ["cannot read the statuses %s of %s: %s"
+                % (" and ".join(n[0] for n in REVIEW_CONTEXTS), sha[:7], e)]
+    out = []
+    for names in REVIEW_CONTEXTS:
+        mine = [s for s in sts if isinstance(s, dict) and s.get("context") in names]
+        state = max(mine, key=lambda s: s.get("created_at") or "").get("state") if mine else "missing"
+        if state != "success" and not (dismissed and names is REVIEW_CONTEXTS[1] and state == "failure"):
+            out.append("status %s of %s is %s" % (names[0], sha[:7], state))
+    return out
+
+
+def eval_paths(matrix_text, files):
+    """Changed (or renamed away) paths that need the eval; ValueError when the matrix cannot
+    say."""
+    try:
+        row = next(t for t in json.loads(matrix_text)["types"] if t["id"] == EVAL_TYPE)
+        paths, exclude = list(row["paths"]), list(row.get("exclude") or [])
+    except (TypeError, KeyError, StopIteration) as e:
+        raise ValueError("no usable `%s` row: %r" % (EVAL_TYPE, e))
+    names = {n for f in files for n in (f["filename"], f.get("previous_filename")) if n}
+    return sorted(n for n in names if any(fnmatch.fnmatchcase(n, g) for g in paths)
+                  and not any(fnmatch.fnmatchcase(n, g) for g in exclude))
+
+
+def header_head(task):
+    """`Head:` of the task header lines only (before the first blank line), as eval-glowa."""
+    return task_ids((task or "").split("\n\n", 1)[0])[0]
+
+
+def eval_result(run, sha):
+    """The key's verdict of a finished eval run for `sha` from its `grade` step (the last
+    EVAL-RESULT line, printed after the report); None when the run never graded this head."""
+    if run.get("status") not in rejestr.FINISHED:
+        return None
+    grade = [s for s in run.get("steps") or [] if s.get("id") == "grade"]
+    hits = EVAL_LINE.findall((grade[-1].get("outputs") or {}).get("output") or "") if grade else []
+    try:
+        res = json.loads(hits[-1])
+        ok = (res["suite"] == "rfc" and res["head"] == sha and isinstance(res["fail"], list)
+              and isinstance(res["cases"], int) and res["cases"] > 0)
+    except (IndexError, ValueError, KeyError, TypeError):
+        return None
+    return res if ok else None
+
+
+def eval_trusted(r, workflow_sha):
+    return (r.get("_silnik") == "orca" and r.get("workflow") == EVAL_WORKFLOW
+            and r.get("base") == "main" and r.get("workflowSha") == workflow_sha)
+
+
+def eval_known(runs, workflow_sha):
+    """HOM-766: cases that FAIL on main itself: the union of the fail lists of the newest
+    EVAL_TRIES graded runs without a `Head:` (they grade main, EVAL-RESULT head `-`), trusted as
+    a head run is. A flaky case on main then does not block a PR; a new one still does."""
+    main = sorted((r for r in runs if eval_trusted(r, workflow_sha)
+                   and header_head(r.get("task")) is None),
+                  key=lambda r: r.get("createdAt") or "", reverse=True)
+    graded = [res for res in (eval_result(r, "-") for r in main) if res is not None]
+    return {str(c) for res in graded[:EVAL_TRIES] for c in res["fail"]}
+
+
+def eval_reasons(runs, sha, workflow_sha):
+    """(refusal reasons, passing run id) for the eval of head `sha`. A run counts only when
+    it is an Orca run from base main and from main's workflow file. A case that fails on main
+    too (eval_known) does not block."""
+    mine = sorted((r for r in runs if r.get("_silnik") == "orca"
+                   and r.get("workflow") == EVAL_WORKFLOW and header_head(r.get("task")) == sha),
+                  key=lambda r: r.get("createdAt") or "")
+    trusted = [r for r in mine if eval_trusted(r, workflow_sha)]
+    known = eval_known(runs, workflow_sha)
+    slots = []
+    for r in trusted:
+        res = eval_result(r, sha)
+        if res is None and r.get("status") in rejestr.FINISHED:
+            continue  # never graded (checkout or infrastructure): no verdict, no try used
+        slots.append((r, res))
+        if len(slots) == EVAL_TRIES:
+            break
+    def new(res):
+        return [str(c) for c in res["fail"] if str(c) not in known]
+
+    for r, res in slots:
+        if res is not None and not new(res):
+            return [], r["id"]
+    start = ".ai/platform/engine/orca/kod/rejestr.py start-eval --pr N --head %s" % sha
+
+    def described(r, res):
+        old = [str(c) for c in res["fail"] if str(c) in known]
+        return "%s (new: %s%s)" % (r["id"][:8], ", ".join(new(res)),
+                                  "; on main too: %s" % ", ".join(old) if old else "")
+
+    failed = [described(r, res) for r, res in slots if res is not None]
+    running = [r["id"][:8] for r, res in slots if res is None]
+    if running:
+        out = "%s still running for head %s (run %s)" % (EVAL_WORKFLOW, sha[:7], ", ".join(running))
+    elif len(failed) >= EVAL_TRIES:
+        out = ("%s FAILED twice for head %s: %s; push a fix, or only the owner overrides this "
+               "SHA (.ai/modules/agent-eval/kod/README.md)" % (EVAL_WORKFLOW, sha[:7], "; ".join(failed)))
+    elif failed:
+        out = ("%s FAIL for head %s: %s; one retry: %s"
+               % (EVAL_WORKFLOW, sha[:7], failed[0], start))
+    else:
+        out = "no %s result for head %s; start it: %s" % (EVAL_WORKFLOW, sha[:7], start)
+        if len(mine) > len(trusted):
+            out += " (ignored %d run(s) not from main's workflow)" % (len(mine) - len(trusted))
+    return [out], None
+
+
+def override_for(sha, path=None, owner=0):
+    """The owner's override line for `sha` (`<sha> HOM-xx <reason>`), else None. The file must
+    belong to root and be writable by nobody else, so an agent cannot create or change it."""
+    try:
+        with open(path or OVERRIDE_FILE, encoding="utf-8") as f:
+            st = os.fstat(f.fileno())
+            if st.st_uid != owner or st.st_mode & 0o022:
+                return None
+            for line in f:
+                parts = line.split()
+                if len(parts) >= 3 and parts[0] == sha and re.fullmatch(r"HOM-\d+", parts[1]):
+                    return line.strip()
+    except (OSError, UnicodeError):
+        pass
+    return None
+
+
+def eval_gate(pr, files, runs, fetch):
+    """HOM-761: (refusal reasons, what allowed the merge: run id, "override" or None when the
+    PR needs no eval). Rules and the workflow come from origin/main; unreadable refuses."""
+    sha = pr["headRefOid"]
+    try:
+        paths = eval_paths(fetch(MATRIX_FILE, "main"), files)
+    except ValueError as e:
+        return ["cannot tell from the matrix on main whether the PR needs %s: %s"
+                % (EVAL_WORKFLOW, e)], None
+    if not paths:
+        return [], None
+    if override_for(sha):
+        return [], "override"
+    r = call([GH, "api", "repos/{owner}/{repo}/compare/main...%s" % sha, "--jq", ".behind_by"])
+    behind = r.stdout.strip()
+    if r.returncode or not behind.isdigit():
+        return ["cannot tell whether head %s contains origin/main" % sha[:7]], None
+    if int(behind):
+        return ["head %s does not contain origin/main (%s commit(s) behind) and %s is required "
+                "(%s): update the branch, then run the eval for the new head"
+                % (sha[:7], behind, EVAL_WORKFLOW, paths[0])], None
+    workflow = fetch(EVAL_WORKFLOW_FILE, "main")
+    if workflow is None:
+        return ["cannot read %s on main" % EVAL_WORKFLOW_FILE], None
+    return eval_reasons(runs, sha, hashlib.sha256(workflow.encode("utf-8")).hexdigest())
+
+
+def merge_guard_merges(cls, env=None):
+    """HOM-824 (merge-guard K5): True when merge-guard merges class `cls` now and this call is not
+    merge-guard's own (MERGE_GUARD_EXECUTOR=1). Anything unreadable: False, the old behaviour."""
+    env = os.environ if env is None else env
+    if env.get("MERGE_GUARD_EXECUTOR") == "1":
+        return False
+    try:
+        import importlib.machinery
+        import importlib.util
+        loader = importlib.machinery.SourceFileLoader("merge_guard_tryb", str(MERGE_GUARD_TRYB))
+        mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("merge_guard_tryb", loader))
+        loader.exec_module(mod)
+        return bool(mod.owns_merge(cls, env, mod.env_file_path(env)))
+    except Exception:  # noqa: BLE001 - an unreadable switch keeps automerge as it was
+        return False
+
+
+K5_MARKER = "<!-- merge-guard:k5 -->"  # merge_guard/github_reporter.py K5_MARKER
+
+
+def merge_guard_marked(number, env=None):
+    """HOM-824: merge-guard's checklist of this PR says K5 merges it (any host). Not for merge-guard's
+    own call (MERGE_GUARD_EXECUTOR=1); unreadable comments: False, the old behaviour."""
+    env = os.environ if env is None else env
+    if env.get("MERGE_GUARD_EXECUTOR") == "1":
+        return False
+    r = call([GH, "api", "repos/{owner}/{repo}/issues/%d/comments?per_page=100" % number])
+    try:
+        rows = json.loads(r.stdout) if not r.returncode else []
+    except ValueError:
+        return False
+    return any(isinstance(c, dict) and c.get("author_association") == "OWNER"
+               and K5_MARKER in (c.get("body") or "") for c in rows if isinstance(rows, list))
+
+
+def call(cmd, **kw):
+    return subprocess.run(cmd, capture_output=True, text=True, **kw)
+
+
+def gh_json(*args):
+    r = call([GH, *args])
+    if r.returncode:
+        raise RuntimeError("gh %s: %s" % (" ".join(args[:3]), r.stderr.strip()))
+    return json.loads(r.stdout)
+
+
+def gather(number):
+    pr = gh_json("pr", "view", str(number), "--json",
+                 "number,state,isDraft,body,headRefName,headRefOid,baseRefOid,author,labels,mergeable")
+    files = gh_json("api", "--paginate", "--slurp",
+                    "repos/{owner}/{repo}/pulls/%d/files?per_page=100" % number)
+    files = add_modes([f for page in files for f in page], pr["baseRefOid"], pr["headRefOid"],
+                      lambda path: gh_json("api", path))
+    runs = gh_json("run", "list", "--branch", pr["headRefName"], "--limit", "50",
+                   "--json", "databaseId,name,headSha,status,conclusion")
+    for run in runs:  # steps of the head's runs: a newer run supersedes an older one step by step
+        if run.get("headSha") == pr["headRefOid"] and run.get("status") == "completed":
+            run["jobs"] = gh_json("run", "view", str(run["databaseId"]), "--json", "jobs")["jobs"]
+    return pr, files, runs, review_runs()
+
+
+def review_runs():
+    """Review runs of the Orca run registry, tagged with `_silnik` (HOM-659). An
+    unreadable registry is an error: nothing to check the review against."""
+    try:
+        return [dict(x, _silnik="orca") for x in rejestr.runs()]
+    except rejestr.RejestrError as e:
+        raise RuntimeError("Orca run registry: %s" % e)
+
+
+def fetcher(pr):
+    """Text of a repo file at the PR base or head commit or on main; None when unreadable.
+    `strict`: None only for a missing file (404), any other failure raises OSError (HOM-1110)."""
+    refs = {"base": pr.get("baseRefOid"), "head": pr.get("headRefOid"), "main": "main"}
+
+    def fetch(path, side, strict=False):
+        if not refs[side]:
+            if strict:
+                raise OSError("no commit for the %s" % side)
+            return None
+        r = call([GH, "api", "-H", "Accept: application/vnd.github.raw",
+                  "repos/{owner}/{repo}/contents/%s?ref=%s" % (urllib.parse.quote(path), refs[side])])
+        if r.returncode and strict and "(HTTP 404)" not in r.stderr:
+            raise OSError(r.stderr.strip()[:150])
+        return None if r.returncode else r.stdout
+    return fetch
+
+
+def zdarzenie(etype, issue=None, session=None, przyczyna=None, **data):
+    """HOM-379: one event in the factory ledger (emisja.py); a failure only warns."""
+    emisja.dodaj(ZDARZENIE, "automerge", etype, data, issue, session, przyczyna)
+
+
+def etykiety(number, *extra):
+    """HOM-462: refresh the PR labels; best effort, never changes the exit code."""
+    try:
+        r = subprocess.run([sys.executable, ETYKIETY, str(number), *extra], capture_output=True,
+                           text=True, timeout=120, env={**os.environ, "PR_ETYKIETY_GH": GH})
+        out = (r.stdout + r.stderr).strip()
+    except (OSError, subprocess.SubprocessError) as e:
+        out = "pr-etykiety: %s" % e
+    if out:
+        print(out[-500:], file=sys.stderr)
+
+
+def log(entry):
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    entry["ts"] = dt.datetime.now().isoformat(timespec="seconds")
+    with LOG.open("a") as f:
+        f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("pr", type=int, nargs="?")
+    ap.add_argument("--check", action="store_true", help="check only, do not merge")
+    ap.add_argument("--codeowners", action="store_true",
+                    help="print .github/CODEOWNERS generated from klasy.json and exit")
+    a = ap.parse_args()
+    if a.codeowners:
+        sys.stdout.write(codeowners())
+        return
+    if a.pr is None:
+        ap.error("PR number required")
+    entry = {"pr": a.pr, "check": a.check}
+
+    if KILL_SWITCH.exists():
+        print("automerge: disabled (%s exists)" % KILL_SWITCH, file=sys.stderr)
+        log({**entry, "result": "disabled"})
+        sys.exit(3)
+    try:
+        pr, files, ci, rev_runs = gather(a.pr)
+    except (RuntimeError, ValueError) as e:
+        print("automerge: %s" % e, file=sys.stderr)
+        log({**entry, "result": "error", "error": str(e)})
+        sys.exit(2)
+
+    sha = pr["headRefOid"]
+    renovate = is_renovate(pr)  # HOM-1185: CI and the Renovate statuses instead of a review
+    if renovate:
+        rev, run_id = renovate_reasons(pr, head_statuses(sha)), "renovate"
+    elif docs_only(files):  # HOM-866 (owner D5): documentation needs no model review
+        rev, run_id = [], "docs-only"
+    else:
+        rev, run_id = review_reasons(rev_runs, a.pr, sha)
+    fetch = fetcher(pr)
+    reasons = pr_reasons(pr, renovate) + ci_reasons(ci, sha, forma_now(a.pr)) + rev + file_reasons(files)
+    entry.update(sha=sha, review_run=run_id, files=[f["filename"] for f in files])
+    ev, entry["eval_run"] = eval_gate(pr, files, rev_runs, fetch)  # HOM-761
+    reasons += ev
+    if pr_class(files) == "B" and renovate:  # HOM-1185: no review run, the checks K1–K3 still
+        reasons += k_reasons(files, fetch, base_agents(pr))
+    elif pr_class(files) == "B":  # HOM-586: both reviews must pass
+        dismissed = entry["review_b_dismissed"] = b_dismissed_for(a.pr, sha)  # HOM-1251
+        rev_b, entry["review_b_run"] = second_reasons(rev_runs, a.pr, sha, files, fetch,
+                                                      base_agents(pr), dismissed=dismissed)
+        reasons += rev_b
+    if reasons:
+        print("automerge: refused PR #%d at %s; the owner merges it:" % (a.pr, sha[:7]))
+        for x in reasons:
+            print("  - " + x)
+        log({**entry, "result": "refused", "reasons": reasons})
+        if not a.check:
+            closes = re.search(r"\bCloses (HOM-\d+)\b", pr.get("body") or "")
+            zdarzenie("MERGE_REFUSED", closes and closes.group(1),
+                      os.environ.get("CLAUDE_CODE_SESSION_ID"),
+                      przyczyna="REVIEW_PASS|REVIEW_FAIL pr=%d sha=%s" % (a.pr, sha), pr=a.pr, sha=sha, reasons=reasons)
+        sys.exit(4)
+    cls = pr_class(files)
+    entry["class"] = cls
+    if a.check:
+        print("automerge: PR #%d at %s is class %s and ready (review %s)" % (a.pr, sha[:7], cls, run_id if run_id in ("docs-only", "renovate") else run_id[:8]))
+        log({**entry, "result": "check-ok"})
+        return
+    if merge_guard_merges(cls) or merge_guard_marked(a.pr):  # HOM-824: K5 merges it, never twice
+        print("automerge: refused PR #%d at %s: merge-guard merges class %s itself "
+              "(HOM-824); it is ready, merge-guard merges it on its next tick"
+              % (a.pr, sha[:7], cls))
+        log({**entry, "result": "merge-guard"})
+        sys.exit(4)
+    # HOM-1083: last read before the merge; HOM-1679: a `hold` added after the check stops it
+    late = labels_now(a.pr) + (status_reasons(sha, entry.get("review_b_dismissed") is True)
+                               if cls == "B" and not renovate else [])
+    if late:
+        print("automerge: refused PR #%d at %s on the last read before the merge:"
+              % (a.pr, sha[:7]))
+        for x in late:
+            print("  - " + x)
+        log({**entry, "result": "refused", "reasons": late})
+        sys.exit(4)
+    r = call([GH, "pr", "merge", str(a.pr), "--squash", "--match-head-commit", sha])
+    if r.returncode:
+        print("automerge: gh pr merge failed: %s" % r.stderr.strip(), file=sys.stderr)
+        log({**entry, "result": "merge-failed", "error": r.stderr.strip()})
+        sys.exit(5)
+    if renovate:  # HOM-1185: no issue; homelab-renowacja deploys class B as before
+        issue = None
+        print("automerge: merged class %s Renovate PR #%d at %s." % (cls, a.pr, sha[:7]))
+    else:
+        issue = re.search(r"\bCloses (HOM-\d+)\b", pr["body"]).group(1)
+        print("automerge: merged class %s PR #%d at %s (review %s). Now comment on %s in Linear."
+              % (cls, a.pr, sha[:7], run_id if run_id == "docs-only" else run_id[:8], issue))
+    if cls == "B":
+        print("automerge: class B: " + deploy_hint(files))
+    log({**entry, "result": "merged", "issue": issue})
+    etykiety(a.pr)
+    # HOM-404: the merge rests on the PASS review of this head
+    zdarzenie("PR_MERGED", issue, os.environ.get("CLAUDE_CODE_SESSION_ID"),
+              przyczyna=None if renovate else "REVIEW_PASS pr=%d sha=%s" % (a.pr, sha), pr=a.pr, sha=sha,
+              cls=cls, review_run=run_id)
+
+
+if __name__ == "__main__":
+    sys.path[:0] = [str(ROOT / d) for d in (".ai/platform/engine/claude-code/kod", "scripts/agent")]
+    import zdalnie  # HOM-757: on the owner's laptop this runs in CT 103
+    zdalnie.przekaz("automerge", sys.argv[1:])
+    main()

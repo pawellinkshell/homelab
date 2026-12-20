@@ -759,7 +759,7 @@ FIX_TYPES = ("REVIEW_FAIL", "CI_FAILED")
 # Why the owner had to step in. MERGE_REFUSED counts only for reasons only the owner can
 # clear (class C, removals outside docs/, compose/runtime files); a refusal for pending CI
 # or a missing review is the agent's to fix and no owner ask.
-# Markers of scripts/agent/automerge refusal reasons that only the owner can clear.
+# Markers of .ai/platform/engine/pr-flow/kod/automerge refusal reasons that only the owner can clear.
 OWNER_CLASS = ("class C", "not class A or B", "outside docs/")
 OWNER_RUNTIME = ("compose", ".env file")
 ASK_REASONS = ("merge klasy C", "merge plików runtime", "czerwone CI", "prośba nadzorcy",

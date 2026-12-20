@@ -4,7 +4,7 @@ description: Docker image updates - Renovate PRs, merge by merge-guard, deploy b
 domain: platform
 code_refs: [renovate.json, .ai/platform/standards/updates/kod/README.md]
 docs: [.ai/platform/standards/updates/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T17:36:29Z}
 verified: [{by: claude-code/homelab, at: 2026-11-21T09:42:20Z}]
 stale_after: "2027-02-11"
 sources:
@@ -33,7 +33,7 @@ Related: [updates-deploy](updates-deploy.md) (wdroz.py, renowacja, Jev, deploy s
 ## Don't
 - Never update in the backup window 01:55–05:00.
 - Never use `latest` or major-only tags.
-- Never merge a Renovate PR as the agent except through `scripts/agent/automerge` / merge-guard (Renovate does not merge itself since HOM-1191).
+- Never merge a Renovate PR as the agent except through `.ai/platform/engine/pr-flow/kod/automerge` / merge-guard (Renovate does not merge itself since HOM-1191).
 - Never deploy a stack `renowacja` holds (`wstrzymane` in its state) before its Linear issue closes.
 
 ## Check

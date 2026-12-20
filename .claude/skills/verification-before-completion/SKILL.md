@@ -20,7 +20,7 @@ Adapted from obra/superpowers `verification-before-completion` (MIT, see `../NOT
 
 | Claim | Evidence | Not enough |
 |---|---|---|
-| Checks pass | `python3 scripts/checks/run_checks.py` exit 0 | an earlier run, one check |
+| Checks pass | `python3 .ai/platform/engine/checks/kod/run_checks.py` exit 0 | an earlier run, one check |
 | CI green | `gh run list --branch <b>` for the head SHA (`gh pr checks` fails with our PAT) | a local run |
 | Bug fixed | the original symptom no longer reproduces | the code changed |
 | Deployed | `ssh pve-op app-deploy <stack>` output plus a smoke of the service | the deploy command returned |

@@ -4,14 +4,14 @@ description: The „Wiedza” page — every OKF card as a graph and a reader (d
 domain: foundations
 code_refs: [.ai/modules/wiedza/kod/**, .ai/infra/compute/claude/kod/wiedza-budowa*]
 docs: [.ai/modules/wiedza/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T10:15:43Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T17:36:32Z}
 stale_after: "2027-02-18"
 ---
 # Wiedza: OKF card viewer (HOM-453)
 Module (tier 2, domain foundations, context observation; deploy routing): [modules/wiedza](../modules/wiedza/card.md).
 
 ## Facts
-- Generator `.ai/modules/wiedza/kod/budowa/zbuduj.py` (standard library only) + template `szablon.html`: one self-contained `index.html` (data JSON and JS inline, no CDN, own SVG force layout) and `zdrowie` (`ok <sha7> <time> karty=N`). Card loading, domain sections, trust tiers, link resolution and `stale_after` come from `scripts/checks/check_okf.py` (+ `.ai/platform/engine/okf/kod/miniyaml.py`); a new card rule there shows up here without changes.
+- Generator `.ai/modules/wiedza/kod/budowa/zbuduj.py` (standard library only) + template `szablon.html`: one self-contained `index.html` (data JSON and JS inline, no CDN, own SVG force layout) and `zdrowie` (`ok <sha7> <time> karty=N`). Card loading, domain sections, trust tiers, link resolution and `stale_after` come from `.ai/platform/engine/checks/kod/check_okf.py` (+ `.ai/platform/engine/okf/kod/miniyaml.py`); a new card rule there shows up here without changes.
 - Nodes = `.ai/okf/**/*.md` cards, tier cards (every id `check_okf` loads from `.ai/{infra,platform,domains,modules}`, e.g. `.ai/infra/nodes/<n>/card.md`; an `okf:<id>` link is an edge; HOM-903); colour = domain, green border = verified, faded = deprecated, red dot on the node, amber badge in the reader and an entry in the „Przeterminowane” list = past `stale_after` (re-checked against the browser clock). Edges = card-to-card links in the body (cross-cutting cards such as quickstart add none, they would link everything) and dashed `superseded_by`. Other repo links open on GitHub (`REPO_URL`).
 - Build: `wiedza-budowa` in CT 103 (component `claude`, `wiedza-budowa.timer` at :07 and :37, `User=claude`). It runs `git fetch`, `git archive origin/main` of `.ai` plus `scripts/checks` and `scripts/okf` while they exist (HOM-1810; never the shared working tree), builds and pipes `tar` over `ssh docker` into `/opt/wiedza/strona` via `.nowa/` + rename. Only when the SHA differs from `/var/lib/wiedza/sha`; `--force` rebuilds. Env for tests: `WIEDZA_REF`, `WIEDZA_KATALOG`, `WIEDZA_CEL`.
 - Serve: stack `wiedza` in CT 101 (`pve-op app-deploy wiedza`, class B, Renovate automerge + renowacja): nginx alpine as `1000:1000`, read-only, `cap_drop ALL`, 32 MB, `192.168.51.12:8175`. GET/HEAD only, CSP `default-src 'none'` + inline script/style. `/` page, `/zdrowie` build stamp, `/serwer` = nginx alive (container healthcheck); everything else 404.

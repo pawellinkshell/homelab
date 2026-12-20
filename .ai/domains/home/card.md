@@ -4,7 +4,7 @@ description: Domain card of home (Dom) - contexts automation and voice, the voic
 domain: home
 code_refs: []
 docs: [.ai/domains/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-19T19:31:03Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T17:36:32Z}
 stale_after: "2027-03-04"
 ---
 # Domain: home
@@ -37,4 +37,4 @@ Tier 1 domain of the modular monolith (format: [okf-format](../../okf-format.md)
 - Never let a future module name another module; name the event (Invariant 1).
 
 ## Check
-- `python3 scripts/checks/check_okf.py` (tier rules and wiring).
+- `python3 .ai/platform/engine/checks/kod/check_okf.py` (tier rules and wiring).

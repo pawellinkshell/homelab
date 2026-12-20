@@ -3,7 +3,7 @@
 # (.ai/modules/firefly/kod/manifest.json exists since HOM-417), the other stack's code is no write path,
 # context points at the module and domain files. .ai/platform/engine/handoff/kod/kontekst and the hooks macierz-akcji
 # and straznik-odczytu read this file; the old one is removed (HOM-1457). Class B stack (pve-op [apps],
-# scripts/agent/klasy.json `stosy`); module cards are class A.
+# .ai/platform/engine/pr-flow/kod/klasy.json `stosy`); module cards are class A.
 service: firefly
 kind: service
 domain: papers-and-money

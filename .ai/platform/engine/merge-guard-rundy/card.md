@@ -4,7 +4,7 @@ description: Engine part merge-guard-rundy - root service in CT 103 (port 8091, 
 domain: agent-factory
 code_refs: [.ai/platform/engine/merge-guard-rundy/kod/**]
 docs: [.ai/platform/engine/merge-guard-rundy/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T15:02:57Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T17:36:29Z}
 stale_after: "2027-03-18"
 ---
 # Engine part: merge-guard-rundy (extra review rounds)
@@ -19,7 +19,7 @@ Part of [engine](../card.md). Detail stays in card [merge-guard-panel](../../../
 - Before moving `kod/` again, first ship an installer that also reads the new path and wait until CT 103 runs it (HOM-1791). [`kod/zainstaluj` `SRC`]
 
 ## Don't
-- Never merge a change here yourself: the folder is class C, root runs it. [`scripts/agent/klasy.json`]
+- Never merge a change here yourself: the folder is class C, root runs it. [`.ai/platform/engine/pr-flow/kod/klasy.json`]
 
 ## Check
 - `python3 .ai/platform/engine/merge-guard-rundy/kod/test_merge_guard_rundy.py`; `curl -s http://192.168.51.15:8091/zdrowie`.

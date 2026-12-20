@@ -10,7 +10,7 @@ the laptop, WSL, CT 104 (transcripts and Orca runs) and CT 101.
     unattributed.
 
 tasks.json: a task is a HOM issue named in `Closes HOM-xx` of a PR merged in the last N days
-(default 7) that got a pr-review PASS (the `verdict=pass` marker comment `scripts/agent/pr-review`
+(default 7) that got a pr-review PASS (the `verdict=pass` marker comment `.ai/platform/engine/pr-flow/kod/pr-review`
 posts). Its cost covers all its work, not only the window. From the Orca run registry
 (`.ai/platform/engine/orca/kod/rejestr.py`, HOM-727) come its runs, review rounds (pr-review runs not cancelled
 and not stopped by the usage limit) and retries (runs that failed or were cancelled, plus

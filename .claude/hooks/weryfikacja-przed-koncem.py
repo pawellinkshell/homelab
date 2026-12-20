@@ -116,7 +116,7 @@ def reason(word):
     return (
         "Your last reply claims the work is done („%s”), but no command after the last file "
         "edit proves it (skill verification-before-completion, HOM-742). Before ending: run the "
-        "command that proves the claim (`python3 scripts/checks/run_checks.py`, the tests, "
+        "command that proves the claim (`python3 .ai/platform/engine/checks/kod/run_checks.py`, the tests, "
         "`gh run list --branch <b>` for the head SHA, a smoke after a deploy) and report its result, "
         "or say plainly what is not verified. This hook blocks only once per session." % word)
 

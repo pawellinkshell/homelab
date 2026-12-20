@@ -22,7 +22,7 @@ Owner decision 2026-11-08. This skill is the single source of the tables (R16): 
 | Probe that needs an agent (read-only, one question) | Agent tool subagent with `model: haiku` | haiku | reads, no decisions |
 | `homelab-pr` implement, review | Orca | opus | code + review of code |
 | `pr-review`: PR only under `docs/` | Orca, check `scope` of `pr-review` picks the node | sonnet | docs-only review |
-| `pr-review`: anything else | Orca | opus | `deploy/`, `.ai/`, `scripts/agent/`, `scripts/checks/`, `CLAUDE.md` |
+| `pr-review`: anything else | Orca | opus | `deploy/`, `.ai/`, `.ai/platform/engine/checks/kod/`, `CLAUDE.md` |
 | `pve-diagnoza` diagnose, review | Orca, node `model: sonnet` | sonnet | read-only answer from `pve-diag` |
 | `host-op` plan, review | Orca | opus | root safety (HOM-82 review found a real hole on Opus) |
 | `host-op` verify and report | Orca, node `model: sonnet` | sonnet | read-only check |
@@ -59,7 +59,7 @@ Pick the row by what the step does, not by who runs it. Effort is `medium` every
 | Debugging (red CI with unknown cause, host or service fault) | opus | medium | `handoff --model opus --domain ci` or `ops` |
 | Implementation of code | opus | medium | `handoff` default; Orca `homelab-pr/implement`, `agent-eval/code` `model: opus` |
 | Review of code, `deploy/`, `.ai/`, root plans | opus | medium | `pr-review` (script), Orca `homelab-pr/review`, `host-op/review` `model: opus` |
-| Review of a `docs/`-only PR | sonnet | medium | `scripts/agent/pr-review` run model |
+| Review of a `docs/`-only PR | sonnet | medium | `.ai/platform/engine/pr-flow/kod/pr-review` run model |
 
 A new agent step picks its row here first. The before/after measurement of these rows is tracked in HOM-616.
 

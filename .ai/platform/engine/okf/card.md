@@ -4,7 +4,7 @@ description: Engine part okf - the scripts that read, generate and check the OKF
 domain: agent-factory
 code_refs: [.ai/platform/engine/okf/kod/**]
 docs: [.ai/platform/engine/okf/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T10:15:43Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T17:36:32Z}
 stale_after: "2027-03-19"
 ---
 # Engine part: okf (card tools)
@@ -27,4 +27,4 @@ Part of [engine](../card.md). Format and rules of the cards: [okf-format](../../
 - Never change the `BEGIN moduly` line of `module_contracts.py` alone: hoststats of Homepage holds the same line (`--write` looks for it).
 
 ## Check
-- `python3 -m unittest discover -s .ai/platform/engine/okf/kod`; `python3 scripts/checks/run_checks.py`.
+- `python3 -m unittest discover -s .ai/platform/engine/okf/kod`; `python3 .ai/platform/engine/checks/kod/run_checks.py`.

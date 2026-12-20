@@ -4,7 +4,7 @@ description: Engine part codex - managed requirements and the SSH guard hook tha
 domain: agent-factory
 code_refs: [.ai/platform/engine/codex/kod/**]
 docs: [docs/klucze-ssh-agenta.md, docs/claude-gate.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T11:28:02Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T17:36:29Z}
 stale_after: "2027-03-18"
 ---
 # Engine part: codex (laptop rules of Codex)
@@ -21,7 +21,7 @@ Part of [engine](../card.md). Detail stays in cards [agent-hooks](../../../okf/a
 - After a content change of either file, ask the owner to repeat the install; a path change alone needs none.
 
 ## Don't
-- Never loosen a rule without the owner: the folder is class C. [`scripts/agent/klasy.json`]
+- Never loosen a rule without the owner: the folder is class C. [`.ai/platform/engine/pr-flow/kod/klasy.json`]
 
 ## Check
 - `python3 .ai/platform/engine/codex/kod/test_ssh_straznik.py` (oracle `stos:codex`).

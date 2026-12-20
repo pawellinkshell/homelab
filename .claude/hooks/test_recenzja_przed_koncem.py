@@ -63,7 +63,7 @@ class DecideTest(unittest.TestCase):
         out = self.decide()
         self.assertEqual(out["decision"], "block")
         self.assertIn("PR #612", out["reason"])
-        self.assertIn("scripts/agent/pr-review 612", out["reason"])
+        self.assertIn(".ai/platform/engine/pr-flow/kod/pr-review 612", out["reason"])
         self.assertIsNone(self.decide())  # same session + SHA: let it end
 
     def test_new_sha_blocks_again(self):

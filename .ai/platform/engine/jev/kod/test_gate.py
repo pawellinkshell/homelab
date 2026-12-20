@@ -383,7 +383,7 @@ class Hook(unittest.TestCase):
             out, _ = self.run_hook(json.dumps({"tool_name": "Bash", "cwd": WT, "tool_input": {
                 "command": "scripts/agent/linear archiwizuj-zakonczone"}}))
             other, _ = self.run_hook(json.dumps({"tool_name": "Bash", "cwd": WT, "tool_input": {"command": "ls"}}))
-        self.assertIn("cd ~/orca/homelab && scripts/agent/linear archiwizuj-zakonczone", out)
+        self.assertIn("cd ~/orca/homelab && .ai/platform/engine/pr-flow/kod/linear archiwizuj-zakonczone", out)
         self.assertNotIn("clean clone", other)
 
     def test_allow_prints_nothing(self):

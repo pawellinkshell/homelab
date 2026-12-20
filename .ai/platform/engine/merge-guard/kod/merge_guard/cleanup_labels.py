@@ -6,7 +6,7 @@
 
 It is not part of the dispatcher: nothing in merge-guard imports it, and it is the only file here
 that writes to GitHub. Deleting a label takes it off every issue and PR and cannot be undone;
-scripts/agent/pr-etykiety no longer sets the group, so a second run finds nothing. Linear labels
+.ai/platform/engine/pr-flow/kod/pr-etykiety no longer sets the group, so a second run finds nothing. Linear labels
 (the group „Obszar”) are in use and are not touched.
 
 Env: MERGE_GUARD_GH (default: gh on PATH).

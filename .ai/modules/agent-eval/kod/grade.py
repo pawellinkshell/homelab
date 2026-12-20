@@ -974,7 +974,7 @@ def post_linear(issue_id, body, key=None, call=_linear_call):
 
 
 def result_line(cur, head):
-    """HOM-761: the line the merge gate (scripts/agent/automerge) reads from the `grade` step:
+    """HOM-761: the line the merge gate (.ai/platform/engine/pr-flow/kod/automerge) reads from the `grade` step:
     only case verdicts of the key, never regressions against the history."""
     return "EVAL-RESULT: " + json.dumps({
         "suite": cur["suite"], "head": head, "cases": len(cur["cases"]),

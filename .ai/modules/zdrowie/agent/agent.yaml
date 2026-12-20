@@ -1,7 +1,7 @@
 # Agent contract of module zdrowie (HOM-867 T6.13, HOM-999, D7). Copied from
 # the old service folder's agent.yaml (removed in HOM-1457) and tidied: context points at the
 # module and domain files. This file wins over the old one (HOM-928). Class B stack (pve-op
-# [apps], scripts/agent/klasy.json `stosy`); module cards are class A.
+# [apps], .ai/platform/engine/pr-flow/kod/klasy.json `stosy`); module cards are class A.
 service: zdrowie
 kind: service
 domain: personal-data

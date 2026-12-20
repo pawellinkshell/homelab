@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Resolve the OKF local extensions of the modular monolith (HOM-892; spec: .ai/okf-format.md,
-"Local extensions"). Standard library only; used by scripts/checks/check_okf.py and
-scripts/checks/check_links.py.
+"Local extensions"). Standard library only; used by .ai/platform/engine/checks/kod/check_okf.py and
+.ai/platform/engine/checks/kod/check_links.py.
 
 - `@/<path>` resolves from the nearest ancestor directory of the file (its own directory
   included) that contains a `card.md`; no such ancestor is an error.

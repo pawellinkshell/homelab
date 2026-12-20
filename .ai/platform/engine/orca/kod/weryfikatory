@@ -4,7 +4,7 @@
 A `check` node of the Orca workflow pr-review runs this before the reviewer, from the base branch
 (`git show origin/$ORCA_BASE:...`, like glowa-pr), never the PR's copy. The rows are the
 `V: <type> | <row>` lines of the run's task header (`$ORCA_RUN_FILE`, before the first blank line),
-already chosen by scripts/agent/pr-review from the Verifiability Matrix. Each row gets one isolated
+already chosen by .ai/platform/engine/pr-flow/kod/pr-review from the Verifiability Matrix. Each row gets one isolated
 `claude -p` call (tools Read, Grep, Glob; reads outside the worktree are denied) over the diff of
 the files the matrix gives its type, plus the PR text as data. The answer is PASS, FAIL or N/A with
 evidence (`path:line` or a diff fragment); a FAIL without evidence becomes N/A.

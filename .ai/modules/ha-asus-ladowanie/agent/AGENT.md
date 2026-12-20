@@ -8,4 +8,4 @@ You keep the archived proposal of the ASUS charging automation: one Home Assista
 4. The ASUS and its power strip are reached through the [ASUS node](okf:infra/nodes/asus) card; what switches the strip today is in card [backup](../../../okf/backup.md). Do not operate the plug from this module.
 5. Other modules are reached only through events: you would emit `automation.charger.switched` ([events.yaml](@/agent/events.yaml)). Who reads it is the domain's `wiring.yaml`; a carrier change updates that file in the same PR.
 6. Keep the rules in [invariants.yaml](@/agent/invariants.yaml).
-7. Verify a change with `python3 scripts/checks/check_syntax.py --all`; report with the SHA.
+7. Verify a change with `python3 .ai/platform/engine/checks/kod/check_syntax.py --all`; report with the SHA.

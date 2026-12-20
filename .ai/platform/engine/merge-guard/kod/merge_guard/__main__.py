@@ -6,7 +6,7 @@ Run from the folder of the package (or with it on PYTHONPATH). Each tick also re
 the log; the read-only panel (python3 -m merge_guard.web) shows both.
 
 Target mode (HOM-855, K7): classes A, B and C are live, every open PR gets the `merge-guard`
-status and one checklist comment, merge-guard merges A and B itself (scripts/agent/automerge) and
+status and one checklist comment, merge-guard merges A and B itself (.ai/platform/engine/pr-flow/kod/automerge) and
 follows the class B deploy of homelab-renowacja; class C is merged by the owner. The only switch is
 the fuse SHADOW_MODE=all, read on every tick from the environment file (MERGE_GUARD_UI_ENV_FILE,
 default /etc/default/merge-guard) or the process environment: every class in shadow, nothing

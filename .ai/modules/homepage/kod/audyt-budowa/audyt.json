@@ -61,7 +61,7 @@
      "trigger": "manual",
      "schedule": "na zadanie (handoff/nadzorca)",
      "host": "CT 103",
-     "source": "CLAUDE.md, .ai/platform/engine/merge-guard/kod/merge_guard, scripts/agent/automerge, scripts/agent/pr-review",
+     "source": "CLAUDE.md, .ai/platform/engine/merge-guard/kod/merge_guard, .ai/platform/engine/pr-flow/kod/automerge, .ai/platform/engine/pr-flow/kod/pr-review",
      "steps": [
       {
        "name": "Zadanie w Linear (.ai/platform/engine/pr-flow/kod/linear), worktree, limit-guard progress",
@@ -284,7 +284,7 @@
      "trigger": "pr",
      "schedule": "przy PR: opened, edited, synchronize, reopened, ready_for_review",
      "host": "CT 105",
-     "source": ".github/workflows/pr-checks.yml, scripts/checks/run_checks.py, .ai/platform/engine/gh-runner/kod/",
+     "source": ".github/workflows/pr-checks.yml, .ai/platform/engine/checks/kod/run_checks.py, .ai/platform/engine/gh-runner/kod/",
      "steps": [
       {
        "name": "Opis PR: Closes HOM-xx, bez WIP (Renovate bez Closes)",
@@ -3607,7 +3607,7 @@
    "name": "Scalenie",
    "kind": "hybrid",
    "short": "merge-guard scala A/B, właściciel C",
-   "source": ".ai/platform/engine/merge-guard/kod/merge_guard, scripts/agent/automerge, scripts/agent/klasy.json",
+   "source": ".ai/platform/engine/merge-guard/kod/merge_guard, .ai/platform/engine/pr-flow/kod/automerge, .ai/platform/engine/pr-flow/kod/klasy.json",
    "desc": "Po statusie success merge-guard woła automerge (squash przypięty do SHA). Klasa A: docs, skrypty, karty. Klasa B: stosy i komponenty z wdrożeniem przez homelab-renowacja. Klasa C i pliki poza klasami: tylko właściciel, zwykłym przyciskiem po success.",
    "points": [
     {
@@ -3818,7 +3818,7 @@
   {
    "name": "Klasy PR: A, B, C",
    "head": true,
-   "source": "scripts/agent/automerge, .github/CODEOWNERS",
+   "source": ".ai/platform/engine/pr-flow/kod/automerge, .github/CODEOWNERS",
    "desc": "Decyduje, kto może scalić PR. Klasa C wygrywa nad A i B; plik spoza klas też idzie do właściciela.",
    "rows": [
     [
@@ -3850,7 +3850,7 @@
   },
   {
    "name": "Warunki automerge",
-   "source": "scripts/agent/automerge",
+   "source": ".ai/platform/engine/pr-flow/kod/automerge",
    "desc": "Wołany przez merge-guard (MERGE_GUARD_EXECUTOR=1) po statusie success: PR otwarty, nie Draft, z Closes HOM-xx, bez etykiety automerge-disabled; zielone CI i PASS recenzji dla head SHA; każdy plik w klasie A lub B. Squash z --match-head-commit. Sesja dostaje odmowę (kod 4), chyba że działa bezpiecznik SHADOW_MODE=all."
   },
   {

@@ -4,7 +4,7 @@ description: Module wiedza - the knowledge page that shows every OKF card as a g
 parent: foundations
 code_refs: [.ai/modules/wiedza/kod/**]
 docs: [.ai/modules/wiedza/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T17:41:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T17:36:32Z}
 stale_after: "2027-03-04"
 ---
 # Module: wiedza
@@ -14,7 +14,7 @@ Tier 2 module of domain [foundations](okf:domains/foundations) (context `observa
 ## Facts
 - Two parts: the build `wiedza-budowa` in CT 103 (component `claude`, timer at :07 and :37) and the stack `wiedza` in CT 101 `/opt/wiedza`, which only serves files. [`.ai/modules/wiedza/kod/docker-compose.yml` header; `.ai/modules/wiedza/kod/README.md` „Jak to działa”]
 - Build: `git archive` of `origin/main` (never a working tree), `.ai/modules/wiedza/kod/budowa/zbuduj.py` writes one self-contained `index.html` (data and script inline, nothing loaded from the internet) and `zdrowie`; copied over `ssh docker` into `/opt/wiedza/strona`; runs only when `main` changed. [`.ai/modules/wiedza/kod/README.md` „Jak to działa”; card wiedza]
-- The page loads cards through `scripts/checks/check_okf.py`, so every card the checker loads (also from the tier roots under `.ai/`) is on the page without a generator change. [card wiedza]
+- The page loads cards through `.ai/platform/engine/checks/kod/check_okf.py`, so every card the checker loads (also from the tier roots under `.ai/`) is on the page without a generator change. [card wiedza]
 - Serve: nginx alpine as `1000:1000`, `read_only`, `cap_drop: ALL`, `no-new-privileges`, 32 MB, port `192.168.51.12:8175`; healthcheck on `/serwer`. [`.ai/modules/wiedza/kod/docker-compose.yml`]
 - GET and HEAD only; `/` the page, `/zdrowie` the build stamp (`ok <sha> <time> karty=N`), `/serwer` nginx alive. [`.ai/modules/wiedza/kod/nginx.conf`; `.ai/modules/wiedza/kod/README.md` table]
 - Access: people at `https://lab.home:8175` behind the one login (group `admin`); agents through the gate `http://192.168.51.25:8200/zdrowie/wiedza` (stamp) and `/zdrowie/wiedza-strona` (whole page). [`.ai/modules/wiedza/kod/README.md` table]

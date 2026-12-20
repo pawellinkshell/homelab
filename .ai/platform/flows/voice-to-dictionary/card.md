@@ -4,7 +4,7 @@ description: Flow from an unrecognised voice command in Home Assistant through C
 domain: home
 code_refs: []
 docs: [.ai/domains/README.md]
-generated: {by: gemini/homelab, at: 2026-12-19T19:31:03Z}
+generated: {by: gemini/homelab, at: 2026-12-20T17:36:32Z}
 stale_after: "2027-03-06"
 ---
 # Flow: voice → dictionary PR
@@ -24,4 +24,4 @@ Crosses `home` (`homeassistant`, `pytania`, `glos`), `platform/engine` (`tokens`
 - Never wire `pytania` or `glos` directly in module files; cross-module edges live in [home](okf:domains/home) `wiring.yaml`.
 
 ## Check
-- `python3 scripts/checks/check_okf.py` and `glos` dictionary/smoke tests via [smoke](okf:platform/services/smoke).
+- `python3 .ai/platform/engine/checks/kod/check_okf.py` and `glos` dictionary/smoke tests via [smoke](okf:platform/services/smoke).

@@ -5,7 +5,7 @@ description: How to report to and ask the owner: Polish, full commands, full lin
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-12-20T11:27:55Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T17:36:32Z}
 sources:
   - {id: HOM-220, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-220"}
   - {id: HOM-564, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-564"}
@@ -18,7 +18,7 @@ sources:
 - Never ask „may I start / do X”: decide, act, report afterwards; note defaults taken in Linear. Ask only for real blockers (merge of class C, toggle, router, secret, account, decision).
 - A merge ask (class C) only after the review `VERDICT: pass` and green CI of the PR head, and the ask states both (e.g. „Recenzja PASS, CI zielone (commit abc1234)”); never „scal po zielonym CI” (HOM-564, PR #602). `owner-inbox check` enforces it.
 - Exception: a Renovate PR (author `renovate[bot]`, or a `renovate/` branch of this repo) gets no review; its merge ask names green head CI and the Jev gate result instead (e.g. „CI zielone, bramka Jev czerwona (wynik 0.76)”), and links only Renovate PRs (HOM-1361, HOM-1378; `owner-inbox check` enforces it).
-- When the owner has to create the PR (e.g. `.github/workflows/`), the ask carries the ready commit subject, PR title and PR description, inside full commands ending in `gh pr create` (HOM-1694, PR #1369). Before posting, the agent commits the same change locally and passes `python3 scripts/checks/check_forma.py commit <msg-file>` and `python3 scripts/checks/check_forma.py pr --body-file <body-file> --title '<title>' --issue-file <issue-file>`.
+- When the owner has to create the PR (e.g. `.github/workflows/`), the ask carries the ready commit subject, PR title and PR description, inside full commands ending in `gh pr create` (HOM-1694, PR #1369). Before posting, the agent commits the same change locally and passes `python3 .ai/platform/engine/checks/kod/check_forma.py commit <msg-file>` and `python3 .ai/platform/engine/checks/kod/check_forma.py pr --body-file <body-file> --title '<title>' --issue-file <issue-file>`.
 - The merge step of that ask waits for a green `merge-guard` on the PR: „Poczekaj na zielony `merge-guard`, dopiero wtedy scal; czerwony lub w toku: nie scalaj”. This replaces the PASS and CI statement above, as the PR does not exist yet; `owner-inbox check` accepts it only with `gh pr create` and no PR link or number.
 - Every ask: one Linear comment „**Dla właściciela**” (shape in CLAUDE.md), checked with `.ai/platform/engine/pr-flow/kod/owner-inbox check -`, label `czeka-na-właściciela`.
 - Walkthroughs: every command in full, in order, one code block per step (`pct enter`, `su -`, `exit` too); never „the command from HOM-xx”. One `read -rs` per secret, no loops. Full paths for `/usr/local/sbin` scripts inside `pct enter`.

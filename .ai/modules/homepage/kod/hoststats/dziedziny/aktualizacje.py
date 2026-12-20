@@ -42,7 +42,7 @@ RUNNER_CONTAINER_TILES_109 = {"vaultwarden"}
 CONTAINER_TILES_109 = RUNNER_CONTAINER_TILES_109 | MODULE_CONTAINER_TILES_109
 # Stos homepage działa w CT 109 (HOM-367): WUD widzi tylko CT 101, obrazy panelu aktualizuje Renovate.
 # Kafelki CT (LXC_TILES, LXC_ON_ASUS, LXC_PLANNED) są w hoststats.py, bo tam czyta je
-# scripts/checks/check_homepage.py; hoststats.py wpisuje je tu przy starcie (ustaw_kontenery).
+# .ai/platform/engine/checks/kod/check_homepage.py; hoststats.py wpisuje je tu przy starcie (ustaw_kontenery).
 # Zmieniane tylko w miejscu, więc `from .aktualizacje import LXC_TILES` w innych modułach widzi to samo.
 LXC_TILES = {}
 LXC_ON_ASUS = set()

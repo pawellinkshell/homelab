@@ -5,7 +5,7 @@
 
 Writes <dir>/index.html (graph, reader, filters, stale list; data and JS inline, no CDN)
 and <dir>/zdrowie ("ok <sha> <time>", for smoke and Gatus). Standard library only; card
-loading, domains and link rules come from scripts/checks/check_okf.py.
+loading, domains and link rules come from .ai/platform/engine/checks/kod/check_okf.py.
 """
 import argparse
 import datetime as dt

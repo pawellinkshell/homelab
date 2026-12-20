@@ -2,7 +2,7 @@
   "_opis": "HOM-757: what the laptop may run in CT 103 (.ai/platform/engine/claude-code/kod/zdalnie.py, laptop-brama) and where each script with machine-local state works (`skrypty`; a test fails on a missing or stale entry): lokalnie = the same on every machine; przez-ct103 = the laptop runs it in CT 103 (`polecenia`); tylko-ct103 = refuses on the laptop (`zdalnie.tylko_ct103`); biblioteka = imported by other scripts, the caller's entry decides. Flag kinds: null = switch, liczba/nazwa/id/tekst = value (tekst? = optional value), plik = file, sent as content.",
   "polecenia": {
     "pr-review": {
-      "skrypt": "scripts/agent/pr-review",
+      "skrypt": ".ai/platform/engine/pr-flow/kod/pr-review",
       "pozycyjne": "liczba",
       "flagi": {
         "--issue-file": "plik",
@@ -15,7 +15,7 @@
       "lokalnie_gdy": ["PR_REVIEW_GH"]
     },
     "automerge": {
-      "skrypt": "scripts/agent/automerge",
+      "skrypt": ".ai/platform/engine/pr-flow/kod/automerge",
       "pozycyjne": "liczba",
       "flagi": {
         "--check": null
@@ -54,11 +54,11 @@
     ".claude/hooks/claude-path.py": "lokalnie",
     ".claude/hooks/pr-watch.py": "lokalnie",
     ".claude/hooks/recenzja-przed-koncem.py": "lokalnie",
-    "scripts/agent/automerge": "przez-ct103",
+    ".ai/platform/engine/pr-flow/kod/automerge": "przez-ct103",
     ".ai/platform/engine/bramka/kod/ha-admin": "tylko-ct103",
     ".ai/platform/engine/handoff/kod/handoff": "przez-ct103",
     ".ai/platform/engine/handoff/kod/handoff-par": "tylko-ct103",
-    "scripts/agent/kryteria-dowody": "lokalnie",
+    ".ai/platform/engine/pr-flow/kod/kryteria-dowody": "lokalnie",
     ".ai/platform/engine/langfuse/kod/langfuse-dashboard": "tylko-ct103",
     ".ai/platform/engine/langfuse/kod/langfuse-import": "tylko-ct103",
     ".ai/platform/engine/langfuse/kod/langfuse-laptop": "lokalnie",
@@ -68,16 +68,16 @@
     ".ai/platform/engine/pr-flow/kod/macierz": "lokalnie",
     ".ai/infra/compute/claude/kod/node-update": "lokalnie",
     ".ai/platform/engine/pr-flow/kod/owner-inbox": "lokalnie",
-    "scripts/agent/podziel-pr": "lokalnie",
-    "scripts/agent/pr-etykiety": "lokalnie",
-    "scripts/agent/pr-review": "przez-ct103",
+    ".ai/platform/engine/pr-flow/kod/podziel-pr": "lokalnie",
+    ".ai/platform/engine/pr-flow/kod/pr-etykiety": "lokalnie",
+    ".ai/platform/engine/pr-flow/kod/pr-review": "przez-ct103",
     ".ai/platform/services/vaultwarden/kod/sekret": "tylko-ct103",
     ".ai/platform/engine/handoff/kod/sesje-stan": "lokalnie",
     ".ai/platform/engine/claude-code/kod/stanowisko-check": "lokalnie",
     ".ai/modules/homepage/kod/audyt-budowa/vzdump.py": "tylko-ct103",
-    "scripts/checks/check_forma.py": "lokalnie",
-    "scripts/checks/check_okf.py": "lokalnie",
-    "scripts/checks/check_secrets.py": "lokalnie",
+    ".ai/platform/engine/checks/kod/check_forma.py": "lokalnie",
+    ".ai/platform/engine/checks/kod/check_okf.py": "lokalnie",
+    ".ai/platform/engine/checks/kod/check_secrets.py": "lokalnie",
     ".ai/modules/firefly/kod/finanse/kategorie.py": "tylko-ct103",
     ".ai/modules/firefly/kod/finanse/paragony.py": "tylko-ct103",
     ".ai/platform/engine/claude-code/kod/laptop-brama": "lokalnie",

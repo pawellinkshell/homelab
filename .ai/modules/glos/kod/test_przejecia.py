@@ -188,7 +188,7 @@ class TestPrzejecia(unittest.TestCase):
 
     def test_commit_message_waives_every_owning_card(self):
         # HOM-1042 A4: the weekly commit changes dictionary files only; check_okf drift must accept it.
-        sys.path.insert(0, os.path.join(przejecia.REPO, "scripts", "checks"))
+        sys.path.insert(0, os.path.join(przejecia.REPO, ".ai/platform/engine/checks/kod"))
         import check_okf
         pliki = [".ai/modules/glos/kod/slownik/pl.yaml", ".ai/modules/glos/kod/zdania/pl/homelab.yaml",
                  ".ai/modules/glos/kod/ha-zdania/pl/homelab.yaml"]
@@ -243,7 +243,7 @@ class PrawdziwyKsztalt(unittest.TestCase):
 class FormaPr(unittest.TestCase):
     def test_commit_i_opis_pr_przechodza_check_forma(self):
         # HOM-1542: PR #1284 opened by the script failed check_forma on body and commit subject.
-        sys.path.insert(0, os.path.join(przejecia.REPO, "scripts", "checks"))
+        sys.path.insert(0, os.path.join(przejecia.REPO, ".ai/platform/engine/checks/kod"))
         import check_forma
         dop = [("włącz lampę", 2, {"przyklad": {"intencja": "HassTurnOn"}, "ha": {}})]
         pliki = [".ai/modules/glos/kod/slownik/pl.yaml", ".ai/modules/glos/kod/zdania/pl/homelab.yaml",

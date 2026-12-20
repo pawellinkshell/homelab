@@ -1,0 +1,39 @@
+{
+  "_opis": "HOM-645: one data file with the form rules of commit messages and PR bodies. Read by .ai/platform/engine/checks/kod/check_forma.py (validator), .ai/platform/engine/pr-flow/kod/pr-utworz (creator) and .ai/platform/engine/pr-flow/kod/pr-review (pre-check). Owner-merged (class C).",
+  "commit": {
+    "typy": ["feat", "fix", "docs", "refactor", "test", "chore", "ci", "build", "perf", "revert"],
+    "temat": "^(?P<typ>[a-z]+)(?:\\((?P<zakres>[a-z0-9][a-z0-9._/-]*)\\))?(?P<lamie>!)?: (?P<opis>\\S.*)$",
+    "max_dlugosc": 100,
+    "hom": "\\bHOM-\\d+\\b",
+    "bez_kropki_na_koncu": true,
+    "cc_od": "2026-11-26T00:00:00+00:00",
+    "pomijaj": ["^Merge ", "^Revert \""]
+  },
+  "pr": {
+    "closes": "(?i)\\b(?:closes|fixes|resolves)\\s+HOM-\\d+",
+    "sekcje": ["Zmiany", "Weryfikacja"],
+    "klasa": "^Klasa:\\s*([ABC])\\s*$",
+    "wip": "(?i)(?:^|[^0-9a-z])wip(?:[^0-9a-z]|$)",
+    "max_tytul": 120,
+    "linie": [
+      {
+        "_opis": "HOM-732 A2: a change under deploy/ other than .md says how it is deployed, or why not.",
+        "linia": "Wdrożenie",
+        "sciezki": ["deploy/*", ".ai/modules/*/kod/*", ".ai/platform/engine/*/kod/*", ".ai/platform/services/*/kod/*", ".ai/infra/updates/*/kod/*", ".ai/infra/compute/*/kod/*"],
+        "bez": ["*.md"]
+      },
+      {
+        "_opis": "HOM-732 A3: an Orca workflow or the model choice quotes an eval run, or gives `redakcyjna: <powód>` / `nie dotyczy: <powód>`.",
+        "linia": "Eval",
+        "sciezki": [".ai/orca/workflows/*", ".claude/skills/model-routing/*", ".ai/okf/decisions/model-routing.md", ".ai/platform/decisions/model-routing.md"],
+        "bez_powodu": ["redakcyjna", "nie dotyczy"]
+      },
+      {
+        "_opis": "HOM-732, HOM-761, matrix row model-prompt (Clean Agent M9): these paths also name the agent-eval-rfc run of the head; keep the paths equal to that row of .ai/verifiability-matrix.json.",
+        "linia": "Eval",
+        "sciezki": [".ai/orca/workflows/*", ".claude/skills/model-routing/*", ".ai/okf/decisions/model-routing.md", ".ai/platform/decisions/model-routing.md", "CLAUDE.md", ".claude/settings.json", ".claude/hooks/*", ".ai/okf/policies/clean-agent.md", ".ai/platform/policies/clean-agent.md", ".ai/modules/agent-eval/kod/*"],
+        "wymaga": "agent-eval-rfc"
+      }
+    ]
+  }
+}

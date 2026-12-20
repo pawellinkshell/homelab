@@ -81,7 +81,7 @@ def note_for(pr, last_merge):
     if pr["mergeable"] == "CONFLICTING":
         return ("PR watch (HOM-197): %s. Your PR #%d now CONFLICTS with main. Resolve it now (owner "
                 "rule): `git fetch origin && git merge origin/main` in this worktree, keep both "
-                "sides, `python3 scripts/checks/run_checks.py --all`, push, wait for CI, add a short "
+                "sides, `python3 .ai/platform/engine/checks/kod/run_checks.py --all`, push, wait for CI, add a short "
                 "Linear note. A merge-only fix needs no new pr-review run." % (merged, n))
     if pr["mergeable"] == "MERGEABLE":
         return "PR watch (HOM-197): %s. Your PR #%d still merges cleanly; nothing to do." % (merged, n)
@@ -114,7 +114,7 @@ def ci_note(notes, seen, branch):
     if not n or not n.get("sha") or seen.get(branch + "#ci") == n["sha"]:
         return None, None
     return ("PR watch (HOM-397): CI is red on your PR #%s (head %s, run %s). Fix it now in this "
-            "worktree: find the cause, fix, `python3 scripts/checks/run_checks.py --all`, push, wait "
+            "worktree: find the cause, fix, `python3 .ai/platform/engine/checks/kod/run_checks.py --all`, push, wait "
             "for CI (`gh run list --branch %s`). Failed log (trimmed):\n```\n%s\n```"
             % (n.get("pr"), n["sha"][:7], n.get("run"), branch, n.get("log") or "(no log)")), n["sha"]
 
@@ -317,7 +317,7 @@ def handoff_orphans(state, now):
             continue
         prompt = ("Resolve the merge conflict in PR #%d (branch %s, %s): work in its worktree under "
                   ".claude/worktrees/ (or add one for the branch), `git merge origin/main`, keep both "
-                  "sides, run `python3 scripts/checks/run_checks.py --all`, push, wait for CI green, "
+                  "sides, run `python3 .ai/platform/engine/checks/kod/run_checks.py --all`, push, wait for CI green, "
                   "add a short Linear note. No new pr-review for a merge-only fix. Nothing else; then "
                   "stop." % (p["number"], branch, m.group(0)))
         try:

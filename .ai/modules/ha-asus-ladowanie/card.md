@@ -4,7 +4,7 @@ description: Module ha-asus-ladowanie - archived proposal of a Home Assistant pa
 parent: home
 code_refs: [.ai/modules/ha-asus-ladowanie/kod/**]
 docs: [.ai/modules/ha-asus-ladowanie/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T14:54:10Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T17:36:32Z}
 stale_after: "2027-03-04"
 ---
 # Module: ha-asus-ladowanie
@@ -26,7 +26,7 @@ Tier 2 module of domain [home](okf:domains/home) (context `automation`, „Autom
 - Backup: the source is this repo; an installed package would live on the HA VM disk. Standard: [backup](okf:platform/standards/backup).
 
 ## Do
-1. Change the proposal in `.ai/modules/ha-asus-ladowanie/kod/` and its doc in the same PR; check the YAML with `python3 scripts/checks/check_syntax.py`.
+1. Change the proposal in `.ai/modules/ha-asus-ladowanie/kod/` and its doc in the same PR; check the YAML with `python3 .ai/platform/engine/checks/kod/check_syntax.py`.
 2. A question about the strip or the plug today: read card [backup](../../okf/backup.md) and the [ASUS node](okf:infra/nodes/asus), not this proposal.
 
 ## Don't
@@ -34,7 +34,7 @@ Tier 2 module of domain [home](okf:domains/home) (context `automation`, „Autom
 - Never switch the ASUS plug off while the ASUS runs (WD 12 TB on the same strip).
 
 ## Check
-- Not deployed: nothing to check on a host. In the repo: `python3 scripts/checks/check_syntax.py --all`.
+- Not deployed: nothing to check on a host. In the repo: `python3 .ai/platform/engine/checks/kod/check_syntax.py --all`.
 
 ## Glossary
 - package: an HA config file with several top-level keys, loaded from `/config/packages/`.

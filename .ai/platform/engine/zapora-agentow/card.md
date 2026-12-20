@@ -4,7 +4,7 @@ description: Engine part zapora-agentow - PVE egress firewall rules of the agent
 domain: platform
 code_refs: [.ai/platform/engine/zapora-agentow/kod/**]
 docs: [docs/bramka-podgladu.md, .ai/infra/nodes/network/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T17:36:29Z}
 stale_after: "2027-03-18"
 ---
 # Engine part: zapora-agentow (egress firewall of the agents)
@@ -20,7 +20,7 @@ Part of [engine](../card.md). The gate behind it is the part [bramka](../bramka/
 - New exception: rule in `kod/10x.fw`, the probe in `.ai/platform/services/smoke/kod/zapora.py` and a README row in one PR, then an owner ask with the `put` command.
 
 ## Don't
-- Never apply or loosen a rule without the owner: the folder is class C. [`scripts/agent/klasy.json`]
+- Never apply or loosen a rule without the owner: the folder is class C. [`.ai/platform/engine/pr-flow/kod/klasy.json`]
 
 ## Check
 - `python3 .ai/platform/services/smoke/kod/test_zapora.py`: probes and rule files agree.
