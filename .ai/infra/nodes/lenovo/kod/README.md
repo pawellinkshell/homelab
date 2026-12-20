@@ -255,7 +255,7 @@ Bramka, przez którą agenci czytają usługi tylko do odczytu ([Bramka podgląd
 
 | Element | Ustawienie |
 |---|---|
-| Kontener | CT 108 `bramka`, Debian 13, unprivileged, `nesting=1`, `keyctl=1`, `onboot=1`, 2 rdzenie, 2 GB RAM, swap 512 MB, dysk 8 GB, `192.168.51.25` (MAC `BC:24:11:6C:08:25`), `bramka.home` |
+| Kontener | CT 108 `bramka`, Debian 13, unprivileged, `nesting=1`, `keyctl=1`, `onboot=1`, 2 rdzenie, 2 GB RAM, swap 512 MB, dysk 16 GB, `192.168.51.25` (MAC `BC:24:11:6C:08:25`), `bramka.home` |
 | Usługa | Docker z `download.docker.com`; `bramka.service` uruchamia `docker compose` z `/usr/local/lib/bramka` (pliki z repo przez `ssh pve-op deploy bramka`) i `/etc/bramka/bramka.env` (root, `0600`) |
 | Dostęp | Brak konta agenta i serwera `ssh` (zamaskowany). Agent: tylko porty `8200`–`8205` z tokenem oraz `ssh pve-op status/logs 108 bramka.service`. Właściciel: `pct enter 108` |
 | Backup | Nocny `vzdump` (`all=1`): `bramka.env` i log `/var/log/bramka`. Reszta jest w repo; odtworzenie: `.ai/platform/engine/bramka/kod/utworz-ct.sh` |
