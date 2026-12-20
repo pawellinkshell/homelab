@@ -10,7 +10,7 @@ Owner decisions (`type: Decision`, HOM-452). Class C.
 * [ai-capacity-context](ai-capacity-context.md) - A small context Pojemność AI tracks subscription limit windows for the matrix, deadlines and voice takeovers.
 * [agent-per-responsibility](agent-per-responsibility.md) - Every service, host and gate gets its own narrow agent with its own memory; a domain only groups agents.
 * [agent-per-domain](agent-per-domain.md) - Deprecated: superseded by agent-per-responsibility.
-* [no-github-pages](no-github-pages.md) - The MkDocs site is not published on GitHub Pages; doc links point to GitHub.
+* [no-github-pages](no-github-pages.md) - No docs site (MkDocs removed in HOM-1874) and no GitHub Pages; doc links point to GitHub.
 * [merge-settings](merge-settings.md) - The repo squash-merges only and deletes head branches; branches start from fresh main; main is protected and requires the merge-guard status, admins included.
 * [claims-with-evidence](claims-with-evidence.md) - Changing facts (versions, flags, schedules, ports, lists) in cards get a claim with a hashed line range, about 5 per card.
 * [lan-scope](lan-scope.md) - Devices on the LAN that are not part of the homelab are not asked about or documented.
