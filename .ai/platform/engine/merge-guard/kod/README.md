@@ -66,11 +66,11 @@ Co robi efektor (`executor.py`) na każdym etapie:
 
 | Etap | Akcja |
 |---|---|
-| `run_checks` | `scripts/agent/etap2 <PR>` w tle (jeden wynik na SHA) |
+| `run_checks` | `.ai/platform/engine/pr-flow/kod/etap2 <PR>` w tle (jeden wynik na SHA) |
 | `ewaluacja` | `ewaluacja_pr.zapewnij`; stan czytany w każdym przebiegu |
 | `recenzja_claude` | `pr-review <PR> --no-wait` bez ewaluacji, potem `pr-review --result` w tle |
 | `recenzja_b` (klasa B) | w tym samym przebiegu: `pr-review <PR> --no-wait --drugi` (Orca `pr-review-b`), potem `--result` |
-| `scalenie` A/B | najpierw status `success`, zaraz po jego zapisie, w tym samym przebiegu, `scripts/agent/automerge <PR>` z `MERGE_GUARD_EXECUTOR=1` (te same bramy, squash przypięty do SHA); gdy zapis statusu się nie uda, w następnym przebiegu |
+| `scalenie` A/B | najpierw status `success`, zaraz po jego zapisie, w tym samym przebiegu, `.ai/platform/engine/pr-flow/kod/automerge <PR>` z `MERGE_GUARD_EXECUTOR=1` (te same bramy, squash przypięty do SHA); gdy zapis statusu się nie uda, w następnym przebiegu |
 | `scalenie` C | status `success` „czeka na scalenie przez właściciela” i w checkliście „Dla właściciela”; nigdy automerge |
 
 * **Idempotencja:** każda akcja ma klucz `mg:<pr>:<sha>:…` zapisany w

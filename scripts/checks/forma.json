@@ -1,5 +1,5 @@
 {
-  "_opis": "HOM-645: one data file with the form rules of commit messages and PR bodies. Read by scripts/checks/check_forma.py (validator), scripts/agent/pr-utworz (creator) and scripts/agent/pr-review (pre-check). Owner-merged (class C).",
+  "_opis": "HOM-645: one data file with the form rules of commit messages and PR bodies. Read by scripts/checks/check_forma.py (validator), .ai/platform/engine/pr-flow/kod/pr-utworz (creator) and .ai/platform/engine/pr-flow/kod/pr-review (pre-check). Owner-merged (class C).",
   "commit": {
     "typy": ["feat", "fix", "docs", "refactor", "test", "chore", "ci", "build", "perf", "revert"],
     "temat": "^(?P<typ>[a-z]+)(?:\\((?P<zakres>[a-z0-9][a-z0-9._/-]*)\\))?(?P<lamie>!)?: (?P<opis>\\S.*)$",

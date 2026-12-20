@@ -1,7 +1,7 @@
 """Read-only facts about the open PRs (HOM-811).
 
 GitHub is read with `gh api --method GET` only: `check_read_only` refuses any other command
-line before it runs. The rest are files: the stage-2 results of scripts/agent/etap2, the
+line before it runs. The rest are files: the stage-2 results of .ai/platform/engine/pr-flow/kod/etap2, the
 claude-usage reading and the class rules of this checkout (the service runs from origin/main).
 Nothing here starts a process other than that `gh`, and nothing here writes. The claude-usage
 reading is read again on every call and never kept, so a new one (another account) counts at once.
@@ -50,7 +50,7 @@ RENOVATE = ("renovate[bot]", "app/renovate")
 USAGE_MAX_AGE = 15 * 60  # s; claude-usage writes every 5 min
 
 API_PATH = re.compile(r"repos/\{owner\}/\{repo\}/[A-Za-z0-9_./-]+(\?[A-Za-z0-9_=&.-]+)?")
-# The commit statuses of scripts/agent/pr-review.
+# The commit statuses of .ai/platform/engine/pr-flow/kod/pr-review.
 REVIEW_CONTEXTS = {"Orca review": Stage.REVIEW_CLAUDE, "Orca review B": Stage.REVIEW_B}
 CHECKS_FAILURES = ("FAIL etap 2", "FAIL S2")  # a review status that reports red checks
 LIMIT_STATUS = "Przerwane limitem"
@@ -450,7 +450,7 @@ def pid_alive(pid):
 
 def checks_facts(directory, sha, alive=pid_alive):
     """(results, running) of run_checks from the saved stage-2 result of a head
-    (scripts/agent/etap2). Read only: this never computes it."""
+    (.ai/platform/engine/pr-flow/kod/etap2). Read only: this never computes it."""
     base = os.path.join(directory, sha)
     try:
         with open(base + ".lock", encoding="utf-8") as f:

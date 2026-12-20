@@ -4,7 +4,7 @@ description: Platform standard for model routing - the cheapest model that keeps
 domain: agent-factory
 code_refs: [docs/model-routing.md]
 docs: [docs/model-routing.md, .ai/modules/agent-eval/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T17:36:29Z}
 stale_after: "2027-03-04"
 ---
 # Standard: model routing
@@ -14,7 +14,7 @@ Platform standard (tier 0, [platform](../../card.md)). The routing tables live o
 ## Facts
 - Goal: the cheapest model that gives the same result; where a cheaper one would lower quality, use Opus (owner 2026-11-08). [decision model-routing; `docs/model-routing.md`]
 - Single source: the tables change only in the skill; `docs/model-routing.md` is a Polish summary that links to it. [`docs/model-routing.md`; card [token-economy](../../../okf/token-economy.md)]
-- Opus: main session, code, plan and design, debugging, a deploy without written steps, reviews of code, `deploy/`, `.ai/`, `scripts/agent|checks/`, CLAUDE.md and root plans. [`docs/model-routing.md` „Kto co robi”, „Gdzie nie oszczędzamy”; decision model-routing]
+- Opus: main session, code, plan and design, debugging, a deploy without written steps, reviews of code, `deploy/`, `.ai/`, `scripts/checks/`, CLAUDE.md and root plans. [`docs/model-routing.md` „Kto co robi”, „Gdzie nie oszczędzamy”; decision model-routing]
 - Sonnet: handoffs with only `docs/` or Linear text, research without design decisions, a deploy with written steps, mechanical CI and OKF fixes, Linear comments, review of a `docs/`-only PR, read-only diagnosis, the per-row verifiers of a PR review (`weryfikatory`, HOM-683). [`docs/model-routing.md` „Kto co robi”]
 - Haiku: a read-only probe subagent, a dry graph probe. No model: state probes (`pve-op`, `pve-diag`), command steps, lint. Jev (OpenRouter): the command gate and triage. [`docs/model-routing.md` „Kto co robi”]
 - Effort `medium` everywhere today. [`docs/model-routing.md` „Kto co robi”; card token-economy]

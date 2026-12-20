@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """PostToolUse (Bash) hook (HOM-462): after `gh pr create`, label the new PR.
 
-Finds the PR URL in the command output and starts `scripts/agent/pr-etykiety <n>` detached (never
+Finds the PR URL in the command output and starts `.ai/platform/engine/pr-flow/kod/pr-etykiety <n>` detached (never
 blocks, never fails the tool call), then tells the session it did. pr-review and automerge refresh
 the labels later (review verdict, merge, deploy).
 """
@@ -42,7 +42,7 @@ def main():
     try:
         subprocess.Popen([sys.executable, BIN, str(n)], stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-        note = ("PR #%d: etykiety (klasa, obszar, rodzaj, czeka) nadaje `scripts/agent/pr-etykiety %d` "
+        note = ("PR #%d: etykiety (klasa, obszar, rodzaj, czeka) nadaje `.ai/platform/engine/pr-flow/kod/pr-etykiety %d` "
                 "w tle (HOM-462); pr-review i automerge odświeżą je później." % (n, n))
     except OSError as e:
         note = "PR #%d: nie uruchomiono pr-etykiety (%s); uruchom ręcznie." % (n, e)

@@ -1,6 +1,6 @@
 # pr-flow: nadzorca i powiadomienia o PR
 
-Skrypty agentów w tym katalogu (HOM-1818) działają prosto z kopii `main`, nic się ich nie instaluje:
+Skrypty agentów w tym katalogu (HOM-1818, HOM-1819) działają prosto z kopii `main`, nic się ich nie instaluje:
 
 | Skrypt | Co robi |
 |---|---|
@@ -8,6 +8,13 @@ Skrypty agentów w tym katalogu (HOM-1818) działają prosto z kopii `main`, nic
 | `macierz` | macierz wykonywalności: które zadania można teraz zacząć; `replay` powtarza dawne decyzje |
 | `owner-inbox` | lista spraw dla właściciela i sesja „Właściciel · do zrobienia” |
 | `affected-paths` | pliki, których dotknie zadanie, i ich klasa scalania |
+| `automerge`, `klasy.json` | klasy A/B/C ze zmienionych ścieżek i jedyna droga scalenia PR przez agenta (klasa C) |
+| `pr-utworz`, `podziel-pr` | otwiera albo poprawia PR; dzieli mieszany PR na część C i resztę |
+| `pr-review`, `recenzja-b` | recenzja PR i druga recenzja klasy B |
+| `etap2`, `ewaluacja_pr.py`, `kryteria-dowody` | kontrole bez modelu przed recenzją: testy głowy, ewaluacja promptów, dowody kryteriów |
+| `pr-etykiety` | etykiety PR: klasa, obszar, recenzja, wdrożenie |
+
+`scripts/agent/pr-etykiety` tylko przekazuje wywołanie tutaj, bo stary adres ma jeszcze `.github/workflows/pr-etykiety.yml` ([HOM-1824](https://linear.app/pawel-linkshell-homelab/issue/HOM-1824)); usunie go [HOM-1821](https://linear.app/pawel-linkshell-homelab/issue/HOM-1821).
 
 Testy: `python3 -m unittest discover -s .ai/platform/engine/pr-flow/kod`.
 

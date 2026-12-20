@@ -3,7 +3,7 @@
 # (documents is its context), context points at the module and domain files, write paths name this
 # folder and the terminy detail card. .ai/platform/engine/handoff/kod/kontekst and the hooks macierz-akcji and
 # straznik-odczytu read this file; the old one is removed (HOM-1457). Class B stack (pve-op [apps],
-# scripts/agent/klasy.json `stosy`); module cards are class A.
+# .ai/platform/engine/pr-flow/kod/klasy.json `stosy`); module cards are class A.
 service: paperless
 kind: service
 domain: papers-and-money

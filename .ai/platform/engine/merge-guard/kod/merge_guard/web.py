@@ -672,7 +672,7 @@ def sieve(s):
 
 
 def read_stage2(directory, sha, alive):
-    """(view, end) of the stage-2 files of a head (scripts/agent/etap2), as sources.checks_facts
+    """(view, end) of the stage-2 files of a head (.ai/platform/engine/pr-flow/kod/etap2), as sources.checks_facts
     reads them: a lock with a live pid = running since the lock's mtime; `<sha>.json` = the
     result, whitelisted (never `tail`, `findings` or the run id); `<sha>.err` = failed, no text.
     `end`: the mtime of the result (etap2 writes it after run_checks, K1-K3 and the plan)."""

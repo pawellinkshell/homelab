@@ -9,7 +9,7 @@ commit or the PR body is written, not in the review. This script is the single c
 - a PR title and body (forma.json `pr`: `Closes HOM-xx`, sections „Zmiany” and „Weryfikacja”,
   a `Klasa: A|B|C` line equal to the class of the changed files, no WIP, the lines
   `Wdrożenie: …` / `Eval: …` that the changed paths require, `pr.linie`, HOM-732), plus every finding of
-  scripts/agent/kryteria-dowody (evidence per criterion A<n>, „Delta karty”, no footer).
+  .ai/platform/engine/pr-flow/kod/kryteria-dowody (evidence per criterion A<n>, „Delta karty”, no footer).
 
 Usage:
   check_forma.py                              same as `commits`
@@ -360,7 +360,7 @@ def main(argv=None):
         print(line)
     if out:
         print("FAIL %s: %d finding(s); rules in scripts/checks/forma.json (HOM-645). "
-              "Commits: reword without force push (OKF card agent-workflow); PR: scripts/agent/pr-utworz."
+              "Commits: reword without force push (OKF card agent-workflow); PR: .ai/platform/engine/pr-flow/kod/pr-utworz."
               % (what, len(out)), file=sys.stderr)
         return 1
     print("OK   %s: form rules met (HOM-645)." % what, file=sys.stderr)

@@ -72,7 +72,7 @@ class DryRun(unittest.TestCase):
         self.assertEqual(argv, ["/fake/gh", "api", "--method", "GET", "--paginate", LIST, "--jq",
                                 ".[] | .name | @json"])
         self.assertEqual(kw["cwd"], cl.ROOT)
-        self.assertTrue(os.path.isfile(os.path.join(cl.ROOT, "scripts/agent/pr-etykiety")))
+        self.assertTrue(os.path.isfile(os.path.join(cl.ROOT, ".ai/platform/engine/pr-flow/kod/pr-etykiety")))
 
     def test_apply_must_be_typed_in_full_and_alone(self):
         for argv in (["--app"], ["--appl"], ["--apply", "--dry-run"], ["--yes"], ["apply"]):

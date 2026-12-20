@@ -184,8 +184,8 @@ Laptop (WSL) nie ma stanu, z którego korzystają niektóre skrypty: rejestru Or
 
 | Polecenie na laptopie | Uwagi |
 |---|---|
-| `scripts/agent/pr-review` | plik z `--issue-file` jest wysyłany jako treść |
-| `scripts/agent/automerge` | `--codeowners` działa lokalnie |
+| `.ai/platform/engine/pr-flow/kod/pr-review` | plik z `--issue-file` jest wysyłany jako treść |
+| `.ai/platform/engine/pr-flow/kod/automerge` | `--codeowners` działa lokalnie |
 | `.ai/platform/engine/handoff/kod/handoff` | nowa sesja startuje **w CT 103**; wymaga czystego `git status` i wypchniętego `HEAD` (nie dotyczy `--check` i `--tree`) |
 | `.ai/platform/services/smoke/kod/wdroz.py` | wdrożenie, smoke i wycofanie z CT 103 |
 

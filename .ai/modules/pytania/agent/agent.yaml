@@ -1,7 +1,7 @@
 # Agent contract of module pytania (HOM-867 T6.8, HOM-982, D7). Copied from
 # the old service folder's agent.yaml (removed in HOM-1457) and tidied: context points at the module
 # and domain files, write paths include this module folder. The module file wins (HOM-928).
-# Class B stack (pve-op [apps], scripts/agent/klasy.json `stosy`); module cards are class A.
+# Class B stack (pve-op [apps], .ai/platform/engine/pr-flow/kod/klasy.json `stosy`); module cards are class A.
 service: pytania
 kind: service
 domain: home

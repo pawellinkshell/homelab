@@ -4,7 +4,7 @@ description: Engine part pr-flow - the path of a PR from CI to merge and deploy 
 domain: agent-factory
 code_refs: [.ai/platform/engine/pr-flow/kod/**]
 docs: [docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T11:27:55Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T17:36:29Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: pr-flow (merge-guard and the PR path)
@@ -15,14 +15,15 @@ Part of [engine](../card.md). Runs in [claude](okf:infra/compute/claude) (CT 103
 - Path: issue with „Kryteria akceptacji” → PR (`Closes HOM-xx`) → CI → review → merge → deploy of class B → handoff. [card agent-workflow]
 - merge-guard (`merge-guard.service` in CT 103) runs every open PR: one next action per head, A and B merged through `automerge`, class B deploy followed, class C left to the owner. The only switch is the fuse `SHADOW_MODE=all`. [card merge-guard]
 - Every open PR gets the commit status `merge-guard` and one checklist comment. [card merge-guard]
-- Review: `scripts/agent/pr-review` starts the review run (Orca by default), grades A rows and rules, at most 5 runs per PR, never twice on one SHA. [cards [pr-review](../../../okf/pr-review.md), orca; `CLAUDE.md` „Changes to the repo”]
+- Review: `.ai/platform/engine/pr-flow/kod/pr-review` starts the review run (Orca by default), grades A rows and rules, at most 5 runs per PR, never twice on one SHA. [cards [pr-review](../../../okf/pr-review.md), orca; `CLAUDE.md` „Changes to the repo”]
 - merge-guard budget: `MAX_ROUNDS` 6 burned rounds per PR (HOM-1252), then it escalates to the owner; extra rounds up to 11 in total. [card merge-guard]
-- Merge classes A/B/C come from the changed paths in `scripts/agent/klasy.json` (`.github/CODEOWNERS` generated from it); merge only through `scripts/agent/automerge` or the owner. [card agent-workflow; `CLAUDE.md` „Changes to the repo”]
+- Merge classes A/B/C come from the changed paths in `.ai/platform/engine/pr-flow/kod/klasy.json` (`.github/CODEOWNERS` generated from it); merge only through `.ai/platform/engine/pr-flow/kod/automerge` or the owner. [card agent-workflow; `CLAUDE.md` „Changes to the repo”]
 - PR timer `pr-powiadomienia` (CT 103): conflict auto-merge, red CI loop, draft → ready, owner merges; starts no review. Session hook: card [pr-watch](../../../okf/pr-watch.md). [card [pr-timer](../../../okf/pr-timer.md)]
 - Ledger: `.ai/platform/engine/ledger/kod/zdarzenie` appends JSONL events in CT 103 and never rewrites them; it is the source of truth for what the factory did. [cards [event-ledger](../../../okf/event-ledger.md), [event-names](../../../okf/event-names.md), [event-hosts](../../../okf/event-hosts.md)]
 - Owner side without a session (supervisor brake, owner inbox, triage, hygiene scan, weekly metrics): card [owner-loop](../../../okf/owner-loop.md) and the cards it links.
 - pve-op component `pr-flow` (`kod/`): `nadzorca` and `pr-powiadomienia` with their timers; `ssh pve-op deploy pr-flow` (HOM-1781). [kod/README.md]
-- Agent scripts in the same `kod/`, run from a checkout of `main`, not installed or deployed: `linear` (Linear client), `macierz` (which issues can start), `owner-inbox`, `affected-paths` (HOM-1818). [kod/README.md]
+- Agent scripts in the same `kod/`, run from a checkout of `main`, not installed or deployed: `linear` (Linear client), `macierz` (which issues can start), `owner-inbox`, `affected-paths` (HOM-1818), `automerge` with `klasy.json` (class C), `pr-review`, `recenzja-b`, `etap2`, `ewaluacja_pr.py`, `kryteria-dowody`, `podziel-pr`, `pr-utworz`, `pr-etykiety` (HOM-1819). [kod/README.md]
+- `scripts/agent/pr-etykiety` is a stub that runs the file here: the workflow `pr-etykiety.yml` still names the old path (HOM-1824); HOM-1821 deletes it. [kod/README.md]
 
 ## Do
 - Own the CI result and the review loop until merged (policy [pr-loop](../../policies/pr-loop.md)).

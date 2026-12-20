@@ -1,4 +1,4 @@
-"""The pre-merge eval for the executor (HOM-819): `scripts/agent/ewaluacja_pr.py`, imported only
+"""The pre-merge eval for the executor (HOM-819): `.ai/platform/engine/pr-flow/kod/ewaluacja_pr.py`, imported only
 when a live PR needs it (it loads automerge's rules from origin/main and the Orca registry)."""
 import os
 import sys

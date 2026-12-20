@@ -138,10 +138,10 @@ Sprawdzenia PR (mapa adresów, Homepage, gitleaks; MkDocs tylko przy zmianie dok
 
 * PR nie jest szkicem, nie ma etykiety `hold` ani `wip`, nie ma konfliktu z `main`, nie dzieli głowy z innym otwartym PR-em;
 * „Sprawdzenia PR” zielone, a najnowszy status każdego kontekstu głowy (`renovate/stability-days`, `jev/informacje-o-wydaniu` i inne poza samym `merge-guard`) to `success`; przy etykiecie `automerge` Jev musi już wystawić status;
-* każdy plik ma klasę A lub B (`scripts/agent/klasy.json`); dla klasy B dalej działają kontrole K1–K3 `automerge` (sekrety, ścieżki zapisu agentów). PR z plikiem klasy C scala właściciel, tak samo PR wstrzymany przez Jev, który właściciel oznaczył „Ready for review” (niżej);
+* każdy plik ma klasę A lub B (`.ai/platform/engine/pr-flow/kod/klasy.json`); dla klasy B dalej działają kontrole K1–K3 `automerge` (sekrety, ścieżki zapisu agentów). PR z plikiem klasy C scala właściciel, tak samo PR wstrzymany przez Jev, który właściciel oznaczył „Ready for review” (niżej);
 * wyłącznik `automerge` (plik `disabled`) i bezpiecznik `SHADOW_MODE=all` zatrzymują scalanie; pod bezpiecznikiem status `merge-guard` dalej pokazuje stan, a scala Renovate albo właściciel jak dotąd.
 
-Status `merge-guard` pokazuje prawdziwy stan: `pending`, dopóki coś czeka (CI, `renovate/stability-days`, Jev, brama), `failure` przy czerwonym statusie, `success`, gdy merge-guard przekazuje głowę do scalenia. `automerge` scala squashem przypiętym do głowy (`--match-head-commit`). Sprawdzenie jednego PR-a bez scalania: `scripts/agent/automerge <numer> --check`.
+Status `merge-guard` pokazuje prawdziwy stan: `pending`, dopóki coś czeka (CI, `renovate/stability-days`, Jev, brama), `failure` przy czerwonym statusie, `success`, gdy merge-guard przekazuje głowę do scalenia. `automerge` scala squashem przypiętym do głowy (`--match-head-commit`). Sprawdzenie jednego PR-a bez scalania: `.ai/platform/engine/pr-flow/kod/automerge <numer> --check`.
 
 ### Jev czyta informacje o wydaniu przed merge'em ([HOM-302](https://linear.app/pawel-linkshell-homelab/issue/HOM-302))
 

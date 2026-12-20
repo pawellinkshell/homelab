@@ -45,7 +45,7 @@ from .model import Action, Stage
 from .sources import CHECKLIST_MARKER
 
 NAME = "merge-guard"
-# HOM-824: in the checklist of a head merge-guard merges itself. scripts/agent/automerge reads it
+# HOM-824: in the checklist of a head merge-guard merges itself. .ai/platform/engine/pr-flow/kod/automerge reads it
 # on any host (CT 104 has no /etc/default/merge-guard) and steps back; gone under the fuse.
 K5_MARKER = "<!-- merge-guard:k5 -->"
 DEFAULT_KIND = "status"  # owner decision (HOM-818): no GitHub App; a required status works the same

@@ -4,9 +4,9 @@ Every class is live (`tryb.live_classes`); under the fuse SHADOW_MODE=all nothin
 sessions run `pr-review` and `automerge` themselves (the PR timer no longer starts reviews, K7).
 
 What it does per action of `engine.decide` (one action per PR head and tick):
-- START/RETRY `run_checks`: `scripts/agent/etap2 <PR>` detached (one result per SHA, read back by
+- START/RETRY `run_checks`: `.ai/platform/engine/pr-flow/kod/etap2 <PR>` detached (one result per SHA, read back by
   sources.checks_facts).
-- START/RETRY `recenzja_claude`: `scripts/agent/pr-review <PR> --issue-file F --no-wait` with
+- START/RETRY `recenzja_claude`: `.ai/platform/engine/pr-flow/kod/pr-review <PR> --issue-file F --no-wait` with
   `PR_REVIEW_GLOWICA=<sha>` (another head: nothing starts), `PR_REVIEW_EWALUACJA=none` (pr-review
   starts no eval) and, on a model-prompt head, `MERGE_GUARD_EWALUACJA=<detail>` of the eval PASS of
   this head (HOM-1206: the eval runs first, both reviewers read it); a RETRY adds `PR_REVIEW_PONOWKA=<sha>`,
@@ -30,7 +30,7 @@ What it does per action of `engine.decide` (one action per PR head and tick):
 - The merge (HOM-824; a live PR only, so never under the fuse): in the same tick once
   the reporter wrote `success` on the head (HOM-861, `merge_now`), else on the next WAIT on
   `scalenie` (so `success` is always reported before the merge), the executor runs
-  `scripts/agent/automerge <PR>` with `MERGE_GUARD_EXECUTOR=1` (the same gates, the squash pinned to the head SHA) under the
+  `.ai/platform/engine/pr-flow/kod/automerge <PR>` with `MERGE_GUARD_EXECUTOR=1` (the same gates, the squash pinned to the head SHA) under the
   key `mg:<pr>:<sha>:automerge`, written before the start. The merge counts only when `pulls/<n>`
   says `merged`. Anything else (refused, a conflict, the branch behind main, the kill switch, an API
   error, a timeout) is a stored `nieznane` of `scalenie`: never a FAIL, so no fix round burns; the

@@ -217,7 +217,7 @@ _PR_REVIEW = []
 
 
 def pr_review():
-    """scripts/agent/pr-review as a module, loaded once (read-only use: merge_only, HOM-1087)."""
+    """.ai/platform/engine/pr-flow/kod/pr-review as a module, loaded once (read-only use: merge_only, HOM-1087)."""
     if not _PR_REVIEW:
         loader = importlib.machinery.SourceFileLoader(
             "pr_review_limit", silnik.agent_script("pr-flow", "pr-review"))
@@ -343,7 +343,7 @@ def rollup(sha):
 
 
 def klasa(number):
-    """'B' when a changed file is class B by scripts/agent/klasy.json (read-only use of
+    """'B' when a changed file is class B by .ai/platform/engine/pr-flow/kod/klasy.json (read-only use of
     automerge.classify), else 'A'; None when the files cannot be read."""
     data, err = run_json([gh_bin(), "pr", "view", str(number), "--json", "files"])
     if err:

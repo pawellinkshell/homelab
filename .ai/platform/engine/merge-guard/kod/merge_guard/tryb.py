@@ -1,10 +1,10 @@
 """The one switch of merge-guard: the fuse `SHADOW_MODE=all` (HOM-855, K7). Standard library only.
 
-No relative imports: scripts/agent/automerge and .ai/platform/engine/pr-flow/kod/pr-powiadomienia load this file
+No relative imports: .ai/platform/engine/pr-flow/kod/automerge and .ai/platform/engine/pr-flow/kod/pr-powiadomienia load this file
 by path, so they read the fuse the same way merge-guard does.
 
 - Default (no fuse): classes A, B and C are live, merge-guard merges A and B itself (through
-  scripts/agent/automerge) and follows the class B deploy; class C is merged by the owner.
+  .ai/platform/engine/pr-flow/kod/automerge) and follows the class B deploy; class C is merged by the owner.
 - `SHADOW_MODE=all` (the env file or the process environment): every class in shadow, merge-guard
   merges nothing and `owns_merge` gives the merge of A and B back to automerge (sessions).
   `SHADOW_MODE=0` stays refused by the dispatcher (shadow.make_effector).

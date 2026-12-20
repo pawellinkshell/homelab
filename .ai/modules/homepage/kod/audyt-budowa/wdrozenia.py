@@ -5,7 +5,7 @@ with their target class, target pipeline diagram). Computed on every build, from
 - deploy/*/                       one row per folder
 - .ai/platform/services/pve-op/kod/policy.toml       [apps] stacks (app-deploy) and [deploy] components (pve-op deploy)
 - .ai/platform/services/smoke/kod/smoke.py STACKS   which rows have smoke checks
-- scripts/agent/automerge         classify(): who merges a change today (A/B agent, C/none owner)
+- .ai/platform/engine/pr-flow/kod/automerge         classify(): who merges a change today (A/B agent, C/none owner)
 - .ai/platform/services/pve-op/kod/pve-op            `deploy-rollback` in its help: components roll back (HOM-581)
 Template: .ai/modules/homepage/kod/audyt-budowa/wdrozenia.html, written to .ai/modules/homepage/kod/audyt/fabryka.html (the Homepage
 manifest is at the pve-op limit of 40 files, so this page took the file of „Ciemna fabryka”, whose

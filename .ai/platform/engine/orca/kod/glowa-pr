@@ -10,7 +10,7 @@ the lines before the first blank line, written by the review script, never the P
     glowa-pr checkout     fetch origin <head> + origin/<base>, `git checkout --detach <head>`
     glowa-pr docs-only    exit 0 when every changed file is under docs/ (model Sonnet), else 1
     glowa-pr etap2 [k]    exit 0 when the header has `S2: pass <Head> run_checks` (mode k: with
-                          `K1-K3`): scripts/agent/etap2 already ran these checks on this head and
+                          `K1-K3`): .ai/platform/engine/pr-flow/kod/etap2 already ran these checks on this head and
                           they passed (HOM-800), so the node skips them; else 1 (run them)
 
 Exit: 0 ok / docs-only / stage 2 passed, 1 not docs-only, checkout failed or no stage 2,
@@ -43,7 +43,7 @@ def header(task):
 
 def etap2(task, head, need_k):
     """HOM-800: a header line (before the first blank line) `S2: pass <head> run_checks [K1-K3]`
-    written by scripts/agent/pr-review from the saved stage-2 result of this head."""
+    written by .ai/platform/engine/pr-flow/kod/pr-review from the saved stage-2 result of this head."""
     for line in (task or "").splitlines():
         if not line.strip():
             break
@@ -90,7 +90,7 @@ def main(argv=None):
     if mode == "etap2":
         need_k = argv[1:2] == ["k"]
         if etap2(run.get("task"), head, need_k):
-            print("stage 2 passed for %s (scripts/agent/etap2, HOM-800): %s not run again"
+            print("stage 2 passed for %s (.ai/platform/engine/pr-flow/kod/etap2, HOM-800): %s not run again"
                   % (head[:7], "K1–K3" if need_k else "run_checks.py"))
             return 0
         print("no stage-2 pass for %s in the header: running the checks" % head[:7])

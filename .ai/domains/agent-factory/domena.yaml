@@ -8,7 +8,7 @@ contexts:
   planning: {name_pl: Planowanie pracy, aggregates: [Zadanie], owns: ".ai/platform/engine/pr-flow/kod/macierz, nadzorca, affected-paths"}
   execution: {name_pl: Wykonanie, aggregates: [Sesja], owns: ".ai/platform/engine/handoff/kod/handoff, engine runs"}
   verification: {name_pl: Weryfikacja zmian, aggregates: [PullRequest], owns: "run_checks.py, verifiability matrix, pr-review"}
-  integration: {name_pl: Integracja i klasy merge, aggregates: [PullRequest], owns: "scripts/agent/automerge, CODEOWNERS"}
+  integration: {name_pl: Integracja i klasy merge, aggregates: [PullRequest], owns: ".ai/platform/engine/pr-flow/kod/automerge, CODEOWNERS"}
   knowledge: {name_pl: Wiedza (OKF), aggregates: [Karta], owns: ".ai/okf, service cards"}
   ai-capacity: {name_pl: Pojemność AI, aggregates: [Okno limitu], owns: "limit guard, weekly limit (HOM-443)"}
 pivotal_events: [PR_MERGED]
@@ -53,7 +53,7 @@ invariants:
   - id: merge-class-from-paths
     aggregate: PullRequest
     rule: The merge class (A, B, C) comes from the changed paths; class C is merged only by the owner.
-    enforced_by: scripts/agent/automerge classify(), .github/CODEOWNERS
+    enforced_by: .ai/platform/engine/pr-flow/kod/automerge classify(), .github/CODEOWNERS
   - id: bounded-context-edits
     aggregate: Sesja
     rule: A session with a role edits only its Bounded Context; dependency manifests only with role zaleznosci; a PR only after CHECK_PASSED.
@@ -61,11 +61,11 @@ invariants:
   - id: review-limit
     aggregate: PullRequest
     rule: At most 5 pr-review runs per PR, never twice on the same SHA.
-    enforced_by: scripts/agent/pr-review
+    enforced_by: .ai/platform/engine/pr-flow/kod/pr-review
   - id: merge-needs-pass
     aggregate: PullRequest
     rule: Merge only through automerge, after green CI and REVIEW_PASS of the head SHA.
-    enforced_by: scripts/agent/automerge
+    enforced_by: .ai/platform/engine/pr-flow/kod/automerge
   - id: ledger-append-only
     aggregate: Dziennik
     rule: The event ledger is only appended to, never rewritten; unknown types are refused.

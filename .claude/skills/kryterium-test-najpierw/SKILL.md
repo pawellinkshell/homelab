@@ -7,11 +7,11 @@ description: 'Test-first for one acceptance criterion A<n> of a homelab Linear i
 
 Input: the issue (id or text) and the criterion number n. Output: exactly one evidence line (template at the end) plus a status. One criterion per run; for several, run the steps once per criterion.
 
-Why: `scripts/agent/kryteria-dowody` and the review count a criterion as met only with evidence. A test that was seen failing before the code existed proves the test checks the behaviour, not the implementation that happened to be written.
+Why: `.ai/platform/engine/pr-flow/kod/kryteria-dowody` and the review count a criterion as met only with evidence. A test that was seen failing before the code existed proves the test checks the behaviour, not the implementation that happened to be written.
 
 ## Steps
 
-1. **Find the criterion.** Read the issue's section „Kryteria akceptacji”; A<n> is the top-level bullet whose label is `A<n>` (`A3:`, `A3.`, `**A3**`) when every bullet has its own label, else the n-th top-level bullet (continuation lines belong to it), as `scripts/agent/kryteria-dowody` numbers them. No section, no bullet n, or a criterion too vague to assert (no observable result): **stop**. Write nothing, commit nothing, and ask for one bullet in this form:
+1. **Find the criterion.** Read the issue's section „Kryteria akceptacji”; A<n> is the top-level bullet whose label is `A<n>` (`A3:`, `A3.`, `**A3**`) when every bullet has its own label, else the n-th top-level bullet (continuation lines belong to it), as `.ai/platform/engine/pr-flow/kod/kryteria-dowody` numbers them. No section, no bullet n, or a criterion too vague to assert (no observable result): **stop**. Write nothing, commit nothing, and ask for one bullet in this form:
    `* Zakładając <stan>, gdy <akcja>, wtedy <obserwowalny wynik>.`
    Status `zablokowane: brak kryterium A<n>`.
 

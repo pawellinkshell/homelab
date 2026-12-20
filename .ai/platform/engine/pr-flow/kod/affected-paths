@@ -19,7 +19,7 @@ Deterministic, no model. Sources, in this order:
   3. OKF and service cards: every card whose `code_refs` cover a found path is added too
      (the card changes in the same PR, check_okf.py).
 The set over-approximates on purpose: an extra path can only make the class stricter.
-Each path gets its merge class from scripts/agent/automerge `classify()` (CODEOWNERS
+Each path gets its merge class from .ai/platform/engine/pr-flow/kod/automerge `classify()` (CODEOWNERS
 list): A, B, C or "owner" (in no class: the owner merges). The run's class is the
 strictest one: C/owner > B > A; "unknown" when no path was found.
 

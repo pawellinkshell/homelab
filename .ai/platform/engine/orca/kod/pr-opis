@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""pr-opis: open or update the PR of a homelab-pr run through scripts/agent/pr-utworz (HOM-657).
+"""pr-opis: open or update the PR of a homelab-pr run through .ai/platform/engine/pr-flow/kod/pr-utworz (HOM-657).
 
 A `check` step runs this after the branch is pushed; with `--dry-run` the `pr-check` step runs it
 before the push, for the form check only (HOM-1207). The `pr-text` agent step wrote only data,

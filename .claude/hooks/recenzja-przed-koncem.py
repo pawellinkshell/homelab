@@ -2,7 +2,7 @@
 """Stop hook (HOM-597): a session does not end while its PR has no review.
 
 PR #612 and #613 (2026-11-24) were opened, went green and their sessions ended without
-`scripts/agent/pr-review`. This hook runs when the session's turn ends: if the branch of the
+`.ai/platform/engine/pr-flow/kod/pr-review`. This hook runs when the session's turn ends: if the branch of the
 session's cwd has an open PR and no `orca-pr-review ... sha=<head>`
 comment exists for the head SHA, it blocks the stop once and tells the session what to run. The PR timer
 (`pr-powiadomienia`, HOM-564) stays the safety net for sessions that still end.
@@ -68,7 +68,7 @@ def reason(number, sha):
     return (
         "PR #%d (head %s) has no Orca review yet (HOM-564, HOM-597). Do not end the session: "
         "1) wait for CI of the head (`gh run list --branch <branch>`; red → fix and push first); "
-        "2) run `scripts/agent/pr-review %d --issue-file <Linear issue text>`; "
+        "2) run `.ai/platform/engine/pr-flow/kod/pr-review %d --issue-file <Linear issue text>`; "
         "3) on FAIL fix and review again (max 5 runs), on PASS automerge (class A/B) or the owner "
         "merge ask (class C). If the review cannot run (limit 5, Orca down), record it in Linear "
         "and end; this hook blocks only once per head SHA." % (number, sha[:7], number))

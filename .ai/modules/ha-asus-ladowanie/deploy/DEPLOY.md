@@ -7,5 +7,5 @@ Deploy knowledge for the ASUS charging package. Code and README live in `.ai/mod
 - How the file was meant to be installed: by hand as the HA package `/config/packages/asus_ladowanie.yaml`, with `homeassistant: { packages: !include_dir_named packages }` in `configuration.yaml`, only after a new owner decision, and with the placeholder entities replaced. Not into `automations.yaml`. [`asus_ladowanie.yaml:1-7`]
 - Reviving it needs a new owner decision first, plus a plug that feeds only the ASUS charger. [doc header and „Warunek sprzętowy”]
 - The doc's test plan runs outside 01:15–05:00 and only after the owner approves. [doc „Plan testów”]
-- A change under `.ai/modules/ha-asus-ladowanie/kod/` goes to the owner for merge: it is in neither `stosy` nor `komponenty`, and a kod/ dir outside them has no class. [`scripts/agent/klasy.json`]
+- A change under `.ai/modules/ha-asus-ladowanie/kod/` goes to the owner for merge: it is in neither `stosy` nor `komponenty`, and a kod/ dir outside them has no class. [`.ai/platform/engine/pr-flow/kod/klasy.json`]
 - Check after a change: `python3 scripts/checks/check_syntax.py --all` with PyYAML. [doc, HOM-402 note]

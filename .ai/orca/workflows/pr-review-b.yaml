@@ -76,7 +76,7 @@ nodes:
          Another range (`P..HEAD`) is read the same way. Never shorten diff lines with `cut` and never
          skip a chunk. When any other output was saved to a file, do not read that file: run the command
          again with the same `head -c` / `tail -c` pipes.
-      3. Do not run scripts/agent/recenzja-b yourself: the `kontrole` step after you runs it
+      3. Do not run .ai/platform/engine/pr-flow/kod/recenzja-b yourself: the `kontrole` step after you runs it
          from main, and any finding there fails the run whatever you write. Judge K1–K3 by
          reading, with rules from main only.
       4. Matrix, one row per criterion, exactly three columns: | # | Result | Evidence |
