@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """PreToolUse hook (HOM-395): action matrix, a domain agent edits only its Bounded Context.
 
-The second layer of the executability matrix: `scripts/agent/macierz` (HOM-382) decides whether
+The second layer of the executability matrix: `.ai/platform/engine/pr-flow/kod/macierz` (HOM-382) decides whether
 a task may start; this hook decides whether a session with a role may do one action on one
 resource. Sessions without a role are left alone (the hook allows everything).
 

@@ -925,7 +925,7 @@ def agent_script(unit, name):
 
 def label_issue(issue, add, orca=None):
     """`czeka-na-właściciela` on the run's Linear issue while a gate waits (best effort):
-    `orca linear` first (CT 104 has the Linear key only in Orca), then scripts/agent/linear."""
+    `orca linear` first (CT 104 has the Linear key only in Orca), then .ai/platform/engine/pr-flow/kod/linear."""
     if not issue or os.environ.get("ORCA_ENGINE_NO_LINEAR") == "1":
         return False
     orca = orca or Orca()

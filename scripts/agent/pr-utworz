@@ -46,7 +46,7 @@ before the PR is created or edited; reads from GitHub come before that. --dry-ru
 local diff.
 The card delta is checked against that diff and the cards of the commit (HOM-1131): a changed
 front-matter key the delta does not name, or front matter that cannot be read, is a finding.
-The issue text (criteria A1..An) comes from --issue-file, else `scripts/agent/linear get`.
+The issue text (criteria A1..An) comes from --issue-file, else `.ai/platform/engine/pr-flow/kod/linear get`.
 To create a PR the branch must be pushed (the branch of that name on origin is at HEAD). --dry-run prints the body and
 the findings. --edytuj N replaces the body (and title) of PR N instead of creating one; run it
 before the push, so the CI of the new head reads the new body (HOM-996). The PR head, base

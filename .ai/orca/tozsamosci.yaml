@@ -29,7 +29,7 @@ orca:
     claude: [claude-subskrypcja]
     codex: [codex-auth-ct104]
 # Profile of a run: `workflows` first; homelab-pr resolves the domain agent from the task
-# text (`Obszar:` line or repo paths, scripts/agent/kontekst targets) → `agent/<service>`
+# text (`Obszar:` line or repo paths, .ai/platform/engine/handoff/kod/kontekst targets) → `agent/<service>`
 # or `domena/<domain>`; nothing resolved → profile `zmiana`. Unknown workflow → `inny`.
 profile:
   recenzent:

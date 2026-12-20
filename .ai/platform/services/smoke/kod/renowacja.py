@@ -279,7 +279,7 @@ def linear(query, variables=None):
 
 
 def key_marker(key):
-    """Idempotency marker (same format as `scripts/agent/linear --key`, HOM-523/HOM-548)."""
+    """Idempotency marker (same format as `.ai/platform/engine/pr-flow/kod/linear --key`, HOM-523/HOM-548)."""
     return f"`agent-key: {key}`"
 
 

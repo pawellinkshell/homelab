@@ -22,7 +22,7 @@ prompt asks for, names the --model of the next handoff and the limit-guard stage
 Issue state (HOM-343): after the preamble comes a block with what a new session used
 to fetch itself: issue title and status, the description (first session only), the
 last comment that is not an owner ask (trimmed), the memory file of the issue, the
-branch and its local worktree. Linear is read with scripts/agent/linear; when that
+branch and its local worktree. Linear is read with .ai/platform/engine/pr-flow/kod/linear; when that
 fails, the block says so and the session reads the issue itself.
 
 Bounded Context (HOM-381): when the issue has a label Obszar/<x> or an `Obszar: <x>`
@@ -378,7 +378,7 @@ def issue_state(issue, seq, branches, now, good=None, good_err=None):
              "Fetch more only for something this block lacks."]
     i, err = linear_state(issue)
     if i is None:
-        lines.append(f"- Linear: unavailable ({err}); read the issue with scripts/agent/linear.")
+        lines.append(f"- Linear: unavailable ({err}); read the issue with .ai/platform/engine/pr-flow/kod/linear.")
     else:
         lines.append(f"- Linear: {issue} „{i.get('title', '')}”, status "
                      f"{(i.get('state') or {}).get('name', '?')}.")

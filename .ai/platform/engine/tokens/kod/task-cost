@@ -421,7 +421,7 @@ def orca_limit_stop(run):
 
 
 def trace_id(run_id):
-    """Trace id of an Orca run, as `scripts/agent/langfuse-import` makes it."""
+    """Trace id of an Orca run, as `.ai/platform/engine/langfuse/kod/langfuse-import` makes it."""
     h = str(run_id).replace("-", "").lower()
     if len(h) == 32 and all(c in "0123456789abcdef" for c in h):
         return h

@@ -167,7 +167,7 @@ def week_key(today=None):
 def post(cfg, text, call=linear, key=None):
     """New HOM issue with the list; if Linear refuses it, a comment on the fallback issue.
 
-    With `key` (HOM-548, marker as in `scripts/agent/linear --key`): an issue whose description
+    With `key` (HOM-548, marker as in `.ai/platform/engine/pr-flow/kod/linear --key`): an issue whose description
     has the marker is reused, the fallback comment is written only if the fallback issue has no
     comment with it, and a failed read or a network error on a write writes nothing more
     (result unknown: the next run with the same key finds the issue or creates it)."""

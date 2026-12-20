@@ -135,7 +135,7 @@ def _post_json(url, body, headers):
 
 
 def linear_waiting(token):
-    """Open HOM issues labelled czeka-na-właściciela, urgent first (same filter as scripts/agent/owner-inbox)."""
+    """Open HOM issues labelled czeka-na-właściciela, urgent first (same filter as .ai/platform/engine/pr-flow/kod/owner-inbox)."""
     f = {"team": {"key": {"eq": "HOM"}}, "labels": {"some": {"name": {"eqIgnoreCase": LINEAR_LABEL}}},
          "state": {"type": {"nin": ["completed", "canceled"]}}}
     data = _post_json(LINEAR_API, {"query": _LINEAR_Q, "variables": {"f": f}}, {"Authorization": token})

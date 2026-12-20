@@ -11,7 +11,7 @@ Usage:
   przebieg sprzataj [--proba]        remove the worktrees left by finished review and eval runs
                                      (HOM-709, HOM-775); --proba only lists them
 
---issue reads the issue text from Linear (scripts/agent/linear get); --pr builds the task from
+--issue reads the issue text from Linear (.ai/platform/engine/pr-flow/kod/linear get); --pr builds the task from
 the PR; with --task as well, that text is the task and --issue/--pr only tag the run. --here runs in the current checkout instead of a new worktree (tests, probes).
 Exit: 0 run done, 1 run failed, 2 bad usage or invalid workflow, 3 run left waiting (detached).
 """
@@ -62,7 +62,7 @@ def workflow_path(name):
 
 def issue_task(issue, orca=None):
     """Issue text from `orca linear issue` (CT 104 keeps the Linear key in Orca), else from
-    scripts/agent/linear."""
+    .ai/platform/engine/pr-flow/kod/linear."""
     res = (orca or silnik.Orca()).linear("issue", issue)
     data = ((res or {}).get("result") or {}).get("issue") if isinstance(res, dict) else None
     if not data:

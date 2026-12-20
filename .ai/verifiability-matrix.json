@@ -151,7 +151,7 @@
     },
     {
       "id": "macierz",
-      "name": "executability matrix (scripts/agent/macierz, HOM-382)",
+      "name": "executability matrix (.ai/platform/engine/pr-flow/kod/macierz, HOM-382)",
       "paths": ["scripts/agent/macierz", "scripts/agent/pojemnosc", "scripts/agent/test_macierz.py", "scripts/agent/test_pojemnosc.py", ".ai/platform/engine/pr-flow/kod/macierz", ".ai/platform/engine/tokens/kod/pojemnosc", ".ai/platform/engine/pr-flow/kod/test_macierz.py", ".ai/platform/engine/tokens/kod/test_pojemnosc.py"],
       "static": ["syntax"],
       "behavioral": ["macierz-tests", "macierz-replay"],

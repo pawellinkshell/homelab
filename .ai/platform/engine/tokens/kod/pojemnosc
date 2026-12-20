@@ -13,7 +13,7 @@ data: {okno: 5h|tydzien, pct, reset (ISO)}. The reading is /var/lib/claude-usage
 (claude-usage, every 5 min; parsed like the limit guard); a reading older than 15 min is ignored.
 `pojemnosc zapisz` is meant to run every 5 min after claude-usage (scheduling is a deploy step,
 not part of this change). The executability matrix
-(scripts/agent/macierz, rule `capacity`) blocks every issue while a window is exhausted.
+(.ai/platform/engine/pr-flow/kod/macierz, rule `capacity`) blocks every issue while a window is exhausted.
 
     pojemnosc zapisz [--dry-run]   # compare the reading with the ledger, append changes
     pojemnosc stan [--json]        # current state of both windows, from the ledger

@@ -26,7 +26,7 @@ The screenshot then uses that height.
 --panel dom (HOM-245): the family panel „Dom” (.ai/modules/homepage/kod/dom, live on :3001); it has no
 tabs, so it is one page named „Dom”.
 
-Optional --linear HOM-xx: upload the images to Linear (scripts/agent/linear key) and
+Optional --linear HOM-xx: upload the images to Linear (.ai/platform/engine/pr-flow/kod/linear key) and
 post them as one comment on the issue; the PR description links that comment.
 Not committed to git on purpose: the pages show balances, document names and mail
 counts, and git history cannot be cleaned without force push; a Linear comment can.
@@ -206,7 +206,7 @@ def cleanup_preview(name, hs, net, tmp):
 
 
 def load_linear(repo_root):
-    """The agent's Linear API client (scripts/agent/linear, HOM-210) as a module."""
+    """The agent's Linear API client (.ai/platform/engine/pr-flow/kod/linear, HOM-210) as a module."""
     import importlib.machinery
     import importlib.util
     path = os.path.join(repo_root, ".ai/platform/engine/pr-flow/kod/linear")  # HOM-1810: new place first
