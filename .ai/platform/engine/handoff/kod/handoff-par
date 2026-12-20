@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Owner override (2026-11-14): run scripts/agent/handoff with up to HANDOFF_PARALLEL
+"""Owner override (2026-11-14): run .ai/platform/engine/handoff/kod/handoff with up to HANDOFF_PARALLEL
 (default 4) background handoff sessions at once instead of one. All other guards stay
 (kill switch, duplicate issue = exit 8, 5 h limit >= 85 % = exit 7). Daily limit 100 (owner 2026-11-14).
 
 In the repo since HOM-467 (was only in ~/.local/bin). Install in CT 103 once:
-    ln -sf ~/homelab/.claude/worktrees/main-ro/scripts/agent/handoff-par ~/.local/bin/handoff-par
+    ln -sf ~/homelab/.claude/worktrees/main-ro/.ai/platform/engine/handoff/kod/handoff-par ~/.local/bin/handoff-par
 2026-11-21: the shared main checkout can sit on an old branch; handoff is loaded from the
 detached worktree main-ro, moved to origin/main first (HOM-458: --on-demand was missing).
-HOM-544: the CT 103 resource brake of scripts/agent/pojemnosc (PSI CPU/memory, free memory,
+HOM-544: the CT 103 resource brake of .ai/platform/engine/tokens/kod/pojemnosc (PSI CPU/memory, free memory,
 `hamulec`) lowers the limit: half when the CT is busy, 1 when it is overloaded or short of
 memory. A brake that cannot be read keeps HANDOFF_PARALLEL. HANDOFF_PAR_BEZ_HAMULCA=1 skips it.
 """

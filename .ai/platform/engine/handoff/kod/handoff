@@ -26,7 +26,7 @@ branch and its local worktree. Linear is read with scripts/agent/linear; when th
 fails, the block says so and the session reads the issue itself.
 
 Bounded Context (HOM-381): when the issue has a label Obszar/<x> or an `Obszar: <x>`
-line mapped in .ai/orca/obszary.yaml, scripts/agent/kontekst adds the service or
+line mapped in .ai/orca/obszary.yaml, .ai/platform/engine/handoff/kod/kontekst adds the service or
 domain files after the issue state (instead of the OKF index), and every known MCP
 server outside the service's agent.yaml `mcp:` is passed as --disallowedTools.
 How to write the prompt after it: docs/agent-handoff.md.
@@ -40,11 +40,11 @@ one new commit (no force-push, the PR stays open) and follows the corrected prom
 supervisor (nadzorca, HOM-341) restarts stalled sessions with `--od dobry`.
 
 Usage:
-    scripts/agent/handoff --issue HOM-82 [--domain ci] "Continue HOM-82: PR 2 ..."
-    scripts/agent/handoff --issue HOM-82 --od dobry "Corrected instruction ..."   # replay
-    scripts/agent/handoff --check        # guards only, starts nothing
-    scripts/agent/handoff --tree [HOM-82]  # session chains from the log
-    scripts/agent/handoff --issue HOM-82 --rola poczta "..."   # role session (HOM-395)
+    .ai/platform/engine/handoff/kod/handoff --issue HOM-82 [--domain ci] "Continue HOM-82: PR 2 ..."
+    .ai/platform/engine/handoff/kod/handoff --issue HOM-82 --od dobry "Corrected instruction ..."   # replay
+    .ai/platform/engine/handoff/kod/handoff --check        # guards only, starts nothing
+    .ai/platform/engine/handoff/kod/handoff --tree [HOM-82]  # session chains from the log
+    .ai/platform/engine/handoff/kod/handoff --issue HOM-82 --rola poczta "..."   # role session (HOM-395)
 
 Role (HOM-395): --rola <service|domain|zaleznosci> writes ~/.claude/jobs/<id>/rola
 (JSON rola, zadanie) right after the start; the PreToolUse hook .claude/hooks/macierz-akcji.py
@@ -185,7 +185,7 @@ def start_line(issue, seq, branches):
 def preamble(name, issue, domain, parent_label, start):
     """Prepended to every prompt: identity first, so the title and the first line agree."""
     return (
-        f"Session {name}: {domain} work on {issue}, started by scripts/agent/handoff "
+        f"Session {name}: {domain} work on {issue}, started by .ai/platform/engine/handoff/kod/handoff "
         f"from {parent_label}. Work only on {issue}. Other issues: comments only, and only "
         "where this prompt asks for them (no status, label or code changes there; a new "
         f"follow-up issue is fine). {start}"

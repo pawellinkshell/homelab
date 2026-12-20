@@ -20,14 +20,14 @@ allowed too). The block tells the agent to use it instead of reading .ai/okf/ind
 Tools (HOM-381): agent.yaml `mcp:` lists the MCP servers the session may use besides
 BASE_MCP; handoff passes every other known server as `--disallowedTools mcp__<name>`.
 
-Used by scripts/agent/handoff (import) and by the Orca workflow homelab-pr (step
+Used by .ai/platform/engine/handoff/kod/handoff (import) and by the Orca workflow homelab-pr (step
 `context`, `--orca`). Read-only, stdlib only (CT 104 has no PyYAML).
 
 Usage:
-    scripts/agent/kontekst --issue HOM-381             # labels + description from Linear
-    scripts/agent/kontekst --labels paperless           # block for these labels
-    scripts/agent/kontekst --labels paperless --deny-mcp  # --disallowedTools values
-    scripts/agent/kontekst --orca                       # Orca step: task of $ORCA_RUN_FILE →
+    .ai/platform/engine/handoff/kod/kontekst --issue HOM-381             # labels + description from Linear
+    .ai/platform/engine/handoff/kod/kontekst --labels paperless           # block for these labels
+    .ai/platform/engine/handoff/kod/kontekst --labels paperless --deny-mcp  # --disallowedTools values
+    .ai/platform/engine/handoff/kod/kontekst --orca                       # Orca step: task of $ORCA_RUN_FILE →
                                                         # <git dir>/orca-kontekst.md, exit 0
 """
 import argparse

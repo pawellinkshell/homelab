@@ -104,7 +104,7 @@ TYPES = {
     # session with a role (data: rule, role, tool, target).
     "execution.action.denied": (None, "the action matrix denied a tool call of a role session "
                                 "(data: rule, role, tool, target); written by macierz-akcji"),
-    # HOM-443, context ai-capacity: Claude limit windows, no issue; written by scripts/agent/pojemnosc
+    # HOM-443, context ai-capacity: Claude limit windows, no issue; written by .ai/platform/engine/tokens/kod/pojemnosc
     # (data: okno 5h|tydzien, pct, reset). The matrix blocks every issue while one is exhausted.
     "ai-capacity.window.opened": (None, "a new limit window was seen (new reset time)"),
     "ai-capacity.window.exhausted": (None, "a limit window reached 100%; the matrix starts nothing"),

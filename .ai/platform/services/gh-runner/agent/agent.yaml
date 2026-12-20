@@ -1,5 +1,5 @@
 # CT 105 `gh-runner` (GitHub Actions runner) host agent (HOM-516). Class A (HOM-584): the agent merges it; its `mcp:` list narrows the session's MCP servers.
-# Context injection: scripts/agent/kontekst via .ai/orca/obszary.yaml.
+# Context injection: .ai/platform/engine/handoff/kod/kontekst via .ai/orca/obszary.yaml.
 service: gh-runner
 kind: host
 domain: agent-factory

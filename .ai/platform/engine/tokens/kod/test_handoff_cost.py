@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/agent/handoff-cost (HOM-343) on fixture transcripts."""
+"""Tests for .ai/platform/engine/tokens/kod/handoff-cost (HOM-343) on fixture transcripts."""
 import contextlib
 import importlib.util
 import io

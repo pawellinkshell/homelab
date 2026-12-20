@@ -12,7 +12,7 @@ backlog/unstarted/started) the matrix gives `executable: true/false`, a status a
                                                                           (rule retry-limit)
               a Claude limit window (5 h or weekly) is exhausted: last ledger event
               ai-capacity.window.exhausted and its reset not passed (rule capacity, HOM-443;
-              every issue that is not running; events from scripts/agent/pojemnosc)
+              every issue that is not running; events from .ai/platform/engine/tokens/kod/pojemnosc)
               the issue used up its budget since the owner last answered it: more than
               BUDGET_RUNS engine runs, BUDGET_USD of their costUsd or BUDGET_SESSIONS
               background sessions (rule budget, HOM-392; see budget())
@@ -142,7 +142,7 @@ _POJ = []
 
 
 def pojemnosc():
-    """scripts/agent/pojemnosc as a module (pure state/exhausted), loaded once."""
+    """.ai/platform/engine/tokens/kod/pojemnosc as a module (pure state/exhausted), loaded once."""
     if not _POJ:
         _POJ.append(load("pojemnosc_mod", POJEMNOSC))
     return _POJ[0]

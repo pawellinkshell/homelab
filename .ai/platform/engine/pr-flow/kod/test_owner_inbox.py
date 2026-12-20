@@ -297,7 +297,7 @@ class OwnerInboxTest(unittest.TestCase):
         self.assertEqual(calls[0], ["update", "HOM-7", "--remove-label", "czeka-na-właściciela"])
         self.assertEqual(calls[1][:2], ["comment", "HOM-7"])
         self.assertIn("Sprawdzone w skrzynce: PR scalony", calls[1][2])
-        self.assertIn("scripts/agent/handoff --model opus --issue HOM-7", out)
+        self.assertIn(".ai/platform/engine/handoff/kod/handoff --model opus --issue HOM-7", out)
         self.assertIn("sprawdzi sesję skrzynki", out)
         self.assertIn("HOM-7", json.loads(Path(os.environ["OWNER_INBOX_STATE"]).read_text())["wake"])
         self.run_cli("woke", "HOM-7")
@@ -341,11 +341,11 @@ class OwnerInboxTest(unittest.TestCase):
         self.assertEqual(started, [])
 
     def test_empty_list_still_shows_pending_wake(self):
-        self.m.save_state({"wake": {"HOM-7": {"when": "x", "next": ["NEXT: scripts/agent/handoff x"]}}})
+        self.m.save_state({"wake": {"HOM-7": {"when": "x", "next": ["NEXT: .ai/platform/engine/handoff/kod/handoff x"]}}})
         rc, out = self.run_cli("list")
         self.assertIn("nic", out)
         self.assertIn("<!-- agent -->", out)
-        self.assertIn("AGENT: still to wake HOM-7: NEXT: scripts/agent/handoff x", out)
+        self.assertIn("AGENT: still to wake HOM-7: NEXT: .ai/platform/engine/handoff/kod/handoff x", out)
 
     def test_handoff_line_is_shell_quoted(self):
         import shlex
@@ -354,9 +354,9 @@ class OwnerInboxTest(unittest.TestCase):
         self.m.linear.main = lambda argv: 0
         self.m.agents = lambda: []
         rc, out = self.run_cli("done", "HOM-7")
-        line = [x for x in out.splitlines() if x.startswith("NEXT: scripts/agent/handoff")][0]
+        line = [x for x in out.splitlines() if x.startswith("NEXT: .ai/platform/engine/handoff/kod/handoff")][0]
         argv = shlex.split(line[len("NEXT: "):])
-        self.assertEqual(argv[:7], ["scripts/agent/handoff", "--model", "opus", "--issue", "HOM-7",
+        self.assertEqual(argv[:7], [".ai/platform/engine/handoff/kod/handoff", "--model", "opus", "--issue", "HOM-7",
                                     "--domain", "impl"])
         self.assertEqual(len(argv), 8)                   # the whole prompt is one argument
         self.assertIn("`rm -rf x` i $(touch y); 'q'", argv[7])

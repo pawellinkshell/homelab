@@ -53,7 +53,7 @@ def main():
             "additionalContext": (
                 "Context is %dk tokens, past the ~150k handoff threshold (CLAUDE.md, HOM-1008). "
                 "Finish the current step, checkpoint (Linear comment, memory, push), then hand off "
-                "(scripts/agent/handoff) or tell the owner to continue in a new session. "
+                "(.ai/platform/engine/handoff/kod/handoff) or tell the owner to continue in a new session. "
                 "Do not start new work here." % (ctx // 1000)),
         },
         "systemMessage": "Kontekst sesji: %d tys. tokenów (próg ~150 tys.). Pora na handoff albo nową sesję "

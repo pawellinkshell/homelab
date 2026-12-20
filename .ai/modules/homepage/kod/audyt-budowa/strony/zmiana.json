@@ -47,8 +47,8 @@
    "kto": "auto",
    "co": "handoff uruchamia sesję w tle w CT 103 z przypiętym modelem. Do polecenia dokłada stan zadania z Linear i kontekst domeny (słownik, granice), więc agent nie czyta całego repo. Liczba startów zależy od tego, ile zostało w oknie limitu.",
    "jak": [
-    "scripts/agent/handoff --model opus --issue HOM-xx",
-    "scripts/agent/kontekst",
+    ".ai/platform/engine/handoff/kod/handoff --model opus --issue HOM-xx",
+    ".ai/platform/engine/handoff/kod/kontekst",
     "limit-guard: etapy plan → done"
    ],
    "zdarzenia": [
@@ -230,7 +230,7 @@
    "kto": "auto",
    "co": "Na końcu jednostki pracy: komentarz w Linear, pamięć, push, potem handoff do następnej sesji albo archiwum. Sesja nigdy nie czeka bezczynnie na Ciebie.",
    "jak": [
-    "scripts/agent/handoff …",
+    ".ai/platform/engine/handoff/kod/handoff …",
     "claude stop <id>"
    ],
    "zdarzenia": [

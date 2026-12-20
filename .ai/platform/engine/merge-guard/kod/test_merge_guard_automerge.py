@@ -343,7 +343,7 @@ class K5(K5Harness):
     def test_a2_class_b_without_a_deploy_dir(self):
         pr = self.ready(37, "B")
         src = base.FakeSource([pr])
-        self.github.files[37] = ["scripts/agent/handoff"]
+        self.github.files[37] = [".ai/platform/engine/handoff/kod/handoff"]
         self.tick(src)
         self.tick(src)
         [deploy] = self.done("DEPLOY")

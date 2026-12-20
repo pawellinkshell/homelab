@@ -6,7 +6,7 @@ Agent Claude Code w CT 103 sam czyści kontekst. Po skończonym etapie zapisuje 
 
 1. Agent kończy etap: PR z zielonym CI albo wdrożenie sprawdzone na hoście.
 2. Zapisuje checkpoint: komentarz w zadaniu Linear (co zrobione, co zostało, gałąź), pamięć agenta, wypchnięta gałąź.
-3. Uruchamia [`scripts/agent/handoff`](https://github.com/pawellinkshell/homelab/blob/main/scripts/agent/handoff) `--issue HOM-xx --domain <rodzaj>`. Skrypt startuje w tle nową sesję (`claude --bg --remote-control --name "HOM-xx · rodzaj · #n" --permission-mode auto`) z krótkim poleceniem.
+3. Uruchamia [`.ai/platform/engine/handoff/kod/handoff`](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/handoff/kod/handoff) `--issue HOM-xx --domain <rodzaj>`. Skrypt startuje w tle nową sesję (`claude --bg --remote-control --name "HOM-xx · rodzaj · #n" --permission-mode auto`) z krótkim poleceniem.
 4. Nowa sesja jest widoczna w aplikacji Claude i na claude.ai/code pod nazwą `HOM-xx · rodzaj · #n`. Zaczyna z czystym kontekstem: CLAUDE.md, pamięć, Linear, git.
 5. Stara sesja wysyła jedną wiadomość z linkiem do nowej, a potem sama się archiwizuje (patrz „Sprzątanie sesji”).
 
@@ -24,12 +24,12 @@ Nazwa sesji ma trzy części, np. `HOM-171 · ci · #3`:
 | `ci` | rodzaj pracy (`--domain`): `research` (rozpoznanie), `impl` (implementacja, domyślny), `ci` (naprawa CI), `review` (przegląd PR), `conflict` (konflikt z `main`), `deploy` (wdrożenie na hoście), `docs` (dokumentacja), `ops` (utrzymanie, sprzątanie) |
 | `#3` | numer kolejnej sesji dla tego zadania |
 
-Każde przekazanie zapisuje w logu, z której sesji wyszło (`parent`) i jaki identyfikator dostała nowa sesja (`session`). Pierwsze zdanie polecenia nowej sesji mówi, kim jest, nad czym pracuje i kto ją uruchomił, np. „Session HOM-171 · ci · #3: ci work on HOM-171, started by scripts/agent/handoff from session HOM-171 · impl · #2 (80b691a5)”.
+Każde przekazanie zapisuje w logu, z której sesji wyszło (`parent`) i jaki identyfikator dostała nowa sesja (`session`). Pierwsze zdanie polecenia nowej sesji mówi, kim jest, nad czym pracuje i kto ją uruchomił, np. „Session HOM-171 · ci · #3: ci work on HOM-171, started by .ai/platform/engine/handoff/kod/handoff from session HOM-171 · impl · #2 (80b691a5)”.
 
 Drzewo sesji (kto kogo uruchomił, stan, model):
 
 ```
-$ scripts/agent/handoff --tree HOM-171
+$ .ai/platform/engine/handoff/kod/handoff --tree HOM-171
 HOM-171
    from session f6f210ad
    └─ HOM-171 · impl · #1  80b691a5  closed  2026-11-14 09:12  opus
@@ -83,7 +83,7 @@ Polecenie nowej sesji ma dwie części. Pierwszą dokleja skrypt, drugą pisze s
 
 Sesja nie pobiera tego ponownie; resztę (starsze komentarze, dokumenty) czyta tylko wtedy, gdy jej potrzebuje. Gdy Linear nie odpowiada, blok o tym mówi, a sesja czyta zadanie sama. Przekazanie nie jest wtedy blokowane.
 
-**Kontekst usługi (Bounded Context)** ([HOM-381](https://linear.app/pawel-linkshell-homelab/issue/HOM-381)). Zadanie wskazuje usługę albo domenę etykietą z grupy „Obszar” (np. `Obszar/paperless`) albo osobną linią w opisie `Obszar: paperless`. Mapowanie etykieta → folder jest w jednym pliku: [`.ai/orca/obszary.yaml`](https://github.com/pawellinkshell/homelab/blob/main/.ai/orca/obszary.yaml). Wtedy `scripts/agent/kontekst` dokleja za stanem zadania:
+**Kontekst usługi (Bounded Context)** ([HOM-381](https://linear.app/pawel-linkshell-homelab/issue/HOM-381)). Zadanie wskazuje usługę albo domenę etykietą z grupy „Obszar” (np. `Obszar/paperless`) albo osobną linią w opisie `Obszar: paperless`. Mapowanie etykieta → folder jest w jednym pliku: [`.ai/orca/obszary.yaml`](https://github.com/pawellinkshell/homelab/blob/main/.ai/orca/obszary.yaml). Wtedy `.ai/platform/engine/handoff/kod/kontekst` dokleja za stanem zadania:
 
 - pliki z listy `context` w `agent.yaml` usługi (`card.md`, `generated.md`, słownik domeny), niezmienniki z uzasadnieniem, dozwolone ścieżki zapisu, zakazy i narzędzia; dla modułu `agent.yaml` i niezmienniki pochodzą z `.ai/modules/<moduł>/agent/` (HOM-928), dla usługi platformy z `.ai/platform/services/<usługa>/agent/`;
 - dla domeny: plik domeny ze słownikiem i ścieżki kart jej usług.
@@ -93,7 +93,7 @@ Bez etykiety i bez linii `Obszar:` ([HOM-513](https://linear.app/pawel-linkshell
 
 Agent czyta ten blok zamiast indeksu OKF. Blok ma do 45 tys. znaków (blok modułu Paperless to ok. 37 tys.); pliki ponad limit są tylko wymienione. Serwery MCP spoza listy `mcp:` w `agent.yaml` (poza `okf` i Linearem) dostają `--disallowedTools mcp__<nazwa>`, np. sesja Paperless nie widzi przeglądarki. Polecenia powłoki (`ssh pve`, `ssh asus`) nie są zawężane: reguły prefiksów Claude Code nie odróżniają pewnie `ssh pve` od `ssh pve-op`, a ścieżki hosta i tak pilnuje claude-gate. Konektory claude.ai poza Linearem (np. Gmail) nie są widoczne w lokalnej konfiguracji, więc też nie są blokowane. To zapisane luki. Zadanie bez etykiety z mapowania działa jak dotąd.
 
-Pomiar: `scripts/agent/handoff-cost --since <dzień> --sessions --issues HOM-a,HOM-b` pokazuje dla każdej sesji tokeny do pierwszej zmiany (Edit/Write) i kolumnę `bounded`. Punkt odniesienia bez kontekstu (sesje `impl` zadań Paperless): HOM-361 0,84 mln, HOM-358 7,85 mln, HOM-108 1,16 mln tokenów. Gdy jakiś model (także doradcy) nie ma ceny, `handoff-cost` liczy pozostałe żądania i dopisuje `INCOMPLETE: …` (w JSON `unpriced_requests`): kwota jest wtedy dolną granicą (HOM-1081).
+Pomiar: `.ai/platform/engine/tokens/kod/handoff-cost --since <dzień> --sessions --issues HOM-a,HOM-b` pokazuje dla każdej sesji tokeny do pierwszej zmiany (Edit/Write) i kolumnę `bounded`. Punkt odniesienia bez kontekstu (sesje `impl` zadań Paperless): HOM-361 0,84 mln, HOM-358 7,85 mln, HOM-108 1,16 mln tokenów. Gdy jakiś model (także doradcy) nie ma ceny, `handoff-cost` liczy pozostałe żądania i dopisuje `INCOMPLETE: …` (w JSON `unpriced_requests`): kwota jest wtedy dolną granicą (HOM-1081).
 
 **2. Treść od sesji przekazującej.** Agent pisze ją po angielsku i trzyma się zasad:
 
@@ -172,7 +172,7 @@ Sesja w tle zatrzymuje się na prośbie o zgodę, której nikt nie widzi. Tak ut
 
 ## Stan sesji w tle dla nadzorcy ([HOM-305](https://linear.app/pawel-linkshell-homelab/issue/HOM-305))
 
-Nadzorca `homelab-ea` przy każdym ticku sprawdza, które sesje w tle skończyły pracę, i je zatrzymuje. Do tej pory czytał w tym celu logi sesji (`claude logs <id> | tail -40`). Każdy taki odczyt to kolejne wywołanie modelu z całym kontekstem nadzorcy. Skrypt `scripts/agent/sesje-stan` podaje stan każdej sesji w jednej linii, bez modelu i bez Jev:
+Nadzorca `homelab-ea` przy każdym ticku sprawdza, które sesje w tle skończyły pracę, i je zatrzymuje. Do tej pory czytał w tym celu logi sesji (`claude logs <id> | tail -40`). Każdy taki odczyt to kolejne wywołanie modelu z całym kontekstem nadzorcy. Skrypt `.ai/platform/engine/handoff/kod/sesje-stan` podaje stan każdej sesji w jednej linii, bez modelu i bez Jev:
 
 ```
 5c31b441  working            0m  HOM-305 · impl · #1  | running tests
@@ -201,11 +201,11 @@ Skąd skrypt bierze dane:
 Reguły po kolei: komunikat limitu w opisie → `limit-or-error`. `needsAsk` → `asking-owner`. Sesja skończona albo `blocked`: tekst o właścicielu („Dla właściciela”, „czeka na Twój merge”, „class C” itd.) → `asking-owner`, inaczej `finished`. Sesja `working`: świeża → `working`, a cicha dłużej niż `--stall` minut → `stalled`, chyba że końcówka logu zawiera raport końcowy (stan `working` bywa nieaktualny po raporcie). Świeżo pracującej sesji skrypt nigdy nie uznaje za skończoną. Brak `state.json` nigdy nie daje `finished`, a sesja `working` z nieczytelnym transkryptem dostaje `uncertain`.
 
 ```
-scripts/agent/sesje-stan                    # żywe sesje w tle
-scripts/agent/sesje-stan --json             # to samo dla skryptów
-scripts/agent/sesje-stan --all --hours 12   # także zakończone z ostatnich 12 h
-scripts/agent/sesje-stan score PLIK.jsonl   # trafność na zbiorze z HOM-303
-scripts/agent/sesje-stan ticks TRANSKRYPT.jsonl [--since 2026-11-16T00:00]   # koszt ticków nadzorcy
+.ai/platform/engine/handoff/kod/sesje-stan                    # żywe sesje w tle
+.ai/platform/engine/handoff/kod/sesje-stan --json             # to samo dla skryptów
+.ai/platform/engine/handoff/kod/sesje-stan --all --hours 12   # także zakończone z ostatnich 12 h
+.ai/platform/engine/handoff/kod/sesje-stan score PLIK.jsonl   # trafność na zbiorze z HOM-303
+.ai/platform/engine/handoff/kod/sesje-stan ticks TRANSKRYPT.jsonl [--since 2026-11-16T00:00]   # koszt ticków nadzorcy
 ```
 
 ### Trafność na zbiorze z HOM-303
@@ -265,7 +265,7 @@ Sesji, która utknęła albo poszła złą drogą, nie naprawiamy ([HOM-396](htt
 ```bash
 ~/homelab/.ai/platform/engine/ledger/kod/zdarzenie punkt HOM-396                     # ostatni dobry stan
 ~/homelab/.ai/platform/engine/ledger/kod/zdarzenie punkt HOM-396 "execution.stage.reached stage=plan"
-scripts/agent/handoff --model opus --issue HOM-396 --domain impl --od "execution.stage.reached stage=plan" "Zrób plan od nowa bez ..."
+.ai/platform/engine/handoff/kod/handoff --model opus --issue HOM-396 --domain impl --od "execution.stage.reached stage=plan" "Zrób plan od nowa bez ..."
 ```
 
 Odpowiedź właściciela ([HOM-441](https://linear.app/pawel-linkshell-homelab/issue/HOM-441)): nadzorca co tick zapamiętuje otwarte zadania z etykietą `czeka-na-właściciela`. Gdy etykieta zniknie albo zadanie zostanie zamknięte, zapisuje `factory.owner_ask.answered` z czasem czekania od ostatniego komentarza „Dla właściciela”. Sam komentarz właściciela nie wystarcza: agenci i właściciel piszą w Linearze z tego samego konta. To pierwszy typ w nowej konwencji nazw `<kontekst>.<rzecz>.<czasownik w przeszłym>`; stare typy działają dalej.
@@ -313,11 +313,11 @@ Każde zdarzenie ma `id`, więc powtórny import niczego nie dubluje. Każdy prz
 |---|---|
 | Wyłączyć przekazywanie | `touch ~/.config/homelab/handoff-disabled` |
 | Włączyć z powrotem | `rm ~/.config/homelab/handoff-disabled` |
-| Stan i licznik dzienny | `~/homelab/scripts/agent/handoff --check` |
+| Stan i licznik dzienny | `~/homelab/.ai/platform/engine/handoff/kod/handoff --check` |
 | Log przekazań | `~/.local/state/claude-handoff/log.jsonl` |
-| Drzewo sesji | `~/homelab/scripts/agent/handoff --tree [HOM-xx]` |
+| Drzewo sesji | `~/homelab/.ai/platform/engine/handoff/kod/handoff --tree [HOM-xx]` |
 | Lista sesji | `~/.local/bin/claude agents --json` |
-| Stan sesji w tle (jedna linia na sesję) | `~/homelab/scripts/agent/sesje-stan` |
+| Stan sesji w tle (jedna linia na sesję) | `~/homelab/.ai/platform/engine/handoff/kod/sesje-stan` |
 | Dziennik zdarzeń fabryki (HOM-379) | `~/.local/state/homelab/zdarzenia.jsonl`, `~/homelab/.ai/platform/engine/ledger/kod/zdarzenie stan HOM-xx` |
 | Zatrzymać sesję w tle | `~/.local/bin/claude stop <id>` |
 
@@ -349,7 +349,7 @@ Kody wyjścia: 2 zła składnia albo nieznana nazwa (status, etykieta, projekt),
 ## Koszt kontekstu: karty OKF i strażnik cache (HOM-179)
 
 - **Karty OKF** (`.ai/okf/`, po angielsku, dla agentów): jedna krótka karta na moduł (do 60 linii). Agent zaczyna od strony `quickstart` (mapa „zadanie → karta”), potem czyta tylko potrzebne karty zamiast całej dokumentacji. Karty są w formacie OKF v0.3 (format: `.ai/okf-format.md`, indeks: `.ai/okf/index.md` w sekcjach według 7 domen z event stormingu). Zmiana w module aktualizuje kartę w tym samym PR. Pilnuje tego `scripts/checks/check_okf.py` w `run_checks.py`: zmiana pliku z `code_refs` karty bez zmiany samej karty to błąd (wyjątek: linia `OKF-unchanged: <karta>` w opisie commita), a karta po terminie `stale_after` wymaga sprawdzenia. Skill: `.claude/skills/okf`.
-- **Strażnik cache** (`.claude/hooks/cache-guard.py`, [HOM-1606](https://linear.app/pawel-linkshell-homelab/issue/HOM-1606)): cache kontekstu żyje godzinę. Po przerwie ponad 60 min w sesji z kontekstem ponad 70 tys. tokenów (progi z pomiaru w HOM-1606) pierwsza wiadomość jest zatrzymana. Wcześniej Haiku 5.5 (`claude -p --model claude-haiku-5-5`, ok. 0,01–0,02 USD, kilka sekund) pisze z transkryptu polecenie dla nowej sesji w formacie `scripts/agent/handoff` i zapisuje je w `~/.cache/claude-cache-guard/handoff-<id ostatniej odpowiedzi>.md`. Komunikat podaje przerwę, rozmiar kontekstu, koszt wznowienia (zapis cache wg cennika z `.ai/platform/engine/tokens/kod/task-cost`) i ścieżkę pliku. Taniej: nowa sesja z treścią pliku jako poleceniem. Wysłanie wiadomości jeszcze raz przechodzi do starej sesji. Dla tej samej ostatniej odpowiedzi modelu podsumowanie powstaje raz. Bez polecenia `claude`, przy błędzie API (np. limit 5 h) albo po 60 s wiadomość przechodzi od razu, z komunikatem dlaczego. Poniżej progów hook nic nie woła (< 200 ms). Wyłączenie: zmienna środowiskowa `CACHE_GUARD=0` przed startem sesji.
+- **Strażnik cache** (`.claude/hooks/cache-guard.py`, [HOM-1606](https://linear.app/pawel-linkshell-homelab/issue/HOM-1606)): cache kontekstu żyje godzinę. Po przerwie ponad 60 min w sesji z kontekstem ponad 70 tys. tokenów (progi z pomiaru w HOM-1606) pierwsza wiadomość jest zatrzymana. Wcześniej Haiku 5.5 (`claude -p --model claude-haiku-5-5`, ok. 0,01–0,02 USD, kilka sekund) pisze z transkryptu polecenie dla nowej sesji w formacie `.ai/platform/engine/handoff/kod/handoff` i zapisuje je w `~/.cache/claude-cache-guard/handoff-<id ostatniej odpowiedzi>.md`. Komunikat podaje przerwę, rozmiar kontekstu, koszt wznowienia (zapis cache wg cennika z `.ai/platform/engine/tokens/kod/task-cost`) i ścieżkę pliku. Taniej: nowa sesja z treścią pliku jako poleceniem. Wysłanie wiadomości jeszcze raz przechodzi do starej sesji. Dla tej samej ostatniej odpowiedzi modelu podsumowanie powstaje raz. Bez polecenia `claude`, przy błędzie API (np. limit 5 h) albo po 60 s wiadomość przechodzi od razu, z komunikatem dlaczego. Poniżej progów hook nic nie woła (< 200 ms). Wyłączenie: zmienna środowiskowa `CACHE_GUARD=0` przed startem sesji.
 - **Próg kontekstu** (`.claude/hooks/kontekst-prog.py`, [HOM-1008](https://linear.app/pawel-linkshell-homelab/issue/HOM-1008)): po narzędziu, gdy kontekst sesji przekroczy 150 tys. tokenów, a potem co kolejne 50 tys. (i ponownie po kompakcji, która obniżyła kontekst), agent dostaje polecenie checkpointu i przekazania pracy, a Ty komunikat „Kontekst sesji: … tys. tokenów”.
 - **Strażnik limitu** (`.claude/hooks/limit-guard.py`, HOM-183): po każdym narzędziu (najwyżej co 2 min) w sesji z kontekstem ponad 100 tys. tokenów prognozuje, za ile minut limit 5 h dojdzie do 100% (odczyty `claude-usage` z ostatniej godziny), i porównuje to z czasem potrzebnym na dokończenie zadania (z pliku postępu sesji). Gdy limit skończy się wcześniej, a cache nie przetrwa czekania na odnowienie, dokłada decyzję: przed PR `/compact`, od PR wzwyż przekazanie (handoff). Sesja w tle wykonuje ją sama (zamiast `/compact` robi handoff), w Twojej sesji pojawia się ostrzeżenie. Przypadki graniczne rozstrzyga Jev (8 s, inaczej `compact`). Każda zmiana decyzji trafia do `~/.local/state/claude-limit-guard/decisions.jsonl`; progi są w jednym miejscu na początku skryptu.
 - **Kursor pracy** (`.claude/hooks/kursor.py`, [HOM-219](https://linear.app/pawel-linkshell-homelab/issue/HOM-219)): po `/clear` sesja ma nowy identyfikator, ale okno (proces Claude Code) zostaje. Po każdym narzędziu hook zapisuje dla okna zadanie HOM, nad którym agent pracuje: z polecenia Bash (pierwsze wystąpienie: temat commita, `--issue`, nazwa gałęzi lub worktree) albo z identyfikatora zadania w wywołaniu Linear. Treść edytowanych i czytanych plików się nie liczy. Gdy żadne nie pada, zadanie z gałęzi, na którą agent właśnie przeszedł. Do tego gałąź, katalog i transkrypt (`~/.local/state/claude-kursor/<pid>.json`). Krótkie „kontynuuj”, „dalej” albo „continue” dostaje w kontekście kursor tego okna: zadanie, gałąź, katalog i ostatnie zdanie agenta przed `/clear`, oraz listę innych żywych okien z ich zadaniami. „kontynuuj HOM-xx” wznawia wskazane zadanie i ostrzega, gdy pracuje nad nim inne okno (wtedy SendMessage zamiast drugiej pracy). Bez kursora agent wypisuje otwarte kursory i pyta jednym zdaniem, które wznowić; nie zgaduje.
@@ -458,7 +458,7 @@ Odmowa wraca do sesji z nazwą reguły i jest zdarzeniem `execution.action.denie
 **Sekrety w treści wychodzącej (HOM-524).** Hook `PreToolUse` [`.claude/hooks/sekrety-wychodzace.py`](https://github.com/pawellinkshell/homelab/blob/main/.claude/hooks/sekrety-wychodzace.py) zatrzymuje wywołanie, które publikuje tekst z wartością sekretu: `gh pr|issue create|edit|comment|review`, `gh api`, `.ai/platform/engine/pr-flow/kod/linear comment|create|update` oraz zapis komentarza lub zadania przez MCP Linear. Sprawdza treść polecenia, pliki podane w `--body-file`, `-F`, `-f` oraz pliki czytane w chwili uruchomienia: `--body "$(cat plik)"`, `$(<plik)`, `cat plik | gh pr comment 1 -F -`, `< plik`, `head`/`tail` (HOM-546), a także `sed`, `jq`, `awk`, `envsubst`, `xargs` i ścieżki względne po `cd katalog &&` (HOM-601). Ścieżka ze zmiennej (`$PLIK`) nie jest sprawdzana. Zapis MCP Linear jest sprawdzany dla każdego serwera Linear MCP. Reguły wartości (tokeny GitHub, Linear, Anthropic, klucze prywatne, JWT, tokeny PVE, hasła w URL, `NAZWA_TOKEN=wartość`) są w [`scripts/checks/check_secrets.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/checks/check_secrets.py). Nazwa zmiennej, ścieżka pliku i odwołanie (`$X`, `{{HOMEPAGE_VAR_X}}`) przechodzą. Powód odmowy pokazuje tylko 4 pierwsze znaki wartości. Działa w CT 103 (`.claude/settings.json`).
 
 ```bash
-~/homelab/scripts/agent/handoff --issue HOM-12 --rola poczta --model sonnet "..."   # sesja z rolą
+~/homelab/.ai/platform/engine/handoff/kod/handoff --issue HOM-12 --rola poczta --model sonnet "..."   # sesja z rolą
 ~/homelab/.ai/platform/engine/ledger/kod/zdarzenie lista -n 20 | grep action.denied                  # odmowy
 ```
 
@@ -466,4 +466,4 @@ Hook to barierka dla współpracującego agenta, nie piaskownica: zapisów przez
 
 ## Testy
 
-`python3 scripts/agent/test_handoff.py` (udawany `claude`, nie startuje sesji), `python3 .ai/platform/engine/pr-flow/kod/test_linear.py` (udawane API Linear, bez sieci), `python3 .ai/platform/engine/pr-flow/kod/test_owner_inbox.py` (skrzynka, udawane API i `claude`), `python3 scripts/agent/test_sesje_stan.py` (stan sesji, udawane katalogi zadań i `claude`), `python3 .ai/platform/engine/pr-flow/kod/test_affected_paths.py` (ścieżki zadania, udawane repo), `python3 .ai/platform/engine/pr-flow/kod/test_macierz.py` (macierz wykonywalności, bez sieci), `python3 .claude/hooks/test_macierz_akcji.py` (macierz akcji, udawane repo i dziennik).
+`python3 .ai/platform/engine/handoff/kod/test_handoff.py` (udawany `claude`, nie startuje sesji), `python3 .ai/platform/engine/pr-flow/kod/test_linear.py` (udawane API Linear, bez sieci), `python3 .ai/platform/engine/pr-flow/kod/test_owner_inbox.py` (skrzynka, udawane API i `claude`), `python3 .ai/platform/engine/handoff/kod/test_sesje_stan.py` (stan sesji, udawane katalogi zadań i `claude`), `python3 .ai/platform/engine/pr-flow/kod/test_affected_paths.py` (ścieżki zadania, udawane repo), `python3 .ai/platform/engine/pr-flow/kod/test_macierz.py` (macierz wykonywalności, bez sieci), `python3 .claude/hooks/test_macierz_akcji.py` (macierz akcji, udawane repo i dziennik).

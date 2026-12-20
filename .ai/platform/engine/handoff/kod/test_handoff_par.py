@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/agent/handoff-par (HOM-467): the parallel override, with a fake handoff."""
+"""Tests for .ai/platform/engine/handoff/kod/handoff-par (HOM-467): the parallel override, with a fake handoff."""
 import importlib.machinery
 import importlib.util
 import os
@@ -55,7 +55,8 @@ class Override(unittest.TestCase):
     def test_fallback_without_worktree(self):
         par = load_par(4)
         par.WT = "/nonexistent/main-ro"
-        self.assertTrue(par.handoff_path().endswith("homelab/scripts/agent/handoff"))
+        # ~/homelab of this host decides: the new folder, or the old one before the move (HOM-1821)
+        self.assertRegex(par.handoff_path(), r"homelab/(\.ai/platform/engine/handoff/kod|scripts/agent)/handoff$")
 
 
     def fake_brake(self, sloty, poziom):

@@ -175,7 +175,7 @@
      "trigger": "manual",
      "schedule": "po jednostce pracy",
      "host": "CT 103",
-     "source": "scripts/agent/handoff, docs/agent-handoff.md",
+     "source": ".ai/platform/engine/handoff/kod/handoff, docs/agent-handoff.md",
      "steps": [
       {
        "name": "handoff --issue HOM-xx [--model] [--domain]",
@@ -3473,7 +3473,7 @@
    "name": "Sesja agenta",
    "kind": "auto",
    "short": "macierz wykonywalności, potem handoff uruchamia sesję w CT 103",
-   "source": ".ai/platform/engine/pr-flow/kod/macierz, scripts/agent/handoff, scripts/agent/kontekst, docs/agent-handoff.md",
+   "source": ".ai/platform/engine/pr-flow/kod/macierz, .ai/platform/engine/handoff/kod/handoff, .ai/platform/engine/handoff/kod/kontekst, docs/agent-handoff.md",
    "desc": "Jedna sesja = jedno zadanie. Przed startem macierz wykonywalności (bez modelu) sprawdza, czy zadanie nie czeka na Ciebie, nie jest zablokowane, nie przekroczyło budżetu i czy jest wolne miejsce. handoff dokłada kontekst domeny i stan zadania z Linear, a tempo startów zależy od zapasu okna limitu.",
    "points": [
     {

@@ -36,7 +36,7 @@ TASK_COST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
 SYSTEM = """You write the handoff prompt for a fresh Claude Code session that continues the work of an \
 old session whose prompt cache expired. Input: the old session's transcript, condensed, oldest to \
 newest, cut at the start. Output only the prompt text: English, at most 250 words, no preamble, no \
-headings. Rules of scripts/agent/handoff (docs/agent-handoff.md, part 2):
+headings. Rules of .ai/platform/engine/handoff/kod/handoff (docs/agent-handoff.md, part 2):
 1. Start with "Continue HOM-<n>: " when the session works on a Linear issue.
 2. One unit of work: what is done (commits, PR numbers, SHAs, branch), what this session does next.
 3. Refer, do not copy: name the Linear issue, branch, files and cards instead of repeating them.
@@ -215,7 +215,7 @@ def main():
     print(json.dumps({
         "decision": "block",
         "reason": head + "Podsumowanie handoff (Haiku): %s. Taniej: nowa sesja z tym plikiem jako "
-                  "poleceniem (w CT 103: scripts/agent/handoff --model <opus|sonnet> --issue HOM-xx "
+                  "poleceniem (w CT 103: .ai/platform/engine/handoff/kod/handoff --model <opus|sonnet> --issue HOM-xx "
                   "\"$(cat %s)\"). Aby mimo to kontynuować tutaj, wyślij wiadomość jeszcze raz." % (
                       summary, summary),
     }))

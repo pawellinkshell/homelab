@@ -1,6 +1,6 @@
 # Invariants of module poczta (HOM-867 T6.3a), kinds as in Service folders (.ai/okf-format.md).
 # Checked rules copied from the old service folder's invariants.yaml (removed in HOM-1457); service_facts.py checks the
-# rules of this file against .ai/modules/poczta/kod/docker-compose.yml (HOM-992). scripts/agent/kontekst
+# rules of this file against .ai/modules/poczta/kod/docker-compose.yml (HOM-992). .ai/platform/engine/handoff/kod/kontekst
 # puts the rules of this file into the prompt (HOM-928). Process rules of the mail context alone
 # moved here from .ai/domains/papers-and-money/domena.yaml (mail-archive-read-only, jev-daily-cap)
 # as documented rules, plus rules from the old service card and agent profile.

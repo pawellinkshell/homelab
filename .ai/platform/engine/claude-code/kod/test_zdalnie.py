@@ -40,7 +40,7 @@ if __name__ == "__main__":
     sys.exit(int(os.environ.get("STUB_RC", "0")))
 """
 SCRIPTS = {"pr-review": "scripts/agent/pr-review", "automerge": "scripts/agent/automerge",
-           "handoff": "scripts/agent/handoff", "wdroz": ".ai/platform/services/smoke/kod/wdroz.py"}
+           "handoff": ".ai/platform/engine/handoff/kod/handoff", "wdroz": ".ai/platform/services/smoke/kod/wdroz.py"}
 
 # The fake CT 103: `ssh … ct103` runs the gate with the environment of "CT 103".
 FAKE_SSH = """#!/usr/bin/env python3

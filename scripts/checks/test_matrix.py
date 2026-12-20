@@ -147,13 +147,13 @@ class TestSelection(unittest.TestCase):
     def test_macierz_change_lists_replay_as_advisory(self):  # HOM-384, HOM-859 A1
         """macierz-replay is advisory: the macierz type still names it, run_checks never runs it."""
         self.assertEqual(M["oracles"]["macierz-replay"]["stage"], "advisory")
-        for path in ("scripts/agent/macierz", "scripts/agent/pojemnosc"):
+        for path in ("scripts/agent/macierz", ".ai/platform/engine/tokens/kod/pojemnosc"):
             with self.subTest(path):
                 self.assertNotIn("macierz-replay", oracles([path]))
                 listed = {oid for oid, _, _ in matrix.oracles_for(M, matrix.types_for(M, [path]))}
                 self.assertIn("macierz-replay", listed)
         self.assertNotIn("macierz-replay",
-                         {oid for oid, _, _ in matrix.oracles_for(M, matrix.types_for(M, ["scripts/agent/handoff"]))})
+                         {oid for oid, _, _ in matrix.oracles_for(M, matrix.types_for(M, [".ai/platform/engine/handoff/kod/handoff"]))})
         every = {oid for oid, _, _ in run_checks.select([], set(), run_all=True, m=M)}
         self.assertNotIn("macierz-replay", every)  # --all runs every stage-checks oracle only
 
@@ -228,7 +228,7 @@ class TestSelection(unittest.TestCase):
 
     def test_macierz_change_runs_its_tests_only(self):
         """HOM-858 A3."""
-        for path in ("scripts/agent/macierz", "scripts/agent/pojemnosc", "scripts/agent/test_macierz.py"):
+        for path in ("scripts/agent/macierz", ".ai/platform/engine/tokens/kod/pojemnosc", "scripts/agent/test_macierz.py"):
             with self.subTest(path):
                 got = oracles([path])
                 self.assertIn("macierz-tests", got)
@@ -239,8 +239,8 @@ class TestSelection(unittest.TestCase):
 
     def test_hub_scripts_run_every_agent_test(self):
         """HOM-858 A4: scripts used by many others keep the full suite."""
-        for path in ("scripts/agent/handoff", ".ai/platform/engine/ledger/kod/zdarzenie", "scripts/agent/linear",
-                     "scripts/agent/klasy.json", "scripts/agent/etap2", "scripts/agent/test_handoff.py"):
+        for path in (".ai/platform/engine/handoff/kod/handoff", ".ai/platform/engine/ledger/kod/zdarzenie", "scripts/agent/linear",
+                     "scripts/agent/klasy.json", "scripts/agent/etap2", ".ai/platform/engine/handoff/kod/test_handoff.py"):
             with self.subTest(path):
                 self.assertIn("agent-tests", oracles([path]))
 
@@ -320,7 +320,7 @@ class TestSelection(unittest.TestCase):
 
     def test_workflow_type_rows(self):  # HOM-535: process changes get the WF review rows
         for path in (".ai/orca/workflows/homelab-pr.yaml", "scripts/agent/automerge",
-                     "scripts/agent/handoff", ".ai/platform/services/smoke/kod/renowacja.py", "scripts/agent/macierz",
+                     ".ai/platform/engine/handoff/kod/handoff", ".ai/platform/services/smoke/kod/renowacja.py", "scripts/agent/macierz",
                      ".ai/verifiability-matrix.json", ".claude/hooks/macierz-akcji.py"):
             with self.subTest(path):
                 self.assertIn("workflow", [t["id"] for t in matrix.types_for(M, [path])])

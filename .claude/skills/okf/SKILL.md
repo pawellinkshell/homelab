@@ -10,6 +10,6 @@ description: Finds and reads the short OKF knowledge card for a homelab module b
 3. **Card wrong, missing or past `stale_after`:** fix or write it as in [references/cards.md](references/cards.md) and say so in the PR.
 4. **Moving code to its card** (HOM-1657): code goes to `kod/` next to the unit's `card.md` with one Polish `README.md`; in the same PR update every reader of the old path and delete the unit's row in `jednostki.json` (`git ls-files '*/jednostki.json'`) ([okf-format](../../../.ai/okf-format.md) „Code next to the card”).
 
-Requires: the `okf` CLI on PATH (`~/.local/bin`, installed by `scripts/agent/node-update`; `scripts/agent/stanowisko-check` reports it missing) or the `okf` MCP tools.
+Requires: the `okf` CLI on PATH (`~/.local/bin`, installed by `.ai/infra/compute/claude/kod/node-update`; `.ai/platform/engine/claude-code/kod/stanowisko-check` reports it missing) or the `okf` MCP tools.
 
 Output: the card facts the task needs, each with the card id (`okf/<id>`), or, after a change, the card edit and its new `generated.at` (or the `OKF-unchanged: <id>` trailer).

@@ -4,7 +4,7 @@ description: Platform standard for token economy - short sessions, pinned models
 domain: agent-factory
 code_refs: [.ai/platform/engine/tokens/kod/audyt-tokenow-2026-11.md]
 docs: [docs/model-routing.md, .ai/platform/engine/tokens/kod/audyt-tokenow-2026-11.md, docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T11:27:55Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T11:28:03Z}
 stale_after: "2027-03-04"
 ---
 # Standard: token economy
@@ -34,4 +34,4 @@ Platform standard (tier 0, [platform](../../card.md)). Measurements, settings pe
 - No more than 5 review rounds per PR. [card token-economy; `CLAUDE.md` „Changes to the repo”]
 
 ## Check
-- `scripts/agent/handoff-cost --since D --until D` (USD per session, first-10-call share). [card token-economy]
+- `.ai/platform/engine/tokens/kod/handoff-cost --since D --until D` (USD per session, first-10-call share). [card token-economy]

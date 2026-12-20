@@ -6,7 +6,7 @@ type: core
 services: [claude-code, orca, gh-runner, langfuse]
 contexts:
   planning: {name_pl: Planowanie pracy, aggregates: [Zadanie], owns: ".ai/platform/engine/pr-flow/kod/macierz, nadzorca, affected-paths"}
-  execution: {name_pl: Wykonanie, aggregates: [Sesja], owns: "scripts/agent/handoff, engine runs"}
+  execution: {name_pl: Wykonanie, aggregates: [Sesja], owns: ".ai/platform/engine/handoff/kod/handoff, engine runs"}
   verification: {name_pl: Weryfikacja zmian, aggregates: [PullRequest], owns: "run_checks.py, verifiability matrix, pr-review"}
   integration: {name_pl: Integracja i klasy merge, aggregates: [PullRequest], owns: "scripts/agent/automerge, CODEOWNERS"}
   knowledge: {name_pl: Wiedza (OKF), aggregates: [Karta], owns: ".ai/okf, service cards"}
@@ -41,11 +41,11 @@ invariants:
   - id: one-live-session
     aggregate: Zadanie
     rule: At most one live session per issue (handoff exit 8).
-    enforced_by: scripts/agent/handoff (exit 8)
+    enforced_by: .ai/platform/engine/handoff/kod/handoff (exit 8)
   - id: explicit-model
     aggregate: Sesja
     rule: Every session and engine step names its model; never the CLI default.
-    enforced_by: CLAUDE.md rule; scripts/agent/handoff always passes --model (default opus)
+    enforced_by: CLAUDE.md rule; .ai/platform/engine/handoff/kod/handoff always passes --model (default opus)
   - id: no-handoff-red-ci
     aggregate: Sesja
     rule: No handoff while the session's CI is red.

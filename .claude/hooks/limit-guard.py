@@ -12,14 +12,14 @@ Hook mode (PostToolUse and UserPromptSubmit, JSON on stdin): for a context over 
   4. applies the rule in decide(); Jev (OpenRouter, outside the Claude limit) only in the
      borderline zone, with a short timeout and `compact` as the safe default,
   5. adds the decision to the session context once per change of state, and logs every change.
-A background session (started by scripts/agent/handoff) acts on it itself; in the owner's
+A background session (started by .ai/platform/engine/handoff/kod/handoff) acts on it itself; in the owner's
 session the decision is also shown as a warning. A background session cannot run /compact,
 so `compact` becomes `handoff` there.
 
 Weekly limit (HOM-340): on every check, whatever the context size, the `limit_tydzien` reading
 is sampled into its own history and forecast to the weekly reset (week_forecast); a change of
 state is logged and told once per session (the owner also gets a Polish warning).
-scripts/agent/handoff reads the same forecast through week_status(): while it is `over`, only
+.ai/platform/engine/handoff/kod/handoff reads the same forecast through week_status(): while it is `over`, only
 --urgent sessions (on Sonnet) and --on-demand sessions (owner asked, HOM-458) start.
 
 Progress mode (agents call it at each stage; the format is in the OKF card token-economy):
@@ -63,7 +63,7 @@ MIN_PROGRESS = 15        # below this the session's own pace is not trusted
 JEV_TIMEOUT = 8          # s; the hook timeout in settings.json is 20 s
 
 # Weekly limit (HOM-340): projected % at the weekly reset; from WEEK_FULL on, handoff starts
-# only urgent sessions and moves Opus to Sonnet (scripts/agent/handoff).
+# only urgent sessions and moves Opus to Sonnet (.ai/platform/engine/handoff/kod/handoff).
 WEEK_FULL = 100          # projected % at the reset that counts as "over"
 WEEK_DAYS = 7            # length of the weekly window (start = reset - 7 days)
 WEEK_WINDOW_H = 24       # trend from the readings of the last 24 h ...
@@ -82,7 +82,7 @@ MESSAGES = {
                 "then the owner runs /compact."),
     "handoff": ("Limit guard (HOM-183): the 5-hour limit will run out before this task ends "
                 "({why}). Finish the current step, checkpoint (Linear comment, memory, push) and "
-                "run scripts/agent/handoff for the rest now, while the cache is alive. If handoff "
+                "run .ai/platform/engine/handoff/kod/handoff for the rest now, while the cache is alive. If handoff "
                 "refuses because of the limit, stop after the checkpoint."),
 }
 WARN_PL = {
@@ -93,7 +93,7 @@ WARN_PL = {
 }
 WEEK_MESSAGES = {
     "over": ("Limit guard (HOM-340): the weekly limit will reach 100% before its reset ({why}). "
-             "scripts/agent/handoff now starts only --urgent sessions (on Sonnet) and --on-demand ones (owner asked). "
+             ".ai/platform/engine/handoff/kod/handoff now starts only --urgent sessions (on Sonnet) and --on-demand ones (owner asked). "
              "Finish this unit economically (read ranges, no subagents, no extra review rounds); "
              "park non-urgent next steps in Linear instead of handing off."),
     "ok": ("Limit guard (HOM-340): the weekly forecast is back under 100% ({why}); handoff "
@@ -331,7 +331,7 @@ def last_context(transcript):
 
 
 def is_background(session_id):
-    """Started by scripts/agent/handoff: the log holds the short id (`claude agents` id)."""
+    """Started by .ai/platform/engine/handoff/kod/handoff: the log holds the short id (`claude agents` id)."""
     try:
         with open(HANDOFF_LOG) as f:
             for line in f:

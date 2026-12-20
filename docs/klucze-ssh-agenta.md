@@ -72,7 +72,7 @@ Aplikacja Orca na Windowsie łączy się z CT 103 jako hostem `ct103-orca` (`192
 |---|---|---|---|
 | `pawel@LAPTOP-2V7F9JBU` | `ct103-orca` | `claude` (CT 103), pełna powłoka | `from="192.168.51.28"` (wpisuje właściciel, [HOM-1528](https://linear.app/pawel-linkshell-homelab/issue/HOM-1528)) |
 
-Decyzja właściciela z 13.12: z `from=` klucz działa tylko z domowej sieci, nie przez tailnet (tam hosty widzą adres routera podsieci). Sesje startowane z Orki na `ct103-orca` widać w Orce; sesje, które CT 103 startuje sam (`scripts/agent/handoff` przez `claude --bg`, timery), widać tylko w aplikacji Claude (Remote Control) i tak zostaje.
+Decyzja właściciela z 13.12: z `from=` klucz działa tylko z domowej sieci, nie przez tailnet (tam hosty widzą adres routera podsieci). Sesje startowane z Orki na `ct103-orca` widać w Orce; sesje, które CT 103 startuje sam (`.ai/platform/engine/handoff/kod/handoff` przez `claude --bg`, timery), widać tylko w aplikacji Claude (Remote Control) i tak zostaje.
 
 ## Kto używa `ssh docker` i `ssh krytyczne`
 

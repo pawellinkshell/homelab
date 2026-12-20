@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/agent/sesje-stan with fake job dirs, transcripts and a fake claude (HOM-305)."""
+"""Tests for .ai/platform/engine/handoff/kod/sesje-stan with fake job dirs, transcripts and a fake claude (HOM-305)."""
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -196,9 +196,9 @@ class Ticks(unittest.TestCase):
                         "input": {"command": "~/.local/bin/claude logs abc | tail -40"}}),
             {"type": "user", "message": {"content": [{"type": "tool_result", "content": "x"}]}},
             asst("m2", {"type": "tool_use", "name": "Bash",
-                        "input": {"command": "~/homelab/scripts/agent/sesje-stan"}}),
+                        "input": {"command": "~/homelab/.ai/platform/engine/handoff/kod/sesje-stan"}}),
             asst("m3", {"type": "tool_use", "name": "Bash",
-                        "input": {"command": "handoff-par --issue HOM-1 'use scripts/agent/sesje-stan, claude logs'"}}),
+                        "input": {"command": "handoff-par --issue HOM-1 'use .ai/platform/engine/handoff/kod/sesje-stan, claude logs'"}}),
             {"type": "user", "timestamp": "2026-11-15T10:05:00Z", "message": {"content": "pytanie właściciela"}},
             asst("m4", {"type": "text", "text": "odpowiedź"}),
         ]

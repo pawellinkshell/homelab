@@ -246,7 +246,7 @@ def minutes(a, b):
 
 
 # HOM-595: identity of a run. .ai/orca/tozsamosci.yaml maps workflows to profiles;
-# homelab-pr adds the domain agent from the task text (scripts/agent/kontekst targets).
+# homelab-pr adds the domain agent from the task text (.ai/platform/engine/handoff/kod/kontekst targets).
 TOZSAMOSCI = ".ai/orca/tozsamosci.yaml"
 _KONTEKST = []
 
@@ -255,7 +255,7 @@ def kontekst():
     if not _KONTEKST:
         new = KOD / ".ai/platform/engine/handoff/kod/kontekst"  # HOM-1810: new place first
         loader = importlib.machinery.SourceFileLoader(
-            "kontekst", str(new if new.exists() else KOD / "scripts/agent/kontekst"))
+            "kontekst", str(new if new.exists() else KOD / ".ai/platform/engine/handoff/kod/kontekst"))
         mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("kontekst", loader))
         loader.exec_module(mod)
         _KONTEKST.append(mod)

@@ -1,6 +1,6 @@
 # Agent contract of module poczta (HOM-867 T6.3a, D7). Copied from
 # the old service folder's agent.yaml (removed in HOM-1457) and tidied: context points at the module and domain files,
-# write paths include this module folder. scripts/agent/kontekst and the hooks macierz-akcji and
+# write paths include this module folder. .ai/platform/engine/handoff/kod/kontekst and the hooks macierz-akcji and
 # straznik-odczytu read this file; the old one is removed (HOM-1457). Class B stack (pve-op [apps],
 # .ai/modules/poczta/kod/manifest.json); module cards are class A.
 service: poczta

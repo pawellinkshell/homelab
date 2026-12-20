@@ -24,7 +24,7 @@
       "lokalnie_gdy": ["AUTOMERGE_GH"]
     },
     "handoff": {
-      "skrypt": "scripts/agent/handoff",
+      "skrypt": ".ai/platform/engine/handoff/kod/handoff",
       "pozycyjne": "tekst",
       "flagi": {
         "--issue": "tekst",
@@ -56,8 +56,8 @@
     ".claude/hooks/recenzja-przed-koncem.py": "lokalnie",
     "scripts/agent/automerge": "przez-ct103",
     ".ai/platform/engine/bramka/kod/ha-admin": "tylko-ct103",
-    "scripts/agent/handoff": "przez-ct103",
-    "scripts/agent/handoff-par": "tylko-ct103",
+    ".ai/platform/engine/handoff/kod/handoff": "przez-ct103",
+    ".ai/platform/engine/handoff/kod/handoff-par": "tylko-ct103",
     "scripts/agent/kryteria-dowody": "lokalnie",
     ".ai/platform/engine/langfuse/kod/langfuse-dashboard": "tylko-ct103",
     ".ai/platform/engine/langfuse/kod/langfuse-import": "tylko-ct103",
@@ -72,7 +72,7 @@
     "scripts/agent/pr-etykiety": "lokalnie",
     "scripts/agent/pr-review": "przez-ct103",
     ".ai/platform/services/vaultwarden/kod/sekret": "tylko-ct103",
-    "scripts/agent/sesje-stan": "lokalnie",
+    ".ai/platform/engine/handoff/kod/sesje-stan": "lokalnie",
     ".ai/platform/engine/claude-code/kod/stanowisko-check": "lokalnie",
     ".ai/modules/homepage/kod/audyt-budowa/vzdump.py": "tylko-ct103",
     "scripts/checks/check_forma.py": "lokalnie",

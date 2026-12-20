@@ -5,9 +5,9 @@ Owner rule 2026-11-25: after a full deploy (merged + deployed + verified) the ta
 worktree and its local and remote branch go. Audit 11-25: 382 worktrees (4.3 GB), 668
 local branches; nothing removed them, squash merges hide them from `git branch --merged`.
 
-    scripts/agent/sprzataj zadanie HOM-xx [--wykonaj]   # A1: one task, from handoff
-    scripts/agent/sprzataj zdalne [--wykonaj]           # A2: remote branches of closed PRs
-    scripts/agent/sprzataj wszystko [--wykonaj]         # A3: everything, daily timer
+    .ai/platform/engine/handoff/kod/sprzataj zadanie HOM-xx [--wykonaj]   # A1: one task, from handoff
+    .ai/platform/engine/handoff/kod/sprzataj zdalne [--wykonaj]           # A2: remote branches of closed PRs
+    .ai/platform/engine/handoff/kod/sprzataj wszystko [--wykonaj]         # A3: everything, daily timer
 
 Without --wykonaj it only prints the plan. Only clean, pushed work is removed:
 - a branch goes when its last PR is merged or closed and the branch tip is that PR's

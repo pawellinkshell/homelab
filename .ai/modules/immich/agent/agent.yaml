@@ -1,5 +1,5 @@
 # Agent contract of module immich (HOM-867 T6.2, D7). Copied from
-# the old service folder's agent.yaml (removed in HOM-1457). scripts/agent/kontekst and the hooks macierz-akcji and
+# the old service folder's agent.yaml (removed in HOM-1457). .ai/platform/engine/handoff/kod/kontekst and the hooks macierz-akcji and
 # straznik-odczytu read this file; the old one is removed (HOM-1457). Class B stack (pve-op [apps],
 # scripts/agent/klasy.json `stosy`); module cards are class A.
 service: immich

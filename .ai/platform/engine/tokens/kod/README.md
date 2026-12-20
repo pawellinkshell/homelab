@@ -16,6 +16,8 @@ Tylko „Kredyty (realny koszt)” to pieniądze ponad subskrypcję. USD przy CT
 
 Tokeny CT 103 to wejście + zapis do cache + wyjście, razem z pozycjami doradcy (`advisor_message` w `usage.iterations`), których pole zbiorcze `usage` nie obejmuje ([HOM-1095](https://linear.app/pawel-linkshell-homelab/issue/HOM-1095)). Odczyty z cache są pominięte: to ten sam kontekst czytany przy każdej odpowiedzi i zawyżałby liczby kilkadziesiąt razy. Pozycja „CT 104” sumuje przebiegi Orca (wejście bez odczytów z cache + wyjście; starsze przebiegi bez tego podziału liczą się z odczytami). Gdy rejestr Orca nie odpowiada, pokazuje „brak danych” ([HOM-727](https://linear.app/pawel-linkshell-homelab/issue/HOM-727)).
 
+W tym katalogu są też `pojemnosc` (hamulec zasobów i tempo sesji) i `handoff-cost` (koszt sesji z przekazania). Nie trzeba ich wdrażać, działają z kopii `main` w CT 103.
+
 ## Jak działa
 
 - `claude-usage.timer` co 5 min uruchamia `claude-usage.service` (oneshot, użytkownik `claude`). Skrypt zapisuje `/var/lib/claude-usage/usage.json`: napisy dla kafelka i jedną liczbę `ts`, bez tokenów i bez treści rozmów.

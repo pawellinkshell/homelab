@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """handoff-cost: start cost of handed-off sessions in CT 103 (HOM-343).
 
-Audit HOM-339 found the first 10 API calls of a session started by scripts/agent/handoff
+Audit HOM-339 found the first 10 API calls of a session started by .ai/platform/engine/handoff/kod/handoff
 (memory, Linear, cards, worktree lookup) to be ~24% of its cost. HOM-343 puts the issue
 state in the handoff prompt and moves research/deploy to Sonnet; this script measures
 the effect: for the sessions started in a window, the share of the first N calls, USD
@@ -14,10 +14,10 @@ A request of a model without a price adds no USD and is reported as INCOMPLETE (
 Subagent transcripts are left out. Read-only.
 
 Usage:
-    scripts/agent/handoff-cost --since 2026-11-10 --until 2026-11-17   # before
-    scripts/agent/handoff-cost --since 2026-11-18 --until 2026-11-25   # after
-    scripts/agent/handoff-cost --since 2026-11-10 --json
-    scripts/agent/handoff-cost --since 2026-11-01 --sessions --issues HOM-358,HOM-361
+    .ai/platform/engine/tokens/kod/handoff-cost --since 2026-11-10 --until 2026-11-17   # before
+    .ai/platform/engine/tokens/kod/handoff-cost --since 2026-11-18 --until 2026-11-25   # after
+    .ai/platform/engine/tokens/kod/handoff-cost --since 2026-11-10 --json
+    .ai/platform/engine/tokens/kod/handoff-cost --since 2026-11-01 --sessions --issues HOM-358,HOM-361
 
 Tokens to the first change (HOM-381): per session, the tokens (input, cache write, cache
 read, output) and USD of the calls up to and including the first Edit/Write/NotebookEdit

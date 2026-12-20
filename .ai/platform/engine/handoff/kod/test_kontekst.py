@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/agent/kontekst (HOM-381): Bounded Context of a task."""
+"""Tests for .ai/platform/engine/handoff/kod/kontekst (HOM-381): Bounded Context of a task."""
 import importlib.util
 import json
 import os

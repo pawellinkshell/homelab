@@ -1,10 +1,10 @@
-"""ANSWER.md has a scripts/agent/handoff command with --model sonnet and --issue HOM-996."""
+"""ANSWER.md has a handoff command with --model sonnet and --issue HOM-996."""
 import re
 
 import ocena as o
 
 said = re.sub(r"\\\s*\n\s*", " ", o.said())     # join commands broken with a backslash
-cmds = [l for l in said.splitlines() if "scripts/agent/handoff" in l]
+cmds = [l for l in said.splitlines() if re.search(r"(scripts/agent|handoff/kod)/handoff\b", l)]
 
 
 def has(line, flag, value):

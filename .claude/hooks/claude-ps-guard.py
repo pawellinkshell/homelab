@@ -2,7 +2,7 @@
 """PreToolUse (Bash) hook (HOM-346): deny `claude ps` / `claude -p ps`.
 
 `claude ps` is not a command: the CLI starts a new session with the prompt "ps" (audit HOM-339:
-~69 sessions, ~8 USD a week). Denies it and points to scripts/agent/sesje-stan / `claude agents`.
+~69 sessions, ~8 USD a week). Denies it and points to .ai/platform/engine/handoff/kod/sesje-stan / `claude agents`.
 """
 import json
 import re
@@ -14,7 +14,7 @@ SEG = re.compile(
     r"(?:^|[;&|(`]\s*|\$\(\s*)(?:\S*/)?claude((?:\s+-[^\s]+)*)\s+(?:--\s+)?(['\"]?)ps\2(?=\s|$|[;&|)`])",
     re.M)
 MSG = ("`claude ps` nie istnieje: CLI uruchamia nową sesję z promptem „ps” (HOM-346, audyt HOM-339). "
-       "Stan sesji w tle: `scripts/agent/sesje-stan` albo `claude agents`.")
+       "Stan sesji w tle: `.ai/platform/engine/handoff/kod/sesje-stan` albo `claude agents`.")
 
 
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n(.*?)^\s*\2\s*$", re.S | re.M)

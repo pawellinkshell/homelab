@@ -268,7 +268,7 @@ class FindingsTest(unittest.TestCase):
 
     def test_same_dir_order_as_kontekst(self):
         # HOM-991: K3 mirrors the HOM-928 reader (it reads the base, kontekst the working tree)
-        loader = importlib.machinery.SourceFileLoader("kontekst_991", str(HERE / "kontekst"))
+        loader = importlib.machinery.SourceFileLoader("kontekst_991", str(HERE.parents[1] / ".ai/platform/engine/handoff/kod/kontekst"))
         kontekst = importlib.util.module_from_spec(importlib.util.spec_from_loader("kontekst_991", loader))
         loader.exec_module(kontekst)
         # HOM-1127: kontekst reads the platform service root too, in the same order as K3

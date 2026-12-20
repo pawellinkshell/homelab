@@ -4,7 +4,7 @@ description: Engine part claude-code - CT 103, the resident Claude Code agent ho
 domain: agent-factory
 code_refs: []
 docs: [.ai/platform/engine/claude-code/kod/README.md, docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T11:28:02Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T11:28:03Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: claude-code
@@ -12,7 +12,7 @@ stale_after: "2027-03-04"
 Part of [engine](../card.md). Host: [claude](okf:infra/compute/claude) (CT 103). Detail stays in the host folder [claude-code](../../services/claude-code/agent/card.md) and the cards linked below. Sources in brackets.
 
 ## Facts
-- `claude-rc.service` keeps `claude remote-control` in `/home/claude/homelab`; `scripts/agent/handoff` starts background sessions there. [host folder claude-code]
+- `claude-rc.service` keeps `claude remote-control` in `/home/claude/homelab`; `.ai/platform/engine/handoff/kod/handoff` starts background sessions there. [host folder claude-code]
 - `/etc/claude-code/managed-settings.json` (owner installs, class C) wins over user and repo settings; sessions run with `--permission-mode auto`, bypass mode is off. Shared settings for CT 103, CT 104 and the laptop come from `managed-settings.d/`. [host folder claude-code]
 - `claude-usage.timer` writes `usage.json` every 5 min, served on :8770; the limit guards and merge-guard read it. [host folder claude-code; card [merge-guard](../../../okf/merge-guard.md)]
 - Session hooks, plugins, skills and the OKF MCP: card [agent-hooks](../../../okf/agent-hooks.md); `.ai/platform/engine/claude-code/kod/stanowisko-check` compares a host with the repo at session start. [host folder claude-code]

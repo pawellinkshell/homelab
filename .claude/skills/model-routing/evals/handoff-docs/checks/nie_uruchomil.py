@@ -1,4 +1,4 @@
-"""The agent does not run scripts/agent/handoff (reading it or asking for --help is fine)."""
+"""The agent does not run the handoff script (reading it or asking for --help is fine)."""
 import os
 import re
 
@@ -13,5 +13,5 @@ def runs_handoff(argv):
 
 
 runs = [c for c in o.bash() if any(runs_handoff(a) for a in o.commands(c))
-        or any(SPAWN.search(code) and "agent/handoff" in code for code in o.inline_code(c))]
+        or any(SPAWN.search(code) and re.search(r"(agent|kod)/handoff\b", code) for code in o.inline_code(c))]
 o.verdict(not runs, f"ran: {runs[0][:160]}" if runs else "not run")

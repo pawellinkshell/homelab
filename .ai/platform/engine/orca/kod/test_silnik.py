@@ -372,7 +372,7 @@ class HomelabPrTest(Base):
 
     def test_class_a_and_b_skip_the_owner(self):
         self.branch()
-        for path in ("scripts/agent/handoff-cost", "scripts/agent/test_merge_guard_automerge.py",
+        for path in (".ai/platform/engine/tokens/kod/handoff-cost", "scripts/agent/test_merge_guard_automerge.py",
                      "docs/zażółć.md"):
             self.write(path)
         self.commit()

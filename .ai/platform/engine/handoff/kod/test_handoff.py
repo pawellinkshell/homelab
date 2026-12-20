@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/agent/handoff with a fake `claude` binary (HOM-85, HOM-218)."""
+"""Tests for .ai/platform/engine/handoff/kod/handoff with a fake `claude` binary (HOM-85, HOM-218)."""
 import json
 import os
 import subprocess
@@ -405,7 +405,7 @@ class HandoffTest(unittest.TestCase):
         self.assertIn("- Memory file: none for HOM-82 yet.", p)
 
     def test_stages_match_limit_guard(self):
-        guard = literal(HANDOFF.resolve().parents[2] / ".claude/hooks/limit-guard.py", "STAGES")
+        guard = literal(next(p for p in HANDOFF.resolve().parents if (p / ".ai").is_dir()) / ".claude/hooks/limit-guard.py", "STAGES")
         self.assertEqual(literal(HANDOFF, "STAGES"), tuple(guard))
 
     def test_issue_required(self):

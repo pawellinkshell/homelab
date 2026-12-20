@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/agent/pojemnosc (HOM-443). Run: python3 scripts/agent/test_pojemnosc.py"""
+"""Tests for .ai/platform/engine/tokens/kod/pojemnosc (HOM-443). Run: python3 .ai/platform/engine/tokens/kod/test_pojemnosc.py"""
 import importlib.machinery
 import importlib.util
 import json
