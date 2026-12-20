@@ -345,6 +345,50 @@ def policy():
         return tomllib.load(f)
 
 
+class LocalBinLinks(unittest.TestCase):
+    """HOM-1879: a broken ~/.local/bin link, or one outside main-ro, fails the claude smoke."""
+
+    def setUp(self):
+        self.d = tempfile.TemporaryDirectory()
+        self.addCleanup(self.d.cleanup)
+        self.bin = os.path.join(self.d.name, "bin")
+        self.main = os.path.join(self.d.name, "homelab", ".claude", "worktrees", "main-ro")
+        os.makedirs(self.bin)
+        os.makedirs(os.path.join(self.main, "x"))
+        open(os.path.join(self.main, "x", "ok"), "w").close()
+
+    def link(self, name, target):
+        try:
+            os.symlink(target, os.path.join(self.bin, name))
+        except OSError:
+            self.skipTest("no symlinks here")
+
+    def check(self):
+        return smoke.dowiazania_local_bin(self.bin)()
+
+    def test_missing_dir_is_skip(self):
+        with self.assertRaises(smoke.Skip):
+            smoke.dowiazania_local_bin(os.path.join(self.d.name, "none"))()
+
+    def test_good_links_and_plain_files_pass(self):
+        self.link("handoff-par", os.path.join(self.main, "x", "ok"))
+        open(os.path.join(self.bin, "gh"), "w").close()
+        self.assertIn("1", self.check())
+
+    def test_broken_link_fails(self):
+        self.link("handoff-par", os.path.join(self.main, "x", "gone"))
+        with self.assertRaisesRegex(smoke.Fail, "handoff-par"):
+            self.check()
+
+    def test_link_into_another_worktree_fails(self):
+        other = os.path.join(self.d.name, "homelab", ".claude", "worktrees", "hom-1", "x")
+        os.makedirs(other)
+        open(os.path.join(other, "ok"), "w").close()
+        self.link("handoff-par", os.path.join(other, "ok"))
+        with self.assertRaisesRegex(smoke.Fail, "handoff-par"):
+            self.check()
+
+
 class LocalUnit(unittest.TestCase):
     """HOM-811: the owner installs merge-guard.service by hand: no red row before that."""
 
