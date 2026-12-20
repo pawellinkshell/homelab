@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Owner override (2026-11-14): run .ai/platform/engine/handoff/kod/handoff with up to HANDOFF_PARALLEL
+(default 4) background handoff sessions at once instead of one. All other guards stay
+(kill switch, duplicate issue = exit 8, 5 h limit >= 85 % = exit 7). Daily limit 100 (owner 2026-11-14).
+
+In the repo since HOM-467 (was only in ~/.local/bin). Install in CT 103 once:
+    ln -sf ~/homelab/.claude/worktrees/main-ro/.ai/platform/engine/handoff/kod/handoff-par ~/.local/bin/handoff-par
+2026-11-21: the shared main checkout can sit on an old branch; handoff is loaded from the
+detached worktree main-ro, moved to origin/main first (HOM-458: --on-demand was missing).
+HOM-544: the CT 103 resource brake of .ai/platform/engine/tokens/kod/pojemnosc (PSI CPU/memory, free memory,
+`hamulec`) lowers the limit: half when the CT is busy, 1 when it is overloaded or short of
+memory. A brake that cannot be read keeps HANDOFF_PARALLEL. HANDOFF_PAR_BEZ_HAMULCA=1 skips it.
+"""
+import importlib.util
+import os
+import subprocess
+import sys
+from importlib.machinery import SourceFileLoader
+
+os.environ.setdefault("HANDOFF_DAILY_LIMIT", "100")
+PAR = int(os.environ.get("HANDOFF_PARALLEL", "4"))
+WT = os.environ.get("HANDOFF_PAR_WORKTREE", os.path.expanduser("~/homelab/.claude/worktrees/main-ro"))
+
+
+def _kod(repo, unit, name):
+    """New unit folder first, then scripts/agent (HOM-1810)."""
+    new = os.path.join(repo, ".ai/platform/engine", unit, "kod", name)
+    return new if os.path.exists(new) else os.path.join(repo, "scripts/agent", name)
+
+
+def handoff_path():
+    if os.path.isdir(WT):
+        subprocess.run(["git", "-C", WT, "fetch", "-q", "origin", "main"], check=False)
+        subprocess.run(["git", "-C", WT, "checkout", "-q", "--detach", "origin/main"], check=False)
+        return _kod(WT, "handoff", "handoff")
+    return _kod(os.path.expanduser("~/homelab"), "handoff", "handoff")
+
+
+def brake(agent_dir, par=None):
+    """(limit, reason) from the resource brake in <agent_dir>/pojemnosc; (par, None) on error."""
+    par = PAR if par is None else par
+    if os.environ.get("HANDOFF_PAR_BEZ_HAMULCA") == "1":
+        return par, None
+    try:
+        path = os.path.join(agent_dir, "pojemnosc")
+        if not os.path.exists(path):  # HOM-1810: the new unit folders, handoff/kod beside tokens/kod
+            path = os.path.join(agent_dir, "../../tokens/kod/pojemnosc")
+        loader = SourceFileLoader("pojemnosc_par", path)
+        spec = importlib.util.spec_from_loader("pojemnosc_par", loader)
+        pj = importlib.util.module_from_spec(spec)
+        loader.exec_module(pj)
+        h = pj.hamulec(pj.zasoby(), par)
+    except Exception as e:  # noqa: BLE001 - no brake reading = the fixed limit, as before
+        print("handoff-par: no resource brake (%s), limit %d" % (e, par), file=sys.stderr)
+        return par, None
+    return h["sloty"], (h["powod"] if h["poziom"] else None)
+
+
+def load(path):
+    loader = SourceFileLoader("handoff_mod", path)
+    spec = importlib.util.spec_from_loader("handoff_mod", loader)
+    m = importlib.util.module_from_spec(spec)
+    loader.exec_module(m)
+    orig = m.active_handoffs
+
+    def active(live=None):
+        busy = orig(live)
+        limit, why = brake(os.path.dirname(path))
+        if len(busy) >= limit:
+            if why and len(busy) < PAR:
+                print("handoff-par: resource brake, limit %d of %d (%s); try after the load "
+                      "drops (pojemnosc zasoby)" % (limit, PAR, why), file=sys.stderr)
+            return busy
+        return []
+    m.active_handoffs = active
+    return m
+
+
+if __name__ == "__main__":
+    from pathlib import Path
+    repo = next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), None)
+    if repo:  # no repo = an installed copy; in a repo a missing zdalnie.py must crash (HOM-1810)
+        sys.path[:0] = [str(repo / d) for d in (".ai/platform/engine/claude-code/kod", "scripts/agent")]
+        import zdalnie
+        zdalnie.tylko_ct103("handoff-par")
+    sys.exit(load(handoff_path()).main())

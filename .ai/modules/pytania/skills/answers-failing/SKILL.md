@@ -18,7 +18,7 @@ Unit of work: `/opt/pytania/stan/licznik.json`, the log of container `pytania` a
    - `przekroczony czas 40 s`: Claude was slow; retry once, then check the subscription limits. [`serwer.py:38,224-227`]
    - `brak tokenu` / `pusty token`: the file `sekrety/claude` is missing or empty. [`serwer.py:131-140`]
    - `Claude Code: …`: the error text of the CLI (subscription limit, bad or expired token). [`serwer.py:163-168`]
-4. New token: the owner runs `claude setup-token` and stores it in the vault item „Token Claude — pytania” (ask in the HOM-220 shape; the value never goes into chat). The agent then writes it with `scripts/agent/sekret pobierz "Token Claude — pytania" /opt/pytania/sekrety/claude --host docker --nadpisz` and checks mode 600 and uid 1000. The server reads the file on every call. [README „Pliki w CT 101”; `scripts/agent/sekret:1-24`; `serwer.py:150-155`]
+4. New token: the owner runs `claude setup-token` and stores it in the vault item „Token Claude — pytania” (ask in the HOM-220 shape; the value never goes into chat). The agent then writes it with `.ai/platform/services/vaultwarden/kod/sekret pobierz "Token Claude — pytania" /opt/pytania/sekrety/claude --host docker --nadpisz` and checks mode 600 and uid 1000. The server reads the file on every call. [README „Pliki w CT 101”; `.ai/platform/services/vaultwarden/kod/sekret:1-24`; `serwer.py:150-155`]
 
 ## Check
 - Smoke green; the next real question in the log ends with `odpowiedź … znaków` (the owner asks it, not the agent).

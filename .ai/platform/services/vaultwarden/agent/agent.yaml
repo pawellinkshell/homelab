@@ -14,7 +14,7 @@ workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
   read:
-    - sekret            # scripts/agent/sekret (tunnel ssh krytyczne)
+    - sekret            # .ai/platform/services/vaultwarden/kod/sekret (tunnel ssh krytyczne)
   host:
     - ssh krytyczne
 write_paths: [.ai/platform/services/vaultwarden/kod/**, .ai/platform/services/vaultwarden/kod/README.md, .ai/platform/services/vaultwarden/agent/card.md, .ai/platform/services/vaultwarden/agent/generated.md]

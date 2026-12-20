@@ -2,9 +2,9 @@
 type: Workflow
 description: merge-guard, the PR dispatcher in CT 103 (target architecture after K7) - every class A, B, C live by default, the only switch SHADOW_MODE=all, entry gates, stage flow, four states, Claude limit pause, the merge-guard status (required check of main) and checklist comment, sources, run and unit, label cleanup.
 domain: agent-factory
-code_refs: [scripts/agent/merge_guard/**, scripts/agent/test_merge_guard.py, scripts/agent/test_merge_guard_shadow.py, scripts/agent/test_merge_guard_cleanup.py, scripts/agent/test_merge_guard_github.py, .ai/platform/engine/merge-guard/kod/**]
+code_refs: [.ai/platform/engine/merge-guard/kod/**]
 docs: [.ai/platform/engine/merge-guard/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-19T20:24:45Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T11:27:57Z}
 stale_after: "2027-03-01"
 ---
 # merge-guard (HOM-811 … HOM-888)
@@ -12,7 +12,7 @@ stale_after: "2027-03-01"
 Related: [merge-guard-executor](merge-guard-executor.md) (actions, keys, merge, deploy follow-up), [merge-guard-panel](merge-guard-panel.md) (`:8090`, `/api/status`), [pr-review](pr-review.md) (the review tool it starts), [pr-timer](pr-timer.md) (drafts, collect), [ai-capacity](ai-capacity.md).
 
 ## Facts
-- Changes in order (owner 2026-12-06, epic HOM-867 D11; replaces the feature freeze of HOM-864 A1 / HOM-889): at most one open PR in the whole repo that changes merge-guard (`scripts/agent/merge_guard/**`, `scripts/agent/test_merge_guard*.py`, `.ai/platform/engine/merge-guard/kod/**`), with the full unit tests and `run_checks.py --all` green.
+- Changes in order (owner 2026-12-06, epic HOM-867 D11; replaces the feature freeze of HOM-864 A1 / HOM-889): at most one open PR in the whole repo that changes merge-guard (`.ai/platform/engine/merge-guard/kod/**`), with the full unit tests and `run_checks.py --all` green.
 - Target mode (K7, HOM-855; migration K0–K6 under epic HOM-811): every class A, B, C is run live by `executor.py`, A and B are merged by merge-guard through `automerge`, class B deploy is followed, and every open PR gets the `merge-guard` status and checklist. The stage flags `MERGE_GUARD_LIVE_CLASSES`, `MERGE_GUARD_AUTOMERGE`, `MERGE_GUARD_K6`, `MERGE_GUARD_GITHUB_REPORT` were removed in K7; any leftover line in the env file is ignored.
 - The only switch: `SHADOW_MODE=all` (fuse) in `/etc/default/merge-guard` or the process env, read once per tick through `tryb.py` (`__main__.live_of`; the mode and the merging classes follow from that one read, HOM-888; file path always passed explicitly, never defaulted: tests never read the host file). Fuse on: every class shadow (decisions only, no executor action, no merge; only the round keys of a spent round are recorded in `executor.json`, `executor.record_rounds`, HOM-865), statuses and checklists still written, `tryb.owns_merge` False so session `automerge` merges A/B again, nobody starts reviews automatically. `SHADOW_MODE` unset or `1` = normal (unit sets `1`); `0` refused (exit 2). `/api/status` `mode`: `ACTIVE` or `SHADOW_MODE=all`.
 - `engine.decide(facts, now, signal)` is stateless and pure: one next action per PR head; `decide_queue` shares the limit pauses across PRs. One-time actions carry `Decision.keys`; the executor feeds them back as `Facts.done`.
@@ -35,7 +35,7 @@ Related: [merge-guard-executor](merge-guard-executor.md) (actions, keys, merge, 
 
 ## Do
 - Logs: `journalctl -u merge-guard.service`; `/var/lib/merge-guard/decisions.jsonl`, `state.json`, `report.json`, `executor.json`. Fuse: README „Bezpiecznik `SHADOW_MODE=all`”.
-- Tests: `python3 scripts/agent/test_merge_guard.py`, `…_shadow.py`, `…_github.py`, `…_cleanup.py` (and the executor/panel cards' tests).
+- Tests: `python3 .ai/platform/engine/merge-guard/kod/test_merge_guard.py`, `…_shadow.py`, `…_github.py`, `…_cleanup.py` (and the executor/panel cards' tests).
 
 ## Don't
 - Don't open a second merge-guard PR while one is open (rule „Changes in order” above).

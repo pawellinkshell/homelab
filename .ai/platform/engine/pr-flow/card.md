@@ -4,7 +4,7 @@ description: Engine part pr-flow - the path of a PR from CI to merge and deploy 
 domain: agent-factory
 code_refs: [.ai/platform/engine/pr-flow/kod/**]
 docs: [docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T10:15:45Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T11:27:55Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: pr-flow (merge-guard and the PR path)
@@ -22,6 +22,7 @@ Part of [engine](../card.md). Runs in [claude](okf:infra/compute/claude) (CT 103
 - Ledger: `.ai/platform/engine/ledger/kod/zdarzenie` appends JSONL events in CT 103 and never rewrites them; it is the source of truth for what the factory did. [cards [event-ledger](../../../okf/event-ledger.md), [event-names](../../../okf/event-names.md), [event-hosts](../../../okf/event-hosts.md)]
 - Owner side without a session (supervisor brake, owner inbox, triage, hygiene scan, weekly metrics): card [owner-loop](../../../okf/owner-loop.md) and the cards it links.
 - pve-op component `pr-flow` (`kod/`): `nadzorca` and `pr-powiadomienia` with their timers; `ssh pve-op deploy pr-flow` (HOM-1781). [kod/README.md]
+- Agent scripts in the same `kod/`, run from a checkout of `main`, not installed or deployed: `linear` (Linear client), `macierz` (which issues can start), `owner-inbox`, `affected-paths` (HOM-1818). [kod/README.md]
 
 ## Do
 - Own the CI result and the review loop until merged (policy [pr-loop](../../policies/pr-loop.md)).

@@ -2,9 +2,9 @@
 type: Policy
 description: Where secrets live, the registry in .ai/platform/services/vaultwarden/kod/README.md, the vault, and what agents may do with them.
 domain: foundations
-code_refs: [.ai/platform/services/vaultwarden/kod/README.md, docs/tozsamosc-agentow.md, docs/klucze-ssh-agenta.md, .ai/platform/services/vaultwarden/kod/**, scripts/agent/sekret, scripts/agent/test_sekret.py, scripts/checks/check_secrets.py, scripts/checks/test_check_secrets.py]
+code_refs: [.ai/platform/services/vaultwarden/kod/README.md, docs/tozsamosc-agentow.md, docs/klucze-ssh-agenta.md, .ai/platform/services/vaultwarden/kod/**, .ai/platform/services/vaultwarden/kod/sekret, .ai/platform/services/vaultwarden/kod/test_sekret.py, scripts/checks/check_secrets.py, scripts/checks/test_check_secrets.py]
 docs: [.ai/platform/services/vaultwarden/kod/README.md, docs/tozsamosc-agentow.md, .ai/infra/nodes/network/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T11:27:59Z}
 stale_after: "2027-02-11"
 ---
 # Secrets: registry, vault, agent rules
@@ -30,13 +30,13 @@ Platform standard (tier 0): [platform/standards/secrets](../platform/standards/s
 - Never in `Agenci`: claude-gate password, SSH keys, PVE/PBS tokens, the agent's own vault key, GitHub/Claude/Tailscale credentials, owner logins.
 - Claude account (HOM-849): since 2026-12-03 every consumer (laptop Windows and WSL, CT 103, CT 104, CT 101 `claude -p` services) uses the owner's Max 5x account; the second (Pro) account is kept. Three layers, switched separately: `~/.claude` login (owner, `claude auth login`; CT 103 `claude`, CT 104 `dev`, WSL), Orca account selection per host (`~/.orca/cli/bin/orca account select`, after the login; `system` = `~/.claude`; managed profiles `~/.orca/claude-profiles/<id>/home/.credentials.json`), CT 101 token files with copies `*.max` (owner-only `/root/claude-konto.sh pro|max` on pve, not in repo). Restart long-lived sessions (`claude-rc.service`). Jev gate blocks `claude-profiles` (except `<id>/home/projects/`) and any `.credentials.json`. Docs: `.ai/platform/services/vaultwarden/kod/README.md` „Konto Claude”.
 - `bw` is never run directly (gates CT 104 + lane 2 hard rules, CT 103 managed settings) and is not installed.
-- `scripts/agent/sekret` (HOM-228): pure-Python Bitwarden client (PBKDF2 only, no `bw`, no pip modules). `lista` (names), `pobierz <wpis> <plik> [--host docker] [--zmienna NAME] [--pole …]` (file 600 / one `.env` line, value over SSH stdin), `utworz <wpis> <plik>` (generates, stores in collection `Agenci — wygenerowane`, then writes). Never prints a value; refuses `-`, `/dev`, `/proc`; never overwrites without `--nadpisz`. CT 104 gate stops it with such targets and stops inline code loading it (`python3 -c`/`-`). Vaultwarden ≥1.35 rejects a new item (HTTP 422, HTML body) without `encryptedFor` = own user id (`/api/sync` `profile.id`); the agents need „Edytuj elementy” on `Agenci — wygenerowane`.
+- `.ai/platform/services/vaultwarden/kod/sekret` (HOM-228): pure-Python Bitwarden client (PBKDF2 only, no `bw`, no pip modules). `lista` (names), `pobierz <wpis> <plik> [--host docker] [--zmienna NAME] [--pole …]` (file 600 / one `.env` line, value over SSH stdin), `utworz <wpis> <plik>` (generates, stores in collection `Agenci — wygenerowane`, then writes). Never prints a value; refuses `-`, `/dev`, `/proc`; never overwrites without `--nadpisz`. CT 104 gate stops it with such targets and stops inline code loading it (`python3 -c`/`-`). Vaultwarden ≥1.35 rejects a new item (HTTP 422, HTML body) without `encryptedFor` = own user id (`/api/sync` `profile.id`); the agents need „Edytuj elementy” on `Agenci — wygenerowane`.
 - `Agenci — wygenerowane`: the only collection where agents have „Edit items”; `sejf-dostep` allows exactly one writable collection. Owner ask to create it: HOM-228.
 
 ## Do
 1. New secret file or token: add its full path to the registry in the same PR (gdzie leży, do czego, uprawnienia, do sejfu).
-2. Owner creates the value: ask for a vault item in `Agenci` named per „Wpis w sejfie”, then `scripts/agent/sekret pobierz`. `read -rs` only for what may not go to `Agenci` (list above) or targets the script cannot reach (`pve:/etc`, CT 104). Never ask for a value in chat.
-3. Agent-made password: `scripts/agent/sekret utworz` (stored in the vault, no owner step).
+2. Owner creates the value: ask for a vault item in `Agenci` named per „Wpis w sejfie”, then `.ai/platform/services/vaultwarden/kod/sekret pobierz`. `read -rs` only for what may not go to `Agenci` (list above) or targets the script cannot reach (`pve:/etc`, CT 104). Never ask for a value in chat.
+3. Agent-made password: `.ai/platform/services/vaultwarden/kod/sekret utworz` (stored in the vault, no owner step).
 4. Name the vault item per the registry column „Wpis w sejfie”.
 5. Run `python3 scripts/checks/check_secrets.py`.
 
@@ -47,5 +47,5 @@ Platform standard (tier 0): [platform/standards/secrets](../platform/standards/s
 
 ## Check
 - `python3 scripts/checks/check_secrets.py` → „Rejestr sekretów OK”.
-- `python3 scripts/checks/test_check_secrets.py`, `python3 scripts/agent/test_sekret.py`.
-- `scripts/agent/sekret lista` → names only, exit 0.
+- `python3 scripts/checks/test_check_secrets.py`, `python3 .ai/platform/services/vaultwarden/kod/test_sekret.py`.
+- `.ai/platform/services/vaultwarden/kod/sekret lista` → names only, exit 0.

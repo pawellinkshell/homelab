@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """SessionStart hook (HOM-346): put the directory of the `claude` binary on PATH for Bash commands.
 
-Background sessions started by scripts/agent/handoff call claude by absolute path, so
+Background sessions started by .ai/platform/engine/handoff/kod/handoff call claude by absolute path, so
 ~/.local/bin may be missing from the PATH of their Bash tool. SessionStart hooks can append
 `export` lines to $CLAUDE_ENV_FILE; the file is sourced before every Bash command.
 """

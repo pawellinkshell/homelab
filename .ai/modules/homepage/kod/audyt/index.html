@@ -238,10 +238,10 @@ const DATA = {
      "trigger": "manual",
      "schedule": "na zadanie (handoff/nadzorca)",
      "host": "CT 103",
-     "source": "CLAUDE.md, scripts/agent/merge_guard, scripts/agent/automerge, scripts/agent/pr-review",
+     "source": "CLAUDE.md, .ai/platform/engine/merge-guard/kod/merge_guard, scripts/agent/automerge, scripts/agent/pr-review",
      "steps": [
       {
-       "name": "Zadanie w Linear (scripts/agent/linear), worktree, limit-guard progress",
+       "name": "Zadanie w Linear (.ai/platform/engine/pr-flow/kod/linear), worktree, limit-guard progress",
        "kind": "auto",
        "when": "agent; kryteria akceptacji w zadaniu"
       },
@@ -327,7 +327,7 @@ const DATA = {
      "trigger": "timer",
      "schedule": "co 20 min (*:0/20)",
      "host": "CT 103",
-     "source": ".ai/platform/engine/pr-flow/kod/nadzorca, nadzorca.timer, scripts/agent/macierz, sesje-stan",
+     "source": ".ai/platform/engine/pr-flow/kod/nadzorca, nadzorca.timer, .ai/platform/engine/pr-flow/kod/macierz, sesje-stan",
      "steps": [
       {
        "name": "sesje-stan, zatrzymanie skończonych i zaparkowanych",
@@ -352,7 +352,7 @@ const DATA = {
      "trigger": "manual",
      "schedule": "po jednostce pracy",
      "host": "CT 103",
-     "source": "scripts/agent/handoff, docs/agent-handoff.md",
+     "source": ".ai/platform/engine/handoff/kod/handoff, docs/agent-handoff.md",
      "steps": [
       {
        "name": "handoff --issue HOM-xx [--model] [--domain]",
@@ -392,7 +392,7 @@ const DATA = {
      "trigger": "timer",
      "schedule": "co 10 min (ensure)",
      "host": "CT 103",
-     "source": "scripts/agent/owner-inbox",
+     "source": ".ai/platform/engine/pr-flow/kod/owner-inbox",
      "steps": [
       {
        "name": "ensure: start sesji Sonnet, gdy są prośby i brak żywej",
@@ -427,7 +427,7 @@ const DATA = {
      "trigger": "timer",
      "schedule": "claude-usage co 5 min; task-cost 06:40; node-update 05:25",
      "host": "CT 103",
-     "source": ".ai/platform/engine/tokens/kod/*.timer, .ai/infra/compute/claude/kod/ct103-node-update.timer, scripts/agent/node-update",
+     "source": ".ai/platform/engine/tokens/kod/*.timer, .ai/infra/compute/claude/kod/ct103-node-update.timer, .ai/infra/compute/claude/kod/node-update",
      "steps": [
       {
        "name": "claude-usage.timer: podsumowanie limitów (*:0/5)",
@@ -692,7 +692,7 @@ const DATA = {
      "trigger": "manual",
      "schedule": "na żądanie",
      "host": "CT 103",
-     "source": "scripts/agent/sekret, .ai/platform/services/vaultwarden/kod/sejf-dostep",
+     "source": ".ai/platform/services/vaultwarden/kod/sekret, .ai/platform/services/vaultwarden/kod/sejf-dostep",
      "steps": [
       {
        "name": "właściciel tworzy wpis w kolekcji Agenci",
@@ -1004,7 +1004,7 @@ const DATA = {
      "trigger": "timer",
      "schedule": "node-update 05:25; homelab-npm-update 05:45; update-report co 1 h",
      "host": "CT 103, CT 104, pve",
-     "source": "scripts/agent/node-update, .ai/platform/engine/orca/kod/homelab-npm-update.timer, .ai/infra/updates/update-report/kod/update-report.timer",
+     "source": ".ai/infra/compute/claude/kod/node-update, .ai/platform/engine/orca/kod/homelab-npm-update.timer, .ai/infra/updates/update-report/kod/update-report.timer",
      "steps": [
       {
        "name": "Node, pyright, claude-hud, npm w CT 104",
@@ -1859,7 +1859,7 @@ const DATA = {
      "trigger": "manual",
      "schedule": "na żądanie agenta w CT 103",
      "host": "CT 103",
-     "source": "scripts/agent/ha-admin, .ai/platform/engine/bramka/kod/ha_admin.py, .ai/modules/homeassistant/kod/dom.py",
+     "source": ".ai/platform/engine/bramka/kod/ha-admin, .ai/platform/engine/bramka/kod/ha_admin.py, .ai/modules/homeassistant/kod/dom.py",
      "steps": [
       {
        "name": "dom.py plan (odczyt obszarów, urządzeń, eksportu Aqara)",
@@ -2399,7 +2399,7 @@ const DATA = {
    "from": "ct103",
    "to": "linear",
    "type": "api",
-   "label": "scripts/agent/linear, token claude-ct103 (plik linear-token)",
+   "label": ".ai/platform/engine/pr-flow/kod/linear, token claude-ct103 (plik linear-token)",
    "areas": [
     "cykl-zmian"
    ]
@@ -2486,7 +2486,7 @@ const DATA = {
    "from": "nadzorca",
    "to": "linear",
    "type": "api",
-   "label": "scripts/agent/linear: etykieta, komentarz",
+   "label": ".ai/platform/engine/pr-flow/kod/linear: etykieta, komentarz",
    "areas": [
     "sesje-agentow"
    ]
@@ -3650,7 +3650,7 @@ const DATA = {
    "name": "Sesja agenta",
    "kind": "auto",
    "short": "macierz wykonywalności, potem handoff uruchamia sesję w CT 103",
-   "source": "scripts/agent/macierz, scripts/agent/handoff, scripts/agent/kontekst, docs/agent-handoff.md",
+   "source": ".ai/platform/engine/pr-flow/kod/macierz, .ai/platform/engine/handoff/kod/handoff, .ai/platform/engine/handoff/kod/kontekst, docs/agent-handoff.md",
    "desc": "Jedna sesja = jedno zadanie. Przed startem macierz wykonywalności (bez modelu) sprawdza, czy zadanie nie czeka na Ciebie, nie jest zablokowane, nie przekroczyło budżetu i czy jest wolne miejsce. handoff dokłada kontekst domeny i stan zadania z Linear, a tempo startów zależy od zapasu okna limitu.",
    "points": [
     {
@@ -3784,7 +3784,7 @@ const DATA = {
    "name": "Scalenie",
    "kind": "hybrid",
    "short": "merge-guard scala A/B, właściciel C",
-   "source": "scripts/agent/merge_guard, scripts/agent/automerge, scripts/agent/klasy.json",
+   "source": ".ai/platform/engine/merge-guard/kod/merge_guard, scripts/agent/automerge, scripts/agent/klasy.json",
    "desc": "Po statusie success merge-guard woła automerge (squash przypięty do SHA). Klasa A: docs, skrypty, karty. Klasa B: stosy i komponenty z wdrożeniem przez homelab-renowacja. Klasa C i pliki poza klasami: tylko właściciel, zwykłym przyciskiem po success.",
    "points": [
     {
@@ -4103,7 +4103,7 @@ const DATA = {
   },
   {
    "name": "Prośba do właściciela",
-   "source": "CLAUDE.md (HOM-220), scripts/agent/owner-inbox",
+   "source": "CLAUDE.md (HOM-220), .ai/platform/engine/pr-flow/kod/owner-inbox",
    "desc": "Jeden komentarz w Linear: „Dla właściciela”, Co, Po co, Kroki (pełne polecenia, sekrety przez read -rs), Jak sprawdzić, Co agent zrobi potem. Etykieta czeka-na-właściciela; agent nie czeka, bierze następne zadanie."
   },
   {
@@ -5173,6 +5173,15 @@ const DATA = {
     "—"
    ],
    [
+    "handoff",
+    "",
+    false,
+    "ręcznie",
+    "vzdump nocny",
+    "—",
+    "—"
+   ],
+   [
     "higiena",
     "",
     true,
@@ -6008,7 +6017,7 @@ const DATA = {
   {
    "name": "owner-inbox",
    "path": "owner-inbox.md",
-   "desc": "Owner inbox: „Właściciel · do zrobienia” session, scripts/agent/owner-inbox commands, ct103-owner-inbox timer, CT 103 schedules."
+   "desc": "Owner inbox: „Właściciel · do zrobienia” session, .ai/platform/engine/pr-flow/kod/owner-inbox commands, ct103-owner-inbox timer, CT 103 schedules."
   },
   {
    "name": "owner-loop",
@@ -6041,6 +6050,11 @@ const DATA = {
    "desc": "Engine part gh-runner - CT 105, the one self-hosted GitHub Actions runner that runs the PR checks; routed to the host folder and card agent-workflow."
   },
   {
+   "name": "handoff",
+   "path": "../platform/engine/handoff/card.md",
+   "desc": "Engine part handoff - the scripts that start the next agent session, give it its context, read session state and clean up after a finished task; flags and exit codes stay in card handoff."
+  },
+  {
    "name": "higiena",
    "path": "../platform/engine/higiena/card.md",
    "desc": "Engine part higiena - repo hygiene scan and the post-merge audit, run daily by ct103-zadanie higiena from main-ro; mechanics in card hygiene-review."
@@ -6051,6 +6065,11 @@ const DATA = {
    "desc": "Engine part jev - the command gate hook of every unattended Claude and Codex step in CT 104, the lane 2 judge, and the Jev measurements; routed to card jev-gate."
   },
   {
+   "name": "langfuse",
+   "path": "../platform/engine/langfuse/card.md",
+   "desc": "Engine part langfuse - the scripts that send agent work to Langfuse and read it back (import, sources, scores, dashboard, cache report, laptop schedule, CT 104 reader), where each one runs and how to check them; facts about the traces stay in the langfuse card."
+  },
+  {
    "name": "ledger",
    "path": "../platform/engine/ledger/card.md",
    "desc": "Engine part ledger - the scripts of the factory event ledger (write, read, host import, emit helper), who calls them and how to check them; event facts stay in the event cards."
@@ -6058,7 +6077,7 @@ const DATA = {
   {
    "name": "merge-guard",
    "path": "../platform/engine/merge-guard/card.md",
-   "desc": "Engine part merge-guard - systemd units of the PR dispatcher and its read-only panel in CT 103; the code stays in scripts/agent/merge_guard; routed to the merge-guard cards."
+   "desc": "Engine part merge-guard - the PR dispatcher and its read-only panel in CT 103: package merge_guard, tests and systemd units; routed to the merge-guard cards."
   },
   {
    "name": "merge-guard-rundy",
@@ -6083,7 +6102,7 @@ const DATA = {
   {
    "name": "raport",
    "path": "../platform/engine/raport/card.md",
-   "desc": "Engine part raport - checker of the final report (Clean Agent M6) that `scripts/agent/linear comment --raport` runs before it writes; rules stay in policy clean-agent."
+   "desc": "Engine part raport - checker of the final report (Clean Agent M6) that `.ai/platform/engine/pr-flow/kod/linear comment --raport` runs before it writes; rules stay in policy clean-agent."
   },
   {
    "name": "tokens",

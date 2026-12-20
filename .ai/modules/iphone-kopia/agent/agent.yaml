@@ -1,5 +1,5 @@
 # Agent contract of module iphone-kopia (HOM-867 T6.6, D7). Copied from
-# the old service folder's agent.yaml (removed in HOM-1457). scripts/agent/kontekst and the hooks macierz-akcji
+# the old service folder's agent.yaml (removed in HOM-1457). .ai/platform/engine/handoff/kod/kontekst and the hooks macierz-akcji
 # and straznik-odczytu read this file; the old one is removed (HOM-1457). its code is neither a pve-op
 # stack nor a component (scripts/agent/klasy.json), so its code goes to the owner; README.md files
 # and module cards are class A.

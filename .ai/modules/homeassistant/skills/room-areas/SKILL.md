@@ -20,5 +20,5 @@ Unit of work: `.ai/modules/homeassistant/kod/dom.py plan` and `obszary [--zapisz
 
 ## Check
 - `python3 .ai/modules/homeassistant/kod/test_dom.py` (rules on a hand-made registry).
-- `python3 .ai/modules/homeassistant/kod/dom.py plan` after the apply prints `zmian: 0`; `scripts/agent/ha-admin urzadzenia --obszar <area>` shows the devices.
+- `python3 .ai/modules/homeassistant/kod/dom.py plan` after the apply prints `zmian: 0`; `.ai/platform/engine/bramka/kod/ha-admin urzadzenia --obszar <area>` shows the devices.
 - Then rebuild the dashboard if rooms changed: [dashboard-dom](@/skills/dashboard-dom/SKILL.md).

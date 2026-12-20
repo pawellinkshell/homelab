@@ -4,7 +4,7 @@ description: Engine part tokens - subscription usage and limits of agent work (l
 domain: agent-factory
 code_refs: [.ai/platform/engine/tokens/kod/**]
 docs: [docs/model-routing.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T13:50:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T11:28:03Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: tokens (usage and limits)
@@ -15,12 +15,12 @@ Part of [engine](../card.md). Rules stay in standards [token-economy](../../stan
 - One usage source: `claude-usage.timer` in CT 103 writes `usage.json` every 5 min (5-hour and weekly windows). [host folder [claude-code](../../services/claude-code/agent/card.md)]
 - Session hooks: the cache guard blocks the first prompt after > 55 min idle in a > 100k session; the limit guard forecasts the 5-hour and weekly limits from `usage.json`. [card limit-guard]
 - Handoff stops on purpose at exit 7 (5-hour limit ≥ 85 %) and exit 9 (weekly forecast ≥ 100 %). [standard [handoff](../../standards/handoff/card.md)]
-- Supervisor `nadzorca.timer` (CT 103, every 20 min) paces background sessions without a model when nothing changed; `scripts/agent/macierz` rule `budget` blocks an issue past its run, cost or session limits. [card ai-capacity]
-- CT 103 resource brake: `scripts/agent/pojemnosc` caps the session pace from CPU and memory pressure and available memory. [card ai-capacity]
+- Supervisor `nadzorca.timer` (CT 103, every 20 min) paces background sessions without a model when nothing changed; `.ai/platform/engine/pr-flow/kod/macierz` rule `budget` blocks an issue past its run, cost or session limits. [card ai-capacity]
+- CT 103 resource brake: `.ai/platform/engine/tokens/kod/pojemnosc` caps the session pace from CPU and memory pressure and available memory. [card ai-capacity]
 - merge-guard pauses Claude review and eval starts while the limit is hit and goes on with everything else. [card [merge-guard](../../../okf/merge-guard.md)]
 - Cost per task and per handoff session: `task-cost` and `handoff-cost`, counting Orca runs. [cards task-cost, [orca](../../../okf/orca.md)]
 - Token measurements run by hand: `kod/baseline.py` (baseline per workflow and model) and `kod/aag_bench/` (command grammar benchmark). [kod/README.md]
-- pve-op component `tokens` (`kod/`): `claude-usage` (limits and tokens, :8770 for Homepage), `claude-usage-http`, `session-cost`, `task-cost`; `ssh pve-op deploy tokens` (HOM-1781, split from `deploy/claude-usage`). [kod/README.md]
+- pve-op component `tokens` (`kod/`): `claude-usage` (limits and tokens, :8770 for Homepage), `claude-usage-http`, `session-cost`, `task-cost`; `ssh pve-op deploy tokens` (HOM-1781, split from `deploy/claude-usage`); `pojemnosc` and `handoff-cost` run from a checkout, not from the manifest. [kod/README.md]
 
 ## Do
 - Pin the model on every session and step; keep sessions short and hand off near ~150k tokens. [standards token-economy, model-routing]

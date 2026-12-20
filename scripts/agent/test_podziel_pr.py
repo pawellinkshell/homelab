@@ -174,7 +174,7 @@ class Wskazowki(unittest.TestCase):
     """Handoff and pr-review hint at a split when a change mixes classes."""
 
     def test_handoff_split_line(self):
-        ho = load("handoff_mod", "handoff")
+        ho = load("handoff_mod", "../../.ai/platform/engine/handoff/kod/handoff")
         diffs = {"hom-1-mix": [f("CLAUDE.md"), f("docs/x.md")], "hom-1-docs": [f("docs/x.md")]}
         out = ho.split_lines(["hom-1-mix", "hom-1-docs"], diff=diffs.get)
         self.assertEqual(len(out), 1)
@@ -182,7 +182,7 @@ class Wskazowki(unittest.TestCase):
         self.assertIn("podziel-pr --head origin/hom-1-mix --prefix hom-1-mix --wykonaj", out[0])
 
     def test_handoff_split_line_never_fails(self):
-        ho = load("handoff_mod2", "handoff")
+        ho = load("handoff_mod2", "../../.ai/platform/engine/handoff/kod/handoff")
 
         def boom(_):
             raise RuntimeError("no git")

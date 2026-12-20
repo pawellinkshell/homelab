@@ -1,5 +1,5 @@
 # Agent contract of module spliit (HOM-867 T4.1, D7). Same shape as the service folder
-# agent.yaml; spliit has no such folder. scripts/agent/kontekst and the hooks macierz-akcji and
+# agent.yaml; spliit has no such folder. .ai/platform/engine/handoff/kod/kontekst and the hooks macierz-akcji and
 # straznik-odczytu read this file (HOM-928). Class B stack (pve-op [apps], scripts/agent/klasy.json
 # `stosy`); module cards are class A.
 service: spliit

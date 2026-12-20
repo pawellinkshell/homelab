@@ -13,7 +13,7 @@ Owner decision 2026-11-08. This skill is the single source of the tables (R16): 
 | Task | Agent | Model | Why |
 | -- | -- | -- | -- |
 | Chat with the owner, planning, code, deploys on hosts | CT 103 main session | opus | judgment, root access |
-| Handoff session: code, `deploy/`, `.ai/`, `scripts/`, `CLAUDE.md` | CT 103 `scripts/agent/handoff` | opus (pinned by default) | implementation quality |
+| Handoff session: code, `deploy/`, `.ai/`, `scripts/`, `CLAUDE.md` | CT 103 `.ai/platform/engine/handoff/kod/handoff` | opus (pinned by default) | implementation quality |
 | Handoff session: only `docs/` / Linear text | CT 103 `handoff --model sonnet` | sonnet | prose, no code risk |
 | Handoff `--domain research` without design decisions: gather facts, measure, compare, answer a closed question | CT 103 `handoff --model sonnet --domain research` | sonnet | read-only like the agent-eval cases backup and snapshot (PASS on Sonnet 11-08, 11-15); HOM-343: research on Opus cost 2.88 USD/session vs 0.45 on Sonnet |
 | Handoff `--domain deploy` with a ready plan: merged PR, deploy and verify steps written in the issue or checkpoint | CT 103 `handoff --model sonnet --domain deploy` | sonnet | follows written steps (HOM-343) |
@@ -46,7 +46,7 @@ Pick the row by what the step does, not by who runs it. Effort is `medium` every
 | CI fix that changes logic or a design | opus | medium | `handoff --domain ci` (default opus) |
 | Deploy + smoke with written steps | sonnet | medium | `handoff --model sonnet --domain deploy`; Orca `host-op/verify` `model: sonnet` |
 | Deploy without written steps, root plan | opus | medium | `handoff --model opus`; Orca `host-op/plan` `model: opus` |
-| Linear: comments, checkpoint, owner ask, status, PR note | sonnet | medium | `scripts/agent/owner-inbox` `MODEL = "sonnet"`; Orca `homelab-pr/pr-text` `model: sonnet` |
+| Linear: comments, checkpoint, owner ask, status, PR note | sonnet | medium | `.ai/platform/engine/pr-flow/kod/owner-inbox` `MODEL = "sonnet"`; Orca `homelab-pr/pr-text` `model: sonnet` |
 | OKF lint: `check_okf`, `okf validate` | none | – | command |
 | OKF fix of lint findings (fields, links, byte limit) | sonnet | medium | `handoff --model sonnet --domain docs` |
 | Mail triage (labels) | Jev | – | `.ai/modules/poczta/kod/jev.py` (OpenRouter), rule tree first |
@@ -67,13 +67,13 @@ A new agent step picks its row here first. The before/after measurement of these
 
 ## Output
 
-The model (`opus`, `sonnet`, `haiku` or none), the row it comes from, and where it is set: the CLI or `handoff` flag, or the node's `model:` key. Example: `sonnet` (row „Handoff session: only docs/ / Linear text”), `scripts/agent/handoff --model sonnet --domain docs`.
+The model (`opus`, `sonnet`, `haiku` or none), the row it comes from, and where it is set: the CLI or `handoff` flag, or the node's `model:` key. Example: `sonnet` (row „Handoff session: only docs/ / Linear text”), `.ai/platform/engine/handoff/kod/handoff --model sonnet --domain docs`.
 
 ## How to set the model
 
 **Never rely on a default model (HOM-178).** The CLI default moved to Fable 5.2 on 2026-11-10 (2.5x the Opus price). Every agent entry point names its model: handoff passes `--model opus` unless told otherwise, and every agent node of an Orca workflow has `model:` (`.ai/platform/engine/orca/kod/silnik.py` refuses a workflow with an agent node without it). In `pr-review` the check `scope` picks the review node: Sonnet for docs-only PRs, Opus otherwise. A new agent node without `model:` is a review FAIL.
 
-- **CT 103 session:** `claude --model <opus|sonnet|haiku>`; handoff: `scripts/agent/handoff --model sonnet --issue HOM-xx --domain docs "<prompt>"` (no flag = `--model opus`, `--domain impl`).
+- **CT 103 session:** `claude --model <opus|sonnet|haiku>`; handoff: `.ai/platform/engine/handoff/kod/handoff --model sonnet --issue HOM-xx --domain docs "<prompt>"` (no flag = `--model opus`, `--domain impl`).
 - **Orca workflow node:** `model: sonnet` on the agent node (beside `runner:` and `prompt:`) of the file under `.ai/orca/workflows/`; there is no run-level model.
 - Valid ids: the aliases `opus`, `sonnet`, `haiku`.
 - After a workflow change under `.ai/orca/workflows/`: `python3 .ai/platform/engine/orca/kod/przebieg validate .ai/orca/workflows/*.yaml`.

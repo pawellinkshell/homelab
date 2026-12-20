@@ -18,7 +18,7 @@ writes nothing and prints the id of the event that has it. Lines written before 
 background job id (`claude agents`); pr-review and automerge pass the caller's
 CLAUDE_CODE_SESSION_ID; null when there is none (nadzorca decisions). No implicit default.
 The file is only ever appended to, under an exclusive flock, one write() per line. Readers
-(`stan`, `lista`, HOM-382 matrix `scripts/agent/macierz`, HOM-384 replay) skip lines they cannot parse.
+(`stan`, `lista`, HOM-382 matrix `.ai/platform/engine/pr-flow/kod/macierz`, HOM-384 replay) skip lines they cannot parse.
 
     zdarzenie dodaj TYPE [--issue HOM-xx] [--session ID] [--source NAME] [--data JSON]
                    [--przyczyna ID|SELECTOR] [--klucz KEY] [--ts ISO] [k=v ...]   # prints the event id
@@ -65,11 +65,11 @@ TYPES = {
     "TASK_READY": ("ready", "the issue can start (matrix/supervisor saw it free)"),
     "TASK_BLOCKED": ("blocked", "the matrix (HOM-382) found the issue not executable (data: key)"),
     "TASK_SKIPPED": ("skipped", "the supervisor chose not to start the issue now"),
-    # HOM-393: scripts/agent/affected-paths --log, run by nadzorca before handoff-par. Named per
+    # HOM-393: .ai/platform/engine/pr-flow/kod/affected-paths --log, run by nadzorca before handoff-par. Named per
     # HOM-442 (the issue text said AFFECTED_PATHS, written before that decision).
     "planning.task.paths_computed": (None, "affected-paths computed the paths and merge class of "
                                      "an issue before a start (data: class, paths); written by "
-                                     "scripts/agent/affected-paths --log"),
+                                     ".ai/platform/engine/pr-flow/kod/affected-paths --log"),
     "RUN_STARTED": ("running", "handoff started a background session for the issue"),
     "CHECK_PASSED": (None, "an oracle of the Verifiability Matrix passed (data: oracle, kind; HOM-394)"),
     "CHECK_FAILED": ("check-failed", "an oracle of the Verifiability Matrix failed (data: oracle, kind, failed)"),
@@ -104,7 +104,7 @@ TYPES = {
     # session with a role (data: rule, role, tool, target).
     "execution.action.denied": (None, "the action matrix denied a tool call of a role session "
                                 "(data: rule, role, tool, target); written by macierz-akcji"),
-    # HOM-443, context ai-capacity: Claude limit windows, no issue; written by scripts/agent/pojemnosc
+    # HOM-443, context ai-capacity: Claude limit windows, no issue; written by .ai/platform/engine/tokens/kod/pojemnosc
     # (data: okno 5h|tydzien, pct, reset). The matrix blocks every issue while one is exhausted.
     "ai-capacity.window.opened": (None, "a new limit window was seen (new reset time)"),
     "ai-capacity.window.exhausted": (None, "a limit window reached 100%; the matrix starts nothing"),
@@ -1149,7 +1149,7 @@ _PROJECT_UPDATE = """mutation($i: ProjectUpdateCreateInput!) {
 
 
 def _linear_post(body):
-    """Post `body` as a status update of P-HOM-16 with scripts/agent/linear; returns its url."""
+    """Post `body` as a status update of P-HOM-16 with .ai/platform/engine/pr-flow/kod/linear; returns its url."""
     path = _pr_flow("linear")
     loader = importlib.machinery.SourceFileLoader("linear_api", path)
     spec = importlib.util.spec_from_loader("linear_api", loader)

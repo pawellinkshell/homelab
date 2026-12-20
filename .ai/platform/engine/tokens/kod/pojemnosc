@@ -1,0 +1,525 @@
+#!/usr/bin/env python3
+"""pojemnosc: context „Pojemność AI” (ai-capacity, HOM-443): Claude limit windows in the ledger.
+
+One Claude subscription feeds agents, Paperless deadlines, receipts and voice takeovers. Its
+two windows (5-hour `5h`, weekly `tydzien`) become ledger events (.ai/platform/engine/ledger/kod/zdarzenie):
+
+    ai-capacity.window.opened     a new window was seen (new reset time), the previous one was not exhausted
+    ai-capacity.window.exhausted  the window reached 100%; once per window
+    ai-capacity.window.renewed    a new window after an exhausted one, or the reset time of the
+                                  exhausted window has passed (no reading needed)
+
+data: {okno: 5h|tydzien, pct, reset (ISO)}. The reading is /var/lib/claude-usage/usage.json
+(claude-usage, every 5 min; parsed like the limit guard); a reading older than 15 min is ignored.
+`pojemnosc zapisz` is meant to run every 5 min after claude-usage (scheduling is a deploy step,
+not part of this change). The executability matrix
+(.ai/platform/engine/pr-flow/kod/macierz, rule `capacity`) blocks every issue while a window is exhausted.
+
+    pojemnosc zapisz [--dry-run]   # compare the reading with the ledger, append changes
+    pojemnosc stan [--json]        # current state of both windows, from the ledger
+    pojemnosc tempo [--max N] [--json]   # how many sessions the windows can feed now (HOM-383)
+
+Pace (HOM-383): an unused window is lost work, so the number of parallel agent sessions follows
+the spare capacity of both windows and the time to their reset, not a fixed 4. Per window:
+    slots = floor((target - pct) / (rate * hours to reset))
+target: 5h CEL_5H (90; the 85 % start guard of handoff, exit 7, stays: running sessions fill
+the last 5 %), week CEL_TYDZIEN (98); rate = % of the window one session uses per hour
+(STAWKA_5H 3.0, STAWKA_TYDZIEN 0.3, measured 2026-11-23 with 4 Opus sessions); hours at least
+0.25; a 5 h window not started yet (no reset in the reading) counts 5 h. The tighter window
+decides, capped by the maximum (nadzorca NADZORCA_PAR, 4). At most half the maximum (and less
+than the maximum) → `tanie`: prefer Sonnet. No fresh reading → the maximum (the old behaviour;
+the handoff brakes, exit 7 and 9, still apply). nadzorca logs a changed decision as the ledger
+event ai-capacity.pace.decided.
+
+Resource brake (HOM-544): CT 103 runs every session on a few cores, so the pace has a third
+limit next to the two windows. `zasoby()` reads /proc/pressure/{cpu,memory}, /proc/meminfo and
+/proc/loadavg (inside the CT they are the CT's own); `hamulec(z, max)` caps the slots:
+    PSI CPU some avg300 >= 40 %  or memory PSI some avg300 >= 10 %
+        or MemAvailable < 2048 MiB                    → half the maximum (at least 1)
+    PSI CPU some avg300 >= 60 %  or memory PSI some avg300 >= 25 %
+        or MemAvailable < 1024 MiB                    → 1
+(env HAMULEC_*). Swap is shown and alerted on, never braked on: idle pages fill it while
+MemAvailable stays high. The brake never makes the pace `tanie` (a cheaper model does not save
+CPU). tempo() with `zasoby=` applies it; the deciding window is then `zasoby`. Thresholds and
+the reason for them: OKF card token-economy.
+
+    pojemnosc zasoby [--json] [--zapisz]   # CT 103 load, PSI, memory, swap and the brake now;
+                                           # --zapisz: zasoby.json for the panel tile and Gatus
+                                           # plus one history line (8 days) for the weekly metrics
+
+`state(events)`, `transitions(state, readings, now)`, `tempo(readings, now, max_slots)`,
+`parse_zasoby(...)`, `hamulec(z, max_slots)` and `zasoby_json(z, h, hist, now)` are pure (tested).
+Exit codes: 0 ok, 3 ledger read/write error.
+"""
+import argparse
+import datetime as dt
+import json
+import os
+import re
+import sys
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = next((p for p in HERE.parents if (p / ".ai").is_dir()), HERE.parent.parent)
+
+
+def _kod(unit, name):
+    """New unit folder first, then scripts/agent (HOM-1810)."""
+    new = ROOT / ".ai/platform/engine" / unit / "kod" / name
+    return str(new if new.exists() else ROOT / "scripts/agent" / name)
+
+
+ZDARZENIE = os.environ.get("ZDARZENIE_BIN", _kod("ledger", "zdarzenie"))
+LIMIT_GUARD = os.environ.get("POJEMNOSC_LIMIT_GUARD",
+                             str(ROOT / ".claude/hooks/limit-guard.py"))
+USAGE = os.environ.get("POJEMNOSC_USAGE", "/var/lib/claude-usage/usage.json")
+MAX_AGE = 15 * 60          # s; same as the limit guard
+SAME_WINDOW = 600          # s; the reset time of one window moves by minutes at most
+WINDOWS = {"5h": "limit_5h", "tydzien": "limit_tydzien"}
+OPENED = "ai-capacity.window.opened"
+EXHAUSTED = "ai-capacity.window.exhausted"
+RENEWED = "ai-capacity.window.renewed"
+TYPES = (OPENED, EXHAUSTED, RENEWED)
+FULL = 100
+PACE = "ai-capacity.pace.decided"   # written by nadzorca (HOM-383)
+
+
+def env_num(name, default, kind=float):
+    """A number from the environment; a bad value warns and keeps the default (zapisz must run)."""
+    try:
+        return kind(os.environ.get(name, default))
+    except ValueError:
+        print("pojemnosc: bad %s, using %s" % (name, default), file=sys.stderr)
+        return kind(default)
+
+
+CEL = {"5h": env_num("POJEMNOSC_CEL_5H", "90"), "tydzien": env_num("POJEMNOSC_CEL_TYDZIEN", "98")}
+STAWKA = {"5h": env_num("POJEMNOSC_STAWKA_5H", "3.0"),
+          "tydzien": env_num("POJEMNOSC_STAWKA_TYDZIEN", "0.3")}
+FIVE_H = 5.0     # h of a 5-hour window that has not started yet
+MIN_H = 0.25     # h; closer to the reset counts as this
+MAX_SLOTS = env_num("NADZORCA_PAR", os.environ.get("HANDOFF_PARALLEL", "4"), int)
+
+# Resource brake (HOM-544); thresholds documented in the OKF card token-economy.
+PROC = os.environ.get("POJEMNOSC_PROC", "/proc")
+PROGI = {"cpu_pol": env_num("HAMULEC_CPU_POL", "40"), "cpu_jeden": env_num("HAMULEC_CPU_JEDEN", "60"),
+         "mem_psi_pol": env_num("HAMULEC_MEM_PSI_POL", "10"),
+         "mem_psi_jeden": env_num("HAMULEC_MEM_PSI_JEDEN", "25"),
+         "mem_mib_pol": env_num("HAMULEC_MEM_MIB_POL", "2048"),
+         "mem_mib_jeden": env_num("HAMULEC_MEM_MIB_JEDEN", "1024")}
+ZASOBY_OUT = os.environ.get("POJEMNOSC_ZASOBY", "/var/lib/claude-usage/zasoby.json")
+ZASOBY_HIST = os.environ.get("POJEMNOSC_ZASOBY_HIST",
+                             os.path.expanduser("~/.local/state/homelab/zasoby.jsonl"))
+HIST_DAYS = 8
+
+
+def load(name, path):
+    loader = SourceFileLoader(name, str(path))
+    mod = module_from_spec(spec_from_loader(name, loader))
+    loader.exec_module(mod)
+    return mod
+
+
+def ts(iso):
+    return dt.datetime.fromisoformat(iso).timestamp()
+
+
+def state(events):
+    """{okno: last window event} from ledger events (file order)."""
+    out = {}
+    for e in events:
+        if e.get("type") in TYPES and (e.get("data") or {}).get("okno") in WINDOWS:
+            out[e["data"]["okno"]] = e
+    return out
+
+
+def exhausted(st, now):
+    """[(okno, reset ISO)] of windows exhausted now: last event `exhausted` and its reset not passed."""
+    out = []
+    for okno in sorted(st):
+        d = st[okno].get("data") or {}
+        if st[okno].get("type") == EXHAUSTED:
+            try:
+                if d.get("reset") and ts(d["reset"]) <= now:
+                    continue
+            except ValueError:
+                pass
+            out.append((okno, d.get("reset")))
+    return out
+
+
+def transitions(st, readings, now):
+    """Events [(type, data)] that move the ledger state `st` to the readings.
+
+    readings = {okno: (pct, reset_ts)} (a window may be missing: no reading)."""
+    out = []
+    for okno in sorted(WINDOWS):
+        last = st.get(okno)
+        ld = (last or {}).get("data") or {}
+        was_full = bool(last) and last.get("type") == EXHAUSTED
+        try:
+            last_reset = ts(ld["reset"]) if ld.get("reset") else None
+        except ValueError:
+            last_reset = None
+        r = readings.get(okno)
+        if r is None:
+            if was_full and last_reset is not None and last_reset <= now:
+                out.append((RENEWED, {"okno": okno, "pct": None, "reset": None}))
+            continue
+        pct, reset = r
+        data = {"okno": okno, "pct": pct,
+                "reset": dt.datetime.fromtimestamp(reset).astimezone().isoformat(timespec="minutes")}
+        new = last is None or last_reset is None or abs(reset - last_reset) >= SAME_WINDOW
+        if new:
+            out.append((RENEWED if was_full else OPENED, data))
+            was_full = False
+        if pct >= FULL and not was_full:
+            out.append((EXHAUSTED, data))
+    return out
+
+
+def read_at(u, mtime):
+    """When the limit lines were read: usage.json `ts` (HOM-1000/HOM-1646: a failed ask keeps the
+    old lines up to 15 min), never later than the write; the mtime when there is no `ts`.
+    Same rule as merge_guard.sources.usage_read_at."""
+    ts = u.get("ts") if isinstance(u, dict) else None
+    if isinstance(ts, bool) or not isinstance(ts, (int, float)) or ts <= 0:
+        return mtime
+    return min(float(ts), mtime)
+
+
+def fresh_usage(now, usage):
+    """(usage.json dict, read time) or None when it is missing, unreadable or older than MAX_AGE."""
+    try:
+        with open(usage) as f:
+            mtime = os.fstat(f.fileno()).st_mtime
+            u = json.load(f)
+    except (OSError, ValueError):
+        return None
+    at = read_at(u, mtime)
+    return None if now - at > MAX_AGE else (u, at)
+
+
+def readings(now, usage=None):
+    """{okno: (pct, reset_ts)} from usage.json; {} when it is missing or older than MAX_AGE."""
+    got = fresh_usage(now, usage or USAGE)
+    if not got:
+        return {}
+    u, at = got
+    parse = load("limit_guard_mod", LIMIT_GUARD).parse_usage
+    out = {}
+    for okno, key in WINDOWS.items():
+        p = parse(u.get(key, ""), at) if isinstance(u, dict) else None
+        if p:
+            out[okno] = p
+    return out
+
+
+def pace_readings(now, usage=None):
+    """readings() plus a 5 h window with a percent but no reset ('0%': not started) as (pct, None)."""
+    usage = usage or USAGE
+    out = readings(now, usage)
+    if "5h" not in out:
+        try:
+            got = fresh_usage(now, usage)
+            if got:
+                m = re.match(r"\s*(\d+)\s*%\s*$", got[0].get(WINDOWS["5h"], ""))
+                if m:
+                    out["5h"] = (int(m.group(1)), None)
+        except (AttributeError, TypeError):
+            pass
+    return out
+
+
+def parse_psi(text):
+    """/proc/pressure/* text → {"some": {"avg10", "avg60", "avg300"}, "full": {...}}."""
+    out = {}
+    for line in (text or "").splitlines():
+        parts = line.split()
+        if not parts or parts[0] not in ("some", "full"):
+            continue
+        vals = dict(p.split("=", 1) for p in parts[1:] if "=" in p)
+        try:
+            out[parts[0]] = {k: float(vals[k]) for k in ("avg10", "avg60", "avg300")}
+        except (KeyError, ValueError):
+            continue
+    return out
+
+
+def parse_zasoby(loadavg, psi_cpu, psi_mem, meminfo, rdzenie):
+    """Pure: the /proc texts → {load1, load5, load15, rdzenie, cpu, mem, mem_*_mib, swap_*}.
+    A part that cannot be parsed is left out (no key), never guessed."""
+    z = {"rdzenie": rdzenie}
+    try:
+        z["load1"], z["load5"], z["load15"] = (float(x) for x in loadavg.split()[:3])
+    except (AttributeError, ValueError):
+        pass
+    for key, text in (("cpu", psi_cpu), ("mem", psi_mem)):
+        some = parse_psi(text).get("some")
+        if some:
+            z[key] = some
+    kb = {}
+    for line in (meminfo or "").splitlines():
+        m = re.match(r"(\w+):\s+(\d+)", line)
+        if m:
+            kb[m.group(1)] = int(m.group(2))
+    if "MemTotal" in kb and "MemAvailable" in kb:
+        z["mem_total_mib"] = kb["MemTotal"] // 1024
+        z["mem_avail_mib"] = kb["MemAvailable"] // 1024
+    if "SwapTotal" in kb and "SwapFree" in kb:
+        z["swap_total_mib"] = kb["SwapTotal"] // 1024
+        z["swap_used_mib"] = (kb["SwapTotal"] - kb["SwapFree"]) // 1024
+        z["swap_pct"] = (round(100 * z["swap_used_mib"] / z["swap_total_mib"])
+                         if z["swap_total_mib"] else 0)
+    return z
+
+
+def zasoby(proc=None):
+    """The CT's resources now (parse_zasoby of /proc); unreadable parts are left out."""
+    proc = proc or PROC
+
+    def rd(name):
+        try:
+            with open(os.path.join(proc, name)) as f:
+                return f.read()
+        except OSError:
+            return ""
+    try:
+        rdzenie = len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        rdzenie = os.cpu_count()
+    return parse_zasoby(rd("loadavg"), rd("pressure/cpu"), rd("pressure/memory"), rd("meminfo"),
+                        rdzenie)
+
+
+def hamulec(z, max_slots=MAX_SLOTS, progi=None):
+    """Pure: the slot cap from resources z (zasoby()):
+    {sloty, poziom (0 none, 1 half, 2 one), powod}. Missing readings never brake."""
+    p = progi or PROGI
+    why = {1: [], 2: []}
+    checks = (((z.get("cpu") or {}).get("avg300"), "cpu_pol", "cpu_jeden", "PSI CPU %g%%", False),
+              ((z.get("mem") or {}).get("avg300"), "mem_psi_pol", "mem_psi_jeden",
+               "PSI pamięci %g%%", False),
+              (z.get("mem_avail_mib"), "mem_mib_pol", "mem_mib_jeden",
+               "dostępna pamięć %d MiB", True))
+    for val, pol, jeden, fmt, below in checks:
+        if val is None:
+            continue
+        if below:
+            lvl = 2 if val < p[jeden] else 1 if val < p[pol] else 0
+        else:
+            lvl = 2 if val >= p[jeden] else 1 if val >= p[pol] else 0
+        if lvl:
+            why[lvl].append(fmt % val)
+    poziom = 2 if why[2] else 1 if why[1] else 0
+    sloty = min(max_slots, {0: max_slots, 1: max(1, max_slots // 2), 2: 1}[poziom])
+    powod = "zasoby: " + (", ".join(why[2] or why[1]) if poziom else "w normie")
+    return {"sloty": sloty, "poziom": poziom, "powod": powod}
+
+
+def tempo(rd, now, max_slots=MAX_SLOTS, cel=None, stawka=None, zasoby=None, progi=None):
+    """Pace decision from readings {okno: (pct, reset_ts or None)}:
+    {sloty, max, okno (the window that decides, None = no reading), tanie, powod, okna[, hamulec]}.
+    With `zasoby` (zasoby()) the resource brake (HOM-544) caps the slots; okno is then `zasoby`
+    and `tanie` stays what the windows decided."""
+    d = _tempo_okna(rd, now, max_slots, cel, stawka)
+    if zasoby is None:
+        return d
+    h = hamulec(zasoby, max_slots, progi)
+    d["hamulec"] = h
+    if h["sloty"] < d["sloty"]:
+        d.update(sloty=h["sloty"], okno="zasoby", powod=h["powod"])
+    return d
+
+
+def _tempo_okna(rd, now, max_slots, cel, stawka):
+    cel, stawka = cel or CEL, stawka or STAWKA
+    okna = {}
+    for okno in sorted(WINDOWS):
+        r = rd.get(okno)
+        if r is None or (r[1] is None and okno != "5h"):
+            continue
+        pct, reset = r
+        h = FIVE_H if reset is None else max((reset - now) / 3600, MIN_H)
+        zapas = max(cel[okno] - pct, 0)
+        okna[okno] = {"pct": pct, "reset": None if reset is None else
+                      dt.datetime.fromtimestamp(reset).astimezone().isoformat(timespec="minutes"),
+                      "h": round(h, 1), "zapas": zapas,
+                      "sloty": int(zapas // (stawka[okno] * h)) if stawka[okno] > 0 else max_slots}
+    if not okna:
+        return {"sloty": max_slots, "max": max_slots, "okno": None, "tanie": False,
+                "powod": "brak świeżego odczytu: maksimum", "okna": okna}
+    okno = min(okna, key=lambda o: (okna[o]["sloty"], o))
+    w = okna[okno]
+    sloty = min(max_slots, w["sloty"])
+    return {"sloty": sloty, "max": max_slots, "okno": okno,
+            "tanie": sloty < max_slots and sloty <= max_slots // 2,
+            "powod": "%s: %s%% z celu %g%%, zapas %g%% na %.1f h" % (
+                okno, w["pct"], cel[okno], w["zapas"], w["h"]),
+            "okna": okna}
+
+
+def pace_key(d):
+    """What makes a pace decision new (for the ledger): slots, cheap, deciding window."""
+    return [d.get("sloty"), d.get("tanie"), d.get("okno")]
+
+
+def cmd_tempo(a, z):
+    now = dt.datetime.now().timestamp()
+    d = tempo(pace_readings(now), now, a.max, zasoby=zasoby())
+    if a.json:
+        print(json.dumps(d, ensure_ascii=False, indent=1))
+        return 0
+    print("sloty %d z %d%s — %s" % (d["sloty"], d["max"], " (tanie: Sonnet)" if d["tanie"] else "",
+                                    d["powod"]))
+    for okno, w in sorted(d["okna"].items()):
+        print("  %-7s %s%% odnowienie %s (%.1f h) → %d" % (okno, w["pct"], w["reset"] or "-",
+                                                         w["h"], w["sloty"]))
+    if d.get("hamulec"):
+        print("  %-7s %s → %d" % ("zasoby", d["hamulec"]["powod"][8:], d["hamulec"]["sloty"]))
+    return 0
+
+
+def _f(x, unit="%"):
+    return "-" if x is None else "%g%s" % (round(x, 1), unit)
+
+
+def zasoby_json(z, h, hist, now):
+    """Pure: the file for the panel tile (strings) and Gatus (numbers `n_*`).
+    hist = history lines [{ts, cpu300, swap, ...}] (any order); peaks over the last 24 h."""
+    cpu, mem = z.get("cpu") or {}, z.get("mem") or {}
+    day = [r for r in hist if now - r.get("ts", 0) <= 86400]
+
+    def peak(key):
+        vals = [r[key] for r in day if r.get(key) is not None]
+        return max(vals) if vals else None
+    swap = z.get("swap_pct")
+    load = z.get("load5")
+    return {
+        "obciazenie": "-" if load is None else "%.1f na %s rdzenie" % (load, z.get("rdzenie")),
+        "psi_cpu": "%s (5 min), %s (1 min)" % (_f(cpu.get("avg300")), _f(cpu.get("avg60"))),
+        "psi_pamieci": _f(mem.get("avg300")),
+        "pamiec": "-" if z.get("mem_avail_mib") is None else "%d MiB wolne z %d MiB" % (
+            z["mem_avail_mib"], z["mem_total_mib"]),
+        "swap": "-" if swap is None else "%d%% (%d z %d MiB)" % (
+            swap, z["swap_used_mib"], z["swap_total_mib"]),
+        "szczyt_24h": "PSI CPU %s, swap %s" % (_f(peak("cpu300")), _f(peak("swap"))),
+        "hamulec": "brak" if not h["poziom"] else "do %d sesji: %s" % (h["sloty"], h["powod"][8:]),
+        "aktualizacja": dt.datetime.fromtimestamp(now).astimezone().strftime("%H:%M"),
+        "n_psi_cpu_300": cpu.get("avg300", 0.0),
+        "n_psi_pamieci_300": mem.get("avg300", 0.0),
+        "n_swap_pct": swap if swap is not None else 0,
+        "n_pamiec_wolna_mib": z.get("mem_avail_mib", 0),
+        "n_hamulec": h["poziom"],
+        "ts": int(now),
+    }
+
+
+def history_line(z, h, now):
+    return {"ts": int(now), "cpu300": (z.get("cpu") or {}).get("avg300"),
+            "mem300": (z.get("mem") or {}).get("avg300"), "avail": z.get("mem_avail_mib"),
+            "swap": z.get("swap_pct"), "load5": z.get("load5"), "hamulec": h["poziom"]}
+
+
+def read_history(path, now, days=HIST_DAYS):
+    """History lines not older than `days` (bad lines skipped, missing file = [])."""
+    out = []
+    try:
+        with open(path) as f:
+            for line in f:
+                try:
+                    r = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(r, dict) and now - r.get("ts", 0) <= days * 86400:
+                    out.append(r)
+    except OSError:
+        pass
+    return out
+
+
+def _write_atomic(path, text):
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+def cmd_zasoby(a):
+    now = dt.datetime.now().timestamp()
+    z = zasoby()
+    h = hamulec(z, a.max)
+    hist = read_history(ZASOBY_HIST, now)
+    if a.zapisz:
+        hist.append(history_line(z, h, now))
+        _write_atomic(ZASOBY_HIST, "".join(json.dumps(r) + "\n" for r in hist))
+        _write_atomic(ZASOBY_OUT, json.dumps(zasoby_json(z, h, hist, now), ensure_ascii=False))
+    if a.json:
+        print(json.dumps({"zasoby": z, "hamulec": h}, ensure_ascii=False, indent=1))
+    elif not a.zapisz:
+        for k, v in zasoby_json(z, h, hist, now).items():
+            if not k.startswith("n_") and k != "ts":
+                print("%-12s %s" % (k, v))
+    return 0
+
+
+def cmd_zapisz(a, z):
+    now = dt.datetime.now().timestamp()
+    events, _ = z.read()
+    todo = transitions(state(events), readings(now), now)
+    for etype, data in todo:
+        if a.dry_run:
+            print("%s %s" % (etype, json.dumps(data, ensure_ascii=False)))
+            continue
+        z.append(z.make(etype, source="pojemnosc", data=data))
+    return 0
+
+
+def cmd_stan(a, z):
+    now = dt.datetime.now().timestamp()
+    events, _ = z.read()
+    st = state(events)
+    full = dict(exhausted(st, now))
+    rows = {okno: {"type": e["type"], "ts": e["ts"], **(e.get("data") or {}),
+                   "wyczerpane": okno in full} for okno, e in st.items()}
+    if a.json:
+        print(json.dumps(rows, ensure_ascii=False, indent=1))
+    elif not rows:
+        print("brak zdarzeń okna limitu")
+    for okno, r in ([] if a.json else sorted(rows.items())):
+        print("%-7s %-30s %s%% odnowienie %s (%s)%s" % (
+            okno, r["type"], r.get("pct"), r.get("reset") or "-", r["ts"],
+            " WYCZERPANE" if r["wyczerpane"] else ""))
+    return 0
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="pojemnosc", description=__doc__.split("\n")[0])
+    sub = p.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("zapisz", help="append window events that changed")
+    s.add_argument("--dry-run", action="store_true")
+    s = sub.add_parser("stan", help="state of both windows")
+    s.add_argument("--json", action="store_true")
+    s = sub.add_parser("tempo", help="parallel sessions the windows can feed now (HOM-383)")
+    s.add_argument("--max", type=int, default=MAX_SLOTS)
+    s.add_argument("--json", action="store_true")
+    s = sub.add_parser("zasoby", help="CT 103 load, PSI, memory and the resource brake (HOM-544)")
+    s.add_argument("--max", type=int, default=MAX_SLOTS)
+    s.add_argument("--json", action="store_true")
+    s.add_argument("--zapisz", action="store_true", help="write zasoby.json and one history line")
+    a = p.parse_args(argv)
+    if a.cmd == "zasoby":
+        return cmd_zasoby(a)
+    z = load("zdarzenie_mod", ZDARZENIE)
+    try:
+        return {"zapisz": cmd_zapisz, "stan": cmd_stan, "tempo": cmd_tempo}[a.cmd](a, z)
+    except z.LedgerError as e:
+        print("pojemnosc: %s" % e, file=sys.stderr)
+        return 3
+
+
+if __name__ == "__main__":
+    sys.exit(main())

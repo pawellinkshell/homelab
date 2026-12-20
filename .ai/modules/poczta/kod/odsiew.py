@@ -2141,7 +2141,7 @@ def _linear_zapytanie(token, query, variables, post=None):
 def do_linear(tekst, zadanie=None, post=None, klucz=None):
     """Comment on the standing issue. None on success, else the reason.
 
-    With `klucz` (HOM-548, the marker of `scripts/agent/linear comment --key`) the comment is
+    With `klucz` (HOM-548, the marker of `.ai/platform/engine/pr-flow/kod/linear comment --key`) the comment is
     written only if the issue has none with that marker yet: a retry after a network error (up
     to PRZEGLAD_PROBY a week) does not post a second comment. Unreadable comments = no write."""
     try:

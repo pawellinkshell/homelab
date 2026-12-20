@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import renowacja as r  # noqa: E402
 from stosy import KORZENIE  # noqa: E402
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), *[".."] * 5, "scripts", "agent"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), *[".."] * 5, ".ai/platform/engine/merge-guard/kod"))
 from merge_guard import wdrozenie  # noqa: E402  (pure; reads renowacja's comments)
 
 DAY = dt.datetime(2026, 11, 14, 10, 5)

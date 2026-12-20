@@ -2,18 +2,18 @@
 """Supervisor tick as a script (HOM-341): replaces the long-lived `homelab-ea` session.
 
 A systemd timer in CT 103 runs `nadzorca tick` every 20 min. The tick:
-  1. reads background sessions from `scripts/agent/sesje-stan --json` (HOM-305), skipping
+  1. reads background sessions from `.ai/platform/engine/handoff/kod/sesje-stan --json` (HOM-305), skipping
      the ignore list (owner/supervisor sessions);
   2. acts without a model where the rule is clear: `finished` → `claude stop`; `asking-owner`
      whose issue already has the label czeka-na-właściciela and a „Dla właściciela” comment →
      `claude stop`; `working`, `limit-or-error` → leave;
-  3. pace (HOM-383): the number of slots is `scripts/agent/pojemnosc` tempo(): the spare
+  3. pace (HOM-383): the number of slots is `.ai/platform/engine/tokens/kod/pojemnosc` tempo(): the spare
      capacity of the 5 h and weekly windows and the time to their reset, at most PAR
      (NADZORCA_PAR, 4); no fresh reading or an error → PAR; the CT 103 resource brake
      (HOM-544: PSI CPU/memory, free memory) caps it further. A changed decision goes to the
      ledger as ai-capacity.pace.decided; when it says `tanie` the model is told to prefer Sonnet.
      If fewer sessions than the slots are live and `handoff-par --check` is ok, runs the
-     executability matrix (HOM-382, `scripts/agent/macierz`: blocked_by, owner label, review
+     executability matrix (HOM-382, `.ai/platform/engine/pr-flow/kod/macierz`: blocked_by, owner label, review
      limit, file collisions with open PRs and live sessions) and collects candidate issues only
      from its `executable: true` rows: the queue file first, then Linear, not skipped since their
      last update. Matrix error → no starts this tick (fail closed);
@@ -540,7 +540,7 @@ class Actions:
         return code, (out or err).strip()
 
     def affected(self, issue):
-        """HOM-393: {class, paths} of an issue from scripts/agent/affected-paths; --log writes
+        """HOM-393: {class, paths} of an issue from .ai/platform/engine/pr-flow/kod/affected-paths; --log writes
         planning.task.paths_computed to the ledger (not in --dry-run). Raises on error."""
         cmd = [sys.executable, AFFECTED, issue, "--json"] + ([] if self.dry else ["--log"])
         code, out, err = self.runner(cmd, timeout=60)
@@ -557,7 +557,7 @@ class Actions:
         return code, (out or err).strip()
 
     def matrix(self, sessions):
-        """HOM-382: ({issue: row}, ledger events) from scripts/agent/macierz. Raises on error."""
+        """HOM-382: ({issue: row}, ledger events) from .ai/platform/engine/pr-flow/kod/macierz. Raises on error."""
         mod = SourceFileLoader("macierz_mod", MACIERZ)
         m = module_from_spec(spec_from_loader("macierz_mod", mod))
         mod.exec_module(m)
@@ -571,7 +571,7 @@ class Actions:
         return self._macierz.log_changes(list(rows.values()), events, source="nadzorca")
 
     def tempo(self):
-        """HOM-383: pace decision from scripts/agent/pojemnosc. Raises on error."""
+        """HOM-383: pace decision from .ai/platform/engine/tokens/kod/pojemnosc. Raises on error."""
         mod = SourceFileLoader("pojemnosc_mod", POJEMNOSC)
         m = module_from_spec(spec_from_loader("pojemnosc_mod", mod))
         mod.exec_module(m)

@@ -13,7 +13,7 @@ Unit of work: `.ai/modules/homeassistant/kod/dom.py panel [--plik F] [--zapisz]`
 
 ## Steps
 1. Layout (built-in cards only): view Dom = a section per room (heading with temperature badges → room subview; tiles for the room light, covers, climate), subviews Światła, Rolety i urządzenia, Gniazdka, Czujniki, and view AGD (`AGD` list: washer, dryer, dishwasher, oven entities). Relays and Hue room groups never get tiles. [`.ai/okf/smart-home-lights.md` „Stage 4”; `.ai/modules/homeassistant/kod/dom.py:50-61`]
-2. Preview: `python3 .ai/modules/homeassistant/kod/dom.py panel --plik /tmp/panel.json` (stderr: views, cards, bytes); compare with the live one: `scripts/agent/ha-admin panel-dom`.
+2. Preview: `python3 .ai/modules/homeassistant/kod/dom.py panel --plik /tmp/panel.json` (stderr: views, cards, bytes); compare with the live one: `.ai/platform/engine/bramka/kod/ha-admin panel-dom`.
 3. Save: `python3 .ai/modules/homeassistant/kod/dom.py panel --zapisz` creates `dashboard-dom` („Dom”, sidebar, no admin needed) if missing, then saves the config. It overwrites manual edits in HA: ask the owner before saving if they edited the dashboard. [`dom.py:320-325`]
 4. A builder change in `dom.py` goes in a PR with a test in `test_dom.py`; save the dashboard after the merge, from `origin/main`.
 

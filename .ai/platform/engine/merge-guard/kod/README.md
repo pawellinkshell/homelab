@@ -11,7 +11,7 @@ Dawne flagi etapów migracji (`MERGE_GUARD_LIVE_CLASSES`, `MERGE_GUARD_AUTOMERGE
 `MERGE_GUARD_K6`, `MERGE_GUARD_GITHUB_REPORT`) zostały usunięte w K7 (HOM-855): pełny tryb jest
 domyślny.
 
-Kod: [`scripts/agent/merge_guard/`](../../../../../scripts/agent/merge_guard/), jednostki:
+Kod: [`merge_guard/`](merge_guard/), jednostki:
 [`merge-guard.service`](merge-guard.service) i [`merge-guard-ui.service`](merge-guard-ui.service)
 (CT 103, użytkownik `claude`). Podgląd w przeglądarce: [panel WWW](#panel-www).
 
@@ -342,12 +342,12 @@ scalenia przez merge-guard.
 
 ## Sprzątanie etykiet obszar (raz, właściciel)
 
-[`cleanup_labels.py`](../../../../../scripts/agent/merge_guard/cleanup_labels.py) usuwa stare etykiety
+[`cleanup_labels.py`](merge_guard/cleanup_labels.py) usuwa stare etykiety
 GitHuba `obszar:*` (HOM-816). Najpierw `--dry-run`, potem `--apply`; kod 0 = wszystkie usunięte.
 Etykiet „Obszar” w Linearze nie dotyka.
 
 ```bash
-pct exec 103 -- su - claude -c 'PATH="$HOME/.local/bin:$PATH" python3 /home/claude/homelab/.claude/worktrees/main-ro/scripts/agent/merge_guard/cleanup_labels.py --dry-run'
+pct exec 103 -- su - claude -c 'PATH="$HOME/.local/bin:$PATH" python3 /home/claude/homelab/.claude/worktrees/main-ro/.ai/platform/engine/merge-guard/kod/merge_guard/cleanup_labels.py --dry-run'
 ```
 
 ## Reguły nowej usługi
@@ -360,13 +360,13 @@ pct exec 103 -- su - claude -c 'PATH="$HOME/.local/bin:$PATH" python3 /home/clau
 ## Testy
 
 ```bash
-python3 scripts/agent/test_merge_guard.py
-python3 scripts/agent/test_merge_guard_shadow.py
-python3 scripts/agent/test_merge_guard_web.py
-python3 scripts/agent/test_merge_guard_cleanup.py
-python3 scripts/agent/test_merge_guard_github.py
-python3 scripts/agent/test_merge_guard_executor.py
-python3 scripts/agent/test_merge_guard_automerge.py
+python3 .ai/platform/engine/merge-guard/kod/test_merge_guard.py
+python3 .ai/platform/engine/merge-guard/kod/test_merge_guard_shadow.py
+python3 .ai/platform/engine/merge-guard/kod/test_merge_guard_web.py
+python3 .ai/platform/engine/merge-guard/kod/test_merge_guard_cleanup.py
+python3 .ai/platform/engine/merge-guard/kod/test_merge_guard_github.py
+python3 .ai/platform/engine/merge-guard/kod/test_merge_guard_executor.py
+python3 .ai/platform/engine/merge-guard/kod/test_merge_guard_automerge.py
 ```
 
 ## Historia

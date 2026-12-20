@@ -1,0 +1,189 @@
+{
+  "name": "Agenci — homelab",
+  "description": "Tylko widgety z danymi (HOM-1537). Definicja: .ai/platform/engine/langfuse/kod/langfuse-dashboard.json.",
+  "widgets": [
+    {
+      "name": "Koszt w czasie wg źródła (USD)",
+      "view": "observations",
+      "dimensions": [{"field": "environment"}],
+      "metrics": [{"measure": "totalCost", "agg": "sum"}],
+      "filters": [{"column": "environment", "operator": "none of", "value": ["orca"], "type": "stringOptions"}],
+      "chartType": "BAR_TIME_SERIES"
+    },
+    {
+      "name": "Koszt wg modelu (bez duplikatu orca)",
+      "view": "observations",
+      "dimensions": [{"field": "providedModelName"}],
+      "metrics": [{"measure": "totalCost", "agg": "sum"}],
+      "filters": [
+        {"column": "environment", "operator": "none of", "value": ["orca"], "type": "stringOptions"},
+        {"column": "type", "operator": "any of", "value": ["GENERATION"], "type": "stringOptions"}
+      ],
+      "chartType": "HORIZONTAL_BAR",
+      "chartConfig": {"row_limit": 15}
+    },
+    {
+      "name": "Koszt wg typu tokenów (USD, total = cała suma)",
+      "view": "observations",
+      "dimensions": [{"field": "costType"}],
+      "metrics": [{"measure": "costByType", "agg": "sum"}],
+      "filters": [{"column": "environment", "operator": "none of", "value": ["orca"], "type": "stringOptions"}],
+      "chartType": "HORIZONTAL_BAR",
+      "chartConfig": {"row_limit": 15}
+    },
+    {
+      "name": "Tokeny wg typu: wejście, odczyt cache, zapis cache, wyjście (total = cała suma)",
+      "view": "observations",
+      "dimensions": [{"field": "usageType"}],
+      "metrics": [{"measure": "usageByType", "agg": "sum"}],
+      "filters": [{"column": "environment", "operator": "none of", "value": ["orca"], "type": "stringOptions"}],
+      "chartType": "HORIZONTAL_BAR",
+      "chartConfig": {"row_limit": 15}
+    },
+    {
+      "name": "Tokeny wg typu w czasie",
+      "view": "observations",
+      "dimensions": [{"field": "usageType"}],
+      "metrics": [{"measure": "usageByType", "agg": "sum"}],
+      "filters": [{"column": "environment", "operator": "none of", "value": ["orca"], "type": "stringOptions"}],
+      "chartType": "BAR_TIME_SERIES"
+    },
+    {
+      "name": "Tokeny wg typu w czasie: laptop",
+      "view": "observations",
+      "dimensions": [{"field": "usageType"}],
+      "metrics": [{"measure": "usageByType", "agg": "sum"}],
+      "filters": [{"column": "environment", "operator": "any of", "value": ["laptop"], "type": "stringOptions"}],
+      "chartType": "BAR_TIME_SERIES"
+    },
+    {
+      "name": "Tokeny wg typu w czasie: ct104",
+      "view": "observations",
+      "dimensions": [{"field": "usageType"}],
+      "metrics": [{"measure": "usageByType", "agg": "sum"}],
+      "filters": [{"column": "environment", "operator": "any of", "value": ["ct104"], "type": "stringOptions"}],
+      "chartType": "BAR_TIME_SERIES"
+    },
+    {
+      "name": "Tokeny wg typu w czasie: ct103",
+      "view": "observations",
+      "dimensions": [{"field": "usageType"}],
+      "metrics": [{"measure": "usageByType", "agg": "sum"}],
+      "filters": [{"column": "environment", "operator": "any of", "value": ["ct103"], "type": "stringOptions"}],
+      "chartType": "BAR_TIME_SERIES"
+    },
+    {
+      "name": "Amortyzacja zapisu cache: odczyt i zapis wg źródła (tokeny)",
+      "description": "Porównaj sumy cache_read_input_tokens i cache_creation_input_tokens: poniżej ok. 1,1 (odczyt / zapis) zapis z TTL 1 h się nie zwraca. Iloraz liczy .ai/platform/engine/langfuse/kod/langfuse-cache-raport; przebieg w czasie: widgety „Tokeny wg typu w czasie” dla źródeł.",
+      "view": "observations",
+      "dimensions": [{"field": "environment"}, {"field": "usageType"}],
+      "metrics": [{"measure": "usageByType", "agg": "sum"}],
+      "filters": [{"column": "environment", "operator": "any of", "value": ["laptop", "ct104", "ct103"], "type": "stringOptions"}],
+      "chartType": "PIVOT_TABLE",
+      "chartConfig": {"row_limit": 40}
+    },
+    {
+      "name": "Koszt wg źródła i typu tokenów (USD, total = cała suma)",
+      "view": "observations",
+      "dimensions": [{"field": "environment"}, {"field": "costType"}],
+      "metrics": [{"measure": "costByType", "agg": "sum"}],
+      "filters": [{"column": "environment", "operator": "none of", "value": ["orca"], "type": "stringOptions"}],
+      "chartType": "PIVOT_TABLE",
+      "chartConfig": {"row_limit": 40}
+    },
+    {
+      "name": "Utracony cache: generacje wg cache_event w czasie",
+      "description": "cold_resume = przerwa ponad 60 min, model_switch = zmiana modelu, compaction = kontekst o ponad połowę mniejszy, prefix_change = inna strata ponad 10 tys. tokenów.",
+      "view": "observations",
+      "dimensions": [{"field": "version"}],
+      "metrics": [{"measure": "count", "agg": "count"}],
+      "filters": [{"column": "version", "operator": "any of", "value": ["cold_resume", "model_switch", "compaction", "prefix_change"], "type": "stringOptions"}],
+      "chartType": "BAR_TIME_SERIES"
+    },
+    {
+      "name": "Narzędzia: wywołania wg nazwy",
+      "view": "observations",
+      "dimensions": [{"field": "name"}],
+      "metrics": [{"measure": "count", "agg": "count"}],
+      "filters": [{"column": "type", "operator": "any of", "value": ["TOOL"], "type": "stringOptions"}],
+      "chartType": "HORIZONTAL_BAR",
+      "chartConfig": {"row_limit": 20}
+    },
+    {
+      "name": "Narzędzia: wywołania w czasie",
+      "view": "observations",
+      "dimensions": [{"field": "environment"}],
+      "metrics": [{"measure": "count", "agg": "count"}],
+      "filters": [{"column": "type", "operator": "any of", "value": ["TOOL"], "type": "stringOptions"}],
+      "chartType": "BAR_TIME_SERIES"
+    },
+    {
+      "name": "Narzędzia: czas trwania p95 (ms)",
+      "view": "observations",
+      "dimensions": [{"field": "name"}],
+      "metrics": [{"measure": "latency", "agg": "p95"}],
+      "filters": [{"column": "type", "operator": "any of", "value": ["TOOL"], "type": "stringOptions"}],
+      "chartType": "HORIZONTAL_BAR",
+      "chartConfig": {"row_limit": 20}
+    },
+    {
+      "name": "Werdykty recenzji w czasie",
+      "view": "scores-categorical",
+      "dimensions": [{"field": "stringValue"}],
+      "metrics": [{"measure": "count", "agg": "count"}],
+      "filters": [{"column": "name", "operator": "=", "value": "verdict", "type": "string"}],
+      "chartType": "BAR_TIME_SERIES"
+    },
+    {
+      "name": "Werdykty recenzji: udział PASS i FAIL",
+      "view": "scores-categorical",
+      "dimensions": [{"field": "stringValue"}],
+      "metrics": [{"measure": "count", "agg": "count"}],
+      "filters": [{"column": "name", "operator": "=", "value": "verdict", "type": "string"}],
+      "chartType": "PIE"
+    },
+    {
+      "name": "Zadania: PR scalony",
+      "view": "scores-boolean",
+      "dimensions": [{"field": "booleanValue"}],
+      "metrics": [{"measure": "count", "agg": "count"}],
+      "filters": [{"column": "name", "operator": "=", "value": "pr_scalony", "type": "string"}],
+      "chartType": "PIE"
+    },
+    {
+      "name": "Zadania: CI zielone za pierwszym razem",
+      "view": "scores-boolean",
+      "dimensions": [{"field": "booleanValue"}],
+      "metrics": [{"measure": "count", "agg": "count"}],
+      "filters": [{"column": "name", "operator": "=", "value": "ci_pierwsze_zielone", "type": "string"}],
+      "chartType": "PIE"
+    },
+    {
+      "name": "Zadania: rundy recenzji (rozkład)",
+      "view": "scores-numeric",
+      "dimensions": [],
+      "metrics": [{"measure": "value", "agg": "histogram"}],
+      "filters": [{"column": "name", "operator": "=", "value": "rundy_recenzji", "type": "string"}],
+      "chartType": "HISTOGRAM",
+      "chartConfig": {"bins": 12}
+    },
+    {
+      "name": "Zadania: najdroższe (USD)",
+      "view": "scores-numeric",
+      "dimensions": [{"field": "traceName"}],
+      "metrics": [{"measure": "value", "agg": "max"}],
+      "filters": [{"column": "name", "operator": "=", "value": "koszt_zadania_usd", "type": "string"}],
+      "chartType": "HORIZONTAL_BAR",
+      "chartConfig": {"row_limit": 25}
+    },
+    {
+      "name": "Najdroższe ślady (bez duplikatu orca)",
+      "view": "observations",
+      "dimensions": [{"field": "traceName"}],
+      "metrics": [{"measure": "totalCost", "agg": "sum"}, {"measure": "count", "agg": "count"}],
+      "filters": [{"column": "environment", "operator": "none of", "value": ["orca"], "type": "stringOptions"}],
+      "chartType": "PIVOT_TABLE",
+      "chartConfig": {"row_limit": 25, "defaultSort": {"column": "sum_totalCost", "order": "DESC"}}
+    }
+  ]
+}

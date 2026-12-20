@@ -944,7 +944,7 @@ def _linear_call(token, query, variables):
 
 def post_linear(issue_id, body, key=None, call=_linear_call):
     """Comment on the report issue. With `key` (HOM-548) the comment carries the marker of
-    `scripts/agent/linear comment --key` and is written only if the issue has none with it yet;
+    `.ai/platform/engine/pr-flow/kod/linear comment --key` and is written only if the issue has none with it yet;
     an unreadable comment list writes nothing (result unknown)."""
     try:
         with open(LINEAR_KEY, encoding="utf-8") as f:

@@ -4,7 +4,7 @@
 Logs in with the account's API key (client credentials), downloads /api/sync and checks:
   - the account is a member of at least one organization,
   - every collection it sees shows passwords (`hidePasswords` false) and gives no manage right; all are
-    read-only (`readOnly`) except at most one, „Agenci — wygenerowane”, where `scripts/agent/sekret utworz`
+    read-only (`readOnly`) except at most one, „Agenci — wygenerowane”, where `.ai/platform/services/vaultwarden/kod/sekret utworz`
     stores generated values (HOM-228),
   - no item is outside an organization (the account keeps nothing of its own),
   - every item sits in a collection the account sees (nothing else leaks in).

@@ -8,17 +8,17 @@ Zadania konta `claude` w CT 103 nie są już w crontabie. Każde ma swój timer 
 
 | Timer | Kiedy | Polecenie (z worktree `main-ro` na `origin/main`) |
 | --- | --- | --- |
-| `ct103-node-update.timer` | codziennie 05:25 | `scripts/agent/node-update` (HOM-374) |
+| `ct103-node-update.timer` | codziennie 05:25 | `.ai/infra/compute/claude/kod/node-update` (HOM-374) |
 | `ct103-glos-przejecia.timer` | poniedziałek 06:40 | `.ai/modules/glos/kod/przejecia.py --cron` (HOM-378) |
 | `ct103-zdarzenia-hostow.timer` | co 15 min | `.ai/platform/engine/ledger/kod/zdarzenia-hostow cykl` (HOM-386); kod 1 = złamana noc już zapisana, drop-in `ct103-zadanie-zdarzenia-hostow.conf` nie oznacza wtedy usługi jako `failed` (HOM-472) |
-| `ct103-pojemnosc.timer` | co 5 min (:01, :06, …) | `scripts/agent/pojemnosc zasoby --zapisz` (HOM-544: `/var/lib/claude-usage/zasoby.json` dla kafelka „CT 103 — obciążenie” i alertu Gatusa, historia 8 dni w `~/.local/state/homelab/zasoby.jsonl` dla tygodniowych metryk), potem `scripts/agent/pojemnosc zapisz` (HOM-443) |
-| `ct103-owner-inbox.timer` | co 10 min | `scripts/agent/owner-inbox ensure` (HOM-220) |
+| `ct103-pojemnosc.timer` | co 5 min (:01, :06, …) | `.ai/platform/engine/tokens/kod/pojemnosc zasoby --zapisz` (HOM-544: `/var/lib/claude-usage/zasoby.json` dla kafelka „CT 103 — obciążenie” i alertu Gatusa, historia 8 dni w `~/.local/state/homelab/zasoby.jsonl` dla tygodniowych metryk), potem `.ai/platform/engine/tokens/kod/pojemnosc zapisz` (HOM-443) |
+| `ct103-owner-inbox.timer` | co 10 min | `.ai/platform/engine/pr-flow/kod/owner-inbox ensure` (HOM-220) |
 | `ct103-metryki.timer` | poniedziałek 07:10 | `.ai/platform/engine/ledger/kod/zdarzenie metryki --tydzien --opublikuj` (HOM-406): metryki fabryki za ostatni pełny tydzień z trendem, raz na tydzień jako aktualizacja projektu P-HOM-16 w Linear |
-| `ct103-macierz-stan.timer` | co 30 min (:07, :37) | `scripts/agent/macierz zapisz-stan`: historia stanu zadań do odtwarzania macierzy (HOM-384, `docs/agent-handoff.md`) |
-| `ct103-macierz-replay.timer` | codziennie 05:05 | `scripts/agent/macierz replay --od <14 dni temu> --zapisz` (HOM-873): powtórka decyzji macierzy z 14 dni wersją z `origin/main`. Pełny wynik idzie do dziennika (`journalctl -u ct103-zadanie@macierz-replay`). Podsumowanie trafia do `/var/lib/claude-usage/macierz-replay.json` dla kafelka „Powtórka macierzy”: starty i decyzje zgodne, różnice z pierwszymi zadaniami, czas. Recenzja zmiany `macierz` czyta je zamiast ręcznego uruchomienia |
-| `ct103-langfuse.timer` | co 10 min | `scripts/agent/langfuse-import`, `scripts/agent/langfuse-zrodla wszystko`, potem `scripts/agent/langfuse-oceny` (oceny zadań, [HOM-1537](https://linear.app/pawel-linkshell-homelab/issue/HOM-1537)); kod wyjścia to najgorszy z trzech. Opis: [.ai/modules/langfuse/kod/README.md](../../../../modules/langfuse/kod/README.md#langfuse-skąd-są-dane-pracy-agentów) |
+| `ct103-macierz-stan.timer` | co 30 min (:07, :37) | `.ai/platform/engine/pr-flow/kod/macierz zapisz-stan`: historia stanu zadań do odtwarzania macierzy (HOM-384, `docs/agent-handoff.md`) |
+| `ct103-macierz-replay.timer` | codziennie 05:05 | `.ai/platform/engine/pr-flow/kod/macierz replay --od <14 dni temu> --zapisz` (HOM-873): powtórka decyzji macierzy z 14 dni wersją z `origin/main`. Pełny wynik idzie do dziennika (`journalctl -u ct103-zadanie@macierz-replay`). Podsumowanie trafia do `/var/lib/claude-usage/macierz-replay.json` dla kafelka „Powtórka macierzy”: starty i decyzje zgodne, różnice z pierwszymi zadaniami, czas. Recenzja zmiany `macierz` czyta je zamiast ręcznego uruchomienia |
+| `ct103-langfuse.timer` | co 10 min | `.ai/platform/engine/langfuse/kod/langfuse-import`, `.ai/platform/engine/langfuse/kod/langfuse-zrodla wszystko`, potem `.ai/platform/engine/langfuse/kod/langfuse-oceny` (oceny zadań, [HOM-1537](https://linear.app/pawel-linkshell-homelab/issue/HOM-1537)); kod wyjścia to najgorszy z trzech. Opis: [.ai/modules/langfuse/kod/README.md](../../../../modules/langfuse/kod/README.md#langfuse-skąd-są-dane-pracy-agentów) |
 | `ct103-higiena.timer` | codziennie 07:10 (przegląd co 7 dni albo po 10 scalonych PR) | `.ai/platform/engine/higiena/kod/higiena cykl` (HOM-405), potem `scripts/agent/pr-etykiety --uzgodnij` (HOM-1347), `po_scaleniu.py cykl` i `.ai/platform/engine/orca/kod/promocja-uwag cykl` (HOM-684, opisy niżej) |
-| `ct103-sprzatanie.timer` | codziennie 04:40 | `scripts/agent/sprzataj zdalne --wykonaj`, potem `sprzataj wszystko --wykonaj` (HOM-648, opis niżej) |
+| `ct103-sprzatanie.timer` | codziennie 04:40 | `.ai/platform/engine/handoff/kod/sprzataj zdalne --wykonaj`, potem `sprzataj wszystko --wykonaj` (HOM-648, opis niżej) |
 
 Każdy timer uruchamia `ct103-zadanie@<zadanie>.service` (oneshot, użytkownik `claude`). Skrypt `/usr/local/bin/ct103-zadanie` najpierw przestawia worktree `~/homelab/.claude/worktrees/main-ro` na `origin/main` (pod blokadą; gdy się nie uda, pracuje na poprzednim stanie i to zapisuje), potem uruchamia zadanie. `KillMode=process`, bo `owner-inbox ensure` startuje sesję w tle, która ma przeżyć usługę.
 
@@ -39,15 +39,15 @@ systemctl show ct103-zadanie@langfuse -p OnFailure
 
 Nowe zadanie: dopisać je do `ct103-zadanie`, dodać `ct103-<zadanie>.timer` i wpis w `manifest.json`. Dawne polecenia `install-cron` usunięto (HOM-467). Harmonogram `vzdump` sprawdza `python3 .ai/modules/homepage/kod/audyt-budowa/vzdump.py` (HOM-468).
 
-`handoff-par` (nadpisanie właściciela: do 4 sesji naraz, limit dzienny 100) jest w `scripts/agent/handoff-par` (HOM-467). `~/.local/bin/handoff-par` to dowiązanie do pliku w worktree `main-ro`, które zakłada się raz:
+`handoff-par` (nadpisanie właściciela: do 4 sesji naraz, limit dzienny 100) jest w `.ai/platform/engine/handoff/kod/handoff-par` (HOM-467). `~/.local/bin/handoff-par` to dowiązanie do pliku w worktree `main-ro`, które zakłada się raz:
 
 ```bash
-ln -sf ~/homelab/.claude/worktrees/main-ro/scripts/agent/handoff-par ~/.local/bin/handoff-par
+ln -sf ~/homelab/.claude/worktrees/main-ro/.ai/platform/engine/handoff/kod/handoff-par ~/.local/bin/handoff-par
 ```
 
 ## Sprzątanie worktree i gałęzi (HOM-648)
 
-Reguła właściciela (25.11): po pełnym wdrożeniu worktree zadania i jego gałąź, lokalna i zdalna, znikają. Robi to `scripts/agent/sprzataj`:
+Reguła właściciela (25.11): po pełnym wdrożeniu worktree zadania i jego gałąź, lokalna i zdalna, znikają. Robi to `.ai/platform/engine/handoff/kod/sprzataj`:
 
 - `zadanie HOM-xx`: `handoff` wywołuje to przed startem następnej sesji; usuwa worktree i gałęzie zadania, których ostatni PR jest scalony (gałąź PR zamkniętego bez scalenia zostaje, bo zadanie trwa);
 - `zdalne`: gałęzie zdalne PR-ów zamkniętych bez scalenia (GitHub kasuje gałąź sam tylko przy scaleniu);
@@ -56,7 +56,7 @@ Reguła właściciela (25.11): po pełnym wdrożeniu worktree zadania i jego ga�
 Usuwa tylko pracę czystą i wypchniętą: końcówka gałęzi = głowa PR (albo starsza), a gałąź bez PR tylko wtedy, gdy zawiera ją `origin/main`. Gałąź wypchnięta pod inną nazwą (np. `worktree-hom-12` jako `hom-12-opis`) jest rozpoznawana po SHA głowy PR. Zostają i są wypisane: worktree brudne, zablokowane, w użyciu (proces ma w nim katalog roboczy albo HEAD ruszył się w ostatnich 2 h), główna kopia, `main-ro`, worktree wywołującego, gałęzie z commitami po PR. Bez `--wykonaj` tylko plan. Zamknięty PR da się odtworzyć z `refs/pull/<n>/head` na GitHubie.
 
 ```bash
-scripts/agent/sprzataj wszystko | tail -3     # plan: co zostaje i dlaczego, liczby przed → po
+.ai/platform/engine/handoff/kod/sprzataj wszystko | tail -3     # plan: co zostaje i dlaczego, liczby przed → po
 journalctl -u ct103-zadanie@sprzatanie -n 30
 ```
 

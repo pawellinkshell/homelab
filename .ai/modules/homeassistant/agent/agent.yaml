@@ -3,7 +3,7 @@
 # files and the smart-home cards; tools name the write gate ha-admin (:8206); the read port 8204
 # (non-admin token since 2026-12-05, HOM-247) is read-only (docs/bramka-podgladu.md). Write paths name this folder, the docs and smart-home
 # cards; .ai/platform/engine/bramka/kod/automatyki/** is class C (owner merges), so it is not listed.
-# scripts/agent/kontekst and the hooks macierz-akcji and straznik-odczytu read this file; the old one is removed (HOM-1457).
+# .ai/platform/engine/handoff/kod/kontekst and the hooks macierz-akcji and straznik-odczytu read this file; the old one is removed (HOM-1457).
 service: homeassistant
 kind: host
 domain: home
@@ -24,7 +24,7 @@ tools:
   read:
     - smoke             # python3 .ai/platform/services/smoke/kod/smoke.py homeassistant
   host:
-    - ha-admin          # scripts/agent/ha-admin, gate 192.168.51.25:8206 (CT 103 only, allow-list, logged)
+    - ha-admin          # .ai/platform/engine/bramka/kod/ha-admin, gate 192.168.51.25:8206 (CT 103 only, allow-list, logged)
     - ssh pve-op snapshot 100 <name>
 write_paths: [.ai/modules/homeassistant/kod/**, .ai/okf/smart-home.md, .ai/okf/smart-home-matter.md, .ai/okf/smart-home-lights.md, .ai/okf/smart-home-appliances.md, .ai/okf/smart-home-inventory.md, .ai/modules/homeassistant/**]
 never:

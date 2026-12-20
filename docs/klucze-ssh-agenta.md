@@ -62,7 +62,7 @@ Codex działa na tym samym koncie, więc widzi te klucze. Reguły z [`.ai/platfo
 
 Klucz `ct103` uruchamia w CT 103 tylko recenzję, scalanie, przekazanie i wdrożenie ze smoke ([HOM-757](https://linear.app/pawel-linkshell-homelab/issue/HOM-757)); instalacja i granice: [`.ai/platform/engine/claude-code/kod`](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/claude-code/kod/README.md).
 
-Zgodność stanowiska (narzędzia, wersje, MCP, aliasy SSH, ustawienia zarządzane, reguły Codexa, przypięty `gh`, połączenie laptopa z CT 103) sprawdza `scripts/agent/stanowisko-check`; uruchom go w CT 103 albo w WSL, kod 0 = zgodne. Kluczy na hostach nie sprawdza.
+Zgodność stanowiska (narzędzia, wersje, MCP, aliasy SSH, ustawienia zarządzane, reguły Codexa, przypięty `gh`, połączenie laptopa z CT 103) sprawdza `.ai/platform/engine/claude-code/kod/stanowisko-check`; uruchom go w CT 103 albo w WSL, kod 0 = zgodne. Kluczy na hostach nie sprawdza.
 
 ## Laptop właściciela (Windows, aplikacja Orca)
 
@@ -72,7 +72,7 @@ Aplikacja Orca na Windowsie łączy się z CT 103 jako hostem `ct103-orca` (`192
 |---|---|---|---|
 | `pawel@LAPTOP-2V7F9JBU` | `ct103-orca` | `claude` (CT 103), pełna powłoka | `from="192.168.51.28"` (wpisuje właściciel, [HOM-1528](https://linear.app/pawel-linkshell-homelab/issue/HOM-1528)) |
 
-Decyzja właściciela z 13.12: z `from=` klucz działa tylko z domowej sieci, nie przez tailnet (tam hosty widzą adres routera podsieci). Sesje startowane z Orki na `ct103-orca` widać w Orce; sesje, które CT 103 startuje sam (`scripts/agent/handoff` przez `claude --bg`, timery), widać tylko w aplikacji Claude (Remote Control) i tak zostaje.
+Decyzja właściciela z 13.12: z `from=` klucz działa tylko z domowej sieci, nie przez tailnet (tam hosty widzą adres routera podsieci). Sesje startowane z Orki na `ct103-orca` widać w Orce; sesje, które CT 103 startuje sam (`.ai/platform/engine/handoff/kod/handoff` przez `claude --bg`, timery), widać tylko w aplikacji Claude (Remote Control) i tak zostaje.
 
 ## Kto używa `ssh docker` i `ssh krytyczne`
 

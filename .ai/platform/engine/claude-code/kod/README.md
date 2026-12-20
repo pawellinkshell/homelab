@@ -8,7 +8,7 @@ Plik [`managed-settings.json`](managed-settings.json) to ustawienia zarządzane 
 | Kto zmienia | Właściciel, po merge'u PR. Konto `claude` nie ma `sudo` w CT 103, więc agent nie zmieni własnych reguł |
 | Pierwszeństwo | Ustawienia zarządzane wygrywają z `~/.claude/settings.json` i z ustawieniami repo. Reguła `ask` stąd wygrywa z `allow` z innych plików |
 
-Ten sam plik ma laptop właściciela w WSL (`/etc/claude-code/managed-settings.json`, instaluje właściciel z `sudo`; [HOM-714](https://linear.app/pawel-linkshell-homelab/issue/HOM-714)). Zgodność obu stanowisk sprawdza [`scripts/agent/stanowisko-check`](../../../../../scripts/agent/stanowisko-check) (opis niżej). Ustawienia wspólne dla CT 103, CT 104 i laptopa są w osobnym pliku ([niżej](#ustawienia-wspólne-hom-718)). Codex ma osobne reguły: [`.ai/platform/engine/codex/kod`](../../codex/kod/README.md). Recenzję, scalanie, przekazanie i wdrożenie ze smoke laptop [wykonuje w CT 103](#laptop-polecenia-wykonywane-w-ct-103-hom-757).
+Ten sam plik ma laptop właściciela w WSL (`/etc/claude-code/managed-settings.json`, instaluje właściciel z `sudo`; [HOM-714](https://linear.app/pawel-linkshell-homelab/issue/HOM-714)). Zgodność obu stanowisk sprawdza [`.ai/platform/engine/claude-code/kod/stanowisko-check`](stanowisko-check) (opis niżej). Ustawienia wspólne dla CT 103, CT 104 i laptopa są w osobnym pliku ([niżej](#ustawienia-wspólne-hom-718)). Codex ma osobne reguły: [`.ai/platform/engine/codex/kod`](../../codex/kod/README.md). Recenzję, scalanie, przekazanie i wdrożenie ze smoke laptop [wykonuje w CT 103](#laptop-polecenia-wykonywane-w-ct-103-hom-757).
 
 ## Co zawiera
 
@@ -51,7 +51,7 @@ sudo install -D -m 644 -o root -g root .ai/platform/engine/claude-code/kod/manag
 sudo install -D -m 644 -o root -g root .ai/platform/engine/claude-code/kod/managed-settings.d/10-wspolne.json /etc/claude-code/managed-settings.d/10-wspolne.json
 ```
 
-Sprawdzenie: `python3 scripts/agent/stanowisko-check` nie pokazuje wierszy `DIFF /etc/claude-code/…`. W nowej sesji `claude -p` polecenia `ssh -o BatchMode=yes pve-op help` i `bw --version` są odrzucone przez reguły `deny`. Bramka Jev działa tylko w CT 104 ([„Ustawienia wspólne”](#ustawienia-wspólne-hom-718): „Celowo różne zostają”).
+Sprawdzenie: `python3 .ai/platform/engine/claude-code/kod/stanowisko-check` nie pokazuje wierszy `DIFF /etc/claude-code/…`. W nowej sesji `claude -p` polecenia `ssh -o BatchMode=yes pve-op help` i `bw --version` są odrzucone przez reguły `deny`. Bramka Jev działa tylko w CT 104 ([„Ustawienia wspólne”](#ustawienia-wspólne-hom-718): „Celowo różne zostają”).
 
 ### Laptop (natywny Windows, HOM-1035)
 
@@ -78,7 +78,7 @@ Plik bierze się z `origin/main` bajt w bajt, przez `cmd` (przekierowanie w Powe
 
 Sprawdzenie:
 
-1. `python3 scripts/agent/stanowisko-check` pokazuje `stanowisko windows: OK`; brak albo stara wersja pliku to wiersz `DIFF C:\Program Files\ClaudeCode\managed-settings.d\10-wspolne.json`.
+1. `python3 .ai/platform/engine/claude-code/kod/stanowisko-check` pokazuje `stanowisko windows: OK`; brak albo stara wersja pliku to wiersz `DIFF C:\Program Files\ClaudeCode\managed-settings.d\10-wspolne.json`.
 2. W nowej sesji `/status`: wiersz `Setting sources` zawiera `Enterprise managed settings (drop-ins)`.
 
 Projektowy `statusLine` (`~/.local/bin/node` z claude-hud, [aktualizacje](../../../standards/updates/kod/README.md#nodejs-pyright-claude-hud-i-okf-w-ct-103-hom-374-hom-452)) na laptopie z natywnym Windows nie działa i nic się tam nie instaluje (decyzja właściciela 2026-12-13, HOM-1035): pasek stanu jest pusty.
@@ -141,7 +141,7 @@ pct push 103 /tmp/10-wspolne.json /etc/claude-code/managed-settings.d/10-wspolne
 rm /tmp/10-wspolne.json
 ```
 
-Po instalacji usuń z `~/.claude/settings.json` (CT 103: konto `claude`; laptop) tylko to, co powtarza plik wspólny. Własne wpisy w `skillOverrides`, `env` i `deniedMcpServers` zostają; kopia trafia do `settings.json.bak-hom718`. Nową pozycję w pliku wspólnym dopisz też tutaj (pilnuje tego `scripts/agent/test_przycinanie_ustawien.py`).
+Po instalacji usuń z `~/.claude/settings.json` (CT 103: konto `claude`; laptop) tylko to, co powtarza plik wspólny. Własne wpisy w `skillOverrides`, `env` i `deniedMcpServers` zostają; kopia trafia do `settings.json.bak-hom718`. Nową pozycję w pliku wspólnym dopisz też tutaj (pilnuje tego `.ai/platform/engine/claude-code/kod/test_przycinanie_ustawien.py`).
 
 ```bash
 cp -n ~/.claude/settings.json ~/.claude/settings.json.bak-hom718
@@ -165,10 +165,10 @@ Zmień zawartość pliku na `main` albo ustaw `{}` (CT 104 zainstaluje go sama; 
 
 ## Kontrola rozjazdu: `stanowisko-check`
 
-`scripts/agent/stanowisko-check` działa na wszystkich instancjach (rola wykrywana sama: `ct103`, `ct104`, `wsl`, `windows`). Sieci używa tylko na laptopie, do sprawdzenia połączenia z CT 103. Porównuje z lokalnym `origin/main`:
+`.ai/platform/engine/claude-code/kod/stanowisko-check` działa na wszystkich instancjach (rola wykrywana sama: `ct103`, `ct104`, `wsl`, `windows`). Sieci używa tylko na laptopie, do sprawdzenia połączenia z CT 103. Porównuje z lokalnym `origin/main`:
 
 - wszędzie: sha256 pliku bazowego danej roli i pliku wspólnego (obcy `*.json` w `managed-settings.d/` to też różnica), narzędzia `claude`, `git` i `node`; szuka ich też w `~/.local/bin` i `~/.npm-global/bin`, i wypisuje znalezione wersje;
-- CT 103 i laptop: dodatkowo pozostałe narzędzia (w tym `okf` i `pyright`), przypięte wersje `okf` i `node`, serwer MCP `okf`, wtyczki z `enabledPlugins` w [`.claude/settings.json`](../../../../../.claude/settings.json), aliasy i klucze SSH, `~/.local/bin/gh` w wersji przypiętej w [`node-update`](../../../../../scripts/agent/node-update); laptop także reguły Codexa oraz alias `ct103` i odpowiedź bramki w CT 103 (`zdalnie.py ping`).
+- CT 103 i laptop: dodatkowo pozostałe narzędzia (w tym `okf` i `pyright`), przypięte wersje `okf` i `node`, serwer MCP `okf`, wtyczki z `enabledPlugins` w [`.claude/settings.json`](../../../../../.claude/settings.json), aliasy i klucze SSH, `~/.local/bin/gh` w wersji przypiętej w [`node-update`](../../../../infra/compute/claude/kod/node-update); laptop także reguły Codexa oraz alias `ct103` i odpowiedź bramki w CT 103 (`zdalnie.py ping`).
 
 Rola `windows` (laptop z natywnym Windows, [HOM-1035](https://linear.app/pawel-linkshell-homelab/issue/HOM-1035)) sprawdza tylko narzędzia `claude`, `git` i `python3` (wymagany przez hooki repo) oraz plik wspólny w `C:\Program Files\ClaudeCode\managed-settings.d\` (obcy `*.json` tam to też różnica); pliku bazowego, SSH, wtyczek ani Codexa nie sprawdza.
 
@@ -186,12 +186,12 @@ Laptop (WSL) nie ma stanu, z którego korzystają niektóre skrypty: rejestru Or
 |---|---|
 | `scripts/agent/pr-review` | plik z `--issue-file` jest wysyłany jako treść |
 | `scripts/agent/automerge` | `--codeowners` działa lokalnie |
-| `scripts/agent/handoff` | nowa sesja startuje **w CT 103**; wymaga czystego `git status` i wypchniętego `HEAD` (nie dotyczy `--check` i `--tree`) |
+| `.ai/platform/engine/handoff/kod/handoff` | nowa sesja startuje **w CT 103**; wymaga czystego `git status` i wypchniętego `HEAD` (nie dotyczy `--check` i `--tree`) |
 | `.ai/platform/services/smoke/kod/wdroz.py` | wdrożenie, smoke i wycofanie z CT 103 |
 
 Dozwolone polecenia i flagi wymienia [`zdalne.json`](zdalne.json). `-h` i `--help` działają lokalnie.
 
-**Jak to działa.** `scripts/agent/zdalnie.py` rozpoznaje WSL i natywnego Pythona Windows ([HOM-1777](https://linear.app/pawel-linkshell-homelab/issue/HOM-1777); zmienna `ZDALNIE_OSRELEASE` rozstrzyga sama, gdy jest ustawiona) i wysyła zapytanie przez `ssh ct103`. Na natywnym Windows alias `ct103` istnieje tylko, gdy właściciel doda go w `~/.ssh/config`; bez niego `automerge`, `handoff` i `wdroz.py` kończą się kodem 69 z komunikatem „brak połączenia z CT 103”, bez uruchomienia czegokolwiek lokalnie (`pr-review` na Windows i tak nie startuje: brak modułu `fcntl`). Klucz laptopa ma w CT 103 wymuszone polecenie [`laptop-brama`](laptop-brama): sprawdza listę, uruchamia skrypt z checkoutu `/home/claude/homelab` bez powłoki i odsyła wynik. Skrypt kończy pracę także po zerwaniu połączenia. Gdy ten checkout jest nieaktualny, działa stara wersja skryptu.
+**Jak to działa.** `.ai/platform/engine/claude-code/kod/zdalnie.py` rozpoznaje WSL i natywnego Pythona Windows ([HOM-1777](https://linear.app/pawel-linkshell-homelab/issue/HOM-1777); zmienna `ZDALNIE_OSRELEASE` rozstrzyga sama, gdy jest ustawiona) i wysyła zapytanie przez `ssh ct103`. Na natywnym Windows alias `ct103` istnieje tylko, gdy właściciel doda go w `~/.ssh/config`; bez niego `automerge`, `handoff` i `wdroz.py` kończą się kodem 69 z komunikatem „brak połączenia z CT 103”, bez uruchomienia czegokolwiek lokalnie (`pr-review` na Windows i tak nie startuje: brak modułu `fcntl`). Klucz laptopa ma w CT 103 wymuszone polecenie [`laptop-brama`](laptop-brama): sprawdza listę, uruchamia skrypt z checkoutu `/home/claude/homelab` bez powłoki i odsyła wynik. Skrypt kończy pracę także po zerwaniu połączenia. Gdy ten checkout jest nieaktualny, działa stara wersja skryptu.
 
 | Kod | Znaczenie |
 |---|---|
@@ -242,9 +242,9 @@ Inne kody pochodzą od uruchomionego skryptu. Nic nie przełącza się po cichu 
 
     ```bash
     cd ~/projekty/homelab
-    scripts/agent/node-update gh
-    python3 scripts/agent/zdalnie.py ping    # odpowiedź: pong
-    scripts/agent/stanowisko-check
+    .ai/infra/compute/claude/kod/node-update gh
+    python3 .ai/platform/engine/claude-code/kod/zdalnie.py ping    # odpowiedź: pong
+    .ai/platform/engine/claude-code/kod/stanowisko-check
     ```
 
 **Wycofanie:** usuń tę linię z `/home/claude/.ssh/authorized_keys` w CT 103 (albo cofnij PR).

@@ -39,7 +39,7 @@ import types
 CODEOWNERS = ".github/CODEOWNERS"
 # HOM-1810: the new folder first, then the old one, whichever the base has
 SECRETS = (".ai/platform/engine/checks/kod/check_secrets.py", "scripts/checks/check_secrets.py")
-# order as in scripts/agent/kontekst (HOM-928, HOM-1137): the module file wins; the old folder is not read
+# order as in .ai/platform/engine/handoff/kod/kontekst (HOM-928, HOM-1137): the module file wins; the old folder is not read
 AGENT_DIRS = (".ai/modules/{}/agent", ".ai/platform/engine/{}/agent", ".ai/infra/compute/{}/agent",
               ".ai/platform/services/{}/agent")  # HOM-1794: engine and compute units
 # module code is judged like deploy/ (D12, HOM-1195); no import: this file runs alone
@@ -118,7 +118,7 @@ def module_names(read):
 
 
 def covers(pattern, path):
-    """Same rule as scripts/agent/kontekst: `dir/**` = the dir and below, else fnmatch."""
+    """Same rule as .ai/platform/engine/handoff/kod/kontekst: `dir/**` = the dir and below, else fnmatch."""
     if pattern.endswith("/**"):
         base = pattern[:-3]
         return path == base or path.startswith(base + "/")

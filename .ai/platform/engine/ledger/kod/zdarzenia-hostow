@@ -246,7 +246,7 @@ def minutes(a, b):
 
 
 # HOM-595: identity of a run. .ai/orca/tozsamosci.yaml maps workflows to profiles;
-# homelab-pr adds the domain agent from the task text (scripts/agent/kontekst targets).
+# homelab-pr adds the domain agent from the task text (.ai/platform/engine/handoff/kod/kontekst targets).
 TOZSAMOSCI = ".ai/orca/tozsamosci.yaml"
 _KONTEKST = []
 

@@ -2,7 +2,7 @@
 # Obszar/<label>) → agent folder .ai/modules/<m>/agent/ or .ai/platform/services/<s>/agent/, or domain file
 # .ai/domains/<domain>/domena.yaml. A task without the label can name it in its
 # description on its own line: `Obszar: <label>`. The only place for this mapping;
-# read by scripts/agent/kontekst (handoff, Orca workflow homelab-pr).
+# read by .ai/platform/engine/handoff/kod/kontekst (handoff, Orca workflow homelab-pr).
 # Labels without a folder yet (bezpieczeństwo, dokumentacja, immich) are left out: such a
 # task gets no context block and reads the OKF index. HOM-516 added the host labels.
 obszary:

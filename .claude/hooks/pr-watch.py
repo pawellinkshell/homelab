@@ -13,7 +13,7 @@ was merged (seq += 1) and the checkout that has main checked out (whichever work
 from) is fast-forwarded when it is clean (merged hooks and cards reach new sessions). Lists open PRs
 with their `mergeable` state (GitHub computes it lazily, so UNKNOWN is polled again on the next
 scan). A CONFLICTING PR whose branch has no session
-heartbeat in the last LIVE_MIN minutes is handed off (`scripts/agent/handoff --model sonnet`)
+heartbeat in the last LIVE_MIN minutes is handed off (`.ai/platform/engine/handoff/kod/handoff --model sonnet`)
 once per state of main; a refused handoff is retried after RETRY_MIN. Renovate PRs are skipped.
 
 A push starts nothing (HOM-856): the PR timer's draft sweep makes a green draft ready and

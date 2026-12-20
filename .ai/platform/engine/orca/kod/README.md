@@ -192,7 +192,7 @@ Każde wywołanie narzędzia przez agenta Claude w CT 104 (Bash, Read, Edit, Wri
 
 Wdrożenie zmian HOM-660 po merge'u: `ssh pve-op deploy orca` (nowy `homelab-repo-sync` i `/etc/apt/apt.conf.d/53orca-gh`), potem `ssh pve-op run-unit 104 homelab-repo-sync.service` albo do 5 min czekania: timer instaluje `gate.py` i `/etc/codex/*.toml`. Sprawdzenie jako `dev`: `ls -l /etc/codex/` (dwa pliki root 644) i `python3 /usr/local/lib/jev-gate/gate.py --check --no-jev 'cat ~/.codex/auth.json'` → `deny`, warstwa `rule`.
 
-Wdrożenie HOM-718 po merge'u: `ssh pve-op deploy orca` (nowy `homelab-repo-sync`), do 5 minut timer instaluje plik wspólny. Sprawdzenie: `ssh pve-op diag 104 sums`; w CT 104 jako `dev` w `~/homelab`: `scripts/agent/stanowisko-check` (`OK`; wymaga tam tylko `claude`, `git`, `node` i plików ustawień); w logu bramki (niżej) przebieg po zmianie ma nowe decyzje, czyli hook nadal działa. Limit odczytu pliku 12 000 tokenów jest w CT 104 nowy, więc obejrzyj najbliższy przebieg `pr-review`.
+Wdrożenie HOM-718 po merge'u: `ssh pve-op deploy orca` (nowy `homelab-repo-sync`), do 5 minut timer instaluje plik wspólny. Sprawdzenie: `ssh pve-op diag 104 sums`; w CT 104 jako `dev` w `~/homelab`: `.ai/platform/engine/claude-code/kod/stanowisko-check` (`OK`; wymaga tam tylko `claude`, `git`, `node` i plików ustawień); w logu bramki (niżej) przebieg po zmianie ma nowe decyzje, czyli hook nadal działa. Limit odczytu pliku 12 000 tokenów jest w CT 104 nowy, więc obejrzyj najbliższy przebieg `pr-review`.
 
 Ręczne sprawdzenie polecenia (bez hooka), jako `dev`:
 
@@ -375,4 +375,4 @@ Agent może rozstrzygnąć bramkę (`orca orchestration gate-resolve`) wyłączn
 
 Gdy polecenie `orca` jest niedostępne albo zwraca błąd, silnik przechodzi na tryb lokalny: zwykły git, podprocesy i decyzje z pliku. Zmienna `ORCA_ENGINE_LOCAL=1` wymusza ten tryb, czego używają testy.
 
-Kroki sprawdzające, które potrzebują treści zadania, czytają ją z pliku przebiegu (`$ORCA_RUN_FILE`), nigdy z szablonu: tak robi `scripts/agent/kontekst --orca`.
+Kroki sprawdzające, które potrzebują treści zadania, czytają ją z pliku przebiegu (`$ORCA_RUN_FILE`), nigdy z szablonu: tak robi `.ai/platform/engine/handoff/kod/kontekst --orca`.

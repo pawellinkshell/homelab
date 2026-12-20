@@ -2,9 +2,9 @@
 type: Workflow
 description: merge-guard executor - what each engine action starts (etap2, reviews A and B, eval, automerge of A/B), exit codes as facts, idempotency keys in executor.json, watchdog, passing GitHub API errors, the class B deploy delegated to homelab-renowacja and read back (deploy, smoke, rollback keys), session automerge stepping back (owns_merge, K5 marker).
 domain: agent-factory
-code_refs: [scripts/agent/merge_guard/executor.py, scripts/agent/merge_guard/wdrozenie.py, scripts/agent/merge_guard/_eval.py, scripts/agent/merge_guard/tryb.py, scripts/agent/test_merge_guard_executor.py, scripts/agent/test_merge_guard_automerge.py, scripts/agent/automerge]
+code_refs: [.ai/platform/engine/merge-guard/kod/merge_guard/executor.py, .ai/platform/engine/merge-guard/kod/merge_guard/wdrozenie.py, .ai/platform/engine/merge-guard/kod/merge_guard/_eval.py, .ai/platform/engine/merge-guard/kod/merge_guard/tryb.py, .ai/platform/engine/merge-guard/kod/test_merge_guard_executor.py, .ai/platform/engine/merge-guard/kod/test_merge_guard_automerge.py, scripts/agent/automerge]
 docs: [.ai/platform/engine/merge-guard/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T15:02:57Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T11:27:57Z}
 stale_after: "2027-03-01"
 ---
 # merge-guard executor: actions, merge and deploy (HOM-819, HOM-821, HOM-824, HOM-846, HOM-855, HOM-861)
@@ -29,7 +29,7 @@ Part of [merge-guard](merge-guard.md) (flow, states, fuse, report). Deploy worke
 - Log: live decisions `mode: live`; each executed action one more line `executed: true`, `key`, `outcome`; merge/deploy lines `AUTOMERGE` (`merged`/`nieudane`), `DEPLOY`, `SMOKE`, `ROLLBACK` with `sha` = merge SHA and `head`.
 
 ## Do
-- State: `jq '.keys, .wdrozenia' /var/lib/merge-guard/executor.json`; tests `python3 scripts/agent/test_merge_guard_executor.py`, `…_automerge.py`.
+- State: `jq '.keys, .wdrozenia' /var/lib/merge-guard/executor.json`; tests `python3 .ai/platform/engine/merge-guard/kod/test_merge_guard_executor.py`, `…_automerge.py`.
 
 ## Don't
 - Don't run a deploy, smoke or rollback from merge-guard; don't merge class C; don't change `renowacja.py` comment wording without `test_merge_guard_automerge.py` (it feeds renowacja's real output to the parser).

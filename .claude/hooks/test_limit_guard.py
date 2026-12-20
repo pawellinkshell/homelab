@@ -281,14 +281,14 @@ class HookTest(unittest.TestCase):
         with open(p, "w") as f:
             json.dump(rec, f)
         out = self.run_hook()
-        self.assertIn("scripts/agent/handoff", out["hookSpecificOutput"]["additionalContext"])
+        self.assertIn(".ai/platform/engine/handoff/kod/handoff", out["hookSpecificOutput"]["additionalContext"])
 
     def test_background_session_hands_off_without_warning(self):
         self.setup_usage([10, 27, 43, 60])
         with open(self.env["HANDOFF_LOG"], "w") as f:
             f.write(json.dumps({"result": "started", "id": "bg123456"}) + "\n")
         out = self.run_hook(sid="bg123456-aaaa")
-        self.assertIn("scripts/agent/handoff", out["hookSpecificOutput"]["additionalContext"])
+        self.assertIn(".ai/platform/engine/handoff/kod/handoff", out["hookSpecificOutput"]["additionalContext"])
         self.assertNotIn("systemMessage", out)
 
     def test_enough_limit_or_small_context(self):
@@ -325,7 +325,7 @@ class HookTest(unittest.TestCase):
             f.write(json.dumps({"result": "started", "id": "bg123456"}) + "\n")
         out = self.run_hook(sid="bg123456-aaaa")
         ctx = out["hookSpecificOutput"]["additionalContext"]
-        self.assertIn("scripts/agent/handoff for the rest", ctx)
+        self.assertIn(".ai/platform/engine/handoff/kod/handoff for the rest", ctx)
         self.assertIn("HOM-340", ctx)
         self.assertNotIn("systemMessage", out)
 
