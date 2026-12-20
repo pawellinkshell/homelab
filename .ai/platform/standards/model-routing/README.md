@@ -2,7 +2,7 @@
 
 Cel: zużywać jak najmniej tokenów tam, gdzie wynik się nie pogorszy. Tam, gdzie oszczędność obniżyłaby jakość, nie oszczędzamy. Zadanie: [HOM-95](https://linear.app/pawel-linkshell-homelab/issue/HOM-95). Decyzja właściciela z 2026-11-08: tańsze modele wszędzie tam, gdzie się da.
 
-Pełne tabele (kto, jakim modelem, gdzie to ustawić) są tylko w skillu [`.claude/skills/model-routing/SKILL.md`](https://github.com/pawellinkshell/homelab/blob/main/.claude/skills/model-routing/SKILL.md), po angielsku. Ta strona je streszcza. Zmiana wiersza trafia tylko do skilla, żeby nie było dwóch rozjeżdżających się kopii ([HOM-742](https://linear.app/pawel-linkshell-homelab/issue/HOM-742)). Zasady dla agentów są w `CLAUDE.md`, sekcja „Token economy”.
+Pełne tabele (kto, jakim modelem, gdzie to ustawić) są tylko w skillu [`.claude/skills/model-routing/SKILL.md`](../../../../.claude/skills/model-routing/SKILL.md), po angielsku. Ta strona je streszcza. Zmiana wiersza trafia tylko do skilla, żeby nie było dwóch rozjeżdżających się kopii ([HOM-742](https://linear.app/pawel-linkshell-homelab/issue/HOM-742)). Zasady dla agentów są w `CLAUDE.md`, sekcja „Token economy”.
 
 ## Skąd idą tokeny
 
@@ -27,7 +27,7 @@ Dlatego najwięcej daje krótka sesja, a dopiero potem tańszy model.
 
 ## Zasady dla agentów
 
-1. Krótkie sesje: przekazanie do nowej sesji po każdym etapie i gdy kontekst przekroczy ok. 150 tys. tokenów ([Przekazanie pracy agenta](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/standards/handoff/README.md)).
+1. Krótkie sesje: przekazanie do nowej sesji po każdym etapie i gdy kontekst przekroczy ok. 150 tys. tokenów ([Przekazanie pracy agenta](../handoff/README.md)).
 2. Jedna sesja w tle naraz.
 3. Mniej danych w kontekście: przycinanie wyników poleceń, fragmenty plików, tylko potrzebne pola z Lineara.
 4. Sprawdzenia stanu bez agenta (`pve-op`, `.ai/platform/engine/orca/kod/rejestr.py`, `pve-diag`).
@@ -40,4 +40,4 @@ Dlatego najwięcej daje krótka sesja, a dopiero potem tańszy model.
 
 ## Kontrola jakości
 
-Po zmianie modelu agent uruchamia [testy regresji agentów](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/agent-eval/kod/README.md), po merge'u także [scenariusze Clean Agent](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/agent-eval/kod/README.md#scenariusze-clean-agent-hom-527) (`agent-eval-rfc`), i porównuje wynik i koszt z poprzednim przebiegiem. Jeśli krok wypada gorzej, wraca na Opus, a tabela dostaje adnotację. Co tydzień: zużycie przed i po (kafelek z [HOM-94](https://linear.app/pawel-linkshell-homelab/issue/HOM-94)).
+Po zmianie modelu agent uruchamia [testy regresji agentów](../../../modules/agent-eval/kod/README.md), po merge'u także [scenariusze Clean Agent](../../../modules/agent-eval/kod/README.md#scenariusze-clean-agent-hom-527) (`agent-eval-rfc`), i porównuje wynik i koszt z poprzednim przebiegiem. Jeśli krok wypada gorzej, wraca na Opus, a tabela dostaje adnotację. Co tydzień: zużycie przed i po (kafelek z [HOM-94](https://linear.app/pawel-linkshell-homelab/issue/HOM-94)).

@@ -3,8 +3,8 @@ type: Policy
 description: Platform standard for secrets - registry, vault, one token per service, what agents may and may not do with a secret.
 domain: foundations
 code_refs: [.ai/platform/services/vaultwarden/kod/README.md]
-docs: [.ai/platform/services/vaultwarden/kod/README.md, docs/tozsamosc-agentow.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T17:36:32Z}
+docs: [.ai/platform/services/vaultwarden/kod/README.md, .ai/platform/standards/secrets/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-20T23:09:50Z}
 stale_after: "2027-03-04"
 ---
 # Standard: secrets
@@ -21,7 +21,7 @@ Platform standard (tier 0, [platform](../../card.md)). Host paths, token lists a
 - Agent collection `Agenci` holds only secrets the agent must place on a host for a service; `Agenci — wygenerowane` is the only collection where agents may edit items (passwords the agent generates). [`.ai/platform/services/vaultwarden/kod/README.md` „Zasady”; `.ai/platform/services/vaultwarden/kod/README.md` „Co zostaje poza sejfem agentów”; card secrets]
 - Never in `Agenci`: the claude-gate password, SSH keys, PVE/PBS tokens, the agent's own vault key, GitHub/Claude/Tailscale credentials, owner logins: they would widen the agent's own access. [`.ai/platform/services/vaultwarden/kod/README.md` „Co zostaje poza sejfem agentów”; card secrets]
 - Internal app keys are generated in place at install and never leave the host; an encryption key such as an OIDC provider's must never be rotated. [card secrets]
-- Agent identities (agent → account/token → rights → log) are tabled in `docs/tozsamosc-agentow.md`; a new agent role or token adds its row there and in the registry. [card secrets]
+- Agent identities (agent → account/token → rights → log) are tabled in `.ai/platform/standards/secrets/README.md`; a new agent role or token adds its row there and in the registry. [card secrets]
 
 ## Do
 1. New secret file or token: add its full path to the registry in the same PR. [card secrets]

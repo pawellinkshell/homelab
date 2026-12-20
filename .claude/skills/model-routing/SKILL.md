@@ -6,7 +6,7 @@ description: Which agent and which Claude model does which homelab task, and how
 # Model routing (HOM-95)
 
 Goal: the cheapest model that gives the same result. Where a cheaper model would lower quality, use Opus.
-Owner decision 2026-11-08. This skill is the single source of the tables (R16): `docs/model-routing.md` is a short Polish summary that links here, so change a row only here.
+Owner decision 2026-11-08. This skill is the single source of the tables (R16): `.ai/platform/standards/model-routing/README.md` is a short Polish summary that links here, so change a row only here.
 
 ## Table
 

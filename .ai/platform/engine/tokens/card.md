@@ -3,8 +3,8 @@ type: Guide
 description: Engine part tokens - subscription usage and limits of agent work (limit guards, supervisor pace, budget per issue, cost per task); routed to the older cards and standard token-economy.
 domain: agent-factory
 code_refs: [.ai/platform/engine/tokens/kod/**]
-docs: [docs/model-routing.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
+docs: [.ai/platform/standards/model-routing/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-20T23:09:50Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: tokens (usage and limits)

@@ -3,8 +3,8 @@ type: Guide
 description: Engine part raport - checker of the final report (Clean Agent M6) that `.ai/platform/engine/pr-flow/kod/linear comment --raport` runs before it writes; rules stay in policy clean-agent.
 domain: agent-factory
 code_refs: [.ai/platform/engine/raport/kod/**]
-docs: [docs/clean-ai-workflow.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T11:27:55Z}
+docs: [.ai/platform/standards/clean-workflow/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-20T23:09:50Z}
 stale_after: "2027-03-17"
 ---
 # Engine part: raport (report checker)
