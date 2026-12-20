@@ -4,7 +4,7 @@ description: Platform standard for host access - three lanes (pve-op, claude-gat
 domain: platform
 code_refs: [docs/pve-op.md, docs/claude-gate.md]
 docs: [docs/pve-op.md, docs/claude-gate.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T22:25:48Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T11:27:59Z}
 stale_after: "2027-03-04"
 ---
 # Standard: host access
@@ -22,7 +22,7 @@ Platform standard (tier 0, [platform](../../card.md)). The op list, callers, vau
 
 ## Do
 - Prefer pve-op; else lane 2; lane 3 when lane 2 is in shadow or stopped the command. Add `# HOM-xx` to lane 2 and 3 commands, never to `ssh pve-op` (a quoted `#` is rejected, an unquoted one never reaches it; its call log names the op); one combined call: state before, change, verify. [card host-access; `CLAUDE.md` „Host access”]
-- Use the vault only via `.ai/platform/services/vaultwarden/kod/sejf-dostep` and `scripts/agent/sekret` (standard [secrets](../secrets/card.md)). [card host-access]
+- Use the vault only via `.ai/platform/services/vaultwarden/kod/sejf-dostep` and `.ai/platform/services/vaultwarden/kod/sekret` (standard [secrets](../secrets/card.md)). [card host-access]
 
 ## Don't
 - Never rephrase a command lane 2 stopped. [`CLAUDE.md` „Host access”]

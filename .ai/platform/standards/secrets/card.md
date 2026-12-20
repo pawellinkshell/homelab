@@ -4,7 +4,7 @@ description: Platform standard for secrets - registry, vault, one token per serv
 domain: foundations
 code_refs: [.ai/platform/services/vaultwarden/kod/README.md]
 docs: [.ai/platform/services/vaultwarden/kod/README.md, docs/tozsamosc-agentow.md]
-generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T11:27:59Z}
 stale_after: "2027-03-04"
 ---
 # Standard: secrets
@@ -25,8 +25,8 @@ Platform standard (tier 0, [platform](../../card.md)). Host paths, token lists a
 
 ## Do
 1. New secret file or token: add its full path to the registry in the same PR. [card secrets]
-2. Owner creates the value in `Agenci` under the registry's vault item name; the agent moves it with `scripts/agent/sekret pobierz`. `read -rs` only for what may not go to `Agenci` or targets the script cannot reach. [`.ai/platform/services/vaultwarden/kod/README.md` „Zasady”; card secrets]
-3. Agent-made password: `scripts/agent/sekret utworz`. [card secrets]
+2. Owner creates the value in `Agenci` under the registry's vault item name; the agent moves it with `.ai/platform/services/vaultwarden/kod/sekret pobierz`. `read -rs` only for what may not go to `Agenci` or targets the script cannot reach. [`.ai/platform/services/vaultwarden/kod/README.md` „Zasady”; card secrets]
+3. Agent-made password: `.ai/platform/services/vaultwarden/kod/sekret utworz`. [card secrets]
 4. Run `python3 scripts/checks/check_secrets.py`. [card secrets]
 
 ## Don't
@@ -36,4 +36,4 @@ Platform standard (tier 0, [platform](../../card.md)). Host paths, token lists a
 
 ## Check
 - `python3 scripts/checks/check_secrets.py` → „Rejestr sekretów OK”.
-- `scripts/agent/sekret lista` → names only, exit 0.
+- `.ai/platform/services/vaultwarden/kod/sekret lista` → names only, exit 0.

@@ -2,9 +2,9 @@
 type: Module
 description: Read-only Caddy gate through which agents read Immich, Paperless, the PVE API and HA without holding app credentials; plus the allow-listed HA admin door :8206.
 domain: platform
-code_refs: [.ai/platform/engine/bramka/kod/**, .ai/platform/engine/zapora-agentow/kod/**, .ai/platform/services/smoke/kod/smoke.py, .ai/platform/services/smoke/kod/zapora.py, scripts/agent/ha-admin, .ai/platform/engine/bramka/agent/events.yaml, .ai/platform/engine/bramka/agent/invariants.yaml, .ai/platform/engine/bramka/agent/agent.yaml]
+code_refs: [.ai/platform/engine/bramka/kod/**, .ai/platform/engine/zapora-agentow/kod/**, .ai/platform/services/smoke/kod/smoke.py, .ai/platform/services/smoke/kod/zapora.py, .ai/platform/engine/bramka/agent/events.yaml, .ai/platform/engine/bramka/agent/invariants.yaml, .ai/platform/engine/bramka/agent/agent.yaml]
 docs: [docs/bramka-podgladu.md, .ai/modules/pocket-id/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T11:27:59Z}
 stale_after: "2027-02-11"
 ---
 # Agent gate (bramka podglądu)
@@ -19,7 +19,7 @@ Agent files (`agent.yaml`, `events.yaml`, `invariants.yaml`) sit in `agent/` nex
 - Order per request: source IP .15/.16 else 403 → `Authorization: Bearer <host token>` else 401 (HOM-592: host token only from its IP; internal `BRAMKA_TOKEN` from 127.0.0.1 or a host without its own) → read method (GET/HEAD; Immich also POST `/api/search/{metadata,smart,random,statistics}`; method-override headers and `Upgrade`/WebSocket refused) else 403 → service credential present else 503.
 - The gate strips the agent's Authorization and Cookie, adds its own read-only credential, strips Set-Cookie. All 403/401/503 bodies start with „Bramka podglądu:” (smoke tells gate refusals from app errors by it).
 - Credentials in CT 108 `/etc/bramka/bramka.env` (root 0600; only the owner writes it, `pct exec 108`, then restart `bramka.service`): `BRAMKA_TOKEN` (internal), `BRAMKA_TOKEN_CT103`/`_CT104` (= `bramka-token` file in CT 103/104; no per-role tokens, roles share an account, HOM-587), `IMMICH_KLUCZ` (owner: `*.read` plus `asset.view`, `asset.download`, else thumbnails/originals 403), `PAPERLESS_TOKEN` (account `bramka`, view_* via Paperless `konto-podgladu.py` profile `bramka`), `PVE_TOKEN` (owner: `bramka@pve!podglad`, PVEAuditor), `HA_ADMIN_TOKEN` (HA admin long-lived token, only for :8206; HOM-354), `HA_TOKEN` (long-lived token of non-admin user `bramka`; HA has no read-only role, any user can call services; set 2026-12-05, HOM-247). Empty value = 503, smoke SKIP.
-- 8206 HA admin (HOM-354, owner 2026-11-18): the gate's only write door, source CT 103 only, allow-list `OPERACJE` in `.ai/platform/engine/bramka/kod/ha_admin.py`, CLI `scripts/agent/ha-admin`; facts: [ha-admin](../../../okf/ha-admin.md).
+- 8206 HA admin (HOM-354, owner 2026-11-18): the gate's only write door, source CT 103 only, allow-list `OPERACJE` in `.ai/platform/engine/bramka/kod/ha_admin.py`, CLI `.ai/platform/engine/bramka/kod/ha-admin`; facts: [ha-admin](../../../okf/ha-admin.md).
 - 8206 HA webhook (HOM-1240): `POST /api/webhook/<HA_WEBHOOK_PR>` (exact URI; id only in `bramka.env`) → HA, no credential; other `/api/*` 403. User: `pr-powiadomienia`.
 - Access log CT 108 `/var/log/bramka/dostep.log` (JSON, 5×10 MiB, Authorization redacted); field `agent` = `ct103`, `ct104`, `przegladarka`, `ct10x-wspolny` or empty.
 - PBS (ASUS `.14:8007`) not in the gate (host up only ~01:00–04:47; later: `Audit` token, CA inline).

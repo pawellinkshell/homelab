@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/agent/sekret (HOM-228). No vault, no network: a fake /api/sync built with a
+"""Tests for .ai/platform/services/vaultwarden/kod/sekret (HOM-228). No vault, no network: a fake /api/sync built with a
 test RSA key generated here, local file writes in a temp dir, SSH replaced by a fake runner."""
 import base64
 import contextlib

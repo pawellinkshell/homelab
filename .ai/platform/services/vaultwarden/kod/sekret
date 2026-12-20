@@ -563,7 +563,7 @@ def main(argv=None):
                 raise Fail(1, f"wpis „{a.wpis}” już jest w sejfie; użyj `pobierz`")
             value = generate(a.rodzaj, a.dlugosc)
             target = f"{a.host + ':' if a.host else ''}{a.plik}" + (f" ({a.zmienna})" if a.zmienna else "")
-            note = f"Utworzone przez scripts/agent/sekret (HOM-228) konta {vault.email}. Gdzie leży: {target}"
+            note = f"Utworzone przez .ai/platform/services/vaultwarden/kod/sekret (HOM-228) konta {vault.email}. Gdzie leży: {target}"
             _post_json(url, "/api/ciphers/create", vault.new_item(a.wpis, value, note), token)
             print(f"OK: nowy wpis „{a.wpis}” w kolekcji „{GEN_COLLECTION}”")
             try:

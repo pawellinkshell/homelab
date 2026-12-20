@@ -8,7 +8,7 @@ emits:
     consumers: [nightly-backup]
   - name: identity.secret.read
     status: proposed
-    carrier: none we log; scripts/agent/sekret reads through the 127.0.0.1:8222 tunnel
+    carrier: none we log; .ai/platform/services/vaultwarden/kod/sekret reads through the 127.0.0.1:8222 tunnel
     consumers: [agent-factory]
 consumes:
   - name: integration.pr.merged

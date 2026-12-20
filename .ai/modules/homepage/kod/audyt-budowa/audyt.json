@@ -515,7 +515,7 @@
      "trigger": "manual",
      "schedule": "na żądanie",
      "host": "CT 103",
-     "source": "scripts/agent/sekret, .ai/platform/services/vaultwarden/kod/sejf-dostep",
+     "source": ".ai/platform/services/vaultwarden/kod/sekret, .ai/platform/services/vaultwarden/kod/sejf-dostep",
      "steps": [
       {
        "name": "właściciel tworzy wpis w kolekcji Agenci",
@@ -1682,7 +1682,7 @@
      "trigger": "manual",
      "schedule": "na żądanie agenta w CT 103",
      "host": "CT 103",
-     "source": "scripts/agent/ha-admin, .ai/platform/engine/bramka/kod/ha_admin.py, .ai/modules/homeassistant/kod/dom.py",
+     "source": ".ai/platform/engine/bramka/kod/ha-admin, .ai/platform/engine/bramka/kod/ha_admin.py, .ai/modules/homeassistant/kod/dom.py",
      "steps": [
       {
        "name": "dom.py plan (odczyt obszarów, urządzeń, eksportu Aqara)",

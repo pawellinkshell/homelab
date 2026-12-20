@@ -18,7 +18,7 @@ Rules:
 - Aqara devices also get the Aqara app name as name_by_user, so HA and the Aqara app agree
   (only when the owner has not named the device in HA).
 Aqara rooms come from the newest smart-home-inwentarz export (~/smart-home-inwentarz/*/aqara.json,
-CT 103 only, never in the repo). Writes go only through scripts/agent/ha-admin (gate :8206).
+CT 103 only, never in the repo). Writes go only through .ai/platform/engine/bramka/kod/ha-admin (gate :8206).
 """
 import argparse
 import glob

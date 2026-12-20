@@ -12,7 +12,7 @@ Agenci AI (sesje Claude w CT 103, Orca w CT 104) oglądają usługi homelabu **t
 | Paperless-ngx | `http://192.168.51.25:8202` | token konta `bramka` (tylko `view_*`) |
 | Proxmox VE Lenovo (API) | `http://192.168.51.25:8203` | token `bramka@pve!podglad`, rola `PVEAuditor` |
 | Home Assistant (API) | `http://192.168.51.25:8204` | token użytkownika `bramka` (bez administratora), od 05.12.2026 ([HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247)); zapis → `403` |
-| Zmiany w Home Assistant (tylko CT 103) | `http://192.168.51.25:8206/ha` (`POST`, polecenie WebSocket HA jako JSON; narzędzie `scripts/agent/ha-admin`) | token administratora HA — tylko operacje z listy, patrz [niżej](#zmiany-w-home-assistant) ([HOM-354](https://linear.app/pawel-linkshell-homelab/issue/HOM-354)); bez tokenu `503` |
+| Zmiany w Home Assistant (tylko CT 103) | `http://192.168.51.25:8206/ha` (`POST`, polecenie WebSocket HA jako JSON; narzędzie `.ai/platform/engine/bramka/kod/ha-admin`) | token administratora HA — tylko operacje z listy, patrz [niżej](#zmiany-w-home-assistant) ([HOM-354](https://linear.app/pawel-linkshell-homelab/issue/HOM-354)); bez tokenu `503` |
 | Przeglądarka dla agentów (MCP) | `http://192.168.51.25:8205/mcp` | — (przeglądarka otwiera tylko porty 8200–8204 i 8207–8218, patrz [niżej](#przeglądarka-dla-agentów)) |
 | Panel Homepage (CT 109, [HOM-554](https://linear.app/pawel-linkshell-homelab/issue/HOM-554)) | `http://192.168.51.25:8207` | żadne: panel w LAN nie ma logowania; tylko `GET`/`HEAD`, bramka usuwa `Authorization` i ciasteczka |
 | Strony startowe aplikacji bez danych logowania ([HOM-620](https://linear.app/pawel-linkshell-homelab/issue/HOM-620)) | `8208` Navidrome, `8209` Jellyfin, `8210` poczta (webmail), `8211` Pocket ID, `8212` wiedza (karty OKF), `8213` Firefly III, `8214` Spliit, `8215` zdrowie (Grafana), `8216` FileBrowser, `8217` Immich Power Tools, `8218` Langfuse | żadne: aplikacja z logowaniem pokazuje tylko formularz logowania (testy e2e, poziom A); tylko `GET`/`HEAD`, bramka usuwa `Authorization` i ciasteczka w obie strony |
@@ -86,7 +86,7 @@ Właściciel nie chce klikać w HA, więc agent sam zmienia część konfiguracj
 - **Barwa dla asystenta** ([HOM-651](https://linear.app/pawel-linkshell-homelab/issue/HOM-651)): narzędzie `GetLiveContext` w HA pokazuje u świateł tylko jasność, nigdy barwy. Dlatego każde „Światło <pokój>” ma czujnik „Barwa <pokój>” (K, pomocnik szablonu; pusty, gdy światło jest wyłączone albo świeci kolorem), udostępniony dla Assist w tym samym obszarze.
 - **Światło adaptacyjne** ([HOM-652](https://linear.app/pawel-linkshell-homelab/issue/HOM-652)): przełącznik „Światło adaptacyjne <pokój>” włącza światło pomieszczenia i scenę inteligentną Hue „Światło naturalne” tego pokoju; barwę i jasność w ciągu dnia zmienia mostek Hue (tak jak w aplikacji Hue). Stan = scena aktywna i światło włączone. Ręczna zmiana barwy lub jasności (głosem albo w aplikacji) zatrzymuje scenę w mostku, więc przełącznik sam przechodzi na „wyłączony”. Wyłączenie zatrzymuje lampy na bieżącej barwie. Bez nowych dodatków (HACS): aktualizacje razem z HA i oprogramowaniem mostka Hue.
   Agent nie wysyła własnych akcji ani szablonów, więc przez ten port nie uruchomi niczego poza światłami.
-- **Automatyzacje z repozytorium** ([HOM-421](https://linear.app/pawel-linkshell-homelab/issue/HOM-421)): operacja `bramka/automatyka` z samą nazwą (`scripts/agent/ha-admin automatyka pranie`). Brama czyta `.ai/platform/engine/bramka/kod/automatyki/<nazwa>.json` (pranie, suszenie, zmywanie, piekarnik, sciemniacze), zapisuje ją przez REST API HA; automatyzacja o tym samym tytule zachowuje swoje id (bez duplikatu), nowa dostaje id `homelab_<nazwa>`. Agent nie wysyła treści automatyzacji. Nowy plik wymaga wpisu w `.ai/platform/engine/bramka/kod/manifest.json` i `ssh pve-op deploy bramka`. Dopasowanie idzie po tytule: automatyzacja przemianowana w HA nie zostanie znaleziona i powstanie druga, `homelab_<nazwa>` (starą trzeba wtedy usunąć ręcznie).
+- **Automatyzacje z repozytorium** ([HOM-421](https://linear.app/pawel-linkshell-homelab/issue/HOM-421)): operacja `bramka/automatyka` z samą nazwą (`.ai/platform/engine/bramka/kod/ha-admin automatyka pranie`). Brama czyta `.ai/platform/engine/bramka/kod/automatyki/<nazwa>.json` (pranie, suszenie, zmywanie, piekarnik, sciemniacze), zapisuje ją przez REST API HA; automatyzacja o tym samym tytule zachowuje swoje id (bez duplikatu), nowa dostaje id `homelab_<nazwa>`. Agent nie wysyła treści automatyzacji. Nowy plik wymaga wpisu w `.ai/platform/engine/bramka/kod/manifest.json` i `ssh pve-op deploy bramka`. Dopasowanie idzie po tytule: automatyzacja przemianowana w HA nie zostanie znaleziona i powstanie druga, `homelab_<nazwa>` (starą trzeba wtedy usunąć ręcznie).
 - **Log**: każda zmiana i każda odmowa trafia do `/var/log/bramka/ha-admin.log` w CT 108 (JSON: czas, polecenie, cel, pola, wynik; bez tokenów). Właściciel: `pct exec 108 -- tail /var/log/bramka/ha-admin.log`.
 - **Token**: `HA_ADMIN_TOKEN` to token długoterminowy konta administratora HA w CT 108 `/etc/bramka/bramka.env`; czyta go tylko kontener `ha-admin`. Kroki wymiany: [rejestr sekretów](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/vaultwarden/kod/README.md#rejestr-sekretów-homelabu), wiersz „Token administratora HA dla drzwi zapisu bramki” ([HOM-593](https://linear.app/pawel-linkshell-homelab/issue/HOM-593)).
 - **Odpowiedzi**: `200` wynik, `400` zły JSON lub wartość, `401` brak tokenu agenta, `403` spoza listy, `422` HA odrzucił polecenie, `502` HA nie odpowiada lub odrzucił token, `503` brak `HA_ADMIN_TOKEN`.
@@ -94,22 +94,22 @@ Właściciel nie chce klikać w HA, więc agent sam zmienia część konfiguracj
 Narzędzie agenta (CT 103):
 
 ```bash
-scripts/agent/ha-admin obszary                          # area_id, nazwa, aliasy
-scripts/agent/ha-admin encje --obszar living_room --domena light
-scripts/agent/ha-admin alias-obszaru living_room salon "pokój dzienny"
-scripts/agent/ha-admin alias-encji light.lampa @nazwa "lampa stojąca"
-scripts/agent/ha-admin obszar-encji light.lampa living_room
-scripts/agent/ha-admin udostepnij light.lampa
-scripts/agent/ha-admin nazwa-encji light.aqara_1 "Przekaźnik salon"
-scripts/agent/ha-admin stany --domena light --wzor hue
-scripts/agent/ha-admin swiatlo wylacz light.aqara_1
-scripts/agent/ha-admin swiatlo-pomieszczenia "Światło salon" --przekaznik light.aqara_1 --lampa light.hue_1 --lampa light.hue_2
-scripts/agent/ha-admin swiatla-pomieszczen               # entry_id, tytuł
-scripts/agent/ha-admin usun-swiatlo-pomieszczenia ENTRY_ID
-scripts/agent/ha-admin nowy-obszar Outdoor
-scripts/agent/ha-admin obszar-urzadzenia DEVICE_ID kitchen      # „-” = bez obszaru
-scripts/agent/ha-admin nazwa-urzadzenia DEVICE_ID "Gniazdko lodówki"
-scripts/agent/ha-admin panel-dom --zapisz panel.json        # panel „Dom” (tworzy, jeśli go nie ma)
+.ai/platform/engine/bramka/kod/ha-admin obszary                          # area_id, nazwa, aliasy
+.ai/platform/engine/bramka/kod/ha-admin encje --obszar living_room --domena light
+.ai/platform/engine/bramka/kod/ha-admin alias-obszaru living_room salon "pokój dzienny"
+.ai/platform/engine/bramka/kod/ha-admin alias-encji light.lampa @nazwa "lampa stojąca"
+.ai/platform/engine/bramka/kod/ha-admin obszar-encji light.lampa living_room
+.ai/platform/engine/bramka/kod/ha-admin udostepnij light.lampa
+.ai/platform/engine/bramka/kod/ha-admin nazwa-encji light.aqara_1 "Przekaźnik salon"
+.ai/platform/engine/bramka/kod/ha-admin stany --domena light --wzor hue
+.ai/platform/engine/bramka/kod/ha-admin swiatlo wylacz light.aqara_1
+.ai/platform/engine/bramka/kod/ha-admin swiatlo-pomieszczenia "Światło salon" --przekaznik light.aqara_1 --lampa light.hue_1 --lampa light.hue_2
+.ai/platform/engine/bramka/kod/ha-admin swiatla-pomieszczen               # entry_id, tytuł
+.ai/platform/engine/bramka/kod/ha-admin usun-swiatlo-pomieszczenia ENTRY_ID
+.ai/platform/engine/bramka/kod/ha-admin nowy-obszar Outdoor
+.ai/platform/engine/bramka/kod/ha-admin obszar-urzadzenia DEVICE_ID kitchen      # „-” = bez obszaru
+.ai/platform/engine/bramka/kod/ha-admin nazwa-urzadzenia DEVICE_ID "Gniazdko lodówki"
+.ai/platform/engine/bramka/kod/ha-admin panel-dom --zapisz panel.json        # panel „Dom” (tworzy, jeśli go nie ma)
 ```
 
 ## Przeglądarka dla agentów
