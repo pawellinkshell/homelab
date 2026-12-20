@@ -105,7 +105,7 @@
    "kto": "auto",
    "co": "Po zielonym CI i etapie 2 merge-guard zleca recenzję head SHA (klasa B: także Codex). Wynik trafia do statusu merge-guard i checklisty na PR. 6 rund poprawek (z dodatkowymi najwyżej 11); potem decydujesz Ty.",
    "jak": [
-    "scripts/agent/merge_guard (CT 103, co 5 min)",
+    ".ai/platform/engine/merge-guard/kod/merge_guard (CT 103, co 5 min)",
     "scripts/agent/pr-review <PR> --no-wait",
     "Orca w CT 104, workflow pr-review / pr-review-b"
    ],
@@ -124,7 +124,7 @@
    "kto": "auto",
    "co": "Po statusie success merge-guard scala klasy A i B (automerge, squash przypięty do SHA), a wdrożenie klasy B robi homelab-renowacja. Klasa C czeka na Ciebie: zwykły przycisk po success.",
    "jak": [
-    "scripts/agent/merge_guard → scripts/agent/automerge <PR>",
+    ".ai/platform/engine/merge-guard/kod/merge_guard → scripts/agent/automerge <PR>",
     "klasy: scripts/agent/klasy.json"
    ],
    "zdarzenia": [

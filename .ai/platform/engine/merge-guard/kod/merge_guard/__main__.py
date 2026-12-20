@@ -2,7 +2,7 @@
 
     python3 -m merge_guard              # loop, one tick per --interval (merge-guard.service)
     python3 -m merge_guard --once       # one tick
-Run from scripts/agent (or with it on PYTHONPATH). Each tick also rewrites state.json next to
+Run from the folder of the package (or with it on PYTHONPATH). Each tick also rewrites state.json next to
 the log; the read-only panel (python3 -m merge_guard.web) shows both.
 
 Target mode (HOM-855, K7): classes A, B and C are live, every open PR gets the `merge-guard`

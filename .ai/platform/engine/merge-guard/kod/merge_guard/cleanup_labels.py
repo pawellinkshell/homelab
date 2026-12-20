@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """One-time removal of the dead GitHub labels `obszar:*` (HOM-816), run by the owner.
 
-    python3 scripts/agent/merge_guard/cleanup_labels.py             # --dry-run (default): list only
-    python3 scripts/agent/merge_guard/cleanup_labels.py --apply     # delete them
+    python3 .ai/platform/engine/merge-guard/kod/merge_guard/cleanup_labels.py             # --dry-run (default): list only
+    python3 .ai/platform/engine/merge-guard/kod/merge_guard/cleanup_labels.py --apply     # delete them
 
 It is not part of the dispatcher: nothing in merge-guard imports it, and it is the only file here
 that writes to GitHub. Deleting a label takes it off every issue and PR and cannot be undone;

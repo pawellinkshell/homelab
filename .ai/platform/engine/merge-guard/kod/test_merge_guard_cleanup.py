@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests of the one-time label cleanup (HOM-816). No network, no gh.
 
-python3 scripts/agent/test_merge_guard_cleanup.py
+python3 .ai/platform/engine/merge-guard/kod/test_merge_guard_cleanup.py
 """
 import ast
 import os

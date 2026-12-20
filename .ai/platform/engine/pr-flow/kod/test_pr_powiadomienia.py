@@ -443,7 +443,7 @@ class OkfMerge(unittest.TestCase):
             self.assertIn("line 2 main", text)
 
 
-TRYB = os.path.join(HERE, "..", "..", "..", "..", "..", "scripts", "agent", "merge_guard", "tryb.py")
+TRYB = os.path.join(HERE, "..", "..", "merge-guard", "kod", "merge_guard", "tryb.py")
 
 
 class HostSwitchIsolated(unittest.TestCase):

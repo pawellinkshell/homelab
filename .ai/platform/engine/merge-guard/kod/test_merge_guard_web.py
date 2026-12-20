@@ -2,7 +2,7 @@
 """Tests of the read-only merge-guard panel (HOM-813). A local server, no network: the usage
 request of claude-usage is answered by a fake urlopen.
 
-python3 scripts/agent/test_merge_guard_web.py
+python3 .ai/platform/engine/merge-guard/kod/test_merge_guard_web.py
 """
 import contextlib
 import io
@@ -1596,8 +1596,9 @@ class Start(unittest.TestCase):
         server.shutdown.assert_called_once_with()
 
     def test_module_path_from_the_repo_root(self):
-        r = subprocess.run([sys.executable, "-B", "-m", "scripts.agent.merge_guard.web", "--help"],
-                           cwd=sources.ROOT, capture_output=True, timeout=60)
+        r = subprocess.run([sys.executable, "-B", "-m", "merge_guard.web", "--help"], cwd=sources.ROOT,
+                           env={**os.environ, "PYTHONPATH": os.path.dirname(sources.HERE)},
+                           capture_output=True, timeout=60)
         self.assertEqual(r.returncode, 2, r.stderr)
         self.assertIn(b"merge-guard panel", r.stderr)
 

@@ -1232,7 +1232,8 @@ class OrcaReviewTest(unittest.TestCase):
     def start_line_pattern(self):
         """The regex merge-guard's executor uses on pr-review's output (review 7a631153, B1; K7
         HOM-855: the PR timer no longer starts reviews)."""
-        src = (PR_REVIEW.parent / "merge_guard" / "executor.py").read_text(encoding="utf-8")
+        src = (next(p for p in PR_REVIEW.parents if (p / ".ai").is_dir())
+               / ".ai/platform/engine/merge-guard/kod/merge_guard/executor.py").read_text(encoding="utf-8")
         import re
         return re.search(r'STARTED_RUN = re\.compile\(r"(started run [^"]+)"\)', src).group(1)
 

@@ -2,7 +2,7 @@
 """Tests of merge-guard K2 (HOM-818): entry gates, the check `merge-guard`, the checklist comment.
 No network, no gh: the runner is a fake that records every command line.
 
-python3 scripts/agent/test_merge_guard_github.py
+python3 .ai/platform/engine/merge-guard/kod/test_merge_guard_github.py
 """
 import contextlib
 import io

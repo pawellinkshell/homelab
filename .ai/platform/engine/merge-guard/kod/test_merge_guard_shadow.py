@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests of merge-guard's sources, shadow mode and unit file (HOM-811). No network, no gh.
 
-python3 scripts/agent/test_merge_guard_shadow.py
+python3 .ai/platform/engine/merge-guard/kod/test_merge_guard_shadow.py
 """
 import contextlib
 import datetime as dt

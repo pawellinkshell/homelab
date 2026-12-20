@@ -7,7 +7,7 @@ except under the fuse SHADOW_MODE=all.
 No network, no gh, no process; every switch comes from a temporary env file and an explicit env,
 never from /etc/default/merge-guard or the process environment (HOM-823).
 
-python3 scripts/agent/test_merge_guard_automerge.py
+python3 .ai/platform/engine/merge-guard/kod/test_merge_guard_automerge.py
 """
 import contextlib
 import datetime as dt
@@ -758,12 +758,12 @@ class StackPathsFromResolver(unittest.TestCase):
         self.assertIn("brak.py", said[-1])
 
     def test_import_as_the_services_do(self):
-        # merge-guard*.service: python3 -m, cwd = the checkout, PYTHONPATH = scripts/agent only
+        # merge-guard*.service: python3 -m, cwd = the checkout, PYTHONPATH = the unit folder, then scripts/agent
         code = ("from merge_guard import __main__, web, sources, wdrozenie; "
                 "s = sources.stosy().stos_z_sciezki; "
                 "print(wdrozenie.deploy_dirs([{'filename': 'deploy/homepage/a'}], {'homepage'}, s))")
         env = {k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}
-        env.update(PYTHONPATH=os.path.join(sources.ROOT, "scripts", "agent"),
+        env.update(PYTHONPATH=os.pathsep.join((HERE, os.path.join(sources.ROOT, "scripts", "agent"))),
                    PYTHONDONTWRITEBYTECODE="1")
         r = subprocess.run([sys.executable, "-c", code], cwd=sources.ROOT, env=env,
                            capture_output=True, text=True, timeout=60)
@@ -778,7 +778,7 @@ class OldPathsStepBack(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.file = os.path.join(tmp.name, "merge-guard")
-        self.am = load_file("automerge_k5", os.path.join(HERE, "automerge"))
+        self.am = load_file("automerge_k5", ex.AUTOMERGE)
         self.pp = load_file("pr_pow_k5", os.path.join(sources.ROOT, ".ai", "platform", "engine",
                                                       "pr-flow", "kod", "pr-powiadomienia"))
         self.pp.MERGE_GUARD_ENV = self.file
@@ -816,7 +816,7 @@ class OldPathsStepBack(unittest.TestCase):
         ex.check_exec([sys.executable, ex.AUTOMERGE, "12"])
         for bad in ([sys.executable, ex.AUTOMERGE, "12", "--check"],
                     [sys.executable, ex.AUTOMERGE, "x"],
-                    [sys.executable, os.path.join(HERE, "automerge2"), "12"]):
+                    [sys.executable, ex.AUTOMERGE + "2", "12"]):
             with self.assertRaises(ex.ExecViolation):
                 ex.check_exec(bad)
 

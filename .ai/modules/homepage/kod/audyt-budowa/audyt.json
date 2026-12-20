@@ -61,7 +61,7 @@
      "trigger": "manual",
      "schedule": "na zadanie (handoff/nadzorca)",
      "host": "CT 103",
-     "source": "CLAUDE.md, scripts/agent/merge_guard, scripts/agent/automerge, scripts/agent/pr-review",
+     "source": "CLAUDE.md, .ai/platform/engine/merge-guard/kod/merge_guard, scripts/agent/automerge, scripts/agent/pr-review",
      "steps": [
       {
        "name": "Zadanie w Linear (.ai/platform/engine/pr-flow/kod/linear), worktree, limit-guard progress",
@@ -3607,7 +3607,7 @@
    "name": "Scalenie",
    "kind": "hybrid",
    "short": "merge-guard scala A/B, właściciel C",
-   "source": "scripts/agent/merge_guard, scripts/agent/automerge, scripts/agent/klasy.json",
+   "source": ".ai/platform/engine/merge-guard/kod/merge_guard, scripts/agent/automerge, scripts/agent/klasy.json",
    "desc": "Po statusie success merge-guard woła automerge (squash przypięty do SHA). Klasa A: docs, skrypty, karty. Klasa B: stosy i komponenty z wdrożeniem przez homelab-renowacja. Klasa C i pliki poza klasami: tylko właściciel, zwykłym przyciskiem po success.",
    "points": [
     {

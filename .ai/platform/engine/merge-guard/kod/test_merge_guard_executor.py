@@ -3,7 +3,7 @@
 from K4 classes A and B with the Codex review and the eval after the reviews), the old PR timer's
 skip of live classes and pr-review's switches. No network, no gh, no process.
 
-python3 scripts/agent/test_merge_guard_executor.py
+python3 .ai/platform/engine/merge-guard/kod/test_merge_guard_executor.py
 """
 import datetime as dt
 import importlib.machinery
@@ -1192,7 +1192,7 @@ class BehindMainSync(unittest.TestCase):
         self.assertEqual(sources.eval_fact("przeszla", text), (State.PASS, False))
 
     def test_stage2_text_is_etap2s_own(self):
-        etap2 = load_file("etap2_hom864", os.path.join(HERE, "etap2"))
+        etap2 = load_file("etap2_hom864", ex.ETAP2)
         res = etap2.podsumuj({"run_checks": {"ok": True}, "model_prompt": {
             "paths": [".claude/hooks/x.py"], "zawiera_main": False, "ok": False}})
         self.assertTrue(sources.behind_only(res), res)
@@ -1259,7 +1259,7 @@ class PrReviewM9(unittest.TestCase):
     DONE = "ewaluacja przeszla: 1206aaaa1206"
 
     def setUp(self):
-        self.pr = load_file("pr_review_k4", os.path.join(HERE, "pr-review"))
+        self.pr = load_file("pr_review_k4", ex.PR_REVIEW)
 
     def m9(self, **env):
         with mock.patch.dict(os.environ, env, clear=False):
@@ -1353,7 +1353,7 @@ class PrReviewRetry(unittest.TestCase):
     """pr-review's PR_REVIEW_PONOWKA: one more run of that exact head, MAX_RUNS still holds."""
 
     def setUp(self):
-        self.pr = load_file("pr_review_k3", os.path.join(HERE, "pr-review"))
+        self.pr = load_file("pr_review_k3", ex.PR_REVIEW)
         self.pr.interrupted = lambda r: False
         self.pr.orca_checks_stop = lambda r: False
         self.pr.head_of = lambda r: (r["head"], 1)

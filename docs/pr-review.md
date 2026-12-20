@@ -224,7 +224,7 @@ Gotowe filtry:
 - scalone, a niewdrożone: [`is:merged label:do-wdrożenia`](https://github.com/pawellinkshell/homelab/pulls?q=is%3Amerged+label%3Ado-wdro%C5%BCenia),
 - utknęły na recenzji: [`is:open label:recenzja:fail`](https://github.com/pawellinkshell/homelab/pulls?q=is%3Aopen+label%3Arecenzja%3Afail).
 
-Etykiet `obszar:*` skrypt nie nadaje od HOM-816 (nic ich nie czytało). Stare etykiety usuwa raz właściciel: `scripts/agent/merge_guard/cleanup_labels.py` ([instrukcja](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/merge-guard/kod/README.md)). Grupa „Obszar” w Linearze to co innego i zostaje.
+Etykiet `obszar:*` skrypt nie nadaje od HOM-816 (nic ich nie czytało). Stare etykiety usuwa raz właściciel: `.ai/platform/engine/merge-guard/kod/merge_guard/cleanup_labels.py` ([instrukcja](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/merge-guard/kod/README.md)). Grupa „Obszar” w Linearze to co innego i zostaje.
 
 ## Wyłącznik i log (CT 103, konto `claude`)
 

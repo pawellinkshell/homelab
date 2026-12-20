@@ -1,6 +1,6 @@
 """merge-guard panel (HOM-813): a read-only web page with the decisions and the Claude limit.
 
-    python3 -m merge_guard.web          # with scripts/agent on PYTHONPATH (merge-guard-ui.service)
+    python3 -m merge_guard.web          # PYTHONPATH: the folder of the package (merge-guard-ui.service)
 
 GET /            the page (panel.html), which asks /api/status every few seconds
 GET /api/status  claude (the active account), prs (the dispatcher's snapshot), decisions (the log)

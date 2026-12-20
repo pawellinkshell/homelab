@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests of the merge-guard decision engine (HOM-811): every transition of the table.
 
-python3 scripts/agent/test_merge_guard.py
+python3 .ai/platform/engine/merge-guard/kod/test_merge_guard.py
 """
 import itertools
 import json
