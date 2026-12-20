@@ -4,7 +4,7 @@ description: Module beets - the music tagger in CT 101, context media of persona
 parent: personal-data
 code_refs: [.ai/modules/beets/kod/**]
 docs: [.ai/modules/beets/kod/README.md, .ai/infra/nodes/lenovo/kod/README.md, .ai/platform/standards/updates/kod/README.md, .ai/infra/compute/docker/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T11:40:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T11:31:48Z}
 stale_after: "2027-03-04"
 ---
 # Module: beets
