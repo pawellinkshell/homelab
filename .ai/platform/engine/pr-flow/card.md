@@ -4,7 +4,7 @@ description: Engine part pr-flow - the path of a PR from CI to merge and deploy 
 domain: agent-factory
 code_refs: [.ai/platform/engine/pr-flow/kod/**]
 docs: [.ai/platform/standards/handoff/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T21:30:34Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T22:44:17Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: pr-flow (merge-guard and the PR path)
