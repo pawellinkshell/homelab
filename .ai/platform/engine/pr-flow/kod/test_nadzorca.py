@@ -580,7 +580,7 @@ class MatrixTest(unittest.TestCase):
         mz = importlib.util.module_from_spec(importlib.util.spec_from_loader("macierz_t", ld))
         ld.exec_module(mz)
         paths = ["deploy/homepage/**", "deploy/homepage/config/services.yaml", "deploy/homepage",
-                 "deploy/home/x", "scripts/agent/", ".ai/platform/engine/pr-flow/kod/macierz", "docs/*.md", "docs/a.md",
+                 "deploy/home/x", ".ai/platform/engine/pr-flow/kod/", ".ai/platform/engine/pr-flow/kod/macierz", "docs/*.md", "docs/a.md",
                  ".ai/okf/orca.md", "CLAUDE.md", "deploy/*/README.md", "deploy/smoke/README.md"]
         for a in paths:
             for b in paths:

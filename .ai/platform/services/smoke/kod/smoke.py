@@ -121,7 +121,7 @@ def config():
 
 def moduly():
     """The contracts of modules and platform services, generated from their module.yaml
-    (scripts/okf/module_contracts.py, HOM-1027). No fallback: a missing or broken file fails, the
+    (.ai/platform/engine/okf/kod/module_contracts.py, HOM-1027). No fallback: a missing or broken file fails, the
     runner never runs with fewer stacks."""
     with open(os.path.join(HERE, "moduly.json"), encoding="utf-8") as f:
         return json.load(f)

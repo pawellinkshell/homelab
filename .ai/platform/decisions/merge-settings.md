@@ -5,7 +5,7 @@ description: The repo squash-merges only and deletes head branches; branches sta
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-12-07T12:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T20:48:36Z}
 sources:
   - {id: HOM-28, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-28"}
   - {id: pr-review, resource: "https://github.com/pawellinkshell/homelab/blob/main/docs/pr-review.md"}
@@ -22,7 +22,7 @@ Stacked branches on unmerged PRs (PR #5, #13) conflicted after squash merges.
 ## Decision
 Squash merges only, head branches deleted after merge. Every branch starts from a fresh `origin/main`, never from an unmerged PR branch.
 
-Since 2026-12-03 the repo is public and `main` has a classic branch protection rule: required status check `merge-guard` (any source: a commit status written by merge-guard with a personal token), branches need not be up to date (a stricter rule would make every open PR merge main after each merge; automerge refuses a branch behind main only when the PR needs the pre-merge eval (`eval_gate`), and merge-guard reviews each new head), no pull request review rule, and "Do not allow bypassing" on (`enforcement_level: everyone`: admins and the agent token, which acts as the admin owner, are bound too). Before that, on the private repo with GitHub Free, there was no branch protection and the merge gate was `scripts/agent/automerge` alone.
+Since 2026-12-03 the repo is public and `main` has a classic branch protection rule: required status check `merge-guard` (any source: a commit status written by merge-guard with a personal token), branches need not be up to date (a stricter rule would make every open PR merge main after each merge; automerge refuses a branch behind main only when the PR needs the pre-merge eval (`eval_gate`), and merge-guard reviews each new head), no pull request review rule, and "Do not allow bypassing" on (`enforcement_level: everyone`: admins and the agent token, which acts as the admin owner, are bound too). Before that, on the private repo with GitHub Free, there was no branch protection and the merge gate was `.ai/platform/engine/pr-flow/kod/automerge` alone.
 
 The merge gate is now the `merge-guard` status plus `automerge`'s own checks: merge-guard merges classes A and B (K5); class C gets `success` „czeka na scalenie przez właściciela” and the owner merges it with the normal button; Renovate PRs (HOM-1185, owner 2026-12-07) take the short path intake → CI (with the head statuses `renovate/stability-days`, `jev/informacje-o-wydaniu`) → merge, no model review: merge-guard merges A/B, the owner C; the status shows their real state.
 

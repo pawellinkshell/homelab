@@ -50,7 +50,7 @@ class Denied(unittest.TestCase):
                  (f'gh issue comment 4 -b "curl -H Authorization: {PVE}"', PVE_UUID),
                  (f"scripts/agent/linear comment HOM-1 'LINEAR_API_KEY={LIN}'", LIN),
                  (f".ai/platform/engine/pr-flow/kod/linear comment HOM-1 'LINEAR_API_KEY={LIN}'", LIN),  # HOM-1809
-                 (f"scripts/agent/linear comment HOM-1 - <<'EOF'\n{KEY}\nEOF", "x" * 50),
+                 (f".ai/platform/engine/pr-flow/kod/linear comment HOM-1 - <<'EOF'\n{KEY}\nEOF", "x" * 50),
                  (f"gh api repos/o/r/issues/1/comments -f body='{GH}'", GH),
                  (f"gh pr comment 1 --body 'GRAFANA_PASSWORD={PW}'", PW),
                  (f"gh pr comment 1 --body 'https://admin:{PW}@nas.home/'", PW)]
@@ -63,7 +63,7 @@ class Denied(unittest.TestCase):
             with open(os.path.join(t, "body.md"), "w") as fh:
                 fh.write(f"Opis\n\n{GH}\n")
             for cmd in ["gh pr create --title x --body-file body.md", "gh pr comment 1 -F body.md",
-                        "gh pr edit 1 --body-file=body.md", "scripts/agent/linear comment HOM-1 -f body.md",
+                        "gh pr edit 1 --body-file=body.md", ".ai/platform/engine/pr-flow/kod/linear comment HOM-1 -f body.md",
                         ".ai/platform/engine/pr-flow/kod/linear comment HOM-1 -f body.md",
                         "gh api repos/o/r/issues/1/comments -F body=@body.md"]:
                 with self.subTest(cmd=cmd):
@@ -80,9 +80,9 @@ class Denied(unittest.TestCase):
                         'gh pr comment 1 --body "$(<plik.md)"',
                         'gh pr comment 1 --body "$(head -n 50 plik.md)"',
                         "cat plik.md | gh pr comment 1 -F -",
-                        "cat 'plik.md' | scripts/agent/linear comment HOM-1 -",
+                        "cat 'plik.md' | .ai/platform/engine/pr-flow/kod/linear comment HOM-1 -",
                         "gh pr comment 1 -F - < plik.md",
-                        "scripts/agent/linear comment HOM-1 - <plik.md"]:
+                        ".ai/platform/engine/pr-flow/kod/linear comment HOM-1 - <plik.md"]:
                 with self.subTest(cmd=cmd):
                     self.assertDenied(bash(cmd, cwd=t), LIN)
 
@@ -97,7 +97,7 @@ class Denied(unittest.TestCase):
             for cmd, value in [("cd katalog && cat plik.md | gh pr comment 1 -F -", LIN),
                                ('cd katalog; gh pr comment 1 --body "$(cat plik.md)"', LIN),
                                (f"cd {t} && cd katalog/pod && gh pr comment 1 -F - < ../plik.md", LIN),
-                               ('cd "katalog" && scripts/agent/linear comment HOM-1 - <plik.md', LIN),
+                               ('cd "katalog" && .ai/platform/engine/pr-flow/kod/linear comment HOM-1 - <plik.md', LIN),
                                ("cd -P katalog && cat plik.md | gh pr comment 1 -F -", LIN),
                                ('cd -- katalog; gh pr comment 1 --body "$(sed -n p plik.md)"', LIN),
                                ("pushd -n katalog && gh pr comment 1 -F - < plik.md", LIN),
@@ -127,7 +127,7 @@ class Passes(unittest.TestCase):
                     "gh pr comment 1 --body 'read -rs TOKEN; printf %s \"$TOKEN\" > ~/.config/homelab/x'",
                     "gh pr comment 1 --body 'commit 2df929aa2937451702f68577acdc0d45dde2a814'",
                     "gh pr comment 1 --body 'https://user:${PASS}@host/ i PASSWORD=<hasło>'",
-                    "scripts/agent/linear comment HOM-1 'API_KEY=xxxxxxxxxxxxxxxxxxxx'"]:
+                    ".ai/platform/engine/pr-flow/kod/linear comment HOM-1 'API_KEY=xxxxxxxxxxxxxxxxxxxx'"]:
             with self.subTest(cmd=cmd[:50]):
                 self.assertIsNone(bash(cmd))
 

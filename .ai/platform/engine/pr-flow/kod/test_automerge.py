@@ -22,7 +22,7 @@ def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the pro
 
 
 HERE = Path(__file__).resolve().parent
-REPO = next((p for p in HERE.parents if (p / ".ai").is_dir()), HERE.parent.parent)  # old or new folder (HOM-1809)
+REPO = next((p for p in HERE.parents if (p / ".ai").is_dir()), HERE.parent.parent)
 AUTOMERGE = HERE / "automerge"
 _loader = importlib.machinery.SourceFileLoader("automerge", str(AUTOMERGE))
 _spec = importlib.util.spec_from_loader("automerge", _loader)
@@ -98,7 +98,7 @@ def review_run(sha=SHA, pr=87, status="done", verdict="done", created="2026-11-0
 
 
 def pr_review_launcher_line():
-    """LAUNCHER_LINE of scripts/agent/pr-review, read from its source (importing it needs a repo)."""
+    """LAUNCHER_LINE of pr-review, read from its source (importing it needs a repo)."""
     return re.search(r'^LAUNCHER_LINE = "([^"]+)"', (HERE / "pr-review").read_text(), re.M).group(1)
 
 
@@ -112,15 +112,14 @@ class UnitTest(unittest.TestCase):
     def test_class_a(self):
         # nothing live (HOM-584)
         for p in ("docs/index.md", "docs/notatki-proxmox/x.md", "README.md", "mkdocs.yml",
-                  "scripts/finanse/paragony.py", "scripts/README.md", "scripts/agent2/x",
-                  "scripts/checks/test_check_okf.py", "x/README.md",
+                  ".ai/platform/engine/checks/kod/test_check_okf.py", ".ai/platform/engine/okf/kod/refs.py", "x/README.md",
                   ".ai/okf/agent-workflow.md", ".ai/okf/index.md", ".ai/okf-format.md",
                   ".ai/index.md", ".ai/domains/agent-factory/domena.yaml",
                   ".ai/platform/services/pbs/agent/card.md", ".ai/platform/services/pbs/agent/agent.yaml"):
             self.assertEqual(am.classify(p), "A", p)
             self.assertEqual(am.file_reasons([mod(p)]), [], p)
-        self.assertEqual(am.file_reasons([mod("docs/a.md"), mod("scripts/x.py", "added")]), [])
-        self.assertEqual(am.pr_class([mod("docs/a.md"), mod("scripts/x.py")]), "A")
+        self.assertEqual(am.file_reasons([mod("docs/a.md"), mod(".ai/platform/engine/okf/kod/x.py", "added")]), [])
+        self.assertEqual(am.pr_class([mod("docs/a.md"), mod(".ai/platform/engine/okf/kod/x.py")]), "A")
 
     def test_class_b(self):
         # live with a deploy pipeline, smoke and rollback (HOM-581/583/584)
@@ -130,8 +129,8 @@ class UnitTest(unittest.TestCase):
                   "deploy/navidrome/compose.override.yml", "deploy/firefly/.env.example",
                   "deploy/nightly-backup/wait-for-vzdump", "deploy/tokens/x", "deploy/smoke/x",
                   "deploy/glances/manifest.json", ".ai/platform/engine/jev/kod/measure.py",
-                  "scripts/agent/handoff", "scripts/agent/test_handoff.py", "scripts/agent/zdarzenie",
-                  "scripts/agent/README.md", ".ai/orca/workflows/homelab-pr.yaml",
+                  ".ai/platform/engine/handoff/kod/handoff", ".ai/platform/engine/handoff/kod/test_handoff.py", ".ai/platform/engine/ledger/kod/zdarzenie",
+                  ".ai/platform/engine/pr-flow/kod/README.md", ".ai/orca/workflows/homelab-pr.yaml",
                   ".ai/orca/automatyzacje.yaml", ".ai/orca/boty/homelab/SOUL.md",
                   ".ai/orca/boty/diagnosta/skills/x/SKILL.md"):
             self.assertEqual(am.classify(p), "B", p)
@@ -145,9 +144,9 @@ class UnitTest(unittest.TestCase):
         # what the agent may do (HOM-584)
         for p in ("CLAUDE.md", ".claude/skills/model-routing/SKILL.md", ".claude/settings.json",
                   ".github/workflows/a.yml", ".github/CODEOWNERS",
-                  "scripts/agent/automerge", "scripts/agent/test_automerge.py", "scripts/agent/klasy.json",
+                  "scripts/agent/automerge", "scripts/agent/handoff", "scripts/okf/x.py", "scripts/x.py", "scripts/README.md",  # HOM-1821
                   "scripts/checks/check_okf.py", "scripts/checks/run_checks.py", "scripts/checks/sub/test_x.py",
-                  "scripts/checks/test_x.sh", ".ai/okf/decisions/x.md", ".ai/okf/policies/x.md",
+                  "scripts/checks/test_x.py", ".ai/okf/decisions/x.md", ".ai/okf/policies/x.md",
                   ".ai/orca/host-op/hostop.py", ".ai/verifiability-matrix.json",
                   # installed live as root by homelab-repo-sync, no pipeline or rollback (review 1/5)
                   ".ai/platform/engine/orca/kod/claude-managed-settings.json", ".ai/platform/engine/orca/kod/homelab-repo-sync",
@@ -221,7 +220,7 @@ class UnitTest(unittest.TestCase):
                  (e + "pr-flow/kod/", "B", "etap2 ewaluacja_pr.py kryteria-dowody podziel-pr pr-etykiety pr-review "
                   "test_pr_review_diff.py pr-utworz recenzja-b linear macierz owner-inbox affected-paths "
                   "test_automerge_przeniesienie.py test_k3_stack_move.py test_przeniesienie_linki.py "
-                  "test_dwie_sciezki.py dane-testowe/macierz-replay/historia.jsonl "
+                  "test_sciezki.py dane-testowe/macierz-replay/historia.jsonl "
                   "dane-testowe/macierz-replay/oczekiwane.json dane-testowe/macierz-replay/zdarzenia.jsonl"),
                  (e + "handoff/kod/", "B", "handoff handoff-par kontekst sesje-stan sprzataj"),
                  (e + "tokens/kod/", "B", "handoff-cost pojemnosc"),
@@ -248,31 +247,17 @@ class UnitTest(unittest.TestCase):
         for f in ("miniyaml.py", "jednostki.json", "test_refs.py"):
             want["scripts/okf/" + f] = (e + "okf/kod/" + f, "A")
         want["scripts/checks/test_matrix.py"] = (e + "checks/kod/test_matrix.py", "A")
-        for d in ("agent", "okf", "checks"):  # every file still in an old folder has its row
-            for p in (REPO / "scripts" / d).rglob("*"):
-                old = p.relative_to(REPO).as_posix()
-                if not p.is_file() or "__pycache__" in old or old in want:
-                    continue
-                if d != "agent":
-                    top_test = d == "checks" and re.fullmatch(r"test_\w+\.py", p.name) and p.parent.name == d
-                    want[old] = (e + "%s/kod/" % d + old.split("/", 2)[2], "A" if d == "okf" or top_test else "C")
-                elif old.startswith(agent + "merge_guard/"):
-                    want[old] = (e + "merge-guard/kod/" + old[len(agent):], "B")
-                else:
-                    self.fail("%s: no row in the HOM-1797 table" % old)
         return want
 
     def test_matrix_gives_the_new_place_the_same_oracles(self):
-        """HOM-1809 A2: types and oracle scripts of .ai/verifiability-matrix.json cover both places."""
+        """HOM-1809 A2: a file in its unit folder has every type its old path has."""
         m = json.loads((REPO / ".ai/verifiability-matrix.json").read_text())
         hit = lambda path, globs: any(fnmatch.fnmatchcase(path, g) for g in globs or ())
         types = lambda p: {t["id"] for t in m["types"] if hit(p, t.get("paths")) and (
-            not hit(p, t.get("exclude")) or hit(p, t.get("exclude_keep")))} - {"script"}  # `script` only compiles
-        runs = lambda p: {o for o, v in m["oracles"].items() if hit(p, v.get("run"))}
+            not hit(p, t.get("exclude")) or hit(p, t.get("exclude_keep")))} - {"script", "class-c"}  # `script` only compiles; the retired folder is class C
         for old, (new, _) in sorted(self._new_places().items()):
             with self.subTest(old=old, new=new):
                 self.assertLessEqual(types(old), types(new))
-                self.assertLessEqual(runs(old), runs(new))
 
     def test_agent_okf_checks_class_in_the_new_place(self):
         """HOM-1809 A1: each file of the three folders has the class of the HOM-1797 table in its unit folder."""
@@ -281,7 +266,7 @@ class UnitTest(unittest.TestCase):
         for old, (new, cls) in sorted(want.items()):
             with self.subTest(old=old, new=new):
                 self.assertEqual(am.classify(new), cls)
-                self.assertGreaterEqual(cls, am.classify(old), "a lower class than today")
+                self.assertEqual(am.classify(old), "C", "the retired folder is the owner's (HOM-1821)")
         for n in ("automerge", "klasy.json", "test_automerge.py"):
             self.assertIn("/%spr-flow/kod/%s @pawellinkshell" % (e, n), owners)
         # only the package of merge_guard is class B; its units and install files stay the owner's
@@ -349,7 +334,7 @@ class UnitTest(unittest.TestCase):
         self.assertFalse(m("/docs/", "x/docs/a.md"))
         self.assertTrue(m("/.ai/okf/*.md", ".ai/okf/a.md"))
         self.assertFalse(m("/.ai/okf/*.md", ".ai/okf/d/a.md"))
-        self.assertFalse(m("/scripts/agent/automerge", "scripts/agent/automerge2"))
+        self.assertFalse(m("/.ai/platform/engine/pr-flow/kod/automerge", ".ai/platform/engine/pr-flow/kod/automerge2"))
 
     def test_deploy_dirs_follow_pve_op(self):
         # B = what pve-op deploys with a rollback: [apps] and [deploy] minus the class C ones
@@ -407,7 +392,7 @@ class UnitTest(unittest.TestCase):
         self.assertIn("`ssh pve-op app-deploy homepage`", h)
         self.assertIn("`ssh pve-op deploy smoke`", h)
         self.assertNotIn("revert", h)
-        self.assertIn("revert", am.deploy_hint([mod("scripts/agent/handoff")]))
+        self.assertIn("revert", am.deploy_hint([mod(".ai/orca/workflows/x.yaml")]))
         # HOM-1117 T8.0a: a stack in its new home deploys the same way
         h = am.deploy_hint([mod(".ai/modules/firefly/kod/docker-compose.yml"), mod(".ai/modules/smoke/kod/y")])
         self.assertEqual(h, "deploy and verify each: `ssh pve-op app-deploy firefly`, `ssh pve-op deploy smoke`")
@@ -416,7 +401,7 @@ class UnitTest(unittest.TestCase):
         ok = [{"filename": "docs/a.md", "status": "removed"},
               {"filename": "docs/b.md", "status": "renamed", "previous_filename": "docs/c.md"}]
         self.assertEqual(am.file_reasons(ok), [])
-        bad = am.file_reasons([{"filename": "scripts/old.py", "status": "removed"},
+        bad = am.file_reasons([{"filename": ".ai/platform/engine/okf/kod/old.py", "status": "removed"},
                                {"filename": "docs/x.md", "status": "renamed",
                                 "previous_filename": "deploy/x.md"},
                                {"filename": "docs/y.md", "status": "renamed",
@@ -712,7 +697,7 @@ class DocsOnlyTest(unittest.TestCase):
 
     def test_docs_only_paths(self):
         for names in (["docs/a.md"], ["docs/img/x.png", "docs/b.md"], [".ai/okf/merge-guard.md"],
-                      ["README.md", "scripts/x.md", "x/README.md"],
+                      ["README.md", "x/README.md"],
                       [".ai/okf/index.md", "docs/c.md"]):
             self.assertTrue(am.docs_only([mod(n) for n in names]), names)
 
@@ -752,7 +737,7 @@ class EndToEndTest(unittest.TestCase):
                          "body": "Poprawka opisu.\n\nCloses HOM-86",
                          "headRefName": "pawellinkshell/hom-86-x", "headRefOid": SHA,
                          "baseRefOid": BASE},
-                     files=[[{"filename": "scripts/jev.py", "status": "modified"}]],  # HOM-866: reviewed
+                     files=[[{"filename": ".ai/platform/engine/okf/kod/jev.py", "status": "modified"}]],  # HOM-866: reviewed
                      ci=[{"name": "PR checks", "headSha": SHA, "status": "completed",
                           "conclusion": "success", "databaseId": 1}],
                      runs=[review_run()])

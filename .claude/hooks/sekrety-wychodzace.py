@@ -22,7 +22,6 @@ import check_secrets as cs  # noqa: E402
 OUTGOING = re.compile(
     r"(?:^|[\s;&|(`])(?:\S*/)?(?:gh\s+(?:pr|issue)\s+(?:create|edit|comment|review)\b"
     r"|gh\s+api\b"
-    r"|(?:\S*/)?scripts/agent/linear\s+(?:comment|create|update)\b"
     r"|linear\s+(?:comment|create|update)\b)")
 FILE_FLAGS = {"--body-file", "-F", "-f", "--file", "--input"}
 MCP_TOOLS = re.compile(r"^mcp__.*[Ll]inear__save_(?:comment|issue)$")

@@ -10,7 +10,7 @@ after the restart is the check), and on ❌ or "files installed, then ..." `ssh 
 deploy-rollback <component>` (HOM-581, class C) and smoke again. Everything below about stacks
 holds for components too, except the container check (a component has no compose project).
 Every run but shadow ends with one `deployments.smoke.finished` event in the agent ledger
-(`scripts/agent/zdarzenie`, data: stos, rodzaj, sha, wdrozono, wynik, bledy, wycofano,
+(`.ai/platform/engine/ledger/kod/zdarzenie`, data: stos, rodzaj, sha, wdrozono, wynik, bledy, wycofano,
 po_wycofaniu, powod, rc); a ledger error is only a warning.
 
 Steps: `ssh pve-op app-deploy <stack>`; when files were installed, the stack's smoke checks

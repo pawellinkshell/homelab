@@ -332,7 +332,7 @@ class ProcessTest(unittest.TestCase):
 class NoPoCiTest(unittest.TestCase):
     """HOM-856 A1: a push, `gh pr create`/`ready` or pr-utworz starts no pr-powiadomienia process."""
     CMDS = ("git push -u origin hom-1", "gh pr create --title x", "gh pr ready 5",
-            "scripts/agent/pr-utworz --issue HOM-1 --tytul x", "git push origin HEAD:refs/heads/hom-9")
+            ".ai/platform/engine/pr-flow/kod/pr-utworz --issue HOM-1 --tytul x", "git push origin HEAD:refs/heads/hom-9")
 
     def test_push_starts_no_pr_powiadomienia(self):
         self.assertFalse(hasattr(pw, "maybe_start_po_ci"))

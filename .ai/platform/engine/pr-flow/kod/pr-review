@@ -49,7 +49,7 @@ not index.md, `status: deprecated` or `superseded_by` cards) goes into the task 
 touches as rows K1..Kn and the rest as one row K0. PR_REVIEW_DECYZJE=<dir> reads another
 directory, PR_REVIEW_DECYZJE=none sends no K rows. Not for --drugi.
 
-HOM-645: before any run, .ai/platform/engine/checks/kod/check_forma.py (with .ai/platform/engine/checks/kod and scripts/agent
+HOM-645: before any run, .ai/platform/engine/checks/kod/check_forma.py (with .ai/platform/engine/checks/kod and this folder
 taken from origin/main) checks the form of the PR: title, body (`Closes HOM-xx`, „Zmiany”,
 „Weryfikacja” with evidence per A<n>, „Delta karty”, `Klasa:`), commit messages. Findings →
 exit 8, no run, no cost, not a round: fix with .ai/platform/engine/pr-flow/kod/pr-utworz --edytuj and push.

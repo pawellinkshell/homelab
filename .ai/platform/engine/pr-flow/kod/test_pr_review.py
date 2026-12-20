@@ -775,7 +775,7 @@ class PrReviewTest(unittest.TestCase):
 
     def test_archived_validator_tree_imports(self):
         """HOM-688: the tree pr-review unpacks for the validator (FORMA_DIRS, here from HEAD)
-        can load check_forma and automerge, whose imports reach beyond scripts/agent."""
+        can load check_forma and automerge, whose imports reach beyond its folder."""
         import importlib.machinery
         import importlib.util
         loader = importlib.machinery.SourceFileLoader("pr_review_mod", str(PR_REVIEW))
@@ -1577,7 +1577,7 @@ class ChecksFirstTest(unittest.TestCase):
         import silnik
         wf = silnik.load_workflow(str(PR_REVIEW.parents[5] / ".ai/orca/workflows/pr-review.yaml"))
         command = {n["id"]: n for n in wf["nodes"]}["checks"]["command"]
-        fake = self.tmp / "tree" / "scripts" / "checks" / "run_checks.py"
+        fake = self.tmp / "tree" / ".ai/platform/engine/checks/kod" / "run_checks.py"
         fake.parent.mkdir(parents=True)
         fake.write_text("import sys\n"
                         "print('== test_x.py')\n"

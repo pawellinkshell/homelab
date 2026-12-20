@@ -20,7 +20,7 @@
     ".ai/modules/agent-eval/kod/ has no deploy twin: the eval key, grader and gates are C (HOM-1360).",
     "HOM-1670: the same holds for kod/ in the other roots of KORZENIE (.ai/platform/engine|services/<name>/kod/,",
     ".ai/infra/updates|compute/<name>/kod/); the C ones are listed at their target unit (.ai/platform/engine/okf/kod/jednostki.json).",
-    "HOM-1809: scripts/agent, scripts/okf and scripts/checks keep their class in the unit folders (both places until HOM-1821)."
+    "HOM-1821: scripts/ is retired (the code lives in kod/ of its unit), so a file there goes to the owner."
   ],
   "wlasciciel": "@pawellinkshell",
   "C": [
@@ -28,10 +28,7 @@
     "CLAUDE.local.md",
     ".claude/",
     "/.github/",
-    "/scripts/agent/automerge",
-    "/scripts/agent/test_automerge.py",
-    "/scripts/agent/klasy.json",
-    "/scripts/checks/",
+    "/scripts/",
     "/.ai/platform/engine/pr-flow/kod/automerge",
     "/.ai/platform/engine/pr-flow/kod/test_automerge.py",
     "/.ai/platform/engine/pr-flow/kod/klasy.json",
@@ -75,7 +72,6 @@
     "/.gitmodules"
   ],
   "C_poza": [
-    "/scripts/checks/test_*.py",
     "/.ai/platform/engine/checks/kod/test_*.py"
   ],
   "reguly": [
@@ -119,8 +115,6 @@
     ["B", "/.ai/orca/workflows/"],
     ["B", "/.ai/orca/automatyzacje.yaml"],
     ["B", "/.ai/orca/boty/"],
-    ["B", "/scripts/agent/"],
-    ["A", "/scripts/"],
     [null, "/deploy/"],
     ["A", "README.md"]
   ],

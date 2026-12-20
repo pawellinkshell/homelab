@@ -55,7 +55,7 @@ def path_reasons(f):
 
 
 def tested_script(path):
-    """scripts/agent/test_foo_bar.py → candidate script names in the same folder."""
+    """.ai/platform/engine/pr-flow/kod/test_foo_bar.py → candidate script names in the same folder."""
     d, _, name = path.rpartition("/")
     m = re.fullmatch(r"test_(\w+)\.py", name)
     if not m:

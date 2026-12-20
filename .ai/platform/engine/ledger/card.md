@@ -4,7 +4,7 @@ description: Engine part ledger - the scripts of the factory event ledger (write
 domain: agent-factory
 code_refs: [.ai/platform/engine/ledger/kod/**]
 docs: [.ai/platform/engine/ledger/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T10:15:45Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T20:48:36Z}
 stale_after: "2027-03-19"
 ---
 # Engine part: ledger (factory events)
@@ -15,7 +15,7 @@ Part of [engine](../card.md). Facts about events: [event-ledger](../../../okf/ev
 - `zdarzenie` writes and reads the JSONL file `~/.local/state/homelab/zdarzenia.jsonl` of CT 103 (`ZDARZENIA_PLIK`). [card event-ledger]
 - `zdarzenia-hostow` imports deploys, backup nights and Orca runs; timer `ct103-zdarzenia-hostow`, through `ct103-zadanie`. It loads `zdarzenie` from its own folder. [card event-hosts]
 - `emisja.py` `dodaj(...)`: one event from a Python script; a failure only warns on stderr. Imported by `automerge`, `handoff` and `pr-review`. [docstring]
-- Nothing is installed: every caller runs the files from a checkout of `main`. The installed callers (`ct103-zadanie`, `nadzorca`, `pr-powiadomienia`, smoke `wdroz.py`) look in this folder first, then in `scripts/agent` (HOM-1810, until HOM-1821). [their `kod`, `_kod`]
+- Nothing is installed: every caller runs the files from a checkout of `main`. The installed callers (`ct103-zadanie`, `nadzorca`, `pr-powiadomienia`, smoke `wdroz.py`) look in this folder. [their `kod`, `_kod`]
 
 ## Do
 - A new event type: add it to `TYPES` (and `NEW_NAMES`) of `zdarzenie`, then to the card that owns the fact.

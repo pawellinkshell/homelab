@@ -16,7 +16,7 @@ Errors:
   superseded_by that resolves to a file, superseded_by without status deprecated,
 - a relative .md link in a card body that resolves to no file,
 - an @/ or okf: link, superseded_by, code_refs or docs entry that does not resolve
-  (scripts/okf/refs.py, HOM-892); the bundle includes .ai/{infra,platform,domains,modules},
+  (.ai/platform/engine/okf/kod/refs.py, HOM-892); the bundle includes .ai/{infra,platform,domains,modules},
 - tiers (HOM-871): cards .ai/{infra,platform}/**/card.md, .ai/{domains,modules}/<x>/card.md (id
   <root>/<path>, listed in the okf index by its path, no `domain`); a file under .ai/modules/<A>/ naming another
   module (okf:modules/<B>, .ai/modules/<B>/, a relative link there), a
@@ -27,7 +27,7 @@ Errors:
 - the bundle root .ai/index.md without okf_version "0.3", an index.md below it with
   frontmatter, a log.md with frontmatter or a date heading other than YYYY-MM-DD,
 - a card missing from index.md, or an index link to a missing card,
-- .ai/okf/index.md not equal to the output of scripts/okf/indeks.py (HOM-1113; fix: --write),
+- .ai/okf/index.md not equal to the output of .ai/platform/engine/okf/kod/indeks.py (HOM-1113; fix: --write),
 - a code_refs entry that matches no tracked file,
 - a changed file (vs --base) inside a card's code_refs while that card did not
   change, unless a commit in the range carries "OKF-unchanged: <id>" (or "all"),
@@ -49,7 +49,7 @@ Errors:
   stale_after are optional there, but checked like any card when present. The same rules hold
   for .ai/platform/{decisions,policies}/<x>.md (HOM-1013; id platform/decisions/<x>,
   platform/policies/<x>, listed in that folder's index.md); a card.md below those folders fails.
-- claims (HOM-455, scripts/okf/claims.py): a [^c-..] footnote without a sources entry with
+- claims (HOM-455, .ai/platform/engine/okf/kod/claims.py): a [^c-..] footnote without a sources entry with
   x-homelab-sha or the reverse, a bad resource; a claim not ok (changed, moved, missing) when
   the change touches its card or its evidence file.
 Warnings: a claim not ok that the change does not touch (always for Renovate); stale_after within 14 days, or past it on cards the change does not touch; the
@@ -57,7 +57,7 @@ summary of `okf validate .ai --scorecard` when the pinned okf binary is installe
 HOM-452; OKF_SCORECARD=0 turns it off).
 
 No network, no third-party modules: the frontmatter is read with
-scripts/okf/miniyaml.py (the YAML subset the cards use, one-line flow mappings included).
+.ai/platform/engine/okf/kod/miniyaml.py (the YAML subset the cards use, one-line flow mappings included).
 """
 import argparse
 import datetime as dt
@@ -363,7 +363,7 @@ def exists(path, tracked, root=ROOT):
 
 
 def ref_error(where, field, target, tracked, root=ROOT, label=None):
-    """Error for an @/ or okf: target (HOM-892, scripts/okf/refs.py) that does not resolve to a file."""
+    """Error for an @/ or okf: target (HOM-892, .ai/platform/engine/okf/kod/refs.py) that does not resolve to a file."""
     path, err = ref_mod.resolve_ref(where, target, root)
     if err:
         return f"{label or where}: {field} {err}"
@@ -906,7 +906,7 @@ def file_text(path):
 
 
 def claim_check(cards, changed, root=ROOT, repo=None):
-    """Claims with code evidence (HOM-455, scripts/okf/claims.py). Returns (errors, warnings).
+    """Claims with code evidence (HOM-455, .ai/platform/engine/okf/kod/claims.py). Returns (errors, warnings).
     A footnote without a claim (or the reverse) or a bad resource always fails. A claim that is
     not ok (changed, moved, missing) fails when the change touches its card or its evidence
     file; otherwise (and for Renovate, whose changed list is empty) it only warns."""
@@ -941,7 +941,7 @@ def scorecard(binary=None):
 
 
 def index_generated(root=ROOT):
-    """Errors unless .ai/okf/index.md equals the output of scripts/okf/indeks.py (HOM-1113)."""
+    """Errors unless .ai/okf/index.md equals the output of .ai/platform/engine/okf/kod/indeks.py (HOM-1113)."""
     sys.path.insert(0, OKF_PATH)
     import indeks  # lazy: indeks imports this module
     try:

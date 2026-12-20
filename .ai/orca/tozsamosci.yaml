@@ -1,5 +1,5 @@
 # Identity profiles of Orca runs (HOM-595, audit row T10 in docs/tozsamosc-agentow.md).
-# Names only, never token values. Read by scripts/agent/zdarzenia-hostow: every
+# Names only, never token values. Read by .ai/platform/engine/ledger/kod/zdarzenia-hostow: every
 # execution.orca_run.* ledger event carries `konto` (OS account the run really used),
 # `profil` (profile below) and `tokeny_rozdzielone` (false until the profile's tokens exist
 # as separate files that only that profile can read; flip per profile when it is deployed).

@@ -16,7 +16,7 @@ import re
 import sys
 from pathlib import Path
 
-# the repo root from the old or the new folder (HOM-1809)
+# the repo root
 ROOT = str(next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), Path(__file__).resolve().parents[2]))
 MATRIX = os.path.join(ROOT, ".ai", "verifiability-matrix.json")
 KINDS = ("static", "behavioral", "cross")

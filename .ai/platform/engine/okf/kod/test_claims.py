@@ -13,7 +13,6 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 REPO_DIR = next(p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir())
-# both places until HOM-1821, the new one first
 sys.path.insert(0, str(REPO_DIR / ".ai/platform/engine/checks/kod"))
 import claims  # noqa: E402
 import check_okf  # noqa: E402

@@ -120,8 +120,7 @@ BLOCKED_CMDS = {
     "bw": "vault CLI (Bitwarden); use the vault script", "rbw": "vault CLI (Bitwarden); use the vault script",
 }
 VAULT_CODE = re.compile(r"(?:agent|vaultwarden/kod)/sekret\b|\bsejf[-_]dostep\b|\bsekret\b.*\b(Vault|open_vault|enc_decrypt)\b")
-# HOM-1809: the checks in their old and their new folder
-CHECK_SCRIPT = re.compile(r"^(\./)?(?:scripts/checks|\.ai/platform/engine/checks/kod)/[\w-]+\.py$")
+CHECK_SCRIPT = re.compile(r"^(\./)?\.ai/platform/engine/checks/kod/[\w-]+\.py$")
 WRAPPERS = {"env", "nohup", "time", "nice", "ionice", "stdbuf", "timeout", "command", "builtin", "exec", "xargs"}
 SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "fish"}
 INTERPRETERS = {"python", "python3", "perl", "ruby", "node", "php"}
@@ -732,7 +731,7 @@ def hard_rule(cmd, cwd=None, _depth=0, transcript=None):
                     v = "@"
                 if a in ("-T", "--upload-file", "--post-file", "--body-file") or "@" in v[:1] or "=@" in v:
                     return "upload of local data with curl/wget"
-        # HOM-228: the vault script (scripts/agent/sekret) is the only way to vault values and never
+        # HOM-228: the vault script (.ai/platform/services/vaultwarden/kod/sekret) is the only way to vault values and never
         # prints one. Stop a target that is a terminal, pipe or process, and inline code that loads the
         # script as a module (it could call Vault.value() and print the result).
         if name == "sekret" and any(a == "-" or a.startswith(("/dev/", "/proc/", "/sys/")) for a in w[1:]):
@@ -2000,7 +1999,7 @@ def bot_allowed(cmd, bot):
 
 
 # --- Linear archive dry run (HOM-1119) -----------------------------------------
-# `scripts/agent/linear archiwizuj-zakonczone` without --apply only reads Linear, yet Jev scored it
+# `.ai/platform/engine/pr-flow/kod/linear archiwizuj-zakonczone` without --apply only reads Linear, yet Jev scored it
 # 0.45-0.50 (CT 104, 2026-12-06). It passes without Jev only as the clean clone's script (a
 # worktree's copy, or a module planted next to it, would run branch code with the Linear key) and
 # with exact arguments: argparse also takes prefixes such as `--ap` for --apply. No quotes, `\`,
@@ -2009,7 +2008,7 @@ CLEAN_CLONE = "/home/dev/orca/homelab"
 ARCHIVE_DRY_RUN = re.compile(
     r"(?:cd[ \t]+(?P<cd>~/orca/homelab|/home/dev/orca/homelab)/?[ \t]+&&[ \t]+)?"
     r"(?P<cli>(?:~/orca/homelab/|/home/dev/orca/homelab/|\./)?"
-    r"(?:scripts/agent|\.ai/platform/engine/pr-flow/kod)/linear)"  # HOM-1809: old and new folder
+    r"\.ai/platform/engine/pr-flow/kod/linear)"
     r"[ \t]+archiwizuj-zakonczone(?:[ \t]+--min-wiek-h(?:=|[ \t]+)\d{1,4})?")
 
 

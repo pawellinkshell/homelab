@@ -704,7 +704,7 @@ class Parsing(unittest.TestCase):
         self.assertIn("vaultwarden", known)
         self.assertIn("immich", known)  # RECZNE: renowacja comments „wdrożenie ręczne”
         files = [{"filename": f} for f in ("deploy/homepage/a", "deploy/nowystos/x",
-                                           "deploy/README.md", "scripts/agent/x")]
+                                           "deploy/README.md", "scripts/raport/x")]
         self.assertEqual(dirs_of(files, known), ["homepage"])
 
 
@@ -727,7 +727,7 @@ class StackPathsFromResolver(unittest.TestCase):
         return found
 
     def test_parity_for_every_stack_with_a_manifest(self):
-        edge = ["deploy/README.md", "deploy/homepage", "scripts/agent/x", "x/deploy/homepage/a",
+        edge = ["deploy/README.md", "deploy/homepage", "scripts/raport/x", "x/deploy/homepage/a",
                 ".ai/modules/homepage/module.yaml", ""]
         stacks = self.stacks()
         known = set(stacks)

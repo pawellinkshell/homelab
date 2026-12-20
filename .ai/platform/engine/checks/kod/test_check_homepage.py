@@ -13,7 +13,7 @@ try:
 except ImportError:
     yaml = None
 
-ROOT = next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), Path(__file__).resolve().parents[2])  # old or new folder (HOM-1809)
+ROOT = next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), Path(__file__).resolve().parents[2])
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 if yaml is not None:
     import check_homepage as ch

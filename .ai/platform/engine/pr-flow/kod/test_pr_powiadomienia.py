@@ -635,11 +635,11 @@ class CollectStuck(unittest.TestCase):
         self.assertEqual(calls, [])
 
     def test_live_collectors_from_ps(self):
-        ps = ("/usr/bin/python3 /home/claude/homelab/scripts/agent/pr-review --result 0cc84295-aaaa\n"
-              "python3 scripts/agent/pr-review 790 --issue-file /tmp/i.md\n"
-              "python3 scripts/agent/pr-review 791 --issue-file /tmp/i.md --no-wait\n"
-              "python3 scripts/agent/pr-review --drugi 792 --issue-file f\n"
-              "vim scripts/agent/pr-review\n")
+        ps = ("/usr/bin/python3 /home/claude/homelab/.ai/platform/engine/pr-flow/kod/pr-review --result 0cc84295-aaaa\n"
+              "python3 .ai/platform/engine/pr-flow/kod/pr-review 790 --issue-file /tmp/i.md\n"
+              "python3 .ai/platform/engine/pr-flow/kod/pr-review 791 --issue-file /tmp/i.md --no-wait\n"
+              "python3 .ai/platform/engine/pr-flow/kod/pr-review --drugi 792 --issue-file f\n"
+              "vim .ai/platform/engine/pr-flow/kod/pr-review\n")
         self.assertEqual(pp.live_collectors(ps), ({"0cc84295"}, {790, 792}))
 
     def test_collect_result_maps_exit_codes(self):
