@@ -212,7 +212,8 @@ class StackPaths(unittest.TestCase):  # HOM-1155: stack paths come from .ai/plat
     def test_klasa_loads_from_a_tree_without_scripts_smoke(self):
         # pr-review form_check extracts only these dirs of origin/main and loads pr-etykiety there
         with tempfile.TemporaryDirectory() as d:
-            for sub in ("scripts/checks", "scripts/agent", ".ai/platform/engine/orca/kod"):
+            for sub in ("scripts/checks", "scripts/agent", ".ai/platform/engine/orca/kod",
+                        ".ai/platform/engine/ledger/kod"):
                 shutil.copytree(HERE.parents[1] / sub, Path(d) / sub,
                                 ignore=shutil.ignore_patterns("__pycache__"))
             code = ("import importlib.machinery as m, importlib.util as u, sys;"

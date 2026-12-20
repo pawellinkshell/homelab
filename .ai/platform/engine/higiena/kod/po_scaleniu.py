@@ -48,7 +48,7 @@ LINEAR = os.environ.get("AUDYT_LINEAR", str(next((p for p in _LINEAR if p.exists
 STATE = Path(os.environ.get("AUDYT_STAN", "~/.local/state/homelab/audyt-po-scaleniu.json")).expanduser()
 PROJECT = "Dark factory"   # P-HOM-16, as the hygiene review
 SUMMARY_ISSUE = os.environ.get("AUDYT_PODSUMOWANIE", "")   # empty = the issue with SUMMARY_KEY
-# factory event ledger in CT 103 (scripts/agent/zdarzenie), read only: REVIEW_PASS/REVIEW_FAIL
+# factory event ledger in CT 103 (.ai/platform/engine/ledger/kod/zdarzenie), read only: REVIEW_PASS/REVIEW_FAIL
 LEDGER = Path(os.environ.get("AUDYT_ZDARZENIA") or os.environ.get("ZDARZENIA_PLIK")
               or "~/.local/state/homelab/zdarzenia.jsonl").expanduser()
 KEY = "audyt-po-scaleniu"

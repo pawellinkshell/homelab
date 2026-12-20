@@ -250,8 +250,8 @@ class OwnerMerges(unittest.TestCase):
             os.remove(f.name)
 
     def test_real_ledger_once_per_pr(self):
-        """Through scripts/agent/zdarzenie: an automerge event blocks a second one; two runs write once."""
-        zd = os.path.normpath(os.path.join(HERE, "..", "..", "..", "..", "..", "scripts", "agent", "zdarzenie"))
+        """Through .ai/platform/engine/ledger/kod/zdarzenie: an automerge event blocks a second one; two runs write once."""
+        zd = os.path.normpath(os.path.join(HERE, "..", "..", "ledger", "kod", "zdarzenie"))
         d = tempfile.mkdtemp()
         led = os.path.join(d, "z.jsonl")
         env = dict(os.environ, ZDARZENIA_PLIK=led)

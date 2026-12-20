@@ -1,4 +1,4 @@
-"""Tests for scripts/agent/emisja.py (HOM-1455)."""
+"""Tests for .ai/platform/engine/ledger/kod/emisja.py (HOM-1455)."""
 import contextlib
 import io
 import json

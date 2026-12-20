@@ -28,7 +28,7 @@ loader.exec_module(nz)
 # HOM-379: ledger events of every test go to a temp file, through this checkout's script
 LEDGER_DIR = _mkdtemp()
 os.environ["ZDARZENIA_PLIK"] = os.path.join(LEDGER_DIR, "zdarzenia.jsonl")
-nz.ZDARZENIE = os.path.join(HERE, "..", "..", "..", "..", "..", "scripts", "agent", "zdarzenie")
+nz.ZDARZENIE = os.path.join(HERE, "..", "..", "ledger", "kod", "zdarzenie")
 
 
 def ledger_events():
@@ -126,7 +126,7 @@ class FakeActs:
         self.affected_calls = getattr(self, "affected_calls", []) + [issue]
         if issue == "HOM-21":
             raise RuntimeError("exit 3: Linear read failed")
-        return {"class": "C", "paths": ["scripts/agent/zdarzenie"]}
+        return {"class": "C", "paths": [".ai/platform/engine/ledger/kod/zdarzenie"]}
 
     def start(self, s):
         self.started.append(s["issue"])

@@ -447,8 +447,8 @@ class Ledger(unittest.TestCase):
     def test_event_reaches_zdarzenie(self):
         with tempfile.TemporaryDirectory() as d, \
                 mock.patch.dict(os.environ, {"ZDARZENIA_PLIK": os.path.join(d, "z.jsonl")}):
-            r = subprocess.run([sys.executable, "-I", os.path.join(wdroz.HERE, *[".."] * 5, "scripts", "agent",
-                                                                   "zdarzenie"), "typy"],
+            r = subprocess.run([sys.executable, "-I", os.path.join(wdroz.HERE, *[".."] * 5,
+                                                                   ".ai/platform/engine/ledger/kod/zdarzenie"), "typy"],
                                capture_output=True, text=True)
             known = "deployments.smoke.finished" in r.stdout
             with redirect_stderr(io.StringIO()) as err:

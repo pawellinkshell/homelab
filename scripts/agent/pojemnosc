@@ -2,7 +2,7 @@
 """pojemnosc: context „Pojemność AI” (ai-capacity, HOM-443): Claude limit windows in the ledger.
 
 One Claude subscription feeds agents, Paperless deadlines, receipts and voice takeovers. Its
-two windows (5-hour `5h`, weekly `tydzien`) become ledger events (scripts/agent/zdarzenie):
+two windows (5-hour `5h`, weekly `tydzien`) become ledger events (.ai/platform/engine/ledger/kod/zdarzenie):
 
     ai-capacity.window.opened     a new window was seen (new reset time), the previous one was not exhausted
     ai-capacity.window.exhausted  the window reached 100%; once per window

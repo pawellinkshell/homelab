@@ -29,7 +29,7 @@ cover another path do not count. An issue without paths cannot collide (note no-
 The decision `evaluate(inputs)` is a pure function: no clock, no I/O, input order does not matter
 (same inputs = same output, tested); the time for the capacity rule is the input `now` (epoch s). `gather()` reads the inputs:
 Linear (`scripts/agent/linear` gql), `gh pr list --json files`, `sesje-stan --json`, the ledger
-(`scripts/agent/zdarzenie`).
+(`.ai/platform/engine/ledger/kod/zdarzenie`).
 
     macierz [HOM-x ...] [--json]            # all open issues, or only these rows
     macierz --inputs FILE [--json]          # decide from saved inputs (replay, tests)
