@@ -1492,6 +1492,13 @@ class StopGroupTest(unittest.TestCase):
         ok = self.write("ok.py", "print('fine')\n")
         self.assertEqual(et.run_group([sys.executable, ok], self.d, 10), ("fine\n", 0))
 
+    def test_pythonpath_is_not_inherited_other_env_is(self):
+        # HOM-1861: merge-guard's PYTHONPATH names main's modules; the PR must import its own
+        script = self.write("env.py", "import os\nprint(os.environ.get('PYTHONPATH'), os.environ.get('HOM_X'))\n")
+        with mock.patch.dict(os.environ, {"PYTHONPATH": "/main-ro/scripts/agent", "HOM_X": "keep"}):
+            out, rc = et.run_group([sys.executable, script], self.d, 10)
+        self.assertEqual((out, rc), ("None keep\n", 0))
+
 
 if __name__ == "__main__":
     unittest.main()

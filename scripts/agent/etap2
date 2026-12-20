@@ -519,7 +519,9 @@ def run_group(argv, cwd, timeout, grace=STOP_GRACE):
     """(output, exit code or "timeout") of a command in its own process group (HOM-887). Past
     `timeout` it gets SIGTERM (run_checks then names the checks still running and kills them),
     and after `grace` the whole group gets SIGKILL: no oracle script outlives the stage."""
-    p = subprocess.Popen(argv, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    # HOM-1861: merge-guard's PYTHONPATH names main's modules; the PR must import its own
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    p = subprocess.Popen(argv, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                          text=True, errors="replace", start_new_session=True)
     try:
         out, _ = p.communicate(timeout=timeout)
