@@ -1,4 +1,4 @@
-"""Tests of scripts/agent/langfuse-czytnik (HOM-1433): the forced command of CT 103's key in CT 104."""
+"""Tests of .ai/platform/engine/langfuse/kod/langfuse-czytnik (HOM-1433): the forced command of CT 103's key in CT 104."""
 import importlib.machinery
 import importlib.util
 import io

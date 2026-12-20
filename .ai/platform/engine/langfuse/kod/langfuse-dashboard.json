@@ -1,6 +1,6 @@
 {
   "name": "Agenci — homelab",
-  "description": "Tylko widgety z danymi (HOM-1537). Definicja: scripts/agent/langfuse-dashboard.json.",
+  "description": "Tylko widgety z danymi (HOM-1537). Definicja: .ai/platform/engine/langfuse/kod/langfuse-dashboard.json.",
   "widgets": [
     {
       "name": "Koszt w czasie wg źródła (USD)",
@@ -74,7 +74,7 @@
     },
     {
       "name": "Amortyzacja zapisu cache: odczyt i zapis wg źródła (tokeny)",
-      "description": "Porównaj sumy cache_read_input_tokens i cache_creation_input_tokens: poniżej ok. 1,1 (odczyt / zapis) zapis z TTL 1 h się nie zwraca. Iloraz liczy scripts/agent/langfuse-cache-raport; przebieg w czasie: widgety „Tokeny wg typu w czasie” dla źródeł.",
+      "description": "Porównaj sumy cache_read_input_tokens i cache_creation_input_tokens: poniżej ok. 1,1 (odczyt / zapis) zapis z TTL 1 h się nie zwraca. Iloraz liczy .ai/platform/engine/langfuse/kod/langfuse-cache-raport; przebieg w czasie: widgety „Tokeny wg typu w czasie” dla źródeł.",
       "view": "observations",
       "dimensions": [{"field": "environment"}, {"field": "usageType"}],
       "metrics": [{"measure": "usageByType", "agg": "sum"}],

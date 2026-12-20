@@ -1,4 +1,4 @@
-"""Tests of scripts/agent/langfuse-zrodla (HOM-520)."""
+"""Tests of .ai/platform/engine/langfuse/kod/langfuse-zrodla (HOM-520)."""
 import contextlib
 import datetime as dt
 import importlib.machinery

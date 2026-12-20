@@ -1,4 +1,4 @@
-"""Tests of scripts/agent/langfuse-cache-raport (HOM-1611 A4)."""
+"""Tests of .ai/platform/engine/langfuse/kod/langfuse-cache-raport (HOM-1611 A4)."""
 import importlib.machinery
 import importlib.util
 import unittest

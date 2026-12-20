@@ -1,4 +1,4 @@
-"""Tests of scripts/agent/langfuse-oceny (HOM-1537)."""
+"""Tests of .ai/platform/engine/langfuse/kod/langfuse-oceny (HOM-1537)."""
 import datetime as dt
 import importlib.machinery
 import importlib.util

@@ -1,4 +1,4 @@
-"""Tests of scripts/agent/langfuse-import (HOM-519)."""
+"""Tests of .ai/platform/engine/langfuse/kod/langfuse-import (HOM-519)."""
 import importlib.machinery
 import importlib.util
 import io

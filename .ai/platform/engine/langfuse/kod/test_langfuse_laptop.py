@@ -1,4 +1,4 @@
-"""Tests of scripts/agent/langfuse-laptop (HOM-976)."""
+"""Tests of .ai/platform/engine/langfuse/kod/langfuse-laptop (HOM-976)."""
 import importlib.machinery
 import importlib.util
 import io

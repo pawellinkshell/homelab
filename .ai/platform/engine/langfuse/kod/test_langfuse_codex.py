@@ -1,4 +1,4 @@
-"""Tests of scripts/agent/langfuse_codex.py (HOM-1435); invented content in real rollout line shapes."""
+"""Tests of .ai/platform/engine/langfuse/kod/langfuse_codex.py (HOM-1435); invented content in real rollout line shapes."""
 import importlib.machinery
 import importlib.util
 import json
