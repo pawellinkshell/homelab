@@ -236,7 +236,7 @@ class GateTest(unittest.TestCase):
         return ta.eval_run(rid="c" * 12, output=out, task="rfc\n", status="failed")
 
     def test_a4_case_failing_on_main_too_passes_and_is_named(self):
-        self.write("files.json", [PROMPT + [{"filename": "docs/x.md"}]])
+        self.write("files.json", [PROMPT + [{"filename": "x/README.md"}]])
         self.add(ta.eval_run(fail=["literowka"]), self.main_fails("literowka"))
         self.review(0)
         self.assertIn("literowka", self.task())
@@ -244,7 +244,7 @@ class GateTest(unittest.TestCase):
     def test_hom1206_b3_m9_row_names_the_main_run_of_each_excepted_case(self):
         """Review B of #1090 (B3): each case failing on main too comes with the id of the trusted main
         run that failed it, so no excepted case rests on the word of the line alone."""
-        self.write("files.json", [PROMPT + [{"filename": "docs/x.md"}]])
+        self.write("files.json", [PROMPT + [{"filename": "x/README.md"}]])
         self.add(ta.eval_run(fail=["literowka"]), self.main_fails("literowka"))
         self.review(0)
         self.assertIn("literowka (main run %s)" % ("c" * 12), self.task())

@@ -3,8 +3,8 @@ type: Policy
 description: Platform standard for verifiability - every change type has its oracles in the verifiability matrix, checks run from the matrix, and agents act only inside their bounded context.
 domain: agent-factory
 code_refs: [.ai/verifiability-matrix.json]
-docs: [docs/agent-handoff.md, docs/clean-ai-workflow.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
+docs: [.ai/platform/standards/handoff/README.md, .ai/platform/standards/clean-workflow/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-20T23:57:45Z}
 stale_after: "2027-03-04"
 ---
 # Standard: verifiability
@@ -20,8 +20,8 @@ Platform standard (tier 0, [platform](../../card.md)). Oracle lists, test groups
 - Type `model-prompt` (CLAUDE.md, `.claude/settings.json`, hooks, model-routing skill and decision, clean-agent policy, both in `.ai/okf/` or `.ai/platform/`, workflows, eval cases) needs a passed `agent-eval-rfc` for the head SHA before merge. [card verifiability]
 - Type `workflow` (process paths: workflows, `automerge`, `pr-review`, `handoff`, the matrix) carries review rows for gates, proof, at most one effect and bounded retries ([clean-workflow](../../policies/clean-workflow.md)). [card verifiability; `CLAUDE.md` „Clean Agent and Clean AI Workflow”]
 - Knowledge roots `.ai/{infra,platform,domains,modules}/*` are type `okf-card`; `.ai/platform/policies/*` and `.ai/platform/decisions/*` and the code dirs of class C components `.ai/modules/<c>/kod/*` (HOM-1117) stay class C via `exclude_keep`. [card verifiability]
-- Before a run: `.ai/platform/engine/pr-flow/kod/affected-paths` lists the paths an issue will touch and their merge class; `.ai/platform/engine/pr-flow/kod/macierz` rates each open issue `blocked`, `running`, `queue` or `ready`. Both are model-free. [card verifiability; `docs/agent-handoff.md` „Ścieżki zadania przed startem”, „Macierz wykonywalności”]
-- Action matrix: hook `.claude/hooks/macierz-akcji.py` denies a role session's edit outside its bounded context, dependency changes and `gh pr create` before a passed check; the read guard warns on reads outside it. [card verifiability; `docs/agent-handoff.md` „Macierz akcji”]
+- Before a run: `.ai/platform/engine/pr-flow/kod/affected-paths` lists the paths an issue will touch and their merge class; `.ai/platform/engine/pr-flow/kod/macierz` rates each open issue `blocked`, `running`, `queue` or `ready`. Both are model-free. [card verifiability; `.ai/platform/standards/handoff/README.md` „Ścieżki zadania przed startem”, „Macierz wykonywalności”]
+- Action matrix: hook `.claude/hooks/macierz-akcji.py` denies a role session's edit outside its bounded context, dependency changes and `gh pr create` before a passed check; the read guard warns on reads outside it. [card verifiability; `.ai/platform/standards/handoff/README.md` „Macierz akcji”]
 
 ## Do
 - New check script = add an oracle and a type in the matrix; never a rule in `run_checks.py`. [card verifiability]

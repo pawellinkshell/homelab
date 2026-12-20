@@ -25,7 +25,7 @@ AP = load()
 
 FILES = {
     "CLAUDE.md": "",
-    "docs/index.md": "",
+    "index/README.md": "",
     "docs/media.md": "",
     ".ai/platform/engine/pr-flow/kod/automerge": "",
     ".ai/platform/engine/pr-flow/kod/linear": "",
@@ -192,7 +192,7 @@ class Classes(Base):
         self.assertEqual(cls, "C")
 
     def test_docs_only_is_a(self):
-        _, cls = self.run_("Opis w docs/index.md")
+        _, cls = self.run_("Opis w index/README.md")
         self.assertEqual(cls, "A")
 
     def test_deterministic(self):

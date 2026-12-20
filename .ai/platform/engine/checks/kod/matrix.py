@@ -170,7 +170,7 @@ def expand(m, changed=()):
         if stack and not mods and "stos:" + stack in oracles:
             added.append(("stos: %s ← %s" % (stack, p), {"behavioral": ["stos:" + stack]}))
         own = {t["id"] for t in types_for({"types": hand}, [p])}
-        is_doc = p.startswith("docs/") or p.endswith(".md")
+        is_doc = p.endswith(".md")
         if not (is_doc or stack or mods or own - GENERIC):
             added.append(("nieprzypisany ← " + p, {"all": True}))
     m["types"] += [dict(t, id=tid, paths=["*"]) for tid, t in added]

@@ -14,14 +14,14 @@ Owner decision 2026-11-08. This skill is the single source of the tables (R16): 
 | -- | -- | -- | -- |
 | Chat with the owner, planning, code, deploys on hosts | CT 103 main session | opus | judgment, root access |
 | Handoff session: code, `deploy/`, `.ai/`, `scripts/`, `CLAUDE.md` | CT 103 `.ai/platform/engine/handoff/kod/handoff` | opus (pinned by default) | implementation quality |
-| Handoff session: only `docs/` / Linear text | CT 103 `handoff --model sonnet` | sonnet | prose, no code risk |
+| Handoff session: only `README.md` / Linear text | CT 103 `handoff --model sonnet` | sonnet | prose, no code risk |
 | Handoff `--domain research` without design decisions: gather facts, measure, compare, answer a closed question | CT 103 `handoff --model sonnet --domain research` | sonnet | read-only like the agent-eval cases backup and snapshot (PASS on Sonnet 11-08, 11-15); HOM-343: research on Opus cost 2.88 USD/session vs 0.45 on Sonnet |
 | Handoff `--domain deploy` with a ready plan: merged PR, deploy and verify steps written in the issue or checkpoint | CT 103 `handoff --model sonnet --domain deploy` | sonnet | follows written steps (HOM-343) |
 | Research that chooses a design (architecture, trade-offs, a plan others implement) or a deploy without written steps, or one that changes the plan | CT 103 `handoff --model opus` | opus | judgment |
 | Probe: state of a unit, a run, a file | no agent: `ssh pve-op status/logs`, `.ai/platform/engine/orca/kod/rejestr.py runs\|get`, `pve-diag` | none | 0 tokens |
 | Probe that needs an agent (read-only, one question) | Agent tool subagent with `model: haiku` | haiku | reads, no decisions |
 | `homelab-pr` implement, review | Orca | opus | code + review of code |
-| `pr-review`: PR only under `docs/` | Orca, check `scope` of `pr-review` picks the node | sonnet | docs-only review |
+| `pr-review`: documentation-only PR (`automerge.docs_only`) | Orca, check `scope` of `pr-review` picks the node | sonnet | docs-only review |
 | `pr-review`: anything else | Orca | opus | `deploy/`, `.ai/`, `.ai/platform/engine/checks/kod/`, `CLAUDE.md` |
 | `pve-diagnoza` diagnose, review | Orca, node `model: sonnet` | sonnet | read-only answer from `pve-diag` |
 | `host-op` plan, review | Orca | opus | root safety (HOM-82 review found a real hole on Opus) |
@@ -59,7 +59,7 @@ Pick the row by what the step does, not by who runs it. Effort is `medium` every
 | Debugging (red CI with unknown cause, host or service fault) | opus | medium | `handoff --model opus --domain ci` or `ops` |
 | Implementation of code | opus | medium | `handoff` default; Orca `homelab-pr/implement`, `agent-eval/code` `model: opus` |
 | Review of code, `deploy/`, `.ai/`, root plans | opus | medium | `pr-review` (script), Orca `homelab-pr/review`, `host-op/review` `model: opus` |
-| Review of a `docs/`-only PR | sonnet | medium | `.ai/platform/engine/pr-flow/kod/pr-review` run model |
+| Review of a documentation-only PR | sonnet | medium | `.ai/platform/engine/pr-flow/kod/pr-review` run model |
 
 A new agent step picks its row here first. The before/after measurement of these rows is tracked in HOM-616.
 
@@ -67,7 +67,7 @@ A new agent step picks its row here first. The before/after measurement of these
 
 ## Output
 
-The model (`opus`, `sonnet`, `haiku` or none), the row it comes from, and where it is set: the CLI or `handoff` flag, or the node's `model:` key. Example: `sonnet` (row „Handoff session: only docs/ / Linear text”), `.ai/platform/engine/handoff/kod/handoff --model sonnet --domain docs`.
+The model (`opus`, `sonnet`, `haiku` or none), the row it comes from, and where it is set: the CLI or `handoff` flag, or the node's `model:` key. Example: `sonnet` (row „Handoff session: only `README.md` / Linear text”), `.ai/platform/engine/handoff/kod/handoff --model sonnet --domain docs`.
 
 ## How to set the model
 

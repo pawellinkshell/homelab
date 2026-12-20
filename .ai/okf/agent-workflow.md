@@ -3,8 +3,8 @@ type: Workflow
 description: The path every change takes (issue → PR → CI → review → merge → handoff) and its limits; details in linked cards.
 domain: agent-factory
 code_refs: [.ai/platform/engine/pr-flow/kod/linear, .ai/platform/engine/higiena/kod/**, .github/workflows/**, .ai/platform/engine/checks/kod/run_checks.py, .ai/platform/engine/checks/kod/check_commits.py, .ai/platform/engine/checks/kod/check_forma.py, .ai/platform/engine/checks/kod/forma.json, .ai/platform/engine/checks/kod/hooks/commit-msg, .ai/platform/engine/pr-flow/kod/pr-utworz, .ai/platform/engine/checks/kod/check_okf.py, .gitattributes, .ai/platform/engine/pr-flow/kod/test_linear.py]
-docs: [docs/pr-review.md, docs/agent-handoff.md, docs/event-storming.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T20:48:36Z}
+docs: [.ai/platform/engine/pr-flow/kod/README.md, .ai/platform/standards/handoff/README.md, .ai/domains/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-20T23:57:45Z}
 stale_after: "2027-02-11"
 ---
 # Agent workflow: issue → PR → CI → review → merge → handoff

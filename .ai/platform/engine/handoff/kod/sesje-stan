@@ -32,7 +32,7 @@ Usage:
     sesje-stan [--json] [--stall MIN] [--all [--hours H]]
         --all   also jobs not listed by `claude agents` (stopped/finished), updated in the last H hours
     sesje-stan score DATA.jsonl [--tail-only] [--verbose]
-        accuracy on the HOM-303 set (lines {id, name, cut, label, tail}); see docs/agent-handoff.md
+        accuracy on the HOM-303 set (lines {id, name, cut, label, tail}); see .ai/platform/standards/handoff/README.md
     sesje-stan ticks TRANSCRIPT.jsonl... [--since ISO]
         cost of the supervisor ticks (calls, tokens, log reads) before/after using this script
 

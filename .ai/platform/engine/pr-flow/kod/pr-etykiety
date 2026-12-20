@@ -5,7 +5,7 @@ Groups (each group is computed from one source; a group whose source is unreacha
 as it is):
   klasa:A|B|C           merge class from classify() in .ai/platform/engine/pr-flow/kod/automerge; klasa:C means
                         the owner merges (class C files, files in no class, stack Tailscale config,
-                        removals outside docs/)
+                        removals)
   rodzaj:feature|bug|improvement|docs   from the labels of the `Closes HOM-xx` issue in Linear
   czeka-na-właściciela  the Linear issue has that label
   recenzja:pass|fail    the pr-review comment marker for the current head SHA; a push
@@ -105,10 +105,10 @@ def klasa(files):
         c = am.classify(name)
         if c is None or c == "C" or (c == "B" and am.runtime_file(name)):
             c = "C"
-        if f.get("status") == "removed" and not name.startswith("docs/"):
+        if f.get("status") == "removed":
             c = "C"
         prev = f.get("previous_filename")
-        if prev and not prev.startswith("docs/") and not am.stack_move(f):
+        if prev and not am.stack_move(f):
             c = "C"
         cls.add(c)
     if not cls or "C" in cls:

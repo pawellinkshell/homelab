@@ -3,8 +3,8 @@ type: Guide
 description: Flow of observability read models, Homepage tiles, Gatus/Home Assistant alerts and automated failure triage across infra, platform and business domains.
 domain: platform
 code_refs: []
-docs: [docs/event-storming.md, docs/agent-handoff.md]
-generated: {by: gemini/homelab, at: 2026-12-20T17:36:32Z}
+docs: [.ai/domains/README.md, .ai/platform/standards/handoff/README.md]
+generated: {by: gemini/homelab, at: 2026-12-20T23:57:45Z}
 stale_after: "2027-03-06"
 ---
 # Flow: monitoring & alerts (Obserwacja)

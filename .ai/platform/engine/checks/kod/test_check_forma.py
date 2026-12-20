@@ -14,7 +14,7 @@ import check_forma as cf  # noqa: E402
 NOW = None  # hook: commit written now, Conventional Commits apply
 OLD = "2026-11-20T10:00:00+01:00"
 ISSUE = "HOM-1\n\n## Kryteria akceptacji\n\n* A1: one\n* A2: two\n"
-DOC = [{"filename": "docs/x.md", "status": "modified"}]
+DOC = [{"filename": "x/README.md", "status": "modified"}]
 CARD = [{"filename": ".ai/okf/pr-review.md", "status": "modified"}]
 
 

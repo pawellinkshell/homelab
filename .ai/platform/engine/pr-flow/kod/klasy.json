@@ -75,8 +75,6 @@
     "/.ai/platform/engine/checks/kod/test_*.py"
   ],
   "reguly": [
-    ["A", "/docs/"],
-    ["A", "/mkdocs.yml"],
     ["A", "/.ai/okf/*.md"],
     ["A", "/.ai/okf-format.md"],
     ["A", "/.ai/index.md"],
@@ -100,6 +98,7 @@
     ["B", "/.ai/platform/engine/ledger/kod/"],
     ["B", "/.ai/platform/engine/merge-guard/kod/merge_guard/"],
     ["B", "/.ai/platform/engine/merge-guard/kod/test_merge_guard*.py"],
+    ["A", "/.ai/platform/standards/updates/kod/README.md"],
     [null, "/.ai/platform/*/*/kod/"],
     [null, "/.ai/platform/*/*/kod"],
     ["A", "/.ai/platform/*/*.md"],
@@ -107,6 +106,7 @@
     ["A", "/.ai/infra/"],
     ["A", "/.ai/platform/"],
     ["A", "/.ai/domains/"],
+    ["A", "/.ai/modules/iphone-kopia/kod/README.md"],
     [null, "/.ai/modules/*/kod/"],
     [null, "/.ai/modules/*/kod"],
     ["A", "/.ai/modules/*.md"],

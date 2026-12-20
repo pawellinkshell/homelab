@@ -73,7 +73,7 @@ def _token():
         with open(TOKEN_FILE) as f:
             tok = f.read().strip()
     except OSError:
-        raise Fail(4, f"no key file {TOKEN_FILE} (owner creates it, see docs/agent-handoff.md)")
+        raise Fail(4, f"no key file {TOKEN_FILE} (owner creates it, see .ai/platform/standards/handoff/README.md)")
     if not tok:
         raise Fail(4, f"key file {TOKEN_FILE} is empty")
     return tok

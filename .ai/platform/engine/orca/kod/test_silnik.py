@@ -371,7 +371,7 @@ class HomelabPrTest(Base):
     def test_class_a_and_b_skip_the_owner(self):
         self.branch()
         for path in (".ai/platform/engine/tokens/kod/handoff-cost", ".ai/platform/engine/merge-guard/kod/test_merge_guard_automerge.py",
-                     "docs/zażółć.md"):
+                     "zażółć/README.md"):
             self.write(path)
         self.commit()
         run = self.walk()
@@ -380,8 +380,9 @@ class HomelabPrTest(Base):
     def test_non_utf8_path_is_classified(self):
         """Review B B5 (PR 1075): a class A path that is not UTF-8 is classified, not an error."""
         self.branch()
-        self.write("docs/a.md")
-        with open(os.path.join(os.fsencode(self.repo), b"docs/z\xff.md"), "w") as f:
+        self.write("a/README.md")
+        os.makedirs(os.path.join(os.fsencode(self.repo), b"z\xff"))
+        with open(os.path.join(os.fsencode(self.repo), b"z\xff/README.md"), "w") as f:
             f.write("x\n")
         self.commit()
         run = self.walk()
