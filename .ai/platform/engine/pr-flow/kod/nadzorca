@@ -38,7 +38,7 @@ A systemd timer in CT 103 runs `nadzorca tick` every 20 min. The tick:
      owner removing the label starts a new budget (factory.owner_ask.answered).
 
 Nothing changed → no model call. Every tick appends one line to dziennik.jsonl (state dir).
-Decisions also go to the factory ledger (HOM-379, `scripts/agent/zdarzenie`): SESSION_STOPPED,
+Decisions also go to the factory ledger (HOM-379, `.ai/platform/engine/ledger/kod/zdarzenie`): SESSION_STOPPED,
 OWNER_ASKED, TASK_SKIPPED, the matrix rows that changed as TASK_READY / TASK_BLOCKED (starts are
 logged by handoff as RUN_STARTED); never in --dry-run.
 Owner answers (HOM-441): every tick reads the open issues labelled czeka-na-właściciela and keeps
@@ -109,7 +109,7 @@ TAIL = ("Owner override 2026-11-14: up to 4 background sessions run in parallel;
         "done or only waits on the owner (ask parked in Linear), checkpoint and archive yourself; do "
         "not start other issues: the supervisor (nadzorca timer, HOM-341) starts the next one.")
 ISSUE_RE = re.compile(r"\bHOM-\d+\b")
-ANSWERED = "factory.owner_ask.answered"   # HOM-441, type defined in scripts/agent/zdarzenie
+ANSWERED = "factory.owner_ask.answered"   # HOM-441, type defined in .ai/platform/engine/ledger/kod/zdarzenie
 
 SYSTEM = """You are the homelab supervisor's decision step (HOM-341). A script did everything \
 mechanical; you decide only the items below. You have no tools: answer with ONE JSON object and \
@@ -608,7 +608,7 @@ class Actions:
         return cap("\n".join(out.splitlines()[-40:]), 3000) if code == 0 else ""
 
 
-PACE = "ai-capacity.pace.decided"   # HOM-383, type defined in scripts/agent/zdarzenie
+PACE = "ai-capacity.pace.decided"   # HOM-383, type defined in .ai/platform/engine/ledger/kod/zdarzenie
 
 
 def pace_of(act, state, ledger, rec):

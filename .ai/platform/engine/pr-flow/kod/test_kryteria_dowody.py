@@ -38,7 +38,7 @@ BODY_OK = """Closes HOM-1
 ## Weryfikacja
 
 * A1: `grep -n Y X` → linia 12
-* A2: `python3 scripts/agent/test_z.py` → OK (5 testów), commit 1a2b3c4
+* A2: `python3 .ai/platform/engine/pr-flow/kod/test_z.py` → OK (5 testów), commit 1a2b3c4
 * A3: N/A: wymaga hosta, sprawdzę po wdrożeniu
 """
 
@@ -237,10 +237,10 @@ class OtherIssueNumber(unittest.TestCase):
 
 
 class Delta(unittest.TestCase):
-    FILES = [".ai/okf/orca.md", "scripts/agent/x", ".ai/okf/index.md", ".ai/platform/services/orca/agent/generated.md"]
+    FILES = [".ai/okf/orca.md", ".ai/platform/engine/pr-flow/kod/x", ".ai/okf/index.md", ".ai/platform/services/orca/agent/generated.md"]
 
     def test_no_card_no_delta_needed(self):
-        self.assertEqual(kd.findings(ISSUE, [BODY_OK], ["scripts/agent/x", ".ai/okf/index.md"]), [])
+        self.assertEqual(kd.findings(ISSUE, [BODY_OK], [".ai/platform/engine/pr-flow/kod/x", ".ai/okf/index.md"]), [])
 
     def test_missing_delta(self):
         out = kd.findings(ISSUE, [BODY_OK], self.FILES)
@@ -752,17 +752,17 @@ class DeployStep(unittest.TestCase):
 
 
 class FlagsInCard(unittest.TestCase):
-    CARDS = {".ai/okf/narzedzie.md": "---\ncode_refs: [scripts/agent/narz, scripts/x/*.py]\n---\n"
+    CARDS = {".ai/okf/narzedzie.md": "---\ncode_refs: [.ai/platform/engine/pr-flow/kod/narz, scripts/x/*.py]\n---\n"
                                      "- `narz --stare` (exit 3 = brak)\n"}
 
     def test_new_flag_and_exit_warn(self):
-        diff = diff_of("scripts/agent/narz", [], ['    ap.add_argument("--nowa", action="store_true")',
+        diff = diff_of(".ai/platform/engine/pr-flow/kod/narz", [], ['    ap.add_argument("--nowa", action="store_true")',
                                                   "        sys.exit(4)", '    ap.add_argument("--stare")',
                                                   "        sys.exit(3)", "    sys.exit(1)"])
         out = kd.flag_findings(diff, self.CARDS)
-        self.assertEqual(out, ["E: warning (not FAIL): flag --nowa of scripts/agent/narz is not in its "
+        self.assertEqual(out, ["E: warning (not FAIL): flag --nowa of .ai/platform/engine/pr-flow/kod/narz is not in its "
                                "OKF card .ai/okf/narzedzie.md",
-                               "E: warning (not FAIL): exit 4 of scripts/agent/narz is not in its "
+                               "E: warning (not FAIL): exit 4 of .ai/platform/engine/pr-flow/kod/narz is not in its "
                                "OKF card .ai/okf/narzedzie.md"])
 
     def test_card_updated_in_same_diff(self):
@@ -854,7 +854,7 @@ class DecidedRules(unittest.TestCase):
 class IndependentCheck(unittest.TestCase):
     # HOM-749: findings of the independent check of 31e1ac3b, each reproduced first.
     X, Y = ".ai/okf/pr-review.md", ".ai/okf/orca.md"
-    BASE = ("---\ntype: Module\ndescription: old\ncode_refs: [scripts/agent/pr-review]\n"
+    BASE = ("---\ntype: Module\ndescription: old\ncode_refs: [.ai/platform/engine/pr-flow/kod/pr-review]\n"
             "generated: {at: 1}\n---\n# T\n\n- a\n- b\n- c\n- d\n- e\n")
 
     @staticmethod
@@ -939,7 +939,7 @@ class IndependentCheck(unittest.TestCase):
         self.assertEqual(len(out), 1)
         self.assertNotIn("grade-all", out[0])
 
-    def flags(self, added, removed=(), path="scripts/agent/pr-review", card=None, more=""):
+    def flags(self, added, removed=(), path=".ai/platform/engine/pr-flow/kod/pr-review", card=None, more=""):
         return kd.flag_findings(diff_of(path, removed, added) + more, {self.X: card or self.BASE})
 
     def test_flag_and_exit_forms(self):
@@ -953,9 +953,9 @@ class IndependentCheck(unittest.TestCase):
         self.assertEqual(self.flags(["sys.exit(%s)" % ("9" * 5000)]), [])
 
     def test_code_refs_added_in_the_diff(self):
-        refs = "code_refs: [scripts/agent/pr-review%s]"
-        more = diff_of(self.X, [refs % ""], [refs % ", scripts/agent/nowy"], start=4)
-        out = self.flags(['a.add_argument("--nowa")'], path="scripts/agent/nowy", more=more)
+        refs = "code_refs: [.ai/platform/engine/pr-flow/kod/pr-review%s]"
+        more = diff_of(self.X, [refs % ""], [refs % ", .ai/platform/engine/pr-flow/kod/nowy"], start=4)
+        out = self.flags(['a.add_argument("--nowa")'], path=".ai/platform/engine/pr-flow/kod/nowy", more=more)
         self.assertEqual(len(out), 1)
 
     def deploy(self, body, path="deploy/homepage/a.yaml"):
@@ -1011,7 +1011,7 @@ class IndependentCheck(unittest.TestCase):
             diff.write_text(diff_of("deploy/homepage/a", ["a"], ["b"]))
             card.parent.mkdir(parents=True)
             card.write_bytes(b"---\n\xff\n")
-            klasy = Path(d, "r/scripts/agent/klasy.json")
+            klasy = Path(d, "r/.ai/platform/engine/pr-flow/kod/klasy.json")
             klasy.parent.mkdir(parents=True)
             klasy.write_text('{"stosy": ["homepage"], "komponenty": []}')
             base = [str(SCRIPT), "--issue-file", str(issue), "--repo", str(Path(d, "r"))]

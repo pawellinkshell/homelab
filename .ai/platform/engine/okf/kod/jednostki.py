@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 ROOT = str(next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), Path(__file__).resolve().parents[2]))
-# beside this script in its old and its new folder (HOM-1810)
+# beside this script
 MAP = (Path(__file__).resolve().parent / "jednostki.json").relative_to(ROOT).as_posix()
 TOPS = ("deploy", "scripts")
 

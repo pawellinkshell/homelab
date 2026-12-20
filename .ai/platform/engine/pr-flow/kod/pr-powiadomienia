@@ -31,7 +31,7 @@
    - after AUTOFIX_MAX attempts on the PR (a green head resets the count; or no HOM-xx in the title): AUTOFIX_GAVE_UP, label
      `czeka-na-właściciela` + a „Dla właściciela” comment on the issue, a phone notice; no more
      tries on that PR.
-4. Drafts and uncollected review verdicts. merge-guard (scripts/agent/merge_guard, CT 103) starts
+4. Drafts and uncollected review verdicts. merge-guard (.ai/platform/engine/merge-guard/kod/merge_guard, CT 103) starts
    every review, eval, merge and deploy; this timer starts none (merge-guard K7, HOM-855).
    - Draft → ready: an open non-Renovate draft whose head CI has been green for DRAFT_AFTER_MIN
      gets `gh pr ready` once per head SHA (merge-guard holds a draft at its entry gate and never

@@ -775,7 +775,7 @@ class Tiers(ServiceFolders):
 
 
 class GeneratedIndex(ServiceFolders):
-    """HOM-1113 A2: index.md must equal the output of scripts/okf/indeks.py."""
+    """HOM-1113 A2: index.md must equal the output of .ai/platform/engine/okf/kod/indeks.py."""
 
     def test_hand_edited_index_fails_with_fix_command(self):
         stamp = "code_refs: []\ndocs: []\ngenerated: {by: claude-code/homelab, at: 2026-12-08T00:00:00Z}\n"

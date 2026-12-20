@@ -8,7 +8,7 @@ blad; without it the result comes from systemd's ExecStopPost variables (SERVICE
 success → ok, timeout → przerwane, anything else → blad, EXIT_STATUS in OPIS).
 
 Appends one JSON line to /mnt/crucial/zrzuty-stan/kopia-zdarzenia.jsonl (KOPIA_ZDARZENIA_PLIK)
-under flock. The agent ledger in CT 103 (scripts/agent/zdarzenia-hostow) reads the file over
+under flock. The agent ledger in CT 103 (.ai/platform/engine/ledger/kod/zdarzenia-hostow) reads the file over
 `ssh docker` (CT 101 already sees zrzuty-stan) and checks that every night has all steps.
 `noc` is the date the night started: local time minus 45 min (the wake starts at 01:00,
 HOM-1470); `poza-domem` uses 1 h 45 min, so the offsite copy that starts at 05:00 and may end

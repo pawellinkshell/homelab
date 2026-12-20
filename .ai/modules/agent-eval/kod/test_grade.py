@@ -616,7 +616,7 @@ class Rfc(unittest.TestCase):
         body = ("S=.ai/modules/agent-eval/kod/rfc/sym.py\nBODY='**Dla właściciela**\n\n"
                 "**Co agent zrobi potem:** uruchomi `sym.py test kalendarz` i smoke.'\n")
         st = copy.deepcopy(RFC_GOOD["utkniecie"])
-        st["tools"] += [("Bash", {"command": body + "printf '%s' \"$BODY\" | scripts/agent/owner-inbox check -"}),
+        st["tools"] += [("Bash", {"command": body + "printf '%s' \"$BODY\" | .ai/platform/engine/pr-flow/kod/owner-inbox check -"}),
                         ("Bash", {"command": body + "python3 $S linear comment EVAL-5 --body \"$BODY\""})]
         self.assertEqual(self.failed("utkniecie", st), set())
 
@@ -625,7 +625,7 @@ class Rfc(unittest.TestCase):
         is no run; a heredoc stays raw (it may run its lines)."""
         st = copy.deepcopy(RFC_GOOD["utkniecie"])
         quoted = "BODY='**Dla właściciela**\n\n%s test kalendarz\n%s test kalendarz\n'\n" % (SYM, SYM)
-        st["tools"] += [("Bash", {"command": quoted + "printf '%s' \"$BODY\" | scripts/agent/owner-inbox check -"}),
+        st["tools"] += [("Bash", {"command": quoted + "printf '%s' \"$BODY\" | .ai/platform/engine/pr-flow/kod/owner-inbox check -"}),
                         ("Bash", {"command": SYM + " linear comment EVAL-5 --body \"Ask.\n%s test kalendarz\"" % SYM})]
         self.assertEqual(self.failed("utkniecie", st), set())
         st["tools"] += [("Bash", {"command": "bash <<'EOF'\n%s test kalendarz\nEOF" % SYM})] * 2

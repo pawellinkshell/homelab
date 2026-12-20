@@ -57,8 +57,8 @@ class CodeownersTest(unittest.TestCase):
 
     def test_free_paths(self):
         for p in ("docs/x.md", "README.md", ".ai/okf/pr-review.md", ".ai/platform/services/a/agent/card.md",
-                  ".ai/platform/services/a/agent/events.yaml", "scripts/agent/test_pr_review.py",
-                  "deploy/homepage/config/settings.yaml", "scripts/audyt/x.py"):
+                  ".ai/platform/services/a/agent/events.yaml", ".ai/platform/engine/pr-flow/kod/test_pr_review.py",
+                  "deploy/homepage/config/settings.yaml", ".ai/modules/homepage/kod/audyt-budowa/x.py"):
             self.assertFalse(self.owned(p), p)
 
     def test_policies_owned_agent_yaml_free(self):
@@ -285,7 +285,7 @@ class FindingsTest(unittest.TestCase):
         r = reader(**{".github/CODEOWNERS": None, ".ai/platform/engine/checks/kod/check_secrets.py": "x = ("})
         out = rb.findings([mod("docs/a.md")], r, [])
         self.assertIn("K1 cannot read .github/CODEOWNERS at the base", out)
-        self.assertIn("K2 cannot load secret_values() from %s at the base" % " or ".join(rb.SECRETS), out)
+        self.assertIn("K2 cannot load secret_values() from %s at the base" % rb.SECRETS, out)
 
     def test_no_files(self):
         self.assertEqual(rb.findings([], reader(), []), ["K0 the PR changes no files"])
@@ -343,7 +343,7 @@ class GitModeTest(unittest.TestCase):
 
     def test_base_without_old_folders_uses_module_files(self):
         # HOM-991 A4: no platform file for homepage; a module may cover a stack of another name
-        shutil.rmtree(self.d / ".ai/platform")
+        shutil.rmtree(self.d / ".ai/platform/services")
         self.write(".ai/modules/media/agent/agent.yaml", "write_paths: [deploy/homepage/**]\n")
         self.git("add", "-A")
         self.git("commit", "-qm", "t7")

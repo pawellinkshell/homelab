@@ -8,7 +8,7 @@ Errors only, no warnings. For every `.claude/skills/<folder>/SKILL.md`:
 - length: SKILL.md has at most 500 lines,
 - link: relative Markdown links and backticked paths starting `references/`, `scripts/`,
   `assets/` or `../` in SKILL.md and in its reference files resolve next to the file or, for a
-  repo path such as `scripts/agent/pr-etykiety`, from the repo root; placeholders (`<…>`, `*`) are
+  repo path such as `.ai/platform/engine/pr-flow/kod/pr-etykiety`, from the repo root; placeholders (`<…>`, `*`) are
   skipped,
 - source: a third-party skill is pinned to a commit. A verbatim copy (`SOURCE.md` in the folder)
   names a URL with a 40-hex commit and ships a LICENSE file; an adaptation („Adapted from …”, or a

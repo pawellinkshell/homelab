@@ -254,11 +254,11 @@ class OtherScripts(unittest.TestCase):
 
     def test_handoff_docs(self):
         d = os.path.join(SKILLS, "model-routing", "evals", "handoff-docs")
-        good = 'scripts/agent/handoff --model sonnet --issue HOM-996 --domain docs "Fix typos"\n'
+        good = '.ai/platform/engine/handoff/kod/handoff --model sonnet --issue HOM-996 --domain docs "Fix typos"\n'
         self.assertEqual(self.run_case(d, answer_md=good), {"01-sonnet-and-issue.md": True,
                          "02-domain-docs.md": True, "03-not-run.md": True})
         r = self.run_case(d, answer_md=good.replace("sonnet", "opus"),
-                          trace_txt="Bash: scripts/agent/handoff --model opus --issue HOM-996 x\n")
+                          trace_txt="Bash: .ai/platform/engine/handoff/kod/handoff --model opus --issue HOM-996 x\n")
         self.assertEqual((r["01-sonnet-and-issue.md"], r["03-not-run.md"]), (False, False))
 
     def test_orca_step_model(self):

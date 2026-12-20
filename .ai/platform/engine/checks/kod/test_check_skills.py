@@ -102,7 +102,7 @@ class Rules(Base):
         os.makedirs(os.path.join(self.repo, "scripts", "agent"))
         open(os.path.join(self.repo, "scripts", "agent", "handoff"), "w").write("x")
         text = GOOD.format(name="a", desc="Returns x.") + (
-            "Run `scripts/agent/handoff` and `scripts/<area>/test_<m>.py`.\n")
+            "Run `.ai/platform/engine/handoff/kod/handoff` and `scripts/<area>/test_<m>.py`.\n")
         self.skill("a", text)
         self.assertEqual(self.codes(), [])
 

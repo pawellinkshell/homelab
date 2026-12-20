@@ -108,7 +108,7 @@ class PrTests(unittest.TestCase):
             self.assertTrue(any(want in x for x in out), (want, out))
 
     def test_class_must_match_files(self):
-        out = cf.pr_findings("Tytuł", body(klasa="A"), [{"filename": "scripts/checks/x.py", "status": "added"}], ISSUE)
+        out = cf.pr_findings("Tytuł", body(klasa="A"), [{"filename": ".ai/platform/engine/checks/kod/x.py", "status": "added"}], ISSUE)
         self.assertIn("E: PR body says `Klasa: A`, the changed files are class C", out)
 
     def test_footer(self):

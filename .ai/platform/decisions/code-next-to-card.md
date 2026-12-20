@@ -5,7 +5,7 @@ description: Every unit's code moves from deploy/ and scripts/ into kod/ next to
 domain: cross-cutting
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-12-19T20:24:45Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T19:49:50Z}
 sources:
   - {id: HOM-1657, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-1657"}
   - {id: HOM-1658, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-1658"}
@@ -24,7 +24,7 @@ Code sits in `deploy/<x>/` and `scripts/<x>/`, knowledge in `.ai/`, owner docs i
 - A deployable unit's folder name equals its pve-op component or stack name, unique across all five roots; where they differ today, the move renames the component.
 - jev is engine (`.ai/platform/engine/jev/`). city-break stays in module poczta.
 - Updates split by layer, no shared card: infra (OS patches in guests, `update-report` and the PVE/PBS window), platform (the update standard and the deploy mechanism), engine (its tools), each module (its own images). Only the rule is shared, as a standard card.
-- The map of every `deploy/*` and `scripts/*` folder to its unit, stage and owner-merge need is `scripts/okf/jednostki.json`; `scripts/okf/jednostki.py` fails on an unmapped folder or a row whose folder is gone.
+- The map of every `deploy/*` and `scripts/*` folder to its unit, stage and owner-merge need is `.ai/platform/engine/okf/kod/jednostki.json`; `.ai/platform/engine/okf/kod/jednostki.py` fails on an unmapped folder or a row whose folder is gone.
 
 ## Double cards (the first one stays, the other becomes a pointer)
 - `platform/engine/<x>` over `platform/services/<x>/agent` for bramka, claude-code, claude-gate, gh-runner, orca (its `agent/` folder moves under the engine card).
