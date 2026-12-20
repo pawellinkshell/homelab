@@ -4,7 +4,7 @@ description: Root of the agent engine in the platform tier - which part runs, ga
 domain: agent-factory
 code_refs: []
 docs: [docs/agent-handoff.md, docs/claude-gate.md, docs/jev.md, docs/tozsamosc-agentow.md]
-generated: {by: claude-code/homelab, at: 2026-12-19T05:21:38Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T10:15:43Z}
 stale_after: "2027-03-04"
 ---
 # Engine (agent factory)
@@ -26,6 +26,7 @@ Part of [platform](../card.md) (tier 0), id `okf:platform/engine`. A pointer and
   - [merge-guard-rundy](merge-guard-rundy/card.md): root service on :8091 that adds review rounds (TOTP).
   - [tokens](tokens/card.md): usage and limits: limit guards, supervisor, budget, cost per task.
   - [raport](raport/card.md): checker of the final report (Clean Agent M6).
+  - [okf](okf/card.md): scripts that generate and check the cards, service facts and `module.yaml` contracts.
   - [triaz](triaz/card.md): read-only Linear triage (workflow `linear-triaz`).
   - [codex](codex/card.md): laptop rules of Codex: managed requirements and the SSH guard.
   - [higiena](higiena/card.md): repo hygiene scan and post-merge audit (`ct103-zadanie higiena`).

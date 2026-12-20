@@ -1,0 +1,30 @@
+---
+type: Guide
+description: Engine part okf - the scripts that read, generate and check the OKF cards, service facts, module.yaml contracts and the unit map; the card format itself stays in okf-format.md.
+domain: agent-factory
+code_refs: [.ai/platform/engine/okf/kod/**]
+docs: [.ai/platform/engine/okf/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-20T10:15:43Z}
+stale_after: "2027-03-19"
+---
+# Engine part: okf (card tools)
+
+Part of [engine](../card.md). Format and rules of the cards: [okf-format](../../../okf-format.md); check command and CI: [agent-workflow](../../../okf/agent-workflow.md). Sources in brackets.
+
+## Facts
+- Standard library only; every script finds the repo root by the nearest parent that holds `.ai/`, so it runs from any folder. [`kod/*.py` `ROOT`]
+- `indeks.py` writes `.ai/okf/index.md`, `service_facts.py` every `generated.md`, `module_contracts.py` the runner data from `module.yaml` (`moduly.json` of smoke and nightly backup, a block in `hoststats`). Without `--write` each one only compares. [docstrings]
+- `jednostki.py` + `jednostki.json`: target unit of every folder left in `deploy/` and `scripts/`; a row whose folder is gone fails. `warstwy.py`: one update card, one layer. [docstrings]
+- `claims.py`: facts pinned to code by a hash (`check`, `fix`, `pin`, `verify`); `verify` logs `factory.okf_card.verified` in the ledger. [docstring]
+- Libraries: `refs.py` (`@/` and `okf:` targets), `miniyaml.py` (the YAML subset; CT 103 has no PyYAML).
+- Readers outside the unit: `check_okf.py` and `check_links.py`, the matrix (`matrix.py`), `kontekst`, and the Wiedza page: `wiedza-budowa` in CT 103 exports this folder from origin/main every half hour. [card [wiedza](../../../okf/wiedza.md)]
+
+## Do
+- After a card, `module.yaml` or stack change run the matching script with `--write` and commit the output.
+
+## Don't
+- Never edit `index.md`, `generated.md` or `moduly.json` by hand.
+- Never change the `BEGIN moduly` line of `module_contracts.py` alone: hoststats of Homepage holds the same line (`--write` looks for it).
+
+## Check
+- `python3 -m unittest discover -s .ai/platform/engine/okf/kod`; `python3 scripts/checks/run_checks.py`.

@@ -1,4 +1,4 @@
-# WUD CT 109 invariants (HOM-385; module wud-krytyczne since HOM-1374). Checked by scripts/okf/service_facts.py against
+# WUD CT 109 invariants (HOM-385; module wud-krytyczne since HOM-1374). Checked by .ai/platform/engine/okf/kod/service_facts.py against
 # .ai/modules/wud-krytyczne/kod/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
 service: wud-krytyczne
 invariants:

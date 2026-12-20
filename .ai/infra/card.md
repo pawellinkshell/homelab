@@ -4,12 +4,12 @@ description: Root card of tier 0 `.ai/infra/` - topology, network, power and the
 domain: platform
 code_refs: []
 docs: [.ai/infra/README.md, .ai/infra/nodes/lenovo/kod/README.md, .ai/infra/nodes/network/kod/README.md, .ai/infra/nodes/asus/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-19T19:31:03Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T10:15:43Z}
 stale_after: "2027-03-04"
 ---
 # infra: hosts, network and compute units (tier 0)
 
-Root card (id `infra`, epic HOM-867). Tier 0 holds no apps: a module names its host only through `"ct"` in `deploy/<x>/manifest.json` → `compute/<id>` with that `vmid`, and `scripts/okf/service_facts.py` writes the „Runtime” section of the module's `generated.md`. Card format and the compute contract: `.ai/okf-format.md` „Local extensions”. Sources in brackets.
+Root card (id `infra`, epic HOM-867). Tier 0 holds no apps: a module names its host only through `"ct"` in `deploy/<x>/manifest.json` → `compute/<id>` with that `vmid`, and `.ai/platform/engine/okf/kod/service_facts.py` writes the „Runtime” section of the module's `generated.md`. Card format and the compute contract: `.ai/okf-format.md` „Local extensions”. Sources in brackets.
 
 ## Topology
 - Two physical Proxmox nodes on one LAN behind one router: [lenovo](okf:infra/nodes/lenovo) (`pve`, `192.168.51.10`, always on, all running guests) and [asus](okf:infra/nodes/asus) (`pbs`, `192.168.51.14`, PVE + PBS, on only for the nightly backup ~01:00–04:47). [`.ai/infra/README.md`; `.ai/infra/nodes/lenovo/kod/README.md`]

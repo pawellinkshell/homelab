@@ -1,5 +1,5 @@
 # Nightly backup invariants (HOM-440). A host stack has no docker-compose.yml, so no rule
-# is machine-checked here (`invariants: []`; scripts/okf/service_facts.py fails any compose
+# is machine-checked here (`invariants: []`; .ai/platform/engine/okf/kod/service_facts.py fails any compose
 # kind on a host stack). `documented` names what enforces each night rule today.
 service: nightly-backup
 invariants: []

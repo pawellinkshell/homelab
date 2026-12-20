@@ -115,7 +115,7 @@ Bez podanego wyniku skrypt bierze go z systemd (`SERVICE_RESULT`: `success` → 
 
 ## Listy kopii z `module.yaml` ([HOM-1031](https://linear.app/pawel-linkshell-homelab/issue/HOM-1031))
 
-Wpisy kopii należące do modułów (grupy PBS, foldery kopii poza domem, zrzuty baz Firefly i Spliit) są w `module.yaml` modułu. `python3 scripts/okf/module_contracts.py --write` generuje z nich `moduly.json`, który czytają `immich-pbs-backup`, `zrzuty-baz` i `kopia-poza-domem`; plik nie jest edytowany ręcznie. W skryptach zostają: sejf (`zrzuty-baz`), grupy `nas-auto` i `media-library-auto` (`immich-pbs-backup`) oraz źródło `zrzuty` (`kopia-poza-domem`). Brak albo błąd pliku danych kończy skrypt błędem, bez częściowej kopii (`zrzuty-baz` i `kopia-poza-domem` zapisują stan `blad`). Komunikaty kopii modułów w dzienniku `immich-library-backup.service` mają postać `Kopia <id> i retencja zakończone.` i `BŁĄD: kopia <id> (<folder>) nie powiodła się.`
+Wpisy kopii należące do modułów (grupy PBS, foldery kopii poza domem, zrzuty baz Firefly i Spliit) są w `module.yaml` modułu. `python3 .ai/platform/engine/okf/kod/module_contracts.py --write` generuje z nich `moduly.json`, który czytają `immich-pbs-backup`, `zrzuty-baz` i `kopia-poza-domem`; plik nie jest edytowany ręcznie. W skryptach zostają: sejf (`zrzuty-baz`), grupy `nas-auto` i `media-library-auto` (`immich-pbs-backup`) oraz źródło `zrzuty` (`kopia-poza-domem`). Brak albo błąd pliku danych kończy skrypt błędem, bez częściowej kopii (`zrzuty-baz` i `kopia-poza-domem` zapisują stan `blad`). Komunikaty kopii modułów w dzienniku `immich-library-backup.service` mają postać `Kopia <id> i retencja zakończone.` i `BŁĄD: kopia <id> (<folder>) nie powiodła się.`
 
 ## Testy
 

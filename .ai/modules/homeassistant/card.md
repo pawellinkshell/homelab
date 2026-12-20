@@ -4,14 +4,14 @@ description: Module homeassistant - Home Assistant OS in VM 100 (hub integration
 parent: home
 code_refs: [.ai/modules/homeassistant/kod/*, .ai/platform/engine/bramka/kod/automatyki/**]
 docs: [.ai/modules/homeassistant/kod/README.md, docs/bramka-podgladu.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T14:54:10Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T10:15:43Z}
 stale_after: "2027-03-04"
 ---
 # Module: homeassistant
 
 Tier 2 module of domain [home](okf:domains/home) (context `automation`, „Automatyka”): Home Assistant, the hubs behind it and our room lights, dashboard and automations. Host: VM 100 ([compute](okf:infra/compute/homeassistant)). Agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Sources in brackets.
 
-No `generated.md`: `scripts/okf/service_facts.py` computes facts only for a module whose `code_refs` hold `deploy/<x>/**`, and there is no `deploy/homeassistant/` (HA config lives in the VM). Runtime (VMID, node, IP, backup, updates): the [compute card](okf:infra/compute/homeassistant).
+No `generated.md`: `.ai/platform/engine/okf/kod/service_facts.py` computes facts only for a module whose `code_refs` hold `deploy/<x>/**`, and there is no `deploy/homeassistant/` (HA config lives in the VM). Runtime (VMID, node, IP, backup, updates): the [compute card](okf:infra/compute/homeassistant).
 
 ## Facts
 - HA OS in VM 100 `192.168.51.11`, HTTP on 80 (8123 closed), `ha.home`; tailnet `https://ha.tail5ef6d5.ts.net`; version 2026.11.0 on 2026-11-14. [the start panel's services.yaml tile „Home Assistant”; Gatus config of the start panel; `.ai/okf/smart-home.md`]
