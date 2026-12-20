@@ -34,10 +34,10 @@ def marker(sha, verdict):
 
 class Klasa(unittest.TestCase):
     def test_docs_and_scripts_are_a(self):
-        self.assertEqual(pe.klasa([f("docs/x.md"), f(".ai/platform/engine/okf/kod/claims.py"), f(".ai/okf/media.md")]), "A")
+        self.assertEqual(pe.klasa([f(".ai/okf/x.md"), f(".ai/platform/engine/okf/kod/claims.py"), f(".ai/okf/media.md")]), "A")
 
     def test_stack_file_is_b(self):
-        self.assertEqual(pe.klasa([f("deploy/homepage/config/services.yaml"), f("docs/x.md")]), "B")
+        self.assertEqual(pe.klasa([f("deploy/homepage/config/services.yaml"), f(".ai/okf/x.md")]), "B")
 
     def test_compose_is_b_tailscale_goes_to_owner(self):  # HOM-584
         self.assertEqual(pe.klasa([f("deploy/immich/docker-compose.yml")]), "B")
@@ -48,9 +48,9 @@ class Klasa(unittest.TestCase):
         self.assertEqual(pe.klasa([f(".ai/platform/engine/pr-flow/kod/automerge")]), "C")
         self.assertEqual(pe.klasa([f("deploy/unknown-thing/x.conf")]), "C")
 
-    def test_removal_outside_docs(self):
+    def test_removal_and_rename_go_to_the_owner(self):
         self.assertEqual(pe.klasa([f("scripts/x.py", "removed")]), "C")
-        self.assertEqual(pe.klasa([f("docs/old.md", "removed")]), "A")
+        self.assertEqual(pe.klasa([f(".ai/okf/old.md", "removed")]), "C")
         self.assertEqual(pe.klasa([f("scripts/y.py", "renamed", previous_filename="scripts/x.py")]), "C")
 
     def test_pure_stack_move_keeps_class(self):  # HOM-1271 A1
@@ -99,7 +99,7 @@ class Plan(unittest.TestCase):
                                 "czeka": {"czeka-na-właściciela"}})
 
     def test_linear_unknown_leaves_groups(self):
-        want = pe.desired(self.pr(), [f("docs/x.md")], [], None)
+        want = pe.desired(self.pr(), [f(".ai/okf/x.md")], [], None)
         self.assertNotIn("rodzaj", want)
         self.assertNotIn("czeka", want)
         add, remove = pe.plan({"rodzaj:bug", "czeka-na-właściciela", "recenzja:pass", "renovate"}, want)
@@ -124,7 +124,7 @@ class Plan(unittest.TestCase):
             again = pe.desired(self.pr("MERGED", ["wycofane"]), files, [], [], wdrozone=True, root=root)
             self.assertEqual(pe.plan({"wycofane"}, {"wdrozenie": again["wdrozenie"]}), (["wdrożone"], ["wycofane"]))
             self.assertNotIn("wdrozenie", pe.desired(self.pr(), files, [], [], root=root))
-            self.assertNotIn("wdrozenie", pe.desired(self.pr("MERGED"), [f("docs/a.md")], [], [], root=root))
+            self.assertNotIn("wdrozenie", pe.desired(self.pr("MERGED"), [f(".ai/okf/a.md")], [], [], root=root))
 
     def test_drift_marks_deployed(self):
         with tempfile.TemporaryDirectory() as d:
@@ -219,7 +219,7 @@ class StackPaths(unittest.TestCase):  # HOM-1155: stack paths come from .ai/plat
                                     ignore=shutil.ignore_patterns("__pycache__"))
             code = ("import importlib.machinery as m, importlib.util as u, sys;"
                     "l = m.SourceFileLoader('pe', sys.argv[1]); mod = u.module_from_spec(u.spec_from_loader('pe', l));"
-                    "l.exec_module(mod); print(mod.klasa([{'filename': 'docs/x.md'}]))")
+                    "l.exec_module(mod); print(mod.klasa([{'filename': '.ai/okf/x.md'}]))")
             r = subprocess.run([sys.executable, "-c", code, str(Path(d) / ".ai/platform/engine/pr-flow/kod/pr-etykiety")],
                                capture_output=True, text=True, timeout=60)
             self.assertEqual((r.returncode, r.stdout.strip()), (0, "A"), r.stderr)
@@ -504,7 +504,7 @@ class BaseSha(unittest.TestCase):  # HOM-1329: the runner gh has no baseRefOid f
                           "print(%r if a.startswith('pr view') else %r if a.endswith('pulls/7') else"
                           " %r if '/files' in a else '')\n"
                           % (sys.executable, str(log), json.dumps(pr), json.dumps({"base": {"sha": "b" * 40}}),
-                             json.dumps(f("docs/x.md"))))
+                             json.dumps(f(".ai/okf/x.md"))))
             gh.chmod(0o755)
             r = subprocess.run([sys.executable, str(HERE / "pr-etykiety"), "7", "--bez-linear", "--dry-run"],
                                capture_output=True, text=True, timeout=60,
@@ -519,7 +519,7 @@ class GhLines(unittest.TestCase):  # HOM-1174 A1: gh emits U+2028 and friends ra
     def etykiety(self, patch, body):
         pr = {"number": 7, "state": "OPEN", "headRefOid": SHA, "body": "", "labels": []}
         replies = [json.dumps(x, ensure_ascii=False) + "\n"
-                   for x in (f("docs/x.md", patch=patch), {"body": body})]
+                   for x in (f(".ai/okf/x.md", patch=patch), {"body": body})]
         with tempfile.TemporaryDirectory() as d:
             gh = Path(d) / "gh"
             gh.write_text("#!%s\nimport sys\na = ' '.join(sys.argv[1:])\n"

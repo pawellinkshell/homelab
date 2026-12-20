@@ -552,7 +552,9 @@ class TestMetrics(Base):
         self.assertIsNone(r("MERGE_REFUSED", reasons=["no pr-review run"]))
         self.assertEqual(r("MERGE_REFUSED", reasons=["YAML/JSON that could be a compose file"]),
                          "merge plików runtime")
-        self.assertEqual(r("MERGE_REFUSED", reasons=["removal outside docs/: x"]), "merge klasy C")
+        self.assertEqual(r("MERGE_REFUSED", reasons=["removal outside docs/: x"]), "merge klasy C")  # before HOM-1874
+        self.assertEqual(r("MERGE_REFUSED", reasons=["removal (owner only): x"]), "merge klasy C")
+        self.assertEqual(r("MERGE_REFUSED", reasons=["rename away (owner only): x"]), "merge klasy C")
         self.assertIsNone(r("MERGE_REFUSED", reasons=["CI Sprawdzenia PR"]))
         self.assertEqual(r(zd.ANSWERED), "prośba w Linear")
         self.assertIsNone(r("REVIEW_FAIL"))

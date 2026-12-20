@@ -194,8 +194,8 @@ class K5Harness(base.Sandbox):
         """One tick (HOM-861): MERGE, `success` reported, then automerge runs in the same tick."""
         pr = self.ready(number, klasa)
         src = base.FakeSource([pr])
-        self.github.files[number] = (["deploy/homepage/config/services.yaml", "docs/a.md"]
-                                     if klasa == "B" else ["docs/a.md"])
+        self.github.files[number] = (["deploy/homepage/config/services.yaml", ".ai/okf/a.md"]
+                                     if klasa == "B" else [".ai/okf/a.md"])
         rows = self.tick(src)
         self.assertEqual(rows[number]["action"], "MERGE")
         self.assertEqual(self.statuses()[-1]["state"], "success")
@@ -208,7 +208,7 @@ class K5(K5Harness):
     def test_a8_the_checklist_carries_the_k5_marker_only_while_merge_guard_merges(self):
         pr = self.ready(29, "A")
         src = base.FakeSource([pr])
-        self.github.files[29] = ["docs/a.md"]
+        self.github.files[29] = [".ai/okf/a.md"]
         self.calls.merge_rc = [5]
         self.tick(src)
         self.assertIn(gr.K5_MARKER, self.notes(29)[-1])
@@ -248,7 +248,7 @@ class K5(K5Harness):
         self.restart()
         pr = self.ready(36, "A")
         src = base.FakeSource([pr])
-        self.github.files[36] = ["docs/a.md"]
+        self.github.files[36] = [".ai/okf/a.md"]
         rows = self.tick(src)
         self.assertEqual(rows[36]["action"], "MERGE")
         for i in range(base.engine.MAX_ROUNDS):
@@ -265,7 +265,7 @@ class K5(K5Harness):
         stop the merge, and lifting it merges in the next tick."""
         pr = self.ready(31, "A")
         src = base.FakeSource([pr])
-        self.github.files[31] = ["docs/a.md"]
+        self.github.files[31] = [".ai/okf/a.md"]
         for _ in range(3):
             rows = self.tick(src, live=frozenset())
         self.assertEqual(self.calls.merges, [])
@@ -399,7 +399,7 @@ class K5(K5Harness):
     def test_a6_a_crash_mid_merge_is_settled_by_reading_the_pr(self):
         pr = self.ready(42, "A")
         src = base.FakeSource([pr])
-        self.github.files[42] = ["docs/a.md"]
+        self.github.files[42] = [".ai/okf/a.md"]
         key = "mg:42:%s:automerge" % HEAD  # HOM-861: the merge runs in the first tick
         real = self.executor._settle
 
@@ -573,7 +573,7 @@ class K5(K5Harness):
     def test_a7_unread_pr_after_merge_waits_for_a_read(self):
         pr = self.ready(45, "A")
         src = base.FakeSource([pr])
-        self.github.files[45] = ["docs/a.md"]
+        self.github.files[45] = [".ai/okf/a.md"]
         real = self.github.get  # HOM-861: the merge runs in the first tick
 
         def flaky(path, jq=".[] | tojson"):
@@ -848,7 +848,7 @@ class SameTick(K5Harness):
     def test_hom861_a2_merge_in_the_same_tick_after_success(self):
         pr = self.ready(60, "A")
         src = base.FakeSource([pr])
-        self.github.files[60] = ["docs/a.md"]
+        self.github.files[60] = [".ai/okf/a.md"]
         seen = []
         real = self.calls.run
 
@@ -950,7 +950,7 @@ class SameTick(K5Harness):
         for stage in (Stage.CI, Stage.CHECKS, Stage.REVIEW_CLAUDE):
             two.add(stage, State.PASS, base.T0)
         src = base.FakeSource([one, two])
-        self.github.files[66] = self.github.files[67] = ["docs/a.md"]
+        self.github.files[66] = self.github.files[67] = [".ai/okf/a.md"]
         self.tick(src)
         self.assertEqual([argv[2] for argv, _, _ in self.calls.merges], ["66"])
         self.merged_out(src, 66)
@@ -962,7 +962,7 @@ class SameTick(K5Harness):
         self.restart()
         pr = self.ready(62, "A")
         src = base.FakeSource([pr])
-        self.github.files[62] = ["docs/a.md"]
+        self.github.files[62] = [".ai/okf/a.md"]
         rows = self.tick(src)
         self.assertEqual(rows[62]["action"], "MERGE")
         self.assertEqual(self.calls.merges, [])  # no `success` on GitHub: nothing merges
@@ -973,7 +973,7 @@ class SameTick(K5Harness):
     def test_hom861_a2_no_same_tick_merge_under_the_fuse_or_of_class_c(self):
         pr = self.ready(63, "A")
         src = base.FakeSource([pr])
-        self.github.files[63] = ["docs/a.md"]
+        self.github.files[63] = [".ai/okf/a.md"]
         self.tick(src, live=frozenset())
         self.assertEqual(self.calls.merges, [])
         c = base.PR(64, "C")
@@ -987,7 +987,7 @@ class SameTick(K5Harness):
                                    '"merge-guard" is expected. (mergePullRequest)'), 0]
         pr = self.ready(65, "A")
         src = base.FakeSource([pr])
-        self.github.files[65] = ["docs/a.md"]
+        self.github.files[65] = [".ai/okf/a.md"]
         self.tick(src)
         self.assertEqual(self.executor.stored(65), ())
         self.assertEqual([x["outcome"] for x in self.done("AUTOMERGE")], ["api_transient"])
@@ -1092,7 +1092,7 @@ class MainRoAfterMerge(K5Harness):
     def test_hom861_a3_moved_after_merge_only(self):
         pr = self.ready(70, "A")
         src = base.FakeSource([pr])
-        self.github.files[70] = ["docs/a.md"]
+        self.github.files[70] = [".ai/okf/a.md"]
         self.tick(src)
         self.assertEqual(self.git, ["advance"])
 
@@ -1100,7 +1100,7 @@ class MainRoAfterMerge(K5Harness):
         self.calls.merge_rc = [5]
         pr = self.ready(71, "A")
         src = base.FakeSource([pr])
-        self.github.files[71] = ["docs/a.md"]
+        self.github.files[71] = [".ai/okf/a.md"]
         self.tick(src)
         self.tick(src)
         self.assertEqual(self.git, [])
@@ -1108,7 +1108,7 @@ class MainRoAfterMerge(K5Harness):
     def test_hom861_a3_moved_after_a_crash_settled_by_follow(self):
         pr = self.ready(72, "A")
         src = base.FakeSource([pr])
-        self.github.files[72] = ["docs/a.md"]
+        self.github.files[72] = [".ai/okf/a.md"]
 
         def crash(*a, **k):
             raise KeyboardInterrupt
@@ -1139,7 +1139,7 @@ class MainRoPending(K5Harness):
     def merge(self, number):
         pr = self.ready(number, "A")
         src = base.FakeSource([pr])
-        self.github.files[number] = ["docs/a.md"]
+        self.github.files[number] = [".ai/okf/a.md"]
         self.tick(src)
         self.merged_out(src, number)
         return src

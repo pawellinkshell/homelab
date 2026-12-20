@@ -77,9 +77,8 @@ class TestSelection(unittest.TestCase):
         self.assertTrue({"ip-map", "okf", "secrets", "commits", "syntax"} <= oracles(["foo.txt"]))
 
     def test_docs(self):
-        o = oracles(["docs/a.md"])
+        o = oracles([".ai/okf/a.md"])
         self.assertIn("links", o)
-        self.assertNotIn("mkdocs-build", o)  # stage ci, not run here
         self.assertNotIn("manifests", o)
 
     def test_removed_file_checks_links(self):
@@ -134,7 +133,7 @@ class TestSelection(unittest.TestCase):
 
     def test_service_folders(self):
         self.assertIn("service-facts", oracles(["foo.txt"]))  # HOM-380: always
-        self.assertNotIn("service-folder-tests", oracles(["docs/foo.md"]))
+        self.assertNotIn("service-folder-tests", oracles(["x/foo.md"]))
         self.assertIn("service-folder-tests", oracles([".ai/platform/services/pbs/agent/card.md"]))
         self.assertIn("service-folder-tests", oracles([".ai/platform/engine/okf/kod/service_facts.py"]))
 
@@ -330,7 +329,7 @@ class TestSelection(unittest.TestCase):
                      ".ai/verifiability-matrix.json", ".claude/hooks/macierz-akcji.py"):
             with self.subTest(path):
                 self.assertIn("workflow", [t["id"] for t in matrix.types_for(M, [path])])
-        for path in (".ai/platform/engine/ledger/kod/zdarzenie", "docs/clean-ai-workflow.md", ".ai/okf/verifiability.md"):
+        for path in (".ai/platform/engine/ledger/kod/zdarzenie", ".ai/platform/standards/clean-workflow/card.md", ".ai/okf/verifiability.md"):
             with self.subTest(path):
                 self.assertNotIn("workflow", [t["id"] for t in matrix.types_for(M, [path])])
         rows = [r for tid, r in matrix.review_rows(matrix.types_for(M, [".ai/platform/engine/pr-flow/kod/automerge"]))
@@ -339,7 +338,7 @@ class TestSelection(unittest.TestCase):
             self.assertEqual(sum(want in r for r in rows), 1, want)
 
     def test_review_rows_deduplicated(self):
-        types = matrix.types_for(M, ["docs/a.md", "README.md"])
+        types = matrix.types_for(M, ["x/a.md", "README.md"])
         rows = matrix.review_rows(types)
         self.assertEqual(len(rows), len({r for _, r in rows}))
         self.assertEqual(rows[0][0], "docs")  # `any` has no row: S2 runs the checks (HOM-743)
@@ -371,14 +370,14 @@ class TestModuleSelection(unittest.TestCase):
         self.assertIn(S("firefly", "test_cron.py"), scripts([".ai/modules/firefly/kod/finanse/x.py"]))
 
     def test_unassigned_change_runs_everything(self):
-        # HOM-1115 A3: plik bez przypisania -> wszystko; docs/ nie; scripts/checks/** bez zmian (HOM-858)
+        # HOM-1115 A3: plik bez przypisania -> wszystko; *.md nie; scripts/checks/** bez zmian (HOM-858)
         every = {o for o, _, _ in run_checks.select([], set(), True, M)}
         for path in (".gitignore", ".github/workflows/x.yml", "scripts/tokeny/x.py"):
             with self.subTest(path):
                 got = oracles([path])
                 self.assertTrue(every <= got, every - got)
                 self.assertIn(S("beets", "test_enrich.py"), scripts([path]))
-        for path in ("docs/a.md", "README.md", "deploy/zzz/x.txt", ".ai/platform/engine/checks/kod/check_links.py"):
+        for path in ("x/a.md", "README.md", "deploy/zzz/x.txt", ".ai/platform/engine/checks/kod/check_links.py"):
             with self.subTest(path):
                 self.assertNotIn("agent-tests", oracles([path]))
         self.assertIn(S("beets", "test_enrich.py"),
@@ -452,7 +451,7 @@ class TestModuleSelection(unittest.TestCase):
     def test_unmapped_tests_run_on_every_pr(self):
         # HOM-1115, coordinator 12-06: a test no oracle owns runs on every PR, also with --all
         loose = self._loose_test()
-        for changed, run_all in ((["docs/a.md"], False), (["deploy/firefly/app.py"], False), ([], True)):
+        for changed, run_all in ((["x/a.md"], False), (["deploy/firefly/app.py"], False), ([], True)):
             with self.subTest(changed):
                 got = {s for _, s, _ in run_checks.select(changed, set(), run_all, M) if s}
                 self.assertIn(loose, got)

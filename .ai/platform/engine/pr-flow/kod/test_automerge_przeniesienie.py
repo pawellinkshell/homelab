@@ -36,7 +36,7 @@ CASES = [
     [mv(".ai/modules/pve-op/kod/x", "deploy/pve-op/x")],
     [mv(".ai/modules/filebrowser/kod/x", "nieznane/x")],
     [mv("scripts/y.py", "scripts/x.py")],
-    [mv(NEW, OLD), {"filename": "docs/x.md", "status": "modified", "changes": 1}],
+    [mv(NEW, OLD), {"filename": ".ai/okf/x.md", "status": "modified", "changes": 1}],
     [mv(NEW, OLD, previous_mode="100644", mode="100644")],
     [mv(NEW, OLD, previous_mode="100644", mode="100755")],  # HOM-1290: same blob, +x
     [mv(NEW, OLD, previous_mode="100644", mode=None)],      # HOM-1290: mode unreadable
@@ -68,7 +68,7 @@ class ModeChange(unittest.TestCase):
         for files in CASES[10:]:
             with self.subTest(files=files):
                 self.assertFalse(am.stack_move(files[0]))
-                self.assertIn("rename away from a path outside docs/: " + OLD, am.file_reasons(files))
+                self.assertIn("rename away (owner only): " + OLD, am.file_reasons(files))
 
     def test_a3_pr_etykiety_klasa_same_rule(self):
         self.assertEqual(pe.klasa(CASES[9]), "B")
@@ -85,7 +85,7 @@ class ModeChange(unittest.TestCase):
             if path.startswith("repos/{owner}/{repo}/compare/"):
                 return {"merge_base_commit": {"sha": "mb"}}
             return trees[path.split("/git/trees/")[1].split("?")[0]]
-        other = {"filename": "docs/x.md", "status": "modified", "changes": 1}
+        other = {"filename": ".ai/okf/x.md", "status": "modified", "changes": 1}
         files = am.add_modes([mv(NEW, OLD), other], "base", "head", api)
         self.assertEqual((files[0]["previous_mode"], files[0]["mode"]), ("100644", "100755"))
         self.assertNotIn("mode", files[1])
