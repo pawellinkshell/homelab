@@ -4,7 +4,7 @@ description: Smart home device inventory (smart-home-inwentarz), Aqara API limit
 domain: home
 code_refs: [.ai/modules/homeassistant/kod/inwentarz.py]
 docs: [.ai/modules/homeassistant/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T15:41:15Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T19:50:00Z}
 stale_after: "2027-02-22"
 ---
 # Smart home: inventory and LAN discovery

@@ -3,7 +3,7 @@ type: Module
 description: .ai/platform/services/smoke/kod in CT 103: smoke every 30 min, renowacja (deploy after every merge + rollback + drift), drift check, image cleanup.
 code_refs: [.ai/platform/services/smoke/kod/**, .ai/platform/services/smoke/agent/events.yaml, .ai/platform/services/smoke/agent/invariants.yaml, .ai/platform/services/smoke/agent/agent.yaml]
 docs: [.ai/platform/services/smoke/kod/README.md, .ai/platform/standards/updates/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T10:15:43Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T19:50:00Z}
 stale_after: "2027-02-18"
 ---
 # Smoke and deployments (service card)

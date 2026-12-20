@@ -4,7 +4,7 @@ description: Claude Code session hooks (claude ps guard, PATH, work cursor, pr-w
 domain: agent-factory
 code_refs: [.claude/hooks/claude-ps-guard.py, .claude/hooks/ct104-codex.py, .claude/hooks/test_ct104_codex.py, .claude/hooks/claude-path.py, .claude/hooks/kursor.py, .claude/hooks/macierz-akcji.py, .claude/hooks/powtorka-bledu.py, .claude/hooks/sekrety-wychodzace.py, .claude/hooks/straznik-odczytu.py, .claude/hooks/test_claude_ps_guard.py, .claude/hooks/test_kursor.py, .claude/hooks/test_macierz_akcji.py, .claude/hooks/test_powtorka_bledu.py, .claude/hooks/test_sekrety_wychodzace.py, .claude/hooks/test_straznik_odczytu.py, .claude/hooks/test_pr_watch.py, .claude/hooks/test_pr_etykiety_hook.py, .claude/hooks/weryfikacja-przed-koncem.py, .claude/hooks/test_weryfikacja_przed_koncem.py, AGENTS.md, .ai/platform/engine/claude-code/kod/stanowisko-check, .ai/platform/engine/codex/kod/**, .ai/platform/engine/claude-code/kod/managed-settings.d/**]
 docs: [docs/agent-handoff.md, .ai/platform/engine/codex/kod/README.md, .ai/platform/engine/claude-code/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T11:28:02Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T19:50:00Z}
 stale_after: "2027-02-11"
 ---
 # Session hooks, plugins, OKF search

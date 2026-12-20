@@ -4,7 +4,7 @@ description: Engine part merge-guard-rundy - root service in CT 103 (port 8091, 
 domain: agent-factory
 code_refs: [.ai/platform/engine/merge-guard-rundy/kod/**]
 docs: [.ai/platform/engine/merge-guard-rundy/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T17:36:29Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T19:50:00Z}
 stale_after: "2027-03-18"
 ---
 # Engine part: merge-guard-rundy (extra review rounds)

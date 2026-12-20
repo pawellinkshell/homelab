@@ -4,7 +4,7 @@ description: How the agent changes hosts without root shells.
 domain: platform
 code_refs: [.ai/platform/services/pve-op/kod/**, .ai/platform/engine/claude-gate/kod/**, .ai/platform/engine/claude-code/kod/**, .ai/platform/engine/codex/kod/**, .ai/platform/engine/claude-code/kod/zdalnie.py, .ai/platform/engine/claude-code/kod/test_zdalnie.py]
 docs: [docs/pve-op.md, docs/claude-gate.md, .ai/platform/engine/claude-gate/kod/README.md, .ai/platform/engine/claude-code/kod/README.md, .ai/platform/engine/codex/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T11:28:02Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T19:50:00Z}
 stale_after: "2027-02-11"
 ---
 # Host access: pve-op first, toggle last

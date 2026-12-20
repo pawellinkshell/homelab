@@ -4,7 +4,7 @@ description: Where agent knowledge lives: owner decisions and policies as cards,
 domain: agent-factory
 code_refs: [.mcp.json, .ai/infra/compute/claude/kod/node-update, .ai/infra/compute/claude/kod/test_node_update.py]
 docs: [docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T11:28:02Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T19:50:00Z}
 stale_after: "2027-02-21"
 ---
 # Agent memory: decisions, policies, okf

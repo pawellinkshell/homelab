@@ -4,7 +4,7 @@ description: How many agent sessions run at once: nadzorca supervisor, pace from
 domain: agent-factory
 code_refs: [.ai/platform/engine/pr-flow/kod/nadzorca, .ai/platform/engine/tokens/kod/pojemnosc, .ai/platform/engine/handoff/kod/handoff-par, .ai/platform/engine/handoff/kod/sesje-stan]
 docs: [docs/agent-handoff.md, .ai/platform/engine/tokens/kod/audyt-tokenow-2026-11.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T11:28:03Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T19:50:00Z}
 stale_after: "2027-02-11"
 ---
 # AI capacity: supervisor, pace, budget, parallel sessions

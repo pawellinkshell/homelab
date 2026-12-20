@@ -4,7 +4,7 @@ description: Engine part langfuse - the scripts that send agent work to Langfuse
 domain: agent-factory
 code_refs: [.ai/platform/engine/langfuse/kod/**]
 docs: [.ai/platform/engine/langfuse/kod/README.md, .ai/modules/langfuse/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T11:27:59Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T19:50:00Z}
 stale_after: "2027-03-20"
 ---
 # Engine part: langfuse (agent traces)

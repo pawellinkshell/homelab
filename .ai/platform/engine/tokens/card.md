@@ -4,7 +4,7 @@ description: Engine part tokens - subscription usage and limits of agent work (l
 domain: agent-factory
 code_refs: [.ai/platform/engine/tokens/kod/**]
 docs: [docs/model-routing.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T11:28:03Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T19:50:00Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: tokens (usage and limits)

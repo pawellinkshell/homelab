@@ -4,7 +4,7 @@ description: Engine part merge-guard - the PR dispatcher and its read-only panel
 domain: agent-factory
 code_refs: [.ai/platform/engine/merge-guard/kod/**]
 docs: [.ai/platform/engine/merge-guard/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T11:27:57Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T19:50:00Z}
 stale_after: "2027-03-18"
 ---
 # Engine part: merge-guard (the PR dispatcher)
