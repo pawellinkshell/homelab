@@ -45,9 +45,18 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-REPO = Path(os.environ.get("AFFECTED_PATHS_REPO", HERE.parents[1]))
+ROOT = next((p for p in HERE.parents if (p / ".ai").is_dir()), HERE.parent.parent)
+
+
+def _kod(unit, name):
+    """New unit folder first, then scripts/agent (HOM-1810)."""
+    new = ROOT / ".ai/platform/engine" / unit / "kod" / name
+    return str(new if new.exists() else ROOT / "scripts/agent" / name)
+
+
+REPO = Path(os.environ.get("AFFECTED_PATHS_REPO", ROOT))
 LINEAR = os.environ.get("AFFECTED_PATHS_LINEAR", str(HERE / "linear"))
-ZDARZENIE = os.environ.get("ZDARZENIE_BIN", str(HERE / "zdarzenie"))
+ZDARZENIE = os.environ.get("ZDARZENIE_BIN", _kod("ledger", "zdarzenie"))
 ISSUE_RE = re.compile(r"HOM-\d{1,5}")
 ROOT_FILES = ("CLAUDE.md", "CLAUDE.local.md", "README.md", "mkdocs.yml", "renovate.json",
               "renovate.json5", ".gitmodules", ".gitattributes")
@@ -69,13 +78,13 @@ def load(name, path):
     return mod
 
 
-stosy = load("stosy_mod", HERE.parent.parent / ".ai/platform/services/smoke/kod" / "stosy.py")
+stosy = load("stosy_mod", ROOT / ".ai/platform/services/smoke/kod/stosy.py")
 
 
 def classify_fn():
     """automerge's rule for one path: classify(), then class B files the owner merges anyway
     (Tailscale config, ts-config/: runtime_file(), HOM-584)."""
-    am = load("automerge_mod", HERE / "automerge")
+    am = load("automerge_mod", _kod("pr-flow", "automerge"))
 
     def classify(path):
         cls = am.classify(path)

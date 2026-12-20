@@ -6,12 +6,14 @@ Run: python3 scripts/checks/test_check_homepage.py (needs PyYAML; skipped withou
 import os
 import sys
 import unittest
+from pathlib import Path
 
 try:
     import yaml  # noqa: F401  (check_homepage exits at import without it)
 except ImportError:
     yaml = None
 
+ROOT = next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), Path(__file__).resolve().parents[2])  # old or new folder (HOM-1809)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 if yaml is not None:
     import check_homepage as ch
@@ -112,7 +114,7 @@ class ProbeRule(unittest.TestCase):
         self.assertEqual(self.errs({"lan": "192.168.51.1:80"}, group="Audyt homelaba"), [])
 
     def test_repo_services_pass(self):
-        svc = yaml.safe_load(open(os.path.join(os.path.dirname(__file__), "..", "..", ch.BASE, "config", "services.yaml"), encoding="utf-8"))
+        svc = yaml.safe_load(open(os.path.join(ROOT, ch.BASE, "config", "services.yaml"), encoding="utf-8"))
         self.assertEqual(ch.probe_errors(svc), [])
 
 

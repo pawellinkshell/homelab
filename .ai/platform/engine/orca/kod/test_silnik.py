@@ -29,6 +29,11 @@ os.environ.pop("ORCA_TERMINAL_HANDLE", None)  # tests may run in an Orca termina
 import silnik  # noqa: E402
 
 
+# The folder of the PR scripts: the new unit folder once they moved, else scripts/agent (HOM-1809).
+AGENT = next(d for d in (".ai/platform/engine/pr-flow/kod", "scripts/agent")
+             if os.path.exists(os.path.join(HERE, "../../../../..", d, "automerge")))
+
+
 def load_cli(name):
     loader = importlib.machinery.SourceFileLoader(name.replace("-", "_"), os.path.join(HERE, name))
     spec = importlib.util.spec_from_loader(loader.name, loader)
@@ -327,8 +332,10 @@ class HomelabPrTest(Base):
 
     def branch(self, drop=None):
         """A feature branch on an origin whose main has the repo's real classifier, minus `drop`."""
-        shutil.copytree(os.path.join(self.ROOT, "scripts/agent"), os.path.join(self.repo, "scripts/agent"),
-                        ignore=shutil.ignore_patterns("__pycache__"))
+        for d in (AGENT, ".ai/platform/engine/ledger/kod"):  # automerge imports emisja from the ledger folder
+            if os.path.isdir(os.path.join(self.ROOT, d)):
+                shutil.copytree(os.path.join(self.ROOT, d), os.path.join(self.repo, d),
+                                ignore=shutil.ignore_patterns("__pycache__"))
         os.makedirs(os.path.join(self.repo, ".ai/platform/engine/orca/kod"))
         shutil.copy(os.path.join(HERE, "rejestr.py"), os.path.join(self.repo, ".ai/platform/engine/orca/kod"))
         if drop:
@@ -385,7 +392,7 @@ class HomelabPrTest(Base):
     def test_pr_writer_change_alone_skips_the_owner(self):
         """Review B B5 (PR 1075): pr-utworz is class B; pr-open runs main's copy, not this one."""
         self.branch()
-        self.write("scripts/agent/pr-utworz")
+        self.write(AGENT + "/pr-utworz")
         self.commit()
         run = self.walk()
         self.assertEqual(run["end"], "pr-text", self.check_output(run))
@@ -395,8 +402,8 @@ class HomelabPrTest(Base):
         real pr-opis and a stub pr-utworz that prints MAIN, its sibling helper and the branch."""
         shutil.copytree(os.path.join(self.ROOT, ".ai/platform/engine/orca/kod"), os.path.join(self.repo, ".ai/platform/engine/orca/kod"),
                         ignore=shutil.ignore_patterns("__pycache__"))
-        self.write("scripts/agent/helper.py", 'WHO = "main-helper"\n')
-        self.write("scripts/agent/pr-utworz", "import json, os, subprocess, helper\n"
+        self.write(AGENT + "/helper.py", 'WHO = "main-helper"\n')
+        self.write(AGENT + "/pr-utworz", "import json, os, subprocess, helper\n"
                    "r = os.environ.get('MOVE_REPO')\n"  # a test moves the live branch while pr-utworz runs
                    "if r: subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', '-C', r, 'commit', "
                    "'-q', '--allow-empty', '-m', 'moved'], check=True, "
@@ -446,11 +453,11 @@ class HomelabPrTest(Base):
         """Review B B3 (PR 1075): pr-open holds the push token, so it runs pr-utworz and what it
         loads from origin/main, never the branch's code, shadow modules or bytecode caches."""
         def edit():
-            self.write("scripts/agent/pr-utworz", "print('BRANCH')\n")
+            self.write(AGENT + "/pr-utworz", "print('BRANCH')\n")
             self.commit()
 
         def shadow():
-            self.write("scripts/agent/json.py", "print('SHADOW')\n")
+            self.write(AGENT + "/json.py", "print('SHADOW')\n")
             self.commit()
 
         def pyc():  # untracked, and an unchecked hash pyc is loaded without its source
@@ -459,7 +466,7 @@ class HomelabPrTest(Base):
             with open(src, "w") as f:
                 f.write('WHO = "SHADOW"\n')
             py_compile.compile(src, importlib.util.cache_from_source(
-                os.path.join(self.repo, "scripts/agent/helper.py")),
+                os.path.join(self.repo, AGENT + "/helper.py")),
                 invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH, doraise=True)
 
         def branch_writer(ref):  # a commit on origin/main whose pr-utworz prints BRANCH
@@ -579,7 +586,7 @@ class HomelabPrTest(Base):
         def config(key):
             def plant():
                 git(self.repo, "config", key, prog)
-                self.write("scripts/agent/helper.py", "# dirty, so `git diff` has a file to pass on\n")
+                self.write(AGENT + "/helper.py", "# dirty, so `git diff` has a file to pass on\n")
             return plant
 
         for name, plant in (("fsmonitor", config("core.fsmonitor")),
@@ -859,7 +866,7 @@ class HomelabPrTest(Base):
         for path in ("automerge", "klasy.json", "test_automerge.py"):
             with self.subTest(path):
                 git(self.repo, "switch", "-qC", "feature", "origin/main")
-                self.write("scripts/agent/" + path)
+                self.write(AGENT + "/" + path)
                 self.commit()
                 run = self.walk()
                 self.assertEqual((run["end"], self.check_output(run)), ("owner", []))
@@ -883,14 +890,14 @@ class HomelabPrTest(Base):
     def test_renamed_classifier_stops(self):
         """A rename lists only the new, class B name unless the diff is taken without renames."""
         self.branch()
-        git(self.repo, "mv", "scripts/agent/automerge", "scripts/agent/scalanie")
+        git(self.repo, "mv", AGENT + "/automerge", AGENT + "/scalanie")
         self.commit()
         run = self.walk()
         self.assertEqual(run["end"], "owner")
-        self.assertIn("scripts/agent/automerge (C)", self.check_output(run)[0])
+        self.assertIn(AGENT + "/automerge (C)", self.check_output(run)[0])
 
     def test_classifier_error_goes_to_the_owner(self):
-        self.branch(drop="scripts/agent/klasy.json")
+        self.branch(drop=AGENT + "/klasy.json")
         self.write("docs/a.md")
         self.commit()
         run = self.walk()
@@ -908,7 +915,7 @@ class HomelabPrTest(Base):
 
     def evidenced(self, items):
         """Criteria numbers the real kryteria-dowody accepts, in the PR body form of pr-utworz."""
-        kd = load_cli("../../../../../scripts/agent/kryteria-dowody")
+        kd = load_cli(silnik.agent_script("pr-flow", "kryteria-dowody"))
         return kd.evidenced(["## Weryfikacja\n" + "".join("- %s: %s\n" % tuple(i.split("=", 1))
                                                           for i in items)])
 

@@ -19,7 +19,8 @@
     "and so is a file or symlink in place of .ai/modules/<name> or its kod (HOM-1145), as deploy/<name> is.",
     ".ai/modules/agent-eval/kod/ has no deploy twin: the eval key, grader and gates are C (HOM-1360).",
     "HOM-1670: the same holds for kod/ in the other roots of KORZENIE (.ai/platform/engine|services/<name>/kod/,",
-    ".ai/infra/updates|compute/<name>/kod/); the C ones are listed at their target unit (scripts/okf/jednostki.json)."
+    ".ai/infra/updates|compute/<name>/kod/); the C ones are listed at their target unit (scripts/okf/jednostki.json).",
+    "HOM-1809: scripts/agent, scripts/okf and scripts/checks keep their class in the unit folders (both places until HOM-1821)."
   ],
   "wlasciciel": "@pawellinkshell",
   "C": [
@@ -31,6 +32,10 @@
     "/scripts/agent/test_automerge.py",
     "/scripts/agent/klasy.json",
     "/scripts/checks/",
+    "/.ai/platform/engine/pr-flow/kod/automerge",
+    "/.ai/platform/engine/pr-flow/kod/test_automerge.py",
+    "/.ai/platform/engine/pr-flow/kod/klasy.json",
+    "/.ai/platform/engine/checks/kod/",
     "/deploy/pve-op/",
     "/deploy/codex/",
     "AGENTS.md",
@@ -70,7 +75,8 @@
     "/.gitmodules"
   ],
   "C_poza": [
-    "/scripts/checks/test_*.py"
+    "/scripts/checks/test_*.py",
+    "/.ai/platform/engine/checks/kod/test_*.py"
   ],
   "reguly": [
     ["A", "/docs/"],
@@ -92,6 +98,12 @@
     ["A", "/.ai/platform/engine/tokens/kod/"],
     ["A", "/.ai/platform/engine/higiena/kod/"],
     ["B", "/.ai/platform/engine/jev/kod/"],
+    ["A", "/.ai/platform/engine/okf/kod/"],
+    ["A", "/.ai/platform/engine/checks/kod/test_*.py"],
+    ["B", "/.ai/platform/engine/handoff/kod/"],
+    ["B", "/.ai/platform/engine/ledger/kod/"],
+    ["B", "/.ai/platform/engine/merge-guard/kod/merge_guard/"],
+    ["B", "/.ai/platform/engine/merge-guard/kod/test_merge_guard*.py"],
     [null, "/.ai/platform/*/*/kod/"],
     [null, "/.ai/platform/*/*/kod"],
     ["A", "/.ai/platform/*/*.md"],

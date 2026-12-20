@@ -38,6 +38,7 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 GEN_COLLECTION = "Agenci — wygenerowane"
@@ -53,7 +54,8 @@ class Fail(Exception):
 
 
 def _load_sejf_dostep():
-    path = os.path.join(HERE, "..", "..", ".ai", "platform", "services", "vaultwarden", "kod", "sejf-dostep")
+    root = next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), Path(HERE, "..", ".."))
+    path = str(root / ".ai/platform/services/vaultwarden/kod/sejf-dostep")
     loader = importlib.machinery.SourceFileLoader("sejf_dostep", path)
     spec = importlib.util.spec_from_loader("sejf_dostep", loader)
     mod = importlib.util.module_from_spec(spec)
@@ -579,11 +581,9 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "agent"))
-    try:
+    repo = next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), None)
+    if repo:  # no repo = an installed copy; in a repo a missing zdalnie.py must crash (HOM-1810)
+        sys.path[:0] = [str(repo / d) for d in (".ai/platform/engine/claude-code/kod", "scripts/agent")]
         import zdalnie
-    except ModuleNotFoundError:
-        pass  # installed copy without scripts/agent
-    else:
         zdalnie.tylko_ct103("sekret")
     sys.exit(main())

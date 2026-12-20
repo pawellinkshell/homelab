@@ -163,7 +163,9 @@ class RaportTest(unittest.TestCase):
         root = os.path.abspath(os.path.join(HERE, "../../../../.."))
         with open(os.path.join(root, ".ai/orca/workflows/homelab-pr.yaml"), encoding="utf-8") as f:
             nodes = {n["id"]: n for n in yaml.safe_load(f)["nodes"]}
-        with open(os.path.join(root, "scripts/checks/forma.json"), encoding="utf-8") as f:
+        forma = next(p for p in (os.path.join(root, d, "forma.json") for d in
+                                 (".ai/platform/engine/checks/kod", "scripts/checks")) if os.path.exists(p))
+        with open(forma, encoding="utf-8") as f:
             rules = [r for r in json.load(f)["pr"]["linie"] if r.get("wymaga") == "agent-eval-rfc"]
         self.assertTrue(rules)
         field = nodes["pr-text"]["prompt"].split('"eval":', 1)[1]

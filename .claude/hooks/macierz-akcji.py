@@ -382,12 +382,20 @@ def branch_issue(cwd):
     return f"HOM-{m.group(1)}" if m else None
 
 
+def zdarzenie(root):
+    """The ledger script: ZDARZENIE, else the repo's (HOM-1809: new folder first, then the old one)."""
+    if ZDARZENIE or not root:
+        return ZDARZENIE or None
+    new = Path(root) / ".ai/platform/engine/ledger/kod/zdarzenie"
+    return str(new if new.exists() else Path(root) / "scripts/agent/zdarzenie")
+
+
 def log_denial(root, issue, session, rule, role, tool, target):
     """Ledger event through scripts/agent/zdarzenie where the ledger exists (CT 103). Elsewhere
     (CT 104: no ledger, and no repo code run from a run worktree) one line of the same shape in
     MACIERZ_ODMOWY. Any error is ignored: the denial stands."""
     data = {"rule": rule, "role": role, "tool": tool, "target": target[:300]}
-    zd = ZDARZENIE or (str(Path(root) / "scripts/agent/zdarzenie") if root else None)
+    zd = zdarzenie(root)
     if not Path(LEDGER).exists() or not zd or not Path(zd).exists():
         ev = {"v": 1, "ts": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
               "type": "execution.action.denied", "issue": issue, "session": session,

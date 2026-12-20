@@ -43,7 +43,8 @@ import rejestr  # noqa: E402  read-only use: runs()
 
 GH = os.environ.get("AUDYT_GH") or os.environ.get("GH_BIN") or (
     str(Path.home() / ".local/bin/gh") if (Path.home() / ".local/bin/gh").exists() else "gh")
-LINEAR = os.environ.get("AUDYT_LINEAR", str(ROOT / "scripts/agent/linear"))
+_LINEAR = [ROOT / d / "linear" for d in (".ai/platform/engine/pr-flow/kod", "scripts/agent")]  # HOM-1810
+LINEAR = os.environ.get("AUDYT_LINEAR", str(next((p for p in _LINEAR if p.exists()), _LINEAR[-1])))
 STATE = Path(os.environ.get("AUDYT_STAN", "~/.local/state/homelab/audyt-po-scaleniu.json")).expanduser()
 PROJECT = "Dark factory"   # P-HOM-16, as the hygiene review
 SUMMARY_ISSUE = os.environ.get("AUDYT_PODSUMOWANIE", "")   # empty = the issue with SUMMARY_KEY
@@ -551,11 +552,9 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, str(ROOT / "scripts" / "agent"))
-    try:
+    repo = next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), None)
+    if repo:  # no repo = an installed copy; in a repo a missing zdalnie.py must crash (HOM-1810)
+        sys.path[:0] = [str(repo / d) for d in (".ai/platform/engine/claude-code/kod", "scripts/agent")]
         import zdalnie
-    except ModuleNotFoundError:
-        pass  # installed copy without scripts/agent
-    else:
         zdalnie.tylko_ct103("po_scaleniu")  # HOM-810: its state lives in CT 103
     sys.exit(main())

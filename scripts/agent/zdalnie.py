@@ -22,7 +22,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), Path(__file__).resolve().parents[2])
 TABLE = REPO / ".ai/platform/engine/claude-code/kod/zdalne.json"
 HOST = "ct103"
 MARK = "\x1ezdalnie "  # control lines of the gate on stderr: start | koniec N | odmowa <why>

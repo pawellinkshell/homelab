@@ -119,7 +119,9 @@ BLOCKED_CMDS = {
     # script (HOM-228), which writes a value to a file and never prints it.
     "bw": "vault CLI (Bitwarden); use the vault script", "rbw": "vault CLI (Bitwarden); use the vault script",
 }
-VAULT_CODE = re.compile(r"agent/sekret\b|\bsejf[-_]dostep\b|\bsekret\b.*\b(Vault|open_vault|enc_decrypt)\b")
+VAULT_CODE = re.compile(r"(?:agent|vaultwarden/kod)/sekret\b|\bsejf[-_]dostep\b|\bsekret\b.*\b(Vault|open_vault|enc_decrypt)\b")
+# HOM-1809: the checks in their old and their new folder
+CHECK_SCRIPT = re.compile(r"^(\./)?(?:scripts/checks|\.ai/platform/engine/checks/kod)/[\w-]+\.py$")
 WRAPPERS = {"env", "nohup", "time", "nice", "ionice", "stdbuf", "timeout", "command", "builtin", "exec", "xargs"}
 SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "fish"}
 INTERPRETERS = {"python", "python3", "perl", "ruby", "node", "php"}
@@ -1745,7 +1747,7 @@ def _segment_allowed(words):
     if name == "gh":
         return tuple(w[1:3]) in GH_OK
     if name in ("python3", "python"):
-        return len(w) >= 2 and re.match(r"^(\./)?scripts/checks/[\w-]+\.py$", w[1]) is not None
+        return len(w) >= 2 and CHECK_SCRIPT.match(w[1]) is not None
     return False
 
 
@@ -2006,7 +2008,8 @@ def bot_allowed(cmd, bot):
 CLEAN_CLONE = "/home/dev/orca/homelab"
 ARCHIVE_DRY_RUN = re.compile(
     r"(?:cd[ \t]+(?P<cd>~/orca/homelab|/home/dev/orca/homelab)/?[ \t]+&&[ \t]+)?"
-    r"(?P<cli>(?:~/orca/homelab/|/home/dev/orca/homelab/|\./)?scripts/agent/linear)"
+    r"(?P<cli>(?:~/orca/homelab/|/home/dev/orca/homelab/|\./)?"
+    r"(?:scripts/agent|\.ai/platform/engine/pr-flow/kod)/linear)"  # HOM-1809: old and new folder
     r"[ \t]+archiwizuj-zakonczone(?:[ \t]+--min-wiek-h(?:=|[ \t]+)\d{1,4})?")
 
 

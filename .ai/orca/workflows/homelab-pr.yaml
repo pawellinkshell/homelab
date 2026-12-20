@@ -23,7 +23,8 @@ nodes:
     # HOM-381: the task's service or domain (task from $ORCA_RUN_FILE) → orca-kontekst.md in
     # the git dir, read by `implement` instead of the OKF index. Never fails the run.
     command: |
-      python3 scripts/agent/kontekst --orca ||
+      k=.ai/platform/engine/handoff/kod/kontekst; [ -e "$k" ] || k=scripts/agent/kontekst  # HOM-1810
+      python3 "$k" --orca ||
       echo "kontekst: failed; the run continues without a Bounded Context."
   - id: implement
     name: Change
@@ -52,7 +53,7 @@ nodes:
       `gh run view <id> --log-failed` (`gh pr checks` is not allowed for this token), then fix the cause.
       Do not push, open or edit pull requests, or write to Linear: later workflow steps do that.
       The task is done only when you have changed files in the repo; a text answer alone is not enough.
-      Run your code against the real repo files, then `python3 scripts/checks/run_checks.py`.
+      Run your code against the real repo files, then `run_checks.py` (python3; in `.ai/platform/engine/checks/kod/` or, until it moves there, `scripts/checks/`).
       Commit with an English message in the repo's form (`type(scope): summary HOM-xx`).
   - id: sync
     name: Merge the latest base
@@ -66,7 +67,9 @@ nodes:
     name: Repo checks
     # --require-changes: no changes vs base = task not done (HOM-53).
     type: check
-    command: python3 scripts/checks/run_checks.py --require-changes --base "origin/$ORCA_BASE"
+    command: |
+      r=.ai/platform/engine/checks/kod/run_checks.py; [ -e "$r" ] || r=scripts/checks/run_checks.py
+      python3 "$r" --require-changes --base "origin/$ORCA_BASE"
   - id: check-rounds
     name: Check fix rounds
     type: loop
@@ -134,8 +137,8 @@ nodes:
   # Class C (owner-only): the engine's own `paths-changed` first, for the files that define agent
   # rules and the merge classes themselves, so the classifier below cannot be changed and then
   # trusted in the same run; then the full class rule from scripts/agent/automerge (origin/main).
-  # One literal path per node: `paths-changed` knows only `*`, `**` and `?`, and a wider glob would
-  # send class B files of scripts/agent/ to the owner (HOM-1198).
+  # One file name per node, in its old or its new folder (HOM-1809): `paths-changed` knows only `*`,
+  # `**` and `?`, and a wider glob would send class B files of the agent to the owner (HOM-1198).
   - id: c-claude-md
     name: Class C - CLAUDE.md?
     type: if
@@ -159,19 +162,19 @@ nodes:
     type: if
     condition:
       kind: paths-changed
-      glob: "scripts/agent/automerge"
+      glob: "**/automerge"
   - id: c-klasy
     name: Class C - klasy.json?
     type: if
     condition:
       kind: paths-changed
-      glob: "scripts/agent/klasy.json"
+      glob: "**/klasy.json"
   - id: c-test-automerge
     name: Class C - test_automerge.py?
     type: if
     condition:
       kind: paths-changed
-      glob: "scripts/agent/test_automerge.py"
+      glob: "**/test_automerge.py"
   - id: c-classes
     name: Class C - full rule
     # Exit 0: every changed file is class A or B. Exit 1: a class C file or a file in no class
@@ -179,12 +182,14 @@ nodes:
     # Any error is also non-zero, so it goes to the owner, never to pr-text.
     type: check
     command: |
-      # scripts/agent and the engine dir of pinned main: automerge imports modules from both.
+      # The script dirs of pinned main that exist (old and new paths, HOM-1810): automerge
+      # imports modules from them.
       set -o pipefail
       gd="$(git rev-parse --git-dir)"; rm -rf "$gd/orca-klasy" && mkdir -p "$gd/orca-klasy" &&
       git --no-replace-objects fetch -q origin +refs/heads/main && main="$(git rev-parse FETCH_HEAD)" && echo "trusted scripts: main $main" &&
-      git --no-replace-objects archive "$main" scripts/agent .ai/platform/engine/orca/kod | tar -x -C "$gd/orca-klasy" &&
-      python3 -I - "$gd/orca-klasy/scripts/agent/automerge" <<'EOF'
+      git --no-replace-objects archive "$main" $(git --no-replace-objects ls-tree -d --name-only "$main" scripts/agent .ai/platform/engine/pr-flow/kod .ai/platform/engine/ledger/kod .ai/platform/engine/orca/kod) | tar -x -C "$gd/orca-klasy" &&
+      am="$gd/orca-klasy/.ai/platform/engine/pr-flow/kod/automerge" && { [ -e "$am" ] || am="$gd/orca-klasy/scripts/agent/automerge"; } &&
+      python3 -I - "$am" <<'EOF'
       import importlib.machinery, importlib.util, os, subprocess, sys
       base = os.environ.get("ORCA_BASE") or "main"
       ref = "origin/" + base
@@ -272,7 +277,7 @@ nodes:
     # HOM-1207 B5: the same snapshot and command as pr-open plus `--dry-run`, before the push: a bad
     # `Eval:` line or evidence goes to the report with nothing on the remote (test keeps them equal).
     type: check
-    # Snapshot = the branch tree (data files) with scripts/ from main, fetched by SHA (never ORCA_BASE,
+    # Snapshot = the branch tree (data files) with scripts/ and its new unit folders from main, fetched by SHA (never ORCA_BASE,
     # which only targets the PR, nor a local ref); git still sees the worktree through GIT_DIR.
     # The child pr-utworz gets the env flags, not -I: the snapshot is its path.
     command: |
@@ -330,8 +335,10 @@ nodes:
       GIT_DIR="$safe" git config core.bare false && cp "$gd/orca-pr.json" "$safe/" &&
       export GIT_DIR="$safe" GIT_WORK_TREE="$wt" &&
       git --no-replace-objects fetch -q origin +refs/heads/main && main="$(git rev-parse FETCH_HEAD)" && echo "trusted scripts: main $main" &&
-      git --no-replace-objects archive HEAD | tar -x -C "$snap" && rm -rf "$snap/scripts" "$snap/.ai/platform/engine/orca/kod" &&
-      git --no-replace-objects archive "$main" scripts $(git --no-replace-objects ls-tree -d --name-only "$main" .ai/platform/engine/orca/kod) | tar -x -C "$snap" &&
+      # HOM-1810: every folder that holds (or will hold) a script of scripts/ comes from main, never from the branch
+      t=scripts && for u in orca pr-flow checks okf ledger claude-code handoff tokens langfuse merge-guard bramka; do t="$t .ai/platform/engine/$u/kod"; done &&
+      git --no-replace-objects archive HEAD | tar -x -C "$snap" && ( cd "$snap" && rm -rf $t ) &&
+      git --no-replace-objects archive "$main" $(git --no-replace-objects ls-tree -d --name-only "$main" $t) | tar -x -C "$snap" &&
       p=.ai/platform/engine/orca/kod/pr-opis &&
       cd "$snap" && env -u PYTHONPATH PYTHONNOUSERSITE=1 \
         PYTHONDONTWRITEBYTECODE=1 python3 -I -B "$p" --dry-run
@@ -340,7 +347,7 @@ nodes:
     # Form rules (HOM-645) hold before GitHub sees the PR; not a draft (HOM-564); a second round
     # replaces title and body of the open PR.
     type: check
-    # Snapshot = the branch tree (data files) with scripts/ from main, fetched by SHA (never ORCA_BASE,
+    # Snapshot = the branch tree (data files) with scripts/ and its new unit folders from main, fetched by SHA (never ORCA_BASE,
     # which only targets the PR, nor a local ref); git sees the worktree through GIT_DIR/GIT_WORK_TREE,
     # with a clean git dir in place of the worktree's (HOM-1205).
     # The child pr-utworz gets the env flags, not -I: the snapshot is its path.
@@ -399,8 +406,10 @@ nodes:
       GIT_DIR="$safe" git config core.bare false && cp "$gd/orca-pr.json" "$safe/" &&
       export GIT_DIR="$safe" GIT_WORK_TREE="$wt" &&
       git --no-replace-objects fetch -q origin +refs/heads/main && main="$(git rev-parse FETCH_HEAD)" && echo "trusted scripts: main $main" &&
-      git --no-replace-objects archive HEAD | tar -x -C "$snap" && rm -rf "$snap/scripts" "$snap/.ai/platform/engine/orca/kod" &&
-      git --no-replace-objects archive "$main" scripts $(git --no-replace-objects ls-tree -d --name-only "$main" .ai/platform/engine/orca/kod) | tar -x -C "$snap" &&
+      # HOM-1810: every folder that holds (or will hold) a script of scripts/ comes from main, never from the branch
+      t=scripts && for u in orca pr-flow checks okf ledger claude-code handoff tokens langfuse merge-guard bramka; do t="$t .ai/platform/engine/$u/kod"; done &&
+      git --no-replace-objects archive HEAD | tar -x -C "$snap" && ( cd "$snap" && rm -rf $t ) &&
+      git --no-replace-objects archive "$main" $(git --no-replace-objects ls-tree -d --name-only "$main" $t) | tar -x -C "$snap" &&
       p=.ai/platform/engine/orca/kod/pr-opis &&
       cd "$snap" && env -u PYTHONPATH PYTHONNOUSERSITE=1 \
         PYTHONDONTWRITEBYTECODE=1 python3 -I -B "$p"

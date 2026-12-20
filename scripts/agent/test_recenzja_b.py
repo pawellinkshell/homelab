@@ -285,7 +285,7 @@ class FindingsTest(unittest.TestCase):
         r = reader(**{".github/CODEOWNERS": None, "scripts/checks/check_secrets.py": "x = ("})
         out = rb.findings([mod("docs/a.md")], r, [])
         self.assertIn("K1 cannot read .github/CODEOWNERS at the base", out)
-        self.assertIn("K2 cannot load secret_values() from scripts/checks/check_secrets.py at the base", out)
+        self.assertIn("K2 cannot load secret_values() from %s at the base" % " or ".join(rb.SECRETS), out)
 
     def test_no_files(self):
         self.assertEqual(rb.findings([], reader(), []), ["K0 the PR changes no files"])

@@ -15,7 +15,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "../../../../.."))
-sys.path.insert(0, os.path.join(ROOT, "scripts", "checks"))
+sys.path[:0] = [os.path.join(ROOT, d) for d in (".ai/platform/engine/checks/kod", "scripts/checks")]
 import matrix  # noqa: E402
 
 
@@ -320,7 +320,7 @@ class EndToEndTest(unittest.TestCase):
         self.pinned = os.path.join(d, "orca-weryfikatory.md")
         os.makedirs(d)
         shutil.copy(os.path.join(HERE, "weryfikatory"), d)
-        shutil.copy(os.path.join(ROOT, "scripts", "checks", "matrix.py"), d)
+        shutil.copy(matrix.__file__, d)
         self.bin = os.path.join(self.tmp, "bin")
         os.makedirs(self.bin)
         with open(self.runfile, "w") as f:

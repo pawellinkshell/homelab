@@ -37,7 +37,8 @@ import sys
 import types
 
 CODEOWNERS = ".github/CODEOWNERS"
-SECRETS = "scripts/checks/check_secrets.py"
+# HOM-1810: the new folder first, then the old one, whichever the base has
+SECRETS = (".ai/platform/engine/checks/kod/check_secrets.py", "scripts/checks/check_secrets.py")
 # order as in scripts/agent/kontekst (HOM-928, HOM-1137): the module file wins; the old folder is not read
 AGENT_DIRS = (".ai/modules/{}/agent", ".ai/platform/engine/{}/agent", ".ai/infra/compute/{}/agent",
               ".ai/platform/services/{}/agent")  # HOM-1794: engine and compute units
@@ -147,12 +148,12 @@ def blob_text(sha):
 
 
 def secrets_module(read):
-    src = read(SECRETS)
+    src = next(filter(None, map(read, SECRETS)), None)
     if not src:
         return None
     mod = types.ModuleType("check_secrets_base")
     try:
-        exec(compile(src, SECRETS, "exec"), mod.__dict__)
+        exec(compile(src, "check_secrets.py", "exec"), mod.__dict__)
     except Exception:  # a broken base file: K2 refuses below
         return None
     return mod if hasattr(mod, "secret_values") else None
@@ -295,7 +296,7 @@ def findings(files, read, agents):
         out.append("K1 cannot read %s at the base" % CODEOWNERS)
     sec = secrets_module(read)
     if sec is None:
-        out.append("K2 cannot load secret_values() from %s at the base" % SECRETS)
+        out.append("K2 cannot load secret_values() from %s at the base" % " or ".join(SECRETS))
     try:
         wp = write_paths(raw, dict.fromkeys([*agents, *module_names(raw)]))
     except ReadError as e:  # fail closed: nothing is covered

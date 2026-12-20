@@ -917,6 +917,12 @@ class Engine:
         return self.run
 
 
+def agent_script(unit, name):
+    """A script of the agent: new unit folder first, then scripts/agent (HOM-1809)."""
+    new = os.path.join(ROOT, ".ai/platform/engine", unit, "kod", name)
+    return new if os.path.exists(new) else os.path.join(ROOT, "scripts/agent", name)
+
+
 def label_issue(issue, add, orca=None):
     """`czeka-na-właściciela` on the run's Linear issue while a gate waits (best effort):
     `orca linear` first (CT 104 has the Linear key only in Orca), then scripts/agent/linear."""
@@ -925,7 +931,7 @@ def label_issue(issue, add, orca=None):
     orca = orca or Orca()
     if orca.linear("label", "add" if add else "remove", issue, "--label", OWNER_LABEL):
         return True
-    tool = os.path.join(ROOT, "scripts", "agent", "linear")
+    tool = agent_script("pr-flow", "linear")
     if not os.path.exists(tool):
         return False
     flag = "--add-label" if add else "--remove-label"

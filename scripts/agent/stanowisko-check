@@ -26,7 +26,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), Path(__file__).resolve().parents[2])
 ROLES = ("ct103", "ct104", "wsl", "windows")
 WORKSTATIONS = ("ct103", "wsl")  # interactive stations: SSH lanes, full tool set, pinned versions
 
@@ -131,7 +131,8 @@ class Check:
         if found["gh"] and not (self.home / ".local/bin/gh").is_file():
             self.diff("gh", "~/.local/bin/gh is missing, run scripts/agent/node-update gh")
             found["gh"] = None
-        pins = (self.reference("scripts/agent/node-update") or b"").decode(errors="replace")
+        pins = (self.reference(".ai/infra/compute/claude/kod/node-update")
+                or self.reference("scripts/agent/node-update") or b"").decode(errors="replace")
         for name, args, pattern, wanted, prefix in (
                 ("okf", ["version"], r"v\d+\.\d+\.\d+", r"^OKF_VERSION=(v[\d.]+)", ""),
                 ("node", ["--version"], r"v\d+", r"^NODE_MAJOR=(\d+)", "v"),

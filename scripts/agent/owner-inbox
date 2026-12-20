@@ -60,11 +60,19 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+HERE = Path(__file__).resolve().parent
+REPO = next((p for p in HERE.parents if (p / ".ai").is_dir()), HERE.parent.parent)
+
+
+def _kod(unit, name):
+    """New unit folder first, then scripts/agent (HOM-1810)."""
+    new = REPO / ".ai/platform/engine" / unit / "kod" / name
+    return str(new if new.exists() else REPO / "scripts/agent" / name)
+
+
+sys.path.insert(0, os.path.dirname(_kod("pr-flow", "ewaluacja_pr.py")))
 import ewaluacja_pr  # noqa: E402  HOM-788: the pre-merge eval of a model-prompt PR
 
-HERE = Path(__file__).resolve().parent
-REPO = HERE.parents[1]
 HOME = Path.home()
 MAIN = Path(os.environ.get("OWNER_INBOX_MAIN", str(HOME / "homelab")))
 PR_REPO = "pawellinkshell/homelab"  # the only repo whose PRs `check` can judge
@@ -511,7 +519,7 @@ def next_steps(issue, ask):
     prompt = (f"The owner finished the ask on {issue} (see the latest Linear comments „Dla właściciela” "
               f"and „Właściciel: zrobione”). Continue the issue from its checkpoint. Planned next step "
               f"(Polish, from the ask): {then or 'see the issue'}")
-    cmd = shlex.join(["scripts/agent/handoff", "--model", "opus", "--issue", issue, "--domain", "impl", prompt])
+    cmd = shlex.join([os.path.relpath(_kod("handoff", "handoff"), REPO), "--model", "opus", "--issue", issue, "--domain", "impl", prompt])
     return [f"NEXT: {cmd}",
             "NEXT: pick --domain from the planned step (deploy, ci, review, docs, ops, impl)."]
 

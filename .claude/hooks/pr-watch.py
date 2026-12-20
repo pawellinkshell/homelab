@@ -40,7 +40,9 @@ CI_NOTES = os.path.join(STATE_DIR, "ci-notes.json")
 REPO = os.environ.get("PR_WATCH_REPO") or os.path.abspath(
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "../.."))
 GH = os.environ.get("PR_WATCH_GH", os.path.join(HOME, ".local/bin/gh"))
-HANDOFF = os.environ.get("PR_WATCH_HANDOFF", os.path.join(REPO, "scripts/agent/handoff"))
+_HANDOFF = [os.path.join(REPO, d, "handoff")  # HOM-1809: new folder first, then the old one
+            for d in (".ai/platform/engine/handoff/kod", "scripts/agent")]
+HANDOFF = os.environ.get("PR_WATCH_HANDOFF", next((p for p in _HANDOFF if os.path.exists(p)), _HANDOFF[-1]))
 
 SCAN_EVERY = 90      # s between scans (any session may start one)
 FULL_EVERY = 600     # s: list PRs at least this often even when main did not move

@@ -51,6 +51,7 @@ import re
 import sys
 import time
 import uuid
+from pathlib import Path
 
 PATH = os.environ.get("ZDARZENIA_PLIK",
                       os.path.expanduser("~/.local/state/homelab/zdarzenia.jsonl"))
@@ -979,7 +980,16 @@ def ct103_load(path, start=None, end=None):
 
 # HOM-680: Kaizen (the factory changes itself) vs Ralph (the product changes). Patterns use the
 # CODEOWNERS syntax of automerge `matches`; the factory = class C of klasy.json plus this list.
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ROOT = str(next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()),
+                Path(__file__).resolve().parent.parent.parent))
+
+
+def _pr_flow(name):
+    """New unit folder first, then scripts/agent (HOM-1810)."""
+    new = os.path.join(ROOT, ".ai/platform/engine/pr-flow/kod", name)
+    return new if os.path.exists(new) else os.path.join(ROOT, "scripts/agent", name)
+
+
 FACTORY_PATHS = ["/scripts/agent/", "/.ai/platform/engine/orca/kod/",
                  "/scripts/okf/", "/.ai/", "/.agents/", "/.codex/",
                  "/AGENTS.md",
@@ -993,7 +1003,7 @@ _MATCHES = []
 def _matches(pattern, path):
     """automerge `matches`, loaded on first use (only `metryki --tydzien` needs it)."""
     if not _MATCHES:
-        path_am = os.path.join(os.path.dirname(os.path.abspath(__file__)), "automerge")
+        path_am = _pr_flow("automerge")
         loader = importlib.machinery.SourceFileLoader("automerge_kr", path_am)
         spec = importlib.util.spec_from_loader("automerge_kr", loader)
         am = importlib.util.module_from_spec(spec)
@@ -1005,7 +1015,7 @@ def _matches(pattern, path):
 def kaizen_patterns(klasy=None):
     """{'dokumentacja': [...], 'fabryka': [...]}: class C of klasy.json + FACTORY_PATHS."""
     if klasy is None:
-        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "klasy.json")) as f:
+        with open(_pr_flow("klasy.json")) as f:
             klasy = json.load(f)
     return {"dokumentacja": list(DOC_PATHS), "fabryka": list(klasy.get("C", [])) + FACTORY_PATHS}
 
@@ -1140,7 +1150,7 @@ _PROJECT_UPDATE = """mutation($i: ProjectUpdateCreateInput!) {
 
 def _linear_post(body):
     """Post `body` as a status update of P-HOM-16 with scripts/agent/linear; returns its url."""
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "linear")
+    path = _pr_flow("linear")
     loader = importlib.machinery.SourceFileLoader("linear_api", path)
     spec = importlib.util.spec_from_loader("linear_api", loader)
     lin = importlib.util.module_from_spec(spec)

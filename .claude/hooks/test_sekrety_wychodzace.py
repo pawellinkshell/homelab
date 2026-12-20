@@ -49,6 +49,7 @@ class Denied(unittest.TestCase):
                  (f'cd /x && gh pr edit 3 --body "{ANT}"', ANT),
                  (f'gh issue comment 4 -b "curl -H Authorization: {PVE}"', PVE_UUID),
                  (f"scripts/agent/linear comment HOM-1 'LINEAR_API_KEY={LIN}'", LIN),
+                 (f".ai/platform/engine/pr-flow/kod/linear comment HOM-1 'LINEAR_API_KEY={LIN}'", LIN),  # HOM-1809
                  (f"scripts/agent/linear comment HOM-1 - <<'EOF'\n{KEY}\nEOF", "x" * 50),
                  (f"gh api repos/o/r/issues/1/comments -f body='{GH}'", GH),
                  (f"gh pr comment 1 --body 'GRAFANA_PASSWORD={PW}'", PW),
@@ -63,6 +64,7 @@ class Denied(unittest.TestCase):
                 fh.write(f"Opis\n\n{GH}\n")
             for cmd in ["gh pr create --title x --body-file body.md", "gh pr comment 1 -F body.md",
                         "gh pr edit 1 --body-file=body.md", "scripts/agent/linear comment HOM-1 -f body.md",
+                        ".ai/platform/engine/pr-flow/kod/linear comment HOM-1 -f body.md",
                         "gh api repos/o/r/issues/1/comments -F body=@body.md"]:
                 with self.subTest(cmd=cmd):
                     self.assertDenied(bash(cmd, cwd=t), GH)

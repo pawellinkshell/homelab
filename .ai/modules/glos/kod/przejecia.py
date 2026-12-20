@@ -32,6 +32,14 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", "..", ".."))
+
+
+def _kod(unit, name, root=REPO):
+    """New unit folder first, then scripts/agent (HOM-1810)."""
+    new = os.path.join(root, ".ai/platform/engine", unit, "kod", name)
+    return new if os.path.exists(new) else os.path.join(root, "scripts/agent", name)
+
+
 SLOWNIK = os.path.join(HERE, "slownik", "pl.yaml")
 DZIENNIK = "/opt/pytania/stan/przejecia.jsonl"
 # HOM-625: "docker-op" = the closed-list key (ct101-op in CT 101); "docker" = the full key.
@@ -444,7 +452,7 @@ def utworz_zadanie(tyg, n_dop, n_reszta):
     with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as f:
         f.write(opis_zadania(tyg, n_dop, n_reszta))
     try:
-        out = _sprawdz(run([os.path.join(REPO, "scripts/agent/linear"), "create",
+        out = _sprawdz(run([_kod("pr-flow", "linear"), "create",
                             "--title", f"Głos: słownik z dziennika przejęć, tydzień {tyg}", "-f", f.name,
                             "--label", "Obszar/smart-home", "--label", "Improvement", "--state", "Todo",
                             "--key", f"przejecia:{tyg}"]), "linear create")
@@ -461,7 +469,7 @@ def skomentuj(issue, tekst, klucz):
     with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as f:
         f.write(tekst)
     try:
-        _sprawdz(run([os.path.join(REPO, "scripts/agent/linear"), "comment", issue, "-f", f.name,
+        _sprawdz(run([_kod("pr-flow", "linear"), "comment", issue, "-f", f.name,
                       "--key", klucz]), "linear comment")
     finally:
         os.unlink(f.name)
@@ -469,7 +477,7 @@ def skomentuj(issue, tekst, klucz):
 
 def wiadomosc_commitu(issue, dopisane, tyg, pliki):
     """Commit message waiving every card that owns a changed file (HOM-1042: check_okf drift, not a fixed list)."""
-    sys.path.insert(0, os.path.join(REPO, "scripts", "checks"))
+    sys.path[:0] = [os.path.join(REPO, d) for d in (".ai/platform/engine/checks/kod", "scripts/checks")]
     import check_okf
     karty = check_okf.load_cards(REPO)
     wlasciciele = sorted({c for p in pliki for c in check_okf.owners(p, karty, REPO)})
@@ -517,7 +525,7 @@ def przekaz(issue, pr_url, ha_zmiana):
                  "label czeka-na-właściciela. " if ha_zmiana else "")
               + "Then close the issue, checkpoint and archive yourself.")
     hp = os.path.expanduser("~/.local/bin/handoff-par")
-    cmd = [hp] if os.path.exists(hp) else [os.path.join(GLOWNE, "scripts/agent/handoff")]
+    cmd = [hp] if os.path.exists(hp) else [_kod("handoff", "handoff", GLOWNE)]
     r = run(cmd + ["--model", "sonnet", "--issue", issue, "--domain", "review", prompt], timeout=300)
     if r.returncode != 0:
         skomentuj(issue, f"Przekazanie sesji odmówione (kod {r.returncode}). Następny krok: CI, `pr-review`, "
@@ -627,11 +635,10 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), *[".."] * 4, "scripts", "agent"))
-    try:
+    from pathlib import Path
+    repo = next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), None)
+    if repo:  # no repo = an installed copy; in a repo a missing zdalnie.py must crash (HOM-1810)
+        sys.path[:0] = [str(repo / d) for d in (".ai/platform/engine/claude-code/kod", "scripts/agent")]
         import zdalnie
-    except ModuleNotFoundError:
-        pass  # copy without scripts/agent
-    else:
         zdalnie.tylko_ct103("przejecia.py")
     sys.exit(main())

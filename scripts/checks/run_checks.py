@@ -68,7 +68,8 @@ sys.path.insert(0, CHECKS_DIR)
 import matrix  # noqa: E402
 
 ROOT = matrix.ROOT
-ZDARZENIE = os.path.join(ROOT, "scripts", "agent", "zdarzenie")
+_ZDARZENIE = [os.path.join(ROOT, d, "zdarzenie") for d in (".ai/platform/engine/ledger/kod", "scripts/agent")]  # HOM-1809
+ZDARZENIE = next((p for p in _ZDARZENIE if os.path.exists(p)), _ZDARZENIE[-1])
 MAX_JOBS = 8
 CACHE_FORMAT = 1
 CACHE_DAYS = 7

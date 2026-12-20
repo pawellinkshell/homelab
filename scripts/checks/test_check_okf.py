@@ -10,7 +10,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_okf as c  # noqa: E402
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "okf"))
+sys.path[:0] = c.OKF_PATH
 import indeks  # noqa: E402
 
 CARD = """---

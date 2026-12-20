@@ -109,7 +109,8 @@ def main():
     except ValueError as e:
         print("pr-opis: %s" % e)
         return 1
-    rc, out, err = sh(sys.executable, "scripts/agent/pr-utworz", *args)
+    tool = ".ai/platform/engine/pr-flow/kod/pr-utworz"  # HOM-1809: new folder first
+    rc, out, err = sh(sys.executable, tool if os.path.exists(tool) else "scripts/agent/pr-utworz", *args)
     print(out)
     if err:
         print(err)

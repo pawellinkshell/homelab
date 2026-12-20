@@ -18,13 +18,14 @@ import os
 import re
 import sys
 import tomllib
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import miniyaml  # noqa: E402
-sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".ai", "platform", "services", "smoke", "kod"))
+ROOT = str(next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), Path(__file__).resolve().parents[2]))
+sys.path.append(os.path.join(ROOT, ".ai", "platform", "services", "smoke", "kod"))
 import stosy  # noqa: E402
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 OWNER_DIRS = (".ai/modules", ".ai/platform/services")
 POLICY = ".ai/platform/services/pve-op/kod/policy.toml"
 SMOKE_PY = ".ai/platform/services/smoke/kod/smoke.py"

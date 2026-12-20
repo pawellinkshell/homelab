@@ -52,6 +52,12 @@ def log(text, path=None):
         f.write(text if text.endswith("\n") else text + "\n")
 
 
+def skrypt(name):
+    """New unit folder of the clone first, then scripts/agent (HOM-1810)."""
+    new = DIR / ".ai/platform/engine/langfuse/kod" / name
+    return new if new.exists() else DIR / "scripts/agent" / name
+
+
 def checkout():
     """Clone DIR or fast-forward it; returns an error text or None."""
     if (DIR / ".git").exists():
@@ -68,7 +74,7 @@ def uruchom(source):
     err = checkout()
     if err:
         log(f"{stamp} {err} (running the copy as it is)")
-    if not err and not (DIR / "scripts/agent/langfuse-laptop").exists():
+    if not err and not skrypt("langfuse-laptop").exists():
         # main dropped this script (a revert): this tick still runs from memory, so it takes
         # its own schedule down instead of leaving a task that calls a missing file
         rc = usun(source)
@@ -77,15 +83,15 @@ def uruchom(source):
             return rc
         log(f"{stamp} langfuse-laptop gone from main, schedule removed")
         return 0
-    if not (DIR / "scripts/agent/langfuse-import").exists():
+    if not skrypt("langfuse-import").exists():
         log(f"{stamp} no {DIR}, nothing to run")
         return 1
     env = dict(os.environ, LANGFUSE_ZRODLO=source, PYTHONUTF8="1")
-    r = run([python_cli(), str(DIR / "scripts/agent/langfuse-import")], env=env, timeout=1800)
+    r = run([python_cli(), str(skrypt("langfuse-import"))], env=env, timeout=1800)
     log(f"{stamp} rc={r.returncode} {(r.stdout + r.stderr).strip()}")
     rc = r.returncode
-    if source == "laptop" and (DIR / "scripts/agent/langfuse_codex.py").exists():   # HOM-1435
-        r = run([python_cli(), str(DIR / "scripts/agent/langfuse-import"), "--codex"], env=env, timeout=1800)
+    if source == "laptop" and skrypt("langfuse_codex.py").exists():   # HOM-1435
+        r = run([python_cli(), str(skrypt("langfuse-import")), "--codex"], env=env, timeout=1800)
         log(f"{stamp} codex rc={r.returncode} {(r.stdout + r.stderr).strip()}")
         rc = rc or r.returncode
     return rc
@@ -103,7 +109,7 @@ def windows_task(source):
     pyw = Path(sys.executable).with_name("pythonw.exe")
     if not pyw.exists():
         sys.exit("langfuse-laptop: no pythonw.exe next to %s" % sys.executable)
-    action = f'"{pyw}" "{DIR / "scripts/agent/langfuse-laptop"}" uruchom {source}'
+    action = f'"{pyw}" "{skrypt("langfuse-laptop")}" uruchom {source}'
     return ["schtasks", "/Create", "/F", "/TN", TASK, "/SC", "MINUTE", "/MO", "10", "/TR", action]
 
 
@@ -113,7 +119,7 @@ Description=Claude Code sessions of WSL into Langfuse (HOM-976)
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/python3 "{(DIR / 'scripts/agent/langfuse-laptop').as_posix()}" uruchom {source}
+ExecStart=/usr/bin/python3 "{skrypt('langfuse-laptop').as_posix()}" uruchom {source}
 Nice=10
 """
     timer = """[Unit]

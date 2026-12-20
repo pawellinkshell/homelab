@@ -25,15 +25,25 @@ import stat
 import subprocess
 
 from dataclasses import replace
+from pathlib import Path
 
 from . import engine
 from .model import (CLOSED, MERGED, OPEN, UNREAD, Dependency, Facts, Result, Stage, State, Status,
                     UsageSignal)
 
 HERE = os.path.dirname(os.path.realpath(__file__))
-ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
+ROOT = str(next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()),
+                Path(__file__).resolve().parents[3]))
+
+
+def _agent(name, root=ROOT):
+    """Repo path of a pr-flow script: the new unit folder first, then scripts/agent (HOM-1810)."""
+    new = ".ai/platform/engine/pr-flow/kod/" + name
+    return new if os.path.exists(os.path.join(root, new)) else "scripts/agent/" + name
+
+
 MATRIX_FILE = ".ai/verifiability-matrix.json"
-CLASS_RULES = "scripts/agent/pr-etykiety"      # klasa(), as the PR label and etap2
+CLASS_RULES = _agent("pr-etykiety")      # klasa(), as the PR label and etap2
 USAGE_PARSER = ".claude/hooks/limit-guard.py"  # parse_usage() of the usage.json lines
 STACK_PATHS = ".ai/platform/services/smoke/kod/stosy.py"         # the stack path resolver (HOM-1117)
 RENOVATE = ("renovate[bot]", "app/renovate")

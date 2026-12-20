@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Tests for scripts/agent/automerge with a fake `gh` and a temporary Orca run registry (HOM-86, HOM-132)."""
+import fnmatch
 import importlib.machinery
 import importlib.util
 import hashlib
@@ -21,7 +22,7 @@ def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the pro
 
 
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parent.parent
+REPO = next((p for p in HERE.parents if (p / ".ai").is_dir()), HERE.parent.parent)  # old or new folder (HOM-1809)
 AUTOMERGE = HERE / "automerge"
 _loader = importlib.machinery.SourceFileLoader("automerge", str(AUTOMERGE))
 _spec = importlib.util.spec_from_loader("automerge", _loader)
@@ -211,6 +212,83 @@ class UnitTest(unittest.TestCase):
             self.assertEqual(am.classify(p), "A", p)
         self.assertIn("/.ai/modules/pve-op/kod/ @pawellinkshell",
                       (REPO / ".github/CODEOWNERS").read_text().splitlines())
+
+    def _new_places(self):
+        """{old path: (path in the unit folder, class there)}: the table of HOM-1797."""
+        e, agent = ".ai/platform/engine/", "scripts/agent/"
+        # unit folder, class there, the old names (a name also covers its test_<name>.py)
+        table = ((e + "pr-flow/kod/", "C", "automerge test_automerge.py klasy.json"),
+                 (e + "pr-flow/kod/", "B", "etap2 ewaluacja_pr.py kryteria-dowody podziel-pr pr-etykiety pr-review "
+                  "test_pr_review_diff.py pr-utworz recenzja-b linear macierz owner-inbox affected-paths "
+                  "test_automerge_przeniesienie.py test_k3_stack_move.py test_przeniesienie_linki.py "
+                  "test_dwie_sciezki.py dane-testowe/macierz-replay/historia.jsonl "
+                  "dane-testowe/macierz-replay/oczekiwane.json dane-testowe/macierz-replay/zdarzenia.jsonl"),
+                 (e + "handoff/kod/", "B", "handoff handoff-par kontekst sesje-stan sprzataj"),
+                 (e + "tokens/kod/", "B", "handoff-cost pojemnosc"),
+                 (e + "ledger/kod/", "B", "zdarzenie zdarzenia-hostow emisja.py"),
+                 (e + "langfuse/kod/", "B", "langfuse-import langfuse-oceny langfuse-zrodla langfuse-laptop "
+                  "langfuse-dashboard langfuse-dashboard.json langfuse-cache-raport langfuse-czytnik langfuse_codex.py"),
+                 (e + "claude-code/kod/", "C", "zdalnie.py stanowisko-check test_przycinanie_ustawien.py"),
+                 (".ai/infra/compute/claude/kod/", "B", "node-update"),
+                 (e + "bramka/kod/", "C", "ha-admin"),
+                 (".ai/platform/services/vaultwarden/kod/", "C", "sekret"),
+                 (e + "merge-guard/kod/", "B", "test_merge_guard.py test_merge_guard_automerge.py "
+                  "test_merge_guard_cleanup.py test_merge_guard_executor.py test_merge_guard_github.py "
+                  "test_merge_guard_shadow.py test_merge_guard_web.py"))
+        want = {}
+        for folder, cls, names in table:
+            for n in names.split():
+                test = "test_%s.py" % n.removesuffix(".py").replace("-", "_")
+                for old in (n, test)[:1 if n.startswith("test_") or "/" in n or n.endswith(".json") else 2]:
+                    want.setdefault(agent + old, (folder + old, cls))
+        for f in ("merge_guard/engine.py", "merge_guard/panel.html"):
+            want[agent + f] = (e + "merge-guard/kod/" + f, "B")
+        for f in ("run_checks.py", "matrix.py", "forma.json", "hooks/commit-msg", "sub/test_x.py"):
+            want["scripts/checks/" + f] = (e + "checks/kod/" + f, "C")
+        for f in ("miniyaml.py", "jednostki.json", "test_refs.py"):
+            want["scripts/okf/" + f] = (e + "okf/kod/" + f, "A")
+        want["scripts/checks/test_matrix.py"] = (e + "checks/kod/test_matrix.py", "A")
+        for d in ("agent", "okf", "checks"):  # every file still in an old folder has its row
+            for p in (REPO / "scripts" / d).rglob("*"):
+                old = p.relative_to(REPO).as_posix()
+                if not p.is_file() or "__pycache__" in old or old in want:
+                    continue
+                if d != "agent":
+                    top_test = d == "checks" and re.fullmatch(r"test_\w+\.py", p.name) and p.parent.name == d
+                    want[old] = (e + "%s/kod/" % d + old.split("/", 2)[2], "A" if d == "okf" or top_test else "C")
+                elif old.startswith(agent + "merge_guard/"):
+                    want[old] = (e + "merge-guard/kod/" + old[len(agent):], "B")
+                else:
+                    self.fail("%s: no row in the HOM-1797 table" % old)
+        return want
+
+    def test_matrix_gives_the_new_place_the_same_oracles(self):
+        """HOM-1809 A2: types and oracle scripts of .ai/verifiability-matrix.json cover both places."""
+        m = json.loads((REPO / ".ai/verifiability-matrix.json").read_text())
+        hit = lambda path, globs: any(fnmatch.fnmatchcase(path, g) for g in globs or ())
+        types = lambda p: {t["id"] for t in m["types"] if hit(p, t.get("paths")) and (
+            not hit(p, t.get("exclude")) or hit(p, t.get("exclude_keep")))} - {"script"}  # `script` only compiles
+        runs = lambda p: {o for o, v in m["oracles"].items() if hit(p, v.get("run"))}
+        for old, (new, _) in sorted(self._new_places().items()):
+            with self.subTest(old=old, new=new):
+                self.assertLessEqual(types(old), types(new))
+                self.assertLessEqual(runs(old), runs(new))
+
+    def test_agent_okf_checks_class_in_the_new_place(self):
+        """HOM-1809 A1: each file of the three folders has the class of the HOM-1797 table in its unit folder."""
+        e, want = ".ai/platform/engine/", self._new_places()
+        owners = (REPO / ".github/CODEOWNERS").read_text().splitlines()
+        for old, (new, cls) in sorted(want.items()):
+            with self.subTest(old=old, new=new):
+                self.assertEqual(am.classify(new), cls)
+                self.assertGreaterEqual(cls, am.classify(old), "a lower class than today")
+        for n in ("automerge", "klasy.json", "test_automerge.py"):
+            self.assertIn("/%spr-flow/kod/%s @pawellinkshell" % (e, n), owners)
+        # only the package of merge_guard is class B; its units and install files stay the owner's
+        for n in ("merge-guard.service", "merge_guard.py", "README.md"):
+            self.assertIsNone(am.classify(e + "merge-guard/kod/" + n), n)
+        for unit in ("handoff", "ledger", "okf", "checks"):  # a symlink in place of the folder
+            self.assertIsNone(am.classify(e + unit + "/kod"), unit)
 
     def test_new_kod_roots_keep_deploy_class(self):
         # HOM-1670: kod/ in the other roots of KORZENIE keeps the class of deploy/<x>/ too
@@ -487,7 +565,7 @@ class UnitTest(unittest.TestCase):
 
 WF_TEXT = "name: agent-eval-rfc\n"
 WF_SHA = hashlib.sha256(WF_TEXT.encode()).hexdigest()
-MATRIX_TEXT = (Path(__file__).resolve().parents[2] / ".ai/verifiability-matrix.json").read_text()
+MATRIX_TEXT = (REPO / ".ai/verifiability-matrix.json").read_text()
 
 
 def eval_run(rid="aaaaaaaaaaaa", sha=SHA, fail=(), created="2026-11-29T10:00:00Z",
@@ -813,7 +891,9 @@ class EndToEndTest(unittest.TestCase):
         self.content(BASE, name, "title: Homelab\n")
         self.content(SHA, name, head)
         # HOM-586: base rules of the second review and its passed run
-        for path in (".github/CODEOWNERS", "scripts/checks/check_secrets.py"):
+        secrets = next(p for p in (d + "/check_secrets.py" for d in (".ai/platform/engine/checks/kod", "scripts/checks"))
+                       if (REPO / p).exists())
+        for path in (".github/CODEOWNERS", secrets):
             self.content(BASE, path, (REPO / path).read_text())
         self.content(BASE, ".ai/platform/services/homepage/agent/agent.yaml",
                      "name: homepage\nwrite_paths: [deploy/homepage/**, docs/homepage.md]\n")
@@ -835,7 +915,7 @@ class EndToEndTest(unittest.TestCase):
     def modules_only(self, module):
         """class_b on a base where the only agent file is the module `module`."""
         self.class_b("title: Homelab\n")
-        shutil.rmtree(self.tmp / "contents" / BASE / ".ai/platform")
+        shutil.rmtree(self.tmp / "contents" / BASE / ".ai/platform/services")
         self.content(BASE, ".ai/modules/%s/agent/agent.yaml" % module,
                      "name: %s\nwrite_paths: [deploy/homepage/**, docs/homepage.md]\n" % module)
 
@@ -889,7 +969,7 @@ class EndToEndTest(unittest.TestCase):
     def test_hom1137_old_only_agent_does_not_cover(self):
         """HOM-1137: the old service folder is not read, so it covers no class B path."""
         self.class_b("title: Homelab\n")
-        shutil.rmtree(self.tmp / "contents" / BASE / ".ai/platform")
+        shutil.rmtree(self.tmp / "contents" / BASE / ".ai/platform/services")
         self.content(BASE, ".ai/modules/other/agent/agent.yaml", "name: other\n")
         self.content(BASE, ".ai/stary/services/homepage/agent.yaml",  # an unread old folder (HOM-1457)
                      "name: homepage\nwrite_paths: [deploy/homepage/**, docs/homepage.md]\n")

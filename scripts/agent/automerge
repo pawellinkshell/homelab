@@ -86,19 +86,29 @@ import sys
 import urllib.parse
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / ".ai/platform/engine/orca/kod"))
+HERE = Path(__file__).resolve().parent
+ROOT = next((p for p in HERE.parents if (p / ".ai").is_dir()), HERE.parents[1])
+
+
+def _kod(unit, name, old="scripts/agent"):
+    """New unit folder first, then the old one (HOM-1809)."""
+    new = ROOT / ".ai/platform/engine" / unit / "kod" / name
+    return new if new.exists() else ROOT / old / name
+
+
+sys.path[:0] = [str(ROOT / d) for d in (
+    ".ai/platform/engine/orca/kod", ".ai/platform/engine/ledger/kod", "scripts/agent")]
 import emisja  # noqa: E402  HOM-1455: one ledger event helper
 import rejestr  # noqa: E402  HOM-659: Orca run registry
 
 HOME = Path.home()
 GH = os.environ.get("AUTOMERGE_GH", str(HOME / ".local/bin/gh"))
-ETYKIETY = os.environ.get("PR_ETYKIETY_BIN", str(Path(__file__).resolve().parent / "pr-etykiety"))
+ETYKIETY = os.environ.get("PR_ETYKIETY_BIN", str(_kod("pr-flow", "pr-etykiety")))
 KILL_SWITCH = Path(os.environ.get("AUTOMERGE_DISABLED_FILE",
                                   HOME / ".config/homelab/automerge-disabled"))
 LOG = Path(os.environ.get("AUTOMERGE_LOG", HOME / ".local/state/claude-automerge/log.jsonl"))
-ZDARZENIE = os.environ.get("ZDARZENIE_BIN", str(Path(__file__).resolve().parent / "zdarzenie"))
-RECENZJA_B = os.environ.get("AUTOMERGE_RECENZJA_B", str(Path(__file__).resolve().parent / "recenzja-b"))
+ZDARZENIE = os.environ.get("ZDARZENIE_BIN", str(_kod("ledger", "zdarzenie")))
+RECENZJA_B = os.environ.get("AUTOMERGE_RECENZJA_B", str(_kod("pr-flow", "recenzja-b")))
 SECOND_WORKFLOW = "pr-review-b"  # HOM-586: second, independent review of class B
 LAUNCHER_LINE = "Launcher: merge-guard"  # HOM-1277: same header line as scripts/agent/pr-review
 # HOM-761: the pre-merge eval of matrix type model-prompt (Clean Agent M9)
@@ -113,8 +123,8 @@ OVERRIDE_FILE = os.environ.get("AUTOMERGE_EVAL_OVERRIDE", "/etc/homelab/eval-ove
 ROUNDS_FILE = os.environ.get("AUTOMERGE_ROUNDS_FILE", "/etc/homelab/merge-guard-rundy")
 B_LINE = re.compile(r"(\d{1,9})\s+B\s+([0-9a-f]{40})\s+HOM-\d+(?:\s.*)?")
 
-MERGE_GUARD_TRYB = Path(__file__).resolve().parent / "merge_guard" / "tryb.py"  # HOM-824
-KLASY_FILE = Path(__file__).resolve().parent / "klasy.json"
+MERGE_GUARD_TRYB = _kod("merge-guard", "merge_guard/tryb.py")  # HOM-824
+KLASY_FILE = HERE / "klasy.json"
 KLASY = json.loads(KLASY_FILE.read_text())
 APP_STACKS = tuple(KLASY["stosy"])
 COMPONENTS = tuple(KLASY["komponenty"])
@@ -123,7 +133,7 @@ GREEN = {"success", "skipped", "neutral"}
 # run, so a newer green run never re-runs them; automerge judges them again itself (check_forma).
 DESCRIPTION_STEPS = ("Forma PR i commitów",)
 CHECK_FORMA = os.environ.get("AUTOMERGE_CHECK_FORMA",
-                             str(Path(__file__).resolve().parent.parent / "checks/check_forma.py"))
+                             str(_kod("checks", "check_forma.py", "scripts/checks")))
 
 
 
@@ -986,7 +996,7 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+    sys.path[:0] = [str(ROOT / d) for d in (".ai/platform/engine/claude-code/kod", "scripts/agent")]
     import zdalnie  # HOM-757: on the owner's laptop this runs in CT 103
     zdalnie.przekaz("automerge", sys.argv[1:])
     main()

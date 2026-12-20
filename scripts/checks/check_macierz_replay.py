@@ -18,9 +18,11 @@ import os
 import subprocess
 import sys
 import time
+from pathlib import Path
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-MACIERZ = os.path.join(ROOT, "scripts", "agent", "macierz")
+ROOT = str(next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), Path(__file__).resolve().parents[2]))
+_MACIERZ = [os.path.join(ROOT, d, "macierz") for d in (".ai/platform/engine/pr-flow/kod", "scripts/agent")]  # HOM-1809
+MACIERZ = next((p for p in _MACIERZ if os.path.exists(p)), _MACIERZ[-1])
 LEDGER = os.environ.get("ZDARZENIA_PLIK", os.path.expanduser("~/.local/state/homelab/zdarzenia.jsonl"))
 DAYS = 14
 

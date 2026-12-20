@@ -66,7 +66,7 @@ def issue_task(issue, orca=None):
     res = (orca or silnik.Orca()).linear("issue", issue)
     data = ((res or {}).get("result") or {}).get("issue") if isinstance(res, dict) else None
     if not data:
-        tool = os.path.join(silnik.ROOT, "scripts", "agent", "linear")
+        tool = silnik.agent_script("pr-flow", "linear")
         rc, out = silnik.sh([sys.executable, tool, "get", issue, "--json"], timeout=60)
         if rc != 0:
             raise silnik.WorkflowError("cannot read %s from Linear: %s" % (issue, out.strip()[-300:]))

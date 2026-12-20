@@ -37,8 +37,9 @@ import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+ROOT = str(next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), Path(__file__).resolve().parents[2]))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import miniyaml  # noqa: E402
 
@@ -52,7 +53,8 @@ RESOURCE = re.compile(r"^(?P<repo>.+?)/blob/(?P<ref>[^/]+)/(?P<path>[^#]+)#L(?P<
 HEX = re.compile(r"^[0-9a-f]{%d}$" % SHA_LEN)
 EVENT = "factory.okf_card.verified"
 ACTOR = "claude-code/homelab"
-ZDARZENIE = os.environ.get("ZDARZENIE_BIN", os.path.join(ROOT, "scripts", "agent", "zdarzenie"))
+_ZDARZENIE = [os.path.join(ROOT, d, "zdarzenie") for d in (".ai/platform/engine/ledger/kod", "scripts/agent")]  # HOM-1810
+ZDARZENIE = os.environ.get("ZDARZENIE_BIN", next((p for p in _ZDARZENIE if os.path.exists(p)), _ZDARZENIE[-1]))
 
 
 def git(*args, root=ROOT):
@@ -115,7 +117,7 @@ def parse_resource(res, repo):
 
 def _check_okf():
     """check_okf holds the one list of card places; imported late because it imports this module."""
-    sys.path.insert(0, os.path.join(ROOT, "scripts", "checks"))
+    sys.path[:0] = [os.path.join(ROOT, d) for d in (".ai/platform/engine/checks/kod", "scripts/checks")]  # HOM-1810
     import check_okf
     return check_okf
 

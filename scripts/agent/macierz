@@ -90,11 +90,20 @@ from pathlib import Path
 from types import SimpleNamespace
 
 HERE = Path(__file__).resolve().parent
+ROOT = next((p for p in HERE.parents if (p / ".ai").is_dir()), HERE.parent.parent)
+
+
+def _kod(unit, name):
+    """New unit folder first, then scripts/agent (HOM-1810)."""
+    new = ROOT / ".ai/platform/engine" / unit / "kod" / name
+    return str(new if new.exists() else ROOT / "scripts/agent" / name)
+
+
 LINEAR = os.environ.get("MACIERZ_LINEAR", str(HERE / "linear"))
-SESJE_STAN = os.environ.get("MACIERZ_SESJE_STAN", str(HERE / "sesje-stan"))
+SESJE_STAN = os.environ.get("MACIERZ_SESJE_STAN", _kod("handoff", "sesje-stan"))
 AFFECTED = os.environ.get("MACIERZ_AFFECTED", str(HERE / "affected-paths"))
-ZDARZENIE = os.environ.get("ZDARZENIE_BIN", str(HERE / "zdarzenie"))
-POJEMNOSC = os.environ.get("MACIERZ_POJEMNOSC", str(HERE / "pojemnosc"))
+ZDARZENIE = os.environ.get("ZDARZENIE_BIN", _kod("ledger", "zdarzenie"))
+POJEMNOSC = os.environ.get("MACIERZ_POJEMNOSC", _kod("tokens", "pojemnosc"))
 GH = os.environ.get("MACIERZ_GH") or shutil.which("gh") or os.path.expanduser("~/.local/bin/gh")
 HISTORIA = os.environ.get("MACIERZ_HISTORIA",
                           os.path.expanduser("~/.local/state/homelab/macierz-stan.jsonl"))
@@ -810,10 +819,12 @@ def date_arg(s):
 
 def load_ref(ref, tmp):
     """The macierz of git REF (with that REF's pojemnosc, else the current one) as a module."""
-    root = HERE.parent.parent
-    for name in ("macierz", "pojemnosc"):
-        r = subprocess.run(["git", "-C", str(root), "show", f"{ref}:scripts/agent/{name}"],
-                           capture_output=True, text=True, timeout=60)
+    for name, unit in (("macierz", "pr-flow"), ("pojemnosc", "tokens")):
+        for path in (f".ai/platform/engine/{unit}/kod/{name}", f"scripts/agent/{name}"):  # HOM-1810
+            r = subprocess.run(["git", "-C", str(ROOT), "show", f"{ref}:{path}"],
+                               capture_output=True, text=True, timeout=60)
+            if r.returncode == 0:
+                break
         if r.returncode != 0:
             if name == "macierz":
                 raise RuntimeError(f"git show {ref}: " + (r.stderr or r.stdout).strip()[:200])

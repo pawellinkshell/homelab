@@ -66,14 +66,25 @@ import re
 import subprocess
 from urllib.parse import quote
 import sys
+from pathlib import Path
 from typing import NamedTuple
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(os.path.dirname(HERE))
-LINEAR = os.environ.get("PR_UTWORZ_LINEAR", os.path.join(HERE, "linear"))
+ROOT = str(next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()),
+                Path(__file__).resolve().parent.parent.parent))
+
+
+def _kod(unit, name, old="scripts/agent"):
+    """New unit folder first, then the old one (HOM-1810)."""
+    new = os.path.join(ROOT, ".ai/platform/engine", unit, "kod", name)
+    return new if os.path.exists(new) else os.path.join(ROOT, old, name)
+
+
+LINEAR = os.environ.get("PR_UTWORZ_LINEAR", _kod("pr-flow", "linear"))
+CHECK_OKF = _kod("checks", "check_okf.py", "scripts/checks")
 
 _loader = importlib.machinery.SourceFileLoader(
-    "check_forma", os.path.join(ROOT, "scripts", "checks", "check_forma.py"))
+    "check_forma", _kod("checks", "check_forma.py", "scripts/checks"))
 _spec = importlib.util.spec_from_loader("check_forma", _loader)
 cf = importlib.util.module_from_spec(_spec)  # type: ignore[arg-type]
 _loader.exec_module(cf)
@@ -334,7 +345,7 @@ def delta_findings(body, files, paths, base, head):
     never the working tree). `paths` are the cards the delta must name. Front matter that cannot be
     read blocks here, so the missing-key check cannot be switched off by breaking it."""
     kd = cf.dowody()
-    okf = cf.module("check_okf", os.path.join(HERE, os.pardir, "checks", "check_okf.py"))
+    okf = cf.module("check_okf", CHECK_OKF)
     texts, out = {}, []
 
     def show(rev, path):  # "" when git has no such file: the card is then „not checked”, which blocks

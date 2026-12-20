@@ -26,13 +26,15 @@ import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import miniyaml  # noqa: E402
 import module_contracts  # noqa: E402
 import stosy  # noqa: E402 - module_contracts puts .ai/platform/services/smoke/kod on the path
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+ROOT = str(next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), Path(__file__).resolve().parents[2]))
+OKF_DIR = Path(__file__).resolve().parent.relative_to(ROOT).as_posix() + "/"
 # HOM-872 (epic HOM-867): module cards whose code_refs hold deploy/<s>/** get generated.md too,
 # and the host from manifest `ct` is described by the compute card with that vmid.
 MODULES_DIR = ".ai/modules"
@@ -84,8 +86,8 @@ def image_ref(image):
 
 def inputs_of(service, root=ROOT):
     """Repo path prefixes generated.md of a service is computed from."""
-    return (stack_dir(service, root) + "/", HOMEPAGE_SERVICES, BACKUP_DIR + "/", "scripts/okf/",
-            agent_home(service, root)[0] + "/", f"{PLATFORM_DIR}/{service}/", COMPUTE_DIR + "/", MODULES_DIR + "/")
+    return (stack_dir(service, root) + "/", HOMEPAGE_SERVICES, BACKUP_DIR + "/",
+            OKF_DIR, agent_home(service, root)[0] + "/", f"{PLATFORM_DIR}/{service}/", COMPUTE_DIR + "/", MODULES_DIR + "/")
 
 
 def frontmatter(root, rel):

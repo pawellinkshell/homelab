@@ -209,7 +209,9 @@ def load_linear(repo_root):
     """The agent's Linear API client (scripts/agent/linear, HOM-210) as a module."""
     import importlib.machinery
     import importlib.util
-    path = os.path.join(repo_root, "scripts/agent/linear")
+    path = os.path.join(repo_root, ".ai/platform/engine/pr-flow/kod/linear")  # HOM-1810: new place first
+    if not os.path.exists(path):
+        path = os.path.join(repo_root, "scripts/agent/linear")
     loader = importlib.machinery.SourceFileLoader("hl_linear", path)
     mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("hl_linear", loader))
     loader.exec_module(mod)
