@@ -551,8 +551,9 @@ def affected(issues):
     """{issue: [path]} via affected-paths compute() and collision_paths()."""
     ap = load("affected_paths_mod", AFFECTED)
     classify = ap.classify_fn()
+    files = ap.tracked(ap.REPO)  # once per gather (HOM-1880), not per issue
     return {i["issue"]: collision_paths(ap.compute(f'{i["title"]}\n{i.get("description") or ""}',
-                                                   classify=classify)["paths"])
+                                                   classify=classify, files=files)["paths"])
             for i in issues}
 
 

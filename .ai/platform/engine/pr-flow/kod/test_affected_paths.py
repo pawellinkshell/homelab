@@ -206,7 +206,7 @@ class Cli(Base):
         # compute(repo=REPO) binds the real repo at import, so patch its default too: a real service
         # folder (e.g. jellyfin, class C agent.yaml) must not change the fake repo's answer (HOM-489).
         with mock.patch.object(AP, "REPO", self.repo), mock.patch.dict(os.environ, env or {}), \
-                mock.patch.object(AP.compute, "__defaults__", (self.repo, None)), \
+                mock.patch.object(AP.compute, "__defaults__", (self.repo, None, None)), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = AP.main(argv)
         return code, out.getvalue(), err.getvalue()
@@ -306,6 +306,31 @@ class StackPaths(Base):  # HOM-1155: stack paths come from .ai/platform/services
         paths, _ = self.run_("Stos `foo`.")
         self.assertIn(".ai/modules/foo/card.md", paths)
         self.assertEqual(paths["docs/media.md"]["source"][0], "module:foo")
+
+
+class MatchesCache(unittest.TestCase):
+    """HOM-1880: matches() scanned every tracked file per call (6000 calls per issue = ~5 s each);
+    one file list now answers a repeated ref from a cache, and a new list never reuses it."""
+
+    class Counting(list):
+        scans = 0
+
+        def __iter__(self):
+            type(self).scans += 1
+            return super().__iter__()
+
+    def test_same_list_scans_once_new_list_rescans(self):
+        files = self.Counting(["a/x.py", "a/y.py", "b/z.py"])
+        self.assertEqual(AP.matches("a/**", files), ["a/x.py", "a/y.py"])
+        n = self.Counting.scans
+        self.assertEqual(AP.matches("a/**", files), ["a/x.py", "a/y.py"])
+        self.assertEqual(self.Counting.scans, n)
+        self.assertEqual(AP.matches("a/**", ["a/q.py"]), ["a/q.py"])
+
+    def test_compute_with_given_files_equals_default(self):
+        files = AP.tracked(AP.REPO)
+        text = "zmiana w smoke.py i karta ai-capacity"
+        self.assertEqual(AP.compute(text, files=files), AP.compute(text))
 
 
 if __name__ == "__main__":

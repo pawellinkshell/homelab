@@ -142,8 +142,23 @@ def stacks(files):
     return sorted({stosy.stos_z_sciezki(f) for f in files} - {None})
 
 
+_MATCHES = {"files": None, "by_ref": {}}
+
+
 def matches(ref, files):
-    """Files covered by a path, a directory ('x/') or a glob ('x/**')."""
+    """Files covered by a path, a directory ('x/') or a glob ('x/**').
+
+    HOM-1880: cached per file list (the list object itself); compute() asks the same few
+    hundred refs for every issue and the linear scan was ~13 min of one macierz gather.
+    shortcut: a list changed in place keeps its old answers, pass a new list instead."""
+    if _MATCHES["files"] is not files:
+        _MATCHES["files"], _MATCHES["by_ref"] = files, {}
+    if ref not in _MATCHES["by_ref"]:
+        _MATCHES["by_ref"][ref] = _matches(ref, files)
+    return _MATCHES["by_ref"][ref]
+
+
+def _matches(ref, files):
     ref = ref.rstrip("/") if not any(c in ref for c in "*?[") else ref
     if any(c in ref for c in "*?["):
         base = ref.split("**")[0]
@@ -205,9 +220,9 @@ def class_of(path, classify):
     return classify(probe) or "owner"
 
 
-def compute(text, repo=REPO, classify=None):
+def compute(text, repo=REPO, classify=None, files=None):
     classify = classify or classify_fn()
-    files = tracked(repo)
+    files = files if files is not None else tracked(repo)
     card_refs = cards(repo)
     text = clean(text)
     found = {}  # path -> {"new": bool, "source": [..]}

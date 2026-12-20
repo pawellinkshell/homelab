@@ -118,6 +118,8 @@ Kopia: stan jest w nocnym `vzdump` CT 103 i odtwarza się sam (pierwszy przebieg
 
 `ssh pve-op deploy pr-flow` (komponent w `.ai/platform/services/pve-op/kod/policy.toml`, `manifest.json` obok). Kopia: brak danych do kopiowania, stan odtwarza się sam; CT 103 jest w nocnym `vzdump`. Aktualizacje: Python i system przez `unattended-upgrades`; skrypty z repo przez `pve-op deploy`.
 
+Czas `macierz gather` (HOM-1880): pomiar `cProfile` na CT 103 pokazał, że prawie cały czas (ok 4,6 s na zadanie, razem ok 13 min dla 165 zadań) to `matches()` w `affected-paths`, liniowe przeszukanie wszystkich plików repo ok 6000 razy na zadanie. Lista plików jest teraz brana raz na przebieg (`affected-paths compute(files=…)`), a `matches()` pamięta wynik dla danej listy; cały krok `affected` trwa ok 9 s, wynik jest ten sam.
+
 ```bash
 python3 .ai/platform/engine/pr-flow/kod/test_nadzorca.py
 python3 .ai/platform/engine/pr-flow/kod/test_pr_powiadomienia.py
