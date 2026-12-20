@@ -4,7 +4,7 @@ description: Platform standard for verifiability - every change type has its ora
 domain: agent-factory
 code_refs: [.ai/verifiability-matrix.json]
 docs: [docs/agent-handoff.md, docs/clean-ai-workflow.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T17:36:32Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
 stale_after: "2027-03-04"
 ---
 # Standard: verifiability

@@ -39,9 +39,7 @@ def katalogi(root):
 
 
 def _automerge():
-    path = ROOT / ".ai/platform/engine/pr-flow/kod/automerge"  # HOM-1810: new place first
-    if not path.exists():
-        path = ROOT / "scripts/agent/automerge"
+    path = ROOT / ".ai/platform/engine/pr-flow/kod/automerge"
     loader = importlib.machinery.SourceFileLoader("automerge_audyt", str(path))
     spec = importlib.util.spec_from_loader(loader.name, loader)
     mod = importlib.util.module_from_spec(spec)

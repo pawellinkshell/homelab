@@ -12,7 +12,7 @@ Reguły:
 - kotwice poza docs/ liczone są jak na GitHubie (te same znaki, powtórzone: `-1`, `-2`,
   bez `{ #id }`), bo tych plików MkDocs nie buduje,
 - nagłówki podkreślane (`===`, `---`) nie są rozpoznawane: w repo ich nie ma,
-- `@/ścieżka` i `okf:<korzeń>/<ścieżka>` rozwiązuje scripts/okf/refs.py (HOM-892, .ai/okf-format.md),
+- `@/ścieżka` i `okf:<korzeń>/<ścieżka>` rozwiązuje .ai/platform/engine/okf/kod/refs.py (HOM-892, .ai/okf-format.md),
 - pomijane są adresy ze schematem (https:, mailto: itp.)
   oraz linki w blokach kodu i w `kodzie w linii`,
 - wyjątek (HOM-1806): pełny adres GitHub do pliku .md tego repo na `main` z `#kotwicą` jest sprawdzany
@@ -33,7 +33,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 _REPO = next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), Path(__file__).resolve().parents[2])
-sys.path[:0] = [str(_REPO / d) for d in (".ai/platform/engine/okf/kod", "scripts/okf")]  # HOM-1809
+sys.path.insert(0, str(_REPO / ".ai/platform/engine/okf/kod"))
 import refs  # noqa: E402
 
 LINK_RE = re.compile(r"\[[^\]]*\]\(\s*(<[^>]*>|[^)\s]*)[^)]*\)")
@@ -175,7 +175,7 @@ def check_file(path):
         before, _, fragment = target.partition("#")
         rel = unquote(before.split("?", 1)[0])
         if rel:
-            if refs.is_ref(rel):  # @/ and okf: (HOM-892, scripts/okf/refs.py)
+            if refs.is_ref(rel):  # @/ and okf: (HOM-892, .ai/platform/engine/okf/kod/refs.py)
                 full, err = refs.resolve_ref(path, rel, ".")
                 if err:
                     errors.append(f"{path}:{no}: {target} — {err}")

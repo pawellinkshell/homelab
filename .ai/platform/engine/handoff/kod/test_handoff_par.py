@@ -29,7 +29,10 @@ def load_par(parallel):
 class Override(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.TemporaryDirectory()
-        self.fake = Path(self.d.name) / "handoff"
+        self.fake = Path(self.d.name) / "handoff/kod/handoff"  # the brake is beside it, in tokens/kod
+        self.brake = Path(self.d.name) / "tokens/kod/pojemnosc"
+        self.fake.parent.mkdir(parents=True)
+        self.brake.parent.mkdir(parents=True)
         self.fake.write_text(FAKE)
 
     def tearDown(self):
@@ -55,12 +58,11 @@ class Override(unittest.TestCase):
     def test_fallback_without_worktree(self):
         par = load_par(4)
         par.WT = "/nonexistent/main-ro"
-        # ~/homelab of this host decides: the new folder, or the old one before the move (HOM-1821)
-        self.assertRegex(par.handoff_path(), r"homelab/(\.ai/platform/engine/handoff/kod|scripts/agent)/handoff$")
+        self.assertRegex(par.handoff_path(), r"homelab/\.ai/platform/engine/handoff/kod/handoff$")
 
 
     def fake_brake(self, sloty, poziom):
-        (Path(self.d.name) / "pojemnosc").write_text(
+        self.brake.write_text(
             "def zasoby():\n    return {}\n"
             "def hamulec(z, par):\n    return {'sloty': min(%d, par), 'poziom': %d, "
             "'powod': 'zasoby: PSI CPU 70%%'}\n" % (sloty, poziom))
@@ -89,7 +91,7 @@ class Override(unittest.TestCase):
             self.assertEqual(m.active_handoffs(), [])
         finally:
             os.environ.pop("HANDOFF_PAR_BEZ_HAMULCA")
-        (Path(self.d.name) / "pojemnosc").write_text("raise RuntimeError('broken')\n")
+        self.brake.write_text("raise RuntimeError('broken')\n")
         m = load_par(4).load(str(self.fake))
         m.BUSY[:] = ["a", "b"]
         self.assertEqual(m.active_handoffs(), [])

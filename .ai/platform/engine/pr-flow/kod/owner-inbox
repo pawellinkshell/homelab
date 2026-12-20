@@ -65,9 +65,8 @@ REPO = next((p for p in HERE.parents if (p / ".ai").is_dir()), HERE.parent.paren
 
 
 def _kod(unit, name):
-    """New unit folder first, then scripts/agent (HOM-1810)."""
-    new = REPO / ".ai/platform/engine" / unit / "kod" / name
-    return str(new if new.exists() else REPO / "scripts/agent" / name)
+    """Path of a script in its engine unit."""
+    return str(REPO / ".ai/platform/engine" / unit / "kod" / name)
 
 
 sys.path.insert(0, os.path.dirname(_kod("pr-flow", "ewaluacja_pr.py")))

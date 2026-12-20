@@ -66,9 +66,8 @@ ROOT = next((p for p in HERE.parents if (p / ".ai").is_dir()), HERE.parent.paren
 
 
 def _kod(unit, name):
-    """New unit folder first, then scripts/agent (HOM-1810)."""
-    new = ROOT / ".ai/platform/engine" / unit / "kod" / name
-    return str(new if new.exists() else ROOT / "scripts/agent" / name)
+    """Path of a script in its engine unit."""
+    return str(ROOT / ".ai/platform/engine" / unit / "kod" / name)
 
 
 ZDARZENIE = os.environ.get("ZDARZENIE_BIN", _kod("ledger", "zdarzenie"))

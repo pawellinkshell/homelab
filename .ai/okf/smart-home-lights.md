@@ -4,7 +4,7 @@ description: Power-gated room lights, HA areas and the Dom dashboard, Hue scenes
 domain: home
 code_refs: [.ai/modules/homeassistant/kod/dom.py]
 docs: [.ai/modules/homeassistant/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T15:41:15Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
 stale_after: "2027-02-22"
 ---
 # Smart home: room lights, areas, dashboard, Assist exposure

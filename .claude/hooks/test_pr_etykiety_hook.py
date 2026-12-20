@@ -42,10 +42,10 @@ class Hook(unittest.TestCase):
     def test_pr_utworz_labels(self):
         """HOM-645: pr-utworz creates the PR; --dry-run and --edytuj create none."""
         url = "https://github.com/o/r/pull/695\n"
-        _, called = self.run_hook('scripts/agent/pr-utworz --issue HOM-1 --tytul "x" --zmiany z', url)
+        _, called = self.run_hook('.ai/platform/engine/pr-flow/kod/pr-utworz --issue HOM-1 --tytul "x" --zmiany z', url)
         self.assertEqual(called, "695")
         for flag in ("--dry-run", "--edytuj 695"):
-            out, called = self.run_hook('scripts/agent/pr-utworz %s --issue HOM-1 --tytul x' % flag, url)
+            out, called = self.run_hook('.ai/platform/engine/pr-flow/kod/pr-utworz %s --issue HOM-1 --tytul x' % flag, url)
             self.assertEqual((out, called), ("", None), flag)
 
     def test_no_url_no_call(self):

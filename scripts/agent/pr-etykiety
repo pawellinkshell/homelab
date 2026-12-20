@@ -1,9 +1,0 @@
-#!/usr/bin/env python3
-"""Old path of .ai/platform/engine/pr-flow/kod/pr-etykiety for .github/workflows/pr-etykiety.yml (HOM-1824).
-Removed in HOM-1821, after the workflow names the new path."""
-import os
-import sys
-
-NEW = os.path.join(os.path.dirname(os.path.realpath(__file__)), "../../.ai/platform/engine/pr-flow/kod/pr-etykiety")
-if __name__ == "__main__":
-    os.execv(sys.executable, [sys.executable, NEW, *sys.argv[1:]])

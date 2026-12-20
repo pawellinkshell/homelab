@@ -8,10 +8,7 @@ CLAUDE.md @pawellinkshell
 CLAUDE.local.md @pawellinkshell
 .claude/ @pawellinkshell
 /.github/ @pawellinkshell
-/scripts/agent/automerge @pawellinkshell
-/scripts/agent/test_automerge.py @pawellinkshell
-/scripts/agent/klasy.json @pawellinkshell
-/scripts/checks/ @pawellinkshell
+/scripts/ @pawellinkshell
 /.ai/platform/engine/pr-flow/kod/automerge @pawellinkshell
 /.ai/platform/engine/pr-flow/kod/test_automerge.py @pawellinkshell
 /.ai/platform/engine/pr-flow/kod/klasy.json @pawellinkshell
@@ -55,5 +52,4 @@ AGENTS.md @pawellinkshell
 /.gitmodules @pawellinkshell
 
 # Inside a class C pattern but not class C
-/scripts/checks/test_*.py
 /.ai/platform/engine/checks/kod/test_*.py

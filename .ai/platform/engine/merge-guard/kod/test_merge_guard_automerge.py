@@ -704,7 +704,7 @@ class Parsing(unittest.TestCase):
         self.assertIn("vaultwarden", known)
         self.assertIn("immich", known)  # RECZNE: renowacja comments „wdrożenie ręczne”
         files = [{"filename": f} for f in ("deploy/homepage/a", "deploy/nowystos/x",
-                                           "deploy/README.md", "scripts/agent/x")]
+                                           "deploy/README.md", "scripts/raport/x")]
         self.assertEqual(dirs_of(files, known), ["homepage"])
 
 
@@ -727,7 +727,7 @@ class StackPathsFromResolver(unittest.TestCase):
         return found
 
     def test_parity_for_every_stack_with_a_manifest(self):
-        edge = ["deploy/README.md", "deploy/homepage", "scripts/agent/x", "x/deploy/homepage/a",
+        edge = ["deploy/README.md", "deploy/homepage", "scripts/raport/x", "x/deploy/homepage/a",
                 ".ai/modules/homepage/module.yaml", ""]
         stacks = self.stacks()
         known = set(stacks)
@@ -758,13 +758,12 @@ class StackPathsFromResolver(unittest.TestCase):
         self.assertIn("brak.py", said[-1])
 
     def test_import_as_the_services_do(self):
-        # merge-guard*.service: python3 -m, cwd = the checkout, PYTHONPATH = the unit folder, then scripts/agent
+        # merge-guard*.service: python3 -m, cwd = the checkout, PYTHONPATH = the unit folder
         code = ("from merge_guard import __main__, web, sources, wdrozenie; "
                 "s = sources.stosy().stos_z_sciezki; "
                 "print(wdrozenie.deploy_dirs([{'filename': 'deploy/homepage/a'}], {'homepage'}, s))")
         env = {k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}
-        env.update(PYTHONPATH=os.pathsep.join((HERE, os.path.join(sources.ROOT, "scripts", "agent"))),
-                   PYTHONDONTWRITEBYTECODE="1")
+        env.update(PYTHONPATH=HERE, PYTHONDONTWRITEBYTECODE="1")
         r = subprocess.run([sys.executable, "-c", code], cwd=sources.ROOT, env=env,
                            capture_output=True, text=True, timeout=60)
         self.assertEqual((r.returncode, r.stdout.splitlines()), (0, ["['homepage']"]),

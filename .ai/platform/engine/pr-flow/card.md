@@ -4,7 +4,7 @@ description: Engine part pr-flow - the path of a PR from CI to merge and deploy 
 domain: agent-factory
 code_refs: [.ai/platform/engine/pr-flow/kod/**]
 docs: [docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T20:21:45Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T20:48:36Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: pr-flow (merge-guard and the PR path)
@@ -24,7 +24,6 @@ Part of [engine](../card.md). Runs in [claude](okf:infra/compute/claude) (CT 103
 - pve-op component `pr-flow` (`kod/`): `nadzorca` and `pr-powiadomienia` with their timers; `ssh pve-op deploy pr-flow` (HOM-1781). [kod/README.md]
 - `macierz gather` time (HOM-1880, `cProfile` on CT 103): ~13 min came from `affected-paths` `matches()` scanning every tracked file ~6000 times per issue; `macierz` now passes one file list to `compute(files=…)` and `matches()` caches per list (~9 s for 165 issues). [`.ai/platform/engine/pr-flow/kod/affected-paths` `matches`; `.ai/platform/engine/pr-flow/kod/test_affected_paths.py` `MatchesCache`]
 - Agent scripts in the same `kod/`, run from a checkout of `main`, not installed or deployed: `linear` (Linear client), `macierz` (which issues can start), `owner-inbox`, `affected-paths` (HOM-1818), `automerge` with `klasy.json` (class C), `pr-review`, `recenzja-b`, `etap2`, `ewaluacja_pr.py`, `kryteria-dowody`, `podziel-pr`, `pr-utworz`, `pr-etykiety` (HOM-1819). [kod/README.md]
-- `scripts/agent/pr-etykiety` is a stub that runs the file here: the workflow `pr-etykiety.yml` still names the old path (HOM-1824); HOM-1821 deletes it. [kod/README.md]
 
 ## Do
 - Own the CI result and the review loop until merged (policy [pr-loop](../../policies/pr-loop.md)).

@@ -4,7 +4,7 @@ description: Langfuse in CT 110 for LLM agent traces; langfuse-import sends CT 1
 domain: foundations
 code_refs: [.ai/modules/langfuse/kod/**, .ai/platform/engine/langfuse/kod/**, .ai/infra/compute/claude/kod/ct103-langfuse.timer, .ai/infra/compute/claude/kod/ct103-zadanie]
 docs: [.ai/modules/langfuse/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T11:27:59Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
 stale_after: "2027-02-21"
 ---
 # Langfuse: LLM agent traces

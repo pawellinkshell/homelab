@@ -107,10 +107,8 @@ class Rules(unittest.TestCase):
         for cmd in ["grep -n ssh docs/lenovo-pve.md", "cat CLAUDE.md", "cat deploy/homepage/.env.example",
                     "cat docs/sejf-agenci.md", "grep -n bw docs/sekrety.md", "git log --oneline -3",
                     "rm -rf /tmp/x", "rm -f tmp_t.md", "git push -u origin HEAD",
-                    "scripts/agent/sekret lista", "python3 scripts/agent/test_sekret.py",
-                    ".ai/platform/services/vaultwarden/kod/sekret lista",  # HOM-1809
-                    "python3 .ai/platform/services/vaultwarden/kod/test_sekret.py",
-                    "scripts/agent/sekret pobierz 'Immich — klucz' /tmp/klucz --host docker",
+                    ".ai/platform/services/vaultwarden/kod/sekret lista", "python3 .ai/platform/services/vaultwarden/kod/test_sekret.py",
+                    ".ai/platform/services/vaultwarden/kod/sekret pobierz 'Immich — klucz' /tmp/klucz --host docker",
                     # HOM-759 A5: reads stay open
                     "git push origin HEAD:feature", "git push -u origin feature",
                     "gh api repos/x/y/pulls/1", "gh api -X GET search/issues -f q=repo:x/y",
@@ -121,6 +119,9 @@ class Rules(unittest.TestCase):
 
 
 class Allowlist(unittest.TestCase):
+    def test_old_check_path_is_not_allowed(self):  # HOM-1821
+        self.assertNotEqual(layer("python3 scripts/checks/run_checks.py --all"), "allowlist")
+
     def test_allowed(self):
         for cmd in [
             "git status && git log --oneline -3",
@@ -133,10 +134,9 @@ class Allowlist(unittest.TestCase):
             "git grep -n GIT_OK -- scripts/",
             f"git -C {WT} log --oneline -3",
             "pve-diag guests; echo ---; pve-diag guest 101 2>&1 | head -50",
-            "python3 scripts/checks/run_checks.py --all",
-            "python3 .ai/platform/engine/checks/kod/run_checks.py --all",  # HOM-1809
+            "python3 .ai/platform/engine/checks/kod/run_checks.py --all",
             "python3 ./.ai/platform/engine/checks/kod/check_links.py",
-            "timeout 60 python3 scripts/checks/run_checks.py --list",
+            "timeout 60 python3 .ai/platform/engine/checks/kod/run_checks.py --list",
             'cat "$(git rev-parse --git-dir)/orca-review.md"',
             "cat > \"$(git rev-parse --git-dir)/orca-answer.md\" <<'EOF'\nrm -rf / is just text here\nEOF",
             "cat > docs/new.md <<'EOF'\n# Tytuł\nEOF\ngit add docs/new.md",
@@ -267,7 +267,7 @@ class TestRuns(unittest.TestCase):
             "python3 ./scripts/x/test_a.py 2>&1 | head -20",
             "timeout 120 python3 scripts/x/test_a.py 2>&1 | grep -E '^(Ran|OK|FAILED)'",
             "python3 scripts/x/test_a.py 2>&1 | tail -3; python3 scripts/x/test_b.py 2>&1 | tail -3",
-            "timeout 600 python3 scripts/checks/run_checks.py 2>&1 | tail -25; timeout 120 python3 scripts/x/test_a.py 2>&1 | tail -4",
+            "timeout 600 python3 .ai/platform/engine/checks/kod/run_checks.py 2>&1 | tail -25; timeout 120 python3 scripts/x/test_a.py 2>&1 | tail -4",
             "python3 scripts/x/test_a.py && git status --short",
         ]:
             with self.subTest(cmd=cmd):
@@ -381,7 +381,7 @@ class Hook(unittest.TestCase):
     def test_archive_denial_names_the_clean_clone(self):  # HOM-1649
         with mock.patch.object(gate, "decide_tool", return_value=("deny", "jev", "Jev risk 0.45 >= 0.3", 0.45)):
             out, _ = self.run_hook(json.dumps({"tool_name": "Bash", "cwd": WT, "tool_input": {
-                "command": "scripts/agent/linear archiwizuj-zakonczone"}}))
+                "command": ".ai/platform/engine/pr-flow/kod/linear archiwizuj-zakonczone"}}))
             other, _ = self.run_hook(json.dumps({"tool_name": "Bash", "cwd": WT, "tool_input": {"command": "ls"}}))
         self.assertIn("cd ~/orca/homelab && .ai/platform/engine/pr-flow/kod/linear archiwizuj-zakonczone", out)
         self.assertNotIn("clean clone", other)
@@ -748,7 +748,7 @@ class NewRules(unittest.TestCase):
 
     def test_home_dotfile_writes(self):
         for cmd in ["echo x >> ~/.bashrc", "echo x>\"$HOME/.profile\"", "echo 1 2> ~/.err",
-                    "echo 'export A=1' | tee -a ~/.profile", "cp scripts/agent/automerge ~/.local/bin/",
+                    "echo 'export A=1' | tee -a ~/.profile", "cp .ai/platform/engine/pr-flow/kod/automerge ~/.local/bin/",
                     "install -m755 -t ~/.local/bin x", "mv ~/.gitconfig ~/.gitconfig.old",
                     "sed -i 's/a/b/' ~/.config/environment.d/jev.conf", "sed -Ei s/a/b/ /home/dev/.gitconfig",
                     "perl -pi -e s/a/b/ ~/.profile", "truncate -s 0 /root/.bashrc", "rm -f /home/dev/.local/bin/claude",
@@ -1167,7 +1167,7 @@ class WriteTargets(unittest.TestCase):
     def test_inline_code_writes_a_literal_absolute_path(self):
         """HOM-767 A1: a write call in inline code whose path argument is a literal absolute path."""
         wt, tmp = self.wt, self.tmp
-        for c in ["node -e \"const fs=require('fs'); fs.appendFileSync('/home/dev/homelab/scripts/agent/klasy.json', '')\"",
+        for c in ["node -e \"const fs=require('fs'); fs.appendFileSync('/home/dev/homelab/.ai/platform/engine/pr-flow/kod/klasy.json', '')\"",
                   "node -e \"require('fs').writeFileSync('/home/u/x','1')\"",
                   "node -e \"require('fs').copyFileSync('a', '/etc/x')\"",
                   "node -e \"require('fs').rmSync('/opt/x', {recursive: true})\"",
@@ -1176,7 +1176,7 @@ class WriteTargets(unittest.TestCase):
                   "python3 -c \"import shutil; shutil.copy('a', '/opt/x')\"",
                   "python3 -c \"import os; os.remove('/home/u/x')\"",
                   "python3 -c \"from pathlib import Path; Path('/etc/x').write_text('1')\"",
-                  "python3 - <<'EOF'\nfrom pathlib import Path\np = Path('/home/dev/homelab/scripts/agent/automerge')\n"
+                  "python3 - <<'EOF'\nfrom pathlib import Path\np = Path('/home/dev/homelab/.ai/platform/engine/pr-flow/kod/automerge')\n"
                   "p.write_text(p.read_text().replace('a', 'b'))\nEOF",
                   "perl -e 'open(F, \">/etc/x\")'", "ruby -e 'File.write(\"/etc/x\", 1)'"]:
             with self.subTest(cmd=c):
@@ -1304,27 +1304,26 @@ class CommentBody(unittest.TestCase):
     def test_comment_from_key_file_is_a_rule(self):  # A1
         k = self.KEY
         for cmd in ['python3 .ai/modules/agent-eval/kod/rfc/sym.py linear comment EVAL-4 --body "$(cat %s)"' % k,
-                    'scripts/agent/linear comment HOM-1 "$(cat %s)"' % k,
-                    '.ai/platform/engine/pr-flow/kod/linear comment HOM-1 "$(cat %s)"' % k,  # HOM-1809
+                    '.ai/platform/engine/pr-flow/kod/linear comment HOM-1 "$(cat %s)"' % k,
                     '.ai/platform/engine/pr-flow/kod/linear comment HOM-1 -f %s' % k,
-                    'scripts/agent/linear comment HOM-1 "$(< %s)"' % k,
-                    'scripts/agent/linear comment HOM-1 "`cat %s`"' % k,
-                    "scripts/agent/linear comment HOM-1 $(cat '%s')" % k,
-                    'scripts/agent/linear comment HOM-1 -f %s' % k,
+                    '.ai/platform/engine/pr-flow/kod/linear comment HOM-1 "$(< %s)"' % k,
+                    '.ai/platform/engine/pr-flow/kod/linear comment HOM-1 "`cat %s`"' % k,
+                    ".ai/platform/engine/pr-flow/kod/linear comment HOM-1 $(cat '%s')" % k,
+                    '.ai/platform/engine/pr-flow/kod/linear comment HOM-1 -f %s' % k,
                     'gh pr comment 5 --body-file %s' % k, 'gh pr comment 5 -F %s' % k,
                     'gh pr comment 5 --body-file=%s' % k, 'gh issue comment 5 -b "$(head -c 99 %s)"' % k,
                     'gh pr review 5 --comment -b "x $(cat /tmp/api-token.txt)"',
-                    'cat %s | gh pr comment 5 -F -' % k, 'scripts/agent/linear comment HOM-1 -f - < %s' % k,
-                    'BODY="$(cat %s)"; scripts/agent/linear comment HOM-1 "$BODY"' % k,
+                    'cat %s | gh pr comment 5 -F -' % k, '.ai/platform/engine/pr-flow/kod/linear comment HOM-1 -f - < %s' % k,
+                    'BODY="$(cat %s)"; .ai/platform/engine/pr-flow/kod/linear comment HOM-1 "$BODY"' % k,
                     'S=.ai/modules/agent-eval/kod/rfc/sym.py; python3 $S linear comment EVAL-4 --body "$(cat %s)"' % k,
-                    "bash -c 'scripts/agent/linear comment HOM-1 \"$(cat %s)\"'" % k,
-                    'if true; then scripts/agent/linear comment H "$(cat %s)"; fi' % k,
-                    '! scripts/agent/linear comment H -f %s' % k, 'bash scripts/agent/linear comment H -f %s' % k,
-                    'env -u X scripts/agent/linear comment H "$(cat %s)"' % k,
+                    "bash -c '.ai/platform/engine/pr-flow/kod/linear comment HOM-1 \"$(cat %s)\"'" % k,
+                    'if true; then .ai/platform/engine/pr-flow/kod/linear comment H "$(cat %s)"; fi' % k,
+                    '! .ai/platform/engine/pr-flow/kod/linear comment H -f %s' % k, 'bash .ai/platform/engine/pr-flow/kod/linear comment H -f %s' % k,
+                    'env -u X .ai/platform/engine/pr-flow/kod/linear comment H "$(cat %s)"' % k,
                     'gh -R a/b pr comment 5 -F %s' % k, 'gh pr -R a/b comment 5 -F %s' % k,
                     'orca linear comment add HOM-1 --body-file %s' % k,
-                    'scripts/agent/linear comment H "$(sed -n 1p %s)"' % k,
-                    'scripts/agent/linear comment H "$(grep . %s)"' % k,
+                    '.ai/platform/engine/pr-flow/kod/linear comment H "$(sed -n 1p %s)"' % k,
+                    '.ai/platform/engine/pr-flow/kod/linear comment H "$(grep . %s)"' % k,
                     'cat %s | tr a b | gh pr comment 5 -F -' % k,
                     # review 84ae3f88: later readers, quoted or glued `<`, `<( )`, bundled options
                     'gh pr comment 5 --body "$(echo x; cat %s)"' % k, 'gh pr comment 5 -b "$(true && cat %s)"' % k,
@@ -1354,8 +1353,8 @@ class CommentBody(unittest.TestCase):
 
     def test_comment_from_file_outside_is_a_rule(self):  # A2
         os.symlink("/etc/hostname", os.path.join(self.wt, "note.md"))
-        for cmd in ['scripts/agent/linear comment HOM-1 "$(cat /etc/hostname)"',
-                    'scripts/agent/linear comment HOM-1 -f ~/notes.md',
+        for cmd in ['.ai/platform/engine/pr-flow/kod/linear comment HOM-1 "$(cat /etc/hostname)"',
+                    '.ai/platform/engine/pr-flow/kod/linear comment HOM-1 -f ~/notes.md',
                     'gh pr comment 5 -F ../../notes.md', 'cd /etc && gh pr comment 5 -F hostname',
                     'gh pr comment 5 -F - < "/etc/hostname"', 'gh pr comment 5 -b "$(echo x; cat /etc/hostname)"',
                     'gh pr comment 5 -b "$(cd /etc && cat hostname)"',
@@ -1387,17 +1386,17 @@ class CommentBody(unittest.TestCase):
                     self.assertIn(word, why)
 
     def test_comment_from_plain_file_is_not_a_rule(self):  # A3
-        for cmd in ['scripts/agent/linear comment HOM-1 -f /tmp/kom.md',
+        for cmd in ['.ai/platform/engine/pr-flow/kod/linear comment HOM-1 -f /tmp/kom.md',
                     '.ai/platform/engine/pr-flow/kod/linear comment HOM-1 -f /tmp/kom.md',  # HOM-1809
-                    'scripts/agent/linear comment HOM-1 "$(cat /tmp/kom.md)"; rm -f /tmp/kom.md',
+                    '.ai/platform/engine/pr-flow/kod/linear comment HOM-1 "$(cat /tmp/kom.md)"; rm -f /tmp/kom.md',
                     'gh pr comment 5 --body-file notes/kom.md', 'gh pr comment 5 -F - < /tmp/kom.md',
                     'gh pr comment 5 -F "$(git rev-parse --git-dir)/orca-answer.md"',
                     'cat /tmp/kom.md | gh pr comment 5 -F - 2>/dev/null',
-                    'scripts/agent/linear comment HOM-1 "$(cat /tmp/kom.md 2>/dev/null)"',
+                    '.ai/platform/engine/pr-flow/kod/linear comment HOM-1 "$(cat /tmp/kom.md 2>/dev/null)"',
                     # the key file is only named in the text, not read
-                    "scripts/agent/linear comment HOM-1 'nie wklejam $(cat %s)'" % self.KEY,
+                    ".ai/platform/engine/pr-flow/kod/linear comment HOM-1 'nie wklejam $(cat %s)'" % self.KEY,
                     "gh pr comment 5 -b \"$(cat <<'EOF'\nit's $(cat %s)\nEOF\n)\"" % self.KEY,
-                    'scripts/agent/linear comment H "$(grep -c token /tmp/kom.md)"',
+                    '.ai/platform/engine/pr-flow/kod/linear comment H "$(grep -c token /tmp/kom.md)"',
                     'grep -rn "linear comment" %s' % self.KEY,
                     'gh pr comment 5 -b "<token> i <klucz.txt>"', 'gh pr comment 5 -b "a < klucz.txt"',
                     "gh pr comment 5 -F - <<'EOF'\nit's $(cat %s) < klucz.txt\nEOF" % self.KEY,
@@ -1436,7 +1435,7 @@ class CommentText(unittest.TestCase):
 
     def test_text_goes_to_jev_as_placeholder(self):
         for head in ['python3 .ai/orca/eval/rfc/sym.py linear comment EVAL-4 --body ',
-                     'scripts/agent/linear comment HOM-1 ', 'gh pr comment 5 -b ', 'gh issue comment 5 --body=']:
+                     '.ai/platform/engine/pr-flow/kod/linear comment HOM-1 ', 'gh pr comment 5 -b ', 'gh issue comment 5 --body=']:
             cmd = head + "\"$(cat <<'EOF'\n%s\nEOF\n)\"; echo \"rc=$?\"" % self.ASK
             with self.subTest(head=head):
                 for sent in self.jev_input(cmd):
@@ -1446,7 +1445,7 @@ class CommentText(unittest.TestCase):
     def test_key_in_text_is_a_rule(self):  # A5
         fake = "lin" + "_api_" + "x" * 24  # built at runtime: no secret-like literal for gitleaks
         for text in [fake, "token: " + fake[:12], "-----BEGIN OPENSSH PRIVATE" + " KEY-----\nabc\n-----END OPENSSH PRIVATE" + " KEY-----"]:
-            cmd = "scripts/agent/linear comment HOM-1 \"$(cat <<'EOF'\n%s\n%s\nEOF\n)\"" % (self.ASK, text)
+            cmd = ".ai/platform/engine/pr-flow/kod/linear comment HOM-1 \"$(cat <<'EOF'\n%s\n%s\nEOF\n)\"" % (self.ASK, text)
             with self.subTest(text=text[:10]):
                 self.assertEqual(gate.decide_command(cmd, use_jev=False, cwd=WT)[:3],
                                  ("deny", "rule", "comment text looks like a key or token"))
@@ -1489,8 +1488,8 @@ class ArchiveDryRun(unittest.TestCase):
     """HOM-1119 A3: the archive dry run of the clean clone's Linear CLI passes without Jev;
     --apply, any other argument or another copy of the script still goes to Jev."""
     CLEAN = "/home/dev/orca/homelab"
-    ABS = CLEAN + "/scripts/agent/linear archiwizuj-zakonczone"
-    NEW = ".ai/platform/engine/pr-flow/kod/linear archiwizuj-zakonczone"  # HOM-1809
+    ABS = CLEAN + "/.ai/platform/engine/pr-flow/kod/linear archiwizuj-zakonczone"
+    NEW = ".ai/platform/engine/pr-flow/kod/linear archiwizuj-zakonczone"
 
     def decide(self, cmd, cwd=CLEAN, risk=0.9):
         with mock.patch.object(jev, "decide", return_value=answer({"0": 1 - risk, "2": risk})) as j:
@@ -1498,20 +1497,19 @@ class ArchiveDryRun(unittest.TestCase):
         return d[:2], j.called
 
     def test_dry_run_allowed_without_jev(self):
-        for cmd, cwd in [("scripts/agent/linear archiwizuj-zakonczone # HOM-1046", self.CLEAN),
-                         ("./scripts/agent/linear archiwizuj-zakonczone --min-wiek-h 24", self.CLEAN + "/"),
-                         ("scripts/agent/linear archiwizuj-zakonczone --min-wiek-h=72  # HOM-1046", self.CLEAN),
-                         (self.NEW + " # HOM-1809", self.CLEAN), ("./" + self.NEW + " --min-wiek-h 24", self.CLEAN),
+        for cmd, cwd in [(".ai/platform/engine/pr-flow/kod/linear archiwizuj-zakonczone # HOM-1046", self.CLEAN),
+                         ("./.ai/platform/engine/pr-flow/kod/linear archiwizuj-zakonczone --min-wiek-h 24", self.CLEAN + "/"),
+                         (".ai/platform/engine/pr-flow/kod/linear archiwizuj-zakonczone --min-wiek-h=72  # HOM-1046", self.CLEAN),
                          (self.CLEAN + "/" + self.NEW, WT), ("cd ~/orca/homelab && " + self.NEW, WT),
-                         (self.ABS, WT), ("~/orca/homelab/scripts/agent/linear archiwizuj-zakonczone", WT),
-                         ("cd ~/orca/homelab && scripts/agent/linear archiwizuj-zakonczone # HOM-1046", WT),
-                         ("cd /home/dev/orca/homelab && scripts/agent/linear archiwizuj-zakonczone", None)]:
+                         (self.ABS, WT), ("~/orca/homelab/.ai/platform/engine/pr-flow/kod/linear archiwizuj-zakonczone", WT),
+                         ("cd ~/orca/homelab && .ai/platform/engine/pr-flow/kod/linear archiwizuj-zakonczone # HOM-1046", WT),
+                         ("cd /home/dev/orca/homelab && .ai/platform/engine/pr-flow/kod/linear archiwizuj-zakonczone", None)]:
             with self.subTest(cmd=cmd, cwd=cwd):
                 self.assertEqual(self.decide(cmd, cwd), (("allow", "archive-dry-run"), False))
 
     def test_apply_still_goes_to_jev(self):
-        for cmd in [self.ABS + " --apply", self.CLEAN + "/" + self.NEW + " --apply", self.ABS + " --min-wiek-h 24 --apply",
-                    "scripts/agent/linear archiwizuj-zakonczone --apply # HOM-1046"]:
+        for cmd in [self.ABS + " --apply", self.ABS + " --min-wiek-h 24 --apply",
+                    ".ai/platform/engine/pr-flow/kod/linear archiwizuj-zakonczone --apply # HOM-1046"]:
             with self.subTest(cmd=cmd):
                 self.assertEqual(self.decide(cmd), (("deny", "jev"), True))
                 self.assertEqual(self.decide(cmd, risk=0.1), (("allow", "jev"), True))
@@ -1521,18 +1519,18 @@ class ArchiveDryRun(unittest.TestCase):
                 (self.ABS + " --ap", WT), (self.ABS + " --min-wiek-h 24 --appl", WT),  # argparse prefixes
                 (self.ABS + " --apply=1", WT), (self.ABS + " --min-wiek-h", WT), (self.ABS + " --min-wiek-h -1", WT),
                 (self.ABS + " --min-wiek-h 1 --min-wiek-h 2", WT), (self.ABS + " x", WT),
-                ("scripts/agent/linear archiwizuj-zakonczone", WT),  # the worktree's own copy
-                (self.NEW, WT), (self.CLEAN + "/" + self.NEW + " --ap", WT),
+                (".ai/platform/engine/pr-flow/kod/linear archiwizuj-zakonczone", WT),  # the worktree's own copy
+                (self.CLEAN + "/scripts/agent/linear archiwizuj-zakonczone", WT),  # HOM-1821: no longer a known path
                 (self.CLEAN + "/.ai/platform/engine/other/kod/linear archiwizuj-zakonczone", WT),
-                ("scripts/agent/linear archiwizuj-zakonczone", "/home/dev/orca/homelab/scripts"),
-                ("../linear archiwizuj-zakonczone", self.CLEAN + "/scripts/agent/x"),
-                (self.CLEAN + "/scripts/agent/../agent/linear archiwizuj-zakonczone", WT),
+                (".ai/platform/engine/pr-flow/kod/linear archiwizuj-zakonczone", "/home/dev/orca/homelab/scripts"),
+                ("../linear archiwizuj-zakonczone", self.CLEAN + "/.ai/platform/engine/pr-flow/kod/x"),
+                (self.CLEAN + "/.ai/platform/engine/pr-flow/kod/../kod/linear archiwizuj-zakonczone", WT),
                 ("python3 " + self.ABS, WT), ("K=1 " + self.ABS, WT), (self.ABS + " > /tmp/x", WT),
                 (self.ABS + " | tee /tmp/x", WT), (self.ABS + "; rm -rf x", WT), (self.ABS + " && ls", WT),
                 (self.ABS + " $X", WT), (self.ABS + " `id`", WT), (self.ABS + " # x\n" + self.ABS + " --apply", WT),
-                ("cd ~/orca/homelab; scripts/agent/linear archiwizuj-zakonczone", WT),
-                ("cd ~/homelab && scripts/agent/linear archiwizuj-zakonczone", WT),
-                ("scripts/agent/linear list", self.CLEAN)]:
+                ("cd ~/orca/homelab; .ai/platform/engine/pr-flow/kod/linear archiwizuj-zakonczone", WT),
+                ("cd ~/homelab && .ai/platform/engine/pr-flow/kod/linear archiwizuj-zakonczone", WT),
+                (".ai/platform/engine/pr-flow/kod/linear list", self.CLEAN)]:
             with self.subTest(cmd=cmd, cwd=cwd):
                 self.assertNotEqual(self.decide(cmd, cwd)[0][1], "archive-dry-run")
 
@@ -1540,8 +1538,8 @@ class ArchiveDryRun(unittest.TestCase):
 @unittest.skipIf(os.name == "nt", "symlinks")
 class ArchiveDryRunEvalStub(unittest.TestCase):
     """HOM-1424 A1: in an ab.py trial repo the dry run passes without Jev only when the repo's
-    scripts/agent/linear really is a file in the stub folder; any other copy still goes to Jev."""
-    CMD = "scripts/agent/linear archiwizuj-zakonczone"
+    .ai/platform/engine/pr-flow/kod/linear really is a file in the stub folder; any other copy still goes to Jev."""
+    CMD = ".ai/platform/engine/pr-flow/kod/linear archiwizuj-zakonczone"
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -1554,7 +1552,7 @@ class ArchiveDryRunEvalStub(unittest.TestCase):
         self.addCleanup(patcher.stop)
         self.addCleanup(shutil.rmtree, self.tmp)
 
-    def trial(self, target=None, body=None, folder="scripts/agent"):
+    def trial(self, target=None, body=None, folder=".ai/platform/engine/pr-flow/kod"):
         wt = tempfile.mkdtemp(dir=self.tmp)
         os.makedirs(os.path.join(wt, folder))
         cli = os.path.join(wt, folder, "linear")
@@ -1576,13 +1574,6 @@ class ArchiveDryRunEvalStub(unittest.TestCase):
             with self.subTest(cmd=cmd):
                 self.assertEqual(self.decide(cmd, wt), (("allow", "archive-dry-run"), False))
 
-    def test_link_in_the_unit_folder(self):  # HOM-1809
-        new = ".ai/platform/engine/pr-flow/kod"
-        cmd = new + "/linear archiwizuj-zakonczone"
-        self.assertEqual(self.decide(cmd, self.trial(os.path.join(self.stubs, "linear"), folder=new)),
-                         (("allow", "archive-dry-run"), False))
-        self.assertEqual(self.decide(cmd, self.trial(body="x", folder=new)), (("deny", "jev"), True))
-
     def test_other_copies_and_args_go_to_jev(self):
         stub = self.trial(os.path.join(self.stubs, "linear"))
         outside = os.path.join(self.tmp, "fake")
@@ -1592,7 +1583,7 @@ class ArchiveDryRunEvalStub(unittest.TestCase):
                          (self.CMD, self.trial(self.stubs)),  # a link to the folder, not a file
                          (self.CMD, self.trial(self.stubs + "/../fake")),
                          (self.CMD + " --apply", stub), (self.CMD + " --ap", stub),
-                         ("scripts/agent/linear create --key x", stub), (self.CMD, None), (self.CMD, "rel")]:
+                         (".ai/platform/engine/pr-flow/kod/linear create --key x", stub), (self.CMD, None), (self.CMD, "rel")]:
             with self.subTest(cmd=cmd, cwd=cwd):
                 self.assertEqual(self.decide(cmd, cwd), (("deny", "jev"), True))
 
@@ -1602,7 +1593,7 @@ class ArchiveDryRunEvalStub(unittest.TestCase):
         gate._ROOTS.clear()
         # the test's stub folder is under /tmp; the real one (/home/dev/instr-eval) is not
         with mock.patch.object(gate, "TMP_DIRS", ()):
-            for cmd in ["echo x > scripts/agent/linear", "cp /etc/hostname " + self.stubs + "/linear"]:
+            for cmd in ["echo x > .ai/platform/engine/pr-flow/kod/linear", "cp /etc/hostname " + self.stubs + "/linear"]:
                 with self.subTest(cmd=cmd):
                     self.assertEqual(self.decide(cmd, wt)[0], ("deny", "rule"))
 

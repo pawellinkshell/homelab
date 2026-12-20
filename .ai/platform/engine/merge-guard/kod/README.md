@@ -247,10 +247,8 @@ pct exec 103 -- systemctl daemon-reload
 pct exec 103 -- systemctl restart merge-guard-ui.service
 ```
 
-`PYTHONPATH` w obu jednostkach wymienia dwa foldery pakietu `merge_guard`: nowy
-(`.ai/platform/engine/merge-guard/kod`) i stary (`scripts/agent`). Python pomija folder, którego nie
-ma, więc jednostki działają przed przenosinami pakietu i po nich (HOM-1810). Trzeba je zainstalować
-**przed** scaleniem przenosin. Sprawdzenie: obie usługi mają nową ścieżkę i działają:
+`PYTHONPATH` w obu jednostkach wskazuje folder pakietu `merge_guard`:
+`.ai/platform/engine/merge-guard/kod`. Sprawdzenie: obie usługi mają nową ścieżkę i działają:
 
 ```bash
 pct exec 103 -- systemctl show -p Environment merge-guard.service merge-guard-ui.service
@@ -259,7 +257,8 @@ pct exec 103 -- systemctl is-active merge-guard.service merge-guard-ui.service
 
 Wycofanie: przed instalacją zapisz kopie (`cp -p /etc/systemd/system/merge-guard.service
 /root/merge-guard.service.bak`, tak samo `-ui`), potem przywróć je tym samym `install`,
-`daemon-reload` i `restart`. Stare jednostki działają tylko, póki pakiet leży w `scripts/agent`.
+`daemon-reload` i `restart`. Jednostki sprzed HOM-1821 też działają: wymieniają
+ten sam folder jako pierwszy, a dopisany po nim stary Python pomija.
 
 ## Diagnostyka
 

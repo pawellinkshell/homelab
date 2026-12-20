@@ -55,7 +55,7 @@ BASE = {
     "prs": [{"number": 100, "title": "x", "body": "Closes HOM-5", "headRefName": "a",
              "files": ["deploy/homepage/config/services.yaml"]},
             {"number": 101, "title": "y", "body": "", "headRefName": "pawel/hom-6-z",
-             "files": ["scripts/agent/linear"]}],
+             "files": [".ai/platform/engine/pr-flow/kod/linear"]}],
     "sessions": [{"id": "s7", "name": "HOM-7 · impl · #1", "state": "working"},
                  {"id": "s8", "name": "homelab-ea", "state": "working"},
                  {"id": "s9", "name": "HOM-11 · impl · #2", "state": "finished"}],
@@ -64,8 +64,8 @@ BASE = {
                ev("REVIEW_FAIL", 10, pr=200, run="r4"), ev("REVIEW_PASS", 10, pr=200, run="r5"),
                ev("REVIEW_FAIL", 11, pr=201, run="q1")],
     "paths": {"HOM-1": ["deploy/homepage/**"], "HOM-5": ["deploy/homepage/config/services.yaml"],
-              "HOM-6": ["scripts/agent/linear"], "HOM-7": ["docs/agent-handoff.md"],
-              "HOM-10": ["docs/agent-handoff.md"], "HOM-11": ["scripts/agent/linear"]},
+              "HOM-6": [".ai/platform/engine/pr-flow/kod/linear"], "HOM-7": ["docs/agent-handoff.md"],
+              "HOM-10": ["docs/agent-handoff.md"], "HOM-11": [".ai/platform/engine/pr-flow/kod/linear"]},
 }
 
 
@@ -255,24 +255,24 @@ class DeterminismTest(unittest.TestCase):
 class PathsTest(unittest.TestCase):
     def test_overlap(self):
         yes = [("deploy/homepage/**", "deploy/homepage/config/services.yaml"),
-               ("deploy/homepage", "deploy/homepage/x"), ("scripts/agent/", "scripts/agent/linear"),
+               ("deploy/homepage", "deploy/homepage/x"), (".ai/platform/engine/pr-flow/kod/", ".ai/platform/engine/pr-flow/kod/linear"),
                ("docs/*.md", "docs/a.md"),
                (".ai/platform/services/*/kod/README.md", ".ai/platform/services/smoke/kod/README.md"),
                (".ai/platform/services/smoke/kod/**", ".ai/platform/**"), ("CLAUDE.md", "CLAUDE.md")]
         no = [("deploy/homepage/**", "deploy/home/x"), ("deploy/homepage", "deploy/homepage2"),
-              ("docs/a.md", "docs/b.md"), ("scripts/agent/linear", "scripts/agent/linear2")]
+              ("docs/a.md", "docs/b.md"), (".ai/platform/engine/pr-flow/kod/linear", ".ai/platform/engine/pr-flow/kod/linear2")]
         for a, b in yes:
             self.assertTrue(mz.overlap(a, b) and mz.overlap(b, a), (a, b))
         for a, b in no:
             self.assertFalse(mz.overlap(a, b) or mz.overlap(b, a), (a, b))
 
     def test_collision_paths_precise_first(self):
-        found = [{"path": "scripts/agent/macierz", "source": ["text"]},
+        found = [{"path": ".ai/platform/engine/pr-flow/kod/macierz", "source": ["text"]},
                  {"path": ".ai/platform/services/smoke/kod/**", "source": ["stack:smoke"]},
                  {"path": ".ai/orca/workflows/**", "source": ["card:orca"]},
-                 {"path": ".ai/okf/agent-workflow.md", "source": ["okf:scripts/agent/macierz"]},
+                 {"path": ".ai/okf/agent-workflow.md", "source": ["okf:.ai/platform/engine/pr-flow/kod/macierz"]},
                  {"path": "scripts/", "source": ["text"]}]
-        self.assertEqual(mz.collision_paths(found), [".ai/platform/services/smoke/kod/**", "scripts/agent/macierz"])
+        self.assertEqual(mz.collision_paths(found), [".ai/platform/engine/pr-flow/kod/macierz", ".ai/platform/services/smoke/kod/**"])
 
     def test_collision_paths_cards_when_nothing_precise(self):
         found = [{"path": ".ai/orca/workflows/**", "source": ["card:orca"]},
@@ -492,7 +492,7 @@ class ReplayTest(unittest.TestCase):
         self.assertIn("wersje (bazowa HEAD)", r.stdout)
         r = subprocess.run(cmd + ["--json"], capture_output=True, text=True, env=env)
         self.assertEqual(json.loads(r.stdout)["roznice"][0]["issue"], "HOM-2")
-        other = os.path.join(d, "macierz-nowa")                    # --wersja outside scripts/agent
+        other = os.path.join(d, "macierz-nowa")                    # --wersja outside its folder
         with open(SCRIPT) as src, open(other, "w") as dst:
             dst.write(src.read())
         env_w = {k: v for k, v in env.items() if k != "MACIERZ_POJEMNOSC"}

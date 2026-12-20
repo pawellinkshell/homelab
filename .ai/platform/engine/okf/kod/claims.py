@@ -53,8 +53,7 @@ RESOURCE = re.compile(r"^(?P<repo>.+?)/blob/(?P<ref>[^/]+)/(?P<path>[^#]+)#L(?P<
 HEX = re.compile(r"^[0-9a-f]{%d}$" % SHA_LEN)
 EVENT = "factory.okf_card.verified"
 ACTOR = "claude-code/homelab"
-_ZDARZENIE = [os.path.join(ROOT, d, "zdarzenie") for d in (".ai/platform/engine/ledger/kod", "scripts/agent")]  # HOM-1810
-ZDARZENIE = os.environ.get("ZDARZENIE_BIN", next((p for p in _ZDARZENIE if os.path.exists(p)), _ZDARZENIE[-1]))
+ZDARZENIE = os.environ.get("ZDARZENIE_BIN", os.path.join(ROOT, ".ai/platform/engine/ledger/kod/zdarzenie"))
 
 
 def git(*args, root=ROOT):
@@ -117,7 +116,7 @@ def parse_resource(res, repo):
 
 def _check_okf():
     """check_okf holds the one list of card places; imported late because it imports this module."""
-    sys.path[:0] = [os.path.join(ROOT, d) for d in (".ai/platform/engine/checks/kod", "scripts/checks")]  # HOM-1810
+    sys.path.insert(0, os.path.join(ROOT, ".ai/platform/engine/checks/kod"))
     import check_okf
     return check_okf
 

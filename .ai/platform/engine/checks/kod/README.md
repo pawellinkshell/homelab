@@ -28,6 +28,4 @@ Włącza go właściciel; domyślnie hook nie działa. Git bez ostrzeżenia pomi
 
 ## Stare ścieżki
 
-W `scripts/checks/` zostają tylko pliki przekazujące: `check_forma.py`, `check_ip_map.py`, `check_homepage.py`, `check_pr_ci_claim.py` (wołają je `.github/workflows/`, [HOM-1824](https://linear.app/pawel-linkshell-homelab/issue/HOM-1824)). Usunie je [HOM-1821](https://linear.app/pawel-linkshell-homelab/issue/HOM-1821), gdy workflowy będą wołać nowe ścieżki.
-
 Testy: `python3 .ai/platform/engine/checks/kod/test_run_checks.py` i pozostałe `test_*.py`.

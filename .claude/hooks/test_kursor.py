@@ -57,7 +57,7 @@ class Kursor(unittest.TestCase):
         self.tool(("100", "a"), {"file_path": "docs/x.md", "new_string": "HOM-999 i HOM-998"}, name="Edit")
         self.tool(("100", "a"), {"command": "git commit -m 'Mail: x (HOM-216)\n\nThe note comes with HOM-215'"})
         self.assertIn("pracowało nad: HOM-216", self.prompt(("100", "a"), "kontynuuj"))
-        self.tool(("100", "a"), {"command": "scripts/agent/handoff --issue HOM-224 'after HOM-215'"})
+        self.tool(("100", "a"), {"command": ".ai/platform/engine/handoff/kod/handoff --issue HOM-224 'after HOM-215'"})
         self.assertIn("pracowało nad: HOM-224", self.prompt(("100", "a"), "kontynuuj"))
 
     def test_branch_gives_the_issue_when_no_tool_names_one(self):

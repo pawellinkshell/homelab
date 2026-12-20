@@ -170,7 +170,7 @@ class GitModeTest(unittest.TestCase):
         self.compose = "# Opis: [README](../../docs/fb.md)\nservices:\n  fb:\n" + body
         self.readme = "# fb\n\nZobacz [opis](../../docs/fb.md).\n" + body
         for path, text in ((".github/CODEOWNERS", CODEOWNERS), (AGENT_YAML, AGENT),
-                           ("scripts/checks/check_secrets.py", SECRETS), (SRC, self.compose),
+                           (".ai/platform/engine/checks/kod/check_secrets.py", SECRETS), (SRC, self.compose),
                            (README_SRC, self.readme)):
             self.write(path, text)
         self.git("add", "-A")

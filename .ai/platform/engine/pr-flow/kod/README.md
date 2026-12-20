@@ -14,8 +14,6 @@ Skrypty agentów w tym katalogu (HOM-1818, HOM-1819) działają prosto z kopii `
 | `etap2`, `ewaluacja_pr.py`, `kryteria-dowody` | kontrole bez modelu przed recenzją: testy głowy, ewaluacja promptów, dowody kryteriów |
 | `pr-etykiety` | etykiety PR: klasa, obszar, recenzja, wdrożenie |
 
-`scripts/agent/pr-etykiety` tylko przekazuje wywołanie tutaj, bo stary adres ma jeszcze `.github/workflows/pr-etykiety.yml` ([HOM-1824](https://linear.app/pawel-linkshell-homelab/issue/HOM-1824)); usunie go [HOM-1821](https://linear.app/pawel-linkshell-homelab/issue/HOM-1821).
-
 Testy: `python3 -m unittest discover -s .ai/platform/engine/pr-flow/kod`.
 
 Jednostka z `deploy/claude-usage` (HOM-1781), działa w CT 103.

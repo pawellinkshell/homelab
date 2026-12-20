@@ -4,7 +4,7 @@ description: Homelab failure triage (HOM-689): .ai/platform/engine/triage/kod/zb
 domain: agent-factory
 code_refs: [.ai/platform/engine/triage/kod/zbierz, .ai/platform/engine/triage/kod/triage, .ai/platform/engine/triage/kod/test_triage.py, .ai/platform/engine/triage/kod/fixtures/**, .ai/orca/workflows/triage.yaml]
 docs: [docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T11:27:55Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
 stale_after: "2027-02-25"
 ---
 # Triage of failure signals

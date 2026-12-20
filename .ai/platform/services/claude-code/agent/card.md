@@ -3,7 +3,7 @@ type: Module
 description: CT 103 `claude` (192.168.51.15): Claude Code Remote Control sessions, handoff, supervisor, usage timer; managed settings in .ai/platform/engine/claude-code/kod.
 code_refs: [.ai/platform/engine/claude-code/kod/**, .ai/platform/services/claude-code/agent/events.yaml, .ai/platform/services/claude-code/agent/invariants.yaml, .ai/platform/services/claude-code/agent/agent.yaml]
 docs: [.ai/platform/engine/claude-code/kod/README.md, docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T11:28:03Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
 stale_after: "2027-02-22"
 ---
 # CT 103 `claude` (agent host) (host agent card)

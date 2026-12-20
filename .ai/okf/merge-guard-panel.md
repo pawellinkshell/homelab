@@ -4,7 +4,7 @@ description: merge-guard read-only panel on CT 103 :8090 (merge-guard-ui.service
 domain: agent-factory
 code_refs: [.ai/platform/engine/merge-guard/kod/merge_guard/web.py, .ai/platform/engine/merge-guard/kod/merge_guard/panel.html, .ai/platform/engine/merge-guard/kod/test_merge_guard_web.py, .ai/platform/engine/merge-guard/kod/merge-guard-ui.service, .ai/platform/engine/merge-guard-rundy/kod/merge-guard-rundy.py, .ai/platform/engine/merge-guard-rundy/kod/test_merge_guard_rundy.py, .ai/platform/engine/merge-guard-rundy/kod/zainstaluj, .ai/platform/engine/merge-guard-rundy/kod/merge-guard-rundy.service, .ai/platform/engine/merge-guard-rundy/kod/merge-guard-rundy-sync.service, .ai/platform/engine/merge-guard-rundy/kod/merge-guard-rundy-sync.timer]
 docs: [.ai/platform/engine/merge-guard/kod/README.md, .ai/platform/engine/merge-guard-rundy/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T11:27:57Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
 stale_after: "2027-03-01"
 ---
 # merge-guard panel (HOM-813, HOM-852, HOM-855, HOM-888, HOM-890, HOM-891, HOM-1011)

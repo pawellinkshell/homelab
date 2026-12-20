@@ -4,7 +4,7 @@ description: Platform standard for updates - every layer is updated automaticall
 domain: foundations
 code_refs: [.ai/platform/standards/updates/kod/README.md, .ai/infra/compute/claude/kod/node-update]
 docs: [.ai/platform/standards/updates/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T11:28:02Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
 stale_after: "2027-03-17"
 ---
 # Standard: updates

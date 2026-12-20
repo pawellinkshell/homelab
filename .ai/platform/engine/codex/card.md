@@ -4,7 +4,7 @@ description: Engine part codex - managed requirements and the SSH guard hook tha
 domain: agent-factory
 code_refs: [.ai/platform/engine/codex/kod/**]
 docs: [docs/klucze-ssh-agenta.md, docs/claude-gate.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T17:36:29Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
 stale_after: "2027-03-18"
 ---
 # Engine part: codex (laptop rules of Codex)

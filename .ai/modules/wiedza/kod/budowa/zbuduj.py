@@ -16,8 +16,7 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# HOM-1810: the new unit folder first, then scripts/checks
-sys.path[:0] = [os.path.join(HERE, *[".."] * 5, d) for d in (".ai/platform/engine/checks/kod", "scripts/checks")]
+sys.path.insert(0, os.path.join(HERE, *[".."] * 5, ".ai/platform/engine/checks/kod"))
 import check_okf as okf  # noqa: E402
 
 REPO_URL = "https://github.com/pawellinkshell/homelab/blob/main/"

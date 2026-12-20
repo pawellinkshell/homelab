@@ -5,7 +5,7 @@ description: What the agent factory did lives in the event ledger; Linear is pla
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-12-19T19:31:03Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T20:48:36Z}
 sources:
   - {id: event-storming, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/domains/README.md"}
   - {id: HOM-438, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-438"}
@@ -15,7 +15,7 @@ sources:
 Decided 2026-11-20 by the owner (event storming, all recommendations accepted).
 
 ## Context
-Task state lived in two places: Linear statuses and labels, and the ledger (`scripts/agent/zdarzenie`). They drifted.
+Task state lived in two places: Linear statuses and labels, and the ledger (`.ai/platform/engine/ledger/kod/zdarzenie`). They drifted.
 
 ## Decision
 The ledger is the source of truth for what the factory did (runs, checks, reviews, merges, deploys). Linear stays the plan and the conversation with the owner; a Linear status is a projection of the ledger.

@@ -1131,7 +1131,7 @@ MATRIX = {"oracles": {"st": {"kind": "static", "stage": "checks"},
                     {"id": "merge-guard", "name": "merge-guard", "static": ["st"],
                      "behavioral": ["be", "gh", "ad"], "review": ["r1", "r2"]},
                     {"id": "docs", "name": "documentation", "static": [], "behavioral": ["be"]}]}
-SITO = {"pliki": ["scripts/agent/merge_guard/web.py", "x.md"], "plikow": 2, "usuniete": ["x.md"],
+SITO = {"pliki": [".ai/platform/engine/merge-guard/kod/merge_guard/web.py", "x.md"], "plikow": 2, "usuniete": ["x.md"],
         "typy": ["any", "merge-guard"],
         "wybrane": [{"ok": True, "rodzaj": "static", "id": "st", "nazwa": "okf", "powod": "typ any",
                      "cache": True, "inne": "drop me"}],

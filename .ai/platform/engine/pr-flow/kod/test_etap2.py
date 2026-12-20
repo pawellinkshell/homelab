@@ -473,7 +473,7 @@ class RulesTest(unittest.TestCase):
         """HOM-1143: so the plan never needs the head's own policy file."""
         path, other = "deploy/pve-op/policy.toml", {"filename": "deploy/homepage/compose.yaml", "status": "modified"}
         entries = [{"filename": path, "status": s} for s in ("added", "modified", "removed", "changed")]
-        for new in ("docs/policy.md", "deploy/homepage/policy.toml", "scripts/agent/policy.toml"):
+        for new in ("docs/policy.md", "deploy/homepage/policy.toml", "scripts/raport/policy.toml"):
             entries.append({"filename": new, "previous_filename": path, "status": "renamed"})
         for old in ("docs/policy.toml", "deploy/homepage/policy.toml"):
             entries.append({"filename": path, "previous_filename": old, "status": "renamed"})
@@ -530,7 +530,7 @@ class RulesTest(unittest.TestCase):
 
 
 RUN_CHECKS_OUT = """Changed files vs origin/main (3):
-  scripts/agent/merge_guard/web.py
+  .ai/platform/engine/merge-guard/kod/merge_guard/web.py
   .ai/okf/merge-guard-panel.md
   old.txt (removed)
 
@@ -556,7 +556,7 @@ class SitoTest(unittest.TestCase):
 
     def test_a1_the_sieve_of_a_full_output(self):
         s = et.sito(RUN_CHECKS_OUT.splitlines())
-        self.assertEqual(s["pliki"], ["scripts/agent/merge_guard/web.py",
+        self.assertEqual(s["pliki"], [".ai/platform/engine/merge-guard/kod/merge_guard/web.py",
                                       ".ai/okf/merge-guard-panel.md", "old.txt"])
         self.assertEqual((s["plikow"], s["usuniete"]), (3, ["old.txt"]))
         self.assertEqual(s["typy"], ["any", "merge-guard", "okf-card"])
@@ -631,7 +631,7 @@ Summary:
 """
         out = RUN_CHECKS_OUT.replace("== check_okf.py", noisy + "== check_okf.py")
         s = et.sito(out.splitlines())
-        self.assertEqual(s["pliki"], ["scripts/agent/merge_guard/web.py",
+        self.assertEqual(s["pliki"], [".ai/platform/engine/merge-guard/kod/merge_guard/web.py",
                                       ".ai/okf/merge-guard-panel.md", "old.txt"])
         self.assertEqual(s["plikow"], 3)
         self.assertEqual(s["typy"], ["any", "merge-guard", "okf-card"])
@@ -811,7 +811,7 @@ class ReuseTest(unittest.TestCase):
 
     def test_a_pr_that_needs_no_policy_never_reads_it(self):
         none = {"wymagany": False, "ok": True, "cele": [], "braki": []}
-        for cls, files in (("A", STACK), ("C", STACK), ("B", [{"filename": "scripts/agent/x"}])):
+        for cls, files in (("A", STACK), ("C", STACK), ("B", [{"filename": ".ai/orca/workflows/x.yaml"}])):
             et.write_result(result(klasa=cls, plan_wdrozenia=none, plan_key=et.plan_key(PLAN, None)))
             self.fake_spawn()
             with self.broken(AssertionError("read")) as read:
@@ -1461,7 +1461,7 @@ class StopGroupTest(unittest.TestCase):
         path, pidfile = self.sleeper()
         harness = self.write("harness.py", "\n".join([
             "import concurrent.futures, sys",
-            "sys.path.insert(0, %r)" % os.path.dirname(os.path.join(et.ROOT, next(p for p in et.RUN_CHECKS if os.path.exists(os.path.join(et.ROOT, p))))),
+            "sys.path.insert(0, %r)" % os.path.dirname(os.path.join(et.ROOT, et.RUN_CHECKS)),
             "import run_checks",
             "run_checks.install_stop()",
             "with concurrent.futures.ThreadPoolExecutor(2) as pool:",
@@ -1495,7 +1495,7 @@ class StopGroupTest(unittest.TestCase):
     def test_pythonpath_is_not_inherited_other_env_is(self):
         # HOM-1861: merge-guard's PYTHONPATH names main's modules; the PR must import its own
         script = self.write("env.py", "import os\nprint(os.environ.get('PYTHONPATH'), os.environ.get('HOM_X'))\n")
-        with mock.patch.dict(os.environ, {"PYTHONPATH": "/main-ro/scripts/agent", "HOM_X": "keep"}):
+        with mock.patch.dict(os.environ, {"PYTHONPATH": "/main-ro/.ai/platform/engine/pr-flow/kod", "HOM_X": "keep"}):
             out, rc = et.run_group([sys.executable, script], self.d, 10)
         self.assertEqual((out, rc), ("None keep\n", 0))
 

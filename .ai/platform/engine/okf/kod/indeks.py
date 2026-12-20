@@ -19,8 +19,7 @@ from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 _REPO = next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), Path(HERE, "..", ".."))
-# HOM-1810: the new unit folder first, then scripts/checks
-sys.path[:0] = [*(str(_REPO / d) for d in (".ai/platform/engine/checks/kod", "scripts/checks")), HERE]
+sys.path[:0] = [str(_REPO / ".ai/platform/engine/checks/kod"), HERE]
 import check_okf as okf  # noqa: E402
 import miniyaml  # noqa: E402
 

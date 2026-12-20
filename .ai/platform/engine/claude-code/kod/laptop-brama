@@ -21,7 +21,7 @@ import threading
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[5]
-sys.path[:0] = [str(REPO / d) for d in (".ai/platform/engine/claude-code/kod", "scripts/agent")]  # HOM-1809
+sys.path.insert(0, str(REPO / ".ai/platform/engine/claude-code/kod"))
 import zdalnie  # noqa: E402
 
 lock = threading.Lock()

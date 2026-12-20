@@ -8,7 +8,7 @@ GET  /?pr=N&od=K&hom=HOM-xx  the form (plain HTML, no script): PR, the grant in 
              choice of the new grant, HOM-xx, the TOTP code. `od` and `hom` only preselect; the
              merge-guard panel links here for a PR with used-up rounds.
 POST /dodaj  form fields pr, n, hom, kod -> appends one line `<pr> <n> HOM-xx panel <UTC>` to the
-             rounds file merge-guard reads (scripts/agent/merge_guard/sources.extra_rounds: the
+             rounds file merge-guard reads (.ai/platform/engine/merge-guard/kod/merge_guard/sources.extra_rounds: the
              largest n of a PR counts) and shows the line written.
 GET  /b?pr=N&sha=S&hom=HOM-xx  HOM-1251: the form to dismiss the review B (Codex) findings of the
              head S (40 hex); the panel links here for a class B PR with a Codex FAIL.

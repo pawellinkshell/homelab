@@ -24,7 +24,7 @@ SRC, DST = "deploy/filebrowser/compose.yaml", ".ai/modules/filebrowser/kod/compo
 
 
 def reader():
-    base = {".github/CODEOWNERS": CODEOWNERS, "scripts/checks/check_secrets.py": SECRETS,
+    base = {".github/CODEOWNERS": CODEOWNERS, ".ai/platform/engine/checks/kod/check_secrets.py": SECRETS,
             ".ai/modules": '[{"name": "filebrowser", "type": "dir"}]', AGENT_YAML: AGENT}
     return base.get
 
@@ -186,7 +186,7 @@ class GitModeTest(unittest.TestCase):
         self.git("config", "user.email", "t@example.invalid")
         self.git("config", "user.name", "t")
         for path, text in ((".github/CODEOWNERS", CODEOWNERS), (AGENT_YAML, AGENT),
-                           ("scripts/checks/check_secrets.py", SECRETS),
+                           (".ai/platform/engine/checks/kod/check_secrets.py", SECRETS),
                            (SRC, "services:\n  fb:\n    image: x\n    restart: always\n")):
             self.write(path, text)
         self.git("add", "-A")

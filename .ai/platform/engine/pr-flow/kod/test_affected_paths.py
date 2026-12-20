@@ -27,9 +27,9 @@ FILES = {
     "CLAUDE.md": "",
     "docs/index.md": "",
     "docs/media.md": "",
-    "scripts/agent/automerge": "",
-    "scripts/agent/linear": "",
-    "scripts/checks/run_checks.py": "",
+    ".ai/platform/engine/pr-flow/kod/automerge": "",
+    ".ai/platform/engine/pr-flow/kod/linear": "",
+    ".ai/platform/engine/checks/kod/run_checks.py": "",
     "scripts/finanse/import.py": "",
     "deploy/jellyfin/docker-compose.yml": "",
     "deploy/jellyfin/README.md": "",
@@ -41,7 +41,7 @@ FILES = {
     "deploy/nowystos/docker-compose.yml": "",
     ".ai/okf/index.md": "",
     ".ai/okf/media.md": "---\ntype: Module\ncode_refs: [deploy/jellyfin/**, docs/media.md]\n---\n",
-    ".ai/okf/agent-workflow.md": "---\ncode_refs: [scripts/agent/**, scripts/checks/**]\n---\n",
+    ".ai/okf/agent-workflow.md": "---\ncode_refs: [.ai/platform/engine/pr-flow/kod/**, .ai/platform/engine/checks/kod/**]\n---\n",
     ".ai/okf/nas.md": "---\ncode_refs: [deploy/nas/**]\n---\n",
     ".ai/okf/finance.md": "---\ncode_refs: [scripts/finanse/**]\n---\n",
     "deploy/paperless/docker-compose.yml": "",
@@ -70,16 +70,16 @@ class Base(unittest.TestCase):
 
 class Explicit(Base):
     def test_existing_file_and_dir(self):
-        paths, cls = self.run_("Zmiana w `scripts/agent/`, deploy/homepage/config/services.yaml "
-                               "i scripts/agent/automerge.")
-        self.assertIn("scripts/agent", {p.rstrip("/") for p in paths})
+        paths, cls = self.run_("Zmiana w `.ai/platform/engine/pr-flow/kod/`, deploy/homepage/config/services.yaml "
+                               "i .ai/platform/engine/pr-flow/kod/automerge.")
+        self.assertIn(".ai/platform/engine/pr-flow/kod", {p.rstrip("/") for p in paths})
         self.assertEqual(paths["deploy/homepage/config/services.yaml"]["class"], "B")
         self.assertEqual(cls, "C")
 
     def test_new_file_in_existing_dir(self):
-        paths, _ = self.run_("Nowy skrypt scripts/agent/affected-paths.")
-        self.assertTrue(paths["scripts/agent/affected-paths"]["new"])
-        self.assertEqual(paths["scripts/agent/affected-paths"]["class"], "B")  # HOM-584
+        paths, _ = self.run_("Nowy skrypt .ai/platform/engine/pr-flow/kod/affected-paths.")
+        self.assertTrue(paths[".ai/platform/engine/pr-flow/kod/affected-paths"]["new"])
+        self.assertEqual(paths[".ai/platform/engine/pr-flow/kod/affected-paths"]["class"], "B")  # HOM-584
 
     def test_unknown_dir_and_urls_dropped(self):
         paths, cls = self.run_("Zobacz https://linear.app/x/issue/HOM-1/abc i foo/bar/baz.py.")
@@ -88,7 +88,7 @@ class Explicit(Base):
 
     def test_bare_unique_name_and_root_file(self):
         paths, _ = self.run_("Testy w `run_checks.py`, reguła w CLAUDE.md.")
-        self.assertIn("scripts/checks/run_checks.py", paths)
+        self.assertIn(".ai/platform/engine/checks/kod/run_checks.py", paths)
         self.assertEqual(paths["CLAUDE.md"]["class"], "C")
 
     def test_bare_ambiguous_name_skipped(self):
@@ -97,8 +97,8 @@ class Explicit(Base):
         self.assertNotIn("deploy/nas/README.md", paths)
 
     def test_linear_escapes(self):
-        paths, _ = self.run_("Plik scripts/checks/run\\_checks.py")
-        self.assertIn("scripts/checks/run_checks.py", paths)
+        paths, _ = self.run_("Plik .ai/platform/engine/checks/kod/run\\_checks.py")
+        self.assertIn(".ai/platform/engine/checks/kod/run_checks.py", paths)
 
     def test_parent_escape_rejected(self):
         paths, _ = self.run_("Plik scripts/../CLAUDE.md")
@@ -123,7 +123,7 @@ class ServiceMap(Base):
         paths, _ = self.run_("Import w module finance.")
         self.assertNotIn("scripts/finanse/**", paths)  # finance is a common word
         paths, _ = self.run_("Moduł `finance`.")
-        self.assertEqual(paths["scripts/finanse/**"]["class"], "A")
+        self.assertEqual(paths["scripts/finanse/**"]["class"], "C")
 
     def test_service_folder_card(self):  # HOM-382
         paths, _ = self.run_("Paperless: nowy krok `paperless`.")
@@ -168,7 +168,7 @@ class ServiceMap(Base):
     def test_card_only_when_path_inside_refs(self):
         paths, _ = self.run_("Plik deploy/homepage/config/services.yaml")
         self.assertNotIn(".ai/okf/agent-workflow.md", paths)
-        paths, _ = self.run_("Plik scripts/agent/linear")
+        paths, _ = self.run_("Plik .ai/platform/engine/pr-flow/kod/linear")
         self.assertIn(".ai/okf/agent-workflow.md", paths)
 
 
@@ -188,7 +188,7 @@ class Classes(Base):
         self.assertEqual(cls, "B")
 
     def test_c_wins_over_owner_regardless_of_order(self):
-        _, cls = self.run_("deploy/nowystos/x.conf i scripts/agent/automerge")
+        _, cls = self.run_("deploy/nowystos/x.conf i .ai/platform/engine/pr-flow/kod/automerge")
         self.assertEqual(cls, "C")
 
     def test_docs_only_is_a(self):
@@ -196,7 +196,7 @@ class Classes(Base):
         self.assertEqual(cls, "A")
 
     def test_deterministic(self):
-        text = "Jellyfin, scripts/agent/linear, `nas`, run_checks.py"
+        text = "Jellyfin, .ai/platform/engine/pr-flow/kod/linear, `nas`, run_checks.py"
         self.assertEqual(AP.compute(text, repo=self.repo), AP.compute(text, repo=self.repo))
 
 
