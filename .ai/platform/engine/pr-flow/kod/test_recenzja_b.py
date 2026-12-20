@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/agent/recenzja-b, the deterministic checks of the second review (HOM-586)."""
+"""Tests for .ai/platform/engine/pr-flow/kod/recenzja-b, the deterministic checks of the second review (HOM-586)."""
 import importlib.machinery
 import importlib.util
 import os
@@ -19,7 +19,7 @@ def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the pro
 
 
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parent.parent
+REPO = HERE.parents[4]
 SCRIPT = HERE / "recenzja-b"
 _loader = importlib.machinery.SourceFileLoader("recenzja_b", str(SCRIPT))
 _spec = importlib.util.spec_from_loader("recenzja_b", _loader)
@@ -268,7 +268,7 @@ class FindingsTest(unittest.TestCase):
 
     def test_same_dir_order_as_kontekst(self):
         # HOM-991: K3 mirrors the HOM-928 reader (it reads the base, kontekst the working tree)
-        loader = importlib.machinery.SourceFileLoader("kontekst_991", str(HERE.parents[1] / ".ai/platform/engine/handoff/kod/kontekst"))
+        loader = importlib.machinery.SourceFileLoader("kontekst_991", str(HERE.parents[4] / ".ai/platform/engine/handoff/kod/kontekst"))
         kontekst = importlib.util.module_from_spec(importlib.util.spec_from_loader("kontekst_991", loader))
         loader.exec_module(kontekst)
         # HOM-1127: kontekst reads the platform service root too, in the same order as K3

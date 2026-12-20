@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """recenzja-b: deterministic checks of the second, independent review of a class B PR (HOM-586).
 
-Class B merges itself (scripts/agent/automerge). Besides the first review (`pr-review`) it
+Class B merges itself (.ai/platform/engine/pr-flow/kod/automerge). Besides the first review (`pr-review`) it
 needs a second voice: the Orca workflow `pr-review-b` (another prompt and model) and these
 checks, which hold no model judgement. Every rule reads its data from the base, never from the
 PR, so a PR cannot loosen the rules that judge it:

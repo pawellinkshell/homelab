@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/agent/pr-review with a fake `gh` and a fake Orca engine and registry (HOM-86, HOM-1326)."""
+"""Tests for .ai/platform/engine/pr-flow/kod/pr-review with a fake `gh` and a fake Orca engine and registry (HOM-86, HOM-1326)."""
 import importlib.machinery
 import importlib.util
 import json
@@ -566,20 +566,20 @@ class PrReviewTest(unittest.TestCase):
                        "- `.ai/okf/orca.md`: Zmienione: opis\n")
         pr["files"] += [{"path": "deploy/homepage/compose.yaml"}, {"path": ".ai/okf/orca.md"}]
         (self.tmp / "pr.json").write_text(json.dumps(pr))
-        card = (PR_REVIEW.parents[2] / ".ai/okf/orca.md").read_text().split("\n")
+        card = (PR_REVIEW.parents[5] / ".ai/okf/orca.md").read_text().split("\n")
         at = next(n for n, line in enumerate(card, 1) if line.startswith("domain:"))
         (self.tmp / "pr.diff").write_text(
             "diff --git a/.ai/okf/orca.md b/.ai/okf/orca.md\n--- a/.ai/okf/orca.md\n+++ b/.ai/okf/orca.md\n"
             "@@ -%d,1 +%d,1 @@\n-%s\n+domain: b\n" % (at, at, card[at - 1]) +
-            "diff --git a/scripts/agent/kryteria-dowody b/scripts/agent/kryteria-dowody\n"
-            "--- a/scripts/agent/kryteria-dowody\n+++ b/scripts/agent/kryteria-dowody\n"
+            "diff --git a/.ai/platform/engine/pr-flow/kod/kryteria-dowody b/.ai/platform/engine/pr-flow/kod/kryteria-dowody\n"
+            "--- a/.ai/platform/engine/pr-flow/kod/kryteria-dowody\n+++ b/.ai/platform/engine/pr-flow/kod/kryteria-dowody\n"
             "@@ -1,1 +1,2 @@\n+    ap.add_argument(\"--zzz-nowa\")\n")
         r = self.start()
         header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
         self.assertEqual([l[:60] for l in header.splitlines()[3:]], [
             "E: card delta for .ai/okf/orca.md does not name the changed ",
             "E: deploy command missing: PR changes stack homepage but the",
-            "E: warning (not FAIL): flag --zzz-nowa of scripts/agent/kryt"], r.stderr)
+            "E: warning (not FAIL): flag --zzz-nowa of .ai/platform/engin"], r.stderr)
         # Review B round 5 B3: the diff is of the reviewed head, not of the PR number.
         self.assertIn("/compare/%s...%s" % ("b" * 40, SHA), (self.tmp / "compare").read_text())
 
@@ -657,7 +657,7 @@ class PrReviewTest(unittest.TestCase):
         self.env["PR_REVIEW_DOWODY"] = str(PR_REVIEW.with_name("kryteria-dowody"))
         (self.tmp / "pr.diff").write_bytes(
             b"diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n+\xff\xfe\n"
-            b"diff --git a/scripts/agent/kryteria-dowody b/scripts/agent/kryteria-dowody\n"
+            b"diff --git a/.ai/platform/engine/pr-flow/kod/kryteria-dowody b/.ai/platform/engine/pr-flow/kod/kryteria-dowody\n"
             b"@@ -1,1 +1,2 @@\n+    ap.add_argument(\"--zzz-nowa\")\n")
         gh = (self.tmp / "gh").read_text().replace(
             'print(open(d + "/pr.diff").read(), end="")',
@@ -727,7 +727,7 @@ class PrReviewTest(unittest.TestCase):
         self.assertNotIn("K: ", json.loads((self.tmp / "posted.json").read_text())["task"])
 
     def test_real_decision_cards(self):
-        self.env["PR_REVIEW_DECYZJE"] = str(PR_REVIEW.parents[2] / ".ai" / "platform" / "decisions")
+        self.env["PR_REVIEW_DECYZJE"] = str(PR_REVIEW.parents[5] / ".ai" / "platform" / "decisions")
         self.start()
         header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
         rows = [l for l in header.splitlines() if l.startswith("K: ")]
@@ -740,7 +740,7 @@ class PrReviewTest(unittest.TestCase):
 
     def test_decision_rows_from_origin_main(self):
         # Without PR_REVIEW_DECYZJE the cards come from origin/main, not the PR's worktree.
-        root = PR_REVIEW.parents[2]
+        root = PR_REVIEW.parents[5]
         ls = subprocess.run(["git", "-C", str(root), "ls-tree", "--name-only", "origin/main",
                              ".ai/platform/decisions/"], capture_output=True, text=True)
         if ls.returncode or not ls.stdout.strip():
@@ -783,7 +783,7 @@ class PrReviewTest(unittest.TestCase):
         loader.exec_module(mod)  # main() runs only as a script, so this only defines names
         dirs = list(mod.FORMA_DIRS)
         self.assertIn(".ai/platform/engine/orca/kod", dirs)
-        root = PR_REVIEW.parents[2]
+        root = PR_REVIEW.parents[5]
         # as pr-review does, only the paths the tree has
         have = subprocess.run(["git", "-C", str(root), "ls-tree", "-d", "--name-only", "HEAD", *dirs],
                               capture_output=True, text=True, check=True)
@@ -836,7 +836,7 @@ class PrReviewTest(unittest.TestCase):
             self.assertEqual("\nF: pass" in header, code == 0, header)
 
     def test_real_matrix_rows(self):
-        self.env["PR_REVIEW_MATRIX"] = str(PR_REVIEW.parents[2] / ".ai" / "verifiability-matrix.json")
+        self.env["PR_REVIEW_MATRIX"] = str(PR_REVIEW.parents[5] / ".ai" / "verifiability-matrix.json")
         self.start()
         header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
         self.assertNotIn("\nV: any | ", header)  # HOM-743: the engine runs run_checks.py itself (S2)
@@ -849,7 +849,7 @@ class PrReviewTest(unittest.TestCase):
         pr = json.loads((self.tmp / "pr.json").read_text())
         pr["files"] = [{"path": ".ai/orca/workflows/homelab-pr.yaml"}]
         (self.tmp / "pr.json").write_text(json.dumps(pr))
-        self.env["PR_REVIEW_MATRIX"] = str(PR_REVIEW.parents[2] / ".ai" / "verifiability-matrix.json")
+        self.env["PR_REVIEW_MATRIX"] = str(PR_REVIEW.parents[5] / ".ai" / "verifiability-matrix.json")
         self.start()
         header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
         for want in ("WF-03 gate", "WF-04 proof", "WF-07 at most one effect", "WF-08 retry", "Prompt or model"):
@@ -1253,7 +1253,7 @@ class OrcaReviewTest(unittest.TestCase):
 class ReportFormatTest(unittest.TestCase):
     """HOM-730: the posted comment is a narrow table; prose only for FAIL rows."""
 
-    ROOT = Path(__file__).resolve().parents[2]
+    ROOT = Path(__file__).resolve().parents[5]
     FIRST = [".ai/orca/workflows/pr-review.yaml"]
     SECOND = [".ai/orca/workflows/pr-review-b.yaml"]
 
@@ -1555,9 +1555,9 @@ class ChecksFirstTest(unittest.TestCase):
             import yaml  # noqa: F401
         except ImportError:
             self.skipTest("PyYAML missing")
-        sys.path.insert(0, str(PR_REVIEW.parents[2] / ".ai/platform/engine/orca/kod"))
+        sys.path.insert(0, str(PR_REVIEW.parents[5] / ".ai/platform/engine/orca/kod"))
         import silnik
-        wf = silnik.load_workflow(str(PR_REVIEW.parents[2] / ".ai/orca/workflows/pr-review.yaml"))
+        wf = silnik.load_workflow(str(PR_REVIEW.parents[5] / ".ai/orca/workflows/pr-review.yaml"))
         nodes = {n["id"]: n for n in wf["nodes"]}
         self.assertEqual(silnik.next_node(wf, "checkout", "pass"), "checks")
         self.assertEqual(silnik.next_node(wf, "checks", "pass"), "weryfikatory")
@@ -1573,9 +1573,9 @@ class ChecksFirstTest(unittest.TestCase):
             import yaml  # noqa: F401
         except ImportError:
             self.skipTest("PyYAML missing")
-        sys.path.insert(0, str(PR_REVIEW.parents[2] / ".ai/platform/engine/orca/kod"))
+        sys.path.insert(0, str(PR_REVIEW.parents[5] / ".ai/platform/engine/orca/kod"))
         import silnik
-        wf = silnik.load_workflow(str(PR_REVIEW.parents[2] / ".ai/orca/workflows/pr-review.yaml"))
+        wf = silnik.load_workflow(str(PR_REVIEW.parents[5] / ".ai/orca/workflows/pr-review.yaml"))
         command = {n["id"]: n for n in wf["nodes"]}["checks"]["command"]
         fake = self.tmp / "tree" / "scripts" / "checks" / "run_checks.py"
         fake.parent.mkdir(parents=True)

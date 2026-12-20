@@ -3,7 +3,7 @@
 
 One class C file makes the whole PR wait for the owner. This tool reads the change of a
 branch (or an open PR) against its base, sorts the files with the rules of
-scripts/agent/automerge and, with --wykonaj, builds two branches from the base: `<head>-c`
+.ai/platform/engine/pr-flow/kod/automerge and, with --wykonaj, builds two branches from the base: `<head>-c`
 (files only the owner merges) and `<head>-ab` (files automerge accepts). It never pushes
 unless --push is given and never opens PRs.
 
@@ -181,7 +181,7 @@ def main(argv=None):
         print("No split needed: the change is all %s." % ("owner-only" if owner else "A/B"))
         return 0
     if not a.wykonaj:
-        print("Mixed. Build the branches with: scripts/agent/podziel-pr %s--wykonaj"
+        print("Mixed. Build the branches with: .ai/platform/engine/pr-flow/kod/podziel-pr %s--wykonaj"
               % ("--pr %d " % a.pr if a.pr else "--base %s --head %s " % (base, head)))
         return MIXED
     if prefix in ("HEAD", ""):

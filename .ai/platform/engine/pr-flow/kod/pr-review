@@ -7,11 +7,11 @@ waits for the result and posts the review matrix as a PR comment. The agent
 posts the same result to Linear itself (Linear MCP).
 
 Usage:
-    scripts/agent/pr-review 87 --issue-file /path/HOM-86.md   # start, wait, comment
-    scripts/agent/pr-review 87 --issue-file F --no-wait       # start only, print run id
-    scripts/agent/pr-review --result <run-id>                 # wait, comment, print verdict
-    PR_REVIEW_IF_DONE=1 scripts/agent/pr-review --result <id> # finished runs only, else exit 10 (HOM-758)
-    scripts/agent/pr-review 87 --issue-file F --drugi         # second review of a class B PR (HOM-586)
+    .ai/platform/engine/pr-flow/kod/pr-review 87 --issue-file /path/HOM-86.md   # start, wait, comment
+    .ai/platform/engine/pr-flow/kod/pr-review 87 --issue-file F --no-wait       # start only, print run id
+    .ai/platform/engine/pr-flow/kod/pr-review --result <run-id>                 # wait, comment, print verdict
+    PR_REVIEW_IF_DONE=1 .ai/platform/engine/pr-flow/kod/pr-review --result <id> # finished runs only, else exit 10 (HOM-758)
+    .ai/platform/engine/pr-flow/kod/pr-review 87 --issue-file F --drugi         # second review of a class B PR (HOM-586)
 
 --issue-file holds the Linear issue text (title, description with „Kryteria
 akceptacji”). The reviewer grades the PR against it.
@@ -37,7 +37,7 @@ origin/main so a PR cannot weaken its own oracles) for the change types of the P
 the task header as `V: <type> | <row>` lines; the reviewer grades them as rows V1..Vn.
 PR_REVIEW_MATRIX=<file> reads another matrix, PR_REVIEW_MATRIX=none sends no V rows.
 
-HOM-611: scripts/agent/kryteria-dowody (read from origin/main, like the matrix) checks the issue
+HOM-611: .ai/platform/engine/pr-flow/kod/kryteria-dowody (read from origin/main, like the matrix) checks the issue
 and the PR body: open `[NIEJASNE` questions, acceptance criteria without an evidence line in
 „Weryfikacja”, changed OKF/service cards without „Delta karty”. Each finding goes into the task
 header as an `E: …` line; the reviewer grades them as rows E1..En (FAIL).
@@ -52,7 +52,7 @@ directory, PR_REVIEW_DECYZJE=none sends no K rows. Not for --drugi.
 HOM-645: before any run, scripts/checks/check_forma.py (with scripts/checks and scripts/agent
 taken from origin/main) checks the form of the PR: title, body (`Closes HOM-xx`, „Zmiany”,
 „Weryfikacja” with evidence per A<n>, „Delta karty”, `Klasa:`), commit messages. Findings →
-exit 8, no run, no cost, not a round: fix with scripts/agent/pr-utworz --edytuj and push.
+exit 8, no run, no cost, not a round: fix with .ai/platform/engine/pr-flow/kod/pr-utworz --edytuj and push.
 A missing validator on main or a validator error only warns. PR_REVIEW_FORMA=none skips it,
 PR_REVIEW_FORMA=<file> runs another validator (tests).
 
@@ -68,7 +68,7 @@ scripts/checks/run_checks.py on the pinned head; red ends the run on `checks.fai
 and writes REVIEW_FAIL, so the PR timer does not start it again. Such a run is not a round
 (MAX_RUNS) and never the base of an incremental review; its head still counts as reviewed (exit 6).
 HOM-800 (stage 2 in one place, owner 2026-12-01): after the run limit and before any run, the
-head's stage-2 result of scripts/agent/etap2 (run_checks, K1–K3 for class B, model-prompt head
+head's stage-2 result of .ai/platform/engine/pr-flow/kod/etap2 (run_checks, K1–K3 for class B, model-prompt head
 contains origin/main, deploy plan; one saved result per SHA, computed once) decides. Failed →
 exit 8 like form findings: no run, no model cost, not a round, commit status „FAIL etap 2”.
 Passed → header line `S2: pass <sha> run_checks [K1-K3]`, and the Orca nodes `checks` and
@@ -77,7 +77,7 @@ running after ETAP2_WAIT) only warns: the workflow runs its own checks, as befor
 PR_REVIEW_ETAP2=none skips it, PR_REVIEW_ETAP2=<file> loads another module (tests).
 
 HOM-788: a PR with matrix type `model-prompt` paths gets a review run only after a passed
-agent-eval-rfc of its head (the rules of automerge from origin/main, scripts/agent/ewaluacja_pr.py).
+agent-eval-rfc of its head (the rules of automerge from origin/main, .ai/platform/engine/pr-flow/kod/ewaluacja_pr.py).
 No eval yet → this script starts it, once per head, and exits 11; running → 11 too: call again when
 it ended. FAIL, head behind main or 3 runs without a grade → 8; matrix or registry unreadable → 3.
 A FAIL is never retried here (one manual `rejestr.py start-eval`). Passed → header line
@@ -545,7 +545,7 @@ def check_limits(number, head, owner_approved):
     if same and not owner_approved and not retry:
         die(6, "PR #%d head %s was already reviewed (run %s, %s). Push the fixes first; "
                "a FAIL is never replaced by re-running the same commit. Verdict of that run "
-               "(also one started on the CI-green event, HOM-604): scripts/agent/pr-review --result %s"
+               "(also one started on the CI-green event, HOM-604): .ai/platform/engine/pr-flow/kod/pr-review --result %s"
             % (number, head[:7], same[-1]["id"][:8], same[-1].get("status"), same[-1]["id"]))
     # HOM-1068: git work only at the cap; below it nothing is exempted
     limit = run_limit()
@@ -627,7 +627,7 @@ def split_hint(number, files):
         spec = importlib.util.spec_from_loader("podziel_pr", loader)
         mod = importlib.util.module_from_spec(spec)
         loader.exec_module(mod)
-        hint = mod.wskazowka(files or [], "scripts/agent/podziel-pr --pr %d --wykonaj" % number)
+        hint = mod.wskazowka(files or [], ".ai/platform/engine/pr-flow/kod/podziel-pr --pr %d --wykonaj" % number)
     except Exception as e:  # noqa: BLE001 - a hint must never stop the review
         print("pr-review: no split hint: %s" % e, file=sys.stderr)
         return None
@@ -692,7 +692,7 @@ def form_check(number, issue_file):
     if r.returncode == 1:
         sys.stderr.write(r.stdout)
         die(8, "PR #%d breaks form rules (scripts/checks/forma.json); no review run. Fix with "
-               "scripts/agent/pr-utworz --edytuj %d (or reword commits), push, review again."
+               ".ai/platform/engine/pr-flow/kod/pr-utworz --edytuj %d (or reword commits), push, review again."
             % (number, number))
     if r.returncode == 0:
         return True
@@ -705,7 +705,7 @@ ETAP2_FILE = _kod("pr-flow", "etap2")
 
 
 def stage2(number, pr):
-    """HOM-800: the stage-2 result of the head (computed once per SHA by scripts/agent/etap2).
+    """HOM-800: the stage-2 result of the head (computed once per SHA by .ai/platform/engine/pr-flow/kod/etap2).
     Failed → exit 8 before any run; passed → the header line; no result → "" with a warning."""
     src = os.environ.get("PR_REVIEW_ETAP2")
     if src == "none":
@@ -726,7 +726,7 @@ def stage2(number, pr):
         found = res.get("findings") or ["(no findings recorded)"]
         set_status(pr["headRefOid"], "failure", "FAIL etap 2: %s" % found[0][:100])
         sys.stderr.write("".join("  %s\n" % x for x in found))
-        die(8, "PR #%d head %s fails stage 2 (scripts/agent/etap2 %d); no review run, no model. "
+        die(8, "PR #%d head %s fails stage 2 (.ai/platform/engine/pr-flow/kod/etap2 %d); no review run, no model. "
                "Fix and push (a body-only fix: pr-utworz --edytuj %d), then review again."
             % (number, pr["headRefOid"][:7], number, number))
     return mod.naglowek(res)
@@ -958,7 +958,7 @@ _AUTOMERGE = []
 
 
 def automerge():
-    """scripts/agent/automerge as a module, loaded once: the gate's walk rule `verdict_port`
+    """.ai/platform/engine/pr-flow/kod/automerge as a module, loaded once: the gate's walk rule `verdict_port`
     stays defined in that class C file (HOM-1456)."""
     if not _AUTOMERGE:
         import importlib.machinery
@@ -1054,7 +1054,7 @@ def report(run_id, comment=True, if_done=False):
         set_status(sha, "pending", "Przerwane limitem; uruchom recenzję ponownie po resecie")
         print("pr-review: Orca run %s for PR #%d was stopped by the usage limit. Not a FAIL: no PR "
               "comment, not counted as a round, and Orca does not resume it. After the reset run "
-              "scripts/agent/pr-review %d --issue-file F again (same head allowed)."
+              ".ai/platform/engine/pr-flow/kod/pr-review %d --issue-file F again (same head allowed)."
               % (run["id"], number, number), file=sys.stderr)
         print("\nverdict=interrupted run=%s sha=%s pr=%d" % (run["id"], sha, number))
         return INTERRUPTED
@@ -1063,7 +1063,7 @@ def report(run_id, comment=True, if_done=False):
         print("pr-review: Orca run %s for PR #%d: the model step gave no answer and no tokens (exit 127: "
               "is `claude` on PATH?; Codex exit 1: usage limit or login, probe `codex exec` in CT 104). "
               "Infrastructure error, not a FAIL: no PR comment, not counted as "
-              "a round. Fix the host and run scripts/agent/pr-review %d --issue-file F again (same head "
+              "a round. Fix the host and run .ai/platform/engine/pr-flow/kod/pr-review %d --issue-file F again (same head "
               "allowed)." % (run["id"], number, number), file=sys.stderr)
         print("\nverdict=infra run=%s sha=%s pr=%d" % (run["id"], sha, number))
         return INFRA
@@ -1119,7 +1119,7 @@ def main():
         die(2, "need a PR number and --issue-file (or --result RUN_ID)")
     run_id = start(a.pr, a.issue_file, a.owner_approved)
     if a.no_wait:  # HOM-758: nobody else posts the verdict right away
-        print("pr-review: the verdict is not collected yet. Run `scripts/agent/pr-review --result %s` "
+        print("pr-review: the verdict is not collected yet. Run `.ai/platform/engine/pr-flow/kod/pr-review --result %s` "
               "(waits, then posts the comment and the status). Without it the PR timer in CT 103 "
               "collects a finished run within ~5 min." % run_id, file=sys.stderr)
         return

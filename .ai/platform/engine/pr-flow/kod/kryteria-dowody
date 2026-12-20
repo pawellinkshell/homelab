@@ -29,7 +29,7 @@ The deterministic half of three spec-kit/OpenSpec patterns, outside the review p
    and its link is a finding. CI cannot check it (the agent token cannot edit workflows),
    so every PR meets it in pr-review.
 5. Deploy command (HOM-749): a PR that changes a file (not `*.md`) under `deploy/<x>/` (or
-   `.ai/modules/<x>/kod/`, HOM-1253) where x is a stack (`stosy`) or a component (`komponenty`) of `scripts/agent/klasy.json` names
+   `.ai/modules/<x>/kod/`, HOM-1253) where x is a stack (`stosy`) or a component (`komponenty`) of `.ai/platform/engine/pr-flow/kod/klasy.json` names
    `app-deploy <x>` or `deploy <x>` in its body (changed `test_*.py` files alone need no
    command, HOM-784). The smoke test is the reviewer's call.
 6. Flags and exit codes in the card (HOM-749): a diff line adding `add_argument("--x")` or
@@ -39,11 +39,11 @@ The deterministic half of three spec-kit/OpenSpec patterns, outside the review p
    line `E: warning (not FAIL): …`, which the reviewer grades N/A.
 
 Usage:
-    scripts/agent/kryteria-dowody --issue-file F --pytania           # gate before implement
-    scripts/agent/kryteria-dowody --issue-file F --body-file PR.md [--body-file REPORT.md]
+    .ai/platform/engine/pr-flow/kod/kryteria-dowody --issue-file F --pytania           # gate before implement
+    .ai/platform/engine/pr-flow/kod/kryteria-dowody --issue-file F --body-file PR.md [--body-file REPORT.md]
                                   [--changed-files FILES|-] [--diff-file DIFF|-]
                                   [--repo DIR]                       # before the PR / review
-    scripts/agent/kryteria-dowody --issue-file F --pr 87             # body, files, diff via gh
+    .ai/platform/engine/pr-flow/kod/kryteria-dowody --issue-file F --pr 87             # body, files, diff via gh
 
 Prints one finding per line (`E: …`), nothing when all is well. `--repo` (default: this
 script's checkout) gives klasy.json and the OKF cards for checks 5 and 6.
@@ -703,7 +703,7 @@ def footer_findings(texts):
 
 def findings(issue, texts=None, files=None, questions_only=False, diff=None, klasy=None, cards=None):
     """All findings as `E: …` lines. texts: PR body and/or session report; files: changed paths;
-    HOM-749: diff = unified PR diff, klasy = scripts/agent/klasy.json, cards = {path: text}.
+    HOM-749: diff = unified PR diff, klasy = .ai/platform/engine/pr-flow/kod/klasy.json, cards = {path: text}.
     A check whose input is None is skipped."""
     # Findings carry only this script's text, never issue or PR prose: pr-review puts them
     # into the trusted task header (HOM-611 review). The reviewer reads the text in the issue.

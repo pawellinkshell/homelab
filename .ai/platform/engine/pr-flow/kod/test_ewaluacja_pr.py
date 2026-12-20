@@ -11,7 +11,7 @@ from unittest import mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
+ROOT = HERE.parents[4]
 sys.path.insert(0, str(HERE))
 import ewaluacja_pr  # noqa: E402
 import test_automerge as ta  # noqa: E402  the registry run fixture of the merge gate (HOM-761)

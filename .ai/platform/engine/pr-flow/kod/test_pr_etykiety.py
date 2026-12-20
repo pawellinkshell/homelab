@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/agent/pr-etykiety (HOM-462): pure functions, no GitHub or Linear."""
+"""Tests for .ai/platform/engine/pr-flow/kod/pr-etykiety (HOM-462): pure functions, no GitHub or Linear."""
 import importlib.machinery
 import importlib.util
 import json
@@ -168,7 +168,7 @@ class OrcaMarkerTest(unittest.TestCase):
 
 class StackPaths(unittest.TestCase):  # HOM-1155: stack paths come from .ai/platform/services/smoke/kod/stosy.py
     def test_a1_parity_for_every_manifest_file_of_this_repo(self):
-        root = HERE.parent.parent
+        root = HERE.parents[4]
         seen = 0
         stosy = pe._load("stosy_mod", root / ".ai/platform/services/smoke/kod/stosy.py")
         for name in stosy.stosy(root):
@@ -212,16 +212,29 @@ class StackPaths(unittest.TestCase):  # HOM-1155: stack paths come from .ai/plat
     def test_klasa_loads_from_a_tree_without_scripts_smoke(self):
         # pr-review form_check extracts only these dirs of origin/main and loads pr-etykiety there
         with tempfile.TemporaryDirectory() as d:
-            for sub in ("scripts/checks", "scripts/agent", ".ai/platform/engine/orca/kod",
-                        ".ai/platform/engine/ledger/kod"):
-                shutil.copytree(HERE.parents[1] / sub, Path(d) / sub,
-                                ignore=shutil.ignore_patterns("__pycache__"))
+            for sub in ("scripts/checks", ".ai/platform/engine/checks/kod", ".ai/platform/engine/pr-flow/kod",
+                        ".ai/platform/engine/orca/kod", ".ai/platform/engine/ledger/kod"):
+                if (HERE.parents[4] / sub).is_dir():  # checks: old or new folder
+                    shutil.copytree(HERE.parents[4] / sub, Path(d) / sub,
+                                    ignore=shutil.ignore_patterns("__pycache__"))
             code = ("import importlib.machinery as m, importlib.util as u, sys;"
                     "l = m.SourceFileLoader('pe', sys.argv[1]); mod = u.module_from_spec(u.spec_from_loader('pe', l));"
                     "l.exec_module(mod); print(mod.klasa([{'filename': 'docs/x.md'}]))")
-            r = subprocess.run([sys.executable, "-c", code, str(Path(d) / "scripts/agent/pr-etykiety")],
+            r = subprocess.run([sys.executable, "-c", code, str(Path(d) / ".ai/platform/engine/pr-flow/kod/pr-etykiety")],
                                capture_output=True, text=True, timeout=60)
             self.assertEqual((r.returncode, r.stdout.strip()), (0, "A"), r.stderr)
+
+
+class OldPath(unittest.TestCase):  # HOM-1819: the workflow still runs the old path (HOM-1824)
+    def test_forwards_argv_and_exit_code(self):
+        with tempfile.TemporaryDirectory() as d:
+            old, new = Path(d, "scripts/agent/pr-etykiety"), Path(d, ".ai/platform/engine/pr-flow/kod/pr-etykiety")
+            for p in (old, new):
+                p.parent.mkdir(parents=True)
+            shutil.copy(HERE.parents[4] / "scripts/agent/pr-etykiety", old)
+            new.write_text("import sys\nprint(sys.argv[1:])\nsys.exit(7)\n")
+            r = subprocess.run([sys.executable, str(old), "7", "--x", "a b"], capture_output=True, text=True, timeout=60)
+            self.assertEqual((r.returncode, r.stdout.strip()), (7, "['7', '--x', 'a b']"), r.stderr)
 
 
 class UndeployedFiles(unittest.TestCase):  # HOM-1347
@@ -287,7 +300,7 @@ class UndeployedFiles(unittest.TestCase):  # HOM-1347
         pr = {"number": 7, "state": "MERGED", "headRefOid": SHA, "body": "",
               "labels": [{"name": "do-wdrożenia"}, {"name": "recenzja:pass"}]}
         stack, src = next((m.parent.parent.name, json.loads(m.read_text(encoding="utf-8"))["files"][0]["src"])
-                          for m in sorted((HERE.parent.parent / ".ai/modules").glob("homepage/kod/manifest.json")))
+                          for m in sorted((HERE.parents[4] / ".ai/modules").glob("homepage/kod/manifest.json")))
         with tempfile.TemporaryDirectory() as d:
             log = Path(d) / "calls"
             gh = Path(d) / "gh"

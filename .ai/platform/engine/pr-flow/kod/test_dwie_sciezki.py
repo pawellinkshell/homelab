@@ -165,7 +165,8 @@ def build(dst, moved):
     back = {n: o for o, n in ALL.items()}
     for f in filter(None, files):
         src = ROOT / f
-        if not src.is_file() or "/test_" in f or (
+        stub = place(f, ALL) != f and (ROOT / place(f, ALL)).exists()
+        if not src.is_file() or stub or "/test_" in f or (
                 f.startswith(("docs/", ".ai/modules/homepage/kod/audyt/"))):
             continue
         out = dst / place(place(f, back), moved)

@@ -28,7 +28,7 @@ Template (owner-facing, Polish), filled from the arguments and the repo:
     Klasa: <A|B|C, computed from the changed files like the PR label>
 
 Usage:
-    scripts/agent/pr-utworz --issue HOM-645 --tytul "Polski tytuł" --zmiany zmiany.md \\
+    .ai/platform/engine/pr-flow/kod/pr-utworz --issue HOM-645 --tytul "Polski tytuł" --zmiany zmiany.md \\
         --dowod 'A1=`python3 scripts/checks/test_check_forma.py` → OK' --dowod 'A2=N/A: host' \\
         [--delta pr-review=delta.md] [--uwagi uwagi.md] [--issue-file F] [--base origin/main]
         [--wdrozenie wdrozenie.md] [--eval eval.md] [--edytuj N] [--dry-run]

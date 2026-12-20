@@ -83,7 +83,7 @@ def reguly(gh):
                     except Blad as e:
                         raise Blad("%s; %s" % (why, e))
                     # tar fails on a pattern with no member, so it checks no exit code: _load
-                    # below fails when scripts/agent/automerge is missing.
+                    # below fails when .ai/platform/engine/pr-flow/kod/automerge is missing.
                     subprocess.run(["tar", "-xz", "-C", tmp, "--strip-components=1", "--wildcards",
                                     *("*/%s/*" % d for d in DIRS)],
                                    input=tgz, capture_output=True, timeout=60)

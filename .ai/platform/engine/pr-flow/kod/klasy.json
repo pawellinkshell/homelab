@@ -1,7 +1,7 @@
 {
   "_opis": [
-    "Merge classes by risk (HOM-584). The one source: scripts/agent/automerge reads it, and .github/CODEOWNERS",
-    "is generated from it (`scripts/agent/automerge --codeowners`; test_automerge.py fails when they differ).",
+    "Merge classes by risk (HOM-584). The one source: .ai/platform/engine/pr-flow/kod/automerge reads it, and .github/CODEOWNERS",
+    "is generated from it (`.ai/platform/engine/pr-flow/kod/automerge --codeowners`; test_automerge.py fails when they differ).",
     "Changing this file is class C: the owner merges.",
     "Patterns use CODEOWNERS syntax: a leading / anchors at the repo root, a trailing / means everything",
     "below, a pattern with no / except a trailing one matches in any directory, * never crosses /.",
@@ -19,7 +19,7 @@
     "and so is a file or symlink in place of .ai/modules/<name> or its kod (HOM-1145), as deploy/<name> is.",
     ".ai/modules/agent-eval/kod/ has no deploy twin: the eval key, grader and gates are C (HOM-1360).",
     "HOM-1670: the same holds for kod/ in the other roots of KORZENIE (.ai/platform/engine|services/<name>/kod/,",
-    ".ai/infra/updates|compute/<name>/kod/); the C ones are listed at their target unit (scripts/okf/jednostki.json).",
+    ".ai/infra/updates|compute/<name>/kod/); the C ones are listed at their target unit (.ai/platform/engine/okf/kod/jednostki.json).",
     "HOM-1809: scripts/agent, scripts/okf and scripts/checks keep their class in the unit folders (both places until HOM-1821)."
   ],
   "wlasciciel": "@pawellinkshell",

@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[5]
 GATE = ROOT / ".ai" / "platform" / "engine" / "jev" / "kod" / "gate.py"
 PROMPTS = (".ai/orca/workflows/pr-review.yaml", ".ai/orca/workflows/pr-review-b.yaml")
 OUTPUT_LIMIT = 15000  # BASH_MAX_OUTPUT_LENGTH, .ai/platform/engine/claude-code/kod/managed-settings.d

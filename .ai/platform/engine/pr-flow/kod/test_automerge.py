@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/agent/automerge with a fake `gh` and a temporary Orca run registry (HOM-86, HOM-132)."""
+"""Tests for .ai/platform/engine/pr-flow/kod/automerge with a fake `gh` and a temporary Orca run registry (HOM-86, HOM-132)."""
 import fnmatch
 import importlib.machinery
 import importlib.util

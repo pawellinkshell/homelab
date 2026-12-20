@@ -2,7 +2,7 @@
 """etap2: one deterministic stage-2 result per PR head SHA, before any model runs (HOM-800).
 
 Owner decision 2026-12-01: the deterministic checks of a PR run once per head SHA and are saved,
-before any model. `scripts/agent/pr-review` reads this result instead of running the checks
+before any model. `.ai/platform/engine/pr-flow/kod/pr-review` reads this result instead of running the checks
 itself: a failed result stops the review with no run and no model cost (exit 8), a passed one goes
 into the task header as `S2: pass <sha> ...`, and the Orca nodes `checks` (pr-review) and
 `kontrole` (pr-review-b) skip their run (`.ai/platform/engine/orca/kod/glowa-pr etap2`).
@@ -10,7 +10,7 @@ into the task header as `S2: pass <sha> ...`, and the Orca nodes `checks` (pr-re
 Fields of the result (`$ETAP2_DIR/<sha>.json`, default ~/.local/state/homelab/etap2):
   run_checks     scripts/checks/run_checks.py --base origin/main --no-events on the head
                  (a detached worktree at the SHA, as the Orca `checks` node and CI run it)
-  k1_k3          class B only: scripts/agent/recenzja-b taken from origin/main, git mode
+  k1_k3          class B only: .ai/platform/engine/pr-flow/kod/recenzja-b taken from origin/main, git mode
   model_prompt   PR paths of matrix type `model-prompt` (matrix of origin/main) need a head that
                  contains origin/main (HOM-761); the eval run itself stays an automerge gate
   plan_wdrozenia class B PR that changes a stack/component under deploy/<x>/ or .ai/modules/<x>/kod/ (not *.md, not
@@ -53,9 +53,9 @@ for the result.
   has locked would break the lock.
 
 Usage:
-    scripts/agent/etap2 <PR>            compute or reuse, print the result path and findings
-    scripts/agent/etap2 <PR> --nowy     recompute even when a result exists
-    scripts/agent/etap2 <PR> --json     print the result JSON
+    .ai/platform/engine/pr-flow/kod/etap2 <PR>            compute or reuse, print the result path and findings
+    .ai/platform/engine/pr-flow/kod/etap2 <PR> --nowy     recompute even when a result exists
+    .ai/platform/engine/pr-flow/kod/etap2 <PR> --json     print the result JSON
 Exit: 0 pass, 1 fail, 2 usage/GitHub/git error or no result, 4 timeout (worker still running).
 pr-review imports `wynik(number, sha, body, files)`.
 """
@@ -498,7 +498,7 @@ def pr_view(number):
 
 
 def klasa(files):
-    """A/B/C as the PR label (scripts/agent/pr-etykiety, rules of scripts/agent/klasy.json)."""
+    """A/B/C as the PR label (.ai/platform/engine/pr-flow/kod/pr-etykiety, rules of .ai/platform/engine/pr-flow/kod/klasy.json)."""
     return load("pr_etykiety_etap2", os.path.join(HERE, "pr-etykiety")).klasa(files)
 
 

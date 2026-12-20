@@ -2,7 +2,7 @@
   "_doc": "Map of every deploy/* and scripts/* folder to its target unit (decision .ai/platform/decisions/code-next-to-card.md, HOM-1658). unit = target card folder under .ai/; stage = the HOM issue that moves it; owner_merge = the move touches class C (folder or consumer). A stage deletes its rows when the folder is gone; jednostki.py fails on an unmapped folder or a row without a folder.",
   "deploy": {},
   "scripts": {
-    "agent": {"unit": "split", "stage": "HOM-1661", "owner_merge": true, "note": "per file into engine units (pr-flow, merge-guard, handoff, tokens, ledger, claude-code, langfuse); ha-admin -> platform/engine/bramka; sekret -> platform/services/vaultwarden; automerge and klasy.json are class C; main-ro consumers on CT 103 (ct103-zadanie, nadzorca, pr-powiadomienia, handoff-par, merge-guard units) change first"},
+    "agent": {"unit": "platform/engine/pr-flow", "stage": "HOM-1821", "owner_merge": true, "note": "only the forwarding stub pr-etykiety for .github/workflows/pr-etykiety.yml; deleted with this row when the workflow names the new path (HOM-1824)"},
     "checks": {"unit": "platform/engine/checks", "stage": "HOM-1661", "owner_merge": true, "note": "class C (except test_*.py); CI and every hook call run_checks.py"}
   }
 }

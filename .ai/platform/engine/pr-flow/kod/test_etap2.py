@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/agent/etap2: one stage-2 result per PR head SHA (HOM-800)."""
+"""Tests for .ai/platform/engine/pr-flow/kod/etap2: one stage-2 result per PR head SHA (HOM-800)."""
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -42,7 +42,7 @@ REAL_RUN_WORKER = et.run_worker
 REAL_POLICY_SOURCE = et.policy_source
 REAL_POLICY_AT = et.policy_at
 # no unit test reads git: the plan's inputs are these files unless a test restores the real read
-_HOME = next(d for d in (HERE.parent.parent / h for h in et.PVE_OP_HOMES) if d.is_dir())
+_HOME = next(d for d in (HERE.parents[4] / h for h in et.PVE_OP_HOMES) if d.is_dir())
 _POLICY = tuple((_HOME / n).read_bytes() for n in ("policy.toml", "pve-op"))
 POLICY_STUBS = [mock.patch.object(et, name, return_value=_POLICY) for name in ("policy_source", "policy_at")]
 
@@ -1461,7 +1461,7 @@ class StopGroupTest(unittest.TestCase):
         path, pidfile = self.sleeper()
         harness = self.write("harness.py", "\n".join([
             "import concurrent.futures, sys",
-            "sys.path.insert(0, %r)" % str(HERE.parent / "checks"),
+            "sys.path.insert(0, %r)" % os.path.dirname(os.path.join(et.ROOT, next(p for p in et.RUN_CHECKS if os.path.exists(os.path.join(et.ROOT, p))))),
             "import run_checks",
             "run_checks.install_stop()",
             "with concurrent.futures.ThreadPoolExecutor(2) as pool:",

@@ -42,7 +42,7 @@ it: merge-guard's checklist comment of a head it merges carries `<!-- merge-guar
 OWNER); while it is there the same refusal holds. merge-guard removes it on its next tick under the
 fuse; a comment that cannot be read keeps automerge merging.
 
-CLASSES BY RISK (HOM-584): the data is scripts/agent/klasy.json, the one source for this
+CLASSES BY RISK (HOM-584): the data is .ai/platform/engine/pr-flow/kod/klasy.json, the one source for this
 script and .github/CODEOWNERS (generated: `automerge --codeowners`; a test keeps them equal).
   - C (owner only, wins over the rest): files that set what the agent may do: CLAUDE.md,
     CLAUDE.local.md and .claude/** in any directory, .github/**, this script, its test and
@@ -66,8 +66,8 @@ repo. A file removed or renamed away is allowed only under docs/.
 Changing the classes is class C: klasy.json and this script are owner only.
 
 Usage:
-    scripts/agent/automerge 87            # check, then merge
-    scripts/agent/automerge 87 --check    # check only
+    .ai/platform/engine/pr-flow/kod/automerge 87            # check, then merge
+    .ai/platform/engine/pr-flow/kod/automerge 87 --check    # check only
 Exit codes: 0 merged (or --check passed), 2 bad usage, 3 kill switch,
 4 refused (reasons printed), 5 merge failed.
 Log: ~/.local/state/claude-automerge/log.jsonl (one JSON line per attempt).
@@ -110,7 +110,7 @@ LOG = Path(os.environ.get("AUTOMERGE_LOG", HOME / ".local/state/claude-automerge
 ZDARZENIE = os.environ.get("ZDARZENIE_BIN", str(_kod("ledger", "zdarzenie")))
 RECENZJA_B = os.environ.get("AUTOMERGE_RECENZJA_B", str(_kod("pr-flow", "recenzja-b")))
 SECOND_WORKFLOW = "pr-review-b"  # HOM-586: second, independent review of class B
-LAUNCHER_LINE = "Launcher: merge-guard"  # HOM-1277: same header line as scripts/agent/pr-review
+LAUNCHER_LINE = "Launcher: merge-guard"  # HOM-1277: same header line as .ai/platform/engine/pr-flow/kod/pr-review
 # HOM-761: the pre-merge eval of matrix type model-prompt (Clean Agent M9)
 EVAL_WORKFLOW = "agent-eval-rfc"
 EVAL_WORKFLOW_FILE = ".ai/orca/workflows/agent-eval-rfc.yaml"
@@ -190,7 +190,7 @@ def codeowners():
     """.github/CODEOWNERS generated from klasy.json: C with the owner, then C_poza without one
     (in CODEOWNERS the last matching line wins)."""
     head = ["# Class C: paths that only the owner merges (HOM-584, docs/pr-review.md).",
-            "# GENERATED from scripts/agent/klasy.json by `scripts/agent/automerge --codeowners`;",
+            "# GENERATED from .ai/platform/engine/pr-flow/kod/klasy.json by `.ai/platform/engine/pr-flow/kod/automerge --codeowners`;",
             "# do not edit by hand (test_automerge.py fails when the two differ).",
             "# GitHub Free does not enforce code owners in a private repo: this file documents",
             "# the rule and starts to bind when branch protection becomes available.", ""]
@@ -534,7 +534,7 @@ def review_reasons(runs, number, sha, workflow="pr-review"):
 
 
 def recenzja_b():
-    """scripts/agent/recenzja-b as a module (deterministic checks K1–K3, HOM-586)."""
+    """.ai/platform/engine/pr-flow/kod/recenzja-b as a module (deterministic checks K1–K3, HOM-586)."""
     import importlib.machinery
     import importlib.util
     loader = importlib.machinery.SourceFileLoader("recenzja_b", RECENZJA_B)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/agent/kryteria-dowody (HOM-611)."""
+"""Tests for .ai/platform/engine/pr-flow/kod/kryteria-dowody (HOM-611)."""
 import difflib
 import importlib.machinery
 import importlib.util
@@ -659,7 +659,7 @@ class FrontMatterNotation(unittest.TestCase):
         blocks = ["code-refs: a\n\"title\": b\n'owner': c\nStatus : d\na.b: e\n-owner: f",
                   "  title: x\n  meta:\n    owner: y\n  sources:\n  - id: a\n    n: b",
                   "# c: d\nsources:\n- a: b\nz: \"q: r\""]
-        for p in sorted((SCRIPT.parents[2] / ".ai" / "okf").glob("*.md")):
+        for p in sorted((SCRIPT.parents[5] / ".ai" / "okf").glob("*.md")):
             lines = p.read_text(encoding="utf-8").split("\n")
             if lines[0] == "---":
                 blocks.append("\n".join(lines[1:lines.index("---", 1)]))
@@ -784,7 +784,7 @@ class FlagsInCard(unittest.TestCase):
             i, b, df = Path(d, "i"), Path(d, "b"), Path(d, "d")
             i.write_text(ISSUE)
             b.write_text(BODY_OK)
-            df.write_text(diff_of("scripts/agent/kryteria-dowody", [], ['ap.add_argument("--zzz-nie-ma")']))
+            df.write_text(diff_of(".ai/platform/engine/handoff/kod/handoff", [], ['ap.add_argument("--zzz-nie-ma")']))
             r = subprocess.run([str(SCRIPT), "--issue-file", str(i), "--body-file", str(b), "--diff-file", str(df)],
                                capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
