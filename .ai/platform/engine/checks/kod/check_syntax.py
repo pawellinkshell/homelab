@@ -10,7 +10,7 @@ skipped), or the given paths, or every tracked file with --all:
   not resolved; GitHub CI has PyYAML); without it only
   a lint: no tab in indentation (YAML forbids it). The output says which one ran.
 
-Usage: python3 scripts/checks/check_syntax.py [--base main] [--all] [PATH ...]
+Usage: python3 .ai/platform/engine/checks/kod/check_syntax.py [--base main] [--all] [PATH ...]
 Exit 0 = no syntax error.
 """
 import argparse

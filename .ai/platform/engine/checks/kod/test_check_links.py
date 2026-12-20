@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of the anchor check in check_links.py (HOM-753). Run: python3 scripts/checks/test_check_links.py"""
+"""Tests of the anchor check in check_links.py (HOM-753). Run: python3 .ai/platform/engine/checks/kod/test_check_links.py"""
 import os
 import sys
 import tempfile

@@ -172,7 +172,7 @@ class TestSelection(unittest.TestCase):
     def test_validate_advisory_stage(self):
         """HOM-859 A2: advisory is a valid stage and its run globs must match a file."""
         good = {"oracles": {"r": {"kind": "behavioral", "stage": "advisory",
-                                  "run": ["scripts/checks/check_macierz_replay.py"]}}, "types": []}
+                                  "run": [".ai/platform/engine/checks/kod/check_macierz_replay.py"]}}, "types": []}
         self.assertEqual(matrix.validate(good), [])
         bad = {"oracles": {"r": {"kind": "behavioral", "stage": "advisory", "run": ["nope/*.py"]},
                            "e": {"kind": "behavioral", "stage": "advisory"}}, "types": []}

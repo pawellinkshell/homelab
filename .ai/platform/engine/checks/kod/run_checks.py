@@ -4,10 +4,10 @@
 Used by the Orca workflow `homelab-pr` and by PR checks in CI.
 
 Changed files = diff of the merge base with --base, plus uncommitted and untracked files.
-Which checks run comes from `.ai/verifiability-matrix.json` (scripts/checks/matrix.py), not from
+Which checks run comes from `.ai/verifiability-matrix.json` (.ai/platform/engine/checks/kod/matrix.py), not from
 this file: every change type whose paths match a changed file (or `removed: true` when a file was
 deleted or renamed) adds its static and behavioral oracles of stage `checks`; the union runs in
-the matrix's oracle order. Type `checks` (scripts/checks/**, the matrix itself) has `all: "static"`:
+the matrix's oracle order. Type `checks` (.ai/platform/engine/checks/kod/**, the matrix itself) has `all: "static"`:
 every static oracle plus the check tests, not every module's tests (HOM-858); --all runs every
 oracle of stage `checks`. Oracles of stage `advisory` (macierz-replay, HOM-859: information for
 the review, run by hand in CT 103), `ci` (mkdocs build), `review` (pr-review) and `deploy`
@@ -41,7 +41,7 @@ is never stored. Entries older than CACHE_DAYS are removed.
 Stop (HOM-887): on SIGTERM (etap2's limit) it prints `run_checks: stopped by signal 15; still
 running: <scripts>`, kills those scripts and exits 124.
 
-Usage: python3 scripts/checks/run_checks.py [--base main] [--require-changes] [--all] [--no-events]
+Usage: python3 .ai/platform/engine/checks/kod/run_checks.py [--base main] [--require-changes] [--all] [--no-events]
        [--verbose] [--jobs N] [--no-cache]
 Run from the repo root. Exit code 0 = all selected checks passed.
 """

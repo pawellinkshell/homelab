@@ -21,7 +21,7 @@ Reguły:
 - link względny z pliku w docs/ nie może wychodzić poza docs/: MkDocs (`build --strict`)
   widzi tylko pliki z docs/, więc do reszty repo linkujemy przez adres na GitHubie (HOM-81).
 
-Uruchamianie: python3 scripts/checks/check_links.py (z katalogu głównego repo).
+Uruchamianie: python3 .ai/platform/engine/checks/kod/check_links.py (z katalogu głównego repo).
 """
 import html
 import os

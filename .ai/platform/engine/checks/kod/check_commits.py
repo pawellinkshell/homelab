@@ -5,7 +5,7 @@ CLAUDE.md: commit messages are agent-facing, so English; the issue is named in s
 Polish is detected by diacritics and a list of common Polish words. Quoted labels in „…” are
 allowed (Polish labels are quoted as they are), as are `code spans` and URLs.
 
-Usage: python3 scripts/checks/check_commits.py [--range BASE..HEAD]
+Usage: python3 .ai/platform/engine/checks/kod/check_commits.py [--range BASE..HEAD]
 Default range: origin/main..HEAD (main when there is no origin). PR_AUTHOR=renovate[bot] -> skipped.
 """
 import argparse

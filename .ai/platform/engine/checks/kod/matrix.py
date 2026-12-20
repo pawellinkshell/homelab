@@ -4,8 +4,8 @@
 Used by run_checks.py (which oracles to run for the changed files) and pr-review (the review
 rows of the changed types become V rows). Stdlib only.
 
-    python3 scripts/checks/matrix.py [--json] [PATH ...]   # types and oracles for these paths
-    python3 scripts/checks/matrix.py --validate            # exit 1 when the matrix is malformed
+    python3 .ai/platform/engine/checks/kod/matrix.py [--json] [PATH ...]   # types and oracles for these paths
+    python3 .ai/platform/engine/checks/kod/matrix.py --validate            # exit 1 when the matrix is malformed
 """
 import argparse
 import fnmatch

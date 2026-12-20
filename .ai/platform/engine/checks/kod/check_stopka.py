@@ -6,7 +6,7 @@ Fails when:
 - a tracked file (except recorded data under .ai/platform/engine/jev/kod/data/) contains the footer
   „🤖 Generated with [Claude Code]” followed by its link, e.g. a script that appends it to a PR body.
 
-Run: python3 scripts/checks/check_stopka.py (from the repo root).
+Run: python3 .ai/platform/engine/checks/kod/check_stopka.py (from the repo root).
 """
 import json
 import re

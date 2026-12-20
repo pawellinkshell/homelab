@@ -13,7 +13,7 @@ Secret values (HOM-524): VALUE_RULES and secret_values() find token-shaped value
 PreToolUse hook .claude/hooks/sekrety-wychodzace.py uses them to stop outgoing text (PR bodies,
 Linear comments) that carries a value; a variable name or a path passes.
 
-Usage: python3 scripts/checks/check_secrets.py   (from the repo root; exit 1 = missing rows)
+Usage: python3 .ai/platform/engine/checks/kod/check_secrets.py   (from the repo root; exit 1 = missing rows)
 """
 import re
 import subprocess

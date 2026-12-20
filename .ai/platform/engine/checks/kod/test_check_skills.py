@@ -1,4 +1,4 @@
-"""Tests of check_skills.py (HOM-740 A2). Run: python3 scripts/checks/test_check_skills.py"""
+"""Tests of check_skills.py (HOM-740 A2). Run: python3 .ai/platform/engine/checks/kod/test_check_skills.py"""
 import os
 import shutil
 import sys

@@ -9,7 +9,7 @@ No exceptions: historical data was rewritten to Orca names too (HOM-1664).
 
 The name and the prefix are built from parts, so this check and its test never match themselves.
 
-Run: python3 scripts/checks/check_stara_nazwa.py (from the repo root).
+Run: python3 .ai/platform/engine/checks/kod/check_stara_nazwa.py (from the repo root).
 """
 import subprocess
 import sys

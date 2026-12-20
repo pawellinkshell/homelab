@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests for the tile address rule in check_homepage.py (HOM-297).
 
-Run: python3 scripts/checks/test_check_homepage.py (needs PyYAML; skipped without it).
+Run: python3 .ai/platform/engine/checks/kod/test_check_homepage.py (needs PyYAML; skipped without it).
 """
 import os
 import sys

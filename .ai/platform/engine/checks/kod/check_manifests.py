@@ -6,7 +6,7 @@ the same validation pve-op runs on the host (allowed directories, deny list, mod
 policy targets), every `src` must be a regular file next to it, and the policy lists must match
 the manifests: [deploy] for host components, [apps] for Docker Compose stacks (manifests with "ct").
 
-Usage: python3 scripts/checks/check_manifests.py   (from the repo root)
+Usage: python3 .ai/platform/engine/checks/kod/check_manifests.py   (from the repo root)
 """
 import glob
 import importlib.machinery

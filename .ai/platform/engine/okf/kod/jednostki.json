@@ -3,6 +3,6 @@
   "deploy": {},
   "scripts": {
     "agent": {"unit": "platform/engine/pr-flow", "stage": "HOM-1821", "owner_merge": true, "note": "only the forwarding stub pr-etykiety for .github/workflows/pr-etykiety.yml; deleted with this row when the workflow names the new path (HOM-1824)"},
-    "checks": {"unit": "platform/engine/checks", "stage": "HOM-1661", "owner_merge": true, "note": "class C (except test_*.py); CI and every hook call run_checks.py"}
+    "checks": {"unit": "platform/engine/checks", "stage": "HOM-1821", "owner_merge": true, "note": "only stubs: four checks for .github/workflows; deleted with this row when the workflows name the new paths (HOM-1824)"}
   }
 }
