@@ -214,7 +214,7 @@ def evidenced(texts, number=None):
     return done
 
 
-# Cards of the modular monolith roots; keep in step with card_id of scripts/checks/check_okf.py
+# Cards of the modular monolith roots; keep in step with card_id of .ai/platform/engine/checks/kod/check_okf.py
 # (not imported: pr-review exec()s this source from an archive without it).
 NEW_CARD = re.compile(r"\.ai/(?:(?:infra|platform)(?:/[^/]+)*/card\.md|(?:domains|modules)/[^/]+/card\.md"
                       r"|platform/(?:decisions|policies)/(?!(?:index|log)\.md$)[^/]+\.md)")

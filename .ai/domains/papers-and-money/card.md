@@ -4,7 +4,7 @@ description: Domain card of papers-and-money (Papiery i pieniądze) - contexts m
 domain: papers-and-money
 code_refs: []
 docs: [.ai/domains/README.md, .ai/modules/firefly/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-19T19:31:03Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T17:36:32Z}
 stale_after: "2027-03-04"
 ---
 # Domain: papers-and-money
@@ -37,4 +37,4 @@ Tier 1 domain of the modular monolith (format: [okf-format](../../okf-format.md)
 - Never put amounts, group ids or document contents into the repo, Linear or a PR.
 
 ## Check
-- `python3 scripts/checks/check_okf.py` (tier rules and wiring).
+- `python3 .ai/platform/engine/checks/kod/check_okf.py` (tier rules and wiring).

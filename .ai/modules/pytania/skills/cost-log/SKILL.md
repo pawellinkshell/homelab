@@ -18,4 +18,4 @@ Unit of work: `.ai/modules/pytania/kod/claude_koszty.py` and `.ai/modules/pytani
 5. The copies belong to other stacks: deploy each stack whose file changed, by its own deploy knowledge; this stack per [DEPLOY.md](@/deploy/DEPLOY.md).
 
 ## Check
-- All three test files green; `python3 scripts/checks/run_checks.py`.
+- All three test files green; `python3 .ai/platform/engine/checks/kod/run_checks.py`.

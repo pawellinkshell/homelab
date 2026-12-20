@@ -795,7 +795,7 @@ class PrReviewTest(unittest.TestCase):
         subprocess.run(["tar", "-x", "-C", str(tree)], input=arch.stdout, check=True)
         code = ("import importlib.machinery as m, importlib.util as u, sys\n"
                 "for name, path in (('automerge', '.ai/platform/engine/pr-flow/kod/automerge'),\n"
-                "                   ('check_forma', 'scripts/checks/check_forma.py')):\n"
+                "                   ('check_forma', '.ai/platform/engine/checks/kod/check_forma.py')):\n"
                 "    l = m.SourceFileLoader(name, path)\n"
                 "    mod = u.module_from_spec(u.spec_from_loader(name, l))\n"
                 "    l.exec_module(mod)\n")

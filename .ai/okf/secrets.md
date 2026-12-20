@@ -2,9 +2,9 @@
 type: Policy
 description: Where secrets live, the registry in .ai/platform/services/vaultwarden/kod/README.md, the vault, and what agents may do with them.
 domain: foundations
-code_refs: [.ai/platform/services/vaultwarden/kod/README.md, docs/tozsamosc-agentow.md, docs/klucze-ssh-agenta.md, .ai/platform/services/vaultwarden/kod/**, .ai/platform/services/vaultwarden/kod/sekret, .ai/platform/services/vaultwarden/kod/test_sekret.py, scripts/checks/check_secrets.py, scripts/checks/test_check_secrets.py]
+code_refs: [.ai/platform/services/vaultwarden/kod/README.md, docs/tozsamosc-agentow.md, docs/klucze-ssh-agenta.md, .ai/platform/services/vaultwarden/kod/**, .ai/platform/services/vaultwarden/kod/sekret, .ai/platform/services/vaultwarden/kod/test_sekret.py, .ai/platform/engine/checks/kod/check_secrets.py, .ai/platform/engine/checks/kod/test_check_secrets.py]
 docs: [.ai/platform/services/vaultwarden/kod/README.md, docs/tozsamosc-agentow.md, .ai/infra/nodes/network/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T11:27:59Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T17:36:32Z}
 stale_after: "2027-02-11"
 ---
 # Secrets: registry, vault, agent rules
@@ -13,7 +13,7 @@ Platform standard (tier 0): [platform/standards/secrets](../platform/standards/s
 ## Facts
 - Values never go in the repo; paths and token names do (CLAUDE.md „Secrets”).
 - Registry: `.ai/platform/services/vaultwarden/kod/README.md` „Rejestr sekretów” lists every secret file and account: where it lives, purpose, rights, whether it belongs in the vault, the vault item name.
-- `scripts/checks/check_secrets.py` runs on every change: each secret path in tracked files (stack `.env` and `<name>.env`, `admin-password`, `sekrety/…`, `~/.config/homelab/<name>`, claude-gate/pve-op/Caddy/PBS files under `/etc`) must appear in the registry. A directory counts when a file under it is listed. `~/` and `/home/claude/` are the same.
+- `.ai/platform/engine/checks/kod/check_secrets.py` runs on every change: each secret path in tracked files (stack `.env` and `<name>.env`, `admin-password`, `sekrety/…`, `~/.config/homelab/<name>`, claude-gate/pve-op/Caddy/PBS files under `/etc`) must appear in the registry. A directory counts when a file under it is listed. `~/` and `/home/claude/` are the same.
 - `check_secrets.py` also holds `VALUE_RULES` / `secret_values()` (HOM-524): token-shaped values (GitHub, Linear, Anthropic, OpenAI, AWS, Slack, Telegram, Google, private key header, JWT, PVE token secret, URL password, `NAME_TOKEN=value` with letters+digits ≥16 chars). Hook `.claude/hooks/sekrety-wychodzace.py` uses them on outgoing text; see [clean-agent](../platform/policies/clean-agent.md). A new token format → add a rule and a test there.
 - Vault: Vaultwarden in CT 109 (`/opt/vaultwarden`, HOM-370; https://vault.tail5ef6d5.ts.net). Organization „Homelab”, collections Infrastruktura / Usługi — konta / Tokeny i klucze API / Agenci; item name `<Usługa> — <konto lub rola>`; URI match = Host (all CT 101 apps share 192.168.51.12). Vault backup, restore, emergency kit: card [vaultwarden](../platform/services/vaultwarden/agent/card.md).
 - Agent gate (HOM-233): app credentials live in CT 108 `/etc/bramka/bramka.env` (root 0600, no agent access since HOM-309; owner writes via `pct exec 108`); agent tools use just `~/.config/homelab/bramka-token`, one token per host (`BRAMKA_TOKEN_CT103`/`_CT104`, valid only from that host, HOM-592) (card [agent-gate](../platform/engine/bramka/card.md)). The old smoke tokens `smoke-immich`/`smoke-paperless` are gone: smoke reads through the gate.
@@ -38,7 +38,7 @@ Platform standard (tier 0): [platform/standards/secrets](../platform/standards/s
 2. Owner creates the value: ask for a vault item in `Agenci` named per „Wpis w sejfie”, then `.ai/platform/services/vaultwarden/kod/sekret pobierz`. `read -rs` only for what may not go to `Agenci` (list above) or targets the script cannot reach (`pve:/etc`, CT 104). Never ask for a value in chat.
 3. Agent-made password: `.ai/platform/services/vaultwarden/kod/sekret utworz` (stored in the vault, no owner step).
 4. Name the vault item per the registry column „Wpis w sejfie”.
-5. Run `python3 scripts/checks/check_secrets.py`.
+5. Run `python3 .ai/platform/engine/checks/kod/check_secrets.py`.
 
 ## Don't
 - Never `cat`, echo or log a secret file; check existence with `test -s` or `stat`.
@@ -46,6 +46,6 @@ Platform standard (tier 0): [platform/standards/secrets](../platform/standards/s
 - Never put a secret in a Homepage config, Linear, a PR body or agent memory.
 
 ## Check
-- `python3 scripts/checks/check_secrets.py` → „Rejestr sekretów OK”.
-- `python3 scripts/checks/test_check_secrets.py`, `python3 .ai/platform/services/vaultwarden/kod/test_sekret.py`.
+- `python3 .ai/platform/engine/checks/kod/check_secrets.py` → „Rejestr sekretów OK”.
+- `python3 .ai/platform/engine/checks/kod/test_check_secrets.py`, `python3 .ai/platform/services/vaultwarden/kod/test_sekret.py`.
 - `.ai/platform/services/vaultwarden/kod/sekret lista` → names only, exit 0.

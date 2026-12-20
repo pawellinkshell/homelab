@@ -4,7 +4,7 @@ description: Root of the agent engine in the platform tier - which part runs, ga
 domain: agent-factory
 code_refs: []
 docs: [docs/agent-handoff.md, docs/claude-gate.md, docs/jev.md, docs/tozsamosc-agentow.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T11:28:03Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T17:36:32Z}
 stale_after: "2027-03-04"
 ---
 # Engine (agent factory)
@@ -26,6 +26,7 @@ Part of [platform](../card.md) (tier 0), id `okf:platform/engine`. A pointer and
   - [merge-guard](merge-guard/card.md): systemd units of the PR dispatcher and its panel (CT 103).
   - [merge-guard-rundy](merge-guard-rundy/card.md): root service on :8091 that adds review rounds (TOTP).
   - [tokens](tokens/card.md): usage and limits: limit guards, supervisor, budget, cost per task.
+  - [checks](checks/card.md): the repo checks before and in a PR, and the commit-msg hook.
   - [raport](raport/card.md): checker of the final report (Clean Agent M6).
   - [ledger](ledger/card.md): scripts of the factory event ledger.
   - [okf](okf/card.md): scripts that generate and check the cards, service facts and `module.yaml` contracts.
@@ -51,4 +52,4 @@ Part of [platform](../card.md) (tier 0), id `okf:platform/engine`. A pointer and
 - Never copy the older card's bullets into a part card; link them.
 
 ## Check
-- `python3 scripts/checks/check_okf.py` lists `platform/engine` and `platform/engine/<part>`.
+- `python3 .ai/platform/engine/checks/kod/check_okf.py` lists `platform/engine` and `platform/engine/<part>`.

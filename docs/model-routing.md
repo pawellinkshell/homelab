@@ -22,7 +22,7 @@ Dlatego najwięcej daje krótka sesja, a dopiero potem tańszy model.
 
 ## Gdzie nie oszczędzamy
 
-- Recenzja zmian w `deploy/`, `.ai/`, `scripts/checks/`, `CLAUDE.md` i plan operacji root zostają na Opus. Recenzja z [HOM-82](https://linear.app/pawel-linkshell-homelab/issue/HOM-82) znalazła na Opus realną lukę bezpieczeństwa.
+- Recenzja zmian w `deploy/`, `.ai/`, `.ai/platform/engine/checks/kod/`, `CLAUDE.md` i plan operacji root zostają na Opus. Recenzja z [HOM-82](https://linear.app/pawel-linkshell-homelab/issue/HOM-82) znalazła na Opus realną lukę bezpieczeństwa.
 - Nie pomijamy recenzji Orca ani sprawdzeń CI.
 
 ## Zasady dla agentów

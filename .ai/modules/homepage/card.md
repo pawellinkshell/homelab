@@ -4,7 +4,7 @@ description: Module homepage - the start panel that renders one tile per host an
 parent: foundations
 code_refs: [.ai/modules/homepage/kod/**]
 docs: [.ai/modules/homepage/kod/README.md, .ai/infra/nodes/network/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T17:36:32Z}
 stale_after: "2027-03-10"
 ---
 # Module: homepage
@@ -29,7 +29,7 @@ Tier 2 module of domain [foundations](okf:domains/foundations) (context `observa
 - Every new guest and app gets a tile in `config/services.yaml`: link, description, `proxmoxNode`/`proxmoxVMID`; a CT also an `LXC_TILES` entry in `hoststats.py` and a row in tile „Systemy”. [CLAUDE.md; `.ai/modules/homepage/kod/README.md` „Układ panelu”]
 - A new group needs a `tab` in `settings.yaml`, or it shows on every page. [`.ai/modules/homepage/kod/config/settings.yaml`]
 - Secrets only as `{{HOMEPAGE_VAR_*}}`; values in `/opt/homepage/.env` (600); every new variable goes empty into `.env.example`. [CLAUDE.md]
-- Local check: `python3 scripts/checks/run_checks.py` (`check_homepage.py`: repeated tile names, tailnet bookmarks; needs PyYAML).
+- Local check: `python3 .ai/platform/engine/checks/kod/run_checks.py` (`check_homepage.py`: repeated tile names, tailnet bookmarks; needs PyYAML).
 
 ## Don't
 - Never put a shell command or an address in a tile description; never `source .env`; never paste a quoted value into `.env` (it breaks YAML and every tile).

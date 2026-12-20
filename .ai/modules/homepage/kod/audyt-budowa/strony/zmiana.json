@@ -66,7 +66,7 @@
    "kto": "auto",
    "co": "Agent pracuje we własnym worktree. run_checks.py dobiera wyrocznie z macierzy weryfikowalności do rodzaju zmiany, a karta OKF zmienia się w tym samym PR. Agent Orca może edytować tylko pliki swojej domeny.",
    "jak": [
-    "python3 scripts/checks/run_checks.py",
+    "python3 .ai/platform/engine/checks/kod/run_checks.py",
     ".ai/verifiability-matrix.json",
     "macierz akcji (hook w CT 104)"
    ],

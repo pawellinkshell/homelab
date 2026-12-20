@@ -4,7 +4,7 @@ description: Flow of observability read models, Homepage tiles, Gatus/Home Assis
 domain: platform
 code_refs: []
 docs: [docs/event-storming.md, docs/agent-handoff.md]
-generated: {by: gemini/homelab, at: 2026-12-18T09:20:38Z}
+generated: {by: gemini/homelab, at: 2026-12-20T17:36:32Z}
 stale_after: "2027-03-06"
 ---
 # Flow: monitoring & alerts (Obserwacja)
@@ -25,4 +25,4 @@ Crosses `infra`, `platform` (`glances`, `metryki`, `updates`, `smoke`, `tokens`,
 - Never put secrets or shell commands into tile state files or Homepage configs — [secrets](okf:platform/standards/secrets), [homepage](okf:modules/homepage).
 
 ## Check
-- `python3 scripts/checks/check_okf.py`, `python3 scripts/checks/check_homepage.py`, and `smoke.json` in [smoke](okf:platform/services/smoke).
+- `python3 .ai/platform/engine/checks/kod/check_okf.py`, `python3 .ai/platform/engine/checks/kod/check_homepage.py`, and `smoke.json` in [smoke](okf:platform/services/smoke).

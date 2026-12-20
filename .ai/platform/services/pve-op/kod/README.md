@@ -12,7 +12,7 @@ Opis, warstwy ochrony i model zagrożeń: [`docs/pve-op.md`](../../../../../docs
 | — | `/etc/pve-op/deploy_key`, `/etc/pve-op/github_known_hosts` | Klucz wdrożeniowy GitHuba tylko do odczytu i klucz hosta `github.com` (dla `deploy`) |
 | — | `/var/lib/pve-op/repo.git`, `/var/lib/pve-op/backup/` | Lustro `main` i poprzednie wersje plików po `deploy` i `self-update` (`backup/pve-op/`) |
 | `test_pve_op.py` | — (tylko w repo) | `python3 .ai/platform/services/pve-op/kod/test_pve_op.py` (też w `run_checks.py`); czekanie na blokadę sprawdza kolejność zdarzeń, nie czas (HOM-1323); polecenia, które w teście mają się nie udać, są w `self.failing`, nie w `self.fail` (to metoda `unittest`, HOM-1215) |
-| `manifest.json` stosów i komponentów (`.ai/**/kod/` albo `deploy/*/`) | — (czytane z `origin/main`) | Manifesty `deploy` i `app-deploy` (z kluczem `"ct"`); sprawdza je `scripts/checks/check_manifests.py` |
+| `manifest.json` stosów i komponentów (`.ai/**/kod/` albo `deploy/*/`) | — (czytane z `origin/main`) | Manifesty `deploy` i `app-deploy` (z kluczem `"ct"`); sprawdza je `.ai/platform/engine/checks/kod/check_manifests.py` |
 
 ## Użycie
 

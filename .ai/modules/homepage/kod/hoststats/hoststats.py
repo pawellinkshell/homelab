@@ -73,7 +73,7 @@ from dziedziny.uslugi import (  # noqa: E402
 from dziedziny.wspolne import PANEL_ORIGINS, STAN_URL, cors, db, logo_svg, stan_collector  # noqa: E402
 
 # --- kafelki kontenerów LXC ------------------------------------------------------------
-# Nowy CT = wpis tutaj (scripts/checks/check_homepage.py czyta LXC_TILES z tego pliku) i kafelek w
+# Nowy CT = wpis tutaj (.ai/platform/engine/checks/kod/check_homepage.py czyta LXC_TILES z tego pliku) i kafelek w
 # config/services.yaml; ustaw_kontenery przekazuje listę do dziedziny/aktualizacje.py.
 LXC_TILES = {"ct101": "101", "ct102": "102", "ct103": "103", "ct104": "104", "ct105": "105", "ct106": "106",
              "ct107": "107", "ct108": "108", "ct109": "109", "ct110": "110",

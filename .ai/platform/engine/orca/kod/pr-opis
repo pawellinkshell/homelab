@@ -8,7 +8,7 @@ before the push, for the form check only (HOM-1207). The `pr-text` agent step wr
     {"tytul": "Polski tytuł (HOM-xx)", "zmiany": "…", "dowody": ["A1=…", "A2=N/A: …"],
      "delta": ["orca=Zmienione: …"], "uwagi": "…", "wdrozenie": "…", "eval": "…"}
 
-This script turns it into pr-utworz arguments, so the form rules of scripts/checks/forma.json
+This script turns it into pr-utworz arguments, so the form rules of .ai/platform/engine/checks/kod/forma.json
 hold before GitHub sees the PR (HOM-645), and the agent never touches GitHub. The issue id comes
 from the run (`issue`), the issue text (criteria A1..An) from the run's task. The PR is not a
 draft (HOM-564). When the branch already has a PR (a fix round), its title and body are

@@ -10,7 +10,7 @@ PR, so a PR cannot loosen the rules that judge it:
      (last matching pattern wins, a pattern without owners frees the path). This is the class
      diff, computed independently of `classify()` in automerge.
   K2 secrets: no added line carries a token-shaped value (`secret_values()` of the base
-     scripts/checks/check_secrets.py, HOM-524). A file GitHub lists without `patch` is read as
+     .ai/platform/engine/checks/kod/check_secrets.py, HOM-524). A file GitHub lists without `patch` is read as
      its head blob and scanned whole; binary, over 1 MiB or unreadable refuses (HOM-1071).
   K3 scope: every changed path under deploy/ or .ai/modules/<m>/kod/ is covered by the
      `write_paths` of some agent in the base: .ai/modules/<m>/agent/agent.yaml, else

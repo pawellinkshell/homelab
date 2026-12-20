@@ -22,7 +22,7 @@ Owner decision 2026-11-08. This skill is the single source of the tables (R16): 
 | Probe that needs an agent (read-only, one question) | Agent tool subagent with `model: haiku` | haiku | reads, no decisions |
 | `homelab-pr` implement, review | Orca | opus | code + review of code |
 | `pr-review`: PR only under `docs/` | Orca, check `scope` of `pr-review` picks the node | sonnet | docs-only review |
-| `pr-review`: anything else | Orca | opus | `deploy/`, `.ai/`, `scripts/checks/`, `CLAUDE.md` |
+| `pr-review`: anything else | Orca | opus | `deploy/`, `.ai/`, `.ai/platform/engine/checks/kod/`, `CLAUDE.md` |
 | `pve-diagnoza` diagnose, review | Orca, node `model: sonnet` | sonnet | read-only answer from `pve-diag` |
 | `host-op` plan, review | Orca | opus | root safety (HOM-82 review found a real hole on Opus) |
 | `host-op` verify and report | Orca, node `model: sonnet` | sonnet | read-only check |

@@ -5,7 +5,7 @@ Outgoing = a Bash command that publishes text (`gh pr|issue create|edit|comment|
 `gh api` with a body, `.ai/platform/engine/pr-flow/kod/linear comment|create|update`), or an MCP Linear write
 (`save_comment`, `save_issue`). The command text, the files it names with --body-file/-F/-f,
 the files it reads at run time (HOM-546: `$(cat f)`, `` `cat f` ``, `$(<f)`, `cat f | ...`, `< f`,
-also head/tail; HOM-601: sed, jq, awk, envsubst, xargs, and relative paths after `cd dir &&`), and every string of the MCP input are checked with VALUE_RULES from scripts/checks/check_secrets.py.
+also head/tail; HOM-601: sed, jq, awk, envsubst, xargs, and relative paths after `cd dir &&`), and every string of the MCP input are checked with VALUE_RULES from .ai/platform/engine/checks/kod/check_secrets.py.
 A variable name, a path or a placeholder (`$X`, `{{HOMEPAGE_VAR_X}}`) passes; a value is denied and
 the reason shows only its first 4 characters. Own errors never block (exit 0, no output).
 """

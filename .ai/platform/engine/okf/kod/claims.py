@@ -27,7 +27,7 @@ States of a claim:
 <card> is a card id (`backup`, `services/paperless`, `platform/policies/x`) or a repo path. No card
 given = every card. Structural errors (a footnote without a claim, a claim without a footnote,
 a resource that is no line range in this repo) always fail (exit 2).
-Run by scripts/checks/check_okf.py; format in .ai/okf-format.md.
+Run by .ai/platform/engine/checks/kod/check_okf.py; format in .ai/okf-format.md.
 """
 import argparse
 import datetime as dt

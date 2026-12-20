@@ -5,7 +5,7 @@ description: A new CT/VM, app or service ships with a Homepage tile, a backup an
 domain: platform
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T17:36:32Z}
 sources:
   - {id: CLAUDE.md, resource: "https://github.com/pawellinkshell/homelab/blob/main/CLAUDE.md"}
   - {id: service-addresses, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/nodes/network/kod/README.md"}
@@ -21,4 +21,4 @@ sources:
 The owner said „zawsze”: nothing may run without overview, backup and updates (CT 104 npm CLIs had no updates, 11-07).
 
 ## Check
-- `python3 scripts/checks/run_checks.py` (check_homepage) passes; the first night's backup log names the guest.
+- `python3 .ai/platform/engine/checks/kod/run_checks.py` (check_homepage) passes; the first night's backup log names the guest.

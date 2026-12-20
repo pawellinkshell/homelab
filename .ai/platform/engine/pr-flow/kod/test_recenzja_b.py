@@ -27,7 +27,7 @@ rb = importlib.util.module_from_spec(_spec)
 _loader.exec_module(rb)
 
 CODEOWNERS = (REPO / ".github/CODEOWNERS").read_text()
-SECRETS = (REPO / "scripts/checks/check_secrets.py").read_text()
+SECRETS = (REPO / ".ai/platform/engine/checks/kod/check_secrets.py").read_text()
 AGENT = "name: homepage\nwrite_paths: [deploy/homepage/**, docs/homepage.md]\n"
 TOKEN = "ghp_" + "A1b2" * 10
 

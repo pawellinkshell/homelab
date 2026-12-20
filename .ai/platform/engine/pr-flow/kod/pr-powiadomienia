@@ -359,7 +359,7 @@ def fix_prompt(p, issue, run_id, attempt, log_text):
     return ("CI is red on PR #%d (branch %s, %s), head %s, run %s. CI fix attempt %d of %d (HOM-397). "
             "Work in the branch's worktree under .claude/worktrees/ (or add one for origin/%s), find "
             "the cause (skill systematic-debugging; full log: `gh run view %s --log-failed`), fix "
-            "it, `python3 scripts/checks/run_checks.py --all`, push, wait for CI (`gh run list "
+            "it, `python3 .ai/platform/engine/checks/kod/run_checks.py --all`, push, wait for CI (`gh run list "
             "--branch %s`). Green: a short Linear note; a new pr-review only if the PR had one and "
             "the fix changes code. Do not touch other PRs or issues. Then stop.\n\n"
             "Failed log (trimmed):\n```\n%s\n```"

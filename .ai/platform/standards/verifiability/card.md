@@ -4,7 +4,7 @@ description: Platform standard for verifiability - every change type has its ora
 domain: agent-factory
 code_refs: [.ai/verifiability-matrix.json]
 docs: [docs/agent-handoff.md, docs/clean-ai-workflow.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T11:27:55Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T17:36:32Z}
 stale_after: "2027-03-04"
 ---
 # Standard: verifiability
@@ -25,12 +25,12 @@ Platform standard (tier 0, [platform](../../card.md)). Oracle lists, test groups
 
 ## Do
 - New check script = add an oracle and a type in the matrix; never a rule in `run_checks.py`. [card verifiability]
-- Preview the types of a path: `python3 scripts/checks/matrix.py <path>…`. [card verifiability]
-- Before a PR: `python3 scripts/checks/run_checks.py` (`--all` for every check). [`CLAUDE.md` „Changes to the repo”]
+- Preview the types of a path: `python3 .ai/platform/engine/checks/kod/matrix.py <path>…`. [card verifiability]
+- Before a PR: `python3 .ai/platform/engine/checks/kod/run_checks.py` (`--all` for every check). [`CLAUDE.md` „Changes to the repo”]
 
 ## Don't
 - Never edit the matrix or class lists outside an owner-merged PR (class C). [`CLAUDE.md` „Changes to the repo”]
 - Never rerun checks just to read a long log: a passing check prints only warnings and its last line, `--verbose` prints all. [card verifiability]
 
 ## Check
-- `python3 scripts/checks/matrix.py --validate`. [card verifiability]
+- `python3 .ai/platform/engine/checks/kod/matrix.py --validate`. [card verifiability]

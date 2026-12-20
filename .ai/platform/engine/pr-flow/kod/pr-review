@@ -49,7 +49,7 @@ not index.md, `status: deprecated` or `superseded_by` cards) goes into the task 
 touches as rows K1..Kn and the rest as one row K0. PR_REVIEW_DECYZJE=<dir> reads another
 directory, PR_REVIEW_DECYZJE=none sends no K rows. Not for --drugi.
 
-HOM-645: before any run, scripts/checks/check_forma.py (with scripts/checks and scripts/agent
+HOM-645: before any run, .ai/platform/engine/checks/kod/check_forma.py (with .ai/platform/engine/checks/kod and scripts/agent
 taken from origin/main) checks the form of the PR: title, body (`Closes HOM-xx`, „Zmiany”,
 „Weryfikacja” with evidence per A<n>, „Delta karty”, `Klasa:`), commit messages. Findings →
 exit 8, no run, no cost, not a round: fix with .ai/platform/engine/pr-flow/kod/pr-utworz --edytuj and push.
@@ -63,7 +63,7 @@ incremental review count Orca runs of the PR only. An Orca run stopped by the us
 not resumed: it is not counted, and the same head may be reviewed again.
 
 HOM-731: the checks run before the reviewer. The workflow's `checks` node runs
-scripts/checks/run_checks.py on the pinned head; red ends the run on `checks.fail` without a model.
+.ai/platform/engine/checks/kod/run_checks.py on the pinned head; red ends the run on `checks.fail` without a model.
 `--result` then posts the comment itself (row `S2 | FAIL`, the tail of the output, `VERDICT: fail`)
 and writes REVIEW_FAIL, so the PR timer does not start it again. Such a run is not a round
 (MAX_RUNS) and never the base of an incremental review; its head still counts as reviewed (exit 6).
@@ -691,7 +691,7 @@ def form_check(number, issue_file):
         return
     if r.returncode == 1:
         sys.stderr.write(r.stdout)
-        die(8, "PR #%d breaks form rules (scripts/checks/forma.json); no review run. Fix with "
+        die(8, "PR #%d breaks form rules (.ai/platform/engine/checks/kod/forma.json); no review run. Fix with "
                ".ai/platform/engine/pr-flow/kod/pr-utworz --edytuj %d (or reword commits), push, review again."
             % (number, number))
     if r.returncode == 0:
@@ -943,7 +943,7 @@ def checks_text(run, sha, number):
     tail = "\n".join(lines[-CHECKS_TAIL:]) or "(no output recorded)"
     return ("PR: #%d\nHead: %s\n\n| # | Result | Evidence |\n|---|---|---|\n"
             "| S2 | FAIL | run_checks.py: %s |\n\n## Fixes required\n"
-            "1. S2: make `python3 scripts/checks/run_checks.py --base origin/main` pass on this head.\n\n"
+            "1. S2: make `python3 .ai/platform/engine/checks/kod/run_checks.py --base origin/main` pass on this head.\n\n"
             "Recenzja zatrzymana na S2, bez modelu; nie liczy się do limitu %d przebiegów.\n\n"
             "%stext\n%s\n%s\n\nVERDICT: fail" % (number, sha, what, MAX_RUNS, FENCE, tail, FENCE))
 

@@ -4,7 +4,7 @@ description: Root of cross-module and cross-tier flows in the platform tier - ro
 domain: platform
 code_refs: []
 docs: [docs/event-storming.md, docs/agent-handoff.md]
-generated: {by: gemini/homelab, at: 2026-12-06T13:18:00Z}
+generated: {by: gemini/homelab, at: 2026-12-20T17:36:32Z}
 stale_after: "2027-03-06"
 ---
 # Flows (cross-module and cross-tier)
@@ -29,4 +29,4 @@ Part of [platform](okf:platform) (tier 0), id `okf:platform/flows`. Each flow ca
 - Never move intra-domain event wiring here: that stays in the parent domain's `wiring.yaml`.
 
 ## Check
-- `python3 scripts/checks/check_okf.py` lists `platform/flows` and `platform/flows/<flow>`.
+- `python3 .ai/platform/engine/checks/kod/check_okf.py` lists `platform/flows` and `platform/flows/<flow>`.

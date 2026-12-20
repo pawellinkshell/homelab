@@ -4,7 +4,7 @@ description: Flow from incoming mail and scanned documents through Paperless OCR
 domain: papers-and-money
 code_refs: []
 docs: [.ai/domains/README.md, .ai/modules/firefly/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-19T19:31:03Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T17:36:32Z}
 stale_after: "2027-03-06"
 ---
 # Flow: paper → money (Papier → pieniądze)
@@ -26,4 +26,4 @@ Crosses `papers-and-money`, `personal-data` (`filebrowser`), `platform` (`metryk
 - Never expose Spliit group ids, amounts or document text in repos, PRs or Linear — [secrets](okf:platform/standards/secrets).
 
 ## Check
-- `python3 scripts/checks/check_okf.py` and module smoke checks via [smoke](okf:platform/services/smoke).
+- `python3 .ai/platform/engine/checks/kod/check_okf.py` and module smoke checks via [smoke](okf:platform/services/smoke).

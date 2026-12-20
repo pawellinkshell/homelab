@@ -2,7 +2,7 @@
 """pr-utworz: build a PR body from the template, validate it, then create or edit the PR (HOM-645).
 
 The thin creator of the owner's rule (2026-11-25): a PR whose title or body breaks a form rule
-of scripts/checks/forma.json never reaches GitHub, so pr-review no longer fails on form.
+of .ai/platform/engine/checks/kod/forma.json never reaches GitHub, so pr-review no longer fails on form.
 
 Template (owner-facing, Polish), filled from the arguments and the repo:
 
@@ -29,7 +29,7 @@ Template (owner-facing, Polish), filled from the arguments and the repo:
 
 Usage:
     .ai/platform/engine/pr-flow/kod/pr-utworz --issue HOM-645 --tytul "Polski tytuł" --zmiany zmiany.md \\
-        --dowod 'A1=`python3 scripts/checks/test_check_forma.py` → OK' --dowod 'A2=N/A: host' \\
+        --dowod 'A1=`python3 .ai/platform/engine/checks/kod/test_check_forma.py` → OK' --dowod 'A2=N/A: host' \\
         [--delta pr-review=delta.md] [--uwagi uwagi.md] [--issue-file F] [--base origin/main]
         [--wdrozenie wdrozenie.md] [--eval eval.md] [--edytuj N] [--dry-run]
 

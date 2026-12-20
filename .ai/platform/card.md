@@ -4,7 +4,7 @@ description: Root card of the platform tier - cross-cutting software standards e
 domain: platform
 code_refs: []
 docs: [.ai/platform/services/vaultwarden/kod/README.md, .ai/modules/pocket-id/kod/README.md, .ai/platform/services/nightly-backup/kod/README.md, docs/pve-op.md, docs/claude-gate.md, docs/model-routing.md, docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T17:36:32Z}
 stale_after: "2027-03-04"
 ---
 # Platform (tier 0)
@@ -49,4 +49,4 @@ Root of `.ai/platform/` (id `okf:platform`), one of the two tier-0 roots of the 
 - Never name a business module in a platform card (Invariant 1, tier rule).
 
 ## Check
-- `python3 scripts/checks/check_okf.py` lists these cards with ids `platform` and `platform/standards/<s>`.
+- `python3 .ai/platform/engine/checks/kod/check_okf.py` lists these cards with ids `platform` and `platform/standards/<s>`.

@@ -4,7 +4,7 @@ description: Engine part pr-flow - the path of a PR from CI to merge and deploy 
 domain: agent-factory
 code_refs: [.ai/platform/engine/pr-flow/kod/**]
 docs: [docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T17:36:29Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T17:36:32Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: pr-flow (merge-guard and the PR path)
@@ -27,7 +27,7 @@ Part of [engine](../card.md). Runs in [claude](okf:infra/compute/claude) (CT 103
 
 ## Do
 - Own the CI result and the review loop until merged (policy [pr-loop](../../policies/pr-loop.md)).
-- Before a PR run `python3 scripts/checks/run_checks.py` (standard [verifiability](../../standards/verifiability/card.md)).
+- Before a PR run `python3 .ai/platform/engine/checks/kod/run_checks.py` (standard [verifiability](../../standards/verifiability/card.md)).
 
 ## Don't
 - Never merge by hand or re-run a review on the same SHA. [card agent-workflow; `CLAUDE.md` „Changes to the repo”]

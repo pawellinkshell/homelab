@@ -8,4 +8,4 @@ Deploy knowledge for the ASUS charging package. Code and README live in `.ai/mod
 - Reviving it needs a new owner decision first, plus a plug that feeds only the ASUS charger. [doc header and „Warunek sprzętowy”]
 - The doc's test plan runs outside 01:15–05:00 and only after the owner approves. [doc „Plan testów”]
 - A change under `.ai/modules/ha-asus-ladowanie/kod/` goes to the owner for merge: it is in neither `stosy` nor `komponenty`, and a kod/ dir outside them has no class. [`.ai/platform/engine/pr-flow/kod/klasy.json`]
-- Check after a change: `python3 scripts/checks/check_syntax.py --all` with PyYAML. [doc, HOM-402 note]
+- Check after a change: `python3 .ai/platform/engine/checks/kod/check_syntax.py --all` with PyYAML. [doc, HOM-402 note]

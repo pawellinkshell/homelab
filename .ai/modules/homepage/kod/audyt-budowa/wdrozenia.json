@@ -22,7 +22,7 @@
   {"wzor": "CLAUDE.md, .claude/**", "przyklad": "CLAUDE.md", "docelowo": "C", "powod": "zasady i uprawnienia agenta"},
   {"wzor": ".github/**", "przyklad": ".github/workflows/pr-checks.yml", "docelowo": "C", "powod": "CI i CODEOWNERS pilnują reszty"},
   {"wzor": ".ai/platform/engine/pr-flow/kod/automerge", "przyklad": ".ai/platform/engine/pr-flow/kod/automerge", "docelowo": "C", "powod": "decyduje, co scala się samo"},
-  {"wzor": "scripts/checks/**", "przyklad": "scripts/checks/run_checks.py", "docelowo": "C", "powod": "kontrole, które musi przejść każdy PR"},
+  {"wzor": ".ai/platform/engine/checks/kod/**", "przyklad": ".ai/platform/engine/checks/kod/run_checks.py", "docelowo": "C", "powod": "kontrole, które musi przejść każdy PR"},
   {"wzor": ".ai/platform/services/pve-op/kod, claude-gate, claude-code", "przyklad": ".ai/platform/services/pve-op/kod/policy.toml", "docelowo": "C", "powod": "dostęp agenta do hostów"},
   {"wzor": "scripts/agent/** (poza automerge)", "przyklad": ".ai/platform/engine/handoff/kod/handoff", "docelowo": "B", "powod": "narzędzia fabryki; błąd widać w następnym przebiegu"},
   {"wzor": ".ai/platform/engine/jev/kod/**", "przyklad": ".ai/platform/engine/jev/kod/measure.py", "docelowo": "B", "powod": "Jev działa po wdrożeniu z kontrolą"},

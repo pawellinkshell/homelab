@@ -2,7 +2,7 @@
 
 Projekt dla [HOM-20](https://linear.app/pawel-linkshell-homelab/issue/HOM-20). Status: **archiwalna propozycja, pakietu nie wdrażamy** (decyzja z [HOM-20](https://linear.app/pawel-linkshell-homelab/issue/HOM-20), potwierdzona w [HOM-421](https://linear.app/pawel-linkshell-homelab/issue/HOM-421): listwę wyłącza Lenovo, patrz „Stan od 24.11.2026” niżej). Automatyka w HA (pakiet `packages/asus_ladowanie.yaml`): [`asus_ladowanie.yaml`](asus_ladowanie.yaml).
 
-Poprawka składni ([HOM-402](https://linear.app/pawel-linkshell-homelab/issue/HOM-402)): aliasy z dwukropkiem w pakiecie są w cudzysłowie (bez tego parser YAML odrzucał cały plik). Pakiet nie jest jeszcze wdrożony w HA, więc przed wdrożeniem trzeba uruchomić `python3 scripts/checks/check_syntax.py --all` z PyYAML.
+Poprawka składni ([HOM-402](https://linear.app/pawel-linkshell-homelab/issue/HOM-402)): aliasy z dwukropkiem w pakiecie są w cudzysłowie (bez tego parser YAML odrzucał cały plik). Pakiet nie jest jeszcze wdrożony w HA, więc przed wdrożeniem trzeba uruchomić `python3 .ai/platform/engine/checks/kod/check_syntax.py --all` z PyYAML.
 
 ## Problem i ograniczenia
 
