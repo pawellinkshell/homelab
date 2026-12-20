@@ -712,6 +712,31 @@ def usluga_lokalna(unit, unit_dir="/etc/systemd/system"):
     return check
 
 
+def dowiazania_local_bin(bin_dir="~/.local/bin"):
+    """HOM-1879: a symlink in ~/.local/bin of CT 103 that is broken, or points into a worktree
+    other than main-ro, fails (handoff-par was dead 2.5 h and `pve-op drift` showed nothing).
+    No such directory (not CT 103) is SKIP."""
+    def check():
+        d = os.path.expanduser(bin_dir)
+        if not os.path.isdir(d):
+            raise Skip(f"brak {d} (nie CT 103)")
+        bad, n = [], 0
+        for name in sorted(os.listdir(d)):
+            p = os.path.join(d, name)
+            if not os.path.islink(p):
+                continue
+            n += 1
+            real = os.path.realpath(p)
+            if not os.path.exists(real):
+                bad.append(f"{name} zerwane -> {os.readlink(p)}")
+            elif "/worktrees/" in real.replace(os.sep, "/") and "/worktrees/main-ro/" not in real.replace(os.sep, "/"):
+                bad.append(f"{name} poza main-ro -> {real}")
+        if bad:
+            raise Fail("; ".join(bad))
+        return f"{n} dowiązań w porządku"
+    return check
+
+
 # Targets of .ai/infra/updates/unattended-upgrades/kod/manifest.json (CT 106 left out until it exists, HOM-560).
 UU_CTS = ["101", "102", "103", "104", "105", "107", "108", "109", "110"]
 
@@ -746,7 +771,8 @@ STACKS = {
                                         "kopia-poza-domem-narzedzia.timer"]),
     "tokens": jednostki("103", ["claude-usage-http.service", "task-cost.timer"]),
     "pr-flow": jednostki("103", ["nadzorca.timer", "pr-powiadomienia.timer"]),
-    "claude": jednostki("103", ["ct103-pojemnosc.timer", "ct103-langfuse.timer"]),
+    "claude": jednostki("103", ["ct103-pojemnosc.timer", "ct103-langfuse.timer"])
+              + [("103 dowiązania ~/.local/bin", dowiazania_local_bin())],
     "merge-guard": [("103 merge-guard.service", usluga_lokalna("merge-guard.service")),
                     ("103 merge-guard-ui.service", usluga_lokalna("merge-guard-ui.service")),
                     # HOM-1011: the owner's add-rounds service (root, :8091)
