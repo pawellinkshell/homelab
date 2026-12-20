@@ -27,7 +27,7 @@ if ! pct status "$CTID" >/dev/null 2>&1; then
     --hostname bramka --description "Bramka podglądu dla agentów: Caddy + przeglądarka, bez konta agenta (HOM-309)" \
     --unprivileged 1 --features nesting=1,keyctl=1 --ostype debian --arch amd64 \
     --cores 2 --memory 2048 --swap 512 \
-    --rootfs local-lvm:8 \
+    --rootfs local-lvm:16 \
     --net0 "name=eth0,bridge=vmbr0,hwaddr=$MAC,ip=$IP/24,gw=192.168.51.1,type=veth" \
     --nameserver "192.168.51.13 192.168.51.1" \
     --tags docker \
