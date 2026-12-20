@@ -10,10 +10,10 @@ Zadania konta `claude` w CT 103 nie są już w crontabie. Każde ma swój timer 
 | --- | --- | --- |
 | `ct103-node-update.timer` | codziennie 05:25 | `scripts/agent/node-update` (HOM-374) |
 | `ct103-glos-przejecia.timer` | poniedziałek 06:40 | `.ai/modules/glos/kod/przejecia.py --cron` (HOM-378) |
-| `ct103-zdarzenia-hostow.timer` | co 15 min | `scripts/agent/zdarzenia-hostow cykl` (HOM-386); kod 1 = złamana noc już zapisana, drop-in `ct103-zadanie-zdarzenia-hostow.conf` nie oznacza wtedy usługi jako `failed` (HOM-472) |
+| `ct103-zdarzenia-hostow.timer` | co 15 min | `.ai/platform/engine/ledger/kod/zdarzenia-hostow cykl` (HOM-386); kod 1 = złamana noc już zapisana, drop-in `ct103-zadanie-zdarzenia-hostow.conf` nie oznacza wtedy usługi jako `failed` (HOM-472) |
 | `ct103-pojemnosc.timer` | co 5 min (:01, :06, …) | `scripts/agent/pojemnosc zasoby --zapisz` (HOM-544: `/var/lib/claude-usage/zasoby.json` dla kafelka „CT 103 — obciążenie” i alertu Gatusa, historia 8 dni w `~/.local/state/homelab/zasoby.jsonl` dla tygodniowych metryk), potem `scripts/agent/pojemnosc zapisz` (HOM-443) |
 | `ct103-owner-inbox.timer` | co 10 min | `scripts/agent/owner-inbox ensure` (HOM-220) |
-| `ct103-metryki.timer` | poniedziałek 07:10 | `scripts/agent/zdarzenie metryki --tydzien --opublikuj` (HOM-406): metryki fabryki za ostatni pełny tydzień z trendem, raz na tydzień jako aktualizacja projektu P-HOM-16 w Linear |
+| `ct103-metryki.timer` | poniedziałek 07:10 | `.ai/platform/engine/ledger/kod/zdarzenie metryki --tydzien --opublikuj` (HOM-406): metryki fabryki za ostatni pełny tydzień z trendem, raz na tydzień jako aktualizacja projektu P-HOM-16 w Linear |
 | `ct103-macierz-stan.timer` | co 30 min (:07, :37) | `scripts/agent/macierz zapisz-stan`: historia stanu zadań do odtwarzania macierzy (HOM-384, `docs/agent-handoff.md`) |
 | `ct103-macierz-replay.timer` | codziennie 05:05 | `scripts/agent/macierz replay --od <14 dni temu> --zapisz` (HOM-873): powtórka decyzji macierzy z 14 dni wersją z `origin/main`. Pełny wynik idzie do dziennika (`journalctl -u ct103-zadanie@macierz-replay`). Podsumowanie trafia do `/var/lib/claude-usage/macierz-replay.json` dla kafelka „Powtórka macierzy”: starty i decyzje zgodne, różnice z pierwszymi zadaniami, czas. Recenzja zmiany `macierz` czyta je zamiast ręcznego uruchomienia |
 | `ct103-langfuse.timer` | co 10 min | `scripts/agent/langfuse-import`, `scripts/agent/langfuse-zrodla wszystko`, potem `scripts/agent/langfuse-oceny` (oceny zadań, [HOM-1537](https://linear.app/pawel-linkshell-homelab/issue/HOM-1537)); kod wyjścia to najgorszy z trzech. Opis: [.ai/modules/langfuse/kod/README.md](../../../../modules/langfuse/kod/README.md#langfuse-skąd-są-dane-pracy-agentów) |
@@ -79,7 +79,7 @@ Reguły są stałe (bez modelu); kandydatów sprawdza w kodzie przebieg Orca `hi
 .ai/platform/engine/higiena/kod/higiena skanuj            # sami kandydaci, nic nie uruchamia
 .ai/platform/engine/higiena/kod/higiena cykl --proba      # treść zadania dla Orca, nic nie uruchamia
 journalctl -u ct103-zadanie@higiena -n 30
-scripts/agent/zdarzenie lista -n 50 | grep hygiene
+.ai/platform/engine/ledger/kod/zdarzenie lista -n 50 | grep hygiene
 ```
 
 Stan: `~/.local/state/homelab/higiena.json` (ostatni przegląd, trwający przebieg). Przebieg nieudany albo bez poprawnej listy: kod 1, stan wyczyszczony, następny cykl skanuje od nowa.

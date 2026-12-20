@@ -45,7 +45,7 @@ events:
     consumer_services: [agent-ledger]
   - name: backup.restore.tested
     context: backup
-    carrier: ledger event backup.restore.tested (scripts/agent/zdarzenie, one per guest), written by hand after a restore test (HOM-18 procedure, .ai/infra/nodes/asus/kod/README.md)
+    carrier: ledger event backup.restore.tested (.ai/platform/engine/ledger/kod/zdarzenie, one per guest), written by hand after a restore test (HOM-18 procedure, .ai/infra/nodes/asus/kod/README.md)
     producer_external: owner
     consumer_services: [agent-ledger]
   - name: backup.iphone.done
@@ -67,7 +67,7 @@ policies:
   - name: night-verdict
     when: backup.step.* lines of the night (imported every 15 min)
     then: backup.night.checked (proposed); today only INVARIANT_VIOLATED and one Linear issue on a bad night
-    how: CT 103 scripts/agent/zdarzenia-hostow judges yesterday and, after 07:30, today against zdarzenie.NIGHT_STEPS
+    how: CT 103 .ai/platform/engine/ledger/kod/zdarzenia-hostow judges yesterday and, after 07:30, today against zdarzenie.NIGHT_STEPS
     source: .ai/domains/data-continuity/domena.yaml pivotal_events; .ai/okf/event-hosts.md
   - name: iphone-night
     when: iphone-kopia-noc.timer on the ASUS (02:05, Persistent=false)
@@ -106,11 +106,11 @@ invariants:
   - id: noc-kompletna
     aggregate: Noc kopii
     rule: Every step of the night (zdarzenie.NIGHT_STEPS) ends every night; for poza-domem a start is enough.
-    enforced_by: CT 103 scripts/agent/zdarzenia-hostow (INVARIANT_VIOLATED noc-kompletna, .ai/okf/event-hosts.md)
+    enforced_by: CT 103 .ai/platform/engine/ledger/kod/zdarzenia-hostow (INVARIANT_VIOLATED noc-kompletna, .ai/okf/event-hosts.md)
   - id: noc-bez-bledow
     aggregate: Noc kopii
     rule: No step of the night ends with an error.
-    enforced_by: CT 103 scripts/agent/zdarzenia-hostow (INVARIANT_VIOLATED noc-bez-bledow)
+    enforced_by: CT 103 .ai/platform/engine/ledger/kod/zdarzenia-hostow (INVARIANT_VIOLATED noc-bez-bledow)
   - id: asus-always-off
     aggregate: Noc kopii
     rule: ASUS is always powered off at the end of the night.

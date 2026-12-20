@@ -21,7 +21,7 @@ downstream:
 glossary:
   zadanie: a Linear HOM issue; the unit of work; one live session at most
   sesja: one Claude Code run on one issue, started by handoff with an explicit model
-  dziennik: the append-only event ledger (scripts/agent/zdarzenie); source of truth for what the factory did
+  dziennik: the append-only event ledger (.ai/platform/engine/ledger/kod/zdarzenie); source of truth for what the factory did
   macierz: executability matrix; decides ready, queue, running or blocked per issue
   wyrocznia: an oracle in the verifiability matrix (static, behavioral or cross check)
   klasa: merge class A (automerge), B (app stack, then deploy) or C (owner only), from paths
@@ -69,4 +69,4 @@ invariants:
   - id: ledger-append-only
     aggregate: Dziennik
     rule: The event ledger is only appended to, never rewritten; unknown types are refused.
-    enforced_by: scripts/agent/zdarzenie (flock, TYPES)
+    enforced_by: .ai/platform/engine/ledger/kod/zdarzenie (flock, TYPES)

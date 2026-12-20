@@ -2,9 +2,9 @@
 type: Workflow
 description: Weekly factory metrics: zdarzenie metryki (FPY, fixes, owner asks, cost, Kaizen/Ralph commits), P-HOM-16 status update, ct103-metryki timer, label kaizen.
 domain: agent-factory
-code_refs: [.ai/infra/compute/claude/kod/ct103-metryki.timer, scripts/agent/zdarzenie]
+code_refs: [.ai/infra/compute/claude/kod/ct103-metryki.timer, .ai/platform/engine/ledger/kod/zdarzenie]
 docs: [docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T10:15:43Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T10:15:45Z}
 stale_after: "2027-02-21"
 ---
 # Factory metrics

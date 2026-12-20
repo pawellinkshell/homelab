@@ -14,7 +14,7 @@ workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
   read:
-    - ledger            # scripts/agent/zdarzenie historia [stack]
+    - ledger            # .ai/platform/engine/ledger/kod/zdarzenie historia [stack]
   host:
     - ssh pve-op help
     - ssh pve-op can-i

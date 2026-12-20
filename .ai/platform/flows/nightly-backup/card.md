@@ -4,7 +4,7 @@ description: Flow of the nightly backup chain across Lenovo PVE, ASUS PBS, Home 
 domain: data-continuity
 code_refs: []
 docs: [.ai/domains/README.md, .ai/infra/nodes/asus/kod/README.md, .ai/platform/services/nightly-backup/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-19T19:31:03Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T10:15:45Z}
 stale_after: "2027-03-06"
 ---
 # Flow: nightly backup (Noc kopii)
@@ -27,4 +27,4 @@ Crosses `infra` (`lenovo`, `asus`, `nas`), `data-continuity`, `platform`, `paper
 - Never power off ASUS or touch host power inside the backup window — [backup standard](okf:platform/standards/backup).
 
 ## Check
-- `ssh pve-op logs pve vzdump-check.service --since 1d` and `scripts/agent/zdarzenie noc YYYY-MM-DD` (in [backup](../../../okf/backup.md)).
+- `ssh pve-op logs pve vzdump-check.service --since 1d` and `.ai/platform/engine/ledger/kod/zdarzenie noc YYYY-MM-DD` (in [backup](../../../okf/backup.md)).

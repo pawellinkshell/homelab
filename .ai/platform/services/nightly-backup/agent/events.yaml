@@ -1,7 +1,7 @@
 # Nightly backup events (HOM-440): what the chain on pve emits and consumes, with the carrier
 # that exists today (file, folder, API). Names <context>.<noun>.<past verb>, context `backup`
 # (domain data-continuity). `status: proposed` = no code writes a carrier yet. `ledger` = the
-# old ledger type the event is imported as today (scripts/agent/zdarzenie; mapping HOM-442).
+# old ledger type the event is imported as today (.ai/platform/engine/ledger/kod/zdarzenie; mapping HOM-442).
 service: nightly-backup
 emits:
   - name: backup.step.started
@@ -27,7 +27,7 @@ emits:
     carrier: none; today zdarzenia-hostow (CT 103) writes only the bad side, INVARIANT_VIOLATED noc-kompletna / noc-bez-bledow
     consumers: [agent-ledger]
   - name: backup.restore.tested
-    carrier: ledger event backup.restore.tested (scripts/agent/zdarzenie, one per guest; data gosc, kopia, odtworzenie_s, start_s, wynik); written by hand after a restore test (HOM-18 procedure, .ai/infra/nodes/asus/kod/README.md); backfill for 2026-11-22 (VM 100, CT 101, CT 102) is written after merge
+    carrier: ledger event backup.restore.tested (.ai/platform/engine/ledger/kod/zdarzenie, one per guest; data gosc, kopia, odtworzenie_s, start_s, wynik); written by hand after a restore test (HOM-18 procedure, .ai/infra/nodes/asus/kod/README.md); backfill for 2026-11-22 (VM 100, CT 101, CT 102) is written after merge
     ledger: backup.restore.tested
     consumers: [agent-ledger]
 consumes:
