@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Unit map check (HOM-1658, decision .ai/platform/decisions/code-next-to-card.md).
 
-scripts/okf/jednostki.json maps every folder in deploy/ and scripts/ to the unit that will own it.
+.ai/platform/engine/okf/kod/jednostki.json maps every folder in deploy/ and scripts/ to the unit that will own it.
 Fails (exit 1) on a folder with no row (unmapped) and on a row whose folder is gone (a stage moved
 the code and must delete the row), and on a row without unit or stage. Prints nothing when ok.
 """

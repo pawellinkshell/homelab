@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/okf/claims.py and its use in check_okf.py (HOM-455)."""
+"""Tests for .ai/platform/engine/okf/kod/claims.py and its use in check_okf.py (HOM-455)."""
 import contextlib
 import io
 import json
@@ -7,11 +7,14 @@ import os
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-sys.path.insert(0, os.path.join(HERE, "..", "checks"))
+REPO_DIR = next(p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir())
+# both places until HOM-1821, the new one first
+sys.path[:0] = [str(REPO_DIR / d) for d in (".ai/platform/engine/checks/kod", "scripts/checks")]
 import claims  # noqa: E402
 import check_okf  # noqa: E402
 

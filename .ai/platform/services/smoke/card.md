@@ -4,7 +4,7 @@ description: Platform service smoke - smoke checks of every stack and component 
 domain: foundations
 code_refs: [.ai/platform/services/smoke/kod/**]
 docs: [.ai/platform/services/smoke/kod/README.md, .ai/platform/standards/updates/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T10:15:43Z}
 stale_after: "2027-03-04"
 ---
 # Service: smoke
@@ -14,7 +14,7 @@ Shared platform service (tier 0, [platform](../../card.md)): it proves that what
 ## Facts
 - Host component in CT 103: scripts in `/usr/local/lib/homelab-smoke/`, four oneshot units with timers, run as user `claude`. [`.ai/platform/services/smoke/kod/manifest.json`]
 - `.ai/platform/services/smoke/kod/` holds the only copy of the scripts (HOM-1738); `jev.py` is a copy of `.ai/platform/engine/jev/kod/jev.py`, `test_instalacja.py` keeps it identical. [`.ai/platform/services/smoke/kod/README.md`]
-- `moduly.json` is generated from every `module.yaml` (checks, known objects, e2e pages, deploy mode; HOM-1027); `smoke.py`, `e2e.py` and `renowacja.py` list by hand only what has no owner, and fail without the file. [`scripts/okf/module_contracts.py` `smoke_data`; `.ai/platform/services/smoke/kod/test_smoke.py` `Contracts`]
+- `moduly.json` is generated from every `module.yaml` (checks, known objects, e2e pages, deploy mode; HOM-1027); `smoke.py`, `e2e.py` and `renowacja.py` list by hand only what has no owner, and fail without the file. [`.ai/platform/engine/okf/kod/module_contracts.py` `smoke_data`; `.ai/platform/services/smoke/kod/test_smoke.py` `Contracts`]
 - `.ai/platform/services/smoke/kod/stosy.py` resolves a stack's directory, `<x>/kod/` under `.ai/modules`, `.ai/platform/engine`, `.ai/platform/services`, `.ai/infra/updates`, `.ai/infra/compute` (this order, HOM-1670) before `deploy/<x>/` (D12 of HOM-867; a symlink on that path is not the new place, as in pve-op's git tree lookup, HOM-1214), and lists `[apps]`/`[deploy]` names from pve-op `policy.toml`; `wdroz.py` and `renowacja.py` import it from their install directory (HOM-1154), so `.ai/platform/services/smoke/kod/manifest.json` installs it with them. [`.ai/platform/services/smoke/kod/stosy.py`; `.ai/platform/services/smoke/kod/test_stosy.py`; `.ai/platform/services/smoke/kod/test_instalacja.py`]
 - `homelab-smoke.timer` (`*:7/30`): `smoke.py` checks all stacks and writes `/var/lib/claude-usage/smoke.json`, served on `192.168.51.15:8770` for the tile „Testy działania”; a failed check is a tile result, not a failed unit (`SuccessExitStatus=1`). [`.ai/platform/services/smoke/kod/homelab-smoke.timer`; `.ai/platform/services/smoke/kod/README.md` „Jak działa”]
 - App checks go through the read-only gate (`:8200/zdrowie/<x>` and the data ports), never to an app port. [`.ai/platform/services/smoke/kod/README.md` „Jak działa”]
@@ -28,7 +28,7 @@ Shared platform service (tier 0, [platform](../../card.md)): it proves that what
 - Secrets: the four units see in `~/.config/homelab/` only `bramka-token`, `linear-token` and `openrouter-jev` (`TemporaryFileSystem=` + `BindReadOnlyPaths=`; `test_sekrety_jednostek.py`). [`.ai/platform/services/smoke/kod/README.md` „Sekrety”]
 
 ## Do
-- Change a check of a stack with `module.yaml`: edit that file, then `python3 scripts/okf/module_contracts.py --write`. Any other: edit `.ai/platform/services/smoke/kod/` and run its `test_*.py`.
+- Change a check of a stack with `module.yaml`: edit that file, then `python3 .ai/platform/engine/okf/kod/module_contracts.py --write`. Any other: edit `.ai/platform/services/smoke/kod/` and run its `test_*.py`.
 - A new stack or component gets its checks (`module.yaml`, else `smoke.py`) in the same PR (the coverage test fails otherwise).
 
 ## Don't

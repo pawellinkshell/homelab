@@ -6,8 +6,8 @@ policies/) stay in their own folder index. A card's section is its `domain`, els
 when that is a known domain (module cards), else the `domain` of the agent.yaml beside a platform agent card, else its parent card's section;
 anything else fails.
 
-  python3 scripts/okf/indeks.py            check: index.md equals the output (exit 1 otherwise)
-  python3 scripts/okf/indeks.py --write    regenerate .ai/okf/index.md
+  python3 .ai/platform/engine/okf/kod/indeks.py            check: index.md equals the output (exit 1 otherwise)
+  python3 .ai/platform/engine/okf/kod/indeks.py --write    regenerate .ai/okf/index.md
 
 Stdlib only, like check_okf.py.
 """
@@ -26,7 +26,7 @@ import miniyaml  # noqa: E402
 
 ROOT = okf.ROOT
 INDEX = f"{okf.CARDS_DIR}/index.md"
-FIX = "(run: python3 scripts/okf/indeks.py --write)"
+FIX = "(run: python3 .ai/platform/engine/okf/kod/indeks.py --write)"
 # today's section order; a domain file outside it fails instead of landing in a guessed place
 ORDER = ("cross-cutting", "agent-factory", "platform", "foundations", "data-continuity",
          "papers-and-money", "personal-data", "home")
@@ -36,7 +36,7 @@ PREAMBLE = f"""# OKF cards
 
 Format: [okf-format.md](../okf-format.md) (OKF v0.3, bundle root `.ai/`, see [.ai/index.md](../index.md)). Start with [quickstart](quickstart.md) (task → card), then read only the cards the task touches.
 
-Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do not edit by hand {FIX}. Sections follow the 7 domains of the event storming (`.ai/domains/<d>/domena.yaml`, HOM-439): a card is listed under its `domain`, a module card under its `parent` domain. Cards of `.ai/infra`, `.ai/platform`, `.ai/domains` and `.ai/modules` are listed with their path.
+Generated from the cards' front matter by `.ai/platform/engine/okf/kod/indeks.py` (HOM-1113); do not edit by hand {FIX}. Sections follow the 7 domains of the event storming (`.ai/domains/<d>/domena.yaml`, HOM-439): a card is listed under its `domain`, a module card under its `parent` domain. Cards of `.ai/infra`, `.ai/platform`, `.ai/domains` and `.ai/modules` are listed with their path.
 """
 
 MEMORY = """## Agent memory

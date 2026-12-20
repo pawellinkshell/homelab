@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/agent/zdarzenia-hostow, the HOM-386 parts of zdarzenie and
+"""Tests for .ai/platform/engine/ledger/kod/zdarzenia-hostow, the HOM-386 parts of zdarzenie and
 .ai/platform/services/nightly-backup/kod/kopia-zdarzenie."""
 import contextlib
 import datetime as dt
@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parent.parent
+REPO = next(p for p in HERE.parents if (p / ".ai").is_dir())
 
 
 def load(name, path):

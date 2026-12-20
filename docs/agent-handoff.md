@@ -237,17 +237,17 @@ Stałą sesję `homelab-ea` (ok. 22 USD na dobę, HOM-339) zastępuje timer `nad
 
 ### Dziennik zdarzeń fabryki ([HOM-379](https://linear.app/pawel-linkshell-homelab/issue/HOM-379))
 
-Jeden wspólny dziennik zdarzeń zamiast zgadywania stanu z kilkunastu logów. Plik `~/.local/state/homelab/zdarzenia.jsonl` w CT 103 (konto `claude`), jedna linia JSON na zdarzenie: czas, typ, zadanie HOM, sesja, źródło, dane. Skrypt `scripts/agent/zdarzenie` tylko dopisuje, pod blokadą pliku, nigdy nie nadpisuje. Typy są w jednym miejscu (`zdarzenie typy`), nieznany typ to błąd.
+Jeden wspólny dziennik zdarzeń zamiast zgadywania stanu z kilkunastu logów. Plik `~/.local/state/homelab/zdarzenia.jsonl` w CT 103 (konto `claude`), jedna linia JSON na zdarzenie: czas, typ, zadanie HOM, sesja, źródło, dane. Skrypt `.ai/platform/engine/ledger/kod/zdarzenie` tylko dopisuje, pod blokadą pliku, nigdy nie nadpisuje. Typy są w jednym miejscu (`zdarzenie typy`), nieznany typ to błąd.
 
-Kto pisze: `handoff` (`RUN_STARTED` przy starcie sesji), `nadzorca` (`SESSION_STOPPED`, `OWNER_ASKED`, `TASK_SKIPPED`, `TASK_READY`, `TASK_BLOCKED`, `factory.owner_ask.answered`), `pr-review` (`REVIEW_PASS`, `REVIEW_FAIL`), `automerge` (`PR_MERGED`, `MERGE_REFUSED`), `pr-powiadomienia` (`PR_MERGED` scalenia właściciela w GitHubie, HOM-494; też `CI_FAILED`, `AUTOFIX_STARTED`, `AUTOFIX_GAVE_UP`), `scripts/okf/claims.py verify` (`factory.okf_card.verified`: wszystkie twierdzenia karty OKF zgodne z kodem, HOM-455). Błąd zapisu do dziennika to tylko ostrzeżenie: skrypt, który pisze, działa dalej.
+Kto pisze: `handoff` (`RUN_STARTED` przy starcie sesji), `nadzorca` (`SESSION_STOPPED`, `OWNER_ASKED`, `TASK_SKIPPED`, `TASK_READY`, `TASK_BLOCKED`, `factory.owner_ask.answered`), `pr-review` (`REVIEW_PASS`, `REVIEW_FAIL`), `automerge` (`PR_MERGED`, `MERGE_REFUSED`), `pr-powiadomienia` (`PR_MERGED` scalenia właściciela w GitHubie, HOM-494; też `CI_FAILED`, `AUTOFIX_STARTED`, `AUTOFIX_GAVE_UP`), `.ai/platform/engine/okf/kod/claims.py verify` (`factory.okf_card.verified`: wszystkie twierdzenia karty OKF zgodne z kodem, HOM-455). Błąd zapisu do dziennika to tylko ostrzeżenie: skrypt, który pisze, działa dalej.
 
 ```bash
-~/homelab/scripts/agent/zdarzenie stan HOM-379          # bieżący stan zadania z jego zdarzeń
-~/homelab/scripts/agent/zdarzenie stan HOM-379 --json
-~/homelab/scripts/agent/zdarzenie lista -n 30           # ostatnie zdarzenia
-~/homelab/scripts/agent/zdarzenie czekanie --days 30   # mediana i najdłuższe czekanie na właściciela
-~/homelab/scripts/agent/zdarzenie typy
-~/homelab/scripts/agent/zdarzenie klucz "PR_MERGED:pr=512:sha=<sha>"   # czy ten skutek już był
+~/homelab/.ai/platform/engine/ledger/kod/zdarzenie stan HOM-379          # bieżący stan zadania z jego zdarzeń
+~/homelab/.ai/platform/engine/ledger/kod/zdarzenie stan HOM-379 --json
+~/homelab/.ai/platform/engine/ledger/kod/zdarzenie lista -n 30           # ostatnie zdarzenia
+~/homelab/.ai/platform/engine/ledger/kod/zdarzenie czekanie --days 30   # mediana i najdłuższe czekanie na właściciela
+~/homelab/.ai/platform/engine/ledger/kod/zdarzenie typy
+~/homelab/.ai/platform/engine/ledger/kod/zdarzenie klucz "PR_MERGED:pr=512:sha=<sha>"   # czy ten skutek już był
 ```
 
 Identyfikatory i przyczyny ([HOM-404](https://linear.app/pawel-linkshell-homelab/issue/HOM-404)): każde nowe zdarzenie ma `id` (UUID) i `przyczyna`, czyli `id` zdarzenia, które je wywołało (puste, gdy nie wiadomo). Zadanie HOM łączy zdarzenia jednej sprawy. Przyczyny ustawiają: `handoff` (start sesji ← start sesji-rodzica albo czerwone CI), `pr-review` (recenzja ← start sesji, która o nią prosiła), `automerge` (scalenie lub odmowa ← recenzja tego commita), `pr-powiadomienia` (próba naprawy i jej sesja ← czerwone CI, rezygnacja ← ostatnia próba). Zdarzenia ze skutkiem na zewnątrz (start sesji, recenzja z komentarzem w PR, scalenie, próba naprawy, prośba do właściciela, wdrożenie) mają `klucz`; drugi zapis z tym samym kluczem nic nie dopisuje. Dzięki temu późniejsze odtwarzanie (HOM-384, HOM-396) może sprawdzić, czy skutek już wystąpił. Stare wpisy bez `id` czyta się jak dotąd.
@@ -263,8 +263,8 @@ Sesji, która utknęła albo poszła złą drogą, nie naprawiamy ([HOM-396](htt
 - Nadzorca przy sesji `stalled` robi to sam: zatrzymuje ją i woła `handoff-par --od dobry` (ta sama domena, model według domeny). Gdy dobrego stanu jeszcze nie ma, robi zwykły handoff. Najwyżej 2 wznowienia jednego zadania na dobę, potem sesję ocenia model.
 
 ```bash
-~/homelab/scripts/agent/zdarzenie punkt HOM-396                     # ostatni dobry stan
-~/homelab/scripts/agent/zdarzenie punkt HOM-396 "execution.stage.reached stage=plan"
+~/homelab/.ai/platform/engine/ledger/kod/zdarzenie punkt HOM-396                     # ostatni dobry stan
+~/homelab/.ai/platform/engine/ledger/kod/zdarzenie punkt HOM-396 "execution.stage.reached stage=plan"
 scripts/agent/handoff --model opus --issue HOM-396 --domain impl --od "execution.stage.reached stage=plan" "Zrób plan od nowa bez ..."
 ```
 
@@ -282,14 +282,14 @@ Metryki fabryki ([HOM-406](https://linear.app/pawel-linkshell-homelab/issue/HOM-
 Zmergowane PR to te ze zdarzeniem `PR_MERGED`: scalone przez `automerge` oraz scalone przez właściciela w GitHubie (klasa C), które `pr-powiadomienia` dopisuje do dziennika ([HOM-494](https://linear.app/pawel-linkshell-homelab/issue/HOM-494)). Timer `ct103-metryki` (poniedziałek 07:10) publikuje ostatni pełny tydzień z trendem do poprzedniego jako aktualizację projektu P-HOM-16 w Linearze, raz na tydzień (klucz `factory.metrics.published:tydzien=…`).
 
 ```bash
-~/homelab/scripts/agent/zdarzenie metryki                     # cały dziennik
-~/homelab/scripts/agent/zdarzenie metryki --tydzien           # ostatni pełny tydzień i trend
-~/homelab/scripts/agent/zdarzenie metryki --tydzien 2026-W47 --json
+~/homelab/.ai/platform/engine/ledger/kod/zdarzenie metryki                     # cały dziennik
+~/homelab/.ai/platform/engine/ledger/kod/zdarzenie metryki --tydzien           # ostatni pełny tydzień i trend
+~/homelab/.ai/platform/engine/ledger/kod/zdarzenie metryki --tydzien 2026-W47 --json
 ```
 
 #### Wdrożenia i nocna kopia w dzienniku ([HOM-386](https://linear.app/pawel-linkshell-homelab/issue/HOM-386))
 
-Dziennik obejmuje też to, co sami wdrażamy i uruchamiamy. Zbiera to `scripts/agent/zdarzenia-hostow` co 15 minut przez timer `ct103-zdarzenia-hostow` w CT 103 (komponent `claude`, HOM-418). Nie potrzebuje nowego dostępu do hostów, czyta trzy źródła:
+Dziennik obejmuje też to, co sami wdrażamy i uruchamiamy. Zbiera to `.ai/platform/engine/ledger/kod/zdarzenia-hostow` co 15 minut przez timer `ct103-zdarzenia-hostow` w CT 103 (komponent `claude`, HOM-418). Nie potrzebuje nowego dostępu do hostów, czyta trzy źródła:
 
 - **Wdrożenia:** `ssh pve-op recent 999`, czyli własny log pve-op (odczyt, bez licznika). Każde wykonane `deploy`, `app-deploy`, `self-update` daje `DEPLOY_STARTED` i `DEPLOYED` albo `DEPLOY_FAILED`; `app-rollback` i przywrócenie plików przez pve-op dają `ROLLED_BACK`. W danych: stos lub komponent, SHA, wersja (krótki SHA), dla stosów aplikacji także obrazy z `docker-compose.yml` tego commita. „Nothing to do”, tryb shadow i odmowy to nie wdrożenia. Liczą się więc wdrożenia agentów, Renovate (`homelab-renowacja`) i właściciela.
 - **Nocna kopia:** na `pve` mały skrypt `kopia-zdarzenie` (z `.ai/platform/services/nightly-backup/kod`) dopisuje krok do `/mnt/crucial/zrzuty-stan/kopia-zdarzenia.jsonl`: wybudzenie ASUS-a, vzdump, kopia do PBS, sprawdzenie (`vzdump-check` o 06:00), kopia poza domem (start). Zbieracz czyta plik przez `ssh docker` i dopisuje `BACKUP_STEP_STARTED`, `BACKUP_STEP_DONE`, `BACKUP_STEP_FAILED`.
@@ -298,13 +298,13 @@ Dziennik obejmuje też to, co sami wdrażamy i uruchamiamy. Zbiera to `scripts/a
 Każde zdarzenie ma `id`, więc powtórny import niczego nie dubluje. Każdy przebieg ocenia wczorajszą noc, a po 07:30 także dzisiejszą (przerwa w działaniu CT 103 nie gubi nocy): brak kroku to `INVARIANT_VIOLATED` z regułą `noc-kompletna`, krok z błędem to `noc-bez-bledow`, każda raz na noc. Wtedy powstaje zadanie dla agentów (etykiety Bug, Obszar/backup); dopóki jest otwarte, kolejne złe noce trafiają do niego jako komentarze. Noce sprzed pierwszego zdarzenia kopii nie są oceniane.
 
 ```bash
-~/homelab/scripts/agent/zdarzenie historia poczta       # historia wdrożeń stosu (wersje, SHA, wyniki)
-~/homelab/scripts/agent/zdarzenie historia              # wszystkie stosy i komponenty
-~/homelab/scripts/agent/zdarzenie noc 2026-11-20        # kroki jednej nocy i czego brakuje
-~/homelab/scripts/agent/zdarzenia-hostow cykl           # import teraz (log: ~/.local/state/homelab/zdarzenia-hostow.log)
-~/homelab/scripts/agent/zdarzenia-hostow noc 2026-11-20 --dry-run
-~/homelab/scripts/agent/zdarzenia-hostow orca --dry-run    # co doszłoby z przebiegów Orca
-~/homelab/scripts/agent/zdarzenie lista --issue HOM-389     # zdarzenia zadania
+~/homelab/.ai/platform/engine/ledger/kod/zdarzenie historia poczta       # historia wdrożeń stosu (wersje, SHA, wyniki)
+~/homelab/.ai/platform/engine/ledger/kod/zdarzenie historia              # wszystkie stosy i komponenty
+~/homelab/.ai/platform/engine/ledger/kod/zdarzenie noc 2026-11-20        # kroki jednej nocy i czego brakuje
+~/homelab/.ai/platform/engine/ledger/kod/zdarzenia-hostow cykl           # import teraz (log: ~/.local/state/homelab/zdarzenia-hostow.log)
+~/homelab/.ai/platform/engine/ledger/kod/zdarzenia-hostow noc 2026-11-20 --dry-run
+~/homelab/.ai/platform/engine/ledger/kod/zdarzenia-hostow orca --dry-run    # co doszłoby z przebiegów Orca
+~/homelab/.ai/platform/engine/ledger/kod/zdarzenie lista --issue HOM-389     # zdarzenia zadania
 ```
 
 ## Wyłącznik i log (CT 103, konto `claude`)
@@ -318,7 +318,7 @@ Każde zdarzenie ma `id`, więc powtórny import niczego nie dubluje. Każdy prz
 | Drzewo sesji | `~/homelab/scripts/agent/handoff --tree [HOM-xx]` |
 | Lista sesji | `~/.local/bin/claude agents --json` |
 | Stan sesji w tle (jedna linia na sesję) | `~/homelab/scripts/agent/sesje-stan` |
-| Dziennik zdarzeń fabryki (HOM-379) | `~/.local/state/homelab/zdarzenia.jsonl`, `~/homelab/scripts/agent/zdarzenie stan HOM-xx` |
+| Dziennik zdarzeń fabryki (HOM-379) | `~/.local/state/homelab/zdarzenia.jsonl`, `~/homelab/.ai/platform/engine/ledger/kod/zdarzenie stan HOM-xx` |
 | Zatrzymać sesję w tle | `~/.local/bin/claude stop <id>` |
 
 Limit dzienny zmienia zmienna `HANDOFF_DAILY_LIMIT`, próg limitu 5 h: `HANDOFF_MAX_5H`. Kody wyjścia: 2 błędne wywołanie (np. brak `--issue`), 3 wyłącznik, 4 limit dzienny, 5 błąd startu, 6 inna sesja z przekazania pracuje, 7 limit 5 h, 8 inna żywa sesja ma to samo zadanie, 9 limit tygodniowy (HOM-340).
@@ -459,7 +459,7 @@ Odmowa wraca do sesji z nazwą reguły i jest zdarzeniem `execution.action.denie
 
 ```bash
 ~/homelab/scripts/agent/handoff --issue HOM-12 --rola poczta --model sonnet "..."   # sesja z rolą
-~/homelab/scripts/agent/zdarzenie lista -n 20 | grep action.denied                  # odmowy
+~/homelab/.ai/platform/engine/ledger/kod/zdarzenie lista -n 20 | grep action.denied                  # odmowy
 ```
 
 Hook to barierka dla współpracującego agenta, nie piaskownica: zapisów przez powłokę (`sed -i`, `>`) nie rozbiera; w CT 104 polecenia powłoki ocenia bramka Jev. Rolę `zaleznosci` nadaje tylko właściciel.

@@ -27,7 +27,7 @@ strictest one: C/owner > B > A; "unknown" when no path was found.
     affected-paths [HOM-x] --text FILE          # issue text from a file ('-' = stdin)
 
 --log writes one planning.task.paths_computed event to the factory ledger (HOM-379,
-scripts/agent/zdarzenie or AFFECTED_PATHS_LOG_CMD). The ledger is optional: when the
+.ai/platform/engine/ledger/kod/zdarzenie or AFFECTED_PATHS_LOG_CMD). The ledger is optional: when the
 command is missing or fails, a warning goes to stderr and the result stands.
 
 Exit codes: 0 ok, 2 bad usage, 3 Linear read failed.

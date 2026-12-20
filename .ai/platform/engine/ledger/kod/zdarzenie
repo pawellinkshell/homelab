@@ -87,7 +87,7 @@ TYPES = {
     # HOM-455: claims.py verify checked every code-backed fact of an OKF card.
     "factory.okf_card.verified": (None, "every claim of an OKF card matched its code; the card got "
                                   "a verified event (data: card, claims, sha); written by "
-                                  "scripts/okf/claims.py verify"),
+                                  ".ai/platform/engine/okf/kod/claims.py verify"),
     # HOM-406: the weekly factory metrics (zdarzenie metryki --tydzien --opublikuj).
     "factory.metrics.published": (None, "the weekly factory metrics were posted as a status "
                                   "update of Linear project P-HOM-16 (data: tydzien, url)"),

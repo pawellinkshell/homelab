@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/agent/zdarzenie (HOM-379)."""
+"""Tests for .ai/platform/engine/ledger/kod/zdarzenie (HOM-379)."""
 import importlib.machinery
 import importlib.util
 import json
@@ -137,7 +137,7 @@ class TestAppend(Base):
 
     def test_new_names_match_service_events(self):
         # `ledger: OLD` in a service events.yaml names the same event as NEW_NAMES[OLD]
-        ai = SCRIPT.parents[2] / ".ai"
+        ai = Path(zd.ROOT) / ".ai"
         seen = 0
         for f in sorted(f for r in ("platform/services", "platform/engine", "infra/compute") for f in (ai / r).glob("*/agent/events.yaml")):
             name = None
@@ -194,7 +194,7 @@ class TestPathsComputed(Base):
     T = "planning.task.paths_computed"
 
     def test_valid_event_keeps_state(self):
-        e = zd.make(self.T, "HOM-7", data={"class": "C", "paths": ["scripts/agent/zdarzenie"]})
+        e = zd.make(self.T, "HOM-7", data={"class": "C", "paths": [".ai/platform/engine/ledger/kod/zdarzenie"]})
         self.assertEqual(e["data"]["class"], "C")
         self.assertIsNone(zd.TYPES[self.T][0])
         self.assertEqual(zd.new_name(self.T), self.T)
@@ -210,8 +210,8 @@ class TestPathsComputed(Base):
     def test_affected_paths_log_lands_in_ledger(self):
         text = os.path.join(self.tmp.name, "issue.txt")
         with open(text, "w") as f:
-            f.write("Change `scripts/agent/zdarzenie`.")
-        r = subprocess.run([sys.executable, str(HERE / "affected-paths"), "HOM-7", "--text", text,
+            f.write("Change `.ai/platform/engine/ledger/kod/zdarzenie`.")
+        r = subprocess.run([sys.executable, zd._pr_flow("affected-paths"), "HOM-7", "--text", text,
                             "--log", "--json"], capture_output=True, text=True,
                            env={**self.env, "ZDARZENIE_BIN": str(SCRIPT), "AFFECTED_PATHS_LOG_CMD": ""})
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -219,7 +219,7 @@ class TestPathsComputed(Base):
         (e,) = self.lines()
         self.assertEqual((e["type"], e["issue"], e["source"]), (self.T, "HOM-7", "affected-paths"))
         self.assertEqual(e["data"]["class"], json.loads(r.stdout)["class"])
-        self.assertIn("scripts/agent/zdarzenie", e["data"]["paths"])
+        self.assertIn(".ai/platform/engine/ledger/kod/zdarzenie", e["data"]["paths"])
 
 
 class TestProjection(Base):
@@ -614,7 +614,7 @@ class TestKaizenRalph(Base):
         self.assertEqual(self.kr(["docs/a.md", ".ai/okf/orca.md", "deploy/x/README.md",
                                   ".ai/platform/services/s/agent/card.md"]),
                          {"kaizen": 0, "ralph": 0, "dokumentacja": 1, "ralph_pct": None})
-        self.assertEqual(self.kr(["scripts/agent/zdarzenie"])["kaizen"], 1)
+        self.assertEqual(self.kr([".ai/platform/engine/ledger/kod/zdarzenie"])["kaizen"], 1)
         self.assertEqual(self.kr(["CLAUDE.md"])["kaizen"], 1)                       # class C
         self.assertEqual(self.kr([".ai/okf/policies/clean-agent.md"])["kaizen"], 1)  # class C
         self.assertEqual(self.kr([".ai/orca/workflows/x.yaml"])["kaizen"], 1)
@@ -626,7 +626,7 @@ class TestKaizenRalph(Base):
         self.assertEqual(self.kr([".ai/modules/paperless/kod/docker-compose.yml"])["ralph"], 1)  # D12 stack code
         self.assertEqual(self.kr([".ai/platform/services/s/agent/agent.yaml"])["kaizen"], 1)  # not a card
         # mixed: one product path makes it Ralph
-        m = self.kr(["scripts/agent/zdarzenie", "deploy/homepage/x.py", "docs/a.md"])
+        m = self.kr([".ai/platform/engine/ledger/kod/zdarzenie", "deploy/homepage/x.py", "docs/a.md"])
         self.assertEqual((m["kaizen"], m["ralph"]), (0, 1))
         # a commit with no paths is not counted
         self.assertEqual(self.kr([]), {"kaizen": 0, "ralph": 0, "dokumentacja": 0,

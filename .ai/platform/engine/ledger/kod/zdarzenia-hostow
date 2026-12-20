@@ -369,7 +369,7 @@ def describe(noc, violations, v):
     lines = "\n".join("- `%s`: %s" % ((x["data"]["rule"]), x["data"]["detail"]) for x in violations)
     kroki = ", ".join("%s=%s" % kv for kv in v["kroki"].items()) or "brak zdarzeń"
     return ("Niezmiennik nocnej kopii (HOM-386) złamany w nocy %s:\n\n%s\n\nKroki z dziennika: %s.\n\n"
-            "Co zrobić: `scripts/agent/zdarzenie noc %s`, potem przyczyna w hoście "
+            "Co zrobić: `.ai/platform/engine/ledger/kod/zdarzenie noc %s`, potem przyczyna w hoście "
             "(`ssh pve-op logs pve <jednostka>`: wake-pbs-for-backup, immich-library-backup, "
             "vzdump-check, kopia-poza-domem; karta OKF `backup`). Brak wszystkich kroków bywa "
             "też awarią zapisu `kopia-zdarzenie` (Crucial niezamontowany) albo importu "

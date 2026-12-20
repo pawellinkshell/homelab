@@ -3,7 +3,7 @@ type: Module
 description: pve-op service card (.ai/platform/services/pve-op/kod on pve): deploy and host-operation events, rules and agent profile; facts stay in OKF card host-access.
 code_refs: [.ai/platform/services/pve-op/agent/events.yaml, .ai/platform/services/pve-op/agent/invariants.yaml, .ai/platform/services/pve-op/agent/agent.yaml]
 docs: [.ai/platform/services/pve-op/kod/README.md, docs/claude-gate.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T16:29:44Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T10:15:45Z}
 stale_after: "2027-02-18"
 ---
 # pve-op (service card)
@@ -28,7 +28,7 @@ Contexts „Wdrożenia” (`deployments`) and „Dostęp do hostów” (`host-ac
 - Never deploy past pve-op (no `ssh docker` copies when the daily limit is used up).
 
 ## Check
-- `python3 .ai/platform/services/pve-op/kod/test_pve_op.py`; `scripts/agent/zdarzenie historia <stack>`.
+- `python3 .ai/platform/services/pve-op/kod/test_pve_op.py`; `.ai/platform/engine/ledger/kod/zdarzenie historia <stack>`.
 
 ## Glossary
 - op: one pve-op operation; read ops are free, changing ops count toward the daily limit.

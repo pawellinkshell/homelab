@@ -10,9 +10,10 @@ import sys
 import tempfile
 import unittest
 import unittest.mock
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+ROOT = str(next(p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, ".ai", "platform", "services", "smoke", "kod"))
 import miniyaml  # noqa: E402

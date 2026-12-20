@@ -4,12 +4,12 @@ description: Platform standard for updates - every layer is updated automaticall
 domain: foundations
 code_refs: [.ai/platform/standards/updates/kod/README.md, scripts/agent/node-update]
 docs: [.ai/platform/standards/updates/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T10:15:43Z}
 stale_after: "2027-03-17"
 ---
 # Standard: updates
 
-Platform standard (tier 0, [platform](../../card.md)). Updates are split by layer (decision [code-next-to-card](../../decisions/code-next-to-card.md)): each layer's card holds how it updates, this card holds only the shared rule. No other card describes updates of more than one layer (`scripts/okf/warstwy.py`, its test runs in the checks). Sources in brackets.
+Platform standard (tier 0, [platform](../../card.md)). Updates are split by layer (decision [code-next-to-card](../../decisions/code-next-to-card.md)): each layer's card holds how it updates, this card holds only the shared rule. No other card describes updates of more than one layer (`.ai/platform/engine/okf/kod/warstwy.py`, its test runs in the checks). Sources in brackets.
 
 ## Facts
 - Rule: every layer is updated automatically or reported on Homepage (tiles „Systemy” and „Aplikacje” on the Kopie i aktualizacje page); the owner learns about an update from Homepage. [`.ai/platform/standards/updates/kod/README.md` „Model według ryzyka”]
@@ -35,4 +35,4 @@ Platform standard (tier 0, [platform](../../card.md)). Updates are split by laye
 - Never describe two layers' updates in one card; link this standard instead. [decision code-next-to-card]
 
 ## Check
-- Tiles „Systemy” and „Aplikacje” have no stale row; `python3 scripts/okf/test_warstwy.py`.
+- Tiles „Systemy” and „Aplikacje” have no stale row; `python3 .ai/platform/engine/okf/kod/test_warstwy.py`.

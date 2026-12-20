@@ -1,4 +1,4 @@
-"""HOM-1455: one ledger event written by a script, through scripts/agent/zdarzenie (HOM-379)."""
+"""HOM-1455: one ledger event written by a script, through .ai/platform/engine/ledger/kod/zdarzenie (HOM-379)."""
 import json
 import subprocess
 import sys

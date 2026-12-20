@@ -1,4 +1,4 @@
-# Vaultwarden invariants (HOM-385). Checked by scripts/okf/service_facts.py against
+# Vaultwarden invariants (HOM-385). Checked by .ai/platform/engine/okf/kod/service_facts.py against
 # .ai/platform/services/vaultwarden/kod/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
 service: vaultwarden
 invariants:

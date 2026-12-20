@@ -2,7 +2,7 @@
 
 Format: [okf-format.md](../okf-format.md) (OKF v0.3, bundle root `.ai/`, see [.ai/index.md](../index.md)). Start with [quickstart](quickstart.md) (task → card), then read only the cards the task touches.
 
-Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do not edit by hand (run: python3 scripts/okf/indeks.py --write). Sections follow the 7 domains of the event storming (`.ai/domains/<d>/domena.yaml`, HOM-439): a card is listed under its `domain`, a module card under its `parent` domain. Cards of `.ai/infra`, `.ai/platform`, `.ai/domains` and `.ai/modules` are listed with their path.
+Generated from the cards' front matter by `.ai/platform/engine/okf/kod/indeks.py` (HOM-1113); do not edit by hand (run: python3 .ai/platform/engine/okf/kod/indeks.py --write). Sections follow the 7 domains of the event storming (`.ai/domains/<d>/domena.yaml`, HOM-439): a card is listed under its `domain`, a module card under its `parent` domain. Cards of `.ai/infra`, `.ai/platform`, `.ai/domains` and `.ai/modules` are listed with their path.
 
 ## Cross-cutting
 
@@ -41,8 +41,10 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [gh-runner](../platform/engine/gh-runner/card.md) - Engine part gh-runner - CT 105, the one self-hosted GitHub Actions runner that runs the PR checks; routed to the host folder and card agent-workflow.
 * [higiena](../platform/engine/higiena/card.md) - Engine part higiena - repo hygiene scan and the post-merge audit, run daily by ct103-zadanie higiena from main-ro; mechanics in card hygiene-review.
 * [jev](../platform/engine/jev/card.md) - Engine part jev - the command gate hook of every unattended Claude and Codex step in CT 104, the lane 2 judge, and the Jev measurements; routed to card jev-gate.
+* [ledger](../platform/engine/ledger/card.md) - Engine part ledger - the scripts of the factory event ledger (write, read, host import, emit helper), who calls them and how to check them; event facts stay in the event cards.
 * [merge-guard](../platform/engine/merge-guard/card.md) - Engine part merge-guard - systemd units of the PR dispatcher and its read-only panel in CT 103; the code stays in scripts/agent/merge_guard; routed to the merge-guard cards.
 * [merge-guard-rundy](../platform/engine/merge-guard-rundy/card.md) - Engine part merge-guard-rundy - root service in CT 103 (port 8091, TOTP) that adds review rounds for a PR; class C, installed and updated from main over HTTPS; routed to card merge-guard-panel.
+* [okf](../platform/engine/okf/card.md) - Engine part okf - the scripts that read, generate and check the OKF cards, service facts, module.yaml contracts and the unit map; the card format itself stays in okf-format.md.
 * [orca](../platform/engine/orca/card.md) - Engine part orca - the workflow engine of unattended agent runs in CT 104 (graph files, run registry, local fallback); routed to card orca.
 * [pr-flow](../platform/engine/pr-flow/card.md) - Engine part pr-flow - the path of a PR from CI to merge and deploy (merge-guard, pr-review, automerge classes, PR timer) and the event ledger behind it; routed to the older cards.
 * [raport](../platform/engine/raport/card.md) - Engine part raport - checker of the final report (Clean Agent M6) that `scripts/agent/linear comment --raport` runs before it writes; rules stay in policy clean-agent.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/okf/refs.py: the anchor @/ and the id okf:<root>/<path> (HOM-892)."""
+"""Tests for .ai/platform/engine/okf/kod/refs.py: the anchor @/ and the id okf:<root>/<path> (HOM-892)."""
 import os
 import shutil
 import sys

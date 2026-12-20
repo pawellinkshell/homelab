@@ -239,7 +239,7 @@ class TestSelection(unittest.TestCase):
 
     def test_hub_scripts_run_every_agent_test(self):
         """HOM-858 A4: scripts used by many others keep the full suite."""
-        for path in ("scripts/agent/handoff", "scripts/agent/zdarzenie", "scripts/agent/linear",
+        for path in ("scripts/agent/handoff", ".ai/platform/engine/ledger/kod/zdarzenie", "scripts/agent/linear",
                      "scripts/agent/klasy.json", "scripts/agent/etap2", "scripts/agent/test_handoff.py"):
             with self.subTest(path):
                 self.assertIn("agent-tests", oracles([path]))
@@ -324,7 +324,7 @@ class TestSelection(unittest.TestCase):
                      ".ai/verifiability-matrix.json", ".claude/hooks/macierz-akcji.py"):
             with self.subTest(path):
                 self.assertIn("workflow", [t["id"] for t in matrix.types_for(M, [path])])
-        for path in ("scripts/agent/zdarzenie", "docs/clean-ai-workflow.md", ".ai/okf/verifiability.md"):
+        for path in (".ai/platform/engine/ledger/kod/zdarzenie", "docs/clean-ai-workflow.md", ".ai/okf/verifiability.md"):
             with self.subTest(path):
                 self.assertNotIn("workflow", [t["id"] for t in matrix.types_for(M, [path])])
         rows = [r for tid, r in matrix.review_rows(matrix.types_for(M, ["scripts/agent/automerge"]))

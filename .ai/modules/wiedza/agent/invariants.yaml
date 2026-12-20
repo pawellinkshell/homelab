@@ -1,4 +1,4 @@
-# Wiedza invariants (HOM-1377). Checked by scripts/okf/service_facts.py against the stack's
+# Wiedza invariants (HOM-1377). Checked by .ai/platform/engine/okf/kod/service_facts.py against the stack's
 # docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
 service: wiedza
 invariants:

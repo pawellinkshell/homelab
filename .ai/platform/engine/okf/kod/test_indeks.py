@@ -95,7 +95,7 @@ class Tree(unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             self.assertEqual(indeks.main([], self.root), 1)
-        self.assertIn("(run: python3 scripts/okf/indeks.py --write)", out.getvalue())
+        self.assertIn("(run: python3 .ai/platform/engine/okf/kod/indeks.py --write)", out.getvalue())
 
 
 if __name__ == "__main__":

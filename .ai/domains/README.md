@@ -12,7 +12,7 @@ Kanon Alberto Brandoliniego w trzech poziomach:
 2. **Poziom procesów:** aktor → polecenie → agregat → zdarzenie → polityka → kolejne polecenie, z modelami odczytu.
 3. **Poziom projektu:** agregaty z niezmiennikami, subdomeny, konteksty ograniczone, mapa kontekstów.
 
-Źródła: karty OKF (`.ai/okf/`), typy dziennika zdarzeń (`scripts/agent/zdarzenie`), zdarzenia pilota Paperless (`.ai/modules/paperless/agent/events.yaml`). Ekspertem domeny jest właściciel: punkty sporne są w sekcji „Hotspoty” i „Decyzje”.
+Źródła: karty OKF (`.ai/okf/`), typy dziennika zdarzeń (`.ai/platform/engine/ledger/kod/zdarzenie`), zdarzenia pilota Paperless (`.ai/modules/paperless/agent/events.yaml`). Ekspertem domeny jest właściciel: punkty sporne są w sekcji „Hotspoty” i „Decyzje”.
 
 | Karteczka | Znaczenie |
 |---|---|

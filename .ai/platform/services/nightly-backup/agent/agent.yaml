@@ -14,7 +14,7 @@ workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
   read:
-    - ledger            # scripts/agent/zdarzenie noc YYYY-MM-DD
+    - ledger            # .ai/platform/engine/ledger/kod/zdarzenie noc YYYY-MM-DD
   host:
     - ssh pve-op deploy-diff nightly-backup
     - ssh pve-op deploy nightly-backup

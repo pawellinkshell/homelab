@@ -42,10 +42,10 @@ class Podziel(unittest.TestCase):
     def test_owner_side_follows_automerge_path_rules(self):
         owner, agent, _ = pp.podziel([
             f("deploy/immich/docker-compose.yml"), f("deploy/unknown/x.conf"),
-            f("scripts/okf/old.py", "removed"), f("docs/a.md", "removed"),
+            f(".ai/platform/engine/okf/kod/old.py", "removed"), f("docs/a.md", "removed"),
             f("docs/new.md", "renamed", previous_filename="scripts/agent/linear")])
         # HOM-584: stack compose files are class B (pipeline + smoke + rollback)
-        self.assertEqual(names(owner), ["deploy/unknown/x.conf", "scripts/okf/old.py", "docs/new.md"])
+        self.assertEqual(names(owner), ["deploy/unknown/x.conf", ".ai/platform/engine/okf/kod/old.py", "docs/new.md"])
         self.assertEqual(names(agent), ["deploy/immich/docker-compose.yml", "docs/a.md"])
 
     def test_stack_yaml_goes_to_agent_side(self):

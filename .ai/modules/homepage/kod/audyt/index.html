@@ -412,7 +412,7 @@ const DATA = {
      "trigger": "timer",
      "schedule": "co 15 min",
      "host": "CT 103",
-     "source": "scripts/agent/zdarzenia-hostow",
+     "source": ".ai/platform/engine/ledger/kod/zdarzenia-hostow",
      "steps": [
       {
        "name": "ssh pve-op recent + kopia-zdarzenia, reguły noc-kompletna i noc-bez-bledow, Bug w Linear",
@@ -3868,7 +3868,7 @@ const DATA = {
    "name": "Dziennik i metryki",
    "kind": "auto",
    "short": "każdy krok zostawia zdarzenie; co tydzień metryki i higiena",
-   "source": "scripts/agent/zdarzenie, scripts/agent/zdarzenia-hostow, .ai/platform/engine/higiena/kod, .ai/okf/agent-workflow.md",
+   "source": ".ai/platform/engine/ledger/kod/zdarzenie, .ai/platform/engine/ledger/kod/zdarzenia-hostow, .ai/platform/engine/higiena/kod, .ai/okf/agent-workflow.md",
    "desc": "Dziennik zdarzeń w CT 103 dostaje wpis z każdego etapu: start, kontrole, CI, przegląd, scalenie, wdrożenie, kopie. Z niego liczą się metryki fabryki, czas czekania na Ciebie i odtworzenie decyzji macierzy.",
    "points": [
     {
@@ -5272,6 +5272,15 @@ const DATA = {
     "—"
    ],
    [
+    "ledger",
+    "",
+    false,
+    "ręcznie",
+    "vzdump nocny",
+    "—",
+    "—"
+   ],
+   [
     "merge-guard",
     "",
     true,
@@ -5321,6 +5330,15 @@ const DATA = {
     "kopie nocne",
     true,
     "pve-op deploy (pve)",
+    "vzdump nocny",
+    "—",
+    "—"
+   ],
+   [
+    "okf",
+    "",
+    true,
+    "ręcznie",
     "vzdump nocny",
     "—",
     "—"
@@ -6033,6 +6051,11 @@ const DATA = {
    "desc": "Engine part jev - the command gate hook of every unattended Claude and Codex step in CT 104, the lane 2 judge, and the Jev measurements; routed to card jev-gate."
   },
   {
+   "name": "ledger",
+   "path": "../platform/engine/ledger/card.md",
+   "desc": "Engine part ledger - the scripts of the factory event ledger (write, read, host import, emit helper), who calls them and how to check them; event facts stay in the event cards."
+  },
+  {
    "name": "merge-guard",
    "path": "../platform/engine/merge-guard/card.md",
    "desc": "Engine part merge-guard - systemd units of the PR dispatcher and its read-only panel in CT 103; the code stays in scripts/agent/merge_guard; routed to the merge-guard cards."
@@ -6041,6 +6064,11 @@ const DATA = {
    "name": "merge-guard-rundy",
    "path": "../platform/engine/merge-guard-rundy/card.md",
    "desc": "Engine part merge-guard-rundy - root service in CT 103 (port 8091, TOTP) that adds review rounds for a PR; class C, installed and updated from main over HTTPS; routed to card merge-guard-panel."
+  },
+  {
+   "name": "okf",
+   "path": "../platform/engine/okf/card.md",
+   "desc": "Engine part okf - the scripts that read, generate and check the OKF cards, service facts, module.yaml contracts and the unit map; the card format itself stays in okf-format.md."
   },
   {
    "name": "orca",

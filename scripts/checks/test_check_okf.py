@@ -789,7 +789,7 @@ class GeneratedIndex(ServiceFolders):
         with open(index, "a", encoding="utf-8", newline="\n") as f:
             f.write("* [extra](extra.md) - added by hand\n")
         errs = c.index_generated(root)
-        self.assertEqual(errs, [".ai/okf/index.md differs from the cards (run: python3 scripts/okf/indeks.py --write)"])
+        self.assertEqual(errs, [f".ai/okf/index.md differs from the cards {indeks.FIX}"])
 
     def test_card_without_section_fails(self):
         root = self.make({".ai/okf/index.md": "", ".ai/okf/x.md": "---\ntype: Module\ndescription: x\n---\n"})
