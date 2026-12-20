@@ -2194,7 +2194,7 @@ def hook():
                "the blocked step in your final answer so the owner can do it.")
         if tool == "Bash" and "archiwizuj-zakonczone" in str(ti.get("command")):  # HOM-1649: 12 sessions/week
             msg += (" The Linear archive dry run passes only from the clean clone: "
-                    "`cd ~/orca/homelab && scripts/agent/linear archiwizuj-zakonczone`.")
+                    "`cd ~/orca/homelab && .ai/platform/engine/pr-flow/kod/linear archiwizuj-zakonczone`.")
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                                  "permissionDecision": "deny",
                                                  "permissionDecisionReason": msg}}))
