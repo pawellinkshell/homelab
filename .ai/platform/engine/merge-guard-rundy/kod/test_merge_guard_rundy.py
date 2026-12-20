@@ -19,8 +19,7 @@ spec = importlib.util.spec_from_loader("merge_guard_rundy", loader)
 mgr = importlib.util.module_from_spec(spec)
 loader.exec_module(mgr)
 
-sys.path[:0] = [os.path.join(HERE, *[".."] * 5, d)  # HOM-1817: old and new place
-                for d in (".ai/platform/engine/merge-guard/kod", "scripts/agent")]
+sys.path.insert(0, os.path.join(HERE, *[".."] * 5, ".ai/platform/engine/merge-guard/kod"))
 from merge_guard import engine, sources  # noqa: E402  the reader of the rounds file
 
 SECRET = "JBSWY3DPEHPK3PXP"  # base32 of b"Hello!\xde\xad\xbe\xef"

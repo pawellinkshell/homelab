@@ -45,7 +45,7 @@ class Klasa(unittest.TestCase):
 
     def test_class_c_and_unclassified(self):
         self.assertEqual(pe.klasa([f("CLAUDE.md")]), "C")
-        self.assertEqual(pe.klasa([f("scripts/agent/automerge")]), "C")
+        self.assertEqual(pe.klasa([f(".ai/platform/engine/pr-flow/kod/automerge")]), "C")
         self.assertEqual(pe.klasa([f("deploy/unknown-thing/x.conf")]), "C")
 
     def test_removal_outside_docs(self):
@@ -212,9 +212,9 @@ class StackPaths(unittest.TestCase):  # HOM-1155: stack paths come from .ai/plat
     def test_klasa_loads_from_a_tree_without_scripts_smoke(self):
         # pr-review form_check extracts only these dirs of origin/main and loads pr-etykiety there
         with tempfile.TemporaryDirectory() as d:
-            for sub in ("scripts/checks", ".ai/platform/engine/checks/kod", ".ai/platform/engine/pr-flow/kod",
+            for sub in (".ai/platform/engine/checks/kod", ".ai/platform/engine/pr-flow/kod",
                         ".ai/platform/engine/orca/kod", ".ai/platform/engine/ledger/kod"):
-                if (HERE.parents[4] / sub).is_dir():  # checks: old or new folder
+                if (HERE.parents[4] / sub).is_dir():
                     shutil.copytree(HERE.parents[4] / sub, Path(d) / sub,
                                     ignore=shutil.ignore_patterns("__pycache__"))
             code = ("import importlib.machinery as m, importlib.util as u, sys;"
@@ -223,18 +223,6 @@ class StackPaths(unittest.TestCase):  # HOM-1155: stack paths come from .ai/plat
             r = subprocess.run([sys.executable, "-c", code, str(Path(d) / ".ai/platform/engine/pr-flow/kod/pr-etykiety")],
                                capture_output=True, text=True, timeout=60)
             self.assertEqual((r.returncode, r.stdout.strip()), (0, "A"), r.stderr)
-
-
-class OldPath(unittest.TestCase):  # HOM-1819: the workflow still runs the old path (HOM-1824)
-    def test_forwards_argv_and_exit_code(self):
-        with tempfile.TemporaryDirectory() as d:
-            old, new = Path(d, "scripts/agent/pr-etykiety"), Path(d, ".ai/platform/engine/pr-flow/kod/pr-etykiety")
-            for p in (old, new):
-                p.parent.mkdir(parents=True)
-            shutil.copy(HERE.parents[4] / "scripts/agent/pr-etykiety", old)
-            new.write_text("import sys\nprint(sys.argv[1:])\nsys.exit(7)\n")
-            r = subprocess.run([sys.executable, str(old), "7", "--x", "a b"], capture_output=True, text=True, timeout=60)
-            self.assertEqual((r.returncode, r.stdout.strip()), (7, "['7', '--x', 'a b']"), r.stderr)
 
 
 class UndeployedFiles(unittest.TestCase):  # HOM-1347

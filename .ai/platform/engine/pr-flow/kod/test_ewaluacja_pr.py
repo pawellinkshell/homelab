@@ -347,7 +347,7 @@ class GateTest(unittest.TestCase):
     def test_a6_unloadable_rules_and_unreadable_files(self):
         self.env["PR_REVIEW_EWALUACJA"] = str(self.tmp)
         (self.tmp / "files.json").unlink()
-        self.assertIn("no scripts/agent/automerge", self.review(3).stderr)
+        self.assertIn("no .ai/platform/engine/pr-flow/kod/automerge", self.review(3).stderr)
         self.write("files.json", [[{"filename": "docs/x.md"}]])
         (self.tmp / "matrix.json").write_text("{}")
         self.review(3)

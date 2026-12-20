@@ -121,7 +121,7 @@ def config():
 
 def moduly():
     """The contracts of modules and platform services, generated from their module.yaml
-    (scripts/okf/module_contracts.py, HOM-1027). No fallback: a missing or broken file fails, the
+    (.ai/platform/engine/okf/kod/module_contracts.py, HOM-1027). No fallback: a missing or broken file fails, the
     runner never runs with fewer stacks."""
     with open(os.path.join(HERE, "moduly.json"), encoding="utf-8") as f:
         return json.load(f)
@@ -936,7 +936,7 @@ if __name__ == "__main__":
     from pathlib import Path
     repo = next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), None)
     if repo:  # no repo = an installed copy; in a repo a missing zdalnie.py must crash (HOM-1810)
-        sys.path[:0] = [str(repo / d) for d in (".ai/platform/engine/claude-code/kod", "scripts/agent")]
+        sys.path.insert(0, str(repo / ".ai/platform/engine/claude-code/kod"))
         import zdalnie
         zdalnie.tylko_ct103("smoke.py")
     sys.exit(main())

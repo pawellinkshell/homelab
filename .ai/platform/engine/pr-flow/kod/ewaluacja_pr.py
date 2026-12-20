@@ -28,9 +28,8 @@ sys.path.insert(0, os.path.join(ROOT, ".ai", "platform", "engine", "orca", "kod"
 import rejestr  # noqa: E402
 
 # What automerge needs to load; only the ones origin/main has are extracted.
-DIRS = ("scripts/checks", "scripts/agent", ".ai/platform/engine/orca/kod",
-        # HOM-1810: the new folders of scripts/agent and scripts/checks
-        ".ai/platform/engine/pr-flow/kod", ".ai/platform/engine/ledger/kod", ".ai/platform/engine/checks/kod")
+DIRS = (".ai/platform/engine/orca/kod", ".ai/platform/engine/pr-flow/kod",
+        ".ai/platform/engine/ledger/kod", ".ai/platform/engine/checks/kod")
 MAX_STARTS = 3  # eval runs per head in the registry, ungraded ones included
 NIEPOTRZEBNA, PRZESZLA, BRAK, TRWA, ODMOWA, NIECZYTELNE = (
     "niepotrzebna", "przeszla", "brak", "trwa", "odmowa", "nieczytelne")
@@ -53,10 +52,9 @@ def _call(cmd, **kw):
 
 
 def _load(tree):
-    path = next((p for p in (os.path.join(tree, d, "automerge") for d in
-                             (".ai/platform/engine/pr-flow/kod", "scripts/agent")) if os.path.exists(p)), None)
-    if not path:
-        raise Blad("no scripts/agent/automerge (nor in pr-flow/kod) in %s" % tree)
+    path = os.path.join(tree, ".ai/platform/engine/pr-flow/kod/automerge")
+    if not os.path.exists(path):
+        raise Blad("no .ai/platform/engine/pr-flow/kod/automerge in %s" % tree)
     loader = importlib.machinery.SourceFileLoader("automerge_reguly", path)
     mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
     before = list(sys.path)

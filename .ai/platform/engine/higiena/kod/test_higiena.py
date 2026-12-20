@@ -37,7 +37,7 @@ class Duplicates(unittest.TestCase):
         self.assertEqual(h.duplicates({"scripts/a.sh": short, "deploy/b.sh": short}), [])
 
     def test_shebang_file_without_extension_is_code(self):
-        files = {"scripts/agent/tool": "#!/usr/bin/env python3\n" + BLOCK,
+        files = {"scripts/raport/tool": "#!/usr/bin/env python3\n" + BLOCK,
                  "deploy/x/other.py": BLOCK}
         self.assertEqual(len(h.duplicates(files)), 1)
 

@@ -37,8 +37,7 @@ import rejestr  # noqa: E402
 STATE = os.environ.get("PROMOCJA_STAN",
                        os.path.expanduser("~/.local/state/homelab/promocja-uwag.json"))
 GH = os.environ.get("PROMOCJA_GH", os.path.expanduser("~/.local/bin/gh"))
-_LINEAR = [os.path.join(ROOT, d, "linear") for d in (".ai/platform/engine/pr-flow/kod", "scripts/agent")]  # HOM-1809
-LINEAR = next((p for p in _LINEAR if os.path.exists(p)), _LINEAR[-1])
+LINEAR = os.path.join(ROOT, ".ai/platform/engine/pr-flow/kod/linear")
 AUTHORS = os.environ.get("PROMOCJA_AUTORZY", "pawellinkshell").lower().split()
 
 WORKFLOW = "promocja-uwag"

@@ -15,7 +15,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "../../../../.."))
-sys.path[:0] = [os.path.join(ROOT, d) for d in (".ai/platform/engine/checks/kod", "scripts/checks")]
+sys.path.insert(0, os.path.join(ROOT, ".ai/platform/engine/checks/kod"))
 import matrix  # noqa: E402
 
 
@@ -61,7 +61,7 @@ class RowsTest(unittest.TestCase):
         self.assertEqual(w.files_for(MATRIX, "unknown", changed), [])
 
     def test_same_selection_as_pr_review(self):
-        # The rows a PR gets from scripts/agent/pr-review (matrix.review_rows) all find their files.
+        # The rows a PR gets from .ai/platform/engine/pr-flow/kod/pr-review (matrix.review_rows) all find their files.
         m = matrix.load()
         changed = ["docs/pr-review.md", ".ai/okf/pr-review.md", ".ai/platform/engine/orca/kod/weryfikatory"]
         for tid, _ in matrix.review_rows(matrix.types_for(m, changed)):
@@ -70,7 +70,7 @@ class RowsTest(unittest.TestCase):
 
 
 class ParseTest(unittest.TestCase):
-    DIFF = "+++ b/docs/a.md\n+Run `scripts/agent/foo --bar` daily.\n"
+    DIFF = "+++ b/docs/a.md\n+Run `.ai/platform/engine/pr-flow/kod/foo --bar` daily.\n"
 
     def test_pass_fail_na_with_evidence(self):
         self.assertEqual(w.parse("ok\nRESULT: PASS\nEVIDENCE: docs/a.md:3", self.DIFF),
@@ -81,7 +81,7 @@ class ParseTest(unittest.TestCase):
                          ("N/A", "no docs changed"))
 
     def test_fail_with_a_diff_fragment_counts(self):
-        self.assertEqual(w.parse("RESULT: FAIL\nEVIDENCE: `scripts/agent/foo --bar`", self.DIFF)[0], "FAIL")
+        self.assertEqual(w.parse("RESULT: FAIL\nEVIDENCE: `.ai/platform/engine/pr-flow/kod/foo --bar`", self.DIFF)[0], "FAIL")
 
     def test_fail_without_evidence_is_unverified(self):
         for text in ("RESULT: FAIL\nEVIDENCE: the docs are wrong", "RESULT: FAIL",
@@ -276,7 +276,7 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn('--out "$d/orca-weryfikatory.md"', cmd)
         self.assertNotIn("$gd/weryfikatory.d", cmd)
         self.assertIn('git show "origin/$ORCA_BASE:.ai/platform/engine/orca/kod/weryfikatory"', cmd)
-        self.assertIn('git show "origin/$ORCA_BASE:scripts/checks/matrix.py"', cmd)
+        self.assertIn('git show "origin/$ORCA_BASE:.ai/platform/engine/checks/kod/matrix.py"', cmd)
         self.assertIn("--model sonnet", cmd)
         self.assertIn("--limit %d" % w.LIMIT, cmd)
         self.assertGreaterEqual(node["timeoutMs"] / 1000, w.LIMIT * w.TIMEOUT / w.WORKERS)
@@ -311,7 +311,7 @@ class EndToEndTest(unittest.TestCase):
         self.commit("base")
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
         with open(os.path.join(self.work, "docs", "a.md"), "w") as f:
-            f.write("Run `scripts/agent/foo --bar` daily.\n")
+            f.write("Run `.ai/platform/engine/pr-flow/kod/foo --bar` daily.\n")
         self.commit("change")
         self.head = self.git("rev-parse", "HEAD")
         self.gd = os.path.join(self.work, ".git")

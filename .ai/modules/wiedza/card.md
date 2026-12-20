@@ -4,7 +4,7 @@ description: Module wiedza - the knowledge page that shows every OKF card as a g
 parent: foundations
 code_refs: [.ai/modules/wiedza/kod/**]
 docs: [.ai/modules/wiedza/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T17:36:32Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
 stale_after: "2027-03-04"
 ---
 # Module: wiedza

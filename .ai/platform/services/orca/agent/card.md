@@ -3,7 +3,7 @@ type: Module
 description: CT 104 `orca` (192.168.51.16): Orca run registry and server behind Caddy basic auth; workflows homelab-pr, pr-review, host-op.
 code_refs: [.ai/platform/engine/orca/kod/**, .ai/platform/services/orca/agent/events.yaml, .ai/platform/services/orca/agent/invariants.yaml, .ai/platform/services/orca/agent/agent.yaml]
 docs: [.ai/platform/engine/orca/kod/README.md, .ai/infra/nodes/lenovo/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T20:01:52Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
 stale_after: "2027-02-22"
 ---
 # CT 104 `orca` (host agent card)

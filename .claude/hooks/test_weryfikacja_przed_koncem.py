@@ -34,7 +34,7 @@ def say(text):
 
 
 EDIT = tool("Edit", file_path="/x/a.py", old_string="a", new_string="b")
-CHECKS = tool("Bash", command="python3 scripts/checks/run_checks.py")
+CHECKS = tool("Bash", command="python3 .ai/platform/engine/checks/kod/run_checks.py")
 
 
 class DecideTest(unittest.TestCase):

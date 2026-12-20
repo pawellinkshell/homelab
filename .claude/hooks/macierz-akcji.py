@@ -31,7 +31,7 @@ Rules (id in the deny message):
                         (skipped where there is no ledger file, e.g. CT 104)
 
 Paths outside the repo (memory, job tmp) are not checked. Every denial is one ledger event
-`execution.action.denied` (data: rule, role, tool, path or command) through scripts/agent/zdarzenie
+`execution.action.denied` (data: rule, role, tool, path or command) through .ai/platform/engine/ledger/kod/zdarzenie
 when the ledger file exists (CT 103); without one (CT 104) the same line goes to MACIERZ_ODMOWY
 (~/.local/state/homelab/macierz-akcji-odmowy.jsonl). A write error is ignored.
 The hook is a guardrail for a cooperating agent, not a sandbox: shell writes (`sed -i`, `>`)
@@ -383,15 +383,14 @@ def branch_issue(cwd):
 
 
 def zdarzenie(root):
-    """The ledger script: ZDARZENIE, else the repo's (HOM-1809: new folder first, then the old one)."""
+    """The ledger script: ZDARZENIE, else the repo's."""
     if ZDARZENIE or not root:
         return ZDARZENIE or None
-    new = Path(root) / ".ai/platform/engine/ledger/kod/zdarzenie"
-    return str(new if new.exists() else Path(root) / "scripts/agent/zdarzenie")
+    return str(Path(root) / ".ai/platform/engine/ledger/kod/zdarzenie")
 
 
 def log_denial(root, issue, session, rule, role, tool, target):
-    """Ledger event through scripts/agent/zdarzenie where the ledger exists (CT 103). Elsewhere
+    """Ledger event through .ai/platform/engine/ledger/kod/zdarzenie where the ledger exists (CT 103). Elsewhere
     (CT 104: no ledger, and no repo code run from a run worktree) one line of the same shape in
     MACIERZ_ODMOWY. Any error is ignored: the denial stands."""
     data = {"rule": rule, "role": role, "tool": tool, "target": target[:300]}

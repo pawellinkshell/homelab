@@ -6,8 +6,8 @@ claude-usage reading and the class rules of this checkout (the service runs from
 Nothing here starts a process other than that `gh`, and nothing here writes. The claude-usage
 reading is read again on every call and never kept, so a new one (another account) counts at once.
 
-The pre-merge eval (K4, HOM-821) is read through `eval_reader` (`_eval.stan`: scripts/agent/
-ewaluacja_pr.stan, which never starts a run; it reads GitHub with GETs, the Orca run registry and
+The pre-merge eval (K4, HOM-821) is read through `eval_reader` (`_eval.stan`:
+.ai/platform/engine/pr-flow/kod/ewaluacja_pr.stan, which never starts a run; it reads GitHub with GETs, the Orca run registry and
 the rules of origin/main, for which it may `git fetch origin main` in this checkout) only for a head
 with model-prompt paths whose CI and run_checks passed: the eval comes before the reviews (HOM-1206). The one
 read outside `check_read_only`. Without a reader (tests, a missing module) the eval stays unread.
@@ -36,10 +36,9 @@ ROOT = str(next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_d
                 Path(__file__).resolve().parents[3]))
 
 
-def _agent(name, root=ROOT):
-    """Repo path of a pr-flow script: the new unit folder first, then scripts/agent (HOM-1810)."""
-    new = ".ai/platform/engine/pr-flow/kod/" + name
-    return new if os.path.exists(os.path.join(root, new)) else "scripts/agent/" + name
+def _agent(name):
+    """Repo path of a pr-flow script."""
+    return ".ai/platform/engine/pr-flow/kod/" + name
 
 
 MATRIX_FILE = ".ai/verifiability-matrix.json"

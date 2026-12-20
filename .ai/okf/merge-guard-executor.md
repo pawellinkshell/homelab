@@ -4,7 +4,7 @@ description: merge-guard executor - what each engine action starts (etap2, revie
 domain: agent-factory
 code_refs: [.ai/platform/engine/merge-guard/kod/merge_guard/executor.py, .ai/platform/engine/merge-guard/kod/merge_guard/wdrozenie.py, .ai/platform/engine/merge-guard/kod/merge_guard/_eval.py, .ai/platform/engine/merge-guard/kod/merge_guard/tryb.py, .ai/platform/engine/merge-guard/kod/test_merge_guard_executor.py, .ai/platform/engine/merge-guard/kod/test_merge_guard_automerge.py, .ai/platform/engine/pr-flow/kod/automerge]
 docs: [.ai/platform/engine/merge-guard/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T17:36:29Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
 stale_after: "2027-03-01"
 ---
 # merge-guard executor: actions, merge and deploy (HOM-819, HOM-821, HOM-824, HOM-846, HOM-855, HOM-861)

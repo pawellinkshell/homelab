@@ -126,7 +126,7 @@ class ShadowWritesNothing(Sandbox):
     """A6: reads only; the decision log and the panel's snapshot are the files written."""
 
     PRS = {
-        1: (HEAD, "scripts/a.py", [check("success")], []),
+        1: (HEAD, ".ai/platform/engine/okf/kod/a.py", [check("success")], []),
         2: (OLD, "deploy/homepage/x.yaml", [check("failure")], []),
         3: ("c" * 40, "CLAUDE.md", [check("success")],
             [status("Orca review", "success"), status("Orca review B", "success")]),
@@ -354,7 +354,7 @@ class Log(Sandbox):
         """PR 1 stopped on the limit in the Claude review, PR 2 failed CI."""
         self.write("etap2/%s.json" % HEAD, {"sha": HEAD, "ok": True})
         return FakeGh(github({
-            1: (HEAD, "scripts/a.py", [check("success")],
+            1: (HEAD, ".ai/platform/engine/okf/kod/a.py", [check("success")],
                 [status("Orca review", "pending", now - 60, "Przerwane limitem; po resecie")]),
             2: (OLD, "docs/b.md", [check("failure")], [])}))
 

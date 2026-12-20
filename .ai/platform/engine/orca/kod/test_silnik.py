@@ -29,9 +29,7 @@ os.environ.pop("ORCA_TERMINAL_HANDLE", None)  # tests may run in an Orca termina
 import silnik  # noqa: E402
 
 
-# The folder of the PR scripts: the new unit folder once they moved, else scripts/agent (HOM-1809).
-AGENT = next(d for d in (".ai/platform/engine/pr-flow/kod", "scripts/agent")
-             if os.path.exists(os.path.join(HERE, "../../../../..", d, "automerge")))
+AGENT = ".ai/platform/engine/pr-flow/kod"  # the PR scripts
 
 
 def load_cli(name):
@@ -372,7 +370,7 @@ class HomelabPrTest(Base):
 
     def test_class_a_and_b_skip_the_owner(self):
         self.branch()
-        for path in (".ai/platform/engine/tokens/kod/handoff-cost", "scripts/agent/test_merge_guard_automerge.py",
+        for path in (".ai/platform/engine/tokens/kod/handoff-cost", ".ai/platform/engine/merge-guard/kod/test_merge_guard_automerge.py",
                      "docs/zażółć.md"):
             self.write(path)
         self.commit()

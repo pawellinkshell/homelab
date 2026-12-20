@@ -140,8 +140,8 @@ class Crash(unittest.TestCase):
 class Bench(unittest.TestCase):
     def test_trial_grades_typed_text(self):
         r = lab.trial("model-routing/handoff-docs",
-                      answer="scripts/agent/handoff --model sonnet --issue HOM-996 --domain docs x",
-                      tools=lab.parse_tools("Bash: cd x\nscripts/agent/handoff y"))
+                      answer=".ai/platform/engine/handoff/kod/handoff --model sonnet --issue HOM-996 --domain docs x",
+                      tools=lab.parse_tools("Bash: cd x\n.ai/platform/engine/handoff/kod/handoff y"))
         self.assertEqual([g["passed"] for g in r["scripts"]], [True, True, False])
 
     def test_paths_stay_inside_the_run_worktree(self):

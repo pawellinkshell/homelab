@@ -4,7 +4,7 @@ description: Weekly factory metrics: zdarzenie metryki (FPY, fixes, owner asks, 
 domain: agent-factory
 code_refs: [.ai/infra/compute/claude/kod/ct103-metryki.timer, .ai/platform/engine/ledger/kod/zdarzenie]
 docs: [docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T11:27:55Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
 stale_after: "2027-02-21"
 ---
 # Factory metrics

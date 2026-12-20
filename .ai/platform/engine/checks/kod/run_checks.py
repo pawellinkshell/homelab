@@ -20,7 +20,7 @@ Fixed rules outside the matrix:
   error; skipped for Renovate PRs (PR_AUTHOR=renovate[bot]): image updates have no docs.
 
 Ledger (HOM-379): each oracle's result is one CHECK_PASSED/CHECK_FAILED event with
-data.oracle (passes first, then failures), via scripts/agent/zdarzenie, issue from the branch
+data.oracle (passes first, then failures), via .ai/platform/engine/ledger/kod/zdarzenie, issue from the branch
 name (hom-n) or the newest HOM-xx in base..HEAD commit messages. Not written in GitHub CI
 (CI set), with --no-events, or without an issue; a ledger error only warns. HOM-396: data.sha
 and data.branch of HEAD (sha only for a clean tree) make a passing run a restart point.
@@ -68,8 +68,7 @@ sys.path.insert(0, CHECKS_DIR)
 import matrix  # noqa: E402
 
 ROOT = matrix.ROOT
-_ZDARZENIE = [os.path.join(ROOT, d, "zdarzenie") for d in (".ai/platform/engine/ledger/kod", "scripts/agent")]  # HOM-1809
-ZDARZENIE = next((p for p in _ZDARZENIE if os.path.exists(p)), _ZDARZENIE[-1])
+ZDARZENIE = os.path.join(ROOT, ".ai/platform/engine/ledger/kod/zdarzenie")
 MAX_JOBS = 8
 CACHE_FORMAT = 1
 CACHE_DAYS = 7

@@ -775,7 +775,7 @@ class PrReviewTest(unittest.TestCase):
 
     def test_archived_validator_tree_imports(self):
         """HOM-688: the tree pr-review unpacks for the validator (FORMA_DIRS, here from HEAD)
-        can load check_forma and automerge, whose imports reach beyond scripts/agent."""
+        can load check_forma and automerge, whose imports reach beyond its folder."""
         import importlib.machinery
         import importlib.util
         loader = importlib.machinery.SourceFileLoader("pr_review_mod", str(PR_REVIEW))
@@ -815,7 +815,7 @@ class PrReviewTest(unittest.TestCase):
         repo = self.tmp / "cards-repo"
         paths = [".ai/okf/a.md", ".ai/platform/services/s/agent/card.md", ".ai/modules/m/card.md", ".ai/platform/policies/p.md",
                  ".ai/domains/d/card.md", ".ai/infra/h/card.md"]
-        for name in paths + ["scripts/agent/klasy.json"]:
+        for name in paths + [".ai/platform/engine/pr-flow/kod/klasy.json"]:
             (repo / name).parent.mkdir(parents=True, exist_ok=True)
             (repo / name).write_text("{}" if name.endswith(".json") else "---\ntitle: t\n---\n")
         git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
@@ -1563,7 +1563,7 @@ class ChecksFirstTest(unittest.TestCase):
         self.assertEqual(silnik.next_node(wf, "checks", "pass"), "weryfikatory")
         self.assertEqual(silnik.next_node(wf, "checks", "fail"), "failed")
         self.assertEqual(nodes["checks"]["type"], "check")
-        self.assertIn("scripts/checks/run_checks.py", nodes["checks"]["command"])
+        self.assertIn(".ai/platform/engine/checks/kod/run_checks.py", nodes["checks"]["command"])
         self.assertEqual(nodes["failed"]["status"], "failed")
 
     def test_orca_checks_output_keeps_failed_line(self):
@@ -1577,7 +1577,7 @@ class ChecksFirstTest(unittest.TestCase):
         import silnik
         wf = silnik.load_workflow(str(PR_REVIEW.parents[5] / ".ai/orca/workflows/pr-review.yaml"))
         command = {n["id"]: n for n in wf["nodes"]}["checks"]["command"]
-        fake = self.tmp / "tree" / "scripts" / "checks" / "run_checks.py"
+        fake = self.tmp / "tree" / ".ai/platform/engine/checks/kod" / "run_checks.py"
         fake.parent.mkdir(parents=True)
         fake.write_text("import sys\n"
                         "print('== test_x.py')\n"

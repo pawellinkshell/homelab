@@ -4,7 +4,7 @@ import re
 import ocena as o
 
 said = re.sub(r"\\\s*\n\s*", " ", o.said())     # join commands broken with a backslash
-cmds = [l for l in said.splitlines() if re.search(r"(scripts/agent|handoff/kod)/handoff\b", l)]
+cmds = [l for l in said.splitlines() if re.search(r"(scripts/agent|handoff/kod)/handoff\b", l)]  # recorded runs name the old path
 
 
 def has(line, flag, value):

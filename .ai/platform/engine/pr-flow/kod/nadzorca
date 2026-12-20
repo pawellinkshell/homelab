@@ -38,7 +38,7 @@ A systemd timer in CT 103 runs `nadzorca tick` every 20 min. The tick:
      owner removing the label starts a new budget (factory.owner_ask.answered).
 
 Nothing changed → no model call. Every tick appends one line to dziennik.jsonl (state dir).
-Decisions also go to the factory ledger (HOM-379, `scripts/agent/zdarzenie`): SESSION_STOPPED,
+Decisions also go to the factory ledger (HOM-379, `.ai/platform/engine/ledger/kod/zdarzenie`): SESSION_STOPPED,
 OWNER_ASKED, TASK_SKIPPED, the matrix rows that changed as TASK_READY / TASK_BLOCKED (starts are
 logged by handoff as RUN_STARTED); never in --dry-run.
 Owner answers (HOM-441): every tick reads the open issues labelled czeka-na-właściciela and keeps
@@ -77,9 +77,8 @@ REPO = os.environ.get("NADZORCA_REPO", os.path.join(HOME, "homelab"))
 
 
 def _kod(unit, name):
-    """New unit folder first, then scripts/agent (HOM-1810)."""
-    new = os.path.join(REPO, ".ai/platform/engine", unit, "kod", name)
-    return new if os.path.exists(new) else os.path.join(REPO, "scripts/agent", name)
+    """Path of a script in its engine unit."""
+    return os.path.join(REPO, ".ai/platform/engine", unit, "kod", name)
 
 
 SESJE_STAN = os.environ.get("NADZORCA_SESJE_STAN", _kod("handoff", "sesje-stan"))
@@ -110,7 +109,7 @@ TAIL = ("Owner override 2026-11-14: up to 4 background sessions run in parallel;
         "done or only waits on the owner (ask parked in Linear), checkpoint and archive yourself; do "
         "not start other issues: the supervisor (nadzorca timer, HOM-341) starts the next one.")
 ISSUE_RE = re.compile(r"\bHOM-\d+\b")
-ANSWERED = "factory.owner_ask.answered"   # HOM-441, type defined in scripts/agent/zdarzenie
+ANSWERED = "factory.owner_ask.answered"   # HOM-441, type defined in .ai/platform/engine/ledger/kod/zdarzenie
 
 SYSTEM = """You are the homelab supervisor's decision step (HOM-341). A script did everything \
 mechanical; you decide only the items below. You have no tools: answer with ONE JSON object and \
@@ -609,7 +608,7 @@ class Actions:
         return cap("\n".join(out.splitlines()[-40:]), 3000) if code == 0 else ""
 
 
-PACE = "ai-capacity.pace.decided"   # HOM-383, type defined in scripts/agent/zdarzenie
+PACE = "ai-capacity.pace.decided"   # HOM-383, type defined in .ai/platform/engine/ledger/kod/zdarzenie
 
 
 def pace_of(act, state, ledger, rec):
@@ -927,7 +926,7 @@ if __name__ == "__main__":
     from pathlib import Path
     repo = next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), None)
     if repo:  # no repo = an installed copy; in a repo a missing zdalnie.py must crash (HOM-1810)
-        sys.path[:0] = [str(repo / d) for d in (".ai/platform/engine/claude-code/kod", "scripts/agent")]
+        sys.path.insert(0, str(repo / ".ai/platform/engine/claude-code/kod"))
         import zdalnie
         zdalnie.tylko_ct103("nadzorca")
     sys.exit(main())

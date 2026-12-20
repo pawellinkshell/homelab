@@ -43,7 +43,7 @@ class Podziel(unittest.TestCase):
         owner, agent, _ = pp.podziel([
             f("deploy/immich/docker-compose.yml"), f("deploy/unknown/x.conf"),
             f(".ai/platform/engine/okf/kod/old.py", "removed"), f("docs/a.md", "removed"),
-            f("docs/new.md", "renamed", previous_filename="scripts/agent/linear")])
+            f("docs/new.md", "renamed", previous_filename=".ai/platform/engine/pr-flow/kod/linear")])
         # HOM-584: stack compose files are class B (pipeline + smoke + rollback)
         self.assertEqual(names(owner), ["deploy/unknown/x.conf", ".ai/platform/engine/okf/kod/old.py", "docs/new.md"])
         self.assertEqual(names(agent), ["deploy/immich/docker-compose.yml", "docs/a.md"])
@@ -55,9 +55,9 @@ class Podziel(unittest.TestCase):
 
     def test_test_of_class_c_script_goes_with_it(self):
         owner, agent, notes = pp.podziel([f(".ai/platform/engine/jev/kod/jev.py"), f(".ai/platform/engine/jev/kod/test_jev.py"),
-                                          f("scripts/agent/test_linear.py"), f("docs/x.md")])
+                                          f(".ai/platform/engine/pr-flow/kod/test_linear.py"), f("docs/x.md")])
         self.assertEqual(names(owner), [".ai/platform/engine/jev/kod/jev.py", ".ai/platform/engine/jev/kod/test_jev.py"])
-        self.assertEqual(names(agent), ["scripts/agent/test_linear.py", "docs/x.md"])
+        self.assertEqual(names(agent), [".ai/platform/engine/pr-flow/kod/test_linear.py", "docs/x.md"])
         self.assertEqual(len(notes), 1)
 
     def test_gh_pr_view_entries(self):
@@ -66,7 +66,7 @@ class Podziel(unittest.TestCase):
     def test_hint_only_when_mixed(self):
         self.assertIsNone(pp.wskazowka([f("CLAUDE.md")], "cmd"))
         self.assertIsNone(pp.wskazowka([f("docs/x.md")], "cmd"))
-        h = pp.wskazowka([f("CLAUDE.md"), f("docs/x.md")], "scripts/agent/podziel-pr --pr 7 --wykonaj")
+        h = pp.wskazowka([f("CLAUDE.md"), f("docs/x.md")], ".ai/platform/engine/pr-flow/kod/podziel-pr --pr 7 --wykonaj")
         self.assertIn("CLAUDE.md", h)
         self.assertTrue(h.endswith("--pr 7 --wykonaj"))
 
