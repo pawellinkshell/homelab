@@ -255,7 +255,7 @@ def kontekst():
     if not _KONTEKST:
         new = KOD / ".ai/platform/engine/handoff/kod/kontekst"  # HOM-1810: new place first
         loader = importlib.machinery.SourceFileLoader(
-            "kontekst", str(new if new.exists() else KOD / ".ai/platform/engine/handoff/kod/kontekst"))
+            "kontekst", str(new if new.exists() else KOD / "scripts/agent/kontekst"))
         mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("kontekst", loader))
         loader.exec_module(mod)
         _KONTEKST.append(mod)
