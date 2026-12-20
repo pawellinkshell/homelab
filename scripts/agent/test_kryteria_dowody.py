@@ -654,7 +654,7 @@ class FrontMatterNotation(unittest.TestCase):
 
     def test_same_top_keys_as_the_okf_parser(self):
         # One reading of a key: kryteria-dowody cannot import miniyaml (pr-review exec()s it alone).
-        sys.path.insert(0, str(SCRIPT.parents[1] / "okf"))
+        sys.path.insert(0, str(next(p for p in SCRIPT.parents if (p / ".ai").is_dir()) / ".ai/platform/engine/okf/kod"))
         import miniyaml
         blocks = ["code-refs: a\n\"title\": b\n'owner': c\nStatus : d\na.b: e\n-owner: f",
                   "  title: x\n  meta:\n    owner: y\n  sources:\n  - id: a\n    n: b",

@@ -305,7 +305,7 @@ def parse_diff(diff):
     return out
 
 
-# A `key:` line of YAML in any notation, as _split_key of scripts/okf/miniyaml.py reads it (HOM-1131;
+# A `key:` line of YAML in any notation, as _split_key of .ai/platform/engine/okf/kod/miniyaml.py reads it (HOM-1131;
 # not imported: pr-review exec()s this source alone). The unit test keeps the two in step.
 KEY_LINE = re.compile(r"""(?:"([^"]*)"|'([^']*)'|([^\s#"'][^:]*?))\s*:(?=\s|$)""")
 PLAIN_KEY = re.compile(r"\w+(?:-+\w+)*", re.ASCII)  # only such a name is copied into a finding

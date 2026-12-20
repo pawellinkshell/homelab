@@ -34,7 +34,7 @@ def marker(sha, verdict):
 
 class Klasa(unittest.TestCase):
     def test_docs_and_scripts_are_a(self):
-        self.assertEqual(pe.klasa([f("docs/x.md"), f("scripts/okf/claims.py"), f(".ai/okf/media.md")]), "A")
+        self.assertEqual(pe.klasa([f("docs/x.md"), f(".ai/platform/engine/okf/kod/claims.py"), f(".ai/okf/media.md")]), "A")
 
     def test_stack_file_is_b(self):
         self.assertEqual(pe.klasa([f("deploy/homepage/config/services.yaml"), f("docs/x.md")]), "B")
@@ -92,7 +92,7 @@ class Plan(unittest.TestCase):
         return {"headRefOid": SHA, "state": state, "labels": [{"name": n} for n in labels]}
 
     def test_open_pr(self):
-        want = pe.desired(self.pr(), [f("scripts/okf/claims.py")], [marker(SHA, "pass")],
+        want = pe.desired(self.pr(), [f(".ai/platform/engine/okf/kod/claims.py")], [marker(SHA, "pass")],
                           ["Feature", "czeka-na-właściciela"])
         self.assertEqual(want, {"klasa": {"klasa:A"},
                                 "recenzja": {"recenzja:pass"}, "rodzaj": {"rodzaj:feature"},
@@ -146,7 +146,7 @@ class Plan(unittest.TestCase):
         self.assertEqual(remove, ["do-wdrożenia", "klasa:C"])
 
     def test_the_dead_area_labels_are_neither_set_nor_touched(self):  # HOM-816
-        want = pe.desired(self.pr(), [f("scripts/okf/claims.py"), f("deploy/homepage/a.yaml")], [], [])
+        want = pe.desired(self.pr(), [f(".ai/platform/engine/okf/kod/claims.py"), f("deploy/homepage/a.yaml")], [], [])
         self.assertNotIn("obszar", want)
         add, remove = pe.plan({"obszar:media"}, want)
         self.assertFalse([x for x in add + remove if x.startswith("obszar:")])

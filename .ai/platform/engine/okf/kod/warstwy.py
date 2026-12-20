@@ -4,7 +4,7 @@
 Updates are split by layer: infra, platform, engine, modules; only the rule is shared, as the
 standard card. A card is about updates when its path says so (update, upgrade, aktualiz); it fails
 when its code_refs reach more than one layer. Layer of a ref: its root under .ai/, for deploy/* and
-scripts/* the unit in scripts/okf/jednostki.json (a `split` row has no layer), renovate.json is the
+scripts/* the unit in .ai/platform/engine/okf/kod/jednostki.json (a `split` row has no layer), renovate.json is the
 platform's image mechanism; refs inside the card's own folder (agent.yaml, events.yaml) are not
 code. Cards with no layer refs (the standard, the flows) pass. Exit 1 with one FAIL line per
 card, nothing when ok.

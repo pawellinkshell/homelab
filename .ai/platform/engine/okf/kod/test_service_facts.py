@@ -16,7 +16,7 @@ sys.path.insert(0, HERE)
 import miniyaml  # noqa: E402
 import service_facts as sf  # noqa: E402
 
-ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+ROOT = sf.ROOT
 
 COMPOSE = """# comment
 services:
@@ -435,7 +435,7 @@ class Repo(unittest.TestCase):
     def test_repo_generated_md_up_to_date(self):
         for rel, s in sf.targets(None):
             with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
-                self.assertEqual(sf.facts(f.read()), sf.generate(s), f"run: python3 scripts/okf/service_facts.py --write {s}")
+                self.assertEqual(sf.facts(f.read()), sf.generate(s), f"run: python3 .ai/platform/engine/okf/kod/service_facts.py --write {s}")
 
     def test_every_domain_service_has_generated_facts(self):  # HOM-1457 A3: no facts lost with the old folder
         import glob

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/okf/warstwy.py: an update card reaches one layer (HOM-1719, A3 of HOM-1660)."""
+"""Tests for .ai/platform/engine/okf/kod/warstwy.py: an update card reaches one layer (HOM-1719, A3 of HOM-1660)."""
 import json
 import os
 import shutil
