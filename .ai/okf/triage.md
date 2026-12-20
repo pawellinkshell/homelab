@@ -3,8 +3,8 @@ type: Workflow
 description: Homelab failure triage (HOM-689): .ai/platform/engine/triage/kod/zbierz digests failure signals, Orca workflow triage ranks root causes with verbatim evidence and an Obszar, Linear issues only after the owner's gate; a session skill follows in HOM-690.
 domain: agent-factory
 code_refs: [.ai/platform/engine/triage/kod/zbierz, .ai/platform/engine/triage/kod/triage, .ai/platform/engine/triage/kod/test_triage.py, .ai/platform/engine/triage/kod/fixtures/**, .ai/orca/workflows/triage.yaml]
-docs: [docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
+docs: [.ai/platform/standards/handoff/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-20T21:30:34Z}
 stale_after: "2027-02-25"
 ---
 # Triage of failure signals

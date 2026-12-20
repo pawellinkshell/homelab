@@ -5,8 +5,8 @@ ip: 192.168.51.10
 description: Compute unit pve-control - the Proxmox control plane, not a guest - PVE on `pve`, PBS on `pbs` and the root lanes pve-op and claude-gate.
 domain: platform
 code_refs: [.ai/platform/services/pve-op/kod/README.md, .ai/platform/engine/claude-gate/kod/README.md, .ai/orca/host-op/hostop.py]
-docs: [.ai/infra/nodes/lenovo/kod/README.md, docs/pve-op.md, docs/claude-gate.md, .ai/infra/nodes/asus/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T22:25:48Z}
+docs: [.ai/infra/nodes/lenovo/kod/README.md, .ai/platform/services/pve-op/kod/README.md, .ai/platform/engine/claude-gate/kod/README.md, .ai/infra/nodes/asus/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-20T21:30:34Z}
 stale_after: "2027-03-04"
 ---
 # Compute `pve-control`: Proxmox control plane

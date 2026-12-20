@@ -2,7 +2,7 @@
 
 Komponent pve-op `docker` (do HOM-1676 `ct101-op`); zainstalowane polecenie i klucz zachowują nazwę `ct101-op`.
 
-Zadanie: [HOM-625](https://linear.app/pawel-linkshell-homelab/issue/HOM-625) (krok 2 planu z [klucze SSH agenta](../../../../../docs/klucze-ssh-agenta.md)).
+Zadanie: [HOM-625](https://linear.app/pawel-linkshell-homelab/issue/HOM-625) (krok 2 planu z [klucze SSH agenta](../../claude/kod/README.md#klucze-ssh-agenta-ct-103-osobny-klucz-na-drogę)).
 
 Timery CT 103 (renowacja, testy działania, sprzątanie, odczyty dzienników) łączą się z CT 101 kluczem `claude@ct103-ct101-op` (alias `ssh docker-op`). Klucz ma w `/home/claude/.ssh/authorized_keys` CT 101 wymuszone polecenie, więc nie daje powłoki:
 

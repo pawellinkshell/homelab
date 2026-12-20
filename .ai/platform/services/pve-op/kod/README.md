@@ -1,6 +1,6 @@
 # pve-op — zamknięta lista operacji root na `pve` (HOM-82)
 
-Opis, warstwy ochrony i model zagrożeń: [`docs/pve-op.md`](../../../../../docs/pve-op.md).
+Opis, warstwy ochrony i model zagrożeń: [niżej](#pve-op-operacje-root-dla-agentów).
 
 | Plik | Cel na `pve` | Uwagi |
 |---|---|---|
@@ -43,11 +43,265 @@ ssh pve-op self-update              # instalacja obu z origin/main: testy, kopia
 
 Plik w manifeście stosu może mieć `"build": ["<usługa>"]` (HOM-417): gdy `app-deploy` go zmienia, najpierw uruchamia `docker compose build --pull <usługa>` (limit 900 s), potem `up -d`, które odtwarza kontener z nowym obrazem; `app-rollback` buduje go z przywróconych plików. Udaną przebudowę (build, `up -d` i test stanu) `pve-op` zapisuje w `built.json`, a `drift json` pokazuje ją w wierszu stosu jako `built: {usługa: commit}`; `app-rollback` ten zapis usuwa. `pr-etykiety` jeszcze tego pola nie czyta; czytnik to [HOM-1400](https://linear.app/pawel-linkshell-homelab/issue/HOM-1400). Tak działają obrazy lokalne `terminy` (paperless), `zbieracz` (zdrowie), `beets` i `essentia` (beets). Gdy kontekst budowania to katalog stosu z danymi, obok `Dockerfile` leży `Dockerfile.dockerignore` (BuildKit), żeby `build` nie wysyłał danych do Dockera (zdrowie, beets).
 
-`deploy` wymaga jednorazowej konfiguracji (klucz wdrożeniowy, lustro repo): [docs/pve-op.md](../../../../../docs/pve-op.md#wdrożenie-z-repo-deploy).
+`deploy` wymaga jednorazowej konfiguracji (klucz wdrożeniowy, lustro repo): [opis](#wdrożenie-z-repo-deploy).
+
+## pve-op: operacje root dla agentów
+
+> **Stan:** wdrożone na `pve` 2026-11-08 ([HOM-82](https://linear.app/pawel-linkshell-homelab/issue/HOM-82)), od 2026-11-11 w trybie **enforce**: zmiany z zamkniętej listy wykonują się naprawdę ([HOM-90](https://linear.app/pawel-linkshell-homelab/issue/HOM-90)). Wcześniej 3 dni trybu cienia: 10 zmian ocenionych poprawnie, 14 słusznych odmów. Operacja `deploy` (instalacja plików z repo według manifestu) jest w kodzie od PR 2; działa po jednorazowej konfiguracji lustra repo na `pve` ([niżej](#wdrożenie-z-repo-deploy)). Etap 2 planu HOM-126 ([HOM-130](https://linear.app/pawel-linkshell-homelab/issue/HOM-130)) dodaje `diag`, `app-diff`/`app-deploy` (stosy Dockera w CT 101), `mkdir-app`, `asus-poweroff` i `can-i`; działają po instalacji nowej wersji `pve-op` na `pve` przez właściciela.
+
+`pve-op` to program na hoście `pve`, który wykonuje jako root **tylko operacje z zamkniętej listy**. Agent (CT 103 albo CT 104) łączy się osobnym kluczem SSH z wymuszonym poleceniem. Nie dostaje powłoki, więc nie przechodzi przez [claude-gate](../../../engine/claude-gate/kod) ani przez klikanie „zezwól”. Dowolny root (poziom 3) zostaje jak dziś: przełącznik na Homepage i zatwierdzanie każdego polecenia.
+
+### Warstwy ochrony
+
+1. **Znaki.** Każdy argument pasuje do `[A-Za-z0-9][A-Za-z0-9._@:-]*` (tylko ASCII, jedna spacja między argumentami). Wyjątki: dokładnie `--since` i `--lines`. Średnik, `$( )`, cudzysłowy, `|`, ukośnik, znaki spoza ASCII i nowa linia kończą się odmową, zanim cokolwiek zostanie sprawdzone dalej.
+2. **Bez powłoki.** Polecenia są listami argumentów (`subprocess` bez `shell=True`), z pustym środowiskiem (`PATH`, `LANG`). Python startuje z `-I`, więc zmienne `PYTHON*` i katalog roboczy nie mają wpływu.
+3. **Lista dozwolonych** (`/etc/pve-op/policy.toml`, z repo): które cele, które usługi i jakie operacje.
+4. **Lista zakazanych** (w kodzie, polityka jej nie zmienia), sprawdzana po dopasowaniu listy dozwolonych:
+    - okno backupu **01:55–04:47**: żadna operacja, także odczyt;
+    - `asus-poweroff` już od **01:00** (start budzenia ASUS-a, [HOM-1487](https://linear.app/pawel-linkshell-homelab/issue/HOM-1487)) do 04:47;
+    - CT 101 (aplikacje), CT 109 `krytyczne` (panel, logowanie, sejf; [HOM-359](https://linear.app/pawel-linkshell-homelab/issue/HOM-359)) i CT 102 (DNS całej sieci): zmiany tylko w nocy **23:00–06:00**. Wyjątki: snapshot, `app-deploy` jednego stosu i `mkdir-app` ([dlaczego](#stosy-dockera-w-ct-101-app-deploy));
+    - usługi chronione nigdy nie są uruchamiane ani restartowane: `claude-gate`, `pve-op`, `claude-rc` (sesja agenta), `ssh`/`sshd`, sieć, klaster i proxy PVE, `pve-firewall`, `lxc`, PBS;
+    - VM (Home Assistant): tylko snapshot i odczyt (`diag 100 config`, `diag 100 snapshots`);
+    - `pct`/`qm` tylko `exec` i `snapshot`, a w `diag` także `config` i `listsnapshot` (nigdy `destroy`, `rollback`, `delsnapshot`, `stop`, `set`);
+    - żaden argument nie zawiera `..` ani nie zaczyna się od `/`. Wyjątek: ścieżki, które buduje sam kod (`/opt/<nazwa>` w `mkdir-app` po sprawdzeniu nazwy, klucz wyłączania ASUS-a).
+5. **Tryb, limit, blokada.** Tryb cienia jest domyślny. Limit zmian na dzień (100, od 2026-11-24; wcześniej 40, a do 2026-11-13 20). Jedna operacja zmieniająca naraz: kolejna zmiana czeka na blokadę `/run/pve-op.lock` do 90 s, a potem odmawia i podaje, co ją trzyma i od kiedy (HOM-641). Odczyty z gitem (`*-diff`, `drift`, `can-i` komponentu lub stosu) tej blokady nie biorą, więc nie czekają na trwające wdrożenie; czekają (też do 90 s) tylko na cudze pobieranie `origin/main` do lustra, które chroni krótka blokada `/run/pve-op-git.lock` (HOM-1124). Warunki wstępne (np. `pbs-idle`: żadnego działającego backupu).
+6. **Dostęp.** Klucz tylko z `192.168.51.15`, `.16` i z laptopa właściciela `.28` (`from=`, `restrict` i lista `SSH_CALLERS` w kodzie; laptop: [HOM-714](https://linear.app/pawel-linkshell-homelab/issue/HOM-714)), konto `pve-agent` bez hasła, `sudo` tylko na `/usr/local/sbin/pve-op --ssh`.
+
+### Operacje i model zagrożeń
+
+| Operacja | Poziom | Co może pójść źle | Czy da się cofnąć | Warunki wstępne i limity |
+|---|---|---|---|---|
+| `help`, `recent [N]` | 0 | Ujawnienie listy operacji i logu `pve-op` (log nie zawiera wyjścia poleceń) | — | Brak; działa też w oknie backupu |
+| `can-i <op> <arg…>` | 0 | Nic: te same sprawdzenia co prawdziwe wywołanie (także manifest z `origin/main`), wypisuje pas i powód, **niczego nie wykonuje** | — | Nie liczy się do limitu, nie trafia na kafelek; w logu jako `checked` |
+| `diag <cel> config\|disk\|storage\|snapshots\|docker\|sums` | 0 | Ujawnienie konfiguracji gościa, zajętości dysków, listy kontenerów i sum plików. **Bez sekretów:** z `config` kod usuwa opis, komentarze, `args` (VM), `lxc.environment` oraz klucze z `pass`, `secret`, `token`, `key`, `cookie`, `cred` w nazwie; `docker` pokazuje tylko nazwę, obraz i stan; `sums` tylko skróty SHA-256 | — | `config`, `snapshots`: CT i VM; `disk`: `pve` i CT; `storage`: `pve`; `docker`: CT 101 i 109; `sums`: `pve` i CT; poza oknem backupu |
+| `status <cel> <usługa>` | 0 | Ujawnienie stanu usługi | — | Usługa z listy odczytu celu; poza oknem backupu |
+| `logs <cel> <usługa> [--since 30m, 2h, 1d] [--lines N]` | 0 | Dziennik usługi może zawierać dane wrażliwe (np. adresy, nazwy plików); agent je zobaczy | — | Usługi z listy odczytu (bez usług z sekretami w logach); maks. 500 linii; poza oknem backupu |
+| `run-unit <cel> <usługa>` | 1 | Jednorazowa usługa zrobi to, co zawsze robi: `update-report` wyśle raport, `homelab-repo-sync` pobierze `main`, `homelab-npm-update` zaktualizuje CLI agentów, `kopia-poza-domem-narzedzia` zainstaluje albo zaktualizuje restic i rclone (HOM-251), `straznik-lacza-usb-wroc` przywróci kartę USB do `bond0` po wyłączeniu przez strażnika łącza (HOM-649; obserwuje łącze ok. 5 min i przez ten czas trzyma blokadę `pve-op`, inne operacje zmieniające po 90 s dostają odmowę) | Zwykle nie trzeba; skutki jak przy uruchomieniu z timera | Tylko usługi z `run_units`; limit dzienny |
+| `restart <cel> <usługa>` | 1 | Przerwa w usłudze na kilka sekund; usługa może nie wstać (zły plik konfiguracji) | Tak, kolejny restart albo poziom 3. Diagnoza: `status`, `logs` | Tylko `restart_units`; AdGuard tylko w nocy; limit dzienny |
+| `snapshot <gość> <nazwa>` | 1 | Zajęcie miejsca na `local-lvm`; snapshot CT z punktem montowania poza magazynem PVE się nie uda (błąd, bez zmian) | Tak, usunięcie snapshotu (poziom 3, właściciel). `pve-op` nie usuwa i nie przywraca snapshotów | Nazwa dostaje prefiks `pveop-`; limit dzienny |
+| `deploy-diff <komponent>` | 0 | Pobranie `main` z GitHuba do lustra na `pve`; agent widzi, które pliki różnią się od repo (bez treści) | — | Komponent z listy `[deploy]`; poza oknem backupu; nie liczy się do limitu |
+| `deploy <komponent>` | 2 | Plik z repo (po merge'u) psuje usługę; plik usługi systemd albo skrypt działa jako root, więc **zatwierdzeniem jest merge PR**. Restart usług z manifestu = krótka przerwa | Tak: poprzednie wersje plików w `/var/lib/pve-op/backup/<komponent>/`; `deploy-rollback` cofa ostatnie wdrożenie ([HOM-581](https://linear.app/pawel-linkshell-homelab/issue/HOM-581)) | Pliki tylko z `origin/main` (obiekt git), tylko do katalogów z listy w kodzie, lista zakazanych w kodzie, CT 101 i 102 tylko w nocy, warunki wstępne restartu (z `[preconditions]` polityki; nieznany warunek odmawia), limit dzienny |
+| `deploy-rollback <komponent>` | 2 | Przywraca pliki sprzed ostatniego `deploy` komponentu, usuwa dodane (ich nowe jednostki najpierw `disable --now`), `daemon-reload`, te same restarty co wdrożenie, `is-active`. Krótka przerwa jak przy `deploy` | Tak: `deploy` tych samych plików | Tylko najnowsze wdrożenie z rekordem `files.json` (od HOM-581), do 24 h, pliki niezmienione od wdrożenia (sha256), raz na wdrożenie; cele z rekordu sprawdzone jak w `deploy` (CT 101, 102, 109 tylko w nocy) ([szczegóły](#wycofanie-deploy-rollback)) |
+| `app-diff <stos>` | 0 | Pobranie `main`; agent widzi, które pliki stosu różnią się od repo (bez treści) | — | Stos z listy `[apps]`; poza oknem backupu |
+| `drift [json]` | 0 | Pobranie `main`; jedno wywołanie porównuje wszystkie komponenty `[deploy]` i stosy `[apps]` z hostami: które się różnią i data najstarszej niewdrożonej zmiany (bez treści plików); `json` daje wynik dla kontroli dobowej ([HOM-313](https://linear.app/pawel-linkshell-homelab/issue/HOM-313)) | — | Poza oknem backupu; nie liczy się do limitu; błąd jednego komponentu nie przerywa reszty |
+| `app-deploy <stos>` | 1 | Plik z repo psuje stos (zły `docker-compose.yml`, zła konfiguracja). Przerwa tylko w tym stosie: `up -d` odtwarza zmienione kontenery, `restart` usług z manifestu | Tak: przy błędzie `docker compose config` kod sam przywraca poprzednie pliki; poprzednie wersje w `/var/lib/pve-op/backup/app-<stos>/` | Pliki tylko z `origin/main` według manifestu, nigdy `.env`, sekrety ani katalogi danych (lista w kodzie), właściciel 1000, także w dzień, limit dzienny ([szczegóły](#stosy-dockera-w-ct-101-app-deploy)) |
+| `app-rollback <stos>` | 1 | Przywraca pliki sprzed ostatniego `app-deploy` stosu, potem `up -d`. Przerwa tylko w tym stosie | Tak: `app-deploy` tych samych plików | Tylko najnowsze wdrożenie, do 24 h, tylko pliki niezmienione od wdrożenia (sha256), raz na wdrożenie; także w dzień ([szczegóły](#wycofanie-app-rollback)) |
+| `mkdir-app 101\|109 <nazwa>` | 1 | Pusty katalog `/opt/<nazwa>` (właściciel 1000) | Tak, właściciel usuwa pusty katalog | Tylko CT 101 i CT 109, tylko nowy katalog (`mkdir` bez `-p` kończy się błędem, gdy istnieje); limit dzienny |
+| `asus-poweroff` | 1 | ASUS się wyłącza; PBS i węzeł `pbs` niedostępne do następnego WoL | Tak, WoL (timer `wake-pbs-for-backup` co noc albo właściciel) | Tylko gdy nie działa usługa nocnego backupu, `vzdump` na `pve` ani zadanie PBS ([szczegóły](#asus-asus-poweroff)); poza oknem backupu; limit dzienny |
+| `gate-decisions --since <czas UTC>Z` | 0 | Odczyt logu decyzji `claude-gate` (`/var/lib/claude-gate/decisions.jsonl` i `.1`) od podanej chwili, najwyżej 30 dni i 5000 wierszy, od najstarszych; tylko pola z listy w kodzie, nigdy polecenie (`cmd`), plus skrót `sha` wiersza. Czyta to `langfuse-zrodla pve_gate` w CT 103 ([HOM-1434](https://linear.app/pawel-linkshell-homelab/issue/HOM-1434)) | — | Poza oknem backupu; bez wpisu w logu `pve-op` i bez zmiany kafelka (wołane co 10 min); nie liczy się do limitu |
+| `self-update-diff` | 0 | Pobranie `main`; agent widzi, czy `pve-op` i `policy.toml` na `pve` różnią się od repo (bez treści) | — | `[self_update] allowed = true` w polityce; poza oknem backupu; nie liczy się do limitu |
+| `self-update` | 2 | Nowa wersja `pve-op` albo polityki (po merge'u) ma błąd; kod działa jako root, więc **zatwierdzeniem jest merge PR** (`.ai/platform/services/pve-op/kod` to klasa C, scala tylko właściciel) | Tak: kod sam przywraca poprzednie pliki, gdy instalacja albo `pve-op help` po podmianie się nie uda; kopie w `/var/lib/pve-op/backup/pve-op/` | Tylko 2 pliki z listy w kodzie, tylko z `origin/main`; przed podmianą testy nowej wersji; poza oknem backupu; limit dzienny ([szczegóły](#aktualizacja-samego-siebie-self-update)) |
+| `apt-upgrade <ct>` | 1 | Nowa wersja pakietu może zmienić działanie usługi; restart usług przez skrypty pakietów (w CT 101 np. Docker = przerwa we wszystkich aplikacjach) | Częściowo: snapshot przed aktualizacją (zalecany krok planu) i rollback przez właściciela | Tylko CT z `apt_upgrade`; tylko `upgrade` (bez `dist-upgrade`, bez usuwania pakietów), zachowanie lokalnych plików konfiguracji; CT 101, 102 i 109 tylko w nocy; limit dzienny |
+
+Polecenia spoza listy idą przez [bramkę pasa 2](../../../engine/claude-gate/kod/README.md#bramka-pasa-2-polecenia-root-agenta-bez-kliknięcia) (`ssh pve`, przy włączonym przełączniku) albo do kliknięcia właściciela (`ssh pve-ask`).
+
+Czego `pve-op` celowo **nie** robi (poziom 3, właściciel): `deploy` samego `pve-op` (tylko osobną operacją `self-update`) i `claude-gate`, `rollback`, `delsnapshot`, `destroy`, `stop`, zmiany sieci, firewalla, storage, użytkowników, tokenów i ACL PVE, `sudoers`, `authorized_keys`, plików `claude-gate` i `pve-op`, aktualizacja samego hosta `pve`.
+
+### Tryb cienia
+
+Plik `/etc/pve-op/mode`: `shadow` (domyślnie, także gdy pliku nie ma albo ma inną treść) albo `enforce`.
+
+- Odczyt (`status`, `logs`, `diag`, `deploy-diff`, `app-diff`, `drift`, `self-update-diff`, `gate-decisions`, `can-i`) wykonuje się zawsze.
+- `self-update` w trybie cienia pobiera `main` i uruchamia testy nowej wersji, ale niczego nie podmienia.
+- Zmiana, gdy tryb to `shadow`: `pve-op` sprawdza wszystko (listy, okna czasowe, limit, warunki wstępne), wypisuje `shadow: would run: …` i zapisuje decyzję w logu, ale nic nie wykonuje. Tak działało wdrożenie do 2026-11-11; tryb cienia zostaje jako bezpieczny powrót.
+- Od 2026-11-11 obowiązuje `enforce` (decyzja właściciela, [HOM-90](https://linear.app/pawel-linkshell-homelab/issue/HOM-90)). Powrót do cienia: `echo shadow > /etc/pve-op/mode` na `pve` (poziom 3).
+
+### Log i kody wyjścia
+
+Każde wywołanie zapisuje linię JSON w `/var/log/pve-op.jsonl`: czas, adres wywołującego, żądanie, tryb, decyzja (`executed`, `shadow`, `denied`), kod wyjścia, polecenia. Wyjście poleceń nie trafia do logu.
+
+Kody wyjścia: `0` OK (także cień), `2` błędne żądanie, `3` odmowa, `4` niespełniony warunek wstępny, inne = kod polecenia (`124` = przekroczony czas).
+
+### Kafelek na Homepage
+
+Grupa **AI** → **pve-op**: tryb (cień / wykonuje / wyłączony), liczba zmian dziś wobec limitu i 3 ostatnie operacje (kto, co, decyzja), a w wierszu **Wersja (self-update)** ostatnia instalacja `pve-op` przez `self-update`: ✅/❌, commit, czas i wynik (zostaje na kafelku, gdy przyjdą nowe operacje). Źródło: `pve-op` po każdym wywołaniu zapisuje `/var/lib/pve-op-status/summary.json` (`0644`, katalog `0755`, bez wyjścia poleceń; sam `/var/lib/pve-op` jest `0700`, [HOM-176](https://linear.app/pawel-linkshell-homelab/issue/HOM-176)), a `claude-gate` udostępnia go jako `GET http://192.168.51.10:8765/api/pve-op`.
+
+### Kopia i aktualizacje
+
+- **Kopia:** kod i polityka są w repo; na `pve` jedyny stan to log `/var/log/pve-op.jsonl` i licznik. Host `pve` nie jest w `vzdump`, a utrata logu nie psuje działania, więc nie ma osobnej kopii.
+- **Kopia `self-update`:** poprzednie `pve-op` i `policy.toml` w `/var/lib/pve-op/backup/pve-op/<czas>-<commit>/` (ostatnie 10).
+- **Kopia `deploy`:** przed nadpisaniem pliku `pve-op` zapisuje jego poprzednią wersję w `/var/lib/pve-op/backup/<komponent>/<czas>-<commit>/` (ostatnie 10 wdrożeń na komponent, plik `modes.txt` z uprawnieniami). Stosy z `app-deploy`: `/var/lib/pve-op/backup/app-<stos>/`, tak samo. Lustro repo `/var/lib/pve-op/repo.git` da się odtworzyć z GitHuba.
+- **Aktualizacje:** Python, `git` i system przychodzą z aktualizacjami hosta `pve` (okno serwisowe, [Aktualizacje](../../../standards/updates/kod/README.md)). Nowa wersja `pve-op` albo polityki: po merge'u PR agent uruchamia `ssh pve-op self-update` ([niżej](#aktualizacja-samego-siebie-self-update)). Pierwszą wersję z `self-update` instaluje właściciel ręcznie ([`.ai/platform/services/pve-op/kod`](#aktualizacja-pve-op-i-policytoml)). `claude-gate` instaluje zawsze właściciel.
+
+### Wdrożenie z repo (`deploy`)
+
+Po merge'u PR agent instaluje zmienione pliki sam, bez przełącznika:
+
+```bash
+ssh pve-op deploy-diff orca   # co się różni (new / changed / mode / same), nic nie zmienia
+ssh pve-op deploy orca        # instalacja, daemon-reload, restart usług z manifestu, sprawdzenie
+```
+
+**Skąd pliki.** `pve-op` pobiera gałąź `main` z GitHuba do własnego lustra `/var/lib/pve-op/repo.git` (root) kluczem wdrożeniowym tylko do odczytu (`/etc/pve-op/deploy_key`). Adres repo jest wpisany w kod. Pliki czyta z obiektu git, nigdy z katalogu roboczego agenta, więc instaluje tylko to, co przeszło przez merge. Linki symboliczne i submoduły w repo są odrzucane.
+
+**Katalog stosu lub komponentu.** `pve-op` szuka w `main` katalogu `<x>/kod/` kolejno w `.ai/modules/`, `.ai/platform/engine/`, `.ai/platform/services/`, `.ai/infra/updates/` i `.ai/infra/compute/` (lista `KORZENIE`, [HOM-1670](https://linear.app/pawel-linkshell-homelab/issue/HOM-1670)); bierze manifest i wszystkie pliki `<x>` z pierwszego znalezionego, inaczej z `deploy/<x>/` ([HOM-1156](https://linear.app/pawel-linkshell-homelab/issue/HOM-1156)). `.ai/modules/` jest pierwszy, bo `.ai/infra/compute/<x>/` może mieć tę samą nazwę co stos (langfuse, iphone-kopia), a trzyma tylko konfigurację kontenera. Nigdy nie miesza obu miejsc. Dotyczy to `deploy`, `app-deploy`, ich `-diff`, `drift`, `diag … sums`, `can-i` i manifestów do testów `self-update`. Lista dozwolonych nazw (`policy.toml`) i kontrola manifestu są te same dla obu miejsc. Sam `pve-op` i `claude-gate` są czytane tylko z `deploy/`. Funkcja jest kopią z `.ai/platform/services/smoke/kod/stosy.py`; test w `test_pve_op.py` pilnuje, że obie dają ten sam wynik.
+
+**Manifest.** `deploy/<komponent>/manifest.json` w repo: cele (`pve` albo numery CT), pliki (`src` w katalogu komponentu, `dest`, `mode`) i usługi (`restart` przy zmianie pliku, `enable` dla timerów). Komponent musi być na liście `[deploy]` w `policy.toml`. Przykład: [`.ai/platform/engine/orca/kod/manifest.json`](../../../engine/orca/kod/manifest.json).
+
+| Komponent | Cel | Usługi |
+|---|---|---|
+| `orca` | CT 104 | restart `orca-rejestr` i `caddy` przy zmianie ich plików; timery `homelab-npm-update`, `homelab-repo-sync`, `homelab-tmp-clean` (HOM-848) |
+| `update-report` | `pve` | timer `update-report` |
+| `glances` | `pve` | restart `glances-api@192.168.51.10` |
+| `straznik-lacza` | `pve` | timer `straznik-lacza` (co minutę, [HOM-475](https://linear.app/pawel-linkshell-homelab/issue/HOM-475)) |
+| `vzdump-check` | `pve` | timer `vzdump-check`; nakładka na `immich-library-backup.service` bez restartu |
+| `nightly-backup` | `pve` | timer `wake-pbs-for-backup`; hook `vzdump`, usługa i skrypty backupu Immicha, wyłączanie ASUS-a; bez restartu (usługi jednorazowe) |
+| `vaultwarden` | `pve` | tylko skrypt nocnej kopii bazy sejfu `vaultwarden-db-backup` ([HOM-1710](https://linear.app/pawel-linkshell-homelab/issue/HOM-1710)), bez usług; stos sejfu w CT 109 wdraża właściciel ręcznie |
+| `bramka` | CT 108 | bramka podglądu agentów ([HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309)): pliki w `/usr/local/lib/bramka`, restart `bramka.service` (`docker compose up`) przy zmianie stosu; `bramka.env` w CT zapisuje tylko właściciel |
+| `unattended-upgrades` | CT 101–104 | restart timerów `apt-daily*`; **tylko w nocy** (CT 101 i 102) |
+
+Poza `deploy`: `pve-op` i `claude-gate` (lista zakazanych w kodzie), stosy Dockera w CT 101 (osobna operacja `app-deploy`, [niżej](#stosy-dockera-w-ct-101-app-deploy)), pliki w CT 103, bramka Jev w CT 104 (instaluje ją `homelab-repo-sync`).
+
+**Ograniczenia w kodzie** (manifest ani polityka ich nie zmieni):
+
+- `dest` tylko w `/usr/local/sbin/`, `/usr/local/bin/`, `/usr/local/lib/<katalog>/`, `/etc/systemd/system/` (pliki `.service`/`.timer` i nakładki `<usługa>.d/*.conf`), `/etc/caddy/`, `/etc/apt/apt.conf.d/`;
+- nigdy: `sudoers`, `authorized_keys`, `.ssh`, pliki `pve-op`, `claude-gate`, bramki Jev, `orca-auth.env` (hashe haseł Caddy), biblioteki Pythona, katalogi `.wants`/`.requires`, usługi chronione (`ssh`, sieć, klaster PVE…);
+- uprawnienia bez setuid/setgid i bez zapisu dla wszystkich; właściciel zawsze `root:root`;
+- na hoście odmowa, gdy na ścieżce jest link symboliczny; w CT ścieżka musi się rozwiązywać sama na siebie (`realpath`);
+- `restart` tylko dla usług z `restart_units` w polityce albo takich, których plik instaluje ten manifest; `enable` tylko dla tych drugich.
+
+**Przebieg:** pobranie `main` → walidacja manifestu → porównanie treści i uprawnień z celem → warunki wstępne → (cień: tylko wypis) → kopia starych plików → zapis (plik tymczasowy i podmiana) → `daemon-reload` przy zmianie plików systemd → `enable --now` → `restart` → `is-active`. Niezmienione pliki nie powodują restartu.
+
+#### Wycofanie (`deploy-rollback`)
+
+[HOM-581](https://linear.app/pawel-linkshell-homelab/issue/HOM-581). Od tej zmiany `deploy` zapisuje obok kopii plików `files.json`: commit, cele z `daemon-reload`, akcje jednostek (`enable`, `restart`) i dla każdego zmienionego pliku cel, ścieżkę, poprzednie uprawnienia, czy był nowy i sha256 nowej treści. Dwa wdrożenia w tej samej sekundzie dostają osobne katalogi (`…-2`). `deploy-rollback <komponent>`:
+
+- bierze tylko najnowszy katalog kopii komponentu; odmawia, gdy jest starszy niż 24 h, gdy nie ma `files.json` (wdrożenia sprzed HOM-581: przywrócenie ręczne z katalogu kopii) albo gdy był już wycofany (znacznik `rolled-back`);
+- sprawdza cele, ścieżki, uprawnienia i jednostki z rekordu tymi samymi regułami co `deploy`; zmieniony rekord nie wyprowadzi zapisu poza dozwolone katalogi;
+- odmawia, gdy którykolwiek plik ma inną treść niż wdrożona;
+- jednostki, których plik wdrożenie dodało i włączyło, wyłącza (`disable --now`), potem usuwa dodane pliki, przywraca poprzednie z ich uprawnieniami, zapisuje znacznik, `daemon-reload`, restartuje te same usługi co wdrożenie i sprawdza `is-active`;
+- w trybie cienia tylko wypisuje plan.
+
+Agent nie woła go sam: robi to `.ai/platform/services/smoke/kod/wdroz.py <komponent>` po ❌ smoke albo po `files installed, then …` z `deploy`.
+
+#### Jednorazowa konfiguracja (właściciel, poziom 3)
+
+Na `pve` jako root, po instalacji nowego `pve-op` i `policy.toml` z `origin/main` ([instalacja](#instalacja-wykonana-2026-11-08-tryb-cienia)):
+
+```bash
+command -v git || apt-get install -y git
+ssh-keygen -t ed25519 -N '' -C pve-op-deploy@pve -f /etc/pve-op/deploy_key
+cat /etc/pve-op/deploy_key.pub
+```
+
+Klucz publiczny dodaj w GitHubie: repozytorium `homelab` → **Settings → Deploy keys → Add deploy key**, tytuł `pve-op (pve)`, **bez** „Allow write access”. Potem:
+
+```bash
+ssh-keyscan -t ed25519 github.com > /tmp/gh && ssh-keygen -lf /tmp/gh
+# odcisk musi być SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU (docs.github.com, „GitHub's SSH key fingerprints”)
+install -m 0644 /tmp/gh /etc/pve-op/github_known_hosts && rm /tmp/gh
+git init -q --bare /var/lib/pve-op/repo.git
+pve-op deploy-diff update-report        # pierwsze pobranie; oczekiwane "same" albo lista różnic
+```
+
+Wyłączenie samego `deploy`: usuń komponenty z `[deploy]` w polityce (PR) albo klucz wdrożeniowy w GitHubie.
+
+### Aktualizacja samego siebie (`self-update`)
+
+[HOM-286](https://linear.app/pawel-linkshell-homelab/issue/HOM-286), decyzja właściciela B z [HOM-221](https://linear.app/pawel-linkshell-homelab/issue/HOM-221). Po merge'u PR ze zmianą w `.ai/platform/services/pve-op/kod/` agent instaluje nową wersję sam, bez kliknięcia:
+
+```bash
+ssh pve-op self-update-diff   # czy pve-op i policy.toml różnią się od origin/main (new / changed / mode / same)
+ssh pve-op self-update        # testy nowej wersji, kopia, podmiana, sprawdzenie, przy błędzie powrót
+```
+
+Kolejno:
+
+1. Pobranie `main` do lustra (jak `deploy`). Pliki tylko jako obiekty git z `origin/main`, lista w kodzie: `.ai/platform/services/pve-op/kod/pve-op` → `/usr/local/sbin/pve-op` (`0755`), `.ai/platform/services/pve-op/kod/policy.toml` → `/etc/pve-op/policy.toml` (`0644`). Polityka ani manifest nie dopiszą innego pliku.
+2. Gdy oba pliki są takie jak w repo: koniec, „nothing to do”.
+3. Sprawdzenie nowej wersji: polityka musi się wczytać i mieć `[limits]` i `[targets]`, `pve-op` musi się skompilować i zaczynać od `#!/usr/bin/python3`.
+4. Testy nowej wersji: `test_pve_op.py` z tego samego commita, w kopii w `/var/lib/pve-op/tmp/` (katalog `0700`, usuwany po testach) o układzie repo: `.ai/platform/services/pve-op/kod/` oraz `manifest.json` każdego komponentu i stosu z nowej polityki (z `.ai/modules/<x>/kod/` albo `deploy/<x>/`), bo testy sprawdzają te manifesty ([HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309): bez nich `self-update` zawsze odrzucał nową wersję), limit 10 min. Błąd testów = nic nie zostaje podmienione.
+5. Tryb cienia kończy tutaj. W `enforce`: kopia obecnych plików w `/var/lib/pve-op/backup/pve-op/<czas>-<commit>/` (z `modes.txt`), podmiana (zapis do pliku tymczasowego i `rename`, bez linków symbolicznych na ścieżce).
+6. Sprawdzenie po podmianie: zainstalowany `pve-op help` musi się uruchomić i wczytać nową politykę. Błąd = kod przywraca poprzednie pliki z uprawnieniami i kończy z kodem 1.
+7. Wpis w logu (`commit`, `changed`, `tests`, `backup`, ewentualnie `rolled_back`) i na kafelku (wiersz „Wersja (self-update)”).
+
+**Granice.** Zatwierdzeniem jest merge: `.ai/platform/services/pve-op/kod/**` jest w klasie C, więc kod trafia do `main` tylko przez właściciela. `self-update` nie zmienia `claude-gate` (strażnik pasa 2), `sudoers`, `authorized_keys` ani `/etc/pve-op/mode`. Wyłączenie: `allowed = false` w `[self_update]` polityki (PR) albo `touch /etc/pve-op/disabled`. Ręczne wycofanie: właściciel kopiuje pliki z `/var/lib/pve-op/backup/pve-op/<czas>-<commit>/pve/…` na miejsce.
+
+### Stosy Dockera w CT 101 (`app-deploy`)
+
+Zastępuje kopiowanie plików `scp … docker:/opt/<stos>/` i `docker compose up -d` po merge'u (w audycie HOM-126: 39 kliknięć `scp` i 21 zmian w CT 101 w 5 dni):
+
+```bash
+ssh pve-op app-diff homepage     # które pliki różnią się od main (new / changed / mode / same)
+ssh pve-op app-deploy homepage   # instalacja, docker compose up -d, restart z manifestu, stan
+ssh pve-op app-deploy homepage 2ec96e54   # to samo, ale z tego commita, nie z najnowszego main (HOM-1624)
+ssh pve-op app-rollback homepage # wycofanie ostatniego app-deploy (HOM-174)
+ssh pve-op mkdir-app 101 firefly # katalog /opt/firefly dla nowego stosu (tylko nowy)
+ssh pve-op mkdir-app 109 homepage # to samo w CT 109 `krytyczne` (HOM-359)
+```
+
+**Wskazany commit** ([HOM-1624](https://linear.app/pawel-linkshell-homelab/issue/HOM-1624)). `app-diff` i `app-deploy` przyjmują opcjonalny drugi argument: SHA commita (7–40 znaków hex, małe litery). `pve-op` najpierw pobiera `main`, potem sprawdza, że commit istnieje i leży w historii `origin/main`; inaczej odmawia (kod 3), zanim cokolwiek przeczyta lub zapisze w CT. Manifest, pliki, kopia i `built.json` pochodzą wtedy z tego commita. Dzięki temu wywołujący instaluje dokładnie to, co sprawdził przez `app-diff`, nawet gdy `main` w międzyczasie ruszył. Bez argumentu działa jak wcześniej (najnowszy `origin/main`). Starszy commit z historii `main` też przejdzie, czyli to cofnięcie stosu; robi się je świadomie.
+
+Agent nie woła `app-deploy` wprost, tylko `python3 .ai/platform/services/smoke/kod/wdroz.py <stos>`: wdrożenie, smoke, a przy błędzie `app-rollback` ([.ai/platform/standards/updates/kod/README.md](../../../standards/updates/kod/README.md#wycofanie-po-nieudanym-smoke)).
+
+**Manifest stosu.** `deploy/<stos>/manifest.json` z kluczem `"ct": "101"` albo `"ct": "109"` (zamiast `targets`): lista plików (`src` względem `deploy/<stos>/`, `mode`, opcjonalnie `restart`: usługi compose do restartu, gdy plik się zmienił). Cel to zawsze `/opt/<stos>/<src>`. Stos musi być na liście `[apps]` w `policy.toml`. Aktualna lista stosów to `[apps] stacks` w [`.ai/platform/services/pve-op/kod/policy.toml`](policy.toml). Ręcznie wdrażany pozostaje tylko `vaultwarden`.
+
+**Ograniczenia w kodzie:**
+
+- tylko CT 101 albo CT 109 (lista w kodzie; `[apps] cts` w `policy.toml` może ją tylko zawęzić, a gość musi mieć wpis `[targets.<ct>]`) i tylko istniejący katalog `/opt/<stos>`, który należy do UID 1000 i nie jest linkiem symbolicznym (nowy katalog: `mkdir-app`);
+- nigdy: `.env` i podobne (każda część ścieżki z `.env`, `secret`, `sekret`, `pass`, `haslo`, `token`, `credential`, `cookie`, `private`, `.ssh`, `.git`, pliki `.key`, `.pem`, `.db`, `.sqlite`…), pliki ukryte, `README`/`*.md`, `manifest.json`;
+- nigdy katalogi danych: `data` i `*data`, `*-state`, `*-store`, `*cache`, `db`, `postgres`, `logs`, `library`, `upload`, `media`, `export`, `consume`, `stan`, `backup`…;
+- pliki dostają właściciela `1000:1000` i uprawnienia z manifestu (bez setuid, bez zapisu dla wszystkich); ścieżka w CT musi się rozwiązywać sama na siebie (`realpath`);
+- obrazy nie są budowane (`Dockerfile` w manifeście nic nie przebuduje); nowy obraz z rejestru `up -d` pobierze sam.
+
+**CT 101 czy CT 109 (HOM-359).** Gdzie działa stos, mówi jego manifest (`"ct"`), a nie polityka: przeniesienie stosu do CT 109 `krytyczne` to zmiana manifestu w PR klasy B, bez zmiany `pve-op`. `app-deploy` loguje prawdziwy CT dopiero po odczycie manifestu (w planie cel to `apps`), a `files.json` zapisuje CT, więc `app-rollback` cofa w tym samym gościu, nawet gdy manifest zmienił się później (stary rekord bez `ct` = CT 101). `diag 109 sums` pokazuje tylko stosy z `"ct": "109"`.
+
+**Przebieg:** pobranie `main` → walidacja manifestu → katalog stosu → porównanie treści, uprawnień i właściciela → (cień: tylko wypis) → kopia starych plików do `/var/lib/pve-op/backup/app-<stos>/` → zapis → `docker compose config -q` (błąd zapisu albo konfiguracji: przywrócenie poprzednich plików, bez restartu) → `up -d` → `restart` usług z manifestu (jeden `docker compose restart` wszystkich, limit 120 s, [HOM-1448](https://linear.app/pawel-linkshell-homelab/issue/HOM-1448)) → do 60 s czekania, aż każdy kontener stosu ma stan `running` (inaczej kod 1 i ścieżka kopii). `docker compose` działa w katalogu stosu, jak ręczne `cd /opt/<stos> && docker compose …`, więc czyta `.env` i `docker-compose.override.yml`, ale ich nie wypisuje.
+
+#### Wycofanie (`app-rollback`)
+
+[HOM-174](https://linear.app/pawel-linkshell-homelab/issue/HOM-174). `app-deploy` zapisuje obok kopii plików `files.json`: commit, CT, usługi do restartu i dla każdego zainstalowanego pliku jego ścieżkę, poprzednie uprawnienia, czy był nowy i sha256 nowej treści. `app-rollback <stos>`:
+
+- bierze tylko najnowszy katalog kopii stosu; odmawia, gdy jest starszy niż 24 h, gdy nie ma `files.json` albo gdy był już wycofany (znacznik `rolled-back`);
+- sprawdza każdą ścieżkę z `files.json` tymi samymi regułami co `app-deploy` (tylko `/opt/<stos>/`, bez `..`, bez sekretów); zmieniony rekord nie wyprowadzi zapisu poza stos;
+- odmawia, gdy którykolwiek plik w CT stosu ma inną treść niż wdrożona (ktoś go zmienił po wdrożeniu): wtedy wycofanie ręczne;
+- usuwa pliki, które wdrożenie dodało, przywraca poprzednie z ich uprawnieniami (właściciel 1000), zapisuje znacznik, potem `docker compose config -q`, `up -d`, restart usług z rekordu i sprawdzenie stanu jak w `app-deploy`;
+- w trybie cienia tylko wypisuje plan.
+
+**Okno nocne CT 101 (decyzja z HOM-130).** Reguła „CT 101 tylko w nocy” chroni wszystkie aplikacje naraz: `apt-upgrade` i restart Dockera zatrzymują wszystkie stosy. `app-deploy` dotyka jednego stosu: przerwa obejmuje tylko kontenery tego stosu, a przy błędnym pliku poprzednia wersja wraca od razu albo leży w kopii. Dlatego `app-deploy`, `app-rollback` (to samo w drugą stronę) i `mkdir-app` (nic nie zatrzymuje) działają także w dzień. Okno backupu 01:55–04:47 obowiązuje bez wyjątków. CT 109 ma tę samą regułę: panel, logowanie i sejf nie powinny znikać w dzień przez `apt-upgrade`.
+
+**Uwaga:** konto `claude` w CT 101 jest w grupie `docker`, więc i tak może zmieniać pliki w `/opt`. `app-deploy` nie odbiera tej możliwości, ale daje wdrożeniom z repo log, kopię poprzednich plików, sprawdzenie stanu i brak kliknięcia. Zmian spoza `main` (np. przed merge'em) `app-deploy` nie wdroży; `app-diff` pokaże je jako `changed`.
+
+### ASUS (`asus-poweroff`)
+
+ASUS (PVE `pbs` + PBS) wyłącza się co noc sam (`pbs-poweroff` po backupie Immicha, [`.ai/platform/services/nightly-backup/kod`](../../nightly-backup/kod)). `asus-poweroff` służy do wyłączenia go po pracy w dzień (np. po ręcznym WoL) bez przełącznika. Używa tej samej ścieżki co `pbs-poweroff`: klucza `/root/.ssh/pbs-poweroff-auto` z wymuszonym poleceniem `poweroff` na ASUS-ie.
+
+Między 01:00 a 04:47 `asus-poweroff` jest zawsze odrzucany: budzenie startuje o 01:00, a gdy PBS odpowie wcześnie, usługa budzenia już się skończyła i warunki niżej by przeszły przed vzdumpem o 02:00 ([HOM-1487](https://linear.app/pawel-linkshell-homelab/issue/HOM-1487)).
+
+Warunek wstępny `pbs-idle` (w kodzie), wszystkie punkty muszą być spełnione:
+
+1. `wake-pbs-for-backup.service` i `immich-library-backup.service` nie działają;
+2. na `pve` nie działa `vzdump` (`wait-for-vzdump 0`, ten sam skrypt co w nocy);
+3. PBS odpowiada i nie ma uruchomionych zadań: `proxmox-backup-client task list` z danymi z `/etc/proxmox-backup/immich-backup.env` (plik czyta tylko `pve-op`, wartości nie trafiają do wyjścia ani logu). PBS nie odpowiada → odmowa (ASUS pewnie już wyłączony).
+
+Ograniczenie: konto `immich-backup@pbs` widzi swoje zadania (backupy z Lenovo i Immicha). Zadania uruchamiane przez sam PBS (weryfikacja, garbage collection, prune z harmonogramu) mogą nie być widoczne. Pełny podgląd wymaga osobnego tokenu z rolą `Audit` na `pve` (osobne zadanie, jeśli okaże się potrzebny).
+
+### Workflow `host-op`
+
+Zadanie z operacją root na `pve` (np. „zrestartuj Caddy w CT 104”, „zaktualizuj pakiety w CT 103”) agent zleca przez workflow `host-op` w Orce (`.ai/orca/workflows/host-op.yaml`). Agent tylko planuje. Operacje wykonuje krok-polecenie, a `pve-op` i tak sprawdza wszystko po swojej stronie.
+
+1. **Plan** (agent): JSON z operacjami `pve-op` (najwyżej 5), przy każdej uzasadnienie. Agent czyta stan przez `pve-diag`. Nie ma `ssh`, bo blokuje go bramka Jev. Czego nie da się zrobić przez `pve-op`, zostawia Tobie (poziom 3).
+2. **Sprawdzenie planu** (polecenie): `hostop.py validate` sprawdza format, listę operacji, liczbę i składnię argumentów (bez `;`, `$(…)`, `/`, opcji zaczynających się od `-`) i usuwa starszy plik recenzji, żeby liczyła się tylko recenzja napisana po sprawdzeniu. Potem `hostop.py jev` ocenia ryzyko każdej operacji wobec celu. Jev na razie działa **w trybie cienia**: wynik trafia do przebiegu, ale nie blokuje, dopóki nie zmierzymy go na prawdziwych planach.
+3. **Recenzja** (osobny agent): macierz PASS/FAIL. Czy każda operacja jest potrzebna, czy cele są właściwe, czy plan omija okna i listę zakazanych, czy przed ryzykowną zmianą jest snapshot. Werdykt jest przypięty do skrótu SHA-256 planu.
+4. **Wykonanie** (polecenie): `hostop.py execute` sprawdza plan jeszcze raz i wymaga recenzji PASS dla tego samego skrótu. Plan zmieniony po recenzji nie zostanie wykonany. Potem wywołuje `ssh pve-op <op> <arg…>` po kolei i zatrzymuje się na pierwszym błędzie.
+   Przed każdą operacją zapisuje na dysk intencję (skrót planu, numer operacji, `op`, argumenty), po niej wynik (kod wyjścia), w dzienniku `host-op-journal.jsonl` w katalogu git przebiegu (HOM-530). Ponowne `execute` tego samego planu pomija operacje zakończone sukcesem i powtarza tę, która zwróciła błąd. Jeśli jakaś operacja ma intencję bez wyniku (proces padł w jej trakcie), `execute` niczego nie uruchamia, także po przepisaniu planu, i kończy się kodem 3, „skutek nieznany”. Wtedy sprawdzasz stan hosta i usuwasz dziennik. Status planu i każdej operacji trafia do `host-op-result.json` i do raportu.
+5. **Weryfikacja i raport** (agent): wynik każdego wywołania, stan z `pve-diag`, co zostaje dla Ciebie. W trybie cienia raport mówi wprost, że nic się nie zmieniło. Raport to odpowiedź agenta w przebiegu (`python3 .ai/platform/engine/orca/kod/rejestr.py tekst <id>`), bez osobnego pliku.
+
+Pierwszy przebieg na żywo (`6a821a2f`, 2026-11-08, $1.03): `status` → `restart 104 caddy.service` → `status`. Plan, sprawdzenie, recenzja i wykonanie przeszły, a `pve-op` zapisał restart w trybie cienia (`shadow: would run`).
+
+`hostop.py` leży w `/usr/local/lib/host-op/` w CT 104 (root, `python3 -I`). Instaluje go `homelab-repo-sync` z obiektu git `origin/main`, jak bramkę Jev, więc agent w przebiegu nie podmieni sprawdzeń. Testy: `python3 .ai/orca/host-op/test_hostop.py`.
+
+### Testy
+
+`python3 .ai/platform/services/pve-op/kod/test_pve_op.py` (uruchamia go też `run_checks.py` przy zmianie `.ai/platform/services/pve-op/kod/`): 136 groźnych wywołań (składnia powłoki, obfuskacja, wstrzykiwanie opcji, `..`, zakazane cele i usługi, pora dnia), 30 000 losowych żądań sprawdzanych w trzech porach dnia (każde przepuszczone polecenie musi mieścić się w polityce) oraz tryby, wyłącznik, limit dzienny, blokada i warunki wstępne. Dla `deploy`: ok. 60 złośliwych manifestów (ścieżki, uprawnienia, usługi, cele, nieznane klucze) i przebiegi na prawdziwym repo git w katalogu tymczasowym (instalacja, brak zmian, kopia, link symboliczny w repo i na hoście, gałąź inna niż `main`, warunek wstępny restartu, błąd restartu). Manifesty w repo sprawdza `.ai/platform/engine/checks/kod/check_manifests.py`. Wynik przy tym PR: 0 przepuszczonych ataków.
+
+HOM-130 dodał: groźne wywołania nowych operacji (wstrzykiwanie, ścieżki, `.env`, stosy spoza listy, `mkdir-app` poza CT 101) sprawdzane w planie, przez `can-i` i przez prawdziwe wywołanie w trybie `enforce` (0 przepuszczonych, nic nie zostało uruchomione); 78 złośliwych manifestów stosów (sekrety, katalogi danych, ścieżki, uprawnienia, usługi); `app-deploy` na prawdziwym repo git (instalacja z właścicielem 1000, kopia, brak zmian, przywrócenie po błędzie `config`, kontener bez stanu `running`, brak katalogu, link symboliczny, katalog roota); filtr sekretów w `diag config`; warunek `pbs-idle` (każdy powód odmowy, hasło PBS nie trafia do logu); `can-i` bez skutków ubocznych.
+
+HOM-286 dodał testy `self-update`: stała lista plików w kodzie, instalacja z kopią i wierszem na kafelku, brak zmian, `self-update-diff` bez zapisu, błąd testów nowej wersji (nic nie podmienione), błąd `help` po podmianie (powrót, także usunięcie pliku, którego wcześniej nie było), odrzucenie pliku, który się nie kompiluje, nie jest Pythonem albo polityki bez `[targets]`, tryb cienia, link symboliczny na hoście, wyłącznik w polityce, okno backupu, `can-i`, prawdziwe uruchomienie testów w katalogu tymczasowym.
 
 ## Aktualizacja `pve-op` i `policy.toml`
 
-Od HOM-286 po merge'u PR ze zmianą w `.ai/platform/services/pve-op/kod/` agent uruchamia `ssh pve-op self-update` ([opis](../../../../../docs/pve-op.md#aktualizacja-samego-siebie-self-update)). `self-update` bierze `pve-op`, `policy.toml` i testy z katalogu komponentu (`.ai/platform/services/pve-op/kod/`, przed HOM-1793 `deploy/pve-op/`), HOM-1706. Ręcznie (właściciel, poziom 3) tylko pierwszą wersję z `self-update`, albo gdy `self-update` jest wyłączony lub zepsuty. Na `pve` jako root; pierwsze polecenie pobiera `main` do lustra `pve-op`:
+Od HOM-286 po merge'u PR ze zmianą w `.ai/platform/services/pve-op/kod/` agent uruchamia `ssh pve-op self-update` ([opis](#aktualizacja-samego-siebie-self-update)). `self-update` bierze `pve-op`, `policy.toml` i testy z katalogu komponentu (`.ai/platform/services/pve-op/kod/`, przed HOM-1793 `deploy/pve-op/`), HOM-1706. Ręcznie (właściciel, poziom 3) tylko pierwszą wersję z `self-update`, albo gdy `self-update` jest wyłączony lub zepsuty. Na `pve` jako root; pierwsze polecenie pobiera `main` do lustra `pve-op`:
 
 ```bash
 pve-op deploy-diff update-report
@@ -90,5 +344,5 @@ Kafelek Homepage czyta `GET http://192.168.51.10:8765/api/pve-op` z `claude-gate
 
 ## Awaryjnie
 
-- `touch /etc/pve-op/disabled`: odmowa wszystkiego.
-- `rm /etc/sudoers.d/pve-agent` albo usunięcie klucza z `authorized_keys`: brak dostępu.
+- `touch /etc/pve-op/disabled` na `pve`: każda operacja kończy się odmową (kod 3).
+- `rm /etc/sudoers.d/pve-agent` albo usunięcie klucza z `/home/pve-agent/.ssh/authorized_keys`: brak dostępu.

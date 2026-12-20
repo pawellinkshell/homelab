@@ -384,7 +384,7 @@ Koniec czasu pieczenia i sonda nie były jeszcze testowane na żywo.
 
 ### Wynik etapu 4: pomieszczenia, panel „Dom” i pierwsza automatyzacja ([HOM-265](https://linear.app/pawel-linkshell-homelab/issue/HOM-265), 19.11.2026)
 
-Agent zmienia HA przez bramkę `ha-admin` (port 8206, [bramka-podgladu.md](../../../../docs/bramka-podgladu.md)). HOM-265 dodaje do niej wąskie operacje: nowy obszar, obszar i nazwa urządzenia oraz zapis jednego panelu `dashboard-dom`. Automatyzacji agent nie zapisuje; YAML wkleja właściciel. Skrypt: `.ai/modules/homeassistant/kod/dom.py` (`plan`, `obszary --zapisz`, `panel --zapisz`).
+Agent zmienia HA przez bramkę `ha-admin` (port 8206, [README bramki](../../../platform/engine/bramka/kod/README.md#bramka-podglądu-dla-agentów)). HOM-265 dodaje do niej wąskie operacje: nowy obszar, obszar i nazwa urządzenia oraz zapis jednego panelu `dashboard-dom`. Automatyzacji agent nie zapisuje; YAML wkleja właściciel. Skrypt: `.ai/modules/homeassistant/kod/dom.py` (`plan`, `obszary --zapisz`, `panel --zapisz`).
 
 #### Pomieszczenia
 
@@ -632,7 +632,7 @@ Uwaga poboczna (16.11): lampy Hue **Ensis** i **Aurelle** też pokazują w Dom �
 
 ### Światła pomieszczeń z odcinaniem zasilania ([HOM-357](https://linear.app/pawel-linkshell-homelab/issue/HOM-357))
 
-Lampy Hue są zasilane przez przekaźniki Aqara. Gdy światło jest wyłączone, przekaźnik też ma być wyłączony (lampy nie pobierają prądu w czuwaniu). W każdym pomieszczeniu jest jedno światło „Światło <pokój>” (pomocnik szablonu, opis w [bramka-podgladu.md](../../../../docs/bramka-podgladu.md)). Assist widzi tylko te światła; same przekaźniki Aqara (wszystkie, także te od wentylatorów i grzałki), lampy Hue z tabeli i grupy pomieszczeń Hue są przed nim ukryte.
+Lampy Hue są zasilane przez przekaźniki Aqara. Gdy światło jest wyłączone, przekaźnik też ma być wyłączony (lampy nie pobierają prądu w czuwaniu). W każdym pomieszczeniu jest jedno światło „Światło <pokój>” (pomocnik szablonu, opis w [README bramki](../../../platform/engine/bramka/kod/README.md#bramka-podglądu-dla-agentów)). Assist widzi tylko te światła; same przekaźniki Aqara (wszystkie, także te od wentylatorów i grzałki), lampy Hue z tabeli i grupy pomieszczeń Hue są przed nim ukryte.
 
 Mapa (18.11.2026, sprawdzona włączaniem po jednym przekaźniku i obserwacją, które lampy wracają do sieci; przekaźniki potem wyłączone):
 

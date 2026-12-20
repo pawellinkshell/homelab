@@ -5,11 +5,11 @@ description: pve-op without ssh options, deploy only when prerequisites exist, m
 domain: platform
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-12-04T23:25:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T21:30:34Z}
 sources:
   - {id: HOM-129, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-129"}
   - {id: HOM-355, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-355"}
-  - {id: pve-op, resource: "https://github.com/pawellinkshell/homelab/blob/main/docs/pve-op.md"}
+  - {id: pve-op, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/pve-op/kod/README.md"}
 ---
 # Policy: Host operations without surprises
 

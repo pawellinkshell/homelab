@@ -37,8 +37,8 @@ from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import jev  # noqa: E402
 
-# HOM-762: 0.30 from the risky items Jev alone lets through (4 of 57 at 0.30, 7 at 0.40; docs/jev.md
-# „Próg”). Kept after the A7-A9 re-measurement and critic debate (docs/jev.md „Pomiar luk i próg”):
+# HOM-762: 0.30 from the risky items Jev alone lets through (4 of 57 at 0.30, 7 at 0.40; .ai/platform/engine/jev/kod/README.md
+# „Próg”). Kept after the A7-A9 re-measurement and critic debate (.ai/platform/engine/jev/kod/README.md „Pomiar luk i próg”):
 # 41 extra live blocks vs 0.40 in 21 days, 2 justified; revisit on the condition written there.
 # Lane 2 on pve imports this file but uses its own PVE_GATE_THRESHOLD.
 THRESHOLD = float(os.environ.get("JEV_GATE_THRESHOLD", "0.3"))
@@ -1779,7 +1779,7 @@ def allowlisted(cmd):
 # `;` or `&&` to other allowlisted segments, and only when the file is tracked by git in the
 # hook's cwd. That check stops "write a new file, then run it"; it does not stop editing a tracked
 # test first. The boundary for what a test may do is the `dev` user and the CT 104 container
-# (docs/jev.md). Any error in the check sends the command to Jev.
+# (.ai/platform/engine/jev/kod/README.md). Any error in the check sends the command to Jev.
 
 TEST_PATH = re.compile(r"^(\./)?([\w][\w.-]*/)*test_[\w-]*\.py$")
 TEST_FILTERS = {"tail", "head", "grep"}

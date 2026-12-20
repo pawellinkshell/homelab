@@ -2,7 +2,7 @@
 # HOM-256: register the agent browser (Playwright MCP behind the gate, HOM-234) in dev's Claude
 # config (user scope of `dev`, ~dev/.claude.json). Idempotent; runs as root from homelab-repo-sync.
 # The token is not stored: headersHelper reads ~dev/.config/homelab/bramka-token on every connect.
-# No token file yet = nothing to register (the owner creates it, docs/bramka-podgladu.md).
+# No token file yet = nothing to register (the owner creates it, .ai/platform/engine/bramka/kod/README.md).
 set -eu
 HOME_DEV=/home/dev
 [ -s "$HOME_DEV/.config/homelab/bramka-token" ] || { echo "przegladarka: no bramka-token, skipped."; exit 0; }

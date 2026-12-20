@@ -47,13 +47,7 @@ markdown_extensions:
 
 nav:
   - Usługi i automatyzacje:
-      - "Jev: pomiar": jev.md
-      - "pve-op: operacje root dla agentów": pve-op.md
       - "Tożsamość agentów": tozsamosc-agentow.md
-      - "Klucze SSH agenta": klucze-ssh-agenta.md
-      - "Bramka pasa 2: polecenia root bez kliknięcia": claude-gate.md
-      - "Bramka podglądu dla agentów": bramka-podgladu.md
-      - "Przekazanie pracy agenta": agent-handoff.md
       - "Recenzja PR i auto-merge": pr-review.md
       - "Clean AI Workflow: standard procesu": clean-ai-workflow.md
       - "Modele agentów i oszczędzanie tokenów": model-routing.md

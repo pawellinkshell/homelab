@@ -2,8 +2,8 @@
 type: Module
 description: claude-gate on pve and ASUS: owner toggle for lane 2 `ssh pve|asus`, hard rules, read list, Jev judge, log and snapshot; owner installs.
 code_refs: [.ai/platform/engine/claude-gate/kod/**, .ai/platform/services/claude-gate/agent/events.yaml, .ai/platform/services/claude-gate/agent/invariants.yaml, .ai/platform/services/claude-gate/agent/agent.yaml]
-docs: [.ai/platform/engine/claude-gate/kod/README.md, docs/claude-gate.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T14:50:04Z}
+docs: [.ai/platform/engine/claude-gate/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-20T21:30:34Z}
 stale_after: "2027-02-22"
 ---
 # claude-gate (lane 2 toggle and judge on pve and ASUS) (gate agent card)

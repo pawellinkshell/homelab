@@ -40,7 +40,7 @@ Na Homepage kafelek **Kopie zapasowe → Ostatni vzdump** (API PVE, pole „Wyni
 
 ## Instalacja
 
-Po merge'u: `ssh pve-op deploy vzdump-check` według [`manifest.json`](manifest.json). Wymaga polityki `pve-op` z `vzdump-check` na liście `[deploy]` (ten sam PR) — politykę instaluje właściciel ([opis](../../../../../docs/pve-op.md#kopia-i-aktualizacje)).
+Po merge'u: `ssh pve-op deploy vzdump-check` według [`manifest.json`](manifest.json). Wymaga polityki `pve-op` z `vzdump-check` na liście `[deploy]` (ten sam PR) — politykę instaluje właściciel ([opis](../../pve-op/kod/README.md#kopia-i-aktualizacje)).
 
 Do tego czasu ręcznie na `pve` jako root (właściciel), z klonu repo na `origin/main`:
 

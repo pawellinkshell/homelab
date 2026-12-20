@@ -173,7 +173,7 @@ W drugiej recenzji są trzy kontrole deterministyczne bez modelu, skrypt `.ai/pl
 
 Kontrole działają dwa razy: jako krok `kontrole` przebiegu `pr-review-b` (znalezisko kończy przebieg porażką, cokolwiek napisał recenzent) i jeszcze raz w `automerge` na danych z API GitHuba. Ręcznie: `.ai/platform/engine/pr-flow/kod/recenzja-b --base origin/main --head HEAD` (kod 0 brak znalezisk, 1 znaleziska, 2 błąd).
 
-Scalenie to nie wdrożenie. Po scaleniu klasy B skrypt wypisuje, co wdrożyć: stos przez `ssh pve-op app-deploy <stos>` ([opis](pve-op.md#stosy-dockera-w-ct-101-app-deploy)), komponent przez `ssh pve-op deploy <komponent>`; skrypty i workflow Orca działają z `main`, więc agent sprawdza następny przebieg (wycofanie = revert PR).
+Scalenie to nie wdrożenie. Po scaleniu klasy B skrypt wypisuje, co wdrożyć: stos przez `ssh pve-op app-deploy <stos>` ([opis](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/pve-op/kod/README.md#stosy-dockera-w-ct-101-app-deploy)), komponent przez `ssh pve-op deploy <komponent>`; skrypty i workflow Orca działają z `main`, więc agent sprawdza następny przebieg (wycofanie = revert PR).
 
 ### Klasa C
 

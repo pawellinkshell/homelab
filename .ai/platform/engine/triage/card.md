@@ -3,8 +3,8 @@ type: Guide
 description: Engine part triage - failure-signal digest zbierz and the triage harness behind Orca workflow triage; mechanics in card triage.
 domain: agent-factory
 code_refs: [.ai/platform/engine/triage/kod/**]
-docs: [docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
+docs: [.ai/platform/standards/handoff/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-20T21:30:34Z}
 stale_after: "2027-03-18"
 ---
 # Engine part: triage (failure signals)
