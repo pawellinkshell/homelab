@@ -290,9 +290,13 @@ class Analysis(BeetsPlugin):
         from mediafile import (ASFStorageStyle, MediaField, MP3DescStorageStyle, MP3StorageStyle, MP4StorageStyle,
                                StorageStyle)
         # Written to the files, read by Navidrome: MOOD/TMOO is a standard tag, STYLE is mapped to genre.
-        self.add_media_field("mood", MediaField(
-            MP3StorageStyle("TMOO"), MP4StorageStyle("----:com.apple.iTunes:MOOD"), StorageStyle("MOOD"),
-            ASFStorageStyle("WM/Mood")))
+        try:
+            self.add_media_field("mood", MediaField(
+                MP3StorageStyle("TMOO"), MP4StorageStyle("----:com.apple.iTunes:MOOD"), StorageStyle("MOOD"),
+                ASFStorageStyle("WM/Mood")))
+        except ValueError:  # mediafile 0.18 has the same field built in; beets still has to sync it (HOM-1850)
+            from beets.library import Item
+            Item._media_fields.add("mood")
         self.add_media_field("style", MediaField(
             MP3DescStorageStyle("STYLE"), MP4StorageStyle("----:com.apple.iTunes:STYLE"), StorageStyle("STYLE"),
             ASFStorageStyle("WM/Style")))

@@ -221,6 +221,8 @@ docker compose build --pull && docker compose up -d
 
 Zmiana `inbox-loop.sh`, `preclean.py`, `libnorm.py`, `enrich.py`, `extras.py`, `analysis.py`, `discogsfill.py`, `identify.py`, `recordings.py` lub `spotifylib.py` działa po `docker compose restart beets` (pojedyncze pliki są podmontowane, kontener widzi stary plik do restartu). Podmieniaj plik przez `mv`, nie edytuj go w miejscu, bo działająca powłoka czyta skrypt w trakcie.
 
+Kontener `beets` ma kontrolę zdrowia (HOM-1850): wtyczka, która się nie ładuje, daje „unhealthy”, więc po wdrożeniu widzi ją smoke. Sam beets tylko ją pomija i działa dalej.
+
 Zmiany z repo wdraża `ssh pve-op app-diff beets` i `ssh pve-op app-deploy beets` ([`manifest.json`](manifest.json), HOM-417): pve-op podmienia pliki, restartuje `beets`, a po zmianie `Dockerfile` albo plików w `essentia/` najpierw buduje obraz (`docker compose build --pull`). Ręcznie zostają `config/deezer-pass.yaml` (nazwa pasuje do listy sekretów pve-op), `config/discogs.yaml` (token) i `folder-playlists.py`.
 
 ## Kopia i aktualizacje

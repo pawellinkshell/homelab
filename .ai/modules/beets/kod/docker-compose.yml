@@ -30,6 +30,14 @@ services:
       - /mnt/crucial/media/muzyka-do-importu:/inbox
       - /mnt/crucial/media/dzwonki:/dzwonki
       - /mnt/crucial/cache/muzyka-odlozone:/odlozone
+    # beets pomija wtyczkę, która się nie ładuje, i działa dalej (HOM-1850): wtedy kontener ma być „unhealthy”.
+    healthcheck:
+      test: ["CMD-SHELL", "out=$$(beet version 2>&1) && ! echo \"$$out\" | grep -q 'error loading plugin'"]
+      interval: 10m
+      timeout: 60s
+      retries: 3
+      start_period: 1m
+      start_interval: 10s
     ulimits:
       nofile: 65536
     labels:
