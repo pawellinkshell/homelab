@@ -92,6 +92,14 @@ Co robi efektor (`executor.py`) na każdym etapie:
   bez `/etc/default/merge-guard` (CT 104) odmawia, gdy checklista PR-a ma ukrytą linię
   `<!-- merge-guard:k5 -->`.
 
+## Recenzja i scalenie bez właściciela
+
+**Recenzja bez udziału właściciela (HOM-564).** Każdy otwarty PR dostaje recenzję, także PR z gałęzi `worktree-*`. Recenzje (i ewaluację, scalenie klas A i B oraz wdrożenie klasy B) uruchamia `merge-guard` w CT 103, gdy CI i etap 2 commita przeszły.
+
+PR-y klas A i B scala sam `merge-guard` ([HOM-824](https://linear.app/pawel-linkshell-homelab/issue/HOM-824), od K7 bez przełącznika: [HOM-855](https://linear.app/pawel-linkshell-homelab/issue/HOM-855)) przez ten sam `automerge`, a wdrożenie klasy B śledzi po przebiegu `homelab-renowacja`. `automerge` wywołany przez sesję odmawia tych klas (kod 4, powód w wyjściu), `--check` działa dalej. Wyjątek: bezpiecznik `SHADOW_MODE=all` w `/etc/default/merge-guard` (CT 103) oddaje scalanie A i B sesjom. Wycofanie: [niżej](#wyłączenie-i-wycofanie).
+
+Od 3 grudnia 2026 (K6, [HOM-832](https://linear.app/pawel-linkshell-homelab/issue/HOM-832)) repo jest publiczne, a `main` ma ochronę gałęzi: wymagany status `merge-guard`, bez obejścia, także dla administratorów. Scalenie bez `success` od merge-guard odrzuca więc sam GitHub; `automerge` i zasady w `CLAUDE.md` sprawdzają dalej swoje warunki.
+
 ## Bramy wejściowe
 
 Bramy wstrzymują PR na etapie `wejscie` (akcja `HOLD_GATE`): żaden dalszy etap nie rusza.

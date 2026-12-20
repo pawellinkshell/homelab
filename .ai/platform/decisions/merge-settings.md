@@ -5,10 +5,10 @@ description: The repo squash-merges only and deletes head branches; branches sta
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-12-20T20:48:36Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T23:09:50Z}
 sources:
   - {id: HOM-28, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-28"}
-  - {id: pr-review, resource: "https://github.com/pawellinkshell/homelab/blob/main/docs/pr-review.md"}
+  - {id: pr-review, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/pr-flow/kod/README.md"}
   - {id: HOM-832, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-832"}
   - {id: HOM-845, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-845"}
 ---

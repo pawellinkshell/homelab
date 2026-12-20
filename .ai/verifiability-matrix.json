@@ -198,7 +198,7 @@
     {"id": "agent-eval", "name": "agent eval", "paths": [".ai/modules/agent-eval/kod/*", ".ai/orca/workflows/agent-eval.yaml", ".ai/orca/workflows/agent-eval-rfc.yaml"], "static": ["syntax"], "behavioral": ["eval-tests", "gates-tests"], "cross": ["pr-review"], "review": []},
     {
       "id": "workflow",
-      "name": "process change: factory workflows, merge/deploy gates, handoff, matrices (Clean AI Workflow, docs/clean-ai-workflow.md, HOM-535)",
+      "name": "process change: factory workflows, merge/deploy gates, handoff, matrices (Clean AI Workflow, .ai/platform/standards/clean-workflow/README.md, HOM-535)",
       "paths": [".ai/orca/workflows/*", "scripts/agent/automerge", "scripts/agent/pr-review", "scripts/agent/handoff", "scripts/agent/handoff-par", "scripts/agent/macierz", "scripts/agent/pojemnosc", ".ai/platform/engine/pr-flow/kod/automerge", ".ai/platform/engine/pr-flow/kod/pr-review", ".ai/platform/engine/handoff/kod/handoff", ".ai/platform/engine/handoff/kod/handoff-par", ".ai/platform/engine/pr-flow/kod/macierz", ".ai/platform/engine/tokens/kod/pojemnosc", "scripts/smoke/renowacja.py", "deploy/smoke/renowacja.py", ".ai/modules/smoke/kod/renowacja.py", ".ai/platform/services/smoke/kod/renowacja.py", "deploy/smoke/homelab-renowacja.*", ".ai/modules/smoke/kod/homelab-renowacja.*", ".ai/platform/services/smoke/kod/homelab-renowacja.*", ".claude/hooks/macierz-akcji.py", ".ai/verifiability-matrix.json"],
       "static": ["syntax"],
       "behavioral": {"none": "process rules are judged in review; the code on these paths gets its tests from its own type (agent-script, macierz, smoke, hooks, orca-engine, checks)"},

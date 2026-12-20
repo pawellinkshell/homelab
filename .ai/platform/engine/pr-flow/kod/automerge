@@ -190,7 +190,7 @@ def classify(path):
 def codeowners():
     """.github/CODEOWNERS generated from klasy.json: C with the owner, then C_poza without one
     (in CODEOWNERS the last matching line wins)."""
-    head = ["# Class C: paths that only the owner merges (HOM-584, docs/pr-review.md).",
+    head = ["# Class C: paths that only the owner merges (HOM-584, .ai/platform/engine/pr-flow/kod/README.md).",
             "# GENERATED from .ai/platform/engine/pr-flow/kod/klasy.json by `.ai/platform/engine/pr-flow/kod/automerge --codeowners`;",
             "# do not edit by hand (test_automerge.py fails when the two differ).",
             "# GitHub Free does not enforce code owners in a private repo: this file documents",

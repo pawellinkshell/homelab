@@ -5,15 +5,15 @@ description: Process designer - P2 gates outside the prompt, typed gate input, a
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-12-15T09:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T23:09:50Z}
 sources:
   - {id: HOM-528, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-528"}
   - {id: HOM-534, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-534"}
-  - {id: clean-ai-workflow, resource: "https://github.com/pawellinkshell/homelab/blob/main/docs/clean-ai-workflow.md"}
+  - {id: clean-ai-workflow, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/standards/clean-workflow/README.md"}
 ---
 # Policy: Clean AI Workflow rules for processes and their runs
 
-Standard WF-01..WF-10, risk levels P0/P1/P2 and the homelab mechanism map: `docs/clean-ai-workflow.md`. Agent-level rules (mandate, data vs instructions, secrets, evidence, report, status list) live in [clean-agent](clean-agent.md) and are not repeated here. Principle: deterministic commitments, free method.
+Standard WF-01..WF-10, risk levels P0/P1/P2 and the homelab mechanism map: `.ai/platform/standards/clean-workflow/README.md`. Agent-level rules (mandate, data vs instructions, secrets, evidence, report, status list) live in [clean-agent](clean-agent.md) and are not repeated here. Principle: deterministic commitments, free method.
 
 ## Process designer
 Applies when you add or change a process: Orca workflow, timer or cron with writes, `automerge`, `pr-review`, `handoff`, renowacja, `host-op`, an importer (Firefly, Paperless, Linear).

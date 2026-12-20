@@ -1,4 +1,4 @@
-# Class C: paths that only the owner merges (HOM-584, docs/pr-review.md).
+# Class C: paths that only the owner merges (HOM-584, .ai/platform/engine/pr-flow/kod/README.md).
 # GENERATED from .ai/platform/engine/pr-flow/kod/klasy.json by `.ai/platform/engine/pr-flow/kod/automerge --codeowners`;
 # do not edit by hand (test_automerge.py fails when the two differ).
 # GitHub Free does not enforce code owners in a private repo: this file documents

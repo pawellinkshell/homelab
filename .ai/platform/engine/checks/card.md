@@ -3,8 +3,8 @@ type: Guide
 description: Engine part checks - the repo checks `run_checks.py` runs per the verifiability matrix (CI, review, hooks, agents before a PR) and the commit-msg hook; which check covers what is in card verifiability.
 domain: agent-factory
 code_refs: [.ai/platform/engine/checks/kod/**]
-docs: [docs/pr-review.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T20:48:36Z}
+docs: [.ai/platform/engine/pr-flow/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-20T23:09:50Z}
 stale_after: "2027-03-20"
 ---
 # Engine part: checks (repo checks)

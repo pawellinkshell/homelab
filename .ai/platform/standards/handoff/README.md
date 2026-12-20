@@ -10,7 +10,7 @@ Agent Claude Code w CT 103 sam czyści kontekst. Po skończonym etapie zapisuje 
 4. Nowa sesja jest widoczna w aplikacji Claude i na claude.ai/code pod nazwą `HOM-xx · rodzaj · #n`. Zaczyna z czystym kontekstem: CLAUDE.md, pamięć, Linear, git.
 5. Stara sesja wysyła jedną wiadomość z linkiem do nowej, a potem sama się archiwizuje (patrz „Sprzątanie sesji”).
 
-Opcja `--model sonnet` startuje sesję na Sonnecie, np. dla zadania tylko z dokumentacją. Bez niej sesja dostaje Opus (model jest zawsze przypięty). Zasady wyboru: [Modele agentów](../../../../docs/model-routing.md).
+Opcja `--model sonnet` startuje sesję na Sonnecie, np. dla zadania tylko z dokumentacją. Bez niej sesja dostaje Opus (model jest zawsze przypięty). Zasady wyboru: [Modele agentów](../model-routing/README.md).
 
 Z laptopa (WSL) to samo polecenie wykonuje się w CT 103 i tam startuje nowa sesja. Przedtem zrób commit i push ([jak to działa](../../engine/claude-code/kod/README.md), [HOM-757](https://linear.app/pawel-linkshell-homelab/issue/HOM-757)).
 

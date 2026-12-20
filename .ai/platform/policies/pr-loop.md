@@ -5,12 +5,12 @@ description: After every push: wait for CI, fix it yourself, review the head, ke
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-12-20T17:36:29Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T23:09:50Z}
 sources:
   - {id: HOM-84, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-84"}
   - {id: HOM-86, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-86"}
   - {id: HOM-733, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-733"}
-  - {id: pr-review, resource: "https://github.com/pawellinkshell/homelab/blob/main/docs/pr-review.md"}
+  - {id: pr-review, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/pr-flow/kod/README.md"}
 ---
 # Policy: Own the PR until it is green and reviewed
 

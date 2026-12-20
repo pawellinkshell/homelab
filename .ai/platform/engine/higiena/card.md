@@ -3,8 +3,8 @@ type: Guide
 description: Engine part higiena - repo hygiene scan and the post-merge audit, run daily by ct103-zadanie higiena from main-ro; mechanics in card hygiene-review.
 domain: agent-factory
 code_refs: [.ai/platform/engine/higiena/kod/**]
-docs: [docs/clean-ai-workflow.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
+docs: [.ai/platform/standards/clean-workflow/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-20T23:09:50Z}
 stale_after: "2027-03-17"
 ---
 # Engine part: higiena (repo hygiene)
