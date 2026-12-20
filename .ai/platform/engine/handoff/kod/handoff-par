@@ -23,9 +23,8 @@ WT = os.environ.get("HANDOFF_PAR_WORKTREE", os.path.expanduser("~/homelab/.claud
 
 
 def _kod(repo, unit, name):
-    """New unit folder first, then scripts/agent (HOM-1810)."""
-    new = os.path.join(repo, ".ai/platform/engine", unit, "kod", name)
-    return new if os.path.exists(new) else os.path.join(repo, "scripts/agent", name)
+    """Path of a script in its engine unit."""
+    return os.path.join(repo, ".ai/platform/engine", unit, "kod", name)
 
 
 def handoff_path():
@@ -37,14 +36,12 @@ def handoff_path():
 
 
 def brake(agent_dir, par=None):
-    """(limit, reason) from the resource brake in <agent_dir>/pojemnosc; (par, None) on error."""
+    """(limit, reason) from the resource brake tokens/kod/pojemnosc beside handoff/kod; (par, None) on error."""
     par = PAR if par is None else par
     if os.environ.get("HANDOFF_PAR_BEZ_HAMULCA") == "1":
         return par, None
     try:
-        path = os.path.join(agent_dir, "pojemnosc")
-        if not os.path.exists(path):  # HOM-1810: the new unit folders, handoff/kod beside tokens/kod
-            path = os.path.join(agent_dir, "../../tokens/kod/pojemnosc")
+        path = os.path.join(agent_dir, "../../tokens/kod/pojemnosc")
         loader = SourceFileLoader("pojemnosc_par", path)
         spec = importlib.util.spec_from_loader("pojemnosc_par", loader)
         pj = importlib.util.module_from_spec(spec)
@@ -80,7 +77,7 @@ if __name__ == "__main__":
     from pathlib import Path
     repo = next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), None)
     if repo:  # no repo = an installed copy; in a repo a missing zdalnie.py must crash (HOM-1810)
-        sys.path[:0] = [str(repo / d) for d in (".ai/platform/engine/claude-code/kod", "scripts/agent")]
+        sys.path.insert(0, str(repo / ".ai/platform/engine/claude-code/kod"))
         import zdalnie
         zdalnie.tylko_ct103("handoff-par")
     sys.exit(load(handoff_path()).main())

@@ -815,7 +815,7 @@ class PrReviewTest(unittest.TestCase):
         repo = self.tmp / "cards-repo"
         paths = [".ai/okf/a.md", ".ai/platform/services/s/agent/card.md", ".ai/modules/m/card.md", ".ai/platform/policies/p.md",
                  ".ai/domains/d/card.md", ".ai/infra/h/card.md"]
-        for name in paths + ["scripts/agent/klasy.json"]:
+        for name in paths + [".ai/platform/engine/pr-flow/kod/klasy.json"]:
             (repo / name).parent.mkdir(parents=True, exist_ok=True)
             (repo / name).write_text("{}" if name.endswith(".json") else "---\ntitle: t\n---\n")
         git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
@@ -1563,7 +1563,7 @@ class ChecksFirstTest(unittest.TestCase):
         self.assertEqual(silnik.next_node(wf, "checks", "pass"), "weryfikatory")
         self.assertEqual(silnik.next_node(wf, "checks", "fail"), "failed")
         self.assertEqual(nodes["checks"]["type"], "check")
-        self.assertIn("scripts/checks/run_checks.py", nodes["checks"]["command"])
+        self.assertIn(".ai/platform/engine/checks/kod/run_checks.py", nodes["checks"]["command"])
         self.assertEqual(nodes["failed"]["status"], "failed")
 
     def test_orca_checks_output_keeps_failed_line(self):

@@ -123,10 +123,9 @@ ROOT = str(next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_d
                 Path(__file__).resolve().parent.parent.parent))
 
 
-def _kod(unit, name, old="scripts/agent"):
-    """New unit folder first, then the old one (HOM-1810)."""
-    new = os.path.join(ROOT, ".ai/platform/engine", unit, "kod", name)
-    return new if os.path.exists(new) else os.path.join(ROOT, old, name)
+def _kod(unit, name):
+    """Path of a script in its engine unit."""
+    return os.path.join(ROOT, ".ai/platform/engine", unit, "kod", name)
 
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
@@ -142,9 +141,7 @@ WORKFLOW = "pr-review"
 POLL = int(os.environ.get("PR_REVIEW_POLL", "20"))
 TIMEOUT = int(os.environ.get("PR_REVIEW_TIMEOUT", "2400"))
 MATRIX_FILE = ".ai/verifiability-matrix.json"
-# HOM-1810: the same file in the new and the old folder of origin/main
-DOWODY_FILES = (".ai/platform/engine/pr-flow/kod/kryteria-dowody", "scripts/agent/kryteria-dowody")
-KLASY_FILES = (".ai/platform/engine/pr-flow/kod/klasy.json", "scripts/agent/klasy.json")
+DOWODY_FILE = ".ai/platform/engine/pr-flow/kod/kryteria-dowody"
 DECISIONS_DIR = ".ai/platform/decisions"
 SECOND = False
 # HOM-659: the comment marker, read by pr-etykiety, po_scaleniu, promocja-uwag and task-cost.
@@ -258,7 +255,7 @@ def matrix_rows(files):
     if src == "none":
         return ""
     try:
-        sys.path.insert(0, os.path.dirname(_kod("checks", "matrix.py", "scripts/checks")))
+        sys.path.insert(0, os.path.dirname(_kod("checks", "matrix.py")))
         import matrix
         if src:
             m = matrix.load(src)
@@ -351,13 +348,10 @@ def evidence_rows(pr, issue_text):
         else:
             subprocess.run(["git", "-C", ROOT, "fetch", "-q", "origin", "main"], capture_output=True,
                            timeout=60)
-            for path in DOWODY_FILES:
-                r = subprocess.run(["git", "-C", ROOT, "show", "origin/main:" + path],
-                                   capture_output=True, text=True, timeout=30)
-                if r.returncode == 0:
-                    break
-            else:
-                raise RuntimeError("origin/main has no %s" % " or ".join(DOWODY_FILES))
+            r = subprocess.run(["git", "-C", ROOT, "show", "origin/main:" + DOWODY_FILE],
+                               capture_output=True, text=True, timeout=30)
+            if r.returncode:
+                raise RuntimeError("origin/main has no %s" % DOWODY_FILE)
             code = r.stdout
         mod = {"__name__": "kryteria_dowody"}
         exec(compile(code, "kryteria-dowody", "exec"), mod)  # noqa: S102 - our own script from main
@@ -431,12 +425,7 @@ def dowody_inputs(pr, mod, from_main):
             return out
         with tempfile.TemporaryDirectory() as d:
             tar = os.path.join(d, "main.tar")
-            # git archive fails on a path main lacks; the new klasy.json comes with .ai
-            have = subprocess.run(["git", "-C", ROOT, "ls-tree", "--name-only", "origin/main", KLASY_FILES[1]],
-                                  capture_output=True, text=True, timeout=60)
-            if have.returncode:
-                raise RuntimeError(have.stderr.strip()[:200])
-            for cmd in (["git", "-C", ROOT, "archive", "-o", tar, "origin/main", *have.stdout.split(), ".ai"], ["tar", "-x", "-f", tar, "-C", d]):
+            for cmd in (["git", "-C", ROOT, "archive", "-o", tar, "origin/main", ".ai"], ["tar", "-x", "-f", tar, "-C", d]):
                 a = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
                 if a.returncode:
                     raise RuntimeError(a.stderr.strip()[:200])
@@ -636,13 +625,12 @@ def split_hint(number, files):
     return hint
 
 
-FORMA_FILES = (".ai/platform/engine/checks/kod/check_forma.py", "scripts/checks/check_forma.py")
+FORMA_FILE = ".ai/platform/engine/checks/kod/check_forma.py"
 # What the form validator needs from origin/main. .ai/platform/engine/orca/kod too: automerge (loaded through
 # pr-etykiety for the classes) imports .ai/platform/engine/orca/kod/rejestr.py since #716 (HOM-688).
 # git archive fails on a path origin/main lacks, so only the ones `git ls-tree` finds are archived.
-FORMA_DIRS = ("scripts/checks", "scripts/agent", ".ai/platform/engine/orca/kod",
-              # HOM-1810: the new folders of scripts/agent and scripts/checks
-              ".ai/platform/engine/pr-flow/kod", ".ai/platform/engine/ledger/kod", ".ai/platform/engine/checks/kod")
+FORMA_DIRS = (".ai/platform/engine/orca/kod", ".ai/platform/engine/pr-flow/kod",
+              ".ai/platform/engine/ledger/kod", ".ai/platform/engine/checks/kod")
 
 
 class _Done(Exception):
@@ -674,9 +662,9 @@ def form_check(number, issue_file):
             if have.returncode or arch.returncode:
                 raise RuntimeError("git archive origin/main failed")
             subprocess.run(["tar", "-x", "-C", tmp], input=arch.stdout, check=True, timeout=60)
-            script = next((p for p in (os.path.join(tmp, f) for f in FORMA_FILES) if os.path.exists(p)), None)
-            if not script:
-                raise RuntimeError("origin/main has no %s" % " or ".join(FORMA_FILES))
+            script = os.path.join(tmp, FORMA_FILE)
+            if not os.path.exists(script):
+                raise RuntimeError("origin/main has no %s" % FORMA_FILE)
             r = subprocess.run([sys.executable, script, "pr", "--pr", str(number), "--issue-file",
                                 os.path.abspath(issue_file)], cwd=ROOT, capture_output=True,
                                text=True, timeout=300, env=dict(os.environ, GH=GH))
@@ -1127,7 +1115,7 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.path[:0] = [os.path.join(ROOT, d) for d in (".ai/platform/engine/claude-code/kod", "scripts/agent")]
+    sys.path.insert(0, os.path.join(ROOT, ".ai/platform/engine/claude-code/kod"))
     import zdalnie  # HOM-757: on the owner's laptop this runs in CT 103
     zdalnie.przekaz("pr-review", sys.argv[1:])
     main()

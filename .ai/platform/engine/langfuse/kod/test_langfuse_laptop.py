@@ -57,8 +57,8 @@ class Tick(unittest.TestCase):
     def test_run_sets_source_and_logs(self):
         with tempfile.TemporaryDirectory() as d:
             dir_ = Path(d, "ro")
-            (dir_ / "scripts/agent").mkdir(parents=True)
-            (dir_ / "scripts/agent/langfuse-import").write_text("")
+            (dir_ / ".ai/platform/engine/langfuse/kod").mkdir(parents=True)
+            (dir_ / ".ai/platform/engine/langfuse/kod/langfuse-import").write_text("")
             log = Path(d, "x.log")
             seen = {}
 

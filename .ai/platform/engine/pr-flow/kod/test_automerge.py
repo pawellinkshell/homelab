@@ -891,8 +891,7 @@ class EndToEndTest(unittest.TestCase):
         self.content(BASE, name, "title: Homelab\n")
         self.content(SHA, name, head)
         # HOM-586: base rules of the second review and its passed run
-        secrets = next(p for p in (d + "/check_secrets.py" for d in (".ai/platform/engine/checks/kod", "scripts/checks"))
-                       if (REPO / p).exists())
+        secrets = ".ai/platform/engine/checks/kod/check_secrets.py"
         for path in (".github/CODEOWNERS", secrets):
             self.content(BASE, path, (REPO / path).read_text())
         self.content(BASE, ".ai/platform/services/homepage/agent/agent.yaml",

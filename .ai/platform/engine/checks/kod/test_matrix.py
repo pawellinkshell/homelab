@@ -113,7 +113,7 @@ class TestSelection(unittest.TestCase):
         self.assertIn(".ai/modules/zz/kod/**/test_*.py", run)
 
     def test_modules_reads_unit_agents(self):  # HOM-1794 A2: agent/ next to an engine or compute card
-        sys.path[:0] = [os.path.join(matrix.ROOT, d) for d in (".ai/platform/engine/okf/kod", "scripts/okf")]  # miniyaml of the real repo
+        sys.path.insert(0, os.path.join(matrix.ROOT, ".ai/platform/engine/okf/kod"))  # miniyaml of the real repo
         with tempfile.TemporaryDirectory() as d:
             for unit, wp in ((".ai/platform/engine/bramka", "a/**"), (".ai/infra/compute/docker", "b/**")):
                 os.makedirs(os.path.join(d, unit, "agent"))
@@ -282,8 +282,7 @@ class TestSelection(unittest.TestCase):
                 self.assertIn("class-c", [t["id"] for t in matrix.types_for(M, [p])])
 
     def test_class_c_agrees_with_klasy(self):  # HOM-917 A2: class A paths of klasy.json are not class-c
-        places = [os.path.join(matrix.ROOT, d, "klasy.json") for d in (".ai/platform/engine/pr-flow/kod", "scripts/agent")]
-        with open(next(p for p in places if os.path.exists(p)), encoding="utf-8") as f:
+        with open(os.path.join(matrix.ROOT, ".ai/platform/engine/pr-flow/kod/klasy.json"), encoding="utf-8") as f:
             klasy = json.load(f)
 
         def sample(pattern):

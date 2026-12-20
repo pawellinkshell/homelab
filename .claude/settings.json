@@ -45,7 +45,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"$CLAUDE_PROJECT_DIR/.ai/platform/engine/claude-code/kod/stanowisko-check\"; [ -e \"$f\" ] || f=\"$CLAUDE_PROJECT_DIR/scripts/agent/stanowisko-check\"; python3 \"$f\" --quiet || true",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.ai/platform/engine/claude-code/kod/stanowisko-check\" --quiet || true",
             "timeout": 20
           }
         ]

@@ -17,7 +17,7 @@ Environment=MERGE_GUARD_UI_PORT=8090
 EnvironmentFile=-/etc/default/merge-guard
 # Kod z worktree trzymanego na origin/main przez ct103-zadanie.
 # Oba miejsca pakietu merge_guard, nowe pierwsze (HOM-1810); stare znika w HOM-1821.
-Environment=PYTHONPATH=/home/claude/homelab/.claude/worktrees/main-ro/.ai/platform/engine/merge-guard/kod:/home/claude/homelab/.claude/worktrees/main-ro/scripts/agent
+Environment=PYTHONPATH=/home/claude/homelab/.claude/worktrees/main-ro/.ai/platform/engine/merge-guard/kod
 WorkingDirectory=/home/claude/homelab/.claude/worktrees/main-ro
 ExecStart=/usr/bin/python3 -m merge_guard.web
 # Proces kończy się sam po zmianie kodu na dysku; systemd uruchamia go od nowa.

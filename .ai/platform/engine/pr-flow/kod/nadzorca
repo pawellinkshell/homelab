@@ -77,9 +77,8 @@ REPO = os.environ.get("NADZORCA_REPO", os.path.join(HOME, "homelab"))
 
 
 def _kod(unit, name):
-    """New unit folder first, then scripts/agent (HOM-1810)."""
-    new = os.path.join(REPO, ".ai/platform/engine", unit, "kod", name)
-    return new if os.path.exists(new) else os.path.join(REPO, "scripts/agent", name)
+    """Path of a script in its engine unit."""
+    return os.path.join(REPO, ".ai/platform/engine", unit, "kod", name)
 
 
 SESJE_STAN = os.environ.get("NADZORCA_SESJE_STAN", _kod("handoff", "sesje-stan"))
@@ -927,7 +926,7 @@ if __name__ == "__main__":
     from pathlib import Path
     repo = next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), None)
     if repo:  # no repo = an installed copy; in a repo a missing zdalnie.py must crash (HOM-1810)
-        sys.path[:0] = [str(repo / d) for d in (".ai/platform/engine/claude-code/kod", "scripts/agent")]
+        sys.path.insert(0, str(repo / ".ai/platform/engine/claude-code/kod"))
         import zdalnie
         zdalnie.tylko_ct103("nadzorca")
     sys.exit(main())

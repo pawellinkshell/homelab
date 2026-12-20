@@ -102,9 +102,8 @@ PRIVATE = re.compile(r"([0-9a-f]{40})\.(\d+)-[0-9a-f]{32}\.(json|json\.tmp|err)$
 TAIL = 40
 SITO_PLIKI = 100  # HOM-894: at most this many files, checks and types in `run_checks.sito`
 MATRIX_FILE = ".ai/verifiability-matrix.json"
-# HOM-1810: main may hold a script in either folder while it moves
-RECENZJA_B = (".ai/platform/engine/pr-flow/kod/recenzja-b", "scripts/agent/recenzja-b")
-RUN_CHECKS = (".ai/platform/engine/checks/kod/run_checks.py", "scripts/checks/run_checks.py")
+RECENZJA_B = ".ai/platform/engine/pr-flow/kod/recenzja-b"
+RUN_CHECKS = ".ai/platform/engine/checks/kod/run_checks.py"
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 # HOM-1793: main may hold pve-op in either folder while it moves; the first that has both files wins
 PVE_OP_HOMES = (".ai/platform/services/pve-op/kod", "deploy/pve-op")
@@ -546,8 +545,7 @@ def run_checks(sha):
         r = git("worktree", "add", "-q", "--detach", wt, sha, timeout=120)
         if r.returncode:
             raise RuntimeError("git worktree add %s: %s" % (sha[:7], r.stderr.strip()[-200:]))
-        script = next((p for p in RUN_CHECKS if os.path.exists(os.path.join(wt, p))), RUN_CHECKS[-1])
-        out, rc = run_group([sys.executable, "-u", script, "--base",
+        out, rc = run_group([sys.executable, "-u", RUN_CHECKS, "--base",
                              "origin/main", "--no-events"], wt, CHECKS_TIMEOUT)
         # HOM-896: the end of run_checks, not of the worktree cleanup below
         koniec = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time()))
@@ -652,12 +650,9 @@ def sito(lines):
 def k1_k3(sha, cls):
     if cls != "B":
         return {"wymagany": False, "ok": True}
-    for path in RECENZJA_B:
-        src = git("show", "origin/main:%s" % path)
-        if src.returncode == 0:
-            break
-    else:
-        raise RuntimeError("origin/main has no %s" % " or ".join(RECENZJA_B))
+    src = git("show", "origin/main:%s" % RECENZJA_B)
+    if src.returncode:
+        raise RuntimeError("origin/main has no %s" % RECENZJA_B)
     with tempfile.TemporaryDirectory(prefix="etap2-k-") as tmp:
         script = os.path.join(tmp, "recenzja-b")
         with open(script, "w", encoding="utf-8") as f:

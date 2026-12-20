@@ -985,9 +985,8 @@ ROOT = str(next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_d
 
 
 def _pr_flow(name):
-    """New unit folder first, then scripts/agent (HOM-1810)."""
-    new = os.path.join(ROOT, ".ai/platform/engine/pr-flow/kod", name)
-    return new if os.path.exists(new) else os.path.join(ROOT, "scripts/agent", name)
+    """Path of a script in its engine unit."""
+    return os.path.join(ROOT, ".ai/platform/engine/pr-flow/kod", name)
 
 
 FACTORY_PATHS = ["/scripts/agent/", "/.ai/platform/engine/orca/kod/",

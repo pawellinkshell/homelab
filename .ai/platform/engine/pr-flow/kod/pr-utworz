@@ -74,17 +74,16 @@ ROOT = str(next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_d
                 Path(__file__).resolve().parent.parent.parent))
 
 
-def _kod(unit, name, old="scripts/agent"):
-    """New unit folder first, then the old one (HOM-1810)."""
-    new = os.path.join(ROOT, ".ai/platform/engine", unit, "kod", name)
-    return new if os.path.exists(new) else os.path.join(ROOT, old, name)
+def _kod(unit, name):
+    """Path of a script in its engine unit."""
+    return os.path.join(ROOT, ".ai/platform/engine", unit, "kod", name)
 
 
 LINEAR = os.environ.get("PR_UTWORZ_LINEAR", _kod("pr-flow", "linear"))
-CHECK_OKF = _kod("checks", "check_okf.py", "scripts/checks")
+CHECK_OKF = _kod("checks", "check_okf.py")
 
 _loader = importlib.machinery.SourceFileLoader(
-    "check_forma", _kod("checks", "check_forma.py", "scripts/checks"))
+    "check_forma", _kod("checks", "check_forma.py"))
 _spec = importlib.util.spec_from_loader("check_forma", _loader)
 cf = importlib.util.module_from_spec(_spec)  # type: ignore[arg-type]
 _loader.exec_module(cf)

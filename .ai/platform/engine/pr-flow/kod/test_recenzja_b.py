@@ -33,7 +33,7 @@ TOKEN = "ghp_" + "A1b2" * 10
 
 
 def reader(**extra):
-    base = {".github/CODEOWNERS": CODEOWNERS, "scripts/checks/check_secrets.py": SECRETS,
+    base = {".github/CODEOWNERS": CODEOWNERS, ".ai/platform/engine/checks/kod/check_secrets.py": SECRETS,
             ".ai/platform/services/homepage/agent/agent.yaml": AGENT}
     base.update(extra)
     return lambda path: base.get(path)
@@ -74,7 +74,7 @@ class GitReadErrorTest(unittest.TestCase):
 
     def run_findings(self, files, broken=(), changed=None):
         asked = self.asked = []
-        files = dict(files, **{".github/CODEOWNERS": CODEOWNERS, "scripts/checks/check_secrets.py": SECRETS})
+        files = dict(files, **{".github/CODEOWNERS": CODEOWNERS, ".ai/platform/engine/checks/kod/check_secrets.py": SECRETS})
         def run(cmd, **kw):
             if "ls-tree" in cmd:
                 self.assertIn("--full-tree", cmd)  # same root-relative path as `git show ref:path`
@@ -124,7 +124,7 @@ class GitReadErrorTest(unittest.TestCase):
     def test_unreadable_platform_file_blocks_a_module_addition(self):
         add = {"filename": ".ai/modules/newmod/agent/agent.yaml", "status": "added",
                "patch": "@@ -0,0 +1 @@\n+write_paths: [deploy/newmod/**]\n"}
-        base = {".github/CODEOWNERS": CODEOWNERS, "scripts/checks/check_secrets.py": SECRETS}
+        base = {".github/CODEOWNERS": CODEOWNERS, ".ai/platform/engine/checks/kod/check_secrets.py": SECRETS}
 
         def read(path):
             if path == ".ai/platform/services/newmod/agent/agent.yaml":
@@ -253,7 +253,7 @@ class FindingsTest(unittest.TestCase):
 
     def test_module_file_beside_platform_only_agent_has_no_old_folder_finding(self):
         # HOM-1110 B5: after T7 a platform-only component has no old folder, so its module file is fine
-        base = {".github/CODEOWNERS": CODEOWNERS, "scripts/checks/check_secrets.py": SECRETS,
+        base = {".github/CODEOWNERS": CODEOWNERS, ".ai/platform/engine/checks/kod/check_secrets.py": SECRETS,
                 ".ai/platform/services/homepage/agent/agent.yaml": AGENT}
         add = {"filename": ".ai/modules/homepage/agent/agent.yaml", "status": "added",
                "patch": "@@ -0,0 +1 @@\n+write_paths: [deploy/homepage/**]\n"}
@@ -282,7 +282,7 @@ class FindingsTest(unittest.TestCase):
                          ["K3 no agent has deploy/homepage/a.yaml in write_paths"])
 
     def test_unreadable_base_rules(self):
-        r = reader(**{".github/CODEOWNERS": None, "scripts/checks/check_secrets.py": "x = ("})
+        r = reader(**{".github/CODEOWNERS": None, ".ai/platform/engine/checks/kod/check_secrets.py": "x = ("})
         out = rb.findings([mod("docs/a.md")], r, [])
         self.assertIn("K1 cannot read .github/CODEOWNERS at the base", out)
         self.assertIn("K2 cannot load secret_values() from %s at the base" % " or ".join(rb.SECRETS), out)
@@ -307,7 +307,7 @@ class GitModeTest(unittest.TestCase):
         self.git("config", "user.email", "t@example.invalid")
         self.git("config", "user.name", "t")
         self.write(".github/CODEOWNERS", CODEOWNERS)
-        self.write("scripts/checks/check_secrets.py", SECRETS)
+        self.write(".ai/platform/engine/checks/kod/check_secrets.py", SECRETS)
         self.write(".ai/platform/services/homepage/agent/agent.yaml", AGENT)
         self.write("deploy/homepage/a.yaml", "a: 1\n")
         self.git("add", "-A")

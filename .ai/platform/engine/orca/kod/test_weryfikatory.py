@@ -15,7 +15,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "../../../../.."))
-sys.path[:0] = [os.path.join(ROOT, d) for d in (".ai/platform/engine/checks/kod", "scripts/checks")]
+sys.path.insert(0, os.path.join(ROOT, ".ai/platform/engine/checks/kod"))
 import matrix  # noqa: E402
 
 
@@ -276,7 +276,7 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn('--out "$d/orca-weryfikatory.md"', cmd)
         self.assertNotIn("$gd/weryfikatory.d", cmd)
         self.assertIn('git show "origin/$ORCA_BASE:.ai/platform/engine/orca/kod/weryfikatory"', cmd)
-        self.assertIn('git show "origin/$ORCA_BASE:scripts/checks/matrix.py"', cmd)
+        self.assertIn('git show "origin/$ORCA_BASE:.ai/platform/engine/checks/kod/matrix.py"', cmd)
         self.assertIn("--model sonnet", cmd)
         self.assertIn("--limit %d" % w.LIMIT, cmd)
         self.assertGreaterEqual(node["timeoutMs"] / 1000, w.LIMIT * w.TIMEOUT / w.WORKERS)
