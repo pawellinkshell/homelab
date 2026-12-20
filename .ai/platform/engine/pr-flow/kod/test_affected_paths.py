@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/agent/affected-paths on a fake repo, no network (HOM-391)."""
+"""Tests for .ai/platform/engine/pr-flow/kod/affected-paths on a fake repo, no network (HOM-391)."""
 import contextlib
 import importlib.machinery
 import importlib.util

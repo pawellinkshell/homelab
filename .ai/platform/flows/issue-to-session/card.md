@@ -4,7 +4,7 @@ description: Flow from a Linear HOM issue through executability matrix, supervis
 domain: agent-factory
 code_refs: []
 docs: [docs/event-storming.md, docs/agent-handoff.md]
-generated: {by: gemini/homelab, at: 2026-12-15T09:00:00Z}
+generated: {by: gemini/homelab, at: 2026-12-20T11:27:55Z}
 stale_after: "2027-03-06"
 ---
 # Flow: issue → session → PR
@@ -26,4 +26,4 @@ Crosses `agent-factory` planning, capacity, execution and the target bounded con
 - Never start a duplicate session (`handoff` exit 8) or hand off while CI is red — [handoff](okf:platform/standards/handoff).
 
 ## Check
-- `scripts/agent/macierz` and `scripts/agent/handoff --tree HOM-xx` (details in [handoff card](../../../okf/handoff.md)).
+- `.ai/platform/engine/pr-flow/kod/macierz` and `scripts/agent/handoff --tree HOM-xx` (details in [handoff card](../../../okf/handoff.md)).

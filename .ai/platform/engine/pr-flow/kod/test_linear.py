@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/agent/linear with a fake Linear API, no network (HOM-210)."""
+"""Tests for .ai/platform/engine/pr-flow/kod/linear with a fake Linear API, no network (HOM-210)."""
 import contextlib
 import datetime
 import importlib.machinery

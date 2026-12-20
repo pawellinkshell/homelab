@@ -15,7 +15,7 @@
    "kto": "hybrid",
    "co": "Opisujesz potrzebę albo agent sam zakłada zadanie w zespole HOM. Zadanie ma „Kryteria akceptacji”, a bez niego nie ma PR.",
    "jak": [
-    "scripts/agent/linear create",
+    ".ai/platform/engine/pr-flow/kod/linear create",
     "szablon: .ai/platform/engine/orca/kod/README.md"
    ],
    "zdarzenia": [],
@@ -28,7 +28,7 @@
    "kto": "auto",
    "co": "Zanim ruszy jakakolwiek sesja, skrypt bez modelu sprawdza zadanie: czy nie czeka na Ciebie, czy nie blokuje go inne zadanie, czy nie przekroczyło budżetu i czy jest wolne miejsce. Wynik: ready, running albo blocked z powodem.",
    "jak": [
-    "scripts/agent/macierz --json",
+    ".ai/platform/engine/pr-flow/kod/macierz --json",
     "budżet: 8 przebiegów Orca, 5 USD, 12 startów",
     "nadzorca: tik co 20 min"
    ],
@@ -141,7 +141,7 @@
    "kto": "manual",
    "co": "Agent pisze w Linear komentarz „Dla właściciela”: co, po co, kroki, jak sprawdzić. Etykieta czeka-na-właściciela zatrzymuje zadanie w macierzy, a nadzorca liczy, ile czekało, aż ją zdejmiesz.",
    "jak": [
-    "scripts/agent/owner-inbox check -",
+    ".ai/platform/engine/pr-flow/kod/owner-inbox check -",
     "etykieta czeka-na-właściciela",
     "sesja „Właściciel · do zrobienia”"
    ],

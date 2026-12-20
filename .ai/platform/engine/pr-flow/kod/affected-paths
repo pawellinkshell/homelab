@@ -23,7 +23,7 @@ Each path gets its merge class from scripts/agent/automerge `classify()` (CODEOW
 list): A, B, C or "owner" (in no class: the owner merges). The run's class is the
 strictest one: C/owner > B > A; "unknown" when no path was found.
 
-    affected-paths HOM-391 [--json] [--log]     # issue text via scripts/agent/linear
+    affected-paths HOM-391 [--json] [--log]     # issue text via .ai/platform/engine/pr-flow/kod/linear
     affected-paths [HOM-x] --text FILE          # issue text from a file ('-' = stdin)
 
 --log writes one planning.task.paths_computed event to the factory ledger (HOM-379,

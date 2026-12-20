@@ -46,7 +46,7 @@ Pick the row by what the step does, not by who runs it. Effort is `medium` every
 | CI fix that changes logic or a design | opus | medium | `handoff --domain ci` (default opus) |
 | Deploy + smoke with written steps | sonnet | medium | `handoff --model sonnet --domain deploy`; Orca `host-op/verify` `model: sonnet` |
 | Deploy without written steps, root plan | opus | medium | `handoff --model opus`; Orca `host-op/plan` `model: opus` |
-| Linear: comments, checkpoint, owner ask, status, PR note | sonnet | medium | `scripts/agent/owner-inbox` `MODEL = "sonnet"`; Orca `homelab-pr/pr-text` `model: sonnet` |
+| Linear: comments, checkpoint, owner ask, status, PR note | sonnet | medium | `.ai/platform/engine/pr-flow/kod/owner-inbox` `MODEL = "sonnet"`; Orca `homelab-pr/pr-text` `model: sonnet` |
 | OKF lint: `check_okf`, `okf validate` | none | – | command |
 | OKF fix of lint findings (fields, links, byte limit) | sonnet | medium | `handoff --model sonnet --domain docs` |
 | Mail triage (labels) | Jev | – | `.ai/modules/poczta/kod/jev.py` (OpenRouter), rule tree first |

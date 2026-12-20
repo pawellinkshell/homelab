@@ -21,7 +21,7 @@ Size the plan to the change: a one-file change needs a few lines, not a step per
 
 Before posting, check: every criterion maps to a task, no placeholder („TBD”, „handle errors”), names, paths and ports agree with `.ai/infra/nodes/network/kod/README.md`, and deploy, rollback and the check are in.
 
-Then post it (`scripts/agent/linear comment ID -f file`, or the Linear MCP), in CT 103 record `python3 .claude/hooks/limit-guard.py progress plan --issue HOM-xx`, and implement in the same session when the context is small; otherwise hand off.
+Then post it (`.ai/platform/engine/pr-flow/kod/linear comment ID -f file`, or the Linear MCP), in CT 103 record `python3 .claude/hooks/limit-guard.py progress plan --issue HOM-xx`, and implement in the same session when the context is small; otherwise hand off.
 
 ## Output
 

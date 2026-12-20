@@ -4,7 +4,7 @@ description: Engine part tokens - subscription usage and limits of agent work (l
 domain: agent-factory
 code_refs: [.ai/platform/engine/tokens/kod/**]
 docs: [docs/model-routing.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T13:50:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T11:27:55Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: tokens (usage and limits)
@@ -15,7 +15,7 @@ Part of [engine](../card.md). Rules stay in standards [token-economy](../../stan
 - One usage source: `claude-usage.timer` in CT 103 writes `usage.json` every 5 min (5-hour and weekly windows). [host folder [claude-code](../../services/claude-code/agent/card.md)]
 - Session hooks: the cache guard blocks the first prompt after > 55 min idle in a > 100k session; the limit guard forecasts the 5-hour and weekly limits from `usage.json`. [card limit-guard]
 - Handoff stops on purpose at exit 7 (5-hour limit ≥ 85 %) and exit 9 (weekly forecast ≥ 100 %). [standard [handoff](../../standards/handoff/card.md)]
-- Supervisor `nadzorca.timer` (CT 103, every 20 min) paces background sessions without a model when nothing changed; `scripts/agent/macierz` rule `budget` blocks an issue past its run, cost or session limits. [card ai-capacity]
+- Supervisor `nadzorca.timer` (CT 103, every 20 min) paces background sessions without a model when nothing changed; `.ai/platform/engine/pr-flow/kod/macierz` rule `budget` blocks an issue past its run, cost or session limits. [card ai-capacity]
 - CT 103 resource brake: `scripts/agent/pojemnosc` caps the session pace from CPU and memory pressure and available memory. [card ai-capacity]
 - merge-guard pauses Claude review and eval starts while the limit is hit and goes on with everything else. [card [merge-guard](../../../okf/merge-guard.md)]
 - Cost per task and per handoff session: `task-cost` and `handoff-cost`, counting Orca runs. [cards task-cost, [orca](../../../okf/orca.md)]

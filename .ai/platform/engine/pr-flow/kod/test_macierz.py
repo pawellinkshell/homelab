@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for macierz (HOM-382). Run: python3 scripts/agent/test_macierz.py"""
+"""Tests for macierz (HOM-382). Run: python3 .ai/platform/engine/pr-flow/kod/test_macierz.py"""
 import copy
 import importlib.machinery
 import importlib.util

@@ -4,7 +4,7 @@ description: Platform standard for token economy - short sessions, pinned models
 domain: agent-factory
 code_refs: [.ai/platform/engine/tokens/kod/audyt-tokenow-2026-11.md]
 docs: [docs/model-routing.md, .ai/platform/engine/tokens/kod/audyt-tokenow-2026-11.md, docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T20:01:52Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T11:27:55Z}
 stale_after: "2027-03-04"
 ---
 # Standard: token economy
@@ -25,7 +25,7 @@ Platform standard (tier 0, [platform](../../card.md)). Measurements, settings pe
 - Before a break longer than ~50 min or near the 5-hour limit: checkpoint and hand off. [card token-economy]
 - Pick the model at start; do not switch mid-session (new cache). [card token-economy]
 - Trim output, read file ranges, read OKF cards before docs. [card token-economy; `docs/model-routing.md` „Zasady dla agentów”]
-- Linear through `scripts/agent/linear`; MCP only for what the CLI cannot do. [card token-economy]
+- Linear through `.ai/platform/engine/pr-flow/kod/linear`; MCP only for what the CLI cannot do. [card token-economy]
 - Probes without agents: `ssh pve-op`, `.ai/platform/engine/orca/kod/rejestr.py`, `pve-diag`. [card token-economy]
 - Keep `MEMORY.md` ≤ 9000 chars, one line ≤ 120 chars per entry; drop entries of done issues. [card token-economy]
 

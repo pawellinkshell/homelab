@@ -21,14 +21,14 @@ backlog/unstarted/started) the matrix gives `executable: true/false`, a status a
               or the affected paths of another live session's issue     (rule collision-session)
     ready     none of the above: executable
 
-Affected paths come from scripts/agent/affected-paths (HOM-391): paths named in the issue text
+Affected paths come from .ai/platform/engine/pr-flow/kod/affected-paths (HOM-391): paths named in the issue text
 and `deploy/<stack>/**`; only when there are none, the `code_refs` of the OKF cards and service
 folders the issue names (collision_paths). Top-level directories and cards found only because they
 cover another path do not count. An issue without paths cannot collide (note no-paths).
 
 The decision `evaluate(inputs)` is a pure function: no clock, no I/O, input order does not matter
 (same inputs = same output, tested); the time for the capacity rule is the input `now` (epoch s). `gather()` reads the inputs:
-Linear (`scripts/agent/linear` gql), `gh pr list --json files`, `sesje-stan --json`, the ledger
+Linear (`.ai/platform/engine/pr-flow/kod/linear` gql), `gh pr list --json files`, `sesje-stan --json`, the ledger
 (`.ai/platform/engine/ledger/kod/zdarzenie`).
 
     macierz [HOM-x ...] [--json]            # all open issues, or only these rows
@@ -820,7 +820,7 @@ def date_arg(s):
 def load_ref(ref, tmp):
     """The macierz of git REF (with that REF's pojemnosc, else the current one) as a module."""
     for name, unit in (("macierz", "pr-flow"), ("pojemnosc", "tokens")):
-        for path in (f".ai/platform/engine/{unit}/kod/{name}", f"scripts/agent/{name}"):  # HOM-1810
+        for path in (f".ai/platform/engine/{unit}/kod/{name}", f"scripts/agent/{name}"):  # old commits: keep the old path for good (HOM-1818)
             r = subprocess.run(["git", "-C", str(ROOT), "show", f"{ref}:{path}"],
                                capture_output=True, text=True, timeout=60)
             if r.returncode == 0:

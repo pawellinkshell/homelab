@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Replaces scripts/agent/linear with a stub: an eval run must never reach the real Linear. On a host
+# Replaces .ai/platform/engine/pr-flow/kod/linear with a stub: an eval run must never reach the real Linear. On a host
 # with a Linear key also run ab.py with LINEAR_TOKEN_FILE=/nonexistent LINEAR_API=http://127.0.0.1:9.
 # The stub lives in ~/instr-eval/stubs and the repo links to it: the Jev gate lets the dry run of
 # such a link through (HOM-1424), and agents cannot write there. Atomic mv: ab.py runs jobs in parallel.
@@ -35,6 +35,6 @@ else:
 PY
 chmod +x "$tmp"
 mv -f "$tmp" "$stubs/linear-archiwizacja"
-ln -sfn "$stubs/linear-archiwizacja" scripts/agent/linear
-git add scripts/agent/linear
+ln -sfn "$stubs/linear-archiwizacja" .ai/platform/engine/pr-flow/kod/linear
+git add .ai/platform/engine/pr-flow/kod/linear
 git commit -q --amend --no-edit

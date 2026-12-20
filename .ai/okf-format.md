@@ -1,7 +1,7 @@
 ---
 type: Guide
 description: Format of the homelab OKF knowledge cards (OKF v0.3) and the local modular-monolith extensions.
-generated: {by: claude-code/homelab, at: 2026-12-20T10:15:43Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T11:27:55Z}
 ---
 # OKF cards: format (HOM-179, HOM-185, HOM-450, HOM-451, HOM-455)
 
@@ -116,7 +116,7 @@ Module file roles (`.ai/modules/<m>/`):
 | `card.md` | hand | OKF card (format above, at most 60 lines): contract and routing; `code_refs: [deploy/<x>/**]` points at the code (no second `manifest.json`) |
 | `generated.md` | generator only | computed facts; never edit by hand |
 | `agent/AGENT.md` | hand | the module agent's instructions |
-| `agent/agent.yaml` | hand | engine-neutral contract (`model`, `context`, `write_paths`, …), the platform contract read by `scripts/agent/kontekst`, `scripts/agent/affected-paths` and the hooks `macierz-akcji`, `straznik-odczytu`. **Reading order (HOM-928, HOM-1794):** `.ai/modules/<m>/agent/`, then `.ai/platform/engine/`, `.ai/infra/compute/`, `.ai/platform/services/`; the first found wins, with its `invariants.yaml` |
+| `agent/agent.yaml` | hand | engine-neutral contract (`model`, `context`, `write_paths`, …), the platform contract read by `scripts/agent/kontekst`, `.ai/platform/engine/pr-flow/kod/affected-paths` and the hooks `macierz-akcji`, `straznik-odczytu`. **Reading order (HOM-928, HOM-1794):** `.ai/modules/<m>/agent/`, then `.ai/platform/engine/`, `.ai/infra/compute/`, `.ai/platform/services/`; the first found wins, with its `invariants.yaml` |
 | `agent/events.yaml` | hand | events the module emits and consumes: `events.yaml` of Service folders without `consumers`/`producer` (Invariant 1) |
 | `agent/invariants.yaml` | hand | checkable rules, kinds as in Service folders; `service_facts.py` checks them against `deploy/<s>/docker-compose.yml`, `<s>` = the module's `deploy/<s>/**` code ref, else `<m>` (HOM-992) |
 | `skills/<s>/SKILL.md` | hand | a procedure loaded by path; NOT a Claude Code skill (never in `.claude/skills/`) |

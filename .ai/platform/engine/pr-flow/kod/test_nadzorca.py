@@ -575,12 +575,12 @@ class MatrixTest(unittest.TestCase):
         self.assertTrue(any("HOM-21: kolejka" in n for n in rec["notes"]))
 
     def test_overlap_same_as_macierz(self):
-        mac = os.path.join(HERE, "..", "..", "..", "..", "..", "scripts", "agent", "macierz")
+        mac = os.path.join(HERE, "macierz")
         ld = importlib.machinery.SourceFileLoader("macierz_t", mac)
         mz = importlib.util.module_from_spec(importlib.util.spec_from_loader("macierz_t", ld))
         ld.exec_module(mz)
         paths = ["deploy/homepage/**", "deploy/homepage/config/services.yaml", "deploy/homepage",
-                 "deploy/home/x", "scripts/agent/", "scripts/agent/macierz", "docs/*.md", "docs/a.md",
+                 "deploy/home/x", "scripts/agent/", ".ai/platform/engine/pr-flow/kod/macierz", "docs/*.md", "docs/a.md",
                  ".ai/okf/orca.md", "CLAUDE.md", "deploy/*/README.md", "deploy/smoke/README.md"]
         for a in paths:
             for b in paths:
@@ -710,10 +710,10 @@ class QuarantineTest(unittest.TestCase):
 
 
 class ParkRealLinearTest(unittest.TestCase):
-    """HOM-808: park() with the real scripts/agent/linear module, only gql stubbed."""
+    """HOM-808: park() with the real .ai/platform/engine/pr-flow/kod/linear module, only gql stubbed."""
 
     def test_park_writes_comment_and_label(self):
-        repo_linear = os.path.join(HERE, "..", "..", "..", "..", "..", "scripts", "agent", "linear")
+        repo_linear = os.path.join(HERE, "linear")
         with mock.patch.object(nz, "LINEAR", repo_linear):
             lin = nz.load_linear()
         calls = []

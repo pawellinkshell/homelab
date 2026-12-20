@@ -12,24 +12,24 @@ owner; file ~/.config/homelab/linear-token (mode 600), override LINEAR_TOKEN_FIL
 The key is never printed.
 
 Usage:
-    scripts/agent/linear get HOM-174 [--json]
-    scripts/agent/linear list [--state started|Todo|...] [--label Bug] [--project Autonomiczny]
+    .ai/platform/engine/pr-flow/kod/linear get HOM-174 [--json]
+    .ai/platform/engine/pr-flow/kod/linear list [--state started|Todo|...] [--label Bug] [--project Autonomiczny]
                               [--updated=-P1D] [--limit 50]
-    scripts/agent/linear comments HOM-174
-    scripts/agent/linear comment HOM-174 "text"         # or -f FILE, or "-" for stdin
-    scripts/agent/linear comment HOM-174 -f F --key K   # idempotent: one comment per key (HOM-523)
-    scripts/agent/linear comment HOM-174 -f F --raport  # final report: refuse unless `raport check` passes (HOM-550)
-    scripts/agent/linear create --title T (--description TEXT | -f FILE) [--label L ...]
+    .ai/platform/engine/pr-flow/kod/linear comments HOM-174
+    .ai/platform/engine/pr-flow/kod/linear comment HOM-174 "text"         # or -f FILE, or "-" for stdin
+    .ai/platform/engine/pr-flow/kod/linear comment HOM-174 -f F --key K   # idempotent: one comment per key (HOM-523)
+    .ai/platform/engine/pr-flow/kod/linear comment HOM-174 -f F --raport  # final report: refuse unless `raport check` passes (HOM-550)
+    .ai/platform/engine/pr-flow/kod/linear create --title T (--description TEXT | -f FILE) [--label L ...]
                                 [--project P] [--state S] [--assignee me] [--key K]
                                 # --key: idempotent, one issue per key (HOM-548)
-    scripts/agent/linear update HOM-174 [--state S] [--add-label L ...] [--remove-label L ...]
+    .ai/platform/engine/pr-flow/kod/linear update HOM-174 [--state S] [--add-label L ...] [--remove-label L ...]
                                 [--title T] [-f FILE] [--assignee me]
     (create and update also take: --parent HOM-x --priority 0-4 --due YYYY-MM-DD
      --blocked-by HOM-x --blocks HOM-x --related HOM-x --duplicate-of HOM-x (repeatable;
      update --unlink HOM-x removes every relation to that issue) --link URL or URL|title (repeatable))
-    scripts/agent/linear comments HOM-174 [--last N]
-    scripts/agent/linear label-create NAME [--parent GROUP] [--color #rrggbb]
-    scripts/agent/linear archiwizuj-zakonczone [--apply] [--min-wiek-h 24]
+    .ai/platform/engine/pr-flow/kod/linear comments HOM-174 [--last N]
+    .ai/platform/engine/pr-flow/kod/linear label-create NAME [--parent GROUP] [--color #rrggbb]
+    .ai/platform/engine/pr-flow/kod/linear archiwizuj-zakonczone [--apply] [--min-wiek-h 24]
                                 # archive Done issues without the label czeka-na-właściciela, open
                                 # sub-issues (nor a kept one at any depth, nor a Canceled one
                                 # with that label; other Canceled ones go along) or a newer
@@ -37,7 +37,7 @@ Usage:
                                 # without --apply; completed less than --min-wiek-h hours ago
                                 # stays, a session may still owe its final report (HOM-984);
                                 # the audit's weekly summary issue always stays (HOM-1461)
-    scripts/agent/linear gql 'query { viewer { name } }' [--vars JSON]
+    .ai/platform/engine/pr-flow/kod/linear gql 'query { viewer { name } }' [--vars JSON]
 
 --state takes a state name (Todo, In Progress, Done, ...) or, in `list`, a state type
 (backlog, unstarted, started, completed, canceled). A label is its name or

@@ -281,8 +281,8 @@ class OtherScripts(unittest.TestCase):
 class Allowed(unittest.TestCase):
     def test_archive_dry_run_exact(self):
         # HOM-1427: the dry run runs without approval; a wildcard would also let --apply through
-        linear = [a for a in ab.ALLOWED if "scripts/agent/linear" in a]
-        self.assertEqual(linear, ["Bash(scripts/agent/linear archiwizuj-zakonczone)"])
+        linear = [a for a in ab.ALLOWED if ".ai/platform/engine/pr-flow/kod/linear" in a]
+        self.assertEqual(linear, ["Bash(.ai/platform/engine/pr-flow/kod/linear archiwizuj-zakonczone)"])
 
 
 if __name__ == "__main__":

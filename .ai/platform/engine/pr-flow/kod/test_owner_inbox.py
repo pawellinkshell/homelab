@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/agent/owner-inbox with a fake Linear API and a fake claude, no network (HOM-220)."""
+"""Tests for .ai/platform/engine/pr-flow/kod/owner-inbox with a fake Linear API and a fake claude, no network (HOM-220)."""
 import contextlib
 import importlib.machinery
 import importlib.util

@@ -194,7 +194,7 @@ class CiPlan(unittest.TestCase):
                      "**Jak sprawdzić:**", "**Co agent zrobi potem:**", "https://github.com/o/r/pull/4"):
             self.assertIn(part, ask)
         self.assertNotIn("docs/", ask)
-        inbox = os.path.join(HERE, "../../../../../scripts/agent/owner-inbox")
+        inbox = os.path.join(HERE, "owner-inbox")
         r = subprocess.run([sys.executable, inbox, "check", "-"], input=ask, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 

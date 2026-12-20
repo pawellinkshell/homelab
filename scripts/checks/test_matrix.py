@@ -214,11 +214,11 @@ class TestSelection(unittest.TestCase):
                 got = oracles([path])
                 self.assertIn("merge-guard-tests", got)
                 self.assertNotIn("agent-tests", got)
-        got = scripts(["scripts/agent/merge_guard/executor.py"])
+        names = {os.path.basename(s) for s in scripts(["scripts/agent/merge_guard/executor.py"])}  # old or new folder
         for want in ("test_merge_guard.py", "test_merge_guard_executor.py", "test_automerge.py",
                      "test_pr_review.py"):
-            self.assertIn("scripts/agent/" + want, got)
-        self.assertNotIn("scripts/agent/test_handoff.py", got)
+            self.assertIn(want, names)
+        self.assertNotIn("test_handoff.py", names)
 
     def test_tryb_runs_the_timer_tests(self):
         """HOM-858 A2: pr-powiadomienia (pr-flow) loads merge_guard/tryb.py."""
@@ -233,9 +233,9 @@ class TestSelection(unittest.TestCase):
                 got = oracles([path])
                 self.assertIn("macierz-tests", got)
                 self.assertNotIn("agent-tests", got)
-        got = scripts(["scripts/agent/macierz"])
+        names = {os.path.basename(s) for s in scripts(["scripts/agent/macierz"])}  # old or new folder
         for want in ("test_macierz.py", "test_pojemnosc.py", "test_handoff.py", "test_handoff_par.py"):
-            self.assertIn("scripts/agent/" + want, got)
+            self.assertIn(want, names)
 
     def test_hub_scripts_run_every_agent_test(self):
         """HOM-858 A4: scripts used by many others keep the full suite."""

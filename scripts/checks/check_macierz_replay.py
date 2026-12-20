@@ -2,7 +2,7 @@
 """Replay of the executability matrix on the last 14 days of history (HOM-384).
 
 Oracle `macierz-replay` of the Verifiability Matrix, stage `advisory` (HOM-859): a change to
-scripts/agent/macierz (or its pojemnosc) lists it, but run_checks.py never runs it. The nightly timer
+.ai/platform/engine/pr-flow/kod/macierz (or its pojemnosc) lists it, but run_checks.py never runs it. The nightly timer
 ct103-macierz-replay (HOM-873) replays origin/main for the Homepage tile; run this by hand in CT 103
 (about 20 s since HOM-863) when a PR changes the decision rules. Runs
 `macierz replay --od <14 days ago> --bazowa <merge base with HOMELAB_BASE>`
