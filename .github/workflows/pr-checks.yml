@@ -104,11 +104,11 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           printf '%s\n' "$PR_BODY" > "$RUNNER_TEMP/opis.md"
-          python3 scripts/checks/check_forma.py pr --title "$PR_TITLE" --body-file "$RUNNER_TEMP/opis.md" --base "$BASE_SHA"
+          python3 .ai/platform/engine/checks/kod/check_forma.py pr --title "$PR_TITLE" --body-file "$RUNNER_TEMP/opis.md" --base "$BASE_SHA"
 
       - name: Mapa adresów IP (192.168.51.x)
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
-        run: python3 scripts/checks/check_ip_map.py
+        run: python3 .ai/platform/engine/checks/kod/check_ip_map.py
 
       - name: Skonfiguruj Python (venv)
         id: python
@@ -121,7 +121,7 @@ jobs:
         if: ${{ !cancelled() && steps.python.outcome == 'success' }}
         run: |
           pip install 'pyyaml>=6,<7'
-          python3 scripts/checks/check_homepage.py
+          python3 .ai/platform/engine/checks/kod/check_homepage.py
 
       - name: Konfiguracja Homepage (docker compose config)
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}

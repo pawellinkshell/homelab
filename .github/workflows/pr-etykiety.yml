@@ -36,10 +36,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_ETYKIETY_GH: gh
           PR: ${{ github.event.pull_request.number || inputs.pr }}
-        run: python3 scripts/agent/pr-etykiety $PR --bez-linear
+        run: python3 .ai/platform/engine/pr-flow/kod/pr-etykiety $PR --bez-linear
       - name: Twierdzenia o CI w opisie (SHA głowy)
         if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.action != 'closed' }}
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: python3 scripts/checks/check_pr_ci_claim.py
+        run: python3 .ai/platform/engine/checks/kod/check_pr_ci_claim.py
