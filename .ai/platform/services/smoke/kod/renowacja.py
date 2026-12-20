@@ -445,7 +445,7 @@ def jev_pass(state, dry, ocena=None):
                         "po rebase Renovate może go scalić")
                 comment(num, f"{'⏸️' if verdict == 'stop' else '⚠️'} `renowacja`: {what}. "
                              f"{held}. Decyzja właściciela: przeczytać informacje o wydaniu, "
-                             f"„Ready for review”, merge. Pomiar: docs/jev.md, „Renovate: "
+                             f"„Ready for review”, merge. Pomiar: .ai/platform/engine/jev/kod/README.md, „Renovate: "
                              f"informacje o wydaniu” (HOM-302).", dry)
         print(f"renowacja: PR #{num} {sha[:8]}: Jev {verdict}"
               + (f" {score:.2f}" if score is not None else ""))

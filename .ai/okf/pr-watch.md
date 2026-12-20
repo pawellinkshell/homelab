@@ -3,8 +3,8 @@ type: Module
 description: PR watch session hook: heartbeat, detached scan, merge/conflict/red-CI context notes, handoff of abandoned conflicting PRs.
 domain: agent-factory
 code_refs: [.claude/hooks/pr-watch.py]
-docs: [docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
+docs: [.ai/platform/standards/handoff/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-20T21:30:34Z}
 stale_after: "2027-02-21"
 ---
 # PR watch hook

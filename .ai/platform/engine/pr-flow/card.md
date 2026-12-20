@@ -3,8 +3,8 @@ type: Guide
 description: Engine part pr-flow - the path of a PR from CI to merge and deploy (merge-guard, pr-review, automerge classes, PR timer) and the event ledger behind it; routed to the older cards.
 domain: agent-factory
 code_refs: [.ai/platform/engine/pr-flow/kod/**]
-docs: [docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T20:48:36Z}
+docs: [.ai/platform/standards/handoff/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-20T21:30:34Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: pr-flow (merge-guard and the PR path)

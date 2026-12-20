@@ -922,7 +922,7 @@
 - Dostęp do hostów:
     - Czynności agentów:
         icon: mdi-clipboard-text-clock-outline
-        href: https://github.com/pawellinkshell/homelab/blob/main/docs/claude-gate.md
+        href: https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/claude-gate/kod/README.md#bramka-pasa-2-polecenia-root-agenta-bez-kliknięcia
         description: Dzienny zapis pasów 1–3 na pve (liczba, odmowy, zatrzymane przez Jev) · z raportu aktualizacji co godzinę
         widget:
           type: customapi
@@ -942,7 +942,7 @@
               label: 7 dni
     - pve-op:
         icon: mdi-shield-key-outline
-        href: https://github.com/pawellinkshell/homelab/blob/main/docs/pve-op.md
+        href: https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/pve-op/kod/README.md#pve-op-operacje-root-dla-agentów
         description: Operacje root agentów na pve z zamkniętej listy · bez przełącznika · z limitem dziennym i logiem
         widget:
           type: customapi
@@ -964,7 +964,7 @@
               label: Wersja (self-update)
     - Bramka pasa 2:
         icon: mdi-gate
-        href: https://github.com/pawellinkshell/homelab/blob/main/docs/claude-gate.md
+        href: https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/claude-gate/kod/README.md#bramka-pasa-2-polecenia-root-agenta-bez-kliknięcia
         description: Polecenia root agenta przy włączonym przełączniku · twarde reguły → lista odczytu → Jev · zatrzymane idą do kliknięcia (pve-ask)
         widget:
           type: customapi
@@ -986,7 +986,7 @@
               label: Wcześniej
     - Bramka podglądu:
         icon: mdi-eye-lock-outline
-        href: https://github.com/pawellinkshell/homelab/blob/main/docs/bramka-podgladu.md
+        href: https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/bramka/kod/README.md#bramka-podglądu-dla-agentów
         description: Agenci oglądają Immicha, Paperlessa, PVE (i HA, wstrzymane) tylko do odczytu · zapis → 403 · wyjątek :8206 aliasy i obszary w HA z listy (CT 103) · CT 108 · 192.168.51.25
         lan: 192.168.51.25:8200
         tailscale: trasa
@@ -996,7 +996,7 @@
         siteMonitor: http://192.168.51.25:8200/zdrowie
     - Przeglądarka agentów:
         icon: mdi-web
-        href: https://github.com/pawellinkshell/homelab/blob/main/docs/bramka-podgladu.md#przeglądarka-dla-agentów
+        href: https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/bramka/kod/README.md#przeglądarka-dla-agentów
         description: Chromium (Playwright MCP) dla agentów · widzi tylko bramkę podglądu · CT 108
         siteMonitor: http://192.168.51.25:8205/zdrowie
 

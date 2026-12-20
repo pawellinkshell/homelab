@@ -24,11 +24,11 @@ Silnik przebiegów agentów w CT 104 to Orca (`orcad`, rejestr przebiegów `orca
 | `claude-managed-settings.json` | `/etc/claude-code/managed-settings.json` (644, root) — hooki `PreToolUse`: bramka Jev (HOM-74) i macierz akcji (HOM-395); instaluje `homelab-repo-sync` |
 | `../claude-code/managed-settings.d/10-wspolne.json` | `/etc/claude-code/managed-settings.d/10-wspolne.json` (644, root) — ustawienia globalne Claude Code wspólne z CT 103 i laptopem: effort, autokompakcja, limity wyjścia, wyłączone skille i konektory ([HOM-718](../../claude-code/kod/README.md#ustawienia-wspólne-hom-718)); instaluje `homelab-repo-sync` |
 | `codex-requirements.toml`, `codex-managed-config.toml` | `/etc/codex/requirements.toml`, `/etc/codex/managed_config.toml` (644, root) — polityka Codex dla kroków agentów Orca: ta sama bramka Jev jako hook zarządzany, piaskownica tylko `read-only` albo `workspace-write`, bez sieci (HOM-660); instaluje `homelab-repo-sync` |
-| `../../.claude/hooks/macierz-akcji.py` | `/usr/local/lib/jev-gate/macierz-akcji.py` (644, root) — macierz akcji: sesja z rolą edytuje tylko swój Bounded Context (HOM-395, [opis](../../../../../docs/agent-handoff.md)); instaluje `homelab-repo-sync` |
+| `../../.claude/hooks/macierz-akcji.py` | `/usr/local/lib/jev-gate/macierz-akcji.py` (644, root) — macierz akcji: sesja z rolą edytuje tylko swój Bounded Context (HOM-395, [opis](../../../standards/handoff/README.md)); instaluje `homelab-repo-sync` |
 | `../../jev/kod/gate.py`, `jev.py` | `/usr/local/lib/jev-gate/` (644, root) — bramka poleceń agenta (HOM-74); instaluje `homelab-repo-sync` z `.ai/platform/engine/jev/kod/` |
 | `../../../../orca/host-op/hostop.py` | `/usr/local/lib/host-op/hostop.py` (644, root) — sprawdzenie planu i wykonanie w workflow `host-op` (HOM-82); instaluje `homelab-repo-sync` |
 
-**Aktualizacja plików po merge'u:** `ssh pve-op deploy orca` (z CT 103 albo CT 104) instaluje pliki z tabeli według [`manifest.json`](manifest.json), z wyjątkiem plików bramki Jev (instaluje je `homelab-repo-sync`). Opis: [docs/pve-op.md](../../../../../docs/pve-op.md#wdrożenie-z-repo-deploy).
+**Aktualizacja plików po merge'u:** `ssh pve-op deploy orca` (z CT 103 albo CT 104) instaluje pliki z tabeli według [`manifest.json`](manifest.json), z wyjątkiem plików bramki Jev (instaluje je `homelab-repo-sync`). Opis: [.ai/platform/services/pve-op/kod/README.md](../../../services/pve-op/kod/README.md#wdrożenie-z-repo-deploy).
 
 ## Instalacja (wykonane 2026-11-07)
 
@@ -180,7 +180,7 @@ Instalacja i aktualizacja skryptu: `ssh pve-op deploy orca` (tabela wyżej). Zal
 
 ## Bramka poleceń: Jev (HOM-74)
 
-Każde wywołanie narzędzia przez agenta Claude w CT 104 (Bash, Read, Edit, Write, Grep, Glob) przechodzi najpierw przez hook `PreToolUse`. Kolejno działają twarde reguły, lista dozwolonych i ocena ryzyka przez Jev. Bramka może tylko zablokować, a każdy błąd oznacza blokadę. Zasady i wyniki pomiaru: [docs/jev.md](../../../../../docs/jev.md#bramka-poleceń-w-ct-104-hom-74).
+Każde wywołanie narzędzia przez agenta Claude w CT 104 (Bash, Read, Edit, Write, Grep, Glob) przechodzi najpierw przez hook `PreToolUse`. Kolejno działają twarde reguły, lista dozwolonych i ocena ryzyka przez Jev. Bramka może tylko zablokować, a każdy błąd oznacza blokadę. Zasady i wyniki pomiaru: [.ai/platform/engine/jev/kod/README.md](../../jev/kod/README.md#bramka-poleceń-w-ct-104-hom-74).
 
 - Hook jest w **ustawieniach zarządzanych** `/etc/claude-code/managed-settings.json` (root). Agent (`dev`) nie może go zmienić ani wyłączyć swoimi ustawieniami, a twarde reguły blokują też dostęp do `~/.claude` i `/etc/claude-code`. Wyjątek (HOM-198): recenzent może **czytać** pliki `.claude/` z repozytorium w worktree przebiegu — narzędziami Read/Grep/Glob po pełnej ścieżce w worktree (bez dowiązań wychodzących poza niego) albo przez `git show HEAD:.claude/…` / `git diff <rewizja> -- .claude/` uruchomione w worktree (bez `cd`, bez zmiennych `GIT_*`, bez ścieżek spoza repozytorium, bo wtedy `git diff` sam przechodzi w tryb `--no-index` i czyta pliki przez dowiązania). Zapis, uruchamianie (`python3 .claude/…`) i `cat .claude/…` nadal są zablokowane; testy hooków uruchamia `.ai/platform/engine/checks/kod/run_checks.py`.
 - Kod bramki leży w `/usr/local/lib/jev-gate/` (root) i uruchamia się przez `python3 -I`, więc `PYTHONPATH` ani pliki w worktree go nie podmienią.

@@ -1,5 +1,5 @@
 # Bramka podglądu dla agentów AI (HOM-233). CT 108 `bramka` (192.168.51.25, HOM-309):
-# /usr/local/lib/bramka. Opis: docs/bramka-podgladu.md.
+# /usr/local/lib/bramka. Opis: .ai/platform/engine/bramka/kod/README.md.
 #
 # Each port is one service. A request passes only when all of these hold, in order:
 #   1. it comes from CT 103 (192.168.51.15) or CT 104 (192.168.51.16)        → else 403

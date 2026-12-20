@@ -3,8 +3,8 @@ type: Workflow
 description: PR timer pr-powiadomienia in CT 103: conflict auto-merge, iPhone notices, red CI loop, draft → ready, collect of uncollected review verdicts, owner merges, okf merge driver. Starts no review (merge-guard K7).
 domain: agent-factory
 code_refs: [.ai/platform/engine/pr-flow/kod/pr-powiadomienia, .ai/platform/engine/pr-flow/kod/pr-powiadomienia.timer, .ai/platform/engine/pr-flow/kod/pr-powiadomienia.service, .ai/platform/engine/pr-flow/kod/test_pr_powiadomienia.py]
-docs: [docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
+docs: [.ai/platform/standards/handoff/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-20T21:30:34Z}
 stale_after: "2027-02-21"
 ---
 # PR timer (pr-powiadomienia)

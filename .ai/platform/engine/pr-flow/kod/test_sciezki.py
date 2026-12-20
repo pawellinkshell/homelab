@@ -48,7 +48,6 @@ READERS = (
 
 # Files that name an old path on purpose (A1); globs, '*' crosses '/'.
 OLD_PATHS = {
-    "docs/*": "owner pages, HOM-1874 moves them",
     "*.jsonl": "recorded data",
     "*/jev/kod/data/*": "recorded data",
     "*aag_bench*": "a frozen benchmark",

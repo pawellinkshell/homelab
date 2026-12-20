@@ -3,8 +3,8 @@ type: Guide
 description: Engine part claude-gate - the owner's lane 2 toggle and judge for `ssh pve|asus` and lane 3 owner approval; routed to the gate folder and standard host-access.
 domain: agent-factory
 code_refs: [.ai/platform/engine/claude-gate/kod/**]
-docs: [docs/claude-gate.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T14:50:04Z}
+docs: [.ai/platform/engine/claude-gate/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-20T21:30:34Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: claude-gate

@@ -27,7 +27,7 @@ Dlatego najwięcej daje krótka sesja, a dopiero potem tańszy model.
 
 ## Zasady dla agentów
 
-1. Krótkie sesje: przekazanie do nowej sesji po każdym etapie i gdy kontekst przekroczy ok. 150 tys. tokenów ([Przekazanie pracy agenta](agent-handoff.md)).
+1. Krótkie sesje: przekazanie do nowej sesji po każdym etapie i gdy kontekst przekroczy ok. 150 tys. tokenów ([Przekazanie pracy agenta](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/standards/handoff/README.md)).
 2. Jedna sesja w tle naraz.
 3. Mniej danych w kontekście: przycinanie wyników poleceń, fragmenty plików, tylko potrzebne pola z Lineara.
 4. Sprawdzenia stanu bez agenta (`pve-op`, `.ai/platform/engine/orca/kod/rejestr.py`, `pve-diag`).

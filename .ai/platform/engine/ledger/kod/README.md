@@ -1,6 +1,6 @@
 # ledger: dziennik zdarzeń fabryki
 
-Skrypty wspólnego dziennika zdarzeń agentów w CT 103. Opis dla właściciela jest w [docs/agent-handoff.md](../../../../../docs/agent-handoff.md), a fakty dla agentów w [karcie ledger](../card.md).
+Skrypty wspólnego dziennika zdarzeń agentów w CT 103. Opis dla właściciela jest w [.ai/platform/standards/handoff/README.md](../../../standards/handoff/README.md), a fakty dla agentów w [karcie ledger](../card.md).
 
 | Skrypt | Co robi |
 |---|---|

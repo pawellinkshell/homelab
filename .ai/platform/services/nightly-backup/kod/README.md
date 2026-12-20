@@ -111,7 +111,7 @@ Każdy krok łańcucha dopisuje jedną linię JSON do `/mnt/crucial/zrzuty-stan/
 | `sprawdzenie` | `vzdump-check.service` o 06:00 ([`.ai/platform/services/vzdump-check/kod`](../../vzdump-check/kod/README.md)) | ok/blad |
 | `poza-domem` | `kopia-poza-domem.service` | start, ok/przerwane/blad |
 
-Bez podanego wyniku skrypt bierze go z systemd (`SERVICE_RESULT`: `success` → ok, `timeout` → przerwane, inne → blad). Pole `noc` to data początku nocy: czas minus 45 min (budzenie rusza o 01:00), a dla `poza-domem` minus 1 h 45 min, więc kopia poza domem kończąca się o 01:30 zostaje w swojej nocy. Skrypt nigdy nie psuje kroku: błąd to linia w dzienniku systemd i kod 0; bez zamontowanego Crucial nic nie zapisuje (brak kroku to sygnał). Plik czyta z CT 103 `.ai/platform/engine/ledger/kod/zdarzenia-hostow` (przez `ssh docker`), sprawdza komplet kroków i przy braku albo błędzie zakłada zadanie: [agent-handoff.md](../../../../../docs/agent-handoff.md#wdrożenia-i-nocna-kopia-w-dzienniku-hom-386). Wdrożyć najpierw `nightly-backup`, potem `vzdump-check` (jego jednostka woła `kopia-zdarzenie`; brak pliku jest ignorowany).
+Bez podanego wyniku skrypt bierze go z systemd (`SERVICE_RESULT`: `success` → ok, `timeout` → przerwane, inne → blad). Pole `noc` to data początku nocy: czas minus 45 min (budzenie rusza o 01:00), a dla `poza-domem` minus 1 h 45 min, więc kopia poza domem kończąca się o 01:30 zostaje w swojej nocy. Skrypt nigdy nie psuje kroku: błąd to linia w dzienniku systemd i kod 0; bez zamontowanego Crucial nic nie zapisuje (brak kroku to sygnał). Plik czyta z CT 103 `.ai/platform/engine/ledger/kod/zdarzenia-hostow` (przez `ssh docker`), sprawdza komplet kroków i przy braku albo błędzie zakłada zadanie: [agent-handoff.md](../../../standards/handoff/README.md#wdrożenia-i-nocna-kopia-w-dzienniku-hom-386). Wdrożyć najpierw `nightly-backup`, potem `vzdump-check` (jego jednostka woła `kopia-zdarzenie`; brak pliku jest ignorowany).
 
 ## Listy kopii z `module.yaml` ([HOM-1031](https://linear.app/pawel-linkshell-homelab/issue/HOM-1031))
 
@@ -533,7 +533,7 @@ Hasło restica się nie zmienia, snapshoty zostają.
 | Zobaczyć cel wszystkich kopii | ASUS PBS: datastore `wd12`, `/mnt/datastore/wd12` |
 | Wyłączyć auto-merge PR agenta | CT 103, konto `claude`: `touch ~/.config/homelab/automerge-disabled` ([opis](../../../../../docs/pr-review.md)) |
 | Wyłączyć testy regresji agentów | Cotygodniowe i po aktualizacji Claude Code: `wlaczona: false` przy `homelab/agent-eval` w `.ai/orca/automatyzacje.yaml`, przez PR, potem `automatyzacje apply` ([opis](../../../../modules/agent-eval/kod/README.md)) |
-| Wyłączyć przekazywanie pracy do nowej sesji agenta | CT 103, konto `claude`: `touch ~/.config/homelab/handoff-disabled` ([opis](../../../../../docs/agent-handoff.md)) |
+| Wyłączyć przekazywanie pracy do nowej sesji agenta | CT 103, konto `claude`: `touch ~/.config/homelab/handoff-disabled` ([opis](../../../standards/handoff/README.md)) |
 | Otworzyć gotowe notatki | [Główny README](../../../../../README.md#gotowe-notatki-proxmox) |
 
 ### Schemat wykonania

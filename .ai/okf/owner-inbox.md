@@ -3,8 +3,8 @@ type: Workflow
 description: Owner inbox: „Właściciel · do zrobienia” session, .ai/platform/engine/pr-flow/kod/owner-inbox commands, ct103-owner-inbox timer, CT 103 schedules.
 domain: agent-factory
 code_refs: [.ai/platform/engine/pr-flow/kod/owner-inbox, .ai/platform/engine/pr-flow/kod/test_owner_inbox.py, .ai/infra/compute/claude/kod/ct103-owner-inbox.timer, .ai/infra/compute/claude/kod/ct103-zadanie@.service, .ai/infra/compute/claude/kod/ct103-zadanie-alarm, .ai/infra/compute/claude/kod/ct103-zadanie-alarm@.service, .ai/infra/compute/claude/kod/test_ct103_zadanie_alarm.py]
-docs: [docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
+docs: [.ai/platform/standards/handoff/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-20T21:30:34Z}
 stale_after: "2027-02-21"
 ---
 # Owner inbox

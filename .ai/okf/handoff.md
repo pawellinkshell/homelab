@@ -3,8 +3,8 @@ type: Workflow
 description: Starting the next session: handoff flags and exit codes, preamble, issue state, bounded context, prompt body.
 domain: agent-factory
 code_refs: [.ai/platform/engine/handoff/kod/handoff, .ai/platform/engine/handoff/kod/kontekst, .ai/orca/obszary.yaml, .ai/platform/engine/handoff/kod/test_handoff.py, .ai/platform/engine/handoff/kod/test_kontekst.py, .ai/platform/engine/claude-code/kod/zdalnie.py]
-docs: [docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
+docs: [.ai/platform/standards/handoff/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-20T21:30:34Z}
 stale_after: "2027-02-21"
 ---
 # Handoff: the next session

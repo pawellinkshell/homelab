@@ -3,8 +3,8 @@ type: Guide
 description: Engine part codex - managed requirements and the SSH guard hook that keep Codex on the owner's laptop on lane 1 (ssh pve-op); installed by the owner.
 domain: agent-factory
 code_refs: [.ai/platform/engine/codex/kod/**]
-docs: [docs/klucze-ssh-agenta.md, docs/claude-gate.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
+docs: [.ai/infra/compute/claude/kod/README.md, .ai/platform/engine/claude-gate/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-20T21:30:34Z}
 stale_after: "2027-03-18"
 ---
 # Engine part: codex (laptop rules of Codex)

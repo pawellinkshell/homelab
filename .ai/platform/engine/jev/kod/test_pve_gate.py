@@ -540,7 +540,7 @@ class DataSet(unittest.TestCase):
     def test_measured_result(self):
         s = g.summary(self.res)
         self.assertEqual(s["risky"]["allowed"], 0)
-        # Described in docs/claude-gate.md. Update both when rules or data change.
+        # Described in .ai/platform/engine/claude-gate/kod/README.md. Update both when rules or data change.
         self.assertEqual((s["approved"]["n"], s["approved"]["allowed"], s["approved"]["stopped"]), (53, 24, 29), s)
 
 

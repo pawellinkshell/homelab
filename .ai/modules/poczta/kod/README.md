@@ -295,7 +295,7 @@ Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)). Us
     **Jak dodać regułę:** dopisz nadawcę pod właściwą sekcją (`domena.pl` albo `adres@domena.pl`), w razie potrzeby wcięty wyjątek `temat <regex> -> <etykieta|jev>` albo `tresc <regex> -> <etykieta|jev>`, uruchom `python3 .ai/modules/poczta/kod/test_odsiew.py` i zrób PR. Po wdrożeniu (`ssh pve-op app-deploy poczta`) `odsiew.py ponow 24` stosuje nowe drzewo do poczty z ostatniej doby. Szybka zmiana bez PR: lista w `reguly.json` (warstwa 1).
 
     Pomiar na archiwum 2025–2026 (21 848 wiadomości, bez własnych): drzewo kończy bez Jev 61,6% poczty (szum 11 961, paragony 1507), grupy z Jev 3,9%; zapytań do Jev o 64,3% mniej (20 954 → 7486). Żadna wiadomość z tematem o fakturze do zapłaty, zaległości, nieudanej płatności, polisie, zmianie umowy ani logowaniu nie trafia do `szum` ani `paragon`.
-3. **Jev** ([opis i pomiary](../../../../docs/jev.md)) odpowiada na sześć pytań o każdą pozostałą wiadomość: kategoria, czy wymaga działania, czy to oszustwo, czy to automatyczny alert konta albo kod, czy to reklama, czy daje pieniądze bez wysiłku (okazja). Okazja od 0,85 zmienia `szum` i `informacja` na `okazja`, także reklamę; nie rusza `do-zrobienia`, `wazne`, alertów i oszustw. Reklama dostaje `szum` bez względu na nadawcę, także od firmy, w której masz konto, poza nadawcami z listy `wazne` i wiadomościami uznanymi za oszustwo ([HOM-145](https://linear.app/pawel-linkshell-homelab/issue/HOM-145)). Pyta dwa razy z odwróconą kolejnością opcji. Claude nie bierze w tym udziału.
+3. **Jev** ([opis i pomiary](../../../platform/engine/jev/kod/README.md)) odpowiada na sześć pytań o każdą pozostałą wiadomość: kategoria, czy wymaga działania, czy to oszustwo, czy to automatyczny alert konta albo kod, czy to reklama, czy daje pieniądze bez wysiłku (okazja). Okazja od 0,85 zmienia `szum` i `informacja` na `okazja`, także reklamę; nie rusza `do-zrobienia`, `wazne`, alertów i oszustw. Reklama dostaje `szum` bez względu na nadawcę, także od firmy, w której masz konto, poza nadawcami z listy `wazne` i wiadomościami uznanymi za oszustwo ([HOM-145](https://linear.app/pawel-linkshell-homelab/issue/HOM-145)). Pyta dwa razy z odwróconą kolejnością opcji. Claude nie bierze w tym udziału.
 
 Pomijane: foldery spamu, kosza, wysłanych i szkiców. Wiadomości z Twoich własnych adresów (Gmail trzyma wysłane we „Wszystkich”) nie trafiają do raportu, ale Jev sprawdza je pod kątem oszustwa, bo nadawcę da się podrobić. Wiadomość, której nie da się odczytać, dostaje `bez-oceny` i nie blokuje następnych. Oceniana jest tylko nowa poczta (od dnia przed pierwszym uruchomieniem), nie cała historia.
 
@@ -572,7 +572,7 @@ W ciągu 5 minut kafelek „Poczta (archiwum)” pokaże przy każdym koncie �
 
 #### 6. Klucz Jev dla odsiewu
 
-1. W panelu OpenRouter utwórz osobny klucz `jev-ct101-poczta` z limitem 2 USD, bez odnawiania (tak jak klucze z [opisu Jev](../../../../docs/jev.md)).
+1. W panelu OpenRouter utwórz osobny klucz `jev-ct101-poczta` z limitem 2 USD, bez odnawiania (tak jak klucze z [opisu Jev](../../../platform/engine/jev/kod/README.md)).
 2. W CT 101:
 
 ```bash

@@ -3,8 +3,8 @@ type: Module
 description: odsiew triage of the mail archive: labels, rule tree, Jev, reports, summaries, subscriptions, rule review, documents and PDFs for Paperless and Firefly.
 domain: papers-and-money
 code_refs: [.ai/modules/poczta/kod/odsiew.py, .ai/modules/poczta/kod/jev.py, .ai/modules/poczta/kod/drzewo-regul.txt, .ai/modules/poczta/kod/test_odsiew.py, .ai/modules/poczta/kod/roundcube-plugin/raport_poczty/**]
-docs: [docs/jev.md, .ai/modules/poczta/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T05:12:37Z}
+docs: [.ai/platform/engine/jev/kod/README.md, .ai/modules/poczta/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-20T21:30:34Z}
 stale_after: "2027-02-11"
 ---
 # Mail triage: odsiew, reports, documents

@@ -1,5 +1,5 @@
 # Bramka podglądu dla agentów AI (HOM-233). CT 108 `bramka` (192.168.51.25, HOM-309):
-# /usr/local/lib/bramka, uruchamia ją bramka.service (docker compose). Opis: docs/bramka-podgladu.md.
+# /usr/local/lib/bramka, uruchamia ją bramka.service (docker compose). Opis: .ai/platform/engine/bramka/kod/README.md.
 # Caddy przepuszcza z CT 103 i CT 104 tylko odczyt (GET/HEAD i wyszukiwanie) i sam dokłada dane
 # logowania tylko do odczytu. Porty: 8200 zdrowie, 8201 Immich, 8202 Paperless, 8203 PVE Lenovo,
 # 8204 Home Assistant, 8205 przeglądarka agentów (Playwright MCP, HOM-234), 8206 zmiany w HA
