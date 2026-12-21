@@ -7,6 +7,7 @@ Sprawdzanie wyniku `vzdump` to osobny komponent: [`.ai/platform/services/vzdump-
 ## Przebieg
 
 ```text
+20:40  wake-asus-wieczor.timer --> listwa + WoL do 21:30, ASUS robi kopię iPhone'a i sam się wyłącza (HOM-1967)
 01:00  wake-pbs-for-backup.timer --> listwa + WoL, czekaj na PBS :8007 (do 02:00)
 02:00  zadanie vzdump (jobs.cfg, all=1) --> pbs-wd12
        hook immich-after-vzdump: job-start dla pbs-wd12 (HOM-227, nigdy nie przerywa vzdump)
@@ -54,6 +55,8 @@ Gdy WoL się nie uda, `vzdump` do `pbs-wd12` kończy się błędem, hook urucham
 | `wake-pbs-for-backup.service` | `/etc/systemd/system/wake-pbs-for-backup.service` | `0644` |
 | `wake-pbs-for-backup.timer` | `/etc/systemd/system/wake-pbs-for-backup.timer` | `0644` |
 | `wake-pbs-for-backup-time.conf` | `/etc/systemd/system/wake-pbs-for-backup.timer.d/time.conf` (godzina 01:00) | `0644` |
+| `wake-asus-wieczor.service` | `/etc/systemd/system/wake-asus-wieczor.service` | `0644` |
+| `wake-asus-wieczor.timer` | `/etc/systemd/system/wake-asus-wieczor.timer` | `0644` |
 | `immich-after-vzdump` | `/usr/local/sbin/immich-after-vzdump` (hook) | `0700` |
 | `zrzuty-baz` | `/usr/local/sbin/zrzuty-baz` (zrzuty baz do `/mnt/crucial/zrzuty` przed kopią poza domem, opis niżej) | `0700` |
 | `wait-for-vzdump` | `/usr/local/sbin/wait-for-vzdump` | `0700` |
@@ -90,7 +93,7 @@ ssh pve-op deploy nightly-backup        # instalacja plików z origin/main
 ssh pve-op deploy-diff nightly-backup   # po instalacji: wszystkie pliki "same"
 ```
 
-Usługi są jednorazowe, więc nic nie jest restartowane; timery `wake-pbs-for-backup`, `kopia-poza-domem` i `kopia-poza-domem-narzedzia` zostają włączone. Ten ostatni 10 minut po włączeniu instaluje restic i rclone. Komponent musi być na liście `[deploy]` w `/etc/pve-op/policy.toml` na hoście (polityka `pve-op` jest instalowana osobno, poziom 3).
+Usługi są jednorazowe, więc nic nie jest restartowane; timery `wake-pbs-for-backup`, `wake-asus-wieczor`, `kopia-poza-domem` i `kopia-poza-domem-narzedzia` zostają włączone. Ten ostatni 10 minut po włączeniu instaluje restic i rclone. Komponent musi być na liście `[deploy]` w `/etc/pve-op/policy.toml` na hoście (polityka `pve-op` jest instalowana osobno, poziom 3).
 
 Sprawdzenie po pierwszej nocy:
 
@@ -626,6 +629,7 @@ Timer WoL uruchamia się o `01:00` ([HOM-1470](https://linear.app/pawel-linkshel
 | `/usr/local/sbin/wake-pbs-for-backup` | Wysyła WoL do ASUS-a, ponawia pakiety i czeka na PBS do 02:00 (ręczne „Włącz” w dzień: 15 minut) | Sukces 2026-11-05: PBS odpowiedział około 01:46 po uruchomieniu timera o 01:45 (wtedy obowiązującej godzinie; obecnie 01:00) |
 | `wake-pbs-for-backup.service` | Uruchamia skrypt WoL jako usługę jednorazową | Zakończyła się z `SUCCESS` |
 | `wake-pbs-for-backup.timer` | Harmonogram wybudzania hosta kopii | Włączony; codziennie `01:00` (potwierdzone 2026-11-06) |
+| `wake-asus-wieczor.timer` / `.service` | Wieczorne wybudzenie ASUS-a o 20:40 do kopii iPhone'a: ten sam `wake-pbs-for-backup` (listwa przez HA i WoL), ponawianie do 21:30, bez zdarzeń `kopia-zdarzenie`; bez `Persistent`, więc opuszczony wieczór nie budzi ASUS-a później ([HOM-1967](https://linear.app/pawel-linkshell-homelab/issue/HOM-1967)) | Czeka na wdrożenie po instalacji trybu wieczornego na ASUS-ie ([HOM-1966](https://linear.app/pawel-linkshell-homelab/issue/HOM-1966)) |
 
 Adresy używane przez skrypt WoL — każdy cel jest osobnym wierszem:
 
@@ -694,7 +698,7 @@ Uruchamiaj te polecenia na **Lenovo PVE `pve` (`192.168.51.10`)**, o ile opis ni
 
 | Co sprawdzić | Polecenie |
 |---|---|
-| Timery WoL i wyniku `vzdump` | `systemctl list-timers wake-pbs-for-backup.timer vzdump-check.timer` |
+| Timery WoL i wyniku `vzdump` | `systemctl list-timers wake-pbs-for-backup.timer wake-asus-wieczor.timer vzdump-check.timer` |
 | Zgodność plików z repo (CT 103) | `ssh pve-op deploy-diff nightly-backup` (wynik `same`) |
 | Stan usług | `systemctl status wake-pbs-for-backup.service immich-library-backup.service --no-pager -l` |
 | Logi z nocy | `journalctl -u wake-pbs-for-backup.service -u immich-library-backup.service -u vzdump-check.service --since today --no-pager` |
