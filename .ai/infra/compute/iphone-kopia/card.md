@@ -7,7 +7,7 @@ description: Compute unit CT 201 `iphone-kopia` on node asus (192.168.51.18) - p
 domain: data-continuity
 code_refs: [.ai/infra/compute/iphone-kopia/kod/**]
 docs: [.ai/infra/compute/iphone-kopia/kod/README.md, .ai/modules/iphone-kopia/kod/README.md, .ai/infra/nodes/network/kod/README.md, .ai/platform/services/nightly-backup/kod/README.md, .ai/modules/homepage/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-21T21:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-21T19:30:00Z}
 stale_after: "2027-03-04"
 ---
 # Compute `iphone-kopia`: CT 201

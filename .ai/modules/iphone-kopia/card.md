@@ -4,7 +4,7 @@ description: Module iphone-kopia - the evening encrypted iPhone backup (ideviceb
 parent: data-continuity
 code_refs: [.ai/modules/iphone-kopia/kod/**, .ai/infra/compute/iphone-kopia/kod/**]
 docs: [.ai/modules/iphone-kopia/kod/README.md, .ai/platform/services/nightly-backup/kod/README.md, .ai/domains/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-21T21:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-21T19:30:00Z}
 stale_after: "2027-03-04"
 ---
 # Module: iphone-kopia
