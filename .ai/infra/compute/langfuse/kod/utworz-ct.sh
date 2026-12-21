@@ -44,6 +44,7 @@ echo "== Docker, account claude, ssh (krytyczne/kod/ct/setup.sh)"
 pct exec "$CTID" -- rm -rf /root/langfuse-setup
 pct exec "$CTID" -- mkdir -p /root/langfuse-setup
 pct push "$CTID" ../../krytyczne/kod/ct/setup.sh /root/langfuse-setup/setup.sh --perms 0755
+pct push "$CTID" ../../docker/kod/instaluj-docker-apt.sh /root/langfuse-setup/instaluj-docker-apt.sh --perms 0755
 pct push "$CTID" ../../krytyczne/kod/ct/claude.pub /root/langfuse-setup/claude.pub --perms 0644
 pct push "$CTID" ../../krytyczne/kod/53krytyczne-docker /root/langfuse-setup/53krytyczne-docker --perms 0644
 pct exec "$CTID" -- /root/langfuse-setup/setup.sh
