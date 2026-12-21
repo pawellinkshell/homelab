@@ -4212,7 +4212,7 @@
    "host": "pve"
   },
   "iphone-kopia-noc.timer": {
-   "name": "Kopia iPhone'a (noc)",
+   "name": "Kopia iPhone'a (wieczór)",
    "area": "kopie",
    "host": "ASUS"
   },
