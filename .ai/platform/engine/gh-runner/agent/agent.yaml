@@ -6,8 +6,8 @@ domain: agent-factory
 model: sonnet            # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/platform/services/gh-runner/agent/card.md
-  - .ai/platform/services/gh-runner/agent/generated.md
+  - .ai/platform/engine/gh-runner/card.md
+  - .ai/platform/engine/gh-runner/generated.md
   - .ai/okf/agent-workflow.md
   - .ai/domains/agent-factory/domena.yaml
 workflows: [homelab-pr, pr-review]
@@ -19,7 +19,7 @@ tools:
     - ssh pve-op status 105 actions.runner.pawellinkshell-homelab.gh-runner.service
     - ssh pve-op restart 105 actions.runner.pawellinkshell-homelab.gh-runner.service
     - ssh pve-op apt-upgrade 105
-write_paths: [.ai/platform/engine/gh-runner/kod/**, .ai/platform/services/gh-runner/agent/card.md, .ai/platform/services/gh-runner/agent/generated.md]
+write_paths: [.ai/platform/engine/gh-runner/kod/**, .ai/platform/engine/gh-runner/card.md, .ai/platform/engine/gh-runner/generated.md]
 never:
   - open the runner firewall to the LAN or tailnet
   - edit .github/workflows (owner)

@@ -6046,12 +6046,12 @@ const DATA = {
   {
    "name": "claude-code",
    "path": "../platform/engine/claude-code/card.md",
-   "desc": "Engine part claude-code - CT 103, the resident Claude Code agent host - sessions, handoff, managed settings, hooks and usage, routed to the host folder and the older cards."
+   "desc": "CT 103 `claude` (192.168.51.15): Claude Code Remote Control sessions, handoff, managed settings, hooks, usage timer; engine part claude-code."
   },
   {
    "name": "claude-gate",
    "path": "../platform/engine/claude-gate/card.md",
-   "desc": "Engine part claude-gate - the owner's lane 2 toggle and judge for `ssh pve|asus` and lane 3 owner approval; routed to the gate folder and standard host-access."
+   "desc": "claude-gate on pve and ASUS: owner toggle for lane 2 `ssh pve|asus`, hard rules, read list, Jev judge, log and snapshot, lane 3 owner approval; owner installs."
   },
   {
    "name": "codex",
@@ -6061,7 +6061,7 @@ const DATA = {
   {
    "name": "gh-runner",
    "path": "../platform/engine/gh-runner/card.md",
-   "desc": "Engine part gh-runner - CT 105, the one self-hosted GitHub Actions runner that runs the PR checks; routed to the host folder and card agent-workflow."
+   "desc": "CT 105 `gh-runner` (192.168.51.17): the one self-hosted GitHub Actions runner for PR checks, locked down by nftables; engine part gh-runner."
   },
   {
    "name": "handoff",
@@ -6106,7 +6106,7 @@ const DATA = {
   {
    "name": "orca",
    "path": "../platform/engine/orca/card.md",
-   "desc": "Engine part orca - the workflow engine of unattended agent runs in CT 104 (graph files, run registry, local fallback); routed to card orca."
+   "desc": "CT 104 `orca` (192.168.51.16): workflow engine of unattended agent runs, run registry and Orca server behind Caddy basic auth; workflows homelab-pr, pr-review, host-op."
   },
   {
    "name": "pr-flow",
@@ -6142,21 +6142,6 @@ const DATA = {
    "name": "pr-to-deploy",
    "path": "../platform/flows/pr-to-deploy/card.md",
    "desc": "Flow of a Pull Request from CI and local checks through merge-guard review, eval, merge and post-merge deploy with smoke verification and rollback."
-  },
-  {
-   "name": "claude-code",
-   "path": "../platform/services/claude-code/agent/card.md",
-   "desc": "CT 103 `claude` (192.168.51.15): Claude Code Remote Control sessions, handoff, supervisor, usage timer; managed settings in .ai/platform/engine/claude-code/kod."
-  },
-  {
-   "name": "gh-runner",
-   "path": "../platform/services/gh-runner/agent/card.md",
-   "desc": "CT 105 `gh-runner` (192.168.51.17): self-hosted GitHub Actions runner for PR checks, locked down by nftables."
-  },
-  {
-   "name": "orca",
-   "path": "../platform/services/orca/agent/card.md",
-   "desc": "CT 104 `orca` (192.168.51.16): Orca run registry and server behind Caddy basic auth; workflows homelab-pr, pr-review, host-op."
   },
   {
    "name": "handoff",
@@ -6327,11 +6312,6 @@ const DATA = {
    "name": "adguard",
    "path": "../platform/services/adguard/agent/card.md",
    "desc": "CT 102 AdGuard Home (192.168.51.13): primary DNS of the home network; router 192.168.51.1 is the fallback."
-  },
-  {
-   "name": "claude-gate",
-   "path": "../platform/services/claude-gate/agent/card.md",
-   "desc": "claude-gate on pve and ASUS: owner toggle for lane 2 `ssh pve|asus`, hard rules, read list, Jev judge, log and snapshot; owner installs."
   },
   {
    "name": "glances",

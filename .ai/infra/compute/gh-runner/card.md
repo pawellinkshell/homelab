@@ -7,12 +7,12 @@ description: Compute unit CT 105 `gh-runner` on node lenovo (192.168.51.17) - lo
 domain: agent-factory
 code_refs: [.ai/platform/engine/gh-runner/kod/setup.sh, .ai/platform/engine/gh-runner/kod/nftables.conf]
 docs: [.ai/platform/engine/gh-runner/kod/README.md, .ai/infra/nodes/lenovo/kod/README.md, .ai/infra/nodes/network/kod/README.md, .ai/modules/homepage/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
+generated: {by: claude-code/homelab, at: 2026-12-21T09:16:37Z}
 stale_after: "2027-03-04"
 ---
 # Compute `gh-runner`: CT 105
 
-Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenovo). The runner itself is in the host agent folder [gh-runner](../../../platform/services/gh-runner/agent/card.md); this card holds only the container. Sources in brackets.
+Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenovo). The runner itself is in the host agent folder [gh-runner](../../../platform/engine/gh-runner/card.md); this card holds only the container. Sources in brackets.
 
 ## Facts
 - LXC 105 `gh-runner` on `pve`: Debian 13, unprivileged, `nesting=1`, `onboot=1`, 2 cores, 2 GB RAM, 12 GB disk. [`.ai/infra/nodes/lenovo/kod/README.md` „Runner GitHub Actions (CT 105)”]

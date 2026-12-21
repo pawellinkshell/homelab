@@ -1,25 +1,32 @@
 ---
-type: Guide
-description: Engine part gh-runner - CT 105, the one self-hosted GitHub Actions runner that runs the PR checks; routed to the host folder and card agent-workflow.
+type: Module
+description: CT 105 `gh-runner` (192.168.51.17): the one self-hosted GitHub Actions runner for PR checks, locked down by nftables; engine part gh-runner.
 domain: agent-factory
-code_refs: []
+code_refs: [.ai/platform/engine/gh-runner/kod/**, .ai/platform/engine/gh-runner/agent/events.yaml, .ai/platform/engine/gh-runner/agent/invariants.yaml, .ai/platform/engine/gh-runner/agent/agent.yaml]
 docs: [.ai/platform/engine/gh-runner/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T15:35:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-21T09:05:42Z}
 stale_after: "2027-03-04"
 ---
-# Engine part: gh-runner
-
-Part of [engine](../card.md). Host: [gh-runner](okf:infra/compute/gh-runner) (CT 105). Detail stays in the host folder [gh-runner](../../services/gh-runner/agent/card.md); the CI job itself in card [agent-workflow](../../../okf/agent-workflow.md). Sources in brackets.
+# CT 105 `gh-runner` (GitHub Actions runner, engine part gh-runner)
+Part of [engine](../card.md). Infra compute card (tier 0): [infra/compute/gh-runner](../../../infra/compute/gh-runner/card.md). The CI job itself: card [agent-workflow](../../../okf/agent-workflow.md). Rules: `agent/invariants.yaml`; events: `agent/events.yaml`; agent: `agent/agent.yaml`.
 
 ## Facts
-- One workflow `pr-checks.yml`, one job „Sprawdzenia PR”, `runs-on: [self-hosted, homelab]`; no GitHub minutes used. [card agent-workflow; host folder gh-runner]
-- One runner: PR jobs queue; when it is down they wait up to 24 h, then GitHub cancels them. [host folder gh-runner]
-- Jobs run as `runner` without sudo; nftables allows only internet and DNS, the home network, Tailscale and IPv6 are blocked, because jobs run PR code. [host folder gh-runner]
-- CI informs, does not block: run `run_checks.py` locally first; merge-guard reads the run result of the head (part [pr-flow](../pr-flow/card.md)). [card agent-workflow]
+- One workflow `pr-checks.yml`, one job „Sprawdzenia PR”, `runs-on: [self-hosted, homelab]`, after the free Actions minutes ran out (HOM-211/212); no GitHub minutes used.
+- One runner: PR jobs queue; when it is down they wait up to 24 h, then GitHub cancels them.
+- Jobs run as `runner` without sudo; `nftables.conf` allows only internet and DNS (.13, .1); home network, Tailscale and IPv6 blocked, SSH off, because jobs run PR code.
+- CI informs, does not block: run `run_checks.py` locally first; merge-guard reads the run result of the head (part [pr-flow](../pr-flow/card.md)).
+- pve-op: restart `actions.runner.pawellinkshell-homelab.gh-runner.service`, snapshot, apt-upgrade. Setup by `setup.sh` (owner).
 
 ## Do
-- CI stuck in queue: `ssh pve-op status 105 actions.runner.pawellinkshell-homelab.gh-runner.service`, then restart it. [host folder gh-runner]
+1. CI stuck in queue: `ssh pve-op status 105 actions.runner.pawellinkshell-homelab.gh-runner.service`, then restart it.
 
 ## Don't
-- Never open the firewall to the home network or Tailscale. [host folder gh-runner]
-- Never change `.github/workflows/` yourself: give the owner a diff. [host folder gh-runner; `CLAUDE.md` „Changes to the repo”]
+- Never open the firewall to the home network or Tailscale (jobs run PR code).
+- Never change `.github/workflows/` yourself: diff for the owner. [`CLAUDE.md` „Changes to the repo”]
+
+## Check
+- `gh run list -L 3`; runner unit status via pve-op.
+
+## Glossary
+- runner: the self-hosted Actions agent.
+- job: one workflow job from a PR.
