@@ -331,7 +331,7 @@ class Main(Base):
         self.assertEqual(kinds, set(wz.RODZAJE))
         self.assertEqual(set(au.RODZAJE), set(wz.RODZAJE))
         # HOM-1040: only agent-eval is on; linear-agent stays off by the owner's decision (HOM-662).
-        self.assertEqual([e["nazwa"] for e in entries if e["wlaczona"]], ["homelab/agent-eval"])
+        self.assertEqual([e["nazwa"] for e in entries if e["wlaczona"]], ["homelab/agent-eval", "homelab/linear-triaz"])
 
 
 FAKE_ORCA = r'''#!/usr/bin/env python3
