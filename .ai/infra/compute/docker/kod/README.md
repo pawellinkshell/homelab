@@ -10,7 +10,7 @@ Timery CT 103 (renowacja, testy działania, sprzątanie, odczyty dzienników) ł
 command="/usr/local/sbin/ct101-op --ssh",from="192.168.51.15",restrict ssh-ed25519 AAAA… claude@ct103-ct101-op
 ```
 
-Operacje (`ssh docker-op help`): `czytaj <plik z listy>`, `ps <stos>`, `inspect <kontener>` (bez zmiennych środowiska i montowań), `logs <kontener> [<minuty>]`, `sonda <stos>` (paperless: konwersja Gotenberg, poczta: Dovecot widzi INBOX), `df`, `obrazy`, `usun-obraz <id|repo:tag>…` (nigdy `-f`), `cache-prune [wszystko]`. Każde wywołanie trafia do `journalctl -t ct101-op`.
+Operacje (`ssh docker-op help`): `czytaj <plik z listy>`, `ps <stos>`, `inspect <kontener>` (bez zmiennych środowiska i montowań), `logs <kontener> [<minuty>]`, `sonda <stos>` (paperless: konwersja Gotenberg, poczta: Dovecot widzi INBOX), `df`, `obrazy` (identyfikator, tagi, skróty, data utworzenia i rozmiar każdego obrazu oraz obrazy w użyciu), `usun-obraz <id|repo:tag>…` (nigdy `-f`), `cache-prune [wszystko]`. Każde wywołanie trafia do `journalctl -t ct101-op`.
 
 - Klucz: plik `id_ed25519_ct101_op` w CT 103 (odcisk `…YKg`), wpis wyżej w CT 101, alias `docker-op` w CT 103.
 - Działa jako `claude` (grupa `docker`, jak `ssh docker`), bez `sudo`. Plik należy do roota, więc agent nie może sam poszerzyć listy; dlatego nie ma pliku `sudoers`, którego `pve-op deploy` i tak nie instaluje.
