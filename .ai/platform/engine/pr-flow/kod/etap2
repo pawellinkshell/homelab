@@ -105,8 +105,7 @@ MATRIX_FILE = ".ai/verifiability-matrix.json"
 RECENZJA_B = ".ai/platform/engine/pr-flow/kod/recenzja-b"
 RUN_CHECKS = ".ai/platform/engine/checks/kod/run_checks.py"
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
-# HOM-1793: main may hold pve-op in either folder while it moves; the first that has both files wins
-PVE_OP_HOMES = (".ai/platform/services/pve-op/kod", "deploy/pve-op")
+PVE_OP_HOME = ".ai/platform/services/pve-op/kod"  # one folder since the move (HOM-1906)
 POLICY_NAME = "pve-op policy.toml"  # names for messages
 PROGRAM_NAME = "pve-op program"
 # the three parts of a deploy plan are named by their labels, never inferred from words (HOM-1143 B5)
@@ -244,22 +243,16 @@ def deploy_targets(files):
 
 
 def policy_at(rev, cwd=None):
-    """Bytes of (pve-op policy, pve-op program) at `rev`, both from one of PVE_OP_HOMES; OSError when
-    no folder gives both."""
-    errors = []
-    for home in PVE_OP_HOMES:
-        out = []
-        for name in ("policy.toml", "pve-op"):
-            path = "%s/%s" % (home, name)
-            r = subprocess.run(["git", "show", "%s:%s" % (rev, path)], cwd=cwd or ROOT, capture_output=True,
-                               timeout=120)
-            if r.returncode:
-                errors.append("git show %s:%s: %s" % (rev, path, r.stderr.decode(errors="replace").strip()[:200]))
-                break
-            out.append(r.stdout)
-        else:
-            return tuple(out)
-    raise OSError("; ".join(errors))
+    """Bytes of (pve-op policy, pve-op program) at `rev` from PVE_OP_HOME; OSError when either is missing."""
+    out = []
+    for name in ("policy.toml", "pve-op"):
+        path = "%s/%s" % (PVE_OP_HOME, name)
+        r = subprocess.run(["git", "show", "%s:%s" % (rev, path)], cwd=cwd or ROOT, capture_output=True,
+                           timeout=120)
+        if r.returncode:
+            raise OSError("git show %s:%s: %s" % (rev, path, r.stderr.decode(errors="replace").strip()[:200]))
+        out.append(r.stdout)
+    return tuple(out)
 
 
 def policy_source():
