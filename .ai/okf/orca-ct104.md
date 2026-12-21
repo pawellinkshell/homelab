@@ -4,7 +4,7 @@ description: Orca host in CT 104 - Caddy and run registry, orcad, repo sync, ide
 domain: agent-factory
 code_refs: [.ai/platform/engine/orca/kod/**, .ai/orca/host-op/**, .ai/orca/tozsamosci.yaml]
 docs: [.ai/platform/engine/orca/kod/README.md, .ai/platform/engine/pr-flow/kod/README.md, .ai/platform/standards/secrets/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T23:09:50Z}
+generated: {by: claude-code/homelab, at: 2026-12-21T09:16:37Z}
 stale_after: "2027-02-11"
 ---
 # Orca host: CT 104
@@ -12,7 +12,7 @@ stale_after: "2027-02-11"
 Engine card: [orca](orca.md) (workflow files, run registry, nodes); engine part [platform/engine/orca](../platform/engine/orca/card.md); container [infra/compute/orca](okf:infra/compute/orca). Related: [jev-gate](jev-gate.md) (command gate), [agent-eval](agent-eval.md), [pr-review](pr-review.md). The former engine in this CT (stopped in HOM-662, code removed in HOM-1275, HOM-1276, HOM-1571) is in git history only.
 
 ## Facts
-- `homelab-tmp-clean.timer` (CT 104, hourly, as `dev`) removes old temp dirs in `/tmp` (a tmpfs with a fixed inode count, filled on 2026-12-03, HOM-848), finished `~/orca-dev-hom-<n>` clones and an oversized npm cache (HOM-1356: `/` was 100 % full on 2026-12-09; rule and limits in the card [orca](../platform/services/orca/agent/card.md)). It fails above 85 % disk or 80 % /tmp inodes; smoke `orca` checks the timer and the oneshot (`inactive` passes, `failed` fails). A laptop session's clone can be gone after 2 idle days; the ship script clones it again. Test modules create temp dirs through `_mkdtemp()` (removed at exit).
+- `homelab-tmp-clean.timer` (CT 104, hourly, as `dev`) removes old temp dirs in `/tmp` (a tmpfs with a fixed inode count, filled on 2026-12-03, HOM-848), finished `~/orca-dev-hom-<n>` clones and an oversized npm cache (HOM-1356: `/` was 100 % full on 2026-12-09; rule and limits in the card [orca](../platform/engine/orca/card.md)). It fails above 85 % disk or 80 % /tmp inodes; smoke `orca` checks the timer and the oneshot (`inactive` passes, `failed` fails). A laptop session's clone can be gone after 2 idle days; the ship script clones it again. Test modules create temp dirs through `_mkdtemp()` (removed at exit).
 - CT 104 `orca`, 192.168.51.16 (`orca.home`); Caddy :80 with basic auth → `/orca/*` Orca registry `127.0.0.1:4322`, everything else 404; the only password-free path is `/orca/zdrowie` → registry `/zdrowie` (200 `{"ok": true}`, 503 when `orcad` is down, no run data), probed by the Homepage tile „Orca (CT 104)”, Gatus „Orca (serwer i rejestr)” and smoke `orca` (HOM-1106, HOM-1186). Terminal off. Agent effort `medium` (`CLAUDE_CODE_EFFORT_LEVEL`).
 - CT limits on `pve`: 6144 MiB RAM, 2048 MiB swap, 4 cores, `cpuunits 50` (3072/1024 thrashed: full swap, GB/s disk reads, host load ~60). Orca terminal limits are per terminal; their sum plus the service and system must fit in the CT.
 - Agent folders (`.ai/modules/<m>/`, `.ai/platform/services/<s>/agent/`) and domains `.ai/domains/<d>/domena.yaml` (HOM-380, moved in HOM-1571, pilot `paperless`): knowledge per domain agent, format in `.ai/okf-format.md`. Contract first (HOM-611): a new service gets its `events.yaml` (emits/consumes, `status: proposed` for events no code writes yet) in the first PR, before any code that emits or consumes them; code PRs then follow that contract.

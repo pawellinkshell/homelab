@@ -7,12 +7,12 @@ description: Compute unit CT 103 `claude` on node lenovo (192.168.51.15) - conta
 domain: agent-factory
 code_refs: [.ai/platform/engine/claude-code/kod/README.md, .ai/infra/compute/claude/kod/**]
 docs: [.ai/infra/nodes/lenovo/kod/README.md, .ai/infra/nodes/network/kod/README.md, .ai/platform/standards/updates/kod/README.md, .ai/infra/README.md, .ai/platform/engine/claude-code/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
+generated: {by: claude-code/homelab, at: 2026-12-21T09:16:37Z}
 stale_after: "2027-03-04"
 ---
 # Compute `claude`: CT 103
 
-Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenovo). Sessions, timers and settings are in the host agent folder [claude-code](../../../platform/services/claude-code/agent/card.md); this card holds only the container. `.ai/platform/engine/claude-code/kod/**` is class C (owner merges): this card only points at it. Sources in brackets.
+Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenovo). Sessions, timers and settings are in the host agent folder [claude-code](../../../platform/engine/claude-code/card.md); this card holds only the container. `.ai/platform/engine/claude-code/kod/**` is class C (owner merges): this card only points at it. Sources in brackets.
 
 ## Facts
 - LXC 103 `claude` on `pve`: Debian 13, unprivileged, `nesting=1`, `onboot=1`; 4 cores, 8 GB RAM, 2 GB swap, 16 GB on `local-lvm` (state 2026-11-24, HOM-544). [`.ai/infra/nodes/lenovo/kod/README.md` „Agent Claude Code (CT 103)”]

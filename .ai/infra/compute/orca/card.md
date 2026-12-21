@@ -7,12 +7,12 @@ description: Compute unit CT 104 `orca` on node lenovo (192.168.51.16) - contain
 domain: agent-factory
 code_refs: [.ai/platform/engine/orca/kod/README.md, .ai/platform/engine/zapora-agentow/kod/104.fw]
 docs: [.ai/infra/nodes/lenovo/kod/README.md, .ai/infra/nodes/network/kod/README.md, .ai/platform/engine/zapora-agentow/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
+generated: {by: claude-code/homelab, at: 2026-12-21T09:16:37Z}
 stale_after: "2027-03-04"
 ---
 # Compute `orca`: CT 104
 
-Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenovo). Timers, registry and workflows are in the host agent folder [orca](../../../platform/services/orca/agent/card.md) and card [orca-ct104](../../../okf/orca-ct104.md); this card holds only the container. `.ai/platform/engine/orca/kod/**` and `.ai/platform/engine/zapora-agentow/kod/**` are class C (owner merges): this card only points at them. Sources in brackets.
+Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenovo). Timers, registry and workflows are in the host agent folder [orca](../../../platform/engine/orca/card.md) and card [orca-ct104](../../../okf/orca-ct104.md); this card holds only the container. `.ai/platform/engine/orca/kod/**` and `.ai/platform/engine/zapora-agentow/kod/**` are class C (owner merges): this card only points at them. Sources in brackets.
 
 ## Facts
 - LXC 104 `orca` (hostname renamed on 2026-12-14, HOM-1566) on `pve`: Debian 13, unprivileged, `nesting=1`, `onboot=1`, time zone `Europe/Warsaw` (without it timers run an hour late, HOM-67). [`.ai/infra/nodes/lenovo/kod/README.md` „Orca (CT 104)”]
