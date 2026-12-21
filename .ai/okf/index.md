@@ -141,11 +141,11 @@ Generated from the cards' front matter by `.ai/platform/engine/okf/kod/indeks.py
 
 * [backup](backup.md) - What is backed up, when, and how to verify the night.
 * [data-continuity](../domains/data-continuity/card.md) - Domain card of data-continuity (Ciągłość danych) - context backup, the nightly backup flow and its events, the planned modules and which tier 0 card holds the detail.
-* [iphone-kopia](../infra/compute/iphone-kopia/card.md) - Compute unit CT 201 `iphone-kopia` on node asus (192.168.51.18) - privileged container that runs only in the nightly backup window.
+* [iphone-kopia](../infra/compute/iphone-kopia/card.md) - Compute unit CT 201 `iphone-kopia` on node asus (192.168.51.18) - privileged container that runs only while the ASUS is on (evening backup, night window).
 * [nas](../infra/compute/nas/card.md) - Compute unit CT 106 `nas` on node lenovo (192.168.51.23) - thin contract card; the container is described by node nas.
 * [asus](../infra/nodes/asus/card.md) - Physical node ASUS N550JK - Proxmox VE `pbs` + Proxmox Backup Server (192.168.51.14) - backup disk, WoL, power strip and the nightly window.
 * [nas](../infra/nodes/nas/card.md) - Physical node nas - the 750 GB HDD on Lenovo and the Samba container CT 106 (192.168.51.23) that shares it, with its firewall.
-* [iphone-kopia](../modules/iphone-kopia/card.md) - Module iphone-kopia - the nightly encrypted iPhone backup (idevicebackup2 over Wi-Fi or cable) in CT 201 on the ASUS, its PBS history host/iphone-auto and the HA alert; context backup of data-continuity.
+* [iphone-kopia](../modules/iphone-kopia/card.md) - Module iphone-kopia - the evening encrypted iPhone backup (idevicebackup2 over Wi-Fi or cable) in CT 201 on the ASUS, its PBS history host/iphone-auto and the HA alert; context backup of data-continuity.
 * [nas](nas.md) - Network disk for the home: CT 106 nas (Samba) on the owner's 750 GB HDD at /mnt/szybki.
 * [nightly-backup](../platform/flows/nightly-backup/card.md) - Flow of the nightly backup chain across Lenovo PVE, ASUS PBS, Home Assistant, data domains, offsite storage, morning verification and manual ASUS power.
 * [nas](../platform/services/nas/agent/card.md) - CT 106 `nas` (192.168.51.23): Samba on the 750 GB HDD /mnt/szybki; shares wspolne, prywatne-pawel, prywatne-wiktoria.

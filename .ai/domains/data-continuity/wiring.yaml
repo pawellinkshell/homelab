@@ -69,10 +69,10 @@ policies:
     then: backup.night.checked (proposed); today only INVARIANT_VIOLATED and one Linear issue on a bad night
     how: CT 103 .ai/platform/engine/ledger/kod/zdarzenia-hostow judges yesterday and, after 07:30, today against zdarzenie.NIGHT_STEPS
     source: .ai/domains/data-continuity/domena.yaml pivotal_events; .ai/okf/event-hosts.md
-  - name: iphone-night
-    when: iphone-kopia-noc.timer on the ASUS (02:05, Persistent=false)
+  - name: iphone-evening
+    when: iphone-kopia-noc.timer on the ASUS (OnBootSec, once per boot) after pve's evening wake (wake-asus-wieczor.timer ~20:40, HOM-1967); boots outside 20:30–23:00 do nothing
     then: backup.iphone.done, backup.iphone.stored
-    how: attempts in CT 201 every 20 min until 04:15 (phone absent = retry, encryption off or two errors = stop), pxar copy to PBS host/iphone-auto after a success, security updates in the CT always
+    how: start event to the HA webhook (passcode prompt), attempts in CT 201 every 20 min until 22:30 (phone absent = retry, encryption off or two errors = stop), pxar copy to PBS host/iphone-auto after a success, security updates in the CT, then ASUS power-off before 00:15 when PBS is idle
     source: .ai/modules/iphone-kopia/kod/asus/iphone-kopia-noc; .ai/domains/README.md „Big Picture”, „Kopia iPhone'a zrobiona”
   - name: asus-poweroff-waits-for-iphone
     when: Lenovo's power-off key reaches the ASUS (nightly-backup pbs-poweroff or pve-op asus-poweroff)

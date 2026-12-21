@@ -94,13 +94,14 @@ class Builds(unittest.TestCase):
         self.assertEqual(call("cache-prune wszystko")[3], [["docker", "builder", "prune", "-af"]])
 
     def test_obrazy(self):
-        img = {"Id": "sha256:b", "RepoTags": ["a:1"], "RepoDigests": [], "Created": "2026", "Config": {"Env": ["S=1"]}}
+        img = {"Id": "sha256:b", "RepoTags": ["a:1"], "RepoDigests": [], "Created": "2026", "Size": 5, "Config": {"Env": ["S=1"]}}
         rc, out, _, _, _ = call("obrazy", {"docker ps -aq": "c1\n", "docker inspect -f": "sha256:b\n",
                                            "docker image ls": "sha256:b\n", "docker image inspect": json.dumps([img])})
         self.assertEqual(rc, 0)
         got = json.loads(out)
         self.assertEqual(got["used"], ["sha256:b"])
-        self.assertEqual(got["images"], [{"Id": "sha256:b", "RepoTags": ["a:1"], "RepoDigests": [], "Created": "2026"}])
+        self.assertEqual(got["images"], [{"Id": "sha256:b", "RepoTags": ["a:1"], "RepoDigests": [], "Created": "2026",
+                                          "Size": 5}])  # sprzatanie.py label() needs Size (HOM-1929)
 
     def test_czytaj(self):
         with tempfile.TemporaryDirectory() as d:

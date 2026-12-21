@@ -157,7 +157,7 @@ Skrypt Immicha nie weryfikuje wyniku wcześniejszego `vzdump`; przed uznaniem pe
 | Archiwum zdrowia (surowe pliki) | `/mnt/crucial/zdrowie/surowe` na Lenovo | Grupa `host/zdrowie-auto`; po poczcie, przed mediami; `keep-daily=14`, `keep-weekly=8`, `keep-monthly=12` ([HOM-278](https://linear.app/pawel-linkshell-homelab/issue/HOM-278)) |
 | Dysk sieciowy (CT 106 `nas`) | `/mnt/szybki` na Lenovo | Grupa `host/nas-auto`; po archiwum zdrowia, przed mediami; `keep-daily=14`, `keep-weekly=8`, `keep-monthly=12` ([HOM-281](https://linear.app/pawel-linkshell-homelab/issue/HOM-281)) |
 | Filmy i muzyka | `/mnt/crucial/media` na Lenovo | Grupa `host/media-library-auto`; po backupie Immicha, `keep-daily=7`, `keep-weekly=4` ([HOM-96](https://linear.app/pawel-linkshell-homelab/issue/HOM-96)) |
-| Kopia iPhone'a | CT 201 `iphone-kopia` na ASUS-ie, katalog `/mnt/datastore/wd12/iphone-kopia` | Grupa `host/iphone-auto`; po nocnej kopii telefonu przez Wi-Fi (02:05–04:15), `keep-daily=7`, `keep-weekly=4`, `keep-monthly=6` ([HOM-120](https://linear.app/pawel-linkshell-homelab/issue/HOM-120), [`.ai/modules/iphone-kopia/kod`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/iphone-kopia/kod/README.md)) |
+| Kopia iPhone'a | CT 201 `iphone-kopia` na ASUS-ie, katalog `/mnt/datastore/wd12/iphone-kopia` | Grupa `host/iphone-auto`; po wieczornej kopii telefonu (start ~20:40, próby do 22:30, [HOM-1966](https://linear.app/pawel-linkshell-homelab/issue/HOM-1966)), `keep-daily=7`, `keep-weekly=4`, `keep-monthly=6` ([HOM-120](https://linear.app/pawel-linkshell-homelab/issue/HOM-120), [`.ai/modules/iphone-kopia/kod`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/iphone-kopia/kod/README.md)) |
 
 ### Retencja kopii
 
@@ -228,6 +228,41 @@ Jak powtórzyć (ASUS włączony, wszystko jako root na ASUS-ie):
 
 !!! warning "Bez sieci"
     Odtworzony CT 101 ma te same kontenery Tailscale co oryginał. Z działającą siecią zalogowałyby się jako te same węzły tailnetu i zabrały adresy żywym usługom. Odtworzonego gościa uruchamiaj bez karty sieciowej, dopóki oryginał działa.
+
+## Test odtworzenia Immicha (HOM-19)
+
+2026-12-21 odtworzono na ASUS-ie całego Immicha z jednej nocy: CT 101 z `vzdump` (`ct/101/2026-12-21T01:00:42Z`, 02:00) i bibliotekę z `host/immich-library-auto/2026-12-21T01:15:47Z` (start 02:15, koniec 03:05). Immich 3.4.3 wstał z odtworzoną bazą (125 386 zasobów) i działał w odizolowanej sieci. Po sprawdzeniu wszystko usunięto.
+
+| Krok | Rozmiar | Czas |
+|---|---|---|
+| CT 101 → CT 9101 (`pct restore`, `local-lvm`) | 60,25 GiB | 28 min 7 s (36,6 MiB/s; równolegle szła kopia próbki z tego samego dysku, w HOM-18 bez obciążenia było 13,5 min) |
+| Start CT do działającego Dockera | | 27 s |
+| Katalog kopii biblioteki (`proxmox-backup-client catalog dump`, 405 787 plików) | | 4 s |
+| Próbka biblioteki z montażu FUSE: wszystkie miniatury, oryginały z lat 2007–2009, 2013, 2015 i z 12.2026 | 45 GiB | 36 min 21 s (ok. 21 MiB/s) |
+
+Cała biblioteka to 697 GiB oryginałów, 109 GiB przekodowanych filmów i 32 GiB miniatur (838 GiB). Jej pełne odtworzenie (`proxmox-backup-client restore`) potrwa przy 36–77 MiB/s ok. 3–6,5 h, więc nie mieści się w jednym wieczorze przed nocnym łańcuchem. Przy prawdziwej awarii odtwarzaj bibliotekę od razu na docelowy dysk.
+
+**Sprawdzenie:**
+- W aplikacji (właściciel, przez tunel SSH): logowanie, oś czasu, miniatury, zdjęcia i filmy z próbki oraz folder zablokowany działają.
+- Przez API w CT: oś czasu i wyszukiwanie odpowiadają. Suma SHA-1 40 losowych oryginałów z próbki zgadza się z `checksum` w bazie (40/40).
+
+**Niezgodność baza ↔ pliki** (odtworzona baza kontra katalog kopii biblioteki z tej samej nocy):
+- Zasoby w bazie bez pliku: 0. W koszu i w bibliotekach zewnętrznych też 0.
+- Pliki oryginałów bez wpisu w bazie: 24 (0,1 GiB): resztki importów z 25.10–25.11, np. puste pliki w `upload/` i jeden `+1.mp4`. Żaden nie jest nowszy niż ostatni zasób w bazie.
+- Pliki pochodne: wszystkie 278 562 miniatury i filmy wskazane w bazie są w kopii. 12 816 przekodowanych filmów (`encoded-video`) nie ma wpisu: to stare przekodowania, do odtworzenia przez Immich.
+- `catalog dump` zapisuje twardą spację i rozłożone polskie znaki jako `\u{…}`, więc przy porównaniu trzeba je zamienić z powrotem na znaki. Inaczej wyjdą dwa fałszywe braki.
+
+**Wniosek:** kolejności i okna backupu nie trzeba zmieniać. Baza jest zapisywana o 02:00, a biblioteka od ok. 02:15, czyli zawsze później. Plik dodany w tym czasie może więc najwyżej zostać bez wpisu w bazie i niczego nie psuje. Wpis bez pliku powstałby tylko wtedy, gdy plik zostanie trwale usunięty między 02:00 a końcem kopii biblioteki. Immich trzyma usunięte zasoby 30 dni w koszu, więc dotyczy to tylko ręcznego opróżnienia kosza w nocy. Dodatkowo `backups/` w bibliotece ma codzienny zrzut bazy Immicha (02:00), zgodny z tą samą kopią plików.
+
+Jak powtórzyć (ASUS włączony; polecenia jako root na ASUS-ie, agent przez `ssh asus-ask 'sudo -n …'`):
+
+1. Tymczasowy token i storage jak w [Test odtworzenia](#test-odtworzenia-hom-18), krok 1. Sekret zapisz tylko do pliku root 600 (`grep -o '"value": *"[^"]*"'` z `generate-token`). Dla `proxmox-backup-client` ustaw `PBS_REPOSITORY='root@pam!<token>@127.0.0.1:wd12'`, `PBS_PASSWORD_FILE` i `PBS_FINGERPRINT`.
+2. `pct restore 9101 <storage>:backup/ct/101/<czas> --storage local-lvm --unique 1 --onboot 0`, potem `pct set 9101 --delete net0,mp0,dev0` (`mp0` wskazuje produkcyjne `/mnt/crucial`) i `--memory 6144`.
+3. Biblioteka: `proxmox-backup-client mount host/immich-library-auto/<czas> immich-library.pxar <katalog>` montuje kopię tylko do odczytu, ale bez `allow_other`, więc CT nieuprzywilejowany jej nie przeczyta. Skopiuj z montażu (`cp -a --parents`) próbkę albo całość do katalogu na WD12 poza datastore (np. `/mnt/datastore/wd12/hom-19/biblioteka`). Musi zawierać znaczniki `.immich` każdego folderu. Podepnij go jako `mp0 …,mp=/mnt/crucial/immich`.
+4. Pierwszy start bez karty sieciowej: wszystkim kontenerom spoza projektu compose `immich` daj `docker update --restart=no` i `docker stop` (w tym `tailnet`). Dopiero potem dodaj sieć na mostku bez portu fizycznego: `ip link add vmbr19 type bridge`, `ip addr add 10.19.0.1/24 dev vmbr19`, `pct set 9101 --net0 name=eth0,bridge=vmbr19,ip=10.19.0.2/24` (bez bramy). Przeglądarka: `ssh -N -L 2283:10.19.0.2:2283 root@192.168.51.14`, potem http://localhost:2283 (logowanie hasłem; Pocket ID działa tylko pod `lab.home`).
+5. Niezgodność: `select "originalPath" from asset` i `select path from asset_file` z odtworzonej bazy porównaj z `proxmox-backup-client catalog dump` (wynik idzie na stderr).
+6. Sprzątanie: `pct stop/destroy 9101 --purge 1`, `umount` montażu, `rm -r` katalogu roboczego, `ip link del vmbr19`, `pvesm remove`, ACL i token.
+7. Dziennik: `.ai/platform/engine/ledger/kod/zdarzenie dodaj backup.restore.tested --issue HOM-19 "gosc=CT 101 docker + biblioteka Immicha" "kopia=ct/101/<czas>" odtworzenie_s=… start_s=… wynik=ok`.
 
 ## Przed wyłączeniem lub serwisem
 

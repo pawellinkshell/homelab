@@ -8,9 +8,12 @@ documented:
   - id: encrypted-only
     rule: Backups are always encrypted; with encryption off the attempt stops without a backup.
     enforced_by: .ai/infra/compute/iphone-kopia/kod/ct/iphone-kopia (exit 4, IsEncrypted check); test_iphone_kopia.py test_unencrypted_refused
-  - id: night-window-only
-    rule: A backup starts only from the 02:05 timer, with no new attempt after 04:15; a daytime ASUS start never backs up.
-    enforced_by: .ai/modules/iphone-kopia/kod/asus/iphone-kopia-noc.timer (Persistent=false); asus/iphone-kopia-noc DEADLINE
+  - id: evening-window-only
+    rule: A timer backup starts only after an ASUS boot in 20:30–23:00, with no new attempt after 22:30; the 01:00 night boot and daytime starts never back up; only a manual start backs up at any time.
+    enforced_by: .ai/modules/iphone-kopia/kod/asus/iphone-kopia-noc (TRIGGER_UNIT, WIN_FROM/WIN_TO, DEADLINE); test_timer_start_outside_evening_window_does_nothing
+  - id: evening-poweroff-guarded
+    rule: After an evening run the ASUS powers itself off only before 00:15 and only when PBS runs no task; a manual run never powers it off.
+    enforced_by: .ai/modules/iphone-kopia/kod/asus/iphone-kopia-noc (OFF_BEFORE, task list); test_evening_no_poweroff_while_pbs_busy, test_evening_no_poweroff_after_limit, test_manual_run_no_start_event_no_poweroff
   - id: poweroff-waits-bounded
     rule: The ASUS power-off waits for a running iPhone backup at most 90 minutes, then powers off.
     enforced_by: .ai/modules/iphone-kopia/kod/asus/asus-poweroff-po-iphone (WAIT_S 5400); test_wait_mode_gives_up_after_limit
