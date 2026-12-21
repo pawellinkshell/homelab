@@ -742,6 +742,20 @@ class Kaucja(Baza):
         w = p.wyslij(700, self.db, self.dbp, self.spliit)               # FakeSpliit has no Firefly: a call would fail
         self.assertIsNone(w["firefly_tag"])
         self.assertEqual(self.spliit.wydatki[w["expense_id"]]["amount"], 1400)
+        sek = os.path.join(self.dir.name, "pat")                       # the 10-minute loop skips it too
+        with open(sek, "w") as f:
+            f.write("tok\n")
+        old = p.SEKRET_FIREFLY
+        p.SEKRET_FIREFLY = sek
+        self.addCleanup(setattr, p, "SEKRET_FIREFLY", old)
+        firefly = []
+
+        def opener(req, timeout=None):
+            firefly.append(req.full_url)
+            return Odpowiedz(json.dumps({"data": {"attributes": {"transactions": [
+                {"transaction_journal_id": 9, "tags": []}]}}}).encode())
+        p.tagi_firefly(self.db, self.dbp, opener)
+        self.assertEqual(firefly, [])
 
     def test_a2_bank_choice_keeps_the_link(self):
         self.gotowka_z_transakcja()

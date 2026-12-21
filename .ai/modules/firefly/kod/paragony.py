@@ -270,9 +270,14 @@ def zapisz_opcje(db, doc_id, nowe):
     return op
 
 
+def gotowka_z_kontem(rec):
+    """A2: the receipt says cash, yet a bank transaction is linked."""
+    return rec.get("platnosc") == "gotówka" and bool(rec.get("firefly_tx"))
+
+
 def sprzecznosc(rec, op):
-    """A2: the receipt says cash, yet a bank transaction is linked, and nobody chose yet."""
-    return rec.get("platnosc") == "gotówka" and bool(rec.get("firefly_tx")) and not op["platnosc"]
+    """The A2 conflict while nobody chose which payment holds."""
+    return gotowka_z_kontem(rec) and not op["platnosc"]
 
 
 def obowiazujaca(rec, op):
@@ -639,8 +644,8 @@ def tagi_firefly(db, dbp, opener=urllib.request.urlopen):
     for r in db.execute("SELECT dokument FROM wyslane WHERE stan = 'wyslano' AND firefly_tag = 0"
                         " AND partnerka_gr > 0").fetchall():
         tx = dbp.execute("SELECT firefly_tx FROM paragony WHERE dokument = ?", (r["dokument"],)).fetchone()
-        if not tx or not tx["firefly_tx"]:
-            continue
+        if not tx or not obowiazujaca(dict(tx), opcje(db, r["dokument"]))["firefly_tx"]:
+            continue                    # no link, or cash chosen: the bank transaction is not this receipt
         try:
             if oznacz_w_firefly(tx["firefly_tx"], opener):
                 with db:
@@ -1068,7 +1073,7 @@ def strona_paragonu(db, dbp, doc_id, host):
                          "kaucja": p["kategoria"] == KAUCJA, "wybor": wyb.get(p["nr"])} for p in poz],
             "wyslano": dict(w) if w else None, "opcje": op,
             # A2: the page asks which payment holds while the choice is open, and keeps it changeable
-            "sprzecznosc": rec.get("platnosc") == "gotówka" and bool(rec.get("firefly_tx"))}
+            "sprzecznosc": gotowka_z_kontem(rec)}
     try:
         dane["podzial"] = podzial(rec, poz, wyb, op["korekta"])
     except Blad as e:
