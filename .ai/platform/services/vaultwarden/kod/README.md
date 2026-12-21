@@ -171,7 +171,7 @@ Od najszybszego:
 
 Kolejność (wykonuje agent, kroki właściciela są w prośbie „Dla właściciela” w HOM-134):
 
-1. Po merge'u PR właściciela: w CT 101 `docker-compose.yml` sejfu dostaje port `127.0.0.1:8222` (ręczne wdrożenie z kopią `.bak-pr<n>`, jak każda zmiana sejfu, [aktualizacje](../../smoke/kod/README.md#procedura-wdrożenia-agent)); ustawienia zarządzane CT 103 i bramki według ich instrukcji.
+1. Po merge'u PR właściciela: w CT 101 `docker-compose.yml` sejfu dostaje port `127.0.0.1:8222` (ręczne wdrożenie z kopią `.bak-pr<n>`, jak każda zmiana sejfu, [aktualizacje](../../../standards/updates/kod/README.md)); ustawienia zarządzane CT 103 i bramki według ich instrukcji.
 2. Właściciel: kolekcje, zaproszenie kont agentów, rejestracja, potwierdzenie członków, klucze API do plików ([Założenie kont agentów](#założenie-kont-agentów-jednorazowo)).
 3. CT 104: `.ai/platform/services/vaultwarden/kod/tunel-ct104` na `pve` jako root (klucz tunelu, wpis z ograniczeniem w CT 109, test `/alive`).
 4. Sprawdzenie: `.ai/platform/services/vaultwarden/kod/sejf-dostep --tunel krytyczne` w CT 103 kończy się „OK: dostęp agenta zgodny z projektem”.
