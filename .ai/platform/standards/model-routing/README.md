@@ -18,7 +18,7 @@ Dlatego najwięcej daje krótka sesja, a dopiero potem tańszy model.
 - **Bez modelu:** sprawdzenia stanu (`pve-op`, `pve-diag`), kroki-polecenia, lint. **Jev** (OpenRouter): bramka poleceń i triaż poczty.
 - Effort to dziś wszędzie `medium` (decyzja właściciela z 12.11).
 - Gdy sesja na Sonnecie trafi na decyzję projektową albo na nieudany krok wdrożenia spoza planu, zapisuje checkpoint i przekazuje pracę Opusowi ([HOM-343](https://linear.app/pawel-linkshell-homelab/issue/HOM-343)).
-- Typ kroku, w którym tańszy model częściej zawodzi, wraca na silniejszy. Pomiar przed i po: [HOM-616](https://linear.app/pawel-linkshell-homelab/issue/HOM-616).
+- Typ kroku, który po zmianie modelu wypada gorzej w testach regresji agentów, wraca na silniejszy ([Kontrola jakości](#kontrola-jakości)).
 
 ## Gdzie nie oszczędzamy
 

@@ -61,9 +61,9 @@ Pick the row by what the step does, not by who runs it. Effort is `medium` every
 | Review of code, `deploy/`, `.ai/`, root plans | opus | medium | `pr-review` (script), Orca `homelab-pr/review`, `host-op/review` `model: opus` |
 | Review of a documentation-only PR | sonnet | medium | `.ai/platform/engine/pr-flow/kod/pr-review` run model |
 
-A new agent step picks its row here first. The before/after measurement of these rows is tracked in HOM-616.
+A new agent step picks its row here first.
 
-**Fallback:** a step type where the cheaper model fails more often than before or gives a wrong result goes back to the stronger model; record the decision in the row above (date, HOM-xx, numbers). Automatic escalation after a failure is HOM-578 (cascade).
+**Fallback:** after a model change, run the agent regression tests (`.ai/modules/agent-eval/kod/README.md`) and compare result and cost with the previous run; a step type that gets worse goes back to the stronger model and its row records the date, HOM-xx and the numbers. Whether a failed check may be retried on a stronger model is open in HOM-1909.
 
 ## Output
 
