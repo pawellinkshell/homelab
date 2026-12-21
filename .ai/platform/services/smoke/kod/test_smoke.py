@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests for .ai/platform/services/smoke/kod/smoke.py (HOM-174). Run: python3 .ai/platform/services/smoke/kod/test_smoke.py"""
 import ast
+import base64
 import json
 import os
 import shutil
@@ -9,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.parse
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -134,9 +136,13 @@ class Tokens(unittest.TestCase):
         """HOM-247: with the egress firewall on, CT 103 reaches CT 101 only on the gate ports,
         Paperless MCP and ssh, plus Langfuse in CT 110 and Caddy in CT 104; HA not at all. Every HTTP check must use one of those."""
         self.gate_token()
+        os.makedirs(os.path.join(self.tmp.name, "e2e"))
+        for app in ("firefly-iii", "langfuse", "paperless", "immich"):  # HOM-642: login tests run too
+            with open(os.path.join(self.tmp.name, "e2e", f"{app}.haslo"), "w") as f:
+                f.write("pw\n")
         urls = []
 
-        def fake(url, headers=None, limit=65536, method="GET", data=None):
+        def fake(url, headers=None, limit=65536, method="GET", data=None, cookies=None):
             urls.append(url)
             raise smoke.Fail("stop")
         with mock.patch.object(smoke, "http", fake), mock.patch.object(smoke, "known", return_value="x"), \
@@ -145,6 +151,8 @@ class Tokens(unittest.TestCase):
         allowed = tuple(f"http://{smoke.BRAMKA_HOST}:{p}/" for p in (8200, 8201, 8202, 8203, 8204, 8206))
         allowed += (f"http://{smoke.APPS}:8130/", "http://192.168.51.27:3000/")  # HOM-519: own 103.fw rule
         allowed += ("http://192.168.51.16/orca/zdrowie",)  # HOM-1186: 103.fw opens .16:80
+        allowed += (f"http://{smoke.APPS}:8100/",)  # HOM-642: login test, 103.fw Firefly rule
+        allowed += (f"http://{smoke.APPS}:8000/", f"http://{smoke.APPS}:2283/")  # HOM-1943: 103.fw rules (SKIP until then)
         self.assertTrue(urls)
         self.assertEqual([u for u in urls if not u.startswith(allowed)], [])
 
@@ -856,6 +864,139 @@ class HaWebhookGate(unittest.TestCase):
 
     def test_check_runs_in_bramka_group(self):
         self.assertIn("ha webhook poza listą", [n for n, _ in smoke.STACKS["bramka"]])
+
+
+class Logowanie(unittest.TestCase):
+    """HOM-642 / HOM-1942: login tests of the agent-e2e accounts, straight over the LAN."""
+    PW = "S3ntinel-haslo-642"
+    APPS = ("firefly-iii", "langfuse", "paperless", "immich")
+    WHO = "agent-e2e@lab.home"
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        p = mock.patch.object(smoke, "TOKEN_DIR", self.tmp.name)
+        p.start()
+        self.addCleanup(p.stop)
+        self.calls = []
+
+    def passwords(self, pw=None):
+        os.makedirs(os.path.join(self.tmp.name, "e2e"), exist_ok=True)
+        for app in self.APPS:
+            with open(os.path.join(self.tmp.name, "e2e", f"{app}.haslo"), "w") as f:
+                f.write((pw or self.PW) + "\n")
+
+    def fake(self, url, headers=None, limit=65536, method="GET", data=None, cookies=None):
+        """The four apps as seen from CT 103; a wrong password is refused the way each app does."""
+        u = urllib.parse.urlsplit(url)
+        self.calls.append((method, f"{u.port}{u.path}"))
+        sent = (data or b"").decode() + str(headers or {})
+        ok = urllib.parse.quote(self.PW) in sent or self.PW in sent or \
+            base64.b64encode(f"agent-e2e:{self.PW}".encode()).decode() in sent
+        key = (method, u.port, u.path)
+        if key == ("GET", 8100, "/login"):
+            cookies["firefly_iii_session"] = "s"
+            return 200, {}, b'<input type="hidden" name="_token" value="T1"><input name="password">'
+        if key == ("POST", 8100, "/login"):
+            return 302, {"Location": f"http://{smoke.APPS}:8100" if ok else f"http://{smoke.APPS}:8100/login"}, b""
+        if key == ("GET", 8100, "/"):
+            return 302, {"Location": f"http://{smoke.APPS}:8100/new-user"}, b""
+        if key == ("GET", 8100, "/new-user"):
+            return 200, {}, f"<p>{self.WHO}</p>".encode()
+        if key == ("GET", 3000, "/api/auth/csrf"):
+            cookies["next-auth.csrf-token"] = "c"
+            return 200, {}, b'{"csrfToken": "c1"}'
+        if key == ("POST", 3000, "/api/auth/callback/credentials"):
+            if not ok:
+                return 401, {}, b'{"url": "/auth/error"}'
+            cookies["next-auth.session-token"] = "jwt"
+            return 200, {}, b'{"url": "/"}'
+        if key == ("GET", 3000, "/api/auth/session"):
+            user = {"email": self.WHO, "organizations": [{"name": "Homelab", "projects": [{"name": "Agenci"}]}]}
+            return 200, {}, json.dumps({"user": user} if "next-auth.session-token" in cookies else {}).encode()
+        if key == ("GET", 8000, "/api/ui_settings/"):
+            return (200, {}, b'{"user": {"username": "agent-e2e"}}') if ok else (401, {}, b"{}")
+        if key == ("POST", 2283, "/api/auth/login"):
+            return (201, {}, b'{"accessToken": "at", "userEmail": "agent-e2e"}') if ok else (401, {}, b"{}")
+        if key == ("GET", 2283, "/api/users/me"):
+            return 200, {}, b'{"email": "agent-e2e"}'
+        if key == ("POST", 2283, "/api/auth/logout"):
+            return 200, {}, b'{"successful": true}'
+        return 404, {}, b""
+
+    def run_stack(self):
+        with mock.patch.object(smoke, "http", self.fake):
+            return {r["check"]: r for r in smoke.run(["logowanie"])}
+
+    def test_a2_login_sends_only_login_and_reads(self):
+        """A2: one login request per app, the rest GET; never another path."""
+        self.passwords()
+        got = self.run_stack()
+        for app in self.APPS:
+            self.assertEqual(got[app]["result"], "PASS", got[app])
+        self.assertEqual(self.calls, [
+            ("GET", "8100/login"), ("POST", "8100/login"), ("GET", "8100/"), ("GET", "8100/new-user"),
+            ("GET", "3000/api/auth/csrf"), ("POST", "3000/api/auth/callback/credentials"),
+            ("GET", "3000/api/auth/session"),
+            ("GET", "8000/api/ui_settings/"),
+            # Immich has no stateless login: the session it opens is closed again
+            ("POST", "2283/api/auth/login"), ("GET", "2283/api/users/me"), ("POST", "2283/api/auth/logout")])
+
+    def test_a2_wrong_password_fails(self):
+        self.passwords("zle-haslo")
+        got = self.run_stack()
+        for app in self.APPS:
+            self.assertEqual(got[app]["result"], "FAIL", got[app])
+
+    def test_a3_password_never_in_results_report_or_tile(self):
+        """A3: neither the password nor its Basic form reaches any output, on PASS or FAIL."""
+        import contextlib
+        import io
+        secrets = (self.PW, urllib.parse.quote(self.PW), base64.b64encode(f"agent-e2e:{self.PW}".encode()).decode())
+        for pw in (None, "zle-haslo"):
+            self.passwords(pw)
+            path = os.path.join(self.tmp.name, "smoke.json")
+            out = io.StringIO()
+            with mock.patch.object(smoke, "http", self.fake), contextlib.redirect_stdout(out):
+                smoke.main(["logowanie", "--zapisz", path])
+            with open(path, encoding="utf-8") as f:
+                text = out.getvalue() + f.read()
+            self.assertIn("logowanie", text)
+            for s in secrets:
+                self.assertNotIn(s, text)
+
+    def test_a5_missing_password_or_closed_port_skips(self):
+        """A5: no password file → SKIP without a request; port refused (103.fw REJECT) → SKIP."""
+        got = self.run_stack()
+        self.assertEqual(self.calls, [])
+        self.assertEqual({got[a]["result"] for a in self.APPS}, {"SKIP"})
+        self.passwords()
+        with mock.patch("urllib.request.OpenerDirector.open", side_effect=ConnectionRefusedError(111, "refused")):
+            got = {r["check"]: r for r in smoke.run(["logowanie"])}
+        for app in self.APPS:
+            self.assertEqual(got[app]["result"], "SKIP", got[app])
+            self.assertIn("zapor", got[app]["detail"])
+
+    def test_a5_other_apps_skip_with_reason(self):
+        """A1 of HOM-1942: the six apps behind the closed firewall are SKIP rows with the reason."""
+        got = self.run_stack()
+        others = {c for c in got if c not in self.APPS}
+        self.assertEqual(others, {"pve", "jellyfin", "navidrome", "filebrowser", "grafana-zdrowie", "beszel"})
+        for app in others:
+            self.assertEqual(got[app]["result"], "SKIP")
+            self.assertIn("zapor", got[app]["detail"])
+
+    def test_a5_logowanie_is_never_deployed(self):
+        """A5: wdroz.py runs smoke only for a deployed stack, so `logowanie` must never be one."""
+        import tomllib
+        import e2e
+        policy = os.path.join(smoke.HERE, *[".."] * 5, ".ai", "platform", "services", "pve-op", "kod", "policy.toml")
+        with open(policy, "rb") as f:
+            p = tomllib.load(f)
+        self.assertIn("logowanie", sorted(smoke.STACKS))
+        self.assertNotIn("logowanie", set(p["apps"]["stacks"]) | set(p["deploy"]["components"]))
+        self.assertNotIn("logowanie", smoke.MODULY)
+        self.assertNotIn("logowanie", e2e.STOSY)
 
 
 if __name__ == "__main__":
