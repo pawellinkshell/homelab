@@ -47,6 +47,10 @@ DZIENNIK = "\n".join([
     wpis("zgaś wszystko i włącz radio", [("HassTurnOff", {"area": "Salon"}), ("HassTurnOn", {"name": "radio"})], 2),
     wpis("wyłącz piec", [("HassTurnOff", {"name": "piec"})], 1, wynik='{"error": "no entity"}'),
     wpis("wyłącz piec", [("HassTurnOff", {"name": "piec"})], 2, wynik='{"error": "no entity"}'),
+    wpis("włącz światło w sypialni i sprawdź jaka jest barwa",   # action + read (HOM-1891)
+         [("HassTurnOn", {"area": "Sypialnia", "domain": ["light"]}), ("GetLiveContext", {})], 1),
+    wpis("włącz światło w sypialni i sprawdź jaka jest barwa",
+         [("HassTurnOn", {"area": "Sypialnia", "domain": ["light"]}), ("GetLiveContext", {})], 2),
     wpis("opowiedz dowcip i zgaś światło", [("HassTurnOff", {"area": "Salon"})], 1),   # single
     "to nie jest json",
 ])
@@ -97,6 +101,12 @@ class TestPrzejecia(unittest.TestCase):
         self.assertIn("kilka wywołań", powody["zgaś wszystko i włącz radio"])
         self.assertIn("błąd", powody["wyłącz piec"])
         self.assertNotIn("opowiedz dowcip i zgaś światło", powody)
+
+    def test_czynnosc_z_odczytem_do_decyzji_nie_do_slownika(self):
+        # HOM-1891: a dictionary entry would keep only the action and drop the question.
+        tekst = "włącz światło w sypialni i sprawdź jaka jest barwa"
+        self.assertIn("odczyt", dict((t, p) for t, _, p in self.reszta)[tekst])
+        self.assertNotIn(tekst, {t for t, _, _ in self.dop})
 
     def test_slownik_po_dopisaniu_przechodzi(self):
         self.assertEqual(self.spr.bledy(self.s_nowy), [])
@@ -149,7 +159,7 @@ class TestPrzejecia(unittest.TestCase):
                 mock.patch("generuj.wczytaj", side_effect=lambda: copy.deepcopy(self.s)), \
                 mock.patch.object(przejecia, "log") as log:
             przejecia.uruchom(DZIENNIK, proba=False, teraz=TERAZ)
-            zad.assert_called_once_with("2026-W48", 3, 4)
+            zad.assert_called_once_with("2026-W48", 3, 5)
             pr.assert_called_once()
             prz.assert_called_once_with("HOM-999", "https://x/pull/1", True)
             tekst = kom.call_args[0][1]
@@ -161,7 +171,7 @@ class TestPrzejecia(unittest.TestCase):
                 self.assertNotIn("sypialni", c[0][0])
                 self.assertNotIn("kalendarz", c[0][0])
             stan = przejecia.wczytaj_stan(os.path.join(d, "stan.json"))
-            self.assertEqual(len(stan["zgloszone"]), 7)
+            self.assertEqual(len(stan["zgloszone"]), 8)
             # Next run in the same week: nothing new, nothing happens.
             zad.reset_mock(); pr.reset_mock(); kom.reset_mock()
             przejecia.uruchom(DZIENNIK, proba=False, teraz=TERAZ)
