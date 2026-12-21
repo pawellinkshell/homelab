@@ -77,6 +77,21 @@
       "mode": "0644"
     },
     {
+      "src": "ct103-zadanie-zdarzenia-hostow-docker-op.conf",
+      "dest": "/etc/systemd/system/ct103-zadanie@zdarzenia-hostow.service.d/docker-op.conf",
+      "mode": "0644"
+    },
+    {
+      "src": "ct103-zadanie-glos-przejecia-docker-op.conf",
+      "dest": "/etc/systemd/system/ct103-zadanie@glos-przejecia.service.d/docker-op.conf",
+      "mode": "0644"
+    },
+    {
+      "src": "ct103-zadanie-langfuse-docker-op.conf",
+      "dest": "/etc/systemd/system/ct103-zadanie@langfuse.service.d/docker-op.conf",
+      "mode": "0644"
+    },
+    {
       "src": "ct103-pojemnosc.timer",
       "dest": "/etc/systemd/system/ct103-pojemnosc.timer",
       "mode": "0644",
