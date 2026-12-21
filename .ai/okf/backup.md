@@ -4,7 +4,7 @@ description: What is backed up, when, and how to verify the night.
 domain: data-continuity
 code_refs: [.ai/platform/services/nightly-backup/kod/**, .ai/platform/services/vzdump-check/kod/**, .ai/modules/iphone-kopia/kod/**, .ai/infra/compute/iphone-kopia/kod/**, .ai/infra/compute/nas/kod/**]
 docs: [.ai/platform/services/nightly-backup/kod/README.md, .ai/platform/services/vzdump-check/kod/README.md, .ai/infra/nodes/asus/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
+generated: {by: claude-code/homelab, at: 2026-12-21T20:14:28Z}
 stale_after: "2027-02-11"
 ---
 # Backup: nightly vzdump + Crucial copies to PBS
@@ -32,6 +32,7 @@ Service folder (events, rules, agent profile): [nightly-backup](../platform/serv
 - Restore test event (HOM-479): `backup.restore.tested` in the ledger (`.ai/platform/engine/ledger/kod/zdarzenie`, one per guest; data `gosc`, `kopia`, `odtworzenie_s`, `start_s`, `wynik` ok|blad; key gosc+kopia). Written by hand after a test: `zdarzenie dodaj backup.restore.tested --issue HOM-xx [--ts ISO] "gosc=CT 102 adguard" "kopia=ct/102/<czas>" odtworzenie_s=22 start_s=6 wynik=ok`. Backfill for 2026-11-22 (HOM-18): CT 102 22 s/6 s, VM 100 60 s/14 s, CT 101 810 s/20 s, all ok. No warning yet when the last test is old (optional part of HOM-479, not done).
 - CT 101 cannot take snapshots (Crucial bind mount); vzdump is its protection.
 - Restore test (HOM-18, 2026-11-22, `.ai/infra/nodes/asus/kod/README.md` „Test odtworzenia”): VM 100, CT 101, CT 102 restored on ASUS as 9100–9102 without network, all booted (CT 101 60 GiB in 13.5 min, ~77 MiB/s). ASUS PVE has no PBS storage: add a temporary read-only token + `pvesm add pbs` to 127.0.0.1, remove after. Never start a restored CT 101 with network while the original runs (same Tailscale node identities).
+- Immich restore test (HOM-19, 2026-12-21, `.ai/infra/nodes/asus/kod/README.md` „Test odtworzenia Immicha”): CT 101 vzdump 02:00 + `host/immich-library-auto` 02:15 of one night; DB↔files: 0 assets without a file, 24 stray files, all thumbs present; library copy always runs after the DB copy, so no order or window change. `proxmox-backup-client mount` lacks `allow_other` (unprivileged CT cannot read it: copy from it); full library restore ~3–6.5 h; `catalog dump` prints to stderr and escapes NBSP/combining chars as `\u{…}`.
 
 ## Do
 1. Change files in `.ai/platform/services/nightly-backup/kod/`, run `python3 .ai/platform/services/nightly-backup/kod/test_nightly_backup.py` (and `test_asus_zasilanie.py`).
