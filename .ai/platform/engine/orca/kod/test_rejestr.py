@@ -102,6 +102,20 @@ class LocalTest(Base):
         with self.assertRaises(rejestr.RejestrError):
             rejestr.run("../etc")
 
+    def test_hom1898_find_run_none_or_runtime_error(self):
+        write(self.dir, RUN)
+        self.assertEqual(rejestr.find_run("abc123")["pr"], 7)
+        self.assertIsNone(rejestr.find_run("ffffff"))  # local: no single run
+        self.assertIsNone(rejestr.find_run("../etc"))  # bad run id
+        for msg, gone in (("orca-rejestr GET /runs/x: HTTP 404 {}", True),
+                          ("orca-rejestr GET /runs/x: HTTP 502 {}", False)):
+            with mock.patch.object(rejestr, "run", side_effect=rejestr.RejestrError(msg)):
+                if gone:
+                    self.assertIsNone(rejestr.find_run("abc123def456"))
+                else:
+                    with self.assertRaises(RuntimeError):
+                        rejestr.find_run("abc123def456")
+
     def test_messages_only_agent_steps(self):
         self.assertEqual(len(rejestr.messages(RUN)), 2)
         self.assertTrue(rejestr.last_marked(RUN, "VERDICT:").endswith("VERDICT: pass"))
