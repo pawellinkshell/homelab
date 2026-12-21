@@ -9,6 +9,7 @@
     {"src": "kredyty.py", "mode": "0644", "restart": ["dokumenty"]},
     {"src": "paragony.py", "mode": "0644", "restart": ["paragony"]},
     {"src": "paragony.js", "mode": "0644", "restart": ["paragony"]},
+    {"src": "split_engine.py", "mode": "0644", "restart": ["paragony"]},
     {"src": "nakladka/nginx.conf", "mode": "0644", "restart": ["nakladka"]},
     {"src": "nakladka/dokumenty.js", "mode": "0644"},
     {"src": "ts-config/serve.json", "mode": "0644", "restart": ["tailscale"]}

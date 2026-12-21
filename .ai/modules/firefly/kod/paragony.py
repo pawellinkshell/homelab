@@ -17,6 +17,7 @@ Split (podzial): the receipt total is what was paid. Item amounts already carry 
 discounts; lines of category „rabaty i kupony” and any gap between the items and the total are
 spread over everyone in proportion to their items. Amounts in grosze; the partner's share is
 rounded down, so the rounding remainder stays with the payer (the owner).
+The arithmetic and the key guard run before every send live in split_engine.py (HOM-1282).
 
 „Do Spliit”: the photo is copied to /spliit-paragony/<random name>.jpg (= /opt/spliit/paragony,
 served by Spliit's `nakladka` as https://rozliczenia.tail5ef6d5.ts.net/paragony/<name>, so the
@@ -54,6 +55,9 @@ import urllib.parse
 import urllib.request
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import split_engine  # noqa: E402
 
 BAZA_PARAGONOW = os.environ.get("PARAGONY_BAZA", "/paragony-baza/paragony.sqlite")
 ZDJECIA = os.environ.get("PARAGONY_ZDJECIA", "/paragony-baza/zdjecia")
@@ -236,9 +240,13 @@ def podzial(rec, pozycje, wyb):
     if baza_ <= 0 or kwota <= 0:
         raise Blad("Paragon bez kwoty do podziału.")
     # partner: her own items plus half of the shared ones, scaled to what was paid; rounded down
-    partnerka = (2 * sumy["k"] + sumy["w"]) * kwota // (2 * baza_)
-    partnerka = max(0, min(kwota, partnerka))
-    return {"kwota": kwota, "ja": kwota - partnerka, "partnerka": partnerka, "sumy": sumy,
+    osoby = {"w": ("ja", "partnerka"), "j": ("ja",), "k": ("partnerka",)}
+    try:
+        udz = split_engine.split_items(kwota, [(sumy[c], osoby[c]) for c in WYBORY if sumy[c]],
+                                       ("ja", "partnerka"), "ja")
+    except split_engine.SplitError as e:
+        raise Blad(f"Nie umiem podzielić paragonu ({e}).")
+    return {"kwota": kwota, "ja": udz["ja"], "partnerka": udz["partnerka"], "sumy": sumy,
             "rabat": kwota - baza_}
 
 
@@ -469,8 +477,8 @@ def przelicz(rec, podz, waluta_, opener=urllib.request.urlopen):
             raise Blad(f"Paragon jest w {waluta_}, a nie mam kursu NBP z {dzien:%d.%m.%Y} "
                        f"({type(e).__name__}). Spróbuj później albo dodaj wydatek w Spliit ręcznie.")
         zrodlo, pln = "nbp", int((kwota * kurs).to_integral_value(decimal.ROUND_HALF_UP))
-    partnerka = podz["partnerka"] * pln // kwota
-    return (dict(podz, kwota=pln, ja=pln - partnerka, partnerka=partnerka),
+    udz = split_engine.split_by_weights(pln, {"ja": podz["ja"], "partnerka": podz["partnerka"]}, "ja")
+    return (dict(podz, kwota=pln, **udz),
             {"originalAmount": kwota, "originalCurrency": waluta_,
              "conversionRate": float(round(kurs, 6)), "zrodlo": zrodlo, "dzien": f"{dzien:%d.%m.%Y}"})
 
@@ -620,7 +628,12 @@ def wyslij(doc_id, db, dbp, opener=urllib.request.urlopen):
             w = db.execute("SELECT * FROM wyslane WHERE dokument = ?", (doc_id,)).fetchone()
         url, szer, wys = skopiuj_zdjecie(doc_id, w["zdjecie"])
         dokument = {"id": nowe_id(), "url": url, "width": szer, "height": wys}
-        wynik = zapisz_wydatek(konf["grupa"], w["expense_id"], wydatek(rec, poz, wyb, podz, ja, ona, dokument, waluta), opener)
+        wart = wydatek(rec, poz, wyb, podz, ja, ona, dokument, waluta)
+        try:
+            split_engine.check_expense(wart, [o["id"] for o in g.get("participants") or []])
+        except split_engine.SplitError as e:
+            raise Blad(f"Niespójny wydatek, nie wysyłam do Spliit ({e}).")
+        wynik = zapisz_wydatek(konf["grupa"], w["expense_id"], wart, opener)
         with db:
             db.execute("UPDATE wyslane SET stan = 'wyslano', kwota_gr = ?, ja_gr = ?, partnerka_gr = ?, wyslano = ?,"
                        " blad = NULL, kurs_zrodlo = ? WHERE dokument = ?",
