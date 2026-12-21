@@ -485,8 +485,8 @@ class Atrapa(unittest.TestCase):
             fake = os.path.join(d, "claude")
             with open(fake, "w", encoding="utf-8") as f:
                 f.write("#!/usr/bin/env python3\nimport json, sys\n"
-                        "t = sys.stdin.buffer.read().decode('utf-8')\n"
-                        "if 'Narzędzie:' in t:\n    r = {'odpowiedz': 'Gotowe.'}\n"
+                        "t = sys.stdin.buffer.read()\n"  # bytes: the server's stdin encoding follows the locale
+                        "import re\nif re.search(rb'Narz.{1,2}dzie:', t):\n    r = {'odpowiedz': 'Gotowe.'}\n"
                         "else:\n    r = {'tool_calls': [{'name': 'HassLightSet', 'arguments': {'name': 'pracownia', 'brightness': 30}}]}\n"
                         "print(json.dumps({'result': json.dumps(r), 'is_error': False}))\n")
             os.chmod(fake, 0o755)
