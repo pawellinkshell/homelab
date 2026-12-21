@@ -294,6 +294,17 @@ class Wyslij(Baza):
             p.wyslij(590, self.db, self.dbp, self.spliit)
         self.assertEqual(self.spliit.wydatki, {})
 
+    def test_key_guard_stops_inconsistent_expense(self):
+        # HOM-1282 A3: shares keyed by a participant outside the group never reach Spliit
+        orig = p.wydatek
+        p.wydatek = lambda *a, **k: dict(orig(*a, **k), paidBy="obcy")
+        try:
+            with self.assertRaisesRegex(p.Blad, "Niespójny"):
+                p.wyslij(590, self.db, self.dbp, self.spliit)
+        finally:
+            p.wydatek = orig
+        self.assertEqual(self.spliit.wydatki, {})
+
     def test_group_currency_from_code_or_symbol(self):
         self.assertEqual(p.sprawdz_walute({"waluta": "eur"}, {"currencyCode": "PLN"}), "EUR")
         self.assertEqual(p.waluta_grupy({"currencyCode": "pln"}), "PLN")

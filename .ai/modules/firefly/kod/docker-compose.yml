@@ -170,6 +170,7 @@ services:
     volumes:
       - ./paragony.py:/app/paragony.py:ro
       - ./paragony.js:/app/paragony.js:ro
+      - ./split_engine.py:/app/split_engine.py:ro
       # The Firefly PAT of `dokumenty` (tags) and the Spliit group file (grupa=, test=; 600, uid 1000).
       - ./sekrety/dokumenty-dopasowanie:/sekrety/firefly:ro
       - ./sekrety/spliit:/sekrety/spliit:ro

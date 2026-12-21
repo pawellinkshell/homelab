@@ -4,7 +4,7 @@ description: Module firefly - household ledger (Firefly III, Data Importer, bank
 parent: papers-and-money
 code_refs: [.ai/modules/firefly/kod/**]
 docs: [.ai/modules/firefly/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
+generated: {by: claude-code/homelab, at: 2026-12-21T11:45:41Z}
 stale_after: "2027-03-04"
 ---
 # Module: firefly
@@ -26,7 +26,7 @@ Tier 2 module of domain [papers-and-money](okf:domains/papers-and-money) (contex
 ## Procedures
 Loaded by path, one unit of work each (not Claude Code skills):
 - `eb_sync.py`: [bank-consent](@/skills/bank-consent/SKILL.md) (new bank, renewed consent, statement copies); [bank-balance-mismatch](@/skills/bank-balance-mismatch/SKILL.md) (tile ❌ or „Saldo” ⚠️, own transfers).
-- `dokumenty.py`: [documents-manual-list](@/skills/documents-manual-list/SKILL.md); `kredyty.py`: [loan-contract](@/skills/loan-contract/SKILL.md); `paragony.py` + `paragony.js`: [receipts-contract-test](@/skills/receipts-contract-test/SKILL.md).
+- `dokumenty.py`: [documents-manual-list](@/skills/documents-manual-list/SKILL.md); `kredyty.py`: [loan-contract](@/skills/loan-contract/SKILL.md); `paragony.py` + `paragony.js` + `split_engine.py` (split arithmetic and key guard, HOM-1282): [receipts-contract-test](@/skills/receipts-contract-test/SKILL.md).
 - `.ai/modules/firefly/kod/finanse/`: importers [statement-import](@/skills/statement-import/SKILL.md); `kategorie.py` [category-rules](@/skills/category-rules/SKILL.md); `przeplywy.py` [cash-flow-report](@/skills/cash-flow-report/SKILL.md); `paragony.py` [receipt-read-manual](@/skills/receipt-read-manual/SKILL.md).
 - No procedure, on purpose: `cron.py` (one call a day, retries alone; check `docker compose logs cron`, test `test_cron.py`); `nakladka/**`, `ts-config/**`, `docker-compose.yml` (config, changed only by a deploy: [DEPLOY.md](@/deploy/DEPLOY.md)); `.ai/modules/firefly/kod/finanse/firefly_api.py` (library of the importers); `test_*.py` (checks, not work).
 
