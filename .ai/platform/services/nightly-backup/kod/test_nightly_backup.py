@@ -1157,5 +1157,26 @@ class Offsite(unittest.TestCase):
         self.assertIn("Environment=KOPIA_LIMIT_KIB=", unit)
 
 
+class EveningWake(unittest.TestCase):   # HOM-1967: evening wake for the iPhone backup
+    def test_timer_2040_not_persistent(self):
+        t = read("wake-asus-wieczor.timer")
+        self.assertIn("OnCalendar=*-*-* 20:40:00", t)
+        self.assertNotIn("Persistent", t)   # a missed evening must not wake the ASUS later
+        self.assertIn("Unit=wake-asus-wieczor.service", t)
+
+    def test_service_wakes_until_2130_without_chain_events(self):
+        u = read("wake-asus-wieczor.service")
+        self.assertIn("Environment=ASUS_BUDZENIE_DO=21:30", u)
+        self.assertIn("ExecStart=/usr/local/sbin/wake-pbs-for-backup", u)
+        self.assertNotIn("kopia-zdarzenie", u)
+
+    def test_manifest_installs_and_enables(self):
+        import json
+        files = {f["src"]: f for f in json.loads(read("manifest.json"))["files"]}
+        self.assertEqual(files["wake-asus-wieczor.service"]["dest"], "/etc/systemd/system/wake-asus-wieczor.service")
+        self.assertEqual(files["wake-asus-wieczor.timer"]["dest"], "/etc/systemd/system/wake-asus-wieczor.timer")
+        self.assertEqual(files["wake-asus-wieczor.timer"].get("enable"), ["wake-asus-wieczor.timer"])
+
+
 if __name__ == "__main__":
     unittest.main()
