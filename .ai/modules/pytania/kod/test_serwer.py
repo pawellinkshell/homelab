@@ -485,12 +485,16 @@ class Atrapa(unittest.TestCase):
             fake = os.path.join(d, "claude")
             with open(fake, "w") as f:
                 f.write("#!/usr/bin/env python3\nimport json, sys\n"
-                        "t = sys.stdin.read()\n"
+                        "t = sys.stdin.buffer.read().decode('utf-8')\n"
                         "if 'Narzędzie:' in t:\n    r = {'odpowiedz': 'Gotowe.'}\n"
                         "else:\n    r = {'tool_calls': [{'name': 'HassLightSet', 'arguments': {'name': 'pracownia', 'brightness': 30}}]}\n"
                         "print(json.dumps({'result': json.dumps(r), 'is_error': False}))\n")
             os.chmod(fake, 0o755)
-            tok = os.path.join(d, "tok")
+            if sys.platform == "win32":  # no shebangs on Windows: a .cmd launcher runs the script
+                with open(fake + ".cmd", "w") as f:
+                    f.write(f'@"{sys.executable}" "{fake}" %*\n')
+                fake += ".cmd"
+            tok =os.path.join(d, "tok")
             with open(tok, "w") as f:
                 f.write("t")
             patches = [mock.patch.object(serwer, "CLAUDE", fake), mock.patch.object(serwer, "TOKEN_PLIK", tok),
