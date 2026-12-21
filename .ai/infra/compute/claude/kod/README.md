@@ -116,7 +116,7 @@ Stan: `~/.local/state/homelab/promocja-uwag.json` (ostatni tydzień, trwający p
 
 ## Klucze SSH agenta CT 103: osobny klucz na drogę
 
-> **Stan:** 25 listopada 2026 r. Zadanie: [HOM-590](https://linear.app/pawel-linkshell-homelab/issue/HOM-590) (wiersz T4 w [audycie tożsamości agentów](../../../../platform/standards/secrets/README.md)). Krok 1 ([HOM-624](https://linear.app/pawel-linkshell-homelab/issue/HOM-624)) wykonany 25.11: `ssh docker` i `ssh krytyczne` używają osobnych kluczy; stary klucz zostaje na hostach do 26.11 (krok 6, [HOM-635](https://linear.app/pawel-linkshell-homelab/issue/HOM-635)). Tylko nazwy plików, komentarze kluczy i końcówki odcisków, **bez kluczy prywatnych**.
+> **Stan:** 25 listopada 2026 r. Zadanie: [HOM-590](https://linear.app/pawel-linkshell-homelab/issue/HOM-590) (wiersz T4 w [audycie tożsamości agentów](../../../../platform/standards/secrets/README.md)). Krok 1 ([HOM-624](https://linear.app/pawel-linkshell-homelab/issue/HOM-624)) wykonany 25.11: `ssh docker` i `ssh krytyczne` używają osobnych kluczy; stary klucz usunięty z CT 101 i CT 109 21.12 (krok 6, [HOM-635](https://linear.app/pawel-linkshell-homelab/issue/HOM-635)). Tylko nazwy plików, komentarze kluczy i końcówki odcisków, **bez kluczy prywatnych**.
 
 ### Wniosek
 
@@ -132,7 +132,7 @@ Audyt zakładał jeden klucz dla wszystkich dróg. Sprawdzenie `~/.ssh/` w CT 10
 |---|---|---|---|---|
 | `id_ed25519_ct101` (`…T4`) | `claude@ct103-docker-ct101` | `docker` (CT 101) | `claude`, grupa `docker` | `from="192.168.51.15"`, bez przekazywania agenta, X11 i portów |
 | `id_ed25519_ct109` (`…8Yos`) | `claude@ct103-docker-ct109` | `krytyczne` (CT 109) | `claude`, grupa `docker` | `from="192.168.51.15"`, bez przekazywania agenta i X11, przekierowanie tylko na `127.0.0.1:8222` |
-| `id_ed25519` (`…950A`), wycofywany | `claude@ct103-homelab-agent` | żaden od 25.11 | `claude`, grupa `docker` | CT 101: brak. CT 109: `from="192.168.51.15"`, bez przekazywania agenta i X11. Usunięcie z obu `authorized_keys` 26.11 |
+| `id_ed25519` (`…950A`), wycofany | `claude@ct103-homelab-agent` | żaden od 25.11 | — | usunięty z obu `authorized_keys` 21.12; w CT 103 plik `id_ed25519.wycofany` do 28.12 |
 | `id_ed25519_hosts` | `claude@ct103-hosts` | `pve`, `asus` (pas 2) | `claude`, polecenia przez claude-gate | po stronie właściciela ([claude-gate](../../../../platform/engine/claude-gate/kod/README.md#bramka-pasa-2-polecenia-root-agenta-bez-kliknięcia)) |
 | `id_ed25519_hosts_ask` | `claude@ct103-hosts-ask` | `pve-ask`, `asus-ask` (pas 3) | `claude` | wymuszone `claude-gate-check <host> ask` |
 | `id_ed25519_pve_op` | `pve-op@ct103` | `pve-op` | `pve-agent` | `command="sudo -n /usr/local/sbin/pve-op --ssh"`, `from="192.168.51.15,192.168.51.16"`, `restrict` |
@@ -145,7 +145,7 @@ Do sprawdzenia przez właściciela przy kroku 1: czy klucz `claude@ct103-homelab
 grep -H ct103-homelab-agent /home/claude/.ssh/authorized_keys /root/.ssh/authorized_keys /home/pve-agent/.ssh/authorized_keys 2>/dev/null
 ```
 
-Pusty wynik na obu hostach = dobrze.
+Pusty wynik na obu hostach = dobrze. Sprawdzone przez właściciela 21.12: pusto na obu.
 
 ### Laptop właściciela (WSL)
 
@@ -234,7 +234,7 @@ Krok 1 ([HOM-624](https://linear.app/pawel-linkshell-homelab/issue/HOM-624)), os
 3. Sprawdzić nowy klucz bez zmiany konfiguracji: `ssh -o IdentitiesOnly=yes -i ~/.ssh/id_ed25519_ct101 claude@192.168.51.12 true` (tak samo CT 109 i tunel `sekret --tunel krytyczne`).
 4. W oknie `:10`–`:18` podmienić `IdentityFile` w `Host docker` i `Host krytyczne` (zapis do pliku tymczasowego i `mv`, bez chwili z pustym plikiem); `ssh -G docker | grep identityfile`.
 5. Sprawdzić najbliższy przebieg: `journalctl -u homelab-renowacja -u homelab-smoke --since -40min` bez błędów SSH.
-6. Po dobie: w CT 101 i CT 109 w logu `sshd` brak logowań starym odciskiem → usunąć wiersz `claude@ct103-homelab-agent` z obu `authorized_keys`, plik `~/.ssh/id_ed25519` przenieść do archiwum na 7 dni, potem usunąć. Wycofanie przed tym krokiem: przywrócić stary `IdentityFile`.
+6. Wykonane 21.12 ([HOM-635](https://linear.app/pawel-linkshell-homelab/issue/HOM-635)). Konto `claude` nie czyta logu `sshd`, więc zamiast niego: `~/.ssh/id_ed25519` w CT 103 przemianowany na `.wycofany`, potem `ssh docker`, `ssh krytyczne`, `sekret lista` i przebiegi renowacji i testów bez błędów SSH; brak kopii klucza w CT 104 i WSL laptopa. Wiersz `claude@ct103-homelab-agent` usunięty z `authorized_keys` w CT 101, potem w CT 109 (plik tymczasowy i `mv`); stary klucz jest teraz odrzucany. Pliki `.wycofany` do usunięcia 28.12.
 
 Krok 2 ([HOM-625](https://linear.app/pawel-linkshell-homelab/issue/HOM-625)), `ct101-op` dla timerów (PR z komponentem `deploy/` i jego testami, wdrożenie przez `pve-op deploy`):
 

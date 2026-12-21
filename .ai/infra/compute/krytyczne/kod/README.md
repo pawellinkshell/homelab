@@ -8,7 +8,7 @@
 | Zasoby | 2 rdzenie, 2 GiB RAM + 512 MiB swap, dysk 16 GB (`local-lvm`) |
 | Adres | `192.168.51.26`, MAC `BC:24:11:6C:09:26`, `krytyczne.home` (rezerwacja na routerze) |
 | Oprogramowanie | Docker Engine z repozytorium docker.com (wspólny `instaluj-docker-apt.sh` z [`docker/kod`](../../docker/kod/README.md), wgrywany przez `utworz-ct.sh`), rotacja logów kontenerów (10 MB × 3), `live-restore` |
-| Dostęp agenta | konto `claude` (grupa `docker`), klucz `claude@ct103-homelab-agent` tylko z `192.168.51.15`; w CT 103 `ssh krytyczne`. SSH tylko kluczem, bez roota |
+| Dostęp agenta | konto `claude` (grupa `docker`), klucz `claude@ct103-docker-ct109` (`ct/claude.pub`) tylko z `192.168.51.15`, przekierowanie tylko na `127.0.0.1:8222`; w CT 103 `ssh krytyczne`. Ten sam plik wgrywa `langfuse/kod/utworz-ct.sh` do CT 110. SSH tylko kluczem, bez roota |
 | Kopia | nocny `vzdump` (`all=1`) |
 | Aktualizacje | `unattended-upgrades` (tylko security + Docker, `53krytyczne-docker`); obrazy: Renovate (WUD widzi tylko Dockera CT 101, osobne zadanie) |
 | Zapora | `panel-3000.service`: port `3000` (panel admina) tylko z `192.168.51.24` (Caddy) i `192.168.51.25` (bramka), reszta LAN dostaje odmowę ([HOM-621](https://linear.app/pawel-linkshell-homelab/issue/HOM-621)); wycofanie: `systemctl disable --now panel-3000` |
@@ -29,7 +29,7 @@
    ```
 
    Skrypt jest idempotentny: istniejący CT 109 tylko konfiguruje ponownie. Na końcu wypisuje klucz hosta.
-2. W CT 103 klucz hosta z wyjścia skryptu do `~/.ssh/known_hosts`, wpis `Host krytyczne` w `~/.ssh/config` (`HostName 192.168.51.26`, `User claude`, `IdentityFile ~/.ssh/id_ed25519`, `StrictHostKeyChecking yes`), potem `ssh krytyczne 'docker ps'`.
+2. W CT 103 klucz hosta z wyjścia skryptu do `~/.ssh/known_hosts`, wpis `Host krytyczne` w `~/.ssh/config` (`HostName 192.168.51.26`, `User claude`, `IdentityFile ~/.ssh/id_ed25519_ct109`, `IdentitiesOnly yes`, `StrictHostKeyChecking yes`), potem `ssh krytyczne 'docker ps'`.
 3. Po pierwszej nocy: `ssh pve-op logs pve vzdump-check.service --since 1d` (CT 109 w zadaniu `vzdump`).
 
 ## Zmiany
