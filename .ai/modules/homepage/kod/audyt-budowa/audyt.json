@@ -4206,6 +4206,11 @@
    "area": "kopie",
    "host": "pve"
   },
+  "wake-asus-wieczor.timer": {
+   "name": "Budzenie ASUS (WoL) wieczorem",
+   "area": "kopie",
+   "host": "pve"
+  },
   "kopia-poza-domem.timer": {
    "name": "Kopia poza domem",
    "area": "kopie",
