@@ -39,7 +39,7 @@ The agent cannot pick the entity, the action or the trigger.
 HOM-20: the same op also writes ASUS_LISTWA_OFF_ID: a local-only POST webhook (id
 ASUS_LISTWA_WYLACZ_WEBHOOK or `webhook_wylacz_id`) that switches the same plug OFF, with a fixed
 time condition that refuses it inside the night window 01:40-05:00 (backup and wake). pve calls
-it only after the ASUS has been silent for minutes (deploy/nightly-backup/listwa-asus-wylacz).
+it only after the ASUS has been silent for minutes (.ai/platform/services/nightly-backup/kod/listwa-asus-wylacz).
 
 Answers: 200 {"result": …}; 400 bad JSON or value; 401 no agent token; 403 not on the list;
 422 HA refused the command ({"error": {"code", "message"}}); 502 HA unreachable or token
