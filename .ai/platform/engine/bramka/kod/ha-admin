@@ -5,7 +5,7 @@ Talks to http://192.168.51.25:8206/ha (CT 108, CT 103 only) with the agent token
 ~/.config/homelab/bramka-token. The gate holds the HA admin token and allows only: area and
 entity aliases, an entity's name and area, Assist exposure, registry and state reads, and (HOM-357)
 light.turn_on/off on light entities plus gate-built "room light" template helpers. Every change lands in the
-gate log (CT 108 /var/log/bramka/ha-admin.log). Docs: docs/bramka-podgladu.md.
+gate log (CT 108 /var/log/bramka/ha-admin.log). Docs: .ai/platform/engine/bramka/kod/README.md.
 
     ha-admin obszary                               # area_id, name, aliases
     ha-admin urzadzenia [--obszar AREA]            # device_id, area, name

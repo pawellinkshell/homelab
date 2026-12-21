@@ -3,8 +3,8 @@ type: Guide
 description: Root of the agent engine in the platform tier - which part runs, gates or merges agent work, and which older card holds the detail; domain agent-factory keeps its name (D5).
 domain: agent-factory
 code_refs: []
-docs: [docs/agent-handoff.md, docs/claude-gate.md, docs/jev.md, docs/tozsamosc-agentow.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T17:36:32Z}
+docs: [.ai/platform/standards/handoff/README.md, .ai/platform/engine/claude-gate/kod/README.md, .ai/platform/engine/jev/kod/README.md, .ai/platform/standards/secrets/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-20T23:57:45Z}
 stale_after: "2027-03-04"
 ---
 # Engine (agent factory)

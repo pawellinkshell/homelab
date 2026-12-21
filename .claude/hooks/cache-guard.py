@@ -36,7 +36,7 @@ TASK_COST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
 SYSTEM = """You write the handoff prompt for a fresh Claude Code session that continues the work of an \
 old session whose prompt cache expired. Input: the old session's transcript, condensed, oldest to \
 newest, cut at the start. Output only the prompt text: English, at most 250 words, no preamble, no \
-headings. Rules of .ai/platform/engine/handoff/kod/handoff (docs/agent-handoff.md, part 2):
+headings. Rules of .ai/platform/engine/handoff/kod/handoff (.ai/platform/standards/handoff/README.md, part 2):
 1. Start with "Continue HOM-<n>: " when the session works on a Linear issue.
 2. One unit of work: what is done (commits, PR numbers, SHAs, branch), what this session does next.
 3. Refer, do not copy: name the Linear issue, branch, files and cards instead of repeating them.

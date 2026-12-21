@@ -356,7 +356,7 @@ class Log(Sandbox):
         return FakeGh(github({
             1: (HEAD, ".ai/platform/engine/okf/kod/a.py", [check("success")],
                 [status("Orca review", "pending", now - 60, "Przerwane limitem; po resecie")]),
-            2: (OLD, "docs/b.md", [check("failure")], [])}))
+            2: (OLD, ".ai/okf/b.md", [check("failure")], [])}))
 
     def test_limit_status_holds_only_the_claude_review(self):
         now = dt.datetime.now(dt.timezone.utc).timestamp()
@@ -558,7 +558,7 @@ class Mappings(Sandbox):
     def test_class_and_eval_by_the_repo_rules(self):
         rules = sources.Rules()
         for name, klasa, needs_eval in (
-                ("docs/a.md", "A", False), ("deploy/homepage/x.yaml", "B", False),
+                (".ai/okf/a.md", "A", False), ("deploy/homepage/x.yaml", "B", False),
                 (".ai/platform/engine/merge-guard/kod/merge-guard.service", "C", False),
                 (".ai/orca/workflows/pr-review.yaml", "B", True), ("CLAUDE.md", "C", True)):
             r = rules.intake(HEAD, [{"filename": name, "status": "modified"}], 1)
@@ -567,9 +567,12 @@ class Mappings(Sandbox):
     def test_docs_only_by_the_automerge_rule(self):
         # HOM-882 A3: the same automerge.docs_only as the merge; anything else is reviewed
         rules = sources.Rules()
-        for files, docs_only in (([{"filename": "docs/a.md", "status": "modified"}], True),
+        for files, docs_only in (([{"filename": ".ai/okf/a.md", "status": "modified"}], True),
+                                 # HOM-1874: a class A README.md in .ai/, not one of another class
+                                 ([{"filename": ".ai/platform/standards/handoff/README.md"}], True),
+                                 ([{"filename": ".ai/platform/engine/pr-flow/kod/README.md"}], False),
                                  ([{"filename": ".ai/okf/x.md", "status": "added"}], True),
-                                 ([{"filename": "docs/a.md"}, {"filename": "scripts/x.py"}], False),
+                                 ([{"filename": ".ai/okf/a.md"}, {"filename": "scripts/x.py"}], False),
                                  ([{"filename": "CLAUDE.md"}], False)):
             r = rules.intake(HEAD, files, 1)
             self.assertEqual((r.state, r.docs_only), (State.PASS, docs_only), files)
@@ -582,13 +585,13 @@ class Mappings(Sandbox):
             raise ValueError("x")
 
         with mock.patch.object(rules.module().am, "docs_only", boom, create=True):
-            r = rules.intake(HEAD, [{"filename": "docs/a.md"}], 1)
+            r = rules.intake(HEAD, [{"filename": ".ai/okf/a.md"}], 1)
         self.assertEqual((r.state, r.klasa, r.docs_only), (State.PASS, "A", False))
 
     def test_classification_error_is_unknown(self):
         self.assertEqual(sources.Rules().intake(HEAD, [], 1).state, State.UNKNOWN)
         broken = sources.Rules(root=self.dir)
-        r = broken.intake(HEAD, [{"filename": "docs/a.md"}], 1)
+        r = broken.intake(HEAD, [{"filename": ".ai/okf/a.md"}], 1)
         self.assertEqual(r.state, State.UNKNOWN)
 
 
@@ -941,7 +944,7 @@ class CiStepByStep(Sandbox):
         self.assertEqual((results[0].state, running), (State.FAIL, False))   # one still runs
 
     def test_the_source_reads_the_jobs_with_gets_only(self):
-        data = github({7: (HEAD, "docs/a.md", [run(11, "failure", 100), run(12, "success", 200)], [])})
+        data = github({7: (HEAD, ".ai/okf/a.md", [run(11, "failure", 100), run(12, "success", 200)], [])})
         data["actions/runs/11/attempts/1/jobs"] = job(Forma_PR="failure", Testy="success")
         data["actions/runs/12/attempts/1/jobs"] = job(Forma_PR="success", Testy="success")
         gh = FakeGh(data)

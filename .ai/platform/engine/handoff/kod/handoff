@@ -29,7 +29,7 @@ Bounded Context (HOM-381): when the issue has a label Obszar/<x> or an `Obszar: 
 line mapped in .ai/orca/obszary.yaml, .ai/platform/engine/handoff/kod/kontekst adds the service or
 domain files after the issue state (instead of the OKF index), and every known MCP
 server outside the service's agent.yaml `mcp:` is passed as --disallowedTools.
-How to write the prompt after it: docs/agent-handoff.md.
+How to write the prompt after it: .ai/platform/standards/handoff/README.md.
 
 Restart point (HOM-396): the block also names the last good state of the issue from the event
 ledger (`zdarzenie punkt`: latest CHECK_PASSED, REVIEW_PASS, PR_MERGED or DEPLOYED with a SHA)

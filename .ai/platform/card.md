@@ -3,8 +3,8 @@ type: Guide
 description: Root card of the platform tier - cross-cutting software standards every module and agent follows, and where each one lives.
 domain: platform
 code_refs: []
-docs: [.ai/platform/services/vaultwarden/kod/README.md, .ai/modules/pocket-id/kod/README.md, .ai/platform/services/nightly-backup/kod/README.md, docs/pve-op.md, docs/claude-gate.md, docs/model-routing.md, docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T17:36:32Z}
+docs: [.ai/platform/services/vaultwarden/kod/README.md, .ai/modules/pocket-id/kod/README.md, .ai/platform/services/nightly-backup/kod/README.md, .ai/platform/services/pve-op/kod/README.md, .ai/platform/engine/claude-gate/kod/README.md, .ai/platform/standards/model-routing/README.md, .ai/platform/standards/handoff/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-20T23:57:45Z}
 stale_after: "2027-03-04"
 ---
 # Platform (tier 0)
@@ -36,7 +36,7 @@ Root of `.ai/platform/` (id `okf:platform`), one of the two tier-0 roots of the 
   - [wiedza](okf:modules/wiedza): the page that shows every knowledge card; a module of domain foundations since HOM-1116.
   - [homepage](okf:modules/homepage): the start panel that renders tiles, its API and probes; a module of domain foundations since HOM-1412.
 - [engine](engine/card.md) (id `okf:platform/engine`): the agent engine of domain `agent-factory` - one routing card per part (claude-code, orca, jev, claude-gate, gh-runner, pr-flow, tokens), detail in the older `.ai/okf/` cards.
-- [flows](flows/card.md) (id `okf:platform/flows`): cross-module and cross-tier operational flows derived from `wiring.yaml`, `docs/event-storming.md` and service events.
+- [flows](flows/card.md) (id `okf:platform/flows`): cross-module and cross-tier operational flows derived from `wiring.yaml`, `.ai/domains/README.md` and service events.
 - Owner policies (durable agent rules): [policies/index.md](policies/index.md) (ids `okf:platform/policies/<x>`, T3b); the older cards in `.ai/okf/policies/` are pointers (HOM-1029).
 - Owner decisions: [decisions/index.md](decisions/index.md) (ids `okf:platform/decisions/<x>`, T3b); the older cards in `.ai/okf/decisions/` are pointers (HOM-1029).
 

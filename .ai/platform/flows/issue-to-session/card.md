@@ -3,8 +3,8 @@ type: Guide
 description: Flow from a Linear HOM issue through executability matrix, supervisor pacing and handoff into an agent session that opens a PR or parks an owner ask.
 domain: agent-factory
 code_refs: []
-docs: [docs/event-storming.md, docs/agent-handoff.md]
-generated: {by: gemini/homelab, at: 2026-12-20T11:28:03Z}
+docs: [.ai/domains/README.md, .ai/platform/standards/handoff/README.md]
+generated: {by: gemini/homelab, at: 2026-12-20T23:57:45Z}
 stale_after: "2027-03-06"
 ---
 # Flow: issue → session → PR

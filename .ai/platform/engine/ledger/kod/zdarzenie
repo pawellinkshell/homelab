@@ -757,10 +757,10 @@ METRICS_PROJECT = "13bc7ef5-9837-4df3-b653-684743b5846f"   # Linear P-HOM-16 (da
 TASK_COST = os.environ.get("ZDARZENIA_KOSZTY", "/var/lib/claude-usage/tasks.json")
 FIX_TYPES = ("REVIEW_FAIL", "CI_FAILED")
 # Why the owner had to step in. MERGE_REFUSED counts only for reasons only the owner can
-# clear (class C, removals outside docs/, compose/runtime files); a refusal for pending CI
+# clear (class C, removals, compose/runtime files); a refusal for pending CI
 # or a missing review is the agent's to fix and no owner ask.
 # Markers of .ai/platform/engine/pr-flow/kod/automerge refusal reasons that only the owner can clear.
-OWNER_CLASS = ("class C", "not class A or B", "outside docs/")
+OWNER_CLASS = ("class C", "not class A or B", "(owner only)", "outside docs/")  # the last: events before HOM-1874
 OWNER_RUNTIME = ("compose", ".env file")
 ASK_REASONS = ("merge klasy C", "merge plików runtime", "czerwone CI", "prośba nadzorcy",
                "prośba w Linear")

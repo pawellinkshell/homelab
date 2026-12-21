@@ -26,7 +26,7 @@ except ImportError:
 
 if yaml is not None:
     class TagLoader(yaml.SafeLoader):
-        """SafeLoader that accepts any tag (HA `!include`, `!secret`, mkdocs `!!python/name:`):
+        """SafeLoader that accepts any tag (HA `!include`, `!secret`):
         syntax is checked, tags are never resolved or executed."""
 
     TagLoader.add_multi_constructor("", lambda loader, suffix, node: None)

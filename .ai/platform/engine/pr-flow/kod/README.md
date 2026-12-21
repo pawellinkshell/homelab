@@ -253,7 +253,7 @@ Klasy wynikają z ryzyka, nie z katalogu ([HOM-584](https://linear.app/pawel-lin
 
 | Klasa | Kiedy | Pliki | Kto scala |
 |---|---|---|---|
-| **A** | nic nie działa na żywo | `docs/**`, pliki `README.md`, `mkdocs.yml`, karty OKF `.ai/okf/*.md`, `.ai/okf-format.md`, `.ai/index.md`, pliki agentów usług w `.ai/platform/services/*/agent/` i `.ai/modules/<m>/` poza `kod/` (także `agent.yaml`, `invariants.yaml`), słowniki domen `.ai/domains/*/domena.yaml`, testy `.ai/platform/engine/checks/kod/test_*.py`, reszta `scripts/**` | agent |
+| **A** | nic nie działa na żywo | pliki `README.md`, karty OKF `.ai/okf/*.md`, `.ai/okf-format.md`, `.ai/index.md`, pliki agentów usług w `.ai/platform/services/*/agent/` i `.ai/modules/<m>/` poza `kod/` (także `agent.yaml`, `invariants.yaml`), słowniki domen `.ai/domains/*/domena.yaml`, testy `.ai/platform/engine/checks/kod/test_*.py`, reszta `scripts/**` | agent |
 | **B** | działa na żywo, ale ma potok wdrożenia, smoke i wycofanie (HOM-581, HOM-583) | stosy z `[apps]` w `pve-op` (`deploy/<stos>/**`, także compose, `Dockerfile`, `*.env.example`), komponenty hosta z `[deploy]` (`deploy/<komponent>/**`) poza klasą C, skrypty agentów w `.ai/platform/engine/{pr-flow,merge-guard,handoff,ledger}/kod/**`, reszta `.ai/platform/engine/jev/kod/**`, workflow Orca `.ai/orca/workflows/**` | agent, potem wdraża i sprawdza |
 | **C** | pliki uprawnień agenta | lista niżej | Ty |
 | poza klasami | działa na żywo bez wycofania albo nowe | reszta `deploy/` (nowy stos, `gh-runner`), reszta `.ai/` (np. `.ai/orca/eval/`), pliki w katalogu głównym repo | Ty |
@@ -268,7 +268,7 @@ Mimo klasy B Ty scalasz, gdy PR:
 
 - zmienia cokolwiek w **`deploy/<stos>/ts-config/`** (Tailscale Serve i Funnel): wystawienie poza sieć domową nie cofa się wycofaniem;
 - **dodaje plik `.env`** (sekrety nie trafiają do repo);
-- **usuwa albo przenosi plik** (usuwać i przenosić wolno tylko w `docs/`, tak jak w klasie A).
+- **usuwa albo przenosi plik** (tak samo w klasie A).
 
 Czego skrypt nie wykryje: szkodliwej zmiany w kodzie albo konfiguracji. Tu strażnikiem jest recenzja PR, a dla klasy B także druga, niezależna recenzja (niżej).
 
@@ -312,7 +312,7 @@ Zawsze Ty, nawet gdy plik pasuje też do klasy A albo B:
 - każdy plik jest klasy A albo B i nie trafia żadna odmowa klasy B,
 - dla klasy B: najnowszy przebieg drugiej recenzji (`pr-review-b`) tego SHA przeszedł, a jej kontrole K1–K3 nic nie znalazły ([druga recenzja](#druga-recenzja-klasy-b-hom-586)); tuż przed `gh pr merge` najnowsze statusy `Orca review` i `Orca review B` głowy są `success` (HOM-1083).
 
-Wyjątek (decyzja D5, [HOM-866](https://linear.app/pawel-linkshell-homelab/issue/HOM-866)): PR tylko z dokumentacją (`automerge.docs_only`: każdy plik, także źródło przeniesienia, jest klasy A i leży w `docs/`, jest kartą `.ai/okf/**/*.md` albo plikiem `*.md` poza `.ai/`, bez ścieżek `model-prompt`) nie potrzebuje przebiegu `pr-review`; w dzienniku `review_run: docs-only`. CI, forma i klasy obowiązują dalej.
+Wyjątek (decyzja D5, [HOM-866](https://linear.app/pawel-linkshell-homelab/issue/HOM-866)): PR tylko z dokumentacją (`automerge.docs_only`: każdy plik, także źródło przeniesienia, jest klasy A i jest kartą `.ai/okf/**/*.md`, plikiem `README.md` w `.ai/` (Twoja decyzja z 2026-12-20, [HOM-1874](https://linear.app/pawel-linkshell-homelab/issue/HOM-1874)) albo plikiem `*.md` poza `.ai/`, bez ścieżek `model-prompt`) nie potrzebuje przebiegu `pr-review`; w dzienniku `review_run: docs-only`. CI, forma i klasy obowiązują dalej.
 
 Merge jest przypięty do sprawdzonego commita (`gh pr merge --squash --match-head-commit`). Gdy ktoś wypchnie coś po sprawdzeniu, GitHub odrzuci merge.
 
@@ -354,7 +354,7 @@ Przy wyłączonym auto-merge recenzja działa dalej, a każdy PR merge'ujesz Ty.
 
 Jeden przebieg `pr-review` to jeden agent Claude w CT 104, zwykle poniżej 1 USD. Recenzja dochodzi do kosztu zadania (zgoda na ok. +50% z HOM-70).
 
-PR, który zmienia tylko pliki w `docs/`, recenzuje Sonnet: wybiera go węzeł `scope` workflow `.ai/orca/workflows/pr-review.yaml`, skrypt nie wysyła modelu. Pozostałe PR recenzuje Opus ([HOM-95](../../../standards/model-routing/README.md)).
+PR tylko z dokumentacją (ta sama funkcja `automerge.docs_only`, czytana z gałęzi bazowej) recenzuje Sonnet, gdy recenzja mimo wyjątku rusza: wybiera go węzeł `scope` workflow `.ai/orca/workflows/pr-review.yaml`, skrypt nie wysyła modelu. Pozostałe PR recenzuje Opus ([HOM-95](../../../standards/model-routing/README.md)).
 
 ### Testy
 
@@ -367,8 +367,8 @@ PR, który zmienia tylko pliki w `docs/`, recenzuje Sonnet: wybiera go węzeł `
 Dla każdego typu zmiany z góry wiadomo, czym się go sprawdza. Agent nie ocenia sam swojej pracy, tylko przechodzi przez wyrocznie. Plik: [`.ai/verifiability-matrix.json`](../../../../verifiability-matrix.json) (klasa C, zmienia go tylko PR scalany przez Ciebie).
 
 - **Typy zmian:** m.in. każda zmiana, dokumentacja, usunięty plik, karta OKF, sprawdzenia repo, skrypt agenta, inny skrypt, stos aplikacji (`deploy/`), workflow Orca, klasa C, plus typy dla folderów z własnymi testami (Paperless, poczta, Jev, pve-op, hooki…). Typ rozpoznaje się po ścieżkach zmienionych plików; jeden plik może pasować do kilku typów.
-- **Trzy rodzaje wyroczni:** statyczna (składnia, schemat, lint: `check_syntax.py`, `check_okf.py`, `check_links.py`, `check_manifests.py`…), behawioralna (testy, smoke po wdrożeniu `wdroz.py`, build `mkdocs` w CI, załadowanie workflow w Orce) i krzyżowa (recenzja `pr-review`). Każdy typ ma co najmniej jedną statyczną i jedną behawioralną albo jawne „brak” z powodem; pilnuje tego `.ai/platform/engine/checks/kod/test_matrix.py`.
-- **Linki i kotwice (`check_links.py`, HOM-753):** link względny musi wskazywać istniejący plik, a `#kotwica` istnieć w pliku docelowym. W `docs/` kotwice liczone są jak w MkDocs (polskie litery zostają, jawne `{ #id }`, powtórzone nagłówki `_1`, `_2`), w pozostałych plikach jak na GitHubie (powtórzone `-1`, `-2`, bez `{ #id }`). Pełny adres GitHub do pliku `.md` tego repo na `main` z `#kotwicą` też jest sprawdzany (HOM-1806): w każdym śledzonym pliku tekstowym (np. `services.yaml`), bez sieci, według zasad GitHuba, także dla stron z `docs/`. Adresów GitHub bez kotwicy i linków zewnętrznych skrypt nie sprawdza. Po zmianie nagłówka popraw linki, które wypisze.
+- **Trzy rodzaje wyroczni:** statyczna (składnia, schemat, lint: `check_syntax.py`, `check_okf.py`, `check_links.py`, `check_manifests.py`…), behawioralna (testy, smoke po wdrożeniu `wdroz.py`, załadowanie workflow w Orce) i krzyżowa (recenzja `pr-review`). Każdy typ ma co najmniej jedną statyczną i jedną behawioralną albo jawne „brak” z powodem; pilnuje tego `.ai/platform/engine/checks/kod/test_matrix.py`.
+- **Linki i kotwice (`check_links.py`, HOM-753):** link względny musi wskazywać istniejący plik, a `#kotwica` istnieć w pliku docelowym. Kotwice liczone są jak na GitHubie (powtórzone nagłówki `-1`, `-2`, bez `{ #id }`). Pełny adres GitHub do pliku `.md` tego repo na `main` z `#kotwicą` też jest sprawdzany (HOM-1806): w każdym śledzonym pliku tekstowym (np. `services.yaml`), bez sieci. Żaden śledzony plik nie może wskazywać strony z usuniętego folderu `docs/` (HOM-1874). Adresów GitHub bez kotwicy i linków zewnętrznych skrypt nie sprawdza. Po zmianie nagłówka popraw linki, które wypisze.
 - **`run_checks.py`** wybiera sprawdzenia z macierzy (nie z kodu) i uruchamia wyrocznie etapu `checks`; wyrocznie etapu doradczego `advisory` i późniejszych etapów (CI, recenzja, wdrożenie) tylko wypisuje, także z `--all`. Etap `advisory` ma powtórka macierzy wykonalności (`macierz-replay`, HOM-859): trwa około 10 min w CT 103, więc nie blokuje PR-a. Jej podsumowanie do opisu PR-a daje ręczne uruchomienie w CT 103: `python3 .ai/platform/engine/checks/kod/check_macierz_replay.py`. Zmiana w `.ai/platform/engine/checks/kod/` albo w samej macierzy uruchamia wszystkie wyrocznie statyczne i testy sprawdzeń (HOM-858).
 - **`pr-review`** czyta macierz z `main` (PR nie osłabi własnych wyroczni) i dopisuje wiersze recenzji typów zmienionych plików do nagłówka zadania jako `V: <typ> | <wiersz>`; recenzent ocenia je jako wiersze V1..Vn.
 - **Dziennik zdarzeń:** `run_checks.py` zapisuje wynik każdej wyroczni jako `CHECK_PASSED`/`CHECK_FAILED` z jej nazwą (`.ai/platform/engine/ledger/kod/zdarzenie stan HOM-xx` pokazuje „oracles: N pass, M fail”). Numer zadania bierze z nazwy gałęzi albo z opisów commitów; w CI GitHub i z `--no-events` nic nie zapisuje.

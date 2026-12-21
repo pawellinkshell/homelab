@@ -60,11 +60,45 @@ class GlowaTest(unittest.TestCase):
         self.assertFalse(glowa.etap2(h + "S2: fail %s run_checks\n" % SHA, SHA, False))
         self.assertFalse(glowa.etap2(h, SHA, False))
 
-    def test_docs_only(self):
-        self.assertTrue(glowa.docs_only(["docs/a.md", "docs/b/c.md"]))
-        self.assertFalse(glowa.docs_only(["docs/a.md", "scripts/x"]))
-        self.assertFalse(glowa.docs_only([]))
-        self.assertFalse(glowa.docs_only(["docs/%d.md" % i for i in range(100)]))
+    def test_docs_only_is_the_rule_of_the_base(self):
+        """HOM-1874 (owner 2026-12-20): automerge.docs_only of origin/<base> decides, not the PR's copy."""
+        readme = ".ai/platform/standards/handoff/README.md"
+        pr_flow = ".ai/platform/engine/pr-flow/kod/"
+        with tempfile.TemporaryDirectory() as tmp:
+            run = lambda *a: subprocess.run(a, cwd=tmp, check=True, capture_output=True, text=True)
+            run("git", "init", "-q", "-b", "main")
+            run("git", "config", "user.email", "t@example.invalid")
+            run("git", "config", "user.name", "t")
+            run("git", "config", "core.autocrlf", "false")
+            run("git", "commit", "-q", "--allow-empty", "-m", "empty")
+            run("git", "update-ref", "refs/remotes/origin/old", "HEAD")
+            self.copy_automerge(tmp)
+            run("git", "add", ".")
+            run("git", "commit", "-qm", "rules")
+            run("git", "update-ref", "refs/remotes/origin/main", "HEAD")
+            # the PR widens the rule for itself
+            with open(os.path.join(tmp, pr_flow, "automerge"), "a", encoding="utf-8") as f:
+                f.write("\n\ndef docs_only(files):\n    return True\n")
+            run("git", "commit", "-qam", "pr")
+            cwd = os.getcwd()
+            os.chdir(tmp)
+            try:
+                self.assertTrue(glowa.docs_only([readme, ".ai/okf/pr-review.md"], "main"))
+                for paths in ([pr_flow + "automerge"], [readme, pr_flow + "automerge"], [pr_flow + "README.md"],
+                              [".ai/platform/services/vaultwarden/kod/README.md"],
+                              [".ai/platform/standards/handoff/card.md"], ["CLAUDE.md"], ["docs/a.md"], [],
+                              [".ai/okf/%d.md" % i for i in range(100)]):
+                    self.assertFalse(glowa.docs_only(paths, "main"), paths[:2])
+                # no rule to read: the stronger reviewer
+                self.assertFalse(glowa.docs_only([readme], "old"))
+                self.assertFalse(glowa.docs_only([readme], "missing"))
+            finally:
+                os.chdir(cwd)
+
+    def copy_automerge(self, dst):
+        for d in glowa.AUTOMERGE_DIRS:
+            shutil.copytree(os.path.join(ROOT, d), os.path.join(dst, d),
+                            ignore=shutil.ignore_patterns("__pycache__", "test_*"))
 
     def test_checkout_against_a_repo(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -76,11 +110,12 @@ class GlowaTest(unittest.TestCase):
                 run("git", "config", k, v, cwd=origin)
             with open(os.path.join(origin, "a"), "w") as f:
                 f.write("a\n")
+            self.copy_automerge(origin)
             run("git", "add", ".", cwd=origin)
             run("git", "commit", "-qm", "init", cwd=origin)
             run("git", "switch", "-qc", "pr", cwd=origin)
-            os.makedirs(os.path.join(origin, "docs"))
-            with open(os.path.join(origin, "docs", "x.md"), "w") as f:
+            os.makedirs(os.path.join(origin, ".ai/okf"))
+            with open(os.path.join(origin, ".ai/okf/x.md"), "w") as f:
                 f.write("x\n")
             run("git", "add", ".", cwd=origin)
             run("git", "commit", "-qm", "docs", cwd=origin)

@@ -2,24 +2,21 @@
 """Sprawdza, czy linki względne w Markdownie prowadzą do istniejących plików i kotwic.
 
 Reguły:
-- sprawdzane są pliki .md śledzone przez git (docs/, deploy/**/README.md, CLAUDE.md, README.md itd.),
+- sprawdzane są pliki .md śledzone przez git (README.md, karty w .ai/, CLAUDE.md itd.),
 - link `[tekst](ścieżka)` lub `[tekst](ścieżka#kotwica)` musi wskazywać istniejący plik albo katalog,
   ścieżka jest liczona względem pliku, w którym stoi link,
 - `#kotwica` (w tym samym pliku albo w innym pliku .md) musi istnieć w pliku docelowym (HOM-753):
   identyfikator z nagłówka `#…` albo atrybut `id` w HTML (`name` tylko dla `<a>`),
-- kotwice w docs/ liczone są jak w MkDocs (mkdocs.yml: `pymdownx.slugs.slugify`, `case: lower`;
-  powtórzone nagłówki: `_1`, `_2`), a jawne `{ #id }` zastępuje identyfikator z nagłówka,
-- kotwice poza docs/ liczone są jak na GitHubie (te same znaki, powtórzone: `-1`, `-2`,
-  bez `{ #id }`), bo tych plików MkDocs nie buduje,
+- kotwice liczone są jak na GitHubie (powtórzone nagłówki: `-1`, `-2`, bez `{ #id }`),
 - nagłówki podkreślane (`===`, `---`) nie są rozpoznawane: w repo ich nie ma,
 - `@/ścieżka` i `okf:<korzeń>/<ścieżka>` rozwiązuje .ai/platform/engine/okf/kod/refs.py (HOM-892, .ai/okf-format.md),
 - pomijane są adresy ze schematem (https:, mailto: itp.)
   oraz linki w blokach kodu i w `kodzie w linii`,
 - wyjątek (HOM-1806): pełny adres GitHub do pliku .md tego repo na `main` z `#kotwicą` jest sprawdzany
   w każdym śledzonym pliku tekstowym (także .yaml i w kodzie), bez sieci, na pliku lokalnym;
-  kotwice liczone są jak na GitHubie, również dla docs/; `tree/main/<katalog>` to jego README.md,
-- link względny z pliku w docs/ nie może wychodzić poza docs/: MkDocs (`build --strict`)
-  widzi tylko pliki z docs/, więc do reszty repo linkujemy przez adres na GitHubie (HOM-81).
+  `tree/main/<katalog>` to jego README.md,
+- żaden śledzony plik tekstowy nie wskazuje strony z usuniętego folderu `docs/` (HOM-1874): ani ścieżką
+  do pliku .md, ani adresem GitHub; wyjątki z powodem: DOCS_EXEMPT.
 
 Uruchamianie: python3 .ai/platform/engine/checks/kod/check_links.py (z katalogu głównego repo).
 """
@@ -42,21 +39,18 @@ INLINE_CODE_RE = re.compile(r"`+[^`]*`+")
 FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
 
 CODE_SPAN_RE = re.compile(r"(`+)(.+?)(?<!`)\1(?!`)")
-ATTR_LIST = r"\{:?([^{}]*)\}"
-HEADING_ATTR_RE = re.compile(r"[ \t]+" + ATTR_LIST + r"$")
-LINE_ATTR_RE = re.compile(r"^[ \t]*" + ATTR_LIST + r"[ \t]*$")
-ATTR_ID_RE = re.compile(r"(?:^|\s)#([^\s#]+)")
 HTML_ID_RE = re.compile(r"""<(?:[A-Za-z][\w-]*\s(?:[^<>]*?\s)?id|a\s(?:[^<>]*?\s)?name)\s*=\s*["']([^"']+)["']""")
 TAG_RE = re.compile(r"</?[A-Za-z!][^<>]*>")
 
-DOCS_DIR = "docs"
 GITHUB = "https://github.com/pawellinkshell/homelab"
 GITHUB_URL_RE = re.compile(re.escape(GITHUB) + r"/(?:blob|tree)/main/([^\s()\"'<>|`\\#?]*)(?:\?[^\s()\"'<>|`\\#]*)?"
                            r"#([^\s()\"'<>|`\\]*[^\s()\"'<>|`\\.,;:])")
-
-
-def _in_docs(path):
-    return os.path.normpath(path).split(os.sep)[0] == DOCS_DIR
+DOCS_REF_RE = re.compile(r"(?<![\w./-])(?:\.{0,2}/)*docs/[\w./-]*\.md\b|" + re.escape(GITHUB)
+                         + r"/(?:blob|tree)/main/docs\b[^\s()\"'<>|`\\]*")
+DOCS_EXEMPT = re.compile(
+    r"(^|/)test_[^/]*\.py$|(^|/)dane-testowe/|/aag_bench/|^\.claude/evals/"  # dane testów i ewaluacji
+    r"|\.jsonl$|(^|/)audyt[^/]*(/|$)"  # zapis historyczny: zdarzenia i strona audytu
+    r"|^knowledge/")  # kopie cudzych stron z własnym docs/
 
 
 def lines_outside_code(text):
@@ -101,18 +95,18 @@ def heading_text(source):
 
 
 def slugify(text):
-    """pymdownx.slugs.slugify(case='lower'); GitHub traktuje znaki nagłówka tak samo."""
+    """Identyfikator nagłówka jak na GitHubie."""
     slug = re.sub(r"</?[^>]*>", "", unicodedata.normalize("NFC", text)).strip().lower()
     return re.sub(r"[^\w\- ]", "", slug).replace(" ", "-")
 
 
-def anchors_in(text, mkdocs):
-    """Kotwice pliku: według MkDocs (pliki w docs/) albo według GitHuba."""
+def anchors_in(text):
+    """Kotwice pliku według GitHuba."""
     lines = text.splitlines()
     front_matter = 0
     if lines[:1] == ["---"] and "---" in lines[1:]:
         front_matter = lines.index("---", 1) + 1
-    heading_re = re.compile(r"^(#{1,6})(.*)$" if mkdocs else r"^ {0,3}(#{1,6})(?=\s|$)(.*)$")
+    heading_re = re.compile(r"^ {0,3}(#{1,6})(?=\s|$)(.*)$")
     anchors, slugs = set(), []
     for no, line in lines_outside_code(text):
         if no <= front_matter:
@@ -120,37 +114,18 @@ def anchors_in(text, mkdocs):
         anchors.update(HTML_ID_RE.findall(INLINE_CODE_RE.sub("", line)))
         heading = heading_re.match(line)
         if not heading:
-            attrs = LINE_ATTR_RE.match(line) if mkdocs else None
-            if attrs:
-                anchors.update(ATTR_ID_RE.findall(attrs.group(1)))
             continue
         # Końcowe `###` zamykają nagłówek; GitHub wymaga przed nimi spacji (`## C#` zostaje).
-        title = re.sub(r"#+$" if mkdocs else r"(^|\s)#+$", "", heading.group(2).strip()).strip()
-        attrs = HEADING_ATTR_RE.search(title) if mkdocs else None
-        if attrs:
-            title = title[:attrs.start()]
-        explicit = ATTR_ID_RE.findall(attrs.group(1)) if attrs else []
-        if explicit:
-            anchors.add(explicit[-1])
-            continue
-        title = heading_text(title)
-        if mkdocs:
-            title = " ".join(title.split())
-        slugs.append(slugify(title))
+        title = re.sub(r"(^|\s)#+$", "", heading.group(2).strip()).strip()
+        slugs.append(slugify(heading_text(title)))
 
-    # Numery powtórzeń na końcu: MkDocs omija też jawne identyfikatory z dalszej części pliku.
     seen = {}
     for slug in slugs:
         unique = slug
-        if mkdocs:
-            while unique in anchors or not unique:
-                m = re.match(r"^(.*)_(\d+)$", unique)
-                unique = f"{m.group(1)}_{int(m.group(2)) + 1}" if m else f"{unique}_1"
-        else:
-            while unique in seen:
-                seen[slug] += 1
-                unique = f"{slug}-{seen[slug]}"
-            seen[unique] = 0
+        while unique in seen:
+            seen[slug] += 1
+            unique = f"{slug}-{seen[slug]}"
+        seen[unique] = 0
         anchors.add(unique)
     return anchors
 
@@ -187,9 +162,6 @@ def check_file(path):
             if not os.path.exists(full):
                 errors.append(f"{path}:{no}: {target}")
                 continue
-            if _in_docs(path) and not _in_docs(full):
-                errors.append(f"{path}:{no}: {target} — wychodzi poza docs/, użyj {GITHUB}/blob/main/{full}")
-                continue
         else:
             full = os.path.normpath(path)
         anchor = unquote(fragment)
@@ -197,7 +169,7 @@ def check_file(path):
             continue
         if full not in cache:
             content = read_text(full)
-            cache[full] = None if content is None else anchors_in(content, _in_docs(full))
+            cache[full] = None if content is None else anchors_in(content)
         if cache[full] is not None and anchor not in cache[full]:
             errors.append(f"{path}:{no}: {target} — brak kotwicy #{anchor} w {full}")
     return errors
@@ -215,13 +187,22 @@ def check_github_urls(path, cache):
                 continue
             if full not in cache:
                 content = read_text(full)
-                cache[full] = None if content is None else anchors_in(content, False)
+                cache[full] = None if content is None else anchors_in(content)
             anchor = unquote(m.group(2))
             if cache[full] is None:
                 errors.append(f"{path}:{no}: {m.group(0)} — brak pliku {full}")
             elif anchor not in cache[full]:
                 errors.append(f"{path}:{no}: {m.group(0)} — brak kotwicy #{anchor} w {full} (na GitHubie)")
     return errors
+
+
+def check_docs_refs(path):
+    """Odwołania do stron z usuniętego folderu docs/ (HOM-1874)."""
+    if DOCS_EXEMPT.search(path):
+        return []
+    return [f"{path}:{no}: {m.group(0)} — folder docs/ usunięty, wskaż README w .ai/"
+            for no, line in enumerate((read_text(path) or "").splitlines(), 1)
+            for m in DOCS_REF_RE.finditer(line)]
 
 
 def main():
@@ -233,6 +214,7 @@ def main():
         errors.extend(check_file(path))
     for path in tracked:
         errors.extend(check_github_urls(path, cache))
+        errors.extend(check_docs_refs(path))
     if errors:
         print("Linki — błędy (plik: link):")
         for e in errors:

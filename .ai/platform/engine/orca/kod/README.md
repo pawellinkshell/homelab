@@ -274,7 +274,7 @@ Silnik workflow fabryki agentów ([HOM-654](https://linear.app/pawel-linkshell-h
 | `przebieg` | uruchamianie: `start`, `resume`, `decyzja`, `cancel`, `validate`, `sprzataj` |
 | `przebiegi` | rejestr przebiegów: `runs`, `show`, `get`, `archive` |
 | `test_silnik.py` | testy silnika i walidacja każdego pliku z `.ai/orca/workflows/` |
-| `glowa-pr` | krok recenzji: pobiera i wybiera commit PR podany w nagłówku zadania (`Head:`), sprawdza, czy PR zmienia tylko `docs/` |
+| `glowa-pr` | krok recenzji: pobiera i wybiera commit PR podany w nagłówku zadania (`Head:`), sprawdza, czy PR zmienia tylko dokumentację (`automerge.docs_only` z gałęzi bazowej) |
 | `eval-przebieg` | zamienia przebieg Orca na pliki, które czyta `.ai/modules/agent-eval/kod/grade.py` (agent-eval) |
 | `weryfikatory` | krok recenzji `pr-review` (HOM-683): jedno wywołanie Sonneta na każdy wiersz `V:` macierzy weryfikowalności (najwyżej 8), wynik w `orca-weryfikatory.md`; `gate` oblewa recenzję, która zgubiła FAIL weryfikatora |
 | `test_weryfikatory.py` | testy `weryfikatory` |
@@ -293,7 +293,7 @@ Silnik workflow fabryki agentów ([HOM-654](https://linear.app/pawel-linkshell-h
 | Workflow | Co robi | Modele |
 |---|---|---|
 | `homelab-pr` | zadanie HOM → zmiana → sprawdzenia → recenzja → bramka klasy C → PR → CI → raport do Lineara; każda pętla najwyżej 2 razy | Opus (zmiana, recenzja), Sonnet (tekst PR) |
-| `pr-review` | recenzja PR dla jednego commita; recenzent odpowiada raz, krok `verdict` robi z odpowiedzi `orca-review.md` z macierzą PASS/FAIL (HOM-746) | Sonnet (tylko `docs/`) albo Opus |
+| `pr-review` | recenzja PR dla jednego commita; recenzent odpowiada raz, krok `verdict` robi z odpowiedzi `orca-review.md` z macierzą PASS/FAIL (HOM-746) | Sonnet (tylko dokumentacja) albo Opus |
 | `pr-review-b` | druga, niezależna recenzja PR klasy B i kontrole K1–K3 | Claude Sonnet (inny model niż Opus z recenzji A, HOM-1334) |
 | `pve-diagnoza` | odpowiedź o stanie Proxmoksa z `pve-diag` i jej sprawdzenie | Sonnet |
 | `host-op` | plan operacji root przez `pve-op`, recenzja planu, wykonanie, raport | Opus (plan, recenzja), Sonnet (raport) |

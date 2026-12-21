@@ -32,21 +32,22 @@ def names(entries):
 
 class Podziel(unittest.TestCase):
     def test_mixed_change_splits(self):
-        owner, agent, notes = pp.podziel([f("CLAUDE.md"), f("docs/x.md"), f(".ai/okf/pr-review.md"),
+        owner, agent, notes = pp.podziel([f("CLAUDE.md"), f(".ai/okf/x.md"), f(".ai/okf/pr-review.md"),
                                           f("deploy/homepage/config/settings.yaml")])
         self.assertEqual(names(owner), ["CLAUDE.md"])
-        self.assertEqual(names(agent), ["docs/x.md", ".ai/okf/pr-review.md",
+        self.assertEqual(names(agent), [".ai/okf/x.md", ".ai/okf/pr-review.md",
                                         "deploy/homepage/config/settings.yaml"])
         self.assertEqual(notes, [])
 
     def test_owner_side_follows_automerge_path_rules(self):
         owner, agent, _ = pp.podziel([
             f("deploy/immich/docker-compose.yml"), f("deploy/unknown/x.conf"),
-            f(".ai/platform/engine/okf/kod/old.py", "removed"), f("docs/a.md", "removed"),
-            f("docs/new.md", "renamed", previous_filename=".ai/platform/engine/pr-flow/kod/linear")])
+            f(".ai/platform/engine/okf/kod/old.py", "removed"), f(".ai/okf/a.md", "removed"),
+            f(".ai/okf/new.md", "renamed", previous_filename=".ai/platform/engine/pr-flow/kod/linear")])
         # HOM-584: stack compose files are class B (pipeline + smoke + rollback)
-        self.assertEqual(names(owner), ["deploy/unknown/x.conf", ".ai/platform/engine/okf/kod/old.py", "docs/new.md"])
-        self.assertEqual(names(agent), ["deploy/immich/docker-compose.yml", "docs/a.md"])
+        self.assertEqual(names(owner), ["deploy/unknown/x.conf", ".ai/platform/engine/okf/kod/old.py",
+                                        ".ai/okf/a.md", ".ai/okf/new.md"])
+        self.assertEqual(names(agent), ["deploy/immich/docker-compose.yml"])
 
     def test_stack_yaml_goes_to_agent_side(self):
         # HOM-584: stack files are class B, automerge has no content check
@@ -55,18 +56,18 @@ class Podziel(unittest.TestCase):
 
     def test_test_of_class_c_script_goes_with_it(self):
         owner, agent, notes = pp.podziel([f(".ai/platform/engine/jev/kod/jev.py"), f(".ai/platform/engine/jev/kod/test_jev.py"),
-                                          f(".ai/platform/engine/pr-flow/kod/test_linear.py"), f("docs/x.md")])
+                                          f(".ai/platform/engine/pr-flow/kod/test_linear.py"), f(".ai/okf/x.md")])
         self.assertEqual(names(owner), [".ai/platform/engine/jev/kod/jev.py", ".ai/platform/engine/jev/kod/test_jev.py"])
-        self.assertEqual(names(agent), [".ai/platform/engine/pr-flow/kod/test_linear.py", "docs/x.md"])
+        self.assertEqual(names(agent), [".ai/platform/engine/pr-flow/kod/test_linear.py", ".ai/okf/x.md"])
         self.assertEqual(len(notes), 1)
 
     def test_gh_pr_view_entries(self):
-        self.assertTrue(pp.mixed([{"path": "CLAUDE.md"}, {"path": "docs/x.md"}]))
+        self.assertTrue(pp.mixed([{"path": "CLAUDE.md"}, {"path": ".ai/okf/x.md"}]))
 
     def test_hint_only_when_mixed(self):
         self.assertIsNone(pp.wskazowka([f("CLAUDE.md")], "cmd"))
-        self.assertIsNone(pp.wskazowka([f("docs/x.md")], "cmd"))
-        h = pp.wskazowka([f("CLAUDE.md"), f("docs/x.md")], ".ai/platform/engine/pr-flow/kod/podziel-pr --pr 7 --wykonaj")
+        self.assertIsNone(pp.wskazowka([f(".ai/okf/x.md")], "cmd"))
+        h = pp.wskazowka([f("CLAUDE.md"), f(".ai/okf/x.md")], ".ai/platform/engine/pr-flow/kod/podziel-pr --pr 7 --wykonaj")
         self.assertIn("CLAUDE.md", h)
         self.assertTrue(h.endswith("--pr 7 --wykonaj"))
 
@@ -75,8 +76,8 @@ class Podziel(unittest.TestCase):
         belong together; splitting them breaks the A/B part."""
         for moved in (f(".ai/modules/agent-eval/kod/grade.py", "renamed", previous_filename="a/grade.py"),
                       {"path": ".ai/modules/agent-eval/kod/grade.py", "changeType": "RENAMED"}):
-            self.assertIsNone(pp.wskazowka([moved, f("docs/agent-eval.md")], "cmd"), moved)
-        self.assertIsNotNone(pp.wskazowka([f("CLAUDE.md"), f("docs/x.md")], "cmd"))
+            self.assertIsNone(pp.wskazowka([moved, f(".ai/okf/agent-eval.md")], "cmd"), moved)
+        self.assertIsNotNone(pp.wskazowka([f("CLAUDE.md"), f(".ai/okf/x.md")], "cmd"))
 
     def test_name_status(self):
         self.assertEqual(pp.parse_name_status("M\0docs/a.md\0D\0x\0R087\0old\0new\0A\0n\0"),
@@ -98,17 +99,17 @@ class Wykonaj(unittest.TestCase):
         self.old_env = {k: os.environ.get(k) for k in self.ENV}
         os.environ.update(self.ENV)
         git(self.repo, "init", "-q", "-b", "main")
-        (self.repo / "docs").mkdir()
-        (self.repo / "docs/a.md").write_text("a\n")
-        (self.repo / "docs/gone.md").write_text("g\n")
+        (self.repo / ".ai/okf").mkdir(parents=True)
+        (self.repo / ".ai/okf/a.md").write_text("a\n")
+        (self.repo / ".ai/okf/gone.md").write_text("g\n")
         (self.repo / "CLAUDE.md").write_text("c\n")
         git(self.repo, "add", "-A")
         git(self.repo, "commit", "-q", "-m", "base")
         git(self.repo, "checkout", "-q", "-b", "hom-1-x")
-        (self.repo / "docs/a.md").write_text("a2\n")
+        (self.repo / ".ai/okf/a.md").write_text("a2\n")
         (self.repo / "CLAUDE.md").write_text("c2\n")
-        (self.repo / "docs/b.md").write_text("b\n")
-        git(self.repo, "rm", "-q", "docs/gone.md")
+        (self.repo / ".ai/okf/b.md").write_text("b\n")
+        git(self.repo, "rm", "-q", ".ai/okf/gone.md")
         git(self.repo, "add", "-A")
         git(self.repo, "commit", "-q", "-m", "mixed")
 
@@ -126,10 +127,11 @@ class Wykonaj(unittest.TestCase):
         sha = git(self.repo, "rev-parse", "hom-1-x").strip()
         pp.apply(owner, "main", sha, "hom-1-x-c", "c part", cwd=self.repo)
         pp.apply(agent, "main", sha, "hom-1-x-ab", "ab part", cwd=self.repo)
-        self.assertEqual(git(self.repo, "diff", "--name-only", "main", "hom-1-x-c").split(), ["CLAUDE.md"])
+        self.assertEqual(git(self.repo, "diff", "--name-only", "main", "hom-1-x-c").split(),
+                         [".ai/okf/gone.md", "CLAUDE.md"])  # a removal goes to the owner
         self.assertEqual(sorted(git(self.repo, "diff", "--name-only", "main", "hom-1-x-ab").split()),
-                         ["docs/a.md", "docs/b.md", "docs/gone.md"])
-        self.assertEqual(git(self.repo, "show", "hom-1-x-ab:docs/a.md"), "a2\n")
+                         [".ai/okf/a.md", ".ai/okf/b.md"])
+        self.assertEqual(git(self.repo, "show", "hom-1-x-ab:.ai/okf/a.md"), "a2\n")
         self.assertEqual(git(self.repo, "show", "hom-1-x-c:CLAUDE.md"), "c2\n")
         # the working copy and branch are untouched, no worktree is left behind
         self.assertEqual(git(self.repo, "rev-parse", "--abbrev-ref", "HEAD").strip(), "hom-1-x")
@@ -175,7 +177,7 @@ class Wskazowki(unittest.TestCase):
 
     def test_handoff_split_line(self):
         ho = load("handoff_mod", "../../handoff/kod/handoff")
-        diffs = {"hom-1-mix": [f("CLAUDE.md"), f("docs/x.md")], "hom-1-docs": [f("docs/x.md")]}
+        diffs = {"hom-1-mix": [f("CLAUDE.md"), f(".ai/okf/x.md")], "hom-1-docs": [f(".ai/okf/x.md")]}
         out = ho.split_lines(["hom-1-mix", "hom-1-docs"], diff=diffs.get)
         self.assertEqual(len(out), 1)
         self.assertTrue(out[0].startswith("- Split: branch hom-1-mix mixes 1 owner-only"))
@@ -190,8 +192,8 @@ class Wskazowki(unittest.TestCase):
 
     def test_pr_review_hint(self):
         pr = load("pr_review_mod", "pr-review")
-        self.assertIn("--pr 9 --wykonaj", pr.split_hint(9, [{"path": "CLAUDE.md"}, {"path": "docs/x.md"}]))
-        self.assertIsNone(pr.split_hint(9, [{"path": "docs/x.md"}]))
+        self.assertIn("--pr 9 --wykonaj", pr.split_hint(9, [{"path": "CLAUDE.md"}, {"path": ".ai/okf/x.md"}]))
+        self.assertIsNone(pr.split_hint(9, [{"path": ".ai/okf/x.md"}]))
 
 
 if __name__ == "__main__":

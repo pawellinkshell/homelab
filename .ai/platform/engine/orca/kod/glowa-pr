@@ -8,7 +8,7 @@ never the PR's copy. The PR number and head come from the run's task header (`$O
 the lines before the first blank line, written by the review script, never the PR body.
 
     glowa-pr checkout     fetch origin <head> + origin/<base>, `git checkout --detach <head>`
-    glowa-pr docs-only    exit 0 when every changed file is under docs/ (model Sonnet), else 1
+    glowa-pr docs-only    exit 0 when `docs_only` of the base branch's automerge says documentation (Sonnet), else 1
     glowa-pr etap2 [k]    exit 0 when the header has `S2: pass <Head> run_checks` (mode k: with
                           `K1-K3`): .ai/platform/engine/pr-flow/kod/etap2 already ran these checks on this head and
                           they passed (HOM-800), so the node skips them; else 1 (run them)
@@ -16,14 +16,21 @@ the lines before the first blank line, written by the review script, never the P
 Exit: 0 ok / docs-only / stage 2 passed, 1 not docs-only, checkout failed or no stage 2,
 2 no valid header.
 """
+import importlib.machinery
+import importlib.util
+import io
 import json
 import os
 import re
 import subprocess
 import sys
+import tarfile
+import tempfile
 
 HEAD_RE = re.compile(r"^Head: ([0-9a-f]{40})$")
 PR_RE = re.compile(r"^PR: #(\d+)\b")
+# automerge and the modules it imports
+AUTOMERGE_DIRS = [".ai/platform/engine/%s/kod" % u for u in ("pr-flow", "ledger", "orca")]
 
 
 def header(task):
@@ -64,10 +71,31 @@ def changed(base):
     return [p for p in out.splitlines() if p.strip()] if rc == 0 else None
 
 
-def docs_only(paths):
-    """Same rule as the `scope` step of .ai/orca/workflows/pr-review.yaml (HOM-95): only docs/ = Sonnet;
-    gh lists at most 100 files, so a list that long is not trusted as docs-only."""
-    return bool(paths) and len(paths) < 100 and all(p.startswith("docs/") for p in paths)
+def base_docs_only(base):
+    """`docs_only` of automerge and klasy.json on origin/<base> (HOM-1874), never of the checked-out
+    PR head: a PR must not pick its own reviewer. Raises when the base has no such code."""
+    with tempfile.TemporaryDirectory() as tmp:
+        tar = subprocess.run(["git", "archive", "origin/" + base, *AUTOMERGE_DIRS],
+                             capture_output=True, check=True).stdout
+        with tarfile.open(fileobj=io.BytesIO(tar)) as t:
+            t.extractall(tmp, filter="data")
+        loader = importlib.machinery.SourceFileLoader(
+            "automerge_base", os.path.join(tmp, AUTOMERGE_DIRS[0], "automerge"))
+        mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(mod)
+    return mod.docs_only
+
+
+def docs_only(paths, base):
+    """The documentation rule of automerge (HOM-95, HOM-1874) = Sonnet; a list of 100 files or more
+    is not trusted as docs-only. When the rule cannot be read: False (Opus)."""
+    if not paths or len(paths) >= 100:
+        return False
+    try:
+        return base_docs_only(base)([{"filename": p} for p in paths]) is True
+    except Exception as e:  # any failure keeps the stronger reviewer
+        print("glowa-pr: no docs-only rule from origin/%s (%s)" % (base, e))
+        return False
 
 
 def main(argv=None):
@@ -116,7 +144,7 @@ def main(argv=None):
         print("glowa-pr: cannot diff against origin/%s" % base)
         return 1
     print("%d changed file(s): %s" % (len(paths), ", ".join(paths[:10])))
-    if docs_only(paths):
+    if docs_only(paths, base):
         print("docs-only: yes (Sonnet)")
         return 0
     print("docs-only: no (Opus)")

@@ -1,7 +1,7 @@
 ---
 okf_version: "0.3"
 title: Homelab agent knowledge
-description: Agent-facing knowledge of the homelab (hosts, services, agent workflow), as short OKF cards; read before docs/ or code.
+description: Agent-facing knowledge of the homelab (hosts, services, agent workflow), as short OKF cards; read before READMEs or code.
 ---
 # Entry points
 

@@ -1,13 +1,14 @@
 # CLAUDE.md — working rules for the `homelab` repo
 
-Repo: homelab docs (MkDocs, `docs/`) and host config and code (`kod/` directories under `.ai/`). Tasks: Linear team **HOM**. These rules bind every agent and are the basis for PR review; rules shared by all instances are in `claudeMd` of `.ai/platform/engine/claude-code/kod/managed-settings.d/10-wspolne.json`.
+Repo: homelab docs (`README.md` files), host config and code (`kod/` directories), all under `.ai/`. Tasks: Linear team **HOM**. These rules bind every agent and are the basis for PR review; rules shared by all instances are in `claudeMd` of `.ai/platform/engine/claude-code/kod/managed-settings.d/10-wspolne.json`.
 
-**Knowledge first:** read `.ai/okf/index.md` and only the cards the task touches (skill `okf`), then `docs/` or code by range for what a card lacks. Update the card in the same PR when behaviour in its scope changes.
+**Knowledge first:** read `.ai/okf/index.md` and only the cards the task touches (skill `okf`), then the unit's `README.md` or code by range for what a card lacks. Update the card in the same PR when behaviour in its scope changes.
 
 ## Language (HOM-76)
 
-- **English (agent-facing):** this file, `.ai/`, eval keys, agent memory, commit messages, reasoning.
-- **Polish (owner-facing):** `docs/`, `README.md` files, PR titles and descriptions, Linear, chat with the owner. Quote Polish labels as they are.
+- In the repo the file name decides: `README.md` is Polish, every other file English.
+- **English (agent-facing):** this file, `.ai/` except `README.md`, eval keys, agent memory, commit messages, reasoning.
+- **Polish (owner-facing):** `README.md` files, PR titles and descriptions, Linear, chat with the owner. Quote Polish labels as they are.
 
 ## Changes to the repo
 
@@ -19,7 +20,7 @@ Repo: homelab docs (MkDocs, `docs/`) and host config and code (`kod/` directorie
 - No Claude attribution in commits or PRs: no `Co-Authored-By`, no PR footer.
 - Run `python3 .ai/platform/engine/checks/kod/run_checks.py` before a PR; own the CI result and the review loop (card `agent-workflow`).
 - **Review budget per PR:** merge-guard gives 6 rounds (a round = a head with a review FAIL; extra rounds only from the owner's rounds file, 11 in total at most; past 11, each new head with a commit that changes the tree (not empty, not only a merge of main) gets one more round without the owner (HOM-1203), card `merge-guard`) and its `pr-review` runs follow that budget; a manual `pr-review` stops at 5 runs (exit 5). At either limit, record the findings in Linear and ask the owner. Never re-review the same SHA or replace a FAIL without code changes.
-- Merge only via `.ai/platform/engine/pr-flow/kod/automerge`; classes by risk (HOM-584) in `.ai/platform/engine/pr-flow/kod/klasy.json` (`.github/CODEOWNERS` is generated from it): class A nothing live (docs, OKF and knowledge cards under `.ai/`, other scripts); class B live with pipeline and rollback (pve-op `[apps]` stacks incl. compose/Dockerfile, pve-op `[deploy]` components, the agent scripts in `.ai/platform/engine/pr-flow|merge-guard|handoff|ledger/kod/**`, the rest of `.ai/platform/engine/jev/kod/**`, Orca workflows) → then `ssh pve-op app-deploy <stack>` / `ssh pve-op deploy <component>` and verify; class C = agent permission files, owner only (`CLAUDE.md`, `.claude/**`, `.github/**`, `automerge` + `klasy.json`, `.ai/platform/engine/checks/kod/**`, `.ai/platform/services/pve-op/kod/**`, `.ai/platform/engine/bramka|claude-code|claude-gate|orca|zapora-agentow/kod/**`, Jev gate `.ai/platform/engine/jev/kod/{jev,gate}.py`, agent flags `.ai/platform/engine/orca/kod/silnik.py`, owner decisions/policies, the retired `scripts/**`); anything else goes to the owner; never edit the class lists outside an owner-merged PR.
+- Merge only via `.ai/platform/engine/pr-flow/kod/automerge`; classes by risk (HOM-584) in `.ai/platform/engine/pr-flow/kod/klasy.json` (`.github/CODEOWNERS` is generated from it): class A nothing live (`README.md` files, OKF and knowledge cards under `.ai/`, other scripts); class B live with pipeline and rollback (pve-op `[apps]` stacks incl. compose/Dockerfile, pve-op `[deploy]` components, the agent scripts in `.ai/platform/engine/pr-flow|merge-guard|handoff|ledger/kod/**`, the rest of `.ai/platform/engine/jev/kod/**`, Orca workflows) → then `ssh pve-op app-deploy <stack>` / `ssh pve-op deploy <component>` and verify; class C = agent permission files, owner only (`CLAUDE.md`, `.claude/**`, `.github/**`, `automerge` + `klasy.json`, `.ai/platform/engine/checks/kod/**`, `.ai/platform/services/pve-op/kod/**`, `.ai/platform/engine/bramka|claude-code|claude-gate|orca|zapora-agentow/kod/**`, Jev gate `.ai/platform/engine/jev/kod/{jev,gate}.py`, agent flags `.ai/platform/engine/orca/kod/silnik.py`, owner decisions/policies, the retired `scripts/**`); anything else goes to the owner; never edit the class lists outside an owner-merged PR.
 
 ## Clean Agent and Clean AI Workflow (HOM-521, HOM-528)
 

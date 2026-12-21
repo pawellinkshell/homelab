@@ -15,7 +15,7 @@ These cards apply ([okf-format](../../okf-format.md) „Agent memory”); the ol
 * [aag-okf-audit](aag-okf-audit.md) - Proposed: AAG token claims fail independent counts; no AAG rewrite until HOM-695; okf stays.
 * [clean-agent](clean-agent.md) - Agents are judged by outcome properties (mandate, resolvable effects, evidence bound to a version, honest status), not by architecture.
 * [task-state-source](task-state-source.md) - What the agent factory did lives in the event ledger; Linear is plan and conversation.
-* [no-github-pages](no-github-pages.md) - The MkDocs site is not published on GitHub Pages; doc links point to GitHub.
+* [no-github-pages](no-github-pages.md) - No docs site (MkDocs removed in HOM-1874) and no GitHub Pages; doc links point to GitHub.
 * [merge-settings](merge-settings.md) - The repo squash-merges only and deletes head branches; branches start from fresh main; main is protected and requires the merge-guard status, admins included.
 * [lan-scope](lan-scope.md) - Devices on the LAN that are not part of the homelab are not asked about or documented.
 * [review-limit](review-limit.md) - manual pr-review runs stop at 5 per PR, merge-guard runs follow its round budget (6, 11 at most); then the owner decides.

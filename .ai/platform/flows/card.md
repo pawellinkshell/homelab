@@ -3,13 +3,13 @@ type: Guide
 description: Root of cross-module and cross-tier flows in the platform tier - routes end-to-end homelab processes to the owning module, domain, platform and infra cards without copying facts.
 domain: platform
 code_refs: []
-docs: [docs/event-storming.md, docs/agent-handoff.md]
-generated: {by: gemini/homelab, at: 2026-12-20T17:36:32Z}
+docs: [.ai/domains/README.md, .ai/platform/standards/handoff/README.md]
+generated: {by: gemini/homelab, at: 2026-12-20T23:57:45Z}
 stale_after: "2027-03-06"
 ---
 # Flows (cross-module and cross-tier)
 
-Part of [platform](okf:platform) (tier 0), id `okf:platform/flows`. Each flow card chains steps across domains and tiers (`okf:platform`, `okf:domains`, `okf:modules`, `okf:infra`) and points to the owning cards without duplicating hosts, ports, schedules or limits. Derived from domain `wiring.yaml` (`flow_candidates`), `docs/event-storming.md` („Poziom procesów”), and platform service events.
+Part of [platform](okf:platform) (tier 0), id `okf:platform/flows`. Each flow card chains steps across domains and tiers (`okf:platform`, `okf:domains`, `okf:modules`, `okf:infra`) and points to the owning cards without duplicating hosts, ports, schedules or limits. Derived from domain `wiring.yaml` (`flow_candidates`), `.ai/domains/README.md` („Poziom procesów”), and platform service events.
 
 ## Facts
 - [issue-to-session](@/issue-to-session/card.md): Linear HOM issue → `macierz`/`nadzorca` → `handoff` → agent session (CT 103 / CT 104) → PR or owner ask.

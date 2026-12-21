@@ -135,7 +135,7 @@ class Reading(unittest.TestCase):
     """The source reads labels, the body and the state of every dependency."""
 
     def facts(self, pr, deps):
-        data = github({1: (HEAD, "docs/a.md", [check("success")], [])})
+        data = github({1: (HEAD, ".ai/okf/a.md", [check("success")], [])})
         data["pulls"][0].update(pr)
         data.update(deps)
         gh = FakeGh(data)
@@ -161,7 +161,7 @@ class Reading(unittest.TestCase):
                 "patch": "@@ -3 +3 @@\n-Zobacz [opis](../../docs/spliit.md).\n"
                          "+Zobacz [opis](../../../../docs/spliit.md)."}
         for mode, want in (("100644", "B"), ("100755", "C")):
-            data = github({1: (HEAD, "docs/a.md", [check("success")], [])})
+            data = github({1: (HEAD, ".ai/okf/a.md", [check("success")], [])})
             data["pulls"][0]["base"] = base
             data["pulls/1/files"] = [move]
             data["compare/%s...%s" % (base, HEAD)] = [{"merge_base_commit": {"sha": mb}}]
@@ -188,7 +188,7 @@ class Reading(unittest.TestCase):
                                                             (HEAD, (fix,), "t2"))),
                                     (engine.MAX_EXTRA - 1, (), ()),
                                     (engine.MAX_EXTRA, ("compare/%s...%s" % (base, HEAD),), ())):
-            data = github({1: (HEAD, "docs/a.md", [check("success")], [])})
+            data = github({1: (HEAD, ".ai/okf/a.md", [check("success")], [])})
             data["pulls"][0]["base"] = base
             data["compare/%s...%s" % (base, HEAD)] = rows + rows[:1]  # the merge base per page
             gh = FakeGh(data, broken)
@@ -279,7 +279,7 @@ class Reading(unittest.TestCase):
             self.assertNotIn("MERGE_GUARD_ROUNDS_FILE", f.read())
 
     def test_an_unreadable_dependency_holds_instead_of_failing(self):
-        data = github({1: (HEAD, "docs/a.md", [check("success")], [])})
+        data = github({1: (HEAD, ".ai/okf/a.md", [check("success")], [])})
         data["pulls"][0]["body"] = "Depends-On: #8"
         gh = FakeGh(data, broken=("pulls/8",))
         with tempfile.TemporaryDirectory() as tmp:
@@ -817,7 +817,7 @@ class Loop(unittest.TestCase):
                     "SHADOW_MODE": "all", "MERGE_GUARD_UI_ENV_FILE": os.path.join(self.dir, "none.env")}
 
     def once(self, extra=None, labels=("hold",), body=""):
-        data = github({1: (HEAD, "docs/a.md", [check("success")], [])})
+        data = github({1: (HEAD, ".ai/okf/a.md", [check("success")], [])})
         data["pulls"][0].update(labels=list(labels), body=body)
         writes = Recorder()
 
@@ -869,7 +869,7 @@ class Loop(unittest.TestCase):
 
     def hold_runner(self):
         """A PR held by its `hold` label: a live tick executes nothing for it."""
-        data = github({1: (HEAD, "docs/a.md", [check("success")], [])})
+        data = github({1: (HEAD, ".ai/okf/a.md", [check("success")], [])})
         data["pulls"][0].update(labels=["hold"], body="")
         writes = Recorder()
         return lambda argv, **kw: writes(argv, **kw) if "--input" in argv else FakeGh(data)(argv, **kw)
@@ -883,7 +883,7 @@ class Loop(unittest.TestCase):
     def test_a_head_shared_with_an_unread_or_renovate_pr_is_held(self):
         """HOM-865 (review B5 of 419a88a): the sharing comes from the PR list, so a PR whose own
         reads fail this tick still holds the others on its head; Renovate is held too."""
-        data = github({1: (HEAD, "docs/a.md", [check("success")], [])})
+        data = github({1: (HEAD, ".ai/okf/a.md", [check("success")], [])})
         data["pulls"].append({"number": 9, "sha": HEAD, "draft": False, "user": "x",
                               "labels": [], "body": "", "title": "t"})
         data["pulls"].append({"number": 4, "sha": HEAD, "draft": False, "user": "renovate[bot]"})
@@ -906,7 +906,7 @@ class Loop(unittest.TestCase):
         """One tick of a Renovate PR; `text` goes into the test's own env file."""
         with open(self.env["MERGE_GUARD_UI_ENV_FILE"], "w", encoding="utf-8") as f:
             f.write(text)
-        data = github({4: (HEAD, "docs/a.md", [check("success")], [])})
+        data = github({4: (HEAD, ".ai/okf/a.md", [check("success")], [])})
         data["pulls"][0]["user"] = "renovate[bot]"
         writes = Recorder()
 
@@ -1041,7 +1041,7 @@ class ConflictWithMain(unittest.TestCase):
         self.assertFalse(f.conflict)
 
     def test_class_a_reads_no_mergeable(self):
-        f, gh = self.read("docs/a.md", {"mergeable": False, "mergeable_state": "dirty"})
+        f, gh = self.read(".ai/okf/a.md", {"mergeable": False, "mergeable_state": "dirty"})
         self.assertFalse(f.conflict)
         self.assertNotIn("pulls/1", [a[5].split("repos/{owner}/{repo}/", 1)[1].split("?")[0]
                                      for a in gh.calls])

@@ -35,8 +35,8 @@ wejscie -> [ci | run_checks] -> ewaluacja* -> [recenzja_claude | recenzja_b**] -
   i `automerge` scalają po PASS reszty bramek. Nowy commit wymaga nowego odrzucenia.
 * Recenzja Claude jest wymagana dla każdej klasy, recenzja B **tylko dla klasy B**. W klasie
   A i C etap `recenzja_b` nie istnieje, a panel pokazuje „niepotrzebna”.
-* PR klasy A tylko z dokumentacją (`automerge.docs_only`: `docs/`, karty `.ai/okf/**/*.md`, `*.md`
-  poza `.ai/`) nie ma kroku recenzji: po CI i `run_checks` idzie prosto do scalenia, a panel i
+* PR klasy A tylko z dokumentacją (`automerge.docs_only`: karty `.ai/okf/**/*.md`, pliki
+  `README.md` w `.ai/`, `*.md` poza `.ai/`) nie ma kroku recenzji: po CI i `run_checks` idzie prosto do scalenia, a panel i
   checklista pokazują obie recenzje jako „nie dotyczy” (decyzja D5, HOM-882). Gdy reguły nie da się
   odczytać, PR jest recenzowany.
 * Ewaluacja rusza po PASS CI i `run_checks`, przed recenzjami, które czytają jej wynik dla tej

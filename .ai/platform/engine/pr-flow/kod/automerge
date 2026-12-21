@@ -55,7 +55,7 @@ script and .github/CODEOWNERS (generated: `automerge --codeowners`; a test keeps
     components (pve-op [deploy]: deploy/deploy-rollback), the agent scripts of pr-flow, handoff, ledger
     and merge-guard, .ai/platform/engine/jev/kod/**,
     .ai/orca/workflows/** (git revert of main).
-  - A (nothing live): docs/**, mkdocs.yml, README.md files, OKF cards,
+  - A (nothing live): README.md files, OKF cards,
     service agent folders (also agent.yaml, invariants.yaml), domain glossaries.
   - no class (the owner): every other path, e.g. other deploy/ directories (no pipeline:
     vaultwarden, a new stack), the rest of .ai/, files in the repo root.
@@ -64,7 +64,7 @@ script and .github/CODEOWNERS (generated: `automerge --codeowners`; a test keeps
     .ai/infra/compute (HOM-1670, decision code-next-to-card).
 Class B files that still go to the owner: <stack>/ts-config/** (Tailscale Serve/Funnel:
 exposure beyond the LAN is not undone by a rollback). An `.env` file never belongs in the
-repo. A file removed or renamed away is allowed only under docs/.
+repo. A file removed or renamed away goes to the owner too.
 Changing the classes is class C: klasy.json and this script are owner only.
 
 Usage:
@@ -264,21 +264,19 @@ def add_modes(files, base, head, api):
 
 
 def _docs_path(path):
-    """HOM-866 (owner D5): a path of a docs-only PR: class A and under docs/, an OKF card
-    (.ai/okf/**/*.md) or a Markdown file outside .ai/ (README.md files and the like). CLAUDE.md,
-    AGENTS.md, .claude/**, decision and policy cards are class C, so never here."""
+    """HOM-866 (owner D5): a path of a docs-only PR: class A and an OKF card (.ai/okf/**/*.md),
+    a file named README.md in .ai/ (owner 2026-12-20, HOM-1874) or a Markdown file outside .ai/.
+    CLAUDE.md, AGENTS.md, .claude/**, decision and policy cards are class C, so never here."""
     if classify(path) != "A":
         return False
-    if path.startswith("docs/"):
-        return True
     if path.startswith(".ai/"):
-        return path.startswith(".ai/okf/") and path.endswith(".md")
+        return path.endswith("/README.md") or (path.startswith(".ai/okf/") and path.endswith(".md"))
     return path.endswith(".md")
 
 
 def docs_only(files):
     """HOM-866 (owner D5): every changed path (and rename source) is documentation, so the PR needs
-    no model review; the deterministic checks (CI, forma, class) still apply. None of these paths
+    no model review (glowa-pr picks Sonnet by the same function); the deterministic checks (CI, forma, class) still apply. None of these paths
     is of matrix type model-prompt. merge-guard reads the same function (pr-etykiety `.am`)."""
     names = [n for f in files for n in (f["filename"], f.get("previous_filename")) if n]
     return bool(names) and all(_docs_path(n) for n in names)
@@ -301,15 +299,15 @@ def file_reasons(files):
             out.append("class C (owner only): %s" % name)
         elif cls is None:
             out.append("not class A or B: %s" % name)
-        if status == "removed" and not name.startswith("docs/"):
-            out.append("removal outside docs/: %s" % name)
+        if status == "removed":
+            out.append("removal (owner only): %s" % name)
         if prev:
             if classify(prev) == "C":
                 out.append("class C (owner only, renamed from): %s" % prev)
             elif classify(prev) is None:
                 out.append("not class A or B (renamed from): %s" % prev)
-            elif not prev.startswith("docs/") and not stack_move(f):
-                out.append("rename away from a path outside docs/: %s" % prev)
+            elif not stack_move(f):
+                out.append("rename away (owner only): %s" % prev)
         if status == "removed":
             continue
         if is_env_file(name):

@@ -57,7 +57,7 @@ REPO = Path(os.environ.get("AFFECTED_PATHS_REPO", ROOT))
 LINEAR = os.environ.get("AFFECTED_PATHS_LINEAR", str(HERE / "linear"))
 ZDARZENIE = os.environ.get("ZDARZENIE_BIN", _kod("ledger", "zdarzenie"))
 ISSUE_RE = re.compile(r"HOM-\d{1,5}")
-ROOT_FILES = ("CLAUDE.md", "CLAUDE.local.md", "README.md", "mkdocs.yml", "renovate.json",
+ROOT_FILES = ("CLAUDE.md", "CLAUDE.local.md", "README.md", "renovate.json",
               "renovate.json5", ".gitmodules", ".gitattributes")
 # Service or card names that are also everyday words (PL „nas” = us, „krytyczne” = critical):
 # they count only as `code` or inside a path.

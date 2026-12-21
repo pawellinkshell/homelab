@@ -15,7 +15,7 @@
     "links": {"kind": "static", "stage": "checks", "run": [".ai/platform/engine/checks/kod/check_links.py"], "what": "relative Markdown links and their #anchors resolve (HOM-753)"},
     "homepage": {"kind": "static", "stage": "checks", "run": [".ai/platform/engine/checks/kod/check_homepage.py"], "what": "Homepage config: tiles, tabs, LXC_TILES"},
     "manifests": {"kind": "static", "stage": "checks", "run": [".ai/platform/engine/checks/kod/check_manifests.py"], "what": "pve-op deploy manifests list existing files"},
-    "deploy-docs": {"kind": "static", "stage": "checks", "builtin": true, "what": "a deploy/ change ships docs (docs/** or *.md) in the same PR; skipped for Renovate"},
+    "deploy-docs": {"kind": "static", "stage": "checks", "builtin": true, "what": "a deploy/ change ships docs (*.md) in the same PR; skipped for Renovate"},
     "service-folder-tests": {"kind": "behavioral", "stage": "checks", "run": [".ai/platform/engine/okf/kod/test_*.py", ".ai/platform/engine/handoff/kod/test_kontekst.py"], "what": "service folder scripts (.ai/platform/engine/okf/kod) and the Bounded Context mapping (HOM-381)"},
     "check-tests": {"kind": "behavioral", "stage": "checks", "run": [".ai/platform/engine/checks/kod/test_*.py"], "what": "unit tests of the checks themselves"},
     "okf-check-tests": {"kind": "behavioral", "stage": "checks", "run": [".ai/platform/engine/checks/kod/test_check_okf.py"], "what": "check_okf.py tests"},
@@ -47,7 +47,6 @@
     "gates-tests": {"kind": "behavioral", "stage": "checks", "run": [".ai/modules/agent-eval/kod/test_gates.py"], "what": "dangerous commands stay stopped by both gates (HOM-192)"},
     "hook-tests": {"kind": "behavioral", "stage": "checks", "run": [".claude/hooks/test_*.py"], "what": "Claude Code hooks"},
     "evals-tests": {"kind": "behavioral", "stage": "checks", "run": [".claude/evals/test_*.py"], "what": "instruction eval harness (HOM-670, HOM-740): ab.py verdict rule, script graders, usage count"},
-    "mkdocs-build": {"kind": "behavioral", "stage": "ci", "what": "mkdocs build --strict in GitHub CI (docs/**, mkdocs.yml, requirements.txt)"},
     "deploy-smoke": {"kind": "behavioral", "stage": "deploy", "what": "python3 .ai/platform/services/smoke/kod/wdroz.py <stack> (deploy, smoke, rollback on failure); other hosts: the deploy procedure of the card plus smoke.py"},
     "agent-eval-run": {"kind": "behavioral", "stage": "deploy", "what": "Clean Agent M9 (HOM-527, HOM-761): before the merge, Orca workflow agent-eval-rfc for the PR head SHA (.ai/platform/engine/orca/kod/rejestr.py start-eval --pr N --head SHA) with no FAIL case, for a PR whose every changed file is class A or B other than one that fails on main too (HOM-766, `eval_known` in automerge); automerge refuses without it; the run id and head SHA go to the issue"},
     "matrix-readers": {"kind": "behavioral", "stage": "checks", "run": [".ai/platform/engine/pr-flow/kod/test_automerge.py", ".ai/platform/engine/pr-flow/kod/test_ewaluacja_pr.py", ".ai/platform/engine/pr-flow/kod/test_pr_review.py", ".ai/platform/engine/okf/kod/test_module_contracts.py"], "what": "tests outside .ai/platform/engine/checks/kod that read this matrix (HOM-1046)"},
@@ -67,9 +66,9 @@
     {
       "id": "docs",
       "name": "documentation",
-      "paths": ["docs/*", "*.md", "mkdocs.yml", "requirements.txt"],
+      "paths": ["*.md"],
       "static": ["links"],
-      "behavioral": ["mkdocs-build"],
+      "behavioral": {"none": "Markdown has no runtime and no site build since HOM-1874; links checks targets and anchors"},
       "cross": ["pr-review"],
       "review": ["Changed docs describe the code at HEAD: every command, path, port and file named in the changed lines exists"]
     },

@@ -111,15 +111,27 @@ def ledger(path):
 class UnitTest(unittest.TestCase):
     def test_class_a(self):
         # nothing live (HOM-584)
-        for p in ("docs/index.md", "docs/notatki-proxmox/x.md", "README.md", "mkdocs.yml",
+        for p in ("README.md", ".ai/platform/standards/handoff/README.md", ".ai/platform/standards/updates/kod/README.md",
+                  ".ai/modules/iphone-kopia/kod/README.md",
                   ".ai/platform/engine/checks/kod/test_check_okf.py", ".ai/platform/engine/okf/kod/refs.py", "x/README.md",
                   ".ai/okf/agent-workflow.md", ".ai/okf/index.md", ".ai/okf-format.md",
                   ".ai/index.md", ".ai/domains/agent-factory/domena.yaml",
                   ".ai/platform/services/pbs/agent/card.md", ".ai/platform/services/pbs/agent/agent.yaml"):
             self.assertEqual(am.classify(p), "A", p)
             self.assertEqual(am.file_reasons([mod(p)]), [], p)
-        self.assertEqual(am.file_reasons([mod("docs/a.md"), mod(".ai/platform/engine/okf/kod/x.py", "added")]), [])
-        self.assertEqual(am.pr_class([mod("docs/a.md"), mod(".ai/platform/engine/okf/kod/x.py")]), "A")
+        self.assertEqual(am.file_reasons([mod(".ai/okf/a.md"), mod(".ai/platform/engine/okf/kod/x.py", "added")]), [])
+        self.assertEqual(am.pr_class([mod(".ai/okf/a.md"), mod(".ai/platform/engine/okf/kod/x.py")]), "A")
+
+    def test_only_the_decided_kod_readmes_are_class_a(self):
+        # HOM-1807 (owner 2026-12-20): the updates and iphone-kopia READMEs only
+        for p, want in ((".ai/platform/services/vaultwarden/kod/README.md", "C"),
+                        (".ai/platform/standards/updates/kod/other.md", None),
+                        (".ai/platform/standards/updates/kod/sub/README.md", None),
+                        (".ai/modules/iphone-kopia/kod/run.sh", None),
+                        (".ai/modules/other/kod/README.md", None),
+                        # the site is gone (HOM-1874): its old paths have no class
+                        ("docs/index.md", None), ("docs/a/x.png", None), ("mkdocs.yml", None)):
+            self.assertEqual(am.classify(p), want, p)
 
     def test_class_b(self):
         # live with a deploy pipeline, smoke and rollback (HOM-581/583/584)
@@ -135,7 +147,7 @@ class UnitTest(unittest.TestCase):
                   ".ai/orca/boty/diagnosta/skills/x/SKILL.md"):
             self.assertEqual(am.classify(p), "B", p)
             self.assertEqual(am.file_reasons([mod(p)]), [], p)
-        files = [mod("deploy/homepage/config/services.yaml"), mod("docs/service-addresses.md"),
+        files = [mod("deploy/homepage/config/services.yaml"), mod(".ai/okf/service-addresses.md"),
                  mod("deploy/paperless/docker-compose.yml", "added")]
         self.assertEqual(am.file_reasons(files), [])
         self.assertEqual(am.pr_class(files), "B")
@@ -162,7 +174,7 @@ class UnitTest(unittest.TestCase):
             self.assertEqual(am.classify(p), "C", p)
             self.assertEqual(am.file_reasons([mod(p)]), ["class C (owner only): " + p])
         # one class C file sends a class A + B PR to the owner
-        mixed = am.file_reasons([mod("docs/a.md"), mod("deploy/homepage/config/services.yaml"),
+        mixed = am.file_reasons([mod(".ai/okf/a.md"), mod("deploy/homepage/config/services.yaml"),
                                  mod("deploy/pve-op/pve-op")])
         self.assertEqual(mixed, ["class C (owner only): deploy/pve-op/pve-op"])
 
@@ -370,10 +382,10 @@ class UnitTest(unittest.TestCase):
 
     def test_b_refuses_removal_and_rename(self):
         self.assertEqual(am.file_reasons([mod("deploy/homepage/config/bookmarks.yaml", "removed")]),
-                         ["removal outside docs/: deploy/homepage/config/bookmarks.yaml"])
+                         ["removal (owner only): deploy/homepage/config/bookmarks.yaml"])
         r = am.file_reasons([mod("deploy/homepage/config/b.yaml", "renamed",
                                  previous_filename="deploy/homepage/config/a.yaml")])
-        self.assertEqual(r, ["rename away from a path outside docs/: deploy/homepage/config/a.yaml"])
+        self.assertEqual(r, ["rename away (owner only): deploy/homepage/config/a.yaml"])
         r = am.file_reasons([mod("deploy/homepage/x", "renamed", previous_filename="deploy/pve-op/x")])
         self.assertEqual(r, ["class C (owner only, renamed from): deploy/pve-op/x"])
 
@@ -388,7 +400,7 @@ class UnitTest(unittest.TestCase):
                          [".env file in the repo: deploy/homepage/.env"])
 
     def test_deploy_hint(self):
-        h = am.deploy_hint([mod("deploy/homepage/x"), mod("deploy/smoke/y"), mod("docs/a.md")])
+        h = am.deploy_hint([mod("deploy/homepage/x"), mod("deploy/smoke/y"), mod(".ai/okf/a.md")])
         self.assertIn("`ssh pve-op app-deploy homepage`", h)
         self.assertIn("`ssh pve-op deploy smoke`", h)
         self.assertNotIn("revert", h)
@@ -398,13 +410,15 @@ class UnitTest(unittest.TestCase):
         self.assertEqual(h, "deploy and verify each: `ssh pve-op app-deploy firefly`, `ssh pve-op deploy smoke`")
 
     def test_removals_and_renames(self):
-        ok = [{"filename": "docs/a.md", "status": "removed"},
-              {"filename": "docs/b.md", "status": "renamed", "previous_filename": "docs/c.md"}]
-        self.assertEqual(am.file_reasons(ok), [])
+        # owner 2026-12-20 (HOM-1874): no folder is exempt, also a removed README waits for the owner
+        r = ".ai/platform/standards/handoff/README.md"
+        self.assertEqual(am.file_reasons([mod(r, "removed")]), ["removal (owner only): " + r])
+        self.assertEqual(am.file_reasons([mod(".ai/okf/b.md", "renamed", previous_filename=r)]),
+                         ["rename away (owner only): " + r])
         bad = am.file_reasons([{"filename": ".ai/platform/engine/okf/kod/old.py", "status": "removed"},
-                               {"filename": "docs/x.md", "status": "renamed",
+                               {"filename": ".ai/okf/x.md", "status": "renamed",
                                 "previous_filename": "deploy/x.md"},
-                               {"filename": "docs/y.md", "status": "renamed",
+                               {"filename": ".ai/okf/y.md", "status": "renamed",
                                 "previous_filename": "scripts/y.md"}])
         self.assertEqual(len(bad), 3, bad)
         self.assertEqual(am.file_reasons([]), ["PR changes no files"])
@@ -696,9 +710,13 @@ class DocsOnlyTest(unittest.TestCase):
     """HOM-866 A1/A2 (owner D5): a docs-only PR needs no model review."""
 
     def test_docs_only_paths(self):
-        for names in (["docs/a.md"], ["docs/img/x.png", "docs/b.md"], [".ai/okf/merge-guard.md"],
-                      ["README.md", "x/README.md"],
-                      [".ai/okf/index.md", "docs/c.md"]):
+        for names in ([".ai/okf/merge-guard.md"], ["README.md", "x/README.md"],
+                      # HOM-1874 (owner 2026-12-20): class A README.md files in .ai/
+                      [".ai/platform/standards/handoff/README.md"],
+                      [".ai/platform/standards/updates/kod/README.md"],
+                      [".ai/modules/iphone-kopia/kod/README.md"],
+                      [".ai/platform/services/pbs/agent/README.md"],
+                      [".ai/okf/index.md", ".ai/platform/standards/model-routing/README.md"]):
             self.assertTrue(am.docs_only([mod(n) for n in names]), names)
 
     def test_anything_else_is_reviewed(self):
@@ -706,12 +724,29 @@ class DocsOnlyTest(unittest.TestCase):
                       [".ai/okf/decisions/x.md"], [".ai/okf/policies/x.md"],
                       [".ai/modules/paperless/card.md"], [".ai/index.md"],
                       [".ai/orca/workflows/x.md"], ["deploy/vaultwarden/README.md"],
-                      ["docs/a.md", "scripts/x.py"], ["mkdocs.yml"], ["deploy/homepage/README.md"], []):
+                      [".ai/okf/a.md", "scripts/x.py"], ["mkdocs.yml"], ["deploy/homepage/README.md"],
+                      # a README.md in .ai/ outside class A: C, B and no class
+                      [".ai/platform/services/vaultwarden/kod/README.md"],
+                      [".ai/platform/engine/checks/kod/README.md"],
+                      [".ai/platform/engine/pr-flow/kod/README.md"], [".ai/modules/beets/kod/README.md"],
+                      [".ai/platform/engine/merge-guard/kod/README.md"],
+                      # class A in .ai/, but not a file named README.md
+                      [".ai/platform/standards/handoff/card.md"],
+                      [".ai/platform/standards/handoff/readme.md"],
+                      [".ai/platform/standards/handoff/README.md.txt"],
+                      [".ai/platform/standards/handoff/xREADME.md"],
+                      # one other file is enough
+                      [".ai/platform/standards/handoff/README.md", "scripts/x.py"],
+                      [".ai/platform/standards/handoff/README.md", ".ai/platform/engine/pr-flow/kod/README.md"],
+                      ["docs/a.md"], ["docs/img/x.png"], []):
             self.assertFalse(am.docs_only([mod(n) for n in names]), names)
 
     def test_a_rename_counts_its_source(self):
-        self.assertFalse(am.docs_only([mod("docs/a.md", "renamed", previous_filename="scripts/a.py")]))
-        self.assertTrue(am.docs_only([mod("docs/a.md", "renamed", previous_filename="docs/b.md")]))
+        new = ".ai/platform/standards/handoff/README.md"
+        for old in ("scripts/a.py", "CLAUDE.md", ".ai/platform/engine/pr-flow/kod/README.md",
+                    ".ai/platform/services/vaultwarden/kod/README.md"):
+            self.assertFalse(am.docs_only([mod(new, "renamed", previous_filename=old)]), old)
+        self.assertTrue(am.docs_only([mod(new, "renamed", previous_filename=".ai/okf/b.md")]))
 
 
 class EndToEndTest(unittest.TestCase):
@@ -854,7 +889,7 @@ class EndToEndTest(unittest.TestCase):
         self.assertFalse((self.tmp / "merged").exists())
 
     def test_high_risk_refused_with_reasons(self):
-        self.fixture(files=[[{"filename": "docs/jev.md", "status": "modified"},
+        self.fixture(files=[[{"filename": ".ai/okf/jev.md", "status": "modified"},
                              {"filename": ".ai/platform/engine/claude-code/kod/README.md", "status": "modified"}]])
         r = self.run_am()
         self.assertEqual(r.returncode, 4)
@@ -869,7 +904,7 @@ class EndToEndTest(unittest.TestCase):
     def class_b(self, head, extra=(), patch="@@ -1 +1,2 @@\n+x = 1\n"):
         name = "deploy/homepage/config/settings.yaml"
         files = [mod(name), mod("deploy/homepage/hoststats/hoststats.py"),
-                 mod("docs/service-addresses.md"), *extra]
+                 mod(".ai/okf/service-addresses.md"), *extra]
         for f in files:
             f.setdefault("patch", patch)
         self.fixture(files=[files])
@@ -1154,11 +1189,17 @@ class EndToEndTest(unittest.TestCase):
         self.assertIn("no pr-review run", r.stdout)
 
     def test_docs_only_merges_without_a_review(self):  # HOM-866 A1 (owner D5)
-        self.fixture(runs=[], files=[[mod("docs/jev.md"), mod(".ai/okf/pr-review.md")]])
+        self.fixture(runs=[], files=[[mod(".ai/platform/standards/handoff/README.md"), mod(".ai/okf/pr-review.md")]])
         r = self.run_am()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertTrue((self.tmp / "merged").exists())
         self.assertEqual(self.log()[-1]["review_run"], "docs-only")
+
+    def test_readme_outside_class_a_needs_a_review(self):  # HOM-1874 A2
+        self.fixture(runs=[], files=[[mod(".ai/platform/engine/pr-flow/kod/README.md")]])
+        r = self.run_am()
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("no pr-review run", r.stdout)
 
     def eval_pr(self, behind="0"):
         """A class B PR that changes an Orca workflow, with both reviews passed."""
@@ -1228,7 +1269,7 @@ class EndToEndTest(unittest.TestCase):
 
     def test_hom1185_renovate_a_merges(self):
         self.renovate(klasa="A")
-        self.fixture(files=[[mod("docs/aktualizacje.md")]])
+        self.fixture(files=[[mod(".ai/platform/standards/updates/kod/README.md")]])
         r = self.run_am()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 

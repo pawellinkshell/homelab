@@ -44,7 +44,7 @@ PVE = ("192.168.51.10", "pve.home")
 ASUS = ("192.168.51.14", "asus.home", "pbs.home")
 CT101 = ("192.168.51.12", "docker.home", "immich.home")
 CT109 = ("192.168.51.26", "krytyczne.home")
-# alias: (accepted HostName values, user, key file in ~/.ssh), docs/klucze-ssh-agenta.md
+# alias: (accepted HostName values, user, key file in ~/.ssh), .ai/infra/compute/claude/kod/README.md
 ALIASES = {
     "pve-op": (PVE, "pve-agent", "id_ed25519_pve_op"),
     "pve": (PVE, "claude", "id_ed25519_hosts"),

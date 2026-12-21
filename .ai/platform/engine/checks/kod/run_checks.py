@@ -10,13 +10,13 @@ deleted or renamed) adds its static and behavioral oracles of stage `checks`; th
 the matrix's oracle order. Type `checks` (.ai/platform/engine/checks/kod/**, the matrix itself) has `all: "static"`:
 every static oracle plus the check tests, not every module's tests (HOM-858); --all runs every
 oracle of stage `checks`. Oracles of stage `advisory` (macierz-replay, HOM-859: information for
-the review, run by hand in CT 103), `ci` (mkdocs build), `review` (pr-review) and `deploy`
+the review, run by hand in CT 103), `review` (pr-review) and `deploy`
 (wdroz.py smoke, Orca load) are listed, not run here, not even with --all.
 
 Fixed rules outside the matrix:
 - no changes at all -> error with --require-changes (the task was not done), else nothing to check,
 - an invalid matrix -> error (matrix.py --validate),
-- builtin oracle `deploy-docs`: deploy/ changed without documentation (docs/** or any *.md) ->
+- builtin oracle `deploy-docs`: deploy/ changed without documentation (any *.md) ->
   error; skipped for Renovate PRs (PR_AUTHOR=renovate[bot]): image updates have no docs.
 
 Ledger (HOM-379): each oracle's result is one CHECK_PASSED/CHECK_FAILED event with
@@ -97,7 +97,7 @@ def changed_files(base):
 
 
 def is_doc(path):
-    return path.startswith("docs/") or path.endswith(".md")
+    return path.endswith(".md")
 
 
 def select(changed, removed, run_all=False, m=None):
@@ -373,7 +373,7 @@ def main():
                     ok = any(is_doc(p) for p in changed)
                     results.append((oid, kind, "deploy/ needs docs", ok,
                                     "docs updated" if ok else
-                                    "deploy/ changed without docs/ or README.md (CLAUDE.md: same PR)"))
+                                    "deploy/ changed without a README.md or card (CLAUDE.md: same PR)"))
                 continue
             name = os.path.basename(script)
             rc, out, cached = runs[script].result()

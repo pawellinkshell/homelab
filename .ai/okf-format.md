@@ -1,11 +1,11 @@
 ---
 type: Guide
 description: Format of the homelab OKF knowledge cards (OKF v0.3) and the local modular-monolith extensions.
-generated: {by: claude-code/homelab, at: 2026-12-20T17:36:32Z}
+generated: {by: claude-code/homelab, at: 2026-12-20T23:57:45Z}
 ---
 # OKF cards: format (HOM-179, HOM-185, HOM-450, HOM-451, HOM-455)
 
-Minimal, agent-facing knowledge cards in `.ai/okf/`: one card per module, aspect or workflow. Goal: an agent reads one short card instead of exploring `docs/`, code and Linear history. Cards are English (agent-facing, HOM-76); `docs/` stays the owner-facing Polish source. The cards follow the Open Knowledge Format v0.3 (spec: https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md, §8.1 allows `title` and `description` next to `okf_version` in the root index). The bundle root is `.ai/`: `.ai/index.md` carries `okf_version: "0.3"` and lists the entry points.
+Minimal, agent-facing knowledge cards in `.ai/okf/`: one card per module, aspect or workflow. Goal: an agent reads one short card instead of exploring READMEs, code and Linear history. Cards are English (agent-facing, HOM-76); the unit `README.md` files stay the owner-facing Polish source. The cards follow the Open Knowledge Format v0.3 (spec: https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md, §8.1 allows `title` and `description` next to `okf_version` in the root index). The bundle root is `.ai/`: `.ai/index.md` carries `okf_version: "0.3"` and lists the entry points.
 
 ## Card format
 
@@ -37,7 +37,7 @@ Rules:
 - A PR that changes a file in a card's `code_refs` updates the card in the same PR and sets `generated.at` to now (issue IDs live in git log; an issue list made every PR conflict on this line, HOM-351). Merges resolve a clash of two `generated:` lines with the `okf` merge driver (`.gitattributes`, newer one wins; see [agent-workflow](okf/agent-workflow.md)). Nothing in the card changed (pure refactor, test only): add the line `OKF-unchanged: <id>` to a commit message.
 - After checking a card against the code, move `stale_after` about 90 days ahead (optionally add a `verified` event).
 - Timestamps (SPEC §5, HOM-508): `generated.at` and `verified[].at` as a UTC date-time (`2026-11-23T14:00:00Z`); `stale_after` as a quoted date (`"2027-02-21"`, the start of that day in UTC; `okf validate` warns on the date-time form). A trivial edit (format, link repair) keeps `generated.at`.
-- Path fields (`superseded_by`, `sources[].resource`) and links resolve from the file's directory; a leading `/` resolves from `.ai/` (SPEC §6). A repo file outside `.ai/` (`docs/`, `CLAUDE.md`, `deploy/`) is not in the bundle: use its URL `https://github.com/pawellinkshell/homelab/blob/main/<path>`. A bare `docs/x.md` is the v0.2 form and fails the check.
+- Path fields (`superseded_by`, `sources[].resource`) and links resolve from the file's directory; a leading `/` resolves from `.ai/` (SPEC §6). A repo file outside `.ai/` (`CLAUDE.md`, `renovate.json`) is not in the bundle: use its URL `https://github.com/pawellinkshell/homelab/blob/main/<path>`. A bare repo path is the v0.2 form and fails the check.
 - Link concepts, not navigation: `index.md` and `log.md` are not concepts, so name them as a path in backticks.
 - When a card grows past 60 lines, split it.
 - Layout by domain (HOM-451): `domain` names one of the 7 event-storming domains (a context file such as `documents` counts under its `parent`), or `cross-cutting` for entry points (`quickstart`). `.ai/okf/index.md` has one section per domain, heading `## <name_pl> (`<domain>`)` plus `## Cross-cutting`. The index is generated (HOM-1113): `.ai/platform/engine/okf/kod/indeks.py` lists every card of `.ai/okf/`, the service folders and the four roots in its `domain` section (a module card in its `parent` domain), row `* [<name>](<path>) - <description>`; never edit it by hand, run `python3 .ai/platform/engine/okf/kod/indeks.py --write` after adding, moving or re-describing a card (without `--write` it checks and exits 1 on a difference; `check_okf` in `run_checks.py` fails on the same difference with that command). A new card also gets a row in [quickstart](okf/quickstart.md) when it answers a new kind of task.
@@ -124,7 +124,7 @@ Module file roles (`.ai/modules/<m>/`):
 | `deploy/DEPLOY.md` | hand | deploy knowledge of code not moved yet; merges into `kod/README.md` when the code moves |
 | `module.yaml` | hand, optional | own metadata that `deploy/<x>/manifest.json` does not carry (format: [module.yaml](#moduleyaml-runner-contract-t5)) |
 
-**Code next to the card** ([decision](platform/decisions/code-next-to-card.md), HOM-1657). Every unit keeps its code in `kod/` next to its `card.md`: `.ai/infra/compute/<ct>/kod/`, `.ai/infra/updates/<x>/kod/`, `.ai/platform/services/<x>/kod/`, `.ai/platform/engine/<x>/kod/`, `.ai/modules/<m>/kod/`; one Polish `README.md` per unit absorbs its `docs/*.md`. `.ai/platform/engine/okf/kod/jednostki.json` maps every folder still in `deploy/` or `scripts/` to its unit and stage; `.ai/platform/engine/okf/kod/jednostki.py` (oracle `unit-map`) fails on an unmapped folder or a row whose folder is gone. A move, in one PR: code to `kod/`, `code_refs` and every reader of the old path (KORZENIE in `.ai/platform/services/pve-op/kod/pve-op` and `.ai/platform/services/smoke/kod/stosy.py`, `klasy.json`, `renovate.json`, `verifiability-matrix.json`, hooks, managed settings, host files listed in the stage issue), the map row deleted, docs into the README.
+**Code next to the card** ([decision](platform/decisions/code-next-to-card.md), HOM-1657). Every unit keeps its code in `kod/` next to its `card.md`: `.ai/infra/compute/<ct>/kod/`, `.ai/infra/updates/<x>/kod/`, `.ai/platform/services/<x>/kod/`, `.ai/platform/engine/<x>/kod/`, `.ai/modules/<m>/kod/`; one Polish `README.md` per unit is its owner documentation (no `docs/` folder since HOM-1874). `.ai/platform/engine/okf/kod/jednostki.json` maps every folder still in `deploy/` or `scripts/` to its unit and stage; `.ai/platform/engine/okf/kod/jednostki.py` (oracle `unit-map`) fails on an unmapped folder or a row whose folder is gone. A move, in one PR: code to `kod/`, `code_refs` and every reader of the old path (KORZENIE in `.ai/platform/services/pve-op/kod/pve-op` and `.ai/platform/services/smoke/kod/stosy.py`, `klasy.json`, `renovate.json`, `verifiability-matrix.json`, hooks, managed settings, host files listed in the stage issue), the map row deleted, docs into the README.
 
 No `SOUL.md` (D7: that is the Orca chat bot persona). Never name a file `AGENTS.md` or `CLAUDE.md` inside these roots (class C patterns).
 
@@ -193,5 +193,5 @@ Tiers (HOM-871): `check_okf.py` loads `.ai/infra/**/card.md`, `.ai/platform/**/c
 ## Use
 
 - Start with [quickstart](okf/quickstart.md) (task → card); `.ai/okf/index.md` lists every card by domain with a one-line hook. Read only the cards the task touches.
-- Read `docs/` or code only for the detail a card does not give, and use ranges (`grep -n`, `sed -n a,bp`).
+- Read READMEs or code only for the detail a card does not give, and use ranges (`grep -n`, `sed -n a,bp`).
 - Skill: `.claude/skills/okf/SKILL.md`.
