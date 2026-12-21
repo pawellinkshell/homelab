@@ -22,9 +22,20 @@ Testy działania wszystkich stosów co 30 min dla kafelka **Aktualizacje → Tes
 
 `smoke.py`, `smoke.json`, `moduly.json`, `e2e.py`, `wdroz.py`, `renowacja.py`, `stosy.py` i `sonda_paperless_gotenberg.py` leżą tylko tutaj ([HOM-1738](https://linear.app/pawel-linkshell-homelab/issue/HOM-1738)); wcześniej były kopiami plików z `scripts/smoke`. `jev.py` to kopia `.ai/platform/engine/jev/kod/jev.py`, `test_instalacja.py` pilnuje, żeby była identyczna i żeby zainstalowany zestaw działał bez repo. Usługi uruchamiają skrypty przez `python3 -I`, który nie dodaje katalogu skryptu do ścieżki importu, więc każdy skrypt importujący `smoke` dopisuje swój katalog do `sys.path` sam (HOM-304). Ścieżki stosów (`deploy/<x>/` albo `.ai/modules/<x>/kod/`) `wdroz.py` i `renowacja.py` biorą z `stosy.py` zainstalowanego obok nich (HOM-1154).
 
+## Testy logowania ([HOM-642](https://linear.app/pawel-linkshell-homelab/issue/HOM-642))
+
+Stos `logowanie` w `smoke.py` loguje się kontem `agent-e2e@lab.home` (w Paperlessie login `agent-e2e`) wprost po LAN, z hasłem z `~/.config/homelab/e2e/<aplikacja>.haslo`, i czyta tylko własną stronę konta, nigdy danych właściciela:
+
+- Firefly III: formularz logowania, potem pulpit konta (`/new-user`, własna pusta księga).
+- Langfuse: logowanie NextAuth, potem `/api/auth/session` z adresem konta i jego projektami.
+- Paperless (`/api/ui_settings/`) i Immich (logowanie, `/api/users/me`, wylogowanie): ⏭️, dopóki zapora `103.fw` zamyka porty `8000` i `2283` na `192.168.51.12` ([HOM-1943](https://linear.app/pawel-linkshell-homelab/issue/HOM-1943)).
+- PVE, Jellyfin, Navidrome, FileBrowser, Grafana zdrowie i Beszel: ⏭️ z powodem (port zamknięty zaporą, decyzja właściciela z 21.12).
+
+Odrzucone połączenie albo brak pliku z hasłem daje ⏭️, złe hasło ❌. Hasło nie trafia do wyniku, `smoke.json` ani kafelka. Stos nie jest wdrażany (nie ma go w `policy.toml` ani `moduly.json`), więc nigdy nie wycofuje wdrożenia; działa w timerze co 30 minut i na kafelku. Ręcznie: `python3 smoke.py logowanie`.
+
 ## Sekrety ([HOM-587](https://linear.app/pawel-linkshell-homelab/issue/HOM-587))
 
-Cztery jednostki (`homelab-renowacja`, `homelab-smoke`, `homelab-drift`, `homelab-sprzatanie`) widzą w `~/.config/homelab/` tylko `bramka-token`, `linear-token` i `openrouter-jev`: `TemporaryFileSystem=` zakrywa katalog, `BindReadOnlyPaths=` wpina te trzy pliki. Nowy sekret dla tych jednostek dopisz do `BindReadOnlyPaths=` we wszystkich czterech (`test_sekrety_jednostek.py` sprawdza zgodność). Sprawdzenie po wdrożeniu: `systemctl show -p TemporaryFileSystem -p BindReadOnlyPaths homelab-renowacja`.
+Cztery jednostki (`homelab-renowacja`, `homelab-smoke`, `homelab-drift`, `homelab-sprzatanie`) widzą w `~/.config/homelab/` tylko `bramka-token`, `linear-token`, `openrouter-jev` i katalog `e2e/` z hasłami konta `agent-e2e` do testów logowania ([HOM-642](https://linear.app/pawel-linkshell-homelab/issue/HOM-642)): `TemporaryFileSystem=` zakrywa katalog, `BindReadOnlyPaths=` wpina te pliki tylko do odczytu. Nowy sekret dla tych jednostek dopisz do `BindReadOnlyPaths=` we wszystkich czterech (`test_sekrety_jednostek.py` sprawdza zgodność). Sprawdzenie po wdrożeniu: `systemctl show -p TemporaryFileSystem -p BindReadOnlyPaths homelab-renowacja`.
 
 ## Wdrożenie
 

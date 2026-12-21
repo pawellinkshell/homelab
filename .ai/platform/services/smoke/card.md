@@ -4,7 +4,7 @@ description: Platform service smoke - smoke checks of every stack and component 
 domain: foundations
 code_refs: [.ai/platform/services/smoke/kod/**]
 docs: [.ai/platform/services/smoke/kod/README.md, .ai/platform/standards/updates/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-21T10:05:35Z}
+generated: {by: claude-code/homelab, at: 2026-12-21T16:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Service: smoke
@@ -26,7 +26,7 @@ Shared platform service (tier 0, [platform](../../card.md)): it proves that what
 - Set `RECZNE` holds stacks and components deployed by hand on purpose (database migration on start or no backup before deploy that `app-rollback` cannot undo: immich, pocket-id, langfuse, zdrowie, beets; a CT 101 component pve-op changes only at night): renowacja never deploys or rolls them back, a Renovate update of such a stack opens a Linear issue `czeka-na-właściciela` with a „Dla właściciela” ask, the drift check reports them until someone deploys. A Renovate update deploys only AUTO stacks, and only when `docker-compose.yml` alone changed (otherwise a PR comment); `app-diff` runs before every `app-deploy`; `tryb()` is the one branching. [`.ai/platform/services/smoke/kod/renowacja.py` `RECZNE`; modules (langfuse too since HOM-1370): `deploy.mode: manual` in `module.yaml`] HOM-1613: the zdrowie ask carries the `grafana-dane` backup and restore; HOM-1625: no ask while the running Grafana has main's image: a Renovate compose update of zdrowie then deploys like AUTO, `wdroz.py --renovate zdrowie` checks the Grafana image of the `app-diff` commit and runs `app-deploy zdrowie <that commit>` (other image or unreadable = exit 124, nothing deployed); each pass drops `czeka-na-właściciela` (with a note) from a `renowacja-reczne:` ask whose stack drift shows `ok`; a `garmin-fetch-data` restart loop with no route to Garmin is a smoke WARN.
 - `homelab-drift.timer` (09:40): one read-only `ssh pve-op drift json` → `:8770/drift.json` for the tile, one agent issue when something drifted longer than 24 h. [`.ai/platform/services/smoke/kod/homelab-drift.timer`; `.ai/platform/services/smoke/kod/manifest.json` description]
 - `homelab-sprzatanie.timer` (hourly :10, HOM-1584; full reclaim without the 7-day wait at df ≥ 85 %): Docker image and build-cache cleanup in CT 101 over ssh; each repository's rollback image stays 7 days after it is replaced. [`.ai/platform/services/smoke/kod/homelab-sprzatanie.timer`; `.ai/platform/services/smoke/kod/manifest.json` description]
-- Secrets: the four units see in `~/.config/homelab/` only `bramka-token`, `linear-token` and `openrouter-jev` (`TemporaryFileSystem=` + `BindReadOnlyPaths=`; `test_sekrety_jednostek.py`). [`.ai/platform/services/smoke/kod/README.md` „Sekrety”]
+- Secrets: the four units see in `~/.config/homelab/` only `bramka-token`, `linear-token`, `openrouter-jev` and `e2e/` (agent-e2e passwords of stack `logowanie`, HOM-642; `TemporaryFileSystem=` + `BindReadOnlyPaths=`; `test_sekrety_jednostek.py`). [`.ai/platform/services/smoke/kod/README.md` „Sekrety”]
 
 ## Do
 - Change a check of a stack with `module.yaml`: edit that file, then `python3 .ai/platform/engine/okf/kod/module_contracts.py --write`. Any other: edit `.ai/platform/services/smoke/kod/` and run its `test_*.py`.
