@@ -1,12 +1,15 @@
 // Receipt page of `paragony` (HOM-332): choices per item, live split, save, „Do Spliit”.
+// HOM-1247: deposit lines default to „oddane” (out of the split), a correction, and the
+// cash-or-bank choice when a cash receipt is linked to a bank transaction.
 // The data comes embedded as JSON (#dane); every amount shown in the summary is computed by
 // the server (POST …/podglad), so the page and Spliit never disagree.
 "use strict";
 (function () {
   const dane = JSON.parse(document.getElementById("dane").textContent);
   const base = dane.prefix + "/" + dane.dokument + "/";
-  const etykiety = { w: "wspólne", j: "tylko ja", k: "tylko " + dane.partnerka };
+  const etykiety = { x: "oddane (poza podziałem)", w: "wspólne", j: "tylko ja", k: "tylko " + dane.partnerka };
   const wybory = {};
+  const opcje = { korekta: { gr: dane.opcje.korekta, opis: dane.opcje.opis }, platnosc: dane.opcje.platnosc };
   const zl = (gr) => {
     const z = gr < 0 ? "-" : "";
     gr = Math.abs(gr || 0);
@@ -35,7 +38,8 @@
     } else {
       wybory[p.nr] = p.wybor;
       const grupa = el("span", undefined, "w");
-      for (const kod of ["w", "j", "k"]) {
+      if (p.kaucja) td.append(el("small", "kaucja: oddane albo zatrzymane (wtedy dla kogo)", "m"), el("br"));
+      for (const kod of p.kaucja ? ["x", "w", "j", "k"] : ["w", "j", "k"]) {
         const label = el("label");
         const input = el("input");
         input.type = "radio";
@@ -55,6 +59,50 @@
     tabela.append(tr);
   }
 
+  const zl2gr = (t) => {
+    const m = /^\s*(-?)(\d{1,7})(?:[.,](\d{1,2}))?\s*$/.exec(t);
+    return m ? (m[1] ? -1 : 1) * (Number(m[2]) * 100 + Number((m[3] || "0").padEnd(2, "0"))) : null;
+  };
+  const opcjeDiv = el("div");
+  const kwotaKor = el("input");
+  kwotaKor.size = 8;
+  kwotaKor.placeholder = "0,00";
+  if (opcje.korekta.gr) kwotaKor.value = zl(opcje.korekta.gr).replace(" zł", "");
+  const opisKor = el("input");
+  opisKor.maxLength = 200;
+  opisKor.placeholder = "opis korekty";
+  opisKor.value = opcje.korekta.opis || "";
+  const zmianaKor = () => {
+    const gr = kwotaKor.value.trim() ? zl2gr(kwotaKor.value) : 0;
+    if (gr === null) return pokaz(null, "Korekta: kwota w złotych, np. -2,50.");
+    opcje.korekta = { gr, opis: opisKor.value };
+    wyslij("podglad");
+  };
+  kwotaKor.addEventListener("change", zmianaKor);
+  opisKor.addEventListener("change", zmianaKor);
+  const lKor = el("label", "Korekta (zł, ± do kwoty do rozliczenia): ");
+  lKor.append(kwotaKor, " ", opisKor);
+  const pKor = el("p");
+  pKor.append(lKor);
+  opcjeDiv.append(pKor);
+  if (dane.sprzecznosc) {
+    const pPl = el("p", "Paragon: gotówka, a jest powiązana transakcja z konta. Co obowiązuje? ", "ost");
+    const gr = el("span", undefined, "w");
+    for (const [kod, napis] of [["gotowka", "gotówka (pomiń transakcję)"], ["konto", "płatność z konta"]]) {
+      const label = el("label");
+      const input = el("input");
+      input.type = "radio";
+      input.name = "platnosc";
+      input.checked = opcje.platnosc === kod;
+      input.addEventListener("change", () => (opcje.platnosc = kod));
+      label.append(input, el("span", napis));
+      gr.append(label);
+    }
+    pPl.append(gr);
+    opcjeDiv.append(pPl);
+  }
+  tabela.after(opcjeDiv);
+
   const podsumowanie = document.getElementById("podsumowanie");
   const komunikat = document.getElementById("komunikat");
   const przyciski = [document.getElementById("zapisz"), document.getElementById("wyslij")];
@@ -68,8 +116,10 @@
     const s = podz.sumy;
     podsumowanie.append(
       el("p", "Wspólne " + zl(s.w) + " · tylko ja " + zl(s.j) + " · tylko " + dane.partnerka + " " + zl(s.k) +
-        (podz.rabat ? " · rabaty i różnice " + zl(podz.rabat) : "")),
-      el("p", "Razem " + zl(podz.kwota) + ": ja " + zl(podz.ja) + ", " + dane.partnerka + " " + zl(podz.partnerka)));
+        (podz.rabat ? " · rabaty i różnice " + zl(podz.rabat) : "") +
+        (podz.kaucja ? " · kaucja poza podziałem " + zl(podz.kaucja) : "") +
+        (podz.korekta ? " · korekta " + zl(podz.korekta) : "")),
+      el("p", "Do rozliczenia " + zl(podz.kwota) + ": ja " + zl(podz.ja) + ", " + dane.partnerka + " " + zl(podz.partnerka)));
   }
 
   function stanWyslania(w) {
@@ -90,7 +140,7 @@
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json", "X-Paragony": "1" },
-        body: JSON.stringify({ wybory }),
+        body: JSON.stringify({ wybory, korekta: opcje.korekta, ...(dane.sprzecznosc ? { platnosc: opcje.platnosc } : {}) }),
       });
       const d = await r.json().catch(() => ({ blad: "Zła odpowiedź serwera (" + r.status + ")." }));
       if (moj !== licznik && co === "podglad") return;

@@ -427,6 +427,18 @@ class Waluta(Baza):
         self.assertEqual(self.spliit.nbp, [])
         self.assertIn("kwota ściągnięta z konta", e["notes"])
 
+    def test_deposit_out_matches_bank_on_whole_receipt(self):
+        """HOM-1247: the bank charged the whole receipt; only the amount to settle is converted."""
+        with sqlite3.connect(self.plik) as w:
+            w.execute("UPDATE paragony SET suma_gr = 2100 WHERE dokument = 599")
+            w.execute(f"INSERT INTO pozycje VALUES (599, 3, 'Pfand', 'pfand', 1, 700, '{p.KAUCJA}')")
+        self.linkuj({"currency_code": "PLN", "amount": "-90.15", "foreign_currency_code": "EUR",
+                     "foreign_amount": "21.00", "tags": [], "transaction_journal_id": "9"})
+        w = p.wyslij(599, self.db, self.dbp, self.spliit)
+        e = self.spliit.wydatki[w["expense_id"]]
+        self.assertEqual((e["amount"], e["originalAmount"]), (6010, 1400))   # 14.00 of 21.00 EUR
+        self.assertEqual(self.spliit.nbp, [])
+
     def test_estimate_or_other_payment_in_firefly_falls_back_to_nbp(self):
         for tx in ({"currency_code": "PLN", "amount": "59.40", "tags": ["kurs-szacowany"]},
                    {"currency_code": "PLN", "amount": "80.00", "foreign_currency_code": "EUR", "foreign_amount": "19.00"},
@@ -654,6 +666,104 @@ class Grupy(unittest.TestCase):
         w = p.grupy_do_stanu(zepsuty)
         self.assertTrue(w["ok"])
         self.assertTrue(all(g["blad"].startswith("Spliit nie odpowiada") for g in w["grupy"]))
+
+
+class Kaucja(Baza):
+    """HOM-1247: a deposit stays out of the split by default; kept packaging, a correction and
+    the cash-or-bank choice are settled here and the computed amount goes to Spliit."""
+
+    def setUp(self):
+        super().setUp()
+        self.plik = self.dbp.execute("PRAGMA database_list").fetchone()[2]
+        with sqlite3.connect(self.plik) as w:
+            w.execute("ALTER TABLE paragony ADD COLUMN platnosc TEXT")
+            w.execute("INSERT INTO paragony VALUES (700, 1, 'Hurtownia', '2026-11-20', 2400, 0, '[]',"
+                      " '2026-11-20T10:00:00', NULL, 'PLN', 'karta')")
+            w.execute("INSERT INTO pozycje VALUES (700, 1, 'Piwo', 'piwo', 1, 1400, 'napoje')")
+            w.execute(f"INSERT INTO pozycje VALUES (700, 2, 'Kaucja skrzynka', 'kaucja skrzynka', 1, 1000, '{p.KAUCJA}')")
+        with open(os.path.join(p.ZDJECIA, "700.jpg"), "wb") as f:
+            f.write(jpeg(800, 1200))
+        self.rec, self.poz = p.paragon(self.dbp, 700)
+
+    def gotowka_z_transakcja(self):
+        with sqlite3.connect(self.plik) as w:
+            w.execute("UPDATE paragony SET platnosc = 'gotówka', firefly_tx = '77' WHERE dokument = 700")
+        self.rec, self.poz = p.paragon(self.dbp, 700)
+
+    def test_a1_deposit_out_of_split_by_default(self):
+        wyb = p.wybory(self.db, 700, self.poz)
+        self.assertEqual(wyb, {1: "w", 2: p.POZA})
+        d = p.podzial(self.rec, self.poz, wyb)
+        self.assertEqual((d["kwota"], d["ja"], d["partnerka"], d["kaucja"], d["rabat"]), (1400, 700, 700, 1000, 0))
+        w = p.wyslij(700, self.db, self.dbp, self.spliit)
+        e = self.spliit.wydatki[w["expense_id"]]
+        self.assertEqual(e["amount"], 1400)
+        self.assertIn("Kaucja poza podziałem: 10,00 zł", e["notes"])
+
+    def test_a5_kept_packaging_and_correction_change_amount_sent(self):
+        p.zapisz_wybory(self.db, 700, self.poz, {"2": "w"})          # packaging kept: a real cost
+        self.assertEqual(p.podzial(self.rec, self.poz, p.wybory(self.db, 700, self.poz))["kwota"], 2400)
+        p.zapisz_wybory(self.db, 700, self.poz, {"2": p.POZA})        # returned again
+        p.zapisz_opcje(self.db, 700, {"korekta": {"gr": -200, "opis": "zwrot za butelki"}})
+        op = p.opcje(self.db, 700)
+        d = p.podzial(self.rec, self.poz, p.wybory(self.db, 700, self.poz), op["korekta"])
+        self.assertEqual((d["kwota"], d["partnerka"], d["korekta"]), (1200, 600, -200))
+        w = p.wyslij(700, self.db, self.dbp, self.spliit)
+        e = self.spliit.wydatki[w["expense_id"]]
+        self.assertEqual((e["amount"], w["podzial"]["partnerka"]), (1200, 600))
+        self.assertIn("Korekta: -2,00 zł (zwrot za butelki)", e["notes"])
+
+    def test_deposit_choice_not_remembered_and_only_for_deposits(self):
+        p.zapisz_wybory(self.db, 700, self.poz, {"2": "w"})
+        self.db.execute("DELETE FROM wybory")
+        self.assertEqual(p.wybory(self.db, 700, self.poz)[2], p.POZA)  # no suggestion for deposits
+        with self.assertRaises(p.Blad):
+            p.zapisz_wybory(self.db, 700, self.poz, {"1": p.POZA})
+
+    def test_bad_correction_refused(self):
+        for zle in ({"gr": "10"}, {"gr": 1.5}, {"gr": True}, {"gr": 10 ** 9}, {"gr": 0, "opis": "x" * 201}):
+            with self.assertRaises(p.Blad):
+                p.sprawdz_opcje({"korekta": zle})
+        with self.assertRaises(p.Blad):                                # nothing left to split
+            p.podzial(self.rec, self.poz, p.wybory(self.db, 700, self.poz), -1400)
+
+    def test_a2_cash_with_bank_transaction_needs_a_choice(self):
+        self.gotowka_z_transakcja()
+        self.assertTrue(p.sprzecznosc(self.rec, p.opcje(self.db, 700)))
+        strona = p.strona_paragonu(self.db, self.dbp, 700, "x")
+        self.assertIn('"sprzecznosc": true', strona)
+        with self.assertRaisesRegex(p.Blad, "gotówka"):
+            p.wyslij(700, self.db, self.dbp, self.spliit)
+        self.assertEqual(self.spliit.wydatki, {})
+        with self.assertRaises(p.Blad):
+            p.sprawdz_opcje({"platnosc": "karta kredytowa"})
+        p.zapisz_opcje(self.db, 700, {"platnosc": "gotowka"})          # cash: the bank link is ignored
+        self.assertFalse(p.sprzecznosc(self.rec, p.opcje(self.db, 700)))
+        w = p.wyslij(700, self.db, self.dbp, self.spliit)               # FakeSpliit has no Firefly: a call would fail
+        self.assertIsNone(w["firefly_tag"])
+        self.assertEqual(self.spliit.wydatki[w["expense_id"]]["amount"], 1400)
+        sek = os.path.join(self.dir.name, "pat")                       # the 10-minute loop skips it too
+        with open(sek, "w") as f:
+            f.write("tok\n")
+        old = p.SEKRET_FIREFLY
+        p.SEKRET_FIREFLY = sek
+        self.addCleanup(setattr, p, "SEKRET_FIREFLY", old)
+        firefly = []
+
+        def opener(req, timeout=None):
+            firefly.append(req.full_url)
+            return Odpowiedz(json.dumps({"data": {"attributes": {"transactions": [
+                {"transaction_journal_id": 9, "tags": []}]}}}).encode())
+        p.tagi_firefly(self.db, self.dbp, opener)
+        self.assertEqual(firefly, [])
+
+    def test_a2_bank_choice_keeps_the_link(self):
+        self.gotowka_z_transakcja()
+        p.zapisz_opcje(self.db, 700, {"platnosc": "konto"})
+        self.assertFalse(p.sprzecznosc(self.rec, p.opcje(self.db, 700)))
+        self.assertEqual(p.obowiazujaca(self.rec, p.opcje(self.db, 700))["firefly_tx"], "77")
+        p.zapisz_opcje(self.db, 700, {"platnosc": "gotowka"})
+        self.assertIsNone(p.obowiazujaca(self.rec, p.opcje(self.db, 700))["firefly_tx"])
 
 
 if __name__ == "__main__":
