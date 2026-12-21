@@ -917,9 +917,11 @@ class Logowanie(unittest.TestCase):
         if key == ("GET", 8000, "/api/ui_settings/"):
             return (200, {}, b'{"user": {"username": "agent-e2e"}}') if ok else (401, {}, b"{}")
         if key == ("POST", 2283, "/api/auth/login"):
-            return (201, {}, b'{"accessToken": "at", "userEmail": "agent-e2e"}') if ok else (401, {}, b"{}")
+            if json.loads(data).get("email") != self.WHO:  # Immich logs in by email only (review C1, #1536)
+                return 400, {}, b'{"message": ["email must be an email"]}'
+            return (201, {}, json.dumps({"accessToken": "at", "userEmail": self.WHO}).encode()) if ok else (401, {}, b"{}")
         if key == ("GET", 2283, "/api/users/me"):
-            return 200, {}, b'{"email": "agent-e2e"}'
+            return 200, {}, json.dumps({"email": self.WHO}).encode()
         if key == ("POST", 2283, "/api/auth/logout"):
             return 200, {}, b'{"successful": true}'
         return 404, {}, b""
