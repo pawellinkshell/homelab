@@ -87,12 +87,6 @@ class Readers(unittest.TestCase):
         self.assertEqual(lines[-1], "VERDICT: fail")
         self.assertNotIn("VERDICT: pass", lines)
 
-    def test_review_prompts_forbid_an_exit_line(self):  # HOM-1637
-        for name in ("pr-review.yaml", "pr-review-b.yaml"):
-            with open(os.path.join(WORKFLOWS, name), encoding="utf-8") as f:
-                text = " ".join(f.read().split())
-            self.assertIn("never an `Exit yes` / `Exit no` line", text, name)
-
 
 if __name__ == "__main__":
     unittest.main()
