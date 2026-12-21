@@ -4,7 +4,7 @@ description: Checks after updates: smoke of all stacks every 30 min, E2E via the
 domain: platform
 code_refs: [.ai/platform/services/smoke/kod/smoke.py, .ai/platform/services/smoke/kod/e2e.py, .ai/platform/services/smoke/kod/smoke.json, .ai/platform/services/smoke/kod/sprzatanie.py, .ai/platform/services/smoke/kod/drift.py, .ai/platform/services/smoke/kod/test_smoke.py, .ai/platform/services/smoke/kod/test_e2e.py, .ai/platform/services/smoke/kod/test_sprzatanie.py, .ai/platform/services/smoke/kod/test_drift.py, .ai/platform/services/smoke/kod/homelab-smoke.*, .ai/platform/services/smoke/kod/homelab-sprzatanie.*, .ai/platform/services/smoke/kod/homelab-drift.*]
 docs: [.ai/platform/standards/updates/kod/README.md, .ai/platform/services/smoke/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-21T20:40:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-21T19:16:17Z}
 stale_after: "2027-02-11"
 ---
 # Update checks: smoke, E2E, image cleanup, drift
