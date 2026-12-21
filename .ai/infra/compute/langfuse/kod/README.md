@@ -14,5 +14,5 @@ Skrypt tworzący kontener LXC 110 `langfuse` (192.168.51.27, węzeł lenovo): De
 ## Gdzie dalej
 
 - Karta: [`../card.md`](../card.md) (fakty o CT, kopie zapasowe, aktualizacje).
-- Aplikacja i stos: [`../../../modules/langfuse/kod/README.md`](../../../modules/langfuse/kod/README.md).
-- Adresacja: [`../../nodes/network/kod/README.md`](../../nodes/network/kod/README.md).
+- Aplikacja i stos: [`../../../modules/langfuse/kod/README.md`](../../../../modules/langfuse/kod/README.md).
+- Adresacja: [`../../nodes/network/kod/README.md`](../../../nodes/network/kod/README.md).
