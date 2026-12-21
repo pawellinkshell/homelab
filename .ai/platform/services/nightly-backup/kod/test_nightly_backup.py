@@ -762,6 +762,14 @@ class ListwaWylacz(unittest.TestCase):
         with mock.patch.object(self.m.subprocess, "run", return_value=done):
             self.assertTrue(self.m.wake_running())
 
+    def test_evening_wake_is_a_wake(self):
+        # HOM-1967: the 20:40 wake must not have its strip cut either
+        import unittest.mock as mock
+        done = subprocess.CompletedProcess([], 3, stdout="inactive\nactivating\n")
+        with mock.patch.object(self.m.subprocess, "run", return_value=done) as run:
+            self.assertTrue(self.m.wake_running())
+        self.assertIn("wake-asus-wieczor.service", run.call_args.args[0])
+
     def test_window_bounds(self):
         d = self.dt.datetime
         self.assertTrue(self.m.in_window(d(2026, 11, 25, 0, 45)))
