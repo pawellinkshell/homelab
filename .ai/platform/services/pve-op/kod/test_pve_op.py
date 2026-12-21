@@ -294,7 +294,7 @@ class Fuzz(unittest.TestCase):
                  "/etc", ";", "$(id)", "|", "&&", "`id`", "-f", "--help", "*", "\n", "\t", "'",
                  "a..b", "ssh.service", "sshd.service", "deploy", "deploy-diff", "pve-op",
                  "claude-gate", "homepage", "Orca", "orca/x", *POL["deploy"]["components"],
-                 "diag", "app-deploy", "app-diff", "mkdir-app", "asus-poweroff", "can-i",
+                 "diag", "app-deploy", "app-diff", "mkdir-app", "asus-poweroff", "can-i", "ha-zdania",
                  "config", "disk", "storage", "snapshots", "docker", "sums", "immich", ".env",
                  "opt", *po.DIAG_WHAT, *POL["apps"]["stacks"]]
         for t in POL["targets"].values():
@@ -2670,6 +2670,123 @@ class StackDir(DeployBase):
                 with self.subTest(name=name, have=have):
                     self.assertEqual(po.katalog(name, have.__contains__),
                                      stosy.katalog(name, have.__contains__))
+
+
+class HaZdania(DeployBase):
+    """ha-zdania (HOM-617): two fixed files into VM 100 through a fake QEMU agent."""
+    SENT, SCRIPT = (dest for _, dest in po.HA_FILES)
+
+    def setUp(self):
+        super().setUp()
+        self.vm = {self.SENT: b"stare zdania\n", self.SCRIPT: b"stary skrypt\n"}
+        self.guest_fail = set()        # guest commands (argv[0]) that exit 1
+
+    def fake_run(self, argv, timeout, capture=False, env=None, text=True):
+        if argv[0] == "git":
+            return REAL_RUN(argv, timeout, capture, env, text)
+        self.calls.append(argv)
+        out, rc = "", 0
+        if argv[:4] == ["qm", "guest", "exec", po.HA_VM]:
+            cmd = argv[argv.index("--") + 1:]
+            res = {"exited": 1, "exitcode": 0}
+            if cmd[0] in self.guest_fail or (cmd[0] == "sha256sum"
+                                             and any(x not in self.vm for x in cmd[1:])):
+                res.update(exitcode=1, **{"err-data": "nope"})
+            elif cmd[0] == "sha256sum":
+                res["out-data"] = "".join(f"{hashlib.sha256(self.vm[x]).hexdigest()}  {x}\n"
+                                          for x in cmd[1:])
+            out = json.dumps(res)
+        elif argv[0] == "pvesh":
+            path = argv[argv.index("--file") + 1]
+            if argv[1] == "get":
+                out = json.dumps({"content": self.vm[path].decode()})
+            else:
+                self.vm[path] = argv[argv.index("--content") + 1].encode()
+        if not text:
+            out = out.encode()
+        return mock.Mock(returncode=rc, stdout=out, stderr="")
+
+    def ha_commit(self, sent="nowe zdania ąę\n", script="nowy skrypt\n"):
+        self.commit({src: data for (src, _), data in zip(po.HA_FILES, (sent, script))})
+
+    def test_plan_fixed_and_refusals(self):
+        p = plan("ha-zdania")
+        self.assertEqual((p["target"], p["commands"], p["mutating"]), (po.HA_VM, [], True))
+        self.assertEqual(po.LANES["ha-zdania"], 2)
+        self.assertRaises(po.Usage, plan, "ha-zdania /etc/passwd")
+        self.assertRaises(po.Deny, plan, "ha-zdania", BACKUP)
+        pol = json.loads(json.dumps(POL))
+        pol["ha_zdania"]["allowed"] = False
+        self.assertRaises(po.Deny, po.plan, ["ha-zdania"], pol, NOON)
+
+    def test_writes_only_the_two_files_then_restarts(self):
+        old_script = self.vm[self.SCRIPT]
+        self.ha_commit()
+        rc, out = self.main("ha-zdania")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.vm, {self.SENT: "nowe zdania ąę\n".encode(),
+                                   self.SCRIPT: b"nowy skrypt\n"})
+        writes = [c for c in self.calls if c[:2] == ["pvesh", "create"]]
+        self.assertEqual(sorted(c[c.index("--file") + 1] for c in writes),
+                         sorted([self.SENT, self.SCRIPT]))
+        self.assertTrue(all(c[2].endswith(f"/qemu/{po.HA_VM}/agent/file-write") for c in writes))
+        self.assertEqual(self.calls[-1][-3:], list(po.HA_RESTART))
+        self.assertEqual(self.last()["msg"], "ok")
+        backups = os.listdir(os.path.join(po.BACKUP_DIR, po.HA_BACKUP))
+        self.assertEqual(len(backups), 1)
+        saved = os.path.join(po.BACKUP_DIR, po.HA_BACKUP, backups[0], po.HA_VM, self.SCRIPT.lstrip("/"))
+        with open(saved, "rb") as f:            # plain old text, not the agent's JSON
+            self.assertEqual(f.read(), old_script)
+        # second run: both match, nothing written, no restart
+        self.calls = []
+        rc, out = self.main("ha-zdania")
+        self.assertEqual((rc, self.last()["msg"]), (0, "unchanged"), out)
+        self.assertEqual([c[:2] for c in self.calls], [["qm", "guest"]])
+
+    def test_only_the_changed_file_is_written(self):
+        self.vm[self.SCRIPT] = b"nowy skrypt\n"
+        self.ha_commit()
+        self.main("ha-zdania")
+        writes = [c[c.index("--file") + 1] for c in self.calls if c[:2] == ["pvesh", "create"]]
+        self.assertEqual(writes, [self.SENT])
+
+    def test_shadow_writes_nothing(self):
+        self.ha_commit()
+        with open(po.MODE_FILE, "w") as f:
+            f.write("shadow\n")
+        rc, out = self.main("ha-zdania")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.vm[self.SENT], b"stare zdania\n")
+        self.assertEqual([c[:2] for c in self.calls], [["qm", "guest"]])
+        self.assertEqual(self.last()["decision"], "shadow")
+
+    def test_missing_file_or_dead_agent_writes_nothing(self):
+        self.ha_commit()
+        del self.vm[self.SCRIPT]
+        rc, out = self.main("ha-zdania")
+        self.assertEqual(rc, 1, out)
+        self.assertFalse(any(c[0] == "pvesh" for c in self.calls))
+
+    def test_failed_restart_is_an_error(self):
+        self.ha_commit()
+        self.guest_fail.add("docker")
+        rc, out = self.main("ha-zdania")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("docker failed", out)
+
+    def test_wrong_sum_after_write_means_no_restart(self):
+        self.ha_commit()
+        real = self.fake_run
+
+        def lossy(argv, *a, **k):
+            if argv[:2] == ["pvesh", "create"]:
+                argv = [*argv[:-1], argv[-1] + "x"]
+            return real(argv, *a, **k)
+        with mock.patch.object(po, "run", side_effect=lossy):
+            rc, out = self.main("ha-zdania")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("HA not restarted", out)
+        self.assertFalse(any("docker" in c for c in self.calls))
 
 
 if __name__ == "__main__":

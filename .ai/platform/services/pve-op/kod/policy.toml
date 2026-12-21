@@ -38,6 +38,11 @@ stacks = ["homepage", "navidrome", "jellyfin", "paperless", "poczta", "ezviz-pro
 # when no nightly unit, no vzdump and no PBS task runs (precondition pbs-idle, code).
 poweroff = true
 
+[ha_zdania]
+# ha-zdania (HOM-617): the two glos voice sentence files into VM 100 through the QEMU agent;
+# file list, paths and the HA restart are fixed in code.
+allowed = true
+
 [targets.pve]
 kind = "host"
 read_units = [
@@ -70,7 +75,7 @@ run_units = ["update-report.service", "vzdump-check.service", "kopia-poza-domem-
 restart_units = ["glances-api@192.168.51.10.service"]
 
 [targets.100]
-kind = "vm"          # Home Assistant: snapshot only
+kind = "vm"          # Home Assistant: snapshot, diag and ha-zdania (code)
 snapshot = true
 
 [targets.101]
