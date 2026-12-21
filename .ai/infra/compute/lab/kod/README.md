@@ -37,7 +37,7 @@ Jedno wejście HTTPS do usług homelabu bez kupowania domeny ([HOM-230](https://
 | claude-gate (przyciski Claude'a i ASUS-a) | `https://lab.home:8765` | `http://192.168.51.10:8765` | Tylko ścieżki panelu; CORS dla `https://lab.home:3000` dokłada Caddy; włączanie i wyłączanie dalej z hasłem właściciela ([HOM-337](https://linear.app/pawel-linkshell-homelab/issue/HOM-337)) |
 | Home Assistant | `https://lab.home:8123` | `http://ha.home` | Caddy nie wysyła nagłówka `X-Forwarded-For` (niżej) |
 
-Bez zmian, z własnym HTTPS albo tylko przez Tailscale: Vaultwarden, Proxmox VE, PBS, wymiana plików. Panel admina Homepage działa pod `https://lab.home:3000` (grupa `admin`): `custom.js` wybiera adresy API według protokołu strony, a ramki wykresów przepisuje na `https://lab.home:8080` ([HOM-337](https://linear.app/pawel-linkshell-homelab/issue/HOM-337)). Stary `http://192.168.51.26:3000` działa do zamknięcia portu po tygodniu.
+Bez zmian, z własnym HTTPS albo tylko przez Tailscale: Vaultwarden, Proxmox VE, PBS, wymiana plików. Panel admina Homepage działa pod `https://lab.home:3000` (grupa `admin`): `custom.js` wybiera adresy API według protokołu strony, a ramki wykresów mają w `services.yaml` od razu `https://lab.home:8080` ([HOM-337](https://linear.app/pawel-linkshell-homelab/issue/HOM-337), [HOM-621](https://linear.app/pawel-linkshell-homelab/issue/HOM-621)). Stary `http://192.168.51.26:3000` odpowiada już tylko Caddy i bramce.
 
 ## Pliki
 
