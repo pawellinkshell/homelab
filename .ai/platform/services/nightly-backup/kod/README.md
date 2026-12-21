@@ -250,7 +250,7 @@ Wszystkie w projekcie „Kopia poza domem”, każde zawiera kafelek Homepage, k
 
 - Zrzuty Vaultwardena, Firefly i Spliit do katalogu na Crucial przed wysyłką: **zrobione**, [HOM-250](https://linear.app/pawel-linkshell-homelab/issue/HOM-250), opis niżej.
 - Timer `restic` na `pve` (skrypt w `deploy/`, `restic check`, retencja, limit pasma) i sprawdzenie po pierwszej nocy: **zrobione w repozytorium**, [HOM-251](https://linear.app/pawel-linkshell-homelab/issue/HOM-251), opis [niżej](#wysyłka-poza-dom); wysyłka czeka na konfigurację właściciela.
-- Test odtworzenia z samego wydruku klucza, wpis w rejestrze sekretów.
+- Wpis hasła restica w rejestrze sekretów: **zrobiony** ([HOM-252](https://linear.app/pawel-linkshell-homelab/issue/HOM-252)); nocne wysyłanie, kafelek i aktualizacje sprawdzone 21.12.2026. Test odtworzenia z samego wydruku klucza robi właściciel, osobne zadanie [HOM-1955](https://linear.app/pawel-linkshell-homelab/issue/HOM-1955).
 
 ### Zrzuty baz
 
@@ -501,7 +501,7 @@ restic restore latest --target /mnt/odtworzenie --include /mnt/crucial/dokumenty
 restic restore latest --target /mnt/odtworzenie   # wszystko, ok. 715 GB
 ```
 
-Bazy z `zrzuty/` wracają dalej jak w [Odtworzenie baz z zrzutów](#odtworzenie-baz-z-zrzutów). Bez wydrukowanego hasła kopia jest bezużyteczna; próbne odtworzenie z samego wydruku to osobne zadanie ([HOM-252](https://linear.app/pawel-linkshell-homelab/issue/HOM-252)).
+Bazy z `zrzuty/` wracają dalej jak w [Odtworzenie baz z zrzutów](#odtworzenie-baz-z-zrzutów). Bez wydrukowanego hasła kopia jest bezużyteczna; próbne odtworzenie z samego wydruku to osobne zadanie ([HOM-1955](https://linear.app/pawel-linkshell-homelab/issue/HOM-1955)).
 
 #### Plan wyjścia na B2/Hetzner
 
