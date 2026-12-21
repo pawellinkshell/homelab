@@ -220,11 +220,14 @@ class ResolverTest(unittest.TestCase):
                     ".ai/modules/app/kod/docker-compose.yml": "",
                     ".ai/modules/comp/kod/manifest.json": '{"targets": ["pve"]}',
                     ".ai/modules/comp/kod/a.timer": "OnCalendar=*-*-* 03:30\n",
+                    ".ai/modules/comp/kod/b.timer": "[Timer]\nOnBootSec=3min\n",
                     ".ai/modules/karta/card.md": ""}.items():
                 (root / rel).parent.mkdir(parents=True, exist_ok=True)
                 (root / rel).write_text(text, encoding="utf-8")
             with mock.patch.object(buduj, "ROOT", root), mock.patch.object(wdrozenia, "ROOT", root):
-                self.assertEqual([e["source"] for e in buduj.timer_entries({})], [".ai/modules/comp/kod/a.timer"])
+                entries = buduj.timer_entries({})
+                self.assertEqual([e["source"] for e in entries], [".ai/modules/comp/kod/a.timer", ".ai/modules/comp/kod/b.timer"])
+                self.assertEqual(entries[1]["when"], "po starcie +3min")
                 self.assertEqual(buduj.deploy_components()[0], ["comp"])
                 rows = {r[0]: r for r in buduj.coverage({})["rows"]}
                 self.assertEqual(sorted(rows), ["app", "comp", "homepage", "pve-op"])

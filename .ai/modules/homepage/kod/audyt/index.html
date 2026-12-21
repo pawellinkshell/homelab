@@ -833,12 +833,12 @@ const DATA = {
      "id": "iphone",
      "name": "Kopia iPhone",
      "trigger": "timer",
-     "schedule": "codziennie 02:05 (próby do 04:15)",
+     "schedule": "wieczorem, 3 min po starcie ASUS-a w oknie 20:30–23:00 (próby do 22:30)",
      "host": "asus (CT 201)",
      "source": ".ai/modules/iphone-kopia/kod/asus/iphone-kopia-noc.timer",
      "steps": [
       {
-       "name": "idevicebackup2 przez Wi-Fi",
+       "name": "idevicebackup2 po kodzie z telefonu",
        "kind": "auto",
        "when": "telefon w domu, szyfrowanie włączone"
       },
@@ -3393,7 +3393,7 @@ const DATA = {
   },
   {
    "kind": "okf-vs-code",
-   "desc": "OnCalendar zgodne z kartą: vzdump-check 06:00, kopia-poza-domem 05:00, narzedzia Sat 10:30, iphone 02:05. Live: vzdump-check.timer active.",
+   "desc": "OnCalendar zgodne z kartą: vzdump-check 06:00, kopia-poza-domem 05:00, narzedzia Sat 10:30, iphone OnBootSec 3 min. Live: vzdump-check.timer active.",
    "severity": "low",
    "area": "kopie",
    "id": "R18"
@@ -4560,20 +4560,13 @@ const DATA = {
   },
   {
    "id": "iphone-kopia-noc.timer",
-   "name": "Kopia iPhone'a (noc)",
+   "name": "Kopia iPhone'a (wieczór)",
    "area": "kopie",
    "kind": "auto",
    "host": "ASUS",
    "source": ".ai/modules/iphone-kopia/kod/asus/iphone-kopia-noc.timer",
    "dur": 15,
-   "when": "codziennie 02:05",
-   "at": [
-    [
-     2,
-     5
-    ]
-   ],
-   "days": null
+   "when": "po starcie +3min"
   },
   {
    "id": "merge-guard-rundy-sync.timer",
@@ -6526,7 +6519,7 @@ const DATA = {
   {
    "name": "iphone-kopia",
    "path": "../infra/compute/iphone-kopia/card.md",
-   "desc": "Compute unit CT 201 `iphone-kopia` on node asus (192.168.51.18) - privileged container that runs only in the nightly backup window."
+   "desc": "Compute unit CT 201 `iphone-kopia` on node asus (192.168.51.18) - privileged container that runs only while the ASUS is on (evening backup, night window)."
   },
   {
    "name": "nas",
@@ -6546,7 +6539,7 @@ const DATA = {
   {
    "name": "iphone-kopia",
    "path": "../modules/iphone-kopia/card.md",
-   "desc": "Module iphone-kopia - the nightly encrypted iPhone backup (idevicebackup2 over Wi-Fi or cable) in CT 201 on the ASUS, its PBS history host/iphone-auto and the HA alert; context backup of data-continuity."
+   "desc": "Module iphone-kopia - the evening encrypted iPhone backup (idevicebackup2 over Wi-Fi or cable) in CT 201 on the ASUS, its PBS history host/iphone-auto and the HA alert; context backup of data-continuity."
   },
   {
    "name": "nas",

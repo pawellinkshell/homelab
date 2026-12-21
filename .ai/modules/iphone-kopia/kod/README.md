@@ -1,6 +1,6 @@
 # Kopia iPhone'a na ASUS-ie (CT 201 `iphone-kopia`)
 
-Pełna, zaszyfrowana kopia iPhone'a co noc przez Wi-Fi, zamiast Kopii iCloud ([HOM-120](https://linear.app/pawel-linkshell-homelab/issue/HOM-120)). Zdjęcia i filmy są już w Immichu. Kopia zawiera resztę: ustawienia, wiadomości, dane aplikacji, hasła i Zdrowie (te dwa tylko w kopii zaszyfrowanej).
+Pełna, zaszyfrowana kopia iPhone'a co wieczór, zamiast Kopii iCloud ([HOM-120](https://linear.app/pawel-linkshell-homelab/issue/HOM-120)). Zdjęcia i filmy są już w Immichu. Kopia zawiera resztę: ustawienia, wiadomości, dane aplikacji, hasła i Zdrowie (te dwa tylko w kopii zaszyfrowanej).
 
 Bez płatnej chmury i bez kopii pośredniej na laptopie. Narzędzia są nieoficjalne (libimobiledevice, netmuxd). Po dużej aktualizacji iOS kopia przez Wi-Fi może przestać działać do czasu poprawki. Dlatego Home Assistant powiadamia, gdy kopii brak dłużej niż 3 dni. Awaryjnie zostaje kabel.
 
@@ -8,14 +8,16 @@ Bez płatnej chmury i bez kopii pośredniej na laptopie. Narzędzia są nieoficj
 
 | Godzina | Co się dzieje |
 |---|---|
-| 01:00 | Lenovo budzi ASUS-a (WoL); CT 201 startuje sam (`onboot`) |
-| 02:05 | `iphone-kopia-noc.timer` na ASUS-ie: w CT 201 `iphone-kopia` szuka telefonu (kabel, potem Wi-Fi) i robi kopię `idevicebackup2` |
-| co 20 min do 04:15 | Gdy telefonu nie ma w sieci, kolejna próba |
+| ~20:40 | Lenovo budzi ASUS-a (listwa i WoL, [HOM-1967](https://linear.app/pawel-linkshell-homelab/issue/HOM-1967)); CT 201 startuje sam (`onboot`) |
+| 3 min po starcie | `iphone-kopia-noc.timer` (`OnBootSec`, raz na start) uruchamia `iphone-kopia-noc`. Kopia jest tylko wtedy, gdy ASUS wystartował dziś między 20:30 a 23:00; start nocny (01:00) i dzienny kończą się bez kopii |
+| zaraz potem | CT 201 wysyła do Home Assistanta zdarzenie `start`; na telefon przychodzi „podłącz, odblokuj, wpisz kod” |
+| próba | W CT 201 `iphone-kopia` szuka telefonu (kabel, potem Wi-Fi) i robi kopię `idevicebackup2`; iOS prosi o kod telefonu |
+| co 20 min do 22:30 | Gdy telefonu nie widać, kolejna próba |
 | po kopii | Kopia katalogu do PBS na tym samym ASUS-ie: grupa `host/iphone-auto`, retencja 7 dziennych, 4 tygodniowe, 6 miesięcznych |
 | zawsze | Poprawki bezpieczeństwa w CT 201 (`unattended-upgrade`); jego zwykłe timery 05:15/05:30 nie działają, bo ASUS jest wtedy wyłączony |
-| ~04:47 | Lenovo wyłącza ASUS-a; jeśli kopia iPhone'a jeszcze trwa, wyłączenie czeka na nią (najwyżej 90 min) |
+| na końcu | ASUS sam się wyłącza, jeśli jest przed 00:15 i PBS nie ma uruchomionych zadań. Inaczej zostaje włączony, a o ~04:47 wyłącza go nocny łańcuch (wyłączenie czeka na kopię iPhone'a najwyżej 90 min) |
 
-Telefon musi być w nocy w domowym Wi-Fi, najlepiej na ładowarce. iOS ogłasza się w sieci (mDNS) zwykle wtedy, gdy się ładuje.
+iOS przy każdej kopii prosi o kod telefonu, dlatego kopia nie może się robić w nocy bez człowieka. Wieczorem, po powiadomieniu, podłącz telefon kablem do ASUS-a (albo trzymaj go w domowym Wi-Fi), odblokuj go i wpisz kod. Ręczne `systemctl start iphone-kopia-noc.service` robi jedną próbę o dowolnej porze i nigdy nie wyłącza ASUS-a.
 
 Dane leżą na WD12 w `/mnt/datastore/wd12/iphone-kopia` (w CT: `/srv/iphone`). To katalog obok danych PBS, nie w datastore. PBS czyta tylko swoje katalogi (`.chunks`, `vm`, `ct`, `host`, `ns`), tak jak pomija `lost+found` na ext4.
 
@@ -25,7 +27,7 @@ Dane leżą na WD12 w `/mnt/datastore/wd12/iphone-kopia` (w CT: `/srv/iphone`). 
 | `lockdown/` | Rekord parowania (`<UDID>.plist`) i tożsamość hosta; bez niego trzeba parować od nowa |
 | `stan.json` | Ostatnia próba i ostatnia udana kopia |
 
-`idevicebackup2` trzyma tylko jeden stan, więc historię daje PBS. Zmienione pliki iOS szyfruje osobno, a reszta zostaje bez zmian, więc PBS deduplikuje kolejne noce. Tryb `--change-detection-mode metadata` czyta tylko pliki ze zmienionymi metadanymi.
+`idevicebackup2` trzyma tylko jeden stan, więc historię daje PBS. Zmienione pliki iOS szyfruje osobno, a reszta zostaje bez zmian, więc PBS deduplikuje kolejne wieczory. Tryb `--change-detection-mode metadata` czyta tylko pliki ze zmienionymi metadanymi.
 
 To jest wersjonowanie na tym samym dysku, nie druga lokalizacja. Kopię poza domem opisuje [HOM-17](https://linear.app/pawel-linkshell-homelab/issue/HOM-17).
 
@@ -35,7 +37,7 @@ Część CT (`ct/`: `setup.sh`, netmuxd, skrypty kopii, parowania i testu odczyt
 
 | Plik w repo | Gdzie | Rola |
 |---|---|---|
-| [`asus/iphone-kopia-noc`](asus/iphone-kopia-noc) + `.service` + `.timer` | ASUS `pbs` | Noc: próby, kopia do PBS, poprawki w CT |
+| [`asus/iphone-kopia-noc`](asus/iphone-kopia-noc) + `.service` + `.timer` | ASUS `pbs` | Wieczór: zdarzenie `start`, próby, kopia do PBS, poprawki w CT, wyłączenie ASUS-a |
 | [`asus/asus-poweroff-po-iphone`](asus/asus-poweroff-po-iphone) | ASUS `pbs` | Wymuszone polecenie klucza wyłączania z Lenovo: czeka na kopię iPhone'a |
 | [`asus/install.sh`](asus/install.sh) | ASUS `pbs`, root | Instaluje część na hoście i włącza timer |
 | [`ha/iphone-kopia.yaml`](ha/iphone-kopia.yaml) | Home Assistant | Dwie automatyzacje: zapis ostatniej kopii, alarm po 3 dniach |
@@ -57,7 +59,7 @@ Automatyczne poprawki w CT: [`.ai/infra/updates/unattended-upgrades/kod/install.
 
 ## Parowanie
 
-Raz, przy włączonym ASUS-ie (włącz go ręcznie albo zrób to w oknie nocnym):
+Raz, przy włączonym ASUS-ie (włącz go ręcznie albo zrób to wieczorem, po wybudzeniu):
 
 1. iPhone kablem USB-C do ASUS-a, telefon odblokowany.
 2. Na ASUS-ie: `pct exec 201 -- /usr/local/sbin/iphone-kopia-paruj` (pełna ścieżka: `pct exec` nie szuka w `/usr/local/sbin`).
@@ -78,7 +80,7 @@ Rekord parowania jest na WD12 (`/srv/iphone/lockdown`), więc przeżyje odtworze
 
 ## Pierwsza pełna kopia
 
-Pierwsza kopia ma ok. 100–200 GB i nie zmieści się w nocnym oknie. Zrób ją kablem przy włączonym ASUS-ie w dzień:
+Pierwsza kopia ma ok. 100–200 GB i nie zmieści się w wieczornym oknie. Zrób ją kablem przy włączonym ASUS-ie w dzień:
 
 ```bash
 pct exec 201 -- env IK_BACKUP_TIMEOUT=8h /usr/local/sbin/iphone-kopia
@@ -86,7 +88,7 @@ systemctl start iphone-kopia-noc.service     # druga, mała kopia + pierwszy zap
 journalctl -u iphone-kopia-noc.service -n 30 --no-pager
 ```
 
-Potem wyłącz ASUS-a (`ssh pve-op asus-poweroff` albo przycisk). Kolejne noce robią tylko przyrosty.
+Potem wyłącz ASUS-a (`ssh pve-op asus-poweroff` albo przycisk). Kolejne wieczory robią tylko przyrosty.
 
 ## Historia w PBS
 
@@ -117,17 +119,19 @@ command="/usr/local/sbin/asus-poweroff-po-iphone"
 
 Pozostałe opcje i sam klucz zostaw bez zmian. Zrób to dopiero po `asus/install.sh`, bo wcześniej skryptu nie ma i wyłączanie przestałoby działać. Gdy `iphone-kopia-noc.service` nie działa, skrypt wyłącza ASUS-a od razu, tak jak dotąd. Gdy działa, czeka na jej koniec, najwyżej 90 minut.
 
+Wieczorem ASUS wyłącza się sam: `iphone-kopia-noc` po kopii (albo po ostatniej próbie) robi `systemctl poweroff --no-block`, jeśli jest przed 00:15 i `proxmox-backup-manager task list` nie pokazuje uruchomionych zadań PBS. W innym wypadku ASUS zostaje włączony do nocnego łańcucha. Ręczne uruchomienie nigdy go nie wyłącza.
+
 ## Powiadomienie w HA
 
 1. Ustawienia → Urządzenia i usługi → Pomocnicy → Utwórz pomocnika → „Data i/lub czas” → nazwa `iphone_kopia_ostatnia`, „Data i czas”.
-2. Dwie automatyzacje z [`ha/iphone-kopia.yaml`](ha/iphone-kopia.yaml): każdą wklej osobno (Utwórz automatyzację → ⋮ → „Edytuj w YAML”). W pierwszej wpisz własny losowy `webhook_id` (`openssl rand -hex 24`). W drugiej podmień `notify.mobile_app_iphone` na akcję z automatyzacji „Poczta - raport dzienny”.
+2. Dwie automatyzacje z [`ha/iphone-kopia.yaml`](ha/iphone-kopia.yaml): każdą wklej osobno (Utwórz automatyzację → ⋮ → „Edytuj w YAML”). W pierwszej wpisz własny losowy `webhook_id` (`openssl rand -hex 24`). W obu podmień `notify.mobile_app_iphone` na akcję z automatyzacji „Poczta - raport dzienny”. Pierwsza obsługuje dwa zdarzenia z jednego webhooka (HA pozwala na jedną automatyzację na `webhook_id`): `start` wysyła prośbę o kod, a tylko `ok` ustawia pomocnika.
 3. W CT 201 zapisz adres webhooka:
 
 ```bash
 pct exec 201 -- bash -c 'read -rs -p "Losowy ciąg webhooka: " H && printf "http://192.168.51.11/api/webhook/%s\n" "$H" > /etc/iphone-kopia/ha.webhook; unset H; chmod 600 /etc/iphone-kopia/ha.webhook; echo'
 ```
 
-Po następnej udanej kopii pomocnik pokazuje jej czas. Alarm przychodzi o 09:00, gdy ostatnia kopia jest starsza niż 3 dni.
+Przy następnym wieczornym starcie przychodzi prośba o kod, a po udanej kopii pomocnik pokazuje jej czas. Alarm przychodzi o 09:00, gdy ostatnia kopia jest starsza niż 3 dni.
 
 ## Test odtwarzalności
 
@@ -139,7 +143,7 @@ Pełne odtworzenie na telefon: `idevicebackup2 restore --system --settings /srv/
 
 | Warstwa | Jak |
 |---|---|
-| Debian w CT 201 (w tym libimobiledevice) | `unattended-upgrades` (tylko security), uruchamiane co noc przez `iphone-kopia-noc` |
+| Debian w CT 201 (w tym libimobiledevice) | `unattended-upgrades` (tylko security), uruchamiane co wieczór przez `iphone-kopia-noc` |
 | netmuxd | Renovate otwiera PR z nową wersją w `ct/setup.sh`; po merge'u uruchom `setup.sh` w CT ponownie |
 | `pymobiledevice3`, `iphone-backup-decrypt` | Renovate (`ct/requirements-narzedzia.txt`); używane tylko jednorazowo w tymczasowym venv |
 | Host ASUS | Jak dotąd: raport aktualizacji, ręczne okno w sobotę |
@@ -189,7 +193,7 @@ Uwaga do C i D: kasowanie zdjęć przy włączonych Zdjęciach iCloud kasuje je 
 ### Rekomendacja i kolejność
 
 1. **Teraz:** nic nie zmieniać w iCloud poza jednym sprawdzeniem: „Ustawienia → [Twoje imię] → iCloud → Kopia iCloud” pokazuje datę ostatniej udanej kopii. Jeśli jest stara (plan pełny), kopia telefonu nie powstaje: do czasu HOM-120 można zrobić ręczną kopię kablem na komputerze albo tymczasowo kupić większy plan. Włączyć w aplikacji Immich kopię w tle nowych zdjęć (jeśli jeszcze nie jest), żeby nowe zdjęcia też trafiały do Immicha.
-2. **Po wdrożeniu HOM-120** (zaszyfrowana kopia telefonu na 12 TB, 3 noce z rzędu, test odczytu, alarm w HA): wyłączyć **Kopię iCloud**. Wcześniej zostaje, bo to jedyna kopia stanu telefonu.
+2. **Po wdrożeniu HOM-120** (zaszyfrowana kopia telefonu na 12 TB, 3 udane wieczory z rzędu, test odczytu, alarm w HA): wyłączyć **Kopię iCloud**. Wcześniej zostaje, bo to jedyna kopia stanu telefonu.
 3. **Po wdrożeniu kopii poza domem (HOM-17)** i sprawdzeniu pierwszego pełnego wysłania biblioteki Immicha: wyłączyć **Zdjęcia iCloud**. Po wyłączeniu Optymalizuj miejsce przestaje działać, a iOS zapyta, co zrobić ze zdjęciami: „Pobierz zdjęcia i wideo” albo „Usuń z iPhone'a”. Oryginały (ok. 200 GB) nie zmieszczą się na 256 GB, więc wybierz „Usuń z iPhone'a”: na telefonie zostaną tylko zdjęcia zapisane lokalnie w pełnej rozdzielczości, komplet jest w Immichu i w kopii poza domem, a Apple trzyma bibliotekę jeszcze przez okres karencji. Wybierz to dopiero po sprawdzeniu poniższym. Sprawdzić, że w Immichu liczba zdjęć dalej się zgadza.
 4. Sprawdzić iCloud Drive i udostępnione albumy, przenieść potrzebne.
 5. **Obniżyć plan do darmowego 5 GB** (dane ponad limit Apple usuwa po okresie karencji, więc dopiero gdy wszystko jest skopiowane) i potwierdzić, że nic nie przestaje działać (poczta, Pęk kluczy).

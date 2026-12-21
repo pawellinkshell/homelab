@@ -1,6 +1,11 @@
 #!/bin/bash
-# Nightly iPhone backup on the ASUS host `pbs` (HOM-120), from iphone-kopia-noc.timer (02:05,
-# the ASUS is up only in the WoL window ~01:00–04:47).
+# Evening iPhone backup on the ASUS host `pbs` (HOM-120, HOM-1966). iOS asks for the phone's
+# passcode at every backup, so it runs in the evening with the owner at hand: pve wakes the ASUS
+# ~20:40 and iphone-kopia-noc.timer (OnBootSec) starts this once per boot.
+#  0. Timer start (systemd sets TRIGGER_UNIT): back up only if the ASUS booted today in the
+#     evening window, else exit 0 (night WoL 01:00, daytime starts). Then CT 201 sends
+#     {"wynik":"start"} to the HA webhook, which asks the owner to plug in and unlock the phone.
+#     A manual start (`systemctl start`) always backs up, one attempt, never powers off.
 #  1. CT 201 iphone-kopia runs; `iphone-kopia` inside it makes one backup attempt (Wi-Fi or
 #     cable). Phone absent (exit 3) → retry every RETRY_S until the deadline; other error →
 #     one more try at the next slot.
@@ -9,17 +14,24 @@
 #     Change detection "metadata" reads only files whose metadata changed.
 #  3. Always: security updates in the CT (its apt timers at 05:15/05:30 never fire, the ASUS
 #     is off then).
-# Exit 0 only when the backup and the PBS copy succeeded. Lenovo's power-off of the ASUS waits
-# for this unit (asus-poweroff-po-iphone).
+#  4. Evening run only: power the ASUS off if it is before OFF_BEFORE and PBS runs no task;
+#     otherwise it stays on and the night chain powers it off after 01:00.
+# Exit 0 only when the backup and the PBS copy succeeded (or a timer start outside the window).
+# Lenovo's power-off of the ASUS waits for this unit (asus-poweroff-po-iphone).
 set -uo pipefail
 
 CT="${IKN_CT:-201}"
 SRC="${IKN_SRC:-/mnt/datastore/wd12/iphone-kopia}"
 WD12="${IKN_WD12:-/mnt/datastore/wd12}"
-DEADLINE="${IKN_DEADLINE:-04:15}"     # no new attempt after this (local time)
+WIN_FROM="${IKN_WIN_FROM:-20:30}"     # evening window for the ASUS boot (local time)
+WIN_TO="${IKN_WIN_TO:-23:00}"
+DEADLINE="${IKN_DEADLINE:-22:30}"     # no new attempt after this (local time)
+OFF_BEFORE="${IKN_OFF_BEFORE:-00:15}" # later the night chain (WoL 01:00) is close: stay on
 RETRY_S="${IKN_RETRY_S:-1200}"
 PCT="${IKN_PCT:-/usr/sbin/pct}"
 PBC="${IKN_PBC:-/usr/bin/proxmox-backup-client}"
+PBM="${IKN_PBM:-/usr/sbin/proxmox-backup-manager}"
+SYSTEMCTL="${IKN_SYSTEMCTL:-systemctl}"
 MOUNTPOINT="${IKN_MOUNTPOINT:-mountpoint}"
 SLEEP="${IKN_SLEEP:-sleep}"
 NOW="${IKN_NOW:-date +%s}"            # tests replace the clock
@@ -28,8 +40,22 @@ NOW="${IKN_NOW:-date +%s}"            # tests replace the clock
 KEEP=(--keep-daily 7 --keep-weekly 4 --keep-monthly 6)
 
 now() { $NOW; }
-deadline="${IKN_DEADLINE_TS:-$(date -d "today $DEADLINE" +%s)}"
 rc=1
+evening=0
+if [[ -n "${TRIGGER_UNIT:-}" ]]; then
+    boot="${IKN_BOOT_TS:-$(awk '/^btime/ {print $2}' /proc/stat)}"
+    from="${IKN_WIN_FROM_TS:-$(date -d "today $WIN_FROM" +%s)}"
+    to="${IKN_WIN_TO_TS:-$(date -d "today $WIN_TO" +%s)}"
+    if (( boot < from || boot > to )); then
+        echo "Start ASUS-a poza oknem wieczornym ($WIN_FROM–$WIN_TO), bez kopii iPhone'a."
+        exit 0
+    fi
+    evening=1
+    deadline="${IKN_DEADLINE_TS:-$(date -d "today $DEADLINE" +%s)}"
+    off_ts="${IKN_OFF_TS:-$(date -d "tomorrow $OFF_BEFORE" +%s)}"
+else
+    deadline="${IKN_DEADLINE_TS:-0}"  # manual start: one attempt, the owner is at hand
+fi
 
 if ! "$MOUNTPOINT" -q "$WD12"; then
     echo "<3>BŁĄD: WD12 nie jest zamontowany w $WD12." >&2
@@ -46,6 +72,12 @@ if ! "$PCT" status "$CT" | grep -q running; then
     "$SLEEP" 20
 fi
 
+if (( evening )); then
+    # HA asks the owner for the passcode; the URL stays in the CT (README „Powiadomienie w HA”).
+    "$PCT" exec "$CT" -- sh -c 'f=/etc/iphone-kopia/ha.webhook; [ -s "$f" ] || exit 0; curl -fsS -m 15 -o /dev/null -H "Content-Type: application/json" --data "{\"wynik\":\"start\"}" "$(head -n1 "$f")"' \
+        || echo "<4>UWAGA: webhook Home Assistanta (start) nie odpowiedział." >&2
+fi
+
 attempt=0 errors=0 result=1
 while :; do
     attempt=$((attempt + 1))
@@ -54,7 +86,7 @@ while :; do
     result=$?
     case $result in
         0) break ;;
-        3) echo "Telefonu nie ma w sieci (na ładowarce, Wi-Fi włączone?)." ;;
+        3) echo "Telefonu nie widać (kabel podłączony, telefon odblokowany, Wi-Fi włączone?)." ;;
         4) echo "<3>BŁĄD: szyfrowanie kopii wyłączone; bez ponawiania." >&2; break ;;
         *) errors=$((errors + 1))
            (( errors >= 2 )) && { echo "<3>BŁĄD: kopia nieudana dwa razy." >&2; break; } ;;
@@ -82,12 +114,24 @@ if (( result == 0 )); then
         fi
     fi
 elif (( result == 3 )); then
-    echo "<4>UWAGA: tej nocy brak kopii iPhone'a (telefon niewidoczny)." >&2
+    echo "<4>UWAGA: dziś brak kopii iPhone'a (telefon niewidoczny)." >&2
 fi
 
 echo "Poprawki bezpieczeństwa w CT $CT."
 if ! timeout 20m "$PCT" exec "$CT" -- sh -c \
         'apt-get update -qq >/dev/null && unattended-upgrade' </dev/null; then
     echo "<4>UWAGA: unattended-upgrade w CT $CT nieudane." >&2
+fi
+
+if (( evening )); then
+    tasks=$("$PBM" task list --output-format json 2>/dev/null | tr -d '[:space:]')
+    if (( $(now) >= off_ts )); then
+        echo "Po $OFF_BEFORE: ASUS zostaje włączony dla nocnego łańcucha."
+    elif [[ "$tasks" != "[]" ]]; then
+        echo "PBS ma uruchomione zadania: ASUS zostaje włączony."
+    else
+        echo "Wyłączam ASUS-a po kopii wieczornej."
+        "$SYSTEMCTL" poweroff --no-block
+    fi
 fi
 exit "$rc"
