@@ -59,6 +59,17 @@ curl -s http://192.168.51.26:8080/api/updates/lenovo
 
 Poprawny przebieg kończy się wpisem `raport wysłany: HTTP 200, pakiety hosta: N`.
 
+## Inwentaryzacja hostów (faza 1, 2026-11-06)
+
+| Element | Wersja | Uwagi |
+|---|---|---|
+| Lenovo `pve` | Proxmox VE 9.2.21, jądro 7.0.14-25-pve, Debian 13 | Lista oczekujących pakietów wymaga `Sys.Modify` — token Homepage go nie ma (celowo); w fazie 2 zbiera ją `update-report` na hoście |
+| ASUS `pbs` | Proxmox VE 9.2.25, PBS 4.2.8-1, jądro 7.0.14-28-pve | Włączany tylko nocą |
+| CT 101 `docker` | Debian 13 | Docker; stosy compose niżej |
+| CT 102 `adguard` | AdGuard Home 0.107.79 (odczyt 2026-11-07) | Własny aktualizator w panelu |
+| CT 103 `claude` | Debian 13; Claude Code aktualizuje się sam | Agent homelabu |
+| VM 100 Home Assistant OS | HA OS 18.3 (odczyt 2026-11-07 przez qemu-guest-agent) | Własny aktualizator |
+
 ## Okno serwisowe hostów PVE i PBS
 
 Faza 5 projektu [Aktualizacje](../../../../platform/standards/updates/kod/README.md).

@@ -191,7 +191,7 @@ Oba kafelki kończą się wierszem „Sprawdzono”. Kliknięcie wiersza otwiera
 
 WUD i Renovate muszą mieć ten sam zakres wersji, inaczej kafelek jest stale 🟠. Obraz `python` (`hoststats`) ma etykietę `wud.tag.include` z ograniczeniem do wydań 3.13.x, tak jak reguła w `renovate.json` ([HOM-50](https://linear.app/pawel-linkshell-homelab/issue/HOM-50)).
 
-Kafelek „Renovate” ([HOM-48](https://linear.app/pawel-linkshell-homelab/issue/HOM-48)) to link do panelu Mend (`developer.mend.io/github/pawellinkshell/homelab`) z logami zadań Renovate. Nie pokazuje liczby otwartych PR-ów: repo jest prywatne, a odczyt z API GitHuba wymagałby tokenu. Sam Renovate opisuje [`.ai/platform/standards/updates/kod/README.md`](../../../platform/standards/updates/kod/README.md) (Faza 4).
+Kafelek „Renovate” ([HOM-48](https://linear.app/pawel-linkshell-homelab/issue/HOM-48)) to link do panelu Mend (`developer.mend.io/github/pawellinkshell/homelab`) z logami zadań Renovate. Nie pokazuje liczby otwartych PR-ów: repo jest prywatne, a odczyt z API GitHuba wymagałby tokenu. Sam Renovate opisuje [`.ai/platform/services/smoke/kod/README.md`](../../../platform/services/smoke/kod/README.md#faza-4-renovate-i-wdrażanie-obrazów) (Faza 4).
 
 **WUD niczego nie aktualizuje.** Nie ma skonfigurowanych triggerów. Do Dockera ma dostęp tylko do odczytu przez `docker-socket-proxy` (`CONTAINERS`, `IMAGES`, `INFO`, bez `POST`) i nie dostaje gniazda Dockera. Interfejs WUD nie jest publikowany.
 
@@ -202,6 +202,40 @@ WUD 9 nie uruchomi się bez konta administratora:
 - `hoststats` czyta API tokenem WUD z zakresem `read` (`HOSTSTATS_WUD_TOKEN` w `.env`), utworzonym przez `POST /api/profile/tokens`.
 
 Kopie plików sprzed wdrożenia w CT 101 mają sufiks `.bak-hom42`.
+
+## Widoczność aktualizacji (faza 2, HOM-42)
+
+[HOM-42](https://linear.app/pawel-linkshell-homelab/issue/HOM-42), wdrożone 2026-11-07. Tylko widoczność: nic się samo nie aktualizuje.
+
+| Kafelek | Skąd dane |
+|---|---|
+| Lenovo PVE, ASUS PVE/PBS | [`update-report`](https://github.com/pawellinkshell/homelab/tree/main/.ai/infra/updates/update-report/kod) na hoście co godzinę: pakiety apt (z poprawkami bezpieczeństwa), wersje PVE/PBS, potrzeba restartu po nowym jądrze |
+| Systemy CT 101, 102, 103 | `update-report` na `pve`: `apt list --upgradable` w każdym uruchomionym kontenerze |
+| Aplikacje (jeden wiersz na stos w CT 101) | What's Up Docker w stosie Homepage: porównuje tagi działających obrazów z rejestrem |
+| AdGuard Home, Home Assistant OS | Wersja z `update-report` (`pct exec 102`, `qm agent 100`) i najnowsze wydanie z GitHuba |
+
+**Pomarańczowy wiersz w kafelku „Aplikacje”** ([HOM-248](https://linear.app/pawel-linkshell-homelab/issue/HOM-248)) ma trzy możliwe przyczyny:
+
+1. Działający kontener ma starszy obraz niż `main`, czyli PR Renovate jest scalony, ale nie wdrożony. Sprawdzenie: `ssh pve-op diag 101 docker` i porównanie z `deploy/<stos>/docker-compose.yml`. Rozwiązanie: wdrożenie (procedura w [README smoke](../../../platform/services/smoke/kod/README.md#procedura-wdrożenia-agent)).
+2. Jest nowsze wydanie, a PR Renovate czeka (sobota 06:00–09:59) albo wymaga zgody w Dependency Dashboard (wersja główna).
+3. Fałszywy alarm, gdy WUD proponuje inny wariant tagu niż ten w repo (np. `8.10.3-alpine3.23` zamiast `8.10.3-alpine`) albo wersję, którą `renovate.json` celowo blokuje (np. Gotenberg 9). Rozwiązanie: etykieta `wud.tag.include` w compose z tym samym wzorcem co w Renovate (`$$` to dosłowny `$`).
+
+Raporty i opisy obsługuje `hoststats` w CT 101. Szczegóły techniczne: [`.ai/modules/homepage/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/modules/homepage/kod#aktualizacje).
+
+**Pierwszy odczyt (2026-11-07 13:28):**
+
+| Kafelek | Stan |
+|---|---|
+| Lenovo PVE | 64 pakiety, w tym 6 poprawek bezpieczeństwa; PVE 9.2.21 → 9.2.26 |
+| ASUS PVE/PBS | 28 pakietów, w tym 1 poprawka bezpieczeństwa; PVE 9.2.25 → 9.2.26, PBS 4.2.8-1 → 4.2.9-1 |
+| CT 101 / 102 / 103 | 11 / 7 / 54 pakiety; w tym 6 / 6 / 31 poprawek bezpieczeństwa |
+| Immich | v3.3.5 → v3.3.6 |
+| Vaultwarden | 1.37.4 → 1.37.5; Tailscale v1.104.2 → v1.104.4 |
+| Homepage | `python` dla hoststats 3.13 → 3.15 |
+| AdGuard Home | 0.107.79 → 0.107.80 |
+| Home Assistant OS | 18.3 → 18.5 |
+
+Instalacją tych aktualizacji zajmą się następne fazy: 3 (LXC), 4 (obrazy Docker) i 5 (hosty).
 
 ## Panel „Dom”
 
