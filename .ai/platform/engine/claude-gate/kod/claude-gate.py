@@ -48,7 +48,7 @@ MODE_FILE = os.environ.get("CLAUDE_GATE_MODE", "/etc/claude-gate/lane2-mode")
 LOG_FILE = os.environ.get("CLAUDE_GATE_LOG", "/var/lib/claude-gate/decisions.jsonl")
 LOG_MAX = 5 * 1024 * 1024
 # HOM-272: przyciski ASUS-a. claude-gate nie ma uprawnień roota: zapisuje zlecenie, a usługa
-# asus-zasilanie (root, deploy/nightly-backup) je wykonuje i zapisuje wynik.
+# asus-zasilanie (root, .ai/platform/services/nightly-backup/kod) je wykonuje i zapisuje wynik.
 ASUS_REQUEST = os.environ.get("CLAUDE_GATE_ASUS_REQUEST", "/var/lib/claude-gate/asus-zadanie.json")
 ASUS_RESULT = os.environ.get("CLAUDE_GATE_ASUS_RESULT", "/run/asus-zasilanie/wynik.json")
 ASUS_ACTIONS = ("wlacz", "wylacz")

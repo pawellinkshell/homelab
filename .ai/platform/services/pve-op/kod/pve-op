@@ -277,7 +277,7 @@ GATE_FILES = ((".ai/platform/engine/claude-gate/kod/claude-gate.py", "/usr/local
 # --- self-update (tier 2, HOM-286) ----------------------------------------------------------
 # pve-op updates only itself and its policy, only from origin/main, only these files (code, not
 # policy or manifest). claude-gate (the lane-2 guard) stays owner-installed.
-# names inside stack_dir(commit, SELF_COMPONENT): its kod/ folder (HOM-1793), deploy/pve-op before
+# names inside stack_dir(commit, SELF_COMPONENT): its kod/ folder (HOM-1793)
 SELF_FILES = (("pve-op", "/usr/local/sbin/pve-op", "0755"),
               ("policy.toml", "/etc/pve-op/policy.toml", "0644"))
 SELF_TESTS = "test_pve_op.py"                 # run from a temp copy before the swap
