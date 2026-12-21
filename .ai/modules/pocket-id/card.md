@@ -4,7 +4,7 @@ description: Module pocket-id - the one passkey identity provider (OIDC) plus oa
 parent: foundations
 code_refs: [.ai/modules/pocket-id/kod/**]
 docs: [.ai/modules/pocket-id/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
+generated: {by: claude-code/homelab, at: 2026-12-21T12:56:47Z}
 stale_after: "2027-03-04"
 ---
 # Module: pocket-id
@@ -18,7 +18,7 @@ Tier 2 module of domain [foundations](okf:domains/foundations) (context `identit
 - oauth2-proxy keeps no state: session = encrypted cookie `_lab_sso` for `lab.home`, valid on every port; `/ping` = `OK` feeds Gatus, the tile and smoke `/zdrowie/sso`. [`.ai/modules/pocket-id/kod/README.md` „Jedno logowanie”]
 - `pocket-id` runs as `1000:1000`, `oauth2-proxy` as `65532:65532` with a read-only root filesystem; both with `cap_drop: ALL` and `no-new-privileges`; images pinned by digest. [`.ai/modules/pocket-id/kod/docker-compose.yml`]
 - Secrets: `.env` (600) holds `POCKET_ID_ENCRYPTION_KEY` and `SSO_*`; `data/` (SQLite, uploads) is useless without that key; both are outside the manifest and in the CT 109 nightly vzdump together. [`.ai/modules/pocket-id/kod/manifest.json` description; `.ai/modules/pocket-id/kod/README.md` table]
-- Updates: Renovate + WUD track both images, but the stack is not in renowacja `AUTO` (`RECZNE`, HOM-420): Pocket ID migrates SQLite on start and app-rollback restores only compose files; the owner merges the Renovate PR, the agent deploys at night. [`.ai/platform/services/smoke/kod/renowacja.py` `RECZNE`; `.ai/platform/standards/updates/kod/README.md` „Faza 4”]
+- Updates: Renovate + WUD track both images, but the stack is not in renowacja `AUTO` (`RECZNE`, HOM-420): Pocket ID migrates SQLite on start and app-rollback restores only compose files; the owner merges the Renovate PR, the agent deploys at night. [`.ai/platform/services/smoke/kod/renowacja.py` `RECZNE`; `.ai/platform/services/smoke/kod/README.md` „Faza 4”]
 - Recovery without any passkey: a one-time login link from the container CLI, valid 1 hour; there are no printable recovery codes. [`.ai/modules/pocket-id/kod/README.md` „Nowe urządzenie, zgubione urządzenie, odzyskanie”]
 - Failure of either container: every app behind `import sso` stops opening (502 or a login loop). [`.ai/modules/pocket-id/kod/README.md` „Awaria Pocket ID albo oauth2-proxy”]
 

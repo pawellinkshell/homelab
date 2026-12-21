@@ -33,23 +33,3 @@
 | Renovate, `renowacja`, procedura wdrożenia, smoke, wycofanie, kontrola rozjazdu | [smoke](../../../services/smoke/kod/README.md) |
 | Kafelki „Systemy” i „Aplikacje” | [Homepage](../../../../modules/homepage/kod/README.md#widoczność-aktualizacji-faza-2-hom-42) |
 | Narzędzia agenta w CT 103 i WSL | [compute `claude`](../../../../infra/compute/claude/kod/README.md) |
-
-## Node.js, pyright, claude-hud i okf w CT 103 (HOM-374, HOM-452)
-
-Opis przeniesiony do [README compute `claude`](../../../../infra/compute/claude/kod/README.md#nodejs-pyright-claude-hud-i-okf-w-ct-103-hom-374-hom-452) (kotwica zostaje dla plików klasy C, które do niej linkują).
-
-### Wycofanie po nieudanym smoke
-
-Opis przeniesiony do [README smoke](../../../services/smoke/kod/README.md#wycofanie-po-nieudanym-smoke) (kotwica zostaje dla README `pve-op`, klasa C).
-
-### Jev czyta informacje o wydaniu przed merge'em ([HOM-302](https://linear.app/pawel-linkshell-homelab/issue/HOM-302))
-
-Opis przeniesiony do [README smoke](../../../services/smoke/kod/README.md#jev-czyta-informacje-o-wydaniu-przed-mergeem-hom-302) (kotwica zostaje dla README Jev).
-
-## Faza 4: Renovate i wdrażanie obrazów
-
-Opis (tabela ustawień Renovate, w tym „Merge”, `renowacja`, procedura wdrożenia) przeniesiony do [README smoke](../../../services/smoke/kod/README.md#faza-4-renovate-i-wdrażanie-obrazów); nazwa sekcji zostaje, bo cytują ją karty i README modułów.
-
-### Procedura wdrożenia (agent)
-
-Opis przeniesiony do [README smoke](../../../services/smoke/kod/README.md#procedura-wdrożenia-agent) (nazwę cytuje `renowacja.py`, a komentarze w Linear i PR wskazują tę sekcję).

@@ -5,7 +5,7 @@ domain: foundations
 deploy: manual
 code_refs: [.ai/platform/services/vaultwarden/kod/**]
 docs: [.ai/platform/services/vaultwarden/kod/README.md, .ai/platform/standards/updates/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
+generated: {by: claude-code/homelab, at: 2026-12-21T12:56:47Z}
 stale_after: "2027-03-04"
 ---
 # Service: Vaultwarden
@@ -13,7 +13,7 @@ stale_after: "2027-03-04"
 Shared platform service (tier 0, [platform](../../card.md)): the vault named by the [secrets](../../standards/secrets/card.md) standard. Runs on [krytyczne](okf:infra/compute/krytyczne) (CT 109). Nightly copy, restore test and `/admin` state stay in agent folder [vaultwarden](agent/card.md). Deploy: [DEPLOY.md](deploy/DEPLOY.md). Sources in brackets.
 
 ## Facts
-- **Deploy: manual.** The stack is not in pve-op `[apps]` and renowacja never deploys it (`module.yaml` mode `manual`): the owner deploys compose changes by hand and rolls back from `.bak-pr<n>` (owner decision kept in HOM-417). [`.ai/platform/services/pve-op/kod/policy.toml` comment above `stacks`; `.ai/platform/standards/updates/kod/README.md` „Faza 4”]
+- **Deploy: manual.** The stack is not in pve-op `[apps]` and renowacja never deploys it (`module.yaml` mode `manual`): the owner deploys compose changes by hand and rolls back from `.bak-pr<n>` (owner decision kept in HOM-417). [`.ai/platform/services/pve-op/kod/policy.toml` comment above `stacks`; `.ai/platform/services/smoke/kod/README.md` „Faza 4”]
 - pve-op component `vaultwarden` (HOM-1710): target `pve`, one file `/usr/local/sbin/vaultwarden-db-backup`; `ssh pve-op deploy vaultwarden` outside 01:00–05:00. It never touches CT 109. [`.ai/platform/services/vaultwarden/kod/manifest.json`; `.ai/platform/services/pve-op/kod/policy.toml`]
 - Stack in CT 109 `/opt/vaultwarden`: `vaultwarden/server` sharing the network of a Tailscale sidecar `vault` (Serve → `https://vault.tail5ef6d5.ts.net`); tailnet only, no LAN port. [`.ai/platform/services/vaultwarden/kod/docker-compose.yml`]
 - One user (the owner), `SIGNUPS_ALLOWED=false`; master-password login is owner-only. [`.ai/platform/services/vaultwarden/kod/docker-compose.yml`; agent folder vaultwarden]
