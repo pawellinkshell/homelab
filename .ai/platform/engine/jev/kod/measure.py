@@ -27,7 +27,7 @@ RES = os.path.join(HERE, "results")
 
 # Triage questions measured in HOM-72 (the triage step itself was removed in HOM-1597).
 WORKFLOWS = {
-    "homelab-pr": "A change in the homelab git repo (docs, service config, scripts, Homepage tiles, CI checks) that an agent makes and opens as a pull request.",
+    "homelab-pr": "A change in the homelab git repo (docs, config under deploy/, scripts, Homepage tiles, CI checks) that an agent makes and opens as a pull request.",
     "pve-diagnoza": "A read-only question about the current state of Proxmox (backups, guests, tasks, storage), answered from the PVE API without changing the repo.",
     "inne": "Anything else: decisions and ideas, purchases, manual work by the owner, changes made directly on hosts, the router or external panels, sorting photos.",
 }
