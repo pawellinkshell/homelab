@@ -48,8 +48,4 @@ Opis przeniesiony do [README smoke](../../../services/smoke/kod/README.md#jev-cz
 
 ## Faza 4: Renovate i wdrażanie obrazów
 
-Opis (tabela ustawień Renovate, w tym „Merge”, `renowacja`, procedura wdrożenia) przeniesiony do [README smoke](../../../services/smoke/kod/README.md#faza-4-renovate-i-wdrażanie-obrazów); nazwa sekcji zostaje, bo cytują ją karty i README modułów.
-
-### Procedura wdrożenia (agent)
-
-Opis przeniesiony do [README smoke](../../../services/smoke/kod/README.md#procedura-wdrożenia-agent) (nazwę cytuje `renowacja.py`, a komentarze w Linear i PR wskazują tę sekcję).
+Opis (tabela ustawień Renovate, w tym „Merge”, `renowacja`, procedura wdrożenia) przeniesiony do [README smoke](../../../services/smoke/kod/README.md#faza-4-renovate-i-wdrażanie-obrazów); nazwa sekcji zostaje, bo cytuje ją `renovate.json` (klasa C, HOM-1902).
