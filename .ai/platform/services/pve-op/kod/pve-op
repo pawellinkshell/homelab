@@ -42,6 +42,10 @@ only logs changes):
                                         compose up -d and a state check
   mkdir-app <ct> <name>                 new empty /opt/<name> for the app account (uid 1000)
   asus-poweroff                         power the ASUS off, only when no backup or PBS task runs
+  ha-zdania                             the two voice sentence files (glos ha-zdania) from
+                                        origin/main into Home Assistant VM 100 through the QEMU
+                                        agent (two fixed paths, sha256 check), then HA restart;
+                                        nothing to do when both already match (HOM-617)
   self-update-diff                      (read) what `self-update` would change, from origin/main
   gate-decisions --since <UTC ISO>Z     (read) claude-gate decisions from that time, at most 30 days
                                         and GATE_MAX_ROWS rows, oldest first, JSON lines without the
@@ -130,7 +134,8 @@ SELF_OPS = {"self-update", "self-update-diff"}
 LANES = {"help": 0, "recent": 0, "status": 0, "logs": 0, "diag": 0, "deploy-diff": 0,
          "app-diff": 0, "drift": 0, "run-unit": 1, "restart": 1, "snapshot": 1, "apt-upgrade": 1,
          "mkdir-app": 1, "app-deploy": 1, "app-rollback": 1, "asus-poweroff": 1, "deploy": 2,
-         "deploy-rollback": 2, "self-update-diff": 0, "self-update": 2, "gate-decisions": 0}
+         "deploy-rollback": 2, "self-update-diff": 0, "self-update": 2, "gate-decisions": 0,
+         "ha-zdania": 2}
 TIMEOUTS = {"status": 30, "logs": 30, "run-unit": 900, "restart": 180, "snapshot": 900,
             "apt-upgrade": 1800, "diag": 60, "mkdir-app": 30, "asus-poweroff": 60}
 
@@ -278,6 +283,18 @@ SELF_TESTS = "test_pve_op.py"                 # run from a temp copy before the 
 SELF_COMPONENT = "pve-op"                     # backups in BACKUP_DIR/pve-op/<time>-<commit>/
 SELF_TEST_TIMEOUT = 600
 SELF_CHECK_TIMEOUT = 60
+
+# --- ha-zdania (tier 2, HOM-617): HA voice sentence files into VM 100 -----------------------
+# Only these two files, only from origin/main (code, not policy). The QEMU agent runs in the HA OS
+# host, where HA's /config is the supervisor data directory.
+HA_VM = "100"
+HA_CONFIG = "/mnt/data/supervisor/homeassistant/"
+HA_FILES = ((".ai/modules/glos/kod/ha-zdania/pl/homelab.yaml",
+             HA_CONFIG + "custom_sentences/pl/homelab.yaml"),
+            (".ai/modules/glos/kod/ha-zdania/intent_script.yaml", HA_CONFIG + "intent_script.yaml"))
+HA_RESTART = ("docker", "restart", "homeassistant")
+HA_RESTART_TIMEOUT = 300
+HA_BACKUP = "ha-zdania"                   # BACKUP_DIR/ha-zdania/<time>-<commit>/: the old file text
 
 
 class Deny(Exception):
@@ -509,6 +526,13 @@ def plan(toks, pol, now):
             raise Deny("asus-poweroff is not in the policy")
         p["commands"] = [list(ASUS_POWEROFF)]
         p["precondition"] = "pbs-idle"
+    elif op == "ha-zdania":
+        nargs(0)
+        if not pol.get("ha_zdania", {}).get("allowed"):
+            raise Deny("ha-zdania is off in the policy [ha_zdania]")
+        if target(pol, HA_VM).get("kind") != "vm":
+            raise Deny(f"{HA_VM} is not a VM in the policy")
+        p["git"] = True
     else:
         raise Deny(f"unknown operation {op!r}")
 
@@ -516,6 +540,8 @@ def plan(toks, pol, now):
         p["target"] = APP_TARGET             # app_deploy/app_rollback log the real CT
     elif op in ("asus-poweroff", "gate-decisions", *SELF_OPS):
         p["target"] = "pve"                  # the command runs on pve
+    elif op == "ha-zdania":
+        p["target"] = HA_VM                  # commands built at run time (ha_zdania)
     elif args and op not in ("recent", "drift", "deploy-rollback", *DEPLOY_OPS):
         p["target"] = args[0]
     deny_list(p, now)
@@ -1745,6 +1771,75 @@ def app_rollback(p, pol, now, entry, mode):
     return finish(entry, 0, "rolled back")
 
 
+def ha_exec(argv, timeout=60):
+    """argv in HA OS (VM 100) through the QEMU agent; its stdout. Guest exit code, not qm's."""
+    r = run(["qm", "guest", "exec", HA_VM, "--timeout", str(timeout), "--", *argv], timeout + 30,
+            capture=True)
+    try:
+        res = json.loads(r.stdout or "{}")
+    except ValueError:
+        res = {}
+    if r.returncode != 0 or res.get("exitcode") != 0:
+        why = (res.get("err-data") or r.stderr or "no answer from the QEMU agent").strip()
+        raise DeployError(f"VM {HA_VM}: {argv[0]} failed: {why[-200:]}")
+    return res.get("out-data", "")
+
+
+def ha_sums():
+    """{guest path: sha256} of both files; a missing file or a dead agent is a DeployError."""
+    out = ha_exec(["sha256sum", *(dest for _, dest in HA_FILES)])
+    return {path: h for h, _, path in (x.partition("  ") for x in out.splitlines())}
+
+
+def ha_agent(api):
+    """API path of the PVE QEMU-agent file call for VM 100 on this node (no shell in the guest)."""
+    return f"/nodes/{os.uname().nodename.split('.')[0]}/qemu/{HA_VM}/agent/{api}"
+
+
+def ha_zdania(now, entry, mode):
+    """Write the changed ha-zdania files into VM 100 (shadow: plan only), check, restart HA."""
+    commit = fetch_main()
+    entry["commit"] = commit
+    new = {dest: blob(commit, src) for src, dest in HA_FILES}
+    for dest, data in new.items():
+        try:
+            data.decode("utf-8")
+        except UnicodeDecodeError:
+            raise Deny(f"{dest}: not UTF-8 in origin/main")
+    want = {dest: hashlib.sha256(data).hexdigest() for dest, data in new.items()}
+    have = ha_sums()                       # agent alive and both files there, before any write
+    todo = [d for d in want if have.get(d) != want[d]]
+    for d in want:
+        print(f"  {'changed' if d in todo else 'same':8} {HA_VM}:{d}")
+    if not todo:
+        return finish(entry, 0, "unchanged", decision="executed")
+    if mode == "shadow":
+        print("shadow: would write the changed files and run: " + " ".join(HA_RESTART))
+        return finish(entry, 0, "shadow", decision="shadow", files=todo)
+    stamp = now.strftime("%Y%m%d-%H%M%S") + "-" + commit[:7]
+    for d in todo:                         # the old text, unwrapped from the agent's JSON answer
+        r = run(["pvesh", "get", ha_agent("file-read"), "--file", d,
+                 "--output-format", "json"], 60, capture=True)
+        try:
+            ans = json.loads(r.stdout) if r.returncode == 0 else {}
+        except ValueError:
+            ans = {}
+        if not isinstance(ans, dict) or not isinstance(ans.get("content"), str) or ans.get("truncated"):
+            raise DeployError(f"cannot read {d} in VM {HA_VM}, nothing written")
+        save_backup(HA_BACKUP, stamp, HA_VM, d, ans["content"].encode("utf-8"), "0644")
+    for d in todo:
+        r = run(["pvesh", "create", ha_agent("file-write"), "--file", d,
+                 "--content", new[d].decode("utf-8")], 60, capture=True)
+        if r.returncode != 0:
+            raise DeployError(f"cannot write {d} in VM {HA_VM}: {(r.stderr or '').strip()[-200:]}")
+    have = ha_sums()
+    if bad := [d for d in todo if have.get(d) != want[d]]:
+        raise DeployError(f"sha256 differs after the write, HA not restarted: {', '.join(bad)}")
+    ha_exec(list(HA_RESTART), HA_RESTART_TIMEOUT)
+    prune_backups(HA_BACKUP)
+    return finish(entry, 0, "ok", decision="executed", files=todo)
+
+
 def diag(p, entry):
     """Read-only diagnostics; config output filtered."""
     rc = 0
@@ -1862,6 +1957,7 @@ def show_help(pol):
     print(f"App stacks (CT {', '.join(app_cts(pol)) or '-'}, per manifest): "
           + ", ".join(apps.get("stacks", [])))
     print("asus-poweroff: " + ("allowed" if pol.get("asus", {}).get("poweroff") else "off"))
+    print("ha-zdania: " + ("allowed" if pol.get("ha_zdania", {}).get("allowed") else "off"))
     print("self-update: " + ("allowed" if pol.get("self_update", {}).get("allowed") else "off"))
     print(f"\nMode: {read_mode()}; daily limit: {pol['limits']['mutating_per_day']}")
 
@@ -1948,6 +2044,8 @@ def main(argv=None, now=None):
             return guarded(entry, app_deploy, p, pol, now, entry, mode)
         if p["op"] in SELF_OPS:
             return guarded(entry, self_update, p, now, entry, mode)
+        if p["op"] == "ha-zdania":
+            return guarded(entry, ha_zdania, now, entry, mode)
         if p["op"] == "app-rollback":
             return guarded(entry, app_rollback, p, pol, now, entry, mode)
         if p["op"] == "deploy-rollback":

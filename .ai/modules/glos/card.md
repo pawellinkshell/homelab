@@ -4,7 +4,7 @@ description: Module glos - Polish voice assistant stack (Wyoming Piper, Speech-t
 parent: home
 code_refs: [.ai/modules/glos/kod/**]
 docs: [.ai/modules/glos/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
+generated: {by: claude-code/homelab, at: 2026-12-21T17:12:12Z}
 stale_after: "2027-03-04"
 ---
 # Module: glos
@@ -17,7 +17,7 @@ Tier 2 module of domain [home](okf:domains/home) (context `voice`, „Asystent g
 - s2p reads HA over `HA_WEBSOCKET` (default `ws://192.168.51.11/api/websocket`) with `HA_TOKEN`, an HA admin long-lived token (the exposed-entity list is admin-only), in `/opt/glos/.env` (600); vault item „Home Assistant — speech-to-phrase”. Standard: [secrets](okf:platform/standards/secrets). [compose comments; `.ai/modules/glos/kod/.env.example`]
 - Dictionary: `.ai/modules/glos/kod/slownik/pl.yaml` is the single source (verb synonyms, rooms with locative, device names, appliances, categories with templates and examples). `generuj.py` writes `zdania/pl/homelab.yaml` (s2p, mounted read-only as `/zdania`), `ha-zdania/pl/homelab.yaml` and `ha-zdania/intent_script.yaml` (HA side); never hand-edit those. [`.ai/modules/glos/kod/generuj.py:1-12`; `.ai/modules/glos/kod/slownik/pl.yaml:1-8`]
 - `test_slownik.py` (in `run_checks`) checks the generated files match the dictionary and that every example hits its intent on both sides (hassil + built-in HA Polish intents, pinned to HA 2026.11); it builds its own venv and prints `SKIP` with exit 0 only when that fails and `.ai/modules/glos/kod/` equals the base (HOM-731). [`.ai/modules/glos/kod/test_slownik.py:1-28`]
-- HA areas match literally, so every area needs a locative alias („salonie”); the `ha-zdania/` files reach VM 100 only by an owner copy (agents write no files in VM 100, HOM-421). [README „Obszary i aliasy”, „Zgaś i zapal światło”]
+- HA areas match literally, so every area needs a locative alias („salonie”); the `ha-zdania/` files reach VM 100 only through `ssh pve-op ha-zdania` (HOM-617: two fixed files from `origin/main`, then an HA restart; no other file in VM 100 is writable). [README „Obszary i aliasy”, „Zgaś i zapal światło”]
 - Use: the iPhone HA app is the microphone (Assist); answers play on the iPhone or, in an automation, on HomePod mini „Kitchen” over AirPlay (Apple TV integration); the HomePod is no microphone. [README „Jak to działa”]
 - Weekly takeovers: timer `ct103-glos-przejecia` (CT 103, Monday 06:40) runs `przejecia.py --cron`, which reads `/opt/pytania/stan/przejecia.jsonl` over `ssh docker`, groups 7 days, and turns commands seen ≥ 2 times with one known HA intent (`GetLiveContext` reads ignored, server prefix of the tool name dropped) into dictionary entries (category `przejecia`, only when hassil confirms); others go to a comment list. Something new = one HOM issue + PR (the PR also rewrites the „Ostatnie uzupełnienie” line of the glos README, or `run_checks` fails `deploy-docs`, HOM-1548); nothing new = nothing. Logs carry counts only; memory 90 days in `~/.local/state/glos-przejecia/stan.json`. [`.ai/modules/glos/kod/przejecia.py:1-48`; `.ai/infra/compute/claude/kod/ct103-glos-przejecia.timer`]
 - Events: emits `voice.dictionary.extended`; consumes `voice.takeover.recorded`; recognised/unrecognised commands are proposed only (no carrier we read). Carriers: [events.yaml](@/agent/events.yaml); other sides: the domain `wiring.yaml`.

@@ -379,7 +379,7 @@ def opis_zadania(tyg, n_dop, n_reszta):
             "## Kryteria akceptacji\n\n"
             + ("* PR ze słownikiem przechodzi test hassil w CI, przegląd i scalenie (`automerge`).\n"
                "* Po scaleniu `app-deploy glos` (Speech-to-Phrase trenuje się od nowa); zmienione pliki "
-               "`ha-zdania/` wgrane do HA (prośba do właściciela, jak w HOM-375).\n" if n_dop else "")
+               "`ha-zdania/` wgrane do HA przez `ssh pve-op ha-zdania` (HOM-617).\n" if n_dop else "")
             + ("* Lista poleceń spoza słownika (komentarz) przejrzana: nowe intencje jako osobne zadania.\n"
                if n_reszta else "")
             + "\n## Poza zakresem\n\n* Nowe intencje wymagające `intent_script`.\n")
@@ -416,7 +416,7 @@ def opis_pr(issue, dopisane, ha_zmiana, n_reszta=0):
     if n_reszta:
         w.append("- A3: N/A: lista poleceń spoza słownika jest w komentarzu zadania, do przejrzenia.")
     w += ["", "Wdrożenie: `ssh pve-op app-deploy glos`; Sprawdzenie: smoke stosu `glos`"
-          + (", potem wgranie `ha-zdania/` do HA (krok właściciela, HOM-375)" if ha_zmiana else "")
+          + (", potem `ssh pve-op ha-zdania` (pliki `ha-zdania/` w HA, HOM-617)" if ha_zmiana else "")
           + "; Wycofanie: revert tego PR",
           "Klasa: B", "", f"Closes {issue}"]
     return "\n".join(w) + "\n"
@@ -526,8 +526,8 @@ def przekaz(issue, pr_url, ha_zmiana):
     prompt = (f"Weekly voice dictionary PR {pr_url} for {issue}, opened by .ai/modules/glos/kod/przejecia.py (HOM-378). "
               "Wait for CI (gh run list --branch), fix only what the dictionary test needs, one pr-review, "
               "automerge (class B, stack glos), then python3 .ai/platform/services/smoke/kod/wdroz.py glos and verify. "
-              + ("ha-zdania/ changed: post a „Dla właściciela” ask to copy the HA files (as in HOM-375), "
-                 "label czeka-na-właściciela. " if ha_zmiana else "")
+              + ("ha-zdania/ changed: after the deploy run ssh pve-op ha-zdania (HOM-617) and check it printed ok. "
+                 if ha_zmiana else "")
               + "Then close the issue, checkpoint and archive yourself.")
     hp = os.path.expanduser("~/.local/bin/handoff-par")
     cmd = [hp] if os.path.exists(hp) else [_kod("handoff", "handoff", GLOWNE)]
