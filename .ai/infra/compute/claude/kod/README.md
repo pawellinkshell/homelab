@@ -216,9 +216,9 @@ Tak, ale nie w całości:
 
 | Nowy plik w CT 103 | Komentarz | Alias | Wpis w `authorized_keys` (konto `claude`) | Kto używa |
 |---|---|---|---|---|
-| `id_ed25519_ct101` | `claude@ct103-docker-ct101` | `docker` | CT 101: `from="192.168.51.15",no-agent-forwarding,no-X11-forwarding,no-port-forwarding` | sesje, `zrzuty.py`, `paperless/konto-podgladu.py`, `sekret --host docker`, `wiedza-budowa` |
+| `id_ed25519_ct101` | `claude@ct103-docker-ct101` | `docker` | CT 101: `from="192.168.51.15",no-agent-forwarding,no-X11-forwarding,no-port-forwarding` | sesje, `smoke.py` (także w renowacji), `zrzuty.py`, `paperless/konto-podgladu.py`, `sekret --host docker`, `wiedza-budowa` |
 | `id_ed25519_ct109` | `claude@ct103-docker-ct109` | `krytyczne` | CT 109: `from="192.168.51.15",no-agent-forwarding,no-X11-forwarding,permitopen="127.0.0.1:8222"` | sesje, `wdroz.py` dla stosów CT 109, `zrzuty.py` (Homepage w CT 109), tunel sejfu |
-| `id_ed25519_ct101_op` | `claude@ct103-ct101-op` | `docker-op` | CT 101: `command="/usr/local/sbin/ct101-op --ssh",from="192.168.51.15",restrict` | timery: renowacja i `smoke`, sprzątanie, odczyty dzienników |
+| `id_ed25519_ct101_op` | `claude@ct103-ct101-op` | `docker-op` | CT 101: `command="/usr/local/sbin/ct101-op --ssh",from="192.168.51.15",restrict` | timery: `wdroz.py` w renowacji, sprzątanie obrazów, odczyty dzienników (HOM-636) |
 | bez zmian | | `pve`, `asus`, `pve-ask`, `asus-ask`, `pve-op` | bez zmian | jak dziś |
 
 Efekt: przejęcie klucza timerów nie daje powłoki, a każda rola ma w logu `sshd` własny odcisk (`Accepted publickey for claude ... ED25519 SHA256:...`).
