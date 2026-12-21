@@ -150,3 +150,5 @@ intents:
       - ustaw w {area} ciepłe światło
     - sentences:
       - ustaw w {area} zimne światło
+    - sentences:
+      - włącz światło w sypialni i sprawdź jaka jest barwa

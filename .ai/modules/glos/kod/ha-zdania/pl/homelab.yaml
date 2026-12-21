@@ -51,6 +51,10 @@ intents:
       requires_context:
         area:
           slot: true
+    - sentences:
+      - włącz światło w sypialni i sprawdź jaka jest barwa
+      slots:
+        name: Światło sypialnia
   HomelabPytajOPokoj:
     data:
     - sentences:
