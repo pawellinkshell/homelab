@@ -4,7 +4,7 @@ description: Deploying merges and image updates: wdroz.py per stack with smoke a
 domain: platform
 code_refs: [.ai/platform/services/smoke/kod/wdroz.py, .ai/platform/services/smoke/kod/renowacja.py, .ai/platform/services/smoke/kod/notatki.py, .ai/platform/services/smoke/kod/test_wdroz.py, .ai/platform/services/smoke/kod/test_renowacja.py, .ai/platform/services/smoke/kod/test_notatki.py, .ai/platform/services/smoke/kod/stosy.py, .ai/platform/services/smoke/kod/jev.py, .ai/platform/services/smoke/kod/homelab-renowacja.*]
 docs: [.ai/platform/standards/updates/kod/README.md, .ai/platform/services/smoke/kod/README.md, .ai/platform/engine/jev/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-21T12:56:47Z}
+generated: {by: claude-code/homelab, at: 2026-12-21T12:58:33Z}
 stale_after: "2027-02-11"
 sources:
   - {id: c-auto, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/wymiana/module.yaml#L6", x-homelab-sha: "bcec1beb6bb8"}
