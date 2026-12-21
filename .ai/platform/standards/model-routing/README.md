@@ -13,7 +13,7 @@ Dlatego najwięcej daje krótka sesja, a dopiero potem tańszy model.
 ## Kto co robi i jakim modelem (streszczenie)
 
 - **Opus:** sesja główna w CT 103, implementacja kodu, plan i projekt, debugowanie, wdrożenie bez spisanych kroków, recenzja kodu, `deploy/`, `.ai/` i planów root, `host-op` plan i recenzja.
-- **Sonnet:** sesja z przekazania tylko z plikami `README.md` albo tekstem w Linear, research bez decyzji projektowych, wdrożenie ze spisanymi krokami, poprawki mechaniczne CI i OKF, komentarze w Linear, recenzja PR tylko z `docs/`, weryfikatory wierszy V recenzji PR (`weryfikatory`, HOM-683), `pve-diagnoza`, przegląd poczty, klasyfikacja dokumentów.
+- **Sonnet:** sesja z przekazania tylko z plikami `README.md` albo tekstem w Linear, research bez decyzji projektowych, wdrożenie ze spisanymi krokami, poprawki mechaniczne CI i OKF, komentarze w Linear, recenzja PR tylko z dokumentacją (`automerge.docs_only`), weryfikatory wierszy V recenzji PR (`weryfikatory`, HOM-683), `pve-diagnoza`, przegląd poczty, klasyfikacja dokumentów.
 - **Haiku:** sprawdzenie stanu przez podagenta, pytania głosowe, suchy test grafu.
 - **Bez modelu:** sprawdzenia stanu (`pve-op`, `pve-diag`), kroki-polecenia, lint. **Jev** (OpenRouter): bramka poleceń i triaż poczty.
 - Effort to dziś wszędzie `medium` (decyzja właściciela z 12.11).
