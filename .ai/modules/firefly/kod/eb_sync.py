@@ -480,18 +480,32 @@ def bank_id(ext):
     return m.group(1) if m else (ext or "")
 
 
-def plan_rekeyed(legs):
+def plan_rekeyed(legs, ledger=None):
     """(copies, uncertain). copy = (goes, stays): one bank entry downloaded with the old and the new
     external_id, same type, accounts and amount; the old one goes (only new ids come again),
-    unless only it has a document link."""
-    by_ext = {}
+    unless only it has a document link. A new-id withdrawal or deposit of an entry already merged
+    into a transfer (the transfer kept its old id, or the ledger holds the deleted leg's old id) goes."""
+    by_ext, by_gid = {}, {}
     for x in legs:
         by_ext.setdefault(x["ext"], []).append(x)
+        by_gid[x["gid"]] = x
     copies, uncertain = [], []
     for new in legs:
         m = NEW_EXT.match(new["ext"])
         if not m or new["splity"] != 1:
             continue
+        merged = [t for t in by_ext.get(m.group(1), []) if t["typ"] == "transfer"]
+        entry = (ledger or {}).get(m.group(1))
+        if entry and entry["konto"] == new["konto"] and str(entry["grupa"]) in by_gid:
+            merged.append(by_gid[str(entry["grupa"])])
+        for t in merged:
+            if new["typ"] == "transfer" or t["splity"] != 1 or t["gid"] == new["gid"]:
+                continue
+            end = "z" if new["typ"] == "withdrawal" else "do"
+            if t[end] == new["konto"] and t["gr"] == new["gr"] and t["waluta"] == new["waluta"] and not new["url"]:
+                copies.append((new, t))
+            else:
+                uncertain.append(("nowy id banku obok scalonego przelewu, inne konto, kwota albo link", [t, new]))
         for old in by_ext.get(m.group(1), []):
             if old["splity"] != 1 or old["typ"] != new["typ"]:  # the other leg of a pocket move shares the id
                 continue
@@ -607,7 +621,7 @@ def reconcile(banks, today, token, since, ff=ff_call, start=None, dry=False, led
     fresh, back = ({}, 0) if dry else sweep_ledger(ledger, today, since, token, acc_bank, ff)
     start = start or today - datetime.timedelta(days=PAIR_LOOKBACK)
     legs = fetch_legs(acc_bank, start, today + datetime.timedelta(days=1), token, ff)
-    copies, rekeyed_uncertain = plan_rekeyed(legs)
+    copies, rekeyed_uncertain = plan_rekeyed(legs, ledger)
     gone = set()
     for old, new in copies:  # old = the leg to delete
         if old["gid"] in gone:

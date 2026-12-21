@@ -642,6 +642,17 @@ class Reconcile(Sandbox):
         self.assertEqual(out["niepewne"], ["26", "28"])  # same bank id, other direction: only reported
         self.assertIn(h.replace("a", "b") + "u1", e.load_ledger())
 
+    def test_new_id_legs_of_an_already_merged_transfer_go(self):
+        h = "c" * 64 + "-"
+        merged = group(40, split(41, "transfer", "2026-11-20", "500", 721, 28, "Revolut**4083*", ext="E;77"))
+        new_wd = group(42, split(43, "withdrawal", "2026-11-20", "-500", 721, 901, "Revolut**4083*", ext=h + "E;77"))
+        new_dep = group(44, split(45, "deposit", "2026-11-20", "500", 900, 28, "Top-Up by *1692", ext=h + "rev-z"))
+        e.save_ledger({"rev-z": {"konto": "28", "data": "2026-11-20", "grupa": "40", "dodano": "2026-11-21"}})
+        ff = FakeFirefly([merged, new_wd, new_dep], self.ACCOUNTS)
+        out = e.reconcile(self.BANKS, self.TODAY, TOKEN, SINCE, ff=ff)
+        self.assertEqual((out["kopie"], out["polaczone"], out["niepewne"]), (2, 0, []))
+        self.assertEqual(sorted(ff.groups), ["40"])  # no second transfer
+
     def test_fix_groups_saves_json_then_deletes_and_reverses(self):
         ff = FakeFirefly([group(1, split(2, "transfer", "2026-12-07", "3850", 715, 16, "TRANSFER-IN")),
                           group(3, split(4, "withdrawal", "2026-12-07", "-3850", 16, 901, "Rata"))], {})
