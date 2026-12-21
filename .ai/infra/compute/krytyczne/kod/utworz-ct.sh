@@ -41,6 +41,7 @@ echo "== Docker, account claude, ssh (ct/setup.sh)"
 pct exec "$CTID" -- rm -rf /root/krytyczne-setup
 pct exec "$CTID" -- mkdir -p /root/krytyczne-setup
 pct push "$CTID" ct/setup.sh /root/krytyczne-setup/setup.sh --perms 0755
+pct push "$CTID" ../../docker/kod/instaluj-docker-apt.sh /root/krytyczne-setup/instaluj-docker-apt.sh --perms 0755
 pct push "$CTID" ct/claude.pub /root/krytyczne-setup/claude.pub --perms 0644
 pct push "$CTID" 53krytyczne-docker /root/krytyczne-setup/53krytyczne-docker --perms 0644
 pct exec "$CTID" -- /root/krytyczne-setup/setup.sh

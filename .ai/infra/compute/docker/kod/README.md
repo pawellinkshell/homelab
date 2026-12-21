@@ -17,6 +17,7 @@ Operacje (`ssh docker-op help`): `czytaj <plik z listy>`, `ps <stos>`, `inspect 
 - Instalacja: `ssh pve-op deploy docker` (CT 101 zmienia się tylko w nocy, 23:00–06:00). `sonda_paperless.py` to kopia `.ai/platform/services/smoke/kod/sonda_paperless_gotenberg.py` (test pilnuje zgodności).
 - Przełączenie timera: każdy timer ma własną zmienną hosta; wartość kończąca się na `-op` przełącza go na słowa `ct101-op`, domyślne `docker` nic nie zmienia. Zmienne z wartością `docker-op` (`WDROZ_SSH_HOST`, `SMOKE_SSH_HOST`, `SPRZATANIE_SSH_HOST`, `ZDARZENIA_SSH_HOST`, `PRZEJECIA_SSH_HOST`, `CU_SSH_HOST`, `LANGFUSE_SSH_HOST`).
 - Testy: `python3 .ai/infra/compute/docker/kod/test_docker.py`.
+- `instaluj-docker-apt.sh` ([HOM-1899](https://linear.app/pawel-linkshell-homelab/issue/HOM-1899)): wspólna instalacja Docker Engine z oficjalnego repozytorium apt (klucz `docker.asc`, `docker.sources`, pakiety). Wywołuje ją `ct/setup.sh` w CT 108 (`bramka`) i CT 109 (`krytyczne`); oba `utworz-ct.sh` wgrywają ją do CT razem z `setup.sh`. Nie jest częścią komponentu `docker` ani niczego w CT 101.
 
 ## Pamięć CT 101: limity kontenerów
 
