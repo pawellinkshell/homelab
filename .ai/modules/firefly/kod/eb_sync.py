@@ -17,6 +17,8 @@ Usage: eb_sync.py            daily loop (05:30 local time)
                              merge own transfers (HOM-545) since that day; --proba lists only
        eb_sync.py --duplikaty [--proba]
                              delete copies of statement history (HOM-603); --proba lists only
+       eb_sync.py --popraw [--proba] usun:GID|odwroc:GID ...
+                             one-off fixes (HOM-1928): delete a group or reverse a transfer, JSON saved first
        eb_sync.py --zgody [--proba]
                              save consents given in the importer as bank files (HOM-603);
                              every run does both on its own
@@ -466,13 +468,59 @@ def plan_pairs(legs, acc_bank, first_day, hints, survivors=frozenset()):
     return keep, uncertain
 
 
-POCKET_PREFIX = "to pln subskrybcje"   # Revolut pocket move; the savings leg shares its bank id, the importer drops it
+POCKET_PREFIX = "to pln subskrybcje"   # Revolut pocket move; both legs share the bank id
 POCKET_ACCOUNT = "oszczędności"        # word in the name of the bank's savings account
+# Since 2026-12-08 the importer writes external_id as sha256-of-the-account + "-" + bank id, so one
+# bank entry can exist twice (old and new id) and both legs of a pocket move are imported.
+NEW_EXT = re.compile(r"^[0-9a-f]{64}-(.+)$")
+
+
+def bank_id(ext):
+    m = NEW_EXT.match(ext or "")
+    return m.group(1) if m else (ext or "")
+
+
+def plan_rekeyed(legs, ledger=None):
+    """(copies, uncertain). copy = (goes, stays): one bank entry downloaded with the old and the new
+    external_id, same type, accounts and amount; the old one goes (only new ids come again),
+    unless only it has a document link. A new-id withdrawal or deposit of an entry already merged
+    into a transfer (the transfer kept its old id, or the ledger holds the deleted leg's old id) goes."""
+    by_ext, by_gid = {}, {}
+    for x in legs:
+        by_ext.setdefault(x["ext"], []).append(x)
+        by_gid[x["gid"]] = x
+    copies, uncertain = [], []
+    for new in legs:
+        m = NEW_EXT.match(new["ext"])
+        if not m or new["splity"] != 1:
+            continue
+        merged = [t for t in by_ext.get(m.group(1), []) if t["typ"] == "transfer"]
+        entry = (ledger or {}).get(m.group(1))
+        if entry and entry["konto"] == new["konto"] and str(entry["grupa"]) in by_gid:
+            merged.append(by_gid[str(entry["grupa"])])
+        for t in merged:
+            if new["typ"] == "transfer" or t["splity"] != 1 or t["gid"] == new["gid"]:
+                continue
+            end = "z" if new["typ"] == "withdrawal" else "do"
+            if t[end] == new["konto"] and t["gr"] == new["gr"] and t["waluta"] == new["waluta"] and not new["url"]:
+                copies.append((new, t))
+            else:
+                uncertain.append(("nowy id banku obok scalonego przelewu, inne konto, kwota albo link", [t, new]))
+        for old in by_ext.get(m.group(1), []):
+            if old["splity"] != 1 or old["typ"] != new["typ"]:  # the other leg of a pocket move shares the id
+                continue
+            same = all(old[k] == new[k] for k in ("z", "do", "gr", "waluta"))
+            if same and not (old["url"] and new["url"]):
+                copies.append((new, old) if old["url"] else (old, new))  # the leg with a document link stays
+            else:
+                uncertain.append(("ten sam id banku dwa razy, inny kierunek albo dwa linki do dokumentów", [old, new]))
+    return copies, uncertain
 
 
 def plan_pockets(legs, acc_bank, first_day, names, skip=frozenset()):
-    """[(leg, savings account)]: pocket withdrawals to turn into transfers. The target is the one
-    other account of the same bank whose name has POCKET_ACCOUNT; none or several → nothing."""
+    """[(leg, savings account, twin)]: pocket withdrawals to turn into transfers. The target is the one
+    other account of the same bank whose name has POCKET_ACCOUNT; none or several → nothing.
+    twin = the savings deposit with the same bank id (deleted), or None; several → nothing."""
     out = []
     for x in legs:
         if (x["typ"] != "withdrawal" or x["splity"] != 1 or x["konto"] not in acc_bank or x["jid"] in skip
@@ -480,8 +528,12 @@ def plan_pockets(legs, acc_bank, first_day, names, skip=frozenset()):
             continue
         cands = [a for a, b in acc_bank.items()
                  if b == acc_bank[x["konto"]] and a != x["konto"] and POCKET_ACCOUNT in names[a].lower()]
-        if len(cands) == 1:
-            out.append((x, cands[0]))
+        if len(cands) != 1:
+            continue
+        twins = [d for d in legs if d["typ"] == "deposit" and d["konto"] == cands[0] and d["jid"] not in skip
+                 and d["splity"] == 1 and d["gr"] == x["gr"] and bank_id(d["ext"]) == bank_id(x["ext"])]
+        if len(twins) <= 1:
+            out.append((x, cands[0], twins[0] if twins else None))
     return out
 
 
@@ -569,8 +621,26 @@ def reconcile(banks, today, token, since, ff=ff_call, start=None, dry=False, led
     fresh, back = ({}, 0) if dry else sweep_ledger(ledger, today, since, token, acc_bank, ff)
     start = start or today - datetime.timedelta(days=PAIR_LOOKBACK)
     legs = fetch_legs(acc_bank, start, today + datetime.timedelta(days=1), token, ff)
+    copies, rekeyed_uncertain = plan_rekeyed(legs, ledger)
+    gone = set()
+    for old, new in copies:  # old = the leg to delete
+        if old["gid"] in gone:
+            continue
+        gone.add(old["gid"])
+        log(f"przelewy: {'[próba] ' if dry else ''}kopia: zostaje {describe(new, names)} | usuwam {describe(old, names)}")
+        if dry:
+            continue
+        if NEW_EXT.match(old["ext"]):  # new ids come back on every download: ledger + tile, as in apply_merge
+            ledger[old["ext"]] = {"konto": old["konto"] or old["z"], "data": old["data"].isoformat(),
+                                  "grupa": new["gid"], "dodano": today.isoformat()}
+            save_ledger(ledger, ledger_path)
+        ff("DELETE", f"/transactions/{old['gid']}", token)
+        if created_since(old, since):
+            count(old["konto"] or old["z"], acc_bank, fresh)
+    legs = [x for x in legs if x["gid"] not in gone]
     survivors = {str(v["grupa"]) for v in ledger.values()}
     merges, uncertain = plan_pairs(legs, acc_bank, first_day, hints, survivors)
+    uncertain = rekeyed_uncertain + uncertain
     for m in merges:
         log(f"przelewy: {'[próba] ' if dry else ''}{m['rodzaj']}: zostaje {describe(m['zostaje'], names)}"
             f" | usuwam {describe(m['usun'], names)}")
@@ -580,20 +650,30 @@ def reconcile(banks, today, token, since, ff=ff_call, start=None, dry=False, led
                 count(m["usun"]["konto"], acc_bank, fresh)
     pockets = plan_pockets(legs, acc_bank, first_day, names,
                            {m[k]["jid"] for m in merges for k in ("zostaje", "usun")})
-    for x, savings in pockets:
-        log(f"przelewy: {'[próba] ' if dry else ''}kieszeń: {describe(x, names)} → {names[savings]}")
-        if not dry:
+    for x, savings, twin in pockets:
+        log(f"przelewy: {'[próba] ' if dry else ''}kieszeń: {describe(x, names)} → {names[savings]}"
+            + (f" | usuwam {describe(twin, names)}" if twin else ""))
+        if dry:
+            continue
+        if twin:
+            apply_merge({"rodzaj": "wd", "zostaje": x, "usun": twin, "do": savings}, ledger, today, token, ff, ledger_path)
+            if created_since(twin, since):
+                count(twin["konto"], acc_bank, fresh)
+        else:
             ff("PUT", f"/transactions/{x['gid']}", token, body={
                 "apply_rules": False, "fire_webhooks": False, "transactions": [{
                     "transaction_journal_id": x["jid"], "type": "transfer",
                     "source_id": x["konto"], "destination_id": savings}]})
+    done = {y["jid"] for x, _, twin in pockets for y in (x, twin) if y}
+    uncertain = [(why, g) for why, g in uncertain if not all(x["jid"] in done for x in g)]
     for why, group in uncertain:
         log(f"przelewy: NIEPEWNE ({why}): " + " · ".join(describe(x, names) for x in group))
     if back:
         log(f"przelewy: usunięto {back} ponownie pobranych nóg połączonych przelewów")
     if not dry:
         save_ledger(ledger, ledger_path)
-    return {"polaczone": 0 if dry else len(merges), "kieszenie": 0 if dry else len(pockets), "powtorzone": back, "odjete": fresh,
+    return {"polaczone": 0 if dry else len(merges), "kieszenie": 0 if dry else len(pockets),
+            "kopie": 0 if dry else len(gone), "powtorzone": back, "odjete": fresh,
             "niepewne": sorted({x["gid"] for _, g in uncertain for x in g}, key=int)}
 
 
@@ -1181,7 +1261,7 @@ def seconds_until_next_run(now):
 
 
 def main(argv):
-    if argv and argv[0] in ("--once", "--przelewy", "--duplikaty", "--zgody", "--salda"):
+    if argv and argv[0] in ("--once", "--przelewy", "--duplikaty", "--popraw", "--zgody", "--salda"):
         try:
             with run_lock():
                 return main_locked(argv)
@@ -1189,6 +1269,40 @@ def main(argv):
             print("inny bieg eb_sync trwa (blokada pliku); nic nie zapisano", file=sys.stderr)
             return 3
     return main_locked(argv)
+
+
+def fix_groups(ops, token, ff=ff_call, dry=False, backup_dir=None):
+    """One-off fixes after a check against the bank (HOM-1928): usun:GID deletes a group,
+    odwroc:GID swaps source and destination of a one-split transfer. Every group is read and
+    checked first, its JSON saved to kopie-<time>.json next to the state file, then changed."""
+    plan = []
+    for op in ops:
+        kind, _, gid = op.partition(":")
+        if kind not in ("usun", "odwroc") or not gid.isdigit():
+            raise SystemExit(f"nieznana operacja: {op}")
+        group = (ff("GET", f"/transactions/{gid}", token) or {}).get("data")
+        if not group:
+            raise SystemExit(f"{gid}: nie ma takiej grupy")
+        splits = group["attributes"]["transactions"]
+        if kind == "odwroc" and (len(splits) != 1 or splits[0]["type"] != "transfer"):
+            raise SystemExit(f"{gid}: odwrócić można tylko przelew z jednym splitem")
+        plan.append((kind, gid, group))
+    done = [f"{kind}:{gid}" for kind, gid, _ in plan]
+    if dry:
+        return {"proba": done}
+    path = os.path.join(backup_dir or os.path.dirname(STATE_FILE), time.strftime("kopie-%Y%m%d-%H%M%S.json"))
+    with open(path, "w") as f:
+        json.dump([g for _, _, g in plan], f, ensure_ascii=False, indent=1)
+    for kind, gid, group in plan:
+        if kind == "usun":
+            ff("DELETE", f"/transactions/{gid}", token)
+            continue
+        s = group["attributes"]["transactions"][0]
+        ff("PUT", f"/transactions/{gid}", token, body={
+            "apply_rules": False, "fire_webhooks": False, "transactions": [{
+                "transaction_journal_id": s["transaction_journal_id"], "type": "transfer",
+                "source_id": s["destination_id"], "destination_id": s["source_id"]}]})
+    return {"kopia": path, "zrobione": done}
 
 
 def main_locked(argv):
@@ -1218,6 +1332,13 @@ def main_locked(argv):
                           dry="--proba" in argv)
         out.pop("odjete", None)
         print(json.dumps(out, ensure_ascii=False))
+        return 0
+    if argv and argv[0] == "--popraw":
+        # --popraw [--proba] usun:GID|odwroc:GID ...: one-off fixes, old JSON saved first
+        ops = [a for a in argv[1:] if a != "--proba"]
+        if not ops:
+            raise SystemExit(__doc__)
+        print(json.dumps(fix_groups(ops, os.environ.get("FIREFLY_TOKEN", ""), dry="--proba" in argv), ensure_ascii=False))
         return 0
     if argv and argv[0] == "--zgody":
         # --zgody [--proba]: save consents given in the importer now; --proba lists only
