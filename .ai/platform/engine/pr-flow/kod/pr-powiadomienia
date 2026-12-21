@@ -8,7 +8,7 @@
    ~/.local/bin/handoff-par when it exists.
    Before that, auto-fix: a CONFLICTING non-Renovate PR with no live session on its branch gets
    one deterministic `git merge origin/main` per main SHA in a temporary worktree (no Claude),
-   with the `okf` merge driver (newer `generated:` line in OKF cards wins), then `run_checks.py`,
+   with the `okf` merge driver (newer `generated:` line in OKF cards wins, not one >5 min in the future), then `run_checks.py`,
    then a plain push. Only when that fails does the scan hand the PR off.
 2. Sends iPhone notifications through a Home Assistant webhook (URL only in a secret file):
    - a merged PR: once per PR (Renovate merges skipped: renowacja reports those, HOM-213);
@@ -643,12 +643,16 @@ def record_merges(merged, now, known=None, write=None):
 
 # --- OKF merge driver ---
 
-def okf_merge_text(base, ours, theirs):
+def okf_merge_text(base, ours, theirs, now=None):
     """The three versions with the OKF v0.3 `generated: {by, at}` line (or the v0.2
-    `updated:` date) set to the one with the newest date of ours/theirs (HOM-450)."""
+    `updated:` date) set to the one with the newest date of ours/theirs (HOM-450);
+    a `generated:` more than 5 min after `now` (UTC) is skipped unless both are (HOM-1609)."""
     texts = (base, ours, theirs)
     found = [m for t in (ours, theirs) for m in [GENERATED.search(t)] if m]
     if found:
+        now = now or dt.datetime.now(dt.timezone.utc)
+        limit = (now + dt.timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%SZ")  # ISO strings compare as time
+        found = [m for m in found if m.group(1) <= limit] or [min(found, key=lambda m: m.group(1))]
         line = max(found, key=lambda m: m.group(1)).group(0)
         texts = tuple(GENERATED.sub(lambda _m: line, t, count=1) for t in texts)
     dates = [m.group(1) for t in texts[1:] for m in [UPDATED.search(t)] if m]

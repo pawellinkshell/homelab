@@ -43,6 +43,7 @@ Pierwsze uruchomienie (agent w CT 103, przez `ssh docker`): `mkdir -p /opt/pytan
 ## Sprawdzenie
 
 - Agent w CT 103: `python3 .ai/platform/services/smoke/kod/smoke.py pytania` (lista modeli przez bramkę `/zdrowie/pytania` i opis Whispera; nie zadaje pytania, więc nie zużywa limitu). Port `11434` jest dla agentów zamknięty zaporą, a port Whispera `10301` otwiera tylko [zapora CT 103](../../../../.ai/platform/engine/zapora-agentow/kod/103.fw): z CT 104 test Whispera daje ❌ `Connection refused`, co nie świadczy o awarii.
+- Testy: `python3 -m unittest test_serwer` w tym katalogu działają też na Windows (atrapa `claude` dostaje launcher `.cmd`, HOM-1778).
 - Pytanie „co to jest kumkwat” w Assist → odpowiedź po polsku czytana przez Piper; „włącz światła w salonie” → wykonuje HA, licznik się nie zmienia.
 - Log (z CT 103): `ssh docker 'docker logs pytania 2>&1 | grep pytanie'` (numer pytania, długość, błąd albo limit; bez treści pytań). `ssh pve-op logs` czyta tylko jednostki systemd, nie logi kontenerów.
 
