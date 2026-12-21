@@ -294,7 +294,7 @@ HA_FILES = ((".ai/modules/glos/kod/ha-zdania/pl/homelab.yaml",
             (".ai/modules/glos/kod/ha-zdania/intent_script.yaml", HA_CONFIG + "intent_script.yaml"))
 HA_RESTART = ("docker", "restart", "homeassistant")
 HA_RESTART_TIMEOUT = 300
-HA_BACKUP = "ha-zdania"                   # BACKUP_DIR/ha-zdania/<time>-<commit>/: file-read answers
+HA_BACKUP = "ha-zdania"                   # BACKUP_DIR/ha-zdania/<time>-<commit>/: the old file text
 
 
 class Deny(Exception):
@@ -1817,12 +1817,16 @@ def ha_zdania(now, entry, mode):
         print("shadow: would write the changed files and run: " + " ".join(HA_RESTART))
         return finish(entry, 0, "shadow", decision="shadow", files=todo)
     stamp = now.strftime("%Y%m%d-%H%M%S") + "-" + commit[:7]
-    for d in todo:                         # the old text, as the agent API returns it (JSON)
+    for d in todo:                         # the old text, unwrapped from the agent's JSON answer
         r = run(["pvesh", "get", ha_agent("file-read"), "--file", d,
-                 "--output-format", "json"], 60, capture=True, text=False)
-        if r.returncode != 0:
-            raise DeployError(f"cannot read {d} in VM {HA_VM}")
-        save_backup(HA_BACKUP, stamp, HA_VM, d, r.stdout, "0644")
+                 "--output-format", "json"], 60, capture=True)
+        try:
+            ans = json.loads(r.stdout) if r.returncode == 0 else {}
+        except ValueError:
+            ans = {}
+        if not isinstance(ans, dict) or not isinstance(ans.get("content"), str) or ans.get("truncated"):
+            raise DeployError(f"cannot read {d} in VM {HA_VM}, nothing written")
+        save_backup(HA_BACKUP, stamp, HA_VM, d, ans["content"].encode("utf-8"), "0644")
     for d in todo:
         r = run(["pvesh", "create", ha_agent("file-write"), "--file", d,
                  "--content", new[d].decode("utf-8")], 60, capture=True)

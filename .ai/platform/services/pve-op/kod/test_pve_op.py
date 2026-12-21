@@ -2720,6 +2720,7 @@ class HaZdania(DeployBase):
         self.assertRaises(po.Deny, po.plan, ["ha-zdania"], pol, NOON)
 
     def test_writes_only_the_two_files_then_restarts(self):
+        old_script = self.vm[self.SCRIPT]
         self.ha_commit()
         rc, out = self.main("ha-zdania")
         self.assertEqual(rc, 0, out)
@@ -2733,6 +2734,9 @@ class HaZdania(DeployBase):
         self.assertEqual(self.last()["msg"], "ok")
         backups = os.listdir(os.path.join(po.BACKUP_DIR, po.HA_BACKUP))
         self.assertEqual(len(backups), 1)
+        saved = os.path.join(po.BACKUP_DIR, po.HA_BACKUP, backups[0], po.HA_VM, self.SCRIPT.lstrip("/"))
+        with open(saved, "rb") as f:            # plain old text, not the agent's JSON
+            self.assertEqual(f.read(), old_script)
         # second run: both match, nothing written, no restart
         self.calls = []
         rc, out = self.main("ha-zdania")
