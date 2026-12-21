@@ -483,13 +483,17 @@ class Atrapa(unittest.TestCase):
     def test_full_round_trip_over_http(self):
         with tempfile.TemporaryDirectory() as d:
             fake = os.path.join(d, "claude")
-            with open(fake, "w") as f:
+            with open(fake, "w", encoding="utf-8") as f:
                 f.write("#!/usr/bin/env python3\nimport json, sys\n"
-                        "t = sys.stdin.read()\n"
-                        "if 'Narzędzie:' in t:\n    r = {'odpowiedz': 'Gotowe.'}\n"
+                        "t = sys.stdin.buffer.read()\n"  # bytes: the server's stdin encoding follows the locale
+                        "import re\nif re.search(rb'Narz.{1,2}dzie:', t):\n    r = {'odpowiedz': 'Gotowe.'}\n"
                         "else:\n    r = {'tool_calls': [{'name': 'HassLightSet', 'arguments': {'name': 'pracownia', 'brightness': 30}}]}\n"
                         "print(json.dumps({'result': json.dumps(r), 'is_error': False}))\n")
             os.chmod(fake, 0o755)
+            if sys.platform == "win32":  # no shebangs on Windows: a .cmd launcher runs the script
+                with open(fake + ".cmd", "w") as f:
+                    f.write(f'@"{sys.executable}" "{fake}" %*\n')
+                fake += ".cmd"
             tok = os.path.join(d, "tok")
             with open(tok, "w") as f:
                 f.write("t")
