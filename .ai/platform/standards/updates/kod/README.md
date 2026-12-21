@@ -42,6 +42,10 @@ Opis przeniesiony do [README compute `claude`](../../../../infra/compute/claude/
 
 Opis przeniesiony do [README smoke](../../../services/smoke/kod/README.md#wycofanie-po-nieudanym-smoke) (kotwica zostaje dla README `pve-op`, klasa C).
 
+### Jev czyta informacje o wydaniu przed merge'em ([HOM-302](https://linear.app/pawel-linkshell-homelab/issue/HOM-302))
+
+Opis przeniesiony do [README smoke](../../../services/smoke/kod/README.md#jev-czyta-informacje-o-wydaniu-przed-mergeem-hom-302) (kotwica zostaje dla README Jev).
+
 ## Faza 4: Renovate i wdrażanie obrazów
 
 Opis (tabela ustawień Renovate, w tym „Merge”, `renowacja`, procedura wdrożenia) przeniesiony do [README smoke](../../../services/smoke/kod/README.md#faza-4-renovate-i-wdrażanie-obrazów); nazwa sekcji zostaje, bo cytuje ją `renovate.json` (klasa C, HOM-1902).

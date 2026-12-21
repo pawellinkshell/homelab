@@ -386,7 +386,7 @@ Wybrany wariant (części po 6000 znaków, pytanie bez wyjątków) przy różnyc
 
 | Zadanie | Decyzja | Warunki |
 | -- | -- | -- |
-| HOM-302 Renovate, informacje o wydaniu | **GO** | Próg 0.5, części po 6000 znaków, najwyższy wynik. Krok w `renowacja.py` przed merge'em Renovate: status `jev/informacje-o-wydaniu`, przy wyniku ≥ 0.5 albo błędzie Jev status czerwony, PR jako szkic i komentarz. Opis: [aktualizacje](../../../services/smoke/kod/README.md#jev-czyta-informacje-o-wydaniu-przed-mergeem-hom-302) |
+| HOM-302 Renovate, informacje o wydaniu | **GO** | Próg 0.5, części po 6000 znaków, najwyższy wynik. Krok w `renowacja.py` przed merge'em Renovate: status `jev/informacje-o-wydaniu`, przy wyniku ≥ 0.5 albo błędzie Jev status czerwony, PR jako szkic i komentarz. Opis: [aktualizacje](../../../standards/updates/kod/README.md#jev-czyta-informacje-o-wydaniu-przed-mergeem-hom-302) |
 
 Spodziewany koszt dla właściciela: ok. 1 na 12 PR-ów scalanych automatycznie zostanie do ręcznego merge'u bez potrzeby. Pomiar powtarzamy po zmianie wersji Jev i po każdym przypadku, który Jev przepuścił, a który wymagał pracy (dopisać go do zbioru).
 
