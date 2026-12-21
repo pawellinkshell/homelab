@@ -611,13 +611,32 @@ CT101 = os.environ.get("SMOKE_SSH_HOST", "docker")
 GARMIN = ("connect.garmin.com", 443)
 
 
-def lacze(addr=GARMIN):
-    """True when the runner reaches `addr` (same WAN as CT 101)."""
+def lacze(addr=GARMIN, host=None):
+    """True when CT 101 reaches `addr` (HOM-1625: the container's own path, not CT 103's)."""
+    h = host or CT101
+    if not h.endswith("-op"):
+        rc, _ = ssh(h, ["timeout", str(TIMEOUT), "bash", "-c", f"exec 3<>/dev/tcp/{addr[0]}/{addr[1]}"])
+        if rc != 255:
+            return rc == 0
+    # shortcut: ct101-op has no link probe, so `-op` (or no SSH) probes from this runner; add a ct101-op word when SMOKE_SSH_HOST=docker-op
     try:
         with socket.create_connection(addr, timeout=TIMEOUT):
             return True
     except OSError:
         return False
+
+
+def obraz(container, host=None):
+    """Config.Image of a container in CT 101 (or `host`), None when unreadable (HOM-1625)."""
+    h = host or CT101
+    if h.endswith("-op"):
+        rc, out = ssh(h, ["inspect", container])
+        try:
+            return (json.loads(out)[0]["ConfigImage"] or None) if rc == 0 else None
+        except (ValueError, IndexError, KeyError, TypeError):
+            return None
+    rc, out = ssh(h, ["docker", "inspect", "-f", "{{.Config.Image}}", container])
+    return (out.strip() or None) if rc == 0 else None
 
 
 def kontenery(stack, host=None):
@@ -641,7 +660,7 @@ def kontenery(stack, host=None):
         if bad:
             # HOM-480: with the link down garmin-fetch-data restarts in a loop until it returns.
             loop = stack == "zdrowie" and all(b.startswith("zdrowie-garmin-fetch-data-1 Restarting") for b in bad)
-            if loop and not lacze():
+            if loop and not lacze(host=h):
                 raise Warn(f"brak łącza z {GARMIN[0]}: " + "; ".join(bad)[:150])
             raise Fail("; ".join(bad)[:200])
         if not rows:

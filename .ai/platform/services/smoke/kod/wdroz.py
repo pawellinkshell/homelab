@@ -23,7 +23,9 @@ app-diff lists a file besides docker-compose.yml, nothing was deployed. Any othe
 failure (denied, busy, fetch failed, files restored by pve-op) is not a smoke result: its pve-op
 code passes through, and a pve-op code of 1 becomes DEPLOY_FAILED (5). An app-deploy, deploy or
 rollback SSH call with no answer in its limit leaves the host in an unknown state (HOM-1265):
-UNKNOWN_STATE is printed and the exit code is 1 (renowacja holds the stack). A smoke pass still
+UNKNOWN_STATE is printed and the exit code is 1 (renowacja holds the stack). With --renovate,
+zdrowie is deployed as `app-deploy zdrowie <app-diff commit>` only when that commit's Grafana image
+is the running one; otherwise, or when either is unreadable, exit 124, nothing deployed (HOM-1625). A smoke pass still
 running after PASS_MAX is a ❌. Stacks without smoke
 checks only get a warning. The agent runs this instead of a bare
 app-deploy (CLAUDE.md: class B → deploy and verify).
@@ -83,7 +85,7 @@ PROBES = {"paperless": ("paperless-webserver-1", "sonda_paperless_gotenberg.py",
 NO_SMOKE = {}
 
 
-def pve_op(op, stack):
+def pve_op(op, stack, commit=None):
     """Run one lane-1 op; echo its output; return (rc, stdout + stderr). rc 124 = no answer; for
     an op that changes the host the output then carries UNKNOWN_STATE."""
     reserve = PASS_MAX if op.endswith("rollback") else AFTER_DEPLOY
@@ -91,9 +93,10 @@ def pve_op(op, stack):
     if timeout <= 0 or (op in ("app-deploy", "deploy") and timeout < SSH_TIMEOUT):  # a cut deploy = unknown state
         print(f"wdroz: {op} {stack}: budżet czasu wyczerpany, nie uruchamiam", file=sys.stderr)
         return 124, ""
-    print(f"$ ssh pve-op {op} {stack}", flush=True)
+    args = [op, stack] + ([commit] if commit else [])  # HOM-1624: app-deploy of exactly this commit
+    print(f"$ ssh pve-op {shlex.join(args)}", flush=True)
     try:
-        r = subprocess.run(["ssh", "pve-op", op, stack], capture_output=True, text=True,
+        r = subprocess.run(["ssh", "pve-op", *args], capture_output=True, text=True,
                            timeout=timeout)
     except subprocess.TimeoutExpired:
         changes = not op.endswith("diff")
@@ -323,6 +326,20 @@ def sha_of(out):
     return m.group(1)[:12] if m else None
 
 
+def grafana_blocks(sha):
+    """Why app-deploy of zdrowie must not start: the commit app-diff read holds another Grafana image
+    than the running one, or one of them is unknown (HOM-1625). None = go."""
+    import renowacja
+    running = smoke.obraz(renowacja.GRAFANA, ssh_host("zdrowie"))
+    if running is None or sha is None:
+        return "obraz Grafany nieznany"
+    try:
+        repo = renowacja.grafana_w_repo(sha)
+    except (renowacja.Fail, OSError, subprocess.SubprocessError, ValueError, KeyError) as e:
+        return f"obraz Grafany nieznany ({e})"
+    return None if repo == [running] else f"commit {sha} ma inny obraz Grafany niż działający"
+
+
 def deploy(stack, ev, renovate=False):
     """diff (components), deploy, smoke, rollback on ❌. Fills ev; returns the exit code."""
     comp = ev["rodzaj"] == "komponent"
@@ -342,8 +359,17 @@ def deploy(stack, ev, renovate=False):
     if comp:
         ev["sha"] = sha_of(out)
         installed = "nothing to do" not in out
+    # HOM-1625: Renovate's zdrowie goes in only pinned to a checked commit whose Grafana image is the
+    # running one, so the deploy and its rollback never start a new Grafana on grafana-dane
+    pin = sha_of(out) if renovate and stack == "zdrowie" else None
+    if renovate and stack == "zdrowie":
+        why = grafana_blocks(pin)
+        if why:  # 124 = retry: the next pass reads main again and asks the owner
+            print(f"wdroz: {why}: nic nie wdrożono", file=sys.stderr)
+            ev["etap"] = "grafana"
+            return 124
     if not comp or installed:
-        rc, out = pve_op(op, stack)
+        rc, out = pve_op(op, stack, *([pin] if pin else []))
         ev["sha"] = sha_of(out) or ev.get("sha")
         if UNKNOWN_STATE in out:  # HOM-1265: it may still be running; no rollback, no retry
             ev.update(etap=op, powod=f"{op}: {UNKNOWN_STATE}")

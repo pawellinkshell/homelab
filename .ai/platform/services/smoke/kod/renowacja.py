@@ -28,6 +28,10 @@ One pass:
      Langfuse) → no deploy, a Linear issue `czeka-na-właściciela` with a „Dla właściciela” ask
      and a PR comment with the reason and the issue (Linear down: the stack stays pending, after
      MAX_TRIES passes the comment says the issue is missing);
+   - zdrowie (HOM-1625): a Renovate update while the running Grafana already has main's image →
+     `wdroz.py --renovate zdrowie` (it installs only a commit with that same image); with other
+     files or another merge in the batch, or exit 6 → an agent issue, no owner ask; image
+     different or unreadable → the owner ask with a `grafana-dane` backup and restore;
    - any other merge (HOM-582): also components in KOMPONENTY → `wdroz.py <name>` (components:
      deploy-diff → deploy → smoke → deploy-rollback on ❌); RECZNE → PR comment „wdrożenie
      ręczne” (the merging agent deploys); dirs without a pipeline → nothing;
@@ -676,6 +680,8 @@ def one_pass(now, dry=False):
             if entry["proby"] < MAX_TRIES:
                 continue
             entry["renovate"], entry["proby"] = True, 0  # conservative: count Renovate in, as tryb() does without the key
+        if stack == "zdrowie":
+            entry["grafana_ok"] = grafana_bez_zmian()  # fresh every pass, never trusted from stan.json
         how, why = tryb(stack, entry)
         if how == "wlasciciel":
             try:
@@ -797,8 +803,9 @@ def batch_tail(stack, entry, why, out, dry):
     Renovate) also gets an agent issue, and so does a Renovate-only batch of an AUTO stack with files
     besides docker-compose.yml (HOM-1524); None = Linear down, the batch stays queued (MAX_TRIES)."""
     mixed = entry.get("inne") and entry.get("renovate")
-    lokalne = (not entry.get("inne") and entry.get("renovate", True) and stack in AUTO
-               and any(not f.endswith("/docker-compose.yml") for f in entry["files"]))
+    lokalne = (not entry.get("inne") and entry.get("renovate", True)
+               and (entry.get("grafana_ok")  # HOM-1625: zdrowie without Grafana never asks the owner
+                    or stack in AUTO and any(not f.endswith("/docker-compose.yml") for f in entry["files"])))
     if not (mixed or lokalne):
         return ""
     kto, co = (("scalenie spoza Renovate w tej partii",) * 2 if mixed else  # (who waits, whom the agent deploys)
@@ -824,10 +831,39 @@ def order(stack):
 BACKUP = {"beets": "`library.db` i plików muzyki z tagami, które import przepisuje (sprawdzi, że da się je odtworzyć)"}
 
 
+GRAFANA_COMPOSE = ".ai/modules/zdrowie/kod/docker-compose.yml"
+GRAFANA = "zdrowie-grafana-1"
+
+
+def grafana_w_repo(ref):
+    """grafana/grafana images in zdrowie's compose file at `ref` (HOM-1625); raises on a failed read."""
+    f = gh(f"repos/{REPO}/contents/{GRAFANA_COMPOSE}?ref={ref}")
+    return re.findall(r"^\s*image:\s*(grafana/grafana\S+)", base64.b64decode(f["content"]).decode(), re.M)
+
+
+def grafana_bez_zmian():
+    """HOM-1625: True only when the running Grafana has main's image, so app-deploy of zdrowie cannot
+    migrate its database (the deployed state, not the commit diff: an older undeployed Grafana update
+    would ride along). Any doubt = False."""
+    import smoke
+    try:
+        main = grafana_w_repo("main")
+    except (Fail, OSError, subprocess.SubprocessError, ValueError, KeyError) as e:
+        print(f"renowacja: obraz Grafany nieznany ({e})", file=sys.stderr)
+        return False
+    running = smoke.obraz(GRAFANA)
+    return running is not None and main == [running]
+
+
 def tryb(stack, entry):
     """The one branching (HOM-1192): ("wdroz", None) deploy with smoke and rollback,
     ("wlasciciel", why) owner issue + PR comment, ("komentarz", why) PR comment only."""
     inne = entry.get("inne")  # HOM-582: a merge that is not only Renovate's
+    if stack == "zdrowie" and entry.get("grafana_ok") and entry.get("renovate", True):  # HOM-1625
+        other = [f for f in entry["files"] if not f.endswith("/docker-compose.yml")]
+        if inne or other:
+            return "komentarz", "aktualizacja bez Grafany, ale z plikami poza docker-compose.yml lub z innym scaleniem"
+        return "wdroz", None
     if stack in RECZNE:
         # the agent's own merge alone, or a night-only component, is the agent's to deploy; a Renovate PR in the batch still gets the owner ask
         return ("komentarz" if (inne and entry.get("renovate") is False) or stack in KOMPONENTY

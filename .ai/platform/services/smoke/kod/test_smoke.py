@@ -755,6 +755,29 @@ class GarminRestartLoop(unittest.TestCase):
             self.check("x-garmin-fetch-data-1\tRestarting (1) 1 second ago", False, stack="x")
 
 
+class LinkFromCt101(unittest.TestCase):
+    """HOM-1625 (review of PR #1342): the Garmin link is probed from CT 101, where the container runs."""
+
+    def test_probe_runs_in_ct101(self):
+        for rc, want in ((0, True), (1, False), (124, False)):
+            with mock.patch.object(smoke, "ssh", return_value=(rc, "")) as ssh, \
+                    mock.patch.object(smoke.socket, "create_connection") as local:
+                self.assertEqual(smoke.lacze(host="docker"), want)
+            self.assertEqual(ssh.call_args.args[0], "docker")
+            self.assertIn("exec 3<>/dev/tcp/connect.garmin.com/443", ssh.call_args.args[1])
+            local.assert_not_called()
+
+    def test_no_ssh_or_closed_list_probes_locally(self):
+        with mock.patch.object(smoke, "ssh", return_value=(255, "no route")), \
+                mock.patch.object(smoke.socket, "create_connection") as local:
+            self.assertTrue(smoke.lacze(host="docker"))
+        with mock.patch.object(smoke, "ssh") as ssh, \
+                mock.patch.object(smoke.socket, "create_connection", side_effect=OSError):
+            self.assertFalse(smoke.lacze(host="docker-op"))
+        ssh.assert_not_called()
+        local.assert_called_once()
+
+
 class E2eCoverage(unittest.TestCase):
     """HOM-561: every stack and component wdroz.py deploys has browser checks after the deploy
     (e2e.STOSY) or a reason why not (e2e.BEZ_E2E). A new web stack must pick one."""
