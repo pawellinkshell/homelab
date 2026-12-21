@@ -125,7 +125,8 @@ nodes:
       Do not write any file. Your final answer is the report (the workflow saves it): first
       lines `PR: #<n>` and `Head: <sha>` from the task, then the matrix, the fixes if any, and as
       the very last line exactly `VERDICT: pass` when no row is FAIL, otherwise exactly
-      `VERDICT: fail`.
+      `VERDICT: fail`. Write nothing after it: never an `Exit yes` / `Exit no` line (this is a
+      workflow step, not an interactive session).
   - id: zapis
     name: Save the review
     # The answer is the last `result` event of the step's stream-json file (as in pr-review). The
