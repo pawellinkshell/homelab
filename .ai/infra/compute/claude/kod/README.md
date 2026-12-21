@@ -256,3 +256,32 @@ Pliki `/etc/claude-gate`, `pve-op` i klucze pasów 2–3 (klasa C, właściciel)
 ```bash
 python3 .ai/infra/compute/claude/kod/test_ct103_zadanie_alarm.py
 ```
+
+## Node.js, pyright, claude-hud i okf w CT 103 (HOM-374, HOM-452)
+
+Konto `claude` w CT 103 nie ma `sudo`, więc narzędzia stoją w `~/.local` i aktualizuje je skrypt [`.ai/infra/compute/claude/kod/node-update`](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/compute/claude/kod/node-update) (apt nie widzi tych plików). W CT 103 jest też `nodejs` 20 z Debiana (apt, `/usr/bin/node`; zainstalował go właściciel 06.12.2026, [HOM-1100](https://linear.app/pawel-linkshell-homelab/issue/HOM-1100)), który poprawki bezpieczeństwa dostaje przez [unattended-upgrades](../../updates/unattended-upgrades/kod/README.md). Używa go powłoka `ssh` bez logowania; `merge-guard.service` ma `~/.local/bin` na początku `PATH`, więc etap `run_checks` bramki wykonuje testy panelu (`PanelBlocks`) tym Node 22. Gdy `node` nie ma wcale, testy panelu kończą się błędem zamiast pominięcia.
+
+| Warstwa | Skąd | Aktualizacja |
+|---|---|---|
+| Node.js (LTS 22, wymóg claude-hud: ≥ 22.18) | `nodejs.org/dist`, suma SHA-256 z `SHASUMS256.txt` | codziennie 05:25, najnowsze 22.x LTS, stara wersja jest usuwana |
+| `pyright` (wtyczka `pyright-lsp`) | npm, `~/.local/bin/pyright` | codziennie 05:25, `pyright@latest` |
+| claude-hud (pasek stanu) | commit przypięty w skrypcie (`HUD_COMMIT`) | tylko przez PR, bez automatu |
+| `okf` (okf-agent-memory: wyszukiwarka kart wiedzy agentów i serwer MCP) | wydanie GitHub przypięte w skrypcie (`OKF_VERSION`), suma SHA-256 z `checksums.txt` wydania | Renovate otwiera PR z nową wersją (klasa C, scala właściciel); po merge'u skrypt instaluje ją o 05:25 |
+| `gh` (GitHub CLI; skrypty repo wołają `~/.local/bin/gh`, HOM-757) | wydanie GitHub przypięte w skrypcie (`GH_VERSION`), suma SHA-256 z listy wydania | Renovate otwiera PR z nową wersją (scala właściciel); w CT 103 instaluje ją skrypt o 05:25 |
+
+- Harmonogram: timer `ct103-node-update` (05:25) z komponentu `claude` (HOM-418), wcześniej wpis w crontabie konta `claude`. Skrypt można uruchomić ręcznie (`.ai/infra/compute/claude/kod/node-update [all|node|pyright|hud|okf|gh]`). W WSL na laptopie robi to osobny timer (sekcja „Narzędzia agenta w WSL na laptopie”); różnicę wersji pokazuje `stanowisko-check`.
+- `statusLine` w `.claude/settings.json` uruchamia `~/.local/bin/node ~/.local/share/claude-hud/hud.mjs`. claude-hud nie ma zależności ani zapytań sieciowych. Ustawienie jest w repo, więc dotyczy też sesji poza CT 103 (np. przebiegów Orca w CT 104); bez `~/.local/bin/node` pasek stanu jest po prostu pusty. Na laptopie z natywnym Windows claude-hud nie jest instalowany (decyzja właściciela 2026-12-13, [HOM-1035](https://linear.app/pawel-linkshell-homelab/issue/HOM-1035)).
+- Zmiana wersji claude-hud: nowy commit w `HUD_COMMIT` po przejrzeniu zmian (klasa C).
+- Sprawdzenie: `~/.local/bin/node -v`, `~/.local/bin/pyright --version`, `~/.local/bin/okf version`, `~/.local/bin/gh --version`, `journalctl -u ct103-zadanie@node-update -n 30`.
+
+## Narzędzia agenta w WSL na laptopie (HOM-1527)
+
+Timer użytkownika `homelab-node-update` w WSL (Debian, konto `pawel`, bez `sudo`) codziennie doprowadza `node`, `pyright`, `okf` i `gh` w `~/.local` do wersji z `main`. claude-hud nie jest tu instalowany.
+
+Pakiety apt w WSL aktualizuje osobno `unattended-upgrades` z tą samą konfiguracją co w kontenerach (tylko security, bez restartu; włączone przez właściciela, [HOM-1534](https://linear.app/pawel-linkshell-homelab/issue/HOM-1534)).
+
+- **Co robi:** `git pull --ff-only` kopii `~/.local/share/homelab/langfuse-ro` (ta sama kopia co w [langfuse.md](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/langfuse/kod/README.md#langfuse-skąd-są-dane-pracy-agentów), HOM-976), potem z niej `node-update pyright` (razem z `node`), `okf` i `gh`. Gdy `pull` się nie uda, działa starsza kopia.
+- **Harmonogram:** raz na dobę (`OnCalendar=daily`, `Persistent=true`, losowe opóźnienie do 5 min). WSL działa tylko wtedy, gdy jest uruchomiony: pominięty termin rusza po najbliższym starcie. Po nieudanym przebiegu następna próba jest dopiero w kolejnym terminie.
+- **Instalacja** (w WSL, w klonie repo): `.ai/infra/compute/claude/kod/node-update instaluj-wsl`. Pliki timera i usługi nie aktualizują się same: po ich zmianie w skrypcie uruchom instalację ponownie.
+- **Sprawdzenie:** `systemctl --user list-timers homelab-node-update.timer`, `journalctl --user -u homelab-node-update -n 30`, `.ai/platform/engine/claude-code/kod/stanowisko-check` (brak wierszy `DIFF okf`, `DIFF gh`).
+- **Wyłączenie:** `systemctl --user disable --now homelab-node-update.timer`.

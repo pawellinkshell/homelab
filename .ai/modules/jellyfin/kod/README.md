@@ -84,4 +84,4 @@ Bez `dev0` w CT 101 kontener nie wystartuje (brak `/dev/dri/renderD128`). `dev0`
 ## Kopia i aktualizacje
 
 - Kopia: `config` i `ts-state` w `vzdump` CT 101; filmy w nocnym backupie mediów na PBS ([HOM-96](https://linear.app/pawel-linkshell-homelab/issue/HOM-96)). Cache nie ma kopii.
-- Aktualizacje: Renovate (`deploy/*/docker-compose.yml`) i WUD w CT 101. Obraz ma tagi `X.Y` i `X.Y.<data>-<czas>`; przypięty jest `X.Y`, a etykieta `wud.tag.include` ogranicza WUD do tego samego wzorca. Wdrożenie nowej wersji: [Aktualizacje, „Faza 4”](../../../platform/standards/updates/kod/README.md).
+- Aktualizacje: Renovate (`deploy/*/docker-compose.yml`) i WUD w CT 101. Obraz ma tagi `X.Y` i `X.Y.<data>-<czas>`; przypięty jest `X.Y`, a etykieta `wud.tag.include` ogranicza WUD do tego samego wzorca. Wdrożenie nowej wersji: [Aktualizacje, „Faza 4”](../../../platform/services/smoke/kod/README.md#faza-4-renovate-i-wdrażanie-obrazów).

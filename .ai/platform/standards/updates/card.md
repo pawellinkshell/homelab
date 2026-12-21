@@ -2,9 +2,9 @@
 type: Policy
 description: Platform standard for updates - every layer is updated automatically or reported, the risk model per layer, and the rules every layer's update path keeps.
 domain: foundations
-code_refs: [.ai/platform/standards/updates/kod/README.md, .ai/infra/compute/claude/kod/node-update]
+code_refs: [.ai/platform/standards/updates/kod/README.md]
 docs: [.ai/platform/standards/updates/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
+generated: {by: claude-code/homelab, at: 2026-12-21T11:36:00Z}
 stale_after: "2027-03-17"
 ---
 # Standard: updates
@@ -18,9 +18,7 @@ Platform standard (tier 0, [platform](../../card.md)). Updates are split by laye
   - Docker images: Renovate PR, merge-guard merges after green gates, renowacja deploys with smoke and rollback — [updates](../../../okf/updates.md) (image mechanism), each module's own images in its card.
   - PVE and PBS hosts: pending-package report only; manual window Saturday 10:00 — [update-report](../../services/update-report/agent/card.md).
   - Appliances (HA OS VM 100, AdGuard Home CT 102): their own updaters, by hand, versions shown on Homepage — [update-report](../../services/update-report/agent/card.md) reads the versions.
-  - Agent tools (Claude Code, `homelab-npm-update` 05:45, Node tools, pinned pip and binaries): self-update or their own timer, each in its unit card — restic/rclone [nightly-backup](../../services/nightly-backup/agent/card.md), CT 201 [compute iphone-kopia](../../../infra/compute/iphone-kopia/card.md), Mermaid [homepage](../../../modules/homepage/card.md), smart-home inventory pip [homeassistant](../../../modules/homeassistant/card.md); Node tools below.
-- Node.js 22 LTS, `pyright`, claude-hud and `okf` for CT 103 (HOM-374): user-level in `~/.local` via `.ai/infra/compute/claude/kod/node-update` (timer `ct103-node-update` daily 05:25, HOM-418, sha256-checked Node tarball; pyright `latest`; claude-hud pinned `HUD_COMMIT`, bump only by PR, class C; `okf` binary of okf-agent-memory pinned `OKF_VERSION`, sha256 from the release `checksums.txt`, Renovate custom regex manager bumps it, HOM-452; `gh` pinned `GH_VERSION` with release checksums, target `gh`, HOM-757: repo scripts call `~/.local/bin/gh`). `.claude/settings.json` `statusLine` runs `hud.mjs`. Details in `.ai/platform/standards/updates/kod/README.md`. CT 103 also has Debian's apt `nodejs` (20, owner install 2026-12-06, security updates by unattended-upgrades) in `/usr/bin` for plain ssh shells; `merge-guard.service` has `~/.local/bin` first on PATH, so etap2 `run_checks` runs the panel tests `PanelBlocks` with Node 22. Without any node they fail, never skip (HOM-1100). Moves to the node-update unit card with `.ai/infra/compute/claude/kod/node-update` (lane 1661).
-- Laptop WSL (HOM-1527): `.ai/infra/compute/claude/kod/node-update instaluj-wsl` writes the user units `homelab-node-update.{service,timer}` (daily, `Persistent=true`, no sudo): `git pull --ff-only` of `~/.local/share/homelab/langfuse-ro`, then from that copy `pyright` (with node), `okf`, `gh`; no claude-hud. A change to the unit text needs a re-run of `instaluj-wsl`.
+  - Agent tools (Claude Code, `homelab-npm-update` 05:45, Node tools, pinned pip and binaries): self-update or their own timer, each in its unit card — restic/rclone [nightly-backup](../../services/nightly-backup/agent/card.md), CT 201 [compute iphone-kopia](../../../infra/compute/iphone-kopia/card.md), Mermaid [homepage](../../../modules/homepage/card.md), smart-home inventory pip [homeassistant](../../../modules/homeassistant/card.md); Node tools in [compute claude](../../../infra/compute/claude/card.md).
 - Anything apt and Renovate cannot see (npm, pip, binaries) gets its own timer or an entry in the update report. [`.ai/platform/standards/updates/kod/README.md`]
 - Before a change: a snapshot where the guest allows it (CT 101 cannot: bind mount; compose `.bak` copy, the old image stays local, `pg_dump` before Immich); after it: HTTP and healthcheck, the tiles, rollback when broken. [`.ai/platform/standards/updates/kod/README.md` „Zasady wspólne”]
 - A new PVE guest, app or service gets automatic updates for every layer (OS, images, the rest) in the same PR. [`CLAUDE.md` „Changes to the repo”]

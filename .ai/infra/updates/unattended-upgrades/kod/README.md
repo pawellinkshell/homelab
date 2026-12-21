@@ -55,3 +55,23 @@ Skrypt na koniec pokazuje następne uruchomienie timerów i aktywną listę źr�
 W kontenerze: `rm /etc/apt/apt.conf.d/20auto-upgrades /etc/apt/apt.conf.d/52homelab-unattended-upgrades`. Bez `20auto-upgrades` przebieg nic nie robi. Pakiet można też usunąć: `apt-get purge unattended-upgrades`.
 
 CT 102 i CT 103 można przywrócić z migawki. CT 101 nie obsługuje migawek (bind mount), ale poprawki security Debiana nie dotykają Dockera ani stosów compose.
+
+## Wdrożenie fazy 3 (HOM-43)
+
+[HOM-43](https://linear.app/pawel-linkshell-homelab/issue/HOM-43). CT 101, 102 i 103 same instalują poprawki z repozytorium security Debiana przez `unattended-upgrades`.
+
+| Ustawienie | Wartość |
+|---|---|
+| Źródła | Tylko `trixie-security`. Wydania punktowe i repozytoria zewnętrzne (np. Docker) bez zmian |
+| Godzina | Listy apt o 05:15, instalacja o 05:30 (z losowym opóźnieniem do 15 min), czyli po oknie backupu 01:55–05:00 |
+| Restart | Nigdy automatycznie. Kafelek pokazuje „🔄 restart kontenera zalecany”, gdy pakiet tego wymaga |
+| Usuwanie pakietów | Wyłączone |
+| Widoczność | Wiersze CT w kafelku „Systemy”: dopisek „auto-poprawki”, gdy przebieg ma ostrzeżenie; szczegóły (czas przebiegu, pakiety) pod `/api/updates/ct10x` |
+
+Pliki i instalacja: ta strona.
+
+**Wdrożone 2026-11-07 ok. 14:17** przez agenta (`install.sh` na `pve`):
+
+- Przed instalacją zrobiono migawki `pre-hom43` CT 102 i CT 103. CT 101 nie obsługuje migawek, ale pakiety Dockera (`docker-ce`, `containerd.io`) pochodzą z `download.docker.com`, więc poprawki security Debiana ich nie dotkną.
+- Kopie poprzednich plików mają sufiks `.bak-hom43`: `/usr/local/sbin/update-report` na `pve`. Kopie `hoststats.py` i `services.yaml` z CT 101 już nie istnieją: katalog `/opt/homepage` usunięto tam 2026-12-18 ([HOM-1740](https://linear.app/pawel-linkshell-homelab/issue/HOM-1740)).
+- Pierwszy przebieg odbędzie się 2026-11-08 ok. 05:30. Według odczytu z 7.11 zainstaluje 6 / 6 / 31 poprawek bezpieczeństwa w CT 101 / 102 / 103.

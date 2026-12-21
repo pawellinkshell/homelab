@@ -73,4 +73,4 @@ Krótki plik WAV w `muzyka/`: skan znalazł 1 utwór, `search3` go zwrócił, a 
 ## Kopia i aktualizacje
 
 - Kopia: `data` i `ts-state` w `vzdump` CT 101; muzyka w nocnym backupie mediów na PBS ([HOM-96](https://linear.app/pawel-linkshell-homelab/issue/HOM-96)).
-- Aktualizacje: Renovate (`deploy/*/docker-compose.yml`) i WUD w CT 101. Wdrożenie nowej wersji: [Aktualizacje, „Faza 4”](../../../platform/standards/updates/kod/README.md).
+- Aktualizacje: Renovate (`deploy/*/docker-compose.yml`) i WUD w CT 101. Wdrożenie nowej wersji: [Aktualizacje, „Faza 4”](../../../platform/services/smoke/kod/README.md#faza-4-renovate-i-wdrażanie-obrazów).
