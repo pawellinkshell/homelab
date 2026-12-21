@@ -167,7 +167,7 @@ def op_obrazy(args):
     img_ids = sorted(set(out(["docker", "image", "ls", "-q", "--no-trunc"]).split()))
     images = json.loads(out(["docker", "image", "inspect", *img_ids])) if img_ids else []
     print(json.dumps({"used": used,
-                      "images": [{k: i.get(k) for k in ("Id", "RepoTags", "RepoDigests", "Created")}
+                      "images": [{k: i.get(k) for k in ("Id", "RepoTags", "RepoDigests", "Created", "Size")}
                                  for i in images]}))
     return 0
 
