@@ -72,6 +72,11 @@
       "mode": "0644"
     },
     {
+      "src": "ct103-zadanie-macierz-stan.conf",
+      "dest": "/etc/systemd/system/ct103-zadanie@macierz-stan.service.d/odczyt.conf",
+      "mode": "0644"
+    },
+    {
       "src": "ct103-pojemnosc.timer",
       "dest": "/etc/systemd/system/ct103-pojemnosc.timer",
       "mode": "0644",

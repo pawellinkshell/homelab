@@ -8,6 +8,11 @@ Type=oneshot
 User=claude
 Group=claude
 Environment=GH_NO_UPDATE_NOTIFIER=1
+# HOM-626: read-only GitHub token; the write token in ~/.config/gh stays hidden. gh exits on
+# an unreadable config.yml before it uses GH_TOKEN, hence a GH_CONFIG_DIR that does not exist.
+EnvironmentFile=/home/claude/.config/homelab/github-odczyt.env
+Environment=GH_CONFIG_DIR=/run/gh-brak
+InaccessiblePaths=/home/claude/.config/gh
 ExecStart=/usr/local/bin/task-cost --days 7
 StateDirectory=claude-usage
 StateDirectoryMode=0755
