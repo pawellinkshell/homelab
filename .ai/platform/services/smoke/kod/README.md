@@ -24,7 +24,7 @@ Testy działania wszystkich stosów co 30 min dla kafelka **Aktualizacje → Tes
 
 ## Testy logowania ([HOM-642](https://linear.app/pawel-linkshell-homelab/issue/HOM-642))
 
-Stos `logowanie` w `smoke.py` loguje się kontem `agent-e2e@lab.home` (login `agent-e2e`) wprost po LAN, z hasłem z `~/.config/homelab/e2e/<aplikacja>.haslo`, i czyta tylko własną stronę konta, nigdy danych właściciela:
+Stos `logowanie` w `smoke.py` loguje się kontem `agent-e2e@lab.home` (w Paperlessie login `agent-e2e`) wprost po LAN, z hasłem z `~/.config/homelab/e2e/<aplikacja>.haslo`, i czyta tylko własną stronę konta, nigdy danych właściciela:
 
 - Firefly III: formularz logowania, potem pulpit konta (`/new-user`, własna pusta księga).
 - Langfuse: logowanie NextAuth, potem `/api/auth/session` z adresem konta i jego projektami.

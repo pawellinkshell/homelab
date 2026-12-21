@@ -553,8 +553,8 @@ def langfuse_health():
 # own start page, never the owner's data (owner 21.12). Password: TOKEN_DIR/e2e/<app>.haslo,
 # never in a result. The stack `logowanie` is no deployable stack, so wdroz.py never runs it
 # and it never rolls an app back; app health stays with each app's own stack.
-E2E_KONTO = "agent-e2e@lab.home"   # Firefly, Langfuse
-E2E_UZYTKOWNIK = "agent-e2e"       # the other apps (owner 21.12; a wrong name shows as FAIL)
+E2E_KONTO = "agent-e2e@lab.home"   # Firefly, Langfuse, Immich (log in by email)
+E2E_UZYTKOWNIK = "agent-e2e"       # Paperless (owner 21.12; a wrong name shows as FAIL)
 FORM = {"Content-Type": "application/x-www-form-urlencoded"}
 # Apps whose port 103.fw keeps closed for CT 103 (owner 21.12: not now): a SKIP row each.
 BEZ_LOGOWANIA = ("pve", "jellyfin", "navidrome", "filebrowser", "grafana-zdrowie", "beszel")
@@ -653,13 +653,13 @@ def logowanie_paperless():
 
 
 def logowanie_immich():
-    """Immich has no stateless login: the session it opens is closed again (logout)."""
+    """Immich has no stateless login: the session it opens is closed again (logout). It logs in by email."""
     pw, base = haslo("immich"), f"http://{APPS}:2283"
     url = f"{base}/api/auth/login"
     status, _, body = pierwszy(url, headers={"Content-Type": "application/json"}, method="POST",
-                               data=json.dumps({"email": E2E_UZYTKOWNIK, "password": pw}).encode())
+                               data=json.dumps({"email": E2E_KONTO, "password": pw}).encode())
     if status in (400, 401, 403):
-        raise Fail(f"{url}: logowanie {E2E_UZYTKOWNIK} odrzucone (HTTP {status})")
+        raise Fail(f"{url}: logowanie {E2E_KONTO} odrzucone (HTTP {status})")
     expect(status, (200, 201), url)
     s = dane(body, url)
     tok = s.get("accessToken") if isinstance(s, dict) else None
@@ -671,8 +671,8 @@ def logowanie_immich():
         status, _, body = http(url, bearer)
         expect(status, 200, url)
         me = dane(body, url)
-        if not isinstance(me, dict) or me.get("email") != E2E_UZYTKOWNIK:
-            raise Fail(f"{url}: odpowiedź bez konta {E2E_UZYTKOWNIK}")
+        if not isinstance(me, dict) or me.get("email") != E2E_KONTO:
+            raise Fail(f"{url}: odpowiedź bez konta {E2E_KONTO}")
     finally:
         http(f"{base}/api/auth/logout", bearer, method="POST")
     return "zalogowany, własne konto, sesja zamknięta"
