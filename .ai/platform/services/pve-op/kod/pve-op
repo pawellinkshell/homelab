@@ -68,6 +68,7 @@ from GitHub with the read-only deploy key /etc/pve-op/deploy_key), /var/lib/pve-
 (previous file versions; self-update: backup/pve-op/).
 Exit codes: 0 ok (or shadow), 2 usage, 3 denied, 4 precondition failed, other = command rc.
 """
+import base64
 import datetime as dt
 import fcntl
 import functools
@@ -1828,8 +1829,9 @@ def ha_zdania(now, entry, mode):
             raise DeployError(f"cannot read {d} in VM {HA_VM}, nothing written")
         save_backup(HA_BACKUP, stamp, HA_VM, d, ans["content"].encode("utf-8"), "0644")
     for d in todo:
-        r = run(["pvesh", "create", ha_agent("file-write"), "--file", d,
-                 "--content", new[d].decode("utf-8")], 60, capture=True)
+        # base64 here, encode=0 there: PVE's own encode_base64 dies on characters above U+00FF (HOM-1948)
+        r = run(["pvesh", "create", ha_agent("file-write"), "--file", d, "--encode", "0",
+                 "--content", base64.b64encode(new[d]).decode("ascii")], 60, capture=True)
         if r.returncode != 0:
             raise DeployError(f"cannot write {d} in VM {HA_VM}: {(r.stderr or '').strip()[-200:]}")
     have = ha_sums()

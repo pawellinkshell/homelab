@@ -5,6 +5,7 @@
 """
 import datetime as dt
 import fcntl
+import base64
 import hashlib
 import importlib.machinery
 import importlib.util
@@ -2701,7 +2702,9 @@ class HaZdania(DeployBase):
             if argv[1] == "get":
                 out = json.dumps({"content": self.vm[path].decode()})
             else:
-                self.vm[path] = argv[argv.index("--content") + 1].encode()
+                # PVE's encode_base64 dies on wide characters, so we must send base64 and encode=0 (HOM-1948)
+                self.assertEqual(argv[argv.index("--encode") + 1], "0")
+                self.vm[path] = base64.b64decode(argv[argv.index("--content") + 1], validate=True)
         if not text:
             out = out.encode()
         return mock.Mock(returncode=rc, stdout=out, stderr="")
