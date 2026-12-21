@@ -625,6 +625,25 @@ class OpMode(unittest.TestCase):
         self.assertEqual([c.args[0] for c in d.call_args_list], [["ps", "paperless"], ["sonda", "paperless"]])
         self.assertIsNone(d.call_args_list[1].kwargs.get("stdin"))
 
+    def test_rollback_path_sends_only_ct101_op_words(self):
+        """HOM-1927: a smoke FAIL rolls back over pve-op; every CT 101 call stays a ct101-op word."""
+        called = []
+
+        def pve_op(op, s):
+            called.append(op)
+            return {"app-deploy": (0, INSTALLED), "app-rollback": (0, "rolled back")}.get(op, (0, ""))
+        with mock.patch.object(wdroz, "ssh_host", return_value="docker-op"), \
+                mock.patch.object(wdroz, "ledger"), \
+                mock.patch.object(wdroz, "pve_op", side_effect=pve_op), \
+                mock.patch.object(wdroz, "docker", return_value=(0, "paperless-webserver-1\tUp 2 hours")) as d, \
+                mock.patch.object(wdroz.smoke, "run", side_effect=[FAIL] * 3 + [PASS]), \
+                mock.patch.object(wdroz.time, "sleep"), \
+                redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            self.assertEqual(wdroz.main(["paperless"]), 1)
+        self.assertEqual(called, ["app-diff", "app-deploy", "app-rollback"])
+        self.assertTrue(d.call_args_list)
+        self.assertEqual({c.args[0][0] for c in d.call_args_list} - {"ps", "sonda", "inspect"}, set())
+
 
 if __name__ == "__main__":
     unittest.main()

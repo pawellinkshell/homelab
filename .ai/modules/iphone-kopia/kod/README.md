@@ -67,6 +67,15 @@ Raz, przy włączonym ASUS-ie (włącz go ręcznie albo zrób to wieczorem, po w
 4. Skrypt włącza połączenia przez Wi-Fi i pyta o **hasło kopii**. Najpierw zapisz je w sejfie (Vaultwarden, kolekcja `Infrastruktura`, wpis „iPhone — hasło kopii”). Bez hasła kopia jest bezużyteczna, a iOS nie pozwala go odzyskać; zmiana wymaga resetu ustawień telefonu.
 5. Odłącz kabel. Skrypt sprawdza, czy telefon widać przez Wi-Fi (`idevice_id -n`).
 
+Jeśli szyfrowanie było już włączone wcześniej (np. kopia na komputerze), skrypt nie pyta o hasło. Zmień wtedy stare hasło na nowe z sejfu, kablem i z odblokowanym telefonem. `changepw` bierze oba hasła jako argumenty, więc wczytaj je bez wyświetlania:
+
+```bash
+pct exec 201 -- systemctl restart netmuxd && sleep 15
+pct exec 201 -- bash -c 'read -rs -p "Stare hasło: " OLD; echo; read -rs -p "Nowe hasło: " NEW; echo; idevicebackup2 changepw "$OLD" "$NEW" /srv/iphone; rc=$?; unset OLD NEW; exit $rc'
+```
+
+Na telefonie potwierdź kodem. Kod 0 oznacza, że hasło jest zmienione. Gdy starego hasła nie znasz: iPhone → Ustawienia → Ogólne → Przenieś lub resetuj → Resetuj → Resetuj wszystkie ustawienia (dane zostają), potem parowanie od nowa.
+
 Rekord parowania jest na WD12 (`/srv/iphone/lockdown`), więc przeżyje odtworzenie CT. Gdy iOS go unieważni (np. „Resetuj lokalizację i prywatność”), powtórz parowanie.
 
 ## Pierwsza pełna kopia
@@ -88,6 +97,7 @@ Token tylko dla tej kopii, na ASUS-ie jako root:
 ```bash
 proxmox-backup-manager user create iphone-kopia@pbs
 proxmox-backup-manager user generate-token iphone-kopia@pbs asus      # pokazuje sekret raz
+proxmox-backup-manager acl update /datastore/wd12 DatastorePowerUser --auth-id 'iphone-kopia@pbs'
 proxmox-backup-manager acl update /datastore/wd12 DatastorePowerUser --auth-id 'iphone-kopia@pbs!asus'
 FP=$(proxmox-backup-manager cert info | awk '/Fingerprint/ {print $NF}')
 read -rs -p 'Sekret tokenu: ' S; echo
@@ -97,7 +107,7 @@ printf 'PBS_REPOSITORY=iphone-kopia@pbs!asus@localhost:wd12\nPBS_PASSWORD=%s\nPB
 unset S
 ```
 
-`DatastorePowerUser` pozwala dodawać kopie i przycinać tylko własne grupy (jak token Immicha z Lenovo).
+`DatastorePowerUser` pozwala dodawać kopie i przycinać tylko własne grupy (jak token Immicha z Lenovo). Uprawnienie dostaje i użytkownik, i token: token ma tylko te prawa, które ma też jego użytkownik, więc samo ACL tokenu nie wystarczy.
 
 ## Wyłączanie ASUS-a
 

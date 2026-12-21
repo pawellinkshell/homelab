@@ -194,7 +194,7 @@ Decyzja właściciela z 13.12: z `from=` klucz działa tylko z domowej sieci, ni
 
 | Grupa | Wywołujący | Co robi w CT 101 / CT 109 |
 |---|---|---|
-| Odczyt stałego pliku | `zdarzenia-hostow`, `claude-usage`, `langfuse-zrodla`, `glos/przejecia.py` | `cat` jednego dziennika (`kopia-zdarzenia.jsonl`, `claude-koszty.jsonl`, dziennik przejęć) |
+| Odczyt stałego pliku | `zdarzenia-hostow`, `claude-usage`, `langfuse-zrodla`, `glos/przejecia.py` (od HOM-636 przez `ssh docker-op`) | `czytaj` jednego dziennika (`kopia-zdarzenia.jsonl`, `claude-koszty.jsonl`, dziennik przejęć) |
 | Stan Dockera | `wdroz.py` (renowacja co 30 min, `:20` i `:50`), `smoke.py` (co 30 min, `:07` i `:37`) | `docker ps`, `inspect`, `logs`, `compose exec` testu działania, `doveadm` w poczcie |
 | Zmiana według stałego przepisu | `sprzatanie.py` (co godzinę o `:10`), `wiedza-budowa` | usuwanie nieużywanych obrazów; zapis strony do `/opt/wiedza/strona` |
 | Zmiana z dowolnymi argumentami | `homepage/zrzuty.py`, `paperless/konto-podgladu.py`, `sekret --host docker` | `docker run` przeglądarki, `manage.py shell` Paperlessa, zapis pliku sekretu przez stdin |
@@ -216,9 +216,9 @@ Tak, ale nie w całości:
 
 | Nowy plik w CT 103 | Komentarz | Alias | Wpis w `authorized_keys` (konto `claude`) | Kto używa |
 |---|---|---|---|---|
-| `id_ed25519_ct101` | `claude@ct103-docker-ct101` | `docker` | CT 101: `from="192.168.51.15",no-agent-forwarding,no-X11-forwarding,no-port-forwarding` | sesje, `zrzuty.py`, `paperless/konto-podgladu.py`, `sekret --host docker`, `wiedza-budowa` |
+| `id_ed25519_ct101` | `claude@ct103-docker-ct101` | `docker` | CT 101: `from="192.168.51.15",no-agent-forwarding,no-X11-forwarding,no-port-forwarding` | sesje, `smoke.py` (także w renowacji), `zrzuty.py`, `paperless/konto-podgladu.py`, `sekret --host docker`, `wiedza-budowa` |
 | `id_ed25519_ct109` | `claude@ct103-docker-ct109` | `krytyczne` | CT 109: `from="192.168.51.15",no-agent-forwarding,no-X11-forwarding,permitopen="127.0.0.1:8222"` | sesje, `wdroz.py` dla stosów CT 109, `zrzuty.py` (Homepage w CT 109), tunel sejfu |
-| `id_ed25519_ct101_op` | `claude@ct103-ct101-op` | `docker-op` | CT 101: `command="/usr/local/sbin/ct101-op --ssh",from="192.168.51.15",restrict` | timery: renowacja i `smoke`, sprzątanie, odczyty dzienników |
+| `id_ed25519_ct101_op` | `claude@ct103-ct101-op` | `docker-op` | CT 101: `command="/usr/local/sbin/ct101-op --ssh",from="192.168.51.15",restrict` | timery: `wdroz.py` w renowacji, sprzątanie obrazów, odczyty dzienników (HOM-636) |
 | bez zmian | | `pve`, `asus`, `pve-ask`, `asus-ask`, `pve-op` | bez zmian | jak dziś |
 
 Efekt: przejęcie klucza timerów nie daje powłoki, a każda rola ma w logu `sshd` własny odcisk (`Accepted publickey for claude ... ED25519 SHA256:...`).
@@ -242,7 +242,7 @@ Krok 2 ([HOM-625](https://linear.app/pawel-linkshell-homelab/issue/HOM-625)), `c
 
 1. Skrypt `ct101-op` z zamkniętą listą z sekcji wyżej, log każdego wywołania (`journalctl -t ct101-op` w CT 101). Wpis w `sudoers` okazał się zbędny (stan wyżej).
 2. Nowy klucz `id_ed25519_ct101_op` z wymuszonym poleceniem w CT 101 (szczegóły w README komponentu, link wyżej).
-3. Timery po kolei przechodzą na `docker-op` (zmienne `CU_SSH_HOST`, `LANGFUSE_SSH_HOST` już istnieją; `wdroz.py`, `smoke.py`, `sprzatanie.py`, `zdarzenia-hostow`, `przejecia.py` dostają taką samą zmienną). Każdy po przełączeniu: jeden przebieg próbny (`przejecia.py --proba`, `sprzatanie.py --sucho`, `zdarzenia-hostow --dry-run`; `wdroz.py` i `smoke.py` nie mają trybu próbnego, więc ręczne wywołanie dla jednego stosu i odczyt wyniku) i jeden prawdziwy, potem następny.
+3. Timery po kolei przechodzą na `docker-op` ([HOM-636](https://linear.app/pawel-linkshell-homelab/issue/HOM-636)): każdy przez własną zmienną hosta w nakładce `docker-op.conf` swojej jednostki. Odczyty dzienników przełączone: `zdarzenia-hostow`, `przejecia.py`, `langfuse-zrodla` (nakładki instancji `ct103-zadanie@`) i `claude-usage` (stan w [README komponentu `docker`](../../docker/kod/README.md)). Sprzątanie obrazów przełączone: `homelab-sprzatanie` (nakładka `homelab-sprzatanie-docker-op.conf`, [HOM-1929](https://linear.app/pawel-linkshell-homelab/issue/HOM-1929)). Renowacja przełączona: `wdroz.py` w `homelab-renowacja` (nakładka `homelab-renowacja-docker-op.conf`, [HOM-1927](https://linear.app/pawel-linkshell-homelab/issue/HOM-1927); `smoke.py` zostaje na `docker`). Każdy po przełączeniu: jeden przebieg próbny (`przejecia.py --proba`, `sprzatanie.py --sucho`, `zdarzenia-hostow --dry-run`; `wdroz.py` i `smoke.py` nie mają trybu próbnego, więc ręczne wywołanie dla jednego stosu i odczyt wyniku) i jeden prawdziwy, potem następny.
 4. Gdy wszystkie timery są na `docker-op`, klucz `docker` przestaje być potrzebny bez człowieka; można rozważyć wyłączanie go poza sesją (osobne zadanie).
 
 ### Poza zakresem

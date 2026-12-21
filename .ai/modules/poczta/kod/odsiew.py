@@ -1763,15 +1763,15 @@ def zalacznik_pasuje(domena, nazwa, osoba=False):
 
 # Zip attachments (HOM-557). Only unencrypted archives, only *.pdf members, each judged by its
 # own file name; the limits guard against zip bombs. Member names are never used as paths (the
-# file is named by its hash). A PDF with /Encrypt is skipped: Paperless cannot read it (Ikano's
-# contracts in "dokumenty.zip" open only with an SMS code, so they stay in mail).
+# file is named by its hash). A PDF with /Encrypt goes too: Paperless's workflow "PDF: zdejmij
+# hasło" (HOM-110) unlocks it with the owner's password list (Ikano's contracts, owner 2026-12-21).
 ZIP_MAX_PLIKOW = 30
 ZIP_MAX_RAZEM = 2 * DOK_MAX
 
 
 def pdfy_z_zipa(dane):
-    """[(member file name, bytes)] of the PDFs inside one zip, else []. Encrypted members or
-    PDFs, other file types and members over the limits are skipped; a broken zip gives []."""
+    """[(member file name, bytes)] of the PDFs inside one zip, else []. Encrypted members,
+    other file types and members over the limits are skipped; a broken zip gives []."""
     try:
         z = zipfile.ZipFile(io.BytesIO(dane))
         czlony = z.infolist()
@@ -1790,7 +1790,7 @@ def pdfy_z_zipa(dane):
         except (zipfile.BadZipFile, RuntimeError, ValueError, OSError, NotImplementedError, EOFError):
             continue
         razem += len(tresc)
-        if len(tresc) <= DOK_MAX and tresc.startswith(b"%PDF") and b"/Encrypt" not in tresc:
+        if len(tresc) <= DOK_MAX and tresc.startswith(b"%PDF"):
             out.append((nazwa, tresc))
     return out
 
