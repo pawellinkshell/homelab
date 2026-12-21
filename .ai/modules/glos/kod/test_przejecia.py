@@ -47,6 +47,10 @@ DZIENNIK = "\n".join([
     wpis("zgaś wszystko i włącz radio", [("HassTurnOff", {"area": "Salon"}), ("HassTurnOn", {"name": "radio"})], 2),
     wpis("wyłącz piec", [("HassTurnOff", {"name": "piec"})], 1, wynik='{"error": "no entity"}'),
     wpis("wyłącz piec", [("HassTurnOff", {"name": "piec"})], 2, wynik='{"error": "no entity"}'),
+    wpis("włącz światło w sypialni i sprawdź jaka jest barwa",   # action + read (HOM-1891)
+         [("HassTurnOn", {"area": "Sypialnia", "domain": ["light"]}), ("GetLiveContext", {})], 1),
+    wpis("włącz światło w sypialni i sprawdź jaka jest barwa",
+         [("HassTurnOn", {"area": "Sypialnia", "domain": ["light"]}), ("GetLiveContext", {})], 2),
     wpis("opowiedz dowcip i zgaś światło", [("HassTurnOff", {"area": "Salon"})], 1),   # single
     "to nie jest json",
 ])
@@ -97,6 +101,12 @@ class TestPrzejecia(unittest.TestCase):
         self.assertIn("kilka wywołań", powody["zgaś wszystko i włącz radio"])
         self.assertIn("błąd", powody["wyłącz piec"])
         self.assertNotIn("opowiedz dowcip i zgaś światło", powody)
+
+    def test_czynnosc_z_odczytem_do_decyzji_nie_do_slownika(self):
+        # HOM-1891: a dictionary entry would keep only the action and drop the question.
+        tekst = "włącz światło w sypialni i sprawdź jaka jest barwa"
+        self.assertIn("odczyt", dict((t, p) for t, _, p in self.reszta)[tekst])
+        self.assertNotIn(tekst, {t for t, _, _ in self.dop})
 
     def test_slownik_po_dopisaniu_przechodzi(self):
         self.assertEqual(self.spr.bledy(self.s_nowy), [])
