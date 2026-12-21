@@ -1745,17 +1745,18 @@ class Attachments(Base):
                         ("3_Wzór oświadczenia o odstąpieniu od kredytu.pdf", b"%PDF-1.4 W"),
                         ("../4_Harmonogram spłaty kredytu.pdf", b"%PDF-1.4 H"),
                         ("umowa.txt", b"%PDF-1.4 T"), ("5_Umowa falszywa.pdf", b"nie pdf"),
-                        ("6_Umowa na kod SMS.pdf", b"%PDF-1.4 /Encrypt 5 0 R")])
+                        ("6_Umowa na hasło.pdf", b"%PDF-1.4 /Encrypt 5 0 R")])
         self.pdf_mail("Ikano <obsluga.klienta@ikano.pl>", [("dokumenty.zip", z)], wiek=30 * 86400)
         self.pdf_mail("Sklep <faktury@sklep.pl>", [("Faktura.pdf", b"%PDF-1.4 F")], wiek=30 * 86400)
         od = NOW - 60 * 86400
-        self.assertEqual(self.o.skanuj_zalaczniki(self.db, od, tylko_zip=True), {"ikano.pl": 2})
-        self.assertEqual(self.o.skanuj_zalaczniki(self.db, od, zapisz=True), {"ikano.pl": 2, "sklep.pl": 1})
+        self.assertEqual(self.o.skanuj_zalaczniki(self.db, od, tylko_zip=True), {"ikano.pl": 3})
+        self.assertEqual(self.o.skanuj_zalaczniki(self.db, od, zapisz=True), {"ikano.pl": 3, "sklep.pl": 1})
         tresci = set()
         for plik in self.pliki():
             with open(os.path.join(self.consume, "zalaczniki", plik), "rb") as f:
                 tresci.add(f.read())
-        self.assertEqual(tresci, {b"%PDF-1.4 U", b"%PDF-1.4 H", b"%PDF-1.4 F"})
+        self.assertEqual(tresci, {b"%PDF-1.4 U", b"%PDF-1.4 H", b"%PDF-1.4 F",
+                                  b"%PDF-1.4 /Encrypt 5 0 R"})   # Paperless unlocks it (HOM-110)
         self.assertEqual(self.o.skanuj_zalaczniki(self.db, od, zapisz=True, tylko_zip=True), {})
 
     def test_zip_limits(self):
