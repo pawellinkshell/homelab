@@ -54,7 +54,7 @@ class Copies(unittest.TestCase):
                                 "notatki.py", "jev.py", "stosy.py",
                                 "sonda_paperless_gotenberg.py", "homelab-smoke.service",
                                 "homelab-smoke.timer", "homelab-renowacja.service",
-                                "homelab-renowacja.timer", "sprzatanie.py",
+                                "homelab-renowacja.timer", "homelab-renowacja-docker-op.conf", "sprzatanie.py",
                                 "homelab-sprzatanie.service", "homelab-sprzatanie.timer",
                                 "drift.py", "homelab-drift.service", "homelab-drift.timer"})
         dests = {x["dest"] for x in m["files"] if x["src"].endswith(".py")}

@@ -3,7 +3,7 @@ type: Module
 description: .ai/platform/services/smoke/kod in CT 103: smoke every 30 min, renowacja (deploy after every merge + rollback + drift), drift check, image cleanup.
 code_refs: [.ai/platform/services/smoke/kod/**, .ai/platform/services/smoke/agent/events.yaml, .ai/platform/services/smoke/agent/invariants.yaml, .ai/platform/services/smoke/agent/agent.yaml]
 docs: [.ai/platform/services/smoke/kod/README.md, .ai/platform/standards/updates/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-21T16:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-21T19:23:50Z}
 stale_after: "2027-02-18"
 ---
 # Smoke and deployments (service card)
@@ -23,7 +23,7 @@ Context „Wdrożenia” (`deployments`) of domain platform. Renowacja and Jev s
 - App checks go through the gate [bramka](../../../engine/bramka/card.md); `test_smoke.py` fails on a direct app port.
 - `langfuse` (HOM-519) is the one direct check outside the gate: `GET 192.168.51.27:3000/api/public/health` wants `"OK"` (`langfuse_health`, named in `.ai/modules/langfuse/module.yaml` since HOM-1370); CT 103 has its own `103.fw` rule for it (the importer sends traces there too).
 
-- HOM-625 `docker-op`: each CT 101 caller has its own host variable (`WDROZ_SSH_HOST`, `SMOKE_SSH_HOST`, `SPRZATANIE_SSH_HOST`, default `docker`); a value ending in `-op` sends `ct101-op` words (`ps`, `sonda`, `obrazy`, `usun-obraz`, `cache-prune`, `df`) instead of shell text. Component `ct101-op` is in `KOMPONENTY` and `RECZNE` (CT 101 changes only at night, renowacja runs by day); its smoke = `ssh docker-op help`.
+- HOM-625 `docker-op`: each CT 101 caller has its own host variable (`WDROZ_SSH_HOST`, `SMOKE_SSH_HOST`, `SPRZATANIE_SSH_HOST`, default `docker`); a value ending in `-op` sends `ct101-op` words (`ps`, `sonda`, `obrazy`, `usun-obraz`, `cache-prune`, `df`) instead of shell text; a drop-in sets `docker-op` for `homelab-renowacja` (HOM-1927). Component `ct101-op` is in `KOMPONENTY` and `RECZNE` (CT 101 changes only at night, renowacja runs by day); its smoke = `ssh docker-op help`.
 ## Do
 1. Change: edit `.ai/platform/services/smoke/kod/`, run its `test_*.py`, PR, `ssh pve-op deploy smoke`.
 2. Deploy any `[apps]` stack or `[deploy]` component: `python3 .ai/platform/services/smoke/kod/wdroz.py <name>` (HOM-581: components get deploy-diff → deploy → smoke when `smoke.STACKS` has them → `deploy-rollback` on ❌; no container check; every run but shadow writes one ledger `deployments.smoke.finished`). Since HOM-583 every stack and component has smoke checks (container-only stacks: zdrowie, beets, immich-power-tools, ezviz-proxy, wymiana, tailnet, metryki, wud-krytyczne). Every attempt also runs the stack's browser e2e (`e2e.py` `STOSY`, HOM-561: immich, paperless, homepage, bramka; HOM-620 added the 11 web stacks on gate ports 8208–8218, a port the deployed gate does not know yet = SKIP; ❌ = rollback, browser down = SKIP; one stack by hand: `e2e.py --stos <x>`).
