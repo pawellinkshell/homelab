@@ -466,6 +466,25 @@ def plan_pairs(legs, acc_bank, first_day, hints, survivors=frozenset()):
     return keep, uncertain
 
 
+POCKET_PREFIX = "to pln subskrybcje"   # Revolut pocket move; the savings leg shares its bank id, the importer drops it
+POCKET_ACCOUNT = "oszczędności"        # word in the name of the bank's savings account
+
+
+def plan_pockets(legs, acc_bank, first_day, names, skip=frozenset()):
+    """[(leg, savings account)]: pocket withdrawals to turn into transfers. The target is the one
+    other account of the same bank whose name has POCKET_ACCOUNT; none or several → nothing."""
+    out = []
+    for x in legs:
+        if (x["typ"] != "withdrawal" or x["splity"] != 1 or x["konto"] not in acc_bank or x["jid"] in skip
+                or x["data"] < first_day[x["konto"]] or not x["opis"].lower().startswith(POCKET_PREFIX)):
+            continue
+        cands = [a for a, b in acc_bank.items()
+                 if b == acc_bank[x["konto"]] and a != x["konto"] and POCKET_ACCOUNT in names[a].lower()]
+        if len(cands) == 1:
+            out.append((x, cands[0]))
+    return out
+
+
 def load_ledger(path=None):
     try:
         with open(path or LEDGER_FILE) as f:
@@ -559,13 +578,22 @@ def reconcile(banks, today, token, since, ff=ff_call, start=None, dry=False, led
             apply_merge(m, ledger, today, token, ff, ledger_path)
             if created_since(m["usun"], since):
                 count(m["usun"]["konto"], acc_bank, fresh)
+    pockets = plan_pockets(legs, acc_bank, first_day, names,
+                           {m[k]["jid"] for m in merges for k in ("zostaje", "usun")})
+    for x, savings in pockets:
+        log(f"przelewy: {'[próba] ' if dry else ''}kieszeń: {describe(x, names)} → {names[savings]}")
+        if not dry:
+            ff("PUT", f"/transactions/{x['gid']}", token, body={
+                "apply_rules": False, "fire_webhooks": False, "transactions": [{
+                    "transaction_journal_id": x["jid"], "type": "transfer",
+                    "source_id": x["konto"], "destination_id": savings}]})
     for why, group in uncertain:
         log(f"przelewy: NIEPEWNE ({why}): " + " · ".join(describe(x, names) for x in group))
     if back:
         log(f"przelewy: usunięto {back} ponownie pobranych nóg połączonych przelewów")
     if not dry:
         save_ledger(ledger, ledger_path)
-    return {"polaczone": 0 if dry else len(merges), "powtorzone": back, "odjete": fresh,
+    return {"polaczone": 0 if dry else len(merges), "kieszenie": 0 if dry else len(pockets), "powtorzone": back, "odjete": fresh,
             "niepewne": sorted({x["gid"] for _, g in uncertain for x in g}, key=int)}
 
 

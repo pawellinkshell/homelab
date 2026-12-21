@@ -600,6 +600,23 @@ class Reconcile(Sandbox):
         out = e.reconcile(self.BANKS, self.TODAY, TOKEN, SINCE, ff=FakeFirefly(groups, self.ACCOUNTS))
         self.assertEqual(out["odjete"], {"revolut": 1})
 
+    def test_pocket_move_becomes_a_transfer_to_savings(self):
+        pocket = group(5, split(6, "withdrawal", "2026-11-12", "-10", 28, 901, "To PLN Subskrybcje", ext="p1"))
+        other = group(7, split(8, "withdrawal", "2026-11-12", "-10", 28, 901, "Sklep", ext="p2"))
+        early = group(9, split(10, "withdrawal", "2026-11-10", "-10", 28, 901, "To PLN Subskrybcje", ext="p3"))
+        banks = {"revolut": bank(first="2026-11-11", accounts={"uid": 28, "sav": 35})}
+        accounts = {"28": {"name": "Revolut – PLN"}, "35": {"name": "Revolut – oszczędności PLN"}}
+        ff = FakeFirefly([pocket, other, early], accounts)
+        out = e.reconcile(banks, self.TODAY, TOKEN, SINCE, ff=ff, start=datetime.date(2026, 11, 1))
+        self.assertEqual(out["kieszenie"], 1)
+        put = [c for c in ff.calls if c[0] == "PUT"]
+        self.assertEqual([(c[1], c[2]["transactions"][0]["destination_id"]) for c in put], [("/transactions/5", "35")])
+        self.assertEqual(pocket["attributes"]["transactions"][0]["type"], "transfer")
+        self.assertEqual(other["attributes"]["transactions"][0]["type"], "withdrawal")
+        self.assertEqual(early["attributes"]["transactions"][0]["type"], "withdrawal")  # before "od"
+        # Next run: already a transfer, nothing to do.
+        self.assertEqual(e.reconcile(banks, self.TODAY, TOKEN, SINCE, ff=ff, start=datetime.date(2026, 11, 1))["kieszenie"], 0)
+
     def test_dry_run_changes_nothing(self):
         ff = FakeFirefly(ff_groups(), self.ACCOUNTS)
         out = e.reconcile(self.BANKS, self.TODAY, TOKEN, SINCE, ff=ff, dry=True)
