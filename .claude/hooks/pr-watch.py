@@ -315,9 +315,13 @@ def handoff_orphans(state, now):
             continue
         prompt = ("Resolve the merge conflict in PR #%d (branch %s, %s): work in its worktree under "
                   ".claude/worktrees/ (or add one for the branch), `git merge origin/main`, keep both "
-                  "sides, run `python3 .ai/platform/engine/checks/kod/run_checks.py --all`, push, wait for CI green, "
+                  "sides, run `python3 .ai/platform/engine/checks/kod/run_checks.py --all`; any other commit "
+                  "gets a Conventional Commits subject in English, e.g. `chore: regenerate the audit page (%s)`. "
+                  # HOM-1884: a fix commit chained with `git push` after run_checks broke check_forma.
+                  "Push only as `python3 .ai/platform/engine/checks/kod/check_forma.py commits && git push`, "
+                  "after your last commit; wait for CI green, "
                   "add a short Linear note. No new pr-review for a merge-only fix. Nothing else; then "
-                  "stop." % (p["number"], branch, m.group(0)))
+                  "stop." % (p["number"], branch, m.group(0), m.group(0)))
         try:
             r = run([HANDOFF, "--model", "sonnet", "--issue", m.group(0), "--domain", "conflict", prompt], cwd=REPO, timeout=120)
             ok = r.returncode == 0

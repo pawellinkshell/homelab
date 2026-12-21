@@ -170,6 +170,13 @@ class PrTests(unittest.TestCase):
         out = cf.commits_findings([("abcdef1234", "Add x", "", None)])
         self.assertTrue(out and out[0].startswith("commit abcdef1: "), out)
 
+    def test_conflict_session_commits(self):  # HOM-1884 A1: PR #1497, the merge passes, the fix commit stops
+        out = cf.commits_findings([
+            ("f54f0c553", "Merge origin/main into hom-1821-stare-sciezki", "", "2026-12-20T21:23:17+01:00"),
+            ("258cde7dc", "Smoke card timestamp and regenerated audit page after merge (HOM-1821)", "",
+             "2026-12-20T21:33:45+01:00")])
+        self.assertTrue(out and all(o.startswith("commit 258cde7: ") for o in out), out)
+
 
 class BodyLinesTests(unittest.TestCase):
     """HOM-732 A2/A3: required body lines `Wdrożenie: …` and `Eval: …` by changed paths."""

@@ -187,6 +187,8 @@ class ProcessTest(unittest.TestCase):
             lines = f.readlines()
         self.assertEqual(len(lines), 2)
         self.assertIn("--model sonnet --issue HOM-197 --domain conflict Resolve the merge conflict in PR #7", lines[-1])
+        # HOM-1884 A1: the form check gates the push itself, not only the run before the last commit
+        self.assertIn("`python3 .ai/platform/engine/checks/kod/check_forma.py commits && git push`", lines[-1])
 
     def test_red_ci_note_reaches_the_session_once(self):
         self.prs("MERGEABLE")
