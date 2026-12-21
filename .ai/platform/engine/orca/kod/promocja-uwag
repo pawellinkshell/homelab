@@ -219,13 +219,7 @@ def save_state(state):
     os.replace(STATE + ".tmp", STATE)
 
 
-def find_run(run_id):
-    try:
-        return rejestr.run(run_id)
-    except rejestr.RejestrError as e:
-        if any(m in str(e) for m in ("no single", "HTTP 404", "bad run id")):
-            return None
-        raise RuntimeError("Orca run registry: %s" % e)
+find_run = rejestr.find_run  # HOM-1898: one copy; tests patch this name
 
 
 def create_issue(title, body, key):

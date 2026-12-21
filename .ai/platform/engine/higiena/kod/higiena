@@ -368,14 +368,7 @@ def save_state(state):
     os.replace(tmp, STAN)
 
 
-def find_run(run_id):
-    try:
-        return rejestr.run(run_id)
-    except rejestr.RejestrError as e:
-        # local or HTTP: no such run; "bad run id" = an old engine's UUID left in the state
-        if any(m in str(e) for m in ("no single", "HTTP 404", "bad run id")):
-            return None
-        raise RuntimeError("Orca run registry: %s" % e)
+find_run = rejestr.find_run  # HOM-1898: one copy; tests patch this name
 
 
 def run_text(run_id, run=None):
