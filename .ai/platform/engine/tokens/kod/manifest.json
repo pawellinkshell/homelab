@@ -20,6 +20,11 @@
       "mode": "0644"
     },
     {
+      "src": "claude-usage-docker-op.conf",
+      "dest": "/etc/systemd/system/claude-usage.service.d/docker-op.conf",
+      "mode": "0644"
+    },
+    {
       "src": "claude-usage.timer",
       "dest": "/etc/systemd/system/claude-usage.timer",
       "mode": "0644",
