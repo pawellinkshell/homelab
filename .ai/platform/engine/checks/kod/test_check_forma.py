@@ -170,12 +170,25 @@ class PrTests(unittest.TestCase):
         out = cf.commits_findings([("abcdef1234", "Add x", "", None)])
         self.assertTrue(out and out[0].startswith("commit abcdef1: "), out)
 
-    def test_conflict_session_commits(self):  # HOM-1884 A1: PR #1497, the merge passes, the fix commit stops
-        out = cf.commits_findings([
-            ("f54f0c553", "Merge origin/main into hom-1821-stare-sciezki", "", "2026-12-20T21:23:17+01:00"),
-            ("258cde7dc", "Smoke card timestamp and regenerated audit page after merge (HOM-1821)", "",
-             "2026-12-20T21:33:45+01:00")])
-        self.assertTrue(out and all(o.startswith("commit 258cde7: ") for o in out), out)
+    def test_conflict_session_push_gate(self):  # HOM-1884 A1: `check_forma.py commits && git push` of PR #1497
+        with tempfile.TemporaryDirectory() as d:
+            self.addCleanup(setattr, cf, "ROOT", cf.ROOT)
+            cf.ROOT = d
+            c = lambda *a: cf.git("-c", "user.name=t", "-c", "user.email=t@example.com",
+                                  "-c", "commit.gpgsign=false", *a)
+            cf.git("init", "-q", "-b", "main")
+            c("commit", "-q", "--allow-empty", "-m", "chore: base (HOM-1)")
+            c("checkout", "-q", "-b", "pr")
+            c("commit", "-q", "--allow-empty", "-m", "feat: branch work (HOM-1821)")
+            c("checkout", "-q", "main")
+            c("commit", "-q", "--allow-empty", "-m", "fix: newer main (HOM-1879)")
+            c("checkout", "-q", "pr")
+            c("merge", "-q", "--no-ff", "-m", "Merge origin/main into hom-1821-stare-sciezki", "main")
+            rng = "main~1..HEAD"
+            self.assertEqual(cf.main(["commits", "--range", rng]), 0)  # a merge needs no form
+            c("commit", "-q", "--allow-empty", "-m",
+              "Smoke card timestamp and regenerated audit page after merge (HOM-1821)")
+            self.assertEqual(cf.main(["commits", "--range", rng]), 1)  # nonzero: `&& git push` never runs
 
 
 class BodyLinesTests(unittest.TestCase):
