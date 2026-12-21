@@ -4,7 +4,7 @@ description: Where secrets live, the registry in .ai/platform/services/vaultward
 domain: foundations
 code_refs: [.ai/platform/services/vaultwarden/kod/README.md, .ai/platform/standards/secrets/README.md, .ai/infra/compute/claude/kod/README.md, .ai/platform/services/vaultwarden/kod/**, .ai/platform/services/vaultwarden/kod/sekret, .ai/platform/services/vaultwarden/kod/test_sekret.py, .ai/platform/engine/checks/kod/check_secrets.py, .ai/platform/engine/checks/kod/test_check_secrets.py]
 docs: [.ai/platform/services/vaultwarden/kod/README.md, .ai/platform/standards/secrets/README.md, .ai/infra/nodes/network/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-21T15:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-21T14:40:00Z}
 stale_after: "2027-02-11"
 ---
 # Secrets: registry, vault, agent rules
