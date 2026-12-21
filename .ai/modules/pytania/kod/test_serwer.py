@@ -483,7 +483,7 @@ class Atrapa(unittest.TestCase):
     def test_full_round_trip_over_http(self):
         with tempfile.TemporaryDirectory() as d:
             fake = os.path.join(d, "claude")
-            with open(fake, "w") as f:
+            with open(fake, "w", encoding="utf-8") as f:
                 f.write("#!/usr/bin/env python3\nimport json, sys\n"
                         "t = sys.stdin.buffer.read().decode('utf-8')\n"
                         "if 'Narzędzie:' in t:\n    r = {'odpowiedz': 'Gotowe.'}\n"
@@ -494,7 +494,7 @@ class Atrapa(unittest.TestCase):
                 with open(fake + ".cmd", "w") as f:
                     f.write(f'@"{sys.executable}" "{fake}" %*\n')
                 fake += ".cmd"
-            tok =os.path.join(d, "tok")
+            tok = os.path.join(d, "tok")
             with open(tok, "w") as f:
                 f.write("t")
             patches = [mock.patch.object(serwer, "CLAUDE", fake), mock.patch.object(serwer, "TOKEN_PLIK", tok),
