@@ -29,7 +29,7 @@ OPEN_BOTH = [(ADGUARD, 53, "DNS AdGuard"), (ROUTER, 53, "DNS router"),
              (APPS, 8130, "Paperless MCP"), (PVE, 22, "pve-op / ssh pve"),
              (KRYTYCZNE, 22, "ssh krytyczne / sejf-tunel")]
 # Ports that answer on the LAN today and must be refused once the firewall is on.
-CLOSED_BOTH = [(APPS, 2283, "Immich"), (APPS, 8000, "Paperless"), (KRYTYCZNE, 3000, "Homepage"),
+CLOSED_BOTH = [(KRYTYCZNE, 3000, "Homepage"),
                (KRYTYCZNE, 3001, "panel Dom"), (KRYTYCZNE, 8080, "hoststats"),
                (KRYTYCZNE, 8160, "Beszel"), (KRYTYCZNE, 8170, "Gatus"),
                (APPS, 8096, "Jellyfin"), (APPS, 4533, "Navidrome"),
@@ -45,7 +45,9 @@ EXPECT = {
                              (APPS, 10301, "Whisper (smoke pytania)"),
                              (ORCA, 80, "Caddy: rejestr Orca /orca/"),
                              (ORCA, 22, "ssh CT 104: odczyt transkrypcji do Langfuse (HOM-1433)"),
-                             ("192.168.51.27", 3000, "Langfuse (langfuse-import, HOM-519)")],
+                             ("192.168.51.27", 3000, "Langfuse (langfuse-import, HOM-519)"),
+                             (APPS, 8000, "Paperless (test logowania agent-e2e, HOM-642)"),
+                             (APPS, 2283, "Immich (test logowania agent-e2e, HOM-642)")],
         "closed": CLOSED_BOTH,
     },
     "192.168.51.16": {  # CT 104
@@ -54,7 +56,8 @@ EXPECT = {
                                  (APPS, 22, "ssh docker"), (APPS, 8100, "Firefly"),
                                  (APPS, 10200, "Piper"), (APPS, 10300, "Speech-to-Phrase"),
                                  (APPS, 10301, "Whisper"),
-                                 ("192.168.51.27", 3000, "Langfuse (tylko CT 103)")],
+                                 ("192.168.51.27", 3000, "Langfuse (tylko CT 103)"),
+                                 (APPS, 8000, "Paperless (tylko CT 103)"), (APPS, 2283, "Immich (tylko CT 103)")],
     },
 }
 
