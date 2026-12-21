@@ -784,6 +784,16 @@ class ManifestValidation(unittest.TestCase):
         for comp in POL["deploy"]["components"]:
             po.validate_manifest(repo_manifest(comp), comp, POL)
 
+    def test_orca_requires_its_auth_env(self):
+        """HOM-1612 A2: Caddy's orca-auth drop-in needs the owner-made env file."""
+        self.assertIn("/etc/caddy/orca-auth.env", repo_manifest("orca")["requires"])
+
+    def test_requires_must_be_absolute_paths(self):
+        for req in ("/etc/x", ["etc/x"], ["/etc/../x"], [1], ["/a/b/c"] * 41):
+            with self.subTest(req=req), self.assertRaises(po.Deny):
+                po.validate_manifest({**manifest(["104"], [fe("/etc/caddy/Caddyfile")]),
+                                      "requires": req}, "orca", POL)
+
     def test_plan_component_checks(self):
         for text in ("deploy pve-op", "deploy claude-gate", "deploy homepage", "deploy Orca",
                      "deploy orca/x", "deploy ../orca", "deploy", "deploy orca x",
@@ -906,6 +916,8 @@ class DeployBase(unittest.TestCase):
                     out = cur[0] if cmd[0] == "cat" else cmd[2].replace(
                         "%a", f"{int(cur[1], 8):o}").replace("%u", owner).replace(
                         "%F", "regular file") + "\n"
+            elif cmd[:2] == ["test", "-f"]:
+                rc = 0 if (ct, path) in self.ct else 1
             elif cmd[0] == "install":
                 self.dirs[(ct, path)] = cmd[cmd.index("-o") + 1]
             elif cmd[0] == "rm":
@@ -1167,6 +1179,34 @@ class Deploy(DeployBase):
         tail = [c[4:] for c in self.calls if c[:2] == ["pct", "exec"] and c[4] == "systemctl"]
         self.assertEqual(tail, [["systemctl", "restart", "--", "caddy.service"],
                                 ["systemctl", "is-active", "--quiet", "--", "caddy.service"]])
+
+    def test_missing_required_host_file_installs_and_restarts_nothing(self):
+        """HOM-1612 A1: a file in `requires` is missing on a target: deploy fails with its path."""
+        m = {"targets": ["104"], "requires": ["/etc/caddy/orca-auth.env"], "files": [
+            fe("/etc/caddy/Caddyfile", src="Caddyfile", restart=["caddy.service"])]}
+        self.commit({".ai/platform/engine/orca/kod/manifest.json": m,
+                     ".ai/platform/engine/orca/kod/Caddyfile": ":80\n"})
+        rc, out = self.main("deploy", "orca")
+        self.assertEqual(rc, 4, out)
+        self.assertIn("/etc/caddy/orca-auth.env", out)
+        self.assertEqual(self.last()["decision"], "denied")
+        self.assertEqual(self.ct, {})
+        self.assertFalse([c for c in self.calls if "systemctl" in c or c[:2] == ["pct", "push"]])
+        self.assertFalse(os.path.exists(po.BACKUP_DIR))
+        self.ct[("104", "/etc/caddy/orca-auth.env")] = (b"K=v\n", "0600")
+        rc, out = self.main("deploy", "orca")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.ct[("104", "/etc/caddy/Caddyfile")][0], b":80\n")
+        # on pve the check reads the host root
+        self.commit({"deploy/update-report/manifest.json": {**self.UR, "requires": ["/etc/x/k.env"]},
+                     "deploy/update-report/update-report": "#!/bin/sh\n",
+                     "deploy/update-report/update-report.timer": "[Timer]\n"})
+        rc, out = self.main("deploy", "update-report")
+        self.assertEqual(rc, 4, out)
+        self.assertFalse(os.path.exists(self.host("/usr/local/sbin/update-report")))
+        os.makedirs(self.host("/etc/x"))
+        open(self.host("/etc/x/k.env"), "w").close()
+        self.assertEqual(self.main("deploy", "update-report")[0], 0)
 
     def test_failed_restart_reports_backup(self):
         m = {"targets": ["104"], "files": [

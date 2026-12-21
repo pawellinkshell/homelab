@@ -136,7 +136,7 @@ ssh pve-op deploy orca        # instalacja, daemon-reload, restart usług z mani
 
 **Katalog stosu lub komponentu.** `pve-op` szuka w `main` katalogu `<x>/kod/` kolejno w `.ai/modules/`, `.ai/platform/engine/`, `.ai/platform/services/`, `.ai/infra/updates/` i `.ai/infra/compute/` (lista `KORZENIE`, [HOM-1670](https://linear.app/pawel-linkshell-homelab/issue/HOM-1670)); bierze manifest i wszystkie pliki `<x>` z pierwszego znalezionego, inaczej z `deploy/<x>/` ([HOM-1156](https://linear.app/pawel-linkshell-homelab/issue/HOM-1156)). `.ai/modules/` jest pierwszy, bo `.ai/infra/compute/<x>/` może mieć tę samą nazwę co stos (langfuse, iphone-kopia), a trzyma tylko konfigurację kontenera. Nigdy nie miesza obu miejsc. Dotyczy to `deploy`, `app-deploy`, ich `-diff`, `drift`, `diag … sums`, `can-i` i manifestów do testów `self-update`. Lista dozwolonych nazw (`policy.toml`) i kontrola manifestu są te same dla obu miejsc. Sam `pve-op` i `claude-gate` są czytane tylko z `deploy/`. Funkcja jest kopią z `.ai/platform/services/smoke/kod/stosy.py`; test w `test_pve_op.py` pilnuje, że obie dają ten sam wynik.
 
-**Manifest.** `deploy/<komponent>/manifest.json` w repo: cele (`pve` albo numery CT), pliki (`src` w katalogu komponentu, `dest`, `mode`) i usługi (`restart` przy zmianie pliku, `enable` dla timerów). Komponent musi być na liście `[deploy]` w `policy.toml`. Przykład: [`.ai/platform/engine/orca/kod/manifest.json`](../../../engine/orca/kod/manifest.json).
+**Manifest.** `deploy/<komponent>/manifest.json` w repo: cele (`pve` albo numery CT), pliki (`src` w katalogu komponentu, `dest`, `mode`) i usługi (`restart` przy zmianie pliku, `enable` dla timerów), opcjonalnie `requires`: pliki, które musi mieć każdy cel, a których manifest nie instaluje (np. sekret od właściciela). Brak któregoś = `deploy` kończy się kodem 4 z jego ścieżką i niczego nie instaluje ani nie restartuje; sprawdzane jest tylko istnienie, treść nie jest czytana ([HOM-1612](https://linear.app/pawel-linkshell-homelab/issue/HOM-1612)). Komponent musi być na liście `[deploy]` w `policy.toml`. Przykład: [`.ai/platform/engine/orca/kod/manifest.json`](../../../engine/orca/kod/manifest.json).
 
 | Komponent | Cel | Usługi |
 |---|---|---|
@@ -160,7 +160,7 @@ Poza `deploy`: `pve-op` i `claude-gate` (lista zakazanych w kodzie), stosy Docke
 - na hoście odmowa, gdy na ścieżce jest link symboliczny; w CT ścieżka musi się rozwiązywać sama na siebie (`realpath`);
 - `restart` tylko dla usług z `restart_units` w polityce albo takich, których plik instaluje ten manifest; `enable` tylko dla tych drugich.
 
-**Przebieg:** pobranie `main` → walidacja manifestu → porównanie treści i uprawnień z celem → warunki wstępne → (cień: tylko wypis) → kopia starych plików → zapis (plik tymczasowy i podmiana) → `daemon-reload` przy zmianie plików systemd → `enable --now` → `restart` → `is-active`. Niezmienione pliki nie powodują restartu.
+**Przebieg:** pobranie `main` → walidacja manifestu → porównanie treści i uprawnień z celem → pliki `requires` → warunki wstępne → (cień: tylko wypis) → kopia starych plików → zapis (plik tymczasowy i podmiana) → `daemon-reload` przy zmianie plików systemd → `enable --now` → `restart` → `is-active`. Niezmienione pliki nie powodują restartu.
 
 #### Wycofanie (`deploy-rollback`)
 
