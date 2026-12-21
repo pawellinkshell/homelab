@@ -208,8 +208,8 @@ class Route(unittest.TestCase):
         with urllib.request.urlopen(f"{base}/wykres/dyski?zakres=7d") as r:
             self.assertTrue(r.headers["Content-Type"].startswith("text/html"))
             csp = r.headers["Content-Security-Policy"]
-            # HOM-337: the admin panel embeds charts from LAN http:// and from https://lab.home:3000
-            self.assertIn("frame-ancestors http://192.168.51.26:3000 https://lab.home:3000", csp)
+            # HOM-337/621: the admin panel embeds charts from https://lab.home:3000 (first) and LAN http://
+            self.assertIn("frame-ancestors https://lab.home:3000 http://192.168.51.26:3000", csp)
             self.assertIn("WD 12 TB", r.read().decode())
         with self.assertRaises(urllib.error.HTTPError):
             urllib.request.urlopen(f"{base}/wykres/nic")
@@ -223,7 +223,7 @@ class Route(unittest.TestCase):
         h = laduj.hoststats({"HOSTSTATS_DB": os.path.join(tmp.name, "x.db")})
         for origin in ("http://192.168.51.26:3000", "https://lab.home:3000"):
             self.assertEqual(h.cors(origin)["Access-Control-Allow-Origin"], origin)
-        self.assertEqual(h.cors("https://zly.example")["Access-Control-Allow-Origin"], "http://192.168.51.26:3000")
+        self.assertEqual(h.cors("https://zly.example")["Access-Control-Allow-Origin"], "https://lab.home:3000")
         self.assertEqual(h.cors(None)["Vary"], "Origin")
 
 

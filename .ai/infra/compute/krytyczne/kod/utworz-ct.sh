@@ -41,10 +41,18 @@ echo "== Docker, account claude, ssh (ct/setup.sh)"
 pct exec "$CTID" -- rm -rf /root/krytyczne-setup
 pct exec "$CTID" -- mkdir -p /root/krytyczne-setup
 pct push "$CTID" ct/setup.sh /root/krytyczne-setup/setup.sh --perms 0755
+pct push "$CTID" ../../docker/kod/instaluj-docker-apt.sh /root/krytyczne-setup/instaluj-docker-apt.sh --perms 0755
 pct push "$CTID" ct/claude.pub /root/krytyczne-setup/claude.pub --perms 0644
 pct push "$CTID" 53krytyczne-docker /root/krytyczne-setup/53krytyczne-docker --perms 0644
 pct exec "$CTID" -- /root/krytyczne-setup/setup.sh
 pct exec "$CTID" -- rm -rf /root/krytyczne-setup
+
+echo "== panel :3000 only from Caddy and the gate (ct/panel-3000.service, HOM-621)"
+pct push "$CTID" ct/panel-3000.service /etc/systemd/system/panel-3000.service --perms 0644
+pct exec "$CTID" -- systemctl daemon-reload
+pct exec "$CTID" -- systemctl enable panel-3000.service >/dev/null 2>&1
+pct exec "$CTID" -- systemctl restart panel-3000.service
+pct exec "$CTID" -- sh -c "iptables -S DOCKER-USER; iptables -S PANEL-3000"
 
 echo "== unattended-upgrades"
 ../../../updates/unattended-upgrades/kod/install.sh "$CTID"  # ../../../ = .ai/infra

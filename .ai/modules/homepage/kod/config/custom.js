@@ -1,25 +1,10 @@
 // Adresy API zależne od tego, jak otwarto panel (HOM-337). Pod https://lab.home:3000 (Caddy w CT 107,
 // logowanie grupą admin) przeglądarka nie wczyta http://, więc hoststats i claude-gate idą przez
 // bloki Caddy https://lab.home:8080 i :8765; w LAN po http:// zostają stare adresy. Ramki wykresów
-// z services.yaml (http://192.168.51.26:8080/wykres/…) przepisujemy na https po ich pojawieniu się.
+// mają w services.yaml od razu https://lab.home:8080 (HOM-621).
 window.HL_HTTPS = location.protocol === "https:";
 window.HL_HOSTSTATS = window.HL_HTTPS ? "https://lab.home:8080" : "http://192.168.51.26:8080";
 window.HL_GATE = window.HL_HTTPS ? "https://lab.home:8765" : "http://192.168.51.10:8765";
-(function () {
-  if (!window.HL_HTTPS) return;
-  const LAN = "http://192.168.51.26:8080/";
-  function fix() {
-    document.querySelectorAll('iframe[src^="' + LAN + '"]').forEach((f) => {
-      f.src = window.HL_HOSTSTATS + "/" + f.getAttribute("src").slice(LAN.length);
-    });
-  }
-  function start() {
-    fix();
-    new MutationObserver(fix).observe(document.body, { childList: true, subtree: true });
-  }
-  if (document.body) start();
-  else document.addEventListener("DOMContentLoaded", start);
-})();
 
 // Świeży wygląd po wdrożeniu (HOM-300). Homepage podaje custom.css i custom.js bez Cache-Control
 // i bez wersji w adresie, więc Safari na iPhonie potrafi trzymać stary custom.css przy nowym

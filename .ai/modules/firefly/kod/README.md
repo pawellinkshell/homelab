@@ -688,7 +688,7 @@ Stałe opłaty (raty, prąd, woda, internet, czynsz, ogrzewanie, podatki, ubezpi
 
 ### Strona „Kredyty i pożyczki” na Homepage
 
-Strona [„Kredyty i pożyczki”](http://192.168.51.26:3000/#kredyty-i-pożyczki) pokazuje kafelek każdego **aktywnego** zobowiązania z Firefly III ([HOM-540](https://linear.app/pawel-linkshell-homelab/issue/HOM-540)). Nic nie jest wpisane na sztywno: kontener `dokumenty` (w `/opt/firefly`) co 30 minut czyta Firefly III (tylko odczyt) i zapisuje `stan/kredyty.json`.
+Strona [„Kredyty i pożyczki”](https://lab.home:3000/#kredyty-i-pożyczki) pokazuje kafelek każdego **aktywnego** zobowiązania z Firefly III ([HOM-540](https://linear.app/pawel-linkshell-homelab/issue/HOM-540)). Nic nie jest wpisane na sztywno: kontener `dokumenty` (w `/opt/firefly`) co 30 minut czyta Firefly III (tylko odczyt) i zapisuje `stan/kredyty.json`.
 
 - **Do spłaty** = saldo zobowiązania w Firefly III.
 - **Rata** = kwota z subskrypcji ostatniej spłaconej raty (dla hipoteki przedział kwot z subskrypcji).

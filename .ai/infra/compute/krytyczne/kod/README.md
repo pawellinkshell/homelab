@@ -7,10 +7,11 @@
 | Kontener | CT 109 `krytyczne`, Debian 13, unprivileged, `nesting=1`, `keyctl=1`, `onboot=1` |
 | Zasoby | 2 rdzenie, 2 GiB RAM + 512 MiB swap, dysk 16 GB (`local-lvm`) |
 | Adres | `192.168.51.26`, MAC `BC:24:11:6C:09:26`, `krytyczne.home` (rezerwacja na routerze) |
-| Oprogramowanie | Docker Engine z repozytorium docker.com, rotacja logów kontenerów (10 MB × 3), `live-restore` |
+| Oprogramowanie | Docker Engine z repozytorium docker.com (wspólny `instaluj-docker-apt.sh` z [`docker/kod`](../../docker/kod/README.md), wgrywany przez `utworz-ct.sh`), rotacja logów kontenerów (10 MB × 3), `live-restore` |
 | Dostęp agenta | konto `claude` (grupa `docker`), klucz `claude@ct103-homelab-agent` tylko z `192.168.51.15`; w CT 103 `ssh krytyczne`. SSH tylko kluczem, bez roota |
 | Kopia | nocny `vzdump` (`all=1`) |
 | Aktualizacje | `unattended-upgrades` (tylko security + Docker, `53krytyczne-docker`); obrazy: Renovate (WUD widzi tylko Dockera CT 101, osobne zadanie) |
+| Zapora | `panel-3000.service`: port `3000` (panel admina) tylko z `192.168.51.24` (Caddy) i `192.168.51.25` (bramka), reszta LAN dostaje odmowę ([HOM-621](https://linear.app/pawel-linkshell-homelab/issue/HOM-621)); wycofanie: `systemctl disable --now panel-3000` |
 | Panel | kafelek „Usługi krytyczne (CT 109)” w grupie „Hosty”, wiersz „CT 109” w „Systemy” |
 
 ## Etapy
