@@ -248,7 +248,7 @@ SRC = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._@-]{0,63}(/[A-Za-z0-9_][A-Za-z0-9._@-
 MODE = re.compile(r"0[0-7][0-7][0145]")  # no setuid/setgid/sticky, not world-writable
 SYSTEMD_DIR = "/etc/systemd/system/"
 DROPIN = re.compile(r"/etc/systemd/system/([^/]+)\.d/[A-Za-z0-9_][A-Za-z0-9._-]*\.conf")
-MANIFEST_KEYS = {"description", "targets", "files"}
+MANIFEST_KEYS = {"description", "targets", "files", "requires"}
 FILE_KEYS = {"src", "dest", "mode", "restart", "enable"}
 MAX_FILES = 40
 MAX_TARGETS = 10    # unattended-upgrades: CT 101-110 (HOM-420, HOM-519)
@@ -624,8 +624,12 @@ def validate_manifest(m, comp, pol, now=None):
     if comp in DEPLOY_DENY_COMPONENTS:
         raise Deny(f"deploy of {comp} is tier 3 (deny list)")
     if not isinstance(m, dict) or set(m) - MANIFEST_KEYS or not {"targets", "files"} <= set(m):
-        raise Deny("manifest: keys must be targets, files (and optional description)")
+        raise Deny("manifest: keys must be targets, files (and optional description, requires)")
     targets, files = m["targets"], m["files"]
+    req = m.get("requires", [])  # host files the component needs but never installs (HOM-1612)
+    if not isinstance(req, list) or len(req) > MAX_FILES or not all(
+            isinstance(x, str) and DEST.fullmatch(x) and ".." not in x for x in req):
+        raise Deny(f"manifest: requires must be a list of at most {MAX_FILES} absolute paths")
     if not isinstance(targets, list) or not 1 <= len(targets) <= MAX_TARGETS \
             or len(set(map(str, targets))) != len(targets):
         raise Deny(f"manifest: targets must be a list of 1..{MAX_TARGETS} distinct names")
@@ -915,6 +919,13 @@ def host_path(dest):
     return path
 
 
+def host_has(t, path):
+    """A regular file exists at path on target t (existence only: it may hold a secret)."""
+    if t == "pve":
+        return os.path.isfile(HOST_ROOT + path)
+    return run(in_guest(t, ["test", "-f", path]), 60, capture=True).returncode == 0
+
+
 def read_current(t, dest):
     """(bytes or None, mode string or None) of dest on target t."""
     return read_owned(t, dest)[:2]
@@ -1010,8 +1021,8 @@ def deploy(p, pol, now, entry, mode):
     commit = fetch_main()
     entry["commit"] = commit
     print(f"{comp}: origin/main {commit[:12]}")
-    targets, files = validate_manifest(load_manifest(commit, comp), comp, pol,
-                                       now if apply else None)
+    m = load_manifest(commit, comp)
+    targets, files = validate_manifest(m, comp, pol, now if apply else None)
     changes = []  # (target, file, new, old, old_mode)
     for t in targets:
         for f in files:
@@ -1041,6 +1052,10 @@ def deploy(p, pol, now, entry, mode):
         return finish(entry, 0, "no changes")
     if not apply:
         return finish(entry, 0, f"{len(changes)} file(s) differ")
+    missing = [f"{t}:{x}" for t in targets for x in m.get("requires", []) if not host_has(t, x)]
+    if missing:
+        return finish(entry, 4, "required host file(s) missing, nothing installed: "
+                      + ", ".join(missing))
     for t, verb, u in actions:
         cond = pol["preconditions"].get(f"{t}:{u}") if verb == "restart" else None
         if cond and (why := check_precondition(cond)):

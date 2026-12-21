@@ -5,7 +5,7 @@ Silnik przebiegów agentów w CT 104 to Orca (`orcad`, rejestr przebiegów `orca
 | Plik | Cel w CT 104 |
 |---|---|
 | `Caddyfile` | `/etc/caddy/Caddyfile` — `:80` z basic auth; `/orca/*` → rejestr Orca `127.0.0.1:4322`, reszta odpowiada 404; bez hasła tylko `/orca/zdrowie` → zdrowie rejestru Orca dla Homepage i Gatus (HOM-1106) |
-| `caddy-orca-auth.conf` | `/etc/systemd/system/caddy.service.d/orca-auth.conf` — wczytuje `/etc/caddy/orca-auth.env`; brak pliku = Caddy nie startuje |
+| `caddy-orca-auth.conf` | `/etc/systemd/system/caddy.service.d/orca-auth.conf` — wczytuje `/etc/caddy/orca-auth.env`; brak pliku = Caddy nie startuje, więc manifest ma go w `requires` i `deploy orca` bez niego odmawia (HOM-1612) |
 | `orca-rejestr-http` | `/usr/local/lib/orca-rejestr/orca-rejestr-http` (755, root) — rejestr przebiegów Orca po HTTP dla CT 103 (HOM-659), opis niżej |
 | `orca-rejestr.service` | `/etc/systemd/system/orca-rejestr.service` — serwer rejestru jako `dev`, tylko `127.0.0.1:4322`, za Caddy pod `/orca/` |
 | `orcad-start` | `/usr/local/lib/orca-rejestr/orcad-start` (755, root) — launcher serwera Orca `orcad` w CT 104 bez laptopa (HOM-1186): `condition` / `start` / `wait` / `health`; zostawia te same pliki co start z laptopa, więc Orca używa działającego serwera |
