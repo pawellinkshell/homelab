@@ -242,7 +242,7 @@ Krok 2 ([HOM-625](https://linear.app/pawel-linkshell-homelab/issue/HOM-625)), `c
 
 1. Skrypt `ct101-op` z zamkniętą listą z sekcji wyżej, log każdego wywołania (`journalctl -t ct101-op` w CT 101). Wpis w `sudoers` okazał się zbędny (stan wyżej).
 2. Nowy klucz `id_ed25519_ct101_op` z wymuszonym poleceniem w CT 101 (szczegóły w README komponentu, link wyżej).
-3. Timery po kolei przechodzą na `docker-op` (zmienne `CU_SSH_HOST`, `LANGFUSE_SSH_HOST` już istnieją; `wdroz.py`, `smoke.py`, `sprzatanie.py`, `zdarzenia-hostow`, `przejecia.py` dostają taką samą zmienną). Każdy po przełączeniu: jeden przebieg próbny (`przejecia.py --proba`, `sprzatanie.py --sucho`, `zdarzenia-hostow --dry-run`; `wdroz.py` i `smoke.py` nie mają trybu próbnego, więc ręczne wywołanie dla jednego stosu i odczyt wyniku) i jeden prawdziwy, potem następny.
+3. Timery po kolei przechodzą na `docker-op` (zmienne `CU_SSH_HOST`, `LANGFUSE_SSH_HOST` już istnieją; `wdroz.py`, `smoke.py`, `sprzatanie.py`, `zdarzenia-hostow`, `przejecia.py` dostają taką samą zmienną). Każdy po przełączeniu: jeden przebieg próbny (`przejecia.py --proba`, `sprzatanie.py --sucho`, `zdarzenia-hostow --dry-run`; `wdroz.py` i `smoke.py` nie mają trybu próbnego, więc ręczne wywołanie dla jednego stosu i odczyt wyniku) i jeden prawdziwy, potem następny. Sprzątanie obrazów przełączone: `homelab-sprzatanie` (nakładka `homelab-sprzatanie-docker-op.conf`, [HOM-1929](https://linear.app/pawel-linkshell-homelab/issue/HOM-1929)).
 4. Gdy wszystkie timery są na `docker-op`, klucz `docker` przestaje być potrzebny bez człowieka; można rozważyć wyłączanie go poza sesją (osobne zadanie).
 
 ### Poza zakresem
