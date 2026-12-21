@@ -4,7 +4,7 @@ description: Module iphone-kopia - the nightly encrypted iPhone backup (ideviceb
 parent: data-continuity
 code_refs: [.ai/modules/iphone-kopia/kod/**, .ai/infra/compute/iphone-kopia/kod/**]
 docs: [.ai/modules/iphone-kopia/kod/README.md, .ai/platform/services/nightly-backup/kod/README.md, .ai/domains/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-19T19:31:03Z}
+generated: {by: claude-code/homelab, at: 2026-12-21T18:40:00Z}
 stale_after: "2027-03-04"
 ---
 # Module: iphone-kopia
@@ -12,7 +12,7 @@ stale_after: "2027-03-04"
 Tier 2 module of domain [data-continuity](okf:domains/data-continuity) (context `backup`): a full encrypted iPhone backup every night instead of iCloud Backup (HOM-120); photos are in Immich, this holds the rest. Host: CT 201 on the ASUS ([compute](okf:infra/compute/iphone-kopia), [node](okf:infra/nodes/asus)). Computed facts: [generated.md](@/generated.md); agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md); procedure: [night-check](@/skills/night-check/SKILL.md). Sources in brackets.
 
 ## Facts
-- State: live, read on the ASUS 2026-12-06: CT 201 running, timer active; phone paired 2026-11-15 per HOM-120 (not re-checked); first full backup not recorded (HOM-120 steps 7-12 open); owner decided 2026-11-23 to move to an evening backup with a notification; CT fault open in HOM-1147. [HOM-1099; HOM-120; `.ai/platform/services/nightly-backup/kod/README.md`; compute card]
+- State: live, read on the ASUS 2026-12-06: CT 201 running, timer active; phone paired 2026-11-15 per HOM-120 (not re-checked); first full backup not recorded (HOM-120 steps 7-12 open); owner decided 2026-11-23 to move to an evening backup with a notification; CT systemd fault fixed with `nesting=1` 2026-12-21 (HOM-1147). [HOM-1099; HOM-120; `.ai/platform/services/nightly-backup/kod/README.md`; compute card]
 - Night: `iphone-kopia-noc.timer` on the ASUS at 02:05 (`Persistent=false`, a daytime start never backs up) runs `iphone-kopia-noc`: starts CT 201 if needed, then `pct exec 201 -- iphone-kopia`; phone absent (exit 3) → retry every 20 min, no new attempt after 04:15; two errors or encryption off (exit 4) stop. [`.ai/modules/iphone-kopia/kod/asus/iphone-kopia-noc.timer`; `asus/iphone-kopia-noc`]
 - One attempt in the CT: cable first, then Wi-Fi (netmuxd, mDNS); refuses to back up when `WillEncrypt` is not `true`; after `idevicebackup2` requires a fresh `Status.plist` and `IsEncrypted` in `Manifest.plist`; writes `/srv/iphone/stan.json` (`wynik`, `ostatnia_udana`); on success POSTs to the HA webhook in `/etc/iphone-kopia/ha.webhook`. [`.ai/infra/compute/iphone-kopia/kod/ct/iphone-kopia`]
 - Data: WD12 `/mnt/datastore/wd12/iphone-kopia` (in the CT `/srv/iphone`, `mp0` with `backup=0`): `kopia/<UDID>/` one current state, `lockdown/` pairing records (survive a CT rebuild), `stan.json`. A folder beside the PBS datastore, not in it. [README „Jak działa”; `ct/netmuxd.service`]
