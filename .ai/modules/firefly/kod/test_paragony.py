@@ -427,6 +427,18 @@ class Waluta(Baza):
         self.assertEqual(self.spliit.nbp, [])
         self.assertIn("kwota ściągnięta z konta", e["notes"])
 
+    def test_deposit_out_matches_bank_on_whole_receipt(self):
+        """HOM-1247: the bank charged the whole receipt; only the amount to settle is converted."""
+        with sqlite3.connect(self.plik) as w:
+            w.execute("UPDATE paragony SET suma_gr = 2100 WHERE dokument = 599")
+            w.execute(f"INSERT INTO pozycje VALUES (599, 3, 'Pfand', 'pfand', 1, 700, '{p.KAUCJA}')")
+        self.linkuj({"currency_code": "PLN", "amount": "-90.15", "foreign_currency_code": "EUR",
+                     "foreign_amount": "21.00", "tags": [], "transaction_journal_id": "9"})
+        w = p.wyslij(599, self.db, self.dbp, self.spliit)
+        e = self.spliit.wydatki[w["expense_id"]]
+        self.assertEqual((e["amount"], e["originalAmount"]), (6010, 1400))   # 14.00 of 21.00 EUR
+        self.assertEqual(self.spliit.nbp, [])
+
     def test_estimate_or_other_payment_in_firefly_falls_back_to_nbp(self):
         for tx in ({"currency_code": "PLN", "amount": "59.40", "tags": ["kurs-szacowany"]},
                    {"currency_code": "PLN", "amount": "80.00", "foreign_currency_code": "EUR", "foreign_amount": "19.00"},
