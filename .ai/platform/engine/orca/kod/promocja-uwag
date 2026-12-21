@@ -45,7 +45,7 @@ PROJECT = "Dark factory"
 MIN_PRS = 3
 EXAMPLES = 3
 EXAMPLE_CHARS = 220
-DAY_LIMIT = 500           # PRs per one-day slice; a full slice would be silently cut
+SLICE_LIMIT = 500         # PRs per search slice; a full slice is halved, never cut
 GIVE_UP_DAYS = 3
 ACTIVE = {"queued", "pending", "running", "waiting", "starting"}
 ENDED = {"done", "failed", "cancelled", "canceled"}
@@ -186,22 +186,32 @@ def previous_week(day):
 def fetch(since):
     """PRs updated on or after `since`, in one-day slices (GitHub search stops at 1000).
     A comment made in the window bumps updatedAt to that day or later, so none is missed."""
-    # shortcut: gh pr list returns at most 100 comments per PR; page with `gh api` if a PR gets there
     prs = {}
     day = since
     while day <= dt.datetime.now(dt.timezone.utc).date():
-        r = subprocess.run([GH, "pr", "list", "--state", "all", "--search",
-                            "updated:%s..%s" % (day, day), "--limit", str(DAY_LIMIT),
-                            "--json", "number,comments"],
-                           capture_output=True, text=True, timeout=300, cwd=ROOT)
-        if r.returncode:
-            raise RuntimeError("gh pr list: %s" % r.stderr.strip()[:300])
-        got = json.loads(r.stdout)
-        if len(got) >= DAY_LIMIT:
-            raise RuntimeError("gh pr list: %s hits the limit of %d PRs" % (day, DAY_LIMIT))
-        prs.update((p["number"], p) for p in got)
+        start = dt.datetime.combine(day, dt.time(), dt.timezone.utc)
+        prs.update((p["number"], p) for p in fetch_slice(start, start + dt.timedelta(days=1)))
         day += dt.timedelta(days=1)
     return list(prs.values())
+
+
+def fetch_slice(start, end):
+    """PRs updated in [start, end); a full slice is split in halves (HOM-1901), a full second fails."""
+    # shortcut: gh pr list returns at most 100 comments per PR; page with `gh api` if a PR gets there
+    span = "%s..%s" % (start.isoformat(timespec="seconds"),
+                       (end - dt.timedelta(seconds=1)).isoformat(timespec="seconds"))
+    r = subprocess.run([GH, "pr", "list", "--state", "all", "--search", "updated:" + span,
+                        "--limit", str(SLICE_LIMIT), "--json", "number,comments"],
+                       capture_output=True, text=True, timeout=300, cwd=ROOT)
+    if r.returncode:
+        raise RuntimeError("gh pr list: %s" % r.stderr.strip()[:300])
+    got = json.loads(r.stdout)
+    if len(got) < SLICE_LIMIT:
+        return got
+    if end - start <= dt.timedelta(seconds=1):
+        raise RuntimeError("gh pr list: %s hits the limit of %d PRs" % (span, SLICE_LIMIT))
+    mid = (start + (end - start) / 2).replace(microsecond=0)
+    return fetch_slice(start, mid) + fetch_slice(mid, end)
 
 
 def load_state():

@@ -113,6 +113,41 @@ class Result(unittest.TestCase):
         self.assertIsNone(pu.parse_result("no marker"))
 
 
+class Fetch(unittest.TestCase):
+    """HOM-1901 A1: a day with 500+ updated PRs is fetched whole, never cut."""
+
+    def gh(self, updated):
+        """Stub `gh pr list --search updated:A..B --limit N`: matching PRs, cut at N like GitHub."""
+        def bound(text, end):
+            if "T" in text:
+                return dt.datetime.fromisoformat(text)
+            d = dt.datetime.combine(dt.date.fromisoformat(text), dt.time(), dt.timezone.utc)
+            return d + dt.timedelta(days=1, seconds=-1) if end else d
+
+        def run(cmd, **kw):
+            lo, hi = cmd[cmd.index("--search") + 1].split(":", 1)[1].split("..")
+            lo, hi = bound(lo, False), bound(hi, True)
+            got = [pr(n) for n, at in updated if lo <= at <= hi][:int(cmd[cmd.index("--limit") + 1])]
+            return mock.Mock(returncode=0, stdout=json.dumps(got), stderr="")
+        return run
+
+    def test_day_with_more_than_limit_prs_is_fetched_whole(self):
+        day = dt.datetime.now(dt.timezone.utc).date() - dt.timedelta(days=1)
+        start = dt.datetime.combine(day, dt.time(), dt.timezone.utc)
+        updated = [(n, start + dt.timedelta(seconds=n * 61)) for n in range(1, 1201)]
+        updated.append((5000, start + dt.timedelta(days=1, hours=1)))
+        with mock.patch.object(pu.subprocess, "run", self.gh(updated)):
+            got = pu.fetch(day)
+        self.assertEqual(sorted(p["number"] for p in got), [n for n, _ in updated])
+
+    def test_full_one_second_slice_still_refuses(self):
+        day = dt.datetime.now(dt.timezone.utc).date()
+        at = dt.datetime.combine(day, dt.time(3), dt.timezone.utc)
+        with mock.patch.object(pu.subprocess, "run", self.gh([(n, at) for n in range(600)])):
+            with self.assertRaisesRegex(RuntimeError, "hits the limit"):
+                pu.fetch(day)
+
+
 class Cycle(unittest.TestCase):
     def setUp(self):
         d = tempfile.TemporaryDirectory()
