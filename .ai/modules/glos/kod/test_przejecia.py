@@ -171,7 +171,7 @@ class TestPrzejecia(unittest.TestCase):
                 self.assertNotIn("sypialni", c[0][0])
                 self.assertNotIn("kalendarz", c[0][0])
             stan = przejecia.wczytaj_stan(os.path.join(d, "stan.json"))
-            self.assertEqual(len(stan["zgloszone"]), 7)
+            self.assertEqual(len(stan["zgloszone"]), 8)
             # Next run in the same week: nothing new, nothing happens.
             zad.reset_mock(); pr.reset_mock(); kom.reset_mock()
             przejecia.uruchom(DZIENNIK, proba=False, teraz=TERAZ)
