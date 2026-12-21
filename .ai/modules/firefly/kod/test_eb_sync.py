@@ -547,6 +547,8 @@ class FakeFirefly:
                     if any(parts[1] in (s["source_id"], s["destination_id"])
                            and query["start"] <= s["date"][:10] <= query["end"] for s in g["attributes"]["transactions"])]
             return {"data": data, "meta": {"pagination": {"total_pages": 1}}}
+        if method == "GET" and parts[0] == "transactions":
+            return {"data": self.groups.get(parts[1])}
         if method == "GET" and parts[0] == "search":
             ext = query["query"].split('"')[1]
             return {"data": [g for g in self.groups.values()
@@ -616,6 +618,63 @@ class Reconcile(Sandbox):
         self.assertEqual(early["attributes"]["transactions"][0]["type"], "withdrawal")  # before "od"
         # Next run: already a transfer, nothing to do.
         self.assertEqual(e.reconcile(banks, self.TODAY, TOKEN, SINCE, ff=ff, start=datetime.date(2026, 11, 1))["kieszenie"], 0)
+
+    def test_pocket_legs_with_one_bank_id_merge_and_old_id_copies_go(self):
+        h = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-"
+        new_wd = group(20, split(21, "withdrawal", "2026-12-06", "-4.51", 28, 901, "To PLN Subskrybcje", ext=h + "u1"))
+        twin = group(22, split(23, "deposit", "2026-12-06", "4.51", 900, 35, "To PLN Subskrybcje", ext=h.replace("a", "b") + "u1"))
+        old_wd = group(24, split(25, "withdrawal", "2026-12-06", "-4.51", 28, 901, "To PLN Subskrybcje", ext="u1"))
+        reversed_old = group(26, split(27, "transfer", "2026-12-04", "6000", 721, 28, "Przelew", ext="t9"))
+        reversed_new = group(28, split(29, "transfer", "2026-12-04", "6000", 28, 721, "Przelew", ext=h + "t9"))
+        banks = {"revolut": bank(first="2026-11-11", accounts={"uid": 28, "sav": 35}),
+                 "pko": dict(bank(first="2026-11-11", accounts={"k": 721}), nazwa="PKO Bank Polski")}
+        accounts = {"28": {"name": "Revolut – PLN"}, "35": {"name": "Revolut – oszczędności PLN"},
+                    "721": {"name": "PKO BP – karta kredytowa *1692"}}
+        linked_old = group(30, split(31, "withdrawal", "2026-12-05", "-89", 28, 902, "Sklep", ext="s1", url="http://paperless/1"))
+        linked_new = group(32, split(33, "withdrawal", "2026-12-05", "-89", 28, 902, "Sklep", ext=h + "s1"))
+        ff = FakeFirefly([new_wd, twin, old_wd, reversed_old, reversed_new, linked_old, linked_new], accounts)
+        out = e.reconcile(banks, datetime.date(2026, 12, 21), TOKEN, SINCE, ff=ff, start=datetime.date(2026, 11, 11))
+        self.assertEqual((out["kopie"], out["kieszenie"]), (2, 1))
+        # old id copy, twin deposit and the new copy of a leg with a document link gone
+        self.assertEqual(sorted(ff.groups, key=int), ["20", "26", "28", "30"])
+        self.assertEqual(new_wd["attributes"]["transactions"][0]["destination_id"], "35")
+        self.assertEqual(new_wd["attributes"]["transactions"][0]["type"], "transfer")
+        self.assertEqual(out["niepewne"], ["26", "28"])  # same bank id, other direction: only reported
+        self.assertIn(h.replace("a", "b") + "u1", e.load_ledger())
+
+    def test_new_id_legs_of_an_already_merged_transfer_go(self):
+        h = "c" * 64 + "-"
+        merged = group(40, split(41, "transfer", "2026-11-20", "500", 721, 28, "Revolut**4083*", ext="E;77"))
+        new_wd = group(42, split(43, "withdrawal", "2026-11-20", "-500", 721, 901, "Revolut**4083*", ext=h + "E;77"))
+        new_dep = group(44, split(45, "deposit", "2026-11-20", "500", 900, 28, "Top-Up by *1692", ext=h + "rev-z"),
+                        created="2026-11-24T05:30:20+01:00")
+        e.save_ledger({"rev-z": {"konto": "28", "data": "2026-11-20", "grupa": "40", "dodano": "2026-11-21"}})
+        ff = FakeFirefly([merged, new_wd, new_dep], self.ACCOUNTS)
+        out = e.reconcile(self.BANKS, self.TODAY, TOKEN, SINCE, ff=ff)
+        self.assertEqual((out["kopie"], out["polaczone"], out["niepewne"]), (2, 0, []))
+        self.assertEqual(out["odjete"], {"revolut": 1})  # the deposit came in this run
+        self.assertEqual(sorted(ff.groups), ["40"])  # no second transfer
+        self.assertEqual(e.load_ledger()[h + "E;77"]["grupa"], "40")
+        # Next day the importer brings the new-id withdrawal back: the ledger sweep deletes it.
+        ff.groups["46"] = group(46, split(47, "withdrawal", "2026-11-20", "-500", 721, 901, "Revolut**4083*",
+                                          ext=h + "E;77"), created="2026-11-25T05:30:10+01:00")
+        out = e.reconcile(self.BANKS, self.TODAY + datetime.timedelta(days=1), TOKEN, SINCE + 86400, ff=ff)
+        self.assertEqual(sorted(ff.groups), ["40"])
+        self.assertEqual((out["powtorzone"], out["odjete"]), (1, {"pko": 1}))
+
+    def test_fix_groups_saves_json_then_deletes_and_reverses(self):
+        ff = FakeFirefly([group(1, split(2, "transfer", "2026-12-07", "3850", 715, 16, "TRANSFER-IN")),
+                          group(3, split(4, "withdrawal", "2026-12-07", "-3850", 16, 901, "Rata"))], {})
+        self.assertEqual(e.fix_groups(["odwroc:1", "usun:3"], TOKEN, ff=ff, dry=True), {"proba": ["odwroc:1", "usun:3"]})
+        self.assertEqual(len(ff.groups), 2)
+        with self.assertRaises(SystemExit):
+            e.fix_groups(["odwroc:3"], TOKEN, ff=ff, backup_dir=self.tmp.name)
+        out = e.fix_groups(["odwroc:1", "usun:3"], TOKEN, ff=ff, backup_dir=self.tmp.name)
+        with open(out["kopia"]) as f:
+            self.assertEqual([g["id"] for g in json.load(f)], ["1", "3"])
+        self.assertEqual(sorted(ff.groups), ["1"])
+        t = ff.groups["1"]["attributes"]["transactions"][0]
+        self.assertEqual((t["source_id"], t["destination_id"]), ("16", "715"))
 
     def test_dry_run_changes_nothing(self):
         ff = FakeFirefly(ff_groups(), self.ACCOUNTS)
