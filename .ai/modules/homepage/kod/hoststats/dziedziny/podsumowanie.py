@@ -119,7 +119,7 @@ LINEAR_LABEL = "czeka-na-właściciela"
 LINEAR_LIST = "https://linear.app/pawel-linkshell-homelab/team/HOM/active"
 GITHUB_HOME_REPO = "pawellinkshell/homelab"
 IMPORTER_URL = "https://finanse.tail5ef6d5.ts.net:8443"
-UPDATES_PAGE = "http://192.168.51.26:3000/#kopie-i-aktualizacje"
+UPDATES_PAGE = "https://lab.home:3000/#kopie-i-aktualizacje"
 CLICK_UPDATES = (("homeassistant", "Home Assistant OS", "http://192.168.51.11/config/updates"),
                  ("adguard", "AdGuard Home", "http://192.168.51.13"))
 DLA = {src: {"items": None, "ts": None, "error": None} for src in ("linear", "github")}

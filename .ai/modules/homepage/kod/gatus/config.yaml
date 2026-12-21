@@ -43,7 +43,7 @@ ui:
 endpoints:
   - name: Homepage
     group: "Lenovo · CT 109 krytyczne"
-    url: "http://192.168.51.26:3000"
+    url: "http://homepage:3000"  # HOM-621: :3000 in the LAN only for Caddy and bramka
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
   - name: Panel Dom

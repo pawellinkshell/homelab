@@ -1,0 +1,24 @@
+# HOM-621: the admin Homepage (192.168.51.26:3000) answers only Caddy in CT 107 (.24, https://lab.home:3000
+# with login) and the read-only gate in CT 108 (.25); any other LAN client gets a TCP reset.
+# DOCKER-USER sees packets after DNAT, so the match is on the original destination: container port 3000
+# also serves homepage-dom (:3001) and wud-krytyczne (:8190). --ctdir ORIGINAL keeps the replies.
+# No PartOf=docker.service: the rule stays in place while dockerd restarts (live-restore).
+# Rollback: systemctl disable --now panel-3000 (ExecStop removes the rule).
+[Unit]
+Description=HOM-621 Homepage :3000 only from Caddy (CT 107) and the gate (CT 108)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment="M=-p tcp -m conntrack --ctdir ORIGINAL --ctorigdst 192.168.51.26 --ctorigdstport 3000"
+ExecStart=/bin/sh -c 'iptables -N PANEL-3000 2>/dev/null || iptables -F PANEL-3000'
+ExecStart=/usr/sbin/iptables -A PANEL-3000 -s 192.168.51.24 -j RETURN
+ExecStart=/usr/sbin/iptables -A PANEL-3000 -s 192.168.51.25 -j RETURN
+ExecStart=/usr/sbin/iptables -A PANEL-3000 -p tcp -j REJECT --reject-with tcp-reset
+ExecStart=/bin/sh -c 'iptables -C DOCKER-USER $$M -j PANEL-3000 2>/dev/null || iptables -I DOCKER-USER $$M -j PANEL-3000'
+ExecStop=/bin/sh -c 'while iptables -D DOCKER-USER $$M -j PANEL-3000 2>/dev/null; do :; done; iptables -F PANEL-3000; iptables -X PANEL-3000'
+
+[Install]
+WantedBy=multi-user.target

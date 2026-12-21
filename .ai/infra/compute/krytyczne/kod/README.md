@@ -11,6 +11,7 @@
 | Dostęp agenta | konto `claude` (grupa `docker`), klucz `claude@ct103-homelab-agent` tylko z `192.168.51.15`; w CT 103 `ssh krytyczne`. SSH tylko kluczem, bez roota |
 | Kopia | nocny `vzdump` (`all=1`) |
 | Aktualizacje | `unattended-upgrades` (tylko security + Docker, `53krytyczne-docker`); obrazy: Renovate (WUD widzi tylko Dockera CT 101, osobne zadanie) |
+| Zapora | `panel-3000.service`: port `3000` (panel admina) tylko z `192.168.51.24` (Caddy) i `192.168.51.25` (bramka), reszta LAN dostaje odmowę ([HOM-621](https://linear.app/pawel-linkshell-homelab/issue/HOM-621)); wycofanie: `systemctl disable --now panel-3000` |
 | Panel | kafelek „Usługi krytyczne (CT 109)” w grupie „Hosty”, wiersz „CT 109” w „Systemy” |
 
 ## Etapy
