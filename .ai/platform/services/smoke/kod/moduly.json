@@ -571,7 +571,7 @@
   },
   "deploy": {
    "mode": "manual",
-   "why": "Aktualizacja Grafany migruje jej bazę (grafana-dane), a app-rollback przywraca tylko pliki compose, więc przed wdrożeniem trzeba kopii grafana-dane; polecenia podaje prośba renowacji (HOM-1613)",
+   "why": "Aktualizacja Grafany migruje jej bazę (grafana-dane), a app-rollback przywraca tylko pliki compose, więc przed wdrożeniem trzeba kopii grafana-dane; polecenia podaje prośba renowacji (HOM-1613); aktualizację bez zmiany obrazu Grafany renowacja wdraża sama (HOM-1625)",
    "component": false
   }
  }
