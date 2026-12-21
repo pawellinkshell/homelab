@@ -15,6 +15,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import wdroz  # noqa: E402
+import renowacja  # noqa: E402
 
 PASS = [{"stack": "homepage", "check": "panel", "result": "PASS", "detail": ""}]
 FAIL = [{"stack": "homepage", "check": "panel", "result": "FAIL", "detail": "HTTP 502"}]
@@ -362,6 +363,62 @@ class Wdroz(unittest.TestCase):
         self.assertIn("homepage", stacks)
         self.assertEqual([s for s in stacks if s not in wdroz.smoke.STACKS], [])
         self.assertEqual(wdroz.NO_SMOKE, {})
+
+
+class GrafanaGuard(unittest.TestCase):
+    """HOM-1625 A2: Renovate's zdrowie is installed only pinned to the app-diff commit, and only when
+    that commit's Grafana image is the running one."""
+    OLD, NEW = "grafana/grafana:12.1.0", "grafana/grafana:12.2.0"
+    DIFF = "zdrowie: origin/main 0123456789ab -> CT 101:/opt/zdrowie\n"
+
+    def go(self, running=OLD, deploy=(0, INSTALLED), flags=("--renovate",), main=(OLD,)):
+        self.calls, self.refs = [], []
+
+        def repo(ref):
+            self.refs.append(ref)
+            if main is None:
+                raise renowacja.Fail("gh api: 502")
+            return list(main)
+
+        def pve_op(op, s, commit=None):
+            self.calls.append((op, commit))
+            return deploy if op == "app-deploy" else (0, self.DIFF)
+        with mock.patch.object(wdroz, "pve_op", side_effect=pve_op), \
+                mock.patch.object(wdroz.smoke, "obraz", return_value=running), \
+                mock.patch.object(wdroz, "check", return_value=[]), \
+                mock.patch.object(wdroz, "ledger"), \
+                mock.patch.object(renowacja, "grafana_w_repo", side_effect=repo), \
+                redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            return wdroz.main([*flags, "zdrowie"])
+
+    def test_main_moved_to_a_new_grafana_installs_nothing(self):
+        self.assertEqual(self.go(main=(self.NEW,)), 124)
+        self.assertEqual((self.calls, self.refs), ([("app-diff", None)], ["0123456789ab"]))
+
+    def test_unreadable_images_install_nothing(self):
+        for kw in ({"main": None}, {"running": None}):
+            self.assertEqual(self.go(**kw), 124, kw)
+            self.assertEqual(self.calls, [("app-diff", None)])
+
+    def test_same_image_deploys_the_checked_commit(self):
+        self.assertEqual(self.go(), 0)
+        self.assertEqual(self.calls, [("app-diff", None), ("app-deploy", "0123456789ab")])
+
+    def test_failed_compose_up_rolls_back(self):
+        """Review of PR #1342: a failed `up` is a plain ❌ with app-rollback, not „main ruszył”."""
+        with mock.patch.object(wdroz, "rollback", return_value=1) as rb:
+            self.assertEqual(self.go(deploy=(1, "files installed, then compose up failed")), 1)
+        rb.assert_called_once()
+
+    def test_commit_reaches_pve_op(self):
+        run = mock.Mock(return_value=mock.Mock(returncode=0, stdout="ok", stderr=""))
+        with mock.patch.object(wdroz.subprocess, "run", run), redirect_stdout(io.StringIO()):
+            wdroz.pve_op("app-deploy", "zdrowie", "0123456789ab")
+        self.assertEqual(run.call_args.args[0], ["ssh", "pve-op", "app-deploy", "zdrowie", "0123456789ab"])
+
+    def test_manual_run_is_not_guarded(self):
+        self.assertEqual(self.go(running=None, flags=()), 0)
+        self.assertEqual(self.calls, [("app-diff", None), ("app-deploy", None)])
 
 
 class Component(unittest.TestCase):
