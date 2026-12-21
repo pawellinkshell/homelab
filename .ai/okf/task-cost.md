@@ -4,7 +4,7 @@ description: Cost per agent task and per handoff session: task-cost tasks.json a
 domain: agent-factory
 code_refs: [.ai/platform/engine/tokens/kod/task-cost, .ai/platform/engine/tokens/kod/claude-usage, .ai/platform/engine/tokens/kod/handoff-cost, .ai/platform/engine/tokens/kod/baseline.py]
 docs: [.ai/modules/agent-eval/kod/README.md, .ai/platform/engine/tokens/kod/audyt-tokenow-2026-11.md, .ai/platform/engine/tokens/kod/baseline-tokenow.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
+generated: {by: claude-code/homelab, at: 2026-12-21T14:58:54Z}
 stale_after: "2027-02-11"
 ---
 # Cost per task
@@ -12,6 +12,7 @@ stale_after: "2027-02-11"
 Part of [token-economy](token-economy.md) (model, session length, cache).
 
 ## Check
+- GitHub: `task-cost.service` reads PRs with the read-only token `~/.config/homelab/github-odczyt.env` and cannot see `~/.config/gh` (HOM-626, card [secrets](secrets.md)); without that file the unit does not start.
 - Price table (HOM-751): `PRICES` in `task-cost` (used by `handoff-cost` and `langfuse-import` through `line_usd`), copies in `baseline.py` and `session-cost`, compared by `test_price_tables_agree`. Haiku 5.5: a prompt over 100,000 tokens (input + cache read + cache write, per request) pays 5× on the whole request (`PRICES_LONG`); exactly 100,000 pays the lower price.
 - Advisor turns (HOM-1081): the three tools price each `usage.iterations` item as its own request (`message` at the line's model, `advisor_message` at its `model`), with its own 5 min / 1 h split and long-prompt check. The top level adds up only the `message` items, its `cache_creation` split covers the first, the advisor is not in it. Context size is different: the last `message` item (HOM-1080). `handoff-cost` (via `line_cost`) keeps the priced requests of such a reply, prints `INCOMPLETE: …` and counts `unpriced_requests`; `line_usd` stays None.
 - Other usage readers (HOM-1095): `claude-usage`, `sesje-stan`, `handoff-cost` (tokens) and `langfuse-import` (`advisor_*` keys in `usage_details`) add the `advisor_message` tokens; `.ai/platform/engine/jev/kod/router_replay.py` takes context from the last `message` item and prices advisor tokens at the advisor model in both actual and routed runs; an advisor model without a price adds no USD, its tokens go to `advisor_unpriced_tokens` in the report (both totals are then incomplete).
