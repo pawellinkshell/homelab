@@ -1,10 +1,10 @@
 [Unit]
-Description=iPhone backup in the ASUS night window (WoL 01:00, HOM-120)
+Description=iPhone backup after an evening start of the ASUS (HOM-120, HOM-1966)
 
 [Timer]
-OnCalendar=*-*-* 02:05:00
-# Persistent=false: a daytime start of the ASUS (updates, service) must not trigger a backup.
-Persistent=false
+# Once per boot; the service itself skips boots outside the evening window (night WoL 01:00,
+# daytime starts), so only the pve evening wake (~20:40) leads to a backup.
+OnBootSec=3min
 
 [Install]
 WantedBy=timers.target

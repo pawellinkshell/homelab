@@ -656,12 +656,12 @@
      "id": "iphone",
      "name": "Kopia iPhone",
      "trigger": "timer",
-     "schedule": "codziennie 02:05 (próby do 04:15)",
+     "schedule": "wieczorem, 3 min po starcie ASUS-a w oknie 20:30–23:00 (próby do 22:30)",
      "host": "asus (CT 201)",
      "source": ".ai/modules/iphone-kopia/kod/asus/iphone-kopia-noc.timer",
      "steps": [
       {
-       "name": "idevicebackup2 przez Wi-Fi",
+       "name": "idevicebackup2 po kodzie z telefonu",
        "kind": "auto",
        "when": "telefon w domu, szyfrowanie włączone"
       },
@@ -3216,7 +3216,7 @@
   },
   {
    "kind": "okf-vs-code",
-   "desc": "OnCalendar zgodne z kartą: vzdump-check 06:00, kopia-poza-domem 05:00, narzedzia Sat 10:30, iphone 02:05. Live: vzdump-check.timer active.",
+   "desc": "OnCalendar zgodne z kartą: vzdump-check 06:00, kopia-poza-domem 05:00, narzedzia Sat 10:30, iphone OnBootSec 3 min. Live: vzdump-check.timer active.",
    "severity": "low",
    "area": "kopie",
    "id": "R18"
@@ -5493,7 +5493,7 @@
     [
      "I",
      "B",
-     "02:05 kopia iPhone'a przez Wi-Fi",
+     "wieczorem kopia iPhone'a (kod z telefonu)",
      "auto"
     ],
     [

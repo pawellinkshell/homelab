@@ -1,21 +1,38 @@
-# Home Assistant: last iPhone backup and an alert after 3 days without one (HOM-120).
-# The owner pastes each automation in the HA UI (Edit in YAML), see README „Powiadomienie w HA”.
-# Needs the helper input_datetime.iphone_kopia_ostatnia (date and time) and the phone's
-# notify action (same as in „Poczta - raport dzienny”).
+# Home Assistant: passcode prompt at the evening start, last iPhone backup and an alert after
+# 3 days without one (HOM-120, HOM-1966). The owner pastes each automation in the HA UI (Edit in
+# YAML), see README „Powiadomienie w HA”. Needs the helper input_datetime.iphone_kopia_ostatnia
+# (date and time) and the phone's notify action (same as in „Poczta - raport dzienny”).
 
-# --- automation 1: webhook from CT 201 after each successful backup ---
-alias: iPhone - kopia udana
+# --- automation 1: one webhook (HA allows one automation per webhook_id), two events ---
+# {"wynik":"start"} from the ASUS at the evening start → ask for the passcode;
+# {"wynik":"ok",...} from CT 201 after a successful backup → record the time. Only "ok" sets it.
+alias: iPhone - kopia (webhook)
 triggers:
   - trigger: webhook
     webhook_id: TU_WPISZ_LOSOWY_CIAG
     allowed_methods: [POST]
     local_only: true
 actions:
-  - action: input_datetime.set_datetime
-    target:
-      entity_id: input_datetime.iphone_kopia_ostatnia
-    data:
-      timestamp: "{{ now().timestamp() }}"
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ trigger.json.wynik == 'ok' }}"
+        sequence:
+          - action: input_datetime.set_datetime
+            target:
+              entity_id: input_datetime.iphone_kopia_ostatnia
+            data:
+              timestamp: "{{ now().timestamp() }}"
+      - conditions:
+          - condition: template
+            value_template: "{{ trigger.json.wynik == 'start' }}"
+        sequence:
+          - action: notify.mobile_app_iphone
+            data:
+              title: "📱 Kopia iPhone'a: wpisz kod"
+              message: >-
+                ASUS zaczyna kopię. Podłącz telefon kablem do ASUS-a, odblokuj go
+                i wpisz kod, gdy iPhone o niego poprosi. Próby trwają do 22:30.
 mode: queued
 
 ---
@@ -36,6 +53,6 @@ actions:
       title: "📱 Brak kopii iPhone'a od ponad 3 dni"
       message: >-
         Ostatnia udana: {{ states('input_datetime.iphone_kopia_ostatnia') }}.
-        Zostaw telefon na noc na ładowarce w domowym Wi-Fi.
-        Jeśli to nie pomoże: kabel do ASUS-a albo aktualizacja iOS zepsuła kopię przez Wi-Fi.
+        Wieczorem, gdy przyjdzie prośba o kopię, podłącz telefon kablem do ASUS-a,
+        odblokuj go i wpisz kod. Bez kodu iOS nie robi kopii.
 mode: single

@@ -289,9 +289,13 @@ echo $(({now} + n * 1200))''')
 
     def test_ha_start_event_does_not_set_last_backup(self):
         with open(os.path.join(HERE, "ha", "iphone-kopia.yaml"), encoding="utf-8") as f:
-            ok_automation, rest = f.read().split("\n---\n", 1)
-        self.assertIn("trigger.json.wynik == 'ok'", ok_automation)
-        self.assertIn("trigger.json.wynik == 'start'", rest)
+            webhook = f.read().split("\n---\n", 1)[0]
+        ok, start = webhook.index("wynik == 'ok'"), webhook.index("wynik == 'start'")
+        # The helper is set only inside the "ok" branch of the choose.
+        self.assertLess(ok, webhook.index("input_datetime.set_datetime"))
+        self.assertLess(webhook.index("input_datetime.set_datetime"), start)
+        self.assertEqual(webhook.count("input_datetime.set_datetime"), 1)
+        self.assertIn("notify.mobile_app_iphone", webhook[start:])
 
 
 class PoweroffTest(unittest.TestCase):
