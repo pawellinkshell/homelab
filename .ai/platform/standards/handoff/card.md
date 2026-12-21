@@ -4,7 +4,7 @@ description: Platform standard for handoff - one unit per session, checkpoint fi
 domain: agent-factory
 code_refs: [.ai/platform/standards/handoff/README.md]
 docs: [.ai/platform/standards/handoff/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T21:30:34Z}
+generated: {by: claude-code/homelab, at: 2026-12-21T00:37:21Z}
 stale_after: "2027-03-04"
 ---
 # Standard: handoff
