@@ -7,7 +7,7 @@ Sprawdzanie wyniku `vzdump` to osobny komponent: [`.ai/platform/services/vzdump-
 ## Przebieg
 
 ```text
-20:40  wake-asus-wieczor.timer --> listwa + WoL do 21:30, ASUS robi kopię iPhone'a i sam się wyłącza (HOM-1967)
+20:40  wake-asus-wieczor.timer --> listwa + WoL do 21:30, ASUS robi kopię iPhone'a i sam się wyłącza w trybie wieczornym (HOM-1967; wyłączanie: HOM-1966, w toku)
 01:00  wake-pbs-for-backup.timer --> listwa + WoL, czekaj na PBS :8007 (do 02:00)
 02:00  zadanie vzdump (jobs.cfg, all=1) --> pbs-wd12
        hook immich-after-vzdump: job-start dla pbs-wd12 (HOM-227, nigdy nie przerywa vzdump)
