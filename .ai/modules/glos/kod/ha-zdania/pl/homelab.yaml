@@ -55,6 +55,36 @@ intents:
     data:
     - sentences:
       - (zgaś|zapal) [to|te] (światło|światła)
+  HassLightSet:
+    data:
+    - sentences:
+      - ustaw (w|na) {area} ciepłe światło
+      - ustaw ciepłe światło (w|na) {area}
+      slots:
+        domain: light
+        temperature: 2700
+    - sentences:
+      - ustaw (w|na) {area} zimne światło
+      - ustaw zimne światło (w|na) {area}
+      slots:
+        domain: light
+        temperature: 6535
+    - sentences:
+      - ustaw ciepłe światło
+      slots:
+        domain: light
+        temperature: 2700
+      requires_context:
+        area:
+          slot: true
+    - sentences:
+      - ustaw zimne światło
+      slots:
+        domain: light
+        temperature: 6535
+      requires_context:
+        area:
+          slot: true
   HomelabBarwaSwiatla:
     data:
     - sentences:
@@ -74,13 +104,3 @@ intents:
       requires_context:
         area:
           slot: true
-  HassLightSet:
-    data:
-    - sentences:
-      - ustaw w {area} ciepłe światło
-      slots:
-        temperature: 2700
-    - sentences:
-      - ustaw w {area} zimne światło
-      slots:
-        temperature: 6535
