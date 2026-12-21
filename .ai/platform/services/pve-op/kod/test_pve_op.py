@@ -2783,7 +2783,7 @@ class HaZdania(DeployBase):
 
         def lossy(argv, *a, **k):
             if argv[:2] == ["pvesh", "create"]:
-                argv = [*argv[:-1], argv[-1] + "x"]
+                argv = [*argv[:-1], base64.b64encode(base64.b64decode(argv[-1]) + b"x").decode()]
             return real(argv, *a, **k)
         with mock.patch.object(po, "run", side_effect=lossy):
             rc, out = self.main("ha-zdania")
