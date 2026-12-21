@@ -159,7 +159,7 @@ class TestPrzejecia(unittest.TestCase):
                 mock.patch("generuj.wczytaj", side_effect=lambda: copy.deepcopy(self.s)), \
                 mock.patch.object(przejecia, "log") as log:
             przejecia.uruchom(DZIENNIK, proba=False, teraz=TERAZ)
-            zad.assert_called_once_with("2026-W48", 3, 4)
+            zad.assert_called_once_with("2026-W48", 3, 5)
             pr.assert_called_once()
             prz.assert_called_once_with("HOM-999", "https://x/pull/1", True)
             tekst = kom.call_args[0][1]
