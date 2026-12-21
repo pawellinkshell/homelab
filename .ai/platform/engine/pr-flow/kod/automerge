@@ -98,8 +98,9 @@ def _kod(unit, name):
 
 
 sys.path[:0] = [str(ROOT / d) for d in (
-    ".ai/platform/engine/orca/kod", ".ai/platform/engine/ledger/kod")]
+    ".ai/platform/engine/orca/kod", ".ai/platform/engine/ledger/kod", ".ai/platform/engine/pr-flow/kod")]
 import emisja  # noqa: E402  HOM-1455: one ledger event helper
+import etykiety as _etykiety  # noqa: E402  HOM-1892: shared label refresh
 import rejestr  # noqa: E402  HOM-659: Orca run registry
 
 HOME = Path.home()
@@ -875,18 +876,6 @@ def zdarzenie(etype, issue=None, session=None, przyczyna=None, **data):
     emisja.dodaj(ZDARZENIE, "automerge", etype, data, issue, session, przyczyna)
 
 
-def etykiety(number, *extra):
-    """HOM-462: refresh the PR labels; best effort, never changes the exit code."""
-    try:
-        r = subprocess.run([sys.executable, ETYKIETY, str(number), *extra], capture_output=True,
-                           text=True, timeout=120, env={**os.environ, "PR_ETYKIETY_GH": GH})
-        out = (r.stdout + r.stderr).strip()
-    except (OSError, subprocess.SubprocessError) as e:
-        out = "pr-etykiety: %s" % e
-    if out:
-        print(out[-500:], file=sys.stderr)
-
-
 def log(entry):
     LOG.parent.mkdir(parents=True, exist_ok=True)
     entry["ts"] = dt.datetime.now().isoformat(timespec="seconds")
@@ -987,7 +976,7 @@ def main():
     if cls == "B":
         print("automerge: class B: " + deploy_hint(files))
     log({**entry, "result": "merged", "issue": issue})
-    etykiety(a.pr)
+    _etykiety.etykiety(ETYKIETY, GH, a.pr)
     # HOM-404: the merge rests on the PASS review of this head
     zdarzenie("PR_MERGED", issue, os.environ.get("CLAUDE_CODE_SESSION_ID"),
               przyczyna=None if renovate else "REVIEW_PASS pr=%d sha=%s" % (a.pr, sha), pr=a.pr, sha=sha,
