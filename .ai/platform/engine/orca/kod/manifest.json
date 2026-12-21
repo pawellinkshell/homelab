@@ -1,6 +1,7 @@
 {
   "description": "CT 104 Orca engine (HOM-1275). Not here: Jev gate, managed settings and host-op checker (installed by homelab-repo-sync).",
   "targets": ["104"],
+  "requires": ["/etc/caddy/orca-auth.env"],
   "files": [
     {"src": "Caddyfile", "dest": "/etc/caddy/Caddyfile", "mode": "0644", "restart": ["caddy.service"]},
     {"src": "orca-rejestr-http", "dest": "/usr/local/lib/orca-rejestr/orca-rejestr-http", "mode": "0755",
