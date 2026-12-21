@@ -9,7 +9,7 @@
 # Bypass Permissions screen, and choosing work needs no model). What it did is the precheck
 # stdout in `orca automations runs --id <id>`.
 #
-# Only agent-eval is on (HOM-1040). The others stay off (HOM-662; linear-agent by the owner's
+# Only agent-eval (HOM-1040) and linear-triaz (HOM-1912, owner 2026-12-21) are on. The others stay off (HOM-662; linear-agent by the owner's
 # decision). To enable one: set `wlaczona: true` and run apply.
 prefiks: homelab/
 # The Orca server's clean main clone: precheck cwd and the runs registry (.ai/orca/runs).
@@ -66,4 +66,4 @@ automatyzacje:
     # report once the run ended; the rest do nothing (triaz cykl is idempotent).
     harmonogram: "*/15 7-9 * * 1-5"
     zaleglosc_min: 14
-    wlaczona: false
+    wlaczona: true
