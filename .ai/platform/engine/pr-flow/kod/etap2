@@ -136,7 +136,7 @@ SYNTAX = {x: re.compile(y) for x, y in {
     "deploy": " " + _NAME, "deploy-diff": " " + _NAME, "deploy-rollback": " " + _NAME,
     "app-deploy": " " + _NAME, "app-diff": " " + _NAME, "app-rollback": " " + _NAME,
     "gate-decisions": r" --since \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ",
-    "asus-poweroff": "", "self-update": "", "self-update-diff": ""}.items()}
+    "asus-poweroff": "", "ha-zdania": "", "self-update": "", "self-update-diff": ""}.items()}
 
 
 # ---------- pure functions (tested) ----------
