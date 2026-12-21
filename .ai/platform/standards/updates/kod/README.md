@@ -41,3 +41,7 @@ Opis przeniesiony do [README compute `claude`](../../../../infra/compute/claude/
 ### Wycofanie po nieudanym smoke
 
 Opis przeniesiony do [README smoke](../../../services/smoke/kod/README.md#wycofanie-po-nieudanym-smoke) (kotwica zostaje dla README `pve-op`, klasa C).
+
+### Jev czyta informacje o wydaniu przed merge'em ([HOM-302](https://linear.app/pawel-linkshell-homelab/issue/HOM-302))
+
+Opis przeniesiony do [README smoke](../../../services/smoke/kod/README.md#jev-czyta-informacje-o-wydaniu-przed-mergeem-hom-302) (kotwica zostaje dla README Jev).
