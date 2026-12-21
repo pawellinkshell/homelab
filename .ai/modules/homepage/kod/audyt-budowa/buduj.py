@@ -83,7 +83,7 @@ def timer_entries(meta):
     for path in timer_files():
         rel = path.relative_to(ROOT).as_posix()
         name = path.name.replace(".timer.conf", ".timer").replace("-time.conf", ".timer")
-        cal, every = [], None
+        cal, every, boot = [], None, None
         for line in path.read_text(encoding="utf-8").splitlines():
             if line.startswith("OnCalendar="):
                 val = line.split("=", 1)[1]
@@ -93,10 +93,12 @@ def timer_entries(meta):
                     cal = []      # empty OnCalendar= resets the stock value in a drop-in
             elif line.startswith("OnUnitActiveSec="):
                 every = parse_span(line.split("=", 1)[1])
+            elif line.startswith("OnBootSec="):
+                boot = line.split("=", 1)[1]
         info = meta.get(name, {})
         entry = {"id": name, "name": info.get("name", name), "area": info.get("area", "inne"),
                  "kind": info.get("kind", "auto"), "host": info.get("host", "?"), "source": rel,
-                 "dur": info.get("dur", 15), "when": ", ".join(cal) or (f"co {every} min" if every else "?")}
+                 "dur": info.get("dur", 15), "when": ", ".join(cal) or (f"co {every} min" if every else f"po starcie +{boot}" if boot else "?")}
         if every:
             entry.update(every=every, at=[], days=None)
         parsed = [parse_calendar(c) for c in cal]
