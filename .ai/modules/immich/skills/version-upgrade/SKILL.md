@@ -14,7 +14,7 @@ Unit of work: the image tags of `immich-server` and `immich-machine-learning` (s
 1. Read the release notes in the PR body, especially „breaking changes”; stop and ask the owner on a required manual step. Note the image ids: `docker compose -f /opt/immich/docker-compose.yml images`. [`.ai/platform/services/smoke/kod/README.md` „Procedura wdrożenia (agent)” step 1]
 2. Outside the backup window 01:55–05:00, dump the database (CT 101 has no snapshots): `docker exec immich_postgres sh -c 'pg_dumpall -U "$POSTGRES_USER"' | gzip > /opt/immich/pre-pr<pr>.sql.gz`, mode `600`. [same, step 2]
 3. `ssh pve-op app-diff immich`, then `python3 .ai/platform/services/smoke/kod/wdroz.py immich` (deploy, smoke three times, `app-rollback` on ❌). [`.ai/modules/immich/kod/README.md`]
-4. If the smoke fails after a schema migration, `app-rollback` alone is not enough: restore the database from the dump first, then start the old image; then a PR that reverts the tag and a comment in the issue. [`.ai/platform/standards/updates/kod/README.md` step 5]
+4. If the smoke fails after a schema migration, `app-rollback` alone is not enough: restore the database from the dump first, then start the old image; then a PR that reverts the tag and a comment in the issue. [`.ai/platform/services/smoke/kod/README.md` „Procedura wdrożenia (agent)” step 5]
 5. Write the result as a comment on the Renovate PR; remove the dump and the old image after 7 days. [same, step 6]
 
 ## Check
