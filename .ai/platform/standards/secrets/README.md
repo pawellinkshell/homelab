@@ -112,39 +112,39 @@ Zadanie [HOM-588](https://linear.app/pawel-linkshell-homelab/issue/HOM-588), wie
 
 **Kto czego używa** (wywołania `gh` w kodzie):
 
-| Rola | Co robi w GitHubie | Proponowany token |
+| Rola | Co robi w GitHubie | Token |
 |---|---|---|
 | `task-cost` (timer) | `gh pr list --state merged` | odczyt |
-| `macierz zapisz-stan` (timer `ct103-zadanie@macierz-stan`) i macierz w ticku nadzorcy | `gh pr list --json files` | odczyt |
+| `macierz zapisz-stan` (timer `ct103-zadanie@macierz-stan`) | `gh pr list --json files` | odczyt |
+| macierz w ticku nadzorcy | `gh pr list --json files` | zapis (dziedziczą go sesje, HOM-587) |
 | Sesje CT 103 (`handoff`, `handoff-par`, w tym sesje startowane przez nadzorcę) | `git push`, `gh pr create/edit/ready/comment`, `gh run list/watch` | zapis |
 | `pr-powiadomienia` | komentarze, `gh pr ready`, scalenie `origin/main` w gałąź PR i push | zapis |
 | `pr-review` | komentarz z werdyktem | zapis |
 | Renowacja | komentarz, status commita, PR w szkic, gałąź i PR wycofania | zapis |
-| `automerge` | `gh pr merge --squash --match-head-commit` | scalanie |
+| `higiena` (timer `ct103-zadanie@higiena`) | `gh pr list`, etykiety PR (`pr-etykiety --uzgodnij`) | zapis |
+| `automerge` | `gh pr merge --squash --match-head-commit` | zapis |
 
-**Propozycja:** trzy fine-grained PAT, każdy tylko na repo `homelab`, bez Workflows, Issues i Administration.
+**Decyzja ([HOM-626](https://linear.app/pawel-linkshell-homelab/issue/HOM-626), 21.12.2026):** dwa fine-grained PAT, każdy tylko na repo `homelab`, bez Workflows, Issues i Administration. Osobny token `automerge` (`github-automerge.env`) odrzucony: GitHub nie ma prawa „tylko scal”, więc taki token ma te same prawa co token zapisu; granicę daje reguła gałęzi `main` z wymaganym statusem `merge-guard` ([merge-settings](../../decisions/merge-settings.md)).
 
 | Token (wpis w sejfie) | Uprawnienia repo | Plik w CT 103 | Kto |
 |---|---|---|---|
-| `Token GitHub — odczyt CT 103` | Metadata: Read, Pull requests: Read | `~/.config/homelab/github-odczyt.env` (`GH_TOKEN=`) | `task-cost`, macierz (timer i tick nadzorcy) |
-| `Token GitHub — agent CT 103` (obecny, zawężony) | Metadata: Read, Contents: Read and write, Pull requests: Read and write, Commit statuses: Read and write, Actions: Read | `~/.config/gh/hosts.yml` | sesje, `pr-powiadomienia`, `pr-review`, renowacja |
-| `Token GitHub — automerge CT 103` | Metadata: Read, Contents: Read and write, Pull requests: Read and write | `~/.config/homelab/github-automerge.env` (`GH_TOKEN=`) | tylko `automerge` |
+| `Token GitHub — odczyt CT 103` | Metadata: Read, Pull requests: Read | `~/.config/homelab/github-odczyt.env` (`GH_TOKEN=`) | `task-cost`, `ct103-zadanie@macierz-stan` |
+| `Token GitHub — agent CT 103` (obecny, zawężony) | Metadata: Read, Contents: Read and write, Pull requests: Read and write, Commit statuses: Read and write, Actions: Read | `~/.config/gh/hosts.yml` | sesje, `pr-powiadomienia`, `pr-review`, renowacja, `higiena`, `automerge` |
 
 Ograniczenia, które trzeba znać:
 
-- GitHub nie ma osobnego prawa „scal PR”: scalanie wymaga `Contents: write` i `Pull requests: write`, czyli praw, które ma też token zapisu. Token scalania daje więc osobne odwołanie i osobny ślad w dzienniku GitHuba, nie węższe prawa. Prawdziwa granica (sesja nie może scalić) wymaga osobnego konta systemowego dla `automerge` ([HOM-587](https://linear.app/pawel-linkshell-homelab/issue/HOM-587)) albo reguły gałęzi `main` po stronie GitHuba.
-- Nadzorca startuje sesje, a sesje dziedziczą jego zmienne środowiskowe. Token odczytu w nadzorcy podaje się więc tylko wywołaniu macierzy, nie całej jednostce; inaczej sesje nie zrobią `git push`.
+- Nadzorca startuje sesje, a sesje dziedziczą jego zmienne środowiskowe. Macierz w ticku nadzorcy zostaje więc na tokenie zapisu (rozdzielenie: [HOM-587](https://linear.app/pawel-linkshell-homelab/issue/HOM-587)).
+- Sam token odczytu nic nie chroni, dopóki jednostka widzi `~/.config/gh/hosts.yml` (ten sam użytkownik `claude`). Jednostki odczytu mają więc `InaccessiblePaths=/home/claude/.config/gh`, a `GH_CONFIG_DIR` wskazuje nieistniejący katalog: `gh` z nieczytelnym `config.yml` kończy się błędem, zanim użyje `GH_TOKEN`.
 - `gh` bierze `GH_TOKEN` przed `hosts.yml`, więc proces z `GH_TOKEN` z pliku odczytu nie zapisze nic nawet przez pomyłkę.
 
 **Tworzenie i przeniesienie:**
 
 1. Właściciel tworzy token w GitHubie: <https://github.com/settings/personal-access-tokens/new>, „Only select repositories” → `homelab`, uprawnienia z tabeli, data wygaśnięcia jak dziś.
-2. Wszystkie trzy tokeny to dostęp samego agenta, więc żaden nie trafia do kolekcji `Agenci` ([sejf `Agenci`](../../services/vaultwarden/kod/README.md#sejf-agenci), HOM-134; karta `secrets`): skrypt `sekret` ich nie przenosi. Właściciel zapisuje je w CT 103 sam, bez pokazywania wartości (token agenta wymieniać, gdy żadna sesja nie pracuje, bo `gh auth login` nadpisuje `hosts.yml`):
+2. Oba tokeny to dostęp samego agenta, więc żaden nie trafia do kolekcji `Agenci` ([sejf `Agenci`](../../services/vaultwarden/kod/README.md#sejf-agenci), HOM-134; karta `secrets`): skrypt `sekret` ich nie przenosi. Właściciel zapisuje je w CT 103 sam, bez pokazywania wartości (token agenta wymieniać, gdy żadna sesja nie pracuje, bo `gh auth login` nadpisuje `hosts.yml`):
 
 ```bash
 read -rs T && (umask 077 && printf 'GH_TOKEN=%s\n' "$T" > /home/claude/.config/homelab/github-odczyt.env) && unset T
-read -rs T && (umask 077 && printf 'GH_TOKEN=%s\n' "$T" > /home/claude/.config/homelab/github-automerge.env) && unset T
 read -rs T && printf '%s\n' "$T" | gh auth login --with-token && unset T && gh auth status
 ```
 
-3. Agent podłącza pliki (`EnvironmentFile=` w jednostkach odczytu, `GH_TOKEN` w `automerge` tylko dla `gh pr merge`, macierz w nadzorcy) i sprawdza każdą rolę jednym wywołaniem; potem właściciel usuwa stary token w GitHubie.
+3. Agent wdraża jednostki odczytu (drop-in `ct103-zadanie-macierz-stan.conf` komponentu `claude`, `task-cost.service` komponentu `tokens`) dopiero, gdy plik `github-odczyt.env` istnieje: bez niego `EnvironmentFile=` zatrzymuje obie jednostki. Potem sprawdza każdą rolę jednym wywołaniem; potem właściciel usuwa stary token w GitHubie.
