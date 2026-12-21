@@ -8,20 +8,7 @@ export DEBIAN_FRONTEND=noninteractive
 
 echo "== packages"
 apt-get update -qq
-apt-get install -y -qq curl ca-certificates >/dev/null
-install -m 0755 -d /etc/apt/keyrings
-curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
-chmod 0644 /etc/apt/keyrings/docker.asc
-. /etc/os-release
-cat > /etc/apt/sources.list.d/docker.sources <<SRC
-Types: deb
-URIs: https://download.docker.com/linux/debian
-Suites: $VERSION_CODENAME
-Components: stable
-Signed-By: /etc/apt/keyrings/docker.asc
-SRC
-apt-get update -qq
-apt-get install -y -qq docker-ce docker-ce-cli containerd.io docker-compose-plugin >/dev/null
+./instaluj-docker-apt.sh
 install -m 0644 53bramka-docker /etc/apt/apt.conf.d/53bramka-docker
 # Container logs: rotate (the gate's own access log rotates in Caddy).
 if [ ! -s /etc/docker/daemon.json ]; then

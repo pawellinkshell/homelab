@@ -9,20 +9,8 @@ export DEBIAN_FRONTEND=noninteractive
 
 echo "== packages"
 apt-get update -qq
-apt-get install -y -qq curl ca-certificates openssh-server >/dev/null
-install -m 0755 -d /etc/apt/keyrings
-curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
-chmod 0644 /etc/apt/keyrings/docker.asc
-. /etc/os-release
-cat > /etc/apt/sources.list.d/docker.sources <<SRC
-Types: deb
-URIs: https://download.docker.com/linux/debian
-Suites: $VERSION_CODENAME
-Components: stable
-Signed-By: /etc/apt/keyrings/docker.asc
-SRC
-apt-get update -qq
-apt-get install -y -qq docker-ce docker-ce-cli containerd.io docker-compose-plugin >/dev/null
+apt-get install -y -qq openssh-server >/dev/null
+./instaluj-docker-apt.sh
 install -m 0644 53krytyczne-docker /etc/apt/apt.conf.d/53krytyczne-docker
 # Container logs: rotate. live-restore (HOM-367): the nightly Docker update restarts dockerd
 # without stopping the containers (panel, login). Both options reload with SIGHUP, no restart.

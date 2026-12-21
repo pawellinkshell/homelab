@@ -12,7 +12,7 @@ Caddy, przez który agenci AI z CT 103 i CT 104 czytają Immich, Paperless, API 
 | `53bramka-docker` | `unattended-upgrades` aktualizuje też Dockera z `download.docker.com` |
 | `manifest.json` | pliki dla `ssh pve-op deploy bramka` (z `origin/main`; bez `.env`) |
 | `utworz-ct.sh` | jednorazowo na `pve` (root): tworzy CT 108, uruchamia `ct/setup.sh`, kopiuje `.env` z CT 101, włącza `unattended-upgrades` |
-| `ct/setup.sh` | w CT: Docker z oficjalnego repozytorium, rotacja logów, wyłączony `ssh`, pliki i usługa |
+| `ct/setup.sh` | w CT: Docker z oficjalnego repozytorium (wspólny `instaluj-docker-apt.sh` z [`docker/kod`](../../../../infra/compute/docker/kod/README.md), wgrywany przez `utworz-ct.sh`), rotacja logów, wyłączony `ssh`, pliki i usługa |
 | `.env.example` | nazwy zmiennych; wartości tylko w `/etc/bramka/bramka.env` (root, `0600`) |
 | (poza repo bramki) | konto Paperlessa `bramka` (tylko `view_*`) tworzy skrypt `.ai/modules/paperless/kod/konto-podgladu.py` z `KONTO=bramka`, w CT 101 ([Wdrożenie](#wdrożenie)) |
 
