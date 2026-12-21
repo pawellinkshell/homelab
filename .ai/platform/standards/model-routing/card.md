@@ -4,7 +4,7 @@ description: Platform standard for model routing - the cheapest model that keeps
 domain: agent-factory
 code_refs: [.ai/platform/standards/model-routing/README.md]
 docs: [.ai/platform/standards/model-routing/README.md, .ai/modules/agent-eval/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T23:57:45Z}
+generated: {by: claude-code/homelab, at: 2026-12-21T17:14:11Z}
 stale_after: "2027-03-04"
 ---
 # Standard: model routing
@@ -23,7 +23,7 @@ Platform standard (tier 0, [platform](../../card.md)). The routing tables live o
 
 ## Do
 - Before a session, handoff, workflow run or probe: pick the row in skill `model-routing` and set the model explicitly. [`CLAUDE.md` „Sessions, handoff and tokens”]
-- After a model change: run the agent regression tests and compare result and cost with the previous run; a step type that gets worse goes back to the stronger model and its row records why. [`.ai/platform/standards/model-routing/README.md` „Kontrola jakości”; decision model-routing]
+- After a model change: run the agent regression tests and compare result and cost with the previous run; a step type that gets worse goes back to the stronger model and its row records why. This is the only evidence for a fallback: there is no before/after measurement per step type and no escalation metric (both cancelled 2026-12-21, HOM-1910). [`.ai/platform/standards/model-routing/README.md` „Kontrola jakości”, „Kto co robi”; decision model-routing]
 
 ## Don't
 - Never rely on a default model. [`.ai/platform/standards/model-routing/README.md` „Jak ustawić model”]
