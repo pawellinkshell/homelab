@@ -4,7 +4,7 @@ description: Module pocket-id - the one passkey identity provider (OIDC) plus oa
 parent: foundations
 code_refs: [.ai/modules/pocket-id/kod/**]
 docs: [.ai/modules/pocket-id/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
+generated: {by: claude-code/homelab, at: 2026-12-21T12:58:33Z}
 stale_after: "2027-03-04"
 ---
 # Module: pocket-id
