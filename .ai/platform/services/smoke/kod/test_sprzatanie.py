@@ -100,6 +100,11 @@ class OpMode(unittest.TestCase):
         self.assertEqual({c[1] for c in sent}, {"docker-op"})
         self.assertEqual([c[2] for c in sent], ["obrazy", "df", "cache-prune wszystko", "df"])
 
+    def test_label_without_size(self):
+        """HOM-1929: ct101-op `obrazy` gives no Size (a KeyError stopped the --sucho run)."""
+        self.assertEqual(s.label({"Id": "sha256:" + "a" * 64, "RepoTags": ["a:1"], "RepoDigests": [],
+                                  "Created": "2026-02-01T00:00:00Z"}), "a:1 (? GB, 2026-02-01)")
+
 
 class Threshold(unittest.TestCase):
     """HOM-1584: at or over the df threshold the 7-day wait goes, the rollback image's 7 days stay."""

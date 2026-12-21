@@ -123,7 +123,8 @@ def update_state(state, images, used_ids, now):
 def label(img):
     tags = img.get("RepoTags") or []
     name = tags[0] if tags else f"{repo_of(img) or '<brak>'}@{img['Id'][7:19]}"
-    return f"{name} ({img['Size'] / 1e9:.2f} GB, {img['Created'][:10]})"
+    size = f"{img['Size'] / 1e9:.2f}" if img.get("Size") is not None else "?"  # ct101-op obrazy has no Size
+    return f"{name} ({size} GB, {img['Created'][:10]})"
 
 
 def rm_args(img):

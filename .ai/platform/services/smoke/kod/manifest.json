@@ -21,6 +21,7 @@
      "enable": ["homelab-renowacja.timer"]},
     {"src": "sprzatanie.py", "dest": "/usr/local/lib/homelab-smoke/sprzatanie.py", "mode": "0644"},
     {"src": "homelab-sprzatanie.service", "dest": "/etc/systemd/system/homelab-sprzatanie.service", "mode": "0644"},
+    {"src": "homelab-sprzatanie-docker-op.conf", "dest": "/etc/systemd/system/homelab-sprzatanie.service.d/docker-op.conf", "mode": "0644"},
     {"src": "homelab-sprzatanie.timer", "dest": "/etc/systemd/system/homelab-sprzatanie.timer", "mode": "0644",
      "enable": ["homelab-sprzatanie.timer"]},
     {"src": "drift.py", "dest": "/usr/local/lib/homelab-smoke/drift.py", "mode": "0644"},
