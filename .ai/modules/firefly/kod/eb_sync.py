@@ -628,8 +628,15 @@ def reconcile(banks, today, token, since, ff=ff_call, start=None, dry=False, led
             continue
         gone.add(old["gid"])
         log(f"przelewy: {'[próba] ' if dry else ''}kopia: zostaje {describe(new, names)} | usuwam {describe(old, names)}")
-        if not dry:
-            ff("DELETE", f"/transactions/{old['gid']}", token)  # old ids are never created again: no tile count
+        if dry:
+            continue
+        if NEW_EXT.match(old["ext"]):  # new ids come back on every download: ledger + tile, as in apply_merge
+            ledger[old["ext"]] = {"konto": old["konto"] or old["z"], "data": old["data"].isoformat(),
+                                  "grupa": new["gid"], "dodano": today.isoformat()}
+            save_ledger(ledger, ledger_path)
+        ff("DELETE", f"/transactions/{old['gid']}", token)
+        if created_since(old, since):
+            count(old["konto"] or old["z"], acc_bank, fresh)
     legs = [x for x in legs if x["gid"] not in gone]
     survivors = {str(v["grupa"]) for v in ledger.values()}
     merges, uncertain = plan_pairs(legs, acc_bank, first_day, hints, survivors)

@@ -646,12 +646,21 @@ class Reconcile(Sandbox):
         h = "c" * 64 + "-"
         merged = group(40, split(41, "transfer", "2026-11-20", "500", 721, 28, "Revolut**4083*", ext="E;77"))
         new_wd = group(42, split(43, "withdrawal", "2026-11-20", "-500", 721, 901, "Revolut**4083*", ext=h + "E;77"))
-        new_dep = group(44, split(45, "deposit", "2026-11-20", "500", 900, 28, "Top-Up by *1692", ext=h + "rev-z"))
+        new_dep = group(44, split(45, "deposit", "2026-11-20", "500", 900, 28, "Top-Up by *1692", ext=h + "rev-z"),
+                        created="2026-11-24T05:30:20+01:00")
         e.save_ledger({"rev-z": {"konto": "28", "data": "2026-11-20", "grupa": "40", "dodano": "2026-11-21"}})
         ff = FakeFirefly([merged, new_wd, new_dep], self.ACCOUNTS)
         out = e.reconcile(self.BANKS, self.TODAY, TOKEN, SINCE, ff=ff)
         self.assertEqual((out["kopie"], out["polaczone"], out["niepewne"]), (2, 0, []))
+        self.assertEqual(out["odjete"], {"revolut": 1})  # the deposit came in this run
         self.assertEqual(sorted(ff.groups), ["40"])  # no second transfer
+        self.assertEqual(e.load_ledger()[h + "E;77"]["grupa"], "40")
+        # Next day the importer brings the new-id withdrawal back: the ledger sweep deletes it.
+        ff.groups["46"] = group(46, split(47, "withdrawal", "2026-11-20", "-500", 721, 901, "Revolut**4083*",
+                                          ext=h + "E;77"), created="2026-11-25T05:30:10+01:00")
+        out = e.reconcile(self.BANKS, self.TODAY + datetime.timedelta(days=1), TOKEN, SINCE + 86400, ff=ff)
+        self.assertEqual(sorted(ff.groups), ["40"])
+        self.assertEqual((out["powtorzone"], out["odjete"]), (1, {"pko": 1}))
 
     def test_fix_groups_saves_json_then_deletes_and_reverses(self):
         ff = FakeFirefly([group(1, split(2, "transfer", "2026-12-07", "3850", 715, 16, "TRANSFER-IN")),
