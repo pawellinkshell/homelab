@@ -111,8 +111,11 @@ def grupuj(wpisy, teraz, dni=OKNO_DNI):
         tekst = normalizuj(w["polecenie"])
         if t is None or not (od <= t <= teraz) or not tekst:
             continue
-        g = grupy.setdefault(tekst, {"licz": 0, "sygn": {}, "blad": 0})
+        g = grupy.setdefault(tekst, {"licz": 0, "sygn": {}, "blad": 0, "zlozone": 0})
         g["licz"] += 1
+        nazwy = {_nazwa(n) for n in w["narzedzia"] if isinstance(n, dict)}
+        if nazwy & ODCZYTY and nazwy - ODCZYTY:  # action + read: an entry would drop the question (HOM-1891)
+            g["zlozone"] += 1
         czynnosci = _czynnosci(w)
         s = _sygnatura(czynnosci)
         g["sygn"][s] = g["sygn"].get(s, 0) + 1
@@ -256,6 +259,9 @@ def plan(grupy, s, zgloszone, sprawdzarka):
             continue
         if g["blad"] * 2 > g["licz"]:
             reszta.append((tekst, g["licz"], "narzędzie HA zwracało błąd"))
+            continue
+        if g["zlozone"]:
+            reszta.append((tekst, g["licz"], "czynność i odczyt naraz: wpis zgubiłby pytanie"))
             continue
         wpis, powod = propozycja(tekst, g["wywolania"], s)
         if wpis is None:
