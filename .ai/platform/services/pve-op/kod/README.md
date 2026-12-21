@@ -36,6 +36,7 @@ ssh pve-op app-rollback homepage    # wycofanie ostatniego app-deploy (do 24 h, 
 ssh pve-op deploy-rollback bramka   # wycofanie ostatniego deploy komponentu (do 24 h, HOM-581; zwykle przez wdroz.py)
 ssh pve-op mkdir-app 101 firefly    # nowy pusty /opt/firefly (UID 1000); także CT 109 (HOM-359)
 ssh pve-op asus-poweroff            # tylko gdy nie ma backupu ani zadania PBS
+ssh pve-op ha-zdania                # pliki zdań głosowych glos z origin/main do HA (VM 100), potem restart HA (HOM-617)
 ssh pve-op gate-decisions --since 2026-12-11T00:00:00Z   # decyzje claude-gate bez poleceń, dla Langfuse (HOM-1434)
 ssh pve-op self-update-diff         # czy pve-op i policy.toml różnią się od origin/main
 ssh pve-op self-update              # instalacja obu z origin/main: testy, kopia, powrót przy błędzie
@@ -88,6 +89,7 @@ Plik w manifeście stosu może mieć `"build": ["<usługa>"]` (HOM-417): gdy `ap
 | `app-rollback <stos>` | 1 | Przywraca pliki sprzed ostatniego `app-deploy` stosu, potem `up -d`. Przerwa tylko w tym stosie | Tak: `app-deploy` tych samych plików | Tylko najnowsze wdrożenie, do 24 h, tylko pliki niezmienione od wdrożenia (sha256), raz na wdrożenie; także w dzień ([szczegóły](#wycofanie-app-rollback)) |
 | `mkdir-app 101\|109 <nazwa>` | 1 | Pusty katalog `/opt/<nazwa>` (właściciel 1000) | Tak, właściciel usuwa pusty katalog | Tylko CT 101 i CT 109, tylko nowy katalog (`mkdir` bez `-p` kończy się błędem, gdy istnieje); limit dzienny |
 | `asus-poweroff` | 1 | ASUS się wyłącza; PBS i węzeł `pbs` niedostępne do następnego WoL | Tak, WoL (timer `wake-pbs-for-backup` co noc albo właściciel) | Tylko gdy nie działa usługa nocnego backupu, `vzdump` na `pve` ani zadanie PBS ([szczegóły](#asus-asus-poweroff)); poza oknem backupu; limit dzienny |
+| `ha-zdania` | 2 | HA w VM 100 uruchamia się ponownie (ok. 1 min bez Assist i automatyzacji); zły plik zdań psuje Assist | Tak: poprzednia treść obu plików w `/var/lib/pve-op/backup/ha-zdania/`; zwykle revert PR i ponowne `ha-zdania` | Tylko dwa pliki z listy w kodzie, tylko z `origin/main`, sprawdzenie sha256 przed i po zapisie; bez zmian nic nie robi; `[ha_zdania] allowed`; poza oknem backupu; limit dzienny ([szczegóły](#pliki-zdań-ha-ha-zdania)) |
 | `gate-decisions --since <czas UTC>Z` | 0 | Odczyt logu decyzji `claude-gate` (`/var/lib/claude-gate/decisions.jsonl` i `.1`) od podanej chwili, najwyżej 30 dni i 5000 wierszy, od najstarszych; tylko pola z listy w kodzie, nigdy polecenie (`cmd`), plus skrót `sha` wiersza. Czyta to `langfuse-zrodla pve_gate` w CT 103 ([HOM-1434](https://linear.app/pawel-linkshell-homelab/issue/HOM-1434)) | — | Poza oknem backupu; bez wpisu w logu `pve-op` i bez zmiany kafelka (wołane co 10 min); nie liczy się do limitu |
 | `self-update-diff` | 0 | Pobranie `main`; agent widzi, czy `pve-op` i `policy.toml` na `pve` różnią się od repo (bez treści) | — | `[self_update] allowed = true` w polityce; poza oknem backupu; nie liczy się do limitu |
 | `self-update` | 2 | Nowa wersja `pve-op` albo polityki (po merge'u) ma błąd; kod działa jako root, więc **zatwierdzeniem jest merge PR** (`.ai/platform/services/pve-op/kod` to klasa C, scala tylko właściciel) | Tak: kod sam przywraca poprzednie pliki, gdy instalacja albo `pve-op help` po podmianie się nie uda; kopie w `/var/lib/pve-op/backup/pve-op/` | Tylko 2 pliki z listy w kodzie, tylko z `origin/main`; przed podmianą testy nowej wersji; poza oknem backupu; limit dzienny ([szczegóły](#aktualizacja-samego-siebie-self-update)) |
@@ -275,6 +277,17 @@ Warunek wstępny `pbs-idle` (w kodzie), wszystkie punkty muszą być spełnione:
 3. PBS odpowiada i nie ma uruchomionych zadań: `proxmox-backup-client task list` z danymi z `/etc/proxmox-backup/immich-backup.env` (plik czyta tylko `pve-op`, wartości nie trafiają do wyjścia ani logu). PBS nie odpowiada → odmowa (ASUS pewnie już wyłączony).
 
 Ograniczenie: konto `immich-backup@pbs` widzi swoje zadania (backupy z Lenovo i Immicha). Zadania uruchamiane przez sam PBS (weryfikacja, garbage collection, prune z harmonogramu) mogą nie być widoczne. Pełny podgląd wymaga osobnego tokenu z rolą `Audit` na `pve` (osobne zadanie, jeśli okaże się potrzebny).
+
+### Pliki zdań HA (`ha-zdania`)
+
+Słownik głosu `glos` generuje dwa pliki dla Home Assistanta w `.ai/modules/glos/kod/ha-zdania/`. HA nie ma API do zapisu plików konfiguracji ([HOM-421](https://linear.app/pawel-linkshell-homelab/issue/HOM-421)), więc po scaleniu wgrywa je `ssh pve-op ha-zdania` ([HOM-617](https://linear.app/pawel-linkshell-homelab/issue/HOM-617)) przez agenta QEMU w VM 100 (`qm guest exec`, `pvesh … agent/file-read|file-write`):
+
+| Plik w repo | Plik w HA OS (`/config` HA) |
+|---|---|
+| `ha-zdania/pl/homelab.yaml` | `/mnt/data/supervisor/homeassistant/custom_sentences/pl/homelab.yaml` |
+| `ha-zdania/intent_script.yaml` | `/mnt/data/supervisor/homeassistant/intent_script.yaml` |
+
+Kolejność: pobranie `main`, odczyt sum sha256 obu plików w VM 100 (brak pliku albo agenta → błąd, nic nie zapisane), zapis tylko zmienionych plików z kopią poprzedniej treści, ponowne sprawdzenie sum, `docker restart homeassistant` w HA OS. Gdy oba pliki są aktualne, wynik `unchanged` i HA się nie restartuje. Gdy suma po zapisie się nie zgadza, HA się nie restartuje. Składnię YAML sprawdza wcześniej `test_slownik.py` w CI. Lista plików, ścieżki i restart są w kodzie; polityka ma tylko `[ha_zdania] allowed`.
 
 ### Workflow `host-op`
 
