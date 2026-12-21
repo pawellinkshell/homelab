@@ -26,7 +26,7 @@ pveam download local debian-13-standard_13.<wersja>_amd64.tar.zst
 pct create 201 local:vztmpl/debian-13-standard_13.<wersja>_amd64.tar.zst --hostname iphone-kopia \
   --cores 2 --memory 1024 --swap 512 --rootfs local-lvm:8 \
   --net0 name=eth0,bridge=vmbr0,gw=192.168.51.1,ip=192.168.51.18/24,type=veth \
-  --nameserver "192.168.51.13 192.168.51.1" --unprivileged 0 --onboot 1 --ostype debian \
+  --nameserver "192.168.51.13 192.168.51.1" --unprivileged 0 --features nesting=1 --onboot 1 --ostype debian \
   --mp0 /mnt/datastore/wd12/iphone-kopia,mp=/srv/iphone,backup=0
 cat >> /etc/pve/lxc/201.conf <<'EOF'
 lxc.cgroup2.devices.allow: c 189:* rwm
@@ -35,5 +35,7 @@ EOF
 pct start 201
 pct exec 201 -- ip -br addr show eth0
 ```
+
+Bez `nesting=1` systemd w kontenerze działa w trybie awaryjnym (`systemd-logind` `226/NAMESPACE`, [HOM-1147](https://linear.app/pawel-linkshell-homelab/issue/HOM-1147)). Odmowy AppArmor `lxc-201` w dzienniku hosta przy samym starcie CT są niegroźne: to próby zabezpieczeń systemd, które działa bez nich.
 
 Rezerwacja na routerze: MAC z `pct config 201 | grep net0`, adres `.18`, nazwa `iphone-kopia`.
