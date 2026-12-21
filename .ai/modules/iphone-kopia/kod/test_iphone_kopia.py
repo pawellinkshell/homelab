@@ -151,11 +151,16 @@ class NocTest(unittest.TestCase):
         # Fake pct: `exec CT -- iphone-kopia` returns the next code from the results file.
         self.env["IKN_PCT"] = fake(os.path.join(t, "pct"), f'''echo "pct $*" >> {self.calls}
 if [[ "$1" == status ]]; then echo "status: running"; exit 0; fi
-if [[ "$*" == *iphone-kopia* ]]; then
+if [[ "$*" == */usr/local/sbin/iphone-kopia* ]]; then
   code=$(head -n1 {self.results}); sed -i 1d {self.results}; exit "${{code:-3}}"
 fi
 exit 0''')
         self.env["IKN_PBC"] = fake(os.path.join(t, "pbc"), f'echo "pbc $*" >> {self.calls}')
+        self.env["IKN_SYSTEMCTL"] = fake(os.path.join(t, "systemctl"), f'echo "systemctl $*" >> {self.calls}')
+        self.tasks = os.path.join(t, "tasks")
+        self.pbs_tasks("[]")
+        self.env["IKN_PBM"] = fake(os.path.join(t, "pbm"), f'cat {self.tasks}')
+        self.env.pop("TRIGGER_UNIT", None)
         self.window(attempts=10)
 
     def tearDown(self):
@@ -169,6 +174,18 @@ exit 0''')
 echo $((n + 1)) > {tick}
 echo $(({now} + n * 1200))''')
         self.env["IKN_DEADLINE_TS"] = str(now + attempts * 1200 - 1)
+
+    def pbs_tasks(self, text):
+        with open(self.tasks, "w") as f:
+            f.write(text + "\n")
+
+    def evening(self, boot_in_window=True, before_off=True):
+        # Timer start (systemd sets TRIGGER_UNIT); window and power-off limit around the fake clock.
+        now = int(time.time())
+        self.env.update(TRIGGER_UNIT="iphone-kopia-noc.timer", IKN_BOOT_TS=str(now - 180),
+                        IKN_WIN_FROM_TS=str(now - 600 if boot_in_window else now + 600),
+                        IKN_WIN_TO_TS=str(now + 3600),
+                        IKN_OFF_TS=str(now + 86400 if before_off else now - 1))
 
     def results_seq(self, *codes):
         with open(self.results, "w") as f:
@@ -231,6 +248,50 @@ echo $(({now} + n * 1200))''')
         r, calls = self.run_noc()
         self.assertEqual(r.returncode, 1)
         self.assertEqual(calls, "")
+
+    def test_timer_start_outside_evening_window_does_nothing(self):
+        self.evening(boot_in_window=False)
+        self.results_seq(0)
+        r, calls = self.run_noc()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(calls, "")
+
+    def test_evening_run_sends_start_event_then_powers_off(self):
+        self.evening()
+        self.results_seq(0)
+        r, calls = self.run_noc()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('\\"wynik\\":\\"start\\"', calls)
+        self.assertLess(calls.index("ha.webhook"), calls.index("/usr/local/sbin/iphone-kopia"))
+        self.assertIn("systemctl poweroff --no-block", calls)
+
+    def test_manual_run_no_start_event_no_poweroff(self):
+        self.results_seq(0)
+        r, calls = self.run_noc()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("ha.webhook", calls)
+        self.assertNotIn("poweroff", calls)
+
+    def test_evening_no_poweroff_while_pbs_busy(self):
+        self.evening()
+        self.pbs_tasks('[{"upid":"UPID:pbs:x"}]')
+        self.results_seq(0)
+        r, calls = self.run_noc()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("poweroff", calls)
+
+    def test_evening_no_poweroff_after_limit(self):
+        self.evening(before_off=False)
+        self.results_seq(3)
+        r, calls = self.run_noc()
+        self.assertEqual(r.returncode, 1)
+        self.assertNotIn("poweroff", calls)
+
+    def test_ha_start_event_does_not_set_last_backup(self):
+        with open(os.path.join(HERE, "ha", "iphone-kopia.yaml"), encoding="utf-8") as f:
+            ok_automation, rest = f.read().split("\n---\n", 1)
+        self.assertIn("trigger.json.wynik == 'ok'", ok_automation)
+        self.assertIn("trigger.json.wynik == 'start'", rest)
 
 
 class PoweroffTest(unittest.TestCase):
