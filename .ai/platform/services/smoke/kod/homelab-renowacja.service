@@ -19,7 +19,8 @@ NoNewPrivileges=yes
 # HOM-587: rola smoke/renowacja widzi w ~/.config/homelab/ tylko swoje pliki (lista dozwolonych);
 # reszta (klucze smart home, sejfu, PVE, rejestru Orca, nowe pliki) jest niewidoczna. gh i ~/.ssh bez zmian.
 TemporaryFileSystem=/home/claude/.config/homelab:ro
-BindReadOnlyPaths=-/home/claude/.config/homelab/bramka-token -/home/claude/.config/homelab/linear-token -/home/claude/.config/homelab/openrouter-jev
+# HOM-642: e2e/ holds the agent-e2e passwords of the login tests (smoke stack `logowanie`).
+BindReadOnlyPaths=-/home/claude/.config/homelab/bramka-token -/home/claude/.config/homelab/linear-token -/home/claude/.config/homelab/openrouter-jev -/home/claude/.config/homelab/e2e
 PrivateTmp=yes
 ProtectSystem=strict
 # gh zapisuje stan i pamięć podręczną; reszta katalogu domowego tylko do odczytu.

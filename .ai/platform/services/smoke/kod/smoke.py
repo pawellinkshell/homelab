@@ -11,7 +11,9 @@ Usage (from CT 103 or any LAN host, read-only, stdlib only):
 Every app check goes through the agent read-only gate on CT 101 (HOM-247): health paths via
 port 8200 `/zdrowie/<app>` (no credentials), data reads via the per-service gate ports with the
 agent token. CT 103/104 may reach apps only that way once the egress firewall is on
-(.ai/platform/engine/zapora-agentow/kod). Direct exceptions: DNS (AdGuard, router) and Paperless MCP :8130.
+(.ai/platform/engine/zapora-agentow/kod). Direct exceptions: DNS (AdGuard, router), Paperless MCP :8130
+and the stack `logowanie` (HOM-642): login tests of the agent-e2e accounts straight to the app ports
+103.fw opens; a closed port or a missing password file is SKIP.
 
 Each check is PASS, FAIL, SKIP or WARN. WARN = a state of the whole host (CT 101 disk or
 memory over its threshold), not of the stack under test: shown, but never a FAIL, so it
@@ -21,7 +23,8 @@ objects in a module.yaml; a stack listed under "wylaczone" in smoke.json, e.g. o
 deployed yet, skips all its checks; a FAIL of a check listed under "oczekiwane" (stack ->
 check -> reason) is shown as SKIP). The stack `przegladarka` comes from e2e.py (HOM-256). Exit code: 0 no FAIL, 1 at least one FAIL,
 2 bad usage. Nothing is written to any service (the agent gate checks send write requests
-that the gate must refuse, aimed at nonexistent objects).
+that the gate must refuse, aimed at nonexistent objects; a login test only logs in, reads the
+account's own page and, for Immich, logs out).
 """
 import argparse
 import base64
@@ -29,6 +32,7 @@ import datetime as dt
 import json
 import os
 import random
+import re
 import shlex
 import socket
 import struct
@@ -55,6 +59,10 @@ class Fail(Exception):
     pass
 
 
+class NoConnection(Fail):
+    """The port did not answer (refused, timeout): a login test shows it as SKIP (HOM-642 A5)."""
+
+
 class Skip(Exception):
     pass
 
@@ -65,22 +73,36 @@ class Warn(Exception):
 
 # --- helpers -------------------------------------------------------------------------------
 
-def http(url, headers=None, limit=65536, method="GET", data=None):
+def http(url, headers=None, limit=65536, method="GET", data=None, cookies=None):
     """Request without following redirects. Returns (status, headers, body bytes up to `limit`).
-    Methods other than GET are sent only to the agent gate (bramka_*), which must refuse them."""
+    Methods other than GET are sent only to the agent gate (bramka_*), which must refuse them,
+    and as the login request of a login test (logowanie_*, HOM-642). `cookies` (a dict) is sent
+    and updated from every Set-Cookie of the answer."""
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, *a, **k):
             return None
-    req = urllib.request.Request(url, data=data, method=method,
-                                 headers={"User-Agent": UA, **(headers or {})})
+    h = {"User-Agent": UA, **(headers or {})}
+    if cookies:
+        h["Cookie"] = "; ".join(f"{k}={v}" for k, v in cookies.items())
+    req = urllib.request.Request(url, data=data, method=method, headers=h)
     opener = urllib.request.build_opener(NoRedirect)
     try:
         with opener.open(req, timeout=TIMEOUT) as r:
+            keep_cookies(cookies, r.headers)
             return r.status, dict(r.headers), r.read(limit)
     except urllib.error.HTTPError as e:
+        keep_cookies(cookies, e.headers)
         return e.code, dict(e.headers or {}), e.read(limit) if e.fp else b""
     except (OSError, ValueError) as e:
-        raise Fail(f"{url}: brak połączenia ({type(e).__name__}: {str(e)[:80]})")
+        raise NoConnection(f"{url}: brak połączenia ({type(e).__name__}: {str(e)[:80]})")
+
+
+def keep_cookies(jar, headers):
+    if jar is None or headers is None:
+        return
+    for c in headers.get_all("Set-Cookie") or []:
+        name, _, rest = c.partition("=")
+        jar[name.strip()] = rest.split(";")[0]
 
 
 def expect(status, want, url):
@@ -526,6 +548,142 @@ def langfuse_health():
     return simple("http://192.168.51.27:3000/api/public/health", b'"OK"')()
 
 
+# --- login tests of the agent-e2e accounts (HOM-642, variant A) ---------------------------------
+# Straight over the LAN from CT 103, not through the gate: one login and reads of the account's
+# own start page, never the owner's data (owner 21.12). Password: TOKEN_DIR/e2e/<app>.haslo,
+# never in a result. The stack `logowanie` is no deployable stack, so wdroz.py never runs it
+# and it never rolls an app back; app health stays with each app's own stack.
+E2E_KONTO = "agent-e2e@lab.home"   # Firefly, Langfuse
+E2E_UZYTKOWNIK = "agent-e2e"       # the other apps (owner 21.12; a wrong name shows as FAIL)
+FORM = {"Content-Type": "application/x-www-form-urlencoded"}
+# Apps whose port 103.fw keeps closed for CT 103 (owner 21.12: not now): a SKIP row each.
+BEZ_LOGOWANIA = ("pve", "jellyfin", "navidrome", "filebrowser", "grafana-zdrowie", "beszel")
+ZAMKNIETY = "port zamknięty zaporą CT 103 (103.fw)"
+
+
+def haslo(app):
+    path = os.path.join(TOKEN_DIR, "e2e", f"{app}.haslo")
+    try:
+        with open(path, encoding="utf-8") as f:
+            pw = f.read().strip()
+    except OSError:
+        raise Skip(f"brak pliku hasła {path}")
+    if not pw:
+        raise Skip(f"pusty plik hasła {path}")
+    return pw
+
+
+def pierwszy(url, **kw):
+    """First request of a login test. shortcut: a refused port (103.fw REJECT) and an app that is
+    down both give SKIP here; the app's own stack reports it down. Upgrade if one needs telling apart."""
+    try:
+        return http(url, **kw)
+    except NoConnection as e:
+        raise Skip(f"{ZAMKNIETY} albo aplikacja nie działa: {e}")
+
+
+def dane(body, url):
+    try:
+        return json.loads(body)
+    except ValueError:
+        raise Fail(f"{url}: odpowiedź nie jest JSON")
+
+
+def logowanie_firefly():
+    pw, jar, base = haslo("firefly-iii"), {}, f"http://{APPS}:8100"
+    status, _, body = pierwszy(f"{base}/login", cookies=jar)
+    expect(status, 200, f"{base}/login")
+    m = re.search(rb'name="_token"\s+value="([^"]+)"', body)
+    if not m:
+        raise Fail(f"{base}/login: brak formularza logowania")
+    form = urllib.parse.urlencode({"_token": m.group(1).decode(), "email": E2E_KONTO, "password": pw})
+    status, h, _ = http(f"{base}/login", FORM, method="POST", data=form.encode(), cookies=jar)
+    if status != 302 or urllib.parse.urlsplit(h.get("Location", "")).path.endswith("/login"):
+        raise Fail(f"{base}/login: logowanie {E2E_KONTO} odrzucone (HTTP {status})")
+    url = f"{base}/"
+    for _ in range(3):  # `/` → `/new-user` for the account's own empty ledger (owner 21.12, variant a)
+        status, h, body = http(url, cookies=jar, limit=2_000_000)
+        if status not in (301, 302, 303):
+            break
+        url = urllib.parse.urljoin(url, h.get("Location", ""))
+    expect(status, 200, url)
+    path = urllib.parse.urlsplit(url).path
+    if path.endswith("/login") or E2E_KONTO.encode() not in body:
+        raise Fail(f"{url}: po logowaniu brak pulpitu konta {E2E_KONTO}")
+    return f"zalogowany, pulpit konta {path}"
+
+
+def logowanie_langfuse():
+    pw, jar, base = haslo("langfuse"), {}, "http://192.168.51.27:3000"
+    url = f"{base}/api/auth/csrf"
+    status, _, body = pierwszy(url, cookies=jar)
+    expect(status, 200, url)
+    s = dane(body, url)
+    csrf = s.get("csrfToken") if isinstance(s, dict) else None
+    if not csrf:
+        raise Fail(f"{url}: brak csrfToken")
+    form = urllib.parse.urlencode({"csrfToken": csrf, "email": E2E_KONTO, "password": pw, "json": "true"})
+    status, _, _ = http(f"{base}/api/auth/callback/credentials", FORM, method="POST",
+                        data=form.encode(), cookies=jar)
+    if not any(k.endswith("session-token") for k in jar):
+        raise Fail(f"{base}: logowanie {E2E_KONTO} odrzucone (HTTP {status})")
+    url = f"{base}/api/auth/session"
+    status, _, body = http(url, cookies=jar)
+    expect(status, 200, url)
+    s = dane(body, url)
+    user = (s.get("user") if isinstance(s, dict) else None) or {}
+    if user.get("email") != E2E_KONTO:
+        raise Fail(f"{url}: sesja bez konta {E2E_KONTO}")
+    n = sum(len(o.get("projects") or []) for o in user.get("organizations") or [])
+    return f"zalogowany, projekty konta: {n}"
+
+
+def logowanie_paperless():
+    """Basic auth on one read: no session or API token is created (POST /api/token/ would make one)."""
+    pw, url = haslo("paperless"), f"http://{APPS}:8000/api/ui_settings/"
+    auth = base64.b64encode(f"{E2E_UZYTKOWNIK}:{pw}".encode()).decode()
+    status, _, body = pierwszy(url, headers={"Authorization": f"Basic {auth}", "Accept": "application/json"})
+    if status in (401, 403):
+        raise Fail(f"{url}: logowanie {E2E_UZYTKOWNIK} odrzucone (HTTP {status})")
+    expect(status, 200, url)
+    s = dane(body, url)
+    if ((s.get("user") if isinstance(s, dict) else None) or {}).get("username") != E2E_UZYTKOWNIK:
+        raise Fail(f"{url}: ustawienia bez konta {E2E_UZYTKOWNIK}")
+    return "zalogowany, ustawienia pulpitu konta"
+
+
+def logowanie_immich():
+    """Immich has no stateless login: the session it opens is closed again (logout)."""
+    pw, base = haslo("immich"), f"http://{APPS}:2283"
+    url = f"{base}/api/auth/login"
+    status, _, body = pierwszy(url, headers={"Content-Type": "application/json"}, method="POST",
+                               data=json.dumps({"email": E2E_UZYTKOWNIK, "password": pw}).encode())
+    if status in (400, 401, 403):
+        raise Fail(f"{url}: logowanie {E2E_UZYTKOWNIK} odrzucone (HTTP {status})")
+    expect(status, (200, 201), url)
+    s = dane(body, url)
+    tok = s.get("accessToken") if isinstance(s, dict) else None
+    if not tok:
+        raise Fail(f"{url}: brak tokenu sesji")
+    bearer = {"Authorization": f"Bearer {tok}"}
+    try:
+        url = f"{base}/api/users/me"
+        status, _, body = http(url, bearer)
+        expect(status, 200, url)
+        me = dane(body, url)
+        if not isinstance(me, dict) or me.get("email") != E2E_UZYTKOWNIK:
+            raise Fail(f"{url}: odpowiedź bez konta {E2E_UZYTKOWNIK}")
+    finally:
+        http(f"{base}/api/auth/logout", bearer, method="POST")
+    return "zalogowany, własne konto, sesja zamknięta"
+
+
+def bez_logowania(app):
+    def check():
+        raise Skip(f"bez testu logowania: {ZAMKNIETY}, decyzja właściciela 21.12 (HOM-642)")
+    return check
+
+
 def wud_krytyczne_kontenery():
     # HOM-1374: CT 109 over `ssh krytyczne`; module.yaml kind `containers` reaches CT 101 only.
     return kontenery("wud-krytyczne", "krytyczne")()
@@ -799,6 +957,10 @@ STACKS = {
     "lab": jednostki("107", ["caddy.service"]),
     "straznik-lacza": jednostki("pve", ["straznik-lacza.timer"]),
     "docker": [("ct101-op", ct101_op)],
+    # HOM-642: not a deployable stack (test_smoke.py checks it), so it never rolls an app back
+    "logowanie": [("firefly-iii", logowanie_firefly), ("langfuse", logowanie_langfuse),
+                  ("paperless", logowanie_paperless), ("immich", logowanie_immich),
+                  *[(app, bez_logowania(app)) for app in BEZ_LOGOWANIA]],
 }
 
 

@@ -134,7 +134,7 @@ class Tokens(unittest.TestCase):
 
     def test_app_checks_go_through_the_gate(self):
         """HOM-247: with the egress firewall on, CT 103 reaches CT 101 only on the gate ports,
-        Paperless MCP and ssh, plus Langfuse in CT 110 and Caddy in CT 104; HA not at all. Every HTTP check must use one of those."""
+        Paperless MCP, ssh and the login-test ports (HOM-642), plus Langfuse in CT 110 and Caddy in CT 104; HA not at all. Every HTTP check must use one of those."""
         self.gate_token()
         os.makedirs(os.path.join(self.tmp.name, "e2e"))
         for app in ("firefly-iii", "langfuse", "paperless", "immich"):  # HOM-642: login tests run too
