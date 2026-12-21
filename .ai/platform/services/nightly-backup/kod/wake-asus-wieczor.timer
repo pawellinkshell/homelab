@@ -2,7 +2,7 @@
 Description=Wake ASUS PBS for the evening iPhone backup (HOM-1967)
 
 [Timer]
-# No Persistent: a missed evening must not wake the ASUS at an odd hour.
+# No catch-up after downtime: a missed evening must not wake the ASUS at an odd hour.
 OnCalendar=*-*-* 20:40:00
 Unit=wake-asus-wieczor.service
 
