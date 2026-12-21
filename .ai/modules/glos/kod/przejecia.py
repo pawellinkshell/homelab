@@ -416,7 +416,7 @@ def opis_pr(issue, dopisane, ha_zmiana, n_reszta=0):
     if n_reszta:
         w.append("- A3: N/A: lista poleceń spoza słownika jest w komentarzu zadania, do przejrzenia.")
     w += ["", "Wdrożenie: `ssh pve-op app-deploy glos`; Sprawdzenie: smoke stosu `glos`"
-          + (", potem `ssh pve-op ha-zdania` (pliki HA, HOM-617)" if ha_zmiana else "")
+          + (", potem `ssh pve-op ha-zdania` (pliki `ha-zdania/` w HA, HOM-617)" if ha_zmiana else "")
           + "; Wycofanie: revert tego PR",
           "Klasa: B", "", f"Closes {issue}"]
     return "\n".join(w) + "\n"
