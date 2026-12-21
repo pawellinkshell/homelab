@@ -1,7 +1,7 @@
 # Homepage — panel startowy homelabu
 
 Konfiguracja [Homepage](https://gethomepage.dev) działającego w CT 109 `krytyczne` (`192.168.51.26`, `ssh krytyczne`) w katalogu `/opt/homepage`, od [HOM-367](https://linear.app/pawel-linkshell-homelab/issue/HOM-367). Panel działa także wtedy, gdy CT 101 z aplikacjami stoi.
-Panel: <http://192.168.51.26:3000>. Panel rodziny „Dom”: <https://lab.home:3001> (sekcja [Panel „Dom”](#panel-dom)).
+Panel: <https://lab.home:3000> (logowanie grupą `admin`; `192.168.51.26:3000` odpowiada tylko Caddy i bramce, [HOM-621](https://linear.app/pawel-linkshell-homelab/issue/HOM-621)). Panel rodziny „Dom”: <https://lab.home:3001> (sekcja [Panel „Dom”](#panel-dom)).
 
 ## Zasady
 
@@ -125,7 +125,7 @@ Wykresy i min/maks liczone są z odczytów co minutę, więc krótkie skoki poni
 
 ### Wykresy historii
 
-[HOM-243](https://linear.app/pawel-linkshell-homelab/issue/HOM-243). `hoststats` rysuje wykresy sam, jako SVG w małej stronie HTML ([`hoststats/wykresy.py`](hoststats/wykresy.py)): bez JavaScriptu, bez bibliotek i bez niczego z internetu. Panel osadza stronę widżetem `iframe` z `http://192.168.51.26:8080/wykres/<nazwa>`, więc przeglądarka musi widzieć ten adres (w domu tak; przez Tailscale tylko z włączonym Tailscale).
+[HOM-243](https://linear.app/pawel-linkshell-homelab/issue/HOM-243). `hoststats` rysuje wykresy sam, jako SVG w małej stronie HTML ([`hoststats/wykresy.py`](hoststats/wykresy.py)): bez JavaScriptu, bez bibliotek i bez niczego z internetu. Panel osadza stronę widżetem `iframe` z `https://lab.home:8080/wykres/<nazwa>`, więc przeglądarka musi widzieć ten adres (w domu tak; przez Tailscale tylko z włączonym Tailscale).
 
 | Strona | Wykresy | Kolory |
 |---|---|---|
@@ -316,7 +316,7 @@ Pliki poza repo: `beszel.env` (pierwsze konto, wzór [`beszel.env.example`](besz
 Każdy PR, który zmienia wygląd panelu, ma zrzuty wszystkich stron w szerokości laptopa (1440 px) i iPhone'a (390 px), na całą wysokość strony ([HOM-239](https://linear.app/pawel-linkshell-homelab/issue/HOM-239)). Robi je skrypt [`zrzuty/zrzuty.py`](zrzuty/zrzuty.py), uruchamiany w CT 103 (agent) albo z dowolnej kopii repo z dostępem `ssh docker` (CT 101) i `ssh krytyczne` (CT 109):
 
 ```bash
-# działający panel (192.168.51.26:3000, CT 109)
+# działający panel (192.168.51.26:3000, CT 109): od HOM-621 tylko --panel dom
 python3 .ai/modules/homepage/kod/zrzuty/zrzuty.py
 # wersja z bieżącej gałęzi, przed scaleniem, i wysyłka do zadania w Linear
 python3 .ai/modules/homepage/kod/zrzuty/zrzuty.py --zrodlo galaz --linear HOM-240

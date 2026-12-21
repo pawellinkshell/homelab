@@ -7,14 +7,15 @@ it reaches the panel over the LAN. Images stream back over ssh. Containers and t
 removed at the end, also on error.
 
 Two sources:
-  --zrodlo panel   the running panel (http://192.168.51.26:3000, CT 109), default
+  --zrodlo panel   the running panel (http://192.168.51.26:3000, CT 109); since HOM-621 that port
+                   answers only Caddy and the gate, so this works for --panel dom (:3001) only
   --zrodlo galaz   the config of this checkout (.ai/modules/homepage/kod/config, or dom/ with --panel dom), served by a
                    throwaway Homepage container in CT 109 (`ssh krytyczne`; same image, live .env
                    and hoststats data from /opt/homepage there, own Docker network, --memory limits),
-                   published on 192.168.51.26:39000-39900 for the duration of the run.
+                   published on 192.168.51.26:39000-39900 for the duration of the run; default.
                    Tiles read a throwaway hoststats run from this checkout's hoststats/*.py
                    on a copy of the live data (HOM-240), so new endpoints show up too;
-                   chart iframes (http://192.168.51.26:8080/wykres/..., HOM-243) point at it too.
+                   chart iframes (https://lab.home:8080/wykres/..., HOM-243) point at it too.
                    Claude toggles and menu badges in custom.js fail there (CORS: :3000 only).
 
 Full height: Gotenberg has no full-page screenshot and Homepage scrolls inside
@@ -169,7 +170,7 @@ def start_preview(config_dir, hoststats_dir, tag):
     q = shlex.quote(tmp)
     try:
         run(f"cp -a /opt/homepage/hoststats-data {q}/hs/data"
-            f" && sed -i 's#http://hoststats:8080#http://{hs}:8080#g; s#http://{PANEL_HOST}:8080#{hs_url}#g'"
+            f" && sed -i 's#http://hoststats:8080#http://{hs}:8080#g; s#http://{PANEL_HOST}:8080#{hs_url}#g; s#https://lab.home:8080#{hs_url}#g'"
             f" {q}/*.yaml")
         hs_image = run("docker inspect -f '{{.Image}}' hoststats").decode().strip()
         wud = run("docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' hoststats"
@@ -250,7 +251,7 @@ def markdown(files, urls):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--zrodlo", choices=["panel", "galaz"], default="panel")
+    ap.add_argument("--zrodlo", choices=["panel", "galaz"], default="galaz")  # HOM-621: Gotenberg in CT 101 no longer reaches :3000
     ap.add_argument("--panel", choices=sorted(PANELS), default="admin", help="admin (:3000) albo dom (:3001, HOM-245)")
     ap.add_argument("--strony", help="np. start,ai (domyślnie wszystkie z settings.yaml)")
     ap.add_argument("--szerokosci", default="1440,390")

@@ -622,38 +622,38 @@
 - Wykresy — 24 h i 7 dni:
     - Temperatura procesora:
         icon: mdi-thermometer-lines
-        href: http://192.168.51.26:8080/wykres/temperatura
+        href: https://lab.home:8080/wykres/temperatura
         description: Lenovo i ASUS · 🟡 od 70 °C, 🔴 od 85 °C · ASUS ma dane tylko nocą
         widget:
           type: iframe
-          src: http://192.168.51.26:8080/wykres/temperatura
+          src: https://lab.home:8080/wykres/temperatura
           allowScrolling: "no"
           loadingStrategy: lazy
     - Bateria:
         icon: mdi-battery-clock
-        href: http://192.168.51.26:8080/wykres/bateria
+        href: https://lab.home:8080/wykres/bateria
         description: Lenovo i ASUS · 🟡 praca na baterii, 🔴 poniżej 20 %
         widget:
           type: iframe
-          src: http://192.168.51.26:8080/wykres/bateria
+          src: https://lab.home:8080/wykres/bateria
           allowScrolling: "no"
           loadingStrategy: lazy
     - Internet:
         icon: mdi-web-clock
-        href: http://192.168.51.26:8080/wykres/internet
+        href: https://lab.home:8080/wykres/internet
         description: Opóźnienie do 1.1.1.1 i 9.9.9.9 (🟡 powyżej 80 ms) i dostępność co minutę, pomiar z CT 109
         widget:
           type: iframe
-          src: http://192.168.51.26:8080/wykres/internet
+          src: https://lab.home:8080/wykres/internet
           allowScrolling: "no"
           loadingStrategy: lazy
     - Zajętość dysków:
         icon: mdi-harddisk
-        href: http://192.168.51.26:8080/wykres/dyski
+        href: https://lab.home:8080/wykres/dyski
         description: Hosty (systemowe Lenovo i ASUS-a, Crucial X9 Pro, WD 12 TB) albo każdy działający CT i VM · 🟡 od 80 %, 🔴 od 90 % · próbka co 10 min
         widget:
           type: iframe
-          src: http://192.168.51.26:8080/wykres/dyski
+          src: https://lab.home:8080/wykres/dyski
           allowScrolling: "no"
           loadingStrategy: lazy
 
@@ -1038,58 +1038,40 @@
 - Audyt homelaba:
     - Kontekst:
         icon: mdi-account-group-outline
-        href: http://192.168.51.26:3000/audyt/kontekst.html
+        href: https://lab.home:3000/audyt/kontekst.html
         description: C4 poziom 1 · kto korzysta z homelaba i z jakimi usługami spoza domu rozmawia
-        lan: 192.168.51.26:3000
-        tailscale: trasa
     - Kontenery i adresy:
         icon: mdi-server-network
-        href: http://192.168.51.26:3000/audyt/kontenery.html
+        href: https://lab.home:3000/audyt/kontenery.html
         description: C4 poziom 2 · hosty, kontenery, adresy IP, Tailscale i kto z kim się łączy
-        lan: 192.168.51.26:3000
-        tailscale: trasa
     - Wdrożenia i klasa C:
         icon: mdi-traffic-light-outline
-        href: http://192.168.51.26:3000/audyt/fabryka.html
+        href: https://lab.home:3000/audyt/fabryka.html
         description: "Plan HOM-579 i tablica: który stos ma smoke, wycofanie i wdrożenie po scaleniu, kto scala które pliki"
-        lan: 192.168.51.26:3000
-        tailscale: trasa
     - Jak przechodzi zmiana:
         icon: mdi-stamper
-        href: http://192.168.51.26:3000/audyt/zmiana.html
+        href: https://lab.home:3000/audyt/zmiana.html
         description: "Wybierz rodzaj zmiany i przejdź stacje fabryki: kto działa, jakim skryptem, jaki ślad w dzienniku"
-        lan: 192.168.51.26:3000
-        tailscale: trasa
     - Przypadki użycia:
         icon: mdi-transit-connection-variant
-        href: http://192.168.51.26:3000/audyt/przypadki.html
+        href: https://lab.home:3000/audyt/przypadki.html
         description: "Sześć przebiegów krok po kroku: nowa usługa, Renovate, nocna kopia, dokument z maila, polecenie na hoście, prośba"
-        lan: 192.168.51.26:3000
-        tailscale: trasa
     - Harmonogram:
         icon: mdi-calendar-clock
-        href: http://192.168.51.26:3000/audyt/harmonogram.html
+        href: https://lab.home:3000/audyt/harmonogram.html
         description: "Doba i tydzień: co startuje o której, na którym hoście"
-        lan: 192.168.51.26:3000
-        tailscale: trasa
     - Luki i rozbieżności:
         icon: mdi-alert-decagram-outline
-        href: http://192.168.51.26:3000/audyt/luki.html
+        href: https://lab.home:3000/audyt/luki.html
         description: Gdzie opis nie zgadza się z kodem, brakuje harmonogramu albo krok jest ręczny · z filtrem
-        lan: 192.168.51.26:3000
-        tailscale: trasa
     - Panel Homepage:
         icon: mdi-view-dashboard-outline
-        href: http://192.168.51.26:3000/audyt/homepage.html
+        href: https://lab.home:3000/audyt/homepage.html
         description: Jak zbudowany jest panel, skąd kafelki biorą dane, mapa kafelków z filtrem
-        lan: 192.168.51.26:3000
-        tailscale: trasa
     - Pełna mapa:
         icon: mdi-map-search-outline
-        href: http://192.168.51.26:3000/audyt/index.html
+        href: https://lab.home:3000/audyt/index.html
         description: "Wszystko na jednej stronie: obszary, warstwy, bramki, adresy, rozbieżności"
-        lan: 192.168.51.26:3000
-        tailscale: trasa
 
 - Usługi zewnętrzne:
     - GitHub — repo homelab:

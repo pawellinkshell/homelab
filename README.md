@@ -3,7 +3,7 @@
 > **Stan dokumentacji:** 6 listopada 2026 r. (uzupełniono o wiedzę z wcześniejszych rozmów z Claude: sprzęt, ścieżki compose, Tailscale, plany).  
 > Informacje zebrano z rozmowy, zrzutów ekranu i wyników poleceń. To nie jest bieżący odczyt hostów. Przed zmianą konfiguracji sprawdź jej aktualny stan w odpowiednim panelu lub konsoli.
 
-> **Panel homelabu:** [Otwórz Homepage](http://192.168.51.26:3000) — kafelki do Lenovo PVE, ASUS PVE/PBS, aplikacji i procedur. Działa w sieci domowej i przez Tailscale.
+> **Panel homelabu:** [Otwórz Homepage](https://lab.home:3000) — kafelki do Lenovo PVE, ASUS PVE/PBS, aplikacji i procedur. Logowanie grupą `admin`; działa w sieci domowej i przez Tailscale.
 
 ## Szybki indeks
 
