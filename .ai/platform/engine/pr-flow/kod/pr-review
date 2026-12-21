@@ -132,6 +132,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, os.path.dirname(_kod("ledger", "emisja.py")))
 sys.path.insert(0, os.path.dirname(_kod("orca", "rejestr.py")))
 import emisja  # noqa: E402  HOM-1455
+import etykiety as _etykiety  # noqa: E402  HOM-1892: shared label refresh
 import ewaluacja_pr  # noqa: E402  HOM-788: the pre-merge eval of a model-prompt PR
 import rejestr  # noqa: E402  HOM-659: Orca run registry
 
@@ -1013,18 +1014,6 @@ def post_comment(number, sha, body, template):
     return (r.stdout.strip().splitlines() or [None])[-1]
 
 
-def etykiety(number, *extra):
-    """HOM-462: refresh the PR labels; best effort, never changes the exit code."""
-    try:
-        r = subprocess.run([sys.executable, ETYKIETY, str(number), *extra], capture_output=True,
-                           text=True, timeout=120, env={**os.environ, "PR_ETYKIETY_GH": GH})
-        out = (r.stdout + r.stderr).strip()
-    except (OSError, subprocess.SubprocessError) as e:
-        out = "pr-etykiety: %s" % e
-    if out:
-        print(out[-500:], file=sys.stderr)
-
-
 def report(run_id, comment=True, if_done=False):
     global STATUS_CONTEXT
     if if_done:  # HOM-758: the PR timer collects only finished runs, never waits or touches others
@@ -1079,7 +1068,7 @@ def report(run_id, comment=True, if_done=False):
               caller, przyczyna=caller and "RUN_STARTED session=%s" % caller, pr=number, sha=sha, run=run["id"],
               cost_usd=cost, workflow=WORKFLOW, silnik="orca", **({"etap": "S2"} if stop else {}))
     if comment and number:
-        etykiety(number)
+        _etykiety.etykiety(ETYKIETY, GH, number)
     print(body)
     print("\nverdict=%s run=%s sha=%s pr=%d" % (verdict, run["id"], sha, number))
     return 0 if verdict == "pass" else 1
