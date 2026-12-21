@@ -213,7 +213,8 @@ nodes:
       Do not write any file. Your final answer is the report (the workflow saves it, HOM-746): no
       code fence and no text around it, first lines `PR: #<n>` and `Head: <sha>` copied from the
       task, then the matrix, then the fixes and notes if any, and as the very last line exactly
-      `VERDICT: pass` when no row is FAIL, otherwise exactly `VERDICT: fail`.
+      `VERDICT: pass` when no row is FAIL, otherwise exactly `VERDICT: fail`. Write nothing after it:
+      never an `Exit yes` / `Exit no` line (this is a workflow step, not an interactive session).
   - id: review-sonnet
     name: PR review (Sonnet, docs only)
     type: agent

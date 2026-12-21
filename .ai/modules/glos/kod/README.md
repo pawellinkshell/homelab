@@ -69,6 +69,8 @@ Test: Ustawienia → Asystenci głosowi → ⋮ → Debuguj, albo Assist (ikona 
 
 Pytanie o barwę światła w pokoju (HOM-1552) czyta czujnik „Barwa <pokój>” (HOM-651) i podaje barwę (ciepła, neutralna, zimna) z kelwinami; gdy światło jest wyłączone albo świeci kolorem, mówi to zamiast liczby.
 
+„Ustaw w salonie ciepłe światło” i „ustaw zimne światło w pracowni” (HOM-1478) ustawiają światło intencją `HassLightSet` ze stałą temperaturą barwową (ciepłe 2700 K, zimne 6535 K) i pokojem, bez Claude'a; bez pokoju działają tylko na satelicie z obszarem. Plik `ha-zdania/` wgrywa do HA właściciel.
+
 ## Wdrożenie (agent)
 
 1. Merge PR (właściciel: compose i lista stosów w pve-op), potem `ssh pve-op self-update` (nowa lista stosów) i `ssh pve-op app-deploy glos`.

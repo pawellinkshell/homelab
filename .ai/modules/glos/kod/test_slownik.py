@@ -241,6 +241,14 @@ class TestSlownik(unittest.TestCase):
         for stan in ("active", "running"):
             self.assertIn(stan, self.s["stany_pracy"])
 
+    def test_cieple_zimne_swiatlo_ma_temperature_i_obszar(self):
+        """HOM-1478: HassLightSet z temperaturą barwową i obszarem, bez Claude'a."""
+        for tekst, kelwiny in (("ustaw w salonie ciepłe światło", 2700), ("ustaw zimne światło w pracowni", 6535)):
+            w = recognize_best(tekst, self.ha_i, slot_lists=self.sl, best_metadata_key=METADANE)
+            self.assertEqual("HassLightSet", w.intent.name, tekst)
+            self.assertEqual(kelwiny, w.entities["temperature"].value, tekst)
+            self.assertIn("area", w.entities, tekst)
+
     def test_odpowiedz_o_barwe_swiatla(self):
         """HOM-1552: szablon odpowiedzi na atrapach funkcji HA (area_id, area_entities, states)."""
         import jinja2

@@ -394,6 +394,14 @@ class OkfMerge(unittest.TestCase):
                                     CARD % ("2026-11-15", "a"))
         self.assertTrue(all(GEN % "2026-11-17" in x for x in (b, o, t)))
 
+    def test_future_generated_not_chosen(self):
+        """HOM-1609 A1: a `generated:` more than 5 min after the merge time (UTC) loses to the other one."""
+        now = dt.datetime(2026, 12, 21, 12, 0, tzinfo=dt.timezone.utc)
+        future = CARD % ("2026-12-22", "a")
+        for ours, theirs in ((CARD % ("2026-12-20", "a"), future), (future, CARD % ("2026-12-20", "a"))):
+            b, o, t = pp.okf_merge_text(CARD % ("2026-12-10", "a"), ours, theirs, now=now)
+            self.assertTrue(all(GEN % "2026-12-20" in x for x in (b, o, t)))
+
     def test_newest_by_kept(self):
         theirs = (CARD % ("2026-11-18", "a")).replace("claude-code/homelab", "service-facts/1")
         b, o, t = pp.okf_merge_text(CARD % ("2026-11-10", "a"), CARD % ("2026-11-17", "a"), theirs)

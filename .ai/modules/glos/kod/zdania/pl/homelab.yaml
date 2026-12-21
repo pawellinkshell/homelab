@@ -51,6 +51,12 @@ intents:
       - ustaw kolor światła w {area} na {color}
       - ustaw światło w {area} na {color}
       - ustaw kolor na {color}
+  HomelabBarwaCieplaZimna:
+    data:
+    - sentences:
+      - ustaw (w|na) {area} (ciepłe|zimne) światło
+      - ustaw (ciepłe|zimne) światło (w|na) {area}
+      - ustaw (ciepłe|zimne) światło
   HomelabBarwaPytanie:
     data:
     - sentences:
@@ -144,9 +150,3 @@ intents:
       - (jaka jest dzisiejsza data|jaki jest dzisiaj dzień)
       - (jaka jest pogoda|jaką mamy pogodę)
       - anuluj
-  HomelabPrzejecia:
-    data:
-    - sentences:
-      - ustaw w {area} ciepłe światło
-    - sentences:
-      - ustaw w {area} zimne światło

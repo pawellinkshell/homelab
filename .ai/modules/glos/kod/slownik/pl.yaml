@@ -118,7 +118,32 @@ kategorie:
           - "ustaw kolor światła w {area} na {color}"
           - "ustaw światło w {area} na {color}"
           - "ustaw kolor na {color}"
+      - intencja: BarwaCieplaZimna
+        szablony:
+          - "ustaw (w|na) {area} (ciepłe|zimne) światło"
+          - "ustaw (ciepłe|zimne) światło (w|na) {area}"
+          - "ustaw (ciepłe|zimne) światło"
+    # HOM-1478: stałe temperatury barwowe (kelwiny): ciepłe 2700, zimne 6535.
+    ha:
+      - intencja: HassLightSet
+        szablony: ["ustaw (w|na) {area} ciepłe światło", "ustaw ciepłe światło (w|na) {area}"]
+        sloty: {domain: light, temperature: 2700}
+      - intencja: HassLightSet
+        szablony: ["ustaw (w|na) {area} zimne światło", "ustaw zimne światło (w|na) {area}"]
+        sloty: {domain: light, temperature: 6535}
+      - intencja: HassLightSet
+        szablony: ["ustaw ciepłe światło"]
+        sloty: {domain: light, temperature: 2700}
+        kontekst: {area: {slot: true}}
+      - intencja: HassLightSet
+        szablony: ["ustaw zimne światło"]
+        sloty: {domain: light, temperature: 6535}
+        kontekst: {area: {slot: true}}
     przyklady:
+      - {tekst: "ustaw w salonie ciepłe światło", intencja: HassLightSet}
+      - {tekst: "ustaw zimne światło w pracowni", intencja: HassLightSet}
+      - {tekst: "ustaw ciepłe światło", intencja: HassLightSet, kontekst: {area: Sypialnia}}
+      - {tekst: "ustaw w salonie zimne światło", intencja: HassLightSet}
       - {tekst: "ustaw jasność w salonie na 30 procent", intencja: HassLightSet}
       - {tekst: "ustaw jasność w pracowni na 80 procent", intencja: HassLightSet}
       - {tekst: "ustaw jasność na 50 procent", intencja: HassLightSet, kontekst: {area: Sypialnia}}
@@ -298,24 +323,6 @@ kategorie:
       - {tekst: "jaka jest dzisiejsza data", intencja: HassGetCurrentDate}
       - {tekst: "jaka jest pogoda", intencja: HassGetWeather}
       - {tekst: "anuluj", intencja: HassNevermind}
-
-  - id: przejecia
-    tytul: "Zdania z dziennika przejęć (HOM-378, dopisuje .ai/modules/glos/kod/przejecia.py)"
-    zdania:
-      - intencja: Przejecia
-        szablony: ["ustaw w {area} ciepłe światło"]
-      - intencja: Przejecia
-        szablony: ["ustaw w {area} zimne światło"]
-    ha:
-      - intencja: HassLightSet
-        szablony: ["ustaw w {area} ciepłe światło"]
-        sloty: {"temperature": 2700}
-      - intencja: HassLightSet
-        szablony: ["ustaw w {area} zimne światło"]
-        sloty: {"temperature": 6535}
-    przyklady:
-      - {"tekst": "ustaw w salonie ciepłe światło", "intencja": "HassLightSet"}
-      - {"tekst": "ustaw w salonie zimne światło", "intencja": "HassLightSet"}
 
 # Rozbudowa skryptem (HOM-376): dopisuj elementy na końcu list `przyklady` i `szablony` (jedno zdanie = jeden
 # wpis `{tekst, intencja}`), synonimy do `czasowniki`; potem generuj.py i test_slownik.py.

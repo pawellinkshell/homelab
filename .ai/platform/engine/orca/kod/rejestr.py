@@ -193,6 +193,17 @@ def run(run_id, src=None):
     return _http(src, "GET", "/runs/" + run_id)
 
 
+def find_run(run_id):
+    """The run, None when there is no such run, RuntimeError for any other registry error."""
+    try:
+        return run(run_id)
+    except RejestrError as e:
+        # local or HTTP: no such run; "bad run id" = an old engine's UUID left in a script's state
+        if any(m in str(e) for m in ("no single", "HTTP 404", "bad run id")):
+            return None
+        raise RuntimeError("Orca run registry: %s" % e)
+
+
 def messages(r):
     """The agent's answers of a run, in step order (agent steps carry `outputs.runner`)."""
     out = []

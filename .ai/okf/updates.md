@@ -4,7 +4,7 @@ description: Docker image updates - Renovate PRs, merge by merge-guard, deploy b
 domain: platform
 code_refs: [renovate.json, .ai/platform/standards/updates/kod/README.md]
 docs: [.ai/platform/standards/updates/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
+generated: {by: claude-code/homelab, at: 2026-12-21T10:05:35Z}
 verified: [{by: claude-code/homelab, at: 2026-11-21T09:42:20Z}]
 stale_after: "2027-02-11"
 sources:
@@ -24,7 +24,7 @@ Related: [updates-deploy](updates-deploy.md) (wdroz.py, renowacja, Jev, deploy s
 - Renovate pins: `influxdb` in `.ai/modules/zdrowie/kod` stays `<2` (garmin-grafana and charts use the 1.x API; 2.x/3.x only as a separate task, HOM-278). `rhasspy/wyoming-speech-to-phrase` in `.ai/modules/glos/kod` stays `<1.5` (WUD `^1\.4\.\d+$`): newer lines have no Polish (HOM-259).
 
 ## Do
-1. Renovate PR merged → `[apps]` stacks: `renowacja` deploys AUTO stacks when only `docker-compose.yml` changed (HOM-1192; immich, pocket-id, langfuse, zdrowie, beets only get an owner issue `czeka-na-właściciela`, DB migrated on start), read its PR comment (since HOM-582 also after every other merge touching a stack or `[deploy]` component; label `wdrożone`/`wycofane`). Others: read release notes (Immich: breaking changes), then 2–4. HOM-1613: the zdrowie ask carries the `grafana-dane` backup and restore; each pass drops `czeka-na-właściciela` (with a note) from a `renowacja-reczne:` ask whose stack drift shows `ok`; a `garmin-fetch-data` restart loop with no route to Garmin is a smoke WARN.
+1. Renovate PR merged → `[apps]` stacks: `renowacja` deploys AUTO stacks when only `docker-compose.yml` changed (HOM-1192; immich, pocket-id, langfuse, zdrowie, beets only get an owner issue `czeka-na-właściciela`, DB migrated on start; zdrowie deploys like AUTO while the running Grafana has main's image, HOM-1625), read its PR comment (since HOM-582 also after every other merge touching a stack or `[deploy]` component; label `wdrożone`/`wycofane`). Others: read release notes (Immich: breaking changes), then 2–4. HOM-1613: the zdrowie ask carries the `grafana-dane` backup and restore; each pass drops `czeka-na-właściciela` (with a note) from a `renowacja-reczne:` ask whose stack drift shows `ok`; a `garmin-fetch-data` restart loop with no route to Garmin is a smoke WARN.
 2. CT 101 has no snapshots: back up compose `cp docker-compose.yml docker-compose.yml.bak-pr<N>`; Immich also `pg_dumpall` to `/opt/immich/pre-pr<N>.sql.gz`.
 3. Deploy: card [updates-deploy](updates-deploy.md) („Do”).
 4. Comment the result on the Renovate PR. Clean `.bak-pr<N>` and old images after 7 days.

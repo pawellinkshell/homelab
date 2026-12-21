@@ -4,14 +4,14 @@ description: How the agent changes hosts without root shells.
 domain: platform
 code_refs: [.ai/platform/services/pve-op/kod/**, .ai/platform/engine/claude-gate/kod/**, .ai/platform/engine/claude-code/kod/**, .ai/platform/engine/codex/kod/**, .ai/platform/engine/claude-code/kod/zdalnie.py, .ai/platform/engine/claude-code/kod/test_zdalnie.py]
 docs: [.ai/platform/services/pve-op/kod/README.md, .ai/platform/engine/claude-gate/kod/README.md, .ai/platform/engine/claude-code/kod/README.md, .ai/platform/engine/codex/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T21:30:34Z}
+generated: {by: claude-code/homelab, at: 2026-12-21T09:16:37Z}
 stale_after: "2027-02-11"
 ---
 # Host access: pve-op first, toggle last
 Platform standard (tier 0): [platform/standards/host-access](../platform/standards/host-access/card.md).
 
 Service folder (events, rules, agent profile): [pve-op](../platform/services/pve-op/agent/card.md).
-Host and gate agents (HOM-516): [pve](../platform/services/pve/agent/card.md), [pbs](../platform/services/pbs/agent/card.md), [router](../platform/services/router/agent/card.md), [homeassistant](../modules/homeassistant/card.md), [docker](../infra/compute/docker/card.md), [adguard](../platform/services/adguard/agent/card.md), [claude-code](../platform/services/claude-code/agent/card.md), [orca](../platform/services/orca/agent/card.md), [gh-runner](../platform/services/gh-runner/agent/card.md), [nas](../platform/services/nas/agent/card.md), [iphone-kopia](../modules/iphone-kopia/card.md), [claude-gate](../platform/services/claude-gate/agent/card.md).
+Host and gate agents (HOM-516): [pve](../platform/services/pve/agent/card.md), [pbs](../platform/services/pbs/agent/card.md), [router](../platform/services/router/agent/card.md), [homeassistant](../modules/homeassistant/card.md), [docker](../infra/compute/docker/card.md), [adguard](../platform/services/adguard/agent/card.md), [claude-code](../platform/engine/claude-code/card.md), [orca](../platform/engine/orca/card.md), [gh-runner](../platform/engine/gh-runner/card.md), [nas](../platform/services/nas/agent/card.md), [iphone-kopia](../modules/iphone-kopia/card.md), [claude-gate](../platform/engine/claude-gate/card.md).
 
 ## Facts
 - Hosts: Lenovo `pve` (192.168.51.10), ASUS `pbs` + PBS (192.168.51.14, on only ~01:00–04:47 for backup; `asus-poweroff` refused 01:00–04:47, `ASUS_OFF_WINDOW`, HOM-1487), CT 101 apps (Docker), CT 109 `krytyczne` (192.168.51.26, created by `.ai/infra/compute/krytyczne/kod/utworz-ct.sh`, HOM-359: Docker; panel (HOM-367), Pocket ID and vault (HOM-370); night-only deploys like CT 101; agent `ssh krytyczne` = account `claude` in group docker, like `ssh docker`), CT 103 agent (192.168.51.15), CT 104 Orca, CT 105 `gh-runner` (GitHub Actions runner; pve-op: status, restart the runner unit, apt-upgrade, snapshot), CT 107 `lab` (Caddy + homelab CA, card [lab-https](../platform/services/lab/agent/card.md); pve-op: `deploy lab`, restart `caddy.service`, apt-upgrade, snapshot), CT 108 `bramka` (agent gate, 192.168.51.25, HOM-309; no agent account or ssh; pve-op: `deploy bramka`, status/logs/restart `bramka.service`, apt-upgrade, snapshot), CT 110 `langfuse` (192.168.51.27, HOM-519, card [langfuse](langfuse.md); created by `.ai/infra/compute/langfuse/kod/utworz-ct.sh`; pve-op: `app-deploy langfuse`, apt-upgrade, snapshot).

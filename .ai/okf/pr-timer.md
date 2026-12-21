@@ -4,7 +4,7 @@ description: PR timer pr-powiadomienia in CT 103: conflict auto-merge, iPhone no
 domain: agent-factory
 code_refs: [.ai/platform/engine/pr-flow/kod/pr-powiadomienia, .ai/platform/engine/pr-flow/kod/pr-powiadomienia.timer, .ai/platform/engine/pr-flow/kod/pr-powiadomienia.service, .ai/platform/engine/pr-flow/kod/test_pr_powiadomienia.py]
 docs: [.ai/platform/standards/handoff/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T21:30:34Z}
+generated: {by: claude-code/homelab, at: 2026-12-21T09:09:00Z}
 stale_after: "2027-02-21"
 ---
 # PR timer (pr-powiadomienia)
@@ -13,7 +13,7 @@ Part of [owner-loop](owner-loop.md) (what runs around the owner without a sessio
 
 ## Facts
 - `.ai/platform/engine/pr-flow/kod/pr-powiadomienia`, `pr-powiadomienia.timer` every 5 min in CT 103 (HOM-351), no session needed. State/log `~/.local/state/pr-powiadomienia/` (`stan.json`, `log.jsonl`); `--proba` = dry run (`cifix:`, `ready:`, `collect:`, `ledger:` lines).
-- Conflicts: a CONFLICTING non-Renovate PR without a live heartbeat gets one plain `git merge origin/main` per main SHA in a temp worktree with the `okf` merge driver (newer `generated:` wins), `run_checks.py`, plain push; on failure the in-process pr-watch `scan` hands it off (handoff-par when present).
+- Conflicts: a CONFLICTING non-Renovate PR without a live heartbeat gets one plain `git merge origin/main` per main SHA in a temp worktree with the `okf` merge driver (newer `generated:` wins, not one >5 min in the future, HOM-1609), `run_checks.py`, plain push; on failure the in-process pr-watch `scan` hands it off (handoff-par when present).
 - iPhone notices (HA webhook, `~/.config/homelab/ha-pr.webhook`; since HOM-1240 the URL is the gate `http://192.168.51.25:8206/api/webhook/<id>`, because the agent firewall blocks CT 103 → HA; `send()` then adds `Bearer` from `~/.config/homelab/bramka-token`, missing file → log `webhook: brak-tokenu-bramki`): merged (once per PR, Renovate skipped, merges older than 24 h are not news: HOM-1204), auto-fixed, conflict (once per main SHA), red CI given up (once per PR), green PR ready (MERGEABLE, CI green, REVIEW_PASS of the head ≥ 10 min old, once per SHA). The ready notice is dropped when `merge_guard_merges(n)`: merge-guard's `.ai/platform/engine/merge-guard/kod/merge_guard/tryb.py` loaded by path, only `owns_merge(klasa, env, MERGE_GUARD_ENV)` called (`PR_POW_MERGE_GUARD_ENV`, default `/etc/default/merge-guard`; class from `pr-etykiety klasa()`); true for A/B unless the fuse `SHADOW_MODE=all`; any error → notice kept.
 - Red CI loop (HOM-397): non-draft non-Renovate red head → `CI_FAILED` once per SHA; live heartbeat → pr-watch note with trimmed `--log-failed` (`ci-notes.json`); else `handoff --model sonnet --domain ci`, max 1 per run (`AUTOFIX_STARTED`; refusal retried after 15 min, same red head after 3 h = failed attempt); after 3 attempts or no HOM-xx → `AUTOFIX_GAVE_UP`, label `czeka-na-właściciela` + „Dla właściciela” comment (`linear comment --key autofix:<pr>:<sha>`).
 - No review starts (K7, HOM-855): the old sweep, eval retries and K3–K6 switches are gone; `test_pr_powiadomienia.NoReviewStarts` checks the only `pr-review` call is the collect. Old `stan.json` keys `review`, `exit6` are dropped on the first run.

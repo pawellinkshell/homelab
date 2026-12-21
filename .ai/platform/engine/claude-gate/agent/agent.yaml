@@ -6,8 +6,8 @@ domain: platform
 model: opus            # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/platform/services/claude-gate/agent/card.md
-  - .ai/platform/services/claude-gate/agent/generated.md
+  - .ai/platform/engine/claude-gate/card.md
+  - .ai/platform/engine/claude-gate/generated.md
   - .ai/okf/host-access.md
   - .ai/okf/agent-gate.md
   - .ai/domains/platform/domena.yaml
@@ -17,7 +17,7 @@ tools:
   read: []
   host:
     - ssh pve-op drift
-write_paths: [.ai/platform/engine/claude-gate/kod/**, .ai/okf/host-access.md, .ai/platform/services/claude-gate/agent/card.md, .ai/platform/services/claude-gate/agent/generated.md]
+write_paths: [.ai/platform/engine/claude-gate/kod/**, .ai/okf/host-access.md, .ai/platform/engine/claude-gate/card.md, .ai/platform/engine/claude-gate/generated.md]
 never:
   - bypass or rephrase past lane 2
   - install or restart claude-gate

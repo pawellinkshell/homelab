@@ -1,32 +1,39 @@
 ---
-type: Guide
-description: Engine part claude-code - CT 103, the resident Claude Code agent host - sessions, handoff, managed settings, hooks and usage, routed to the host folder and the older cards.
+type: Module
+description: CT 103 `claude` (192.168.51.15): Claude Code Remote Control sessions, handoff, managed settings, hooks, usage timer; engine part claude-code.
 domain: agent-factory
-code_refs: []
+code_refs: [.ai/platform/engine/claude-code/kod/**, .ai/platform/engine/claude-code/agent/events.yaml, .ai/platform/engine/claude-code/agent/invariants.yaml, .ai/platform/engine/claude-code/agent/agent.yaml]
 docs: [.ai/platform/engine/claude-code/kod/README.md, .ai/platform/standards/handoff/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T21:30:34Z}
+generated: {by: claude-code/homelab, at: 2026-12-21T09:05:25Z}
 stale_after: "2027-03-04"
 ---
-# Engine part: claude-code
-
-Part of [engine](../card.md). Host: [claude](okf:infra/compute/claude) (CT 103). Detail stays in the host folder [claude-code](../../services/claude-code/agent/card.md) and the cards linked below. Sources in brackets.
+# CT 103 `claude` (agent host, engine part claude-code)
+Part of [engine](../card.md). Infra compute card (tier 0): [infra/compute/claude](../../../infra/compute/claude/card.md). Rules: `agent/invariants.yaml`; events: `agent/events.yaml`; agent: `agent/agent.yaml`.
 
 ## Facts
-- `claude-rc.service` keeps `claude remote-control` in `/home/claude/homelab`; `.ai/platform/engine/handoff/kod/handoff` starts background sessions there. [host folder claude-code]
-- `/etc/claude-code/managed-settings.json` (owner installs, class C) wins over user and repo settings; sessions run with `--permission-mode auto`, bypass mode is off. Shared settings for CT 103, CT 104 and the laptop come from `managed-settings.d/`. [host folder claude-code]
-- `claude-usage.timer` writes `usage.json` every 5 min, served on :8770; the limit guards and merge-guard read it. [host folder claude-code; card [merge-guard](../../../okf/merge-guard.md)]
-- Session hooks, plugins, skills and the OKF MCP: card [agent-hooks](../../../okf/agent-hooks.md); `.ai/platform/engine/claude-code/kod/stanowisko-check` compares a host with the repo at session start. [host folder claude-code]
-- Agent memory, decisions and policies as cards: card [agent-memory](../../../okf/agent-memory.md). Session traces in Langfuse (CT 110): card [langfuse](../../../okf/langfuse.md). Looking at a service page as an agent: card [agent-browser](../../../okf/agent-browser.md).
+- Unprivileged Debian 13, 4 cores, 8 GB RAM; static 192.168.51.15 with a matching router reservation; DNS AdGuard.
+- `claude-rc.service`: tmux with `claude remote-control --spawn=same-dir` in `/home/claude/homelab`; `.ai/platform/engine/handoff/kod/handoff` starts background sessions there.
+- Laptop gate (HOM-757): an `authorized_keys` line of user `claude` with `restrict`, `from="192.168.51.28"` and forced command `.ai/platform/engine/claude-code/kod/laptop-brama` (run from `/home/claude/homelab`, so a stale checkout runs old scripts) lets the laptop start only the commands in `zdalne.json`; owner installs and removes it.
+- `/etc/claude-code/managed-settings.json` from `.ai/platform/engine/claude-code/kod/managed-settings.json` (root 644, owner installs; class C) wins over user and repo settings. `disableBypassPermissionsMode: disable` (HOM-716): bypass mode skips `ask` rules, so lane 3 would run without the owner's click; sessions use `--permission-mode auto`. The owner's laptop WSL installs the same file (HOM-714).
+- `/etc/claude-code/managed-settings.d/10-wspolne.json` from `kod/managed-settings.d/` (HOM-718, owner installs): settings shared with CT 104 and the laptop (effort, autocompact, output caps, skills and connectors off, `claudeMd` owner rules, HOM-735), see [token-economy](../../../okf/token-economy.md).
+- `kod/stanowisko-check` (HOM-714, HOM-718; SessionStart hook with `--quiet`) compares CT 103, CT 104, the laptop WSL or the native-Windows laptop (HOM-1035: shared drop-in in `C:\Program Files\ClaudeCode` only) with the repo (CT 104 needs only `claude`, `git`, `node` and the settings files, HOM-723); exit 0 = match. Hooks, plugins, skills, OKF MCP: card [agent-hooks](../../../okf/agent-hooks.md).
+- `claude-usage.timer` every 5 min → `/var/lib/claude-usage/usage.json`, served on :8770 for Homepage (component `tokens`, `ssh pve-op deploy tokens`); the limit guards and merge-guard read it ([merge-guard](../../../okf/merge-guard.md)).
+- Account `claude` has no sudo; pve-op ops for CT 103: snapshot, apt-upgrade.
+- Agent memory, decisions, policies: card [agent-memory](../../../okf/agent-memory.md). Session traces in Langfuse (CT 110): [langfuse](../../../okf/langfuse.md). Service pages as an agent: [agent-browser](../../../okf/agent-browser.md).
 - Code sits in `kod/` since HOM-1796 (formerly `deploy/claude-code`). [`kod/README.md`]
-- The laptop starts only the commands in `zdalne.json` through a forced-command key (`.ai/platform/engine/claude-code/kod/laptop-brama`). [host folder claude-code]
 
 ## Do
 - Session start and end follow the standards [handoff](../../standards/handoff/card.md) and [model-routing](../../standards/model-routing/card.md).
-- Changes to the agent's own rules go in a PR; the owner merges and installs them. [host folder claude-code]
+- Changes to the agent's own rules go in a PR; the owner merges and installs them.
 
 ## Don't
-- Never edit `/etc/claude-code/` or `~/.claude/settings.json` to widen your own permissions. [host folder claude-code]
-- Never stop the owner's session or a `working` one. [host folder claude-code]
+- Never edit `/etc/claude-code/` or `~/.claude/settings.json` to widen your own permissions.
+- Never stop the owner's session or a `working` one.
 
 ## Check
-- `.ai/platform/engine/claude-code/kod/stanowisko-check` exit 0. [host folder claude-code]
+- `kod/stanowisko-check` exit 0; `claude ps`; `ssh pve-op diag 103 disk`; `curl -s 192.168.51.15:8770/usage.json | head -c 200`.
+
+## Glossary
+- sesja: one Claude Code session (interactive or background).
+- handoff: start of the next session with a prompt (`.ai/platform/engine/handoff/kod/handoff`).
+- managed settings: root-owned permission rules for CT 103.
