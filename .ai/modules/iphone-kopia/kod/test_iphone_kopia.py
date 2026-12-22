@@ -363,12 +363,18 @@ class PoweroffTest(unittest.TestCase):
         t = self.tmp.name
         self.calls = os.path.join(t, "calls")
         self.active = os.path.join(t, "active")
+        self.state = os.path.join(t, "state")
         self.env = dict(os.environ, APPI_SLEEP="true", APPI_WAIT_S="90")
+        # Like systemctl is-active: prints the state; exit 0 only for "active" (a running
+        # oneshot unit is "activating", exit 3).
         self.env["APPI_SYSTEMCTL"] = fake(os.path.join(t, "systemctl"), f'''echo "systemctl $*" >> {self.calls}
 if [[ "$1" == is-active ]]; then
   n=$(cat {self.active} 2>/dev/null || echo 0)
-  if (( n > 0 )); then echo $((n - 1)) > {self.active}; exit 0; fi
-  exit 3
+  if (( n > 0 )); then
+    echo $((n - 1)) > {self.active}; st=$(cat {self.state}); echo "$st"
+    [[ "$st" == active ]] && exit 0 || exit 3
+  fi
+  echo inactive; exit 3
 fi
 exit 0''')
         self.env["APPI_SYSTEMD_RUN"] = fake(os.path.join(t, "systemd-run"), f'echo "run $*" >> {self.calls}')
@@ -382,9 +388,11 @@ exit 1''')
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_po(self, *args, active=0, procs=0):
+    def run_po(self, *args, active=0, procs=0, state="active"):
         with open(self.active, "w") as f:
             f.write(str(active))
+        with open(self.state, "w") as f:
+            f.write(state)
         with open(self.procs, "w") as f:
             f.write(str(procs))
         r = subprocess.run([POWEROFF, *args], env=self.env, capture_output=True, text=True, timeout=30)
@@ -402,6 +410,19 @@ exit 1''')
         self.assertEqual(r.returncode, 0)
         self.assertIn("run --unit=asus-poweroff-po-iphone", calls)
         self.assertNotIn("poweroff --no-block", calls)
+
+    def test_running_oneshot_unit_defers(self):
+        # iphone-kopia-noc.service is Type=oneshot: "activating" for its whole run.
+        r, calls = self.run_po(active=5, state="activating")
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("run --unit=asus-poweroff-po-iphone", calls)
+        self.assertNotIn("poweroff --no-block", calls)
+
+    def test_wait_mode_waits_for_activating_unit(self):
+        r, calls = self.run_po("--czekaj", active=2, state="activating")
+        self.assertEqual(r.returncode, 0)
+        self.assertEqual(calls.count("is-active"), 3)
+        self.assertIn("poweroff --no-block", calls)
 
     def test_wait_mode_powers_off_after_unit_ends(self):
         r, calls = self.run_po("--czekaj", active=2)
