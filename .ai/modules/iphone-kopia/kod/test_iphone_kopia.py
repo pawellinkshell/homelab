@@ -3,6 +3,7 @@
 
 Run: python3 .ai/modules/iphone-kopia/kod/test_iphone_kopia.py
 """
+import fcntl
 import json
 import os
 import stat
@@ -36,21 +37,23 @@ class KopiaTest(unittest.TestCase):
         open(os.path.join(self.data, "lockdown", f"{UDID}.plist"), "w").close()
         open(os.path.join(self.data, "lockdown", "SystemConfiguration.plist"), "w").close()
         self.calls = os.path.join(t, "calls")
+        self.lock = os.path.join(t, "lock")
         self.env = dict(os.environ, IK_DATA=self.data, IK_WAIT_S="0", IK_SLEEP="true",
                         IK_MOUNTPOINT="true", IK_UDID_FILE=os.path.join(t, "brak"),
-                        IK_WEBHOOK_FILE=os.path.join(t, "webhook"))
-        self.set_ids(usb="", wifi=UDID)
+                        IK_WEBHOOK_FILE=os.path.join(t, "webhook"), IK_LOCK=self.lock)
+        self.set_ids(usb=UDID)
         self.set_encrypt("true")
         self.set_backup(ok=True)
         self.env["IK_CURL"] = fake(os.path.join(t, "curl"), f'echo "curl $*" >> {self.calls}')
+        self.env["IK_SYSTEMCTL"] = fake(os.path.join(t, "systemctl"), f'echo "systemctl $*" >> {self.calls}')
 
     def tearDown(self):
         self.tmp.cleanup()
 
-    def set_ids(self, usb, wifi):
+    def set_ids(self, usb):
         self.env["IK_IDEVICE_ID"] = fake(
             os.path.join(self.tmp.name, "idevice_id"),
-            f'[[ "$1" == -l ]] && echo "{usb}"; [[ "$1" == -n ]] && echo "{wifi}"; exit 0')
+            f'[[ "$1" == -l ]] && echo "{usb}"; exit 0')
 
     def set_encrypt(self, value):
         self.env["IK_IDEVICEINFO"] = fake(os.path.join(self.tmp.name, "ideviceinfo"), f'echo "{value}"')
@@ -77,25 +80,69 @@ class KopiaTest(unittest.TestCase):
         with open(self.calls) as f:
             return f.read()
 
-    def test_wifi_backup_ok(self):
+    def test_usb_backup_ok(self):
         r = self.run_kopia()
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn(f"backup -n -u {UDID} backup {self.data}/kopia", self.calls_text())
+        self.assertIn(f"backup -u {UDID} backup {self.data}/kopia", self.calls_text())
         s = self.state()
-        self.assertEqual((s["wynik"], s["polaczenie"]), ("ok", "wifi"))
+        self.assertEqual((s["wynik"], s["polaczenie"]), ("ok", "usb"))
         self.assertAlmostEqual(s["ostatnia_udana"], time.time(), delta=60)
 
-    def test_usb_preferred_without_network_flag(self):
-        self.set_ids(usb=UDID, wifi=UDID)
+    def test_restarts_usbmuxd_until_phone_shows_up(self):
+        # No USB uevents in the CT: usbmuxd sees a newly plugged phone only after a restart.
+        marker = os.path.join(self.tmp.name, "restarted")
+        self.env["IK_SYSTEMCTL"] = fake(os.path.join(self.tmp.name, "systemctl"),
+                                        f'echo "systemctl $*" >> {self.calls}; touch {marker}')
+        self.env["IK_IDEVICE_ID"] = fake(os.path.join(self.tmp.name, "idevice_id"),
+                                         f'[[ "$1" == -l && -e {marker} ]] && echo "{UDID}"; exit 0')
+        self.env["IK_WAIT_S"] = "60"
         r = self.run_kopia()
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn(f"backup -u {UDID} backup", self.calls_text())
-        self.assertEqual(self.state()["polaczenie"], "usb")
+        calls = self.calls_text()
+        self.assertIn("systemctl restart usbmuxd.service", calls)
+        self.assertLess(calls.index("systemctl restart"), calls.index("backup -u"))
+
+    def test_no_bridge_restart_when_phone_visible(self):
+        self.assertEqual(self.run_kopia().returncode, 0)
+        self.assertNotIn("systemctl", self.calls_text())
+
+    def test_backup_ignoring_sigterm_is_killed(self):
+        pidfile = os.path.join(self.tmp.name, "pid")
+        self.env["IK_IDEVICEBACKUP2"] = fake(os.path.join(self.tmp.name, "idevicebackup2"),
+                                             f"trap '' TERM; echo $$ > {pidfile}; while :; do :; done")
+        self.env.update(IK_BACKUP_TIMEOUT="1", IK_KILL_AFTER="1")
+        t0 = time.time()
+        try:
+            r = self.run_kopia()
+            self.assertEqual(r.returncode, 1)
+            self.assertLess(time.time() - t0, 15)
+            self.assertEqual(self.state()["wynik"], "blad")
+            with open(pidfile) as f:
+                pid = int(f.read())
+            time.sleep(0.2)
+            with self.assertRaises(ProcessLookupError):
+                os.kill(pid, 0)
+        finally:
+            if os.path.exists(pidfile):
+                with open(pidfile) as f:
+                    try:
+                        os.kill(int(f.read()), 9)
+                    except (ProcessLookupError, ValueError):
+                        pass
+
+    def test_second_run_while_one_holds_lock_changes_nothing(self):
+        with open(self.lock, "w") as held:
+            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            r = self.run_kopia()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("trwa", r.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.data, "stan.json")))
+        self.assertEqual(self.calls_text(), "")
 
     def test_phone_absent_exit_3_keeps_last_success(self):
         with open(os.path.join(self.data, "stan.json"), "w") as f:
             json.dump({"ostatnia_udana": 1700000000}, f)
-        self.set_ids(usb="", wifi="")
+        self.set_ids(usb="")
         r = self.run_kopia()
         self.assertEqual(r.returncode, 3)
         self.assertEqual(self.state()["wynik"], "brak_telefonu")
@@ -127,10 +174,10 @@ class KopiaTest(unittest.TestCase):
     def test_webhook_only_after_success(self):
         with open(self.env["IK_WEBHOOK_FILE"], "w") as f:
             f.write("http://192.168.51.11/api/webhook/x\n")
-        self.set_ids(usb="", wifi="")
+        self.set_ids(usb="")
         self.run_kopia()
         self.assertNotIn("curl", self.calls_text())
-        self.set_ids(usb="", wifi=UDID)
+        self.set_ids(usb=UDID)
         self.assertEqual(self.run_kopia().returncode, 0)
         self.assertIn("curl", self.calls_text())
 
@@ -160,6 +207,7 @@ exit 0''')
         self.tasks = os.path.join(t, "tasks")
         self.pbs_tasks("[]")
         self.env["IKN_PBM"] = fake(os.path.join(t, "pbm"), f'cat {self.tasks}')
+        self.env["IKN_PGREP"] = fake(os.path.join(t, "pgrep"), "exit 1")
         self.env.pop("TRIGGER_UNIT", None)
         self.window(attempts=10)
 
@@ -280,6 +328,15 @@ echo $(({now} + n * 1200))''')
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn("poweroff", calls)
 
+    def test_evening_no_poweroff_while_manual_backup_runs(self):
+        self.evening()
+        self.env["IKN_PGREP"] = fake(os.path.join(self.tmp.name, "pgrep"),
+                                     f'echo "pgrep $*" >> {self.calls}; echo 4242')
+        self.results_seq(1, 1)
+        r, calls = self.run_noc()
+        self.assertIn("pgrep -x iphone-kopia|idevicebackup2", calls)
+        self.assertNotIn("poweroff", calls)
+
     def test_evening_no_poweroff_after_limit(self):
         self.evening(before_off=False)
         self.results_seq(3)
@@ -315,13 +372,21 @@ if [[ "$1" == is-active ]]; then
 fi
 exit 0''')
         self.env["APPI_SYSTEMD_RUN"] = fake(os.path.join(t, "systemd-run"), f'echo "run $*" >> {self.calls}')
+        # Fake pgrep: a manual backup in CT 201 (visible from the host) for the next N calls.
+        self.procs = os.path.join(t, "procs")
+        self.env["APPI_PGREP"] = fake(os.path.join(t, "pgrep"), f'''echo "pgrep $*" >> {self.calls}
+n=$(cat {self.procs} 2>/dev/null || echo 0)
+if (( n > 0 )); then echo $((n - 1)) > {self.procs}; echo 4242; exit 0; fi
+exit 1''')
 
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_po(self, *args, active=0):
+    def run_po(self, *args, active=0, procs=0):
         with open(self.active, "w") as f:
             f.write(str(active))
+        with open(self.procs, "w") as f:
+            f.write(str(procs))
         r = subprocess.run([POWEROFF, *args], env=self.env, capture_output=True, text=True, timeout=30)
         with open(self.calls) as f:
             return r, f.read()
@@ -343,6 +408,20 @@ exit 0''')
         self.assertEqual(r.returncode, 0)
         self.assertEqual(calls.count("is-active"), 3)
         self.assertIn("poweroff --no-block", calls)
+
+    def test_manual_backup_in_ct_defers(self):
+        r, calls = self.run_po(procs=5)
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("pgrep -x iphone-kopia|idevicebackup2", calls)
+        self.assertIn("run --unit=asus-poweroff-po-iphone", calls)
+        self.assertNotIn("poweroff --no-block", calls)
+
+    def test_wait_mode_waits_for_manual_backup(self):
+        r, calls = self.run_po("--czekaj", procs=2)
+        self.assertEqual(r.returncode, 0)
+        self.assertEqual(calls.count("pgrep"), 3)
+        self.assertIn("poweroff --no-block", calls)
+        self.assertNotIn("UWAGA", r.stderr)
 
     def test_wait_mode_gives_up_after_limit(self):
         r, calls = self.run_po("--czekaj", active=100)
