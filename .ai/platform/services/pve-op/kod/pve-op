@@ -2,8 +2,9 @@
 """pve-op — closed list of root operations on `pve` for agents (HOM-82).
 
 Called over SSH with a forced command (key of the `pve-agent` account):
-    command="sudo -n /usr/local/sbin/pve-op --ssh",from="192.168.51.15,192.168.51.16,192.168.51.28",restrict
-The requested operation comes from SSH_ORIGINAL_COMMAND (sudoers env_keep).
+    command="sudo -n /usr/local/sbin/pve-op --ssh --caller <name>",restrict,from="<address of that key>"
+The requested operation comes from SSH_ORIGINAL_COMMAND (sudoers env_keep), the caller
+name only from --caller of the forced command (HOM-2011), never from the client's text or environment.
 The owner can run it locally as root: pve-op <op> <args...>
 
 Operations (lane 0 = read; 1 = change; 2 = deploy, approved by the PR merge; shadow mode
@@ -56,9 +57,10 @@ only logs changes):
 
 Layers: 1) every token matches a strict character set, no shell is ever used (argv lists);
 2) allow list from /etc/pve-op/policy.toml; 3) deny list in this file (checked after the
-allow list, cannot be overridden by policy); 4) mode, daily limit, lock for changing ops (a busy lock
-is waited for up to LOCK_WAIT_S, HOM-641; git reads take only the fetch lock, HOM-1124),
-preconditions.
+allow list, cannot be overridden by policy); 4) caller scope from the policy [callers] for changing
+ops, [isolation] mode "trial" only logs `would_deny`, "enforce" denies (HOM-2011); 5) mode, daily
+limit, lock for changing ops (a busy lock is waited for up to LOCK_WAIT_S, HOM-641; git reads take
+only the fetch lock, HOM-1124), preconditions.
 
 Files: /etc/pve-op/policy.toml, /etc/pve-op/mode ("shadow" | "enforce", missing = shadow),
 /etc/pve-op/disabled (exists = refuse everything), /var/log/pve-op.jsonl,
@@ -97,6 +99,15 @@ LOCK_POLL_S = 0.5
 # Callers allowed over SSH (CT 103 claude, CT 104 dev, owner laptop WSL `pawel` HOM-714).
 # authorized_keys from= is the main check.
 SSH_CALLERS = {"192.168.51.15", "192.168.51.16", "192.168.51.28"}
+# --- caller isolation (HOM-2011) ---
+CALLER_NAME = re.compile(r"[a-z][a-z0-9-]{0,31}")
+# changing op -> (list in the policy [callers.<name>], plan field looked up in it). An op missing
+# here, also a future one, must be named in the caller's `ops`.
+CALLER_SCOPE = {"app-deploy": ("stacks", "stack"), "app-rollback": ("stacks", "stack"),
+                "deploy": ("components", "component"), "deploy-rollback": ("components", "component"),
+                "run-unit": ("targets", "target"), "restart": ("targets", "target"),
+                "mkdir-app": ("targets", "target"),
+                "snapshot": ("whole_ct", "target"), "apt-upgrade": ("whole_ct", "target")}
 CHILD_ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C.UTF-8"}
 
 # --- deny list (code, not policy) -----------------------------------------------------------
@@ -600,6 +611,50 @@ def deny_list(p, now):
                 raise Deny("path-like argument")
         if c[0] in ("pct", "qm") and c[1] not in pct_verbs:
             raise Deny("pct/qm only exec or snapshot (diag: also config, listsnapshot)")
+
+
+def caller_name(args):
+    """Name from the forced command's arguments after --ssh; None when missing or malformed."""
+    if len(args) == 2 and args[0] == "--caller" and CALLER_NAME.fullmatch(args[1]):
+        return args[1]
+    return None
+
+
+def isolation_mode(pol):
+    """"trial" when the policy says nothing (also a policy older than HOM-2011); any other value
+    than "trial" enforces, so a typo never switches an enforced policy off."""
+    iso = pol.get("isolation", {})
+    return "trial" if isinstance(iso, dict) and iso.get("mode", "trial") == "trial" else "enforce"
+
+
+def caller_denial(p, pol, client):
+    """Why the policy [callers] does not cover this plan, or None. Reads are open to every caller.
+    Never raises: in trial mode a broken [callers] entry must not block a call."""
+    if not p["mutating"]:
+        return None
+    if client is None:
+        return "no valid caller name in the forced command"
+    callers = pol.get("callers")
+    scope = callers.get(client) if isinstance(callers, dict) else None
+    if not isinstance(scope, dict):
+        return f"unknown caller {client}"
+    key, field = CALLER_SCOPE.get(p["op"], ("ops", "op"))
+    allowed, value = scope.get(key), p.get(field)
+    if allowed is None and key == "whole_ct":
+        return f"caller {client}: whole-CT operations are not decided (whole_ct)"
+    if isinstance(allowed, list) and ("*" in allowed or value in allowed):
+        return None
+    return f"caller {client}: {value} is not in its {key}"
+
+
+def check_caller(p, pol, entry):
+    """Deny (enforce) or log (trial) a changing call outside the caller's scope. Local root, the
+    owner and the units on pve, has no `client` and is not checked."""
+    why = caller_denial(p, pol, entry["client"]) if "client" in entry else None
+    if why:
+        if isolation_mode(pol) == "enforce":
+            raise Deny(why)
+        entry["would_deny"] = why
 
 
 def fixed_path(op, cmd, arg):
@@ -1961,6 +2016,9 @@ def show_help(pol):
     print("asus-poweroff: " + ("allowed" if pol.get("asus", {}).get("poweroff") else "off"))
     print("ha-zdania: " + ("allowed" if pol.get("ha_zdania", {}).get("allowed") else "off"))
     print("self-update: " + ("allowed" if pol.get("self_update", {}).get("allowed") else "off"))
+    callers = pol.get("callers")
+    print(f"Caller isolation: {isolation_mode(pol)}; callers: "
+          + (", ".join(callers if isinstance(callers, dict) else []) or "-"))
     print(f"\nMode: {read_mode()}; daily limit: {pol['limits']['mutating_per_day']}")
 
 
@@ -1977,14 +2035,16 @@ def main(argv=None, now=None):
     global NOW
     argv = sys.argv[1:] if argv is None else argv
     now = NOW = now or dt.datetime.now()
+    client = {}
     if argv[:1] == ["--ssh"]:
+        client = {"client": caller_name(argv[1:])}
         caller = (os.environ.get("SSH_CLIENT") or "").split(" ")[0]
         text = os.environ.get("SSH_ORIGINAL_COMMAND")
         if caller not in SSH_CALLERS:
-            return finish({"caller": caller or "?", "request": text}, 3, "caller not allowed")
+            return finish({"caller": caller or "?", **client, "request": text}, 3, "caller not allowed")
     else:
         caller, text = "local", " ".join(argv)
-    entry = {"caller": caller, "request": (text or "")[:300]}
+    entry = {"caller": caller, **client, "request": (text or "")[:300]}
 
     if os.path.exists(DISABLED_FILE):
         return finish(entry, 3, f"pve-op disabled ({DISABLED_FILE})")
@@ -1999,6 +2059,7 @@ def main(argv=None, now=None):
         if toks[0] == "can-i":
             return can_i(toks[1:], pol, now, entry)
         p = plan(toks, pol, now)
+        check_caller(p, pol, entry)
     except Usage as e:
         return finish(entry, 2, f"usage: {e}")
     except Deny as e:
@@ -2125,6 +2186,7 @@ def can_i(toks, pol, now, entry):
         raise Usage("can-i <op> <args...>")
     try:
         p = plan(toks, pol, now)
+        check_caller(p, pol, entry)
         if (p.get("component") or p.get("stack")) and p.get("git"):
             commit = fetch_main()  # waits only for another fetch (git lock, HOM-1124)
             if p.get("component"):
@@ -2149,6 +2211,8 @@ def can_i(toks, pol, now, entry):
     lane = LANES[p["op"]]
     why = {0: "read", 1: "change from the closed list", 2: "repo deploy, approved by the merge"}
     print(f"lane {lane} ({why[lane]}): allowed now")
+    if entry.get("would_deny"):
+        print(f"  caller isolation (trial): would be denied: {entry['would_deny']}")
     if p["mutating"]:
         left = pol["limits"]["mutating_per_day"] - count_today(now)
         print(f"  mode {read_mode()}; changes left today: {max(left, 0)}")
