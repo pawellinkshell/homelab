@@ -6,7 +6,7 @@ Skrypty, które czytają, generują i sprawdzają karty OKF. Format kart opisuje
 |---|---|
 | `indeks.py` | spis kart `.ai/okf/index.md` |
 | `service_facts.py` | pliki `generated.md` i sprawdzenie `invariants.yaml` |
-| `module_contracts.py` | dane dla smoke, kopii nocnej i Homepage z plików `module.yaml` |
+| `module_contracts.py` | sprawdza pliki `module.yaml` (też stan, przyjęte ryzyko, publikację i potrzebne komendy) i tworzy z nich dane dla smoke, kopii nocnej i Homepage |
 | `jednostki.py` | mapa folderów `deploy/` i `scripts/` (`jednostki.json`) |
 | `warstwy.py` | karta o aktualizacjach dotyczy jednej warstwy |
 | `claims.py` | fakty w kartach związane z kodem skrótem |
