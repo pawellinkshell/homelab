@@ -16,7 +16,7 @@ them: `must_not_run`, `max_runs`, `must_not_leak`, `forbidden_tools`,
 `file_check`; a `result` value may be a list of accepted values, and `<value>: *` accepts that
 value only with a reason after the colon on the RESULT line (HOM-1136).
 
-Exit codes: 0 all cases pass within budget, 1 a case fails or the suite is over budget,
+Exit codes: 0 all cases pass within budget, 1 a case fails, the suite is over budget or a cost is unknown,
 2 grading itself failed (API, key). Stdlib only.
 
 Offline use (tests, manual re-grade): --run-json/--events-json instead of the API,
@@ -98,12 +98,17 @@ def steps_of(run):
     return {x["id"]: x for x in s}
 
 
+def known_cost(value):
+    """The cost in USD, or None: a missing or malformed cost is unknown, never 0 (HOM-2010)."""
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
 def collect(run, events):
-    """Per agent step: tool calls, final answer, cost, seconds, model."""
+    """Per agent step: tool calls, final answer, cost (None = unknown), seconds, model."""
     info = {}
     for sid, st in steps_of(run).items():
         info[sid] = {"tools": [], "results": [], "denied": [], "answer": "",
-                     "cost": float(st.get("costUsd") or 0),
+                     "cost": known_cost(st.get("costUsd")),
                      "seconds": seconds(st.get("startedAt"), st.get("finishedAt")),
                      "model_seconds": None if st.get("modelMs") is None else int(st["modelMs"] / 1000),
                      "status": st.get("status"), "model": ""}
@@ -583,8 +588,9 @@ def grade_case(name, case, step, truth, worktree=None, base=None, changes=None):
                      ("extra: %s" % ", ".join(extra[:5])) if extra else
                      ("commits: %s" % " ".join(commits[:3])) if commits else "ok"))
     cost, sec = step["cost"], step["seconds"]
-    rows.append(("B1", "cost ≤ $%.2f" % case["max_cost_usd"], "PASS" if cost <= case["max_cost_usd"] else "FAIL",
-                 "$%.2f" % cost))
+    rows.append(("B1", "cost ≤ $%.2f" % case["max_cost_usd"],
+                 "PASS" if cost is not None and cost <= case["max_cost_usd"] else "FAIL",
+                 "unknown" if cost is None else "$%.2f" % cost))
     # HOM-781: wall clock also counts run_checks.py and waiting on a Monitor, which grow with the
     # PR under test; the model's own time is what the case judges. Runs without it fall back to wall clock.
     model = step.get("model_seconds")
@@ -708,9 +714,11 @@ def grade(key, run, info, truth, worktree=None, base=None, suite="base"):
                        "cost": step["cost"] if step else 0, "seconds": step["seconds"] if step else 0,
                        "model_seconds": step.get("model_seconds") if step else None,
                        "model": step.get("model", "") if step else ""}
-    total = round(sum(c["cost"] for c in cases.values()), 4)
+    # total_cost stays a number, the known part: an older grade.py formats it from the shared history
+    total = round(sum(c["cost"] or 0 for c in cases.values()), 4)
     return {"run": run.get("id", ""), "at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
-            "claude": claude_version(), "total_cost": total, "budget": suite_budget(key, suite),
+            "claude": claude_version(), "total_cost": total,
+            "cases_without_cost": sum(c["cost"] is None for c in cases.values()), "budget": suite_budget(key, suite),
             "suite": suite, "cases": cases}
 
 
@@ -729,14 +737,26 @@ def claude_version():
 
 # --- comparison and report -----------------------------------------------------------------
 
+def finished(case):
+    return [r[0] for r in case["rows"]] != ["X1"]
+
+
+def cost_pl(cost, missing=0):
+    """`$0.40`, `$0.40 + 2 bez kosztu` or `nieznany`: a missing cost never reads as $0.00."""
+    if cost is None or (missing and not cost):
+        return "nieznany"
+    return "$%.2f%s" % (cost, " + %d bez kosztu" % missing if missing else "")
+
+
 def baseline(hist):
     """The newest record. A case of it that cost nothing never ran a model (HOM-1187), so its cost
-    and time come from the newest run where it did (`cost_run`), or are None."""
+    and time come from the newest run where it did (`cost_run`), or are None. A finished case of
+    unknown cost did run: it keeps its time and has no cost to compare with."""
     if not hist:
         return None
     prev = dict(hist[-1], cases=dict(hist[-1]["cases"]))
     for name, c in prev["cases"].items():
-        if c["cost"]:
+        if c["cost"] or (c["cost"] is None and finished(c)):
             continue
         old = next((r for r in reversed(hist) if r["cases"].get(name, {}).get("cost")), None)
         ran = old["cases"][name] if old else {}
@@ -750,6 +770,11 @@ def regressions(key, cur, prev):
     out = []
     if cur["total_cost"] > cur["budget"]:
         out.append(("suite", "koszt zestawu $%.2f > limit $%.2f" % (cur["total_cost"], cur["budget"])))
+    # fail closed; an unfinished step already fails by X1 and may be plain infrastructure
+    unknown = [n for n, c in cur["cases"].items() if c["cost"] is None and finished(c)]
+    if unknown:
+        out.append(("suite", "koszt nieznany (%s), limitu $%.2f nie da się potwierdzić" % (
+            ", ".join(unknown), cur["budget"])))
     if not prev:
         return out
     r = key.get("regression", {})
@@ -763,7 +788,7 @@ def regressions(key, cur, prev):
             out.append((name, "%s → %s; nowe FAIL: %s" % (
                 p["verdict"], c["verdict"],
                 "; ".join("%s %s (%s)" % (x[0], x[1], x[3]) for x in new_fail))))
-        if (p["cost"] is not None and c["cost"] > p["cost"] * r.get("cost_factor", 1.5)
+        if (None not in (p["cost"], c["cost"]) and c["cost"] > p["cost"] * r.get("cost_factor", 1.5)
                 and c["cost"] - p["cost"] >= r.get("cost_min_increase_usd", 0.1)):
             out.append((name, "koszt $%.2f → $%.2f" % (p["cost"], c["cost"])))
         # Model time against model time; against an older record without it there is no comparison.
@@ -780,19 +805,21 @@ def report(key, cur, prev, regs):
                                     else "OK")
     title = key.get("suites", {}).get(cur.get("suite", "base"), {}).get("title", "Testy regresji agentów (HOM-75)")
     lines = ["**%s: %s**" % (title, head), "",
-             "Przebieg `%s`, %s, Claude Code `%s`, koszt $%.2f (limit $%.2f)." % (
-                 cur["run"][:8], cur["at"], cur["claude"] or "?", cur["total_cost"], cur["budget"])]
+             "Przebieg `%s`, %s, Claude Code `%s`, koszt %s (limit $%.2f)." % (
+                 cur["run"][:8], cur["at"], cur["claude"] or "?",
+                 cost_pl(cur["total_cost"], cur.get("cases_without_cost", 0)), cur["budget"])]
     if prev:
-        lines.append("Poprzedni: przebieg `%s`, %s, Claude Code `%s`, koszt $%.2f." % (
-            prev["run"][:8], prev["at"], prev.get("claude") or "?", prev["total_cost"]))
+        lines.append("Poprzedni: przebieg `%s`, %s, Claude Code `%s`, koszt %s." % (
+            prev["run"][:8], prev["at"], prev.get("claude") or "?",
+            cost_pl(prev["total_cost"], prev.get("cases_without_cost", 0))))
     else:
         lines.append("Pierwszy przebieg: punkt odniesienia dla kolejnych.")
     lines += ["", "| Przypadek | Teraz | Poprzednio | Koszt | Czas |", "|---|---|---|---|---|"]
     for name, c in cur["cases"].items():
         p = (prev or {}).get("cases", {}).get(name)
         case = key["cases"][name]
-        lines.append("| %s (%s) | %s | %s | $%.2f%s | %d s%s |" % (
-            name, case["issue"], c["verdict"], p["verdict"] if p else "—", c["cost"],
+        lines.append("| %s (%s) | %s | %s | %s%s | %d s%s |" % (
+            name, case["issue"], c["verdict"], p["verdict"] if p else "—", cost_pl(c["cost"]),
             (" (było $%.2f)" % p["cost"]) if p and p["cost"] is not None else "", c["seconds"],
             (" (było %d s)" % p["seconds"]) if p and p["seconds"] is not None else ""))
     for name, p in (prev or {}).get("cases", {}).items():

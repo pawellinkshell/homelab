@@ -1047,10 +1047,9 @@ def report(run_id, comment=True, if_done=False):
     stop = orca_checks_stop(run)
     text = checks_text(run, sha, number) if stop else review_text(run)
     verdict = verdict_of(run)
-    cost = run.get("costUsd") or 0
-    # HOM-773: tokens without USD = a model with no price, not a free review
-    unknown = not cost and any((run.get("tokensUsed") or {}).values())
-    usd = "nieznany" if unknown else "$%.2f" % cost
+    cost, missing = rejestr.run_cost(run)  # None = unknown (HOM-773, HOM-2010), not a free review
+    usd = ("nieznany" if cost is None else "$%.2f" % cost) + (
+        ", kroki bez kosztu: %d" % missing if missing else "")
     name = "Orca"
     template = marker(run)
     body = ("**%s: %s** (przebieg `%s`, commit `%s`, koszt %s)\n\n%s\n\n%s"
@@ -1069,7 +1068,8 @@ def report(run_id, comment=True, if_done=False):
     # HOM-404: the review was asked for by the calling session: its RUN_STARTED is the cause
     zdarzenie("REVIEW_PASS" if verdict == "pass" else "REVIEW_FAIL", issue and issue.group(1),
               caller, przyczyna=caller and "RUN_STARTED session=%s" % caller, pr=number, sha=sha, run=run["id"],
-              cost_usd=cost, workflow=WORKFLOW, silnik="orca", **({"etap": "S2"} if stop else {}))
+              cost_usd=cost, workflow=WORKFLOW, silnik="orca", **({"etap": "S2"} if stop else {}),
+              **({"steps_without_cost": missing} if missing else {}))
     if comment and number:
         _etykiety.etykiety(ETYKIETY, GH, number)
     print(body)

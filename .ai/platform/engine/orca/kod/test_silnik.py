@@ -1940,6 +1940,12 @@ class RegistryTest(Base):
         przebiegi = load_cli("przebiegi")
         self.assertEqual(przebiegi.main(["runs"]), 0)
         self.assertEqual(przebiegi.main(["show", run["id"][:6]]), 0)
+        run.update(costUsd=None, stepsWithoutCost=1)  # HOM-2010
+        silnik.save(run)
+        for cmd in (["runs"], ["show", run["id"][:6]]):
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(przebiegi.main(cmd), 0)
+            self.assertIn("unknown, 1 steps without cost", out.getvalue())
         self.assertEqual(przebiegi.main(["archive", "--yes"]), 0)
         self.assertTrue(silnik.load_run(run["id"])["archived"])
 

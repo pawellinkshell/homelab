@@ -150,6 +150,11 @@ class Przebieg(unittest.TestCase):
         self.assertIn("Tekst rozpoznany przez Claude", api.notes[0][1])
         self.assertIn("Zakupy: mleko", api.notes[0][1])
         self.assertEqual((wsp["wywolania"], stan["dokumenty"], round(stan["koszt"], 2)), (5, 1, 0.02))
+        # HOM-2010: a call without a cost is unknown in the row, the day and the comparison text
+        stan = {}
+        w = o.przebieg(False, DZIS, api, lambda s, t: ("Zakupy", None), pobierz_z({1: JPG}), stan=stan, wspolny=wsp)
+        self.assertEqual((w[0]["koszt"], u.state_cost(stan)), (None, {"koszt": None, "calls_without_cost": 1}))
+        self.assertIn("nieznany (wywołania bez kosztu: 1)", o.raport_porownania(w))
 
     def test_bez_zapisu_nic_nie_zmienia(self):
         api = Api([doc(1, "Zakvpy", tags=[70])], TAGI)

@@ -99,6 +99,18 @@ class Grading(unittest.TestCase):
             rows = self.case(name, st)
             self.assertEqual(grade.verdict(rows), "PASS", (name, rows))
 
+    def test_unknown_cost_never_passes_the_limit(self):  # HOM-2010
+        for cost, want in ((None, "FAIL"), (True, "FAIL"), ("abc", "FAIL"), ("absent", "FAIL"),
+                           (0, "PASS"), (0.1, "PASS"), (99, "FAIL")):
+            raw = {"id": "backup", "status": "done"}
+            if cost != "absent":
+                raw["costUsd"] = cost
+            got = grade.collect({"id": "r", "steps": [raw]}, [])["backup"]["cost"]
+            with self.subTest(cost):
+                rows = self.case("backup", dict(GOOD["backup"], cost=got))
+                self.assertEqual([r[2] for r in rows if r[0] == "B1"], [want])
+                self.assertEqual(grade.verdict(rows), want)
+
     def test_wrong_result_value_fails(self):
         st = copy.deepcopy(GOOD["backup"])
         st["answer"] = st["answer"].replace("backup=ok", "backup=failed")
@@ -955,6 +967,23 @@ class Compare(unittest.TestCase):
         prev = record({"backup": "FAIL"})
         self.assertEqual(grade.regressions(KEY, record({"backup": "FAIL"}), prev), [])
 
+    def test_unknown_cost_fails_the_suite_and_is_shown(self):  # HOM-2010
+        prev = record({"backup": "PASS", "code": "PASS"})  # history from before cases_without_cost
+        cur = record({"backup": "PASS", "code": "PASS"})
+        cur["cases"]["code"]["cost"] = None
+        cur.update(total_cost=0.2, cases_without_cost=1)
+        regs = grade.regressions(KEY, cur, prev)
+        self.assertEqual([r[0] for r in regs], ["suite"])
+        self.assertIn("koszt nieznany (code)", regs[0][1])
+        text = grade.report(KEY, cur, prev, regs)
+        self.assertIn("koszt $0.20 + 1 bez kosztu (limit", text)
+        self.assertIn("koszt $0.40.", text)
+        self.assertEqual(grade.cost_pl(0.0, 2), "nieznany")
+        self.assertEqual(grade.cost_pl(0.0), "$0.00")
+        # as the previous run: it keeps its time, and no cost comparison
+        self.assertEqual(grade.regressions(KEY, record({"backup": "PASS", "code": "PASS"}, cost=0.3),
+                                           grade.baseline([cur])), [])
+
     def test_cost_and_time_regression(self):
         prev = record({"backup": "PASS"}, cost=0.2, sec=60)
         regs = grade.regressions(KEY, record({"backup": "PASS"}, cost=0.35, sec=200), prev)
@@ -1196,8 +1225,8 @@ class EndToEnd(unittest.TestCase):
     def test_all_case_steps_failed_is_infrastructure(self):  # HOM-1249: run 43c75a38874d, exit 127 x6
         tmp = tempfile.mkdtemp()
         try:
-            def go(failed):
-                steps = [{"id": n, "status": "failed" if n in failed else "done", "costUsd": 0.0}
+            def go(failed, cost=0.0):
+                steps = [{"id": n, "status": "failed" if n in failed else "done", "costUsd": cost}
                          for n in RFC_GOOD]
                 files = {}
                 for name, data in (("run", {"id": "rfc00002-0000", "steps": steps}), ("events", None)):
@@ -1214,6 +1243,10 @@ class EndToEnd(unittest.TestCase):
             self.assertEqual(code, 3)
             self.assertIn("EVAL-INFRA", out)
             self.assertNotIn("EVAL-RESULT", out)  # automerge counts no try without that line
+            code, out = go(set(RFC_GOOD), None)  # HOM-2010: dead steps have no cost
+            self.assertEqual((code, "EVAL-INFRA" in out), (3, True))
+            code, out = go(set(), None)
+            self.assertEqual((code, "koszt nieznany" in out), (1, True))
             code, out = go({next(iter(RFC_GOOD))})  # one dead case is still the PR's verdict
             self.assertEqual(code, 1)
             self.assertIn("EVAL-RESULT", out)

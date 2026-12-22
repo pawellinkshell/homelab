@@ -717,6 +717,15 @@ class RuleReview(WeeklySummary):
         self.assertEqual([x["service"] for x in e], ["poczta-odsiew", "poczta-noclegi"])
         self.assertEqual((e[0]["tokens"], e[0]["total_cost_usd"]), (115, 0.02))
 
+    def test_missing_cost_is_none_never_zero(self):   # HOM-2010
+        self._token()
+        for cost, want in (({"total_cost_usd": None}, None), ({}, None), ({"total_cost_usd": True}, None),
+                           ({"total_cost_usd": "abc"}, None), ({"total_cost_usd": 0}, 0.0)):
+            run, _ = self._run(json.dumps(dict({"is_error": False, "result": "{}"}, **cost)))
+            got = self.o.zapytaj_claude("SYS", "x", run=run)[1]["cost"]
+            self.assertEqual((got, type(got)), (want, type(want)))
+        self.assertEqual((self.o._cost_text(None), self.o._cost_text(0.0)), ("nieznany", "0.0"))
+
     def test_claude_code_subscription_call(self):
         # HOM-224: Claude Code on the subscription, no tools, the sample only on stdin
         self._token()

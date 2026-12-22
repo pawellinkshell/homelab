@@ -87,7 +87,7 @@ import jev  # noqa: E402
 import wyjazdy  # noqa: E402  (city break proposals in the weekly summary, HOM-172)
 import loty  # noqa: E402  (city break fares from Travelpayouts, HOM-282)
 # claude_koszty.py: copy of .ai/modules/pytania/kod/claude_koszty.py (cost log, HOM-630).
-from claude_koszty import zapisz_uzycie  # noqa: E402
+from claude_koszty import known_cost, zapisz_uzycie  # noqa: E402
 
 ACCOUNTS = ("wp", "gmail", "gmail2", "gmail3", "outlook", "hotmail")
 POCZTA = os.environ.get("POCZTA_DANE", "/poczta")
@@ -2057,7 +2057,7 @@ def polecenie_claude(system, model=PRZEGLAD_MODEL, narzedzia=()):
 def zapytaj_claude(system, tresc_zapytania, model=PRZEGLAD_MODEL, timeout=300, run=subprocess.run,
                    narzedzia=(), usluga="poczta-odsiew"):
     """One Claude Code call on the subscription; the sample goes in on stdin, never in argv.
-    Returns (answer text, {"cost": API-price estimate in USD, not money spent})."""
+    Returns (answer text, {"cost": API-price estimate in USD, not money spent; None = unknown})."""
     try:
         with open(PRZEGLAD_TOKEN_PLIK, encoding="utf-8") as f:
             token = f.read().strip()
@@ -2078,7 +2078,11 @@ def zapytaj_claude(system, tresc_zapytania, model=PRZEGLAD_MODEL, timeout=300, r
         opis = res.get("result") if isinstance(res, dict) else None
         raise RuntimeError(f"Claude Code: {str(opis or res)[:160]}")
     zapisz_uzycie(STAN, usluga, res, model)
-    return res["result"], {"cost": res.get("total_cost_usd")}
+    return res["result"], {"cost": known_cost(res.get("total_cost_usd"))}
+
+
+def _cost_text(cost):
+    return "nieznany" if cost is None else str(cost)
 
 
 def odpowiedz_przegladu(tekst, n_szum, n_nowi):
@@ -2615,13 +2619,13 @@ def main(argv):
     if cmd == "przeglad":
         wynik = przeglad_regul(db, time.time(), wyslij="--wyslij" in argv)
         print(wynik["komentarz"])
-        print(f"linear: {wynik['linear'] or 'wysłano'}, koszt: {wynik['koszt']}", file=sys.stderr)
+        print(f"linear: {wynik['linear'] or 'wysłano'}, koszt: {_cost_text(wynik['koszt'])}", file=sys.stderr)
         return 0 if wynik["linear"] in (None, "bez-wysylki") else 1
     if cmd == "noclegi":
         if "--dojazdy" in argv:
             zmiany, kom, usage = wyjazdy.przeglad_dojazdow(time.time(), _claude_w_sieci, NOCLEGI_MODEL)
             print(kom)
-            print(f"koszt: {usage.get('cost')}", file=sys.stderr)
+            print(f"koszt: {_cost_text(usage.get('cost'))}", file=sys.stderr)
             return 0
         print(json.dumps(noclegi_tygodniowe(db, time.time()), ensure_ascii=False))
         sek = wyjazdy.sekcja(STAN, time.time())

@@ -25,6 +25,9 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import rejestr  # noqa: E402
+
 TARGET_STATUS = "In Review"
 MAX_MATRIX = 20000
 
@@ -104,9 +107,12 @@ def build(wynik, run, git_dir):
     tokens = run.get("tokensUsed") or {}
     # run["branch"] is set at worktree creation: a push happened only when the `push` step is done
     pushed = any(x.get("id") == "push" and x.get("status") == "done" for x in run.get("steps") or [])
+    cost, missing = rejestr.run_cost(run)
+    usd = ("nieznany" if cost is None else "%.2f USD" % cost) + (
+        " (kroki bez kosztu: %d)" % missing if missing else "")
     lines += ["**PR:** " + ("#%s" % pr if pr else "brak"),
-              "**Koszt:** %.2f USD, %s tokenów%s" % (
-                  run.get("costUsd") or 0,
+              "**Koszt:** %s, %s tokenów%s" % (
+                  usd,
                   max(0, (tokens.get("input") or 0) - cache) + (tokens.get("output") or 0),
                   " (+%s z cache)" % cache if cache else ""),
               "**Przebieg:** `%s`" % run.get("id"),

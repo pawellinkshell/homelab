@@ -27,7 +27,7 @@ Zadanie: [HOM-315](https://linear.app/pawel-linkshell-homelab/issue/HOM-315). As
 | `sekrety/claude` | token z `claude setup-token` (`sk-ant-oat01-…`), sejf `Agenci`, wpis „Token Claude — pytania” | `0600`, uid 1000; agent przenosi go `.ai/platform/services/vaultwarden/kod/sekret pobierz` |
 | `stan/licznik.json` | serwer | licznik dzienny |
 | `stan/przejecia.jsonl` | serwer | dziennik przejęć poleceń (HOM-376): polecenie, narzędzia, argumenty, wynik |
-| `stan/claude-koszty.jsonl` | serwer | linia na wywołanie: czas, model, tokeny, `total_cost_usd` (kafelek „Claude: limity”, HOM-348) |
+| `stan/claude-koszty.jsonl` | serwer | linia na wywołanie: czas, model, tokeny (suma i `tokens_by_model`: surowe, na model i rodzaj), `total_cost_usd` (`null`, gdy Claude Code nie podał kosztu, HOM-2010; kafelek „Claude: limity”, HOM-348) |
 | `whisper-data/` | Whisper | model pobiera się sam przy pierwszym starcie |
 | `.env` (opcjonalnie) | ręcznie | `PYTANIA_LIMIT`, `PYTANIA_MODEL`, `WHISPER_MODEL` (domyślnie `sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8`; tylko modele sherpa), `WHISPER_WATKI` (4) |
 

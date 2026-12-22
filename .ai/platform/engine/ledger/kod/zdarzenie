@@ -811,7 +811,9 @@ def metrics(events, start=None, end=None, costs=None):
       events in the window (automerge, and pr-powiadomienia for owner merges in GitHub, HOM-494).
     - wlasciciel: of the issues with a RUN_STARTED in the window, the share with an owner ask
       (ask_reason) in the window, and the issues per reason.
-    - koszt: per merged PR, the pr-review cost_usd of the PR from the ledger; plus, for the
+    - koszt: per merged PR, the known pr-review cost_usd of the PR from the ledger, and the number
+      of reviews without a (full) cost: a PR with no known review cost is not averaged as 0
+      (HOM-2010; a cost_usd 0 is real only for an S2 stop, where no model ran); plus, for the
       issues `costs` ({issue: usd}, task-cost tasks.json) knows, the whole task cost."""
     def inside(e):
         t = _ts(e)
@@ -825,9 +827,11 @@ def metrics(events, start=None, end=None, costs=None):
             continue
         if e["type"] in ("REVIEW_PASS", "REVIEW_FAIL"):
             first_verdict.setdefault(pr, e)
-            c = (e.get("data") or {}).get("cost_usd")
-            if isinstance(c, (int, float)) and not isinstance(c, bool):
-                review_usd.setdefault(pr, []).append((_ts(e), c))
+            d = e.get("data") or {}
+            c = d.get("cost_usd")
+            if isinstance(c, bool) or not isinstance(c, (int, float)) or (not c and d.get("etap") != "S2"):
+                c = None
+            review_usd.setdefault(pr, []).append((_ts(e), c, c is None or bool(d.get("steps_without_cost"))))
         if e["type"] in FIX_TYPES:
             fixes_of.setdefault(pr, []).append(_ts(e))
         if e["type"] == "PR_MERGED" and inside(e):
@@ -835,11 +839,15 @@ def metrics(events, start=None, end=None, costs=None):
     cohort = sorted(pr for pr, e in first_verdict.items() if inside(e))
     first_pass = [pr for pr in cohort if not fixes_of.get(pr)]
 
-    fixes, rev_cost, task_cost = [], [], []
+    fixes, rev_cost, task_cost, no_cost = [], [], [], 0
     for pr, e in sorted(merged.items()):
         at = _ts(e)
         fixes.append(sum(1 for t in fixes_of.get(pr, []) if t <= at))
-        rev_cost.append(sum(c for t, c in review_usd.get(pr, []) if t <= at))
+        reviews = [(c, partial) for t, c, partial in review_usd.get(pr, []) if t <= at]
+        no_cost += sum(partial for _, partial in reviews)
+        known = [c for c, _ in reviews if c is not None]
+        if known or not reviews:
+            rev_cost.append(sum(known))
         if costs and e.get("issue") in costs:
             task_cost.append(costs[e["issue"]])
 
@@ -867,7 +875,7 @@ def metrics(events, start=None, end=None, costs=None):
                        "pct": share(len(asked), len(tasks)),
                        "powody": {r: len(v) for r, v in by_reason.items() if v}},
         "koszt": {"przeglad_usd_na_pr": avg(rev_cost), "zadanie_usd_na_pr": avg(task_cost),
-                  "zadania_z_kosztem": len(task_cost)},
+                  "zadania_z_kosztem": len(task_cost), "reviews_without_cost": no_cost},
         "zdarzen": sum(1 for e in events if inside(e)),
     }
 
@@ -1105,6 +1113,8 @@ def render(m, prev=None, title=None):
     cost = "przegląd %s" % _num(k["przeglad_usd_na_pr"], " USD")
     cost += _trend(k["przeglad_usd_na_pr"], was("koszt", "przeglad_usd_na_pr"), " USD",
                    better_up=False)
+    if k.get("reviews_without_cost"):
+        cost += " (przeglądy bez kosztu: %d)" % k["reviews_without_cost"]
     if k["zadanie_usd_na_pr"] is not None:
         cost += "; całe zadanie %s (%d PR z task-cost)" % (
             _num(k["zadanie_usd_na_pr"], " USD"), k["zadania_z_kosztem"])

@@ -123,11 +123,13 @@ def parse(text, diff):
 
 
 def outcome(event):
-    """(answer text, cost USD, error reason) from `claude -p --output-format json` output.
+    """(answer text, cost USD or None = unknown, error reason) from `claude -p --output-format json` output.
     A usage-limit hit comes back as subtype success with api_error_status 429, so check both."""
     if not isinstance(event, dict):
-        return None, 0.0, "no JSON answer"
-    cost = float(event.get("total_cost_usd") or 0)
+        return None, None, "no JSON answer"
+    cost = event.get("total_cost_usd")
+    if isinstance(cost, bool) or not isinstance(cost, (int, float)):
+        cost = None
     if event.get("api_error_status"):
         return None, cost, "model API error %s" % event["api_error_status"]
     if event.get("is_error") or event.get("subtype") != "success":
@@ -181,7 +183,7 @@ def verify(row_list, files_of, diff_of, call, limit, context):
             cut = " (cut at %d characters: read the files for the rest)" % DIFF_MAX if len(diff) > DIFF_MAX else ""
             prompt = PROMPT.format(tid=tid, row=row, files=", ".join(files), diff=diff[:DIFF_MAX], cut=cut,
                                    context=(context or "")[:CONTEXT_MAX])
-            r["call"] = True
+            r["call"], r["cost"] = True, None  # unknown until the call reports it (HOM-2010)
             jobs.append((r, prompt, diff))
 
     def one(job):
@@ -202,8 +204,11 @@ def verify(row_list, files_of, diff_of, call, limit, context):
 
 def render(results, model, limit):
     calls = sum(1 for r in results if r.get("call"))
-    cost = sum(r["cost"] for r in results)
-    lines = ["# Verifiers (HOM-683): model %s, %d call(s), limit %d, cost %.4f USD" % (model, calls, limit, cost),
+    missing = sum(1 for r in results if r["cost"] is None)
+    cost = "unknown" if missing and missing == calls else "%.4f USD" % sum(r["cost"] or 0 for r in results)
+    if missing:
+        cost += ", %d call(s) without cost" % missing
+    lines = ["# Verifiers (HOM-683): model %s, %d call(s), limit %d, cost %s" % (model, calls, limit, cost),
              "", "| # | Result | Evidence |", "| -- | -- | -- |"]
     lines += ["| V%d %s | %s | %s |" % (r["n"], r["tid"], r["result"], clean(r["evidence"]) or "-")
               for r in results]

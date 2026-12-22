@@ -101,6 +101,16 @@ class Pass(unittest.TestCase):
         self.assertEqual(lines[2], "  🏨 Casa do Bairro, Alfama: https://www.booking.com/hotel/pt/casa.html")
         self.assertIn("nocleg 3 n. 840 zł", lines[1])
 
+    def test_calls_without_a_cost_are_counted_not_zero(self):   # HOM-2010
+        ok = json.dumps(HOTEL)
+        for replies, want in (([(ok, {"cost": 0.1}), (ok, {"cost": None}), (ok, {})], (0.1, 2)),
+                              ([(ok, {"cost": None}), RuntimeError("timeout"), (ok, {})], (None, 3)),
+                              ([(ok, {"cost": 0.0})] * 3, (0.0, None)),
+                              ([("nie wiem", {"cost": 0.1})] * 3, (0.3, None))):   # a bad answer costs too
+            wyjazdy.zapisz(self.stan, self.props, PON, self.med)
+            w = wyjazdy.noclegi(self.stan, PON, mock.Mock(side_effect=replies), DANE)
+            self.assertEqual((w["koszt"], w.get("calls_without_cost")), want)
+
     def test_budget_errors_and_retry(self):
         zly = mock.Mock(side_effect=RuntimeError("usage limit"))
         w = wyjazdy.noclegi(self.stan, PON, zly, DANE, budzet=2)

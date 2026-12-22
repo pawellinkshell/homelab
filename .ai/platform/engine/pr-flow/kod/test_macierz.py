@@ -220,6 +220,9 @@ class BudgetTest(unittest.TestCase):
         for evs, usd, missing in (
                 ([known], 0.5, 0), ([known, self.end(1, "bbbbbbbb", None)], 0.5, 1), ([known, absent], 0.5, 1),
                 ([known, partial], 0.8, 1), ([review, self.end(1, "dddddddd", None)], None, 1),
+                ([ev("REVIEW_PASS", 1, pr=300, run="dddddddd", cost_usd=None)], None, 1),  # HOM-2010
+                ([ev("REVIEW_PASS", 1, pr=300, run="dddddddd", cost_usd=True)], None, 1),
+                ([ev("REVIEW_PASS", 1, pr=300, run="dddddddd", cost_usd=0.4, steps_without_cost=1)], 0.4, 1),
                 ([review, review2], None, 2),  # no end event yet: the 0 is not a known cost
                 ([stopped, dict(stopped, data=dict(stopped["data"], run="99999999"))], 0, 0),
                 ([self.end(1, "bbbbbbbb", None), self.end(1, "eeeeeeee", None)], None, 2), ([], 0, 0)):

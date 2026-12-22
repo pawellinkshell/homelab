@@ -683,7 +683,7 @@ def przebieg(db, stan, wspolny, dzis, teraz, api=t.api, wolaj=wolaj, pobierz=o.p
             suma = ""
         wspolny["wywolania"] += 1   # before the call: a failed call also uses the subscription
         try:
-            rec, _, koszt = czytaj(d["id"], db, ids, dzis, teraz, api, wolaj, pobierz, obrazy)
+            czytaj(d["id"], db, ids, dzis, teraz, api, u.counted(wolaj, stan), pobierz, obrazy)
         except (u.ClaudeError, subprocess.SubprocessError) as e:
             bledy.append(f"Claude przy #{d['id']}: {type(e).__name__}: {str(e)[:120]}")
             break   # usage limit, outage, timeout: not the document's fault
@@ -695,7 +695,6 @@ def przebieg(db, stan, wspolny, dzis, teraz, api=t.api, wolaj=wolaj, pobierz=o.p
         if suma:
             with db:
                 db.execute("UPDATE paragony SET suma_kontrolna = ? WHERE dokument = ?", (suma, d["id"]))
-        stan["koszt"] = stan.get("koszt", 0.0) + koszt
         stan["odczytane"] = stan.get("odczytane", 0) + 1
     try:
         stan["poprawki"] = stan.get("poprawki", 0) + poprawki(db, ids, teraz, api)
@@ -726,7 +725,8 @@ def podsumowanie(db, dzis):
 def wczytaj_stan(dzis):
     s = t.wczytaj_json(os.path.join(KATALOG, STAN_PLIK)) or {}
     if s.get("dzien") != dzis.isoformat():
-        s.update({"dzien": dzis.isoformat(), "koszt": 0.0, "odczytane": 0, "poprawki": 0})
+        s.update({"dzien": dzis.isoformat(), "koszt": 0.0, "odczytane": 0, "poprawki": 0,
+                  "calls_without_cost": 0})
     s.setdefault("proby", {})
     return s
 
@@ -734,7 +734,7 @@ def wczytaj_stan(dzis):
 def krok(now=None, api=t.api, wolaj=wolaj, pobierz=o.pobierz, obrazy=obrazy):
     """One service step, before the OCR and Claude steps (shared daily call counter). Returns
     the summary for terminy.json: {"wlaczone", "dzien", "odczytane", "paragony",
-    "do_sprawdzenia", "w_firefly", "koszt", "raport", "blad"}."""
+    "do_sprawdzenia", "w_firefly", "koszt", "calls_without_cost", "raport", "blad"}."""
     now = time.time() if now is None else now
     dzis = datetime.date.fromtimestamp(now)
     teraz = datetime.datetime.fromtimestamp(now).isoformat(timespec="seconds")
@@ -756,7 +756,7 @@ def krok(now=None, api=t.api, wolaj=wolaj, pobierz=o.pobierz, obrazy=obrazy):
     db.close()
     stan.update({"ts": now, "blad": out["blad"]})
     t.zapisz_json(os.path.join(KATALOG, STAN_PLIK), stan)
-    out.update(liczby, dzien=stan["dzien"], odczytane=stan["odczytane"], koszt=round(stan["koszt"], 4))
+    out.update(liczby, dzien=stan["dzien"], odczytane=stan["odczytane"], **u.state_cost(stan))
     return out
 
 
@@ -785,4 +785,4 @@ def odczytaj_ponownie(doc_id, zapis=True, now=None):
         rec, pozycje, koszt = czytaj(doc_id, db, ids, dzis, teraz, zapis=zapis)
         tekst = notatka(rec, pozycje, dzis)
         db.close()
-    return tekst + f"\n\n(koszt według cennika API, subskrypcja nie dopłaca: {koszt:.4f} USD)"
+    return tekst + f"\n\n(koszt według cennika API, subskrypcja nie dopłaca: {u.cost_text([koszt])})"

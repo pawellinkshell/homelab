@@ -80,7 +80,7 @@ def convert(run):
         steps = [s for s in steps if s["id"] != st["id"]]  # a repeated node: the last round counts
         events = [e for e in events if e["stepId"] != st["id"]]
         steps.append({"id": st["id"], "name": st.get("name"), "status": st.get("status"),
-                      "costUsd": outs.get("costUsd") or 0, "startedAt": st.get("startedAt"),
+                      "costUsd": outs.get("costUsd"), "startedAt": st.get("startedAt"),
                       "finishedAt": st.get("finishedAt")})
         raw = ""
         if outs.get("resultFile"):

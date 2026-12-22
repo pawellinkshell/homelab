@@ -27,6 +27,17 @@ class Koszty(unittest.TestCase):
                 e = json.loads(f.read())
         self.assertEqual((e["service"], e["tokens"], e["total_cost_usd"]), ("pytania", 115, 0.02))
 
+    def test_missing_cost_does_not_break_the_answer(self):   # HOM-2010
+        for cost in ({"total_cost_usd": None}, {}):
+            with tempfile.TemporaryDirectory() as d:
+                out = json.dumps(dict({"is_error": False, "result": "{}", "usage": {"output_tokens": 5}}, **cost))
+                with mock.patch.object(serwer, "LICZNIK", os.path.join(d, "licznik.json")), \
+                        mock.patch.object(serwer, "token", return_value="t"):
+                    serwer.wolaj("x", run=lambda argv, **kw: subprocess.CompletedProcess(argv, 0, out, ""))
+                with open(os.path.join(d, "claude-koszty.jsonl")) as f:
+                    e = json.loads(f.read())
+            self.assertEqual((e["tokens"], e["total_cost_usd"]), (5, None))
+
 
 class Licznik(unittest.TestCase):
     def setUp(self):

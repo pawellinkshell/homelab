@@ -291,11 +291,12 @@ def budget(events, issue):
         r = runs.setdefault(rid, {"run": rid, "workflow": None, "status": None, "krok": None,
                                   "usd": None, "pr": None, "sha": None, "ts": e.get("ts")})
         cost = d.get("koszt_usd", d.get("cost_usd"))
-        if isinstance(cost, (int, float)):
+        known = isinstance(cost, (int, float)) and not isinstance(cost, bool)
+        if known:
             r["usd"] = max(r["usd"] or 0.0, float(cost))
         if t in RUN_END:
-            # the end event decides: pr-review writes cost_usd 0 for an unknown cost
-            r["cost_unknown"] = not isinstance(cost, (int, float)) or bool(d.get("steps_without_cost"))
+            # the end event decides: pr-review wrote cost_usd 0 for an unknown cost before HOM-2010
+            r["cost_unknown"] = not known or bool(d.get("steps_without_cost"))
             r.update({k: d.get(k) or r[k] for k in ("workflow", "status", "krok")})
         else:
             r["workflow"] = r["workflow"] or "pr-review"
@@ -303,6 +304,8 @@ def budget(events, issue):
             r["sha"] = d.get("sha") or r["sha"]
             if d.get("etap") == "S2":
                 r.setdefault("cost_unknown", False)  # stopped on red checks, no model ran: a real 0
+            elif d.get("steps_without_cost"):
+                r.setdefault("cost_unknown", True)  # only a part of the cost is known
         r["pr"] = d.get("pr") or r["pr"]
     items = list(runs.values())
     for r in items:
