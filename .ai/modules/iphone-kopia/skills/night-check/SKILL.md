@@ -9,7 +9,7 @@ Unit of work: the result of `iphone-kopia-noc` on the ASUS and `iphone-kopia` in
 
 ## When
 - The owner asks whether the iPhone is backed up, or the HA notice „Brak kopii iPhone'a od ponad 3 dni” came. [`.ai/modules/iphone-kopia/kod/ha/iphone-kopia.yaml`]
-- After a new install or a netmuxd update ([DEPLOY.md](@/deploy/DEPLOY.md)).
+- After a new install or a change in `ct/` ([DEPLOY.md](@/deploy/DEPLOY.md)).
 
 ## Steps
 1. By day (ASUS off): read the Homepage tile „Kopia iPhone'a” (hoststats `/api/pbs/grupa/iphone-auto`, last known state) and the HA helper `input_datetime.iphone_kopia_ostatnia` through the read gate. Off is normal outside the evening (~20:40 until the backup ends, at most ~00:15) and the night (~01:00–04:47). [the start panel's services.yaml; card Facts]

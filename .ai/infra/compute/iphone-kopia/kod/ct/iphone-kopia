@@ -13,6 +13,7 @@ set -uo pipefail
 DATA="${IK_DATA:-/srv/iphone}"
 WAIT_S="${IK_WAIT_S:-300}"            # how long one attempt waits for the phone to show up
 BACKUP_TIMEOUT="${IK_BACKUP_TIMEOUT:-150m}"
+KILL_AFTER="${IK_KILL_AFTER:-60}"        # SIGKILL this long after the SIGTERM of the timeout
 WEBHOOK_FILE="${IK_WEBHOOK_FILE:-/etc/iphone-kopia/ha.webhook}"
 IDEVICE_ID="${IK_IDEVICE_ID:-idevice_id}"
 IDEVICEINFO="${IK_IDEVICEINFO:-ideviceinfo}"
@@ -21,6 +22,8 @@ CURL="${IK_CURL:-curl}"
 SLEEP="${IK_SLEEP:-sleep}"
 MOUNTPOINT="${IK_MOUNTPOINT:-mountpoint}"
 UDID_FILE="${IK_UDID_FILE:-/etc/iphone-kopia/udid}"
+SYSTEMCTL="${IK_SYSTEMCTL:-systemctl}"
+LOCK="${IK_LOCK:-/run/iphone-kopia.lock}"
 
 STAN="$DATA/stan.json"
 start=$(date +%s)
@@ -53,6 +56,13 @@ fail() {  # code, wynik, polaczenie, opis
     exit "$1"
 }
 
+# One run at a time: a second run would restart usbmuxd under the running backup.
+exec 9>"$LOCK"
+if ! flock -n 9; then
+    echo "Kopia iPhone'a już trwa (blokada $LOCK); nic nie robię." >&2
+    exit 1
+fi
+
 if ! "$MOUNTPOINT" -q "$DATA"; then
     echo "BŁĄD: $DATA nie jest zamontowany (WD12)." >&2
     exit 1
@@ -71,29 +81,29 @@ else
     UDID=${recs[0]}
 fi
 
-# Cable first (faster, works after an iOS update breaks Wi-Fi), then Wi-Fi.
+# Cable only (HOM-1980): CT 201 has no udev, so usbmuxd sees a phone plugged in later only
+# after a restart; restart it while the phone is not visible.
 conn=""
 deadline=$((start + WAIT_S))
 while :; do
     if "$IDEVICE_ID" -l 2>/dev/null | grep -qx "$UDID"; then conn=usb; break; fi
-    if "$IDEVICE_ID" -n 2>/dev/null | grep -qx "$UDID"; then conn=wifi; break; fi
     (( $(date +%s) >= deadline )) && break
+    "$SYSTEMCTL" restart usbmuxd.service 2>/dev/null || true
     "$SLEEP" 15
 done
 if [[ -z "$conn" ]]; then
-    fail 3 "brak_telefonu" "" "iPhone $UDID niewidoczny (ani kabel, ani Wi-Fi) przez ${WAIT_S} s."
+    fail 3 "brak_telefonu" "" "iPhone $UDID niewidoczny przez kabel przez ${WAIT_S} s."
 fi
-net=(); [[ "$conn" == wifi ]] && net=(-n)
 log "iPhone $UDID widoczny przez: $conn."
 
-enc=$("$IDEVICEINFO" "${net[@]}" -u "$UDID" -q com.apple.mobile.backup -k WillEncrypt 2>&1)
+enc=$("$IDEVICEINFO" -u "$UDID" -q com.apple.mobile.backup -k WillEncrypt 2>&1)
 if [[ "$enc" != "true" ]]; then
     fail 4 "bez_szyfrowania" "$conn" "BŁĄD: szyfrowanie kopii wyłączone albo nieznane (WillEncrypt=$enc); nie robię kopii (README „Szyfrowanie”)."
 fi
 
 mkdir -p "$DATA/kopia"
 log "Start idevicebackup2 ($conn)."
-if ! timeout "$BACKUP_TIMEOUT" "$IDEVICEBACKUP2" "${net[@]}" -u "$UDID" backup "$DATA/kopia" </dev/null; then
+if ! timeout -k "$KILL_AFTER" "$BACKUP_TIMEOUT" "$IDEVICEBACKUP2" -u "$UDID" backup "$DATA/kopia" </dev/null; then
     fail 1 "blad" "$conn" "BŁĄD: idevicebackup2 zakończył się błędem albo przekroczył $BACKUP_TIMEOUT."
 fi
 

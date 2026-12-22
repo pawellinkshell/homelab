@@ -1,0 +1,16 @@
+[Unit]
+Description=usbmuxd: iPhone over USB for libimobiledevice (HOM-1980)
+RequiresMountsFor=/srv/iphone
+
+[Service]
+# Replaces Debian's unit, which udev starts on plug-in and which exits without a device
+# (--systemd): CT 201 has no udev or uevents. usbmuxd runs as root and enumerates USB at
+# start; iphone-kopia restarts it while the phone is not visible.
+# Pairing records: /var/lib/lockdown, a symlink to /srv/iphone/lockdown on WD12 (setup.sh),
+# so they survive a CT rebuild.
+ExecStart=/usr/sbin/usbmuxd --foreground
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
