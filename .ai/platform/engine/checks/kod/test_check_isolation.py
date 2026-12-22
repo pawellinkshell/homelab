@@ -99,13 +99,20 @@ class Isolation(unittest.TestCase):
                  "alpha/kod/docker-compose.yml:9: [mount] web /opt/beta/state:ro")
 
     def test_relative_owned_and_parent_mounts(self):
-        for src in ("../beta/state", "/mnt/crucial/beta-data/x", "/mnt/crucial", "/opt", "${UNSET_DIR}"):
+        for src in ("../beta/state", "./../../opt/beta", "/mnt/crucial/beta-data/x", "/mnt/crucial", "/opt", "${UNSET_DIR}"):
             with self.subTest(src):
                 self.one(self.alpha("      - %s:/b\n" % src), "yml:9: [mount] web ")
 
     def test_long_mount_and_env_file(self):
         self.one(self.alpha("      - type: bind\n        source: /opt/beta\n        target: /b\n"), "[mount] web /opt/beta:rw")
         self.one(self.alpha("    env_file: ../beta/.env\n"), "yml:9: [env_file] web /opt/beta/.env")
+
+    def test_build_files(self):
+        for lines in ("      dockerfile: ../beta/Dockerfile\n", "      context: ./../beta\n",
+                      "      additional_contexts:\n        b: ../beta\n"):
+            with self.subTest(lines):
+                self.one(self.alpha("    build:\n" + lines), "[file] web /opt/beta")
+        self.assertEqual(self.alpha("    build:\n      context: .\n      dockerfile: Dockerfile.x\n"), [])
 
     def test_import_from_another_module(self):
         for code in ('sys.path.insert(0, ".ai/modules/beta/kod")\n',

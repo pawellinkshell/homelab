@@ -92,6 +92,11 @@
     "zdrowie"
    ]
   },
+  ".ai/infra/compute/nas/kod/test_nas.py": {
+   "path": [
+    ".ai/modules/homepage/kod/hoststats/hoststats.py"
+   ]
+  },
   ".ai/infra/updates/update-report/kod/update-report": {
    "name": [
     "homeassistant"

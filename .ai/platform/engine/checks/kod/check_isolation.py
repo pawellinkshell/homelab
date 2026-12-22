@@ -18,7 +18,9 @@ Today's violations are in `isolation_known.json` (`{file: {rule: [target]}}`). A
 list fails, and so does an entry that no longer occurs: remove it with the fix. The list only shrinks;
 it is class C like this file. Messages show a variable name or host:port, never a value (A6).
 
-Tests: only a module's own tests are read, and only for [path]; fixtures may name anything else.
+Tests are read only for [path]; smoke tests are not read, their fixtures are made of module paths.
+A folder that no module.yaml lists in `state.owns` belongs to nobody (`/mnt/crucial/media`,
+`/mnt/crucial/zrzuty-stan`), so mounting it is not reported.
 
 shortcut: tailnet names (`*.ts.net`) are not mapped to modules, add them when module.yaml holds them;
 compose files of platform services (vaultwarden, bramka) are not checked, only modules are.
@@ -184,7 +186,7 @@ class Guard:
             return None
         if (module, svc) == ("metryki", "metryki-rozmiary") and path in ("/opt", "/mnt/crucial"):
             return None      # allowed, and checked by sizes_reader()
-        escapes = raw.startswith("..") and not inside(path, "/opt/" + module)
+        escapes = not raw.startswith(("/", "~", "$")) and not inside(path, "/opt/" + module)
         if "$" in path or escapes or self.others(path, module, parents=True):
             self.add(rel, line, rule, "%s %s" % (svc, shown))
         return None
@@ -209,9 +211,15 @@ class Guard:
             for e in as_list(svc.get("env_file")):
                 self.source(rel, name, "env_file", e.get("path") if isinstance(e, dict) else e)
             build, ext = svc.get("build"), svc.get("extends")
-            for p in (build.get("context") if isinstance(build, dict) else build,
-                      ext.get("file") if isinstance(ext, dict) else None):
-                if p and "://" not in str(p):
+            build = build if isinstance(build, dict) else {"context": build}
+            context = str(build.get("context") or ".")
+            more = build.get("additional_contexts") or {}
+            more = list(more.values()) if isinstance(more, dict) else [str(x).partition("=")[2] for x in more]
+            files = [build.get("context"), ext.get("file") if isinstance(ext, dict) else None, *more]
+            if build.get("dockerfile") and "://" not in context:     # relative to the context
+                files.append(posixpath.join(context, str(build["dockerfile"])))
+            for p in files:
+                if p and not re.match(r"[a-z-]+:", str(p)):      # not https://, docker-image://, service:
                     self.source(rel, name, "file", p)
             joined = [str(svc.get("network_mode") or "")] + [str(x) for x in svc.get("volumes_from") or []]
             for j in joined:
@@ -370,7 +378,7 @@ class Guard:
             if rel.startswith(MODULES):
                 m = rel.split("/")[2]
                 self.code(rel, m, m, m in NAME_MODULES)
-            elif rel.startswith((".ai/infra/", SMOKE)) and not is_test(rel):   # their fixtures name modules
+            elif rel.startswith(".ai/infra/") or (rel.startswith(SMOKE) and not is_test(rel)):
                 self.code(rel, None, rel.split("/kod/")[0].rsplit("/", 1)[1], True)
         self.host_ops()
         return self

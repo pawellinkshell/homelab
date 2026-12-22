@@ -21,7 +21,7 @@ Part of [engine](../card.md). Detail stays in card [verifiability](../../../okf/
 - A new check gets its oracle in the matrix and a `test_*.py` next to it.
 
 ## Don't
-- Never add an entry to `kod/isolation_known.json` to get green: fix the code; remove an entry in the PR that fixes it.
+- Never add an entry to `kod/isolation_known.json` to get green: fix the code. Exception: the mandatory Homepage tile, Gatus and smoke entries of a new app (owner merges that PR). Remove an entry in the PR that fixes it.
 - Never point `core.hooksPath` at a folder a worktree of the clone lacks: git skips a missing hook without a word.
 
 ## Check
