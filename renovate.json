@@ -18,12 +18,6 @@
       "matchStrings": ["# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+ARG \\w+=(?<currentValue>\\S+)"]
     },
     {
-      "description": "netmuxd (kopia iPhone'a, HOM-120): wersja w setup.sh CT 201; po merge'u właściciel albo agent uruchamia setup.sh w CT ponownie.",
-      "customType": "regex",
-      "managerFilePatterns": ["/^\\.ai/infra/compute/iphone-kopia/kod/ct/setup\\.sh$/"],
-      "matchStrings": ["# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+\\w+_VERSION=(?<currentValue>\\S+)"]
-    },
-    {
       "description": "okf (okf-agent-memory, HOM-452) i gh (HOM-757): wersje w .ai/infra/compute/claude/kod/node-update; skrypt sprawdza sumy z listy wydania i instaluje je w CT 103 o 05:25 (na laptopie ręcznie: node-update okf, node-update gh). Scala właściciel.",
       "customType": "regex",
       "managerFilePatterns": ["/^\\.ai/infra/compute/claude/kod/node-update$/"],

@@ -694,6 +694,11 @@ def sejf_kontenery():
     return kontenery("vaultwarden", "krytyczne")()
 
 
+def iphone_kopia_nop():
+    # HOM-1980: NOP skeleton; the ASUS is off by day and a real backup needs the phone, so nothing here can be checked
+    raise Skip("NOP: ASUS w dzień wyłączony, kopia wymaga telefonu; sprawdzenie wieczorem: night-check modułu iphone-kopia")
+
+
 def serwer_orca():
     """HOM-1186: /orca/zdrowie of CT 104 (no login) is 503 when orcad is down, also when the laptop
     started it, which `systemctl` would not show."""

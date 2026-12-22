@@ -8,7 +8,7 @@
     "C: files that set what the agent may do (rules, settings, CI, the merge gate, the checks, host access,",
     "and what homelab-repo-sync installs live as root from main: Jev gate, managed settings, host-op; and",
     ".ai/platform/engine/orca/kod/silnik.py, which sets the permission flags of every agent in CT 104, HOM-745).",
-    "C_poza: inside a C pattern but not C (HOM-460: tests of the checks run nothing).",
+    "C_poza: inside a C pattern but not C (HOM-460: tests of the checks run nothing; HOM-1980: the iphone-kopia README stays A).",
     "reguly: for every other path, the first match decides: A (nothing live), B (live, with a deploy",
     "pipeline, smoke and rollback, HOM-581/583), null (the owner: live with no rollback, or new).",
     "stosy and komponenty: deploy/<name>/ is class B; stosy = pve-op [apps], komponenty = pve-op [deploy]",
@@ -47,6 +47,7 @@
     "/.ai/modules/zapora-agentow/kod/",
     "/.ai/modules/merge-guard-rundy/kod/",
     "/.ai/modules/vaultwarden/kod/",
+    "/.ai/modules/iphone-kopia/kod/",
     "/.ai/modules/agent-eval/kod/",
     "/.ai/platform/services/pve-op/kod/",
     "/.ai/platform/services/vaultwarden/kod/",
@@ -72,7 +73,8 @@
     "/.gitmodules"
   ],
   "C_poza": [
-    "/.ai/platform/engine/checks/kod/test_*.py"
+    "/.ai/platform/engine/checks/kod/test_*.py",
+    "/.ai/modules/iphone-kopia/kod/README.md"
   ],
   "reguly": [
     ["A", "/.ai/okf/*.md"],

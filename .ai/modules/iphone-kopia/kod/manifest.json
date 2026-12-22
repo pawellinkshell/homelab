@@ -1,0 +1,7 @@
+{
+  "description": "NOP skeleton (HOM-1980): only a marker file on pve. pve-op reaches no ASUS host, so asus/install.sh and ct/setup.sh stay the owner's manual install (deploy/DEPLOY.md); a real ASUS target is HOM-1982.",
+  "targets": ["pve"],
+  "files": [
+    {"src": "NOP", "dest": "/usr/local/lib/iphone-kopia/NOP", "mode": "0644"}
+  ]
+}

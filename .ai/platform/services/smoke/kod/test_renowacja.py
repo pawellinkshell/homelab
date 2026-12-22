@@ -406,7 +406,26 @@ class Pass(unittest.TestCase):
         self.assertEqual(r.SCALENIA | (set(r.RECZNE) - r.KOMPONENTY), stacks)
         self.assertFalse(set(r.RECZNE) & r.SCALENIA)
         self.assertEqual(set(r.RECZNE) - r.KOMPONENTY,
-                         {"immich", "pocket-id", "langfuse", "zdrowie", "beets"})
+                         {"immich", "pocket-id", "langfuse", "zdrowie", "beets", "firefly", "paperless"})
+
+    def test_ledger_and_documents_updates_only_ask_the_owner(self):
+        """HOM-1985 A1: Firefly and Paperless migrate their database on start: never deployed by renowacja."""
+        for n, stack, copy in ((81, "firefly", "bazy"), (82, "paperless", "bazy i plików dokumentów")):
+            with self.subTest(stack):
+                self.state()
+                hist = [commit("c1", f"Aktualizacje: x (#{n})"), commit("old", "")]
+                rc, calls, fake, st = self.go(hist, {"c1": [f".ai/modules/{stack}/kod/docker-compose.yml"]})
+                self.assertEqual((calls, st["czeka"]), ([], {}))
+                title, _, ask = self.linear.call_args.args
+                self.assertEqual(self.linear.call_args.kwargs["labels"], r.OWNER_LABELS)
+                self.assertIn(f"(#{n})", title)
+                self.assertIn(f"(#{n})", ask)
+                self.assertIn(r.RECZNE[stack], ask)
+                self.assertIn(f"zrobi kopię {copy},", ask)
+
+    def test_accepted_risk_stacks_stay_automatic(self):
+        """HOM-1985 A2 (owner decisions D2, D3 of HOM-1984): regression, these stay `auto`."""
+        self.assertLessEqual({"jellyfin", "navidrome", "poczta", "homepage", "spliit"}, r.AUTO)
 
     def test_auto_stacks_have_the_jev_rule(self):
         """HOM-1217: a stack renowacja deploys after Renovate has its compose in the automerge
@@ -715,9 +734,9 @@ class Pass(unittest.TestCase):
         self.state()
         out = "smoke ❌\nwdroz: smoke ma ❌ po wdrożeniu → wycofuję"
         hist = [commit("c1", "x (#40)"), commit("old", "")]
-        rc, calls, fake, st = self.go(hist, {"c1": ["deploy/paperless/docker-compose.yml"]},
+        rc, calls, fake, st = self.go(hist, {"c1": ["deploy/jellyfin/docker-compose.yml"]},
                                       wdroz=(1, out))
-        self.assertEqual(st["wstrzymane"], {"paperless": "HOM-900"})
+        self.assertEqual(st["wstrzymane"], {"jellyfin": "HOM-900"})
         title, desc, ask = self.linear.call_args[0]
         self.assertTrue(ask.startswith("**Dla właściciela**"))
         for part in ("**Co:**", "**Po co:**", "**Kroki:**", "**Jak sprawdzić:**",
@@ -730,14 +749,14 @@ class Pass(unittest.TestCase):
         self.assertTrue(dict(fake.comments())["40"].startswith("❌"))
         # next Renovate merge for the held stack: comment only, no deploy
         hist = [commit("c2", "y (#41)"), commit("c1", "")]
-        rc, calls, fake, st = self.go(hist, {"c2": ["deploy/paperless/docker-compose.yml"]})
+        rc, calls, fake, st = self.go(hist, {"c2": ["deploy/jellyfin/docker-compose.yml"]})
         self.assertEqual(calls, [])
         self.assertTrue(dict(fake.comments())["41"].startswith("⏸️"))
         # Linear issue closed: hold ends, the next merge deploys
         hist = [commit("c3", "z (#42)"), commit("c2", "")]
-        rc, calls, fake, st = self.go(hist, {"c3": ["deploy/paperless/docker-compose.yml"]},
+        rc, calls, fake, st = self.go(hist, {"c3": ["deploy/jellyfin/docker-compose.yml"]},
                                       linear_open=False)
-        self.assertEqual((calls, st["wstrzymane"]), (["paperless"], {}))
+        self.assertEqual((calls, st["wstrzymane"]), (["jellyfin"], {}))
 
     def test_hold_is_saved_before_the_pr_comments(self):
         """HOM-1241, review B round 2: a failing PR comment after a smoke ❌ keeps the hold."""
@@ -749,12 +768,12 @@ class Pass(unittest.TestCase):
                     raise r.Fail("gh api POST comments: 502")
                 return super().__call__(path, method, fields)
         hist = [commit("c1", "x (#43)"), commit("old", "")]
-        with mock.patch.object(r, "revert_pr", return_value=None),                 mock.patch.object(r, "gh", side_effect=BrokenComments(hist, {"c1": ["deploy/paperless/docker-compose.yml"]})),                 mock.patch.object(r, "clock", return_value=DAY),                 mock.patch.object(r, "wdroz", return_value=(1, "smoke ❌ → wycofuję")),                 mock.patch.object(r, "linear_issue", return_value=("HOM-900", "https://l/HOM-900")),                 redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+        with mock.patch.object(r, "revert_pr", return_value=None),                 mock.patch.object(r, "gh", side_effect=BrokenComments(hist, {"c1": ["deploy/jellyfin/docker-compose.yml"]})),                 mock.patch.object(r, "clock", return_value=DAY),                 mock.patch.object(r, "wdroz", return_value=(1, "smoke ❌ → wycofuję")),                 mock.patch.object(r, "linear_issue", return_value=("HOM-900", "https://l/HOM-900")),                 redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
             try:
                 r.one_pass(DAY)
             except r.Fail:
                 pass
-        self.assertEqual(r.load()["wstrzymane"], {"paperless": "HOM-900"})
+        self.assertEqual(r.load()["wstrzymane"], {"jellyfin": "HOM-900"})
 
     def test_failed_rollback_no_revert_pr_and_ask_says_new_version(self):
         self.state()

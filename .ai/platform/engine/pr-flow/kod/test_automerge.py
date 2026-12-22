@@ -127,7 +127,7 @@ class UnitTest(unittest.TestCase):
         for p, want in ((".ai/platform/services/vaultwarden/kod/README.md", "C"),
                         (".ai/platform/standards/updates/kod/other.md", None),
                         (".ai/platform/standards/updates/kod/sub/README.md", None),
-                        (".ai/modules/iphone-kopia/kod/run.sh", None),
+                        (".ai/modules/iphone-kopia/kod/run.sh", "C"),  # C since HOM-1980
                         (".ai/modules/other/kod/README.md", None),
                         # the site is gone (HOM-1874): its old paths have no class
                         ("docs/index.md", None), ("docs/a/x.png", None), ("mkdocs.yml", None)):
@@ -355,9 +355,11 @@ class UnitTest(unittest.TestCase):
         self.assertEqual(sorted(re.findall(r'"([^"]+)"', apps)), sorted(am.APP_STACKS))
         comps = re.search(r"^\[deploy\].*?^components = \[(.*?)\]", policy, re.M | re.S).group(1)
         comps = set(re.findall(r'"([^"]+)"', comps))
-        # a class C component lives in deploy/ or, when moved, in platform/engine (HOM-1808)
+        # a class C component lives in deploy/ or, when moved, in platform/engine (HOM-1808);
+        # iphone-kopia never had a deploy/ dir, so its C home is its module kod/ (HOM-1980)
         owner = {c for c in comps
-                 if "C" in (am.classify(p % c) for p in ("deploy/%s/x", ".ai/platform/engine/%s/kod/x"))}
+                 if "C" in (am.classify(p % c) for p in ("deploy/%s/x", ".ai/platform/engine/%s/kod/x",
+                                                         ".ai/modules/%s/kod/x"))}
         self.assertEqual(sorted(comps - owner), sorted(am.COMPONENTS))
         for stack in am.APP_STACKS:
             dirs = (REPO / "deploy" / stack, REPO / ".ai/modules" / stack / "kod")  # kod = moved stack (HOM-1258)

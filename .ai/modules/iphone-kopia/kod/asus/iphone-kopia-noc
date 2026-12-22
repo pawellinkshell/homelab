@@ -6,8 +6,8 @@
 #     evening window, else exit 0 (night WoL 01:00, daytime starts). Then CT 201 sends
 #     {"wynik":"start"} to the HA webhook, which asks the owner to plug in and unlock the phone.
 #     A manual start (`systemctl start`) always backs up, one attempt, never powers off.
-#  1. CT 201 iphone-kopia runs; `iphone-kopia` inside it makes one backup attempt (Wi-Fi or
-#     cable). Phone absent (exit 3) → retry every RETRY_S until the deadline; other error →
+#  1. CT 201 iphone-kopia runs; `iphone-kopia` inside it makes one backup attempt (cable
+#     only, HOM-1980). Phone absent (exit 3) → retry every RETRY_S until the deadline; other error →
 #     one more try at the next slot.
 #  2. After a success: pxar copy of the WD12 directory to the local PBS, group
 #     host/iphone-auto (history: idevicebackup2 keeps only the latest state), then prune.
@@ -34,6 +34,7 @@ PBM="${IKN_PBM:-/usr/sbin/proxmox-backup-manager}"
 SYSTEMCTL="${IKN_SYSTEMCTL:-systemctl}"
 MOUNTPOINT="${IKN_MOUNTPOINT:-mountpoint}"
 SLEEP="${IKN_SLEEP:-sleep}"
+PGREP="${IKN_PGREP:-pgrep}"
 NOW="${IKN_NOW:-date +%s}"            # tests replace the clock
 
 # History of the single-state backup (owner's plan in HOM-120): 7 daily, 4 weekly, 6 monthly.
@@ -86,7 +87,7 @@ while :; do
     result=$?
     case $result in
         0) break ;;
-        3) echo "Telefonu nie widać (kabel podłączony, telefon odblokowany, Wi-Fi włączone?)." ;;
+        3) echo "Telefonu nie widać (kabel podłączony, telefon odblokowany?)." ;;
         4) echo "<3>BŁĄD: szyfrowanie kopii wyłączone; bez ponawiania." >&2; break ;;
         *) errors=$((errors + 1))
            (( errors >= 2 )) && { echo "<3>BŁĄD: kopia nieudana dwa razy." >&2; break; } ;;
@@ -129,6 +130,8 @@ if (( evening )); then
         echo "Po $OFF_BEFORE: ASUS zostaje włączony dla nocnego łańcucha."
     elif [[ "$tasks" != "[]" ]]; then
         echo "PBS ma uruchomione zadania: ASUS zostaje włączony."
+    elif "$PGREP" -x 'iphone-kopia|idevicebackup2' >/dev/null; then
+        echo "W CT $CT trwa ręczna kopia iPhone'a: ASUS zostaje włączony."
     else
         echo "Wyłączam ASUS-a po kopii wieczornej."
         "$SYSTEMCTL" poweroff --no-block

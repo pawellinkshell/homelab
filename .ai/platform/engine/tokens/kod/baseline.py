@@ -33,6 +33,7 @@ PRICES = {
     "claude-fable-5-2": (8, 40, 10, 16, 0.2),
     "claude-sonnet-5-5": (2, 10, 2.5, 4, 0.1),
     "claude-haiku-5-5": (0.1, 0.5, 0.125, 0.2, 0.01),
+    "gpt-6.2-sol": (2, 10, 2.5, 5, 0.1),
 }
 # Haiku 5.5: a request whose prompt (input, cache read and cache write) is over LONG_PROMPT
 # tokens pays PRICES_LONG for all its tokens, output too.

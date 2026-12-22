@@ -12,11 +12,14 @@ documented:
     rule: A timer backup starts only after an ASUS boot in 20:30–23:00, with no new attempt after 22:30; the 01:00 night boot and daytime starts never back up; only a manual start backs up at any time.
     enforced_by: .ai/modules/iphone-kopia/kod/asus/iphone-kopia-noc (TRIGGER_UNIT, WIN_FROM/WIN_TO, DEADLINE); test_timer_start_outside_evening_window_does_nothing
   - id: evening-poweroff-guarded
-    rule: After an evening run the ASUS powers itself off only before 00:15 and only when PBS runs no task; a manual run never powers it off.
-    enforced_by: .ai/modules/iphone-kopia/kod/asus/iphone-kopia-noc (OFF_BEFORE, task list); test_evening_no_poweroff_while_pbs_busy, test_evening_no_poweroff_after_limit, test_manual_run_no_start_event_no_poweroff
+    rule: After an evening run the ASUS powers itself off only before 00:15 and only when PBS runs no task and no manual backup runs in CT 201; a manual run never powers it off.
+    enforced_by: .ai/modules/iphone-kopia/kod/asus/iphone-kopia-noc (OFF_BEFORE, task list, pgrep); test_evening_no_poweroff_while_pbs_busy, test_evening_no_poweroff_while_manual_backup_runs, test_evening_no_poweroff_after_limit, test_manual_run_no_start_event_no_poweroff
   - id: poweroff-waits-bounded
-    rule: The ASUS power-off waits for a running iPhone backup at most 90 minutes, then powers off.
-    enforced_by: .ai/modules/iphone-kopia/kod/asus/asus-poweroff-po-iphone (WAIT_S 5400); test_wait_mode_gives_up_after_limit
+    rule: The ASUS power-off waits for a running iPhone backup (the evening unit or a manual iphone-kopia / idevicebackup2 in CT 201) at most 90 minutes, then powers off.
+    enforced_by: .ai/modules/iphone-kopia/kod/asus/asus-poweroff-po-iphone (WAIT_S 5400, pgrep); test_wait_mode_gives_up_after_limit, test_manual_backup_in_ct_defers, test_wait_mode_waits_for_manual_backup
+  - id: one-backup-at-a-time
+    rule: Only one iphone-kopia runs at a time; a second run exits 1 without touching usbmuxd or stan.json; a backup that ignores SIGTERM after its timeout is killed.
+    enforced_by: .ai/infra/compute/iphone-kopia/kod/ct/iphone-kopia (flock, timeout -k); test_second_run_while_one_holds_lock_changes_nothing, test_backup_ignoring_sigterm_is_killed
   - id: pairing-owner-only
     rule: Only the owner pairs or unpairs the phone; the pairing record stays on WD12.
     enforced_by: .ai/infra/compute/iphone-kopia/kod/ct/iphone-kopia-paruj needs a cable and the phone's trust prompt; agent.yaml never

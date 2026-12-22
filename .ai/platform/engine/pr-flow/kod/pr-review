@@ -1048,18 +1048,21 @@ def report(run_id, comment=True, if_done=False):
     text = checks_text(run, sha, number) if stop else review_text(run)
     verdict = verdict_of(run)
     cost = run.get("costUsd") or 0
+    # HOM-773: tokens without USD = a model with no price, not a free review
+    unknown = not cost and any((run.get("tokensUsed") or {}).values())
+    usd = "nieznany" if unknown else "$%.2f" % cost
     name = "Orca"
     template = marker(run)
-    body = ("**%s: %s** (przebieg `%s`, commit `%s`, koszt $%.2f)\n\n%s\n\n%s"
+    body = ("**%s: %s** (przebieg `%s`, commit `%s`, koszt %s)\n\n%s\n\n%s"
             % ("Druga recenzja %s (klasa B)" % name if WORKFLOW == SECOND_WORKFLOW else "Recenzja " + name,
-               "PASS" if verdict == "pass" else "FAIL", run["id"][:8], sha[:7], cost, text,
+               "PASS" if verdict == "pass" else "FAIL", run["id"][:8], sha[:7], usd, text,
                template.format(run=run["id"], sha=sha, verdict=verdict)))
     url = None
     if comment and number:
         url = post_comment(number, sha, body, template)
     set_status(sha, "success" if verdict == "pass" else "failure",
-               "%s (przebieg %s, $%.2f)" % ("PASS" if verdict == "pass" else "FAIL S2" if stop else "FAIL",
-                                            run["id"][:8], cost),
+               "%s (przebieg %s, koszt %s)" % ("PASS" if verdict == "pass" else "FAIL S2" if stop else "FAIL",
+                                               run["id"][:8], usd),
                url if url and url.startswith("https://") else None)
     issue = re.search(r"\bCloses (HOM-\d+)\b", run.get("task") or "")
     caller = os.environ.get("CLAUDE_CODE_SESSION_ID")

@@ -1,0 +1,8 @@
+smoke:
+  checks:
+    - {name: 'NOP: kopia na ASUS-ie', kind: custom, fn: iphone_kopia_nop}
+  e2e:
+    none: 'kopia przez kabel w CT 201 na ASUS-ie, bez WWW'
+deploy:
+  mode: manual
+  why: 'NOP (HOM-1980): komponent instaluje tylko plik-znacznik na pve; części na ASUS-ie i w CT 201 instaluje właściciel ręcznie (`asus/install.sh`, `ct/setup.sh`), bo pve-op nie sięga ASUS-a (HOM-1982)'

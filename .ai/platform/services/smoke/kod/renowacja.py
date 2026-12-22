@@ -828,7 +828,8 @@ def order(stack):
     return (stack == "smoke", stack in KOMPONENTY, stack)
 
 
-BACKUP = {"beets": "`library.db` i plików muzyki z tagami, które import przepisuje (sprawdzi, że da się je odtworzyć)"}
+BACKUP = {"beets": "`library.db` i plików muzyki z tagami, które import przepisuje (sprawdzi, że da się je odtworzyć)",
+          "paperless": "bazy i plików dokumentów"}
 
 
 GRAFANA_COMPOSE = ".ai/modules/zdrowie/kod/docker-compose.yml"

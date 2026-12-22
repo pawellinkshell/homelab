@@ -1,0 +1,3 @@
+iphone-kopia (HOM-1980): NOP deploy skeleton, installed by `ssh pve-op deploy iphone-kopia`.
+Nothing on pve uses this file. The backup runs on the ASUS and in CT 201, which pve-op cannot
+reach; the owner installs those parts by hand: .ai/modules/iphone-kopia/deploy/DEPLOY.md.
