@@ -66,7 +66,60 @@ Plik w manifeście stosu może mieć `"build": ["<usługa>"]` (HOM-417): gdy `ap
     - `pct`/`qm` tylko `exec` i `snapshot`, a w `diag` także `config` i `listsnapshot` (nigdy `destroy`, `rollback`, `delsnapshot`, `stop`, `set`);
     - żaden argument nie zawiera `..` ani nie zaczyna się od `/`. Wyjątek: ścieżki, które buduje sam kod (`/opt/<nazwa>` w `mkdir-app` po sprawdzeniu nazwy, klucz wyłączania ASUS-a).
 5. **Tryb, limit, blokada.** Tryb cienia jest domyślny. Limit zmian na dzień (100, od 2026-11-24; wcześniej 40, a do 2026-11-13 20). Jedna operacja zmieniająca naraz: kolejna zmiana czeka na blokadę `/run/pve-op.lock` do 90 s, a potem odmawia i podaje, co ją trzyma i od kiedy (HOM-641). Odczyty z gitem (`*-diff`, `drift`, `can-i` komponentu lub stosu) tej blokady nie biorą, więc nie czekają na trwające wdrożenie; czekają (też do 90 s) tylko na cudze pobieranie `origin/main` do lustra, które chroni krótka blokada `/run/pve-op-git.lock` (HOM-1124). Warunki wstępne (np. `pbs-idle`: żadnego działającego backupu).
-6. **Dostęp.** Klucz tylko z `192.168.51.15`, `.16` i z laptopa właściciela `.28` (`from=`, `restrict` i lista `SSH_CALLERS` w kodzie; laptop: [HOM-714](https://linear.app/pawel-linkshell-homelab/issue/HOM-714)), konto `pve-agent` bez hasła, `sudo` tylko na `/usr/local/sbin/pve-op --ssh`.
+6. **Dostęp.** Klucz tylko z `192.168.51.15`, `.16` i z laptopa właściciela `.28` (`from=`, `restrict` i lista `SSH_CALLERS` w kodzie; laptop: [HOM-714](https://linear.app/pawel-linkshell-homelab/issue/HOM-714)), konto `pve-agent` bez hasła, `sudo` tylko na `/usr/local/sbin/pve-op --ssh` (z nazwą wywołującego albo bez).
+7. **Zakres wywołującego.** Nazwa klucza powiązana w polityce ze stosami, komponentami i gośćmi ([niżej](#izolacja-wywołujących-hom-2011)). Dziś w trybie próbnym: tylko log.
+
+### Izolacja wywołujących (HOM-2011)
+
+Bez niej każdy z trzech kluczy może wdrożyć każdy stos z listy. Nazwa wywołującego pochodzi wyłącznie z `--caller <nazwa>` w wymuszonym poleceniu klucza (`authorized_keys` na `pve`), nigdy z treści żądania ani ze zmiennych klienta. Sekcja `[callers.<nazwa>]` w `policy.toml` mówi, co wolno jej zmieniać:
+
+| Klucz w polityce | Operacje |
+|---|---|
+| `stacks` | `app-deploy`, `app-rollback` |
+| `components` | `deploy`, `deploy-rollback` |
+| `targets` | `run-unit`, `restart`, `mkdir-app` (`pve` albo numer gościa) |
+| `ops` | pozostałe zmiany, po nazwie (`self-update`, `ha-zdania`, `asus-poweroff`) |
+| `whole_ct` | `snapshot`, `apt-upgrade`: działają na całym gościu, czyli na wszystkich jego stosach |
+
+`"*"` oznacza wszystko, na co i tak pozwala reszta polityki; brak listy = nic. Zakres tylko zawęża, żadnej wcześniejszej odmowy nie znosi. Odczyty są otwarte dla każdego klucza, a wywołania lokalne (root na `pve`) nie są sprawdzane.
+
+Tryb ustawia `[isolation] mode` (osobny od `/etc/pve-op/mode`):
+
+- `trial` (domyślny, także gdy sekcji nie ma): operacja idzie jak dotąd, a jej wpis w logu dostaje `would_deny` z powodem;
+- `enforce`: odmowa (kod 3) z nazwą wywołującego w logu, bez zużycia limitu dziennego. Każda inna wartość niż `trial` też włącza egzekwowanie, więc literówka nie wyłącza ochrony.
+
+Wywołujący: `platform` (agent platformy: CT 103, CT 104, laptop) i `renowacja` (nocne wdrożenia; wszystkie stosy i komponenty). `renowacja` używa dziś tego samego klucza co sesje w CT 103, więc do czasu osobnego klucza dzieli z nimi nazwę `platform`.
+
+Nazwy w kluczach dopisuje właściciel. Zanim to zrobi, każde wywołanie po SSH ma w logu `client: null`, a każda zmiana także `would_deny` („no valid caller name”). Tydzień próbny liczy się więc dopiero od nazwania kluczy.
+
+`whole_ct` nie jest jeszcze ustawione, bo o tym, kto może robić operacje na całym CT, decyduje właściciel. W trybie próbnym takie wywołanie działa i loguje „not decided”, a w `enforce` byłoby odrzucone. Test nie przepuści polityki z `enforce`, dopóki każdy wywołujący nie ma `whole_ct`.
+
+Włączenie `enforce`: najpierw nazwy we wszystkich kluczach, tydzień logów bez niespodzianek i decyzja o `whole_ct`, potem PR zmieniający `policy.toml` i `self-update`. Lokalna zmiana pliku na `pve` zniknie przy następnym `self-update`. Z `enforce` i kluczem bez nazwy nie przejdzie żadna zmiana po SSH, także `self-update`.
+
+#### Sprawdzenie po instalacji
+
+Oba kroki są do zrobienia dopiero po `self-update` u właściciela (HOM-2011, A3 i A4).
+
+**Pełna doba (A3).** Dzień po pierwszej pełnej dobie od instalacji, a potem tak samo po włączeniu `enforce`:
+
+```bash
+# pve (root): decyzje z całego wczorajszego dnia, potem treść odmów
+D=$(date -d yesterday +%F)
+zgrep -h "^{\"ts\": \"$D" /var/log/pve-op.jsonl* | grep -o '"decision": "[a-z]*"' | sort | uniq -c
+zgrep -h "^{\"ts\": \"$D" /var/log/pve-op.jsonl* | grep '"decision": "denied"'
+```
+
+Zaliczone, gdy pierwsze polecenie pokazuje `executed` (nocne zadania w ogóle wołały `pve-op`), a wśród odmów nie ma żadnego żądania `renowacja` ani nocnego zadania. Odmowy innych wywołań, np. literówka w sesji agenta, nie liczą się; powód jest w `msg`.
+
+**Tydzień trybu próbnego (A4).** Siedem dni od nazwania wszystkich kluczy; wynik trafia do zgłoszenia:
+
+```bash
+# pve (root): najstarszy wpis (czy log sięga tygodnia), potem wywołania, które egzekwowanie by odrzuciło
+zgrep -h '^{"ts"' /var/log/pve-op.jsonl* | cut -c9-33 | sort | head -n 1
+zgrep -h would_deny /var/log/pve-op.jsonl*
+```
+
+Wycofanie (root na `pve`): poprzednie `policy.toml` z obiektu git (jak w [Instalacji](#instalacja-wykonana-2026-11-08-tryb-cienia)); nazwy w `authorized_keys` i sudoers mogą zostać, bo starszy `pve-op` je pomija.
 
 ### Operacje i model zagrożeń
 
@@ -110,7 +163,7 @@ Plik `/etc/pve-op/mode`: `shadow` (domyślnie, także gdy pliku nie ma albo ma i
 
 ### Log i kody wyjścia
 
-Każde wywołanie zapisuje linię JSON w `/var/log/pve-op.jsonl`: czas, adres wywołującego, żądanie, tryb, decyzja (`executed`, `shadow`, `denied`), kod wyjścia, polecenia. Wyjście poleceń nie trafia do logu.
+Każde wywołanie zapisuje linię JSON w `/var/log/pve-op.jsonl`: czas, adres wywołującego (`caller`), nazwa klucza (`client`; `null` = brak lub zła nazwa; tylko po SSH), żądanie, tryb, decyzja (`executed`, `shadow`, `denied`), kod wyjścia, polecenia, a w trybie próbnym izolacji także `would_deny`. Wyjście poleceń nie trafia do logu.
 
 Kody wyjścia: `0` OK (także cień), `2` błędne żądanie, `3` odmowa, `4` niespełniony warunek wstępny, inne = kod polecenia (`124` = przekroczony czas).
 
@@ -310,6 +363,8 @@ Pierwszy przebieg na żywo (`6a821a2f`, 2026-11-08, $1.03): `status` → `restar
 
 HOM-130 dodał: groźne wywołania nowych operacji (wstrzykiwanie, ścieżki, `.env`, stosy spoza listy, `mkdir-app` poza CT 101) sprawdzane w planie, przez `can-i` i przez prawdziwe wywołanie w trybie `enforce` (0 przepuszczonych, nic nie zostało uruchomione); 78 złośliwych manifestów stosów (sekrety, katalogi danych, ścieżki, uprawnienia, usługi); `app-deploy` na prawdziwym repo git (instalacja z właścicielem 1000, kopia, brak zmian, przywrócenie po błędzie `config`, kontener bez stanu `running`, brak katalogu, link symboliczny, katalog roota); filtr sekretów w `diag config`; warunek `pbs-idle` (każdy powód odmowy, hasło PBS nie trafia do logu); `can-i` bez skutków ubocznych.
 
+HOM-2011 dodał izolację wywołujących: klucz stosu `firefly` nie wdroży `paperless`, a wywołujący nieznany, bez nazwy lub ze złą nazwą nie wykona żadnej z operacji zmieniających; próby podania nazwy w żądaniu i w zmiennych; operacje na całym CT; tryb próbny niczego nowego nie blokuje i nie znosi starych odmów.
+
 HOM-286 dodał testy `self-update`: stała lista plików w kodzie, instalacja z kopią i wierszem na kafelku, brak zmian, `self-update-diff` bez zapisu, błąd testów nowej wersji (nic nie podmienione), błąd `help` po podmianie (powrót, także usunięcie pliku, którego wcześniej nie było), odrzucenie pliku, który się nie kompiluje, nie jest Pythonem albo polityki bez `[targets]`, tryb cienia, link symboliczny na hoście, wyłącznik w polityce, okno backupu, `can-i`, prawdziwe uruchomienie testów w katalogu tymczasowym.
 
 ## Aktualizacja `pve-op` i `policy.toml`
@@ -340,14 +395,18 @@ cat > /etc/sudoers.d/pve-agent <<'EOF'
 Defaults:pve-agent env_keep += "SSH_ORIGINAL_COMMAND SSH_CLIENT"
 Defaults:pve-agent !use_pty
 pve-agent ALL=(root) NOPASSWD: /usr/local/sbin/pve-op --ssh
+pve-agent ALL=(root) NOPASSWD: /usr/local/sbin/pve-op --ssh --caller platform
+pve-agent ALL=(root) NOPASSWD: /usr/local/sbin/pve-op --ssh --caller renowacja
 EOF
 chmod 440 /etc/sudoers.d/pve-agent && visudo -c
 
 # /home/pve-agent/.ssh/authorized_keys: osobny klucz dla CT 103, CT 104 i laptopa, każdy tylko z adresu swojego miejsca
-command="sudo -n /usr/local/sbin/pve-op --ssh",restrict,from="192.168.51.15" ssh-ed25519 AAAA… pve-op@ct103
-command="sudo -n /usr/local/sbin/pve-op --ssh",restrict,from="192.168.51.16" ssh-ed25519 AAAA… pve-op@ct104
-command="sudo -n /usr/local/sbin/pve-op --ssh",restrict,from="192.168.51.28" ssh-ed25519 AAAA… pve-op@laptop-wsl
+command="sudo -n /usr/local/sbin/pve-op --ssh --caller platform",restrict,from="192.168.51.15" ssh-ed25519 AAAA… pve-op@ct103
+command="sudo -n /usr/local/sbin/pve-op --ssh --caller platform",restrict,from="192.168.51.16" ssh-ed25519 AAAA… pve-op@ct104
+command="sudo -n /usr/local/sbin/pve-op --ssh --caller platform",restrict,from="192.168.51.28" ssh-ed25519 AAAA… pve-op@laptop-wsl
 ```
+
+`sudo` porównuje argumenty dokładnie, więc wiersz sudoers z nazwą musi być na miejscu, zanim nazwa trafi do `authorized_keys`; inaczej klucz przestaje działać. Nazwy (`--caller`) to stan docelowy: na `pve` dopisuje je właściciel po scaleniu HOM-2011, instalacja z 2026-11-08 ich nie miała. Wiersz bez nazwy można usunąć, gdy mają ją wszystkie klucze.
 
 Klucze: CT 103 `~claude/.ssh/id_ed25519_pve_op`, CT 104 `~dev/.ssh/id_ed25519_pve_op`, laptop właściciela w WSL `~pawel/.ssh/id_ed25519_pve_op` ([HOM-714](https://linear.app/pawel-linkshell-homelab/issue/HOM-714); działa tylko w domu, z adresu `192.168.51.28`). We wszystkich wpis `Host pve-op` w `~/.ssh/config` (`HostName 192.168.51.10`, `User pve-agent`, `StrictHostKeyChecking yes`; w CT 104 klucz hosta `pve` w `~/.ssh/known_hosts.pve-op`, wpisany z samego `pve`).
 
