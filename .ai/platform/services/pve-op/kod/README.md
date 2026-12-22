@@ -96,8 +96,26 @@ Nazwy w kluczach dopisuje właściciel. Zanim to zrobi, każde wywołanie po SSH
 
 Włączenie `enforce`: najpierw nazwy we wszystkich kluczach, tydzień logów bez niespodzianek i decyzja o `whole_ct`, potem PR zmieniający `policy.toml` i `self-update`. Lokalna zmiana pliku na `pve` zniknie przy następnym `self-update`. Z `enforce` i kluczem bez nazwy nie przejdzie żadna zmiana po SSH, także `self-update`.
 
+#### Sprawdzenie po instalacji
+
+Oba kroki są do zrobienia dopiero po `self-update` u właściciela (HOM-2011, A3 i A4).
+
+**Pełna doba (A3).** Dzień po pierwszej pełnej dobie od instalacji, a potem tak samo po włączeniu `enforce`:
+
 ```bash
-# pve (root): wywołania z nazwą lub bez, które egzekwowanie by odrzuciło
+# pve (root): decyzje z całego wczorajszego dnia, potem treść odmów
+D=$(date -d yesterday +%F)
+zgrep -h "^{\"ts\": \"$D" /var/log/pve-op.jsonl* | grep -o '"decision": "[a-z]*"' | sort | uniq -c
+zgrep -h "^{\"ts\": \"$D" /var/log/pve-op.jsonl* | grep '"decision": "denied"'
+```
+
+Zaliczone, gdy pierwsze polecenie pokazuje `executed` (nocne zadania w ogóle wołały `pve-op`), a wśród odmów nie ma żadnego żądania `renowacja` ani nocnego zadania. Odmowy innych wywołań, np. literówka w sesji agenta, nie liczą się; powód jest w `msg`.
+
+**Tydzień trybu próbnego (A4).** Siedem dni od nazwania wszystkich kluczy; wynik trafia do zgłoszenia:
+
+```bash
+# pve (root): najstarszy wpis (czy log sięga tygodnia), potem wywołania, które egzekwowanie by odrzuciło
+zgrep -h '^{"ts"' /var/log/pve-op.jsonl* | cut -c9-33 | sort | head -n 1
 zgrep -h would_deny /var/log/pve-op.jsonl*
 ```
 
