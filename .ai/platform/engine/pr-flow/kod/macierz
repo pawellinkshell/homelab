@@ -123,6 +123,7 @@ BLOCKING = {"owner-wait", "blocked-by", "retry-limit", "budget", "capacity"}
 # max 10. A limit sits above the max, so a normal task never meets it; only a loop does.
 BUDGET_RUNS = 8                      # engine runs (homelab-pr, pr-review, ...) of the issue
 BUDGET_USD = 5.0                     # their costUsd (API pricing, the subscription pays)
+BUDGET_RUNS_WITHOUT_COST = 1         # HOM-2009: runs of unknown cost; more = the USD limit is blind
 BUDGET_SESSIONS = 12                 # background sessions started by handoff (RUN_STARTED)
 RUN_END = ("execution.orca_run.finished", "execution.orca_run.failed",
            "execution.orca_run.cancelled")    # HOM-809: zdarzenia-hostow imports the Orca run registry
@@ -261,11 +262,13 @@ def budget(events, issue):
     run title or the Orca run record) and the runs on its PRs (pr-review runs carry no issue in the title: their PR
     is tied to the issue by any ledger event with that issue and `data.pr`, and REVIEW_PASS/FAIL
     name the issue themselves). One run counts once (id prefix of 8); its cost is the highest
-    value seen (`koszt_usd`, `cost_usd`; a resumed run ends again with a larger total).
+    value seen (`koszt_usd`, `cost_usd`; a resumed run ends again with a larger total). A run
+    whose end event has no cost, or has steps without one (`steps_without_cost`), counts in
+    runs_without_cost (HOM-2009): usd is then the known part, None when nothing is known.
     Sessions: RUN_STARTED of the issue. An owner answer (factory.owner_ask.answered: the label
     czeka-na-właściciela removed or the issue closed) starts a new budget: the owner looked at it.
-    Returns {runs, usd, sessions, prs, items}; items = [{run, workflow, status, krok, usd, pr,
-    sha, ts}] in ledger order, the report of the quarantine."""
+    Returns {runs, usd, runs_without_cost, sessions, prs, items}; items = [{run, workflow, status,
+    krok, usd, cost_unknown, pr, sha, ts}] in ledger order, the report of the quarantine."""
     start = 0
     for n, e in enumerate(events):
         if e.get("issue") == issue and e.get("type") == ANSWERED:
@@ -286,19 +289,28 @@ def budget(events, issue):
         if not mine or not rid:
             continue
         r = runs.setdefault(rid, {"run": rid, "workflow": None, "status": None, "krok": None,
-                                  "usd": 0.0, "pr": None, "sha": None, "ts": e.get("ts")})
+                                  "usd": None, "pr": None, "sha": None, "ts": e.get("ts")})
         cost = d.get("koszt_usd", d.get("cost_usd"))
         if isinstance(cost, (int, float)):
-            r["usd"] = max(r["usd"], float(cost))
+            r["usd"] = max(r["usd"] or 0.0, float(cost))
         if t in RUN_END:
+            # the end event decides: pr-review writes cost_usd 0 for an unknown cost
+            r["cost_unknown"] = not isinstance(cost, (int, float)) or bool(d.get("steps_without_cost"))
             r.update({k: d.get(k) or r[k] for k in ("workflow", "status", "krok")})
         else:
             r["workflow"] = r["workflow"] or "pr-review"
             r["status"] = "PASS" if t == "REVIEW_PASS" else "FAIL"
             r["sha"] = d.get("sha") or r["sha"]
+            if d.get("etap") == "S2":
+                r.setdefault("cost_unknown", False)  # stopped on red checks, no model ran: a real 0
         r["pr"] = d.get("pr") or r["pr"]
     items = list(runs.values())
-    return {"runs": len(items), "usd": round(sum(r["usd"] for r in items), 4), "sessions": sessions,
+    for r in items:
+        r["cost_unknown"] = r.get("cost_unknown", not r["usd"])  # no end event: a 0 is unknown
+        r["usd"] = (r["usd"] or None) if r["cost_unknown"] else r["usd"]
+    known = [r["usd"] for r in items if r["usd"] is not None]
+    return {"runs": len(items), "usd": round(sum(known), 4) if known or not items else None,
+            "runs_without_cost": sum(r["cost_unknown"] for r in items), "sessions": sessions,
             "prs": sorted(prs, key=lambda p: (len(p), p)), "items": items}
 
 
@@ -307,8 +319,10 @@ def over_budget(b):
     out = []
     if b["runs"] > BUDGET_RUNS:
         out.append(f'{b["runs"]} przebiegów > {BUDGET_RUNS}')
-    if b["usd"] > BUDGET_USD:
+    if (b["usd"] or 0) > BUDGET_USD:
         out.append(f'{b["usd"]:.2f} USD przebiegów > {BUDGET_USD:.2f}')
+    if b.get("runs_without_cost", 0) > BUDGET_RUNS_WITHOUT_COST:
+        out.append(f'{b["runs_without_cost"]} przebiegów bez kosztu > {BUDGET_RUNS_WITHOUT_COST}')
     if b["sessions"] > BUDGET_SESSIONS:
         out.append(f'{b["sessions"]} sesji > {BUDGET_SESSIONS}')
     return out
@@ -331,6 +345,13 @@ def last_diff(items):
     return None
 
 
+def usd_text(usd, missing=""):
+    """`1.40 USD`; with `missing` (what has no cost) never a bare number; None = unknown."""
+    if usd is None:
+        return "nieznany"
+    return f"{usd:.2f} USD" + (f" + {missing}" if missing else "")
+
+
 def budget_report(issue, b, over):
     """HOM-392 quarantine: the owner ask with the report of what looped (Polish, owner-inbox
     shape). Pure: same budget = same text (the ledger key of OWNER_ASKED hashes it)."""
@@ -338,7 +359,9 @@ def budget_report(issue, b, over):
              + (f", krok `{r['krok']}`" if r.get("krok") else "")
              + (f", PR #{r['pr']}" if r.get("pr") else "")
              + (f", commit `{str(r['sha'])[:7]}`" if r.get("sha") else "")
-             + f", {r['usd']:.2f} USD ({str(r.get('ts') or '?')[:16].replace('T', ' ')})"
+             + (", koszt nieznany" if r["usd"] is None
+                else f", {usd_text(r['usd'], 'kroki bez kosztu' if r.get('cost_unknown') else '')}")
+             + f" ({str(r.get('ts') or '?')[:16].replace('T', ' ')})"
              for r in b["items"][-REPORT_RUNS:]]
     hidden = len(b["items"]) - REPORT_RUNS
     if hidden > 0:
@@ -353,11 +376,13 @@ def budget_report(issue, b, over):
             else "brak dwóch różnych commitów po recenzji" + (
                 f"; PR: {', '.join('#' + p for p in b['prs'])}" if b["prs"] else ""))
     runs = "\n".join("   " + x for x in lines) if lines else "   - brak przebiegów silnika"
+    n = b.get("runs_without_cost", 0)
+    cost = usd_text(b["usd"], f"przebiegi bez kosztu: {n}" if n else "")
     return (f"**Dla właściciela**\n\n"
             f"**Co:** Zadanie {issue} przekroczyło budżet prób ({'; '.join(over)}): zdecyduj, czy dać nowy.\n"
             f"**Po co:** Nadzorca nie uruchamia zadania, które się zapętliło, dopóki nie zdecydujesz.\n"
             f"**Kroki:**\n"
-            f"1. Przejrzyj raport. Razem: przebiegi silnika {b['runs']}, koszt {b['usd']:.2f} USD, "
+            f"1. Przejrzyj raport. Razem: przebiegi silnika {b['runs']}, koszt {cost}, "
             f"sesje {b['sessions']} (limit {BUDGET_RUNS} / {BUDGET_USD:.2f} USD / {BUDGET_SESSIONS}). "
             f"Gdzie padało: {where}. Ostatnie przebiegi:\n{runs}\n"
             f"2. Diff ostatnich prób: {diff}\n"
@@ -960,7 +985,9 @@ def cmd_budzet(issues, as_json):
     print(f"limit: {BUDGET_RUNS} przebiegów, {BUDGET_USD:.2f} USD, {BUDGET_SESSIONS} sesji")
     for i, b in out.items():
         over = over_budget(b)
-        print(f'{i:<8} przebiegi {b["runs"]:>2}  USD {b["usd"]:>6.2f}  sesje {b["sessions"]:>2}'
+        print(f'{i:<8} przebiegi {b["runs"]:>2}  USD {"?" if b["usd"] is None else format(b["usd"], ".2f"):>6}  '
+              f'sesje {b["sessions"]:>2}'
+              + (f'  bez kosztu {b["runs_without_cost"]}' if b["runs_without_cost"] else "")
               + (f'  PONAD: {"; ".join(over)}' if over else ""))
     return 0
 

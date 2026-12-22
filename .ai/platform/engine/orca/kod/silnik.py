@@ -249,7 +249,7 @@ def new_run(wf, wf_path, task, title, issue=None, pr=None, base="main", source="
         "title": title or (task.splitlines()[0][:80] if task else wf["name"]),
         "task": task, "issue": issue, "pr": pr, "base": base, "baseSha": None, "source": source,
         "status": "running", "createdAt": now(), "finishedAt": None,
-        "costUsd": 0.0, "tokensUsed": {"input": 0, "output": 0},
+        "costUsd": 0.0, "stepsWithoutCost": 0, "tokensUsed": {"input": 0, "output": 0},
         "worktree": None, "branch": None, "archived": False,
         "current": "start", "end": None, "error": None,
         "steps": [], "graphState": {"taken": [], "outputs": {}, "loops": {}},
@@ -528,7 +528,7 @@ class Engine:
         return self.agent_result(node, rc, result_file)
 
     def agent_result(self, node, rc, result_file):
-        summary, cost, is_error = "", 0.0, rc != 0
+        summary, cost, is_error = "", None, rc != 0  # cost None = unknown, never 0 (HOM-2009)
         # `input` counts cache reads and writes too; readers subtract them (HOM-727).
         tokens = {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}
         try:
@@ -541,7 +541,9 @@ class Engine:
             try:
                 data = self.claude_result(raw)
                 summary = str(data.get("result") or "")
-                cost = float(data.get("total_cost_usd") or 0)
+                reported = data.get("total_cost_usd")
+                if isinstance(reported, (int, float)) and not isinstance(reported, bool):
+                    cost = float(reported)
                 usage = data.get("usage") or {}
                 read = int(usage.get("cache_read_input_tokens") or 0)
                 write = int(usage.get("cache_creation_input_tokens") or 0)
@@ -553,9 +555,15 @@ class Engine:
                 summary, is_error = raw, True
         else:
             summary = raw
-            tokens = self.codex_tokens(self.codex_events_file(result_file)) or tokens
-            cost = self.codex_cost(node["model"], tokens)
-        self.run["costUsd"] = round(self.run["costUsd"] + cost, 6)
+            used = self.codex_tokens(self.codex_events_file(result_file))
+            if used:
+                tokens, cost = used, self.codex_cost(node["model"], used)
+        # costUsd of the run = the known part; None when no step has a known cost.
+        if cost is None:
+            self.run["stepsWithoutCost"] = self.run.get("stepsWithoutCost", 0) + 1
+            self.run["costUsd"] = self.run["costUsd"] or None
+        else:
+            self.run["costUsd"] = round((self.run["costUsd"] or 0) + cost, 6)
         self.run["tokensUsed"]["input"] += tokens["input"]
         self.run["tokensUsed"]["output"] += tokens["output"]
         outputs = {"summary": summary[-OUTPUT_LIMIT:], "costUsd": cost, "tokens": tokens,
@@ -595,19 +603,20 @@ class Engine:
     @staticmethod
     def codex_cost(model, tokens):
         """USD of a Codex step at the list prices of task-cost (HOM-747: Codex reports tokens only);
-        0.0 when the model has no price there."""
+        None (unknown) when the model has no price there."""
         try:
             loader = importlib.machinery.SourceFileLoader("task_cost", TASK_COST)
             task_cost = importlib.util.module_from_spec(importlib.util.spec_from_loader("task_cost", loader))
             loader.exec_module(task_cost)
-            return round(task_cost.line_usd(model, {
+            usd = task_cost.line_usd(model, {
                 "input_tokens": max(0, tokens["input"] - tokens["cacheRead"] - tokens["cacheWrite"]),
                 "output_tokens": tokens["output"], "cache_read_input_tokens": tokens["cacheRead"],
                 "cache_creation": {"ephemeral_5m_input_tokens": tokens["cacheWrite"]},
-                "cache_creation_input_tokens": tokens["cacheWrite"]}) or 0.0, 6)
+                "cache_creation_input_tokens": tokens["cacheWrite"]})
+            return None if usd is None else round(usd, 6)
         except Exception as e:  # a broken price table must not lose the step's answer
             print("silnik: no Codex price: %s" % e, file=sys.stderr)
-            return 0.0
+            return None
 
     @staticmethod
     def claude_result(raw):

@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Tests of the Orca workflow helpers glowa-pr and eval-przebieg (HOM-657).
 Run: python3 -m unittest .ai/platform/engine/orca/kod/test_pomocnicze.py"""
+import contextlib
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
 import shutil
@@ -39,7 +41,20 @@ def load_grade():
 
 glowa = load("glowa-pr")
 evalp = load("eval-przebieg")
+przebieg = load("przebieg")
 SHA = "a" * 40
+
+
+class PrzebiegTest(unittest.TestCase):
+    def test_finish_prints_an_unknown_cost(self):
+        # HOM-2009 A4: a null cost does not break the last line of a run and is not 0
+        run = {"id": "r1", "status": "done", "end": "ok"}
+        for cost, want in (({"costUsd": None, "stepsWithoutCost": 2}, "cost unknown, 2 steps without cost"),
+                           ({}, "cost unknown"), ({"costUsd": 0.5}, "cost 0.5000 USD"),
+                           ({"costUsd": 0.5, "stepsWithoutCost": 1}, "cost 0.5000 USD, 1 steps without cost")):
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(przebieg.finish(dict(run, **cost)), 0)
+            self.assertEqual(out.getvalue(), "run r1 done (end ok, %s)\n" % want)
 
 
 class GlowaTest(unittest.TestCase):

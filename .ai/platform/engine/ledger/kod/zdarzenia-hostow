@@ -327,6 +327,7 @@ def orca_run_events(run, cfg=None):
         failed = [s.get("id") for s in steps if s.get("status") == "failed"]
         out.append(ev(t, end, "end:" + end, status=run.get("status"), powod=run.get("error"),
                       koszt_usd=round(cost, 4) if isinstance(cost, (int, float)) else None,
+                      steps_without_cost=run.get("stepsWithoutCost") or None,
                       min=minutes(start, end), pr=pr if isinstance(pr, int) else None,
                       krok=failed[0] if failed else None))
     return out

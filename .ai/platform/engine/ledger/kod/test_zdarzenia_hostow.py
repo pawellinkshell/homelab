@@ -296,6 +296,13 @@ class OrcaRuns(unittest.TestCase):
         self.assertEqual(evs[0]["data"]["id"], "orca:3f2a9c1be4d07a55:started")
         self.assertEqual(len({e["data"]["id"] for e in evs}), 3)
 
+    def test_unknown_cost_stays_unknown(self):
+        # HOM-2009 A4: null cost is not 0 in the ledger; a partial one says how many steps have none
+        for cost, want in (({"costUsd": None, "stepsWithoutCost": 2}, (None, 2)),
+                           ({"stepsWithoutCost": 1}, (0.8123, 1)), ({}, (0.8123, None))):
+            end = zh.orca_run_events({**self.RUN, **cost}, {})[-1]["data"]
+            self.assertEqual((end.get("koszt_usd"), end.get("steps_without_cost")), want)
+
     def test_issue_from_title_when_record_has_none(self):
         run = {**self.RUN, "issue": None, "title": "HOM-77: fix"}
         self.assertEqual(zh.orca_run_events(run, {})[0]["issue"], "HOM-77")

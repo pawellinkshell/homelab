@@ -92,7 +92,7 @@ def sessions(projects, line_cost):
                 if key in seen or model == "<synthetic>":
                     continue
                 seen.add(key)
-                usd, unpriced = line_cost(model, u)
+                usd, unpriced = line_cost(model, u, e.get("timestamp"))
                 s["calls"].append((e.get("timestamp", ""), model, usd, tokens(u), unpriced))
     return out
 
