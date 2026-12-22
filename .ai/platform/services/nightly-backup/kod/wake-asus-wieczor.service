@@ -1,0 +1,11 @@
+[Unit]
+Description=Wake ASUS PBS for the evening iPhone backup
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# HOM-1967: same path as the night wake (plug via HA, then WoL), but no ledger event:
+# the evening is not part of the night chain the ledger tracks.
+Environment=ASUS_BUDZENIE_DO=21:30
+ExecStart=/usr/local/sbin/wake-pbs-for-backup
