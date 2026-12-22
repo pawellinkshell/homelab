@@ -585,6 +585,178 @@ class Main(MainBase):
         self.assertEqual(json.loads(out.splitlines()[-1])["op"], "restart")
 
 
+class CallerIsolation(MainBase):
+    """HOM-2011: the caller name of the forced command bound to stacks, components and guests."""
+
+    # one call per changing op; each is allowed by the policy lists at night
+    CHANGES = ["app-deploy firefly", "app-rollback firefly", "deploy orca", "deploy-rollback orca",
+               "run-unit pve update-report.service", "restart 104 caddy.service", "mkdir-app 101 nowy",
+               "snapshot 101 x", "apt-upgrade 101", "self-update", "ha-zdania", "asus-poweroff"]
+    FIREFLY = """
+[callers.firefly]
+stacks = ["firefly"]
+whole_ct = []
+"""
+
+    def setUp(self):
+        super().setUp()
+        self.set_mode("enforce")
+        self.reached = []  # git-based ops are stubbed: only "did the call get past the check" matters
+        for name in ("app_deploy", "app_rollback", "deploy", "deploy_rollback", "self_update", "ha_zdania"):
+            patch = mock.patch.object(po, name, side_effect=self.reach)
+            patch.start()
+            self.addCleanup(patch.stop)
+        patch = mock.patch.object(po, "check_precondition", return_value=None)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def reach(self, *args):
+        entry = next(a for a in args if isinstance(a, dict) and "request" in a)
+        self.reached.append(entry["request"])
+        return po.finish(entry, 0, "ok")
+
+    def policy(self, isolation='mode = "enforce"', extra=FIREFLY):
+        with open(os.path.join(HERE, "policy.toml")) as f:
+            text = f.read()
+        self.assertIn('[isolation]\n', text)
+        head, tail = text.split("[isolation]\n")
+        tail = re.sub(r'(?m)^mode = .*$', lambda _: isolation, tail, count=1)
+        with open(po.POLICY_FILE, "w") as f:
+            f.write(head + "[isolation]\n" + tail + extra)
+
+    def ssh(self, text, *caller, env=None, now=NIGHT):
+        return self.main("--ssh", *caller, now=now, env={
+            "SSH_CLIENT": "192.168.51.15 1 22", "SSH_ORIGINAL_COMMAND": text, **(env or {})})
+
+    def assert_denied(self, text, *caller, why, env=None):
+        before = len(self.calls), len(self.reached), po.count_today(NIGHT)
+        rc, _, err = self.ssh(text, *caller, env=env)
+        self.assertEqual(rc, 3, (text, caller))
+        self.assertIn(why, err)
+        self.assertEqual((len(self.calls), len(self.reached), po.count_today(NIGHT)), before)
+        self.assertEqual(self.log()[-1]["decision"], "denied")
+
+    def test_changes_cover_every_changing_op(self):
+        self.assertEqual({c.split()[0] for c in self.CHANGES}, set(po.LANES) - po.READ_OPS)
+
+    def test_a1_firefly_caller_cannot_deploy_paperless(self):
+        self.policy()
+        self.assert_denied("app-deploy paperless", "--caller", "firefly", why="paperless is not in its stacks")
+        self.assertEqual(self.log()[-1]["client"], "firefly")
+        self.assertIn("firefly", self.log()[-1]["msg"])
+        self.assertEqual(self.ssh("app-deploy firefly", "--caller", "firefly")[0], 0)
+        self.assertEqual(self.reached, ["app-deploy firefly"])
+        for text in self.CHANGES[2:]:  # nothing outside its stack, whole CT 101 included
+            with self.subTest(text=text):
+                self.assert_denied(text, "--caller", "firefly", why="caller firefly")
+
+    def test_a2_unknown_caller_cannot_change_anything(self):
+        self.policy()
+        bad = [(), ("--caller",), ("--caller", ""), ("--caller", "Platform"), ("--caller", "../platform"),
+               ("--caller", "platform", "x"), ("--caller=platform",), ("platform",),
+               ("--caller", "nieznany"), ("--caller", "local")]
+        for caller in bad:
+            for text in self.CHANGES:
+                with self.subTest(caller=caller, text=text):
+                    self.assert_denied(text, *caller, why="caller")
+            self.assertEqual(self.ssh("status 104 caddy.service", *caller)[0], 0)  # reads stay open
+
+    def test_identity_cannot_be_injected_by_the_client(self):
+        self.policy()
+        env = {"PVE_OP_CALLER": "platform", "CALLER": "platform", "SSH_CALLER": "platform"}
+        self.assert_denied("restart 104 caddy.service", why="no valid caller name", env=env)
+        self.assert_denied("app-deploy paperless", "--caller", "firefly", why="caller firefly", env=env)
+        for text in ("--caller platform app-deploy paperless", "app-deploy paperless --caller platform",
+                     "--ssh --caller platform app-deploy paperless"):
+            with self.subTest(text=text):
+                self.assertEqual(self.ssh(text, "--caller", "firefly")[0], 2)
+                self.assertEqual(self.log()[-1]["client"], "firefly")
+        self.assertEqual((self.calls, self.reached), ([], []))
+
+    def test_whole_ct_ops_need_an_explicit_decision(self):
+        self.policy()
+        for text in ("snapshot 104 x", "apt-upgrade 104"):  # platform ships without whole_ct
+            self.assert_denied(text, "--caller", "platform", why="not decided")
+        self.policy(extra='[callers.host]\ntargets = ["104"]\nwhole_ct = ["104"]\n')
+        self.assertEqual(self.ssh("snapshot 104 x", "--caller", "host")[0], 0)
+        self.assert_denied("snapshot 105 x", "--caller", "host", why="105 is not in its whole_ct")
+
+    def test_trial_only_logs(self):
+        self.policy(isolation='mode = "trial"')
+        for caller, reason in (((), "no valid caller"), (("--caller", "nieznany"), "unknown caller nieznany"),
+                               (("--caller", "firefly"), "caller firefly")):
+            for text in self.CHANGES[2:]:
+                with self.subTest(caller=caller, text=text):
+                    rc, _, err = self.ssh(text, *caller)
+                    self.assertEqual((rc, err), (0, ""))
+                    self.assertEqual(self.log()[-1]["decision"], "executed")
+                    self.assertIn(reason, self.log()[-1]["would_deny"])
+        self.ssh("app-deploy firefly", "--caller", "firefly")
+        self.assertNotIn("would_deny", self.log()[-1])
+
+    def test_old_denials_stay_in_trial(self):
+        self.assertEqual(self.ssh("app-deploy vaultwarden", "--caller", "platform")[0], 3)
+        self.assertEqual(self.ssh("restart 103 claude-rc.service", "--caller", "platform")[0], 3)
+        self.assertEqual(self.ssh("apt-upgrade 101", "--caller", "platform", now=NOON)[0], 3)
+        self.assertEqual(self.ssh("status 104 caddy.service", "--caller", "platform",
+                                  env={"SSH_CLIENT": "10.9.9.9 1 22"})[0], 3)
+        self.assertEqual((self.calls, self.reached), ([], []))
+
+    def test_default_is_trial_and_a_typo_enforces(self):
+        self.assertEqual(po.isolation_mode({}), "trial")
+        self.assertEqual(po.isolation_mode({"isolation": {}}), "trial")
+        for bad in ({"mode": "Trial"}, {"mode": "off"}, {"mode": None}, {"mode": False}, "trial", []):
+            with self.subTest(bad=bad):
+                self.assertEqual(po.isolation_mode({"isolation": bad}), "enforce")
+
+    def test_broken_callers_deny_without_raising(self):
+        p = plan("app-deploy firefly")
+        for callers in (None, [], "firefly", {"firefly": None}, {"firefly": []}, {"firefly": {}},
+                        {"firefly": {"stacks": "firefly"}}, {"firefly": {"stacks": {"firefly": 1}}}):
+            with self.subTest(callers=callers):
+                self.assertTrue(po.caller_denial(p, {"callers": callers}, "firefly"))
+
+    def test_local_root_is_not_checked(self):
+        self.policy()
+        self.assertEqual(self.main("asus-poweroff", now=NIGHT)[0], 0)
+        self.assertNotIn("client", self.log()[-1])
+
+    def test_can_i_agrees_with_the_real_call(self):
+        self.policy()
+        rc, out, _ = self.ssh("can-i restart 104 caddy.service", "--caller", "firefly")
+        self.assertEqual(rc, 3)
+        self.assertIn("denied: caller firefly", out)
+        self.assertEqual(self.ssh("can-i restart 104 caddy.service", "--caller", "platform")[0], 0)
+        self.policy(isolation='mode = "trial"')
+        rc, out, _ = self.ssh("can-i restart 104 caddy.service", "--caller", "firefly")
+        self.assertEqual(rc, 0)
+        self.assertIn("would be denied: caller firefly", out)
+
+    def test_wide_callers_keep_every_deploy(self):
+        """renowacja (wdroz.py) and the platform agent: all listed stacks and components."""
+        self.policy()
+        texts = [f"{op} {s}" for s in POL["apps"]["stacks"] for op in ("app-deploy", "app-rollback")]
+        texts += [f"{op} {c}" for c in POL["deploy"]["components"] for op in ("deploy", "deploy-rollback")]
+        for client in ("renowacja", "platform"):
+            for text in texts:
+                with self.subTest(client=client, text=text):
+                    self.assertIsNone(po.caller_denial(plan(text, NIGHT), POL, client))
+        for text in self.CHANGES:
+            if text.split()[0] not in ("snapshot", "apt-upgrade"):
+                self.assertIsNone(po.caller_denial(plan(text, NIGHT), POL, "platform"), text)
+
+    def test_repo_policy_enforces_only_when_whole_ct_is_decided(self):
+        """self-update runs this test, so an enforcing policy without the owner's decision is refused."""
+        self.assertIn(POL["isolation"]["mode"], ("trial", "enforce"))
+        for name, scope in POL["callers"].items():
+            self.assertRegex(name, po.CALLER_NAME)
+            self.assertLessEqual(set(scope), {"stacks", "components", "targets", "ops", "whole_ct"}, name)
+            for key, value in scope.items():
+                self.assertIsInstance(value, list, f"{name}.{key}")
+            if POL["isolation"]["mode"] == "enforce":
+                self.assertIn("whole_ct", scope, name)
+
+
 class GateDecisions(MainBase):
     """HOM-1434: gate-decisions --since <ISO> reads the claude-gate log without the commands."""
 
