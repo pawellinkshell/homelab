@@ -13,3 +13,11 @@ backup:
   offsite:
     - {folder: zdrowie/surowe, optional: true}
 hoststats: {name: Zdrowie}
+state:
+  owns:
+    - /opt/zdrowie
+    - /mnt/crucial/zdrowie
+  shared: []
+  databases:
+    - {service: influxdb, kind: influxdb, dump: none, restore_tested: null}
+    - {service: grafana, kind: sqlite, dump: none, restore_tested: null}

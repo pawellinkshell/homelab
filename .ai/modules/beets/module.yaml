@@ -6,3 +6,13 @@ smoke:
 deploy:
   mode: manual
   why: 'Aktualizacja beets przepisuje tagi i bazę biblioteki (library.db) bez kopii przed wdrożeniem, a smoke sprawdza tylko kontenery; po aktualizacji trzeba obejrzeć pętlę importu'
+state:
+  owns:
+    - /opt/beets
+    - /mnt/crucial/cache/muzyka-odlozone
+  shared:
+    - /mnt/crucial/media/muzyka
+    - /mnt/crucial/media/muzyka-do-importu
+    - /mnt/crucial/media/dzwonki
+  databases:
+    - {service: beets, kind: sqlite, dump: none, restore_tested: null}

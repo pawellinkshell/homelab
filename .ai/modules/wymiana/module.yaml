@@ -5,3 +5,11 @@ smoke:
     none: 'API wymiany plików na Funnelu, bez strony za bramką'
 deploy: {mode: auto}
 hoststats: {name: Wymiana plików}
+state:
+  owns:
+    - /opt/wymiana
+    - /mnt/crucial/wymiana
+    - /mnt/crucial/cache/wymiana
+  shared: []
+  databases:
+    - {service: filebrowser, kind: sqlite, dump: none, restore_tested: null}

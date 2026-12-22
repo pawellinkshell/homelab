@@ -8,3 +8,9 @@ deploy: {mode: auto}
 backup:
   dump: {kind: postgres, db: spliit, order: 20}
 hoststats: {name: Spliit, dump_name: Spliit}
+state:
+  owns:
+    - /opt/spliit
+  shared: []
+  databases:
+    - {service: db, kind: postgres, dump: none, restore_tested: null}
