@@ -89,7 +89,7 @@ Migracja: tylko przy okazji PR, który i tak dotyka pliku. Dziś nic nie sprawdz
 
 `Returns …`: dziś `check_skills.py:155-170` przyjmuje je w `description` **albo** w treści i sprawdza tylko `.claude/skills`. PR 5 (linter skilli modułów) obejmuje też skille modułów i wymaga go w `description`. Nie ma go tam dziś 73 z 80 skilli, więc trafiają do `skills_znane.json`: **malejąca lista wyjątków**, PR 5 nie przepisuje tych 73 skilli. Skill schodzi z listy, gdy inny PR i tak go zmienia; nowy skill nie może na nią wejść. `Returns …` to **jedna krótka fraza** (np. `Returns the PR number and head SHA.`), bo `description` każdego skilla siedzi w stałym kontekście sesji.
 
-Granice: liść nie nazywa rodzeństwa ani rodzica. To stan docelowy: pliki domeny znikają z `context` liścia w PR 4, a `parent:` jest wymagane do PR 15 (`check_okf.py:687`). Domena zna tylko listę dzieci i ich `publish`. Platforma czyta kontrakty, nie zna sensu domeny.
+Granice: liść nie nazywa rodzeństwa ani rodzica. To stan docelowy: plików domeny nie ma w `context` liścia od PR 4 (HOM-1988), a `parent:` jest wymagane do PR 15 (`check_okf.py:687`). Domena zna tylko listę dzieci i ich `publish`. Platforma czyta kontrakty, nie zna sensu domeny.
 
 ## 3. Macierze
 

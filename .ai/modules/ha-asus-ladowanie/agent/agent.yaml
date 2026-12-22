@@ -1,6 +1,6 @@
 # Agent contract of module ha-asus-ladowanie (HOM-867 T6.10, HOM-990, D7). Copied from
 # the old service folder's agent.yaml (removed in HOM-1457) and tidied: context points at the module
-# and domain files. .ai/modules/ha-asus-ladowanie/kod/ is neither a pve-op stack nor a component
+# files. .ai/modules/ha-asus-ladowanie/kod/ is neither a pve-op stack nor a component
 # (.ai/platform/engine/pr-flow/kod/klasy.json), so its code goes to the owner; module cards and docs are class A.
 service: ha-asus-ladowanie
 kind: service
@@ -8,11 +8,10 @@ domain: home
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
+  - .ai/modules/ha-asus-ladowanie/agent/AGENT.md
   - .ai/modules/ha-asus-ladowanie/card.md
   - .ai/modules/ha-asus-ladowanie/generated.md
   - .ai/modules/ha-asus-ladowanie/deploy/DEPLOY.md
-  - .ai/domains/home/card.md
-  - .ai/domains/home/wiring.yaml
   - .ai/okf/smart-home.md
   - .ai/okf/smart-home-lights.md     # ASUS plug hidden from Assist (HOM-503)
 workflows: [homelab-pr, pr-review]

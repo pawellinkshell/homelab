@@ -9,11 +9,10 @@ domain: data-continuity
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
+  - .ai/modules/iphone-kopia/agent/AGENT.md
   - .ai/modules/iphone-kopia/card.md
   - .ai/modules/iphone-kopia/generated.md
   - .ai/modules/iphone-kopia/deploy/DEPLOY.md
-  - .ai/domains/data-continuity/card.md
-  - .ai/domains/data-continuity/wiring.yaml
   - .ai/okf/backup.md
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)

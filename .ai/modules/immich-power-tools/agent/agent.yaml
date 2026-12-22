@@ -8,11 +8,10 @@ domain: personal-data
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
+  - .ai/modules/immich-power-tools/agent/AGENT.md
   - .ai/modules/immich-power-tools/card.md
   - .ai/modules/immich-power-tools/generated.md
   - .ai/modules/immich-power-tools/deploy/DEPLOY.md
-  - .ai/domains/personal-data/card.md
-  - .ai/domains/personal-data/wiring.yaml
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:

@@ -1,6 +1,6 @@
 # Agent contract of module beets (HOM-867 T6.12, HOM-998, D7). Copied from
 # the old service folder's agent.yaml (removed in HOM-1457) and tidied: context points at the
-# module and domain files. This file wins over the old one (HOM-928). Class B stack (pve-op
+# module files. This file wins over the old one (HOM-928). Class B stack (pve-op
 # [apps], .ai/platform/engine/pr-flow/kod/klasy.json `stosy`); module cards are class A.
 service: beets
 kind: service
@@ -8,11 +8,10 @@ domain: personal-data
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
+  - .ai/modules/beets/agent/AGENT.md
   - .ai/modules/beets/card.md
   - .ai/modules/beets/generated.md
   - .ai/modules/beets/deploy/DEPLOY.md
-  - .ai/domains/personal-data/card.md
-  - .ai/domains/personal-data/wiring.yaml
   - .ai/okf/media.md      # shared media facts; its code_refs cover .ai/modules/beets/kod
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)

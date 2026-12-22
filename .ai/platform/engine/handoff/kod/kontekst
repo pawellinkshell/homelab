@@ -11,9 +11,9 @@ never). An agent is a module .ai/modules/<m>/agent/agent.yaml or
 a platform service .ai/platform/services/<s>/agent/agent.yaml (HOM-1127, HOM-1137); the module
 wins (HOM-928). Invariants come from invariants.yaml in the same agent folder. A label outside the mapping does not stop this fallback. Only when exactly one agent matches;
 several give no block and `path_agents()` lists them (never guessed). For a service the block holds
-the files from `context` in its agent.yaml (card.md, generated.md, domain glossary,
-...), the invariant ids with their reasons, `write_paths`, `never` and the tools;
-for a domain the domain file and the folders of its agents: the `services` of that file
+the files from `context` in its agent.yaml (a module: AGENT.md, card.md, generated.md,
+..., no domain file, HOM-1988), the invariant ids with their reasons, `write_paths`, `never` and the tools;
+for a domain its card.md, the domain file and the folders of its agents: the `services` of that file
 plus the modules whose agent.yaml says `domain: <d>` (HOM-948; their `mcp:` servers are
 allowed too). The block tells the agent to use it instead of reading .ai/okf/index.md.
 
@@ -331,9 +331,7 @@ def build(tgts, max_chars=None, memory=True):
             rules += _service_rules(name, a)
             files += [f for f in a.get("context") or [] if f not in files]
         else:
-            f = f".ai/domains/{name}/domena.yaml"
-            if f not in files:
-                files.append(f)
+            files += [f for f in (f".ai/domains/{name}/card.md", f".ai/domains/{name}/domena.yaml") if f not in files]
             svc = domain_services(name)
             cards = domain_cards(name)
             rules.append(f"Domain `{name}`: service folders "

@@ -1,7 +1,7 @@
 # Agent contract of module firefly (HOM-867 T4.2a, D7). Copied from
 # the old service folder's agent.yaml (removed in HOM-1457) and tidied: host lane is pve-op
 # (.ai/modules/firefly/kod/manifest.json exists since HOM-417), the other stack's code is no write path,
-# context points at the module and domain files. .ai/platform/engine/handoff/kod/kontekst and the hooks macierz-akcji
+# context points at the module files. .ai/platform/engine/handoff/kod/kontekst and the hooks macierz-akcji
 # and straznik-odczytu read this file; the old one is removed (HOM-1457). Class B stack (pve-op [apps],
 # .ai/platform/engine/pr-flow/kod/klasy.json `stosy`); module cards are class A.
 service: firefly
@@ -10,11 +10,10 @@ domain: papers-and-money
 model: sonnet          # pinned (skill model-routing); opus for design work
 effort: medium
 context:
+  - .ai/modules/firefly/agent/AGENT.md
   - .ai/modules/firefly/card.md
   - .ai/modules/firefly/generated.md
   - .ai/modules/firefly/deploy/DEPLOY.md
-  - .ai/domains/papers-and-money/card.md
-  - .ai/domains/papers-and-money/wiring.yaml
   - .ai/okf/finance.md   # lists finance-{bank-sync,loans,documents,receipts}.md; read the one the task touches
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)

@@ -1,5 +1,5 @@
 # Agent contract of module homeassistant (HOM-867 T6.1, HOM-952, D7). Copied from
-# the old service folder's agent.yaml (removed in HOM-1457) and tidied: context points at the module and domain
+# the old service folder's agent.yaml (removed in HOM-1457) and tidied: context points at the module
 # files and the smart-home cards; tools name the write gate ha-admin (:8206); the read port 8204
 # (non-admin token since 2026-12-05, HOM-247) is read-only (.ai/platform/engine/bramka/kod/README.md). Write paths name this folder, the docs and smart-home
 # cards; .ai/platform/engine/bramka/kod/automatyki/** is class C (owner merges), so it is not listed.
@@ -10,10 +10,9 @@ domain: home
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
+  - .ai/modules/homeassistant/agent/AGENT.md
   - .ai/modules/homeassistant/card.md
   - .ai/modules/homeassistant/deploy/DEPLOY.md
-  - .ai/domains/home/card.md
-  - .ai/domains/home/wiring.yaml
   - .ai/infra/compute/homeassistant/card.md
   - .ai/okf/smart-home-matter.md      # how hubs reach HA, HomeKit Bridge
   - .ai/okf/smart-home-lights.md      # room lights, areas, dashboard Dom, Assist exposure
