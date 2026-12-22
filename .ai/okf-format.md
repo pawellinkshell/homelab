@@ -197,8 +197,8 @@ These fields are read only by the validator today: none of them reaches a runner
 | `deploy.accepted_risk.scope` | `patch`, `minor` or `major` | yes | highest update level the acceptance covers | `minor` |
 | `deploy.accepted_risk.why` | text | yes | the risk and why it is accepted | `"no dump right before a deploy"` |
 | `deploy.accepted_risk.review_by` | date `YYYY-MM-DD` | yes | when to look at it again; a past date is not an error, it must not turn other PRs red | `2027-03-22` |
-| `state.owns` | list of absolute paths, may be `[]` | yes | host folders only this module writes; a named volume is `/var/lib/docker/volumes/<project>_<volume>` | `[/opt/firefly]` |
-| `state.shared` | list of absolute paths, may be `[]` | yes | neutral folders outside `owns` that the module mounts and others use too; never a path with another module's name (Invariant 1) | `[/mnt/crucial/media/muzyka]` |
+| `state.owns` | list of absolute paths, may be `[]` | yes | host folders this module is responsible for (a handover subfolder may be in another module's `shared`); a named volume is `/var/lib/docker/volumes/<project>_<volume>` | `[/opt/firefly]` |
+| `state.shared` | list of absolute paths, may be `[]` | yes | folders outside `owns` that the module mounts and others use too, as wide as the real mount; never a path with another module's name (Invariant 1): such a mount is debt and stays out of the list | `[/mnt/crucial/media/muzyka]` |
 | `state.databases` | list, may be `[]` | yes | databases with data worth restoring; a Redis or Valkey queue or cache is not listed | the four fields below |
 | `state.databases[].service` | compose service | yes | the service that holds the database or writes its file | `db` |
 | `state.databases[].kind` | `postgres`, `sqlite`, `clickhouse` or `influxdb` | yes | engine | `postgres` |
