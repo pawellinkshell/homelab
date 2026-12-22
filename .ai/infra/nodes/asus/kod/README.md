@@ -114,7 +114,7 @@ Kiedy działa:
 
 Ślad w dzienniku: `ssh pve-op logs pve listwa-asus-wylacz.service` (oraz `asus-zasilanie.service` dla przycisków; obie usługi są na liście odczytu pve-op od HOM-20).
 
-Lenovo używa ograniczonego klucza SSH, który wykonuje wyłącznie `systemctl poweroff --no-block`. Jest uruchamiany po udanym backupie Immicha i kontroli, że nie działa `vzdump`. **Nie łącz się tym kluczem do diagnostyki** — wymuszone polecenie wyłącza host. Po wdrożeniu kopii iPhone'a ([HOM-120](https://linear.app/pawel-linkshell-homelab/issue/HOM-120)) wymuszonym poleceniem jest `/usr/local/sbin/asus-poweroff-po-iphone`: gdy trwa `iphone-kopia-noc.service`, wyłączenie czeka na jej koniec, najwyżej 90 minut.
+Lenovo używa ograniczonego klucza SSH, który wykonuje wyłącznie `systemctl poweroff --no-block`. Jest uruchamiany po udanym backupie Immicha i kontroli, że nie działa `vzdump`. **Nie łącz się tym kluczem do diagnostyki** — wymuszone polecenie wyłącza host. Po wdrożeniu kopii iPhone'a ([HOM-120](https://linear.app/pawel-linkshell-homelab/issue/HOM-120)) wymuszonym poleceniem jest `/usr/local/sbin/asus-poweroff-po-iphone`: gdy trwa `iphone-kopia-noc.service` albo ręczna kopia w CT 201 (`iphone-kopia`, `idevicebackup2`, [HOM-1980](https://linear.app/pawel-linkshell-homelab/issue/HOM-1980)), wyłączenie czeka na jej koniec, najwyżej 90 minut.
 
 ### Ręcznie: przyciski na Homepage
 

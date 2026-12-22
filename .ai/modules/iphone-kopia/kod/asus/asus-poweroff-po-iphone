@@ -2,8 +2,9 @@
 # Forced command of Lenovo's power-off key on the ASUS (HOM-120), instead of the bare
 # `systemctl poweroff --no-block` (.ai/platform/services/nightly-backup/kod/pbs-poweroff, .ai/infra/nodes/asus/kod/README.md).
 # Lenovo powers the ASUS off when its own chain ends (~04:47); the iPhone backup on the ASUS
-# may still run then. If iphone-kopia-noc.service is active, a transient unit waits for it
-# (at most WAIT_S) and then powers off; the SSH call returns at once either way.
+# may still run then. If iphone-kopia-noc.service is active, or a manual iphone-kopia /
+# idevicebackup2 runs in CT 201 (its processes are visible from the host, HOM-1980), a transient
+# unit waits for it (at most WAIT_S) and then powers off; the SSH call returns at once either way.
 # No arguments are read from SSH: the key runs only this, with `--czekaj` set by itself.
 set -u
 
@@ -12,20 +13,30 @@ WAIT_S="${APPI_WAIT_S:-5400}"
 SYSTEMCTL="${APPI_SYSTEMCTL:-systemctl}"
 SYSTEMD_RUN="${APPI_SYSTEMD_RUN:-systemd-run}"
 SLEEP="${APPI_SLEEP:-sleep}"
+PGREP="${APPI_PGREP:-pgrep}"
+
+# The unit is Type=oneshot: "activating" (is-active exit 3) for its whole run, so read the
+# state word. -x on the process name: iphone-kopia-noc shows as "iphone-kopia-no", no match.
+busy() {
+    case "$("$SYSTEMCTL" is-active "$UNIT" 2>/dev/null)" in
+        active|activating|reloading|refreshing) return 0 ;;
+    esac
+    "$PGREP" -x 'iphone-kopia|idevicebackup2' >/dev/null
+}
 
 if [[ "${1:-}" == "--czekaj" ]]; then
     waited=0
-    while "$SYSTEMCTL" is-active -q "$UNIT" && (( waited < WAIT_S )); do
+    while busy && (( waited < WAIT_S )); do
         "$SLEEP" 30
         waited=$((waited + 30))
     done
     if (( waited >= WAIT_S )); then
-        echo "<4>UWAGA: $UNIT działa ponad $((WAIT_S / 60)) min; wyłączam ASUS mimo to." >&2
+        echo "<4>UWAGA: kopia iPhone'a ($UNIT albo ręczna w CT 201) działa ponad $((WAIT_S / 60)) min; wyłączam ASUS mimo to." >&2
     fi
     exec "$SYSTEMCTL" poweroff --no-block
 fi
 
-if "$SYSTEMCTL" is-active -q "$UNIT"; then
+if busy; then
     if "$SYSTEMD_RUN" --unit=asus-poweroff-po-iphone --collect --no-block \
            /usr/local/sbin/asus-poweroff-po-iphone --czekaj >/dev/null 2>&1; then
         echo "Kopia iPhone'a trwa; ASUS wyłączy się po niej (najpóźniej za $((WAIT_S / 60)) min)."

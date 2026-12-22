@@ -27,6 +27,7 @@ AGENTS.md @pawellinkshell
 /.ai/modules/zapora-agentow/kod/ @pawellinkshell
 /.ai/modules/merge-guard-rundy/kod/ @pawellinkshell
 /.ai/modules/vaultwarden/kod/ @pawellinkshell
+/.ai/modules/iphone-kopia/kod/ @pawellinkshell
 /.ai/modules/agent-eval/kod/ @pawellinkshell
 /.ai/platform/services/pve-op/kod/ @pawellinkshell
 /.ai/platform/services/vaultwarden/kod/ @pawellinkshell
@@ -53,3 +54,4 @@ AGENTS.md @pawellinkshell
 
 # Inside a class C pattern but not class C
 /.ai/platform/engine/checks/kod/test_*.py
+/.ai/modules/iphone-kopia/kod/README.md

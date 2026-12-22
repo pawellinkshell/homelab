@@ -2,7 +2,9 @@
 
 Pełna, zaszyfrowana kopia iPhone'a co wieczór, zamiast Kopii iCloud ([HOM-120](https://linear.app/pawel-linkshell-homelab/issue/HOM-120)). Zdjęcia i filmy są już w Immichu. Kopia zawiera resztę: ustawienia, wiadomości, dane aplikacji, hasła i Zdrowie (te dwa tylko w kopii zaszyfrowanej).
 
-Bez płatnej chmury i bez kopii pośredniej na laptopie. Narzędzia są nieoficjalne (libimobiledevice, netmuxd). Po dużej aktualizacji iOS kopia przez Wi-Fi może przestać działać do czasu poprawki. Dlatego Home Assistant powiadamia, gdy kopii brak dłużej niż 3 dni. Awaryjnie zostaje kabel.
+Bez płatnej chmury i bez kopii pośredniej na laptopie. Narzędzia są nieoficjalne (libimobiledevice, usbmuxd z Debiana). Po dużej aktualizacji iOS kopia może przestać działać do czasu poprawki. Dlatego Home Assistant powiadamia, gdy kopii brak dłużej niż 3 dni.
+
+Kopia idzie **tylko przez kabel** ([HOM-1980](https://linear.app/pawel-linkshell-homelab/issue/HOM-1980)). iOS i tak prosi o kod przy każdej kopii, więc telefon jest pod ręką. Wi-Fi przez netmuxd zawiodło 20 i 21 grudnia 2026 r., a netmuxd psuł też połączenie kablem.
 
 ## Jak działa
 
@@ -11,13 +13,13 @@ Bez płatnej chmury i bez kopii pośredniej na laptopie. Narzędzia są nieoficj
 | ~20:40 | Lenovo budzi ASUS-a (listwa i WoL, [HOM-1967](https://linear.app/pawel-linkshell-homelab/issue/HOM-1967)); CT 201 startuje sam (`onboot`) |
 | 3 min po starcie | `iphone-kopia-noc.timer` (`OnBootSec`, raz na start) uruchamia `iphone-kopia-noc`. Kopia jest tylko wtedy, gdy ASUS wystartował dziś między 20:30 a 23:00; start nocny (01:00) i dzienny kończą się bez kopii |
 | zaraz potem | CT 201 wysyła do Home Assistanta zdarzenie `start`; na telefon przychodzi „podłącz, odblokuj, wpisz kod” |
-| próba | W CT 201 `iphone-kopia` szuka telefonu (kabel, potem Wi-Fi) i robi kopię `idevicebackup2`; iOS prosi o kod telefonu |
+| próba | W CT 201 `iphone-kopia` szuka telefonu na kablu (gdy go nie widać, restartuje `usbmuxd`) i robi kopię `idevicebackup2`; iOS prosi o kod telefonu |
 | co 20 min do 22:30 | Gdy telefonu nie widać, kolejna próba |
 | po kopii | Kopia katalogu do PBS na tym samym ASUS-ie: grupa `host/iphone-auto`, retencja 7 dziennych, 4 tygodniowe, 6 miesięcznych |
 | zawsze | Poprawki bezpieczeństwa w CT 201 (`unattended-upgrade`); jego zwykłe timery 05:15/05:30 nie działają, bo ASUS jest wtedy wyłączony |
-| na końcu | ASUS sam się wyłącza, jeśli jest przed 00:15 i PBS nie ma uruchomionych zadań. Inaczej zostaje włączony, a o ~04:47 wyłącza go nocny łańcuch (wyłączenie czeka na kopię iPhone'a najwyżej 90 min) |
+| na końcu | ASUS sam się wyłącza, jeśli jest przed 00:15, PBS nie ma uruchomionych zadań i w CT 201 nie trwa ręczna kopia. Inaczej zostaje włączony, a o ~04:47 wyłącza go nocny łańcuch (wyłączenie czeka na kopię iPhone'a najwyżej 90 min, także na kopię ręczną w CT 201) |
 
-iOS przy każdej kopii prosi o kod telefonu, dlatego kopia nie może się robić w nocy bez człowieka. Wieczorem, po powiadomieniu, podłącz telefon kablem do ASUS-a (albo trzymaj go w domowym Wi-Fi), odblokuj go i wpisz kod. Ręczne `systemctl start iphone-kopia-noc.service` robi jedną próbę o dowolnej porze i nigdy nie wyłącza ASUS-a.
+iOS przy każdej kopii prosi o kod telefonu, dlatego kopia nie może się robić w nocy bez człowieka. Wieczorem, po powiadomieniu, podłącz telefon kablem do ASUS-a, odblokuj go i wpisz kod. Ręczne `systemctl start iphone-kopia-noc.service` robi jedną próbę o dowolnej porze i nigdy nie wyłącza ASUS-a. Druga kopia w tym samym czasie kończy się od razu komunikatem „już trwa” (blokada `/run/iphone-kopia.lock`). Kopia, która przekroczy 150 min i nie reaguje na SIGTERM, dostaje SIGKILL minutę później.
 
 Dane leżą na WD12 w `/mnt/datastore/wd12/iphone-kopia` (w CT: `/srv/iphone`). To katalog obok danych PBS, nie w datastore. PBS czyta tylko swoje katalogi (`.chunks`, `vm`, `ct`, `host`, `ns`), tak jak pomija `lost+found` na ext4.
 
@@ -33,7 +35,7 @@ To jest wersjonowanie na tym samym dysku, nie druga lokalizacja. Kopię poza dom
 
 ## Pliki
 
-Część CT (`ct/`: `setup.sh`, netmuxd, skrypty kopii, parowania i testu odczytu) i utworzenie kontenera opisuje [README CT 201](../../../infra/compute/iphone-kopia/kod/README.md).
+Część CT (`ct/`: `setup.sh`, `usbmuxd`, skrypty kopii, parowania i testu odczytu) i utworzenie kontenera opisuje [README CT 201](../../../infra/compute/iphone-kopia/kod/README.md).
 
 | Plik w repo | Gdzie | Rola |
 |---|---|---|
@@ -55,6 +57,8 @@ pct exec 201 -- bash /root/iphone-kopia/setup.sh
 bash asus/install.sh
 ```
 
+Szkielet wdrożenia (HOM-1980): pve-op nie sięga ASUS-a, więc komponent `iphone-kopia` w `policy.toml` instaluje tylko znacznik [`NOP`](NOP) na pve (`ssh pve-op deploy iphone-kopia`, [`manifest.json`](manifest.json)). Nie zmienia nic na ASUS-ie ani w CT 201: instalacja zostaje ręczna, jak wyżej. Smoke `NOP: kopia na ASUS-ie` zawsze daje SKIP, bo ASUS w dzień jest wyłączony, a kopia wymaga telefonu. Wycofanie: `git revert` zmiany, potem znowu `setup.sh` w CT 201 i `asus/install.sh` na ASUS-ie, tak jak wyżej. Prawdziwy cel ASUS w pve-op: HOM-1982.
+
 Automatyczne poprawki w CT: [`.ai/infra/updates/unattended-upgrades/kod/install.sh 201`](../../../../.ai/infra/updates/unattended-upgrades/kod/README.md), uruchomione na ASUS-ie. Raport aktualizacji ASUS-a ([`.ai/infra/updates/update-report/kod`](../../../../.ai/infra/updates/update-report/kod/README.md)) w nowej wersji pokazuje CT 201 w kafelku „Systemy”; skopiuj go na ASUS-a tak jak wcześniej.
 
 ## Parowanie
@@ -64,19 +68,20 @@ Raz, przy włączonym ASUS-ie (włącz go ręcznie albo zrób to wieczorem, po w
 1. iPhone kablem USB-C do ASUS-a, telefon odblokowany.
 2. Na ASUS-ie: `pct exec 201 -- /usr/local/sbin/iphone-kopia-paruj` (pełna ścieżka: `pct exec` nie szuka w `/usr/local/sbin`).
 3. Na telefonie: „Zaufaj” i kod.
-4. Skrypt włącza połączenia przez Wi-Fi i pyta o **hasło kopii**. Najpierw zapisz je w sejfie (Vaultwarden, kolekcja `Infrastruktura`, wpis „iPhone — hasło kopii”). Bez hasła kopia jest bezużyteczna, a iOS nie pozwala go odzyskać; zmiana wymaga resetu ustawień telefonu.
-5. Odłącz kabel. Skrypt sprawdza, czy telefon widać przez Wi-Fi (`idevice_id -n`).
+4. Skrypt pyta o **hasło kopii**. Najpierw zapisz je w sejfie (Vaultwarden, kolekcja `Infrastruktura`, wpis „iPhone — hasło kopii”). Bez hasła kopia jest bezużyteczna, a iOS nie pozwala go odzyskać; zmiana wymaga resetu ustawień telefonu.
 
 Jeśli szyfrowanie było już włączone wcześniej (np. kopia na komputerze), skrypt nie pyta o hasło. Zmień wtedy stare hasło na nowe z sejfu, kablem i z odblokowanym telefonem. `changepw` bierze oba hasła jako argumenty, więc wczytaj je bez wyświetlania:
 
 ```bash
-pct exec 201 -- systemctl restart netmuxd && sleep 15
+pct exec 201 -- systemctl restart usbmuxd && sleep 15
 pct exec 201 -- bash -c 'read -rs -p "Stare hasło: " OLD; echo; read -rs -p "Nowe hasło: " NEW; echo; idevicebackup2 changepw "$OLD" "$NEW" /srv/iphone; rc=$?; unset OLD NEW; exit $rc'
 ```
 
 Na telefonie potwierdź kodem. Kod 0 oznacza, że hasło jest zmienione. Gdy starego hasła nie znasz: iPhone → Ustawienia → Ogólne → Przenieś lub resetuj → Resetuj → Resetuj wszystkie ustawienia (dane zostają), potem parowanie od nowa.
 
 Rekord parowania jest na WD12 (`/srv/iphone/lockdown`), więc przeżyje odtworzenie CT. Gdy iOS go unieważni (np. „Resetuj lokalizację i prywatność”), powtórz parowanie.
+
+Po zmianie mostka (`netmuxd` → `usbmuxd`, [HOM-1980](https://linear.app/pawel-linkshell-homelab/issue/HOM-1980)) porównaj nazwy: `ls /srv/iphone/lockdown /srv/iphone/kopia` i `idevice_id -l`. `iphone-kopia` wymaga dokładnie jednego rekordu `<UDID>.plist` (poza `SystemConfiguration.plist`). Gdy UDID różni się zapisem (np. bez myślników), najpierw skopiuj `lockdown/` obok, zmień nazwę starego rekordu na UDID z `idevice_id -l` i sprawdź `idevicepair -u <UDID> validate`. Jeśli to nie działa, przenieś stary rekord poza `lockdown/` i uruchom `iphone-kopia-paruj`. Katalog `kopia/<UDID>` też zmień na nowy UDID, inaczej `idevicebackup2` zrobi pełną kopię od zera (ok. 97 GB).
 
 ## Pierwsza pełna kopia
 
@@ -117,9 +122,9 @@ Lenovo (nocny `pbs-poweroff` i `ssh pve-op asus-poweroff`) wyłącza ASUS-a kluc
 command="/usr/local/sbin/asus-poweroff-po-iphone"
 ```
 
-Pozostałe opcje i sam klucz zostaw bez zmian. Zrób to dopiero po `asus/install.sh`, bo wcześniej skryptu nie ma i wyłączanie przestałoby działać. Gdy `iphone-kopia-noc.service` nie działa, skrypt wyłącza ASUS-a od razu, tak jak dotąd. Gdy działa, czeka na jej koniec, najwyżej 90 minut.
+Pozostałe opcje i sam klucz zostaw bez zmian. Zrób to dopiero po `asus/install.sh`, bo wcześniej skryptu nie ma i wyłączanie przestałoby działać. Gdy `iphone-kopia-noc.service` nie działa, skrypt wyłącza ASUS-a od razu, tak jak dotąd. Gdy działa albo w CT 201 widać proces `iphone-kopia` lub `idevicebackup2` (ręczna kopia), czeka na ich koniec, najwyżej 90 minut.
 
-Wieczorem ASUS wyłącza się sam: `iphone-kopia-noc` po kopii (albo po ostatniej próbie) robi `systemctl poweroff --no-block`, jeśli jest przed 00:15 i `proxmox-backup-manager task list` nie pokazuje uruchomionych zadań PBS. W innym wypadku ASUS zostaje włączony do nocnego łańcucha. Ręczne uruchomienie nigdy go nie wyłącza.
+Wieczorem ASUS wyłącza się sam: `iphone-kopia-noc` po kopii (albo po ostatniej próbie) robi `systemctl poweroff --no-block`, jeśli jest przed 00:15 i `proxmox-backup-manager task list` nie pokazuje uruchomionych zadań PBS, a w CT 201 nie trwa ręczna kopia. W innym wypadku ASUS zostaje włączony do nocnego łańcucha. Ręczne uruchomienie nigdy go nie wyłącza.
 
 ## Powiadomienie w HA
 
@@ -144,8 +149,7 @@ Pełne odtworzenie na telefon: `idevicebackup2 restore --system --settings /srv/
 | Warstwa | Jak |
 |---|---|
 | Debian w CT 201 (w tym libimobiledevice) | `unattended-upgrades` (tylko security), uruchamiane co wieczór przez `iphone-kopia-noc` |
-| netmuxd | Renovate otwiera PR z nową wersją w `ct/setup.sh`; po merge'u uruchom `setup.sh` w CT ponownie |
-| `pymobiledevice3`, `iphone-backup-decrypt` | Renovate (`ct/requirements-narzedzia.txt`); używane tylko jednorazowo w tymczasowym venv |
+| `iphone-backup-decrypt` | Renovate (`ct/requirements-narzedzia.txt`); używane tylko jednorazowo w tymczasowym venv |
 | Host ASUS | Jak dotąd: raport aktualizacji, ręczne okno w sobotę |
 
 ## Sprawdzenie

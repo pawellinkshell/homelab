@@ -4978,7 +4978,7 @@
    "nazwa": "CT 201 kopia iPhone'a",
    "adres": "192.168.51.18",
    "maszyna": "asus",
-   "co": "libimobiledevice, netmuxd",
+   "co": "libimobiledevice, usbmuxd",
    "zawiera": []
   }
  ],
