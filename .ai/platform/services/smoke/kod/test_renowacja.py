@@ -408,6 +408,25 @@ class Pass(unittest.TestCase):
         self.assertEqual(set(r.RECZNE) - r.KOMPONENTY,
                          {"immich", "pocket-id", "langfuse", "zdrowie", "beets"})
 
+    def test_ledger_and_documents_updates_only_ask_the_owner(self):
+        """HOM-1985 A1: Firefly and Paperless migrate their database on start: never deployed by renowacja."""
+        for n, stack, copy in ((81, "firefly", "bazy"), (82, "paperless", "bazy i plików dokumentów")):
+            with self.subTest(stack):
+                self.state()
+                hist = [commit("c1", f"Aktualizacje: x (#{n})"), commit("old", "")]
+                rc, calls, fake, st = self.go(hist, {"c1": [f".ai/modules/{stack}/kod/docker-compose.yml"]})
+                self.assertEqual((calls, st["czeka"]), ([], {}))
+                title, _, ask = self.linear.call_args.args
+                self.assertEqual(self.linear.call_args.kwargs["labels"], r.OWNER_LABELS)
+                self.assertIn(f"(#{n})", title)
+                self.assertIn(f"(#{n})", ask)
+                self.assertIn(r.RECZNE[stack], ask)
+                self.assertIn(f"zrobi kopię {copy},", ask)
+
+    def test_accepted_risk_stacks_stay_automatic(self):
+        """HOM-1985 A2 (owner decisions D2, D3 of HOM-1984): regression, these stay `auto`."""
+        self.assertLessEqual({"jellyfin", "navidrome", "poczta", "homepage", "spliit"}, r.AUTO)
+
     def test_auto_stacks_have_the_jev_rule(self):
         """HOM-1217: a stack renowacja deploys after Renovate has its compose in the automerge
         rule of renovate.json (label `automerge` = Jev reads the release notes first, HOM-302)."""
