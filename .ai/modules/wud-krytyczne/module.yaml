@@ -5,3 +5,8 @@ smoke:
     none: 'WUD w CT 109: API za tokenem, wynik widać w kafelku „Aplikacje”'
 deploy: {mode: auto}
 hoststats: {name: WUD (CT 109)}
+state:
+  owns:
+    - /opt/wud-krytyczne
+  shared: []
+  databases: []

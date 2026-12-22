@@ -6,3 +6,8 @@ smoke:
     none: 'API dla asystenta głosowego, bez strony'
 deploy: {mode: auto}
 hoststats: {name: "Pytania do Claude'a"}
+state:
+  owns:
+    - /opt/pytania
+  shared: []
+  databases: []

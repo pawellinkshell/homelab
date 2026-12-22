@@ -6,3 +6,9 @@ smoke:
     expect: '(?i)power tools|immich'
 deploy: {mode: auto}
 hoststats: {name: Immich Power Tools, update_tile: true}
+state:
+  owns:
+    - /opt/immich-power-tools
+    - /var/lib/docker/volumes/immich-power-tools_data
+  shared: []
+  databases: []

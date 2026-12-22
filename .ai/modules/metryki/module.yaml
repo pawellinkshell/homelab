@@ -5,3 +5,9 @@ smoke:
     none: 'zbieracz metryk bez strony'
 deploy: {mode: auto}
 hoststats: {name: Metryki stosów}
+state:
+  owns:
+    - /opt/metryki
+  shared:
+    - /mnt/crucial
+  databases: []

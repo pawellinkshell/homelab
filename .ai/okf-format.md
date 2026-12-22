@@ -139,7 +139,7 @@ Specification (HOM-1015, T5 of HOM-867). `.ai/platform/engine/okf/kod/module_con
 
 **Owner.** `module.yaml` sits next to the card of a module (`.ai/modules/<m>/`) or of a platform service (`.ai/platform/services/<s>/`). Its stack `<x>` is the one folder `deploy/<x>/` in the card's `code_refs`, and `<x>/manifest.json` must exist. An owner without a `deploy/<x>/**` ref may carry only `smoke` (stack = folder name of the owner). An owner with several deploy folders (`updates`) or a folder without a manifest (`vaultwarden`) gets no `module.yaml`.
 
-**Only what nothing else holds.** Never repeat `ct` or `targets` and file lists (`manifest.json`), the host address (compute card of `ct`), container names, ports published and bind mounts (compose; a check names the one port it probes), or tile names and links (`.ai/modules/homepage/kod/config/services.yaml`). `LXC_TILES` (`.ai/modules/homepage/kod/hoststats/hoststats.py:78`) is per CT, not per stack, and is not part of this file. Data only: no commands or code. `custom` and `before` name a function or step that the runner defines. Never name another module (Invariant 1). An unknown key or value is an error.
+**Only what nothing else holds.** Never repeat `ct` or `targets` and file lists (`manifest.json`; `host_ops.target` is the one exception, a need checked in HOM-1987), the host address (compute card of `ct`), container names, ports published and bind mounts (compose; a check names the one port it probes, and `state` names host folders because only it says who owns them), or tile names and links (`.ai/modules/homepage/kod/config/services.yaml`). `LXC_TILES` (`.ai/modules/homepage/kod/hoststats/hoststats.py:78`) is per CT, not per stack, and is not part of this file. Data only: no commands or code. `custom` and `before` name a function or step that the runner defines. Never name another module (Invariant 1). An unknown key or value is an error.
 
 | Key | Meaning | Source today |
 |---|---|---|
@@ -165,14 +165,86 @@ smoke:
     - {name: MCP bez tokenu, kind: http, port: 8130, path: /mcp, status: 401}
   known: {query: umowa}
   e2e: {port: 8202, expect: Paperless}
-deploy: {mode: auto}
+deploy:
+  mode: manual
+  why: 'the image migrates its database at start'
 backup:
   pbs:
     - {folder: dokumenty, id: documents-auto, archive: documents.pxar, keep: long, order: 20, before: paperless-export}
   offsite:
     - {folder: dokumenty}
 hoststats: {name: Paperless-ngx}
+state:
+  owns:
+    - /opt/paperless
+    - /mnt/crucial/dokumenty
+  shared: []
+  databases:
+    - {service: db, kind: postgres, dump: none, restore_tested: null}
+    - {service: terminy, kind: sqlite, dump: none, restore_tested: null}
 ```
+
+#### Risk, state, publishing and host commands (HOM-1986)
+
+These fields are read only by the validator today: none of them reaches a runner's generated file or changes a deploy. HOM-1987 compares `host_ops` with `policy.toml` and checks isolation; HOM-1990 adds the behaviour of `migrates`, `dump: pre_deploy` and `restore_tested`. Each section is optional, only for an owner with a stack; inside a section „yes” means required. An unknown key or bad value stops the generator with the file and field name.
+
+| Field | Type | Required | Meaning | Example |
+|---|---|---|---|---|
+| `deploy.migrates` | list of compose services | no | services whose new image changes the database; `[]` = checked, none; no key = not recorded yet | `[app]` |
+| `deploy.rollback` | `files` or `files+dump` | no | what a full rollback needs: only the stack files, or also a database restore | `files+dump` |
+| `deploy.accepted_risk` | mapping | no | a risk the owner accepted for this deploy mode | the four fields below |
+| `deploy.accepted_risk.issue` | `HOM-<n>` | yes | where the decision is recorded | `HOM-1984` |
+| `deploy.accepted_risk.scope` | `patch`, `minor` or `major` | yes | highest update level the acceptance covers | `minor` |
+| `deploy.accepted_risk.why` | text | yes | the risk and why it is accepted | `"no dump right before a deploy"` |
+| `deploy.accepted_risk.review_by` | date `YYYY-MM-DD` | yes | when to look at it again; a past date is not an error, it must not turn other PRs red | `2027-03-22` |
+| `state.owns` | list of absolute paths, may be `[]` | yes | host folders only this module writes; a named volume is `/var/lib/docker/volumes/<project>_<volume>` | `[/opt/firefly]` |
+| `state.shared` | list of absolute paths, may be `[]` | yes | neutral folders outside `owns` that the module mounts and others use too; never a path with another module's name (Invariant 1) | `[/mnt/crucial/media/muzyka]` |
+| `state.databases` | list, may be `[]` | yes | databases with data worth restoring; a Redis or Valkey queue or cache is not listed | the four fields below |
+| `state.databases[].service` | compose service | yes | the service that holds the database or writes its file | `db` |
+| `state.databases[].kind` | `postgres`, `sqlite`, `clickhouse` or `influxdb` | yes | engine | `postgres` |
+| `state.databases[].dump` | `none` or `pre_deploy` | yes | `pre_deploy`: a dump is taken right before each deploy; `none`: it is not (nightly copies are in `backup`). Every module says `none` until HOM-1990 | `none` |
+| `state.databases[].restore_tested` | `null` or date `YYYY-MM-DD` | yes | day of the last restore test that really ran; `null` = never | `null` |
+| `publish[].name` | one word, unique in the file | yes | name that `tile.from` points to | `summary` |
+| `publish[].schema` | integer from 1 | yes | version of the file's shape (below) | `1` |
+| `publish[].path` | `<file>.json`, no folder | yes | file inside the module's own folder `/opt/pub/<module>/` | `summary.json` |
+| `publish[].max_age` | number with `m`, `h` or `d` | yes | how long the data counts as fresh | `26h` |
+| `publish[].sample` | path below the module folder | yes | example file in the repo: JSON up to 8 KiB, with `schema` equal to the entry's and `generated_at` | `kod/summary.sample.json` |
+| `tile.title` | text up to 120 characters | yes | tile heading | `Finanse` |
+| `tile.view` | `lines`, `key-value` or `table` | yes | how Homepage draws it | `key-value` |
+| `tile.from` | a `publish[].name` | yes | the file it shows | `summary` |
+| `tile.link` | URL path | no | where a click leads | `/finanse` |
+| `host_ops.target` | `ct<n>` or `pve` | yes | guest or host the commands run on | `ct101` |
+| `host_ops.read` | non-empty list of `pve-op` commands | no | commands that change nothing | `[status, logs, app-diff]` |
+| `host_ops.write` | non-empty list of `pve-op` commands | no | commands the agent may run alone; `app-rollback` restores **files only** | `[app-deploy, app-rollback]` |
+| `host_ops.owner_consent` | non-empty list of `pve-op` commands | no | commands that need the owner's consent every time | `[db-restore]` |
+
+```yaml
+deploy:
+  mode: manual
+  why: "the image migrates its database at start"
+  migrates: [app]
+  rollback: files+dump
+publish:
+  - {name: summary, schema: 1, path: summary.json, max_age: 26h, sample: kod/summary.sample.json}
+tile: {title: Finanse, view: key-value, from: summary, link: /finanse}
+host_ops:
+  target: ct101
+  read: [status, logs, app-diff]
+  write: [app-deploy, app-rollback]
+  owner_consent: [db-restore]
+```
+
+**Two different rollbacks.** `app-rollback` puts back the stack's **files** and never touches data, so the agent may run it alone. A database restore (`db-restore`) overwrites data written since the dump, so it **always needs the owner's consent**, each time; the validator rejects it in `read` and `write`. `host_ops` only describes needs: what is allowed is decided by `policy.toml`, and a command listed here may not exist there yet.
+
+**Publishing: write rules.**
+
+- A module mounts only **its own subfolder**, `/opt/pub/<module>:rw`. Mounting the whole `/opt/pub:rw` is forbidden: it would let one module overwrite another's file.
+- The file is replaced **atomically**: write a `tmp` file in the same folder, then `rename` it over the old one, so a reader never sees half a file.
+- Only fields on the module's allow-list; no tokens, personal data or document content. The module masks amounts itself.
+- The file carries `schema` and `generated_at` (ISO 8601 time of the data, not of the write). Raise `generated_at` only when every source was read; after a partial failure keep the old one and add `error` with the reason.
+- Limits: file up to 8 KiB; `lines` up to 8 lines, `key-value` up to 12 pairs, `table` up to 6 × 20; one text up to 120 characters. The validator checks the size of the sample; the limits per view belong to the reader, which does not exist yet.
+
+**Publishing: read rules.** Up to `max_age` after `generated_at` the tile is normal. After `max_age` Homepage shows the last value greyed, with its age. After 3 × `max_age`, for a missing file, an `error` field or a bad schema it shows an error, never zero. Without `generated_at` the freshness is unknown. A new field keeps the `schema` number, a breaking change raises it; the reader accepts N and N-1.
 
 **How runners read it.** No runner reads `.ai/` at run time (the nightly backup runs on `pve`, `hoststats` in a container, smoke from `/usr/local/lib/homelab-smoke`). `module.yaml` is the source; a generator in `.ai/platform/engine/okf/kod/` writes a data file under the runner's `deploy/` folder, installed by that runner's manifest or kept inside an installed file (the Homepage manifest is at the `pve-op` limit of 40 files, `MAX_FILES`, `.ai/platform/services/pve-op/kod/pve-op:194`). The generated file is committed in the same PR, so a change that reaches a live runner has that runner's merge class and deploy path. `.ai/platform/engine/okf/kod/service_facts.py` (run on every change) fails, never only warns, when a `module.yaml` or a generated file changed and they differ. The generator rejects `..`, absolute folders and characters unsafe in a shell, an `id` or `folder` declared twice among the `pbs` or among the `offsite` entries, and a `custom` or `before` name the runner does not define. A runner whose data file is missing or unreadable fails; it never runs with fewer entries. `service_facts.py` takes the backup facts of module copies from the generated data, not by parsing the scripts; only the runner's own entries are still read there.
 
