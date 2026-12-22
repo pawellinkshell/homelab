@@ -4,7 +4,7 @@ description: Module iphone-kopia - the evening encrypted iPhone backup (ideviceb
 parent: data-continuity
 code_refs: [.ai/modules/iphone-kopia/kod/**, .ai/infra/compute/iphone-kopia/kod/**]
 docs: [.ai/modules/iphone-kopia/kod/README.md, .ai/platform/services/nightly-backup/kod/README.md, .ai/domains/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-22T10:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-22T13:17:56Z}
 stale_after: "2027-03-04"
 ---
 # Module: iphone-kopia
@@ -19,7 +19,7 @@ Tier 2 module of domain [data-continuity](okf:domains/data-continuity) (context 
 - History: after a success a pxar copy of that folder to the local PBS, group `host/iphone-auto`, change detection `metadata`, token `iphone-kopia@pbs!asus` from `/etc/proxmox-backup/iphone-kopia.env`; retention 7 daily / 4 weekly / 6 monthly, not the 14/8/12 of the vzdump night. Same disk, not a second location (offsite: HOM-17). [`asus/iphone-kopia-noc` `KEEP`; `asus/iphone-kopia-noc.service`; README „Historia w PBS”]
 - Power-off: Lenovo's power-off key on the ASUS runs `asus-poweroff-po-iphone` as forced command (`command=` swapped, HOM-120 2026-11-22); while `iphone-kopia-noc.service` runs (`Type=oneshot`, so `activating` counts as busy, read as the state word) or a manual `iphone-kopia`/`idevicebackup2` runs in CT 201 (HOM-1980) it waits at most 90 min, then powers off. [`asus/asus-poweroff-po-iphone` `WAIT_S`; README „Wyłączanie ASUS-a”]
 - Alerts: one HA webhook automation (HA allows one per `webhook_id`) with `choose`: `wynik: start` sends the passcode prompt, only `wynik: ok` sets the helper `input_datetime.iphone_kopia_ostatnia`; at 09:00 a phone notice when the last backup is older than 3 days. Unofficial tools: a major iOS update can break the backup until a fix. [`ha/iphone-kopia.yaml`; README]
-- No manifest: the host side is installed by root on the ASUS (`asus/install.sh`), the CT side by `ct/setup.sh` pushed with `pct push`; pve-op has no ASUS target, so there is no `manifest.json` and `generated.md` has no Runtime section (host facts: compute card). [`asus/install.sh` and `ct/setup.sh` headers; README „Instalacja”]
+- Manual install behind a NOP skeleton (HOM-1980): the host side is installed by root on the ASUS (`asus/install.sh`), the CT side by `ct/setup.sh` pushed with `pct push`. pve-op has no ASUS target, so the `[deploy]` component `iphone-kopia` installs only the marker `/usr/local/lib/iphone-kopia/NOP` on pve; `module.yaml` has `deploy: mode: manual` and a smoke check that is always SKIP (`iphone_kopia_nop`). Rollback: `git revert`, then rerun both scripts. [`kod/manifest.json`; `module.yaml`; [DEPLOY.md](@/deploy/DEPLOY.md)]
 - Events: emits `backup.iphone.done` and `backup.iphone.stored`; who reads them: `wiring.yaml` of [the domain](okf:domains/data-continuity). [`.ai/domains/README.md` „Big Picture”, „Kopia iPhone'a zrobiona”]
 - Monitoring: Homepage tile „Kopia iPhone'a” (hoststats `/api/pbs/grupa/iphone-auto`); Gatus group „ASUS · CT 201 kopia iPhone'a” pings `192.168.51.18` only in the window. Standard: [backup](okf:platform/standards/backup). [the start panel's services.yaml; hoststats `kopie.py` of the start panel]
 

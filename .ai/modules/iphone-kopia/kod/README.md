@@ -57,6 +57,8 @@ pct exec 201 -- bash /root/iphone-kopia/setup.sh
 bash asus/install.sh
 ```
 
+Szkielet wdrożenia (HOM-1980): pve-op nie sięga ASUS-a, więc komponent `iphone-kopia` w `policy.toml` instaluje tylko znacznik [`NOP`](NOP) na pve (`ssh pve-op deploy iphone-kopia`, [`manifest.json`](manifest.json)). Nie zmienia nic na ASUS-ie ani w CT 201: instalacja zostaje ręczna, jak wyżej. Smoke `NOP: kopia na ASUS-ie` zawsze daje SKIP, bo ASUS w dzień jest wyłączony, a kopia wymaga telefonu. Wycofanie: `git revert` zmiany, potem znowu `setup.sh` w CT 201 i `asus/install.sh` na ASUS-ie, tak jak wyżej. Prawdziwy cel ASUS w pve-op: HOM-1982.
+
 Automatyczne poprawki w CT: [`.ai/infra/updates/unattended-upgrades/kod/install.sh 201`](../../../../.ai/infra/updates/unattended-upgrades/kod/README.md), uruchomione na ASUS-ie. Raport aktualizacji ASUS-a ([`.ai/infra/updates/update-report/kod`](../../../../.ai/infra/updates/update-report/kod/README.md)) w nowej wersji pokazuje CT 201 w kafelku „Systemy”; skopiuj go na ASUS-a tak jak wcześniej.
 
 ## Parowanie
