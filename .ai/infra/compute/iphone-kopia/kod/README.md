@@ -1,6 +1,6 @@
 # CT 201 `iphone-kopia` na ASUS-ie
 
-Kontener, w którym co noc powstaje kopia iPhone'a. Jak działa sama kopia, instalacja, parowanie i powiadomienia: [README modułu iphone-kopia](../../../../modules/iphone-kopia/kod/README.md).
+Kontener, w którym wieczorem (po starcie ASUS-a w oknie 20:30–23:00) powstaje kopia iPhone'a. Jak działa sama kopia, instalacja, parowanie i powiadomienia: [README modułu iphone-kopia](../../../../modules/iphone-kopia/kod/README.md).
 
 ## Pliki
 
