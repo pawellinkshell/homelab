@@ -69,7 +69,8 @@
    "after_deploy": true
   },
   "deploy": {
-   "mode": "auto",
+   "mode": "manual",
+   "why": "Aktualizacja Firefly III migruje bazę przy starcie, a app-rollback przywraca tylko pliki, nie bazę, więc przed wdrożeniem trzeba kopii bazy (HOM-1985)",
    "component": false
   }
  },
@@ -336,7 +337,8 @@
    "after_deploy": true
   },
   "deploy": {
-   "mode": "auto",
+   "mode": "manual",
+   "why": "Aktualizacja Paperless-ngx migruje bazę przy starcie, a app-rollback przywraca tylko pliki stosu, nie bazę ani dokumenty, więc przed wdrożeniem trzeba kopii obu (HOM-1985)",
    "component": false
   }
  },

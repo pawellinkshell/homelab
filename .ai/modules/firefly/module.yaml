@@ -5,7 +5,9 @@ smoke:
   e2e:
     port: 8213
     expect: '(?i)firefly|login'
-deploy: {mode: auto}
+deploy:
+  mode: manual
+  why: 'Aktualizacja Firefly III migruje bazę przy starcie, a app-rollback przywraca tylko pliki, nie bazę, więc przed wdrożeniem trzeba kopii bazy (HOM-1985)'
 backup:
   dump:
     kind: postgres
