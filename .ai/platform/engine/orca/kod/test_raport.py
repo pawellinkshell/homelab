@@ -8,7 +8,9 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -112,6 +114,18 @@ class RaportTest(unittest.TestCase):
             self.assertIn(want, raport.build("ok", dict(self.run, **cost), self.gd))
         absent = {k: v for k, v in self.run.items() if k != "costUsd"}
         self.assertIn("nieznany, 15 tokenów", raport.build("ok", absent, self.gd))
+        for cost in (0, True, "1.5"):
+            self.assertIn("nieznany, 15 tokenów", raport.build("ok", dict(self.run, costUsd=cost), self.gd))
+
+    def test_runs_as_a_single_file(self):  # HOM-2010: homelab-pr.yaml copies only this file and runs it with -I
+        alone = shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), "raport"), self.gd)
+        run_file = os.path.join(self.gd, "run.json")
+        with open(run_file, "w") as f:
+            json.dump(dict(self.run, costUsd=None, stepsWithoutCost=1), f)
+        out = subprocess.run([sys.executable, "-I", alone, "ok"], capture_output=True, text=True, cwd=self.gd,
+                             env=dict(os.environ, ORCA_RUN_FILE=run_file))
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("nieznany (kroki bez kosztu: 1)", self.get_state()["comments"][0])
 
     def test_second_call_writes_nothing(self):
         self.assertEqual(raport.report("ok", self.run, self.gd), 0)

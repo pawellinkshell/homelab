@@ -25,9 +25,6 @@ import subprocess
 import sys
 import time
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import rejestr  # noqa: E402
-
 TARGET_STATUS = "In Review"
 MAX_MATRIX = 20000
 
@@ -107,7 +104,11 @@ def build(wynik, run, git_dir):
     tokens = run.get("tokensUsed") or {}
     # run["branch"] is set at worktree creation: a push happened only when the `push` step is done
     pushed = any(x.get("id") == "push" and x.get("status") == "done" for x in run.get("steps") or [])
-    cost, missing = rejestr.run_cost(run)
+    # Same rule as `rejestr.run_cost`, inlined: homelab-pr.yaml copies this file alone, so no sibling imports.
+    cost, missing = run.get("costUsd"), run.get("stepsWithoutCost") or 0
+    if isinstance(cost, bool) or not isinstance(cost, (int, float)) or (
+            not cost and any((run.get("tokensUsed") or {}).values())):
+        cost = None
     usd = ("nieznany" if cost is None else "%.2f USD" % cost) + (
         " (kroki bez kosztu: %d)" % missing if missing else "")
     lines += ["**PR:** " + ("#%s" % pr if pr else "brak"),
