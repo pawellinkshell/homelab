@@ -15,3 +15,12 @@ backup:
     files: {service: app, path: /var/www/html/storage/upload}
     order: 10
 hoststats: {name: Firefly III, dump_name: Firefly}
+state:
+  owns:
+    - /opt/firefly
+    - /var/lib/docker/volumes/firefly_upload
+    - /var/lib/docker/volumes/firefly_importer_jobs
+  shared: []
+  databases:
+    - {service: db, kind: postgres, dump: none, restore_tested: null}
+    - {service: paragony, kind: sqlite, dump: none, restore_tested: null}

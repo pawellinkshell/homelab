@@ -5,3 +5,8 @@ smoke:
     none: 'proxy kamery bez własnej strony'
 deploy: {mode: auto}
 hoststats: {name: Wizjer EZVIZ}
+state:
+  owns:
+    - /opt/ezviz-proxy
+  shared: []
+  databases: []

@@ -4,5 +4,19 @@ smoke:
   e2e:
     port: 8209
     expect: 'Jellyfin|Please sign in'  # the server name, and so the title, may be the container id
-deploy: {mode: auto}
+deploy:
+  mode: auto
+  accepted_risk:
+    issue: HOM-1984
+    scope: minor
+    why: 'Jellyfin keeps an SQLite database; no dump is taken right before a deploy, so a rollback after a migration may need the last nightly copy'
+    review_by: 2027-03-22
 hoststats: {name: Jellyfin}
+state:
+  owns:
+    - /opt/jellyfin
+    - /mnt/crucial/cache/jellyfin
+  shared:
+    - /mnt/crucial/media/filmy
+  databases:
+    - {service: jellyfin, kind: sqlite, dump: none, restore_tested: null}

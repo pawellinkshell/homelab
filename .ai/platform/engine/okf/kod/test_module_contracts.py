@@ -41,6 +41,28 @@ backup:
   dump: {kind: postgres, db: app, order: 1, files: {service: web, path: /var/data}}
 hoststats: {name: App, dump_name: App, update_tile: true, pinned: {web: pinned}}
 """
+# Every field of HOM-1986, on top of GOOD.
+FULL = GOOD.replace("deploy: {mode: auto}\n", """deploy:
+  mode: manual
+  why: "Migrates its database"
+  migrates: [web]
+  rollback: files+dump
+  accepted_risk: {issue: HOM-1, scope: minor, why: "a, b", review_by: 2020-01-31}
+state:
+  owns: [/opt/app]
+  shared: []
+  databases:
+    - {service: web, kind: postgres, dump: pre_deploy, restore_tested: null}
+publish:
+  - {name: summary, schema: 1, path: summary.json, max_age: 26h, sample: summary.sample.json}
+tile: {title: Finanse, view: key-value, from: summary, link: /finanse}
+host_ops:
+  target: ct101
+  read: [status, logs]
+  write: [app-deploy, app-rollback]
+  owner_consent: [db-restore]
+""")
+SAMPLE = '{"schema": 1, "generated_at": "2026-12-22T06:00:00Z", "pairs": []}'
 
 
 def tree(owners, policy=POLICY):
@@ -63,6 +85,7 @@ def tree(owners, policy=POLICY):
     for owner, (refs, text) in owners.items():
         put(f"{owner}/card.md", CARD.format(refs=refs))
         put(f"{owner}/module.yaml", text)
+        put(f"{owner}/summary.sample.json", SAMPLE)
     return d
 
 
@@ -115,6 +138,86 @@ class Validate(unittest.TestCase):
         for name, text in cases.items():
             with self.subTest(name):
                 self.assertTrue(errors(text), name)
+
+    def test_new_fields_accepted(self):   # HOM-1986
+        self.assertEqual(errors(FULL), [])
+        self.assertEqual(errors(FULL.replace("tested: null", "tested: 2026-12-01")), [])
+        self.assertEqual(errors(FULL.replace("owns: [/opt/app]", "owns: []")), [])
+
+    def test_new_fields_rejected_with_file_and_field(self):   # HOM-1986 A4
+        cases = [  # old text, new text, field named in the message
+            ("  migrates: [web]", "  migrate: [web]", "deploy: unknown key 'migrate'"),
+            ("migrates: [web]", "migrates: [db]", "deploy.migrates"),
+            ("migrates: [web]", "migrates: [[web]]", "deploy.migrates"),
+            ("migrates: [web]", "migrates: web", "deploy.migrates"),
+            ("rollback: files+dump", "rollback: dump", "deploy.rollback"),
+            ("rollback: files+dump", "rollback: [files]", "deploy.rollback"),
+            ("{issue: HOM-1, ", "{", "deploy.accepted_risk: missing key 'issue'"),
+            ("issue: HOM-1,", "issue: 1,", "deploy.accepted_risk.issue"),
+            ("scope: minor", "scope: all", "deploy.accepted_risk.scope"),
+            (", review_by: 2020-01-31", "", "deploy.accepted_risk: missing key 'review_by'"),
+            ("review_by: 2020-01-31", "review_by: 2020-02-31", "deploy.accepted_risk.review_by"),
+            ("review_by: 2020-01-31", "review_by: soon", "deploy.accepted_risk.review_by"),
+            ("  shared: []\n", "", "state: missing key 'shared'"),
+            ("shared: []", "share: []", "state: unknown key 'share'"),
+            ("owns: [/opt/app]", "owns: [opt/app]", "state.owns"),
+            ("owns: [/opt/app]", "owns: /opt/app", "state.owns"),
+            ("shared: []", "shared: [/opt/other/data]", "state.shared"),
+            ("kind: postgres, dump: pre", "kind: oracle, dump: pre", "state.databases[0].kind"),
+            ("kind: postgres, dump: pre", "kind: [postgres], dump: pre", "state.databases[0].kind"),
+            ("{service: web, kind", "{service: db, kind", "state.databases[0].service"),
+            ("dump: pre_deploy", "dump: yes", "state.databases[0].dump"),
+            ("restore_tested: null", "restore_tested: true", "state.databases[0].restore_tested"),
+            (", restore_tested: null", "", "state.databases[0]: missing key 'restore_tested'"),
+            ("    - {service: web, kind: postgres, dump: pre_deploy, restore_tested: null}", "    - web",
+             "state.databases[0]"),
+            ("schema: 1", "schema: true", "publish[0].schema"),
+            ("schema: 1", "schema: 0", "publish[0].schema"),
+            ("schema: 1", "schema: 2", "publish[0].sample"),
+            ("path: summary.json", "path: /opt/pub/summary.json", "publish[0].path"),
+            ("max_age: 26h", "max_age: 26", "publish[0].max_age"),
+            ("sample: summary", "sample: nope", "publish[0].sample"),
+            ("sample: summary", "sample: ../app/summary", "publish[0].sample"),
+            ("max_age: 26h, ", "", "publish[0]: missing key 'max_age'"),
+            ("view: key-value", "view: chart", "tile.view"),
+            ("title: Finanse", "title: " + "x" * 121, "tile.title"),
+            ("from: summary", "from: other", "tile.from"),
+            ("link: /finanse", "url: /finanse", "tile: unknown key 'url'"),
+            ("target: ct101", "target: 101", "host_ops.target"),
+            ("read: [status, logs]", "read: ['status; rm']", "host_ops.read"),
+            ("app-rollback]", "app-rollback, db-restore]", "host_ops.write: db-restore"),
+            ("owner_consent:", "consent:", "host_ops: unknown key 'consent'"),
+        ]
+        for old, new, field in cases:
+            with self.subTest(new or old):
+                self.assertEqual(FULL.count(old), 1)
+                with tree({".ai/modules/app": ("deploy/app/**", FULL.replace(old, new)),
+                           ".ai/modules/other": ("x", "smoke:\n  e2e: {none: no page}\n")}) as d:
+                    found = mc.load(d)[1]
+                self.assertTrue(any(e.startswith(f".ai/modules/app/module.yaml: {field}") for e in found), found)
+
+    def test_section_of_the_wrong_shape(self):
+        for key in ("state", "publish", "tile", "host_ops"):
+            with self.subTest(key):
+                self.assertIn(f"module.yaml: {key}: must be", "\n".join(errors(GOOD + f"{key}: foo\n")))
+
+    def test_bad_sample(self):
+        entry = {"sample": "s.json", "schema": 1}
+        with tempfile.TemporaryDirectory() as d:
+            for text, problem in ((SAMPLE, None), ("{", "not JSON"), ("[]", "generated_at"),
+                                  ('{"schema": 1}', "generated_at"),
+                                  (json.dumps({**json.loads(SAMPLE), "x": "y" * mc.SAMPLE_MAX}), "over")):
+                with self.subTest(problem):
+                    with open(os.path.join(d, "s.json"), "w", encoding="utf-8") as f:
+                        f.write(text)
+                    got = mc._sample(d, ".", entry)
+                    self.assertTrue(got is None if problem is None else problem in got, got)
+            with open(os.path.join(d, "s.json"), "wb") as f:
+                f.write(b"\xff")
+            os.mkdir(os.path.join(d, "folder"))
+            for sample in ("s.json", "folder"):
+                with self.subTest(sample):
+                    self.assertIn("not a readable text file", mc._sample(d, ".", {"sample": sample, "schema": 1}))
 
     def test_duplicates_across_owners(self):
         other = ("deploy:\n  mode: auto\nbackup:\n  pbs:\n"
@@ -178,6 +281,16 @@ class Generate(unittest.TestCase):
             with open(os.path.join(d, ".ai/modules/app/module.yaml"), "w", encoding="utf-8") as f:
                 f.write(GOOD.replace("port: 80,", "port: 81,"))
             self.assertEqual(len(mc.check(d)), 1)
+
+    def test_new_fields_do_not_reach_the_runners(self):   # HOM-1986
+        plain = GOOD.replace("mode: auto", "mode: manual, why: Migrates its database")
+        got = []
+        for text in (plain, FULL):
+            with tree({".ai/modules/app": ("deploy/app/**", text)}) as d:
+                owners, errs = mc.load(d)
+                self.assertEqual(errs, [])
+                got.append([f(d, owners) for f in (mc.smoke_data, mc.backup_data, mc.hoststats_data)])
+        self.assertEqual(*got)
 
     def test_backup_data(self):   # HOM-1031
         other = ("deploy: {mode: auto}\nsmoke:\n  checks:\n    - {name: c, kind: containers}\n"
@@ -323,6 +436,12 @@ class Parity(unittest.TestCase):
     def test_repo_files_are_valid(self):
         self.assertEqual(self.errors, [])
         self.assertTrue(self.owners)
+
+    def test_accepted_risk_of_the_repo(self):   # HOM-1986 A5
+        risk = {o.rsplit("/", 1)[-1]: d["deploy"] for o, (_, d) in self.owners.items()
+                if "accepted_risk" in d.get("deploy", {})}
+        self.assertEqual({m: d["mode"] for m, d in risk.items()},
+                         dict.fromkeys(("homepage", "jellyfin", "navidrome", "poczta"), "auto"))
 
     def test_every_owner_a_runner_names_has_the_file(self):
         self.assertEqual(missing(self.owners), [])

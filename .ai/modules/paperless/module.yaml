@@ -17,3 +17,11 @@ backup:
   offsite:
     - {folder: dokumenty}
 hoststats: {name: Paperless-ngx}
+state:
+  owns:
+    - /opt/paperless
+    - /mnt/crucial/dokumenty
+  shared: []
+  databases:
+    - {service: db, kind: postgres, dump: none, restore_tested: null}
+    - {service: terminy, kind: sqlite, dump: none, restore_tested: null}

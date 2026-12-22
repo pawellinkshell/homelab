@@ -7,3 +7,16 @@ smoke:
 deploy:
   mode: manual
   why: 'Langfuse migruje bazy ClickHouse i Postgres przy starcie, a app-rollback nie cofa bazy'
+state:
+  owns:
+    - /opt/langfuse
+    - /var/lib/docker/volumes/langfuse_postgres_data
+    - /var/lib/docker/volumes/langfuse_clickhouse_data
+    - /var/lib/docker/volumes/langfuse_clickhouse_logs
+    - /var/lib/docker/volumes/langfuse_minio_data
+    - /var/lib/docker/volumes/langfuse_redis_data
+    - /var/lib/docker/volumes/langfuse_beszel-agent-data
+  shared: []
+  databases:
+    - {service: postgres, kind: postgres, dump: none, restore_tested: null}
+    - {service: clickhouse, kind: clickhouse, dump: none, restore_tested: null}
