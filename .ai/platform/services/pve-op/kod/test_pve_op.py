@@ -151,16 +151,16 @@ ATTACKS = [
     "diag 104 config extra", "diag 104 shell", "diag 104", "diag", "diag asus disk",
     "diag 104 ../config", "diag 104 config;id", "diag 101 docker --format", "diag 104 env",
     # app-deploy / app-diff: only stacks from the policy, never a path or a secret
-    "app-deploy", "app-deploy homepage x", "app-deploy ../homepage", "app-deploy nieznany",
+    "app-deploy", "app-deploy homepage x", "app-deploy ../homepage", "app-deploy stranger",
     "app-deploy vaultwarden", "app-deploy pve-op", "app-deploy claude-gate", "app-deploy Homepage",
-    "app-deploy homepage/.env", "app-deploy .env", "app-deploy homepage.env", "app-diff nieznany",
+    "app-deploy homepage/.env", "app-deploy .env", "app-deploy homepage.env", "app-diff stranger",
     "app-deploy -f", "app-deploy /opt/homepage", "app-deploy homepage;id",
     "app-deploy $(id)", "app-deploy 101", "app-diff pve-op",
     # HOM-1624: the pinned commit is 7-40 lowercase hex, never a ref name or an option
     "app-deploy homepage HEAD", "app-deploy homepage main", "app-diff homepage abc12",
     "app-deploy homepage " + "A" * 40, "app-deploy homepage " + "a" * 41,
     "app-deploy homepage abcdef0 x", "app-deploy homepage HEAD~1",
-    "app-rollback", "app-rollback nieznany", "app-rollback ../homepage", "app-rollback homepage x",
+    "app-rollback", "app-rollback stranger", "app-rollback ../homepage", "app-rollback homepage x",
     "app-rollback pve-op", "app-rollback /opt/homepage", "app-rollback homepage;id",
     # mkdir-app: CT 101 only, one plain new name
     "mkdir-app 104 x", "mkdir-app pve x", "mkdir-app 100 x", "mkdir-app 101 ../etc",
@@ -590,7 +590,7 @@ class CallerIsolation(MainBase):
 
     # one call per changing op; each is allowed by the policy lists at night
     CHANGES = ["app-deploy firefly", "app-rollback firefly", "deploy orca", "deploy-rollback orca",
-               "run-unit pve update-report.service", "restart 104 caddy.service", "mkdir-app 101 nowy",
+               "run-unit pve update-report.service", "restart 104 caddy.service", "mkdir-app 101 new-app",
                "snapshot 101 x", "apt-upgrade 101", "self-update", "ha-zdania", "asus-poweroff"]
     FIREFLY = """
 [callers.firefly]
@@ -654,7 +654,7 @@ whole_ct = []
         self.policy()
         bad = [(), ("--caller",), ("--caller", ""), ("--caller", "Platform"), ("--caller", "../platform"),
                ("--caller", "platform", "x"), ("--caller=platform",), ("platform",),
-               ("--caller", "nieznany"), ("--caller", "local")]
+               ("--caller", "stranger"), ("--caller", "local")]
         for caller in bad:
             for text in self.CHANGES:
                 with self.subTest(caller=caller, text=text):
@@ -683,7 +683,7 @@ whole_ct = []
 
     def test_trial_only_logs(self):
         self.policy(isolation='mode = "trial"')
-        for caller, reason in (((), "no valid caller"), (("--caller", "nieznany"), "unknown caller nieznany"),
+        for caller, reason in (((), "no valid caller"), (("--caller", "stranger"), "unknown caller stranger"),
                                (("--caller", "firefly"), "caller firefly")):
             for text in self.CHANGES[2:]:
                 with self.subTest(caller=caller, text=text):

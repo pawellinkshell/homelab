@@ -58,9 +58,9 @@ only logs changes):
 Layers: 1) every token matches a strict character set, no shell is ever used (argv lists);
 2) allow list from /etc/pve-op/policy.toml; 3) deny list in this file (checked after the
 allow list, cannot be overridden by policy); 4) caller scope from the policy [callers] for changing
-ops, [isolation] mode "trial" only logs `would_deny`, "enforce" denies (HOM-2011); 5) mode, daily limit, lock for changing ops (a busy lock
-is waited for up to LOCK_WAIT_S, HOM-641; git reads take only the fetch lock, HOM-1124),
-preconditions.
+ops, [isolation] mode "trial" only logs `would_deny`, "enforce" denies (HOM-2011); 5) mode, daily
+limit, lock for changing ops (a busy lock is waited for up to LOCK_WAIT_S, HOM-641; git reads take
+only the fetch lock, HOM-1124), preconditions.
 
 Files: /etc/pve-op/policy.toml, /etc/pve-op/mode ("shadow" | "enforce", missing = shadow),
 /etc/pve-op/disabled (exists = refuse everything), /var/log/pve-op.jsonl,
