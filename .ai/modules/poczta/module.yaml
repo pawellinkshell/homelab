@@ -24,7 +24,7 @@ state:
     - /mnt/crucial/poczta
     - /mnt/crucial/poczta-indeks
   shared:
-    - /mnt/crucial/dokumenty/consume
+    - /mnt/crucial/dokumenty/consume/poczta
   databases:
     - {service: odsiew, kind: sqlite, dump: none, restore_tested: null}
     - {service: webmail, kind: sqlite, dump: none, restore_tested: null}
