@@ -36,6 +36,8 @@ change their source, not their parsing.
 import datetime
 import fnmatch
 import hashlib
+import importlib.machinery
+import importlib.util
 import json
 import os
 import re
@@ -51,6 +53,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 # orca-rejestr server), outside any clone; .ai/platform/engine/orca/kod/rejestr.py reads the same default.
 RUNS_DIR = os.path.expanduser(os.environ.get("ORCA_RUNS_DIR") or "~/.local/state/homelab/orca-runs")
 WORKFLOWS_DIR = os.path.join(ROOT, ".ai", "orca", "workflows")
+TASK_COST = os.path.join(ROOT, ".ai/platform/engine/tokens/kod/task-cost")
 OUTPUT_LIMIT = 20000
 FAIL_PORTS = ("failed", "fail", "exhausted", "reject", "red", "timeout", "conflict")
 PORTS = {
@@ -551,6 +554,7 @@ class Engine:
         else:
             summary = raw
             tokens = self.codex_tokens(self.codex_events_file(result_file)) or tokens
+            cost = self.codex_cost(node["model"], tokens)
         self.run["costUsd"] = round(self.run["costUsd"] + cost, 6)
         self.run["tokensUsed"]["input"] += tokens["input"]
         self.run["tokensUsed"]["output"] += tokens["output"]
@@ -587,6 +591,23 @@ class Engine:
             except (ValueError, TypeError, AttributeError):
                 continue
         return tokens if found else None
+
+    @staticmethod
+    def codex_cost(model, tokens):
+        """USD of a Codex step at the list prices of task-cost (HOM-747: Codex reports tokens only);
+        0.0 when the model has no price there."""
+        try:
+            loader = importlib.machinery.SourceFileLoader("task_cost", TASK_COST)
+            task_cost = importlib.util.module_from_spec(importlib.util.spec_from_loader("task_cost", loader))
+            loader.exec_module(task_cost)
+            return round(task_cost.line_usd(model, {
+                "input_tokens": max(0, tokens["input"] - tokens["cacheRead"] - tokens["cacheWrite"]),
+                "output_tokens": tokens["output"], "cache_read_input_tokens": tokens["cacheRead"],
+                "cache_creation": {"ephemeral_5m_input_tokens": tokens["cacheWrite"]},
+                "cache_creation_input_tokens": tokens["cacheWrite"]}) or 0.0, 6)
+        except Exception as e:  # a broken price table must not lose the step's answer
+            print("silnik: no Codex price: %s" % e, file=sys.stderr)
+            return 0.0
 
     @staticmethod
     def claude_result(raw):

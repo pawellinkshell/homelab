@@ -144,7 +144,8 @@ class Pure(unittest.TestCase):
                          [tc.PRICES, tc.LONG_PROMPT, tc.PRICES_LONG])
 
         def family(table):
-            return {"haiku-5-5" if "haiku-5-5" in k else k.split("-")[1]: v for k, v in table.items()}
+            return {"haiku-5-5" if "haiku-5-5" in k else k.split("-")[1]: v for k, v in table.items()
+                    if k.startswith("claude-")}  # session-cost reads Claude sessions only
         p, long_prompt, p_long = consts(".ai/platform/engine/tokens/kod/session-cost", "P", "LONG_PROMPT", "P_LONG")
         p.pop("haiku")  # older Haiku versions, not in task-cost
         self.assertEqual([p, long_prompt, p_long],

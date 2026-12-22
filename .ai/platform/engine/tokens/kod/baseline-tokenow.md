@@ -66,7 +66,7 @@ Na wyjściu: tabela podsumowania (Markdown) na stdout, wiersze w CSV, wiersze i 
 
 ## Czego nie widać (luki)
 
-- **Codex** (`pr-review-b`): `codex exec` nie zapisuje zużycia, więc koszt i tokeny = 0. Potrzebny inny odczyt (HOM-695).
+- **Codex:** krok Codex zapisuje w rejestrze tokeny (HOM-1123) i koszt z cennika `task-cost` (HOM-747), ale `baseline.py` nie czyta jego pliku `.result`, więc nie ma szczegółu tokenów kroku. Starsze przebiegi mają koszt 0. `pr-review-b` działa na Claude Sonnet od HOM-1334.
 - **Myślenie** jest tylko w `.result` (`output_tokens_details.thinking_tokens`); w transkrypcjach zwykle brak.
 - **Ponowienia wewnątrz sesji** (błędy API, ponowione narzędzia) nie są liczone; `retries` to tylko powtórzone kroki przebiegu.
 - **Sukces** dla `pr-review` = przebieg `done`; werdykt FAIL kończy przebieg `failed`, choć sam przepływ zadziałał. Rozróżnia to pole `end`.

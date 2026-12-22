@@ -357,7 +357,7 @@ def orca_spans(run, pr_issue=None):
                 o["cost"] = orca_cost(o["model"], o["usage"], float(out["costUsd"]))
             except (KeyError, TypeError, ValueError):
                 pass
-            # HOM-1007: Codex CLI records no tokens or cost; silnik.py's zeros mean unknown, not free
+            # HOM-1007: a Codex step at 0 USD (no usage, or a model without a price) is unknown, not free
             if out.get("runner") == "codex" and not (o.get("cost") or {}).get("total"):
                 o.pop("cost", None)
                 o.pop("usage")

@@ -20,6 +20,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -286,7 +287,26 @@ class NodesTest(Base):
         self.assertEqual(step["outputs"]["tokens"],
                          {"input": 17470, "output": 5, "cacheRead": 13696, "cacheWrite": 0})
         self.assertEqual(run["tokensUsed"], {"input": 17470, "output": 5})
-        self.assertEqual(step["outputs"]["costUsd"], 0.0)
+        self.assertEqual(step["outputs"]["costUsd"], 0.0)  # a model without a price in task-cost
+
+    def test_codex_step_records_its_cost(self):
+        # HOM-747 A1, A2: tokens at the task-cost prices, cached input at its own price.
+        wf = graph([START, {"id": "a", "type": "agent", "runner": "codex", "model": "gpt-6.2-sol",
+                            "prompt": "x"}, OK, FAILED],
+                   [{"from": "start", "to": "a"}, {"from": "a.done", "to": "ok"},
+                    {"from": "a.failed", "to": "failed"}])
+        self.answers = [{"result": "OK", "events": [{"type": "turn.completed", "usage": {
+            "input_tokens": 200000, "cached_input_tokens": 150000, "cache_write_input_tokens": 10000,
+            "output_tokens": 1000}}]}]
+        run = self.engine(wf).walk()
+        want = (40000 * 2 + 150000 * 0.1 + 10000 * 2.5 + 1000 * 10) / 1e6
+        self.assertAlmostEqual(run["steps"][0]["outputs"]["costUsd"], want)
+        self.assertAlmostEqual(run["costUsd"], want)
+
+    def test_broken_price_table_keeps_the_codex_answer(self):
+        with mock.patch.object(silnik, "TASK_COST", "/nonexistent/task-cost"):
+            self.assertEqual(silnik.Engine.codex_cost("gpt-6.2-sol", {
+                "input": 5, "output": 5, "cacheRead": 0, "cacheWrite": 0}), 0.0)
 
     def test_codex_step_without_usage_keeps_zeros(self):
         # No events file (older run), a broken line or no turn.completed: zeros, the step's verdict
