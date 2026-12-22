@@ -3,7 +3,7 @@
 
 Modules are the folders of `.ai/modules/`. Rules (the word in brackets starts a list entry):
 - [path] code of a module, `.ai/infra/` or the smoke service names another module's repo folder (also
-  split: `"..", "paperless", "kod"`) or its folder on the host (`/opt/<module>`, `state.owns`),
+  split: `"..", "paperless", "kod"`, `parents[2] / "paperless"`) or its folder on the host (`/opt/<module>`, `state.owns`),
 - [mount], [env_file], [file] compose takes a file from another module's folder or from a parent of it,
 - [network], [volume] compose joins an external network, another container's network or an external volume,
 - [docker.sock] compose mounts the Docker socket,
@@ -23,7 +23,8 @@ A folder that no module.yaml lists in `state.owns` belongs to nobody (`/mnt/cruc
 `/mnt/crucial/zrzuty-stan`), so mounting it is not reported.
 
 shortcut: tailnet names (`*.ts.net`) are not mapped to modules, add them when module.yaml holds them;
-compose files of platform services (vaultwarden, bramka) are not checked, only modules are.
+compose files of platform services (vaultwarden, bramka) are not checked, only modules are;
+a module name that code keeps in a variable or builds at run time is not followed.
 
 Run: python3 .ai/platform/engine/checks/kod/check_isolation.py (from anywhere).
 """
@@ -55,6 +56,9 @@ TOKEN_ALIAS = {"HA": {"homeassistant"}, "WUD": {"metryki", "wud-krytyczne"}}
 SECRET = re.compile(r"TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|(?:^|_)(?:KEY|PASS|HASLO)(?:_|$)")
 SEP = r"""(?:/|["']\s*[,/]\s*["'])"""        # "/" or the gap in os.path.join("a", "b") and Path / "b"
 HOST_PATH = re.compile(r"(?<![\w.\-/}])/(?:opt|mnt/crucial|var/lib/docker/volumes)/[\w.\-/]*")
+HOST_SPLIT = re.compile(r"""(?<![\w.\-/}])(/opt|/mnt/crucial)/?["']\)*\s*[,/+]\s*["'](\w[\w.\-/]*)""")
+# a folder above the file: `.parent / "`, `.parents[2] / "`, `.parent.joinpath("`, `dirname(x), "`
+ABOVE = r"""(?:\.parent|\.parents\[[^\]\n]+\]|dirname\([^\n]*?\))\)*\s*(?:[/,]|\.joinpath\()\s*["']"""
 ADDRESS = re.compile(r"(?<![\w.])(192\.168\.51\.\d+|lab\.home)(?::(\d+))?(?![\w.]*\d)")
 PUB = "/opt/pub"
 
@@ -81,8 +85,11 @@ class Guard:
                                if f.startswith(MODULES) and f.count("/") > 2})
         alt = "|".join(re.escape(m) for m in sorted(self.modules, key=len, reverse=True)) or r"(?!)"
         self.name_re = re.compile(r"(?<![^\W_])(%s)(?![^\W_])" % alt)
-        self.repo_re = re.compile(r"""(?:modules|\.\.)%s(%s)(?![\w-])((?:/[\w.\-]+)+|(?:["']\s*[,/]\s*["'][\w.\-/]+)*)"""
-                                  % (SEP, alt))
+        # `<module>/kod` counts after any prefix, a bare `<module>` only after one that leaves the module
+        by_kod = r"(?<!/opt/)(?<![\w-])(?=(?:%s)(?:%s|\.)kod(?![\w-]))" % (alt, SEP)
+        self.repo_re = re.compile(
+            r"""(?:(?:modules|\.\.)%s|%s|%s)(%s)(?![\w-])((?:/[\w.\-]+)+|(?:["']\s*[,/]\s*["'][\w.\-/]+)*)"""
+            % (SEP, ABOVE, by_kod, alt))
         self.owns = {m: ["/opt/" + m] for m in self.modules}
         self.meta = {}
         self.ports = {}      # (ip, port) -> module
@@ -169,12 +176,16 @@ class Guard:
         return re.sub(r"\$\{(\w+)(?::?-([^}]*))?[^}]*\}|\$(\w+)",
                       lambda m: env.get(m.group(1) or m.group(3)) or m.group(2) or m.group(0), value)
 
+    def resolve(self, raw, module):
+        """Normal absolute host path of a compose source; relative ones start in /opt/<module>."""
+        raw = re.sub(r"^~(?=/|$)", "/root", self.expand(str(raw), module))
+        return "/" + posixpath.normpath(posixpath.join("/opt/" + module, raw)).lstrip("/")
+
     def source(self, rel, svc, rule, raw, mode=""):
         """One file or folder of the host that a compose file uses."""
         module = rel.split("/")[2]
         raw = str(raw)
-        path = posixpath.normpath(posixpath.join("/opt/" + module, self.expand(raw, module)))
-        path = "/" + path.lstrip("/")
+        path = self.resolve(raw, module)
         line = self.find_line(rel, raw, svc)
         shown = path + (":" + mode if mode else "")
         if path.endswith("/docker.sock"):
@@ -251,11 +262,18 @@ class Guard:
         line = self.find_line(rel, "metryki-rozmiary:")
         if svc.get("network_mode") != "none" or svc.get("networks"):
             self.hard.append("%s:%d: metryki-rozmiary must have `network_mode: none`" % (rel, line))
+        for key in ("extends", "volumes_from"):
+            if svc.get(key):
+                self.hard.append("%s:%d: metryki-rozmiary must not use %s, it hides mounts" % (rel, line, key))
         for v in svc.get("volumes") or []:
             src, mode = self.volume(v)
-            if src and src.startswith("/") and mode != "ro":
+            if not src:      # a named volume may be a host folder too
+                name = v.get("source") if isinstance(v, dict) else str(v).split(":")[0]
+                src = (((doc.get("volumes") or {}).get(name) or {}).get("driver_opts") or {}).get("device")
+            path = self.resolve(src, "metryki") if src else ""
+            if src and mode != "ro" and ("$" in path or not inside(path, "/opt/metryki")):
                 self.hard.append("%s:%d: metryki-rozmiary must mount %s with :ro" % (
-                    rel, self.find_line(rel, src, "metryki-rozmiary"), src))
+                    rel, self.find_line(rel, src, "metryki-rozmiary"), path))
 
     # --- text ---
 
@@ -278,6 +296,10 @@ class Guard:
         if not compose:      # compose() reads the mounts with their mode
             for m in HOST_PATH.finditer(text):
                 path = m.group(0).rstrip("/.")
+                if self.others(path, own):
+                    hit(m, "path", path)
+            for m in HOST_SPLIT.finditer(text):
+                path = "/".join(m.groups()).rstrip("/.")
                 if self.others(path, own):
                     hit(m, "path", path)
         if module:

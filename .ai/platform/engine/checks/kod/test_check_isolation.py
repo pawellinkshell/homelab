@@ -100,7 +100,7 @@ class Isolation(unittest.TestCase):
                  "alpha/kod/docker-compose.yml:9: [mount] web /opt/beta/state:ro")
 
     def test_relative_owned_and_parent_mounts(self):
-        for src in ("../beta/state", "./../../opt/beta", "/mnt/crucial/beta-data/x", "/mnt/crucial", "/opt", "${UNSET_DIR}"):
+        for src in ("../beta/state", "./../../opt/beta", "/mnt/crucial/beta-data/x", "/mnt/crucial", "/opt", "~/../opt/beta", "${UNSET_DIR}"):
             with self.subTest(src):
                 self.one(self.alpha("      - %s:/b\n" % src), "yml:9: [mount] web ")
 
@@ -118,12 +118,29 @@ class Isolation(unittest.TestCase):
     def test_import_from_another_module(self):
         for code in ('sys.path.insert(0, ".ai/modules/beta/kod")\n',
                      'sys.path.insert(0, os.path.join(HERE, "..", "..", "beta", "kod"))\n',
-                     'P = ROOT / "modules" / "beta" / "kod"\n'):
+                     'P = ROOT / "modules" / "beta" / "kod"\n',
+                     'sys.path.insert(0, str(Path(__file__).parents[2] / "beta" / "kod"))\n',
+                     'P = Path(__file__).resolve().parent.parent.parent / "beta" / "kod"\n',
+                     'P = HERE.parents[1].joinpath("beta", "kod")\n',
+                     'P = os.path.join(os.path.dirname(os.path.dirname(HERE)), "beta", "kod")\n',
+                     'P = MODS / "beta" / "kod"\n',
+                     'P = f"{MODS}/beta/kod"\n'):
             for name in ("run.py", "test_run.py"):
                 with self.subTest(code=code, name=name):
                     self.write(M + "alpha/kod/" + name, "import sys\n" + code)
                     self.one(self.errs(), name + ":2: [path] .ai/modules/beta/kod")
                     (self.root / M / "alpha/kod" / name).unlink()
+
+    def test_other_module_forms_without_kod(self):
+        for code, target in (('P = HERE.parents[1] / "beta" / "x.py"', ".ai/modules/beta/x.py"),
+                             ("from beta.kod import run", ".ai/modules/beta"),
+                             ('P = Path("/opt") / "beta" / "x"', "/opt/beta"),
+                             ('P = os.path.join("/mnt/crucial", "beta-data")', "/mnt/crucial/beta-data")):
+            with self.subTest(code):
+                self.write(M + "alpha/kod/run.py", code + "\n")
+                self.one(self.errs(), "run.py:1: [path] %s reaches" % target)
+        self.write(M + "alpha/kod/run.py", 'P = HERE.parents[1] / "alpha" / "kod"\nQ = HERE.parent / "betamax"\n')
+        self.assertEqual(self.errs(), [])
 
     def test_path_does_not_swallow_the_next_list_item(self):
         self.write(M + "alpha/kod/run.py", 'X = [".ai/modules/beta/kod/a.md", "ls"]\n')
@@ -181,6 +198,27 @@ class Isolation(unittest.TestCase):
         self.one(self.errs(), "yml:2: metryki-rozmiary must have `network_mode: none`")
         self.write(f, METRYKI.replace("/host/opt:ro", "/host/opt"))
         self.one(self.errs(), "yml:7: metryki-rozmiary must mount /opt with :ro")
+
+    def test_sizes_reader_mode_is_checked_on_the_resolved_path(self):
+        f = M + "metryki/kod/docker-compose.yml"
+        opt = "      - /opt:/host/opt:ro\n"
+        for src in ("..", "./../", "${R:-/opt}", "~/../opt"):
+            with self.subTest(src):
+                self.write(f, METRYKI.replace("/opt:/host/opt:ro", src + ":/host/opt"))
+                self.one(self.errs(), "yml:7: metryki-rozmiary must mount /opt with :ro")
+                self.write(f, METRYKI.replace("/opt:/host/opt:ro", src + ":/host/opt:ro"))
+                self.assertEqual(self.errs(), [])
+        for new, extra, text in (
+                ("      - type: bind\n        source: ..\n        target: /host/opt\n", "", "must mount /opt with :ro"),
+                ("      - ${R}:/host/opt\n", "", "with :ro"),
+                ("      - all:/host/opt\n", "volumes:\n  all:\n    driver_opts:\n      device: /opt\n", "must mount /opt with :ro"),
+                ("    volumes_from:\n      - metryki-stan\n", "", "must not use volumes_from")):
+            with self.subTest(new):
+                text_in = METRYKI.replace(opt, "") if "volumes_from" in new else METRYKI.replace(opt, new)
+                if "volumes_from" in new:
+                    text_in = text_in.replace("    network_mode: none\n", "    network_mode: none\n" + new)
+                self.write(f, text_in + extra)
+                self.assertTrue(any("metryki-rozmiary " + text in e or text in e for e in self.errs()), self.errs())
 
     # A5
     def test_known_violation_passes_until_mode_changes_or_it_is_fixed(self):
