@@ -8,7 +8,7 @@ generated: {by: claude-code/homelab, at: 2026-12-22T18:14:15Z}
 stale_after: "2027-02-11"
 sources:
   - {id: c-auto, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/wymiana/module.yaml#L6", x-homelab-sha: "bcec1beb6bb8"}
-  - {id: c-apps, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/pve-op/kod/policy.toml#L35-L37", x-homelab-sha: "0949f7802690"}
+  - {id: c-apps, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/pve-op/kod/policy.toml#L60-L62", x-homelab-sha: "0949f7802690"}
   - {id: c-appstacks, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/pr-flow/kod/klasy.json#L123-L125", x-homelab-sha: "a4fb4c00b4ea"}
 ---
 # Deploying image updates: wdroz.py, renowacja, Jev
