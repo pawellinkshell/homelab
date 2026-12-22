@@ -50,11 +50,12 @@ stacks = ["alpha"]
 [deploy]
 components = ["smoke"]
 """
-# sections that open PR #1560 adds; the guard must work with both shapes
-POLICY_1560 = POLICY + """[isolation]
-enforce = true
-[callers.alpha]
-ops = ["status"]
+# with the caller scope of HOM-2011, which says who may call and not what a module may ask for
+POLICY_CALLERS = POLICY + """[isolation]
+mode = "trial"
+[callers.platform]
+stacks = ["*"]
+ops = ["self-update"]
 """
 M = ci.MODULES
 
@@ -203,7 +204,7 @@ class Isolation(unittest.TestCase):
         self.one(self.errs(), "alpha/module.yaml:3: state.owns", "belongs to module beta")
 
     def test_host_ops_with_both_policy_shapes(self):
-        for policy in (POLICY, POLICY_1560):
+        for policy in (POLICY, POLICY_CALLERS):
             self.write(ci.POLICY, policy)
             for op, ok in (("status", True), ("app-deploy", True), ("snapshot", False), ("deploy", False), ("no-such-op", False)):
                 with self.subTest(op=op, shape=len(policy)):
