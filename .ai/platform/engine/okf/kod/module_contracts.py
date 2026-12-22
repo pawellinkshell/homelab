@@ -216,7 +216,10 @@ def _state(errors, where, state, services, others):
 
 def _sample(root, owner, entry):
     """What is wrong with the sample file of a valid publish entry, or None."""
-    text = _read(root, f"{owner}/{entry['sample']}")
+    try:
+        text = _read(root, f"{owner}/{entry['sample']}")
+    except (OSError, UnicodeDecodeError) as e:
+        return f"not a readable text file ({type(e).__name__})"
     if text is None:
         return "no such file"
     if len(text.encode()) > SAMPLE_MAX:

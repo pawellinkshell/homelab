@@ -9,5 +9,6 @@ state:
   owns:
     - /opt/metryki
   shared:
+    - /opt
     - /mnt/crucial
   databases: []

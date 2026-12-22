@@ -212,6 +212,12 @@ class Validate(unittest.TestCase):
                         f.write(text)
                     got = mc._sample(d, ".", entry)
                     self.assertTrue(got is None if problem is None else problem in got, got)
+            with open(os.path.join(d, "s.json"), "wb") as f:
+                f.write(b"\xff")
+            os.mkdir(os.path.join(d, "folder"))
+            for sample in ("s.json", "folder"):
+                with self.subTest(sample):
+                    self.assertIn("not a readable text file", mc._sample(d, ".", {"sample": sample, "schema": 1}))
 
     def test_duplicates_across_owners(self):
         other = ("deploy:\n  mode: auto\nbackup:\n  pbs:\n"
