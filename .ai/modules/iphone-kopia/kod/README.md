@@ -79,6 +79,8 @@ Na telefonie potwierdź kodem. Kod 0 oznacza, że hasło jest zmienione. Gdy sta
 
 Rekord parowania jest na WD12 (`/srv/iphone/lockdown`), więc przeżyje odtworzenie CT. Gdy iOS go unieważni (np. „Resetuj lokalizację i prywatność”), powtórz parowanie.
 
+Po zmianie mostka (`netmuxd` → `usbmuxd`, [HOM-1980](https://linear.app/pawel-linkshell-homelab/issue/HOM-1980)) porównaj nazwy: `ls /srv/iphone/lockdown /srv/iphone/kopia` i `idevice_id -l`. `iphone-kopia` wymaga dokładnie jednego rekordu `<UDID>.plist` (poza `SystemConfiguration.plist`). Gdy UDID różni się zapisem (np. bez myślników), najpierw skopiuj `lockdown/` obok, zmień nazwę starego rekordu na UDID z `idevice_id -l` i sprawdź `idevicepair -u <UDID> validate`. Jeśli to nie działa, przenieś stary rekord poza `lockdown/` i uruchom `iphone-kopia-paruj`. Katalog `kopia/<UDID>` też zmień na nowy UDID, inaczej `idevicebackup2` zrobi pełną kopię od zera (ok. 97 GB).
+
 ## Pierwsza pełna kopia
 
 Pierwsza kopia ma ok. 100–200 GB i nie zmieści się w wieczornym oknie. Zrób ją kablem przy włączonym ASUS-ie w dzień:

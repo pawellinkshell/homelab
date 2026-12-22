@@ -14,7 +14,8 @@ echo "Odblokuj iPhone'a. Gdy zapyta „Zaufać temu komputerowi?”, stuknij „
 udid=""
 for _ in $(seq 1 60); do
     udid=$(idevice_id -l 2>/dev/null | head -n1 || true)
-    if [[ -n "$udid" ]] && { [[ -s "$DATA/lockdown/$udid.plist" ]] || idevicepair -u "$udid" pair >/dev/null 2>&1; } \
+    # validate, not just the file: a record iOS invalidated is still on disk.
+    if [[ -n "$udid" ]] && { idevicepair -u "$udid" validate >/dev/null 2>&1 || idevicepair -u "$udid" pair >/dev/null 2>&1; } \
        && [[ -s "$DATA/lockdown/$udid.plist" ]]; then
         break
     fi

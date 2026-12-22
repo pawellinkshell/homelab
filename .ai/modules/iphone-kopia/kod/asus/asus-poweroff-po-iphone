@@ -15,8 +15,14 @@ SYSTEMD_RUN="${APPI_SYSTEMD_RUN:-systemd-run}"
 SLEEP="${APPI_SLEEP:-sleep}"
 PGREP="${APPI_PGREP:-pgrep}"
 
-# -x on the process name: iphone-kopia-noc shows as "iphone-kopia-no" and does not match.
-busy() { "$SYSTEMCTL" is-active -q "$UNIT" || "$PGREP" -x 'iphone-kopia|idevicebackup2' >/dev/null; }
+# The unit is Type=oneshot: "activating" (is-active exit 3) for its whole run, so read the
+# state word. -x on the process name: iphone-kopia-noc shows as "iphone-kopia-no", no match.
+busy() {
+    case "$("$SYSTEMCTL" is-active "$UNIT" 2>/dev/null)" in
+        active|activating|reloading|refreshing) return 0 ;;
+    esac
+    "$PGREP" -x 'iphone-kopia|idevicebackup2' >/dev/null
+}
 
 if [[ "${1:-}" == "--czekaj" ]]; then
     waited=0
