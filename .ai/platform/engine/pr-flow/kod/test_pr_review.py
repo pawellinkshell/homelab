@@ -217,6 +217,15 @@ class PrReviewTest(unittest.TestCase):
             "repos/{owner}/{repo}/issues/comments/555|"))
         self.assertIn("Recenzja Orca: PASS", (self.tmp / "patched").read_text())
 
+    def test_unpriced_tokens_are_an_unknown_cost(self):
+        """HOM-773 A1: tokens without USD are not a free review."""
+        for tokens, want in (({"input": 9, "output": 1}, "koszt nieznany)"), ({"input": 0, "output": 0}, "koszt $0.00)")):
+            run = run_rec()
+            run[0].update(costUsd=0.0, tokensUsed=tokens)
+            self.put(run)
+            self.assertEqual(self.run_pr("--result", "run1-0000").returncode, 0)
+            self.assertIn(want, (self.tmp / "comment").read_text())
+
     def test_same_run_leaves_comment_unedited(self):
         marker = "<!-- orca-pr-review run=run1-0000 sha=%s verdict=pass -->" % SHA
         old = {"id": 5, "html_url": "https://github.com/o/r/pull/87#issuecomment-5", "body": "x " + marker}
