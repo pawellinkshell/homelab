@@ -92,7 +92,8 @@ class KontekstTest(unittest.TestCase):
         self.assertEqual(K.path_agents("fix .ai/modules/spliit/kod/nginx.conf"), ["spliit"])
         b = K.build(K.targets([], "fix .ai/modules/spliit/kod/nginx.conf"))
         self.assertIn("--- .ai/modules/spliit/card.md ---", b)
-        self.assertIn("--- .ai/domains/papers-and-money/wiring.yaml ---", b)
+        self.assertIn("--- .ai/modules/spliit/agent/AGENT.md ---", b)
+        self.assertNotIn("--- .ai/domains/", b)
         self.assertIn("- Write only: .ai/modules/spliit/kod/**, .ai/modules/spliit/**.", b)
         self.assertIn("Service `spliit` (domain `papers-and-money`).", b)
 
@@ -181,7 +182,7 @@ class KontekstTest(unittest.TestCase):
         self.assertIn("- MCP servers: claude_ai_Linear, okf, paperless.", b)
         self.assertIn("  - barcode-dpi: ", b)
         for f in ("modules/paperless/card.md", "modules/paperless/generated.md",
-                  "domains/papers-and-money/wiring.yaml"):  # HOM-928: the module agent.yaml wins
+                  "modules/paperless/agent/AGENT.md"):  # HOM-928: the module agent.yaml wins
             self.assertIn(f"--- .ai/{f} ---", b)
         self.assertTrue(b.endswith("--- end of Bounded Context (HOM-381) ---\n"))
         self.assertLess(len(b), K.MAX_CHARS)
@@ -211,7 +212,27 @@ class KontekstTest(unittest.TestCase):
     def test_size_limit_lists_the_rest(self):
         b = K.build(K.targets(["paperless"]), max_chars=4000)
         self.assertNotIn("--- .ai/modules/paperless/card.md ---", b)
-        self.assertIn("Not included (size limit): .ai/modules/paperless/card.md", b)
+        omitted = b.split("Not included (size limit): ", 1)[1].split("; read them", 1)[0].split(", ")
+        self.assertIn(".ai/modules/paperless/card.md", omitted)
+
+    def test_module_block_is_a_leaf(self):  # HOM-1988 A1, A2: every module, live data
+        modules = sorted(p.parent.parent.name for p in (K.REPO / ".ai/modules").glob("*/agent/agent.yaml"))
+        self.assertTrue(modules)
+        for m in modules:
+            with self.subTest(module=m):
+                b = K.build([(m, "service", m)], memory=False)
+                self.assertNotIn("Not included (size limit)", b)
+                self.assertNotIn("--- .ai/domains/", b)
+                own = (K.REPO / f".ai/modules/{m}/agent/AGENT.md").read_text(encoding="utf-8").strip()
+                self.assertIn(f"--- .ai/modules/{m}/agent/AGENT.md ---\n{own}\n", b)
+
+    def test_domain_label_gets_the_domain_card(self):  # HOM-1988 A3
+        domains = {l: e["domain"] for l, e in K.mapping().items() if e.get("domain")}
+        self.assertLessEqual({"smart-home", "papers-and-money"}, set(domains))
+        for label, d in domains.items():
+            with self.subTest(label=label):
+                card = (K.REPO / f".ai/domains/{d}/card.md").read_text(encoding="utf-8").strip()
+                self.assertIn(f"--- .ai/domains/{d}/card.md ---\n{card}\n", K.build(K.targets([label])))
 
     def test_domain_block(self):
         b = K.build(K.targets(["smart-home"]))
