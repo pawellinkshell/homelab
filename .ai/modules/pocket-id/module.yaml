@@ -9,3 +9,9 @@ deploy:
   mode: manual
   why: 'Pocket ID migruje bazę SQLite przy starcie, app-rollback nie cofa bazy, a awaria blokuje logowanie do wszystkich usług'
 hoststats: {name: Pocket ID}
+state:
+  owns:
+    - /opt/pocket-id
+  shared: []
+  databases:
+    - {service: pocket-id, kind: sqlite, dump: none, restore_tested: null}

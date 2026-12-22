@@ -4,5 +4,18 @@ smoke:
   e2e:
     port: 8208
     expect: 'Navidrome'
-deploy: {mode: auto}
+deploy:
+  mode: auto
+  accepted_risk:
+    issue: HOM-1984
+    scope: minor
+    why: 'Navidrome keeps an SQLite database; no dump is taken right before a deploy, so a rollback after a migration may need the last nightly copy'
+    review_by: 2027-03-22
 hoststats: {name: Navidrome}
+state:
+  owns:
+    - /opt/navidrome
+  shared:
+    - /mnt/crucial/media/muzyka
+  databases:
+    - {service: navidrome, kind: sqlite, dump: none, restore_tested: null}

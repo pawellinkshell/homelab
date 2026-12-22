@@ -6,3 +6,8 @@ smoke:
     port: 8212
     expect: 'Wiedza'
 deploy: {mode: auto}
+state:
+  owns:
+    - /opt/wiedza
+  shared: []
+  databases: []
