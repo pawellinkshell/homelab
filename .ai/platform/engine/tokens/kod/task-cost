@@ -41,6 +41,8 @@ import time
 import urllib.parse
 import urllib.request
 
+import yaml
+
 HOME = os.path.expanduser("~")
 LANGFUSE_KEYS = os.environ.get("CU_LANGFUSE_KEYS", os.path.join(HOME, ".config/homelab/langfuse-ct103"))
 LANGFUSE_HOST = "http://192.168.51.27:3000"  # LANGFUSE_HOST= in the key file overrides it
@@ -50,9 +52,6 @@ MACHINES_104 = ("ct104", "orca")
 REJESTR = os.environ.get("CU_REJESTR") or os.path.join(
     HOME, "homelab/.claude/worktrees/main-ro/.ai/platform/engine/orca/kod/rejestr.py")
 RUN_LIMIT = 100000  # `rejestr runs` prints 20 by default; read them all
-# Orca steps name a model alias; the priced ids keep one name per model across sources.
-ORCA_MODELS = {"opus": "claude-opus-5-5", "fable": "claude-fable-5-2",
-               "sonnet": "claude-sonnet-5-5", "haiku": "claude-haiku-5-5"}
 GH = os.environ.get("CU_GH", os.path.join(HOME, ".local/bin/gh"))
 REPO = os.environ.get("CU_REPO", "pawellinkshell/homelab")
 OUT = os.environ.get("CU_TASKS_OUT", "/var/lib/claude-usage/tasks.json")
@@ -60,25 +59,10 @@ LEDGER = os.environ.get("CU_LEDGER", os.path.join(HOME, ".local/state/homelab/zd
 USAGE_JSON = os.environ.get("CU_USAGE_JSON", "/var/lib/claude-usage/usage.json")
 CI_TYPES = ("CI_FAILED", "verification.ci.failed")  # old and new ledger name (HOM-379)
 
-# USD per million tokens: input, output, cache write 5 min, cache write 1 h, cache read.
-# Opus, Fable and Sonnet fit the recorded costUsd per turn exactly (2026-11-13, HOM-175); the
-# 5-minute write is the usual 1.25 x input. All rows checked against the price list on 2026-11-30
-# (https://platform.claude.com/docs/en/about-claude/pricing, HOM-751). Copies in
-# .ai/platform/engine/tokens/kod/baseline.py and session-cost; test_price_tables_agree compares them.
-PRICES = {
-    "claude-opus-5-5": (4, 20, 5, 8, 0.2),
-    "claude-fable-5-2": (8, 40, 10, 16, 0.2),
-    "claude-sonnet-5-5": (2, 10, 2.5, 4, 0.1),
-    "claude-haiku-5-5": (0.1, 0.5, 0.125, 0.2, 0.01),
-    # Codex (HOM-747): https://developers.openai.com/api/docs/pricing, Standard, 2026-12-22; cache write
-    # columns = 30 min and 12 h. shortcut: no price over 272,000 input tokens per request (4/15), because
-    # `codex exec --json` gives usage per turn only; add it when Codex reports usage per request.
-    "gpt-6.2-sol": (2, 10, 2.5, 5, 0.1),
-}
-# Haiku 5.5: a request whose prompt (input, cache read and cache write) is over LONG_PROMPT
-# tokens pays PRICES_LONG for all its tokens, output too.
-LONG_PROMPT = 100_000
-PRICES_LONG = {"claude-haiku-5-5": (0.5, 2.5, 0.625, 1, 0.05)}
+# The only price list (HOM-2009); its header holds the contract. realpath: the installed copy has it beside too.
+PRICING_FILE = os.path.join(os.path.dirname(os.path.realpath(__file__)), "pricing.yaml")
+PRICE_KEYS = ("input", "output", "cache_write_5m", "cache_write_1h", "cache_read")
+CHECK_DAYS = 90
 KINDS = ("input", "output", "cache_read", "cache_write")
 ISSUE_RE = re.compile(r"\bhom-(\d+)", re.I)
 WORKTREE_RE = re.compile(r"/worktrees/(?:cf-)?hom-(\d+)", re.I)
@@ -142,52 +126,98 @@ def requests_of(model, u):
     return main + [(i.get("model") or "?", i) for i in its if i.get("type") == "advisor_message"]
 
 
-def line_cost(model, u):
+def load_pricing(path=PRICING_FILE):
+    with open(path, encoding="utf-8") as f:
+        data = yaml.safe_load(f)
+    entries = [e for rows in data["models"].values() for e in rows]
+    for day in [data["checked"]] + [e["effective_date"] for e in entries]:
+        if not isinstance(day, str) or not re.fullmatch(r"\d{4}-\d\d-\d\d", day):
+            raise ValueError("%s: a date must be a quoted 'YYYY-MM-DD' string: %r" % (path, day))
+    for rows in data["models"].values():
+        rows.sort(key=lambda e: e["effective_date"])
+    return data
+
+
+PRICING = load_pricing()
+# Orca steps name a model alias; the priced ids keep one name per model across sources.
+ORCA_MODELS = PRICING["aliases"]
+
+
+def utc_today():
+    return dt.datetime.now(dt.timezone.utc).date().isoformat()
+
+
+def stale_pricing(today=None):
+    """Warning text when nobody checked the price list for over CHECK_DAYS days, else None."""
+    today = today or utc_today()
+    age = (dt.date.fromisoformat(today) - dt.date.fromisoformat(PRICING["checked"])).days
+    if age <= CHECK_DAYS:
+        return None
+    return "task-cost: pricing.yaml checked %d days ago (%s), compare it with %s" % (
+        age, PRICING["checked"], PRICING["source"])
+
+
+def price_entry(model, day=None):
+    """The pricing.yaml entry in force on the usage day (default today), None for an unknown model."""
+    rows = PRICING["models"].get(model)
+    if not rows:
+        return None
+    day = (day or utc_today())[:10]
+    return next((e for e in reversed(rows) if e["effective_date"] <= day), rows[0])
+
+
+def price_row(model, u, day=None):
+    """Prices of one request in PRICE_KEYS order, None when the model or any of its prices is missing."""
+    e = price_entry(model, day)
+    if e and e.get("long_prompt") and prompt_tokens(u) > e["long_prompt"]["over"]:
+        e = e["long_prompt"]
+    row = [(e or {}).get(k) for k in PRICE_KEYS]
+    return row if all(isinstance(p, (int, float)) for p in row) else None
+
+
+def line_cost(model, u, day=None):
     """(USD of the priced requests, number of requests without a price) of one usage record."""
-    usd = [request_usd(m, r) for m, r in requests_of(model, u)]
+    usd = [request_usd(m, r, day) for m, r in requests_of(model, u)]
     return sum(x for x in usd if x is not None), usd.count(None)
 
 
-def line_usd(model, u):
+def line_usd(model, u, day=None):
     """Estimated USD of one transcript usage record, None if any of its models has no price."""
-    usd, unpriced = line_cost(model, u)
+    usd, unpriced = line_cost(model, u, day)
     return None if unpriced else usd
 
 
-def line_usd_by_type(model, u):
+def line_usd_by_type(model, u, day=None):
     """HOM-1535: line_usd split by token type, keyed like Langfuse usage_details (advisor requests
     under advisor_<type>); the values add up to line_usd. None if any of its models has no price."""
     out = {}
     for m, r in requests_of(model, u):
-        p = PRICES.get(m)
-        if p is None:
+        parts = request_parts(m, r, day)
+        if parts is None:
             return None
-        if prompt_tokens(r) > LONG_PROMPT:
-            p = PRICES_LONG.get(m, p)
-        cc = r.get("cache_creation") or {}
-        w5, w1 = int(cc.get("ephemeral_5m_input_tokens") or 0), int(cc.get("ephemeral_1h_input_tokens") or 0)
-        w1 += max(0, int(r.get("cache_creation_input_tokens") or 0) - w5 - w1)  # as request_usd
         pre = "advisor_" if r.get("type") == "advisor_message" else ""
-        for k, v in (("input", int(r.get("input_tokens") or 0) * p[0]),
-                     ("output", int(r.get("output_tokens") or 0) * p[1]),
-                     ("cache_read_input_tokens", int(r.get("cache_read_input_tokens") or 0) * p[4]),
-                     ("cache_creation_input_tokens", w5 * p[2] + w1 * p[3])):
-            out[pre + k] = out.get(pre + k, 0) + v / 1e6
+        for k, v in parts.items():
+            out[pre + k] = out.get(pre + k, 0) + v
     return out
 
 
-def request_usd(model, u):
-    p = PRICES.get(model)
+def request_parts(model, u, day=None):
+    p = price_row(model, u, day)
     if p is None:
         return None
-    if prompt_tokens(u) > LONG_PROMPT:
-        p = PRICES_LONG.get(model, p)
     cc = u.get("cache_creation") or {}
     w5, w1 = int(cc.get("ephemeral_5m_input_tokens") or 0), int(cc.get("ephemeral_1h_input_tokens") or 0)
-    rest = max(0, int(u.get("cache_creation_input_tokens") or 0) - w5 - w1)
-    w1 += rest  # no split given: Claude Code sessions here write 1 h cache
-    return (int(u.get("input_tokens") or 0) * p[0] + int(u.get("output_tokens") or 0) * p[1]
-            + w5 * p[2] + w1 * p[3] + int(u.get("cache_read_input_tokens") or 0) * p[4]) / 1e6
+    # no split given: Claude Code sessions here write 1 h cache
+    w1 += max(0, int(u.get("cache_creation_input_tokens") or 0) - w5 - w1)
+    return {"input": int(u.get("input_tokens") or 0) * p[0] / 1e6,
+            "output": int(u.get("output_tokens") or 0) * p[1] / 1e6,
+            "cache_read_input_tokens": int(u.get("cache_read_input_tokens") or 0) * p[4] / 1e6,
+            "cache_creation_input_tokens": (w5 * p[2] + w1 * p[3]) / 1e6}
+
+
+def request_usd(model, u, day=None):
+    parts = request_parts(model, u, day)
+    return None if parts is None else sum(parts.values())
 
 
 def langfuse_generations(timeout=60):
@@ -241,6 +271,25 @@ def observation_tokens(o):
     if not any(t.values()):
         t["input"] = total("total")  # CT 101 claude -p logs only a total
     return t
+
+
+def priced_at_read(o):
+    """HOM-2009: an observation imported before its model had a price gets it here, at the rate of
+    its day; Langfuse is not touched. Left without a price: only a token total (CT 101), advisor
+    tokens (their model is not recorded), and a model with a long-prompt price (an Orca step or an
+    advisor turn adds up many requests, the threshold is per request)."""
+    u, model, day = o.get("usageDetails") or {}, o.get("providedModelName") or o.get("model"), o["startTime"][:10]
+    if (o.get("totalCost") or not any(v for k, v in u.items() if k != "total")
+            or any(k.startswith("advisor_") and v for k, v in u.items())
+            or (price_entry(model, day) or {}).get("long_prompt")):
+        return o
+    t = observation_tokens(o)
+    w5 = int((o.get("metadata") or {}).get("cache_write_5m") or 0)
+    usd = request_usd(model, {
+        "input_tokens": t["input"], "output_tokens": t["output"], "cache_read_input_tokens": t["cache_read"],
+        "cache_creation_input_tokens": t["cache_write"],
+        "cache_creation": {"ephemeral_5m_input_tokens": w5}}, day)
+    return dict(o, totalCost=usd) if usd else o
 
 
 def new_usage():
@@ -468,7 +517,7 @@ def build(now, days, ledger=None, usage_json=None):
     runs = orca_runs()
     run_issue = {trace_id(r.get("id")): orca_issue(r, {}) for r in runs}
     pr_of_run = {trace_id(r.get("id")): orca_issue(r, pr_issue) for r in runs}
-    kept, dropped = dedupe(langfuse_generations(), runs)
+    kept, dropped = dedupe([priced_at_read(o) for o in langfuse_generations()], runs)
     per = usage_of(kept, run_issue, pr_of_run, since)
     out = []
     free_runs = 0
@@ -537,10 +586,7 @@ def build(now, days, ledger=None, usage_json=None):
         "days": days,
         "since": since.isoformat(timespec="seconds"),
         "note": note,
-        "prices_usd_per_mtok": {k: dict(zip(("input", "output", "cache_write_5m",
-                                             "cache_write_1h", "cache_read"), v))
-                                for k, v in list(PRICES.items())
-                                + [("%s >%d" % (k, LONG_PROMPT), v) for k, v in PRICES_LONG.items()]},
+        "prices_usd_per_mtok": price_table(),
         "tasks": out,
         "summary": summarize(out),
         "window": window,
@@ -553,6 +599,17 @@ def build(now, days, ledger=None, usage_json=None):
         },
     }
     return data, history(per, data["generated"], note)
+
+
+def price_table():
+    """Today's prices per model; a long-prompt price goes under `<model> ><threshold>`."""
+    out = {}
+    for model in PRICING["models"]:
+        e = price_entry(model)
+        out[model] = {k: e.get(k) for k in PRICE_KEYS}
+        if e.get("long_prompt"):
+            out["%s >%d" % (model, e["long_prompt"]["over"])] = {k: e["long_prompt"].get(k) for k in PRICE_KEYS}
+    return out
 
 
 def summarize(tasks):
@@ -592,6 +649,9 @@ def main(argv=None):
     ap.add_argument("--out", default=OUT)
     ap.add_argument("--print", action="store_true", help="print the JSON instead of writing it")
     a = ap.parse_args(argv)
+    stale = stale_pricing()
+    if stale:
+        print(stale, file=sys.stderr)
     data, everything = build(dt.datetime.now(dt.timezone.utc), a.days)
     if a.print:
         json.dump(data, sys.stdout, ensure_ascii=False, indent=1)

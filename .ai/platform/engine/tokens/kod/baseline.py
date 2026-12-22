@@ -14,31 +14,26 @@ Writes no prompt or answer text: only ids, workflow names, models, statuses and 
 Output is deterministic for the same input (sorted rows, no clock): `--csv`, `--json`,
 summary table on stdout (median and p90, nearest rank, per workflow and model).
 USD in transcript rows is an estimate at API list prices; Orca rows carry the cost the
-CLI reported (`total_cost_usd`).
+CLI reported (`total_cost_usd`). A row with any cost missing has cost_usd empty (null in JSON),
+never 0; the summary takes USD from the other rows and counts it in cost_unknown.
 """
 import argparse
 import collections
 import csv
 import glob
+import importlib.machinery
+import importlib.util
 import json
 import math
 import os
 import re
 import sys
 
-# USD per million tokens: input, output, cache write 5 min, cache write 1 h, cache read
-# (same table as .ai/platform/engine/tokens/kod/task-cost; its test_price_tables_agree compares them).
-PRICES = {
-    "claude-opus-5-5": (4, 20, 5, 8, 0.2),
-    "claude-fable-5-2": (8, 40, 10, 16, 0.2),
-    "claude-sonnet-5-5": (2, 10, 2.5, 4, 0.1),
-    "claude-haiku-5-5": (0.1, 0.5, 0.125, 0.2, 0.01),
-    "gpt-6.2-sol": (2, 10, 2.5, 5, 0.1),
-}
-# Haiku 5.5: a request whose prompt (input, cache read and cache write) is over LONG_PROMPT
-# tokens pays PRICES_LONG for all its tokens, output too.
-LONG_PROMPT = 100_000
-PRICES_LONG = {"claude-haiku-5-5": (0.5, 2.5, 0.625, 1, 0.05)}
+# Prices and the split into billed requests come from task-cost (pricing.yaml, HOM-2009).
+loader = importlib.machinery.SourceFileLoader(
+    "task_cost", os.path.join(os.path.dirname(os.path.realpath(__file__)), "task-cost"))
+tc = importlib.util.module_from_spec(importlib.util.spec_from_loader("task_cost", loader))
+loader.exec_module(tc)
 FIELDS = ("source", "run_id", "workflow", "model", "models", "status", "end", "success",
           "started", "agent_steps", "steps_with_usage", "retries", "turns", "requests",
           "tool_calls", "input", "cache_read", "cache_write", "output", "thinking",
@@ -58,8 +53,27 @@ def short_model(name):
 
 def model_label(costs):
     """`opus` for one model, `opus+sonnet` (by cost, then name) for several, `?` for none."""
-    names = sorted(costs, key=lambda m: (-costs[m], m))
+    names = sorted(costs, key=lambda m: (-(costs[m] or 0), m))
     return "+".join(dict.fromkeys(short_model(m) for m in names)) or "?"
+
+
+def number(value):
+    """A reported cost as float; None (unknown) when it is missing or not a number."""
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+def add(total, cost):
+    """Sum that stays None (unknown) once any part is unknown."""
+    return None if total is None or cost is None else total + cost
+
+
+def rounded(cost):
+    return None if cost is None else round(cost, 6)
+
+
+def models_text(costs):
+    return ";".join("%s:%s" % (m, "unknown" if costs[m] is None else "%.4f" % costs[m])
+                    for m in sorted(costs))
 
 
 def read_jsonl(path):
@@ -93,7 +107,7 @@ def step_usage(path):
     if thinking is None:
         thinking = sum(int(v.get("thinkingTokens") or 0) for v in mu.values())
     return {
-        "models": {k: float(v.get("costUSD") or 0) for k, v in mu.items()},
+        "models": {k: number(v.get("costUSD")) for k, v in mu.items()},
         "input": int(u.get("input_tokens") or 0),
         "cache_read": int(u.get("cache_read_input_tokens") or 0),
         "cache_write": int(u.get("cache_creation_input_tokens") or 0),
@@ -102,7 +116,7 @@ def step_usage(path):
         "turns": int(result.get("num_turns") or 0),
         "requests": len(msgs - {None}),
         "tool_calls": len(tools - {None}),
-        "cost_usd": float(result.get("total_cost_usd") or 0),
+        "cost_usd": number(result.get("total_cost_usd")),
         "is_error": bool(result.get("is_error")),
     }
 
@@ -136,7 +150,7 @@ def add_steps(row, steps, costs):
                   "requests", "tool_calls"):
             row[k] += s[k]
         for m, c in s["models"].items():
-            costs[m] += c
+            costs[m] = add(costs.get(m, 0.0), c)
 
 
 def orca_rows(runs_dir, results):
@@ -154,18 +168,18 @@ def orca_rows(runs_dir, results):
         per_node = collections.Counter(s.get("id") for s in agent)
         row.update(status=run.get("status") or "", end=run.get("end") or "",
                    started=run.get("createdAt") or "", agent_steps=len(agent),
-                   cost_usd=round(float(run.get("costUsd") or 0), 6),
+                   cost_usd=None if run.get("stepsWithoutCost") else rounded(number(run.get("costUsd"))),
                    retries=sum(n - 1 for n in per_node.values()))
         row["success"] = int(row["status"] == "done")
-        costs = collections.Counter()
+        costs = {}
         # A repeated node overwrites its step file: only its last execution has detail.
         add_steps(row, [step_usage(results[rid][n]) for n in sorted(per_node)
                         if n in results.get(rid, {})], costs)
         for s in agent:  # models of steps without a file (codex, or file gone)
             o = s.get("outputs") or {}
             if o.get("model") and not any(short_model(o["model"]) == short_model(m) for m in costs):
-                costs[o["model"]] += float(o.get("costUsd") or 0)
-        row["models"] = ";".join("%s:%.4f" % (m, costs[m]) for m in sorted(costs))
+                costs[o["model"]] = number(o.get("costUsd"))
+        row["models"] = models_text(costs)
         row["model"] = model_label(costs)
         rows.append(row)
     for rid in sorted(set(results) - seen):  # step files of runs no longer in the registry
@@ -174,12 +188,15 @@ def orca_rows(runs_dir, results):
         m = WT_RE.search(first)
         row = empty("orca-file", rid, m.group(1) if m else "?")
         steps = [step_usage(nodes[n]) for n in sorted(nodes)]
-        costs = collections.Counter()
+        costs = {}
         add_steps(row, steps, costs)
-        row.update(agent_steps=len(nodes), cost_usd=round(sum(s["cost_usd"] for s in steps if s), 6),
+        cost = 0.0
+        for s in steps:  # a file without a result event has no known cost
+            cost = add(cost, s and s["cost_usd"])
+        row.update(agent_steps=len(nodes), cost_usd=rounded(cost),
                    status="unknown", end="",
                    success=int(all(s and not s["is_error"] for s in steps)))
-        row["models"] = ";".join("%s:%.4f" % (k, costs[k]) for k in sorted(costs))
+        row["models"] = models_text(costs)
         row["model"] = model_label(costs)
         rows.append(row)
     return rows
@@ -195,33 +212,11 @@ def session_class(text):
     return "owner"
 
 
-def requests_of(model, u):
-    """As task-cost requests_of (HOM-1081): one (model, usage) per billed request."""
-    its = u.get("iterations") or []
-    main = [(model, i) for i in its if i.get("type") == "message"] or [(model, u)]
-    return main + [(i.get("model") or "?", i) for i in its if i.get("type") == "advisor_message"]
-
-
-def usd(model, u):
-    """USD of one request; split a transcript record with requests_of first."""
-    p = PRICES.get(model)
-    if p is None:
-        return 0.0
-    if sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_read_input_tokens",
-                                        "cache_creation_input_tokens")) > LONG_PROMPT:
-        p = PRICES_LONG.get(model, p)
-    cc = u.get("cache_creation") or {}
-    w5, w1 = int(cc.get("ephemeral_5m_input_tokens") or 0), int(cc.get("ephemeral_1h_input_tokens") or 0)
-    w1 += max(0, int(u.get("cache_creation_input_tokens") or 0) - w5 - w1)
-    return (int(u.get("input_tokens") or 0) * p[0] + int(u.get("output_tokens") or 0) * p[1]
-            + w5 * p[2] + w1 * p[3] + int(u.get("cache_read_input_tokens") or 0) * p[4]) / 1e6
-
-
 def transcript_rows(root):
     rows = []
     for path in sorted(glob.glob(os.path.join(root, "*", "*.jsonl"))):
         sid = os.path.basename(path)[:-6]
-        cls, seen, tools, costs = None, set(), set(), collections.Counter()
+        cls, seen, tools, costs = None, set(), set(), {}
         row = empty("transcript", sid, "other")
         for d in read_jsonl(path):
             if d.get("isSidechain"):
@@ -246,19 +241,19 @@ def transcript_rows(root):
             seen.add(key)
             row["started"] = row["started"] or d.get("timestamp") or ""
             row["requests"] += 1
-            for name, r in requests_of(model, u):
+            for name, r in tc.requests_of(model, u):
                 row["input"] += int(r.get("input_tokens") or 0)
                 row["cache_read"] += int(r.get("cache_read_input_tokens") or 0)
                 row["cache_write"] += int(r.get("cache_creation_input_tokens") or 0)
                 row["output"] += int(r.get("output_tokens") or 0)
-                costs[name] += usd(name, r)
+                costs[name] = add(costs.get(name, 0.0), tc.request_usd(name, r, d.get("timestamp")))
             row["thinking"] += int((u.get("output_tokens_details") or {}).get("thinking_tokens") or 0)
         if not row["requests"]:
             continue
         row.update(workflow=cls or "other", status="unknown", success="",
                    tool_calls=len(tools - {None}), turns=row["requests"],
-                   cost_usd=round(sum(costs.values()), 6),
-                   models=";".join("%s:%.4f" % (k, costs[k]) for k in sorted(costs)),
+                   cost_usd=None if None in costs.values() else rounded(sum(costs.values())),
+                   models=models_text(costs),
                    model=model_label(costs))
         rows.append(row)
     return rows
@@ -282,7 +277,7 @@ def median(values):
 def summarize(rows, include_probes=False):
     groups = collections.defaultdict(list)
     for r in rows:
-        if r["cost_usd"] <= 0 and not r["requests"]:
+        if r["cost_usd"] is not None and r["cost_usd"] <= 0 and not r["requests"]:
             continue  # no agent work: cancelled before a step, codex only, gate probes
         if not include_probes and r["workflow"].startswith("proba"):
             continue
@@ -292,9 +287,13 @@ def summarize(rows, include_probes=False):
         known = [r["success"] for r in rs if r["success"] != ""]
         g = {"source": src, "workflow": wf, "model": model, "n": len(rs),
              "success_rate": round(sum(known) / len(known), 3) if known else None,
-             "retries_total": sum(r["retries"] for r in rs)}
+             "retries_total": sum(r["retries"] for r in rs),
+             "cost_unknown": sum(r["cost_usd"] is None for r in rs)}
         for k in NUMS:
-            vals = [r[k] for r in rs]
+            vals = [r[k] for r in rs if r[k] is not None]
+            if not vals:  # only cost_usd can be unknown
+                g[k] = {"median": None, "p90": None, "total": None}
+                continue
             g[k] = {"median": round(median(vals), 4), "p90": round(pct(vals, 90), 4),
                     "total": round(sum(vals), 4)}
         out.append(g)
@@ -311,9 +310,13 @@ def table(summary):
     lines = [head, "|" + "---|" * 11]
     for g in summary:
         ok = "–" if g["success_rate"] is None else "%d%%" % round(100 * g["success_rate"])
-        lines.append("| %s | %s | %s | %d | %s | %.2f / %.2f | %s | %s | %s (%s) | %g | %d |" % (
+        usd = "unknown" if g["cost_usd"]["median"] is None else "%.2f / %.2f" % (
+            g["cost_usd"]["median"], g["cost_usd"]["p90"])
+        if g["cost_unknown"]:
+            usd += " (%d of %d without cost)" % (g["cost_unknown"], g["n"])
+        lines.append("| %s | %s | %s | %d | %s | %s | %s | %s | %s (%s) | %g | %d |" % (
             g["source"], g["workflow"], g["model"], g["n"], ok,
-            g["cost_usd"]["median"], g["cost_usd"]["p90"],
+            usd,
             fmt_k(g["input"]["median"] + g["cache_read"]["median"]),
             fmt_k(g["cache_write"]["median"]), fmt_k(g["output"]["median"]),
             fmt_k(g["thinking"]["median"]), g["tool_calls"]["median"], g["retries_total"]))

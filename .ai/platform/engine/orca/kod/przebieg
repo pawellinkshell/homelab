@@ -148,9 +148,16 @@ def detach(run, orca):
     return 3
 
 
+def cost_text(run):
+    """`cost 0.1234 USD`, `cost unknown`, or the known part and the steps without a cost."""
+    cost, missing = run.get("costUsd"), run.get("stepsWithoutCost") or 0
+    text = "cost unknown" if cost is None else "cost %.4f USD" % cost
+    return text + (", %d steps without cost" % missing if missing else "")
+
+
 def finish(run):
-    print("run %s %s (end %s, cost %.4f USD)%s" % (
-        run["id"], run["status"], run["end"], run["costUsd"],
+    print("run %s %s (end %s, %s)%s" % (
+        run["id"], run["status"], run["end"], cost_text(run),
         ": " + run["error"] if run.get("error") else ""))
     return 0 if run["status"] == "done" else 1
 

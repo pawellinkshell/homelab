@@ -79,11 +79,16 @@ class SessionCost(unittest.TestCase):
         out = turn("claude-haiku-5-5", it("message", 10_000_000, 60_000), it("message", 10_000_000, 60_000))
         self.assertIn("cost=$10 ", out)
 
-    def test_older_haiku_keeps_its_price(self):
+    def test_model_without_a_price_is_unknown(self):
+        # HOM-2009 A3: no price in pricing.yaml = unknown, not 0 and not the price of a newer Haiku.
         ts = "2026-11-17T16:00:00Z"
-        out = self.run_script({"a": [user(ts, "hej"), asst(ts, "m1", "claude-haiku-4-5", 10_000_000)]},
-                              "2026-11-17T00:00")
-        self.assertIn("cost=$50 ", out)
+        old = asst(ts, "m1", "claude-haiku-4-5", 10_000_000)
+        out = self.run_script({"a": [user(ts, "hej"), old]}, "2026-11-17T00:00")
+        self.assertIn("cost=unknown $/call=unknown ", out)
+        self.assertIn("cost unknown for 1 requests", out)
+        out = self.run_script({"a": [user(ts, "hej"), old, asst(ts, "m2")]}, "2026-11-17T00:00")
+        self.assertIn("calls=2 cost=$20 $/call=20.0000 ", out)
+        self.assertIn("cost unknown for 1 requests", out)
 
     def test_since_bounds_calls_and_prompts(self):
         out = self.run_script({"a": [

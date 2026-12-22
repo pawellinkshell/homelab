@@ -69,17 +69,36 @@ Kolejne wersje: `ssh pve-op deploy tokens` (komponent w `.ai/platform/services/p
 - Na zadanie: tokeny (wejście, wyjście, odczyt i zapis cache), USD razem, według źródła (`by_source`) i za okno (`usd_window`), model, liczba sesji, przebiegów, rund recenzji i ponowień. Typ zadania wynika z plików zmienionych w PR: agenci, usługi, skrypty, dokumentacja, inne.
 - Raport tygodniowy `agent-eval` w CT 104 (Orca, poniedziałek 10:00) pobiera `tasks.json` i raz w tygodniu (najwyżej co 6 dni) publikuje sekcję „Koszt zadań agentów” w [HOM-1177](https://linear.app/pawel-linkshell-homelab/issue/HOM-1177). Szczegóły: [.ai/modules/agent-eval/kod/README.md](../../../../modules/agent-eval/kod/README.md).
 
-**USD to szacunek, nie wydatek.** Kwoty liczone są po cennikach API (USD za mln tokenów):
+**USD to szacunek, nie wydatek.** Subskrypcja pokrywa całe to zużycie. Realny wydatek to tylko dodatkowe kredyty (extra usage) z kafelka.
 
-| Model | Wejście | Wyjście | Zapis cache 5 min | Zapis cache 1 h | Odczyt cache |
-|---|---|---|---|---|---|
-| Opus 5.5 | 4 | 20 | 5 | 8 | 0,2 |
-| Fable 5.2 | 8 | 40 | 10 | 16 | 0,2 |
-| Sonnet 5.5 | 2 | 10 | 2,5 | 4 | 0,1 |
-| Haiku 5.5, prompt do 100 000 tokenów | 0,1 | 0,5 | 0,125 | 0,2 | 0,01 |
-| Haiku 5.5, prompt powyżej 100 000 tokenów | 0,5 | 2,5 | 0,625 | 1 | 0,05 |
+### Cennik: jeden plik ([HOM-2009](https://linear.app/pawel-linkshell-homelab/issue/HOM-2009))
 
-Ceny Opus, Fable i Sonnet zgadzają się z zapisanym `costUsd` dla tych samych tokenów (test `test_prices_match_recorded_turns`). Wszystkie wiersze sprawdzone 30 listopada 2026 z [cennikiem Anthropic](https://platform.claude.com/docs/en/about-claude/pricing) ([HOM-751](https://linear.app/pawel-linkshell-homelab/issue/HOM-751)). W Haiku do progu liczy się cały prompt żądania razem z cache, a po jego przekroczeniu wyższa stawka obejmuje wszystkie tokeny żądania, także wyjście. Kopie tabeli są w `.ai/platform/engine/tokens/kod/baseline.py` i `session-cost`; zgodność sprawdza test `test_price_tables_agree`. Subskrypcja pokrywa całe to zużycie. Realny wydatek to tylko dodatkowe kredyty (extra usage) z kafelka.
+Stawki API (USD za mln tokenów) są tylko w [`pricing.yaml`](pricing.yaml). Czyta go `task-cost`, a przez niego `baseline.py`, `session-cost`, `handoff-cost`, `langfuse-import`, `langfuse-zrodla`, hook `cache-guard.py` i `silnik.py` (kroki Codex). Nikt nie ma własnej kopii (test `test_one_price_list`).
+
+- **Nowy model albo nowa cena:** wpis w `models` z `effective_date` w cudzysłowie; stary wpis zostaje. Zużycie bierze stawkę z dnia zużycia, a starsze od pierwszego wpisu bierze pierwszy. Alias (`opus`, `sonnet`…) zmienia się w `aliases`.
+- **Nieznany model albo brak ceny:** `unknown` („nieznany”), nigdy 0 i nigdy cena innego modelu. Dotyczy to też Haiku 4.5, które wcześniej miało cenę tylko w `session-cost`.
+- **Haiku 5.5:** gdy prompt żądania razem z cache ma ponad 100 000 tokenów, wyższa stawka obejmuje całe żądanie, także wyjście. Równo 100 000 to jeszcze stawka zwykła.
+- **`checked` starszy niż 90 dni:** `task-cost` wypisuje ostrzeżenie na stderr i działa dalej. Data jest jedna na plik i dotyczy modeli Claude; `gpt-6.2-sol` ma źródło i dzień sprawdzenia tylko w komentarzu, więc przy każdej zmianie `checked` sprawdź też jego cenę.
+- Ceny Opus, Fable i Sonnet zgadzają się z zapisanym `costUsd` dla tych samych tokenów (test `test_prices_match_recorded_turns`).
+- Czytniki wymagają PyYAML (`python3-yaml`). Bez niego `cache-guard.py` tylko pomija kwotę w komunikacie, `silnik.py` zapisuje koszt kroku Codex jako nieznany (`null`, powód na stderr), a pozostałe kończą się błędem `ModuleNotFoundError`. Żaden nie podaje wtedy 0.
+
+### Plan uzupełnienia kosztu 5.6 w Langfuse (ręczny, nic go nie uruchamia)
+
+Odpowiedzi modeli 5.6 zaimportowane przed wdrożeniem HOM-2009 mają w Langfuse tokeny, ale nie mają kosztu. `task-cost` wycenia je przy odczycie, więc `tasks.json` i `tasks-all.json` są poprawne bez ponownej wysyłki. Bez kosztu zostają tylko wykresy w samym Langfuse. Przy odczycie nie da się wycenić Haiku (próg liczy się na żądanie), tur z doradcą i wpisów CT 101 z samą sumą tokenów.
+
+**Dlaczego nie automatycznie:** wysyłka z tym samym id dodaje w Langfuse drugi wiersz. Do czasu scalenia części w ClickHouse wykresy liczą taki wpis podwójnie. Agent nie ma dostępu do ClickHouse, więc scala właściciel.
+
+Kroki, gdy zdecydujesz, że wykresy mają pokazywać te kwoty (osobne zgłoszenie):
+
+1. Policz zakres samym odczytem: obserwacje modeli `claude-opus-5-6` i `claude-sonnet-5-6` z tokenami i bez `totalCost`, z podziałem na źródło i dzień. Gdy wyjdzie zero, koniec.
+2. Zapisz listę id oraz wartości przed zmianą (tokeny, model, czas startu, środowisko).
+3. Zatrzymaj importery na czas wysyłki, żeby nie dopisywały do tych samych śladów.
+4. Wyślij próbę: jeden ślad z tymi samymi id, czasem startu i polami, z dodanym `cost_details` według stawki z dnia zużycia. Porównaj pole po polu.
+5. Wyślij resztę partiami, po jednym źródle.
+6. Właściciel od razu po wysyłce uruchamia w ClickHouse `OPTIMIZE TABLE … PARTITION ID '202612' FINAL` dla `events_full` i `events_core`. Najpierw sprawdza wolne miejsce na dysku CT 110.
+7. Sprawdź, że każde id ma jeden wiersz, a suma tokenów jest taka jak w kroku 2. Włącz importery.
+
+**Etykiety Orca:** alias `opus` i `sonnet` oznacza teraz 5.6. Ponowna wysyłka przebiegu Orca sprzed 22 grudnia 2026 podpisałaby go jako 5.6, choć działał na 5.5. Ceny obu wersji są równe, ale nazwa byłaby błędna, więc przebiegi sprzed tej daty trzeba pominąć.
 
 **Wpływ na raporty ([HOM-751](https://linear.app/pawel-linkshell-homelab/issue/HOM-751)).** Do 30 listopada 2026 Haiku liczono po 1/5 USD, więc zawyżano jego koszt. Transkrypcje laptopa z 27–30 listopada (starszych tam nie ma): 43 żądania, w tym 2 powyżej progu, 1,25 USD po starych cenach i 0,23 USD po nowych (5,4 razy mniej). Raport CT 103 z 30 listopada (7 dni): Haiku w 4 zadaniach, razem 0,30 USD po starych cenach z 836,96 USD wszystkich zadań, czyli 0,04%, więc suma raportu prawie się nie zmienia. Nowej kwoty dla CT 103 nie da się policzyć z `tasks.json`, bo nie ma w nim podziału na żądania, od którego zależy próg.
 
@@ -87,7 +106,7 @@ Ceny Opus, Fable i Sonnet zgadzają się z zapisanym `costUsd` dla tych samych t
 
 Narzędzia do pomiaru zużycia tokenów przez pracę agentów, uruchamiane ręcznie (nic ich nie wywołuje z timera):
 
-- `baseline.py`: punkt odniesienia tokenów i kosztu według przepływu i modelu, z rejestru przebiegów Orki i transkryptów (opis w [.ai/platform/engine/tokens/kod/baseline-tokenow.md](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/tokens/kod/baseline-tokenow.md)). Tabela cen jest kopią tej z `.ai/platform/engine/tokens/kod/task-cost`; zgodność sprawdza `test_price_tables_agree`.
+- `baseline.py`: punkt odniesienia tokenów i kosztu według przepływu i modelu, z rejestru przebiegów Orki i transkryptów (opis w [.ai/platform/engine/tokens/kod/baseline-tokenow.md](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/tokens/kod/baseline-tokenow.md)). Ceny bierze z `pricing.yaml` przez `task-cost`.
 - `aag_bench/`: benchmark gramatyki poleceń agentów (opis w [.ai/platform/engine/tokens/kod/benchmark-aag-2026-11.md](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/tokens/kod/benchmark-aag-2026-11.md)).
 
 ```

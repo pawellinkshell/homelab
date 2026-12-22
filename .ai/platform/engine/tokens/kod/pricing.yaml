@@ -1,0 +1,53 @@
+# USD per 1M tokens, API list prices (on a subscription this is an estimate, not a bill).
+#
+# Contract
+# - Read only by the loader in task-cost. Through task-cost: baseline.py, session-cost, handoff-cost,
+#   langfuse-import, langfuse-zrodla, .claude/hooks/cache-guard.py, silnik.py. Nobody keeps a copy.
+# - Modules never read this file (a leaf does not depend on the platform). The 3 copies of claude_koszty.py
+#   do no price arithmetic; they still log a missing total_cost_usd as 0 (HOM-2010 makes it null). Their
+#   readers langfuse-zrodla and claude-usage already keep null as unknown.
+# - Unknown model or missing price = `unknown`. Never 0, never the price of another model.
+# - Dates are quoted strings 'YYYY-MM-DD' and compare as strings.
+# - effective_date = the day we confirmed the price, not the release day. Usage takes the newest entry
+#   with effective_date <= usage day; usage older than the first entry takes the first entry.
+# - long_prompt.over is strict: prompt tokens > over (exactly 100000 pays the base price). Prompt = input +
+#   cache reads + cache writes of ONE request; above it every token of that request pays the long price.
+#   Models without long_prompt have no threshold (checked: Opus, Sonnet, Fable; flat up to 1M tokens).
+# - `checked` older than 90 days = warning, not FAIL (a date must not break an unrelated PR).
+# - 5.6 usage imported before this file has no cost in Langfuse: task-cost prices it at read time. Never
+#   re-send it on your own: the same ids make duplicate rows until OPTIMIZE FINAL (plan: README.md).
+source: https://platform.claude.com/docs/en/about-claude/pricing
+checked: '2026-12-22'    # the Claude models; the Codex entry names its own source and day
+classes: {cheap: haiku, balanced: sonnet, deep: opus}   # class -> alias
+aliases:            # alias -> id; a new model = one change here + an entry in models
+  haiku: claude-haiku-5-5
+  sonnet: claude-sonnet-5-6
+  opus: claude-opus-5-6
+  fable: claude-fable-5-2
+models:             # list per model: a new price = a new entry with a new date, the old one stays
+  claude-opus-5-6:
+    - {effective_date: '2026-12-22', input: 4, output: 20, cache_write_5m: 5, cache_write_1h: 8, cache_read: 0.2}
+  claude-opus-5-5:
+    - {effective_date: '2026-11-30', input: 4, output: 20, cache_write_5m: 5, cache_write_1h: 8, cache_read: 0.2}
+  claude-sonnet-5-6:
+    - {effective_date: '2026-12-22', input: 2, output: 10, cache_write_5m: 2.5, cache_write_1h: 4, cache_read: 0.1}
+  claude-sonnet-5-5:
+    - {effective_date: '2026-11-30', input: 2, output: 10, cache_write_5m: 2.5, cache_write_1h: 4, cache_read: 0.1}
+  claude-haiku-5-5:
+    - effective_date: '2026-11-30'
+      input: 0.1
+      output: 0.5
+      cache_write_5m: 0.125
+      cache_write_1h: 0.2
+      cache_read: 0.01
+      long_prompt: {over: 100000, input: 0.5, output: 2.5, cache_write_5m: 0.625, cache_write_1h: 1, cache_read: 0.05}
+  claude-fable-5-2:   # off_class: critique and advisor only
+    # cache_read is 0.025x input here (Opus/Sonnet 0.05x, Haiku 0.1x): confirmed at the source, not a typo
+    - {effective_date: '2026-11-30', input: 8, output: 40, cache_write_5m: 10, cache_write_1h: 16, cache_read: 0.2}
+
+  # Codex (HOM-747): https://developers.openai.com/api/docs/pricing, Standard, checked 2026-12-22.
+  # cache_write_5m / cache_write_1h hold the 30 min and 12 h cache write prices.
+  # shortcut: no long_prompt over 272000 input tokens (input 4, output 15): `codex exec --json` gives usage
+  # per turn only; add it when Codex reports usage per request.
+  gpt-6.2-sol:
+    - {effective_date: '2026-12-22', input: 2, output: 10, cache_write_5m: 2.5, cache_write_1h: 5, cache_read: 0.1}

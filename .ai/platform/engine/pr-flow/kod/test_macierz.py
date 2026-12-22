@@ -195,15 +195,52 @@ class BudgetTest(unittest.TestCase):
 
     def test_budget_rule_blocks_and_is_logged(self):
         inputs = copy.deepcopy(BASE)
+        for e in inputs["events"]:
+            e["data"]["cost_usd"] = 0.1
         inputs["events"] += [self.end(5, f"r{n:07d}", 0.1) for n in range(9)]
         inputs["events"] += [ev("RUN_STARTED", 6)] * 13
         r = rows(inputs)
         self.assertEqual((r["HOM-5"]["status"], rules(r["HOM-5"])[0]), ("blocked", "budget"))
         self.assertEqual([x["detail"] for x in r["HOM-6"]["reasons"] if x["rule"] == "budget"],
                          ["13 sesji > 12"])
-        self.assertNotIn("budget", rules(r["HOM-10"]))  # 5 reviews, 0 cost: under the limit
+        self.assertNotIn("budget", rules(r["HOM-10"]))  # 5 reviews, 0.50 USD: under the limit
         logged = dict((i, d) for t, i, d in mz.changes(list(r.values()), []))
         self.assertIn("budget: 9 przebiegów > 8", logged["HOM-5"]["key"]["reasons"])
+
+    def test_missing_cost_is_unknown_and_fails_closed(self):
+        # HOM-2009 A4: null or absent run cost keeps the known sum and a count; over 1 such run blocks
+        absent = self.end(1, "bbbbbbbb", None)
+        del absent["data"]["koszt_usd"]
+        partial = self.end(1, "cccccccc", 0.3)
+        partial["data"]["steps_without_cost"] = 1
+        review = ev("REVIEW_PASS", 1, pr=300, run="dddddddd", cost_usd=0)  # pr-review's 0 for unknown
+        review2 = ev("REVIEW_FAIL", 1, pr=300, run="ffffffff", cost_usd=0)
+        stopped = ev("REVIEW_FAIL", 1, pr=300, run="88888888", cost_usd=0, etap="S2")  # no model ran
+        known = self.end(1, "aaaaaaaa", 0.5)
+        for evs, usd, missing in (
+                ([known], 0.5, 0), ([known, self.end(1, "bbbbbbbb", None)], 0.5, 1), ([known, absent], 0.5, 1),
+                ([known, partial], 0.8, 1), ([review, self.end(1, "dddddddd", None)], None, 1),
+                ([review, review2], None, 2),  # no end event yet: the 0 is not a known cost
+                ([stopped, dict(stopped, data=dict(stopped["data"], run="99999999"))], 0, 0),
+                ([self.end(1, "bbbbbbbb", None), self.end(1, "eeeeeeee", None)], None, 2), ([], 0, 0)):
+            b = mz.budget(evs, "HOM-1")
+            self.assertEqual((b["usd"], b["runs_without_cost"]), (usd, missing))
+            self.assertEqual(mz.over_budget(b), ["2 przebiegów bez kosztu > 1"] if missing > 1 else [])
+        inputs = copy.deepcopy(BASE)
+        inputs["events"] += [self.end(5, "bbbbbbbb", None), self.end(5, "eeeeeeee", None)]
+        r = rows(inputs)["HOM-5"]
+        self.assertEqual((r["status"], rules(r)[0]), ("blocked", "budget"))
+
+    def test_report_names_an_unknown_cost(self):
+        for evs, want in (([self.end(1, "aaaaaaaa", None), self.end(1, "bbbbbbbb", None)], "koszt nieznany"),
+                          ([self.end(1, "aaaaaaaa", 0.5), self.end(1, "bbbbbbbb", None)],
+                           "koszt 0.50 USD + przebiegi bez kosztu: 1")):
+            text = mz.budget_report("HOM-1", mz.budget(evs, "HOM-1"), ["x"])
+            self.assertIn(want, text)
+            self.assertNotIn("0.00 USD", text)
+            r = subprocess.run([sys.executable, os.path.join(HERE, "owner-inbox"), "check", "-"], input=text,
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_report_is_a_valid_owner_ask_with_diff(self):
         evs = [ev("REVIEW_FAIL", 1, pr=300, run="r1aaaaaa", sha="a" * 40, cost_usd=0.5),
@@ -575,6 +612,9 @@ class FrozenReplayTest(unittest.TestCase):
     def test_same_result_as_the_old_algorithm(self):
         with open(os.path.join(FROZEN, "zdarzenia.jsonl"), encoding="utf-8") as f:
             events = [json.loads(line) for line in f if line.strip()]
+        for e in events:  # a real review has a cost; without one HOM-2009 blocks the issue
+            if e["type"].startswith("REVIEW_"):
+                e["data"].setdefault("cost_usd", 0.01)
         history = mz.read_history(os.path.join(FROZEN, "historia.jsonl"))
         with open(os.path.join(FROZEN, "oczekiwane.json"), encoding="utf-8") as f:
             want = json.load(f)

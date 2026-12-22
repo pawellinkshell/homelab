@@ -2,9 +2,9 @@
 type: Module
 description: Cost per agent task and per handoff session: task-cost tasks.json and tasks-all.json, handoff-cost, where the numbers come from.
 domain: agent-factory
-code_refs: [.ai/platform/engine/tokens/kod/task-cost, .ai/platform/engine/tokens/kod/claude-usage, .ai/platform/engine/tokens/kod/handoff-cost, .ai/platform/engine/tokens/kod/baseline.py]
+code_refs: [.ai/platform/engine/tokens/kod/task-cost, .ai/platform/engine/tokens/kod/pricing.yaml, .ai/platform/engine/tokens/kod/claude-usage, .ai/platform/engine/tokens/kod/handoff-cost, .ai/platform/engine/tokens/kod/baseline.py]
 docs: [.ai/modules/agent-eval/kod/README.md, .ai/platform/engine/tokens/kod/audyt-tokenow-2026-11.md, .ai/platform/engine/tokens/kod/baseline-tokenow.md]
-generated: {by: claude-code/homelab, at: 2026-12-22T13:22:39Z}
+generated: {by: claude-code/homelab, at: 2026-12-22T20:24:21Z}
 stale_after: "2027-02-11"
 ---
 # Cost per task
@@ -13,7 +13,8 @@ Part of [token-economy](token-economy.md) (model, session length, cache).
 
 ## Check
 - GitHub: `task-cost.service` reads PRs with the read-only token `~/.config/homelab/github-odczyt.env` and cannot see `~/.config/gh` (HOM-626, card [secrets](secrets.md)); without that file the unit does not start.
-- Price table (HOM-751): `PRICES` in `task-cost` (used by `handoff-cost` and `langfuse-import` through `line_usd`), copies in `baseline.py` and `session-cost`, compared by `test_price_tables_agree`. Haiku 5.5: a prompt over 100,000 tokens (input + cache read + cache write, per request) pays 5× on the whole request (`PRICES_LONG`); exactly 100,000 pays the lower price. The Codex model `gpt-6.2-sol` is in `PRICES` too (HOM-747); a new Codex model needs its row there and in `baseline.py`.
+- Price list (HOM-2009): only `.ai/platform/engine/tokens/kod/pricing.yaml` (contract in its header), loaded by `task-cost` (needs PyYAML; deployed beside it) and through it by `baseline.py`, `session-cost`, `handoff-cost`, `langfuse-import`, `langfuse-zrodla`, `cache-guard.py`, `silnik.py`; no copies (`test_one_price_list`). Rate of the usage day (`effective_date`, quoted dates). Unknown model or missing price = `unknown`, never 0 or another model's price. Haiku 5.5: a prompt over 100,000 tokens (input + cache read + cache write, per request) pays the long price on the whole request; exactly 100,000 pays the base price. `checked` > 90 days = stderr warning. Codex `gpt-6.2-sol` has its own entry (HOM-747). `ORCA_MODELS` = its `aliases`.
+- 5.6 usage sent to Langfuse before HOM-2009 has no cost there: `task-cost` prices it at read (`priced_at_read`; not Haiku, advisor turns, token-total-only rows). Never re-send it (duplicate rows); manual plan: `.ai/platform/engine/tokens/kod/README.md`.
 - Advisor turns (HOM-1081): the three tools price each `usage.iterations` item as its own request (`message` at the line's model, `advisor_message` at its `model`), with its own 5 min / 1 h split and long-prompt check. The top level adds up only the `message` items, its `cache_creation` split covers the first, the advisor is not in it. Context size is different: the last `message` item (HOM-1080). `handoff-cost` (via `line_cost`) keeps the priced requests of such a reply, prints `INCOMPLETE: …` and counts `unpriced_requests`; `line_usd` stays None.
 - Other usage readers (HOM-1095): `claude-usage`, `sesje-stan`, `handoff-cost` (tokens) and `langfuse-import` (`advisor_*` keys in `usage_details`) add the `advisor_message` tokens; `.ai/platform/engine/jev/kod/router_replay.py` takes context from the last `message` item and prices advisor tokens at the advisor model in both actual and routed runs; an advisor model without a price adds no USD, its tokens go to `advisor_unpriced_tokens` in the report (both totals are then incomplete).
 - Cost per HOM task (HOM-175, HOM-1538): CT 103 `task-cost.timer`, daily, two files on `http://192.168.51.15:8770/`: `tasks.json` (tasks closed with a PASS in the window, each with its full cost; `window`, `unattributed`) and `tasks-all.json` (every HOM issue, totals since 2026-11-01). Weekly in HOM-1177 („Koszt zadań agentów”). USD is an API-price estimate as Langfuse priced it, not spend; real spend = extra-usage credits only.

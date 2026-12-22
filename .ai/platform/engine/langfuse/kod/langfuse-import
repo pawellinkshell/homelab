@@ -276,10 +276,10 @@ class Builder:
                          ("advisor_cache_creation_input_tokens", "cache_creation_input_tokens")):
                 if adv:
                     g["usage"][k] = sum(int(i.get(f) or 0) for i in adv)
-            usd = self.usd(model, u)
+            usd = self.usd(model, u, ts)
             if usd is not None:
                 # Langfuse 4 leaves totalCost empty when cost_details has no "total"
-                g["cost"] = {k: round(v, 6) for k, v in ((self.by_type and self.by_type(model, u)) or {}).items()}
+                g["cost"] = {k: round(v, 6) for k, v in ((self.by_type and self.by_type(model, u, ts)) or {}).items()}
                 g["cost"]["total"] = round(usd, 6)
         for b in blocks:
             if b.get("type") == "tool_use" and b.get("id"):

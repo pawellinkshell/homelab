@@ -34,7 +34,7 @@ LINES = [
 
 
 def build(handoff=None, start=True):
-    b = li.Builder(handoff or {}, lambda model, u: 0.5)
+    b = li.Builder(handoff or {}, lambda model, u, day=None: 0.5)
     for e in LINES:
         b.line(e, start=start)
     return b, b.batch()
@@ -115,7 +115,7 @@ class TestBuilder(unittest.TestCase):
 
     def test_every_span_has_machine_as_user_and_environment(self):
         # HOM-1007 A3, A5: also a pending tool call flushed without trace data
-        b = li.Builder({}, lambda model, u: 0.5, source="laptop")
+        b = li.Builder({}, lambda model, u, day=None: 0.5, source="laptop")
         for e in LINES:
             b.line(e, start=True)
         flushed = li.Builder({}, None, {"t9": {"id": "t9", "sid": SID, "type": "tool", "parent": "m1",
@@ -155,7 +155,7 @@ class TestBuilder(unittest.TestCase):
 
     def test_advisor_iterations_in_usage_details(self):
         # HOM-1095 A1: advisor tokens are not in the top-level usage; they get advisor_* keys.
-        b = li.Builder({}, lambda model, u: 0.5)
+        b = li.Builder({}, lambda model, u, day=None: 0.5)
         u = {"input_tokens": 20, "output_tokens": 30, "iterations": [
             {"type": "message", "input_tokens": 10, "output_tokens": 10},
             {"type": "advisor_message", "model": "claude-opus-5-5", "input_tokens": 7000,
@@ -177,7 +177,7 @@ class TestBuilder(unittest.TestCase):
              "iterations": [it("message", 4000), it("advisor_message", 7000), it("message", 5000)]}
         entry = dict(LINES[1], message=dict(LINES[1]["message"], usage=u))
         for side, extra in ((False, {}), (True, {"isSidechain": True})):
-            b = li.Builder({}, lambda model, u: 0.5)
+            b = li.Builder({}, lambda model, u, day=None: 0.5)
             b.line(dict(entry, **extra), start=True)
             a = attrs(by_type(b.batch(), "generation")[0])
             self.assertEqual(a.get("langfuse.observation.metadata.context_tokens"), "5101")
@@ -192,7 +192,7 @@ class TestBuilder(unittest.TestCase):
     def test_cache_write_ttl_split_in_metadata(self):
         # HOM-1604 A1: 5 min / 1 h cache writes go to metadata; usage_details keeps its keys.
         def gen(u):
-            b = li.Builder({}, lambda model, u: 0.5)
+            b = li.Builder({}, lambda model, u, day=None: 0.5)
             b.line(dict(LINES[1], message=dict(LINES[1]["message"], usage=u)), start=True)
             return attrs(by_type(b.batch(), "generation")[0])
         a = gen({"input_tokens": 2, "output_tokens": 10, "cache_creation_input_tokens": 300,
@@ -222,8 +222,8 @@ class TestBuilder(unittest.TestCase):
             try:
                 li.PROJECTS, li.STATE = d, Path(d, "state.json")
                 li.handoff_sessions = lambda: {}
-                li._task_cost = lambda: type("C", (), {"line_usd": staticmethod(lambda m, u: None),
-                                                       "line_usd_by_type": staticmethod(lambda m, u: None)})
+                li._task_cost = lambda: type("C", (), {"line_usd": staticmethod(lambda m, u, day=None: None),
+                                                       "line_usd_by_type": staticmethod(lambda m, u, day=None: None)})
                 li.send = lambda spans, keys: sent.extend(spans) or 0
                 li.load_keys = lambda: {}
                 with unittest.mock.patch("sys.stdout", io.StringIO()):
@@ -245,15 +245,15 @@ class TestBuilder(unittest.TestCase):
         self.assertEqual(b.pending, {})
 
     def test_tool_without_result_waits_then_flushes(self):
-        b = li.Builder({}, lambda m, u: None)
+        b = li.Builder({}, lambda m, u, day=None: None)
         b.line(LINES[2])
         self.assertEqual(by_type(b.batch(), "tool"), [])
         self.assertIn("t1", b.pending)
-        b2 = li.Builder({}, lambda m, u: None, b.pending)   # next run, from the state
+        b2 = li.Builder({}, lambda m, u, day=None: None, b.pending)   # next run, from the state
         b2.line(LINES[3])
         tool = by_type(b2.batch(), "tool")[0]
         self.assertEqual((tool["name"], tool["startTimeUnixNano"]), ("Bash", li.ns(LINES[2]["timestamp"])))
-        b3 = li.Builder({}, lambda m, u: None, b.pending)
+        b3 = li.Builder({}, lambda m, u, day=None: None, b.pending)
         b3.flush_stale("2026-11-24T00:00:00")
         flushed = attrs(by_type(b3.batch(), "tool")[0])
         self.assertEqual(flushed["langfuse.observation.level"], "WARNING")
@@ -287,8 +287,8 @@ class TestBuilder(unittest.TestCase):
             try:
                 li.PROJECTS, li.STATE = d, state
                 li.handoff_sessions = lambda: {}
-                li._task_cost = lambda: type("C", (), {"line_usd": staticmethod(lambda m, u: None),
-                                                       "line_usd_by_type": staticmethod(lambda m, u: None)})
+                li._task_cost = lambda: type("C", (), {"line_usd": staticmethod(lambda m, u, day=None: None),
+                                                       "line_usd_by_type": staticmethod(lambda m, u, day=None: None)})
                 li.send = lambda spans, keys: sent.extend(spans) or 0
                 li.load_keys = lambda: {}
                 with unittest.mock.patch("sys.stdout", io.StringIO()):
@@ -323,7 +323,7 @@ class TestCacheLoss(unittest.TestCase):
 
     def run_lines(self, lines, last=None):
         """-> ({span id: (cache_lost, cache_event, version)}, state for the next run)."""
-        b = li.Builder({}, lambda model, u: None, last=last)
+        b = li.Builder({}, lambda model, u, day=None: None, last=last)
         for e in lines:
             b.line(e)
         out = {}
@@ -382,7 +382,7 @@ class TestSource(unittest.TestCase):
     """HOM-976 A2/A3: LANGFUSE_ZRODLO names the machine (tag, service, key file); Windows paths."""
 
     def test_source_tag_replaces_ct103(self):
-        b = li.Builder({}, lambda model, u: None, source="laptop")
+        b = li.Builder({}, lambda model, u, day=None: None, source="laptop")
         for e in LINES:
             b.line(e)
         tags = {t for sp in b.batch() for t in attrs(sp).get("langfuse.trace.tags", [])}

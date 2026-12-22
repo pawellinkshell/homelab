@@ -119,7 +119,7 @@ class Orca(unittest.TestCase):
         self.assertEqual(root["langfuse.trace.name"], "pr-review · PR #901 review (HOM-928) be63f7f run 2")
         gen = [x for x in a if x["langfuse.observation.type"] == "generation"]
         self.assertEqual(len(gen), 1)
-        self.assertEqual(gen[0]["langfuse.observation.model.name"], "claude-opus-5-5")
+        self.assertEqual(gen[0]["langfuse.observation.model.name"], "claude-opus-5-6")
         # HOM-1535 A2: the transcripts' usage keys, so one "by type" chart holds every source
         self.assertEqual(json.loads(gen[0]["langfuse.observation.usage_details"]),
                          {"input": 18, "output": 2919, "cache_read_input_tokens": 178015,
@@ -127,7 +127,7 @@ class Orca(unittest.TestCase):
         c = json.loads(gen[0]["langfuse.observation.cost_details"])
         self.assertEqual(c["total"], 0.185655)
         self.assertAlmostEqual(sum(v for k, v in c.items() if k != "total"), c["total"], places=5)
-        self.assertEqual(round(c["output"], 6), round(2919 * 20 / 1e6, 6))   # list price of claude-opus-5-5
+        self.assertEqual(round(c["output"], 6), round(2919 * 20 / 1e6, 6))   # list price of claude-opus-5-6
         self.assertEqual(gen[0]["langfuse.observation.output"], "VERDICT: pass")
         self.assertEqual(levels(spans), [None] * 4)
 
@@ -308,8 +308,8 @@ def agent_run(**outputs):
 class Modele(unittest.TestCase):
     def test_model_aliases_become_full_ids(self):
         # HOM-1007 A1: one model has one name in every source
-        for given, want in (("opus", "claude-opus-5-5"), ("sonnet", "claude-sonnet-5-5"),
-                            ("haiku", "claude-haiku-5-5"), ("anthropic/opus", "claude-opus-5-5"),
+        for given, want in (("opus", "claude-opus-5-6"), ("sonnet", "claude-sonnet-5-6"),
+                            ("haiku", "claude-haiku-5-5"), ("anthropic/opus", "claude-opus-5-6"),
                             ("anthropic/claude-opus-5-5", "claude-opus-5-5"), ("gpt-6.2-sol", "gpt-6.2-sol")):
             orca = attrs(lz.orca_spans(agent_run(model=given))[1])
             call = attrs(lz.call_spans("p", json.dumps({"ts": "2026-11-23T23:52:00Z", "model": given})))
@@ -326,6 +326,17 @@ class Modele(unittest.TestCase):
         paid = attrs(lz.orca_spans(agent_run(runner="codex", costUsd=0.1, tokens=zero))[1])
         self.assertEqual(json.loads(paid["langfuse.observation.cost_details"]), {"total": 0.1})
         self.assertNotIn("langfuse.observation.metadata.koszt", paid)
+
+    def test_missing_cost_is_unknown_not_zero(self):
+        # HOM-2009 A4: null or absent cost, for a CT 101 call, a Claude step and a Codex step with tokens
+        call = {"ts": "2026-12-22T10:00:00Z", "service": "x", "model": "opus", "tokens": 5}
+        used = {"input": 100, "output": 5, "cacheRead": 0, "cacheWrite": 0}
+        for a in [attrs(lz.call_spans("p", json.dumps(dict(call, **c)))) for c in ({}, {"total_cost_usd": None})] + [
+                attrs(lz.orca_spans(agent_run(runner=r, model="opus", tokens=used, **c))[1])
+                for r in ("claude", "codex") for c in ({}, {"costUsd": None})]:
+            self.assertEqual(a["langfuse.observation.metadata.koszt"], "nieznany")
+            self.assertNotIn("langfuse.observation.cost_details", a)
+            self.assertIn("langfuse.observation.usage_details", a)  # known tokens stay
 
     def test_every_span_has_source_as_user_and_environment(self):
         # HOM-1007 A3, A5: userId and environment = source on every observation

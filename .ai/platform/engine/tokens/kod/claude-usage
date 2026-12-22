@@ -232,19 +232,37 @@ def orca_tokens(run):
                for t in used)
 
 
+def cost_or_none(value):
+    """The number, or None: a missing, null or malformed cost is unknown, never 0 (HOM-2009)."""
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+def usage_line(day, week):
+    """`dziś 3 tys., 0,03 USD · 7 dni …`; entries without a cost are counted, not summed as 0."""
+    def part(acc):
+        n, usd, missing = acc
+        if not missing:
+            return "%s, %s USD" % (tokens(n), pl_num(usd, 2))
+        return "%s, %s (%d bez kosztu)" % (
+            tokens(n), "%s USD" % pl_num(usd, 2) if usd else "koszt nieznany", missing)
+    return "dziś %s · 7 dni %s" % (part(day), part(week))
+
+
 def ct104_runs(now):
-    """([tokens, cost] today, [tokens, cost] 7 days) of the Orca runs in CT 104; raises when the
-    registry does not answer."""
+    """([tokens, known cost, runs without a full cost] today, the same for 7 days) of the Orca runs
+    in CT 104; raises when the registry does not answer."""
     runs = run_list("orca-rejestr", [sys.executable, REJESTR, "runs", "--json", "--limit", "100000"])
     today, week = now.date(), now - dt.timedelta(days=7)
-    day, wk = [0, 0.0], [0, 0.0]
+    day, wk = [0, 0.0, 0], [0, 0.0, 0]
     for run in runs:
         t = dt.datetime.fromisoformat(run["createdAt"].replace("Z", "+00:00")).astimezone(TZ)
         if t < week:
             continue
         for acc in ([day, wk] if t.date() == today else [wk]):
             acc[0] += orca_tokens(run)
-            acc[1] += float(run.get("costUsd") or 0)
+            cost = cost_or_none(run.get("costUsd"))
+            acc[1] += cost or 0
+            acc[2] += int(cost is None or bool(run.get("stepsWithoutCost")))
     return day, wk
 
 
@@ -269,21 +287,23 @@ def service_lines():
 
 
 def service_usage(now, lines):
-    """([tokens, cost] today, [tokens, cost] 7 days) of claude -p services; bad lines skipped."""
+    """([tokens, known cost, calls without a cost] today, the same for 7 days) of claude -p
+    services; bad lines skipped."""
     today, week = now.date(), now - dt.timedelta(days=7)
-    day, wk = [0, 0.0], [0, 0.0]
+    day, wk = [0, 0.0, 0], [0, 0.0, 0]
     for line in lines:
         try:
             e = json.loads(line)
             t = dt.datetime.fromisoformat(e["ts"].replace("Z", "+00:00")).astimezone(TZ)
-            n, c = int(e.get("tokens") or 0), float(e.get("total_cost_usd") or 0)
+            n, c = int(e.get("tokens") or 0), cost_or_none(e.get("total_cost_usd"))
         except (ValueError, KeyError, TypeError, AttributeError):
             continue
         if t < week:
             continue
         for acc in ([day, wk] if t.date() == today else [wk]):
             acc[0] += n
-            acc[1] += c
+            acc[1] += c or 0
+            acc[2] += int(c is None)
     return day, wk
 
 
@@ -337,16 +357,12 @@ def summary(now):
         print("ask prompts: %s" % type(e).__name__, file=sys.stderr)
         out["klikniecia"] = NO_DATA
     try:
-        d, w = ct104_runs(now)
-        out["orca_ct104"] = "dziś %s, %s USD · 7 dni %s, %s USD" % (
-            tokens(d[0]), pl_num(d[1], 2), tokens(w[0]), pl_num(w[1], 2))
+        out["orca_ct104"] = usage_line(*ct104_runs(now))
     except Exception as e:  # noqa: BLE001
         print("CT 104 runs: %s" % type(e).__name__, file=sys.stderr)
         out["orca_ct104"] = NO_DATA
     try:
-        d, w = service_usage(now, service_lines())
-        out["uslugi_ct101"] = "dziś %s, %s USD · 7 dni %s, %s USD" % (
-            tokens(d[0]), pl_num(d[1], 2), tokens(w[0]), pl_num(w[1], 2))
+        out["uslugi_ct101"] = usage_line(*service_usage(now, service_lines()))
     except Exception as e:  # noqa: BLE001
         print("service logs: %s" % type(e).__name__, file=sys.stderr)
         out["uslugi_ct101"] = NO_DATA

@@ -10,6 +10,11 @@
       "mode": "0755"
     },
     {
+      "src": "pricing.yaml",
+      "dest": "/usr/local/bin/pricing.yaml",
+      "mode": "0644"
+    },
+    {
       "src": "task-cost",
       "dest": "/usr/local/bin/task-cost",
       "mode": "0755"

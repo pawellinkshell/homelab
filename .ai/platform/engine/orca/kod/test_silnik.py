@@ -287,7 +287,8 @@ class NodesTest(Base):
         self.assertEqual(step["outputs"]["tokens"],
                          {"input": 17470, "output": 5, "cacheRead": 13696, "cacheWrite": 0})
         self.assertEqual(run["tokensUsed"], {"input": 17470, "output": 5})
-        self.assertEqual(step["outputs"]["costUsd"], 0.0)  # a model without a price in task-cost
+        self.assertIsNone(step["outputs"]["costUsd"])  # a model without a price in task-cost
+        self.assertEqual((run["costUsd"], run["stepsWithoutCost"]), (None, 1))
 
     def test_codex_step_records_its_cost(self):
         # HOM-747 A1, A2: tokens at the task-cost prices, cached input at its own price.
@@ -305,11 +306,29 @@ class NodesTest(Base):
 
     def test_broken_price_table_keeps_the_codex_answer(self):
         with mock.patch.object(silnik, "TASK_COST", "/nonexistent/task-cost"):
-            self.assertEqual(silnik.Engine.codex_cost("gpt-6.2-sol", {
-                "input": 5, "output": 5, "cacheRead": 0, "cacheWrite": 0}), 0.0)
+            self.assertIsNone(silnik.Engine.codex_cost("gpt-6.2-sol", {
+                "input": 5, "output": 5, "cacheRead": 0, "cacheWrite": 0}))
+
+    def test_missing_cost_is_unknown_not_zero(self):
+        # HOM-2009 A4: null, absent or malformed total_cost_usd; the run keeps the known sum and a count.
+        wf = graph([START, {"id": "a", "type": "agent", "model": "opus", "prompt": "x"},
+                    {"id": "b", "type": "agent", "model": "opus", "prompt": "x"}, OK, FAILED],
+                   [{"from": "start", "to": "a"}, {"from": "a.done", "to": "b"}, {"from": "a.failed", "to": "failed"},
+                    {"from": "b.done", "to": "ok"}, {"from": "b.failed", "to": "failed"}])
+        known, null = {"result": "x", "total_cost_usd": 0.25}, {"result": "x", "total_cost_usd": None}
+        for answers, steps, total, missing in (
+                ([known, null], [0.25, None], 0.25, 1), ([{"result": "x"}, known], [None, 0.25], 0.25, 1),
+                ([null, {"result": "x", "total_cost_usd": "?"}], [None, None], None, 2),
+                ([known, known], [0.25, 0.25], 0.5, 0)):
+            with self.subTest(answers=answers):
+                self.answers = list(answers)
+                run = self.engine(wf).walk()
+                self.assertEqual(run["end"], "ok")
+                self.assertEqual([s["outputs"]["costUsd"] for s in run["steps"]], steps)
+                self.assertEqual((run["costUsd"], run["stepsWithoutCost"]), (total, missing))
 
     def test_codex_step_without_usage_keeps_zeros(self):
-        # No events file (older run), a broken line or no turn.completed: zeros, the step's verdict
+        # No events file (older run), a broken line or no turn.completed: zero tokens, unknown cost, the step's verdict
         # unchanged.
         wf = graph([START, {"id": "a", "type": "agent", "runner": "codex", "model": "gpt-5-codex",
                             "prompt": "x"}, OK, FAILED],
@@ -323,6 +342,7 @@ class NodesTest(Base):
                 self.assertEqual(run["end"], "ok")
                 self.assertEqual(run["steps"][0]["outputs"]["tokens"],
                                  {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0})
+                self.assertIsNone(run["costUsd"])
 
 
 class HomelabPrTest(Base):

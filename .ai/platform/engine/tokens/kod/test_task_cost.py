@@ -132,24 +132,80 @@ class Pure(unittest.TestCase):
         u["iterations"][1]["model"] = "claude-new-9"
         self.assertIsNone(tc.line_usd("claude-haiku-5-5", u))
 
-    def test_price_tables_agree(self):
-        # HOM-751: baseline.py and session-cost hold copies of the table in task-cost.
-        def consts(path, *names):
-            with open(os.path.join(REPO_ROOT, path)) as f:
-                body = ast.parse(f.read()).body
-            got = {t.id: ast.literal_eval(n.value) for n in body if isinstance(n, ast.Assign)
-                   for t in n.targets if isinstance(t, ast.Name) and t.id in names}
-            return [got[n] for n in names]
-        self.assertEqual(consts(".ai/platform/engine/tokens/kod/baseline.py", "PRICES", "LONG_PROMPT", "PRICES_LONG"),
-                         [tc.PRICES, tc.LONG_PROMPT, tc.PRICES_LONG])
+    def test_one_price_list(self):
+        # HOM-2009 A1: no reader of the main path assigns a price table of its own.
+        engine = ".ai/platform/engine/"
+        for path in (engine + "tokens/kod/task-cost", engine + "tokens/kod/baseline.py",
+                     engine + "tokens/kod/session-cost", engine + "tokens/kod/handoff-cost",
+                     engine + "tokens/kod/claude-usage", engine + "langfuse/kod/langfuse-import",
+                     engine + "langfuse/kod/langfuse-zrodla", engine + "orca/kod/silnik.py",
+                     ".claude/hooks/cache-guard.py"):
+            with open(os.path.join(REPO_ROOT, path), encoding="utf-8") as f:
+                tree = ast.parse(f.read())
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Dict) and any(
+                        isinstance(k, ast.Constant) and str(k.value).startswith(("claude-", "gpt-"))
+                        and isinstance(v, (ast.Tuple, ast.List, ast.Dict)) for k, v in zip(node.keys, node.values)):
+                    self.fail("%s:%d has its own price table" % (path, node.lineno))
+        self.assertEqual(os.path.basename(tc.PRICING_FILE), "pricing.yaml")
 
-        def family(table):
-            return {"haiku-5-5" if "haiku-5-5" in k else k.split("-")[1]: v for k, v in table.items()
-                    if k.startswith("claude-")}  # session-cost reads Claude sessions only
-        p, long_prompt, p_long = consts(".ai/platform/engine/tokens/kod/session-cost", "P", "LONG_PROMPT", "P_LONG")
-        p.pop("haiku")  # older Haiku versions, not in task-cost
-        self.assertEqual([p, long_prompt, p_long],
-                         [family(tc.PRICES), tc.LONG_PROMPT, family(tc.PRICES_LONG)])
+    def test_model_5_6_and_codex_come_from_pricing_yaml(self):
+        # HOM-2009 A2, regression of PR #1557: the Codex prices moved, they did not change.
+        u = {"input_tokens": 1_000_000, "output_tokens": 1_000_000, "cache_read_input_tokens": 1_000_000,
+             "cache_creation": {"ephemeral_5m_input_tokens": 1_000_000, "ephemeral_1h_input_tokens": 1_000_000}}
+        for model, usd in (("claude-opus-5-6", 4 + 20 + 0.2 + 5 + 8), ("claude-sonnet-5-6", 2 + 10 + 0.1 + 2.5 + 4),
+                           ("gpt-6.2-sol", 2 + 10 + 0.1 + 2.5 + 5)):
+            self.assertAlmostEqual(tc.line_usd(model, u, "2026-12-22"), usd, msg=model)
+        self.assertEqual(tc.ORCA_MODELS["opus"], "claude-opus-5-6")
+
+    def test_price_of_the_usage_day(self):
+        # HOM-2009 A2: the newest entry not younger than the usage; older usage takes the first one.
+        def entry(day, price):
+            return dict({k: price for k in tc.PRICE_KEYS}, effective_date=day)
+        table = {"models": {"m": [entry("2026-01-10", 1), entry("2026-02-10", 3)]}}
+        with mock.patch.object(tc, "PRICING", table):
+            for day, usd in (("2025-12-31", 1), ("2026-02-09T23:59:59Z", 1), ("2026-02-10T00:00:00Z", 3),
+                             ("2026-05-01", 3), (None, 3)):
+                self.assertEqual(tc.line_usd("m", {"input_tokens": 1_000_000}, day), usd, day)
+
+    def test_unknown_model_or_missing_price_is_unknown(self):
+        # HOM-2009 A3: None, never 0 and never the price of a similar model.
+        u = {"input_tokens": 1000}
+        for model in ("claude-opus-9-9", "claude-haiku-4-5", "opus", "", None):
+            self.assertIsNone(tc.line_usd(model, u), model)
+            self.assertIsNone(tc.line_usd_by_type(model, u), model)
+        row = {k: 1 for k in tc.PRICE_KEYS}
+        for broken in ({k: v for k, v in row.items() if k != "cache_read"}, dict(row, cache_read=None)):
+            with mock.patch.object(tc, "PRICING", {"models": {"m": [dict(broken, effective_date="2026-01-01")]}}):
+                self.assertIsNone(tc.line_usd("m", u))
+
+    def test_pricing_dates_are_strings(self):
+        days = [tc.PRICING["checked"]] + [e["effective_date"] for r in tc.PRICING["models"].values() for e in r]
+        self.assertEqual({type(d) for d in days}, {str})
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "p.yaml")
+            for checked, day in (("2026-12-22", "'2026-12-22'"), ("'2026-12-22'", "2026-12-22"),
+                                 ("'22.12.2026'", "'2026-12-22'")):  # unquoted YAML dates parse as date
+                with open(path, "w") as f:
+                    f.write("checked: %s\nmodels: {m: [{effective_date: %s, input: 1}]}\n" % (checked, day))
+                with self.assertRaises(ValueError):
+                    tc.load_pricing(path)
+
+    def test_old_check_of_the_prices_warns(self):
+        checked = dt.date.fromisoformat(tc.PRICING["checked"])
+        self.assertIsNone(tc.stale_pricing((checked + dt.timedelta(days=90)).isoformat()))
+        self.assertIn("91 days ago", tc.stale_pricing((checked + dt.timedelta(days=91)).isoformat()))
+
+    def test_observation_without_a_price_gets_it_at_read(self):
+        # HOM-2009: 5.6 usage imported before pricing.yaml has no totalCost in Langfuse.
+        def o(**kw):
+            return dict({"startTime": "2026-12-22T10:00:00Z", "model": "claude-opus-5-6", "totalCost": None,
+                         "usageDetails": {"input": 1_000_000, "cache_creation_input_tokens": 1_000_000},
+                         "metadata": {"cache_write_5m": 1_000_000}}, **kw)
+        self.assertAlmostEqual(tc.priced_at_read(o())["totalCost"], 4 + 5)
+        for left in (o(totalCost=1.5), o(usageDetails={"total": 5}), o(model="claude-new-9"),
+                     o(model="claude-haiku-5-5"), o(usageDetails={"input": 5, "advisor_input": 5})):
+            self.assertEqual(tc.priced_at_read(left), left)
 
     def test_only_issues_with_a_pass(self):
         t = tc.tasks_of([pr(1, "HOM-1"), pr(2, "HOM-2", comments=(FAIL,)),

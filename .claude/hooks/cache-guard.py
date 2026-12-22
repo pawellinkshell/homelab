@@ -99,11 +99,14 @@ def cost_text(model, ctx):
             "task_cost", importlib.machinery.SourceFileLoader("task_cost", TASK_COST))
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
-        prices = mod.PRICES[model]
+        cold = mod.request_usd(model, {"cache_creation_input_tokens": ctx})
+        warm = mod.request_usd(model, {"cache_read_input_tokens": ctx})
     except Exception:  # never block on our own error
         return ""
+    if cold is None or warm is None:
+        return ""
     return "Wznowienie tutaj kosztuje ok. %s (zapis cache), przy ciepłym cache byłoby %s. " % (
-        usd(ctx * prices[3] / 1e6), usd(ctx * prices[4] / 1e6))
+        usd(cold), usd(warm))
 
 
 def pieces(d):

@@ -290,12 +290,12 @@ TOKEN_KEYS = (("input", "input"), ("output", "output"), ("cacheRead", "cache_rea
               ("cacheWrite", "cache_creation_input_tokens"))   # HOM-1535: Claude usage keys
 
 
-def orca_cost(model, usage, total):
+def orca_cost(model, usage, total, day=None):
     """HOM-1535: Orca records one costUsd per step; split it by type at task-cost list prices,
     the rest (cache writes, whose 5m/1h split Orca does not record) to cache_creation."""
     u = {"input_tokens": usage.get("input", 0), "output_tokens": usage.get("output", 0),
          "cache_read_input_tokens": usage.get("cache_read_input_tokens", 0)}
-    parts = li._task_cost().line_usd_by_type(model, u) or {}
+    parts = li._task_cost().line_usd_by_type(model, u, day) or {}
     parts = {k: v for k, v in parts.items() if k != "cache_creation_input_tokens"}
     # a step sums many requests, so the long-prompt price can overshoot costUsd: scale down to it
     scale = min(1.0, total / sum(parts.values())) if sum(parts.values()) > 0 else 1.0
@@ -354,13 +354,15 @@ def orca_spans(run, pr_issue=None):
                 o["usage"]["input"] = max(0, o["usage"]["input"] - o["usage"].get("cache_read_input_tokens", 0)
                                           - o["usage"].get("cache_creation_input_tokens", 0))
             try:
-                o["cost"] = orca_cost(o["model"], o["usage"], float(out["costUsd"]))
+                o["cost"] = orca_cost(o["model"], o["usage"], float(out["costUsd"]), s["startedAt"])
             except (KeyError, TypeError, ValueError):
                 pass
-            # HOM-1007: Codex CLI records no tokens or cost; silnik.py's zeros mean unknown, not free
+            # Older Codex steps have 0 for an unknown cost (HOM-1007), newer ones null (HOM-2009)
             if out.get("runner") == "codex" and not (o.get("cost") or {}).get("total"):
                 o.pop("cost", None)
-                o.pop("usage")
+                if not any(o["usage"].values()):
+                    o.pop("usage")
+            if "cost" not in o:
                 o["metadata"]["koszt"] = "nieznany"
         if s.get("status") == "failed" and not answer(s.get("type"), out):
             o["level"] = "ERROR"
@@ -407,7 +409,8 @@ def call_spans(path, line):
         t0 = ts_of(e["ts"])
         svc = str(e.get("service") or "?")
         tokens = int(e.get("tokens") or 0)
-        cost = float(e.get("total_cost_usd") or 0)
+        cost = e.get("total_cost_usd")
+        cost = None if cost is None else float(cost)
     except (ValueError, KeyError, TypeError, AttributeError):
         return None
     if t0 is None:
@@ -417,8 +420,12 @@ def call_spans(path, line):
     t = {"source": "ct101", "session": f"ct101:{svc}:{day}", "name": svc, "tags": {svc, "ct101", "claude-p"},
          "metadata": {"plik": path}}
     o = {"type": "generation", "name": "wywołanie claude -p", "model": model_id(e.get("model")),
-         "usage": {"total": tokens}, "cost": {"total": round(cost, 6)},
+         "usage": {"total": tokens},
          "metadata": {"tresc": "brak: dziennik kosztów nie zapisuje promptu ani odpowiedzi"}}
+    if cost is None:
+        o["metadata"]["koszt"] = "nieznany"
+    else:
+        o["cost"] = {"total": round(cost, 6)}
     ts = t0.isoformat()
     return span(li.trace_id(oid), oid, o, t, ts, ts, root=True)
 

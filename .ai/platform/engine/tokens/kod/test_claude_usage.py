@@ -136,6 +136,24 @@ class SummaryTest(Base):
             s = cu.summary(NOW)
         self.assertEqual(s["uslugi_ct101"], "dziś 3 tys., 0,03 USD · 7 dni 6 tys., 0,53 USD")
 
+    def test_missing_cost_is_counted_not_zero(self):
+        # HOM-2009 A4: null or absent cost keeps the known sum and says how many entries have none.
+        def e(**cost):
+            return json.dumps(dict({"ts": "2026-11-08T20:00:00+00:00", "service": "x", "tokens": 1000}, **cost))
+        run = {"createdAt": "2026-11-08T18:00:00Z", "steps": [], "tokensUsed": {"input": 1000, "output": 0}}
+        for lines, runs, services, orca in (
+                ([e(total_cost_usd=0.5), e(total_cost_usd=None), e()],
+                 [dict(run, costUsd=0.5), dict(run, costUsd=None), dict(run, costUsd=0.25, stepsWithoutCost=1)],
+                 "3 tys., 0,50 USD (2 bez kosztu)", "3 tys., 0,75 USD (2 bez kosztu)"),
+                ([e(total_cost_usd=None)], [dict(run, costUsd=None)],
+                 "1 tys., koszt nieznany (1 bez kosztu)", "1 tys., koszt nieznany (1 bez kosztu)")):
+            self.orca(runs)
+            with mock.patch.object(cu, "service_lines", return_value=lines), \
+                    mock.patch.object(cu, "fetch_usage", return_value=USAGE):
+                s = cu.summary(NOW)
+            self.assertEqual(s["uslugi_ct101"], "dziś %s · 7 dni %s" % (services, services))
+            self.assertEqual(s["orca_ct104"], "dziś %s · 7 dni %s" % (orca, orca))
+
     def test_services_failure_only_affects_its_line(self):
         with mock.patch.object(cu, "service_lines", side_effect=RuntimeError("ssh exit 255")), \
                 mock.patch.object(cu, "fetch_usage", return_value=USAGE), mock.patch("sys.stderr"):

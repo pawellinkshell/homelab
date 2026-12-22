@@ -1,30 +1,13 @@
 #!/usr/bin/env python3
 """Owner/handoff session cost per request (HOM-347).
 Usage: python3 -I session-cost [ISO UTC lower bound, e.g. 2026-11-17T15:00 = 15:00 UTC; default last 7 days]"""
-import json, glob, os, sys, time, statistics as st, collections
-P ={'opus': (4, 20, 5, 8, .2), 'fable': (8, 40, 10, 16, .2), 'sonnet': (2, 10, 2.5, 4, .1), 'haiku-5-5': (.1, .5, .125, .2, .01),
-    'haiku': (1, 5, 1.25, 2, .05)}  # first match wins: 'haiku' is the older versions only
-# Prompt over LONG_PROMPT tokens: the whole request at P_LONG. Same prices as task-cost (test_price_tables_agree).
-LONG_PROMPT = 100_000
-P_LONG = {'haiku-5-5': (.5, 2.5, .625, 1, .05)}
+import json, glob, os, sys, time, statistics as st, collections, importlib.machinery, importlib.util
+loader = importlib.machinery.SourceFileLoader("task_cost", os.path.join(os.path.dirname(os.path.realpath(__file__)), "task-cost"))
+tc = importlib.util.module_from_spec(importlib.util.spec_from_loader("task_cost", loader))
+loader.exec_module(tc)
 cut = time.time() - 7 * 86400
 since = sys.argv[1] if len(sys.argv) > 1 else time.strftime('%Y-%m-%dT%H:%M', time.gmtime(cut))
 res = collections.defaultdict(list)
-
-
-def family(model):
-    return next((x for x in P if x in model), None)
-
-
-def prompt(u):
-    return u.get('input_tokens', 0) + u.get('cache_read_input_tokens', 0) + u.get('cache_creation_input_tokens', 0)
-
-
-def request_usd(fam, u):
-    p = P_LONG.get(fam, P[fam]) if prompt(u) > LONG_PROMPT else P[fam]
-    cc = u.get('cache_creation') or {}
-    w1 = cc.get('ephemeral_1h_input_tokens', 0); w5 = cc.get('ephemeral_5m_input_tokens', u.get('cache_creation_input_tokens', 0) - w1)
-    return (u.get('input_tokens', 0) * p[0] + u.get('output_tokens', 0) * p[1] + w5 * p[2] + w1 * p[3] + u.get('cache_read_input_tokens', 0) * p[4]) / 1e6
 
 
 for f in glob.glob(os.path.expanduser('~/.claude/projects/*/*.jsonl')):
@@ -64,24 +47,21 @@ for f in glob.glob(os.path.expanduser('~/.claude/projects/*/*.jsonl')):
             if k in seen:
                 continue
             seen.add(k)
-            mod = m.get('model', '')
-            fam = family(mod)
-            if not fam:
+            mod = m.get('model') or '?'
+            if mod == '<synthetic>':
                 continue
-            # One request per "iterations" item, as task-cost requests_of (HOM-1081): the top level
-            # of an advisor turn adds up the "message" ones and leaves the advisor out.
-            its = u.get('iterations') or []
-            main = [i for i in its if i.get('type') == 'message'] or [u]
-            cost = sum(request_usd(fam, i) for i in main)
-            for i in its:
-                if i.get('type') == 'advisor_message' and family(i.get('model', '')):
-                    cost += request_usd(family(i['model']), i)
-            calls.append((cost, u.get('output_tokens', 0), prompt(main[-1])))
+            cost, unpriced = tc.line_cost(mod, u, ts)
+            last = [r for _, r in tc.requests_of(mod, u) if r.get('type') != 'advisor_message'][-1]
+            calls.append((cost, u.get('output_tokens', 0), tc.prompt_tokens(last), unpriced))
     if calls and cls:
-        res[cls].append((len(calls), sum(c[0] for c in calls), sum(c[1] for c in calls), [c[2] for c in calls], user_prompts))
+        res[cls].append((len(calls), sum(c[0] for c in calls), sum(c[1] for c in calls), [c[2] for c in calls], user_prompts, sum(c[3] for c in calls), [c[0] for c in calls if not c[3]]))
 for cls, rows in res.items():
     n = sum(r[0] for r in rows); cost = sum(r[1] for r in rows); out = sum(r[2] for r in rows)
-    ctxs = [c for r in rows for c in r[3]]
-    print(f"{cls}: sessions={len(rows)} calls={n} cost=${cost:.0f} $/call={cost/n:.4f} out/call={out/n:.0f} "
+    ctxs = [c for r in rows for c in r[3]]; unpriced = sum(r[5] for r in rows)
+    priced = [c for r in rows for c in r[6]]  # calls with every request priced
+    total = f"${cost:.0f}" if priced or cost else "unknown"
+    per_call = f"{sum(priced)/len(priced):.4f}" if priced else "unknown"
+    print(f"{cls}: sessions={len(rows)} calls={n} cost={total} $/call={per_call} out/call={out/n:.0f} "
           f"calls/session med={st.median(r[0] for r in rows):.0f} mean={n/len(rows):.1f} ctx_med={st.median(ctxs)/1000:.0f}k "
-          f"owner_prompts={sum(r[4] for r in rows)} calls/prompt={n/max(1,sum(r[4] for r in rows)):.1f}")
+          f"owner_prompts={sum(r[4] for r in rows)} calls/prompt={n/max(1,sum(r[4] for r in rows)):.1f}"
+          + (f" cost unknown for {unpriced} requests (no price)" if unpriced else ""))

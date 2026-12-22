@@ -4,7 +4,7 @@ description: Engine part tokens - subscription usage and limits of agent work (l
 domain: agent-factory
 code_refs: [.ai/platform/engine/tokens/kod/**]
 docs: [.ai/platform/standards/model-routing/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-21T09:16:37Z}
+generated: {by: claude-code/homelab, at: 2026-12-22T20:24:21Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: tokens (usage and limits)
@@ -20,7 +20,7 @@ Part of [engine](../card.md). Rules stay in standards [token-economy](../../stan
 - merge-guard pauses Claude review and eval starts while the limit is hit and goes on with everything else. [card [merge-guard](../../../okf/merge-guard.md)]
 - Cost per task and per handoff session: `task-cost` and `handoff-cost`, counting Orca runs. [cards task-cost, [orca](../../../okf/orca.md)]
 - Token measurements run by hand: `kod/baseline.py` (baseline per workflow and model) and `kod/aag_bench/` (command grammar benchmark). [kod/README.md]
-- pve-op component `tokens` (`kod/`): `claude-usage` (limits and tokens, :8770 for Homepage), `claude-usage-http`, `session-cost`, `task-cost`; `ssh pve-op deploy tokens` (HOM-1781, split from `deploy/claude-usage`); `pojemnosc` and `handoff-cost` run from a checkout, not from the manifest. [kod/README.md]
+- pve-op component `tokens` (`kod/`): `claude-usage` (limits and tokens, :8770 for Homepage), `claude-usage-http`, `session-cost`, `task-cost` with `pricing.yaml` (the only price list, HOM-2009); `ssh pve-op deploy tokens` (HOM-1781, split from `deploy/claude-usage`); `pojemnosc` and `handoff-cost` run from a checkout, not from the manifest. [kod/README.md]
 
 ## Do
 - Pin the model on every session and step; keep sessions short and hand off near ~150k tokens. [standards token-economy, model-routing]

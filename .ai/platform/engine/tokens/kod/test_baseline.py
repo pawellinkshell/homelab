@@ -44,9 +44,9 @@ class Baseline(unittest.TestCase):
     def test_usd_haiku_depends_on_prompt_length(self):
         # HOM-751: cache counts toward the 100,000-token threshold.
         u = {"input_tokens": 1, "cache_read_input_tokens": 99_999, "output_tokens": 1000}
-        self.assertAlmostEqual(b.usd("claude-haiku-5-5", u), (0.1 + 99_999 * 0.01 + 500) / 1e6, places=9)
+        self.assertAlmostEqual(b.tc.request_usd("claude-haiku-5-5", u), (0.1 + 99_999 * 0.01 + 500) / 1e6, places=9)
         u["input_tokens"] = 2
-        self.assertAlmostEqual(b.usd("claude-haiku-5-5", u), (1 + 99_999 * 0.05 + 2500) / 1e6, places=9)
+        self.assertAlmostEqual(b.tc.request_usd("claude-haiku-5-5", u), (1 + 99_999 * 0.05 + 2500) / 1e6, places=9)
 
     def test_advisor_turn_prices_every_iteration(self):
         # HOM-1081 A2: per request price and 5 min / 1 h split; advisor tokens and cost counted
@@ -116,6 +116,25 @@ class Baseline(unittest.TestCase):
         r = self.rows()["cccccccccccc"]
         self.assertEqual((r["source"], r["workflow"], r["success"], r["cost_usd"]),
                          ("orca-file", "pr-review", 0, 0.6))
+
+    def test_missing_cost_is_unknown_not_zero(self):
+        # HOM-2009 A4: null in the registry, null in a result file and a model without a price.
+        write(os.path.join(self.runs, "dddddddddddd.json"), json.dumps(
+            {"id": "dddddddddddd", "workflow": "pr-review", "status": "done", "end": "ok", "costUsd": None,
+             "createdAt": "2026-11-26T11:00:00Z",
+             "steps": [{"id": "review", "type": "agent", "outputs": {"model": "opus", "costUsd": None}}]}))
+        write(os.path.join(self.git, "worktrees", "pr-review-eeeeee", "orca",
+                           "eeeeeeeeeeee-review-opus.result"), stream(cost=None))
+        rows = self.rows()
+        self.assertEqual([rows[k * 12]["cost_usd"] for k in "de"], [None, None])
+        line = {"type": "assistant", "requestId": "r1", "timestamp": "2026-11-26T10:00:00Z",
+                "message": {"id": "m1", "model": "claude-new-9", "usage": {"input_tokens": 5}}}
+        write(os.path.join(self.d, "proj", "p", "s.jsonl"), json.dumps(line))
+        [row] = b.transcript_rows(os.path.join(self.d, "proj"))
+        self.assertEqual((row["cost_usd"], row["models"]), (None, "claude-new-9:unknown"))
+        with redirect_stdout(io.StringIO()) as s:
+            b.main(["--runs", self.runs, "--results", self.git])
+        self.assertIn("without cost)", s.getvalue())
 
     def test_percentiles_nearest_rank(self):
         self.assertEqual(b.pct([5, 1, 3, 2, 4], 90), 5)
