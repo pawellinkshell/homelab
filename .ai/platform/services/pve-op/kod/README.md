@@ -88,7 +88,9 @@ Tryb ustawia `[isolation] mode` (osobny od `/etc/pve-op/mode`):
 - `trial` (domyślny, także gdy sekcji nie ma): operacja idzie jak dotąd, a jej wpis w logu dostaje `would_deny` z powodem;
 - `enforce`: odmowa (kod 3) z nazwą wywołującego w logu, bez zużycia limitu dziennego. Każda inna wartość niż `trial` też włącza egzekwowanie, więc literówka nie wyłącza ochrony.
 
-Wywołujący: `platform` (agent platformy: CT 103, CT 104, laptop) i `renowacja` (nocne wdrożenia; wszystkie stosy i komponenty). `renowacja` używa dziś tego samego klucza co sesje w CT 103, więc do czasu osobnego klucza w logu jest jako `platform`.
+Wywołujący: `platform` (agent platformy: CT 103, CT 104, laptop) i `renowacja` (nocne wdrożenia; wszystkie stosy i komponenty). `renowacja` używa dziś tego samego klucza co sesje w CT 103, więc do czasu osobnego klucza dzieli z nimi nazwę `platform`.
+
+Nazwy w kluczach dopisuje właściciel. Zanim to zrobi, każde wywołanie po SSH ma w logu `client: null`, a każda zmiana także `would_deny` („no valid caller name”). Tydzień próbny liczy się więc dopiero od nazwania kluczy.
 
 `whole_ct` nie jest jeszcze ustawione, bo o tym, kto może robić operacje na całym CT, decyduje właściciel. W trybie próbnym takie wywołanie działa i loguje „not decided”, a w `enforce` byłoby odrzucone. Test nie przepuści polityki z `enforce`, dopóki każdy wywołujący nie ma `whole_ct`.
 
@@ -99,7 +101,7 @@ Włączenie `enforce`: najpierw nazwy we wszystkich kluczach, tydzień logów be
 zgrep -h would_deny /var/log/pve-op.jsonl*
 ```
 
-Wycofanie (root na `pve`): poprzednie `policy.toml` z obiektu git (jak w [Instalacji](#instalacja-wykonana-2026-11-08-tryb-cienia)); nazwy w `authorized_keys` mogą zostać, dopóki zostaje nowy `pve-op`.
+Wycofanie (root na `pve`): poprzednie `policy.toml` z obiektu git (jak w [Instalacji](#instalacja-wykonana-2026-11-08-tryb-cienia)); nazwy w `authorized_keys` i sudoers mogą zostać, bo starszy `pve-op` je pomija.
 
 ### Operacje i model zagrożeń
 
@@ -386,7 +388,7 @@ command="sudo -n /usr/local/sbin/pve-op --ssh --caller platform",restrict,from="
 command="sudo -n /usr/local/sbin/pve-op --ssh --caller platform",restrict,from="192.168.51.28" ssh-ed25519 AAAA… pve-op@laptop-wsl
 ```
 
-`sudo` porównuje argumenty dokładnie, więc wiersz sudoers z nazwą musi być na miejscu, zanim nazwa trafi do `authorized_keys`; inaczej klucz przestaje działać. Wiersz bez nazwy można usunąć, gdy mają ją wszystkie klucze (HOM-2011).
+`sudo` porównuje argumenty dokładnie, więc wiersz sudoers z nazwą musi być na miejscu, zanim nazwa trafi do `authorized_keys`; inaczej klucz przestaje działać. Nazwy (`--caller`) to stan docelowy: na `pve` dopisuje je właściciel po scaleniu HOM-2011, instalacja z 2026-11-08 ich nie miała. Wiersz bez nazwy można usunąć, gdy mają ją wszystkie klucze.
 
 Klucze: CT 103 `~claude/.ssh/id_ed25519_pve_op`, CT 104 `~dev/.ssh/id_ed25519_pve_op`, laptop właściciela w WSL `~pawel/.ssh/id_ed25519_pve_op` ([HOM-714](https://linear.app/pawel-linkshell-homelab/issue/HOM-714); działa tylko w domu, z adresu `192.168.51.28`). We wszystkich wpis `Host pve-op` w `~/.ssh/config` (`HostName 192.168.51.10`, `User pve-agent`, `StrictHostKeyChecking yes`; w CT 104 klucz hosta `pve` w `~/.ssh/known_hosts.pve-op`, wpisany z samego `pve`).
 

@@ -674,9 +674,9 @@ whole_ct = []
         self.assertEqual((self.calls, self.reached), ([], []))
 
     def test_whole_ct_ops_need_an_explicit_decision(self):
-        self.policy()
-        for text in ("snapshot 104 x", "apt-upgrade 104"):  # platform ships without whole_ct
-            self.assert_denied(text, "--caller", "platform", why="not decided")
+        self.policy(extra='[callers.undecided]\ntargets = ["*"]\nops = ["*"]\n')
+        for text in ("snapshot 104 x", "apt-upgrade 104"):
+            self.assert_denied(text, "--caller", "undecided", why="not decided")
         self.policy(extra='[callers.host]\ntargets = ["104"]\nwhole_ct = ["104"]\n')
         self.assertEqual(self.ssh("snapshot 104 x", "--caller", "host")[0], 0)
         self.assert_denied("snapshot 105 x", "--caller", "host", why="105 is not in its whole_ct")
