@@ -162,14 +162,19 @@ def repo_only(rel):
     return rel.endswith(".md") or bool(re.search(r"(^|/)(test_[^/]*\.py$|tests/|fixtures/)", rel))
 
 
+def creation_only(f, rel, root=REPO):
+    """A script that only sets up a new CT (HOM-2022). A `ct/setup.sh` without utworz-ct.sh beside its
+    `ct/` is rerun by hand on the running host (HOM-1404, iphone-kopia), so it is not one."""
+    return (rel.rsplit("/", 1)[-1] in ("utworz-ct.sh", "instaluj-docker-apt.sh")
+            or (rel == "ct/setup.sh" and (root / f["filename"]).parents[1].joinpath("utworz-ct.sh").is_file()))
+
+
 def never_installed(f, rel, root=REPO):
     """A file outside a manifest that no deploy puts on a host (HOM-1379)."""
     base = rel.rsplit("/", 1)[-1]
     # shortcut: scripts run from the repo are listed by name, add a new one here
     return (repo_only(rel) or f.get("status") == "removed" or base.endswith((".example", "-schemat.py"))
-            or base in ("utworz-ct.sh", "instaluj-docker-apt.sh", "przejecia.py", "zestaw.py")
-            # beside utworz-ct.sh it sets up a new CT; without one it is rerun by hand (HOM-1404, iphone-kopia)
-            or (rel == "ct/setup.sh" and (root / f["filename"]).parents[1].joinpath("utworz-ct.sh").is_file()))
+            or base in ("przejecia.py", "zestaw.py") or creation_only(f, rel, root))
 
 
 # files outside a manifest whose installed copy pve-op compares, per stack dir (HOM-1384)
@@ -186,7 +191,7 @@ def compared(f, name, rel):
 def deploy_dirs(files, root=REPO):
     """Stacks of which the PR changes something that ends up on a host (HOM-1347)."""
     return {name for f, name, rel, entry, listed, _present in stack_files(files, root)
-            if compared(f, name, rel) or rel in UNPROVEN.get(name, ()) or (listed and (entry or not repo_only(rel)))}
+            if compared(f, name, rel) or rel in UNPROVEN.get(name, ()) or (listed and (entry or not (repo_only(rel) or creation_only(f, rel, root))))}
 
 
 def rebuilt(drift, name, services, contains):

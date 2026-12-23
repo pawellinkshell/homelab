@@ -320,7 +320,7 @@ class NeverInstalled(unittest.TestCase):  # HOM-1379
         """The script against a fake gh and ssh; every stack with a manifest is `ok` in drift."""
         pr = {"number": 7, "state": "MERGED", "headRefOid": SHA, "body": "",
               "labels": [{"name": n} for n in labels]}
-        drift = {"components": [{"name": n, "state": "ok"} for n in ("homepage", "bramka", "glos", "docker")]}
+        drift = {"components": [{"name": n, "state": "ok"} for n in ("homepage", "bramka", "glos")]}
         with tempfile.TemporaryDirectory() as d:
             gh, ssh = Path(d) / "gh", Path(d) / "ssh"
             gh.write_text("#!%s\nimport sys\na = ' '.join(sys.argv[1:])\n"
@@ -350,7 +350,7 @@ class NeverInstalled(unittest.TestCase):  # HOM-1379
         paths = [".ai/infra/compute/krytyczne/kod/ct/setup.sh", ".ai/infra/compute/krytyczne/kod/utworz-ct.sh",
                  ".ai/infra/compute/docker/kod/instaluj-docker-apt.sh", ".ai/infra/compute/docker/kod/README.md",
                  ".ai/platform/engine/bramka/kod/ct/setup.sh", ".ai/platform/engine/bramka/kod/utworz-ct.sh"]
-        self.assertEqual(self.run_fake(["do-wdrożenia"], paths, ["--uzgodnij"]), "#7 +wdrożone -do-wdrożenia")
+        self.assertEqual(self.run_fake(["do-wdrożenia"], paths, ["--uzgodnij"]), "#7 -do-wdrożenia")  # docker is not in drift
         only = [".ai/infra/compute/krytyczne/kod/ct/setup.sh"]  # a stack without a manifest
         self.assertEqual(self.run_fake(["do-wdrożenia"], only, ["--uzgodnij"]), "#7 -do-wdrożenia")
 
