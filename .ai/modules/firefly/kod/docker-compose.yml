@@ -139,8 +139,11 @@ services:
       wud.tag.include: '^3\.13\.\d+-alpine3\.\d+$$'
     volumes:
       - ./dokumenty.py:/app/dokumenty.py:ro
-      # Loans for the Homepage tab „Kredyty i pożyczki” (HOM-540), state stan/kredyty.json.
+      # Loans: state stan/kredyty.json (HOM-540) and the page data stan/loans/page (HOM-1993).
       - ./kredyty.py:/app/kredyty.py:ro
+      - ./loans_page.py:/app/loans_page.py:ro
+      # Published state for the tile „Stan modułów” (HOM-1993), written by a thread of dokumenty.py.
+      - ./summary.py:/app/summary.py:ro
       # Firefly PAT `dokumenty-dopasowanie` and the Paperless token of `dopasowanie` (600, uid 1000).
       - ./sekrety/dokumenty-dopasowanie:/sekrety/firefly:ro
       - ./sekrety/paperless-dopasowanie:/sekrety/paperless:ro
@@ -150,6 +153,13 @@ services:
       # State, the list for a manual decision (`dokumenty.py raport`) and the map for `nakladka`
       # (stan/nakladka/dokumenty.json).
       - ./stan:/stan
+      # Only this module's published folder. It must exist before a deploy (deploy/DEPLOY.md);
+      # without it the container does not start, instead of a root-owned folder.
+      - type: bind
+        source: /opt/pub/firefly
+        target: /pub
+        bind:
+          create_host_path: false
       - /etc/localtime:/etc/localtime:ro
     command: ["python", "-u", "/app/dokumenty.py"]
     mem_limit: 256m  # HOM-542: 21 MB in use 24.11
@@ -201,6 +211,16 @@ services:
       - ./nakladka/nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ./nakladka/dokumenty.js:/srv/dokumenty.js:ro
       - ./stan/nakladka:/dane:ro
+      # Loans page /homelab/loans/ (HOM-1993). Only the page folder is mounted, not the terms file
+      # stan/loans/terms.json. The folder must exist before a deploy (deploy/DEPLOY.md).
+      - ./nakladka/loans.html:/srv/loans/index.html:ro
+      - ./nakladka/loans.js:/srv/loans/loans.js:ro
+      - type: bind
+        source: ./stan/loans/page
+        target: /srv/loans/page
+        read_only: true
+        bind:
+          create_host_path: false
     mem_limit: 64m  # HOM-542: 5 MB in use 24.11
     restart: unless-stopped
   # Daily Firefly III cron (recurring transactions, auto-budgets, exchange rates).

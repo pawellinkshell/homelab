@@ -44,6 +44,7 @@ class Summary(unittest.TestCase):
                                return_value=[(n, updates.get(n, "✅ aktualne")) for n in ROWS]), \
              mock.patch.object(self.h.podsumowanie, "module_line", return_value=mail or MAIL_OK), \
              mock.patch.object(self.h.podsumowanie, "term_line", return_value="✅ brak terminów w 30 dni"), \
+             mock.patch.object(self.h.uslugi, "module_line", return_value=MAIL_OK), \
              mock.patch.object(self.h.podsumowanie, "ct_disk", side_effect=lambda vmid, now: disks[vmid]), \
              mock.patch.object(self.h.podsumowanie, "ct101_mem", return_value=mem):
             return self.h.summary_render(self.now)
@@ -69,7 +70,7 @@ class Summary(unittest.TestCase):
 
     def test_finance_and_health_badges(self):
         # HOM-292: Finanse i Zdrowie mają własne strony, więc i własne liczniki w menu
-        with mock.patch.object(self.h.podsumowanie, "fin_render", return_value={"stan": "⚠️ pobrane 05:31 · zgoda banku do odnowienia"}), \
+        with mock.patch.object(self.h.podsumowanie, "fin_level", return_value=1), \
              mock.patch.object(self.h.podsumowanie, "health_render", return_value={"stan": "❌ 1 źródło z błędem"}):
             out = self.render()
         self.assertEqual(out["menu"]["Finanse"], {"n": 1, "poziom": 1})
@@ -182,14 +183,14 @@ class Summary(unittest.TestCase):
     def test_stan_copy(self):
         root = os.path.join(self.tmp.name, "kopia")
         n = self.h.stan_save({"czas": 1, "pliki": {
-            "finanse/kredyty.json": {"razem": 3}, "zdrowie/stan.json": None,
-            "../x.json": {"zle": 1}, "finanse/../../x.json": {}, "inne/a.json": {}, "finanse/a.db": {}, "poczta/wp.json": {}}}, root)
+            "zrzuty/lacze.json": {"razem": 3}, "zdrowie/stan.json": None,
+            "../x.json": {"zle": 1}, "zrzuty/../../x.json": {}, "inne/a.json": {}, "zrzuty/a.db": {}, "poczta/wp.json": {}}}, root)
         self.assertEqual(n, 1)
-        with open(os.path.join(root, "finanse", "kredyty.json")) as f:
+        with open(os.path.join(root, "zrzuty", "lacze.json")) as f:
             self.assertEqual(json.load(f), {"razem": 3})
-        self.assertEqual(sorted(os.listdir(root)), ["finanse"])
-        self.h.stan_save({"pliki": {"finanse/kredyty.json": None}}, root)    # null removes the old copy
-        self.assertEqual(os.listdir(os.path.join(root, "finanse")), [])
+        self.assertEqual(sorted(os.listdir(root)), ["zrzuty"])
+        self.h.stan_save({"pliki": {"zrzuty/lacze.json": None}}, root)    # null removes the old copy
+        self.assertEqual(os.listdir(os.path.join(root, "zrzuty")), [])
         with self.assertRaises(ValueError):
             self.h.stan_save({"blad": "x"}, root)
 

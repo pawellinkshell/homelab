@@ -20,7 +20,11 @@ state:
     - /opt/firefly
     - /var/lib/docker/volumes/firefly_upload
     - /var/lib/docker/volumes/firefly_importer_jobs
+    - /opt/pub/firefly
   shared: []
   databases:
     - {service: db, kind: postgres, dump: none, restore_tested: null}
     - {service: paragony, kind: sqlite, dump: none, restore_tested: null}
+publish:
+  - {name: summary, schema: 1, path: summary.json, max_age: 30m, sample: kod/summary.sample.json}
+tile: {title: Finanse, view: key-value, from: summary}

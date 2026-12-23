@@ -4,7 +4,7 @@ description: bank-sync extras after each pull: balance check, consents and histo
 domain: papers-and-money
 code_refs: [.ai/modules/firefly/kod/eb_sync.py, .ai/modules/firefly/kod/test_eb_sync.py]
 docs: [.ai/modules/firefly/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-21T17:19:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-23T18:05:00Z}
 stale_after: "2027-02-23"
 ---
 # Finance: bank-sync balances, consents, own transfers
@@ -21,4 +21,4 @@ Procedures (module firefly): [bank-consent](../modules/firefly/skills/bank-conse
 - Run lock (HOM-549): loop run, `--once`, `--przelewy`, `--popraw` share a non-blocking `fcntl.flock` on `stan/eb-sync.lock`; a second run exits 3 with a message and writes nothing (loop skips that run). Lock is per run, so a manual run works between daily runs.
 
 ## Check
-- `python3 .ai/modules/firefly/kod/test_eb_sync.py`; tile „Enable Banking — panel” (`eb-sync.json` keys `salda`, `zgody`, `duplikaty`, `przelewy`).
+- `python3 .ai/modules/firefly/kod/test_eb_sync.py`; host file `eb-sync.json` (keys `salda`, `zgody`, `duplikaty`, `przelewy`).

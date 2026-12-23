@@ -1,0 +1,15 @@
+{
+ "schema": 1,
+ "pairs": [
+  ["Banki", "2 pobranych, 0 z błędem"],
+  ["Nowe transakcje", "3"],
+  ["Zgody banków", "najbliższa wygasa 01.02.2027 (Bank Testowy)"],
+  ["Salda", "zgodne z bankami"],
+  ["Kredyty", "2 aktywne, 0 zaległych rat"],
+  ["Następna rata", "05.01.2027"],
+  ["Umowy", "brak 1 z 2"],
+  ["Spliit", "rozliczone"],
+  ["Wydatki", "12"]
+ ],
+ "generated_at": "2026-12-23T05:31:00+00:00"
+}

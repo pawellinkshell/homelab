@@ -102,8 +102,6 @@ services:
       - no-new-privileges:true
     volumes:
       - ./stan.py:/app/stan.py:ro
-      - /opt/firefly/stan:/stan/finanse:ro
-      - /opt/firefly/stan/paragony:/stan/spliit:ro
       - /mnt/crucial/zrzuty-stan:/stan/zrzuty:ro
       - /mnt/crucial/zdrowie/stan:/stan/zdrowie:ro
       # Published files of all modules (HOM-1992). A missing folder stops the deploy instead of

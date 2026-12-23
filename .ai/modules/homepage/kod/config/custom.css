@@ -54,7 +54,6 @@
 [id="Media i pliki-tab"] { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@7.4.47/svg/image-multiple-outline.svg"); }
 [id="Smart home-tab"] { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@7.4.47/svg/home-automation.svg"); --hl-tint: 245 158 11; }
 #Finanse-tab { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@7.4.47/svg/cash-multiple.svg"); --hl-tint: 16 185 129; }
-[id="Kredyty i pożyczki-tab"] { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@7.4.47/svg/hand-coin-outline.svg"); --hl-tint: 16 185 129; }
 #Dokumenty-tab { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@7.4.47/svg/file-document-multiple-outline.svg"); --hl-tint: 56 189 248; }
 #Zdrowie-tab { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@7.4.47/svg/heart-pulse.svg"); --hl-tint: 251 113 133; }
 #Infrastruktura-tab { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@7.4.47/svg/server.svg"); }
@@ -68,7 +67,6 @@
 #myTab button[role="tab"] { --hl-mark: var(--hl-tint, var(--color-300)); }
 #myTab button[role="tab"][id="Smart home-tab"]::before,
 #myTab button[role="tab"][id="Finanse-tab"]::before,
-#myTab button[role="tab"][id="Kredyty i pożyczki-tab"]::before,
 #myTab button[role="tab"][id="Dokumenty-tab"]::before,
 #myTab button[role="tab"][id="Zdrowie-tab"]::before {
   background: rgb(var(--hl-tint));
@@ -78,12 +76,10 @@
 }
 html[data-hl-tab="Smart home"] { --hl-accent: 245 158 11; }
 html[data-hl-tab="Finanse"] { --hl-accent: 16 185 129; }
-html[data-hl-tab="Kredyty i pożyczki"] { --hl-accent: 16 185 129; }
 html[data-hl-tab="Dokumenty"] { --hl-accent: 56 189 248; }
 html[data-hl-tab="Zdrowie"] { --hl-accent: 251 113 133; }
 html[data-hl-tab="Smart home"] .services-group:not(.subgroup) .service-group-name,
 html[data-hl-tab="Finanse"] .services-group:not(.subgroup) .service-group-name,
-html[data-hl-tab="Kredyty i pożyczki"] .services-group:not(.subgroup) .service-group-name,
 html[data-hl-tab="Dokumenty"] .services-group:not(.subgroup) .service-group-name,
 html[data-hl-tab="Zdrowie"] .services-group:not(.subgroup) .service-group-name {
   color: rgb(var(--hl-accent));
@@ -285,7 +281,7 @@ html[data-hl-tab="Zdrowie"] .services-group:not(.subgroup) .service-group-name {
   display: none;
 }
 @media (max-width: 1023.98px) {
-  /* Dolny pasek: Start, Media, Dom, Finanse + „Więcej” (Kredyty i pożyczki, Dokumenty, Zdrowie, Infrastruktura,
+  /* Dolny pasek: Start, Media, Dom, Finanse + „Więcej” (Dokumenty, Zdrowie, Infrastruktura,
      Kopie i aktualizacje, Agenci, Audyt, Linki, szukanie) */
   html.hl-more #tabs {
     display: flex;
@@ -295,7 +291,7 @@ html[data-hl-tab="Zdrowie"] .services-group:not(.subgroup) .service-group-name {
     flex: 4 1 0;
     min-width: 0;
   }
-  html.hl-more #myTab li:has([id="Kredyty i pożyczki-tab"], #Dokumenty-tab, #Zdrowie-tab, #Infrastruktura-tab, [id="Kopie i aktualizacje-tab"], #Agenci-tab, #Audyt-tab, #Linki-tab) {
+  html.hl-more #myTab li:has(#Dokumenty-tab, #Zdrowie-tab, #Infrastruktura-tab, [id="Kopie i aktualizacje-tab"], #Agenci-tab, #Audyt-tab, #Linki-tab) {
     display: none;
   }
   html.hl-more #myTab button[role="tab"],
@@ -511,52 +507,6 @@ html[data-hl-tab="Zdrowie"] .services-group:not(.subgroup) .service-group-name {
 iframe[src*=":8080/wykres/"] { height: 10rem !important; }
 iframe[src*=":8080/wykres/internet"] { height: 8.5rem !important; }
 iframe[src*=":8080/wykres/dyski"] { height: 14rem !important; }
-
-/* ---------- Logo (HOM-536/537): hoststats /logo/<id>.svg, kwadrat w kolorze marki ---------- */
-img.hl-logo { width: 34px; height: 34px; border-radius: 8px; display: block; }
-/* Kafelki banków (custom.js): pierścień wokół logo = stan pobierania, zielona liczba = są nowe transakcje. */
-li.hl-bank .hl-bank-icon img.hl-logo { box-shadow: 0 0 0 2px rgb(16 185 129 / 0.85); }
-li.hl-bank[data-level="1"] .hl-bank-icon img.hl-logo { box-shadow: 0 0 0 2px rgb(245 158 11 / 0.95); }
-li.hl-bank[data-level="2"] .hl-bank-icon img.hl-logo { box-shadow: 0 0 0 2px rgb(239 68 68 / 0.95); }
-li.hl-bank .hl-bank-val[data-level="nowe"] { color: rgb(52 211 153); }
-li.hl-bank .hl-bank-val[data-level="1"] { color: rgb(251 191 36); }
-li.hl-bank .hl-bank-val[data-level="2"] { color: rgb(248 113 113); }
-/* Kafelek „Enable Banking — panel” (HOM-538): lista banków ze zgodą i ich kont. */
-img.hl-logo.hl-logo-sm { width: 20px; height: 20px; border-radius: 5px; }
-.hl-eb .hl-bank-val[data-level="1"] { color: rgb(251 191 36); }
-.hl-eb .hl-bank-val[data-level="2"] { color: rgb(248 113 113); }
-.hl-eb .hl-eb-konto { padding-top: 1px; padding-bottom: 1px; opacity: 0.85; }
-/* Kafelek „Firefly III” (HOM-539): salda per bank i konto; kwoty cyframi równej szerokości. */
-.hl-salda .hl-salda-kwota { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.hl-salda .hl-salda-konto { padding-top: 2px; padding-bottom: 2px; }
-.hl-salda .hl-salda-nazwa { opacity: 0.85; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hl-salda .hl-salda-kwota[data-level="1"] { color: rgb(251 191 36); }
-
-/* Kafelki kredytów i pożyczek (HOM-540, custom.js): logo banku z obwódką — zielona = umowa
-   w Paperless, bursztynowa = brak umowy; kwota do spłaty wyróżniona. */
-li.hl-loan .hl-bank-icon img.hl-logo { box-shadow: 0 0 0 2px rgb(16 185 129 / 0.85); }
-li.hl-loan[data-umowa="0"] .hl-bank-icon img.hl-logo { box-shadow: 0 0 0 2px rgb(245 158 11 / 0.95); }
-li.hl-loan .hl-loan-left { font-size: 0.95rem; font-variant-numeric: tabular-nums; }
-li.hl-loan .hl-bank-val { font-variant-numeric: tabular-nums; }
-li.hl-loan .hl-bank-val[data-level="1"] { color: rgb(251 191 36); }
-li.hl-loan .hl-loan-doc { display: block; padding: 0.1rem 0.5rem 0.1rem 2.5rem; font-size: 0.7rem; text-decoration: underline; text-underline-offset: 2px; opacity: 0.85; }
-li.hl-loan .hl-bank-val[data-level="2"] { color: rgb(248 113 113); }
-/* HOM-565: rozwijane „Szczegóły umowy” i „Harmonogram rat” */
-li.hl-loan details.hl-loan-fold { margin: 0.25rem 0.25rem 0; font-size: 0.72rem; }
-li.hl-loan details.hl-loan-fold > summary { cursor: pointer; padding: 0.2rem 0.5rem; border-radius: 0.125rem; background: rgb(var(--color-200) / 0.5); }
-.dark li.hl-loan details.hl-loan-fold > summary { background: rgb(var(--color-900) / 0.2); }
-li.hl-loan .hl-loan-facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.15rem 0.6rem; padding: 0.35rem 0.5rem; }
-li.hl-loan .hl-loan-facts dt { font-weight: 300; opacity: 0.8; }
-li.hl-loan .hl-loan-facts dd { margin: 0; }
-li.hl-loan .hl-loan-facts a, li.hl-loan .hl-loan-plan a { text-decoration: underline; text-underline-offset: 2px; }
-li.hl-loan .hl-loan-plan { max-height: 16rem; overflow-y: auto; padding: 0.2rem 0.25rem; }
-li.hl-loan .hl-loan-plan table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-li.hl-loan .hl-loan-plan th { text-align: left; font-weight: 400; opacity: 0.7; position: sticky; top: 0; background: rgb(var(--color-100)); }
-.dark li.hl-loan .hl-loan-plan th { background: rgb(var(--color-800)); }
-li.hl-loan .hl-loan-plan td, li.hl-loan .hl-loan-plan th { padding: 0.1rem 0.3rem; white-space: nowrap; }
-li.hl-loan .hl-loan-plan tr[data-status="oplacona"] { opacity: 0.75; }
-li.hl-loan .hl-loan-plan tr[data-status="nastepna"] { font-weight: 700; }
-li.hl-loan .hl-loan-plan tr[data-status="zalegla"] td { color: rgb(248 113 113); }
 
 /* Karty sieciowe Lenovo (HOM-649): rozwijane metryki pod kafelkiem „Lenovo PVE” */
 .hl-nic { padding: 0 0.25rem 0.25rem; }

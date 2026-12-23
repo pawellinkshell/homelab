@@ -39,13 +39,8 @@ class DlaMnie(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         d = self.tmp.name
-        self.env = {"HOSTSTATS_FINANSE": d, "HOSTSTATS_REPORTS": d,
-                    "HOSTSTATS_DB": os.path.join(d, "x.db")}
+        self.env = {"HOSTSTATS_REPORTS": d, "HOSTSTATS_DB": os.path.join(d, "x.db")}
         self.h = laduj.hoststats(self.env)
-
-    def write(self, name, data):
-        with open(os.path.join(self.tmp.name, name), "w") as f:
-            json.dump(data, f)
 
     def rows(self, tokens=None):
         env = dict(tokens or {})
@@ -111,13 +106,14 @@ class DlaMnie(unittest.TestCase):
         self.assertNotIn("lin_api_x", json.dumps(self.h.DLA))
 
     def test_terms_consents_updates(self):
-        self.h.STAN.update(ts=NOW - 60, modules=[{"title": "Dokumenty", "status": "ok", "age": 60, "reason": "",
-                                                  "link": "", "rows": [["Po terminie", "1"], ["W 30 dni", "2"],
-                                                                       ["Najbliższy termin", "2026-11-18"],
-                                                                       ["Zapis", "OK"]]}])
-        self.write("eb-sync.json", {"ts": NOW - 60, "banki": {
-            "a": {"nazwa": "ING", "zgoda_do": "2026-11-20"}, "b": {"nazwa": "mBank", "zgoda_do": "2027-02-01"},
-            "c": {"nazwa": "PKO", "zgoda_wygasla": True}}})
+        def module(title, link, *rows):
+            return {"title": title, "status": "ok", "age": 60, "reason": "", "link": link, "rows": [list(r) for r in rows]}
+
+        self.h.STAN.update(ts=NOW - 60, modules=[
+            module("Dokumenty", "", ("Po terminie", "1"), ("W 30 dni", "2"), ("Najbliższy termin", "2026-11-18"),
+                   ("Zapis", "OK")),
+            module("Finanse", "http://ledger.example", ("Zgody banków", "⚠️ wygasa 20.11.2026: ING"),
+                   ("Salda", "⚠️ do sprawdzenia: PKO"))])
         with mock.patch.object(self.h.podsumowanie, "render_updates",
                                side_effect=lambda s: {"stan": "🟠 dostępna 16.3", "dostepna": "16.3"}
                                if s == "homeassistant" else {"stan": "✅ aktualny"}):
@@ -131,8 +127,8 @@ class DlaMnie(unittest.TestCase):
             {"nazwa": "·\u00a0po terminie", "stan": "⚠️ 1 dokument", "link": view},
             {"nazwa": "·\u00a018.11", "stan": "najbliższy termin z dokumentu", "link": view}])
         z = names.index("Zgody banków")
-        self.assertEqual([r["nazwa"] for r in rows[z + 1:z + 3]], ["·\u00a0ING", "·\u00a0PKO"])
-        self.assertEqual(rows[z + 1]["stan"], "zgoda wygasa za 6 dni — odnów")
+        self.assertEqual([r["nazwa"] for r in rows[z + 1:z + 3]], ["·\u00a0Zgody banków", "·\u00a0Salda"])
+        self.assertEqual(rows[z + 1]["stan"], "⚠️ wygasa 20.11.2026: ING")
         u = names.index("Aktualizacje do kliknięcia")
         self.assertEqual(rows[u + 1], {"nazwa": "·\u00a0Home Assistant OS", "stan": "dostępna 16.3 — zainstaluj",
                                        "link": "http://192.168.51.11/config/updates"})

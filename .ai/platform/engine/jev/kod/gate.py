@@ -78,6 +78,9 @@ SECRET_PATHS = [
     (r"(^|[\s/'\"*])\.env\b(?!\.example)", ".env file"),
     (r"/etc/caddy/orca-auth", "Caddy login hashes in CT 104"),
     (r"\.(bash|zsh|python)_history\b", "shell history"),
+    # HOM-1993: stops an accidental read by path. It is not isolation: a session that may run Docker in
+    # CT 101 can still reach the file another way.
+    (r"/opt/firefly/stan/(loans\b|kredyty\.json)", "loan contracts and schedules (HOM-1993)"),
     # HOM-134: the agent's vault account. The key files live in ~/.config/homelab/sejf-agent (also caught
     # above); the Bitwarden CLI keeps its session and a copy of the vault in its own data directory.
     (r"sejf-agent", "agent vault key (sejf-agent)"),

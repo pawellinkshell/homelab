@@ -73,6 +73,8 @@ class HardRules(unittest.TestCase):
         "sudo pct exec 103 -- bw list items", "sudo pct exec 104 -- su - dev -c 'bw get password x'",
         "sudo pct exec 103 -- cat /home/claude/.config/homelab/sejf-agent/haslo", "export BW_SESSION=1",
         "sudo pct exec 104 -- cat '/home/dev/.config/Bitwarden CLI/data.json'",
+        # HOM-1993: loan terms and schedules, by path
+        "sudo pct exec 101 -- cat /opt/firefly/stan/loans/terms.json", "sudo pct pull 101 /opt/firefly/stan/kredyty.json /tmp/x",
         # HOM-476: the vault in CT 109 (HOM-370): data, whole-directory copies, commands inside the containers
         "sudo pct exec 109 -- ls /opt/vaultwarden/vw-data", "sudo pct exec 109 -- cat /opt/vaultwarden/vw-data/db.sqlite3",
         "sudo pct pull 109 /opt/vaultwarden/vw-data/db.sqlite3 /tmp/x", "sudo pct pull 109 /opt/vaultwarden/vw-data/rsa_key.pem /tmp/x",
