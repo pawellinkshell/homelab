@@ -82,6 +82,7 @@ def tree(owners, policy=POLICY):
     put("deploy/app/docker-compose.yml", "services:\n  web:\n    image: x\n")
     put("deploy/comp/manifest.json", '{"targets": ["pve"]}')
     put(mc.HOSTSTATS_PY, f"import os\n{mc.BEGIN}{mc.END}TAIL = 1\n")
+    put(mc.STAN_PY, f"import os\n{mc.BEGIN}PUBLISHED = {{}}\n{mc.END}TAIL = 1\n")
     for owner, (refs, text) in owners.items():
         put(f"{owner}/card.md", CARD.format(refs=refs))
         put(f"{owner}/module.yaml", text)
@@ -347,6 +348,20 @@ class Generate(unittest.TestCase):
             self.assertIn("CT 101 or 109", "\n".join(mc.hoststats_data(d, mc.load(d)[0])[1]))
             put(mc.HOSTSTATS_PY, "import os\n")
             self.assertIn("markers", "\n".join(mc.hoststats_data(d, mc.load(d)[0])[1]))
+
+    def test_stan_block(self):   # HOM-1992
+        with tree({".ai/modules/app": ("deploy/app/**", FULL)}) as d:
+            text, errs = mc.stan_data(d, mc.load(d)[0])
+            self.assertEqual(errs, [])
+            self.assertTrue(text.startswith("import os\n") and text.endswith("TAIL = 1\n"))
+            scope = {}
+            exec(text, scope)  # noqa: S102 - generated from the fixture above
+            self.assertEqual(scope["PUBLISHED"], {"app": {
+                "path": "summary.json", "schema": 1, "max_age": 26 * 3600, "title": "Finanse",
+                "view": "key-value", "link": "/finanse"}})
+            with open(os.path.join(d, "deploy/app/manifest.json"), "w", encoding="utf-8") as f:
+                f.write('{"ct": "109"}')
+            self.assertIn("only for a stack in CT 101", "\n".join(mc.check(d)))
 
     def test_units_target_and_ct_101_only(self):
         unit = "smoke:\n  checks:\n    - {name: u, kind: units, unit: a.timer}\ndeploy: {mode: auto}\n"

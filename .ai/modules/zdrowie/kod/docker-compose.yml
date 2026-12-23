@@ -86,6 +86,13 @@ services:
       # rw: the Withings refresh token rotates on every use.
       - ./sekrety:/sekrety
       - ./tanita:/tanita:ro
+      # Published summary (HOM-1992): only this module's folder. It must exist before a deploy
+      # (deploy/DEPLOY.md); without it the container does not start, instead of a root-owned folder.
+      - type: bind
+        source: /opt/pub/zdrowie
+        target: /pub
+        bind:
+          create_host_path: false
     mem_limit: 128m  # HOM-542: 16 MB in use 24.11
     restart: unless-stopped
 

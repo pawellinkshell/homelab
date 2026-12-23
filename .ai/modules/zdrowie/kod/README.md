@@ -15,6 +15,7 @@ Zasada (decyzja właściciela 14.11.2026): **bez synchronizacji między aplikacj
 | Archiwum | `/mnt/crucial/zdrowie/surowe` (w kontenerze `/archiwum`) |
 | Skrzynka importu | `/mnt/crucial/zdrowie/do-importu/<zrodlo>/` (`garmin`, `withings`, `tanita`, `apple`) |
 | Stan dla kafelka | `/mnt/crucial/zdrowie/stan/stan.json`: czasy pobrań, błędy, liczba nowych plików; **nigdy wartości zdrowotne** |
+| Publikowane podsumowanie | `/opt/pub/zdrowie/summary.json` ([HOM-1992](https://linear.app/pawel-linkshell-homelab/issue/HOM-1992)): stan źródeł i data danych dla kafelka „Stan modułów”; **nigdy wartości zdrowotne**. Katalog zakłada się raz: [DEPLOY.md](../deploy/DEPLOY.md) |
 | Sekrety | `/opt/zdrowie/.env` (600, wzór [`.env.example`](.env.example)); `/opt/zdrowie/sekrety/` (700): `withings-client-id`, `withings-client-secret`, `withings-refresh`, `garmin-tokeny/`; `/opt/zdrowie/garminconnect-tokens/` (garmin-grafana); `/opt/zdrowie/tanita-konfig/scaleconnect.yaml` (login My TANITA) |
 | Inne dane | `/opt/zdrowie/influxdb`, `grafana-dane`, `tanita/tanita.csv`, `ts-state`: dysk CT 101, nocny `vzdump` |
 

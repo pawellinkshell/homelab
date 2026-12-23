@@ -17,6 +17,7 @@ HOSTSTATS_STAN_URL (metryki-stan w CT 101) i zapisuje pliki w HOSTSTATS_STAN_KOP
 poczty, banku, terminów, zrzutów i zdrowia czytają tę kopię jak dawniej montowane katalogi.
 
 Zdrowie (HOM-278): GET /api/zdrowie — ostatnie udane pobranie z każdego źródła.
+Modules (HOM-1992): GET /api/moduly — the state every module publishes, one tile for all.
 Zrzuty baz przed kopią poza domem (HOM-250): GET /api/zrzuty. Kopia poza domem (HOM-251):
 GET /api/poza-domem. Karty sieciowe Lenovo (HOM-649): GET /api/lacze. Ostatni vzdump (HOM-444): GET /api/vzdump — ten sam odczyt i progi co linia kopii w /api/summary.
 Podsumowanie (HOM-138): GET /api/summary — jedna linia na obszar (hosty, sieć, kopia, aktualizacje,
@@ -69,7 +70,7 @@ from dziedziny.podsumowanie import (  # noqa: E402
     HOST_NAMES, agents_render, dla_collector, dla_render, summary_render, vzdump_render)
 from dziedziny.uslugi import (  # noqa: E402
     dom_render, fin_balances, fin_banks, fin_loans, fin_loans_summary, fin_render, health_render, mail_render,
-    receipts_render, spliit_render, term_ha, term_render, term_rows)
+    modules_render, receipts_render, spliit_render, term_ha, term_render, term_rows)
 from dziedziny.wspolne import PANEL_ORIGINS, STAN_URL, cors, db, logo_svg, stan_collector  # noqa: E402
 
 # --- kafelki kontenerów LXC ------------------------------------------------------------
@@ -131,6 +132,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, dumps_render())
         if parts == ["api", "zdrowie"]:
             return self._send(200, health_render())
+        if parts == ["api", "moduly"]:
+            return self._send(200, modules_render())
         if parts == ["api", "dom"]:
             return self._send(200, dom_render())
         if parts == ["api", "poza-domem"]:

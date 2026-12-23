@@ -19,12 +19,17 @@ Commands (container `zbieracz`, `docker compose run --rm zbieracz <command>`):
   stan                       print the state file (no health values in it)
 
 Paths (env): ZDROWIE_ARCHIWUM (/archiwum), ZDROWIE_SEKRETY (/sekrety), ZDROWIE_STAN (/stan),
-ZDROWIE_TANITA_CSV (/tanita/tanita.csv), ZDROWIE_DO_IMPORTU (/do-importu). Health values never go to logs or to the state file.
+ZDROWIE_TANITA_CSV (/tanita/tanita.csv), ZDROWIE_DO_IMPORTU (/do-importu), ZDROWIE_PUB (/pub).
+Health values never go to logs, to the state file or to the published summary.
+
+Every pull ends with ZDROWIE_PUB/summary.json (HOM-1992, module.yaml `publish`; rules in
+.ai/okf-format.md): source states and times of the last successful read, nothing else.
 """
 import datetime
 import getpass
 import json
 import os
+import re
 import secrets
 import sys
 import tempfile
@@ -43,6 +48,7 @@ SECRETS = ENV("ZDROWIE_SEKRETY", "/sekrety")
 STATE_DIR = ENV("ZDROWIE_STAN", "/stan")
 TANITA_CSV = ENV("ZDROWIE_TANITA_CSV", "/tanita/tanita.csv")
 INBOX = ENV("ZDROWIE_DO_IMPORTU", "/do-importu")
+PUB_DIR = ENV("ZDROWIE_PUB", "/pub")
 EXPORT_SOURCES = ["garmin", "withings", "tanita", "apple"]
 RUN_AT = ENV("ZDROWIE_GODZINA", "06:30")
 DAYS_BACK = int(ENV("ZDROWIE_DNI_WSTECZ", "3"))      # late watch syncs revise recent days
@@ -99,14 +105,15 @@ def read_secret(path):
     return v
 
 
-def write_private(path, text):
+def write_atomic(path, text, mode=0o600):
+    """Replace `path` in one step: a reader sees the previous full version or the new one."""
     os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".tmp-")
     with os.fdopen(fd, "w") as f:
         f.write(text)
         f.flush()
         os.fsync(f.fileno())
-    os.chmod(tmp, 0o600)
+    os.chmod(tmp, mode)
     os.replace(tmp, path)
 
 
@@ -126,12 +133,7 @@ def load_state():
 
 
 def save_state(s):
-    os.makedirs(STATE_DIR, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=STATE_DIR, prefix=".tmp-")
-    with os.fdopen(fd, "w") as f:
-        json.dump(s, f, ensure_ascii=False, indent=1, sort_keys=True)
-    os.chmod(tmp, 0o644)
-    os.replace(tmp, state_path())
+    write_atomic(state_path(), json.dumps(s, ensure_ascii=False, indent=1, sort_keys=True), 0o644)
 
 
 def record(s, source, ok, new=0, error=None, now=None):
@@ -145,6 +147,61 @@ def record(s, source, ok, new=0, error=None, now=None):
     else:
         e["blad"] = str(error)[:200]
     s["ts"] = now
+
+
+# --- published summary (HOM-1992) --------------------------------------------------------
+
+WAITING = "czeka na konfigurację"
+LABELS = {"garmin": "Garmin", "withings": "Withings", "tanita": "Tanita"}
+
+
+def chart_success(charts):
+    """Time of the last good chart load; a state written before HOM-1992 has it only in `ts`."""
+    return charts.get("ostatni_sukces") or (None if charts.get("blad") else charts.get("ts"))
+
+
+def reason(error):
+    """The exception type or a fixed text: the stored message may quote a vendor's answer."""
+    if str(error).startswith(WAITING):
+        return WAITING
+    kind = str(error).split(":", 1)[0]
+    return kind if re.fullmatch(r"[A-Za-z_]\w{0,59}", kind) else "błąd"
+
+
+def summary(s):
+    """The published file, computed from the saved state only. `generated_at` is the oldest of the
+    last successes, so it does not move until every configured source and the charts were read."""
+    sources = s.get("zrodla") or {}
+    charts = s.get("wykresy") or {}
+    rows = [(LABELS[k], (sources.get(k) or {}).get("ostatni_sukces"), (sources.get(k) or {}).get("blad"))
+            for k in SOURCES] + [("Wykresy", chart_success(charts), charts.get("blad"))]
+    pairs, read, errors = [], [], []
+    for label, ok, error in rows:
+        if error and not ok and str(error).startswith(WAITING):
+            pairs.append([label, WAITING])      # never configured: an owner step, not a failure
+            continue
+        read.append(ok)
+        text = f"OK {datetime.datetime.fromtimestamp(ok, TZ):%d.%m %H:%M}" if ok else "brak udanego odczytu"
+        if error or not ok:
+            errors.append(f"{label}: {reason(error)}" if error else f"{label}: {text}")
+            text = f"błąd, ostatnio {text}" if ok else text
+        pairs.append([label, text])
+    out = {"schema": 1, "pairs": pairs}
+    if all(read):
+        out["generated_at"] = datetime.datetime.fromtimestamp(min(read), datetime.timezone.utc).isoformat()
+    if errors:
+        out["error"] = ", ".join(errors)[:120]
+    return out
+
+
+def publish():
+    """Write the summary. A failure is only logged: the pull itself is done, and the reader sees
+    the old file age."""
+    try:
+        write_atomic(os.path.join(PUB_DIR, "summary.json"),
+                     json.dumps(summary(load_state()), ensure_ascii=False, indent=1) + "\n", 0o644)
+    except Exception as e:
+        log(f"summary.json: BŁĄD {type(e).__name__}")
 
 
 # --- Garmin -----------------------------------------------------------------------------
@@ -255,7 +312,7 @@ def withings_token(params, post=http_post):
     body = d.get("body") or {}
     if d.get("status") != 0 or not body.get("access_token") or not body.get("refresh_token"):
         raise RuntimeError(f"Withings token: status {d.get('status')}")
-    write_private(W_REFRESH, body["refresh_token"])    # rotates on every use: save at once
+    write_atomic(W_REFRESH, body["refresh_token"])    # rotates on every use: save at once
     return body["access_token"]
 
 
@@ -371,7 +428,7 @@ def run_once(sources=None, now=None, pullers=None, influx=None):
             n = pullers[src]()
         except Missing as e:
             s = load_state()
-            record(s, src, False, error=f"czeka na konfigurację: {e}", now=now)
+            record(s, src, False, error=f"{WAITING}: {e}", now=now)
             save_state(s)
             log(f"{src}: pomijam, {e}")
             continue
@@ -390,13 +447,15 @@ def run_once(sources=None, now=None, pullers=None, influx=None):
     s = load_state()
     try:
         rows = wykresy.load(ARCHIVE, influx or influx_from_env())
-        s["wykresy"] = {"ts": int(now), "punkty": rows, "blad": None}
+        s["wykresy"] = {"ts": int(now), "punkty": rows, "blad": None, "ostatni_sukces": int(now)}
     except Exception as e:
         ok_all = False
         # Only the exception type: a parse error message could quote a health value.
-        s["wykresy"] = {"ts": int(now), "punkty": None, "blad": type(e).__name__}
+        s["wykresy"] = {"ts": int(now), "punkty": None, "blad": type(e).__name__,
+                        "ostatni_sukces": chart_success(s.get("wykresy") or {})}
         log(f"wykresy: BŁĄD {type(e).__name__}")
     save_state(s)
+    publish()
     return ok_all
 
 
@@ -412,6 +471,8 @@ def loop():
     last = max([e.get("ostatnia_proba") or 0 for e in (s.get("zrodla") or {}).values()], default=0)
     if time.time() - last > 26 * 3600:
         run_once()
+    else:
+        publish()       # from the saved state: the file exists right after a deploy, dated by its data
     while True:
         now_dt = datetime.datetime.now(TZ)
         wait = (next_run(now_dt) - now_dt).total_seconds()

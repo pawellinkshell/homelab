@@ -7,6 +7,8 @@ Salda kont z Firefly III per bank i konto (HOM-539): GET /api/finanse/salda.
 
 Zdrowie (HOM-278): ostatnie pobranie z Garmina, Withings i Tanity; GET /api/zdrowie.
 
+Modules (HOM-1992): the state each module publishes, checked in CT 101; GET /api/moduly.
+
 Panel „Dom” (HOM-245): jedna linia stanu aplikacji rodziny z sond Gatusa; GET /api/dom.
 
 Dokumenty (HOM-163, HOM-242, HOM-331): terminy z Paperless i automat paragonów;
@@ -23,7 +25,7 @@ import os
 import re
 import time
 
-from .wspolne import LOGO, _get, _short, plural, when
+from .wspolne import LOCK, LOGO, STAN, _get, _short, duration, plural, when
 
 
 # --- poczta (HOM-123) ------------------------------------------------------------
@@ -779,6 +781,40 @@ def health_render(now=None):
     else:
         wykresy = "—"
     return {"stan": stan, "zrodla": " · ".join(t for t, _ in lines), "wykresy": wykresy}
+
+
+# --- published state of modules (HOM-1992) ----------------------------------------------
+# The reader in CT 101 checks the files and gives title, status, age and rows; this code knows no
+# module by name. A new module needs no change here. Result: GET /api/moduly.
+
+MODULES_COPY_MAX = 10 * 60   # s, an older copy says nothing about now (the limit smoke uses)
+STALE_MARK = "⏳ "           # custom.js greys the rows that start with it
+
+
+def modules_render(now=None):
+    now = time.time() if now is None else now
+    with LOCK:
+        ts, modules = STAN["ts"], STAN["modules"]
+    if not ts or not isinstance(modules, list):
+        return {"pozycje": [{"nazwa": "Moduły", "stan": "⚪ brak danych z CT 101"}]}
+    copy_age = max(int(now - ts), 0)
+    old_copy = copy_age > MODULES_COPY_MAX
+    rows = []
+    if old_copy:
+        rows.append({"nazwa": "Odczyt z CT 101", "stan": f"❌ ostatni {duration(copy_age)} temu"})
+    for m in modules:
+        age = "wiek danych nieznany" if m["age"] is None else f"dane sprzed {duration(m['age'] + copy_age)}"
+        status = m["status"]
+        if status == "ok" and old_copy:
+            status = "stale"
+        if status in ("ok", "stale"):
+            text = f"{'✅' if status == 'ok' else '⚠️'} {age}"
+        else:
+            text = f"❌ {m['reason']}" + ("" if m["age"] is None else f" · {age}")
+        mark = STALE_MARK if status == "stale" else ""
+        rows.append({"nazwa": m["title"], "stan": text, **({"link": m["link"]} if m["link"] else {})})
+        rows += [{"nazwa": f"{mark}{m['title']} · {name}", "stan": value} for name, value in m["rows"]]
+    return {"pozycje": rows or [{"nazwa": "Moduły", "stan": "⚪ żaden moduł nie publikuje stanu"}]}
 
 
 # --- panel „Dom” dla rodziny (HOM-245) ----------------------------------------------

@@ -521,6 +521,16 @@
      "app-deploy metryki · Renovate (auto)",
      "✅"
     ],
+    "Monitoring / Stan modułów": [
+     "homepage (hoststats)",
+     "CT 109 krytyczne",
+     "8080",
+     "hoststats /api/moduly (stan z CT 101 :8185 co 60 s)",
+     "serwer: Homepage → hoststats",
+     "—",
+     "app-deploy homepage · obraz: Renovate",
+     "nowy (HOM-1992)"
+    ],
     "Na żywo — Lenovo / Lenovo · procesor": [
      "glances",
      "pve (Lenovo)",

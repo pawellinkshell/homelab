@@ -138,7 +138,8 @@ window.HL_GATE = window.HL_HTTPS ? "https://lab.home:8765" : "http://192.168.51.
   // Strony schowane w „Więcej” poniżej 1024 px; w pasku zostają Start, Media, Dom i Finanse.
   const MORE = ["Kredyty i pożyczki", "Dokumenty", "Zdrowie", "Infrastruktura", "Kopie i aktualizacje", "Agenci", "Audyt", "Linki"];
   const FOLD_FROM = 5; // lista z tyloma wierszami lub więcej pokazuje 3 (custom.css)
-  const NO_FOLD = ["Stan homelabu"]; // podsumowanie na Start zawsze w całości
+  const NO_FOLD = ["Stan homelabu", "Stan modułów"]; // zawsze w całości
+  const STALE_MARK = "⏳ "; // wiersz z danymi po terminie (hoststats: uslugi.py)
   const SEARCH_BTN = "button.fixed.rounded-full.z-40"; // lupa szybkiego wyszukiwania Homepage
   const SEARCH_ICON = 'url("https://cdn.jsdelivr.net/npm/@mdi/svg@7.4.47/svg/magnify.svg")';
 
@@ -281,11 +282,19 @@ window.HL_GATE = window.HL_HTTPS ? "https://lab.home:8765" : "http://192.168.51.
     });
   }
 
+  // Greys the rows whose data is too old (HOM-1992); only class changes, which the observer ignores.
+  function greyStale() {
+    document.querySelectorAll("li.service .service-container > .flex-col > *").forEach((row) => {
+      row.classList.toggle("hl-stale", row.textContent.startsWith(STALE_MARK));
+    });
+  }
+
   function update() {
     const tab = current();
     if (ROOT.dataset.hlTab !== tab) ROOT.dataset.hlTab = tab;
     ensureMore();
     fold();
+    greyStale();
   }
 
   let queued = false;
