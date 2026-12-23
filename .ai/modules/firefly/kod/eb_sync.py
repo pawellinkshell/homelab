@@ -733,7 +733,8 @@ def reconcile(banks, today, token, since, ff=ff_call, start=None, dry=False, led
                 "apply_rules": False, "fire_webhooks": False, "transactions": [{
                     "transaction_journal_id": x["jid"], "type": "transfer",
                     "source_id": x["z"], "destination_id": x["do"]}]})
-    twice, twice_uncertain = plan_twice(legs, feeds, first_day)
+    settled = {str(v["grupa"]) for v in ledger.values()}   # their copy is already gone
+    twice, twice_uncertain = plan_twice([x for x in legs if x["gid"] not in settled], feeds, first_day)
     for goes, stays in twice:
         log(f"przelewy: {'[próba] ' if dry else ''}z obu banków: zostaje {describe(stays, names)}"
             f" | usuwam {describe(goes, names)}")
@@ -742,7 +743,7 @@ def reconcile(banks, today, token, since, ff=ff_call, start=None, dry=False, led
             remove(goes, goes["do"], stays)
     legs = [x for x in legs if x["gid"] not in gone]
     doubled = {x["gid"] for pair in twice for x in pair}
-    settled = doubled | {str(v["grupa"]) for v in ledger.values()}   # their copy is already gone
+    settled |= doubled
     # Every transfer kept from the receiving bank, not only `turned`: the sender's side may come a day later.
     for x in [x for x in legs if x["typ"] == "transfer" and x["splity"] == 1 and x["gid"] not in settled
               and x["ref"] in feeds and feeds[x["ref"]][0] == x["do"]]:

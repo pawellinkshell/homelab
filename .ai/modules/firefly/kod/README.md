@@ -100,8 +100,6 @@ Walutę w definicji (`waluta`) wpisz tylko wtedy, gdy bank ma jeden rachunek i m
 
 Przelew między dwoma kontami z Enable Banking przychodzi dwa razy: wydatek z banku A i wpływ z banku B. Po każdym przebiegu `bank-sync` łączy takie pary (API Firefly, token `FIREFLY_TOKEN`):
 
-Importer 2.3.10 zapisuje wpływ z własnego konta jako przelew w odwrotnym kierunku (HOM-1941). Dla świeżych przelewów, w których pobrane konto jest źródłem, `bank-sync` pyta bank o znak wpisu (jedno dodatkowe wywołanie na konto), wpływy odwraca, usuwa kopię przelewu pobranego z obu banków i wydatek nadawcy z tego samego dnia i kwoty, gdy importer nie rozpoznał odbiorcy („(unknown destination)”); płatność z nazwanym odbiorcą zostaje. Nieudane wywołanie = wpis „NIEPEWNE” w logu i ponowienie przy kolejnym przebiegu (do 2 dni).
-
 - para = wydatek na koncie A i wpływ na koncie B (oba w definicjach banków), ta sama kwota i waluta, daty najwyżej 3 dni od siebie, obie nie wcześniej niż `od` swojego banku, jedna pozycja w transakcji; do tego wskazówka w opisie albo nazwie kontrahenta: pierwsze słowo nazwy drugiego banku (tylko między różnymi bankami) albo cyfry konta (grupa 4+ cyfr z nazwy konta w Firefly, np. `*1692`, końcówka IBAN);
 - powtarzające się doładowania tej samej kwoty łączy po kolei według dat, gdy liczba wydatków i wpływów się zgadza; inaczej wpis „NIEPEWNE” w logu i nic się nie zmienia;
 - wydatek zostaje i staje się przelewem A → B (`apply_rules` wyłączone, opis i kategoria bez zmian), wpływ jest usuwany; wpływ z linkiem do dokumentu albo bez id banku nie jest usuwany (niepewne);
@@ -110,6 +108,8 @@ Importer 2.3.10 zapisuje wpływ z własnego konta jako przelew w odwrotnym kieru
 - kafelek: noga usunięta, a utworzona w tym przebiegu, nie liczy się do „nowych”; `eb-sync.json` ma `przelewy` (`polaczone`, `kieszenie`, `kopie`, `powtorzone`, `niepewne` = numery grup), bez kwot.
 - od 8.12.2026 importer zapisuje id banku z prefiksem (skrót konta + `-`), więc ta sama pozycja może być dwa razy: ze starym i nowym id. Przed łączeniem par stara kopia jest usuwana (ten sam typ, konta i kwota; zostaje ta z linkiem do dokumentu), a inny kierunek trafia do „NIEPEWNE”. Wydatek albo wpływ z nowym id pozycji już połączonej w przelew (przelew ma stare id albo dziennik ma stare id usuniętej nogi) też jest usuwany, gdy zgadza się konto i kwota; usunięta pozycja z nowym id trafia do dziennika (importer pobiera ją znowu), a kafelek jej nie liczy ([HOM-1928](https://linear.app/pawel-linkshell-homelab/issue/HOM-1928));
 - ruch do kieszeni Revoluta ma teraz obie nogi: wypłata z PLN staje się przelewem na konto oszczędności, a wpływ z tym samym id banku jest usuwany.
+
+Importer 2.3.10 zapisuje wpływ z własnego konta jako przelew w odwrotnym kierunku (HOM-1941). Dla świeżych przelewów, w których pobrane konto jest źródłem, `bank-sync` pyta bank o znak wpisu (jedno dodatkowe wywołanie na konto), wpływy odwraca, usuwa kopię przelewu pobranego z obu banków i wydatek nadawcy z tego samego dnia i kwoty, gdy importer nie rozpoznał odbiorcy („(unknown destination)”); płatność z nazwanym odbiorcą zostaje. Nieudane wywołanie = wpis „NIEPEWNE” w logu i ponowienie przy kolejnym przebiegu (do 2 dni).
 
 ```sh
 docker compose exec bank-sync python /app/eb_sync.py --przelewy --proba             # lista par od podłączenia banków, bez zmian

@@ -626,6 +626,36 @@ class ReversedTransfers(Sandbox):
         self.assertEqual(sorted(ff.groups), ["10"])
         self.assertEqual(self.ends(debit), ("1", "15"))
 
+    def test_equal_transfers_two_days_apart_in_separate_runs(self):
+        def pair(gid, day):
+            out = [self.transfer(gid, 1, 15, "i", f"o{gid}"), self.transfer(gid + 10, 15, 1, "e", f"c{gid}")]
+            for g in out:
+                g["attributes"]["transactions"][0]["date"] = day
+            return out
+        credits = lambda uid, start: {("c10", 10000), ("c30", 10000)} if uid == "e" else set()
+        ff = self.run_merge(pair(10, "2026-12-14"), credits)
+        self.assertEqual(sorted(ff.groups), ["10"])
+        ff = self.run_merge(list(ff.groups.values()) + pair(30, "2026-12-16"), credits)
+        self.assertEqual(sorted(ff.groups), ["10", "30"])
+
+    def test_bank_credits_reads_incoming_entries_of_every_page(self):
+        def entry(ref, side, amount):
+            return {"entry_reference": ref, "credit_debit_indicator": side, "transaction_amount": {"amount": amount}}
+        pages = [{"transactions": [entry("a", "CRDT", "19.99"), entry("b", "DBIT", "5.00")], "continuation_key": "k=&2"},
+                 {"transactions": [entry("c", "CRDT", "100")]}]
+        paths = []
+
+        def eb(path, jwt):
+            paths.append(path)
+            return pages[len(paths) - 1]
+        with open(e.EB_KEY_FILE, "w") as f:
+            f.write("test")
+        with mock.patch.multiple(e, rsa_key=lambda pem: pem, eb_jwt=lambda app, key, now: "jwt"):
+            got = e.bank_credits("u1", datetime.date(2026, 12, 13), eb=eb)
+        self.assertEqual(got, {("a", 1999), ("c", 10000)})
+        self.assertEqual(paths, ["/accounts/u1/transactions?date_from=2026-12-13",
+                                 "/accounts/u1/transactions?date_from=2026-12-13&continuation_key=k%3D%262"])
+
     def test_outgoing_and_a_failed_bank_call_change_nothing(self):
         def down(uid, start):
             raise OSError("429")
