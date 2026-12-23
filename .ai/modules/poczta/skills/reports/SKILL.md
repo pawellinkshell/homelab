@@ -8,7 +8,7 @@ description: Previews, resends or repairs the mail reports of odsiew.py - the da
 Unit of work: `raport`, `zestawienie`, `subskrypcje` in `.ai/modules/poczta/kod/odsiew.py` and the page `.ai/modules/poczta/kod/roundcube-plugin/raport_poczty/` (event `mail.report.sent`, carriers in [events.yaml](@/agent/events.yaml)). Module card: [card.md](@/card.md); detail facts: [mail-odsiew](../../../../okf/mail-odsiew.md); host: [CT 101](okf:infra/compute/docker). Commands run as `docker exec poczta-odsiew python /app/odsiew.py …`.
 
 ## When
-- No daily report after 07:00 (`ODSIEW_RAPORT_GODZINA`) or no weekly summary on the summary day (`ODSIEW_PROBKA_DZIEN`), or the tile row „Odsiew” shows ⚠️ failed send. [`.ai/modules/poczta/kod/README.md` „Raport”, „Kafelek”]
+- No daily report after 07:00 (`ODSIEW_RAPORT_GODZINA`) or no weekly summary on the summary day (`ODSIEW_PROBKA_DZIEN`), or the tile row „Raport” says „⚠️ błąd wysyłki”. [`.ai/modules/poczta/kod/README.md` „Raport”, „Kafelek”]
 - The full report page `http://192.168.51.12:8110/?_task=raport` is empty or a message link does not open.
 - A subscription service is not recognised.
 

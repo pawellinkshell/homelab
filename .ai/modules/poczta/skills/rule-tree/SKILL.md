@@ -9,7 +9,7 @@ Unit of work: `.ai/modules/poczta/kod/drzewo-regul.txt` (read by `odsiew.py` bef
 
 ## When
 - The weekly rule review comment (HOM-203) or the 🆕 section of the weekly summary names a domain for the tree. [`.ai/modules/poczta/kod/README.md` „Przegląd reguł”, „Zestawienie tygodniowe”]
-- A sender keeps getting a wrong label, or the tile shows a rule tree error with a line number (a broken file = empty tree, everything goes to Jev). [`.ai/modules/poczta/kod/README.md` „Warstwy”]
+- A sender keeps getting a wrong label, or the tile row „Odsiew” says „❌ błąd oceny” and `blad` in `/opt/poczta/stan/odsiew.json` names a line of the tree (a broken file = empty tree, everything goes to Jev). [`.ai/modules/poczta/kod/README.md` „Warstwy”]
 
 ## Steps
 1. Pick the layer: a quick owner change without a PR is a list in `/opt/poczta/stan/reguly.json` (`{"wazne": [...], "szum": [...]}`, full address with `@` or a domain with subdomains; read every pass, wins over the tree). A lasting rule goes into the tree by PR. [`odsiew.py` docstring layer 1]
@@ -20,4 +20,4 @@ Unit of work: `.ai/modules/poczta/kod/drzewo-regul.txt` (read by `odsiew.py` bef
 
 ## Check
 - `python3 .ai/modules/poczta/kod/test_odsiew.py` (class `Tree` parses the shipped file and enforces the safety exceptions).
-- After `ponow` and the next pass: the tile row „Odsiew” has no tree error; `odsiew.py raport` prints the expected label counts.
+- After `ponow` and the next pass: the tile row „Odsiew” says „OK”; `odsiew.py raport` prints the expected label counts.

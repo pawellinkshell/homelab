@@ -1,6 +1,6 @@
 ---
 name: mailbox-account
-description: Sets up, repairs or adds a private mailbox of the mail archive - owner runs poczta-konfiguruj (konfiguruj.sh) for logins and passwords, the Microsoft device-code login (poczta.py login), and a new account in mbsyncrc, poczta.py, dovecot.conf and the tile; run when a tile account row shows ⚪ or ❌ (wrong password, invalid_grant), or the owner wants another private mailbox.
+description: Sets up, repairs or adds a private mailbox of the mail archive - owner runs poczta-konfiguruj (konfiguruj.sh) for logins and passwords, the Microsoft device-code login (poczta.py login), and a new account in mbsyncrc, poczta.py, dovecot.conf and the tile; run when the mail part of the tile „Stan modułów” names a failed account (wrong password, invalid_grant) or an account row says „czeka na konfigurację”, or the owner wants another private mailbox.
 ---
 
 # Procedure: mailbox accounts
@@ -8,7 +8,7 @@ description: Sets up, repairs or adds a private mailbox of the mail archive - ow
 Unit of work: `.ai/modules/poczta/kod/konfiguruj.sh` (in CT 101 as root-owned `/usr/local/sbin/poczta-konfiguruj`, outside the manifest) and `.ai/modules/poczta/kod/poczta.py` (`ACCOUNTS`, commands `login`, `status`) with `.ai/modules/poczta/kod/mbsyncrc`. Module card: [card.md](@/card.md); detail facts: [mail](../../../../okf/mail.md); host: [CT 101](okf:infra/compute/docker).
 
 ## When
-- A tile account row shows ⚪ (no password or token), ❌ (mbsync or Microsoft error, e.g. `invalid_grant` after a password change) or ⚠️ (no sync for 2 h). [`.ai/modules/poczta/kod/README.md` „Kafelek”]
+- Tile „Stan modułów”, part „Poczta”: an account row says „czeka na konfigurację” (no password or token), the module line shows „❌ błąd synchronizacji: <accounts>” (mbsync or Microsoft error, e.g. `invalid_grant` after a password change; the error text is only in `status`, step 1, and in the log) or ⚠️ (some account has had no successful sync for 1 h). [`.ai/modules/poczta/kod/README.md` „Kafelek”]
 - The owner wants another private mailbox. Never a work mailbox (HOM-122).
 
 ## Steps
@@ -21,4 +21,4 @@ Unit of work: `.ai/modules/poczta/kod/konfiguruj.sh` (in CT 101 as root-owned `/
 
 ## Check
 - `python3 .ai/modules/poczta/kod/test_poczta.py`, `python3 .ai/modules/poczta/kod/test_konfiguruj.py` (fake `docker`).
-- Within 5 min the tile shows 🔄 (first sync) or ✅ with a message count for the account.
+- Within 5 min the account row says „pierwsza synchronizacja” or „OK” with a time and message count. While another account fails the tile hides the rows: read them in `/opt/pub/poczta/summary.json`.

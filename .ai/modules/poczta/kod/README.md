@@ -222,7 +222,7 @@ Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)): [o
 - Kontener `poczta` dla każdego konta osobno uruchamia `mbsync` co 5 minut (`POCZTA_CO_ILE`).
 - Pierwsza synchronizacja pobiera całą historię i może trwać godziny (limit jednego przebiegu: 12 h). Gmail wysyła przez IMAP najwyżej ok. 2,5 GB dziennie, więc duża skrzynka może dociągać się kilka dni. Przerwany przebieg kontynuuje od miejsca, w którym skończył.
 - Po błędzie przerwa rośnie: 5, 10, 20 min… do 6 h. Wiele nieudanych logowań z rzędu mogłoby zablokować konto u dostawcy.
-- Wynik każdego przebiegu trafia do pliku stanu. Kafelek pokazuje go dla każdego konta, więc błąd nie ginie w logu.
+- Wynik każdego przebiegu trafia do pliku stanu. Kafelek podaje nazwy kont z błędem, więc błąd nie ginie w logu.
 
 #### Które foldery
 
