@@ -4,7 +4,7 @@ description: bank-sync extras after each pull: balance check, consents and histo
 domain: papers-and-money
 code_refs: [.ai/modules/firefly/kod/eb_sync.py, .ai/modules/firefly/kod/test_eb_sync.py]
 docs: [.ai/modules/firefly/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-24T01:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-23T23:25:42Z}
 stale_after: "2027-02-23"
 ---
 # Finance: bank-sync balances, consents, own transfers
