@@ -1,6 +1,6 @@
 ---
 name: weekly-takeovers
-description: Runs, checks or finishes the weekly takeover-to-dictionary step (przejecia.py, timer ct103-glos-przejecia) - dry run with --proba, reading the counts-only journal, testing with test_przejecia.py, and taking its dictionary PR to merge and deploy; run on Monday after 06:40, when the weekly PR or issue appears, or when the job failed.
+description: Runs, checks or finishes the weekly takeover-to-dictionary step (przejecia.py, timer ct103-modules-weekly) - dry run with --proba, reading the counts-only journal, testing with test_przejecia.py, and taking its dictionary PR to merge and deploy; run on Monday after 06:40, when the weekly PR or issue appears, or when the job failed.
 ---
 
 # Procedure: weekly takeovers
@@ -8,8 +8,8 @@ description: Runs, checks or finishes the weekly takeover-to-dictionary step (pr
 Unit of work: `.ai/modules/glos/kod/przejecia.py` and its tests `.ai/modules/glos/kod/test_przejecia.py`; it consumes `voice.takeover.recorded` and emits `voice.dictionary.extended` ([events.yaml](@/agent/events.yaml)). Module card: [card.md](@/card.md).
 
 ## When
-- Monday 06:40: timer `ct103-glos-przejecia` in CT 103 runs `przejecia.py --cron` (fresh worktree from `origin/main`). [`.ai/infra/compute/claude/kod/ct103-glos-przejecia.timer`; `.ai/infra/compute/claude/kod/ct103-zadanie:36`]
-- A weekly HOM issue and dictionary PR exist, or `journalctl -u ct103-zadanie@glos-przejecia` shows a failure.
+- Monday 06:40: timer `ct103-modules-weekly` in CT 103 runs `ct103-weekly`, which starts `przejecia.py --cron` (fresh worktree from `origin/main`). [`.ai/modules/glos/kod/ct103-weekly`; `.ai/infra/compute/claude/kod/ct103-modules-weekly.timer`]
+- A weekly HOM issue and dictionary PR exist, or `journalctl -u ct103-zadanie@modules-weekly` shows a failure.
 
 ## Steps
 1. Dry run: `python3 .ai/modules/glos/kod/przejecia.py --proba` (reads the log over `ssh docker`; `--plik F` reads a local copy). It prints the plan with command texts to the terminal only and changes nothing. [`.ai/modules/glos/kod/przejecia.py:19-22,561-567`]
