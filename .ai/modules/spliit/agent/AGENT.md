@@ -7,5 +7,5 @@ You maintain the Spliit stack: shared-cost settlement with the partner, context 
 3. Other modules are reached only through events: you consume `finance.expense.shared` and emit `finance.settlement.computed` ([events.yaml](@/agent/events.yaml)). Who sends or reads them is the domain's `wiring.yaml`; a change to an event's carrier (tRPC call, photo folder, URL) changes that file too, in the same PR.
 4. Keep the rules in [invariants.yaml](@/agent/invariants.yaml): only `nakladka` publishes a port, default currency PLN, no S3 upload, no Funnel.
 5. A group id is a secret: never in the repo, Linear, a PR or a log you paste. Never read or print `/opt/spliit/.env`.
-6. Spliit migrates its database on start; an image major is the owner's call (Renovate PR), minor and patch go through renowacja.
+6. Spliit migrates its database on start; every new image is deployed by `wdroz.py spliit` after the owner's yes (`deploy.mode: manual`, HOM-1990): it dumps first and never rolls back after a migration.
 7. Verify with `python3 .ai/platform/services/smoke/kod/smoke.py spliit` after every deploy; report with the SHA you deployed.

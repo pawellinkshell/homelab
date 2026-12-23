@@ -304,6 +304,43 @@ Po odtworzeniu na nowym CT 101 (pusty stos) najpierw `docker compose up -d db`, 
 
 Sejf (CT 109 od HOM-370): `pct push 109 /mnt/crucial/zrzuty/vaultwarden/db_RRRRMMDD_GGMMSS.sqlite3 /opt/vaultwarden/vw-data/kopie/db_RRRRMMDD_GGMMSS.sqlite3` i dalej jak w [Sejf → Sama baza](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/vaultwarden/kod/README.md#odtwarzanie). Załączniki: `tar -C /opt/vaultwarden/vw-data -xzf vaultwarden-pliki_….tar.gz` w CT 109 przy zatrzymanym Vaultwardenie.
 
+<a id="zrzut-przed-wdrozeniem"></a>
+#### Zrzut przed wdrożeniem i pełne odtworzenie (HOM-1990)
+
+Firefly, Paperless i Spliit zmieniają bazę przy starcie nowej wersji. Dlatego `wdroz.py` przed nowym obrazem robi zrzut skryptem [`pre_deploy_dump.py`](../../smoke/kod/pre_deploy_dump.py), a bez udanego zrzutu nie wdraża.
+
+- **Gdzie:** CT 101, konto `claude`, `~/pre-deploy-dumps/<stos>/<id>/`: `db-db.dump`, `files-<usługa>.tar` (załączniki Firefly, `media` Paperlessa) i `meta.json` (obrazy, sumy kontrolne, liczba wierszy każdej tabeli). Zostaje 7 najnowszych i zawsze zrzut ostatniego dobrego stanu. Katalog obejmuje nocny `vzdump` CT 101.
+- **Który odtworzyć:** ten z pola `dump` w `last-good.json`, nie najnowszy. Po dwóch nieudanych wdrożeniach z rzędu nowszy zrzut ma już bazę zmienioną przez pierwsze z nich.
+- **Jedna chwila:** na czas zrzutu (zwykle krótki, najwyżej 20 minut) stoi wszystko poza bazą, więc baza i pliki do siebie pasują.
+- **Co przepada:** wpisy dodane po zrzucie. Pliki dokumentów dodane po nim zostają na dysku bez wpisu w bazie; trzeba je policzyć i wgrać do Paperlessa ponownie.
+- **Zgoda:** odtworzenie nadpisuje dane, więc za każdym razem potrzebna jest zgoda właściciela. `app-rollback` cofa tylko pliki stosu i nie wolno go użyć przed odtworzeniem bazy.
+
+**Kolejność** (przykład: Firefly; w CT 101). Nikt jej jeszcze nie sprawdził na żywo: dopóki `restore_tested` w `module.yaml` ma `null`, najpierw odtworzenie próbne.
+
+```bash
+D=~claude/pre-deploy-dumps/firefly/ID_ZRZUTU
+cd /opt/firefly
+# 1. stop, działa tylko baza
+docker compose stop && docker compose start db
+# 2. baza: najpierw obok, dopiero potem zamiana nazw; stara baza zostaje jako firefly_failed
+docker compose exec -T db createdb -U firefly firefly_restore
+docker compose exec -T db pg_restore -U firefly -d firefly_restore --exit-on-error < "$D/db-db.dump"
+# STOP: porównaj liczbę wierszy każdej tabeli z meta.json (punkt 3); różnica = nie zamieniaj nazw
+docker compose exec -T db psql -U firefly -d postgres -v ON_ERROR_STOP=1 \
+  -c 'ALTER DATABASE firefly RENAME TO firefly_failed' -c 'ALTER DATABASE firefly_restore RENAME TO firefly'
+# pliki z tej samej chwili (kontener stoi)
+docker cp -a - firefly-app-1:/var/www/html/storage < "$D/files-app.tar"
+```
+
+3. Porównanie przed zamianą nazw: zapytanie `ROWS_SQL` z `pre_deploy_dump.py` na bazie `firefly_restore`, wynik obok `meta.json`.
+4. Stare pliki i obraz: `ssh pve-op app-rollback firefly` (do 24 h, tylko do poprzedniego wdrożenia) albo `ssh pve-op app-deploy firefly COMMIT` z commitem z `last-good.json`. Oba uruchamiają stos. Obraz budowany na miejscu (`:local`) powstaje wtedy od nowa; ten sprzed wdrożenia ma tag `:lkg-<id zrzutu>`.
+5. Test: `python3 .ai/platform/services/smoke/kod/smoke.py firefly`. Nie `wdroz.py`: na `main` jest jeszcze nowa wersja i wdrożyłby ją ponownie. Potem PR, który cofa tę wersję na `main`.
+6. Bazę `firefly_failed` usuwa się dopiero po zgodzie właściciela.
+
+Paperless: baza i użytkownik `paperless`, pliki do `paperless-webserver-1:/usr/src/paperless` (`files-webserver.tar`). Spliit: baza i użytkownik `spliit`, bez pliku `files-…`.
+
+**Odtworzenie próbne** (też za zgodą): do osobnej bazy (`createdb …_restore` i `pg_restore` jak wyżej, przy działającym stosie), porównanie tabel i wierszy z `meta.json`, na koniec `dropdb …_restore`. Produkcja zostaje nietknięta. W Paperlessie dochodzi zgodność z plikami: `files-webserver.tar` rozpakowany do osobnego katalogu i wbudowane `document_sanity_checker` w jednorazowym kontenerze z tą bazą i tym katalogiem. Każdy wpis ma mieć plik z tą samą sumą, a pliki bez wpisu trzeba policzyć. Do Linear trafiają tylko liczby i statusy; potem `restore_tested: {date, issue, version}` w `module.yaml`.
+
 ### Wysyłka poza dom
 
 Krok 2 wdrożenia ([HOM-251](https://linear.app/pawel-linkshell-homelab/issue/HOM-251)). Skrypt `kopia-poza-domem` na `pve` co dzień o 05:00 wysyła dane z Cruciala programem restic przez rclone na Google Drive. Szczegóły techniczne: [`.ai/platform/services/nightly-backup/kod`](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/nightly-backup/kod/README.md) (sekcja „Kopia poza domem”).

@@ -193,7 +193,7 @@ Całość leży na dysku CT 101, więc trafia do nocnego `vzdump` (`all=1`), tak
 
 ## Aktualizacje
 
-Renovate otwiera PR z nową wersją obrazów (`renovate.json`: tagi `version-X.Y.Z`; nginx `nakladka`: `X.Y.Z-alpine`), WUD pokazuje je na Homepage. Wdrożenie: `ssh pve-op app-diff firefly`, potem `ssh pve-op app-deploy firefly` ([`manifest.json`](manifest.json), HOM-417: `docker-compose.yml`, skrypty i nakładka; restartuje tylko kontenery zmienionych plików); Firefly III sam migruje bazę przy starcie. Poza manifestem: `.env`, `eb-private.pem`, `sekrety/`, `importer/`, `stan/` i dane.
+Renovate otwiera PR z nową wersją obrazów (`renovate.json`: tagi `version-X.Y.Z`; nginx `nakladka`: `X.Y.Z-alpine`), WUD pokazuje je na Homepage. Wdrożenie ręczne: `ssh pve-op app-diff firefly`, potem `python3 .ai/platform/services/smoke/kod/wdroz.py firefly` ([`manifest.json`](manifest.json), HOM-417: `docker-compose.yml`, skrypty i nakładka; restartuje tylko kontenery zmienionych plików); Firefly III sam migruje bazę przy starcie, więc przed nowym obrazem `wdroz.py` robi [zrzut bazy i załączników](../../../platform/services/nightly-backup/kod/README.md#zrzut-przed-wdrozeniem), a po nieudanym wdrożeniu niczego nie cofa sam, tylko pyta Ciebie (HOM-1990). Samo `app-deploy` pomija zrzut, więc go tu nie używamy. Poza manifestem: `.env`, `eb-private.pem`, `sekrety/`, `importer/`, `stan/` i dane.
 
 ## Wdrożenie od zera
 
