@@ -100,6 +100,8 @@ Walutę w definicji (`waluta`) wpisz tylko wtedy, gdy bank ma jeden rachunek i m
 
 Przelew między dwoma kontami z Enable Banking przychodzi dwa razy: wydatek z banku A i wpływ z banku B. Po każdym przebiegu `bank-sync` łączy takie pary (API Firefly, token `FIREFLY_TOKEN`):
 
+Importer 2.3.10 zapisuje wpływ z własnego konta jako przelew w odwrotnym kierunku (HOM-1941). Dla świeżych przelewów, w których pobrane konto jest źródłem, `bank-sync` pyta bank o znak wpisu (jedno dodatkowe wywołanie na konto), wpływy odwraca, usuwa kopię przelewu pobranego z obu banków i wydatek nadawcy z tego samego dnia i kwoty. Nieudane wywołanie = wpis „NIEPEWNE” w logu i ponowienie przy kolejnym przebiegu (do 2 dni).
+
 - para = wydatek na koncie A i wpływ na koncie B (oba w definicjach banków), ta sama kwota i waluta, daty najwyżej 3 dni od siebie, obie nie wcześniej niż `od` swojego banku, jedna pozycja w transakcji; do tego wskazówka w opisie albo nazwie kontrahenta: pierwsze słowo nazwy drugiego banku (tylko między różnymi bankami) albo cyfry konta (grupa 4+ cyfr z nazwy konta w Firefly, np. `*1692`, końcówka IBAN);
 - powtarzające się doładowania tej samej kwoty łączy po kolei według dat, gdy liczba wydatków i wpływów się zgadza; inaczej wpis „NIEPEWNE” w logu i nic się nie zmienia;
 - wydatek zostaje i staje się przelewem A → B (`apply_rules` wyłączone, opis i kategoria bez zmian), wpływ jest usuwany; wpływ z linkiem do dokumentu albo bez id banku nie jest usuwany (niepewne);

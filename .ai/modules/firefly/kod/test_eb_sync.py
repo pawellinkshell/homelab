@@ -570,6 +570,52 @@ def ff_groups():
                   created="2026-11-24T05:31:00+01:00")]
 
 
+class ReversedTransfers(Sandbox):
+    """HOM-1941: ING (1) sends 100 to Erste (15); the importer books the Erste side from 15 to 1."""
+    BANKS = {"erste": bank(first="2026-11-11", accounts={"e": 15}), "ing": bank(first="2026-11-11", accounts={"i": 1})}
+    ACCOUNTS = {"15": {"name": "Erste"}, "1": {"name": "ING"}}
+    TODAY = datetime.date(2026, 12, 17)
+    H = "a" * 64 + "-"
+
+    def run_merge(self, groups, credits):
+        ff = FakeFirefly(groups, self.ACCOUNTS)
+        since = datetime.datetime(2026, 12, 17, 5, 30).timestamp()
+        e.reconcile(self.BANKS, self.TODAY, TOKEN, since, ff=ff, credits=credits)
+        return ff
+
+    def transfer(self, gid, src, dst, ref, ext):
+        return group(gid, split(gid + 1, "transfer", "2026-12-16", "100", src, dst, ext=self.H + ext, ref=ref),
+                     created="2026-12-17T05:30:10+01:00")
+
+    def ends(self, g):
+        s = g["attributes"]["transactions"][0]
+        return str(s["source_id"]), str(s["destination_id"])
+
+    def test_incoming_is_reversed_and_the_debit_expense_goes(self):
+        wrong = self.transfer(10, 15, 1, "e", "u1")
+        debit = group(20, split(21, "withdrawal", "2026-12-16", "-100", 1, 901, "Przelew", ext=self.H + "u2", ref="i"))
+        ff = self.run_merge([wrong, debit], lambda uid, start: {("u1", 10000)})
+        self.assertEqual(self.ends(wrong), ("1", "15"))
+        self.assertEqual(sorted(ff.groups), ["10"])
+        self.assertEqual(e.load_ledger()[self.H + "u2"]["grupa"], "10")
+
+    def test_both_banks_leave_one_transfer(self):
+        debit = self.transfer(10, 1, 15, "i", "u2")
+        wrong = self.transfer(20, 15, 1, "e", "u1")
+        ff = self.run_merge([debit, wrong], lambda uid, start: {("u1", 10000)} if uid == "e" else set())
+        self.assertEqual(sorted(ff.groups), ["10"])
+        self.assertEqual(self.ends(debit), ("1", "15"))
+
+    def test_outgoing_and_a_failed_bank_call_change_nothing(self):
+        def down(uid, start):
+            raise OSError("429")
+        for credits in (lambda uid, start: set(), down):
+            sent = self.transfer(10, 15, 1, "e", "u1")
+            ff = self.run_merge([sent], credits)
+            self.assertEqual(self.ends(sent), ("15", "1"))
+            self.assertFalse([c for c in ff.calls if c[0] != "GET"])
+
+
 class Reconcile(Sandbox):
     BANKS = {"revolut": bank(first="2026-11-11", accounts={"uid": 28}),
              "pko": dict(bank(first="2026-11-16", accounts={"k": 721}), nazwa="PKO Bank Polski")}
