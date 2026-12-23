@@ -4,7 +4,7 @@ description: Starting the next session: handoff flags and exit codes, preamble, 
 domain: agent-factory
 code_refs: [.ai/platform/engine/handoff/kod/handoff, .ai/platform/engine/handoff/kod/kontekst, .ai/orca/obszary.yaml, .ai/platform/engine/handoff/kod/test_handoff.py, .ai/platform/engine/handoff/kod/test_kontekst.py, .ai/platform/engine/claude-code/kod/zdalnie.py]
 docs: [.ai/platform/standards/handoff/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-22T22:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-23T17:28:00Z}
 stale_after: "2027-02-21"
 ---
 # Handoff: the next session
@@ -21,4 +21,4 @@ Part of [agent-workflow](agent-workflow.md) (the path of every change). Cost and
 - Handoff prompt body (parent writes, English): one unit per session (say what goes to #n+1); point to Linear instead of copying; list allowed comments on other issues; say up front if the PR is class C and split off what is not; take design decisions or give the default; only feasible mechanisms (SendMessage, push, Monitor work inside a session only, never from a script or timer); Linear links yes, `docs/` refs to the owner no; name follow-ups out of scope.
 - Bounded Context (`.ai/orca/obszary.yaml`, read by `.ai/platform/engine/handoff/kod/kontekst`): label `Obszar/<x>` → service or host folder; host labels `lenovo-pve` → `pve`, `asus-pbs` → `pbs`, `sieć` → `router` (HOM-516).
 - Module agents (HOM-928): `kontekst` lists agents from two roots and reads `.ai/modules/<m>/agent/agent.yaml`, then `.ai/platform/engine/<s>/agent/`, `.ai/infra/compute/<s>/agent/` (HOM-1794) and `.ai/platform/services/<s>/agent/agent.yaml` (HOM-1127; first found wins, rule in `.ai/okf-format.md`), each with `invariants.yaml` from the same folder; a module without an `obszary.yaml` entry (spliit) is picked by path or name. A module's `context` holds its own `AGENT.md` and no domain card or `wiring.yaml` (HOM-1988).
-- Domain context (HOM-948): the agents of a domain are the `services` of `.ai/domains/<d>/domena.yaml` plus the modules whose agent.yaml says `domain: <d>` (`domain_services`); the block holds the domain's `card.md` and `domena.yaml` (HOM-1988), lists the module root where one exists and the task may use their `mcp:` servers. `obszary.yaml` maps `smart-home` → domain `home` and `papers-and-money` → that domain, whose task may use `paperless`.
+- Domain context (HOM-948): the agents of a domain are the `services` of `.ai/domains/<d>/domena.yaml` plus the modules whose agent.yaml says `domain: <d>` (`domain_services`); the block lists the module root where one exists and the task may use their `mcp:` servers. `obszary.yaml` maps `smart-home` → domain `home` and `papers-and-money` → that domain, whose task may use `paperless`.

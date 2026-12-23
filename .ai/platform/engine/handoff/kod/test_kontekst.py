@@ -226,14 +226,6 @@ class KontekstTest(unittest.TestCase):
                 own = (K.REPO / f".ai/modules/{m}/agent/AGENT.md").read_text(encoding="utf-8").strip()
                 self.assertIn(f"--- .ai/modules/{m}/agent/AGENT.md ---\n{own}\n", b)
 
-    def test_domain_label_gets_the_domain_card(self):  # HOM-1988 A3
-        domains = {l: e["domain"] for l, e in K.mapping().items() if e.get("domain")}
-        self.assertLessEqual({"smart-home", "papers-and-money"}, set(domains))
-        for label, d in domains.items():
-            with self.subTest(label=label):
-                card = (K.REPO / f".ai/domains/{d}/card.md").read_text(encoding="utf-8").strip()
-                self.assertIn(f"--- .ai/domains/{d}/card.md ---\n{card}\n", K.build(K.targets([label])))
-
     def test_domain_block(self):
         b = K.build(K.targets(["smart-home"]))
         self.assertIn("Domain `home`: service folders .ai/modules/glos/", b)  # HOM-948: module root
