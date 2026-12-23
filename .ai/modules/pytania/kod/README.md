@@ -28,10 +28,11 @@ Zadanie: [HOM-315](https://linear.app/pawel-linkshell-homelab/issue/HOM-315). As
 | `stan/licznik.json` | serwer | licznik dzienny |
 | `stan/przejecia.jsonl` | serwer | dziennik przejęć poleceń (HOM-376): polecenie, narzędzia, argumenty, wynik |
 | `stan/claude-koszty.jsonl` | serwer | linia na wywołanie: czas, model, tokeny (suma i `tokens_by_model`: surowe, na model i rodzaj), `total_cost_usd` (`null`, gdy Claude Code nie podał kosztu, HOM-2010; kafelek „Claude: limity”, HOM-348) |
+| `/opt/pub/pytania/summary.json` (poza `/opt/pytania`) | serwer, co minutę | publikowane podsumowanie ([HOM-1996](https://linear.app/pawel-linkshell-homelab/issue/HOM-1996)) dla kafelka „Stan modułów”: wynik i czas ostatniego wywołania Claude'a, licznik dnia; **nigdy treść pytań, poleceń, odpowiedzi ani błędów**. Katalog zakłada się raz: [DEPLOY.md](../deploy/DEPLOY.md) |
 | `whisper-data/` | Whisper | model pobiera się sam przy pierwszym starcie |
 | `.env` (opcjonalnie) | ręcznie | `PYTANIA_LIMIT`, `PYTANIA_MODEL`, `WHISPER_MODEL` (domyślnie `sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8`; tylko modele sherpa), `WHISPER_WATKI` (4) |
 
-Pierwsze uruchomienie (agent w CT 103, przez `ssh docker`): `mkdir -p /opt/pytania/sekrety /opt/pytania/stan /opt/pytania/whisper-data`, `chmod 700 /opt/pytania/sekrety`, potem `ssh pve-op app-deploy pytania` (kopiuje pliki, buduje obraz `claude` i uruchamia stos).
+Pierwsze uruchomienie (agent w CT 103, przez `ssh docker`): `mkdir -p /opt/pytania/sekrety /opt/pytania/stan /opt/pytania/whisper-data`, `chmod 700 /opt/pytania/sekrety`, `mkdir -m 755 /opt/pub/pytania` (bez niego kontener `pytania` nie wystartuje), potem `ssh pve-op app-deploy pytania` (kopiuje pliki, buduje obraz `claude` i uruchamia stos).
 
 ## Ustawienia w Home Assistancie
 
@@ -39,6 +40,18 @@ Pierwsze uruchomienie (agent w CT 103, przez `ssh docker`): `mkdir -p /opt/pytan
 2. *Dodaj integrację → Ollama*: adres `http://192.168.51.12:11434`, model `claude:latest`. W opcjach agenta: „Kontroluj Home Assistant” = **Assist** (HOM-376: Claude steruje przez narzędzia HA).
 3. *Ustawienia → Asystenci głosowi → Dodaj asystenta* „Polski (Claude)”: język polski, agent rozmowy = Ollama `claude`, włączone „Preferuj obsługę poleceń lokalnie”, zamiana mowy na tekst = **faster-whisper** (rozpozna dowolne zdanie; Speech-to-Phrase nie zapisze nieznanego), zamiana tekstu na mowę = Piper (polski głos). Potok „Polski (lokalnie)” z pilota zostaje bez zmian.
 4. W aplikacji HA na iPhonie wybierz w Assist asystenta „Polski (Claude)”.
+
+## Kafelek
+
+Stan jest na wspólnym kafelku „Stan modułów” ([HOM-1996](https://linear.app/pawel-linkshell-homelab/issue/HOM-1996)); kafelek „Pytania do Claude'a” zostaje samym linkiem z monitorem strony. Kontener `pytania` co minutę zapisuje `/opt/pub/pytania/summary.json`, a `metryki-stan` go ocenia:
+
+| Znak | Znaczenie |
+| --- | --- |
+| ✅ | serwer działa i ma token |
+| ⚠️ | plik ma ponad 10 minut |
+| ❌ | brak tokenu Claude, brak pliku albo plik starszy niż 30 minut, np. gdy kontener nie działa |
+
+Wiersz „Ostatnie wywołanie” mówi, czy i kiedy Claude odpowiedział („OK”, „⚠️ przekroczony czas”, „⚠️ błąd”; po restarcie „bez pytań od startu serwera”), a „Limit na dziś” podaje licznik. Nieudane wywołanie ani wyczerpany limit nie zmieniają znaku modułu. Przyczyna błędu jest tylko w logu kontenera.
 
 ## Sprawdzenie
 

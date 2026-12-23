@@ -19,7 +19,7 @@ Cały katalog poza `test_*.py` ma klasę C: scala właściciel.
 
 ## Izolacja modułów (HOM-1987)
 
-`check_isolation.py` działa przy każdej zmianie i pilnuje, żeby moduł nie sięgał do innego modułu: importem, ścieżką, wolumenem, `env_file`, siecią, adresem ani tokenem. `.ai/infra/`, smoke, Homepage i metryki nie mogą też wymieniać modułów z nazwy.
+`check_isolation.py` działa przy każdej zmianie i pilnuje, żeby moduł nie sięgał do innego modułu: importem, ścieżką, wolumenem, `env_file`, siecią, adresem ani tokenem. `.ai/infra/`, smoke, Homepage i metryki nie mogą też wymieniać modułów z nazwy. Wyjątek to generowany blok `PUBLISHED` w `stan.py` modułu `metryki`: może wymieniać moduły tylko wtedy, gdy zgadza się 1:1 z wynikiem `published.py`. Inny blok to błąd, którego lista nie wyłączy (HOM-1996); napraw go przez `python3 .ai/modules/metryki/kod/published.py --write`.
 
 Dzisiejsze naruszenia są w `isolation_known.json` (`plik → reguła → cel`). Lista tylko się kurczy:
 

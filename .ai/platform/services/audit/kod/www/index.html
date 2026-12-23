@@ -2029,6 +2029,11 @@ const DATA = {
        "name": "Testy głosem pipeline Polski (Claude) vs lokalnie",
        "kind": "manual",
        "when": "smoke nie woła /api/chat (kwota), tylko właściciel mówi"
+      },
+      {
+       "name": "serwer.py zapisuje /opt/pub/pytania/summary.json (stan, świeżość, licznik; bez treści)",
+       "kind": "auto",
+       "when": "co 60 s; metryki-stan ocenia, kafelek Stan modułów"
       }
      ]
     }
@@ -3248,6 +3253,15 @@ const DATA = {
    "to": "pytania",
    "type": "api",
    "label": "Ollama API :11434",
+   "areas": [
+    "glos"
+   ]
+  },
+  {
+   "from": "pytania",
+   "to": "homepage",
+   "type": "file",
+   "label": "/opt/pub/pytania/summary.json przez metryki-stan do hoststats (stan i licznik)",
    "areas": [
     "glos"
    ]

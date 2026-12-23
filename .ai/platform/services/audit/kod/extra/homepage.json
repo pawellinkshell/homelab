@@ -195,7 +195,7 @@
      "pytania",
      "CT 101 docker",
      "11434",
-     "siteMonitor (HTTP)",
+     "tylko link + siteMonitor; stan: /opt/pub/pytania/summary.json → metryki → /api/moduly (ogólny kafelek)",
      "serwer: Homepage",
      "—",
      "app-deploy pytania · Renovate (auto)",
