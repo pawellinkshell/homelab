@@ -162,12 +162,14 @@ def repo_only(rel):
     return rel.endswith(".md") or bool(re.search(r"(^|/)(test_[^/]*\.py$|tests/|fixtures/)", rel))
 
 
-def never_installed(f, rel):
+def never_installed(f, rel, root=REPO):
     """A file outside a manifest that no deploy puts on a host (HOM-1379)."""
     base = rel.rsplit("/", 1)[-1]
     # shortcut: scripts run from the repo are listed by name, add a new one here
     return (repo_only(rel) or f.get("status") == "removed" or base.endswith((".example", "-schemat.py"))
-            or base in ("utworz-ct.sh", "przejecia.py", "zestaw.py"))
+            or base in ("utworz-ct.sh", "instaluj-docker-apt.sh", "przejecia.py", "zestaw.py")
+            # beside utworz-ct.sh it sets up a new CT; without one it is rerun by hand (HOM-1404, iphone-kopia)
+            or (rel == "ct/setup.sh" and (root / f["filename"]).parents[1].joinpath("utworz-ct.sh").is_file()))
 
 
 # files outside a manifest whose installed copy pve-op compares, per stack dir (HOM-1384)
@@ -205,7 +207,7 @@ def drift_blind(files, root=REPO, proven=lambda name, services: False):
             services = entry.get("build") or []
             if (services or is_dockerfile(rel)) and not proven(name, services):
                 return True
-        elif present and rel != "manifest.json" and not (compared(f, name, rel) or never_installed(f, rel)):
+        elif present and rel != "manifest.json" and not (compared(f, name, rel) or never_installed(f, rel, root)):
             # same path inside the stack and no edit: a new name or an edited link may need a copy
             if not (am.stack_move(f) and f.get("changes") == 0
                     and f["previous_filename"] == "deploy/%s/%s" % (name, rel)):
