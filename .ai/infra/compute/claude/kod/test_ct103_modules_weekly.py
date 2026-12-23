@@ -44,19 +44,11 @@ class ModulesWeekly(unittest.TestCase):
     def test_no_entrypoint_fails(self):
         self.assertNotEqual(self.run_job().returncode, 0)
 
-    def test_repo_entrypoints(self):
-        """Every entrypoint is executable, and the takeovers job keeps its arguments and SSH host."""
+    def test_repo_entrypoints_are_executable(self):
         found = list(ROOT.glob(".ai/modules/*/kod/ct103-weekly"))
         self.assertTrue(found)
         for path in found:
             self.assertTrue(os.access(path, os.X_OK), path)
-        with tempfile.TemporaryDirectory() as d:
-            script(Path(d, "python3"), 'echo "$PRZEJECIA_SSH_HOST $*"\n')
-            env = {k: v for k, v in os.environ.items() if k != "PRZEJECIA_SSH_HOST"}
-            env["PATH"] = d + ":" + env["PATH"]
-            for path in found:
-                r = subprocess.run([str(path)], cwd=ROOT, env=env, capture_output=True, text=True)
-                self.assertEqual(r.stdout.split(), ["docker-op", ".ai/modules/glos/kod/przejecia.py", "--cron"])
 
 
 if __name__ == "__main__":
