@@ -4,7 +4,7 @@ description: Module metryki - per-container and per-stack metrics exporter, stat
 parent: foundations
 code_refs: [.ai/modules/metryki/kod/**]
 docs: [.ai/modules/metryki/kod/README.md, .ai/infra/compute/docker/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-23T12:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-23T11:18:43Z}
 stale_after: "2027-03-04"
 ---
 # Module: metryki

@@ -4,7 +4,7 @@ description: Engine part okf - the scripts that read, generate and check the OKF
 domain: agent-factory
 code_refs: [.ai/platform/engine/okf/kod/**]
 docs: [.ai/platform/engine/okf/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-22T21:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-23T11:18:49Z}
 stale_after: "2027-03-19"
 ---
 # Engine part: okf (card tools)
@@ -13,8 +13,8 @@ Part of [engine](../card.md). Format and rules of the cards: [okf-format](../../
 
 ## Facts
 - Standard library only; every script finds the repo root by the nearest parent that holds `.ai/`, so it runs from any folder. [`kod/*.py` `ROOT`]
-- `indeks.py` writes `.ai/okf/index.md`, `service_facts.py` every `generated.md`, `module_contracts.py` the runner data from `module.yaml` (`moduly.json` of smoke and nightly backup, a block in `hoststats`). Without `--write` each one only compares. [docstrings]
-- `module_contracts.py` also validates `accepted_risk`, `state`, `publish`, `tile` and `host_ops` (HOM-1986); they stay in `module.yaml` and enter no runner file. Fields: [okf-format](../../../okf-format.md). [`_deploy`, `_state`, `_publish`, `_host_ops`]
+- `indeks.py` writes `.ai/okf/index.md`, `service_facts.py` every `generated.md`, `module_contracts.py` the runner data from `module.yaml` (`moduly.json` of smoke and nightly backup, a block in `hoststats`, the block `PUBLISHED` in `stan.py` of metryki). Without `--write` each one only compares. [docstrings]
+- `module_contracts.py` also validates `accepted_risk`, `state`, `publish`, `tile` and `host_ops` (HOM-1986); `publish` and `tile` feed the `PUBLISHED` block (HOM-1992), the others stay in `module.yaml` and enter no runner file. Fields: [okf-format](../../../okf-format.md). [`_deploy`, `_state`, `_publish`, `_host_ops`]
 - `jednostki.py` + `jednostki.json`: target unit of every folder left in `deploy/` and `scripts/`; a row whose folder is gone fails. `warstwy.py`: one update card, one layer. [docstrings]
 - `claims.py`: facts pinned to code by a hash (`check`, `fix`, `pin`, `verify`); `verify` logs `factory.okf_card.verified` in the ledger. [docstring]
 - Libraries: `refs.py` (`@/` and `okf:` targets), `miniyaml.py` (the YAML subset; CT 103 has no PyYAML).
@@ -25,7 +25,7 @@ Part of [engine](../card.md). Format and rules of the cards: [okf-format](../../
 
 ## Don't
 - Never edit `index.md`, `generated.md` or `moduly.json` by hand.
-- Never change the `BEGIN moduly` line of `module_contracts.py` alone: hoststats of Homepage holds the same line (`--write` looks for it).
+- Never change the `BEGIN moduly` line of `module_contracts.py` alone: hoststats of Homepage and `stan.py` of metryki hold the same line (`--write` looks for it).
 
 ## Check
 - `python3 -m unittest discover -s .ai/platform/engine/okf/kod`; `python3 .ai/platform/engine/checks/kod/run_checks.py`.
