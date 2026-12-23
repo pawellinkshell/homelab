@@ -1,0 +1,13 @@
+{
+ "schema": 1,
+ "pairs": [
+  ["W archiwum", "480"],
+  ["Po terminie", "2"],
+  ["W 30 dni", "3"],
+  ["Najbliższy termin", "2026-12-30"],
+  ["Zapis", "OK"],
+  ["Kroki z błędem", "brak"],
+  ["Paragony", "12 · 1 do sprawdzenia · 5 w Firefly · dziś odczytane 2"]
+ ],
+ "generated_at": "2026-12-23T05:30:00+00:00"
+}

@@ -19,5 +19,5 @@ Unit of work: `.ai/modules/paperless/kod/terminy/terminy.py` (rules, `raport`, `
 5. Preview, no writes: `docker compose exec -T terminy python /app/terminy.py raport` (what the rules would set, the coverage measure, the list left for Claude). Then one pass with writes: `… terminy.py raz`, or wait for the 10-minute loop. [README]
 
 ## Check
-- `python3 .ai/modules/paperless/kod/terminy/test_terminy.py` green; `raport` shows the changed coverage; the Homepage tile „Terminy z dokumentów” shows no ⚠️ error.
+- `python3 .ai/modules/paperless/kod/terminy/test_terminy.py` green; `raport` shows the changed coverage; after deploy the rows „Dokumenty” of the Homepage tile „Stan modułów” show „Zapis: OK” and no error.
 - Event `paperless.deadline.updated` keeps its carrier `stan/terminy.json` ([events.yaml](@/agent/events.yaml)); a format change there is an event change.

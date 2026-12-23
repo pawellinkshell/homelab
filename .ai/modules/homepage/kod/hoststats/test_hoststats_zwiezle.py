@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""Tests for the compact status tiles in hoststats (HOM-242): ASUS by day, PBS cache, deadline rows.
+"""Tests for the compact status tiles in hoststats (HOM-242): ASUS by day, PBS cache.
 Run: python3 .ai/modules/homepage/kod/hoststats/test_hoststats_zwiezle.py"""
 import datetime
-import json
 import os
 import tempfile
 import unittest
@@ -26,7 +25,7 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        env = {"HOSTSTATS_DOKUMENTY": self.tmp.name, "HOSTSTATS_DB": os.path.join(self.tmp.name, "x.db")}
+        env = {"HOSTSTATS_DB": os.path.join(self.tmp.name, "x.db")}
         self.h = laduj.hoststats(env)
         self.h.wspolne.DB_PATH = os.path.join(self.tmp.name, "x.db")
         self.h.db().close()
@@ -110,49 +109,6 @@ class PbsCache(Base):
         self.assertTrue(self.h.pbs_verify_line([g("ok"), g("failed")]).startswith("❌"))
         self.assertEqual(self.h.pbs_verify_line([g("ok")]), "✅ ostatnie kopie sprawdzone (1 z 1)")
         self.assertEqual(self.h.pbs_verify_line([g(None)]), "⚪ sprawdzone 0 z 1 ostatnich kopii (brak zadania weryfikacji)")
-
-
-class DeadlineRows(Base):
-    def write(self, items):
-        with open(os.path.join(self.tmp.name, "terminy.json"), "w") as f:
-            json.dump({"ts": NOW - 60, "co_ile": 600, "blad": None, "najblizsze": items, "po_terminie": []}, f)
-
-    def test_title_and_amount(self):
-        self.write([{"id": 7, "tytul": "Polisa OC samochodu", "termin": "2026-11-20", "akcja": "opłacić",
-                     "kwota": "1 234,50 zł"},
-                    {"id": 8, "tytul": "Scan_20261102_0001.pdf", "termin": "2026-11-10", "akcja": "sprawdzić",
-                     "kwota": ""}])
-        rows = self.h.term_rows(NOW)["pozycje"]
-        self.assertEqual(rows[0]["nazwa"], "Stan")
-        self.assertEqual(rows[1], {"nazwa": "⚠️ 10.11 · dokument 8", "stan": "sprawdzić",
-                                   "link": "http://192.168.51.12:8000/documents/8/details"})
-        self.assertEqual(rows[2]["nazwa"], "20.11 · Polisa OC samochodu")
-        self.assertEqual(rows[2]["stan"], "1 234,50 zł")
-
-    def test_doc_title(self):
-        t = lambda x: self.h.doc_title({"id": 3, "tytul": x})
-        self.assertEqual(t("IMG_1234"), "dokument 3")
-        self.assertEqual(t("20261102"), "dokument 3")
-        self.assertEqual(t("Scan_20261102_0001.pdf"), "dokument 3")
-        self.assertEqual(t("poczta-enea-20261019-a347ec1bd8"), "Enea")
-        self.assertEqual(t("2026-10-16 pkobp.pl wyciag 437437f0"), "Pkobp.pl wyciag")
-        self.assertEqual(t("faktura_orange_2026-10-01"), "Faktura orange")
-        self.assertEqual(t("Polisa OC 2027 Allianz"), "Polisa OC 2027 Allianz")
-        self.assertEqual(t("Faktura Orange 10.2026.pdf"), "Faktura Orange 10.2026")
-        self.assertEqual(t("Deadbeef rachunek"), "Deadbeef rachunek")   # word without digits stays
-        self.assertEqual(t(""), "dokument 3")
-
-    def test_more_rows_and_not_deployed(self):
-        self.assertEqual(len(self.h.term_rows(NOW)["pozycje"]), 1)
-        self.write([{"id": i, "tytul": f"Rachunek {i}", "termin": "2026-11-20", "kwota": "1,00 zł"} for i in range(9)])
-        rows = self.h.term_rows(NOW)["pozycje"]
-        self.assertEqual(len(rows), 1 + self.h.TERM_ROWS + 1)
-        self.assertEqual(rows[-1]["stan"], "i 3 więcej")
-
-    def test_ha_unchanged(self):
-        self.write([{"id": 7, "tytul": "Polisa", "termin": "2026-11-20", "akcja": "opłacić", "kwota": "10,00 zł"}])
-        self.assertEqual(set(self.h.term_ha(NOW)),
-                         {"aktualne", "n_po_terminie", "n_30_dni", "najblizszy_termin", "najblizszy_opis", "po_terminie_opis"})
 
 
 if __name__ == "__main__":

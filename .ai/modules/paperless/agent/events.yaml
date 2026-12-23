@@ -8,7 +8,7 @@ emits:
   - name: paperless.document.consumed
     carrier: Paperless API (new document id); no push today, terminy polls
   - name: paperless.deadline.updated
-    carrier: file /opt/paperless/stan/terminy.json (terminy, custom fields Termin/Akcja/Kwota/Załatwione)
+    carrier: file /opt/paperless/stan/terminy.json (terminy, custom fields Termin/Akcja/Kwota/Załatwione); counts only in /opt/pub/paperless/summary.json
   - name: paperless.receipt.read
     carrier: file /opt/paperless/stan/paragony/kolejka.json, paragony.sqlite + zdjecia/ in /opt/paperless/stan/paragony (terminy receipt step)
   - name: paperless.export.done

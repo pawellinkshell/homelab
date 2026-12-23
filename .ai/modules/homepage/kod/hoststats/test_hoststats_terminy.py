@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Tests for the document deadlines tile in hoststats (GET /api/terminy, HOM-163).
+"""Tests for the document deadlines in hoststats: /api/summary line and GET /api/terminy/ha, both
+from the numbers the paperless module publishes (HOM-163, HOM-1994).
 Run: python3 .ai/modules/homepage/kod/hoststats/test_hoststats_terminy.py"""
 import datetime
-import json
 import os
 import tempfile
 import unittest
@@ -10,108 +10,74 @@ from unittest import mock
 
 import laduj  # świeże moduły hoststats w każdym teście (HOM-448)
 
-HERE = os.path.dirname(os.path.abspath(__file__))
 NOW = datetime.datetime(2026, 11, 12, 12, 0).timestamp()
-RUN = NOW - 300
+NULLS = {"aktualne": False, "n_po_terminie": None, "n_30_dni": None, "najblizszy_termin": None,
+         "najblizszy_opis": None, "po_terminie_opis": None}
 
 
-def item(i, termin, akcja="opłacić", kwota=""):
-    return {"id": i, "tytul": f"dok {i}", "termin": termin, "akcja": akcja, "kwota": kwota, "dni": 0}
-
-
-class DeadlinesTile(unittest.TestCase):
+class Deadlines(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.h = laduj.hoststats({"HOSTSTATS_DOKUMENTY": self.tmp.name, "HOSTSTATS_DB": os.path.join(self.tmp.name, "x.db")})
+        self.h = laduj.hoststats({"HOSTSTATS_DB": os.path.join(self.tmp.name, "x.db")})
 
-    def render(self, soon=(), late=(), ts=RUN, now=NOW, **extra):
-        with open(os.path.join(self.tmp.name, "terminy.json"), "w") as f:
-            json.dump({"ts": ts, "co_ile": 600, "blad": None, "najblizsze": list(soon),
-                       "po_terminie": list(late), **extra}, f)
-        return self.h.term_render(now)
+    def publish(self, late=0, soon=0, nearest="brak", write="OK", status="ok", copy_age=30, **changed):
+        rows = {"W archiwum": "480", "Po terminie": str(late), "W 30 dni": str(soon), "Najbliższy termin": nearest,
+                "Zapis": write, **changed}
+        self.h.STAN.update(ts=NOW - copy_age, modules=[
+            {"title": "Poczta", "status": "ok", "age": 60, "reason": "", "link": "", "rows": [["Po terminie", "99"]]},
+            {"title": "Dokumenty", "status": status, "age": 300, "link": "",
+             "reason": "nie udał się ostatni przebieg" if status == "error" else "",
+             "rows": [] if status in ("error", "missing") else [[k, v] for k, v in rows.items()]}])
 
-    def test_not_deployed(self):
-        out = self.h.term_render(NOW)
-        self.assertTrue(out["stan"].startswith("⚪"))
-        self.assertEqual(self.h.level(out["stan"]), 0)
+    def test_line_with_fresh_numbers(self):
+        for kw, want, lvl in (({}, "✅ brak terminów w 30 dni", 0),
+                              ({"soon": 2, "nearest": "2026-11-20"}, "📅 2 terminy w 30 dni", 0),
+                              ({"late": 1, "soon": 1, "nearest": "2026-11-20", "write": "błąd"},
+                               "⚠️ 1 po terminie · 1 termin w 30 dni", 1),
+                              ({"write": "błąd"}, "⚠️ błąd zapisu terminów w Paperless", 1)):
+            self.publish(**kw)
+            self.assertEqual((self.h.term_line(NOW), self.h.level(want)), (want, lvl))
 
-    def test_nothing_due(self):
-        self.assertEqual(self.render(), {"stan": "✅ brak terminów w 30 dni", "najblizsze": "—", "po_terminie": "—"})
-
-    def test_upcoming_is_not_a_warning(self):
-        out = self.render([item(1, "2026-11-20", kwota="1 234,50 zł"), item(2, "2026-12-01", "odnowić")])
-        self.assertEqual(out["stan"], "📅 2 terminy w 30 dni")
-        self.assertEqual(out["najblizsze"], "20.11 opłacić 1 234,50 zł — dok 1 · 01.12 odnowić — dok 2")
-        self.assertEqual(self.h.level(out["stan"]), 0)
-
-    def test_overdue_is_an_alarm(self):
-        out = self.render([item(1, "2026-11-20")], [item(2, "2026-11-01")])
-        self.assertEqual(out["stan"], "⚠️ 1 po terminie · 1 termin w 30 dni")
-        self.assertEqual(out["po_terminie"], "01.11 opłacić — dok 2")
-        self.assertEqual(self.h.level(out["stan"]), 1)
-
-    def test_item_becomes_overdue_without_a_new_file(self):
-        out = self.render([item(1, "2026-11-12")], now=NOW + 86400, ts=NOW + 86400 - 60)
-        self.assertEqual(out["stan"], "⚠️ 1 po terminie · 0 terminów w 30 dni")
-
-    def test_long_list_is_cut(self):
-        out = self.render([item(i, "2026-11-20") for i in range(5)])
-        self.assertTrue(out["najblizsze"].endswith("· i 2 więcej"))
-
-    def test_stale_and_error(self):
-        self.assertTrue(self.render(ts=NOW - 3600)["stan"].startswith("❌ odczyt terminów nie działa"))
-        self.assertEqual(self.render(blad="OSError: connection refused")["stan"],
-                         "⚠️ błąd usługi terminy: OSError: connection refused")
-
-    def test_first_pass_failed(self):
-        with open(os.path.join(self.tmp.name, "terminy.json"), "w") as f:
-            json.dump({"blad": "RuntimeError: brak pól własnych", "blad_ts": NOW, "co_ile": 600}, f)
-        self.assertEqual(self.h.term_render(NOW)["stan"], "❌ odczyt terminów nie działa: RuntimeError: brak pól własnych")
-
-    def test_ha_not_deployed(self):
-        out = self.h.term_ha(NOW)
-        self.assertFalse(out["aktualne"])
-        self.assertIsNone(out["n_po_terminie"])
-        self.assertIsNone(out["najblizszy_termin"])
+    def test_line_is_never_green_without_fresh_numbers(self):
+        self.assertGreater(self.h.level(self.h.term_line(NOW)), 0)      # nothing read from CT 101 yet
+        for kw in ({"status": "stale"}, {"status": "error"}, {"status": "missing"}, {"copy_age": 601},
+                   {"Po terminie": "dużo"}, {"Najbliższy termin": "jutro"}):
+            self.publish(**kw)
+            self.assertGreater(self.h.level(self.h.term_line(NOW)), 0, kw)
 
     def test_ha_numbers(self):
-        self.render([item(1, "2026-12-01", "odnowić"), item(3, "2026-11-20")], [item(2, "2026-11-01")])
-        out = self.h.term_ha(NOW)
-        self.assertEqual(out, {"aktualne": True, "n_po_terminie": 1, "n_30_dni": 2,
-                               "najblizszy_termin": "2026-11-20", "najblizszy_opis": "20.11 opłacić — dok 3",
-                               "po_terminie_opis": "01.11 opłacić — dok 2"})
+        self.publish(late=11, soon=2, nearest="2026-11-20")
+        self.assertEqual(self.h.term_ha(NOW), {
+            "aktualne": True, "n_po_terminie": 11, "n_30_dni": 2, "najblizszy_termin": "2026-11-20",
+            "najblizszy_opis": "20.11 termin z dokumentu", "po_terminie_opis": "11 dokumentów po terminie"})
 
     def test_ha_nothing_due_is_zero(self):
-        self.render()
-        out = self.h.term_ha(NOW)
-        self.assertEqual((out["aktualne"], out["n_po_terminie"], out["n_30_dni"]), (True, 0, 0))
-        self.assertIsNone(out["najblizszy_termin"])
+        self.publish()
+        self.assertEqual(self.h.term_ha(NOW), {**NULLS, "aktualne": True, "n_po_terminie": 0, "n_30_dni": 0})
 
-    def test_ha_overdue_text_is_cut(self):
-        self.render([], [item(i, "2026-11-01") for i in range(5)])
-        self.assertTrue(self.h.term_ha(NOW)["po_terminie_opis"].endswith("· i 2 więcej"))
+    def test_ha_old_data_keeps_the_counts_but_is_not_current(self):
+        for kw in ({"status": "stale"}, {"copy_age": 601}, {"write": "błąd"}):
+            self.publish(late=3, **kw)
+            out = self.h.term_ha(NOW)
+            self.assertEqual((out["aktualne"], out["n_po_terminie"]), (False, 3), kw)
 
-    def test_ha_stale_or_error_is_not_current(self):
-        self.render(ts=NOW - 3600)
-        self.assertFalse(self.h.term_ha(NOW)["aktualne"])
-        self.render(blad="OSError: x")
-        self.assertFalse(self.h.term_ha(NOW)["aktualne"])
+    def test_ha_without_numbers_is_null(self):
+        self.assertEqual(self.h.term_ha(NOW), NULLS)
+        for kw in ({"status": "error"}, {"status": "missing"}, {"W 30 dni": "x"}):
+            self.publish(late=3, **kw)
+            self.assertEqual(self.h.term_ha(NOW), NULLS, kw)
 
-    def test_receipts_tile(self):
-        self.assertTrue(self.h.receipts_render(NOW)["stan"].startswith("⚪"))
-        p = {"wlaczone": True, "paragony": 12, "do_sprawdzenia": 0, "w_firefly": 5, "odczytane": 2, "blad": None}
-        self.render(paragony=p)
-        self.assertEqual(self.h.receipts_render(NOW), {"stan": "✅ odczytane, sumy się zgadzają",
-                                                       "liczby": "12 paragonów · 5 z transakcją w Firefly III",
-                                                       "dzis": "2 odczyty"})
-        self.render(paragony=dict(p, do_sprawdzenia=1))
-        self.assertEqual(self.h.receipts_render(NOW)["stan"], "⚠️ 1 do sprawdzenia (notatka w dokumencie)")
-        self.render(paragony=dict(p, blad="HTTPError: 403"))
-        self.assertEqual(self.h.receipts_render(NOW)["stan"], "⚠️ HTTPError: 403")
+    def test_do_zrobienia_shows_only_a_near_date(self):
+        self.publish(soon=1, nearest="2026-11-19")
+        self.assertEqual([r["nazwa"] for r in self.h.dla_terms(NOW)[1]], ["19.11"])
+        self.publish(soon=1, nearest="2026-11-20")
+        self.assertEqual(self.h.dla_terms(NOW), (None, [], 0))
+        self.publish(status="error")
+        self.assertEqual(self.h.dla_terms(NOW), ("⚪ brak danych o terminach", [], 0))
 
     def test_summary_line(self):
-        self.render([], [item(2, "2026-11-01")])
+        self.publish(late=1)
         with mock.patch.object(self.h.podsumowanie, "summary_hosts", return_value=(0, 0, "ok")), \
                 mock.patch.object(self.h.podsumowanie, "summary_network", return_value=(0, 0, "ok")), \
                 mock.patch.object(self.h.podsumowanie, "summary_backup", return_value=(0, "ok")), \

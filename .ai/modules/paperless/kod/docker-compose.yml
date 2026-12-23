@@ -144,7 +144,8 @@ services:
     restart: unless-stopped
   # Deadlines from documents (HOM-163): static rules fill the custom fields Termin, Akcja, Kwota,
   # Załatwione through the API (account `terminy`, token in ./sekrety/terminy/token) and write
-  # ./stan/terminy.json for Homepage (hoststats) and the daily phone report (poczta-odsiew).
+  # ./stan/terminy.json for the daily phone report (poczta-odsiew) and, without any document
+  # text, the published summary.json for Homepage (HOM-1994).
   # Then Claude reads documents the rules could not describe (HOM-166, uzupelnij.py).
   terminy:
     # Local image (terminy/Dockerfile: Python + Claude Code). `pve-op app-deploy paperless` builds
@@ -191,6 +192,13 @@ services:
       - ./terminy/paragon_odczyt.py:/app/paragon_odczyt.py:ro
       - ./sekrety/terminy:/sekrety:ro
       - ./stan:/stan
+      # Published summary (HOM-1994): only this module's folder. It must exist before a deploy
+      # (deploy/DEPLOY.md); without it the container does not start, instead of a root-owned folder.
+      - type: bind
+        source: /opt/pub/paperless
+        target: /pub
+        bind:
+          create_host_path: false
       # State of Firefly's dokumenty (read only): which receipt got which transaction (HOM-331).
       - /opt/firefly/stan:/firefly-stan:ro
       - /etc/localtime:/etc/localtime:ro

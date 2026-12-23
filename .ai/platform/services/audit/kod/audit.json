@@ -2717,7 +2717,7 @@
    "from": "paperless",
    "to": "homepage",
    "type": "file",
-   "label": "stan/terminy.json przez metryki-stan do hoststats",
+   "label": "/opt/pub/paperless/summary.json przez metryki-stan do hoststats (same liczby)",
    "areas": [
     "paperless"
    ]

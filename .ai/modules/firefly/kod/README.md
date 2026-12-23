@@ -449,7 +449,7 @@ Działa w usłudze `terminy` Paperlessa (CT 101, `/opt/paperless`), co 10 minut.
 5. W Paperlessie: typ „Rachunek/paragon” (gdy dokument nie miał typu), tag `paragon` i notatka z podsumowaniem: sklep, data, suma, ponumerowane pozycje z kategoriami i „Do sprawdzenia”, gdy coś się nie zgadza.
 6. Wpisuje paragon na listę dla dopasowania z Firefly III (`kolejka.json` w tym samym katalogu). Usługa `dokumenty` w Firefly III szuka wydatku tak samo jak dla paragonów z poczty: [Finanse: paragony z poczty](#paragony-i-rachunki-z-poczty). Gdy znajdzie jeden, transakcja dostaje odnośnik do paragonu, a dokument w Paperlessie pole „Firefly” i tag `firefly`. Gdy pasuje kilka, paragon trafia na listę ręcznej decyzji. Paragon zapłacony gotówką bez wydatku w Firefly III nie jest błędem.
 
-Kiedy paragon jest „do sprawdzenia” (zapisany mimo to): suma pozycji różni się od sumy paragonu, brakuje daty, sumy, sklepu albo pozycji, kwota pozycji jest nieczytelna, data jest z przyszłości. Takie paragony z ostatnich dwóch dni są też w raporcie usługi `terminy` (linia 🧾). Kafelek „Paragony” na Homepage (grupa „Budżet i rozliczenia”) pokazuje liczby i błędy.
+Kiedy paragon jest „do sprawdzenia” (zapisany mimo to): suma pozycji różni się od sumy paragonu, brakuje daty, sumy, sklepu albo pozycji, kwota pozycji jest nieczytelna, data jest z przyszłości. Takie paragony z ostatnich dwóch dni są też w raporcie usługi `terminy` (linia 🧾). Kafelek „Paragony” na Homepage (grupa „Budżet i rozliczenia”) otwiera stronę i sprawdza, czy działa; liczby paragonów i nieudane kroki pokazuje kafelek „Stan modułów”.
 
 **Zła kategoria produktu.** Dodaj w dokumencie notatkę z linią:
 

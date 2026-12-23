@@ -18,9 +18,9 @@ import urllib.request
 from .aktualizacje import load_report, render_updates, update_rows
 from .hosty import HOSTS, STATE, render, router_render
 from .kopie import VZDUMP, VZDUMP_READ_STALE, VZDUMP_STALE
-from .uslugi import (FIN_CONSENT_WARN, FIREFLY_URL, PAPERLESS_URL, _fin_json, _term_json, fin_balance,
+from .uslugi import (FIN_CONSENT_WARN, FIREFLY_URL, PAPERLESS_URL, _fin_json, fin_balance,
                      fin_consent_days, fin_render,
-                     health_render, module_line, term_render)
+                     health_render, module_line, term_line, term_state)
 from .wspolne import DOT, LOCK, TIMEOUT, _short, level, num, plain, plural, stan_age, when
 
 
@@ -113,7 +113,7 @@ def agents_render(now=None):
 
 DLA_INTERVAL = 5 * 60        # s między odczytami Lineara i GitHuba
 DLA_SHOWN = 3                # tyle pozycji z jednego źródła pokazuje kafelek
-DLA_TERM_DAYS = 7            # terminy z dokumentów: po terminie i w ciągu tylu dni
+DLA_TERM_DAYS = 7            # terminy z dokumentów: najbliższy, gdy wypada w ciągu tylu dni
 LINEAR_API = "https://api.linear.app/graphql"
 LINEAR_LABEL = "czeka-na-właściciela"
 LINEAR_LIST = "https://linear.app/pawel-linkshell-homelab/team/HOM/active"
@@ -194,28 +194,18 @@ def dla_remote(src, now):
 
 
 def dla_terms(now):
-    s = _term_json()
-    if not s or not s.get("ts"):
-        return "⚪ terminy z dokumentów nie wdrożone", [], 0
-    today = datetime.date.fromtimestamp(now)
-    until = (today + datetime.timedelta(days=DLA_TERM_DAYS)).isoformat()
-    items = sorted((s.get("po_terminie") or []) + (s.get("najblizsze") or []), key=lambda p: str(p.get("termin", "")))
-    rows, late = [], 0
-    for p in items:
-        termin = str(p.get("termin") or "")
-        if not termin or termin > until:
-            continue
-        overdue = termin < today.isoformat()
-        late += overdue
-        try:
-            d = f"{datetime.date.fromisoformat(termin):%d.%m}"
-        except ValueError:
-            d = "?"
-        co = " ".join(x for x in (p.get("akcja"), p.get("kwota")) if x)
-        text = f"{'⚠️ ' if overdue else ''}{co + ' — ' if co else ''}{p.get('tytul', '?')}"
-        link = f"{PAPERLESS_URL}/documents/{p['id']}/details" if p.get("id") else f"{PAPERLESS_URL}/documents"
-        rows.append({"nazwa": d, "stan": text, "link": link})
-    return (f"⚠️ {late} po terminie" if late else None), rows, 1 if late else 0
+    """Counts only (HOM-1994): the documents themselves are in the Paperless view."""
+    s = term_state(now)
+    if not s:
+        return "⚪ brak danych o terminach", [], 0
+    link = f"{PAPERLESS_URL}/view/1"
+    rows = []
+    if s["late"]:
+        rows.append({"nazwa": "po terminie", "stan": f"⚠️ {s['late']} "
+                     f"{plural(s['late'], 'dokument', 'dokumenty', 'dokumentów')}", "link": link})
+    if s["nearest"] and (s["nearest"] - datetime.date.fromtimestamp(now)).days <= DLA_TERM_DAYS:
+        rows.append({"nazwa": f"{s['nearest']:%d.%m}", "stan": "najbliższy termin z dokumentu", "link": link})
+    return None, rows, 1 if s["late"] else 0
 
 
 def dla_consents(now):
@@ -464,7 +454,7 @@ def summary_render(now=None):
     u_lvl, u_n, u_txt = summary_updates()
     mail = module_line("Poczta", now)  # published by the module (HOM-1995)
     m_lvl = level(mail)
-    terms = term_render(now)["stan"]
+    terms = term_line(now)
     t_lvl = level(terms)
     areas = (("hosty", h_lvl), ("sieć", n_lvl), ("kopie", b_lvl), ("aktualizacje", u_lvl), ("poczta", m_lvl),
              ("terminy", t_lvl))

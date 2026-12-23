@@ -43,6 +43,7 @@ class Summary(unittest.TestCase):
              mock.patch.object(self.h.podsumowanie, "update_rows",
                                return_value=[(n, updates.get(n, "✅ aktualne")) for n in ROWS]), \
              mock.patch.object(self.h.podsumowanie, "module_line", return_value=mail or MAIL_OK), \
+             mock.patch.object(self.h.podsumowanie, "term_line", return_value="✅ brak terminów w 30 dni"), \
              mock.patch.object(self.h.podsumowanie, "ct_disk", side_effect=lambda vmid, now: disks[vmid]), \
              mock.patch.object(self.h.podsumowanie, "ct101_mem", return_value=mem):
             return self.h.summary_render(self.now)
