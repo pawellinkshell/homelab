@@ -19,7 +19,7 @@ HOST_OK = {"stan": "🟢 działa od 4 d 3 h · odczyt 01:27", "goscie": "1 VM i 
 HOST_ASLEEP = {"stan": "🌙 uśpiony — budzi się na nocny backup ok. 01:00", **{k: "—" for k in HOST_OK if k != "stan"}}
 ROUTER_OK = {"panel": "🟢 odpowiada · 6 ms", "dns": "🟢 działa · 2 ms · zna nazwy *.home",
              "internet": "🟢 działa · opóźnienie 1 ms (1.1.1.1: 1 ms, 9.9.9.9: 6 ms)"}
-MAIL_OK = {"stan": "✅ wszystkie konta zsynchronizowane"}
+MAIL_OK = "✅ dane sprzed 5 min"
 ROWS = ("Lenovo PVE", "ASUS PVE/PBS", "CT 101 docker", "Immich", "AdGuard Home")
 
 
@@ -27,7 +27,7 @@ class Summary(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        env = {"HOSTSTATS_POCZTA": self.tmp.name, "HOSTSTATS_REPORTS": self.tmp.name,
+        env = {"HOSTSTATS_REPORTS": self.tmp.name,
                "HOSTSTATS_DB": os.path.join(self.tmp.name, "x.db")}
         self.h = laduj.hoststats(env)
         self.now = time.time()
@@ -42,7 +42,7 @@ class Summary(unittest.TestCase):
              mock.patch.object(self.h.podsumowanie, "router_render", return_value=router or ROUTER_OK), \
              mock.patch.object(self.h.podsumowanie, "update_rows",
                                return_value=[(n, updates.get(n, "✅ aktualne")) for n in ROWS]), \
-             mock.patch.object(self.h.podsumowanie, "mail_render", return_value=mail or MAIL_OK), \
+             mock.patch.object(self.h.podsumowanie, "module_line", return_value=mail or MAIL_OK), \
              mock.patch.object(self.h.podsumowanie, "ct_disk", side_effect=lambda vmid, now: disks[vmid]), \
              mock.patch.object(self.h.podsumowanie, "ct101_mem", return_value=mem):
             return self.h.summary_render(self.now)
@@ -100,7 +100,7 @@ class Summary(unittest.TestCase):
 
     def test_internet_down_is_a_failure(self):
         out = self.render(router=dict(ROUTER_OK, internet="🔴 brak połączenia z internetem"),
-                          mail={"stan": "⚠️ wp: sprawdź"})
+                          mail="⚠️ wp: sprawdź")
         self.assertEqual(out["stan"], "🔴 awaria: sieć, poczta")
         self.assertEqual(out["siec"], "🔴 internet: brak połączenia z internetem")
         self.assertEqual(out["poczta"], "🟡 wp: sprawdź")
@@ -181,14 +181,14 @@ class Summary(unittest.TestCase):
     def test_stan_copy(self):
         root = os.path.join(self.tmp.name, "kopia")
         n = self.h.stan_save({"czas": 1, "pliki": {
-            "poczta/wp.json": {"wiadomosci": 3}, "zdrowie/stan.json": None,
-            "../x.json": {"zle": 1}, "poczta/../../x.json": {}, "inne/a.json": {}, "poczta/a.db": {}}}, root)
+            "finanse/kredyty.json": {"razem": 3}, "zdrowie/stan.json": None,
+            "../x.json": {"zle": 1}, "finanse/../../x.json": {}, "inne/a.json": {}, "finanse/a.db": {}, "poczta/wp.json": {}}}, root)
         self.assertEqual(n, 1)
-        with open(os.path.join(root, "poczta", "wp.json")) as f:
-            self.assertEqual(json.load(f), {"wiadomosci": 3})
-        self.assertEqual(sorted(os.listdir(root)), ["poczta"])
-        self.h.stan_save({"pliki": {"poczta/wp.json": None}}, root)    # null removes the old copy
-        self.assertEqual(os.listdir(os.path.join(root, "poczta")), [])
+        with open(os.path.join(root, "finanse", "kredyty.json")) as f:
+            self.assertEqual(json.load(f), {"razem": 3})
+        self.assertEqual(sorted(os.listdir(root)), ["finanse"])
+        self.h.stan_save({"pliki": {"finanse/kredyty.json": None}}, root)    # null removes the old copy
+        self.assertEqual(os.listdir(os.path.join(root, "finanse")), [])
         with self.assertRaises(ValueError):
             self.h.stan_save({"blad": "x"}, root)
 
@@ -206,7 +206,7 @@ class UpdateRows(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        env = {"HOSTSTATS_POCZTA": self.tmp.name, "HOSTSTATS_REPORTS": self.tmp.name,
+        env = {"HOSTSTATS_REPORTS": self.tmp.name,
                "HOSTSTATS_DB": os.path.join(self.tmp.name, "x.db")}
         self.h = laduj.hoststats(env)
         now = time.time()

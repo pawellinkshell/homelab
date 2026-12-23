@@ -288,7 +288,6 @@
     "beszel-proxy /var/run/docker.sock:ro"
    ],
    "name": [
-    "poczta",
     "spliit",
     "zdrowie"
    ]
@@ -396,10 +395,7 @@
     "/opt/firefly/stan/eb-sync.json",
     "/opt/firefly/stan/paragony/spliit.json",
     "/opt/paperless",
-    "/opt/paperless/stan/terminy.json",
-    "/opt/poczta",
-    "/opt/poczta/stan",
-    "/opt/poczta/stan/odsiew.json"
+    "/opt/paperless/stan/terminy.json"
    ],
    "token": [
     "HOMEPAGE_VAR_FIREFLY_TOKEN"
@@ -432,11 +428,6 @@
     "poczta",
     "spliit",
     "zdrowie"
-   ]
-  },
-  ".ai/modules/homepage/kod/hoststats/laduj.py": {
-   "name": [
-    "poczta"
    ]
   },
   ".ai/modules/homepage/kod/manifest.json": {
@@ -491,13 +482,11 @@
     "metryki-stan /mnt/crucial/zdrowie/stan:ro",
     "metryki-stan /opt/firefly/stan/paragony:ro",
     "metryki-stan /opt/firefly/stan:ro",
-    "metryki-stan /opt/paperless/stan:ro",
-    "metryki-stan /opt/poczta/stan:ro"
+    "metryki-stan /opt/paperless/stan:ro"
    ],
    "name": [
     "firefly",
     "paperless",
-    "poczta",
     "spliit",
     "zdrowie"
    ]
@@ -592,7 +581,6 @@
   },
   ".ai/modules/poczta/kod/test_odsiew.py": {
    "path": [
-    ".ai/modules/homepage/kod/hoststats",
     ".ai/modules/pytania/kod/claude_koszty.py"
    ]
   },

@@ -102,7 +102,6 @@ services:
       - no-new-privileges:true
     volumes:
       - ./stan.py:/app/stan.py:ro
-      - /opt/poczta/stan:/stan/poczta:ro
       - /opt/firefly/stan:/stan/finanse:ro
       - /opt/firefly/stan/paragony:/stan/spliit:ro
       - /opt/paperless/stan:/stan/dokumenty:ro

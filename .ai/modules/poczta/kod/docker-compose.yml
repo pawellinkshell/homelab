@@ -1,6 +1,6 @@
 # Archiwum poczty, etap 1 (HOM-123): mbsync pobiera prywatne skrzynki (WP, Gmail,
 # Outlook, Hotmail; opcjonalnie Gmail 2 i 3, HOM-139) do Maildir na Crucial. Tylko odczyt: nic nie zmienia się na kontach źródłowych.
-# CT 101: /opt/poczta. Stan kont czyta hoststats (kafelek Homepage). Webmail (HOM-136): port 8110
+# CT 101: /opt/poczta. Stan kont kontener `poczta` publikuje w /opt/pub/poczta (kafelek „Stan modułów”, HOM-1995). Webmail (HOM-136): port 8110
 # na 192.168.51.12 i sidecar Tailscale `poczta`, usługi na dole pliku.
 # Poczta: /mnt/crucial/poczta/<konto>/ (nocny backup na PBS, grupa mail-auto).
 # Sekrety tylko w /opt/poczta/sekrety (700, uid 1000); loginy i ID aplikacji Microsoft w ./.env.
@@ -25,6 +25,13 @@ services:
       - ./stan:/stan
       - /mnt/crucial/poczta:/poczta
       - /etc/localtime:/etc/localtime:ro
+      # Published summary (HOM-1995): only this module's folder. It must exist before a deploy
+      # (deploy/DEPLOY.md); without it the container does not start, instead of a root-owned folder.
+      - type: bind
+        source: /opt/pub/poczta
+        target: /pub
+        bind:
+          create_host_path: false
     tmpfs:
       - /tmp
     labels:

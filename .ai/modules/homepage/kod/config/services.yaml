@@ -306,28 +306,6 @@
         href: https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/poczta/kod/README.md
         target: _blank
         description: "WP, 3× Gmail, Outlook, Hotmail · tylko odczyt · odsiew Jev i raport na iPhone'a · konfiguracja w dokumentacji"
-        widget:
-          type: customapi
-          url: http://hoststats:8080/api/poczta
-          refreshInterval: 60000
-          display: list
-          mappings:
-            - field: stan
-              label: Stan
-            - field: wp
-              label: WP
-            - field: gmail
-              label: Gmail
-            - field: gmail2
-              label: Gmail 2
-            - field: gmail3
-              label: Gmail 3
-            - field: outlook
-              label: Outlook
-            - field: hotmail
-              label: Hotmail
-            - field: odsiew
-              label: Odsiew
     - Vaultwarden:
         icon: vaultwarden.png
         href: https://vault.tail5ef6d5.ts.net

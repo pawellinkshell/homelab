@@ -4,7 +4,7 @@ description: Read-only local archive of private mailboxes: mbsync, accounts, web
 domain: papers-and-money
 code_refs: [.ai/modules/poczta/kod/docker-compose.yml, .ai/modules/poczta/kod/Dockerfile, .ai/modules/poczta/kod/.env.example, .ai/modules/poczta/kod/manifest.json, .ai/modules/poczta/kod/README.md, .ai/modules/poczta/kod/poczta.py, .ai/modules/poczta/kod/mbsyncrc, .ai/modules/poczta/kod/konfiguruj.sh, .ai/modules/poczta/kod/webmail-haslo, .ai/modules/poczta/kod/dovecot.conf, .ai/modules/poczta/kod/roundcube.php, .ai/modules/poczta/kod/roundcube-plugin/wszystkie_foldery/**, .ai/modules/poczta/kod/nginx.conf, .ai/modules/poczta/kod/ts-config/**, .ai/modules/poczta/kod/test_poczta.py, .ai/modules/poczta/kod/test_konfiguruj.py]
 docs: [.ai/modules/poczta/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T14:50:04Z}
+generated: {by: claude-code/homelab, at: 2026-12-23T12:15:00Z}
 stale_after: "2027-02-11"
 ---
 # Mail: private mailbox archive, webmail, triage
@@ -24,7 +24,7 @@ Narrower cards: [mail-odsiew](mail-odsiew.md) (triage, reports, summaries, subsc
 
 ## Do
 1. Tests: `python3 .ai/modules/poczta/kod/test_odsiew.py` (also checks the shipped rule tree), `test_poczta.py`, `test_konfiguruj.py`, `test_wyjazdy.py`, `test_loty.py`, `test_noclegi.py` (fake `claude` binary), `test_sprzatanie.py`.
-2. New account in one PR: `mbsyncrc` block, `ACCOUNTS` in `poczta.py`, login in `.env.example`, `MAIL_ACCOUNTS` in `hoststats.py` + Homepage tile row, `namespace` in `dovecot.conf`, docs.
+2. New account in one PR: `mbsyncrc` block, `ACCOUNTS` in `poczta.py`, login in `.env.example`, `TITLES` in `poczta.py` (tile row), `namespace` in `dovecot.conf`, docs.
 3. Deploy after merge: `ssh pve-op app-diff poczta`, `ssh pve-op app-deploy poczta` (restarts `odsiew`; create `sekrety/odsiew`, `stan/raport`, `stan/dokumenty`, `/mnt/crucial/dokumenty/consume/poczta` and `jev.py` first, else Docker makes them root dirs).
 4. `.ai/modules/poczta/kod/jev.py` must stay identical to `.ai/platform/engine/jev/kod/jev.py` (a test checks).
 
@@ -36,4 +36,4 @@ Narrower cards: [mail-odsiew](mail-odsiew.md) (triage, reports, summaries, subsc
 - Do not add a work mailbox.
 
 ## Check
-- Homepage tile „Poczta (archiwum)”; `docker logs --tail 30 poczta-odsiew` in CT 101.
+- Homepage tile „Stan modułów”, part „Poczta” (`/opt/pub/poczta/summary.json`, HOM-1995; error texts only in `docker logs poczta`); `docker logs --tail 30 poczta-odsiew` in CT 101.

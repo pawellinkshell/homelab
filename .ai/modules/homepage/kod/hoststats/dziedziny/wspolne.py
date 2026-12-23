@@ -2,7 +2,7 @@
 
 Wspólne narzędzia hoststats: pobieranie JSON (_get), baza historii SQLite, blokada stanu i formatowanie po polsku.
 
-Pliki stanu z CT 101 (HOM-367): kopia metryki-stan co minutę dla czytników poczty, banku, terminów,
+Pliki stanu z CT 101 (HOM-367): kopia metryki-stan co minutę dla czytników banku, terminów,
 zrzutów i zdrowia.
 """
 import json
@@ -154,13 +154,13 @@ def names_txt(names, total=None, limit=4):
 # --- pliki stanu z CT 101 (HOM-367) ------------------------------------------
 # hoststats działa w CT 109 i nie widzi /opt/<aplikacja>/stan ani /mnt/crucial. metryki-stan w CT 101
 # podaje stałą listę plików jako {"czas", "pliki": {"<katalog>/<plik>": JSON albo null}}; tu kopia
-# trafia do STAN_KOPIA/<katalog>/<plik> (null = plik usunięty), a HOSTSTATS_POCZTA itd. wskazują
+# trafia do STAN_KOPIA/<katalog>/<plik> (null = plik usunięty), a HOSTSTATS_FINANSE itd. wskazują
 # te katalogi. Gdy CT 101 nie odpowiada, kopia zostaje: kafelki same pokażą stare czasy.
 
 STAN_URL = os.environ.get("HOSTSTATS_STAN_URL", "")
 STAN_KOPIA = os.environ.get("HOSTSTATS_STAN_KOPIA", "/data/stan")
 STAN_INTERVAL = 60  # s
-STAN_KATALOGI = {"poczta", "finanse", "spliit", "dokumenty", "zrzuty", "zdrowie"}
+STAN_KATALOGI = {"finanse", "spliit", "dokumenty", "zrzuty", "zdrowie"}
 STAN_PLIK = re.compile(r"^[a-z0-9-]+\.json$")
 STAN = {"ts": None, "error": None, "modules": None}  # modules: published files of modules (HOM-1992)
 
