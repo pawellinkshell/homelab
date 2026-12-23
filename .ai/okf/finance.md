@@ -4,7 +4,7 @@ description: Household ledger fed by banks, plus partner settlements.
 domain: papers-and-money
 code_refs: [.ai/modules/firefly/kod/.env.example, .ai/modules/firefly/kod/README.md, .ai/modules/firefly/kod/cron.py, .ai/modules/firefly/kod/test_cron.py, .ai/modules/firefly/kod/docker-compose.yml, .ai/modules/firefly/kod/manifest.json, .ai/modules/firefly/kod/ts-config/**, .ai/modules/firefly/kod/finanse/**]
 docs: [.ai/modules/firefly/kod/README.md, .ai/modules/spliit/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
+generated: {by: claude-code/homelab, at: 2026-12-23T00:10:50Z}
 stale_after: "2027-02-11"
 ---
 # Finance: Firefly III, Data Importer, Spliit
@@ -28,7 +28,7 @@ The Firefly stack is module [firefly](okf:modules/firefly) (contract, events, ag
 
 ## Do
 1. Run `python3 .ai/modules/firefly/kod/finanse/test_finanse.py` (and the other `test_*.py`, `.ai/modules/firefly/kod/test_*.py`) after script changes.
-2. Deploy: `ssh pve-op app-diff firefly|spliit`, then `ssh pve-op app-deploy firefly|spliit` (`manifest.json`, `[apps]` since HOM-417; restarts only containers of changed files). `.env`, `eb-private.pem`, `sekrety/`, `importer/`, `stan/` stay by hand.
+2. Deploy: `ssh pve-op app-diff firefly|spliit`, then `python3 .ai/platform/services/smoke/kod/wdroz.py firefly|spliit` (a bare `app-deploy` skips the dump before a migrating image, HOM-1990; `manifest.json`, `[apps]` since HOM-417; restarts only containers of changed files). `.env`, `eb-private.pem`, `sekrety/`, `importer/`, `stan/` stay by hand.
 3. New bank: connect via Enable Banking in the importer; owner renews consent.
 
 ## Don't
