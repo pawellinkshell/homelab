@@ -183,6 +183,22 @@ class WdrozeniaTest(unittest.TestCase):
             self.assertEqual(tuple(r["lampy"][2]["stan"] for r in rows), want)
 
 
+    def test_a1_nop_smoke_is_no_check(self):
+        """HOM-2015 A1: a smoke that can only SKIP gives no green control and no rollback after smoke."""
+        import deployments
+        import smoke
+        am = type("Am", (), {"classify": staticmethod(lambda p: "B")})
+        nop = [("NOP: nic do sprawdzenia", None)]
+        for kind, name in (("komponent", "iphone-kopia"), ("stos", "jellyfin")):
+            policy = {"apps": {"stacks": []}, "deploy": {"components": []}}
+            policy["apps" if kind == "stos" else "deploy"]["stacks" if kind == "stos" else "components"] = [name]
+            with mock.patch.dict(smoke.STACKS, {name: nop}), \
+                    mock.patch.object(deployments, "_deploy_rollback", return_value=True):
+                _, smk, wyc, _, _ = deployments.wiersz(name, policy, deployments._smoke_stacks(), am, set())["lampy"]
+            self.assertEqual(smk, {"stan": "brak", "tekst": "brak"}, kind)
+            self.assertEqual(wyc["stan"], "czesc", kind)
+            self.assertNotIn("smoke", wyc["tekst"], kind)
+
 
 class ResolverTest(unittest.TestCase):
     """HOM-1153: stack paths come from .ai/platform/services/smoke/kod/stosy.py."""
