@@ -1712,26 +1712,6 @@
      ]
     },
     {
-     "id": "ha-asus-ladowanie",
-     "name": "ASUS: zasilacz przez gniazdko Aqara (HOM-20)",
-     "trigger": "timer",
-     "schedule": "01:20 włącz, 06:30/07:00 kontrola (propozycja)",
-     "host": "VM 100",
-     "source": ".ai/modules/ha-asus-ladowanie/kod/asus_ladowanie.yaml, .ai/modules/ha-asus-ladowanie/kod/README.md",
-     "steps": [
-      {
-       "name": "Wgranie pakietu do /config/packages (packages: !include_dir_named)",
-       "kind": "manual",
-       "when": "NIEWDROŻONE; czeka na decyzję właściciela i sprawdzenie sprzętu (WD12 nie przez gniazdko)"
-      },
-      {
-       "name": "01:20 gniazdko ON, OFF po braku pingu 15 min poza 01:15-05:00",
-       "kind": "auto",
-       "when": "dopiero po wdrożeniu; blokada input_boolean asus_zasilacz_wstrzymaj"
-      }
-     ]
-    },
-    {
      "id": "ezviz-wizjer",
      "name": "Wizjer EZVIZ: proxy + go2rtc (podgląd w przeglądarce)",
      "trigger": "container",
@@ -4576,12 +4556,6 @@
   },
   "glos": {
    "what": "asystent głosowy"
-  },
-  "ha-asus-ladowanie": {
-   "what": "automatyzacja HA (niewdrożona)",
-   "deploy": "ręcznie w HA",
-   "backup": "vzdump VM 100",
-   "updates": "—"
   },
   "homepage": {
    "what": "panel, hoststats, Gatus, Beszel, Audyt",

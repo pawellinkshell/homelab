@@ -1,7 +1,7 @@
 # Wiring of domain home (HOM-867 T6.0, D3): which side produces and consumes which event.
 # Same layout as .ai/domains/papers-and-money/wiring.yaml. Child modules (`producer`/`consumers`):
-# homeassistant (T6.1, HOM-952), glos (T6.4, HOM-959), ezviz-proxy (T6.7, HOM-973), pytania (T6.8, HOM-982),
-# ha-asus-ladowanie (T6.10, HOM-990). Every other side is still a service folder
+# homeassistant (T6.1, HOM-952), glos (T6.4, HOM-959), ezviz-proxy (T6.7, HOM-973), pytania (T6.8, HOM-982).
+# Every other side is still a service folder
 # (`producer_service`/`consumer_services`); a name moves to `producer`/`consumers` when its module
 # card exists (T6.x). A side outside the
 # homelab (the owner, a household member) is `producer_external`/`consumer_external`.
@@ -29,12 +29,6 @@ events:
     context: automation
     carrier: web player http://192.168.51.12:1984 (go2rtc, stream drzwi_web), opened from the Homepage tile
     producer: ezviz-proxy
-    consumer_external: [owner]
-  - name: automation.charger.switched
-    context: automation
-    status: proposed
-    carrier: "none: the package is not installed; it would be the HA state of switch.asus_zasilacz"
-    producer: ha-asus-ladowanie
     consumer_external: [owner]
   - name: voice.dictionary.extended
     context: voice

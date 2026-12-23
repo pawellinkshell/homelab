@@ -1889,26 +1889,6 @@ const DATA = {
      ]
     },
     {
-     "id": "ha-asus-ladowanie",
-     "name": "ASUS: zasilacz przez gniazdko Aqara (HOM-20)",
-     "trigger": "timer",
-     "schedule": "01:20 włącz, 06:30/07:00 kontrola (propozycja)",
-     "host": "VM 100",
-     "source": ".ai/modules/ha-asus-ladowanie/kod/asus_ladowanie.yaml, .ai/modules/ha-asus-ladowanie/kod/README.md",
-     "steps": [
-      {
-       "name": "Wgranie pakietu do /config/packages (packages: !include_dir_named)",
-       "kind": "manual",
-       "when": "NIEWDROŻONE; czeka na decyzję właściciela i sprawdzenie sprzętu (WD12 nie przez gniazdko)"
-      },
-      {
-       "name": "01:20 gniazdko ON, OFF po braku pingu 15 min poza 01:15-05:00",
-       "kind": "auto",
-       "when": "dopiero po wdrożeniu; blokada input_boolean asus_zasilacz_wstrzymaj"
-      }
-     ]
-    },
-    {
      "id": "ezviz-wizjer",
      "name": "Wizjer EZVIZ: proxy + go2rtc (podgląd w przeglądarce)",
      "trigger": "container",
@@ -5183,15 +5163,6 @@ const DATA = {
     "—"
    ],
    [
-    "ha-asus-ladowanie",
-    "automatyzacja HA (niewdrożona)",
-    false,
-    "ręcznie w HA",
-    "vzdump VM 100",
-    "—",
-    "—"
-   ],
-   [
     "handoff",
     "",
     false,
@@ -6546,7 +6517,7 @@ const DATA = {
   {
    "name": "asus",
    "path": "../infra/nodes/asus/card.md",
-   "desc": "Physical node ASUS N550JK - Proxmox VE `pbs` + Proxmox Backup Server (192.168.51.14) - backup disk, WoL, power strip and the nightly window."
+   "desc": "Physical node ASUS N550JK - Proxmox VE `pbs` + Proxmox Backup Server (192.168.51.14) - backup disk, WoL, power strip, battery charging and the nightly window."
   },
   {
    "name": "nas",
@@ -6752,11 +6723,6 @@ const DATA = {
    "name": "glos",
    "path": "../modules/glos/card.md",
    "desc": "Module glos - Polish voice assistant stack (Wyoming Piper, Speech-to-Phrase 1.4.x) in CT 101, the single-source dictionary and the weekly takeover-to-dictionary PR, context voice of home."
-  },
-  {
-   "name": "ha-asus-ladowanie",
-   "path": "../modules/ha-asus-ladowanie/card.md",
-   "desc": "Module ha-asus-ladowanie - archived proposal of a Home Assistant package that switches the ASUS charger plug around the backup window; not deployed and not to be deployed, context automation of home."
   },
   {
    "name": "homeassistant",
