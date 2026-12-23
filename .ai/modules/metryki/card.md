@@ -4,7 +4,7 @@ description: Module metryki - per-container and per-stack metrics exporter, stat
 parent: foundations
 code_refs: [.ai/modules/metryki/kod/**]
 docs: [.ai/modules/metryki/kod/README.md, .ai/infra/compute/docker/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-23T16:40:39Z}
+generated: {by: claude-code/homelab, at: 2026-12-23T18:07:00Z}
 stale_after: "2027-03-04"
 ---
 # Module: metryki
@@ -16,7 +16,7 @@ Tier 2 module of domain [foundations](okf:domains/foundations) (context `observa
 - `metryki` (`eksporter.py`) `:8180`: every 15 s RAM, CPU, network, I/O and processes per container, every 30 min disk use from `/system/df`; `/metrics` (Prometheus, no secrets) and `/zdrowie`. [`.ai/modules/metryki/kod/docker-compose.yml`; `.ai/modules/metryki/kod/README.md`]
 - `GET /zdrowie/<compose project>`: 200 when all containers of the stack run and none is `unhealthy`, 503 when one stopped or the list is older than a minute, 404 for an unknown stack; `?uslugi=a,b` also requires those compose services to exist. Tiles, Gatus and smoke use it for stacks without their own page. [`.ai/modules/metryki/kod/README.md`]
 - `metryki-rozmiary` (`rozmiary.py`): sizes of `/opt/<stack>` and `/mnt/crucial` data dirs every 6 h, outside the backup window; read-only mounts and no network. [`.ai/modules/metryki/kod/docker-compose.yml`]
-- `metryki-stan` (`stan.py`) `:8185`: one `GET /stan.json` with a fixed whitelist `PLIKI` of small app state files, served only to `192.168.51.26` (the start panel's hoststats mirrors it every 60 s, `monitoring.state.mirrored` in the domain [wiring](../../domains/foundations/wiring.yaml)); `/zdrowie` for anyone. [`.ai/modules/metryki/kod/docker-compose.yml` `STAN_KLIENCI`; `.ai/modules/metryki/kod/README.md` table]
+- `metryki-stan` (`stan.py`) `:8185`: one `GET /stan.json` with a fixed whitelist `PLIKI` of small state files that no module publishes yet (`zrzuty`, `zdrowie`), served only to `192.168.51.26` (the start panel's hoststats mirrors it every 60 s, `monitoring.state.mirrored` in the domain [wiring](../../domains/foundations/wiring.yaml)); `/zdrowie` for anyone. [`.ai/modules/metryki/kod/docker-compose.yml` `STAN_KLIENCI`; `.ai/modules/metryki/kod/README.md` table]
 - Same `/stan.json`, key `modules` (HOM-1992): `stan.py` reads the files modules publish in `/opt/pub/<module>/` (read-only mount) and gives each expected one a status `ok`, `stale` (older than `max_age`, or no date), `missing` or `error` (older than 3 × `max_age`, `error` field, bad format), with age and rows. The expected list `PUBLISHED` is a block that `published.py --write` generates from `publish` and `tile` of every `module.yaml`; `test_stan.py` and, on every run, `check_isolation.py` fail when it differs. Rules: `.ai/okf-format.md` „Publishing”. [`.ai/modules/metryki/kod/stan.py`; `.ai/modules/metryki/kod/published.py`]
 - `wud` `:8190` (read token): What's Up Docker checks CT 101 images for newer versions (cron `17 */6 * * *`) for the „Aplikacje” tile and updates nothing (Renovate does); CT 109 has its own WUD (stack `wud-krytyczne`). [`.ai/modules/metryki/kod/docker-compose.yml`]
 - `beszel-agent` `:45876` for the Beszel hub in CT 109; accepts only the hub key (`beszel-agent.env`). [`.ai/modules/metryki/kod/docker-compose.yml`; `.ai/modules/metryki/kod/README.md` table]

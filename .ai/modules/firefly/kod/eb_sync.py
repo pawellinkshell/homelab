@@ -3,7 +3,7 @@
 For every bank in BASE_DIR (<bank>.json) this writes a dated import configuration to
 RUN_DIR/<bank>/config.json and asks the importer to run it (POST /autoimport). The importer
 stores every job as JSON in its import-jobs directory (shared volume); the outcome is read
-from there and written to STATE_FILE for the Homepage tile (hoststats, GET /api/finanse).
+from there and written to STATE_FILE; summary.py publishes counts from it (HOM-1993).
 
 Bank file (written once, when the owner links a bank; never in the repo):
     {"nazwa": "ING", "od": "2026-11-12", "waluta": "PLN", "zgoda_do": "2027-02-08",

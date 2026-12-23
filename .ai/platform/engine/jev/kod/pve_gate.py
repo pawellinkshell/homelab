@@ -76,6 +76,9 @@ SECRET_PATHS = [
     (r"(?i)\bid_(rsa|ed25519|ecdsa|dsa)\b|\.(pem|key|kdbx|p12|pfx)\b", "key file"),
     (r"(?i)passw|secret|token|credential|api[_-]?key|authkey", "secret (by name)"),
     (r"(^|/)sek(rety)?(/|\b)", "application secrets"),
+    # HOM-1993: stops an accidental read by path. It is not isolation: a session that may run Docker in
+    # CT 101 can still reach the file another way.
+    (r"/opt/firefly/stan/(loans\b|kredyty\.json)", "loan contracts and schedules (HOM-1993)"),
     # HOM-134: vault data is /opt/vaultwarden/vw-data (the old pattern named a path that does not exist).
     (r"vw-data|/opt/vaultwarden/data|rsa_key\.pem|vaultwarden\S*:/", "vault data (Vaultwarden)"),
     # HOM-476: the vault lives in CT 109 (HOM-370; CT 101 keeps a stopped copy). The rules hold for any

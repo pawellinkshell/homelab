@@ -4,7 +4,7 @@ description: Household ledger fed by banks, plus partner settlements.
 domain: papers-and-money
 code_refs: [.ai/modules/firefly/kod/.env.example, .ai/modules/firefly/kod/README.md, .ai/modules/firefly/kod/cron.py, .ai/modules/firefly/kod/test_cron.py, .ai/modules/firefly/kod/docker-compose.yml, .ai/modules/firefly/kod/manifest.json, .ai/modules/firefly/kod/ts-config/**, .ai/modules/firefly/kod/finanse/**]
 docs: [.ai/modules/firefly/kod/README.md, .ai/modules/spliit/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
+generated: {by: claude-code/homelab, at: 2026-12-23T18:28:02Z}
 stale_after: "2027-02-11"
 ---
 # Finance: Firefly III, Data Importer, Spliit
@@ -17,10 +17,10 @@ The Firefly stack is module [firefly](okf:modules/firefly) (contract, events, ag
 
 ## Facts
 - Firefly III in CT 101 `/opt/firefly`: LAN :8100, Tailscale `finanse` (:443 Firefly, :8443 Data Importer; importer has no LAN port). Containers: app, importer, db (Postgres 18), cron (`.ai/modules/firefly/kod/cron.py` calls the Firefly cron endpoint once a day at 03:00 local time, HOM-124), bank-sync, dokumenty, nakladka, tailscale. LAN :8100 and Tailscale :443 go through `nakladka` (nginx → app:8080). Currency PLN.
-- Daily bank pull at 05:30 via Enable Banking (last 7 days, dedupe by bank id; pending transactions skipped). Homepage shows one tile per bank key in `eb-sync.json` with its logo (HOM-537; new bank = appears after its first run, logo = entry in hoststats `LOGO`). Each run also writes key `konta` (HOM-538, `account_summary`): per bank the Firefly accounts of its `config.accounts` map, Firefly name + last 4 digits of IBAN/number only (one `GET /accounts/<id>` each; digit runs of 8+ in a name become „…1234”; on error the old list stays); tile „Enable Banking — panel” lists it. Connected: ING, Revolut, PayPal, VeloBank, Erste (2026-11-23, pull from 11-12), PKO account 715 + credit card 721 (pull from 11-16). Alior: CSV statements until connected. Set the importer start date to the day after the last statement, else duplicates (Erste: 79 removed, CSV side kept).
+- Daily bank pull at 05:30 via Enable Banking (last 7 days, dedupe by bank id; pending transactions skipped). Homepage shows no bank tile: only the published rows (HOM-1993). Each run also writes key `konta` (HOM-538, `account_summary`): per bank the Firefly accounts of its `config.accounts` map, Firefly name + last 4 digits of IBAN/number only (one `GET /accounts/<id>` each; digit runs of 8+ in a name become „…1234”; on error the old list stays). Connected: ING, Revolut, PayPal, VeloBank, Erste (2026-11-23, pull from 11-12), PKO account 715 + credit card 721 (pull from 11-16). Alior: CSV statements until connected. Set the importer start date to the day after the last statement, else duplicates (Erste: 79 removed, CSV side kept).
 - PayPal foreign-currency entries get PLN at the NBP mid rate and tag `kurs-szacowany`.
-- Homepage tile „Firefly III” (HOM-539): balances per bank and account from the `homepage` token via hoststats `/api/finanse/salda` (card [homepage-hoststats](homepage-hoststats.md)); credit cards as debt; loans/liabilities not shown there.
-- Tokens: `data-importer` (`/opt/firefly/.env`, `FIREFLY_IMPORTER_TOKEN`), `homepage` (`/opt/homepage/.env`, `HOMEPAGE_VAR_FIREFLY_TOKEN`).
+- Published state (HOM-1993): `summary.py` (thread of `dokumenty`, every 5 min) writes `/opt/pub/firefly/summary.json` → metryki → tile „Stan modułów”, title „Finanse”. No amount, account, loan name, person or error text; every row must match `ROWS`, else only `error` is published. Bank names only at a failed download, a consent or a balance mismatch (owner decision). Balances: only in Firefly.
+- Tokens: `data-importer` (`/opt/firefly/.env`, `FIREFLY_IMPORTER_TOKEN`); Homepage has none (HOM-1993).
 - Scripts in `.ai/modules/firefly/kod/finanse/`: `kategorie.py` (categories/tags), `przeplywy.py` (monthly cash-flow), `paragony.py` (manual receipt reader via `claude -p`, core shared with the automatic step `.ai/modules/paperless/kod/terminy/paragon_odczyt.py`; Paperless via the agent gate `192.168.51.25:8202` with `bramka-token`, PAPERLESS_TOKEN switches to direct, HOM-247), importers per bank (CSV importers share `firefly_api.call`, retry on 5xx, HOM-632). Tests `test_*.py` there.
 - Partner rules: tag `wspólne z partnerką` (set by owner), category „Rozliczenia z partnerką”; local rules file `~/.config/homelab/finanse.json` (not in repo).
 - Bills (HOM-147): `date` = first payment of the standing order (day 5 for Alior „previous working day” bills 12/13, since Firefly has no holiday shift), notes line 1 „Od … do …”/„Od …, bezterminowo”, end_date only on instalments (Firefly keeps listing pay dates past it; set bill inactive after last instalment). Own transfers Erste→Alior 6000 and Alior→PKO 3850 are recurrences 1–2, `active=false` on purpose (bank import brings them; active would duplicate). Bill rules 1–15, 89–92 checked vs full history 2026-11-15.
@@ -40,4 +40,4 @@ The Firefly stack is module [firefly](okf:modules/firefly) (contract, events, ag
 - Never write a Spliit group id or receipt amounts/items into the repo, Linear or a PR; the group id is a bearer secret.
 
 ## Check
-- Homepage finance tile (bank-sync state); `docker compose ps` in `/opt/firefly`.
+- Homepage tile „Stan modułów”, part „Finanse” (published state); `docker compose ps` in `/opt/firefly`.

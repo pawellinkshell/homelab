@@ -168,11 +168,9 @@
   },
   ".ai/modules/homepage/kod/.env.example": {
    "path": [
-    ".ai/modules/firefly/kod/README.md",
     ".ai/modules/paperless/kod/README.md"
    ],
    "token": [
-    "HOMEPAGE_VAR_FIREFLY_TOKEN",
     "HOMEPAGE_VAR_PAPERLESS_TOKEN",
     "HOSTSTATS_WUD_KRYTYCZNE_TOKEN",
     "HOSTSTATS_WUD_TOKEN"
@@ -248,7 +246,6 @@
     "paperless",
     "pocket-id",
     "poczta",
-    "spliit",
     "wymiana",
     "zdrowie"
    ],
@@ -261,8 +258,7 @@
     ".ai/modules/paperless/kod/README.md",
     ".ai/modules/poczta/kod/README.md",
     ".ai/modules/pytania/kod/README.md",
-    ".ai/modules/zdrowie/kod/README.md",
-    "/opt/firefly"
+    ".ai/modules/zdrowie/kod/README.md"
    ],
    "token": [
     "HOMEPAGE_VAR_PAPERLESS_TOKEN"
@@ -278,7 +274,6 @@
     "beszel-proxy /var/run/docker.sock:ro"
    ],
    "name": [
-    "spliit",
     "zdrowie"
    ]
   },
@@ -369,23 +364,15 @@
   },
   ".ai/modules/homepage/kod/hoststats/dziedziny/uslugi.py": {
    "address": [
-    "192.168.51.12:8000",
-    "192.168.51.12:8100"
+    "192.168.51.12:8000"
    ],
    "name": [
     "firefly",
     "paperless",
-    "spliit",
     "zdrowie"
    ],
    "path": [
-    "/mnt/crucial/zdrowie/stan/stan.json",
-    "/opt/firefly",
-    "/opt/firefly/stan/eb-sync.json",
-    "/opt/firefly/stan/paragony/spliit.json"
-   ],
-   "token": [
-    "HOMEPAGE_VAR_FIREFLY_TOKEN"
+    "/mnt/crucial/zdrowie/stan/stan.json"
    ]
   },
   ".ai/modules/homepage/kod/hoststats/dziedziny/wspolne.py": {
@@ -413,7 +400,6 @@
    "name": [
     "metryki",
     "poczta",
-    "spliit",
     "zdrowie"
    ]
   },
@@ -466,13 +452,9 @@
     "metryki-proxy /var/run/docker.sock:ro"
    ],
    "mount": [
-    "metryki-stan /mnt/crucial/zdrowie/stan:ro",
-    "metryki-stan /opt/firefly/stan/paragony:ro",
-    "metryki-stan /opt/firefly/stan:ro"
+    "metryki-stan /mnt/crucial/zdrowie/stan:ro"
    ],
    "name": [
-    "firefly",
-    "spliit",
     "zdrowie"
    ]
   },
@@ -483,7 +465,6 @@
   },
   ".ai/modules/metryki/kod/stan.py": {
    "name": [
-    "spliit",
     "zdrowie"
    ]
   },

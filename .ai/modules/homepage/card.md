@@ -4,7 +4,7 @@ description: Module homepage - the start panel that renders one tile per host an
 parent: foundations
 code_refs: [.ai/modules/homepage/kod/**]
 docs: [.ai/modules/homepage/kod/README.md, .ai/infra/nodes/network/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-23T12:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-23T18:07:00Z}
 stale_after: "2027-03-10"
 ---
 # Module: homepage
@@ -17,7 +17,7 @@ Tier 2 module of domain [foundations](okf:domains/foundations) (context `observa
 - People reach the panels through Caddy at `https://lab.home:3000` and `:3001`. LAN `192.168.51.26:3000` answers only Caddy (`.24`) and the gate (`.25`); others get a TCP reset from `panel-3000.service` in CT 109 (HOM-621, [krytyczne](okf:infra/compute/krytyczne)); Gatus probes `http://homepage:3000` inside the stack. [`.ai/modules/homepage/kod/docker-compose.yml` `HOMEPAGE_ALLOWED_HOSTS`; `.ai/infra/compute/lab/kod/Caddyfile`]
 - Homepage reloads `config/*.yaml` and `custom.css` by itself; `settings.yaml` and `custom.js` restart it (a changed layout can be served stale). [`.ai/modules/homepage/kod/manifest.json`]
 - hoststats code (HOM-448): `hoststats.py` = HTTP `Handler`, threads, `LXC_TILES` (read by `check_homepage.py`); six modules in `hoststats/dziedziny/` (no `__init__.py`): `wspolne`, `hosty`, `kopie`, `aktualizacje`, `uslugi`, `podsumowanie`. The whole `hoststats/` dir is mounted `/app:ro` (HOM-482): a new module needs only a `manifest.json` entry. Tests load via `hoststats/laduj.py` and patch the module that looks the name up. [`.ai/modules/homepage/kod/hoststats/`]
-- hoststats polls the Proxmox API and Glances every minute, receives the hosts' update reports (`updates.report.sent`), and copies the whitelisted CT 101 state files every 60 s into `/data/stan/<dir>` (`monitoring.state.mirrored`, env `HOSTSTATS_STAN_URL`; `/api/summary` → `kopia_stanu` age, smoke fails over 10 min). A new state file for a tile also needs `STAN_KATALOGI` here and the producer's whitelist, one PR. [`.ai/modules/homepage/kod/hoststats/dziedziny/wspolne.py`; [wiring.yaml](../../domains/foundations/wiring.yaml)]
+- hoststats polls the Proxmox API and Glances every minute, receives the hosts' update reports (`updates.report.sent`), and copies the whitelisted CT 101 state files every 60 s into `/data/stan/<dir>` (`monitoring.state.mirrored`, env `HOSTSTATS_STAN_URL`; `/api/summary` → `kopia_stanu` age, smoke fails over 10 min). A new state file for a tile also needs `STAN_KATALOGI` here and the producer's whitelist, one PR; a module's own state needs neither (it publishes a summary). No Firefly token, amount or balance here (HOM-1993). [`.ai/modules/homepage/kod/hoststats/dziedziny/wspolne.py`; [wiring.yaml](../../domains/foundations/wiring.yaml)]
 - Beszel agent for CT 109 (HOM-562): `KEY=` in `/opt/homepage/beszel-agent.env` (outside the repo) must exist before a deploy, or the agent crash-loops and the deploy fails. [`.ai/modules/homepage/kod/docker-compose.yml`]
 - Gatus (HOM-608): groups host · guest by probe address; ASUS PVE/PBS pushed by hoststats only when awake (token `GATUS_ASUS_TOKEN`); only probe „Router” alerts the owner through the HA webhook (`monitoring.probe.failed`). Details: card homepage-monitoring. [`.ai/modules/homepage/kod/gatus/config.yaml`]
 - Own read-only credentials: `homepage@pve!homepage` (`PVEAuditor`, both PVE), `homepage@pbs!homepage` (`Audit`), Glances user `glances`. [`.ai/modules/homepage/kod/README.md` „Zasady”]
