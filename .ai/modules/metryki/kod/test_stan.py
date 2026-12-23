@@ -11,6 +11,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import published  # noqa: E402
 import stan  # noqa: E402
 
 
@@ -108,6 +109,48 @@ class Published(unittest.TestCase):
             got = stan.bundle(self.root, now=self.NOW, pub=self.root)
         self.assertEqual([m["status"] for m in got["modules"]], ["error", "missing", "ok"])
         self.assertIn("poczta/wp.json", got["pliki"])
+
+
+class PublishedBlock(unittest.TestCase):
+    """HOM-1992: PUBLISHED is generated from the module.yaml files."""
+    CONTRACT = {"publish": [{"name": "raw", "path": "raw.json", "schema": 9, "max_age": "5m"},
+                            {"name": "sum", "path": "summary.json", "schema": 1, "max_age": "26h"}],
+                "tile": {"title": "Alfa", "view": "lines", "from": "sum"}}
+
+    def expected(self, ct):
+        with tempfile.TemporaryDirectory() as root:
+            for name in ("alfa", "beta"):
+                path = os.path.join(root, published.module_contracts.stosy.manifest(name, root=root))
+                os.makedirs(os.path.dirname(path))
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump({"ct": ct}, f)
+            owners = {".ai/modules/alfa": ("alfa", self.CONTRACT), ".ai/modules/beta": ("beta", {})}
+            with mock.patch.object(published.module_contracts, "load", return_value=(owners, [])):
+                return published.expected(root)
+
+    def test_block_equals_module_yaml(self):
+        want, errors = published.expected()
+        self.assertEqual(errors, [])
+        self.assertEqual(stan.PUBLISHED, want)
+        self.assertEqual(published.main([]), 0)
+
+    def test_only_the_file_behind_a_tile(self):
+        self.assertEqual(self.expected("101"), ({"alfa": {
+            "path": "summary.json", "schema": 1, "max_age": 26 * 3600, "title": "Alfa", "view": "lines",
+            "link": ""}}, []))
+        self.assertIn("only for a stack in CT 101", self.expected("109")[1][0])
+
+    def test_a_changed_module_yaml_fails_the_check(self):
+        with mock.patch.object(published, "expected", return_value=({"alfa": {}}, [])), \
+                mock.patch.object(sys, "stderr"):
+            self.assertEqual(published.main([]), 1)
+
+    def test_block_markers(self):
+        text = f"A = 1\n{published.BEGIN}old\n{published.END}B = 2\n"
+        got = published.with_block(text, {"alfa": {"link": ""}})
+        self.assertTrue(got.startswith("A = 1\n") and got.endswith("B = 2\n") and "old" not in got)
+        with self.assertRaises(ValueError):
+            published.with_block("A = 1\n", {})
 
 
 class Server(unittest.TestCase):
