@@ -178,11 +178,13 @@
       "id": "app-stack",
       "name": "deployed stack or host config (deploy/**)",
       "paths": ["deploy/*", ".ai/modules/*/kod/*"],
+      "exclude": [".ai/modules/iphone-kopia/kod/*"],
       "static": ["manifests", "syntax", "deploy-docs"],
       "behavioral": ["stack-path-tests", "deploy-smoke"],
       "cross": ["pr-review"],
       "review": ["A new or changed service has a smoke check (the `smoke:` of its module.yaml, generated into .ai/platform/services/smoke/kod/moduly.json, or .ai/platform/services/smoke/kod; there is no `NO_SMOKE` way out), a manifest entry for pve-op, and the deploy step is named in the PR description"]
     },
+    {"id": "app-stack-owner-install", "name": "module the owner installs, no pve-op smoke (HOM-1973)", "paths": [".ai/modules/iphone-kopia/kod/*"], "static": ["manifests", "syntax", "deploy-docs"], "behavioral": ["stack-path-tests"], "cross": ["pr-review"], "review": ["iphone-kopia runs on ASUS and CT 201 and the owner installs it: for its files no smoke check and no pve-op manifest entry are required (also when an app-stack row is present for another module); the PR description names the owner's install step, or says that none is needed"]},
     {"id": "homepage", "name": "Homepage stack", "paths": ["deploy/homepage/*", ".ai/modules/homepage/kod/*"], "static": ["homepage"], "behavioral": ["homepage-check-tests"], "cross": ["pr-review"], "review": []},
     {"id": "hoststats", "name": "Homepage hoststats", "paths": ["deploy/homepage/hoststats/*", ".ai/modules/homepage/kod/hoststats/*"], "static": ["syntax"], "behavioral": ["hoststats-tests"], "cross": ["pr-review"], "review": []},
     {"id": "poczta", "name": "mail stack", "paths": [".ai/modules/poczta/kod/*", ".ai/platform/engine/jev/kod/jev.py", "deploy/homepage/hoststats/hoststats.py", ".ai/modules/homepage/kod/hoststats/hoststats.py"], "static": ["syntax"], "behavioral": ["poczta-tests"], "cross": ["pr-review"], "review": []},
