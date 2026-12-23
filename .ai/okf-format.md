@@ -1,7 +1,7 @@
 ---
 type: Guide
 description: Format of the homelab OKF knowledge cards (OKF v0.3) and the local modular-monolith extensions.
-generated: {by: claude-code/homelab, at: 2026-12-23T17:36:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-23T17:43:57Z}
 ---
 # OKF cards: format (HOM-179, HOM-185, HOM-450, HOM-451, HOM-455)
 
@@ -186,11 +186,11 @@ state:
 
 #### Risk, state, publishing and host commands (HOM-1986)
 
-HOM-1990: `migrates` and the databases with `dump: pre_deploy` reach `moduly.json` of smoke (no module sets them yet; `wdroz.py` starts to act on them in the second PR of HOM-1990); `published.py` of metryki writes `publish` and `tile` into the generated block of `stan.py`; `check_isolation.py` reads `state.owns` and compares `host_ops` with pve-op and `policy.toml`; the remaining fields are read only by the validator. A non-empty `migrates` needs at least one database with `dump: pre_deploy`, `rollback: files+dump`, a stack in CT 101, and `mode: manual` until each of those databases has `restore_tested`. `databases: []` of `immich-power-tools` was never checked in its container: read it as unknown, not as none. Each section is optional, only for an owner with a stack; inside a section „yes” means required. An unknown key or bad value stops the generator with the file and field name.
+HOM-1990: `migrates` and the databases with `dump: pre_deploy` reach `moduly.json` of smoke, where `wdroz.py` acts on them; `published.py` of metryki writes `publish` and `tile` into the generated block of `stan.py`; `check_isolation.py` reads `state.owns` and compares `host_ops` with pve-op and `policy.toml`; the remaining fields are read only by the validator. A non-empty `migrates` needs at least one database with `dump: pre_deploy`, `rollback: files+dump`, a stack in CT 101, and `mode: manual` until each of those databases has `restore_tested`. `databases: []` of `immich-power-tools` was never checked in its container: read it as unknown, not as none. Each section is optional, only for an owner with a stack; inside a section „yes” means required. An unknown key or bad value stops the generator with the file and field name.
 
 | Field | Type | Required | Meaning | Example |
 |---|---|---|---|---|
-| `deploy.migrates` | list of compose services | no | services whose new image changes the database; `[]` = checked, none; no key = not recorded yet | `[app]` |
+| `deploy.migrates` | list of compose services | no | services whose new image changes the database: `wdroz.py` dumps before it and never rolls back after it; `[]` = checked, none; no key = not recorded yet | `[app]` |
 | `deploy.rollback` | `files` or `files+dump` | no | what a full rollback needs: only the stack files, or also a database restore | `files+dump` |
 | `deploy.accepted_risk` | mapping | no | a risk the owner accepted for this deploy mode | the four fields below |
 | `deploy.accepted_risk.issue` | `HOM-<n>` | yes | where the decision is recorded | `HOM-1984` |

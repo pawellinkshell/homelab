@@ -4,7 +4,7 @@ description: Module firefly - household ledger (Firefly III, Data Importer, bank
 parent: papers-and-money
 code_refs: [.ai/modules/firefly/kod/**]
 docs: [.ai/modules/firefly/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-23T18:28:02Z}
+generated: {by: claude-code/homelab, at: 2026-12-23T18:59:35Z}
 stale_after: "2027-03-04"
 ---
 # Module: firefly
@@ -21,7 +21,7 @@ Tier 2 module of domain [papers-and-money](okf:domains/papers-and-money) (contex
 - Secrets: `/opt/firefly/.env` (600, names in `.env.example`), `eb-private.pem` (Enable Banking key, owner 33, mode 440), `sekrety/` (Firefly PAT `dokumenty-dopasowanie`, Paperless token, Spliit group file). Standard: [secrets](okf:platform/standards/secrets). [`.ai/modules/firefly/kod/.env.example`; compose comments]
 - Backup: everything on the CT 101 disk (nightly vzdump `all=1`), plus nightly `pg_dump -Fc` of db `firefly` and a tar of the `upload` volume to `pve:/mnt/crucial/zrzuty/firefly`. Standard: [backup](okf:platform/standards/backup). [`module.yaml` `backup.dump`; `.ai/platform/services/nightly-backup/kod/zrzuty-baz` `dump_postgres`]
 - Monitoring: Gatus „Firefly III” (`:8100/health`) and „Paragony → Spliit” (`/homelab/paragony/zdrowie`); smoke `firefly` (logowanie, API); Homepage tiles in [generated.md](@/generated.md). [Gatus config of the start panel; `.ai/platform/services/smoke/kod/smoke.py`]
-- Updates: Renovate + WUD (`version-X.Y.Z` tags, python `3.13.x-alpine`); deploy by hand (`deploy.mode: manual`, HOM-1985: Firefly III migrates its database on start). [compose labels; `.ai/platform/services/smoke/kod/renowacja.py` `RECZNE`; README „Aktualizacje”]
+- Updates: Renovate + WUD (`version-X.Y.Z` tags, python `3.13.x-alpine`); deploy by hand (`deploy.mode: manual`, HOM-1985: Firefly III migrates its database on start; `wdroz.py` dumps before a new image, HOM-1990). [compose labels; `.ai/platform/services/smoke/kod/renowacja.py` `RECZNE`; README „Aktualizacje”]
 - Scripts outside the stack (not in the manifest, run by hand): `.ai/modules/firefly/kod/finanse/` (bank CSV importers, categories, cash-flow, manual receipt reader; tests `test_*.py`). [`.ai/okf/finance.md` Facts; `.ai/modules/firefly/kod/manifest.json`]
 
 ## Procedures
