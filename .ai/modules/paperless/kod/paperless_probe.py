@@ -1,6 +1,7 @@
 """Probe run inside paperless-webserver-1 (HOM-213, lesson of HOM-214).
 
-wdroz.py pipes this file to `docker exec -i paperless-webserver-1 python3 -`. It converts a tiny
+`ct101-op sonda paperless` pipes /opt/paperless/paperless_probe.py to
+`docker exec -i paperless-webserver-1 python3 -`; wdroz.py calls it. It converts a tiny
 HTML page (Chromium route, used for e-mails) and a tiny text file (LibreOffice route, used for
 office documents) through Gotenberg with Paperless's own gotenberg_client, so a Gotenberg version
 whose API the client does not speak fails here, not only on the next real document.

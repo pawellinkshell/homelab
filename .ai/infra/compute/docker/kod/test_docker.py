@@ -112,15 +112,20 @@ class Builds(unittest.TestCase):
                 self.assertEqual(call(f"czytaj {p}")[1], '{"a": 1}\n')
                 self.assertEqual(call(f"czytaj {d}/brak")[:2], (0, ""))
 
-    def test_sonda_paperless_pipes_installed_probe(self):
+    def test_sonda_pipes_the_probe_of_the_stack(self):
         with tempfile.TemporaryDirectory() as d:
-            with open(os.path.join(d, "sonda_paperless.py"), "w") as f:
+            os.makedirs(os.path.join(d, "demo"))
+            with open(os.path.join(d, "demo", "demo_probe.py"), "w") as f:
                 f.write("print(1)\n")
-            with mock.patch.object(op, "HERE", d):
-                rc, _, _, calls, fake = call("sonda paperless")
-        self.assertEqual(rc, 0)
-        self.assertEqual(calls, [["docker", "exec", "-i", "paperless-webserver-1", "python3", "-"]])
-        self.assertEqual(fake.calls[0][1], "print(1)\n")
+            with mock.patch.object(op, "APPS", d):
+                rc, _, _, calls, fake = call("sonda demo")
+                self.assertEqual(rc, 0)
+                self.assertEqual(calls, [["docker", "exec", "-i", "demo-webserver-1", "python3", "-"]])
+                self.assertEqual(fake.calls[0][1], "print(1)\n")
+                for raw in ("sonda other", "sonda ../demo", "sonda demo/../demo", "sonda .."):
+                    with self.subTest(raw=raw):
+                        rc, _, _, calls, _ = call(raw)
+                        self.assertEqual((rc, calls), (2, []))
 
     def test_sonda_poczta(self):
         with tempfile.TemporaryDirectory() as d:
@@ -133,16 +138,11 @@ class Builds(unittest.TestCase):
 
 
 class Files(unittest.TestCase):
-    def test_probe_copy_matches_smoke(self):
-        with open(os.path.join(HERE, "sonda_paperless.py"), "rb") as a, \
-                open(os.path.join(HERE, *[".."] * 5, ".ai", "platform", "services", "smoke", "kod", "sonda_paperless_gotenberg.py"), "rb") as b:
-            self.assertEqual(a.read(), b.read(), "cp .ai/platform/services/smoke/kod/sonda_paperless_gotenberg.py .ai/infra/compute/docker/kod/sonda_paperless.py")
-
     def test_manifest(self):
         with open(os.path.join(HERE, "manifest.json"), encoding="utf-8") as f:
             m = json.load(f)
         self.assertEqual(m["targets"], ["101"])
-        self.assertEqual({x["src"] for x in m["files"]}, {"ct101-op", "sonda_paperless.py"})
+        self.assertEqual({x["src"] for x in m["files"]}, {"ct101-op"})
 
 
 if __name__ == "__main__":
