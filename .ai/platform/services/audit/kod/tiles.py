@@ -2,13 +2,13 @@
 
 The first three columns (page, group, tile) and the row order come from
 .ai/modules/homepage/kod/config/services.yaml and the `layout` tabs in settings.yaml. The other columns are
-curated in .ai/modules/homepage/kod/audyt-budowa/strony/homepage.json under "opisy_kafelkow", keyed "<group> / <tile>".
+curated in .ai/platform/services/audit/kod/extra/homepage.json under "opisy_kafelkow", keyed "<group> / <tile>".
 A tile without a description, or a description without a tile, stops the build, so the page cannot
-drift from the panel: buduj.py --sprawdz then fails until homepage.json is updated.
+drift from the panel: build.py --sprawdz then fails until homepage.json is updated.
 
 The YAML files are read line by line (no PyYAML in CT 103): a group is `- Name:` at column 0, a tile
 is `    - Name:` at column 4, a layout entry is `  Name:` under `layout:` with `    tab: X`.
-test_buduj.py checks the result against PyYAML where it is installed (CI).
+test_build.py checks the result against PyYAML where it is installed (CI).
 """
 import re
 from pathlib import Path
@@ -87,7 +87,7 @@ def rows(described, services_text=None, settings_text=None):
     if len(set(keys)) != len(keys):
         problems.append("services.yaml: two tiles share a group and a name")
     if problems:
-        raise SystemExit(".ai/modules/homepage/kod/audyt-budowa/strony/homepage.json, tile map (HOM-447):\n  " + "\n  ".join(problems))
+        raise SystemExit(".ai/platform/services/audit/kod/extra/homepage.json, tile map (HOM-447):\n  " + "\n  ".join(problems))
     return [[layout[g], g, t, *described[key(g, t)]] for g, t in found]
 
 

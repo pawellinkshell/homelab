@@ -2,28 +2,28 @@
 """Build the homelab audit map (HOM-415): one self-contained HTML page for the Homepage tile „Audyt”.
 
 Inputs (all from the repo, nothing from hosts):
-- .ai/modules/homepage/kod/audyt-budowa/audyt.json   curated audit: areas, workflows, steps (auto/hybrid/manual), gates,
+- .ai/platform/services/audit/kod/audit.json   curated audit: areas, workflows, steps (auto/hybrid/manual), gates,
                              lifecycle, mismatches, graph nodes/edges, extra schedules (cron, containers)
 - deploy/**/*.timer, *.timer.conf   systemd schedules (OnCalendar, OnUnitActiveSec) -> timeline
 - deploy/*/manifest.json, .ai/platform/services/pve-op/kod/policy.toml [apps] stacks   -> coverage: how each part deploys
 - .ai/modules/homepage/kod/config/services.yaml   -> coverage: Homepage tile; tile map of „Panel Homepage”
-                             (with settings.yaml tabs, kafelki.py, HOM-447)
+                             (with settings.yaml tabs, tiles.py, HOM-447)
 - .ai/infra/nodes/network/kod/README.md   -> address table (service, host, IP, port, Tailscale)
 - .ai/okf/index.md   -> list of OKF cards
-- .ai/modules/homepage/kod/audyt-budowa/szablon.html   page template; the data replaces the __DATA__ marker
+- .ai/platform/services/audit/kod/template.html   page template; the data replaces the __DATA__ marker
 
-- .ai/modules/homepage/kod/audyt-budowa/strony.py + strona.html   small pages with Mermaid diagrams (HOM-422): context,
+- .ai/platform/services/audit/kod/pages.py + page.html   small pages with Mermaid diagrams (HOM-422): context,
                              containers, dark factory, use cases, schedule, gaps; extra pages from
-                             .ai/modules/homepage/kod/audyt-budowa/strony/*.json
+                             .ai/platform/services/audit/kod/extra/*.json
 
-Output: .ai/modules/homepage/kod/audyt/index.html (full map) and .ai/modules/homepage/kod/audyt/<page>.html (served by
-Homepage from /app/public/audyt, see .ai/modules/homepage/kod/README.md „Audyt”). Mermaid itself is vendored
-by .ai/modules/homepage/kod/audyt-budowa/mermaid.py into .ai/modules/homepage/kod/audyt/lib/.
+Output: .ai/platform/services/audit/kod/www/index.html (full map) and .ai/platform/services/audit/kod/www/<page>.html (served by
+Caddy in CT 107 under https://lab.home:3000/audyt/, see .ai/platform/services/audit/kod/README.md). Mermaid itself is vendored
+by .ai/platform/services/audit/kod/mermaid.py into .ai/platform/services/audit/kod/www/lib/.
 
 Usage (repo root):
-    python3 .ai/modules/homepage/kod/audyt-budowa/buduj.py            # rebuild the page
-    python3 .ai/modules/homepage/kod/audyt-budowa/buduj.py --sprawdz  # exit 1 when a committed page or the Mermaid copy is stale
-Refresh: edit audyt.json when a workflow changes (same PR as the change), timers and addresses
+    python3 .ai/platform/services/audit/kod/build.py            # rebuild the page
+    python3 .ai/platform/services/audit/kod/build.py --sprawdz  # exit 1 when a committed page or the Mermaid copy is stale
+Refresh: edit audit.json when a workflow changes (same PR as the change), timers and addresses
 are read on every build.
 """
 import argparse
@@ -33,15 +33,15 @@ import subprocess
 import sys
 from pathlib import Path
 
+import deployments
 import mermaid
-import strony
-import wdrozenia
+import pages
 
 ROOT = Path(__file__).resolve().parents[5]
 HERE = Path(__file__).resolve().parent
-OUT = ROOT / ".ai/modules/homepage/kod/audyt/index.html"
+OUT = HERE / "www/index.html"
 OUT_DIR = OUT.parent
-# keys of audyt.json used only by the small pages (HOM-422), kept out of the full map
+# keys of audit.json used only by the small pages (HOM-422), kept out of the full map
 PAGE_KEYS = ("strony", "kontekst", "kontenery", "maszyny", "fabryka", "przypadki")
 DAYS = {"Mon": 0, "Tue": 1, "Wed": 2, "Thu": 3, "Fri": 4, "Sat": 5, "Sun": 6}
 DAY_PL = ["pon", "wt", "śr", "czw", "pt", "sob", "nd"]
@@ -72,7 +72,7 @@ def parse_span(val):
 
 def timer_files():
     """Timer units and drop-ins of every stack folder, in the order the drop-in merge expects."""
-    dirs = wdrozenia.katalogi(ROOT).values()
+    dirs = deployments.katalogi(ROOT).values()
     return [p for pat in ("*.timer", "*.timer.conf", "*-time.conf")
             for p in sorted(f for d in dirs for f in d.glob("**/" + pat))]
 
@@ -140,7 +140,7 @@ def app_stacks():
 def deploy_components():
     text = (ROOT / ".ai/platform/services/pve-op/kod/pve-op").read_text(encoding="utf-8")
     comps = []
-    for name, d in wdrozenia.katalogi(ROOT).items():
+    for name, d in deployments.katalogi(ROOT).items():
         mf = d / "manifest.json"
         if mf.exists() and "targets" in json.loads(mf.read_text(encoding="utf-8")):
             comps.append(name)
@@ -152,7 +152,7 @@ def coverage(cfg):
     comps, _ = deploy_components()
     services = (ROOT / ".ai/modules/homepage/kod/config/services.yaml").read_text(encoding="utf-8").lower()
     rows = []
-    for name, d in wdrozenia.katalogi(ROOT).items():
+    for name, d in deployments.katalogi(ROOT).items():
         over = cfg.get(name, {})
         if over.get("skip"):
             continue
@@ -221,7 +221,7 @@ def commit():
 
 def build():
     """Return {path: html} for the full map (index.html) and every small page (HOM-422)."""
-    data = json.loads((HERE / "audyt.json").read_text(encoding="utf-8"))
+    data = json.loads((HERE / "audit.json").read_text(encoding="utf-8"))
     pages_data = {k: data.pop(k) for k in PAGE_KEYS}
     timers = timer_entries(data.pop("timer_meta", {}))
     data["timeline"] = timers + data.pop("timeline_extra", [])
@@ -238,15 +238,15 @@ def build():
                 raise SystemExit(f"edge {e['from']}->{e['to']}: unknown node {n}")
     # the date comes from the audit data, not from the build, so a rebuild without changes is identical
     data["meta"]["commit"] = data["meta"].get("commit", "?")
-    page = (HERE / "szablon.html").read_text(encoding="utf-8")
+    page = (HERE / "template.html").read_text(encoding="utf-8")
     # one field per line: PRs that regenerate the page then merge instead of colliding on one line (HOM-1723)
     blob = json.dumps(data, ensure_ascii=False, indent=1).replace("</", "<\\/")
     out = {OUT: page.replace("__DATA__", blob)}
     small = dict(data, **pages_data)
     meta = {"date": data["meta"]["date"], "mermaid": mermaid.load_pin()["wersja"]}
-    template = (HERE / "strona.html").read_text(encoding="utf-8")
-    pages = strony.all_pages(small, data["timeline"])
-    for name, html in strony.render(pages, meta, template, mermaid.script_tags()).items():
+    template = (HERE / "page.html").read_text(encoding="utf-8")
+    small_pages = pages.all_pages(small, data["timeline"])
+    for name, html in pages.render(small_pages, meta, template, mermaid.script_tags()).items():
         out[OUT_DIR / name] = html
     return out
 
@@ -259,7 +259,7 @@ def main():
     if args.sprawdz:
         stale = [p for p, html in pages.items() if not p.exists() or p.read_text(encoding="utf-8") != html]
         orphans = sorted(set(OUT_DIR.glob("*.html")) - set(pages))
-        problems = [f"{p.relative_to(ROOT)} is stale: run python3 .ai/modules/homepage/kod/audyt-budowa/buduj.py" for p in stale]
+        problems = [f"{p.relative_to(ROOT)} is stale: run python3 .ai/platform/services/audit/kod/build.py" for p in stale]
         problems += [f"{p.relative_to(ROOT)} is no longer generated: remove it" for p in orphans]
         problems += mermaid.check(mermaid.load_pin())
         for p in problems:

@@ -1,27 +1,27 @@
-"""Small audit pages with Mermaid diagrams (HOM-422), built by buduj.py from the same audyt.json.
+"""Small audit pages with Mermaid diagrams (HOM-422), built by build.py from the same audit.json.
 
-Each page is a dict rendered by strona.html (client side, same file for every page):
+Each page is a dict rendered by page.html (client side, same file for every page):
     plik, tytul, kolejnosc, opis (2-3 Polish sentences), udzial {auto, hybrid, manual} (optional),
     diagramy [{tytul, opis, mermaid}], tabele [{tytul, naglowki, wiersze, filtr, filtr_kolumny}],
     podstrony [{tytul, plik, opis}] (sub-navigation, e.g. use cases),
     warianty {id: {tytul, opis, udzial, diagramy}} (views of the same file under #id: the use cases live
-    in przypadki.html because pve-op deploys at most 40 files per manifest).
-Extra pages from other issues: .ai/modules/homepage/kod/audyt-budowa/strony/<name>.json with the same keys (tytul, kolejnosc,
-opis required); when .ai/modules/homepage/kod/audyt-budowa/strony/<name>.html exists it is used as the template instead and
+    in cases.html because pve-op deploys at most 40 files per manifest).
+Extra pages from other issues: .ai/platform/services/audit/kod/extra/<name>.json with the same keys (tytul, kolejnosc,
+opis required); when .ai/platform/services/audit/kod/extra/<name>.html exists it is used as the template instead and
 `/*__DANE__*/` is replaced by the page JSON plus "nav" and `<!--__MERMAID__-->` by the script tags of
 the vendored Mermaid parts. A table with "opisy_kafelkow" instead of "wiersze" gets its rows from the
-Homepage config (kafelki.py, HOM-447).
+Homepage config (tiles.py, HOM-447).
 """
 import json
 import re
 from collections import Counter, OrderedDict
 from pathlib import Path
 
-import kafelki
-import wdrozenia
+import deployments
+import tiles
 
 HERE = Path(__file__).resolve().parent
-EXTRA = HERE / "strony"
+EXTRA = HERE / "extra"
 KINDS = ("auto", "hybrid", "manual")
 HUMAN = {"auto": 0, "hybrid": 1, "manual": 2}
 RECT = {"auto": "rgba(47,125,109,0.10)", "hybrid": "rgba(196,140,26,0.16)", "manual": "rgba(178,58,91,0.13)"}
@@ -64,7 +64,7 @@ def page_kontekst(data):
     ext = ctx["zewnetrzne"]
     missing = [n for n, v in nodes.items() if v["layer"] == "ludzie" and n != "owner" and n not in ext]
     if missing:
-        raise SystemExit(f"kontekst: external nodes without a C4 entry: {', '.join(missing)} (audyt.json kontekst)")
+        raise SystemExit(f"kontekst: external nodes without a C4 entry: {', '.join(missing)} (audit.json kontekst)")
     lines = ["flowchart LR"]
     for p in ctx["osoby"]:
         lines.append(f'  {p["id"]}(["<b>{q(p["nazwa"])}</b><br/><i>osoba</i><br/>{q(p["opis"])}"]):::osoba')
@@ -88,7 +88,7 @@ def page_kontekst(data):
         lines.append(f"  linkStyle {i} stroke:{EDGE_COLOR[kind]},stroke-width:2px")
     page = data["strony"]["kontekst"]
     return {
-        "plik": "kontekst.html", "tytul": page["tytul"], "kolejnosc": 10, "opis": page["opis"],
+        "plik": "context.html", "tytul": page["tytul"], "kolejnosc": 10, "opis": page["opis"],
         "udzial": share([e[3] for e in edges]),
         "diagramy": [{"tytul": "Homelab i jego otoczenie",
                       "opis": "Prostokąty z ciemnym tłem to ludzie i nasz system, jasne to usługi spoza domu.",
@@ -111,7 +111,7 @@ def container_map(data):
         elif v["layer"] == "ludzie":
             where[n] = n
         elif n not in where:
-            raise SystemExit(f"kontenery: node {n} ({v['layer']}) is in no container (audyt.json kontenery)")
+            raise SystemExit(f"kontenery: node {n} ({v['layer']}) is in no container (audit.json kontenery)")
     return where
 
 
@@ -168,7 +168,7 @@ def page_kontenery(data):
     rows = [[c["nazwa"], c["adres"], machines[c["maszyna"]], c["co"]] for c in data["kontenery"]]
     page = data["strony"]["kontenery"]
     return {
-        "plik": "kontenery.html", "tytul": page["tytul"], "kolejnosc": 20, "opis": page["opis"], "udzial": share(kinds),
+        "plik": "containers.html", "tytul": page["tytul"], "kolejnosc": 20, "opis": page["opis"], "udzial": share(kinds),
         "diagramy": [{"tytul": "Hosty, kontenery i połączenia",
                       "opis": "Linia czerwona zaczyna się u Ciebie, żółta idzie przez przełącznik claude-gate, "
                               "zielona działa sama. Liczba w nawiasie mówi, ile połączeń audyt opisuje na tej linii.",
@@ -213,9 +213,9 @@ def page_fabryka(data):
     page = data["strony"]["fabryka"]
     rows = [[s["name"], {"auto": "automatyczne", "hybrid": "hybrydowe", "manual": "ręczne"}[s["kind"]],
              s["short"], ", ".join(s.get("gates", [])) or "—"] for s in data["lifecycle"]]
-    # HOM-580: a variant of przypadki.html; fabryka.html is now the page „Wdrożenia i klasa C” (wdrozenia.py)
+    # HOM-580: a variant of cases.html; factory.html is now the page „Wdrożenia i klasa C” (deployments.py)
     return {
-        "id": "fabryka", "plik": "przypadki.html#fabryka", "tytul": page["tytul"], "opis": page["opis"],
+        "id": "fabryka", "plik": "cases.html#fabryka", "tytul": page["tytul"], "opis": page["opis"],
         "udzial": share(kinds),
         "diagramy": [{"tytul": "Jedna zmiana od zadania do przekazania sesji",
                       "opis": "Romby to decyzje, które podejmuje automat; strzałka FAIL wraca do poprawek, "
@@ -277,7 +277,7 @@ def page_przypadek(case):
         lines.append(f"  {kind} {pid} as {msg(name)}")
     lines += seq_lines(case["kroki"], ids)
     return {
-        "id": case["id"], "plik": f"przypadki.html#{case['id']}", "tytul": case["tytul"], "opis": case["opis"],
+        "id": case["id"], "plik": f"cases.html#{case['id']}", "tytul": case["tytul"], "opis": case["opis"],
         "udzial": share([s[3] for s in flat_steps(case["kroki"])]),
         "diagramy": [{"tytul": "Kto co robi, krok po kroku",
                       "opis": "Numery to kolejność kroków; ramki alt i opt to rozgałęzienia.",
@@ -301,11 +301,11 @@ def page_przypadki(data, cases, extra=()):
             cid = c["id"].replace("-", "_")
             lines.append(f'  {cid}["{q(c["tytul"])}"]:::{kind}')
             lines.append(f"  t{t} --> {cid}")
-            lines.append(f'  click {cid} href "przypadki.html#{c["id"]}"')
+            lines.append(f'  click {cid} href "cases.html#{c["id"]}"')
     page = data["strony"]["przypadki"]
     kinds = [s[3] for c in data["przypadki"] for s in flat_steps(c["kroki"])]
     return {
-        "plik": "przypadki.html", "tytul": page["tytul"], "kolejnosc": 40, "opis": page["opis"], "udzial": share(kinds),
+        "plik": "cases.html", "tytul": page["tytul"], "kolejnosc": 40, "opis": page["opis"], "udzial": share(kinds),
         "diagramy": [{"tytul": "Co uruchamia który przypadek",
                       "opis": "Kolor przypadku to najbardziej ręczny krok w środku. Kliknij przypadek, żeby zobaczyć jego diagram.",
                       "mermaid": "\n".join(lines)}],
@@ -351,7 +351,7 @@ def page_harmonogram(data, timeline):
     if other:
         tables.append({"tytul": "Bez stałej godziny", "naglowki": ["Co", "Kiedy", "Gdzie", "Źródło"], "wiersze": other})
     return {
-        "plik": "harmonogram.html", "tytul": page["tytul"], "kolejnosc": 50, "opis": page["opis"], "udzial": share(kinds),
+        "plik": "schedule.html", "tytul": page["tytul"], "kolejnosc": 50, "opis": page["opis"], "udzial": share(kinds),
         "diagramy": [{"tytul": "Doba",
                       "opis": "Pasek to zadanie od godziny startu przez typowy czas trwania; sekcje to hosty.",
                       "mermaid": "\n".join(lines)}],
@@ -372,7 +372,7 @@ def page_luki(data):
             for m in sorted(gaps, key=lambda m: ({"high": 0, "med": 1, "low": 2}[m["severity"]], m["id"]))]
     page = data["strony"]["luki"]
     return {
-        "plik": "luki.html", "tytul": page["tytul"], "kolejnosc": 60, "opis": page["opis"],
+        "plik": "gaps.html", "tytul": page["tytul"], "kolejnosc": 60, "opis": page["opis"],
         "diagramy": [{"tytul": "Rodzaje luk", "opis": f"Razem {len(gaps)} pozycji.", "mermaid": "\n".join(pie)}],
         "slupki": [{"tytul": "Gdzie jest ich najwięcej", "opis": "Obszary według liczby luk.",
                     "pozycje": [[a, n] for a, n in by_area]}],
@@ -386,7 +386,7 @@ def page_luki(data):
 def extra_pages():
     pages = []
     for path in sorted(EXTRA.glob("*.json")) if EXTRA.is_dir() else []:
-        p = kafelki.fill(json.loads(path.read_text(encoding="utf-8")))
+        p = tiles.fill(json.loads(path.read_text(encoding="utf-8")))
         for key in ("tytul", "kolejnosc", "opis"):
             if key not in p:
                 raise SystemExit(f"{path.relative_to(HERE.parents[4])}: missing key {key}")
@@ -404,7 +404,7 @@ def sentences(text):
 
 def all_pages(data, timeline):
     cases = [page_przypadek(c) for c in data["przypadki"]]
-    pages = [page_kontekst(data), page_kontenery(data), wdrozenia.page(), page_przypadki(data, cases, [page_fabryka(data)]),
+    pages = [page_kontekst(data), page_kontenery(data), deployments.page(), page_przypadki(data, cases, [page_fabryka(data)]),
              page_harmonogram(data, timeline), page_luki(data)] + extra_pages()
     files = [p["plik"] for p in pages]
     if len(files) != len(set(files)) or "index.html" in files:

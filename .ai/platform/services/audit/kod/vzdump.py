@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare the vzdump jobs on pve with .ai/modules/homepage/kod/audyt-budowa/vzdump.json (HOM-468). Read only.
+"""Compare the vzdump jobs on pve with .ai/platform/services/audit/kod/vzdump.json (HOM-468). Read only.
 
 The schedule and retention live in /etc/pve/jobs.cfg (root, set by the owner). This script
 reads them through the PVE API (`GET /cluster/backup`, token PVEAuditor in
@@ -8,8 +8,8 @@ every difference against the repo file. Volatile fields (id, next-run) are ignor
 matched by its schedule and storage.
 
 Usage (repo root, CT 103):
-    python3 .ai/modules/homepage/kod/audyt-budowa/vzdump.py            # exit 0 same, 1 differences, 3 API error
-    python3 .ai/modules/homepage/kod/audyt-budowa/vzdump.py --plik F   # JSON of /cluster/backup from a file instead of the API
+    python3 .ai/platform/services/audit/kod/vzdump.py            # exit 0 same, 1 differences, 3 API error
+    python3 .ai/platform/services/audit/kod/vzdump.py --plik F   # JSON of /cluster/backup from a file instead of the API
 """
 import argparse
 import json

@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """Vendor the pinned Mermaid build for the audit pages (HOM-422): no CDN, the library lives in the repo.
 
-The version lives in .ai/modules/homepage/kod/audyt-budowa/mermaid.json ("wersja"); Renovate bumps it there (custom
+The version lives in .ai/platform/services/audit/kod/mermaid.json ("wersja"); Renovate bumps it there (custom
 manager, datasource npm, depName mermaid). After a bump, run this script on the branch: it reads
 the tarball integrity from the npm registry, checks it and writes dist/mermaid.min.js into
-.ai/modules/homepage/kod/audyt/lib/ as parts mermaid-1.js, mermaid-2.js, ... (pve-op deploys files of at most
-1 MiB). Each part pushes a JSON string onto window.__mermaidCzesci; strona.html joins them and loads
+.ai/platform/services/audit/kod/www/lib/ as parts mermaid-1.js, mermaid-2.js, ... (pve-op deploys files of at most
+1 MiB). Each part pushes a JSON string onto window.__mermaidCzesci; page.html joins them and loads
 the result as one script. Part 1 starts with the MIT licence. The pin keeps the sha256 of the joined
 original, so --sprawdz proves the parts are exactly the upstream file.
 
 Usage (repo root):
-    python3 .ai/modules/homepage/kod/audyt-budowa/mermaid.py            # download when the vendored parts do not match
-    python3 .ai/modules/homepage/kod/audyt-budowa/mermaid.py --sprawdz  # exit 1 when lib/ does not match mermaid.json (no network)
+    python3 .ai/platform/services/audit/kod/mermaid.py            # download when the vendored parts do not match
+    python3 .ai/platform/services/audit/kod/mermaid.py --sprawdz  # exit 1 when lib/ does not match mermaid.json (no network)
 """
 import argparse
 import base64
@@ -26,10 +26,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[5]
 PIN = Path(__file__).resolve().parent / "mermaid.json"
-LIB = ROOT / ".ai/modules/homepage/kod/audyt/lib"
+LIB = ROOT / ".ai/platform/services/audit/kod/www/lib"
 REGISTRY = "https://registry.npmjs.org/mermaid/"
 JS, LICENSE = "package/dist/mermaid.min.js", "package/LICENSE"
-MAX_PART = 1_000_000  # bytes per part file, below pve-op MAX_BLOB (1 MiB = 1_048_576) with room to spare; 900_000 needed 8 parts for 12.4.1 and the homepage manifest is capped at 40 files (HOM-822)
+MAX_PART = 1_000_000  # bytes per part file, below pve-op MAX_BLOB (1 MiB = 1_048_576) with room to spare; 900_000 needed 8 parts for 12.4.1 and a manifest is capped at 40 files (HOM-822)
 PUSH = "window.__mermaidCzesci.push("
 PART_RE = re.compile(r"^mermaid-(\d+)\.js$")
 
@@ -56,7 +56,7 @@ def joined():
 
 
 def script_tags():
-    """<script> tags for strona.html, one per part (relative to .ai/modules/homepage/kod/audyt)."""
+    """<script> tags for page.html, one per part (relative to .ai/platform/services/audit/kod/www)."""
     return "\n".join(f'<script src="./lib/{f.name}"></script>' for f in parts())
 
 
@@ -65,23 +65,23 @@ def check(pin):
     problems = []
     if pin.get("pobrana") != pin["wersja"]:
         problems.append(f"mermaid.json: wersja {pin['wersja']} is not vendored yet (pobrana {pin.get('pobrana')}); "
-                        "run python3 .ai/modules/homepage/kod/audyt-budowa/mermaid.py")
+                        "run python3 .ai/platform/services/audit/kod/mermaid.py")
         return problems
     files = parts()
     if [f.name for f in files] != [f"mermaid-{i}.js" for i in range(1, pin.get("czesci", 0) + 1)]:
-        problems.append(f".ai/modules/homepage/kod/audyt/lib: expected {pin.get('czesci')} parts mermaid-1..n.js, "
-                        f"found {[f.name for f in files]}; run python3 .ai/modules/homepage/kod/audyt-budowa/mermaid.py")
+        problems.append(f".ai/platform/services/audit/kod/www/lib: expected {pin.get('czesci')} parts mermaid-1..n.js, "
+                        f"found {[f.name for f in files]}; run python3 .ai/platform/services/audit/kod/mermaid.py")
         return problems
     text = joined()
     if text is None or hashlib.sha256(text.encode("utf-8")).hexdigest() != pin.get("sha256"):
-        problems.append(f".ai/modules/homepage/kod/audyt/lib/mermaid-*.js do not match mermaid.json (version {pin['wersja']}); "
-                        "run python3 .ai/modules/homepage/kod/audyt-budowa/mermaid.py")
+        problems.append(f".ai/platform/services/audit/kod/www/lib/mermaid-*.js do not match mermaid.json (version {pin['wersja']}); "
+                        "run python3 .ai/platform/services/audit/kod/mermaid.py")
     big = [f.name for f in files if f.stat().st_size > MAX_PART + 4096]
     if big:
         problems.append(f"Mermaid parts larger than {MAX_PART} bytes: {big}")
     stray = sorted(f.name for f in LIB.iterdir() if f not in files)
     if stray:
-        problems.append(f".ai/modules/homepage/kod/audyt/lib: unexpected files {stray}")
+        problems.append(f".ai/platform/services/audit/kod/www/lib: unexpected files {stray}")
     return problems
 
 
@@ -104,7 +104,7 @@ def write_parts(text, licence, version):
     licence = licence.replace("*/", "* /")
     chunks = split(text)
     for n, chunk in enumerate(chunks, 1):
-        head = f"/* Mermaid {version}, part {n} of {len(chunks)}; generated by .ai/modules/homepage/kod/audyt-budowa/mermaid.py (HOM-422)."
+        head = f"/* Mermaid {version}, part {n} of {len(chunks)}; generated by .ai/platform/services/audit/kod/mermaid.py (HOM-422)."
         if n == 1:
             head += "\n" + licence.strip()
         body = (f"{head} */\nwindow.__mermaidCzesci = window.__mermaidCzesci || [];\n"

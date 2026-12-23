@@ -58,7 +58,7 @@ class CodeownersTest(unittest.TestCase):
     def test_free_paths(self):
         for p in ("docs/x.md", "README.md", ".ai/okf/pr-review.md", ".ai/platform/services/a/agent/card.md",
                   ".ai/platform/services/a/agent/events.yaml", ".ai/platform/engine/pr-flow/kod/test_pr_review.py",
-                  "deploy/homepage/config/settings.yaml", ".ai/modules/homepage/kod/audyt-budowa/x.py"):
+                  "deploy/homepage/config/settings.yaml", ".ai/platform/services/audit/kod/x.py"):
             self.assertFalse(self.owned(p), p)
 
     def test_policies_owned_agent_yaml_free(self):

@@ -1,15 +1,15 @@
 """Audit page „Wdrożenia i klasa C” (HOM-580): how far every deploy/<x> is from a safe automatic deploy.
 
-Curated: .ai/modules/homepage/kod/audyt-budowa/wdrozenia.json (stages of HOM-579, agent-permission folders, repo path rules
+Curated: .ai/platform/services/audit/kod/deployments.json (stages of HOM-579, agent-permission folders, repo path rules
 with their target class, target pipeline diagram). Computed on every build, from the repo only:
 - deploy/*/                       one row per folder
 - .ai/platform/services/pve-op/kod/policy.toml       [apps] stacks (app-deploy) and [deploy] components (pve-op deploy)
 - .ai/platform/services/smoke/kod/smoke.py STACKS   which rows have smoke checks
 - .ai/platform/engine/pr-flow/kod/automerge         classify(): who merges a change today (A/B agent, C/none owner)
 - .ai/platform/services/pve-op/kod/pve-op            `deploy-rollback` in its help: components roll back (HOM-581)
-Template: .ai/modules/homepage/kod/audyt-budowa/wdrozenia.html, written to .ai/modules/homepage/kod/audyt/fabryka.html (the Homepage
-manifest is at the pve-op limit of 40 files, so this page took the file of „Ciemna fabryka”, whose
-diagram now lives in przypadki.html#fabryka).
+Template: .ai/platform/services/audit/kod/deployments.html, written to .ai/platform/services/audit/kod/www/factory.html (it took
+the file of „Ciemna fabryka”, whose
+diagram now lives in cases.html#fabryka).
 """
 import importlib.machinery
 import importlib.util
@@ -23,7 +23,7 @@ import stosy  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[4]
-PLIK = "fabryka.html"
+PLIK = "factory.html"
 
 
 def ma_pliki(folder):
@@ -115,7 +115,7 @@ def wiersz(name, policy, smoke, am, permissions):
 
 
 def page():
-    data = json.loads((HERE / "wdrozenia.json").read_text(encoding="utf-8"))
+    data = json.loads((HERE / "deployments.json").read_text(encoding="utf-8"))
     policy = tomllib.loads((ROOT / ".ai/platform/services/pve-op/kod/policy.toml").read_text(encoding="utf-8"))
     smoke, am = _smoke_stacks(), _automerge()
     permissions = set(data.pop("uprawnienia"))
@@ -131,7 +131,7 @@ def page():
     return dict(
         data,
         plik=PLIK,
-        _szablon=HERE / "wdrozenia.html",
+        _szablon=HERE / "deployments.html",
         wiersze=rows,
         sciezki=paths,
         kolumny=["Wdrożenie", "Smoke", "Wycofanie", "Samo po scaleniu", "Kto scala dziś"],
