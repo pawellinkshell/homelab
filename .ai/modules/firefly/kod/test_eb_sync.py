@@ -593,11 +593,31 @@ class ReversedTransfers(Sandbox):
 
     def test_incoming_is_reversed_and_the_debit_expense_goes(self):
         wrong = self.transfer(10, 15, 1, "e", "u1")
-        debit = group(20, split(21, "withdrawal", "2026-12-16", "-100", 1, 901, "Przelew", ext=self.H + "u2", ref="i"))
+        debit = self.debit("(unknown destination)")
         ff = self.run_merge([wrong, debit], lambda uid, start: {("u1", 10000)})
         self.assertEqual(self.ends(wrong), ("1", "15"))
         self.assertEqual(sorted(ff.groups), ["10"])
         self.assertEqual(e.load_ledger()[self.H + "u2"]["grupa"], "10")
+
+    def debit(self, shop):
+        s = split(21, "withdrawal", "2026-12-16", "-100", 1, 901, "Przelew", ext=self.H + "u2", ref="i")
+        return group(20, dict(s, destination_name=shop))
+
+    def test_a_payment_to_a_named_shop_stays(self):
+        wrong = self.transfer(10, 15, 1, "e", "u1")
+        ff = self.run_merge([wrong, self.debit("Sklep")], lambda uid, start: {("u1", 10000)})
+        self.assertEqual(sorted(ff.groups), ["10", "20"])
+
+    def test_the_sender_side_that_comes_later_goes_once(self):
+        right = self.transfer(10, 1, 15, "e", "u1")   # reversed by an earlier run
+        ff = self.run_merge([right, self.debit("(unknown destination)")], lambda uid, start: set())
+        self.assertEqual(sorted(ff.groups), ["10"])
+        ledger = e.load_ledger()
+        self.assertEqual(list(ledger), [self.H + "u2"])
+        cash = group(30, dict(split(31, "withdrawal", "2026-12-16", "-100", 1, 901, "Inny", ext=self.H + "u3", ref="i"),
+                              destination_name="(unknown destination)"))
+        ff = self.run_merge([right, cash], lambda uid, start: set())
+        self.assertEqual(sorted(ff.groups), ["10", "30"])
 
     def test_both_banks_leave_one_transfer(self):
         debit = self.transfer(10, 1, 15, "i", "u2")

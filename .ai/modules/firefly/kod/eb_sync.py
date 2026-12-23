@@ -630,9 +630,12 @@ def plan_twice(legs, feeds, first_day):
     return copies, uncertain
 
 
-def debit_copy(t, legs):
-    """The withdrawal the sending bank's feed made of a transfer it could not recognise, or None."""
+def debit_copy(t, legs, feeds):
+    """The withdrawal the sending bank's feed made of a transfer it could not recognise, or None.
+    Its counterparty is the importer's "(unknown destination)"; a payment to a named shop never counts."""
     found = [x for x in legs if x["typ"] == "withdrawal" and x["splity"] == 1 and x["konto"] == t["z"] and not x["url"]
+             and x["ref"] in feeds and feeds[x["ref"]][0] == t["z"] and x["data"] >= feeds[x["ref"]][2]
+             and {"unknown", "destination"} <= x["tekst"]
              and NEW_EXT.match(x["ext"]) and (x["gr"], x["waluta"], x["data"]) == (t["gr"], t["waluta"], t["data"])]
     return found[0] if len(found) == 1 else None
 
@@ -739,8 +742,11 @@ def reconcile(banks, today, token, since, ff=ff_call, start=None, dry=False, led
             remove(goes, goes["do"], stays)
     legs = [x for x in legs if x["gid"] not in gone]
     doubled = {x["gid"] for pair in twice for x in pair}
-    for x in turned:
-        copy = None if x["gid"] in doubled else debit_copy(x, legs)
+    settled = doubled | {str(v["grupa"]) for v in ledger.values()}   # their copy is already gone
+    # Every transfer kept from the receiving bank, not only `turned`: the sender's side may come a day later.
+    for x in [x for x in legs if x["typ"] == "transfer" and x["splity"] == 1 and x["gid"] not in settled
+              and x["ref"] in feeds and feeds[x["ref"]][0] == x["do"]]:
+        copy = debit_copy(x, legs, feeds)
         if copy is None:
             continue
         log(f"przelewy: {'[próba] ' if dry else ''}druga strona jako wydatek: usuwam {describe(copy, names)}")
