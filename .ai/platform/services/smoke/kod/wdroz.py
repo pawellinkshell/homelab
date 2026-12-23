@@ -393,7 +393,7 @@ def leave(stack, why, ev, dump):
     ev["powod"] = why
     if ev["wynik"] == "brak":
         ev.update(wynik="fail", bledy=[why])
-    commit = dump.get("commit") or "nieznany (pierwszy zrzut tego stosu)"
+    commit = dump.get("commit") or "nieznany, obrazy są w `meta.json` zrzutu"
     ask = ("**Dla właściciela**\n\n"
            f"**Co:** zdecyduj, co zrobić z `{stack}` po nieudanym wdrożeniu commita `{ev['sha']}`: {why}. "
            f"Stos został w tym stanie. Przed odtworzeniem bazy nikt nie może uruchomić `app-rollback` ani starego obrazu.\n\n"

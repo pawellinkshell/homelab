@@ -223,7 +223,11 @@ def dump(base, stack, databases):
     if good is None:   # the first dump: what runs now is the only good state there is
         good = {"commit": None, "images": images}
         tag_local(images, "lkg")
-    if good["images"] == images or not good.get("dump"):   # nothing failed since the last green deploy
+    if good["images"] != images and not good.get("dump"):
+        # other images came in without a dump (a bare `app-deploy`): this database may be migrated
+        # already, so it must never be paired with the old commit
+        good = {"commit": None, "images": images}
+    if good["images"] == images:   # nothing failed since the last green deploy
         good["dump"] = new
         write_json(good_path, good)
     prune(base, good.get("dump"))

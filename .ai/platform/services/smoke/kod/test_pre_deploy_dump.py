@@ -198,6 +198,14 @@ class LastGood(Case):
         self.assertEqual((before_c["restore"], before_c["commit"]), (before_b["id"], "aaaaaaaaaaaa"))
         self.assertNotEqual(before_c["id"], before_c["restore"])
 
+    def test_images_changed_without_a_dump_are_never_paired_with_the_old_commit(self):
+        self.call("confirm", "x", "aaaaaaaaaaaa")
+        self.d.image["app"] = "x/app:b@sha256:b"   # a bare app-deploy: b migrated, nobody dumped
+        before_c = self.deploy("c")
+        self.assertEqual((before_c["restore"], before_c["commit"]), (before_c["id"], None))
+        before_d = self.deploy("d")   # c failed: still the state before c
+        self.assertEqual((before_d["restore"], before_d["commit"]), (before_c["id"], None))
+
     def test_green_deploy_moves_the_last_good_state(self):
         before_b = self.deploy("b")
         self.call("confirm", "x", "bbbbbbbbbbbb")

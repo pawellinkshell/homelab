@@ -333,7 +333,7 @@ docker cp -a - firefly-app-1:/var/www/html/storage < "$D/files-app.tar"
 ```
 
 3. Porównanie przed zamianą nazw: zapytanie `ROWS_SQL` z `pre_deploy_dump.py` na bazie `firefly_restore`, wynik obok `meta.json`.
-4. Stare pliki i obraz: `ssh pve-op app-rollback firefly` (do 24 h, tylko do poprzedniego wdrożenia) albo `ssh pve-op app-deploy firefly COMMIT` z commitem z `last-good.json`. Oba uruchamiają stos. Obraz budowany na miejscu (`:local`) powstaje wtedy od nowa; ten sprzed wdrożenia ma tag `:lkg-<id zrzutu>`.
+4. Stare pliki i obraz: `ssh pve-op app-deploy firefly COMMIT` z commitem z `last-good.json`. `ssh pve-op app-rollback firefly` tylko wtedy, gdy od tego zrzutu było dokładnie jedno wdrożenie (i nie minęły 24 h): po dwóch nieudanych cofnąłby do pierwszego z nich, a nie do dobrej wersji. Gdy `commit` to `null` (pierwszy zrzut albo ktoś wdrożył z pominięciem zrzutu), znajdź w historii `docker-compose.yml` na `main` commit z obrazami z `meta.json` tego zrzutu; bez pewnego commita nie uruchamiaj stosu. Obie komendy uruchamiają stos. Obraz budowany na miejscu (`:local`) powstaje wtedy od nowa; ten sprzed wdrożenia ma tag `:lkg-<id zrzutu>`.
 5. Test: `python3 .ai/platform/services/smoke/kod/smoke.py firefly`. Nie `wdroz.py`: na `main` jest jeszcze nowa wersja i wdrożyłby ją ponownie. Potem PR, który cofa tę wersję na `main`.
 6. Bazę `firefly_failed` usuwa się dopiero po zgodzie właściciela.
 

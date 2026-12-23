@@ -19,7 +19,7 @@ tools:
   read:
     - smoke             # python3 .ai/platform/services/smoke/kod/smoke.py spliit
   host:
-    - ssh pve-op        # app-diff spliit, app-deploy spliit (or .ai/platform/services/smoke/kod/wdroz.py spliit)
+    - ssh pve-op        # app-diff spliit; deploy only with .ai/platform/services/smoke/kod/wdroz.py spliit (it dumps the database first)
 write_paths: [.ai/modules/spliit/kod/**, .ai/modules/spliit/**]
 never:
   - write a Spliit group id, amounts or expense items into the repo, Linear or a PR
