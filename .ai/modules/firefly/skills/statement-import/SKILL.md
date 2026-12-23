@@ -19,6 +19,6 @@ Unit of work: `.ai/modules/firefly/kod/finanse/ing_import.py`, `paypal_import.py
 6. After import, set the bank's Enable Banking start to the day after the statement ends, else duplicates (CSV rows carry no bank id); see [bank-consent](@/skills/bank-consent/SKILL.md). Delete the uploaded statements. [`.ai/modules/firefly/kod/README.md`; [finance](../../../../okf/finance.md)]
 
 ## Check
-- The script's final balance equals the statement; the Homepage tile „Firefly III” shows the account.
+- The script's final balance equals the statement; Firefly III shows it on the account (Homepage shows no balances).
 - `python3 .ai/modules/firefly/kod/finanse/test_finanse.py` after any change to an importer (test data is made up).
 - Never commit statements, script output, account numbers or amounts.

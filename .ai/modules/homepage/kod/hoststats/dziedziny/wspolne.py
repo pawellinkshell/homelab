@@ -153,13 +153,13 @@ def names_txt(names, total=None, limit=4):
 # --- pliki stanu z CT 101 (HOM-367) ------------------------------------------
 # hoststats działa w CT 109 i nie widzi /opt/<aplikacja>/stan ani /mnt/crucial. metryki-stan w CT 101
 # podaje stałą listę plików jako {"czas", "pliki": {"<katalog>/<plik>": JSON albo null}}; tu kopia
-# trafia do STAN_KOPIA/<katalog>/<plik> (null = plik usunięty), a HOSTSTATS_FINANSE itd. wskazują
+# trafia do STAN_KOPIA/<katalog>/<plik> (null = plik usunięty), a HOSTSTATS_ZRZUTY itd. wskazują
 # te katalogi. Gdy CT 101 nie odpowiada, kopia zostaje: kafelki same pokażą stare czasy.
 
 STAN_URL = os.environ.get("HOSTSTATS_STAN_URL", "")
 STAN_KOPIA = os.environ.get("HOSTSTATS_STAN_KOPIA", "/data/stan")
 STAN_INTERVAL = 60  # s
-STAN_KATALOGI = {"finanse", "spliit", "zrzuty", "zdrowie"}
+STAN_KATALOGI = {"zrzuty", "zdrowie"}
 STAN_PLIK = re.compile(r"^[a-z0-9-]+\.json$")
 STAN = {"ts": None, "error": None, "modules": None}  # modules: published files of modules (HOM-1992)
 
@@ -216,7 +216,7 @@ def stan_age(now=None):
 
 # --- logo banków i firm (HOM-536/537) ------------------------------------------------
 # GET /logo/<id>.svg: lokalne logo (bez serwerów zewnętrznych), dla kafelków z services.yaml
-# (`icon: http://192.168.51.26:8080/logo/<id>.svg`) i dla kafelków z custom.js (window.hlLogo).
+# (`icon: http://192.168.51.26:8080/logo/<id>.svg`).
 # Wzór: kwadrat 64×64, rx 14, tło w kolorze marki, biały znak albo napis. <id> = klucz banku
 # w bank-sync. Nowe logo = jeden wpis w LOGO (tło, treść SVG); nieznany <id> dostaje ogólny bank.
 # Znaki PayPal i Revolut: Simple Icons 15.22 (CC0).

@@ -840,10 +840,10 @@ def kontrakt_do_stanu(opener=urllib.request.urlopen):
     return wynik
 
 
-# --- groups for the Homepage tile (HOM-541) --------------------------------------------------
+# --- state of the Spliit groups (HOM-541) --------------------------------------------------
 # Every CO_ILE_GRUPY s: per real group (`grupa=`, optional `grupy=a,b`; never `test=`) the total of
 # expenses, each person's share, what each paid and the balance, into /stan/spliit.json
-# (= /opt/firefly/stan/paragony/spliit.json → metryki-stan → hoststats). Names and amounts only:
+# (= /opt/firefly/stan/paragony/spliit.json, read by summary.py only). Names and amounts only:
 # group and participant ids never leave this container (the group id is the group's password).
 
 def id_grup(konf):

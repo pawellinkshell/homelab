@@ -11,6 +11,8 @@
       "Bash(bw *)",
       "Bash(*/bw *)",
       "Bash(rbw *)",
+      "Bash(*/opt/firefly/stan/loans*)",
+      "Bash(*/opt/firefly/stan/kredyty.json*)",
       "Read(~/.config/homelab/sejf-agent/**)",
       "Read(~/.config/Bitwarden CLI/**)"
     ],

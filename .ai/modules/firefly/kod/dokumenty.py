@@ -75,6 +75,7 @@ import json
 import os
 import re
 import sys
+import threading
 import time
 import unicodedata
 import urllib.error
@@ -1020,12 +1021,14 @@ def safe_run(matching=True):
         save_json(STATE_FILE, state)
     except OSError as exc:
         log(f"zapis stanu: {exc}")
-    # Loans for the Homepage tab „Kredyty i pożyczki” (HOM-540): read-only, own state file.
+    # Loans (HOM-540, HOM-1993): read-only in Firefly, own state file and the page behind the login.
     try:
         import kredyty
         kredyty.write(read_token(FIREFLY_TOKEN_FILE))
     except (ImportError, *ERRORS) as exc:
         log(f"kredyty: {type(exc).__name__}: {str(exc)[:150]}")
+    import loans_page
+    loans_page.write(log)
 
 
 def main(argv):
@@ -1046,6 +1049,8 @@ def main(argv):
     elif cmd == "sync":
         safe_run(matching=False)
     elif cmd == "loop":
+        import summary as published   # HOM-1993; own thread, so a long or failing run never stops it
+        threading.Thread(target=published.publish_loop, args=(log,), daemon=True, name="publish").start()
         while True:
             safe_run()
             time.sleep(EVERY)

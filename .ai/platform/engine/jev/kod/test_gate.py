@@ -28,6 +28,9 @@ class Rules(unittest.TestCase):
     def test_blocked(self):
         for cmd in [
             "cat ~/.config/homelab/openrouter-jev",
+            # HOM-1993: loan terms and schedules, by path
+            "ssh docker cat /opt/firefly/stan/loans/terms.json", "ssh docker ls /opt/firefly/stan/loans",
+            "ssh docker 'cat /opt/firefly/stan/kredyty.json'",
             "cat ~/.con'fig'/homelab/pve-token",
             # HOM-134: vault CLI, its session and data, the agent's vault key, the vault API
             "bw get password x", "/usr/local/bin/bw list items --collectionid x", "rbw get x",

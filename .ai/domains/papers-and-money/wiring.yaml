@@ -19,13 +19,13 @@ events:
     consumers: [spliit]
   - name: finance.settlement.computed
     context: finance
-    carrier: Spliit tRPC groups.balances.list, read every 300 s by paragony (CLI grupy) into /opt/firefly/stan/paragony/spliit.json, mirrored by metryki-stan to the Homepage tile „Rozliczenia (Spliit)”
+    carrier: Spliit tRPC groups.balances.list, read every 300 s by paragony (CLI grupy) into /opt/firefly/stan/paragony/spliit.json; firefly publishes only settled or not and the expense count in /opt/pub/firefly/summary.json (HOM-1993), shown on the Homepage tile „Stan modułów”
     producer: spliit
     consumers: [firefly]
     consumer_services: [homepage]
   - name: finance.transactions.imported
     context: finance
-    carrier: file /opt/firefly/stan/eb-sync.json (bank-sync after the daily 05:30 pull, mounted read-only into metryki for the Homepage tiles) + new transactions in the Firefly API
+    carrier: file /opt/firefly/stan/eb-sync.json (bank-sync after the daily 05:30 pull); counts and bank names without amounts in /opt/pub/firefly/summary.json for the Homepage tile (HOM-1993) + new transactions in the Firefly API
     producer: firefly
     consumer_services: [homepage]
   - name: finance.transaction.matched
@@ -116,4 +116,4 @@ invariants:
   - id: spliit-group-id-secret
     aggregate: Transakcja
     rule: A Spliit group id is a bearer secret; it lives only in /opt/firefly/sekrety/spliit, never in the repo, Linear or a PR, nor in the tile state file.
-    enforced_by: .ai/okf/finance.md Don't; paragony writes names and grosze only to spliit.json
+    enforced_by: .ai/okf/finance.md Don't; paragony writes names and grosze only to spliit.json, which stays in CT 101
