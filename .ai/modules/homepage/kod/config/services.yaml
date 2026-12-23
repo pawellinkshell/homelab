@@ -192,18 +192,6 @@
         lan: 192.168.51.12:8100
         tailscale: finanse.tail5ef6d5.ts.net
         siteMonitor: http://192.168.51.12:8100/homelab/paragony/zdrowie
-        widget:
-          type: customapi
-          url: http://hoststats:8080/api/paragony
-          refreshInterval: 300000
-          display: list
-          mappings:
-            - field: stan
-              label: Stan
-            - field: liczby
-              label: Zapisane
-            - field: dzis
-              label: Dziś
 
 - Import z banków:
     # Na początku tej grupy custom.js wstawia osobny kafelek każdego banku z bank-sync (HOM-537):
@@ -266,19 +254,10 @@
     - Terminy z dokumentów:
         icon: mdi-calendar-alert
         href: http://192.168.51.12:8000/view/1
-        description: "Polisy, raty, opłaty: terminy z treści dokumentów (reguły, bez AI) · wiersz otwiera dokument · po sprawie zaznacz w nim „Załatwione”"
+        description: "Polisy, raty, opłaty: terminy z treści dokumentów (reguły, bez AI) · kliknij, aby zobaczyć listę w Paperless; liczby są w kafelku „Stan modułów” · po sprawie zaznacz w dokumencie „Załatwione”"
         lan: 192.168.51.12:8000
         tailscale: docs.tail5ef6d5.ts.net
-        widget:
-          type: customapi
-          url: http://hoststats:8080/api/terminy/wiersze
-          refreshInterval: 300000
-          display: dynamic-list
-          mappings:
-            items: pozycje
-            name: nazwa
-            label: stan
-            target: "{link}"
+        siteMonitor: http://192.168.51.12:8000
     - Hasła do PDF-ów:
         icon: mdi-lock-open-variant
         href: http://192.168.51.12:8000/workflows
@@ -306,28 +285,6 @@
         href: https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/poczta/kod/README.md
         target: _blank
         description: "WP, 3× Gmail, Outlook, Hotmail · tylko odczyt · odsiew Jev i raport na iPhone'a · konfiguracja w dokumentacji"
-        widget:
-          type: customapi
-          url: http://hoststats:8080/api/poczta
-          refreshInterval: 60000
-          display: list
-          mappings:
-            - field: stan
-              label: Stan
-            - field: wp
-              label: WP
-            - field: gmail
-              label: Gmail
-            - field: gmail2
-              label: Gmail 2
-            - field: gmail3
-              label: Gmail 3
-            - field: outlook
-              label: Outlook
-            - field: hotmail
-              label: Hotmail
-            - field: odsiew
-              label: Odsiew
     - Vaultwarden:
         icon: vaultwarden.png
         href: https://vault.tail5ef6d5.ts.net
@@ -560,6 +517,20 @@
         href: https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/metryki/kod/README.md
         description: RAM, CPU, sieć, I/O i dysk każdego stosu i kontenera · zbieracz dla pulpitu w CT 109 · bez własnej strony
         siteMonitor: http://192.168.51.12:8180/zdrowie
+    - Stan modułów:
+        icon: mdi-puzzle-outline
+        href: https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/metryki/kod/README.md
+        description: Stan, który moduły same publikują, i wiek danych · wyszarzone = dane po terminie
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/moduly
+          refreshInterval: 60000
+          display: dynamic-list
+          mappings:
+            items: pozycje
+            name: nazwa
+            label: stan
+            target: "{link}"
 
 - Na żywo — Lenovo:
     - Lenovo · procesor:
@@ -1038,31 +1009,31 @@
 - Audyt homelaba:
     - Kontekst:
         icon: mdi-account-group-outline
-        href: https://lab.home:3000/audyt/kontekst.html
+        href: https://lab.home:3000/audyt/context.html
         description: C4 poziom 1 · kto korzysta z homelaba i z jakimi usługami spoza domu rozmawia
     - Kontenery i adresy:
         icon: mdi-server-network
-        href: https://lab.home:3000/audyt/kontenery.html
+        href: https://lab.home:3000/audyt/containers.html
         description: C4 poziom 2 · hosty, kontenery, adresy IP, Tailscale i kto z kim się łączy
     - Wdrożenia i klasa C:
         icon: mdi-traffic-light-outline
-        href: https://lab.home:3000/audyt/fabryka.html
+        href: https://lab.home:3000/audyt/factory.html
         description: "Plan HOM-579 i tablica: który stos ma smoke, wycofanie i wdrożenie po scaleniu, kto scala które pliki"
     - Jak przechodzi zmiana:
         icon: mdi-stamper
-        href: https://lab.home:3000/audyt/zmiana.html
+        href: https://lab.home:3000/audyt/change.html
         description: "Wybierz rodzaj zmiany i przejdź stacje fabryki: kto działa, jakim skryptem, jaki ślad w dzienniku"
     - Przypadki użycia:
         icon: mdi-transit-connection-variant
-        href: https://lab.home:3000/audyt/przypadki.html
+        href: https://lab.home:3000/audyt/cases.html
         description: "Sześć przebiegów krok po kroku: nowa usługa, Renovate, nocna kopia, dokument z maila, polecenie na hoście, prośba"
     - Harmonogram:
         icon: mdi-calendar-clock
-        href: https://lab.home:3000/audyt/harmonogram.html
+        href: https://lab.home:3000/audyt/schedule.html
         description: "Doba i tydzień: co startuje o której, na którym hoście"
     - Luki i rozbieżności:
         icon: mdi-alert-decagram-outline
-        href: https://lab.home:3000/audyt/luki.html
+        href: https://lab.home:3000/audyt/gaps.html
         description: Gdzie opis nie zgadza się z kodem, brakuje harmonogramu albo krok jest ręczny · z filtrem
     - Panel Homepage:
         icon: mdi-view-dashboard-outline

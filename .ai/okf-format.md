@@ -1,7 +1,7 @@
 ---
 type: Guide
 description: Format of the homelab OKF knowledge cards (OKF v0.3) and the local modular-monolith extensions.
-generated: {by: claude-code/homelab, at: 2026-12-20T23:57:45Z}
+generated: {by: claude-code/homelab, at: 2026-12-23T17:43:57Z}
 ---
 # OKF cards: format (HOM-179, HOM-185, HOM-450, HOM-451, HOM-455)
 
@@ -186,7 +186,7 @@ state:
 
 #### Risk, state, publishing and host commands (HOM-1986)
 
-HOM-1990: `migrates` and the databases with `dump: pre_deploy` reach `moduly.json` of smoke, where `wdroz.py` acts on them; the other fields are read only by the validator. HOM-1987 compares `host_ops` with `policy.toml` and checks isolation. A non-empty `migrates` needs at least one database with `dump: pre_deploy`, `rollback: files+dump`, a stack in CT 101, and `mode: manual` until each of those databases has `restore_tested`. `databases: []` of `immich-power-tools` was never checked in its container: read it as unknown, not as none. Each section is optional, only for an owner with a stack; inside a section „yes” means required. An unknown key or bad value stops the generator with the file and field name.
+HOM-1990: `migrates` and the databases with `dump: pre_deploy` reach `moduly.json` of smoke, where `wdroz.py` acts on them; `published.py` of metryki writes `publish` and `tile` into the generated block of `stan.py`; `check_isolation.py` reads `state.owns` and compares `host_ops` with pve-op and `policy.toml`; the remaining fields are read only by the validator. A non-empty `migrates` needs at least one database with `dump: pre_deploy`, `rollback: files+dump`, a stack in CT 101, and `mode: manual` until each of those databases has `restore_tested`. `databases: []` of `immich-power-tools` was never checked in its container: read it as unknown, not as none. Each section is optional, only for an owner with a stack; inside a section „yes” means required. An unknown key or bad value stops the generator with the file and field name.
 
 | Field | Type | Required | Meaning | Example |
 |---|---|---|---|---|
@@ -243,15 +243,16 @@ host_ops:
 - The file is replaced **atomically**: write a `tmp` file in the same folder, then `rename` it over the old one, so a reader never sees half a file.
 - Only fields on the module's allow-list; no tokens, personal data or document content. The module masks amounts itself.
 - The file carries `schema` and `generated_at` (ISO 8601 time of the data, not of the write). Raise `generated_at` only when every source was read; after a partial failure keep the old one and add `error` with the reason.
-- Limits: file up to 8 KiB; `lines` up to 8 lines, `key-value` up to 12 pairs, `table` up to 6 × 20; one text up to 120 characters. The validator checks the size of the sample; the limits per view belong to the reader, which does not exist yet.
+- Limits: file up to 8 KiB; `lines` up to 8 lines, `key-value` up to 12 pairs, `table` up to 6 × 20; one text up to 120 characters. The validator checks the size of the sample; the reader checks the limits per view and shows an error above them.
+- Content by view: `key-value` has `pairs` (`[[name, value], …]`), `lines` has `lines` (`[text, …]`), `table` has `rows` (`[[cell, …], …]`); every value is a string.
 
-**Publishing: read rules.** Up to `max_age` after `generated_at` the tile is normal. After `max_age` Homepage shows the last value greyed, with its age. After 3 × `max_age`, for a missing file, an `error` field or a bad schema it shows an error, never zero. Without `generated_at` the freshness is unknown. A new field keeps the `schema` number, a breaking change raises it; the reader accepts N and N-1.
+**Publishing: read rules.** The reader is `metryki-stan` (`.ai/modules/metryki/kod/stan.py`, HOM-1992), for stacks in CT 101; its list of expected files (`PUBLISHED`) is generated from `publish` and `tile` by `.ai/modules/metryki/kod/published.py --write`, next to its reader and outside the generator below; `check_isolation.py` fails on every run when it differs (HOM-1996), so run the command after a change of `publish` or `tile`. Up to `max_age` after `generated_at` the tile is normal. After `max_age` Homepage shows the last value greyed, with its age. After 3 × `max_age`, for a missing file, an `error` field or a bad schema it shows an error, never zero. Without `generated_at` the freshness is unknown. A new field keeps the `schema` number, a breaking change raises it; the reader accepts N and N-1.
 
 **How runners read it.** No runner reads `.ai/` at run time (the nightly backup runs on `pve`, `hoststats` in a container, smoke from `/usr/local/lib/homelab-smoke`). `module.yaml` is the source; a generator in `.ai/platform/engine/okf/kod/` writes a data file under the runner's `deploy/` folder, installed by that runner's manifest or kept inside an installed file (the Homepage manifest is at the `pve-op` limit of 40 files, `MAX_FILES`, `.ai/platform/services/pve-op/kod/pve-op:194`). The generated file is committed in the same PR, so a change that reaches a live runner has that runner's merge class and deploy path. `.ai/platform/engine/okf/kod/service_facts.py` (run on every change) fails, never only warns, when a `module.yaml` or a generated file changed and they differ. The generator rejects `..`, absolute folders and characters unsafe in a shell, an `id` or `folder` declared twice among the `pbs` or among the `offsite` entries, and a `custom` or `before` name the runner does not define. A runner whose data file is missing or unreadable fails; it never runs with fewer entries. `service_facts.py` takes the backup facts of module copies from the generated data, not by parsing the scripts; only the runner's own entries are still read there.
 
 **One place per entry.** A runner switches in one PR (D9, no mixed mode): from then on every entry of an owner that can carry `module.yaml` comes from it, and the same key written by hand in the runner fails a test. Entries without such an owner stay in the runner: stacks and hosts with no module or platform-service card (`adguard`, `bramka`, `langfuse`, …), `updates`, `vaultwarden`, and copies no single owner writes (`/mnt/crucial/media`, used by several modules; `/mnt/crucial/zrzuty`; `/mnt/szybki`). Their `order` shares the number line of `backup.pbs`.
 
-**No `module.yaml`.** The owner adds nothing to any runner, and that is no error by itself: a module without `module.yaml` and without code in `deploy/` is invisible to the runners (no generated entry, no warning), as is an archived folder without a manifest (`ha-asus-ladowanie`). A stack or component of `policy.toml` whose owner can carry `module.yaml` is the exception: once the smoke runner has switched, the generator fails without its `smoke` and `deploy`. A module without deploy code that has checks today (`homeassistant`) needs a `module.yaml` with `smoke` only before the smoke runner switches.
+**No `module.yaml`.** The owner adds nothing to any runner, and that is no error by itself: a module without `module.yaml` and without code in `deploy/` is invisible to the runners (no generated entry, no warning), as is an archived folder without a manifest. A stack or component of `policy.toml` whose owner can carry `module.yaml` is the exception: once the smoke runner has switched, the generator fails without its `smoke` and `deploy`. A module without deploy code that has checks today (`homeassistant`) needs a `module.yaml` with `smoke` only before the smoke runner switches.
 
 ## Checks
 

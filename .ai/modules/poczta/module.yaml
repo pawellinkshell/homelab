@@ -23,8 +23,12 @@ state:
     - /opt/poczta
     - /mnt/crucial/poczta
     - /mnt/crucial/poczta-indeks
+    - /opt/pub/poczta
   shared:
     - /mnt/crucial/dokumenty/consume/poczta
   databases:
     - {service: odsiew, kind: sqlite, dump: none, restore_tested: null}
     - {service: webmail, kind: sqlite, dump: none, restore_tested: null}
+publish:
+  - {name: summary, schema: 1, path: summary.json, max_age: 1h, sample: kod/summary.sample.json}
+tile: {title: Poczta, view: key-value, from: summary}

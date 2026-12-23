@@ -125,9 +125,10 @@ Kontener `terminy` (`terminy/terminy.py`, sam Python, bez AI) czyta tekst dokume
 | Token | `/opt/paperless/sekrety/terminy/token` (700/600), montowany tylko do kontenera `terminy`; tam też token subskrypcji Claude `claude` dla kroku Claude |
 | Przebieg | co 10 min (`TERMINY_CO_ILE`): dokumenty bez terminu, jeszcze nieczytane. Pierwszy przebieg obejmuje całe archiwum. Dokument bez tekstu (OCR albo zdejmowanie hasła w toku) wraca w następnym przebiegu |
 | Zapis | `PATCH /api/documents/<id>/` tylko z polami własnymi; pole z wartością nigdy nie jest zmieniane, dokument z ustawionym terminem jest pomijany |
-| Błąd zapisu | dokument, którego Paperless nie pozwolił zmienić, nie zatrzymuje przebiegu: błąd jest na kafelku (⚠️), a dokument wraca w następnym przebiegu |
-| Stan | `/opt/paperless/stan/terminy.json` (terminy na 30 dni, po terminie, gotowe wiersze raportu, błąd) i `terminy-przetworzone.json` (przeczytane dokumenty i wersja reguł). Czytają go tylko do odczytu: hoststats (`GET /api/terminy`, kafelek i linia „Terminy” na stronie Start) i `poczta-odsiew` (początek raportu dziennego na iPhone'a) |
-| Alarm | termin minął, a „Załatwione” nie jest zaznaczone: ⚠️ na kafelku i w stanie ogólnym, „dokumenty po terminie: N” w tytule raportu |
+| Błąd zapisu | dokument, którego Paperless nie pozwolił zmienić, nie zatrzymuje przebiegu: kafelek „Stan modułów” pokazuje „Zapis: błąd”, linia „Terminy” na stronie Start ⚠️, a dokument wraca w następnym przebiegu |
+| Stan | `/opt/paperless/stan/terminy.json` (terminy na 30 dni, po terminie, gotowe wiersze raportu, błąd) i `terminy-przetworzone.json` (przeczytane dokumenty i wersja reguł). `terminy.json` czyta spoza modułu tylko `poczta-odsiew` (tylko do odczytu, początek raportu dziennego na iPhone'a) |
+| Publikacja | po każdym przebiegu `terminy` zapisuje atomowo `/opt/pub/paperless/summary.json` ([HOM-1994](https://linear.app/pawel-linkshell-homelab/issue/HOM-1994)): liczba dokumentów w archiwum, po terminie i na 30 dni, najbliższa data, stan zapisu, nazwy kroków z błędem i liczniki paragonów. Bez tytułów, nadawców, kwot, akcji, numerów i treści błędów. Nieudany przebieg zostawia poprzednią datę danych i dopisuje błąd, wtedy kafelek nie pokazuje liczb. Czyta to `metryki-stan`: wiersz „Dokumenty” kafelka „Stan modułów”, linia „Terminy” na stronie Start i czujniki Home Assistanta. Wzór pliku: [`summary.sample.json`](summary.sample.json) |
+| Alarm | termin minął, a „Załatwione” nie jest zaznaczone: ⚠️ w linii „Terminy” i w stanie ogólnym na stronie Start, liczba na kafelku „Stan modułów”, „dokumenty po terminie: N” w tytule raportu |
 
 Reguły, w kolejności (wygrywa pierwsza, która znajdzie datę):
 
@@ -251,7 +252,7 @@ Wbudowane AI Paperlessa 3.4 (ustawienia → AI) tylko podpowiada w oknie edycji,
 | Firefly III | `stan/paragony/kolejka.json` (źródło `skan`, numer dokumentu, data, kwota, słowo sklepu, gotówka) czyta tylko do odczytu kontener `dokumenty` w `/opt/firefly`. Wynik czyta krok tylko do odczytu z `/opt/firefly/stan/dokumenty.json` i sam wpisuje pole „Firefly” (tylko puste) i tag `firefly`: konto `dopasowanie` ma na dokumentach z właścicielem prawo zmiany nadawane skryptem `konto-podgladu.py` (HOM-1969), a kod zmienia tylko te pola |
 | Poprawki | notatka z linią `kategoria: <nr albo nazwa> = <kategoria>` w dokumencie z tagiem `paragon` zmienia słownik (źródło `wlasciciel`) i wszystkie pozycje o tej nazwie; odpowiedź notatką; każda notatka raz |
 | Nieudane próby | zła odpowiedź: po 3 próbach dokument jest pomijany (`proby` w `stan/paragony/paragony.json`); błąd Claude'a i limit nie są próbą |
-| Stan | `stan/paragony/paragony.json`; skrót w `terminy.json` pod kluczem `paragony` (hoststats `GET /api/paragony`, kafelek „Paragony”), linie 🧾 w raporcie dziennym |
+| Stan | `stan/paragony/paragony.json`; skrót w `terminy.json` pod kluczem `paragony`, same liczniki w wierszu „Paragony” publikowanego `summary.json` (kafelek „Stan modułów”), linie 🧾 w raporcie dziennym |
 
 Wiersz `result` z odpowiedzi Claude Code czyta w obu krokach (ocr-ai i paragony) jedna funkcja, `ocr_ai.wynik_strumienia`.
 
@@ -319,7 +320,7 @@ Integracja `paperless_ngx` w Home Assistancie (VM 100) i czujniki terminów. Opi
 |---|---|
 | Konto | `ha` z [`konto-podgladu.py`](konto-podgladu.py) z `KONTO=ha` (Django shell; tworzy brakujące, uprawnienia zawsze resetuje do listy w skrypcie): `view_document`, `view_tag`, `view_correspondent`, `view_documenttype`, bez hasła i bez `staff` (czujniki stanu `/api/status` → 403, celowo). Workflow **„Home Assistant: podgląd liczników”** daje kontu podgląd każdego nowego dokumentu |
 | Token | `/opt/paperless/sekrety/ha/token` (700/600); wartość tylko tam i w konfiguracji integracji w HA |
-| Terminy | HA czyta `GET http://192.168.51.26:8080/api/terminy/ha` z hoststats (stos homepage, bez tokenu, tylko liczby i opisy): `n_po_terminie`, `n_30_dni`, `najblizszy_termin`, `najblizszy_opis`, `po_terminie_opis`, `aktualne` (false, gdy usługa `terminy` stoi albo zgłasza błąd). Przed pierwszym przebiegiem `terminy` liczby są `null` |
+| Terminy | HA czyta `GET http://192.168.51.26:8080/api/terminy/ha` z hoststats (stos homepage, bez tokenu, tylko liczby i opisy): `n_po_terminie`, `n_30_dni`, `najblizszy_termin`, `najblizszy_opis`, `po_terminie_opis`, `aktualne` (false, gdy dane są stare albo zapis do Paperlessa się nie udał). Opisy nie zawierają tytułów ani kwot. Przed pierwszym przebiegiem `terminy` i po nieudanym przebiegu, do następnego udanego, liczby są `null` |
 
 ```bash
 cd /opt/paperless
@@ -534,8 +535,8 @@ Każdy dokument z terminem ma cztery pola (w dokumencie: zakładka **Szczegóły
 
 Jak z tego korzystać:
 
-1. **Zobacz, co czeka.** Kafelek **Terminy z dokumentów** na Homepage (Dokumenty → Dokumenty i terminy) pokazuje terminy na 30 dni i te po terminie. To samo jest na początku porannego raportu na iPhonie. W Paperless: widok **Terminy otwarte** (menu po lewej, **Widoki**).
-2. **Załatw sprawę i zaznacz „Załatwione”** w dokumencie. Bez tego dokument po terminie zostaje jako alarm: ⚠️ na kafelku, „Terminy” na stronie Start i „dokumenty po terminie” w tytule raportu.
+1. **Zobacz, co czeka.** Kafelek **Terminy z dokumentów** na Homepage (Dokumenty → Dokumenty i terminy) otwiera listę w Paperless: widok **Terminy otwarte** (menu po lewej, **Widoki**). Ile ich jest, pokazuje kafelek **Stan modułów** (wiersze „Dokumenty”), bez tytułów i kwot. Lista z tytułami jest też na początku porannego raportu na iPhonie.
+2. **Załatw sprawę i zaznacz „Załatwione”** w dokumencie. Bez tego dokument po terminie zostaje jako alarm: ⚠️ w linii „Terminy” na stronie Start i „dokumenty po terminie” w tytule raportu.
 3. **Popraw, gdy reguła się pomyliła.** Zmień pole **Termin** albo **Akcja**. Reguły nigdy nie nadpisują pola, które ma już wartość. Termin niepotrzebny: zaznacz „Załatwione”.
 4. **Dodaj termin ręcznie**, gdy reguły go nie znalazły: w dokumencie **Pola własne → Termin** i wpisz datę. Przypomnienia działają tak samo.
 
@@ -574,7 +575,7 @@ Zwykły OCR (Tesseract) nie czyta pisma ręcznego. Takie dokumenty czyta Claude 
 Home Assistant pokazuje liczniki Paperlessa i terminy z dokumentów, a gdy termin minie bez „Załatwione”, wysyła powiadomienie na iPhone'a ([HOM-164](https://linear.app/pawel-linkshell-homelab/issue/HOM-164)).
 
 - **Liczniki** (integracja Paperless-ngx): wszystkie dokumenty, dokumenty w skrzynce (tag `skrzynka`), tagi, typy, korespondenci, miejsce na dysku i dostępna aktualizacja Paperlessa. Odświeżanie co 2 minuty.
-- **Terminy** (z [Terminów i przypomnień](#terminy-i-przypomnienia)): `sensor.dokumenty_po_terminie` (liczba) i `sensor.najblizszy_termin_z_dokumentow` (data; w atrybutach opis, np. „20.11 opłacić 1 234,50 zł — Polisa OC”). Odświeżanie co 10 minut.
+- **Terminy** (z [Terminów i przypomnień](#terminy-i-przypomnienia)): `sensor.dokumenty_po_terminie` (liczba) i `sensor.najblizszy_termin_z_dokumentow` (data; w atrybutach opis, np. „20.11 termin z dokumentu”, bez tytułu i kwoty; szczegóły w Paperless). Odświeżanie co 10 minut.
 - **Powiadomienie**: przychodzi, gdy liczba dokumentów po terminie rośnie. Po zaznaczeniu „Załatwione” liczba spada i nic nie przychodzi. Poranny raport poczty dalej przypomina o wszystkich zaległych.
 - Konto `ha` w Paperlessie ma tylko podgląd. Czujniki stanu Paperlessa (baza, indeks, Celery, Redis…) są celowo niedostępne: wymagają konta administratora.
 

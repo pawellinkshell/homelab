@@ -32,7 +32,7 @@ class ZapiszUzycie(unittest.TestCase):
         # the line format is fixed (claude-usage, langfuse-zrodla read it)
         k.zapisz_uzycie(self.d, "pytania", RES, "haiku")
         (e,) = linie(self.d)
-        self.assertEqual(list(e), ["ts", "service", "model", "tokens", "total_cost_usd"])
+        self.assertEqual(list(e), ["ts", "service", "model", "tokens", "tokens_by_model", "total_cost_usd"])
         self.assertEqual((e["service"], e["model"], e["tokens"], e["total_cost_usd"]),
                          ("pytania", "claude-sonnet-5-5", 115, 0.02))
         self.assertTrue(e["ts"].endswith("+00:00"), e["ts"])
@@ -45,17 +45,41 @@ class ZapiszUzycie(unittest.TestCase):
     def test_model_z_argumentu_bez_model_usage(self):
         k.zapisz_uzycie(self.d, "x", {"usage": {"output_tokens": 3}}, "haiku")
         (e,) = linie(self.d)
-        self.assertEqual((e["model"], e["tokens"], e["total_cost_usd"]), ("haiku", 3, 0.0))
+        self.assertEqual((e["model"], e["tokens"], e["total_cost_usd"]), ("haiku", 3, None))
+        self.assertEqual(e["tokens_by_model"]["haiku"]["output_tokens"], 3)
 
     def test_brak_danych(self):
         k.zapisz_uzycie(self.d, "x", {"usage": "zle", "total_cost_usd": None})
         (e,) = linie(self.d)
-        self.assertEqual((e["model"], e["tokens"], e["total_cost_usd"]), ("", 0, 0.0))
+        self.assertEqual((e["model"], e["tokens"], e["total_cost_usd"]), ("", 0, None))
 
     def test_nigdy_nie_rzuca(self):
         k.zapisz_uzycie(os.path.join(self.d, "nie-ma"), "x", RES)
-        k.zapisz_uzycie(self.d, "x", {"total_cost_usd": "abc"})
+        k.zapisz_uzycie(self.d, "x", {"usage": {"input_tokens": "abc"}})
         self.assertFalse(os.path.exists(os.path.join(self.d, "claude-koszty.jsonl")))
+
+
+class MissingCost(unittest.TestCase):
+    """HOM-2010 A3: no cost is null, never 0, with the raw tokens of every model."""
+    setUp = ZapiszUzycie.setUp
+
+    def test_missing_cost_is_null_and_zero_stays_zero(self):
+        for cost in ({"total_cost_usd": None}, {}, {"total_cost_usd": True}, {"total_cost_usd": "abc"}):
+            k.zapisz_uzycie(self.d, "x", dict({"usage": RES["usage"]}, **cost), "m")
+        k.zapisz_uzycie(self.d, "x", {"total_cost_usd": 0})
+        self.assertEqual([e["total_cost_usd"] for e in linie(self.d)], [None] * 4 + [0.0])
+        self.assertEqual(linie(self.d)[0]["tokens_by_model"], {"m": RES["usage"]})
+
+    def test_raw_tokens_per_model_and_kind(self):
+        k.zapisz_uzycie(self.d, "x", {"total_cost_usd": None, "usage": RES["usage"], "modelUsage": {
+            "a": {"inputTokens": 1, "cacheCreationInputTokens": 2, "cacheReadInputTokens": 3, "outputTokens": 4},
+            "b": {"inputTokens": 5}}})
+        (e,) = linie(self.d)
+        self.assertEqual(e["tokens_by_model"], {
+            "a": {"input_tokens": 1, "cache_creation_input_tokens": 2, "cache_read_input_tokens": 3,
+                  "output_tokens": 4},
+            "b": {"input_tokens": 5, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0,
+                  "output_tokens": 0}})
 
 
 class Kopie(unittest.TestCase):

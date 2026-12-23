@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Unit tests for poczta.py (HOM-123). Run: python3 .ai/modules/poczta/kod/test_poczta.py"""
+import datetime
 import importlib.util
 import json
 import os
@@ -15,8 +16,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 def load(tmp):
     env = {"POCZTA_SEKRETY": os.path.join(tmp, "sekrety"), "POCZTA_STAN": os.path.join(tmp, "stan"),
            "POCZTA_DANE": os.path.join(tmp, "poczta"), "POCZTA_MS_CLIENT_ID": "cid-123",
-           "POCZTA_CO_ILE": "300"}
-    for d in ("sekrety", "stan", "poczta"):
+           "POCZTA_CO_ILE": "300", "POCZTA_PUB": os.path.join(tmp, "pub")}
+    for d in ("sekrety", "stan", "poczta", "pub"):
         os.makedirs(os.path.join(tmp, d), exist_ok=True)
     with mock.patch.dict(os.environ, env):
         spec = importlib.util.spec_from_file_location("poczta", os.path.join(HERE, "poczta.py"))
@@ -210,6 +211,86 @@ class ConfigTest(unittest.TestCase):
                                  for l in lines))
         for word in ("capgemini", "allianz"):
             self.assertNotIn(word, text.lower())
+
+
+NOW = 1_800_000_000
+
+
+class SummaryTest(Base):
+    """The published summary.json (HOM-1995)."""
+
+    def accounts(self, **changed):
+        ok = {"wynik": "ok", "ostatni_sukces": NOW - 60, "wiadomosci": 17117, "bledy_z_rzedu": 0}
+        return {**{k: dict(ok, konto=k) for k in self.p.ACCOUNTS}, **changed}
+
+    def summary(self, triage=None, **changed):
+        return self.p.summary(self.accounts(**changed), triage, NOW)
+
+    def test_only_allowed_fields_pass(self):
+        """A1: addresses, senders, subjects and unknown keys of the state files never get out."""
+        leak = "jan@example.com"
+        triage = {"ts": NOW, "co_ile": 600, "blad": leak, "temat": leak, "dzis": {"szum": 26, leak: 3, "wazne": leak},
+                  "raport": {"blad": leak, "nadawca": leak}}
+        got = self.summary(triage, wp={"wynik": "blad", "blad": leak, "konto": leak, "login": leak,
+                                       "ostatni_sukces": NOW - 600, "wiadomosci": leak},
+                           gmail={"wynik": "ok", "ostatni_sukces": NOW, "wiadomosci": leak, "temat": leak})
+        self.assertEqual(set(got), {"schema", "pairs", "generated_at", "error"})
+        self.assertNotIn("example", json.dumps(got))
+        self.assertEqual([name for name, _ in got["pairs"]],
+                         ["WP", "Gmail", "Gmail 2", "Gmail 3", "Outlook", "Hotmail", "Odsiew",
+                          "Dziś, ważniejsze", "Dziś, pozostałe", "Raport"])
+        rows = dict(got["pairs"])
+        self.assertEqual((rows["Odsiew"], rows["Dziś, ważniejsze"], rows["Dziś, pozostałe"], rows["Raport"]),
+                         ("❌ błąd oceny", "brak", "26 szum", "⚠️ błąd wysyłki"))
+
+    def test_one_failed_account_keeps_the_others(self):
+        """A2; the failure also stays visible while the next try of that account runs."""
+        for state in ({"wynik": "blad", "bledy_z_rzedu": 1}, {"wynik": "w-toku", "bledy_z_rzedu": 1},
+                      {"wynik": "brak-sekretu"}):
+            got = self.summary(outlook={**state, "ostatni_sukces": NOW - 7200, "wiadomosci": 5})
+            rows = dict(got["pairs"])
+            self.assertEqual(got["error"], "błąd synchronizacji: Outlook")
+            self.assertTrue(rows["Outlook"].startswith("błąd, ostatnio OK "), rows)
+            for name in ("WP", "Gmail", "Hotmail"):
+                self.assertRegex(rows[name], r"^OK \d\d\.\d\d \d\d:\d\d · 17 117 wiad\.$")
+
+    def test_date_is_the_oldest_success(self):
+        got = self.summary(hotmail={"wynik": "ok", "ostatni_sukces": NOW - 9000, "wiadomosci": 1},
+                           gmail2={"wynik": "nieuzywane", "ostatni_sukces": 5},
+                           gmail3={"wynik": "brak-sekretu"})
+        date = datetime.datetime.fromisoformat(got["generated_at"])
+        self.assertEqual((date.timestamp(), date.utcoffset()), (NOW - 9000, datetime.timedelta(0)))
+        self.assertNotIn("error", got)
+        self.assertEqual(dict(got["pairs"])["Gmail 2"], "nieużywane")
+        self.assertEqual(dict(got["pairs"])["Gmail 3"], "czeka na konfigurację")
+        self.assertNotIn("generated_at", self.summary(wp=None))      # a missing state is never fresh
+        self.assertNotIn("generated_at", self.p.summary({}, None, NOW))
+
+    def test_texts_fit_the_contract(self):
+        labels = [key for key, _ in self.p.TRIAGE_FIRST + self.p.TRIAGE_REST]
+        bad = {k: {"wynik": "blad"} for k in self.p.ACCOUNTS}
+        got = self.p.summary(bad, {"ts": 1, "dzis": dict.fromkeys(labels, 10 ** 9)}, NOW)
+        self.assertLessEqual(len(got["pairs"]), 12)
+        self.assertLessEqual(max(len(text) for pair in got["pairs"] + [[got["error"]]] for text in pair), 120)
+        self.assertIn("nie działa", dict(got["pairs"])["Odsiew"])
+
+    def test_publish_replaces_the_file_and_never_raises(self):
+        for name, state in self.accounts().items():
+            self.p.zapisz_json(os.path.join(self.tmp, "stan", f"{name}.json"), state)
+        self.p.publish(lambda: NOW)
+        self.assertEqual(os.listdir(self.p.PUB_DIR), ["summary.json"])
+        with open(os.path.join(self.p.PUB_DIR, "summary.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f), json.loads(json.dumps(self.summary())))
+        for broken in ({"zapisz_json": mock.Mock(side_effect=OSError("full"))},
+                       {"summary": mock.Mock(side_effect=TypeError("bad state"))}):
+            with mock.patch.multiple(self.p, **broken):
+                self.p.publish(lambda: NOW)
+
+    def test_only_the_sync_container_mounts_its_own_folder(self):
+        with open(os.path.join(HERE, "docker-compose.yml"), encoding="utf-8") as f:
+            compose = f.read()
+        self.assertEqual(compose.count("source: /opt/pub/poczta\n"), 1)
+        self.assertEqual(compose.count("source: /opt/pub"), 1)
 
 
 class WebmailConfigTest(unittest.TestCase):

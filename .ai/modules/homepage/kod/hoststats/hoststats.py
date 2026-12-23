@@ -14,9 +14,10 @@ a przeglądarka z otwartym panelem mogła odczytać podsumowanie.
 
 Pliki stanu aplikacji z CT 101 (HOM-367): wątek stan_collector co minutę pobiera
 HOSTSTATS_STAN_URL (metryki-stan w CT 101) i zapisuje pliki w HOSTSTATS_STAN_KOPIA; czytniki
-poczty, banku, terminów, zrzutów i zdrowia czytają tę kopię jak dawniej montowane katalogi.
+banku, zrzutów i zdrowia czytają tę kopię jak dawniej montowane katalogi.
 
 Zdrowie (HOM-278): GET /api/zdrowie — ostatnie udane pobranie z każdego źródła.
+Modules (HOM-1992): GET /api/moduly — the state every module publishes, one tile for all.
 Zrzuty baz przed kopią poza domem (HOM-250): GET /api/zrzuty. Kopia poza domem (HOM-251):
 GET /api/poza-domem. Karty sieciowe Lenovo (HOM-649): GET /api/lacze. Ostatni vzdump (HOM-444): GET /api/vzdump — ten sam odczyt i progi co linia kopii w /api/summary.
 Podsumowanie (HOM-138): GET /api/summary — jedna linia na obszar (hosty, sieć, kopia, aktualizacje,
@@ -26,8 +27,7 @@ Dostępność ASUS-a dla Gatusa (HOM-308): GET /api/asus/dostepnosc/<pve|pbs>; o
 dostaje wyniki wpychane (asus_gatus_pusher), tylko gdy ASUS działa albo jest okno backupu;
 od HOM-609 także ping CT 201 (kopia iPhone'a na ASUS-ie).
 Zwięzłe kafelki (HOM-242): GET /api/asus/wiersze, /api/pbs (dane PBS zapamiętane nocą, własny token
-HOSTSTATS_PBS_TOKEN_*), /api/pbs/grupa/<id>, /api/terminy/wiersze i strony /szczegoly/<pozycja>.
-Paragony (HOM-331): GET /api/paragony — liczby automatu paragonów z terminy.json.
+HOSTSTATS_PBS_TOKEN_*), /api/pbs/grupa/<id> i strony /szczegoly/<pozycja>.
 Panel „Dom” (HOM-245): GET /api/dom — jedna linia stanu aplikacji rodziny z sond Gatusa.
 
 Do zrobienia dla mnie (HOM-244): GET /api/dla-mnie — co czeka na właściciela (Linear, GitHub, terminy,
@@ -68,8 +68,8 @@ from dziedziny.kopie import (  # noqa: E402
 from dziedziny.podsumowanie import (  # noqa: E402
     HOST_NAMES, agents_render, dla_collector, dla_render, summary_render, vzdump_render)
 from dziedziny.uslugi import (  # noqa: E402
-    dom_render, fin_balances, fin_banks, fin_loans, fin_loans_summary, fin_render, health_render, mail_render,
-    receipts_render, spliit_render, term_ha, term_render, term_rows)
+    dom_render, fin_balances, fin_banks, fin_loans, fin_loans_summary, fin_render, health_render,
+    modules_render, spliit_render, term_ha)
 from dziedziny.wspolne import PANEL_ORIGINS, STAN_URL, cors, db, logo_svg, stan_collector  # noqa: E402
 
 # --- kafelki kontenerów LXC ------------------------------------------------------------
@@ -109,8 +109,6 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_raw(*chart_page(self.path))
         if parts == ["api", "router"]:
             return self._send(200, router_render())
-        if parts == ["api", "poczta"]:
-            return self._send(200, mail_render())
         if parts == ["api", "finanse"]:
             return self._send(200, fin_render())
         if parts == ["api", "finanse", "banki"]:
@@ -131,20 +129,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, dumps_render())
         if parts == ["api", "zdrowie"]:
             return self._send(200, health_render())
+        if parts == ["api", "moduly"]:
+            return self._send(200, modules_render())
         if parts == ["api", "dom"]:
             return self._send(200, dom_render())
         if parts == ["api", "poza-domem"]:
             return self._send(200, offsite_render())
         if parts == ["api", "vzdump"]:
             return self._send(200, vzdump_render())
-        if parts == ["api", "terminy"]:
-            return self._send(200, term_render())
-        if parts == ["api", "terminy", "wiersze"]:
-            return self._send(200, term_rows())
         if parts == ["api", "spliit"]:
             return self._send(200, spliit_render())
-        if parts == ["api", "paragony"]:
-            return self._send(200, receipts_render())
         if parts == ["api", "asus", "wiersze"]:
             return self._send(200, host_rows("asus"))
         if len(parts) == 4 and parts[:3] == ["api", "asus", "dostepnosc"] and parts[3] in ASUS_PORTS:

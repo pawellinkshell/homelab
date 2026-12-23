@@ -395,14 +395,21 @@ def noclegi(stan, now, ask, dane=None, budzet=NOCLEGI_WYWOLAN):
             break
         p = propozycje[i]
         wynik["wywolania"] += 1
+        cost = None
         try:
             tekst, usage = ask(SYSTEM_NOCLEGI, zapytanie_noclegu(p["oferta"], osoby), NARZEDZIA)
+            cost = usage.get("cost")
             hotel = odpowiedz_noclegu(tekst)
         except Exception as e:  # noqa: BLE001 - one candidate; the next pass may retry it
             wynik["bledy"] += 1
             wynik["ostatni_blad"] = f"{type(e).__name__}: {e}"[:160]
             continue
-        wynik["koszt"] = round((wynik.get("koszt") or 0) + (usage.get("cost") or 0), 4)
+        finally:   # a call without a cost, also a failed one, is unknown, not 0 (HOM-2010)
+            if cost is None:
+                wynik.setdefault("koszt", None)
+                wynik["calls_without_cost"] = wynik.get("calls_without_cost", 0) + 1
+            else:
+                wynik["koszt"] = round((wynik.get("koszt") or 0) + cost, 4)
         if hotel is None:
             wynik["brak"] += 1
             propozycje[i] = dict(p, hotel=None)

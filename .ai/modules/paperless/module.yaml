@@ -23,7 +23,11 @@ state:
   owns:
     - /opt/paperless
     - /mnt/crucial/dokumenty
+    - /opt/pub/paperless
   shared: []
   databases:
     - {service: db, kind: postgres, dump: pre_deploy, restore_tested: null, files: {service: webserver, path: /usr/src/paperless/media}}
     - {service: terminy, kind: sqlite, dump: none, restore_tested: null}
+publish:
+  - {name: summary, schema: 1, path: summary.json, max_age: 30m, sample: kod/summary.sample.json}
+tile: {title: Dokumenty, view: key-value, from: summary}

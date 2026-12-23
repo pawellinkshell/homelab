@@ -480,7 +480,7 @@ class TestMetrics(Base):
         self.assertEqual(m["wlasciciel"], {"zadania": 4, "z_prosba": 2, "pct": 50.0,
                                            "powody": {"merge klasy C": 1, "czerwone CI": 1}})
         self.assertEqual(m["koszt"], {"przeglad_usd_na_pr": 1.25, "zadanie_usd_na_pr": 3.0,
-                                      "zadania_z_kosztem": 1})
+                                      "zadania_z_kosztem": 1, "reviews_without_cost": 0})
         prev = zd.metrics(self.sample(), start - zd.dt.timedelta(days=7), start)
         self.assertEqual(prev["fpy"], {"prs": 1, "pierwszy_raz": 0, "pct": 0.0})
         self.assertIsNone(prev["poprawki"]["na_pr"])
@@ -489,6 +489,19 @@ class TestMetrics(Base):
         self.assertIn("↑ +66,7 pp, lepiej", text)
         self.assertIn("merge klasy C: 1, czerwone CI: 1", text)
         self.assertIn("całe zadanie 3,00 USD", text)
+
+    def test_reviews_without_cost_are_counted_not_zero(self):  # HOM-2010
+        _, start, end = zd.week_bounds("2026-W47")
+        for data, avg, missing in (
+                ([{"cost_usd": None}], None, 1), ([{}], None, 1), ([{"cost_usd": 0}], None, 1),
+                ([{"cost_usd": 0, "etap": "S2"}], 0, 0), ([{"cost_usd": 0.5}, {"cost_usd": None}], 0.5, 1),
+                ([{"cost_usd": 0.5, "steps_without_cost": 1}], 0.5, 1)):
+            evs = [self.ev("REVIEW_PASS", "HOM-1", "17", pr=1, run=str(i), **d) for i, d in enumerate(data)]
+            m = zd.metrics(evs + [self.ev("PR_MERGED", "HOM-1", "18", pr=1, sha="x")], start, end)
+            self.assertEqual((m["koszt"]["przeglad_usd_na_pr"], m["koszt"]["reviews_without_cost"]), (avg, missing))
+            self.assertEqual("przeglądy bez kosztu: 1" in zd.render(m, None, "T"), bool(missing))
+        del m["koszt"]["reviews_without_cost"]  # a metrics file from before HOM-2010
+        zd.render(m, None, "T")
 
     def test_top5_section(self):
         _, start, end = zd.week_bounds("2026-W47")
@@ -625,6 +638,8 @@ class TestKaizenRalph(Base):
         self.assertEqual(self.kr([".ai/modules/homepage/kod/config/services.yaml"])["ralph"], 1)
         self.assertEqual(self.kr([".ai/modules/homepage/kod/audyt/fabryka.html"])["kaizen"], 1)
         self.assertEqual(self.kr([".ai/modules/homepage/kod/audyt-budowa/buduj.py"])["kaizen"], 1)  # HOM-1712
+        self.assertEqual(self.kr([".ai/platform/services/audit/kod/www/factory.html"])["kaizen"], 1)  # HOM-2007
+        self.assertEqual(self.kr([".ai/platform/services/audit/kod/build.py"])["kaizen"], 1)
         self.assertEqual(self.kr([".ai/modules/paperless/kod/docker-compose.yml"])["ralph"], 1)  # D12 stack code
         self.assertEqual(self.kr([".ai/platform/services/s/agent/agent.yaml"])["kaizen"], 1)  # not a card
         # mixed: one product path makes it Ralph

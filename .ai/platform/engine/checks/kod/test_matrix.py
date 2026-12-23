@@ -312,6 +312,25 @@ class TestSelection(unittest.TestCase):
         ids = [t["id"] for t in matrix.types_for(M, [".ai/platform/policies/pr-loop.md"])]
         self.assertNotIn("model-prompt", ids)
 
+    def test_iphone_kopia_needs_no_pve_op_smoke(self):  # HOM-1973: owner-installed on ASUS and CT 201
+        def of(*paths):
+            types = matrix.types_for(M, paths)
+            return ({oid for oid, _, _ in matrix.oracles_for(M, types)},
+                    {tid: row for tid, row in matrix.review_rows(types)})
+
+        oids, rows = of(".ai/modules/iphone-kopia/kod/asus/install.sh")
+        self.assertNotIn("deploy-smoke", oids)
+        self.assertNotIn("app-stack", rows)
+        self.assertIn("no smoke check and no pve-op manifest entry are required", rows["app-stack-owner-install"])
+        self.assertLessEqual({"manifests", "syntax", "deploy-docs", "stack-path-tests"}, oids)
+        for other in (".ai/modules/firefly/kod/x.sh", ".ai/modules/iphone-kopia-x/kod/x.sh"):
+            with self.subTest(other):
+                oids, rows = of(other)
+                self.assertIn("deploy-smoke", oids)
+                self.assertIn("app-stack", rows)
+                self.assertNotIn("app-stack-owner-install", rows)
+        self.assertIn("app-stack", of(".ai/modules/iphone-kopia/kod/x.sh", ".ai/modules/firefly/kod/x.sh")[1])
+
     def test_exclude_keep(self):  # HOM-869: exclude_keep wins over exclude, paths still needed
         m = {"types": [{"id": "t", "paths": ["a/*"], "exclude": ["a/b/*"], "exclude_keep": ["a/b/k/*"]}]}
         self.assertEqual([t["id"] for t in matrix.types_for(m, ["a/b/k/x"])], ["t"])

@@ -40,6 +40,7 @@ import urllib.request
 URL = os.environ.get("TERMINY_PAPERLESS_URL", "http://webserver:8000")
 TOKEN_PLIK = os.environ.get("TERMINY_TOKEN_PLIK", "/sekrety/token")
 STAN = os.environ.get("TERMINY_STAN", "/stan")
+PUB_DIR = os.environ.get("TERMINY_PUB", "/pub")   # published summary (HOM-1994): this module's folder only
 CO_ILE = int(os.environ.get("TERMINY_CO_ILE", "600"))   # s between passes
 WERSJA_REGUL = 2     # raise after a rule change: documents without Termin are read again
                      # (2: HOM-166 tags do-claude, so every document is read once more)
@@ -594,7 +595,51 @@ def krok(now=None, api=api):
         s = wczytaj_json(path) or {}
         s.update({"blad": f"{type(e).__name__}: {str(e)[:160]}", "blad_ts": now, "co_ile": CO_ILE})
     zapisz_json(path, s)
+    publish(s)
     return s
+
+
+STEPS = (("daty", "daty"), ("paragony", "paragony"), ("ocr_ai", "OCR"), ("claude", "Claude"))
+
+
+def receipts_line(p):
+    if p.get("wlaczone") is False:
+        return "wyłączone"
+    counts = [p.get(k) for k in ("paragony", "do_sprawdzenia", "w_firefly", "odczytane")]
+    if any(type(n) is not int for n in counts):
+        return "błąd odczytu"
+    return "{} · {} do sprawdzenia · {} w Firefly · dziś odczytane {}".format(*counts)
+
+
+def summary(s):
+    """The published file: only counts, one date and fixed texts. Titles, amounts, actions, ids and
+    error texts stay in the private terminy.json. Homepage reads the labels „Po terminie”,
+    „W 30 dni”, „Najbliższy termin” and „Zapis” (hoststats term_state): change them together."""
+    if not s.get("ts"):
+        return {"schema": 1, "pairs": [], "error": "jeszcze bez udanego przebiegu"}
+    soon = s["najblizsze"]
+    failed_steps = [name for key, name in STEPS if (s.get(key) or {}).get("blad")]
+    out = {"schema": 1, "pairs": [
+        ["W archiwum", str(int(s["dokumenty"]))],
+        ["Po terminie", str(len(s["po_terminie"]))],
+        [f"W {OKNO} dni", str(len(soon))],
+        ["Najbliższy termin", datetime.date.fromisoformat(soon[0]["termin"]).isoformat() if soon else "brak"],
+        ["Zapis", "błąd" if s.get("blad") else "OK"],
+        ["Kroki z błędem", ", ".join(failed_steps) or "brak"],
+        ["Paragony", receipts_line(s.get("paragony") or {})]],
+        "generated_at": datetime.datetime.fromtimestamp(
+            s["ts"], datetime.timezone.utc).isoformat(timespec="seconds")}
+    if s.get("blad_ts"):   # the whole pass failed; a successful pass writes a state without this key
+        out["error"] = "nie udał się ostatni przebieg"
+    return out
+
+
+def publish(s):
+    """A failure is only logged: the pass itself is done, and the reader sees the old file age."""
+    try:
+        zapisz_json(os.path.join(PUB_DIR, "summary.json"), summary(s))
+    except Exception as e:
+        print(f"summary.json: BŁĄD {type(e).__name__}", flush=True)
 
 
 def daty(docs, now, api):

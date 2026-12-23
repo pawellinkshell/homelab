@@ -71,6 +71,12 @@ def model_ms(raw):
     return ms
 
 
+def step_cost(outs):
+    """The step's `costUsd`; 0 with used tokens is a missing price, so None = unknown (HOM-773, HOM-2010)."""
+    cost = outs.get("costUsd")
+    return None if not cost and any((outs.get("tokens") or {}).values()) else cost
+
+
 def convert(run):
     steps, events = [], []
     for st in run.get("steps") or []:
@@ -80,7 +86,7 @@ def convert(run):
         steps = [s for s in steps if s["id"] != st["id"]]  # a repeated node: the last round counts
         events = [e for e in events if e["stepId"] != st["id"]]
         steps.append({"id": st["id"], "name": st.get("name"), "status": st.get("status"),
-                      "costUsd": outs.get("costUsd") or 0, "startedAt": st.get("startedAt"),
+                      "costUsd": step_cost(outs), "startedAt": st.get("startedAt"),
                       "finishedAt": st.get("finishedAt")})
         raw = ""
         if outs.get("resultFile"):

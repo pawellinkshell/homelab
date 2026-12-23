@@ -54,7 +54,7 @@ events:
     producer: paperless
   - name: paperless.deadline.updated
     context: documents
-    carrier: file /opt/paperless/stan/terminy.json (terminy), read-only mounts in metryki (copied by metryki-stan to CT 109, hoststats /api/terminy for the Homepage tile and /api/terminy/ha for Home Assistant) and in poczta odsiew (/terminy-stan, daily phone report)
+    carrier: file /opt/paperless/stan/terminy.json (terminy), read-only mount in poczta odsiew (/terminy-stan, daily phone report); counts only in /opt/pub/paperless/summary.json, read by metryki-stan for hoststats in CT 109 (tile „Stan modułów”, /api/terminy/ha for Home Assistant)
     producer: paperless
     consumers: [poczta]
     consumer_services: [homepage]

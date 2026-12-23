@@ -197,6 +197,7 @@ ssh pve-op deploy orca        # instalacja, daemon-reload, restart usług z mani
 |---|---|---|
 | `orca` | CT 104 | restart `orca-rejestr` i `caddy` przy zmianie ich plików; timery `homelab-npm-update`, `homelab-repo-sync`, `homelab-tmp-clean` (HOM-848) |
 | `update-report` | `pve` | timer `update-report` |
+| `audit` | CT 107 | strony audytu w `/etc/caddy/audit/` ([HOM-2007](https://linear.app/pawel-linkshell-homelab/issue/HOM-2007)), bez usług i bez restartu |
 | `glances` | `pve` | restart `glances-api@192.168.51.10` |
 | `straznik-lacza` | `pve` | timer `straznik-lacza` (co minutę, [HOM-475](https://linear.app/pawel-linkshell-homelab/issue/HOM-475)) |
 | `vzdump-check` | `pve` | timer `vzdump-check`; nakładka na `immich-library-backup.service` bez restartu |

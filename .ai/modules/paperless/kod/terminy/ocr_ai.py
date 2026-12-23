@@ -235,13 +235,13 @@ def przebieg(zapis, dzis=None, api=t.api, wolaj=wolaj, pobierz=pobierz, strony=s
             continue
         w["strony"] = len(obrazy)
         wspolny["wywolania"] += 1   # before the call: a failed call also uses the subscription
+        w["koszt"] = None   # unknown until the call reports it
         try:
-            odp, w["koszt"] = wolaj(SYSTEM, wiadomosc(doc, obrazy))
+            odp, w["koszt"] = u.counted(wolaj, stan)(SYSTEM, wiadomosc(doc, obrazy))
         except (u.ClaudeError, subprocess.SubprocessError, OSError, ValueError) as e:
             # no token, usage limit, outage, timeout: not the document's fault, stop the pass
             w["blad"] = f"Claude przy #{doc['id']}: {type(e).__name__}: {str(e)[:120]}"
             break
-        stan["koszt"] = stan.get("koszt", 0.0) + w["koszt"]
         try:
             w["tekst"] = tekst(odp)
         except ValueError as e:
@@ -272,7 +272,7 @@ def przebieg(zapis, dzis=None, api=t.api, wolaj=wolaj, pobierz=pobierz, strony=s
 def wczytaj_stan(dzis):
     s = t.wczytaj_json(os.path.join(t.STAN, STAN_PLIK)) or {}
     if s.get("dzien") != dzis.isoformat():
-        s.update({"dzien": dzis.isoformat(), "koszt": 0.0, "dokumenty": 0})
+        s.update({"dzien": dzis.isoformat(), "koszt": 0.0, "dokumenty": 0, "calls_without_cost": 0})
     s.setdefault("proby", {})
     return s
 
@@ -280,7 +280,7 @@ def wczytaj_stan(dzis):
 def krok(now=None, api=t.api, wolaj=wolaj, pobierz=pobierz, strony=strony):
     """One service step, before the Claude step of uzupelnij.py (shared call counter in its
     state file). Returns the summary for terminy.json: {"wlaczone", "dzien", "dokumenty",
-    "czeka", "koszt", "wywolania", "limit", "blad"}."""
+    "czeka", "koszt", "calls_without_cost", "wywolania", "limit", "blad"}."""
     now = time.time() if now is None else now
     dzis = datetime.date.fromtimestamp(now)
     stan = wczytaj_stan(dzis)
@@ -303,7 +303,7 @@ def krok(now=None, api=t.api, wolaj=wolaj, pobierz=pobierz, strony=strony):
     stan.update({"ts": now, "blad": blad})
     t.zapisz_json(os.path.join(t.STAN, STAN_PLIK), stan)
     return {"wlaczone": WLACZONE, "dzien": stan["dzien"], "dokumenty": stan["dokumenty"], "czeka": czeka,
-            "koszt": round(stan["koszt"], 4), "wywolania": wspolny["wywolania"], "limit": u.LIMIT,
+            **u.state_cost(stan), "wywolania": wspolny["wywolania"], "limit": u.LIMIT,
             "blad": blad}
 
 
@@ -319,7 +319,6 @@ def raport_porownania(wyniki, znakow=400):
                   f"Tesseract {len(tess)} znaków, Claude {len(w['tekst'])} znaków",
                   "  Tesseract: " + (re.sub(r"\s+", " ", tess)[:znakow] or "(pusto)"),
                   "  Claude:    " + re.sub(r"\s+", " ", w["tekst"])[:znakow], ""]
-    koszt = sum(w["koszt"] for w in wyniki)
     lines.append(f"Wywołań: {sum(1 for w in wyniki if w['strony'])}; koszt według cennika API "
-                 f"(subskrypcja nie dopłaca): {koszt:.4f} USD")
+                 f"(subskrypcja nie dopłaca): {u.cost_text([w['koszt'] for w in wyniki])}")
     return "\n".join(lines)

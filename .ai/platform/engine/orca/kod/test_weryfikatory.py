@@ -113,6 +113,12 @@ class OutcomeTest(unittest.TestCase):
     def test_answer_and_cost(self):
         self.assertEqual(w.outcome(answer("RESULT: PASS", 0.25)), ("RESULT: PASS", 0.25, None))
 
+    def test_missing_cost_is_unknown(self):  # HOM-2010
+        for cost in (None, True, "abc"):
+            self.assertIsNone(w.outcome(answer("RESULT: PASS", cost))[1])
+        self.assertEqual(w.outcome(answer("RESULT: PASS", 0))[1], 0)
+        self.assertIsNone(w.outcome(None)[1])
+
     def test_errors_and_usage_limit_are_reasons(self):
         for event in (answer("You've hit your 5-hour limit", 0, api_error_status=429),
                       answer("x", 0.1, is_error=True), {"type": "result", "subtype": "error_max_turns",
@@ -144,6 +150,14 @@ class VerifyTest(unittest.TestCase):
         self.assertEqual([(r["n"], r["tid"], r["result"]) for r in out],
                          [(1, "docs", "PASS"), (2, "okf-card", "PASS")])
         self.assertAlmostEqual(sum(r["cost"] for r in out), 0.04)
+
+    def test_sum_names_the_calls_without_cost(self):  # HOM-2010
+        for costs, want in (((0.1, None), "cost 0.1000 USD, 1 call(s) without cost"),
+                            ((None, None), "cost unknown, 2 call(s) without cost"), ((0.1, 0), "cost 0.1000 USD")):
+            left = list(costs)
+            out = w.verify([("docs", "one"), ("docs", "two")], lambda tid: ["docs/a.md"], lambda f: "+x",
+                           lambda p: answer("RESULT: PASS\nEVIDENCE: docs/a.md:1", left.pop(0)), limit=8, context="")
+            self.assertIn(want, w.render(out, "sonnet", 8).splitlines()[0])
 
     def test_call_limit_gives_unverified_rows_never_pass(self):
         rows = [("docs", "row %d" % i) for i in range(10)]

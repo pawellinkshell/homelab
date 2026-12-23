@@ -56,6 +56,23 @@ class RejestrError(RuntimeError):
     """The registry cannot be reached or does not know the run."""
 
 
+def run_cost(run):
+    """(known USD or None, steps without a cost) of a run (HOM-2010). A missing or malformed
+    `costUsd` is unknown, never 0; so is a 0 with tokens (a model with no price, HOM-773)."""
+    cost = run.get("costUsd")
+    if isinstance(cost, bool) or not isinstance(cost, (int, float)) or (
+            not cost and any((run.get("tokensUsed") or {}).values())):
+        cost = None
+    return cost, run.get("stepsWithoutCost") or 0
+
+
+def usd_text(run):
+    """`0.1234 USD` or `unknown`, plus the number of steps without a cost."""
+    cost, missing = run_cost(run)
+    return ("unknown" if cost is None else "%.4f USD" % cost) + (
+        ", %d steps without cost" % missing if missing else "")
+
+
 def katalog():
     return os.path.expanduser(os.environ.get("ORCA_RUNS_DIR") or DEFAULT_DIR)
 
@@ -397,8 +414,8 @@ def main(argv=None):
                 print(json.dumps([{k: v for k, v in r.items() if k != "workflowText"} for r in rs],
                                  ensure_ascii=False, indent=1))  # HOM-804: no workflow text in the list
             for r in [] if a.json else rs:
-                print("%s  %-9s %-14s %7.4f USD  %s  %s" % (
-                    r["id"], r.get("status"), r.get("workflow"), r.get("costUsd") or 0,
+                print("%s  %-9s %-14s %11s  %s  %s" % (
+                    r["id"], r.get("status"), r.get("workflow"), usd_text(r),
                     r.get("createdAt", ""), (r.get("title") or "")[:60]))
         elif a.cmd == "start-eval":
             print(start_eval(a.pr, a.head))

@@ -613,6 +613,9 @@ class ParseTest(unittest.TestCase):
             self.assertIn(flag, seen["cmd"])
         self.assertEqual(seen["cmd"][seen["cmd"].index("--model") + 1], "sonnet")
         self.assertEqual((reply["summary"], cost), ("bez zmian", 0.01))
+        for cost in ({"total_cost_usd": None}, {}, {"total_cost_usd": True}, {"total_cost_usd": "abc"}):  # HOM-2010
+            out = json.dumps(dict({"result": '{"summary":"x"}'}, **cost))
+            self.assertIsNone(nz.ask_model("p", "sonnet", lambda *a, **k: (0, out, ""))[1])
 
     def test_affected_paths_before_start(self):  # HOM-393
         lin = FakeLinear(open_=[iss(20), iss(21)])
@@ -661,6 +664,16 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(list(out), ["2026-11-17"])
         self.assertEqual(out["2026-11-17"][:2], [2, 1])
         self.assertAlmostEqual(out["2026-11-17"][2], 0.1)
+        self.assertEqual(out["2026-11-17"][3], 0)
+        recs += [{"ts": "2026-11-17T11:00:00Z", "model": "opus", "cost_usd": None},  # HOM-2010
+                 {"ts": "2026-11-16T11:00:00Z", "model": "opus"}]
+        out = nz.koszt(recs, 7, NOW)
+        self.assertEqual((out["2026-11-17"][1], round(out["2026-11-17"][2], 2), out["2026-11-17"][3]), (2, 0.1, 1))
+        with mock.patch.object(nz, "koszt", return_value=out), mock.patch.object(nz, "read_log", return_value=[]), \
+                contextlib.redirect_stdout(io.StringIO()) as text:
+            nz.cmd_koszt(mock.Mock(days=7))
+        self.assertIn("unknown  calls without cost: 1", text.getvalue())
+        self.assertIn("0.10 USD  calls without cost: 1", text.getvalue())
 
 
 class QuarantineTest(unittest.TestCase):

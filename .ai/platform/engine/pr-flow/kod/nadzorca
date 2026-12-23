@@ -491,7 +491,9 @@ def ask_model(prompt, model, runner=run):
     if code != 0:
         raise RuntimeError(f"claude -p exit {code}: {cap(err or out, 300)}")
     meta = json.loads(out)
-    return parse_reply(meta.get("result", "")), meta.get("total_cost_usd")
+    cost = meta.get("total_cost_usd")
+    known = isinstance(cost, (int, float)) and not isinstance(cost, bool)
+    return parse_reply(meta.get("result", "")), cost if known else None  # None = unknown
 
 
 def parse_reply(text):
@@ -812,7 +814,8 @@ def cmd_tick(a):
 
 def line(rec):
     bits = [rec["ts"][:16], rec.get("model") or "-",
-            f"{rec['cost_usd']:.3f} USD" if rec.get("cost_usd") is not None else "",
+            f"{rec['cost_usd']:.3f} USD" if rec.get("cost_usd") is not None
+            else "koszt nieznany" if rec.get("model") else "",
             rec.get("summary", "")]
     if rec.get("tempo"):
         bits.append("tempo: %s/%s%s" % (rec["tempo"]["sloty"], rec["tempo"]["max"],
@@ -849,24 +852,27 @@ def cmd_czekanie(a):
 
 
 def koszt(recs, days, t=None):
-    """{day: [ticks, model calls, USD]} for the last `days` days."""
+    """{day: [ticks, model calls, known USD, calls without a cost]} for the last `days` days."""
     t = t or now()
     since = iso(t - dt.timedelta(days=days))
     out = {}
     for r in recs:
         if r["ts"] < since or r.get("dry_run"):
             continue
-        d = out.setdefault(r["ts"][:10], [0, 0, 0.0])
+        d = out.setdefault(r["ts"][:10], [0, 0, 0.0, 0])
         d[0] += 1
         if r.get("model"):
             d[1] += 1
             d[2] += r.get("cost_usd") or 0.0
+            d[3] += r.get("cost_usd") is None
     return out
 
 
 def cmd_koszt(a):
-    for day, (ticks, calls, usd) in sorted(koszt(read_log(), a.days).items()):
-        print(f"{day}  ticks {ticks:3}  model {calls:3}  {usd:6.2f} USD")
+    for day, (ticks, calls, usd, missing) in sorted(koszt(read_log(), a.days).items()):
+        known = "unknown" if missing and missing == calls else f"{usd:6.2f} USD"
+        print(f"{day}  ticks {ticks:3}  model {calls:3}  {known}"
+              + (f"  calls without cost: {missing}" if missing else ""))
     return 0
 
 

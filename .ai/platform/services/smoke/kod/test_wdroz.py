@@ -550,14 +550,21 @@ class Checks(unittest.TestCase):
         self.assertEqual(r.call_args[0][0], ["ssh", "docker",
                                              "docker ps --format '{{.Names}}\\t{{.Status}}'"])
 
-    def test_paperless_probe_runs_gotenberg_file_in_webserver(self):
+    def test_probe_runs_ct101_op_with_the_full_key(self):
         r, d = self.res(wdroz.probe, "paperless", (0, "Gotenberg: Chromium 7169 B"))
         self.assertEqual(r["result"], "PASS")
-        args, kw = d.call_args
-        self.assertEqual(args[0], ["docker", "exec", "-i", "paperless-webserver-1", "python3", "-"])
-        self.assertIn("GotenbergClient", kw["stdin"])
+        self.assertEqual(d.call_args[0][0], ["/usr/local/sbin/ct101-op", "sonda", "paperless"])
         for rc_out, want in (((1, "Chromium: HttpStatusError"), "FAIL"), ((255, "x"), "SKIP")):
             self.assertEqual(self.res(wdroz.probe, "paperless", rc_out)[0]["result"], want)
+
+    def test_every_probed_stack_ships_its_probe(self):
+        """HOM-2005: ct101-op reads /opt/<stack>/<stack>_probe.py, installed by app-deploy."""
+        repo = os.path.join(wdroz.HERE, *[".."] * 5)
+        for stack in wdroz.PROBES:
+            path = os.path.join(repo, wdroz.stosy.manifest(stack, root=repo))
+            with open(path, encoding="utf-8") as f:
+                self.assertIn(f"{stack}_probe.py", [x["src"] for x in json.load(f)["files"]])
+            self.assertTrue(os.path.isfile(os.path.join(os.path.dirname(path), f"{stack}_probe.py")))
 
     def test_failed_probe_fails_the_attempt(self):
         with mock.patch.object(wdroz.smoke, "run", side_effect=lambda s: list(PASS)), \
@@ -766,7 +773,6 @@ class OpMode(unittest.TestCase):
             self.assertEqual(wdroz.health("paperless")["result"], "PASS")
             self.assertEqual(wdroz.probe("paperless")["result"], "PASS")
         self.assertEqual([c.args[0] for c in d.call_args_list], [["ps", "paperless"], ["sonda", "paperless"]])
-        self.assertIsNone(d.call_args_list[1].kwargs.get("stdin"))
 
     def test_rollback_path_sends_only_ct101_op_words(self):
         """HOM-1927: a smoke FAIL rolls back over pve-op; every CT 101 call stays a ct101-op word."""

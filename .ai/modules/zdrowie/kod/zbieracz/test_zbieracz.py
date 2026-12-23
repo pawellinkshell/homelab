@@ -8,6 +8,7 @@ import os
 import stat
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -51,7 +52,8 @@ class Tmp(unittest.TestCase):
             W_REFRESH=os.path.join(self.tmp.name, "sekrety", "withings-refresh"),
             GARMIN_TOKENS=os.path.join(self.tmp.name, "sekrety", "garmin-tokeny"),
             TANITA_CSV=os.path.join(self.tmp.name, "tanita", "tanita.csv"),
-            INBOX=os.path.join(self.tmp.name, "do-importu"))
+            INBOX=os.path.join(self.tmp.name, "do-importu"),
+            PUB_DIR=os.path.join(self.tmp.name, "pub"))
         self.env.start()
 
     def tearDown(self):
@@ -523,6 +525,88 @@ class RebuildTest(Tmp):
         s = zbieracz.load_state()
         self.assertIsNone(s["zrodla"]["tanita"]["blad"])
         self.assertEqual(s["wykresy"]["blad"], "OSError")          # no message: could quote a value
+
+
+class SummaryTest(Tmp):
+    """HOM-1992: the published file has source states and the age of the data, nothing else."""
+    T = int(T0.timestamp())
+
+    def read(self):
+        with open(os.path.join(zbieracz.PUB_DIR, "summary.json"), encoding="utf-8") as f:
+            return json.load(f)
+
+    def pull(self, now, influx=None, sources=None, **pullers):
+        def withings():
+            raise zbieracz.Missing("brak withings-refresh")
+        zbieracz.run_once(sources, now=now, influx=influx or FakeInflux(),
+                          pullers={"garmin": lambda: 1, "tanita": lambda: 1, "withings": withings, **pullers})
+        return self.read()
+
+    def at(self, ts):
+        return datetime.datetime.fromtimestamp(ts, datetime.timezone.utc).isoformat()
+
+    def test_good_pull_and_unconfigured_source(self):
+        got = self.pull(self.T)
+        self.assertEqual(got, {"schema": 1, "generated_at": self.at(self.T), "pairs": [
+            ["Garmin", "OK 14.11 07:30"], ["Withings", "czeka na konfigurację"],
+            ["Tanita", "OK 14.11 07:30"], ["Wykresy", "OK 14.11 07:30"]]})
+        sample = os.path.join(os.path.dirname(os.path.abspath(zbieracz.__file__)), "..", "summary.sample.json")
+        with open(sample, encoding="utf-8") as f:
+            sample = json.load(f)
+        self.assertEqual(sorted(sample), sorted(got))
+        self.assertEqual([k for k, _ in sample["pairs"]], [k for k, _ in got["pairs"]])
+
+    def test_partial_failure_keeps_the_date_and_hides_the_message(self):
+        def fail():
+            raise ValueError("weight 70.3")
+        self.pull(self.T)
+        got = self.pull(self.T + 86400, garmin=fail)
+        self.assertEqual(got["generated_at"], self.at(self.T))
+        self.assertEqual(got["error"], "Garmin: ValueError")
+        self.assertEqual(got["pairs"][0], ["Garmin", "błąd, ostatnio OK 14.11 07:30"])
+        self.assertNotIn("70.3", json.dumps(got))
+        got = self.pull(self.T + 90000, sources=["garmin"])     # one source by hand: tanita is still older
+        self.assertNotIn("error", got)
+        self.assertEqual(got["generated_at"], self.at(self.T + 86400))
+
+    def test_charts_failure_keeps_their_last_success(self):
+        class Down(FakeInflux):
+            def query(self, q):
+                raise OSError("refused")
+        self.pull(self.T)
+        for day in (1, 2):
+            got = self.pull(self.T + day * 86400, influx=Down())
+            self.assertEqual((got["generated_at"], got["error"]), (self.at(self.T), "Wykresy: OSError"))
+
+    def test_states_without_a_date(self):
+        got = zbieracz.summary({})
+        self.assertNotIn("generated_at", got)
+        self.assertIn("Garmin: brak udanego odczytu", got["error"])
+        # a source that worked once and lost its login is an error, not an owner step to come
+        s = {"zrodla": {k: {"ostatni_sukces": self.T, "blad": None} for k in zbieracz.SOURCES},
+             "wykresy": {"ts": self.T, "punkty": 5, "blad": None}}      # the state from before HOM-1992
+        self.assertEqual(zbieracz.summary(s)["generated_at"], self.at(self.T))
+        s["zrodla"]["withings"]["blad"] = "czeka na konfigurację: brak withings-refresh"
+        self.assertEqual(zbieracz.summary(s)["error"], "Withings: czeka na konfigurację")
+
+    def test_interrupted_write_leaves_the_previous_file(self):
+        before = self.pull(self.T)
+        for broken in ("fsync", "replace"):
+            with mock.patch.object(zbieracz.os, broken, side_effect=OSError("disk")):
+                zbieracz.publish()              # logged, not raised
+            self.assertEqual(self.read(), before)
+        path = os.path.join(zbieracz.PUB_DIR, "summary.json")
+        self.assertEqual(stat.S_IMODE(os.stat(path).st_mode) & 0o044, 0o044)    # another container reads it
+
+    def test_loop_publishes_the_saved_state_at_start(self):
+        s = {"zrodla": {"garmin": {"ostatnia_proba": time.time(), "ostatni_sukces": self.T}}}
+        zbieracz.save_state(s)
+        with mock.patch.object(zbieracz, "run_once") as run, \
+             mock.patch.object(zbieracz.time, "sleep", side_effect=KeyboardInterrupt), \
+             self.assertRaises(KeyboardInterrupt):
+            zbieracz.loop()
+        run.assert_not_called()
+        self.assertEqual(self.read()["pairs"][0], ["Garmin", "OK 14.11 07:30"])
 
 
 class LineProtocolTest(unittest.TestCase):

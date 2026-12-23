@@ -402,6 +402,7 @@ class Przebieg(Baza):
         bledy = self.run_(Claude(u.ClaudeError("usage limit")))
         self.assertIn("Claude przy #587", bledy[0])
         self.assertEqual(self.stan["proby"], {})
+        self.assertEqual(u.state_cost(self.stan), {"koszt": None, "calls_without_cost": 1})   # HOM-2010
 
     def test_bad_answers_count_and_stop_after_max(self):
         for _ in range(k.MAX_PROB):

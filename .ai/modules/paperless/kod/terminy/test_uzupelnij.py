@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Unit tests for uzupelnij.py (HOM-166): python3 .ai/modules/paperless/kod/terminy/test_uzupelnij.py
 Claude is a fake; all document texts are made up."""
+import contextlib
 import datetime
 import json
 import os
@@ -122,6 +123,28 @@ class Przebieg(unittest.TestCase):
         self.assertIn("✅ #1 [0.90]", tekst)
         self.assertIn("❓ #3 [0.20]", tekst)
         self.assertIn("0.0200 USD (0.0100 USD na dokument)", tekst)
+
+    def test_call_without_cost_is_counted_not_zero(self):   # HOM-2010
+        for costs, state, text in (
+                ((None, None), {"koszt": None, "calls_without_cost": 2}, "nieznany (wywołania bez kosztu: 2)"),
+                ((0.01, None), {"koszt": 0.01, "calls_without_cost": 1},
+                 "0.0100 USD (wywołania bez kosztu: 1)"),
+                ((0.0, 0.0), {"koszt": 0.0, "calls_without_cost": 0}, "0.0000 USD (0.0000 USD na dokument)")):
+            stan, left = {}, list(costs)
+            wyniki = u.przebieg(False, DZIS, self.api, lambda s, t: (odp(), left.pop(0)), stan=dict(
+                stan, koszt=0.0, dokumenty=0, pytania={}))
+            self.assertEqual([w["koszt"] for w in wyniki], list(costs))
+            self.assertIn(text, u.raport_probki(wyniki))
+            left = list(costs)
+            for _ in costs:
+                u.counted(lambda: ("x", left.pop(0)), stan)()
+            self.assertEqual(u.state_cost(stan), state)
+
+    def test_failed_call_is_an_unknown_cost(self):   # HOM-2010
+        stan = {"koszt": 0.5, "dokumenty": 0, "pytania": {}}   # a state file from before the counter
+        with contextlib.suppress(u.ClaudeError):
+            u.przebieg(False, DZIS, self.api, Claude(u.ClaudeError("usage limit")), stan=stan)
+        self.assertEqual(u.state_cost(stan), {"koszt": 0.5, "calls_without_cost": 1})
 
     def test_limit_dzienny(self):
         stan = {"koszt": 0.0, "dokumenty": 0, "wywolania": u.LIMIT, "pytania": {}}
@@ -295,6 +318,13 @@ class Wywolanie(unittest.TestCase):
             calls.append((argv, kw))
             return subprocess.CompletedProcess(argv, code, stdout, "err")
         return run, calls
+
+    def test_missing_cost_is_none_never_zero(self):   # HOM-2010
+        for cost, want in (({"total_cost_usd": None}, None), ({}, None), ({"total_cost_usd": True}, None),
+                           ({"total_cost_usd": "abc"}, None), ({"total_cost_usd": 0}, 0.0)):
+            run, _ = self.run_(json.dumps(dict({"is_error": False, "result": "{}"}, **cost)))
+            got = u.wolaj("SYS", "x", run=run)[1]
+            self.assertEqual((got, type(got)), (want, type(want)))
 
     def test_koszt_dopisany_do_dziennika(self):
         # HOM-348: one JSONL line per call in the state dir; cache reads not counted

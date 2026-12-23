@@ -216,6 +216,8 @@ def _state(errors, where, state, services, others):
         if "files" in e:
             _keys(errors, f"{at}.files", e["files"],
                   {"service": lambda v: isinstance(v, str) and v in services, "path": ABS})
+            if e.get("dump") != "pre_deploy":
+                errors.append(f"{at}.files: only with dump: pre_deploy, or nobody copies the folder")
         if e.get("restore_tested") is not None:
             _keys(errors, f"{at}.restore_tested", e["restore_tested"],
                   {"date": _date, "issue": _re(r"HOM-[1-9][0-9]*"), "version": TEXT})

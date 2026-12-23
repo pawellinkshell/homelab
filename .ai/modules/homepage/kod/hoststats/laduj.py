@@ -15,7 +15,7 @@ def hoststats(env=None):
     """Load hoststats.py and dziedziny/* anew with env set; return a namespace.
 
     The namespace has every top-level name of hoststats.py and of each dziedziny module, plus the
-    modules themselves (h.hoststats, h.poczta, h.podsumowanie, ...). Calls and shared state dicts
+    modules themselves (h.hoststats, h.uslugi, h.podsumowanie, ...). Calls and shared state dicts
     work through it; a mock must patch the module that looks the name up, for example
     mock.patch.object(h.podsumowanie, "render"), never the namespace.
     """

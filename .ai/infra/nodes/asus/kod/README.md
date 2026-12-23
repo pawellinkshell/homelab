@@ -114,7 +114,7 @@ Kiedy działa:
 
 Ślad w dzienniku: `ssh pve-op logs pve listwa-asus-wylacz.service` (oraz `asus-zasilanie.service` dla przycisków; obie usługi są na liście odczytu pve-op od HOM-20).
 
-Lenovo używa ograniczonego klucza SSH, który wykonuje wyłącznie `systemctl poweroff --no-block`. Jest uruchamiany po udanym backupie Immicha i kontroli, że nie działa `vzdump`. **Nie łącz się tym kluczem do diagnostyki** — wymuszone polecenie wyłącza host. Po wdrożeniu kopii iPhone'a ([HOM-120](https://linear.app/pawel-linkshell-homelab/issue/HOM-120)) wymuszonym poleceniem jest `/usr/local/sbin/asus-poweroff-po-iphone`: gdy trwa `iphone-kopia-noc.service` albo ręczna kopia w CT 201 (`iphone-kopia`, `idevicebackup2`, [HOM-1980](https://linear.app/pawel-linkshell-homelab/issue/HOM-1980)), wyłączenie czeka na jej koniec, najwyżej 90 minut.
+Lenovo używa ograniczonego klucza SSH, który wykonuje wyłącznie `/usr/local/sbin/asus-poweroff-po-iphone`. Jest uruchamiany po udanym backupie Immicha i kontroli, że nie działa `vzdump`. **Nie łącz się tym kluczem do diagnostyki** — wymuszone polecenie wyłącza host. Skrypt wyłącza ASUS-a przez `systemctl poweroff --no-block` ([HOM-120](https://linear.app/pawel-linkshell-homelab/issue/HOM-120)); gdy trwa `iphone-kopia-noc.service` albo ręczna kopia w CT 201 (`iphone-kopia`, `idevicebackup2`, [HOM-1980](https://linear.app/pawel-linkshell-homelab/issue/HOM-1980)), wyłączenie czeka na jej koniec, najwyżej 90 minut.
 
 ### Ręcznie: przyciski na Homepage
 
@@ -201,7 +201,7 @@ Sekrety są tylko w `/opt/homepage/.env` w CT 109. Szczegóły: [`.ai/modules/ho
 
 N550JK z BIOS-em `N550JK.210` nie udostępnił w sprawdzonych interfejsach `/sys` pliku limitu ładowania `charge_control_end_threshold`; `asusctl` nie był zainstalowany. Limit ładowania nie został potwierdzony jako aktywny.
 
-**Plan:** sterować zasilaczem ASUS-a gniazdkiem Aqara, żeby bateria nie wisiała stale na 100% (Lenovo ma limit 60%). Projekt i automatyka HA: [ASUS: ograniczenie ładowania gniazdkiem Aqara](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/ha-asus-ladowanie/kod/README.md) ([HOM-20](https://linear.app/pawel-linkshell-homelab/issue/HOM-20)).
+Bateria nie wisi stale pod prądem, bo Lenovo wyłącza całą listwę po wyłączeniu ASUS-a: [Wyłączanie listwy po wyłączeniu ASUS-a](#wyłączanie-listwy-po-wyłączeniu-asus-a-hom-20). Osobnej automatyki w Home Assistancie nie wdrażamy (decyzja z [HOM-20](https://linear.app/pawel-linkshell-homelab/issue/HOM-20)).
 
 !!! warning "Konflikt z WoL"
     Sprawdzono, że ASUS **bez podłączonego zasilacza nie wybudza się z WoL**. Jeśli gniazdko Aqara odetnie zasilacz przed oknem kopii, nocny backup się nie uruchomi. Gniazdko musi włączać zasilacz przed timerem WoL (01:00) i wyłączać go dopiero po zakończeniu backupu i wyłączeniu hosta — albo w ogóle nie ingerować w zasilanie w nocy. Uwaga też na WD12 na tej samej listwie: odcięcie listwy w trakcie pracy PBS grozi uszkodzeniem datastore.
@@ -332,7 +332,7 @@ Na `wd12` trafiają backupy VM 100 i CT 101–104 z Lenovo oraz archiwum plików
 
 - Tożsamość `immich-backup@pbs` oraz token `immich-backup@pbs!lenovo-pve` mają rolę `DatastorePowerUser` na `/datastore/wd12` z propagacją.
 - Sekret tokenu nie może znaleźć się w notatkach ani dokumentacji.
-- Klucz SSH z Lenovo jest ograniczony do `/usr/bin/systemctl poweroff --no-block` dla połączeń z `192.168.51.10`. Nie używać go do zwykłego logowania — wyłącza ASUS-a.
+- Klucz SSH z Lenovo jest ograniczony do `/usr/local/sbin/asus-poweroff-po-iphone` dla połączeń z `192.168.51.10`. Nie używać go do zwykłego logowania — wyłącza ASUS-a.
 - WoL przetestowano również przy zamkniętej klapie. Nie zadziała, gdy listwa odetnie zasilanie czuwania.
 - Nie potwierdzono progu ładowania baterii ASUS-a; nie znaleziono `charge_control_end_threshold`.
 - Bez podłączonego zasilacza ASUS nie wybudza się z WoL — nie odcinaj zasilacza gniazdkiem przed nocnym backupem.
@@ -410,7 +410,7 @@ WoL przetestowano również przy zamkniętej klapie. Wymaga zasilania czuwania; 
 
 - Tożsamość `immich-backup@pbs` i token `immich-backup@pbs!lenovo-pve` mają rolę `DatastorePowerUser` na `/datastore/wd12` z propagacją.
 - Sekret tokenu przechowuj tylko w pliku środowiskowym; nie wklejaj go do notatek.
-- Klucz SSH z Lenovo wymusza wyłącznie `systemctl poweroff --no-block`. Nie używaj go do interaktywnego logowania.
+- Klucz SSH z Lenovo wymusza wyłącznie `asus-poweroff-po-iphone` (wyłącza ASUS-a, po trwającej kopii iPhone'a). Nie używaj go do interaktywnego logowania.
 - Nie potwierdzono limitu ładowania baterii ASUS-a; nie znaleziono `charge_control_end_threshold`.
 - Bez podłączonego zasilacza ASUS nie wybudza się z WoL — planowane gniazdko Aqara nie może odcinać zasilacza przed oknem kopii.
 - Lenovo oczekuje na brak aktywnego `vzdump`, ale nie sprawdza wyniku zakończonego zadania. Potwierdź `TASK OK` w historii Lenovo PVE.

@@ -140,7 +140,6 @@ def read_vzdump():
 # ASUS w dzień: jedna linia zamiast wierszy z „—” (GET /api/asus/wiersze). PBS: hoststats czyta
 # datastore wd12 własnym tokenem tylko do odczytu, gdy ASUS działa, i zapamiętuje wynik w SQLite,
 # więc w dzień kafelek pokazuje ostatnie znane dane (GET /api/pbs, /api/pbs/grupa/<id>).
-# Terminy jako wiersze: data, tytuł dokumentu i kwota (GET /api/terminy/wiersze; /api/terminy i /ha bez zmian).
 # Szczegóły aktualizacji po kliknięciu wiersza: GET /szczegoly/<klucz> (prosta strona HTML).
 
 HOST_ROWS = (("stan", "Stan"), ("procesor", "Procesor"), ("pamiec", "Pamięć RAM"), ("goscie", "Maszyny i kontenery"),
