@@ -25,6 +25,13 @@ services:
       # Bez niego serwer działa, a każde pytanie dostaje odpowiedź o błędzie.
       - ./sekrety:/sekrety:ro
       - ./stan:/stan                            # licznik dzienny licznik.json
+      # Published summary (HOM-1996): only this module's folder. It must exist before a deploy
+      # (deploy/DEPLOY.md); without it the container does not start, instead of a root-owned folder.
+      - type: bind
+        source: /opt/pub/pytania
+        target: /pub
+        bind:
+          create_host_path: false
     read_only: true
     tmpfs:
       - /tmp

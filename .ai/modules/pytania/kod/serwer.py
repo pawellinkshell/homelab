@@ -16,6 +16,7 @@ POST /api/chat (NDJSON stream or one object). Everything else: 404.
 A daily counter (default 30, PYTANIA_LIMIT) in /stan/licznik.json caps Claude calls (questions and
 commands; the tool-result round trip of a command is not counted again); over the cap
 the answer is LIMIT_TEKST and Claude is not called. Every question logs "pytanie n/limit".
+Every 60 s a thread publishes /pub/summary.json (HOM-1996): state, time and counts, never a text.
 Stdlib only; Claude Code comes from the image (Dockerfile).
 """
 import datetime
@@ -84,6 +85,7 @@ OSTATNIA_RUNDA = "To ostatni krok: odpowiedz wyłącznie {\"odpowiedz\": ...}, b
 
 _blokada = threading.Lock()
 _blokada_dziennika = threading.Lock()
+_last_call = None       # (key of CALL_TEXTS, unix time) of the last Claude call; lost at a restart
 _wydane = {}            # key of an issued tool call → expiry (monotonic); one free confirmation each
 WAZNOSC = 300           # seconds the confirmation of an issued tool call stays free
 MAKS_RUNDY = 4          # tool rounds per command (HOM-501): read → decide → act → check
@@ -156,7 +158,21 @@ def srodowisko():
 
 
 def wolaj(tresc, system=None, run=subprocess.run, timeout=TIMEOUT):
-    """One Claude Code call; the question goes in on stdin, never in argv."""
+    """One Claude Code call; the question goes in on stdin, never in argv. Notes how it ended."""
+    global _last_call
+    result = "error"
+    try:
+        text = _call(tresc, system, run, timeout)
+        result = "ok"
+        return text
+    except subprocess.TimeoutExpired:
+        result = "timeout"
+        raise
+    finally:
+        _last_call = (result, time.time())
+
+
+def _call(tresc, system, run, timeout):
     r = run(polecenie(system=system), input=tresc, capture_output=True, text=True, timeout=timeout,
             env=srodowisko())
     try:
@@ -624,6 +640,60 @@ class Obsluga(http.server.BaseHTTPRequestHandler):
         self.wfile.write(linie)
 
 
+# --- published summary (HOM-1996) ---------------------------------------------------------
+
+PUB_DIR = os.environ.get("PYTANIA_PUB", "/pub")
+PUBLISH_EVERY = 60
+CALL_TEXTS = {"ok": "OK", "timeout": "⚠️ przekroczony czas", "error": "⚠️ błąd"}
+
+
+def used_today():
+    """Units taken from today's quota; only reads the counter (zuzyj() would spend one)."""
+    try:
+        with open(LICZNIK, encoding="utf-8") as f:
+            state = json.load(f)
+        return int(state["liczba"]) if state.get("dzien") == dzis() else 0
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return 0
+
+
+def summary(now):
+    """Fixed texts, times and counts only: no question, answer, command, tool name or error text.
+    `generated_at` is the time of writing, because questions come irregularly: an old file means a
+    stopped server. A failed call is a row, only a missing token is `error` (every question fails)."""
+    last = "bez pytań od startu serwera"
+    if _last_call:
+        result, at = _last_call
+        last = f"{CALL_TEXTS[result]} {datetime.datetime.fromtimestamp(at):%d.%m %H:%M}"
+    used = used_today()
+    out = {"schema": 1,
+           "pairs": [["Ostatnie wywołanie", last],
+                     ["Limit na dziś", f"{'⚠️ wyczerpany, ' if used >= LIMIT else ''}{used} z {LIMIT}"]],
+           "generated_at": datetime.datetime.fromtimestamp(now, datetime.timezone.utc).isoformat(timespec="seconds")}
+    try:
+        token()
+    except (ClaudeError, ValueError):
+        out["error"] = "brak tokenu Claude"
+    return out
+
+
+def publish(now=time.time):
+    """A failure is only logged by type; the reader sees the age of the old file."""
+    try:
+        path = os.path.join(PUB_DIR, "summary.json")
+        with open(path + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(summary(now()), f, ensure_ascii=False)
+        os.replace(path + ".tmp", path)
+    except Exception as e:  # noqa: BLE001 - the thread must outlive any bad state
+        log(f"summary.json: błąd {type(e).__name__}")
+
+
+def publish_loop():
+    while True:
+        publish()
+        time.sleep(PUBLISH_EVERY)
+
+
 def main():
     host = os.environ.get("PYTANIA_HOST", "0.0.0.0")
     port = int(os.environ.get("PYTANIA_PORT", "11434"))
@@ -632,7 +702,9 @@ def main():
     except ClaudeError as e:
         log(f"uwaga: {e}; pytania dostaną odpowiedź o błędzie")
     log(f"nasłuch {host}:{port}, model {MODEL}, limit {LIMIT}/dobę")
-    http.server.ThreadingHTTPServer((host, port), Obsluga).serve_forever()
+    server = http.server.ThreadingHTTPServer((host, port), Obsluga)
+    threading.Thread(target=publish_loop, daemon=True, name="publish").start()
+    server.serve_forever()
 
 
 if __name__ == "__main__":

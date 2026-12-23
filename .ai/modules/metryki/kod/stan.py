@@ -58,6 +58,14 @@ PUBLISHED = {
         "view": "key-value",
         "link": ""
     },
+    "pytania": {
+        "path": "summary.json",
+        "schema": 1,
+        "max_age": 600,
+        "title": "Pytania do Claude'a",
+        "view": "key-value",
+        "link": ""
+    },
     "zdrowie": {
         "path": "summary.json",
         "schema": 1,

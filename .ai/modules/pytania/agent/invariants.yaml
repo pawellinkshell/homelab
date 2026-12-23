@@ -26,3 +26,6 @@ documented:
   - id: no-texts-in-container-log
     rule: The container log carries numbers, lengths, tool names and errors, never the question or command text.
     enforced_by: .ai/modules/pytania/kod/serwer.py log calls
+  - id: no-texts-in-published-summary
+    rule: /opt/pub/pytania/summary.json carries fixed texts, times and counts, never a question, answer, command, tool name or error text.
+    enforced_by: .ai/modules/pytania/kod/serwer.py summary, test_serwer.py SummaryTest
