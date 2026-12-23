@@ -346,6 +346,21 @@ class NeverInstalled(unittest.TestCase):  # HOM-1379
                  "deploy/stary/managed-settings.json"]  # a stack dir that no longer exists
         self.assertEqual(self.run_fake(["do-wdrożenia"], paths, ["--uzgodnij"]), "#7 +wdrożone -do-wdrożenia")
 
+    def test_reconcile_drops_the_label_of_ct_creation_scripts(self):  # HOM-2022 A1
+        paths = [".ai/infra/compute/krytyczne/kod/ct/setup.sh", ".ai/infra/compute/krytyczne/kod/utworz-ct.sh",
+                 ".ai/infra/compute/docker/kod/instaluj-docker-apt.sh", ".ai/infra/compute/docker/kod/README.md",
+                 ".ai/platform/engine/bramka/kod/ct/setup.sh", ".ai/platform/engine/bramka/kod/utworz-ct.sh"]
+        self.assertEqual(self.run_fake(["do-wdrożenia"], paths, ["--uzgodnij"]), "#7 -do-wdrożenia")  # docker is not in drift
+        only = [".ai/infra/compute/krytyczne/kod/ct/setup.sh"]  # a stack without a manifest
+        self.assertEqual(self.run_fake(["do-wdrożenia"], only, ["--uzgodnij"]), "#7 -do-wdrożenia")
+
+    def test_hand_run_setup_of_a_running_host_keeps_the_label(self):  # HOM-2022 A2
+        pr = {"state": "MERGED", "headRefOid": SHA, "labels": [{"name": "do-wdrożenia"}]}
+        for path in (".ai/infra/compute/iphone-kopia/kod/ct/setup.sh",  # no utworz-ct.sh: rerun by hand
+                     ".ai/infra/compute/krytyczne/kod/ct/panel-3000.service"):
+            got = pe.desired(pr, [f(path)], [], [])
+            self.assertEqual(got.get("wdrozenie", {"do-wdrożenia"}), {"do-wdrożenia"}, path)
+
     def test_setup_sh_waits_for_wdrozone(self):  # HOM-1404: it is rerun by hand, drift cannot see that
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)

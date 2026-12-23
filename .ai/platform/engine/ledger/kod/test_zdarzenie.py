@@ -638,6 +638,8 @@ class TestKaizenRalph(Base):
         self.assertEqual(self.kr([".ai/modules/homepage/kod/config/services.yaml"])["ralph"], 1)
         self.assertEqual(self.kr([".ai/modules/homepage/kod/audyt/fabryka.html"])["kaizen"], 1)
         self.assertEqual(self.kr([".ai/modules/homepage/kod/audyt-budowa/buduj.py"])["kaizen"], 1)  # HOM-1712
+        self.assertEqual(self.kr([".ai/platform/services/audit/kod/www/factory.html"])["kaizen"], 1)  # HOM-2007
+        self.assertEqual(self.kr([".ai/platform/services/audit/kod/build.py"])["kaizen"], 1)
         self.assertEqual(self.kr([".ai/modules/paperless/kod/docker-compose.yml"])["ralph"], 1)  # D12 stack code
         self.assertEqual(self.kr([".ai/platform/services/s/agent/agent.yaml"])["kaizen"], 1)  # not a card
         # mixed: one product path makes it Ralph
