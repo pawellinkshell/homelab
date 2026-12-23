@@ -4,7 +4,7 @@ description: Engine part jev - the command gate hook of every unattended Claude 
 domain: agent-factory
 code_refs: [.ai/platform/engine/jev/kod/**]
 docs: [.ai/platform/engine/jev/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T21:30:34Z}
+generated: {by: claude-code/homelab, at: 2026-12-23T18:07:00Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: jev
@@ -14,7 +14,7 @@ Part of [engine](../card.md). Runs in [orca](okf:infra/compute/orca) (CT 104). R
 ## Facts
 - Jev is a `PreToolUse` hook from the managed settings, so it covers every Claude Code process of `dev` in CT 104: Orca run steps and Orca bots. [card jev-gate]
 - Codex steps get the same gate through the managed Codex policy that `homelab-repo-sync` installs. [cards jev-gate, [orca-ct104](../../../okf/orca-ct104.md)]
-- Layers: hard rules (e.g. the vault, comment bodies read from files), write targets, bot layer, allowlist; what passes none of them goes to the Jev judge. [card jev-gate]
+- Layers: hard rules (e.g. the vault, the loan files, comment bodies read from files), write targets, bot layer, allowlist; what passes none of them goes to the Jev judge. [card jev-gate]
 - Lane 2 rules live in `.ai/platform/engine/jev/kod/pve_gate.py`, which [claude-gate](../claude-gate/card.md) imports on `pve`. [card jev-gate; `.ai/platform/engine/claude-gate/kod/claude-gate.py`]
 - Measurements (NO-GO for jev-router and for session-state judging) are in `.ai/platform/engine/jev/kod/README.md`. [card jev-gate]
 - The Jev gate `.ai/platform/engine/jev/kod/{jev,gate}.py` is class C (owner only); the rest of `.ai/platform/engine/jev/kod/**` is class B. [`CLAUDE.md` „Changes to the repo”]

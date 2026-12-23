@@ -4,7 +4,7 @@ description: How the agent changes hosts without root shells.
 domain: platform
 code_refs: [.ai/platform/services/pve-op/kod/**, .ai/platform/engine/claude-gate/kod/**, .ai/platform/engine/claude-code/kod/**, .ai/platform/engine/codex/kod/**, .ai/platform/engine/claude-code/kod/zdalnie.py, .ai/platform/engine/claude-code/kod/test_zdalnie.py]
 docs: [.ai/platform/services/pve-op/kod/README.md, .ai/platform/engine/claude-gate/kod/README.md, .ai/platform/engine/claude-code/kod/README.md, .ai/platform/engine/codex/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-22T22:34:10Z}
+generated: {by: claude-code/homelab, at: 2026-12-23T18:07:00Z}
 stale_after: "2027-02-11"
 ---
 # Host access: pve-op first, toggle last
@@ -28,6 +28,7 @@ Host and gate agents (HOM-516): [pve](../platform/services/pve/agent/card.md), [
 ## Do
 - Prefer pve-op; else lane 2; lane 3 when lane 2 is in shadow or stopped the command (never rephrase to get past it). Add `# HOM-xx` to `ssh pve|asus` and `-ask` commands (not to pve-op ops); one combined call: state before, change, verify.
 - Plain `ssh pve-op <op>`; options like `ssh -o …` are denied by managed settings.
+- Loan files (HOM-1993): lane 2 stops any command naming `/opt/firefly/stan/loans` or `stan/kredyty.json`; against accidental reads, not isolation from Docker in CT 101.
 - Vault (HOM-134): `bw`/`rbw` and Read of `~/.config/homelab/sejf-agent` are denied in CT 103; lane 2 hard rules stop `bw`, `vw-data`, `sejf-agent`, `BW_*` session variables; (HOM-476, vault in CT 109) any `/opt/vaultwarden` path except `docker-compose.yml*` (also as a `docker run -v/--mount` source; the bare directory only after `cd`, followed only by `docker compose` without `exec|run|cp`, or `--project-directory`), `docker exec|run|cp|attach|export` on the vault containers or on a container named by `$…`/`$(…)`. (HOM-491) Also the directory named from `/opt` (`tar -C /opt vaultwarden`, `cd /opt && … vaultwarden`, `opt/vaultwarden`) and compose `exec|run|cp` on any service of a command that names `vaultwarden` (`-f`, `-p`, `COMPOSE_FILE`); `docker compose -f /opt/vaultwarden/docker-compose.yml ps|pull|up -d|logs` stays open. (HOM-495) A recursive copy of the whole `/opt` or `/` (`tar c /opt`, `cp -r /opt`, `cd /opt && tar c .`) is stopped too. Use the vault only via `.ai/platform/services/vaultwarden/kod/sejf-dostep` and `.ai/platform/services/vaultwarden/kod/sekret` (HOM-228, `.ai/platform/services/vaultwarden/kod/README.md`).
 
 ## Don't
