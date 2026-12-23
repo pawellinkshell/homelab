@@ -109,6 +109,8 @@ Przelew między dwoma kontami z Enable Banking przychodzi dwa razy: wydatek z ba
 - od 8.12.2026 importer zapisuje id banku z prefiksem (skrót konta + `-`), więc ta sama pozycja może być dwa razy: ze starym i nowym id. Przed łączeniem par stara kopia jest usuwana (ten sam typ, konta i kwota; zostaje ta z linkiem do dokumentu), a inny kierunek trafia do „NIEPEWNE”. Wydatek albo wpływ z nowym id pozycji już połączonej w przelew (przelew ma stare id albo dziennik ma stare id usuniętej nogi) też jest usuwany, gdy zgadza się konto i kwota; usunięta pozycja z nowym id trafia do dziennika (importer pobiera ją znowu), a kafelek jej nie liczy ([HOM-1928](https://linear.app/pawel-linkshell-homelab/issue/HOM-1928));
 - ruch do kieszeni Revoluta ma teraz obie nogi: wypłata z PLN staje się przelewem na konto oszczędności, a wpływ z tym samym id banku jest usuwany.
 
+Importer 2.3.10 zapisuje wpływ z własnego konta jako przelew w odwrotnym kierunku (HOM-1941). Dla świeżych przelewów, w których pobrane konto jest źródłem, `bank-sync` pyta bank o znak wpisu (jedno dodatkowe wywołanie na konto), wpływy odwraca, usuwa kopię przelewu pobranego z obu banków i wydatek nadawcy z tego samego dnia i kwoty, gdy importer nie rozpoznał odbiorcy („(unknown destination)”); płatność z nazwanym odbiorcą zostaje. Nieudane wywołanie = wpis „NIEPEWNE” w logu i ponowienie przy kolejnym przebiegu (do 2 dni).
+
 ```sh
 docker compose exec bank-sync python /app/eb_sync.py --przelewy --proba             # lista par od podłączenia banków, bez zmian
 docker compose exec bank-sync python /app/eb_sync.py --przelewy 2026-11-11          # połącz od tego dnia (przed: pg_dump)
