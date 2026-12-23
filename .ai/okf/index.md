@@ -74,7 +74,7 @@ Generated from the cards' front matter by `.ai/platform/engine/okf/kod/indeks.py
 * [ha-admin](ha-admin.md) - HA admin door :8206 of the read-only gate (CT 108) - allow-list OPERACJE in ha_admin.py, the ha-admin CLI, logs and error codes.
 * [homepage (moved)](homepage.md) - Moved: the Homepage card is now the service folder .ai/modules/homepage/.
 * [homepage-hoststats](homepage-hoststats.md) - hoststats API behind the panel tiles: updates, ASUS, PBS, dumps, offsite, owner to-do, deadlines for HA, agents, health, CT 101 disk/memory.
-* [homepage-layout](homepage-layout.md) - Homepage layout: pages (tabs), mobile bar, tile addresses, CSS/JS cache, family panel Dom, audit pages, look changes.
+* [homepage-layout](homepage-layout.md) - Homepage layout: pages (tabs), mobile bar, tile addresses, CSS/JS cache, family panel Dom, look changes.
 * [homepage-monitoring](homepage-monitoring.md) - Homepage monitoring parts: smoke/drift tiles, Glances live charts and 24 h/7 d charts, Beszel and Gatus, tailnet-only app probes.
 * [host-access](host-access.md) - How the agent changes hosts without root shells.
 * [infra](../infra/card.md) - Root card of tier 0 `.ai/infra/` - topology, network, power and the LXC-vs-VM rule; routes to the node cards (nodes/) and the compute cards (compute/).
@@ -122,6 +122,7 @@ Generated from the cards' front matter by `.ai/platform/engine/okf/kod/indeks.py
 * [wiedza](../modules/wiedza/card.md) - Module wiedza - the knowledge page that shows every OKF card as a graph and a reader, built from origin/main in CT 103 and served read-only by nginx in CT 101, context observation of foundations; stack wiedza, deployed automatically.
 * [wud-krytyczne](../modules/wud-krytyczne/card.md) - Module wud-krytyczne - What's Up Docker for CT 109, read-only image check for the Aplikacje tile, context observation of foundations; stack wud-krytyczne, deployed after every merge.
 * [network-ip](network-ip.md) - Pick a free address and keep DNS working.
+* [audit](../platform/services/audit/card.md) - Platform service audit - generated audit pages of the homelab (C4 context, containers, schedule, use cases, gaps, deploy board) with a local Mermaid copy, served by Caddy in CT 107 at lab.home:3000/audyt/.
 * [glances](../platform/services/glances/card.md) - Platform service glances - REST-only Glances API on the Proxmox hosts (temperature, battery, disks, NIC, live CPU and memory) for Homepage, unit glances-api@<ip>.
 * [lab](../platform/services/lab/agent/card.md) - HTTPS for LAN services through Caddy with the homelab CA in CT 107 (lab.home).
 * [smoke](../platform/services/smoke/card.md) - Platform service smoke - smoke checks of every stack and component every 30 min, renowacja (deploy after merge with rollback), daily drift check and weekly image cleanup, timers in CT 103.
@@ -143,7 +144,7 @@ Generated from the cards' front matter by `.ai/platform/engine/okf/kod/indeks.py
 * [data-continuity](../domains/data-continuity/card.md) - Domain card of data-continuity (Ciągłość danych) - context backup, the nightly backup flow and its events, the planned modules and which tier 0 card holds the detail.
 * [iphone-kopia](../infra/compute/iphone-kopia/card.md) - Compute unit CT 201 `iphone-kopia` on node asus (192.168.51.18) - privileged container that runs only while the ASUS is on (evening backup, night window).
 * [nas](../infra/compute/nas/card.md) - Compute unit CT 106 `nas` on node lenovo (192.168.51.23) - thin contract card; the container is described by node nas.
-* [asus](../infra/nodes/asus/card.md) - Physical node ASUS N550JK - Proxmox VE `pbs` + Proxmox Backup Server (192.168.51.14) - backup disk, WoL, power strip and the nightly window.
+* [asus](../infra/nodes/asus/card.md) - Physical node ASUS N550JK - Proxmox VE `pbs` + Proxmox Backup Server (192.168.51.14) - backup disk, WoL, power strip, battery charging and the nightly window.
 * [nas](../infra/nodes/nas/card.md) - Physical node nas - the 750 GB HDD on Lenovo and the Samba container CT 106 (192.168.51.23) that shares it, with its firewall.
 * [iphone-kopia](../modules/iphone-kopia/card.md) - Module iphone-kopia - the evening encrypted iPhone backup (idevicebackup2 over the USB cable) in CT 201 on the ASUS, its PBS history host/iphone-auto and the HA alert; context backup of data-continuity.
 * [nas](nas.md) - Network disk for the home: CT 106 nas (Samba) on the owner's 750 GB HDD at /mnt/szybki.
@@ -194,7 +195,6 @@ Generated from the cards' front matter by `.ai/platform/engine/okf/kod/indeks.py
 * [homeassistant](../infra/compute/homeassistant/card.md) - Compute unit VM 100 `homeassistant` on node lenovo (192.168.51.11) - the only VM, an appliance OS with its own updater.
 * [ezviz-proxy](../modules/ezviz-proxy/card.md) - Module ezviz-proxy - EZVIZ DP2C doorbell live view in CT 101 (pyezvizapi cloud proxy + go2rtc web player with a password), context automation of home.
 * [glos](../modules/glos/card.md) - Module glos - Polish voice assistant stack (Wyoming Piper, Speech-to-Phrase 1.4.x) in CT 101, the single-source dictionary and the weekly takeover-to-dictionary PR, context voice of home.
-* [ha-asus-ladowanie](../modules/ha-asus-ladowanie/card.md) - Module ha-asus-ladowanie - archived proposal of a Home Assistant package that switches the ASUS charger plug around the backup window; not deployed and not to be deployed, context automation of home.
 * [homeassistant](../modules/homeassistant/card.md) - Module homeassistant - Home Assistant OS in VM 100 (hub integrations, room lights, dashboard Dom, appliance automations, Assist), context automation of home.
 * [pytania](../modules/pytania/card.md) - Module pytania - stack in CT 101 that gives Home Assistant a Claude conversation agent (fake Ollama API, tool takeovers, daily limit, cost log) and Parakeet speech to text, context voice of home.
 * [voice-to-dictionary](../platform/flows/voice-to-dictionary/card.md) - Flow from an unrecognised voice command in Home Assistant through Claude takeover and cost tracking to a weekly dictionary PR and glos redeploy.

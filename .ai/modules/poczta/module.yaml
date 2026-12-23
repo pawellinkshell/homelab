@@ -5,10 +5,30 @@ smoke:
   e2e:
     port: 8210
     expect: 'Poczta'
-deploy: {mode: auto}
+deploy:
+  mode: auto
+  accepted_risk:
+    issue: HOM-1984
+    scope: minor
+    why: 'Roundcube keeps an SQLite database; no dump is taken right before a deploy, so a rollback after a migration may need the last nightly copy'
+    review_by: 2027-03-22
 backup:
   pbs:
     - {folder: poczta, id: mail-auto, archive: mail.pxar, keep: long, order: 30}
   offsite:
     - {folder: poczta}
 hoststats: {name: Poczta}
+state:
+  owns:
+    - /opt/poczta
+    - /mnt/crucial/poczta
+    - /mnt/crucial/poczta-indeks
+    - /opt/pub/poczta
+  shared:
+    - /mnt/crucial/dokumenty/consume/poczta
+  databases:
+    - {service: odsiew, kind: sqlite, dump: none, restore_tested: null}
+    - {service: webmail, kind: sqlite, dump: none, restore_tested: null}
+publish:
+  - {name: summary, schema: 1, path: summary.json, max_age: 1h, sample: kod/summary.sample.json}
+tile: {title: Poczta, view: key-value, from: summary}

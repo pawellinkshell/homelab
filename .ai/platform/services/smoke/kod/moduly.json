@@ -1,4 +1,21 @@
 {
+ "audit": {
+  "checks": [
+   {
+    "name": "107 caddy.service",
+    "kind": "units",
+    "unit": "caddy.service",
+    "target": "107"
+   }
+  ],
+  "e2e": {
+   "none": "strony statyczne za logowaniem, rysuje je przeglądarka właściciela"
+  },
+  "deploy": {
+   "mode": "auto",
+   "component": true
+  }
+ },
  "beets": {
   "checks": [
    {

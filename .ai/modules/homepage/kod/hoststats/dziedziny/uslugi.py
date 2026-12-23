@@ -1,16 +1,15 @@
-"""Stan aplikacji: poczta, finanse, zdrowie, panel „Dom”, dokumenty.
-
-Poczta (HOM-123, HOM-135): stan synchronizacji kont i odsiewu; GET /api/poczta.
+"""Stan aplikacji: finanse, zdrowie, panel „Dom”, dokumenty.
 
 Finanse (HOM-150): pobieranie z banków i zgody banków; GET /api/finanse.
 Salda kont z Firefly III per bank i konto (HOM-539): GET /api/finanse/salda.
 
 Zdrowie (HOM-278): ostatnie pobranie z Garmina, Withings i Tanity; GET /api/zdrowie.
 
+Modules (HOM-1992): the state each module publishes, checked in CT 101; GET /api/moduly.
+
 Panel „Dom” (HOM-245): jedna linia stanu aplikacji rodziny z sond Gatusa; GET /api/dom.
 
-Dokumenty (HOM-163, HOM-242, HOM-331): terminy z Paperless i automat paragonów;
-GET /api/terminy, /api/terminy/wiersze, /api/terminy/ha, /api/paragony.
+Dokumenty (HOM-163, HOM-1994): liczby terminów opublikowane przez moduł paperless; GET /api/terminy/ha.
 
 Spliit (HOM-541): grupy, udziały i saldo z pliku stanu kontenera paragony; GET /api/spliit.
 
@@ -23,107 +22,7 @@ import os
 import re
 import time
 
-from .wspolne import LOGO, _get, _short, plural, when
-
-
-# --- poczta (HOM-123) ------------------------------------------------------------
-# Kontener poczta (/opt/poczta) zapisuje stan każdego konta w /opt/poczta/stan/<konto>.json
-# i co minutę zyje.json; katalog jest zamontowany tutaj tylko do odczytu. Wynik: GET /api/poczta.
-# Pole „odsiew”: stan odsiewu poczty (HOM-135), osobno od stanu kont.
-
-MAIL_DIR = os.environ.get("HOSTSTATS_POCZTA", "/poczta-stan")
-MAIL_ACCOUNTS = ("wp", "gmail", "gmail2", "gmail3", "outlook", "hotmail")
-MAIL_ALIVE = 10 * 60      # s — starsze bicie serca: kontener nie działa
-MAIL_STALE = 2 * 3600     # s — tyle bez udanej synchronizacji (poza pierwszą, długą) to ostrzeżenie
-
-
-def _mail_json(name):
-    try:
-        with open(os.path.join(MAIL_DIR, name)) as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return None
-
-
-def mail_line(s, now):
-    """One tile line for an account: (text, level) where level 0 ok, 1 warning, 2 error."""
-    if not s:
-        return "⚪ brak stanu (konto jeszcze nie sprawdzone)", 1
-    n = s.get("wiadomosci")
-    msgs = f"{n:,}".replace(",", " ") + " wiad." if isinstance(n, int) else "? wiad."
-    last_ok = s.get("ostatni_sukces")
-    ok_txt = f"ostatnio OK {when(last_ok)}" if last_ok else "jeszcze bez udanej synchronizacji"
-    wynik = s.get("wynik")
-    if wynik == "nieuzywane":  # extra account without an address (HOM-139)
-        return "— nieużywane (brak adresu)", 0
-    if wynik == "brak-sekretu":
-        return "⚪ czeka na hasło lub logowanie (README modułu poczta)", 1
-    if wynik == "blad":
-        return f"❌ {s.get('blad', 'błąd')[:160]} · {ok_txt}", 2
-    start = s.get("start") or s.get("ostatnia_proba") or now
-    if wynik == "w-toku" and not last_ok:
-        return f"🔄 pierwsza synchronizacja od {when(start)} · {msgs}", 0
-    if wynik == "w-toku" and now - start > MAIL_STALE:
-        return f"⚠️ synchronizacja trwa od {when(start)} · {msgs} · {ok_txt}", 1
-    if last_ok and now - last_ok > MAIL_STALE and wynik != "w-toku":
-        return f"⚠️ {msgs} · {ok_txt}", 1
-    return f"✅ {msgs} · {ok_txt}", 0
-
-
-def mail_render(now=None):
-    now = time.time() if now is None else now
-    out, levels = {}, []
-    for konto in MAIL_ACCOUNTS:
-        out[konto], lvl = mail_line(_mail_json(f"{konto}.json"), now)
-        levels.append(lvl)
-    alive = _mail_json("zyje.json") or {}
-    if not alive.get("ts") or now - alive["ts"] > MAIL_ALIVE:
-        out["stan"] = "❌ kontener poczta nie działa" + (f" (ostatnio {when(alive['ts'])})" if alive.get("ts") else "")
-    elif max(levels) == 2:
-        bad = levels.count(2)
-        out["stan"] = f"❌ {bad} {plural(bad, 'konto', 'konta', 'kont')} z błędem"
-    elif max(levels) == 1:
-        out["stan"] = "⚠️ " + ", ".join(k for k, l in zip(MAIL_ACCOUNTS, levels) if l == 1) + ": sprawdź"
-    else:
-        out["stan"] = "✅ wszystkie konta zsynchronizowane"
-    out["odsiew"] = triage_line(_mail_json("odsiew.json"), now)
-    return out
-
-
-# Odsiew (HOM-135): usługa `odsiew` zapisuje /opt/poczta/stan/odsiew.json po każdym przebiegu.
-TRIAGE_LABELS = (("do-zrobienia", "do zrobienia"), ("wazne", "ważne"), ("podejrzane", "podejrzane"),
-                 ("ludzie", "od ludzi"), ("rachunki", "rachunki"), ("urzedy", "urzędy"), ("podroze", "podróże"),
-                 ("okazja", "okazje"), ("niepewne", "niepewne"), ("alert", "alerty kont"),
-                 ("praca", "oferty pracy"), ("informacja", "informacje"),
-                 ("paragon", "paragony"), ("szum", "szum"), ("bez-oceny", "bez oceny"))
-
-
-def triage_line(s, now):
-    """Tile line for the mail triage: state, today's counts, last report."""
-    if not s or not s.get("ts"):
-        return "⚪ nie wdrożony (README modułu poczta)"
-    if now - s["ts"] > max(3 * s.get("co_ile", 600), MAIL_ALIVE):
-        return f"❌ usługa odsiew nie działa (ostatnio {when(s['ts'])})"
-    blad = s.get("blad")
-    if blad == "brak-klucza":
-        return "⚪ czeka na klucz Jev (README modułu poczta)"
-    dzis = s.get("dzis") or {}
-    counts = ", ".join(f"{dzis[k]} {name}" for k, name in TRIAGE_LABELS if dzis.get(k)) or "brak nowej poczty"
-    rap = s.get("raport") or {}
-    if rap.get("wyslany"):
-        rap_txt = f" · raport wysłany {when(rap['ts'])}" if rap.get("ts") else " · raport wysłany"
-    elif rap.get("blad") == "brak-webhooka":
-        rap_txt = " · raport tylko w pliku (brak webhooka)"
-    elif rap.get("blad"):
-        rap_txt = f" · raport nie wysłany: {rap['blad'][:60]}"
-    else:
-        rap_txt = ""
-    if blad == "limit-dzienny":
-        return f"⚠️ limit dzienny Jev ({s.get('limit', '?')}) · dziś: {counts}{rap_txt}"
-    if blad:
-        return f"❌ {blad[:120]} · dziś: {counts}{rap_txt}"
-    icon = "⚠️" if rap.get("blad") and rap.get("blad") != "brak-webhooka" else "🧪"
-    return f"{icon} tryb próbny · dziś: {counts}{rap_txt}"
+from .wspolne import LOCK, LOGO, STAN, _get, _short, duration, level, plural, when
 
 
 # --- finanse: pobieranie z banków (HOM-150) -----------------------------------------
@@ -781,6 +680,46 @@ def health_render(now=None):
     return {"stan": stan, "zrodla": " · ".join(t for t, _ in lines), "wykresy": wykresy}
 
 
+# --- published state of modules (HOM-1992) ----------------------------------------------
+# The reader in CT 101 checks the files and gives title, status, age and rows; this code knows no
+# module by name. A new module needs no change here. Result: GET /api/moduly.
+
+MODULES_COPY_MAX = 10 * 60   # s, an older copy says nothing about now (the limit smoke uses)
+STALE_MARK = "⏳ "           # custom.js greys the rows that start with it
+
+
+def modules_render(now=None):
+    now = time.time() if now is None else now
+    with LOCK:
+        ts, modules = STAN["ts"], STAN["modules"]
+    if not ts or not isinstance(modules, list):
+        return {"pozycje": [{"nazwa": "Moduły", "stan": "⚪ brak danych z CT 101"}]}
+    copy_age = max(int(now - ts), 0)
+    old_copy = copy_age > MODULES_COPY_MAX
+    rows = []
+    if old_copy:
+        rows.append({"nazwa": "Odczyt z CT 101", "stan": f"❌ ostatni {duration(copy_age)} temu"})
+    for m in modules:
+        age = "wiek danych nieznany" if m["age"] is None else f"dane sprzed {duration(m['age'] + copy_age)}"
+        status = m["status"]
+        if status == "ok" and old_copy:
+            status = "stale"
+        if status in ("ok", "stale"):
+            text = f"{'✅' if status == 'ok' else '⚠️'} {age}"
+        else:
+            text = f"❌ {m['reason']}" + ("" if m["age"] is None else f" · {age}")
+        mark = STALE_MARK if status == "stale" else ""
+        rows.append({"nazwa": m["title"], "stan": text, **({"link": m["link"]} if m["link"] else {})})
+        rows += [{"nazwa": f"{mark}{m['title']} · {name}", "stan": value} for name, value in m["rows"]]
+    return {"pozycje": rows or [{"nazwa": "Moduły", "stan": "⚪ żaden moduł nie publikuje stanu"}]}
+
+
+def module_line(title, now=None):
+    """The status line of one module on that tile, for /api/summary. No line is never green."""
+    return next((r["stan"] for r in modules_render(now)["pozycje"] if r["nazwa"] == title),
+                "⚠️ brak stanu modułu")
+
+
 # --- panel „Dom” dla rodziny (HOM-245) ----------------------------------------------
 # Jedna linia „wszystko działa / coś nie działa” dla drugiego panelu Homepage (.ai/modules/homepage/kod/dom).
 # Źródło: ostatni wynik sond Gatusa (ten sam stos, sieć compose), tylko aplikacje z panelu „Dom”;
@@ -824,148 +763,65 @@ def dom_render(statuses=None):
     return {"stan": "🟢 Wszystko działa"}
 
 
-# --- dokumenty: terminy z Paperless (HOM-163) -----------------------------------------
-# Kontener terminy (/opt/paperless) zapisuje /opt/paperless/stan/terminy.json po każdym przebiegu;
-# katalog jest zamontowany tutaj tylko do odczytu. Wynik: GET /api/terminy.
-# „Otwarty” termin = pole Termin ustawione, „Załatwione” niezaznaczone.
+# --- dokumenty: deadlines from Paperless (HOM-163, HOM-1994) -----------------------------
+# The paperless module publishes only counts and the nearest date; titles, amounts and actions stay
+# in Paperless. The rows also show on the generic tile („Stan modułów”). GET /api/terminy/ha.
 
-TERM_DIR = os.environ.get("HOSTSTATS_DOKUMENTY", "/dokumenty-stan")
-TERM_STALE_MIN = 30 * 60     # s — najkrótszy czas bez przebiegu uznawany za awarię usługi
-TERM_SHOWN = 3               # tyle pozycji mieści się w linii kafelka
+PAPERLESS_URL = "http://192.168.51.12:8000"
+TERM_MODULE = "Dokumenty"    # tile title published by the module (module.yaml, `tile`)
 
 
-def _term_json():
+def term_state(now):
+    """The published deadline numbers, or None without them: {"late", "soon", "nearest" (date or
+    None), "current" (fresh), "write_ok"}. The row labels are those of terminy.py summary()."""
+    with LOCK:
+        ts, modules = STAN["ts"], STAN["modules"]
+    m = next((m for m in modules or [] if m["title"] == TERM_MODULE), None)
+    if not ts or not m or m["status"] not in ("ok", "stale"):
+        return None
     try:
-        with open(os.path.join(TERM_DIR, "terminy.json")) as f:
-            return json.load(f)
-    except (OSError, ValueError):
+        rows = dict(m["rows"])
+        nearest = rows["Najbliższy termin"]
+        return {"late": int(rows["Po terminie"]), "soon": int(rows["W 30 dni"]),
+                "nearest": None if nearest == "brak" else datetime.date.fromisoformat(nearest),
+                "current": m["status"] == "ok" and now - ts <= MODULES_COPY_MAX, "write_ok": rows["Zapis"] == "OK"}
+    except (KeyError, TypeError, ValueError):
         return None
 
 
-def term_item(p):
-    """One deadline for a tile line: „20.11 opłacić 1 234,50 zł — tytuł”."""
-    try:
-        d = f"{datetime.date.fromisoformat(p.get('termin') or ''):%d.%m}"
-    except ValueError:
-        d = "?"
-    co = " ".join(x for x in (p.get("akcja"), p.get("kwota")) if x)
-    return f"{d} {co} — {str(p.get('tytul', '?'))[:40]}"
-
-
-def term_list(items):
-    txt = " · ".join(term_item(p) for p in items[:TERM_SHOWN])
-    return txt + (f" · i {len(items) - TERM_SHOWN} więcej" if len(items) > TERM_SHOWN else "") if items else "—"
-
-
-def term_render(now=None):
-    now = time.time() if now is None else now
-    s = _term_json()
-    if s and s.get("blad") and not s.get("ts"):   # the service runs, but no pass has succeeded yet
-        return {"stan": f"❌ odczyt terminów nie działa: {str(s['blad'])[:120]}", "najblizsze": "—", "po_terminie": "—"}
-    if not s or not s.get("ts"):
-        return {"stan": "⚪ terminy z dokumentów nie wdrożone (README modułu paperless)", "najblizsze": "—", "po_terminie": "—"}
-    # the file holds dated items; what is overdue is decided now, not when the file was written
-    today = datetime.date.fromtimestamp(now).isoformat()
-    items = (s.get("po_terminie") or []) + (s.get("najblizsze") or [])
-    late = [p for p in items if str(p.get("termin", "")) < today]
-    soon = [p for p in items if str(p.get("termin", "")) >= today]
-    n_txt = f"{len(soon)} {plural(len(soon), 'termin', 'terminy', 'terminów')} w 30 dni"
-    if now - s["ts"] > max(TERM_STALE_MIN, 3 * s.get("co_ile", 600)):
-        stan = f"❌ odczyt terminów nie działa (ostatnio {when(s['ts'])})"
-    elif late:
-        stan = f"⚠️ {len(late)} po terminie · {n_txt}"
-    elif s.get("blad"):
-        stan = f"⚠️ błąd usługi terminy: {str(s['blad'])[:120]}"
-    elif soon:
-        stan = f"📅 {n_txt}"
-    else:
-        stan = "✅ brak terminów w 30 dni"
-    return {"stan": stan, "najblizsze": term_list(soon), "po_terminie": term_list(late)}
+def term_line(now):
+    """The deadlines line of /api/summary."""
+    s = term_state(now)
+    if not s:
+        line = module_line(TERM_MODULE, now)
+        return line if level(line) else "⚠️ brak liczb o terminach"   # a fresh file without the rows is not green
+    if not s["current"]:
+        return module_line(TERM_MODULE, now)
+    soon = f"{s['soon']} {plural(s['soon'], 'termin', 'terminy', 'terminów')} w 30 dni"
+    if s["late"]:
+        return f"⚠️ {s['late']} po terminie · {soon}"
+    if not s["write_ok"]:
+        return "⚠️ błąd zapisu terminów w Paperless"
+    return f"📅 {soon}" if s["soon"] else "✅ brak terminów w 30 dni"
 
 
 def term_ha(now=None):
     """Numbers for Home Assistant REST sensors (HOM-164): GET /api/terminy/ha.
-    Counts are null until the first successful pass, so HA shows „nieznany” instead of 0;
-    `aktualne` is false when the service is down or stale (counts then come from the last pass)."""
+    Counts are null without published numbers, so HA shows „nieznany” instead of 0; `aktualne` is
+    false when they are old or a write failed. The two texts name no document (HOM-1994)."""
     now = time.time() if now is None else now
-    s = _term_json()
+    s = term_state(now)
     out = {"aktualne": False, "n_po_terminie": None, "n_30_dni": None, "najblizszy_termin": None,
            "najblizszy_opis": None, "po_terminie_opis": None}
-    if not s or not s.get("ts"):
+    if not s:
         return out
-    today = datetime.date.fromtimestamp(now).isoformat()
-    items = sorted((s.get("po_terminie") or []) + (s.get("najblizsze") or []), key=lambda p: str(p.get("termin", "")))
-    late = [p for p in items if str(p.get("termin", "")) < today]
-    soon = [p for p in items if str(p.get("termin", "")) >= today]
-    fresh = now - s["ts"] <= max(TERM_STALE_MIN, 3 * s.get("co_ile", 600))
-    out.update(aktualne=fresh and not s.get("blad"), n_po_terminie=len(late), n_30_dni=len(soon),
-               najblizszy_termin=str(soon[0].get("termin")) if soon else None,
-               najblizszy_opis=term_item(soon[0]) if soon else None,
-               po_terminie_opis=term_list(late) if late else None)
+    late, nearest = s["late"], s["nearest"]
+    out.update(aktualne=s["current"] and s["write_ok"], n_po_terminie=late, n_30_dni=s["soon"],
+               najblizszy_termin=nearest.isoformat() if nearest else None,
+               najblizszy_opis=f"{nearest:%d.%m} termin z dokumentu" if nearest else None,
+               po_terminie_opis=f"{late} {plural(late, 'dokument', 'dokumenty', 'dokumentów')} po terminie"
+               if late else None)
     return out
-PAPERLESS_URL = "http://192.168.51.12:8000"
-
-
-TERM_ROWS = 6                # tyle terminów pokazuje kafelek (telefon: 3, reszta po „Pokaż wszystkie”)
-FILE_EXT = re.compile(r"\.(pdf|jpe?g|png|heic|tiff?|docx?|xlsx?|odt|eml|txt)$", re.I)
-# Pieces of file names in Paperless titles (mail attachments, scans): prefix, dates, hashes, long numbers.
-FILE_PREFIX = re.compile(r"^(poczta|mail|scan|skan|img|image|pdf|photo|zdjecie)(?=[-_ ]|\d|$)", re.I)
-FILE_JUNK = re.compile(r"(?<![^\W_])(\d{4}[-_.]?\d{2}[-_.]?\d{2}|(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{6,}|\d{5,})(?![^\W_])", re.I)
-GENERIC = {"", "dok", "doc", "document", "dokument", "plik", "file", "skan", "scan"}
-
-
-def doc_title(p):
-    """Document title without file-name parts (extension, `poczta-` prefix, dates, hashes, long numbers);
-    nothing meaningful left -> „dokument <id>”."""
-    t = FILE_EXT.sub("", " ".join(str(p.get("tytul") or "").split()))
-    t = FILE_PREFIX.sub("", t)
-    t = FILE_JUNK.sub(" ", t)
-    t = " ".join(re.sub(r"[-_]+", " ", t).split()).strip(" .,")
-    if t.lower() in GENERIC or not re.search(r"[^\W\d_]{2}", t):
-        return f"dokument {p.get('id', '?')}"
-    return _short(t[0].upper() + t[1:])
-
-
-def term_rows(now=None):
-    now = time.time() if now is None else now
-    rows = [{"nazwa": "Stan", "stan": term_render(now)["stan"], "link": f"{PAPERLESS_URL}/view/1"}]
-    s = _term_json() or {}
-    if not s.get("ts"):
-        return {"pozycje": rows}
-    today = datetime.date.fromtimestamp(now).isoformat()
-    items = sorted((s.get("po_terminie") or []) + (s.get("najblizsze") or []), key=lambda p: str(p.get("termin", "")))
-    for p in items[:TERM_ROWS]:
-        try:
-            d = f"{datetime.date.fromisoformat(str(p.get('termin'))):%d.%m}"
-        except ValueError:
-            d = "?"
-        late = "⚠️ " if str(p.get("termin", "")) < today else ""
-        rows.append({"nazwa": f"{late}{d} · {doc_title(p)}", "stan": p.get("kwota") or p.get("akcja") or "—",
-                     "link": f"{PAPERLESS_URL}/documents/{p.get('id')}/details"})
-    if len(items) > TERM_ROWS:
-        rows.append({"nazwa": "·", "stan": f"i {len(items) - TERM_ROWS} więcej", "link": f"{PAPERLESS_URL}/view/1"})
-    return {"pozycje": rows}
-
-
-# --- paragony: automatic receipt reading (HOM-331) -------------------------------------
-# The terminy container also reads receipt scans (paragony_krok.py) and puts its counts into
-# terminy.json under "paragony". A stale file is reported by the deadlines tile. GET /api/paragony.
-
-def receipts_render(now=None):
-    s = _term_json() or {}
-    p = s.get("paragony") or {}
-    if not p.get("wlaczone"):
-        return {"stan": "⚪ automat paragonów wyłączony (README modułu firefly)", "liczby": "—", "dzis": "—"}
-    n, chk, ff = (int(p.get(k) or 0) for k in ("paragony", "do_sprawdzenia", "w_firefly"))
-    if p.get("blad"):
-        stan = f"⚠️ {str(p['blad'])[:120]}"
-    elif chk:
-        stan = f"⚠️ {chk} do sprawdzenia (notatka w dokumencie)"
-    else:
-        stan = "✅ odczytane, sumy się zgadzają"
-    liczby = f"{n} {plural(n, 'paragon', 'paragony', 'paragonów')} · {ff} z transakcją w Firefly III"
-    dzis = int(p.get("odczytane") or 0)
-    return {"stan": stan, "liczby": liczby, "dzis": f"{dzis} {plural(dzis, 'odczyt', 'odczyty', 'odczytów')}"}
 
 
 # --- Spliit: groups, shares and balance (HOM-541) ------------------------------------------

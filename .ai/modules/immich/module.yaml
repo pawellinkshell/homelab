@@ -18,3 +18,12 @@ hoststats:
   name: Immich
   update_tile: true
   pinned: {database: ustala Immich}
+state:
+  owns:
+    - /opt/immich
+    - /mnt/crucial/immich
+    - /var/lib/docker/volumes/immich_model-cache
+  shared:
+    - /mnt/crucial
+  databases:
+    - {service: database, kind: postgres, dump: none, restore_tested: null}

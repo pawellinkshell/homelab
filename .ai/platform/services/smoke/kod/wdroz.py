@@ -33,7 +33,7 @@ app-deploy (CLAUDE.md: class B → deploy and verify).
 Each smoke attempt also checks the stack's containers over SSH to the stack's CT (HOM-213;
 manifest "ct": 101 → `ssh docker`, 109 → `ssh krytyczne`, HOM-367): a container
 "(unhealthy)" or still "(health: starting)" is ❌ (while only "starting" fails, up to
-STARTING_EXTRA more attempts follow: slow healthchecks and migrations), and stacks in PROBES run a probe script inside
+STARTING_EXTRA more attempts follow: slow healthchecks and migrations), and stacks in PROBES run their own probe script inside
 a container (Paperless: a real Gotenberg conversion with Paperless's own client, the lesson of
 HOM-214, where Gotenberg 9 ran fine but Paperless could not talk to it). Without SSH access
 these checks are ⏭️.
@@ -77,9 +77,8 @@ PASS_MAX = 600
 UNKNOWN_STATE = "stan nieznany po limicie SSH"  # renowacja.py has the same marker
 AFTER_DEPLOY = PASS_MAX + ROLLBACK_RESERVE + PASS_MAX
 _deadline = time.monotonic() + BUDGET
-# stack: (container, probe file next to this script, check label)
-PROBES = {"paperless": ("paperless-webserver-1", "sonda_paperless_gotenberg.py",
-                        "konwersja Gotenberg")}
+# stack: check label; the probe is <stack>_probe.py of the stack, run by ct101-op in CT 101 (HOM-2005)
+PROBES = {"paperless": "konwersja Gotenberg"}
 # Hint printed for a stack without smoke checks. Empty since HOM-583: every [apps] stack and
 # [deploy] component has checks in smoke.STACKS (test_smoke.py fails on a new one without them).
 NO_SMOKE = {}
@@ -130,10 +129,10 @@ def ssh_host(stack):
     return CT101
 
 
-def docker(args, stdin=None, host="docker"):
+def docker(args, host="docker"):
     """(rc, output) of a command run over `ssh <host>` (docker = CT 101); rc 255 = no SSH access."""
     try:
-        r = subprocess.run(["ssh", host, shlex.join(args)], input=stdin, capture_output=True,
+        r = subprocess.run(["ssh", host, shlex.join(args)], capture_output=True,
                            text=True, timeout=DOCKER_TIMEOUT)
     except subprocess.TimeoutExpired:
         return 124, f"brak odpowiedzi po {DOCKER_TIMEOUT} s"
@@ -170,14 +169,10 @@ def health(stack):
 
 
 def probe(stack):
-    container, name, label = PROBES[stack]
-    with open(os.path.join(HERE, name), encoding="utf-8") as f:
-        code = f.read()
-    host = ssh_host(stack)
-    if host.endswith("-op"):  # HOM-625: ct101-op pipes its own installed copy of the probe
-        rc, out = docker(["sonda", stack], host=host)
-    else:
-        rc, out = docker(["docker", "exec", "-i", container, "python3", "-"], stdin=code, host=host)
+    label, host = PROBES[stack], ssh_host(stack)
+    # the closed-list key takes the word, the full key runs the same program
+    program = [] if host.endswith("-op") else ["/usr/local/sbin/ct101-op"]
+    rc, out = docker([*program, "sonda", stack], host=host)
     if rc == 255:
         return result(stack, label, "SKIP", f"brak `ssh {host}`: {out[:100]}")
     return result(stack, label, "PASS" if rc == 0 else "FAIL", (out or f"kod {rc}")[-200:])

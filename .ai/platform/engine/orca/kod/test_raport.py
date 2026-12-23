@@ -8,7 +8,9 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -105,6 +107,25 @@ class RaportTest(unittest.TestCase):
             {"id": "implement", "status": "done",
              "outputs": {"tokens": {"input": 1010, "output": 5, "cacheRead": 900, "cacheWrite": 100}}}])
         self.assertIn("1.50 USD, 15 tokenów (+1000 z cache)", raport.build("ok", run, self.gd))
+
+    def test_missing_cost_is_unknown(self):  # HOM-2010
+        for cost, want in (({"costUsd": None, "stepsWithoutCost": 2}, "nieznany (kroki bez kosztu: 2), 15 tokenów"),
+                           ({"costUsd": 0.5, "stepsWithoutCost": 1}, "0.50 USD (kroki bez kosztu: 1), 15 tokenów")):
+            self.assertIn(want, raport.build("ok", dict(self.run, **cost), self.gd))
+        absent = {k: v for k, v in self.run.items() if k != "costUsd"}
+        self.assertIn("nieznany, 15 tokenów", raport.build("ok", absent, self.gd))
+        for cost in (0, True, "1.5"):
+            self.assertIn("nieznany, 15 tokenów", raport.build("ok", dict(self.run, costUsd=cost), self.gd))
+
+    def test_runs_as_a_single_file(self):  # HOM-2010: homelab-pr.yaml copies only this file and runs it with -I
+        alone = shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), "raport"), self.gd)
+        run_file = os.path.join(self.gd, "run.json")
+        with open(run_file, "w") as f:
+            json.dump(dict(self.run, costUsd=None, stepsWithoutCost=1), f)
+        out = subprocess.run([sys.executable, "-I", alone, "ok"], capture_output=True, text=True, cwd=self.gd,
+                             env=dict(os.environ, ORCA_RUN_FILE=run_file))
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("nieznany (kroki bez kosztu: 1)", self.get_state()["comments"][0])
 
     def test_second_call_writes_nothing(self):
         self.assertEqual(raport.report("ok", self.run, self.gd), 0)

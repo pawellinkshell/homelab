@@ -11,5 +11,19 @@ smoke:
     name: panel
     port: 8207
     expect: 'Infrastruktura'
-deploy: {mode: auto}
+deploy:
+  mode: auto
+  accepted_risk:
+    issue: HOM-1984
+    scope: minor
+    why: 'Beszel keeps an SQLite database; no dump is taken right before a deploy, so a rollback after a migration may need the last nightly copy'
+    review_by: 2027-03-22
 hoststats: {name: Homepage}
+state:
+  owns:
+    - /opt/homepage
+  shared: []
+  databases:
+    - {service: hoststats, kind: sqlite, dump: none, restore_tested: null}
+    - {service: beszel, kind: sqlite, dump: none, restore_tested: null}
+    - {service: gatus, kind: sqlite, dump: none, restore_tested: null}

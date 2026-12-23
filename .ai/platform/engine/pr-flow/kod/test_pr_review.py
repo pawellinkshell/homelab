@@ -226,6 +226,21 @@ class PrReviewTest(unittest.TestCase):
             self.assertEqual(self.run_pr("--result", "run1-0000").returncode, 0)
             self.assertIn(want, (self.tmp / "comment").read_text())
 
+    def test_missing_cost_reaches_comment_and_ledger_as_unknown(self):
+        """HOM-2010 A1, A2: null, never 0, and the number of steps without a cost."""
+        for fields, want, usd, missing in (
+                ({"costUsd": None, "stepsWithoutCost": 1}, "koszt nieznany, kroki bez kosztu: 1)", None, 1),
+                ({"costUsd": 0.4, "stepsWithoutCost": 1}, "koszt $0.40, kroki bez kosztu: 1)", 0.4, 1),
+                ({"costUsd": None}, "koszt nieznany)", None, None)):
+            (self.tmp / "zdarzenia.jsonl").unlink(missing_ok=True)
+            run = run_rec()
+            run[0].update(fields)
+            self.put(run)
+            self.assertEqual(self.run_pr("--result", "run1-0000").returncode, 0)
+            self.assertIn(want, (self.tmp / "comment").read_text())
+            [z] = ledger(self.tmp / "zdarzenia.jsonl")
+            self.assertEqual((z["data"]["cost_usd"], z["data"].get("steps_without_cost")), (usd, missing))
+
     def test_same_run_leaves_comment_unedited(self):
         marker = "<!-- orca-pr-review run=run1-0000 sha=%s verdict=pass -->" % SHA
         old = {"id": 5, "html_url": "https://github.com/o/r/pull/87#issuecomment-5", "body": "x " + marker}

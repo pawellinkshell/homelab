@@ -39,7 +39,7 @@ class DlaMnie(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         d = self.tmp.name
-        self.env = {"HOSTSTATS_DOKUMENTY": d, "HOSTSTATS_FINANSE": d, "HOSTSTATS_REPORTS": d,
+        self.env = {"HOSTSTATS_FINANSE": d, "HOSTSTATS_REPORTS": d,
                     "HOSTSTATS_DB": os.path.join(d, "x.db")}
         self.h = laduj.hoststats(self.env)
 
@@ -111,10 +111,10 @@ class DlaMnie(unittest.TestCase):
         self.assertNotIn("lin_api_x", json.dumps(self.h.DLA))
 
     def test_terms_consents_updates(self):
-        self.write("terminy.json", {"ts": NOW - 60, "co_ile": 600, "po_terminie": [
-            {"id": 7, "tytul": "Prąd", "termin": "2026-11-10", "akcja": "opłacić", "kwota": "120 zł"}],
-            "najblizsze": [{"id": 8, "tytul": "OC", "termin": "2026-11-18", "akcja": "opłacić"},
-                           {"id": 9, "tytul": "Daleko", "termin": "2026-12-01"}]})
+        self.h.STAN.update(ts=NOW - 60, modules=[{"title": "Dokumenty", "status": "ok", "age": 60, "reason": "",
+                                                  "link": "", "rows": [["Po terminie", "1"], ["W 30 dni", "2"],
+                                                                       ["Najbliższy termin", "2026-11-18"],
+                                                                       ["Zapis", "OK"]]}])
         self.write("eb-sync.json", {"ts": NOW - 60, "banki": {
             "a": {"nazwa": "ING", "zgoda_do": "2026-11-20"}, "b": {"nazwa": "mBank", "zgoda_do": "2027-02-01"},
             "c": {"nazwa": "PKO", "zgoda_wygasla": True}}})
@@ -125,11 +125,11 @@ class DlaMnie(unittest.TestCase):
             n, lvl = self.h.dla_count(NOW)
         names = [r["nazwa"] for r in rows]
         t = names.index("Terminy z dokumentów")
-        self.assertEqual(rows[t]["stan"], "🟠 2 czeka · 1 po terminie")
-        self.assertEqual(rows[t + 1]["nazwa"], "·\u00a010.11")
-        self.assertTrue(rows[t + 1]["stan"].startswith("⚠️ opłacić 120 zł — Prąd"))
-        self.assertEqual(rows[t + 1]["link"], "http://192.168.51.12:8000/documents/7/details")
-        self.assertEqual(rows[t + 2]["nazwa"], "·\u00a018.11")
+        self.assertEqual(rows[t]["stan"], "🟠 2 czeka")
+        view = "http://192.168.51.12:8000/view/1"
+        self.assertEqual(rows[t + 1:t + 3], [
+            {"nazwa": "·\u00a0po terminie", "stan": "⚠️ 1 dokument", "link": view},
+            {"nazwa": "·\u00a018.11", "stan": "najbliższy termin z dokumentu", "link": view}])
         z = names.index("Zgody banków")
         self.assertEqual([r["nazwa"] for r in rows[z + 1:z + 3]], ["·\u00a0ING", "·\u00a0PKO"])
         self.assertEqual(rows[z + 1]["stan"], "zgoda wygasa za 6 dni — odnów")

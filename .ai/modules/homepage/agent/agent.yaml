@@ -17,7 +17,7 @@ mcp: []                # MCP servers besides okf and claude_ai_Linear; others de
 tools:
   read:
     - screenshots       # python3 .ai/modules/homepage/kod/zrzuty/zrzuty.py --zrodlo galaz --linear HOM-xx
-    - audit             # python3 .ai/modules/homepage/kod/audyt-budowa/buduj.py --sprawdz
+    - audit             # python3 .ai/platform/services/audit/kod/build.py --sprawdz
   host:
     - ssh pve-op app-diff homepage
     - ssh pve-op app-deploy homepage

@@ -371,6 +371,10 @@ class EvalPrzebiegTest(unittest.TestCase):
             record, events = evalp.convert(run)
             self.assertEqual([s["id"] for s in record["steps"]], ["backup", "code"])
             self.assertEqual(record["steps"][0]["costUsd"], 0.1)
+            self.assertIsNone(record["steps"][1]["costUsd"])  # HOM-2010: no cost is unknown, never 0
+            for tokens, want in (({"input": 10, "output": 5}, None), ({"input": 0, "output": 0}, 0.0)):
+                step = {"id": "x", "type": "agent", "outputs": {"costUsd": 0.0, "tokens": tokens}}
+                self.assertEqual(evalp.convert({"steps": [step]})[0]["steps"][0]["costUsd"], want)
             types = [(e["stepId"], e["type"]) for e in events]
             self.assertIn(("backup", "session.started"), types)
             self.assertIn(("backup", "tool-call"), types)

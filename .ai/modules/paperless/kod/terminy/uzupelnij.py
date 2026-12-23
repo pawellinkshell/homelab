@@ -31,7 +31,7 @@ import time
 import urllib.error
 
 import daty
-from claude_koszty import zapisz_uzycie  # copy of .ai/modules/pytania/kod/claude_koszty.py (HOM-630)
+from claude_koszty import known_cost, zapisz_uzycie  # copy of .ai/modules/pytania/kod/claude_koszty.py (HOM-630)
 import terminy as t
 
 WLACZONE = os.environ.get("TERMINY_CLAUDE", "0") == "1"
@@ -116,13 +116,42 @@ def srodowisko():
 
 
 def wynik(res, usluga="paperless-terminy"):
-    """(answer text, cost) from Claude Code's result object, else ClaudeError."""
+    """(answer text, cost or None = unknown) from Claude Code's result object, else ClaudeError."""
     if not isinstance(res, dict) or res.get("is_error") or not isinstance(res.get("result"), str):
         # usage limit, expired token, outage: not the document's fault
         opis_ = res.get("result") if isinstance(res, dict) else None
         raise ClaudeError(f"Claude Code: {str(opis_ or res)[:160]}")
     zapisz_uzycie(t.STAN, usluga, res, MODEL)
-    return res["result"], float(res.get("total_cost_usd") or 0)
+    return res["result"], known_cost(res.get("total_cost_usd"))
+
+
+def counted(call, state):
+    """`call` that adds its cost to state["koszt"]; a call without a cost, also a failed one,
+    goes to state["calls_without_cost"] instead of counting as 0 (HOM-2010)."""
+    def wrapper(*args):
+        cost = None
+        try:
+            answer, cost = call(*args)
+            return answer, cost
+        finally:
+            if cost is None:
+                state["calls_without_cost"] = state.get("calls_without_cost", 0) + 1
+            else:
+                state["koszt"] = state.get("koszt", 0.0) + cost
+    return wrapper
+
+
+def state_cost(state):
+    """Summary fields of a state file: the known cost (None when only unknown) and the count."""
+    missing, cost = state.get("calls_without_cost", 0), state.get("koszt", 0.0)
+    return {"koszt": None if missing and not cost else round(cost, 4), "calls_without_cost": missing}
+
+
+def cost_text(costs):
+    """`0.0200 USD`, `nieznany`, or the known part plus the number of calls without a cost."""
+    known, missing = [c for c in costs if c is not None], sum(c is None for c in costs)
+    text = "nieznany" if missing and not any(known) else f"{sum(known):.4f} USD"
+    return text + (f" (wywołania bez kosztu: {missing})" if missing else "")
 
 
 def wolaj(system, tresc, timeout=180, run=subprocess.run):
@@ -305,7 +334,8 @@ def notatka(prop, zmiany, decyzja, dzis):
 def wczytaj_stan(dzis):
     s = t.wczytaj_json(os.path.join(t.STAN, STAN_PLIK)) or {}
     if s.get("dzien") != dzis.isoformat():
-        s.update({"dzien": dzis.isoformat(), "koszt": 0.0, "dokumenty": 0, "wywolania": 0, "zalegle": 0})
+        s.update({"dzien": dzis.isoformat(), "koszt": 0.0, "dokumenty": 0, "wywolania": 0, "zalegle": 0,
+                  "calls_without_cost": 0})
     for k, v in (("koszt", 0.0), ("dokumenty", 0), ("wywolania", 0), ("zalegle", 0), ("pytania", {}),
                  ("proby", {})):
         s.setdefault(k, v)
@@ -356,14 +386,14 @@ def przebieg(zapis, dzis=None, api=t.api, wolaj=wolaj, limit=NA_PRZEBIEG, stan=N
         if not tekst.strip():
             continue  # OCR still running: next pass
         stan["zalegle" if stary else "wywolania"] += 1   # before the call: a failed call also counts
+        w["koszt"] = None   # unknown until the call reports it
         try:
-            odp, w["koszt"] = wolaj(SYSTEM, zapytanie(doc, tekst, sl))
+            odp, w["koszt"] = counted(wolaj, stan)(SYSTEM, zapytanie(doc, tekst, sl))
         except (ClaudeError, subprocess.SubprocessError, OSError, ValueError) as e:
             # no token, usage limit, outage, timeout: not the document's fault, so no attempt
             # is counted; the rest of the pass would fail the same way
             w["blad"] = f"Claude przy #{doc['id']}: {type(e).__name__}: {str(e)[:120]}"
             break
-        stan["koszt"] += w["koszt"]
         try:
             prop = w["prop"] = odpowiedz(odp, sl)
         except ValueError as e:   # the answer for this document is unusable: counts as an attempt
@@ -432,7 +462,7 @@ def linie_raportu(pytania):
 
 def krok(now=None, api=t.api, wolaj=wolaj):
     """One service step after the rules. Returns the summary for terminy.json:
-    {"wlaczone", "dzien", "wywolania", "limit", "zalegle", "limit_zalegle", "kolejka", "kolejka_zalegle", "koszt", "dokumenty", "do_decyzji", "raport",
+    {"wlaczone", "dzien", "wywolania", "limit", "zalegle", "limit_zalegle", "kolejka", "kolejka_zalegle", "koszt", "calls_without_cost", "dokumenty", "do_decyzji", "raport",
     "blad"}; koszt is Claude Code's API-price estimate, the subscription pays nothing extra."""
     now = time.time() if now is None else now
     dzis = datetime.date.fromtimestamp(now)
@@ -453,7 +483,7 @@ def krok(now=None, api=t.api, wolaj=wolaj):
     t.zapisz_json(os.path.join(t.STAN, STAN_PLIK), stan)
     return {"wlaczone": WLACZONE, "dzien": stan["dzien"], "wywolania": stan["wywolania"],
             "limit": LIMIT, "zalegle": stan["zalegle"], "limit_zalegle": LIMIT_ZALEGLE,
-            "kolejka": stan.get("kolejka"), "kolejka_zalegle": stan.get("kolejka_zalegle"), "koszt": round(stan["koszt"], 4), "dokumenty": stan["dokumenty"], "do_decyzji": len(stan["pytania"]),
+            "kolejka": stan.get("kolejka"), "kolejka_zalegle": stan.get("kolejka_zalegle"), **state_cost(stan), "dokumenty": stan["dokumenty"], "do_decyzji": len(stan["pytania"]),
             "raport": linie_raportu(stan["pytania"]), "blad": blad}
 
 
@@ -470,8 +500,8 @@ def raport_probki(wyniki):
                      f"{', '.join(w['zmiany']) or ('nic, pytanie' if w['decyzja'] else 'nic')} — {w['tytul'][:60]}")
         if p["pytanie"]:
             lines.append(f"    pytanie: {p['pytanie']}")
-    koszt = sum(w["koszt"] for w in wyniki)
+    costs = [w["koszt"] for w in wyniki]
     n = sum(1 for w in wyniki if w["prop"])
     lines += ["", f"Wywołań: {len(wyniki)}; koszt według cennika API (subskrypcja nie dopłaca): "
-              f"{koszt:.4f} USD ({koszt / n:.4f} USD na dokument)" if n else "Koszt: 0"]
+              f"{cost_text(costs)}" + (f" ({sum(costs) / n:.4f} USD na dokument)" if n and None not in costs else "")]
     return "\n".join(lines)

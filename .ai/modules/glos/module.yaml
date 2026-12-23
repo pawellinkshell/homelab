@@ -6,3 +6,8 @@ smoke:
     none: 'usługi Wyoming (Piper, Speech-to-Phrase), bez WWW'
 deploy: {mode: auto}
 hoststats: {name: Asystent głosowy}
+state:
+  owns:
+    - /opt/glos
+  shared: []
+  databases: []

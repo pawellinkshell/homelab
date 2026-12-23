@@ -4,3 +4,8 @@ smoke:
   e2e:
     none: 'kontenery Tailscale, bez własnej strony'
 deploy: {mode: after-owner-merge}
+state:
+  owns:
+    - /opt/tailnet
+  shared: []
+  databases: []

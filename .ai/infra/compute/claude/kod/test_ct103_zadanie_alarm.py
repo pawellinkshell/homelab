@@ -18,8 +18,8 @@ ENV = {"MONITOR_SERVICE_RESULT": "exit-code", "MONITOR_EXIT_CODE": "exited",
 
 class Wiadomosc(unittest.TestCase):
     def test_exit_code_names_job_code_and_tail(self):
-        p = alarm.payload("glos-przejecia", ENV, "linia 1\nTraceback: zle")
-        self.assertIn("glos-przejecia", p["title"])
+        p = alarm.payload("modules-weekly", ENV, "linia 1\nTraceback: zle")
+        self.assertIn("modules-weekly", p["title"])
         self.assertIn("kod 2", p["message"])
         self.assertIn("Traceback: zle", p["message"])
         self.assertTrue(p["url"].startswith("https://"))

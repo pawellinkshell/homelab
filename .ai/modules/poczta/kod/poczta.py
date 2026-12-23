@@ -7,11 +7,12 @@ Commands (run inside the container, see README.md):
   login <account>  one-time Microsoft sign-in (device code); stores the refresh token
   status           print the status files
 
-Status for the Homepage tile: /stan/<account>.json and the heartbeat /stan/zyje.json,
-read by hoststats (GET /api/poczta). Secrets: /sekrety/<account>.haslo (IMAP password)
+Status of each account: /stan/<account>.json, private to this module. For the Homepage tile the loop
+publishes a summary of them and of the triage in /pub/summary.json every minute (HOM-1995). Secrets: /sekrety/<account>.haslo (IMAP password)
 or /sekrety/<account>.oauth.json (refresh token, written by `login`). Secret values are
 never printed, logged or put in a status file.
 """
+import datetime
 import json
 import os
 import subprocess
@@ -36,7 +37,17 @@ MBSYNC = os.environ.get("POCZTA_MBSYNC", "mbsync")
 CO_ILE = int(os.environ.get("POCZTA_CO_ILE", "300"))            # s between syncs of one account
 LIMIT = int(os.environ.get("POCZTA_LIMIT_CZASU", str(12 * 3600)))  # s; the first full sync is long
 MAX_PRZERWA = 6 * 3600                                            # s; longest wait after errors
-ZYJE_CO = 60                                                      # s between heartbeats
+PUB_DIR = os.environ.get("POCZTA_PUB", "/pub")
+PUBLISH_EVERY = 60                                                # s between summaries
+TITLES = {"wp": "WP", "gmail": "Gmail", "gmail2": "Gmail 2", "gmail3": "Gmail 3",
+          "outlook": "Outlook", "hotmail": "Hotmail"}
+# Triage labels on the tile, in two rows: one text of a published file has at most 120 characters.
+TRIAGE_FIRST = (("do-zrobienia", "do zrobienia"), ("wazne", "ważne"), ("podejrzane", "podejrzane"),
+                ("ludzie", "od ludzi"), ("rachunki", "rachunki"), ("urzedy", "urzędy"),
+                ("podroze", "podróże"), ("okazja", "okazje"))
+TRIAGE_REST = (("niepewne", "niepewne"), ("alert", "alerty kont"), ("praca", "oferty pracy"),
+               ("informacja", "informacje"), ("paragon", "paragony"), ("szum", "szum"),
+               ("bez-oceny", "bez oceny"))
 
 # Microsoft identity platform, personal accounts (Outlook.com, Hotmail).
 MS_TENANT = os.environ.get("POCZTA_MS_TENANT", "consumers")
@@ -239,14 +250,99 @@ def watek_konta(konto):
         time.sleep(przerwa((wczytaj_json(os.path.join(STAN, f"{konto}.json")) or {}).get("bledy_z_rzedu", 0)))
 
 
+# --- published summary (HOM-1995) ---------------------------------------------------
+
+def stamp(ts):
+    return time.strftime("%d.%m %H:%M", time.localtime(ts))
+
+
+def failing(s):
+    """A failed account stays failed while the next try runs, until a pass succeeds."""
+    state = s.get("wynik")
+    return state == "blad" or (state == "w-toku" and bool(s.get("bledy_z_rzedu"))) \
+        or (state == "brak-sekretu" and bool(s.get("ostatni_sukces")))
+
+
+def account_line(s):
+    if not s:
+        return "brak stanu"
+    last = s.get("ostatni_sukces")
+    if s.get("wynik") == "nieuzywane":
+        return "nieużywane"
+    if failing(s):
+        return "błąd, " + (f"ostatnio OK {stamp(last)}" if last else "jeszcze bez udanej synchronizacji")
+    if s.get("wynik") == "brak-sekretu":
+        return "czeka na konfigurację"
+    if not last:
+        return "pierwsza synchronizacja"
+    n = s.get("wiadomosci")
+    return f"OK {stamp(last)}" + (f" · {n:,} wiad.".replace(",", " ") if isinstance(n, int) else "")
+
+
+def triage_line(s, now):
+    if not s or not s.get("ts"):
+        return "nie wdrożony"
+    if now - s["ts"] > max(3 * s.get("co_ile", 600), 600):
+        return f"❌ nie działa, ostatnio {stamp(s['ts'])}"
+    blad = s.get("blad")
+    known = {"brak-klucza": "czeka na klucz Jev", "limit-dzienny": "⚠️ limit dzienny Jev"}
+    return known.get(blad, "❌ błąd oceny") if blad else f"OK {stamp(s['ts'])}"
+
+
+def report_line(rap):
+    if rap.get("wyslany"):
+        return "wysłany" + (f" {stamp(rap['ts'])}" if rap.get("ts") else "")
+    if rap.get("blad") == "brak-webhooka":
+        return "tylko w pliku"
+    return "⚠️ błąd wysyłki" if rap.get("blad") else "jeszcze nie wysłany"
+
+
+def counts_line(counts, labels):
+    return ", ".join(f"{min(counts[key], 9999)} {name}" for key, name in labels
+                     if isinstance(counts.get(key), int) and counts[key] > 0) or "brak"
+
+
+def summary(accounts, triage, now):
+    """The published file. Only fixed texts, times and counts: error texts of mbsync, Jev and the
+    report may quote an address, so they stay in the private state files."""
+    triage = triage or {}
+    counts = triage.get("dzis") or {}
+    out = {"schema": 1, "pairs": [[TITLES[k], account_line(accounts.get(k))] for k in ACCOUNTS] + [
+        ["Odsiew", triage_line(triage, now)],
+        ["Dziś, ważniejsze", counts_line(counts, TRIAGE_FIRST)],
+        ["Dziś, pozostałe", counts_line(counts, TRIAGE_REST)],
+        ["Raport", report_line(triage.get("raport") or {})]]}
+    used = [accounts.get(k) or {} for k in ACCOUNTS if (accounts.get(k) or {}).get("wynik") != "nieuzywane"]
+    times = [s["ostatni_sukces"] for s in used if s.get("ostatni_sukces")]
+    # An account without any state makes the freshness unknown: no date, and the tile warns.
+    if times and all(used):
+        out["generated_at"] = datetime.datetime.fromtimestamp(
+            min(times), datetime.timezone.utc).isoformat(timespec="seconds")
+    failed = [TITLES[k] for k in ACCOUNTS if failing(accounts.get(k) or {})]
+    if failed:
+        out["error"] = "błąd synchronizacji: " + ", ".join(failed)
+    return out
+
+
+def publish(now=time.time):
+    """A failure is only logged: this thread keeps the sync threads alive, and the reader sees the
+    old file age."""
+    try:
+        zapisz_json(os.path.join(PUB_DIR, "summary.json"), summary(
+            {k: wczytaj_json(os.path.join(STAN, f"{k}.json")) for k in ACCOUNTS},
+            wczytaj_json(os.path.join(STAN, "odsiew.json")), now()))
+    except Exception as e:
+        print(f"summary.json: BŁĄD {type(e).__name__}", flush=True)
+
+
 def petla():
     os.makedirs(STAN, exist_ok=True)
     for i, konto in enumerate(ACCOUNTS):
         threading.Thread(target=watek_konta, args=(konto,), daemon=True, name=konto).start()
         time.sleep(2 if i < len(ACCOUNTS) - 1 else 0)
     while True:
-        zapisz_json(os.path.join(STAN, "zyje.json"), {"ts": time.time(), "co_ile": CO_ILE})
-        time.sleep(ZYJE_CO)
+        publish()
+        time.sleep(PUBLISH_EVERY)
 
 
 def main(argv):

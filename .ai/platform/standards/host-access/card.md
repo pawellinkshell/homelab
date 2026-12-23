@@ -4,7 +4,7 @@ description: Platform standard for host access - three lanes (pve-op, claude-gat
 domain: platform
 code_refs: [.ai/platform/services/pve-op/kod/README.md, .ai/platform/engine/claude-gate/kod/README.md]
 docs: [.ai/platform/services/pve-op/kod/README.md, .ai/platform/engine/claude-gate/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T21:30:34Z}
+generated: {by: claude-code/homelab, at: 2026-12-22T22:37:28Z}
 stale_after: "2027-03-04"
 ---
 # Standard: host access
@@ -13,7 +13,7 @@ Platform standard (tier 0, [platform](../../card.md)). The op list, callers, vau
 
 ## Facts
 - Three lanes: 1 `ssh pve-op <op>` (closed op list, no toggle); 2 `ssh pve|asus <command>` (claude-gate on the host judges: hard rules → read list → Jev; owner's Homepage toggle must be on); 3 `ssh pve-ask|asus-ask <command>` (owner approves the click; toggle must be on). Lanes 2 and 3 use separate SSH keys with a forced `claude-gate-check`, so a lane is chosen only by key. [`.ai/platform/engine/claude-gate/kod/README.md` „Trzy pasy”]
-- pve-op layers: argument charset, no shell, allow list `/etc/pve-op/policy.toml`, a deny list in code (backup window 01:55–04:47 no op at all, `asus-poweroff` already from 01:00; night-only changes on app, critical and DNS guests; protected services never restarted; no `destroy`/`rollback`/`stop`/`set`), daily change limit 100, one changing op at a time (lock waited up to 90 s). [`.ai/platform/services/pve-op/kod/README.md` „Warstwy ochrony”; card host-access]
+- pve-op layers: argument charset, no shell, allow list `/etc/pve-op/policy.toml`, a deny list in code (backup window 01:55–04:47 no op at all, `asus-poweroff` already from 01:00; night-only changes on app, critical and DNS guests; protected services never restarted; no `destroy`/`rollback`/`stop`/`set`), caller scope `[callers]` (trial: only logged, HOM-2011), daily change limit 100, one changing op at a time (lock waited up to 90 s). [`.ai/platform/services/pve-op/kod/README.md` „Warstwy ochrony”; card host-access]
 - `ssh pve-op help` lists ops; `can-i <op> <args>` dry-checks; `drift` compares every component and stack with `origin/main` in one read. [card host-access]
 - `deploy <component>` and `app-deploy <stack>` install from `origin/main` per the `manifest.json` in `.ai/modules/<x>/kod/` when that directory exists, else in `deploy/<x>/` (HOM-1156); the agent runs `.ai/platform/services/smoke/kod/wdroz.py <x>` (deploy + smoke + rollback on failure). [card host-access]
 - Lane 2 in `shadow` mode (`/etc/claude-gate/lane2-mode`) runs nothing: use lane 3. Read list = plainest form only; any other form goes to Jev plus a snapshot. [card host-access]

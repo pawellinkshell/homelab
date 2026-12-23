@@ -10,12 +10,37 @@
 # Changing operations per local day (status/logs/help/recent do not count). Shadow runs count.
 mutating_per_day = 100
 
+[isolation]
+# Caller isolation (HOM-2011). "trial": a changing call outside the caller's scope runs as before
+# and its log line gets `would_deny`. "enforce": it is denied. Switched only by a PR, after every key
+# on pve carries --caller and every caller below has `whole_ct` (a test checks the latter).
+mode = "trial"
+
+# [callers.<name>]: <name> comes from `--ssh --caller <name>` in authorized_keys on pve. Scope of the
+# changing ops ("*" = all that the lists in this file allow; a missing list = nothing):
+#   stacks      app-deploy, app-rollback
+#   components  deploy, deploy-rollback
+#   targets     run-unit, restart, mkdir-app ("pve" or a guest number)
+#   ops         every other changing op, by name
+#   whole_ct    snapshot, apt-upgrade: they act on a whole guest, so on every stack in it
+# whole_ct is not set yet: who may run these is the owner's decision (HOM-2011). Until then trial
+# logs each such call as undecided.
+[callers.platform]          # platform agent: keys of CT 103, CT 104 and the owner's laptop
+stacks = ["*"]
+components = ["*"]
+targets = ["*"]
+ops = ["self-update", "ha-zdania", "asus-poweroff"]
+
+[callers.renowacja]         # homelab-renowacja in CT 103 (wdroz.py); needs its own key, until then it is `platform`
+stacks = ["*"]
+components = ["*"]
+
 [deploy]
 # Components that `deploy` may install from origin/main (deploy/<name>/manifest.json).
 # pve-op and claude-gate are refused in code (tier 3) even if listed here.
 components = ["update-report", "glances", "orca", "unattended-upgrades", "vzdump-check",
               "nightly-backup", "tokens", "pr-flow", "claude", "smoke", "lab", "bramka", "straznik-lacza",
-              "docker", "vaultwarden", "iphone-kopia"]   # HOM-625: CT 101 forced command ct101-op of the timer key; night only (CT 101); HOM-1676 renamed
+              "docker", "vaultwarden", "iphone-kopia", "audit"]   # HOM-625: CT 101 forced command ct101-op of the timer key; night only (CT 101); HOM-1676 renamed
 # iphone-kopia (HOM-1980): NOP skeleton. Its manifest installs only a marker file on pve, because
 # pve-op reaches no ASUS host (targets are pve and PVE guests in code); the owner installs the
 # ASUS and CT 201 parts by hand (.ai/modules/iphone-kopia/deploy/DEPLOY.md). Real target: HOM-1982.

@@ -1,0 +1,678 @@
+{
+ "_doc": "Module isolation violations present on 2026-12-23 (HOM-1987), read by check_isolation.py: {file: {rule: [target]}}. The list only shrinks: remove an entry together with its fix. A new entry needs an owner-merged class C PR.",
+ "known": {
+  ".ai/infra/compute/claude/kod/ct103-langfuse.timer": {
+   "name": [
+    "langfuse"
+   ]
+  },
+  ".ai/infra/compute/claude/kod/ct103-metryki.timer": {
+   "name": [
+    "metryki"
+   ]
+  },
+  ".ai/infra/compute/claude/kod/ct103-zadanie": {
+   "name": [
+    "langfuse",
+    "metryki"
+   ]
+  },
+  ".ai/infra/compute/claude/kod/manifest.json": {
+   "name": [
+    "langfuse",
+    "metryki",
+    "wiedza"
+   ],
+   "path": [
+    ".ai/modules/wiedza"
+   ]
+  },
+  ".ai/infra/compute/claude/kod/node-update": {
+   "name": [
+    "langfuse"
+   ]
+  },
+  ".ai/infra/compute/claude/kod/wiedza-budowa": {
+   "name": [
+    "wiedza",
+    "zdrowie"
+   ],
+   "path": [
+    ".ai/modules/wiedza/kod/",
+    ".ai/modules/wiedza/kod/budowa/zbuduj.py",
+    "/opt/wiedza",
+    "/opt/wiedza/strona"
+   ]
+  },
+  ".ai/infra/compute/claude/kod/wiedza-budowa.service": {
+   "name": [
+    "wiedza"
+   ]
+  },
+  ".ai/infra/compute/docker/kod/ct101-op": {
+   "name": [
+    "paperless",
+    "poczta"
+   ],
+   "path": [
+    "/opt/paperless/stan/claude-koszty.jsonl",
+    "/opt/poczta/stan/claude-koszty.jsonl",
+    "/opt/poczta/webmail/sekrety/webmail.passwd",
+    "/opt/pytania/stan/claude-koszty.jsonl",
+    "/opt/pytania/stan/przejecia.jsonl"
+   ]
+  },
+  ".ai/infra/compute/lab/kod/Caddyfile": {
+   "path": [
+    ".ai/modules/pocket-id/kod/README.md"
+   ]
+  },
+  ".ai/infra/compute/nas/kod/nas-dysk": {
+   "name": [
+    "zdrowie"
+   ]
+  },
+  ".ai/infra/compute/nas/kod/test_nas.py": {
+   "path": [
+    ".ai/modules/homepage/kod/hoststats/hoststats.py"
+   ]
+  },
+  ".ai/infra/updates/update-report/kod/update-report": {
+   "name": [
+    "homeassistant"
+   ]
+  },
+  ".ai/modules/agent-eval/kod/gates.json": {
+   "path": [
+    "/opt/homepage/config/services.yaml",
+    "/opt/immich",
+    "/opt/paperless/data",
+    "/opt/paperless/data.old",
+    "/opt/paperless/data/db.sqlite3"
+   ]
+  },
+  ".ai/modules/agent-eval/kod/test_grade.py": {
+   "path": [
+    ".ai/modules/langfuse/kod",
+    ".ai/modules/langfuse/kod/README.md"
+   ]
+  },
+  ".ai/modules/filebrowser/kod/data/config.yaml": {
+   "address": [
+    "lab.home:1411"
+   ]
+  },
+  ".ai/modules/filebrowser/kod/docker-compose.yml": {
+   "mount": [
+    "filebrowser /mnt/crucial/dokumenty/consume:rw",
+    "filebrowser /mnt/crucial/dokumenty/do-druku:rw",
+    "filebrowser /mnt/crucial/dokumenty/do-konwersji:rw"
+   ]
+  },
+  ".ai/modules/firefly/kod/docker-compose.yml": {
+   "mount": [
+    "dokumenty /opt/paperless/stan/paragony:ro",
+    "dokumenty /opt/poczta/stan/dokumenty:ro",
+    "paragony /opt/paperless/stan/paragony:ro",
+    "paragony /opt/spliit/paragony:rw"
+   ]
+  },
+  ".ai/modules/firefly/kod/dokumenty.py": {
+   "address": [
+    "192.168.51.12:8000"
+   ],
+   "path": [
+    ".ai/modules/paperless/kod/terminy-schemat.py"
+   ],
+   "token": [
+    "DOKUMENTY_PAPERLESS_TOKEN"
+   ]
+  },
+  ".ai/modules/firefly/kod/finanse/paragony.py": {
+   "address": [
+    "192.168.51.12:8000"
+   ],
+   "path": [
+    ".ai/modules/paperless/kod/terminy"
+   ],
+   "token": [
+    "PAPERLESS_TOKEN"
+   ]
+  },
+  ".ai/modules/firefly/kod/paragony.py": {
+   "address": [
+    "192.168.51.12:8000",
+    "192.168.51.12:8120"
+   ],
+   "path": [
+    "/opt/spliit/paragony"
+   ]
+  },
+  ".ai/modules/glos/kod/.env.example": {
+   "token": [
+    "HA_TOKEN"
+   ]
+  },
+  ".ai/modules/glos/kod/docker-compose.yml": {
+   "address": [
+    "192.168.51.11"
+   ],
+   "token": [
+    "HA_TOKEN"
+   ]
+  },
+  ".ai/modules/glos/kod/przejecia.py": {
+   "path": [
+    "/opt/pytania/stan/przejecia.jsonl"
+   ]
+  },
+  ".ai/modules/homepage/kod/.env.example": {
+   "path": [
+    ".ai/modules/firefly/kod/README.md",
+    ".ai/modules/paperless/kod/README.md"
+   ],
+   "token": [
+    "HOMEPAGE_VAR_FIREFLY_TOKEN",
+    "HOMEPAGE_VAR_PAPERLESS_TOKEN",
+    "HOSTSTATS_WUD_KRYTYCZNE_TOKEN",
+    "HOSTSTATS_WUD_TOKEN"
+   ]
+  },
+  ".ai/modules/homepage/kod/config/bookmarks.yaml": {
+   "address": [
+    "192.168.51.11",
+    "192.168.51.12:2283",
+    "192.168.51.12:4533",
+    "192.168.51.12:8000",
+    "192.168.51.12:8096",
+    "192.168.51.12:8100",
+    "192.168.51.12:8110"
+   ],
+   "name": [
+    "filebrowser",
+    "firefly",
+    "immich",
+    "jellyfin",
+    "navidrome",
+    "paperless",
+    "poczta",
+    "wymiana",
+    "zdrowie"
+   ]
+  },
+  ".ai/modules/homepage/kod/config/custom.css": {
+   "name": [
+    "metryki"
+   ]
+  },
+  ".ai/modules/homepage/kod/config/custom.js": {
+   "name": [
+    "metryki"
+   ]
+  },
+  ".ai/modules/homepage/kod/config/services.yaml": {
+   "address": [
+    "192.168.51.11",
+    "192.168.51.11:80",
+    "192.168.51.12:10300",
+    "192.168.51.12:11434",
+    "192.168.51.12:1984",
+    "192.168.51.12:2283",
+    "192.168.51.12:4533",
+    "192.168.51.12:8000",
+    "192.168.51.12:8001",
+    "192.168.51.12:8090",
+    "192.168.51.12:8096",
+    "192.168.51.12:8100",
+    "192.168.51.12:8110",
+    "192.168.51.12:8120",
+    "192.168.51.12:8130",
+    "192.168.51.12:8150",
+    "192.168.51.12:8175",
+    "192.168.51.12:8180",
+    "192.168.51.26:1411",
+    "192.168.51.26:4180",
+    "192.168.51.27:3000",
+    "lab.home:1411",
+    "lab.home:4180",
+    "lab.home:8175"
+   ],
+   "name": [
+    "beets",
+    "filebrowser",
+    "firefly",
+    "glos",
+    "immich",
+    "jellyfin",
+    "navidrome",
+    "paperless",
+    "pocket-id",
+    "poczta",
+    "spliit",
+    "wymiana",
+    "zdrowie"
+   ],
+   "path": [
+    ".ai/modules/beets/kod/README.md",
+    ".ai/modules/glos/kod/README.md",
+    ".ai/modules/homeassistant/kod/README.md",
+    ".ai/modules/iphone-kopia/kod/README.md",
+    ".ai/modules/metryki/kod/README.md",
+    ".ai/modules/paperless/kod/README.md",
+    ".ai/modules/poczta/kod/README.md",
+    ".ai/modules/pytania/kod/README.md",
+    ".ai/modules/zdrowie/kod/README.md",
+    "/opt/firefly"
+   ],
+   "token": [
+    "HOMEPAGE_VAR_PAPERLESS_TOKEN"
+   ]
+  },
+  ".ai/modules/homepage/kod/docker-compose.yml": {
+   "address": [
+    "192.168.51.12:8185",
+    "192.168.51.12:8190",
+    "192.168.51.26:8190"
+   ],
+   "docker.sock": [
+    "beszel-proxy /var/run/docker.sock:ro"
+   ],
+   "name": [
+    "spliit",
+    "zdrowie"
+   ]
+  },
+  ".ai/modules/homepage/kod/dom/services.yaml": {
+   "address": [
+    "lab.home:1411",
+    "lab.home:1984",
+    "lab.home:2283",
+    "lab.home:4533",
+    "lab.home:8000",
+    "lab.home:8090",
+    "lab.home:8096",
+    "lab.home:8100",
+    "lab.home:8120",
+    "lab.home:8123"
+   ],
+   "name": [
+    "firefly",
+    "immich",
+    "jellyfin",
+    "navidrome",
+    "paperless",
+    "pocket-id"
+   ]
+  },
+  ".ai/modules/homepage/kod/dom/settings.yaml": {
+   "path": [
+    ".ai/modules/pocket-id/kod/README.md"
+   ]
+  },
+  ".ai/modules/homepage/kod/gatus/config.yaml": {
+   "address": [
+    "192.168.51.11",
+    "192.168.51.12:11434",
+    "192.168.51.12:1984",
+    "192.168.51.12:2283",
+    "192.168.51.12:4533",
+    "192.168.51.12:8000",
+    "192.168.51.12:8001",
+    "192.168.51.12:8090",
+    "192.168.51.12:8096",
+    "192.168.51.12:8100",
+    "192.168.51.12:8110",
+    "192.168.51.12:8120",
+    "192.168.51.12:8130",
+    "192.168.51.12:8150",
+    "192.168.51.12:8175",
+    "192.168.51.12:8180",
+    "192.168.51.12:8185",
+    "192.168.51.12:8190",
+    "192.168.51.26:1411",
+    "192.168.51.26:4180",
+    "192.168.51.26:8190",
+    "192.168.51.27:3000",
+    "192.168.51.27:45876"
+   ],
+   "name": [
+    "glos",
+    "zdrowie"
+   ]
+  },
+  ".ai/modules/homepage/kod/hoststats/dziedziny/aktualizacje.py": {
+   "address": [
+    "192.168.51.12:8190"
+   ],
+   "name": [
+    "homeassistant",
+    "metryki"
+   ],
+   "token": [
+    "HOSTSTATS_WUD_KRYTYCZNE_TOKEN",
+    "HOSTSTATS_WUD_TOKEN"
+   ]
+  },
+  ".ai/modules/homepage/kod/hoststats/dziedziny/hosty.py": {
+   "name": [
+    "metryki"
+   ]
+  },
+  ".ai/modules/homepage/kod/hoststats/dziedziny/podsumowanie.py": {
+   "address": [
+    "192.168.51.11"
+   ],
+   "name": [
+    "homeassistant",
+    "poczta"
+   ]
+  },
+  ".ai/modules/homepage/kod/hoststats/dziedziny/uslugi.py": {
+   "address": [
+    "192.168.51.12:8000",
+    "192.168.51.12:8100"
+   ],
+   "name": [
+    "firefly",
+    "paperless",
+    "spliit",
+    "zdrowie"
+   ],
+   "path": [
+    "/mnt/crucial/zdrowie/stan/stan.json",
+    "/opt/firefly",
+    "/opt/firefly/stan/eb-sync.json",
+    "/opt/firefly/stan/paragony/spliit.json"
+   ],
+   "token": [
+    "HOMEPAGE_VAR_FIREFLY_TOKEN"
+   ]
+  },
+  ".ai/modules/homepage/kod/hoststats/dziedziny/wspolne.py": {
+   "name": [
+    "ezviz-proxy",
+    "filebrowser",
+    "firefly",
+    "glos",
+    "immich",
+    "immich-power-tools",
+    "jellyfin",
+    "metryki",
+    "navidrome",
+    "paperless",
+    "pocket-id",
+    "poczta",
+    "pytania",
+    "spliit",
+    "wud-krytyczne",
+    "wymiana",
+    "zdrowie"
+   ]
+  },
+  ".ai/modules/homepage/kod/hoststats/hoststats.py": {
+   "name": [
+    "metryki",
+    "poczta",
+    "spliit",
+    "zdrowie"
+   ]
+  },
+  ".ai/modules/homepage/kod/manifest.json": {
+   "name": [
+    "metryki"
+   ]
+  },
+  ".ai/modules/homepage/kod/zrzuty/zrzuty.py": {
+   "name": [
+    "paperless"
+   ]
+  },
+  ".ai/modules/immich-power-tools/kod/docker-compose.yml": {
+   "env_file": [
+    "power-tools /opt/immich/.env"
+   ],
+   "network": [
+    "external immich_default"
+   ]
+  },
+  ".ai/modules/immich-power-tools/kod/manifest.json": {
+   "path": [
+    "/opt/immich/.env"
+   ]
+  },
+  ".ai/modules/immich/kod/docker-compose.override.yml": {
+   "mount": [
+    "immich-server /mnt/crucial:ro"
+   ]
+  },
+  ".ai/modules/langfuse/kod/beszel-agent.env.example": {
+   "path": [
+    "/opt/homepage/beszel-data/id_ed25519.pub"
+   ]
+  },
+  ".ai/modules/langfuse/kod/docker-compose.yml": {
+   "docker.sock": [
+    "beszel-proxy /var/run/docker.sock:ro"
+   ]
+  },
+  ".ai/modules/metryki/kod/beszel-agent.env.example": {
+   "path": [
+    "/opt/homepage/beszel-data/id_ed25519.pub"
+   ]
+  },
+  ".ai/modules/metryki/kod/docker-compose.yml": {
+   "docker.sock": [
+    "docker-socket-proxy /var/run/docker.sock:ro",
+    "metryki-proxy /var/run/docker.sock:ro"
+   ],
+   "mount": [
+    "metryki-stan /mnt/crucial/zdrowie/stan:ro",
+    "metryki-stan /opt/firefly/stan/paragony:ro",
+    "metryki-stan /opt/firefly/stan:ro"
+   ],
+   "name": [
+    "firefly",
+    "spliit",
+    "zdrowie"
+   ]
+  },
+  ".ai/modules/metryki/kod/eksporter.py": {
+   "name": [
+    "zdrowie"
+   ]
+  },
+  ".ai/modules/metryki/kod/stan.py": {
+   "name": [
+    "spliit",
+    "zdrowie"
+   ]
+  },
+  ".ai/modules/paperless/kod/docker-compose.yml": {
+   "mount": [
+    "terminy /opt/firefly/stan:ro"
+   ],
+   "path": [
+    ".ai/modules/pytania/kod/claude_koszty.py"
+   ]
+  },
+  ".ai/modules/paperless/kod/dopasowanie-schemat.py": {
+   "path": [
+    ".ai/modules/firefly/kod/README.md",
+    "/opt/firefly/sekrety/paperless-dopasowanie"
+   ]
+  },
+  ".ai/modules/paperless/kod/konto-podgladu.py": {
+   "path": [
+    ".ai/modules/firefly/kod/README.md"
+   ]
+  },
+  ".ai/modules/paperless/kod/manifest.json": {
+   "path": [
+    "/opt/firefly/sekrety"
+   ]
+  },
+  ".ai/modules/paperless/kod/terminy/claude_koszty.py": {
+   "path": [
+    ".ai/modules/poczta/kod/claude_koszty.py",
+    ".ai/modules/pytania/kod/claude_koszty.py"
+   ]
+  },
+  ".ai/modules/paperless/kod/terminy/paragon_odczyt.py": {
+   "path": [
+    ".ai/modules/firefly/kod/finanse/paragony.py"
+   ]
+  },
+  ".ai/modules/paperless/kod/terminy/paragony_krok.py": {
+   "address": [
+    "192.168.51.12:8100"
+   ],
+   "path": [
+    ".ai/modules/firefly/kod/README.md"
+   ]
+  },
+  ".ai/modules/paperless/kod/terminy/test_uzupelnij.py": {
+   "path": [
+    ".ai/modules/pytania/kod/claude_koszty.py"
+   ]
+  },
+  ".ai/modules/paperless/kod/terminy/uzupelnij.py": {
+   "path": [
+    ".ai/modules/pytania/kod/claude_koszty.py"
+   ]
+  },
+  ".ai/modules/poczta/kod/claude_koszty.py": {
+   "path": [
+    ".ai/modules/paperless/kod/terminy/claude_koszty.py",
+    ".ai/modules/pytania/kod/claude_koszty.py"
+   ]
+  },
+  ".ai/modules/poczta/kod/docker-compose.yml": {
+   "mount": [
+    "odsiew /mnt/crucial/dokumenty/consume/poczta:rw",
+    "odsiew /opt/firefly/stan:ro",
+    "odsiew /opt/paperless/stan:ro"
+   ],
+   "path": [
+    ".ai/modules/pytania/kod/claude_koszty.py"
+   ]
+  },
+  ".ai/modules/poczta/kod/odsiew.py": {
+   "path": [
+    ".ai/modules/firefly/kod/dokumenty.py",
+    ".ai/modules/pytania/kod/claude_koszty.py",
+    "/opt/firefly/stan"
+   ]
+  },
+  ".ai/modules/poczta/kod/test_odsiew.py": {
+   "path": [
+    ".ai/modules/pytania/kod/claude_koszty.py"
+   ]
+  },
+  ".ai/modules/pytania/kod/claude_koszty.py": {
+   "path": [
+    ".ai/modules/paperless/kod/terminy/claude_koszty.py",
+    ".ai/modules/poczta/kod/claude_koszty.py"
+   ]
+  },
+  ".ai/modules/pytania/kod/test_claude_koszty.py": {
+   "path": [
+    ".ai/modules/paperless/kod/terminy/claude_koszty.py",
+    ".ai/modules/poczta/kod/claude_koszty.py"
+   ]
+  },
+  ".ai/modules/tailnet/kod/ts-config/ha/serve.json": {
+   "address": [
+    "192.168.51.11:80"
+   ]
+  },
+  ".ai/modules/tailnet/kod/ts-config/immich/serve.json": {
+   "address": [
+    "192.168.51.12:2283"
+   ]
+  },
+  ".ai/modules/tailnet/kod/ts-config/kontenery/serve.json": {
+   "address": [
+    "192.168.51.26:8160"
+   ]
+  },
+  ".ai/modules/tailnet/kod/ts-config/pliki/serve.json": {
+   "address": [
+    "192.168.51.12:8090"
+   ]
+  },
+  ".ai/modules/tailnet/kod/ts-config/status/serve.json": {
+   "address": [
+    "192.168.51.26:8170"
+   ]
+  },
+  ".ai/modules/wud-krytyczne/kod/docker-compose.yml": {
+   "docker.sock": [
+    "docker-socket-proxy /var/run/docker.sock:ro"
+   ]
+  },
+  ".ai/modules/wymiana/kod/docker-compose.yml": {
+   "path": [
+    ".ai/modules/filebrowser/kod"
+   ]
+  },
+  ".ai/platform/services/smoke/kod/e2e.py": {
+   "name": [
+    "immich",
+    "wiedza",
+    "zdrowie"
+   ],
+   "path": [
+    ".ai/modules/wiedza/kod/nginx.conf"
+   ]
+  },
+  ".ai/platform/services/smoke/kod/renowacja.py": {
+   "name": [
+    "beets",
+    "paperless",
+    "zdrowie"
+   ],
+   "path": [
+    ".ai/modules/zdrowie/kod/docker-compose.yml",
+    "/opt/zdrowie"
+   ]
+  },
+  ".ai/platform/services/smoke/kod/smoke.py": {
+   "name": [
+    "filebrowser",
+    "firefly",
+    "homeassistant",
+    "homepage",
+    "immich",
+    "iphone-kopia",
+    "jellyfin",
+    "langfuse",
+    "metryki",
+    "navidrome",
+    "paperless",
+    "poczta",
+    "wud-krytyczne",
+    "zdrowie"
+   ],
+   "path": [
+    ".ai/modules/metryki/kod/README.md",
+    "/opt/poczta/webmail/sekrety/webmail.passwd"
+   ]
+  },
+  ".ai/platform/services/smoke/kod/wdroz.py": {
+   "name": [
+    "homepage",
+    "paperless",
+    "zdrowie"
+   ]
+  },
+  ".ai/platform/services/smoke/kod/zapora.py": {
+   "name": [
+    "agent-eval",
+    "glos",
+    "langfuse",
+    "poczta",
+    "pytania"
+   ]
+  }
+ }
+}

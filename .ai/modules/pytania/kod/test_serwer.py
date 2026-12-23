@@ -14,6 +14,8 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import serwer  # noqa: E402
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+
 
 class Koszty(unittest.TestCase):
     def test_cost_line_appended_beside_counter(self):
@@ -26,6 +28,17 @@ class Koszty(unittest.TestCase):
             with open(os.path.join(d, "claude-koszty.jsonl")) as f:
                 e = json.loads(f.read())
         self.assertEqual((e["service"], e["tokens"], e["total_cost_usd"]), ("pytania", 115, 0.02))
+
+    def test_missing_cost_does_not_break_the_answer(self):   # HOM-2010
+        for cost in ({"total_cost_usd": None}, {}):
+            with tempfile.TemporaryDirectory() as d:
+                out = json.dumps(dict({"is_error": False, "result": "{}", "usage": {"output_tokens": 5}}, **cost))
+                with mock.patch.object(serwer, "LICZNIK", os.path.join(d, "licznik.json")), \
+                        mock.patch.object(serwer, "token", return_value="t"):
+                    serwer.wolaj("x", run=lambda argv, **kw: subprocess.CompletedProcess(argv, 0, out, ""))
+                with open(os.path.join(d, "claude-koszty.jsonl")) as f:
+                    e = json.loads(f.read())
+            self.assertEqual((e["tokens"], e["total_cost_usd"]), (5, None))
 
 
 class Licznik(unittest.TestCase):
@@ -591,6 +604,110 @@ class Http(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError) as e:
             urllib.request.urlopen(req, timeout=5)
         self.assertEqual(e.exception.code, 400)
+
+
+
+class SummaryTest(unittest.TestCase):
+    """The published summary.json (HOM-1996)."""
+    NOW = 1798000000
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = tmp.name
+        self.counter = os.path.join(self.dir, "licznik.json")
+        self.pub = os.path.join(self.dir, "pub")
+        os.mkdir(self.pub)
+        self.token = os.path.join(self.dir, "claude")
+        with open(self.token, "w") as f:
+            f.write("t")
+        p = mock.patch.multiple(serwer, LICZNIK=self.counter, PRZEJECIA=os.path.join(self.dir, "p.jsonl"),
+                                TOKEN_PLIK=self.token, PUB_DIR=self.pub, _last_call=None)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def published(self):
+        serwer.publish(lambda: self.NOW)
+        with open(os.path.join(self.pub, "summary.json"), encoding="utf-8") as f:
+            return json.load(f)
+
+    def test_only_allowed_fields_pass(self):
+        """A1: no question, answer, command, tool, argument or error text gets out, however a call ends."""
+        leak = "SEKRET"
+        tools = {"tools": [{"function": {"name": leak + "Tool", "parameters": {}}}],
+                 "messages": [{"role": "user", "content": leak}]}
+        call = json.dumps({"tool_calls": [{"name": leak + "Tool", "arguments": {"name": leak}}]})
+
+        def done(**res):
+            return lambda argv, **kw: subprocess.CompletedProcess(argv, 0, json.dumps(res), leak)
+
+        def late(argv, **kw):
+            raise subprocess.TimeoutExpired([leak], 40, output=leak)
+
+        for run, want in ((done(result=leak), "OK "), (done(result=call), "OK "),
+                          (done(is_error=True, result=leak), "⚠️ błąd "),
+                          (lambda argv, **kw: subprocess.CompletedProcess(argv, 1, leak, leak), "⚠️ błąd "),
+                          (late, "⚠️ przekroczony czas ")):
+            ask = functools.partial(serwer.wolaj, run=run)
+            for talk in (lambda: serwer.odpowiedz(tools["messages"], wolaj_=ask, zuzyj_=lambda: (True, 1)),
+                         lambda: serwer.rozmowa_narzedzia(tools, serwer.narzedzia(tools), wolaj_=ask,
+                                                          zuzyj_=lambda: (True, 1))):
+                with mock.patch.object(serwer, "_last_call", None), mock.patch.object(serwer, "log"):
+                    talk()
+                    got = self.published()
+                self.assertEqual(set(got), {"schema", "pairs", "generated_at"})
+                self.assertNotIn(leak, json.dumps(got))
+                self.assertEqual([name for name, _ in got["pairs"]], ["Ostatnie wywołanie", "Limit na dziś"])
+                self.assertRegex(got["pairs"][0][1], "^" + want + r"\d\d\.\d\d \d\d:\d\d$")
+
+    def test_counter_is_read_not_spent(self):
+        def limit():
+            return dict(self.published()["pairs"])["Limit na dziś"]
+        self.assertEqual(limit(), f"0 z {serwer.LIMIT}")
+        for state, want in (({"dzien": serwer.dzis(), "liczba": 5}, f"5 z {serwer.LIMIT}"),
+                            ({"dzien": "2026-01-01", "liczba": 5}, f"0 z {serwer.LIMIT}"),
+                            ({"dzien": serwer.dzis(), "liczba": serwer.LIMIT},
+                             f"⚠️ wyczerpany, {serwer.LIMIT} z {serwer.LIMIT}"),
+                            ({"dzien": serwer.dzis(), "liczba": "SEKRET"}, f"0 z {serwer.LIMIT}")):
+            with open(self.counter, "w") as f:
+                json.dump(state, f)
+            self.assertEqual((limit(), limit()), (want, want))
+            with open(self.counter) as f:
+                self.assertEqual(json.load(f), state)
+
+    def test_missing_or_empty_token_is_an_error(self):
+        self.assertNotIn("error", self.published())
+        open(self.token, "w").close()
+        self.assertEqual(self.published()["error"], "brak tokenu Claude")
+        os.remove(self.token)
+        self.assertEqual(self.published()["error"], "brak tokenu Claude")
+
+    def test_publish_replaces_the_file_and_never_raises(self):
+        self.assertEqual(self.published()["pairs"][0][1], "bez pytań od startu serwera")
+        self.assertEqual(os.listdir(self.pub), ["summary.json"])
+        with mock.patch.object(serwer, "log") as log:
+            with mock.patch.object(serwer, "summary", side_effect=TypeError("SEKRET")):
+                serwer.publish()
+            with mock.patch.object(serwer, "PUB_DIR", os.path.join(self.dir, "none")):
+                serwer.publish()
+        self.assertEqual(log.call_count, 2)
+        self.assertNotIn("SEKRET", str(log.call_args_list))
+        self.assertEqual(self.published()["schema"], 1)
+
+    def test_sample_has_the_same_shape(self):
+        with open(os.path.join(HERE, "summary.sample.json"), encoding="utf-8") as f:
+            sample = json.load(f)
+        got = self.published()
+        self.assertEqual(set(sample), set(got))
+        self.assertEqual([name for name, _ in sample["pairs"]], [name for name, _ in got["pairs"]])
+        for text in [text for pair in got["pairs"] for text in pair]:
+            self.assertLessEqual(len(text), 120)
+
+    def test_only_the_server_mounts_its_own_folder(self):
+        with open(os.path.join(HERE, "docker-compose.yml"), encoding="utf-8") as f:
+            compose = f.read()
+        self.assertEqual(compose.count("source: /opt/pub/pytania\n"), 1)
+        self.assertEqual(compose.count("/opt/pub"), 1)
 
 
 if __name__ == "__main__":

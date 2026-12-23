@@ -4,12 +4,12 @@ description: Module homepage - the start panel that renders one tile per host an
 parent: foundations
 code_refs: [.ai/modules/homepage/kod/**]
 docs: [.ai/modules/homepage/kod/README.md, .ai/infra/nodes/network/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-21T12:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-23T12:00:00Z}
 stale_after: "2027-03-10"
 ---
 # Module: homepage
 
-Tier 2 module of domain [foundations](okf:domains/foundations) (context `observation`, owner decision 2026-12-10, HOM-1116): a renderer of tiles and a read model of the whole homelab, no domain events; its agent is a maintenance profile, not a domain agent. Host: CT 109 `krytyczne` ([compute](okf:infra/compute/krytyczne)). Modules bring their tile and, if they want, a state file; this card describes the renderer and its contract, never what a tile shows. Narrower cards, read only the one the task touches: [homepage-hoststats](../../okf/homepage-hoststats.md) (hoststats tiles and `/api/*`), [homepage-monitoring](../../okf/homepage-monitoring.md) (charts, Beszel, Gatus, probes), [homepage-layout](../../okf/homepage-layout.md) (pages, mobile bar, addresses, panel Dom, audit pages, look). Computed facts: [generated.md](@/generated.md); agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); runner contract: [module.yaml](@/module.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Sources in brackets.
+Tier 2 module of domain [foundations](okf:domains/foundations) (context `observation`, owner decision 2026-12-10, HOM-1116): a renderer of tiles and a read model of the whole homelab, no domain events; its agent is a maintenance profile, not a domain agent. Host: CT 109 `krytyczne` ([compute](okf:infra/compute/krytyczne)). Modules bring their tile and, if they want, a state file; this card describes the renderer and its contract, never what a tile shows. Narrower cards, read only the one the task touches: [homepage-hoststats](../../okf/homepage-hoststats.md) (hoststats tiles and `/api/*`), [homepage-monitoring](../../okf/homepage-monitoring.md) (charts, Beszel, Gatus, probes), [homepage-layout](../../okf/homepage-layout.md) (pages, mobile bar, addresses, panel Dom, look). Computed facts: [generated.md](@/generated.md); agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); runner contract: [module.yaml](@/module.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Sources in brackets.
 
 ## Facts
 - Stack `homepage` in CT 109 `/opt/homepage` (since HOM-367), seven containers, every published port on `192.168.51.26` (invariant `ports-on-host-ip`): `homepage` `:3000` (the panel), `homepage-dom` `:3001` (family panel, app shortcuts only), `hoststats` `:8080` (own Python API behind the tiles), `beszel` `:8160` (Beszel hub) with `beszel-proxy` and `beszel-agent` (no LAN port), `gatus` `:8170` (uptime probes). [`.ai/modules/homepage/kod/docker-compose.yml`; `.ai/modules/homepage/kod/manifest.json` description]
@@ -21,9 +21,9 @@ Tier 2 module of domain [foundations](okf:domains/foundations) (context `observa
 - Beszel agent for CT 109 (HOM-562): `KEY=` in `/opt/homepage/beszel-agent.env` (outside the repo) must exist before a deploy, or the agent crash-loops and the deploy fails. [`.ai/modules/homepage/kod/docker-compose.yml`]
 - Gatus (HOM-608): groups host · guest by probe address; ASUS PVE/PBS pushed by hoststats only when awake (token `GATUS_ASUS_TOKEN`); only probe „Router” alerts the owner through the HA webhook (`monitoring.probe.failed`). Details: card homepage-monitoring. [`.ai/modules/homepage/kod/gatus/config.yaml`]
 - Own read-only credentials: `homepage@pve!homepage` (`PVEAuditor`, both PVE), `homepage@pbs!homepage` (`Audit`), Glances user `glances`. [`.ai/modules/homepage/kod/README.md` „Zasady”]
-- The stack manifest holds 40 files, the pve-op limit `MAX_FILES`: a new hoststats module or page file needs room first. [`.ai/modules/homepage/kod/manifest.json`]
+- The stack manifest holds 23 files; the pve-op limit `MAX_FILES` is 40. [`.ai/modules/homepage/kod/manifest.json`]
 - Logos (HOM-536): one shared set served by hoststats `/logo/<id>.svg` (`LOGO` in `wspolne.py`); never hotlink external logos or add files under `public/`. [`.ai/modules/homepage/kod/README.md` „Logo banków i firm”]
-- Mermaid for the audit pages (HOM-422): `custom.regex` manager on `"wersja"` in `.ai/modules/homepage/kod/audyt-budowa/mermaid.json` (datasource npm, depName mermaid), no automerge. The Renovate PR stays red until someone runs `python3 .ai/modules/homepage/kod/audyt-budowa/mermaid.py` on its branch (new `.ai/modules/homepage/kod/audyt/lib/mermaid-N.js` parts) and adds the new gitleaks fingerprint of `mermaid-5.js`-like hits to `.gitleaksignore`; then `ssh pve-op app-deploy homepage`.
+- The audit pages behind the tiles of tab „Audyt” are the platform service [audit](okf:platform/services/audit) since HOM-2007; this module only links to them. [`.ai/modules/homepage/kod/config/services.yaml`]
 
 ## Do (contract for a module or app)
 - Every new guest and app gets a tile in `config/services.yaml`: link, description, `proxmoxNode`/`proxmoxVMID`; a CT also an `LXC_TILES` entry in `hoststats.py` and a row in tile „Systemy”. [CLAUDE.md; `.ai/modules/homepage/kod/README.md` „Układ panelu”]

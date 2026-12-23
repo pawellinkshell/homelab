@@ -52,15 +52,14 @@ class Copies(unittest.TestCase):
         srcs = {x["src"] for x in m["files"]}
         self.assertEqual(srcs, {"smoke.py", "smoke.json", "moduly.json", "e2e.py", "wdroz.py", "renowacja.py",
                                 "notatki.py", "jev.py", "stosy.py",
-                                "sonda_paperless_gotenberg.py", "homelab-smoke.service",
+                                "homelab-smoke.service",
                                 "homelab-smoke.timer", "homelab-renowacja.service",
                                 "homelab-renowacja.timer", "homelab-renowacja-docker-op.conf", "sprzatanie.py",
                                 "homelab-sprzatanie.service", "homelab-sprzatanie.timer", "homelab-sprzatanie-docker-op.conf",
                                 "drift.py", "homelab-drift.service", "homelab-drift.timer"})
         dests = {x["dest"] for x in m["files"] if x["src"].endswith(".py")}
         self.assertEqual({os.path.dirname(d) for d in dests}, {"/usr/local/lib/homelab-smoke"},
-                         "renowacja.py runs wdroz.py, which imports smoke and reads the probe "
-                         "from its own directory")
+                         "renowacja.py runs wdroz.py, which imports smoke from its own directory")
         with open(os.path.join(HERE, "homelab-smoke.service"), encoding="utf-8") as f:
             unit = f.read()
         self.assertIn("--zapisz /var/lib/claude-usage/smoke.json", unit)

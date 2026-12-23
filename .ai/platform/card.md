@@ -4,7 +4,7 @@ description: Root card of the platform tier - cross-cutting software standards e
 domain: platform
 code_refs: []
 docs: [.ai/platform/services/vaultwarden/kod/README.md, .ai/modules/pocket-id/kod/README.md, .ai/platform/services/nightly-backup/kod/README.md, .ai/platform/services/pve-op/kod/README.md, .ai/platform/engine/claude-gate/kod/README.md, .ai/platform/standards/model-routing/README.md, .ai/platform/standards/handoff/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T23:57:45Z}
+generated: {by: claude-code/homelab, at: 2026-12-23T12:35:00Z}
 stale_after: "2027-03-04"
 ---
 # Platform (tier 0)
@@ -31,6 +31,7 @@ Root of `.ai/platform/` (id `okf:platform`), one of the two tier-0 roots of the 
   - [smoke](services/smoke/card.md): smoke checks every 30 min, deploy after merge with rollback, drift and image cleanup.
   - [metryki](okf:modules/metryki): CT 101 container metrics, state files for tiles, image-version watcher; a module of domain foundations since HOM-1351.
   - [vzdump-check](services/vzdump-check/card.md): read-only verdict on the nightly backup.
+  - [audit](services/audit/card.md): generated audit pages of the homelab at `lab.home:3000/audyt/`.
   - [glances](services/glances/card.md): host sensors API for Homepage.
 - Operations and views now:
   - [wiedza](okf:modules/wiedza): the page that shows every knowledge card; a module of domain foundations since HOM-1116.

@@ -20,7 +20,7 @@ class AsusGatus(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        env = {"HOSTSTATS_DOKUMENTY": self.tmp.name, "HOSTSTATS_DB": os.path.join(self.tmp.name, "x.db")}
+        env = {"HOSTSTATS_DB": os.path.join(self.tmp.name, "x.db")}
         self.h = laduj.hoststats(env)
 
     def probe(self, service, up, ts):
@@ -63,7 +63,7 @@ class AsusGatusPush(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        env = {"HOSTSTATS_DOKUMENTY": self.tmp.name, "HOSTSTATS_DB": os.path.join(self.tmp.name, "x.db")}
+        env = {"HOSTSTATS_DB": os.path.join(self.tmp.name, "x.db")}
         self.h = laduj.hoststats(env)
         self.k = self.h.kopie
 

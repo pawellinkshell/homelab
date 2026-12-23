@@ -144,7 +144,8 @@ class UnitTest(unittest.TestCase):
                   ".ai/platform/engine/handoff/kod/handoff", ".ai/platform/engine/handoff/kod/test_handoff.py", ".ai/platform/engine/ledger/kod/zdarzenie",
                   ".ai/platform/engine/pr-flow/kod/README.md", ".ai/orca/workflows/homelab-pr.yaml",
                   ".ai/orca/automatyzacje.yaml", ".ai/orca/boty/homelab/SOUL.md",
-                  ".ai/orca/boty/diagnosta/skills/x/SKILL.md"):
+                  ".ai/orca/boty/diagnosta/skills/x/SKILL.md",
+                  ".ai/platform/services/audit/kod/www/index.html", ".ai/platform/services/audit/kod/build.py"):  # HOM-2007
             self.assertEqual(am.classify(p), "B", p)
             self.assertEqual(am.file_reasons([mod(p)]), [], p)
         files = [mod("deploy/homepage/config/services.yaml"), mod(".ai/okf/service-addresses.md"),
