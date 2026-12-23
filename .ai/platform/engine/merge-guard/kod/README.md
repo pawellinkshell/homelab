@@ -115,6 +115,11 @@ Szkic z zielonym CI zdejmuje timer `pr-powiadomienia` (`gh pr ready`). **Obejśc
 `guard:override` przepuszcza `wip`, `hold` i `Depends-On`, nigdy szkicu, `wspolny-commit`, `FAIL`,
 limitu rund ani decyzji właściciela. Ślad: linia z `override: true` w `decisions.jsonl`.
 
+**Zgłoszenie PR-a (HOM-1947):** recenzenci dostają tekst zadania z linii `Closes HOM-xx` w opisie;
+numer z tytułu liczy się tylko, gdy opis jej nie ma. Gdy `pr-review` kończy się kodem 8 (formularz
+PR-a albo etap 2), recenzja nie rusza, ale runda i tak się liczy (inaczej zepsuta głowa mogłaby
+wracać bez końca), a tytuł checka i komentarz merge-guard podają tę przyczynę.
+
 **Dodatkowe rundy (HOM-865):** tylko plik właściciela `/etc/homelab/merge-guard-rundy` w CT 103.
 Jedna linia `<PR> <N> HOM-xx [powód]` daje PR-owi N rund ponad limit 2 (N od 1 do 9, liczy się
 największa linia PR-a). Plik musi należeć do roota i nikt inny nie może go zapisywać, inaczej
