@@ -61,7 +61,7 @@ class Wdroz(unittest.TestCase):
         """ops: {op: (rc, out)}; smokes: successive smoke.run results. Returns (rc, ops called)."""
         called = []
 
-        def pve_op(op, s):
+        def pve_op(op, s, *_, **__):
             called.append(op)
             return ops.get(op, (0, "")) if op == "app-diff" else ops[op]
         with mock.patch.object(wdroz, "pve_op", side_effect=pve_op), \
@@ -614,6 +614,149 @@ class Isolated(unittest.TestCase):
         self.assertEqual(r.returncode, 2, r.stderr)  # usage: no stack given
 
 
+class Migration(unittest.TestCase):
+    """HOM-1990: no dump = no deploy; after a deploy that may have migrated the database, no rollback."""
+    OLD, NEW = "fireflyiii/core:1@sha256:aa", "fireflyiii/core:2@sha256:bb"
+    DIFF = ("firefly: origin/main abcdef123456 -> CT 101:/opt/firefly\n"
+            "  changed  /opt/firefly/docker-compose.yml (0644)")
+    DUMP = {"id": "20261222T010203Z", "restore": "20261222T010203Z", "commit": "0123456789ab",
+            "tables": 3, "rows": 9, "files": 2}
+    ROLLBACKS = ("app-rollback", "deploy-rollback")
+
+    def go(self, ops=None, smokes=(), repo=NEW, running=OLD, dump=None, confirm=(0, '{"commit": "x"}'),
+           linear=("HOM-1", "url"), host="docker", stack="firefly"):
+        """Returns the exit code; self.calls = pve-op and dump calls in order, self.asks, self.err."""
+        self.calls, self.events, self.asks = [], [], []
+        ops = {"app-diff": (0, self.DIFF), "app-deploy": (0, INSTALLED), "app-rollback": (0, "rolled back"),
+               **(ops or {})}
+
+        def pve_op(op, s, commit=None, after=None):
+            self.calls.append((op, commit, after) if op == "app-deploy" else op)
+            return ops[op]
+
+        def docker(args, stdin=None, host="docker", timeout=None):
+            if args[:2] != ["python3", "-"]:
+                return 0, "firefly-app-1\tUp 2 minutes"
+            self.assertIn("pg_dump", stdin)
+            self.calls.append(args[2])
+            self.docker = (args, host, timeout)
+            if args[2] == "confirm":
+                return confirm
+            return dump or (0, "a line of docker\n" + json.dumps(self.DUMP))
+
+        def issue(title, desc, ask, labels=None, key=None):
+            self.asks.append(ask)
+            if isinstance(linear, Exception):
+                raise linear
+            return linear
+        err, repo = io.StringIO(), repo if isinstance(repo, Exception) else [repo]
+        with mock.patch.object(wdroz, "pve_op", side_effect=pve_op), \
+                mock.patch.object(wdroz, "docker", side_effect=docker), \
+                mock.patch.object(wdroz, "ledger", side_effect=self.events.append), \
+                mock.patch.object(wdroz, "ssh_host", return_value=host), \
+                mock.patch.object(wdroz.smoke, "obraz", return_value=running), \
+                mock.patch.object(renowacja, "images_at", side_effect=[repo]), \
+                mock.patch.object(renowacja, "linear_issue", side_effect=issue), \
+                mock.patch.object(wdroz.smoke, "run", side_effect=list(smokes)), \
+                mock.patch.object(wdroz.time, "sleep"), \
+                redirect_stdout(io.StringIO()), redirect_stderr(err):
+            rc = wdroz.main([stack])
+        self.err = err.getvalue()
+        return rc
+
+    DEPLOY = ("app-deploy", "abcdef123456", wdroz.PASS_MAX)
+
+    def test_the_real_contract_covers_the_three_stacks(self):
+        self.assertEqual({s for s, d in renowacja.TRYBY.items() if d.get("migrates")},
+                         {"firefly", "paperless", "spliit"})
+        for s in ("firefly", "paperless", "spliit"):
+            self.assertTrue(renowacja.TRYBY[s]["dumps"], s)
+
+    def test_new_image_dumps_deploys_the_pinned_commit_and_confirms(self):
+        self.assertEqual(self.go(smokes=[PASS]), 0)
+        self.assertEqual(self.calls, ["app-diff", "dump", self.DEPLOY, "confirm"])
+        self.assertEqual(self.docker, (["python3", "-", "confirm", "firefly", "abcdef123456"], "docker",
+                                       wdroz.DUMP_TIMEOUT))
+        self.assertEqual(self.asks, [])
+
+    def test_failed_dump_stops_the_deploy(self):
+        """A1: any end of the dump but a complete result means no app-deploy."""
+        for name, out in (("exit 1", (1, "pre_deploy_dump: firefly: Fail: x")), ("timeout", (124, "brak odpowiedzi")),
+                          ("ssh cut", (255, "")), ("empty", (0, "")), ("not JSON", (0, "done")),
+                          ("not a dict", (0, "[]")), ("nothing to restore", (0, '{"id": "x", "restore": null}'))):
+            with self.subTest(name):
+                self.assertEqual(self.go(dump=out), wdroz.DEPLOY_FAILED)
+                self.assertEqual(self.calls, ["app-diff", "dump"])
+                self.assertEqual((self.events[-1]["etap"], self.events[-1]["wdrozono"]), ("zrzut", False))
+
+    def test_closed_list_host_cannot_dump_so_nothing_is_deployed(self):
+        self.assertEqual(self.go(host="docker-op"), wdroz.DEPLOY_FAILED)
+        self.assertEqual(self.calls, ["app-diff"])
+
+    def test_unknown_commit_stops_the_deploy(self):
+        self.assertEqual(self.go(ops={"app-diff": (0, "")}), wdroz.DEPLOY_FAILED)
+        self.assertEqual(self.calls, ["app-diff"])
+
+    def test_unknown_image_counts_as_new(self):
+        for kw in ({"running": None}, {"repo": renowacja.Fail("gh"), "running": self.NEW}):
+            with self.subTest(kw):
+                self.assertEqual(self.go(smokes=[PASS], **kw), 0)
+                self.assertIn("dump", self.calls)
+
+    def assert_left(self, why):
+        self.assertFalse(set(self.ROLLBACKS) & {c for c in self.calls if isinstance(c, str)})
+        self.assertNotIn("confirm", self.calls)
+        self.assertEqual(len(self.asks), 1)
+        for text in (why, "**Dla właściciela**", "**Kroki:**", self.DUMP["restore"], self.DUMP["commit"]):
+            self.assertIn(text, self.asks[0])
+        ev = self.events[-1]
+        self.assertEqual((ev["wynik"], ev["wycofano"], ev["rc"]), ("fail", None, 1))
+        self.assertIn(why, ev["powod"])
+
+    def test_failed_smoke_after_a_migration_never_rolls_back(self):
+        """A2: the state stays and the owner is asked."""
+        self.assertEqual(self.go(smokes=[FAIL] * 3), 1)
+        self.assert_left("smoke ma ❌ po wdrożeniu")
+
+    def test_stack_down_after_a_migration_never_rolls_back(self):
+        out = "pve-op: files installed, then not running after 60 s: app; previous files in x"
+        self.assertEqual(self.go(ops={"app-deploy": (1, out)}), 1)
+        self.assert_left("zainstalował pliki")
+
+    def test_unknown_state_after_a_dump_asks_the_owner(self):
+        self.assertEqual(self.go(ops={"app-deploy": (124, wdroz.UNKNOWN_STATE)}), 1)
+        self.assert_left(wdroz.UNKNOWN_STATE)
+
+    def test_linear_down_prints_the_whole_ask(self):
+        self.assertEqual(self.go(smokes=[FAIL] * 3, linear=OSError("down")), 1)
+        self.assert_left("smoke")
+        self.assertIn(self.asks[0], self.err)
+
+    def test_the_ask_has_the_owner_shape(self):
+        self.go(smokes=[FAIL] * 3)
+        tool = os.path.join(wdroz.HERE, *[".."] * 3, "engine", "pr-flow", "kod", "owner-inbox")
+        r = subprocess.run([sys.executable, tool, "check", "-"], input=self.asks[0], capture_output=True,
+                           text=True, encoding="utf-8")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_same_image_deploys_and_rolls_back_without_a_dump(self):
+        """A script-only change keeps today's path."""
+        self.assertEqual(self.go(repo=self.OLD, smokes=[FAIL] * 3 + [PASS]), 1)
+        self.assertEqual(self.calls, ["app-diff", ("app-deploy", "abcdef123456", None), "app-rollback"])
+        self.assertEqual(self.asks, [])
+
+    def test_refused_deploy_after_a_dump_is_not_a_migration(self):
+        self.assertEqual(self.go(ops={"app-deploy": (3, "pve-op: denied")}), 3)
+        self.assertEqual((self.calls, self.asks), (["app-diff", "dump", self.DEPLOY], []))
+
+    def test_failed_confirm_is_only_a_warning(self):
+        self.assertEqual(self.go(smokes=[PASS], confirm=(1, "x")), 0)
+        self.assertIn("ostatni dobry stan", self.err)
+
+    def test_dump_leaves_time_for_the_deploy_and_a_smoke_pass(self):
+        self.assertLessEqual(wdroz.DUMP_TIMEOUT + wdroz.SSH_TIMEOUT + wdroz.PASS_MAX, wdroz.BUDGET)
+
+
 class OpMode(unittest.TestCase):
     """HOM-625: with WDROZ_SSH_HOST=docker-op CT 101 checks use ct101-op words, no shell."""
 
@@ -629,11 +772,12 @@ class OpMode(unittest.TestCase):
         """HOM-1927: a smoke FAIL rolls back over pve-op; every CT 101 call stays a ct101-op word."""
         called = []
 
-        def pve_op(op, s):
+        def pve_op(op, s, *_, **__):
             called.append(op)
-            return {"app-deploy": (0, INSTALLED), "app-rollback": (0, "rolled back")}.get(op, (0, ""))
+            return {"app-diff": (0, Migration.DIFF), "app-deploy": (0, INSTALLED), "app-rollback": (0, "rolled back")}.get(op, (0, ""))
         with mock.patch.object(wdroz, "ssh_host", return_value="docker-op"), \
                 mock.patch.object(wdroz, "ledger"), \
+                mock.patch.object(wdroz, "new_image", return_value=False), \
                 mock.patch.object(wdroz, "pve_op", side_effect=pve_op), \
                 mock.patch.object(wdroz, "docker", return_value=(0, "paperless-webserver-1\tUp 2 hours")) as d, \
                 mock.patch.object(wdroz.smoke, "run", side_effect=[FAIL] * 3 + [PASS]), \

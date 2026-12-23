@@ -51,6 +51,12 @@ class Plan(unittest.TestCase):
         self.assertEqual(self.ids(keep), ["hp-prev"])
         self.assertEqual(self.ids(remove), ["prev"])
 
+    def test_images_of_a_pre_deploy_dump_stay(self):
+        """HOM-1990: only pre_deploy_dump.py removes the images it tagged."""
+        for tag, stays in (("homelab/x:lkg", True), ("homelab/x:lkg-20261222T010203Z", True), ("homelab/x:lkgx", False)):
+            remove, _ = s.plan([img("local", "2026-09-01", tags=[tag])], self.used, None, NOW)
+            self.assertEqual(self.ids(remove), [] if stays else ["local"], tag)
+
     def test_next_weekly_run_counts_as_seven_days(self):
         # first seen at 07:10:18, the next Sunday's run starts at 07:10:00
         state = {"sha256:older": "2026-11-15T07:10:18", "sha256:prev": "2026-11-15T07:10:18"}

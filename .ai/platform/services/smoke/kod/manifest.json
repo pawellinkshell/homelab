@@ -8,6 +8,7 @@
     {"src": "e2e.py", "dest": "/usr/local/lib/homelab-smoke/e2e.py", "mode": "0644"},
     {"src": "stosy.py", "dest": "/usr/local/lib/homelab-smoke/stosy.py", "mode": "0644"},
     {"src": "wdroz.py", "dest": "/usr/local/lib/homelab-smoke/wdroz.py", "mode": "0644"},
+    {"src": "pre_deploy_dump.py", "dest": "/usr/local/lib/homelab-smoke/pre_deploy_dump.py", "mode": "0644"},
     {"src": "renowacja.py", "dest": "/usr/local/lib/homelab-smoke/renowacja.py", "mode": "0644"},
     {"src": "notatki.py", "dest": "/usr/local/lib/homelab-smoke/notatki.py", "mode": "0644"},
     {"src": "jev.py", "dest": "/usr/local/lib/homelab-smoke/jev.py", "mode": "0644"},

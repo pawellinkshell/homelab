@@ -10,7 +10,9 @@ smoke:
     expect: 'Paperless'
 deploy:
   mode: manual
-  why: 'Aktualizacja Paperless-ngx migruje bazę przy starcie, a app-rollback przywraca tylko pliki stosu, nie bazę ani dokumenty, więc przed wdrożeniem trzeba kopii obu (HOM-1985)'
+  why: 'Aktualizacja Paperless-ngx migruje bazę przy starcie, a app-rollback przywraca tylko pliki stosu, nie bazę ani dokumenty, więc przed wdrożeniem nowego obrazu wdroz.py robi zrzut, a odtworzenia nikt jeszcze nie sprawdził (HOM-1990)'
+  migrates: [webserver]
+  rollback: files+dump
 backup:
   pbs:
     - {folder: dokumenty, id: documents-auto, archive: documents.pxar, keep: long, order: 20, before: paperless-export}
@@ -23,5 +25,5 @@ state:
     - /mnt/crucial/dokumenty
   shared: []
   databases:
-    - {service: db, kind: postgres, dump: none, restore_tested: null}
+    - {service: db, kind: postgres, dump: pre_deploy, restore_tested: null, files: {service: webserver, path: /usr/src/paperless/media}}
     - {service: terminy, kind: sqlite, dump: none, restore_tested: null}

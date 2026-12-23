@@ -70,8 +70,21 @@
   },
   "deploy": {
    "mode": "manual",
-   "why": "Aktualizacja Firefly III migruje bazę przy starcie, a app-rollback przywraca tylko pliki, nie bazę, więc przed wdrożeniem trzeba kopii bazy (HOM-1985)",
-   "component": false
+   "why": "Aktualizacja Firefly III migruje bazę przy starcie, a app-rollback przywraca tylko pliki, nie bazę, więc przed wdrożeniem nowego obrazu wdroz.py robi zrzut, a odtworzenia nikt jeszcze nie sprawdził (HOM-1990)",
+   "component": false,
+   "migrates": [
+    "app"
+   ],
+   "compose": ".ai/modules/firefly/kod/docker-compose.yml",
+   "dumps": [
+    {
+     "service": "db",
+     "files": {
+      "service": "app",
+      "path": "/var/www/html/storage/upload"
+     }
+    }
+   ]
   }
  },
  "glances": {
@@ -355,8 +368,21 @@
   },
   "deploy": {
    "mode": "manual",
-   "why": "Aktualizacja Paperless-ngx migruje bazę przy starcie, a app-rollback przywraca tylko pliki stosu, nie bazę ani dokumenty, więc przed wdrożeniem trzeba kopii obu (HOM-1985)",
-   "component": false
+   "why": "Aktualizacja Paperless-ngx migruje bazę przy starcie, a app-rollback przywraca tylko pliki stosu, nie bazę ani dokumenty, więc przed wdrożeniem nowego obrazu wdroz.py robi zrzut, a odtworzenia nikt jeszcze nie sprawdził (HOM-1990)",
+   "component": false,
+   "migrates": [
+    "webserver"
+   ],
+   "compose": ".ai/modules/paperless/kod/docker-compose.yml",
+   "dumps": [
+    {
+     "service": "db",
+     "files": {
+      "service": "webserver",
+      "path": "/usr/src/paperless/media"
+     }
+    }
+   ]
   }
  },
  "pocket-id": {
@@ -465,8 +491,18 @@
    "after_deploy": true
   },
   "deploy": {
-   "mode": "auto",
-   "component": false
+   "mode": "manual",
+   "why": "Aktualizacja Spliit migruje bazę przy starcie, a app-rollback przywraca tylko pliki, nie bazę, więc przed wdrożeniem nowego obrazu wdroz.py robi zrzut, a odtworzenia nikt jeszcze nie sprawdził (HOM-1990)",
+   "component": false,
+   "migrates": [
+    "app"
+   ],
+   "compose": ".ai/modules/spliit/kod/docker-compose.yml",
+   "dumps": [
+    {
+     "service": "db"
+    }
+   ]
   }
  },
  "tailnet": {

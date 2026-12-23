@@ -406,11 +406,12 @@ class Pass(unittest.TestCase):
         self.assertEqual(r.SCALENIA | (set(r.RECZNE) - r.KOMPONENTY), stacks)
         self.assertFalse(set(r.RECZNE) & r.SCALENIA)
         self.assertEqual(set(r.RECZNE) - r.KOMPONENTY,
-                         {"immich", "pocket-id", "langfuse", "zdrowie", "beets", "firefly", "paperless"})
+                         {"immich", "pocket-id", "langfuse", "zdrowie", "beets", "firefly", "paperless", "spliit"})
 
     def test_ledger_and_documents_updates_only_ask_the_owner(self):
         """HOM-1985 A1: Firefly and Paperless migrate their database on start: never deployed by renowacja."""
-        for n, stack, copy in ((81, "firefly", "bazy"), (82, "paperless", "bazy i plików dokumentów")):
+        for n, stack, copy in ((81, "firefly", "bazy"), (82, "paperless", "bazy i plików dokumentów"),
+                               (83, "spliit", "bazy")):
             with self.subTest(stack):
                 self.state()
                 hist = [commit("c1", f"Aktualizacje: x (#{n})"), commit("old", "")]
@@ -422,10 +423,12 @@ class Pass(unittest.TestCase):
                 self.assertIn(f"(#{n})", ask)
                 self.assertIn(r.RECZNE[stack], ask)
                 self.assertIn(f"zrobi kopię {copy},", ask)
+                self.assertNotIn("wycofanie przy ❌", ask)   # HOM-1990: no automatic rollback after a migration
 
     def test_accepted_risk_stacks_stay_automatic(self):
         """HOM-1985 A2 (owner decisions D2, D3 of HOM-1984): regression, these stay `auto`."""
-        self.assertLessEqual({"jellyfin", "navidrome", "poczta", "homepage", "spliit"}, r.AUTO)
+        self.assertLessEqual({"jellyfin", "navidrome", "poczta", "homepage"}, r.AUTO)
+        self.assertNotIn("spliit", r.AUTO)   # D3 ended with HOM-1990: manual until a proven restore
 
     def test_auto_stacks_have_the_jev_rule(self):
         """HOM-1217: a stack renowacja deploys after Renovate has its compose in the automerge

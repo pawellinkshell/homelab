@@ -836,10 +836,15 @@ GRAFANA_COMPOSE = ".ai/modules/zdrowie/kod/docker-compose.yml"
 GRAFANA = "zdrowie-grafana-1"
 
 
+def images_at(compose, ref):
+    """Every `image:` of a compose file at `ref`; raises on a failed read."""
+    f = gh(f"repos/{REPO}/contents/{compose}?ref={ref}")
+    return re.findall(r"^\s*image:\s*([^\s\"']+)", base64.b64decode(f["content"]).decode(), re.M)
+
+
 def grafana_w_repo(ref):
     """grafana/grafana images in zdrowie's compose file at `ref` (HOM-1625); raises on a failed read."""
-    f = gh(f"repos/{REPO}/contents/{GRAFANA_COMPOSE}?ref={ref}")
-    return re.findall(r"^\s*image:\s*(grafana/grafana\S+)", base64.b64decode(f["content"]).decode(), re.M)
+    return [i for i in images_at(GRAFANA_COMPOSE, ref) if i.startswith("grafana/grafana")]
 
 
 def grafana_bez_zmian():
@@ -950,6 +955,11 @@ def owner_ask(stack, entry, why, dry):
     read = (f"1. Przeczytaj informacje o wydaniu pod PR-em: "
             f"https://github.com/{REPO}/pull/{(entry.get('rprs') or entry['prs'])[0]}\n" if entry["prs"] else
             "1. Przeczytaj informacje o wydaniu w opisie PR-a Renovate.\n")
+    copy = BACKUP.get(stack, "bazy")
+    how = (f"zrobi kopię {copy}, wdroży `{stack}` przez `wdroz.py {stack}` (test działania, wycofanie przy ❌)"
+           if not TRYBY.get(stack, {}).get("migrates") else   # HOM-1990
+           f"wdroży `{stack}` przez `wdroz.py {stack}`: skrypt zrobi kopię {copy}, a przy ❌ po migracji bazy "
+           f"nic nie wycofa sam, tylko zapyta Cię o odtworzenie z tej kopii")
     ask = ("**Dla właściciela**\n\n"
            f"**Co:** aktualizacja `{stack}` ({prs}) jest scalona, ale niewdrożona: {why}.\n\n"
            f"**Po co:** automat celowo nie wdraża `{stack}`; bez decyzji stos zostaje na starej "
@@ -959,8 +969,7 @@ def owner_ask(stack, entry, why, dry):
            f"wersję trzeba pominąć (agent doda regułę w `renovate.json`).\n\n"
            f"**Jak sprawdzić:** po wdrożeniu kafelek „Testy działania” na Homepage pokazuje "
            f"`{stack}` bez ❌, a agent wpisze tu wynik.\n\n"
-           f"**Co agent zrobi potem:** w ustalonym czasie zrobi kopię {BACKUP.get(stack, 'bazy')}, wdroży `{stack}` przez "
-           f"`wdroz.py {stack}` (test działania, wycofanie przy ❌), wpisze wynik i zamknie "
+           f"**Co agent zrobi potem:** w ustalonym czasie {how}. Potem wpisze wynik i zamknie "
            f"zadanie.")
     if stack == "zdrowie":
         ask += grafana_backup((entry.get("commits") or ["bez-commita"])[-1][:12])
