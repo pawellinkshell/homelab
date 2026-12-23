@@ -162,7 +162,7 @@ STAN_KOPIA = os.environ.get("HOSTSTATS_STAN_KOPIA", "/data/stan")
 STAN_INTERVAL = 60  # s
 STAN_KATALOGI = {"poczta", "finanse", "spliit", "dokumenty", "zrzuty", "zdrowie"}
 STAN_PLIK = re.compile(r"^[a-z0-9-]+\.json$")
-STAN = {"ts": None, "error": None}
+STAN = {"ts": None, "error": None, "modules": None}  # modules: published files of modules (HOM-1992)
 
 
 def stan_save(bundle, root=None):
@@ -195,9 +195,10 @@ def stan_save(bundle, root=None):
 def stan_collector():
     while True:
         try:
-            stan_save(_get(STAN_URL, {}))
+            bundle = _get(STAN_URL, {})
+            stan_save(bundle)
             with LOCK:
-                STAN.update(ts=time.time(), error=None)
+                STAN.update(ts=time.time(), error=None, modules=bundle.get("modules"))
         except Exception as e:  # noqa: BLE001 — każdy błąd to tylko stara kopia
             with LOCK:
                 STAN["error"] = str(e)[:200]

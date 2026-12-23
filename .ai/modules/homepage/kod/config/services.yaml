@@ -560,6 +560,20 @@
         href: https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/metryki/kod/README.md
         description: RAM, CPU, sieć, I/O i dysk każdego stosu i kontenera · zbieracz dla pulpitu w CT 109 · bez własnej strony
         siteMonitor: http://192.168.51.12:8180/zdrowie
+    - Stan modułów:
+        icon: mdi-puzzle-outline
+        href: https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/metryki/kod/README.md
+        description: Stan, który moduły same publikują, i wiek danych · wyszarzone = dane po terminie
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/moduly
+          refreshInterval: 60000
+          display: dynamic-list
+          mappings:
+            items: pozycje
+            name: nazwa
+            label: stan
+            target: "{link}"
 
 - Na żywo — Lenovo:
     - Lenovo · procesor:

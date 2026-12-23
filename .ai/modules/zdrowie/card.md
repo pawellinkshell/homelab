@@ -4,7 +4,7 @@ description: Module zdrowie - the health data stack in CT 101, context health of
 parent: personal-data
 code_refs: [.ai/modules/zdrowie/kod/**]
 docs: [.ai/modules/zdrowie/kod/README.md, .ai/platform/services/vaultwarden/kod/README.md, .ai/platform/standards/updates/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-19T18:48:59Z}
+generated: {by: claude-code/homelab, at: 2026-12-23T11:18:43Z}
 stale_after: "2027-03-04"
 ---
 # Module: zdrowie
@@ -18,6 +18,7 @@ Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `hea
 - Archive rules: written once (temp file and hard link, mode 0444), never overwritten or deleted; changed content of a day becomes a `.v<UTCSTAMP>` sibling and readers take the newest. [`.ai/modules/zdrowie/kod/zbieracz/archiwum.py`]
 - Export files are charted too: Tanita CSV in `tanita/eksport/` (a snapshot row wins on equal time), the Withings app zip in `withings/eksport/` (the API wins on equal type and time, a later import wins, an unstamped hand copy counts as oldest) and an Apple Health zip or XML in `apple/eksport/` (`export.xml` or `eksport.xml`; its Withings copies are dropped when Withings has the same type and time). Imported by hand: the owner's My TANITA export on 2026-11-14 (304 rows, 10 exact duplicates, 294 chart points) and the first Withings export `data_JKO_1794856803.zip` (history 2020-02..2026-05) on 2026-11-16, copied without the stamp prefix (sha256 checked). [`.ai/modules/zdrowie/kod/zbieracz/wykresy.py`]
 - State `/mnt/crucial/zdrowie/stan/stan.json` (times, errors, file counts, chart point count; no measurement values) feeds the Homepage tile „Pobieranie danych zdrowotnych”; `czeka na konfigurację` means a missing owner step. Input event `health.export.uploaded`, output `health.measurements.fetched`. [`zbieracz.py`; the start panel's services.yaml; [events.yaml](@/agent/events.yaml)]
+- Published summary (HOM-1992): after every pull and at start `zbieracz` replaces `/opt/pub/zdrowie/summary.json` (temp file and rename; its only mount under `/opt/pub`) with the state of each source and of the charts; `generated_at` is the oldest last success, an unconfigured source does not count, `error` names the failed ones. No measurement, stored message or point count goes in. The tile „Stan modułów” draws it; the older state file and tile stay until the end of the pilot. [`.ai/modules/zdrowie/kod/zbieracz/zbieracz.py`; `module.yaml` `publish`, `tile`]
 - Secrets, names only: `/opt/zdrowie/.env`, `/opt/zdrowie/sekrety/` (Withings app and refresh token, Garmin tokens), `/opt/zdrowie/garminconnect-tokens`, `/opt/zdrowie/tanita-konfig/scaleconnect.yaml`. The Withings app is the stack's own (scope `user.metrics`): the refresh token rotates on use, so it is not shared. Standard: [secrets](okf:platform/standards/secrets). [`.ai/platform/services/vaultwarden/kod/README.md`; `.ai/modules/zdrowie/kod/README.md`]
 - Backup: `surowe/` to PBS `host/zdrowie-auto` (daily 14, weekly 8, monthly 12) and to the offsite restic when not empty; `/opt/zdrowie` in vzdump of CT 101; `stan/` and `do-importu/` have no nightly copy. Standard: [backup](okf:platform/standards/backup). [`.ai/platform/services/nightly-backup/kod/immich-pbs-backup`; `.ai/platform/services/nightly-backup/kod/kopia-poza-domem`; [generated.md](@/generated.md)]
 - Monitoring: smoke `zdrowie` checks the containers only; the browser test opens Grafana through the gate. [`.ai/platform/services/smoke/kod/smoke.py`; `.ai/platform/services/smoke/kod/e2e.py`]
@@ -33,7 +34,7 @@ Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `hea
 - Change the stack in `.ai/modules/zdrowie/kod/`, then deploy per [DEPLOY.md](@/deploy/DEPLOY.md).
 
 ## Don't
-- Never write measurement values or personal data to Linear, the repo, logs or the state file.
+- Never write measurement values or personal data to Linear, the repo, logs, the state file or `summary.json`.
 - Never delete or rewrite files in `surowe/`; never add an upload or sync to a vendor without a new owner decision.
 
 ## Check

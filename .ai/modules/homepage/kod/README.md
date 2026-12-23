@@ -123,6 +123,13 @@ Kafelki hostów czytają dane z kontenera `hoststats` (ten sam stos compose, pli
 
 Wykresy i min/maks liczone są z odczytów co minutę, więc krótkie skoki poniżej minuty mogą umknąć. Progi i hosty są na górze `hoststats/dziedziny/hosty.py`; kafelki kontenerów (`LXC_TILES`) w `hoststats.py`.
 
+### Stan modułów (`/api/moduly`)
+
+Jeden kafelek „Stan modułów” (grupa „Monitoring”) pokazuje stan, który moduły same publikują w CT 101 ([HOM-1992](https://linear.app/pawel-linkshell-homelab/issue/HOM-1992)). Pliki czyta i ocenia `metryki-stan`, a `hoststats` tylko rysuje wynik i nie zna nazw modułów, więc nowy moduł nie wymaga tu zmiany.
+
+- ✅ dane w terminie, ⚠️ dane po terminie albo bez daty (wiersze z `⏳` są wyszarzone), ❌ brak pliku, błąd modułu albo dane starsze niż trzykrotny termin (wtedy bez wartości).
+- Gdy ostatni odczyt z CT 101 ma ponad 10 minut, żaden moduł nie ma ✅.
+
 ### Wykresy historii
 
 [HOM-243](https://linear.app/pawel-linkshell-homelab/issue/HOM-243). `hoststats` rysuje wykresy sam, jako SVG w małej stronie HTML ([`hoststats/wykresy.py`](hoststats/wykresy.py)): bez JavaScriptu, bez bibliotek i bez niczego z internetu. Panel osadza stronę widżetem `iframe` z `https://lab.home:8080/wykres/<nazwa>`, więc przeglądarka musi widzieć ten adres (w domu tak; przez Tailscale tylko z włączonym Tailscale).
