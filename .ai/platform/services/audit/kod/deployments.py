@@ -7,8 +7,8 @@ with their target class, target pipeline diagram). Computed on every build, from
 - .ai/platform/services/smoke/kod/smoke.py STACKS   which rows have smoke checks
 - .ai/platform/engine/pr-flow/kod/automerge         classify(): who merges a change today (A/B agent, C/none owner)
 - .ai/platform/services/pve-op/kod/pve-op            `deploy-rollback` in its help: components roll back (HOM-581)
-Template: .ai/platform/services/audit/kod/deployments.html, written to .ai/platform/services/audit/kod/www/factory.html (the Homepage
-manifest is at the pve-op limit of 40 files, so this page took the file of „Ciemna fabryka”, whose
+Template: .ai/platform/services/audit/kod/deployments.html, written to .ai/platform/services/audit/kod/www/factory.html (it took
+the file of „Ciemna fabryka”, whose
 diagram now lives in cases.html#fabryka).
 """
 import importlib.machinery
