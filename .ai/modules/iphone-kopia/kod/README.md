@@ -116,13 +116,20 @@ unset S
 
 ## Wyłączanie ASUS-a
 
-Lenovo (nocny `pbs-poweroff` i `ssh pve-op asus-poweroff`) wyłącza ASUS-a kluczem z wymuszonym poleceniem `systemctl poweroff --no-block` ([ASUS PVE](../../../infra/nodes/asus/kod/README.md#wol-i-wyłączanie)). Kopia iPhone'a może wtedy jeszcze trwać. W `/root/.ssh/authorized_keys` na ASUS-ie, w linii tego klucza (ograniczonej do `192.168.51.10`), zamień tylko wartość `command="…"` na:
+Lenovo (nocny `pbs-poweroff` i `ssh pve-op asus-poweroff`) wyłącza ASUS-a kluczem z wymuszonym poleceniem `systemctl poweroff --no-block` ([ASUS PVE](../../../infra/nodes/asus/kod/README.md#wol-i-wyłączanie)). Kopia iPhone'a może wtedy jeszcze trwać. W `/etc/pve/priv/authorized_keys` na ASUS-ie, w linii tego klucza (ograniczonej do `192.168.51.10`), zamień tylko wartość `command="…"` na:
 
 ```text
 command="/usr/local/sbin/asus-poweroff-po-iphone"
 ```
 
-Pozostałe opcje i sam klucz zostaw bez zmian. Zrób to dopiero po `asus/install.sh`, bo wcześniej skryptu nie ma i wyłączanie przestałoby działać. Gdy `iphone-kopia-noc.service` nie działa, skrypt wyłącza ASUS-a od razu, tak jak dotąd. Gdy działa albo w CT 201 widać proces `iphone-kopia` lub `idevicebackup2` (ręczna kopia), czeka na ich koniec, najwyżej 90 minut.
+Pozostałe opcje i sam klucz zostaw bez zmian.
+
+Edytuj `/etc/pve/priv/authorized_keys`, nie `/root/.ssh/authorized_keys`: na Proxmoxie to drugie jest dowiązaniem do pierwszego. Narzędzie, które podmienia plik (np. `sed -i`), robi z dowiązania zwykły plik, a przy starcie PVE (`ssh_merge_keys`) dokleja go do starej wersji i nie usuwa powtórzonych wpisów ed25519. Wtedy pierwszy, stary wpis wyłącza ASUS-a bez czekania na kopię. Po zmianie sprawdź na ASUS-ie, że żaden wpis nie uruchamia `systemctl poweroff` (polecenie nie może nic wypisać):
+
+```bash
+grep -n 'systemctl poweroff' /etc/pve/priv/authorized_keys
+```
+ Zrób to dopiero po `asus/install.sh`, bo wcześniej skryptu nie ma i wyłączanie przestałoby działać. Gdy `iphone-kopia-noc.service` nie działa, skrypt wyłącza ASUS-a od razu, tak jak dotąd. Gdy działa albo w CT 201 widać proces `iphone-kopia` lub `idevicebackup2` (ręczna kopia), czeka na ich koniec, najwyżej 90 minut.
 
 Wieczorem ASUS wyłącza się sam: `iphone-kopia-noc` po kopii (albo po ostatniej próbie) robi `systemctl poweroff --no-block`, jeśli jest przed 00:15 i `proxmox-backup-manager task list` nie pokazuje uruchomionych zadań PBS, a w CT 201 nie trwa ręczna kopia. W innym wypadku ASUS zostaje włączony do nocnego łańcucha. Ręczne uruchomienie nigdy go nie wyłącza.
 
