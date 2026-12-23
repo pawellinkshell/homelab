@@ -1,11 +1,6 @@
 {
  "_doc": "Module isolation violations present on 2026-12-23 (HOM-1987), read by check_isolation.py: {file: {rule: [target]}}. The list only shrinks: remove an entry together with its fix. A new entry needs an owner-merged class C PR.",
  "known": {
-  ".ai/infra/compute/claude/kod/ct103-glos-przejecia.timer": {
-   "name": [
-    "glos"
-   ]
-  },
   ".ai/infra/compute/claude/kod/ct103-langfuse.timer": {
    "name": [
     "langfuse"
@@ -18,17 +13,12 @@
   },
   ".ai/infra/compute/claude/kod/ct103-zadanie": {
    "name": [
-    "glos",
     "langfuse",
     "metryki"
-   ],
-   "path": [
-    ".ai/modules/glos/kod/przejecia.py"
    ]
   },
   ".ai/infra/compute/claude/kod/manifest.json": {
    "name": [
-    "glos",
     "langfuse",
     "metryki",
     "wiedza"

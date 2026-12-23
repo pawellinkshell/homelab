@@ -313,7 +313,7 @@ class Paths(unittest.TestCase):
                 p.chmod(0o755)
             run("git", "init", "-q", wt)
             for job in jobs:
-                if job == "glos-przejecia":
+                if job == "modules-weekly":  # module entrypoints: test_ct103_modules_weekly.py
                     continue
                 with self.subTest(job=job):
                     r = run("bash", str(job_file), job, cwd=d, HOME=d, CT103_WORKTREE=wt)
