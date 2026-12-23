@@ -143,7 +143,7 @@ Generated from the cards' front matter by `.ai/platform/engine/okf/kod/indeks.py
 * [data-continuity](../domains/data-continuity/card.md) - Domain card of data-continuity (Ciągłość danych) - context backup, the nightly backup flow and its events, the planned modules and which tier 0 card holds the detail.
 * [iphone-kopia](../infra/compute/iphone-kopia/card.md) - Compute unit CT 201 `iphone-kopia` on node asus (192.168.51.18) - privileged container that runs only while the ASUS is on (evening backup, night window).
 * [nas](../infra/compute/nas/card.md) - Compute unit CT 106 `nas` on node lenovo (192.168.51.23) - thin contract card; the container is described by node nas.
-* [asus](../infra/nodes/asus/card.md) - Physical node ASUS N550JK - Proxmox VE `pbs` + Proxmox Backup Server (192.168.51.14) - backup disk, WoL, power strip and the nightly window.
+* [asus](../infra/nodes/asus/card.md) - Physical node ASUS N550JK - Proxmox VE `pbs` + Proxmox Backup Server (192.168.51.14) - backup disk, WoL, power strip, battery charging and the nightly window.
 * [nas](../infra/nodes/nas/card.md) - Physical node nas - the 750 GB HDD on Lenovo and the Samba container CT 106 (192.168.51.23) that shares it, with its firewall.
 * [iphone-kopia](../modules/iphone-kopia/card.md) - Module iphone-kopia - the evening encrypted iPhone backup (idevicebackup2 over the USB cable) in CT 201 on the ASUS, its PBS history host/iphone-auto and the HA alert; context backup of data-continuity.
 * [nas](nas.md) - Network disk for the home: CT 106 nas (Samba) on the owner's 750 GB HDD at /mnt/szybki.
@@ -194,7 +194,6 @@ Generated from the cards' front matter by `.ai/platform/engine/okf/kod/indeks.py
 * [homeassistant](../infra/compute/homeassistant/card.md) - Compute unit VM 100 `homeassistant` on node lenovo (192.168.51.11) - the only VM, an appliance OS with its own updater.
 * [ezviz-proxy](../modules/ezviz-proxy/card.md) - Module ezviz-proxy - EZVIZ DP2C doorbell live view in CT 101 (pyezvizapi cloud proxy + go2rtc web player with a password), context automation of home.
 * [glos](../modules/glos/card.md) - Module glos - Polish voice assistant stack (Wyoming Piper, Speech-to-Phrase 1.4.x) in CT 101, the single-source dictionary and the weekly takeover-to-dictionary PR, context voice of home.
-* [ha-asus-ladowanie](../modules/ha-asus-ladowanie/card.md) - Module ha-asus-ladowanie - archived proposal of a Home Assistant package that switches the ASUS charger plug around the backup window; not deployed and not to be deployed, context automation of home.
 * [homeassistant](../modules/homeassistant/card.md) - Module homeassistant - Home Assistant OS in VM 100 (hub integrations, room lights, dashboard Dom, appliance automations, Assist), context automation of home.
 * [pytania](../modules/pytania/card.md) - Module pytania - stack in CT 101 that gives Home Assistant a Claude conversation agent (fake Ollama API, tool takeovers, daily limit, cost log) and Parakeet speech to text, context voice of home.
 * [voice-to-dictionary](../platform/flows/voice-to-dictionary/card.md) - Flow from an unrecognised voice command in Home Assistant through Claude takeover and cost tracking to a weekly dictionary PR and glos redeploy.

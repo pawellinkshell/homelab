@@ -186,7 +186,7 @@ Opcja B jest technicznie możliwa (OKF v0.3 dopuszcza własne pole), ale: 107 ka
 | pytania | 0,10% | 0,07% |
 | zdrowie | 0,06% | 0,01% |
 
-Ten sam pomiar dla pozostałych modułów daje najwyżej 0,20% (`ha-asus-ladowanie`), więc 2,1 obowiązuje wszędzie. Jedyny plik ponad progiem to `.ai/okf/smart-home-lights.md` (0,52%, polskie nazwy lamp); w bloku się rozmywa. Linter z PR 5 daje **ostrzeżenie**, nie FAIL, gdy plik czytany przez agenta przekracza 0,5%: cytaty etykiet są dozwolone, a przekroczenie znaczy zwykle polski akapit.
+Ten sam pomiar dla pozostałych modułów daje najwyżej 0,20%, więc 2,1 obowiązuje wszędzie. Jedyny plik ponad progiem to `.ai/okf/smart-home-lights.md` (0,52%, polskie nazwy lamp); w bloku się rozmywa. Linter z PR 5 daje **ostrzeżenie**, nie FAIL, gdy plik czytany przez agenta przekracza 0,5%: cytaty etykiet są dozwolone, a przekroczenie znaczy zwykle polski akapit.
 
 To nadal limit znaków pokazany w tokenach. Zaletą jest zgodna jednostka z kosztem, nie większa precyzja: rozrzut przelicznika (p10–p90) to ok. ±12%.
 
@@ -216,7 +216,6 @@ Margines po PR 4 i PR 5 (prognoza na dzisiejszych plikach, zaokrąglona do 100; 
 | jellyfin | 25,9 | 12 600 | 10,2 | 5 000 | 3 000 |
 | spliit | 22,3 | 10 900 | 10,0 | 4 900 | 3 100 |
 | immich-power-tools | 18,3 | 8 900 | 9,4 | 4 600 | 3 400 |
-| ha-asus-ladowanie | 28,1 | 13 700 | 9,0 | 4 400 | 3 600 |
 | metryki | 24,2 | 11 800 | 8,4 | 4 100 | 3 900 |
 | pocket-id | 27,5 | 13 400 | 8,4 | 4 100 | 3 900 |
 | tailnet | 20,3 | 9 900 | 7,6 | 3 700 | 4 300 |
@@ -396,7 +395,7 @@ Skala: 67 katalogów `kod/`, 912 plików w nich, ok. 7,7 tys. wystąpień `kod/`
 | 4. Pola ledgera | po etapie 2, niezależnie od 3 | `przyczyna` → `causation_id`, `klucz` → `idempotency_key`; `ts` i `data` bez zmian (niżej) | czytanie obu nazw → zapis nowych → stare wiersze zostają bez przepisywania; wiersz z obiema i różną wartością = błąd |
 | 5. Nazwy modułów | na końcu, po Epiku 2 | `poczta` → `mail`, `pytania` → `questions`, `glos` → `voice`, `zdrowie` → `health-data`, `wiedza` → `knowledge`, `metryki` → `metrics`, `wymiana` → `file-exchange`, `iphone-kopia` → `iphone-backup`, `wud-krytyczne` → `wud-critical` | jeden moduł na PR i na dzień; lista kontrolna niżej |
 
-`ha-asus-ladowanie` usuwa PR 13. Nazwy w tabeli zatwierdził właściciel 22.12.2026; adresy `*.home` i etykiety widoczne dla właściciela się nie zmieniają.
+Nazwy w tabeli zatwierdził właściciel 22.12.2026; adresy `*.home` i etykiety widoczne dla właściciela się nie zmieniają.
 
 **Ogon etapu 2.** `renowacja.py`, `pr-powiadomienia`, `automatyzacje.yaml`, `langfuse-zrodla`, `claude_koszty.py`, `zrzuty-baz` i `weryfikatory` też wchodzą do etapu 2; angielskie nazwy ustalają ich PR-y.
 

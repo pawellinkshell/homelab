@@ -87,7 +87,7 @@ svg text{font-family:system-ui,sans-serif}
   <div id="detail"></div>
 <section class="hw"><h2>Przepływ fizyczny: urządzenie → host → usługi → agent</h2><table><tr><th>Urządzenie fizyczne</th><th>Host / gość</th><th>IP</th><th>Usługi</th><th>Domena</th><th>Agent (✅ jest · ➕ brak)</th></tr>
 <tr><td class="dev" rowspan="11">Lenovo ThinkPad L480<br><span class="sub">SSD 512 GB + Crucial X9 Pro 2 TB (USB, /mnt/crucial) + HDD 750 GB (/mnt/szybki)</span></td><td>Proxmox VE <code>pve</code></td><td>192.168.51.10</td><td>nightly-backup, straznik-lacza, unattended-upgrades, claude-gate, pve-op</td><td>platform / data-continuity</td><td><span class="ok">✅</span> host pve; <span class="ok">✅</span> nightly-backup, straznik-lacza, unattended-upgrades, pve-op; <span class="ok">✅</span> claude-gate</td></tr>
-<tr><td>VM 100 homeassistant</td><td>.11</td><td>Home Assistant, glos, pytania, ha-asus-ladowanie, ezviz-proxy</td><td>home</td><td><span class="ok">✅</span> 4 agenty usług; <span class="ok">✅</span> HA jako całość (homeassistant)</td></tr>
+<tr><td>VM 100 homeassistant</td><td>.11</td><td>Home Assistant, glos, pytania, ezviz-proxy</td><td>home</td><td><span class="ok">✅</span> 3 agenty usług; <span class="ok">✅</span> HA jako całość (homeassistant)</td></tr>
 <tr><td>CT 101 docker</td><td>.12</td><td>immich, immich-power-tools, filebrowser, navidrome, jellyfin, beets, wymiana, zdrowie, paperless, firefly, poczta, metryki, tailnet</td><td>personal-data, documents, papers-and-money, platform</td><td><span class="ok">✅</span> agenty usług; <span class="ok">✅</span> host CT 101 (docker)</td></tr>
 <tr><td>CT 102 adguard</td><td>.13</td><td>AdGuard (DNS)</td><td>platform</td><td><span class="ok">✅</span> adguard</td></tr>
 <tr><td>CT 103 claude</td><td>.15</td><td>sesje agentów, handoff, nadzorca, kontekst</td><td>agent-factory</td><td>karty fabryki; <span class="ok">✅</span> host CT 103 (claude-code)</td></tr>
@@ -129,7 +129,7 @@ const SERVICES = {
   documents:[['paperless',19572]],
   'papers-and-money':[['firefly',6390],['poczta',6865]],
   'personal-data':[['beets',5066],['filebrowser',4836],['immich',7835],['immich-power-tools',3380],['jellyfin',4064],['navidrome',4346],['wymiana',3871],['zdrowie',10882]],
-  home:[['ezviz-proxy',4065],['glos',3796],['ha-asus-ladowanie',2967],['homeassistant',2401],['pytania',4581]],
+  home:[['ezviz-proxy',4065],['glos',3796],['homeassistant',2401],['pytania',4581]],
   'agent-factory':[['orca',3576],['claude-code',2815],['gh-runner',2380]],
 };
 // cross-cutting OKF cards that today act as "agents" of the factory
