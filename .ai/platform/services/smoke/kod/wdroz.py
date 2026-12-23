@@ -457,7 +457,7 @@ def deploy(stack, ev, renovate=False):
                 return DEPLOY_FAILED
     if not comp or installed:
         rc, out = pve_op(op, stack, *([pin] if pin else []), **({"after": PASS_MAX} if dump else {}))
-        ev["sha"] = sha_of(out) or ev.get("sha")
+        ev["sha"] = sha_of(out) or ev.get("sha") or pin
         if UNKNOWN_STATE in out:  # HOM-1265: it may still be running; no rollback, no retry
             ev.update(etap=op, powod=f"{op}: {UNKNOWN_STATE}")
             return leave(stack, ev["powod"], ev, dump) if dump else 1
