@@ -18,8 +18,9 @@ Operations:
   inspect <kontener>            name, image, state, compose labels as JSON (never Env, mounts or
                                 the healthcheck log)
   logs <kontener> [<minuty>]    last 200 lines, or the last <minuty> minutes (1..1440)
-  sonda <stos>                  the fixed working-test of a stack (paperless: Gotenberg conversion,
-                                poczta: Dovecot sees INBOX); the probe code lives here, not in the call
+  sonda <stos>                  the fixed working-test of a stack: its own /opt/<stos>/<stos>_probe.py run
+                                in its webserver container (poczta: Dovecot sees INBOX, code here);
+                                the probe code is never in the call
   df                            use% and free space of /
   obrazy                        JSON {"used": [image ids of all containers], "images": [Id, RepoTags,
                                 RepoDigests, Created]} for the weekly cleanup
@@ -34,7 +35,7 @@ import subprocess
 import sys
 import syslog
 
-HERE = "/usr/local/lib/ct101-op"
+APPS = "/opt"
 TIMEOUT = 600
 # Fixed logs the timers read (zdarzenia-hostow, glos-przejecia, claude-usage, langfuse-zrodla).
 READ = (
@@ -49,9 +50,6 @@ IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}")
 IMAGE_TAG = re.compile(r"[a-z0-9][a-z0-9._/-]{0,199}(:[0-9]{1,5})?[a-z0-9._/-]*:[A-Za-z0-9_][A-Za-z0-9._-]{0,127}")
 MAX_REFS = 50
 WEEK_H = 7 * 24
-PROBES = {
-    "paperless": ["docker", "exec", "-i", "paperless-webserver-1", "python3", "-"],
-}
 POCZTA_PASSWD = "/opt/poczta/webmail/sekrety/webmail.passwd"
 
 
@@ -139,10 +137,7 @@ def op_logs(args):
 def op_sonda(args):
     if len(args) != 1:
         raise Deny("sonda <stos>")
-    stack = args[0]
-    if stack in PROBES:
-        with open(os.path.join(HERE, f"sonda_{stack}.py"), encoding="utf-8") as f:
-            return run(PROBES[stack], stdin=f.read())
+    stack = name(args[0], "stack")
     if stack == "poczta":
         with open(POCZTA_PASSWD, encoding="utf-8") as f:
             user = (f.readline().split(":", 1)[0]).strip()
@@ -150,7 +145,14 @@ def op_sonda(args):
             print("brak użytkownika webmaila", file=sys.stderr)
             return 1
         return run(["docker", "exec", "poczta-dovecot", "doveadm", "mailbox", "list", "-u", user])
-    raise Deny(f"sonda: no probe for {stack[:40]!r} (has: {', '.join(sorted([*PROBES, 'poczta']))})")
+    # The stack ships its probe with app-deploy (HOM-2005); the caller picks neither path nor container.
+    # shortcut: always the `webserver` service, let the stack name it when a second one ships a probe
+    try:
+        with open(os.path.join(APPS, stack, f"{stack}_probe.py"), encoding="utf-8") as f:
+            code = f.read()
+    except FileNotFoundError:
+        raise Deny(f"sonda: no probe for {stack[:40]!r}") from None
+    return run(["docker", "exec", "-i", f"{stack}-webserver-1", "python3", "-"], stdin=code)
 
 
 def op_df(args):
