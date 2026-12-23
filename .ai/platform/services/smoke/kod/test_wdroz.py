@@ -633,7 +633,7 @@ class Migration(unittest.TestCase):
     def go(self, ops=None, smokes=(), repo=NEW, running=OLD, dump=None, confirm=(0, '{"commit": "x"}'),
            linear=("HOM-1", "url"), host="docker", stack="firefly"):
         """Returns the exit code; self.calls = pve-op and dump calls in order, self.asks, self.err."""
-        self.calls, self.events, self.asks = [], [], []
+        self.calls, self.events, self.asks, self.keys = [], [], [], []
         ops = {"app-diff": (0, self.DIFF), "app-deploy": (0, INSTALLED), "app-rollback": (0, "rolled back"),
                **(ops or {})}
 
@@ -653,6 +653,7 @@ class Migration(unittest.TestCase):
 
         def issue(title, desc, ask, labels=None, key=None):
             self.asks.append(ask)
+            self.keys.append(key)
             if isinstance(linear, Exception):
                 raise linear
             return linear
@@ -733,6 +734,10 @@ class Migration(unittest.TestCase):
     def test_unknown_state_after_a_dump_asks_the_owner(self):
         self.assertEqual(self.go(ops={"app-deploy": (124, wdroz.UNKNOWN_STATE)}), 1)
         self.assert_left(wdroz.UNKNOWN_STATE)
+        # the cut output names no commit; a key without it would hide the next timeout's ask
+        self.assertIn("commita `abcdef123456`", self.asks[0])
+        self.assertEqual(self.keys, ["wdroz-migracja-firefly-abcdef123456"])
+        self.assertEqual(self.events[-1]["sha"], "abcdef123456")
 
     def test_linear_down_prints_the_whole_ask(self):
         self.assertEqual(self.go(smokes=[FAIL] * 3, linear=OSError("down")), 1)
