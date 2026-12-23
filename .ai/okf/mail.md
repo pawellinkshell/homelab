@@ -4,7 +4,7 @@ description: Read-only local archive of private mailboxes: mbsync, accounts, web
 domain: papers-and-money
 code_refs: [.ai/modules/poczta/kod/docker-compose.yml, .ai/modules/poczta/kod/Dockerfile, .ai/modules/poczta/kod/.env.example, .ai/modules/poczta/kod/manifest.json, .ai/modules/poczta/kod/README.md, .ai/modules/poczta/kod/poczta.py, .ai/modules/poczta/kod/mbsyncrc, .ai/modules/poczta/kod/konfiguruj.sh, .ai/modules/poczta/kod/webmail-haslo, .ai/modules/poczta/kod/dovecot.conf, .ai/modules/poczta/kod/roundcube.php, .ai/modules/poczta/kod/roundcube-plugin/wszystkie_foldery/**, .ai/modules/poczta/kod/nginx.conf, .ai/modules/poczta/kod/ts-config/**, .ai/modules/poczta/kod/test_poczta.py, .ai/modules/poczta/kod/test_konfiguruj.py]
 docs: [.ai/modules/poczta/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-23T12:15:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-23T14:45:00Z}
 stale_after: "2027-02-11"
 ---
 # Mail: private mailbox archive, webmail, triage
@@ -36,4 +36,4 @@ Narrower cards: [mail-odsiew](mail-odsiew.md) (triage, reports, summaries, subsc
 - Do not add a work mailbox.
 
 ## Check
-- Homepage tile „Stan modułów”, part „Poczta” (`/opt/pub/poczta/summary.json`, HOM-1995; error texts only in `docker logs poczta`); `docker logs --tail 30 poczta-odsiew` in CT 101.
+- Homepage tile „Stan modułów”, part „Poczta” (`/opt/pub/poczta/summary.json`, HOM-1995; error texts are not on the tile: `docker logs poczta` or `poczta status`, which prints the private `/stan/<account>.json`); `docker logs --tail 30 poczta-odsiew` in CT 101.
