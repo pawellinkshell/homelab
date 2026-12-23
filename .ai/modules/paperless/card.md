@@ -35,7 +35,6 @@ Loaded by path, one unit of work each (not Claude Code skills):
 
 ## Glossary
 - consume: import folder (subfolder name = tag). ASN: archive serial number from an `ASN00042` sticker. skrzynka: inbox tag.
-- konwerter: our container that turns ZIP, pptx and Pages files into PDF through `gotenberg`.
 - terminy: our sidecar, state in `/opt/paperless/stan`.
 
 ## Do
