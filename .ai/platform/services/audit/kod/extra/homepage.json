@@ -235,8 +235,8 @@
      "homepage (hoststats)",
      "CT 109 krytyczne",
      "8080",
-     "hoststats /api/paragony (pliki stanu z CT 101 :8185 co 60 s) + siteMonitor nakładki Firefly",
-     "serwer: Homepage → hoststats",
+     "tylko link + siteMonitor nakładki Firefly; liczniki: /opt/pub/paperless/summary.json → metryki → /api/moduly (ogólny kafelek)",
+     "serwer: Homepage",
      "—",
      "app-deploy homepage · obraz: Renovate",
      "✅"
@@ -285,8 +285,8 @@
      "homepage (hoststats)",
      "CT 109 krytyczne",
      "8080",
-     "hoststats /api/terminy/wiersze (pliki stanu z CT 101 :8185 co 60 s)",
-     "serwer: Homepage → hoststats",
+     "tylko link; liczby: /opt/pub/paperless/summary.json → metryki → /api/moduly (ogólny kafelek)",
+     "—",
      "—",
      "app-deploy homepage · obraz: Renovate",
      "✅"

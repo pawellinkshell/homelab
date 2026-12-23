@@ -2,8 +2,7 @@
 
 Wspólne narzędzia hoststats: pobieranie JSON (_get), baza historii SQLite, blokada stanu i formatowanie po polsku.
 
-Pliki stanu z CT 101 (HOM-367): kopia metryki-stan co minutę dla czytników banku, terminów,
-zrzutów i zdrowia.
+Pliki stanu z CT 101 (HOM-367): kopia metryki-stan co minutę dla czytników banku, zrzutów i zdrowia.
 """
 import json
 import os
@@ -160,7 +159,7 @@ def names_txt(names, total=None, limit=4):
 STAN_URL = os.environ.get("HOSTSTATS_STAN_URL", "")
 STAN_KOPIA = os.environ.get("HOSTSTATS_STAN_KOPIA", "/data/stan")
 STAN_INTERVAL = 60  # s
-STAN_KATALOGI = {"finanse", "spliit", "dokumenty", "zrzuty", "zdrowie"}
+STAN_KATALOGI = {"finanse", "spliit", "zrzuty", "zdrowie"}
 STAN_PLIK = re.compile(r"^[a-z0-9-]+\.json$")
 STAN = {"ts": None, "error": None, "modules": None}  # modules: published files of modules (HOM-1992)
 

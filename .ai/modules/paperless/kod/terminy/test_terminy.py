@@ -8,6 +8,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("terminy", os.path.join(HERE, "terminy.py"))
@@ -390,6 +391,10 @@ class Krok(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.addCleanup(setattr, t, "STAN", t.STAN)
         t.STAN = self.tmp.name
+        self.pub = os.path.join(self.tmp.name, "pub")
+        os.mkdir(self.pub)
+        self.addCleanup(setattr, t, "PUB_DIR", t.PUB_DIR)
+        t.PUB_DIR = self.pub
         self.now = datetime.datetime(2026, 11, 12, 12, 0).timestamp()
 
     def _stan(self):
@@ -428,6 +433,88 @@ class Krok(unittest.TestCase):
         s = t.krok(self.now + 600, zepsute)
         self.assertIn("OSError", s["blad"])
         self.assertEqual((s["ts"], len(s["najblizsze"])), (self.now, 1))
+
+    def published(self):
+        with open(os.path.join(self.pub, "summary.json"), encoding="utf-8") as f:
+            return json.load(f)
+
+    def test_pass_publishes_and_a_failed_pass_keeps_the_old_date(self):
+        api = FakeApi([doc(1, FAKTURA)])
+        t.krok(self.now, api)
+        first = self.published()
+        self.assertEqual(os.listdir(self.pub), ["summary.json"])
+        self.assertEqual(datetime.datetime.fromisoformat(first["generated_at"]).timestamp(), self.now)
+        self.assertNotIn("error", first)
+
+        def broken(*a, **k):
+            raise OSError("connection refused: secret")
+        t.krok(self.now + 600, broken)
+        self.assertEqual(self.published(), {**first, "pairs": [
+            [k, "błąd" if k == "Zapis" else v] for k, v in first["pairs"]], "error": "nie udał się ostatni przebieg"})
+        t.krok(self.now + 1200, api)
+        self.assertNotIn("error", self.published())
+
+    def test_a_publishing_error_does_not_stop_the_pass(self):
+        t.PUB_DIR = os.path.join(self.tmp.name, "missing")
+        with mock.patch("builtins.print") as out:
+            self.assertEqual(t.krok(self.now, FakeApi([doc(1, FAKTURA)]))["ts"], self.now)
+            t.publish({"ts": self.now, "najblizsze": None})
+        self.assertEqual([c.args[0] for c in out.call_args_list],
+                         ["summary.json: BŁĄD FileNotFoundError", "summary.json: BŁĄD KeyError"])
+
+
+class Summary(unittest.TestCase):
+    """The published summary.json (HOM-1994)."""
+    LEAK = "Jan Kowalski"
+
+    def state(self, **changed):
+        item = {"id": 987654, "tytul": self.LEAK, "akcja": self.LEAK, "kwota": self.LEAK, "dni": 1}
+        return {"ts": 1_800_000_000, "co_ile": 600, "blad": None, "dokumenty": 480, "z_terminem": 9, "nowe": 1,
+                "najblizsze": [dict(item, termin="2027-01-20"), dict(item, termin="2027-01-25")],
+                "po_terminie": [dict(item, termin="2026-12-01")] * 11, "raport": [self.LEAK],
+                "daty": {"blad": None}, "ocr_ai": {"blad": None}, "claude": {"blad": None, "raport": [self.LEAK]},
+                "paragony": {"wlaczone": True, "paragony": 12, "do_sprawdzenia": 1, "w_firefly": 5, "odczytane": 2,
+                             "raport": [self.LEAK], "blad": None}, **changed}
+
+    def test_only_allowed_fields_pass(self):
+        """A1: titles, amounts, actions, ids, report lines and error texts never get out."""
+        got = t.summary(self.state(blad=self.LEAK, blad_ts=1, sender=self.LEAK, daty={"blad": self.LEAK},
+                                   claude={"blad": self.LEAK}, ocr_ai={"blad": self.LEAK}))
+        self.assertEqual(set(got), {"schema", "pairs", "generated_at", "error"})
+        self.assertEqual(got["pairs"], [
+            ["W archiwum", "480"], ["Po terminie", "11"], ["W 30 dni", "2"], ["Najbliższy termin", "2027-01-20"],
+            ["Zapis", "błąd"], ["Kroki z błędem", "daty, OCR, Claude"],
+            ["Paragony", "12 · 1 do sprawdzenia · 5 w Firefly · dziś odczytane 2"]])
+        for secret in (self.LEAK, "987654"):
+            self.assertNotIn(secret, json.dumps(got, ensure_ascii=False))
+
+    def test_step_and_write_errors_keep_the_counts(self):
+        got = t.summary(self.state(blad="x", claude={"blad": "x"}))
+        self.assertNotIn("error", got)
+        self.assertEqual((dict(got["pairs"])["Zapis"], dict(got["pairs"])["Kroki z błędem"]), ("błąd", "Claude"))
+
+    def test_nothing_due_and_no_pass_yet(self):
+        rows = dict(t.summary(self.state(najblizsze=[], po_terminie=[]))["pairs"])
+        self.assertEqual((rows["Po terminie"], rows["W 30 dni"], rows["Najbliższy termin"]), ("0", "0", "brak"))
+        self.assertEqual(t.summary({"blad": self.LEAK, "blad_ts": 1}),
+                         {"schema": 1, "pairs": [], "error": "jeszcze bez udanego przebiegu"})
+
+    def test_receipts(self):
+        self.assertEqual(t.receipts_line({"wlaczone": False}), "wyłączone")
+        for bad in ({}, {"wlaczone": True, "blad": "x"}, {"wlaczone": True, "paragony": self.LEAK}):
+            self.assertEqual(t.receipts_line(bad), "błąd odczytu")
+
+    def test_the_sample_has_the_same_rows(self):
+        with open(os.path.join(HERE, "..", "summary.sample.json"), encoding="utf-8") as f:
+            sample = json.load(f)
+        got = t.summary(self.state())
+        self.assertEqual(set(sample), set(got))
+        self.assertEqual([k for k, _ in sample["pairs"]], [k for k, _ in got["pairs"]])
+
+    def test_only_terminy_mounts_its_own_folder(self):
+        with open(os.path.join(HERE, "..", "docker-compose.yml"), encoding="utf-8") as f:
+            compose = f.read()
+        self.assertEqual((compose.count("/opt/pub"), compose.count("source: /opt/pub/paperless\n")), (1, 1))
 
 
 if __name__ == "__main__":

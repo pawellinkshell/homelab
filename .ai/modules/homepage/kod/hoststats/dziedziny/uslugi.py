@@ -9,8 +9,7 @@ Modules (HOM-1992): the state each module publishes, checked in CT 101; GET /api
 
 Panel „Dom” (HOM-245): jedna linia stanu aplikacji rodziny z sond Gatusa; GET /api/dom.
 
-Dokumenty (HOM-163, HOM-242, HOM-331): terminy z Paperless i automat paragonów;
-GET /api/terminy, /api/terminy/wiersze, /api/terminy/ha, /api/paragony.
+Dokumenty (HOM-163, HOM-1994): liczby terminów opublikowane przez moduł paperless; GET /api/terminy/ha.
 
 Spliit (HOM-541): grupy, udziały i saldo z pliku stanu kontenera paragony; GET /api/spliit.
 
@@ -23,7 +22,7 @@ import os
 import re
 import time
 
-from .wspolne import LOCK, LOGO, STAN, _get, _short, duration, plural, when
+from .wspolne import LOCK, LOGO, STAN, _get, _short, duration, level, plural, when
 
 
 # --- finanse: pobieranie z banków (HOM-150) -----------------------------------------
@@ -764,148 +763,65 @@ def dom_render(statuses=None):
     return {"stan": "🟢 Wszystko działa"}
 
 
-# --- dokumenty: terminy z Paperless (HOM-163) -----------------------------------------
-# Kontener terminy (/opt/paperless) zapisuje /opt/paperless/stan/terminy.json po każdym przebiegu;
-# katalog jest zamontowany tutaj tylko do odczytu. Wynik: GET /api/terminy.
-# „Otwarty” termin = pole Termin ustawione, „Załatwione” niezaznaczone.
+# --- dokumenty: deadlines from Paperless (HOM-163, HOM-1994) -----------------------------
+# The paperless module publishes only counts and the nearest date; titles, amounts and actions stay
+# in Paperless. The rows also show on the generic tile („Stan modułów”). GET /api/terminy/ha.
 
-TERM_DIR = os.environ.get("HOSTSTATS_DOKUMENTY", "/dokumenty-stan")
-TERM_STALE_MIN = 30 * 60     # s — najkrótszy czas bez przebiegu uznawany za awarię usługi
-TERM_SHOWN = 3               # tyle pozycji mieści się w linii kafelka
+PAPERLESS_URL = "http://192.168.51.12:8000"
+TERM_MODULE = "Dokumenty"    # tile title published by the module (module.yaml, `tile`)
 
 
-def _term_json():
+def term_state(now):
+    """The published deadline numbers, or None without them: {"late", "soon", "nearest" (date or
+    None), "current" (fresh), "write_ok"}. The row labels are those of terminy.py summary()."""
+    with LOCK:
+        ts, modules = STAN["ts"], STAN["modules"]
+    m = next((m for m in modules or [] if m["title"] == TERM_MODULE), None)
+    if not ts or not m or m["status"] not in ("ok", "stale"):
+        return None
     try:
-        with open(os.path.join(TERM_DIR, "terminy.json")) as f:
-            return json.load(f)
-    except (OSError, ValueError):
+        rows = dict(m["rows"])
+        nearest = rows["Najbliższy termin"]
+        return {"late": int(rows["Po terminie"]), "soon": int(rows["W 30 dni"]),
+                "nearest": None if nearest == "brak" else datetime.date.fromisoformat(nearest),
+                "current": m["status"] == "ok" and now - ts <= MODULES_COPY_MAX, "write_ok": rows["Zapis"] == "OK"}
+    except (KeyError, TypeError, ValueError):
         return None
 
 
-def term_item(p):
-    """One deadline for a tile line: „20.11 opłacić 1 234,50 zł — tytuł”."""
-    try:
-        d = f"{datetime.date.fromisoformat(p.get('termin') or ''):%d.%m}"
-    except ValueError:
-        d = "?"
-    co = " ".join(x for x in (p.get("akcja"), p.get("kwota")) if x)
-    return f"{d} {co} — {str(p.get('tytul', '?'))[:40]}"
-
-
-def term_list(items):
-    txt = " · ".join(term_item(p) for p in items[:TERM_SHOWN])
-    return txt + (f" · i {len(items) - TERM_SHOWN} więcej" if len(items) > TERM_SHOWN else "") if items else "—"
-
-
-def term_render(now=None):
-    now = time.time() if now is None else now
-    s = _term_json()
-    if s and s.get("blad") and not s.get("ts"):   # the service runs, but no pass has succeeded yet
-        return {"stan": f"❌ odczyt terminów nie działa: {str(s['blad'])[:120]}", "najblizsze": "—", "po_terminie": "—"}
-    if not s or not s.get("ts"):
-        return {"stan": "⚪ terminy z dokumentów nie wdrożone (README modułu paperless)", "najblizsze": "—", "po_terminie": "—"}
-    # the file holds dated items; what is overdue is decided now, not when the file was written
-    today = datetime.date.fromtimestamp(now).isoformat()
-    items = (s.get("po_terminie") or []) + (s.get("najblizsze") or [])
-    late = [p for p in items if str(p.get("termin", "")) < today]
-    soon = [p for p in items if str(p.get("termin", "")) >= today]
-    n_txt = f"{len(soon)} {plural(len(soon), 'termin', 'terminy', 'terminów')} w 30 dni"
-    if now - s["ts"] > max(TERM_STALE_MIN, 3 * s.get("co_ile", 600)):
-        stan = f"❌ odczyt terminów nie działa (ostatnio {when(s['ts'])})"
-    elif late:
-        stan = f"⚠️ {len(late)} po terminie · {n_txt}"
-    elif s.get("blad"):
-        stan = f"⚠️ błąd usługi terminy: {str(s['blad'])[:120]}"
-    elif soon:
-        stan = f"📅 {n_txt}"
-    else:
-        stan = "✅ brak terminów w 30 dni"
-    return {"stan": stan, "najblizsze": term_list(soon), "po_terminie": term_list(late)}
+def term_line(now):
+    """The deadlines line of /api/summary."""
+    s = term_state(now)
+    if not s:
+        line = module_line(TERM_MODULE, now)
+        return line if level(line) else "⚠️ brak liczb o terminach"   # a fresh file without the rows is not green
+    if not s["current"]:
+        return module_line(TERM_MODULE, now)
+    soon = f"{s['soon']} {plural(s['soon'], 'termin', 'terminy', 'terminów')} w 30 dni"
+    if s["late"]:
+        return f"⚠️ {s['late']} po terminie · {soon}"
+    if not s["write_ok"]:
+        return "⚠️ błąd zapisu terminów w Paperless"
+    return f"📅 {soon}" if s["soon"] else "✅ brak terminów w 30 dni"
 
 
 def term_ha(now=None):
     """Numbers for Home Assistant REST sensors (HOM-164): GET /api/terminy/ha.
-    Counts are null until the first successful pass, so HA shows „nieznany” instead of 0;
-    `aktualne` is false when the service is down or stale (counts then come from the last pass)."""
+    Counts are null without published numbers, so HA shows „nieznany” instead of 0; `aktualne` is
+    false when they are old or a write failed. The two texts name no document (HOM-1994)."""
     now = time.time() if now is None else now
-    s = _term_json()
+    s = term_state(now)
     out = {"aktualne": False, "n_po_terminie": None, "n_30_dni": None, "najblizszy_termin": None,
            "najblizszy_opis": None, "po_terminie_opis": None}
-    if not s or not s.get("ts"):
+    if not s:
         return out
-    today = datetime.date.fromtimestamp(now).isoformat()
-    items = sorted((s.get("po_terminie") or []) + (s.get("najblizsze") or []), key=lambda p: str(p.get("termin", "")))
-    late = [p for p in items if str(p.get("termin", "")) < today]
-    soon = [p for p in items if str(p.get("termin", "")) >= today]
-    fresh = now - s["ts"] <= max(TERM_STALE_MIN, 3 * s.get("co_ile", 600))
-    out.update(aktualne=fresh and not s.get("blad"), n_po_terminie=len(late), n_30_dni=len(soon),
-               najblizszy_termin=str(soon[0].get("termin")) if soon else None,
-               najblizszy_opis=term_item(soon[0]) if soon else None,
-               po_terminie_opis=term_list(late) if late else None)
+    late, nearest = s["late"], s["nearest"]
+    out.update(aktualne=s["current"] and s["write_ok"], n_po_terminie=late, n_30_dni=s["soon"],
+               najblizszy_termin=nearest.isoformat() if nearest else None,
+               najblizszy_opis=f"{nearest:%d.%m} termin z dokumentu" if nearest else None,
+               po_terminie_opis=f"{late} {plural(late, 'dokument', 'dokumenty', 'dokumentów')} po terminie"
+               if late else None)
     return out
-PAPERLESS_URL = "http://192.168.51.12:8000"
-
-
-TERM_ROWS = 6                # tyle terminów pokazuje kafelek (telefon: 3, reszta po „Pokaż wszystkie”)
-FILE_EXT = re.compile(r"\.(pdf|jpe?g|png|heic|tiff?|docx?|xlsx?|odt|eml|txt)$", re.I)
-# Pieces of file names in Paperless titles (mail attachments, scans): prefix, dates, hashes, long numbers.
-FILE_PREFIX = re.compile(r"^(poczta|mail|scan|skan|img|image|pdf|photo|zdjecie)(?=[-_ ]|\d|$)", re.I)
-FILE_JUNK = re.compile(r"(?<![^\W_])(\d{4}[-_.]?\d{2}[-_.]?\d{2}|(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{6,}|\d{5,})(?![^\W_])", re.I)
-GENERIC = {"", "dok", "doc", "document", "dokument", "plik", "file", "skan", "scan"}
-
-
-def doc_title(p):
-    """Document title without file-name parts (extension, `poczta-` prefix, dates, hashes, long numbers);
-    nothing meaningful left -> „dokument <id>”."""
-    t = FILE_EXT.sub("", " ".join(str(p.get("tytul") or "").split()))
-    t = FILE_PREFIX.sub("", t)
-    t = FILE_JUNK.sub(" ", t)
-    t = " ".join(re.sub(r"[-_]+", " ", t).split()).strip(" .,")
-    if t.lower() in GENERIC or not re.search(r"[^\W\d_]{2}", t):
-        return f"dokument {p.get('id', '?')}"
-    return _short(t[0].upper() + t[1:])
-
-
-def term_rows(now=None):
-    now = time.time() if now is None else now
-    rows = [{"nazwa": "Stan", "stan": term_render(now)["stan"], "link": f"{PAPERLESS_URL}/view/1"}]
-    s = _term_json() or {}
-    if not s.get("ts"):
-        return {"pozycje": rows}
-    today = datetime.date.fromtimestamp(now).isoformat()
-    items = sorted((s.get("po_terminie") or []) + (s.get("najblizsze") or []), key=lambda p: str(p.get("termin", "")))
-    for p in items[:TERM_ROWS]:
-        try:
-            d = f"{datetime.date.fromisoformat(str(p.get('termin'))):%d.%m}"
-        except ValueError:
-            d = "?"
-        late = "⚠️ " if str(p.get("termin", "")) < today else ""
-        rows.append({"nazwa": f"{late}{d} · {doc_title(p)}", "stan": p.get("kwota") or p.get("akcja") or "—",
-                     "link": f"{PAPERLESS_URL}/documents/{p.get('id')}/details"})
-    if len(items) > TERM_ROWS:
-        rows.append({"nazwa": "·", "stan": f"i {len(items) - TERM_ROWS} więcej", "link": f"{PAPERLESS_URL}/view/1"})
-    return {"pozycje": rows}
-
-
-# --- paragony: automatic receipt reading (HOM-331) -------------------------------------
-# The terminy container also reads receipt scans (paragony_krok.py) and puts its counts into
-# terminy.json under "paragony". A stale file is reported by the deadlines tile. GET /api/paragony.
-
-def receipts_render(now=None):
-    s = _term_json() or {}
-    p = s.get("paragony") or {}
-    if not p.get("wlaczone"):
-        return {"stan": "⚪ automat paragonów wyłączony (README modułu firefly)", "liczby": "—", "dzis": "—"}
-    n, chk, ff = (int(p.get(k) or 0) for k in ("paragony", "do_sprawdzenia", "w_firefly"))
-    if p.get("blad"):
-        stan = f"⚠️ {str(p['blad'])[:120]}"
-    elif chk:
-        stan = f"⚠️ {chk} do sprawdzenia (notatka w dokumencie)"
-    else:
-        stan = "✅ odczytane, sumy się zgadzają"
-    liczby = f"{n} {plural(n, 'paragon', 'paragony', 'paragonów')} · {ff} z transakcją w Firefly III"
-    dzis = int(p.get("odczytane") or 0)
-    return {"stan": stan, "liczby": liczby, "dzis": f"{dzis} {plural(dzis, 'odczyt', 'odczyty', 'odczytów')}"}
 
 
 # --- Spliit: groups, shares and balance (HOM-541) ------------------------------------------

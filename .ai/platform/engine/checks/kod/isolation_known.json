@@ -375,7 +375,6 @@
    "name": [
     "firefly",
     "paperless",
-    "poczta",
     "spliit",
     "zdrowie"
    ],
@@ -383,9 +382,7 @@
     "/mnt/crucial/zdrowie/stan/stan.json",
     "/opt/firefly",
     "/opt/firefly/stan/eb-sync.json",
-    "/opt/firefly/stan/paragony/spliit.json",
-    "/opt/paperless",
-    "/opt/paperless/stan/terminy.json"
+    "/opt/firefly/stan/paragony/spliit.json"
    ],
    "token": [
     "HOMEPAGE_VAR_FIREFLY_TOKEN"
@@ -471,12 +468,10 @@
    "mount": [
     "metryki-stan /mnt/crucial/zdrowie/stan:ro",
     "metryki-stan /opt/firefly/stan/paragony:ro",
-    "metryki-stan /opt/firefly/stan:ro",
-    "metryki-stan /opt/paperless/stan:ro"
+    "metryki-stan /opt/firefly/stan:ro"
    ],
    "name": [
     "firefly",
-    "paperless",
     "spliit",
     "zdrowie"
    ]
@@ -488,6 +483,7 @@
   },
   ".ai/modules/metryki/kod/stan.py": {
    "name": [
+    "paperless",
     "poczta",
     "spliit",
     "zdrowie"

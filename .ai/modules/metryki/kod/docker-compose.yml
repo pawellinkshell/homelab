@@ -104,7 +104,6 @@ services:
       - ./stan.py:/app/stan.py:ro
       - /opt/firefly/stan:/stan/finanse:ro
       - /opt/firefly/stan/paragony:/stan/spliit:ro
-      - /opt/paperless/stan:/stan/dokumenty:ro
       - /mnt/crucial/zrzuty-stan:/stan/zrzuty:ro
       - /mnt/crucial/zdrowie/stan:/stan/zdrowie:ro
       # Published files of all modules (HOM-1992). A missing folder stops the deploy instead of
