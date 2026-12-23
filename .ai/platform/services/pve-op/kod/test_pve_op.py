@@ -742,8 +742,23 @@ whole_ct = []
                 with self.subTest(client=client, text=text):
                     self.assertIsNone(po.caller_denial(plan(text, NIGHT), POL, client))
         for text in self.CHANGES:
-            if text.split()[0] not in ("snapshot", "apt-upgrade"):
-                self.assertIsNone(po.caller_denial(plan(text, NIGHT), POL, "platform"), text)
+            self.assertIsNone(po.caller_denial(plan(text, NIGHT), POL, "platform"), text)
+
+    def test_whole_ct_ops_are_for_platform_only(self):
+        """Owner decision A of 2026-12-23: snapshot and apt-upgrade only for platform, on every guest."""
+        texts = [f"{op} {t}{arg}" for op, arg in (("snapshot", " x"), ("apt-upgrade", ""))
+                 for t, target in POL["targets"].items() if target.get(op.replace("-", "_"))]
+        self.assertIn("snapshot 101 x", texts)
+        self.assertIn("apt-upgrade 101", texts)
+        for text in texts:
+            with self.subTest(text=text):
+                self.assertIsNone(po.caller_denial(plan(text, NIGHT), POL, "platform"))
+                for client in set(POL["callers"]) - {"platform"}:
+                    self.assertIn("is not in its whole_ct", po.caller_denial(plan(text, NIGHT), POL, client) or "")
+        self.policy()  # the same through main() with isolation enforced
+        self.assertEqual(self.ssh("snapshot 101 x", "--caller", "platform")[0], 0)
+        self.assert_denied("snapshot 101 x", "--caller", "renowacja", why="101 is not in its whole_ct")
+        self.assert_denied("apt-upgrade 101", "--caller", "renowacja", why="101 is not in its whole_ct")
 
     def test_repo_policy_enforces_only_when_whole_ct_is_decided(self):
         """self-update runs this test, so an enforcing policy without the owner's decision is refused."""
