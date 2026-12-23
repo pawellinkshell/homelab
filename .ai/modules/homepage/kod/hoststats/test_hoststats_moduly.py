@@ -62,7 +62,7 @@ class ModulesTile(unittest.TestCase):
             with mock.patch.dict(self.h.STAN, {"ts": NOW - age, "modules": modules}):
                 return self.h.module_line("Alfa", NOW)
         self.assertEqual(line([module("Beta", "ok"), module("Alfa", "ok")]), "✅ dane sprzed 1 h 0 min")
-        self.assertTrue(line([module("Alfa", "ok")], age=601).startswith("❌"))
+        self.assertTrue(line([module("Alfa", "ok")], age=601).startswith("⚠️"))
         for modules in (None, [], [module("Beta", "ok", rows=[("Alfa", "✅")])]):
             self.assertTrue(line(modules).startswith("⚠️"), modules)
 

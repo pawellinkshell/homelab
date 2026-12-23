@@ -61,7 +61,7 @@ class Summary(unittest.TestCase):
         self.assertEqual(out["siec"], "🟢 internet działa · opóźnienie 1 ms")
         self.assertTrue(out["kopia"].startswith("🟢 nocna kopia OK"))
         self.assertEqual(out["aktualizacje"], "🟢 wszystko aktualne")
-        self.assertEqual(out["poczta"], "🟢 wszystkie konta zsynchronizowane")
+        self.assertEqual(out["poczta"], "🟢 dane sprzed 5 min")
         self.assertEqual({k: v["n"] for k, v in out["menu"].items()},
                          {"Start": 0, "Finanse": 0, "Dokumenty": 0, "Zdrowie": 0, "Infrastruktura": 0,
                           "Kopie i aktualizacje": 0})

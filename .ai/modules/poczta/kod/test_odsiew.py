@@ -2074,7 +2074,8 @@ class Deployment(unittest.TestCase):
         # the mbsync service keeps the mailbox secrets; they live outside sekrety/odsiew
         self.assertIn("./sekrety:/sekrety", [l[2:] for l in self.usluga("poczta") if l.startswith("- ")])
         with open(os.path.join(HERE, "poczta.py"), encoding="utf-8") as f:
-            self.assertNotIn("odsiew", f.read())
+            # it reads the triage state for the published summary (HOM-1995), never its secrets
+            self.assertEqual([l for l in f if "odsiew" in l and "sekret" in l.lower()], [])
 
     def test_rule_tree_is_installed_and_mounted(self):
         with open(os.path.join(HERE, "manifest.json"), encoding="utf-8") as f:
