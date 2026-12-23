@@ -133,7 +133,7 @@ echo
 echo "Restart, żeby konta spróbowały od razu…"
 docker restart poczta >/dev/null && sleep 30
 echo
-echo "== Stan (pełny także na kafelku Homepage „Poczta (archiwum)”) =="
+echo "== Stan (pełny także na kafelku Homepage „Stan modułów”) =="
 for k in wp gmail gmail2 gmail3 outlook hotmail; do
   f="$DIR/stan/$k.json"
   [[ -L "$f" ]] && f=/dev/null

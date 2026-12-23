@@ -1,0 +1,16 @@
+{
+ "schema": 1,
+ "pairs": [
+  ["WP", "OK 23.12 06:30 · 1 234 wiad."],
+  ["Gmail", "OK 23.12 06:31 · 56 wiad."],
+  ["Gmail 2", "nieużywane"],
+  ["Gmail 3", "nieużywane"],
+  ["Outlook", "OK 23.12 06:30 · 78 wiad."],
+  ["Hotmail", "OK 23.12 06:32 · 9 wiad."],
+  ["Odsiew", "OK 23.12 06:33"],
+  ["Dziś, ważniejsze", "2 urzędy"],
+  ["Dziś, pozostałe", "2 oferty pracy, 26 szum"],
+  ["Raport", "wysłany 23.12 07:01"]
+ ],
+ "generated_at": "2026-12-23T05:30:00+00:00"
+}

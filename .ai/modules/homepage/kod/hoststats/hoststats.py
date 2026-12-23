@@ -14,7 +14,7 @@ a przeglądarka z otwartym panelem mogła odczytać podsumowanie.
 
 Pliki stanu aplikacji z CT 101 (HOM-367): wątek stan_collector co minutę pobiera
 HOSTSTATS_STAN_URL (metryki-stan w CT 101) i zapisuje pliki w HOSTSTATS_STAN_KOPIA; czytniki
-poczty, banku, terminów, zrzutów i zdrowia czytają tę kopię jak dawniej montowane katalogi.
+banku, terminów, zrzutów i zdrowia czytają tę kopię jak dawniej montowane katalogi.
 
 Zdrowie (HOM-278): GET /api/zdrowie — ostatnie udane pobranie z każdego źródła.
 Modules (HOM-1992): GET /api/moduly — the state every module publishes, one tile for all.
@@ -69,7 +69,7 @@ from dziedziny.kopie import (  # noqa: E402
 from dziedziny.podsumowanie import (  # noqa: E402
     HOST_NAMES, agents_render, dla_collector, dla_render, summary_render, vzdump_render)
 from dziedziny.uslugi import (  # noqa: E402
-    dom_render, fin_balances, fin_banks, fin_loans, fin_loans_summary, fin_render, health_render, mail_render,
+    dom_render, fin_balances, fin_banks, fin_loans, fin_loans_summary, fin_render, health_render,
     modules_render, receipts_render, spliit_render, term_ha, term_render, term_rows)
 from dziedziny.wspolne import PANEL_ORIGINS, STAN_URL, cors, db, logo_svg, stan_collector  # noqa: E402
 
@@ -110,8 +110,6 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_raw(*chart_page(self.path))
         if parts == ["api", "router"]:
             return self._send(200, router_render())
-        if parts == ["api", "poczta"]:
-            return self._send(200, mail_render())
         if parts == ["api", "finanse"]:
             return self._send(200, fin_render())
         if parts == ["api", "finanse", "banki"]:

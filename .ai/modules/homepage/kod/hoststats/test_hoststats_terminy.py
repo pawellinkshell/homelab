@@ -116,7 +116,7 @@ class DeadlinesTile(unittest.TestCase):
                 mock.patch.object(self.h.podsumowanie, "summary_network", return_value=(0, 0, "ok")), \
                 mock.patch.object(self.h.podsumowanie, "summary_backup", return_value=(0, "ok")), \
                 mock.patch.object(self.h.podsumowanie, "summary_updates", return_value=(0, 0, "ok")), \
-                mock.patch.object(self.h.podsumowanie, "mail_render", return_value={"stan": "✅ ok"}):
+                mock.patch.object(self.h.podsumowanie, "module_line", return_value="✅ ok"):
             out = self.h.summary_render(NOW)
         self.assertEqual(out["stan"], "🟡 do sprawdzenia: terminy")
         self.assertEqual(out["terminy"], "🟡 1 po terminie · 0 terminów w 30 dni")

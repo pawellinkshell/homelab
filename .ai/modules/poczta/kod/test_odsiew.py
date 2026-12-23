@@ -1830,10 +1830,10 @@ class StatusAndSample(Base):
 
     def test_long_pass_keeps_the_tile_alive(self):
         """A pass of 3 hours (slow Jev): the status file is refreshed inside the pass, so the
-        hoststats tile never says the service is down (HOM-141)."""
-        sys.path.insert(0, os.path.join(HERE, "..", "..", "homepage", "kod", "hoststats"))
-        import laduj  # hoststats.py i dziedziny/ (HOM-448)
-        h = laduj.hoststats({"HOSTSTATS_DB": os.path.join(self.tmp, "h.db")})
+        published summary never says the service is down (HOM-141, HOM-1995)."""
+        spec = importlib.util.spec_from_file_location("poczta", os.path.join(HERE, "poczta.py"))
+        h = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(h)
         plik = os.path.join(self.o.STAN, "odsiew.json")
         self.o.zapisz_stan(self.db, {"jev_dzis": 0}, None, NOW)  # the previous pass
         for i in range(60):
@@ -2074,7 +2074,8 @@ class Deployment(unittest.TestCase):
         # the mbsync service keeps the mailbox secrets; they live outside sekrety/odsiew
         self.assertIn("./sekrety:/sekrety", [l[2:] for l in self.usluga("poczta") if l.startswith("- ")])
         with open(os.path.join(HERE, "poczta.py"), encoding="utf-8") as f:
-            self.assertNotIn("odsiew", f.read())
+            # it reads the triage state for the published summary (HOM-1995), never its secrets
+            self.assertEqual([l for l in f if "odsiew" in l and "sekret" in l.lower()], [])
 
     def test_rule_tree_is_installed_and_mounted(self):
         with open(os.path.join(HERE, "manifest.json"), encoding="utf-8") as f:

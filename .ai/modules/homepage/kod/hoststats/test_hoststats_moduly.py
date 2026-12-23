@@ -56,6 +56,16 @@ class ModulesTile(unittest.TestCase):
             self.assertTrue(self.render(modules)[0]["stan"].startswith("⚪"))
         self.assertTrue(self.h.modules_render(NOW)["pozycje"][0]["stan"].startswith("⚪"))
 
+    def test_module_line(self):
+        """The line of one module in /api/summary; without fresh data it is never green (HOM-1995)."""
+        def line(modules, age=0):
+            with mock.patch.dict(self.h.STAN, {"ts": NOW - age, "modules": modules}):
+                return self.h.module_line("Alfa", NOW)
+        self.assertEqual(line([module("Beta", "ok"), module("Alfa", "ok")]), "✅ dane sprzed 1 h 0 min")
+        self.assertTrue(line([module("Alfa", "ok")], age=601).startswith("⚠️"))
+        for modules in (None, [], [module("Beta", "ok", rows=[("Alfa", "✅")])]):
+            self.assertTrue(line(modules).startswith("⚠️"), modules)
+
     def test_collector_keeps_the_modules(self):
         bundle = {"czas": 1, "pliki": {}, "modules": [module("Alfa", "ok")]}
         with mock.patch.object(self.h.wspolne, "_get", return_value=bundle), \

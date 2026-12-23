@@ -211,7 +211,8 @@ Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)): [o
 | Poczta | `/mnt/crucial/poczta/<konto>/`, format Maildir (jedna wiadomość = jeden plik) |
 | Sekrety | `/opt/poczta/sekrety/` (prawa `700`, właściciel `1000:1000`): `wp.haslo`, `gmail.haslo`, `gmail2.haslo`, `gmail3.haslo`, `outlook.oauth.json`, `hotmail.oauth.json`. Odsiew ma osobny podkatalog `sekrety/odsiew/` (`openrouter-jev`, `ha.webhook`, `linear`, `claude`) i widzi tylko jego: haseł i tokenów skrzynek nie może odczytać |
 | Loginy i ID aplikacji Microsoft | `/opt/poczta/.env` (`600`), wzór [`.ai/modules/poczta/kod/.env.example`](.env.example) |
-| Stan | `/opt/poczta/stan/<konto>.json` i `zyje.json`; odsiew: `odsiew.json`, `odsiew.db`, `raport.txt`, `zestawienie.txt` (zestawienie tygodniowe), `city-break.json` (propozycje city breaków, [HOM-172](#city-break-silnik-okazji)), `travelpayouts.json` (ceny lotów z ostatnich 3 dni, [HOM-282](#ceny-lotów)), `raport/pelny.json` (pełny raport dla webmaila), `reguly.json`, `oceny.json` (historia ocen próbek), `probka*.csv`; pliki JSON czyta hoststats (`GET /api/poczta`) |
+| Stan | `/opt/poczta/stan/<konto>.json`; odsiew: `odsiew.json`, `odsiew.db`, `raport.txt`, `zestawienie.txt` (zestawienie tygodniowe), `city-break.json` (propozycje city breaków, [HOM-172](#city-break-silnik-okazji)), `travelpayouts.json` (ceny lotów z ostatnich 3 dni, [HOM-282](#ceny-lotów)), `raport/pelny.json` (pełny raport dla webmaila), `reguly.json`, `oceny.json` (historia ocen próbek), `probka*.csv` |
+| Publikowane podsumowanie | `/opt/pub/poczta/summary.json` ([HOM-1995](https://linear.app/pawel-linkshell-homelab/issue/HOM-1995)): stan i świeżość kont, stan odsiewu i liczby etykiet z dzisiaj dla kafelka „Stan modułów”; **nigdy adresy, nadawcy, tematy ani treść błędów**. Katalog zakłada się raz: [DEPLOY.md](../deploy/DEPLOY.md) |
 | WWW | webmail [http://192.168.51.12:8110](http://192.168.51.12:8110), poza domem [https://poczta.tail5ef6d5.ts.net](https://poczta.tail5ef6d5.ts.net); kafelki Homepage „Poczta (webmail)” i „Poczta (archiwum)” na stronie Dokumenty, grupa „Poczta i hasła” |
 | Webmail | [Roundcube](https://roundcube.net) 1.7 (php-fpm + nginx) nad [Dovecotem](https://www.dovecot.org) 2.4 (IMAP tylko w sieci Dockera); indeksy i wyszukiwanie pełnotekstowe w `/mnt/crucial/poczta-indeks` |
 | Backup | nocny, grupa PBS `host/mail-auto`, `keep-daily=14`, `keep-weekly=8`, `keep-monthly=12` |
@@ -221,14 +222,14 @@ Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)): [o
 - Kontener `poczta` dla każdego konta osobno uruchamia `mbsync` co 5 minut (`POCZTA_CO_ILE`).
 - Pierwsza synchronizacja pobiera całą historię i może trwać godziny (limit jednego przebiegu: 12 h). Gmail wysyła przez IMAP najwyżej ok. 2,5 GB dziennie, więc duża skrzynka może dociągać się kilka dni. Przerwany przebieg kontynuuje od miejsca, w którym skończył.
 - Po błędzie przerwa rośnie: 5, 10, 20 min… do 6 h. Wiele nieudanych logowań z rzędu mogłoby zablokować konto u dostawcy.
-- Wynik każdego przebiegu trafia do pliku stanu. Kafelek pokazuje go dla każdego konta, więc błąd nie ginie w logu.
+- Wynik każdego przebiegu trafia do pliku stanu. Kafelek podaje nazwy kont z błędem, więc błąd nie ginie w logu.
 
 #### Które foldery
 
 | Konto | Foldery |
 |---|---|
 | WP, Outlook, Hotmail | wszystkie (z Koszem i Spamem) |
-| Gmail, Gmail 2, Gmail 3 | tylko „Wszystkie” (`[Gmail]/All Mail` albo `[Gmail]/Wszystkie`, zależnie od języka Gmaila). Są tam wszystkie wiadomości poza Spamem i Koszem, każda raz. Etykiety Gmaila to w IMAP osobne foldery z tymi samymi wiadomościami, więc ich nie pobieramy. Przy innym języku Gmaila folder nie zostanie znaleziony i kafelek pokaże ✅ z 0 wiadomości: wtedy dopisz jego nazwę w `Patterns` |
+| Gmail, Gmail 2, Gmail 3 | tylko „Wszystkie” (`[Gmail]/All Mail` albo `[Gmail]/Wszystkie`, zależnie od języka Gmaila). Są tam wszystkie wiadomości poza Spamem i Koszem, każda raz. Etykiety Gmaila to w IMAP osobne foldery z tymi samymi wiadomościami, więc ich nie pobieramy. Przy innym języku Gmaila folder nie zostanie znaleziony i kafelek pokaże „OK” z 0 wiadomości: wtedy dopisz jego nazwę w `Patterns` |
 
 #### Tylko odczyt
 
@@ -284,7 +285,7 @@ Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)). Us
     - wygrywa najdokładniejszy nadawca: pełny adres, potem najdłuższa domena (`news.bank.pl` przed `bank.pl`); przy remisie pierwszy w pliku;
     - potem wyjątki (wyrażenie regularne, bez rozróżniania wielkości liter) po temacie (`temat`) albo po początku treści, pierwszych 1000 znakach (`tresc`): najpierw nadawcy, potem całej sekcji. Wyjątek nadawcy nie wyśle do `szum`, `paragon` ani `praca` wiadomości, którą wyjątek sekcji kieruje do Jev. Sekcje `szum`, `paragon` i `praca` mają wyjątki bezpieczeństwa: faktura, wezwanie do zapłaty, zaległość, nieudana płatność, polisa, regulamin, zmiana umowy lub oprocentowania, logowanie, hasło, kod weryfikacyjny idą do Jev, więc rachunek nie zginie w szumie;
     - sekcja `[jev]` wyłącza adres z szerszej domeny (np. komunikaty WP z domeny `wp.pl`, która jest w `ludzie`);
-    - poczta z Twoich adresów nie przechodzi przez drzewo. Zły plik (literówka, zły regex) nie zatrzymuje odsiewu: drzewo jest wtedy puste, wszystko ocenia Jev, a błąd z numerem linii widać na kafelku. Test w repo nie przepuści takiego pliku.
+    - poczta z Twoich adresów nie przechodzi przez drzewo. Zły plik (literówka, zły regex) nie zatrzymuje odsiewu: drzewo jest wtedy puste, wszystko ocenia Jev, kafelek pokazuje „błąd oceny”, a błąd z numerem linii jest w `/opt/poczta/stan/odsiew.json`. Test w repo nie przepuści takiego pliku.
 
     LinkedIn ([HOM-169](https://linear.app/pawel-linkshell-homelab/issue/HOM-169)): powiadomienia, newslettery, grupy i reklamy Premium to `szum`; alerty o ofertach (`jobalerts-noreply`, `jobs-listings`, `jobs-noreply`) to `praca`; wiadomości od rekruterów (`inmail-hit-reply`, `messaging-digest-noreply`) to `wazne`; zaproszenie trafia do `wazne`, gdy w treści jest rekruter (recruiter, talent acquisition, headhunter, hiring), inaczej do szumu; „Chcę się połączyć” z wiadomością i alerty bezpieczeństwa (`security-noreply`) ocenia Jev. Pomiar zaproszeń z 2 lat: 96 ze 133 od rekruterów.
 
@@ -463,7 +464,7 @@ Bez przełącznika robi to właściciel tymi samymi poleceniami.
 
 Odsiew (HOM-135): do `/opt/poczta` dochodzą `odsiew.py` oraz `jev.py`. Oba pliki instaluje `ssh pve-op app-deploy poczta` z [`manifest.json`](manifest.json) i restartuje usługę `odsiew`. `.ai/modules/poczta/kod/jev.py` to kopia [`.ai/platform/engine/jev/kod/jev.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/jev/kod/jev.py); test `test_odsiew.py` pilnuje, żeby były identyczne (po zmianie źródła: `cp .ai/platform/engine/jev/kod/jev.py .ai/modules/poczta/kod/jev.py`). Tak samo `claude_koszty.py` (dziennik kosztów Claude, HOM-630) to kopia `.ai/modules/pytania/kod/claude_koszty.py`, montowana w usługach `odsiew` i `sprzatanie`. Plik `jev.py` i katalog `sekrety/odsiew` muszą istnieć przed `docker compose up -d`, inaczej Docker utworzy je sam jako katalogi roota.
 
-Homepage: `docker-compose.yml`, `services.yaml` i `hoststats.py` z repo do `/opt/homepage`, potem `docker compose up -d` (nowe montowanie `/opt/poczta/stan` w hoststats). Nocny backup: `pve-op deploy nightly-backup`.
+Katalog `/opt/pub/poczta` musi istnieć przed wdrożeniem, inaczej kontener `poczta` nie wystartuje ([DEPLOY.md](../deploy/DEPLOY.md)). Nocny backup: `pve-op deploy nightly-backup`.
 
 Webmail (HOM-136): do `/opt/poczta` dochodzą `dovecot.conf`, `roundcube.php`, `nginx.conf`, `roundcube-plugin/` i `ts-config/` (są w [`manifest.json`](manifest.json), więc instaluje je `ssh pve-op app-deploy poczta`) oraz `webmail-haslo` (prawa `755`, kopiowany ręcznie, bo pyta o hasło). Katalogi utwórz jako `claude` (uid 1000) przed pierwszym `up` i przed `app-deploy`, które samo robi `docker compose up -d`: inaczej Docker założy `/mnt/crucial/poczta-indeks` jako root i Dovecot nie zapisze indeksów.
 
@@ -478,7 +479,7 @@ Paragony do Paperlessa (HOM-171): odsiew montuje `/mnt/crucial/dokumenty/consume
 
 Bez pliku z hasłem (krok właściciela 8) Dovecot odrzuca każde logowanie; strona logowania działa. Po pierwszej prawdziwej synchronizacji sprawdź w webmailu folder z polską nazwą (np. `WP/Wysłane`). Jeśli nazwa wygląda jak `Wys&AUI-ane`, mbsync zapisuje nazwy folderów w kodowaniu IMAP (modified UTF-7): wtedy ustaw `mailbox_list_utf8 = no` w `dovecot.conf` i zrób `docker restart poczta-dovecot`.
 
-Bez sekretów konta pokazują na kafelku „czeka na hasło lub logowanie”. To normalne do czasu kroków właściciela.
+Bez sekretów konta pokazują na kafelku „czeka na konfigurację”. To normalne do czasu kroków właściciela.
 
 ### Kroki właściciela
 
@@ -534,7 +535,7 @@ chmod 600 /opt/poczta/sekrety/gmail.haslo && chown 1000:1000 /opt/poczta/sekrety
 
 Hasło aplikacji działa tylko do poczty i można je w każdej chwili odwołać na tej samej stronie.
 
-**Dodatkowe konta Gmail** ([HOM-139](https://linear.app/pawel-linkshell-homelab/issue/HOM-139)): archiwum obsługuje jeszcze dwa konta, `gmail2` i `gmail3`, ustawione tak samo jak Gmail. Na każdym koncie utwórz osobne hasło aplikacji (punkty 1–2), potem uruchom `/usr/local/sbin/poczta-konfiguruj` i podaj adres oraz hasło. Konto bez adresu ma na kafelku „— nieużywane” i nie zmienia stanu na żółty. Poczta trafia do `/mnt/crucial/poczta/gmail2` i `gmail3`.
+**Dodatkowe konta Gmail** ([HOM-139](https://linear.app/pawel-linkshell-homelab/issue/HOM-139)): archiwum obsługuje jeszcze dwa konta, `gmail2` i `gmail3`, ustawione tak samo jak Gmail. Na każdym koncie utwórz osobne hasło aplikacji (punkty 1–2), potem uruchom `/usr/local/sbin/poczta-konfiguruj` i podaj adres oraz hasło. Konto bez adresu ma na kafelku „nieużywane” i nie zmienia stanu na żółty. Poczta trafia do `/mnt/crucial/poczta/gmail2` i `gmail3`.
 
 #### 4. Outlook i Hotmail (OAuth2)
 
@@ -562,13 +563,13 @@ cd /opt/poczta && docker compose run --rm poczta login outlook
 
 Polecenie pokaże adres (`https://microsoft.com/devicelogin`) i kod. Otwórz adres na telefonie albo komputerze, wpisz kod, zaloguj się na konto **Outlook** i zgódź się na dostęp do poczty. Na ekranie zgody sprawdź adres u góry: gdy przeglądarka jest zalogowana na inne konto Microsoft, zgoda trafi do niego. W adresach Hotmail i Outlook kropka ma znaczenie (inaczej niż w Gmailu), więc `POCZTA_HOTMAIL_LOGIN` musi być dokładnie taki jak login konta. Polecenie samo zapisze token do `/opt/poczta/sekrety/outlook.oauth.json` i się zakończy. Potem to samo dla Hotmaila (`login hotmail`); zaloguj się w oknie prywatnym, żeby nie trafić na konto Outlook.
 
-Token odświeża się sam przy każdej synchronizacji. Gdy kafelek pokaże `invalid_grant` (np. po zmianie hasła konta albo odwołaniu zgody), powtórz `login` dla tego konta.
+Token odświeża się sam przy każdej synchronizacji. Gdy kafelek pokaże błąd konta, a `poczta-konfiguruj` lub `docker logs poczta` pokaże `invalid_grant` (np. po zmianie hasła konta albo odwołaniu zgody), powtórz `login` dla tego konta.
 
 #### 5. Sprawdzenie
 
 Hasła z kroków 2 i 3 kontener podchwyci sam przy następnym przebiegu. Po kilku błędach z rzędu (np. złe hasło) przerwa rośnie do 6 h; po poprawieniu hasła lub tokenu zrestartuj kontener, żeby spróbował od razu: `docker restart poczta`.
 
-W ciągu 5 minut kafelek „Poczta (archiwum)” pokaże przy każdym koncie 🔄 (pierwsza synchronizacja) albo ✅ z liczbą wiadomości. Szczegóły: `docker compose -f /opt/poczta/docker-compose.yml run --rm poczta status` albo `docker logs poczta`.
+W ciągu 5 minut kafelek „Stan modułów” (część „Poczta”) pokaże przy każdym koncie „pierwsza synchronizacja” albo „OK” z liczbą wiadomości. Szczegóły: `docker compose -f /opt/poczta/docker-compose.yml run --rm poczta status` albo `docker logs poczta`.
 
 #### 6. Klucz Jev dla odsiewu
 
@@ -580,7 +581,7 @@ read -rs -p 'Klucz OpenRouter (Jev): ' H && printf '%s' "$H" > /opt/poczta/sekre
 chmod 600 /opt/poczta/sekrety/odsiew/openrouter-jev && chown 1000:1000 /opt/poczta/sekrety/odsiew/openrouter-jev
 ```
 
-W ciągu 10 minut wiersz „Odsiew” na kafelku zmieni się z „czeka na klucz Jev” na „tryb próbny”.
+W ciągu 10 minut wiersz „Odsiew” na kafelku „Stan modułów” zmieni się z „czeka na klucz Jev” na „OK”.
 
 #### 7. Powiadomienie na iPhone'a (Home Assistant)
 
@@ -730,16 +731,17 @@ Kolejność: pierwsza partia 20 wiadomości z `wish.com` na jednym koncie Gmail,
 
 ### Kafelek
 
-Wiersz „Odsiew”: 🧪 tryb próbny z liczbami z dzisiaj i stanem raportu, ⚪ brak klucza Jev albo usługa niewdrożona, ⚠️ limit dzienny lub nieudana wysyłka raportu, ❌ błąd Jev albo usługa nie działa (brak znaku życia od 30 min; w trakcie długiego przebiegu usługa odświeża stan co minutę). Wiersze kont:
-
+Stan poczty jest na wspólnym kafelku „Stan modułów” ([HOM-1995](https://linear.app/pawel-linkshell-homelab/issue/HOM-1995)). Kontener `poczta` co minutę zapisuje `/opt/pub/poczta/summary.json`, a `metryki-stan` go ocenia:
 
 | Znak | Znaczenie |
 |---|---|
-| ✅ | ostatni przebieg udany; liczba wiadomości w archiwum i czas ostatniego sukcesu |
-| 🔄 | trwa pierwsza synchronizacja (cała historia) |
-| ⚪ | brak hasła lub tokenu (kroki właściciela) albo konto jeszcze niesprawdzone |
-| ⚠️ | brak udanej synchronizacji od ponad 2 h albo przebieg trwa ponad 2 h (poza pierwszą synchronizacją) |
-| ❌ | błąd ostatniego przebiegu (komunikat mbsync lub Microsoftu) albo kontener nie działa (brak bicia serca od 10 min) |
+| ✅ | wszystkie używane konta zsynchronizowane w ostatniej godzinie |
+| ⚠️ | najstarsza udana synchronizacja ma ponad godzinę albo brak pliku stanu któregoś konta |
+| ❌ | błąd synchronizacji (kafelek podaje nazwy kont), brak pliku albo dane starsze niż 3 godziny, np. gdy kontener nie działa |
+
+Przy błędzie kafelek pokazuje tylko linię błędu; stan pozostałych kont jest wtedy w samym pliku. Komunikat mbsync lub Microsoftu nie trafia na kafelek, bo może zawierać adres: pokazuje go `docker compose -f /opt/poczta/docker-compose.yml run --rm poczta status` albo `docker logs poczta`.
+
+Wiersz „Odsiew”: „OK” z czasem ostatniego przebiegu, „czeka na klucz Jev”, „nie wdrożony”, ⚠️ limit dzienny Jev, ❌ błąd oceny albo „nie działa” (brak znaku życia od 30 min; w trakcie długiego przebiegu usługa odświeża stan co minutę). Stan odsiewu nie zmienia znaku całego modułu. Wiersze „Dziś” to liczby etykiet z dzisiaj, „Raport” to stan wysyłki raportu dziennego.
 
 ### Jak dodać konto
 
@@ -747,7 +749,7 @@ Tylko prywatne skrzynki; służbowych nie dodajemy (HOM-122). W jednym PR:
 
 1. Blok `IMAPAccount`, `IMAPStore`, `MaildirStore`, `Channel` w [`mbsyncrc`](mbsyncrc), z tymi samymi ustawieniami `Sync`/`Create`/`Remove`/`Expunge` co pozostałe.
 2. Konto w `ACCOUNTS` w [`poczta.py`](poczta.py) (`haslo` albo `oauth`; dla innego dostawcy OAuth2 niż Microsoft trzeba rozszerzyć `token`/`login`).
-3. Login w `.env.example`, konto w `MAIL_ACCOUNTS` w [`hoststats.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/homepage/kod/hoststats/hoststats.py) i wiersz na kafelku w [`services.yaml`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/homepage/kod/config/services.yaml).
+3. Login w `.env.example`, nazwa w `TITLES` w [`poczta.py`](poczta.py) (wiersz na kafelku; podsumowanie mieści 12 wierszy, zajętych jest 10).
 4. Blok `namespace` w [`dovecot.conf`](dovecot.conf) (skopiuj blok innego konta, zmień nazwę, `prefix` i ścieżki), żeby konto było widać w webmailu.
 5. Ten rozdział; potem hasło lub `login` według kroków właściciela.
 

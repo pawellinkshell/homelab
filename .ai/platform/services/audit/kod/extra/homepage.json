@@ -325,8 +325,8 @@
      "homepage (hoststats)",
      "CT 109 krytyczne",
      "8080",
-     "hoststats /api/poczta (pliki stanu z CT 101 :8185 co 60 s)",
-     "serwer: Homepage → hoststats",
+     "tylko link; stan: /opt/pub/poczta/summary.json → metryki → /api/moduly (ogólny kafelek)",
+     "—",
      "—",
      "app-deploy homepage · obraz: Renovate",
      "✅"

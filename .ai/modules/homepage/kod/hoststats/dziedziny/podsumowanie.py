@@ -20,7 +20,7 @@ from .hosty import HOSTS, STATE, render, router_render
 from .kopie import VZDUMP, VZDUMP_READ_STALE, VZDUMP_STALE
 from .uslugi import (FIN_CONSENT_WARN, FIREFLY_URL, PAPERLESS_URL, _fin_json, _term_json, fin_balance,
                      fin_consent_days, fin_render,
-                     health_render, mail_render, term_render)
+                     health_render, module_line, term_render)
 from .wspolne import DOT, LOCK, TIMEOUT, _short, level, num, plain, plural, stan_age, when
 
 
@@ -462,7 +462,7 @@ def summary_render(now=None):
     n_lvl, n_n, n_txt = summary_network()
     b_lvl, b_txt = summary_backup(now)
     u_lvl, u_n, u_txt = summary_updates()
-    mail = mail_render(now)["stan"]
+    mail = module_line("Poczta", now)  # published by the module (HOM-1995)
     m_lvl = level(mail)
     terms = term_render(now)["stan"]
     t_lvl = level(terms)

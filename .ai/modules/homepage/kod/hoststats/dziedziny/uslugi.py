@@ -1,6 +1,4 @@
-"""Stan aplikacji: poczta, finanse, zdrowie, panel „Dom”, dokumenty.
-
-Poczta (HOM-123, HOM-135): stan synchronizacji kont i odsiewu; GET /api/poczta.
+"""Stan aplikacji: finanse, zdrowie, panel „Dom”, dokumenty.
 
 Finanse (HOM-150): pobieranie z banków i zgody banków; GET /api/finanse.
 Salda kont z Firefly III per bank i konto (HOM-539): GET /api/finanse/salda.
@@ -26,106 +24,6 @@ import re
 import time
 
 from .wspolne import LOCK, LOGO, STAN, _get, _short, duration, plural, when
-
-
-# --- poczta (HOM-123) ------------------------------------------------------------
-# Kontener poczta (/opt/poczta) zapisuje stan każdego konta w /opt/poczta/stan/<konto>.json
-# i co minutę zyje.json; katalog jest zamontowany tutaj tylko do odczytu. Wynik: GET /api/poczta.
-# Pole „odsiew”: stan odsiewu poczty (HOM-135), osobno od stanu kont.
-
-MAIL_DIR = os.environ.get("HOSTSTATS_POCZTA", "/poczta-stan")
-MAIL_ACCOUNTS = ("wp", "gmail", "gmail2", "gmail3", "outlook", "hotmail")
-MAIL_ALIVE = 10 * 60      # s — starsze bicie serca: kontener nie działa
-MAIL_STALE = 2 * 3600     # s — tyle bez udanej synchronizacji (poza pierwszą, długą) to ostrzeżenie
-
-
-def _mail_json(name):
-    try:
-        with open(os.path.join(MAIL_DIR, name)) as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return None
-
-
-def mail_line(s, now):
-    """One tile line for an account: (text, level) where level 0 ok, 1 warning, 2 error."""
-    if not s:
-        return "⚪ brak stanu (konto jeszcze nie sprawdzone)", 1
-    n = s.get("wiadomosci")
-    msgs = f"{n:,}".replace(",", " ") + " wiad." if isinstance(n, int) else "? wiad."
-    last_ok = s.get("ostatni_sukces")
-    ok_txt = f"ostatnio OK {when(last_ok)}" if last_ok else "jeszcze bez udanej synchronizacji"
-    wynik = s.get("wynik")
-    if wynik == "nieuzywane":  # extra account without an address (HOM-139)
-        return "— nieużywane (brak adresu)", 0
-    if wynik == "brak-sekretu":
-        return "⚪ czeka na hasło lub logowanie (README modułu poczta)", 1
-    if wynik == "blad":
-        return f"❌ {s.get('blad', 'błąd')[:160]} · {ok_txt}", 2
-    start = s.get("start") or s.get("ostatnia_proba") or now
-    if wynik == "w-toku" and not last_ok:
-        return f"🔄 pierwsza synchronizacja od {when(start)} · {msgs}", 0
-    if wynik == "w-toku" and now - start > MAIL_STALE:
-        return f"⚠️ synchronizacja trwa od {when(start)} · {msgs} · {ok_txt}", 1
-    if last_ok and now - last_ok > MAIL_STALE and wynik != "w-toku":
-        return f"⚠️ {msgs} · {ok_txt}", 1
-    return f"✅ {msgs} · {ok_txt}", 0
-
-
-def mail_render(now=None):
-    now = time.time() if now is None else now
-    out, levels = {}, []
-    for konto in MAIL_ACCOUNTS:
-        out[konto], lvl = mail_line(_mail_json(f"{konto}.json"), now)
-        levels.append(lvl)
-    alive = _mail_json("zyje.json") or {}
-    if not alive.get("ts") or now - alive["ts"] > MAIL_ALIVE:
-        out["stan"] = "❌ kontener poczta nie działa" + (f" (ostatnio {when(alive['ts'])})" if alive.get("ts") else "")
-    elif max(levels) == 2:
-        bad = levels.count(2)
-        out["stan"] = f"❌ {bad} {plural(bad, 'konto', 'konta', 'kont')} z błędem"
-    elif max(levels) == 1:
-        out["stan"] = "⚠️ " + ", ".join(k for k, l in zip(MAIL_ACCOUNTS, levels) if l == 1) + ": sprawdź"
-    else:
-        out["stan"] = "✅ wszystkie konta zsynchronizowane"
-    out["odsiew"] = triage_line(_mail_json("odsiew.json"), now)
-    return out
-
-
-# Odsiew (HOM-135): usługa `odsiew` zapisuje /opt/poczta/stan/odsiew.json po każdym przebiegu.
-TRIAGE_LABELS = (("do-zrobienia", "do zrobienia"), ("wazne", "ważne"), ("podejrzane", "podejrzane"),
-                 ("ludzie", "od ludzi"), ("rachunki", "rachunki"), ("urzedy", "urzędy"), ("podroze", "podróże"),
-                 ("okazja", "okazje"), ("niepewne", "niepewne"), ("alert", "alerty kont"),
-                 ("praca", "oferty pracy"), ("informacja", "informacje"),
-                 ("paragon", "paragony"), ("szum", "szum"), ("bez-oceny", "bez oceny"))
-
-
-def triage_line(s, now):
-    """Tile line for the mail triage: state, today's counts, last report."""
-    if not s or not s.get("ts"):
-        return "⚪ nie wdrożony (README modułu poczta)"
-    if now - s["ts"] > max(3 * s.get("co_ile", 600), MAIL_ALIVE):
-        return f"❌ usługa odsiew nie działa (ostatnio {when(s['ts'])})"
-    blad = s.get("blad")
-    if blad == "brak-klucza":
-        return "⚪ czeka na klucz Jev (README modułu poczta)"
-    dzis = s.get("dzis") or {}
-    counts = ", ".join(f"{dzis[k]} {name}" for k, name in TRIAGE_LABELS if dzis.get(k)) or "brak nowej poczty"
-    rap = s.get("raport") or {}
-    if rap.get("wyslany"):
-        rap_txt = f" · raport wysłany {when(rap['ts'])}" if rap.get("ts") else " · raport wysłany"
-    elif rap.get("blad") == "brak-webhooka":
-        rap_txt = " · raport tylko w pliku (brak webhooka)"
-    elif rap.get("blad"):
-        rap_txt = f" · raport nie wysłany: {rap['blad'][:60]}"
-    else:
-        rap_txt = ""
-    if blad == "limit-dzienny":
-        return f"⚠️ limit dzienny Jev ({s.get('limit', '?')}) · dziś: {counts}{rap_txt}"
-    if blad:
-        return f"❌ {blad[:120]} · dziś: {counts}{rap_txt}"
-    icon = "⚠️" if rap.get("blad") and rap.get("blad") != "brak-webhooka" else "🧪"
-    return f"{icon} tryb próbny · dziś: {counts}{rap_txt}"
 
 
 # --- finanse: pobieranie z banków (HOM-150) -----------------------------------------
@@ -815,6 +713,12 @@ def modules_render(now=None):
         rows.append({"nazwa": m["title"], "stan": text, **({"link": m["link"]} if m["link"] else {})})
         rows += [{"nazwa": f"{mark}{m['title']} · {name}", "stan": value} for name, value in m["rows"]]
     return {"pozycje": rows or [{"nazwa": "Moduły", "stan": "⚪ żaden moduł nie publikuje stanu"}]}
+
+
+def module_line(title, now=None):
+    """The status line of one module on that tile, for /api/summary. No line is never green."""
+    return next((r["stan"] for r in modules_render(now)["pozycje"] if r["nazwa"] == title),
+                "⚠️ brak stanu modułu")
 
 
 # --- panel „Dom” dla rodziny (HOM-245) ----------------------------------------------
