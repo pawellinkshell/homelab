@@ -62,16 +62,6 @@
     "/opt/pytania/stan/przejecia.jsonl"
    ]
   },
-  ".ai/infra/compute/docker/kod/manifest.json": {
-   "name": [
-    "paperless"
-   ]
-  },
-  ".ai/infra/compute/docker/kod/sonda_paperless.py": {
-   "name": [
-    "paperless"
-   ]
-  },
   ".ai/infra/compute/lab/kod/Caddyfile": {
    "path": [
     ".ai/modules/pocket-id/kod/README.md"
@@ -653,11 +643,6 @@
     ".ai/modules/wiedza/kod/nginx.conf"
    ]
   },
-  ".ai/platform/services/smoke/kod/manifest.json": {
-   "name": [
-    "paperless"
-   ]
-  },
   ".ai/platform/services/smoke/kod/renowacja.py": {
    "name": [
     "beets",
@@ -689,11 +674,6 @@
    "path": [
     ".ai/modules/metryki/kod/README.md",
     "/opt/poczta/webmail/sekrety/webmail.passwd"
-   ]
-  },
-  ".ai/platform/services/smoke/kod/sonda_paperless_gotenberg.py": {
-   "name": [
-    "paperless"
    ]
   },
   ".ai/platform/services/smoke/kod/wdroz.py": {
