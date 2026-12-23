@@ -186,7 +186,7 @@ state:
 
 #### Risk, state, publishing and host commands (HOM-1986)
 
-These fields are read only by the validator today: none of them reaches a runner's generated file or changes a deploy. HOM-1987 compares `host_ops` with `policy.toml` and checks isolation; HOM-1990 adds the behaviour of `migrates`, `dump: pre_deploy` and `restore_tested`. Each section is optional, only for an owner with a stack; inside a section „yes” means required. An unknown key or bad value stops the generator with the file and field name.
+HOM-1990: `migrates` and the databases with `dump: pre_deploy` reach `moduly.json` of smoke (no module sets them yet; `wdroz.py` starts to act on them in the second PR of HOM-1990); the other fields are read only by the validator. HOM-1987 compares `host_ops` with `policy.toml` and checks isolation. A non-empty `migrates` needs at least one database with `dump: pre_deploy`, `rollback: files+dump`, a stack in CT 101, and `mode: manual` until each of those databases has `restore_tested`. `databases: []` of `immich-power-tools` was never checked in its container: read it as unknown, not as none. Each section is optional, only for an owner with a stack; inside a section „yes” means required. An unknown key or bad value stops the generator with the file and field name.
 
 | Field | Type | Required | Meaning | Example |
 |---|---|---|---|---|
@@ -202,8 +202,9 @@ These fields are read only by the validator today: none of them reaches a runner
 | `state.databases` | list, may be `[]` | yes | databases with data worth restoring; a Redis or Valkey queue or cache is not listed | the four fields below |
 | `state.databases[].service` | compose service | yes | the service that holds the database or writes its file | `db` |
 | `state.databases[].kind` | `postgres`, `sqlite`, `clickhouse` or `influxdb` | yes | engine | `postgres` |
-| `state.databases[].dump` | `none` or `pre_deploy` | yes | `pre_deploy`: a dump is taken right before each deploy; `none`: it is not (nightly copies are in `backup`). Every module says `none` until HOM-1990 | `none` |
-| `state.databases[].restore_tested` | `null` or date `YYYY-MM-DD` | yes | day of the last restore test that really ran; `null` = never | `null` |
+| `state.databases[].dump` | `none` or `pre_deploy` | yes | `pre_deploy` (only `postgres`, only with `deploy.migrates`): a dump is taken right before a new image of a `migrates` service, and no dump = no deploy; `none`: it is not (nightly copies are in `backup`) | `none` |
+| `state.databases[].files` | `{service, path}` | no | folder in that service's container with the files the database points to; copied in the same dump (only with `dump: pre_deploy`) | `{service: app, path: /data}` |
+| `state.databases[].restore_tested` | `null` or `{date, issue, version}` | yes | the last restore test that really ran: day, the issue with the evidence (counts and statuses only) and the restored app version; `null` = never | `{date: 2027-01-10, issue: HOM-1990, version: 6.7.15}` |
 | `publish[].name` | one word, unique in the file | yes | name that `tile.from` points to | `summary` |
 | `publish[].schema` | integer from 1 | yes | version of the file's shape (below) | `1` |
 | `publish[].path` | `<file>.json`, no folder | yes | file inside the module's own folder `/opt/pub/<module>/` | `summary.json` |
