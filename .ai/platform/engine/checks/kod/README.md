@@ -27,7 +27,7 @@ Dzisiejsze naruszenia są w `isolation_known.json` (`plik → reguła → cel`).
 - wyjątek: kafelek, Gatus i smoke nowej aplikacji są obowiązkowe (`CLAUDE.md`), a wymieniają ją z nazwy, więc ich wpisy dochodzą do listy w PR-ze tej aplikacji i scala go właściciel;
 - naprawione naruszenie: usuń jego wpis w tym samym PR, inaczej kontrola jest czerwona. Taki PR też ma klasę C.
 
-Lista nie zwalnia z: zapisu w `/opt/pub` poza własnym podkatalogiem, `metryki-rozmiary` bez `network_mode: none` lub z zapisem na hoście oraz dwóch modułów z tym samym `state.owns`.
+Lista nie zwalnia z: zapisu w `/opt/pub` poza własnym podkatalogiem, `metryki-rozmiary` bez `network_mode: none`, z `extends`, `volumes_from` lub zapisem poza własnym katalogiem oraz dwóch modułów z tym samym `state.owns`.
 
 ## Hook commit-msg
 

@@ -11,8 +11,8 @@ Modules are the folders of `.ai/modules/`. Rules (the word in brackets starts a 
 - [name] `.ai/infra/`, `homepage`, `metryki` or smoke names a concrete module,
 - [host_op] `host_ops` of a module.yaml asks for a command that pve-op or `policy.toml` does not know.
 Never allowed, not even through the list: `/opt/pub` outside the module's own subfolder (only
-`metryki-stan` may read the whole), `metryki-rozmiary` without `network_mode: none` or with a writable
-host mount, two modules owning one folder, a compose file that cannot be read.
+`metryki-stan` may read the whole), `metryki-rozmiary` without `network_mode: none`, with `extends`,
+`volumes_from` or a writable mount outside its own folder, two modules owning one folder, a compose file that cannot be read.
 
 Today's violations are in `isolation_known.json` (`{file: {rule: [target]}}`). A violation outside the
 list fails, and so does an entry that no longer occurs: remove it with the fix. The list only shrinks;
@@ -24,7 +24,9 @@ A folder that no module.yaml lists in `state.owns` belongs to nobody (`/mnt/cruc
 
 shortcut: tailnet names (`*.ts.net`) are not mapped to modules, add them when module.yaml holds them;
 compose files of platform services (vaultwarden, bramka) are not checked, only modules are;
-a module name that code keeps in a variable or builds at run time is not followed.
+a module name or a parent folder that code keeps in a variable or builds at run time is not followed
+(`MODS / "paperless" / "x.py"`; with `"kod"` after the name it is found). `.parent / "paperless"` counts
+as the other module even where it is the module's own subfolder of that name.
 
 Run: python3 .ai/platform/engine/checks/kod/check_isolation.py (from anywhere).
 """
@@ -85,7 +87,7 @@ class Guard:
                                if f.startswith(MODULES) and f.count("/") > 2})
         alt = "|".join(re.escape(m) for m in sorted(self.modules, key=len, reverse=True)) or r"(?!)"
         self.name_re = re.compile(r"(?<![^\W_])(%s)(?![^\W_])" % alt)
-        # `<module>/kod` counts after any prefix, a bare `<module>` only after one that leaves the module
+        # `<module>/kod` counts after any prefix, a bare `<module>` only after a parent folder
         by_kod = r"(?<!/opt/)(?<![\w-])(?=(?:%s)(?:%s|\.)kod(?![\w-]))" % (alt, SEP)
         self.repo_re = re.compile(
             r"""(?:(?:modules|\.\.)%s|%s|%s)(%s)(?![\w-])((?:/[\w.\-]+)+|(?:["']\s*[,/]\s*["'][\w.\-/]+)*)"""
@@ -195,7 +197,7 @@ class Guard:
             if not whole_read and not inside(path, PUB + "/" + module):
                 self.hard.append("%s:%d: %s uses %s; a module gets only %s/%s" % (rel, line, svc, shown, PUB, module))
             return None
-        if (module, svc) == ("metryki", "metryki-rozmiary") and path in ("/opt", "/mnt/crucial"):
+        if rule == "mount" and (module, svc) == ("metryki", "metryki-rozmiary") and path in ("/opt", "/mnt/crucial"):
             return None      # allowed, and checked by sizes_reader()
         escapes = not raw.startswith(("/", "~", "$")) and not inside(path, "/opt/" + module)
         if "$" in path or escapes or self.others(path, module, parents=True):
@@ -239,6 +241,8 @@ class Guard:
         for inc in as_list(doc.get("include")):
             for p in as_list(inc.get("path") if isinstance(inc, dict) else inc):
                 self.source(rel, "include", "file", p)
+            for p in as_list(inc.get("env_file") if isinstance(inc, dict) else None):
+                self.source(rel, "include", "env_file", p)
         for kind in ("secrets", "configs"):
             for name, d in (doc.get(kind) or {}).items():
                 if isinstance(d, dict) and d.get("file"):

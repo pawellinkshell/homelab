@@ -115,6 +115,10 @@ class Isolation(unittest.TestCase):
                 self.one(self.alpha("    build:\n" + lines), "[file] web /opt/beta")
         self.assertEqual(self.alpha("    build:\n      context: .\n      dockerfile: Dockerfile.x\n"), [])
 
+    def test_include_files(self):
+        self.one(self.alpha("include:\n  - path: ../beta/x.yml\n"), "[file] include /opt/beta/x.yml")
+        self.one(self.alpha("include:\n  - path: x.yml\n    env_file: ../beta/.env\n"), "[env_file] include /opt/beta/.env")
+
     def test_import_from_another_module(self):
         for code in ('sys.path.insert(0, ".ai/modules/beta/kod")\n',
                      'sys.path.insert(0, os.path.join(HERE, "..", "..", "beta", "kod"))\n',
@@ -198,6 +202,10 @@ class Isolation(unittest.TestCase):
         self.one(self.errs(), "yml:2: metryki-rozmiary must have `network_mode: none`")
         self.write(f, METRYKI.replace("/host/opt:ro", "/host/opt"))
         self.one(self.errs(), "yml:7: metryki-rozmiary must mount /opt with :ro")
+
+    def test_sizes_reader_may_mount_opt_but_not_build_from_it(self):
+        self.write(M + "metryki/kod/docker-compose.yml", METRYKI.replace("    image: z\n    network_mode", "    build: ..\n    network_mode"))
+        self.one(self.errs(), "[file] metryki-rozmiary /opt")
 
     def test_sizes_reader_mode_is_checked_on_the_resolved_path(self):
         f = M + "metryki/kod/docker-compose.yml"
