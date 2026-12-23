@@ -386,6 +386,20 @@ class NeverInstalled(unittest.TestCase):  # HOM-1379
                 got = pe.desired(pr, [f("deploy/foo/app.py"), x], [], [], root=root, drift=ok)
                 self.assertEqual(got["wdrozenie"], {"wdrożone"}, x)
 
+    def test_reconcile_drops_the_label_of_repo_run_scripts(self):  # HOM-2021 A1
+        d = ".ai/platform/engine/pr-flow/kod/"
+        paths = [d + x for x in ("automerge", "pr-etykiety", "pr-review", "linear", "klasy.json",
+                                 "README.md", "test_automerge.py", "dane-testowe/x.json")]
+        self.assertEqual(self.run_fake(["do-wdrożenia"], paths, ["--uzgodnij"]), "#7 -do-wdrożenia")
+
+    def test_hand_copied_file_outside_the_manifest_still_waits(self):  # HOM-2021 A2
+        pr = {"state": "MERGED", "headRefOid": SHA, "labels": [{"name": "do-wdrożenia"}]}
+        ok = {"components": [{"name": "pr-flow", "state": "ok"}]}
+        d = ".ai/platform/engine/pr-flow/kod/"
+        for path in (d + "reczny.conf", ".ai/platform/engine/zapora-agentow/kod/linear"):
+            got = pe.desired(pr, [f(d + "automerge"), f(path)], [], [], drift=ok)
+            self.assertEqual(got.get("wdrozenie", {"do-wdrożenia"}), {"do-wdrożenia"}, path)
+
     def test_wdrozone_on_a_merged_pr_changes_only_the_deploy_label(self):  # A2
         got = self.run_fake(["klasa:C", "recenzja:pass", "do-wdrożenia"], ["deploy/homepage/config/services.yaml"],
                             ["7", "--wdrozone", "--bez-linear", "--dry-run"])
