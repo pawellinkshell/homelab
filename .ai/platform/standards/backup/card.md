@@ -12,7 +12,7 @@ stale_after: "2027-03-04"
 Platform standard (tier 0, [platform](../../card.md)). The nightly chain (timers, units, the backup host, retention, open incidents) stays in card [backup](../../../okf/backup.md); this card holds the rules. Sources in brackets.
 
 ## Facts
-- Every guest is in the nightly vzdump job (`all=1`, new guests included) to PBS storage `pbs-wd12`, keep daily 14, weekly 8, monthly 12; the job lives in `/etc/pve/jobs.cfg` (owner), its copy in `.ai/modules/homepage/kod/audyt-budowa/vzdump.json`, compared by `python3 .ai/modules/homepage/kod/audyt-budowa/vzdump.py`. [card backup; `CLAUDE.md` „Easy to forget”]
+- Every guest is in the nightly vzdump job (`all=1`, new guests included) to PBS storage `pbs-wd12`, keep daily 14, weekly 8, monthly 12; the job lives in `/etc/pve/jobs.cfg` (owner), its copy in `.ai/platform/services/audit/kod/vzdump.json`, compared by `python3 .ai/platform/services/audit/kod/vzdump.py`. [card backup; `CLAUDE.md` „Easy to forget”]
 - Not in vzdump: bind-mount data under `/mnt/crucial` (own pxar jobs after vzdump), the PVE host itself (its files are in the repo), rebuildable indexes and caches, temporary shares. [card backup]
 - Database dumps (`zrzuty-baz`, never fatal) run at vzdump job start, keep 7 per kind and write a state file without secrets for the tile and `vzdump-check`. [card backup; `.ai/platform/services/nightly-backup/kod/README.md` „Zrzuty baz”]
 - Offsite copy: restic over rclone to Google Drive, daily, retention 7/4/12, weekly prune and partial data check; secrets owner-only on the host; refuses unmounted or empty source disks. [card backup; `.ai/platform/services/nightly-backup/kod/README.md` „Wysyłka poza dom”]

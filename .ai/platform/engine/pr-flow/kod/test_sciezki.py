@@ -170,7 +170,7 @@ def build(dst):
     files = run("git", "-C", str(ROOT), "ls-files", "-z", "-c", "-o", "--exclude-standard").stdout.split("\0")
     for f in filter(None, files):
         src = ROOT / f
-        if not src.is_file() or "/test_" in f or f.startswith(("docs/", ".ai/modules/homepage/kod/audyt/")):
+        if not src.is_file() or "/test_" in f or f.startswith(("docs/", ".ai/platform/services/audit/kod/www/")):
             continue
         out = dst / f
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -380,7 +380,7 @@ CALLERS = [
     ".ai/platform/services/vaultwarden/kod/sekret",
     ".ai/modules/firefly/kod/finanse/kategorie.py", ".ai/modules/firefly/kod/finanse/paragony.py",
     ".ai/modules/glos/kod/przejecia.py", ".ai/modules/homeassistant/kod/inwentarz.py",
-    ".ai/modules/homepage/kod/audyt-budowa/vzdump.py", ".ai/modules/immich/kod/duplikaty.py",
+    ".ai/platform/services/audit/kod/vzdump.py", ".ai/modules/immich/kod/duplikaty.py",
     ENGINE + "higiena/kod/higiena", ENGINE + "higiena/kod/po_scaleniu.py", ENGINE + "triage/kod/zbierz",
     *(".ai/platform/services/smoke/kod/" + n for n in ("e2e.py", "renowacja.py", "smoke.py", "wdroz.py")),
     ENGINE + "orca/kod/przebiegi", ENGINE + "orca/kod/rejestr.py", ENGINE + "pr-flow/kod/nadzorca",

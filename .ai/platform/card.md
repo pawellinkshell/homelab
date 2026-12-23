@@ -31,6 +31,7 @@ Root of `.ai/platform/` (id `okf:platform`), one of the two tier-0 roots of the 
   - [smoke](services/smoke/card.md): smoke checks every 30 min, deploy after merge with rollback, drift and image cleanup.
   - [metryki](okf:modules/metryki): CT 101 container metrics, state files for tiles, image-version watcher; a module of domain foundations since HOM-1351.
   - [vzdump-check](services/vzdump-check/card.md): read-only verdict on the nightly backup.
+  - [audit](services/audit/card.md): generated audit pages of the homelab at `lab.home:3000/audyt/`.
   - [glances](services/glances/card.md): host sensors API for Homepage.
 - Operations and views now:
   - [wiedza](okf:modules/wiedza): the page that shows every knowledge card; a module of domain foundations since HOM-1116.

@@ -122,4 +122,4 @@ invariants:
   - id: retention
     aggregate: Noc kopii
     rule: Retention 14 daily / 8 weekly / 12 monthly.
-    enforced_by: vzdump job in /etc/pve/jobs.cfg, copy .ai/modules/homepage/kod/audyt-budowa/vzdump.json (.ai/okf/backup.md)
+    enforced_by: vzdump job in /etc/pve/jobs.cfg, copy .ai/platform/services/audit/kod/vzdump.json (.ai/okf/backup.md)

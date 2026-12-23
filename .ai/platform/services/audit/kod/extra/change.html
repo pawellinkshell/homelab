@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Jak przechodzi zmiana | Audyt homelaba</title>
-<!-- Szablon .ai/modules/homepage/kod/audyt-budowa/strony/zmiana.html, dane .ai/modules/homepage/kod/audyt-budowa/strony/zmiana.json (HOM-502).
-     Nie edytuj pliku w deploy/: python3 .ai/modules/homepage/kod/audyt-budowa/buduj.py -->
+<!-- Szablon .ai/platform/services/audit/kod/extra/change.html, dane .ai/platform/services/audit/kod/extra/change.json (HOM-502).
+     Nie edytuj pliku w deploy/: python3 .ai/platform/services/audit/kod/build.py -->
 <style>
 :root {
   --papier: #e8edf0;
@@ -271,7 +271,7 @@ footer { max-width: 1240px; margin: 0 auto; padding: 0 1.25rem 2rem; color: var(
       const s = D.stacje[id];
       linie.push("- Stacja „" + s.nazwa + "” (działa: " + KTO[s.kto] + "; mechanizm: " + s.jak[0] + "): " + state.uwagi[id].trim().replace(/\s+/g, " "));
     }
-    linie.push("Zaktualizuj kartę OKF agent-workflow i stronę audytu (.ai/modules/homepage/kod/audyt-budowa/strony/zmiana.json) w tym samym PR.");
+    linie.push("Zaktualizuj kartę OKF agent-workflow i stronę audytu (.ai/platform/services/audit/kod/extra/change.json) w tym samym PR.");
     pre.textContent = linie.join("\n");
   }
 
@@ -301,7 +301,7 @@ footer { max-width: 1240px; margin: 0 auto; padding: 0 1.25rem 2rem; color: var(
     main.append(det);
     plansze.push(plansza);
   }
-  document.getElementById("stopka").append(el("p", {}, "Stan na " + D.meta.date + ". Dane: .ai/modules/homepage/kod/audyt-budowa/strony/zmiana.json. Uwagi zostają tylko w tej przeglądarce."));
+  document.getElementById("stopka").append(el("p", {}, "Stan na " + D.meta.date + ". Dane: .ai/platform/services/audit/kod/extra/change.json. Uwagi zostają tylko w tej przeglądarce."));
 
   const CLASSES = [
     "classDef auto fill:#d9eee8,stroke:#2f7d6d,stroke-width:1.5px,color:#13322c",

@@ -74,7 +74,7 @@
     ".ai/platform/services/vaultwarden/kod/sekret": "tylko-ct103",
     ".ai/platform/engine/handoff/kod/sesje-stan": "lokalnie",
     ".ai/platform/engine/claude-code/kod/stanowisko-check": "lokalnie",
-    ".ai/modules/homepage/kod/audyt-budowa/vzdump.py": "tylko-ct103",
+    ".ai/platform/services/audit/kod/vzdump.py": "tylko-ct103",
     ".ai/platform/engine/checks/kod/check_forma.py": "lokalnie",
     ".ai/platform/engine/checks/kod/check_okf.py": "lokalnie",
     ".ai/platform/engine/checks/kod/check_secrets.py": "lokalnie",

@@ -1,8 +1,8 @@
 {
  "meta": {
-  "date": "2026-11-23",
-  "commit": "1cf3be7",
-  "issue": "HOM-502"
+  "date": "2026-12-23",
+  "commit": "bdb6e73",
+  "issue": "HOM-2007"
  },
  "layers": [
   {
@@ -4505,6 +4505,10 @@
   }
  ],
  "coverage_meta": {
+  "audit": {
+   "what": "strony audytu (CT 107)",
+   "tile": true
+  },
   "beets": {
    "what": "porządek w muzyce"
   },

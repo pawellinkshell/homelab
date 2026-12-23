@@ -49,7 +49,7 @@ DOCS_REF_RE = re.compile(r"(?<![\w./-])(?:\.{0,2}/)*docs/[\w./-]*\.md\b|" + re.e
                          + r"/(?:blob|tree)/main/docs\b[^\s()\"'<>|`\\]*")
 DOCS_EXEMPT = re.compile(
     r"(^|/)test_[^/]*\.py$|(^|/)dane-testowe/|/aag_bench/|^\.claude/evals/"  # dane testów i ewaluacji
-    r"|\.jsonl$|(^|/)audyt[^/]*(/|$)"  # zapis historyczny: zdarzenia i strona audytu
+    r"|\.jsonl$|(^|/)audyt[^/]*(/|$)|^\.ai/platform/services/audit/kod/(?!README)"  # zapis historyczny: zdarzenia i strona audytu
     r"|^knowledge/")  # kopie cudzych stron z własnym docs/
 
 

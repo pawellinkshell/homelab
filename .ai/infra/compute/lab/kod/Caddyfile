@@ -200,7 +200,23 @@ https://lab.home:8175 {
 https://lab.home:3000 {
 	import lan
 	import sso admin
-	reverse_proxy 192.168.51.26:3000
+	# Old page names of the audit pages (HOM-2007), remove_after: 2027-01-22
+	redir /audyt/kontekst.html /audyt/context.html
+	redir /audyt/kontenery.html /audyt/containers.html
+	redir /audyt/fabryka.html /audyt/factory.html
+	redir /audyt/zmiana.html /audyt/change.html
+	redir /audyt/przypadki.html /audyt/cases.html
+	redir /audyt/harmonogram.html /audyt/schedule.html
+	redir /audyt/luki.html /audyt/gaps.html
+	redir /audyt/szkice/agenci.html /audyt/sketches/agents.html
+	# Audit pages: files of the pve-op component `audit`
+	handle_path /audyt/* {
+		root * /etc/caddy/audit
+		file_server
+	}
+	handle {
+		reverse_proxy 192.168.51.26:3000
+	}
 }
 
 # hoststats for the admin panel on https (HOM-337): menu counters, bank/loan tiles, chart iframes.

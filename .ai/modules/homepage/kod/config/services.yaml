@@ -1052,31 +1052,31 @@
 - Audyt homelaba:
     - Kontekst:
         icon: mdi-account-group-outline
-        href: https://lab.home:3000/audyt/kontekst.html
+        href: https://lab.home:3000/audyt/context.html
         description: C4 poziom 1 · kto korzysta z homelaba i z jakimi usługami spoza domu rozmawia
     - Kontenery i adresy:
         icon: mdi-server-network
-        href: https://lab.home:3000/audyt/kontenery.html
+        href: https://lab.home:3000/audyt/containers.html
         description: C4 poziom 2 · hosty, kontenery, adresy IP, Tailscale i kto z kim się łączy
     - Wdrożenia i klasa C:
         icon: mdi-traffic-light-outline
-        href: https://lab.home:3000/audyt/fabryka.html
+        href: https://lab.home:3000/audyt/factory.html
         description: "Plan HOM-579 i tablica: który stos ma smoke, wycofanie i wdrożenie po scaleniu, kto scala które pliki"
     - Jak przechodzi zmiana:
         icon: mdi-stamper
-        href: https://lab.home:3000/audyt/zmiana.html
+        href: https://lab.home:3000/audyt/change.html
         description: "Wybierz rodzaj zmiany i przejdź stacje fabryki: kto działa, jakim skryptem, jaki ślad w dzienniku"
     - Przypadki użycia:
         icon: mdi-transit-connection-variant
-        href: https://lab.home:3000/audyt/przypadki.html
+        href: https://lab.home:3000/audyt/cases.html
         description: "Sześć przebiegów krok po kroku: nowa usługa, Renovate, nocna kopia, dokument z maila, polecenie na hoście, prośba"
     - Harmonogram:
         icon: mdi-calendar-clock
-        href: https://lab.home:3000/audyt/harmonogram.html
+        href: https://lab.home:3000/audyt/schedule.html
         description: "Doba i tydzień: co startuje o której, na którym hoście"
     - Luki i rozbieżności:
         icon: mdi-alert-decagram-outline
-        href: https://lab.home:3000/audyt/luki.html
+        href: https://lab.home:3000/audyt/gaps.html
         description: Gdzie opis nie zgadza się z kodem, brakuje harmonogramu albo krok jest ręczny · z filtrem
     - Panel Homepage:
         icon: mdi-view-dashboard-outline
