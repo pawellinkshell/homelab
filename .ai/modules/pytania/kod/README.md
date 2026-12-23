@@ -53,8 +53,6 @@ Stan jest na wspólnym kafelku „Stan modułów” ([HOM-1996](https://linear.a
 
 Wiersz „Ostatnie wywołanie” mówi, czy i kiedy Claude odpowiedział („OK”, „⚠️ przekroczony czas”, „⚠️ błąd”; po restarcie „bez pytań od startu serwera”), a „Limit na dziś” podaje licznik. Nieudane wywołanie ani wyczerpany limit nie zmieniają znaku modułu. Przyczyna błędu jest tylko w logu kontenera.
 
-Moduł jest wpisany do generowanego bloku `PUBLISHED` w `stan.py` modułu `metryki`, dlatego `isolation_known.json` ma nazwę `pytania` dla tego pliku. To wyjątek od reguły, że ta lista tylko maleje: właściciel zgodził się na ten jeden wpis (23.12, HOM-1996). Gdy moduł przestanie publikować stan, usuń wpis razem z blokiem.
-
 ## Sprawdzenie
 
 - Agent w CT 103: `python3 .ai/platform/services/smoke/kod/smoke.py pytania` (lista modeli przez bramkę `/zdrowie/pytania` i opis Whispera; nie zadaje pytania, więc nie zużywa limitu). Port `11434` jest dla agentów zamknięty zaporą, a port Whispera `10301` otwiera tylko [zapora CT 103](../../../../.ai/platform/engine/zapora-agentow/kod/103.fw): z CT 104 test Whispera daje ❌ `Connection refused`, co nie świadczy o awarii.

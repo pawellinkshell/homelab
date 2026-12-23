@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_isolation as ci  # noqa: E402
@@ -244,6 +245,37 @@ class Isolation(unittest.TestCase):
                 self.write(rel, "# beta in a comment\nname: beta\n")
                 self.one(self.errs(), rel + ":2: [name] beta")
                 (self.root / rel).unlink()
+
+    def stan(self, block, before="", after=""):
+        self.write(ci.STAN, before + ci.published.BEGIN + block + ci.published.END + after)
+        return self.errs()
+
+    def test_generated_block_may_name_modules_only_while_it_is_current(self):
+        spec = {"beta": {"path": "summary.json", "title": "Beta"}}
+        good = "PUBLISHED = %s\n" % json.dumps(spec, ensure_ascii=False, indent=4)
+        with mock.patch.object(ci.published, "expected", return_value=(spec, [])) as expected:
+            self.assertEqual(self.stan(good), [])
+            expected.assert_called_with(str(self.root))      # the checked tree, not this checkout
+            # a name outside the block
+            self.one(self.stan(good, before='X = "beta"\n'), ci.STAN + ":1: [name] beta")
+            self.one(self.stan(good, after='X = "beta"\n'), "[name] beta")
+            # a line or a module added by hand, an old block
+            for block in (good + 'X = "alpha"\n', good.replace('"beta"', '"alpha"'), "PUBLISHED = {}\n"):
+                with self.subTest(block=block):
+                    errs = self.stan(block)
+                    self.assertIn("published block: the block differs", errs[0])
+                    self.assertEqual(any("[name] alpha" in e for e in errs), "alpha" in block)
+            # no list entry waives it
+            self.stan(good + "Y = 1\n")
+            self.assertTrue(any("the block differs" in e for e in self.errs({ci.STAN: {"name": ["beta"]}})))
+            # two blocks, and other rules inside a current block
+            self.assertIn("cannot compare the block", self.stan(good + ci.published.END + ci.published.BEGIN)[0])
+            spec["beta"]["title"] = "/opt/beta/x"
+            self.one(self.stan("PUBLISHED = %s\n" % json.dumps(spec, ensure_ascii=False, indent=4)), "[path] /opt/beta/x")
+        with mock.patch.object(ci.published, "expected", return_value=(spec, ["alpha/module.yaml: bad"])):
+            self.assertIn("published block: alpha/module.yaml: bad", self.stan(good)[0])
+        with mock.patch.object(ci.published, "expected", side_effect=KeyError("tile")):
+            self.assertIn("cannot compare the block (KeyError", self.stan(good)[0])
 
     def test_two_owners_of_one_folder(self):
         self.write(M + "alpha/module.yaml", "state:\n  owns:\n    - /mnt/crucial/beta-data/sub\n")

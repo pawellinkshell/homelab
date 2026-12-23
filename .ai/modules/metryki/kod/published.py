@@ -5,8 +5,8 @@
   python3 .ai/modules/metryki/kod/published.py           exit 1 when the block differs from module.yaml
   python3 .ai/modules/metryki/kod/published.py --write   rewrite the block
 
-shortcut: only test_stan.py runs the check, so a PR that changes nothing under metryki/ can leave the
-block old; move the check to service_facts.py when more modules publish.
+check_isolation.py makes the same comparison on every run (HOM-1996), so an old or hand-edited block
+fails also in a PR that changes nothing under metryki/.
 """
 
 import json

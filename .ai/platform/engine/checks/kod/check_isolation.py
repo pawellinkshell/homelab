@@ -18,6 +18,10 @@ Today's violations are in `isolation_known.json` (`{file: {rule: [target]}}`). A
 list fails, and so does an entry that no longer occurs: remove it with the fix. The list only shrinks;
 it is class C like this file. Messages show a variable name or host:port, never a value (A6).
 
+The generated block of metryki's `stan.py` lists every publishing module, so [name] skips it, but only while
+it equals what `published.py` makes of the module.yaml files. A block that differs is an error no list entry
+can waive (HOM-1996). The other rules read the block too.
+
 Tests are read only for [path]; smoke tests are not read, their fixtures are made of module paths.
 A folder that no module.yaml lists in `state.owns` belongs to nobody (`/mnt/crucial/media`,
 `/mnt/crucial/zrzuty-stan`), so mounting it is not reported.
@@ -44,12 +48,16 @@ ROOT = next(p for p in HERE.parents if (p / ".ai").is_dir())
 sys.path.insert(0, str(HERE.parents[1] / "okf" / "kod"))
 import miniyaml  # noqa: E402
 
+sys.path.append(str(ROOT / ".ai" / "modules" / "metryki" / "kod"))
+import published  # noqa: E402
+
 KNOWN = ".ai/platform/engine/checks/kod/isolation_known.json"
 MODULES = ".ai/modules/"
 SMOKE = ".ai/platform/services/smoke/kod/"
 POLICY = ".ai/platform/services/pve-op/kod/policy.toml"
 PVE_OP = ".ai/platform/services/pve-op/kod/pve-op"
 NAME_MODULES = ("homepage", "metryki")      # modules that must not name the others
+STAN = MODULES + "metryki/kod/stan.py"       # holds the generated block of published.py
 GENERATED = (SMOKE + "moduly.json",)
 SKIP_EXT = (".md", ".svg", ".png", ".jpg", ".ico", ".woff2", ".pdf", ".lock")
 CT_IP = {"101": "192.168.51.12", "109": "192.168.51.26", "110": "192.168.51.27"}
@@ -310,11 +318,26 @@ class Guard:
             self.addresses(rel, text, module)
             self.tokens(rel, text, module, compose)
         if names:
+            if rel == STAN and self.block_is_generated(text):
+                start, end = text.index(published.BEGIN), text.index(published.END)
+                rest[start:end] = [c if c == "\n" else " " for c in text[start:end]]
             for n, line in enumerate("".join(rest).split("\n"), 1):
                 if not line.lstrip().startswith(("#", "//")):
                     for m in self.name_re.finditer(line):
                         if m.group(1) != own:
                             self.add(rel, n, "name", m.group(1))
+
+    def block_is_generated(self, text):
+        """True when the published block of stan.py equals the generator's output, else a hard error."""
+        try:
+            want, errors = published.expected(str(self.root))
+            if not errors and published.with_block(text, want) == text:
+                return True
+            why = "; ".join(errors) or "the block differs from module.yaml, run published.py --write"
+        except Exception as e:   # a broken module.yaml or marker: the block cannot be trusted
+            why = "cannot compare the block (%s: %s)" % (type(e).__name__, e)
+        self.hard.append("%s:%d: published block: %s" % (STAN, line_at(text, max(text.find(published.BEGIN), 0)), why))
+        return False
 
     def addresses(self, rel, text, module):
         for m in ADDRESS.finditer(text):
