@@ -25,6 +25,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import rejestr  # noqa: E402
 import silnik  # noqa: E402
 
 DETACH_ENV = ("ORCA_BIN", "ORCA_ENVIRONMENT", "ORCA_ENGINE_NO_LINEAR", "ORCA_RUNS_DIR")
@@ -148,16 +149,9 @@ def detach(run, orca):
     return 3
 
 
-def cost_text(run):
-    """`cost 0.1234 USD`, `cost unknown`, or the known part and the steps without a cost."""
-    cost, missing = run.get("costUsd"), run.get("stepsWithoutCost") or 0
-    text = "cost unknown" if cost is None else "cost %.4f USD" % cost
-    return text + (", %d steps without cost" % missing if missing else "")
-
-
 def finish(run):
-    print("run %s %s (end %s, %s)%s" % (
-        run["id"], run["status"], run["end"], cost_text(run),
+    print("run %s %s (end %s, cost %s)%s" % (
+        run["id"], run["status"], run["end"], rejestr.usd_text(run),
         ": " + run["error"] if run.get("error") else ""))
     return 0 if run["status"] == "done" else 1
 

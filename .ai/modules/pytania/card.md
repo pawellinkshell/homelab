@@ -4,7 +4,7 @@ description: Module pytania - stack in CT 101 that gives Home Assistant a Claude
 parent: home
 code_refs: [.ai/modules/pytania/kod/**]
 docs: [.ai/modules/pytania/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T14:54:10Z}
+generated: {by: claude-code/homelab, at: 2026-12-22T22:40:55Z}
 stale_after: "2027-03-04"
 ---
 # Module: pytania
@@ -21,7 +21,7 @@ Tier 2 module of domain [home](okf:domains/home) (context `voice`, „Asystent g
 - Light rules in the tool prompt (HOM-651/652): claim success only after a read confirms; colour 2000–6535 K from sensor „Barwa <pokój>”; a manual change turns „Światło adaptacyjne <pokój>” off. The sensor lags up to ~7 s (HOM-1262): a read batched after a colour change is dropped to the next round, and a read after a colour change is sent to HA only after 5 s (`ODSWIEZANIE`); an old value is read once more before reporting a failure. HOM-1464: after a colour change a `GetLiveContext` that does not name a „Barwa …” sensor keeps only its `area` (`odczyt_z_czujnikiem`), because a `domain: light` read never returns the colour. HOM-1589: the same split and delay apply after a `HassTurnOn` that lights a lamp (Hue lamps behind a relay join ~5–6 s later), for the first read only (`czeka_na_lampy`): domain `light` in the call, or a `light.` entity in HA's result, because Claude also turns on by name only; a read batched with a turn-on without a domain is dropped too. [`serwer.py` `bez_odczytu_po_zmianie`, `czeka_na_lampy`, `rozmowa_narzedzia`]
 - Limit: `PYTANIA_LIMIT` (30) a day in `stan/licznik.json` (Europe/Warsaw day), one unit per question or command; follow-up rounds of a command are free only for tool calls this server issued within 300 s. Over the limit: a fixed answer, no Claude call. [`serwer.py:100-122,373-406,469-479`]
 - Takeover log: a command that used tools and ended with an answer appends one line to `stan/przejecia.jsonl` (time, command text, tools with arguments, results cut to 300 characters); plain questions never. [`serwer.py:43,349-370,504-505`]
-- Cost log: each successful call appends one line (time, service, model, tokens, cost) to `stan/claude-koszty.jsonl`; `claude_koszty.py` is the source of two copies in other stacks. [`serwer.py:169`; `claude_koszty.py:1-13`]
+- Cost log: each successful call appends one line (time, service, model, tokens, raw tokens per model and kind, cost or `null` when unknown) to `stan/claude-koszty.jsonl`; `claude_koszty.py` is the source of two copies in other stacks. [`serwer.py:169`; `claude_koszty.py:1-13`]
 - Events: emits `voice.takeover.recorded` and `voice.question.answered`; consumes `integration.pr.merged`. Carriers: [events.yaml](@/agent/events.yaml); other sides: the domain `wiring.yaml`.
 - HA side (set up by hand): Wyoming integration on `:10301`, Ollama integration on `:11434` with „Kontroluj Home Assistant” = Assist, pipeline „Polski (Claude)” preferring local intents. [README „Ustawienia w Home Assistancie”]
 - Secret: `sekrety/claude` (own `claude setup-token`, mode 600, uid 1000, vault item „Token Claude — pytania”). Standard: [secrets](okf:platform/standards/secrets). [README „Pliki w CT 101”]

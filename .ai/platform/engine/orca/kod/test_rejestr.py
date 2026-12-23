@@ -50,6 +50,22 @@ class Base(unittest.TestCase):
         self.tmp.cleanup()
 
 
+class RunCostTest(unittest.TestCase):
+    """HOM-2010 A1, A2: a missing cost is unknown, a sum names the steps without one."""
+
+    def test_unknown_is_never_zero(self):
+        for run, want, text in (
+                ({"costUsd": None, "stepsWithoutCost": 2}, (None, 2), "unknown, 2 steps without cost"),
+                ({}, (None, 0), "unknown"), ({"costUsd": True}, (None, 0), "unknown"),
+                ({"costUsd": "abc"}, (None, 0), "unknown"),
+                ({"costUsd": 0.0, "tokensUsed": {"input": 9}}, (None, 0), "unknown"),  # HOM-773
+                ({"costUsd": 0}, (0, 0), "0.0000 USD"),
+                ({"costUsd": 0.5, "stepsWithoutCost": 1}, (0.5, 1), "0.5000 USD, 1 steps without cost")):
+            with self.subTest(run):
+                self.assertEqual(rejestr.run_cost(run), want)
+                self.assertEqual(rejestr.usd_text(run), text)
+
+
 class ZrodloTest(Base):
     def test_local_when_dir_exists(self):
         self.assertEqual(rejestr.zrodlo(), ("local", self.dir))
