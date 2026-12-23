@@ -4,7 +4,7 @@ description: Platform standard for backup - what the nightly vzdump covers, what
 domain: data-continuity
 code_refs: [.ai/platform/services/nightly-backup/kod/README.md]
 docs: [.ai/platform/services/nightly-backup/kod/README.md, .ai/platform/services/vzdump-check/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T10:15:45Z}
+generated: {by: claude-code/homelab, at: 2026-12-23T12:35:00Z}
 stale_after: "2027-03-04"
 ---
 # Standard: backup

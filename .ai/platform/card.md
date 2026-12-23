@@ -4,7 +4,7 @@ description: Root card of the platform tier - cross-cutting software standards e
 domain: platform
 code_refs: []
 docs: [.ai/platform/services/vaultwarden/kod/README.md, .ai/modules/pocket-id/kod/README.md, .ai/platform/services/nightly-backup/kod/README.md, .ai/platform/services/pve-op/kod/README.md, .ai/platform/engine/claude-gate/kod/README.md, .ai/platform/standards/model-routing/README.md, .ai/platform/standards/handoff/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T23:57:45Z}
+generated: {by: claude-code/homelab, at: 2026-12-23T12:35:00Z}
 stale_after: "2027-03-04"
 ---
 # Platform (tier 0)
