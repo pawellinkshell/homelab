@@ -4291,7 +4291,7 @@
    "area": "aktualizacje",
    "host": "CT 103"
   },
-  "ct103-glos-przejecia.timer": {
+  "ct103-modules-weekly.timer": {
    "name": "Słownik głosowy z przejęć",
    "area": "glos",
    "host": "CT 103"

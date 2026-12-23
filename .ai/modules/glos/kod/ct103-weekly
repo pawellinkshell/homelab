@@ -1,0 +1,6 @@
+#!/bin/bash
+# Weekly job of this module in CT 103: dictionary entries from the takeover log (HOM-378). Started
+# from the repo root by `ct103-zadanie modules-weekly`, which finds every module's kod/ct103-weekly.
+# CT 101 is read through the closed-list key `docker-op` (HOM-1933), not the full `docker` key.
+export PRZEJECIA_SSH_HOST="${PRZEJECIA_SSH_HOST:-docker-op}"
+exec python3 .ai/modules/glos/kod/przejecia.py --cron

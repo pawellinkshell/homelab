@@ -7,6 +7,7 @@ import copy
 import datetime
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -323,4 +324,18 @@ class OpMode(unittest.TestCase):
         with mock.patch.object(przejecia, "SSH_HOST", "docker-op"), mock.patch.object(przejecia, "run", run):
             self.assertEqual(przejecia.pobierz_dziennik(), "")
         self.assertEqual(sent, [["ssh", "docker-op", "czytaj " + przejecia.DZIENNIK]])
+
+    def test_weekly_entrypoint(self):
+        """HOM-2006: ct103-weekly runs the --cron step through docker-op unless the host is set."""
+        with tempfile.TemporaryDirectory() as d:
+            fake = os.path.join(d, "python3")
+            with open(fake, "w") as f:
+                f.write('#!/bin/sh\necho "$PRZEJECIA_SSH_HOST $*"\n')
+            os.chmod(fake, 0o755)
+            env = {k: v for k, v in os.environ.items() if k != "PRZEJECIA_SSH_HOST"}
+            env["PATH"] = d + ":" + env["PATH"]
+            for extra, host in (({}, "docker-op"), ({"PRZEJECIA_SSH_HOST": "docker"}, "docker")):
+                out = subprocess.run([os.path.join(HERE, "ct103-weekly")], env={**env, **extra},
+                                     capture_output=True, text=True).stdout
+                self.assertEqual(out.split(), [host, ".ai/modules/glos/kod/przejecia.py", "--cron"])
 
