@@ -320,7 +320,7 @@ class NeverInstalled(unittest.TestCase):  # HOM-1379
         """The script against a fake gh and ssh; every stack with a manifest is `ok` in drift."""
         pr = {"number": 7, "state": "MERGED", "headRefOid": SHA, "body": "",
               "labels": [{"name": n} for n in labels]}
-        drift = {"components": [{"name": n, "state": "ok"} for n in ("homepage", "bramka", "glos")]}
+        drift = {"components": [{"name": n, "state": "ok"} for n in ("homepage", "bramka", "glos", "docker")]}
         with tempfile.TemporaryDirectory() as d:
             gh, ssh = Path(d) / "gh", Path(d) / "ssh"
             gh.write_text("#!%s\nimport sys\na = ' '.join(sys.argv[1:])\n"
@@ -345,6 +345,21 @@ class NeverInstalled(unittest.TestCase):  # HOM-1379
                  ".ai/platform/engine/bramka/kod/utworz-ct.sh", ".ai/modules/glos/kod/przejecia.py",
                  "deploy/stary/managed-settings.json"]  # a stack dir that no longer exists
         self.assertEqual(self.run_fake(["do-wdrożenia"], paths, ["--uzgodnij"]), "#7 +wdrożone -do-wdrożenia")
+
+    def test_reconcile_drops_the_label_of_ct_creation_scripts(self):  # HOM-2022 A1
+        paths = [".ai/infra/compute/krytyczne/kod/ct/setup.sh", ".ai/infra/compute/krytyczne/kod/utworz-ct.sh",
+                 ".ai/infra/compute/docker/kod/instaluj-docker-apt.sh", ".ai/infra/compute/docker/kod/README.md",
+                 ".ai/platform/engine/bramka/kod/ct/setup.sh", ".ai/platform/engine/bramka/kod/utworz-ct.sh"]
+        self.assertEqual(self.run_fake(["do-wdrożenia"], paths, ["--uzgodnij"]), "#7 +wdrożone -do-wdrożenia")
+        only = [".ai/infra/compute/krytyczne/kod/ct/setup.sh"]  # a stack without a manifest
+        self.assertEqual(self.run_fake(["do-wdrożenia"], only, ["--uzgodnij"]), "#7 -do-wdrożenia")
+
+    def test_hand_run_setup_of_a_running_host_keeps_the_label(self):  # HOM-2022 A2
+        pr = {"state": "MERGED", "headRefOid": SHA, "labels": [{"name": "do-wdrożenia"}]}
+        for path in (".ai/infra/compute/iphone-kopia/kod/ct/setup.sh",  # no utworz-ct.sh: rerun by hand
+                     ".ai/infra/compute/krytyczne/kod/ct/panel-3000.service"):
+            got = pe.desired(pr, [f(path)], [], [])
+            self.assertEqual(got.get("wdrozenie", {"do-wdrożenia"}), {"do-wdrożenia"}, path)
 
     def test_setup_sh_waits_for_wdrozone(self):  # HOM-1404: it is rerun by hand, drift cannot see that
         with tempfile.TemporaryDirectory() as d:
