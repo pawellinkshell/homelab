@@ -4,7 +4,7 @@ description: Flow of observability read models, Homepage tiles, Gatus/Home Assis
 domain: platform
 code_refs: []
 docs: [.ai/domains/README.md, .ai/platform/standards/handoff/README.md]
-generated: {by: gemini/homelab, at: 2026-12-23T16:30:00Z}
+generated: {by: gemini/homelab, at: 2026-12-23T15:17:15Z}
 stale_after: "2027-03-06"
 ---
 # Flow: monitoring & alerts (Obserwacja)

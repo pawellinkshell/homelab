@@ -4,7 +4,7 @@ description: Module paperless - document archive (Paperless-ngx with OCR, import
 parent: papers-and-money
 code_refs: [.ai/modules/paperless/kod/**]
 docs: [.ai/modules/paperless/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-23T16:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-23T15:17:15Z}
 stale_after: "2027-03-04"
 ---
 # Module: paperless
@@ -17,11 +17,10 @@ Tier 2 module of domain [papers-and-money](okf:domains/papers-and-money) (contex
 - Files in `/mnt/crucial/dokumenty/`: `media` (originals + archive), `consume` (import; subfolders become tags), `eksport` (nightly export), `do-konwersji` + `oryginaly` (`konwerter`: ZIP, pptx, Pages → PDF through `gotenberg`), `do-druku` (ASN sticker PDFs). OCR `pol+eng`; file names `year/correspondent/type – title`. [compose `webserver.volumes`, `konwerter.volumes`, `PAPERLESS_FILENAME_FORMAT`]
 - Barcodes on all pages: `ASN00042` sets the ASN, `PATCHT` splits, `TAG:<name>` adds a tag; barcode pass at 150 dpi and OCR guard 150 Mpx (HOM-358); every import passes `pre-consume/zmniejsz.py` first (HOM-361, fail-open). [compose `PAPERLESS_CONSUMER_*`, `PAPERLESS_PRE_CONSUME_SCRIPT`]
 - Memory and batch jobs: `webserver` 2g (reservation 512m), `terminy`/`gotenberg`/`tika` 768m, the rest small; Paperless batch crons skip 01:30–05:00 (train `5 0,5-23`, index 23:30, sanity Sun 05:30, empty trash 05:45, HOM-542). [compose `mem_limit`, `PAPERLESS_*_TASK_CRON`]
-- Sidecar `terminy`: deadline rules, Claude step (`TERMINY_CLAUDE` on, 30 calls/day + 40 for the backlog), OCR step (`TERMINY_OCR_AI` off), receipt step (`TERMINY_PARAGONY` on), dates from file names. Detail card: [paperless-terminy](../../okf/paperless-terminy.md); read it only for `.ai/modules/paperless/kod/terminy/**` or the `consume/poczta` flow. [compose `terminy.environment`]
+- Sidecar `terminy`: deadline rules, Claude step (`TERMINY_CLAUDE` on, 30 calls/day + 40 for the backlog), OCR step (`TERMINY_OCR_AI` off), receipt step (`TERMINY_PARAGONY` on), dates from file names; publishes counts in `/opt/pub/paperless/summary.json` (HOM-1994). Detail card: [paperless-terminy](../../okf/paperless-terminy.md); read it only for `.ai/modules/paperless/kod/terminy/**` or the `consume/poczta` flow. [compose `terminy.environment`]
 - MCP (HOM-165): `pvliesdonk/paperless-mcp`, read only by three locks: account `mcp` with view perms (`konto-podgladu.py`), `PAPERLESS_MCP_TOOLS_ALLOW` (read tools only), one bearer token per client in `sekrety/mcp/tokens.toml`. Stateless. [compose `mcp`]
 - Accounts and schema: `schemat.py` (types, tags, inbox tag `skrzynka`), `terminy-schemat.py`, `dopasowanie-schemat.py` (field `Firefly`, tag `firefly`), `konto-podgladu.py` (account profiles `ha`, `mcp`, `bramka` view only, `dopasowanie` also `change_document`; resets perms on every run). All run as `manage.py shell` in `webserver` and create only missing items. Counts: Django `Document.objects` includes versions (Paperless 3.x); the API lists root documents only (2026-11-13: 435 vs 303). [`.ai/modules/paperless/kod/konto-podgladu.py:18-32`; README „Schemat porządku”]
 - Events: emits `paperless.document.consumed`, `paperless.deadline.updated`, `paperless.receipt.read`, `paperless.export.done`; consumes `mail.attachment.saved`, `scan.uploaded`, `finance.transaction.matched`. Carriers: [events.yaml](@/agent/events.yaml); the other side and the documents–finance cycle: the domain `wiring.yaml`. [compose mounts; `.ai/modules/paperless/agent/events.yaml`]
-- Published summary (HOM-1994): after every pass `terminy` replaces `/opt/pub/paperless/summary.json` (temp file and rename; its only mount under `/opt/pub`): archive size, overdue and 30-day counts, the nearest date, write state, names of failed steps, receipt counters. No title, sender, amount, action, id or error text goes in. A failed pass keeps the old `generated_at` and adds `error`, so readers show no numbers. Readers: tile „Stan modułów”, hoststats `term_state` (summary line, „Do zrobienia dla mnie”, `/api/terminy/ha`), which needs the row labels as they are. `stan/` stays private except for the mounts in [DEPLOY.md](@/deploy/DEPLOY.md). [`.ai/modules/paperless/kod/terminy/terminy.py` `summary`; `module.yaml` `publish`, `tile`]
 - Secrets: `/opt/paperless/.env` (600, names in `.env.example`), `sekrety/` (tokens of accounts `terminy`, `ha`, `mcp`, MCP client tokens, Claude subscription token). PDF passwords sit in plain text in the DB and the export. Standard: [secrets](okf:platform/standards/secrets). [`.ai/modules/paperless/kod/manifest.json` description; README „PDF-y z hasłem”]
 - Backup: DB, index and `stan/` on the CT 101 disk (nightly vzdump `all=1`); `/mnt/crucial/dokumenty` nightly to PBS `host/documents-auto` (keep 14 daily, 8 weekly, 12 monthly) right after a fresh `document_exporter`, and in the offsite copy. No `pg_dump`. Standard: [backup](okf:platform/standards/backup). [`module.yaml` `backup`; `.ai/platform/services/nightly-backup/kod/immich-pbs-backup` `before_paperless_export`]
 - Monitoring: Gatus „Paperless-ngx” (`:8000`) and „Paperless dla Claude (MCP)” (`:8130/health`); smoke `paperless` (API, wyszukiwanie, MCP, MCP bez tokenu); Homepage tiles in [generated.md](@/generated.md). [Gatus config of the start panel; `.ai/modules/paperless/module.yaml:3-6`]
@@ -37,7 +36,7 @@ Loaded by path, one unit of work each (not Claude Code skills):
 ## Glossary
 - consume: import folder (subfolder name = tag). ASN: archive serial number from an `ASN00042` sticker. skrzynka: inbox tag.
 - konwerter: our container that turns ZIP, pptx and Pages files into PDF through `gotenberg`.
-- terminy: our sidecar (deadlines, Claude, OCR, receipts), state in `/opt/paperless/stan`.
+- terminy: our sidecar, state in `/opt/paperless/stan`.
 
 ## Do
 - Change the stack in `.ai/modules/paperless/kod/`, then deploy per [DEPLOY.md](@/deploy/DEPLOY.md); update [paperless-terminy](../../okf/paperless-terminy.md) in the same PR when `terminy` changes.

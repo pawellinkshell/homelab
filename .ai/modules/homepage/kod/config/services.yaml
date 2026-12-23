@@ -257,6 +257,7 @@
         description: "Polisy, raty, opłaty: terminy z treści dokumentów (reguły, bez AI) · kliknij, aby zobaczyć listę w Paperless; liczby są w kafelku „Stan modułów” · po sprawie zaznacz w dokumencie „Załatwione”"
         lan: 192.168.51.12:8000
         tailscale: docs.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.12:8000
     - Hasła do PDF-ów:
         icon: mdi-lock-open-variant
         href: http://192.168.51.12:8000/workflows

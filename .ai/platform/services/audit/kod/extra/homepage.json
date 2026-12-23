@@ -285,7 +285,7 @@
      "homepage (hoststats)",
      "CT 109 krytyczne",
      "8080",
-     "tylko link; liczby: /opt/pub/paperless/summary.json → metryki → /api/moduly (ogólny kafelek)",
+     "tylko link + siteMonitor; liczby: /opt/pub/paperless/summary.json → metryki → /api/moduly (ogólny kafelek)",
      "—",
      "—",
      "app-deploy homepage · obraz: Renovate",

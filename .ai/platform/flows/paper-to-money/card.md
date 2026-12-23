@@ -4,7 +4,7 @@ description: Flow from incoming mail and scanned documents through Paperless OCR
 domain: papers-and-money
 code_refs: []
 docs: [.ai/domains/README.md, .ai/modules/firefly/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-23T16:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-23T15:17:15Z}
 stale_after: "2027-03-06"
 ---
 # Flow: paper → money (Papier → pieniądze)
