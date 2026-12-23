@@ -118,7 +118,7 @@ services:
       # base/<bank>.json (sessions, account map; 600) and run/<bank>/config.json (dated copy).
       - ./importer/eb:/import/eb
       - importer_jobs:/jobs
-      # Outcome for the Homepage tile (hoststats mounts it read-only).
+      # Outcome of the run, read by summary.py (HOM-1993); stays in CT 101.
       - ./stan:/stan
       - /etc/localtime:/etc/localtime:ro
     command: ["python", "-u", "/app/eb_sync.py"]

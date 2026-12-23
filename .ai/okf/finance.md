@@ -4,7 +4,7 @@ description: Household ledger fed by banks, plus partner settlements.
 domain: papers-and-money
 code_refs: [.ai/modules/firefly/kod/.env.example, .ai/modules/firefly/kod/README.md, .ai/modules/firefly/kod/cron.py, .ai/modules/firefly/kod/test_cron.py, .ai/modules/firefly/kod/docker-compose.yml, .ai/modules/firefly/kod/manifest.json, .ai/modules/firefly/kod/ts-config/**, .ai/modules/firefly/kod/finanse/**]
 docs: [.ai/modules/firefly/kod/README.md, .ai/modules/spliit/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-23T18:05:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-23T18:28:02Z}
 stale_after: "2027-02-11"
 ---
 # Finance: Firefly III, Data Importer, Spliit
@@ -40,4 +40,4 @@ The Firefly stack is module [firefly](okf:modules/firefly) (contract, events, ag
 - Never write a Spliit group id or receipt amounts/items into the repo, Linear or a PR; the group id is a bearer secret.
 
 ## Check
-- Homepage finance tile (bank-sync state); `docker compose ps` in `/opt/firefly`.
+- Homepage tile „Stan modułów”, part „Finanse” (published state); `docker compose ps` in `/opt/firefly`.

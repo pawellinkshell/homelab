@@ -1,6 +1,6 @@
 ---
 name: bank-consent
-description: Saves a new bank or a renewed Enable Banking consent after the owner's import in the Data Importer, and clears the statement copies that import brings; run when a bank tile shows a consent to renew, a new bank was linked, or a consent did not save itself.
+description: Saves a new bank or a renewed Enable Banking consent after the owner's import in the Data Importer, and clears the statement copies that import brings; run when the „Stan modułów” tile shows a consent to renew, a new bank was linked, or a consent did not save itself.
 ---
 
 # Procedure: new bank or renewed consent
@@ -8,7 +8,7 @@ description: Saves a new bank or a renewed Enable Banking consent after the owne
 Unit of work: the consent part of `bank-sync` (`.ai/modules/firefly/kod/eb_sync.py` `adopt_new`, `drop_copies`, `adopt`). Module card: [card.md](@/card.md); host and access: [CT 101](okf:infra/compute/docker). Commands run in CT 101 in `/opt/firefly`.
 
 ## When
-- The Homepage tile „Enable Banking — panel” shows ⚠️ (14 days before `zgoda_do`) or ❌ (consent expired); a consent lasts 89 days. [`.ai/modules/firefly/kod/README.md` „Gdzie widać stan”]
+- The row „Zgody banków” of the Homepage tile „Stan modułów”, part „Finanse”, shows ⚠️ (14 days before `zgoda_do`) or ❌ (consent expired); a consent lasts 89 days. [`.ai/modules/firefly/kod/README.md` „Gdzie widać stan”]
 - The owner linked a new bank, or the morning run after a renewal did not log „zgoda <bank>: …” as saved. [`.ai/modules/firefly/kod/README.md` „Dzienne pobieranie z banków”]
 
 ## Steps

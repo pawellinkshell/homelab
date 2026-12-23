@@ -1,10 +1,10 @@
 ---
 type: Module
-description: Spliit stack, receipts page paragony (split, Do Spliit, month view, Spliit tile) and currency at the gates.
+description: Spliit stack, receipts page paragony (split, Do Spliit, month view, Spliit state) and currency at the gates.
 domain: papers-and-money
 code_refs: [.ai/modules/firefly/kod/paragony.py, .ai/modules/firefly/kod/split_engine.py, .ai/modules/firefly/kod/test_split_engine.py, .ai/modules/firefly/kod/paragony.js, .ai/modules/firefly/kod/test_paragony.py, .ai/modules/spliit/kod/**]
 docs: [.ai/modules/spliit/kod/README.md, .ai/modules/firefly/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-23T18:05:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-23T18:28:02Z}
 stale_after: "2027-02-23"
 ---
 # Finance: Spliit and the receipts page (paragony)

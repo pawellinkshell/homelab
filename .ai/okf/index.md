@@ -162,7 +162,7 @@ Generated from the cards' front matter by `.ai/platform/engine/okf/kod/indeks.py
 * [finance-bank-sync](finance-bank-sync.md) - bank-sync extras after each pull: balance check, consents and history copies, own transfers, run lock.
 * [finance-documents](finance-documents.md) - dokumenty container: linking mail documents, attachments and receipt scans to Firefly transactions, Paperless backlinks, nakladka column.
 * [finance-loans](finance-loans.md) - Loans page behind the Firefly login: kredyty.py state file, contract terms on the host, contract linking in Paperless.
-* [finance-receipts](finance-receipts.md) - Spliit stack, receipts page paragony (split, Do Spliit, month view, Spliit tile) and currency at the gates.
+* [finance-receipts](finance-receipts.md) - Spliit stack, receipts page paragony (split, Do Spliit, month view, Spliit state) and currency at the gates.
 * [mail](mail.md) - Read-only local archive of private mailboxes: mbsync, accounts, webmail, deploy; triage, city break and cleanup in narrower cards.
 * [mail-cleanup](mail-cleanup.md) - Manual source cleanup of mailboxes (sprzatanie.py): IMAP MOVE of approved bulk domains to the provider Trash.
 * [mail-odsiew](mail-odsiew.md) - odsiew triage of the mail archive: labels, rule tree, Jev, reports, summaries, subscriptions, rule review, documents and PDFs for Paperless and Firefly.
