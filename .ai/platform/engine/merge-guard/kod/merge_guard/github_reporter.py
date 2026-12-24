@@ -41,7 +41,7 @@ import subprocess
 import time
 
 from . import engine, tryb
-from .model import Action, Stage
+from .model import PREFLIGHT_DETAIL, Action, Stage, State
 from .sources import CHECKLIST_MARKER
 
 NAME = "merge-guard"
@@ -220,6 +220,11 @@ def outcome(facts, decision, row):
         status, conclusion, title = "completed", "success", "Wszystkie bramy zaliczone"
     else:
         status, conclusion, title = "in_progress", None, "W toku: " + _next(row)
+    # HOM-1947: the round is spent without a review; say why (the full findings are in the log)
+    if conclusion in ("failure", "action_required") and any(
+            r.sha == facts.sha and r.state == State.FAIL and r.detail.startswith(PREFLIGHT_DETAIL)
+            for r in facts.results):
+        title += " (pr-review kod 8: formularz PR-a albo etap 2, recenzja nie ruszyła)"
     lines = ["%s: %s" % kv for kv in stage_rows(row)]
     lines += ["Klasa: %s, rundy: %s" % (row.get("klasa") or "?", _rounds(row)),
               "Następna akcja: " + _next(row)]

@@ -23,7 +23,8 @@ as it is):
                         or --wdrozone, as does a build input or Dockerfile unless drift shows
                         every image rebuilt from a commit with the PR's merge (HOM-1400). The never
                         installed files (HOM-1379, never_installed()) and content-free stack moves
-                        (HOM-1578) do not hold the label
+                        (HOM-1578) and pr-flow scripts run from the repo (HOM-2021, REPO_RUN) do not
+                        hold the label
 
 Usage:
     .ai/platform/engine/pr-flow/kod/pr-etykiety 481 482          # compute and set
@@ -169,6 +170,17 @@ def creation_only(f, rel, root=REPO):
             or (rel == "ct/setup.sh" and (root / f["filename"]).parents[1].joinpath("utworz-ct.sh").is_file()))
 
 
+# files outside a manifest that run from the repo checkout, per stack dir (HOM-2021)
+# shortcut: listed by name, so a new one keeps the label until added here
+REPO_RUN = {"pr-flow": ("affected-paths", "automerge", "etap2", "etykiety.py", "ewaluacja_pr.py", "klasy.json",
+                        "kryteria-dowody", "linear", "macierz", "owner-inbox", "podziel-pr", "pr-etykiety",
+                        "pr-review", "pr-utworz", "recenzja-b")}
+
+
+def repo_run(name, rel):
+    return rel in REPO_RUN.get(name, ()) or (name == "pr-flow" and rel.startswith("dane-testowe/"))
+
+
 def never_installed(f, rel, root=REPO):
     """A file outside a manifest that no deploy puts on a host (HOM-1379)."""
     base = rel.rsplit("/", 1)[-1]
@@ -191,7 +203,8 @@ def compared(f, name, rel):
 def deploy_dirs(files, root=REPO):
     """Stacks of which the PR changes something that ends up on a host (HOM-1347)."""
     return {name for f, name, rel, entry, listed, _present in stack_files(files, root)
-            if compared(f, name, rel) or rel in UNPROVEN.get(name, ()) or (listed and (entry or not (repo_only(rel) or creation_only(f, rel, root))))}
+            if compared(f, name, rel) or rel in UNPROVEN.get(name, ()) or (listed and (entry or not (
+                repo_only(rel) or repo_run(name, rel) or creation_only(f, rel, root))))}
 
 
 def rebuilt(drift, name, services, contains):
@@ -212,7 +225,7 @@ def drift_blind(files, root=REPO, proven=lambda name, services: False):
             services = entry.get("build") or []
             if (services or is_dockerfile(rel)) and not proven(name, services):
                 return True
-        elif present and rel != "manifest.json" and not (compared(f, name, rel) or never_installed(f, rel, root)):
+        elif present and rel != "manifest.json" and not (compared(f, name, rel) or repo_run(name, rel) or never_installed(f, rel, root)):
             # same path inside the stack and no edit: a new name or an edited link may need a copy
             if not (am.stack_move(f) and f.get("changes") == 0
                     and f["previous_filename"] == "deploy/%s/%s" % (name, rel)):

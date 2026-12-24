@@ -1,6 +1,6 @@
 # Agent contract of module zdrowie (HOM-867 T6.13, HOM-999, D7). Copied from
 # the old service folder's agent.yaml (removed in HOM-1457) and tidied: context points at the
-# module and domain files. This file wins over the old one (HOM-928). Class B stack (pve-op
+# module files. This file wins over the old one (HOM-928). Class B stack (pve-op
 # [apps], .ai/platform/engine/pr-flow/kod/klasy.json `stosy`); module cards are class A.
 service: zdrowie
 kind: service
@@ -8,11 +8,10 @@ domain: personal-data
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
+  - .ai/modules/zdrowie/agent/AGENT.md
   - .ai/modules/zdrowie/card.md
   - .ai/modules/zdrowie/generated.md
   - .ai/modules/zdrowie/deploy/DEPLOY.md
-  - .ai/domains/personal-data/card.md
-  - .ai/domains/personal-data/wiring.yaml
   - .ai/okf/backup.md     # shared backup facts
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)

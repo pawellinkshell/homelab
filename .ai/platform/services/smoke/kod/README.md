@@ -159,7 +159,7 @@ python3 .ai/platform/services/smoke/kod/smoke.py immich     # jeden stos
 python3 .ai/platform/services/smoke/kod/smoke.py --list     # stosy i testy
 ```
 
-Każdy test kończy się wynikiem ✅, ❌, ⏭️ albo ⚠️. ⏭️ oznacza, że brakuje tokenu tylko do odczytu albo znanego obiektu. ⚠️ to stan całego hosta, a nie testowanego stosu (pamięć i dysk CT 101 ≥ 85 %): widać go w wyniku i na kafelku, ale nie jest ❌, więc niczego nie wycofuje ([HOM-551](https://linear.app/pawel-linkshell-homelab/issue/HOM-551)). Kod wyjścia 0 oznacza brak ❌, a 1 co najmniej jeden ❌. Skrypt niczego nie zapisuje w usługach.
+Każdy test kończy się wynikiem ✅, ❌, ⏭️ albo ⚠️. ⏭️ oznacza, że brakuje tokenu tylko do odczytu albo znanego obiektu. Cztery testy `bramka` na porcie `:8206` (ha-admin i webhook HA) działają tylko z CT 103: gdzie indziej dają ⏭️, bo zapora CT 104 odrzuca ten port ([HOM-354](https://linear.app/pawel-linkshell-homelab/issue/HOM-354), [HOM-1939](https://linear.app/pawel-linkshell-homelab/issue/HOM-1939)); w CT 103 odmowa połączenia to nadal ❌. ⚠️ to stan całego hosta, a nie testowanego stosu (pamięć i dysk CT 101 ≥ 85 %): widać go w wyniku i na kafelku, ale nie jest ❌, więc niczego nie wycofuje ([HOM-551](https://linear.app/pawel-linkshell-homelab/issue/HOM-551)). Kod wyjścia 0 oznacza brak ❌, a 1 co najmniej jeden ❌. Skrypt niczego nie zapisuje w usługach.
 
 | Stos | Co sprawdza |
 |---|---|

@@ -24,6 +24,11 @@ do pliku rund linię `<PR> B <sha> HOM-xx panel <czas UTC>`.
   i scala. Recenzja A, CI, `run_checks`, ewaluacja i K1–K3 dalej muszą przejść. Odrzucenie nie
   zużywa rundy i nie podnosi limitu rund.
 * `automerge` czyta ten sam plik roota. Linia w pliku innego użytkownika niczego nie odrzuca.
+* `automerge` przyjmuje odrzucenie tylko wtedy, gdy przebieg recenzji B ma stan `failed` wyłącznie
+  przez werdykt: wszystkie wcześniejsze kroki zielone, zapisana recenzja dotyczy tego PR-a i tego
+  commita, ma wiersz `B*` z FAIL i kończy się `VERDICT: fail`, bez wiersza `S*` (niepełna recenzja
+  lub czerwone `run_checks`). Timeout, błąd kroku, brak albo ucięty werdykt nadal blokują
+  ([HOM-2024](https://linear.app/pawel-linkshell-homelab/issue/HOM-2024)).
 * Bez panelu: dopisz linię ręcznie w CT 103 (`echo "<PR> B <sha> HOM-xx powód" >> /etc/homelab/merge-guard-rundy`).
 * Odrzucenie podlega tym samym zasadom co rundy: zły albo użyty kod nic nie zapisuje, 5 złych kodów
   blokuje obie strony na 15 min.

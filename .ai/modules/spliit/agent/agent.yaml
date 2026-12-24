@@ -8,11 +8,10 @@ domain: papers-and-money
 model: sonnet          # pinned (skill model-routing); opus for design work
 effort: medium
 context:
+  - .ai/modules/spliit/agent/AGENT.md
   - .ai/modules/spliit/card.md
   - .ai/modules/spliit/generated.md
   - .ai/modules/spliit/deploy/DEPLOY.md
-  - .ai/domains/papers-and-money/card.md
-  - .ai/domains/papers-and-money/wiring.yaml
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:

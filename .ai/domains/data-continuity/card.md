@@ -4,7 +4,7 @@ description: Domain card of data-continuity (Ciągłość danych) - context back
 domain: data-continuity
 code_refs: []
 docs: [.ai/domains/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T17:36:32Z}
+generated: {by: claude-code/homelab, at: 2026-12-24T01:21:36Z}
 stale_after: "2027-03-04"
 ---
 # Domain: data-continuity
@@ -24,7 +24,7 @@ Tier 1 domain of the modular monolith (format: [okf-format](../../okf-format.md)
 
 ## Glossary
 - noc: one nightly backup run, about 01:00-04:47, while ASUS is awake.
-- krok: one step of the night (wake, dumps, vzdump, pxar, offsite, shutdown); started, done or failed.
+- krok: one step of the night (wybudzenie, vzdump, kopia, sprawdzenie, poza-domem); started, done or failed.
 - noc sprawdzona: the night has every step done without error (invariants noc-kompletna, noc-bez-bledow).
 - retencja: kept copies, 14 daily / 8 weekly / 12 monthly.
 - odtworzenie: a restore test of one guest from PBS (HOM-18); the domain file says „not yet an event”, while `.ai/platform/services/nightly-backup/agent/events.yaml` has `backup.restore.tested` (HOM-479); open as HOM-945.

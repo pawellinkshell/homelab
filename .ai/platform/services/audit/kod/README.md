@@ -6,7 +6,7 @@ Zakładka „Audyt” panelu [Homepage](../../../../modules/homepage/kod/README.
 |---|---|---|
 | Kontekst | `audyt/context.html` | C4 poziom 1: rodzina, właściciel, homelab i usługi spoza domu |
 | Kontenery i adresy | `audyt/containers.html` | C4 poziom 2: maszyny, CT i VM z adresami, Tailscale, kto z kim się łączy, tabela adresów |
-| Wdrożenia i klasa C | `audyt/factory.html` | plan [HOM-579](https://linear.app/pawel-linkshell-homelab/issue/HOM-579) (etapy 1–6), tablica: każdy folder `deploy/` z lampkami wdrożenie, smoke, wycofanie, start po scaleniu, kto scala dziś i po planie; tabela „Kto scala które pliki” (reguły `automerge`). Dawny diagram „Ciemna fabryka” jest teraz w `cases.html#fabryka` (manifest ma limit 40 plików). Na telefonie (< 640 px) wiersze obu tabel są kartami |
+| Wdrożenia i klasa C | `audyt/factory.html` | plan [HOM-579](https://linear.app/pawel-linkshell-homelab/issue/HOM-579) (etapy 1–6), tablica: każdy folder `deploy/` z lampkami wdrożenie, smoke, wycofanie, start po scaleniu, kto scala dziś i po planie (kontrola smoke „NOP: …” nie liczy się, bo zawsze daje SKIP); tabela „Kto scala które pliki” (reguły `automerge`). Dawny diagram „Ciemna fabryka” jest teraz w `cases.html#fabryka` (manifest ma limit 40 plików). Na telefonie (< 640 px) wiersze obu tabel są kartami |
 | Przypadki użycia | `audyt/cases.html` (każdy przypadek pod `#id`, np. `cases.html#nocna-kopia`; droga zmiany pod `#fabryka`) | po jednym diagramie sekwencji: nowa usługa, Renovate, nocna kopia, dokument z maila, polecenie na hoście, prośba do właściciela |
 | Harmonogram | `audyt/schedule.html` | doba (wykres Gantta według hostów) i tydzień, zadania co kilka minut |
 | Luki i rozbieżności | `audyt/gaps.html` | rodzaje luk, obszary z ich liczbą, lista z filtrem |

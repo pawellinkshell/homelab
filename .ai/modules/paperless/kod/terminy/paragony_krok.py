@@ -34,7 +34,6 @@ Off unless TERMINY_PARAGONY=1. Stage 3 (monthly view) and 4 (split with the part
 read BAZA (tables documented in .ai/modules/firefly/kod/README.md „Paragony”); stage 4 also reads the receipt
 photos this step writes to ZDJECIA.
 """
-import base64
 import datetime
 import json
 import math
@@ -360,10 +359,7 @@ def zdjecia(db, stan, pobierz=o.pobierz, limit=ZDJECIA_NA_PRZEBIEG):
 def wiadomosc(obrazy_):
     naglowek = (f"Paragon: {len(obrazy_)} "
                 + ("obraz." if len(obrazy_) == 1 else "obrazy, kolejne fragmenty z góry na dół."))
-    tresc = [{"type": "text", "text": naglowek}] + [
-        {"type": "image", "source": {"type": "base64", "media_type": m, "data": base64.b64encode(b).decode("ascii")}}
-        for m, b in obrazy_]
-    return json.dumps({"type": "user", "message": {"role": "user", "content": tresc}}) + "\n"
+    return o.wiadomosc_z_obrazami(naglowek, obrazy_)
 
 
 def wolaj(system, tresc, run=subprocess.run):

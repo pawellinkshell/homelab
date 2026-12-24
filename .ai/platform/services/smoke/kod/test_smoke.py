@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.error
 import urllib.parse
 from unittest import mock
 
@@ -846,6 +847,9 @@ class HaWebhookGate(unittest.TestCase):
         auth = mock.patch.object(smoke, "bramka_auth", return_value={"Authorization": "Bearer t"})
         auth.start()
         self.addCleanup(auth.stop)
+        ip = mock.patch.object(smoke, "own_ip", return_value=smoke.CT103_IP)
+        ip.start()
+        self.addCleanup(ip.stop)
 
     def answer(self, status, mark=True):
         body = smoke.BRAMKA_MARK + b": x" if mark else b""
@@ -864,6 +868,33 @@ class HaWebhookGate(unittest.TestCase):
 
     def test_check_runs_in_bramka_group(self):
         self.assertIn("ha webhook poza listą", [n for n, _ in smoke.STACKS["bramka"]])
+
+
+class HaAdminHost(unittest.TestCase):
+    """HOM-1939: 104.fw closes :8206 (HOM-354), so off CT 103 its four checks are SKIP, on CT 103 FAIL."""
+
+    NAMES = ("ha-admin odczyt", "ha-admin poza listą", "ha-admin dozwolone", "ha webhook poza listą")
+
+    def rows(self, ip):
+        checks = [c for c in smoke.STACKS["bramka"] if c[0] in self.NAMES]
+        refused = urllib.error.URLError(ConnectionRefusedError())
+        with mock.patch.dict(smoke.STACKS, {"bramka": checks}), \
+             mock.patch.object(smoke, "own_ip", return_value=ip), \
+             mock.patch.object(smoke, "bramka_auth", return_value={}), \
+             mock.patch("urllib.request.OpenerDirector.open", side_effect=refused) as sent:
+            return smoke.run(["bramka"]), sent
+
+    def test_off_ct103_is_skip_and_sends_nothing(self):
+        # A1
+        rows, sent = self.rows("192.168.51.16")
+        self.assertEqual([r["result"] for r in rows], ["SKIP"] * 4, rows)
+        self.assertTrue(all("tylko z CT 103" in r["detail"] for r in rows), rows)
+        sent.assert_not_called()
+
+    def test_refused_connection_on_ct103_stays_fail(self):
+        # A2
+        rows, _ = self.rows(smoke.CT103_IP)
+        self.assertEqual([r["result"] for r in rows], ["FAIL"] * 4, rows)
 
 
 class Logowanie(unittest.TestCase):

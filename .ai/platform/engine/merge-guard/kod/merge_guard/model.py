@@ -1,4 +1,5 @@
 """Facts, states and actions of merge-guard (HOM-811). Data only, no I/O."""
+import re
 from dataclasses import dataclass
 from enum import Enum
 from typing import Optional
@@ -17,6 +18,8 @@ class State(str, Enum):
 # HOM-1188: the detail of a `nieznane` that is pr-review's own run limit (exit 5). Stored as
 # `nieznane`, not as a new State: a reverted engine would drop that and wait on the head for ever.
 RUN_LIMIT_DETAIL = "pr-review run limit (exit 5)"
+PREFLIGHT_DETAIL = "pr-review exit 8"  # form findings or stage 2: no review run (HOM-1947)
+CLOSES = re.compile(r"\bCloses\s+(HOM-\d+)\b", re.I)  # the issue of the PR body (HOM-1020)
 
 
 class Stage(str, Enum):
