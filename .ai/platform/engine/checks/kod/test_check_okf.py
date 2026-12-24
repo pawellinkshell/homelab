@@ -828,6 +828,29 @@ class Leaf(ServiceFolders):
         self.assertEqual(len(errors), 1, errors)
         self.assertIn("Polish letters", warnings[0])
 
+    def sized(self, chars, head=""):
+        """leaf_sizes of a module whose start context has exactly this many characters."""
+        base = c.leaf_sizes(self.module(card=head + "a"))[2]["m"][0]
+        errors, _, sizes = c.leaf_sizes(self.module(card=head + "a" * (chars - base + 1)))
+        self.assertEqual(sizes["m"][0], chars)
+        return errors, sizes["m"][1]
+
+    def test_character_limit_boundary(self):  # English text: the token limit is not reached
+        for delta, fails in ((-1, 0), (0, 0), (1, 1)):
+            with self.subTest(delta=delta):
+                errors, tokens = self.sized(c.LEAF_CHARS + delta)
+                self.assertLess(tokens, c.LEAF_TOKENS)
+                self.assertEqual(["start context" in e for e in errors], [True] * fails)
+
+    def test_token_limit_boundary(self):  # Polish text, 1.8 characters a token: the character limit is not reached
+        for delta, fails in ((-1, 0), (0, 0), (1, 1)):
+            with self.subTest(delta=delta):
+                chars = int((c.LEAF_TOKENS + delta) * 1.8)
+                self.assertLess(chars, c.LEAF_CHARS)
+                errors, tokens = self.sized(chars, head="\u0105" * 200)
+                self.assertEqual(tokens, c.LEAF_TOKENS + delta)
+                self.assertEqual(["start context" in e for e in errors], [True] * fails)
+
     def test_left_out_file_fails(self):
         errors, _, _ = c.leaf_sizes(self.module(card="a" * 60000))
         self.assertTrue(any("leaves a context file out" in e for e in errors), errors)
