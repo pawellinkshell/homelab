@@ -22,18 +22,18 @@ mode = "trial"
 #   components  deploy, deploy-rollback
 #   targets     run-unit, restart, mkdir-app ("pve" or a guest number)
 #   ops         every other changing op, by name
-#   whole_ct    snapshot, apt-upgrade: they act on a whole guest, so on every stack in it
-# whole_ct is not set yet: who may run these is the owner's decision (HOM-2011). Until then trial
-# logs each such call as undecided.
+#   whole_ct    snapshot, apt-upgrade: act on every stack of a guest; platform only (owner, 2026-12-23)
 [callers.platform]          # platform agent: keys of CT 103, CT 104 and the owner's laptop
 stacks = ["*"]
 components = ["*"]
 targets = ["*"]
 ops = ["self-update", "ha-zdania", "asus-poweroff"]
+whole_ct = ["*"]
 
 [callers.renowacja]         # homelab-renowacja in CT 103 (wdroz.py); needs its own key, until then it is `platform`
 stacks = ["*"]
 components = ["*"]
+whole_ct = []
 
 [deploy]
 # Components that `deploy` may install from origin/main (deploy/<name>/manifest.json).

@@ -4,7 +4,7 @@ description: Hygiene review: .ai/platform/engine/higiena/kod scan (duplicates, o
 domain: agent-factory
 code_refs: [.ai/platform/engine/higiena/kod/higiena, .ai/platform/engine/higiena/kod/test_higiena.py, .ai/infra/compute/claude/kod/ct103-higiena.timer, .ai/platform/engine/higiena/kod/po_scaleniu.py, .ai/platform/engine/higiena/kod/test_po_scaleniu.py, .ai/platform/engine/orca/kod/promocja-uwag, .ai/platform/engine/orca/kod/test_promocja_uwag.py, .ai/orca/workflows/promocja-uwag.yaml]
 docs: [.ai/platform/standards/handoff/README.md, .ai/infra/compute/claude/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-21T11:19:07Z}
+generated: {by: claude-code/homelab, at: 2026-12-23T22:21:12Z}
 stale_after: "2027-02-21"
 ---
 # Hygiene review
@@ -27,3 +27,12 @@ Same job, last step, detection only like the scan above but with no model and no
 - Backlog: findings about PRs merged before `AUDYT_OD` (2026-12-01T00:00Z) get no issue, only a PR list in the weekly summary (first live scan 2026-12-01: 186 = 50 (a) + 136 (b), all backlog).
 - Dry runs: `skanuj [--json]` prints findings and writes nothing; `cykl --proba` prints the issues and summary it would write. Exit 0 done, 1 a Linear write failed, 2 usage, 3 GitHub unreadable.
 - Fixing a finding (deploy, review, label, revert) is never done by the audit: a separate task.
+
+### Closing a `bez-recenzji` finding (HOM-2016)
+There is no post-merge pipeline review: `pr-review` takes open PRs only (merged: exit 2, „PR #n is MERGED”). The finding closes on a manual review of the merged diff (`gh pr diff <n>`) by a session that did not write the PR, or on the owner's decision (link to their comment), which replaces that review. Never write an `orca-pr-review` marker or a `REVIEW_PASS` event by hand: the audit and `automerge` trust them.
+
+Before Done, one comment in the finding's issue (Polish) states:
+1. merged SHA, and what was found in the Orca registry, PR comments and event ledger;
+2. why it merged without PASS, or „nieustalone”; a pipeline hole (not the owner's own merge) gets its own issue;
+3. „Recenzja ręczna (nie jest werdyktem potoku)”: files read, the acceptance criteria of the PR's issue with evidence, the result; or the link to the owner's decision;
+4. under „Otwarte”: an issue number for every defect, pipeline hole or check not done, else „brak”.

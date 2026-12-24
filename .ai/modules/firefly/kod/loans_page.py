@@ -6,16 +6,58 @@
   (mode 600) and never goes to the repo: {"<Firefly account id>": {"nazwa": "...",
   "zrodlo": [Paperless ids], "pozycje": [["label", "value", "optional link"], ...]}}.
 Only loans/page/ is mounted in `nakladka`, so terms.json itself is not reachable over HTTP.
+
+`owner_check()` lets only the owner's Firefly account open the page (owner 24.12): `paragony`
+serves it at /loans-auth for the overlay's auth_request.
 """
 
+import hmac
 import json
 import os
 import re
+import urllib.error
+import urllib.parse
+import urllib.request
 
 STATE_DIR = os.environ.get("FIREFLY_STAN", "/stan")
 STATUS = {"oplacona": ("paid", "✅ opłacona"), "nastepna": ("next", "⏳ następna"),
           "zalegla": ("late", "❌ zaległa"), "planowana": ("planned", "· planowana")}
 LONG_NUMBER = re.compile(r"\d[\d ]{6,}\d")
+FIREFLY = os.environ.get("LOANS_FIREFLY_URL", "http://app:8080")
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def owner_check(cookie, allowed, opener=urllib.request.build_opener(NoRedirect).open):
+    """HTTP status for the overlay: 204 = the session is the allowed account, 401 = no valid session,
+    403 = another account or no allowed account set. Asks Firefly who the session is: the web
+    session's API cookie (laravel_token) is valid only with the XSRF-TOKEN cookie sent back as
+    X-XSRF-TOKEN. Only the cookie goes on, never an Authorization header (a token is no login)."""
+    allowed = (allowed or "").strip().casefold()
+    if not allowed:
+        return 403
+    jar = {}
+    for part in (cookie or "").split(";"):
+        name, _, value = part.strip().partition("=")
+        jar[name] = value
+    if not jar.get("laravel_token") or not jar.get("XSRF-TOKEN"):
+        return 401
+    req = urllib.request.Request(f"{FIREFLY}/api/v1/about/user", headers={
+        "Accept": "application/json", "Cookie": cookie,
+        "X-XSRF-TOKEN": urllib.parse.unquote(jar["XSRF-TOKEN"])})
+    try:
+        with opener(req, timeout=10) as resp:
+            email = json.loads(resp.read(65536))["data"]["attributes"]["email"]
+    except urllib.error.HTTPError as e:
+        return 401 if e.code in (301, 302, 303, 401, 419) else 403
+    except (OSError, ValueError, KeyError, TypeError):
+        return 403
+    if not isinstance(email, str):
+        return 403
+    return 204 if hmac.compare_digest(email.strip().casefold().encode(), allowed.encode()) else 403
 
 
 def mask_numbers(text):

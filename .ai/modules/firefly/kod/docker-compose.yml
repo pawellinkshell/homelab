@@ -181,6 +181,8 @@ services:
       - ./paragony.py:/app/paragony.py:ro
       - ./paragony.js:/app/paragony.js:ro
       - ./split_engine.py:/app/split_engine.py:ro
+      # Owner check of the loans page (/loans-auth for nakladka, HOM-1993).
+      - ./loans_page.py:/app/loans_page.py:ro
       # The Firefly PAT of `dokumenty` (tags) and the Spliit group file (grupa=, test=; 600, uid 1000).
       - ./sekrety/dokumenty-dopasowanie:/sekrety/firefly:ro
       - ./sekrety/spliit:/sekrety/spliit:ro
@@ -191,6 +193,9 @@ services:
       # Choices, suggestions, sent expenses (podzial.sqlite) and the contract test result.
       - ./stan/paragony:/stan
       - /etc/localtime:/etc/localtime:ro
+    environment:
+      # The one Firefly login that may open /homelab/loans/ (HOM-1993). No default: empty = nobody.
+      LOANS_OWNER: ${FIREFLY_OWNER_EMAIL:-}
     command: ["python", "-u", "/app/paragony.py"]
     mem_limit: 256m  # HOM-542: 15 MB in use 24.11
     restart: unless-stopped

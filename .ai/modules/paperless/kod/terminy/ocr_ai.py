@@ -128,6 +128,11 @@ def wiadomosc(doc, obrazy):
     title go in as data only."""
     naglowek = (f"Strony dokumentu do przepisania: {len(obrazy)}. "
                 f"Nazwa pliku: {(doc.get('original_file_name') or '')[:120]}")
+    return wiadomosc_z_obrazami(naglowek, obrazy)
+
+
+def wiadomosc_z_obrazami(naglowek, obrazy):
+    """The stream-json user message: the header text, then `obrazy` as (media type, bytes)."""
     tresc = [{"type": "text", "text": naglowek}] + [
         {"type": "image", "source": {"type": "base64", "media_type": m,
                                      "data": base64.b64encode(b).decode("ascii")}}

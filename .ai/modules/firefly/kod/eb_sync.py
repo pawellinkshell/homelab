@@ -564,6 +564,82 @@ def count(acc, acc_bank, into):
     into[bank] = into.get(bank, 0) + 1
 
 
+# --- reversed incoming transfers (HOM-1941) ----------------------------------------
+# Data Importer 2.3.10 books an incoming (CRDT) entry from another own account as a transfer
+# from the imported account: EB appendPositiveAmountInfo sets the direction right and the CSV
+# Accounts task swaps it again. Both directions then look alike in Firefly, so the bank is asked.
+REVERSED_RECHECK = 2 * 86400   # s; a failed bank call is retried by the next runs
+
+
+def bank_credits(uid, start, eb=None):
+    """{(entry_reference, cents)} of the incoming entries of one Enable Banking account since start."""
+    with open(EB_KEY_FILE) as f:
+        jwt = eb_jwt(os.environ.get("ENABLE_BANKING_APP_ID", ""), rsa_key(f.read()), time.time())
+    out, more = set(), ""
+    for _ in range(20):
+        body = (eb or eb_call)(f"/accounts/{urllib.parse.quote(uid)}/transactions?date_from={start.isoformat()}{more}", jwt) or {}
+        for t in body.get("transactions") or []:
+            if t.get("credit_debit_indicator") == "CRDT":
+                amount = float((t.get("transaction_amount") or {}).get("amount") or 0)
+                out.add((str(t.get("entry_reference")), int(round(abs(amount) * 100))))
+        if not body.get("continuation_key"):
+            return out
+        more = "&continuation_key=" + urllib.parse.quote(body["continuation_key"])
+    return out
+
+
+def find_reversed(legs, feeds, since, credits):
+    """Transfers booked from the imported account although its bank reports money coming in."""
+    by_uid = {}
+    for x in legs:
+        if (x["typ"] == "transfer" and x["splity"] == 1 and x["ref"] in feeds and feeds[x["ref"]][0] == x["z"]
+                and NEW_EXT.match(x["ext"]) and created_since(x, since - REVERSED_RECHECK)):
+            by_uid.setdefault(x["ref"], []).append(x)
+    out = []
+    for uid, found in sorted(by_uid.items()):
+        try:
+            got = credits(uid, min(x["data"] for x in found) - datetime.timedelta(days=PAIR_DAYS))
+        except (OSError, ValueError) as exc:
+            log(f"przelewy: NIEPEWNE (bank nie podał kierunku: {type(exc).__name__}): grupy "
+                + ", ".join(x["gid"] for x in found))
+            continue
+        out += [x for x in found if (bank_id(x["ext"]), x["gr"]) in got]
+    return out
+
+
+def plan_twice(legs, feeds, first_day):
+    """(copies, uncertain): one transfer downloaded from both banks. copy = (goes, stays): the one
+    from the receiving side goes. Pairs in date order, only when the counts match."""
+    sides = {}
+    for x in legs:
+        if x["typ"] != "transfer" or x["splity"] != 1 or x["ref"] not in feeds:
+            continue
+        acc = feeds[x["ref"]][0]
+        if acc not in (x["z"], x["do"]) or any(x["data"] < first_day.get(a, datetime.date.max) for a in (x["z"], x["do"])):
+            continue
+        sides.setdefault((x["z"], x["do"], x["gr"], x["waluta"]), ([], []))[acc == x["do"]].append(x)
+    copies, uncertain = [], []
+    for out, into in sides.values():
+        near_in = [i for i in into if any(near(o, i) for o in out)]
+        near_out = [o for o in out if any(near(o, i) for i in into)]
+        pairs = list(zip(by_date(near_out), by_date(near_in)))
+        if len(near_out) == len(near_in) and all(near(o, i) and not i["url"] for o, i in pairs):
+            copies += [(i, o) for o, i in pairs]
+        else:
+            uncertain.append(("przelew z obu banków, liczby się nie zgadzają", near_out + near_in))
+    return copies, uncertain
+
+
+def debit_copy(t, legs, feeds):
+    """The withdrawal the sending bank's feed made of a transfer it could not recognise, or None.
+    Its counterparty is the importer's "(unknown destination)"; a payment to a named shop never counts."""
+    found = [x for x in legs if x["typ"] == "withdrawal" and x["splity"] == 1 and x["konto"] == t["z"] and not x["url"]
+             and x["ref"] in feeds and feeds[x["ref"]][0] == t["z"] and x["data"] >= feeds[x["ref"]][2]
+             and {"unknown", "destination"} <= x["tekst"]
+             and NEW_EXT.match(x["ext"]) and (x["gr"], x["waluta"], x["data"]) == (t["gr"], t["waluta"], t["data"])]
+    return found[0] if len(found) == 1 else None
+
+
 def sweep_ledger(ledger, today, since, token, acc_bank, ff=ff_call):
     """Delete legs the importer brought back. Returns ({bank: removed legs created since `since`}, all removed)."""
     fresh, removed = {}, 0
@@ -576,12 +652,12 @@ def sweep_ledger(ledger, today, since, token, acc_bank, ff=ff_call):
         for group in found.get("data") or []:
             for split in group["attributes"]["transactions"]:
                 leg = to_leg(group, split)
-                if (leg and leg["typ"] in ("withdrawal", "deposit") and leg["konto"] == entry["konto"]
+                if (leg and entry["konto"] in (leg["konto"], leg["z"], leg["do"])
                         and leg["ext"] == ext and leg["gid"] != str(entry["grupa"]) and leg["splity"] == 1):
                     ff("DELETE", f"/transactions/{leg['gid']}", token)
                     removed += 1
                     if created_since(leg, since):
-                        count(leg["konto"], acc_bank, fresh)
+                        count(entry["konto"], acc_bank, fresh)
     return fresh, removed
 
 
@@ -604,7 +680,7 @@ def describe(leg, names):
     return f"{leg['gid']} {leg['data']} {leg['typ']} {names.get(acc, acc)} {leg['gr'] / 100:.2f} „{leg['opis']}”"
 
 
-def reconcile(banks, today, token, since, ff=ff_call, start=None, dry=False, ledger_path=None):
+def reconcile(banks, today, token, since, ff=ff_call, start=None, dry=False, ledger_path=None, credits=bank_credits):
     """Merge own transfers after a run. "odjete" = per bank, removed legs created since `since`
     (the tile must not count them as new). Details go to the log only (amounts stay in CT 101)."""
     acc_bank, first_day = {}, {}
@@ -638,6 +714,48 @@ def reconcile(banks, today, token, since, ff=ff_call, start=None, dry=False, led
         if created_since(old, since):
             count(old["konto"] or old["z"], acc_bank, fresh)
     legs = [x for x in legs if x["gid"] not in gone]
+
+    def remove(x, konto, stays):  # ledger first, as in apply_merge
+        ledger[x["ext"]] = {"konto": konto, "data": x["data"].isoformat(), "grupa": stays["gid"],
+                            "dodano": today.isoformat()}
+        save_ledger(ledger, ledger_path)
+        ff("DELETE", f"/transactions/{x['gid']}", token)
+        if created_since(x, since):
+            count(konto, acc_bank, fresh)
+
+    feeds = feed_accounts(banks)
+    turned = find_reversed(legs, feeds, since, credits)
+    for x in turned:
+        x["z"], x["do"] = x["do"], x["z"]
+        log(f"przelewy: {'[próba] ' if dry else ''}odwrócony przez importer, poprawiam: {describe(x, names)}")
+        if not dry:
+            ff("PUT", f"/transactions/{x['gid']}", token, body={
+                "apply_rules": False, "fire_webhooks": False, "transactions": [{
+                    "transaction_journal_id": x["jid"], "type": "transfer",
+                    "source_id": x["z"], "destination_id": x["do"]}]})
+    settled = {str(v["grupa"]) for v in ledger.values()}   # their copy is already gone
+    twice, twice_uncertain = plan_twice([x for x in legs if x["gid"] not in settled], feeds, first_day)
+    for goes, stays in twice:
+        log(f"przelewy: {'[próba] ' if dry else ''}z obu banków: zostaje {describe(stays, names)}"
+            f" | usuwam {describe(goes, names)}")
+        gone.add(goes["gid"])
+        if not dry:
+            remove(goes, goes["do"], stays)
+    legs = [x for x in legs if x["gid"] not in gone]
+    doubled = {x["gid"] for pair in twice for x in pair}
+    settled |= doubled
+    # Every transfer kept from the receiving bank, not only `turned`: the sender's side may come a day later.
+    for x in [x for x in legs if x["typ"] == "transfer" and x["splity"] == 1 and x["gid"] not in settled
+              and x["ref"] in feeds and feeds[x["ref"]][0] == x["do"]]:
+        copy = debit_copy(x, legs, feeds)
+        if copy is None:
+            continue
+        log(f"przelewy: {'[próba] ' if dry else ''}druga strona jako wydatek: usuwam {describe(copy, names)}")
+        gone.add(copy["gid"])
+        legs = [y for y in legs if y["gid"] != copy["gid"]]
+        if not dry:
+            remove(copy, copy["konto"], x)
+    rekeyed_uncertain = rekeyed_uncertain + twice_uncertain
     survivors = {str(v["grupa"]) for v in ledger.values()}
     merges, uncertain = plan_pairs(legs, acc_bank, first_day, hints, survivors)
     uncertain = rekeyed_uncertain + uncertain

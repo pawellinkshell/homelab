@@ -20,7 +20,8 @@ Every condition must hold, otherwise the script refuses and prints each reason:
     run decides, and an unreadable registry is an error
   - every changed file is class A or class B (below) and no class B refusal hits; a class B PR
     also passes the deterministic checks K1–K3 of recenzja-b and needs the newest `pr-review-b`
-    run of the head passed (HOM-1083), unless the owner dismissed its finished FAIL for that head
+    run of the head passed (HOM-1083), unless the owner dismissed its FAIL verdict for that head
+    (a `failed` run whose only failure is the verdict step saying `VERDICT: fail`)
     on the TOTP page of merge-guard-rundy (HOM-1251: a line `<PR> B <sha> HOM-xx` of the
     root-owned /etc/homelab/merge-guard-rundy); K1–K3 hold either way
   - HOM-761: when a changed file matches matrix type `model-prompt` (matrix of origin/main), the
@@ -533,6 +534,43 @@ def review_reasons(runs, number, sha, workflow="pr-review"):
     return [], run["id"]
 
 
+# HOM-2024: a review B FAIL ends the run `failed` (.ai/orca/workflows/pr-review-b.yaml: verdict.fail
+# goes to the failed end node; `done` is only ever a PASS), so this exact walk is a finished FAIL.
+B_WALK = ["start->checkout", "checkout.pass->review", "review.done->zapis", "zapis.pass->kontrole",
+          "kontrole.pass->verdict", "verdict.fail->failed"]
+B_STOP_ROW = re.compile(r"^\|\s*S\d+\s*\|\s*FAIL\s*\|", re.M)  # pr-review: incomplete review or red checks
+B_STEPS = ["checkout", "review", "zapis", "kontrole", "verdict"]
+B_FAIL_ROW = re.compile(r"^\|\s*B\d+\s*\|\s*FAIL\s*\|", re.M)
+
+
+def only_verdict_failed(run, number, sha):
+    """HOM-2024: whether a review B run is `failed` for its `VERDICT: fail` alone: every step before
+    the verdict succeeded, the recorded review is of this PR and head and has no S row (S1–S3 of
+    pr-review: wrong checkout, red run_checks, unread diff). Anything missing or odd is
+    False. The verdict check prints its own complaint after the review (no file, changed files, wrong
+    head), so then the last line is not the verdict."""
+    try:
+        steps = run["steps"]
+        if (run["status"], run["end"], run["error"]) != ("failed", "failed", None) \
+                or run["graphState"]["taken"] != B_WALK or [s["id"] for s in steps] != B_STEPS:
+            return False
+        if any(s["status"] != "done" for s in steps[:-1]) \
+                or any(steps[i]["outputs"]["exitCode"] != 0 for i in (0, 2, 3)) \
+                or (steps[-1]["status"], steps[-1]["outputs"]["exitCode"]) != ("failed", 1):
+            return False
+        text = steps[-1]["outputs"]["output"]
+        lines = [x for x in text.split("\n") if x.strip()]
+        while lines and lines[-1] in ("Exit yes", "Exit no"):  # as the awk of the verdict check
+            lines.pop()
+        return (lines[-1:] == ["VERDICT: fail"]
+                and re.findall(r"^VERDICT:.*$", text, re.M) == ["VERDICT: fail"]
+                and [x.rstrip() for x in re.findall(r"^PR: .*$", text, re.M)] == ["PR: #%d" % number]  # md line break
+                and re.findall(r"^Head: .*$", text, re.M) == ["Head: %s" % sha]
+                and bool(B_FAIL_ROW.search(text)) and not B_STOP_ROW.search(text))
+    except (KeyError, IndexError, TypeError, AttributeError):
+        return False
+
+
 def recenzja_b():
     """.ai/platform/engine/pr-flow/kod/recenzja-b as a module (deterministic checks K1–K3, HOM-586)."""
     import importlib.machinery
@@ -571,9 +609,10 @@ def second_reasons(runs, number, sha, files, fetch, agents, dismissed=False):
     decision 2026-12-05, HOM-1083: replaces the advisory D2 of HOM-866) and no finding of the
     deterministic checks K1–K3 of the second review, run here again on the base rules
     (CODEOWNERS, check_secrets, agent write_paths). HOM-1251: `dismissed` (b_dismissed_for)
-    passes a finished run's FAIL only; no run, a running or a broken one still refuses."""
+    passes a run whose only failure is its FAIL verdict (only_verdict_failed); no run, a running
+    or a broken one still refuses."""
     out, run_id = review_reasons(runs, number, sha, workflow=SECOND_WORKFLOW)
-    if out and dismissed and any(r.get("id") == run_id and r.get("status") == "done" for r in runs):
+    if out and dismissed and any(r.get("id") == run_id and only_verdict_failed(r, number, sha) for r in runs):
         out = []
     return out + k_reasons(files, fetch, agents), run_id
 

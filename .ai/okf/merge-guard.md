@@ -4,7 +4,7 @@ description: merge-guard, the PR dispatcher in CT 103 (target architecture after
 domain: agent-factory
 code_refs: [.ai/platform/engine/merge-guard/kod/**]
 docs: [.ai/platform/engine/merge-guard/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T20:48:36Z}
+generated: {by: claude-code/homelab, at: 2026-12-23T23:01:31Z}
 stale_after: "2027-03-01"
 ---
 # merge-guard (HOM-811 … HOM-888)
@@ -32,6 +32,8 @@ Related: [merge-guard-executor](merge-guard-executor.md) (actions, keys, merge, 
 - Unit `.ai/platform/engine/merge-guard/kod/merge-guard.service` (CT 103, user `claude`, `KillMode=process`, `StateDirectory=merge-guard`, `EnvironmentFile=-/etc/default/merge-guard`, `MERGE_GUARD_INTERVAL=60` since HOM-885); no manifest, the owner installs unit changes. Code from worktree `main-ro`, which every `ct103-zadanie` timer moves to origin/main (`ct103-pojemnosc` every 5 min) and merge-guard fast-forwards itself right after each of its own merges (HOM-861, owner D4; executor card); the service restarts itself on a code change (after the next sleep). A class C PR the owner merges still waits for the timer.
 - Smoke: stack `merge-guard` in `.ai/platform/services/smoke/kod/smoke.py` (`usluga_lokalna`): `merge-guard.service`, `merge-guard-ui.service`; no unit file = SKIP, installed and not active = FAIL.
 - Label cleanup (HOM-816, one-time, owner): `merge_guard/cleanup_labels.py [--dry-run | --apply]` deletes GitHub labels `obszar:*`; exit 0 done, 1 a label left, 2 usage/no gh, 3 list not read; nothing imports it (test).
+- The PR's issue (HOM-1947) is `Closes HOM-n` of the body, the first `HOM-n` of the title (then body) only without it; the reviewers get that issue's text.
+- `pr-review` exit 8 (PR form or stage 2, no review run) stays a FAIL and a fix round (HOM-1947 decision: uncounted, a broken head could return without end); the check title and comment name the cause.
 
 ## Do
 - Logs: `journalctl -u merge-guard.service`; `/var/lib/merge-guard/decisions.jsonl`, `state.json`, `report.json`, `executor.json`. Fuse: README „Bezpiecznik `SHADOW_MODE=all`”.
