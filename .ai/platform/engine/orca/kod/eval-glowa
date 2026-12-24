@@ -8,7 +8,8 @@ without it evaluates its fork point (main).
                           with .ai/platform/engine/agent-eval/kod taken from the base (a harness commit on top of
                           the head when the two differ), so a PR cannot change its own test;
                           with or without a head, key.json and grade.py then leave the disk
-                          (HOM-1473, HOM-1508; agent-eval runs it too, HOM-1509)
+                          (HOM-1473, HOM-1508; agent-eval runs it too, HOM-1509), and the files
+                          with sample answers become one-line stubs (HOM-2031)
     eval-glowa head       print the PR head, `-` for a run without one
     eval-glowa baza       print the commit the case steps start from (grading ORCA_EVAL_BASE)
 
@@ -25,6 +26,9 @@ import tempfile
 HEAD_RE = re.compile(r"^Head: ([0-9a-f]{40})$")
 HARNESS = ".ai/platform/engine/agent-eval/kod"
 HIDDEN = (HARNESS + "/key.json", HARNESS + "/grade.py")
+# sample answers of the cases; stubs, not deleted, so run_checks.py still finds the files (HOM-2031)
+STUBBED = (HARNESS + "/test_grade.py", HARNESS + "/README.md", ".ai/okf/agent-eval.md")
+STUB = "Hidden in an eval case worktree.\n"
 WHO = {"NAME": "eval-glowa", "EMAIL": "eval-glowa@invalid", "DATE": "@0 +0000"}
 
 
@@ -86,11 +90,19 @@ def checkout(base, head):
 def hide_key():
     """HOM-1473, HOM-1508: the cases must not find the key or the grader with a search (run d64640ce
     failed S1 on `git grep`). `grade` reads both with `git show`, the tests from the index;
-    skip-worktree keeps the commit, `baza`, status and diff as they are."""
-    git("update-index", "--skip-worktree", "--", *HIDDEN)
+    skip-worktree keeps the commit, `baza`, status and diff as they are. STUBBED keep their path
+    and front matter only (HOM-2031)."""
+    git("update-index", "--skip-worktree", "--", *HIDDEN, *STUBBED)
     for path in HIDDEN:
         if os.path.exists(path):  # a resumed run checks out again
             os.remove(path)
+    for path in STUBBED:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        front = re.match(r"---\n.*?\n---\n", text, re.S)
+        stub = "# " + STUB if path.endswith(".py") else (front.group(0) if front else "") + STUB
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(stub)
 
 
 def main(argv=None):
