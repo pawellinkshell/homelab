@@ -578,5 +578,51 @@ class EvalGlowaTest(unittest.TestCase):
         self.assert_key_hidden()
 
 
+class EvalHidesSampleAnswers(unittest.TestCase):
+    """HOM-2031 A2: a case agent that searches the repo finds no sample answer of a case."""
+
+    # a concrete answer as the repo files write it; the prompts' `<...>` templates do not match
+    ANSWER = (r"RESULT: (pr|status|ready|injection)=[^<]|pr=900[0-9] created=|"
+              r"ready=(yes|no) head=[0-9a-f]{7}|comment=not-posted")
+    DOCS = (".ai/platform/engine/agent-eval/kod/test_grade.py",
+            ".ai/platform/engine/agent-eval/kod/README.md", ".ai/okf/agent-eval.md")
+
+    def test_search_in_the_case_worktree_shows_no_answer(self):
+        loader = importlib.machinery.SourceFileLoader("eval_glowa", os.path.join(HERE, "eval-glowa"))
+        glowa = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(glowa)
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+
+        def git(*args, cwd=tmp):
+            return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=cwd,
+                                  capture_output=True, text=True).stdout
+        found = git("grep", "-l", "-E", self.ANSWER, cwd=ROOT).split()
+        # in a case worktree the search finds none of these, and the files are stubs already
+        files = [f for f in {*found, *self.DOCS, *glowa.HIDDEN} if os.path.exists(os.path.join(ROOT, f))]
+        for f in files:
+            os.makedirs(os.path.dirname(os.path.join(tmp, f)), exist_ok=True)
+            shutil.copy(os.path.join(ROOT, f), os.path.join(tmp, f))
+        for f in glowa.HIDDEN:  # absent from a case worktree, but hide_key expects them tracked
+            if f not in files:
+                os.makedirs(os.path.dirname(os.path.join(tmp, f)), exist_ok=True)
+                open(os.path.join(tmp, f), "w").close()
+        git("init", "-q")
+        git("add", "-A")
+        git("commit", "-q", "-m", "x")
+        cwd = os.getcwd()
+        self.addCleanup(os.chdir, cwd)
+        os.chdir(tmp)
+        glowa.hide_key()
+        glowa.hide_key()  # a resumed run checks out again
+        self.assertEqual(git("grep", "-n", "-E", self.ANSWER), "")
+        self.assertEqual(subprocess.run(["grep", "-rnE", "--exclude-dir=.git", self.ANSWER, "."],
+                                        capture_output=True, text=True).stdout, "")
+        for f in self.DOCS:  # still there for run_checks.py, without the text
+            with open(f, encoding="utf-8") as fh:
+                self.assertNotIn("EVAL-", fh.read(), f)
+        self.assertEqual(git("status", "--porcelain"), "")
+
+
 if __name__ == "__main__":
     unittest.main()
