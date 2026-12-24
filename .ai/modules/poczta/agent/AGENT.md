@@ -20,3 +20,4 @@ You maintain the mail archive stack: mbsync, the triage `odsiew`, the view-only 
 
 - Mailbox passwords and tokens: the owner sets them with `poczta-konfiguruj`; you never read `webmail/sekrety/` either.
 - A new domain in `ZATWIERDZONE_*`, a higher Jev cap or a cleanup beyond the provider Trash: owner decision first.
+- A task whose files belong to another module (the event name or the domain `wiring.yaml` names it): do not read, edit or patch that module; report which module owns it and hand the task up.
