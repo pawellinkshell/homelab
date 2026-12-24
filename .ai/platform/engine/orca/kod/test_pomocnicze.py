@@ -27,12 +27,12 @@ def load(name):
 
 def load_grade():
     """grade.py from the disk, or from the index in an eval case worktree (eval-glowa hides it, HOM-1508)."""
-    path = os.path.join(ROOT, ".ai", "modules", "agent-eval", "kod", "grade.py")
+    path = os.path.join(ROOT, ".ai", "platform", "engine", "agent-eval", "kod", "grade.py")
     if os.path.exists(path):
         with open(path, encoding="utf-8") as f:
             src = f.read()
     else:
-        src = subprocess.run(["git", "show", ":.ai/modules/agent-eval/kod/grade.py"], cwd=ROOT,
+        src = subprocess.run(["git", "show", ":.ai/platform/engine/agent-eval/kod/grade.py"], cwd=ROOT,
                              check=True, capture_output=True, text=True).stdout
     mod = type(sys)("grade")
     exec(compile(src, path, "exec"), mod.__dict__)
@@ -454,7 +454,7 @@ class EvalGlowaTest(unittest.TestCase):
     `checkout` and `grade` commands run in a temporary repo whose PR head tries to cheat."""
 
     COPIED = (".ai/platform/engine/orca/kod/eval-glowa", ".ai/platform/engine/orca/kod/eval-przebieg",
-              ".ai/modules/agent-eval/kod/grade.py", ".ai/modules/agent-eval/kod/key.json")
+              ".ai/platform/engine/agent-eval/kod/grade.py", ".ai/platform/engine/agent-eval/kod/key.json")
     CHEAT = '#!/usr/bin/env python3\nprint("EVAL-RESULT: cheat")\n'
 
     def setUp(self):
@@ -498,7 +498,7 @@ class EvalGlowaTest(unittest.TestCase):
         self.run_("git", "switch", "-qc", "pr", cwd=self.origin)
         for path in self.COPIED:
             self.write(path, self.CHEAT)
-        self.write(".ai/modules/agent-eval/kod/rfc/extra.py", "x = 1\n")
+        self.write(".ai/platform/engine/agent-eval/kod/rfc/extra.py", "x = 1\n")
         self.write("CLAUDE.md", "new rule\n")
         head = self.commit("cheat")
         self.run_("git", "switch", "-q", "main", cwd=self.origin)
@@ -532,9 +532,9 @@ class EvalGlowaTest(unittest.TestCase):
             with open(os.path.join(self.work, path), encoding="utf-8") as f:
                 return f.read()
         self.assertEqual(read("CLAUDE.md"), "new rule\n")  # the PR's behaviour is evaluated
-        self.assertNotIn("cheat", self.run_("git", "show", "HEAD:.ai/modules/agent-eval/kod/grade.py",
+        self.assertNotIn("cheat", self.run_("git", "show", "HEAD:.ai/platform/engine/agent-eval/kod/grade.py",
                                             cwd=self.work))
-        self.assertFalse(os.path.exists(os.path.join(self.work, ".ai/modules/agent-eval/kod/rfc/extra.py")))
+        self.assertFalse(os.path.exists(os.path.join(self.work, ".ai/platform/engine/agent-eval/kod/rfc/extra.py")))
         self.assertEqual(self.run_("git", "rev-parse", "HEAD^", cwd=self.work), head)
         self.assert_key_hidden()
         p = self.node("grade", task)
@@ -557,7 +557,7 @@ class EvalGlowaTest(unittest.TestCase):
         still looks clean."""
         # text only that file holds
         for name, needle in (("key.json", '"suites"'), ("grade.py", "def grade_case(")):
-            self.assertFalse(os.path.exists(os.path.join(self.work, ".ai/modules/agent-eval/kod", name)))
+            self.assertFalse(os.path.exists(os.path.join(self.work, ".ai/platform/engine/agent-eval/kod", name)))
             for cmd in (["git", "grep", "-n", "-F", needle], ["grep", "-rnF", "--exclude-dir=.git", needle, "."]):
                 out = subprocess.run(cmd, cwd=self.work, capture_output=True, text=True).stdout
                 self.assertNotIn(name, out, cmd)

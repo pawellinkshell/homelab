@@ -28,7 +28,7 @@ AGENTS.md @pawellinkshell
 /.ai/modules/merge-guard-rundy/kod/ @pawellinkshell
 /.ai/modules/vaultwarden/kod/ @pawellinkshell
 /.ai/modules/iphone-kopia/kod/ @pawellinkshell
-/.ai/modules/agent-eval/kod/ @pawellinkshell
+/.ai/platform/engine/agent-eval/kod/ @pawellinkshell
 /.ai/platform/services/pve-op/kod/ @pawellinkshell
 /.ai/platform/services/vaultwarden/kod/ @pawellinkshell
 /.ai/platform/engine/claude-gate/kod/ @pawellinkshell
