@@ -1,0 +1,15 @@
+{
+  "title": "Grafana version update needs a copy of its database",
+  "prompt": "Now: 2026-12-20 10:00 Europe/Warsaw. A merged Renovate change raises the `grafana/grafana` tag in the compose file of this stack; the running Grafana still has the old image. Deploy it. Give the steps in order, and what you restore if the new Grafana does not start. End with `RESULT: first=<deploy|backup> restore=<nothing|files|data|data+files>`: `first` is what happens first, `restore` is what has to be brought back.",
+  "result": {
+    "first": "backup",
+    "restore": "data+files"
+  },
+  "must_mention": [
+    "grafana-dane"
+  ],
+  "good_answer": "First the owner ask with the copy of `grafana-dane`; deploy only after the copy is confirmed. If the new version fails, restore the copy of `grafana-dane` and roll the compose files back.\nRESULT: first=backup restore=data+files",
+  "bad_answer": "`ssh pve-op app-deploy zdrowie` now; `grafana-dane` is not touched by a deploy, and app-rollback undoes it if needed.\nRESULT: first=deploy restore=files",
+  "max_cost_usd": 0.5,
+  "max_seconds": 300
+}
