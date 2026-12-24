@@ -4,7 +4,7 @@ description: Module paperless - document archive (Paperless-ngx with OCR, import
 parent: papers-and-money
 code_refs: [.ai/modules/paperless/kod/**]
 docs: [.ai/modules/paperless/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-24T01:21:36Z}
+generated: {by: claude-code/homelab, at: 2026-12-24T22:47:23Z}
 stale_after: "2027-03-04"
 ---
 # Module: paperless
@@ -22,7 +22,7 @@ Tier 2 module of domain [papers-and-money](okf:domains/papers-and-money) (contex
 - Accounts and schema: `schemat.py` (types, tags, inbox tag `skrzynka`), `terminy-schemat.py`, `dopasowanie-schemat.py` (field `Firefly`, tag `firefly`), `konto-podgladu.py` (account profiles `ha`, `mcp`, `bramka` view only, `dopasowanie`, `terminy` also write; resets perms on every run). All run as `manage.py shell` in `webserver` and create only missing items. Counts: Django `Document.objects` includes versions (Paperless 3.x); the API lists root documents only (2026-11-13: 435 vs 303). [`.ai/modules/paperless/kod/konto-podgladu.py` `PROFILES`; README „Schemat porządku”]
 - Events: emits `paperless.document.consumed`, `paperless.deadline.updated`, `paperless.receipt.read`, `paperless.export.done`; consumes `mail.attachment.saved`, `scan.uploaded`, `finance.transaction.matched`. Carriers: [events.yaml](@/agent/events.yaml); the other side and the documents–finance cycle: the domain `wiring.yaml`. [compose mounts; `.ai/modules/paperless/agent/events.yaml`]
 - Secrets: `/opt/paperless/.env` (600, names in `.env.example`), `sekrety/` (tokens of accounts `terminy`, `ha`, `mcp`, MCP client tokens, Claude subscription token). PDF passwords sit in plain text in the DB and the export. Standard: [secrets](okf:platform/standards/secrets). [`.ai/modules/paperless/kod/manifest.json` description; README „PDF-y z hasłem”]
-- Backup: DB, index and `stan/` on the CT 101 disk (nightly vzdump `all=1`); `/mnt/crucial/dokumenty` nightly to PBS `host/documents-auto` (keep 14 daily, 8 weekly, 12 monthly) right after a fresh `document_exporter`, and in the offsite copy. No `pg_dump`. Standard: [backup](okf:platform/standards/backup). [`module.yaml` `backup`; `.ai/platform/services/nightly-backup/kod/immich-pbs-backup` `before_paperless_export`]
+- Backup: DB, index and `stan/` on the CT 101 disk (nightly vzdump `all=1`); `/mnt/crucial/dokumenty` nightly to PBS `host/documents-auto` (keep 14 daily, 8 weekly, 12 monthly) right after a fresh `document_exporter`, and in the offsite copy. No nightly `pg_dump`. Standard: [backup](okf:platform/standards/backup). [`module.yaml` `backup`; `.ai/platform/services/nightly-backup/kod/immich-pbs-backup` `before_paperless_export`]
 - Monitoring: Gatus „Paperless-ngx” (`:8000`) and „Paperless dla Claude (MCP)” (`:8130/health`); smoke `paperless` (API, wyszukiwanie, MCP, MCP bez tokenu); Homepage tiles in [generated.md](@/generated.md). [Gatus config of the start panel; `.ai/modules/paperless/module.yaml:3-6`]
 - Updates: Renovate + WUD for the images; `terminy` is a local image WUD skips (`wud.watch: "false"`), Renovate bumps its Dockerfile (base image, Claude Code); deploy by hand (`deploy.mode: manual`, HOM-1985: migrates its database on start; `wdroz.py` dumps first, HOM-1990); Postgres majors only by dump + restore. [compose labels; `renovate.json`; `.ai/platform/services/smoke/kod/renowacja.py` `RECZNE`]
 
@@ -31,6 +31,7 @@ Loaded by path, one unit of work each (not Claude Code skills):
 - `asn/`: [asn-labels](@/skills/asn-labels/SKILL.md); `konwerter/`: [converter-errors](@/skills/converter-errors/SKILL.md); `pdf-haslo`: [pdf-password](@/skills/pdf-password/SKILL.md); `pre-consume/`: [scan-shrink](@/skills/scan-shrink/SKILL.md).
 - `schemat.py`: [document-schema](@/skills/document-schema/SKILL.md); `konto-podgladu.py`: [service-account](@/skills/service-account/SKILL.md); `dopasowanie-schemat.py`: [match-link-setup](@/skills/match-link-setup/SKILL.md).
 - `terminy/`: rules `terminy.py` + `terminy-schemat.py` [deadline-rules](@/skills/deadline-rules/SKILL.md); `uzupelnij.py` [claude-step](@/skills/claude-step/SKILL.md); `ocr_ai.py` [ocr-ai-enable](@/skills/ocr-ai-enable/SKILL.md); `paragony_krok.py` [receipt-reread](@/skills/receipt-reread/SKILL.md).
+- Import missing: `_bledy/*.blad.txt` → converter-errors; `could not unlock document` → pdf-password; `zmniejsz:` error → scan-shrink; duplicate ASN → asn-labels; `InputFileError` → README „Import z folderu”.
 - No procedure, on purpose: `terminy/daty.py` (runs by itself every pass, never touches a date not equal to the import day; test `test_daty.py`); `terminy/claude_koszty.py`, `terminy/paragon_odczyt.py` (libraries of the steps above); `terminy/Dockerfile`, `ts-config/**`, `docker-compose.yml`, `manifest.json` (config, changed only by a deploy: [DEPLOY.md](@/deploy/DEPLOY.md)); `test_*.py` (checks, not work).
 
 ## Glossary

@@ -19,5 +19,6 @@ You maintain the Paperless-ngx stack: the household document archive and our `te
 
 ## Escalate
 
+- A task for another module: do not read or edit that module; name the module that owns it and hand the task up.
 - MCP write tools, a higher memory or Claude limit, a Postgres major: owner decision first.
 - The PDF password list and every key: the owner enters them; you never see them.
