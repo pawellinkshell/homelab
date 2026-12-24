@@ -4,7 +4,7 @@ description: Root of the agent engine in the platform tier - which part runs, ga
 domain: agent-factory
 code_refs: []
 docs: [.ai/platform/standards/handoff/README.md, .ai/platform/engine/claude-gate/kod/README.md, .ai/platform/engine/jev/kod/README.md, .ai/platform/standards/secrets/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T23:57:45Z}
+generated: {by: claude-code/homelab, at: 2026-12-24T20:14:00Z}
 stale_after: "2027-03-04"
 ---
 # Engine (agent factory)
@@ -17,6 +17,7 @@ Part of [platform](../card.md) (tier 0), id `okf:platform/engine`. A pointer and
   - [claude-code](claude-code/card.md): CT 103, the resident agent host; sessions, handoff, managed settings.
   - [handoff](handoff/card.md): scripts that start the next session, give it context and clean up after it.
   - [orca](orca/card.md): the workflow engine of agent runs in CT 104.
+  - [agent-eval](agent-eval/card.md): regression suites of the agents and gates, and the runner of module evals.
   - [jev](jev/card.md): the command gate of every unattended agent step and the Jev measurements.
   - [claude-gate](claude-gate/card.md): lane 2 toggle and judge on `pve` and ASUS.
   - [bramka](bramka/card.md): CT 108, the read-only gate through which agents read the apps, and the HA admin door.
@@ -39,7 +40,7 @@ Part of [platform](../card.md) (tier 0), id `okf:platform/engine`. A pointer and
 - Hosts are infra cards: [claude](okf:infra/compute/claude) (CT 103), [orca](okf:infra/compute/orca) (CT 104), [gh-runner](okf:infra/compute/gh-runner) (CT 105), [langfuse](okf:infra/compute/langfuse) (CT 110).
 - `agent-factory` cards with no part of their own, and where they route:
   - [event-ledger](../../okf/event-ledger.md), [event-names](../../okf/event-names.md), [event-hosts](../../okf/event-hosts.md) → part ledger; owner side [owner-loop](../../okf/owner-loop.md), [owner-inbox](../../okf/owner-inbox.md), [hygiene-review](../../okf/hygiene-review.md), [factory-metrics](../../okf/factory-metrics.md) → part pr-flow.
-  - [agent-hooks](../../okf/agent-hooks.md), [agent-memory](../../okf/agent-memory.md), [agent-browser](../../okf/agent-browser.md) → part claude-code; [langfuse](../../okf/langfuse.md) → part langfuse; [agent-eval](../../okf/agent-eval.md) → part jev.
+  - [agent-hooks](../../okf/agent-hooks.md), [agent-memory](../../okf/agent-memory.md), [agent-browser](../../okf/agent-browser.md) → part claude-code; [langfuse](../../okf/langfuse.md) → part langfuse.
   - [wiedza](okf:modules/wiedza) is a module of domain foundations; [handoff](../../okf/handoff.md), [verifiability](../../okf/verifiability.md), [token-economy](../../okf/token-economy.md) back the standards above.
   - owner [policies](../policies/index.md) and [decisions](../decisions/index.md) are platform cards (class C); `.ai/okf/policies/` and `.ai/okf/decisions/` keep only pointers (HOM-1029).
 

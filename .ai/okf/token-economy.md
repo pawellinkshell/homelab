@@ -3,8 +3,8 @@ type: Policy
 description: Keep the owner's Pro plan 5-hour limit alive. Measured 2026-11-06..12 in HOM-178.
 domain: agent-factory
 code_refs: [.claude/settings.json, .ai/platform/engine/claude-code/kod/managed-settings.d/**, .claude/skills/model-routing/**, .ai/platform/engine/handoff/kod/handoff]
-docs: [.ai/platform/engine/claude-code/kod/README.md, .ai/platform/standards/model-routing/README.md, .ai/platform/engine/tokens/kod/audyt-tokenow-2026-11.md, .claude/skills/model-routing/SKILL.md, .ai/modules/agent-eval/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-21T17:14:11Z}
+docs: [.ai/platform/engine/claude-code/kod/README.md, .ai/platform/standards/model-routing/README.md, .ai/platform/engine/tokens/kod/audyt-tokenow-2026-11.md, .claude/skills/model-routing/SKILL.md, .ai/platform/engine/agent-eval/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-24T20:14:00Z}
 stale_after: "2027-02-11"
 ---
 # Models, effort, context and cache

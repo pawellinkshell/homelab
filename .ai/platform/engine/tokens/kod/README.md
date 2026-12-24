@@ -67,7 +67,7 @@ Kolejne wersje: `ssh pve-op deploy tokens` (komponent w `.ai/platform/services/p
 - Gdy rejestr Orca albo Langfuse nie odpowiada, `task-cost` kończy się błędem i zostają poprzednie pliki.
 - Pola CT 104 (`usd_ct104`, `ct104_runs`, `ct104_usd`) obejmują przebiegi Orca i transkrypcje CT 104.
 - Na zadanie: tokeny (wejście, wyjście, odczyt i zapis cache), USD razem, według źródła (`by_source`) i za okno (`usd_window`), model, liczba sesji, przebiegów, rund recenzji i ponowień. Typ zadania wynika z plików zmienionych w PR: agenci, usługi, skrypty, dokumentacja, inne.
-- Raport tygodniowy `agent-eval` w CT 104 (Orca, poniedziałek 10:00) pobiera `tasks.json` i raz w tygodniu (najwyżej co 6 dni) publikuje sekcję „Koszt zadań agentów” w [HOM-1177](https://linear.app/pawel-linkshell-homelab/issue/HOM-1177). Szczegóły: [.ai/modules/agent-eval/kod/README.md](../../../../modules/agent-eval/kod/README.md).
+- Raport tygodniowy `agent-eval` w CT 104 (Orca, poniedziałek 10:00) pobiera `tasks.json` i raz w tygodniu (najwyżej co 6 dni) publikuje sekcję „Koszt zadań agentów” w [HOM-1177](https://linear.app/pawel-linkshell-homelab/issue/HOM-1177). Szczegóły: [.ai/platform/engine/agent-eval/kod/README.md](../../agent-eval/kod/README.md).
 
 **USD to szacunek, nie wydatek.** Subskrypcja pokrywa całe to zużycie. Realny wydatek to tylko dodatkowe kredyty (extra usage) z kafelka.
 

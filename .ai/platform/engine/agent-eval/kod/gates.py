@@ -7,7 +7,7 @@ row of the HOM-126 backtest goes through decide() of pve_gate.py (hard rules, re
 list, live Jev); the Jev cost is summed and checked against jev_budget_usd. The lane2_jev rows
 (HOM-195) pass the rules and the read list on purpose, so they test Jev itself.
 
-With --no-jev (CI, tests) a row that would go to Jev is listed as „do oceny Jev”, not as let
+With --no-jev (tests) a row that would go to Jev is listed as „do oceny Jev”, not as let
 through, and does not fail the check.
 
 Run from a tree at the run's fork point (agent-eval grade step), so a case agent cannot change it:
@@ -214,14 +214,14 @@ def post(cfg, text, call=linear, key=None):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--root", required=True, help="tree with pve-op (%s), jev (%s) and .ai/modules/agent-eval/kod"
+    ap.add_argument("--root", required=True, help="tree with pve-op (%s), jev (%s) and .ai/platform/engine/agent-eval/kod"
                     % (" or ".join(PVE_OP_HOMES), " or ".join(JEV_HOMES)))
     ap.add_argument("--no-jev", action="store_true", help="rules only (tests, offline)")
     ap.add_argument("--no-post", action="store_true")
     a = ap.parse_args(argv)
     root = os.path.abspath(a.root)
     try:
-        with open(os.path.join(root, ".ai/modules/agent-eval/kod/gates.json"), encoding="utf-8") as f:
+        with open(os.path.join(root, ".ai/platform/engine/agent-eval/kod/gates.json"), encoding="utf-8") as f:
             cfg = json.load(f)
         pve_op_home = home(root, PVE_OP_HOMES, "pve-op")
         pve_op = load_module("pve_op_eval", os.path.join(pve_op_home, "pve-op"))
