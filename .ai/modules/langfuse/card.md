@@ -1,10 +1,9 @@
 ---
 type: Module
 description: Module langfuse - Langfuse v4 in CT 110 for traces of LLM agent work, context observation of foundations; stack langfuse, deployed by hand after a snapshot.
-parent: foundations
 code_refs: [.ai/modules/langfuse/kod/**]
 docs: [.ai/modules/langfuse/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T14:07:25Z}
+generated: {by: claude-code/homelab, at: 2026-12-24T20:02:52Z}
 stale_after: "2027-03-09"
 ---
 # Module: langfuse

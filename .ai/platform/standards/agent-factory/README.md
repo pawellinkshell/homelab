@@ -61,8 +61,8 @@ Luki do zamknięcia:
 
 | Plik | leaf | domain | platform (usługa) | infra (host) | Kiedy wymagany |
 |---|---|---|---|---|---|
-| `card.md` | R | R | R | R | zawsze; dziś brak w `agent-eval` (w PR 10 wychodzi z modułów) i w domenach `agent-factory`, `documents`, `platform` (dochodzi w PR 15) |
-| `domena.yaml` (docelowo `domain.yaml`), `wiring.yaml` | – | R | – | – | zawsze; `wiring.yaml` brakuje w tych samych trzech domenach, PR 15 |
+| `card.md` | R | R | R | R | zawsze; dziś brak w `agent-eval` (w PR 10 wychodzi z modułów) i w domenach `agent-factory`, `documents`, `platform` |
+| `domena.yaml` (docelowo `domain.yaml`), `wiring.yaml` | – | R | – | – | zawsze; `wiring.yaml` ma każda domena od PR 15 (HOM-2008) |
 | `module.yaml` | R | – | R | – | węzeł ma stos w `policy.toml`. Infra nie ma czytelnika tego pliku (`module_contracts.py:29`) |
 | `generated.md` | R | – | R | R | jest co policzyć |
 | `agent.yaml`, `events.yaml`, `invariants.yaml` | R | – | R | R | węzeł ma agenta albo opiekuna |
@@ -89,7 +89,7 @@ Migracja: tylko przy okazji PR, który i tak dotyka pliku. Od PR 5 (HOM-1989) `c
 
 `Returns …`: od PR 5 (HOM-1989) `check_skills.py` obejmuje też skille modułów i wymaga go w `description`. Skille, które go tam nie mają, są w `skills_znane.json`: **malejąca lista wyjątków**, PR 5 ich nie przepisuje. Skill schodzi z listy, gdy inny PR i tak go zmienia; nowy skill nie może na nią wejść. `Returns …` to **jedna krótka fraza** (np. `Returns the PR number and head SHA.`), bo `description` każdego skilla siedzi w stałym kontekście sesji.
 
-Granice: liść nie nazywa rodzeństwa ani rodzica. To stan docelowy: plików domeny nie ma w `context` liścia od PR 4 (HOM-1988), a `parent:` jest wymagane do PR 15 (`check_okf.py:687`). Domena zna tylko listę dzieci i ich `publish`. Platforma czyta kontrakty, nie zna sensu domeny.
+Granice: liść nie nazywa rodzeństwa ani rodzica. Plików domeny nie ma w `context` liścia od PR 4 (HOM-1988), a `parent:` i `domain:` znikły z liścia w PR 15 (HOM-2008): relację trzyma lista `modules:` w `wiring.yaml` domeny. Domena zna tylko listę dzieci i ich `publish`. Platforma czyta kontrakty, nie zna sensu domeny.
 
 ## 3. Macierze
 

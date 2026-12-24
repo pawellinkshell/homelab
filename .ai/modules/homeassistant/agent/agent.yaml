@@ -6,7 +6,6 @@
 # .ai/platform/engine/handoff/kod/kontekst and the hooks macierz-akcji and straznik-odczytu read this file; the old one is removed (HOM-1457).
 service: homeassistant
 kind: host
-domain: home
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:

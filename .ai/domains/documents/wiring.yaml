@@ -1,0 +1,6 @@
+# Wiring of domain documents (HOM-2008): a context file of papers-and-money (`parent:` in domena.yaml).
+# It has no module of its own: the module of its service belongs to papers-and-money, whose
+# wiring.yaml holds the connections. Same layout as .ai/domains/papers-and-money/wiring.yaml.
+domain: documents
+modules: []
+events: []

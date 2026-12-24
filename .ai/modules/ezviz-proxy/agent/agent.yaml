@@ -4,7 +4,6 @@
 # class A.
 service: ezviz-proxy
 kind: service
-domain: home
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
