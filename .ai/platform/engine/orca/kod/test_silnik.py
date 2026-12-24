@@ -1272,7 +1272,7 @@ class ReviewFixesTest(Base):
             def fake(args, **kw):
                 calls.append(args)
                 return (1, "no pr") if args[:3] == ["gh", "pr", "view"] else (0, "https://github.com/o/r/pull/7")
-            wf = graph([node, {"id": "ok", "type": "end", "status": "success"}], [("pr", "created", "ok")])
+            wf = graph([START, node, OK], [{"from": "start", "to": "pr"}, {"from": "pr.created", "to": "ok"}])
             eng = self.engine(wf, task=task)
             with mock.patch.object(silnik, "sh", fake), mock.patch.object(eng, "git_dir", lambda: self.tmp.name):
                 port, out = eng.do_pr(node)

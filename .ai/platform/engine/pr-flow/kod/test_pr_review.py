@@ -1099,10 +1099,10 @@ class OrcaReviewTest(unittest.TestCase):
         value = "1 234,56 zł"
         for verdict, rc in (("fail", 1), ("pass", 0)):
             with self.subTest(verdict):
-                run = orca_run(1, SHA, status="success" if rc == 0 else "failed",
+                run = orca_run(1, SHA, status="failed" if rc else "done",
                                summary="| C1 | x | %s | f:1 %s |\nVERDICT: %s" % (verdict.upper(), value, verdict))
                 if rc == 0:
-                    run["graphState"] = {"taken": ["verdict.true->ok"]}
+                    run["graphState"]["taken"][-1] = "verdict.pass->ok"
                 self.put([run])
                 r = self.run_pr("--result", run["id"])
                 self.assertEqual(r.returncode, rc, r.stdout + r.stderr)
