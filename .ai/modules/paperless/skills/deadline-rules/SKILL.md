@@ -14,7 +14,7 @@ Unit of work: `.ai/modules/paperless/kod/terminy/terminy.py` (rules, `raport`, `
 ## Steps
 1. Rules are tried in order, the first that finds a date wins: oferta, polisa, wezwanie, płatność, harmonogram, umowa, do dnia. A field that already has a value is never changed. [README rules table; `terminy.py` docstring]
 2. Change the rule in `terminy.py` with a made-up test text in `test_terminy.py` (never real document text), and raise `WERSJA_REGUL`, else documents without Termin are not read again. [`terminy.py` `WERSJA_REGUL`]
-3. Schema change: edit `terminy-schemat.py` and run it before the first pass that needs it: `docker compose exec -T webserver python3 manage.py shell < terminy-schemat.py`. It creates only missing fields, tags and workflows, but resets the `terminy` account's permissions on every run. Without tag `do-claude` a pass does not mark documents as read. [script header; README „Kolejność przy wdrożeniu”]
+3. Schema change: edit `terminy-schemat.py` and run it before the first pass that needs it: `docker compose exec -T webserver python3 manage.py shell < terminy-schemat.py`. It creates only missing fields, tags, the OCR workflow and the view; the account `terminy` and its permissions come from `konto-podgladu.py` with `KONTO=terminy` (skill [service-account](@/skills/service-account/SKILL.md)). Without tag `do-claude` a pass does not mark documents as read. [script header; README „Kolejność przy wdrożeniu”]
 4. Deploy per [DEPLOY.md](@/deploy/DEPLOY.md) (restarts `terminy`).
 5. Preview, no writes: `docker compose exec -T terminy python /app/terminy.py raport` (what the rules would set, the coverage measure, the list left for Claude). Then one pass with writes: `… terminy.py raz`, or wait for the 10-minute loop. [README]
 

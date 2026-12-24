@@ -13,7 +13,7 @@ downstream:
   - "agent-factory (Linear bug on a bad night)"
 glossary:
   noc: one nightly backup run, about 01:00-04:47, while ASUS is awake
-  krok: one step of the night (wake, dumps, vzdump, pxar, offsite, shutdown); started, done or failed
+  krok: one step of the night (wybudzenie, vzdump, kopia, sprawdzenie, poza-domem); started, done or failed
   noc sprawdzona: the night has every step done without error (invariants noc-kompletna, noc-bez-bledow)
   retencja: kept copies, 14 daily / 8 weekly / 12 monthly
   odtworzenie: a restore test of one guest from PBS (HOM-18); event backup.restore.tested (ledger, written by hand by the owner)

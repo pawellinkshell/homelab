@@ -32,6 +32,12 @@ PROFILES = {
     # Field, tag and saved view: dopasowanie-schemat.py.
     "dopasowanie": (["view_document", "change_document", "view_customfield", "view_tag"],
                     "Dopasowanie: podgląd dokumentów"),
+    # Deadline sidecar `terminy` (HOM-163): change documents (custom fields, and since HOM-166 title,
+    # type, correspondent, tags and notes; only empty things, see uzupelnij.py), create correspondents.
+    # No delete, no tag or type creation, no settings. Fields and tags: terminy-schemat.py.
+    "terminy": (["view_document", "change_document", "view_customfield", "view_documenttype", "view_tag",
+                 "view_correspondent", "add_correspondent", "view_note", "add_note"],
+                "Terminy: dostęp do dokumentów"),
 }
 
 ACCOUNT = os.environ.get("KONTO", "")
@@ -69,7 +75,7 @@ for doc in owned:
         assign_perm("change_document", user, doc)
 print(f"granted {'view+change' if CHANGE else 'view'} on {owned.count()} owned documents")
 
-# ... and on every new one (same pattern as the Homepage and terminy accounts; view only).
+# ... and on every new one (same pattern as the Homepage account).
 existing = Workflow.objects.filter(name=WORKFLOW).first()
 if existing:
     print(f"exists  workflow {WORKFLOW}")
