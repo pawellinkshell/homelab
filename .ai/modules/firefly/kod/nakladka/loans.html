@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kredyty i pożyczki</title>
+<style>
+  :root { color-scheme: light dark; --line: light-dark(#d5dbe3, #38424f); --card: light-dark(#fff, #1c232c);
+    --page: light-dark(#f3f5f8, #12171d); --text: light-dark(#1b2430, #e4e9ef); --soft: light-dark(#566274, #9fabba);
+    --link: light-dark(#0b5cad, #7db8f5); --bad: light-dark(#b42318, #ff8f85); }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; max-width: 72rem; padding: 1.25rem 1rem 3rem; background: var(--page); color: var(--text);
+    font: 1rem/1.5 system-ui, sans-serif; }
+  a { color: var(--link); }
+  h1 { font-size: 1.5rem; margin: .5rem 0 0; }
+  h2 { font-size: 1.1rem; margin: 0; }
+  .soft { color: var(--soft); font-size: .875rem; }
+  .bad { color: var(--bad); font-weight: 600; }
+  #loans { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); align-items: start; }
+  article { background: var(--card); border: 1px solid var(--line); border-radius: .5rem; padding: 1rem; min-width: 0; }
+  dl { display: grid; grid-template-columns: minmax(6rem, auto) 1fr; gap: .3rem 1rem; margin: .75rem 0; }
+  dt { color: var(--soft); }
+  dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  summary { cursor: pointer; padding: .4rem 0; }
+  .plan { max-height: 20rem; overflow: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: .875rem; font-variant-numeric: tabular-nums; }
+  th { position: sticky; top: 0; background: var(--card); text-align: left; }
+  th, td { padding: .2rem .5rem .2rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr[data-status="next"] { font-weight: 600; }
+  tr[data-status="late"] td { color: var(--bad); }
+</style>
+</head>
+<body>
+<a href="/">Firefly III</a>
+<h1>Kredyty i pożyczki</h1>
+<p id="status" class="soft" role="status">Wczytuję…</p>
+<main id="loans"></main>
+<p><a href="page/notes.txt">Notatki o kredytach</a></p>
+<script src="loans.js" defer></script>
+</body>
+</html>

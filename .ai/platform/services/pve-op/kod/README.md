@@ -90,11 +90,11 @@ Tryb ustawia `[isolation] mode` (osobny od `/etc/pve-op/mode`):
 
 Wywołujący: `platform` (agent platformy: CT 103, CT 104, laptop) i `renowacja` (nocne wdrożenia; wszystkie stosy i komponenty). `renowacja` używa dziś tego samego klucza co sesje w CT 103, więc do czasu osobnego klucza dzieli z nimi nazwę `platform`.
 
-Nazwy w kluczach dopisuje właściciel. Zanim to zrobi, każde wywołanie po SSH ma w logu `client: null`, a każda zmiana także `would_deny` („no valid caller name”). Tydzień próbny liczy się więc dopiero od nazwania kluczy.
+Nazwy w kluczach dopisuje właściciel. Klucz bez nazwy ma w logu `client: null`, a każda jego zmiana także `would_deny` („no valid caller name”). Wszystkie trzy klucze (CT 103, CT 104, laptop) mają nazwę `platform` od 2026-12-23 17:40, więc tydzień próbny trwa do 2026-12-30 17:40; wcześniejsze wpisy `client: null` się nie liczą.
 
-`whole_ct` nie jest jeszcze ustawione, bo o tym, kto może robić operacje na całym CT, decyduje właściciel. W trybie próbnym takie wywołanie działa i loguje „not decided”, a w `enforce` byłoby odrzucone. Test nie przepuści polityki z `enforce`, dopóki każdy wywołujący nie ma `whole_ct`.
+Operacje na całym gościu (`snapshot`, `apt-upgrade`) wolno robić tylko `platform`, na każdym gościu, na który pozwala reszta polityki (decyzja właściciela z 2026-12-23, wariant A). `renowacja` ma `whole_ct = []`. Nowy wywołujący bez `whole_ct` loguje w trybie próbnym „not decided”, a test nie przepuści polityki z `enforce`, dopóki każdy wywołujący nie ma tej listy.
 
-Włączenie `enforce`: najpierw nazwy we wszystkich kluczach, tydzień logów bez niespodzianek i decyzja o `whole_ct`, potem PR zmieniający `policy.toml` i `self-update`. Lokalna zmiana pliku na `pve` zniknie przy następnym `self-update`. Z `enforce` i kluczem bez nazwy nie przejdzie żadna zmiana po SSH, także `self-update`.
+Włączenie `enforce`: najpierw tydzień logów bez niespodzianek, wypisany w zgłoszeniu, potem PR zmieniający `policy.toml` i `self-update`. Lokalna zmiana pliku na `pve` zniknie przy następnym `self-update`. Z `enforce` i kluczem bez nazwy nie przejdzie żadna zmiana po SSH, także `self-update`.
 
 #### Sprawdzenie po instalacji
 
@@ -111,7 +111,7 @@ zgrep -h "^{\"ts\": \"$D" /var/log/pve-op.jsonl* | grep '"decision": "denied"'
 
 Zaliczone, gdy pierwsze polecenie pokazuje `executed` (nocne zadania w ogóle wołały `pve-op`), a wśród odmów nie ma żadnego żądania `renowacja` ani nocnego zadania. Odmowy innych wywołań, np. literówka w sesji agenta, nie liczą się; powód jest w `msg`.
 
-**Tydzień trybu próbnego (A4).** Siedem dni od nazwania wszystkich kluczy; wynik trafia do zgłoszenia:
+**Tydzień trybu próbnego (A4).** Od 2026-12-30 17:40, siedem dni od nazwania wszystkich kluczy; wynik trafia do zgłoszenia (`ssh pve-op recent 999` nie wystarczy, bo sięga niecałej doby):
 
 ```bash
 # pve (root): najstarszy wpis (czy log sięga tygodnia), potem wywołania, które egzekwowanie by odrzuciło

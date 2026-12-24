@@ -50,7 +50,7 @@ class Copies(unittest.TestCase):
             m = json.load(f)
         self.assertEqual(m["targets"], ["103"])
         srcs = {x["src"] for x in m["files"]}
-        self.assertEqual(srcs, {"smoke.py", "smoke.json", "moduly.json", "e2e.py", "wdroz.py", "renowacja.py",
+        self.assertEqual(srcs, {"smoke.py", "smoke.json", "moduly.json", "e2e.py", "wdroz.py", "pre_deploy_dump.py", "renowacja.py",
                                 "notatki.py", "jev.py", "stosy.py",
                                 "homelab-smoke.service",
                                 "homelab-smoke.timer", "homelab-renowacja.service",

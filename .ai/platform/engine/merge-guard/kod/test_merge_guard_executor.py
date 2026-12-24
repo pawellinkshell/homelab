@@ -949,6 +949,21 @@ class ClassesAB(Sandbox):
         self.tick(FakeSource([pr]), LIVE_ALL)
         self.assertEqual((len(self.calls.reviews(False)), self.calls.reviews(True)), (1, []))
 
+    def test_hom1947_the_issue_comes_from_closes_not_from_the_title(self):
+        for body, title, want in (("Closes HOM-1910", "Jak w HOM-616", "HOM-1910"),
+                                  ("bez linii", "Jak w HOM-616", "HOM-616")):
+            self.calls.runs.clear()
+            self.executor._issue_file(1, {"title": title, "body": body})
+            self.assertEqual([a[3] for a in self.calls.linear()], [want])
+
+    def test_hom1947_a_review_that_never_ran_is_named_in_the_comment(self):
+        self.calls.review = (8, "", "PR #21 breaks form rules; no review run")
+        src = FakeSource([self.ready(21, "B")])
+        self.tick(src, LIVE_ALL)
+        self.tick(src, LIVE_ALL)
+        comment = [p["body"] for m, path, p in self.writer.calls if "comments" in path][-1]
+        self.assertIn("pr-review kod 8", comment)
+
     def test_a3_class_b_starts_both_reviewers_in_one_tick(self):
         pr = self.ready(21, "B")
         src = FakeSource([pr])

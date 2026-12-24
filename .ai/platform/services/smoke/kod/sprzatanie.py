@@ -19,6 +19,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -101,6 +102,9 @@ def plan(images, used_ids, first_unused, now, wait_days=WAIT_DAYS, rollback_days
     remove = []
     for img in images:
         if img["Id"] in used_ids or img["Id"] in keep:
+            continue
+        # HOM-1990: pre_deploy_dump.py keeps and removes these tags itself
+        if any(re.search(r":lkg(-|$)", t) for t in img.get("RepoTags") or []):
             continue
         if first_unused is not None:
             seen = first_unused.get(img["Id"])

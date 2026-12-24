@@ -4,7 +4,11 @@ smoke:
   e2e:
     port: 8214
     expect: 'Spliit'
-deploy: {mode: auto}
+deploy:
+  mode: manual
+  why: 'Aktualizacja Spliit migruje bazę przy starcie, a app-rollback przywraca tylko pliki, nie bazę, więc przed wdrożeniem nowego obrazu wdroz.py robi zrzut, a odtworzenia nikt jeszcze nie sprawdził (HOM-1990)'
+  migrates: [app]
+  rollback: files+dump
 backup:
   dump: {kind: postgres, db: spliit, order: 20}
 hoststats: {name: Spliit, dump_name: Spliit}
@@ -13,4 +17,4 @@ state:
     - /opt/spliit
   shared: []
   databases:
-    - {service: db, kind: postgres, dump: none, restore_tested: null}
+    - {service: db, kind: postgres, dump: pre_deploy, restore_tested: null}

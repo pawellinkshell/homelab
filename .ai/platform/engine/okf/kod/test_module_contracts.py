@@ -62,6 +62,7 @@ host_ops:
   write: [app-deploy, app-rollback]
   owner_consent: [db-restore]
 """)
+TESTED = "{date: 2026-12-01, issue: HOM-1, version: v1.2}"
 SAMPLE = '{"schema": 1, "generated_at": "2026-12-22T06:00:00Z", "pairs": []}'
 
 
@@ -141,7 +142,7 @@ class Validate(unittest.TestCase):
 
     def test_new_fields_accepted(self):   # HOM-1986
         self.assertEqual(errors(FULL), [])
-        self.assertEqual(errors(FULL.replace("tested: null", "tested: 2026-12-01")), [])
+        self.assertEqual(errors(FULL.replace("tested: null", f"tested: {TESTED}")), [])
         self.assertEqual(errors(FULL.replace("owns: [/opt/app]", "owns: []")), [])
 
     def test_new_fields_rejected_with_file_and_field(self):   # HOM-1986 A4
@@ -168,6 +169,19 @@ class Validate(unittest.TestCase):
             ("{service: web, kind", "{service: db, kind", "state.databases[0].service"),
             ("dump: pre_deploy", "dump: yes", "state.databases[0].dump"),
             ("restore_tested: null", "restore_tested: true", "state.databases[0].restore_tested"),
+            ("restore_tested: null", "restore_tested: 2026-12-01", "state.databases[0].restore_tested"),
+            ("restore_tested: null", "restore_tested: {date: 2026-12-01, version: v1}",   # HOM-1990 A5
+             "state.databases[0].restore_tested: missing key 'issue'"),
+            ("restore_tested: null", "restore_tested: null, files: {service: db, path: /x}",
+             "state.databases[0].files.service"),
+            ("dump: pre_deploy, restore_tested: null",
+             "dump: none, restore_tested: null, files: {service: web, path: /x}",
+             "state.databases[0].files: only with dump: pre_deploy"),
+            ("  migrates: [web]\n", "", "state.databases[0].dump: pre_deploy needs deploy.migrates"),
+            ("dump: pre_deploy", "dump: none", "deploy.migrates: needs a database"),
+            ("kind: postgres, dump: pre", "kind: sqlite, dump: pre", "state.databases[0].dump"),
+            ("  rollback: files+dump\n", "", "deploy.rollback: must be files+dump"),
+            ('mode: manual\n  why: "Migrates its database"', "mode: auto", "deploy.mode: stays manual"),
             (", restore_tested: null", "", "state.databases[0]: missing key 'restore_tested'"),
             ("    - {service: web, kind: postgres, dump: pre_deploy, restore_tested: null}", "    - web",
              "state.databases[0]"),
@@ -282,15 +296,24 @@ class Generate(unittest.TestCase):
                 f.write(GOOD.replace("port: 80,", "port: 81,"))
             self.assertEqual(len(mc.check(d)), 1)
 
-    def test_new_fields_do_not_reach_the_runners(self):   # HOM-1986
+    def test_only_the_migration_reaches_the_runners(self):   # HOM-1986, HOM-1990
         plain = GOOD.replace("mode: auto", "mode: manual, why: Migrates its database")
         got = []
         for text in (plain, FULL):
             with tree({".ai/modules/app": ("deploy/app/**", text)}) as d:
                 owners, errs = mc.load(d)
                 self.assertEqual(errs, [])
-                got.append([f(d, owners) for f in (mc.smoke_data, mc.backup_data, mc.hoststats_data)])
+                got.append([json.loads(mc.smoke_data(d, owners)[0]),
+                            *(f(d, owners) for f in (mc.backup_data, mc.hoststats_data))])
+        deploy = got[1][0]["app"]["deploy"]
+        self.assertEqual([deploy.pop(k) for k in ("migrates", "compose", "dumps")],
+                         [["web"], "deploy/app/docker-compose.yml", [{"service": "web"}]])
         self.assertEqual(*got)
+
+    def test_auto_only_after_a_proven_restore(self):   # HOM-1990
+        auto = FULL.replace('mode: manual\n  why: "Migrates its database"', "mode: auto")
+        self.assertTrue(errors(auto))
+        self.assertEqual(errors(auto.replace("tested: null", f"tested: {TESTED}")), [])
 
     def test_backup_data(self):   # HOM-1031
         other = ("deploy: {mode: auto}\nsmoke:\n  checks:\n    - {name: c, kind: containers}\n"

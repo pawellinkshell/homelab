@@ -18,9 +18,8 @@ import urllib.request
 from .aktualizacje import load_report, render_updates, update_rows
 from .hosty import HOSTS, STATE, render, router_render
 from .kopie import VZDUMP, VZDUMP_READ_STALE, VZDUMP_STALE
-from .uslugi import (FIN_CONSENT_WARN, FIREFLY_URL, PAPERLESS_URL, _fin_json, fin_balance,
-                     fin_consent_days, fin_render,
-                     health_render, module_line, term_line, term_state)
+from .uslugi import (PAPERLESS_URL, fin_level, fin_state, health_render, module_line, term_line,
+                     term_state)
 from .wspolne import DOT, LOCK, TIMEOUT, _short, level, num, plain, plural, stan_age, when
 
 
@@ -208,37 +207,22 @@ def dla_terms(now):
     return None, rows, 1 if s["late"] else 0
 
 
+DLA_FINANCE = (  # published row, link (None = the module's own)
+    ("Zgody banków", IMPORTER_URL),
+    ("Salda", None),              # HOM-605: Firefly balance vs the bank
+    ("Kopie historii", None),     # HOM-603: copies the run did not delete on its own
+)
+
+
 def dla_consents(now):
-    s = _fin_json()
-    if not s or not s.get("ts"):
-        return "⚪ pobieranie z banków nie wdrożone", [], 0
-    rows, lvl = [], 0
-    for _, b in sorted((s.get("banki") or {}).items()):
-        days = fin_consent_days(b, now)
-        if b.get("zgoda_wygasla") or (days is not None and days < 0):
-            rows.append({"nazwa": b.get("nazwa", "?"), "stan": "⚠️ zgoda wygasła — połącz ponownie",
-                         "link": IMPORTER_URL})
-            lvl = 1
-        elif days is not None and days <= FIN_CONSENT_WARN:
-            rows.append({"nazwa": b.get("nazwa", "?"), "link": IMPORTER_URL,
-                         "stan": f"zgoda wygasa za {days} {plural(days, 'dzień', 'dni', 'dni')} — odnów"})
-    for key, b in sorted((s.get("banki") or {}).items()):  # HOM-605: Firefly balance vs the bank
-        text, bad = fin_balance(s.get("salda"), key)
-        if bad and not (s.get("salda") or {}).get("blad"):
-            rows.append({"nazwa": b.get("nazwa", "?"), "stan": text.replace("⚠️ ", "⚠️ saldo ", 1), "link": FIREFLY_URL})
-            lvl = 1
-    unsure = len((s.get("duplikaty") or {}).get("niepewne") or [])
-    if unsure:  # HOM-603: copies the run did not delete on its own
-        rows.append({"nazwa": "Firefly", "link": FIREFLY_URL,
-                     "stan": f"⚠️ {unsure} {plural(unsure, 'kopia', 'kopie', 'kopii')} historii do sprawdzenia"})
-        lvl = 1
-    names = s.get("banki") or {}
-    for z in s.get("zgody") or []:  # a consent saved by the run itself: information, no warning
-        if z.get("co") in ("nowy", "odnowiony") and now - float(z.get("ts") or 0) < 7 * 86400:
-            what = "nowy bank zapisany sam" if z["co"] == "nowy" else "zgoda odnowiona, zapisana sama"
-            rows.append({"nazwa": (names.get(z.get("bank")) or {}).get("nazwa") or str(z.get("bank")),
-                         "stan": what, "link": IMPORTER_URL})
-    return None, rows, lvl
+    """The published rows with a warning mark (HOM-1993): bank names, never an amount or account."""
+    published, link = fin_state(now)
+    if not published:
+        return "⚪ brak danych o bankach", [], 0
+    rows = [{"nazwa": name, "stan": published[name], "link": url or link}
+            for name, url in DLA_FINANCE if level(published.get(name, ""))]
+    # A consent that only ends soon is a task, not an alarm.
+    return None, rows, int(any(not r["stan"].startswith("⚠️ wygasa ") for r in rows))
 
 
 def dla_updates(now):
@@ -465,7 +449,7 @@ def summary_render(now=None):
         stan = f"{DOT[worst]} {'awaria' if worst == 2 else 'do sprawdzenia'}: " + ", ".join(a for a, l in areas if l)
     infra = max(h_lvl, n_lvl)
     docs = max(m_lvl, t_lvl)
-    f_lvl = level(fin_render(now)["stan"])
+    f_lvl = fin_level(now)
     z_lvl = level(health_render(now)["stan"])
     d_n, d_lvl = dla_count(now)
     return {

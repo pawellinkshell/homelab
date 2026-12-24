@@ -66,7 +66,7 @@ import time
 from dataclasses import replace
 
 from . import engine, sources, tryb, wdrozenie
-from .model import RUN_LIMIT_DETAIL, Action, Result, Stage, State
+from .model import CLOSES, PREFLIGHT_DETAIL, RUN_LIMIT_DETAIL, Action, Result, Stage, State
 from .sources import ROOT
 
 STATE_FILE = "executor.json"
@@ -282,7 +282,7 @@ def review_outcome(code, stdout="", stderr=""):
     if code == 7:
         return "result", State.LIMIT, None, "usage limit: %s" % text
     if code == 8:  # form findings or a failed stage 2 (the etap2 file says so too): back for a fix
-        return "result", State.FAIL, None, "pr-review exit 8: %s" % text
+        return "result", State.FAIL, None, "%s: %s" % (PREFLIGHT_DETAIL, text)
     if code == 5:  # HOM-1188: pr-review's own run limit: the engine reads the detail, no retry
         return "result", State.UNKNOWN, None, "%s: %s" % (RUN_LIMIT_DETAIL, text)
     return "result", State.UNKNOWN, None, "pr-review exit %s: %s" % (code, text)
@@ -964,13 +964,16 @@ class Executor:
         class B head share it)."""
         if meta.get("_issue_file"):
             return meta["_issue_file"]
-        m = HOM.search(meta.get("title") or "") or HOM.search(meta.get("body") or "")
+        body = meta.get("body") or ""
+        # HOM-1947: a title may name another issue; `Closes HOM-n` says which one the PR is
+        m = CLOSES.search(body) or HOM.search(meta.get("title") or "") or HOM.search(body)
         if not m:
             raise ValueError("no HOM-xx in the PR title or body")
-        r = self.run([sys.executable, LINEAR, "get", m.group(0)], timeout=LINEAR_TIMEOUT)
+        issue = m.group(m.lastindex or 0).upper()
+        r = self.run([sys.executable, LINEAR, "get", issue], timeout=LINEAR_TIMEOUT)
         if r.returncode or len((r.stdout or "").strip()) < 20:
-            raise ValueError("linear get %s: exit %s" % (m.group(0), r.returncode))
-        path = os.path.join(self._logdir(), "issue-%s.md" % m.group(0))
+            raise ValueError("linear get %s: exit %s" % (issue, r.returncode))
+        path = os.path.join(self._logdir(), "issue-%s.md" % issue)
         with open(path, "w", encoding="utf-8") as f:
             f.write(r.stdout)
         meta["_issue_file"] = path

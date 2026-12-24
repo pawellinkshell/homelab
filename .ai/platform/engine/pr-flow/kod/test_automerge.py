@@ -97,6 +97,20 @@ def review_run(sha=SHA, pr=87, status="done", verdict="done", created="2026-11-0
             "steps": [{"id": "review", "status": "done"}, {"id": "verdict", "status": verdict}]}
 
 
+def b_fail_run(sha=SHA, pr=87, rid="r2", review=None, **over):
+    """A review B FAIL as the Orca registry records it (the shape of run fe842082, HOM-2024)."""
+    if review is None:
+        review = ("PR: #%d\nHead: %s\n\n| # | Result | Evidence |\n|---|---|---|\n| B1 | PASS | x |\n"
+                  "| B3 | FAIL | wider write_paths |\n\n## Fixes required\n1. B3\n\nVERDICT: fail\n" % (pr, sha))
+    run = review_run(sha=sha, pr=pr, workflow="pr-review-b", rid=rid, status="failed")
+    run.update(end="failed", error=None, graphState={"taken": list(am.B_WALK)},
+               steps=[{"id": i, "status": "done", "outputs": {"exitCode": 0, "output": ""}} for i in am.B_STEPS[:-1]]
+               + [{"id": "verdict", "status": "failed", "outputs": {"exitCode": 1, "output": review}}])
+    del run["steps"][1]["outputs"]["exitCode"]  # the agent step has none
+    run.update(over)
+    return run
+
+
 def pr_review_launcher_line():
     """LAUNCHER_LINE of pr-review, read from its source (importing it needs a repo)."""
     return re.search(r'^LAUNCHER_LINE = "([^"]+)"', (HERE / "pr-review").read_text(), re.M).group(1)
@@ -1087,14 +1101,59 @@ class EndToEndTest(unittest.TestCase):
         self.assertFalse(am.b_dismissed_for(87, SHA, f.with_name("missing"), owner=me))
 
     def test_hom1251_a1_a4_dismissal_passes_a_finished_b_fail_only(self):
-        fail = review_run(workflow="pr-review-b", rid="r2", verdict="failed")
-        running = review_run(workflow="pr-review-b", rid="r2", status="running", verdict="pending")
-        broken = review_run(workflow="pr-review-b", rid="r2", status="failed", verdict="failed")
         k = ["cannot list the agent folders at the base for the write_paths check"]  # K1–K3 stay
-        self.assertEqual(am.second_reasons([fail], 87, SHA, [], None, None, dismissed=True)[0], k)
-        for runs in ([fail], [running], [broken], []):
-            out = am.second_reasons(runs, 87, SHA, [], None, None, dismissed=runs != [fail])[0]
-            self.assertTrue(any("pr-review-b" in x or "no pr-review-b" in x for x in out), runs)
+
+        def reasons(run, dismissed=True):
+            return am.second_reasons([run], 87, SHA, [], None, None, dismissed=dismissed)[0]
+
+        fail = b_fail_run()
+        self.assertEqual(reasons(fail), k)
+        tail = fail["steps"][-1]["outputs"]["output"]
+        self.assertEqual(reasons(b_fail_run(review=tail + "Exit yes\n")), k)
+        self.assertEqual(reasons(b_fail_run(review=tail.replace("PR: #87\n", "PR: #87  \n"))), k)
+        self.assertIn("pr-review-b", reasons(fail, dismissed=False)[0])  # no TOTP line
+
+        def step(i, **over):
+            run = b_fail_run()
+            run["steps"][i].update(over)
+            return run
+
+        def walk(*ids):
+            return {"graphState": {"taken": list(ids)}}
+
+        w = am.B_WALK
+        bad = {
+            "running": b_fail_run(status="running"),
+            "done": b_fail_run(status="done", end="ok"),
+            "run error (timeout)": b_fail_run(error="timeout"),
+            "review failed": b_fail_run(**walk(w[0], w[1], "review.failed->failed")),
+            "kontrole failed": b_fail_run(**walk(*w[:4], "kontrole.fail->failed")),
+            "no walk": b_fail_run(graphState={}),
+            "no steps": b_fail_run(steps=None),
+            "steps as text": b_fail_run(steps="[]"),
+            "review step": step(1, status="failed"),
+            "kontrole exit": step(3, outputs={"exitCode": 124, "output": ""}),
+            "verdict timeout": step(4, outputs={"exitCode": 124, "output": tail}),
+            "no verdict output": step(4, outputs={"exitCode": 1}),
+            "empty verdict": b_fail_run(review=""),
+            "no review file": b_fail_run(review="No x: the review step did not record a verdict.\n"),
+            "truncated head": b_fail_run(review=tail.split("\n", 2)[2]),
+            "truncated end": b_fail_run(review=tail.replace("VERDICT: fail\n", "VERD")),
+            "guard message": b_fail_run(review=tail + "The reviewer changed repo files.\n"),
+            "two verdicts": b_fail_run(review=tail.replace("## Fixes", "VERDICT: pass\n## Fixes")),
+            "no FAIL row": b_fail_run(review=tail.replace("| FAIL |", "| PASS |")),
+            "unread chunk": b_fail_run(review=tail.replace("| B3 |", "| S3 | FAIL | unread |\n| B3 |")),
+            "review of another head": b_fail_run(review=tail.replace(SHA, OLD)),
+            "review of another PR": b_fail_run(review=tail.replace("PR: #87", "PR: #88")),
+        }
+        for name, run in bad.items():
+            out = reasons(run)
+            self.assertTrue(any("pr-review-b" in x for x in out), name)
+        self.assertIn("no pr-review-b", am.second_reasons([], 87, SHA, [], None, None, dismissed=True)[0][0])
+        f = Path(_mkdtemp()) / "rundy"  # the owner's line of an older head dismisses nothing
+        f.write_text("87 B %s HOM-1251\n" % OLD)
+        f.chmod(0o644)
+        self.assertIn("pr-review-b", reasons(fail, am.b_dismissed_for(87, SHA, f, owner=os.getuid()))[0])
         at = "2026-11-08T1%d:00:00Z"
         real = am.call
         try:

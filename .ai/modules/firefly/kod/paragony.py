@@ -57,6 +57,7 @@ import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import loans_page  # noqa: E402
 import split_engine  # noqa: E402
 
 BAZA_PARAGONOW = os.environ.get("PARAGONY_BAZA", "/paragony-baza/paragony.sqlite")
@@ -840,10 +841,10 @@ def kontrakt_do_stanu(opener=urllib.request.urlopen):
     return wynik
 
 
-# --- groups for the Homepage tile (HOM-541) --------------------------------------------------
+# --- state of the Spliit groups (HOM-541) --------------------------------------------------
 # Every CO_ILE_GRUPY s: per real group (`grupa=`, optional `grupy=a,b`; never `test=`) the total of
 # expenses, each person's share, what each paid and the balance, into /stan/spliit.json
-# (= /opt/firefly/stan/paragony/spliit.json → metryki-stan → hoststats). Names and amounts only:
+# (= /opt/firefly/stan/paragony/spliit.json, read by summary.py only). Names and amounts only:
 # group and participant ids never leave this container (the group id is the group's password).
 
 def id_grup(konf):
@@ -1219,6 +1220,9 @@ class Obsluga(BaseHTTPRequestHandler):
         return p[len(PREFIX):] if p.startswith(PREFIX) else None
 
     def do_GET(self):
+        if urllib.parse.urlsplit(self.path).path == "/loans-auth":   # auth_request of /homelab/loans/
+            return self.odpowiedz(loans_page.owner_check(self.headers.get("Cookie"),
+                                                         os.environ.get("LOANS_OWNER")), "")
         p = self.sciezka()
         host = self.headers.get("Host", "")
         try:

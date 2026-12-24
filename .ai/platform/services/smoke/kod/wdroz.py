@@ -25,7 +25,14 @@ code passes through, and a pve-op code of 1 becomes DEPLOY_FAILED (5). An app-de
 rollback SSH call with no answer in its limit leaves the host in an unknown state (HOM-1265):
 UNKNOWN_STATE is printed and the exit code is 1 (renowacja holds the stack). With --renovate,
 zdrowie is deployed as `app-deploy zdrowie <app-diff commit>` only when that commit's Grafana image
-is the running one; otherwise, or when either is unreadable, exit 124, nothing deployed (HOM-1625). A smoke pass still
+is the running one; otherwise, or when either is unreadable, exit 124, nothing deployed (HOM-1625).
+
+A stack whose module.yaml has `deploy.migrates` (HOM-1990) is always deployed pinned to the app-diff
+commit. When that commit holds another image than the running one of a migrating service,
+pre_deploy_dump.py first dumps the database and its files in CT 101; no dump = exit 5, nothing
+deployed. After that deploy nothing is rolled back (the old version could start on a migrated
+database): on a ❌ the state stays, the owner gets a Linear ask and the exit code is 1. With an
+unchanged image the stack deploys and rolls back like any other. A smoke pass still
 running after PASS_MAX is a ❌. Stacks without smoke
 checks only get a warning. The agent runs this instead of a bare
 app-deploy (CLAUDE.md: class B → deploy and verify).
@@ -74,6 +81,9 @@ ROLLBACK_RESERVE = SSH_TIMEOUT
 # hard limit of one run_checks pass (run_pass, HOM-1265): smoke + e2e (BUDGET 150) + docker ps and
 # probe (DOCKER_TIMEOUT 180 each) fit in it; raise it with those timeouts
 PASS_MAX = 600
+# HOM-1990: pre_deploy_dump.py stops the stack, dumps and starts it again; its deploy has no
+# automatic rollback, so only a smoke pass must fit after it
+DUMP_TIMEOUT = 1200
 UNKNOWN_STATE = "stan nieznany po limicie SSH"  # renowacja.py has the same marker
 AFTER_DEPLOY = PASS_MAX + ROLLBACK_RESERVE + PASS_MAX
 _deadline = time.monotonic() + BUDGET
@@ -84,10 +94,11 @@ PROBES = {"paperless": "konwersja Gotenberg"}
 NO_SMOKE = {}
 
 
-def pve_op(op, stack, commit=None):
+def pve_op(op, stack, commit=None, after=None):
     """Run one lane-1 op; echo its output; return (rc, stdout + stderr). rc 124 = no answer; for
-    an op that changes the host the output then carries UNKNOWN_STATE."""
-    reserve = PASS_MAX if op.endswith("rollback") else AFTER_DEPLOY
+    an op that changes the host the output then carries UNKNOWN_STATE. `after` = seconds to
+    leave for what follows (default: smoke, rollback, smoke)."""
+    reserve = PASS_MAX if op.endswith("rollback") else AFTER_DEPLOY if after is None else after
     timeout = min(SSH_TIMEOUT, int(_deadline - time.monotonic() - reserve))
     if timeout <= 0 or (op in ("app-deploy", "deploy") and timeout < SSH_TIMEOUT):  # a cut deploy = unknown state
         print(f"wdroz: {op} {stack}: budżet czasu wyczerpany, nie uruchamiam", file=sys.stderr)
@@ -129,13 +140,13 @@ def ssh_host(stack):
     return CT101
 
 
-def docker(args, host="docker"):
+def docker(args, stdin=None, host="docker", timeout=DOCKER_TIMEOUT):
     """(rc, output) of a command run over `ssh <host>` (docker = CT 101); rc 255 = no SSH access."""
     try:
-        r = subprocess.run(["ssh", host, shlex.join(args)], capture_output=True,
-                           text=True, timeout=DOCKER_TIMEOUT)
+        r = subprocess.run(["ssh", host, shlex.join(args)], input=stdin, capture_output=True,
+                           text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
-        return 124, f"brak odpowiedzi po {DOCKER_TIMEOUT} s"
+        return 124, f"brak odpowiedzi po {timeout} s"
     except OSError as e:
         return 255, str(e)
     return r.returncode, ((r.stdout or "") + (r.stderr or "")).strip()
@@ -335,6 +346,72 @@ def grafana_blocks(sha):
     return None if repo == [running] else f"commit {sha} ma inny obraz Grafany niż działający"
 
 
+def new_image(stack, contract, sha):
+    """True unless every service that migrates the database already runs an image of commit `sha`.
+    The running image counts, not the diff: an earlier undeployed update would ride along."""
+    import renowacja
+    running = [smoke.obraz(f"{stack}-{service}-1", ssh_host(stack)) for service in contract["migrates"]]
+    try:
+        repo = renowacja.images_at(contract["compose"], sha)
+    except (renowacja.Fail, OSError, subprocess.SubprocessError, ValueError, KeyError) as e:
+        print(f"wdroz: obrazy {stack} w commicie {sha} nieznane ({e}): traktuję jak nowe", file=sys.stderr)
+        return True
+    return not all(image in repo for image in running)
+
+
+def on_ct(stack, *args):
+    """Result (dict) of pre_deploy_dump.py run in the stack's CT, or None after an error message."""
+    host = ssh_host(stack)
+    if host.endswith("-op"):   # the closed list has no dump
+        print(f"wdroz: {args[0]} {stack}: `ssh {host}` nie ma tej operacji", file=sys.stderr)
+        return None
+    with open(os.path.join(HERE, "pre_deploy_dump.py"), encoding="utf-8") as f:
+        code = f.read()
+    rc, out = docker(["python3", "-", *args], stdin=code, host=host, timeout=DUMP_TIMEOUT)
+    try:
+        done = json.loads(out.splitlines()[-1]) if rc == 0 else None
+    except (ValueError, IndexError):
+        done = None
+    if not isinstance(done, dict):
+        print(f"wdroz: {args[0]} {stack} nie powiódł się (kod {rc}): {out[-300:]}", file=sys.stderr)
+        return None
+    print(f"wdroz: {args[0]} {stack}: {json.dumps(done)}", flush=True)
+    return done
+
+
+def leave(stack, why, ev, dump):
+    """HOM-1990: the new image may have migrated the database, so old files must not start on it:
+    no rollback, the state stays and the owner decides."""
+    import renowacja
+    print(f"wdroz: {why}: baza mogła już migrować, więc niczego nie cofam (zrzut {dump['id']})",
+          file=sys.stderr, flush=True)
+    ev["powod"] = why
+    if ev["wynik"] == "brak":
+        ev.update(wynik="fail", bledy=[why])
+    commit = dump.get("commit") or "nieznany, obrazy są w `meta.json` zrzutu"
+    ask = ("**Dla właściciela**\n\n"
+           f"**Co:** zdecyduj, co zrobić z `{stack}` po nieudanym wdrożeniu commita `{ev['sha']}`: {why}. "
+           f"Stos został w tym stanie. Przed odtworzeniem bazy nikt nie może uruchomić `app-rollback` ani starego obrazu.\n\n"
+           f"**Po co:** nowy obraz mógł już zmienić bazę, a stara wersja na zmienionej bazie może ją uszkodzić.\n\n"
+           f"**Kroki:**\n\n"
+           f"1. Napisz w komentarzu tego zadania „odtwórz”: agent przywróci bazę ze zrzutu `{dump['restore']}` "
+           f"(commit: {commit}). Dane dopisane po tym zrzucie przepadną.\n"
+           f"2. Albo napisz „napraw”: agent poprawi nową wersję na obecnej bazie, bez utraty danych.\n\n"
+           f"**Jak sprawdzić:** po naprawie kafelek „Testy działania” na Homepage pokazuje `{stack}` bez ❌.\n\n"
+           f"**Co agent zrobi potem:** wykona wybraną drogę (kolejność odtwarzania: "
+           f"`.ai/platform/services/nightly-backup/kod/README.md`), wpisze wynik i zamknie zadanie.")
+    try:
+        ident, url = renowacja.linear_issue(
+            f"{stack}: nieudane wdrożenie po migracji bazy czeka na decyzję właściciela",
+            f"`wdroz.py` (HOM-1990) wdrożył `{stack}` z commita `{ev['sha']}` i zostawił stan: {why}. "
+            f"Zrzut sprzed wdrożenia: `{dump['id']}`, do odtworzenia: `{dump['restore']}`.",
+            ask, labels=renowacja.OWNER_LABELS, key=f"wdroz-migracja-{stack}-{ev['sha']}")
+        print(f"wdroz: decyzja właściciela: {ident} {url}", file=sys.stderr)
+    except (renowacja.Fail, OSError, ValueError, KeyError, TypeError) as e:   # URLError is an OSError
+        print(f"wdroz: Linear niedostępny ({e}); przekaż właścicielowi tę prośbę:\n\n{ask}", file=sys.stderr)
+    return 1
+
+
 def deploy(stack, ev, renovate=False):
     """diff (components), deploy, smoke, rollback on ❌. Fills ev; returns the exit code."""
     comp = ev["rodzaj"] == "komponent"
@@ -363,17 +440,32 @@ def deploy(stack, ev, renovate=False):
             print(f"wdroz: {why}: nic nie wdrożono", file=sys.stderr)
             ev["etap"] = "grafana"
             return 124
+    import renowacja
+    contract = {} if comp else renowacja.TRYBY.get(stack, {})
+    dump = None
+    if contract.get("migrates"):   # HOM-1990
+        pin = sha_of(out)   # the commit whose images are compared is the one that goes in
+        if pin is None:
+            print(f"wdroz: {stack}: app-diff nie podał commita: nic nie wdrożono", file=sys.stderr)
+            ev["etap"] = "zrzut"
+            return DEPLOY_FAILED
+        if new_image(stack, contract, pin):
+            dump = on_ct(stack, "dump", stack, json.dumps(contract["dumps"]))
+            if not dump or not dump.get("id") or not dump.get("restore"):
+                print(f"wdroz: {stack}: bez zrzutu bazy nic nie wdrażam", file=sys.stderr)
+                ev["etap"] = "zrzut"
+                return DEPLOY_FAILED
     if not comp or installed:
-        rc, out = pve_op(op, stack, *([pin] if pin else []))
-        ev["sha"] = sha_of(out) or ev.get("sha")
+        rc, out = pve_op(op, stack, *([pin] if pin else []), **({"after": PASS_MAX} if dump else {}))
+        ev["sha"] = sha_of(out) or ev.get("sha") or pin
         if UNKNOWN_STATE in out:  # HOM-1265: it may still be running; no rollback, no retry
             ev.update(etap=op, powod=f"{op}: {UNKNOWN_STATE}")
-            return 1
+            return leave(stack, ev["powod"], ev, dump) if dump else 1
         if rc != 0:
             if "files installed, then" in out:
                 ev["wdrozono"] = True
-                return rollback(stack, f"{op} zainstalował pliki, ale "
-                                       f"{'jednostka' if comp else 'stos'} nie działa", ev)
+                why = f"{op} zainstalował pliki, ale {'jednostka' if comp else 'stos'} nie działa"
+                return leave(stack, why, ev, dump) if dump else rollback(stack, why, ev)
             ev["etap"] = op
             return DEPLOY_FAILED if rc == 1 else rc
         if "shadow: nothing installed" in out:
@@ -385,10 +477,15 @@ def deploy(stack, ev, renovate=False):
     if stack not in smoke.STACKS:
         how = "jednostki sprawdził pve-op deploy" if comp else "sprawdzam tylko kontenery"
         print(f"wdroz: {stack}: {NO_SMOKE.get(stack, 'brak testu smoke')}; {how}", file=sys.stderr)
-    results = check(stack)
+    results = check(stack, **({"reserve": 0} if dump else {}))
     ev.update(summary(results))
     if not failed(results):
+        if contract.get("migrates") and not on_ct(stack, "confirm", stack, pin):
+            print(f"wdroz: {stack} działa, ale nie zapisano go jako ostatni dobry stan: "
+                  f"uruchom `wdroz.py {stack}` jeszcze raz", file=sys.stderr)
         return 0
+    if installed and dump:
+        return leave(stack, "smoke ma ❌ po wdrożeniu", ev, dump)
     if installed:
         return rollback(stack, "smoke ma ❌ po wdrożeniu", ev)
     print(f"wdroz: nic nie wdrożono, a smoke ma ❌: "

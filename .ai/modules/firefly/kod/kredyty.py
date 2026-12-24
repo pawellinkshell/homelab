@@ -1,7 +1,8 @@
-"""Loans and instalments for the Homepage tab „Kredyty i pożyczki” (HOM-540).
+"""Loans and instalments for the page „Kredyty i pożyczki” (HOM-540, HOM-1993).
 
 Reads Firefly III only (PAT `dokumenty-dopasowanie`, GET requests) and writes STATE_FILE
-(`/opt/firefly/stan/kredyty.json`), which metryki-stan mirrors to hoststats in CT 109.
+(`/opt/firefly/stan/kredyty.json`): `loans_page.py` shows it behind the Firefly login and
+`summary.py` publishes counts only. The file itself never leaves CT 101.
 Called by `dokumenty.py` after every run (every 30 min); `python kredyty.py` prints a dry run.
 
 Per active liability (active and something left to pay):
@@ -26,7 +27,7 @@ The opening balance is the transaction of type "opening balance": Firefly ignore
 instalment).
 
 `link_contracts` (HOM-557) fills a missing contract: the number in the account name
-("umowa 51753416") is searched in Paperless (title or OCR text); documents titled like a
+("umowa 12345678") is searched in Paperless (title or OCR text); documents titled like a
 contract or a repayment schedule that have no `Firefly` field yet get the opening-balance
 transaction there, and the next `dokumenty.py sync` adds the link, tags and groups. It writes
 only that empty Paperless field, never Firefly.
@@ -44,7 +45,7 @@ import urllib.request
 import dokumenty as d
 
 STATE_FILE = os.environ.get("KREDYTY_STAN", "/stan/kredyty.json")
-# First word of the liability name -> logo id in hoststats (LOGO in hoststats/dziedziny/wspolne.py).
+# First word of the liability name -> bank id.
 BANKS = {"ikano": "ikano", "alior": "alior", "pko": "pko", "santander": "santander", "bnp": "bnp",
          "ing": "ing", "velobank": "velobank", "erste": "erste", "revolut": "revolut", "paypal": "paypal"}
 EPS = 0.005
@@ -64,7 +65,7 @@ def bank_id(name):
 
 
 def split_name(name):
-    """'Ikano – raty IKEA (umowa 51753416)' -> ('Ikano', 'raty IKEA', 'umowa 51753416')."""
+    """'Ikano – raty testowe (umowa 12345678)' -> ('Ikano', 'raty testowe', 'umowa 12345678')."""
     m = re.match(r"\s*(.+?)\s+[–-]\s+(.+?)\s*(?:\(([^)]*)\))?\s*$", name or "")
     if not m:
         return (name or "?").strip(), "", ""

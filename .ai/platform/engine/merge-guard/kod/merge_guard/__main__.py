@@ -34,9 +34,9 @@ import time
 from dataclasses import replace
 
 from . import account, engine, executor as executor_mod, github_reporter, shadow, sources, tryb
+from .model import CLOSES
 
 MIN_INTERVAL = 30
-CLOSES = re.compile(r"\bCloses\s+(HOM-\d+)\b", re.I)  # the issue of the PR body (HOM-1020)
 DEFAULT_INTERVAL = 60  # s (HOM-861); the unit sets MERGE_GUARD_INTERVAL too
 REAL = object()  # main(eval_reader=REAL): the eval through ewaluacja_pr (tests pass their own or None)
 

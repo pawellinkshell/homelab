@@ -21,13 +21,13 @@ class Bundle(unittest.TestCase):
         r = self.tmp.name
         for d in stan.PLIKI:
             os.makedirs(os.path.join(r, d))
-        with open(os.path.join(r, "finanse", "kredyty.json"), "w") as f:
+        with open(os.path.join(r, "zrzuty", "poza-domem.json"), "w") as f:
             json.dump({"raty": 5}, f)
-        with open(os.path.join(r, "zdrowie", "stan.json"), "w") as f:
+        with open(os.path.join(r, "zrzuty", "stan.json"), "w") as f:
             f.write("{zepsuty")
-        with open(os.path.join(r, "finanse", "kredyty.db"), "w") as f:
+        with open(os.path.join(r, "zrzuty", "stan.db"), "w") as f:
             f.write("nie do wysłania")
-        with open(os.path.join(r, "finanse", "eb-sync.json"), "w") as f:
+        with open(os.path.join(r, "zdrowie", "stan.json"), "w") as f:
             f.write(" " * (stan.MAX_BYTES + 10))
 
     def tearDown(self):
@@ -36,11 +36,11 @@ class Bundle(unittest.TestCase):
     def test_only_listed_files_and_null_for_bad(self):
         b = stan.bundle(self.tmp.name, now=100)
         self.assertEqual(b["czas"], 100)
-        self.assertEqual(b["pliki"]["finanse/kredyty.json"], {"raty": 5})
-        self.assertIsNone(b["pliki"]["zdrowie/stan.json"])      # broken JSON
-        self.assertIsNone(b["pliki"]["spliit/spliit.json"])      # missing
-        self.assertIsNone(b["pliki"]["finanse/eb-sync.json"])   # too big
-        self.assertNotIn("finanse/kredyty.db", b["pliki"])
+        self.assertEqual(b["pliki"]["zrzuty/poza-domem.json"], {"raty": 5})
+        self.assertIsNone(b["pliki"]["zrzuty/stan.json"])      # broken JSON
+        self.assertIsNone(b["pliki"]["zrzuty/lacze.json"])      # missing
+        self.assertIsNone(b["pliki"]["zdrowie/stan.json"])   # too big
+        self.assertNotIn("zrzuty/stan.db", b["pliki"])
         self.assertEqual(len(b["pliki"]), sum(len(v) for v in stan.PLIKI.values()))
 
 
@@ -108,7 +108,7 @@ class Published(unittest.TestCase):
         with mock.patch.object(stan, "PUBLISHED", {m: self.spec for m in ("beta", "gamma", "alfa")}):
             got = stan.bundle(self.root, now=self.NOW, pub=self.root)
         self.assertEqual([m["status"] for m in got["modules"]], ["error", "missing", "ok"])
-        self.assertIn("finanse/kredyty.json", got["pliki"])
+        self.assertIn("zrzuty/poza-domem.json", got["pliki"])
 
 
 class PublishedBlock(unittest.TestCase):
@@ -179,7 +179,7 @@ class Server(unittest.TestCase):
         stan.KLIENCI = {"127.0.0.1"}
         code, body = self.get("/stan.json")
         self.assertEqual(code, 200)
-        self.assertIn("finanse/kredyty.json", body["pliki"])
+        self.assertIn("zrzuty/poza-domem.json", body["pliki"])
 
 
 if __name__ == "__main__":

@@ -22,15 +22,14 @@ Konto założył agent przez formularz rejestracji (pierwsze konto jest administ
 
 ## Tokeny
 
-Dwa Personal Access Tokeny użytkownika, wystawione przez agenta w kontenerze `app` (widoczne na stronie [/profile/oauth](http://192.168.51.12:8100/profile/oauth), menu użytkownika → **Remote access and tokens**; tam też można je unieważnić):
+Personal Access Tokeny użytkownika, wystawione przez agenta w kontenerze `app` (widoczne na stronie [/profile/oauth](http://192.168.51.12:8100/profile/oauth), menu użytkownika → **Remote access and tokens**; tam też można je unieważnić):
 
 | Token | Gdzie leży | Do czego |
 |---|---|---|
 | `data-importer` | `/opt/firefly/.env`, `FIREFLY_IMPORTER_TOKEN` | Data Importer zapisuje transakcje |
-| `homepage` | `/opt/homepage/.env`, `HOMEPAGE_VAR_FIREFLY_TOKEN` | widżet Homepage (majątek netto, budżet) |
 | `dokumenty-dopasowanie` | `/opt/firefly/sekrety/dokumenty-dopasowanie` (600, sam token) | kontener `dokumenty` wpisuje `external_url` w transakcjach |
 
-Firefly III nie ma tokenów tylko do odczytu: każdy token ma pełne prawa użytkownika. Oba leżą wyłącznie w CT 101, w plikach 600.
+Firefly III nie ma tokenów tylko do odczytu: każdy token ma pełne prawa użytkownika. Oba leżą wyłącznie w CT 101, w plikach 600. Homepage nie ma tokenu Firefly III ([HOM-1993](https://linear.app/pawel-linkshell-homelab/issue/HOM-1993)): dostaje tylko opublikowany plik bez kwot.
 
 ## Enable Banking (HOM-125)
 
@@ -62,7 +61,8 @@ Kontener `bank-sync` ([`eb_sync.py`](eb_sync.py), sama biblioteka standardowa Py
 | Konfiguracja przebiegu | `/opt/firefly/importer/eb/run/<bank>/config.json` (640, grupa 33 = importer): kopia z zakresem dat (ostatnie 7 dni, nie wcześniej niż `od`), pisana przed każdym pobraniem |
 | Uruchomienie importu | `POST http://importer:8080/autoimport` w sieci stosu, z sekretem `FIREFLY_AUTOIMPORT_SECRET` z `.env` |
 | Wynik importu | zadania importera w wolumenie `firefly_importer_jobs` (kasowane po 14 dniach) |
-| Stan dla Homepage | `/opt/firefly/stan/eb-sync.json`; hoststats czyta go tylko do odczytu i wystawia `GET /api/finanse` i `GET /api/finanse/banki`. Pole `konta` = lista kont każdego banku dla kafelka „Enable Banking — panel” ([HOM-538](https://linear.app/pawel-linkshell-homelab/issue/HOM-538)): nazwa konta w Firefly i najwyżej 4 ostatnie cyfry numeru; bez sesji, identyfikatorów rachunków Enable Banking i pełnych numerów (pliki banków z `base` nie trafiają do hoststats) |
+| Stan pobrań | `/opt/firefly/stan/eb-sync.json`; czyta go tylko kontener `dokumenty` (`summary.py`). Pole `konta` = lista kont każdego banku ([HOM-538](https://linear.app/pawel-linkshell-homelab/issue/HOM-538)): nazwa konta w Firefly i najwyżej 4 ostatnie cyfry numeru; bez sesji, identyfikatorów rachunków Enable Banking i pełnych numerów |
+| Stan dla Homepage | `/opt/pub/firefly/summary.json` ([HOM-1993](https://linear.app/pawel-linkshell-homelab/issue/HOM-1993)), zob. [Gdzie widać stan](#gdzie-widać-stan) |
 
 Każdy bank to osobne wywołanie importera, więc błąd jednego nie zatrzymuje pozostałych. Błąd zapisu stanu ani błąd całego przebiegu nie zatrzymują kontenera (trafiają do logu), żeby restart nie powtarzał pobierania. Brak nowych transakcji i transakcje już znane (`[a115]`) to wynik poprawny. Po dobie bez przebiegu (np. po przerwie w pracy CT 101) kontener nadrabia zaraz po starcie. Blokada pliku ([HOM-549](https://linear.app/pawel-linkshell-homelab/issue/HOM-549)): bieg dzienny, `--once`, `--przelewy`, `--duplikaty`, `--popraw`, `--zgody` i `--salda` biorą wspólną, nieblokującą blokadę `fcntl.flock` na `stan/eb-sync.lock`; drugi bieg w tym samym czasie kończy się komunikatem „inny bieg eb_sync trwa” i kodem 3, nic nie pobiera ani nie zapisuje (bieg dzienny pomija wtedy przebieg do następnej pory). Blokadę zwalnia system, gdy proces się kończy.
 
@@ -73,7 +73,7 @@ docker compose exec bank-sync python /app/eb_sync.py --once        # pobierz ter
 docker compose exec bank-sync python /app/eb_sync.py --once ing    # tylko jeden bank
 ```
 
-Banki ograniczają liczbę pobrań bez udziału właściciela, zwykle do 4 na dobę na rachunek (PSD2). Jedno pobranie dziennie mieści się w limicie, ale kilka ręcznych `--once` tego samego dnia kończy się błędem `429 Too Many Requests` (test 2026-11-12, ING po czwartym pobraniu). Kafelek pokazuje wtedy „bank ogranicza liczbę pobrań na dobę”; następne dzienne pobranie nadrabia zaległość, bo obejmuje 7 dni.
+Banki ograniczają liczbę pobrań bez udziału właściciela, zwykle do 4 na dobę na rachunek (PSD2). Jedno pobranie dziennie mieści się w limicie, ale kilka ręcznych `--once` tego samego dnia kończy się błędem `429 Too Many Requests` (test 2026-11-12, ING po czwartym pobraniu). `eb-sync.json` ma wtedy powód „bank ogranicza liczbę pobrań na dobę”, a kafelek „Stan modułów” liczy bank jako pobrany z błędem; następne dzienne pobranie nadrabia zaległość, bo obejmuje 7 dni.
 
 Nowy bank albo odnowiona zgoda: właściciel robi import w importerze (wybór banku, zgoda, przypisanie rachunków). Resztę robi `bank-sync` sam przy każdym przebiegu ([HOM-603](https://linear.app/pawel-linkshell-homelab/issue/HOM-603)):
 
@@ -88,7 +88,7 @@ docker compose exec bank-sync python /app/eb_sync.py --duplikaty            # us
 docker compose exec bank-sync python /app/eb_sync.py --adopt alior "Alior" 2026-11-20 PLN
 ```
 
-**Saldo** ([HOM-605](https://linear.app/pawel-linkshell-homelab/issue/HOM-605)): na końcu przebiegu (po usunięciu kopii i łączeniu przelewów) `bank-sync` porównuje saldo każdego przypisanego konta w Firefly (`current_balance` na dziś) z saldem, które bank podaje w API Enable Banking (`GET /accounts/{uid}/balances`, jedno zapytanie na rachunek i dobę). Zgodne = równe któremukolwiek saldu banku w tej walucie (do grosza); różnica liczona względem salda księgowego (`ITBD`, potem `CLBD`, …). Kilka rachunków banku na jednym koncie Firefly sumuje się. Sprawdzane są tylko banki pobrane poprawnie w tym przebiegu; reszta zachowuje ostatni wynik. API wymaga JWT podpisanego RS256 kluczem aplikacji: obraz nie ma biblioteki kryptograficznej, więc `eb_sync.py` sam czyta klucz PEM (PKCS#8 albo PKCS#1) i podpisuje (PKCS#1 v1.5, SHA-256). `eb-sync.json` ma `salda` (`<bank>`: `zgodne`, `rozne` = konto, 4 ostatnie cyfry, różnica Firefly − bank, waluta; `blad` przy limicie banku) albo `salda.blad`, gdy sprawdzenie w ogóle nie ruszyło (np. brak dostępu do klucza). Kafelek banku ma wiersz „Saldo”, różnica daje ⚠️ i pozycję w „Do zrobienia dla mnie”.
+**Saldo** ([HOM-605](https://linear.app/pawel-linkshell-homelab/issue/HOM-605)): na końcu przebiegu (po usunięciu kopii i łączeniu przelewów) `bank-sync` porównuje saldo każdego przypisanego konta w Firefly (`current_balance` na dziś) z saldem, które bank podaje w API Enable Banking (`GET /accounts/{uid}/balances`, jedno zapytanie na rachunek i dobę). Zgodne = równe któremukolwiek saldu banku w tej walucie (do grosza); różnica liczona względem salda księgowego (`ITBD`, potem `CLBD`, …). Kilka rachunków banku na jednym koncie Firefly sumuje się. Sprawdzane są tylko banki pobrane poprawnie w tym przebiegu; reszta zachowuje ostatni wynik. API wymaga JWT podpisanego RS256 kluczem aplikacji: obraz nie ma biblioteki kryptograficznej, więc `eb_sync.py` sam czyta klucz PEM (PKCS#8 albo PKCS#1) i podpisuje (PKCS#1 v1.5, SHA-256). `eb-sync.json` ma `salda` (`<bank>`: `zgodne`, `rozne` = konto, 4 ostatnie cyfry, różnica Firefly − bank, waluta; `blad` przy limicie banku) albo `salda.blad`, gdy sprawdzenie w ogóle nie ruszyło (np. brak dostępu do klucza). Różnica daje ⚠️ i nazwę banku w wierszu „Salda” kafelka „Stan modułów” oraz pozycję w „Do zrobienia dla mnie”; kwota różnicy jest tylko w `eb-sync.json`.
 
 ```sh
 docker compose exec bank-sync python /app/eb_sync.py --salda [bank ...]    # porównaj teraz, tylko wypisuje
@@ -108,6 +108,8 @@ Przelew między dwoma kontami z Enable Banking przychodzi dwa razy: wydatek z ba
 - kafelek: noga usunięta, a utworzona w tym przebiegu, nie liczy się do „nowych”; `eb-sync.json` ma `przelewy` (`polaczone`, `kieszenie`, `kopie`, `powtorzone`, `niepewne` = numery grup), bez kwot.
 - od 8.12.2026 importer zapisuje id banku z prefiksem (skrót konta + `-`), więc ta sama pozycja może być dwa razy: ze starym i nowym id. Przed łączeniem par stara kopia jest usuwana (ten sam typ, konta i kwota; zostaje ta z linkiem do dokumentu), a inny kierunek trafia do „NIEPEWNE”. Wydatek albo wpływ z nowym id pozycji już połączonej w przelew (przelew ma stare id albo dziennik ma stare id usuniętej nogi) też jest usuwany, gdy zgadza się konto i kwota; usunięta pozycja z nowym id trafia do dziennika (importer pobiera ją znowu), a kafelek jej nie liczy ([HOM-1928](https://linear.app/pawel-linkshell-homelab/issue/HOM-1928));
 - ruch do kieszeni Revoluta ma teraz obie nogi: wypłata z PLN staje się przelewem na konto oszczędności, a wpływ z tym samym id banku jest usuwany.
+
+Importer 2.3.10 zapisuje wpływ z własnego konta jako przelew w odwrotnym kierunku (HOM-1941). Dla świeżych przelewów, w których pobrane konto jest źródłem, `bank-sync` pyta bank o znak wpisu (jedno dodatkowe wywołanie na konto), wpływy odwraca, usuwa kopię przelewu pobranego z obu banków i wydatek nadawcy z tego samego dnia i kwoty, gdy importer nie rozpoznał odbiorcy („(unknown destination)”); płatność z nazwanym odbiorcą zostaje. Nieudane wywołanie = wpis „NIEPEWNE” w logu i ponowienie przy kolejnym przebiegu (do 2 dni).
 
 ```sh
 docker compose exec bank-sync python /app/eb_sync.py --przelewy --proba             # lista par od podłączenia banków, bez zmian
@@ -193,17 +195,17 @@ Całość leży na dysku CT 101, więc trafia do nocnego `vzdump` (`all=1`), tak
 
 ## Aktualizacje
 
-Renovate otwiera PR z nową wersją obrazów (`renovate.json`: tagi `version-X.Y.Z`; nginx `nakladka`: `X.Y.Z-alpine`), WUD pokazuje je na Homepage. Wdrożenie: `ssh pve-op app-diff firefly`, potem `ssh pve-op app-deploy firefly` ([`manifest.json`](manifest.json), HOM-417: `docker-compose.yml`, skrypty i nakładka; restartuje tylko kontenery zmienionych plików); Firefly III sam migruje bazę przy starcie. Poza manifestem: `.env`, `eb-private.pem`, `sekrety/`, `importer/`, `stan/` i dane.
+Renovate otwiera PR z nową wersją obrazów (`renovate.json`: tagi `version-X.Y.Z`; nginx `nakladka`: `X.Y.Z-alpine`), WUD pokazuje je na Homepage. Wdrożenie ręczne: `ssh pve-op app-diff firefly`, potem `python3 .ai/platform/services/smoke/kod/wdroz.py firefly` ([`manifest.json`](manifest.json), HOM-417: `docker-compose.yml`, skrypty i nakładka; restartuje tylko kontenery zmienionych plików); Firefly III sam migruje bazę przy starcie, więc przed nowym obrazem `wdroz.py` robi [zrzut bazy i załączników](../../../platform/services/nightly-backup/kod/README.md#zrzut-przed-wdrozeniem), a po nieudanym wdrożeniu niczego nie cofa sam, tylko pyta Ciebie (HOM-1990). Samo `app-deploy` pomija zrzut, więc go tu nie używamy. Poza manifestem: `.env`, `eb-private.pem`, `sekrety/`, `importer/`, `stan/` i dane.
 
 ## Wdrożenie od zera
 
 1. `/opt/firefly` z właścicielem 1000 (z `pve`: `pct exec 101 -- install -d -o 1000 -g 1000 /opt/firefly`).
-2. Skopiuj `docker-compose.yml`, `cron.py`, `eb_sync.py`, `dokumenty.py`, `paragony.py`, `paragony.js`, `split_engine.py`, `nakladka/`, `ts-config/serve.json`. Załóż katalogi jako użytkownik 1000, zanim ruszy `docker compose up`: `mkdir -p pgdata importer/eb/run ts-state stan/nakladka stan/paragony` (755) i `mkdir -m 700 -p importer/eb/base`. Gdy brakuje pliku `eb_sync.py` albo katalogu `stan`, Docker tworzy je sam jako katalogi `root` i `bank-sync` nie działa (ten sam błąd co przy `eb-private.pem`).
+2. Skopiuj `docker-compose.yml`, `cron.py`, `eb_sync.py`, `dokumenty.py`, `kredyty.py`, `loans_page.py`, `summary.py`, `paragony.py`, `paragony.js`, `split_engine.py`, `nakladka/`, `ts-config/serve.json`. Załóż katalogi jako użytkownik 1000, zanim ruszy `docker compose up`: `mkdir -p pgdata importer/eb/run ts-state stan/nakladka stan/paragony stan/loans/page /opt/pub/firefly` (755) i `mkdir -m 700 -p importer/eb/base`, a potem `chmod 700 stan/loans`: w nim leży `terms.json`, a `nakladka` dostaje tylko podkatalog `page` (755, `notes.txt` 644). Gdy brakuje pliku `eb_sync.py` albo katalogu `stan`, Docker tworzy je sam jako katalogi `root` i `bank-sync` nie działa (ten sam błąd co przy `eb-private.pem`).
 3. `.env` (600) według `.env.example`, w tym `FIREFLY_AUTOIMPORT_SECRET`; `docker compose up -d`.
 4. Zarejestruj pierwsze konto, ustaw PLN jako walutę główną, wystaw tokeny i wpisz je do obu plików `.env`.
 5. Banki: właściciel podłącza każdy bank w importerze, `bank-sync` zapisuje definicję sam przy następnym przebiegu (sekcja „Dzienne pobieranie z banków”). Bez definicji `bank-sync` działa i nic nie pobiera.
 
-Test 2026-11-11: `/health` Firefly III zwraca 200 (importer nie ma już portu w LAN, jego stan pokazuje `docker compose ps`), API `/api/v1/about` odpowiada z tokenem, widżet Homepage pokazuje salda, waluta główna PLN.
+Test 2026-11-11: `/health` Firefly III zwraca 200 (importer nie ma już portu w LAN, jego stan pokazuje `docker compose ps`), API `/api/v1/about` odpowiada z tokenem, waluta główna PLN.
 
 <a id="finanse-domowe"></a>
 
@@ -249,32 +251,34 @@ Banki podłączone przez Enable Banking pobierają się same, codziennie o 05:30
 
 #### Gdzie widać stan
 
-Na Homepage (Finanse → Import z banków) każdy bank ma osobny kafelek z logo ([HOM-537](https://linear.app/pawel-linkshell-homelab/issue/HOM-537)). Nowo podłączony bank pojawia się sam po pierwszym pobraniu. Kafelek „Enable Banking — panel” zbiera wszystkie banki ze zgodą: logo, konta w Firefly przypisane do rachunków (najwyżej 4 ostatnie cyfry numeru) i datę końca zgody, ⚠️ na 14 dni przed końcem ([HOM-538](https://linear.app/pawel-linkshell-homelab/issue/HOM-538)).
+Na Homepage stan pokazuje ogólny kafelek „Stan modułów”, część „Finanse” ([HOM-1993](https://linear.app/pawel-linkshell-homelab/issue/HOM-1993)). Panel otwiera się bez logowania do Firefly III, więc nie ma tam kwot, nazw kont ani nazw kredytów. Kontener `dokumenty` (wątek `summary.py`) co 5 minut zapisuje `/opt/pub/firefly/summary.json`, a stos `metryki` przekazuje go panelowi.
 
-Kafelek „Firefly III” (Finanse → Budżet i rozliczenia) pokazuje środki na kontach zamiast wartości netto: sumę w PLN, zadłużenie kart kredytowych, a pod spodem każdy bank z logo i sumą oraz jego konta z saldem ([HOM-539](https://linear.app/pawel-linkshell-homelab/issue/HOM-539)). Konta w walutach obcych są przeliczone średnim kursem NBP. Konta zamknięte (nieaktywne w Firefly III) nie są pokazywane. Karta kredytowa liczy się jako zadłużenie, nie jako środki. Konto trafiło do złego banku lub do „Inne konta”: dopisz je w `HOSTSTATS_FIREFLY_BANKI` w `/opt/homepage/.env` (np. `Konto wspólne=alior`).
-
-| Na kafelku | Co oznacza |
+| Wiersz | Co oznacza |
 |---|---|
-| Pod nazwą | ✅ pobieranie działa · ⚠️ zgoda do odnowienia · ❌ krótki powód (limit pobrań banku, wygasła zgoda, brak dziennego pobrania, treść błędu; pełna treść po najechaniu) |
-| Pierścień wokół logo | zielony, żółty albo czerwony: ten sam stan co wyżej |
-| Nowe | ile nowych transakcji przyszło przy ostatnim pobraniu (zielone, gdy są) |
-| Pobrano | data i godzina ostatniego pobrania; przy błędzie też ostatnie udane |
-| Zgoda banku | data końca zgody Enable Banking |
+| Banki | ile banków pobrało się poprawnie, a ile z błędem (z nazwą banku); „❌ dane z …”, gdy pobierania nie było od 26 godzin |
+| Nowe transakcje | ile przyszło przy ostatnim pobraniu |
+| Zgody banków | najbliższa data końca zgody; ⚠️ na 14 dni przed końcem, ❌ po terminie, z nazwą banku |
+| Salda | czy saldo w Firefly III zgadza się z bankiem; przy różnicy ⚠️ i nazwa banku, bez kwoty |
+| Kopie historii | tylko gdy jest coś do sprawdzenia: liczba niepewnych kopii |
+| Kredyty, Następna rata, Umowy | liczba aktywnych i zaległych rat, data najbliższej raty, ile umów brakuje w Paperlessie |
+| Spliit, Wydatki | rozliczone albo do rozliczenia, liczba wydatków |
 
-Logo banku jest w repo w słowniku `LOGO` w `.ai/modules/homepage/kod/hoststats/dziedziny/wspolne.py` (klucz jak plik banku w bank-sync, np. `pko`). Bank bez wpisu dostaje ogólną ikonę banku.
+Każdy wiersz musi pasować do wzoru z `ROWS` w `summary.py`. Jeśli nie pasuje (np. trafiłaby do niego kwota), plik ma sam błąd, a kafelek ❌. Test: `python3 .ai/modules/firefly/kod/test_summary.py`.
 
-Zgoda banku jest ważna 89 dni. Na 14 dni przed końcem kafelek pokazuje ⚠️, po terminie ❌.
+Kwoty są za logowaniem: salda kont w [Firefly III](http://192.168.51.12:8100), kredyty na [stronie „Kredyty i pożyczki”](http://192.168.51.12:8100/homelab/loans/), rozliczenia w [Spliit](http://192.168.51.12:8120).
+
+Zgoda banku jest ważna 89 dni.
 
 #### Odnowienie zgody albo nowy bank (Ty)
 
 1. Włącz Tailscale i otwórz [Import](https://finanse.tail5ef6d5.ts.net:8443). Bank odsyła przeglądarkę na adres HTTPS, dlatego nie da się tego zrobić spoza Tailscale.
 2. Wybierz **Enable Banking**, bank, zaloguj się w banku i potwierdź dostęp.
 3. Przypisz rachunki banku do kont w Firefly III i dokończ import.
-4. Nic więcej. Najbliższe dzienne pobieranie (5:30) samo zapisuje zgodę: przy odnowieniu zostaje dotychczasowy pierwszy dzień, nowy bank zaczyna dzień po końcu historii z wyciągu. Kafelek pokazuje nową datę ważności zgody po tym przebiegu.
+4. Nic więcej. Najbliższe dzienne pobieranie (5:30) samo zapisuje zgodę: przy odnowieniu zostaje dotychczasowy pierwszy dzień, nowy bank zaczyna dzień po końcu historii z wyciągu. Wiersz „Zgody banków” na kafelku „Stan modułów” liczy nową datę po tym przebiegu.
 
 Import w importerze sięga 90 dni wstecz, więc płatności sprzed pierwszego dnia przychodzą drugi raz, obok historii z wyciągu. Dzienne pobieranie samo usuwa takie kopie, gdy na tym samym koncie jest wpis z wyciągu z tą samą kwotą najwyżej 3 dni dalej ([HOM-603](https://linear.app/pawel-linkshell-homelab/issue/HOM-603)). Płatność, której wyciąg nie miał, zostaje. Przypadki niejednoznaczne (np. dwie kawy po 12 zł, a kopia jedna) zostają bez zmian i trafiają do logu. Szczegóły: sekcja [Dzienne pobieranie z banków](#dzienne-pobieranie-z-banków). Wcześniej trzeba było to robić ręcznie: w Erste 79 duplikatów, w Alior 19.
 
-Każdego dnia po pobraniu saldo każdego konta w Firefly III jest porównywane z saldem, które podaje bank ([HOM-605](https://linear.app/pawel-linkshell-homelab/issue/HOM-605)). Kafelek banku na stronie Finanse ma wiersz „Saldo”: ✅ zgodne z bankiem albo ⚠️ z różnicą na koncie (np. „w Firefly o 12,50 zł mniej niż w banku”); różnica trafia też do „Do zrobienia dla mnie”. Zgodne saldo oznacza, że w Firefly nie brakuje transakcji i nie ma duplikatów, bez względu na przyczynę. Przy karcie kredytowej bank podaje zadłużenie jako kwotę dodatnią (a saldo dostępne to limit minus zadłużenie), a Firefly III trzyma je jako ujemne; porównanie uwzględnia ten znak i pomija saldo dostępne.
+Każdego dnia po pobraniu saldo każdego konta w Firefly III jest porównywane z saldem, które podaje bank ([HOM-605](https://linear.app/pawel-linkshell-homelab/issue/HOM-605)). Wiersz „Salda” na kafelku „Stan modułów” mówi „zgodne z bankami” albo ⚠️ z nazwą banku; różnica trafia też do „Do zrobienia dla mnie”. Kwota różnicy jest w `stan/eb-sync.json` (pole `salda`). Zgodne saldo oznacza, że w Firefly nie brakuje transakcji i nie ma duplikatów, bez względu na przyczynę. Przy karcie kredytowej bank podaje zadłużenie jako kwotę dodatnią (a saldo dostępne to limit minus zadłużenie), a Firefly III trzyma je jako ujemne; porównanie uwzględnia ten znak i pomija saldo dostępne.
 
 #### Dostęp do importera
 
@@ -505,11 +509,11 @@ Zasady:
 - Kwoty liczone są w groszach. Udział Wiki jest zaokrąglany w dół, więc grosz z zaokrąglenia zostaje u Ciebie (płacącego).
 - Paragon z udziałem Wiki dostaje w Firefly III tag `wspólne z partnerką` na połączonej transakcji (od razu albo do 10 minut po połączeniu paragonu z transakcją). Z tego tagu korzysta raport „Wspólne wydatki według kategorii”.
 - Wika widzi wydatek i zdjęcie paragonu w Spliit ([https://rozliczenia.tail5ef6d5.ts.net](https://rozliczenia.tail5ef6d5.ts.net), przez Tailscale). Strony Paragony nie widzi.
-- Co godzinę strona sprawdza w osobnej grupie testowej, czy Spliit dalej przyjmuje wydatki tak samo (po aktualizacji Spliit). Wynik widać w Gatusie („Paragony → Spliit”) i na kafelku. Czerwony = wysyłka do Spliit może nie działać.
+- Co godzinę strona sprawdza w osobnej grupie testowej, czy Spliit dalej przyjmuje wydatki tak samo (po aktualizacji Spliit). Wynik widać w Gatusie („Paragony → Spliit”). Czerwony = wysyłka do Spliit może nie działać.
 
-#### Kafelek Spliit na panelu
+#### Spliit na panelu
 
-Kafelek „Rozliczenia (Spliit)” (strona Finanse panelu Homepage) pokazuje każdą grupę Spliit z pliku `/opt/firefly/sekrety/spliit` (`grupa=`, kolejne grupy w `grupy=` po przecinku; grupy testowej `test=` nie): sumę wydatków, udział i zapłaconą kwotę Twoją i Wiki oraz saldo (kto komu ile oddaje, tak jak w Spliit). Spłaty między wami nie wchodzą do sumy. Dane odświeża co 5 minut kontener `paragony` ([HOM-541](https://linear.app/pawel-linkshell-homelab/issue/HOM-541)); identyfikatory grup zostają w CT 101, panel dostaje tylko nazwy i kwoty.
+Kontener `paragony` co 5 minut czyta każdą grupę Spliit z pliku `/opt/firefly/sekrety/spliit` (`grupa=`, kolejne grupy w `grupy=` po przecinku; grupy testowej `test=` nie) i zapisuje sumę wydatków, udziały i saldo do `stan/paragony/spliit.json` ([HOM-541](https://linear.app/pawel-linkshell-homelab/issue/HOM-541)). Ten plik zostaje w CT 101. Panel dostaje tylko „rozliczone” albo „do rozliczenia” i liczbę wydatków ([HOM-1993](https://linear.app/pawel-linkshell-homelab/issue/HOM-1993)), a kafelek „Rozliczenia (Spliit)” jest odnośnikiem do Spliit. Kwoty zobaczysz w Spliit.
 
 #### Podsumowanie miesiąca (etap 3)
 
@@ -597,116 +601,71 @@ Zakładka **Salda** pokazuje, kto komu ile jest winien, i proponuje zwroty. Po p
 
 ## Kredyty i raty
 
-Wszystkie kredyty i raty są w Firefly III jako **zobowiązania** ([lista](http://192.168.51.12:8100/accounts/liabilities)). Saldo zobowiązania to kwota pozostała do spłaty; Firefly III odejmuje ją od wartości netto. Stan na 11.11.2026 ([HOM-147](https://linear.app/pawel-linkshell-homelab/issue/HOM-147)).
+Wszystkie kredyty i raty są w Firefly III jako **zobowiązania** ([lista](http://192.168.51.12:8100/accounts/liabilities)). Saldo zobowiązania to kwota pozostała do spłaty; Firefly III odejmuje ją od wartości netto. Ogólny opis finansów: [Finanse domowe](#finanse-domowe).
 
-Dokumenty są w [Paperlessie](http://192.168.51.12:8000). Ogólny opis finansów: [Finanse domowe](#finanse-domowe).
-
-### Co i kiedy płacisz
-
-| Dzień miesiąca | Zobowiązanie | Rata | Zostało (11.11.2026) | Koniec |
-|---|---|---|---|---|
-| 1. | Ikano – raty IKEA (umowa 51753416) | 122,73 zł | 859,00 zł (7 rat) | 06.2027, ostatnia 122,62 zł |
-| 1. | Ikano – raty IKEA (umowa 52490042) | 479,80 zł | 5757,54 zł (12 rat) | 01.11.2027, ostatnia 479,74 zł |
-| 3. | Alior – raty iPhone (BLP0079181919) | 127,90 zł | 5883,28 zł (46 rat) | 23.09.2030, ostatnia 127,78 zł |
-| 6. | PKO BP – ubezpieczenie spłaty kredytu | ok. 135 zł | — | razem z kredytem |
-| 15. | PKO BP – kredyt hipoteczny | 3509,77 zł | 486 866,36 zł | — |
-
-Razem: 4240,20 zł rat miesięcznie i ok. 135 zł ubezpieczenia. Dni przy ratach 0% to dni Twoich zleceń stałych, nie terminy z umów.
-
-### Kredyt hipoteczny PKO BP
-
-| | |
-|---|---|
-| Rachunek kredytu | 92 1020 4900 0000 8196 3151 4330 |
-| Oprocentowanie | 7,45% od 01.11.2024: stała stopa bazowa na 5 lat, marża 1,05% |
-| Rata | 3509,77 zł, 15. dnia miesiąca, z konta PKO BP |
-| Ubezpieczenie spłaty | ok. 135 zł, 6. dnia miesiąca, z karty kredytowej PKO |
-| Zadłużenie | 486 866,36 zł po racie z 15.10.2026 |
-| Dokumenty | [zawiadomienia o ratach i wnioski](http://192.168.51.12:8000/documents?tags__name__iexact=poczta-pko-kredyt) (etykieta `poczta-pko-kredyt`); ostatnie: [15.07.2026](http://192.168.51.12:8000/documents/169/details) |
-
-Bank pobiera ratę dwiema operacjami. Kapitał zmniejsza zobowiązanie „PKO BP – kredyt hipoteczny”. Odsetki są wydatkiem „PKO BP – odsetki kredytu hipotecznego”. Nowe raty rozdzielają się same (reguły w grupie subskrypcji).
-
-Saldo początkowe w Firefly III to 503 359,17 zł na 15.10.2022, z zawiadomienia banku z 01.10.2022. Od tego dnia do 15.10.2026 bank pobrał kapitał 38 razy (w pozostałych miesiącach rata była samymi odsetkami), razem 16 492,81 zł. Wynik, 486 866,36 zł, zgadza się z zawiadomieniem z 15.07.2026: 488 235,37 zł na dzień pisma i 486 866,36 zł po racie z 15.10.2026.
-
-Harmonogram z ostatniego zawiadomienia:
-
-| Termin | Kapitał | Odsetki | Zadłużenie po racie |
-|---|---|---|---|
-| 15.11.2026 | 429,17 | 3080,60 | 486 437,19 |
-| 15.12.2026 | 531,18 | 2978,59 | 485 906,01 |
-| 15.01.2027 | 435,25 | 3074,52 | 485 470,76 |
-| 15.02.2027 | 438,00 | 3071,77 | 485 032,76 |
-| 15.03.2027 | 737,77 | 2772,00 | 484 294,99 |
-| 15.04.2027 | 445,44 | 3064,33 | 483 849,55 |
-| 15.05.2027 | 547,02 | 2962,75 | 483 302,53 |
-| 15.06.2027 | 451,72 | 3058,05 | 482 850,81 |
-| 15.07.2027 | 553,14 | 2956,63 | 482 297,67 |
-| 15.08.2027 | 458,08 | 3051,69 | 481 839,59 |
-| 15.09.2027 | 460,98 | 3048,79 | 481 378,61 |
-| 15.10.2027 | 562,15 | 2947,62 | 480 816,46 |
-
-Umowy kredytu nie ma w poczcie ani w Paperlessie (podpisana w oddziale, czerwiec 2022), więc kwoty początkowej i daty końca nie znamy z dokumentu. Najstarsze znane zadłużenie to 503 359,17 zł (lipiec 2022). W miesiącach rządowych wakacji kredytowych (2022–2024) bank nie pobierał raty albo pobierał same odsetki. Przy obecnej racie i stopie spłata potrwa jeszcze ok. 26–27 lat (szacunek, do ok. 2053).
-
-Bank przysyła nowe zawiadomienie co pół roku (styczeń, lipiec) i przy zmianie stopy. Trafia z poczty do Paperlessa.
-
-### Raty 0% w trakcie spłaty
-
-| Zobowiązanie | Umowa | Kwota | Raty | Dokumenty |
-|---|---|---|---|---|
-| Ikano – raty IKEA | 51753416 | 2454,49 zł | 20: 19 × 122,73 zł i 122,62 zł; 05.11.2025–06.2027 | tylko e-maile banku; umowa w zipie, PDF na kod z SMS-a |
-| Ikano – raty IKEA | 52490042 | 9595,94 zł | 20: 19 × 479,80 zł i 479,74 zł; 05.04.2026–01.11.2027 | tylko e-maile banku; umowa i harmonogram w zipie, PDF na kod z SMS-a |
-| Alior – raty iPhone | BLP0079181919 z 23.04.2026 | 6394,88 zł | 50: 49 × 127,90 zł i 127,78 zł; 24.08.2026–23.09.2030 | [umowa](http://192.168.51.12:8000/documents/31/details), [harmonogram](http://192.168.51.12:8000/documents/136/details) |
-
-### Spłacone
-
-Zamknięte zobowiązania są w Firefly III nieaktywne, z saldem 0 i datą spłaty w notatce.
-
-| Zobowiązanie | Umowa | Kwota | Spłacone | Dokumenty |
-|---|---|---|---|---|
-| Santander Consumer – okulary | 820006522615 z 27.01.2026 | 1321,00 zł, 10 × 132,10 zł | 04.11.2026 | [umowa](http://192.168.51.12:8000/documents/346/details) |
-| Ikano – raty IKEA | 51714566 | 5319,71 zł, 9 × 531,98 zł i 531,89 zł | 01.07.2026 (zamknięcie 08.07.2026) | tylko e-maile banku |
-| Alior – pożyczka | BLP0063234037 | 976,00 zł, 20 × 48,80 zł | 02.09.2026; ostatnią ratę Alior pobrał sam z konta Alior, z 0,14 zł odsetek karnych | [umowa](http://192.168.51.12:8000/documents/27/details), [harmonogram](http://192.168.51.12:8000/documents/134/details), [wyciąg](http://192.168.51.12:8000/documents/41/details) |
-| Alior – raty | BLP0062938051 | 1912,78 zł, 20 rat | 04.05.2026; 0,02 zł nadpłaty | [umowa](http://192.168.51.12:8000/documents/28/details), [harmonogram](http://192.168.51.12:8000/documents/135/details) |
-| BNP Paribas – kredyt ratalny | R01R24-23369396 z 20.08.2024 | 5480,34 zł, 19 × 274,02 zł i 273,96 zł | 09.04.2026 (potwierdzenie 15.04.2026) | potwierdzenie w archiwum poczty |
-| Credit Agricole – raty | 2010022010007194 z 13.07.2024 | 518,90 zł, 10 × 51,89 zł | 04.07.2025 | [umowa](http://192.168.51.12:8000/documents/252/details), [harmonogram](http://192.168.51.12:8000/documents/255/details) |
-
-Starsze raty (Credit Agricole 1075340010025979, Santander 820001540606, Millennium, Alior BLP0040514315; spłacone do 2022) zostały zwykłymi wydatkami.
-
-### Subskrypcje, zlecenia stałe i przelewy własne
-
-Stałe opłaty (raty, prąd, woda, internet, czynsz, ogrzewanie, podatki, ubezpieczenia) są w Firefly III jako [subskrypcje](http://192.168.51.12:8100/bills). Stan na 15.11.2026 ([HOM-147](https://linear.app/pawel-linkshell-homelab/issue/HOM-147)).
-
-- **Od kiedy i do kiedy:** pierwsza linia notatki subskrypcji, np. „Od 2025-11-01 do 2027-06-01 (ostatnia rata).” albo „Od 2024-08-04, bezterminowo.”. Druga linia: dzień płatności i co bank robi w dzień wolny.
-- **Data subskrypcji** w Firefly III to pierwsza płatność zlecenia. Wyjątek: czynsz i fundusz remontowy mają 5. zamiast 7. dnia, bo Alior płaci je w dzień wolny wcześniej, a Firefly III nie zna dni wolnych i pokazałby opłacony miesiąc jako nieopłacony.
-- **Data końca** jest ustawiona tylko przy ratach. Firefly III używa jej do przypomnień, ale dalej pokazuje kolejne terminy. Po ostatniej racie ustaw subskrypcję jako nieaktywną.
-- **Przelewy własne** (Erste → Alior 6000 zł 5. dnia, Alior → PKO 3850 zł 7. dnia na ratę hipoteki) są [transakcjami cyklicznymi](http://192.168.51.12:8100/recurring) z harmonogramem i obsługą weekendu. Są **nieaktywne celowo**: przelew przychodzi z wyciągu banku, a aktywna transakcja cykliczna dodałaby go drugi raz.
-- Transakcje łączy z subskrypcją reguła z grupy subskrypcji (numer umowy, odbiorca albo tytuł). Raty wyrównujące Ikano z konta Alior mają numer umowy w tytule, więc też trafiają na właściwą subskrypcję.
+To repo nie zawiera kwot, dat, numerów umów ani warunków ([HOM-1993](https://linear.app/pawel-linkshell-homelab/issue/HOM-1993)). Są za logowaniem do Firefly III, na [stronie „Kredyty i pożyczki”](http://192.168.51.12:8100/homelab/loans/). Dawny opis z tej strony (spłacone kredyty, historia hipoteki, linki do dokumentów) jest bez zmian w [notatkach](http://192.168.51.12:8100/homelab/loans/page/notes.txt), też za logowaniem.
 
 ### Jak to działa w Firefly III
 
 - Zobowiązanie ma saldo początkowe równe kwocie kredytu. Każda rata to wypłata z konta na zobowiązanie, więc saldo maleje.
 - Przy ratach 0% bank zapłacił sklepowi, więc zakupu nie ma na żadnym koncie. Wydatkiem są raty.
+- Ratę hipoteki bank pobiera dwiema operacjami. Kapitał zmniejsza zobowiązanie, odsetki są wydatkiem.
 - Nowe raty trafiają na zobowiązanie same: reguła subskrypcji rozpoznaje numer umowy w opisie przelewu.
-- Nowy kredyt: załóż zobowiązanie (kwota, data, numer umowy w notatce), dodaj subskrypcję (data = pierwsza rata, data końca, notatka „Od … do …”) i regułę z numerem umowy, dopisz wiersz na tej stronie.
-- Po ostatniej racie: ustaw zobowiązanie i jego subskrypcję jako nieaktywne, dopisz datę spłaty w notatce i przenieś wiersz do „Spłacone”.
+- Nowy kredyt: załóż zobowiązanie (kwota, data, numer umowy w notatce), dodaj subskrypcję (data = pierwsza rata, data końca, notatka „Od … do …”) i regułę z numerem umowy, dopisz warunki w pliku na hoście ([niżej](#warunki-umów)).
+- Po ostatniej racie: ustaw zobowiązanie i jego subskrypcję jako nieaktywne i dopisz datę spłaty w notatce zobowiązania. Kredyt znika ze strony sam.
 
-### Strona „Kredyty i pożyczki” na Homepage
+### Subskrypcje, zlecenia stałe i przelewy własne
 
-Strona [„Kredyty i pożyczki”](https://lab.home:3000/#kredyty-i-pożyczki) pokazuje kafelek każdego **aktywnego** zobowiązania z Firefly III ([HOM-540](https://linear.app/pawel-linkshell-homelab/issue/HOM-540)). Nic nie jest wpisane na sztywno: kontener `dokumenty` (w `/opt/firefly`) co 30 minut czyta Firefly III (tylko odczyt) i zapisuje `stan/kredyty.json`.
+Stałe opłaty (raty, prąd, woda, internet, czynsz, ogrzewanie, podatki, ubezpieczenia) są w Firefly III jako [subskrypcje](http://192.168.51.12:8100/bills).
+
+- **Od kiedy i do kiedy:** pierwsza linia notatki subskrypcji, np. „Od … do … (ostatnia rata).” albo „Od …, bezterminowo.”. Druga linia: dzień płatności i co bank robi w dzień wolny.
+- **Data subskrypcji** w Firefly III to pierwsza płatność zlecenia. Wyjątek: czynsz i fundusz remontowy mają 5. zamiast 7. dnia, bo Alior płaci je w dzień wolny wcześniej, a Firefly III nie zna dni wolnych i pokazałby opłacony miesiąc jako nieopłacony.
+- **Data końca** jest ustawiona tylko przy ratach. Firefly III używa jej do przypomnień, ale dalej pokazuje kolejne terminy. Po ostatniej racie ustaw subskrypcję jako nieaktywną.
+- **Przelewy własne** między bankami są [transakcjami cyklicznymi](http://192.168.51.12:8100/recurring) z harmonogramem i obsługą weekendu. Są **nieaktywne celowo**: przelew przychodzi z banku, a aktywna transakcja cykliczna dodałaby go drugi raz.
+- Transakcje łączy z subskrypcją reguła z grupy subskrypcji (numer umowy, odbiorca albo tytuł).
+
+### Strona „Kredyty i pożyczki”
+
+[Strona](http://192.168.51.12:8100/homelab/loans/) pokazuje każde **aktywne** zobowiązanie z Firefly III ([HOM-540](https://linear.app/pawel-linkshell-homelab/issue/HOM-540), [HOM-1993](https://linear.app/pawel-linkshell-homelab/issue/HOM-1993)). Otwiera ją kafelek „Kredyty i pożyczki” na Homepage. Otwiera się tylko na koncie właściciela, czyli tym z `FIREFLY_OWNER_EMAIL` w `/opt/firefly/.env`. Bez zalogowania przekierowuje na logowanie, a każde inne konto (także testowe `agent-e2e`) dostaje 403. Pusta albo brakująca zmienna zamyka stronę dla wszystkich. Kto jest zalogowany, sprawdza kontener `paragony` (`/loans-auth`, `loans_page.owner_check`): pyta Firefly III o użytkownika sesji przez `/api/v1/about/user`, z ciasteczkiem sesji i bez tokenu. Kontener `dokumenty` co 30 minut czyta Firefly III (tylko odczyt) i Paperlessa (`kredyty.py` → `stan/kredyty.json`), dołącza warunki umów (`loans_page.py`) i zapisuje `stan/loans/page/data.json`. Pliki nie opuszczają CT 101.
 
 - **Do spłaty** = saldo zobowiązania w Firefly III.
 - **Rata** = kwota z subskrypcji ostatniej spłaconej raty (dla hipoteki przedział kwot z subskrypcji).
-- **Pozostało** = kwota do spłaty podzielona przez ratę, w górę (ostatnia rata bywa o kilka groszy mniejsza), i miesiąc ostatniej raty. Tylko przy subskrypcji z datą końca; hipoteka jej nie ma, więc liczby rat nie ma.
-- **Umowa** = dokumenty z Paperlessa na transakcji salda początkowego zobowiązania (od HOM-565 rozpoznawanej po typie transakcji; wcześniej omyłkowo była to najnowsza rata). Kliknięcie kafelka otwiera tę transakcję w Firefly III; ramka „Dokumenty” pokazuje tam umowę. Bez umowy kafelek ma bursztynową obwódkę logo i „⚠️ brak umowy w Paperless”.
-- **Umowa dołącza się sama** ([HOM-557](https://linear.app/pawel-linkshell-homelab/issue/HOM-557)), gdy nazwa zobowiązania ma numer umowy (np. „Ikano – raty IKEA (umowa 51753416)”): co 30 minut kontener szuka tego numeru w Paperlessie (tytuł i tekst dokumentu). Dokument o tytule z „umowa”, „harmonogram” albo „aneks”, który nie ma jeszcze pola `Firefly`, dostaje link transakcji salda początkowego. Ręcznie ustawionego pola nie zmienia.
-- **Jak dołączyć umowę ręcznie:** w Paperlessie w dokumencie umowy ustaw pole `Firefly` na link transakcji salda początkowego (ten, który otwiera kafelek). W ciągu 30 minut Firefly III dostaje link do dokumentu, a kafelek pokazuje umowę.
-- **Następna rata i spłacono** ([HOM-565](https://linear.app/pawel-linkshell-homelab/issue/HOM-565)): termin i kwota najbliższej raty (na czerwono, gdy któraś jest zaległa), ile spłacono z kwoty z umowy i ile rat zostało.
-- **Ostatni wyciąg** = najnowszy dokument z Paperlessa z numerem umowy w tytule albo tekście, poza umowami, harmonogramami, aneksami i polisami. Dla hipoteki numerem jest koniec numeru rachunku kredytu. Jeśli wyciąg podaje kwotę do spłaty (zestawienie Ikano), kafelek pokazuje ją obok salda z Firefly III.
-- **Harmonogram rat** (rozwijany): raty opłacone z linkiem do transakcji w Firefly III (hipoteka: kapitał i odsetki to dwie transakcje, kwota jest ich sumą), potem raty do końca kredytu. Status: ✅ opłacona, ❌ zaległa (termin minął ponad 3 dni temu, a płatności nie ma), ⏳ następna, · planowana. Dla hipoteki przyszłe raty z kapitałem i odsetkami pochodzą z ostatniej „Informacji o wysokości raty” PKO (12 kolejnych). Raty opłacone liczy subskrypcja w Firefly III, więc rata bez podpiętej subskrypcji nie jest widoczna jako opłacona.
-- **Szczegóły umowy** (rozwijane): kwota i oprocentowanie z Firefly III, konto, z którego idą raty, oraz najważniejsze dane z umowy (RRSO, koszt, termin raty z umowy, rachunek do spłaty, wcześniejsza spłata, co po spłacie). Dane z umów są w słowniku `LOAN_CONTRACTS` w `.ai/modules/homepage/kod/hoststats/dziedziny/uslugi.py` (klucz = numer zobowiązania w Firefly III); nowe zobowiązanie dopisuje się tam ręcznie, bez tego kafelek pokazuje tylko dane z Firefly III.
-- Spłacone zobowiązanie (nieaktywne albo z saldem 0) znika ze strony samo.
-- Testy: `python3 .ai/modules/firefly/kod/test_kredyty.py`; statusy rat liczą się w nich od stałej daty, więc wynik nie zależy od dnia uruchomienia ([HOM-1022](https://linear.app/pawel-linkshell-homelab/issue/HOM-1022)).
-- Kafelek „Zobowiązania w Firefly” sumuje wszystko: kwotę do spłaty, raty miesięcznie (górne kwoty subskrypcji) i liczbę umów do dołączenia.
+- **Pozostało** = kwota do spłaty podzielona przez ratę, w górę, i miesiąc ostatniej raty. Tylko przy subskrypcji z datą końca.
+- **Następna rata i spłacono:** termin i kwota najbliższej raty (zaległa z ❌), ile spłacono z kwoty z umowy i ile rat zostało ([HOM-565](https://linear.app/pawel-linkshell-homelab/issue/HOM-565)).
+- **Harmonogram rat** (rozwijany): raty opłacone z linkiem do transakcji, potem raty do końca kredytu. Status: ✅ opłacona, ❌ zaległa, ⏳ następna, · planowana. Przy hipotece rata to suma dwóch transakcji (kapitał i odsetki).
+- **Szczegóły umowy** (rozwijane): dane z Firefly III i warunki spisane z umowy.
+- **Ostatni wyciąg** = najnowszy dokument z Paperlessa z numerem umowy w tytule albo tekście, poza umowami, harmonogramami, aneksami i polisami.
+- **Umowa dołącza się sama** ([HOM-557](https://linear.app/pawel-linkshell-homelab/issue/HOM-557)), gdy nazwa zobowiązania ma numer umowy (np. „Bank – raty (umowa 12345678)”): kontener szuka tego numeru w Paperlessie. Dokument o tytule z „umowa”, „harmonogram” albo „aneks” i pustym polu `Firefly` dostaje link do transakcji salda początkowego. Pola wpisanego ręcznie nic nie zmienia.
+- **Jak dołączyć umowę ręcznie:** w Paperlessie w dokumencie umowy ustaw pole `Firefly` na link transakcji salda początkowego (otwiera go nazwa kredytu na stronie). W ciągu 30 minut strona pokaże umowę.
+- Testy: `python3 .ai/modules/firefly/kod/test_kredyty.py` i `python3 .ai/modules/firefly/kod/test_loans_page.py`, na zmyślonych danych.
+
+<a id="warunki-umów"></a>
+
+#### Warunki umów (Ty)
+
+Oprocentowanie, wcześniejsza spłata i inne warunki przepisane z umów są w jednym pliku na hoście: `/opt/firefly/stan/loans/terms.json` (właściciel 1000, prawa 600). Nie ma go w repo; kopię robi nocny vzdump CT 101. Klucz to numer zobowiązania w Firefly III (liczba z adresu jego strony), a `pozycje` to lista „etykieta, wartość, opcjonalny link”:
+
+```json
+{
+  "123": {
+    "nazwa": "Bank – raty",
+    "zrodlo": [45],
+    "pozycje": [["RRSO", "0%"], ["Wcześniejsza spłata", "bez opłat", "http://192.168.51.12:8000/documents/45/details"]]
+  }
+}
+```
+
+Zmiana, w CT 101 jako użytkownik 1000:
+
+```bash
+cp -p /opt/firefly/stan/loans/terms.json /opt/firefly/stan/loans/terms.json.bak
+nano /opt/firefly/stan/loans/terms.json
+python3 -m json.tool /opt/firefly/stan/loans/terms.json > /dev/null && echo OK
+```
+
+Strona pokaże zmianę w ciągu 30 minut. Kredyt bez wpisu albo uszkodzony plik daje ostrzeżenie na górze strony.
+
+Agentom odczyt `stan/loans` i `stan/kredyty.json` blokują reguły bramki poleceń. To ochrona przed przypadkowym odczytem, a nie twarda izolacja: kto ma dostęp do Dockera w CT 101, ten może przeczytać te pliki.
 
 <a id="paragony-i-rachunki-z-poczty"></a>
 

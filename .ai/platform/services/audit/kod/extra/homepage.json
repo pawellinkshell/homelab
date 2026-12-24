@@ -6,12 +6,12 @@
   {
    "tytul": "Kontenery (C4): kto z kim rozmawia",
    "opis": "Panel admina, panel „Dom”, hoststats, Gatus i Beszel działają w CT 109. Linie przerywane to wywołania prosto z przeglądarki (custom.js, ramki wykresów); reszta idzie przez serwer Homepage, więc klucze zostają na serwerze.",
-   "mermaid": "flowchart LR\n  wl([Właściciel<br/>przeglądarka, iPhone]):::osoba\n  rodz([Rodzina]):::osoba\n  subgraph ct107[CT 107 lab · 192.168.51.24]\n    caddy[Caddy lab.home<br/>HTTPS + import sso]:::system\n    aud[/audyt — strony statyczne/]:::system\n  end\n  subgraph ct109[CT 109 krytyczne · 192.168.51.26]\n    hp[homepage :3000<br/>panel admina, HTTP]:::system\n    hpd[homepage-dom :3001<br/>panel „Dom”]:::system\n    hs[hoststats :8080<br/>Python, SQLite]:::system\n    gat[gatus :8170]:::system\n    bes[beszel :8160]:::system\n    wudk[wud-krytyczne :8190]:::system\n  end\n  subgraph ct101[CT 101 docker · 192.168.51.12]\n    apps[aplikacje<br/>Immich, Paperless, Firefly…]:::system\n    stan[metryki-stan :8185<br/>pliki stanu JSON]:::system\n    wud[WUD :8190]:::system\n    agent[beszel-agent :45876]:::system\n    pid[Pocket ID :1411<br/>oauth2-proxy :4180]:::system\n  end\n  subgraph pve[pve Lenovo · 192.168.51.10]\n    pveapi[API PVE :8006]:::zewn\n    gl[Glances :61208]:::zewn\n    gate[claude-gate :8765]:::system\n    rep[update-report<br/>co godzinę]:::auto\n  end\n  subgraph ct103[CT 103 claude · 192.168.51.15]\n    smoke[smoke, drift, usage :8770]:::auto\n  end\n  asus[ASUS pve/pbs · .14<br/>tylko nocą]:::zewn\n  ha[VM 100 Home Assistant · .11]:::zewn\n  ext[Linear, GitHub API]:::zewn\n\n  wl -->|HTTP :3000| hp\n  wl -.->|custom.js: liczniki, wykresy iframe| hs\n  wl -.->|custom.js: przełączniki, ASUS| gate\n  rodz -->|HTTPS :3001| caddy --> hpd\n  caddy -->|forward auth| pid\n  hp -->|widżety customapi| hs\n  hp -->|siteMonitor, widżety firefly, paperless| apps\n  hp -->|status CT/VM, ostatni vzdump| pveapi\n  hp -->|widżety glances| gl\n  hp -->|customapi| gate\n  hp -->|customapi| smoke\n  hp -->|widżet gatus| gat\n  hpd -->|/api/dom| hs\n  hs --> pveapi\n  hs --> gl\n  hs --> asus\n  hs -->|co 60 s| stan\n  hs --> wud\n  hs --> wudk\n  hs -->|co 5 min| ext\n  hs -->|/api/v1/endpoints| gat\n  rep -->|POST /api/report| hs\n  gat --> apps\n  gat --> ha\n  bes --> agent\n  ha -->|REST /api/terminy/ha| hs\n  smoke -->|bada panel i hoststats| hp\n"
+   "mermaid": "flowchart LR\n  wl([Właściciel<br/>przeglądarka, iPhone]):::osoba\n  rodz([Rodzina]):::osoba\n  subgraph ct107[CT 107 lab · 192.168.51.24]\n    caddy[Caddy lab.home<br/>HTTPS + import sso]:::system\n    aud[/audyt — strony statyczne/]:::system\n  end\n  subgraph ct109[CT 109 krytyczne · 192.168.51.26]\n    hp[homepage :3000<br/>panel admina, HTTP]:::system\n    hpd[homepage-dom :3001<br/>panel „Dom”]:::system\n    hs[hoststats :8080<br/>Python, SQLite]:::system\n    gat[gatus :8170]:::system\n    bes[beszel :8160]:::system\n    wudk[wud-krytyczne :8190]:::system\n  end\n  subgraph ct101[CT 101 docker · 192.168.51.12]\n    apps[aplikacje<br/>Immich, Paperless, Firefly…]:::system\n    stan[metryki-stan :8185<br/>pliki stanu JSON]:::system\n    wud[WUD :8190]:::system\n    agent[beszel-agent :45876]:::system\n    pid[Pocket ID :1411<br/>oauth2-proxy :4180]:::system\n  end\n  subgraph pve[pve Lenovo · 192.168.51.10]\n    pveapi[API PVE :8006]:::zewn\n    gl[Glances :61208]:::zewn\n    gate[claude-gate :8765]:::system\n    rep[update-report<br/>co godzinę]:::auto\n  end\n  subgraph ct103[CT 103 claude · 192.168.51.15]\n    smoke[smoke, drift, usage :8770]:::auto\n  end\n  asus[ASUS pve/pbs · .14<br/>tylko nocą]:::zewn\n  ha[VM 100 Home Assistant · .11]:::zewn\n  ext[Linear, GitHub API]:::zewn\n\n  wl -->|HTTP :3000| hp\n  wl -.->|custom.js: liczniki, wykresy iframe| hs\n  wl -.->|custom.js: przełączniki, ASUS| gate\n  rodz -->|HTTPS :3001| caddy --> hpd\n  caddy -->|forward auth| pid\n  hp -->|widżety customapi| hs\n  hp -->|siteMonitor, widżety paperless| apps\n  hp -->|status CT/VM, ostatni vzdump| pveapi\n  hp -->|widżety glances| gl\n  hp -->|customapi| gate\n  hp -->|customapi| smoke\n  hp -->|widżet gatus| gat\n  hpd -->|/api/dom| hs\n  hs --> pveapi\n  hs --> gl\n  hs --> asus\n  hs -->|co 60 s| stan\n  hs --> wud\n  hs --> wudk\n  hs -->|co 5 min| ext\n  hs -->|/api/v1/endpoints| gat\n  rep -->|POST /api/report| hs\n  gat --> apps\n  gat --> ha\n  bes --> agent\n  ha -->|REST /api/terminy/ha| hs\n  smoke -->|bada panel i hoststats| hp\n"
   },
   {
    "tytul": "Przeglądarka → Homepage → widżety i API",
    "opis": "Widżety pobiera serwer Homepage (proxy) z kluczami HOMEPAGE_VAR_*. Bezpośrednio z przeglądarki idą tylko liczniki menu, ramki wykresów i wywołania claude-gate.",
-   "mermaid": "sequenceDiagram\n  autonumber\n  actor B as Przeglądarka\n  participant H as Homepage :3000 (CT 109)\n  participant S as hoststats :8080\n  participant A as API aplikacji / PVE / Glances\n  B->>H: GET /#35;start (HTML, custom.css, custom.js)\n  B->>H: GET /api/services (kafelki, pola lan/tailscale)\n  Note over B: custom.js dokleja adresy, menu, „Więcej”\n  loop co odświeżenie widżetu\n    B->>H: GET /api/services/proxy?group=…&service=…\n    alt customapi do hoststats\n      H->>S: GET /api/<kafelek> (sieć Dockera, bez klucza)\n      S-->>H: gotowe wiersze z pamięci i SQLite\n    else widżet aplikacji (firefly, paperless, glances, PVE)\n      H->>A: zapytanie z kluczem HOMEPAGE_VAR_* (klucz zostaje na serwerze)\n      A-->>H: JSON\n    end\n    H-->>B: dane widżetu\n  end\n  B->>H: GET /api/siteMonitor (kropka stanu, sprawdza serwer w CT 109)\n  B->>S: GET :8080/api/summary bezpośrednio (liczniki w menu, CORS dla :3000)\n  B->>S: iframe :8080/wykres/<nazwa> (SVG, CSP frame-ancestors)\n"
+   "mermaid": "sequenceDiagram\n  autonumber\n  actor B as Przeglądarka\n  participant H as Homepage :3000 (CT 109)\n  participant S as hoststats :8080\n  participant A as API aplikacji / PVE / Glances\n  B->>H: GET /#35;start (HTML, custom.css, custom.js)\n  B->>H: GET /api/services (kafelki, pola lan/tailscale)\n  Note over B: custom.js dokleja adresy, menu, „Więcej”\n  loop co odświeżenie widżetu\n    B->>H: GET /api/services/proxy?group=…&service=…\n    alt customapi do hoststats\n      H->>S: GET /api/<kafelek> (sieć Dockera, bez klucza)\n      S-->>H: gotowe wiersze z pamięci i SQLite\n    else widżet aplikacji (paperless, glances, PVE)\n      H->>A: zapytanie z kluczem HOMEPAGE_VAR_* (klucz zostaje na serwerze)\n      A-->>H: JSON\n    end\n    H-->>B: dane widżetu\n  end\n  B->>H: GET /api/siteMonitor (kropka stanu, sprawdza serwer w CT 109)\n  B->>S: GET :8080/api/summary bezpośrednio (liczniki w menu, CORS dla :3000)\n  B->>S: iframe :8080/wykres/<nazwa> (SVG, CSP frame-ancestors)\n"
   },
   {
    "tytul": "custom.js → claude-gate: przełączniki i ASUS",
@@ -215,9 +215,9 @@
      "firefly",
      "CT 101 docker",
      "8100",
-     "customapi hoststats /api/finanse/salda + lista z custom.js (HOM-539)",
-     "serwer: hoststats; przeglądarka: hoststats (CORS)",
-     "HOMEPAGE_VAR_FIREFLY_TOKEN",
+     "tylko link + siteMonitor; stan: /opt/pub/firefly/summary.json → metryki → /api/moduly (ogólny kafelek, bez kwot)",
+     "serwer: Homepage",
+     "—",
      "app-deploy firefly · Renovate (auto)",
      "✅"
     ],
@@ -241,14 +241,24 @@
      "app-deploy homepage · obraz: Renovate",
      "✅"
     ],
-    "Import z banków / Importer danych": [
-     "homepage (hoststats) + firefly (importer, link)",
-     "CT 109 krytyczne",
-     "8080",
-     "link do importera; przed nim custom.js wstawia kafelek każdego banku: hoststats /api/finanse/banki (pliki stanu z CT 101 :8185 co 60 s), logo hoststats /logo/<bank>.svg",
-     "przeglądarka: custom.js → hoststats",
+    "Budżet i rozliczenia / Kredyty i pożyczki": [
+     "firefly (nakładka)",
+     "CT 101 docker",
+     "8100",
+     "tylko link + siteMonitor; strona /homelab/loans/ po zalogowaniu do Firefly",
+     "serwer: Homepage",
      "—",
-     "app-deploy homepage · obraz: Renovate",
+     "app-deploy firefly",
+     "✅"
+    ],
+    "Import z banków / Importer danych": [
+     "firefly (importer)",
+     "CT 101 docker",
+     "—",
+     "tylko link + siteMonitor przez metryki /zdrowie/firefly",
+     "serwer: Homepage",
+     "—",
+     "app-deploy firefly · Renovate (auto)",
      "✅"
     ],
     "Import z banków / Enable Banking — panel": [
@@ -260,16 +270,6 @@
      "—",
      "—",
      "—"
-    ],
-    "Kredyty i pożyczki / Zobowiązania w Firefly": [
-     "homepage (hoststats) + firefly (dokumenty → kredyty.py)",
-     "CT 109 krytyczne",
-     "8080",
-     "hoststats /api/finanse/kredyty/razem; za nim custom.js wstawia kafelek każdego kredytu: hoststats /api/finanse/kredyty (stan/kredyty.json z CT 101 :8185 co 60 s), logo hoststats /logo/<bank>.svg",
-     "serwer: Homepage → hoststats; przeglądarka: custom.js → hoststats",
-     "—",
-     "app-deploy homepage + firefly · obraz: Renovate",
-     "✅"
     ],
     "Dokumenty i terminy / Paperless-ngx": [
      "paperless",
@@ -1294,11 +1294,6 @@
      "HOMEPAGE_VAR_PAPERLESS_TOKEN",
      "token Paperless (odczyt)",
      "widżet paperlessngx"
-    ],
-    [
-     "HOMEPAGE_VAR_FIREFLY_TOKEN",
-     "token Firefly III (odczyt)",
-     "hoststats → salda kont (HOM-539)"
     ],
     [
      "HOSTSTATS_PBS_TOKEN_ID / _SECRET",

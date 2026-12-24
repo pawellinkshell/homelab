@@ -416,6 +416,7 @@ def bramka_wyszukiwanie():
 # area registry, checks that commands off the list (or with fields or values off the list) are
 # refused by the gate itself (403, or 400 for a bad value; none of them would reach HA), and that
 # an allowed light.turn_on on a nonexistent entity is not refused (HOM-663).
+CT103_IP = "192.168.51.15"
 HA_ADMIN = f"http://{BRAMKA_HOST}:8206/ha"
 HA_ADMIN_SWIATLO = {"type": "call_service", "domain": "light", "service": "turn_on",
                     "target": {"entity_id": ["light.zz_bramka"]}}
@@ -428,7 +429,21 @@ HA_ADMIN_ZAKAZANE = [{**HA_ADMIN_SWIATLO, "service_data": {"flash": "long"}},
                       "name": "zz"}]
 
 
+def own_ip():
+    """The LAN address this host leaves with (no packet is sent for a UDP connect)."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.connect((BRAMKA_HOST, 8206))
+        return s.getsockname()[0]
+
+
+def tylko_ct103():
+    """HOM-1939: 104.fw refuses :8206 (HOM-354), so elsewhere a refused connection says nothing."""
+    if own_ip() != CT103_IP:
+        raise Skip(":8206 tylko z CT 103 (zapora, HOM-354)")
+
+
 def ha_admin(cmd):
+    tylko_ct103()
     return http(HA_ADMIN, {**bramka_auth(), "Content-Type": "application/json"}, limit=4_000_000,
                 method="POST", data=json.dumps(cmd).encode())
 
@@ -465,6 +480,7 @@ HA_WEBHOOK_ODMOWY = [f"http://{BRAMKA_HOST}:8206/api/states",
 
 
 def ha_webhook_poza_lista():
+    tylko_ct103()
     for url in HA_WEBHOOK_ODMOWY:
         status, _, body = http(url, {**bramka_auth(), "Content-Type": "application/json"},
                                method="POST", data=b"{}")

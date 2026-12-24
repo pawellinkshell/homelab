@@ -207,11 +207,50 @@ def _state(errors, where, state, services, others):
         "owns": folders, "shared": folders, "databases": lambda v: isinstance(v, list)})
     databases = state.get("databases")
     for i, e in enumerate(databases if isinstance(databases, list) else []):
-        _keys(errors, f"{where}.databases[{i}]", e, {
+        at = f"{where}.databases[{i}]"
+        e = _keys(errors, at, e, {
             "service": lambda v: isinstance(v, str) and v in services,
             "kind": _one_of("postgres", "sqlite", "clickhouse", "influxdb"),
             "dump": _one_of("none", "pre_deploy"),
-            "restore_tested": lambda v: v is None or _date(v)})
+            "restore_tested": ANY}, {"files": ANY})
+        if "files" in e:
+            _keys(errors, f"{at}.files", e["files"],
+                  {"service": lambda v: isinstance(v, str) and v in services, "path": ABS})
+            if e.get("dump") != "pre_deploy":
+                errors.append(f"{at}.files: only with dump: pre_deploy, or nobody copies the folder")
+        if e.get("restore_tested") is not None:
+            _keys(errors, f"{at}.restore_tested", e["restore_tested"],
+                  {"date": _date, "issue": _re(r"HOM-[1-9][0-9]*"), "version": TEXT})
+
+
+def _pre_deploy(state):
+    """[(index, database)] of the databases that wdroz.py dumps right before a deploy."""
+    databases = state.get("databases") if isinstance(state, dict) else None
+    return [(i, e) for i, e in enumerate(databases if isinstance(databases, list) else [])
+            if isinstance(e, dict) and e.get("dump") == "pre_deploy"]
+
+
+def _migration(errors, where, deploy, state, ct):
+    """A stack whose new image migrates its database: the dump must exist, and be proven before
+    anything but a person may start the deploy (HOM-1990)."""
+    deploy = deploy if isinstance(deploy, dict) else {}
+    dumps = _pre_deploy(state)
+    for i, e in dumps:
+        if e.get("kind") != "postgres":
+            errors.append(f"{where}: state.databases[{i}].dump: pre_deploy works only for kind postgres")
+        if not deploy.get("migrates"):
+            errors.append(f"{where}: state.databases[{i}].dump: pre_deploy needs deploy.migrates, or nobody makes it")
+    if not deploy.get("migrates"):
+        return
+    if not dumps:
+        errors.append(f"{where}: deploy.migrates: needs a database with dump: pre_deploy")
+    if deploy.get("rollback") != "files+dump":
+        errors.append(f"{where}: deploy.rollback: must be files+dump for a stack with migrates")
+    if deploy.get("mode") != "manual" and any(e.get("restore_tested") is None for _, e in dumps):
+        errors.append(f"{where}: deploy.mode: stays manual until restore_tested of every pre_deploy dump is set")
+    # shortcut: wdroz.py dumps in CT 101 only, until a migrating stack lives elsewhere
+    if ct != "101":
+        errors.append(f"{where}: deploy.migrates: works only for a stack in CT 101")
 
 
 def _sample(root, owner, entry):
@@ -304,6 +343,7 @@ def _owner(errors, root, owner, text, policy, functions, steps, seen):
         modules = os.path.join(root, OWNER_DIRS[0])
         others = set(os.listdir(modules) if os.path.isdir(modules) else []) - {owner.rsplit("/", 1)[-1], stack}
         _state(errors, f"{where}: state", top["state"], services, others)
+    _migration(errors, where, top.get("deploy"), top.get("state"), manifest.get("ct"))
     published = _publish(errors, root, owner, f"{where}: publish", top["publish"]) if "publish" in top else []
     if "tile" in top:
         _keys(errors, f"{where}: tile", top["tile"],
@@ -408,9 +448,14 @@ def smoke_data(root, owners):
         elif page:
             entry["e2e"] = page
         if "deploy" in top:
-            # the runner needs only these two; the rest of the contract is for HOM-1987 and HOM-1990
+            # the runner needs only these; the rest of the contract is read by the validator
             entry["deploy"] = {**{k: top["deploy"][k] for k in ("mode", "why") if k in top["deploy"]},
                                "component": stack in components}
+            if top["deploy"].get("migrates"):
+                entry["deploy"]["migrates"] = top["deploy"]["migrates"]
+                entry["deploy"]["compose"] = f"{stosy.katalog(stack, root=root)}/docker-compose.yml"
+                entry["deploy"]["dumps"] = [{k: e[k] for k in ("service", "files") if k in e}
+                                            for _, e in _pre_deploy(top.get("state"))]
         data[stack] = entry
     names = [e["e2e"]["name"] for e in data.values() if "name" in e.get("e2e", {})]
     errors += [f"module.yaml: e2e page {n!r} twice" for n in sorted(set(names)) if names.count(n) > 1]

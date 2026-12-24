@@ -158,17 +158,6 @@
         lan: 192.168.51.12:8100
         tailscale: finanse.tail5ef6d5.ts.net
         siteMonitor: http://192.168.51.12:8100/health
-        # Salda kont zamiast wartości netto (HOM-539): hoststats czyta konta aktywów z Firefly tokenem
-        # HOMEPAGE_VAR_FIREFLY_TOKEN; custom.js dopisuje pod spodem banki (logo, suma) i ich konta z saldem.
-        widget:
-          type: customapi
-          url: http://hoststats:8080/api/finanse/salda
-          refreshInterval: 300000
-          mappings:
-            - field: srodki
-              label: Na kontach
-            - field: karty
-              label: Karty kredytowe
     - Rozliczenia (Spliit):
         icon: mdi-account-cash
         href: http://192.168.51.12:8120
@@ -176,15 +165,6 @@
         lan: 192.168.51.12:8120
         tailscale: rozliczenia.tail5ef6d5.ts.net
         siteMonitor: http://192.168.51.12:8120/api/health
-        widget:
-          type: customapi
-          url: http://hoststats:8080/api/spliit
-          refreshInterval: 300000
-          display: dynamic-list
-          mappings:
-            items: pozycje
-            name: nazwa
-            label: stan
     - Paragony:
         icon: mdi-receipt-text-outline
         href: http://192.168.51.12:8100/homelab/paragony/
@@ -192,11 +172,15 @@
         lan: 192.168.51.12:8100
         tailscale: finanse.tail5ef6d5.ts.net
         siteMonitor: http://192.168.51.12:8100/homelab/paragony/zdrowie
+    - Kredyty i pożyczki:
+        icon: mdi-hand-coin-outline
+        href: http://192.168.51.12:8100/homelab/loans/
+        description: "Raty, harmonogramy i warunki umów · po zalogowaniu do Firefly"
+        lan: 192.168.51.12:8100
+        tailscale: finanse.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.12:8100/health
 
 - Import z banków:
-    # Na początku tej grupy custom.js wstawia osobny kafelek każdego banku z bank-sync (HOM-537):
-    # logo z /logo/<id>.svg, stan, nowe transakcje, czas pobrania i zgoda; dane hoststats /api/finanse/banki.
-    # Kotwicą jest kafelek „Enable Banking — panel” — nie zmieniaj jego nazwy bez custom.js.
     - Importer danych:
         icon: mdi-bank-transfer-in
         href: https://finanse.tail5ef6d5.ts.net:8443
@@ -208,36 +192,6 @@
         icon: mdi-bank
         href: https://enablebanking.com/cp/applications
         description: Dostęp Firefly III do banków (tylko odczyt) · aplikacja „Firefly III homelab” · zgody w bankach ważne 89 dni
-        # custom.js dopisuje tu listę banków ze zgodą: konta w Firefly i koniec zgody (HOM-538).
-
-- Kredyty i pożyczki:
-    # custom.js wstawia tu kafelek każdego aktywnego kredytu i pożyczki (HOM-540): logo banku,
-    # kwota do spłaty, liczba rat, umowa w Paperless; dane hoststats /api/finanse/kredyty
-    # (kontener dokumenty w /opt/firefly, stan/kredyty.json). Kotwicą jest kafelek „Zobowiązania
-    # w Firefly” — nie zmieniaj jego nazwy bez custom.js.
-    - Zobowiązania w Firefly:
-        icon: mdi-hand-coin-outline
-        href: http://192.168.51.12:8100/accounts/liabilities
-        description: "Lista zobowiązań · kwoty i raty liczone z Firefly co 30 min · kafelek kredytu otwiera transakcję z umową"
-        lan: 192.168.51.12:8100
-        tailscale: finanse.tail5ef6d5.ts.net
-        siteMonitor: http://192.168.51.12:8100/health
-        widget:
-          type: customapi
-          url: http://hoststats:8080/api/finanse/kredyty/razem
-          refreshInterval: 300000
-          display: list
-          mappings:
-            - field: razem
-              label: Do spłaty razem
-            - field: miesiecznie
-              label: Raty miesięcznie
-            - field: aktywne
-              label: Aktywne
-            - field: umowy
-              label: Umowy w Paperless
-            - field: stan
-              label: Stan
 
 - Dokumenty i terminy:
     - Paperless-ngx:

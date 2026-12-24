@@ -68,8 +68,7 @@ from dziedziny.kopie import (  # noqa: E402
 from dziedziny.podsumowanie import (  # noqa: E402
     HOST_NAMES, agents_render, dla_collector, dla_render, summary_render, vzdump_render)
 from dziedziny.uslugi import (  # noqa: E402
-    dom_render, fin_balances, fin_banks, fin_loans, fin_loans_summary, fin_render, health_render,
-    modules_render, spliit_render, term_ha)
+    dom_render, health_render, modules_render, term_ha)
 from dziedziny.wspolne import PANEL_ORIGINS, STAN_URL, cors, db, logo_svg, stan_collector  # noqa: E402
 
 # --- kafelki kontenerów LXC ------------------------------------------------------------
@@ -109,19 +108,6 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_raw(*chart_page(self.path))
         if parts == ["api", "router"]:
             return self._send(200, router_render())
-        if parts == ["api", "finanse"]:
-            return self._send(200, fin_render())
-        if parts == ["api", "finanse", "banki"]:
-            # kafelki banków wstawia custom.js z przeglądarki (HOM-537), więc CORS jak przy /api/summary
-            return self._send(200, fin_banks(), cors(self.headers.get("Origin")))
-        if parts == ["api", "finanse", "salda"]:
-            # salda kont z Firefly per bank i konto (HOM-539): kafelek Firefly (customapi) i lista z custom.js
-            return self._send(200, fin_balances(), cors(self.headers.get("Origin")))
-        if parts == ["api", "finanse", "kredyty"]:
-            # kafelki kredytów wstawia custom.js (HOM-540), więc CORS jak przy /api/finanse/banki
-            return self._send(200, fin_loans(), cors(self.headers.get("Origin")))
-        if parts == ["api", "finanse", "kredyty", "razem"]:
-            return self._send(200, fin_loans_summary())
         if parts == ["api", "lacze"]:
             # metryki kart sieciowych Lenovo (HOM-649): rozwijane listy wstawia custom.js, więc CORS
             return self._send(200, nic_render(), cors(self.headers.get("Origin")))
@@ -137,8 +123,6 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, offsite_render())
         if parts == ["api", "vzdump"]:
             return self._send(200, vzdump_render())
-        if parts == ["api", "spliit"]:
-            return self._send(200, spliit_render())
         if parts == ["api", "asus", "wiersze"]:
             return self._send(200, host_rows("asus"))
         if len(parts) == 4 and parts[:3] == ["api", "asus", "dostepnosc"] and parts[3] in ASUS_PORTS:

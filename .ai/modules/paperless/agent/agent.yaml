@@ -23,7 +23,7 @@ tools:
     - bramka            # agent gate 192.168.51.25:8202 (Paperless API, read only)
     - smoke             # python3 .ai/platform/services/smoke/kod/smoke.py paperless
   host:
-    - ssh pve-op        # app-diff paperless, app-deploy paperless, logs
+    - ssh pve-op        # app-diff paperless, logs; deploy only with .ai/platform/services/smoke/kod/wdroz.py paperless (it dumps the database first)
 write_paths: [.ai/okf/paperless-terminy.md, .ai/modules/paperless/**]
 never:
   - send document text to Jev or any non-Claude model

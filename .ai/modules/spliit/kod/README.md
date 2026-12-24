@@ -61,7 +61,7 @@ Całość (baza, `paragony`, stan Tailscale) leży na dysku CT 101, więc trafia
 
 ## Aktualizacje
 
-Renovate otwiera PR z nową wersją obrazów (Spliit z `ghcr.io`, Postgres, nginx, Tailscale), WUD pokazuje je na Homepage. Wdrożenie: `ssh pve-op app-diff spliit`, potem `ssh pve-op app-deploy spliit` ([`manifest.json`](manifest.json), HOM-417: `docker-compose.yml`, nakładka nginx, `ts-config/serve.json`; poza nim `.env`, `pgdata/`, `paragony/`, `ts-state/`); Spliit sam migruje bazę przy starcie (`prisma migrate deploy`).
+Renovate otwiera PR z nową wersją obrazów (Spliit z `ghcr.io`, Postgres, nginx, Tailscale), WUD pokazuje je na Homepage. Wdrożenie ręczne, po Twojej zgodzie: `ssh pve-op app-diff spliit`, potem `python3 .ai/platform/services/smoke/kod/wdroz.py spliit` ([`manifest.json`](manifest.json), HOM-417: `docker-compose.yml`, nakładka nginx, `ts-config/serve.json`; poza nim `.env`, `pgdata/`, `paragony/`, `ts-state/`); Spliit sam migruje bazę przy starcie (`prisma migrate deploy`), więc przed nowym obrazem `wdroz.py` robi [zrzut bazy](../../../platform/services/nightly-backup/kod/README.md#zrzut-przed-wdrozeniem), a po nieudanym wdrożeniu niczego nie cofa sam, tylko pyta Ciebie (HOM-1990). Samo `app-deploy` pomija zrzut, więc go tu nie używamy.
 
 ## Wdrożenie od zera
 
