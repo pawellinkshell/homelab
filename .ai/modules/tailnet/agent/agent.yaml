@@ -6,12 +6,11 @@ domain: foundations
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
+  - .ai/modules/tailnet/agent/AGENT.md
   - .ai/modules/tailnet/card.md
   - .ai/modules/tailnet/generated.md
   - .ai/modules/tailnet/deploy/DEPLOY.md
   - .ai/okf/tailscale.md
-  - .ai/domains/foundations/card.md
-  - .ai/domains/foundations/wiring.yaml
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:

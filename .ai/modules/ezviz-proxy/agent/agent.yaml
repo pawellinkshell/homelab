@@ -1,5 +1,5 @@
 # Agent contract of module ezviz-proxy (HOM-867 T6.7, HOM-973, D7). Copied from
-# the old service folder's agent.yaml (removed in HOM-1457) and tidied: context points at the module and domain
+# the old service folder's agent.yaml (removed in HOM-1457) and tidied: context points at the module
 # files. .ai/platform/engine/handoff/kod/kontekst and the hooks macierz-akcji and straznik-odczytu read this file; the old one is removed (HOM-1457). Class B stack (pve-op [apps], .ai/platform/engine/pr-flow/kod/klasy.json `stosy`); module cards are
 # class A.
 service: ezviz-proxy
@@ -8,11 +8,10 @@ domain: home
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
+  - .ai/modules/ezviz-proxy/agent/AGENT.md
   - .ai/modules/ezviz-proxy/card.md
   - .ai/modules/ezviz-proxy/generated.md
   - .ai/modules/ezviz-proxy/deploy/DEPLOY.md
-  - .ai/domains/home/card.md
-  - .ai/domains/home/wiring.yaml
   - .ai/okf/smart-home.md
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
