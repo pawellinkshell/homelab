@@ -47,8 +47,9 @@ class Tree(unittest.TestCase):
         return out
 
     def test_new_module_card_appears_in_its_domain_section(self):
-        # HOM-1113 A1: a new module card with parent: <domain> is listed without a manual edit
-        self.put(".ai/modules/beets/card.md", card("type: Module\ndescription: music import inbox\nparent: home\n"))
+        # HOM-1113 A1: a new module card in its domain's modules: (HOM-2008) is listed without a manual edit
+        self.put(".ai/modules/beets/card.md", card("type: Module\ndescription: music import inbox\n"))
+        self.put(".ai/domains/home/wiring.yaml", "domain: home\nmodules: [beets]\n")
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(indeks.main(["--write"], self.root), 0)
         with open(os.path.join(self.root, ".ai/okf/index.md"), encoding="utf-8") as f:

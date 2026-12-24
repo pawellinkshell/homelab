@@ -1,10 +1,9 @@
 ---
 type: Module
 description: Module homeassistant - Home Assistant OS in VM 100 (hub integrations, room lights, dashboard Dom, appliance automations, Assist), context automation of home.
-parent: home
 code_refs: [.ai/modules/homeassistant/kod/*, .ai/platform/engine/bramka/kod/automatyki/**]
 docs: [.ai/modules/homeassistant/kod/README.md, .ai/platform/engine/bramka/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T21:30:34Z}
+generated: {by: claude-code/homelab, at: 2026-12-24T20:02:52Z}
 stale_after: "2027-03-04"
 ---
 # Module: homeassistant

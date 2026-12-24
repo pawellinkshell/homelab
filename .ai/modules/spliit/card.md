@@ -1,10 +1,9 @@
 ---
 type: Module
 description: Module spliit - shared-cost settlement with the partner (Spliit, Postgres, nginx overlay, Tailscale sidecar) in CT 101, context finance of papers-and-money.
-parent: papers-and-money
 code_refs: [.ai/modules/spliit/kod/**]
 docs: [.ai/modules/spliit/kod/README.md, .ai/infra/nodes/network/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-23T00:07:09Z}
+generated: {by: claude-code/homelab, at: 2026-12-24T20:02:52Z}
 stale_after: "2027-03-04"
 ---
 # Module: spliit

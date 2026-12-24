@@ -20,9 +20,10 @@ Errors:
 - tiers (HOM-871): cards .ai/{infra,platform}/**/card.md, .ai/{domains,modules}/<x>/card.md (id
   <root>/<path>, listed in the okf index by its path, no `domain`); a file under .ai/modules/<A>/ naming another
   module (okf:modules/<B>, .ai/modules/<B>/, a relative link there), a
-  module agent/events.yaml with consumers/producer, a module card without parent, a parent
-  without .ai/domains/<d>/card.md, a domain card without .ai/domains/<d>/domena.yaml, a domain
-  wiring.yaml naming a module that is not its child; root cards .ai/{infra,platform}/card.md (id
+  module agent/events.yaml with consumers/producer, a domain without wiring.yaml and its
+  `modules:` list (HOM-2008), a module in no such list or in two, a module that names its domain
+  (`parent:` in card.md, `domain:` in agent.yaml), a domain card without
+  .ai/domains/<d>/domena.yaml, a domain wiring.yaml naming a module that is not its child; root cards .ai/{infra,platform}/card.md (id
   infra, platform; HOM-904), a card.md directly in .ai/domains/ or .ai/modules/,
 - the bundle root .ai/index.md without okf_version "0.3", an index.md below it with
   frontmatter, a log.md with frontmatter or a date heading other than YYYY-MM-DD,
@@ -89,6 +90,8 @@ import refs as ref_mod  # noqa: E402
 CARDS_DIR = ".ai/okf"
 DOMAINS_DIR = ".ai/domains"
 DOMAIN_FILE = "domena.yaml"  # HOM-1571: .ai/domains/<d>/domena.yaml
+WIRING_FILE = "wiring.yaml"
+MODULES_LINE = re.compile(r"(?m)^modules:\s*\[.*\]\s*(#.*)?$")
 AGENT_YAML = ("agent.yaml", "events.yaml", "invariants.yaml")
 # HOM-512: one folder schema for every narrow agent, told apart by kind
 # (decisions/agent-per-responsibility).
@@ -320,9 +323,32 @@ def domain_files(root=ROOT):
             if os.path.isfile(os.path.join(ddir, d, DOMAIN_FILE))} if os.path.isdir(ddir) else {}
 
 
+def domain_modules(root=ROOT, errors=None):
+    """{domain: child modules}, from the top-level `modules:` of each .ai/domains/<d>/wiring.yaml: the
+    one place that says which domain a module belongs to (HOM-2008). A file without the list counts as
+    empty and is reported in `errors`."""
+    errors, out = [] if errors is None else errors, {}
+    for d in domain_files(root):
+        p, out[d] = f"{DOMAINS_DIR}/{d}/{WIRING_FILE}", []
+        if not os.path.isfile(os.path.join(root, p)):
+            errors.append(f"{p} is missing: every domain lists its modules there ('modules: []' when it has none)")
+            continue
+        before = len(errors)
+        data = _load_yaml(root, p, errors)
+        with open(os.path.join(root, p), encoding="utf-8") as f:
+            inline = MODULES_LINE.search(f.read())
+        mods = data.get("modules") if isinstance(data, dict) else None
+        if isinstance(mods, list) and inline:
+            out[d] = [str(m) for m in mods]
+        elif len(errors) == before:
+            errors.append(f"{p}: needs a top-level one-line list 'modules: [..]' "
+                          "(the hook macierz-akcji reads one line)")
+    return out
+
+
 def validate_services(root=ROOT):
     """Errors for the narrow agent folders and the domain files (HOM-380, HOM-1457). The domain in
-    agent.yaml follows the new domain model and may differ from the domain file: not compared."""
+    a platform agent.yaml follows the new domain model and may differ from the domain file: not compared."""
     errors, twice = [], []
     homes = agent_homes(root, twice)
     errors += [f"agent {s} has an agent folder in two roots: one name, one agent (HOM-1794)" for s in twice]
@@ -758,9 +784,9 @@ def _load_yaml(root, path, errors):
 def validate_tiers(root=ROOT):
     """Tier rules of the modular monolith (HOM-867 T1b, HOM-871; .ai/okf-format.md „Local
     extensions”): a module names events, not modules (Invariant 1); consumers/producer only in
-    the parent domain's wiring.yaml (D3); parent names an existing domain card; a domain card
-    has its .ai/domains/<d>/domena.yaml."""
-    errors, parents = [], {}
+    the parent domain's wiring.yaml (D3), whose `modules:` is the only place that names the parent
+    (HOM-2008); a domain card has its .ai/domains/<d>/domena.yaml."""
+    errors, modules = [], set()
     domains = {p.split("/")[2] for p in tier_files(root, "domains") if card_id(p)}
     for t in ("domains", "modules"):  # only tier 0 has a root card (HOM-904)
         if os.path.isfile(os.path.join(root, BUNDLE, t, "card.md")):
@@ -777,10 +803,15 @@ def validate_tiers(root=ROOT):
         fm = _read_card(os.path.join(root, p))[0] or {}
         head, name, parent = cid.split("/")[0], cid.split("/")[-1], fm.get("parent")
         if head == "modules":
-            parents[name] = parent
-            if not parent:
-                errors.append(f"{p}: frontmatter needs 'parent: <domain>' ({BUNDLE}/domains/<domain>/card.md)")
-        if parent and str(parent) not in domains:
+            modules.add(name)
+            agent = f"{BUNDLE}/modules/{name}/agent/agent.yaml"
+            data = _load_yaml(root, agent, []) if os.path.isfile(os.path.join(root, agent)) else None  # parse: validate_services
+            for where, key, found in ((p, "parent", parent),
+                                      (agent, "domain", isinstance(data, dict) and "domain" in data)):
+                if found:
+                    errors.append(f"{where}: drop '{key}:', a module does not name its domain; "
+                                  f"{DOMAINS_DIR}/<d>/{WIRING_FILE} lists it in modules: (HOM-2008)")
+        elif parent and str(parent) not in domains:
             errors.append(f"{p}: parent {parent} has no card {BUNDLE}/domains/{parent}/card.md")
         if head == "domains" and not os.path.exists(os.path.join(root, DOMAINS_DIR, name, DOMAIN_FILE)):
             errors.append(f"{p}: domain {name} needs {DOMAINS_DIR}/{name}/{DOMAIN_FILE} (HOM-867)")
@@ -802,15 +833,24 @@ def validate_tiers(root=ROOT):
             if keys:
                 errors.append(f"{p}: {', '.join(keys)} belong in the parent domain's wiring.yaml, "
                               "not in a module (D3, Invariant 1)")
-    for d in sorted(domains):
-        p = f"{BUNDLE}/domains/{d}/wiring.yaml"
-        if not os.path.exists(os.path.join(root, p)):
+    children = domain_modules(root, errors)
+    listed = [m for mods in children.values() for m in mods]
+    for m in sorted(modules):
+        if listed.count(m) != 1:
+            errors.append(f"module {m} is in {'more than one' if m in listed else 'no'} modules: list of "
+                          f"{DOMAINS_DIR}/<d>/{WIRING_FILE}; it belongs to exactly one domain (HOM-2008)")
+    for d, mods in children.items():
+        p = f"{DOMAINS_DIR}/{d}/{WIRING_FILE}"
+        if mods and d not in domains:
+            errors.append(f"{p}: domain {d} has modules but no card {DOMAINS_DIR}/{d}/card.md")
+        errors += [f"{p}: modules: names {m}, which has no {BUNDLE}/modules/{m}/card.md"
+                   for m in mods if m not in modules]
+        if not os.path.isfile(os.path.join(root, p)):
             continue
-        for k, v in _pairs(_load_yaml(root, p, errors)):
+        for k, v in _pairs(_load_yaml(root, p, [])):  # a parse error is already reported
             for m in (v if isinstance(v, list) else [v]) if k in WIRING_KEYS else []:
-                if parents.get(str(m)) != d:
-                    errors.append(f"{p}: {k} names module {m}, which is not a child module of domain {d} "
-                                  f"(no {BUNDLE}/modules/{m}/card.md with parent: {d})")
+                if str(m) not in mods:
+                    errors.append(f"{p}: {k} names module {m}, which is not in modules: of domain {d}")
     return errors
 
 
