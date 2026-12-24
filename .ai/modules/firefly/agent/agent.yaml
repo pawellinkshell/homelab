@@ -31,3 +31,4 @@ never:
   - write a Spliit group id, receipt amounts or items into the repo, Linear or a PR
   - expose the importer on the LAN
   - read or print .env, bank keys or sekrety/
+  - restore the database, or run app-rollback or an old image after a new image started, without the owner's own comment „odtwórz” in the Linear issue of that deploy (HOM-1990)
