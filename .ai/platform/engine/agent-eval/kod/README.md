@@ -239,7 +239,7 @@ Moduł trzyma swoje przypadki u siebie, jeden plik na przypadek: `.ai/modules/<m
 Polecenia (w CT 104, z klonu z zacommitowaną zmianą):
 
 - `python3 .ai/platform/engine/agent-eval/kod/module_evals.py check <moduł>`: ocenia same wzorcowe odpowiedzi, bez modelu. To samo robi CI (`test_module_evals.py`) dla wszystkich modułów.
-- `PATH=$HOME/.npm-global/bin:$PATH python3 .ai/platform/engine/agent-eval/kod/module_evals.py run <moduł>`: pyta agenta (kosztuje tokeny); `--case <przypadek>` uruchamia jeden, brak nazwy modułu oznacza wszystkie. Kod 0: wszystkie PASS albo brak przypadków (`no_evals`), 1: FAIL, 2: zły plik lub przebieg nieważny (np. limit konta).
+- `PATH=$HOME/.npm-global/bin:$PATH python3 .ai/platform/engine/agent-eval/kod/module_evals.py run <moduł>`: pyta agenta (kosztuje tokeny); `--case <przypadek>` uruchamia jeden, brak nazwy modułu oznacza wszystkie. Kod 0: wszystkie PASS albo brak przypadków (`no_evals`), 1: FAIL, 2: zły plik lub przebieg nieważny (limit konta, zawieszony agent, urwany zapis).
 
 Granice:
 

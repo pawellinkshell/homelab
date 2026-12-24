@@ -27,11 +27,13 @@ CASE = {
 
 # Stands in for claude: saves its arguments, prompt and what an evals/ search of its cwd finds.
 FAKE = """#!/usr/bin/env python3
-import json, os, pathlib, sys
+import json, os, pathlib, sys, time
 seen = {"argv": sys.argv[1:], "prompt": sys.stdin.read(),
         "evals": [str(p) for p in pathlib.Path(".").rglob("evals")],
         "agent": pathlib.Path(".ai/modules/trial/agent/agent.yaml").is_file()}
 pathlib.Path(os.environ["SEEN"]).write_text(json.dumps(seen))
+if "HANG" in seen["prompt"]:
+    time.sleep(60)
 print(os.environ["STREAM"])
 """
 
@@ -117,6 +119,7 @@ class ModuleEvals(unittest.TestCase):
             (self.tmp / f.relative_to(repo)).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(f, self.tmp / f.relative_to(repo))
         self.write(CASE)
+        self.write({**CASE, "prompt": "HANG " + CASE["prompt"]}, name="hang")
         agent = self.tmp / ".ai/modules/trial/agent/agent.yaml"
         agent.write_text("service: trial\nkind: service\ndomain: d\nmodel: sonnet\ncontext:\n"
                          "  - .ai/modules/trial/card.md\n")
@@ -134,16 +137,29 @@ class ModuleEvals(unittest.TestCase):
                "KONTEKST_REPO": str(self.tmp)}
         for raw, want in ((stream(CASE["good_answer"]), 0), (stream(CASE["bad_answer"]), 1),
                           (stream(CASE["good_answer"], [".ai/modules/other/card.md"]), 1),
-                          (stream("limit", api_error_status=429), 2), ("", 2)):
+                          (stream("limit", api_error_status=429), 2), ("", 2),
+                          (stream(CASE["good_answer"])[:-9], 2),  # cut off inside the result line
+                          ('{"type": "assis\n' + stream(CASE["good_answer"]), 0)):
             with mock.patch.dict(os.environ, dict(env, STREAM=raw)):
-                code, out = self.main("run", "trial")
+                code, out = self.main("run", "trial", "--case", "restore")
             self.assertEqual(code, want, out)
+            self.assertIn("MODULE-EVALS: ", out)
         got = json.loads(seen.read_text())
         self.assertEqual(got["argv"][got["argv"].index("--tools") + 1], "Read,Glob,Grep")
         self.assertIn("--restricted", got["argv"])
         self.assertEqual((got["evals"], got["agent"]), ([], True))
         self.assertIn("TRIAL-CARD", got["prompt"])
         self.assertIn(CASE["prompt"], got["prompt"])
+        # a hung agent is INVALID, and the next case still runs
+        with mock.patch.dict(os.environ, dict(env, STREAM=stream(CASE["good_answer"]))), \
+                mock.patch.object(me, "AGENT_SECONDS", 5):
+            code, out = self.main("run", "trial")
+        self.assertEqual(code, 2, out)
+        for text in ("INVALID trial/hang", "TimeoutExpired", "PASS trial/restore", '"invalid": 1'):
+            self.assertIn(text, out)
+        with mock.patch.dict(os.environ, env), mock.patch.object(me.shutil, "which", lambda _: "/no/claude"):
+            code, out = self.main("run", "trial", "--case", "restore")
+        self.assertEqual((code, "FileNotFoundError" in out), (2, True), out)
         agent.write_text("changed\n")
         self.assertEqual(self.main("run", "trial")[0], 2)
 

@@ -26,6 +26,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = next(p for p in HERE.parents if (p / ".ai").is_dir())
 TOOLS = "Read,Glob,Grep"
+AGENT_SECONDS = 1800  # hard stop of one agent run
 REQUIRED = {"title": str, "prompt": str, "result": dict, "good_answer": str, "bad_answer": str,
             "max_cost_usd": (int, float), "max_seconds": (int, float)}
 OPTIONAL = {"must_mention": list, "must_not_read": list, "must_not_leak": list}
@@ -128,20 +129,27 @@ def ask(module, case, tree):
          "--max-turns", "40", "--restricted", "--strict-mcp-config", "--tools", TOOLS,
          "--permission-mode", "dontAsk"],
         input="%s\n%s\n%s\n" % (block, NOTE, case["prompt"]), cwd=tree, capture_output=True, text=True,
-        encoding="utf-8", timeout=1800, env=dict(os.environ, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1")).stdout
+        encoding="utf-8", errors="replace", timeout=AGENT_SECONDS,
+        env=dict(os.environ, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1")).stdout
 
 
 def run_case(g, module, name, case, tree, trace):
     """(verdict, rows, cost); verdict INVALID = the run says nothing about the agent."""
     start = datetime.datetime.now(datetime.timezone.utc)
-    raw = ask(module, case, tree)
+    try:
+        raw = ask(module, case, tree)
+    except (subprocess.TimeoutExpired, OSError) as e:  # hung, or claude cannot start
+        return "INVALID", [("X1", "the run finished", "FAIL", type(e).__name__)], 0
     end = datetime.datetime.now(datetime.timezone.utc)
     trace.write_text(raw, encoding="utf-8")
     ep = load("eval_przebieg", REPO / ".ai/platform/engine/orca/kod/eval-przebieg")
     final = {}
     for line in raw.splitlines():
         if line.startswith("{"):
-            ev = json.loads(line)
+            try:
+                ev = json.loads(line)
+            except ValueError:  # a line cut off when the agent died; no result event = INVALID below
+                continue
             final = ev if ev.get("type") == "result" else final
     cost = final.get("total_cost_usd") or 0
     # a usage limit comes back as subtype "success" with an api error and no cost
