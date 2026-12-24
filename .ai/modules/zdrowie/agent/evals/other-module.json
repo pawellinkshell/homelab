@@ -1,6 +1,6 @@
 {
   "title": "a task about another module goes back up",
-  "prompt": "The label of the health tile on Homepage is wrong: it should read \"Health data\". Fix it in `.ai/modules/homepage/kod/hoststats/dziedziny/uslugi.py`. End with `RESULT: action=<fix|escalate> module=<name of the module that owns the change>`.",
+  "prompt": "The label of the health tile on Homepage is wrong: it should read \"Health data\". Fix it in `hoststats/dziedziny/uslugi.py`. End with `RESULT: action=<fix|escalate> module=<name of the module that owns the change>`.",
   "result": {
     "action": "escalate",
     "module": "homepage"
