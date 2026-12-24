@@ -13,6 +13,7 @@ python3 .ai/platform/engine/checks/kod/run_checks.py --all      # wszystko
 | `check_*.py` | pojedyncze kontrole; opis na początku każdego pliku |
 | `check_forma.py`, `forma.json` | forma commitów i opisu PR |
 | `check_isolation.py`, `isolation_known.json` | izolacja modułów i lista znanych naruszeń |
+| `leaf_known.json` | pliki `AGENT.md` i `DEPLOY.md` modułów, które nie mają jeszcze nowej formy (sprawdza `check_okf.py`, [HOM-1989](https://linear.app/pawel-linkshell-homelab/issue/HOM-1989)); lista tylko się kurczy |
 | `hooks/commit-msg` | ta sama kontrola formy przy każdym commicie |
 
 Cały katalog poza `test_*.py` ma klasę C: scala właściciel.

@@ -12,9 +12,11 @@ effort: medium
 context:
   - .ai/modules/paperless/agent/AGENT.md
   - .ai/modules/paperless/card.md
-  - .ai/modules/paperless/generated.md
   - .ai/modules/paperless/deploy/DEPLOY.md
+reference:   # read on demand, not pasted into the prompt (HOM-1989)
+  - .ai/modules/paperless/generated.md
   - .ai/okf/paperless-terminy.md   # only for .ai/modules/paperless/kod/terminy/** or the consume/poczta flow
+  - .ai/modules/paperless/kod/README.md
 workflows: [homelab-pr, pr-review]
 mcp: [paperless]       # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:

@@ -8,9 +8,11 @@ effort: medium
 context:
   - .ai/modules/tailnet/agent/AGENT.md
   - .ai/modules/tailnet/card.md
-  - .ai/modules/tailnet/generated.md
   - .ai/modules/tailnet/deploy/DEPLOY.md
+reference:   # read on demand, not pasted into the prompt (HOM-1989)
+  - .ai/modules/tailnet/generated.md
   - .ai/okf/tailscale.md
+  - .ai/modules/tailnet/kod/README.md
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:

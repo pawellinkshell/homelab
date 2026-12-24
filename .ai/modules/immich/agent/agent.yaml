@@ -10,8 +10,10 @@ effort: medium
 context:
   - .ai/modules/immich/agent/AGENT.md
   - .ai/modules/immich/card.md
-  - .ai/modules/immich/generated.md
   - .ai/modules/immich/deploy/DEPLOY.md
+reference:   # read on demand, not pasted into the prompt (HOM-1989)
+  - .ai/modules/immich/generated.md
+  - .ai/modules/immich/kod/README.md
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:

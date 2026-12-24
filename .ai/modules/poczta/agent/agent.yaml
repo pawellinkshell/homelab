@@ -11,9 +11,11 @@ effort: medium
 context:
   - .ai/modules/poczta/agent/AGENT.md
   - .ai/modules/poczta/card.md
-  - .ai/modules/poczta/generated.md
   - .ai/modules/poczta/deploy/DEPLOY.md
+reference:   # read on demand, not pasted into the prompt (HOM-1989)
+  - .ai/modules/poczta/generated.md
   - .ai/okf/mail.md           # lists mail-{odsiew,travel,cleanup}.md; read the one the task touches
+  - .ai/modules/poczta/kod/README.md
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:

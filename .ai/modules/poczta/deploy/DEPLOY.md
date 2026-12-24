@@ -1,16 +1,33 @@
+---
+type: Deploy
+description: How the mail archive stack in CT 101 is deployed, checked and rolled back.
+---
 # Deploy of module `poczta`
 
-Deploy knowledge for the mail archive stack. Code stays in `.ai/modules/poczta/kod/` until T8 (HOM-867, D1); this file only routes. Card: [poczta](@/card.md); host: [CT 101](okf:infra/compute/docker).
+Card: [poczta](@/card.md); host: [CT 101](okf:infra/compute/docker); long steps: `.ai/modules/poczta/kod/README.md` „Wdrożenie”.
 
-- Pipeline: stack in pve-op `[apps]` with `manifest.json` (`"ct": "101"`, HOM-130): `docker-compose.yml`, `Dockerfile`, `sprzatanie.py` (no restart), `poczta.py` and `mbsyncrc` (restart `poczta`), `odsiew.py`, `jev.py`, `claude_koszty.py`, `drzewo-regul.txt`, `wyjazdy.py`, `dojazdy.json`, `loty.py`, `kierunki.json` (`odsiew`), `dovecot.conf` (`dovecot`), `roundcube.php` and both `roundcube-plugin/*/*.php` (`webmail`), `nginx.conf` (`webmail-www`), `ts-config/serve.json` (`webmail-tailscale`). Preview `ssh pve-op app-diff poczta`; install with smoke and rollback: `python3 .ai/platform/services/smoke/kod/wdroz.py poczta` (or `ssh pve-op app-deploy poczta`). [`.ai/modules/poczta/kod/manifest.json`]
-- Local image: a `Dockerfile` change (base image, `CLAUDE_CODE_VERSION`) makes `app-deploy` build `poczta` (manifest `"build"`, HOM-1349; before it the image stayed old); `up -d` recreates `poczta` and `odsiew`, which share the image. `app-rollback` builds from the previous file, it does not restore the previous image, and that build needs the network: before a rebuilding `app-deploy` tag the running image as `homelab/poczta:pre-deploy` (`docker tag "$(docker inspect -f {{.Image}} poczta)" homelab/poczta:pre-deploy` in CT 101); to go back, retag it to `:local` and `docker compose up -d --no-build poczta odsiew`, then smoke (same convention as pytania; the tag from HOM-1522 is such a copy). [`.ai/modules/poczta/kod/manifest.json` description; `.ai/modules/poczta/kod/README.md` „Wdrożenie”]
-- Not in the manifest, never touched by a deploy: `.env`, `sekrety/`, `stan/`, `webmail/` (password hash, Roundcube files and DB, Tailscale state), `webmail-haslo` (asks for a password, copied by hand, mode 755). `konfiguruj.sh` goes root-owned to `/usr/local/sbin/poczta-konfiguruj` in CT 101 (`pct push`, owner or the `pve` toggle), never into `/opt/poczta`. [`.ai/modules/poczta/kod/manifest.json` description; `.ai/modules/poczta/kod/README.md` „Wdrożenie”]
-- Copies: `jev.py` = `.ai/platform/engine/jev/kod/jev.py`, `claude_koszty.py` = `claude_koszty.py` in the kod folder of the pytania stack; change the source, then copy (`test_odsiew.py` checks `jev.py`). [compose comments; `.ai/modules/poczta/kod/test_odsiew.py:2083-2085`]
-- Automatic: Renovate opens image updates (Dockerfile base `3.13.x`, Claude Code `ARG`, pinned `dovecot`, `roundcube` `-fpm-alpine`, `nginx` `-alpine`, `tailscale`); WUD skips the local image (`wud.watch=false`); renowacja deploys a Renovate change of `docker-compose.yml` alone (`AUTO`) and every other merge; a Renovate `Dockerfile` change gets a PR comment and an agent issue (key `renowacja-partia:poczta:<sha>`, HOM-1524), and the agent deploys it by hand (tag `pre-deploy`, then `wdroz.py poczta`). Roundcube updates its files and DB on start. [`renovate.json`; compose labels; `.ai/platform/services/smoke/kod/renowacja.py` `tryb`, `batch_tail`; `.ai/modules/poczta/kod/README.md` „Backup i aktualizacje”]
-- From scratch (as uid 1000, before the first `up` and before `app-deploy`, else Docker creates them as root): `/opt/poczta` itself is created by root (`install -d -o 1000 -g 1000 -m 755`); then `mkdir -p /mnt/crucial/poczta /mnt/crucial/poczta-indeks /opt/poczta/sekrety/odsiew /opt/poczta/stan/raport /opt/poczta/stan/dokumenty /opt/poczta/stan/sprzatanie /opt/poczta/webmail/sekrety /mnt/crucial/dokumenty/consume/poczta` with `sekrety`, `sekrety/odsiew`, `webmail/sekrety` at 700; `jev.py` must exist before `up`; then `docker compose build --pull && docker compose up -d`. [`.ai/modules/poczta/kod/README.md` „Wdrożenie”; compose comments]
-- Owner steps: mailbox logins, passwords and OAuth through `poczta-konfiguruj`, the Jev key, the HA webhook, the webmail password, a one-time `TS_AUTHKEY` in `/opt/poczta/.env` with `read -rs`; park each as a „Dla właściciela” ask, never ask for a secret in chat. [`.ai/modules/poczta/kod/README.md` „Kroki właściciela”; stack `tailnet`]
-- Do not move or rename files under `/opt/poczta/stan` without changing the readers: Firefly `dokumenty` mounts `stan/dokumenty` read-only (`/kolejka`); this mount carries the module's events. [`docker-compose.yml:147` in the kod folder of the firefly stack]
-- Published folder, one time per CT and before the first deploy of HOM-1995 (the mount never creates it, so without it `poczta` does not start): from CT 103 `ssh docker 'mkdir -m 755 /opt/pub/poczta'` (owned by uid 1000, the user of `poczta`). It is in no manifest and no deploy touches it. Order: `poczta`, `metryki`, `homepage`; in another order the tile says „brak pliku” or the mail line of `/api/summary` is yellow until the last one. Check: `ssh docker 'cat /opt/pub/poczta/summary.json'`. Rollback: `app-rollback` of the three stacks in reverse order (files only); the folder can stay. [`.ai/modules/poczta/kod/docker-compose.yml`]
-- Do not move `/mnt/crucial/poczta`: the nightly backup copies it to PBS `host/mail-auto` and the offsite copy reads it. [`.ai/platform/services/nightly-backup/kod/moduly.json` `pbs`, `offsite`]
-- New account (one PR): `mbsyncrc` block, `ACCOUNTS` in `poczta.py`, login in `.env.example`, `TITLES` in `poczta.py` (tile row), `namespace` in `dovecot.conf`, docs. [`.ai/modules/poczta/kod/README.md` „Jak dodać konto”]
-- Check after deploy: `python3 .ai/platform/services/smoke/kod/smoke.py poczta` (webmail, IMAP); Gatus „Poczta (webmail)”; `docker logs --tail 30 poczta-odsiew` in CT 101. [`.ai/platform/services/smoke/kod/smoke.py:484-511`; Gatus config of the start panel]
+## Deploy
+
+- Stack in pve-op `[apps]`; files and the container each one restarts: `kod/manifest.json`. Preview `ssh pve-op app-diff poczta`; install with smoke and rollback: `python3 .ai/platform/services/smoke/kod/wdroz.py poczta` (or `ssh pve-op app-deploy poczta`).
+- A `Dockerfile` change (base image, `CLAUDE_CODE_VERSION`) rebuilds the local image, shared by `poczta` and `odsiew` (HOM-1349). Before such a deploy tag the running image in CT 101: `docker tag "$(docker inspect -f {{.Image}} poczta)" homelab/poczta:pre-deploy`.
+- Never touched by a deploy: `.env`, `sekrety/`, `stan/`, `webmail/`, `webmail-haslo` (copied by hand, mode 755). `konfiguruj.sh` goes root-owned to `/usr/local/sbin/poczta-konfiguruj` in CT 101 (owner or the `pve` toggle), never into `/opt/poczta`.
+- Copies: `jev.py` from `.ai/platform/engine/jev/kod/`, `claude_koszty.py` from the kod folder of the pytania stack; change the source, then copy.
+- Automatic: renowacja deploys a Renovate change of `docker-compose.yml` and every other merge. A Renovate `Dockerfile` change gets an agent issue (key `renowacja-partia:poczta:<sha>`, HOM-1524): tag `pre-deploy`, then `wdroz.py poczta`. WUD skips the local image.
+- Owner steps (mailbox logins, OAuth, Jev key, HA webhook, webmail password, one-time `TS_AUTHKEY` with `read -rs`): park each as a „Dla właściciela” ask, never ask for a secret in chat. A new account: [mailbox-account](@/skills/mailbox-account/SKILL.md).
+
+## Verify
+
+- `python3 .ai/platform/services/smoke/kod/smoke.py poczta` (webmail, IMAP); Gatus „Poczta (webmail)”.
+- `docker logs --tail 30 poczta-odsiew` in CT 101; `ssh docker 'cat /opt/pub/poczta/summary.json'`.
+
+## Rollback
+
+- Files: `ssh pve-op app-rollback poczta`. It rebuilds from the previous `Dockerfile` and needs the network; it does not restore the previous image.
+- Image: retag `homelab/poczta:pre-deploy` to `homelab/poczta:local`, `docker compose up -d --no-build poczta odsiew`, then smoke.
+
+## Traps
+
+- Fresh CT: create every mounted folder as uid 1000 before the first `up` or `app-deploy`, else Docker creates it as root: the README list plus `/opt/poczta/stan/sprzatanie`, and `/opt/pub/poczta` (`mkdir -m 755`; without it `poczta` does not start). `sekrety`, `sekrety/odsiew` and `webmail/sekrety` are 700; `jev.py` must exist.
+- Do not move or rename files under `/opt/poczta/stan` without changing the readers: Firefly `dokumenty` mounts `stan/dokumenty` read-only; the mount carries the module's events.
+- Do not move `/mnt/crucial/poczta`: the nightly backup copies it to PBS `host/mail-auto` and the offsite copy reads it.
+- Roundcube updates its files and database on start.

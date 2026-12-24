@@ -1,28 +1,31 @@
 #!/usr/bin/env python3
 """Skill linter (HOM-740 A2, decision knowledge/skills/decisions/2026-11-29-reguly-skilli.md).
 
-Errors only, no warnings. For every `.claude/skills/<folder>/SKILL.md`:
+Errors only, no warnings. For every `.claude/skills/<folder>/SKILL.md` and every module skill
+`.ai/modules/<module>/skills/<folder>/SKILL.md` (HOM-1989, named `<module>/<folder>`):
 - frontmatter: the file starts with a `---` block,
 - name: `name` equals the folder name,
 - description: present and at most 1024 characters,
 - length: SKILL.md has at most 500 lines,
 - link: relative Markdown links and backticked paths starting `references/`, `scripts/`,
   `assets/` or `../` in SKILL.md and in its reference files resolve next to the file or, for a
-  repo path such as `.ai/platform/engine/pr-flow/kod/pr-etykiety`, from the repo root; placeholders (`<…>`, `*`) are
+  repo path such as `.ai/platform/engine/pr-flow/kod/pr-etykiety`, from the repo root; an `@/` path
+  resolves from the module folder (.ai/platform/engine/okf/kod/refs.py); placeholders (`<…>`, `*`) are
   skipped,
 - source: a third-party skill is pinned to a commit. A verbatim copy (`SOURCE.md` in the folder)
   names a URL with a 40-hex commit and ships a LICENSE file; an adaptation („Adapted from …”, or a
   link to `../NOTICE-*.md`) has that NOTICE file, and it names the skill and a 40-hex commit,
-- returns (R14): the description or the text says what the skill returns: „returns”/„zwraca”, or a
-  line starting `Output:`/`Result:`/`Returns:`/`Wynik:`, or such a heading. A verbatim copy is
-  exempt: its text is not ours to change.
+- returns (R14): the description says what the skill returns („returns”/„zwraca”, one short phrase;
+  since HOM-1989 the text below it does not count). A verbatim copy is exempt: its text is not ours
+  to change.
 
-Known errors waiting for a fix (PR 2 of the decision) are listed in `skills_znane.json`
-(`"<skill>:<rule>": "<why/when>"`). An error not in that list fails, and so does a list entry
-that no longer occurs (remove it with the fix).
+Known errors are listed in `skills_znane.json` (`"<skill>:<rule>": "<why/when>"`). An error not in
+that list fails, and so does a list entry that no longer occurs (remove it with the fix). The list
+only shrinks: a new skill never goes on it.
 
 Run: python3 .ai/platform/engine/checks/kod/check_skills.py (from anywhere).
 """
+import glob
 import json
 import os
 import re
@@ -30,6 +33,9 @@ import sys
 from pathlib import Path
 
 ROOT = str(next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), Path(__file__).resolve().parents[2]))
+sys.path.insert(0, os.path.join(ROOT, ".ai/platform/engine/okf/kod"))
+import refs as ref_mod  # noqa: E402
+
 SKILLS = os.path.join(ROOT, ".claude", "skills")
 KNOWN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "skills_znane.json")
 
@@ -37,11 +43,10 @@ MAX_DESC = 1024
 MAX_LINES = 500
 SHA = re.compile(r"\b[0-9a-f]{40}\b")
 LINK = re.compile(r"\[[^\]]*\]\(\s*<?([^)\s>]*)>?[^)]*\)")
-TICK = re.compile(r"`((?:references|scripts|assets)/[^`\s]+|\.\./[^`\s]+)`")
+TICK = re.compile(r"`((?:references|scripts|assets|@)/[^`\s]+|\.\./[^`\s]+)`")
 SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 FENCE = re.compile(r"^\s*(```|~~~)")
 RETURNS_WORD = re.compile(r"\breturns?\b|\bzwraca\b", re.I)
-RETURNS_LINE = re.compile(r"^\s*(#+\s*|\*\*)?(output|result|returns|wynik|zwraca)\b\**\s*:?", re.I | re.M)
 NOTICE = re.compile(r"\.\./(NOTICE-[\w.-]+\.md)")
 
 
@@ -106,13 +111,19 @@ def _md_targets(text):
     return out
 
 
-def _links(skill_dir, rel, text):
-    """A target resolves next to the file, or (a backticked repo path) from the repo root."""
+def _links(skill_dir, rel, text, repo):
+    """A target resolves next to the file, or (a backticked repo path) from the repo root, or
+    (`@/…`) from the unit folder."""
     errs = []
     base = os.path.dirname(os.path.join(skill_dir, rel))
-    repo = os.path.dirname(os.path.dirname(os.path.dirname(skill_dir)))
+    md = os.path.relpath(os.path.join(skill_dir, rel), repo).replace(os.sep, "/")
     for t in _md_targets(text):
         if "<" in t or "*" in t:      # placeholder such as `scripts/<area>/test_<module>.py`
+            continue
+        if t.startswith(ref_mod.ANCHOR):
+            path, err = ref_mod.resolve_anchor(md, t, repo)
+            if err or not os.path.exists(os.path.join(repo, path)):
+                errs.append(("link", "%s: %s" % (rel, err or "`%s` does not exist (%s)" % (t, path))))
             continue
         bases = (base,) if t.startswith("../") else (base, repo)
         if not any(os.path.exists(os.path.normpath(os.path.join(b, t))) for b in bases):
@@ -120,7 +131,7 @@ def _links(skill_dir, rel, text):
     return errs
 
 
-def lint_skill(skills_dir, name):
+def lint_skill(skills_dir, name, repo=ROOT):
     d = os.path.join(skills_dir, name)
     text = open(os.path.join(d, "SKILL.md"), encoding="utf-8").read()
     errs = []
@@ -137,12 +148,12 @@ def lint_skill(skills_dir, name):
     n = text.count("\n") + (0 if text.endswith("\n") else 1)
     if n > MAX_LINES:
         errs.append(("length", "SKILL.md has %d lines, limit %d" % (n, MAX_LINES)))
-    link_errs = _links(d, "SKILL.md", text)
+    link_errs = _links(d, "SKILL.md", text, repo)
     for root, _, files in os.walk(os.path.join(d, "references")):
         for f in sorted(files):
             if f.endswith(".md"):
                 p = os.path.join(root, f)
-                link_errs += _links(d, os.path.relpath(p, d), open(p, encoding="utf-8").read())
+                link_errs += _links(d, os.path.relpath(p, d), open(p, encoding="utf-8").read(), repo)
     errs += link_errs
     vendored = os.path.exists(os.path.join(d, "SOURCE.md"))
     if vendored:
@@ -164,19 +175,25 @@ def lint_skill(skills_dir, name):
             body = open(p, encoding="utf-8").read()
             if not SHA.search(body) or not re.search(r"`%s`|\b%s\b" % (re.escape(name), re.escape(name)), body):
                 errs.append(("source", "%s must name `%s` and a 40-hex commit" % (nf, name)))
-    if not vendored:
-        body = text.split("---", 2)[2] if text.startswith("---") else text
-        if not (RETURNS_WORD.search(desc) or RETURNS_WORD.search(body) or RETURNS_LINE.search(body)):
-            errs.append(("returns", "neither description nor text says what the skill returns (R14)"))
+    if desc and not vendored and not RETURNS_WORD.search(desc):
+        errs.append(("returns", "the description does not say what the skill returns (R14)"))
     return errs
 
 
-def lint(skills_dir=SKILLS):
+def lint(skills_dir=SKILLS, repo=ROOT, prefix=""):
     """[(skill, rule, message)] for every folder with a SKILL.md."""
     out = []
     for name in sorted(os.listdir(skills_dir)):
         if os.path.exists(os.path.join(skills_dir, name, "SKILL.md")):
-            out += [(name, code, msg) for code, msg in lint_skill(skills_dir, name)]
+            out += [(prefix + name, code, msg) for code, msg in lint_skill(skills_dir, name, repo)]
+    return out
+
+
+def lint_repo(repo=ROOT):
+    """The errors of .claude/skills and of every module's skills/ (HOM-1989)."""
+    out = lint(os.path.join(repo, ".claude", "skills"), repo)
+    for d in sorted(glob.glob(os.path.join(repo, ".ai", "modules", "*", "skills"))):
+        out += lint(d, repo, os.path.basename(os.path.dirname(d)) + "/")
     return out
 
 
@@ -193,7 +210,7 @@ def compare(errs, known_map):
 
 
 def main():
-    errs = lint()
+    errs = lint_repo()
     km = known()
     new, stale = compare(errs, km)
     for s, c, msg in errs:

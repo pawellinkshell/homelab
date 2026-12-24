@@ -796,7 +796,69 @@ class GeneratedIndex(ServiceFolders):
         self.assertTrue(any(".ai/okf/x.md" in e for e in c.index_generated(root)))
 
 
+class Leaf(ServiceFolders):
+    """HOM-1989: size of a module's start context and the form of AGENT.md and DEPLOY.md."""
+    AGENT = "---\ntype: Agent\ndescription: d\n---\n# A\n\n## Role\n\nr\n\n## Steps\n\ns\n\n## Escalate\n\ne\n"
+    DEPLOY = "---\ntype: Deploy\ndescription: d\n---\n# D\n\n## Deploy\n\n## Verify\n\n## Rollback\n\n## Traps\n"
+    YAML = ("service: m\nkind: service\ncontext:\n  - .ai/modules/m/card.md\n"
+            "reference:\n  - .ai/modules/m/generated.md\nwrite_paths: [.ai/modules/m/**]\nnever: []\n")
+
+    def module(self, card="# M\n", **over):
+        m = ".ai/modules/m/"
+        files = {m + "card.md": card, m + "generated.md": "x" * 40000, m + "agent/agent.yaml": self.YAML,
+                 m + "agent/AGENT.md": self.AGENT, m + "deploy/DEPLOY.md": self.DEPLOY,
+                 m + "agent/invariants.yaml": "service: m\ninvariants: []\n"}
+        files.update({m + k: v for k, v in over.items()})
+        return self.make(files)
+
+    def test_small_block_passes_and_reference_is_not_counted(self):
+        errors, warnings, sizes = c.leaf_sizes(self.module())
+        self.assertEqual((errors, warnings), ([], []))
+        self.assertLess(sizes["m"][0], 2000)
+
+    def test_block_over_16_kib_fails(self):  # A1
+        errors, _, sizes = c.leaf_sizes(self.module(card="a" * c.LEAF_CHARS))
+        self.assertGreater(sizes["m"][0], c.LEAF_CHARS)
+        self.assertTrue(any("start context" in e and ".ai/modules/m" in e for e in errors), errors)
+
+    def test_polish_block_fails_on_tokens_alone_and_warns(self):
+        errors, warnings, sizes = c.leaf_sizes(self.module(card="ą " * 7400))
+        self.assertLess(sizes["m"][0], c.LEAF_CHARS)
+        self.assertGreater(sizes["m"][1], c.LEAF_TOKENS)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("Polish letters", warnings[0])
+
+    def test_left_out_file_fails(self):
+        errors, _, _ = c.leaf_sizes(self.module(card="a" * 60000))
+        self.assertTrue(any("leaves a context file out" in e for e in errors), errors)
+
+    def test_missing_reference_file_fails(self):
+        root = self.module(**{"agent/agent.yaml": self.YAML.replace("generated.md", "nope.md")})
+        self.assertEqual(c.leaf_sizes(root)[0], [".ai/modules/m/agent/agent.yaml: no file .ai/modules/m/nope.md"])
+
+    def test_format(self):
+        self.assertEqual(c.leaf_format(self.module()), {})
+        for name, text in (("agent/AGENT.md", self.AGENT.replace("## Escalate", "## Other")),
+                           ("agent/AGENT.md", self.AGENT.replace("type: Agent", "type: Module")),
+                           ("agent/AGENT.md", self.AGENT.replace("description: d\n", "")),
+                           ("deploy/DEPLOY.md", self.DEPLOY.replace("## Rollback\n\n", "")),
+                           ("deploy/DEPLOY.md", "# D\n")):
+            with self.subTest(name=name, text=text):
+                self.assertEqual(list(c.leaf_format(self.module(**{name: text}))), [f".ai/modules/m/{name}"])
+
+    def test_known_list_only_shrinks(self):
+        self.assertEqual(c.leaf_format_errors({"a": "bad"}, {"a": "why"}), [])
+        self.assertEqual(c.leaf_format_errors({"a": "bad"}, {}), ["a: bad"])
+        self.assertIn("remove the entry", c.leaf_format_errors({}, {"a": "why"})[0])
+
+
 class RepoCards(unittest.TestCase):
+    def test_repo_leaves_fit_and_keep_the_format(self):  # HOM-1989
+        errors, _, sizes = c.leaf_sizes()
+        self.assertEqual(errors, [])
+        self.assertGreaterEqual(len(sizes), 24)
+        self.assertEqual(c.leaf_format_errors(c.leaf_format(), c.leaf_known()), [])
+
     def test_repo_no_old_service_root(self):
         # HOM-1457 A1: the old service folders are gone and no tracked file names them
         self.assertFalse(os.path.exists(os.path.join(c.ROOT, OLD_ROOT)))

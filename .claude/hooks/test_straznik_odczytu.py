@@ -23,7 +23,8 @@ _l.exec_module(so)
 FILES = {
     ".ai/platform/services/paperless/agent/agent.yaml":
         "service: paperless\nkind: service\ncontext:\n  - .ai/domains/documents/domena.yaml  # dom\n"
-        "  - docs/wspolne.md\nwrite_paths: [deploy/paperless/**, docs/dokumenty.md]\n",
+        "  - docs/wspolne.md\nreference:   # on demand\n  - .ai/modules/spliit/card.md  # neighbour\n"
+        "write_paths: [deploy/paperless/**, docs/dokumenty.md]\n",
     ".ai/platform/services/paperless/agent/card.md": "---\n---\n",
     # an agent left only in the old folder is not read (HOM-1137)
     OLD + "/stary/agent.yaml": "service: stary\nwrite_paths: [deploy/stary/**]\n",
@@ -32,6 +33,8 @@ FILES = {
         "service: firefly\nkind: service\nwrite_paths: [deploy/firefly/**, docs/finanse.md]\n",
     ".ai/domains/documents/domena.yaml": "domain: documents\nservices: [paperless]\n",
     ".ai/okf/backup.md": "x\n",
+    ".ai/modules/spliit/card.md": "x\n",
+    ".ai/modules/spliit/generated.md": "x\n",
     "CLAUDE.md": "x\n",
     "deploy/paperless/compose.yaml": "x\n",
     "deploy/firefly/compose.yaml": "x\n",
@@ -69,6 +72,13 @@ class T(unittest.TestCase):
                     ".ai/domains/documents/domena.yaml", ".ai/platform/services/paperless/agent/card.md",
                     "CLAUDE.md", ".ai/okf/backup.md"):
             self.assertIsNone(self.run_hook("Read", rel), rel)
+
+    def test_reference_file_is_in_scope(self):  # HOM-1989 A2
+        self.assertIsNone(self.run_hook("Read", ".ai/modules/spliit/card.md"))
+
+    def test_other_module_file_outside_reference_warns(self):  # HOM-1989 A3
+        out = self.run_hook("Read", ".ai/modules/spliit/generated.md")
+        self.assertIn("poza kontekstem agenta paperless", out["additionalContext"])
 
     def test_unit_agent_reads_its_folder(self):  # HOM-1794 A2: agent/ next to the compute card
         for rel, text in ((".ai/infra/compute/docker/agent/agent.yaml", "service: docker\nwrite_paths: [x/**]\n"),

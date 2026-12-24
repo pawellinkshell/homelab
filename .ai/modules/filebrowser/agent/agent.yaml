@@ -10,9 +10,11 @@ effort: medium
 context:
   - .ai/modules/filebrowser/agent/AGENT.md
   - .ai/modules/filebrowser/card.md
-  - .ai/modules/filebrowser/generated.md
   - .ai/modules/filebrowser/deploy/DEPLOY.md
+reference:   # read on demand, not pasted into the prompt (HOM-1989)
+  - .ai/modules/filebrowser/generated.md
   - .ai/okf/media.md      # shared media facts; its code_refs cover .ai/modules/filebrowser/kod
+  - .ai/modules/filebrowser/kod/README.md
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:

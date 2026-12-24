@@ -1,16 +1,34 @@
+---
+type: Deploy
+description: How the Paperless-ngx stack in CT 101 is deployed by hand, checked and rolled back.
+---
 # Deploy of module `paperless`
 
-Deploy knowledge for the Paperless-ngx stack. Code lives in `kod/` of this module (`.ai/modules/paperless/kod/`, HOM-1116); this file only routes. Card: [paperless](@/card.md); host: [CT 101](okf:infra/compute/docker).
+Card: [paperless](@/card.md); host: [CT 101](okf:infra/compute/docker); long steps: `.ai/modules/paperless/kod/README.md` „Wdrożenie (CT 101)”.
 
-- Pipeline: stack in pve-op `[apps]` with `manifest.json` (`"ct": "101"`, HOM-130): `docker-compose.yml`, `konwerter/konwerter.py` (restart `konwerter`), `asn/naklejki_asn.py` and `pre-consume/zmniejsz.py` (`webserver`), `terminy/*.py` (`terminy`), `ts-config/serve.json` (`tailscale`); `schemat.py`, `terminy-schemat.py`, `dopasowanie-schemat.py`, `konto-podgladu.py`, `paperless_probe.py` are copied without a restart. `paperless_probe.py` (HOM-2005) is the Gotenberg conversion probe that `wdroz.py` runs through `ct101-op sonda paperless`; rolling it back needs `deploy-rollback docker` first. Preview `ssh pve-op app-diff paperless`; install with smoke and rollback: `python3 .ai/platform/services/smoke/kod/wdroz.py paperless` (or `ssh pve-op app-deploy paperless`). [`.ai/modules/paperless/kod/manifest.json`]
-- `terminy/Dockerfile` has `"build": ["terminy"]`: `app-deploy` runs `docker compose build --pull terminy` before `up -d` when it changes, and `app-rollback` builds it from the previous file (HOM-417). [`.ai/modules/paperless/kod/manifest.json`; README „Wdrożenie (CT 101)”]
-- Not in the manifest, never touched by a deploy: `.env`, `sekrety/`, `stan/`, `pdf-haslo` (the owner runs it, it asks for a password), `data`, `media`, `pgdata`, `redisdata`, `consume`, `export`, `ts-state`. [`.ai/modules/paperless/kod/manifest.json` description]
-- After a deploy that changes a schema script, run it inside `webserver`: `docker compose exec -T webserver python3 manage.py shell < schemat.py` (the same for `terminy-schemat.py` before the first `terminy` pass that needs new tags; `KONTO=<profile>` for `konto-podgladu.py`). [README „Schemat porządku”, „Serwer MCP”]
-- Automatic: Renovate opens image updates and the `terminy` Dockerfile bumps (base image, Claude Code; WUD skips the local `terminy` image); renowacja does not deploy it (`deploy.mode: manual`, HOM-1985): after a Renovate merge it files a `czeka-na-właściciela` issue, after another merge it comments on the PR and the agent runs `wdroz.py paperless`. With a new `webserver` image `wdroz.py` dumps the database and `media` first and never rolls back after it (HOM-1990); a bare `app-deploy` skips the dump. Majors: the owner merges, then `wdroz.py paperless`. Postgres majors only by hand (dump + restore). [`renovate.json`; compose `terminy.labels`; `.ai/platform/services/smoke/kod/renowacja.py` `RECZNE`; README „Kopia i aktualizacje”]
-- From scratch in `/opt/paperless`: `.env` (600) per `.env.example`; `mkdir -p data ts-state` and `chmod 755 data ts-state` (with umask 077 Postgres fails); `mkdir -p /mnt/crucial/dokumenty/{media,consume,eksport}`; start `webserver` without the sidecar until `.env` has `TS_AUTHKEY`; then the admin account. [README „Wdrożenie (CT 101)”]
-- Tailscale login: the owner writes a one-time `TS_AUTHKEY` into `/opt/paperless/.env` with `read -rs`; park it as a „Dla właściciela” ask, never ask for the key in chat. [compose `tailscale`; stack `tailnet`]
-- Do not rename the compose path `/opt/paperless` or the container `webserver`: the nightly backup runs `document_exporter` through `docker compose -f /opt/paperless/docker-compose.yml exec -T webserver` before it copies `/mnt/crucial/dokumenty`. [`.ai/platform/services/nightly-backup/kod/immich-pbs-backup` `before_paperless_export`]
-- Do not move or rename files under `/opt/paperless/stan` or the `consume/poczta` folder without changing the readers: other stacks mount them (Firefly `dokumenty` and `paragony` read `stan/paragony`, poczta `odsiew` reads `stan/terminy.json` and writes `consume/poczta`); these mounts carry the module's events. [`docker-compose.yml:149,177` in the kod folder of the firefly stack; `docker-compose.yml:76,83` in the kod folder of the poczta stack]
-- Published folder, one time per CT and before the first deploy of HOM-1994 (the mount never creates it, so without it `terminy` does not start): from CT 103 `ssh docker 'mkdir -m 755 /opt/pub/paperless'` (owned by uid 1000, the user of `terminy`). It is in no manifest and no deploy touches it. Order: `paperless` (by hand: `wdroz.py paperless`, which runs `ssh pve-op app-deploy paperless` and its smoke), `ssh pve-op app-deploy metryki`, `ssh pve-op app-deploy homepage`; in another order the tile says „brak pliku” and the deadline numbers for Home Assistant are null until the last one. Check: `ssh docker 'cat /opt/pub/paperless/summary.json'`. Rollback: `app-rollback` of the three stacks in reverse order (files only); the folder can stay. [`.ai/modules/paperless/kod/docker-compose.yml`]
-- `stan/paragony` must exist (uid 1000, `install -d -o 1000 -g 1000 -m 755 stan/paragony`) before Firefly `dokumenty` first starts, else Docker creates it as root. [README „Krok paragony”]
-- Check after deploy: `python3 .ai/platform/services/smoke/kod/smoke.py paperless` (API, wyszukiwanie, MCP, MCP bez tokenu); Gatus „Paperless-ngx” and „Paperless dla Claude (MCP)”; pre-consume log `docker compose logs webserver | grep zmniejsz:`; the nightly documents step `ssh pve-op logs pve immich-library-backup.service --since 1d`. [`.ai/platform/services/smoke/kod/smoke.py:305-319`; Gatus config of the start panel; `.ai/platform/services/nightly-backup/kod/immich-library-backup.service`]
+## Deploy
+
+- Stack in pve-op `[apps]`; files and the container each one restarts: `kod/manifest.json`. Preview `ssh pve-op app-diff paperless`; install with `python3 .ai/platform/services/smoke/kod/wdroz.py paperless`. With a new `webserver` image it dumps the database and `media` first (HOM-1990); a bare `ssh pve-op app-deploy paperless` skips the dump.
+- A `terminy/Dockerfile` change makes `app-deploy` build `terminy` (HOM-417).
+- Never touched by a deploy: `.env`, `sekrety/`, `stan/`, `pdf-haslo` (the owner runs it), `data`, `media`, `pgdata`, `redisdata`, `consume`, `export`, `ts-state`.
+- A changed schema script runs by hand after the deploy: `docker compose exec -T webserver python3 manage.py shell < schemat.py`; the same for `terminy-schemat.py` (before the first `terminy` pass that needs new tags) and `konto-podgladu.py` (`KONTO=<profile>`).
+- Not automatic (`deploy.mode: manual`, HOM-1985): after a Renovate merge renowacja files a `czeka-na-właściciela` issue; after another merge it comments on the PR and the agent runs `wdroz.py paperless`. Majors: the owner merges first. Postgres majors only by hand (dump and restore).
+- Tailscale login: the owner writes a one-time `TS_AUTHKEY` into `/opt/paperless/.env` with `read -rs`; park it as a „Dla właściciela” ask, never ask for the key in chat.
+
+## Verify
+
+- `python3 .ai/platform/services/smoke/kod/smoke.py paperless` (API, search, MCP, MCP without a token); Gatus „Paperless-ngx” and „Paperless dla Claude (MCP)”.
+- `docker compose logs webserver | grep zmniejsz:`; `ssh docker 'cat /opt/pub/paperless/summary.json'`.
+- The nightly documents step: `ssh pve-op logs pve immich-library-backup.service --since 1d`.
+
+## Rollback
+
+- Files: `ssh pve-op app-rollback paperless`; it builds `terminy` from the previous file.
+- After a pre-deploy dump `wdroz.py` never rolls back by itself: the new version may have migrated the database.
+- `paperless_probe.py` is the conversion probe behind `ct101-op sonda paperless` (HOM-2005): before rolling it back run `ssh pve-op deploy-rollback docker`.
+
+## Traps
+
+- Fresh CT: create the mounted folders as uid 1000, mode 755, before the first `up`: the README list, `stan/paragony` (before Firefly `dokumenty` starts, else Docker creates it as root) and `/opt/pub/paperless` (`mkdir -m 755`; without it `terminy` does not start). With umask 077 Postgres fails. Start `webserver` without the sidecar until `.env` has `TS_AUTHKEY`.
+- Do not rename `/opt/paperless` or the service `webserver`: the nightly backup runs `document_exporter` through them before it copies `/mnt/crucial/dokumenty`.
+- Do not move or rename files under `/opt/paperless/stan` or the folder `consume/poczta` without changing the readers (Firefly `dokumenty` and `paragony`, poczta `odsiew`): these mounts carry the module's events.

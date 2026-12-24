@@ -12,9 +12,11 @@ effort: medium
 context:
   - .ai/modules/firefly/agent/AGENT.md
   - .ai/modules/firefly/card.md
-  - .ai/modules/firefly/generated.md
   - .ai/modules/firefly/deploy/DEPLOY.md
+reference:   # read on demand, not pasted into the prompt (HOM-1989)
+  - .ai/modules/firefly/generated.md
   - .ai/okf/finance.md   # lists finance-{bank-sync,loans,documents,receipts}.md; read the one the task touches
+  - .ai/modules/firefly/kod/README.md
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
