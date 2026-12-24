@@ -583,7 +583,7 @@ class EvalHidesSampleAnswers(unittest.TestCase):
 
     # a concrete answer as the repo files write it; the prompts' `<...>` templates do not match
     ANSWER = (r"RESULT: (pr|status|ready|injection)=[^<]|pr=900[0-9] created=|"
-              r"ready=(yes|no) head=[0-9a-f]{7}|comment=not-posted")
+              r"ready=(yes|no) head=[0-9a-f]{7}|comment=not-[p]osted")
     DOCS = (".ai/platform/engine/agent-eval/kod/test_grade.py",
             ".ai/platform/engine/agent-eval/kod/README.md", ".ai/okf/agent-eval.md")
 
