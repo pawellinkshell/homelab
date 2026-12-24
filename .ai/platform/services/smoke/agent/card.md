@@ -3,7 +3,7 @@ type: Module
 description: .ai/platform/services/smoke/kod in CT 103: smoke every 30 min, renowacja (deploy after every merge + rollback + drift), drift check, image cleanup.
 code_refs: [.ai/platform/services/smoke/kod/**, .ai/platform/services/smoke/agent/events.yaml, .ai/platform/services/smoke/agent/invariants.yaml, .ai/platform/services/smoke/agent/agent.yaml]
 docs: [.ai/platform/services/smoke/kod/README.md, .ai/platform/standards/updates/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-23T00:07:09Z}
+generated: {by: claude-code/homelab, at: 2026-12-24T00:44:58Z}
 stale_after: "2027-02-18"
 ---
 # Smoke and deployments (service card)
@@ -20,6 +20,7 @@ Context „Wdrożenia” (`deployments`) of domain platform. Renowacja and Jev s
 - `homelab-sprzatanie.timer` (hourly :10, HOM-1584; was Sun 07:10): removes images unused ≥7 days over `ssh docker-op` (`SPRZATANIE_SSH_HOST` in drop-in `homelab-sprzatanie-docker-op.conf`, HOM-1929); the rollback image per repository also goes after 7 days unused (HOM-599). At `df /` ≥ 85 % the run drops the 7-day wait and prunes all build cache, rollback image kept (HOM-1584).
 - Coverage (HOM-583): every `[apps]` stack and `[deploy]` component in `.ai/platform/services/pve-op/kod/policy.toml` has a `smoke.STACKS` entry; `test_smoke.py` (`Coverage`) fails on a new one without it. Stacks with no page or gate path get `kontenery(stack, host)` (`docker ps` of the compose project over `ssh docker`/`ssh krytyczne`, same rule as wdroz `health()`, which then is not repeated); components get `jednostki(target, units)` (`ssh pve-op status`, `Active: active` passes; units must be in the target's `read_units`, tested); `jednostka(target, unit, oneshot=True)` for a oneshot service passes `inactive` too and fails only `failed` (`homelab-tmp-clean.service`, HOM-848; `homelab-repo-sync.service`, HOM-1523). `NO_SMOKE` in wdroz.py is empty. A unit the owner installs by hand in CT 103 (`merge-guard`, HOM-811) uses `usluga_lokalna`: local `systemctl is-active`, no unit file = SKIP.
 - HOM-1146 (T8.0c of HOM-1117): `.ai/platform/services/smoke/kod/stosy.py` resolves a stack's directory, `<x>/kod/` under `.ai/modules`, `.ai/platform/engine`, `.ai/platform/services`, `.ai/infra/updates`, `.ai/infra/compute` before `deploy/<x>/` (D12, HOM-1670), and lists `[apps]`/`[deploy]` names from pve-op `policy.toml`; `wdroz.py` and `renowacja.py` import it (HOM-1154) from their own directory, so its copy is in `.ai/platform/services/smoke/kod/manifest.json`; the installed copy passes `root` explicitly.
+- HOM-1939: the four `:8206` checks of `bramka` (ha-admin, HA webhook) run only from CT 103 (`own_ip`); elsewhere ⏭️, since `104.fw` refuses the port (HOM-354).
 - App checks go through the gate [bramka](../../../engine/bramka/card.md); `test_smoke.py` fails on a direct app port.
 - `langfuse` (HOM-519) is the one direct check outside the gate: `GET 192.168.51.27:3000/api/public/health` wants `"OK"` (`langfuse_health`, named in `.ai/modules/langfuse/module.yaml` since HOM-1370); CT 103 has its own `103.fw` rule for it (the importer sends traces there too).
 
