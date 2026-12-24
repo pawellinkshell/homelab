@@ -4,7 +4,7 @@ description: Module firefly - household ledger (Firefly III, Data Importer, bank
 parent: papers-and-money
 code_refs: [.ai/modules/firefly/kod/**]
 docs: [.ai/modules/firefly/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-23T18:59:35Z}
+generated: {by: claude-code/homelab, at: 2026-12-24T01:23:37Z}
 stale_after: "2027-03-04"
 ---
 # Module: firefly
@@ -15,7 +15,7 @@ Tier 2 module of domain [papers-and-money](okf:domains/papers-and-money) (contex
 - Stack `firefly` in `/opt/firefly`, 9 containers: `db` (Postgres 18, `./pgdata`), `app` (Firefly III, no own port), `importer` (Data Importer, no LAN port, no login of its own), `bank-sync`, `dokumenty`, `paragony`, `cron` (our Python, `read_only`), `nakladka` (nginx in front of `app`), `tailscale` (node `finanse`). [`.ai/modules/firefly/kod/docker-compose.yml`; `.ai/modules/firefly/kod/manifest.json`]
 - Access: LAN `http://192.168.51.12:8100` (only `nakladka` publishes, on the CT 101 address); tailnet `https://finanse.tail5ef6d5.ts.net` (`:443` → `nakladka:8080`, `:8443` → `importer:8080`). [compose `nakladka.ports`; `.ai/modules/firefly/kod/ts-config/serve.json`]
 - Timers in local time: `cron` calls the Firefly cron endpoint daily at 03:00; `bank-sync` pulls the banks through the importer daily at 05:30 (Enable Banking); `dokumenty` runs every 30 min (`DOKUMENTY_CO_ILE`, default 1800 s). [`.ai/modules/firefly/kod/cron.py:11`; `.ai/modules/firefly/kod/eb_sync.py:49`; `.ai/modules/firefly/kod/dokumenty.py:98`]
-- Glue containers and their detail cards: bank pull, balances, consents, own transfers [finance-bank-sync](../../okf/finance-bank-sync.md); document matching and the `nakladka` column [finance-documents](../../okf/finance-documents.md); loans page `/homelab/loans/` [finance-loans](../../okf/finance-loans.md); receipts page `paragony` and currency at the gates [finance-receipts](../../okf/finance-receipts.md). Stack-wide facts (banks, tokens, bills, partner rules): [finance](../../okf/finance.md).
+- Glue containers and their detail cards: bank pull, balances, consents, own transfers [finance-bank-sync](../../okf/finance-bank-sync.md); document matching and the `nakladka` column [finance-documents](../../okf/finance-documents.md); loans page `/homelab/loans/`, owner's account only, checked by `paragony` `/loans-auth` [finance-loans](../../okf/finance-loans.md); receipts page `paragony` and currency at the gates [finance-receipts](../../okf/finance-receipts.md). Stack-wide facts (banks, tokens, bills, partner rules): [finance](../../okf/finance.md).
 - Published state (HOM-1993): a thread of `dokumenty` (`summary.py`) writes `/opt/pub/firefly/summary.json` every 5 min: bank, consent, loan and Spliit rows without amounts, each checked against `ROWS`; Homepage has no Firefly token. [`.ai/modules/firefly/kod/summary.py`; `module.yaml` `publish`]
 - Events: emits `finance.transactions.imported`, `finance.transaction.matched`, `finance.expense.shared`; consumes `bank.transactions.provided`, `mail.document.queued`, `paperless.receipt.read`, `finance.settlement.computed`. Carriers: [events.yaml](@/agent/events.yaml); who is on the other side: the domain `wiring.yaml`. [`.ai/modules/firefly/agent/events.yaml`; compose mounts]
 - Secrets: `/opt/firefly/.env` (600, names in `.env.example`), `eb-private.pem` (Enable Banking key, owner 33, mode 440), `sekrety/` (Firefly PAT `dokumenty-dopasowanie`, Paperless token, Spliit group file). Standard: [secrets](okf:platform/standards/secrets). [`.ai/modules/firefly/kod/.env.example`; compose comments]

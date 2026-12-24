@@ -57,6 +57,7 @@ import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import loans_page  # noqa: E402
 import split_engine  # noqa: E402
 
 BAZA_PARAGONOW = os.environ.get("PARAGONY_BAZA", "/paragony-baza/paragony.sqlite")
@@ -1219,6 +1220,9 @@ class Obsluga(BaseHTTPRequestHandler):
         return p[len(PREFIX):] if p.startswith(PREFIX) else None
 
     def do_GET(self):
+        if urllib.parse.urlsplit(self.path).path == "/loans-auth":   # auth_request of /homelab/loans/
+            return self.odpowiedz(loans_page.owner_check(self.headers.get("Cookie"),
+                                                         os.environ.get("LOANS_OWNER")), "")
         p = self.sciezka()
         host = self.headers.get("Host", "")
         try:
