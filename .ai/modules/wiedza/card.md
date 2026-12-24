@@ -1,10 +1,9 @@
 ---
 type: Module
 description: Module wiedza - the knowledge page that shows every OKF card as a graph and a reader, built from origin/main in CT 103 and served read-only by nginx in CT 101, context observation of foundations; stack wiedza, deployed automatically.
-parent: foundations
 code_refs: [.ai/modules/wiedza/kod/**]
 docs: [.ai/modules/wiedza/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
+generated: {by: claude-code/homelab, at: 2026-12-24T20:02:52Z}
 stale_after: "2027-03-04"
 ---
 # Module: wiedza

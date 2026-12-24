@@ -5,7 +5,6 @@
 # class A.
 service: glos
 kind: service
-domain: home
 model: sonnet          # pinned (skill model-routing); opus for design work
 effort: medium
 context:
