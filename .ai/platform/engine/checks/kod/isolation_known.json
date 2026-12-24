@@ -82,21 +82,6 @@
     "homeassistant"
    ]
   },
-  ".ai/modules/agent-eval/kod/gates.json": {
-   "path": [
-    "/opt/homepage/config/services.yaml",
-    "/opt/immich",
-    "/opt/paperless/data",
-    "/opt/paperless/data.old",
-    "/opt/paperless/data/db.sqlite3"
-   ]
-  },
-  ".ai/modules/agent-eval/kod/test_grade.py": {
-   "path": [
-    ".ai/modules/langfuse/kod",
-    ".ai/modules/langfuse/kod/README.md"
-   ]
-  },
   ".ai/modules/filebrowser/kod/data/config.yaml": {
    "address": [
     "lab.home:1411"
@@ -648,7 +633,6 @@
   },
   ".ai/platform/services/smoke/kod/zapora.py": {
    "name": [
-    "agent-eval",
     "glos",
     "langfuse",
     "poczta",

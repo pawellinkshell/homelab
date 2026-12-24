@@ -5,7 +5,7 @@ The head comes from the run's task header (`Head: <sha>`, before the first blank
 without it evaluates its fork point (main).
 
     eval-glowa checkout   fetch the head, require that it contains $ORCA_BASE_SHA, check it out
-                          with .ai/modules/agent-eval/kod taken from the base (a harness commit on top of
+                          with .ai/platform/engine/agent-eval/kod taken from the base (a harness commit on top of
                           the head when the two differ), so a PR cannot change its own test;
                           with or without a head, key.json and grade.py then leave the disk
                           (HOM-1473, HOM-1508; agent-eval runs it too, HOM-1509)
@@ -23,7 +23,7 @@ import sys
 import tempfile
 
 HEAD_RE = re.compile(r"^Head: ([0-9a-f]{40})$")
-HARNESS = ".ai/modules/agent-eval/kod"
+HARNESS = ".ai/platform/engine/agent-eval/kod"
 HIDDEN = (HARNESS + "/key.json", HARNESS + "/grade.py")
 WHO = {"NAME": "eval-glowa", "EMAIL": "eval-glowa@invalid", "DATE": "@0 +0000"}
 

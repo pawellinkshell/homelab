@@ -228,7 +228,12 @@ class UnitTest(unittest.TestCase):
                 self.assertIsNone(am.classify(link), link)
         self.assertEqual(am.classify(".ai/modules/firefly/kod/docker-compose.yml"), "B")
         self.assertEqual(am.classify(".ai/modules/pve-op/kod/pve-op"), "C")
-        self.assertEqual(am.classify(".ai/modules/agent-eval/kod/key.json"), "C")  # HOM-1360: no deploy twin
+        # HOM-1360, HOM-1997: the eval key, grader and gates have no deploy twin and are the owner's
+        for f in ("key.json", "grade.py", "gates.py", "gates.json", "module_evals.py", "README.md", "rfc/sym.py",
+                  "code/freeip.py", "new/file.txt"):
+            self.assertEqual(am.classify(".ai/platform/engine/agent-eval/kod/" + f), "C", f)
+        # the cases of a module are data without a script: class A (HOM-1997)
+        self.assertEqual(am.classify(".ai/modules/firefly/agent/evals/restore.json"), "A")
         # HOM-1785: the vault is the owner's although pve-op installs its backup script
         for f in ("docker-compose.yml", "sejf-dostep", "vaultwarden-db-backup"):
             self.assertEqual(am.classify(".ai/platform/services/vaultwarden/kod/" + f), "C", f)
@@ -700,7 +705,7 @@ class EvalGateTest(unittest.TestCase):
     def test_paths_from_the_matrix(self):
         for p in (".ai/orca/workflows/x.yaml", "CLAUDE.md", ".claude/settings.json",
                   ".claude/hooks/a/b.py", ".ai/okf/policies/clean-agent.md",
-                  ".ai/modules/agent-eval/kod/rfc/sym.py"):
+                  ".ai/platform/engine/agent-eval/kod/rfc/sym.py"):
             self.assertEqual(am.eval_paths(MATRIX_TEXT, [mod(p)]), [p])
         self.assertEqual(am.eval_paths(MATRIX_TEXT, [mod("docs/a.md")]), [])
         moved = {**mod("docs/a.md", "renamed"), "previous_filename": "CLAUDE.md"}

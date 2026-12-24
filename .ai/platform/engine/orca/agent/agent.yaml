@@ -21,7 +21,7 @@ tools:
     - ssh pve-op deploy orca
     - ssh pve-op status 104 caddy.service
     - ssh pve-op run-unit 104 homelab-repo-sync.service
-write_paths: [.ai/platform/engine/orca/kod/**, .ai/okf/orca-ct104.md, .ai/platform/engine/orca/card.md, .ai/platform/engine/orca/generated.md]
+write_paths: [.ai/platform/engine/orca/kod/**, .ai/platform/engine/agent-eval/**, .ai/okf/agent-eval.md, .ai/okf/orca-ct104.md, .ai/platform/engine/orca/card.md, .ai/platform/engine/orca/generated.md]
 never:
   - change Caddy basic auth or registry logins (owner)
   - deploy .ai/platform/engine/orca/kod before an owner merge

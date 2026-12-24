@@ -42,7 +42,7 @@ class Errors(unittest.TestCase):
         self.assertIn("prefix", errs[0])
 
     def test_prefix_is_flagged_in_grade_py(self):
-        self.assertEqual(len(c.errors([], [], [".ai/modules/agent-eval/kod/grade.py"])), 1)
+        self.assertEqual(len(c.errors([], [], [".ai/platform/engine/agent-eval/kod/grade.py"])), 1)
 
     def test_prefix_is_case_sensitive_and_whole(self):
         self.assertEqual((PREFIX.upper(), PREFIX.endswith("_"), len(PREFIX)), (PREFIX, True, 4))
