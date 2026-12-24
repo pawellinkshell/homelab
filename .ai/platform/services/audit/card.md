@@ -4,7 +4,7 @@ description: Platform service audit - generated audit pages of the homelab (C4 c
 domain: foundations
 code_refs: [.ai/platform/services/audit/kod/**]
 docs: [.ai/platform/services/audit/kod/README.md, .ai/infra/compute/lab/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-23T12:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-23T22:01:46Z}
 stale_after: "2027-03-23"
 ---
 # Service: audit
@@ -16,6 +16,7 @@ Shared platform service (tier 0, [platform](../../card.md)): static pages that d
 - `build.py` writes every page in `kod/www/` from `audit.json`, `extra/*.json`, timers, manifests, the pve-op policy, Homepage tiles and the OKF index; `build.py --sprawdz` fails on a stale page, a leftover file or a wrong Mermaid copy. [`.ai/platform/services/audit/kod/build.py`]
 - A new tile without an entry in the tile descriptions (`extra/homepage.json`) or a new timer without `timer_meta` (`audit.json`) stops the build. [`.ai/platform/services/audit/kod/tiles.py`; `.ai/platform/services/audit/kod/README.md`]
 - Mermaid is a pinned copy in parts `www/lib/mermaid-1.js` … `mermaid-7.js` (pve-op takes files up to 1 MiB), checked by sha256; the browser loads nothing from outside. [`.ai/platform/services/audit/kod/mermaid.json`; `.ai/platform/services/audit/kod/mermaid.py`]
+- On „Wdrożenia i klasa C” a smoke check named `NOP: …` (always SKIP) counts as no check: no green control, no rollback after smoke (HOM-2015). [`.ai/platform/services/audit/kod/deployments.py`]
 - `vzdump.json` is the repo copy of the nightly backup job of pve, compared by `vzdump.py`. [`.ai/platform/services/audit/kod/vzdump.py`]
 - Old Polish page names redirect to the English ones until 2027-01-22. [`.ai/infra/compute/lab/kod/Caddyfile` `remove_after`]
 

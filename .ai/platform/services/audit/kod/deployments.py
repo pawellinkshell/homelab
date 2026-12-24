@@ -4,7 +4,7 @@ Curated: .ai/platform/services/audit/kod/deployments.json (stages of HOM-579, ag
 with their target class, target pipeline diagram). Computed on every build, from the repo only:
 - deploy/*/                       one row per folder
 - .ai/platform/services/pve-op/kod/policy.toml       [apps] stacks (app-deploy) and [deploy] components (pve-op deploy)
-- .ai/platform/services/smoke/kod/smoke.py STACKS   which rows have smoke checks
+- .ai/platform/services/smoke/kod/smoke.py STACKS   which rows have smoke checks ("NOP:" ones do not count)
 - .ai/platform/engine/pr-flow/kod/automerge         classify(): who merges a change today (A/B agent, C/none owner)
 - .ai/platform/services/pve-op/kod/pve-op            `deploy-rollback` in its help: components roll back (HOM-581)
 Template: .ai/platform/services/audit/kod/deployments.html, written to .ai/platform/services/audit/kod/www/factory.html (it took
@@ -53,7 +53,8 @@ def _smoke_stacks():
         import smoke
     finally:
         sys.path.pop(0)
-    return {name: len(checks) for name, checks in smoke.STACKS.items()}
+    # HOM-2015: a "NOP:" check always SKIPs, so it can never fail and is no control
+    return {name: sum(not label.startswith("NOP:") for label, _ in checks) for name, checks in smoke.STACKS.items()}
 
 
 def _deploy_rollback():
