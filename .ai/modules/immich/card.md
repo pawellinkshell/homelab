@@ -1,10 +1,9 @@
 ---
 type: Module
 description: Module immich - the photo and video library (Immich server, machine learning, Valkey, Postgres) in CT 101, context media of personal-data; storage, access, OIDC, duplicates.
-parent: personal-data
 code_refs: [.ai/modules/immich/kod/**]
 docs: [.ai/modules/immich/kod/README.md, .ai/infra/nodes/network/kod/README.md, .ai/platform/standards/updates/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
+generated: {by: claude-code/homelab, at: 2026-12-24T20:02:52Z}
 stale_after: "2027-03-04"
 ---
 # Module: immich

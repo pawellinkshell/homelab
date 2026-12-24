@@ -2,7 +2,6 @@
 # page, so the stack code under kod/ has an owner in write_paths (merge-guard K3).
 service: wiedza
 kind: service
-domain: foundations
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
