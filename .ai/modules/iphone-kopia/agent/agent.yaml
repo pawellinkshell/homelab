@@ -5,7 +5,6 @@
 # and module cards are class A.
 service: iphone-kopia
 kind: host
-domain: data-continuity
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:

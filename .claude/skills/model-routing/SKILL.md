@@ -63,7 +63,7 @@ Pick the row by what the step does, not by who runs it. Effort is `medium` every
 
 A new agent step picks its row here first.
 
-**Fallback:** after a model change, run the agent regression tests (`.ai/modules/agent-eval/kod/README.md`) and compare result and cost with the previous run; a step type that gets worse goes back to the stronger model and its row records the date, HOM-xx and the numbers. Whether a failed check may be retried on a stronger model is open in HOM-1909.
+**Fallback:** after a model change, run the agent regression tests (`.ai/platform/engine/agent-eval/kod/README.md`) and compare result and cost with the previous run; a step type that gets worse goes back to the stronger model and its row records the date, HOM-xx and the numbers. Whether a failed check may be retried on a stronger model is open in HOM-1909.
 
 ## Output
 
@@ -82,6 +82,6 @@ In the handoff prompt for Sonnet name the closed question or the plan's location
 
 ## Control
 
-- After switching a step, run `agent-eval` (.ai/modules/agent-eval/kod/README.md). Compare verdicts and cost with the previous run. Before the merge, `agent-eval-rfc` must pass for the PR head (Clean Agent M9, matrix type `model-prompt`): `python3 .ai/platform/engine/orca/kod/rejestr.py start-eval --pr N --head SHA`.
+- After switching a step, run `agent-eval` (.ai/platform/engine/agent-eval/kod/README.md). Compare verdicts and cost with the previous run. Before the merge, `agent-eval-rfc` must pass for the PR head (Clean Agent M9, matrix type `model-prompt`): `python3 .ai/platform/engine/orca/kod/rejestr.py start-eval --pr N --head SHA`.
 - If a step gets worse (FAIL that was PASS, wrong numbers, missed criteria), move it back to Opus and note it in HOM-95 and in this table.
 - Weekly: usage per agent (HOM-94 tile) before and after.

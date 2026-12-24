@@ -29,7 +29,7 @@ Every condition must hold, otherwise the script refuses and prints each reason:
     started from main's workflow, whose `grade` step reports no FAIL case. Only the first two
     graded or running runs of a head count (one retry); a run that never reached grading does
     not. Only the owner overrides it, by SHA, in the root-owned /etc/homelab/eval-override
-    (.ai/modules/agent-eval/kod/README.md). Anything unreadable refuses
+    (.ai/platform/engine/agent-eval/kod/README.md). Anything unreadable refuses
 The merge is a squash pinned to the checked SHA (`--match-head-commit`), so a
 push after the check makes GitHub reject it.
 
@@ -767,7 +767,7 @@ def eval_reasons(runs, sha, workflow_sha):
         out = "%s still running for head %s (run %s)" % (EVAL_WORKFLOW, sha[:7], ", ".join(running))
     elif len(failed) >= EVAL_TRIES:
         out = ("%s FAILED twice for head %s: %s; push a fix, or only the owner overrides this "
-               "SHA (.ai/modules/agent-eval/kod/README.md)" % (EVAL_WORKFLOW, sha[:7], "; ".join(failed)))
+               "SHA (.ai/platform/engine/agent-eval/kod/README.md)" % (EVAL_WORKFLOW, sha[:7], "; ".join(failed)))
     elif failed:
         out = ("%s FAIL for head %s: %s; one retry: %s"
                % (EVAL_WORKFLOW, sha[:7], failed[0], start))

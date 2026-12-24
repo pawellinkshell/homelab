@@ -46,8 +46,8 @@
     }
   },
   "skrypty": {
-    ".ai/modules/agent-eval/kod/gates.py": "lokalnie",
-    ".ai/modules/agent-eval/kod/grade.py": "lokalnie",
+    ".ai/platform/engine/agent-eval/kod/gates.py": "lokalnie",
+    ".ai/platform/engine/agent-eval/kod/grade.py": "lokalnie",
     ".ai/modules/glos/kod/przejecia.py": "tylko-ct103",
     ".ai/modules/immich/kod/duplikaty.py": "tylko-ct103",
     ".ai/modules/poczta/kod/jev.py": "biblioteka",

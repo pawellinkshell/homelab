@@ -1,7 +1,7 @@
 # Wiring of domain papers-and-money (HOM-867 T4.1, T4.2a, T4.3a, T6.3a, D3): which module
 # produces and consumes which event. Modules name only events (their agent/events.yaml); producer
 # and consumers live here. check_okf.py accepts in `producer`/`consumers` only child modules of
-# this domain (today: spliit, firefly, paperless, poczta). A side that is still a service
+# this domain, listed in `modules:`, the only place that names them (HOM-2008). A side that is still a service
 # folder (homepage, nightly-backup, homeassistant) is named under `producer_service`/
 # `consumer_services` until its module exists in this domain; then the name moves to
 # `producer`/`consumers`. A source outside the homelab (a bank, the owner scanning or uploading)
@@ -11,6 +11,7 @@
 # Copied from .ai/domains/papers-and-money/domena.yaml, which stays until T7, and from
 # the old service folders' events.yaml (removed in HOM-1457).
 domain: papers-and-money
+modules: [firefly, paperless, poczta, spliit]
 events:
   - name: finance.expense.shared
     context: finance
