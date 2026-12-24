@@ -60,7 +60,8 @@ def read_case(path):
         raise ValueError("unknown or missing fields: " + ", ".join(bad))
     for k, v in case.items():
         if not isinstance(v, fields[k]) or isinstance(v, bool) or not v:
-            raise ValueError("field %s is empty or has a wrong type" % k)
+            raise ValueError("field %s must be a non-empty %s" % (
+                k, {str: "string", dict: "object", list: "list"}.get(fields[k], "number")))
     for k in OPTIONAL:
         if not all(isinstance(x, str) and x for x in case.get(k, [])):
             raise ValueError("field %s must hold non-empty strings" % k)
