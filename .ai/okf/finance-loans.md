@@ -4,7 +4,7 @@ description: Loans page behind the Firefly login: kredyty.py state file, contrac
 domain: papers-and-money
 code_refs: [.ai/modules/firefly/kod/kredyty.py, .ai/modules/firefly/kod/test_kredyty.py, .ai/modules/firefly/kod/loans_page.py, .ai/modules/firefly/kod/nakladka/nginx.conf]
 docs: [.ai/modules/firefly/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-24T02:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-24T01:23:37Z}
 stale_after: "2027-02-23"
 ---
 # Finance: loans page (kredyty)
