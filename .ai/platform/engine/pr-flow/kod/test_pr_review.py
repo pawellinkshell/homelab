@@ -1094,6 +1094,42 @@ class OrcaReviewTest(unittest.TestCase):
         [z] = ledger(self.tmp / "zdarzenia.jsonl")
         self.assertEqual((z["type"], z["data"]["silnik"]), ("REVIEW_PASS", "orca"))
 
+    def test_match_in_review_withholds_text_and_keeps_verdict(self):
+        """HOM-2029: header, verdict marker and status stay public; the text and its value do not."""
+        value = "1 234,56 zł"
+        for verdict, rc in (("fail", 1), ("pass", 0)):
+            with self.subTest(verdict):
+                run = orca_run(1, SHA, status="success" if rc == 0 else "failed",
+                               summary="| C1 | x | %s | f:1 %s |\nVERDICT: %s" % (verdict.upper(), value, verdict))
+                if rc == 0:
+                    run["graphState"] = {"taken": ["verdict.true->ok"]}
+                self.put([run])
+                r = self.run_pr("--result", run["id"])
+                self.assertEqual(r.returncode, rc, r.stdout + r.stderr)
+                comment = (self.tmp / "comment").read_text()
+                self.assertNotIn(value, comment + (self.tmp / "statuses").read_text())
+                self.assertIn("Recenzja Orca: %s**" % verdict.upper(), comment)
+                self.assertIn("Treść wstrzymana (HOM-2029): kwota (wiersz 3)", comment)
+                marker = "<!-- orca-pr-review run=%s sha=%s verdict=%s -->" % (run["id"], SHA, verdict)
+                self.assertTrue(comment.rstrip("\n").endswith(marker), comment[-200:])
+                self.assertIn(value, r.stdout)  # the whole text stays with the caller
+                # collected again: the marker is found, nothing is posted or edited
+                (self.tmp / "existing.jsonl").write_text(json.dumps({"id": 5, "html_url": "u", "body": comment}) + "\n")
+                (self.tmp / "comment").unlink()
+                self.run_pr("--result", run["id"])
+                self.assertFalse((self.tmp / "comment").exists() or (self.tmp / "patched").exists())
+                (self.tmp / "existing.jsonl").unlink()
+
+    def test_clean_review_is_posted_byte_identical(self):
+        """HOM-2029 A4: marker and `VERDICT:` line unchanged."""
+        text = "PR: #87\nHead: %s\n| C1 | x | FAIL | f:1, koszt $1.25 |\nVERDICT: fail" % SHA
+        run = orca_run(1, SHA, summary=text)
+        self.put([run])
+        self.run_pr("--result", run["id"])
+        self.assertEqual((self.tmp / "comment").read_text().rstrip("\n"),
+                         "**Recenzja Orca: FAIL** (przebieg `%s`, commit `%s`, koszt $0.50)\n\n%s\n\n"
+                         "<!-- orca-pr-review run=%s sha=%s verdict=fail -->" % (run["id"][:8], SHA[:7], text, run["id"], SHA))
+
     def test_orca_fail_gives_findings_to_next_round(self):
         self.put([orca_run(1, OLD, summary=FAIL_OUT)])
         r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"))

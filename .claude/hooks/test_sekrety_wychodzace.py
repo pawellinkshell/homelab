@@ -58,6 +58,31 @@ class Denied(unittest.TestCase):
             with self.subTest(cmd=cmd[:40]):
                 self.assertDenied(bash(cmd), value)
 
+    def test_owner_data_to_github(self):
+        # HOM-2029: GitHub is public; the same text may go to Linear.
+        linear = ".ai/platform/engine/pr-flow/kod/linear comment HOM-1 '%s'"
+        for kind, value in (("kwota", "1 234,56 zł"), ("numer rachunku", "53123400001111222233334444"),
+                            ("numer umowy", "umowa nr 98/7654/X")):
+            for cmd in ("gh pr create --title x --body 'a %s'", "gh pr edit 3 --title '%s'",
+                        "gh issue comment 4 -b '%s'", "gh api repos/o/r/issues/1/comments -f body='%s'"):
+                with self.subTest(kind=kind, cmd=cmd[:14]):
+                    out = bash(cmd % value)
+                    self.assertEqual(out["permissionDecision"], "deny")
+                    self.assertIn(kind + " (wiersz 1)", out["permissionDecisionReason"])
+                    self.assertNotIn(value, out["permissionDecisionReason"])
+            self.assertIsNone(bash(linear % value))
+        self.assertIsNone(bash("gh pr comment 1 --body 'HOM-2029, koszt $1.25, 1 234 tokenów, #1591'"))
+
+    def test_owner_data_in_a_heredoc(self):
+        # HOM-2029: a local file that mentions `gh` is not outgoing; the same file sent by `gh`, or a heredoc run by a shell, is.
+        note = "cat > n.md <<'EOF'\nuruchom gh pr create, 1 234,56 zł\nEOF\n"
+        self.assertIsNone(bash(note + "node n.js"))
+        for cmd in (note + "gh pr comment 1 -F n.md", "gh pr comment 1 -F - <<'EOF'\n1 234,56 zł\nEOF",
+                    "bash <<'EOF'\ngh pr comment 1 -b '1 234,56 zł'\nEOF",
+                    "cat > n.md <<'EOF' && gh pr comment 1 -F n.md\n1 234,56 zł\nEOF"):
+            with self.subTest(cmd=cmd[:30]):
+                self.assertEqual((bash(cmd) or {}).get("permissionDecision"), "deny")
+
     def test_token_in_body_file(self):
         with tempfile.TemporaryDirectory() as t:
             with open(os.path.join(t, "body.md"), "w") as fh:

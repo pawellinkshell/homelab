@@ -19,6 +19,12 @@ class Copies(unittest.TestCase):
                 open(os.path.join(ROOT, ".ai", "platform", "engine", "jev", "kod", "jev.py"), "rb") as b:
             self.assertEqual(a.read(), b.read(), "cp .ai/platform/engine/jev/kod/jev.py .ai/platform/services/smoke/kod/")
 
+    def test_public_text_matches_the_checks_copy(self):
+        # HOM-2029: renowacja.py imports the filter from its own directory once deployed.
+        with open(os.path.join(HERE, "public_text.py"), "rb") as a, \
+                open(os.path.join(ROOT, ".ai", "platform", "engine", "checks", "kod", "public_text.py"), "rb") as b:
+            self.assertEqual(a.read(), b.read(), "cp .ai/platform/engine/checks/kod/public_text.py .ai/platform/services/smoke/kod/")
+
     def test_installed_directory_imports_the_resolver(self):
         """HOM-1154: only what the manifest puts in /usr/local/lib/homelab-smoke, no repo around."""
         with open(os.path.join(HERE, "manifest.json"), encoding="utf-8") as f:
@@ -51,7 +57,7 @@ class Copies(unittest.TestCase):
         self.assertEqual(m["targets"], ["103"])
         srcs = {x["src"] for x in m["files"]}
         self.assertEqual(srcs, {"smoke.py", "smoke.json", "moduly.json", "e2e.py", "wdroz.py", "pre_deploy_dump.py", "renowacja.py",
-                                "notatki.py", "jev.py", "stosy.py",
+                                "notatki.py", "jev.py", "stosy.py", "public_text.py",
                                 "homelab-smoke.service",
                                 "homelab-smoke.timer", "homelab-renowacja.service",
                                 "homelab-renowacja.timer", "homelab-renowacja-docker-op.conf", "sprzatanie.py",

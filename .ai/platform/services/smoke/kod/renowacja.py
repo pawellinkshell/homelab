@@ -88,6 +88,7 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:  # python3 -I skips it; appended, so importers keep their own order
     sys.path.append(HERE)
+import public_text  # noqa: E402  (HOM-2029: the repo is public)
 from stosy import stos_z_sciezki  # noqa: E402  (`stosy` is a function below)
 
 REPO = os.environ.get("RENOWACJA_REPO", "pawellinkshell/homelab")
@@ -208,6 +209,9 @@ def pr_number(message):
 
 
 def comment(pr, body, dry):
+    """A match withholds the text; the first line stays: merge-guard reads the result from it (wdrozenie.py)."""
+    first = body.split("\n", 1)[0]
+    body = public_text.safe(body, "" if public_text.findings(first) else first + "\n\n")
     if dry or not pr:
         print(f"[PR #{pr}] {body[:300]}")
         return
@@ -248,6 +252,15 @@ def revert_pr(stack, entry, head, dry):
             return None
     if dry:
         return f"(sucho) {branch}"
+    prs = ", ".join(f"#{n}" for n in entry["prs"])
+    title = f"Aktualizacje: wycofanie {stack} ({prs}) po nieudanym teście działania"
+    body = (f"Automat `renowacja` (HOM-213): po wdrożeniu {prs} test działania stosu "
+            f"`{stack}` miał ❌, `app-rollback` przywrócił poprzednie pliki w CT 101. "
+            f"Ten PR cofa {sha[:8]} w repo, żeby `main` zgadzał się z CT 101. "
+            f"Zmienia `docker-compose.yml`, więc scala właściciel.")
+    hits = public_text.findings(title + "\n" + body)
+    if hits:  # before the branch, so nothing is sent
+        raise Fail(f"PR wycofania wstrzymany: {public_text.describe(hits)}")
     gh(f"repos/{REPO}/git/refs", "POST", {"ref": f"refs/heads/{branch}", "sha": head})
     for path in files:
         old = gh(f"repos/{REPO}/contents/{path}?ref={parent}")
@@ -256,14 +269,7 @@ def revert_pr(stack, entry, head, dry):
             "message": f"Aktualizacje: wycofanie {stack} z {sha[:8]} (smoke ❌)",
             "content": base64.b64encode(base64.b64decode(old["content"])).decode(),
             "sha": cur["sha"], "branch": branch})
-    prs = ", ".join(f"#{n}" for n in entry["prs"])
-    p = gh(f"repos/{REPO}/pulls", "POST", {
-        "title": f"Aktualizacje: wycofanie {stack} ({prs}) po nieudanym teście działania",
-        "head": branch, "base": "main",
-        "body": (f"Automat `renowacja` (HOM-213): po wdrożeniu {prs} test działania stosu "
-                 f"`{stack}` miał ❌, `app-rollback` przywrócił poprzednie pliki w CT 101. "
-                 f"Ten PR cofa {sha[:8]} w repo, żeby `main` zgadzał się z CT 101. "
-                 f"Zmienia `docker-compose.yml`, więc scala właściciel.")})
+    p = gh(f"repos/{REPO}/pulls", "POST", {"title": title, "head": branch, "base": "main", "body": body})
     return p.get("html_url")
 
 
@@ -348,6 +354,7 @@ def linear_open(ident):
 
 # --- Jev reads release notes before Renovate automerges (HOM-302) -----------------------------
 def status(sha, st, description, dry):
+    description = public_text.safe(description)
     if dry:
         print(f"[status {sha[:8]}] {st}: {description}")
         return

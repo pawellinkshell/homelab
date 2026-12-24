@@ -84,7 +84,7 @@ class Notes(unittest.TestCase):
         import tempfile
         root = os.path.join(HERE, *[".."] * 5)
         with tempfile.TemporaryDirectory() as d:
-            for f in ("renowacja.py", "moduly.json", "notatki.py", "jev.py", "stosy.py"):
+            for f in ("renowacja.py", "moduly.json", "notatki.py", "jev.py", "stosy.py", "public_text.py"):
                 shutil.copy(os.path.join(root, ".ai", "platform", "services", "smoke", "kod", f), d)
             code = ("import sys; sys.path.insert(0, sys.argv[1]); import renowacja, notatki; "
                     "print(notatki.jev.__file__)")
