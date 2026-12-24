@@ -4,7 +4,7 @@ description: Platform standard for model routing - the cheapest model that keeps
 domain: agent-factory
 code_refs: [.ai/platform/standards/model-routing/README.md]
 docs: [.ai/platform/standards/model-routing/README.md, .ai/platform/engine/agent-eval/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-21T17:14:11Z}
+generated: {by: claude-code/homelab, at: 2026-12-24T20:14:00Z}
 stale_after: "2027-03-04"
 ---
 # Standard: model routing

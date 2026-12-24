@@ -35,6 +35,7 @@ Generated from the cards' front matter by `.ai/platform/engine/okf/kod/indeks.py
 * [owner-inbox](owner-inbox.md) - Owner inbox: „Właściciel · do zrobienia” session, .ai/platform/engine/pr-flow/kod/owner-inbox commands, ct103-owner-inbox timer, CT 103 schedules.
 * [owner-loop](owner-loop.md) - What runs without a session around the owner: nadzorca pace brake and owner answers; links to inbox, pr-watch, PR timer, metrics, hygiene cards.
 * [engine](../platform/engine/card.md) - Root of the agent engine in the platform tier - which part runs, gates or merges agent work, and which older card holds the detail; domain agent-factory keeps its name (D5).
+* [agent-eval](../platform/engine/agent-eval/card.md) - Engine part agent-eval - grader, answer key and gate set of the Orca eval workflows, and the runner of module evals; mechanics in card agent-eval.
 * [checks](../platform/engine/checks/card.md) - Engine part checks - the repo checks `run_checks.py` runs per the verifiability matrix (CI, review, hooks, agents before a PR) and the commit-msg hook; which check covers what is in card verifiability.
 * [claude-code](../platform/engine/claude-code/card.md) - CT 103 `claude` (192.168.51.15): Claude Code Remote Control sessions, handoff, managed settings, hooks, usage timer; engine part claude-code.
 * [claude-gate](../platform/engine/claude-gate/card.md) - claude-gate on pve and ASUS: owner toggle for lane 2 `ssh pve|asus`, hard rules, read list, Jev judge, log and snapshot, lane 3 owner approval; owner installs.

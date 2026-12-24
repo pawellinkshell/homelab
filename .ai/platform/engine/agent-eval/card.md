@@ -4,7 +4,7 @@ description: Engine part agent-eval - grader, answer key and gate set of the Orc
 domain: agent-factory
 code_refs: [.ai/platform/engine/agent-eval/kod/**]
 docs: [.ai/platform/engine/agent-eval/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-24T12:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-24T20:14:00Z}
 stale_after: "2027-03-24"
 ---
 # Engine part: agent-eval (evals of agents and gates)

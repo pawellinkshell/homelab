@@ -4,7 +4,7 @@ description: Cost per agent task and per handoff session: task-cost tasks.json a
 domain: agent-factory
 code_refs: [.ai/platform/engine/tokens/kod/task-cost, .ai/platform/engine/tokens/kod/pricing.yaml, .ai/platform/engine/tokens/kod/claude-usage, .ai/platform/engine/tokens/kod/handoff-cost, .ai/platform/engine/tokens/kod/baseline.py]
 docs: [.ai/platform/engine/agent-eval/kod/README.md, .ai/platform/engine/tokens/kod/audyt-tokenow-2026-11.md, .ai/platform/engine/tokens/kod/baseline-tokenow.md]
-generated: {by: claude-code/homelab, at: 2026-12-22T20:24:21Z}
+generated: {by: claude-code/homelab, at: 2026-12-24T20:14:00Z}
 stale_after: "2027-02-11"
 ---
 # Cost per task

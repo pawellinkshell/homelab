@@ -4,7 +4,7 @@ description: Which checks a change type needs (verifiability matrix), which path
 domain: agent-factory
 code_refs: [.ai/verifiability-matrix.json, .ai/platform/engine/checks/kod/matrix.py, .ai/platform/engine/checks/kod/run_checks.py, .ai/platform/engine/checks/kod/test_run_checks.py, .ai/platform/engine/pr-flow/kod/affected-paths, .ai/platform/engine/pr-flow/kod/macierz, .ai/infra/compute/claude/kod/ct103-macierz-stan.timer, .ai/infra/compute/claude/kod/ct103-macierz-replay.timer, .ai/platform/engine/pr-flow/kod/test_macierz.py, .ai/platform/engine/pr-flow/kod/test_affected_paths.py]
 docs: [.ai/domains/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-24T00:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-24T20:14:00Z}
 stale_after: "2027-02-21"
 ---
 # Verifiability and executability matrices

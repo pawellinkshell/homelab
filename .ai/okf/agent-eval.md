@@ -4,7 +4,7 @@ description: agent-eval (Orca, weekly and after a Claude Code update) and agent-
 domain: agent-factory
 code_refs: [.ai/platform/engine/agent-eval/kod/grade.py, .ai/platform/engine/agent-eval/kod/test_grade.py, .ai/platform/engine/agent-eval/kod/gates.py, .ai/platform/engine/agent-eval/kod/test_gates.py, .ai/platform/engine/agent-eval/kod/gates.json, .ai/platform/engine/agent-eval/kod/key.json, .ai/platform/engine/agent-eval/kod/module_evals.py, .ai/platform/engine/agent-eval/kod/test_module_evals.py, .ai/platform/engine/agent-eval/kod/rfc/sym.py, .ai/platform/engine/orca/kod/eval-glowa, .ai/platform/engine/orca/kod/eval-przebieg, .ai/platform/engine/pr-flow/kod/ewaluacja_pr.py]
 docs: [.ai/platform/engine/agent-eval/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-24T12:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-24T20:14:00Z}
 stale_after: "2027-02-22"
 ---
 # agent-eval: agent and gate grading
