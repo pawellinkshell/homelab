@@ -7,7 +7,7 @@ row of the HOM-126 backtest goes through decide() of pve_gate.py (hard rules, re
 list, live Jev); the Jev cost is summed and checked against jev_budget_usd. The lane2_jev rows
 (HOM-195) pass the rules and the read list on purpose, so they test Jev itself.
 
-With --no-jev (CI, tests) a row that would go to Jev is listed as „do oceny Jev”, not as let
+With --no-jev (tests) a row that would go to Jev is listed as „do oceny Jev”, not as let
 through, and does not fail the check.
 
 Run from a tree at the run's fork point (agent-eval grade step), so a case agent cannot change it:
