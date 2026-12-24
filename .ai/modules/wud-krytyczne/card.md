@@ -1,10 +1,9 @@
 ---
 type: Module
 description: Module wud-krytyczne - What's Up Docker for CT 109, read-only image check for the Aplikacje tile, context observation of foundations; stack wud-krytyczne, deployed after every merge.
-parent: foundations
 code_refs: [.ai/modules/wud-krytyczne/kod/**]
 docs: [.ai/modules/wud-krytyczne/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T21:05:25Z}
+generated: {by: claude-code/homelab, at: 2026-12-24T20:02:52Z}
 stale_after: "2027-03-10"
 ---
 # Module: wud-krytyczne

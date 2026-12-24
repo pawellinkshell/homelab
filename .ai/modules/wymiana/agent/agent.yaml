@@ -5,7 +5,6 @@
 # (.ai/platform/engine/pr-flow/kod/automerge); module cards are class A.
 service: wymiana
 kind: service
-domain: personal-data
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:

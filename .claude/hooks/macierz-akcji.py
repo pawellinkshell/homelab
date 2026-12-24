@@ -15,8 +15,8 @@ A role is a module or service (`.ai/modules/<role>/agent/agent.yaml`, which wins
 `.ai/platform/engine/<role>/agent/`, `.ai/infra/compute/<role>/agent/` (HOM-1794) and
 `.ai/platform/services/<role>/agent/agent.yaml`, HOM-928, HOM-1127; the old service folders are
 not read, HOM-1137; paths = `write_paths`, or the card's `code_refs` when there are none), a
-domain (`.ai/domains/<role>/domena.yaml`: the paths of its services and of the agents whose
-agent.yaml says `domain: <role>`, plus every OKF card with `domain: <role>`, the agent card of
+domain (`.ai/domains/<role>/domena.yaml`: the paths of its services, of the `modules:` in its
+wiring.yaml (HOM-2008) and of the platform agents whose agent.yaml says `domain: <role>`, plus every OKF card with `domain: <role>`, the agent card of
 each such platform agent, and their `code_refs`), or the built-in role `zaleznosci` (dependency manifests only). Role files are read from the repo the
 edited file lives in.
 
@@ -190,16 +190,21 @@ def role_paths(root, role):
         return None
     paths = []
     svcs = as_list(yaml_key(dom, "services"))
+    try:
+        wiring = (Path(root) / f".ai/domains/{role}/wiring.yaml").read_text(encoding="utf-8")
+    except OSError:
+        wiring = ""  # check_okf.py fails on a domain without it
+    svcs += [m for m in as_list(yaml_key(wiring, "modules")) if m not in svcs]
     cards = [c for c in sorted((Path(root) / ".ai/okf").glob("*.md"))
              if yaml_key(frontmatter(c), "domain") == role]
-    for r in AGENT_ROOTS:  # HOM-928, HOM-1137: the domain is in agent.yaml
+    for r in AGENT_ROOTS[1:]:  # HOM-1137: the domain of a platform agent is in agent.yaml; modules: above
         for m in sorted((Path(root) / r).glob("*/agent/agent.yaml")):
             if yaml_key(m.read_text(encoding="utf-8"), "domain") != role:
                 continue
             if m.parent.parent.name not in svcs:
                 svcs.append(m.parent.parent.name)
             card = m.parent / "card.md" if r == ".ai/platform/services" else m.parent.parent / "card.md"
-            if r != ".ai/modules" and card.is_file():
+            if card.is_file():
                 cards.append(card)
     for svc in svcs:
         paths += service_paths(root, svc) or []
