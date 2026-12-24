@@ -2,8 +2,8 @@
 """Generate and check .ai/okf/index.md from the front matter of the cards of every root (HOM-1113).
 
 Cards come from check_okf.load_cards(): .ai/okf/*.md and the roots .ai/infra, .ai/platform, .ai/domains, .ai/modules. Memory cards (decisions/,
-policies/) stay in their own folder index. A card's section is its `domain`, else its `parent`
-when that is a known domain (module cards), else the `domain` of the agent.yaml beside a platform agent card, else its parent card's section;
+policies/) stay in their own folder index. A card's section is its `domain`, else (a module card)
+the domain whose wiring.yaml lists it in `modules:` (HOM-2008), else its `parent` when that is a known domain, else the `domain` of the agent.yaml beside a platform agent card, else its parent card's section;
 anything else fails.
 
   python3 .ai/platform/engine/okf/kod/indeks.py            check: index.md equals the output (exit 1 otherwise)
@@ -77,17 +77,20 @@ def agent_domain(cid, root):
         return None
 
 
-def section_of(cid, cards, sections, root, seen=()):
+def section_of(cid, cards, sections, root, owner, seen=()):
+    """`owner` = {module: domain} from the domains' wiring.yaml."""
     fm = cards[cid][0]
     if fm.get("domain") in sections:
         return sections[fm["domain"]]
+    if cid.startswith("modules/"):
+        return sections.get(owner.get(cid.split("/")[1]))
     if not fm.get("parent") and agent_domain(cid, root) in sections:
         return sections[agent_domain(cid, root)]
     parent = str(fm.get("parent") or "")
     if parent in sections:
         return sections[parent]
     if parent in cards and parent not in seen and cards[parent][0]:
-        return section_of(parent, cards, sections, root, seen + (cid,))
+        return section_of(parent, cards, sections, root, owner, seen + (cid,))
     return None
 
 
@@ -95,12 +98,13 @@ def generate(root=ROOT):
     """The index text; raises ValueError naming every card without a section."""
     cards = {c: v for c, v in okf.load_cards(root).items() if not okf.memory_dir(c)}
     sections = okf.domain_sections(root)
+    owner = {m: d for d, mods in okf.domain_modules(root).items() for m in mods}
     rows, errors = {}, []
     for cid, (fm, _, err) in sorted(cards.items(), key=lambda kv: (kv[0] != FIRST, kv[0])):
         where = okf.card_file(cid)
-        sec = None if err or not fm else section_of(cid, cards, sections, root)
+        sec = None if err or not fm else section_of(cid, cards, sections, root, owner)
         if sec is None:
-            errors.append(f"{where}: {err or 'no domain, and no parent that is a known domain'}")
+            errors.append(f"{where}: {err or 'no domain, no parent that is a known domain, and (a module) in no modules: list of a wiring.yaml'}")
             continue
         link = posixpath.relpath(where, okf.CARDS_DIR)
         desc = " ".join(str(fm.get("description", "")).split())

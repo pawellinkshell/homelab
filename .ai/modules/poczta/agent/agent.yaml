@@ -5,7 +5,6 @@
 # .ai/modules/poczta/kod/manifest.json); module cards are class A.
 service: poczta
 kind: service
-domain: papers-and-money
 model: sonnet          # pinned (skill model-routing); opus for design work
 effort: medium
 context:

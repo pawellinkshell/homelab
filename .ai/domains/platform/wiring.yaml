@@ -1,0 +1,125 @@
+# Wiring of domain platform (HOM-2008): which side produces and consumes which event.
+# Same layout as .ai/domains/foundations/wiring.yaml. No child modules: every side is a platform
+# service, an engine or compute unit, a module of another domain or the agent ledger
+# (`producer_service`/`consumer_services`); the owner is `consumer_external`.
+# Copied from the agent/events.yaml of pve-op, smoke, update-report, unattended-upgrades, glances and
+# straznik-lacza (.ai/platform/services/), bramka (.ai/platform/engine/) and docker (.ai/infra/compute/).
+# `context` only where domena.yaml of this domain has it. The other services emit nothing.
+domain: platform
+modules: []
+events:
+  - name: deployments.deploy.started
+    context: deployments
+    carrier: executed deploy/app-deploy/self-update line in /var/log/pve-op.jsonl
+    ledger: DEPLOY_STARTED
+    producer_service: pve-op
+    consumer_services: [agent-ledger]
+  - name: deployments.change.deployed
+    context: deployments
+    carrier: pve-op.jsonl line with rc 0 and files changed
+    ledger: DEPLOYED
+    producer_service: pve-op
+    consumer_services: [agent-ledger, homepage, docker]
+  - name: deployments.change.deployed
+    context: deployments
+    carrier: wdroz.py (pve-op app-deploy + smoke, PR comment)
+    ledger: DEPLOYED
+    producer_service: smoke
+    consumer_services: [agent-ledger]
+    consumer_external: [owner]
+  - name: deployments.deploy.failed
+    context: deployments
+    carrier: pve-op.jsonl line with rc != 0 (msg)
+    ledger: DEPLOY_FAILED
+    producer_service: pve-op
+    consumer_services: [agent-ledger]
+  - name: deployments.version.restored
+    context: deployments
+    carrier: pve-op.jsonl line of app-rollback, or a failed deploy whose msg says the previous files were restored
+    ledger: ROLLED_BACK
+    producer_service: pve-op
+    consumer_services: [agent-ledger]
+  - name: deployments.smoke.passed
+    context: deployments
+    status: proposed
+    carrier: none from pve-op; wdroz.py in CT 103 keeps the smoke result in its exit code
+    producer_service: pve-op
+    consumer_services: [agent-ledger]
+  - name: deployments.smoke.finished
+    context: deployments
+    carrier: file /var/lib/claude-usage/smoke.json in CT 103, served on :8770; ledger event from wdroz.py
+    producer_service: smoke
+    consumer_services: [homepage, agent-ledger]
+  - name: deployments.change.rolledback
+    context: deployments
+    carrier: wdroz.py app-rollback or deploy-rollback, ledger, Linear issue and revert PR
+    producer_service: smoke
+    consumer_external: [owner]
+  - name: deployments.drift.found
+    context: deployments
+    carrier: file /var/lib/claude-usage/drift.json (daily 09:40)
+    producer_service: smoke
+    consumer_services: [homepage]
+  - name: host-access.operation.allowed
+    context: host-access
+    carrier: pve-op.jsonl line with decision executed + counter in summary.json
+    producer_service: pve-op
+    consumer_services: [homepage, update-report]
+  - name: host-access.operation.denied
+    context: host-access
+    carrier: pve-op.jsonl line with decision denied, rc 3
+    producer_service: pve-op
+    consumer_services: [update-report]
+  - name: host-access.command.logged
+    context: host-access
+    carrier: tails of /var/log/pve-op.jsonl and /var/lib/claude-gate/decisions.jsonl
+    producer_service: pve-op  # as update-report names it in `consumes`
+    consumer_services: [update-report]
+  - name: host-access.read.served
+    context: host-access
+    carrier: CT 108 /var/log/bramka/dostep.log
+    producer_service: bramka
+    consumer_external: [owner]
+  - name: home.ha.changed
+    carrier: CT 108 /var/log/bramka/ha-admin.log
+    producer_service: bramka
+    consumer_external: [owner]
+  - name: updates.package.installed
+    context: updates
+    carrier: /var/log/unattended-upgrades/unattended-upgrades.log in each CT
+    producer_service: unattended-upgrades
+    consumer_services: [update-report]
+  - name: updates.report.sent
+    context: updates
+    carrier: POST 192.168.51.26:8080/api/report/<hostname> (hourly on pve)
+    producer_service: update-report
+    consumer_services: [homepage]
+  - name: monitoring.host.sampled
+    carrier: GET http://192.168.51.10|14:61208/api/4/ (Basic auth)
+    producer_service: glances
+    consumer_services: [homepage]
+  - name: network.link.recovered
+    carrier: journal of straznik-lacza.service (break length and steps)
+    producer_service: straznik-lacza
+    consumer_external: [owner]
+  - name: network.link.lost
+    carrier: unit straznik-lacza.service failed (exit 1) until the next good run
+    producer_service: straznik-lacza
+    consumer_external: [owner]
+  - name: network.nic.disabled
+    carrier: journal of straznik-lacza.service, state in /var/lib/straznik-lacza/stan.json, one HA webhook POST
+    producer_service: straznik-lacza
+    consumer_external: [owner]
+  - name: network.nic.restored
+    carrier: journal of straznik-lacza-usb-wroc.service
+    producer_service: straznik-lacza
+    consumer_external: [owner]
+flow_candidates:
+  - name: integration.pr.merged
+    from: agent-factory
+    to: platform (its services' events.yaml list it under consumes)
+    carrier: origin/main; `ssh pve-op deploy <component>` installs the manifest files
+  - name: updates.pr.merged
+    from: agent-factory
+    to: platform (smoke)
+    carrier: renovate[bot] commits on origin/main, read by renowacja.py

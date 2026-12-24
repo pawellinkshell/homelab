@@ -95,7 +95,7 @@ class KontekstTest(unittest.TestCase):
         self.assertIn("--- .ai/modules/spliit/agent/AGENT.md ---", b)
         self.assertNotIn("--- .ai/domains/", b)
         self.assertIn("- Write only: .ai/modules/spliit/kod/**, .ai/modules/spliit/**.", b)
-        self.assertIn("Service `spliit` (domain `papers-and-money`).", b)
+        self.assertIn("\nService `spliit`.\n", b)  # a module does not name its domain (HOM-2008)
 
     def test_unit_agent(self):  # HOM-1794 A2: agent/ next to an engine or compute card
         root = Path(_mkdtemp())
@@ -244,13 +244,14 @@ class KontekstTest(unittest.TestCase):
         self.assertIn("--- .ai/domains/home/domena.yaml ---", b)
 
     def test_domain_takes_module_services(self):
-        # HOM-948 A3: a domain's services also come from modules whose agent.yaml names it
+        # HOM-948 A3: a domain's services also come from modules: of its wiring.yaml (HOM-2008)
         root = Path(_mkdtemp())
         files = {
             ".ai/domains/pm/domena.yaml": "domain: pm\nservices: [poczta]\n",
-            ".ai/modules/poczta/agent/agent.yaml": "service: poczta\ndomain: pm\nmcp: []\n",
-            ".ai/modules/paperless/agent/agent.yaml": "service: paperless\ndomain: pm\nmcp: [paperless]\n",
-            ".ai/modules/glos/agent/agent.yaml": "service: glos\ndomain: home\nmcp: [przegladarka]\n",
+            ".ai/domains/pm/wiring.yaml": "domain: pm\nmodules: [paperless, poczta]\n",
+            ".ai/modules/poczta/agent/agent.yaml": "service: poczta\nmcp: []\n",
+            ".ai/modules/paperless/agent/agent.yaml": "service: paperless\nmcp: [paperless]\n",
+            ".ai/modules/glos/agent/agent.yaml": "service: glos\nmcp: [przegladarka]\n",
         }
         for rel, text in files.items():
             (root / rel).parent.mkdir(parents=True, exist_ok=True)
