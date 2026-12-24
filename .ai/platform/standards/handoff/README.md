@@ -442,7 +442,7 @@ Druga warstwa macierzy: nie „czy zadanie może ruszyć”, tylko „czy ta ses
 2. plik `rola` w katalogu zadania `~/.claude/jobs/<id>/` (pisze go `handoff --rola <rola>` zaraz po starcie),
 3. plik `.claude/rola` w worktree (ignorowany przez git).
 
-Plik zawiera nazwę roli albo JSON `{"rola": "poczta", "zadanie": "HOM-12"}`. Rola to usługa platformy (`.ai/platform/services/<usługa>/agent/agent.yaml`, ścieżki z `write_paths`, a bez nich `code_refs` karty usługi), domena (`.ai/domains/<domena>/domena.yaml`: ścieżki jej usług oraz każda karta z `domain: <domena>` i jej `code_refs`) albo wbudowana rola `zaleznosci`. Rolą jest też moduł (HOM-928): gdy istnieje `.ai/modules/<moduł>/agent/agent.yaml`, hook bierze ścieżki z niego (wygrywa plik modułu). Rola domeny obejmuje także moduły i usługi platformy, których `agent.yaml` ma `domain: <domena>`.
+Plik zawiera nazwę roli albo JSON `{"rola": "poczta", "zadanie": "HOM-12"}`. Rola to usługa platformy (`.ai/platform/services/<usługa>/agent/agent.yaml`, ścieżki z `write_paths`, a bez nich `code_refs` karty usługi), domena (`.ai/domains/<domena>/domena.yaml`: ścieżki jej usług oraz każda karta z `domain: <domena>` i jej `code_refs`) albo wbudowana rola `zaleznosci`. Rolą jest też moduł (HOM-928): gdy istnieje `.ai/modules/<moduł>/agent/agent.yaml`, hook bierze ścieżki z niego (wygrywa plik modułu). Rola domeny obejmuje także moduły z listy `modules:` w `.ai/domains/<domena>/wiring.yaml` (HOM-2008) i usługi platformy, których `agent.yaml` ma `domain: <domena>`.
 
 | Reguła | Co blokuje (tylko sesje z rolą) |
 |---|---|

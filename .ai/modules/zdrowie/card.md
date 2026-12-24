@@ -1,10 +1,9 @@
 ---
 type: Module
 description: Module zdrowie - the health data stack in CT 101, context health of personal-data; Garmin, Withings, Tanita and export files in an append-only raw archive, charts in InfluxDB and Grafana rebuilt from it, deployed by hand after a merge.
-parent: personal-data
 code_refs: [.ai/modules/zdrowie/kod/**]
 docs: [.ai/modules/zdrowie/kod/README.md, .ai/platform/services/vaultwarden/kod/README.md, .ai/platform/standards/updates/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-23T11:18:43Z}
+generated: {by: claude-code/homelab, at: 2026-12-24T20:02:52Z}
 stale_after: "2027-03-04"
 ---
 # Module: zdrowie

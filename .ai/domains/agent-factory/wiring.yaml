@@ -1,0 +1,13 @@
+# Wiring of domain agent-factory (HOM-2008): which side produces and consumes which event.
+# Same layout as .ai/domains/foundations/wiring.yaml. No child modules: the units of this domain are
+# engine folders (`producer_service`/`consumer_services`); langfuse is a module of foundations.
+# Copied from .ai/platform/engine/orca/agent/events.yaml; claude-code and gh-runner have no events.
+# Other domains record this event as a flow candidate in their own wiring.yaml.
+domain: agent-factory
+modules: []
+events:
+  - name: integration.pr.merged
+    context: integration
+    carrier: origin/main
+    producer_service: agent-factory
+    consumer_services: [orca]

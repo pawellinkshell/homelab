@@ -1,10 +1,9 @@
 ---
 type: Module
 description: Module iphone-kopia - the evening encrypted iPhone backup (idevicebackup2 over the USB cable) in CT 201 on the ASUS, its PBS history host/iphone-auto and the HA alert; context backup of data-continuity.
-parent: data-continuity
 code_refs: [.ai/modules/iphone-kopia/kod/**, .ai/infra/compute/iphone-kopia/kod/**]
 docs: [.ai/modules/iphone-kopia/kod/README.md, .ai/platform/services/nightly-backup/kod/README.md, .ai/domains/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-22T13:17:56Z}
+generated: {by: claude-code/homelab, at: 2026-12-24T20:02:52Z}
 stale_after: "2027-03-04"
 ---
 # Module: iphone-kopia

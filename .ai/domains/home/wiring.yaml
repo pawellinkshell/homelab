@@ -1,6 +1,6 @@
 # Wiring of domain home (HOM-867 T6.0, D3): which side produces and consumes which event.
-# Same layout as .ai/domains/papers-and-money/wiring.yaml. Child modules (`producer`/`consumers`):
-# homeassistant (T6.1, HOM-952), glos (T6.4, HOM-959), ezviz-proxy (T6.7, HOM-973), pytania (T6.8, HOM-982).
+# Same layout as .ai/domains/papers-and-money/wiring.yaml. Child modules (`producer`/`consumers`)
+# are the ones in `modules:`, the only place that names them (HOM-2008).
 # Every other side is still a service folder
 # (`producer_service`/`consumer_services`); a name moves to `producer`/`consumers` when its module
 # card exists (T6.x). A side outside the
@@ -9,6 +9,7 @@
 # (T7), recorded here and not wired. Copied from .ai/domains/home/domena.yaml and
 # .ai/domains/README.md, which stay until T7, and from the old service folders' events.yaml (removed in HOM-1457).
 domain: home
+modules: [ezviz-proxy, glos, homeassistant, pytania]
 events:
   - name: voice.takeover.recorded
     context: voice
