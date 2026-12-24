@@ -157,6 +157,9 @@ pct exec 103 -- sh -c 'mkdir -p /etc/homelab && echo "854 1 HOM-865 jeszcze jedn
 * **Komentarz-checklista** (`<!-- merge-guard:checklist -->`): tabela etapów, klasa, SHA, rundy
   `X/2`, konto Claude, następna akcja, po scaleniu wdrożenie i smoke. Zmieniany (`PATCH`), nigdy
   dublowany. Szkice i Renovate dostają sam status.
+* **Dane właściciela** ([HOM-2029](https://linear.app/pawel-linkshell-homelab/issue/HOM-2029)): tekst z kwotą, numerem rachunku albo umowy nie wychodzi; w jego
+  miejscu jest „Treść wstrzymana (HOM-2029): rodzaj (wiersz N)”. Stan i znaczniki zostają, a
+  powtórny przebieg niczego nie dopisuje.
 * **Idempotencja:** `/var/lib/merge-guard/report.json` pamięta podpis treści, więc przy
   niezmienionym stanie nie ma zapisu. Nieudany zapis jest ponawiany (3 razy co przebieg, potem z
   rosnącą przerwą do 30 min), nigdy porzucany.
