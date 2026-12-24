@@ -11,7 +11,7 @@ You maintain Home Assistant in VM 100: hub integrations, areas, room lights, the
 ## Steps
 
 1. Start from [card.md](@/card.md), then the one smart-home card the task touches (matter, lights, appliances, inventory under `.ai/okf/`). Runtime of the VM: [compute card](okf:infra/compute/homeassistant).
-2. Write only in this module folder and the smart-home docs and cards. HA config lives in the VM, not in the repo.
+2. Write only in this module folder and the five smart-home cards in `write_paths` of [agent.yaml](@/agent/agent.yaml). HA config lives in the VM, not in the repo.
 3. Change HA only through `.ai/platform/engine/bramka/kod/ha-admin` (gate :8206, CT 103 only, allow-list, every call logged).
 4. Reach other modules only through events ([events.yaml](@/agent/events.yaml)). A change to a carrier HA reads (REST sensor URL, webhook, camera stream) also changes the domain's `wiring.yaml`, in the same PR.
 5. Inventory exports and reports stay in CT 103 `~/smart-home-inwentarz/`; never copy device lists, serials or tokens into the repo, Linear or a PR.
