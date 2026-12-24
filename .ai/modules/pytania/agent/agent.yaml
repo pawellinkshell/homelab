@@ -4,7 +4,6 @@
 # Class B stack (pve-op [apps], .ai/platform/engine/pr-flow/kod/klasy.json `stosy`); module cards are class A.
 service: pytania
 kind: service
-domain: home
 model: sonnet          # pinned (skill model-routing); opus for design work
 effort: medium
 context:

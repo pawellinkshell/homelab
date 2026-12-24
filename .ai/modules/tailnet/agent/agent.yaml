@@ -2,7 +2,6 @@
 # the old service folder's agent.yaml is gone (HOM-1457); this file is the only one (HOM-928).
 service: tailnet
 kind: service
-domain: foundations
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:

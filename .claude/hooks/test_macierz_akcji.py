@@ -244,12 +244,14 @@ class BoundedContext(Base):
 
 MODULE_FILES = {  # HOM-928: module agents in .ai/modules/<m>/agent/agent.yaml
     ".ai/modules/spliit/agent/agent.yaml":
-        "service: spliit\nkind: service\ndomain: papers-and-money\n"
+        "service: spliit\nkind: service\n"
         "write_paths: [deploy/spliit/**, .ai/modules/spliit/**]\n",
-    ".ai/modules/spliit/card.md": "---\ntype: Module\nparent: papers-and-money\ncode_refs: [deploy/spliit/**]\n---\n",
+    ".ai/modules/spliit/card.md": "---\ntype: Module\ncode_refs: [deploy/spliit/**]\n---\n",
+    # HOM-2008: the domain names its modules, not the reverse
+    ".ai/domains/papers-and-money/wiring.yaml": "domain: papers-and-money\nmodules: [firefly, spliit]\nevents: []\n",
     # firefly has both files: the module one wins, the platform one (docs/finanse*.md) is ignored
     ".ai/modules/firefly/agent/agent.yaml":
-        "service: firefly\nkind: service\ndomain: papers-and-money\n"
+        "service: firefly\nkind: service\n"
         "write_paths: [deploy/firefly/**, .ai/modules/firefly/**]\n",
     OLD + "/firefly/card.md": "---\ndomain: papers-and-money\ncode_refs: [deploy/firefly/**]\n---\n",
 }

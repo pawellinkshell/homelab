@@ -698,7 +698,8 @@ class Tiers(ServiceFolders):
         root = self.make(self.files(**{
             ".ai/modules/a/agent/AGENT.md": "See [b](../../b/card.md).\n",
             ".ai/modules/a/skills/s/SKILL.md": "Read .ai/modules/bb/agent/events.yaml and .ai/modules/a/card.md.\n",
-            ".ai/modules/ab/card.md": MODULE + "Own: okf:modules/ab, okf:platform/secrets.\n"}))
+            ".ai/modules/ab/card.md": MODULE + "Own: okf:modules/ab, okf:platform/secrets.\n",
+            ".ai/domains/d/wiring.yaml": WIRING.replace("[a, b]", "[a, ab, b]")}))
         errs = c.validate_tiers(root)
         self.assertEqual(len(errs), 2, errs)
         self.assertTrue(any("AGENT.md" in e and "module b" in e for e in errs), errs)
@@ -721,11 +722,13 @@ class Tiers(ServiceFolders):
         self.assertEqual(c.validate_bundle([], root), [".ai/index.md (bundle root) is missing"])
 
     def test_parent_and_domain_yaml(self):
-        f = self.files(**{".ai/modules/b/card.md": CARD, ".ai/domains/e/card.md": CARD.replace("type:", "parent: nope\ntype:")})
-        f[".ai/modules/a/card.md"] = MODULE.replace("parent: d", "parent: nope")
+        # HOM-2008: a module names its domain neither in card.md nor in agent.yaml
+        f = self.files(**{".ai/modules/a/card.md": MODULE.replace("type:", "parent: d\ntype:"),
+                          ".ai/modules/b/agent/agent.yaml": "service: b\ndomain: d\n",
+                          ".ai/domains/e/card.md": CARD.replace("type:", "parent: nope\ntype:")})
         errs = c.validate_tiers(self.make(f))
-        self.assertTrue(any("modules/a/card.md" in e and "parent nope" in e for e in errs), errs)
-        self.assertTrue(any("modules/b/card.md" in e and "parent" in e for e in errs), errs)
+        self.assertTrue(any("modules/a/card.md" in e and "drop 'parent:'" in e for e in errs), errs)
+        self.assertTrue(any("modules/b/agent/agent.yaml" in e and "drop 'domain:'" in e for e in errs), errs)
         self.assertTrue(any("domains/e/card.md" in e and "parent nope" in e for e in errs), errs)
         self.assertTrue(any("domains/e/card.md" in e and ".ai/domains/e/domena.yaml" in e for e in errs), errs)
 
@@ -755,10 +758,32 @@ class Tiers(ServiceFolders):
         self.assertIn("module b is in more than one", errs[0])
 
     def test_wiring_names_own_modules_only(self):
-        wiring = "events:\n  - name: x.y.done\n    producer: a\n    consumers: [b, c]\n"
+        wiring = "modules: [a, b]\nevents:\n  - name: x.y.done\n    producer: a\n    consumers: [b, c]\n"
         errs = c.validate_tiers(self.make(self.files(**{".ai/domains/d/wiring.yaml": wiring})))
         self.assertEqual(len(errs), 1, errs)
         self.assertIn("module c", errs[0])
+
+    def test_modules_list_form(self):
+        # HOM-2008: only the top-level key counts (papers-and-money has `modules:` under `cycles:`), on one line
+        # (the hook reads one line); a listed name needs its card, a domain with modules needs its own
+        nested = "cycles:\n  - name: x\n    modules: [c]\n"
+        f = self.files(**{".ai/domains/d/wiring.yaml": WIRING + nested})
+        self.assertEqual(c.validate_tiers(self.make(f)), [])
+        f[".ai/domains/d/wiring.yaml"] = nested
+        errs = c.validate_tiers(self.make(f))
+        self.assertTrue(any("wiring.yaml: needs a top-level" in e for e in errs), errs)
+        f[".ai/domains/d/wiring.yaml"] = "modules:\n  - a\n  - b\n"
+        errs = c.validate_tiers(self.make(f))
+        self.assertTrue(any("wiring.yaml: needs a top-level" in e for e in errs), errs)
+        f[".ai/domains/d/wiring.yaml"] = "modules: [a, b, c]\n"
+        errs = c.validate_tiers(self.make(f))
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("modules: names c", errs[0])
+        f = self.files()
+        del f[".ai/domains/d/card.md"]
+        errs = c.validate_tiers(self.make(f))
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("no card .ai/domains/d/card.md", errs[0])
 
     def test_root_cards_of_tier_0(self):
         # HOM-904 A1: .ai/infra/card.md and .ai/platform/card.md are cards infra and platform

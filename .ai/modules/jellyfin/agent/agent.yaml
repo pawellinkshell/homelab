@@ -4,7 +4,6 @@
 # .ai/platform/engine/pr-flow/kod/klasy.json `stosy`); module cards are class A.
 service: jellyfin
 kind: service
-domain: personal-data
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:

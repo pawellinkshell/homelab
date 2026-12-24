@@ -1,10 +1,9 @@
 ---
 type: Module
 description: Module paperless - document archive (Paperless-ngx with OCR, import folders, ASN barcodes, converter, terminy sidecar, read-only MCP, Tailscale) in CT 101, context documents of papers-and-money.
-parent: papers-and-money
 code_refs: [.ai/modules/paperless/kod/**]
 docs: [.ai/modules/paperless/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-24T01:21:36Z}
+generated: {by: claude-code/homelab, at: 2026-12-24T20:02:52Z}
 stale_after: "2027-03-04"
 ---
 # Module: paperless
