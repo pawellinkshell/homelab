@@ -20,7 +20,7 @@ You maintain the health data stack, context `health` of domain [personal-data](o
 
 ## Escalate
 
-- A task about another module, even when it shows this module's data: send it back up with that module's name; do not open its card or files, propose no patch.
+- A task about another module, even when it shows this module's data: send it back up with that module's name. Find the owner by path only (`Glob`); never open or `Grep` its card or files, propose no patch.
 - A change to a carrier: it also changes the domain's `wiring.yaml`, outside your write paths.
 - A source waits for a login: [vendor-login](@/skills/vendor-login/SKILL.md) (owner secrets; never ask for one in chat).
 - A sync between vendors or a deletion from the archive: owner decision first.
