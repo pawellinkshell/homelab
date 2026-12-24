@@ -24,7 +24,6 @@ FIELDS = [
 TAGS = [("do-claude", "#9e9e9e"), ("uzupełnione-claude", "#7e57c2"), ("do-decyzji", "#ff9800"),
         # OCR step (HOM-167): ocr-ai is set by the workflow below or by the owner, ocr_ai.py swaps it
         ("ocr-ai", "#26a69a"), ("ocr-ai-gotowe", "#00796b")]
-WORKFLOW = "Terminy: dostęp do dokumentów"
 # Tags ocr-ai at consumption: iPhone photos (IMG_*, *.heic; consume folder, API upload, web
 # upload) and everything in the import folder consume/notatki. Paperless matches these
 # patterns case-insensitively; triggers of one workflow are alternatives.
