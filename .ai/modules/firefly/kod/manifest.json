@@ -7,7 +7,7 @@
     {"src": "eb_sync.py", "mode": "0644", "restart": ["bank-sync"]},
     {"src": "dokumenty.py", "mode": "0644", "restart": ["dokumenty"]},
     {"src": "kredyty.py", "mode": "0644", "restart": ["dokumenty"]},
-    {"src": "loans_page.py", "mode": "0644", "restart": ["dokumenty"]},
+    {"src": "loans_page.py", "mode": "0644", "restart": ["dokumenty", "paragony"]},
     {"src": "summary.py", "mode": "0644", "restart": ["dokumenty"]},
     {"src": "paragony.py", "mode": "0644", "restart": ["paragony"]},
     {"src": "paragony.js", "mode": "0644", "restart": ["paragony"]},
