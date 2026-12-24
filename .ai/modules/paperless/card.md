@@ -31,7 +31,6 @@ Loaded by path, one unit of work each (not Claude Code skills):
 - `asn/`: [asn-labels](@/skills/asn-labels/SKILL.md); `konwerter/`: [converter-errors](@/skills/converter-errors/SKILL.md); `pdf-haslo`: [pdf-password](@/skills/pdf-password/SKILL.md); `pre-consume/`: [scan-shrink](@/skills/scan-shrink/SKILL.md).
 - `schemat.py`: [document-schema](@/skills/document-schema/SKILL.md); `konto-podgladu.py`: [service-account](@/skills/service-account/SKILL.md); `dopasowanie-schemat.py`: [match-link-setup](@/skills/match-link-setup/SKILL.md).
 - `terminy/`: rules `terminy.py` + `terminy-schemat.py` [deadline-rules](@/skills/deadline-rules/SKILL.md); `uzupelnij.py` [claude-step](@/skills/claude-step/SKILL.md); `ocr_ai.py` [ocr-ai-enable](@/skills/ocr-ai-enable/SKILL.md); `paragony_krok.py` [receipt-reread](@/skills/receipt-reread/SKILL.md).
-- Import missing: `_bledy/*.blad.txt` → converter-errors; `could not unlock document` → pdf-password; `zmniejsz:` error → scan-shrink; duplicate ASN → asn-labels; `InputFileError` → README „Import z folderu”.
 - No procedure, on purpose: `terminy/daty.py` (runs by itself every pass, never touches a date not equal to the import day; test `test_daty.py`); `terminy/claude_koszty.py`, `terminy/paragon_odczyt.py` (libraries of the steps above); `terminy/Dockerfile`, `ts-config/**`, `docker-compose.yml`, `manifest.json` (config, changed only by a deploy: [DEPLOY.md](@/deploy/DEPLOY.md)); `test_*.py` (checks, not work).
 
 ## Glossary
