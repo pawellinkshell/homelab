@@ -28,6 +28,17 @@ _TOKEN = r"((?=(?:(?:[^\W\d]|[/.-])*\d){4})(?!HOM-|\d{4}-\d\d-\d\d(?!\d)|\d\d?\.
 _CONTRACTS = re.compile(
     rf"\b{_WORD}\b[^\n.;|]{{0,40}}?\b{_NO}{_GAP}{_TOKEN}"
     rf"|\b{_NO}\s+{_WORD}(?:{_SP}\w+){{0,3}}?{_GAP}{_TOKEN}", re.I)
+# Without „nr”: a contract word, a loan word or a lender, at most four words, then a run of 7 or more digits.
+# The long run is what keeps dates, IP addresses, issue numbers and line ranges out.
+_LENDER = r"(?:ikano|alior|bnp|santander|mbank|pko|pekao|velo|citi|ing)(?:bank)?(?:u|a|ze|em|owi)?"
+_LOAN = r"(?:kredyt[^\W\d_]*|pożycz(?:ka|ki|kę|ką|ce|ek)|loans?|umow[^\W\d_]*|kontrakt[^\W\d_]*|polis(?:a|y|ę|ą|ie)|contracts?|agreements?)"
+_NOT_RUN = r"(?!(?:runs?|jobs?|commits?|sha|head|main|since|przebieg\w*)(?!\w))"
+_DATE = r"20[0-4]\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?:\d{4}|\d{6})?(?!\d)"  # also the start of a backup stamp
+_LONG = (rf"(?<!@)(?-i:(?:[A-Z0-9]{{1,8}}[/-])?[A-Z]{{0,4}}(?!{_DATE})\d{{7,}}"
+         r"(?![^\W_])(?!-[0-9a-f]{4}-))")  # neither a git SHA nor a UUID
+_BARE_CONTRACTS = re.compile(
+    rf"(?<![^\W_])(?:{_LENDER}|{_LOAN})(?![^\W\d_])"
+    rf"(?:[/._-]|(?:[^\w/.\n-]+{_NOT_RUN}[\w/.-]+){{0,4}}?[^\w/.\n-]+){_LONG}", re.I)
 
 
 def _mod97(iban):
@@ -51,8 +62,9 @@ def _spans(text):
     for m in _IBAN.finditer(text):
         if _iban(m.group(0)):
             yield ACCOUNT, m.start()
-    for m in _CONTRACTS.finditer(text):
-        yield CONTRACT, m.start()
+    for pattern in (_CONTRACTS, _BARE_CONTRACTS):
+        for m in pattern.finditer(text):
+            yield CONTRACT, m.start()
 
 
 def findings(text):

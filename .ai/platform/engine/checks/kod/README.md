@@ -29,7 +29,7 @@ Repo jest publiczne, więc każdy skrypt, który wysyła tekst na GitHub, przepu
 | `pr-review`, `merge-guard`, komentarze i statusy `renowacja.py` | zapisuje „Treść wstrzymana (HOM-2029): …” zamiast tekstu; nagłówek z wynikiem i znaczniki zostają, więc recenzja nie rusza drugi raz |
 | hook `.claude/hooks/sekrety-wychodzace.py` | zatrzymuje polecenie `gh pr`, `gh issue` i `gh api` agenta |
 
-Filtr nie obejmuje: kwot w USD (to koszty recenzji), liczb bez waluty, numeru umowy, przy którym nie ma słowa „umowa” (albo „kontrakt”, „polisa”) razem z „nr” lub „numer”, treści commitów i kodu, `gh` uruchomionego poza sesją agenta ani tekstów w Linear.
+Filtr nie obejmuje: kwot w USD (to koszty recenzji), liczb bez waluty, numeru umowy bez znanego sąsiedztwa (potrzebne jest „umowa”, „kontrakt” albo „polisa” razem z „nr” lub „numer”, a bez „nr”: takie słowo, „kredyt”, „pożyczka” albo nazwa banku z listy w pliku, najwyżej 4 słowa wcześniej w tym samym wierszu, i co najmniej 7 cyfr z rzędu), numeru, który bez „nr” wygląda jak data (`20261224`) albo stoi po `@` lub po słowie, które zapowiada przebieg albo commit („run”, „commit”, „main”), treści commitów i kodu, `gh` uruchomionego poza sesją agenta ani tekstów w Linear.
 
 ## Izolacja modułów (HOM-1987)
 
