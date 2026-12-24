@@ -1,16 +1,31 @@
+---
+type: Deploy
+description: How the health data stack in CT 101 is deployed by hand, checked and rolled back.
+---
 # Deploy of module `zdrowie`
 
-Deploy knowledge for the health data stack. Code lives in `.ai/modules/zdrowie/kod/` (moved from `deploy/zdrowie/` in T8, D12); this file only routes. Card: [zdrowie](@/card.md); host: [CT 101](okf:infra/compute/docker).
+Card: [zdrowie](@/card.md); host: [CT 101](okf:infra/compute/docker); first install: `.ai/modules/zdrowie/kod/README.md` „Wdrożenie (agent)”.
 
-- Pipeline: stack in pve-op `[apps]` with `manifest.json` (`"ct": "101"`). Preview `ssh pve-op app-diff zdrowie`, install `ssh pve-op app-deploy zdrowie`, then check as below. `python3 .ai/platform/services/smoke/kod/wdroz.py zdrowie` does both and rolls back on a ❌ check, including a container check. A `garmin-fetch-data` restart loop with no connection from CT 103 to `connect.garmin.com` at check time is ⚠️ and does not roll back (HOM-480, see „Restart loop”). [`.ai/modules/zdrowie/kod/manifest.json`; `.ai/platform/services/pve-op/kod/policy.toml`; `.ai/modules/zdrowie/kod/README.md` „Aktualizacje”; `.ai/platform/services/smoke/kod/wdroz.py`]
-- Published folder, one time per CT and before the first deploy of HOM-1992 (the mount never creates it, so without it `zbieracz` does not start): `ssh pve-op mkdir-app 101 pub`, then from CT 103 `ssh docker 'mkdir -m 755 /opt/pub/zdrowie'` (both owned by uid 1000, the user of `zbieracz`). `/opt/pub` is in no manifest and no deploy touches it. Order: `metryki`, `homepage`, `zdrowie`; until the last one the tile says „brak pliku”. Check: `ssh docker 'cat /opt/pub/zdrowie/summary.json'`. Rollback: `app-rollback` of the three stacks (files only); the folder can stay. [`.ai/modules/zdrowie/kod/docker-compose.yml`; `.ai/platform/services/pve-op/kod/pve-op` `mkdir-app`]
-- What a changed file does: `Dockerfile`, `Dockerfile.dockerignore`, `requirements.txt` and `zbieracz/*.py` rebuild the `zbieracz` image; Grafana provisioning files restart `grafana`; `ts-config/serve.json` restarts `tailscale`; `docker-compose.yml` recreates what it changes. [`.ai/modules/zdrowie/kod/manifest.json`]
-- A change under `.ai/modules/zdrowie/kod/` is class B (stack in `.ai/platform/engine/pr-flow/kod/klasy.json` `stosy`): merge, then deploy and verify. [`.ai/platform/engine/pr-flow/kod/klasy.json`]
-- Not automatic: renowacja leaves the stack alone (`RECZNE`: Grafana migrates its database on a version change and app-rollback restores only compose files; the owner ask carries the `grafana-dane` backup and restore commands, HOM-1613). Exception (HOM-1625): a Renovate compose update while the running Grafana already has main's image is deployed by renowacja, pinned to a checked commit with that same image. Renovate does not automerge this stack; the agent deploys after the owner's merge. [`.ai/platform/services/smoke/kod/renowacja.py` `RECZNE`; `renovate.json` `packageRules`; `.ai/modules/zdrowie/kod/README.md`]
-- Not in the manifest, never touched by a deploy: `.env`, `sekrety/`, `garminconnect-tokens/`, `tanita-konfig/`, `tanita/`, `influxdb/`, `grafana-dane/`, `ts-state/`. [`.ai/modules/zdrowie/kod/manifest.json` `description`]
-- Version limits (Renovate): InfluxDB below 2 (the charts and `garmin-fetch-data` use the 1.x API; a move needs a data migration), Python of the `zbieracz` image only 3.13.x; base image and `requirements.txt` come in one group. Renovate #286 (InfluxDB 2.9) was merged by mistake on 2026-11-14 and reverted in #287 before any deploy. [`renovate.json`]
-- First install on a fresh CT: manual steps in README „Wdrożenie (agent)” (directories, owners, `.env`, upstream Garmin dashboards fetched from a pinned commit, not kept in the repo). Take the file list from the manifest, which is the complete one. Owner logins: [vendor-login](@/skills/vendor-login/SKILL.md). [`.ai/modules/zdrowie/kod/README.md`; `.ai/modules/zdrowie/kod/manifest.json`]
-- Timing: `app-deploy` of one stack is allowed in CT 101 by day; never in the backup window 01:55–05:00. [`.ai/infra/compute/docker/card.md`; `.ai/platform/standards/updates/kod/README.md`]
-- Check after deploy: `python3 .ai/platform/services/smoke/kod/smoke.py zdrowie` (containers only), `curl -s http://192.168.51.12:8150/api/health`, and after a collector change `docker compose run --rm zbieracz stan` in `/opt/zdrowie` (no new error). [`.ai/platform/services/smoke/kod/smoke.py`; `.ai/modules/zdrowie/kod/README.md` „Polecenia”]
-- Restart loop (HOM-480): when its Garmin login fails (no DNS or internet) `garmin-fetch-data` exits and Docker restarts it; on `pve` this shows as repeated veth messages on the stack's network. It heals when the network returns. The bridge is `br-5bd9710f1535` (`zdrowie_default`), one veth recreated every ~50 s (Docker backoff); 235 restarts during the 2026-11-22 link loss. Count restarts by the startup banner (`docker logs --since <boot> zdrowie-garmin-fetch-data-1 | grep -c "Please consider"`), because `RestartCount` resets when the CT reboots. [`.ai/modules/zdrowie/card.md`; `.ai/platform/services/smoke/kod/renowacja.py`]
-- Tests before a merge: `python3 .ai/modules/zdrowie/kod/zbieracz/test_zbieracz.py` (no network, synthetic data). [`.ai/modules/zdrowie/kod/README.md`]
+## Deploy
+
+- Before a merge: `python3 .ai/modules/zdrowie/kod/zbieracz/test_zbieracz.py` (no network, synthetic data). A change under `kod/` is class B: merge, then deploy and verify.
+- Stack in pve-op `[apps]`. Preview `ssh pve-op app-diff zdrowie`; install with checks and rollback: `python3 .ai/platform/services/smoke/kod/wdroz.py zdrowie` (or `ssh pve-op app-deploy zdrowie`, then check as below). By day is fine; never in the backup window 01:55–05:00.
+- `Dockerfile`, `Dockerfile.dockerignore`, `requirements.txt` and `zbieracz/*.py` rebuild the `zbieracz` image; Grafana provisioning files restart `grafana`; `ts-config/serve.json` restarts `tailscale`.
+- Never touched by a deploy: `.env`, `sekrety/`, `garminconnect-tokens/`, `tanita-konfig/`, `tanita/`, `influxdb/`, `grafana-dane/`, `ts-state/`.
+- Not automatic: renowacja leaves the stack alone (`RECZNE`), the agent deploys after the owner's merge. Exception (HOM-1625): a Renovate compose update while the running Grafana already has main's image is deployed by renowacja, pinned to a checked commit with that same image.
+- Version limits (`renovate.json`): InfluxDB below 2 (the charts and `garmin-fetch-data` use the 1.x API; a move needs a data migration); Python of `zbieracz` only 3.13.x.
+
+## Verify
+
+- `python3 .ai/platform/services/smoke/kod/smoke.py zdrowie` (containers only); `curl -s http://192.168.51.12:8150/api/health`; `ssh docker 'cat /opt/pub/zdrowie/summary.json'`.
+- After a collector change: `docker compose run --rm zbieracz stan` in `/opt/zdrowie` (no new error).
+
+## Rollback
+
+- Files: `ssh pve-op app-rollback zdrowie`; `wdroz.py` does it on a ❌ check.
+- Grafana migrates its database on a version change and the rollback restores only files: back up `grafana-dane` first; the owner ask carries the backup and restore commands (HOM-1613).
+
+## Traps
+
+- Fresh CT: `ssh pve-op mkdir-app 101 pub`, then `ssh docker 'mkdir -m 755 /opt/pub/zdrowie'` (uid 1000) before the first deploy, else `zbieracz` does not start.
+- Restart loop (HOM-480): without DNS or internet the Garmin login fails, `garmin-fetch-data` exits and Docker restarts it about every 50 s; `pve` logs repeated veth messages on the bridge `zdrowie_default`. It heals when the network returns, and `wdroz.py` shows ⚠️ without a rollback when CT 103 cannot reach `connect.garmin.com` either. Count restarts with `docker logs --since <boot> zdrowie-garmin-fetch-data-1 | grep -c "Please consider"`: `RestartCount` resets when the CT reboots.

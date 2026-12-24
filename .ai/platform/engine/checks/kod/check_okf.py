@@ -41,6 +41,10 @@ Errors:
   agent.yaml, events.yaml or invariants.yaml, a YAML file there that does not parse or whose
   `service:` is not the folder name, an agent.yaml without `kind:` service, host or gate
   (HOM-512), or a domain file listing a service with no agent folder (HOM-1457).
+- module leaves (HOM-1989): the start context `kontekst` builds for a module, before trimming and
+  without agent memory, over 16 KiB of characters or 8 000 est_tokens, or with a file left out by
+  the size limit; an agent/AGENT.md or deploy/DEPLOY.md of a module without its frontmatter (type,
+  description) and H2 sections, unless leaf_known.json lists it (that list only shrinks).
 - agent memory (HOM-452): a card in .ai/okf/decisions/ or .ai/okf/policies/ (id
   decisions/<x>, policies/<x>) whose type is not Decision/Policy, without description,
   generated or sources (list of {id, resource}; OKF v0.3 resolution, HOM-508: a path resolves
@@ -53,7 +57,8 @@ Errors:
   x-homelab-sha or the reverse, a bad resource; a claim not ok (changed, moved, missing) when
   the change touches its card or its evidence file.
 Warnings: a claim not ok that the change does not touch (always for Renovate); stale_after within 14 days, or past it on cards the change does not touch; the
-summary of `okf validate .ai --scorecard` when the pinned okf binary is installed (CT 103,
+a file a module agent reads (`context`, `reference`; not README.md) with over 0.5% Polish letters;
+the summary of `okf validate .ai --scorecard` when the pinned okf binary is installed (CT 103,
 HOM-452; OKF_SCORECARD=0 turns it off).
 
 No network, no third-party modules: the frontmatter is read with
@@ -63,11 +68,15 @@ import argparse
 import datetime as dt
 import fnmatch
 import glob
+import json
+import math
 import os
 import posixpath
 import re
 import subprocess
 import sys
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
 from pathlib import Path
 
 ROOT = str(next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), Path(__file__).resolve().parents[2]))
@@ -105,6 +114,14 @@ MAX_LINES = 60
 # 14 KiB = above the largest agents after the split (bramka ~12.8 KB), below the old outliers.
 AGENT_MAX_BYTES = 14 * 1024
 AGENT_BUDGET_FILES = ("card.md", "generated.md")
+# Module leaves (HOM-1989, .ai/platform/standards/agent-factory/README.md): the block of `kontekst`.
+LEAF_CHARS = 16 * 1024
+LEAF_TOKENS = 8000
+LEAF_KNOWN = ".ai/platform/engine/checks/kod/leaf_known.json"
+LEAF_FORMAT = {  # file in the module: (type, required H2 in this order, optional H2)
+    "agent/AGENT.md": ("Agent", ["Role", "Steps", "Escalate"], []),
+    "deploy/DEPLOY.md": ("Deploy", ["Deploy", "Verify", "Rollback"], ["Traps"]),
+}
 WARN_DAYS = 14
 WAIVER = re.compile(r"^OKF-unchanged:\s*(.+)$", re.M)
 # Agent memory (HOM-452): owner decisions and durable agent rules, one sub-bundle each.
@@ -347,6 +364,84 @@ def validate_services(root=ROOT):
             errors.append(f"{know}: card.md + generated.md = {size} bytes, limit {AGENT_MAX_BYTES}: "
                           "the agent owns too much, split it or move a narrow part to its own OKF card")
     return errors
+
+
+def polish_share(text):
+    return sum(ch in "ąćęłńóśźż" for ch in text.lower()) / max(len(text), 1)
+
+
+def est_tokens(text):
+    """Estimated tokens: 2.1 characters a token for English and code, 1.8 for Polish (HOM-1989)."""
+    return math.ceil(len(text) / (1.8 if polish_share(text) > 0.005 else 2.1))
+
+
+def _kontekst(root):
+    loader = SourceFileLoader("kontekst", os.path.join(ROOT, ".ai/platform/engine/handoff/kod/kontekst"))
+    k = module_from_spec(spec_from_loader("kontekst", loader))
+    loader.exec_module(k)
+    k._miniyaml()
+    k.REPO = Path(root)
+    return k
+
+
+def leaf_sizes(root=ROOT):
+    """(errors, warnings, {module: (chars, est_tokens)}) of the start context of every module agent."""
+    errors, warnings, sizes = [], [], {}
+    k = _kontekst(root)
+    for name, (know, _) in sorted(agent_homes(root).items()):
+        if not know.startswith(f"{BUNDLE}/modules/"):
+            continue
+        a = k.agent(name)
+        target = [(name, "service", name)]
+        block = k.build(target, max_chars=sys.maxsize, memory=False)  # before trimming
+        sizes[name] = chars, tokens = len(block), est_tokens(block)
+        if chars > LEAF_CHARS or tokens > LEAF_TOKENS:
+            errors.append(f"{know}: start context {chars} characters, {tokens} est_tokens, limit {LEAF_CHARS} and "
+                          f"{LEAF_TOKENS}: shorten its files or move one from context: to reference: in agent.yaml")
+        if k.OMITTED in k.build(target, memory=False):
+            errors.append(f"{know}: kontekst leaves a context file out (size limit)")
+        for f in (a.get("context") or []) + (a.get("reference") or []):
+            path = os.path.join(root, f)
+            if not os.path.isfile(path):
+                errors.append(f"{know}/agent/agent.yaml: no file {f}")
+            elif os.path.basename(f) != "README.md":  # README.md is Polish by rule (HOM-76)
+                with open(path, encoding="utf-8") as fh:
+                    share = polish_share(fh.read())
+                if share > 0.005:
+                    warnings.append(f"{f}: {share:.1%} Polish letters, agent-facing files are English (HOM-76)")
+    return errors, sorted(set(warnings)), sizes
+
+
+def leaf_format(root=ROOT):
+    """{path: error} of the module files in LEAF_FORMAT that miss their frontmatter or H2 sections."""
+    out = {}
+    for rel, (kind, need, optional) in LEAF_FORMAT.items():
+        for path in sorted(glob.glob(os.path.join(root, BUNDLE, "modules", "*", *rel.split("/")))):
+            with open(path, encoding="utf-8") as f:
+                text = f.read()
+            fm, err = parse_card(text)
+            body = re.sub(r"(?ms)^```.*?^```", "", split_frontmatter(text)[1])
+            h2 = [h.strip() for h in re.findall(r"(?m)^## (.+)$", body)]
+            if err:
+                msg = err
+            elif fm.get("type") != kind or not fm.get("description"):
+                msg = f"frontmatter needs type: {kind} and a description"
+            elif [h for h in h2 if h not in optional] != need:
+                msg = f"H2 sections must be {', '.join(need)}" + (f" (optional: {', '.join(optional)})" if optional else "")
+            else:
+                continue
+            out[os.path.relpath(path, root).replace(os.sep, "/")] = msg
+    return out
+
+
+def leaf_format_errors(found, known):
+    return ([f"{p}: {msg}" for p, msg in sorted(found.items()) if p not in known]
+            + [f"{p} is in {LEAF_KNOWN} but has no format error: remove the entry" for p in sorted(known) if p not in found])
+
+
+def leaf_known(root=ROOT):
+    with open(os.path.join(root, LEAF_KNOWN), encoding="utf-8") as f:
+        return json.load(f)["known"]
 
 
 def resolve(where, target):
@@ -964,6 +1059,8 @@ def main():
     tracked = git("ls-files").splitlines()
     errors = (validate(cards, index_links(), tracked) + validate_bundle(tracked) + validate_services()
               + validate_domains(cards) + validate_tiers() + index_generated())
+    leaf_err, leaf_warn, sizes = leaf_sizes()
+    errors += leaf_err + leaf_format_errors(leaf_format(), leaf_known())
     changed, waived = changed_since(args.base)
     changed = pr_changed(changed)
     mb = merge_base(args.base)
@@ -973,13 +1070,15 @@ def main():
     s_err, warnings = staleness(cards, touched, now)
     c_err, c_warn = claim_check(cards, changed, repo=claims_mod.repo_url())
     errors += d_err + s_err + c_err
-    warnings += c_warn
+    warnings += c_warn + leaf_warn
     warnings += orphans(cards)
     warnings += scorecard()
     for w in warnings:
         print("WARN " + w)
     for e in errors:
         print("FAIL " + e)
+    print("module start context, est_tokens: " + ", ".join(
+        f"{m} {t}" for m, (_, t) in sorted(sizes.items(), key=lambda x: -x[1][1])))
     if errors:
         return 1
     print(f"OK   {len(cards)} OKF cards valid ({len(agent_homes())} agents); "

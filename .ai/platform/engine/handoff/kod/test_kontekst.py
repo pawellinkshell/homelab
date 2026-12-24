@@ -48,7 +48,7 @@ class KontekstTest(unittest.TestCase):
         for name in K.agent_names():
             a = K.agent(name)
             self.assertIsInstance(a.get("mcp"), list, name)
-            for f in a.get("context") or []:
+            for f in (a.get("context") or []) + (a.get("reference") or []):
                 self.assertTrue((K.REPO / f).is_file(), f"{name}: {f}")
 
     def test_targets_from_labels_and_field(self):
@@ -57,7 +57,7 @@ class KontekstTest(unittest.TestCase):
                          [("backup", "service", "nightly-backup")])
         self.assertEqual(K.targets(["Smart-Home"], "Obszar: smart-home"),
                          [("smart-home", "domain", "home")])  # dedup, case-insensitive
-        self.assertEqual(K.targets(["immich", "Bug"], "obszar w tekście: backup"), [])
+        self.assertEqual(K.targets(["dokumenty", "Bug"], "obszar w tekście: backup"), [])
 
     def test_targets_from_paths(self):
         # HOM-513: no label or Obszar line → one agent whose write_paths cover the named paths
@@ -181,9 +181,12 @@ class KontekstTest(unittest.TestCase):
         self.assertIn("- Write only: .ai/okf/paperless-terminy.md, .ai/modules/paperless/**", b)
         self.assertIn("- MCP servers: claude_ai_Linear, okf, paperless.", b)
         self.assertIn("  - barcode-dpi: ", b)
-        for f in ("modules/paperless/card.md", "modules/paperless/generated.md",
-                  "modules/paperless/agent/AGENT.md"):  # HOM-928: the module agent.yaml wins
+        for f in ("modules/paperless/card.md", "modules/paperless/agent/AGENT.md"):  # HOM-928: the module agent.yaml wins
             self.assertIn(f"--- .ai/{f} ---", b)
+        ref = next(ln for ln in b.splitlines() if ln.startswith("Reference, read on demand: "))
+        for f in ("modules/paperless/generated.md", "modules/paperless/kod/README.md"):  # HOM-1989
+            self.assertIn(f".ai/{f}", ref)
+            self.assertNotIn(f"--- .ai/{f} ---", b)
         self.assertTrue(b.endswith("--- end of Bounded Context (HOM-381) ---\n"))
         self.assertLess(len(b), K.MAX_CHARS)
         self.assertEqual(K.build([]), "")
@@ -225,6 +228,14 @@ class KontekstTest(unittest.TestCase):
                 self.assertNotIn("--- .ai/domains/", b)
                 own = (K.REPO / f".ai/modules/{m}/agent/AGENT.md").read_text(encoding="utf-8").strip()
                 self.assertIn(f"--- .ai/modules/{m}/agent/AGENT.md ---\n{own}\n", b)
+
+    def test_domain_label_gets_the_domain_card(self):  # HOM-1989 A5
+        domains = {l: e["domain"] for l, e in K.mapping().items() if e.get("domain")}
+        self.assertLessEqual({"smart-home", "papers-and-money"}, set(domains))
+        for label, d in domains.items():
+            with self.subTest(label=label):
+                card = (K.REPO / f".ai/domains/{d}/card.md").read_text(encoding="utf-8").strip()
+                self.assertIn(f"--- .ai/domains/{d}/card.md ---\n{card}\n", K.build(K.targets([label])))
 
     def test_domain_block(self):
         b = K.build(K.targets(["smart-home"]))

@@ -11,9 +11,11 @@ effort: medium
 context:
   - .ai/modules/iphone-kopia/agent/AGENT.md
   - .ai/modules/iphone-kopia/card.md
-  - .ai/modules/iphone-kopia/generated.md
   - .ai/modules/iphone-kopia/deploy/DEPLOY.md
+reference:   # read on demand, not pasted into the prompt (HOM-1989)
+  - .ai/modules/iphone-kopia/generated.md
   - .ai/okf/backup.md
+  - .ai/modules/iphone-kopia/kod/README.md
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:

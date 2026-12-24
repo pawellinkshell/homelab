@@ -11,9 +11,9 @@ never). An agent is a module .ai/modules/<m>/agent/agent.yaml or
 a platform service .ai/platform/services/<s>/agent/agent.yaml (HOM-1127, HOM-1137); the module
 wins (HOM-928). Invariants come from invariants.yaml in the same agent folder. A label outside the mapping does not stop this fallback. Only when exactly one agent matches;
 several give no block and `path_agents()` lists them (never guessed). For a service the block holds
-the files from `context` in its agent.yaml (card.md, generated.md, domain glossary,
-...), the invariant ids with their reasons, `write_paths`, `never` and the tools;
-for a domain the domain file and the folders of its agents: the `services` of that file
+the files from `context` in its agent.yaml (a module: AGENT.md, card.md, deploy/DEPLOY.md;
+no domain file, HOM-1988), the paths from `reference` (named, not pasted, HOM-1989), the invariant ids with their reasons, `write_paths`, `never` and the tools;
+for a domain its card.md, the domain file and the folders of its agents: the `services` of that file
 plus the modules whose agent.yaml says `domain: <d>` (HOM-948; their `mcp:` servers are
 allowed too). The block tells the agent to use it instead of reading .ai/okf/index.md.
 
@@ -52,6 +52,7 @@ def _kod(unit, name):
 
 MAPPING = ".ai/orca/obszary.yaml"
 MAX_CHARS = int(os.environ.get("KONTEKST_MAX_CHARS", "45000"))  # ~12k tokens
+OMITTED = "Not included (size limit): "
 BASE_MCP = ("okf", "claude_ai_Linear")          # every session keeps these
 KNOWN_MCP = ("okf", "przegladarka", "paperless")  # servers installed in CT 103/104 (docs)
 FIELD_RE = re.compile(r"^\s*\**Obszar\**\s*[:/]\s*\**\s*([\w./-]+)", re.I | re.M)
@@ -322,24 +323,26 @@ def build(tgts, max_chars=None, memory=True):
     head = [f"{MARK}: " + "; ".join(f"{'paths or names in the task' if l == 'paths' else 'Obszar/' + l} → {k} `{n}`"
                                   for l, k, n in tgts) + ".",
             "This block replaces .ai/okf/index.md for this task: do not read the OKF index or "
-            "other cards unless the task leaves this context; read docs/ and code by range only "
-            "for what the files below lack. Speak the domain's language (glossary below)."]
-    files, rules = [], []
+            "cards not named here unless the task leaves this context; read reference files, docs/ and "
+            "code by range only for what the files below lack. Speak the domain's language (glossary below)."]
+    files, rules, refs = [], [], []
     for _, kind, name in tgts:
         if kind == "service":
             a = agent(name)
             rules += _service_rules(name, a)
             files += [f for f in a.get("context") or [] if f not in files]
+            refs += [f for f in a.get("reference") or [] if f not in refs]
         else:
-            f = f".ai/domains/{name}/domena.yaml"
-            if f not in files:
-                files.append(f)
+            files += [f for f in (f".ai/domains/{name}/card.md", f".ai/domains/{name}/domena.yaml") if f not in files]
             svc = domain_services(name)
             cards = domain_cards(name)
             rules.append(f"Domain `{name}`: service folders "
                          + (", ".join(service_folder(s) + "/" for s in svc) or "none yet")
                          + (f"; OKF cards {', '.join(cards)}" if cards else "")
                          + " (read only the one the task touches).")
+    refs = [f for f in refs if f not in files]
+    if refs:
+        rules.append("Reference, read on demand: " + ", ".join(refs) + ".")
     out = "\n".join(head + rules) + "\n"
     later = []
     for f in files:
@@ -352,7 +355,7 @@ def build(tgts, max_chars=None, memory=True):
             continue
         out += part
     if later:
-        out += f"\nNot included (size limit): {', '.join(later)}; read them when needed.\n"
+        out += f"\n{OMITTED}{', '.join(later)}; read them when needed.\n"
     return out + (memory_part(tgts) if memory else "") + f"--- end of {MARK} ---\n"
 
 

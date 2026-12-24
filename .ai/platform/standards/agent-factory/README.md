@@ -85,9 +85,9 @@ Frontmatter i nagłówki:
 | `SKILL.md` | tylko `name`, `description` (standard skilli) | `When`, `Steps`, `Check`; zdanie `Returns …` w `description`, nie jako H2 |
 | `*.yaml` | nie dotyczy | ścisła lista kluczy, nieznany klucz = FAIL |
 
-Migracja: tylko przy okazji PR, który i tak dotyka pliku. Dziś nic nie sprawdza `AGENT.md` ani `DEPLOY.md` (nie są kartami, `check_okf.py:196-212`), więc typy `Agent`/`Deploy` i linter H2 dochodzą razem w PR 5. Linter ma listę znanych wyjątków, która może się tylko skracać (ten sam wzór co `isolation_baseline.json` z PR 3).
+Migracja: tylko przy okazji PR, który i tak dotyka pliku. Od PR 5 (HOM-1989) `check_okf.py` sprawdza typ, `description` i H2 w `AGENT.md` i `DEPLOY.md` modułów. Znane wyjątki są w `leaf_known.json`, a lista może się tylko skracać (ten sam wzór co `isolation_known.json` z PR 3).
 
-`Returns …`: dziś `check_skills.py:155-170` przyjmuje je w `description` **albo** w treści i sprawdza tylko `.claude/skills`. PR 5 (linter skilli modułów) obejmuje też skille modułów i wymaga go w `description`. Nie ma go tam dziś 73 z 80 skilli, więc trafiają do `skills_znane.json`: **malejąca lista wyjątków**, PR 5 nie przepisuje tych 73 skilli. Skill schodzi z listy, gdy inny PR i tak go zmienia; nowy skill nie może na nią wejść. `Returns …` to **jedna krótka fraza** (np. `Returns the PR number and head SHA.`), bo `description` każdego skilla siedzi w stałym kontekście sesji.
+`Returns …`: od PR 5 (HOM-1989) `check_skills.py` obejmuje też skille modułów i wymaga go w `description`. Skille, które go tam nie mają, są w `skills_znane.json`: **malejąca lista wyjątków**, PR 5 ich nie przepisuje. Skill schodzi z listy, gdy inny PR i tak go zmienia; nowy skill nie może na nią wejść. `Returns …` to **jedna krótka fraza** (np. `Returns the PR number and head SHA.`), bo `description` każdego skilla siedzi w stałym kontekście sesji.
 
 Granice: liść nie nazywa rodzeństwa ani rodzica. To stan docelowy: plików domeny nie ma w `context` liścia od PR 4 (HOM-1988), a `parent:` jest wymagane do PR 15 (`check_okf.py:687`). Domena zna tylko listę dzieci i ich `publish`. Platforma czyta kontrakty, nie zna sensu domeny.
 
@@ -108,7 +108,7 @@ Jeden generator (`nodes.py` obok `module_contracts.py`, ten sam wzór), **jeden 
 | Grupa | Pole | Źródło | Gdzie |
 |---|---|---|---|
 | **Weryfikowalność** | komplet, frontmatter, H2: liczba znanych wyjątków (reszta musi przejść, więc jej nie zapisujemy) | drzewo + `check_okf` | repo |
-| | granice (liczba znanych naruszeń) | `isolation_baseline.json` (PR 3) | repo |
+| | granice (liczba znanych naruszeń) | `isolation_known.json` (PR 3) | repo |
 | | budżet: KiB, `est_tokens`, `ok`/`over` | `kontekst` (suma nieprzycięta) | wynik sprawdzenia i CT 103 |
 | | `generated.md` aktualny | `service_facts.py` | wynik sprawdzenia |
 | **Testowalność** | unit, smoke, e2e: `present` / `missing` | `kod/test_*.py`, `module.yaml: smoke` | repo |
@@ -378,7 +378,7 @@ Kolejność: 1. `ct101-op` (mechaniczne) → 2. poczta ← stany (odczyt) → 3.
 - **spliit**: przed dodaniem sprawdza zapisany klucz → id wydatku; po przerwanym zapisie najpierw odczyt, potem ponowienie;
 - tylko jedna droga ma skutek. Druga przez 7 dni zapisuje wynik do porównania, a przełączenie zamienia je rolami.
 
- Cykle są już opisane w `.ai/domains/papers-and-money/wiring.yaml:95-110`; epik kończy się, gdy ta lista i `isolation_baseline.json` są puste dla tych modułów.
+ Cykle są już opisane w `.ai/domains/papers-and-money/wiring.yaml:95-110`; epik kończy się, gdy ta lista i `isolation_known.json` są puste dla tych modułów.
 
 ## 10. Zmiana istniejących nazw na angielskie (poza HOM-1984)
 

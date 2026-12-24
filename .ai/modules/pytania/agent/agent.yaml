@@ -10,10 +10,12 @@ effort: medium
 context:
   - .ai/modules/pytania/agent/AGENT.md
   - .ai/modules/pytania/card.md
-  - .ai/modules/pytania/generated.md
   - .ai/modules/pytania/deploy/DEPLOY.md
+reference:   # read on demand, not pasted into the prompt (HOM-1989)
+  - .ai/modules/pytania/generated.md
   - .ai/okf/smart-home.md
   - .ai/okf/smart-home-questions.md   # code_refs on .ai/modules/pytania/kod files: update with a code change
+  - .ai/modules/pytania/kod/README.md
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:

@@ -8,9 +8,11 @@ effort: medium
 context:
   - .ai/modules/wud-krytyczne/agent/AGENT.md
   - .ai/modules/wud-krytyczne/card.md
-  - .ai/modules/wud-krytyczne/generated.md
   - .ai/modules/wud-krytyczne/deploy/DEPLOY.md
+reference:   # read on demand, not pasted into the prompt (HOM-1989)
+  - .ai/modules/wud-krytyczne/generated.md
   - .ai/okf/updates.md
+  - .ai/modules/wud-krytyczne/kod/README.md
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:

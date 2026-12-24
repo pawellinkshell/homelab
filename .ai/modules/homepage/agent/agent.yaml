@@ -8,10 +8,12 @@ effort: medium
 context:
   - .ai/modules/homepage/agent/AGENT.md
   - .ai/modules/homepage/card.md
-  - .ai/modules/homepage/generated.md
   - .ai/modules/homepage/deploy/DEPLOY.md
+reference:   # read on demand, not pasted into the prompt (HOM-1989)
+  - .ai/modules/homepage/generated.md
   - .ai/okf/monitoring.md
   - .ai/okf/updates.md
+  - .ai/modules/homepage/kod/README.md
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:

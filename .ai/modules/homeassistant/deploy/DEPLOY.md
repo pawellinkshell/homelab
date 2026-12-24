@@ -1,11 +1,31 @@
+---
+type: Deploy
+description: How a change reaches Home Assistant in VM 100, how to check it and undo it.
+---
 # Deploy of module `homeassistant`
 
-Deploy knowledge for Home Assistant in VM 100. There is no stack and no `manifest.json`: HA config lives in the VM and HA updates itself. This file only routes. Card: [homeassistant](@/card.md); host: [VM 100](okf:infra/compute/homeassistant).
+There is no stack and no `manifest.json`: HA config lives in the VM and HA updates itself. Card: [homeassistant](@/card.md); host: [VM 100](okf:infra/compute/homeassistant).
 
-- Agent changes reach HA live through the gate: `.ai/platform/engine/bramka/kod/ha-admin <command>` posts one allowed WebSocket command to `http://192.168.51.25:8206/ha` (CT 103 only); nothing to deploy, the change is in HA at once and in the gate log. [`.ai/platform/engine/bramka/kod/ha-admin:1-34`; `.ai/platform/engine/bramka/kod/README.md` „Zmiany w Home Assistant”]
-- Repo automations: edit or add `.ai/platform/engine/bramka/kod/automatyki/<nazwa>.json`; a new file also needs an entry in `.ai/platform/engine/bramka/kod/manifest.json`. Both are class C (owner merges); then `ssh pve-op deploy bramka` copies them to CT 108, and `.ai/platform/engine/bramka/kod/ha-admin automatyka <nazwa>` saves the automation into HA (same title keeps its id; a renamed one gets a second `homelab_<nazwa>`, the old one is removed by hand). [`.ai/platform/engine/bramka/kod/README.md` „Zmiany w Home Assistant”]
-- Areas and dashboard: `python3 .ai/modules/homeassistant/kod/dom.py plan`, then `obszary --zapisz` and `panel --zapisz` in CT 103 (writes through `ha-admin`; `panel --zapisz` overwrites manual dashboard edits). [`.ai/modules/homeassistant/kod/dom.py:1-22`]
-- Owner-only, in the VM: `configuration.yaml` blocks (HomeKit Bridge „HA Aqara”, REST sensors for `/api/terminy/ha`, the Gatus webhook), `/config/custom_sentences/pl/` except `homelab.yaml` (that one and `/config/intent_script.yaml` come from `ssh pve-op ha-zdania`, HOM-617), integrations and pairing, HACS. Park such a step as a „Dla właściciela” ask with the exact text. [`.ai/okf/smart-home-matter.md`; `.ai/okf/smart-home-voice.md`]
-- Updates: HA OS and Core through HA's own updater (manual, with a Homepage notice; HA backs itself up first); before a host change a `qm snapshot` (agents: `ssh pve-op snapshot 100 <name>`). [`.ai/platform/standards/updates/kod/README.md`; compute card]
-- Rollback: an automation = restore the previous JSON and save it again; areas, names and exposure = `ha-admin` with the old value (read it first with `obszary`, `encje`, `udostepnione`); anything larger = restore the VM from vzdump.
-- Check after a change: `python3 .ai/platform/services/smoke/kod/smoke.py homeassistant`; Gatus „Home Assistant”; a read through `ha-admin stany` of the entities you changed. [`.ai/platform/services/smoke/kod/smoke.py:756-761`; Gatus config of the start panel]
+## Deploy
+
+- Live through the gate: `.ai/platform/engine/bramka/kod/ha-admin <command>` posts one allowed WebSocket command to `http://192.168.51.25:8206/ha` (CT 103 only); the change is in HA at once and in the gate log. [`.ai/platform/engine/bramka/kod/README.md` „Zmiany w Home Assistant”]
+- Repo automations: edit or add `.ai/platform/engine/bramka/kod/automatyki/<nazwa>.json`; a new file also needs an entry in `.ai/platform/engine/bramka/kod/manifest.json`. Both are class C (owner merges); then `ssh pve-op deploy bramka` copies them to CT 108, and `ha-admin automatyka <nazwa>` saves the automation into HA.
+- Areas and dashboard, in CT 103: `python3 .ai/modules/homeassistant/kod/dom.py plan`, then `obszary --zapisz` and `panel --zapisz`.
+- Owner-only, in the VM: `configuration.yaml` blocks (HomeKit Bridge „HA Aqara”, REST sensors for `/api/terminy/ha`, the Gatus webhook), `/config/custom_sentences/pl/` except `homelab.yaml` (that one and `/config/intent_script.yaml` come from `ssh pve-op ha-zdania`, HOM-617), integrations and pairing, HACS. Park such a step as a „Dla właściciela” ask with the exact text.
+- Updates: HA OS and Core through HA's own updater (manual, with a Homepage notice; HA backs itself up first); before a host change a snapshot: `ssh pve-op snapshot 100 <name>`.
+
+## Verify
+
+- `python3 .ai/platform/services/smoke/kod/smoke.py homeassistant`; Gatus „Home Assistant”.
+- `ha-admin stany` (or `encje`) for the entities you changed.
+
+## Rollback
+
+- An automation: restore the previous JSON and save it again.
+- Areas, names, exposure: `ha-admin` with the old value; read it before the change (`obszary`, `encje`, `udostepnione`).
+- Anything larger: restore the VM from vzdump.
+
+## Traps
+
+- An automation with the same title keeps its id; a renamed one gets a second `homelab_<nazwa>` and the old one is removed by hand.
+- `panel --zapisz` overwrites manual dashboard edits.

@@ -8,9 +8,11 @@ effort: medium
 context:
   - .ai/modules/metryki/agent/AGENT.md
   - .ai/modules/metryki/card.md
-  - .ai/modules/metryki/generated.md
   - .ai/modules/metryki/deploy/DEPLOY.md
+reference:   # read on demand, not pasted into the prompt (HOM-1989)
+  - .ai/modules/metryki/generated.md
   - .ai/okf/monitoring.md
+  - .ai/modules/metryki/kod/README.md
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:

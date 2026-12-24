@@ -10,9 +10,11 @@ effort: medium
 context:
   - .ai/modules/zdrowie/agent/AGENT.md
   - .ai/modules/zdrowie/card.md
-  - .ai/modules/zdrowie/generated.md
   - .ai/modules/zdrowie/deploy/DEPLOY.md
+reference:   # read on demand, not pasted into the prompt (HOM-1989)
+  - .ai/modules/zdrowie/generated.md
   - .ai/okf/backup.md     # shared backup facts
+  - .ai/modules/zdrowie/kod/README.md
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:

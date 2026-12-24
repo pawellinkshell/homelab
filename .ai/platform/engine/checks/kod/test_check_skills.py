@@ -38,7 +38,7 @@ class Base(unittest.TestCase):
             text if text is not None else GOOD.format(name=name, desc=desc))
 
     def codes(self):
-        return sorted((s, code) for s, code, _ in c.lint(self.root))
+        return sorted((s, code) for s, code, _ in c.lint_repo(self.repo))
 
 
 class Frontmatter(unittest.TestCase):
@@ -120,15 +120,33 @@ class Rules(Base):
         text = "---\nname: a\ndescription: Helps with things.\n---\n\n# A\n\nDo it.\n"
         self.skill("a", text)
         self.assertEqual(self.codes(), [("a", "returns")])
-        for body in ("Output: one line.", "## Output\n\nA table.", "It returns the plan.",
-                     "Result: the posted plan.", "Wynik: tabela."):
-            self.skill("a", text + body + "\n")
-            self.assertEqual(self.codes(), [], body)
-
-    def test_reading_the_output_is_not_a_return_statement(self):
-        self.skill("a", "---\nname: a\ndescription: Use before done.\n---\n\nRead the output and "
-                        "the exit code.\n")
+        self.skill("a", text + "Output: one line. It returns the plan.\n")  # HOM-1989: only the description counts
         self.assertEqual(self.codes(), [("a", "returns")])
+        self.skill("a", text.replace("things.", "things. Returns the plan."))
+        self.assertEqual(self.codes(), [])
+
+
+class ModuleSkills(Base):  # HOM-1989 A4
+    def module_skill(self, text):
+        unit = os.path.join(self.repo, ".ai", "modules", "poczta")
+        d = os.path.join(unit, "skills", "add")
+        os.makedirs(d, exist_ok=True)
+        for p, body in ((os.path.join(unit, "card.md"), "x\n"), (os.path.join(d, "SKILL.md"), text)):
+            with open(p, "w", encoding="utf-8") as f:
+                f.write(body)
+
+    def test_form_errors_fail(self):
+        self.module_skill("---\nname: other\ndescription: Adds a mailbox.\n---\nSee [x](references/no.md).\n")
+        self.assertEqual(self.codes(), [("poczta/add", "link"), ("poczta/add", "name"), ("poczta/add", "returns")])
+
+    def test_anchor_resolves_from_the_module(self):
+        good = "---\nname: add\ndescription: Adds. Returns the name.\n---\nSee [card](@/card.md) and `@/card.md`.\n"
+        self.module_skill(good)
+        self.assertEqual(self.codes(), [])
+        self.module_skill(good + "[gone](@/gone.md)\n")
+        self.assertEqual(self.codes(), [("poczta/add", "link")])
+        self.module_skill(good + "[out](@/../other/card.md)\n")
+        self.assertEqual(self.codes(), [("poczta/add", "link")])
 
 
 class ThirdParty(Base):
@@ -182,7 +200,7 @@ class Known(unittest.TestCase):
         self.assertEqual(stale, ["c:link"])
 
     def test_repo_skills_match_the_known_list(self):
-        new, stale = c.compare(c.lint(c.SKILLS), c.known())
+        new, stale = c.compare(c.lint_repo(), c.known())
         self.assertEqual((new, stale), ([], []))
 
 

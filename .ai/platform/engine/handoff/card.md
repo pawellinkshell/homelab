@@ -4,7 +4,7 @@ description: Engine part handoff - the scripts that start the next agent session
 domain: agent-factory
 code_refs: [.ai/platform/engine/handoff/kod/**]
 docs: [.ai/platform/engine/handoff/kod/README.md, .ai/platform/standards/handoff/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-23T17:28:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-24T00:30:00Z}
 stale_after: "2027-03-20"
 ---
 # Engine part: handoff (sessions)
@@ -14,7 +14,7 @@ Part of [engine](../card.md). Rules: standard [handoff](../../standards/handoff/
 ## Facts
 - `handoff` starts the next background session; it loads `kontekst` and runs `sprzataj` from its own folder. [`handoff` `HERE`]
 - `handoff-par` is the owner's override (up to `HANDOFF_PARALLEL` sessions). CT 103 calls it through the symlink `~/.local/bin/handoff-par` into worktree `main-ro`; `nadzorca` uses that link, so a move of the file needs a new link. [docstring]
-- `kontekst` builds the Bounded Context of a task; the Orca workflow `homelab-pr` runs it with `--orca`. A module block holds the module's own `AGENT.md` and no domain file (HOM-1988). [docstring; `test_kontekst.py`]
+- `kontekst` builds the Bounded Context of a task; the Orca workflow `homelab-pr` runs it with `--orca`. A module block holds the files of `context:` (`AGENT.md`, `card.md`, `deploy/DEPLOY.md`), no domain file (HOM-1988), and only names the files of `reference:`; a domain block holds the domain's `card.md` and `domena.yaml` (HOM-1989). [docstring; `test_kontekst.py`]
 - `sesje-stan` prints one line per background session for the supervisor; `sprzataj` removes worktrees and branches of finished work (timer `ct103-sprzatanie`). [docstrings]
 - Nothing is installed: callers run the files from a checkout of `main`, from this folder. [their `_kod`]
 - The resource brake and the pace of sessions (`pojemnosc`) are in part [tokens](../tokens/card.md).
