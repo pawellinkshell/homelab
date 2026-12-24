@@ -631,7 +631,8 @@ class Domains(ServiceFolders):
         self.assertTrue(c.validate(cards(guide.replace("Guide", "Module")), ["foo"], []))
 
 
-MODULE = CARD.replace("type: Module\n", "type: Module\nparent: d\n")
+MODULE = CARD
+WIRING = "domain: d\nmodules: [a, b]\nevents: []\n"
 
 
 class Tiers(ServiceFolders):
@@ -640,7 +641,7 @@ class Tiers(ServiceFolders):
     def files(self, **extra):
         f = {".ai/okf/index.md": "", ".ai/modules/a/card.md": MODULE, ".ai/modules/b/card.md": MODULE,
              ".ai/domains/d/card.md": CARD, ".ai/domains/d/domena.yaml": "domain: d\nservices: []\n",
-             ".ai/platform/secrets.md": "# Secrets\n", ".ai/infra/compute/103/card.md": CARD}
+             ".ai/domains/d/wiring.yaml": WIRING, ".ai/platform/secrets.md": "# Secrets\n", ".ai/infra/compute/103/card.md": CARD}
         f.update(extra)
         return f
 
@@ -727,6 +728,31 @@ class Tiers(ServiceFolders):
         self.assertTrue(any("modules/b/card.md" in e and "parent" in e for e in errs), errs)
         self.assertTrue(any("domains/e/card.md" in e and "parent nope" in e for e in errs), errs)
         self.assertTrue(any("domains/e/card.md" in e and ".ai/domains/e/domena.yaml" in e for e in errs), errs)
+
+    def test_domain_without_wiring_fails(self):
+        # HOM-2008 A1: every domain has a wiring.yaml with a modules: list, also one without a card
+        f = self.files(**{".ai/domains/e/domena.yaml": "domain: e\nservices: []\n"})
+        errs = c.validate_tiers(self.make(f))
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn(".ai/domains/e/wiring.yaml", errs[0])
+        for text in ("domain: e\nevents: []\n", "domain: e\nmodules: a\n", ""):
+            f[".ai/domains/e/wiring.yaml"] = text
+            errs = c.validate_tiers(self.make(f))
+            self.assertEqual(len(errs), 1, errs)
+            self.assertIn("modules:", errs[0])
+        f[".ai/domains/e/wiring.yaml"] = "domain: e\nmodules: []\nevents: []\n"
+        self.assertEqual(c.validate_tiers(self.make(f)), [])
+
+    def test_module_belongs_to_exactly_one_domain(self):
+        # HOM-2008 A2: a module in no modules: list, or in two, is an error
+        errs = c.validate_tiers(self.make(self.files(**{".ai/domains/d/wiring.yaml": "domain: d\nmodules: [a]\n"})))
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("module b is in no", errs[0])
+        errs = c.validate_tiers(self.make(self.files(**{
+            ".ai/domains/e/domena.yaml": "domain: e\nservices: []\n", ".ai/domains/e/card.md": CARD,
+            ".ai/domains/e/wiring.yaml": "domain: e\nmodules: [b]\n"})))
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("module b is in more than one", errs[0])
 
     def test_wiring_names_own_modules_only(self):
         wiring = "events:\n  - name: x.y.done\n    producer: a\n    consumers: [b, c]\n"
