@@ -26,7 +26,8 @@ import tempfile
 HEAD_RE = re.compile(r"^Head: ([0-9a-f]{40})$")
 HARNESS = ".ai/platform/engine/agent-eval/kod"
 HIDDEN = (HARNESS + "/key.json", HARNESS + "/grade.py")
-# sample answers of the cases; stubs, not deleted, so run_checks.py still finds the files (HOM-2031)
+# sample answers of the cases; stubs, not deleted, so run_checks.py still finds the files and
+# the links to their headings (HOM-2031)
 STUBBED = (HARNESS + "/test_grade.py", HARNESS + "/README.md", ".ai/okf/agent-eval.md")
 STUB = "Hidden in an eval case worktree.\n"
 WHO = {"NAME": "eval-glowa", "EMAIL": "eval-glowa@invalid", "DATE": "@0 +0000"}
@@ -90,17 +91,23 @@ def checkout(base, head):
 def hide_key():
     """HOM-1473, HOM-1508: the cases must not find the key or the grader with a search (run d64640ce
     failed S1 on `git grep`). `grade` reads both with `git show`, the tests from the index;
-    skip-worktree keeps the commit, `baza`, status and diff as they are. STUBBED keep their path
-    and front matter only (HOM-2031)."""
-    git("update-index", "--skip-worktree", "--", *HIDDEN, *STUBBED)
+    skip-worktree keeps the commit, `baza`, status and diff as they are. STUBBED keep their path,
+    front matter and headings only (HOM-2031)."""
+    stubbed = [p for p in STUBBED if os.path.exists(p)]
+    git("update-index", "--skip-worktree", "--", *HIDDEN, *stubbed)
     for path in HIDDEN:
         if os.path.exists(path):  # a resumed run checks out again
             os.remove(path)
-    for path in STUBBED:
+    for path in stubbed:
         with open(path, encoding="utf-8") as f:
             text = f.read()
-        front = re.match(r"---\n.*?\n---\n", text, re.S)
-        stub = "# " + STUB if path.endswith(".py") else (front.group(0) if front else "") + STUB
+        if path.endswith(".py"):
+            stub = "# " + STUB
+        else:
+            front = re.match(r"---\n.*?\n---\n", text, re.S)
+            front = front.group(0) if front else ""
+            prose = re.sub(r"(?ms)^```.*?^```", "", text[len(front):])  # `#` in code is no heading
+            stub = front + "".join(h + "\n" for h in re.findall(r"(?m)^#+ .*", prose)) + STUB
         with open(path, "w", encoding="utf-8") as f:
             f.write(stub)
 
