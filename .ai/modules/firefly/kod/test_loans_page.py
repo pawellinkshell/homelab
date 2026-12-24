@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Unit tests for loans_page.py (HOM-1993): python3 .ai/modules/firefly/kod/test_loans_page.py
 All names, numbers and amounts here are made up."""
+import io
 import json
 import os
 import re
@@ -8,6 +9,7 @@ import stat
 import sys
 import tempfile
 import unittest
+import urllib.error
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -151,16 +153,90 @@ def config(*path):
 class LoginOnly(unittest.TestCase):
     def test_every_loans_location_asks_for_the_session(self):
         conf = config("nakladka", "nginx.conf")
-        blocks = re.findall(r"location ([^{]*/homelab/loans[^{]*)\{(.*?)\n    \}", conf, re.S)
+        blocks = re.findall(r"location ([^{]*/homelab/loans/?\s)\{(.*?)\n    \}", conf, re.S)
         self.assertEqual([head.strip() for head, _ in blocks], ["= /homelab/loans", "^~ /homelab/loans/"])
         self.assertEqual(blocks[0][1].strip(), "return 302 /homelab/loans/;")
-        self.assertIn("auth_request /homelab/sesja;", blocks[1][1])
+        self.assertIn("auth_request /homelab/loans-auth;", blocks[1][1])
+        self.assertNotIn("/homelab/sesja", blocks[1][1])
+        self.assertIn("error_page 401 500 = @logowanie;", blocks[1][1])   # 403 stays a 403
         self.assertEqual(conf.count("/srv/loans"), 1)
+        check = re.search(r"location = /homelab/loans-auth \{(.*?)\n    \}", conf, re.S).group(1)
+        self.assertIn("internal;", check)
+        self.assertIn('proxy_set_header Authorization "";', check)
+        self.assertIn("proxy_pass $paragony/loans-auth;", check)
+
+    def test_the_allowed_account_has_no_default(self):
+        service = re.search(r"\n  paragony:\n(.*?)(?=\n  \w|\n\w|\Z)", config("docker-compose.yml"), re.S).group(1)
+        self.assertIn("LOANS_OWNER: ${FIREFLY_OWNER_EMAIL:-}\n", service)
+        self.assertIn("./loans_page.py:/app/loans_page.py:ro", service)
 
     def test_only_the_page_folder_is_mounted_in_the_overlay(self):
         service = re.search(r"\n  nakladka:\n(.*?)(?=\n  \w|\n\w|\Z)", config("docker-compose.yml"), re.S).group(1)
         self.assertNotIn("terms.json", service)
         self.assertEqual(re.findall(r"\./stan\S*", service), ["./stan/nakladka:/dane:ro", "./stan/loans/page"])
+
+
+OWNER = "owner@example.test"
+SESSION = "firefly_iii_session=s; laravel_token=t; XSRF-TOKEN=abc%3D"
+
+
+class FakeResponse(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+
+def firefly(email=None, code=200, body=None):
+    """Stub opener: records each request, answers like /api/v1/about/user."""
+    seen = []
+
+    def opener(req, timeout):
+        seen.append(req)
+        if code != 200:
+            raise urllib.error.HTTPError(req.full_url, code, "x", {}, io.BytesIO(b"{}"))
+        return FakeResponse(body if body is not None else json.dumps({"data": {"attributes": {"email": email}}}).encode())
+    opener.seen = seen
+    return opener
+
+
+class OwnerOnly(unittest.TestCase):
+    def test_the_owner_gets_the_page(self):
+        stub = firefly(" Owner@Example.test ")
+        self.assertEqual(lp.owner_check(SESSION, OWNER, stub), 204)
+        req = stub.seen[0]
+        self.assertTrue(req.full_url.endswith("/api/v1/about/user"))
+        self.assertEqual(req.get_header("X-xsrf-token"), "abc=")
+        self.assertEqual(req.get_header("Cookie"), SESSION)
+        self.assertIsNone(req.get_header("Authorization"))
+
+    def test_agent_e2e_is_denied(self):
+        self.assertEqual(lp.owner_check(SESSION, OWNER, firefly("agent-e2e@lab.home")), 403)
+
+    def test_anonymous_is_denied_without_asking_firefly(self):
+        for cookie in (None, "", "firefly_iii_session=s", "laravel_token=t", "XSRF-TOKEN=abc"):
+            stub = firefly(OWNER)
+            self.assertEqual(lp.owner_check(cookie, OWNER, stub), 401, cookie)
+            self.assertEqual(stub.seen, [])
+
+    def test_a_session_firefly_refuses_is_anonymous(self):
+        for code in (401, 302, 419):
+            self.assertEqual(lp.owner_check(SESSION, OWNER, firefly(code=code)), 401, code)
+
+    def test_no_allowed_account_closes_the_page(self):
+        for allowed in (None, "", "   "):
+            stub = firefly("")
+            self.assertEqual(lp.owner_check(SESSION, allowed, stub), 403, allowed)
+            self.assertEqual(stub.seen, [])
+
+    def test_any_odd_answer_denies(self):
+        for stub in (firefly(code=500), firefly(body=b"<html>"), firefly(body=b'{"data": {}}'), firefly(None), firefly("")):
+            self.assertEqual(lp.owner_check(SESSION, OWNER, stub), 403)
+
+        def down(req, timeout):
+            raise OSError("connection refused")
+        self.assertEqual(lp.owner_check(SESSION, OWNER, down), 403)
 
 
 if __name__ == "__main__":

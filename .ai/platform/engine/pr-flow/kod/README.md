@@ -314,6 +314,8 @@ Zawsze Ty, nawet gdy plik pasuje też do klasy A albo B:
 
 Wyjątek (decyzja D5, [HOM-866](https://linear.app/pawel-linkshell-homelab/issue/HOM-866)): PR tylko z dokumentacją (`automerge.docs_only`: każdy plik, także źródło przeniesienia, jest klasy A i jest kartą `.ai/okf/**/*.md`, plikiem `README.md` w `.ai/` (Twoja decyzja z 2026-12-20, [HOM-1874](https://linear.app/pawel-linkshell-homelab/issue/HOM-1874)) albo plikiem `*.md` poza `.ai/`, bez ścieżek `model-prompt`) nie potrzebuje przebiegu `pr-review`; w dzienniku `review_run: docs-only`. CI, forma i klasy obowiązują dalej.
 
+Odrzucenie recenzji B przez właściciela (kod TOTP, [HOM-1251](https://linear.app/pawel-linkshell-homelab/issue/HOM-1251); linia `<PR> B <sha40> HOM-xx` w pliku roota) dotyczy jednego `head`. Werdykt FAIL kończy przebieg `pr-review-b` jako `failed`, więc `automerge` przyjmuje odrzucenie tylko wtedy, gdy FAIL jest jedynym powodem: kroki przed werdyktem udane, raport pełny, dla tego PR-a i `head`, z wierszem `B<n>` FAIL i bez wiersza `S<n>` FAIL ([HOM-2024](https://linear.app/pawel-linkshell-homelab/issue/HOM-2024)). Każdy inny `failed` blokuje dalej.
+
 Merge jest przypięty do sprawdzonego commita (`gh pr merge --squash --match-head-commit`). Gdy ktoś wypchnie coś po sprawdzeniu, GitHub odrzuci merge.
 
 PR-y klas A i B scala sam `merge-guard`, a `main` ma ochronę gałęzi z wymaganym statusem `merge-guard`: [README merge-guard](../../merge-guard/kod/README.md#recenzja-i-scalenie-bez-właściciela).

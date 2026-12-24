@@ -121,7 +121,8 @@ Kontener `terminy` (`terminy/terminy.py`, sam Python, bez AI) czyta tekst dokume
 
 | Element | Opis |
 |---|---|
-| Pola, konto, widok | `terminy-schemat.py` (Django shell, tworzy tylko to, czego brakuje): 4 pola własne, 3 tagi kroku Claude (`do-claude`, `uzupełnione-claude`, `do-decyzji`, bez automatycznego dopasowania), konto `terminy` bez hasła z uprawnieniami `view_document`, `change_document`, `view_customfield`, `view_documenttype`, `view_tag`, `view_correspondent`, `add_correspondent`, `view_note`, `add_note`; workflow **„Terminy: dostęp do dokumentów”** (wyzwalacz „Dodano dokument”) daje kontu dostęp do dokumentów dodanych przez inne konto; widok **„Terminy otwarte”** dla administratora |
+| Pola, widok | `terminy-schemat.py` (Django shell, tworzy tylko to, czego brakuje): 4 pola własne, 3 tagi kroku Claude (`do-claude`, `uzupełnione-claude`, `do-decyzji`, bez automatycznego dopasowania), tagi i workflow kroku OCR; widok **„Terminy otwarte”** dla administratora |
+| Konto | `terminy` z [`konto-podgladu.py`](konto-podgladu.py) z `KONTO=terminy` (Django shell): bez hasła, z uprawnieniami `view_document`, `change_document`, `view_customfield`, `view_documenttype`, `view_tag`, `view_correspondent`, `add_correspondent`, `view_note`, `add_note`; workflow **„Terminy: dostęp do dokumentów”** (wyzwalacz „Dodano dokument”) daje kontu dostęp do dokumentów dodanych przez inne konto. Każde uruchomienie przywraca te uprawnienia |
 | Token | `/opt/paperless/sekrety/terminy/token` (700/600), montowany tylko do kontenera `terminy`; tam też token subskrypcji Claude `claude` dla kroku Claude |
 | Przebieg | co 10 min (`TERMINY_CO_ILE`): dokumenty bez terminu, jeszcze nieczytane. Pierwszy przebieg obejmuje całe archiwum. Dokument bez tekstu (OCR albo zdejmowanie hasła w toku) wraca w następnym przebiegu |
 | Zapis | `PATCH /api/documents/<id>/` tylko z polami własnymi; pole z wartością nigdy nie jest zmieniane, dokument z ustawionym terminem jest pomijany |
@@ -148,8 +149,9 @@ Kolejność przy wdrożeniu nowej wersji: najpierw `terminy-schemat.py`, potem p
 
 ```bash
 cd /opt/paperless
-# raz: pola, konto, workflow, widok; potem token do pliku (wartość nie trafia na ekran)
+# raz: pola, tagi, workflow OCR, widok; konto z workflow dostępu; potem token do pliku (wartość nie trafia na ekran)
 docker compose exec -T webserver python3 manage.py shell < terminy-schemat.py
+docker compose exec -T -e KONTO=terminy webserver python3 manage.py shell < konto-podgladu.py
 mkdir -p stan sekrety/terminy && chmod 755 stan && chmod 700 sekrety sekrety/terminy
 docker compose exec -T webserver python3 manage.py drf_create_token terminy | grep -o '[0-9a-f]\{40\}' > sekrety/terminy/token
 chmod 600 sekrety/terminy/token
