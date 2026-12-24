@@ -4,7 +4,7 @@ description: Read-only Caddy gate through which agents read Immich, Paperless, t
 domain: platform
 code_refs: [.ai/platform/engine/bramka/kod/**, .ai/platform/engine/zapora-agentow/kod/**, .ai/platform/services/smoke/kod/smoke.py, .ai/platform/services/smoke/kod/zapora.py, .ai/platform/engine/bramka/agent/events.yaml, .ai/platform/engine/bramka/agent/invariants.yaml, .ai/platform/engine/bramka/agent/agent.yaml]
 docs: [.ai/platform/engine/bramka/kod/README.md, .ai/modules/pocket-id/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T21:30:34Z}
+generated: {by: claude-code/homelab, at: 2026-12-24T00:41:56Z}
 stale_after: "2027-02-11"
 ---
 # Agent gate (bramka podglądu)
@@ -43,7 +43,7 @@ Agent files (`agent.yaml`, `events.yaml`, `invariants.yaml`) sit in `agent/` nex
 - Never ship `.env`/`.pem` through the manifest; inline public certs.
 
 ## Check
-- `python3 .ai/platform/services/smoke/kod/smoke.py bramka`: read ✅ per service, write blocked ✅ (403 with the gate mark), `ha-admin odczyt`/`dozwolone` (⏭️ without HA_ADMIN_TOKEN), `poza listą` 400/403 with the mark.
+- `python3 .ai/platform/services/smoke/kod/smoke.py bramka`: read ✅ per service, write blocked ✅ (403 with the gate mark), `ha-admin odczyt`/`dozwolone` (⏭️ without HA_ADMIN_TOKEN), `poza listą` 400/403 with the mark. The four :8206 checks run from CT 103 only; elsewhere (CT 104) they are ⏭️ because `104.fw` refuses :8206 (HOM-354, HOM-1939).
 - `ssh pve-op status 108 bramka.service`, `ssh pve-op logs 108 bramka.service`; `curl -s http://192.168.51.25:8200/zdrowie`.
 
 - Beszel agent (HOM-562): `beszel-agent` `192.168.51.25:45876` (hub key only; `KEY=` in `/usr/local/lib/bramka/beszel-agent.env`, owner-made, outside the repo) + `beszel-proxy` (read-only Docker, internal network `obrazy`). The key file must exist before deploy: without `KEY` the agent crash-loops and the deploy fails.
