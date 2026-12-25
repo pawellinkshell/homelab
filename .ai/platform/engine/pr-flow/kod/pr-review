@@ -136,6 +136,9 @@ import etykiety as _etykiety  # noqa: E402  HOM-1892: shared label refresh
 import ewaluacja_pr  # noqa: E402  HOM-788: the pre-merge eval of a model-prompt PR
 import rejestr  # noqa: E402  HOM-659: Orca run registry
 
+sys.path.append(os.path.dirname(_kod("checks", "public_text.py")))
+import public_text  # noqa: E402  HOM-2029: the repo is public
+
 GH = os.environ.get("PR_REVIEW_GH", os.path.expanduser("~/.local/bin/gh"))
 ETYKIETY = os.environ.get("PR_ETYKIETY_BIN", os.path.join(os.path.dirname(os.path.realpath(__file__)), "pr-etykiety"))
 WORKFLOW = "pr-review"
@@ -222,7 +225,7 @@ def set_status(sha, state, description, url=None):
     if not re.fullmatch(r"[0-9a-f]{40}", sha or ""):
         return
     args = [GH, "api", "-X", "POST", "repos/{owner}/{repo}/statuses/" + sha, "-f", "state=" + state,
-            "-f", "context=" + STATUS_CONTEXT, "-f", "description=" + description[:140]]
+            "-f", "context=" + STATUS_CONTEXT, "-f", "description=" + public_text.safe(description)[:140]]
     if url:
         args += ["-f", "target_url=" + url]
     r = subprocess.run(args, capture_output=True, text=True)
@@ -1052,13 +1055,16 @@ def report(run_id, comment=True, if_done=False):
         ", kroki bez kosztu: %d" % missing if missing else "")
     name = "Orca"
     template = marker(run)
-    body = ("**%s: %s** (przebieg `%s`, commit `%s`, koszt %s)\n\n%s\n\n%s"
+    head = ("**%s: %s** (przebieg `%s`, commit `%s`, koszt %s)\n\n"
             % ("Druga recenzja %s (klasa B)" % name if WORKFLOW == SECOND_WORKFLOW else "Recenzja " + name,
-               "PASS" if verdict == "pass" else "FAIL", run["id"][:8], sha[:7], usd, text,
-               template.format(run=run["id"], sha=sha, verdict=verdict)))
+               "PASS" if verdict == "pass" else "FAIL", run["id"][:8], sha[:7], usd))
+    tail = "\n\n" + template.format(run=run["id"], sha=sha, verdict=verdict)
+    body = head + text + tail
     url = None
     if comment and number:
-        url = post_comment(number, sha, body, template)
+        # HOM-2029: a match withholds the text only; header, verdict and marker stay, so the round counts once
+        url = post_comment(number, sha, public_text.safe(
+            body, head, "\n\nPełny tekst: `pr-review --result %s --no-comment`" % run["id"] + tail), template)
     set_status(sha, "success" if verdict == "pass" else "failure",
                "%s (przebieg %s, koszt %s)" % ("PASS" if verdict == "pass" else "FAIL S2" if stop else "FAIL",
                                                run["id"][:8], usd),

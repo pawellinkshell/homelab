@@ -68,18 +68,17 @@ def check(body, head):
         raise ValueError("head SHA must be 40 hex characters, got %r" % head)
     errors = []
     for para in paragraphs(body):
-        found = claims(para)
-        if not found:
+        if not claims(para):
             continue
         shas = [s.lower() for s in HEX.findall(para) if not s.isdigit()]
         if any(head.startswith(s) for s in shas):
             continue
-        older = ", ".join(sorted(set(shas)))
+        older = ", ".join(sorted({s[:7] for s in shas}))
         why = ("podaje inny commit (%s), nie głowę PR %s" % (older, head[:7]) if shas
                else "nie podaje SHA głowy PR %s" % head[:7])
-        errors.append("Opis PR twierdzi „%s”, ale akapit %s. Po nowym commicie takie "
+        errors.append("Opis PR mówi o zielonym CI, ale akapit %s. Po nowym commicie takie "
                       "twierdzenie jest fałszywe: dopisz SHA głowy albo usuń stan CI z opisu "
-                      "(wynik pokazują sprawdzenia PR; zasada M5, HOM-526)." % (found[0], why))
+                      "(wynik pokazują sprawdzenia PR; zasada M5, HOM-526)." % why)  # no text of the body: the log is public (HOM-2029)
     return errors
 
 

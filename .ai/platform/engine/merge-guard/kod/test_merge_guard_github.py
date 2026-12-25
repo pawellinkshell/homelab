@@ -632,6 +632,41 @@ class Reporting(unittest.TestCase):
         self.reporter().tick([(f, d, row)], [1])
         self.assertNotIn("issues", [k for _, k in self.run.kinds()])
 
+    def test_match_is_withheld_and_written_once(self):
+        """HOM-2029: owner data never leaves, the state and the markers do, and no tick repeats the write."""
+        value = "1 234,56 zł"
+        real = gr.checklist_body
+        with mock.patch.object(gr, "checklist_body", lambda *a: real(*a) + "\n" + value):
+            f, d, row = item()
+            self.reporter().tick([(f, d, row)], [1])
+            comment = next(b["body"] for m, p, b in self.run.calls if p.startswith("issues"))
+            self.assertNotIn(value, json.dumps(self.run.calls, ensure_ascii=False))
+            self.assertIn(gr.CHECKLIST_MARKER, comment)
+            self.assertIn("Treść wstrzymana (HOM-2029): kwota", comment)
+            self.run.calls.clear()
+            f = Facts(**{**f.__dict__, "checklist_id": 55, "checklist_body": comment})
+            for _ in range(2):  # the report file is lost too: only the comment on GitHub is compared
+                os.unlink(self.path)
+                self.reporter().tick([(f, d, row)], [1])
+            self.assertFalse([p for _, p, _ in self.run.calls if p.startswith("issues")])
+
+    def test_every_text_field_of_a_write_is_filtered(self):
+        w = gr.Writer("/fake/gh", run=self.run)
+        sha = "a" * 40
+        w.call("POST", "statuses/" + sha, {"state": "success", "description": "koszt 1 234,56 zł"})
+        w.call("POST", "check-runs", {"name": "merge-guard", "head_sha": sha,
+                                      "output": {"title": "1 234,56 zł", "summary": "umowa nr 98/7654/X"}})
+        status, run = (b for _, _, b in self.run.calls)
+        self.assertEqual((status["state"], status["description"]),
+                         ("success", "Treść wstrzymana (HOM-2029): kwota (wiersz 1)"))
+        self.assertEqual((run["name"], run["head_sha"]), ("merge-guard", sha))
+        self.assertIn("kwota (wiersz 1)", run["output"]["title"])
+        self.assertIn("numer umowy (wiersz 1)", run["output"]["summary"])
+        self.assertNotIn("98/7654", run["output"]["summary"])
+        clean = {"body": gr.K5_MARKER + "\nkoszt $1.25, 1 234 tokenów"}
+        w.call("POST", "issues/1/comments", clean)
+        self.assertEqual(self.run.calls[-1][2], clean)
+
     def test_a_deleted_comment_is_written_again_once(self):
         run = Recorder(fail={("PATCH", "issues/comments/"): (404, "Not Found")})
         r = self.reporter(run)
