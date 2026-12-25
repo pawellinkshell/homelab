@@ -3,12 +3,12 @@ type: Module
 description: Module iphone-kopia - the evening encrypted iPhone backup (idevicebackup2 over the USB cable) in CT 201 on the ASUS, its PBS history host/iphone-auto and the HA alert; context backup of data-continuity.
 code_refs: [.ai/modules/iphone-kopia/kod/**, .ai/infra/compute/iphone-kopia/kod/**]
 docs: [.ai/modules/iphone-kopia/kod/README.md, .ai/platform/services/nightly-backup/kod/README.md, .ai/domains/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-24T20:02:52Z}
+generated: {by: claude-code/homelab, at: 2026-12-25T14:42:52Z}
 stale_after: "2027-03-04"
 ---
 # Module: iphone-kopia
 
-Tier 2 module of domain [data-continuity](okf:domains/data-continuity) (context `backup`): a full encrypted iPhone backup every evening instead of iCloud Backup (HOM-120); photos are in Immich, this holds the rest. Host: CT 201 on the ASUS ([compute](okf:infra/compute/iphone-kopia), [node](okf:infra/nodes/asus)). Computed facts: [generated.md](@/generated.md); agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md); procedure: [night-check](@/skills/night-check/SKILL.md). Sources in brackets.
+Tier 2 module of domain [data-continuity](okf:domains/data-continuity) (context `backup`): a full encrypted iPhone backup every evening instead of iCloud Backup (HOM-120); photos are in Immich, this holds the rest. Host: CT 201 on the ASUS ([compute](okf:infra/compute/iphone-kopia), [node](okf:infra/nodes/asus)). Computed facts: [generated.md](@/generated.md); agent: shared caretaker with [agent.yaml](@/agent/agent.yaml); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md); procedure: [night-check](@/skills/night-check/SKILL.md). Sources in brackets.
 
 ## Facts
 - State: live, read on the ASUS 2026-12-06: CT 201 running, timer active; phone paired 2026-11-15 per HOM-120 (not re-checked); first full backup not recorded (HOM-120 steps 7-12 open); evening mode decided by the owner 2026-11-23, code HOM-1966 (install on the ASUS pending); CT systemd fault fixed with `nesting=1` 2026-12-21 (HOM-1147). [HOM-1099; HOM-120; `.ai/platform/services/nightly-backup/kod/README.md`; compute card]

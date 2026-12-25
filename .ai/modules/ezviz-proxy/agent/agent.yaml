@@ -7,7 +7,7 @@ kind: service
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/modules/ezviz-proxy/agent/AGENT.md
+  - .ai/platform/standards/agent-factory/CARETAKER.md   # shared caretaker (HOM-2003)
   - .ai/modules/ezviz-proxy/card.md
   - .ai/modules/ezviz-proxy/deploy/DEPLOY.md
 reference:   # read on demand, not pasted into the prompt (HOM-1989)
@@ -29,3 +29,4 @@ never:
   - publish a port of the proxy itself
   - change the doorbell settings in the EZVIZ app
   - print values from .env or data/ezviz_token.json (logs, Linear, PR)
+  - log in to the EZVIZ account (owner, skill account-login)

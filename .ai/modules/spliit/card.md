@@ -3,12 +3,12 @@ type: Module
 description: Module spliit - shared-cost settlement with the partner (Spliit, Postgres, nginx overlay, Tailscale sidecar) in CT 101, context finance of papers-and-money.
 code_refs: [.ai/modules/spliit/kod/**]
 docs: [.ai/modules/spliit/kod/README.md, .ai/infra/nodes/network/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-25T02:25:02Z}
+generated: {by: claude-code/homelab, at: 2026-12-25T14:42:52Z}
 stale_after: "2027-03-04"
 ---
 # Module: spliit
 
-Tier 2 module of domain [papers-and-money](okf:domains/papers-and-money) (context `finance`): who paid for what and who owes whom; the source of truth for the partner's share. Host: CT 101 `docker` ([compute](okf:infra/compute/docker)). Computed facts: [generated.md](@/generated.md); agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Sources in brackets.
+Tier 2 module of domain [papers-and-money](okf:domains/papers-and-money) (context `finance`): who paid for what and who owes whom; the source of truth for the partner's share. Host: CT 101 `docker` ([compute](okf:infra/compute/docker)). Computed facts: [generated.md](@/generated.md); agent: shared caretaker with [agent.yaml](@/agent/agent.yaml); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Sources in brackets.
 
 ## Facts
 - Stack `spliit` in `/opt/spliit`: `db` (Postgres 18, data `./pgdata`), `app` (Spliit, user `1000:1000`, no published port), `nakladka` (nginx in front of `app`), `tailscale` (node `rozliczenia`). [`.ai/modules/spliit/kod/docker-compose.yml`; `.ai/modules/spliit/kod/manifest.json`]

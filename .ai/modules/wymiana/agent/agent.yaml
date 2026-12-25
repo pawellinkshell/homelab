@@ -8,7 +8,7 @@ kind: service
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/modules/wymiana/agent/AGENT.md
+  - .ai/platform/standards/agent-factory/CARETAKER.md   # shared caretaker (HOM-2003)
   - .ai/modules/wymiana/card.md
   - .ai/modules/wymiana/deploy/DEPLOY.md
 reference:   # read on demand, not pasted into the prompt (HOM-1989)
@@ -32,3 +32,4 @@ never:
   - change ts-config/serve.json without an owner-merged PR
   - read or print .env or admin-password
   - open, move or delete the exchanged files
+  - create shares

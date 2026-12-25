@@ -3,12 +3,12 @@ type: Module
 description: Module pytania - stack in CT 101 that gives Home Assistant a Claude conversation agent (fake Ollama API, tool takeovers, daily limit, cost log) and Parakeet speech to text, context voice of home.
 code_refs: [.ai/modules/pytania/kod/**]
 docs: [.ai/modules/pytania/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-25T01:07:18Z}
+generated: {by: claude-code/homelab, at: 2026-12-25T14:42:52Z}
 stale_after: "2027-03-04"
 ---
 # Module: pytania
 
-Tier 2 module of domain [home](okf:domains/home) (context `voice`, „Asystent głosowy”): free questions and unknown commands from Home Assistant's Assist, answered by Claude on the owner's subscription, plus speech to text for any sentence. Host: CT 101 `docker` ([compute](okf:infra/compute/docker)); HA itself is VM 100 ([compute](okf:infra/compute/homeassistant)). Computed facts: [generated.md](@/generated.md); agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Sources in brackets.
+Tier 2 module of domain [home](okf:domains/home) (context `voice`, „Asystent głosowy”): free questions and unknown commands from Home Assistant's Assist, answered by Claude on the owner's subscription, plus speech to text for any sentence. Host: CT 101 `docker` ([compute](okf:infra/compute/docker)); HA itself is VM 100 ([compute](okf:infra/compute/homeassistant)). Computed facts: [generated.md](@/generated.md); agent: shared caretaker with [agent.yaml](@/agent/agent.yaml); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Sources in brackets.
 
 ## Facts
 - Stack `pytania` in `/opt/pytania`, LAN only: `claude` (container `pytania`, `serwer.py`, stdlib, `192.168.51.12:11434`) and `whisper` (`rhasspy/wyoming-whisper`, `--stt-library sherpa`, model Parakeet TDT 0.6B v3 int8, `pl`, 4 threads, Wyoming `192.168.51.12:10301`, 2 GB limit). [`.ai/modules/pytania/kod/docker-compose.yml`]

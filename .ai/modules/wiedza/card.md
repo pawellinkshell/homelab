@@ -3,12 +3,12 @@ type: Module
 description: Module wiedza - the knowledge page that shows every OKF card as a graph and a reader, built from origin/main in CT 103 and served read-only by nginx in CT 101, context observation of foundations; stack wiedza, deployed automatically.
 code_refs: [.ai/modules/wiedza/kod/**]
 docs: [.ai/modules/wiedza/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-25T02:25:02Z}
+generated: {by: claude-code/homelab, at: 2026-12-25T14:42:52Z}
 stale_after: "2027-03-04"
 ---
 # Module: wiedza
 
-Tier 2 module of domain [foundations](okf:domains/foundations) (context `observation`, coordinator's choice 2026-12-09, HOM-1116): a read model of the agents' knowledge cards for people and the agent browser, no domain events; maintenance agent: [AGENT.md](@/agent/AGENT.md). Built on [claude](okf:infra/compute/claude) (CT 103), served from [docker](okf:infra/compute/docker) (CT 101). Generator detail (what becomes a node, an edge, a trust mark) stays in card [wiedza](../../okf/wiedza.md). Computed facts: [generated.md](@/generated.md); runner contract: [module.yaml](@/module.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Sources in brackets.
+Tier 2 module of domain [foundations](okf:domains/foundations) (context `observation`, coordinator's choice 2026-12-09, HOM-1116): a read model of the agents' knowledge cards for people and the agent browser, no domain events; maintenance agent: shared caretaker with [agent.yaml](@/agent/agent.yaml). Built on [claude](okf:infra/compute/claude) (CT 103), served from [docker](okf:infra/compute/docker) (CT 101). Generator detail (what becomes a node, an edge, a trust mark) stays in card [wiedza](../../okf/wiedza.md). Computed facts: [generated.md](@/generated.md); runner contract: [module.yaml](@/module.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Sources in brackets.
 
 ## Facts
 - Two parts: the build `wiedza-budowa` in CT 103 (component `claude`, timer at :07 and :37) and the stack `wiedza` in CT 101 `/opt/wiedza`, which only serves files. [`.ai/modules/wiedza/kod/docker-compose.yml` header; `.ai/modules/wiedza/kod/README.md` „Jak to działa”]

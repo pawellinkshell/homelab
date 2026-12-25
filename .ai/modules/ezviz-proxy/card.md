@@ -3,12 +3,12 @@ type: Module
 description: Module ezviz-proxy - EZVIZ DP2C doorbell live view in CT 101 (pyezvizapi cloud proxy + go2rtc web player with a password), context automation of home.
 code_refs: [.ai/modules/ezviz-proxy/kod/**]
 docs: [.ai/modules/ezviz-proxy/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-25T02:25:02Z}
+generated: {by: claude-code/homelab, at: 2026-12-25T14:42:52Z}
 stale_after: "2027-03-04"
 ---
 # Module: ezviz-proxy
 
-Tier 2 module of domain [home](okf:domains/home) (context `automation`, „Automatyka”): the doorbell picture for the Homepage tile. Host: CT 101 `docker` ([compute](okf:infra/compute/docker)); HA is VM 100 ([compute](okf:infra/compute/homeassistant)). Computed facts: [generated.md](@/generated.md); agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Sources in brackets.
+Tier 2 module of domain [home](okf:domains/home) (context `automation`, „Automatyka”): the doorbell picture for the Homepage tile. Host: CT 101 `docker` ([compute](okf:infra/compute/docker)); HA is VM 100 ([compute](okf:infra/compute/homeassistant)). Computed facts: [generated.md](@/generated.md); agent: shared caretaker with [agent.yaml](@/agent/agent.yaml); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Sources in brackets.
 
 ## Facts
 - The doorbell (CS-DP2C, battery, Wi-Fi) has no RTSP or ONVIF; the picture comes only from the EZVIZ cloud (VTM). [README intro]

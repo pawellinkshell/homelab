@@ -7,7 +7,7 @@ kind: service
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/modules/beets/agent/AGENT.md
+  - .ai/platform/standards/agent-factory/CARETAKER.md   # shared caretaker (HOM-2003)
   - .ai/modules/beets/card.md
   - .ai/modules/beets/deploy/DEPLOY.md
 reference:   # read on demand, not pasted into the prompt (HOM-1989)
