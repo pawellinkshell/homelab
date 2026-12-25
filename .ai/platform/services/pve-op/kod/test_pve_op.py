@@ -26,6 +26,7 @@ _loader = importlib.machinery.SourceFileLoader("pve_op", os.path.join(HERE, "pve
 _spec = importlib.util.spec_from_loader("pve_op", _loader)
 po = importlib.util.module_from_spec(_spec)
 _loader.exec_module(po)
+LOCK_WAIT_S = po.LOCK_WAIT_S             # the real limit; MainBase shortens it for the tests
 
 POL = po.load_policy(os.path.join(HERE, "policy.toml"))
 KOD = ".ai/platform/services/pve-op/kod"  # this folder in the repo (HOM-1793)
@@ -1651,6 +1652,30 @@ class Drift(DeployBase):
         with mock.patch.object(po, "git", side_effect=denied):
             self.assertEqual(self.main("drift", "json")[0], 1)
         self.assertEqual(len(n), 1)                                 # not retried
+
+    def test_fetch_retries_a_timeout_within_the_lock_wait(self):
+        """HOM-687: a hung git fetch is retried like a DNS error; the last timeout is exit 124."""
+        real, spent, hangs = po.run, [], 2
+
+        def hung(argv, timeout, *a, **kw):
+            if "fetch" in argv:
+                spent.append(timeout)
+                if len(spent) <= hangs:
+                    raise po.subprocess.TimeoutExpired(argv, timeout)
+            return real(argv, timeout, *a, **kw)
+        self.ur_commit()
+        with mock.patch.object(po, "run", side_effect=hung), \
+                mock.patch.object(po, "SLEEP", spent.append):
+            data, _ = self.rows()
+            self.assertEqual(len(data["commit"]), 40)
+            spent.clear()
+            hangs = 99
+            rc, out = self.main("drift", "json")
+        self.assertEqual(rc, 124, out)
+        self.assertIn("timeout: git", out)
+        self.assertIn("fetch", out)
+        self.assertEqual(len(spent), 5)                             # 3 tries, 2 waits
+        self.assertLess(sum(spent), LOCK_WAIT_S)                    # a waiting call outlives it
 
 
 
