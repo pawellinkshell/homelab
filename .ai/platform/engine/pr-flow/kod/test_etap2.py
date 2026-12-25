@@ -242,6 +242,23 @@ class RulesTest(unittest.TestCase):
                  {"filename": ".ai/modules/spliit/kod/README.md"}, {"filename": "deploy/jellyfin/x.yml"}]
         self.assertEqual(et.deploy_targets(files), ["homepage", "jellyfin"])
 
+    def test_jev_measurement_data_alone_needs_no_deploy_plan(self):
+        """HOM-2052 A1-A3: only .ai/platform/engine/jev/kod/data/<name>.jsonl is no deploy target, path by path."""
+        jev = ".ai/platform/engine/jev/kod/"
+        data = {"filename": jev + "data/x.jsonl"}
+        moved = {"filename": jev + "data/y.jsonl", "previous_filename": jev + "data/x.jsonl"}
+        self.assertEqual(et.deploy_targets([data, moved]), [])
+        self.assertFalse(et.plan("", [data], "B")["wymagany"])
+        self.assertEqual(et.deploy_targets([data, {"filename": "deploy/homepage/a.yaml"}]), ["homepage"])
+        for name in ("measure.py", "data/x.py", "data/x.json", "data/sub/x.jsonl", "data/x.jsonl.py", "data/x.jsonl\n",
+                     "data/.jsonl", "results/x.jsonl", "x.jsonl"):
+            other = {"filename": jev + name}
+            self.assertEqual(et.deploy_targets([data, other]), ["jev"], name)
+            self.assertFalse(et.plan("", [data, other], "B")["ok"], name)
+            # a rename is judged by both of its names
+            self.assertEqual(et.deploy_targets([dict(data, previous_filename=jev + name)]), ["jev"], name)
+        self.assertEqual(et.deploy_targets([{"filename": ".ai/platform/engine/tokens/kod/data/x.jsonl"}]), ["tokens"])
+
     def test_an_html_comment_marker_inside_a_code_span_is_literal_text(self):
         """HOM-1143 B5 (run 1834f2b61fe3): GitHub shows a comment marker in a code span as text, so the span is no command."""
         bad = "`ssh<!--note-->pve-op app-diff homepage`"

@@ -226,6 +226,44 @@ class FindingsTest(unittest.TestCase):
         files = [mod(".ai/modules/jellyfin/" + n) for n in names]
         self.assertEqual(rb.findings(files, reader(), ["homepage"]), [])
 
+    JEV = ".ai/platform/engine/jev/kod/"
+
+    def test_jev_measurement_data_needs_no_write_paths(self):  # HOM-2052 A1
+        data = mod(self.JEV + "data/x.jsonl")
+        moved = mod(self.JEV + "data/y.jsonl", status="renamed", previous_filename=data["filename"])
+        self.assertEqual(rb.findings([data, moved], reader(), ["homepage"]), [])
+
+    def test_other_jev_files_still_need_write_paths(self):  # HOM-2052 A2, A3
+        data = mod(self.JEV + "data/x.jsonl")
+        for name in ("measure.py", "data/x.py", "data/x.json", "data/sub/x.jsonl", "data/x.jsonl.py", "data/x.jsonl\n",
+                     "data/.jsonl", "results/x.jsonl", "x.jsonl"):
+            miss = ["K3 no agent has %s in write_paths" % (self.JEV + name)]
+            self.assertEqual(rb.findings([data, mod(self.JEV + name)], reader(), ["homepage"]), miss)
+            moved = dict(data, status="renamed", previous_filename=self.JEV + name)
+            self.assertEqual(rb.findings([moved], reader(), ["homepage"]), miss)
+        other = ".ai/platform/engine/tokens/kod/data/x.jsonl"
+        self.assertEqual(rb.findings([mod(other)], reader(), ["homepage"]), ["K3 no agent has %s in write_paths" % other])
+
+    def test_a_clean_stack_move_to_jev_data_is_judged_by_its_source(self):  # HOM-2052 A3: the target is not judged
+        moved = mod(self.JEV + "data/x.jsonl", status="renamed", previous_filename="deploy/jev/x.py")
+        with mock.patch.object(rb, "content_free", return_value=True):
+            self.assertTrue(rb.stack_move(moved))
+            self.assertEqual(rb.findings([moved], reader(), ["homepage"]), ["K3 no agent has deploy/jev/x.py in write_paths"])
+
+    def test_jev_measurement_data_keeps_owner_and_secret_checks(self):  # HOM-2052 A4
+        data = self.JEV + "data/x.jsonl"
+        out = rb.findings([mod(data, "@@ -1 +1 @@\n+%s\n" % TOKEN)], reader(), ["homepage"])
+        self.assertEqual([x.split(" in ")[0].split()[0] for x in out], ["K2"], out)
+        self.assertNotIn(TOKEN, out[0])
+        owners = CODEOWNERS + "\n/%s @owner\n" % data
+        self.assertEqual(rb.findings([mod(data)], reader(**{".github/CODEOWNERS": owners}), ["homepage"]),
+                         ["K1 owner file (CODEOWNERS): %s" % data])
+
+    def test_jev_data_pattern_is_the_one_of_stage_2(self):  # HOM-2052: both files run alone, so each has its copy
+        line = [x for x in SCRIPT.read_text().splitlines() if x.startswith("JEV_DATA = ")]
+        self.assertEqual(len(line), 1)
+        self.assertIn(line[0], (HERE / "etap2").read_text().splitlines())
+
     def test_live_agents_cover_audit_and_kontekst_test(self):  # HOM-2024 A1, live agent.yaml files
         root = HERE.parents[4]
         wp = rb.write_paths(lambda p: (root / p).read_text() if (root / p).is_file() else None,
