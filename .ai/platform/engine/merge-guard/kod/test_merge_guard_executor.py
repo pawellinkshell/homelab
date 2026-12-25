@@ -1169,6 +1169,7 @@ class BehindMainSync(unittest.TestCase):
         self.executor = ex.Executor(ex.state_path(os.path.join(tmp.name, "decisions.jsonl")),
                                     gh="/usr/bin/gh", run=self.gh_run, clock=lambda: self.now,
                                     out=lambda *_: None)
+        self.executor._pull = lambda n: {"merged": False}  # never the live PR #5 (HOM-1951)
 
     def gh_run(self, argv, **kw):
         ex.check_exec(argv)
