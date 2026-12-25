@@ -4,7 +4,7 @@ description: Engine part pr-flow - the path of a PR from CI to merge and deploy 
 domain: agent-factory
 code_refs: [.ai/platform/engine/pr-flow/kod/**]
 docs: [.ai/platform/standards/handoff/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-24T02:15:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-25T12:13:14Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: pr-flow (merge-guard and the PR path)
@@ -15,7 +15,7 @@ Part of [engine](../card.md). Runs in [claude](okf:infra/compute/claude) (CT 103
 - Path: issue with „Kryteria akceptacji” → PR (`Closes HOM-xx`) → CI → review → merge → deploy of class B → handoff. [card agent-workflow]
 - merge-guard (`merge-guard.service` in CT 103) runs every open PR: one next action per head, A and B merged through `automerge`, class B deploy followed, class C left to the owner. The only switch is the fuse `SHADOW_MODE=all`. [card merge-guard]
 - Every open PR gets the commit status `merge-guard` and one checklist comment. [card merge-guard]
-- Review: `.ai/platform/engine/pr-flow/kod/pr-review` starts the review run (Orca by default), grades A rows and rules, at most 5 runs per PR, never twice on one SHA. [cards [pr-review](../../../okf/pr-review.md), orca; `CLAUDE.md` „Changes to the repo”]
+- Review: `.ai/platform/engine/pr-flow/kod/pr-review` starts the review run (Orca by default), grades A rows and rules, at most 5 runs per PR, never twice on one SHA; later runs of either review are incremental to that review's own previous run (review B since HOM-734). [cards [pr-review](../../../okf/pr-review.md), orca; `CLAUDE.md` „Changes to the repo”]
 - merge-guard budget: `MAX_ROUNDS` 6 burned rounds per PR (HOM-1252), then it escalates to the owner; extra rounds up to 11 in total. [card merge-guard]
 - Merge classes A/B/C come from the changed paths in `.ai/platform/engine/pr-flow/kod/klasy.json` (`.github/CODEOWNERS` generated from it); merge only through `.ai/platform/engine/pr-flow/kod/automerge` or the owner. [card agent-workflow; `CLAUDE.md` „Changes to the repo”]
 - A review B FAIL ends its run `failed`; the owner's dismissal (root file, one line per PR and head) passes it in `automerge` only when the verdict is the sole reason (HOM-2024). [card [pr-review](../../../okf/pr-review.md)]

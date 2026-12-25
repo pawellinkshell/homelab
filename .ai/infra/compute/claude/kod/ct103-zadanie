@@ -7,7 +7,7 @@ set -u
 WT="${CT103_WORKTREE:-$HOME/homelab/.claude/worktrees/main-ro}"
 MAIN="$HOME/homelab"
 
-usage() { echo "usage: ct103-zadanie {node-update|modules-weekly|zdarzenia-hostow|pojemnosc|owner-inbox|higiena|macierz-stan|macierz-replay|metryki|langfuse|sprzatanie|lista}" >&2; exit 2; }
+usage() { echo "usage: ct103-zadanie {node-update|modules-weekly|zdarzenia-hostow|pojemnosc|owner-inbox|higiena|macierz-stan|macierz-replay|metryki|langfuse|sprzatanie|tokeny-claude|lista}" >&2; exit 2; }
 [ $# -eq 1 ] || usage
 
 # Bring the worktree to origin/main; one updater at a time. A failed update keeps the
@@ -24,7 +24,7 @@ odswiez() {
 
 case "$1" in
   lista) sed -n 's/^  \([a-z-]*\)) *cd .*/\1/p' "$0"; exit 0 ;;
-  node-update|modules-weekly|zdarzenia-hostow|pojemnosc|owner-inbox|higiena|macierz-stan|macierz-replay|metryki|langfuse|sprzatanie) ;;
+  node-update|modules-weekly|zdarzenia-hostow|pojemnosc|owner-inbox|higiena|macierz-stan|macierz-replay|metryki|langfuse|sprzatanie|tokeny-claude) ;;
   *) usage ;;
 esac
 mkdir -p "$HOME/.cache" "$HOME/.local/state/homelab"
@@ -44,5 +44,6 @@ case "$1" in
   higiena)          cd "$WT" && { H=.ai/platform/engine/higiena/kod; "$H/higiena" cykl; a=$?; "$(kod platform/engine/pr-flow pr-etykiety)" --uzgodnij; c=$?; python3 "$H/po_scaleniu.py" cykl; b=$?; b=$(( c > b ? c : b )); .ai/platform/engine/orca/kod/promocja-uwag cykl; c=$?; b=$(( c > b ? c : b )); exit $(( a > b ? a : b )); } ;;
   metryki)          cd "$WT" && exec "$(kod platform/engine/ledger zdarzenie)" metryki --tydzien --opublikuj ;;
   sprzatanie)       cd "$WT" && { S="$(kod platform/engine/handoff sprzataj)"; "$S" zdalne --wykonaj; a=$?; "$S" wszystko --wykonaj; b=$?; exit $(( a > b ? a : b )); } ;;
+  tokeny-claude)    cd "$WT" && exec "$(kod platform/services/vaultwarden tokeny-claude)" ;;
   langfuse)         cd "$WT" && { "$(kod platform/engine/langfuse langfuse-import)"; a=$?; "$(kod platform/engine/langfuse langfuse-zrodla)" wszystko; b=$?; "$(kod platform/engine/langfuse langfuse-oceny)"; c=$?; m=$(( a > b ? a : b )); exit $(( m > c ? m : c )); } ;;
 esac

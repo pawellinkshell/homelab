@@ -824,6 +824,40 @@ class Pass(unittest.TestCase):
         self.assertEqual(st["czeka"], {})
         self.assertTrue(dict(fake.comments())["55"].startswith("⚠️"))
 
+    def test_match_in_smoke_output_is_withheld(self):
+        """HOM-2029: the first line stays, so merge-guard still reads the result; the output does not go out."""
+        value = "1 234,56 zł"
+        for body in ("❌ `renowacja`: `jellyfin` po wdrożeniu nie przeszedł testu działania, wycofany. Zadanie: https://l/HOM-900.",
+                     "✅ `renowacja`: `jellyfin` wdrożony, test działania w porządku."):
+            fake = FakeGH([], {})
+            with mock.patch.object(r, "gh", side_effect=fake):
+                r.comment(40, body + r.block("saldo " + value), False)
+                r.comment(41, body + r.block("ok 12/12"), False)
+            sent, clean = (b for _, b in fake.comments())
+            self.assertNotIn(value, sent)
+            self.assertIn("Treść wstrzymana (HOM-2029): kwota (wiersz ", sent)
+            self.assertIsNotNone(wdrozenie.verdict(clean))
+            self.assertEqual(wdrozenie.verdict(sent), wdrozenie.verdict(clean))
+            self.assertEqual(clean, body + r.block("ok 12/12"))
+
+    def test_match_in_status_is_withheld(self):
+        fake = FakeGH([], {})
+        with mock.patch.object(r, "gh", side_effect=fake):
+            r.status("a" * 40, "failure", "umowa nr 98/7654/X", False)
+        sent = str(fake.posts)
+        self.assertIn("Treść wstrzymana (HOM-2029): numer umowy (wiersz 1)", sent)
+        self.assertIn("failure", sent)
+        self.assertNotIn("98/7654", sent)
+
+    def test_match_in_revert_pr_sends_nothing(self):
+        value = "1 234,56 zł"
+        fake = FakeGH([], {"c1": ["deploy/homepage/docker-compose.yml"]})
+        with mock.patch.object(r, "gh", side_effect=fake), self.assertRaises(r.Fail) as e:
+            r.revert_pr("homepage " + value, {"commits": ["c1"], "prs": [40]}, "head", False)
+        self.assertEqual(fake.posts, [])
+        self.assertIn("kwota (wiersz 1)", str(e.exception))
+        self.assertNotIn(value, str(e.exception))
+
     def test_no_revert_pr_when_files_changed_since(self):
         entry = {"prs": [1], "commits": ["c1"], "files": []}
         fake = FakeGH([], {"c1": ["deploy/homepage/docker-compose.yml"]})

@@ -656,12 +656,7 @@ Otwórz adres i zatwierdź węzeł `poczta`. W panelu Tailscale wyłącz dla nie
 
 Przegląd reguł działa bez tego kroku, ale bez Claude kończy się nieudaną próbą, a bez klucza Linear zostaje tylko w pliku.
 
-1. **Token subskrypcji Claude.** Na komputerze z przeglądarką uruchom `claude setup-token` i zaloguj się kontem z subskrypcją. Token zapisz w CT 101. Może to być ten sam token co dla Paperlessa:
-
-```bash
-read -rs -p 'Token Claude (setup-token): ' H && printf '%s' "$H" > /opt/poczta/sekrety/odsiew/claude; unset H; echo
-chmod 600 /opt/poczta/sekrety/odsiew/claude && chown 1000:1000 /opt/poczta/sekrety/odsiew/claude
-```
+1. **Token subskrypcji Claude.** Na komputerze z przeglądarką uruchom `claude setup-token` i zaloguj się kontem z subskrypcją. Token wpisz w sejfie jako Hasło wpisu „Token Claude — odsiew” (kolekcja `Agenci`). Plik w CT 101 zapisuje zadanie `tokeny-claude` w CT 103 do 30 min (HOM-1964).
 2. **Klucz Linear.** W Linear: Settings → Security & access → Personal API keys → nowy klucz `odsiew-przeglad`, uprawnienia tylko Read i Create comments, dostęp tylko do zespołu HOM. W CT 101:
 
 ```bash

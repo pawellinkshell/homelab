@@ -49,7 +49,7 @@ Agent przygotował katalog, `data/` i `.env` w CT 101; po merge'u PR robi `ssh p
 
 ## Jedno logowanie (forward auth)
 
-Usługi bez własnego logowania (Spliit, odtwarzacz wizjera, panel „Dom”, Wiedza agentów, panel admina Homepage) zasłania jedno logowanie przez Pocket ID ([HOM-232](https://linear.app/pawel-linkshell-homelab/issue/HOM-232)). Stan ([HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317)): Caddy zasłania Spliit, odtwarzacz wizjera, panel „Dom”, Wiedzę agentów i panel admina Homepage, gdy tylko działa profil `sso`; kolejność włączenia niżej. Stare adresy `http://192.168.51.12:<port>` działają bez logowania do zamknięcia portów (tydzień po włączeniu).
+Usługi bez własnego logowania (Spliit, odtwarzacz wizjera, panel „Dom”, Wiedza agentów, panel admina Homepage) oraz Immich Power Tools (ma logowanie kontem Immicha, ale też trasy API bez sesji) zasłania jedno logowanie przez Pocket ID ([HOM-232](https://linear.app/pawel-linkshell-homelab/issue/HOM-232)). Stan ([HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317)): Caddy zasłania Spliit, odtwarzacz wizjera, panel „Dom”, Wiedzę agentów, panel admina Homepage i Immich Power Tools, gdy tylko działa profil `sso`; kolejność włączenia niżej. Bezpośrednie porty tych aplikacji (`8120`, `1984`, `8175`, `8001`, `3001`, `3000`) zamyka zapora w CT 101 i CT 109 ([HOM-1940](https://linear.app/pawel-linkshell-homelab/issue/HOM-1940)).
 
 **Jak działa:** przeglądarka otwiera `https://lab.home:8120` → Caddy w CT 107 pyta **oauth2-proxy** (ten stos, port `4180`), czy jest sesja → brak sesji: Caddy pobiera od oauth2-proxy przekierowanie do Pocket ID (Face ID), adres powrotu przekazuje w nagłówku `X-Auth-Request-Redirect` (Caddy nie umie zakodować adresu w `?rd=`, który gubił wszystko po pierwszym `&`) → powrót przez `https://lab.home:4180/oauth2/callback` na `https://lab.home:8120`. Sesja to zaszyfrowane ciasteczko dla nazwy `lab.home`; przeglądarka wysyła je na każdy port, więc jedno logowanie wystarcza dla wszystkich usług pod `lab.home` (30 dni).
 
@@ -57,12 +57,13 @@ Usługi bez własnego logowania (Spliit, odtwarzacz wizjera, panel „Dom”, Wi
 
 | Usługa | Po włączeniu | Wyjątki (bez logowania) | Obejście do zamknięcia |
 |---|---|---|---|
-| Spliit | `import sso admin,rodzina` w bloku `lab.home:8120` | brak | port `192.168.51.12:8120` i sidecar Tailscale `rozliczenia` omijają logowanie |
-| Odtwarzacz wizjera (go2rtc) | `import sso admin,rodzina` w bloku `lab.home:1984`; hasło `wizjer` zostaje jako druga warstwa | — | port `192.168.51.12:1984` (Homepage osadza odtwarzacz) |
-| Panel „Dom” (Homepage rodziny) | `import sso admin,rodzina` w bloku `lab.home:3001` ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)) | brak | port `192.168.51.26:3001` (pokazuje tylko skróty, bez danych) |
-| Homepage (panel admina) | `import sso admin` po przeniesieniu na HTTPS: dziś woła `http://` API, które strona `https://` blokuje ([HOM-337](https://linear.app/pawel-linkshell-homelab/issue/HOM-337)) | `hoststats` i inne API wołane z serwera Homepage (`192.168.51.12`) i z `192.168.51.10` | port `3000` |
+| Spliit | `import sso admin,rodzina` w bloku `lab.home:8120` | brak | port `192.168.51.12:8120` zamknięty zaporą CT 101; sidecar Tailscale `rozliczenia` zostaje świadomie (tylko tailnet, jedyna droga partnerki bez passkeya) |
+| Odtwarzacz wizjera (go2rtc) | `import sso admin,rodzina` w bloku `lab.home:1984`; hasło `wizjer` zostaje jako druga warstwa | — | port `192.168.51.12:1984` zamknięty zaporą CT 101 |
+| Panel „Dom” (Homepage rodziny) | `import sso admin,rodzina` w bloku `lab.home:3001` ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)) | brak | port `192.168.51.26:3001` zamknięty zaporą CT 109 |
+| Homepage (panel admina) | `import sso admin` w bloku `lab.home:3000` ([HOM-337](https://linear.app/pawel-linkshell-homelab/issue/HOM-337)) | Caddy i bramka | port `3000` zamknięty zaporą CT 109 ([HOM-621](https://linear.app/pawel-linkshell-homelab/issue/HOM-621)) |
+| Immich Power Tools | `import sso admin` w bloku `lab.home:8001`, potem logowanie kontem Immicha ([HOM-2040](https://linear.app/pawel-linkshell-homelab/issue/HOM-2040)) | brak | port `192.168.51.12:8001` zamknięty zaporą CT 101 |
 
-Wyjątek dla API maszynowego w bloku usługi: `@maszyna remote_ip 192.168.51.10` + `handle @maszyna { reverse_proxy … }`, reszta w `handle { import sso … }` (wzór w [`.ai/infra/compute/lab/kod/Caddyfile`](../../../../.ai/infra/compute/lab/kod/Caddyfile)). Porty w LAN zamykamy dopiero po tygodniu działania logowania; w Dockerze port opublikowany na `192.168.51.12` widzi cała sieć, więc ograniczenie do CT 107 wymaga reguły zapory (`DOCKER-USER`) albo zapory z [HOM-49](https://linear.app/pawel-linkshell-homelab/issue/HOM-49).
+Wyjątek dla API maszynowego w bloku usługi: `@maszyna remote_ip 192.168.51.10` + `handle @maszyna { reverse_proxy … }`, reszta w `handle { import sso … }` (wzór w [`.ai/infra/compute/lab/kod/Caddyfile`](../../../../.ai/infra/compute/lab/kod/Caddyfile)). Port opublikowany na adresie CT widzi cała sieć, więc ograniczają go reguły `DOCKER-USER` w CT 101 i CT 109 ([HOM-1940](https://linear.app/pawel-linkshell-homelab/issue/HOM-1940)).
 
 ### Włączenie
 
@@ -171,7 +172,8 @@ Sidecary Tailscale (`docs`, `finanse`, `poczta`, …) zostają do czasu przełą
 | Jellyfin | wtyczka SSO (społeczność) | ❌ aplikacje TV/telefon — Quick Connect | do sprawdzenia przy wdrożeniu; można zostawić własne logowanie |
 | Firefly III | nagłówek z proxy (`remote_user_guard`) | — | tylko jeśli proxy jest jedyną drogą; port `8100` w LAN trzeba wtedy zamknąć |
 | Navidrome | nagłówek z proxy | ❌ klienci Subsonic — własne hasło | |
-| Homepage, Spliit, Immich Power Tools, odtwarzacz go2rtc | forward auth | — | dziś bez logowania albo basic auth |
+| Homepage, Spliit, odtwarzacz go2rtc | forward auth | — | dziś bez logowania albo basic auth |
+| Immich Power Tools | forward auth, potem konto Immicha | — | logowanie kontem Immicha (sprawdzone 25.12.2026, HOM-2040) |
 | Webmail (Roundcube) | zostaje własne logowanie | — | logowanie jest do Dovecota; SSO tu kosztuje więcej niż daje |
 | Home Assistant | zostaje własne logowanie | ✅ aplikacja HA i tak trzyma sesję | brak OIDC w standardzie |
 | AdGuard Home | forward auth albo bez zmian | — | |
@@ -197,8 +199,8 @@ Sidecary Tailscale (`docs`, `finanse`, `poczta`, …) zostają do czasu przełą
 | Home Assistant | `http://192.168.51.11` | `pawel.linkshell` | `Home Assistant — pawel.linkshell` | nie | rejestr sekretów |
 | FileBrowser Quantum | `http://192.168.51.12:8090` | `admin` | `File Browser — admin` | tak (OIDC pod `https://lab.home:8090`, HOM-231) | `.ai/modules/filebrowser/kod/README.md` |
 | Wymiana plików (Funnel) | `https://wymiana.tail5ef6d5.ts.net` | `admin` | `Wymiana plików — admin` | nie | `.ai/modules/wymiana/kod/README.md` |
-| Wizjer EZVIZ | `http://192.168.51.12:1984` (przez Pocket ID tylko `https://lab.home:1984`) | `wizjer`; przez lab.home najpierw Pocket ID | `Wizjer — odtwarzacz` | tak (grupy `admin`, `rodzina`) + hasło odtwarzacza | `.ai/modules/ezviz-proxy/kod/README.md` |
-| Spliit | `http://192.168.51.12:8120` (przez Pocket ID tylko `https://lab.home:8120`) | brak loginu w LAN; przez lab.home Pocket ID | — | tak, tylko pod lab.home (HOM-317) | Caddyfile `.ai/infra/compute/lab/kod` |
+| Wizjer EZVIZ | `https://lab.home:1984` | `wizjer`; najpierw Pocket ID | `Wizjer — odtwarzacz` | tak (grupy `admin`, `rodzina`) + hasło odtwarzacza | `.ai/modules/ezviz-proxy/kod/README.md` |
+| Spliit | `https://lab.home:8120` | Pocket ID; partnerka przez Tailscale bez logowania | — | tak (HOM-317) | Caddyfile `.ai/infra/compute/lab/kod` |
 | Panel „Dom” | `https://lab.home:3001` | Pocket ID | — | tak (HOM-317, HOM-245) | `.ai/modules/pocket-id/kod/README.md` |
 | Pocket ID | `https://lab.home:1411` | `pawel` (passkey) | `Pocket ID — odzyskanie` (notatka) | to jest logowanie | sekcja „Urządzenia” wyżej |
 | AdGuard Home | `http://192.168.51.13` | `admin` | `AdGuard — admin` | nie | rejestr sekretów |
@@ -251,7 +253,6 @@ Zasady:
 | Zdrowie (Grafana) | da się założyć konto „Viewer”, ale panel pokazuje tylko dane zdrowotne właściciela | sieć domowa i Tailscale, logowanie `admin`; konto dla Wiktorii tylko na życzenie właściciela |
 | Webmail (archiwum poczty) | skrzynki należą do właściciela | własne logowanie, sieć domowa i Tailscale |
 | Wymiana plików (Funnel) | publiczna w internecie; każde konto to dodatkowy cel ataku | właściciel tworzy link z hasłem i terminem, Wiktoria go dostaje |
-| Immich Power Tools | nie ma kont, działa na kluczu administratora Immicha | tylko sieć domowa; tylko dla właściciela |
 | Proxmox VE, PBS, AdGuard Home, Orca, router | administracja domu | tylko właściciel (Proxmox `root@pam` z 2FA, Orca z hasłem w Caddy) |
 
 ### Zaufane urządzenia
@@ -317,8 +318,8 @@ Co jest na panelu „Dom”: skróty do aplikacji dla rodziny (Immich, Jellyfin,
 
 Stan 17.11.2026:
 
-- Panel „Dom” pod `https://lab.home:3001` wymaga jednego logowania z grupą `admin` albo `rodzina` ([HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317)); stary adres `http://192.168.51.26:3001` działa bez logowania (pokazuje tylko skróty, bez danych).
-- Panel admina pod `https://lab.home:3000` wymaga jednego logowania z grupą `admin`; konto z grupy `rodzina` dostaje „Brak dostępu” ([HOM-337](https://linear.app/pawel-linkshell-homelab/issue/HOM-337)). Liczniki menu, przyciski Claude'a i ASUS-a oraz wykresy idą wtedy przez `https://lab.home:8080` (hoststats) i `https://lab.home:8765` (claude-gate). Stary `http://192.168.51.26:3000` działa bez logowania, dopóki port `3000` w LAN nie zostanie zamknięty (po tygodniu działania).
+- Panel „Dom” pod `https://lab.home:3001` wymaga jednego logowania z grupą `admin` albo `rodzina` ([HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317)); port `192.168.51.26:3001` w LAN jest zamknięty ([HOM-1940](https://linear.app/pawel-linkshell-homelab/issue/HOM-1940)).
+- Panel admina pod `https://lab.home:3000` wymaga jednego logowania z grupą `admin`; konto z grupy `rodzina` dostaje „Brak dostępu” ([HOM-337](https://linear.app/pawel-linkshell-homelab/issue/HOM-337)). Liczniki menu, przyciski Claude'a i ASUS-a oraz wykresy idą wtedy przez `https://lab.home:8080` (hoststats) i `https://lab.home:8765` (claude-gate). Port `3000` w LAN jest zamknięty ([HOM-621](https://linear.app/pawel-linkshell-homelab/issue/HOM-621)).
 - Grupy i konto `wiktoria` w Pocket ID zakłada właściciel (*Administration → User Groups* i *Users*); passkey Wiktorii zapisuje się na jej iPhonie pod `https://lab.home:1411`.
 
 ### Bramka podglądu dla agentów

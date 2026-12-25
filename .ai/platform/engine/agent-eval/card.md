@@ -2,9 +2,9 @@
 type: Guide
 description: Engine part agent-eval - grader, answer key and gate set of the Orca eval workflows, and the runner of module evals; mechanics in card agent-eval.
 domain: agent-factory
-code_refs: [.ai/platform/engine/agent-eval/kod/**]
+code_refs: [.ai/platform/engine/agent-eval/kod/*.py, .ai/platform/engine/agent-eval/kod/*.json]
 docs: [.ai/platform/engine/agent-eval/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-24T20:14:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-24T23:34:00Z}
 stale_after: "2027-03-24"
 ---
 # Engine part: agent-eval (evals of agents and gates)

@@ -1,0 +1,24 @@
+# HOM-1940: the panel Dom (192.168.51.26:3001) answers only Caddy (.24, https://lab.home:3001 with
+# login), the gate (.25) and CT 101 (.12, zrzuty.py --panel dom).
+# DOCKER-USER sees packets after DNAT, so the match is on the original destination; -i eth0 leaves
+# containers of this CT alone; --ctdir ORIGINAL keeps the replies.
+# No PartOf=docker.service: the rule stays in place while dockerd restarts (live-restore).
+# Rollback: systemctl disable --now panel-3001 (ExecStop removes the rules).
+[Unit]
+Description=HOM-1940 panel Dom :3001 only from Caddy, the gate and CT 101
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'iptables -N PANEL-3001 2>/dev/null || iptables -F PANEL-3001'
+ExecStart=/usr/sbin/iptables -A PANEL-3001 -s 192.168.51.24 -j RETURN
+ExecStart=/usr/sbin/iptables -A PANEL-3001 -s 192.168.51.25 -j RETURN
+ExecStart=/usr/sbin/iptables -A PANEL-3001 -s 192.168.51.12 -j RETURN
+ExecStart=/usr/sbin/iptables -A PANEL-3001 -p tcp -j REJECT --reject-with tcp-reset
+ExecStart=/bin/sh -c 'for p in 3001; do M="-i eth0 -p tcp -m conntrack --ctdir ORIGINAL --ctorigdst 192.168.51.26 --ctorigdstport $$p"; iptables -C DOCKER-USER $$M -j PANEL-3001 2>/dev/null || iptables -I DOCKER-USER $$M -j PANEL-3001 || exit 1; done'
+ExecStop=/bin/sh -c 'for p in 3001; do M="-i eth0 -p tcp -m conntrack --ctdir ORIGINAL --ctorigdst 192.168.51.26 --ctorigdstport $$p"; while iptables -D DOCKER-USER $$M -j PANEL-3001 2>/dev/null; do :; done; done; iptables -F PANEL-3001; iptables -X PANEL-3001'
+
+[Install]
+WantedBy=multi-user.target

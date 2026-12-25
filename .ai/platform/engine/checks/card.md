@@ -4,7 +4,7 @@ description: Engine part checks - the repo checks `run_checks.py` runs per the v
 domain: agent-factory
 code_refs: [.ai/platform/engine/checks/kod/**]
 docs: [.ai/platform/engine/pr-flow/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-24T20:05:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-24T23:32:39Z}
 stale_after: "2027-03-20"
 ---
 # Engine part: checks (repo checks)
@@ -16,6 +16,7 @@ Part of [engine](../card.md). Detail stays in card [verifiability](../../../okf/
 - Form rules of commits and PR bodies are data in `kod/forma.json`, read by `kod/check_forma.py` and the `commit-msg` hook. [`kod/check_forma.py`; `kod/hooks/commit-msg`]
 - `kod/check_isolation.py` (HOM-1987, type `any`): no module reaches into another one, and infra, smoke, homepage and metryki name no concrete module. Known violations: `kod/isolation_known.json` (`{file: {rule: [target]}}`, class C, only shrinks); a fixed violation whose entry stays fails too. The generated `PUBLISHED` block of metryki's `stan.py` may name modules only while it equals the output of `published.py`; a block that differs fails and no entry waives it (HOM-1996). [`kod/check_isolation.py`]
 - `kod/check_okf.py` also measures the start context of every module agent (the `kontekst` block, at most 16384 characters and 8000 est_tokens) and the form of its `AGENT.md` and `DEPLOY.md`; unconverted files: `kod/leaf_known.json` (only shrinks). `kod/check_skills.py` lints `.claude/skills` and `.ai/modules/*/skills`; known errors: `kod/skills_znane.json` (HOM-1989). [`kod/check_okf.py` `leaf_sizes`, `leaf_format`; `kod/check_skills.py` `lint_repo`]
+- `kod/public_text.py` (HOM-2029) finds amounts, bank accounts (mod 97) and contract numbers in text bound for the public GitHub; it returns kind and line, never the match. PR writers refuse; `pr-review`, merge-guard and `renowacja.py` post a notice and keep the header and markers. `services/smoke/kod/public_text.py` is a byte copy. [`kod/public_text.py`; kod/README.md]
 - `kod/check_okf.py` reads which domain a module belongs to only from `modules:` in `.ai/domains/<d>/wiring.yaml`: a domain without that file, a module in no list or in two, and a module naming its domain all fail (HOM-2008). [`kod/check_okf.py` `domain_modules`, `validate_tiers`]
 - Nothing is installed: callers run the files from a checkout. The hook is off until the owner sets `core.hooksPath` in a clone. [kod/README.md]
 

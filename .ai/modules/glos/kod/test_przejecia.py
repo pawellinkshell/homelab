@@ -312,6 +312,31 @@ class DeployDocs(unittest.TestCase):
                 self.assertEqual("Ręcznie." in przed, "Ręcznie." in po)
 
 
+class PublicText(unittest.TestCase):
+    def test_match_stops_before_commit(self):
+        """HOM-2029: a spoken phrase with owner data: no commit, no push, no PR; kind and line only."""
+        for kind, value in (("kwota", "1 234,56 zł"), ("numer rachunku", "53123400001111222233334444"),
+                            ("numer umowy", "umowa nr 98/7654/X")):
+            with self.subTest(kind), tempfile.TemporaryDirectory() as tmp:
+                for name in ("README.md", "pl.yaml"):
+                    with open(os.path.join(tmp, name), "w", encoding="utf-8") as f:
+                        f.write("# Głos\n")
+                calls = []
+
+                def run(cmd, **kw):
+                    calls.append(cmd)
+                    return przejecia.subprocess.CompletedProcess(cmd, 0, "", "")
+                with mock.patch.multiple(przejecia, HERE=tmp, SLOWNIK=os.path.join(tmp, "pl.yaml"), run=run,
+                                         wstaw_blok=lambda t, b: t, blok_kategorii=lambda k: "",
+                                         kategoria=lambda s: {}, wiadomosc_commitu=lambda *a: "m"), \
+                        self.assertRaises(RuntimeError) as e:
+                    przejecia.otworz_pr("HOM-999", {}, [("dodaj " + value, 2, {"przyklad": {"intencja": "X"}, "ha": {}})],
+                                        "2026-W51")
+                self.assertFalse([c for c in calls if {"commit", "push", "gh"} & set(c)])
+                self.assertRegex(str(e.exception), kind + r" \(wiersz \d+\)")
+                self.assertNotIn(value, str(e.exception))
+
+
 class OpMode(unittest.TestCase):
     """HOM-625: PRZEJECIA_SSH_HOST=docker-op reads the log with `czytaj <path>`; empty = ''."""
 
