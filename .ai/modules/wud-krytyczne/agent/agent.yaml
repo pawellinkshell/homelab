@@ -5,7 +5,7 @@ kind: service
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/modules/wud-krytyczne/agent/AGENT.md
+  - .ai/platform/standards/agent-factory/CARETAKER.md   # shared caretaker (HOM-2003)
   - .ai/modules/wud-krytyczne/card.md
   - .ai/modules/wud-krytyczne/deploy/DEPLOY.md
 reference:   # read on demand, not pasted into the prompt (HOM-1989)
@@ -23,3 +23,4 @@ write_paths: [.ai/modules/wud-krytyczne/kod/**, .ai/modules/wud-krytyczne/**]
 never:
   - give WUD a trigger that updates containers
   - publish the docker-socket-proxy port
+  - read or print wud.env

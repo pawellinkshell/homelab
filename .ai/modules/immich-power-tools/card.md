@@ -3,12 +3,12 @@ type: Module
 description: Module immich-power-tools - the owner-only helper web app for bulk Immich work in CT 101 on :8001, context media of personal-data; no agent use, deployed automatically.
 code_refs: [.ai/modules/immich-power-tools/kod/**]
 docs: [.ai/infra/nodes/network/kod/README.md, .ai/infra/nodes/lenovo/kod/README.md, .ai/platform/engine/bramka/kod/README.md, .ai/platform/standards/updates/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-25T12:04:19Z}
+generated: {by: claude-code/homelab, at: 2026-12-25T14:42:52Z}
 stale_after: "2027-03-04"
 ---
 # Module: immich-power-tools
 
-Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `media`): a third-party web UI for bulk Immich work (people, albums, missing locations) that the owner uses in the browser; agents never use it. Host: CT 101 `docker` ([compute](okf:infra/compute/docker)). Computed facts: [generated.md](@/generated.md); agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Sources in brackets.
+Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `media`): a third-party web UI for bulk Immich work (people, albums, missing locations) that the owner uses in the browser; agents never use it. Host: CT 101 `docker` ([compute](okf:infra/compute/docker)). Computed facts: [generated.md](@/generated.md); agent: shared caretaker with [agent.yaml](@/agent/agent.yaml); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Sources in brackets.
 
 ## Facts
 - Stack `immich-power-tools` in `/opt/immich-power-tools`: one service `power-tools` (container `immich_power_tools`, image `ghcr.io/immich-power-tools/immich-power-tools` v0.26.0 pinned by digest), port `8001` → `3000` on all CT addresses, `mem_limit` 512m (95 MB in use on 2026-11-24, HOM-542), state in the named volume `data` (`/app/data`). [`.ai/modules/immich-power-tools/kod/docker-compose.yml`]

@@ -7,7 +7,7 @@ kind: service
 model: sonnet          # pinned (skill model-routing); opus for design work
 effort: medium
 context:
-  - .ai/modules/spliit/agent/AGENT.md
+  - .ai/platform/standards/agent-factory/CARETAKER.md   # shared caretaker (HOM-2003)
   - .ai/modules/spliit/card.md
   - .ai/modules/spliit/deploy/DEPLOY.md
 reference:   # read on demand, not pasted into the prompt (HOM-1989)

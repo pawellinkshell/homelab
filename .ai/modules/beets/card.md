@@ -3,12 +3,12 @@ type: Module
 description: Module beets - the music tagger in CT 101, context media of personal-data; hourly import from an inbox into the music library, essentia sound analysis, music moved aside instead of deleted, deployed by hand after a merge.
 code_refs: [.ai/modules/beets/kod/**]
 docs: [.ai/modules/beets/kod/README.md, .ai/infra/nodes/lenovo/kod/README.md, .ai/platform/standards/updates/kod/README.md, .ai/infra/compute/docker/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-24T20:02:52Z}
+generated: {by: claude-code/homelab, at: 2026-12-25T14:42:52Z}
 stale_after: "2027-03-04"
 ---
 # Module: beets
 
-Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `media`): tags, covers, lyrics and sorting of the music library; no web page. Host: CT 101 `docker` ([compute](okf:infra/compute/docker)). Computed facts: [generated.md](@/generated.md); agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md); procedures: [bulk-library-change](@/skills/bulk-library-change/SKILL.md), [inbox-not-imported](@/skills/inbox-not-imported/SKILL.md), [discogs-token](@/skills/discogs-token/SKILL.md). Sources in brackets.
+Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `media`): tags, covers, lyrics and sorting of the music library; no web page. Host: CT 101 `docker` ([compute](okf:infra/compute/docker)). Computed facts: [generated.md](@/generated.md); agent: shared caretaker with [agent.yaml](@/agent/agent.yaml); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md); procedures: [bulk-library-change](@/skills/bulk-library-change/SKILL.md), [inbox-not-imported](@/skills/inbox-not-imported/SKILL.md), [discogs-token](@/skills/discogs-token/SKILL.md). Sources in brackets.
 
 ## Facts
 - Stack `beets` in `/opt/beets`: `beets` (`homelab/beets:local`, linuxserver beets plus font, bsdtar, aubio, keyfinder-cli; runs as `1000:1000`, limit 512m) and `essentia` (`homelab/essentia:local`, Python with essentia-tensorflow and shazamio, 2 CPU, 2g). Both are built locally; no published port, `beets` calls `http://essentia:8000`. [`.ai/modules/beets/kod/docker-compose.yml`; `.ai/modules/beets/kod/Dockerfile`; `.ai/modules/beets/kod/essentia/Dockerfile`]

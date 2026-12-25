@@ -5,7 +5,7 @@ kind: service
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/modules/metryki/agent/AGENT.md
+  - .ai/platform/standards/agent-factory/CARETAKER.md   # shared caretaker (HOM-2003)
   - .ai/modules/metryki/card.md
   - .ai/modules/metryki/deploy/DEPLOY.md
 reference:   # read on demand, not pasted into the prompt (HOM-1989)
@@ -25,3 +25,4 @@ never:
   - publish a docker-socket-proxy port (container JSON carries Env secrets)
   - add a state file to metryki-stan outside the PLIKI whitelist or for any address but 192.168.51.26
   - give WUD a trigger that updates containers (Renovate does that)
+  - read or print wud.env or beszel-agent.env

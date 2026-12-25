@@ -66,7 +66,7 @@ Luki do zamknięcia:
 | `module.yaml` | R | – | R | – | węzeł ma stos w `policy.toml`. Infra nie ma czytelnika tego pliku (`module_contracts.py:29`) |
 | `generated.md` | R | – | R | R | jest co policzyć |
 | `agent.yaml`, `events.yaml`, `invariants.yaml` | R | – | R | R | węzeł ma agenta albo opiekuna |
-| `AGENT.md` | R | – | O | O | własny agent (firefly, paperless, poczta, zdrowie, homeassistant); reszta: wspólny opiekun z PR 12 |
+| `AGENT.md` | R | – | O | O | własny agent, czyli moduł ma zadania, których opiekun nie umie wykonać (firefly, paperless, poczta, zdrowie, homeassistant); reszta: wspólny opiekun [`CARETAKER.md`](CARETAKER.md), pierwsza pozycja `context:` w `agent.yaml` (HOM-2003) |
 | `DEPLOY.md` | R | – | R | O | coś się wdraża |
 | `skills/` | O | – | O | O | jest powtarzalna procedura |
 | `agent/evals/` | O | – | O | O | własny agent albo skill z prawem zapisu |
@@ -123,7 +123,7 @@ Jeden generator (`nodes.py` obok `module_contracts.py`, ten sam wzór), **jeden 
 | | retencja: pliki 24 h, zrzut 7 sztuk | stałe `pve-op`, `zrzuty-baz` | repo (nagłówek tabeli, nie kolumna). Rozjazd opisany pod tabelą |
 | | spójność plików zewnętrznych | `state.shared` + wynik testu z PR 6 | repo |
 | **Praca** | klasy A/B/C (zbiór, węzeł bywa mieszany) | `automerge.classify` na śledzonych plikach węzła | repo |
-| | agent: `own` / `caretaker` | istnienie `AGENT.md`; kolumna dopiero od PR 12, bo dziś ma go każdy moduł | repo |
+| | agent: `own` / `caretaker` | istnienie `AGENT.md` (od PR 12, HOM-2003) | repo |
 | | klasa modelu | `agent.yaml: model` (alias) → `pricing.yaml: aliases` → `classes`; `fable` = `off_class` | repo |
 | | `host_ops`, `emits`/`consumes` | `module.yaml` (PR 2), `events.yaml` | repo |
 | | otwarty dryft, eskalacje 30 dni | `drift.json`, ledger (`OWNER_ASKED`, `TASK_BLOCKED`) | CT 103 |
