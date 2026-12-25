@@ -164,6 +164,56 @@ class Daily(Base):
         self.assertEqual(len(self.host.log), len(self.tc.SERVICES) - 1)
 
 
+class Tries(Base):
+    """At most MAX_TRIES tries of one value a day; a new value or the next day starts again."""
+
+    def count(self, what):
+        return self.host.log.count((what, self.svc.name))
+
+    def test_rejected_token_below_at_and_above_the_limit(self):
+        self.vault[self.svc.item], self.host.good = NEW, {OLD}
+        for run, asks in enumerate((1, 2, 3, 3, 3)):
+            self.run_once(NOW + run * 60)
+            self.assertEqual(self.count("ask"), asks)
+        self.assertIn("wyczerpane", self.out)
+
+    def test_last_try_can_still_succeed(self):
+        self.vault[self.svc.item], self.host.good = NEW, {OLD}
+        for run in range(self.tc.MAX_TRIES - 1):
+            self.run_once(NOW + run)
+        self.host.good.add(NEW)
+        self.assertEqual(self.run_once(NOW + 60), 0)
+        self.assertTrue(self.host.in_place(self.svc, NEW))
+
+    def test_pending_service_is_not_restarted_without_limit(self):
+        self.vault[self.svc.item], self.host.fail_restart = NEW, True
+        for run in range(6):
+            self.run_once(NOW + run * 60)
+        self.assertEqual(self.count("write"), self.tc.MAX_TRIES)
+
+    def test_new_value_and_next_day_start_again(self):
+        self.vault[self.svc.item], self.host.good = NEW, {OLD}
+        for run in range(5):
+            self.run_once(NOW + run * 60)
+        self.vault[self.svc.item] = NEW + "x"
+        self.run_once(NOW + 360)
+        self.assertEqual(self.count("ask"), self.tc.MAX_TRIES + 1)
+        self.state["tested"] = {s.name: self.tc.day(NOW + 86400) for s in self.tc.SERVICES}
+        self.run_once(NOW + 86400)
+        self.assertEqual(self.count("ask"), self.tc.MAX_TRIES + 2)
+
+    def test_dead_installed_token_is_tried_at_most_the_limit(self):
+        self.state, self.host.good = {}, set()
+        codes = [self.run_once(NOW + run * 60) for run in range(6)]
+        self.assertEqual(self.count("ask"), self.tc.MAX_TRIES)
+        self.assertEqual(codes, [1, 0, 0, 0, 0, 0])
+
+    def test_usage_limit_all_day_never_alerts(self):
+        self.state, self.host.limited = {}, {OLD}
+        self.assertEqual([self.run_once(NOW + run * 60) for run in range(6)], [0] * 6)
+        self.assertEqual(self.count("ask"), self.tc.MAX_TRIES)
+
+
 class RealHost(Base):
     """The commands the real host class sends: the value only on stdin."""
 
