@@ -6,6 +6,7 @@ Run every 30 min by ct103-zadanie@tokeny-claude (CT 103). For each service in SE
   service's container; only when that passes both files are replaced, the service restarted and
   the installed file tried once more;
 - once a day the installed token is tried, so a dead one does not go unnoticed.
+A failed step is tried at most MAX_TRIES times a day for one value; a new value starts again.
 Never prints a value: it travels on stdin, the state file holds a short hash, output is redacted.
 
 Exit: 0 fine or an already reported problem, 1 a new problem (or the same one a day later);
@@ -27,6 +28,7 @@ from pathlib import Path
 HERE = os.path.dirname(os.path.realpath(__file__))
 STATE = os.path.expanduser("~/.local/state/homelab/tokeny-claude.json")
 REMIND_AFTER = 24 * 3600 - 600      # the same problem is reported once a day
+MAX_TRIES = 3                       # of one value in one step, a day
 TOKEN = re.compile(r"sk-ant-[A-Za-z0-9_-]{20,}")
 
 Service = namedtuple("Service", "name item stack container secrets")
@@ -133,15 +135,32 @@ class Host:
         return "bad", clean(text) or f"kod {r.returncode}"
 
 
+def take_try(state, key, value, now):
+    """Count one try of this value today: its record, or None when MAX_TRIES are used up."""
+    want = {"fp": digest(value)[:12] if value else "", "day": day(now)}
+    tries = state.setdefault("tries", {})
+    rec = tries.get(key)
+    if not rec or any(rec.get(k) != v for k, v in want.items()):
+        rec = tries[key] = {**want, "n": 0}
+    if rec["n"] >= MAX_TRIES:
+        return None
+    rec["n"] += 1
+    return rec
+
+
 def sync(svc, value, host, state, now):
     """Install the vault value when it differs. True when the installed token was just tried."""
     pending = state.setdefault("pending", [])   # written, but restart or the last try did not finish
     if svc.name not in pending and host.in_place(svc, value):
         return False
+    key = f"{svc.name}/sejf"
+    if not take_try(state, key, value, now):
+        raise Problem(f"wyczerpane {MAX_TRIES} próby zapisu tokenu z sejfu; następne jutro albo po zmianie "
+                      f"wpisu „{svc.item}”")
     status, detail = host.ask(svc, value)
     if status != "ok":
         raise Problem(f"nowy token z sejfu nie przeszedł `claude -p` ({detail}); pliki bez zmian, "
-                      f"kolejna próba za 30 min. Wpis: „{svc.item}”")
+                      f"najwyżej {MAX_TRIES} próby na dobę. Wpis: „{svc.item}”")
     if svc.name not in pending:
         pending.append(svc.name)
     host.write(svc, value)
@@ -150,6 +169,7 @@ def sync(svc, value, host, state, now):
     if status != "ok":
         raise Problem(f"token zapisany, ale `claude -p` po restarcie nie przeszło ({detail})")
     pending.remove(svc.name)
+    state["tries"].pop(key)
     state.setdefault("tested", {})[svc.name] = day(now)
     print(f"{svc.name}: nowy token zapisany, usługa zrestartowana, `claude -p` OK")
     return True
@@ -159,7 +179,15 @@ def daily_test(svc, host, state, now):
     tested = state.setdefault("tested", {})
     if tested.get(svc.name) == day(now):
         return
+    key = f"{svc.name}/test"
+    rec = take_try(state, key, None, now)
+    if not rec:
+        if state["tries"][key].get("limit"):    # the last try met the usage limit: not a dead token
+            return
+        raise Problem(f"token usługi nie działa, wyczerpane {MAX_TRIES} próby, następne jutro. "
+                      f"Nowy: `claude setup-token` i Hasło wpisu „{svc.item}”")
     status, detail = host.ask(svc)
+    rec["limit"] = status == "limit"
     if status == "limit":
         print(f"{svc.name}: test odłożony, limit subskrypcji ({detail})")
         return

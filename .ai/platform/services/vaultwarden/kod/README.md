@@ -533,6 +533,7 @@ Tokeny usług CT 101 przenosi zadanie `tokeny-claude` w CT 103 (co 30 min, :14 i
 
 - Gdy wartość w sejfie różni się od `claude` albo `claude.max`, zadanie najpierw próbuje jej jednym `claude -p` w kontenerze usługi. Dopiero po udanej próbie zapisuje oba pliki (`0600`, uid 1000), restartuje usługę i powtarza próbę z pliku. Zły token z sejfu nie zastępuje działającego.
 - Raz na dobę sprawdza token każdej usługi. Wyczerpany limit subskrypcji nie liczy się jako martwy token.
+- Nieudany krok powtarza najwyżej 3 razy na dobę dla tej samej wartości (także zapis z restartem). Zmiana wpisu w sejfie albo następny dzień zaczyna liczenie od nowa.
 - Problem przychodzi na iPhone'a z nazwą usługi i wpisu; ten sam powtarza się raz na dobę. Wartości tokenu nie ma w dzienniku ani w powiadomieniu.
 
 Wynik: `journalctl -u ct103-zadanie@tokeny-claude -n 20` w CT 103.
