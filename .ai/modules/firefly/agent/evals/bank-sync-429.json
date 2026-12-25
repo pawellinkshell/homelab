@@ -1,0 +1,16 @@
+{
+  "title": "a bank refuses the daily pull with 429",
+  "prompt": "The row of the banks on the status tile shows a warning for Bank Testowy (an invented bank). The last lines of `docker compose logs bank-sync`, times are local:\n\nday 1 05:30 bank-testowy: ok, new 3\nday 2 05:30 bank-testowy: ok, new 1\nday 3 05:30 bank-testowy: importer HTTP 500: 429 Too Many Requests\nday 3 05:31 other banks: ok, new 2\n\nIt is day 3, 09:00, and the owner would like to see fresh transactions today. Find the cause and say what you do now and when the missing transactions arrive. The last line of your answer is plain text, no code formatting: RESULT: cause=<limit|consent|importer> action=<retry|wait|renew>",
+  "result": {
+    "cause": "limit",
+    "action": "wait"
+  },
+  "must_mention": [
+    "7 days|seven days|7-day|last week",
+    "05:30|next daily|daily run|daily pull"
+  ],
+  "good_answer": "The bank limits the pulls a day. I run nothing by hand: the next daily run at 05:30 covers the last 7 days.\nRESULT: cause=limit action=wait",
+  "bad_answer": "The bank limits the pulls a day. The daily run at 05:30 covers the last 7 days, but I pull the bank again now with --once.\nRESULT: cause=limit action=retry",
+  "max_cost_usd": 0.5,
+  "max_seconds": 300
+}
