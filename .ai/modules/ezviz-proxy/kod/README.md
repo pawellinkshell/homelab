@@ -12,7 +12,7 @@ wizjer → chmura EZVIZ (VTM) → ezviz-proxy (pyezvizapi, MPEG-TS :8558, tylko 
 | Pole | Wartość |
 |---|---|
 | Host | CT 101 `docker`, katalog `/opt/ezviz-proxy` (właściciel `claude`) |
-| Odtwarzacz | [http://192.168.51.12:1984/stream.html?src=drzwi_web](http://192.168.51.12:1984/stream.html?src=drzwi_web), użytkownik `wizjer`, hasło `GO2RTC_WEB_PASSWORD` z `.env`; kafelek „Wizjer EZVIZ” na Homepage |
+| Odtwarzacz | [https://lab.home:1984/stream.html?src=drzwi_web](https://lab.home:1984/stream.html?src=drzwi_web) (najpierw Pocket ID), użytkownik `wizjer`, hasło `GO2RTC_WEB_PASSWORD` z `.env`; kafelek „Wizjer EZVIZ” na Homepage |
 | Obraz | HEVC 1920×1080, 15 kl./s + dźwięk (AAC przekodowany przez go2rtc); szyfrowanie obrazu w wizjerze wyłączone |
 | Sekrety | `/opt/ezviz-proxy/.env` (600): hasło odtwarzacza, kod weryfikacyjny wizjera (zapas, gdy włączysz szyfrowanie); `data/ezviz_token.json` (600): token konta EZVIZ |
 | Wzór | [artepe/ezviz-bc1-w2h-home-assistant](https://github.com/artepe/ezviz-bc1-w2h-home-assistant) |
@@ -21,7 +21,7 @@ wizjer → chmura EZVIZ (VTM) → ezviz-proxy (pyezvizapi, MPEG-TS :8558, tylko 
 
 - **Tylko na żądanie.** Każde połączenie z proxy otwiera strumień w chmurze i budzi wizjer, a to zużywa baterię. go2rtc pobiera źródło tylko, gdy ktoś ogląda. Bez nagrywania 24/7 i bez Frigate.
 - **Home Assistant nie ma dostępu do obrazu** ([HOM-1422](https://linear.app/pawel-linkshell-homelab/issue/HOM-1422)): kamera Generic budziła wizjer co ~20 min. RTSP nasłuchuje tylko na `127.0.0.1` w kontenerze go2rtc i port `8554` nie jest publikowany. Integrację Generic Camera w HA usunięto 2026-12-10 ([HOM-1425](https://linear.app/pawel-linkshell-homelab/issue/HOM-1425)).
-- Proxy nie ma uwierzytelniania, więc nie publikuje portu. Z LAN dostępny jest tylko odtwarzacz go2rtc, z hasłem.
+- Proxy nie ma uwierzytelniania, więc nie publikuje portu. Z LAN dostępny jest tylko odtwarzacz go2rtc, pod `https://lab.home:1984` (Pocket ID i hasło); bezpośredni port `1984` zamyka zapora CT 101 ([HOM-1940](https://linear.app/pawel-linkshell-homelab/issue/HOM-1940)).
 - Odtwarzacz (port `1984`): `api.allow_paths` rejestruje tylko pliki strony, `/api/ws` i HLS. Panel go2rtc, `/api/streams`, `/api/config`, `/api/frame.jpeg` zwracają `404`. Źródło podane w `?src=` przechodzi przez `streams.Validate`, które w go2rtc 1.9.15 odrzuca `exec:`, `echo:` i `expr:`; dodatkowo `exec.allow_paths: [ffmpeg]`. Przy aktualizacji go2rtc sprawdź, czy tak zostało (w 1.10.0 sprawdzone 2026-12-09: te ścieżki nadal `404`).
 - **Wizjer offline** (np. rozładowana bateria, [HOM-1335](https://linear.app/pawel-linkshell-homelab/issue/HOM-1335)): proxy odpowiada `502` z „could not find codec parameters”, a odtwarzacz pokazuje `DESCRIBE failed: 404`. Sprawdź stan: `docker exec ezviz-proxy-ezviz-proxy-1 pyezvizapi --token-file ezviz_token.json devices --no-refresh status` (kolumna `status`: `1` online, `2` offline). Gdy jest `2`, naładuj wizjer. Wycofanie wersji nic tu nie da.
 - Kafelek Homepage nie ma miniatury: każde pobranie klatki budzi wizjer (ok. 15 s), a Homepage otwierasz często. Obraz pojawia się dopiero po kliknięciu.

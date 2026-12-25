@@ -4,6 +4,7 @@ import contextlib
 import importlib.machinery
 import importlib.util
 import io
+import itertools
 import os
 import subprocess
 import sys
@@ -98,7 +99,8 @@ EVID = ["--dowod", "A1, A2=`python3 t.py` OK"]
 class Repo(unittest.TestCase):
     """`pu.main(--dry-run)` in a temporary repo: one base commit, one change."""
 
-    def run_main(self, changes, *args, mode=("--dry-run",), issue_file=True, local=None, dirty=None):
+    def run_main(self, changes, *args, mode=("--dry-run",), issue_file=True, local=None, dirty=None,
+                 title=True):
         with tempfile.TemporaryDirectory() as d:
             def write(files, msg):
                 for name, text in files.items():
@@ -129,7 +131,7 @@ class Repo(unittest.TestCase):
                 stack.enter_context(contextlib.redirect_stdout(out))
                 stack.enter_context(contextlib.redirect_stderr(err))
                 file = ["--issue-file", os.path.join(d, "issue.md")] if issue_file else []
-                code = pu.main(["--issue", "HOM-9", "--tytul", "Tytuł", "--base", "HEAD~1"]
+                code = pu.main(["--issue", "HOM-9", "--base", "HEAD~1"] + (["--tytul", "Tytuł"] if title else [])
                                + file + list(mode) + EVID + list(args))
             return code, out.getvalue(), err.getvalue()
 
@@ -430,6 +432,31 @@ class ExplicitTarget(unittest.TestCase):
         with mock.patch.object(pu, "run", return_value=mock.Mock(returncode=1, stdout="", stderr="HTTP 401")):
             with self.assertRaises(OSError):
                 pu.pushed(tgt)
+
+# Synthetic owner data, one per kind of public_text.py (HOM-2029); the account number only has a valid checksum.
+LEAKS = {"kwota": "1 234,56 zł", "numer rachunku": "53 1234 0000 1111 2222 3333 4444",
+         "numer umowy": "umowa nr 98/7654/X"}
+
+
+class PublicText(Repo):
+    """HOM-2029 A1, A2: owner data in the title or body: nothing sent, kind and line only."""
+
+    def test_match_sends_nothing(self):
+        for (kind, value), mode in itertools.product(LEAKS.items(), ((), ("--edytuj", "5"), ("--dry-run",))):
+            for where, args in (("opis", ["--zmiany", "Ala.\n\n%s." % value]),
+                                ("tytuł", ["--zmiany", "Z.", "--tytul", "T " + value])):
+                with self.subTest(kind=kind, mode=mode, where=where), \
+                        mock.patch.object(pu, "pushed", lambda *a: True), \
+                        mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")), \
+                        mock.patch.object(pu, "target_repo", return_value="me/homelab"), \
+                        mock.patch.object(pu, "send") as send:
+                    code, out, err = self.run_main({"a/README.md": ("a\n", "b\n")}, *args, mode=mode,
+                                                   title="--tytul" not in args)
+                    self.assertEqual(code, 1, err)
+                    self.assertRegex(err, r"E: %s PR: %s \(wiersz \d+\)" % (where, kind))
+                    self.assertNotIn(value, out + err)
+                    send.assert_not_called()
+
 
 class CreateTarget(Repo):
     def test_create_names_repo_and_head_explicitly(self):

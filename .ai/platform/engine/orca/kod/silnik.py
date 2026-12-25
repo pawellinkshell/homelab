@@ -49,6 +49,9 @@ import time
 import uuid
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../../.."))
+sys.path.append(os.path.join(ROOT, ".ai/platform/engine/checks/kod"))
+import public_text  # noqa: E402  (HOM-2029: the repo is public)
+
 # HOM-659: one registry for every engine on the host (session clones, automations, the
 # orca-rejestr server), outside any clone; .ai/platform/engine/orca/kod/rejestr.py reads the same default.
 RUNS_DIR = os.path.expanduser(os.environ.get("ORCA_RUNS_DIR") or "~/.local/state/homelab/orca-runs")
@@ -753,7 +756,6 @@ class Engine:
             return "created", {"number": data["number"], "url": data["url"], "existing": True}
         if node.get("existingOnly"):
             return "failed", {"output": "no open PR for this branch: %s" % out.strip()[-300:]}
-        sh(["git", "push", "-u", "origin", "HEAD"], cwd=self.cwd)
         title = self.render(node.get("title", "{{title}}"))
         body = self.render(node.get("body", "{{task}}"))
         body_file = os.path.join(self.git_dir(), "orca", "%s-pr-body.md" % self.run["id"])
@@ -763,6 +765,10 @@ class Engine:
             if os.path.exists(src):
                 with open(src, encoding="utf-8") as f:
                     body = f.read()
+        hits = public_text.findings(title + "\n" + body)
+        if hits:
+            return "failed", {"output": "PR text withheld, nothing pushed: %s" % public_text.describe(hits)}
+        sh(["git", "push", "-u", "origin", "HEAD"], cwd=self.cwd)
         with open(body_file, "w", encoding="utf-8") as f:
             f.write(body)
         args = ["gh", "pr", "create", "--base", self.run["base"], "--title", title,

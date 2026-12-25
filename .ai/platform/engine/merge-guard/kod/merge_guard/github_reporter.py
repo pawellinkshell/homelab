@@ -42,7 +42,7 @@ import time
 
 from . import engine, tryb
 from .model import PREFLIGHT_DETAIL, Action, Stage, State
-from .sources import CHECKLIST_MARKER
+from .sources import CHECKLIST_MARKER, ROOT, _load
 
 NAME = "merge-guard"
 # HOM-824: in the checklist of a head merge-guard merges itself. .ai/platform/engine/pr-flow/kod/automerge reads it
@@ -85,6 +85,15 @@ def sha_state(out):
     return STATUS_STATE[out.conclusion or out.status]
 
 
+public_text = _load("public_text", os.path.join(ROOT, ".ai/platform/engine/checks/kod/public_text.py"))
+
+
+def public(text):
+    """HOM-2029: the text, or a notice when it carries owner data. Never an error: a refused write would
+    be repeated for ever and leave the required check on an old state. The machine markers stay."""
+    return public_text.safe(text, "".join(m + "\n" for m in (CHECKLIST_MARKER, K5_MARKER) if m in text))
+
+
 class WriteViolation(Exception):
     """A command that is not one of the five writes of this module."""
 
@@ -110,6 +119,8 @@ class Writer:
 
     def call(self, method, path, payload):
         """The `{id, html_url}` of the answer."""
+        payload = {k: public(v) if k in ("body", "description") else
+                   {n: public(t) for n, t in v.items()} if k == "output" else v for k, v in payload.items()}
         argv = check_write([self.gh, "api", "--method", method, REPO + path, "--input", "-",
                             "--jq", JQ])
         try:
@@ -510,6 +521,7 @@ class Reporter:
 
     # -- the comment
     def _comment(self, facts, body):
+        body = public(body)  # compared with the comment on GitHub below: a notice is not written every tick
         key = str(facts.pr)
         mine = self.state["comments"].get(key) or {}
         sig = hashlib.sha1(body.encode("utf-8")).hexdigest()
