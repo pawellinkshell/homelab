@@ -1,5 +1,6 @@
 """HOM-2029: the filter of published text. Every number here is synthetic.
 Run: python3 .ai/platform/engine/checks/kod/test_public_text.py"""
+import time
 import unittest
 
 import public_text as pt
@@ -79,6 +80,13 @@ class Filter(unittest.TestCase):
         out = pt.safe("\n".join(["x"] * 9999 + [nrb(BBAN)] * 50))
         self.assertLessEqual(len(out), 140)
         self.assertIn("i 47 więcej", out)
+
+    def test_long_text_is_read_in_linear_time(self):
+        """An open repeat took minutes on 65 000 characters, the size limit of a PR text."""
+        start = time.monotonic()
+        for unit in ("1.", "1,", " 123", "1" + " " * 99, "umowa ", "kredyt/", "PL12 ABCD ", "a-"):
+            pt.findings((unit * 65000)[:65000])
+        self.assertLess(time.monotonic() - start, 20)
 
 
 if __name__ == "__main__":

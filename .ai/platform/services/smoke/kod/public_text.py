@@ -11,13 +11,14 @@ import re
 AMOUNT, ACCOUNT, CONTRACT = "kwota", "numer rachunku", "numer umowy"
 
 _SP = "[ \u00a0\u202f]"  # space, no-break space, narrow no-break space
-_NUMBER = rf"(?<![\w.,/-])\d{{1,3}}(?:{_SP}\d{{3}})+(?:[.,]\d+)?(?!\d)|(?<![\w/])\d(?:[\d.,']*\d)?"
+# Every repeat is bounded: an open one makes the time quadratic, and a PR text has up to 65 000 characters.
+_NUMBER = rf"(?<![\w.,/-])\d{{1,3}}(?:{_SP}\d{{3}}){{1,6}}(?:[.,]\d+)?(?!\d)|(?<![\w/])\d(?:[\d.,']{{0,30}}\d)?"
 # USD and `$` pass on purpose: here only the cost of agent runs is in USD, and every review comment has one.
 _CODE = r"(?:PLN|EUR|GBP|CHF)(?![A-Za-z])"
 _SUFFIX = rf"(?:{_CODE}|(?:zł|zl)(?!\w)|złot(?:y|e|ych|ego|ym)(?!\w)|euro(?!\w)|[€£])"
 _AMOUNTS = re.compile(
-    rf"(?P<a>{_NUMBER})[*_`]{{0,3}}(?:{_SP}|&nbsp;)*(?:(?:tys\.?|mln|k){_SP}*)?\n?{_SP}*[*_`]{{0,3}}{_SUFFIX}"
-    rf"|(?<![A-Za-z])(?:{_CODE}|[€£]){_SP}*[*_`]{{0,3}}(?P<b>\d(?:[\d.,']*\d)?)", re.I)
+    rf"(?P<a>{_NUMBER})[*_`]{{0,3}}(?:{_SP}|&nbsp;){{0,9}}(?:(?:tys\.?|mln|k){_SP}{{0,9}})?\n?{_SP}{{0,9}}[*_`]{{0,3}}{_SUFFIX}"
+    rf"|(?<![A-Za-z])(?:{_CODE}|[€£]){_SP}{{0,9}}[*_`]{{0,3}}(?P<b>\d(?:[\d.,']{{0,30}}\d)?)", re.I)
 # Polish account number: 26 digits in one run or grouped 2+4x6 with one kind of separator.
 _NRB = re.compile(r"(?<![0-9A-Za-z])(?:PL ?)?(\d{2}([ \u00a0\u202f-]?)\d{4}(?:\2\d{4}){5})(?![0-9A-Za-z])")
 _IBAN = re.compile(rf"(?<![0-9A-Za-z])[A-Z]{{2}}\d{{2}}(?:{_SP}?[A-Z0-9]{{4}}){{2,7}}(?:{_SP}?[A-Z0-9]{{1,3}})?(?![0-9A-Za-z])")
