@@ -217,7 +217,7 @@ Firefly III zbiera w jednym miejscu wszystkie konta i wydatki ([projekt „Finan
 |---|---|
 | Firefly III | [http://192.168.51.12:8100](http://192.168.51.12:8100) |
 | Import (Data Importer) | [https://finanse.tail5ef6d5.ts.net:8443](https://finanse.tail5ef6d5.ts.net:8443), tylko przez Tailscale |
-| Rozliczenia z partnerką (Spliit) | [http://192.168.51.12:8120](http://192.168.51.12:8120) · [https://rozliczenia.tail5ef6d5.ts.net](https://rozliczenia.tail5ef6d5.ts.net) |
+| Rozliczenia z partnerką (Spliit) | [https://lab.home:8120](https://lab.home:8120) · [https://rozliczenia.tail5ef6d5.ts.net](https://rozliczenia.tail5ef6d5.ts.net) |
 
 Logujesz się swoim adresem e-mail. Hasło startowe i jego zmiana: sekcja [Pierwsze logowanie](#pierwsze-logowanie-ty).
 
@@ -265,7 +265,7 @@ Na Homepage stan pokazuje ogólny kafelek „Stan modułów”, część „Fina
 
 Każdy wiersz musi pasować do wzoru z `ROWS` w `summary.py`. Jeśli nie pasuje (np. trafiłaby do niego kwota), plik ma sam błąd, a kafelek ❌. Test: `python3 .ai/modules/firefly/kod/test_summary.py`.
 
-Kwoty są za logowaniem: salda kont w [Firefly III](http://192.168.51.12:8100), kredyty na [stronie „Kredyty i pożyczki”](http://192.168.51.12:8100/homelab/loans/), rozliczenia w [Spliit](http://192.168.51.12:8120).
+Kwoty są za logowaniem: salda kont w [Firefly III](http://192.168.51.12:8100), kredyty na [stronie „Kredyty i pożyczki”](http://192.168.51.12:8100/homelab/loans/), rozliczenia w [Spliit](https://lab.home:8120).
 
 Zgoda banku jest ważna 89 dni.
 

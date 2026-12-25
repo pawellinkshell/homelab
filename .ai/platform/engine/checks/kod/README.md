@@ -15,8 +15,21 @@ python3 .ai/platform/engine/checks/kod/run_checks.py --all      # wszystko
 | `check_isolation.py`, `isolation_known.json` | izolacja modułów i lista znanych naruszeń |
 | `leaf_known.json` | pliki `AGENT.md` i `DEPLOY.md` modułów, które nie mają jeszcze nowej formy (sprawdza `check_okf.py`, [HOM-1989](https://linear.app/pawel-linkshell-homelab/issue/HOM-1989)); lista tylko się kurczy |
 | `hooks/commit-msg` | ta sama kontrola formy przy każdym commicie |
+| `public_text.py` | filtr treści wysyłanej na publiczny GitHub ([HOM-2029](https://linear.app/pawel-linkshell-homelab/issue/HOM-2029)) |
 
 Cały katalog poza `test_*.py` ma klasę C: scala właściciel.
+
+## Dane właściciela w treści na GitHubie (HOM-2029)
+
+Repo jest publiczne, więc każdy skrypt, który wysyła tekst na GitHub, przepuszcza go przez `public_text.py`. Filtr szuka kwot, numerów rachunków (IBAN i NRB z poprawną sumą kontrolną) i numerów umów, a zwraca tylko rodzaj i numer wiersza, nigdy znaleziony tekst.
+
+| Kto pisze | Co robi przy trafieniu |
+|---|---|
+| `pr-utworz` (nowy PR, `--edytuj`, `--dry-run`), węzeł `github.pr` w `silnik.py`, PR wycofania z `renowacja.py`, PR słownika z `przejecia.py` | odmawia, nic nie wysyła |
+| `pr-review`, `merge-guard`, komentarze i statusy `renowacja.py` | zapisuje „Treść wstrzymana (HOM-2029): …” zamiast tekstu; nagłówek z wynikiem i znaczniki zostają, więc recenzja nie rusza drugi raz |
+| hook `.claude/hooks/sekrety-wychodzace.py` | zatrzymuje polecenie `gh pr`, `gh issue` i `gh api` agenta |
+
+Filtr nie obejmuje: kwot w USD (to koszty recenzji), liczb bez waluty, numeru umowy bez znanego sąsiedztwa (potrzebne jest „umowa”, „kontrakt” albo „polisa” razem z „nr” lub „numer”, a bez „nr”: takie słowo, „kredyt”, „pożyczka” albo nazwa banku z listy w pliku, najwyżej 4 słowa wcześniej w tym samym wierszu, i co najmniej 7 cyfr z rzędu), numeru, który bez „nr” wygląda jak data (`20261224`) albo stoi po `@` lub po słowie, które zapowiada przebieg albo commit („run”, „commit”, „main”), treści commitów i kodu, `gh` uruchomionego poza sesją agenta ani tekstów w Linear.
 
 ## Izolacja modułów (HOM-1987)
 

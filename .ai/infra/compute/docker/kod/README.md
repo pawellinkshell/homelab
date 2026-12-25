@@ -19,6 +19,22 @@ Operacje (`ssh docker-op help`): `czytaj <plik z listy>`, `ps <stos>`, `inspect 
 - Testy: `python3 .ai/infra/compute/docker/kod/test_docker.py`.
 - `instaluj-docker-apt.sh` ([HOM-1899](https://linear.app/pawel-linkshell-homelab/issue/HOM-1899)): wspólna instalacja Docker Engine z oficjalnego repozytorium apt (klucz `docker.asc`, `docker.sources`, pakiety). Wywołuje ją `ct/setup.sh` w CT 108 (`bramka`) i CT 109 (`krytyczne`); oba `utworz-ct.sh` wgrywają ją do CT razem z `setup.sh`. Nie jest częścią komponentu `docker` ani niczego w CT 101.
 
+## Porty za jednym logowaniem (HOM-1940)
+
+[`ct/porty-sso.service`](ct/porty-sso.service) zamyka w CT 101 bezpośredni dostęp z sieci do aplikacji, które pod `lab.home` stoją za jednym logowaniem ([HOM-1940](https://linear.app/pawel-linkshell-homelab/issue/HOM-1940)). Porty `8120` (Spliit), `1984` (wizjer), `8175` (Wiedza agentów) i `8001` (Immich Power Tools, [HOM-2040](https://linear.app/pawel-linkshell-homelab/issue/HOM-2040)) odpowiadają tylko Caddy (`.24`), bramce (`.25`) i CT 109 (`.26`: Gatus i kafelki). Kontenery samej CT 101 (paragony → Spliit) i węzeł Tailscale `rozliczenia` nie są filtrowane. Panel „Dom” zamyka osobna reguła w [CT 109](../../krytyczne/kod/README.md).
+
+Instalacja i kontrola (właściciel, root na `pve`, po scaleniu i po wdrożeniu kafelków Homepage):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/pawellinkshell/homelab/main/.ai/infra/compute/docker/kod/ct/porty-sso.service | pct exec 101 -- tee /etc/systemd/system/porty-sso.service >/dev/null
+pct exec 101 -- systemctl daemon-reload
+pct exec 101 -- systemctl enable porty-sso.service
+pct exec 101 -- systemctl restart porty-sso.service
+pct exec 101 -- iptables -S PORTY-SSO
+```
+
+Działa, gdy z komputera w domu `curl -m 5 http://192.168.51.12:8120` dostaje odmowę, a `https://lab.home:8120` otwiera logowanie. Wycofanie: `pct exec 101 -- systemctl disable --now porty-sso`. Testy: `python3 .ai/infra/compute/docker/kod/test_porty_sso.py` (każda aplikacja z `import sso` w Caddyfile ma regułę).
+
 ## Pamięć CT 101: limity kontenerów
 
 > Zadanie: [HOM-358](https://linear.app/pawel-linkshell-homelab/issue/HOM-358).

@@ -22,8 +22,8 @@ Card: [firefly](@/card.md); host: [CT 101](okf:infra/compute/docker); long steps
 
 ## Rollback
 
-- Files: `ssh pve-op app-rollback firefly`. Firefly III migrates its database on start and the rollback does not undo that.
-- After a pre-deploy dump `wdroz.py` never rolls back by itself; going back means restoring the dump.
+- Files, only when no new `app` image started: `ssh pve-op app-rollback firefly`. Firefly III migrates its database on start and the rollback does not undo that.
+- After a pre-deploy dump `wdroz.py` never rolls back by itself; going back means the owner's comment „odtwórz” in the issue it filed, then the dump, and only then the old files.
 
 ## Traps
 
