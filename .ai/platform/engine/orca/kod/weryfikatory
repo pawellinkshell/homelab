@@ -6,7 +6,7 @@ A `check` node of the Orca workflow pr-review runs this before the reviewer, fro
 `V: <type> | <row>` lines of the run's task header (`$ORCA_RUN_FILE`, before the first blank line),
 already chosen by .ai/platform/engine/pr-flow/kod/pr-review from the Verifiability Matrix. Each row gets one isolated
 `claude -p` call (tools Read, Grep, Glob; reads outside the worktree are denied) over the diff of
-the files the matrix gives its type, plus the PR text as data. The answer is PASS, FAIL or N/A with
+the files of every matrix type that has the row, plus the PR text as data. The answer is PASS, FAIL or N/A with
 evidence (`path:line` or a diff fragment); a FAIL without evidence becomes N/A.
 
 A row the verifier could not judge (over the call limit, model error or usage limit, unreadable
@@ -60,7 +60,7 @@ claims to check.
 Criterion (Verifiability Matrix, type `{tid}`):
 {row}
 
-Files of this type changed by the PR: {files}
+Files under this criterion changed by the PR: {files}
 
 Diff of these files against the base{cut}:
 <diff>
@@ -93,10 +93,13 @@ def rows(task):
     return out
 
 
-def files_for(m, tid, changed):
-    """Changed files the matrix gives type `tid` (the same matrix.types_for as pr-review)."""
+def files_for(m, tid, row, changed):
+    """Changed files of type `tid` and of every other type with the same `review` row: pr-review
+    sends a shared row once, under its first type (HOM-2049). Same matrix.types_for as pr-review."""
     import matrix
-    return [p for p in changed if any(t.get("id") == tid for t in matrix.types_for(m, [p]))]
+    ids = {tid} | {t["id"] for t in m["types"]
+                   if row in (" ".join(r.split()) for r in t.get("review") or ())}
+    return [p for p in changed if any(t["id"] in ids for t in matrix.types_for(m, [p]))]
 
 
 def clean(text):
@@ -168,7 +171,7 @@ def verify(row_list, files_of, diff_of, call, limit, context):
     for n, (tid, row) in enumerate(row_list, 1):
         r = {"n": n, "tid": tid, "result": "N/A", "evidence": "", "cost": 0.0}
         out.append(r)
-        files = files_of(tid)
+        files = files_of(tid, row)
         if row.startswith("M9: pass"):
             r["evidence"] = UNVERIFIED + " row written by the review script"
         elif m9_pass and row.startswith("M9:"):
@@ -286,7 +289,7 @@ def run(model, limit, out):
         return write(out, "# Verifiers (HOM-683): none, no matrix (%s)\n" % e)
     changed = [p for p in names.splitlines() if p.strip()]
     context = task.split("\n\n", 1)[1] if "\n\n" in task else ""
-    results = verify(row_list, lambda tid: files_for(m, tid, changed),
+    results = verify(row_list, lambda tid, row: files_for(m, tid, row, changed),
                      lambda files: git("diff", "--no-renames", base + "...HEAD", "--", *files)[1],
                      claude_call(model, os.getcwd()), limit, context)
     return write(out, render(results, model, limit))
