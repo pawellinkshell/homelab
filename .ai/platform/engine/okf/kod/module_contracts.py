@@ -27,6 +27,8 @@ ROOT = str(next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_d
 sys.path.append(os.path.join(ROOT, ".ai", "platform", "services", "smoke", "kod"))
 import stosy  # noqa: E402
 
+# HOM-1991, owner decision D1 of HOM-1984: here only a restore that really ran allows `auto`.
+RESTORE_PROOF_ONLY = {"firefly", "paperless"}
 OWNER_DIRS = (".ai/modules", ".ai/platform/services")
 POLICY = ".ai/platform/services/pve-op/kod/policy.toml"
 SMOKE_PY = ".ai/platform/services/smoke/kod/smoke.py"
@@ -230,9 +232,9 @@ def _pre_deploy(state):
             if isinstance(e, dict) and e.get("dump") == "pre_deploy"]
 
 
-def _migration(errors, where, deploy, state, ct):
+def _migration(errors, where, stack, deploy, state, ct):
     """A stack whose new image migrates its database: the dump must exist, and be proven before
-    anything but a person may start the deploy (HOM-1990)."""
+    anything but a person may start the deploy (HOM-1990), or the owner accepted the risk (HOM-1991)."""
     deploy = deploy if isinstance(deploy, dict) else {}
     dumps = _pre_deploy(state)
     for i, e in dumps:
@@ -246,8 +248,10 @@ def _migration(errors, where, deploy, state, ct):
         errors.append(f"{where}: deploy.migrates: needs a database with dump: pre_deploy")
     if deploy.get("rollback") != "files+dump":
         errors.append(f"{where}: deploy.rollback: must be files+dump for a stack with migrates")
-    if deploy.get("mode") != "manual" and any(e.get("restore_tested") is None for _, e in dumps):
-        errors.append(f"{where}: deploy.mode: stays manual until restore_tested of every pre_deploy dump is set")
+    accepted = "accepted_risk" in deploy and stack not in RESTORE_PROOF_ONLY   # _deploy checks its fields
+    if deploy.get("mode") != "manual" and not accepted and any(e.get("restore_tested") is None for _, e in dumps):
+        errors.append(f"{where}: deploy.mode: stays manual until restore_tested of every pre_deploy dump is set"
+                      + (" (accepted_risk is not enough here)" if "accepted_risk" in deploy else ""))
     # shortcut: wdroz.py dumps in CT 101 only, until a migrating stack lives elsewhere
     if ct != "101":
         errors.append(f"{where}: deploy.migrates: works only for a stack in CT 101")
@@ -343,7 +347,7 @@ def _owner(errors, root, owner, text, policy, functions, steps, seen):
         modules = os.path.join(root, OWNER_DIRS[0])
         others = set(os.listdir(modules) if os.path.isdir(modules) else []) - {owner.rsplit("/", 1)[-1], stack}
         _state(errors, f"{where}: state", top["state"], services, others)
-    _migration(errors, where, top.get("deploy"), top.get("state"), manifest.get("ct"))
+    _migration(errors, where, stack, top.get("deploy"), top.get("state"), manifest.get("ct"))
     published = _publish(errors, root, owner, f"{where}: publish", top["publish"]) if "publish" in top else []
     if "tile" in top:
         _keys(errors, f"{where}: tile", top["tile"],
