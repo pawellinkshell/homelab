@@ -29,6 +29,11 @@ def load():
     return mod
 
 
+# HOM-2023: fixture memory, both files at the cap; never the live one in ~/.claude (set before load, CLI tests inherit it)
+MEMORY = Path(_mkdtemp())
+for _name in ("base.md", "paperless.md"):
+    (MEMORY / _name).write_text(f"fixture: {_name} " + "y" * 2000)
+os.environ["KONTEKST_MEMORY_DIR"] = str(MEMORY)
 K = load()
 CARETAKER = ".ai/platform/standards/agent-factory/CARETAKER.md"
 
@@ -189,7 +194,10 @@ class KontekstTest(unittest.TestCase):
             self.assertIn(f".ai/{f}", ref)
             self.assertNotIn(f"--- .ai/{f} ---", b)
         self.assertTrue(b.endswith("--- end of Bounded Context (HOM-381) ---\n"))
-        self.assertLess(len(b), K.MAX_CHARS)
+        for f in ("base.md", "paperless.md"):  # HOM-2023 A1: the fixture, not the live memory
+            self.assertIn(f"fixture: {f} ", b)
+        # the limit covers the block without memory, which is capped on its own
+        self.assertLess(len(K.build(K.targets(["paperless"]), memory=False)), K.MAX_CHARS)
         self.assertEqual(K.build([]), "")
 
     def test_agent_memory(self):
