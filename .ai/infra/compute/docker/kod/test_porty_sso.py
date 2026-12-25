@@ -43,7 +43,7 @@ class PortySso(unittest.TestCase):
             self.assertLessEqual({"192.168.51.24", "192.168.51.25"}, sources, port)
 
     def test_monitor_and_screenshots_stay_allowed(self):
-        for port in ("8120", "1984", "8175"):
+        for port in ("8120", "1984", "8175", "8001"):
             self.assertIn("192.168.51.26", closed()[f"192.168.51.12:{port}"])  # Gatus, tiles
         self.assertIn("192.168.51.12", closed()["192.168.51.26:3001"])  # zrzuty.py --panel dom
 

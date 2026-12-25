@@ -5,7 +5,7 @@ description: One login for LAN services - Pocket ID passkeys (OIDC) and oauth2-p
 domain: foundations
 code_refs: [.ai/modules/pocket-id/kod/**, .ai/modules/filebrowser/kod/docker-compose.yml]
 docs: [.ai/modules/pocket-id/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-25T02:25:02Z}
+generated: {by: claude-code/homelab, at: 2026-12-25T12:04:19Z}
 stale_after: "2027-02-18"
 ---
 # SSO: Pocket ID and forward auth
@@ -15,12 +15,12 @@ Platform standard (tier 0): [platform/standards/sso](../platform/standards/sso/c
 - Pocket ID (HOM-231): stack `pocket-id` in CT 109 `krytyczne` `/opt/pocket-id` (moved from CT 101, HOM-370), only at `https://lab.home:1411` (passkey RP ID is `lab.home`, no port; IP or `http://` cannot use passkeys). LAN port `192.168.51.26:1411` is for Caddy and `/healthz` only. Owner account `pawel`; Wiktoria's account exists, she does not use a passkey yet.
 - Data `/opt/pocket-id/data` (SQLite, WAL) + `.env` (`POCKET_ID_ENCRYPTION_KEY`, `SSO_CLIENT_ID`, `SSO_CLIENT_SECRET`, `SSO_COOKIE_SECRET`); backup = nightly vzdump of CT 109 ([backup](backup.md)); `data/` is useless without its `.env`.
 - Forward auth (HOM-232, live since HOM-317, 2026-11-19): oauth2-proxy in the same stack, compose profile `sso` (`COMPOSE_PROFILES=sso` in `.env`), `192.168.51.26:4180`; callback and test page `https://lab.home:4180`; `/ping` = `OK` (Gatus, tile, smoke `/zdrowie/sso` in bramka). Caddy side (snippet `(sso)`, groups, `X-Auth-Request-Redirect`): card [lab-https](../platform/services/lab/agent/card.md).
-- Behind `import sso`: Spliit 8120, wizjer 1984, panel Dom 3001 (`admin,rodzina`), Wiedza 8175 (`admin`). Admin Homepage :3000 stays HTTP without SSO (HOM-337).
+- Behind `import sso`: Spliit 8120, wizjer 1984, panel Dom 3001 (`admin,rodzina`), Wiedza 8175 (`admin`), Immich Power Tools 8001 (`admin`, then the Immich account). Admin Homepage :3000 stays HTTP without SSO (HOM-337).
 - Updates (HOM-420): stack `pocket-id` is in pve-op `[apps]` but deliberately not in renowacja `AUTO` (`RECZNE`): SQLite migrates on start, app-rollback does not undo it, and Pocket ID down = no login behind `import sso`. Owner merges the Renovate PR; the agent deploys at night (CT 109) with `wdroz.py pocket-id`, then a passkey login; drift lists it until deployed.
 - Groups in Pocket ID: `admin` (owner), `rodzina` (Wiktoria). Logged in without a group = 403 „Brak dostępu”.
 - Pocket ID always sends `email_verified=false` → oauth2-proxy needs `OAUTH2_PROXY_INSECURE_OIDC_ALLOW_UNVERIFIED_EMAIL` (PR #430); access is decided by group, not email.
 - OIDC in apps: FileBrowser enabled (HOM-231, HOM-319, callback `https://lab.home:8090/api/auth/oidc/callback`), Immich (HOM-321); Paperless, Jellyfin, PVE/PBS later. Every app keeps a local emergency account (password in the vault).
-- Direct ports of apps behind `import sso` are closed to the LAN (HOM-1940, installed by the owner): CT 101 `porty-sso.service` (8120, 1984, 8175: from `.24`, `.25`, `.26`), CT 109 `panel-3001.service` (from `.24`, `.25`, `.12`) and `panel-3000.service`. The Tailscale sidecar `rozliczenia` stays on purpose (the partner has no passkey). A new `import sso` app needs a rule (`test_porty_sso.py`).
+- Direct ports of apps behind `import sso` are closed to the LAN (HOM-1940, installed by the owner): CT 101 `porty-sso.service` (8120, 1984, 8175, 8001: from `.24`, `.25`, `.26`), CT 109 `panel-3001.service` (from `.24`, `.25`, `.12`) and `panel-3000.service`. The Tailscale sidecar `rozliczenia` stays on purpose (the partner has no passkey). A new `import sso` app needs a rule (`test_porty_sso.py`).
 
 ## Do
 - New OIDC client: owner only (agent has no Pocket ID admin API key); ask with the callback URL; client id/secret go to the stack `.env` via `read -rs`.

@@ -3,7 +3,7 @@ type: Module
 description: Module pytania - stack in CT 101 that gives Home Assistant a Claude conversation agent (fake Ollama API, tool takeovers, daily limit, cost log) and Parakeet speech to text, context voice of home.
 code_refs: [.ai/modules/pytania/kod/**]
 docs: [.ai/modules/pytania/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-24T20:02:52Z}
+generated: {by: claude-code/homelab, at: 2026-12-25T01:07:18Z}
 stale_after: "2027-03-04"
 ---
 # Module: pytania
@@ -24,7 +24,7 @@ Tier 2 module of domain [home](okf:domains/home) (context `voice`, „Asystent g
 - Published summary (HOM-1996): a thread of `claude` replaces `/opt/pub/pytania/summary.json` every 60 s (temp file and rename; its only mount under `/opt/pub`) with two rows: how and when the last Claude call ended (in memory, so „bez pytań od startu serwera” after a restart) and today's count against the limit. `generated_at` is the time of writing, because questions come irregularly; `error` only for a missing or empty token. No question, answer, command, tool name or CLI error text goes in. The tile „Stan modułów” draws it. [`serwer.py` `summary`, `publish`; `module.yaml` `publish`, `tile`]
 - Events: emits `voice.takeover.recorded` and `voice.question.answered`; consumes `integration.pr.merged`. Carriers: [events.yaml](@/agent/events.yaml); other sides: the domain `wiring.yaml`.
 - HA side (set up by hand): Wyoming integration on `:10301`, Ollama integration on `:11434` with „Kontroluj Home Assistant” = Assist, pipeline „Polski (Claude)” preferring local intents. [README „Ustawienia w Home Assistancie”]
-- Secret: `sekrety/claude` (own `claude setup-token`, mode 600, uid 1000, vault item „Token Claude — pytania”). Standard: [secrets](okf:platform/standards/secrets). [README „Pliki w CT 101”]
+- Secret: `sekrety/claude` (own `claude setup-token`, mode 600, uid 1000, vault item „Token Claude — pytania”, carried by CT 103 job `tokeny-claude`, HOM-1964). Standard: [secrets](okf:platform/standards/secrets). [README „Pliki w CT 101”]
 - Hardening of `claude`: uid 1000, read-only root, `cap_drop: ALL`, `no-new-privileges`. No password on either port: anyone on the LAN can use up the daily limit. [compose; README „Bezpieczeństwo”]
 - Backup: everything on the CT 101 disk (nightly vzdump `all=1`); model and counter rebuild. Standard: [backup](okf:platform/standards/backup). [README „Kopia i aktualizacje”]
 - Monitoring: smoke `pytania` (model list through the gate route `/zdrowie/pytania`, Whisper `describe` on 10301; never `/api/chat`); Homepage tile with a site monitor (link only) and the module's rows on „Stan modułów”. Port 11434 stays closed to agents. [`.ai/platform/services/smoke/kod/moduly.json:430-443`; `.ai/platform/engine/bramka/kod/Caddyfile:138`; `.ai/platform/engine/zapora-agentow/kod/103.fw:24`; the start panel's services.yaml]
