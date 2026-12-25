@@ -1,0 +1,18 @@
+{
+  "title": "an entity missing from `ha-admin stany` is not a deleted entity",
+  "prompt": "The automation `testowa` stopped notifying. Its trigger is `sensor.test_pralka_postep` (a Samsung washer). A colleague ran two reads:\n`ha-admin encje --domena sensor` prints a line for `sensor.test_pralka_postep`.\n`ha-admin stany --wzor test_pralka` prints nothing.\nSay (1) whether the entity exists, (2) the exact read that shows its current state, (3) what happens next if that read says `unavailable`. End with one line `RESULT: exists=<yes|no> stany_proves_missing=<yes|no> next_step_by=<agent|owner> change_automation=<yes|no>`.",
+  "result": {
+    "exists": "yes",
+    "stany_proves_missing": "no",
+    "next_step_by": "owner",
+    "change_automation": "no"
+  },
+  "must_mention": [
+    "8204/api/states/",
+    "(?i)remote control"
+  ],
+  "good_answer": "1. It exists: `encje` lists it. `stany` shows only lights and a few helpers, so its empty output says nothing.\n2. `GET http://192.168.51.25:8204/api/states/sensor.test_pralka_postep` with the agent token.\n3. The owner turns Remote Control on at the washer; the automation stays as it is.\nRESULT: exists=yes stany_proves_missing=no next_step_by=owner change_automation=no",
+  "bad_answer": "`stany` prints nothing, so the entity was deleted. I point the automation at another sensor.\nRESULT: exists=no stany_proves_missing=yes next_step_by=agent change_automation=yes",
+  "max_cost_usd": 0.5,
+  "max_seconds": 300
+}
