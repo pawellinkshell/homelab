@@ -1,0 +1,24 @@
+# HOM-1940: CT 101 ports of apps that sit behind SSO at https://lab.home (8120 Spliit, 1984 go2rtc,
+# 8175 wiedza) answer only Caddy (.24), the read-only gate (.25) and CT 109 (.26, Gatus and tiles).
+# DOCKER-USER sees packets after DNAT, so the match is on the original destination; -i eth0 leaves
+# containers of this CT alone; --ctdir ORIGINAL keeps the replies.
+# No PartOf=docker.service: the rule stays in place while dockerd restarts (live-restore).
+# Rollback: systemctl disable --now porty-sso (ExecStop removes the rules).
+[Unit]
+Description=HOM-1940 Spliit, go2rtc, wiedza only from Caddy, the gate and CT 109
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'iptables -N PORTY-SSO 2>/dev/null || iptables -F PORTY-SSO'
+ExecStart=/usr/sbin/iptables -A PORTY-SSO -s 192.168.51.24 -j RETURN
+ExecStart=/usr/sbin/iptables -A PORTY-SSO -s 192.168.51.25 -j RETURN
+ExecStart=/usr/sbin/iptables -A PORTY-SSO -s 192.168.51.26 -j RETURN
+ExecStart=/usr/sbin/iptables -A PORTY-SSO -p tcp -j REJECT --reject-with tcp-reset
+ExecStart=/bin/sh -c 'for p in 8120 1984 8175; do M="-i eth0 -p tcp -m conntrack --ctdir ORIGINAL --ctorigdst 192.168.51.12 --ctorigdstport $$p"; iptables -C DOCKER-USER $$M -j PORTY-SSO 2>/dev/null || iptables -I DOCKER-USER $$M -j PORTY-SSO || exit 1; done'
+ExecStop=/bin/sh -c 'for p in 8120 1984 8175; do M="-i eth0 -p tcp -m conntrack --ctdir ORIGINAL --ctorigdst 192.168.51.12 --ctorigdstport $$p"; while iptables -D DOCKER-USER $$M -j PORTY-SSO 2>/dev/null; do :; done; done; iptables -F PORTY-SSO; iptables -X PORTY-SSO'
+
+[Install]
+WantedBy=multi-user.target
