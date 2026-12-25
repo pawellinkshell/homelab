@@ -220,39 +220,39 @@ Dziś loginy to `root@pam`, `admin`, `pawel`, e-mail i `wizjer`. Propozycja do d
 
 ### Konta osób
 
-> **Stan:** 15 listopada 2026 r. Decyzja właściciela ([HOM-280](https://linear.app/pawel-linkshell-homelab/issue/HOM-280)): w domu są dwie osoby. Właściciel ma konta administratora, Wiktoria ma osobne konto zwykłego użytkownika w każdej aplikacji, która to umożliwia. Konta Wiktorii zakłada właściciel; kroki są w HOM-280.
+> **Stan:** 15 listopada 2026 r. Decyzja właściciela ([HOM-280](https://linear.app/pawel-linkshell-homelab/issue/HOM-280)): w domu są dwie osoby. Właściciel ma konta administratora, domownik ma osobne konto zwykłego użytkownika w każdej aplikacji, która to umożliwia. Konta domownika zakłada właściciel; kroki są w HOM-280.
 
 Zasady:
 
-- **Hasła startowe tylko w Vaultwardenie**, w kolekcji `Wiktoria` organizacji `Homelab`: jeden wpis na aplikację, np. `Immich — Wiktoria`. Nigdy w repo, Linear, czacie ani logach. Wiktoria widzi tę kolekcję w swoim sejfie i zmienia hasło po pierwszym logowaniu tam, gdzie aplikacja na to pozwala.
+- **Hasła startowe tylko w Vaultwardenie**, w osobnej kolekcji domownika w organizacji `Homelab`: jeden wpis na aplikację, nazwany od aplikacji. Nigdy w repo, Linear, czacie ani logach. Domownik widzi tę kolekcję w swoim sejfie i zmienia hasło po pierwszym logowaniu tam, gdzie aplikacja na to pozwala.
 - **Agent nie zakłada kont sam.** Klucze agentów są tylko do odczytu, a sejf agentów nie ma jeszcze kolekcji z prawem zapisu (`Agenci — wygenerowane`, [HOM-228](https://linear.app/pawel-linkshell-homelab/issue/HOM-228)). Bez niej agent nie miałby gdzie bezpiecznie zapisać hasła.
-- **Login:** `wiktoria`; tam, gdzie aplikacja wymaga adresu e-mail (Immich, Firefly III, Vaultwarden), adres e-mail Wiktorii, ten sam wszędzie. Serwery nie wysyłają poczty, więc adres służy tylko do logowania.
-- **Dostęp spoza domu** idzie przez Tailscale. Vaultwarden działa wyłącznie przez Tailscale, więc iPhone Wiktorii musi być w tailnecie (zaproszenie w panelu Tailscale, tylko właściciel).
-- Po wdrożeniu jednego logowania ([HOM-231](https://linear.app/pawel-linkshell-homelab/issue/HOM-231), [HOM-232](https://linear.app/pawel-linkshell-homelab/issue/HOM-232)) te konta zostaną podpięte do konta Wiktorii w Pocket ID.
+- **Login:** własny login domownika (nazwa w sejfie, poza repo); tam, gdzie aplikacja wymaga adresu e-mail (Immich, Firefly III, Vaultwarden), adres e-mail domownika, ten sam wszędzie. Serwery nie wysyłają poczty, więc adres służy tylko do logowania.
+- **Dostęp spoza domu** idzie przez Tailscale. Vaultwarden działa wyłącznie przez Tailscale, więc iPhone domownika musi być w tailnecie (zaproszenie w panelu Tailscale, tylko właściciel).
+- Po wdrożeniu jednego logowania ([HOM-231](https://linear.app/pawel-linkshell-homelab/issue/HOM-231), [HOM-232](https://linear.app/pawel-linkshell-homelab/issue/HOM-232)) te konta zostaną podpięte do konta domownika w Pocket ID.
 
 #### Aplikacje z kontami
 
-| Aplikacja | Konto właściciela | Konto Wiktorii | Uprawnienia Wiktorii | Dane wspólne czy osobne | Jak założyć |
+| Aplikacja | Konto właściciela | Konto domownika | Uprawnienia domownika | Dane wspólne czy osobne | Jak założyć |
 |---|---|---|---|---|---|
-| Vaultwarden (sejf) | właściciel, administrator organizacji `Homelab` | e-mail Wiktorii; własne hasło główne, którego nikt poza nią nie zna | członek organizacji `Homelab` z rolą „Użytkownik”, tylko kolekcja `Wiktoria` | osobne: jej sejf jest prywatny; wspólna tylko kolekcja `Wiktoria` | zaproszenie do organizacji, ona sama zakłada konto, właściciel zatwierdza; tylko przez Tailscale |
-| Immich (zdjęcia) | administrator | e-mail Wiktorii | użytkownik (bez administratora); wymuszona zmiana hasła przy pierwszym logowaniu | osobne biblioteki; wspólne przez „Udostępnianie partnerowi” (w obie strony, wybór każdej osoby) i wspólne albumy | panel administracyjny → Użytkownicy; aplikacja Immich na iPhonie robi kopię jej zdjęć |
-| Jellyfin (filmy) | administrator | `wiktoria` | użytkownik bez administratora, bez usuwania plików; wszystkie biblioteki | wspólne biblioteki; osobna historia oglądania i „Ulubione” | Panel sterowania → Użytkownicy; na telewizorze Quick Connect |
-| Navidrome (muzyka) | administrator | `wiktoria` | użytkownik bez „Is admin” | wspólna biblioteka; osobne playlisty, ulubione i historia | Ustawienia → Użytkownicy; klienci Subsonic na iPhonie (np. play:Sub, Amperfy) logują się tym samym hasłem |
-| Home Assistant (dom) | administrator | `wiktoria` (osoba „Wiktoria”) | użytkownik bez „Administrator” | wspólny dom: te same urządzenia i sceny; osobne panele i powiadomienia | Ustawienia → Osoby; aplikacja Home Assistant na iPhonie (obecność, powiadomienia z wizjera) |
-| Paperless-ngx (dokumenty) | superużytkownik | `wiktoria` | użytkownik bez „Superuser”; dokumenty, tagi, korespondenci, typy, ścieżki, widoki: widok, dodawanie, zmiana (bez usuwania) | osobne: dokumenty bez właściciela widzi każdy użytkownik, więc przed założeniem konta wszystkie dokumenty (15.11: 425 z 430 bez właściciela) dostają właściciela; wspólne udostępnia się pojedynczo („Uprawnienia” dokumentu) | Ustawienia → Użytkownicy i grupy |
-| Firefly III (finanse) | administrator, księga domowa | e-mail Wiktorii | zwykły użytkownik | osobne: Firefly III daje każdemu użytkownikowi osobną, pustą księgę; wspólne wydatki zostają w Spliit i tagu `wspólne z partnerką` | Opcje → Administracja → Zarządzanie użytkownikami → zaproszenie (link pokazuje się na ekranie) |
-| FileBrowser Quantum (wgrywanie mediów) | administrator | `wiktoria` | użytkownik bez administratora; tylko wgrywanie i podgląd, bez usuwania | wspólne: ten sam katalog `/mnt/crucial/media` (filmy i muzyka trafiają do Jellyfina i Navidrome) | Ustawienia → Zarządzanie użytkownikami |
+| Vaultwarden (sejf) | właściciel, administrator organizacji `Homelab` | e-mail domownika; własne hasło główne, którego nikt poza domownikiem nie zna | członek organizacji `Homelab` z rolą „Użytkownik”, tylko kolekcja domownika | osobne: sejf domownika jest prywatny; wspólna tylko ta kolekcja | zaproszenie do organizacji, domownik sam zakłada konto, właściciel zatwierdza; tylko przez Tailscale |
+| Immich (zdjęcia) | administrator | e-mail domownika | użytkownik (bez administratora); wymuszona zmiana hasła przy pierwszym logowaniu | osobne biblioteki; wspólne przez „Udostępnianie partnerowi” (w obie strony, wybór każdej osoby) i wspólne albumy | panel administracyjny → Użytkownicy; aplikacja Immich na iPhonie robi kopię zdjęć domownika |
+| Jellyfin (filmy) | administrator | własny login domownika (nazwa w sejfie, poza repo) | użytkownik bez administratora, bez usuwania plików; wszystkie biblioteki | wspólne biblioteki; osobna historia oglądania i „Ulubione” | Panel sterowania → Użytkownicy; na telewizorze Quick Connect |
+| Navidrome (muzyka) | administrator | własny login domownika (nazwa w sejfie, poza repo) | użytkownik bez „Is admin” | wspólna biblioteka; osobne playlisty, ulubione i historia | Ustawienia → Użytkownicy; klienci Subsonic na iPhonie (np. play:Sub, Amperfy) logują się tym samym hasłem |
+| Home Assistant (dom) | administrator | własny login domownika (nazwa w sejfie, poza repo) i osoba domownika | użytkownik bez „Administrator” | wspólny dom: te same urządzenia i sceny; osobne panele i powiadomienia | Ustawienia → Osoby; aplikacja Home Assistant na iPhonie (obecność, powiadomienia z wizjera) |
+| Paperless-ngx (dokumenty) | superużytkownik | własny login domownika (nazwa w sejfie, poza repo) | użytkownik bez „Superuser”; dokumenty, tagi, korespondenci, typy, ścieżki, widoki: widok, dodawanie, zmiana (bez usuwania) | osobne: dokumenty bez właściciela widzi każdy użytkownik, więc przed założeniem konta wszystkie dokumenty (15.11: 425 z 430 bez właściciela) dostają właściciela; wspólne udostępnia się pojedynczo („Uprawnienia” dokumentu) | Ustawienia → Użytkownicy i grupy |
+| Firefly III (finanse) | administrator, księga domowa | e-mail domownika | zwykły użytkownik | osobne: Firefly III daje każdemu użytkownikowi osobną, pustą księgę; wspólne wydatki zostają w Spliit i tagu `wspólne z partnerką` | Opcje → Administracja → Zarządzanie użytkownikami → zaproszenie (link pokazuje się na ekranie) |
+| FileBrowser Quantum (wgrywanie mediów) | administrator | własny login domownika (nazwa w sejfie, poza repo) | użytkownik bez administratora; tylko wgrywanie i podgląd, bez usuwania | wspólne: ten sam katalog `/mnt/crucial/media` (filmy i muzyka trafiają do Jellyfina i Navidrome) | Ustawienia → Zarządzanie użytkownikami |
 
-#### Aplikacje bez konta Wiktorii
+#### Aplikacje bez konta domownika
 
 | Aplikacja | Dlaczego bez konta | Jak jest chroniona |
 |---|---|---|
-| Homepage (panel) | nie ma kont | tylko sieć domowa i Tailscale; później forward auth ([HOM-232](https://linear.app/pawel-linkshell-homelab/issue/HOM-232)); panel „Dom” dla Wiktorii: [HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245) |
-| Spliit (rozliczenia) | nie ma kont: grupę otwiera, kto zna jej adres | sieć domowa i Tailscale; adres grupy ma też Wiktoria |
+| Homepage (panel) | nie ma kont | tylko sieć domowa i Tailscale; później forward auth ([HOM-232](https://linear.app/pawel-linkshell-homelab/issue/HOM-232)); panel „Dom” dla domownika: [HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245) |
+| Spliit (rozliczenia) | nie ma kont: grupę otwiera, kto zna jej adres | sieć domowa i Tailscale; adres grupy ma też domownik |
 | Wizjer EZVIZ (odtwarzacz go2rtc) | jedno wspólne hasło (`wizjer`), bez ról | sieć domowa; wizjer tylko z kafelka Homepage, nie w Home Assistant |
-| Zdrowie (Grafana) | da się założyć konto „Viewer”, ale panel pokazuje tylko dane zdrowotne właściciela | sieć domowa i Tailscale, logowanie `admin`; konto dla Wiktorii tylko na życzenie właściciela |
+| Zdrowie (Grafana) | da się założyć konto „Viewer”, ale panel pokazuje tylko dane zdrowotne właściciela | sieć domowa i Tailscale, logowanie `admin`; konto dla domownika tylko na życzenie właściciela |
 | Webmail (archiwum poczty) | skrzynki należą do właściciela | własne logowanie, sieć domowa i Tailscale |
-| Wymiana plików (Funnel) | publiczna w internecie; każde konto to dodatkowy cel ataku | właściciel tworzy link z hasłem i terminem, Wiktoria go dostaje |
+| Wymiana plików (Funnel) | publiczna w internecie; każde konto to dodatkowy cel ataku | właściciel tworzy link z hasłem i terminem, domownik go dostaje |
 | Proxmox VE, PBS, AdGuard Home, Orca, router | administracja domu | tylko właściciel (Proxmox `root@pam` z 2FA, Orca z hasłem w Caddy) |
 
 ### Zaufane urządzenia
@@ -260,7 +260,7 @@ Zasady:
 - Zaufane urządzenie = takie, na którym zapisałeś passkey w Pocket ID (telefon, laptop). Sesja Pocket ID i sesje usług trwają długo (np. 30 dni), więc logujesz się rzadko i zawsze jednym dotknięciem.
 - Nowe urządzenie: jednorazowy link logowania z Pocket ID na zaufanym urządzeniu → dodanie passkeya.
 - Zgubione urządzenie: usunięcie jego passkeya i sesji w Pocket ID.
-- Wiktoria: osobne konto w Pocket ID, podpięte do jej kont w aplikacjach (sekcja „Konta osób”).
+- Domownik: osobne konto w Pocket ID, podpięte do kont domownika w aplikacjach (sekcja „Konta osób”).
 - Później (opcjonalnie): rozpoznawanie urządzeń z Tailscale (`tsidp`) — urządzenie w tailnecie jest zalogowane bez dotyku. Nie działa w domu przy wyłączonym Tailscale, więc nie zastępuje passkeyów.
 
 #### Pocket ID: passkeye bez domeny
@@ -312,15 +312,15 @@ Homepage nie ma własnych kont, więc „konta” w panelu to dwa osobne panele 
 | Grupa w Pocket ID | Kto | Panel admina `https://lab.home:3000` | Panel „Dom” `https://lab.home:3001` | Usługi bez logowania (Spliit, wizjer) |
 |---|---|---|---|---|
 | `admin` | właściciel | tak | tak | tak |
-| `rodzina` | Wiktoria | nie | tak | tak |
+| `rodzina` | domownik | nie | tak | tak |
 
-Co jest na panelu „Dom”: skróty do aplikacji dla rodziny (Immich, Jellyfin, Navidrome, Home Assistant, wizjer, Spliit, Firefly III, Paperless-ngx, FileBrowser, dysk sieciowy, Vaultwarden, Pocket ID) i jedna linia „wszystko działa / coś nie działa”. Bez stanu hostów, agentów, kopii, aktualizacji i bez danych z aplikacji; to, co Wiktoria widzi w środku aplikacji, zależy od jej konta (sekcja „Konta osób” wyżej). Opis panelu: [`.ai/modules/homepage/kod/README.md`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/homepage/kod/README.md#panel-dom).
+Co jest na panelu „Dom”: skróty do aplikacji dla rodziny (Immich, Jellyfin, Navidrome, Home Assistant, wizjer, Spliit, Firefly III, Paperless-ngx, FileBrowser, dysk sieciowy, Vaultwarden, Pocket ID) i jedna linia „wszystko działa / coś nie działa”. Bez stanu hostów, agentów, kopii, aktualizacji i bez danych z aplikacji; to, co domownik widzi w środku aplikacji, zależy od konta domownika (sekcja „Konta osób” wyżej). Opis panelu: [`.ai/modules/homepage/kod/README.md`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/homepage/kod/README.md#panel-dom).
 
 Stan 17.11.2026:
 
 - Panel „Dom” pod `https://lab.home:3001` wymaga jednego logowania z grupą `admin` albo `rodzina` ([HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317)); port `192.168.51.26:3001` w LAN jest zamknięty ([HOM-1940](https://linear.app/pawel-linkshell-homelab/issue/HOM-1940)).
 - Panel admina pod `https://lab.home:3000` wymaga jednego logowania z grupą `admin`; konto z grupy `rodzina` dostaje „Brak dostępu” ([HOM-337](https://linear.app/pawel-linkshell-homelab/issue/HOM-337)). Liczniki menu, przyciski Claude'a i ASUS-a oraz wykresy idą wtedy przez `https://lab.home:8080` (hoststats) i `https://lab.home:8765` (claude-gate). Port `3000` w LAN jest zamknięty ([HOM-621](https://linear.app/pawel-linkshell-homelab/issue/HOM-621)).
-- Grupy i konto `wiktoria` w Pocket ID zakłada właściciel (*Administration → User Groups* i *Users*); passkey Wiktorii zapisuje się na jej iPhonie pod `https://lab.home:1411`.
+- Grupy i konto domownika w Pocket ID zakłada właściciel (*Administration → User Groups* i *Users*); passkey domownika zapisuje się na iPhonie domownika pod `https://lab.home:1411`.
 
 ### Bramka podglądu dla agentów
 

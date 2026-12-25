@@ -168,7 +168,7 @@
     - Paragony:
         icon: mdi-receipt-text-outline
         href: http://192.168.51.12:8100/homelab/paragony/
-        description: "Zdjęcia paragonów czyta Claude (pozycje i kategorie) · tu wybierasz, co wspólne z Wiką, i wysyłasz do Spliit · zła kategoria: notatka „kategoria: 3 = alkohol” w Paperless"
+        description: "Zdjęcia paragonów czyta Claude (pozycje i kategorie) · tu wybierasz, co wspólne z domownikiem, i wysyłasz do Spliit · zła kategoria: notatka „kategoria: 3 = alkohol” w Paperless"
         lan: 192.168.51.12:8100
         tailscale: finanse.tail5ef6d5.ts.net
         siteMonitor: http://192.168.51.12:8100/homelab/paragony/zdrowie
