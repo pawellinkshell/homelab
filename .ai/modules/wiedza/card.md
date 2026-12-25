@@ -16,7 +16,7 @@ Tier 2 module of domain [foundations](okf:domains/foundations) (context `observa
 - The page loads cards through `.ai/platform/engine/checks/kod/check_okf.py`, so every card the checker loads (also from the tier roots under `.ai/`) is on the page without a generator change. [card wiedza]
 - Serve: nginx alpine as `1000:1000`, `read_only`, `cap_drop: ALL`, `no-new-privileges`, 32 MB, port `192.168.51.12:8175`; healthcheck on `/serwer`. [`.ai/modules/wiedza/kod/docker-compose.yml`]
 - GET and HEAD only; `/` the page, `/zdrowie` the build stamp (`ok <sha> <time> karty=N`), `/serwer` nginx alive. [`.ai/modules/wiedza/kod/nginx.conf`; `.ai/modules/wiedza/kod/README.md` table]
-- Access: people at `https://lab.home:8175` behind the one login (group `admin`); agents through the gate `http://192.168.51.25:8200/zdrowie/wiedza` (stamp) and `/zdrowie/wiedza-strona` (whole page). [`.ai/modules/wiedza/kod/README.md` table]
+- Access: people at `https://lab.home:8175` behind the one login (group `admin`; direct `:8175` only from `.24`, `.25`, `.26`, HOM-1940); agents through the gate `http://192.168.51.25:8200/zdrowie/wiedza` (stamp) and `/zdrowie/wiedza-strona` (whole page). [`.ai/modules/wiedza/kod/README.md` table]
 - No backup: `strona/` is rebuilt on the next build. [`.ai/modules/wiedza/kod/docker-compose.yml` header]
 
 ## Do

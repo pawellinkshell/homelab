@@ -44,7 +44,7 @@ BASE = ".ai/modules/homepage/kod"
 UPDATE_TILES = ("http://hoststats:8080/api/updates/systemy", "http://hoststats:8080/api/updates/aplikacje")
 VAR_RE = re.compile(r"\{\{\s*(HOMEPAGE_VAR_[A-Z0-9_]+)\s*\}\}")
 APP_TABS = {"Media i pliki", "Smart home", "Finanse", "Dokumenty", "Zdrowie"}
-LAN_RE = re.compile(r"^(?:(?:https?|smb)://)?192\.168\.51\.\d{1,3}:\d{1,5}$")
+LAN_RE = re.compile(r"^(?:(?:(?:https?|smb)://)?192\.168\.51\.\d{1,3}|https://lab\.home):\d{1,5}$")  # lab.home: HOM-1940
 TS_RE = re.compile(r"^[a-z0-9-]+\.tail5ef6d5\.ts\.net(?::\d{1,5})?$")
 HOME_RE = re.compile(r"^https?://(?:192\.168\.51\.\d{1,3}|[a-z0-9-]+\.tail5ef6d5\.ts\.net)(?::\d+)?(?:/|$)")
 
