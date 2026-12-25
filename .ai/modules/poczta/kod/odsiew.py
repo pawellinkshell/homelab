@@ -1297,8 +1297,8 @@ SUBSKRYPCJE = (   # (service, sender address regex, subject filter or None); fir
 )
 # Kinds of event by subject, the first match wins: a failed payment mail also says "płatność".
 # Measured on the 2023-26 archive (2026-11-13): every receipt, failure, price change and
-# cancellation of the services above matches; their adverts ("Come back and watch more", "Wróć do nas
-# na dłużej") match nothing.
+# cancellation of the services above matches; their adverts ("Come back and watch more",
+# "Wróć do nas na dłużej") match nothing.
 ZDARZENIA = (
     ("nieudana", r"nie powiod|nie mo[żz]emy przetworzy|nie uda[łl]o (?:nam )?si[ęe] "
                  r"(?:przetworzy|pobra|obciąży)|nieudan|odrzucon|problem z (?:rozliczeni|płatno)"
