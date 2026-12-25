@@ -381,6 +381,43 @@ class EndToEndTest(unittest.TestCase):
         with open(review) as f:
             self.assertEqual(f.read().rstrip("\n").splitlines()[-1], "VERDICT: fail")
 
+    def prompt_files(self, row):
+        """The files the verifier of header line `V: docs | <row>` gets; the PR changes docs/a.md and scripts/z."""
+        shared = {"types": [{"id": "docs", "paths": ["docs/*"], "review": ["Shared  row", "Docs row"]},
+                            {"id": "script", "paths": ["scripts/*"], "review": ["Shared  row"]},
+                            {"id": "okf-card", "paths": [".ai/okf/*"], "review": ["Shared  row"]}]}
+        self.git("checkout", "-q", "--detach", "origin/main")
+        with open(os.path.join(self.work, ".ai", "verifiability-matrix.json"), "w") as f:
+            json.dump(shared, f)
+        self.commit("shared matrix")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        for path in ("docs/a.md", "scripts/z", "other/n"):
+            os.makedirs(os.path.dirname(os.path.join(self.work, path)), exist_ok=True)
+            with open(os.path.join(self.work, path), "w") as f:
+                f.write("text\n")
+        self.commit("two types")
+        with open(self.runfile, "w") as f:
+            json.dump({"task": "PR: #5\nV: docs | %s\n\nbody\n" % row}, f)
+        self.fake_claude("RESULT: PASS\nEVIDENCE: docs/a.md:1")
+        prompt = os.path.join(self.tmp, "prompt")
+        fake = os.path.join(self.bin, "claude")
+        with open(fake) as f:
+            text = f.read()
+        with open(fake, "w") as f:
+            f.write(text.replace("/dev/null", "'%s'" % prompt))
+        p = self.run_script("run", "--model", "sonnet", "--out", self.pinned)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        with open(prompt) as f:
+            return [line[len("+++ b/"):] for line in f.read().splitlines() if line.startswith("+++ b/")]
+
+    @unittest.skipIf(os.name == "nt", "fake claude is a shell script")
+    def test_shared_row_gets_files_of_all_its_types(self):  # HOM-2049 A1
+        self.assertEqual(self.prompt_files("Shared row"), ["docs/a.md", "scripts/z"])
+
+    @unittest.skipIf(os.name == "nt", "fake claude is a shell script")
+    def test_single_type_row_gets_only_its_files(self):  # HOM-2049 A2
+        self.assertEqual(self.prompt_files("Docs row"), ["docs/a.md"])
+
     @unittest.skipIf(os.name == "nt", "fake claude is a shell script")
     def test_stale_file_is_replaced_and_no_header_writes_no_rows(self):
         copy = os.path.join(self.gd, "orca-weryfikatory.md")
