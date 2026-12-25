@@ -85,14 +85,13 @@ Przegląd repo z 25.12.2026 ([HOM-1940](https://linear.app/pawel-linkshell-homel
 | `192.168.51.12:8180` | metryki stosów | Czytane przez automaty, same liczby o kontenerach |
 | `192.168.51.12:8185` | pliki stanu dla `hoststats` | `/stan.json` odpowiada tylko `.26`, dla reszty zostaje `/zdrowie` |
 | `192.168.51.12:10200`, `:10300`, `:10301`, `:11434` | głos i pytania | Protokoły integracji Home Assistanta, które nie mają logowania |
+| `192.168.51.12:8001`, `https://lab.home:8001` | Immich Power Tools | Zostaje świadomie: `lab.home:8001` nie ma jednego logowania, więc zamknięcie portu nie dodałoby żadnego. Czy aplikacja ma własne konta, nie jest potwierdzone ([README Pocket ID](../../../../modules/pocket-id/kod/README.md): klucz administratora Immicha; karta modułu: konto Immicha); sprawdzenie i logowanie: [HOM-2040](https://linear.app/pawel-linkshell-homelab/issue/HOM-2040) |
 | `192.168.51.15:8090` | panel `merge-guard` | Tylko odczyt, tylko sieć domowa ([HOM-813](https://linear.app/pawel-linkshell-homelab/issue/HOM-813)) |
 | `192.168.51.15:8770` | `claude-usage` | Pliki dla kafelków i sond, bez tokenów |
 | `192.168.51.10:8765`, `https://lab.home:8765` | claude-gate (odczyt stanu) | Zmiany wymagają hasła właściciela |
 | `192.168.51.25:8200`, `:8205` (`/zdrowie`) | bramka podglądu | Sam stan bramki; dane wymagają tokenu agenta |
 | `lab.home` `:80` i `:443` | certyfikat główny i spis adresów | Bez danych z aplikacji |
 | ścieżki health (`8100`, `8130`, `8160`, `1411`, `4180`, Langfuse `3000`) | sondy Gatusa | Zwracają tylko stan |
-
-**Otwarte pytanie:** `192.168.51.12:8001` (Immich Power Tools). Karta modułu mówi, że wymaga konta Immicha w przeglądarce, a [README Pocket ID](../../../../modules/pocket-id/kod/README.md), że nie ma kont i działa na kluczu administratora ([HOM-970](https://linear.app/pawel-linkshell-homelab/issue/HOM-970)). Portu nie zamykamy i nie uznajemy za sprawdzony.
 
 ## Infrastruktura i transfer
 

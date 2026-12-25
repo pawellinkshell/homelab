@@ -28,4 +28,4 @@ Tier 2 module of domain [foundations](okf:domains/foundations) (context `observa
 - Never let Docker create `strona/` (it would be root-owned and the copy from CT 103 fails). [`.ai/modules/wiedza/kod/README.md` „Pierwsza instalacja”]
 
 ## Check
-- `curl -s http://192.168.51.12:8175/zdrowie` → `ok <sha7> …` matching `origin/main`; `python3 .ai/platform/services/smoke/kod/smoke.py wiedza`.
+- `curl -s http://192.168.51.25:8200/zdrowie/wiedza` (gate; the direct port refuses other LAN hosts, HOM-1940) → `ok <sha7> …` matching `origin/main`; `python3 .ai/platform/services/smoke/kod/smoke.py wiedza`.

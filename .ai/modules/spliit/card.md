@@ -39,4 +39,4 @@ Tier 2 module of domain [papers-and-money](okf:domains/papers-and-money) (contex
 - Never publish a port other than `nakladka`'s, enable Funnel or add S3 upload without an owner decision.
 
 ## Check
-- `python3 .ai/platform/services/smoke/kod/smoke.py spliit`; `curl -s http://192.168.51.12:8120/api/health` → `{"status":"healthy",…}`.
+- `python3 .ai/platform/services/smoke/kod/smoke.py spliit`; `curl -s http://192.168.51.25:8200/zdrowie/spliit` → `{"status":"healthy",…}`.
