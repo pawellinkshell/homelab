@@ -79,6 +79,10 @@ Co robi efektor (`executor.py`) na każdym etapie:
   w tle.
 * **Strażnik:** uruchomiony etap bez śladu przez 30 min dostaje `nieznane`: jedna powtórka, potem
   właściciel.
+* **Gałąź za `main`** (tylko głowy z ewaluacją): merge-guard raz aktualizuje ją przez GitHuba
+  (`update-branch`), bez spalania rundy. Przy konflikcie z `main` PR wraca do autora (status
+  `failure`, „konflikt z `main`”), bo rozwiąże go tylko nowy commit; inny błąd to pytanie do
+  właściciela.
 * **Nieudane scalenie** (konflikt, gałąź za `main`, wyłącznik `automerge-disabled`, przekroczony
   czas) to `nieznane`, nigdy `FAIL`: runda się nie pali. Jedna powtórka, potem „Dla właściciela”.
   Chwilowy błąd API GitHuba (także status `merge-guard` jeszcze niewidoczny przy scaleniu) niczego

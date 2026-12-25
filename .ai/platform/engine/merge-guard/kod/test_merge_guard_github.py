@@ -319,6 +319,16 @@ class StateMapping(unittest.TestCase):
                 (Action.DEPLOY, (Stage.DEPLOY,), ("completed", "success"))):
             self.assertEqual(self.conclusion(f, decision(action, stages)), want, action)
 
+    def test_hom1951_a_conflicted_sync_names_the_conflict(self):
+        """The author sees why the PR came back; a FAIL of a stage keeps its own title."""
+        f, row = facts(intake("C"), result(CI)), {"reason": "", "klasa": "C", "statuses": {}}
+        for keys, want in ((("mg:1:%s:sync:conflict" % HEAD,), "konflikt z `main`"),
+                           (("mg:1:%s:return" % HEAD,), "PR wraca do poprawki")):
+            d = decision(Action.WAIT_PUSH, (CI,), keys=keys)
+            out = gr.outcome(f, d, dict(row, action="WAIT_PUSH", stages=["ci"]))
+            self.assertEqual(out.conclusion, "failure")
+            self.assertIn(want, out.title)
+
     def test_an_owner_wait_is_never_neutral_or_success(self):
         """Escalations stay `action_required` (a status shows `pending`), for class C too; class A/B
         never gets the K6 owner-merge `success` (K5's second failed merge escalates on `scalenie`)."""

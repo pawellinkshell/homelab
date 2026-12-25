@@ -214,6 +214,8 @@ def outcome(facts, decision, row):
         title = "Limit rund wyczerpany (%s): czeka na decyzję właściciela" % _rounds(row)
     elif action in (Action.RETURN_FOR_FIX, Action.WAIT_PUSH):
         status, conclusion, title = "completed", "failure", "FAIL: PR wraca do poprawki"
+        if any(k.endswith(engine.SYNC_CONFLICT) for k in decision.keys):
+            title = "FAIL: konflikt z `main`, potrzebny nowy commit"
     elif conflict(facts, decision):
         status, conclusion, title = "completed", "action_required", CONFLICT_TITLE
     elif owner_merge(facts, decision):
