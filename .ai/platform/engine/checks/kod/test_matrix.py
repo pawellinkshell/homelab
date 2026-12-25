@@ -236,6 +236,29 @@ class TestSelection(unittest.TestCase):
         for want in ("test_macierz.py", "test_pojemnosc.py", "test_handoff.py", "test_handoff_par.py"):
             self.assertIn(want, names)
 
+    def test_macierz_row_not_selected_by_test_files(self):
+        """HOM-2039 A1: test_*.py edits run macierz-tests but ask for no replay; code changes still do."""
+        def of(paths):
+            types = matrix.types_for(M, paths)
+            return [t["id"] for t in types], " ".join(r for _, r in matrix.review_rows(types))
+
+        macierz, pojemnosc = ".ai/platform/engine/pr-flow/kod/macierz", ".ai/platform/engine/tokens/kod/pojemnosc"
+        tests = [".ai/platform/engine/pr-flow/kod/test_macierz.py", ".ai/platform/engine/tokens/kod/test_pojemnosc.py",
+                 "scripts/agent/test_macierz.py", "scripts/agent/test_pojemnosc.py"]
+        for paths in [[t] for t in tests] + [tests]:
+            with self.subTest(paths):
+                ids, rows = of(paths)
+                self.assertNotIn("macierz", ids)
+                self.assertNotIn("nightly replay", rows)
+                self.assertIn("macierz-tests", oracles(paths))
+                self.assertNotIn("agent-tests", oracles(paths))
+        for path in (macierz, pojemnosc, "scripts/agent/macierz", "scripts/agent/pojemnosc"):
+            for paths in ([path], [path] + tests):
+                with self.subTest(paths):
+                    ids, rows = of(paths)
+                    self.assertIn("macierz", ids)
+                    self.assertIn("nightly replay", rows)
+
     def test_hub_scripts_run_every_agent_test(self):
         """HOM-858 A4: scripts used by many others keep the full suite."""
         for path in (".ai/platform/engine/handoff/kod/handoff", ".ai/platform/engine/ledger/kod/zdarzenie", ".ai/platform/engine/pr-flow/kod/linear",

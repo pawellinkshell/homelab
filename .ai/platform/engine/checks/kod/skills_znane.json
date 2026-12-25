@@ -21,7 +21,6 @@
   "glos/dictionary-phrase:returns": "HOM-1989: no Returns phrase in the description yet; add it when a PR changes the skill",
   "glos/ha-sentences:returns": "HOM-1989: no Returns phrase in the description yet; add it when a PR changes the skill",
   "glos/weekly-takeovers:returns": "HOM-1989: no Returns phrase in the description yet; add it when a PR changes the skill",
-  "homeassistant/appliance-automation:returns": "HOM-1989: no Returns phrase in the description yet; add it when a PR changes the skill",
   "homeassistant/assist-exposure:returns": "HOM-1989: no Returns phrase in the description yet; add it when a PR changes the skill",
   "homeassistant/dashboard-dom:returns": "HOM-1989: no Returns phrase in the description yet; add it when a PR changes the skill",
   "homeassistant/device-inventory:returns": "HOM-1989: no Returns phrase in the description yet; add it when a PR changes the skill",
