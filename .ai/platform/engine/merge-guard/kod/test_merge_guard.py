@@ -681,6 +681,12 @@ class BehindMain(unittest.TestCase):
         self.assertEqual(go(self.all_passed(result(EVAL, State.BEHIND), done=other)).action,
                          Action.SYNC)
 
+    def test_hom1951_conflicts_do_not_use_up_the_syncs(self):
+        """A conflicted update made no new head: MAX_SYNCS counts only updates that could."""
+        old = ["mg:1:%s:sync" % OLD, "mg:1:%s:sync" % ("d" * 40)]
+        done = frozenset(old + [k + ":conflict" for k in old])
+        self.assertEqual(go(self.all_passed(result(EVAL, State.BEHIND), done=done)).action, Action.SYNC)
+
     def test_a_refused_merge_then_behind_main_syncs(self):
         """Path (c): automerge refused the head (main moved during the merge) = a `nieznane` of
         `scalenie`; the eval read on the next tick says `za_main`: SYNC, not RETRY or ESCALATE."""

@@ -115,6 +115,7 @@ API_RETRY_WINDOW = 3600
 MAIN_RO = os.path.join(".claude", "worktrees", "main-ro")
 GIT_TIMEOUT = 60
 ADVANCE_TRIES = 10          # ticks: a pending main-ro move (busy lock, git error) is tried again
+SYNC_CONFLICT_TEXT = "merge conflict between base and head"  # GitHub's 422 of update-branch
 SYNC_TIMEOUT = 60           # s for the one update-branch call (HOM-864)
 SYNC_PATH = re.compile(r"repos/\{owner\}/\{repo\}/pulls/\d+/update-branch")
 SYNC_PIN = re.compile(r"expected_head_sha=[0-9a-f]{40}")
@@ -506,8 +507,9 @@ class Executor:
 
     # ---------- HOM-864: a head behind origin/main ----------
     def _sync(self, facts, decision):
-        """One update-branch per head (the key is on disk before the call, WF-07). A failure is
-        marked `<key>:failed`, so the engine asks the owner; no round burns either way."""
+        """One update-branch per head (the key is on disk before the call, WF-07). A merge conflict
+        is marked `<key>:conflict` (the author's, HOM-1951), any other failure `<key>:failed` (the
+        engine asks the owner), unless the PR was merged meanwhile; no round burns either way."""
         key = decision.keys[0] if decision.keys else None
         if key is None or key in self.state["keys"]:
             return []
@@ -522,12 +524,23 @@ class Executor:
             code, why = None, str(e)
         if code == 0:
             outcome, detail = "synced", "update-branch: origin/main merged, the new head comes"
+        elif SYNC_CONFLICT_TEXT in why:
+            outcome, detail = "conflict", "update-branch refused: %s" % why[-200:]
+            self._mark(key + engine.SYNC_CONFLICT, facts, stage, Action.SYNC, outcome, detail)
+        elif self._merged_meanwhile(facts.pr):
+            outcome, detail = "merged", "the PR was merged after this tick read it"
         else:
             outcome, detail = "failed", "update-branch failed: %s" % why[-200:]
             self._mark(key + engine.SYNC_FAILED, facts, stage, Action.SYNC, "failed", detail)
         self.state["keys"][key].update(outcome=outcome, detail=detail)
         self._save()
         return [self._record(decision, key, stage, outcome, detail)]
+
+    def _merged_meanwhile(self, number):
+        try:
+            return bool((self._pull(number) or {}).get("merged"))
+        except Exception:  # noqa: BLE001 - not read: the failure stays a failure
+            return False
 
     def _sync_watchdog(self, facts, now):
         """A sync of this head with no new head after WATCHDOG (also one left `starting` by a

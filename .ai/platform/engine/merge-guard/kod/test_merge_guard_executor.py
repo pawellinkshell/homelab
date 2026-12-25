@@ -1169,6 +1169,7 @@ class BehindMainSync(unittest.TestCase):
         self.executor = ex.Executor(ex.state_path(os.path.join(tmp.name, "decisions.jsonl")),
                                     gh="/usr/bin/gh", run=self.gh_run, clock=lambda: self.now,
                                     out=lambda *_: None)
+        self.executor._pull = lambda n: {"merged": False}  # never the live PR #5 (HOM-1951)
 
     def gh_run(self, argv, **kw):
         ex.check_exec(argv)
@@ -1227,7 +1228,7 @@ class BehindMainSync(unittest.TestCase):
         self.assertFalse([k for k in self.executor.state["keys"] if ex.is_round_key(k)])
 
     def test_a_failed_update_goes_to_the_owner_without_a_round(self):
-        self.answer = (1, "", "gh: Merge conflict (HTTP 422)")
+        self.answer = (1, "", "gh: Server Error (HTTP 500)")
         d, records = self.tick(self.facts())
         self.assertEqual([r["outcome"] for r in records], ["failed"])
         d, records = self.tick(self.facts())
@@ -1236,6 +1237,32 @@ class BehindMainSync(unittest.TestCase):
         d, _ = self.tick(self.facts())
         self.assertEqual(d.action, Action.WAIT_OWNER)
         self.assertFalse([k for k in self.executor.state["keys"] if ex.is_round_key(k)])
+
+    def test_hom1951_a_merge_conflict_goes_back_to_the_author(self):
+        """10 of the 12 failed SYNCs of 15-21.12: only a new commit solves a conflict."""
+        self.answer = (1, "", "gh: merge conflict between base and head (HTTP 422)")
+        d, records = self.tick(self.facts())
+        self.assertEqual([r["outcome"] for r in records], ["conflict"])
+        for _ in range(2):
+            d, records = self.tick(self.facts())
+            self.assertEqual((d.action, d.burns_round, records), (Action.WAIT_PUSH, False, []))
+            self.assertIn("konflikt z main", d.reason)
+        self.now += ex.WATCHDOG + 1  # never turned into an owner ask later
+        self.assertEqual(self.tick(self.facts())[0].action, Action.WAIT_PUSH)
+        self.assertEqual(len(self.runs), 1)
+        self.assertFalse([k for k in self.executor.state["keys"] if ex.is_round_key(k)])
+
+    def test_hom1951_a_pr_merged_during_the_tick_is_not_a_failed_sync(self):
+        """The owner merged after the PR list was read: the branch is gone, nothing to update."""
+        self.answer = (1, "", "gh: head ref does not exist (HTTP 422)")
+        for merged, outcome in ((True, "merged"), (False, "failed"), (None, "failed")):
+            with self.subTest(merged=merged):
+                self.executor.state["keys"].clear()
+                self.executor._pull = lambda n: None if merged is None else {"merged": merged}
+                _, records = self.tick(self.facts())
+                self.assertEqual([r["outcome"] for r in records], [outcome])
+                self.assertEqual(any(k.endswith(engine.SYNC_FAILED) for k in self.executor.state["keys"]),
+                                 outcome == "failed")
 
     def test_no_new_head_after_the_watchdog_goes_to_the_owner(self):
         self.tick(self.facts())
