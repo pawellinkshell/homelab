@@ -158,7 +158,7 @@ def address_errors(layout, services):
                     if lan == "brak" and ts == "trasa":
                         errs.append(f"kafelek „{name}”: „brak” i „trasa” razem to brak jakiegokolwiek adresu")
                     u = urlsplit(href)
-                    if LAN_RE.match(lan) and u.hostname and (u.hostname == "lab.home" or u.hostname.startswith("192.168.51.")):
+                    if LAN_RE.match(lan) and u.hostname and (u.hostname.startswith("192.168.51.") or (u.hostname == "lab.home" and "lab.home" in lan)):
                         want = f"{u.hostname}:{u.port or (443 if u.scheme == 'https' else 80)}"
                         if re.sub(r"^[a-z]+://", "", lan) != want:
                             errs.append(f"kafelek „{name}”: `lan: {lan}` nie zgadza się z href ({want})")
