@@ -2,8 +2,10 @@
 """Tests for stt.py (HOM-1962): python3 .ai/modules/pytania/kod/test_stt.py"""
 import os
 import sys
+import tempfile
 import types
 import unittest
+import wave
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -16,6 +18,8 @@ class Parakeet:
         pass
 
     def transcribe(self, wav_path, language, beam_size=5, initial_prompt=None):
+        with wave.open(wav_path) as w:
+            self.nagranie = w.getframerate(), w.readframes(w.getnframes())
         return self.tekst
 
 
@@ -42,7 +46,14 @@ class Transkrypcja(unittest.TestCase):
     def rozpoznaj(self, tekst):
         t = stt.Transkrypcja("parakeet", "/data", local_files_only=True, cpu_threads=4)
         t.tekst = tekst
-        return t.transcribe("a.wav", "pl", beam_size=5, initial_prompt=None), t.zapas.jezyki
+        with tempfile.TemporaryDirectory() as d:
+            plik = os.path.join(d, "a.wav")
+            with wave.open(plik, "wb") as w:
+                w.setparams((1, 2, 16000, 0, "NONE", None))
+                w.writeframes(b"\x01\x02" * 1600)
+            wynik = t.transcribe(plik, "pl", beam_size=5, initial_prompt=None)
+        self.assertEqual(t.nagranie, (16000, bytes(2 * 3200) + b"\x01\x02" * 1600))  # 0.2 s of silence first
+        return wynik, t.zapas.jezyki
 
     def test_cyrylica_idzie_do_canary_po_polsku(self):
         for tekst in ("Влоч гнястко экспрес", "Чисто отwarте окна."):
