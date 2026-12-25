@@ -19,7 +19,7 @@ Jedno wejście HTTPS do usług homelabu bez kupowania domeny ([HOM-230](https://
 | Certyfikat główny | [http://lab.home/homelab-ca.crt](http://lab.home/homelab-ca.crt) | — | Publiczny plik, nie sekret |
 | Immich | `https://lab.home:2283` | `http://immich.home:2283` | Aplikacja na iPhonie zostaje na starym adresie do testu |
 | Paperless-ngx | `https://lab.home:8000` | `http://192.168.51.12:8000` | Nowa nazwa dopisana w `PAPERLESS_ALLOWED_HOSTS` i `PAPERLESS_CSRF_TRUSTED_ORIGINS` |
-| Immich Power Tools | `https://lab.home:8001` | `http://192.168.51.12:8001` | |
+| Immich Power Tools | `https://lab.home:8001` | — | Jedno logowanie (grupa `admin`); stary adres zamknięty (HOM-2040) |
 | FileBrowser (wgrywanie mediów) | `https://lab.home:8090` | `http://192.168.51.12:8090` | |
 | Jellyfin | `https://lab.home:8096` | `http://192.168.51.12:8096` | Telewizor zostaje na starym adresie |
 | Navidrome | `https://lab.home:4533` | `http://192.168.51.12:4533` | Klienci Subsonic zostają na starym adresie |
@@ -115,7 +115,7 @@ Passkeys wymagają HTTPS bez błędów certyfikatu. Strona z certyfikatem od zau
 
 ## Jedno logowanie (HOM-232)
 
-W `Caddyfile` jest fragment `(sso)`: Caddy pyta oauth2-proxy (stos `pocket-id`), czy przeglądarka ma sesję; bez sesji odsyła do logowania Pocket ID i z powrotem. Usługę zasłania się, dopisując `import sso <grupy>` w jej bloku przed `reverse_proxy`: `import sso admin` (tylko właściciel) albo `import sso admin,rodzina` (cała rodzina); oauth2-proxy sprawdza grupę z Pocket ID i bez niej odpowiada „Brak dostępu” (403) ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)). Używają go Spliit (`8120`), wizjer (`1984`), panel „Dom” (`3001`), Wiedza (`8175`) i panel admina (`3000`, [HOM-337](https://linear.app/pawel-linkshell-homelab/issue/HOM-337)) ([HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317)). Bez sesji Caddy sam pyta oauth2-proxy o `/oauth2/start` i podaje adres powrotu w nagłówku `X-Auth-Request-Redirect` (cały adres, także z `&`). Opis i kolejność: [`.ai/modules/pocket-id/kod`](../../../../../.ai/modules/pocket-id/kod/README.md#jedno-logowanie-forward-auth).
+W `Caddyfile` jest fragment `(sso)`: Caddy pyta oauth2-proxy (stos `pocket-id`), czy przeglądarka ma sesję; bez sesji odsyła do logowania Pocket ID i z powrotem. Usługę zasłania się, dopisując `import sso <grupy>` w jej bloku przed `reverse_proxy`: `import sso admin` (tylko właściciel) albo `import sso admin,rodzina` (cała rodzina); oauth2-proxy sprawdza grupę z Pocket ID i bez niej odpowiada „Brak dostępu” (403) ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)). Używają go Spliit (`8120`), wizjer (`1984`), panel „Dom” (`3001`), Wiedza (`8175`), Immich Power Tools (`8001`, [HOM-2040](https://linear.app/pawel-linkshell-homelab/issue/HOM-2040)) i panel admina (`3000`, [HOM-337](https://linear.app/pawel-linkshell-homelab/issue/HOM-337)) ([HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317)). Bez sesji Caddy sam pyta oauth2-proxy o `/oauth2/start` i podaje adres powrotu w nagłówku `X-Auth-Request-Redirect` (cały adres, także z `&`). Opis i kolejność: [`.ai/modules/pocket-id/kod`](../../../../../.ai/modules/pocket-id/kod/README.md#jedno-logowanie-forward-auth).
 
 ## Kopia i przywracanie
 

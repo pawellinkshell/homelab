@@ -99,7 +99,7 @@ CT 101 ma adres `192.168.51.12` z rezerwacji DHCP na routerze (MAC `BC:24:11:D0:
 | Katalog | Usługa | Dostęp | Uwagi |
 |---|---|---|---|
 | `/opt/immich` | Immich v3 | [http://192.168.51.12:2283](http://192.168.51.12:2283), alias `http://immich.home:2283` | Biblioteka w `/mnt/crucial/immich` (bind mount z hosta) |
-| `/opt/immich-power-tools` | Immich Power Tools | [http://192.168.51.12:8001](http://192.168.51.12:8001) | Osobny compose dołączony do sieci `immich_default`; logowanie kontem Immicha; klucz API Immicha w `power-tools.env` ([sekrety](../../../../platform/services/vaultwarden/kod/README.md#sekrety-i-sejf-bitwarden)) |
+| `/opt/immich-power-tools` | Immich Power Tools | [https://lab.home:8001](https://lab.home:8001) | Osobny compose dołączony do sieci `immich_default`; jedno logowanie, potem logowanie kontem Immicha ([HOM-2040](https://linear.app/pawel-linkshell-homelab/issue/HOM-2040)); plik sekretów `power-tools.env` ([sekrety](../../../../platform/services/vaultwarden/kod/README.md#sekrety-i-sejf-bitwarden)); **bez `IMMICH_API_KEY`**: z kluczem aplikacja działa bez logowania na jego koncie |
 | `/opt/vaultwarden` (od 22.11.2026 w CT 109, [HOM-370](https://linear.app/pawel-linkshell-homelab/issue/HOM-370); tu zatrzymana stara kopia) | Vaultwarden + sidecar Tailscale | [https://vault.tail5ef6d5.ts.net](https://vault.tail5ef6d5.ts.net) | Wyłącznie przez Tailscale; w CT 109 także `127.0.0.1:8222` tylko dla tunelu SSH kont agentów ([HOM-134](https://linear.app/pawel-linkshell-homelab/issue/HOM-134), [sejf dla agentów](https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/vaultwarden/kod/README.md#sejf-agenci)); konta: właściciel i konta agentów |
 | `/opt/navidrome` | Navidrome 0.64 + sidecar Tailscale `music` (serwer muzyki) | [http://192.168.51.12:4533](http://192.168.51.12:4533) · [https://music.tail5ef6d5.ts.net](https://music.tail5ef6d5.ts.net) | Muzyka tylko do odczytu z `/mnt/crucial/media/muzyka`; aplikacje Subsonic na iPhonie; opis: [`.ai/modules/navidrome/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/modules/navidrome/kod) ([HOM-98](https://linear.app/pawel-linkshell-homelab/issue/HOM-98)) |
 | `/opt/jellyfin` | Jellyfin 12.4 + sidecar Tailscale `movies` (filmy) | [http://192.168.51.12:8096](http://192.168.51.12:8096) · [https://movies.tail5ef6d5.ts.net](https://movies.tail5ef6d5.ts.net) | Filmy tylko do odczytu z `/mnt/crucial/media/filmy`; cache w `/mnt/crucial/cache/jellyfin` (bez kopii); przekodowanie sprzętowe przez `dev0` (`/dev/dri/renderD128`); opis: [`.ai/modules/jellyfin/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/modules/jellyfin/kod) ([HOM-99](https://linear.app/pawel-linkshell-homelab/issue/HOM-99)) |
@@ -267,7 +267,7 @@ Instalacja: [`.ai/platform/engine/bramka/kod`](https://github.com/pawellinkshell
 
 Instancja ma wdrożone integracje (Hue, Matter, Tuya, Samsung, Electrolux; szczegóły w [planie smart home](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/homeassistant/kod/README.md#smart-home-plan)). Automatyka domu żyje też w Aqara Home (hub Aqara M3, setki scen i automatyzacji) i w Apple HomeKit. Przenosin do HA nie robić kosztem utraty scen Aqara — patrz projekt [Home Assistant i Aqara](https://linear.app/pawel-linkshell-homelab/project/home-assistant-i-aqara-deeb745b9a16) w Linear i [rekomendacja integracji](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/homeassistant/kod/README.md#aqara-home-assistant) (HOM-11).
 
-Linki usług: [Immich](http://192.168.51.12:2283) · [Immich Power Tools](http://192.168.51.12:8001) · [Vaultwarden](https://vault.tail5ef6d5.ts.net). Adresy Home Assistant i AdGuard są w [katalogu usług](../../network/kod/README.md) i wymagają uzupełnienia.
+Linki usług: [Immich](http://192.168.51.12:2283) · [Immich Power Tools](https://lab.home:8001) · [Vaultwarden](https://vault.tail5ef6d5.ts.net). Adresy Home Assistant i AdGuard są w [katalogu usług](../../network/kod/README.md) i wymagają uzupełnienia.
 
 ## Crucial X9 Pro: dane Immicha, dokumenty, poczta, filmy i muzyka
 
@@ -418,7 +418,7 @@ Gotowe notatki w GUI: [Centrum danych Lenovo](README.md#notatka-do-wklejenia-cen
 | CT 107 — lab (HTTPS, własne CA) | [Otwórz CT 107](https://pve.home:8006/#v1:0:=lxc%2F107) |
 | PBS na ASUS-ie | [Panel PBS](https://192.168.51.14:8007) |
 | Immich | [http://192.168.51.12:2283](http://192.168.51.12:2283) |
-| Immich Power Tools | [http://192.168.51.12:8001](http://192.168.51.12:8001) |
+| Immich Power Tools | [https://lab.home:8001](https://lab.home:8001) |
 
 ### Host i maszyny
 
@@ -528,7 +528,7 @@ Szczegóły: [dokumentacja Lenovo](https://github.com/pawellinkshell/homelab/blo
 | Home Assistant | VM 100 | [http://192.168.51.11](http://192.168.51.11) |
 | Docker / Immich / Vaultwarden | CT 101 | `192.168.51.12` |
 | Immich | CT 101 | [http://192.168.51.12:2283](http://192.168.51.12:2283) |
-| Immich Power Tools | CT 101 | [http://192.168.51.12:8001](http://192.168.51.12:8001) |
+| Immich Power Tools | CT 101 | [https://lab.home:8001](https://lab.home:8001) |
 | Vaultwarden | CT 101 / Tailscale | [https://vault.tail5ef6d5.ts.net](https://vault.tail5ef6d5.ts.net) — tylko przez Tailscale |
 | Homepage | CT 109 | [https://lab.home:3000](https://lab.home:3000) |
 | AdGuard | CT 102 | [http://192.168.51.13](http://192.168.51.13) |
