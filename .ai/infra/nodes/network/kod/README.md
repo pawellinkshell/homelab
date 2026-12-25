@@ -70,6 +70,30 @@ Odnośniki z fragmentem `#v1:0:=...` prowadzą bezpośrednio do zasobu PVE przez
 | Kopia iPhone'a (libimobiledevice, usbmuxd) | ASUS PVE, CT 201 `iphone-kopia` | `192.168.51.18` | — | Bez WWW; opis: [README modułu iphone-kopia](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/iphone-kopia/kod/README.md) | Tylko w oknach ASUS-a (wieczór i noc). Telefon podłączony kablem USB do ASUS-a, widoczny przez `usbmuxd` ([HOM-1980](https://linear.app/pawel-linkshell-homelab/issue/HOM-1980)); dane na WD12 w `/mnt/datastore/wd12/iphone-kopia` ([HOM-120](https://linear.app/pawel-linkshell-homelab/issue/HOM-120)) |
 | Dysk sieciowy (Samba) | Lenovo PVE, CT 106 `nas`, dysk HDD 750 GB `/mnt/szybki` | `192.168.51.23` · `nas.home` | `445` (SMB3, tylko LAN i Tailscale przez router podsieci) | `smb://nas.home` (macOS, iOS Pliki), `\\nas.home` (Windows); opis: [.ai/infra/compute/nas/kod](https://github.com/pawellinkshell/homelab/tree/main/.ai/infra/compute/nas/kod) | Udziały `wspolne`, `prywatne-pawel`, `prywatne-wiktoria`; konto i hasło na osobę, bez gościa ([HOM-281](https://linear.app/pawel-linkshell-homelab/issue/HOM-281)) |
 
+## Porty bez logowania
+
+Przegląd repo z 25.12.2026 ([HOM-1940](https://linear.app/pawel-linkshell-homelab/issue/HOM-1940)), bez sondowania portów. Porty spoza tej listy mają własne logowanie, token albo klucz, albo nie są wystawione do sieci.
+
+**Zamykane** (po instalacji reguł z [CT 101](../../../compute/docker/kod/README.md) i [CT 109](../../../compute/krytyczne/kod/README.md); aplikacje zostają pod `https://lab.home:<port>` z logowaniem): `192.168.51.12:8120` (Spliit), `:1984` (wizjer), `:8175` (Wiedza agentów), `192.168.51.26:3001` (panel „Dom”). Panel admina `:3000` zamknięty wcześniej ([HOM-621](https://linear.app/pawel-linkshell-homelab/issue/HOM-621)).
+
+**Zostają otwarte:**
+
+| Adres | Co | Dlaczego zostaje |
+|---|---|---|
+| `192.168.51.26:8080`, `https://lab.home:8080` | hoststats | Czytają go Home Assistant, raporty aktualizacji i panel; `POST /api/report/<host>` przyjmowany tylko z `.10` i `.14` |
+| `192.168.51.26:8170` | Gatus (dostępność usług) | Tylko stan usług; w repo nie ma konfiguracji logowania |
+| `192.168.51.12:8180` | metryki stosów | Czytane przez automaty, same liczby o kontenerach |
+| `192.168.51.12:8185` | pliki stanu dla `hoststats` | `/stan.json` odpowiada tylko `.26`, dla reszty zostaje `/zdrowie` |
+| `192.168.51.12:10200`, `:10300`, `:10301`, `:11434` | głos i pytania | Protokoły integracji Home Assistanta, które nie mają logowania |
+| `192.168.51.15:8090` | panel `merge-guard` | Tylko odczyt, tylko sieć domowa ([HOM-813](https://linear.app/pawel-linkshell-homelab/issue/HOM-813)) |
+| `192.168.51.15:8770` | `claude-usage` | Pliki dla kafelków i sond, bez tokenów |
+| `192.168.51.10:8765`, `https://lab.home:8765` | claude-gate (odczyt stanu) | Zmiany wymagają hasła właściciela |
+| `192.168.51.25:8200`, `:8205` (`/zdrowie`) | bramka podglądu | Sam stan bramki; dane wymagają tokenu agenta |
+| `lab.home` `:80` i `:443` | certyfikat główny i spis adresów | Bez danych z aplikacji |
+| ścieżki health (`8100`, `8130`, `8160`, `1411`, `4180`, Langfuse `3000`) | sondy Gatusa | Zwracają tylko stan |
+
+**Otwarte pytanie:** `192.168.51.12:8001` (Immich Power Tools). Karta modułu mówi, że wymaga konta Immicha w przeglądarce, a [README Pocket ID](../../../../modules/pocket-id/kod/README.md), że nie ma kont i działa na kluczu administratora ([HOM-970](https://linear.app/pawel-linkshell-homelab/issue/HOM-970)). Portu nie zamykamy i nie uznajemy za sprawdzony.
+
 ## Infrastruktura i transfer
 
 | Element | Host / interfejs | Adres / alias | URL |
