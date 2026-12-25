@@ -51,7 +51,7 @@ services:
   whisper:
     # Mowa na tekst dla potoku „Polski (Claude)”: NVIDIA Parakeet TDT 0.6B v3 int8 przez sherpa-onnx (HOM-506).
     # Pomiar HOM-505 na tym CPU: ok. 0,5 s na krótkie polecenie, ok. 0,8 s na długie pytanie (Whisper medium-int8: ok. 8 s).
-    # Tryb sherpa, bo zgłasza HA język pl (onnx-asr w tym obrazie zgłasza tylko ru). Model pobiera się sam do ./whisper-data.
+    # Tryb sherpa zgłasza HA język pl. Modele pobierają się same do ./whisper-data.
     image: rhasspy/wyoming-whisper:3.12.0@sha256:02221f39679d361139c410a092641e0eade7e1f8692925825ffda2053b5453f3
     # Parakeet sam zgaduje język i krótkie polecenie zapisuje czasem cyrylicą; stt.py powtarza wtedy
     # rozpoznanie modelem Canary z wymuszonym polskim (HOM-1962). Zastępuje docker_run.sh obrazu.
