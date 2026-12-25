@@ -11,8 +11,10 @@ Langfuse 4 in `events_only` mode accepts only scores on /api/public/ingestion.
   - one tool span per tool call (span id from tool_use id), sent when its result arrives; calls
     still waiting are kept in the state (`_pending`) and sent without a result after 2 days;
   - one span per owner prompt with the prompt text.
-Ids are fixed, so a repeated line produces the same span id. The offset moves only after the
-request succeeded; spans Langfuse rejects are counted and logged, not resent. Usage:
+Ids are fixed, so a repeated line produces the same span id. A forked session (`--resume
+--fork-session`) copies the lines since the last compaction with their ids into its own transcript;
+the state (`_ids`) keeps which session sent an id first, and copies are not sent again (HOM-1957).
+The offset moves only after the request succeeded; spans Langfuse rejects are counted and logged, not resent. Usage:
   langfuse-import [--dni N] [--proba] [--codex]
       --proba: build spans, send nothing, print counts
       --codex (named machines only, HOM-1435): the Codex sessions ~/.codex/sessions/**/*.jsonl instead
@@ -148,6 +150,18 @@ def span_id(oid):
     return hashlib.sha256(str(oid).encode()).hexdigest()[:16]
 
 
+def line_ids(e):
+    """Span ids of the observations a transcript line belongs to."""
+    msg = e.get("message") or {}
+    content = msg.get("content")
+    blocks = [b for b in content if isinstance(b, dict)] if isinstance(content, list) else []
+    if e.get("type") == "assistant":
+        ids = [msg.get("id") or e.get("uuid")] + [b.get("id") for b in blocks if b.get("type") == "tool_use"]
+    else:
+        ids = [b.get("tool_use_id") for b in blocks if b.get("type") == "tool_result"] or [e.get("uuid")]
+    return [span_id(i) for i in ids if i]
+
+
 def attr(k, v):
     if isinstance(v, (list, tuple)):
         return {"key": k, "value": {"arrayValue": {"values": [{"stringValue": str(x)} for x in v]}}}
@@ -174,16 +188,38 @@ def cache_event(prev, cur):
 class Builder:
     """Turns transcript lines into observations; keeps per-session trace data and pending tools."""
 
-    def __init__(self, handoff, usd, pending=None, source="ct103", by_type=None, last=None):
+    def __init__(self, handoff, usd, pending=None, source="ct103", by_type=None, last=None, ids=None):
         self.handoff = handoff
         self.source = source
         self.usd = usd
         self.by_type = by_type               # task-cost line_usd_by_type: cost per token type (HOM-1535)
         self.pending = dict(pending or {})   # tool_use id -> tool observation without a result
         self.last = dict(last or {})         # "session/thread" -> its last generation (HOM-1611)
+        self.owner, self.ends = {}, {}       # span id -> session that sent it; session -> last line
+        for sid, v in (ids or {}).items():
+            self.ends[sid] = v["end"]
+            self.owner.update(dict.fromkeys(v["ids"], sid))
         self.obs = []                        # prompts and finished tool calls, in order
         self.traces = {}
         self.gens = {}
+
+    def copied(self, e):
+        """Records the ids of a line; True when another session already has one of them."""
+        sid = e["sessionId"]
+        self.ends[sid] = max(self.ends.get(sid, ""), e["timestamp"])
+        return any([self.owner.setdefault(i, sid) != sid for i in line_ids(e)])
+
+    def ids(self):
+        """The owners for the state, without sessions quiet longer than LAST_DAYS.
+        shortcut: a fork of an older session is sent whole; raise LAST_DAYS if one shows up."""
+        if not self.ends:
+            return {}
+        cut = int(ns(max(self.ends.values()))) - LAST_DAYS * 86400 * 10 ** 9
+        out = {sid: {"end": end, "ids": []} for sid, end in self.ends.items() if int(ns(end)) >= cut}
+        for i, sid in self.owner.items():
+            if sid in out:
+                out[sid]["ids"].append(i)
+        return {sid: v for sid, v in out.items() if v["ids"]}
 
     def trace(self, e):
         sid = e.get("sessionId")
@@ -205,7 +241,10 @@ class Builder:
         kind, sid, ts = e.get("type"), e.get("sessionId"), e.get("timestamp")
         if kind not in ("user", "assistant") or not sid or not ts:
             return
-        t = self.trace(e)
+        copy = self.copied(e)
+        if copy and kind == "user":
+            return
+        t = {} if copy else self.trace(e)
         msg = e.get("message") or {}
         content = msg.get("content")
         side = bool(e.get("isSidechain"))
@@ -237,9 +276,10 @@ class Builder:
         blocks = content if isinstance(content, list) else []
         # Claude Code writes one line per content block of a reply (same message.id, same
         # usage): merge them into one generation.
-        g = self.gens.setdefault(mid, {"id": mid, "sid": sid, "type": "generation",
+        # A copied reply is not sent, but stays the predecessor of the fork's first own one.
+        g = self.gens.setdefault((sid, mid), {"id": mid, "sid": sid, "type": "generation",
                                        "name": "odpowiedź modelu", "start": ts, "model": model,
-                                       "_text": [], "_tools": []})
+                                       "_text": [], "_tools": [], "_copy": copy})
         g["end"] = ts
         if side:
             g.setdefault("metadata", {})["sidechain"] = True
@@ -281,6 +321,8 @@ class Builder:
                 # Langfuse 4 leaves totalCost empty when cost_details has no "total"
                 g["cost"] = {k: round(v, 6) for k, v in ((self.by_type and self.by_type(model, u, ts)) or {}).items()}
                 g["cost"]["total"] = round(usd, 6)
+        if copy:
+            return
         for b in blocks:
             if b.get("type") == "tool_use" and b.get("id"):
                 self.pending[b["id"]] = {"id": b["id"], "sid": sid, "type": "tool", "parent": mid,
@@ -362,6 +404,8 @@ class Builder:
         self.cache_loss()
         gens = []
         for g in self.gens.values():
+            if g.get("_copy"):
+                continue
             o = {k: v for k, v in g.items() if not k.startswith("_")}
             out = {"text": short("\n".join(g["_text"])), "tools": g["_tools"]}
             o["output"] = {k: v for k, v in out.items() if v} or None
@@ -432,16 +476,36 @@ def save_state(new_state, path=None):
     tmp.replace(path)
 
 
+def sent_ids(state):
+    """`_ids` for a state from before HOM-1957: the parts of the known transcripts already sent."""
+    b = Builder({}, None)
+    cutoff = dt.datetime.now().timestamp() - LAST_DAYS * 86400
+    known = [p for p in state if not p.startswith("_") and os.path.exists(p) and os.path.getmtime(p) >= cutoff]
+    for path in sorted(known, key=os.path.getmtime):
+        with open(path, "rb") as f:
+            lines = f.read(state[path]).decode(errors="replace").splitlines()
+        for raw in lines:
+            try:
+                e = json.loads(raw)
+                if e.get("type") in ("user", "assistant") and e.get("sessionId") and e.get("timestamp"):
+                    b.copied(e)
+            except (ValueError, AttributeError, TypeError):
+                continue
+    return b.ids()
+
+
 def claude_lines(days):
     """New lines of the Claude Code transcripts -> (builder, state, new state, files read)."""
     state = json.loads(STATE.read_text()) if STATE.exists() else {}
     cutoff = dt.datetime.now().timestamp() - days * 86400
     tc = _task_cost()
     b = Builder(handoff_sessions(), tc.line_usd, state.get("_pending"), source=SOURCE, by_type=tc.line_usd_by_type,
-                last=state.get("_last"))
+                last=state.get("_last"), ids=state["_ids"] if "_ids" in state else sent_ids(state))
     new_state = dict(state)
     files = 0
-    for path in glob.glob(os.path.join(PROJECTS, "**", "*.jsonl"), recursive=True):
+    paths = glob.glob(os.path.join(PROJECTS, "**", "*.jsonl"), recursive=True)
+    # The original before its fork: known transcripts first, then the one written last earlier.
+    for path in sorted(paths, key=lambda p: (p not in state, os.path.getmtime(p))):
         size = os.path.getsize(path)
         off = state.get(path, 0)
         if off > size:          # file replaced or truncated: read it again from the start
@@ -484,6 +548,8 @@ def main(argv=None):
     new_state["_pending"] = b.pending
     if b.last:
         new_state["_last"] = b.last
+    if not a.codex:
+        new_state["_ids"] = b.ids()
     print(f"langfuse-import: {files} files, {len(b.traces)} sessions, {len(spans)} spans, "
           f"{len(b.pending)} tool calls waiting")
     if a.proba or not spans:
