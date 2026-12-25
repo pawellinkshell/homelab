@@ -1,0 +1,302 @@
+#!/usr/bin/env python3
+"""tokeny-claude (HOM-1964): Claude subscription tokens from the vault to the CT 101 services.
+
+Run every 30 min by ct103-zadanie@tokeny-claude (CT 103). For each service in SERVICES:
+- a vault value that differs from `claude` or `claude.max` is tried with one `claude -p` in the
+  service's container; only when that passes both files are replaced, the service restarted and
+  the installed file tried once more;
+- once a day the installed token is tried, so a dead one does not go unnoticed.
+A failed step is tried at most MAX_TRIES times a day for one value; a new value starts again.
+Never prints a value: it travels on stdin, the state file holds a short hash, output is redacted.
+
+Exit: 0 fine or an already reported problem, 1 a new problem (or the same one a day later);
+the unit's OnFailure alarm then sends the output to the owner's phone.
+"""
+import hashlib
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import time
+from collections import namedtuple
+from pathlib import Path
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+STATE = os.path.expanduser("~/.local/state/homelab/tokeny-claude.json")
+REMIND_AFTER = 24 * 3600 - 600      # the same problem is reported once a day
+MAX_TRIES = 3                       # of one value in one step, a day
+TOKEN = re.compile(r"sk-ant-[A-Za-z0-9_-]{20,}")
+
+Service = namedtuple("Service", "name item stack container secrets")
+SERVICES = (
+    Service("Paperless", "Token Claude — Paperless", "/opt/paperless", "terminy", "sekrety/terminy"),
+    Service("odsiew", "Token Claude — odsiew", "/opt/poczta", "odsiew", "sekrety/odsiew"),
+    Service("pytania", "Token Claude — pytania", "/opt/pytania", "claude", "sekrety"),
+)
+
+# Runs in CT 101: [sha256, mode, uid] or null per file, no value.
+FILE_STATE = r'''
+import hashlib, json, os, sys
+out = []
+for p in sys.argv[1:]:
+    try:
+        st = os.stat(p)
+        with open(p, "rb") as f:
+            out.append([hashlib.sha256(f.read().strip()).hexdigest(), format(st.st_mode & 0o7777, "o"), st.st_uid])
+    except FileNotFoundError:
+        out.append(None)
+print(json.dumps(out))
+'''
+
+# Runs in the service's container ($1: stdin | file). The token goes through the environment, as in the services.
+ASK = '''
+if [ "$1" = stdin ]; then IFS= read -r T; else T=$(cat /sekrety/claude); fi
+unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN
+export CLAUDE_CODE_OAUTH_TOKEN="$T" DISABLE_AUTOUPDATER=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+echo OK | timeout 90 claude -p --output-format json --model haiku --tools "" --system-prompt "Reply with: OK" \
+  --setting-sources "" --strict-mcp-config --no-session-persistence
+'''
+
+
+class Problem(Exception):
+    """A message that is safe to print."""
+
+
+def load_sekret():
+    loader = importlib.machinery.SourceFileLoader("sekret", os.path.join(HERE, "sekret"))
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("sekret", loader))
+    loader.exec_module(mod)
+    return mod
+
+
+def digest(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def clean(text):
+    return " ".join(TOKEN.sub("(token)", text or "").split())[:160]
+
+
+def day(now):
+    return time.strftime("%F", time.localtime(now))
+
+
+class Host:
+    def __init__(self, ssh_host):
+        self.ssh_host = ssh_host
+
+    def _ssh(self, command, value=None, timeout=150):
+        return subprocess.run(["ssh", "-o", "ConnectTimeout=15", self.ssh_host, command],
+                              input=value or "", capture_output=True, text=True, timeout=timeout)
+
+    def _paths(self, svc):
+        return [f"{svc.stack}/{svc.secrets}/{name}" for name in ("claude", "claude.max")]
+
+    def in_place(self, svc, value):
+        r = self._ssh(shlex.join(["python3", "-c", FILE_STATE, *self._paths(svc)]))
+        if r.returncode:
+            raise Problem(f"odczyt stanu plików w CT 101 nieudany: {clean(r.stderr)}")
+        return all(f == [digest(value), "600", 1000] for f in json.loads(r.stdout))
+
+    def write(self, svc, value):
+        sk = load_sekret()
+        for path in self._paths(svc):
+            try:
+                sk.write_target(value, path, self.ssh_host, force=True)
+            except sk.Fail as e:
+                raise Problem(clean(str(e))) from None
+
+    def restart(self, svc):
+        r = self._ssh(f"cd {svc.stack} && docker compose restart {svc.container}")
+        if r.returncode:
+            raise Problem(f"restart usługi {svc.container} nieudany: {clean(r.stderr)}")
+
+    def ask(self, svc, value=None):
+        """(ok | limit | bad, detail) of one `claude -p`; the installed file when value is None."""
+        command = (f"cd {svc.stack} && docker compose exec -T {svc.container} "
+                   + shlex.join(["sh", "-c", ASK, "sh", "stdin" if value else "file"]))
+        for attempt in range(2):    # one retry: a short outage is not a dead token
+            if attempt:
+                time.sleep(20)
+            r = self._ssh(command, value + "\n" if value else None)
+            try:
+                res = json.loads(r.stdout)
+            except ValueError:
+                res = None
+            if isinstance(res, dict) and not res.get("is_error") and isinstance(res.get("result"), str):
+                return "ok", ""
+            text = str(res.get("result")) if isinstance(res, dict) else r.stderr or r.stdout
+            if re.search(r"\blimit", text, re.I):
+                return "limit", clean(text)
+        return "bad", clean(text) or f"kod {r.returncode}"
+
+
+def take_try(state, key, value, now):
+    """Count one try of this value today: its record, or None when MAX_TRIES are used up."""
+    want = {"fp": digest(value)[:12] if value else "", "day": day(now)}
+    tries = state.setdefault("tries", {})
+    rec = tries.get(key)
+    if not rec or any(rec.get(k) != v for k, v in want.items()):
+        rec = tries[key] = {**want, "n": 0}
+    if rec["n"] >= MAX_TRIES:
+        return None
+    rec["n"] += 1
+    return rec
+
+
+def sync(svc, value, host, state, now):
+    """Install the vault value when it differs. True when the installed token was just tried."""
+    pending = state.setdefault("pending", [])   # written, but restart or the last try did not finish
+    if svc.name not in pending and host.in_place(svc, value):
+        return False
+    key = f"{svc.name}/sejf"
+    if not take_try(state, key, value, now):
+        raise Problem(f"wyczerpane {MAX_TRIES} próby zapisu tokenu z sejfu; następne jutro albo po zmianie "
+                      f"wpisu „{svc.item}”")
+    status, detail = host.ask(svc, value)
+    if status != "ok":
+        raise Problem(f"nowy token z sejfu nie przeszedł `claude -p` ({detail}); pliki bez zmian, "
+                      f"najwyżej {MAX_TRIES} próby na dobę. Wpis: „{svc.item}”")
+    if svc.name not in pending:
+        pending.append(svc.name)
+    host.write(svc, value)
+    host.restart(svc)
+    status, detail = host.ask(svc)
+    if status != "ok":
+        raise Problem(f"token zapisany, ale `claude -p` po restarcie nie przeszło ({detail})")
+    pending.remove(svc.name)
+    state["tries"].pop(key)
+    state.setdefault("tested", {})[svc.name] = day(now)
+    print(f"{svc.name}: nowy token zapisany, usługa zrestartowana, `claude -p` OK")
+    return True
+
+
+def daily_test(svc, host, state, now):
+    tested = state.setdefault("tested", {})
+    if tested.get(svc.name) == day(now):
+        return
+    key = f"{svc.name}/test"
+    rec = take_try(state, key, None, now)
+    if not rec:
+        if state["tries"][key].get("limit"):    # the last try met the usage limit: not a dead token
+            return
+        raise Problem(f"token usługi nie działa, wyczerpane {MAX_TRIES} próby, następne jutro. "
+                      f"Nowy: `claude setup-token` i Hasło wpisu „{svc.item}”")
+    status, detail = host.ask(svc)
+    rec["limit"] = status == "limit"
+    if status == "limit":
+        print(f"{svc.name}: test odłożony, limit subskrypcji ({detail})")
+        return
+    if status != "ok":
+        raise Problem(f"token usługi nie działa ({detail}). Nowy: `claude setup-token` i Hasło wpisu „{svc.item}”")
+    tested[svc.name] = day(now)
+    print(f"{svc.name}: test dobowy OK")
+
+
+def cycle(vault, host, state, now):
+    """vault: {item: value or None}, or None when the vault did not answer."""
+    alerts, failed = state.setdefault("alerts", {}), False
+
+    def step(key, value, call):
+        """Run one step; print its problem and tell whether it needs a notice."""
+        try:
+            call()
+        except Problem as e:
+            text = str(e)
+        except Exception as e:  # its text may quote a command or an answer, so only the type
+            text = f"błąd {type(e).__name__}"
+        else:
+            alerts.pop(key, None)
+            return False
+        fp = digest(value)[:12] if value else ""
+        last = alerts.get(key) or {}
+        new = last.get("fp") != fp or now - last.get("at", 0) >= REMIND_AFTER
+        if new:
+            alerts[key] = {"fp": fp, "at": now}
+        print(f"{key}: {TOKEN.sub('(token)', text)}" + ("" if new else " [już zgłoszone]"))
+        return new
+
+    def vault_ok():
+        if vault is None:
+            raise Problem("nie da się odczytać sejfu; tokeny w usługach bez zmian")
+
+    failed |= step("sejf", None, vault_ok)
+    for svc in SERVICES:
+        if vault is not None:
+            value = vault.get(svc.item)
+
+            def install(svc=svc, value=value):
+                if not value or not TOKEN.fullmatch(value):
+                    raise Problem(f"wpisu „{svc.item}” brak, jest pusty albo to nie token z `claude setup-token`; "
+                                  "pliki bez zmian")
+                sync(svc, value, host, state, now)
+            failed |= step(f"{svc.name}/sejf", value, install)
+        failed |= step(f"{svc.name}/test", None, lambda svc=svc: daily_test(svc, host, state, now))
+    return 1 if failed else 0
+
+
+def read_vault():
+    """{item: value or None} for SERVICES; None when the vault cannot be read."""
+    sk = load_sekret()
+    tunnel = None
+    try:
+        problems = sk.sd.check_files(sk.sd.KEY_DIR)
+        if problems:
+            raise sk.Fail(4, "; ".join(problems))
+        port = sk.sd.free_port()
+        tunnel = sk.sd.open_tunnel(os.environ.get("SEJF_TUNEL", "krytyczne"), port)
+        vault, _ = sk.open_vault(f"http://127.0.0.1:{port}")
+        out = {}
+        for svc in SERVICES:
+            try:
+                out[svc.item] = vault.value(vault.find(svc.item), "haslo")
+            except sk.Fail as e:
+                if e.code != 1:     # 1 = missing, ambiguous or empty item
+                    raise
+                out[svc.item] = None
+        return out
+    except (sk.Fail, OSError, SystemExit, KeyError, ValueError) as e:
+        # sejf-dostep prints its own message before SystemExit
+        print(f"sejf: {clean(str(e)) if isinstance(e, sk.Fail) else type(e).__name__}")
+        return None
+    finally:
+        if tunnel:
+            tunnel.terminate()
+            tunnel.wait(timeout=5)
+
+
+def load_state():
+    try:
+        with open(STATE, encoding="utf-8") as f:
+            state = json.load(f)
+        return state if isinstance(state, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(state):
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    tmp = STATE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False)
+    os.replace(tmp, STATE)
+
+
+def main():
+    state = load_state()
+    try:
+        return cycle(read_vault(), Host("docker"), state, time.time())
+    finally:
+        save_state(state)
+
+
+if __name__ == "__main__":
+    repo = next(p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir())
+    sys.path.insert(0, str(repo / ".ai/platform/engine/claude-code/kod"))
+    import zdalnie
+    zdalnie.tylko_ct103("tokeny-claude")
+    sys.exit(main())

@@ -5,7 +5,7 @@ domain: foundations
 deploy: manual
 code_refs: [.ai/platform/services/vaultwarden/kod/**]
 docs: [.ai/platform/services/vaultwarden/kod/README.md, .ai/platform/standards/updates/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-21T12:58:33Z}
+generated: {by: claude-code/homelab, at: 2026-12-25T01:10:30Z}
 stale_after: "2027-03-04"
 ---
 # Service: Vaultwarden
@@ -18,6 +18,7 @@ Shared platform service (tier 0, [platform](../../card.md)): the vault named by 
 - Stack in CT 109 `/opt/vaultwarden`: `vaultwarden/server` sharing the network of a Tailscale sidecar `vault` (Serve → `https://vault.tail5ef6d5.ts.net`); tailnet only, no LAN port. [`.ai/platform/services/vaultwarden/kod/docker-compose.yml`]
 - One user (the owner), `SIGNUPS_ALLOWED=false`; master-password login is owner-only. [`.ai/platform/services/vaultwarden/kod/docker-compose.yml`; agent folder vaultwarden]
 - Agent access: the sidecar publishes `127.0.0.1:8222` inside CT 109 only; agents reach it through an SSH tunnel (CT 103 via `ssh krytyczne`, CT 104 via a key limited to `permitopen="127.0.0.1:8222"`). [`.ai/platform/services/vaultwarden/kod/docker-compose.yml`; `.ai/platform/services/vaultwarden/kod/tunel-ct104`; `.ai/platform/services/vaultwarden/kod/README.md`]
+- `tokeny-claude` (HOM-1964): job `ct103-zadanie@tokeny-claude` (CT 103, :14/:44) carries the Claude subscription tokens from the vault to the Paperless, odsiew and pytania services in CT 101; facts in card [secrets](../../../okf/secrets.md). [`.ai/platform/services/vaultwarden/kod/tokeny-claude`]
 - Health probe: the sidecar joins the external Docker network `sejf-zdrowie` (alias `sejf`, created by stack `homepage`), so Gatus and the tile probe `http://sejf/alive` without a LAN port. [`.ai/platform/services/vaultwarden/kod/docker-compose.yml`; `.ai/modules/homepage/kod/docker-compose.yml`]
 - Data `vw-data/` (SQLite, attachments, `rsa_key.pem`) is root-owned on the CT 109 disk, so in the nightly vzdump; plus a nightly checked DB copy (vzdump hook, keep 7) that `zrzuty-baz` takes offsite, card [backup](../../../okf/backup.md). [`.ai/platform/services/vaultwarden/kod/vaultwarden-db-backup`; agent folder vaultwarden; card backup]
 
