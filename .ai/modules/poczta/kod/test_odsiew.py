@@ -446,7 +446,7 @@ class WeeklySummary(Base):
         for n in range(2):
             self.mail(temat=f"Przejazd {n}", tresc="Mamy nadzieję\nSuma: 12,50 zł\nZniżka -1,00 zł",
                       od="Bolt <receipts@bolt.eu>", wiek=wiek)
-        self.mail(temat="Kwota transakcji", tresc="Kwota transakcji: 1344,50 PLN, opłaty 0,00 PLN",
+        self.mail(temat="Kwota transakcji", tresc="Kwota transakcji: 1200,50 PLN, opłaty 0,00 PLN",
                   od="Tpay <powiadomienia@tpay.com>", wiek=wiek)
         self.mail(temat="Paczka wysłana", od="Allegro <powiadomienia@allegro.pl>", wiek=wiek)
         self.mail(temat="Punkty", od="Program <a@punkty.pl>", wiek=wiek)
@@ -485,7 +485,7 @@ class WeeklySummary(Base):
         self.assertIn("💰 Okazje (1)\n• Program — Punkty\n\n", m)
         # 2 of 5 mails read (40%), one this week; spam.example.com is never read
         self.assertIn("📰 Czytane newslettery (1)\n• news.example.pl, czytasz 40%\n\n", m)
-        self.assertIn("🧾 Paragony (4, z kwotą 3: 1\u00a0369,50 zł)\n• Tpay — 1\u00a0344,50 zł\n"
+        self.assertIn("🧾 Paragony (4, z kwotą 3: 1\u00a0225,50 zł)\n• Tpay — 1\u00a0200,50 zł\n"
                       "• Bolt ×2 — 25,00 zł\n• Allegro\n\n", m)
         # sklep.pl is new and unknown; punkty.pl and news.example.pl were seen before; the tree
         # knows Bolt, Tpay, Allegro and LinkedIn
@@ -506,7 +506,7 @@ class WeeklySummary(Base):
         self.tydzien()
         kw = {r["temat"]: r["kwota"] for r in self.db.execute("SELECT * FROM maile")}
         self.assertEqual((kw["Przejazd 0"], kw["Kwota transakcji"], kw["Paczka wysłana"]),
-                         (12.5, 1344.5, None))
+                         (12.5, 1200.5, None))
 
     def test_read_flag_comes_from_the_file_name(self):
         a = self.mail(temat="a", flagi=":2,S")
@@ -621,7 +621,7 @@ class Subscriptions(Base):
         self.mail(od="Huel <pl.event@email.huel.com>", temat="Potwierdzenie płatności", wiek=50 * 86400)
         self.mail(od="Huel <pl.event@email.huel.com>", temat="Anulowaliśmy Twoją subskrypcję",
                   wiek=20 * 86400)
-        for wiek, kw in ((35, "49,99"), (5, "4,99")):
+        for wiek, kw in ((35, "39,99"), (5, "4,99")):
             self.mail(od="Apple <no_reply@email.apple.com>", temat="Twoja faktura z firmy Apple",
                       tresc=f"Razem {kw} zł", wiek=wiek * 86400)
         self.mail(od="Netflix <info@account.netflix.com>", temat="Twoja płatność się nie powiodła",
@@ -1321,7 +1321,7 @@ class Report(Base):
 
     def dokumenty(self, ts=NOW - 60, **kw):
         dane = {"ts": ts, "liczby": {"polaczono": 5, "do-decyzji": 2}, "do_decyzji": [
-            {"data": "2026-01-22", "zrodlo": "enea", "kwota": "5.60 zł", "powod": "brak transakcji",
+            {"data": "2026-01-22", "zrodlo": "enea", "kwota": "7.25 zł", "powod": "brak transakcji",
              "plik": "p.eml", "dokument": "http://192.168.51.12:8000/documents/7/details", "kandydaci": []},
             {"data": "2026-05-04", "zrodlo": "bolt", "kwota": "12.99 zł", "powod": "kilka transakcji",
              "plik": "q.eml", "dokument": "javascript:alert(1)",
@@ -1337,7 +1337,7 @@ class Report(Base):
                          "🧾 Dokumenty z poczty do decyzji w Firefly: 2 (lista w pełnym raporcie)")
         d = self.o.raport_pelny(self.db, r, NOW, NOW - 3600)
         self.assertEqual(d["dokumenty_firefly"], {"liczba": 2, "pozycje": [
-            {"tekst": "2026-01-22 enea 5.60 zł: brak transakcji",
+            {"tekst": "2026-01-22 enea 7.25 zł: brak transakcji",
              "dokument": "http://192.168.51.12:8000/documents/7/details", "kandydaci": []},
             {"tekst": "2026-05-04 bolt 12.99 zł: kilka transakcji", "dokument": None,
              "kandydaci": ["http://192.168.51.12:8100/transactions/show/1"]}]})
@@ -1392,11 +1392,11 @@ class Documents(Base):
     BOLT = "Bolt <receipts@bolt.eu>"
     ENEA = "Enea <powiadomienia@ebok.enea.pl>"
     ENEA_NALEZNOSC = ("Dzień dobry, informujemy, o wystawieniu nowej faktury o numerze P/1/00003/26. "
-                      "Należność wynikająca z tego dokumentu wynosi 42,30 zł., z terminem płatności "
+                      "Należność wynikająca z tego dokumentu wynosi 61,40 zł., z terminem płatności "
                       "do dnia 17.09.2026. Prosimy o terminową wpłatę.")
     ENEA_ROZLICZENIE = ("Dzień dobry, informujemy, o wystawieniu nowej faktury o numerze P/1/0003/25/2. "
                         "Wynik rozliczenia (nadpłata, niedopłata lub korekta rozliczenia) wynosi "
-                        "1 136,79 zł. Szczegóły możesz sprawdzić w eBOK.")
+                        "1 118,25 zł. Szczegóły możesz sprawdzić w eBOK.")
 
     def setUp(self):
         super().setUp()
@@ -1428,11 +1428,11 @@ class Documents(Base):
                                   "wtorek", "Suma 31,20 zł"))["zrodlo"], "uber")
         self.assertEqual(d(self.m("powiadomienia@ebok.enea.pl", "Wiadomość o wystawieniu faktury",
                                   self.ENEA_NALEZNOSC)),
-                         {"zrodlo": "enea", "etykieta": "rachunki", "rodzaj": "naleznosc", "kwota": 42.3,
+                         {"zrodlo": "enea", "etykieta": "rachunki", "rodzaj": "naleznosc", "kwota": 61.4,
                           "termin": "2026-09-17"})
         self.assertEqual(d(self.m("powiadomienia@ebok.enea.pl", "Wiadomość z ENEA", self.ENEA_ROZLICZENIE)),
                          {"zrodlo": "enea", "etykieta": "rachunki", "rodzaj": "rozliczenie",
-                          "kwota": 1136.79, "termin": None})
+                          "kwota": 1118.25, "termin": None})
         # an invoice without a known amount line still goes to Paperless, unmatched
         self.assertIsNone(d(self.m("powiadomienia@ebok.enea.pl", "Wiadomość z ENEA",
                                    "o wystawieniu nowej faktury o numerze X."))["rodzaj"])
@@ -1524,37 +1524,37 @@ class Documents(Base):
 
     # --- HOM-216: more sources (texts shortened from real mail, details made up) ---------
     P24 = ("Informacja o transakcji P24-B1V-M2R-C3V\n Szczegóły transakcji\n Odbiorca wpłaty: Sklep Sp. z o.o.\n"
-           " Kwota transakcji: 48,00 PLN\n Dodatkowe opłaty:\n 0,00 PLN\n")
-    TPAY = (" * Tytuł płatności w systemie Tpay: TR-3PU5-UMG52EX\n * Kwota transakcji: 1 006,70 PLN\n"
+           " Kwota transakcji: 35,00 PLN\n Dodatkowe opłaty:\n 0,00 PLN\n")
+    TPAY = (" * Tytuł płatności w systemie Tpay: TR-1AB2-CDE34FG\n * Kwota transakcji: 1 050,20 PLN\n"
             " * Dodatkowe opłaty: 0,00 PLN\n")
     ZEC = ("informujemy, że wystawiliśmy comiesięczną fakturę VAT za ciepło.\nNr Odbiorcy: 12345  Punkt odbioru: x\n"
-           "Nr faktury: 3045/04/2025/C\nWartość faktury brutto: 152,42 zł\nTermin zapłaty: 23.05.2025\n")
+           "Nr faktury: 1000/04/2025/C\nWartość faktury brutto: 133,10 zł\nTermin zapłaty: 23.05.2025\n")
     IKANO = ("Poniżej przesyłamy informacje dotyczące Twojego kredytu nr 1 , aktualne na dzień 31/10/2025 r. "
-             "Suma wpłat zaksięgowanych we wskazanym okresie wynosi 531,98 zł Łączna suma wynosi 531,98 zł")
-    CURVE = "You made a purchase at:\n Zabka Z1\n 29.90 PLN\n 22 May 2025 20:05:31\n On this card: x\n"
+             "Suma wpłat zaksięgowanych we wskazanym okresie wynosi 410,25 zł Łączna suma wynosi 410,25 zł")
+    CURVE = "You made a purchase at:\n Zabka Z1\n 19.90 PLN\n 5 May 2025 10:00:00\n On this card: x\n"
 
     def test_new_sources_parse(self):
         d = self.o.dokument
         self.assertEqual(d(self.m("no-reply@przelewy24.pl", "Nowa transakcja płatnicza (P24-B1V-M2R-C3V)", self.P24)),
-                         {"zrodlo": "przelewy24", "etykieta": "paragon", "rodzaj": "paragon", "kwota": 48.0,
+                         {"zrodlo": "przelewy24", "etykieta": "paragon", "rodzaj": "paragon", "kwota": 35.0,
                           "termin": None, "id": "przelewy24:P24-B1V-M2R-C3V"})
-        self.assertEqual(d(self.m("noreply@tpay.com", "Potwierdzenie transakcji TR-3PU5-UMG52EX/881 za X",
-                                  self.TPAY))["id"], "tpay:TR-3PU5-UMG52EX")
-        self.assertEqual(d(self.m("noreply@tpay.com", "Nowa transakcja płatnicza TR-3PU5-UMG52EX",
-                                  self.TPAY))["kwota"], 1006.7)
+        self.assertEqual(d(self.m("noreply@tpay.com", "Potwierdzenie transakcji TR-1AB2-CDE34FG/881 za X",
+                                  self.TPAY))["id"], "tpay:TR-1AB2-CDE34FG")
+        self.assertEqual(d(self.m("noreply@tpay.com", "Nowa transakcja płatnicza TR-1AB2-CDE34FG",
+                                  self.TPAY))["kwota"], 1050.2)
         self.assertEqual(d(self.m("ebok@zec-service.com.pl", "Informacja o wystawieniu faktury VAT za ciepło",
                                   self.ZEC)),
-                         {"zrodlo": "zec", "etykieta": "rachunki", "rodzaj": "naleznosc", "kwota": 152.42,
+                         {"zrodlo": "zec", "etykieta": "rachunki", "rodzaj": "naleznosc", "kwota": 133.10,
                           "termin": "2025-05-23", "klucz": "12345"})
         self.assertEqual(d(self.m("obsluga.klienta@ikano.pl", "Zestawienie operacji za 01.10 - 31.10.2025",
                                   self.IKANO))[("rodzaj")], "rata")
         self.assertIsNone(d(self.m("obsluga.klienta@ikano.pl", "Zestawienie operacji za 01.10 - 31.10.2025",
-                                   self.IKANO.replace("531,98 zł Łączna", "0,00 zł Łączna")))["rodzaj"])
+                                   self.IKANO.replace("410,25 zł Łączna", "0,00 zł Łączna")))["rodzaj"])
         c = d(self.m("support@imaginecurve.com",
-                     "Curve Receipt: Purchase at Zabka Z1 on 22 May 2025 for 29.90 PLN", self.CURVE))
-        self.assertEqual((c["kwota"], c["id"]), (29.9, "curve:zabka z1|22 May 2025 20:05:31|29.90"))
+                     "Curve Receipt: Purchase at Zabka Z1 on 5 May 2025 for 19.90 PLN", self.CURVE))
+        self.assertEqual((c["kwota"], c["id"]), (19.9, "curve:zabka z1|5 May 2025 10:00:00|19.90"))
         u = d(self.m("support@imaginecurve.com",
-                     "Updated Curve Receipt: Purchase at Zabka Z1 on 22 May 2025 for 29.90 PLN",
+                     "Updated Curve Receipt: Purchase at Zabka Z1 on 5 May 2025 for 19.90 PLN",
                      self.CURVE.replace("made a purchase", "went back in time")))
         self.assertEqual(u["id"], c["id"])   # the card change is the same purchase
         self.assertIsNone(d(self.m("support@imaginecurve.com",
@@ -1568,9 +1568,9 @@ class Documents(Base):
             self.assertIsNone(d(self.m(adres, temat, self.P24)), temat)
 
     def test_one_document_per_payment_and_hint_in_queue(self):
-        self.mail(od="Tpay <noreply@tpay.com>", temat="Nowa transakcja płatnicza TR-3PU5-UMG52EX",
+        self.mail(od="Tpay <noreply@tpay.com>", temat="Nowa transakcja płatnicza TR-1AB2-CDE34FG",
                   tresc=self.TPAY, naglowki="Message-ID: <t1@tpay.com>\n", wiek=4000)
-        self.mail(od="Tpay <noreply@tpay.com>", temat="Potwierdzenie transakcji TR-3PU5-UMG52EX/881 za X",
+        self.mail(od="Tpay <noreply@tpay.com>", temat="Potwierdzenie transakcji TR-1AB2-CDE34FG/881 za X",
                   tresc=self.TPAY, naglowki="Message-ID: <t2@tpay.com>\n")
         self.mail(od="ZEC <ebok@zec-service.com.pl>", temat="Informacja o wystawieniu faktury VAT za ciepło",
                   tresc=self.ZEC)
@@ -1578,7 +1578,7 @@ class Documents(Base):
         self.assertEqual(len(self.pliki("paragon")), 1)
         kol = sorted(self.kolejka(), key=lambda k: k["zrodlo"])
         self.assertEqual([(k["zrodlo"], k["kwota"], k.get("klucz")) for k in kol],
-                         [("tpay", 1006.7, None), ("zec", 152.42, "12345")])
+                         [("tpay", 1050.2, None), ("zec", 133.10, "12345")])
 
     def test_new_version_scans_the_archive_again(self):
         self.mail(od=self.BOLT, temat="Twój przejazd Bolt w sobotę", tresc="Razem 9,99 zł", wiek=30 * 86400,

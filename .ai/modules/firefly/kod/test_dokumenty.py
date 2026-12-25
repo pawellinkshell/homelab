@@ -77,26 +77,26 @@ class Match(unittest.TestCase):
         self.assertEqual(d.match(entry(), []), (None, "brak transakcji", []))
 
     def test_bill_needs_source_name_and_uses_due_date(self):
-        e = entry(zrodlo="enea", rodzaj="naleznosc", kwota=42.30, data="2026-09-05", termin="2026-09-17")
-        txs = [tx(1, "2026-09-21", 42.3, "Nr kontrahenta 1, ENEA - adres"), tx(2, "2026-09-06", 42.3, "Sklep")]
+        e = entry(zrodlo="enea", rodzaj="naleznosc", kwota=61.40, data="2026-09-05", termin="2026-09-17")
+        txs = [tx(1, "2026-09-21", 61.4, "Nr kontrahenta 1, ENEA - adres"), tx(2, "2026-09-06", 61.4, "Sklep")]
         self.assertEqual(d.match(e, txs)[0]["id"], "1")
-        late = [tx(1, "2026-10-04", 42.3, "ENEA")]   # 17 days after the due date
+        late = [tx(1, "2026-10-04", 61.4, "ENEA")]   # 17 days after the due date
         self.assertEqual(d.match(e, late)[1], "brak transakcji")
 
     def test_settlement_takes_first_prepayment_after_mail(self):
-        e = entry(zrodlo="enea", rodzaj="rozliczenie", kwota=136.79, data="2025-09-18")
-        txs = [tx(1, "2025-09-04", 200, "Opłata za prąd: P/1/0001 ENEA S.A."),
-               tx(2, "2025-10-04", 200, "Opłata za prąd: P/1/0001 ENEA S.A."),
-               tx(3, "2025-09-21", 42.3, "Nr kontrahenta 1, ENEA"),
-               tx(4, "2025-11-04", 200, "Opłata za prąd: P/1/0001 ENEA S.A.")]
+        e = entry(zrodlo="enea", rodzaj="rozliczenie", kwota=118.25, data="2025-09-18")
+        txs = [tx(1, "2025-09-04", 170, "Opłata za prąd: P/1/0001 ENEA S.A."),
+               tx(2, "2025-10-04", 170, "Opłata za prąd: P/1/0001 ENEA S.A."),
+               tx(3, "2025-09-21", 61.4, "Nr kontrahenta 1, ENEA"),
+               tx(4, "2025-11-04", 170, "Opłata za prąd: P/1/0001 ENEA S.A.")]
         self.assertEqual(d.match(e, txs)[0]["id"], "2")
 
     def test_bill_instalment_takes_last_prepayment_before_due_date(self):
         # January forecast bills: one per due date, paid by the monthly standing order (HOM-217)
-        e = entry(zrodlo="enea", rodzaj="naleznosc", kwota=150.87, data="2025-01-21", termin="2025-03-12")
+        e = entry(zrodlo="enea", rodzaj="naleznosc", kwota=140.55, data="2025-01-21", termin="2025-03-12")
         pre = "Opłata za prąd: P/1/0001 ENEA S.A."
-        txs = [tx(1, "2025-02-04", 200, pre), tx(2, "2025-03-04", 200, pre), tx(3, "2025-04-04", 200, pre),
-               tx(4, "2025-03-05", 42.3, "Nr kontrahenta 1, ENEA"), tx(5, "2025-03-06", 200, "Opłata za prąd")]
+        txs = [tx(1, "2025-02-04", 170, pre), tx(2, "2025-03-04", 170, pre), tx(3, "2025-04-04", 170, pre),
+               tx(4, "2025-03-05", 61.4, "Nr kontrahenta 1, ENEA"), tx(5, "2025-03-06", 170, "Opłata za prąd")]
         self.assertEqual(d.match(e, txs)[:2], (txs[1], "zaliczka-raty"))
         # never before the mail, never after the due date, never more than 31 days before it
         e2 = dict(e, data="2025-03-07", termin="2025-03-20")
@@ -105,44 +105,44 @@ class Match(unittest.TestCase):
         self.assertEqual(d.match(e3, txs)[0]["id"], "3")
         self.assertEqual(d.match(dict(e, termin="2025-05-30"), txs), (None, "brak transakcji", []))
         # taken, split or two on the same day: manual decision
-        taken = [tx(2, "2025-03-04", 200, pre, url="http://x/1")]
+        taken = [tx(2, "2025-03-04", 170, pre, url="http://x/1")]
         self.assertEqual(d.match(e, taken), (None, "kandydat ma już inny odnośnik", ["2"]))
         # the last one taken: an older free one in the window is not used instead
-        older = taken + [tx(1, "2025-02-20", 200, pre)]
+        older = taken + [tx(1, "2025-02-20", 170, pre)]
         self.assertEqual(d.match(e, older), (None, "kandydat ma już inny odnośnik", ["2"]))
-        self.assertEqual(d.match(e, [tx(2, "2025-03-04", 200, pre, split=True)]),
+        self.assertEqual(d.match(e, [tx(2, "2025-03-04", 170, pre, split=True)]),
                          (None, "transakcja z podziałem", ["2"]))
-        two = [tx(2, "2025-03-04", 200, pre), tx(6, "2025-03-04", 50, pre)]
+        two = [tx(2, "2025-03-04", 170, pre), tx(6, "2025-03-04", 50, pre)]
         self.assertEqual(d.match(e, two), (None, "kilka transakcji", ["2", "6"]))
         # a transfer of the bill amount wins; no due date or no prepayment pattern: no fallback
-        exact = txs + [tx(7, "2025-02-20", 150.87, "ENEA S.A.")]
+        exact = txs + [tx(7, "2025-02-20", 140.55, "ENEA S.A.")]
         self.assertEqual(d.match(e, exact)[:2], (exact[-1], ""))
         self.assertEqual(d.match(dict(e, termin=None), txs)[1], "brak transakcji")
-        bolt = entry(rodzaj="naleznosc", kwota=150.87, data="2025-01-21", termin="2025-03-12")
-        self.assertEqual(d.match(bolt, [tx(2, "2025-03-04", 200, "Bolt opłata za prąd")])[1], "brak transakcji")
+        bolt = entry(rodzaj="naleznosc", kwota=140.55, data="2025-01-21", termin="2025-03-12")
+        self.assertEqual(d.match(bolt, [tx(2, "2025-03-04", 170, "Bolt opłata za prąd")])[1], "brak transakcji")
 
 
 class NewSources(unittest.TestCase):
     """HOM-216: Ikano instalments, ZEC standing order by the customer number, gateways, Curve."""
 
     def test_ikano_instalment_paid_before_the_statement(self):
-        e = entry(plik="i.eml", zrodlo="ikano", data="2025-11-02", kwota=531.98, rodzaj="rata")
-        txs = [tx(1, "2025-10-06", 531.98, "Kredyt IKANO Bank, umowa nr: 1"),
-               tx(2, "2025-10-06", 531.98, "Inny przelew"),               # no name: not this one
-               tx(3, "2025-11-05", 531.98, "Kredyt IKANO Bank")]          # after the mail
+        e = entry(plik="i.eml", zrodlo="ikano", data="2025-11-02", kwota=410.25, rodzaj="rata")
+        txs = [tx(1, "2025-10-06", 410.25, "Kredyt IKANO Bank, umowa nr: 1"),
+               tx(2, "2025-10-06", 410.25, "Inny przelew"),               # no name: not this one
+               tx(3, "2025-11-05", 410.25, "Kredyt IKANO Bank")]          # after the mail
         self.assertEqual(d.match(e, txs)[0]["id"], "1")
         self.assertEqual(d.match(dict(e, data="2025-12-20"), txs)[1], "brak transakcji")   # > 40 days
 
     def test_zec_bill_takes_standing_order_by_customer_number(self):
-        e = entry(plik="z.eml", zrodlo="zec", data="2026-05-09", kwota=152.42, rodzaj="naleznosc",
+        e = entry(plik="z.eml", zrodlo="zec", data="2026-05-09", kwota=133.10, rodzaj="naleznosc",
                   termin="2026-05-23")
-        e["klucz"] = "73678"
-        txs = [tx(1, "2026-04-06", 250.0, "Odbiorca nr 73678"),
-               tx(2, "2026-05-05", 250.0, "Nr Odbiorcy: 73678, Nr faktury: 1/01/2026"),   # before the mail
-               tx(3, "2026-05-05", 250.0, "Odbiorca nr 99999")]
+        e["klucz"] = "12345"
+        txs = [tx(1, "2026-04-06", 180.0, "Odbiorca nr 12345"),
+               tx(2, "2026-05-05", 180.0, "Nr Odbiorcy: 12345, Nr faktury: 1/01/2026"),   # before the mail
+               tx(3, "2026-05-05", 180.0, "Odbiorca nr 99999")]
         t, how, _ = d.match(e, txs)
         self.assertEqual((t["id"], how), ("2", "zaliczka-raty"))
-        e["klucz"] = "73678; DROP"   # only digits are a key; else the source name, which no title has
+        e["klucz"] = "12345; DROP"   # only digits are a key; else the source name, which no title has
         self.assertIsNone(d.match(e, txs)[0])
 
     def test_valid_entry_accepts_new_sources_and_kinds(self):
@@ -151,7 +151,7 @@ class NewSources(unittest.TestCase):
             self.assertTrue(d.valid_entry(entry(zrodlo=z, rodzaj=r)), z)
 
 
-def scan(dokument=586, data="2026-11-15", kwota=258.68, sklep="wilmat", gotowka=False):
+def scan(dokument=586, data="2026-11-15", kwota=231.45, sklep="wilmat", gotowka=False):
     return {"plik": f"paragon-{dokument}", "dokument": dokument, "zrodlo": "skan", "rodzaj": "paragon",
             "data": data, "kwota": kwota, "sklep": sklep, "gotowka": gotowka}
 
@@ -168,10 +168,10 @@ class Scans(unittest.TestCase):
             self.assertFalse(d.valid_entry(bad), bad)
 
     def test_shop_word_matches_polish_bank_text(self):
-        txs = [tx(1, "2026-11-15", 258.68, "Sklep Ogólny"), tx(2, "2026-11-16", 258.68, "WILMAT Kraków")]
+        txs = [tx(1, "2026-11-15", 231.45, "Sklep Ogólny"), tx(2, "2026-11-16", 231.45, "WILMAT Kraków")]
         self.assertEqual(d.match(scan(), txs)[0]["id"], "2")
-        txs = [tx(1, "2026-11-15", 12.48, "Kiosk"), tx(2, "2026-11-15", 12.48, "ŻABKA Z1234")]
-        self.assertEqual(d.match(scan(kwota=12.48, sklep="zabka"), txs)[0]["id"], "2")
+        txs = [tx(1, "2026-11-15", 13.35, "Kiosk"), tx(2, "2026-11-15", 13.35, "ŻABKA Z1234")]
+        self.assertEqual(d.match(scan(kwota=13.35, sklep="zabka"), txs)[0]["id"], "2")
 
     def test_empty_shop_word_never_matches_every_text(self):
         txs = [tx(1, "2026-11-15", 10.0, "A"), tx(2, "2026-11-15", 10.0, "B")]
@@ -198,7 +198,7 @@ class Scans(unittest.TestCase):
 
     def test_run_uses_the_scans_document_and_its_rules(self):
         writes = []
-        txs = [tx(1, "2026-11-15", 258.68, "Wilmat"),
+        txs = [tx(1, "2026-11-15", 231.45, "Wilmat"),
                tx(2, "2026-11-15", 50.0, "Wintel", url="http://192.168.51.12:8000/documents/9/details")]
         q = [scan(), scan(dokument=587, kwota=1494.0, sklep="wintel", gotowka=True),
              scan(dokument=590, kwota=50.0, sklep="wintel")]
@@ -290,9 +290,9 @@ class Run(unittest.TestCase):
         pre = "Opłata za prąd: P/1/0001 ENEA S.A."
         q = [entry(plik=f"poczta-enea-20250121-{c * 10}.eml", zrodlo="enea", rodzaj="naleznosc", kwota=k,
                    data="2025-01-21", termin=t)
-             for c, k, t in (("a", 219.79, "2025-02-12"), ("b", 5.60, "2025-02-12"), ("c", 150.87, "2025-05-12"))]
+             for c, k, t in (("a", 205.35, "2025-02-12"), ("b", 7.25, "2025-02-12"), ("c", 140.55, "2025-05-12"))]
         self.docs = {e["plik"]: i for i, e in enumerate(q, 1)}
-        txs = [tx(1, "2025-02-04", 200, pre), tx(2, "2025-05-04", 200, pre)]
+        txs = [tx(1, "2025-02-04", 170, pre), tx(2, "2025-05-04", 170, pre)]
         seen = []
         state, plan = d.run(today=datetime.date(2025, 6, 1), queue=q, state={}, ff_token="f", pl_token="p",
                             fetch=lambda start, end, token: seen.append(end) or txs,
