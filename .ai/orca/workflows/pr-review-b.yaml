@@ -82,9 +82,12 @@ nodes:
          again with the same `head -c` / `tail -c` pipes.
          Without both `Previous-` header lines do a full review, as above (a `Full-Review:` line only
          says why). With them, the first turn reads `git diff P..HEAD` in the same 5 calls instead of
-         `origin/main...HEAD`; grade only the files in
-         `git diff --no-renames --name-only origin/main...HEAD` (other files in P..HEAD came from
-         merging main) and read whatever else a row needs, also from `git diff origin/main...HEAD`.
+         `origin/main...HEAD`; grade the files listed by
+         `git diff --no-renames --name-only origin/main...HEAD` or by
+         `git diff --no-renames --name-only origin/main...P`: a file only in the second list is one
+         the PR has since deleted or put back to main's content, so check that nothing still needs
+         it. A file in neither list came from merging main: skip it. Read whatever else a row needs,
+         also from `git diff origin/main...HEAD`.
          A K1-K3 or B1-B4 row that the new changes do not touch keeps its previous result, with
          evidence `unchanged since <P, 7 chars>`; every other row is graded again. B5 is graded again
          on every run, for all criteria: the PR body and the issue can change without a commit.
