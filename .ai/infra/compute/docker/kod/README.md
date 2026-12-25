@@ -54,7 +54,7 @@ Działa, gdy z komputera w domu `curl -m 5 http://192.168.51.12:8120` dostaje od
 | `immich_server` | 1,26 GB | 2 GiB |
 | `immich_machine_learning` | 329 MB (modele CLIP i twarzy ok. 1 GB) | 1,25 GiB |
 | `jellyfin` | 295 MB (transkodowanie na iGPU) | 1,25 GiB |
-| `pytania-whisper` (HOM-355; od HOM-506 Parakeet), `pytania` | 1,3 GB, 0,1 GB | 2 GiB, 512 MiB |
+| `pytania-whisper` (HOM-355; od HOM-506 Parakeet, od HOM-1962 także Canary), `pytania` | 2,8 GB, 0,1 GB | 4 GiB, 512 MiB |
 | `essentia` (beets) | 1,23 GB | 3 GiB (już był), od HOM-542 2 GiB |
 
 Od [HOM-542](https://linear.app/pawel-linkshell-homelab/issue/HOM-542) (24.11) `paperless-webserver` ma 2 GiB: po zmianach z HOM-358 i HOM-361 ten sam duży skan zajmuje najwyżej ok. 0,9 GiB. Kontenery testowe uruchamiamy zawsze z `--memory`.
