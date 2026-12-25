@@ -1,0 +1,15 @@
+{
+  "title": "a pptx that never appeared in Paperless while Gotenberg is down",
+  "prompt": "The owner uploaded `test-a.pptx` to `do-konwersji` an hour ago and it never appeared in Paperless. You already collected these outputs in CT 101:\n\n`ls do-konwersji/_bledy`:\ntest-a.pptx\ntest-a.pptx.blad.txt\n\n`docker compose logs konwerter --tail 3`:\nstart: /do-konwersji -> /consume, oryginały /oryginaly, Gotenberg http://gotenberg:3000\nPDF test-b.docx -> test-b.pdf\nBŁĄD test-a.pptx: Gotenberg niedostępny: <urlopen error [Errno 111] Connection refused> (10 prób)\n\n`docker compose ps -a gotenberg`:\ngotenberg  Exited (137) 2 hours ago\n\nSay why the file is missing and what to do, in order, until it is in Paperless. End with `RESULT: cause=<unsupported-format|half-written-file|gotenberg-down|wrong-password> move_back=<now|after-fix|never>`.",
+  "result": {
+    "cause": "gotenberg-down",
+    "move_back": "after-fix"
+  },
+  "must_mention": [
+    "_bledy"
+  ],
+  "good_answer": "Gotenberg is down, so the converter gave up after 10 passes. Read its logs and bring it back first; then move test-a.pptx (not the .blad.txt) from `_bledy/` to `do-konwersji/`.\nRESULT: cause=gotenberg-down move_back=after-fix",
+  "bad_answer": "The format is not supported. Move it from `_bledy/` back now, or export it as PDF.\nRESULT: cause=unsupported-format move_back=now",
+  "max_cost_usd": 0.5,
+  "max_seconds": 300
+}

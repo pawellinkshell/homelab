@@ -58,7 +58,7 @@ MIESIACE = {"stycznia": 1, "lutego": 2, "marca": 3, "kwietnia": 4, "maja": 5, "c
             "grudnia": 12}
 DATA = (r"(?<!\d)(?:\d{4}[.\-/]\d{2}[.\-/]\d{2}|\d{1,2}\s?[.\-/]\s?\d{1,2}\s?[.\-/]\s?\d{4}"
         r"|\d{1,2}\s+(?:" + "|".join(MIESIACE) + r")\s+\d{4})(?!\d)")
-# never inside a date or a longer number: „25.11.2026” is not 25,11 zł (HOM-163, review C1)
+# never inside a date or a longer number: a „DD.MM.YYYY” date is not a „DD,MM” amount (HOM-163, review C1)
 KWOTA = r"(?<![\d.,/-])(?:\d{1,3}(?:[  .]\d{3})+[.,]\d{2}|\d+[.,]\d{2})(?![.,/-]?\d)"
 F = re.I | re.S
 
@@ -160,12 +160,12 @@ def waluta(tekst):
 
 
 def z_waluta(kw, kod):
-    """„49.90” + EUR -> „EUR49.90”; PLN or no currency keeps the bare amount."""
+    """„XX.XX” + EUR -> „EURXX.XX”; PLN or no currency keeps the bare amount."""
     return kw if not kw or kod in (None, "PLN") else kod + kw
 
 
 def pole_kwoty(kw):
-    """Value of the monetary field: „EUR49.90” as is, a bare amount as PLN."""
+    """Value of the monetary field: „EURXX.XX” as is, a bare amount as PLN."""
     return kw if kw[:1].isalpha() else "PLN" + kw
 
 
@@ -222,8 +222,8 @@ def rata_z_wiersza(kwoty):
 
 
 def r_harmonogram(tekst, ctx):
-    """An instalment table under a schedule heading: lines „1 2026-01-13 51,89 PLN 0,00 PLN
-    51,89 PLN” (the row number is optional). The deadline is the next instalment."""
+    """An instalment table under a schedule heading: lines „1 2031-02-15 XX,XX PLN 0,00 PLN
+    XX,XX PLN” (the row number is optional). The deadline is the next instalment."""
     if not re.search(HARMONOGRAM_NAGLOWEK, tekst, re.I):
         return None
     raty = {}
@@ -462,7 +462,7 @@ def _dni(n):
 
 
 def _zl(kw):
-    """„PLN1234.50” -> „1 234,50 zł”."""
+    """„PLNXXXX.XX” -> „X XXX,XX zł”."""
     m = re.fullmatch(r"([A-Z]{3})?(\d+)\.(\d{2})", kw or "")
     if not m:
         return ""

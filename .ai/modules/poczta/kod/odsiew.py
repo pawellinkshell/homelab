@@ -561,7 +561,7 @@ def placa_roczna(tekst):
 
 # --- layer 2: Jev -----------------------------------------------------------------
 
-# Receipt amounts (HOM-170): PLN with grosze, "12,50 zł", "PLN 1 234.00". A total word just before
+# Receipt amounts (HOM-170): PLN with grosze, "XX,XX zł", "PLN X XXX.XX". A total word just before
 # an amount picks it; else the largest amount. Measured on 120 days of receipts: 138 of 208 have
 # an amount (Bolt and Glovo always; Allegro notices mostly have none).
 _ZL = r"(?<![\d.,])(\d{1,3}(?:[\u00a0 .]\d{3})+[,.]\d{2}|\d+[,.]\d{2})(?![\d])"
@@ -1297,8 +1297,8 @@ SUBSKRYPCJE = (   # (service, sender address regex, subject filter or None); fir
 )
 # Kinds of event by subject, the first match wins: a failed payment mail also says "płatność".
 # Measured on the 2023-26 archive (2026-11-13): every receipt, failure, price change and
-# cancellation of the services above matches; their adverts ("Renew now and save", "Zacznij od
-# 0 zł za abonament") match nothing.
+# cancellation of the services above matches; their adverts ("Come back and watch more", "Wróć do nas
+# na dłużej") match nothing.
 ZDARZENIA = (
     ("nieudana", r"nie powiod|nie mo[żz]emy przetworzy|nie uda[łl]o (?:nam )?si[ęe] "
                  r"(?:przetworzy|pobra|obciąży)|nieudan|odrzucon|problem z (?:rozliczeni|płatno)"
@@ -1317,7 +1317,7 @@ ZDARZENIA = (
                  r"|your (?:new )?(?:paid )?plan|dziękujemy za (?:zakup|płatność)|kolejny okres"),
 )
 # Several subscriptions or passes behind one sender: amounts differ by product, so a new amount
-# is not a price change (measured: Apple 20,32 / 24,99 / 40,64 / 49,99 zł in one month).
+# is not a price change (measured: several Apple amounts in one month).
 WIELE = {"Apple (App Store, iCloud)", "Google Play / Google One", "Bolt (karnet, Bolt Plus)"}
 _SUBSKRYPCJE = tuple((n, re.compile(a, re.I), re.compile(t, re.I) if t else None)
                      for n, a, t in SUBSKRYPCJE)
@@ -1430,7 +1430,7 @@ def lista_subskrypcji(db, now=None):
 
 
 def linia_subskrypcji(s):
-    """One line of the list: "• Netflix — 49,99 zł co miesiąc, ostatnio 2026-10-12"."""
+    """One line of the list: "• Netflix — XX,XX zł co miesiąc, ostatnio 2031-02-15"."""
     kw = (_zl(s["kwota"]) + (f" (było {_zl(s['poprzednia'])})" if s["poprzednia"] else "")
           if s["kwota"] else "kwota ?")
     cykl = f" co {s['cykl']}" if s["cykl"] else ""
