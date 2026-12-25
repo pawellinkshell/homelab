@@ -3,7 +3,7 @@ type: Module
 description: Module pytania - stack in CT 101 that gives Home Assistant a Claude conversation agent (fake Ollama API, tool takeovers, daily limit, cost log) and Parakeet speech to text, context voice of home.
 code_refs: [.ai/modules/pytania/kod/**]
 docs: [.ai/modules/pytania/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-25T01:07:18Z}
+generated: {by: claude-code/homelab, at: 2026-12-25T14:33:09Z}
 stale_after: "2027-03-04"
 ---
 # Module: pytania
@@ -11,8 +11,9 @@ stale_after: "2027-03-04"
 Tier 2 module of domain [home](okf:domains/home) (context `voice`, „Asystent głosowy”): free questions and unknown commands from Home Assistant's Assist, answered by Claude on the owner's subscription, plus speech to text for any sentence. Host: CT 101 `docker` ([compute](okf:infra/compute/docker)); HA itself is VM 100 ([compute](okf:infra/compute/homeassistant)). Computed facts: [generated.md](@/generated.md); agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Sources in brackets.
 
 ## Facts
-- Stack `pytania` in `/opt/pytania`, LAN only: `claude` (container `pytania`, `serwer.py`, stdlib, `192.168.51.12:11434`) and `whisper` (`rhasspy/wyoming-whisper`, `--stt-library sherpa`, model Parakeet TDT 0.6B v3 int8, `pl`, 4 threads, Wyoming `192.168.51.12:10301`, 2 GB limit). [`.ai/modules/pytania/kod/docker-compose.yml`]
-- STT choice (HOM-505/506): Parakeet needs about 0.5–0.8 s on this CPU against about 8 s for Whisper `medium-int8`; sherpa mode because `onnx-asr` in this image advertises only `ru` to HA. [compose comments]
+- Stack `pytania` in `/opt/pytania`, LAN only: `claude` (container `pytania`, `serwer.py`, stdlib, `192.168.51.12:11434`) and `whisper` (`rhasspy/wyoming-whisper`, `--stt-library sherpa`, model Parakeet TDT 0.6B v3 int8, `pl`, 4 threads, Wyoming `192.168.51.12:10301`, 4 GB limit, started by `stt.py`). [`.ai/modules/pytania/kod/docker-compose.yml`]
+- STT language (HOM-1962): Parakeet guesses the language (the image ignores `--language` for it), so short commands sometimes came back in Cyrillic. `stt.py` repeats such transcripts with Canary 1B v2 (`pl` forced, about 1 s in total) and adds 0.2 s of leading silence (sherpa-onnx 2 cuts the first word). Canary is not the main model: silence becomes „Tak.”. [`stt.py`; README „Cyrylica zamiast polskiego”]
+- STT choice (HOM-505/506): Parakeet needs about 0.5–0.8 s on this CPU against about 8 s for Whisper `medium-int8`. [compose comments]
 - `claude` fakes Ollama with one model `claude:latest` (`GET /`, `/api/version`, `/api/tags`, `/api/ps`; `POST /api/show`, `/api/chat` as NDJSON or one object; an empty chat uses no quota). HA's Ollama integration is the conversation agent. [`serwer.py:527-640`]
 - Each Claude call: `claude -p`, no tools, settings, MCP servers or saved session, model `PYTANIA_MODEL` (`haiku`), prompt on stdin, only the subscription token in the environment, 40 s timeout. Spoken answers: markdown stripped, at most 600 characters. [`serwer.py:39,48,145-186,213-224`]
 - Plain question: own Polish system prompt, HA's prompt dropped, last question plus 6 earlier messages. [`serwer.py:55-59,196-210`]
