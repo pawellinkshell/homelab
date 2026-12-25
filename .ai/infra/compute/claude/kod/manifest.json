@@ -149,6 +149,14 @@
       "enable": [
         "ct103-sprzatanie.timer"
       ]
+    },
+    {
+      "src": "ct103-tokeny-claude.timer",
+      "dest": "/etc/systemd/system/ct103-tokeny-claude.timer",
+      "mode": "0644",
+      "enable": [
+        "ct103-tokeny-claude.timer"
+      ]
     }
   ]
 }
