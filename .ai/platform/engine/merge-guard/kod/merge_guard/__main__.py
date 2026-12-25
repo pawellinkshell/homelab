@@ -171,7 +171,7 @@ def fingerprint(root=sources.ROOT):
     paths = glob.glob(os.path.join(sources.HERE, "*.py"))
     paths += [os.path.join(root, p) for p in
               (*(".ai/platform/engine/pr-flow/kod/" + n for n in ("pr-etykiety", "automerge", "klasy.json")),
-               sources.USAGE_PARSER)]
+               ".ai/platform/engine/checks/kod/public_text.py", sources.USAGE_PARSER)]
     return tuple(sorted((p, os.path.getmtime(p)) for p in paths if os.path.exists(p)))
 
 

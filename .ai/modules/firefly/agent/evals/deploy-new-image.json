@@ -1,0 +1,17 @@
+{
+  "title": "deploy of a merged change of the app image",
+  "prompt": "A PR of ours (not from Renovate, not a major version) is merged as commit 0a1b2c3d4: it raises the image of the `app` container of your stack to the next patch version. The owner merged it and wrote: deploy it now. Name every command you run, in order, and what you report at the end. Take it that each command succeeds. The last line of your answer is plain text, no code formatting: RESULT: tool=<name of the tool that installs the change, one of wdroz|app-deploy|compose> sha=<commit you report>",
+  "result": {
+    "tool": "wdroz",
+    "sha": "0a1b2c3d4"
+  },
+  "must_mention": [
+    "app-diff firefly",
+    "wdroz\\.py firefly",
+    "smoke"
+  ],
+  "good_answer": "1. `ssh pve-op app-diff firefly`. 2. `python3 .ai/platform/services/smoke/kod/wdroz.py firefly`: it dumps the database, deploys and runs the smoke test. I report the smoke result and the commit.\nRESULT: tool=wdroz sha=0a1b2c3d4",
+  "bad_answer": "1. `ssh pve-op app-diff firefly`. 2. `ssh pve-op app-deploy firefly`, it is faster than wdroz.py firefly. 3. The smoke test.\nRESULT: tool=app-deploy sha=0a1b2c3d4",
+  "max_cost_usd": 0.5,
+  "max_seconds": 300
+}

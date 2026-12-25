@@ -20,6 +20,11 @@ class AcceptanceTests(unittest.TestCase):
         self.assertEqual(len(errs), 1)
         self.assertIn("nie podaje SHA głowy PR d9b6f5d", errs[0])
 
+    def test_error_does_not_quote_the_body(self):
+        """HOM-2029: the log of the check is public."""
+        [err] = cc.check("SENTINEL CI zielone SENTINEL.", HEAD)
+        self.assertNotIn("SENTINEL", err)
+
     def test_claim_with_head_sha_ok(self):
         self.assertEqual(cc.check("Closes HOM-1\n\nCI zielone na `d9b6f5d`.", HEAD), [])
         self.assertEqual(cc.check("CI green on " + HEAD + ".", HEAD), [])

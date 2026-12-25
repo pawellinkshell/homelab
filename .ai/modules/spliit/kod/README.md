@@ -5,7 +5,7 @@ Rozliczenia wspólnych wydatków z partnerką ([HOM-155](https://linear.app/pawe
 | Pole | Wartość |
 |---|---|
 | Host | CT 101 `docker`, katalog `/opt/spliit` |
-| W domu | [http://192.168.51.12:8120](http://192.168.51.12:8120) |
+| W domu | [https://lab.home:8120](https://lab.home:8120) (logowanie Pocket ID) |
 | Poza domem i dla partnerki | `https://rozliczenia.tail5ef6d5.ts.net` (Tailscale, sidecar `rozliczenia`; działa po zalogowaniu sidecara) |
 | Dane | `/opt/spliit/pgdata` (Postgres 18), `paragony` (zdjęcia paragonów), `ts-state`; wszystko w `vzdump` CT 101 |
 | Kontenery | `app` (Spliit 1.30), `db` (Postgres), `nakladka` (nginx przed Spliit, HOM-332), `tailscale` |
@@ -17,7 +17,7 @@ Rozliczenia wspólnych wydatków z partnerką ([HOM-155](https://linear.app/pawe
 Spliit nie ma kont ani haseł. Grupę otwiera każdy, kto zna jej adres (losowy identyfikator, 21 znaków) i ma dostęp do serwera. Strona startowa nie pokazuje listy grup: „ostatnie grupy” pamięta tylko przeglądarka, która je otwierała.
 
 - Serwer jest dostępny wyłącznie w sieci domowej i w tailnecie. Nigdy Funnel ani przekierowanie portu na routerze.
-- Każde urządzenie w sieci domowej może założyć nową grupę, ale nie zobaczy istniejących bez ich adresu.
+- W sieci domowej wejście prowadzi przez `https://lab.home:8120` z jednym logowaniem; port `192.168.51.12:8120` odpowiada tylko Caddy, bramce i CT 109 ([zapora CT 101](https://github.com/pawellinkshell/homelab/blob/main/.ai/infra/compute/docker/kod/README.md), [HOM-1940](https://linear.app/pawel-linkshell-homelab/issue/HOM-1940)). Węzeł `rozliczenia` zostaje bez logowania świadomie: tylko tailnet, udostępniony wyłącznie partnerce.
 - Adres grupy traktuj jak hasło: wysyłaj go tylko partnerce.
 - Wyłączone: odczyt paragonów i podpowiedzi kategorii (wymagają OpenAI) oraz dodawanie zdjęć z formularza wydatku (wymaga magazynu S3). Zdjęcia paragonów dodaje automat paragonów (sekcja „Zdjęcia paragonów”).
 

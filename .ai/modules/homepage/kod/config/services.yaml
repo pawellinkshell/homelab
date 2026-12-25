@@ -57,9 +57,9 @@
         siteMonitor: http://192.168.51.12:2283
     - Immich Power Tools:
         icon: mdi-image-filter-center-focus
-        href: http://192.168.51.12:8001
-        description: Narzędzia dodatkowe do Immicha
-        lan: 192.168.51.12:8001
+        href: https://lab.home:8001
+        description: "Narzędzia dodatkowe do Immicha · login: Pocket ID i konto Immicha"
+        lan: https://lab.home:8001
         tailscale: trasa
         siteMonitor: http://192.168.51.12:8001
     - Jellyfin:
@@ -124,10 +124,10 @@
         proxmoxType: qemu
     - Wizjer EZVIZ:
         icon: mdi-doorbell-video
-        href: http://192.168.51.12:1984/stream.html?src=drzwi_web
+        href: https://lab.home:1984/stream.html?src=drzwi_web
         target: _blank
-        description: "Kliknij, by zobaczyć drzwi na żywo (budzi wizjer, ok. 15 s) · login: wizjer · przez lab.home: Pocket ID"
-        lan: 192.168.51.12:1984
+        description: "Kliknij, by zobaczyć drzwi na żywo (budzi wizjer, ok. 15 s) · login: Pocket ID i hasło wizjera"
+        lan: https://lab.home:1984
         tailscale: trasa
         siteMonitor: http://192.168.51.12:1984/
     - Asystent głosowy:
@@ -160,9 +160,9 @@
         siteMonitor: http://192.168.51.12:8100/health
     - Rozliczenia (Spliit):
         icon: mdi-account-cash
-        href: http://192.168.51.12:8120
-        description: "Wspólne wydatki z partnerką · login: brak w LAN · przez lab.home: Pocket ID"
-        lan: 192.168.51.12:8120
+        href: https://lab.home:8120
+        description: "Wspólne wydatki z partnerką · login: Pocket ID · partnerka: adres Tailscale"
+        lan: https://lab.home:8120
         tailscale: rozliczenia.tail5ef6d5.ts.net
         siteMonitor: http://192.168.51.12:8120/api/health
     - Paragony:
@@ -938,7 +938,7 @@
         icon: mdi-graph-outline
         href: https://lab.home:8175
         description: "Karty OKF jako graf i czytnik · domeny, zaufanie, przeterminowane · odświeżane co 30 min · login: Pocket ID"
-        lan: 192.168.51.12:8175
+        lan: https://lab.home:8175
         tailscale: trasa
         siteMonitor: http://192.168.51.12:8175/zdrowie
         proxmoxNode: pve

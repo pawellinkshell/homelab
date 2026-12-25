@@ -24,7 +24,7 @@ Zadanie: [HOM-315](https://linear.app/pawel-linkshell-homelab/issue/HOM-315). As
 | --- | --- | --- |
 | `docker-compose.yml`, `Dockerfile`, `serwer.py` | repozytorium, `ssh pve-op app-deploy pytania` | zmiana `serwer.py` restartuje kontener `pytania` |
 | `claude_koszty.py` | repozytorium, `ssh pve-op app-deploy pytania` | jedyna definicja `zapisz_uzycie` (dziennik kosztów, HOM-630); poczta i Paperless mają jej kopie, testy pilnują zgodności (po zmianie: `cp .ai/modules/pytania/kod/claude_koszty.py .ai/modules/poczta/kod/` i `.ai/modules/paperless/kod/terminy/`) |
-| `sekrety/claude` | token z `claude setup-token` (`sk-ant-oat01-…`), sejf `Agenci`, wpis „Token Claude — pytania” | `0600`, uid 1000; agent przenosi go `.ai/platform/services/vaultwarden/kod/sekret pobierz` |
+| `sekrety/claude` | token z `claude setup-token` (`sk-ant-oat01-…`), sejf `Agenci`, wpis „Token Claude — pytania” | `0600`, uid 1000; z sejfu przenosi go zadanie `tokeny-claude` w CT 103, do 30 min (HOM-1964) |
 | `stan/licznik.json` | serwer | licznik dzienny |
 | `stan/przejecia.jsonl` | serwer | dziennik przejęć poleceń (HOM-376): polecenie, narzędzia, argumenty, wynik |
 | `stan/claude-koszty.jsonl` | serwer | linia na wywołanie: czas, model, tokeny (suma i `tokens_by_model`: surowe, na model i rodzaj), `total_cost_usd` (`null`, gdy Claude Code nie podał kosztu, HOM-2010; kafelek „Claude: limity”, HOM-348) |
