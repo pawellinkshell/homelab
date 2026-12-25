@@ -153,11 +153,19 @@
     {
       "id": "macierz",
       "name": "executability matrix (.ai/platform/engine/pr-flow/kod/macierz, HOM-382)",
-      "paths": ["scripts/agent/macierz", "scripts/agent/pojemnosc", "scripts/agent/test_macierz.py", "scripts/agent/test_pojemnosc.py", ".ai/platform/engine/pr-flow/kod/macierz", ".ai/platform/engine/tokens/kod/pojemnosc", ".ai/platform/engine/pr-flow/kod/test_macierz.py", ".ai/platform/engine/tokens/kod/test_pojemnosc.py"],
+      "paths": ["scripts/agent/macierz", "scripts/agent/pojemnosc", ".ai/platform/engine/pr-flow/kod/macierz", ".ai/platform/engine/tokens/kod/pojemnosc"],
       "static": ["syntax"],
       "behavioral": ["macierz-tests", "macierz-replay"],
       "cross": ["pr-review"],
       "review": ["New exit codes, ledger events and flags are in the agent-workflow card; a ledger or notification failure never changes the script's result", "The PR description quotes the nightly replay summary of origin/main (Homepage tile „Powtórka macierzy”, or `journalctl -u ct103-zadanie@macierz-replay` in CT 103; run_checks.py does not run the replay) and, for a change of the decision rules, the `wersje` differences of `python3 .ai/platform/engine/checks/kod/check_macierz_replay.py` run in CT 103 on the PR head; every `start`, `decyzja` and `wersje` difference the change adds is explained as intended"]
+    },
+    {
+      "id": "macierz-test-files",
+      "name": "tests of the executability matrix: no replay, they cannot change its decisions (HOM-2039)",
+      "paths": ["scripts/agent/test_macierz.py", "scripts/agent/test_pojemnosc.py", ".ai/platform/engine/pr-flow/kod/test_macierz.py", ".ai/platform/engine/tokens/kod/test_pojemnosc.py"],
+      "static": ["syntax"],
+      "behavioral": ["macierz-tests"],
+      "cross": ["pr-review"]
     },
     {
       "id": "script",

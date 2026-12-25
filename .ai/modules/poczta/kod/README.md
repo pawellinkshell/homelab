@@ -350,7 +350,7 @@ Reklamy tych samych nadawców („Renew now and save”, „Zacznij od 0 zł za 
 - **anulowana**: ostatnie zdarzenie to anulowanie;
 - **bez płatności od dawna** albo **bez płatności** (np. tylko zapowiedzi zmiany ceny).
 
-Apple, Google Play i Bolt rozliczają kilka produktów naraz, więc nowa kwota nie jest u nich zmianą ceny (pomiar: Apple 20,32, 24,99, 40,64 i 49,99 zł w jednym miesiącu). Pomiar na archiwum z 3 lat (2026-11-13): 233 zdarzenia z 16 usług.
+Apple, Google Play i Bolt rozliczają kilka produktów naraz, więc nowa kwota nie jest u nich zmianą ceny (pomiar: Apple cztery różne kwoty w jednym miesiącu). Pomiar na archiwum z 3 lat (2026-11-13): 233 zdarzenia z 16 usług.
 
 Przy pierwszym uruchomieniu odsiew raz czyta 3 lata archiwum (meta `subskrypcje_skan`), potem dopisuje zdarzenia z nowej poczty przy ocenie (bez poczty z własnych adresów). Ta sama wiadomość w dwóch skrzynkach liczy się raz (po `Message-ID`). Lista jest w zestawieniu tygodniowym, w pełnym raporcie (zwinięta sekcja 🔁 na górze strony) i w konsoli: `docker exec poczta-odsiew python /app/odsiew.py subskrypcje`; `... subskrypcje --skanuj [DNI]` czyta archiwum jeszcze raz (domyślnie 3 lata). Nowa usługa to wiersz w `SUBSKRYPCJE` i przykład w teście `Subscriptions`.
 
