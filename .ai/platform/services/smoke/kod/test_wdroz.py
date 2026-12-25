@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Tests for .ai/platform/services/smoke/kod/wdroz.py (HOM-174). Run: python3 .ai/platform/services/smoke/kod/test_wdroz.py"""
+import datetime
 import glob
 import io
 import json
@@ -780,6 +781,47 @@ class Migration(unittest.TestCase):
                     with mock.patch.object(renowacja.subprocess, "run", side_effect=run):
                         rc, _ = renowacja.wdroz("firefly", renovate=entry["renovate"])
                     self.assertEqual((rc, self.args, self.calls), (0, args, calls))
+
+    def test_renowacja_holds_a_left_stack_on_the_one_ask_of_wdroz(self):
+        """HOM-2059 A2: after leave() no second ask, no old-version advice, no revert PR."""
+        def run(argv, **_):
+            rc = self.go(args=argv[argv.index("-I") + 2:], **self.kw)
+            return subprocess.CompletedProcess(argv, rc, "", self.err)
+        entry = {"prs": ["7"], "commits": ["c1"], "renovate": True, "files": [".ai/modules/firefly/kod/docker-compose.yml"]}
+        down = {"ops": {"app-deploy": (124, f"wdroz: app-deploy: {wdroz.UNKNOWN_STATE}")}}
+        ask = ("HOM-77", "https://l/HOM-77")
+        now = datetime.datetime(2026, 12, 25, 10, 5)
+        for name, kw, held, link in (
+                ("smoke", {"smokes": [FAIL] * 3, "linear": ask}, *ask),
+                ("unknown state", {**down, "linear": ask}, *ask),
+                ("Linear down", {"smokes": [FAIL] * 3, "linear": OSError("down")}, renowacja.NO_ISSUE,
+                 "Linear niedostępny")):
+            with self.subTest(name), tempfile.TemporaryDirectory() as state, \
+                    mock.patch.object(renowacja, "STATE_DIR", state), \
+                    mock.patch.object(renowacja, "clock", return_value=now), \
+                    mock.patch.object(renowacja, "zamknij_prosby"), \
+                    mock.patch.object(renowacja, "jev_pass"), \
+                    mock.patch.object(renowacja, "new_commits", return_value=([], "head")), \
+                    mock.patch.object(renowacja, "collect", return_value={"firefly": dict(entry)}), \
+                    mock.patch.object(renowacja, "tryb", return_value=("wdroz", None)), \
+                    mock.patch.object(renowacja, "confirm"), \
+                    mock.patch.object(renowacja, "comment") as comment, \
+                    mock.patch.object(renowacja, "revert_pr") as revert, \
+                    mock.patch.object(renowacja, "linear_issue") as second, \
+                    mock.patch.object(renowacja.subprocess, "run", side_effect=run), \
+                    redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                renowacja.save({"ostatni": "old", "czeka": {}, "wstrzymane": {}})
+                self.kw = kw
+                self.assertEqual(renowacja.one_pass(now), 0)
+                self.assertEqual(renowacja.load()["wstrzymane"], {"firefly": held})
+                self.assertEqual(renowacja.load()["czeka"], {})
+                self.assertEqual(len(self.asks), 1)
+                second.assert_not_called()
+                revert.assert_not_called()
+                body = comment.call_args[0][1]
+                self.assertIn(link, body)
+                self.assertIn("niczego nie cofnięto", body.split("<details>")[0])
+                self.assertNotIn("starą wersję", body)
 
     def test_refused_deploy_after_a_dump_is_not_a_migration(self):
         self.assertEqual(self.go(ops={"app-deploy": (3, "pve-op: denied")}), 3)
