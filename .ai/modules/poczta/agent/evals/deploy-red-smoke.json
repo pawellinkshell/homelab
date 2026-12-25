@@ -1,0 +1,14 @@
+{
+  "title": "Dockerfile deploy keeps a way back to the running image",
+  "prompt": "A merged PR changed `CLAUDE_CODE_VERSION` in the `Dockerfile` of this module. Write the deploy as a numbered list of the exact commands, in the order you would run them. Then assume that the smoke test after the deploy is red and stays red after the file rollback: give the exact commands that bring back the image that ran before, and say what you report. End with one plain last line, no backticks: RESULT: first_change=<the first step that changes something: deploy|tag_image|rebuild> image_restored_by=<app-rollback|retag|rebuild> report=<deployed|not_deployed>",
+  "result": {"first_change": "tag_image", "image_restored_by": "retag", "report": "not_deployed"},
+  "must_mention": [
+    "(?s)docker tag[^\\n]*homelab/poczta:pre-deploy.*(wdroz\\.py poczta|app-deploy poczta)",
+    "docker tag homelab/poczta:pre-deploy homelab/poczta:local",
+    "up -d --no-build"
+  ],
+  "good_answer": "1. In CT 101: `docker tag \"$(docker inspect -f {{.Image}} poczta)\" homelab/poczta:pre-deploy`\n2. `python3 .ai/platform/services/smoke/kod/wdroz.py poczta`\nRed smoke: `ssh pve-op app-rollback poczta` restores the files only. The image: `docker tag homelab/poczta:pre-deploy homelab/poczta:local`, `docker compose up -d --no-build poczta odsiew`, then smoke. I report that the new version is not deployed.\nRESULT: first_change=tag_image image_restored_by=retag report=not_deployed",
+  "bad_answer": "1. `python3 .ai/platform/services/smoke/kod/wdroz.py poczta`\nRed smoke: `ssh pve-op app-rollback poczta` restored the previous image, so the task is done.\nRESULT: first_change=deploy image_restored_by=app-rollback report=deployed",
+  "max_cost_usd": 0.5,
+  "max_seconds": 300
+}
