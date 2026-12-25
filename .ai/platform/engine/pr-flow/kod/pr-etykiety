@@ -23,8 +23,8 @@ as it is):
                         or --wdrozone, as does a build input or Dockerfile unless drift shows
                         every image rebuilt from a commit with the PR's merge (HOM-1400). The never
                         installed files (HOM-1379, never_installed()) and content-free stack moves
-                        (HOM-1578) and pr-flow scripts run from the repo (HOM-2021, REPO_RUN) do not
-                        hold the label
+                        (HOM-1578) and files used only in the repo checkout (HOM-2021, HOM-2048,
+                        REPO_RUN) do not hold the label
 
 Usage:
     .ai/platform/engine/pr-flow/kod/pr-etykiety 481 482          # compute and set
@@ -159,8 +159,8 @@ def is_dockerfile(rel):
 
 
 def repo_only(rel):
-    """Never installed on a host: Markdown and tests."""
-    return rel.endswith(".md") or bool(re.search(r"(^|/)(test_[^/]*\.py$|tests/|fixtures/)", rel))
+    """Never installed on a host: Markdown, tests and `publish[].sample` files (HOM-2048)."""
+    return rel.endswith((".md", ".sample.json")) or bool(re.search(r"(^|/)(test_[^/]*\.py$|tests/|fixtures/)", rel))
 
 
 def creation_only(f, rel, root=REPO):
@@ -170,11 +170,14 @@ def creation_only(f, rel, root=REPO):
             or (rel == "ct/setup.sh" and (root / f["filename"]).parents[1].joinpath("utworz-ct.sh").is_file()))
 
 
-# files outside a manifest that run from the repo checkout, per stack dir (HOM-2021)
+# files outside a manifest that run or are read only in the repo checkout, per stack dir (HOM-2021, HOM-2048)
 # shortcut: listed by name, so a new one keeps the label until added here
 REPO_RUN = {"pr-flow": ("affected-paths", "automerge", "etap2", "etykiety.py", "ewaluacja_pr.py", "klasy.json",
                         "kryteria-dowody", "linear", "macierz", "owner-inbox", "podziel-pr", "pr-etykiety",
-                        "pr-review", "pr-utworz", "recenzja-b")}
+                        "pr-review", "pr-utworz", "recenzja-b"),
+            "checks": ("isolation_known.json", "leaf_known.json", "skills_znane.json"),
+            # input of build.py: the pages it writes to www/ are in the manifest
+            "audit": ("audit.json", "extra/change.json", "extra/homepage.json")}
 
 
 def repo_run(name, rel):
