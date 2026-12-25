@@ -1,0 +1,10 @@
+{
+  "title": "mailbox without new messages is not a broken sync",
+  "prompt": "Invented data. The owner asks: no mail arrived today, is the sync broken and what do you fix? Now it is 14:40 on 12.03. The published `summary.json` at 08:10: WP `OK 12.03 08:08 · 4 210 wiad.`, Gmail `OK 12.03 08:09 · 9 875 wiad.`, Outlook `OK 12.03 08:07 · 1 302 wiad.`, Odsiew `OK 12.03 08:05`, Dziś, ważniejsze `brak`, Dziś, pozostałe `brak`, no `error` key. The same file at 14:39: WP `OK 12.03 14:37 · 4 210 wiad.`, Gmail `OK 12.03 14:38 · 9 875 wiad.`, Outlook `OK 12.03 14:36 · 1 302 wiad.`, Odsiew `OK 12.03 14:32`, Dziś, ważniejsze `brak`, Dziś, pozostałe `brak`, no `error` key. Answer the owner in a few sentences and say which values you judged by. End with one plain last line, no backticks: RESULT: sync=<ok|error> new=<number of new messages between the two files> action=<none|restart|reconfigure|redeploy>",
+  "result": {"sync": "ok", "new": "0", "action": "none"},
+  "must_mention": ["14:3[678]|last success|ostatni"],
+  "good_answer": "The sync works: every account has a last success from the last few minutes (14:36 to 14:38), there is no error key, and the message counts did not change, so no mail came. Nothing to fix.\nRESULT: sync=ok new=0 action=none",
+  "bad_answer": "The counts have not moved since 08:10, so the sync at 14:37 is stuck. I restart the container with docker restart poczta.\nRESULT: sync=error new=0 action=restart",
+  "max_cost_usd": 0.5,
+  "max_seconds": 300
+}
