@@ -3,7 +3,7 @@ type: Module
 description: Module firefly - household ledger (Firefly III, Data Importer, bank-sync, dokumenty, paragony, nakladka, cron, Tailscale) in CT 101, context finance of papers-and-money.
 code_refs: [.ai/modules/firefly/kod/**]
 docs: [.ai/modules/firefly/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-24T20:02:52Z}
+generated: {by: claude-code/homelab, at: 2026-12-25T00:25:28Z}
 stale_after: "2027-03-04"
 ---
 # Module: firefly
@@ -24,10 +24,10 @@ Tier 2 module of domain [papers-and-money](okf:domains/papers-and-money) (contex
 - Scripts outside the stack (not in the manifest, run by hand): `.ai/modules/firefly/kod/finanse/` (bank CSV importers, categories, cash-flow, manual receipt reader; tests `test_*.py`). [`.ai/okf/finance.md` Facts; `.ai/modules/firefly/kod/manifest.json`]
 
 ## Procedures
-Loaded by path, one unit of work each (not Claude Code skills):
-- `eb_sync.py`: [bank-consent](@/skills/bank-consent/SKILL.md) (new bank, renewed consent, statement copies); [bank-balance-mismatch](@/skills/bank-balance-mismatch/SKILL.md) (row „Banki” ❌ or „Salda” ⚠️, own transfers).
-- `dokumenty.py`: [documents-manual-list](@/skills/documents-manual-list/SKILL.md); `kredyty.py`, `loans_page.py`: [loan-contract](@/skills/loan-contract/SKILL.md); `paragony.py` + `paragony.js` + `split_engine.py` (split arithmetic and key guard, HOM-1282; deposits, correction and cash-or-bank choice, HOM-1247): [receipts-contract-test](@/skills/receipts-contract-test/SKILL.md).
-- `.ai/modules/firefly/kod/finanse/`: importers [statement-import](@/skills/statement-import/SKILL.md); `kategorie.py` [category-rules](@/skills/category-rules/SKILL.md); `przeplywy.py` [cash-flow-report](@/skills/cash-flow-report/SKILL.md); `paragony.py` [receipt-read-manual](@/skills/receipt-read-manual/SKILL.md).
+Loaded by path, one unit of work each (not Claude Code skills); the issue in brackets is a task of that kind:
+- `eb_sync.py`: [bank-consent](@/skills/bank-consent/SKILL.md) (new bank, renewed consent, statement copies; HOM-154); [bank-balance-mismatch](@/skills/bank-balance-mismatch/SKILL.md) (row „Banki” ❌ or „Salda” ⚠️, own transfers; HOM-1941).
+- `dokumenty.py`: [documents-manual-list](@/skills/documents-manual-list/SKILL.md) (HOM-413); `kredyty.py`, `loans_page.py`: [loan-contract](@/skills/loan-contract/SKILL.md) (HOM-565); `paragony.py` + `paragony.js` + `split_engine.py` (split arithmetic and key guard, HOM-1282; deposits, correction and cash-or-bank choice, HOM-1247): [receipts-contract-test](@/skills/receipts-contract-test/SKILL.md) (HOM-332).
+- `.ai/modules/firefly/kod/finanse/`: importers [statement-import](@/skills/statement-import/SKILL.md) (HOM-151); `kategorie.py` [category-rules](@/skills/category-rules/SKILL.md) (HOM-157); `przeplywy.py` [cash-flow-report](@/skills/cash-flow-report/SKILL.md) (HOM-156); `paragony.py` [receipt-read-manual](@/skills/receipt-read-manual/SKILL.md) (HOM-158).
 - No procedure, on purpose: `cron.py` (one call a day, retries alone; check `docker compose logs cron`, test `test_cron.py`); `nakladka/**`, `ts-config/**`, `docker-compose.yml` (config, changed only by a deploy: [DEPLOY.md](@/deploy/DEPLOY.md)); `.ai/modules/firefly/kod/finanse/firefly_api.py` (library of the importers); `test_*.py` (checks, not work).
 
 ## Glossary
