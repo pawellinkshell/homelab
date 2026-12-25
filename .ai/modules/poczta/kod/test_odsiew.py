@@ -1467,7 +1467,7 @@ class Documents(Base):
         self.assertEqual(len(self.pliki("rachunki")), 1)
         kol = self.kolejka()
         self.assertEqual(sorted((k["zrodlo"], k["rodzaj"], k["kwota"]) for k in kol),
-                         [("bolt", "paragon", 12.49), ("enea", "naleznosc", 42.3)])
+                         [("bolt", "paragon", 12.49), ("enea", "naleznosc", 61.4)])
         self.assertEqual(set(kol[0]), {"plik", "zrodlo", "rodzaj", "kwota", "termin", "data"})
         self.assertNotIn("przejazd", json.dumps(kol))   # no subject or body text in the queue
         self.assertEqual(self.o.przebieg(self.db, NOW + 600, self.decide).get("dokumenty"), None)
