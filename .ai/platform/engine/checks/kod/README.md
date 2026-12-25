@@ -13,7 +13,7 @@ python3 .ai/platform/engine/checks/kod/run_checks.py --all      # wszystko
 | `check_*.py` | pojedyncze kontrole; opis na początku każdego pliku |
 | `check_forma.py`, `forma.json` | forma commitów i opisu PR |
 | `check_isolation.py`, `isolation_known.json` | izolacja modułów i lista znanych naruszeń |
-| `leaf_known.json` | pliki `AGENT.md` i `DEPLOY.md` modułów, które nie mają jeszcze nowej formy (sprawdza `check_okf.py`, [HOM-1989](https://linear.app/pawel-linkshell-homelab/issue/HOM-1989)); lista tylko się kurczy |
+| `leaf_known.json` | pliki `DEPLOY.md` modułów, które nie mają jeszcze nowej formy (dla `AGENT.md` lista jest pusta od [HOM-2003](https://linear.app/pawel-linkshell-homelab/issue/HOM-2003)) (sprawdza `check_okf.py`, [HOM-1989](https://linear.app/pawel-linkshell-homelab/issue/HOM-1989)); lista tylko się kurczy |
 | `hooks/commit-msg` | ta sama kontrola formy przy każdym commicie |
 | `public_text.py` | filtr treści wysyłanej na publiczny GitHub ([HOM-2029](https://linear.app/pawel-linkshell-homelab/issue/HOM-2029)) |
 

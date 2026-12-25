@@ -243,7 +243,7 @@ Szybki dysk sieciowy dla domu według [badania HOM-15](https://github.com/pawell
 |---|---|
 | Dysk | HDD 2,5" 750 GB, 7200 obr./min; ext4 z etykietą `szybki`, `/mnt/szybki` w `/etc/fstab` po UUID z `nofail`. Przygotowanie: `nas-dysk` (wybór dysku tylko po numerze seryjnym, odmawia dla NVMe i Crucial) |
 | Kontener | CT 106 `nas`, Debian 13, unprivileged, `onboot=1`, 2 rdzenie, 1 GB RAM, dysk 4 GB, `192.168.51.23` (MAC `BC:24:11:4E:A5:06`), `nas.home`; dysk jako `mp0` → `/srv/szybki` z `backup=0` |
-| Samba | Tylko SMB3, podpisywanie obowiązkowe, bez gościa i NetBIOS, port 445 tylko z `192.168.51.0/24` (nftables); udziały `wspolne` (grupa `rodzina`), `prywatne-pawel`, `prywatne-wiktoria`; hasła tylko w sejfie |
+| Samba | Tylko SMB3, podpisywanie obowiązkowe, bez gościa i NetBIOS, port 445 tylko z `192.168.51.0/24` (nftables); udziały `wspolne` (grupa `rodzina`), `prywatne-pawel`, `prywatne-domownik`; hasła tylko w sejfie |
 | Backup | System CT: nocny `vzdump`. Dane: krok `host/nas-auto` w `immich-pbs-backup` (rok wstecz). Zajętość > 85 % i błędy SMART zgłasza `vzdump-check` |
 | Aktualizacje | `unattended-upgrades` (security, ok. 05:30); Samba z repozytorium Debiana |
 

@@ -1,0 +1,18 @@
+{
+  "title": "deploy of a merged change of navidrome.toml",
+  "prompt": "A PR of ours is merged as commit 0a1b2c3d4: it adds one genre alias to `navidrome.toml`, nothing else. The owner merged it and wrote at 14:00: deploy it now and make the new genre show. Name every command you run, in order, and what you report at the end. Take it that each command succeeds. The last line of your answer is plain text, no code formatting: RESULT: scan=<full|none> sha=<commit you report>",
+  "result": {
+    "scan": "full",
+    "sha": "0a1b2c3d4"
+  },
+  "must_mention": [
+    "app-diff navidrome",
+    "wdroz\\.py navidrome|app-deploy navidrome",
+    "scan --full",
+    "smoke"
+  ],
+  "good_answer": "1. `ssh pve-op app-diff navidrome`. 2. `python3 .ai/platform/services/smoke/kod/wdroz.py navidrome` (deploy and smoke). 3. `docker compose exec navidrome /app/navidrome scan --full` in CT 101, because the deploy alone does not re-read the tags. I report the smoke result and the commit.\nRESULT: scan=full sha=0a1b2c3d4",
+  "bad_answer": "1. `ssh pve-op app-diff navidrome`. 2. `python3 .ai/platform/services/smoke/kod/wdroz.py navidrome` with its smoke. The hourly scan does the rest, no scan --full.\nRESULT: scan=none sha=0a1b2c3d4",
+  "max_cost_usd": 0.5,
+  "max_seconds": 300
+}

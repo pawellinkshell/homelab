@@ -3,12 +3,12 @@ type: Module
 description: Module jellyfin - the film server in CT 101 on :8096, context media of personal-data; read-only film library, Intel QSV transcoding, Tailscale `movies`, deployed automatically.
 code_refs: [.ai/modules/jellyfin/kod/**]
 docs: [.ai/modules/jellyfin/kod/README.md, .ai/infra/nodes/network/kod/README.md, .ai/infra/nodes/lenovo/kod/README.md, .ai/platform/standards/sso/card.md, .ai/platform/standards/updates/kod/README.md, .ai/infra/compute/docker/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-24T20:02:52Z}
+generated: {by: claude-code/homelab, at: 2026-12-25T14:42:52Z}
 stale_after: "2027-03-04"
 ---
 # Module: jellyfin
 
-Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `media`): the film server for the TV, the iPhone and the browser. Host: CT 101 `docker` ([compute](okf:infra/compute/docker)). Computed facts: [generated.md](@/generated.md); agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md); procedures: [hw-transcoding](@/skills/hw-transcoding/SKILL.md), [movies-node-login](@/skills/movies-node-login/SKILL.md). Sources in brackets.
+Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `media`): the film server for the TV, the iPhone and the browser. Host: CT 101 `docker` ([compute](okf:infra/compute/docker)). Computed facts: [generated.md](@/generated.md); agent: shared caretaker with [agent.yaml](@/agent/agent.yaml); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md); procedures: [hw-transcoding](@/skills/hw-transcoding/SKILL.md), [movies-node-login](@/skills/movies-node-login/SKILL.md). Sources in brackets.
 
 ## Facts
 - Stack `jellyfin` in `/opt/jellyfin`: `jellyfin` (image `jellyfin/jellyfin:12.4` with digest, runs as `1000:1000`) and the sidecar `tailscale` (node `movies`). Memory limits: Jellyfin 1280m (peak 295 MB, HOM-358; reservation 192m), sidecar 128m. [`.ai/modules/jellyfin/kod/docker-compose.yml`; `.ai/infra/compute/docker/kod/README.md` „Pamięć CT 101”]
