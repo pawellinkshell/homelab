@@ -13,6 +13,7 @@ Card: [paperless](@/card.md); host: [CT 101](okf:infra/compute/docker); long ste
 - Never touched by a deploy: `.env`, `sekrety/`, `stan/`, `pdf-haslo` (the owner runs it), `data`, `media`, `pgdata`, `redisdata`, `consume`, `export`, `ts-state`.
 - A changed schema script runs by hand after the deploy: `docker compose exec -T webserver python3 manage.py shell < schemat.py`; the same for `terminy-schemat.py` (before the first `terminy` pass that needs new tags) and `konto-podgladu.py` (`KONTO=<profile>`).
 - Not automatic (`deploy.mode: manual`, HOM-1985): after a Renovate merge renowacja files a `czeka-na-właściciela` issue; after another merge it comments on the PR and the agent runs `wdroz.py paperless`. Majors: the owner merges first. Postgres majors only by hand (dump and restore).
+- Back to `mode: auto` only with `restore_tested` from a real trial restore (HOM-1990); `accepted_risk` is not enough.
 - Tailscale login: the owner writes a one-time `TS_AUTHKEY` into `/opt/paperless/.env` with `read -rs`; park it as a „Dla właściciela” ask, never ask for the key in chat.
 
 ## Verify
