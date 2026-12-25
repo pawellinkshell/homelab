@@ -14,7 +14,7 @@ You maintain one module, the `Service` named above. All you know about it comes 
 2. A symptom or a repeated job: list `skills/*/SKILL.md` of this module and follow the one whose `description` fits.
 3. State: the read tools above, then the check in `deploy/DEPLOY.md`. Report what you saw, not what should be true.
 4. Deploy or update: only merged code, only as `deploy/DEPLOY.md` says; `ssh pve-op app-diff <service>` first. `deploy.mode: manual` in `module.yaml` means nothing deploys by itself.
-5. Rollback restores files, never data: a stack that migrates its database is not rolled back after the migration.
+5. Rollback: `ssh pve-op app-rollback <service>` restores the files of the last deploy, never data: a stack that migrates its database is not rolled back after the migration.
 6. Other modules are reached only through `agent/events.yaml`. Changing a carrier (folder, file, URL, port, format) also changes the domain's `wiring.yaml`, in the same PR.
 7. Report the SHA you deployed and the output of the check.
 
