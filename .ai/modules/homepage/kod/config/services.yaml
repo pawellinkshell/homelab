@@ -57,9 +57,9 @@
         siteMonitor: http://192.168.51.12:2283
     - Immich Power Tools:
         icon: mdi-image-filter-center-focus
-        href: http://192.168.51.12:8001
-        description: Narzędzia dodatkowe do Immicha
-        lan: 192.168.51.12:8001
+        href: https://lab.home:8001
+        description: "Narzędzia dodatkowe do Immicha · login: Pocket ID i konto Immicha"
+        lan: https://lab.home:8001
         tailscale: trasa
         siteMonitor: http://192.168.51.12:8001
     - Jellyfin:

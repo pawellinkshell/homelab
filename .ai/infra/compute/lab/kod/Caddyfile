@@ -91,9 +91,10 @@ https://lab.home:8000 {
 	reverse_proxy 192.168.51.12:8000
 }
 
-# Immich Power Tools
+# Immich Power Tools (one login before the Immich account login, HOM-2040)
 https://lab.home:8001 {
 	import lan
+	import sso admin
 	reverse_proxy 192.168.51.12:8001
 }
 

@@ -28,7 +28,7 @@ UNITS = {
         "langfuse-cache-raport", "langfuse-czytnik", "langfuse-dashboard", "langfuse-import", "langfuse-laptop",
         "langfuse-oceny", "langfuse-zrodla", "langfuse_codex.py"),
     ENGINE + "bramka/kod/": ("ha-admin",),
-    ".ai/platform/services/vaultwarden/kod/": ("sekret",),
+    ".ai/platform/services/vaultwarden/kod/": ("sekret", "tokeny-claude"),
     ENGINE + "claude-code/kod/": ("zdalnie.py", "stanowisko-check"),
     ".ai/infra/compute/claude/kod/": ("node-update",),
     ENGINE + "handoff/kod/": ("handoff", "handoff-par", "kontekst", "sesje-stan", "sprzataj"),
