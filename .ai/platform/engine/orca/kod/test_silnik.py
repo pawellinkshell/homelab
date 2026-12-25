@@ -1263,6 +1263,28 @@ class ReviewFixesTest(Base):
                 self.assertEqual(run["end"], "failed")
                 self.assertIsNone(run["pr"])
 
+    def test_pr_with_owner_data_pushes_nothing(self):
+        """HOM-2029: kind and line in the step output, no push and no `gh pr create`."""
+        node = {"id": "pr", "type": "github.pr", "title": "T", "body": "{{task}}"}
+        for task, end in (("Ala\n1 234,56 zł", "failed"), ("Ala\nkoszt $1.25", "created")):
+            calls = []
+
+            def fake(args, **kw):
+                calls.append(args)
+                return (1, "no pr") if args[:3] == ["gh", "pr", "view"] else (0, "https://github.com/o/r/pull/7")
+            wf = graph([START, node, OK], [{"from": "start", "to": "pr"}, {"from": "pr.created", "to": "ok"}])
+            eng = self.engine(wf, task=task)
+            with mock.patch.object(silnik, "sh", fake), mock.patch.object(eng, "git_dir", lambda: self.tmp.name):
+                port, out = eng.do_pr(node)
+            sent = [c for c in calls if "push" in c or c[:3] == ["gh", "pr", "create"]]
+            self.assertEqual(port, end)
+            if end == "created":
+                self.assertEqual(len(sent), 2)
+            else:
+                self.assertEqual(sent, [])
+                self.assertIn("kwota (wiersz ", out["output"])
+                self.assertNotIn("1 234,56", out["output"])
+
     def test_get_missing_field(self):
         przebiegi = load_cli("przebiegi")
         eng = self.engine(GateTest.WF)

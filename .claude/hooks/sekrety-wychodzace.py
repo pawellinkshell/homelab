@@ -7,7 +7,8 @@ Outgoing = a Bash command that publishes text (`gh pr|issue create|edit|comment|
 the files it reads at run time (HOM-546: `$(cat f)`, `` `cat f` ``, `$(<f)`, `cat f | ...`, `< f`,
 also head/tail; HOM-601: sed, jq, awk, envsubst, xargs, and relative paths after `cd dir &&`), and every string of the MCP input are checked with VALUE_RULES from .ai/platform/engine/checks/kod/check_secrets.py.
 A variable name, a path or a placeholder (`$X`, `{{HOMEPAGE_VAR_X}}`) passes; a value is denied and
-the reason shows only its first 4 characters. Own errors never block (exit 0, no output).
+the reason shows only its first 4 characters. A `gh` command (GitHub is public, Linear is not) is also
+checked for amounts, bank account and contract numbers (HOM-2029, public_text.py). Own errors never block (exit 0, no output).
 """
 import json
 import os
@@ -18,11 +19,15 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, ".ai/platform/engine/checks/kod"))
 import check_secrets as cs  # noqa: E402
+import public_text  # noqa: E402
 
 OUTGOING = re.compile(
     r"(?:^|[\s;&|(`])(?:\S*/)?(?:gh\s+(?:pr|issue)\s+(?:create|edit|comment|review)\b"
     r"|gh\s+api\b"
     r"|linear\s+(?:comment|create|update)\b)")
+GITHUB = re.compile(r"(?:^|[\s;&|(`])(?:\S*/)?gh\s+(?:(?:pr|issue)\s+(?:create|edit|comment|review)|api)\b")
+# A quoted heredoc that `cat` only writes to a file: a `gh` inside it is text, not a command (HOM-2029).
+FILE_HEREDOC = re.compile(r"\bcat\b(?=[^\n]*>)[^\n|;&]*<<-?\s*(['\"])(\w+)\1[^\n|;&]*\n.*?^\s*\2$", re.S | re.M)
 FILE_FLAGS = {"--body-file", "-F", "-f", "--file", "--input"}
 MCP_TOOLS = re.compile(r"^mcp__.*[Ll]inear__save_(?:comment|issue)$")
 MAX_FILE = 1_000_000
@@ -135,19 +140,26 @@ def texts(data):
 def main():
     try:
         data = json.load(sys.stdin)
-        found = []
+        found, private = [], []
+        github = GITHUB.search(FILE_HEREDOC.sub("", (data.get("tool_input") or {}).get("command") or ""))
         for t in texts(data):
             found += [f for f in cs.secret_values(t) if f not in found]
+            private += public_text.findings(t) if github else []
     except Exception:  # noqa: BLE001 - never block on our own error
         return 0
+    reason = ""
     if found:
         hits = ", ".join(f"{name} ({cs.redact(v)})" for name, v in found[:5])
+        reason = (f"Treść wychodząca zawiera wartość sekretu: {hits} (HOM-524, Clean Agent M3). "
+                  "Usuń wartość; nazwa zmiennej albo ścieżka pliku z sekretem wystarczy.")
+    elif private:
+        reason = (f"Treść na publiczny GitHub zawiera: {public_text.describe(private)} (HOM-2029). "
+                  "Usuń ją albo zapisz w Linear.")
+    if reason:
         print(json.dumps({"hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "permissionDecision": "deny",
-            "permissionDecisionReason": (
-                f"Treść wychodząca zawiera wartość sekretu: {hits} (HOM-524, Clean Agent M3). "
-                "Usuń wartość; nazwa zmiennej albo ścieżka pliku z sekretem wystarczy."),
+            "permissionDecisionReason": reason,
         }}, ensure_ascii=False))
     return 0
 

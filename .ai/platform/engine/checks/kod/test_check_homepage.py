@@ -47,6 +47,13 @@ class AddressRule(unittest.TestCase):
         self.assertEqual(len(e), 1)
         self.assertIn("href", e[0])
 
+    def test_lab_home_port_must_match_href(self):
+        body = {"href": "https://lab.home:8120", "lan": "https://lab.home:8120", "tailscale": "trasa"}
+        self.assertEqual(self.errs(body), [])
+        e = self.errs({**body, "lan": "https://lab.home:8121"})
+        self.assertEqual(len(e), 1)
+        self.assertIn("href", e[0])
+
     def test_default_ports_and_scheme(self):
         self.assertEqual(self.errs({"href": "https://192.168.51.10", "lan": "https://192.168.51.10:443",
                                     "tailscale": "trasa"}), [])

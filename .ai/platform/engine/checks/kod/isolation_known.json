@@ -127,7 +127,8 @@
   ".ai/modules/firefly/kod/paragony.py": {
    "address": [
     "192.168.51.12:8000",
-    "192.168.51.12:8120"
+    "192.168.51.12:8120",
+    "lab.home:8120"
    ],
    "path": [
     "/opt/spliit/paragony"
@@ -217,7 +218,10 @@
     "192.168.51.26:4180",
     "192.168.51.27:3000",
     "lab.home:1411",
+    "lab.home:1984",
     "lab.home:4180",
+    "lab.home:8001",
+    "lab.home:8120",
     "lab.home:8175"
    ],
    "name": [

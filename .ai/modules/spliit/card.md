@@ -3,7 +3,7 @@ type: Module
 description: Module spliit - shared-cost settlement with the partner (Spliit, Postgres, nginx overlay, Tailscale sidecar) in CT 101, context finance of papers-and-money.
 code_refs: [.ai/modules/spliit/kod/**]
 docs: [.ai/modules/spliit/kod/README.md, .ai/infra/nodes/network/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-24T20:02:52Z}
+generated: {by: claude-code/homelab, at: 2026-12-25T02:25:02Z}
 stale_after: "2027-03-04"
 ---
 # Module: spliit
@@ -13,7 +13,7 @@ Tier 2 module of domain [papers-and-money](okf:domains/papers-and-money) (contex
 ## Facts
 - Stack `spliit` in `/opt/spliit`: `db` (Postgres 18, data `./pgdata`), `app` (Spliit, user `1000:1000`, no published port), `nakladka` (nginx in front of `app`), `tailscale` (node `rozliczenia`). [`.ai/modules/spliit/kod/docker-compose.yml`; `.ai/modules/spliit/kod/manifest.json`]
 - Access: LAN `http://192.168.51.12:8120` (only `nakladka` publishes, on the CT 101 address); tailnet `https://rozliczenia.tail5ef6d5.ts.net` (Serve `:443` → `nakladka:8080`, tailnet only, never Funnel); the partner gets only this node (Share). [compose `nakladka.ports`; `.ai/modules/spliit/kod/ts-config/serve.json`; `.ai/infra/nodes/network/kod/README.md`]
-- No accounts in Spliit: whoever knows a group address (random 21-char id) opens the group, so a group id is a secret. Under `lab.home` the app sits behind forward auth ([sso](okf:platform/standards/sso)). [`.ai/modules/spliit/kod/README.md` „Dostęp bez logowania”; `.ai/okf/sso.md`]
+- No accounts in Spliit: whoever knows a group address (random 21-char id) opens the group, so a group id is a secret. Under `lab.home` the app sits behind forward auth ([sso](okf:platform/standards/sso)); LAN `:8120` answers only `.24`, `.25`, `.26` (`porty-sso.service`, HOM-1940), so LAN `curl` checks below run from those or through the gate. [`.ai/modules/spliit/kod/README.md` „Dostęp bez logowania”; `.ai/okf/sso.md`]
 - App settings: `BASE_URL` = the tailnet name (links to groups), `DEFAULT_CURRENCY_CODE: PLN`, `TZ: Europe/Warsaw`; Spliit migrates its database on start (`prisma migrate deploy`), so a new image is deployed by hand with `wdroz.py`, which dumps first (HOM-1990). [compose `app.environment`; README „Aktualizacje”]
 - Expense documents on (`ENABLE_EXPENSE_DOCUMENTS`) without S3: `S3_*` are placeholders, `nakladka` refuses `/api/s3-upload` (403), so a photo is never added from the form. [compose `app.environment`; README „Zdjęcia paragonów”]
 - Receipt photos arrive with event `finance.expense.shared` as files `/opt/spliit/paragony/<random 16–64 chars>.jpg`; `nakladka` serves `/paragony/<name>` and answers `/_next/image?url=<that URL>` itself, because the prebuilt image's optimizer refuses private hosts. [`.ai/modules/spliit/kod/nakladka/nginx.conf`; README „Zdjęcia paragonów”]
@@ -39,4 +39,4 @@ Tier 2 module of domain [papers-and-money](okf:domains/papers-and-money) (contex
 - Never publish a port other than `nakladka`'s, enable Funnel or add S3 upload without an owner decision.
 
 ## Check
-- `python3 .ai/platform/services/smoke/kod/smoke.py spliit`; `curl -s http://192.168.51.12:8120/api/health` → `{"status":"healthy",…}`.
+- `python3 .ai/platform/services/smoke/kod/smoke.py spliit`; `curl -s http://192.168.51.25:8200/zdrowie/spliit` → `{"status":"healthy",…}`.
