@@ -17,7 +17,8 @@ PR, so a PR cannot loosen the rules that judge it:
      .ai/platform/services/<m>/agent/agent.yaml (the old service folders are not read,
      HOM-1137); a stack no agent may write does not merge by itself. A clean stack move
      (stack_move(), HOM-1280: same mode and blob; HOM-1319: or same mode and only relative
-     link targets changed, links_only()) is judged by its target only.
+     link targets changed, links_only()) is judged by its target only. Jev measurement data (JEV_DATA, exactly
+     .ai/platform/engine/jev/kod/data/<name>.jsonl, HOM-2052) needs no agent; K1 and K2 judge it.
 
 Usage:
   recenzja-b [--base origin/main] [--head HEAD]   git mode (Orca run `pr-review-b`, a session)
@@ -43,6 +44,8 @@ AGENT_DIRS = (".ai/modules/{}/agent", ".ai/platform/engine/{}/agent", ".ai/infra
               ".ai/platform/services/{}/agent")  # HOM-1794: engine and compute units
 # module code is judged like deploy/ (D12, HOM-1195); no import: this file runs alone
 KOD_RE = re.compile(r"\.ai/(?:modules|platform/engine|platform/services|infra/updates|infra/compute)/[^/]+/kod/")  # roots of KORZENIE (HOM-1670)
+# HOM-2052: measurement data no agent owns and no host gets; the same line in etap2 (a test holds them equal)
+JEV_DATA = re.compile(r"\.ai/platform/engine/jev/kod/data/[A-Za-z0-9_.-]+\.jsonl")
 BLOB_LIMIT = 1024 * 1024
 WRITE_RE = re.compile(r"^write_paths:\s*\[(.*)\]\s*$", re.M)
 
@@ -314,8 +317,9 @@ def findings(files, read, agents):
                     out.append("K2 no diff for %s (binary or too large): cannot check for secrets" % name)
             for rule, value in sec.secret_values(text or ""):
                 out.append("K2 %s value in %s: %s" % (rule, name, sec.redact(value)))
-        for p in [name] + ([prev] if prev and not stack_move(f) else []):
-            judged = p.startswith("deploy/") or KOD_RE.match(p)
+        # a move to an exempt target keeps its source judged: else no path of it would be
+        for p in [name] + ([prev] if prev and (JEV_DATA.fullmatch(name) or not stack_move(f)) else []):
+            judged = (p.startswith("deploy/") or KOD_RE.match(p)) and not JEV_DATA.fullmatch(p)
             if judged and not any(covers(w, p) for ws in wp.values() for w in ws):
                 out.append("K3 no agent has %s in write_paths" % p)
     return list(dict.fromkeys(out))
