@@ -19,7 +19,7 @@ Jedno wejście HTTPS do usług homelabu bez kupowania domeny ([HOM-230](https://
 | Certyfikat główny | [http://lab.home/homelab-ca.crt](http://lab.home/homelab-ca.crt) | — | Publiczny plik, nie sekret |
 | Immich | `https://lab.home:2283` | `http://immich.home:2283` | Aplikacja na iPhonie zostaje na starym adresie do testu |
 | Paperless-ngx | `https://lab.home:8000` | `http://192.168.51.12:8000` | Nowa nazwa dopisana w `PAPERLESS_ALLOWED_HOSTS` i `PAPERLESS_CSRF_TRUSTED_ORIGINS` |
-| Immich Power Tools | `https://lab.home:8001` | `http://192.168.51.12:8001` | |
+| Immich Power Tools | `https://lab.home:8001` | — | Jedno logowanie (grupa `admin`); stary adres zamknięty (HOM-2040) |
 | FileBrowser (wgrywanie mediów) | `https://lab.home:8090` | `http://192.168.51.12:8090` | |
 | Jellyfin | `https://lab.home:8096` | `http://192.168.51.12:8096` | Telewizor zostaje na starym adresie |
 | Navidrome | `https://lab.home:4533` | `http://192.168.51.12:4533` | Klienci Subsonic zostają na starym adresie |
