@@ -30,4 +30,5 @@ never:
   - add write tools to MCP or change/add/delete perms to the mcp account
   - read or print .env, sekrety/ or the PDF password list
   - let the Claude step overwrite a value set by the owner or the rules
-  - restore the database, real or trial, without the owner's consent each time; run app-rollback before that restore (it returns only stack files)
+  - restore the database, real or trial, without the owner's consent each time
+  - run app-rollback before that restore (it returns only stack files)
