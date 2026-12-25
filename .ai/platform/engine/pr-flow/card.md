@@ -4,7 +4,7 @@ description: Engine part pr-flow - the path of a PR from CI to merge and deploy 
 domain: agent-factory
 code_refs: [.ai/platform/engine/pr-flow/kod/**]
 docs: [.ai/platform/standards/handoff/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-25T13:40:48Z}
+generated: {by: claude-code/homelab, at: 2026-12-25T17:22:28Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: pr-flow (merge-guard and the PR path)
@@ -25,7 +25,7 @@ Part of [engine](../card.md). Runs in [claude](okf:infra/compute/claude) (CT 103
 - Owner side without a session (supervisor brake, owner inbox, triage, hygiene scan, weekly metrics): card [owner-loop](../../../okf/owner-loop.md) and the cards it links.
 - pve-op component `pr-flow` (`kod/`): `nadzorca` and `pr-powiadomienia` with their timers; `ssh pve-op deploy pr-flow` (HOM-1781). [kod/README.md]
 - `macierz gather` time (HOM-1880, `cProfile` on CT 103): ~13 min came from `affected-paths` `matches()` scanning every tracked file ~6000 times per issue; `macierz` now passes one file list to `compute(files=…)` and `matches()` caches per list (~9 s for 165 issues). [`.ai/platform/engine/pr-flow/kod/affected-paths` `matches`; `.ai/platform/engine/pr-flow/kod/test_affected_paths.py` `MatchesCache`]
-- Agent scripts in the same `kod/`, run from a checkout of `main`, not installed or deployed: `linear` (Linear client), `macierz` (which issues can start), `owner-inbox`, `affected-paths` (HOM-1818), `automerge` with `klasy.json` (class C), `pr-review`, `recenzja-b`, `etap2`, `ewaluacja_pr.py`, `kryteria-dowody`, `podziel-pr`, `pr-utworz`, `pr-etykiety` (HOM-1819). [kod/README.md]
+- Agent scripts in the same `kod/`, run from a checkout of `main`, not installed or deployed: `linear` (Linear client), `macierz` (which issues can start), `owner-inbox`, `affected-paths` (HOM-1818), `automerge` with `klasy.json` (class C), `pr-review`, `recenzja-b`, `etap2`, `ewaluacja_pr.py`, `kryteria-dowody`, `podziel-pr`, `pr-utworz`, `pr-etykiety` (HOM-1819). These scripts, `*.sample.json`, the known-violation lists of `checks` and the audit page data do not hold the label `do-wdrożenia` (`REPO_RUN`, HOM-2021, HOM-2048). [kod/README.md]
 
 ## Do
 - Own the CI result and the review loop until merged (policy [pr-loop](../../policies/pr-loop.md)).
