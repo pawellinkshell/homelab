@@ -1081,6 +1081,16 @@ class PrReviewTest(unittest.TestCase):
         self.assertNotIn("always a full", text)
         self.assertNotIn("other files in P..HEAD came from merging main", text)
 
+    def test_first_review_prompt_grades_files_removed_since_previous(self):
+        # HOM-2051 A1, A2: the same second list as review B (HOM-734)
+        text = " ".join((PR_REVIEW.parents[5] / ".ai/orca/workflows/pr-review.yaml").read_text().split())
+        for rule in ("`git diff --no-renames --name-only origin/main...HEAD` or by "
+                     "`git diff --no-renames --name-only origin/main...P`",
+                     "deleted or put back to main's content, so check that nothing still needs it",
+                     "A file in neither list came from merging main: skip it"):
+            self.assertIn(rule, text)
+        self.assertNotIn("other files in P..HEAD came from merging main", text)
+
     def test_hom1206_both_reviews_get_merge_guards_eval_of_the_head(self):
         """HOM-1206 A1 (#1075 B5 of review B): the eval merge-guard ran for the head reaches the
         second review too, so the reviewer does not judge the PR body's older eval claim."""
