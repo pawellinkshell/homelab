@@ -7,7 +7,7 @@ description: Compute unit CT 101 `docker` on node lenovo (192.168.51.12) - the s
 domain: platform
 code_refs: [.ai/infra/compute/docker/kod/**, .ai/infra/compute/docker/agent/agent.yaml, .ai/infra/compute/docker/agent/events.yaml, .ai/infra/compute/docker/agent/invariants.yaml]
 docs: [.ai/infra/nodes/lenovo/kod/README.md, .ai/infra/nodes/network/kod/README.md, .ai/platform/standards/updates/kod/README.md, .ai/platform/services/pve-op/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-23T11:44:28Z}
+generated: {by: claude-code/homelab, at: 2026-12-25T02:25:02Z}
 stale_after: "2027-03-04"
 ---
 # Compute `docker`: CT 101
@@ -22,6 +22,8 @@ Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenov
 - Stacks in `/opt/<stack>`: immich, immich-power-tools, filebrowser, navidrome, jellyfin, beets, wymiana, zdrowie, paperless, firefly, spliit, poczta, metryki, tailnet, glos, pytania, ezviz-proxy, wiedza. Data on `/mnt/crucial` bind mounts. [`.ai/infra/nodes/lenovo/kod/README.md`]
 - Agent access: `ssh docker` (key `claude@ct103-docker-ct101`, group `docker`) and the closed list `ssh docker-op` (`ct101-op`, forced command, no shell), both only from `192.168.51.15`. `ssh docker-op`: key `claude@ct103-ct101-op` with forced `/usr/local/sbin/ct101-op --ssh` (component `docker`, `pve-op deploy docker`, night only), closed list `czytaj`, `ps`, `inspect`, `logs`, `sonda`, `df`, `obrazy`, `usun-obraz`, `cache-prune` (`sonda <stack>` runs `/opt/<stack>/<stack>_probe.py`, shipped by the stack's app-deploy, in `<stack>-webserver-1`, HOM-2005; exception `sonda poczta`: `doveadm mailbox list` in `poczta-dovecot`, code in `ct101-op`, no probe file), runs as `claude` without sudo, log `journalctl -t ct101-op`. Timers switch with their own `*_SSH_HOST=docker-op` in a `docker-op.conf` drop-in of their unit (never the `ct103-zadanie@` template); switched (HOM-636): `zdarzenia-hostow`, `langfuse` (component `claude`), `claude-usage` (component `tokens`), `homelab-sprzatanie` (component `smoke`, HOM-1929), `homelab-renowacja` `wdroz.py` (component `smoke`, HOM-1927); the weekly takeovers read sets `PRZEJECIA_SSH_HOST` in `.ai/modules/glos/kod/ct103-weekly` instead of a drop-in (HOM-2006); sessions and `zrzuty.py`, `paperless-konto.py`, `sekret --host docker` stay on `docker`. [`.ai/infra/nodes/lenovo/kod/README.md` CT 103 access table; `.ai/infra/compute/docker/kod/README.md`]
 - Backup: CT disk in nightly vzdump (02:00, `all=1`); `/mnt/crucial` data goes to PBS by the separate post-vzdump script. Updates: unattended-upgrades security; images through Renovate, WUD (stack `metryki`) and `app-deploy`. [`.ai/infra/nodes/lenovo/kod/README.md` „Kopie zapasowe”; `.ai/platform/standards/updates/kod/README.md` table]
+
+- Firewall (HOM-1940): `porty-sso.service` in CT 101 lets LAN `:8120`, `:1984`, `:8175` answer only `.24`, `.25`, `.26` (chain `PORTY-SSO` in `DOCKER-USER`, ingress `eth0`); the owner installs it. [`.ai/infra/compute/docker/kod/ct/porty-sso.service`; README „Porty za jednym logowaniem”]
 
 ## Do
 1. Stack changes through `ssh pve-op app-deploy <stack>` (files from origin/main, owner uid 1000), each in its stack folder; a new `/opt/<name>` via `ssh pve-op mkdir-app 101 <name>`; container changes: owner over lane 3, at night.

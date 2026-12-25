@@ -19,7 +19,7 @@ except ImportError:  # CT 103 has no PyYAML; CI has it
 
 CONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "config")
 APP_TABS = {"Media i pliki", "Smart home", "Finanse", "Dokumenty", "Zdrowie"}
-LAN_RE = re.compile(r"^(?:(?:https?|smb)://)?192\.168\.51\.\d{1,3}:\d{1,5}$")
+LAN_RE = re.compile(r"^(?:(?:(?:https?|smb)://)?192\.168\.51\.\d{1,3}|https://lab\.home):\d{1,5}$")  # lab.home: HOM-1940
 TS_RE = re.compile(r"^[a-z0-9-]+\.tail5ef6d5\.ts\.net(?::\d{1,5})?$")
 HOME_RE = re.compile(r"^https?://(?:192\.168\.51\.\d{1,3}|[a-z0-9-]+\.tail5ef6d5\.ts\.net)(?::\d+)?(?:/|$)")
 
