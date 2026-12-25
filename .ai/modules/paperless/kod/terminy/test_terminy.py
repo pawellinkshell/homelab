@@ -39,7 +39,7 @@ class Daty(unittest.TestCase):
         self.assertEqual(t.kwota("1 234,56"), "1234.56")
         self.assertEqual(t.kwota("1.234,56"), "1234.56")
         self.assertEqual(t.kwota("20.00"), "20.00")
-        self.assertEqual(t.kwota("427,00"), "427.00")
+        self.assertEqual(t.kwota("410,00"), "410.00")
 
     def test_najblizsza(self):
         daty = [D(2026, 10, 1), D(2026, 12, 1), D(2027, 1, 1)]
@@ -50,9 +50,9 @@ class Daty(unittest.TestCase):
 class Reguly(unittest.TestCase):
     def test_polisa_okres_od_do(self):
         w = ocen("POLISA nr 123\nOkres ubezpieczenia od 2026-09-20 00:00 do 2027-09-19 24:00\n"
-                 "RAZEM DO ZAPŁATY 427,00\n")
+                 "RAZEM DO ZAPŁATY 410,00\n")
         self.assertEqual((w["termin"], w["akcja"], w["kwota"], w["regula"], w["archiwalny"]),
-                         (D(2027, 9, 19), "odnowić", "427.00", "polisa", False))
+                         (D(2027, 9, 19), "odnowić", "410.00", "polisa", False))
 
     def test_polisa_dwujezyczna_i_koniec_okresu(self):
         w = ocen("OKRES UBEZPIECZENIA / POLICY PERIOD PODRÓŻY / TRAVEL od / from: 2027-01-08 godz. 00:00 "
@@ -82,8 +82,8 @@ class Reguly(unittest.TestCase):
         self.assertEqual(w["termin"], D(2026, 11, 20))
 
     def test_platnosc_z_kilku_dat_bierze_najblizsza(self):
-        w = ocen("TERMINY PŁATNOŚCI SKŁADKI\nTermin płatności raty 1 519,84 PLN 26.09.2026\n"
-                 "Termin płatności raty 2 519,84 PLN 26.03.2027")
+        w = ocen("TERMINY PŁATNOŚCI SKŁADKI\nTermin płatności raty 1 435,20 PLN 26.09.2026\n"
+                 "Termin płatności raty 2 435,20 PLN 26.03.2027")
         self.assertEqual(w["termin"], D(2027, 3, 26))
 
     def test_platnosc_data_tylko_w_tym_samym_zdaniu(self):
@@ -118,29 +118,29 @@ class Reguly(unittest.TestCase):
 
     def test_harmonogram_z_numerami(self):
         s = ("Harmonogram spłaty rat\nNumer raty Data spłaty Kapitał Odsetki Kwota do zapłaty\n"
-             "1 2026-10-13 51,89 PLN 0,00 PLN 51,89 PLN\n2 2026-11-13 51,89 PLN 0,00 PLN 51,89 PLN\n"
-             "3 2026-12-13 50,00 PLN 1,89 PLN 51,89 PLN\n")
+             "1 2026-10-13 40,00 PLN 0,00 PLN 40,00 PLN\n2 2026-11-13 40,00 PLN 0,00 PLN 40,00 PLN\n"
+             "3 2026-12-13 38,50 PLN 1,50 PLN 40,00 PLN\n")
         w = ocen(s)
         self.assertEqual((w["termin"], w["akcja"], w["kwota"], w["regula"]),
-                         (D(2026, 11, 13), "opłacić", "51.89", "harmonogram"))
+                         (D(2026, 11, 13), "opłacić", "40.00", "harmonogram"))
 
     def test_harmonogram_rata_w_dowolnej_kolumnie(self):
         s = ("L.P. TERMIN SPŁATY ŁĄCZNA KWOTA RATY KAPITAŁ ODSETKI SALDO\n"
-             "1 2026.11.27 753.33 700.00 53.33 21 846.67\n\n2 2026.12.28 753.33 705.00 48.33 21 141.67\n")
+             "1 2026.11.27 600.25 550.00 50.25 15 450.00\n\n2 2026.12.28 600.25 555.00 45.25 14 895.00\n")
         w = ocen(s)
-        self.assertEqual((w["termin"], w["kwota"]), (D(2026, 11, 27), "753.33"))
+        self.assertEqual((w["termin"], w["kwota"]), (D(2026, 11, 27), "600.25"))
         s = ("Dzień spłaty Kapitał Odsetki Rata Pozostałe zadłużenie\n"
-             "2026/11/15 420,51 3 089,26 3 509,77 487 814,86\n2026/12/15 421,00 3 088,77 3 509,77 487 393,86\n")
+             "2026/11/15 500,00 2 500,00 3 000,00 400 000,00\n2026/12/15 505,00 2 495,00 3 000,00 399 495,00\n")
         w = ocen(s)
-        self.assertEqual((w["termin"], w["kwota"]), (D(2026, 11, 15), "3509.77"))
+        self.assertEqual((w["termin"], w["kwota"]), (D(2026, 11, 15), "3000.00"))
 
     def test_harmonogram_wymaga_naglowka_i_dwoch_wierszy(self):
-        self.assertIsNone(ocen("Zestawienie\n2026-11-13 51,89 0,00 51,89\n2026-12-13 51,89 0,00 51,89\n"))
-        self.assertIsNone(ocen("Harmonogram\n2026-11-13 51,89 0,00 51,89\n"))
+        self.assertIsNone(ocen("Zestawienie\n2026-11-13 40,00 0,00 40,00\n2026-12-13 40,00 0,00 40,00\n"))
+        self.assertIsNone(ocen("Harmonogram\n2026-11-13 40,00 0,00 40,00\n"))
 
     def test_rata_z_wiersza(self):
-        self.assertEqual(t.rata_z_wiersza(["51.89", "0.00", "51.89"]), "51.89")
-        self.assertEqual(t.rata_z_wiersza(["2325.44", "898.00", "1427.44", "499309.84"]), "2325.44")
+        self.assertEqual(t.rata_z_wiersza(["40.00", "0.00", "40.00"]), "40.00")
+        self.assertEqual(t.rata_z_wiersza(["2000.50", "800.00", "1200.50", "450000.00"]), "2000.50")
         self.assertIsNone(t.rata_z_wiersza(["10.00", "20.00"]))
         self.assertIsNone(t.rata_z_wiersza(["0.00", "0.00", "0.00", "500.00"]))
 
@@ -181,7 +181,7 @@ class Reguly(unittest.TestCase):
         self.assertEqual(t.kwota_do_zaplaty("Do zapłaty: € 49,90"), "EUR49.90")
         self.assertEqual(t.kwota_do_zaplaty("Do zapłaty 49,90 PLN"), "49.90")
         self.assertEqual(t.kwota_do_zaplaty("Do zapłaty 49,90"), "49.90")       # no currency = PLN
-        self.assertEqual((t.waluta("51,89 CHF 0,00 CHF"), t.waluta("12 zł"), t.waluta("12,00")), ("CHF", "PLN", None))
+        self.assertEqual((t.waluta("40,00 CHF 0,00 CHF"), t.waluta("12 zł"), t.waluta("12,00")), ("CHF", "PLN", None))
         self.assertEqual((t.pole_kwoty("49.90"), t.pole_kwoty("EUR49.90")), ("PLN49.90", "EUR49.90"))
         self.assertEqual((t.waluta("120 SEK"), t.waluta("$12")), ("SEK", "USD"))
         self.assertEqual(t._zl(t.pole_kwoty("EUR1234.50")), "1 234,50 EUR")

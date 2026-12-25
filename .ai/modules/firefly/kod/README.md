@@ -741,7 +741,7 @@ Tag `paperless`, pole „Firefly” i tag `firefly` dopisuje ten sam kontener `d
 | ZEC (ciepło) | `ebok@zec-service.com.pl`, „Wartość faktury brutto … Termin zapłaty …” | faktura jest płacona stałym zleceniem w stałej kwocie, z numerem odbiorcy w tytule: ostatnie takie zlecenie przed terminem, najwcześniej 10 dni przed mailem |
 | Ikano (rata) | `obsluga.klienta@ikano.pl`, „Zestawienie operacji za …”, „Suma wpłat … wynosi X zł” | ta sama kwota i „ikano” w opisie, do 40 dni **przed** mailem (zestawienie przychodzi po spłacie) |
 
-Raty Enei ([HOM-217](https://linear.app/pawel-linkshell-homelab/issue/HOM-217)): w styczniu Enea wysyła kilka faktur prognozowych naraz, każdą z innym terminem (np. 150,87 zł do 12.03 i 150,87 zł do 12.05; to nie duplikaty). Nie płaci się ich osobnym przelewem: płaci je stałe zlecenie „Opłata za prąd” około 4. dnia miesiąca, w kwocie zaliczki (np. 200 zł), a różnicę wyrównuje rozliczenie. Dlatego rata dostaje zaliczkę z miesiąca swojego terminu. Bierze się zawsze ostatnią zaliczkę przed terminem; gdy ma już inny dokument (np. dwie raty z tym samym terminem), rata idzie do decyzji, a starsza zaliczka nie jest brana w zastępstwie.
+Raty Enei ([HOM-217](https://linear.app/pawel-linkshell-homelab/issue/HOM-217)): w styczniu Enea wysyła kilka faktur prognozowych naraz, każdą z innym terminem (dwie raty z tą samą kwotą to nie duplikaty). Nie płaci się ich osobnym przelewem: płaci je stałe zlecenie „Opłata za prąd” około 4. dnia miesiąca, w kwocie zaliczki, a różnicę wyrównuje rozliczenie. Dlatego rata dostaje zaliczkę z miesiąca swojego terminu. Bierze się zawsze ostatnią zaliczkę przed terminem; gdy ma już inny dokument (np. dwie raty z tym samym terminem), rata idzie do decyzji, a starsza zaliczka nie jest brana w zastępstwie.
 
 Przejazd Bolt za 0,00 zł (opłacony karnetem) nie jest dokumentem. Mail Enea bez kwoty trafia do Paperlessa, ale bez dopasowania; tak samo zestawienie Ikano bez wpłat i zakup Curve w innej walucie niż PLN.
 
@@ -814,7 +814,7 @@ Pozycje starsze niż 60 dni nie są już sprawdzane. Po zmianie reguł (nowa wer
 
 Żadna transakcja nie dostała dwóch dokumentów. Enea dopasowywała się słabo, bo należności to raty płacone stałą zaliczką, a nie przelewem z tą kwotą.
 
-Po regule rat (HOM-217, próba na tych samych danych): **100 dopasowanych, 19 do decyzji** (było 88 i 31). Enea, należność: 13 z 15; zostały 5,60 zł (ten sam termin co inna rata, zaliczka zajęta) i 15,41 zł (mail 19.10, termin 2.11, w tym oknie nie było zaliczki). Pozostałe źródła doszły w [HOM-216](https://linear.app/pawel-linkshell-homelab/issue/HOM-216), niżej.
+Po regule rat (HOM-217, próba na tych samych danych): **100 dopasowanych, 19 do decyzji** (było 88 i 31). Enea, należność: 13 z 15; zostały dwie raty: jedna z tym samym terminem co inna (zaliczka zajęta) i jedna, w której oknie nie było zaliczki. Pozostałe źródła doszły w [HOM-216](https://linear.app/pawel-linkshell-homelab/issue/HOM-216), niżej.
 
 #### Nowe źródła (HOM-216, 2026-11-13, próba bez zapisu na tych samych danych)
 
