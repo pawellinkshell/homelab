@@ -367,6 +367,16 @@ class Pass(unittest.TestCase):
         self.assertIn("stan nieznany", li.call_args[0][1])
         self.assertIn("PR cofającego nie ma: stan po przerwaniu", li.call_args[0][1])
 
+    def test_killed_after_the_dump_gives_no_old_version_advice(self):
+        """HOM-2059: killed between the dump and leave(): the database may be migrated."""
+        with mock.patch.object(r, "linear_issue") as li, mock.patch.object(r, "revert_pr") as rp:
+            for out, held in ((f'wdroz: dump firefly: {{"id": "x"}}\n{r.KILLED}', r.NO_ISSUE),
+                              (f"wdroz: x: {r.LEFT} (zrzut x)\nwdroz: decyzja właściciela: HOM-7 u\n{r.KILLED}", "HOM-7")):
+                self.assertEqual(r.fail_report("firefly", {"prs": [1], "commits": ["a"]}, out, "h", False)[::2],
+                                 (held, None))
+        li.assert_not_called()
+        rp.assert_not_called()
+
     def test_silent_ssh_holds_the_stack(self):
         """HOM-1265 A4: wdroz.py exit 1 with the unknown-state marker: issue and hold, no
         „wycofany”, no revert PR, no claim that the smoke ran."""

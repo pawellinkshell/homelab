@@ -47,6 +47,9 @@ One pass:
      state unknown, handled as a smoke ❌ without a rollback claim: hold + owner issue;
      the same for wdroz.py exit 1 with UNKNOWN_STATE (deploy or rollback SSH call with no
      answer in its limit, HOM-1265);
+   - wdroz.py exit 1 after a possible database migration (its leave(), HOM-1990; or killed after
+     the dump) → hold on the issue wdroz.py filed, no second ask, no revert PR, no advice to
+     return to the old version; no issue in its output (Linear down) → `brak-zadania` (HOM-2059);
    - wdroz.py exit other than 0/1/6 (pve-op busy, denied, silent, fetch failed: not a smoke
      result) → the stack stays pending; after MAX_TRIES such passes a PR comment and a Linear
      issue for the agent (no hold, no owner label), and the stack leaves the queue.
@@ -153,6 +156,8 @@ ROLLBACK_FAILED = "rollback nie zadziałał"  # ... and it failed (app- or deplo
                                             # host runs the new files
 KILLED = f"renowacja: wdroz.py przerwany po {WDROZ_TIMEOUT} s, stan nieznany"  # HOM-1241
 UNKNOWN_STATE = "stan nieznany po limicie SSH"  # HOM-1265: wdroz.py has the same marker
+LEFT = "niczego nie cofam"                # HOM-2059: wdroz.py leave(): the database may be migrated
+LEFT_ASK = re.compile(r"^wdroz: decyzja właściciela: (HOM-\d+) (\S+)$", re.M)
 OUT_LIMIT = 3500
 JEV_CONTEXT = "jev/informacje-o-wydaniu"  # commit status Renovate's automerge waits for
 AUTOMERGE_LABEL = "automerge"             # renovate.json adds it to the automerge rule
@@ -570,7 +575,18 @@ def host_of(stack):
     return "na hoście komponentu" if stack in KOMPONENTY else "w CT 101"
 
 
+def left_migrated(stack, out):
+    """wdroz.py left the new version on a database it may have migrated, or was killed after the
+    pre-deploy dump: the old version must not be advised or restored (HOM-1990, HOM-2059)."""
+    return LEFT in out or (KILLED in out and f"wdroz: dump {stack}: " in out)
+
+
 def fail_report(stack, entry, out, head, dry):
+    if left_migrated(stack, out):  # wdroz.py has asked the owner already: hold on that issue
+        asked = LEFT_ASK.search(out)
+        return (*asked.groups(), None) if asked else (
+            NO_ISSUE, "(zadania nie ma, Linear niedostępny albo `wdroz.py` przerwany: agent zakłada je "
+                      "ręcznie i wpisuje do stan.json `wstrzymane`)", None)
     prs = ", ".join(f"#{n}" for n in entry["prs"]) or "(bez numeru PR)"
     state = rollback_state(out)
     rolled = state == "ok"
@@ -750,6 +766,8 @@ def one_pass(now, dry=False):
                                             "failed": f", wycofanie się nie udało: "
                                                       f"{host_of(stack)} działa nowa wersja"
                                             }.get(rollback_state(out), "")
+                            + (", niczego nie cofnięto: baza mogła już migrować, więc nie uruchamiaj "
+                               "`app-rollback` ani starego obrazu" if left_migrated(stack, out) else "")
                             + f". Zadanie: {url}" + (f", PR cofający: {revert}" if revert else "")
                             + "." + block(out), dry)
         else:
