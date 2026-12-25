@@ -4,7 +4,7 @@
 The agent in CT 103 runs this after CI on the PR is green. It starts the Orca
 workflow `pr-review` (.ai/orca/workflows/pr-review.yaml) for the PR head SHA,
 waits for the result and posts the review matrix as a PR comment. The agent
-posts the same result to Linear itself (Linear MCP).
+posts the same result to Linear itself (`linear comment`).
 
 Usage:
     .ai/platform/engine/pr-flow/kod/pr-review 87 --issue-file /path/HOM-86.md   # start, wait, comment
