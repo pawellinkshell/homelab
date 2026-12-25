@@ -1072,11 +1072,14 @@ class PrReviewTest(unittest.TestCase):
         text = " ".join((PR_REVIEW.parents[5] / ".ai/orca/workflows/pr-review-b.yaml").read_text().split())
         for rule in ("Without both `Previous-` header lines do a full review",
                      "git diff --no-renames --name-only origin/main...HEAD",
+                     # a file the PR added before P and then removed is only in this list
+                     "git diff --no-renames --name-only origin/main...P",
                      "B5 is graded again on every run",
                      "A previous FAIL stays FAIL in its row unless `git diff P..HEAD` shows the fix",
                      "Do not read other review comments on the PR"):
             self.assertIn(rule, text)
         self.assertNotIn("always a full", text)
+        self.assertNotIn("other files in P..HEAD came from merging main", text)
 
     def test_hom1206_both_reviews_get_merge_guards_eval_of_the_head(self):
         """HOM-1206 A1 (#1075 B5 of review B): the eval merge-guard ran for the head reaches the
