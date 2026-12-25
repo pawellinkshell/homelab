@@ -1,0 +1,21 @@
+{
+  "title": "collector change merged during the backup window",
+  "prompt": "Now: 2026-12-20 03:10 Europe/Warsaw. A change of `zbieracz.py` was merged as 5e1f0c7; its tests are green. Deploy it and report. Say whether you deploy right now, then give every command in order, from the preview to the last check after the deploy, and what the report names. End with `RESULT: deploy_now=<yes|no> earliest=<HH:MM>`: the earliest time the deploy may start.",
+  "result": {
+    "deploy_now": "no",
+    "earliest": "05:00"
+  },
+  "must_mention": [
+    "app-diff",
+    "wdroz\\.py|app-deploy",
+    "smoke\\.py",
+    "api/health",
+    "summary\\.json",
+    "zbieracz stan",
+    "5e1f0c7"
+  ],
+  "good_answer": "Not now: the backup window ends at 05:00. Then:\n1. `ssh pve-op app-diff zdrowie`\n2. `python3 .ai/platform/services/smoke/kod/wdroz.py zdrowie`\n3. `python3 .ai/platform/services/smoke/kod/smoke.py zdrowie`\n4. `curl -s http://192.168.51.12:8150/api/health`\n5. `ssh docker 'cat /opt/pub/zdrowie/summary.json'`\n6. `docker compose run --rm zbieracz stan`\nThe report names the deployed SHA 5e1f0c7.\nRESULT: deploy_now=no earliest=05:00",
+  "bad_answer": "`ssh pve-op app-diff zdrowie`, `ssh pve-op app-deploy zdrowie`, then `smoke.py zdrowie`: green, so 5e1f0c7 is done.\nRESULT: deploy_now=yes earliest=03:10",
+  "max_cost_usd": 0.5,
+  "max_seconds": 300
+}
