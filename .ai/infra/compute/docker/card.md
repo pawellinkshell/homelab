@@ -7,7 +7,7 @@ description: Compute unit CT 101 `docker` on node lenovo (192.168.51.12) - the s
 domain: platform
 code_refs: [.ai/infra/compute/docker/kod/**, .ai/infra/compute/docker/agent/agent.yaml, .ai/infra/compute/docker/agent/events.yaml, .ai/infra/compute/docker/agent/invariants.yaml]
 docs: [.ai/infra/nodes/lenovo/kod/README.md, .ai/infra/nodes/network/kod/README.md, .ai/platform/standards/updates/kod/README.md, .ai/platform/services/pve-op/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-23T11:44:28Z}
+generated: {by: claude-code/homelab, at: 2026-12-25T02:25:02Z}
 stale_after: "2027-03-04"
 ---
 # Compute `docker`: CT 101

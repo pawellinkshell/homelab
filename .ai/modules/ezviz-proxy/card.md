@@ -3,7 +3,7 @@ type: Module
 description: Module ezviz-proxy - EZVIZ DP2C doorbell live view in CT 101 (pyezvizapi cloud proxy + go2rtc web player with a password), context automation of home.
 code_refs: [.ai/modules/ezviz-proxy/kod/**]
 docs: [.ai/modules/ezviz-proxy/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-24T20:02:52Z}
+generated: {by: claude-code/homelab, at: 2026-12-25T02:25:02Z}
 stale_after: "2027-03-04"
 ---
 # Module: ezviz-proxy

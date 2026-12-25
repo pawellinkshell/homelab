@@ -5,7 +5,7 @@ description: One login for LAN services - Pocket ID passkeys (OIDC) and oauth2-p
 domain: foundations
 code_refs: [.ai/modules/pocket-id/kod/**, .ai/modules/filebrowser/kod/docker-compose.yml]
 docs: [.ai/modules/pocket-id/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T14:07:25Z}
+generated: {by: claude-code/homelab, at: 2026-12-25T02:25:02Z}
 stale_after: "2027-02-18"
 ---
 # SSO: Pocket ID and forward auth
