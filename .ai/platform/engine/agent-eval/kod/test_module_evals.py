@@ -54,6 +54,15 @@ class ModuleEvals(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.g = me.grader()
 
+    def test_grader_from_the_index_without_the_file(self):  # eval case worktree, HOM-2031
+        for args in (["init", "-q"], ["add", "grade.py"]):
+            if args[0] == "add":
+                (self.tmp / "grade.py").write_text("MARK = 1\n", encoding="utf-8")
+            subprocess.run(["git", *args], cwd=self.tmp, check=True)
+        (self.tmp / "grade.py").unlink()
+        with mock.patch.object(me, "HERE", self.tmp):
+            self.assertEqual(me.grader().MARK, 1)
+
     def write(self, case, module="trial", name="restore"):
         d = self.tmp / ".ai/modules" / module / "agent/evals"
         d.mkdir(parents=True, exist_ok=True)
