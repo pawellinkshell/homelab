@@ -55,18 +55,18 @@ class RowsTest(unittest.TestCase):
 
     def test_files_of_a_row_use_the_matrix_selection(self):
         changed = ["docs/a.md", "README.md", ".ai/okf/c.md", "scripts/x/y", "scripts/z"]
-        self.assertEqual(w.files_for(MATRIX, "docs", changed), ["docs/a.md", "README.md", ".ai/okf/c.md"])
-        self.assertEqual(w.files_for(MATRIX, "okf-card", changed), [".ai/okf/c.md"])
-        self.assertEqual(w.files_for(MATRIX, "script", changed), ["scripts/z"])
-        self.assertEqual(w.files_for(MATRIX, "unknown", changed), [])
+        self.assertEqual(w.files_for(MATRIX, "docs", "row", changed), ["docs/a.md", "README.md", ".ai/okf/c.md"])
+        self.assertEqual(w.files_for(MATRIX, "okf-card", "row", changed), [".ai/okf/c.md"])
+        self.assertEqual(w.files_for(MATRIX, "script", "row", changed), ["scripts/z"])
+        self.assertEqual(w.files_for(MATRIX, "unknown", "row", changed), [])
 
     def test_same_selection_as_pr_review(self):
         # The rows a PR gets from .ai/platform/engine/pr-flow/kod/pr-review (matrix.review_rows) all find their files.
         m = matrix.load()
         changed = ["docs/pr-review.md", ".ai/okf/pr-review.md", ".ai/platform/engine/orca/kod/weryfikatory"]
-        for tid, _ in matrix.review_rows(matrix.types_for(m, changed)):
+        for tid, row in matrix.review_rows(matrix.types_for(m, changed)):
             with self.subTest(tid):
-                self.assertTrue(w.files_for(m, tid, changed))
+                self.assertTrue(w.files_for(m, tid, row, changed))
 
 
 class ParseTest(unittest.TestCase):
@@ -140,7 +140,7 @@ class VerifyTest(unittest.TestCase):
 
     def test_one_call_per_row_with_its_files_and_diff(self):
         rows = [("docs", "row one"), ("okf-card", "row two")]
-        out = w.verify(rows, lambda tid: ["docs/a.md"] if tid == "docs" else [".ai/okf/c.md"],
+        out = w.verify(rows, lambda tid, row: ["docs/a.md"] if tid == "docs" else [".ai/okf/c.md"],
                        lambda files: "+diff of " + " ".join(files), self.call, limit=8, context="BODY")
         self.assertEqual(len(self.prompts), 2)
         self.assertIn("row one", self.prompts[0])
@@ -155,13 +155,13 @@ class VerifyTest(unittest.TestCase):
         for costs, want in (((0.1, None), "cost 0.1000 USD, 1 call(s) without cost"),
                             ((None, None), "cost unknown, 2 call(s) without cost"), ((0.1, 0), "cost 0.1000 USD")):
             left = list(costs)
-            out = w.verify([("docs", "one"), ("docs", "two")], lambda tid: ["docs/a.md"], lambda f: "+x",
+            out = w.verify([("docs", "one"), ("docs", "two")], lambda tid, row: ["docs/a.md"], lambda f: "+x",
                            lambda p: answer("RESULT: PASS\nEVIDENCE: docs/a.md:1", left.pop(0)), limit=8, context="")
             self.assertIn(want, w.render(out, "sonnet", 8).splitlines()[0])
 
     def test_call_limit_gives_unverified_rows_never_pass(self):
         rows = [("docs", "row %d" % i) for i in range(10)]
-        out = w.verify(rows, lambda tid: ["docs/a.md"], lambda f: "+x", self.call, limit=3, context="")
+        out = w.verify(rows, lambda tid, row: ["docs/a.md"], lambda f: "+x", self.call, limit=3, context="")
         self.assertEqual(len(self.prompts), 3)
         self.assertEqual([r["result"] for r in out[:3]], ["PASS"] * 3)
         for r in out[3:]:
@@ -171,7 +171,7 @@ class VerifyTest(unittest.TestCase):
 
     def test_rows_without_a_call(self):
         rows = [("model-prompt", "M9: pass run abc head def"), ("docs", "row"), ("other", "row")]
-        out = w.verify(rows, lambda tid: ["docs/a.md"] if tid == "docs" else [], lambda f: "+x",
+        out = w.verify(rows, lambda tid, row: ["docs/a.md"] if tid == "docs" else [], lambda f: "+x",
                        self.call, limit=1, context="")
         self.assertEqual(len(self.prompts), 1)
         self.assertTrue(out[0]["evidence"].startswith(w.UNVERIFIED))  # script-written row
@@ -183,17 +183,17 @@ class VerifyTest(unittest.TestCase):
         # review A of #1308 C1: no call sees the `M9: pass` header row, its only evidence
         rows = [("model-prompt", "M9: the evaluation of the head commit passed"),
                 ("model-prompt", "M9: pass for head abc by merge-guard's eval stage")]
-        out = w.verify(rows, lambda tid: ["p.md"], lambda f: "+x", self.call, limit=8, context="")
+        out = w.verify(rows, lambda tid, row: ["p.md"], lambda f: "+x", self.call, limit=8, context="")
         self.assertEqual(self.prompts, [])
         self.assertEqual([r["result"] for r in out], ["N/A", "N/A"])
         self.assertTrue(all(r["evidence"].startswith(w.UNVERIFIED) for r in out))
-        out = w.verify(rows[:1], lambda tid: ["p.md"], lambda f: "+x", self.call, limit=8, context="")
+        out = w.verify(rows[:1], lambda tid, row: ["p.md"], lambda f: "+x", self.call, limit=8, context="")
         self.assertEqual((len(self.prompts), out[0]["result"]), (1, "PASS"))  # no M9 pass row: judged
 
     def test_a_failing_call_is_unverified(self):
         def boom(prompt):
             raise OSError("claude missing")
-        out = w.verify([("docs", "r")], lambda t: ["docs/a.md"], lambda f: "+x", boom, limit=8, context="")
+        out = w.verify([("docs", "r")], lambda t, row: ["docs/a.md"], lambda f: "+x", boom, limit=8, context="")
         self.assertEqual(out[0]["result"], "N/A")
         self.assertTrue(out[0]["evidence"].startswith(w.UNVERIFIED))
 
