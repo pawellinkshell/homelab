@@ -222,8 +222,8 @@ def rata_z_wiersza(kwoty):
 
 
 def r_harmonogram(tekst, ctx):
-    """An instalment table under a schedule heading: lines „1 2026-01-13 40,00 PLN 0,00 PLN
-    40,00 PLN” (the row number is optional). The deadline is the next instalment."""
+    """An instalment table under a schedule heading: lines „1 2026-01-13 51,89 PLN 0,00 PLN
+    51,89 PLN” (the row number is optional). The deadline is the next instalment."""
     if not re.search(HARMONOGRAM_NAGLOWEK, tekst, re.I):
         return None
     raty = {}

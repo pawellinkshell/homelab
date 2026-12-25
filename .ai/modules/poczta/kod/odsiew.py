@@ -1317,7 +1317,7 @@ ZDARZENIA = (
                  r"|your (?:new )?(?:paid )?plan|dziękujemy za (?:zakup|płatność)|kolejny okres"),
 )
 # Several subscriptions or passes behind one sender: amounts differ by product, so a new amount
-# is not a price change (measured: Apple charged four different amounts in one month).
+# is not a price change (measured: Apple 20,32 / 24,99 / 40,64 / 49,99 zł in one month).
 WIELE = {"Apple (App Store, iCloud)", "Google Play / Google One", "Bolt (karnet, Bolt Plus)"}
 _SUBSKRYPCJE = tuple((n, re.compile(a, re.I), re.compile(t, re.I) if t else None)
                      for n, a, t in SUBSKRYPCJE)
