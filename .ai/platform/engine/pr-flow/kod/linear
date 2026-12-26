@@ -5,7 +5,7 @@ The Linear MCP connector goes through claude.ai. When claude.ai has an outage th
 connector times out while Linear itself works (2026-11-13). This script talks to
 api.linear.app directly with the agent's own key, so work in Linear goes on.
 Since HOM-344 this CLI is the first choice (a Linear MCP schema load costs ~13k chars per
-session); the connector is for what the CLI cannot do.
+session); use the connector only for reads (its save_*, delete_*, create_* tools are denied, HOM-1914).
 
 Key: personal API key `claude-ct103` (Read + Write, team HOM only), created by the
 owner; file ~/.config/homelab/linear-token (mode 600), override LINEAR_TOKEN_FILE.
