@@ -14,7 +14,10 @@
       "Bash(*/opt/firefly/stan/loans*)",
       "Bash(*/opt/firefly/stan/kredyty.json*)",
       "Read(~/.config/homelab/sejf-agent/**)",
-      "Read(~/.config/Bitwarden CLI/**)"
+      "Read(~/.config/Bitwarden CLI/**)",
+      "mcp__claude_ai_Linear__save_*",
+      "mcp__claude_ai_Linear__delete_*",
+      "mcp__claude_ai_Linear__create_*"
     ],
     "ask": [
       "Bash(ssh *-ask*)",

@@ -4,7 +4,7 @@ description: Keep the owner's Pro plan 5-hour limit alive. Measured 2026-11-06..
 domain: agent-factory
 code_refs: [.claude/settings.json, .ai/platform/engine/claude-code/kod/managed-settings.d/**, .claude/skills/model-routing/**, .ai/platform/engine/handoff/kod/handoff]
 docs: [.ai/platform/engine/claude-code/kod/README.md, .ai/platform/standards/model-routing/README.md, .ai/platform/engine/tokens/kod/audyt-tokenow-2026-11.md, .claude/skills/model-routing/SKILL.md, .ai/platform/engine/agent-eval/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-24T20:14:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-25T18:02:27Z}
 stale_after: "2027-02-11"
 ---
 # Models, effort, context and cache
@@ -38,7 +38,7 @@ Related: [limit-guard](limit-guard.md) (5-hour and weekly limit guards, cache gu
 - Before a break longer than ~50 min, or when the 5-hour limit is near: checkpoint and hand off, or `/compact`. Resume a stale session only if its context is small.
 - Do not switch model mid-session (new cache). Pick it at start.
 - Trim output (`tail`, `head`, `rg -n`), read file ranges; search with ripgrep, not grep ([ripgrep decision](../platform/decisions/ripgrep.md)). Read OKF cards before docs.
-- **Linear via `.ai/platform/engine/pr-flow/kod/linear`, MCP only for what the CLI cannot do** (HOM-344): a Linear MCP schema load ≈ 13k chars (413/week ≈ 30 USD), `save_issue` returns the whole issue; the CLI ≈ 1.5k. No ToolSearch for Linear tools: check `linear --help`, a missing operation → `linear gql`. MCP only for documents, projects, uploads, or when the CLI fails.
+- **Linear via `.ai/platform/engine/pr-flow/kod/linear`, MCP only for what the CLI cannot do** (HOM-344): a Linear MCP schema load ≈ 13k chars (413/week ≈ 30 USD), `save_issue` returns the whole issue; the CLI ≈ 1.5k. No ToolSearch for Linear tools: check `linear --help`, a missing operation → `linear gql`, also for documents, projects and uploads. Where the base `managed-settings.json` is installed (CT 103, laptop WSL) the MCP connector tools `save_*`, `delete_*`, `create_*` are denied (HOM-1914); other write tools (`merge_diff`, `share_issue`, …) are not covered yet (HOM-2067): do not use them.
 - Probes without agents: `ssh pve-op`, `python3 .ai/platform/engine/orca/kod/rejestr.py runs|get`, `pve-diag`.
 - Narrow agent sessions (HOM-514) skip `MEMORY.md`: handoff passes `--settings {"autoMemoryEnabled": false}` and the Bounded Context carries `memory/agents/base.md` + `<agent>.md` (≤ 1500 B each) instead of ~16 KB; see [handoff](handoff.md).
 - Read guard (HOM-515): a role session reading a repo file outside its context gets a warning naming the owning agent (hook `straznik-odczytu.py`), so it hands the question over instead of loading foreign files; see [verifiability](verifiability.md).
