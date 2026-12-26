@@ -276,7 +276,7 @@ Silnik workflow fabryki agentów ([HOM-654](https://linear.app/pawel-linkshell-h
 | `test_silnik.py` | testy silnika i walidacja każdego pliku z `.ai/orca/workflows/` |
 | `glowa-pr` | krok recenzji: pobiera i wybiera commit PR podany w nagłówku zadania (`Head:`), sprawdza, czy PR zmienia tylko dokumentację (`automerge.docs_only` z gałęzi bazowej) |
 | `eval-przebieg` | zamienia przebieg Orca na pliki, które czyta `.ai/platform/engine/agent-eval/kod/grade.py` (agent-eval); koszt 0 USD przy zużytych tokenach zapisuje jako nieznany (`null`, HOM-2010) |
-| `weryfikatory` | krok recenzji `pr-review` (HOM-683): jedno wywołanie Sonneta na każdy wiersz `V:` macierzy weryfikowalności (najwyżej 8), wynik w `orca-weryfikatory.md`; `gate` oblewa recenzję, która zgubiła FAIL weryfikatora |
+| `weryfikatory` | krok recenzji `pr-review` (HOM-683): jedno wywołanie Sonneta na głowę PR dla wszystkich wierszy `V:` macierzy weryfikowalności (HOM-1952), wynik per wiersz w `orca-weryfikatory.md`; `gate` oblewa recenzję, która zgubiła FAIL weryfikatora |
 | `test_weryfikatory.py` | testy `weryfikatory` |
 | `test_pomocnicze.py` | testy `glowa-pr` i `eval-przebieg` |
 | `pr-opis` | krok `homelab-pr`: z danych agenta (`orca-pr.json`) otwiera albo poprawia PR przez `.ai/platform/engine/pr-flow/kod/pr-utworz` |
