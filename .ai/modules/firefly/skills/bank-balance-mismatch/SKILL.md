@@ -1,6 +1,6 @@
 ---
 name: bank-balance-mismatch
-description: Finds why a Firefly account balance differs from the bank (row „Salda” ⚠️ in „Stan modułów”) or why a bank pull failed, using the read-only modes of bank-sync, and merges missed own transfers; run when the row „Banki” shows ⚠️ or ❌ or a balance difference.
+description: Finds why a Firefly account balance differs from the bank (row „Salda” ⚠️ in „Stan modułów”) or why a bank pull failed, using the read-only modes of bank-sync, and merges missed own transfers; returns the cause and the action taken or to wait for; run when the row „Banki” shows ⚠️ or ❌ or a balance difference.
 ---
 
 # Procedure: balance mismatch or failed bank pull
@@ -18,7 +18,7 @@ Unit of work: the daily pull and its checks in `bank-sync` (`.ai/modules/firefly
 5. Known gaps before you dig: Revolut pocket moves keep only one leg, pending card payments are skipped (timing), a hand import can leave a feed leg before `od`. [finance-bank-sync Facts]
 6. Own transfer seen as withdrawal + deposit: `--przelewy --proba` lists the pairs; after a `pg_dump` of the Firefly database `--przelewy <first day>` merges them. „NIEPEWNE” pairs stay; the owner decides. [README „Przelewy między własnymi kontami”]
 7. Statement copies before `od`: `--duplikaty --proba`, then as in [bank-consent](@/skills/bank-consent/SKILL.md) step 4.
-8. Pull one bank again only when the log shows a failed run: `docker compose exec bank-sync python /app/eb_sync.py --once <bank>` (exit 1 when a bank fails). [README; `eb_sync.py` main]
+8. Pull one bank again only when the log shows a failed run: `docker compose exec bank-sync python /app/eb_sync.py --once <bank>` (exit 1 when a bank fails). Not after a run that failed with `429 Too Many Requests`: do not run `--once` for that bank, follow step 3. [README; `eb_sync.py` main]
 
 ## Check
 - `--salda <bank>` prints `zgodne` for the account, or the owner accepted the listed difference in Linear.
