@@ -25,7 +25,7 @@ services:
     mem_reservation: 64m
     restart: unless-stopped
   app:
-    image: fireflyiii/core:version-6.7.15@sha256:f394519b738e72e55ad4f99916f30d04c2668709501a7f4267b50288ffe8db37
+    image: fireflyiii/core:version-6.7.23@sha256:7dcdf25e2cbed5370c4e42ddd641835f04e30fd11818befc88a3831b08214613
     depends_on:
       db:
         condition: service_healthy
@@ -60,7 +60,7 @@ services:
     mem_limit: 768m  # HOM-542: 87 MB in use 24.11
     restart: unless-stopped
   importer:
-    image: fireflyiii/data-importer:version-2.3.10@sha256:0910df812614744cc329934d22f9095db3d6e3a4a857133a91560bf26bfd1b55
+    image: fireflyiii/data-importer:version-2.3.12@sha256:a63769142257d4a49b6f94e8bd283e836dbc91c5b5d7847b67b1166d7f815da7
     depends_on:
       - app
     labels:
