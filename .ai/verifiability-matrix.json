@@ -4,7 +4,7 @@
   "oracles": {
     "ip-map": {"kind": "static", "stage": "checks", "run": [".ai/platform/engine/checks/kod/check_ip_map.py"], "what": "every 192.168.51.x in the repo is in the address map"},
     "okf": {"kind": "static", "stage": "checks", "run": [".ai/platform/engine/checks/kod/check_okf.py"], "what": "OKF card format, index, code_refs drift, stale_after; module start context within 16 KiB and 8000 est_tokens, AGENT.md and DEPLOY.md form except .ai/platform/engine/checks/kod/leaf_known.json, which only shrinks (HOM-1989)"},
-    "secrets": {"kind": "static", "stage": "checks", "run": [".ai/platform/engine/checks/kod/check_secrets.py"], "what": "every secret path has a row in .ai/platform/services/vaultwarden/kod/README.md"},
+    "secrets": {"kind": "static", "stage": "checks", "run": [".ai/platform/engine/checks/kod/check_secrets.py"], "what": "every secret path has a row in .ai/platform/services/vaultwarden/kod/README.md; no secret value in added lines or *.example files"},
     "commits": {"kind": "static", "stage": "checks", "run": [".ai/platform/engine/checks/kod/check_forma.py"], "what": "Commit form: Conventional Commits, English, HOM-xx (HOM-342, HOM-645)"},
     "syntax": {"kind": "static", "stage": "checks", "run": [".ai/platform/engine/checks/kod/check_syntax.py"], "what": "changed Python compiles, shell passes bash -n, JSON parses, YAML parses (tab lint without PyYAML)"},
     "unit-map": {"kind": "static", "stage": "checks", "run": [".ai/platform/engine/okf/kod/jednostki.py"], "what": "every deploy/* and scripts/* folder has a row in .ai/platform/engine/okf/kod/jednostki.json, no row without a folder (HOM-1658)"},

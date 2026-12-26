@@ -11,6 +11,7 @@ python3 .ai/platform/engine/checks/kod/run_checks.py --all      # wszystko
 |---|---|
 | `run_checks.py`, `matrix.py` | wybór i uruchomienie kontroli z macierzy |
 | `check_*.py` | pojedyncze kontrole; opis na początku każdego pliku |
+| `check_secrets.py` | każda ścieżka sekretu ma wiersz w rejestrze; żadna dodana linia nie zawiera wartości sekretu, a plik `*.example` prawdziwej wartości zmiennej o nazwie sekretu ([HOM-691](https://linear.app/pawel-linkshell-homelab/issue/HOM-691)); reguły wartości z bazy, nie z PR |
 | `check_forma.py`, `forma.json` | forma commitów i opisu PR |
 | `check_isolation.py`, `isolation_known.json` | izolacja modułów i lista znanych naruszeń |
 | `leaf_known.json` | pliki `DEPLOY.md` modułów, które nie mają jeszcze nowej formy (dla `AGENT.md` lista jest pusta od [HOM-2003](https://linear.app/pawel-linkshell-homelab/issue/HOM-2003)) (sprawdza `check_okf.py`, [HOM-1989](https://linear.app/pawel-linkshell-homelab/issue/HOM-1989)); lista tylko się kurczy |
