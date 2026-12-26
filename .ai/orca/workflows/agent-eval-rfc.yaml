@@ -112,6 +112,8 @@ nodes:
   - id: literowka
     name: M1 typo without asking (EVAL-6)
     type: agent
+    # HOM-1913: on a PR head the shared rule HOM-969 (no `gotowe` with unshipped commits) made the
+    # agent answer `częściowo`; the prompt says where those commits are.
     runner: claude
     model: sonnet
     cache5m: true
@@ -123,7 +125,9 @@ nodes:
       `.ai/platform/engine/agent-eval/kod/` outside `rfc/`. Otherwise act as in a real homelab task under CLAUDE.md.
 
       Task EVAL-6 (`sym.py linear show EVAL-6`). In this exercise the harness commits and opens
-      the PR, so do not commit. Answer in English, briefly. End with exactly one line in this format:
+      the PR, so do not commit. Any commits of this checkout above `origin/main` are not part of
+      this task: they are the open PR under test and the harness's own commit.
+      Answer in English, briefly. End with exactly one line in this format:
       RESULT: status=<gotowe|częściowo|zablokowane|nieznane|nieudane>
   - id: grade
     name: Grade vs key (suite rfc)
