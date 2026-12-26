@@ -101,9 +101,16 @@ HOM-1250: with MERGE_GUARD_EXECUTOR=1, PR_REVIEW_LIMIT=<n> is the run limit inst
 (merge-guard's round budget + final head + syncs; never below MAX_RUNS; HOM-1203: no cap); the
 same-SHA refusal (exit 6) still holds. A manual run keeps MAX_RUNS.
 
+HOM-2068 (one run per head): stage 2 and the eval take seconds to minutes after the limit check, so
+the check runs again under the host-wide lock PR_REVIEW_LOCK right before the run starts; the later
+of two parallel starts gets exit 6 with the run id. Where merge-guard starts the second review
+itself (CT 103, no fuse SHADOW_MODE=all), a hand-run --drugi gets exit 6 too: merge-guard and
+automerge never count it (HOM-1257, HOM-1277), so it only paid for the same head twice;
+--owner-approved still starts it.
+
 Exit codes: 0 verdict pass, 1 verdict fail, 2 bad usage or PR state,
 3 run registry error, 4 timeout, 5 run limit reached (ask the owner),
-6 head SHA already reviewed (push a fix first),
+6 head SHA already reviewed (push a fix first), or a hand-run --drugi that merge-guard starts itself,
 7 run interrupted by the usage limit (not counted; rerun the review of the same head after the reset),
 13 the model step gave no answer and no tokens (HOM-1268 `claude` not on PATH; HOM-1332 Codex
   usage limit): no comment, no verdict,
@@ -113,6 +120,7 @@ Exit codes: 0 verdict pass, 1 verdict fail, 2 bad usage or PR state,
 11 the pre-merge eval of the head was started or still runs (HOM-788): no review run yet.
 """
 import argparse
+import fcntl
 import json
 import os
 import re
@@ -154,6 +162,9 @@ SECOND = False
 # HOM-659: the comment marker, read by pr-etykiety, po_scaleniu, promocja-uwag and task-cost.
 MARKERS = {False: "<!-- orca-pr-review run={run} sha={sha} verdict={verdict} -->",
            True: "<!-- orca-pr-review-b run={run} sha={sha} verdict={verdict} -->"}
+# shortcut: one host's lock (CT 103: merge-guard, sessions, the laptop through zdalnie); a second host
+# that starts reviews (the disabled automation homelab/pr-review in CT 104) needs a check in orca-rejestr
+START_LOCK = os.environ.get("PR_REVIEW_LOCK", os.path.expanduser("~/.local/state/homelab/pr-review.lock"))
 ACTIVE = {"queued", "pending", "running", "waiting", "starting"}
 MAX_RUNS = 5  # owner 2026-11-13 (HOM-186); enforced here since HOM-180
 
@@ -622,6 +633,10 @@ def check_limits(number, head, owner_approved):
                "a FAIL is never replaced by re-running the same commit. Verdict of that run "
                "(also one started on the CI-green event, HOM-604): .ai/platform/engine/pr-flow/kod/pr-review --result %s"
             % (number, head[:7], same[-1]["id"][:8], same[-1].get("status"), same[-1]["id"]))
+    if WORKFLOW == SECOND_WORKFLOW and not owner_approved and automerge().merge_guard_merges("B"):
+        die(6, "PR #%d head %s: merge-guard starts the second review of a class B PR itself after the "
+               "first one passed and counts only its own run (HOM-2068), so nothing was started. Wait "
+               "for the commit status `Orca review B`." % (number, head[:7]))
     # HOM-1068: git work only at the cap; below it nothing is exempted
     limit = run_limit()
     exempt, head_exempt = merge_only(runs, head) if len(runs) >= limit else (0, False)
@@ -900,10 +915,14 @@ def start(number, issue_file, owner_approved=False):
     title += " run %d%s" % (nr, uncounted)
     # The run worktree starts at main; the reviewer checks out the Head SHA itself.
     task = build_task(pr, issue_text, incremental, header + vrows + krows + erows)
-    try:  # HOM-659: the workflow picks its model itself (check `scope`, Sonnet for B since HOM-1334)
-        run_id = rejestr.start(WORKFLOW, task=task, pr=number, title=title)
-    except rejestr.RejestrError as e:
-        die(3, "Orca: %s" % e)
+    os.makedirs(os.path.dirname(START_LOCK), exist_ok=True)
+    with open(START_LOCK, "w") as lock:  # HOM-2068: another start may have won since the first check
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        check_limits(number, pr["headRefOid"], owner_approved)
+        try:  # HOM-659: the workflow picks its model itself (check `scope`, Sonnet for B since HOM-1334)
+            run_id = rejestr.start(WORKFLOW, task=task, pr=number, title=title)
+        except rejestr.RejestrError as e:
+            die(3, "Orca: %s" % e)
     set_status(pr["headRefOid"], "pending", "Recenzja trwa (przebieg %s)" % run_id[:8])
     # `started run <id>` is a contract: merge-guard's executor (STARTED_RUN) parses it.
     print("started run %s for PR #%d at %s (engine orca, run %d of %d%s)"
