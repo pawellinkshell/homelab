@@ -175,6 +175,9 @@ class PrReviewTest(unittest.TestCase):
                     "PATH": str(self.tmp / "bin") + os.pathsep + os.environ["PATH"],
                     # no http fallback to the real registry (CT 103 has the orca-rejestr login file)
                     "ORCA_REJESTR_CONF": str(self.tmp / "missing.conf"),
+                    # HOM-2068: never the host's start lock or merge-guard switch (CT 103 has both)
+                    "PR_REVIEW_LOCK": str(self.tmp / "start.lock"),
+                    "MERGE_GUARD_UI_ENV_FILE": str(self.tmp / "no-merge-guard"),
                     # HOM-1068: no git work on the host clone; the merge-only tests set a repo
                     "PR_REVIEW_REPO": "none"}
         self.env.pop("ORCA_REJESTR_URL", None)
@@ -1148,6 +1151,50 @@ class PrReviewTest(unittest.TestCase):
         r = self.start("--drugi")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("run 1 of", r.stdout)
+
+    def test_hom2068_two_parallel_starts_give_one_run(self):
+        """HOM-2068 A2 (#1594): both starts pass the first check before either has a run (the fake
+        stage 2 holds them until both are there); only one starts, the other names its run."""
+        (self.tmp / "etap2.py").write_text(
+            "import os, time\n"
+            "D = os.environ['FAKE_DIR'] + '/etap2-'\n"
+            "def pr_files(n): return []\n"
+            "def naglowek(res): return ''\n"
+            "def wynik(*a):\n"
+            "    open(D + str(os.getpid()), 'w').close()\n"
+            "    end = time.time() + 30\n"
+            "    while time.time() < end and len([f for f in os.listdir(os.environ['FAKE_DIR'])\n"
+            "                                     if f.startswith('etap2-')]) < 2:\n"
+            "        time.sleep(0.02)\n"
+            "    return {'ok': True}\n")
+        self.env["PR_REVIEW_ETAP2"] = str(self.tmp / "etap2.py")
+        cmd = [str(PR_REVIEW), "87", "--issue-file", str(self.tmp / "issue.md"), "--no-wait"]
+        ps = [subprocess.Popen(cmd, env=self.env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+              for _ in range(2)]
+        out = [p.communicate(timeout=120) for p in ps]
+        self.assertEqual(sorted(p.returncode for p in ps), [0, 6], out)
+        self.assertEqual(sum("started run" in o for o, _ in out), 1, out)
+        self.assertIn("--result %s" % ORCA_ID, next(e for p, (_, e) in zip(ps, out) if p.returncode == 6))
+
+    def test_hom2068_hand_run_review_b_refused_where_merge_guard_starts_it(self):
+        """HOM-2068 A2 (#1607): merge-guard never counts a hand-run review B, so it would start a
+        second one; the fuse SHADOW_MODE=all, the owner's yes and merge-guard itself still start."""
+        guard = self.tmp / "merge-guard"
+        guard.write_text("")
+        self.env["MERGE_GUARD_UI_ENV_FILE"] = str(guard)
+        r = self.start("--drugi")
+        self.assertEqual(r.returncode, 6, r.stdout + r.stderr)
+        self.assertIn("merge-guard", r.stderr)
+        self.assertFalse((self.tmp / "posted.json").exists())
+        self.assertEqual(self.start().returncode, 0)  # the first review is not affected
+        self.assertEqual(self.start("--drugi", "--owner-approved").returncode, 0)
+        (self.tmp / "orca-runs" / (ORCA_ID + ".json")).unlink()
+        self.env["MERGE_GUARD_EXECUTOR"] = "1"
+        self.assertEqual(self.start("--drugi").returncode, 0)
+        del self.env["MERGE_GUARD_EXECUTOR"]
+        (self.tmp / "orca-runs" / (ORCA_ID + ".json")).unlink()
+        guard.write_text("SHADOW_MODE=all\n")
+        self.assertEqual(self.start("--drugi").returncode, 0)
 
     def test_second_review_result_own_marker(self):
         rec = run_rec()
