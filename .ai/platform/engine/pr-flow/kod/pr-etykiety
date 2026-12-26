@@ -179,7 +179,7 @@ REPO_RUN = {"pr-flow": ("affected-paths", "automerge", "etap2", "etykiety.py", "
             # main-ro in CT 103 (`ct103-zadanie`); the laptop and WSL pull their own clone (`langfuse-laptop`)
             "langfuse": ("langfuse-import", "langfuse-zrodla"),
             "ledger": ("zdarzenia-hostow",),
-            # dev's clone in CT 104, fast-forwarded by orca-rejestr-http and homelab-repo-sync
+            # dev's clone in CT 104, fast-forwarded by orca-rejestr-http before each start
             "orca": ("przebieg", "silnik.py"),
             "tokens": ("baseline.py", "handoff-cost", "session-cost"),  # run by hand
             # input of build.py: the pages it writes to www/ are in the manifest
