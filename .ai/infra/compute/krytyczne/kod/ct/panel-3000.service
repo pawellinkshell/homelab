@@ -2,12 +2,13 @@
 # with login) and the read-only gate in CT 108 (.25); any other LAN client gets a TCP reset.
 # DOCKER-USER sees packets after DNAT, so the match is on the original destination: container port 3000
 # also serves homepage-dom (:3001) and wud-krytyczne (:8190). --ctdir ORIGINAL keeps the replies.
-# No PartOf=docker.service: the rule stays in place while dockerd restarts (live-restore).
+# Wants=, not Requires= or PartOf=: those restart this unit with dockerd (a Docker upgrade), and
+# ExecStop would lift the rule while live-restore keeps the panel serving (HOM-1935).
 # Rollback: systemctl disable --now panel-3000 (ExecStop removes the rule).
 [Unit]
 Description=HOM-621 Homepage :3000 only from Caddy (CT 107) and the gate (CT 108)
 After=docker.service
-Requires=docker.service
+Wants=docker.service
 
 [Service]
 Type=oneshot

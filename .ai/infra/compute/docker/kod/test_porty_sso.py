@@ -52,6 +52,15 @@ class PortySso(unittest.TestCase):
         for unit in (UNITS[0], UNITS[2]):
             self.assertIn("-i eth0", unit.read_text(encoding="utf-8"))
 
+    def test_docker_restart_keeps_the_rule(self):
+        # HOM-2070: these directives stop the unit with dockerd, and ExecStop lifts the rule
+        firewall = {u for u in AI.rglob("*.service") if "DOCKER-USER" in u.read_text(encoding="utf-8")}
+        self.assertLessEqual(set(UNITS), firewall)
+        for unit in sorted(firewall):
+            with self.subTest(unit=unit.name):
+                self.assertNotRegex(unit.read_text(encoding="utf-8"),
+                                    r"(?m)^\s*(Requires|BindsTo|PartOf)\s*=.*\bdocker\.service\b")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,12 +2,13 @@
 # login), the gate (.25) and CT 101 (.12, zrzuty.py --panel dom).
 # DOCKER-USER sees packets after DNAT, so the match is on the original destination; -i eth0 leaves
 # containers of this CT alone; --ctdir ORIGINAL keeps the replies.
-# No PartOf=docker.service: the rule stays in place while dockerd restarts (live-restore).
+# Wants=, not Requires= or PartOf=: those restart this unit with dockerd (a Docker upgrade), and
+# ExecStop would lift the rule while live-restore keeps the panel serving (HOM-2070).
 # Rollback: systemctl disable --now panel-3001 (ExecStop removes the rules).
 [Unit]
 Description=HOM-1940 panel Dom :3001 only from Caddy, the gate and CT 101
 After=docker.service
-Requires=docker.service
+Wants=docker.service
 
 [Service]
 Type=oneshot
