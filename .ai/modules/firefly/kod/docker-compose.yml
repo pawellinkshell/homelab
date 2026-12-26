@@ -203,7 +203,7 @@ services:
   # and adds /homelab/dokumenty.js to HTML pages: column „Dokument” on transaction lists and a button
   # on the transaction page (map from dokumenty.py). Own port: LAN works without Tailscale.
   nakladka:
-    image: nginx:1.31.11-alpine@sha256:05bbdd396baa23e1a0d84ea5d8794b5fc2ff3f1039570159041fd859d7fec96e
+    image: nginx:1.31.11-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
     depends_on:
       - app
     ports:
