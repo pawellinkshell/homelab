@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Tests of .ai/platform/engine/orca/kod/weryfikatory (HOM-683): one model call per review row V of the
-Verifiability Matrix, its call limit, answer parsing and the gate in the `verdict` node.
+"""Tests of .ai/platform/engine/orca/kod/weryfikatory (HOM-683): one model call per PR head for all
+review rows V of the Verifiability Matrix (HOM-1952), answer parsing and the gate in the `verdict` node.
 Run: python3 -m unittest .ai/platform/engine/orca/kod/test_weryfikatory.py"""
 import importlib.machinery
 import importlib.util
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -73,40 +74,50 @@ class ParseTest(unittest.TestCase):
     DIFF = "+++ b/docs/a.md\n+Run `.ai/platform/engine/pr-flow/kod/foo --bar` daily.\n"
 
     def test_pass_fail_na_with_evidence(self):
-        self.assertEqual(w.parse("ok\nRESULT: PASS\nEVIDENCE: docs/a.md:3", self.DIFF),
+        self.assertEqual(w.parse("ok\nRESULT V1: PASS\nEVIDENCE V1: docs/a.md:3", 1, self.DIFF),
                          ("PASS", "docs/a.md:3"))
-        self.assertEqual(w.parse("RESULT: FAIL\nEVIDENCE: docs/a.md:2 names a missing flag", self.DIFF),
+        self.assertEqual(w.parse("RESULT V1: FAIL\nEVIDENCE V1: docs/a.md:2 names a missing flag", 1, self.DIFF),
                          ("FAIL", "docs/a.md:2 names a missing flag"))
-        self.assertEqual(w.parse("RESULT: N/A\nEVIDENCE: no docs changed", self.DIFF),
+        self.assertEqual(w.parse("RESULT V1: N/A\nEVIDENCE V1: no docs changed", 1, self.DIFF),
                          ("N/A", "no docs changed"))
 
     def test_fail_with_a_diff_fragment_counts(self):
-        self.assertEqual(w.parse("RESULT: FAIL\nEVIDENCE: `.ai/platform/engine/pr-flow/kod/foo --bar`", self.DIFF)[0], "FAIL")
+        self.assertEqual(w.parse("RESULT V1: FAIL\nEVIDENCE V1: `.ai/platform/engine/pr-flow/kod/foo --bar`", 1, self.DIFF)[0], "FAIL")
 
     def test_fail_without_evidence_is_unverified(self):
-        for text in ("RESULT: FAIL\nEVIDENCE: the docs are wrong", "RESULT: FAIL",
-                     "RESULT: FAIL\nEVIDENCE: `not in the diff at all`"):
+        for text in ("RESULT V1: FAIL\nEVIDENCE V1: the docs are wrong", "RESULT V1: FAIL",
+                     "RESULT V1: FAIL\nEVIDENCE V1: `not in the diff at all`"):
             with self.subTest(text):
-                result, ev = w.parse(text, self.DIFF)
+                result, ev = w.parse(text, 1, self.DIFF)
                 self.assertEqual(result, "N/A")
                 self.assertTrue(ev.startswith(w.UNVERIFIED), ev)
 
     def test_garbage_is_unverified_never_pass(self):
-        for text in ("", "PASS", "RESULT: MAYBE\nEVIDENCE: x:1", None):
+        for text in ("", "PASS", "RESULT V1: MAYBE\nEVIDENCE V1: x:1", None):
             with self.subTest(text):
-                result, ev = w.parse(text, self.DIFF)
+                result, ev = w.parse(text, 1, self.DIFF)
                 self.assertEqual(result, "N/A")
                 self.assertTrue(ev.startswith(w.UNVERIFIED), ev)
 
     def test_last_result_wins_and_trailing_lines_are_ignored(self):
         # Managed settings make the model add a status line after the answer (probe 2026-12-13).
-        text = "RESULT: PASS\nEVIDENCE: a:1\nRESULT: FAIL\nEVIDENCE: docs/a.md:2\n\nExit yes"
-        self.assertEqual(w.parse(text, self.DIFF), ("FAIL", "docs/a.md:2"))
+        text = "RESULT V1: PASS\nEVIDENCE V1: a:1\nRESULT V1: FAIL\nEVIDENCE V1: docs/a.md:2\n\nExit yes"
+        self.assertEqual(w.parse(text, 1, self.DIFF), ("FAIL", "docs/a.md:2"))
 
     def test_evidence_is_one_short_table_cell(self):
-        result, ev = w.parse("RESULT: PASS\nEVIDENCE: a|b:1 " + "x" * 500, self.DIFF)
+        result, ev = w.parse("RESULT V1: PASS\nEVIDENCE V1: a|b:1 " + "x" * 500, 1, self.DIFF)
         self.assertNotIn("|", ev)
         self.assertLessEqual(len(ev), w.EVIDENCE_MAX)
+
+    def test_a_row_reads_only_its_own_lines(self):  # HOM-1952
+        text = ("RESULT V1: PASS\nEVIDENCE V1: a:1\nRESULT V12: FAIL\nEVIDENCE V12: docs/a.md:2\n"
+                "RESULT V3: PASS\nRESULT: PASS\nEVIDENCE: b:1")
+        self.assertEqual(w.parse(text, 1, self.DIFF), ("PASS", "a:1"))
+        self.assertEqual(w.parse(text, 12, self.DIFF), ("FAIL", "docs/a.md:2"))
+        self.assertEqual(w.parse(text, 3, self.DIFF), ("PASS", "-"))
+        result, ev = w.parse(text, 2, self.DIFF)
+        self.assertEqual(result, "N/A")
+        self.assertTrue(ev.startswith(w.UNVERIFIED), ev)
 
 
 class OutcomeTest(unittest.TestCase):
@@ -135,45 +146,65 @@ class VerifyTest(unittest.TestCase):
         self.prompts = []
 
     def call(self, prompt):
+        """A model that passes every row the prompt asks about."""
         self.prompts.append(prompt)
-        return answer("RESULT: PASS\nEVIDENCE: docs/a.md:1", 0.02)
+        return answer("\n".join("RESULT V%s: PASS\nEVIDENCE V%s: docs/a.md:1" % (n, n)
+                                for n in re.findall(r"^V(\d+) \(type ", prompt, re.M)), 0.02)
 
-    def test_one_call_per_row_with_its_files_and_diff(self):
-        rows = [("docs", "row one"), ("okf-card", "row two")]
-        out = w.verify(rows, lambda tid, row: ["docs/a.md"] if tid == "docs" else [".ai/okf/c.md"],
-                       lambda files: "+diff of " + " ".join(files), self.call, limit=8, context="BODY")
-        self.assertEqual(len(self.prompts), 2)
-        self.assertIn("row one", self.prompts[0])
-        self.assertIn("+diff of docs/a.md", self.prompts[0])
-        self.assertIn("BODY", self.prompts[0])
-        self.assertIn("+diff of .ai/okf/c.md", self.prompts[1])
-        self.assertEqual([(r["n"], r["tid"], r["result"]) for r in out],
-                         [(1, "docs", "PASS"), (2, "okf-card", "PASS")])
-        self.assertAlmostEqual(sum(r["cost"] for r in out), 0.04)
+    def test_three_rows_one_call_three_results(self):  # HOM-1952 A1, A2
+        rows = [("docs", "row one"), ("okf-card", "row two"), ("script", "row three")]
+        files = {"docs": ["docs/a.md"], "okf-card": [".ai/okf/c.md", "docs/a.md"], "script": ["scripts/z"]}
 
-    def test_sum_names_the_calls_without_cost(self):  # HOM-2010
-        for costs, want in (((0.1, None), "cost 0.1000 USD, 1 call(s) without cost"),
-                            ((None, None), "cost unknown, 2 call(s) without cost"), ((0.1, 0), "cost 0.1000 USD")):
-            left = list(costs)
-            out = w.verify([("docs", "one"), ("docs", "two")], lambda tid, row: ["docs/a.md"], lambda f: "+x",
-                           lambda p: answer("RESULT: PASS\nEVIDENCE: docs/a.md:1", left.pop(0)), limit=8, context="")
-            self.assertIn(want, w.render(out, "sonnet", 8).splitlines()[0])
+        def call(prompt):
+            self.prompts.append(prompt)
+            return answer("RESULT V1: PASS\nEVIDENCE V1: docs/a.md:1\nRESULT V2: FAIL\n"
+                          "EVIDENCE V2: .ai/okf/c.md:4 wrong port\nRESULT V3: N/A\nEVIDENCE V3: no script", 0.02)
+        out, cost = w.verify(rows, lambda tid, row: files[tid], lambda f: "+diff of " + " ".join(f), call, "BODY")
+        self.assertEqual(len(self.prompts), 1)
+        self.assertEqual([(r["n"], r["tid"], r["result"], r["evidence"]) for r in out],
+                         [(1, "docs", "PASS", "docs/a.md:1"), (2, "okf-card", "FAIL", ".ai/okf/c.md:4 wrong port"),
+                          (3, "script", "N/A", "no script")])
+        self.assertEqual(cost, 0.02)
+        for text in ("row one", "row two", "row three", "BODY", "Files: .ai/okf/c.md, docs/a.md\n",
+                     "+diff of docs/a.md .ai/okf/c.md scripts/z\n"):  # each file once
+            self.assertEqual(self.prompts[0].count(text), 1, text)
+        head = w.render(out, "sonnet", cost).splitlines()[0]
+        self.assertIn("1 call(s), cost 0.0200 USD", head)
 
-    def test_call_limit_gives_unverified_rows_never_pass(self):
-        rows = [("docs", "row %d" % i) for i in range(10)]
-        out = w.verify(rows, lambda tid, row: ["docs/a.md"], lambda f: "+x", self.call, limit=3, context="")
-        self.assertEqual(len(self.prompts), 3)
-        self.assertEqual([r["result"] for r in out[:3]], ["PASS"] * 3)
-        for r in out[3:]:
-            self.assertEqual(r["result"], "N/A")
-            self.assertIn("limit", r["evidence"])
-            self.assertTrue(r["evidence"].startswith(w.UNVERIFIED))
+    def test_more_rows_than_the_old_call_limit_are_all_judged(self):  # HOM-1952 A1
+        out, _ = w.verify([("docs", "row %d" % i) for i in range(12)], lambda tid, row: ["docs/a.md"],
+                          lambda f: "+x", self.call, "")
+        self.assertEqual(len(self.prompts), 1)
+        self.assertEqual([r["result"] for r in out], ["PASS"] * 12)
+
+    def test_a_row_the_answer_skips_is_unverified(self):  # HOM-1952
+        out, _ = w.verify([("docs", "one"), ("docs", "two")], lambda tid, row: ["docs/a.md"], lambda f: "+x",
+                          lambda p: answer("RESULT V1: PASS\nEVIDENCE V1: docs/a.md:1"), "")
+        self.assertEqual([r["result"] for r in out], ["PASS", "N/A"])
+        self.assertTrue(out[1]["evidence"].startswith(w.UNVERIFIED))
+
+    def test_fail_fragment_must_come_from_the_rows_own_files(self):  # HOM-1952
+        out, _ = w.verify([("docs", "one"), ("script", "two")],
+                          lambda tid, row: ["docs/a.md"] if tid == "docs" else ["scripts/z"],
+                          lambda f: "+changed in " + " ".join(f),
+                          lambda p: answer("\n".join("RESULT V%d: FAIL\nEVIDENCE V%d: `changed in scripts/z`" % (n, n)
+                                                     for n in (1, 2))), "")
+        self.assertEqual([r["result"] for r in out], ["N/A", "FAIL"])
+        self.assertTrue(out[0]["evidence"].startswith(w.UNVERIFIED))
+
+    def test_unknown_cost_is_not_zero(self):  # HOM-2010
+        for cost, want in ((None, "1 call(s), cost unknown"), (0.1, "1 call(s), cost 0.1000 USD"),
+                           (0, "1 call(s), cost 0.0000 USD")):
+            out, got = w.verify([("docs", "one")], lambda tid, row: ["docs/a.md"], lambda f: "+x",
+                                lambda p: answer("RESULT V1: PASS\nEVIDENCE V1: docs/a.md:1", cost), "")
+            self.assertIn(want, w.render(out, "sonnet", got).splitlines()[0])
 
     def test_rows_without_a_call(self):
         rows = [("model-prompt", "M9: pass run abc head def"), ("docs", "row"), ("other", "row")]
-        out = w.verify(rows, lambda tid, row: ["docs/a.md"] if tid == "docs" else [], lambda f: "+x",
-                       self.call, limit=1, context="")
+        out, _ = w.verify(rows, lambda tid, row: ["docs/a.md"] if tid == "docs" else [], lambda f: "+x",
+                          self.call, "")
         self.assertEqual(len(self.prompts), 1)
+        self.assertNotIn("M9: pass", self.prompts[0])
         self.assertTrue(out[0]["evidence"].startswith(w.UNVERIFIED))  # script-written row
         self.assertEqual(out[1]["result"], "PASS")
         self.assertEqual(out[2]["result"], "N/A")  # no file of the type: does not concern the change
@@ -183,19 +214,21 @@ class VerifyTest(unittest.TestCase):
         # review A of #1308 C1: no call sees the `M9: pass` header row, its only evidence
         rows = [("model-prompt", "M9: the evaluation of the head commit passed"),
                 ("model-prompt", "M9: pass for head abc by merge-guard's eval stage")]
-        out = w.verify(rows, lambda tid, row: ["p.md"], lambda f: "+x", self.call, limit=8, context="")
+        out, cost = w.verify(rows, lambda tid, row: ["p.md"], lambda f: "+x", self.call, "")
         self.assertEqual(self.prompts, [])
         self.assertEqual([r["result"] for r in out], ["N/A", "N/A"])
         self.assertTrue(all(r["evidence"].startswith(w.UNVERIFIED) for r in out))
-        out = w.verify(rows[:1], lambda tid, row: ["p.md"], lambda f: "+x", self.call, limit=8, context="")
+        self.assertIn("0 call(s), cost 0.0000 USD", w.render(out, "sonnet", cost).splitlines()[0])
+        out, _ = w.verify(rows[:1], lambda tid, row: ["p.md"], lambda f: "+x", self.call, "")
         self.assertEqual((len(self.prompts), out[0]["result"]), (1, "PASS"))  # no M9 pass row: judged
 
-    def test_a_failing_call_is_unverified(self):
+    def test_a_failing_call_leaves_every_row_unverified(self):
         def boom(prompt):
             raise OSError("claude missing")
-        out = w.verify([("docs", "r")], lambda t, row: ["docs/a.md"], lambda f: "+x", boom, limit=8, context="")
-        self.assertEqual(out[0]["result"], "N/A")
-        self.assertTrue(out[0]["evidence"].startswith(w.UNVERIFIED))
+        for call in (boom, lambda p: answer("limit", 0, api_error_status=429)):
+            out, _ = w.verify([("docs", "r"), ("docs", "s")], lambda t, row: ["docs/a.md"], lambda f: "+x", call, "")
+            self.assertEqual([r["result"] for r in out], ["N/A", "N/A"])
+            self.assertTrue(all(r["evidence"].startswith(w.UNVERIFIED) for r in out))
 
     def test_call_asks_for_the_5m_cache(self):
         # HOM-1648: a verifier is one short session; it must not write the 1 h cache.
@@ -216,14 +249,14 @@ class VerifyTest(unittest.TestCase):
 
 
 class ReportTest(unittest.TestCase):
-    RESULTS = [{"n": 1, "tid": "docs", "result": "PASS", "evidence": "docs/a.md:1", "cost": 0.1},
+    RESULTS = [{"n": 1, "tid": "docs", "result": "PASS", "evidence": "docs/a.md:1", "call": True},
                {"n": 2, "tid": "okf-card", "result": "FAIL", "evidence": ".ai/okf/c.md:4 wrong port",
-                "cost": 0.2},
-               {"n": 3, "tid": "x", "result": "N/A", "evidence": w.UNVERIFIED + " call limit 2 reached",
-                "cost": 0.0}]
+                "call": True},
+               {"n": 3, "tid": "x", "result": "N/A", "evidence": w.UNVERIFIED + " no RESULT line in the answer",
+                "call": True}]
 
     def test_render_and_read_back(self):
-        text = w.render(self.RESULTS, "sonnet", 2)
+        text = w.render(self.RESULTS, "sonnet", 0.3)
         self.assertIn("sonnet", text)
         self.assertIn("0.3000 USD", text)
         self.assertEqual(w.read_rows(text), {"V1": "PASS", "V2": "FAIL", "V3": "N/A"})
@@ -235,7 +268,7 @@ class ReportTest(unittest.TestCase):
         with open(rf, "w", encoding="utf-8") as f:
             f.write(review)
         with open(vf, "w", encoding="utf-8") as f:
-            f.write(w.render(self.RESULTS, "sonnet", 2))
+            f.write(w.render(self.RESULTS, "sonnet", 0.3))
         dropped = w.gate(rf, vf)
         with open(rf, encoding="utf-8") as f:
             return dropped, f.read()
@@ -292,8 +325,7 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn('git show "origin/$ORCA_BASE:.ai/platform/engine/orca/kod/weryfikatory"', cmd)
         self.assertIn('git show "origin/$ORCA_BASE:.ai/platform/engine/checks/kod/matrix.py"', cmd)
         self.assertIn("--model sonnet", cmd)
-        self.assertIn("--limit %d" % w.LIMIT, cmd)
-        self.assertGreaterEqual(node["timeoutMs"] / 1000, w.LIMIT * w.TIMEOUT / w.WORKERS)
+        self.assertGreater(node["timeoutMs"] / 1000, w.TIMEOUT)
 
     def test_verdict_gates_with_the_pinned_result_and_fails_without_it(self):
         cmd = " ".join(self.nodes["verdict"]["command"].split())
@@ -362,7 +394,7 @@ class EndToEndTest(unittest.TestCase):
 
     @unittest.skipIf(os.name == "nt", "fake claude is a shell script")
     def test_run_writes_the_file_and_the_gate_reads_it(self):
-        self.fake_claude("RESULT: FAIL\nEVIDENCE: docs/a.md:1 names a missing script")
+        self.fake_claude("RESULT V1: FAIL\nEVIDENCE V1: docs/a.md:1 names a missing script")
         p = self.run_script("run", "--model", "sonnet", "--limit", "8", "--out", self.pinned)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         with open(self.pinned) as f:
@@ -398,7 +430,7 @@ class EndToEndTest(unittest.TestCase):
         self.commit("two types")
         with open(self.runfile, "w") as f:
             json.dump({"task": "PR: #5\nV: docs | %s\n\nbody\n" % row}, f)
-        self.fake_claude("RESULT: PASS\nEVIDENCE: docs/a.md:1")
+        self.fake_claude("RESULT V1: PASS\nEVIDENCE V1: docs/a.md:1")
         prompt = os.path.join(self.tmp, "prompt")
         fake = os.path.join(self.bin, "claude")
         with open(fake) as f:
