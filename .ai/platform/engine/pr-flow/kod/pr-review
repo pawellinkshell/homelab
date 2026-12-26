@@ -613,6 +613,23 @@ def no_verdict(run):
     return steps_of(run).get("verdict", {}).get("status") != "done"
 
 
+def merge_class(number):
+    """HOM-2069: the PR's class by the rule merge-guard uses (pr-etykiety klasa()); None when unreadable."""
+    os.environ["ETAP2_GH"] = GH
+    try:
+        import importlib.machinery
+        import importlib.util
+        mods = []
+        for name in ("etap2", "pr-etykiety"):
+            loader = importlib.machinery.SourceFileLoader(name.replace("-", "_") + "_klasa", _kod("pr-flow", name))
+            mods.append(importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader)))
+            loader.exec_module(mods[-1])
+        return mods[1].klasa(mods[0].pr_files(number))
+    except Exception as e:  # noqa: BLE001 - only the wording of a refusal depends on it
+        print("pr-review: no PR class: %s" % e, file=sys.stderr)
+        return None
+
+
 def check_limits(number, head, owner_approved):
     """HOM-180: refuse a run on an already reviewed SHA (exit 6) and the run past run_limit()
     (exit 5) unless the owner approved it. Returns the earlier runs, oldest first."""
@@ -634,9 +651,13 @@ def check_limits(number, head, owner_approved):
                "(also one started on the CI-green event, HOM-604): .ai/platform/engine/pr-flow/kod/pr-review --result %s"
             % (number, head[:7], same[-1]["id"][:8], same[-1].get("status"), same[-1]["id"]))
     if WORKFLOW == SECOND_WORKFLOW and not owner_approved and automerge().merge_guard_merges("B"):
-        die(6, "PR #%d head %s: merge-guard starts the second review of a class B PR itself after the "
-               "first one passed and counts only its own run (HOM-2068), so nothing was started. Wait "
-               "for the commit status `Orca review B`." % (number, head[:7]))
+        cls = merge_class(number)
+        die(6, "PR #%d head %s: nothing was started. " % (number, head[:7]) + (
+            "merge-guard starts both reviews of a class B PR itself and counts only its own runs "
+            "(HOM-2068). Wait for the commit status `Orca review B`." if cls == "B" else
+            "The second review applies only to class B%s." % (
+                " and this PR is class %s" % cls if cls else
+                "; the class of this PR could not be read, and merge-guard starts that review itself")))
     # HOM-1068: git work only at the cap; below it nothing is exempted
     limit = run_limit()
     exempt, head_exempt = merge_only(runs, head) if len(runs) >= limit else (0, False)
