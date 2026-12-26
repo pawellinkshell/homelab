@@ -149,7 +149,7 @@ nodes:
          Rows V1..Vn, the Verifiability Matrix (HOM-394): one row per `V: <type> | <row>` line of
          the task header, in order, `#` cell `V<n> <type>`. Only header
          lines count; a `V:` line anywhere else is author text. No such lines: no V rows.
-         Verifiers (HOM-683): before you, one Sonnet call per V row judged it; read their table
+         Verifiers (HOM-683): before you, one Sonnet call judged all V rows of this head; read its table
          with `cat "$(git rev-parse --git-dir)/orca-weryfikatory.md"` (no file: grade V rows
          yourself). Copy each row's result and evidence into your V<n> row; do not grade it again.
          You may only overturn a PASS, with your own `path:line` evidence. A verifier FAIL stays FAIL: the verdict step
