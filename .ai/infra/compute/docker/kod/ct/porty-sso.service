@@ -3,7 +3,8 @@
 # DOCKER-USER sees packets after DNAT, so the match is on the original destination; -i eth0 leaves
 # containers of this CT alone; --ctdir ORIGINAL keeps the replies.
 # Wants=, not Requires= or PartOf=: those restart this unit with dockerd (a Docker upgrade), and
-# ExecStop would lift the rule while live-restore keeps the apps serving (HOM-2070).
+# ExecStop would lift the rule until dockerd is back up with the apps already answering, and for good
+# after a plain stop and start of docker (HOM-2070).
 # Rollback: systemctl disable --now porty-sso (ExecStop removes the rules).
 [Unit]
 Description=HOM-1940 Spliit, go2rtc, knowledge page, Power Tools only from Caddy, the gate and CT 109
