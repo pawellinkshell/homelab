@@ -7,7 +7,7 @@ description: Compute unit CT 109 `krytyczne` on node lenovo (192.168.51.26) - Do
 domain: platform
 code_refs: [.ai/infra/compute/krytyczne/kod/utworz-ct.sh, .ai/infra/compute/krytyczne/kod/ct/panel-3000.service, .ai/infra/compute/krytyczne/kod/53krytyczne-docker]
 docs: [.ai/infra/compute/krytyczne/kod/README.md, .ai/infra/nodes/network/kod/README.md, .ai/infra/nodes/lenovo/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-25T02:25:02Z}
+generated: {by: claude-code/homelab, at: 2026-12-26T03:30:00Z}
 stale_after: "2027-03-04"
 ---
 # Compute `krytyczne`: CT 109
@@ -20,7 +20,7 @@ Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenov
 - Role: services that must keep working when CT 101 fails, kept apart from the shared Docker CT. [`.ai/infra/nodes/lenovo/kod/README.md` „Maszyny i aplikacje”]
 - Docker Engine from docker.com, container logs 10 MB × 3, `live-restore`; agent account `claude` (group `docker`) only from `192.168.51.15` (`ssh krytyczne` in CT 103). [`.ai/infra/compute/krytyczne/kod/README.md`]
 - Created once by `.ai/infra/compute/krytyczne/kod/utworz-ct.sh` (owner, lane 3); its `ct/setup.sh` is reused by CT 110. [`.ai/infra/compute/krytyczne/kod/README.md`]
-- Firewall (HOM-621): `panel-3000.service` (oneshot after `docker.service`) puts chain `PANEL-3000` into `DOCKER-USER`: original destination `192.168.51.26:3000` only from `.24` (Caddy) and `.25` (gate), else TCP reset; matched with conntrack `--ctorigdst/--ctorigdstport` because container port 3000 also serves `:3001` and `:8190`. Installed by `utworz-ct.sh` (owner, lane 3); rollback `systemctl disable --now panel-3000`. [`.ai/infra/compute/krytyczne/kod/ct/panel-3000.service`] Same shape for `:3001` (HOM-1940): `panel-3001.service`, sources `.24`, `.25`, `.12`, ingress `eth0` only.
+- Firewall (HOM-621): `panel-3000.service` (oneshot after `docker.service`; `Wants=`, not `Requires=`, so a dockerd restart does not lift the rule, HOM-1935) puts chain `PANEL-3000` into `DOCKER-USER`: original destination `192.168.51.26:3000` only from `.24` (Caddy) and `.25` (gate), else TCP reset; matched with conntrack `--ctorigdst/--ctorigdstport` because container port 3000 also serves `:3001` and `:8190`. Installed by `utworz-ct.sh` (owner, lane 3); rollback `systemctl disable --now panel-3000`. [`.ai/infra/compute/krytyczne/kod/ct/panel-3000.service`] Same shape for `:3001` (HOM-1940): `panel-3001.service`, sources `.24`, `.25`, `.12`, ingress `eth0` only; it still has `Requires=docker.service`, so a dockerd restart lifts its rule until HOM-2070.
 - Backup: whole CT in nightly vzdump (`all=1`). Updates: unattended-upgrades security + Docker origin (`53krytyczne-docker`). [`.ai/infra/compute/krytyczne/kod/README.md`]
 
 ## Do
