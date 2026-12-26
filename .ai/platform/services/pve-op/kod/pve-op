@@ -252,7 +252,11 @@ HOST_ROOT = ""                           # tests point host writes into a temp d
 GIT_ENV = {**CHILD_ENV, "HOME": "/var/lib/pve-op", "GIT_CONFIG_NOSYSTEM": "1",
            "GIT_TERMINAL_PROMPT": "0",
            "GIT_SSH_COMMAND": f"ssh -i {DEPLOY_KEY} -o IdentitiesOnly=yes -o BatchMode=yes "
-                              f"-o StrictHostKeyChecking=yes -o UserKnownHostsFile={KNOWN_HOSTS}"}
+                              f"-o StrictHostKeyChecking=yes -o UserKnownHostsFile={KNOWN_HOSTS} "
+                              # HOM-687: a dead connection ends by itself, also in an ssh
+                              # orphaned when a timeout kills only git
+                              "-o ConnectTimeout=15 -o ServerAliveInterval=10 "
+                              "-o ServerAliveCountMax=2"}
 # deny list for deploy (code; neither policy nor manifest can change it)
 DEPLOY_DENY_COMPONENTS = {"pve-op", "claude-gate"}       # the gate (tier 3); pve-op: self-update
 DEST_PREFIXES = ("/usr/local/sbin/", "/usr/local/bin/", "/usr/local/lib/",
@@ -900,13 +904,15 @@ def git(*args, text=True, timeout=60):
 
 
 FETCH_TRIES, FETCH_WAIT = 3, 10         # HOM-637: pve's resolver drops github.com now and then
+FETCH_TIMEOUT = 20                      # HOM-687: all tries and waits (80 s) stay < LOCK_WAIT_S
 TRANSIENT = ("Could not resolve hostname", "Temporary failure in name resolution",
              "Connection timed out", "Connection reset", "Network is unreachable")
 
 
 def fetch_main():
     """Fetch main from GitHub into the root-owned mirror; return the commit SHA. A transient
-    network error (DNS, timeout) is retried: FETCH_TRIES tries, FETCH_WAIT s apart (HOM-637)."""
+    network error (DNS, timeout) or a hung git is retried: FETCH_TRIES tries of FETCH_TIMEOUT s,
+    FETCH_WAIT s apart (HOM-637, HOM-687)."""
     lock, holder = take_lock({"request": "fetch origin/main"}, GIT_LOCK_FILE)
     if lock is None:
         raise Busy(f"another pve-op operation is running: {holder}; waited {LOCK_WAIT_S} s")
@@ -914,10 +920,11 @@ def fetch_main():
         for i in range(FETCH_TRIES):
             try:
                 git("fetch", "--quiet", "--no-tags", REPO_URL,
-                    "+refs/heads/main:refs/remotes/origin/main", timeout=120)
+                    "+refs/heads/main:refs/remotes/origin/main", timeout=FETCH_TIMEOUT)
                 break
-            except DeployError as e:
-                if i == FETCH_TRIES - 1 or not any(x in str(e) for x in TRANSIENT):
+            except (DeployError, subprocess.TimeoutExpired) as e:
+                hung = isinstance(e, subprocess.TimeoutExpired)
+                if i == FETCH_TRIES - 1 or not (hung or any(x in str(e) for x in TRANSIENT)):
                     raise
                 SLEEP(FETCH_WAIT)
         return git("rev-parse", "--verify", "refs/remotes/origin/main^{commit}").strip()
