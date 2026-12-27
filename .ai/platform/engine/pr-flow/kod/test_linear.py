@@ -223,6 +223,17 @@ class LinearTest(unittest.TestCase):
         self.assertEqual(self.run_cli("create", "--title", "X")[0], 0)
         self.assertEqual(self.last_vars("issueCreate")["i"]["createAsUser"], "Nadzorca")
 
+    def test_direct_gql_write_is_signed(self):  # HOM-623 A2: zrzuty.py posts through gql()
+        q = "mutation($i: CommentCreateInput!) { commentCreate(input: $i) { success } }"
+        self.respond("commentCreate", {"data": {"commentCreate": {"success": True}}})
+        inp = {"issueId": "uuid-1", "body": "x"}
+        self.m.gql(q, {"i": inp})
+        self.assertEqual(self.last_vars("commentCreate")["i"], inp)
+        self.token("lin_oauth_y")
+        self.m.gql(q, {"i": inp})
+        self.assertEqual(self.last_vars("commentCreate")["i"], {**inp, "createAsUser": "Sesja"})
+        self.assertNotIn("createAsUser", inp)
+
     def test_role_from_environment(self):  # HOM-623 A2
         with mock.patch.dict(os.environ, {"LINEAR_ROLA": "Higiena"}):
             self.assertEqual(load().ROLA, "Higiena")
