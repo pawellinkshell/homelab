@@ -82,4 +82,8 @@ def main():
 
 
 if __name__ == "__main__":
+    repo = next(p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir())
+    sys.path.insert(0, str(repo / ".ai/platform/engine/claude-code/kod"))
+    import zdalnie
+    zdalnie.tylko_ct103("linear-token")
     sys.exit(main())
