@@ -277,7 +277,7 @@ class HandoffTest(unittest.TestCase):
         d["issue"]["comments"]["nodes"][0].update(
             user=None, botActor={"name": "Agenci homelab", "userDisplayName": "Sesja"})
         (self.tmp / "linear.json").write_text(json.dumps(d))
-        self.assertEqual(self.run_h("--issue", "HOM-82", "x").returncode, 0)
+        self.assertEqual(self.run_h("--issue", "HOM-82", "Implement HOM-82 now").returncode, 0)
         self.assertIn("2026-12-27 10:00, Sesja (via Agenci homelab))", self.prompt_of())
 
     def test_issue_state_resume(self):
