@@ -270,6 +270,16 @@ class HandoffTest(unittest.TestCase):
         self.assertIn("- Branch: none pushed.", p)
         self.assertTrue(p.endswith("\n\nImplement HOM-82 now"))
 
+    def test_issue_state_names_the_app_author(self):
+        # HOM-623 A4: a comment of the OAuth app has botActor, no user
+        self.linear_answer([("2026-12-27T10:00:00Z", "Checkpoint")])
+        d = json.loads((self.tmp / "linear.json").read_text())
+        d["issue"]["comments"]["nodes"][0].update(
+            user=None, botActor={"name": "Agenci homelab", "userDisplayName": "Sesja"})
+        (self.tmp / "linear.json").write_text(json.dumps(d))
+        self.assertEqual(self.run_h("--issue", "HOM-82", "x").returncode, 0)
+        self.assertIn("2026-12-27 10:00, Sesja (via Agenci homelab))", self.prompt_of())
+
     def test_issue_state_resume(self):
         self.linear_answer([
             ("2026-11-17T10:00:00Z", "Checkpoint 1"),
