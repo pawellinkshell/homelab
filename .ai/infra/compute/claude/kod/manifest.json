@@ -162,6 +162,14 @@
       "enable": [
         "ct103-tokeny-claude.timer"
       ]
+    },
+    {
+      "src": "ct103-linear-token.timer",
+      "dest": "/etc/systemd/system/ct103-linear-token.timer",
+      "mode": "0644",
+      "enable": [
+        "ct103-linear-token.timer"
+      ]
     }
   ]
 }

@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""linear-token: renew the Linear token of the OAuth app „Agenci homelab” in CT 103 (HOM-623).
+
+Run weekly by ct103-zadanie@linear-token. The app's id and secret are in
+~/.config/homelab/linear-aplikacja-id and linear-aplikacja-sekret (mode 600). A client_credentials
+token lives 30 days and has no refresh token, so each run asks for a new one, checks that `viewer`
+is an app and replaces ~/.config/homelab/linear-token in one move. Older tokens stay valid until
+they expire, so a running reader is not cut off. Neither app file: the personal key stays (exit 0).
+
+The first run replaces the personal key; the way back is in .ai/platform/standards/secrets/README.md.
+No token or secret is ever printed.
+
+Exit codes: 0 renewed or no app yet, 1 failed (the old file is unchanged).
+"""
+import json
+import os
+import sys
+import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+DIR = Path(os.path.expanduser("~/.config/homelab"))
+OAUTH = "https://api.linear.app/oauth/token"
+API = "https://api.linear.app/graphql"
+# Asking for other scopes makes Linear drop the app's existing tokens: change it here only.
+SCOPE = "read,write"
+
+
+def _post(url, data, headers):
+    """POST; returns the parsed JSON body. Tests replace this."""
+    req = urllib.request.Request(url, data=data, method="POST",
+                                 headers={"User-Agent": "homelab-agent-linear", **headers})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.load(r)
+
+
+def new_token(app_id, secret):
+    res = _post(OAUTH, urllib.parse.urlencode({
+        "grant_type": "client_credentials", "scope": SCOPE,
+        "client_id": app_id, "client_secret": secret}).encode(),
+        {"Content-Type": "application/x-www-form-urlencoded"})
+    token = res.get("access_token")
+    if not token:
+        raise ValueError("no access_token in the answer")
+    res = _post(API, json.dumps({"query": "query { viewer { app } }"}).encode(),
+                {"Content-Type": "application/json", "Authorization": "Bearer " + token})
+    if res.get("errors") or not res["data"]["viewer"]["app"]:
+        raise ValueError("the new token does not act as an app")
+    return token
+
+
+def replace(path, text):
+    fd, tmp = tempfile.mkstemp(dir=path.parent)  # mode 600
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        os.unlink(tmp)
+        raise
+
+
+def main():
+    files = [DIR / "linear-aplikacja-id", DIR / "linear-aplikacja-sekret"]
+    if not any(p.exists() for p in files):
+        print("linear-token: no app files, the personal key stays")
+        return 0
+    try:
+        app_id, secret = (p.read_text().strip() for p in files)
+        token = new_token(app_id, secret)
+        replace(DIR / "linear-token", token)
+    except urllib.error.HTTPError as e:
+        print(f"linear-token: HTTP {e.code} from Linear; the old token stays", file=sys.stderr)
+        return 1
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        print(f"linear-token: {type(e).__name__}: {e}; the old token stays", file=sys.stderr)
+        return 1
+    print("linear-token: renewed, valid 30 days")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
