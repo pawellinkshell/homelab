@@ -4,7 +4,7 @@ description: Platform standard for model routing - the cheapest model that keeps
 domain: agent-factory
 code_refs: [.ai/platform/standards/model-routing/README.md]
 docs: [.ai/platform/standards/model-routing/README.md, .ai/platform/engine/agent-eval/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-24T20:14:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-27T00:41:25Z}
 stale_after: "2027-03-04"
 ---
 # Standard: model routing
@@ -20,6 +20,7 @@ Platform standard (tier 0, [platform](../../card.md)). The routing tables live o
 - Effort `medium` everywhere today. [`.ai/platform/standards/model-routing/README.md` „Kto co robi”; card token-economy]
 - Models are always pinned: `handoff` without `--model` starts Opus, `pr-review` always sends the run model, every agent workflow step has `model:`. [`.ai/platform/standards/model-routing/README.md` „Jak ustawić model”]
 - A Sonnet session that meets a design decision or a failing off-plan deploy step checkpoints and hands off to Opus. [`.ai/platform/standards/model-routing/README.md` „Kto co robi”]
+- A step that failed a check may be repeated on a stronger model once; wording and limits in skill `model-routing` „Fallback” and [clean-agent](../../policies/clean-agent.md) M7. [HOM-1909]
 
 ## Do
 - Before a session, handoff, workflow run or probe: pick the row in skill `model-routing` and set the model explicitly. [`CLAUDE.md` „Sessions, handoff and tokens”]
