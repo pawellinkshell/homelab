@@ -4,13 +4,14 @@ description: Where secrets live, the registry in .ai/platform/services/vaultward
 domain: foundations
 code_refs: [.ai/platform/services/vaultwarden/kod/README.md, .ai/platform/standards/secrets/README.md, .ai/infra/compute/claude/kod/README.md, .ai/platform/services/vaultwarden/kod/**, .ai/platform/services/vaultwarden/kod/sekret, .ai/platform/services/vaultwarden/kod/test_sekret.py, .ai/platform/services/vaultwarden/kod/tokeny-claude, .ai/platform/engine/checks/kod/check_secrets.py, .ai/platform/engine/checks/kod/test_check_secrets.py]
 docs: [.ai/platform/services/vaultwarden/kod/README.md, .ai/platform/standards/secrets/README.md, .ai/infra/nodes/network/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-26T23:25:13Z}
+generated: {by: claude-code/homelab, at: 2026-12-27T10:47:35Z}
 stale_after: "2027-02-11"
 ---
 # Secrets: registry, vault, agent rules
 Platform standard (tier 0): [platform/standards/secrets](../platform/standards/secrets/card.md).
 
 ## Facts
+- Linear app „Agenci homelab” (HOM-623): `~/.config/homelab/linear-aplikacja-id` + `linear-aplikacja-sekret` in CT 103; the weekly job `linear-token` swaps them for a 30-day token in `~/.config/homelab/linear-token`. No app files: the owner's personal key stays. Rollback: `.ai/platform/standards/secrets/README.md` „Linear: decyzja (T3)”.
 - Values never go in the repo; paths and token names do (CLAUDE.md „Secrets”).
 - Registry: `.ai/platform/services/vaultwarden/kod/README.md` „Rejestr sekretów” lists every secret file and account: where it lives, purpose, rights, whether it belongs in the vault, the vault item name.
 - `.ai/platform/engine/checks/kod/check_secrets.py` runs on every change: each secret path in tracked files (stack `.env` and `<name>.env`, `admin-password`, `sekrety/…`, `~/.config/homelab/<name>`, claude-gate/pve-op/Caddy/PBS files under `/etc`) must appear in the registry. A directory counts when a file under it is listed. `~/` and `/home/claude/` are the same.

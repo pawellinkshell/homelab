@@ -729,6 +729,8 @@ class ParkRealLinearTest(unittest.TestCase):
         repo_linear = os.path.join(HERE, "linear")
         with mock.patch.object(nz, "LINEAR", repo_linear):
             lin = nz.load_linear()
+        self.assertEqual(lin.ROLA, "Nadzorca")  # HOM-623 A2: set in the module, not in the environment
+        self.assertNotIn("LINEAR_ROLA", os.environ)  # a session it starts signs as „Sesja”
         calls = []
         issue = {"identifier": "HOM-8", "title": "t", "url": "u", "priority": 0,
                  "updatedAt": "", "state": {"name": "Todo", "type": "unstarted"},

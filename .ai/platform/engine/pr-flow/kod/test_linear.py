@@ -66,7 +66,14 @@ class LinearTest(unittest.TestCase):
         self.m._post = fake_post
         self.respond("team(id:", {"data": TEAM})
         self.respond("projects(first", {"data": PROJECTS})
-        self.respond("viewer { id }", {"data": {"viewer": {"id": "u-me"}}})
+        self.respond("viewer { id app }", {"data": {"viewer": {"id": "u-me", "app": False}}})
+        fd, self.token_file = tempfile.mkstemp(dir=_mkdtemp())
+        os.close(fd)
+        self.m.TOKEN_FILE = self.token_file
+        self.token("lin_api_x")
+
+    def token(self, text):
+        Path(self.token_file).write_text(text + "\n")
 
     def respond(self, match, data):
         self.responses.append((match, data))
@@ -196,6 +203,64 @@ class LinearTest(unittest.TestCase):
         self.assertEqual(self.last_vars("commentCreate")["i"], {"issueId": "uuid-1", "body": "Checkpoint"})
         code, _, err = self.run_cli("comment", "HOM-1", "  ")
         self.assertEqual(code, 2)
+
+    def test_personal_key_raw_other_token_bearer(self):  # HOM-623 A1
+        self.assertEqual(self.m._auth(), "lin_api_x")
+        self.token("lin_oauth_y")
+        self.assertEqual(self.m._auth(), "Bearer lin_oauth_y")
+
+    def test_app_token_signs_with_role(self):  # HOM-623 A1, A2
+        self.respond("issue(id: $id) { id }", {"data": {"issue": {"id": "uuid-1"}}})
+        self.respond("commentCreate", {"data": {"commentCreate": {"success": True, "comment": {"url": "cu"}}}})
+        self.respond("issueCreate", {"data": {"issueCreate": {"success": True, "issue": {
+            "identifier": "HOM-9", "url": "u"}}}})
+        self.run_cli("comment", "HOM-1", "x")
+        self.assertNotIn("createAsUser", self.last_vars("commentCreate")["i"])
+        self.token("lin_oauth_y")
+        self.run_cli("comment", "HOM-1", "x")
+        self.assertEqual(self.last_vars("commentCreate")["i"]["createAsUser"], "Sesja")
+        self.m.ROLA = "Nadzorca"
+        self.assertEqual(self.run_cli("create", "--title", "X")[0], 0)
+        self.assertEqual(self.last_vars("issueCreate")["i"]["createAsUser"], "Nadzorca")
+
+    def test_direct_gql_write_is_signed(self):  # HOM-623 A2: zrzuty.py posts through gql()
+        q = "mutation($i: CommentCreateInput!) { commentCreate(input: $i) { success } }"
+        self.respond("commentCreate", {"data": {"commentCreate": {"success": True}}})
+        inp = {"issueId": "uuid-1", "body": "x"}
+        self.m.gql(q, {"i": inp})
+        self.assertEqual(self.last_vars("commentCreate")["i"], inp)
+        self.token("lin_oauth_y")
+        self.m.gql(q, {"i": inp})
+        self.assertEqual(self.last_vars("commentCreate")["i"], {**inp, "createAsUser": "Sesja"})
+        self.assertNotIn("createAsUser", inp)
+
+    def test_role_from_environment(self):  # HOM-623 A2
+        with mock.patch.dict(os.environ, {"LINEAR_ROLA": "Higiena"}):
+            self.assertEqual(load().ROLA, "Higiena")
+
+    def test_assignee_me_is_the_owner_under_app_token(self):  # HOM-623 A3
+        self.responses = [r for r in self.responses if "viewer" not in r[0]]
+        self.respond("viewer { id app }", {"data": {"viewer": {"id": "u-app", "app": True}}})
+        self.respond("issueUpdate", {"data": {"issueUpdate": {"success": True, "issue": ISSUE}}})
+        admins = {"nodes": [{"id": "u-owner"}]}
+        self.respond("users(", {"data": {"users": admins}})
+        self.assertEqual(self.run_cli("update", "HOM-1", "--assignee", "me")[0], 0)
+        self.assertEqual(self.last_vars("issueUpdate")["i"], {"assigneeId": "u-owner"})
+        for nodes in ([], [{"id": "a"}, {"id": "b"}]):
+            admins["nodes"], self.calls[:] = nodes, []
+            self.assertEqual(self.run_cli("update", "HOM-1", "--assignee", "me")[0], 2)
+            self.assertFalse([q for q, _ in self.calls if "issueUpdate" in q])
+
+    def test_comments_show_app_author(self):  # HOM-623 A4
+        base = {"createdAt": "2026-12-27T00:00", "body": "b", "parent": None}
+        self.respond("comments(first", {"data": {"issue": {"comments": {"nodes": [
+            {**base, "user": None, "botActor": {"name": "Agenci homelab", "userDisplayName": "Sesja"}},
+            {**base, "user": None, "botActor": {"name": "Agenci homelab", "userDisplayName": None}},
+            {**base, "user": {"name": "Pawel"}, "botActor": None}]}}}})
+        out = self.run_cli("comments", "HOM-1")[1]
+        self.assertIn("Sesja (via Agenci homelab)\n", out)
+        self.assertIn(" Agenci homelab\n", out)
+        self.assertIn(" Pawel\n", out)
 
     def test_comment_key_writes_once(self):
         """HOM-523: a retry with the same --key finds the marker and does not write again."""
