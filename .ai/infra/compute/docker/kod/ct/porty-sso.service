@@ -2,12 +2,14 @@
 # 8175 knowledge page, 8001 Immich Power Tools) answer only Caddy (.24), the read-only gate (.25) and CT 109 (.26, Gatus and tiles).
 # DOCKER-USER sees packets after DNAT, so the match is on the original destination; -i eth0 leaves
 # containers of this CT alone; --ctdir ORIGINAL keeps the replies.
-# No PartOf=docker.service: the rule stays in place while dockerd restarts (live-restore).
+# Wants=, not Requires= or PartOf=: those restart this unit with dockerd (a Docker upgrade), and
+# ExecStop would lift the rule until dockerd is back up with the apps already answering, and for good
+# after a plain stop and start of docker (HOM-2070).
 # Rollback: systemctl disable --now porty-sso (ExecStop removes the rules).
 [Unit]
 Description=HOM-1940 Spliit, go2rtc, knowledge page, Power Tools only from Caddy, the gate and CT 109
 After=docker.service
-Requires=docker.service
+Wants=docker.service
 
 [Service]
 Type=oneshot

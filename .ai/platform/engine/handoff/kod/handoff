@@ -208,7 +208,8 @@ DESCRIPTION_MAX = 2500              # chars of the description (first session on
 OWNER_ASK = "**Dla właściciela**"
 _STATE_Q = """query($id: String!) { issue(id: $id) { title description state { name }
   labels { nodes { name parent { name } } }
-  comments(first: 50) { nodes { createdAt body user { name } } } } }"""
+  comments(first: 50) { nodes { createdAt body user { name }
+    botActor { name userDisplayName } } } } }"""
 
 
 def trim(text, limit):
@@ -387,7 +388,9 @@ def issue_state(issue, seq, branches, now, good=None, good_err=None):
         work = [c for c in cs if not c.get("body", "").lstrip().startswith(OWNER_ASK)]
         last = work[-1] if work else None
         if last:
-            who = (last.get("user") or {}).get("name", "?")
+            bot = last.get("botActor") or {}  # the OAuth app has no user (HOM-623)
+            who = (f"{bot['userDisplayName']} (via {bot.get('name')})" if bot.get("userDisplayName")
+                   else (last.get("user") or bot).get("name") or "?")
             lines.append(f"- Last comment ({last['createdAt'][:16].replace('T', ' ')}, {who}):\n"
                          + quote(trim(last["body"], COMMENT_MAX)))
         else:

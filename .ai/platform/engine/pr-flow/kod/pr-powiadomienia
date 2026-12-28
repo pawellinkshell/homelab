@@ -769,7 +769,7 @@ def ask_owner(issue, body, key):
             f.write(body)
         try:
             ok = subprocess.run([LINEAR, "comment", issue, "-f", f.name, "--key", key], cwd=REPO,
-                                capture_output=True, timeout=60).returncode == 0
+                                env={**os.environ, "LINEAR_ROLA": "pr-powiadomienia"}, capture_output=True, timeout=60).returncode == 0
             ok = ok and subprocess.run([LINEAR, "update", issue, "--add-label", OWNER_LABEL],
                                        cwd=REPO, capture_output=True, timeout=60).returncode == 0
         finally:

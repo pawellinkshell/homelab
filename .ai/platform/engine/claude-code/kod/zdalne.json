@@ -91,6 +91,7 @@
     ".ai/platform/engine/orca/kod/promocja-uwag": "lokalnie",
     ".ai/platform/engine/orca/kod/pve-diag": "lokalnie",
     ".ai/platform/engine/orca/kod/rejestr.py": "tylko-ct103",
+    ".ai/platform/engine/pr-flow/kod/linear-token": "tylko-ct103",
     ".ai/platform/engine/pr-flow/kod/nadzorca": "tylko-ct103",
     ".ai/platform/engine/pr-flow/kod/pr-powiadomienia": "tylko-ct103",
     ".ai/platform/engine/tokens/kod/task-cost": "tylko-ct103",
