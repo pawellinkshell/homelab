@@ -282,6 +282,10 @@ def revert_pr(stack, entry, head, dry):
 def linear(query, variables=None):
     with open(LINEAR_TOKEN) as f:
         tok = f.read().strip()
+    if not tok.startswith("lin_api_"):  # token of the OAuth app (HOM-623), not the owner's key
+        tok = "Bearer " + tok
+        if "commentCreate" in query or "issueCreate" in query:
+            variables = {**variables, "i": {**variables["i"], "createAsUser": "Renowacja"}}
     req = urllib.request.Request(LINEAR_API, method="POST", data=json.dumps(
         {"query": query, "variables": variables or {}}).encode(), headers={
         "Authorization": tok, "Content-Type": "application/json",

@@ -344,6 +344,8 @@ Klucz `claude-ct103` (Linear → Settings → API → API keys; uprawnienia Read
 read -rs T && printf %s "$T" > ~/.config/homelab/linear-token && chmod 600 ~/.config/homelab/linear-token; unset T
 ```
 
+Gdy powstanie aplikacja Linear „Agenci homelab”, w tym samym pliku będzie jej token, a odnowi go zadanie `linear-token` ([„Linear: decyzja (T3)”](../secrets/README.md#linear-decyzja-t3), HOM-623).
+
 Kody wyjścia: 2 zła składnia albo nieznana nazwa (status, etykieta, projekt), 3 błąd API lub sieci, 4 brak pliku z kluczem.
 
 ## Koszt kontekstu: karty OKF i strażnik cache (HOM-179)

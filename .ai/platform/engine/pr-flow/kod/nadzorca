@@ -188,6 +188,7 @@ def load_linear():
     loader = SourceFileLoader("linear_mod", LINEAR)
     mod = module_from_spec(spec_from_loader("linear_mod", loader))
     loader.exec_module(mod)
+    mod.ROLA = "Nadzorca"  # not LINEAR_ROLA in the environment: started sessions would inherit it (HOM-623)
     return mod
 
 

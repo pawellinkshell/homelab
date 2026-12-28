@@ -1,0 +1,10 @@
+[Unit]
+Description=Nowy token aplikacji Linear „Agenci homelab”, raz w tygodniu (HOM-623)
+
+[Timer]
+OnCalendar=Mon *-*-* 06:20
+Persistent=true
+Unit=ct103-zadanie@linear-token.service
+
+[Install]
+WantedBy=timers.target
