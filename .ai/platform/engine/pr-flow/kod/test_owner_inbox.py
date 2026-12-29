@@ -54,6 +54,10 @@ class OwnerInboxTest(unittest.TestCase):
         self.m.linear.gql = gql
         self.eval = {}  # HOM-788: PR number → problem; no network in tests
         self.m.eval_problem = lambda n: self.eval.get(n)
+        # shared module object: patched per test, so nothing leaks and nothing reaches GitHub
+        gh = mock.patch.object(self.m.ewaluacja_pr, "_gh", side_effect=self.m.ewaluacja_pr.Blad("no network"))
+        self.gh = gh.start()
+        self.addCleanup(gh.stop)
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -283,7 +287,7 @@ class OwnerInboxTest(unittest.TestCase):
             if n not in prs:
                 raise self.m.ewaluacja_pr.Blad("gh down")
             return {"state": prs[n][0], "labels": [{"name": x} for x in prs[n][1]]}
-        self.m.ewaluacja_pr._gh = gh
+        self.gh.side_effect = gh
 
     def test_class_c_merge_ask_is_swept_as_batched(self):  # HOM-2088 A1
         self.fake_prs({5: ("open", ["klasa:C"])})
