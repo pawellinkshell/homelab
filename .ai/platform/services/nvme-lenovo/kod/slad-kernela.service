@@ -1,0 +1,17 @@
+[Unit]
+Description=Ślad dziennika kernela na dysku HDD, poza systemowym NVMe (HOM-2082)
+RequiresMountsFor=/mnt/szybki
+
+[Service]
+ExecStart=/usr/local/sbin/slad-kernela
+Restart=always
+RestartSec=10
+OOMScoreAdjust=-900
+ProtectSystem=strict
+ReadWritePaths=/mnt/szybki
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

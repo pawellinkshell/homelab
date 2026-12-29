@@ -1351,6 +1351,16 @@ class Report(Base):
         self.o.DOKUMENTY_FF_PLIK = os.path.join(self.tmp, "brak.json")
         self.assertIsNone(self.o.dokumenty_ff(NOW))
 
+    def test_reconciliation_line_fresh_old_broken_or_missing(self):   # HOM-1233
+        self.o.RECONCILIATION_FILE = os.path.join(self.tmp, "reconciliation.json")
+        self.assertEqual(self.o.raport(self.db, NOW)["message"], "Brak nowej poczty.")
+        stale = "🔁 Paragony: brak świeżego uzgodnienia"
+        for data, line in (({"ts": NOW - 35 * 3600, "report": "🔁 Paragony: różnice: 2"}, "🔁 Paragony: różnice: 2"),
+                           ({"ts": NOW - 37 * 3600, "report": "🔁 Paragony: różnice: 2"}, stale),
+                           ({"ts": NOW}, stale), ([], stale)):
+            self.o.zapisz_json(self.o.RECONCILIATION_FILE, data)
+            self.assertEqual(self.o.raport(self.db, NOW)["message"], "Brak nowej poczty.\n\n" + line, data)
+
     def test_send_and_daily_schedule(self):
         self.fill()
         pisz(os.path.join(self.tmp, "ha.webhook"), "http://192.168.51.11/api/webhook/abc\n")

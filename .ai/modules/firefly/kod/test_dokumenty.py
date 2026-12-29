@@ -167,6 +167,27 @@ class Scans(unittest.TestCase):
                     dict(scan(), plik="poczta-x.eml")):
             self.assertFalse(d.valid_entry(bad), bad)
 
+    def test_two_receipts_of_one_document_link_two_transactions(self):   # HOM-1246
+        second = dict(scan(kwota=190.0, sklep="pizzeria"), plik="paragon-1000586")
+        self.assertTrue(d.valid_entry(second))
+        self.assertFalse(d.valid_entry(dict(second, plik="paragon-1000587")))
+        url = d.doc_url(586)
+        # the first receipt is linked already: its link must not count as the second one's
+        txs = [tx(1, "2026-11-15", 231.45, "WILMAT", url=url), tx(2, "2026-11-15", 190.0, "PIZZERIA")]
+        state = {}
+        written = []
+        d.run(datetime.date(2026, 11, 16), queue=[scan(), second], state=state, ff_token="f", pl_token="p",
+              fetch=lambda *a: txs, find=None, write=lambda t, u, _: written.append((t["id"], u)),
+              list_docs=lambda *a, **kw: ([], {}, None))
+        self.assertEqual({k: r["tx"] for k, r in state["wpisy"].items()}, {"paragon-586": "1", "paragon-1000586": "2"})
+        self.assertEqual(written, [("2", url)])
+
+    def test_paperless_field_never_links_a_receipt_of_a_shared_document(self):   # HOM-1246
+        recs = {"paragon-586": {"zrodlo": "skan", "dokument": 586, "status": "polaczono", "tx": "1"},
+                "paragon-1000586": {"zrodlo": "skan", "dokument": 586, "status": "do-decyzji"}}
+        self.assertFalse(d.mark_linked({"wpisy": recs}, {586: "1"}))
+        self.assertEqual(recs["paragon-1000586"]["status"], "do-decyzji")
+
     def test_shop_word_matches_polish_bank_text(self):
         txs = [tx(1, "2026-11-15", 231.45, "Sklep Ogólny"), tx(2, "2026-11-16", 231.45, "WILMAT Kraków")]
         self.assertEqual(d.match(scan(), txs)[0]["id"], "2")
