@@ -1,0 +1,11 @@
+[Unit]
+Description=Systemowy NVMe bez APST i ASPM L1 (HOM-2082, panika 28.12.2026)
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'echo 0 > /sys/class/nvme/nvme0/power/pm_qos_latency_tolerance_us && echo 0 > /sys/class/nvme/nvme0/device/link/l1_aspm'
+ExecStop=/bin/sh -c 'echo 100000 > /sys/class/nvme/nvme0/power/pm_qos_latency_tolerance_us && echo 1 > /sys/class/nvme/nvme0/device/link/l1_aspm'
+
+[Install]
+WantedBy=multi-user.target

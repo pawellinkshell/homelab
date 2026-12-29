@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""Copy the kernel log to the HDD as it happens, so it survives the loss of the system NVMe (HOM-2082).
+
+The process is locked in RAM and keeps its file open, so after start it reads nothing from the
+system disk. Every batch is on the disk when the write returns (O_DSYNC). Nothing is printed in
+the loop: journald dies together with the system disk.
+"""
+import ctypes
+import errno
+import os
+import select
+import sys
+import time
+
+MOUNT = "/mnt/szybki"
+DIR = MOUNT + "/.slad-kernela"   # 0700: not readable from CT 106, which mounts this disk
+LOG = DIR + "/kernel.log"
+MAX_BYTES = 20 * 1024 * 1024     # one older file is kept as kernel.log.1
+ALIVE = 60                       # s of silence before a heartbeat line (last time the host was up)
+
+
+def stamp():
+    # UTC: localtime() would stat /etc/localtime, on the disk that may be gone
+    return b"%04d-%02d-%02dT%02d:%02d:%02dZ " % time.gmtime()[:6]
+
+
+def read_batch(kmsg, limit=500):
+    """All records waiting in a non-blocking /dev/kmsg, one stamped line each."""
+    out = []
+    while len(out) < limit:
+        try:
+            record = os.read(kmsg, 8192)
+        except BlockingIOError:
+            break
+        except OSError as e:
+            if e.errno != errno.EPIPE:  # EPIPE: the ring buffer overwrote unread records
+                raise
+            out.append(stamp() + b"# records lost\n")
+            continue
+        if not record:
+            break
+        out.append(stamp() + record.split(b"\n", 1)[0] + b"\n")  # drop the key=value lines
+    return b"".join(out)
+
+
+def open_log(path=LOG, max_bytes=MAX_BYTES):
+    if os.path.exists(path) and os.path.getsize(path) >= max_bytes:
+        os.replace(path, path + ".1")
+    return os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_DSYNC, 0o600)
+
+
+def main():
+    if not os.path.ismount(MOUNT):
+        sys.exit(f"{MOUNT} is not mounted: a log on the system disk would be lost with it")
+    os.makedirs(DIR, mode=0o700, exist_ok=True)
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.mlockall(1 | 2):  # MCL_CURRENT | MCL_FUTURE
+        sys.exit("mlockall: " + os.strerror(ctypes.get_errno()))
+    kmsg = os.open("/dev/kmsg", os.O_RDONLY | os.O_NONBLOCK)  # starts at the oldest record
+    log = open_log()
+    os.write(log, stamp() + b"# start\n")
+    while True:
+        ready = select.select([kmsg], [], [], ALIVE)[0]
+        data = read_batch(kmsg) if ready else stamp() + b"# alive\n"
+        if not data:
+            continue
+        os.write(log, data)
+        if os.fstat(log).st_size >= MAX_BYTES:
+            os.close(log)
+            log = open_log()
+
+
+if __name__ == "__main__":
+    main()
