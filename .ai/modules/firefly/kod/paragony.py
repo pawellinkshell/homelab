@@ -131,6 +131,9 @@ CREATE TABLE IF NOT EXISTS opcje (     -- HOM-1247, per receipt
 # HOM-532: NULL (same currency) | firefly | nbp | nbp-ready (bank amount known, the owner has not
 # sent it yet, HOM-1232) | nbp-final (no payment within KOREKTA_DNI)
 KOLUMNY = {"wyslane": {"kurs_zrodlo": "TEXT"}}
+# A receipt key is the Paperless document id, + n * KEY_STEP for the next receipts of the same
+# document (HOM-1246; written by paragony_krok.py of the Paperless stack).
+KEY_STEP = 1_000_000
 blokada = threading.Lock()
 poza_granica = set()              # (receipt, grosze) already logged as off the NBP bound
 
@@ -1107,7 +1110,7 @@ def strona_paragonu(db, dbp, doc_id, host):
            if os.path.exists(os.path.join(ZDJECIA, f"{doc_id}.jpg")) else "<p class=m>Zdjęcie jeszcze nie gotowe.</p>")
     tresc = (f"<p><a href='{PREFIX}/'>← Paragony</a></p>"
              f"<h1>{html.escape(rec.get('sklep') or '?')} · {data_paragonu(rec):%d.%m.%Y} · {html.escape(zl(rec.get('suma_gr') or 0))}</h1>"
-             f"<p><a href='{l['paperless']}/documents/{doc_id}/details'>dokument w Paperless</a> · {firefly_}"
+             f"<p><a href='{l['paperless']}/documents/{doc_id % KEY_STEP}/details'>dokument w Paperless</a> · {firefly_}"
              f" · <a href='{l['spliit']}/'>Spliit</a></p>{ostrz}"
              f"<div class=uklad><div class=zdj>{zdj}</div><div class=poz><table id=pozycje></table>"
              "<div class=suma><div id=podsumowanie></div><p><button class=d id=zapisz>Zapisz wybór</button> "
