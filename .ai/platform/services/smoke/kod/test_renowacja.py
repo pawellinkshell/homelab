@@ -42,6 +42,28 @@ class NoLiveCalls(unittest.TestCase):
             r.drift_states()
 
 
+class AppToken(unittest.TestCase):
+    """HOM-623 A1, A2: Bearer and the role signature only with the OAuth app token."""
+
+    def sent(self, token):
+        reqs = []
+
+        def urlopen(req, timeout):
+            reqs.append(req)
+            return io.BytesIO(b'{"data": {"commentCreate": {"success": true}}}')
+        with tempfile.NamedTemporaryFile("w") as f, mock.patch.object(r, "LINEAR_TOKEN", f.name), \
+                mock.patch.object(r.urllib.request, "urlopen", urlopen):
+            f.write(token)
+            f.flush()
+            r.linear_comment("id", "b")
+        return reqs[0].get_header("Authorization"), json.loads(reqs[0].data)["variables"]["i"]
+
+    def test_header_and_signature(self):
+        self.assertEqual(self.sent("lin_api_x"), ("lin_api_x", {"issueId": "id", "body": "b"}))
+        self.assertEqual(self.sent("lin_oauth_y"), (
+            "Bearer lin_oauth_y", {"issueId": "id", "body": "b", "createAsUser": "Renowacja"}))
+
+
 def commit(sha, msg, bot=True):
     who = r.BOT if bot else "pawellinkshell"
     return {"sha": sha, "author": {"login": who}, "commit": {"message": msg, "author": {"name": who}}}

@@ -143,7 +143,7 @@ services:
   # `poczta`. Logowanie: plik ./webmail/sekrety/webmail.passwd (skrypt ./webmail-haslo).
   # Sieć `webmail` jest osobna: kontenery mbsync i odsiewu nie widzą Dovecota.
   dovecot:
-    image: dovecot/dovecot:2.4.5@sha256:6b9904b24238f93539a54e409a0b93afe19fe03775844102a17b45a79e2d4ff5
+    image: dovecot/dovecot:2.4.5@sha256:9d18926dae1304cc7daff288c62bb85dbb438375bfa52ee025c47d6eed1863bd
     container_name: poczta-dovecot
     user: "1000:1000"  # vmail w obrazie; ten sam uid co pliki Maildir
     read_only: true
@@ -165,7 +165,7 @@ services:
     restart: unless-stopped
 
   webmail:
-    image: roundcube/roundcubemail:1.7.7-fpm-alpine@sha256:bd988bc23157822939bb051b92ef91b66b7c066f47ff061dd598dff70f0bba3d
+    image: roundcube/roundcubemail:1.7.7-fpm-alpine@sha256:8998e63ac0bc30c59a0ae89672b29f346500900dda9eec43ff9c17aa9120f844
     container_name: poczta-webmail
     depends_on:
       - dovecot
@@ -190,7 +190,7 @@ services:
     restart: unless-stopped
 
   webmail-www:
-    image: nginx:1.31.11-alpine@sha256:05bbdd396baa23e1a0d84ea5d8794b5fc2ff3f1039570159041fd859d7fec96e
+    image: nginx:1.31.11-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
     container_name: poczta-webmail-www
     depends_on:
       - webmail

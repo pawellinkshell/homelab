@@ -392,6 +392,25 @@ class NeverInstalled(unittest.TestCase):  # HOM-1379
                                  "README.md", "test_automerge.py", "dane-testowe/x.json")]
         self.assertEqual(self.run_fake(["do-wdrożenia"], paths, ["--uzgodnij"]), "#7 -do-wdrożenia")
 
+    def test_repo_run_scripts_outside_pr_flow_do_not_hold_the_label(self):  # HOM-2036 A2
+        e = ".ai/platform/engine/"
+        repo = [e + x for x in (
+            "langfuse/kod/langfuse-import", "langfuse/kod/langfuse-zrodla", "ledger/kod/zdarzenia-hostow",
+            "orca/kod/przebieg", "orca/kod/silnik.py", "tokens/kod/baseline.py", "tokens/kod/handoff-cost",
+            "tokens/kod/session-cost", "checks/kod/isolation_known.json")]
+        for p in repo:
+            self.assertTrue((HERE.parents[4] / p).is_file(), p)
+        pr = {"state": "MERGED", "headRefOid": SHA, "labels": [{"name": "do-wdrożenia"}]}
+        ok = {"components": [{"name": "tokens", "state": "ok"}]}  # langfuse, ledger, orca: no evidence needed
+
+        def label(*paths):
+            return pe.desired(pr, [f(p) for p in paths], [], [], drift=ok).get("wdrozenie", {"do-wdrożenia"})
+        self.assertEqual(label(e + "tokens/kod/task-cost", *repo), {"wdrożone"})
+        self.assertEqual(label(*repo), set())  # nothing to deploy
+        for p in ("langfuse/kod/langfuse-czytnik", "orca/kod/codex-requirements.toml", "tokens/kod/new-script",
+                  "ledger/kod/silnik.py"):  # an installed copy, an unlisted file, a listed name in another unit
+            self.assertEqual(label(e + "tokens/kod/task-cost", e + p), {"do-wdrożenia"}, p)
+
     def test_hand_copied_file_outside_the_manifest_still_waits(self):  # HOM-2021 A2
         pr = {"state": "MERGED", "headRefOid": SHA, "labels": [{"name": "do-wdrożenia"}]}
         ok = {"components": [{"name": "pr-flow", "state": "ok"}]}

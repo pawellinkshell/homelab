@@ -44,5 +44,12 @@ pct exec 109 -- systemctl enable --now panel-3001.service
 
 ## Zmiany
 
+- Reguła panelu admina (`ct/panel-3000.service`): po scaleniu właściciel, root na `pve`. Bez restartu jednostki, reguła cały czas zostaje:
+
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/pawellinkshell/homelab/main/.ai/infra/compute/krytyczne/kod/ct/panel-3000.service | pct exec 109 -- tee /etc/systemd/system/panel-3000.service >/dev/null
+  pct exec 109 -- systemctl daemon-reload
+  ```
+
 - Konfiguracja aktualizacji: `ssh pve-op deploy-diff unattended-upgrades`, potem `deploy unattended-upgrades` (cel `109` w `manifest.json`).
 - Pliki z `ct/setup.sh`: ponowne uruchomienie kroku 1.

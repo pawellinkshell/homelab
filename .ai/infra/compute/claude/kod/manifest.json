@@ -77,6 +77,11 @@
       "mode": "0644"
     },
     {
+      "src": "ct103-zadanie-higiena.conf",
+      "dest": "/etc/systemd/system/ct103-zadanie@higiena.service.d/etykiety.conf",
+      "mode": "0644"
+    },
+    {
       "src": "ct103-zadanie-zdarzenia-hostow-docker-op.conf",
       "dest": "/etc/systemd/system/ct103-zadanie@zdarzenia-hostow.service.d/docker-op.conf",
       "mode": "0644"
@@ -156,6 +161,14 @@
       "mode": "0644",
       "enable": [
         "ct103-tokeny-claude.timer"
+      ]
+    },
+    {
+      "src": "ct103-linear-token.timer",
+      "dest": "/etc/systemd/system/ct103-linear-token.timer",
+      "mode": "0644",
+      "enable": [
+        "ct103-linear-token.timer"
       ]
     }
   ]

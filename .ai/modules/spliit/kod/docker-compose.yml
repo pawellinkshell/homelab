@@ -6,7 +6,7 @@
 name: spliit
 services:
   db:
-    image: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
     environment:
       POSTGRES_DB: spliit
       POSTGRES_USER: spliit
@@ -57,7 +57,7 @@ services:
   # and serves receipt photos from ./paragony, also for next/image (see nakladka/nginx.conf).
   # Own port: LAN works even when the Tailscale node is logged out or restarting.
   nakladka:
-    image: nginx:1.31.11-alpine@sha256:05bbdd396baa23e1a0d84ea5d8794b5fc2ff3f1039570159041fd859d7fec96e
+    image: nginx:1.31.11-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
     depends_on:
       - app
     ports:

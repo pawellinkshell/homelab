@@ -4,7 +4,7 @@ description: Hygiene review: .ai/platform/engine/higiena/kod scan (duplicates, o
 domain: agent-factory
 code_refs: [.ai/platform/engine/higiena/kod/higiena, .ai/platform/engine/higiena/kod/test_higiena.py, .ai/infra/compute/claude/kod/ct103-higiena.timer, .ai/platform/engine/higiena/kod/po_scaleniu.py, .ai/platform/engine/higiena/kod/test_po_scaleniu.py, .ai/platform/engine/orca/kod/promocja-uwag, .ai/platform/engine/orca/kod/test_promocja_uwag.py, .ai/orca/workflows/promocja-uwag.yaml]
 docs: [.ai/platform/standards/handoff/README.md, .ai/infra/compute/claude/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-23T22:21:12Z}
+generated: {by: claude-code/homelab, at: 2026-12-25T18:03:21Z}
 stale_after: "2027-02-21"
 ---
 # Hygiene review
@@ -14,6 +14,7 @@ Part of [owner-loop](owner-loop.md) (what runs around the owner without a sessio
 ## Facts
 - Hygiene review (HOM-405): `.ai/platform/engine/higiena/kod/higiena cykl` (timer `ct103-higiena` daily 07:10; due after 7 days or 10 merged PRs) scans with fixed rules (duplicate code in scripts/+deploy/ except byte-identical mirrors, files no other file names, OKF cards past `stale_after`, glossary name conflicts), sends candidates to the Orca workflow `higiena` (Sonnet), creates ONE Linear issue (project Dark factory) from the confirmed list, none when empty, and writes `factory.hygiene.reported` (the issue's HYGIENE_REPORT; key `skan`; data skan, sha, kandydaci, potwierdzone, rodzaje, run). Read-only: fixes are separate issues. State `~/.local/state/homelab/higiena.json`; `skanuj` / `cykl --proba` start nothing. The run's text = last `HYGIENE:` message, read by `rejestr.last_marked` in `.ai/platform/engine/orca/kod/rejestr.py` (HOM-631, HOM-659, as [pr-review](pr-review.md)).
 - Engine (HOM-659, Orca only since HOM-1325; `HIGIENA_SILNIK` is gone): `cykl` starts the workflow `higiena` via `.ai/platform/engine/orca/kod/rejestr.py` and reads the run back with `rejestr.find_run` (None when there is no such run, `RuntimeError` for other registry errors; shared with `promocja-uwag`, HOM-1898); run text = `rejestr.last_marked(run, "HYGIENE:")`.
+- GitHub: the whole job runs with `~/.config/homelab/github-etykiety.env` (PR write for labels, no Contents) and cannot see `~/.config/gh` (HOM-1960, card [secrets](secrets.md)); a new step that needs more GitHub rights fails with 403.
 
 ## Review findings promotion (HOM-684)
 - `.ai/platform/engine/orca/kod/promocja-uwag`, fourth step of `ct103-zadanie higiena` (no timer of its own; job exit = worst of the four). `cykl` runs once per ISO week on the previous week: FAIL rows of review markers (`orca-pr-review`, `-b`; the pre-Orca marker no longer counts, HOM-1636) by trusted authors (env `PROMOCJA_AUTORZY`), grouped by row id letter + matrix type without a model, counted in distinct PRs (PRs come from `gh pr list --search updated:` day slices; a slice with 500 hits is halved down to one second, a full second fails; HOM-1901). No group in 3+ PRs = no run. Else Orca workflow `promocja-uwag` (Sonnet, read-only) answers `PROMOCJA:` + JSON and the script creates ONE Linear issue (project Dark factory, key `promocja-uwag:<week>`). A failed run is not retried that week (exit 1). State `~/.local/state/homelab/promocja-uwag.json` (env `PROMOCJA_STAN`). `podsumowanie [--od --do]` and `cykl --proba` write nothing.

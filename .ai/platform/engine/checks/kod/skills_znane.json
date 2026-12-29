@@ -9,7 +9,6 @@
   "ezviz-proxy/go2rtc-update-check:returns": "HOM-1989: no Returns phrase in the description yet; add it when a PR changes the skill",
   "ezviz-proxy/image-rebuild:returns": "HOM-1989: no Returns phrase in the description yet; add it when a PR changes the skill",
   "filebrowser/apply-config:returns": "HOM-1989: no Returns phrase in the description yet; add it when a PR changes the skill",
-  "firefly/bank-balance-mismatch:returns": "HOM-1989: no Returns phrase in the description yet; add it when a PR changes the skill",
   "firefly/bank-consent:returns": "HOM-1989: no Returns phrase in the description yet; add it when a PR changes the skill",
   "firefly/cash-flow-report:returns": "HOM-1989: no Returns phrase in the description yet; add it when a PR changes the skill",
   "firefly/category-rules:returns": "HOM-1989: no Returns phrase in the description yet; add it when a PR changes the skill",

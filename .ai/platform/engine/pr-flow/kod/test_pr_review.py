@@ -1184,7 +1184,7 @@ class PrReviewTest(unittest.TestCase):
         self.env["MERGE_GUARD_UI_ENV_FILE"] = str(guard)
         r = self.start("--drugi")
         self.assertEqual(r.returncode, 6, r.stdout + r.stderr)
-        self.assertIn("merge-guard", r.stderr)
+        self.assertIn("nothing was started", r.stderr)
         self.assertFalse((self.tmp / "posted.json").exists())
         self.assertEqual(self.start().returncode, 0)  # the first review is not affected
         self.assertEqual(self.start("--drugi", "--owner-approved").returncode, 0)
@@ -1195,6 +1195,46 @@ class PrReviewTest(unittest.TestCase):
         (self.tmp / "orca-runs" / (ORCA_ID + ".json")).unlink()
         guard.write_text("SHADOW_MODE=all\n")
         self.assertEqual(self.start("--drugi").returncode, 0)
+
+    def refused_b(self, *files):
+        """stderr of a refused hand-run `--drugi` for a PR with these files (files API entries)."""
+        guard = self.tmp / "merge-guard"
+        guard.write_text("")
+        self.env["MERGE_GUARD_UI_ENV_FILE"] = str(guard)
+        (self.tmp / "renames").write_text("".join(json.dumps(f) + "\n" for f in files))
+        r = self.start("--drugi")
+        self.assertEqual(r.returncode, 6, r.stdout + r.stderr)
+        self.assertFalse((self.tmp / "posted.json").exists())
+        return r.stderr
+
+    def test_hom2069_refusal_for_class_b_names_no_order(self):
+        """HOM-2069 A1: merge-guard starts both reviews in one step, not one after the other."""
+        err = self.refused_b({"filename": ".ai/platform/engine/pr-flow/kod/pr-review", "status": "modified"})
+        self.assertNotIn("after the first", err)
+        self.assertIn("Wait for the commit status `Orca review B`", err)
+
+    def test_hom2069_refusal_for_class_a_and_c_names_no_status(self):
+        """HOM-2069 A2: merge-guard sets no `Orca review B` on class A or C, so nobody waits for it."""
+        for cls, f in (("A", {"filename": "README.md", "status": "modified"}),
+                       ("C", {"filename": "CLAUDE.md", "status": "modified"}),
+                       ("C", {"filename": "README.md", "status": "removed"})):
+            with self.subTest(f=f):
+                err = self.refused_b(f)
+                self.assertIn("this PR is class %s" % cls, err)
+                self.assertIn("only to class B", err)
+                self.assertNotIn("Wait", err)
+                self.assertNotIn("Orca review B", err)
+
+    def test_hom2069_refusal_with_unreadable_class_still_refuses(self):
+        """HOM-2069: no file list, so the message claims no class; the refusal stays."""
+        (self.tmp / "renames").mkdir()  # the fake gh fails on it
+        guard = self.tmp / "merge-guard"
+        guard.write_text("")
+        self.env["MERGE_GUARD_UI_ENV_FILE"] = str(guard)
+        r = self.start("--drugi")
+        self.assertEqual(r.returncode, 6, r.stdout + r.stderr)
+        self.assertIn("only to class B", r.stderr)
+        self.assertNotIn("this PR is class", r.stderr)
 
     def test_second_review_result_own_marker(self):
         rec = run_rec()

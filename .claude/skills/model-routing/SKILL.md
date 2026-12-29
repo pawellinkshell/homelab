@@ -63,7 +63,7 @@ Pick the row by what the step does, not by who runs it. Effort is `medium` every
 
 A new agent step picks its row here first.
 
-**Fallback:** after a model change, run the agent regression tests (`.ai/platform/engine/agent-eval/kod/README.md`) and compare result and cost with the previous run; a step type that gets worse goes back to the stronger model and its row records the date, HOM-xx and the numbers. Whether a failed check may be retried on a stronger model is open in HOM-1909.
+**Fallback:** after a model change, run the agent regression tests (`.ai/platform/engine/agent-eval/kod/README.md`) and compare result and cost with the previous run; a step type that gets worse goes back to the stronger model and its row records the date, HOM-xx and the numbers. A stronger model counts as new information: a step that failed a check may be repeated on it once per step, with the failure output in its prompt, never to replace a review FAIL on the same SHA (Clean Agent M7, HOM-1909).
 
 ## Output
 
