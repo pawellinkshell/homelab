@@ -30,7 +30,7 @@ The deterministic half of three spec-kit/OpenSpec patterns, outside the review p
    so every PR meets it in pr-review.
 5. Deploy command (HOM-749): a PR that changes a file (not `*.md`) under `deploy/<x>/` (or
    `.ai/modules/<x>/kod/`, HOM-1253) where x is a stack (`stosy`) or a component (`komponenty`) of `.ai/platform/engine/pr-flow/kod/klasy.json` names
-   `app-deploy <x>` or `deploy <x>` in its body (changed `test_*.py` files alone need no
+   `app-deploy <x>`, `deploy <x>` or `wdroz.py <x>` in its body (changed `test_*.py` files alone need no
    command, HOM-784). Only a file that the unit's `manifest.json` installs (`files[].src`, main's
    and the PR's lines) counts, and only when its content changed; a unit without a manifest counts
    whole (HOM-2038). The smoke test is the reviewer's call.
@@ -590,6 +590,7 @@ def delta_findings(texts, files, diff=None, card_texts=None):
 STACK_PATH = re.compile(r"(?:deploy/([A-Za-z0-9_.-]+)|\.ai/(?:modules|platform/engine|platform/services|infra/updates|infra/compute)/([A-Za-z0-9_.-]+)/kod)/")
 
 
+WDROZ = r"(?<![\w-])wdroz\.py(?:\s+--[\w-]+)*\s+%s(?![\w-])"  # deploys stacks and components (HOM-2038)
 MANIFEST = "/manifest.json"
 MANIFEST_SRC = re.compile(r'"src"\s*:\s*"([^"]+)"')
 
@@ -654,7 +655,7 @@ def deploy_findings(texts, files, klasy, diff=None):
         else:
             continue
         seen.add(name)
-        if not re.search(pat % re.escape(name), body, re.I):
+        if not re.search(pat % re.escape(name) + "|" + WDROZ % re.escape(name), body, re.I):
             out.append("E: deploy command missing: PR changes %s %s but the body names no `%s %s`"
                        % (kind, name, cmd, name))
     return out
