@@ -190,7 +190,7 @@ TEST=$(docker compose exec -T paragony python /app/paragony.py grupa-testowa)
 docker compose exec paragony python /app/paragony.py kontrakt
 ```
 
-Testy: `python3 .ai/modules/firefly/kod/test_paragony.py` i `python3 .ai/modules/firefly/kod/test_split_engine.py` (test złoty: wynik równy staremu wzorowi).
+Testy: `python3 .ai/modules/firefly/kod/test_paragony.py`, `python3 .ai/modules/firefly/kod/test_reconciliation.py` i `python3 .ai/modules/firefly/kod/test_split_engine.py` (test złoty: wynik równy staremu wzorowi).
 
 ## Kopia zapasowa
 
@@ -203,7 +203,7 @@ Renovate otwiera PR z nową wersją obrazów (`renovate.json`: tagi `version-X.Y
 ## Wdrożenie od zera
 
 1. `/opt/firefly` z właścicielem 1000 (z `pve`: `pct exec 101 -- install -d -o 1000 -g 1000 /opt/firefly`).
-2. Skopiuj `docker-compose.yml`, `cron.py`, `eb_sync.py`, `dokumenty.py`, `kredyty.py`, `loans_page.py`, `summary.py`, `paragony.py`, `paragony.js`, `split_engine.py`, `nakladka/`, `ts-config/serve.json`. Załóż katalogi jako użytkownik 1000, zanim ruszy `docker compose up`: `mkdir -p pgdata importer/eb/run ts-state stan/nakladka stan/paragony stan/loans/page /opt/pub/firefly` (755) i `mkdir -m 700 -p importer/eb/base`, a potem `chmod 700 stan/loans`: w nim leży `terms.json`, a `nakladka` dostaje tylko podkatalog `page` (755, `notes.txt` 644). Gdy brakuje pliku `eb_sync.py` albo katalogu `stan`, Docker tworzy je sam jako katalogi `root` i `bank-sync` nie działa (ten sam błąd co przy `eb-private.pem`).
+2. Skopiuj `docker-compose.yml`, `cron.py`, `eb_sync.py`, `dokumenty.py`, `kredyty.py`, `loans_page.py`, `summary.py`, `paragony.py`, `paragony.js`, `split_engine.py`, `reconciliation.py`, `nakladka/`, `ts-config/serve.json`. Załóż katalogi jako użytkownik 1000, zanim ruszy `docker compose up`: `mkdir -p pgdata importer/eb/run ts-state stan/nakladka stan/paragony stan/loans/page /opt/pub/firefly` (755) i `mkdir -m 700 -p importer/eb/base`, a potem `chmod 700 stan/loans`: w nim leży `terms.json`, a `nakladka` dostaje tylko podkatalog `page` (755, `notes.txt` 644). Gdy brakuje pliku `eb_sync.py` albo katalogu `stan`, Docker tworzy je sam jako katalogi `root` i `bank-sync` nie działa (ten sam błąd co przy `eb-private.pem`).
 3. `.env` (600) według `.env.example`, w tym `FIREFLY_AUTOIMPORT_SECRET`; `docker compose up -d`.
 4. Zarejestruj pierwsze konto, ustaw PLN jako walutę główną, wystaw tokeny i wpisz je do obu plików `.env`.
 5. Banki: właściciel podłącza każdy bank w importerze, `bank-sync` zapisuje definicję sam przy następnym przebiegu (sekcja „Dzienne pobieranie z banków”). Bez definicji `bank-sync` działa i nic nie pobiera.
@@ -517,6 +517,24 @@ Zasady:
 - Paragon z udziałem partnerki dostaje w Firefly III tag `wspólne z partnerką` na połączonej transakcji (od razu albo do 10 minut po połączeniu paragonu z transakcją). Z tego tagu korzysta raport „Wspólne wydatki według kategorii”.
 - Partnerka widzi wydatek i zdjęcie paragonu w Spliit ([https://rozliczenia.tail5ef6d5.ts.net](https://rozliczenia.tail5ef6d5.ts.net), przez Tailscale). Strony Paragony nie widzi.
 - Co godzinę strona sprawdza w osobnej grupie testowej, czy Spliit dalej przyjmuje wydatki tak samo (po aktualizacji Spliit). Wynik widać w Gatusie („Paragony → Spliit”). Czerwony = wysyłka do Spliit może nie działać.
+
+#### Nocne uzgodnienie
+
+Raz dziennie po 06:00 (po pobraniu banków) kontener `paragony` uruchamia [`reconciliation.py`](reconciliation.py) ([HOM-1233](https://linear.app/pawel-linkshell-homelab/issue/HOM-1233)). Skrypt sprawdza każdy paragon wysłany do Spliit:
+
+- czy wydatek w Spliit ma kwotę, płatnika i podział takie, jak wysłała strona (albo takie, jak przyjęte przyciskiem **Przyjmij zmianę**),
+- czy paragon nie zmienił się po wysyłce (nowy odczyt, wybór zapisany bez wysłania); przy obcej walucie porównuje tylko sumę w tej walucie,
+- czy suma paragonu zgadza się z połączoną transakcją w Firefly.
+
+Skrypt tylko czyta: niczego nie zmienia w Spliit ani w Firefly. Różnice z odnośnikami widzisz nad listą paragonów, a w stopce dziennego raportu poczty na telefonie jest jedna linia „🔁 Paragony: …” bez kwot. Różnicę usuwasz na stronie paragonu: **Popraw w Spliit**, a potem **Przyjmij zmianę** albo **Nadpisz w Spliit**.
+
+„Brak świeżego uzgodnienia” znaczy, że od 36 godzin żadne uzgodnienie nie doszło do końca (np. Spliit nie odpowiadał). Powód jest w logu kontenera, a uzgodnienie możesz uruchomić sam w CT 101:
+
+```bash
+cd /opt/firefly && docker compose exec paragony python /app/reconciliation.py
+```
+
+Wynik zostaje w CT 101, w `stan/paragony/reconciliation.json`.
 
 #### Spliit na panelu
 

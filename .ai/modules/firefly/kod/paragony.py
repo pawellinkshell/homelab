@@ -36,6 +36,9 @@ the test photo through /_next/image. The result is /stan/kontrakt.json; /zdrowie
 only while the last test passed (Gatus → Homepage), so a Spliit update that changes the
 contract shows up red.
 
+Nightly reconciliation (HOM-1233): the background loop starts reconciliation.py once a day; the list
+page shows its result from /stan/reconciliation.json.
+
 Usage: paragony.py [serwer] | kontrakt | grupy | grupa-testowa | wyslij DOKUMENT
 """
 import datetime
@@ -49,6 +52,7 @@ import secrets
 import shutil
 import sqlite3
 import struct
+import subprocess
 import sys
 import threading
 import time
@@ -105,6 +109,8 @@ CO_ILE_GRUPY = 300                # s between group summaries for the Homepage t
 NA_STRONE = 100                   # expenses per groups.expenses.list page
 MAX_STRON = 50                    # pages per group (5000 expenses)
 TEST_WAZNY = 3 * 3600             # s: an older passed test makes /zdrowie red as well
+RECONCILIATION_HOUR = 6           # local time: after the bank pull (05:30), before the phone report (07:00)
+RECONCILIATION_MAX_AGE = 36 * 3600   # s; the same limit in odsiew.py of poczta
 TEST_ZDJECIE = "test-paragony-0000000000000000.png"
 NOTATKA_MAX = 5000
 TIMEOUT = 30
@@ -142,7 +148,8 @@ CREATE TABLE IF NOT EXISTS cards (     -- HOM-1248: whose card, from the last co
 # Columns added later; baza() adds the missing ones to an existing store.
 # HOM-532: NULL (same currency) | firefly | nbp | nbp-ready (bank amount known, the owner has not
 # sent it yet, HOM-1232) | nbp-final (no payment within KOREKTA_DNI)
-# HOM-1234: snapshot = JSON {"sent": the `wyslano` it belongs to, "state": amount_state() last written}
+# HOM-1234: snapshot = JSON {"sent": the `wyslano` it belongs to, "state": amount_state() last written,
+# "accepted": the state in Spliit the owner accepted since (HOM-1233), if any}
 KOLUMNY = {"wyslane": {"kurs_zrodlo": "TEXT", "snapshot": "TEXT"}}
 # A receipt key is the Paperless document id, + n * KEY_STEP for the next receipts of the same
 # document (HOM-1246; written by paragony_krok.py of the Paperless stack).
@@ -783,7 +790,7 @@ def accept_change(db, doc_id, w, recorded, current, ona):
         # kurs_zrodlo NULL: the accepted amount is final, korekty_walut stops looking for the bank's one
         db.execute("UPDATE wyslane SET stan = 'wyslano', kwota_gr = ?, ja_gr = ?, partnerka_gr = ?, wyslano = ?,"
                    " blad = NULL, kurs_zrodlo = NULL, snapshot = ? WHERE dokument = ?",
-                   (kwota, kwota - share, share, sent, json.dumps({"sent": sent, "state": recorded}), doc_id))
+                   (kwota, kwota - share, share, sent, json.dumps({"sent": sent, "state": recorded, "accepted": current}), doc_id))
     return {"wynik": "przyjęto", "kwota": kwota, "partner_share": share}
 
 
@@ -1195,9 +1202,51 @@ def stan_kontraktu():
             f"{html.escape(str(k.get('opis')))}. Wysyłka do Spliit może nie działać.</p>")
 
 
+# --- nightly reconciliation (HOM-1233): written by reconciliation.py, shown here ------------
+
+def load_reconciliation():
+    try:
+        with open(os.path.join(STAN, "reconciliation.json"), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def reconciliation_due(now=None):
+    """No successful run since the last RECONCILIATION_HOUR."""
+    now = now or datetime.datetime.now()
+    last = now.replace(hour=RECONCILIATION_HOUR, minute=0, second=0, microsecond=0)
+    if now < last:
+        last -= datetime.timedelta(days=1)
+    return load_reconciliation().get("ts", 0) < last.timestamp()
+
+
+def run_reconciliation():
+    """A process of its own: reconciliation.py imports this module. A failed run keeps the old file and
+    is tried again in the next round."""
+    script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "reconciliation.py")
+    try:
+        subprocess.run([sys.executable, "-u", script], timeout=900, check=False)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        log(f"reconciliation: {type(e).__name__}")
+
+
+def reconciliation_status(now=None):
+    """The last reconciliation for the list page: differences with links, or that there is no fresh one."""
+    r = load_reconciliation()
+    if (time.time() if now is None else now) - r.get("ts", 0) > RECONCILIATION_MAX_AGE:
+        when = f" (ostatnie {html.escape(r['when'])})" if r else ""
+        return f"<p class=ost>Paragony, Spliit i Firefly: brak świeżego uzgodnienia{when}.</p>"
+    if not r["differences"]:
+        return f"<p class=m>Uzgodnienie ze Spliit i Firefly: bez różnic ({html.escape(r['when'])}).</p>"
+    rows = "".join(f"<li><a href='{PREFIX}/{int(d['receipt'])}'>{html.escape(d['shop'])} {html.escape(d['date'])}</a>: "
+                   f"{html.escape('; '.join(d['lines']))}</li>" for d in r["differences"])
+    return f"<p class=ost>Różnice z uzgodnienia ze Spliit i Firefly ({html.escape(r['when'])}):</p><ul>{rows}</ul>"
+
+
 def tlo():
     """Background: contract test hourly, group summary every CO_ILE_GRUPY s, Firefly tags and
-    currency corrections (HOM-532) every CO_ILE_FIREFLY s."""
+    currency corrections (HOM-532) every CO_ILE_FIREFLY s, reconciliation once a day."""
     nastepny_test = nastepne_grupy = 0
     while True:
         if time.time() >= nastepny_test:
@@ -1216,6 +1265,8 @@ def tlo():
                 dbp.close()
         except (Blad, sqlite3.Error, OSError) as e:
             log(f"tło: {type(e).__name__}: {str(e)[:160]}")
+        if reconciliation_due():
+            run_reconciliation()
         time.sleep(CO_ILE_FIREFLY)
 
 
@@ -1277,7 +1328,7 @@ def strona_listy(db, dbp, host):
               + "".join(wiersze) + "</table>") if wiersze else "<p class=m>Brak odczytanych paragonów.</p>"
     return strona("Paragony", "<h1>Paragony</h1><p class=m>Wybierz paragon, zaznacz pozycje wspólne z "
                   f"{html.escape(PARTNERKA)} i wyślij do Spliit. <a href='{PREFIX}/miesiac'>Podsumowanie miesiąca →</a></p>"
-                  + tabela + stan_kontraktu())
+                  + reconciliation_status() + tabela + stan_kontraktu())
 
 
 def strona_paragonu(db, dbp, doc_id, host):
