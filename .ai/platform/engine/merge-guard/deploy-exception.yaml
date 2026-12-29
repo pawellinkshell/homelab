@@ -1,0 +1,6 @@
+policy:
+  none: 'the services run their code straight from the main-ro worktree in CT 103, so there is nothing for pve-op to copy'
+  deployed_by: 'the ct103-zadanie timers and merge-guard itself move main-ro to origin/main and the services restart on a code change; the owner installs a changed unit file as root'
+smoke:
+  stack: merge-guard
+rollback: .ai/platform/engine/merge-guard/kod/README.md
