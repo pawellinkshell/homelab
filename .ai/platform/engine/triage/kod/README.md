@@ -13,3 +13,7 @@ python3 -I .ai/platform/engine/triage/kod/zbierz --bez-stanu
 ```
 
 Testy: `python3 .ai/platform/engine/triage/kod/test_triage.py` (fikstury w `fixtures/`).
+
+## Wycofanie
+
+`git revert` commita w nowym PR. Po scaleniu następny przebieg `triage` bierze poprzednią wersję ze swojego worktree. Na hostach nie ma czego cofać. Zadania już założone w Linearze zostają. Powód braku wdrożenia przez `pve-op`: [`deploy-exception.yaml`](../deploy-exception.yaml).

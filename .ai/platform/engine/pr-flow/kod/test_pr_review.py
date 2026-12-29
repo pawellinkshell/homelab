@@ -591,7 +591,7 @@ class PrReviewTest(unittest.TestCase):
         pr = json.loads((self.tmp / "pr.json").read_text())
         pr["body"] += ("\n\n## Weryfikacja\n\n* A1: `python3 t.py` OK\n\n## Delta karty\n"
                        "- `.ai/okf/orca.md`: Zmienione: opis\n")
-        pr["files"] += [{"path": "deploy/homepage/compose.yaml"}, {"path": ".ai/okf/orca.md"}]
+        pr["files"] += [{"path": ".ai/modules/homepage/kod/docker-compose.yml"}, {"path": ".ai/okf/orca.md"}]
         (self.tmp / "pr.json").write_text(json.dumps(pr))
         card = (PR_REVIEW.parents[5] / ".ai/okf/orca.md").read_text().split("\n")
         at = next(n for n, line in enumerate(card, 1) if line.startswith("domain:"))
@@ -646,15 +646,19 @@ class PrReviewTest(unittest.TestCase):
         self.assertNotIn("E: card delta missing", header)
 
     def test_rename_source_with_a_space_stays_one_path(self):
-        # Review B (#1020, round 10): split on whitespace made `config.md` + `old.yml` of one path.
+        # Review B (#1020, round 10): split on whitespace made two paths of one. The second half
+        # here is an installed file, so a split would ask for its deploy (HOM-2038).
         self.env["PR_REVIEW_DOWODY"] = str(PR_REVIEW.with_name("kryteria-dowody"))
         pr = json.loads((self.tmp / "pr.json").read_text())
         pr["files"].append({"path": "docs/moved.md"})
         (self.tmp / "pr.json").write_text(json.dumps(pr))
-        (self.tmp / "renames").write_text(json.dumps("deploy/homepage/config.md old.yml") + "\n")
+        (self.tmp / "renames").write_text(
+            json.dumps(".ai/okf/orca.md") + "\n" +
+            json.dumps("docs/old .ai/modules/homepage/kod/docker-compose.yml") + "\n")
         self.start()
         header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
-        self.assertIn("E: deploy command missing: PR changes stack homepage", header)
+        self.assertIn("E: card delta missing", header)  # the sources did arrive
+        self.assertNotIn("E: deploy command missing", header)
 
     def test_evidence_rows_kept_when_diff_times_out(self):
         # Review B B3: a failing optional input (here the diff fetch hangs) keeps the other E rows.

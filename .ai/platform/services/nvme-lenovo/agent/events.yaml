@@ -1,0 +1,7 @@
+# Lenovo NVMe events (HOM-2082).
+service: nvme-lenovo
+emits: []
+consumes:
+  - name: integration.pr.merged
+    carrier: origin/main; `ssh pve-op deploy nvme-lenovo` installs the manifest files on its targets
+    producer: agent-factory

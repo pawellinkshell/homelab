@@ -3,7 +3,7 @@ type: Module
 description: Module pytania - stack in CT 101 that gives Home Assistant a Claude conversation agent (fake Ollama API, tool takeovers, daily limit, cost log) and Parakeet speech to text, context voice of home.
 code_refs: [.ai/modules/pytania/kod/**]
 docs: [.ai/modules/pytania/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-25T15:35:42Z}
+generated: {by: claude-code/homelab, at: 2026-12-29T18:23:06Z}
 stale_after: "2027-03-04"
 ---
 # Module: pytania
@@ -21,7 +21,7 @@ Tier 2 module of domain [home](okf:domains/home) (context `voice`, „Asystent g
 - Light rules in the tool prompt (HOM-651/652): claim success only after a read confirms; colour 2000–6535 K from sensor „Barwa <pokój>”; a manual change turns „Światło adaptacyjne <pokój>” off. The sensor lags up to ~7 s (HOM-1262): a read batched after a colour change is dropped to the next round, and a read after a colour change is sent to HA only after 5 s (`ODSWIEZANIE`); an old value is read once more before reporting a failure. HOM-1464: after a colour change a `GetLiveContext` that does not name a „Barwa …” sensor keeps only its `area` (`odczyt_z_czujnikiem`), because a `domain: light` read never returns the colour. HOM-1589: the same split and delay apply after a `HassTurnOn` that lights a lamp (Hue lamps behind a relay join ~5–6 s later), for the first read only (`czeka_na_lampy`): domain `light` in the call, or a `light.` entity in HA's result, because Claude also turns on by name only; a read batched with a turn-on without a domain is dropped too. [`serwer.py` `bez_odczytu_po_zmianie`, `czeka_na_lampy`, `rozmowa_narzedzia`]
 - Limit: `PYTANIA_LIMIT` (30) a day in `stan/licznik.json` (Europe/Warsaw day), one unit per question or command; follow-up rounds of a command are free only for tool calls this server issued within 300 s. Over the limit: a fixed answer, no Claude call. [`serwer.py:102-124,389-422,485-495`]
 - Takeover log: a command that used tools and ended with an answer appends one line to `stan/przejecia.jsonl` (time, command text, tools with arguments, results cut to 300 characters); plain questions never. [`serwer.py:44,365-386,520-521`]
-- Cost log: each successful call appends one line (time, service, model, tokens, raw tokens per model and kind, cost or `null` when unknown) to `stan/claude-koszty.jsonl`; `claude_koszty.py` is the source of two copies in other stacks. [`serwer.py:185`; `claude_koszty.py:1-13`]
+- Cost log: each successful call appends one line (time, service, model, tokens, raw tokens per model and kind, cost or `null` when unknown) to `stan/claude-koszty.jsonl`. [`serwer.py:185`; `claude_koszty.py:1-13`]
 - Published summary (HOM-1996): a thread of `claude` replaces `/opt/pub/pytania/summary.json` every 60 s (temp file and rename; its only mount under `/opt/pub`) with two rows: how and when the last Claude call ended (in memory, lost on a restart) and today's count against the limit. `generated_at` is the time of writing; `error` only for a missing or empty token. No question, answer, command, tool name or CLI error text goes in. [`serwer.py` `summary`, `publish`; `module.yaml` `publish`, `tile`]
 - Events: emits `voice.takeover.recorded` and `voice.question.answered`; consumes `integration.pr.merged`. Carriers: `events.yaml`; other sides: the domain `wiring.yaml`.
 - HA side (set up by hand): Wyoming integration on `:10301`, Ollama integration on `:11434` with „Kontroluj Home Assistant” = Assist, pipeline „Polski (Claude)” preferring local intents. [README „Ustawienia w Home Assistancie”]
