@@ -14,7 +14,7 @@ Finds three kinds of findings and reports each new one as one Linear issue:
                        verdict for the PR head (registry, else trusted marker; e.g. `recenzja:pass` after a later FAIL), or such a
                        label on a merged PR whose head has no review marker at all
 
-Reads only: GitHub (`gh pr list` and `gh pr view`, never a write call), the Orca run registry
+Reads only: GitHub (`gh pr list`, `gh pr view` and one fixed GraphQL query, never a write call), the Orca run registry
 (`rejestr.runs()`, never start/archive) and the factory event ledger (REVIEW_PASS/FAIL and
 PR_MERGED lines). A queued finding is rechecked before its issue is created. Writes only to Linear (`linear create --key`, one issue
 per finding key, so a later run never duplicates it) and once per ISO week one summary comment
@@ -67,6 +67,7 @@ START = os.environ.get("AUDYT_OD", "2026-12-01T00:00:00Z")
 # same marker as .ai/platform/engine/pr-flow/kod/pr-etykiety (HOM-659): the Orca marker, never the -b second review
 MARKER = re.compile(r"<!-- orca-pr-review run=(\S+) sha=([0-9a-f]+) verdict=(\w+) -->")
 PR_FIELDS = "number,title,url,author,headRefName,headRefOid,mergedAt,labels,comments"
+EDITED_QUERY = "query($id: ID!) { node(id: $id) { ... on IssueComment { lastEditedAt } } }"
 KIND_TITLE = {
     "bez-recenzji": "Scalenie bez PASS recenzji",
     "niewdrozony": "Scalony PR nadal z etykietą do-wdrożenia",
@@ -192,8 +193,9 @@ def renovate(pr):
 
 
 def passed_before_merge(pr, sha, runs):
-    """A PASS for `sha` recorded at or before the merge: a trusted marker comment created by then
-    and never edited (an edit's time is unknown), or a registry pr-review run finished by then."""
+    """A PASS for `sha` recorded at or before the merge: a trusted marker comment created and last
+    edited by then, or a registry pr-review run finished by then. The edit time costs one GitHub
+    read per comment, so it is asked only when no other source has the PASS (HOM-2115)."""
     merged = parse_ts(pr.get("mergedAt"))
     if not merged:
         return False
@@ -206,6 +208,11 @@ def passed_before_merge(pr, sha, runs):
         if (r.get("workflow") == "pr-review" and task_ids(r.get("task")) == (sha, pr["number"])
                 and run_verdict(r) == "pass" and done and done <= merged):
             return True
+    for _, _, verdict, c in markers(pr, sha):
+        if verdict == "pass" and c.get("includesCreatedEdit") and c.get("id"):
+            edited = parse_ts(last_edited(c["id"]))
+            if edited and edited <= merged:
+                return True
     return False
 
 
@@ -337,6 +344,16 @@ def gh_read(*args):
     if r.returncode:
         raise RuntimeError("gh %s: %s" % (" ".join(args[:3]), r.stderr.strip()[:300]))
     return json.loads(r.stdout or "[]")
+
+
+def last_edited(comment_id):
+    """`lastEditedAt` of a PR comment, None if unknown. Fixed GraphQL query, never a mutation:
+    `gh pr list|view` does not give the edit time."""
+    r = subprocess.run([GH, "api", "graphql", "-f", "query=" + EDITED_QUERY, "-f", "id=" + comment_id],
+                       capture_output=True, text=True, timeout=180)
+    if r.returncode:
+        raise RuntimeError("gh api graphql (lastEditedAt): %s" % r.stderr.strip()[:300])
+    return ((json.loads(r.stdout).get("data") or {}).get("node") or {}).get("lastEditedAt")
 
 
 def fetch(now, days):
@@ -525,12 +542,12 @@ def main(argv=None):
     now = dt.datetime.now(dt.timezone.utc)
     try:
         merged, labelled, open_prs = fetch(now, a.dni)
+        lines = ledger_lines()
+        runs, docs_only = review_runs(lines), docs_only_merges(lines)
+        findings = all_findings(merged, labelled, open_prs, runs, now, docs_only)
     except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as e:
         print("po_scaleniu: GitHub unreadable: %s" % e, file=sys.stderr)
         return 3
-    lines = ledger_lines()
-    runs, docs_only = review_runs(lines), docs_only_merges(lines)
-    findings = all_findings(merged, labelled, open_prs, runs, now, docs_only)
     if a.cmd == "skanuj":
         if a.json:
             print(json.dumps(findings, ensure_ascii=False, indent=1))
