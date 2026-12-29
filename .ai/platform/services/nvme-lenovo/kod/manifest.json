@@ -1,5 +1,5 @@
 {
-  "description": "nvme-lenovo on pve (HOM-2082): APST and ASPM L1 off on the system NVMe; kernel log mirrored to /mnt/szybki so it survives the loss of that disk.",
+  "description": "nvme-lenovo on pve (HOM-2082): APST and ASPM L1 off on the system NVMe; kernel log mirrored to the Crucial USB disk (/mnt/crucial) so it survives the loss of that disk.",
   "targets": ["pve"],
   "files": [
     {"src": "slad-kernela", "dest": "/usr/local/sbin/slad-kernela", "mode": "0755", "restart": ["slad-kernela.service"]},
