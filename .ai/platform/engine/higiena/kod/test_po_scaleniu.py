@@ -167,6 +167,34 @@ class EditedMarkers(unittest.TestCase):
         self.assertEqual(ps.find_contradicting([p], [run(900, SHA, True, "2026-12-08T09:00:00Z")]), [])
 
 
+class EditedPassBeforeMerge(unittest.TestCase):
+    """HOM-2115: an edited PASS marker counts when its last edit (GraphQL) is not later than the merge."""
+
+    def scan(self, edited_at, author="owner"):
+        """(find_unreviewed kinds, gh commands run) for one PR with an edited PASS marker."""
+        c = {"id": "IC_1", "body": marker(SHA, "pass"), "author": {"login": author},
+             "createdAt": "2026-12-08T07:00:00Z", "includesCreatedEdit": True}
+        calls = []
+
+        def fake_run(cmd, **kw):
+            calls.append(cmd)
+            return subprocess.CompletedProcess(
+                cmd, 0, json.dumps({"data": {"node": edited_at and {"lastEditedAt": edited_at}}}), "")
+        with mock.patch.object(ps.subprocess, "run", fake_run):
+            return [f["kind"] for f in ps.find_unreviewed([pr(comments=[c])], [])], calls
+
+    def test_pass_edited_before_merge_is_clean(self):  # A1
+        self.assertEqual(self.scan("2026-12-08T09:59:00Z")[0], [])
+        self.assertEqual(self.scan("2026-12-08T10:00:00Z")[0], [])
+
+    def test_pass_edited_after_merge_is_reported(self):  # A2
+        self.assertEqual(self.scan("2026-12-08T10:00:01Z")[0], ["bez-recenzji"])
+        self.assertEqual(self.scan(None)[0], ["bez-recenzji"])  # comment gone: no proof of a PASS
+
+    def test_edited_pass_of_untrusted_author_is_reported(self):  # A3
+        self.assertEqual(self.scan("2026-12-08T09:59:00Z", author="someone"), (["bez-recenzji"], []))
+
+
 class Ledger(unittest.TestCase):
     """Second review B5 (bc803b26): A1 names the event ledger; older verdicts live only there."""
 
