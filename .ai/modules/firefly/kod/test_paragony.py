@@ -770,6 +770,10 @@ class Waluta(Baza):
     def send(self):
         return p.wyslij(599, self.db, self.dbp, self.spliit)
 
+    def listed(self):
+        """The list row of receipt 599."""
+        return next(r for r in p.strona_listy(self.db, self.dbp, "x").split("<tr>") if "/599'" in r)
+
     def correct(self):
         p.korekty_walut(self.db, self.dbp, self.spliit)
 
@@ -797,7 +801,7 @@ class Waluta(Baza):
             self.assertEqual(self.sources(), ("nbp-final", "nbp"), options)
             self.assertNotIn("do poprawki", self.notes())
             self.assertIsNone(self.page()[1]["waiting"])
-            self.assertNotIn("do decyzji", p.strona_listy(self.db, self.dbp, "x"))
+            self.assertNotIn("do decyzji", self.listed())
 
     def test_a1_account_in_the_receipt_currency_makes_the_rate_final(self):
         for splits in ([{"currency_code": "EUR", "amount": "-14.00"}],
@@ -819,11 +823,11 @@ class Waluta(Baza):
     def test_a2_foreign_receipt_waits_14_days_then_asks(self):
         self.send()
         self.day = datetime.date(2026, 11, 28)                  # receipt day 14.11 + 14: still waiting
-        self.assertNotIn("do decyzji", p.strona_listy(self.db, self.dbp, "x"))
+        self.assertNotIn("do decyzji", self.listed())
         self.assertEqual({k: self.page()[1]["waiting"][k] for k in ("overdue", "decided")}, {"overdue": False, "decided": False})
         self.send()
         self.day = datetime.date(2026, 11, 29)
-        self.assertIn("do decyzji", p.strona_listy(self.db, self.dbp, "x"))
+        self.assertIn("do decyzji", self.listed())
         self.assertTrue(self.page()[1]["waiting"]["overdue"])
         with self.assertRaisesRegex(p.Blad, "Do decyzji"):
             self.send()
@@ -833,7 +837,7 @@ class Waluta(Baza):
         self.send()
         self.day = datetime.date(2026, 11, 29)
         p.zapisz_opcje(self.db, 599, {"without_bank": True})
-        self.assertNotIn("do decyzji", p.strona_listy(self.db, self.dbp, "x"))
+        self.assertNotIn("do decyzji", self.listed())
         self.correct()                                          # without a new send
         self.assertEqual(self.sources(), ("nbp-final", "nbp"))
         self.assertTrue(self.page()[1]["waiting"]["decided"])   # the box stays, so it can be cleared
@@ -843,7 +847,7 @@ class Waluta(Baza):
         p.zapisz_opcje(self.db, 599, {"without_bank": False})
         self.correct()
         self.assertEqual(self.sources(), ("nbp", "nbp-estimate"))
-        self.assertIn("do decyzji", p.strona_listy(self.db, self.dbp, "x"))
+        self.assertIn("do decyzji", self.listed())
 
     def test_a2_bank_wins_over_the_decision(self):
         p.zapisz_opcje(self.db, 599, {"without_bank": True})
@@ -856,7 +860,7 @@ class Waluta(Baza):
         self.linkuj({"currency_code": "PLN", "amount": "-59.40", "tags": [p.KURS_SZACOWANY], "transaction_journal_id": "9"})
         self.send()
         self.assertEqual(self.sources(), ("nbp", "nbp-estimate"))
-        self.assertIn("do decyzji", p.strona_listy(self.db, self.dbp, "x"))
+        self.assertIn("do decyzji", self.listed())
         p.zapisz_opcje(self.db, 599, {"without_bank": True})
         self.correct()
         self.assertTrue(self.page()[1]["waiting"]["decided"])
@@ -1135,7 +1139,7 @@ class BankAmount(Baza):
         with sqlite3.connect(self.store) as w:
             w.execute("UPDATE paragony SET waluta = 'EUR', data = '2026-11-14' WHERE dokument = 590")
         self.post({})
-        self.assertEqual(self.row()["amount_source"], "nbp")
+        self.assertEqual(self.row()["amount_source"], "nbp-estimate")
         eur = {"foreign_currency_code": "EUR"}
         self.link("-61.00", foreign_amount="14.20", **eur)           # below the threshold
         self.refresh()

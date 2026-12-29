@@ -5,6 +5,7 @@
 // HOM-1234: amounts changed in Spliit since the last send: the difference and accept or overwrite.
 // HOM-1283: the bank's amount and the receipt's differ: which one holds; above the server's limit
 // nothing is chosen and „Do Spliit” refuses until the owner picks one.
+// HOM-1284: while the bank's amount is missing: how long the page waits, and „Nie czekaj na bank”.
 // The data comes embedded as JSON (#dane); every amount shown in the summary is computed by
 // the server (POST …/podglad), so the page and Spliit never disagree.
 "use strict";
@@ -129,6 +130,27 @@
     pPl.append(gr);
     opcjeDiv.append(pPl);
   }
+  const waitingBox = el("p");
+  const waitingText = el("span");
+  const withoutBank = el("input");
+  withoutBank.type = "checkbox";
+  withoutBank.addEventListener("change", () => {
+    opcje.withoutBank = withoutBank.checked;
+    wyslij("podglad");
+  });
+  const withoutBankLabel = el("label");
+  withoutBankLabel.append(withoutBank, " Nie czekaj na bank");
+  waitingBox.append(waitingText, " ", withoutBankLabel);
+  opcjeDiv.append(waitingBox);
+
+  function showWaiting(w) {
+    waitingBox.hidden = !w;
+    if (!w) return;
+    waitingBox.className = w.overdue && !w.decided ? "ost" : "";
+    waitingText.textContent = w.text;
+    withoutBank.checked = w.decided;
+  }
+
   const amountBox = el("div");
   opcjeDiv.append(amountBox);
   tabela.after(opcjeDiv);
@@ -222,7 +244,7 @@
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json", "X-Paragony": "1" },
-        body: JSON.stringify({ wybory, korekta: opcje.korekta, payer: opcje.payer, amount: opcje.amount, ...(dane.sprzecznosc ? { platnosc: opcje.platnosc } : {}), confirmed, ...decision }),
+        body: JSON.stringify({ wybory, korekta: opcje.korekta, payer: opcje.payer, amount: opcje.amount, without_bank: opcje.withoutBank, ...(dane.sprzecznosc ? { platnosc: opcje.platnosc } : {}), confirmed, ...decision }),
       });
       const d = await r.json().catch(() => ({ blad: "Zła odpowiedź serwera (" + r.status + ")." }));
       if (moj !== licznik && co === "podglad") return;
@@ -237,6 +259,7 @@
         else komunikat.textContent = d.blad || "Błąd " + r.status;
         return;
       }
+      showWaiting(d.waiting);
       if (d.wynik === "przyjęto") {
         komunikat.textContent = d.kwota === null ? "Przyjęto usunięcie: paragon nie jest w Spliit." :
           "Przyjęto kwoty ze Spliit: " + zl(d.kwota) + ", " + dane.partnerka + " " + zl(d.partner_share) + ".";
@@ -262,5 +285,6 @@
   przyciski[1].addEventListener("click", () => wyslij("wyslij"));
   if (dane.wyslano && dane.wyslano.stan === "wyslano") przyciski[1].textContent = "Popraw w Spliit";
   komunikat.textContent = stanWyslania(dane.wyslano);
+  showWaiting(dane.waiting);
   pokaz(dane.podzial, dane.blad);
 })();
