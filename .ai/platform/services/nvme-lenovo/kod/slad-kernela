@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Copy the kernel log to the HDD as it happens, so it survives the loss of the system NVMe (HOM-2082).
+"""Copy the kernel log to the Crucial USB disk as it happens, so it survives the loss of the system NVMe (HOM-2082).
 
 The process is locked in RAM and keeps its file open, so after start it reads nothing from the
 system disk. Every batch is on the disk when the write returns (O_DSYNC). Nothing is printed in
@@ -12,8 +12,8 @@ import select
 import sys
 import time
 
-MOUNT = "/mnt/szybki"
-DIR = MOUNT + "/.slad-kernela"   # 0700: not readable from CT 106, which mounts this disk
+MOUNT = "/mnt/crucial"
+DIR = MOUNT + "/.slad-kernela"   # 0700: not readable from CT 101, which mounts this disk
 LOG = DIR + "/kernel.log"
 MAX_BYTES = 20 * 1024 * 1024     # one older file is kept as kernel.log.1
 ALIVE = 60                       # s of silence before a heartbeat line (last time the host was up)
