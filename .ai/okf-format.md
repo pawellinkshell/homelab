@@ -260,7 +260,7 @@ host_ops:
 
 ### deploy-exception.yaml: a unit pve-op does not deploy (HOM-2017)
 
-A unit whose code runs somewhere but is not in `.ai/platform/services/pve-op/kod/policy.toml` gets one hand-written `<unit>/deploy-exception.yaml` next to its `card.md`. The key is the folder, never the name: `.ai/platform/engine/langfuse` and `.ai/infra/compute/langfuse` are not the stack `langfuse`. There is no shared list.
+A unit whose code runs somewhere but is not in `.ai/platform/services/pve-op/kod/policy.toml` gets one hand-written `deploy-exception.yaml` in its root folder, wherever its card sits (`pve-op` keeps it in `agent/`). The key is the folder, never the name: `.ai/platform/engine/langfuse` and `.ai/infra/compute/langfuse` are not the stack `langfuse`. There is no shared list.
 
 ```yaml
 policy:
@@ -273,7 +273,7 @@ smoke:
 rollback: .ai/platform/engine/raport/kod/README.md   # the README.md or DEPLOY.md that describes it
 ```
 
-`module_contracts.py` (`load_exceptions`) rejects: no `card.md` in the folder; a unit whose `kod/` is the folder of a stack or component in `policy.toml`; a missing, unknown or empty key; both or neither of `stack` and `none`; a stack that is not in `smoke.STACKS`, or whose checks are all `NOP:` (they always SKIP); a rollback file that does not exist or has another name.
+`module_contracts.py` (`load_exceptions`) rejects: a record outside the root folder of a unit; a unit whose `kod/` is the folder of a stack or component in `policy.toml`; a missing, unknown or empty key; both or neither of `stack` and `none`; a stack that is not in `smoke.STACKS`, or whose checks are all `NOP:` (they always SKIP); a rollback file that does not exist or has another name.
 
 `smoke.none` means **no check, justified**. It is not a passed check: the review matrix does not fail it, and the audit page shows the reason in a neutral colour, never green. A check that can only SKIP still counts as no check, so write `none` instead of adding one.
 

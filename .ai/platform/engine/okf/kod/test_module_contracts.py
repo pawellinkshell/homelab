@@ -298,14 +298,13 @@ STACKS = {
 class Exceptions(unittest.TestCase):   # HOM-2017
     """deploy-exception.yaml: one negative test per rule."""
 
-    def load(self, text, unit=".ai/platform/engine/part", policy=POLICY, card=True, extra=()):
+    def load(self, text, unit=".ai/platform/engine/part", policy=POLICY, extra=()):
         with tree({}, policy) as d:
             files = {mc.SMOKE_PY: STACKS_PY, mc.SMOKE_DATA[0]: json.dumps(
                          {"module": {"checks": [{"name": "x"}]}, "mnop": {"checks": [{"name": "NOP: y"}]},
                           "empty": {"checks": []}}),
                      ".ai/platform/engine/part/kod/README.md": "# part\n", f"{unit}/deploy-exception.yaml": text,
-                     f"{unit}/kod/x": "", **({f"{unit}/card.md": "# x\n"} if card else {}),
-                     **dict.fromkeys(extra, "")}
+                     f"{unit}/kod/x": "", **dict.fromkeys(extra, "")}
             for rel, body in files.items():
                 Path(d, rel).parent.mkdir(parents=True, exist_ok=True)
                 Path(d, rel).write_text(body, encoding="utf-8")
@@ -362,8 +361,11 @@ class Exceptions(unittest.TestCase):   # HOM-2017
         self.rejected("must be a non-empty mapping", "- a\n")
         self.rejected("must be a non-empty mapping", "")
 
-    def test_unit_needs_a_card(self):
-        self.rejected("no card.md next to it", RECORD, card=False)
+    def test_record_sits_in_the_unit_root(self):
+        """Not in agent/, which holds the card of pve-op, nor in kod/; no card is asked for."""
+        self.assertEqual(self.load(RECORD, unit=".ai/platform/services/thing")[1], "")
+        for bad in (".ai/platform/services/thing/agent", ".ai/platform/services/thing/kod", ".ai/platform/policies"):
+            self.rejected("not in a unit's root folder", RECORD, unit=bad)
 
     def test_unit_of_the_policy_gets_no_record(self):
         """By folder: a unit that only shares the name of a deployed stack may have one (langfuse)."""
