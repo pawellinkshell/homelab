@@ -43,6 +43,10 @@ contract shows up red.
 Nightly reconciliation (HOM-1233): the background loop starts reconciliation.py once a day; the list
 page shows its result from /stan/reconciliation.json.
 
+Settlements (HOM-2099): /rozliczenia records money given back, in cash or by transfer, as its own row and
+then as a reimbursement in Spliit with an id minted here (settle), shows whether Spliit still has it, and
+makes the statement file for the partner (statement.py). Every write to Spliit is confirmed first.
+
 Usage: paragony.py [serwer] | kontrakt | grupy | grupa-testowa | wyslij DOKUMENT
 """
 import datetime
@@ -69,6 +73,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import loans_page  # noqa: E402
 import split_engine  # noqa: E402
+import statement  # noqa: E402
 
 BAZA_PARAGONOW = os.environ.get("PARAGONY_BAZA", "/paragony-baza/paragony.sqlite")
 ZDJECIA = os.environ.get("PARAGONY_ZDJECIA", "/paragony-baza/zdjecia")
@@ -110,6 +115,9 @@ WAITING_DAYS_FOREIGN = 14         # later the owner decides
 NEAREST_DAYS_BEFORE = 5           # a payment booked before the date read from the receipt
 # Firefly account ids that are shared or the partner's: a payment from them does not say who paid.
 SHARED_ACCOUNTS = {x.strip() for x in os.environ.get("PARAGONY_SHARED_ACCOUNTS", "").split(",") if x.strip()}
+METHODS = {"cash": "gotówka", "transfer": "przelew"}   # HOM-2099: how money was given back
+SETTLEMENT_MAX = 10_000_000       # grosze in one settlement; only a guard against a typing error
+SPLIIT_PAYMENT = 1                # Spliit category „Payment”
 CO_ILE_FIREFLY = 600              # s between checks for Firefly links of sent receipts
 CO_ILE_TEST = 3600                # s between contract tests
 CO_ILE_GRUPY = 300                # s between group summaries for the Homepage tile (HOM-541)
@@ -159,6 +167,16 @@ CREATE TABLE IF NOT EXISTS amount_choices (
   dokument INTEGER PRIMARY KEY, choice TEXT NOT NULL, bank_gr INTEGER NOT NULL, receipt_gr INTEGER NOT NULL);
 -- HOM-1284: the owner decided not to wait for the bank's amount
 CREATE TABLE IF NOT EXISTS without_bank (dokument INTEGER PRIMARY KEY, decided TEXT NOT NULL);
+-- HOM-2099: money given back. Stored before the create in Spliit, `sent` only after it was read back
+CREATE TABLE IF NOT EXISTS settlements (
+  expense_id TEXT PRIMARY KEY,       -- also the id in Spliit: a retry never makes a second reimbursement
+  day TEXT NOT NULL, amount_gr INTEGER NOT NULL,
+  method TEXT NOT NULL,              -- cash | transfer
+  payer TEXT NOT NULL,               -- owner | partner: who gave the money
+  state TEXT NOT NULL,               -- new | sent | cancelled
+  created TEXT NOT NULL, sent TEXT, error TEXT);
+CREATE TABLE IF NOT EXISTS statements (   -- the last hash of every statement file made
+  id INTEGER PRIMARY KEY, created TEXT NOT NULL, hash TEXT NOT NULL, entries INTEGER NOT NULL);
 """
 # Columns added later; baza() adds the missing ones to an existing store.
 # HOM-532: NULL (same currency) | firefly | nbp (provisional) | nbp-ready (bank amount known, the owner
@@ -194,6 +212,14 @@ class SpliitChanged(Blad):
     def __init__(self, lines, state):
         super().__init__("Wydatek w Spliit zmienił się od ostatniej wysyłki.")
         self.lines, self.state = lines, state
+
+
+class SettlementQuestion(Blad):
+    """`lines` = the payment and the balance before and after it, for the owner to confirm (HOM-2099)."""
+
+    def __init__(self, lines):
+        super().__init__("Potwierdź rozliczenie.")
+        self.lines = lines
 
 
 class SpliitBlad(Blad):
@@ -1214,6 +1240,236 @@ def korekty_walut(db, dbp, opener=urllib.request.urlopen, dzis=None):
 
 # --- contract test --------------------------------------------------------------------------
 
+# --- settlements (HOM-2099) -----------------------------------------------------------------
+
+def settlement_group(opener):
+    """(group id, owner participant, partner participant) of the group settled here."""
+    conf = konfiguracja()
+    if not conf.get("grupa"):
+        raise Blad("W pliku sekretu Spliit brak grupa=.")
+    g = grupa(conf["grupa"], opener)
+    if waluta_grupy(g) != "PLN":
+        raise Blad("Rozliczenia działają tylko dla grupy Spliit w PLN.")
+    return (conf["grupa"], *uczestnicy(g, conf))
+
+
+def pair_debt(balances, me, partner):
+    """Grosze between the two, as Spliit suggests to settle them; plus = the partner owes."""
+    pair = {(partner["id"], me["id"]): 1, (me["id"], partner["id"]): -1}
+    return sum(pair.get((r["from"], r["to"]), 0) * int(r["amount"]) for r in balances.get("reimbursements") or [])
+
+
+def debt_text(debt, me, partner):
+    return f"{(partner if debt > 0 else me)['name']} ma do oddania {zl(abs(debt))}" if debt else "rozliczone"
+
+
+def settlement_question(row, debt, me, partner):
+    """What the owner confirms before a settlement goes to Spliit."""
+    payer, receiver = (partner, me) if row["payer"] == "partner" else (me, partner)
+    sign = 1 if row["payer"] == "partner" else -1
+    lines = [f"{payer['name']} płaci {receiver['name']}: {zl(row['amount_gr'])}, {METHODS[row['method']]},"
+             f" {datetime.date.fromisoformat(row['day']):%d.%m.%Y}.",
+             f"Teraz {debt_text(debt, me, partner)}.",
+             f"Po tej wpłacie: {debt_text(debt - sign * row['amount_gr'], me, partner)}."]
+    if sign * debt <= 0:
+        lines.append(f"Uwaga: {payer['name']} nie ma nic do oddania.")
+    elif row["amount_gr"] > sign * debt:
+        lines.append("Uwaga: wpłata jest większa niż dług.")
+    return lines
+
+
+def settlement_form(row, me, partner):
+    """expenseFormValues of a reimbursement."""
+    payer, receiver = (partner, me) if row["payer"] == "partner" else (me, partner)
+    return {"expenseDate": row["day"], "title": f"Zwrot: {METHODS[row['method']]}", "category": SPLIIT_PAYMENT,
+            "amount": row["amount_gr"], "paidBy": payer["id"],
+            "paidFor": [{"participant": receiver["id"], "shares": row["amount_gr"]}], "splitMode": "BY_AMOUNT",
+            "saveDefaultSplittingOptions": False, "isReimbursement": True, "documents": [],
+            "recurrenceRule": "NONE", "notes": ""}
+
+
+def settlement_state(e):
+    """What an entry of Spliit means as a settlement, from the list or from a single read; None = no entry.
+    Not amount_state(): a reimbursement saved again in Spliit's own form gets another split mode."""
+    return e and {"amount": e["amount"], "payer": e.get("paidById") or e["paidBy"]["id"],
+                  "receivers": sorted(x.get("participantId") or x["participant"]["id"] for x in e["paidFor"]),
+                  "reimbursement": bool(e.get("isReimbursement"))}
+
+
+def between_pair(state, me, partner):
+    """owner | partner = who gave the money to the other one; None = not a settlement between the two."""
+    if state["reimbursement"]:
+        return {(partner["id"], me["id"]): "partner", (me["id"], partner["id"]): "owner"}.get(
+            (state["payer"], *state["receivers"]))
+    return None
+
+
+def same_settlement(row, state, me, partner):
+    return state["amount"] == row["amount_gr"] and between_pair(state, me, partner) == row["payer"]
+
+
+def check_settlement(data):
+    """The fields of a settlement from the page, or Blad."""
+    if not isinstance(data, dict):
+        raise Blad("Zła prośba.")
+    eid, day, amount, method, payer = (data.get(k) for k in ("id", "day", "amount", "method", "payer"))
+    if not isinstance(eid, str) or not re.fullmatch(r"[A-Za-z0-9_-]{21}", eid):
+        raise Blad("Zły identyfikator, odśwież stronę.")
+    try:
+        ok = re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) and datetime.date.fromisoformat(day) <= today()
+    except (TypeError, ValueError):
+        ok = False
+    if not ok:
+        raise Blad("Zły dzień: podaj dzisiejszy albo wcześniejszy.")
+    if type(amount) is not int or not 0 < amount <= SETTLEMENT_MAX:
+        raise Blad(f"Zła kwota: od 0,01 zł do {zl(SETTLEMENT_MAX)}.")
+    if method not in tuple(METHODS) or payer not in tuple(PAYERS):
+        raise Blad("Wybierz, kto płaci i jak.")
+    return {"expense_id": eid, "day": day, "amount_gr": amount, "method": method, "payer": payer}
+
+
+def settle(db, data, confirmed, opener=urllib.request.urlopen):
+    """Record money given back and put it into Spliit as a reimbursement, once `confirmed` equals the
+    question with the present balance. The row is committed before the create and has the same id, so
+    a double click or a retry after a lost answer finds the first one."""
+    new = check_settlement(data)
+    eid = new["expense_id"]
+
+    def stored():
+        return db.execute("SELECT * FROM settlements WHERE expense_id = ?", (eid,)).fetchone()
+
+    def finish():
+        with db:
+            db.execute("UPDATE settlements SET state = 'sent', sent = ?, error = NULL WHERE expense_id = ?", (teraz(), eid))
+        return {"result": "sent"}
+
+    with blokada:
+        row = stored()
+        if row and any(row[k] != v for k, v in new.items()):
+            raise Blad("Ten wpis ma już zapisane inne dane. Odśwież stronę.")
+        if row and row["state"] == "cancelled":
+            raise Blad("To rozliczenie jest anulowane. Odśwież stronę, żeby wpisać nowe.")
+        gid, me, partner = settlement_group(opener)
+        if row:
+            state = settlement_state(pobierz_wydatek(gid, eid, opener))
+            if state and same_settlement(row, state, me, partner):
+                return {"result": "sent"} if row["state"] == "sent" else finish()
+            if state:
+                raise Blad("W Spliit jest inny zwrot niż zapisany tutaj. Odśwież stronę, żeby zobaczyć różnicę.")
+            if row["state"] == "sent":
+                raise Blad("Ten zwrot usunięto w Spliit. Odśwież stronę.")
+        debt = pair_debt(trpc("groups.balances.list", {"groupId": gid}, opener=opener), me, partner)
+        lines = settlement_question(new, debt, me, partner)
+        if confirmed != lines:
+            raise SettlementQuestion(lines)
+        form = settlement_form(new, me, partner)
+        try:
+            split_engine.check_expense(form, [me["id"], partner["id"]])
+        except split_engine.SplitError as e:
+            raise Blad(f"Niespójny zwrot, nie wysyłam do Spliit ({e}).")
+        if not row:
+            with db:
+                db.execute("INSERT INTO settlements (expense_id, day, amount_gr, method, payer, state, created)"
+                           " VALUES (:expense_id, :day, :amount_gr, :method, :payer, 'new', :created)", dict(new, created=teraz()))
+        try:
+            zapisz_wydatek(gid, eid, form, None, opener)
+            state = settlement_state(pobierz_wydatek(gid, eid, opener))
+            if not state or not same_settlement(new, state, me, partner):
+                raise Blad("Spliit zapisał inny zwrot niż wysłany. Odśwież stronę, żeby zobaczyć różnicę.")
+        except Blad as e:
+            with db:
+                db.execute("UPDATE settlements SET error = ? WHERE expense_id = ?", (str(e)[:300], eid))
+            raise
+        log("settlement sent to Spliit")
+        return finish()
+
+
+def take_over(db, eid, seen, opener=urllib.request.urlopen):
+    """Store what Spliit has for this settlement and write nothing there; `seen` = the state the owner decided on."""
+    with blokada:
+        row = isinstance(eid, str) and db.execute("SELECT * FROM settlements WHERE expense_id = ?", (eid,)).fetchone()
+        if not row:
+            raise Blad("Nie ma takiego rozliczenia.")
+        gid, me, partner = settlement_group(opener)
+        state = settlement_state(pobierz_wydatek(gid, eid, opener))
+        if state != seen:
+            raise Blad("Wpis w Spliit zmienił się w międzyczasie: odśwież stronę i zdecyduj jeszcze raz.")
+        payer = state and between_pair(state, me, partner)
+        if state and not payer:
+            raise Blad("Ten wpis w Spliit nie jest już zwrotem między Wami. Popraw go albo usuń w Spliit.")
+        with db:
+            if state:
+                db.execute("UPDATE settlements SET amount_gr = ?, payer = ?, state = 'sent', sent = COALESCE(sent, ?),"
+                           " error = NULL WHERE expense_id = ?", (state["amount"], payer, teraz(), eid))
+            else:
+                db.execute("UPDATE settlements SET state = 'cancelled', error = NULL WHERE expense_id = ?", (eid,))
+        log("settlement: state in Spliit taken over")
+        return {"result": "sent" if state else "cancelled"}
+
+
+def settlement_rows(db, expenses, me, partner):
+    """Own settlements compared with the entries of Spliit, and reimbursements entered there by hand, newest
+    first. `problem` = the two differ and the owner has to decide; `seen` goes back to take_over()."""
+    entries, rows = {e["id"]: e for e in expenses}, []
+    for r in db.execute("SELECT * FROM settlements").fetchall():
+        state = settlement_state(entries.pop(r["expense_id"], None))
+        there = "nie ma" if not state else "jest" if same_settlement(r, state, me, partner) else "inny"
+        if there == "inny":
+            payer = between_pair(state, me, partner)
+            change = (f"w Spliit {(partner if payer == 'partner' else me)['name']} płaci {zl(state['amount'])}" if payer
+                      else "w Spliit to już nie jest zwrot między Wami")
+        status = {
+            ("new", "nie ma"): "niedokończone, nie ma w Spliit", ("new", "jest"): "niedokończone, a jest w Spliit",
+            ("sent", "nie ma"): "usunięte w Spliit", ("sent", "jest"): "potwierdzone w Spliit",
+            ("cancelled", "nie ma"): "anulowane", ("cancelled", "jest"): "anulowane, a jest w Spliit",
+        }.get((r["state"], there)) or {"new": "niedokończone, ", "sent": "zmienione, ", "cancelled": "anulowane, a "}[r["state"]] + change
+        rows.append({"id": r["expense_id"], "day": r["day"], "amount": r["amount_gr"], "payer": r["payer"],
+                     "kind": METHODS[r["method"]], "status": status, "seen": state,
+                     "problem": (r["state"], there) not in (("sent", "jest"), ("cancelled", "nie ma"))})
+    for e in entries.values():
+        payer = between_pair(settlement_state(e), me, partner)
+        if payer:
+            rows.append({"id": e["id"], "day": str(e["expenseDate"])[:10], "amount": e["amount"], "payer": payer,
+                         "kind": "zwrot", "status": "wpisane w Spliit", "seen": None, "problem": False})
+    return sorted(rows, key=lambda r: r["day"], reverse=True)
+
+
+def make_statement(db, opener=urllib.request.urlopen):
+    """{"name", "html", "hash"} of a statement with every entry of the group; its last hash is stored.
+    Refused when the balance counted from the entries is not the one Spliit shows."""
+    with blokada:
+        gid, me, partner = settlement_group(opener)
+        expenses = wszystkie_wydatki(gid, opener)
+        ours = statement.balances(expenses)
+        theirs = trpc("groups.balances.list", {"groupId": gid}, opener=opener).get("balances") or {}
+        if any(ours.get(pid, 0) != int((theirs.get(pid) or {}).get("total") or 0) for pid in {*ours, *theirs}):
+            raise Blad("Nie robię zestawienia: saldo policzone z wpisów różni się od salda w Spliit. Spróbuj jeszcze raz.")
+        kinds = {r["id"]: f"zwrot: {r['kind']}" for r in settlement_rows(db, expenses, me, partner)
+                 if r["status"] == "potwierdzone w Spliit"}
+        last = db.execute("SELECT hash FROM statements ORDER BY id DESC LIMIT 1").fetchone()
+        rows, balance = [], 0
+        for n, e in enumerate(reversed(expenses), 1):
+            share = statement.shares(e).get(partner["id"], 0)
+            balance += (e["amount"] if e["paidBy"]["id"] == partner["id"] else 0) - share
+            rows.append([statement.clean(c) for c in (
+                n, f"{datetime.date.fromisoformat(str(e['expenseDate'])[:10]):%d.%m.%Y}", e["title"],
+                kinds.get(e["id"]) or ("zwrot" if e.get("isReimbursement") else "zakup"),
+                e["paidBy"]["name"], zl(e["amount"]), zl(share), zl(balance))])
+        head = [statement.clean(line) for line in (
+            f"Utworzono: {datetime.datetime.now():%d.%m.%Y %H:%M:%S}", f"Liczba wpisów: {len(rows)}",
+            f"Stan: {debt_text(-balance, me, partner)}",
+            f"Saldo {partner['name']}: minus oznacza dług, plus nadpłatę",
+            f"Poprzednie zestawienie: {last['hash'] if last else 'brak, to jest pierwsze'}")]
+        title = statement.clean(f"Rozliczenia: {me['name']} i {partner['name']}")
+        columns = [statement.clean(c) for c in ("Nr", "Dzień", "Opis", "Rodzaj", "Kto zapłacił", "Kwota",
+                                                f"Część {partner['name']}", f"Saldo {partner['name']}")]
+        text, final = statement.render(title, head, columns, rows)
+        with db:
+            db.execute("INSERT INTO statements (created, hash, entries) VALUES (?,?,?)", (teraz(), final, len(rows)))
+        log(f"statement made, entries: {len(rows)}")
+        return {"name": f"zestawienie-{today().isoformat()}.html", "html": text, "hash": final}
+
+
 def kontrakt(opener=urllib.request.urlopen):
     """Create, read, update, read, delete an expense with a document in the test group, and
     load the test photo through Spliit's /_next/image. Raises on any difference."""
@@ -1247,6 +1503,14 @@ def kontrakt(opener=urllib.request.urlopen):
         if e.get("splitMode") != "BY_AMOUNT" or [d.get("url") for d in e.get("documents") or []] != [url]:
             raise Blad("Spliit zapisał inny podział albo inne zdjęcie.")
 
+    def remove(expense_id):
+        try:
+            trpc("groups.expenses.delete", {"groupId": gid, "expenseId": expense_id}, mutacja=True, opener=opener)
+        except SpliitBlad:
+            pass
+        if pobierz_wydatek(gid, expense_id, opener) is not None:
+            raise Blad("Usunięty wydatek nadal istnieje.")
+
     try:
         if zapisz_wydatek(gid, eid, wartosci(1234, 617), pobierz_wydatek(gid, eid, opener), opener) != "utworzono":
             raise Blad("Nowy identyfikator wydatku już istniał.")
@@ -1261,12 +1525,17 @@ def kontrakt(opener=urllib.request.urlopen):
         if amount_state(e) != amount_state(wartosci(2001, 1001)):   # HOM-1234: else every send would ask
             raise Blad("Spliit zwraca inne pola kwotowe niż wysłane.")
     finally:
-        try:
-            trpc("groups.expenses.delete", {"groupId": gid, "expenseId": eid}, mutacja=True, opener=opener)
-        except SpliitBlad:
-            pass
-    if pobierz_wydatek(gid, eid, opener) is not None:
-        raise Blad("Usunięty wydatek nadal istnieje.")
+        remove(eid)
+    # HOM-2099: a settlement with our own id comes back as a reimbursement between the same two people
+    payment = {"day": datetime.date.today().isoformat(), "amount_gr": 1234, "method": "cash", "payer": "owner"}
+    eid = nowe_id()
+    try:
+        zapisz_wydatek(gid, eid, settlement_form(payment, *osoby[:2]), None, opener)
+        state = settlement_state(pobierz_wydatek(gid, eid, opener))
+        if not state or not same_settlement(payment, state, *osoby[:2]):
+            raise Blad("Spliit zapisał inny zwrot niż wysłany.")
+    finally:
+        remove(eid)
     q = urllib.parse.urlencode({"url": url, "w": 640, "q": 75})
     try:
         with opener(urllib.request.Request(f"{SPLIIT}/_next/image?{q}"), timeout=TIMEOUT) as r:
@@ -1275,7 +1544,7 @@ def kontrakt(opener=urllib.request.urlopen):
         raise Blad(f"/_next/image: {type(e).__name__}: {str(e)[:120]}")
     if not typ.startswith("image/"):
         raise Blad(f"/_next/image: {typ} zamiast obrazu")
-    return "create, get, update, get, delete i /_next/image działają"
+    return "create, get, update, get, delete, zwrot i /_next/image działają"
 
 
 def grupa_testowa(opener=urllib.request.urlopen):
@@ -1477,10 +1746,12 @@ def reconciliation_status(now=None):
     if (time.time() if now is None else now) - r.get("ts", 0) > RECONCILIATION_MAX_AGE:
         when = f" (ostatnie {html.escape(r['when'])})" if r else ""
         return f"<p class=ost>Paragony, Spliit i Firefly: brak świeżego uzgodnienia{when}.</p>"
-    if not r["differences"]:
+    settlements = r.get("settlements") or []            # absent in a result of an older version
+    if not r["differences"] and not settlements:
         return f"<p class=m>Uzgodnienie ze Spliit i Firefly: bez różnic ({html.escape(r['when'])}).</p>"
     rows = "".join(f"<li><a href='{PREFIX}/{int(d['receipt'])}'>{html.escape(d['shop'])} {html.escape(d['date'])}</a>: "
                    f"{html.escape('; '.join(d['lines']))}</li>" for d in r["differences"])
+    rows += "".join(f"<li><a href='{PREFIX}/rozliczenia'>Rozliczenie</a>: {html.escape(s)}</li>" for s in settlements)
     return f"<p class=ost>Różnice z uzgodnienia ze Spliit i Firefly ({html.escape(r['when'])}):</p><ul>{rows}</ul>"
 
 
@@ -1534,8 +1805,8 @@ button.d{background:transparent;color:var(--a)}button:disabled{opacity:.5}
 """
 
 
-def strona(tytul_, tresc, js=False):
-    skrypt = f'<script src="{PREFIX}/paragony.js" defer></script>' if js else ""
+def strona(tytul_, tresc, js=""):
+    skrypt = f'<script src="{PREFIX}/{js}" defer></script>' if js else ""
     return ("<!doctype html><html lang=pl><head><meta charset=utf-8>"
             "<meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<title>{html.escape(tytul_)}</title><style>{STYL}</style>{skrypt}</head>"
@@ -1574,7 +1845,8 @@ def strona_listy(db, dbp, host):
     tabela = ("<table><tr><th>Data</th><th>Sklep</th><th class=k>Suma</th><th class=k>Pozycje</th><th>Spliit</th></tr>"
               + "".join(wiersze) + "</table>") if wiersze else "<p class=m>Brak odczytanych paragonów.</p>"
     return strona("Paragony", "<h1>Paragony</h1><p class=m>Wybierz paragon, zaznacz pozycje wspólne z "
-                  f"{html.escape(PARTNERKA)} i wyślij do Spliit. <a href='{PREFIX}/miesiac'>Podsumowanie miesiąca →</a></p>"
+                  f"{html.escape(PARTNERKA)} i wyślij do Spliit. <a href='{PREFIX}/miesiac'>Podsumowanie miesiąca →</a>"
+                  f" <a href='{PREFIX}/rozliczenia'>Rozliczenia →</a></p>"
                   + reconciliation_status() + tabela + stan_kontraktu())
 
 
@@ -1626,7 +1898,7 @@ def strona_paragonu(db, dbp, doc_id, host, opener=urllib.request.urlopen):
              "<button id=wyslij>Do Spliit</button><span id=komunikat></span></p></div></div></div>"
              "<script type='application/json' id=dane>"
              + json.dumps(dane, ensure_ascii=False).replace("<", "\\u003c") + "</script>")
-    return strona(f"Paragon {rec.get('sklep') or ''}", tresc, js=True)
+    return strona(f"Paragon {rec.get('sklep') or ''}", tresc, js="paragony.js")
 
 
 # --- month view (HOM-352) ------------------------------------------------------------------
@@ -1721,6 +1993,58 @@ def strona_miesiaca(db, dbp, miesiac=None):
     return strona(f"Paragony: {nazwa_miesiaca(miesiac)}", tresc)
 
 
+# --- settlements page (HOM-2099) ------------------------------------------------------------
+
+def settlements_page(db, host, opener=urllib.request.urlopen):
+    """The debt, a form for money given back, all settlements and the statements. Opens without Spliit too,
+    then only with what is stored here."""
+    data = {"prefix": PREFIX, "id": nowe_id()}      # the id of the next settlement: minted once per page view
+    try:
+        gid, me, partner = settlement_group(opener)
+        rows = settlement_rows(db, wszystkie_wydatki(gid, opener), me, partner)
+        debt = pair_debt(trpc("groups.balances.list", {"groupId": gid}, opener=opener), me, partner)
+    except Blad as e:
+        me, partner = {"name": "ja"}, {"name": PARTNERKA}
+        rows = [{"id": r["expense_id"], "day": r["day"], "amount": r["amount_gr"], "payer": r["payer"],
+                 "kind": METHODS[r["method"]], "status": "nie sprawdzone w Spliit", "problem": False}
+                for r in db.execute("SELECT * FROM settlements ORDER BY day DESC")]
+        top = f"<p class=ost>{html.escape(str(e))}</p>"
+    else:
+        data["seen"] = {r["id"]: r["seen"] for r in rows if r["problem"]}
+
+        def option(name, value, text, checked):
+            return f"<label><input type=radio name={name} value={value}{' checked' if checked else ''}><span>{html.escape(text)}</span></label>"
+        text = debt_text(debt, me, partner)
+        top = (f"<p>Teraz: <b>{html.escape(text)}</b></p><h2>Nowa wpłata</h2><form id=wplata autocomplete=off>"
+               f"<p>Kto płaci: <span class=w>{option('payer', 'partner', partner['name'], debt >= 0)}"
+               f"{option('payer', 'owner', me['name'], debt < 0)}</span></p>"
+               f"<p>Jak: <span class=w>{option('method', 'cash', METHODS['cash'], True)}"
+               f"{option('method', 'transfer', METHODS['transfer'], False)}</span></p>"
+               f"<p><label>Kwota (zł): <input name=amount inputmode=decimal size=10 value=\"{zl(abs(debt)).split()[0] if debt else ''}\"></label>"
+               " <small class=m>może być częścią długu</small></p>"
+               f"<p><label>Dzień: <input type=date name=day value={today().isoformat()} max={today().isoformat()}></label></p>"
+               "<p><button id=zapisz>Zapisz i wyślij do Spliit</button></p></form>")
+    names = {"owner": me["name"], "partner": partner["name"]}
+    lines = "".join(
+        f"<tr><td>{datetime.date.fromisoformat(r['day']):%d.%m.%Y}</td><td>{html.escape(names[r['payer']])}</td>"
+        f"<td class=k>{html.escape(zl(r['amount']))}</td><td>{html.escape(r['kind'])}</td>"
+        f"<td{' class=ost' if r['problem'] else ''}>{html.escape(r['status'])}"
+        + (f"<br><button class=d data-id={r['id']}>Przyjmij stan ze Spliit</button>" if r["problem"] else "")
+        + "</td></tr>" for r in rows)
+    table = ("<table><tr><th>Dzień</th><th>Kto płaci</th><th class=k>Kwota</th><th>Jak</th><th>Stan</th></tr>"
+             + lines + "</table>") if rows else "<p class=m>Brak wpłat.</p>"
+    made = "".join(f"<li>{html.escape(s['created'].replace('T', ' '))}, wpisów: {s['entries']}<br><code style='overflow-wrap:anywhere'>{s['hash']}</code></li>"
+                   for s in db.execute("SELECT * FROM statements ORDER BY id DESC"))
+    return strona("Rozliczenia", f"<p><a href='{PREFIX}/'>← Paragony</a> · <a href='{linki(host)['spliit']}/'>Spliit</a></p>"
+                  f"<h1>Rozliczenia</h1>{top}<p id=komunikat role=status></p><h2>Wpłaty</h2>{table}"
+                  "<p class=m>„Przyjmij stan ze Spliit” zapisuje tutaj to, co jest w Spliit. W Spliit niczego nie zmienia.</p>"
+                  f"<h2>Zestawienie dla {html.escape(partner['name'])}</h2><p>Jeden plik ze wszystkimi wpisami. Zmianę w pliku "
+                  "widać po otwarciu, a cały plik sprawdzisz, porównując skrót końcowy z listą niżej.</p>"
+                  f"<p><button class=d id=zestawienie>Pobierz zestawienie</button></p><ul>{made}</ul>"
+                  "<script type='application/json' id=dane>"
+                  + json.dumps(data, ensure_ascii=False).replace("<", "\\u003c") + "</script>", js="settlements.js")
+
+
 class Obsluga(BaseHTTPRequestHandler):
     server_version = "paragony"
     sys_version = ""
@@ -1763,8 +2087,8 @@ class Obsluga(BaseHTTPRequestHandler):
                 return self.odpowiedz(status, tekst, "text/plain; charset=utf-8")
             if p in ("", None):
                 return self.odpowiedz(301, "", naglowki={"Location": PREFIX + "/"})
-            if p == "/paragony.js":
-                with open(JS, "rb") as f:
+            if p in ("/paragony.js", "/settlements.js"):
+                with open(os.path.join(os.path.dirname(JS), p[1:]), "rb") as f:
                     return self.odpowiedz(200, f.read(), "application/javascript; charset=utf-8")
             m = re.fullmatch(r"/zdjecie/(\d{1,9})\.jpg", p)
             if m:
@@ -1774,6 +2098,8 @@ class Obsluga(BaseHTTPRequestHandler):
             try:
                 if p == "/":
                     return self.odpowiedz(200, strona_listy(db, dbp, host))
+                if p == "/rozliczenia":
+                    return self.odpowiedz(200, settlements_page(db, host))
                 if p == "/miesiac":
                     m = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("m", [""])[0]
                     return self.odpowiedz(200, strona_miesiaca(db, dbp, m if re.fullmatch(r"\d{4}-\d{2}", m) else None))
@@ -1798,15 +2124,15 @@ class Obsluga(BaseHTTPRequestHandler):
         if (self.headers.get("X-Paragony") != "1" or "application/json" not in self.headers.get("Content-Type", "")
                 or self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin"):
             return self.json_(403, {"blad": "Zła prośba."})
+        m = re.fullmatch(r"/rozliczenia/(zapisz|przyjmij|zestawienie)", p or "")
+        if m:
+            return self.settlement_post(m.group(1))
         m = re.fullmatch(r"/(\d{1,9})/(podglad|zapisz|wyslij)", p or "")
         if not m:
             return self.json_(404, {"blad": "Nie ma."})
         doc_id, co = int(m.group(1)), m.group(2)
         try:
-            dl = int(self.headers.get("Content-Length") or 0)
-            if dl > 100_000:
-                raise Blad("Za duża prośba.")
-            body = json.loads(self.rfile.read(dl) or b"{}")
+            body = self.json_body()
             nowe = body.get("wybory") or {}
             if not isinstance(nowe, dict):
                 raise Blad("Zły wybór.")
@@ -1848,6 +2174,37 @@ class Obsluga(BaseHTTPRequestHandler):
             self.json_(400, {"blad": str(e)})
         except (ValueError, sqlite3.Error, OSError, urllib.error.URLError, KeyError) as e:
             log(f"POST {co} #{doc_id}: {type(e).__name__}: {str(e)[:160]}")
+            self.json_(500, {"blad": f"Błąd: {type(e).__name__}. Szczegóły w logu kontenera paragony."})
+
+    def json_body(self):
+        dl = int(self.headers.get("Content-Length") or 0)
+        if dl > 100_000:
+            raise Blad("Za duża prośba.")
+        body = json.loads(self.rfile.read(dl) or b"{}")
+        if not isinstance(body, dict):
+            raise Blad("Zła prośba.")
+        return body
+
+    def settlement_post(self, action):
+        try:
+            body = self.json_body()
+            db = baza()
+            try:
+                if action == "zapisz":
+                    result = settle(db, body, body.get("confirmed"))
+                elif action == "przyjmij":
+                    result = take_over(db, body.get("id"), body.get("seen"))
+                else:
+                    result = make_statement(db)
+            finally:
+                db.close()
+            self.json_(200, result)
+        except SettlementQuestion as e:
+            self.json_(409, {"blad": str(e), "confirm": e.lines})
+        except Blad as e:
+            self.json_(400, {"blad": str(e)})
+        except (ValueError, sqlite3.Error, OSError, KeyError, TypeError) as e:
+            log(f"POST rozliczenia/{action}: {type(e).__name__}: {str(e)[:160]}")
             self.json_(500, {"blad": f"Błąd: {type(e).__name__}. Szczegóły w logu kontenera paragony."})
 
     def _zapisz_blad(self, doc_id, tekst):

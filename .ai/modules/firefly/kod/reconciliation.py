@@ -6,7 +6,8 @@ Spliit it compares:
 - the expense in Spliit with what the page wrote last, or with the state the owner accepted;
 - the receipt as it is now (new reading, choices saved but not sent) with what was sent;
 - the receipt total with the linked Firefly transaction: a difference the owner has not decided yet
-  (HOM-1283); a decided one, or an amount accepted from Spliit, is silent.
+  (HOM-1283); a decided one, or an amount accepted from Spliit, is silent;
+- the settlements of the page with the reimbursements in Spliit (HOM-2099).
 The result is /stan/reconciliation.json; the list page shows the differences and the daily phone
 report (odsiew.py of poczta) its line `report`. A failed run leaves the old file, so its age shows
 that there is no fresh result.
@@ -16,6 +17,7 @@ method but GET, and both stores are opened read only.
 
 Usage: reconciliation.py
 """
+import datetime
 import decimal
 import json
 import os
@@ -88,8 +90,8 @@ def bank_amount(rec, opener):
 
 
 def reconcile(db, dbp, opener=urllib.request.urlopen):
-    """{"checked", "differences": [{"receipt", "shop", "date", "lines"}]}. Any failed call ends the run:
-    a partial result must not look like a full one."""
+    """{"checked", "differences": [{"receipt", "shop", "date", "lines"}], "settlements": [line]}. Any failed
+    call ends the run: a partial result must not look like a full one."""
     opener = read_only(opener)
     conf = p.konfiguracja()
     if not conf.get("grupa"):
@@ -117,11 +119,21 @@ def reconcile(db, dbp, opener=urllib.request.urlopen):
         lines = spliit_lines(rec, split, options["payer"], row, current, group, me, partner) + lines
         if lines:
             differences.append(dict(found, lines=lines))
-    return {"checked": sum(r["stan"] == "wyslano" for r in rows), "differences": differences}
+    # a key of its own: older pages turn every entry of `differences` into a link to a receipt
+    return {"checked": sum(r["stan"] == "wyslano" for r in rows), "differences": differences,
+            "settlements": settlement_lines(db, conf["grupa"], me, partner, opener)}
+
+
+def settlement_lines(db, gid, me, partner, opener):
+    if not db.execute("SELECT 1 FROM settlements").fetchone():
+        return []
+    names = {"owner": me["name"], "partner": partner["name"]}
+    return [f"{datetime.date.fromisoformat(r['day']):%d.%m.%Y}, {names[r['payer']]}, {p.zl(r['amount'])}, {r['kind']}: {r['status']}"
+            for r in p.settlement_rows(db, p.wszystkie_wydatki(gid, opener), me, partner) if r["problem"]]
 
 
 def write_result(result):
-    n = len(result["differences"])
+    n = len(result["differences"]) + len(result.get("settlements") or [])
     report = (f"🔁 Paragony: różnice ze Spliit lub Firefly: {n} (lista na stronie Paragony)" if n
               else f"🔁 Paragony: zgodne ze Spliit i Firefly, sprawdzone: {result['checked']}")
     path = os.path.join(p.STAN, "reconciliation.json")

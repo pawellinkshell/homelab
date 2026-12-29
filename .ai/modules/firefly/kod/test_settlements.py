@@ -217,6 +217,22 @@ class Payment(Case):
             self.settle()
         self.assertEqual(self.row()["state"], "new")
 
+    def test_a1_old_tab_after_a_change_in_spliit_writes_nothing(self):
+        confirmed = self.ask()
+        p.settle(self.db, self.data(), confirmed, self.spliit)
+        self.spliit.wydatki[ID]["amount"] = 5000
+        with self.assertRaisesRegex(p.Blad, "inny zwrot"):
+            p.settle(self.db, self.data(), confirmed, self.spliit)
+        self.spliit.wydatki.pop(ID)
+        with self.assertRaisesRegex(p.Blad, "usunięto"):
+            p.settle(self.db, self.data(), confirmed, self.spliit)
+        self.assertEqual(self.spliit.wywolania.count("groups.expenses.create"), 1)
+
+    def test_a1_group_in_another_currency_refused(self):
+        self.spliit.waluta = "EUR"
+        with self.assertRaisesRegex(p.Blad, "w PLN"):
+            p.settle(self.db, self.data(), None, self.spliit)
+
     def test_a1_bad_data_refused(self):
         for changes in ({"id": "x"}, {"id": None}, {"day": "2026-11-21"}, {"day": "20.11.2026"}, {"day": None},
                         {"amount": 0}, {"amount": -5}, {"amount": 10.5}, {"amount": True}, {"amount": "40"},
@@ -261,6 +277,16 @@ class Confirmation(Case):
         with self.assertRaisesRegex(p.Blad, "Popraw"):
             p.take_over(self.db, ID, r["seen"], self.spliit)
         self.assertEqual(self.row()["state"], "sent")
+
+    def test_a2_unfinished_and_different_in_spliit(self):
+        confirmed = self.ask()
+        self.spliit.broken = {"groups.expenses.create": "after"}
+        with self.assertRaises(p.Blad):
+            p.settle(self.db, self.data(), confirmed, self.spliit)
+        self.assertEqual(self.listed()[ID]["status"], "niedokończone, a jest w Spliit")
+        self.spliit.wydatki[ID].update(paidById="pj", paidBy=JAN, paidFor=[{"participantId": "pw", "shares": 4000}])
+        r = self.listed()[ID]
+        self.assertEqual((r["status"], r["problem"]), ("niedokończone, w Spliit Jan płaci 40,00 zł", True))
 
     def test_a2_deleted_in_spliit(self):
         self.settle()
