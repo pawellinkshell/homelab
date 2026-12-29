@@ -374,6 +374,56 @@ class Wyslij(Baza):
         self.assertEqual((ja["id"], ona["id"]), ("b", "a"))
 
 
+class ReviewGate(Baza):
+    """HOM-1232 A1: a receipt flagged do_sprawdzenia needs the owner's confirmation."""
+
+    REASONS = ["brak daty", "suma pozycji różni się od sumy paragonu"]
+
+    def setUp(self):
+        super().setUp()
+        self.store = self.dbp.execute("PRAGMA database_list").fetchone()[2]
+        self.flag(self.REASONS)
+
+    def flag(self, reasons):
+        with sqlite3.connect(self.store) as w:
+            w.execute("UPDATE paragony SET do_sprawdzenia = 1, powody = ? WHERE dokument = 590", (json.dumps(reasons),))
+
+    def post(self, body):
+        """(status, answer) of POST /590/wyslij through the real handler."""
+        for name, value in (("BAZA_PARAGONOW", self.store), ("SPLIIT", "http://spliit.test")):
+            self.addCleanup(setattr, p, name, getattr(p, name))
+            setattr(p, name, value)
+        send = p.wyslij
+        self.addCleanup(setattr, p, "wyslij", send)
+        p.wyslij = lambda *a, **k: send(*a, **dict(k, opener=self.spliit))
+        raw = json.dumps(body).encode()
+        h = p.Obsluga.__new__(p.Obsluga)
+        h.path, h.rfile = p.PREFIX + "/590/wyslij", io.BytesIO(raw)
+        h.headers = {"X-Paragony": "1", "Content-Type": "application/json", "Content-Length": str(len(raw))}
+        out = []
+        h.json_ = lambda status, obj: out.append((status, obj))
+        h.do_POST()
+        p.wyslij = send
+        return out[0]
+
+    def test_flagged_receipt_shows_reason_and_needs_confirmation(self):
+        status, answer = self.post({})
+        self.assertEqual((status, answer.get("confirm")), (409, self.REASONS))
+        self.assertIn("brak daty", answer["blad"])
+        self.assertEqual((self.spliit.wywolania, self.spliit.wydatki), ([], {}))
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM wyslane").fetchone()[0], 0)
+        status, answer = self.post({"confirmed": self.REASONS})
+        self.assertEqual((status, answer.get("wynik")), (200, "utworzono"))
+
+    def test_confirmation_of_other_reasons_is_refused(self):
+        # read again since the owner looked: the new reason has not been seen
+        for confirmed in (["brak daty"], True, [], "brak daty"):
+            self.assertEqual(self.post({"confirmed": confirmed})[0], 409, confirmed)
+        self.flag([])                                           # flag without a reason still asks
+        self.assertEqual(self.post({})[0], 409)
+        self.assertEqual(self.spliit.wydatki, {})
+
+
 class Waluta(Baza):
     """HOM-532: a receipt in EUR goes to a PLN group with the original amount and the rate."""
 
@@ -447,18 +497,23 @@ class Waluta(Baza):
             w = p.wyslij(599, self.db, self.dbp, self.spliit)
             self.assertEqual(self.spliit.wydatki[w["expense_id"]]["amount"], 5952, tx)
 
-    def test_correction_once_after_statement(self):
+    def test_estimate_correction_waits_for_owner(self):
+        # HOM-1232 A2: the background loop only marks the correction, the owner sends it
         w = p.wyslij(599, self.db, self.dbp, self.spliit)
         p.korekty_walut(self.db, self.dbp, self.spliit, dzis=datetime.date(2026, 11, 20))   # no payment linked yet
-        self.assertEqual(self.spliit.wywolania.count("groups.expenses.update"), 0)
+        source = lambda: self.db.execute("SELECT kurs_zrodlo, kwota_gr FROM wyslane WHERE dokument = 599").fetchone()
+        self.assertEqual(tuple(source()), ("nbp", 5952))
         self.linkuj({"currency_code": "PLN", "amount": "-60.10", "tags": [], "transaction_journal_id": "9"})
         p.korekty_walut(self.db, self.dbp, self.spliit, dzis=datetime.date(2026, 11, 20))
-        p.korekty_walut(self.db, self.dbp, self.spliit, dzis=datetime.date(2026, 11, 20))   # already firefly
-        self.assertEqual(self.spliit.wywolania.count("groups.expenses.update"), 1)
+        p.korekty_walut(self.db, self.dbp, self.spliit, dzis=datetime.date(2026, 11, 20))   # already marked
+        self.assertEqual(self.spliit.wywolania.count("groups.expenses.update"), 0)
+        self.assertEqual(self.spliit.wydatki[w["expense_id"]]["amount"], 5952)
+        self.assertEqual(tuple(source()), ("nbp-ready", 5952))
+        self.assertIn("kwota z banku czeka", p.strona_listy(self.db, self.dbp, "h"))
+        p.wyslij(599, self.db, self.dbp, self.spliit)          # the owner clicks „Popraw w Spliit”
         self.assertEqual(self.spliit.wydatki[w["expense_id"]]["amount"], 6010)
         self.assertEqual(len(self.spliit.wydatki), 1)
-        r = self.db.execute("SELECT kurs_zrodlo, kwota_gr FROM wyslane WHERE dokument = 599").fetchone()
-        self.assertEqual(tuple(r), ("firefly", 6010))
+        self.assertEqual(tuple(source()), ("firefly", 6010))
 
     def test_pln_payment_without_foreign_fields_only_near_nbp(self):
         # NBP estimate 59.5168 zł; ±10% = 53.57..65.47 zł
