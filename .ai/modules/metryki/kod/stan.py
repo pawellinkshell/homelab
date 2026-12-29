@@ -31,7 +31,6 @@ MAX_BYTES = 256 * 1024  # one state file is < 40 KB; a bigger one is not a state
 PLIKI = {
     "zrzuty": ("stan.json", "poza-domem.json", "poza-domem-narzedzia.json",
                "lacze.json"),  # lacze: network cards of the Lenovo tile (straznik-lacza, HOM-649)
-    "zdrowie": ("stan.json",),
 }
 
 PUB_ROOT = os.environ.get("PUB_ROOT", "/pub")

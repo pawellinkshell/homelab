@@ -140,11 +140,7 @@
    ]
   },
   ".ai/modules/homepage/kod/.env.example": {
-   "path": [
-    ".ai/modules/paperless/kod/README.md"
-   ],
    "token": [
-    "HOMEPAGE_VAR_PAPERLESS_TOKEN",
     "HOSTSTATS_WUD_KRYTYCZNE_TOKEN",
     "HOSTSTATS_WUD_TOKEN"
    ]
@@ -235,9 +231,6 @@
     ".ai/modules/poczta/kod/README.md",
     ".ai/modules/pytania/kod/README.md",
     ".ai/modules/zdrowie/kod/README.md"
-   ],
-   "token": [
-    "HOMEPAGE_VAR_PAPERLESS_TOKEN"
    ]
   },
   ".ai/modules/homepage/kod/docker-compose.yml": {
@@ -344,11 +337,7 @@
    ],
    "name": [
     "firefly",
-    "paperless",
-    "zdrowie"
-   ],
-   "path": [
-    "/mnt/crucial/zdrowie/stan/stan.json"
+    "paperless"
    ]
   },
   ".ai/modules/homepage/kod/hoststats/dziedziny/wspolne.py": {
@@ -375,8 +364,7 @@
   ".ai/modules/homepage/kod/hoststats/hoststats.py": {
    "name": [
     "metryki",
-    "poczta",
-    "zdrowie"
+    "poczta"
    ]
   },
   ".ai/modules/homepage/kod/manifest.json": {
@@ -412,18 +400,10 @@
     "beszel-proxy /var/run/docker.sock:ro"
    ]
   },
-  ".ai/modules/metryki/kod/beszel-agent.env.example": {
-   "path": [
-    "/opt/homepage/beszel-data/id_ed25519.pub"
-   ]
-  },
   ".ai/modules/metryki/kod/docker-compose.yml": {
    "docker.sock": [
     "docker-socket-proxy /var/run/docker.sock:ro",
     "metryki-proxy /var/run/docker.sock:ro"
-   ],
-   "mount": [
-    "metryki-stan /mnt/crucial/zdrowie/stan:ro"
    ],
    "name": [
     "zdrowie"
