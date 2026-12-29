@@ -4,7 +4,7 @@ description: Network disk for the home: CT 106 nas (Samba) on the owner's 750 GB
 domain: data-continuity
 code_refs: [.ai/infra/compute/nas/kod/**]
 docs: [.ai/infra/compute/nas/kod/README.md, .ai/infra/nodes/lenovo/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-25T15:41:46Z}
+generated: {by: claude-code/homelab, at: 2026-12-29T02:45:00Z}
 stale_after: "2027-02-13"
 ---
 # NAS: CT 106 Samba on /mnt/szybki
@@ -19,7 +19,7 @@ Infra node card (tier 0): [infra/nodes/nas](../infra/nodes/nas/card.md).
 - Passwords: owner only, vault first, then `read -rs` | `pct exec 106 -- smbpasswd -s -a <user>` (README „Hasła”). Never in chat/repo/Linear.
 - Backup: CT system in vzdump; data `host/nas-auto` (card [backup](backup.md)). Health: `vzdump-check` `nas_check` (SMART + usage > 85 %).
 - Panel until the CT runs (HOM-425): tile „Dysk sieciowy” says „w przygotowaniu” without `ping`/PVE status, row CT 106 in „Systemy” via `LXC_PLANNED` in `hoststats.py`, no shortcut on panel „Dom” (commented out in `.ai/modules/homepage/kod/dom/services.yaml`). After HOM-281: restore ping + `proxmoxVMID: 106`, drop `LXC_PLANNED["106"]`, uncomment the shortcut.
-- Not in pve-op yet: no deploy component; CT 106 not in pve-op targets or uu manifest until it exists (follow-up in HOM-281).
+- No pve-op deploy component (reason, no smoke yet, rollback path: `.ai/infra/compute/nas/deploy-exception.yaml`); pve-op target 106 has only `read_units` and `apt_upgrade`. CT 106 is not in the uu manifest until it exists; the PR that creates it also adds smoke stack `nas` (`smbd.service`). Rollback: README „Wycofanie”.
 
 ## Do
 1. Host steps (nas-dysk, utworz-ct.sh) run as root on pve via one lane-3 call from a `git archive origin/main .ai/infra/compute/nas/kod .ai/infra/updates/unattended-upgrades/kod` copy (README „Wdrożenie”), checks before/after in the same call.

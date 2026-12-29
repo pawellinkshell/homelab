@@ -53,3 +53,30 @@ pct exec 109 -- systemctl enable --now panel-3001.service
 
 - Konfiguracja aktualizacji: `ssh pve-op deploy-diff unattended-upgrades`, potem `deploy unattended-upgrades` (cel `109` w `manifest.json`).
 - Pliki z `ct/setup.sh`: ponowne uruchomienie kroku 1.
+
+## Wycofanie
+
+Najpierw cofnij zmianę w repo (`git revert`, PR, scalenie), potem przywróć tylko to, czego dotyczyła. Kroków dla plików z `ct/setup.sh`, zapór i `vzdump` nie sprawdzono na żywo; wynikają ze skryptów i jednostek.
+
+| Co się zmieniło | Jak wycofać |
+|---|---|
+| Stos na CT 109 (panel, logowanie, WUD) | `ssh pve-op app-rollback <stos>`, do 24 h od wdrożenia; Vaultwarden: [jego README](../../../../platform/services/vaultwarden/kod/README.md) |
+| Konfiguracja aktualizacji | `ssh pve-op deploy-rollback unattended-upgrades` (cofa ją na wszystkich celach) |
+| `panel-3000.service`, `panel-3001.service` | Właściciel: polecenia z „Zmiany” i „Reguła panelu „Dom””, które wgrywają plik z `main`, potem `pct exec 109 -- systemctl restart panel-3000` (albo `panel-3001`). Samo zdjęcie reguły: `pct exec 109 -- systemctl disable --now panel-3000` (albo `panel-3001`); port jest wtedy otwarty dla całej sieci LAN |
+| Pliki z `ct/setup.sh` (Docker, konto `claude`, SSH) | Polecenia niżej |
+
+Na `pve` jako root (agent: pas 3, kopia plików z `origin/main` jak w „Instalacja”), w `.ai/infra/compute/krytyczne/kod`, w oknie 23:00–01:30:
+
+```bash
+pct exec 109 -- mkdir -p /root/krytyczne-setup
+pct push 109 ct/setup.sh /root/krytyczne-setup/setup.sh --perms 0755
+pct push 109 ../../docker/kod/instaluj-docker-apt.sh /root/krytyczne-setup/instaluj-docker-apt.sh --perms 0755
+pct push 109 ct/claude.pub /root/krytyczne-setup/claude.pub --perms 0644
+pct push 109 53krytyczne-docker /root/krytyczne-setup/53krytyczne-docker --perms 0644
+pct exec 109 -- /root/krytyczne-setup/setup.sh
+pct exec 109 -- rm -rf /root/krytyczne-setup
+```
+
+- Sprawdź: `ssh pve-op status 109 docker.service`, potem `ssh krytyczne docker ps` z CT 103.
+- Skrypt nie usuwa plików i pakietów dodanych przez cofniętą zmianę i nie obniża wersji Dockera. Z `ct/setup.sh` korzysta też CT 110 (`langfuse`): jeśli zmiana trafiła i tam, cofnij ją w obu.
+- Ostatnia możliwość, decyzja właściciela: CT 109 z nocnego `vzdump`. Cofa wszystkie dane CT, także sejf Vaultwarden i konta Pocket ID, do stanu z nocy; hasła zapisane później przepadają.

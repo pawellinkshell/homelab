@@ -61,6 +61,25 @@ Robi ją właściciel, bo token rejestracji daje prawo dodania runnera do repo. 
 - Zapora: `pct exec 105 -- runuser -u runner -- curl -m 5 http://192.168.51.12:2283` (Immich w CT 101) kończy się błędem, a `curl -sI https://api.github.com` działa.
 - Kafelek „Runner GitHub Actions” (strona Agenci) prowadzi do listy runnerów w GitHubie.
 
+## Wycofanie
+
+Kroków 2 i 4 nie sprawdzono na żywo; wynikają z `setup.sh`.
+
+1. Cofnij zmianę w repo (`git revert`, PR, scalenie).
+2. Na `pve` jako root, w katalogu `.ai/platform/engine/gh-runner/kod` z `origin/main`, gdy runner ma status **Idle**:
+
+   ```bash
+   pct exec 105 -- mkdir -p /root/gh-runner
+   for f in setup.sh nftables.conf; do pct push 105 "$f" "/root/gh-runner/$f"; done
+   pct exec 105 -- bash /root/gh-runner/setup.sh
+   ```
+
+   Skrypt przywraca zaporę i na końcu sprawdza, że runner nie widzi sieci domowej, a GitHub działa. Rejestracja zostaje.
+3. Sprawdź: `ssh pve-op status 105 actions.runner.pawellinkshell-homelab.gh-runner.service`; gdy nie jest `active`, `ssh pve-op restart 105 actions.runner.pawellinkshell-homelab.gh-runner.service`.
+4. Gdy to nie pomaga: właściciel przywraca CT 105 z nocnego `vzdump` albo ze snapshotu zrobionego przed zmianą (`ssh pve-op snapshot 105 <nazwa>`). Gdy runner nie połączy się potem z GitHubem, powtórz „Rejestracja”.
+
+Skrypt nie usuwa pakietów dodanych przez cofniętą zmianę i nie zmienia wersji runnera: istniejącego katalogu `actions-runner` nie rusza, a runner aktualizuje się sam.
+
 ## Wyłączenie
 
 GitHub → Settings → Actions → Runners → `gh-runner` → **Remove**, potem `pct stop 105`. Przed wyłączeniem zmień `runs-on` w `pr-checks.yml` z powrotem na `ubuntu-latest`, inaczej joby będą czekać na runnera.

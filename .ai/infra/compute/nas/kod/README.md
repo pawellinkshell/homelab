@@ -78,6 +78,25 @@ Oczekiwanie: HDD 7200 obr./min daje ok. 100–130 MB/s, czyli tyle, ile klient n
 - `ssh pve-op logs pve immich-library-backup.service --since 1d`: „Backup dysku sieciowego i retencja zakończone.”
 - Gość odrzucony: `smbclient -N -L //nas.home` kończy się błędem.
 
+## Wycofanie
+
+CT 106 jeszcze nie istnieje, więc żaden z tych kroków nie był sprawdzony na żywo; wynikają z `ct/setup.sh`.
+
+1. Cofnij zmianę w repo (`git revert`, PR, scalenie).
+2. Na `pve` jako root (agent: pas 3, kopia plików z `origin/main` jak w „Wdrożenie”), w `.ai/infra/compute/nas/kod`:
+
+   ```bash
+   pct exec 106 -- mkdir -p /root/nas-setup
+   for f in setup.sh smb.conf nftables.conf; do pct push 106 "ct/$f" "/root/nas-setup/$f" --perms 0755; done
+   pct exec 106 -- /root/nas-setup/setup.sh
+   ```
+
+   Skrypt przywraca `smb.conf` i zaporę, restartuje Sambę (otwarte połączenia się zrywają) i na końcu sprawdza port 445 oraz odmowę dla gościa.
+3. Sprawdź: `ssh pve-op status 106 smbd.service`.
+
+- Skrypt nie usuwa tego, co dodała cofnięta zmiana (konta, katalogi udziałów, pakiety), i nie obniża wersji pakietów. Usuń to ręcznie; katalog udziału dopiero po sprawdzeniu, że nie ma w nim danych.
+- Snapshotu CT nie da się zrobić, bo ma dysk z hosta (`mp0`). Ostatnia możliwość to nocny `vzdump` („Odtworzenie”): cofa system CT i hasła Samby, a plików w `/mnt/szybki` nie rusza (`backup=0`).
+
 ## Odtworzenie
 
 - Kontener: z nocnego `vzdump` albo od zera `utworz-ct.sh` (konta i hasła ponownie).
