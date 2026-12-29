@@ -872,6 +872,25 @@ def niepewne_srednio(db, od_ts):
     return n / 7
 
 
+# Nightly reconciliation of receipts with Spliit and Firefly (HOM-1233): the Firefly `paragony`
+# container writes a ready line, without amounts. No file (not deployed there yet): nothing is shown.
+RECONCILIATION_FILE = os.environ.get("ODSIEW_RECONCILIATION_FILE", "/finanse-stan/paragony/reconciliation.json")
+RECONCILIATION_MAX_AGE = 36 * 3600   # s; the same limit in paragony.py of firefly
+
+
+def reconciliation_line(now):
+    """One footer line, or None without the file. An old or broken file says that there is no fresh result."""
+    if not os.path.exists(RECONCILIATION_FILE):
+        return None
+    try:
+        s = wczytaj_json(RECONCILIATION_FILE)
+        if now - float(s["ts"]) <= RECONCILIATION_MAX_AGE:
+            return " ".join(str(s["report"]).split())[:200]
+    except (TypeError, ValueError, KeyError):
+        pass
+    return "🔁 Paragony: brak świeżego uzgodnienia"
+
+
 def raport(db, now=None, od_ts=None, probka=None):
     """Report for mail labelled after od_ts (default: the last 24 h).
     Returns {"title", "message", "liczby"}; text is Polish, for the owner's phone.
@@ -942,6 +961,9 @@ def raport(db, now=None, od_ts=None, probka=None):
     if dok and dok["liczba"]:
         stopka.append(f"🧾 Dokumenty z poczty do decyzji w Firefly: {dok['liczba']} "
                       "(lista w pełnym raporcie)")
+    reconciliation = reconciliation_line(now)
+    if reconciliation:
+        stopka.append(reconciliation)
     if not rows:
         lines += ([""] if lines else []) + ["Brak nowej poczty."]
     head = [_ile(e, liczby[e]) for e in ("do-zrobienia", "wazne", "podejrzane") if liczby[e]]
