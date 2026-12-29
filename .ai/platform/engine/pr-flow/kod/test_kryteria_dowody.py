@@ -751,6 +751,80 @@ class DeployStep(unittest.TestCase):
         self.assertIn("component smoke", out[0])
 
 
+class DeployManifest(unittest.TestCase):
+    """HOM-2038 A1: only a listed file with changed content asks for a deploy command."""
+    KOD = ".ai/modules/homepage/kod/"
+    MAN = KOD + "manifest.json"
+    MISSING = ["E: deploy command missing: PR changes stack homepage but the body names no `app-deploy homepage`"]
+
+    def out(self, files, diff, manifests=None, body=""):
+        if manifests is None:
+            manifests = {self.MAN: '{"files": [{"src": "compose.yaml"}, {"src": "config/a.yaml"}]}'}
+        with tempfile.TemporaryDirectory() as d:
+            for path, text in {".ai/platform/engine/pr-flow/kod/klasy.json": json.dumps(KLASY), **manifests}.items():
+                Path(d, path).parent.mkdir(parents=True, exist_ok=True)
+                Path(d, path).write_text(text)
+            klasy, cards = kd.load_repo(d)
+        return kd.findings("", [body], files, diff=diff, klasy=klasy, cards=cards)
+
+    @staticmethod
+    def move(old, new, tail="similarity index 100%\n", end=""):
+        return "diff --git a/%s b/%s\n%srename from %s\nrename to %s\n%s" % (old, new, tail, old, new, end)
+
+    def test_only_a_listed_file_with_changed_content_needs_a_deploy(self):
+        listed, unlisted = self.KOD + "config/a.yaml", self.KOD + "duplikaty.py"
+        self.assertEqual(self.out([unlisted], diff_of(unlisted, ["a"], ["b"])), [])
+        self.assertEqual(self.out([listed], diff_of(listed, ["a"], ["b"])), self.MISSING)
+        self.assertEqual(self.out([unlisted, listed], diff_of(unlisted, ["a"], ["b"]) + diff_of(listed, ["a"], ["b"])),
+                         self.MISSING)
+        old = "deploy/homepage/config/a.yaml"
+        self.assertEqual(self.out([listed, old], self.move(old, listed)), [])
+        mode = "diff --git a/%s b/%s\nold mode 100644\nnew mode 100755\n" % (listed, listed)
+        self.assertEqual(self.out([listed], mode), [])
+
+    def test_move_with_an_edit_and_binary_change_need_a_deploy(self):
+        listed, old = self.KOD + "config/a.yaml", "deploy/homepage/config/a.yaml"
+        edited = self.move(old, listed, "similarity index 90%\n", "index 1..2 100644\n@@ -1 +1 @@\n-a\n+b\n")
+        self.assertEqual(self.out([listed, old], edited), self.MISSING)
+        binary = "diff --git a/%s b/%s\nindex 1..2 100644\nBinary files a/%s and b/%s differ\n" % ((listed,) * 4)
+        self.assertEqual(self.out([listed], binary), self.MISSING)
+        self.assertEqual(self.out([listed], diff_of("x", ["a"], ["b"])), self.MISSING)  # not in the diff: unknown
+
+    def test_manifest_lines_of_the_pr_count(self):
+        new = self.KOD + "nowy.py"
+        files, change = [self.MAN, new], diff_of(new, [], ["x"])
+        self.assertEqual(self.out(files, change + diff_of(self.MAN, [], ['  {"src": "nowy.py"},'])), self.MISSING)
+        self.assertEqual(self.out(files, change + diff_of(self.MAN, [], ['  {"src": "inny.py"},'])), [])
+        gone = self.KOD + "compose.yaml"
+        self.assertEqual(self.out([self.MAN, gone], diff_of(gone, ["x"], []) +
+                                  diff_of(self.MAN, ['  {"src": "compose.yaml"},'], [])), [])
+        # a manifest that is new in the PR
+        self.assertEqual(self.out(files, change + diff_of(self.MAN, [], ['{"src": "nowy.py"}']), {}), self.MISSING)
+
+    def test_moved_manifest_keeps_its_list(self):
+        old = ".ai/platform/services/homepage/kod/"
+        main = {old + "manifest.json": '{"files": [{"src": "compose.yaml"}]}'}
+        new = self.KOD + "compose.yaml"
+        edited = self.move(old + "compose.yaml", new, "similarity index 90%\n", "index 1..2\n@@ -1 +1 @@\n-a\n+b\n")
+        files = [self.MAN, new, old + "manifest.json", old + "compose.yaml"]
+        self.assertEqual(self.out(files, self.move(old + "manifest.json", self.MAN) + edited, main), self.MISSING)
+
+    def test_same_name_in_another_root_uses_the_stack_manifest(self):
+        path = ".ai/infra/compute/homepage/kod/compose.yaml"
+        self.assertEqual(self.out([path], diff_of(path, ["a"], ["b"])), [])
+
+    def test_no_usable_manifest_is_as_before(self):
+        path = self.KOD + "duplikaty.py"
+        for manifests in ({}, {self.MAN: "{"}, {self.MAN: "[]"}, {self.MAN: '{"files": [1]}'}):
+            self.assertEqual(self.out([path], diff_of(path, ["a"], ["b"]), manifests), self.MISSING, manifests)
+
+    def test_no_diff_uses_the_manifest_unless_the_pr_touches_it(self):
+        path = self.KOD + "duplikaty.py"
+        self.assertEqual(self.out([path], None), [])
+        self.assertEqual(self.out([path, self.MAN], None), self.MISSING)
+        self.assertEqual(self.out([self.KOD + "compose.yaml"], None), self.MISSING)
+
+
 class FlagsInCard(unittest.TestCase):
     CARDS = {".ai/okf/narzedzie.md": "---\ncode_refs: [.ai/platform/engine/pr-flow/kod/narz, scripts/x/*.py]\n---\n"
                                      "- `narz --stare` (exit 3 = brak)\n"}
