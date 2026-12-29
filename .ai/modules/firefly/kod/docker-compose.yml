@@ -196,6 +196,8 @@ services:
     environment:
       # The one Firefly login that may open /homelab/loans/ (HOM-1993). No default: empty = nobody.
       LOANS_OWNER: ${FIREFLY_OWNER_EMAIL:-}
+      # Name on the page and its first three letters in the Spliit group (HOM-2062); only in .env.
+      PARAGONY_PARTNERKA: ${PARAGONY_PARTNERKA:?}
     command: ["python", "-u", "/app/paragony.py"]
     mem_limit: 256m  # HOM-542: 15 MB in use 24.11
     restart: unless-stopped
