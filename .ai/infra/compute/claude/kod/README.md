@@ -136,10 +136,19 @@ Audyt zakładał jeden klucz dla wszystkich dróg. Sprawdzenie `~/.ssh/` w CT 10
 | `id_ed25519_ct109` (`…8Yos`) | `claude@ct103-docker-ct109` | `krytyczne` (CT 109) | `claude`, grupa `docker` | `from="192.168.51.15"`, bez przekazywania agenta i X11, przekierowanie tylko na `127.0.0.1:8222` |
 | `id_ed25519` (`…950A`), wycofany | `claude@ct103-homelab-agent` | żaden od 25.11 | — | usunięty z obu `authorized_keys` 21.12; pliki `.wycofany` w CT 103 usunięte 21.12.2026 (HOM-635) |
 | `id_ed25519_hosts` | `claude@ct103-hosts` | `pve`, `asus` (pas 2) | `claude`, polecenia przez claude-gate | po stronie właściciela ([claude-gate](../../../../platform/engine/claude-gate/kod/README.md#bramka-pasa-2-polecenia-root-agenta-bez-kliknięcia)) |
-| `id_ed25519_hosts_ask` | `claude@ct103-hosts-ask` | `pve-ask`, `asus-ask` (pas 3) | `claude` | wymuszone `claude-gate-check <host> ask` |
+| `id_ed25519_hosts_ask` | `claude@ct103-hosts-ask` | `pve-ask`, `asus-ask` (pas 3) | `claude` | wymuszone `claude-gate-check <host> ask`; alias łączy się tylko z Claude Code (niżej) |
 | `id_ed25519_pve_op` | `pve-op@ct103` | `pve-op` | `pve-agent` | `command="sudo -n /usr/local/sbin/pve-op --ssh"`, `from="192.168.51.15,192.168.51.16"`, `restrict` |
 
 Pierwsze trzy wiersze to krok 1. Pozostałe zostają bez zmian; ich pliki po stronie hostów należą do właściciela (`/etc/claude-gate`, `pve-op`, klasa C).
+
+**Pas 3 tylko z Claude Code ([HOM-2064](https://linear.app/pawel-linkshell-homelab/issue/HOM-2064)).** Zgodę właściciela w pasie 3 daje okno Claude Code w CT 103, a host sprawdza tylko przełącznik. Dlatego [`ssh-pas3.conf`](ssh-pas3.conf) na początku `~/.ssh/config` odmawia `ssh pve-ask` i `ssh asus-ask`, gdy w powłoce nie ma zmiennej `CLAUDECODE` (np. `ssh ct103-orca "ssh pve-ask …"` z laptopa albo timer). To ochrona przed pomyłką, nie izolacja: kto celowo ustawi zmienną albo poda adres i klucz, ominie ją. Od 29.12 blok jest w CT 103; po odtworzeniu konta trzeba go wstawić ponownie (z katalogu repo, jako `claude`):
+
+```bash
+cp -p ~/.ssh/config ~/.ssh/config.kopia
+{ cat .ai/infra/compute/claude/kod/ssh-pas3.conf; echo; cat ~/.ssh/config.kopia; } > ~/.ssh/config
+```
+
+Sprawdzenie z laptopa: `ssh ct103-orca "ssh pve-ask true"` kończy się tekstem „Pas 3 zablokowany”, a `ssh ct103-orca "ssh pve-op help"` działa. Test: `test_ssh_pas3.py`.
 
 Do sprawdzenia przez właściciela przy kroku 1: czy klucz `claude@ct103-homelab-agent` nie jest też wpisany na `pve` albo `asus` (agent nie ma jak tego zobaczyć bez pasa 2):
 
