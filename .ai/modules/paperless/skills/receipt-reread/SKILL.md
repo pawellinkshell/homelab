@@ -12,10 +12,10 @@ Unit of work: `.ai/modules/paperless/kod/terminy/paragony_krok.py` (reading rule
 
 ## Steps
 1. Candidates: added in the last 60 days, type „Rachunek/paragon” or no type with receipt words in the OCR text, never tag `poczta`; 4 per pass, one call of the shared daily limit each. [README table]
-2. Preview: `docker compose exec -T terminy python /app/terminy.py paragon <ID> --bez-zapisu` (temporary database with the dictionary, prints the note only).
-3. Write: the same without `--bez-zapisu`. A re-read replaces the items of that document in `stan/paragony/paragony.sqlite`. [README]
+2. Preview: `docker compose exec -T terminy python /app/terminy.py paragon <ID> --bez-zapisu` (temporary database with the dictionary, prints the note only, one per receipt when the document holds several).
+3. Write: the same without `--bez-zapisu`. A re-read replaces the items of that document in `stan/paragony/paragony.sqlite`; a receipt found again keeps its key, a further one gets `<ID> + n·1 000 000` (HOM-1246). [README]
 4. Duplicate by mistake: a document with the checksum of an already read receipt is stored as `czy_paragon = 0` with `duplikat_z`; that is right for a real copy. Only when the first document was deleted in Paperless does the copy become a normal receipt again, by itself. [README „Duplikaty”]
-5. Category fixes are the owner's: a note line `kategoria: <nr|name> = <category>` in a document tagged `paragon` changes the dictionary (source `wlasciciel`, wins forever) and all items with that name. [README „Poprawki”]
+5. Category fixes are the owner's: a note line `kategoria: <nr|name> = <category>` in a document tagged `paragon` changes the dictionary (source `wlasciciel`, wins forever) and all items with that name; with several receipts in the document only the name works. [README „Poprawki”]
 6. `stan/paragony` must stay at uid 1000; other stacks mount it read-only ([DEPLOY.md](@/deploy/DEPLOY.md)).
 
 ## Check
