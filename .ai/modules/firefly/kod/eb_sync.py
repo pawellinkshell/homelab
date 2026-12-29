@@ -11,7 +11,8 @@ Bank file (written once, when the owner links a bank; never in the repo):
 "od" is the first day ever downloaded (history before it came from statements).
 
 Standard library only. Secrets come from the environment and are never logged.
-Usage: eb_sync.py            daily loop (05:30 local time)
+Usage: eb_sync.py            daily loop (05:30 local time); at start, a run older than a day is
+                             caught up once Firefly answers /health (HOM-2086)
        eb_sync.py --once [bank ...]
        eb_sync.py --przelewy [--proba] [first day]
                              merge own transfers (HOM-545) since that day; --proba lists only
