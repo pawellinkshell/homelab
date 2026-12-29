@@ -4354,6 +4354,11 @@
    "name": "Tokeny Claude z sejfu do usług CT 101",
    "area": "sesje-agentow",
    "host": "CT 103"
+  },
+  "ct103-linear-token.timer": {
+   "name": "Token aplikacji Linear dla agentów",
+   "area": "sesje-agentow",
+   "host": "CT 103"
   }
  },
  "timeline_extra": [
