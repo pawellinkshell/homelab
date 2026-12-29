@@ -104,12 +104,13 @@ def markers(pr, sha):
     return out
 
 
-def entries(pr, sha, runs):
+def entries(pr, sha, runs, edit_times=False):
     """Every review verdict for `sha` from both sources: [(time or None, verdict)]. Registry runs
     at `finishedAt` (when the verdict landed); trusted markers at the comment's createdAt, except an
     marker whose run is in the registry or ledger (counted there, with its real time) and an edited
     comment, whose verdict time is unknown (`gh pr list` has no edit time; pr-review edits its
-    marker in place on a later review of the same SHA, post_comment HOM-373): time None."""
+    marker in place on a later review of the same SHA, post_comment HOM-373): time None, or with
+    `edit_times` its last edit (one GitHub read each, HOM-2116)."""
     mine = [r for r in runs or [] if r.get("workflow") == "pr-review"
             and task_ids(r.get("task")) == (sha, pr["number"]) and run_verdict(r)]
     ids = {r.get("id") for r in mine}
@@ -118,7 +119,11 @@ def entries(pr, sha, runs):
     for engine, run_id, verdict, c in markers(pr, sha):
         if run_id in ids:
             continue
-        out.append((None if c.get("includesCreatedEdit") else ts_key(c.get("createdAt")), verdict))
+        if not c.get("includesCreatedEdit"):
+            at = ts_key(c.get("createdAt"))
+        else:
+            at = parse_ts(last_edited(c["id"])) if edit_times and c.get("id") else None
+        out.append((at, verdict))
     return out
 
 
@@ -137,10 +142,10 @@ def timeline(pr, sha, runs):
         + [v for t, v in found if t is None]
 
 
-def newest_verdicts(pr, sha, runs):
+def newest_verdicts(pr, sha, runs, edit_times=False):
     """Verdicts that may be the newest: the last timed one and every one of unknown time. One
     element = the newest verdict is known; several = ambiguous; empty = no review."""
-    found = entries(pr, sha, runs)
+    found = entries(pr, sha, runs, edit_times)
     timed = sorted((e for e in found if e[0] is not None), key=lambda e: e[0])
     return ({timed[-1][1]} if timed else set()) | {v for t, v in found if t is None}
 
@@ -274,13 +279,15 @@ def find_contradicting(prs, runs=()):
             continue
         sha = pr.get("headRefOid") or ""
         newest = newest_verdicts(pr, sha, runs)
+        if len(newest) > 1:   # edit times cost a GitHub read each: asked only when ambiguous
+            newest = newest_verdicts(pr, sha, runs, edit_times=True)
         for label in sorted(have):
             want = label.split(":", 1)[1]
             if newest == {want}:
                 continue
             if not newest and not pr.get("mergedAt"):
                 continue   # open PR pushed after its review: pr-etykiety catches up at the next review
-            # several candidates (an edited marker of unknown time): reported, the owner checks
+            # several candidates (an edited marker with no edit time): reported, the owner checks
             detail = ("etykieta `%s`, ostatni werdykt dla SHA %s: %s"
                       % (label, sha[:12], " albo ".join(sorted(v.upper() for v in newest))
                          if newest else "brak recenzji"))
