@@ -415,11 +415,6 @@
     "immich-server /mnt/crucial:ro"
    ]
   },
-  ".ai/modules/langfuse/kod/beszel-agent.env.example": {
-   "path": [
-    "/opt/homepage/beszel-data/id_ed25519.pub"
-   ]
-  },
   ".ai/modules/langfuse/kod/docker-compose.yml": {
    "docker.sock": [
     "beszel-proxy /var/run/docker.sock:ro"
@@ -447,9 +442,6 @@
   ".ai/modules/paperless/kod/docker-compose.yml": {
    "mount": [
     "terminy /opt/firefly/stan:ro"
-   ],
-   "path": [
-    ".ai/modules/pytania/kod/claude_koszty.py"
    ]
   },
   ".ai/modules/paperless/kod/dopasowanie-schemat.py": {
@@ -468,12 +460,6 @@
     "/opt/firefly/sekrety"
    ]
   },
-  ".ai/modules/paperless/kod/terminy/claude_koszty.py": {
-   "path": [
-    ".ai/modules/poczta/kod/claude_koszty.py",
-    ".ai/modules/pytania/kod/claude_koszty.py"
-   ]
-  },
   ".ai/modules/paperless/kod/terminy/paragon_odczyt.py": {
    "path": [
     ".ai/modules/firefly/kod/finanse/paragony.py"
@@ -487,54 +473,17 @@
     ".ai/modules/firefly/kod/README.md"
    ]
   },
-  ".ai/modules/paperless/kod/terminy/test_uzupelnij.py": {
-   "path": [
-    ".ai/modules/pytania/kod/claude_koszty.py"
-   ]
-  },
-  ".ai/modules/paperless/kod/terminy/uzupelnij.py": {
-   "path": [
-    ".ai/modules/pytania/kod/claude_koszty.py"
-   ]
-  },
-  ".ai/modules/poczta/kod/claude_koszty.py": {
-   "path": [
-    ".ai/modules/paperless/kod/terminy/claude_koszty.py",
-    ".ai/modules/pytania/kod/claude_koszty.py"
-   ]
-  },
   ".ai/modules/poczta/kod/docker-compose.yml": {
    "mount": [
     "odsiew /mnt/crucial/dokumenty/consume/poczta:rw",
     "odsiew /opt/firefly/stan:ro",
     "odsiew /opt/paperless/stan:ro"
-   ],
-   "path": [
-    ".ai/modules/pytania/kod/claude_koszty.py"
    ]
   },
   ".ai/modules/poczta/kod/odsiew.py": {
    "path": [
     ".ai/modules/firefly/kod/dokumenty.py",
-    ".ai/modules/pytania/kod/claude_koszty.py",
     "/opt/firefly/stan"
-   ]
-  },
-  ".ai/modules/poczta/kod/test_odsiew.py": {
-   "path": [
-    ".ai/modules/pytania/kod/claude_koszty.py"
-   ]
-  },
-  ".ai/modules/pytania/kod/claude_koszty.py": {
-   "path": [
-    ".ai/modules/paperless/kod/terminy/claude_koszty.py",
-    ".ai/modules/poczta/kod/claude_koszty.py"
-   ]
-  },
-  ".ai/modules/pytania/kod/test_claude_koszty.py": {
-   "path": [
-    ".ai/modules/paperless/kod/terminy/claude_koszty.py",
-    ".ai/modules/poczta/kod/claude_koszty.py"
    ]
   },
   ".ai/modules/tailnet/kod/ts-config/ha/serve.json": {
@@ -565,11 +514,6 @@
   ".ai/modules/wud-krytyczne/kod/docker-compose.yml": {
    "docker.sock": [
     "docker-socket-proxy /var/run/docker.sock:ro"
-   ]
-  },
-  ".ai/modules/wymiana/kod/docker-compose.yml": {
-   "path": [
-    ".ai/modules/filebrowser/kod"
    ]
   },
   ".ai/platform/services/smoke/kod/e2e.py": {

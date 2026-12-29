@@ -340,12 +340,8 @@ class Wywolanie(unittest.TestCase):
         self.assertIn("ts", e)
 
     def test_kopia_claude_koszty(self):
-        # HOM-630: byte-identical copy of the one cost logger, installed and mounted
+        # HOM-630: the cost logger is installed and mounted; check_manifests.py keeps the copies equal
         tu = os.path.dirname(os.path.abspath(__file__))
-        with open(os.path.join(tu, "claude_koszty.py"), "rb") as a, \
-                open(os.path.join(tu, "..", "..", "..", "pytania", "kod", "claude_koszty.py"), "rb") as b:
-            self.assertEqual(a.read(), b.read(), "run: cp .ai/modules/pytania/kod/claude_koszty.py "
-                             ".ai/modules/paperless/kod/terminy/claude_koszty.py")
         with open(os.path.join(tu, "..", "manifest.json"), encoding="utf-8") as f:
             pliki = {p["src"]: p for p in json.load(f)["files"]}
         self.assertEqual(pliki["terminy/claude_koszty.py"].get("restart"), ["terminy"])

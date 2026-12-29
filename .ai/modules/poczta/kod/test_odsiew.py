@@ -2105,12 +2105,8 @@ class Deployment(unittest.TestCase):
                 open(os.path.join(HERE, "..", "..", "..", "platform", "engine", "jev", "kod", "jev.py"), "rb") as b:
             self.assertEqual(a.read(), b.read(), "run: cp .ai/platform/engine/jev/kod/jev.py .ai/modules/poczta/kod/jev.py")
 
-    def test_claude_koszty_copy_matches_the_source(self):
-        # HOM-630: one cost logger for 3 services; installed and mounted wherever odsiew.py is
-        with open(os.path.join(HERE, "claude_koszty.py"), "rb") as a, \
-                open(os.path.join(HERE, "..", "..", "pytania", "kod", "claude_koszty.py"), "rb") as b:
-            self.assertEqual(a.read(), b.read(),
-                             "run: cp .ai/modules/pytania/kod/claude_koszty.py .ai/modules/poczta/kod/claude_koszty.py")
+    def test_claude_koszty_installed_and_mounted(self):
+        # HOM-630: installed and mounted wherever odsiew.py is; check_manifests.py keeps the copies equal
         with open(os.path.join(HERE, "manifest.json"), encoding="utf-8") as f:
             pliki = {p["src"]: p for p in json.load(f)["files"]}
         self.assertEqual(pliki["claude_koszty.py"].get("restart"), ["odsiew"])

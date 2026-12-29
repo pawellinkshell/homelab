@@ -8,3 +8,7 @@ Sprawdza raport końcowy agenta według polityki Clean Agent (M6): części Zmia
 ```
 
 Testy: `python3 .ai/platform/engine/raport/kod/test_raport.py`.
+
+## Wycofanie
+
+`git revert` commita w nowym PR. Po scaleniu sesje biorą poprzednią wersję ze swojego worktree, a zadania CT 103 z worktree `main-ro`, który każdy timer `ct103-*` odświeża przed startem. Na hostach nie ma czego cofać. Powód braku wdrożenia przez `pve-op`: [`deploy-exception.yaml`](../deploy-exception.yaml).
