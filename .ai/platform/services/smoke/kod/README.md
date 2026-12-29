@@ -35,7 +35,7 @@ Odrzucone połączenie albo brak pliku z hasłem daje ⏭️, złe hasło ❌. H
 
 ## Jednostki spoza `pve-op` ([HOM-2018](https://linear.app/pawel-linkshell-homelab/issue/HOM-2018))
 
-Tych jednostek nie wdraża `pve-op`. Powód, drogę wdrożenia i opis wycofania ma plik `deploy-exception.yaml` w katalogu jednostki. Ich stosy w `smoke.py` dają tylko wynik na kafelku i nigdy niczego nie wycofują:
+Tych czterech jednostek nie wdraża `pve-op`. Powód, drogę wdrożenia i opis wycofania ma plik `deploy-exception.yaml` w katalogu jednostki. Ich stosy w `smoke.py` dają tylko wynik na kafelku i nigdy niczego nie wycofują:
 
 | Stos | Co sprawdza | ❌ | ⏭️ |
 |---|---|---|---|
