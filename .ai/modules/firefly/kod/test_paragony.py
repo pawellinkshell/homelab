@@ -110,6 +110,7 @@ class FakeSwiat(FakeSpliit):
         self.tx = {}          # id -> split dict
         self.kurs = {"EUR": [("2026-11-13", 4.2512)]}
         self.nbp = []
+        self.lists = []       # queries of the transaction list
 
     def __call__(self, req, timeout=None):
         u = urllib.parse.urlsplit(req.full_url)
@@ -119,6 +120,11 @@ class FakeSwiat(FakeSpliit):
             if kod not in self.kurs:
                 raise urllib.error.HTTPError(req.full_url, 404, "Not Found", {}, io.BytesIO(b""))
             return Odpowiedz(json.dumps({"rates": [{"effectiveDate": d, "mid": m} for d, m in self.kurs[kod]]}).encode())
+        if u.path.endswith("/api/v1/transactions"):
+            q = dict(urllib.parse.parse_qsl(u.query))
+            self.lists.append(q)
+            found = [{"id": i, "attributes": {"transactions": t if isinstance(t, list) else [t]}} for i, t in self.tx.items()]
+            return Odpowiedz(json.dumps({"data": [g for g in found if q["start"] <= g["attributes"]["transactions"][0]["date"][:10] <= q["end"]]}).encode())
         if "/api/v1/transactions/" in u.path:
             tid = u.path.rsplit("/", 1)[1]
             if req.get_method() == "PUT":
@@ -746,12 +752,146 @@ class Waluta(Baza):
         p.korekty_walut(self.db, self.dbp, self.spliit, dzis=ostatni)   # last day: still polled
         zrodlo = lambda: self.db.execute("SELECT kurs_zrodlo FROM wyslane WHERE dokument = 599").fetchone()[0]
         self.assertEqual(zrodlo(), "nbp")
-        p.korekty_walut(self.db, self.dbp, self.spliit, dzis=ostatni + datetime.timedelta(days=1))
-        self.assertEqual(zrodlo(), "nbp-final")
         self.linkuj({"currency_code": "PLN", "amount": "-60.10", "tags": [], "transaction_journal_id": "9"})
-        p.korekty_walut(self.db, self.dbp, self.spliit, dzis=ostatni + datetime.timedelta(days=2))
+        p.korekty_walut(self.db, self.dbp, self.spliit, dzis=ostatni + datetime.timedelta(days=1))
+        self.assertEqual(zrodlo(), "nbp")          # no longer polled; only the owner makes it final (HOM-1284)
+        p.korekty_walut(self.db, self.dbp, self.spliit, dzis=ostatni)
+        self.assertEqual(zrodlo(), "nbp-ready")
         self.assertEqual(self.spliit.wywolania.count("groups.expenses.update"), 0)
-        self.assertEqual(zrodlo(), "nbp-final")
+
+    # --- HOM-1284 ---
+
+    def sources(self):
+        return tuple(self.db.execute("SELECT kurs_zrodlo, amount_source FROM wyslane WHERE dokument = 599").fetchone())
+
+    def notes(self):
+        return next(iter(self.spliit.wydatki.values()))["notes"]
+
+    def send(self):
+        return p.wyslij(599, self.db, self.dbp, self.spliit)
+
+    def correct(self):
+        p.korekty_walut(self.db, self.dbp, self.spliit)
+
+    def page(self):
+        text = p.strona_paragonu(self.db, self.dbp, 599, "x", self.spliit)
+        return text, json.loads(text.split("id=dane>")[1].split("</script>")[0])
+
+    def test_a1_bank_conversion_is_final(self):
+        self.linkuj({"currency_code": "PLN", "amount": "-60.10", "foreign_currency_code": "EUR",
+                     "foreign_amount": "14.00", "tags": [], "transaction_journal_id": "9"})
+        self.send()
+        self.assertEqual(self.sources(), ("firefly", "bank"))
+        self.assertIsNone(self.page()[1]["waiting"])
+
+    def test_a1_cash_and_partner_rate_is_final(self):
+        with sqlite3.connect(self.plik) as w:
+            w.execute("ALTER TABLE paragony ADD COLUMN platnosc TEXT")
+        for kind, options in (("gotówka", {"payer": "owner", "platnosc": None}), (None, {"payer": "owner", "platnosc": "gotowka"}),
+                              (None, {"payer": "partner", "platnosc": None})):
+            with sqlite3.connect(self.plik) as w:
+                w.execute("UPDATE paragony SET platnosc = ? WHERE dokument = 599", (kind,))
+            p.zapisz_opcje(self.db, 599, options)
+            self.day = datetime.date(2026, 12, 20)              # long after the limit: nothing to decide
+            self.send()
+            self.assertEqual(self.sources(), ("nbp-final", "nbp"), options)
+            self.assertNotIn("do poprawki", self.notes())
+            self.assertIsNone(self.page()[1]["waiting"])
+            self.assertNotIn("do decyzji", p.strona_listy(self.db, self.dbp, "x"))
+
+    def test_a1_account_in_the_receipt_currency_makes_the_rate_final(self):
+        for splits in ([{"currency_code": "EUR", "amount": "-14.00"}],
+                       [{"currency_code": "EUR", "amount": "-9.00"}, {"currency_code": "EUR", "amount": "-5.00"}]):
+            self.linkuj([dict(t, tags=[], transaction_journal_id=str(n)) for n, t in enumerate(splits)])
+            self.send()
+            self.assertEqual(self.sources(), ("nbp-final", "nbp"))
+
+    def test_a2_estimate_is_provisional_and_the_bank_replaces_it(self):
+        self.send()
+        self.assertEqual(self.sources(), ("nbp", "nbp-estimate"))
+        self.assertIn("do poprawki po wyciągu", self.notes())
+        self.linkuj({"currency_code": "PLN", "amount": "-60.10", "tags": [], "transaction_journal_id": "9"})
+        self.correct()
+        self.assertEqual(self.sources()[0], "nbp-ready")
+        self.send()
+        self.assertEqual(self.sources(), ("firefly", "bank"))
+
+    def test_a2_foreign_receipt_waits_14_days_then_asks(self):
+        self.send()
+        self.day = datetime.date(2026, 11, 28)                  # receipt day 14.11 + 14: still waiting
+        self.assertNotIn("do decyzji", p.strona_listy(self.db, self.dbp, "x"))
+        self.assertEqual({k: self.page()[1]["waiting"][k] for k in ("overdue", "decided")}, {"overdue": False, "decided": False})
+        self.send()
+        self.day = datetime.date(2026, 11, 29)
+        self.assertIn("do decyzji", p.strona_listy(self.db, self.dbp, "x"))
+        self.assertTrue(self.page()[1]["waiting"]["overdue"])
+        with self.assertRaisesRegex(p.Blad, "Do decyzji"):
+            self.send()
+        self.assertEqual(self.spliit.wywolania.count("groups.expenses.update"), 1)
+
+    def test_a2_decision_makes_the_estimate_final_and_can_be_withdrawn(self):
+        self.send()
+        self.day = datetime.date(2026, 11, 29)
+        p.zapisz_opcje(self.db, 599, {"without_bank": True})
+        self.assertNotIn("do decyzji", p.strona_listy(self.db, self.dbp, "x"))
+        self.correct()                                          # without a new send
+        self.assertEqual(self.sources(), ("nbp-final", "nbp"))
+        self.assertTrue(self.page()[1]["waiting"]["decided"])   # the box stays, so it can be cleared
+        self.send()
+        self.assertEqual(self.sources(), ("nbp-final", "nbp"))
+        self.assertNotIn("do poprawki", self.notes())
+        p.zapisz_opcje(self.db, 599, {"without_bank": False})
+        self.correct()
+        self.assertEqual(self.sources(), ("nbp", "nbp-estimate"))
+        self.assertIn("do decyzji", p.strona_listy(self.db, self.dbp, "x"))
+
+    def test_a2_bank_wins_over_the_decision(self):
+        p.zapisz_opcje(self.db, 599, {"without_bank": True})
+        self.linkuj({"currency_code": "PLN", "amount": "-60.10", "tags": [], "transaction_journal_id": "9"})
+        self.send()
+        self.assertEqual(self.sources(), ("firefly", "bank"))
+
+    def test_a2_linked_without_a_usable_amount_is_sent_then_asks(self):
+        self.day = datetime.date(2026, 11, 29)
+        self.linkuj({"currency_code": "PLN", "amount": "-59.40", "tags": [p.KURS_SZACOWANY], "transaction_journal_id": "9"})
+        self.send()
+        self.assertEqual(self.sources(), ("nbp", "nbp-estimate"))
+        self.assertIn("do decyzji", p.strona_listy(self.db, self.dbp, "x"))
+        p.zapisz_opcje(self.db, 599, {"without_bank": True})
+        self.correct()
+        self.assertTrue(self.page()[1]["waiting"]["decided"])
+
+    def test_a4_nearest_transaction_is_only_a_hint(self):
+        def tx(amount, day, currency="PLN", **fields):
+            return dict({"currency_code": currency, "amount": amount, "date": day + "T12:00:00+01:00", "tags": [],
+                         "description": "Sklep <B>"}, **fields)
+        self.spliit.tx = {"1": tx("65.60", "2026-11-14"),                               # over +10% of 59.52
+                          "2": tx("60.50", "2026-11-14"),
+                          "3": tx("60.10", "2026-11-15"),                               # nearest amount
+                          "4": tx("60.10", "2026-11-17"),                               # same amount, more days
+                          "5": tx("59.52", "2026-11-14"),                               # another receipt has it
+                          "6": tx("59.52", "2026-11-08")}                               # over 5 days before
+        with sqlite3.connect(self.plik) as w:
+            w.execute("UPDATE paragony SET firefly_tx = '5' WHERE dokument = 590")
+        text, _ = self.page()
+        self.assertIn("/transactions/show/3'", text)
+        self.assertIn("Sklep &lt;B&gt;", text)
+        self.assertEqual(self.spliit.lists[0], {"type": "withdrawal", "start": "2026-11-09", "end": "2026-11-28", "limit": "500"})
+        self.assertIsNone(p.paragon(self.dbp, 599)[0]["firefly_tx"])
+        self.spliit.tx["7"] = tx("90.00", "2026-11-18", foreign_currency_code="EUR", foreign_amount="14.00")
+        self.assertIn("/transactions/show/7'", self.page()[0])                          # the same amount in EUR
+        self.linkuj(tx("60.10", "2026-11-15"))
+        self.assertNotIn("najbliższa", self.page()[0])
+
+    def test_a4_no_hint_for_cash_or_when_a_service_fails(self):
+        self.spliit.tx = {"3": {"currency_code": "PLN", "amount": "60.10", "date": "2026-11-15", "description": "x"}}
+        self.assertIn("najbliższa", self.page()[0])
+        self.spliit.kurs = {}                                   # no NBP rate
+        self.assertNotIn("najbliższa", self.page()[0])
+        p.zapisz_opcje(self.db, 599, {"platnosc": "gotowka"})
+        self.spliit.lists.clear()
+        self.page()
+        self.assertEqual(self.spliit.lists, [])
 
     def test_no_nbp_rate_refuses(self):
         self.spliit.kurs = {}
@@ -820,6 +960,30 @@ class BankAmount(Baza):
         self.assertEqual({x["participantId"]: x["shares"] for x in self.expense()["paidFor"]}, {"pj": 726, "pw": 725})
         self.assertEqual((self.row()["amount_source"], self.row()["kwota_gr"]), ("bank", 1451))
         self.assertIn("Kwota z banku 14,51 zł, na paragonie 14,00 zł: rozliczona kwota z banku.", self.expense()["notes"])
+
+    def test_pln_receipt_waits_10_days_then_asks(self):
+        """HOM-1284 A2: receipt day 16.11."""
+        self.post({})
+        self.day = datetime.date(2026, 11, 26)
+        self.assertNotIn("do decyzji", self.listed())
+        self.day = datetime.date(2026, 11, 27)
+        self.assertIn("do decyzji", self.listed())
+        status, answer = self.post({})
+        self.assertEqual(status, 400)
+        self.assertIn("Do decyzji", answer["blad"])
+        status, answer = self.post({"without_bank": True})
+        self.assertEqual((status, answer["waiting"]["decided"]), (200, True))
+        self.assertNotIn("do decyzji", self.listed())
+        self.link("-14.00")
+        self.assertEqual(self.post({"without_bank": False})[1]["waiting"], None)        # the bank's amount is there
+        self.assertNotIn("do decyzji", self.listed())
+        self.assertEqual(self.post({"without_bank": 1})[0], 400)
+
+    def test_nearest_transaction_of_a_pln_receipt(self):
+        self.spliit.tx["8"] = {"currency_code": "PLN", "amount": "14.20", "date": "2026-11-17", "description": "Sklep"}
+        page = p.strona_paragonu(self.db, self.dbp, 590, "x", self.spliit)
+        self.assertIn("/transactions/show/8'", page)
+        self.assertEqual(self.spliit.nbp, [])
 
     def test_a1_source_without_a_difference_and_without_a_link(self):
         self.post({})
@@ -1298,7 +1462,8 @@ class Payer(Baza):
         self.assertIsNone(self.suggest(rec)["payer"])                   # unknown card after the grace period
         p.remember_card(self.db, rec, "partner")
         self.assertEqual((self.suggest(rec)["payer"], self.suggest(rec)["discrepancy"]), ("partner", False))
-        self.assertNotIn("brak transakcji", p.strona_listy(self.db, self.dbp, "x"))
+        self.day = datetime.date(2026, 12, 20)
+        self.assertNotIn("do decyzji", p.strona_listy(self.db, self.dbp, "x"))
 
     def test_a3_cash_with_bank_transaction_needs_a_choice(self):
         self.paid("gotówka", tx="77")
@@ -1315,8 +1480,8 @@ class Payer(Baza):
     def test_missing_transaction_is_a_discrepancy_only_for_the_owners_card_after_grace(self):
         rec = self.paid("karta", "1111")
         p.remember_card(self.db, rec, "owner")
-        self.assertFalse(self.suggest(rec, "2026-11-23")["discrepancy"])    # receipt day 16.11 + 7
-        self.assertTrue(self.suggest(rec, "2026-11-24")["discrepancy"])
+        self.assertFalse(self.suggest(rec, "2026-11-26")["discrepancy"])    # receipt day 16.11 + 10
+        self.assertTrue(self.suggest(rec, "2026-11-27")["discrepancy"])
         for kind in ("gotówka", "BLIK", "przelew", "nieznana"):
             self.assertFalse(self.suggest(self.paid(kind))["discrepancy"], kind)
 
@@ -1361,7 +1526,7 @@ class Payer(Baza):
             w.execute("INSERT INTO opcje VALUES (1, -200, 'x', 'konto')")
         db = p.baza(path)
         self.addCleanup(db.close)
-        self.assertEqual(p.opcje(db, 1), {"korekta": -200, "opis": "x", "platnosc": "konto", "payer": None, "amount": None})
+        self.assertEqual(p.opcje(db, 1), {"korekta": -200, "opis": "x", "platnosc": "konto", "payer": None, "amount": None, "without_bank": False})
         p.zapisz_opcje(db, 1, {"payer": "partner"})
         db.execute("INSERT OR REPLACE INTO opcje VALUES (?,?,?,?)", (1, 0, "", None))   # the code before HOM-1248
         self.assertEqual(p.opcje(db, 1)["payer"], "partner")
