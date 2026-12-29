@@ -137,6 +137,47 @@ class Builds(unittest.TestCase):
         self.assertEqual(calls, [["docker", "exec", "poczta-dovecot", "doveadm", "mailbox", "list", "-u", "ja@dom.pl"]])
 
 
+# What ct101-op allowed before its list came from the module contracts (HOM-2123 A2).
+TODAY_READ = {
+    "/mnt/crucial/zrzuty-stan/kopia-zdarzenia.jsonl",
+    "/opt/pytania/stan/przejecia.jsonl",
+    "/opt/paperless/stan/claude-koszty.jsonl",
+    "/opt/poczta/stan/claude-koszty.jsonl",
+    "/opt/pytania/stan/claude-koszty.jsonl",
+}
+TODAY_USERS = "/opt/poczta/webmail/sekrety/webmail.passwd"
+
+
+class SameAsBefore(unittest.TestCase):
+    """The generated list (moduly.json in this folder, as installed) allows exactly what the old code did."""
+
+    def setUp(self):
+        p = mock.patch.object(op, "MODULES", os.path.join(HERE, "moduly.json"), create=True)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_read_list(self):
+        for path in sorted(TODAY_READ):
+            with self.subTest(path=path):
+                self.assertEqual(call(f"czytaj {path}")[0], 0)
+        for path in (TODAY_USERS, "/opt/poczta/stan/inny.jsonl", "/opt/pytania/stan/claude-koszty.jsonl.1",
+                     "/opt/pytania/stan/../stan/przejecia.jsonl", "/opt/pytania/.env"):
+            with self.subTest(path=path):
+                self.assertEqual(call(f"czytaj {path}")[0], 2)
+
+    def test_dovecot_probe(self):
+        opened, real = [], open
+
+        def fake_open(path, *a, **kw):
+            opened.append(path)
+            return io.StringIO("ja@dom.pl:{BLF-CRYPT}$2y$xx\n") if path == TODAY_USERS else real(path, *a, **kw)
+
+        with mock.patch.object(op, "open", fake_open, create=True):
+            calls = call("sonda poczta")[3]
+        self.assertEqual(opened, [TODAY_USERS])
+        self.assertEqual(calls, [["docker", "exec", "poczta-dovecot", "doveadm", "mailbox", "list", "-u", "ja@dom.pl"]])
+
+
 class Files(unittest.TestCase):
     def test_manifest(self):
         with open(os.path.join(HERE, "manifest.json"), encoding="utf-8") as f:
