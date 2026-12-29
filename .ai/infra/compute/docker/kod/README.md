@@ -35,7 +35,7 @@ pct exec 101 -- systemctl restart porty-sso.service
 pct exec 101 -- iptables -S PORTY-SSO
 ```
 
-`ssh pve-op deploy docker` nie instaluje tej reguły (wgrywa tylko `ct101-op`), więc po każdej zmianie pliku właściciel powtarza te komendy.
+`ssh pve-op deploy docker` nie instaluje tej reguły (wgrywa tylko `ct101-op` i jego listę `moduly.json`), więc po każdej zmianie pliku właściciel powtarza te komendy.
 
 Działa, gdy z komputera w domu `curl -m 5 http://192.168.51.12:8120` dostaje odmowę, a `https://lab.home:8120` otwiera logowanie. Wycofanie: `pct exec 101 -- systemctl disable --now porty-sso`. Testy: `python3 .ai/infra/compute/docker/kod/test_porty_sso.py` (każda aplikacja z `import sso` w Caddyfile ma regułę, a restart Dockera nie zdejmuje żadnej reguły zapory).
 
