@@ -172,7 +172,8 @@ def creation_only(f, rel, root=REPO):
 
 # files outside a manifest that run or are read only in the repo checkout, per stack dir (HOM-2021, HOM-2036, HOM-2048)
 # shortcut: listed by name, so a new one keeps the label until added here
-REPO_RUN = {"pr-flow": ("affected-paths", "automerge", "etap2", "etykiety.py", "ewaluacja_pr.py", "klasy.json",
+REPO_RUN = {"claude": ("node-update",),  # `ct103-zadanie@node-update` and the WSL timer (HOM-2117)
+            "pr-flow": ("affected-paths", "automerge", "etap2", "etykiety.py", "ewaluacja_pr.py", "klasy.json",
                         "kryteria-dowody", "linear", "macierz", "owner-inbox", "podziel-pr", "pr-etykiety",
                         "pr-review", "pr-utworz", "recenzja-b"),
             "checks": ("isolation_known.json", "leaf_known.json", "skills_znane.json"),
