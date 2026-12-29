@@ -1183,7 +1183,7 @@ def korekty_walut(db, dbp, opener=urllib.request.urlopen, dzis=None):
     Firefly. Nothing is sent here (HOM-1232): the page asks the owner to press „Popraw w Spliit”,
     which sends the amount the bank charged (kurs_zrodlo becomes firefly). HOM-1284: the rate becomes
     final (nbp-final) when the bank will give no amount or the owner does not wait, and provisional
-    again when that changes. Firefly is asked up to KOREKTA_DNI days after the receipt date (that day
+    again when that changes; a bank amount booked after the owner's decision still wins (nbp-ready). Firefly is asked up to KOREKTA_DNI days after the receipt date (that day
     included); an older estimate stays for the owner to decide."""
     dzis = dzis or today()
     for r in db.execute("SELECT dokument, kurs_zrodlo FROM wyslane WHERE stan = 'wyslano'"
@@ -1191,16 +1191,17 @@ def korekty_walut(db, dbp, opener=urllib.request.urlopen, dzis=None):
         try:
             rec, poz = paragon(dbp, r["dokument"])
             op = opcje(db, r["dokument"])
-            if op["without_bank"] or not bank_may_come(rec, op):
+            late = (dzis - data_paragonu(rec)).days > KOREKTA_DNI
+            if not bank_may_come(rec, op) or (op["without_bank"] and (late or not rec.get("firefly_tx"))):
                 source = "nbp-final"
-            elif (dzis - data_paragonu(rec)).days > KOREKTA_DNI:
+            elif late:
                 continue
             elif not rec.get("firefly_tx"):
                 source = "nbp"
             else:
                 amount = final_amount(rec, poz, op, known_bank_amount(db, rec))
                 kwota = kwota_z_firefly(rec["firefly_tx"], rec, amount[amount["source"]], opener)
-                source = "nbp-ready" if kwota else "nbp-final" if kwota == 0 else "nbp"
+                source = "nbp-ready" if kwota else "nbp-final" if kwota == 0 or op["without_bank"] else "nbp"
             if source == r["kurs_zrodlo"]:
                 continue
             with db:     # the same source as read: the owner may have sent it since the SELECT
