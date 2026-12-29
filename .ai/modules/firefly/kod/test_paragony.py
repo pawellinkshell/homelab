@@ -186,6 +186,10 @@ class Obrazy(unittest.TestCase):
 
 class Baza(unittest.TestCase):
     def setUp(self):
+        clock = unittest.mock.patch.object(p, "today", lambda: self.day)
+        self.day = datetime.date(2026, 11, 20)
+        clock.start()
+        self.addCleanup(clock.stop)
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)
         d = self.dir.name

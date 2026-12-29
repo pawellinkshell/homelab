@@ -211,6 +211,10 @@ def teraz():
     return datetime.datetime.now().isoformat(timespec="seconds")
 
 
+def today():
+    return datetime.date.today()
+
+
 def nowe_id(n=21):
     return "".join(secrets.choice(ALFABET) for _ in range(n))
 
@@ -399,7 +403,7 @@ def on_shared_account(rec, opener=urllib.request.urlopen):
         return None
 
 
-def suggest_payer(rec, cards, today=None, shared=False):
+def suggest_payer(rec, cards, day=None, shared=False):
     """{"payer": owner | partner | None, "discrepancy", "text"}: only a suggestion, None = the owner
     has to choose. A missing transaction is a discrepancy only for a card known as the owner's."""
     def out(payer, text, discrepancy=False):
@@ -420,7 +424,7 @@ def suggest_payer(rec, cards, today=None, shared=False):
         return out("owner", "Podpowiedź: Ty, gotówką (gotówka nie ma transakcji w Firefly).")
     if card == "partner":
         return out("partner", f"Podpowiedź: {PARTNERKA}, bo to jej karta •{last4}.")
-    waiting = ((today or datetime.date.today()) - data_paragonu(rec)).days <= PAYER_GRACE_DAYS
+    waiting = ((day or today()) - data_paragonu(rec)).days <= PAYER_GRACE_DAYS
     if card == "owner":
         if waiting:
             return out("owner", f"Podpowiedź: Ty, bo to Twoja karta •{last4}. Transakcji w Firefly jeszcze nie ma.")
@@ -913,13 +917,13 @@ def known_bank_amount(db, rec):
     return r["bank_gr"] if r else None
 
 
-def refresh_bank_amounts(db, dbp, opener=urllib.request.urlopen, today=None):
+def refresh_bank_amounts(db, dbp, opener=urllib.request.urlopen, day=None):
     """Bank amounts of linked receipts up to KOREKTA_DNI days old, for the list page. An older one is
     read when its page is opened and before every send."""
-    today = today or datetime.date.today()
+    day = day or today()
     for r in dbp.execute("SELECT * FROM paragony WHERE czy_paragon = 1 AND firefly_tx IS NOT NULL").fetchall():
         rec = dict(r)
-        if (today - data_paragonu(rec)).days > KOREKTA_DNI:
+        if (day - data_paragonu(rec)).days > KOREKTA_DNI:
             continue
         try:
             read_bank_amount(db, rec, opener)
@@ -1079,7 +1083,7 @@ def korekty_walut(db, dbp, opener=urllib.request.urlopen, dzis=None):
     which sends the amount the bank charged (kurs_zrodlo becomes firefly). Checked up to KOREKTA_DNI
     days after the receipt date (that day included); later it becomes nbp-final and is no longer
     polled."""
-    dzis = dzis or datetime.date.today()
+    dzis = dzis or today()
     for r in db.execute("SELECT dokument FROM wyslane WHERE stan = 'wyslano' AND kurs_zrodlo = 'nbp'").fetchall():
         try:
             rec, poz = paragon(dbp, r["dokument"])
