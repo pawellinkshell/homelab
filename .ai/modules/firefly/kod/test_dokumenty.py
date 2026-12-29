@@ -156,6 +156,10 @@ def scan(dokument=586, data="2026-11-15", kwota=231.45, sklep="wilmat", gotowka=
             "data": data, "kwota": kwota, "sklep": sklep, "gotowka": gotowka}
 
 
+def euro_scan(dokument=586, kwota=14.0):
+    return dict(scan(dokument, kwota=kwota, sklep="lidl"), rodzaj="paragon-waluta", waluta="EUR")
+
+
 class Scans(unittest.TestCase):
     """Receipt scans from the Paperless receipt step (HOM-331)."""
 
@@ -207,6 +211,54 @@ class Scans(unittest.TestCase):
         self.assertEqual(d.match(scan(kwota=12.0, sklep="", gotowka=True), txs)[1], "brak transakcji")
         txs = [tx(1, "2026-11-14", 12.0, "ŻABKA Z12", url="http://192.168.51.12:8000/documents/9/details")]
         self.assertEqual(d.match(scan(kwota=12.0, sklep="zabka"), txs)[1:], ("kandydat ma już inny odnośnik", ["1"]))
+
+    def test_foreign_scan_shape(self):   # HOM-2094
+        self.assertTrue(d.valid_entry(euro_scan()))
+        self.assertTrue(d.valid_entry(dict(scan(), waluta="PLN")))
+        for bad in (dict(euro_scan(), waluta="eur"), dict(euro_scan(), waluta="€"), dict(euro_scan(), waluta=None),
+                    dict(euro_scan(), waluta=["EUR"]), dict(euro_scan(), waluta="PLN"),
+                    dict(euro_scan(), rodzaj="paragon"), dict(scan(), rodzaj="paragon-waluta"),
+                    dict(entry(), waluta="EUR")):
+            self.assertFalse(d.valid_entry(bad), bad)
+
+    def test_foreign_scan_takes_the_booked_or_the_foreign_amount(self):   # HOM-2094 A1
+        booked = dict(tx(1, "2026-11-16", 14.0, "Lidl"), cur="EUR")
+        by_card = dict(tx(2, "2026-11-16", 60.10, "Lidl"), cur="PLN", famount=14.0, fcur="EUR")
+        for t in (booked, by_card):
+            self.assertEqual(d.match(euro_scan(), [t])[0], t)
+            for day, linked in (("2026-11-13", True), ("2026-11-12", False), ("2026-11-20", True), ("2026-11-21", False)):
+                self.assertEqual(d.match(euro_scan(), [dict(t, date=day)])[0] is not None, linked, day)
+            self.assertIsNone(d.match(euro_scan(kwota=14.01), [t])[0])
+
+    def test_foreign_scan_is_never_linked_by_pln_alone(self):   # HOM-2094 A2: 14 EUR is about 60 zł
+        near = dict(tx(1, "2026-11-15", 59.52, "Lidl"), cur="PLN")
+        self.assertEqual(d.match(euro_scan(), [near]), (None, "brak transakcji", []))
+
+    def test_amounts_of_two_currencies_are_never_compared(self):   # HOM-2094 A3
+        pln = dict(tx(1, "2026-11-15", 14.0, "Lidl"), cur="PLN")
+        usd = dict(tx(2, "2026-11-15", 14.0, "Lidl"), cur="USD")
+        by_card = dict(tx(3, "2026-11-15", 14.0, "Lidl"), cur="PLN", famount=3.25, fcur="EUR")
+        self.assertIsNone(d.match(euro_scan(), [pln, usd, by_card])[0])
+        eur = dict(tx(4, "2026-11-15", 14.0, "Lidl"), cur="EUR")
+        by_card = dict(tx(5, "2026-11-15", 60.10, "Lidl"), cur="PLN", famount=14.0, fcur="EUR")
+        self.assertIsNone(d.match(scan(kwota=14.0, sklep="lidl"), [eur, by_card])[0])
+
+    def test_run_with_foreign_scans(self):   # HOM-2094
+        url = d.doc_url(586)
+        txs = [dict(tx(1, "2026-11-15", 14.0, "Lidl"), cur="PLN"),
+               dict(tx(2, "2026-11-16", 14.0, "Lidl", url=url), cur="EUR")]
+        # two receipts of one document: the link found belongs to the one with this amount in EUR
+        queue = [dict(scan(kwota=14.0, sklep="lidl"), plik="paragon-1000586"), euro_scan(),
+                 euro_scan(dokument=590, kwota=20.0)]
+        writes = []
+        state, _ = d.run(today=TODAY, queue=queue, state={}, ff_token="f", pl_token="p",
+                         fetch=lambda start, end, token: txs, find=None,
+                         write=lambda t, u, token: writes.append((t["id"], u)))
+        self.assertEqual({k: (r["status"], r.get("tx")) for k, r in state["wpisy"].items()},
+                         {"paragon-586": ("polaczono", "2"), "paragon-1000586": ("polaczono", "1"),
+                          "paragon-590": ("do-decyzji", None)})
+        self.assertEqual(writes, [("1", url)])
+        self.assertEqual([x["kwota"] for x in state["do_decyzji"]], ["20.00 EUR"])
 
     def test_run_cash_and_card_with_a_foreign_taken_candidate(self):
         txs = [tx(1, "2026-11-14", 12.0, "Apteka", url="http://192.168.51.12:8000/documents/9/details")]
