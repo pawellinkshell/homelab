@@ -845,6 +845,7 @@ class Payer(Baza):
     def setUp(self):
         super().setUp()
         self.db.execute("DELETE FROM opcje")
+        self.db.execute("DELETE FROM payers")
         self.db.commit()
         self.store = self.dbp.execute("PRAGMA database_list").fetchone()[2]
         with sqlite3.connect(self.store) as w:
@@ -937,7 +938,7 @@ class Payer(Baza):
         for payer, owner in ((None, 501), ("owner", 501), ("partner", 500)):
             self.assertEqual(p.podzial({"suma_gr": 1001}, items, {1: "w"}, payer=payer)["ja"], owner)
 
-    def test_old_store_gets_payer_column_and_bad_payer_refused(self):
+    def test_old_store_opens_and_the_old_version_can_still_write_to_it(self):
         path = os.path.join(self.dir.name, "old.sqlite")
         with sqlite3.connect(path) as w:
             w.execute("CREATE TABLE opcje (dokument INTEGER PRIMARY KEY, korekta_gr INTEGER NOT NULL DEFAULT 0,"
@@ -946,6 +947,11 @@ class Payer(Baza):
         db = p.baza(path)
         self.addCleanup(db.close)
         self.assertEqual(p.opcje(db, 1), {"korekta": -200, "opis": "x", "platnosc": "konto", "payer": None})
+        p.zapisz_opcje(db, 1, {"payer": "partner"})
+        db.execute("INSERT OR REPLACE INTO opcje VALUES (?,?,?,?)", (1, 0, "", None))   # the code before HOM-1248
+        self.assertEqual(p.opcje(db, 1)["payer"], "partner")
+
+    def test_bad_payer_refused(self):
         with self.assertRaises(p.Blad):
             p.sprawdz_opcje({"payer": "ja"})
 

@@ -132,14 +132,16 @@ CREATE TABLE IF NOT EXISTS wyslane (
 CREATE TABLE IF NOT EXISTS opcje (     -- HOM-1247, per receipt
   dokument INTEGER PRIMARY KEY, korekta_gr INTEGER NOT NULL DEFAULT 0, korekta_opis TEXT,
   platnosc TEXT);                      -- NULL | gotowka | konto
+-- HOM-1248: the confirmed payer; not a column of opcje, a rolled-back version inserts four values there
+CREATE TABLE IF NOT EXISTS payers (
+  dokument INTEGER PRIMARY KEY, payer TEXT);  -- owner | partner; no row or NULL = not confirmed
 CREATE TABLE IF NOT EXISTS cards (     -- HOM-1248: whose card, from the last confirmed payer
   last4 TEXT PRIMARY KEY, payer TEXT NOT NULL, changed TEXT NOT NULL);
 """
 # Columns added later; baza() adds the missing ones to an existing store.
 # HOM-532: NULL (same currency) | firefly | nbp | nbp-ready (bank amount known, the owner has not
 # sent it yet, HOM-1232) | nbp-final (no payment within KOREKTA_DNI)
-# HOM-1248: opcje.payer = NULL (not confirmed) | owner | partner
-KOLUMNY = {"wyslane": {"kurs_zrodlo": "TEXT"}, "opcje": {"payer": "TEXT"}}
+KOLUMNY = {"wyslane": {"kurs_zrodlo": "TEXT"}}
 # A receipt key is the Paperless document id, + n * KEY_STEP for the next receipts of the same
 # document (HOM-1246; written by paragony_krok.py of the Paperless stack).
 KEY_STEP = 1_000_000
@@ -284,16 +286,18 @@ def sprawdz_opcje(nowe):
 def opcje(db, doc_id, nowe=None):
     """{"korekta", "opis", "platnosc", "payer"} saved for a receipt, overridden by checked `nowe`."""
     r = db.execute("SELECT * FROM opcje WHERE dokument = ?", (doc_id,)).fetchone()
-    out = {"korekta": r["korekta_gr"], "opis": r["korekta_opis"] or "", "platnosc": r["platnosc"],
-           "payer": r["payer"]} if r else {"korekta": 0, "opis": "", "platnosc": None, "payer": None}
+    out = {"korekta": r["korekta_gr"], "opis": r["korekta_opis"] or "", "platnosc": r["platnosc"]} if r else \
+        {"korekta": 0, "opis": "", "platnosc": None}
+    r = db.execute("SELECT payer FROM payers WHERE dokument = ?", (doc_id,)).fetchone()
+    out["payer"] = r["payer"] if r else None
     return dict(out, **sprawdz_opcje(nowe or {}))
 
 
 def zapisz_opcje(db, doc_id, nowe):
     op = opcje(db, doc_id, nowe)
     with db:
-        db.execute("INSERT OR REPLACE INTO opcje (dokument, korekta_gr, korekta_opis, platnosc, payer)"
-                   " VALUES (?,?,?,?,?)", (doc_id, op["korekta"], op["opis"], op["platnosc"], op["payer"]))
+        db.execute("INSERT OR REPLACE INTO opcje VALUES (?,?,?,?)", (doc_id, op["korekta"], op["opis"], op["platnosc"]))
+        db.execute("INSERT OR REPLACE INTO payers VALUES (?,?)", (doc_id, op["payer"]))
     return op
 
 
