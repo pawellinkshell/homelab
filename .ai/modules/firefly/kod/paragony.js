@@ -2,6 +2,7 @@
 // HOM-1247: deposit lines default to „oddane” (out of the split), a correction, and the
 // cash-or-bank choice when a cash receipt is linked to a bank transaction.
 // HOM-1248: who paid; the server's suggestion is preselected, saving or sending confirms it.
+// HOM-1234: amounts changed in Spliit since the last send: the difference and accept or overwrite.
 // The data comes embedded as JSON (#dane); every amount shown in the summary is computed by
 // the server (POST …/podglad), so the page and Spliit never disagree.
 "use strict";
@@ -147,14 +148,31 @@
 
   function stanWyslania(w) {
     if (!w) return "";
-    if (w.stan === "wyslano") return "W Spliit od " + (w.wyslano || "").replace("T", " ") + (w.firefly_tag ? ", tag w Firefly." : ".") +
+    if (w.stan === "wyslano") return "W Spliit od " + (w.wyslano || "").replace("T", " ") + ": " + zl(w.kwota_gr) + ", " +
+      dane.partnerka + " " + zl(w.partnerka_gr) + (w.firefly_tag ? ", tag w Firefly." : ".") +
       (w.kurs_zrodlo === "nbp-ready" ? " Wysłano po kursie NBP, a kwota z banku już jest: kliknij „Popraw w Spliit”." : "");
     return w.blad ? "Ostatnia próba: " + w.blad : "";
   }
 
+  const changedBox = el("div");
+  changedBox.setAttribute("role", "alert");
+  komunikat.parentElement.after(changedBox);
+
+  function askAboutChange(d, confirmed) {
+    const list = el("ul");
+    for (const line of d.changed) list.append(el("li", line));
+    const accept = el("button", d.state ? "Przyjmij zmianę" : "Przyjmij usunięcie", "d");
+    const overwrite = el("button", d.state ? "Nadpisz w Spliit" : "Dodaj ponownie");
+    accept.addEventListener("click", () => wyslij("wyslij", confirmed, { decision: "accept", seen: d.state }));
+    overwrite.addEventListener("click", () => wyslij("wyslij", confirmed, { decision: "overwrite", seen: d.state }));
+    changedBox.append(el("p", d.blad, "ost"), list, accept, " ", overwrite);
+    komunikat.textContent = "Nie wysłano, wybierz niżej.";
+  }
+
   let licznik = 0;
-  async function wyslij(co, confirmed) {
+  async function wyslij(co, confirmed, decision) {
     const moj = ++licznik;
+    changedBox.replaceChildren();
     if (co !== "podglad") {
       przyciski.forEach((b) => (b.disabled = true));
       komunikat.textContent = co === "wyslij" ? "Wysyłam do Spliit…" : "Zapisuję…";
@@ -164,18 +182,25 @@
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json", "X-Paragony": "1" },
-        body: JSON.stringify({ wybory, korekta: opcje.korekta, payer: opcje.payer, ...(dane.sprzecznosc ? { platnosc: opcje.platnosc } : {}), confirmed }),
+        body: JSON.stringify({ wybory, korekta: opcje.korekta, payer: opcje.payer, ...(dane.sprzecznosc ? { platnosc: opcje.platnosc } : {}), confirmed, ...decision }),
       });
       const d = await r.json().catch(() => ({ blad: "Zła odpowiedź serwera (" + r.status + ")." }));
       if (moj !== licznik && co === "podglad") return;
       if (r.status === 409 && d.confirm) {   // HOM-1232: flagged receipt, the owner decides
-        if (window.confirm(d.blad + "\n\nWysłać do Spliit mimo to?")) return await wyslij(co, d.confirm);
+        if (window.confirm(d.blad + "\n\nWysłać do Spliit mimo to?")) return await wyslij(co, d.confirm, decision);
         komunikat.textContent = "Nie wysłano. " + d.blad;
         return;
       }
+      if (r.status === 409 && d.changed) return askAboutChange(d, confirmed);
       if (!r.ok) {
         if (co === "podglad") pokaz(null, d.blad);
         else komunikat.textContent = d.blad || "Błąd " + r.status;
+        return;
+      }
+      if (d.wynik === "przyjęto") {
+        komunikat.textContent = d.kwota === null ? "Przyjęto usunięcie: paragon nie jest w Spliit." :
+          "Przyjęto kwoty ze Spliit: " + zl(d.kwota) + ", " + dane.partnerka + " " + zl(d.partner_share) + ".";
+        przyciski[1].textContent = d.kwota === null ? "Do Spliit" : "Popraw w Spliit";
         return;
       }
       pokaz(d.podzial);
