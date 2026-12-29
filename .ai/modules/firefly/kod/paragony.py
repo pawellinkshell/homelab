@@ -55,6 +55,7 @@ import hashlib
 import html
 import itertools
 import json
+import math
 import os
 import re
 import secrets
@@ -125,6 +126,9 @@ CO_ILE_GRUPY = 300                # s between group summaries for the Homepage t
 NA_STRONE = 100                   # expenses per groups.expenses.list page
 MAX_STRON = 50                    # pages per group (5000 expenses)
 TEST_WAZNY = 3 * 3600             # s: an older passed test makes /zdrowie red as well
+PASS_INTERVAL = 600               # HOM-2102: s from the end of one pass of `terminy` to the next (TERMINY_CO_ILE)
+PASS_LATE = 1800                  # s after the expected start; a pass may read several scans and documents
+PASS_RUNNING = "właśnie trwa albo zaraz się zacznie"   # the same words in countdown.js
 RECONCILIATION_HOUR = 6           # local time: after the bank pull (05:30), before the phone report (07:00)
 RECONCILIATION_MAX_AGE = 36 * 3600   # s; the same limit in odsiew.py of poczta
 TEST_ZDJECIE = "test-paragony-0000000000000000.png"
@@ -1816,6 +1820,32 @@ def reconciliation_status(now=None):
     return f"<p class=ost>Różnice z uzgodnienia ze Spliit i Firefly ({html.escape(r['when'])}):</p><ul>{rows}</ul>"
 
 
+def pass_status(now=None):
+    """The last pass of the receipt step and the time to the next one (HOM-2102). The step writes
+    paragony.json next to its store at its end, so the file's time is that end; other steps of the
+    pass follow, hence „około”."""
+    now = time.time() if now is None else now
+    try:
+        with open(os.path.join(os.path.dirname(BAZA_PARAGONOW), "paragony.json"), encoding="utf-8") as f:
+            error = json.load(f).get("blad")
+            end = os.fstat(f.fileno()).st_mtime
+    except (OSError, ValueError, AttributeError):
+        return "<p class=ost>Automat czytający skany nie zapisał jeszcze żadnego przebiegu.</p>"
+    done, day = datetime.datetime.fromtimestamp(end), datetime.datetime.fromtimestamp(now).date()
+    when = done.strftime("%H:%M" if done.date() == day else "%d.%m.%Y %H:%M")
+    out = f"<p class=ost>Ostatni przebieg automatu miał błąd: {html.escape(str(error))}</p>" if error else ""
+    left = min(PASS_INTERVAL, math.ceil(end + PASS_INTERVAL - now))
+    if left < -PASS_LATE:
+        return out + (f"<p class=ost>Automat czytający skany nie skończył przebiegu od {when}, a powinien co około "
+                      f"{PASS_INTERVAL // 60} minut. Nowych paragonów może tu brakować.</p>")
+    if left <= 0:
+        following = PASS_RUNNING
+    else:
+        text = "za mniej niż minutę" if left < 60 else f"za około {math.ceil(left / 60)} min"
+        following = f"<span id=countdown data-seconds={left}>{text}</span>"
+    return out + f"<p class=m>Ostatnie czytanie nowych skanów: {when}. Następny przebieg {following}.</p>"
+
+
 def tlo():
     """Background: contract test hourly, group summary every CO_ILE_GRUPY s, Firefly tags, bank
     amounts (HOM-1283) and currency corrections (HOM-532) every CO_ILE_FIREFLY s, reconciliation once a day."""
@@ -1913,7 +1943,7 @@ def strona_listy(db, dbp, host):
     return strona("Paragony", "<h1>Paragony</h1><p class=m>Wybierz paragon, zaznacz pozycje wspólne z "
                   f"{html.escape(PARTNERKA)} i wyślij do Spliit. <a href='{PREFIX}/miesiac'>Podsumowanie miesiąca →</a>"
                   f" <a href='{PREFIX}/rozliczenia'>Rozliczenia →</a></p>"
-                  + reconciliation_status() + tabela + stan_kontraktu())
+                  + pass_status() + reconciliation_status() + tabela + stan_kontraktu(), "countdown.js")
 
 
 def strona_paragonu(db, dbp, doc_id, host, opener=urllib.request.urlopen):
@@ -2166,7 +2196,7 @@ class Obsluga(BaseHTTPRequestHandler):
                 return self.odpowiedz(status, tekst, "text/plain; charset=utf-8")
             if p in ("", None):
                 return self.odpowiedz(301, "", naglowki={"Location": PREFIX + "/"})
-            if p in ("/paragony.js", "/settlements.js"):
+            if p in ("/paragony.js", "/settlements.js", "/countdown.js"):
                 with open(os.path.join(os.path.dirname(JS), p[1:]), "rb") as f:
                     return self.odpowiedz(200, f.read(), "application/javascript; charset=utf-8")
             m = re.fullmatch(r"/zdjecie/(\d{1,9})\.jpg", p)

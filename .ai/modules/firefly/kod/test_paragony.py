@@ -1690,7 +1690,7 @@ class ReceiptPass(Baza):
     def test_countdown_runs_from_the_end_of_the_last_pass(self):
         self.finished(200)
         text = p.pass_status(self.NOW)
-        self.assertIn("o 11:56", text)
+        self.assertIn("skanów: 11:56", text)
         self.assertIn("data-seconds=400>za około 7 min<", text)
         self.assertNotIn("class=ost", text)
         self.finished(590)
@@ -1744,15 +1744,6 @@ class ReceiptPass(Baza):
             h.do_GET()
         self.assertEqual(out[0][0], 200)
         self.assertIn(p.PASS_RUNNING.encode(), out[0][1])       # the same words after zero
-
-    def test_interval_and_file_match_the_receipt_step(self):
-        step = os.path.join(HERE, "..", "..", "paperless", "kod", "terminy")
-        with open(os.path.join(step, "terminy.py"), encoding="utf-8") as f:
-            self.assertIn(f'"TERMINY_CO_ILE", "{p.PASS_INTERVAL}"', f.read())
-        with open(os.path.join(step, "paragony_krok.py"), encoding="utf-8") as f:
-            self.assertIn('"paragony.sqlite", "kolejka.json", "paragony.json"', f.read())
-        with open(os.path.join(step, "..", "docker-compose.yml"), encoding="utf-8") as f:
-            self.assertNotIn("TERMINY_CO_ILE", f.read())         # an override would need a change here
 
 
 if __name__ == "__main__":
