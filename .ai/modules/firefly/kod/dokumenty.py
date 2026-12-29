@@ -38,7 +38,7 @@ Rules per source (SOURCES):
 - "rozliczenie": settlement of fixed prepayments (Enea), no single payment of that amount:
   the first prepayment (text pattern `zaliczka`) 0-40 days after the mail.
 Receipt scans (HOM-331): the Paperless terminy container reads photographed receipts and lists
-them in SCAN_FILE (source "skan", key `paragon-<document id>`, purchase date, total, the shop word
+them in SCAN_FILE (source "skan", key `paragon-<receipt key>`, purchase date, total, the shop word
 as name, cash or not). Rules of "paragon"; cash with no transaction → "bez-transakcji"; a
 candidate that already has a document → "inny-dokument" (the receipt step then joins the group
 through the Paperless field). The terminy container writes the Paperless side itself: account
