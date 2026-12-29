@@ -363,6 +363,7 @@ BEZ_E2E = {
     "claude": "timery zadań konta claude w CT 103, bez WWW",
     "lab": "Caddy z HTTPS dla lab.home; przeglądarka nie sięga HTTPS („HTTPS zablokowany”)",
     "straznik-lacza": "strażnik łącza Lenovo, bez WWW",
+    "nvme-lenovo": "usługi NVMe na Lenovo, bez WWW",
     **{stack: p["none"] for stack, p in E2E.items() if "none" in p},
 }
 

@@ -40,7 +40,8 @@ whole_ct = []
 # pve-op and claude-gate are refused in code (tier 3) even if listed here.
 components = ["update-report", "glances", "orca", "unattended-upgrades", "vzdump-check",
               "nightly-backup", "tokens", "pr-flow", "claude", "smoke", "lab", "bramka", "straznik-lacza",
-              "docker", "vaultwarden", "iphone-kopia", "audit"]   # HOM-625: CT 101 forced command ct101-op of the timer key; night only (CT 101); HOM-1676 renamed
+              "docker", "vaultwarden", "iphone-kopia", "audit",
+              "nvme-lenovo"]   # HOM-625: CT 101 forced command ct101-op of the timer key; night only (CT 101); HOM-1676 renamed
 # iphone-kopia (HOM-1980): NOP skeleton. Its manifest installs only a marker file on pve, because
 # pve-op reaches no ASUS host (targets are pve and PVE guests in code); the owner installs the
 # ASUS and CT 201 parts by hand (.ai/modules/iphone-kopia/deploy/DEPLOY.md). Real target: HOM-1982.
@@ -92,6 +93,8 @@ read_units = [
     "straznik-lacza.service",
     "straznik-lacza.timer",
     "straznik-lacza-usb-wroc.service",  # HOM-649 manual return of the USB card to bond0
+    "nvme-bez-oszczedzania.service",   # HOM-2082 read only
+    "slad-kernela.service",            # HOM-2082 read only
     "asus-zasilanie.service",       # HOM-272 owner's ASUS buttons (read only, HOM-20)
     "listwa-asus-wylacz.service",   # HOM-20 power strip off after the ASUS shuts down
 ]

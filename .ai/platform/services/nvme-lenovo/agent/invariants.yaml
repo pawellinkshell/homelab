@@ -1,0 +1,7 @@
+# Lenovo NVMe invariants (HOM-2082). A host component has no docker-compose.yml, so `invariants: []`.
+service: nvme-lenovo
+invariants: []
+documented:
+  - id: log-off-the-system-disk
+    rule: The kernel log copy is written only to a mounted disk other than the system NVMe.
+    enforced_by: slad-kernela (ismount check), slad-kernela.service (RequiresMountsFor)
