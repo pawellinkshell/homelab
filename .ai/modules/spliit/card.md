@@ -3,7 +3,7 @@ type: Module
 description: Module spliit - shared-cost settlement with the partner (Spliit, Postgres, nginx overlay, Tailscale sidecar) in CT 101, context finance of papers-and-money.
 code_refs: [.ai/modules/spliit/kod/**]
 docs: [.ai/modules/spliit/kod/README.md, .ai/infra/nodes/network/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-25T14:42:52Z}
+generated: {by: claude-code/homelab, at: 2026-12-29T22:42:17Z}
 stale_after: "2027-03-04"
 ---
 # Module: spliit
@@ -16,6 +16,7 @@ Tier 2 module of domain [papers-and-money](okf:domains/papers-and-money) (contex
 - No accounts in Spliit: whoever knows a group address (random 21-char id) opens the group, so a group id is a secret. Under `lab.home` the app sits behind forward auth ([sso](okf:platform/standards/sso)); LAN `:8120` answers only `.24`, `.25`, `.26` (`porty-sso.service`, HOM-1940), so LAN `curl` checks below run from those or through the gate. [`.ai/modules/spliit/kod/README.md` „Dostęp bez logowania”; `.ai/okf/sso.md`]
 - App settings: `BASE_URL` = the tailnet name (links to groups), `DEFAULT_CURRENCY_CODE: PLN`, `TZ: Europe/Warsaw`; Spliit migrates its database on start (`prisma migrate deploy`), so a new image is deployed by hand with `wdroz.py`, which dumps first (HOM-1990). [compose `app.environment`; README „Aktualizacje”]
 - Expense documents on (`ENABLE_EXPENSE_DOCUMENTS`) without S3: `S3_*` are placeholders, `nakladka` refuses `/api/s3-upload` (403), so a photo is never added from the form. [compose `app.environment`; README „Zdjęcia paragonów”]
+- `next/image` cache `/usr/app/.next/cache` is a 64 MB `tmpfs` of user 1000 (the image's `.next` is root-owned), empty after a restart (HOM-2127). [compose `app.tmpfs`]
 - Receipt photos arrive with event `finance.expense.shared` as files `/opt/spliit/paragony/<random 16–64 chars>.jpg`; `nakladka` serves `/paragony/<name>` and answers `/_next/image?url=<that URL>` itself, because the prebuilt image's optimizer refuses private hosts. [`.ai/modules/spliit/kod/nakladka/nginx.conf`; README „Zdjęcia paragonów”]
 - Balances per group are read out as event `finance.settlement.computed` (who reads it: `wiring.yaml` of [the domain](okf:domains/papers-and-money)). [`.ai/domains/papers-and-money/wiring.yaml`]
 - Secrets: `/opt/spliit/.env` (600) with `SPLIIT_DBPASS` (letters and digits only, it is part of a URL) and `TS_AUTHKEY`; names in `.env.example`. Standard: [secrets](okf:platform/standards/secrets). [`.ai/modules/spliit/kod/.env.example`]
