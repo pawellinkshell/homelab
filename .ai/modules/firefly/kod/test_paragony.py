@@ -97,7 +97,8 @@ class FakeSpliit:
     def zapis(v, docs):
         return {"amount": v["amount"], "splitMode": v["splitMode"], "notes": v["notes"], "title": v["title"],
                 "paidFor": [{"participantId": x["participant"], "shares": x["shares"]} for x in v["paidFor"]],
-                "documents": docs, "category": v["category"],
+                "documents": docs, "category": v["category"], "isReimbursement": v["isReimbursement"],
+                "paidById": v["paidBy"], "paidBy": {"id": v["paidBy"]},   # as Prisma returns it
                 **{k: v[k] for k in ("originalAmount", "originalCurrency", "conversionRate") if k in v}}
 
 
@@ -221,6 +222,25 @@ class Baza(unittest.TestCase):
         with open(os.path.join(p.ZDJECIA, "590.jpg"), "wb") as f:
             f.write(jpeg(1000, 2000))
         self.spliit = FakeSpliit()
+        self.store = sciezka
+
+    def post(self, body):
+        """(status, answer) of POST /590/wyslij through the real handler."""
+        for name, value in (("BAZA_PARAGONOW", self.store), ("SPLIIT", "http://spliit.test")):
+            self.addCleanup(setattr, p, name, getattr(p, name))
+            setattr(p, name, value)
+        send = p.wyslij
+        self.addCleanup(setattr, p, "wyslij", send)
+        p.wyslij = lambda *a, **k: send(*a, **dict(k, opener=self.spliit))
+        raw = json.dumps(body).encode()
+        h = p.Obsluga.__new__(p.Obsluga)
+        h.path, h.rfile = p.PREFIX + "/590/wyslij", io.BytesIO(raw)
+        h.headers = {"X-Paragony": "1", "Content-Type": "application/json", "Content-Length": str(len(raw))}
+        out = []
+        h.json_ = lambda status, obj: out.append((status, obj))
+        h.do_POST()
+        p.wyslij = send
+        return out[0]
 
 
 class Wybory(Baza):
@@ -350,7 +370,9 @@ class Wyslij(Baza):
         self.db.execute("INSERT INTO wyslane (dokument, expense_id, zdjecie, stan) VALUES (590, ?, ?, 'nowy')",
                         ("A" * 21, "B" * 32 + ".jpg"))
         self.db.commit()
-        self.spliit.wydatki["A" * 21] = {"documents": [], "paidFor": []}
+        self.spliit.wydatki["A" * 21] = {
+            "documents": [], "amount": 1400, "splitMode": "BY_AMOUNT", "paidById": "pj", "isReimbursement": False,
+            "paidFor": [{"participantId": "pj", "shares": 700}, {"participantId": "pw", "shares": 700}]}
         w = p.wyslij(590, self.db, self.dbp, self.spliit)
         self.assertEqual((w["wynik"], w["expense_id"]), ("poprawiono", "A" * 21))
         self.assertEqual(len(self.spliit.wydatki), 1)
@@ -399,30 +421,11 @@ class ReviewGate(Baza):
 
     def setUp(self):
         super().setUp()
-        self.store = self.dbp.execute("PRAGMA database_list").fetchone()[2]
         self.flag(self.REASONS)
 
     def flag(self, reasons):
         with sqlite3.connect(self.store) as w:
             w.execute("UPDATE paragony SET do_sprawdzenia = 1, powody = ? WHERE dokument = 590", (json.dumps(reasons),))
-
-    def post(self, body):
-        """(status, answer) of POST /590/wyslij through the real handler."""
-        for name, value in (("BAZA_PARAGONOW", self.store), ("SPLIIT", "http://spliit.test")):
-            self.addCleanup(setattr, p, name, getattr(p, name))
-            setattr(p, name, value)
-        send = p.wyslij
-        self.addCleanup(setattr, p, "wyslij", send)
-        p.wyslij = lambda *a, **k: send(*a, **dict(k, opener=self.spliit))
-        raw = json.dumps(body).encode()
-        h = p.Obsluga.__new__(p.Obsluga)
-        h.path, h.rfile = p.PREFIX + "/590/wyslij", io.BytesIO(raw)
-        h.headers = {"X-Paragony": "1", "Content-Type": "application/json", "Content-Length": str(len(raw))}
-        out = []
-        h.json_ = lambda status, obj: out.append((status, obj))
-        h.do_POST()
-        p.wyslij = send
-        return out[0]
 
     def test_flagged_receipt_shows_reason_and_needs_confirmation(self):
         status, answer = self.post({})
@@ -440,6 +443,180 @@ class ReviewGate(Baza):
         self.flag([])                                           # flag without a reason still asks
         self.assertEqual(self.post({})[0], 409)
         self.assertEqual(self.spliit.wydatki, {})
+
+
+class SpliitChange(Baza):
+    """HOM-1234: amounts changed in Spliit since the last send are never overwritten without a decision."""
+
+    def setUp(self):
+        super().setUp()
+        self.assertEqual(self.post({})[0], 200)            # 14.00, half each, paid by the owner
+        self.eid = next(iter(self.spliit.wydatki))
+
+    def change(self, amount=2000, **fields):
+        """The partner edits the expense in Spliit; returns it as stored."""
+        half = amount // 2
+        e = dict(self.spliit.wydatki[self.eid], amount=amount, **fields)
+        if "paidFor" not in fields:
+            e["paidFor"] = [{"participantId": "pj", "shares": amount - half}, {"participantId": "pw", "shares": half}]
+        self.spliit.wydatki[self.eid] = e
+        return e
+
+    def row(self):
+        return dict(self.db.execute("SELECT * FROM wyslane WHERE dokument = 590").fetchone())
+
+    def writes(self):
+        return [c for c in self.spliit.wywolania if c.endswith((".create", ".update"))]
+
+    def test_a1_changed_amount_is_shown_and_not_overwritten(self):
+        changed = self.change()
+        before = self.writes()
+        status, answer = self.post({})
+        self.assertEqual(status, 409)
+        self.assertIn("Kwota: wysłane 14,00 zł, w Spliit 20,00 zł, z paragonu 14,00 zł", answer["changed"])
+        self.assertEqual((self.spliit.wydatki[self.eid], self.writes()), (changed, before))
+        self.assertIsNone(self.row()["blad"])              # a question, not a failed send
+
+    def test_overwrite_writes_the_receipt_and_the_next_send_does_not_ask(self):
+        self.change()
+        state = self.post({})[1]["state"]
+        self.assertEqual(self.post({"decision": "overwrite", "seen": state})[1]["wynik"], "poprawiono")
+        self.assertEqual(self.spliit.wydatki[self.eid]["amount"], 1400)
+        self.assertEqual(self.post({})[0], 200)
+
+    def test_accept_keeps_spliit_records_its_amounts_and_asks_before_a_later_overwrite(self):
+        changed = self.change()
+        before = self.writes()
+        state = self.post({})[1]["state"]
+        status, answer = self.post({"decision": "accept", "seen": state})
+        self.assertEqual((status, answer["wynik"], answer["kwota"], answer["partner_share"]), (200, "przyjęto", 2000, 1000))
+        self.assertEqual((self.spliit.wydatki[self.eid], self.writes()), (changed, before))
+        r = self.row()
+        self.assertEqual((r["stan"], r["kwota_gr"], r["ja_gr"], r["partnerka_gr"]), ("wyslano", 2000, 1000, 1000))
+        self.assertEqual(self.post({})[0], 409)            # an accepted amount is not silently replaced either
+
+    def test_accept_counts_the_shares_of_every_split_mode(self):
+        self.change(1001, splitMode="EVENLY",
+                    paidFor=[{"participantId": "pj", "shares": 100}, {"participantId": "pw", "shares": 100}])
+        self.post({"decision": "accept", "seen": self.post({})[1]["state"]})
+        r = self.row()
+        self.assertEqual((r["kwota_gr"], r["ja_gr"] + r["partnerka_gr"]), (1001, 1001))
+        self.assertIn(r["partnerka_gr"], (500, 501))
+
+    def test_decision_holds_only_for_the_state_it_was_made_on(self):
+        self.change(2000)
+        state = self.post({})[1]["state"]
+        self.change(3000)
+        for decision in ("accept", "overwrite"):
+            status, answer = self.post({"decision": decision, "seen": state})
+            self.assertEqual((status, answer["state"]["amount"]), (409, 3000), decision)
+        self.assertEqual(self.post({"decision": "overwrite"})[0], 409)      # nothing seen
+        self.assertEqual(self.post({"decision": "yes", "seen": state})[0], 400)
+        self.assertEqual(self.spliit.wydatki[self.eid]["amount"], 3000)
+
+    def test_changed_payer_shares_or_reimbursement_asks_a_changed_title_does_not(self):
+        original = self.spliit.wydatki[self.eid]
+        for fields in ({"paidById": "pw", "paidBy": {"id": "pw"}}, {"isReimbursement": True},
+                       {"paidFor": [{"participantId": "pj", "shares": 1000}, {"participantId": "pw", "shares": 400}]}):
+            self.change(1400, **fields)
+            status, answer = self.post({})
+            self.assertEqual(status, 409, fields)
+            self.assertTrue(answer["changed"], fields)
+            self.spliit.wydatki[self.eid] = original
+        self.change(1400, title="Zakupy")
+        self.assertEqual(self.post({})[0], 200)
+
+    def test_own_new_choice_without_a_change_in_spliit_does_not_ask(self):
+        self.assertEqual(self.post({"wybory": {"2": "k"}})[1]["wynik"], "poprawiono")
+
+    def test_spliit_already_equal_to_the_receipt_does_not_ask(self):
+        # an update whose answer was lost: the record is old, but there is nothing to overwrite
+        self.db.execute("UPDATE wyslane SET snapshot = NULL, kwota_gr = 1")
+        self.db.commit()
+        self.assertEqual(self.post({})[0], 200)
+
+    def test_deleted_expense_comes_back_only_by_decision(self):
+        del self.spliit.wydatki[self.eid]
+        status, answer = self.post({})
+        self.assertEqual((status, answer["state"], self.spliit.wydatki), (409, None, {}))
+        self.assertEqual(self.post({"decision": "accept", "seen": None})[0], 200)
+        r = self.row()
+        self.assertEqual((r["stan"], r["partnerka_gr"], self.spliit.wydatki), ("nowy", None, {}))
+        self.assertEqual(self.post({})[1]["wynik"], "utworzono")            # not sent any more: a normal send
+        del self.spliit.wydatki[self.eid]
+        self.assertEqual(self.post({"decision": "overwrite", "seen": None})[1]["wynik"], "utworzono")
+
+    def test_unknown_earlier_state_asks(self):
+        self.db.execute("UPDATE wyslane SET stan = 'nowy', snapshot = NULL, kwota_gr = NULL")   # lost create
+        self.db.commit()
+        self.change()
+        status, answer = self.post({})
+        self.assertEqual(status, 409)
+        self.post({"decision": "accept", "seen": answer["state"]})
+        self.assertEqual(self.row()["kwota_gr"], 2000)
+        self.assertEqual(self.post({})[0], 409)
+
+    def test_flagged_receipt_needs_both_answers(self):
+        with sqlite3.connect(self.store) as w:
+            w.execute("UPDATE paragony SET do_sprawdzenia = 1, powody = '[\"brak daty\"]' WHERE dokument = 590")
+        self.change()
+        self.assertIn("confirm", self.post({})[1])
+        answer = self.post({"confirmed": ["brak daty"]})[1]
+        self.assertIn("changed", answer)
+        self.assertEqual(self.post({"confirmed": ["brak daty"], "decision": "overwrite", "seen": answer["state"]})[0], 200)
+
+    def test_change_between_write_and_read_back_is_reported_not_recorded(self):
+        fake = self.spliit
+
+        class Racing(FakeSpliit):
+            def __call__(self, req, timeout=None):
+                out = fake(req, timeout)
+                if fake.wywolania[-1].endswith(".update"):
+                    fake.wydatki[case.eid]["amount"] = 2000
+                return out
+        case, self.spliit = self, Racing()
+        status, answer = self.post({})
+        self.assertEqual(status, 400)
+        self.assertIn("inne kwoty", answer["blad"])
+        self.spliit = fake
+        self.assertEqual(self.post({})[0], 409)
+
+    def test_failed_read_back_keeps_the_send(self):
+        fake, seen = self.spliit, []
+
+        def broken(req, timeout=None):
+            if any(c.endswith(".update") for c in seen):
+                raise urllib.error.URLError("down")
+            out = fake(req, timeout)
+            seen.append(fake.wywolania[-1])
+            return out
+        self.spliit = broken
+        self.assertEqual(self.post({"wybory": {"2": "k"}})[0], 200)
+        self.spliit = fake
+        self.assertEqual(self.post({"wybory": {"2": "w"}})[0], 200)
+
+    def test_a2_old_store_is_migrated_and_the_old_version_can_still_write_to_it(self):
+        self.db.execute("DROP TABLE wyslane")
+        self.db.execute("CREATE TABLE wyslane (dokument INTEGER PRIMARY KEY, expense_id TEXT NOT NULL, zdjecie TEXT"
+                        " NOT NULL, stan TEXT NOT NULL, kwota_gr INTEGER, ja_gr INTEGER, partnerka_gr INTEGER,"
+                        " wyslano TEXT, firefly_tag INTEGER NOT NULL DEFAULT 0, blad TEXT, kurs_zrodlo TEXT)")
+        old_insert = "INSERT INTO wyslane (dokument, expense_id, zdjecie, stan) VALUES (?,?,?, 'nowy')"
+        old_update = ("UPDATE wyslane SET stan = 'wyslano', kwota_gr = ?, ja_gr = ?, partnerka_gr = ?, wyslano = ?,"
+                      " blad = NULL, kurs_zrodlo = ? WHERE dokument = ?")
+        self.db.execute(old_insert, (590, self.eid, "B" * 32 + ".jpg"))
+        self.db.execute(old_update, (1400, 700, 700, "2026-12-01T10:00:00", None, 590))
+        self.db.commit()
+        p.baza().close()                                   # migration; a receipt sent before it is protected too
+        self.change()
+        answer = self.post({})[1]
+        self.assertIn("Kwota: wysłane 14,00 zł, w Spliit 20,00 zł, z paragonu 14,00 zł", answer["changed"])
+        self.post({"decision": "overwrite", "seen": answer["state"]})
+        # rolled back: the old version sends 20.00 and leaves the snapshot alone; forward again: no false question
+        self.db.execute(old_insert, (700, "C" * 21, "D" * 32 + ".jpg"))
+        self.change()
+        self.db.execute(old_update, (2000, 1000, 1000, "2026-12-02T10:00:00", None, 590))
+        self.db.commit()
+        self.assertEqual(self.post({})[0], 200)
 
 
 class Waluta(Baza):
@@ -927,7 +1104,7 @@ class Payer(Baza):
         p.zapisz_opcje(self.db, 590, {"payer": "partner"})
         form = []
         save = p.zapisz_wydatek
-        with unittest.mock.patch.object(p, "zapisz_wydatek", lambda g, e, v, o: form.append(v) or save(g, e, v, o)):
+        with unittest.mock.patch.object(p, "zapisz_wydatek", lambda g, e, v, *a: form.append(v) or save(g, e, v, *a)):
             w = self.send()
         self.assertEqual(form[0]["paidBy"], "pw")
         self.assertIn("płaci Martyna", form[0]["notes"])
