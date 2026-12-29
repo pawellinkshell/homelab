@@ -6,6 +6,7 @@
 // HOM-1283: the bank's amount and the receipt's differ: which one holds; above the server's limit
 // nothing is chosen and „Do Spliit” refuses until the owner picks one.
 // HOM-1284: while the bank's amount is missing: how long the page waits, and „Nie czekaj na bank”.
+// HOM-2101: „To osobne zakupy” ends the warning about one possible duplicate.
 // The data comes embedded as JSON (#dane); every amount shown in the summary is computed by
 // the server (POST …/podglad), so the page and Spliit never disagree.
 "use strict";
@@ -281,6 +282,27 @@
     }
   }
 
+  for (const button of document.querySelectorAll("button[data-other]")) {
+    button.addEventListener("click", async () => {
+      if (!window.confirm("Oznaczyć jako dwa osobne zakupy? Strona nie ostrzeże już o tej parze.")) return;
+      const message = button.nextElementSibling;
+      button.disabled = true;
+      try {
+        const r = await fetch(base + "separate", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json", "X-Paragony": "1" },
+          body: JSON.stringify({ other: Number(button.dataset.other) }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (r.ok) return button.closest(".duplicate").remove();   // no reload: unsaved choices stay
+        message.textContent = d.blad || "Błąd " + r.status;
+      } catch (e) {
+        message.textContent = "Brak połączenia: " + e.message;
+      }
+      button.disabled = false;
+    });
+  }
   przyciski[0].addEventListener("click", () => wyslij("zapisz"));
   przyciski[1].addEventListener("click", () => wyslij("wyslij"));
   if (dane.wyslano && dane.wyslano.stan === "wyslano") przyciski[1].textContent = "Popraw w Spliit";

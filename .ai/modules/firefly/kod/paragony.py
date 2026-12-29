@@ -53,6 +53,7 @@ import datetime
 import decimal
 import hashlib
 import html
+import itertools
 import json
 import os
 import re
@@ -177,6 +178,9 @@ CREATE TABLE IF NOT EXISTS settlements (
   created TEXT NOT NULL, sent TEXT, error TEXT);
 CREATE TABLE IF NOT EXISTS statements (   -- the last hash of every statement file made
   id INTEGER PRIMARY KEY, created TEXT NOT NULL, hash TEXT NOT NULL, entries INTEGER NOT NULL);
+-- HOM-2101: the owner said these two similar receipts are two purchases (first < second)
+CREATE TABLE IF NOT EXISTS separate_purchases (
+  first INTEGER NOT NULL, second INTEGER NOT NULL, decided TEXT NOT NULL, PRIMARY KEY (first, second));
 """
 # Columns added later; baza() adds the missing ones to an existing store.
 # HOM-532: NULL (same currency) | firefly | nbp (provisional) | nbp-ready (bank amount known, the owner
@@ -199,7 +203,7 @@ class Blad(Exception):
 
 
 class NeedsConfirmation(Blad):
-    """The receipt is flagged do_sprawdzenia; `reasons` is what the owner has to accept (HOM-1232)."""
+    """The receipt is flagged do_sprawdzenia or may be a duplicate (HOM-2101); `reasons` is what the owner has to accept (HOM-1232)."""
 
     def __init__(self, reasons):
         super().__init__("Paragon do sprawdzenia: " + ("; ".join(reasons) or "brak podanego powodu") + ".")
@@ -293,6 +297,61 @@ def paragon(dbp, doc_id):
         raise Blad(f"Nie ma odczytanego paragonu #{doc_id}.")
     poz = [dict(r) for r in dbp.execute("SELECT * FROM pozycje WHERE dokument = ? ORDER BY nr", (doc_id,))]
     return dict(rec), poz
+
+
+# --- possible duplicates, receipts of one PDF (HOM-2101) ------------------------------------
+
+def possible_duplicates(dbp, db, decided=True):
+    """{receipt: [receipts that may be the same purchase]}: equal total and currency, and the same day,
+    or the same shop when a day is missing. The same file is caught earlier by its checksum (HOM-338).
+    decided=False keeps the pairs the owner called separate purchases."""
+    separate = {tuple(r) for r in db.execute("SELECT first, second FROM separate_purchases")} if decided else set()
+    by_total = {}
+    for r in dbp.execute("SELECT * FROM paragony WHERE czy_paragon = 1 AND suma_gr != 0 ORDER BY dokument"):
+        r = dict(r)
+        by_total.setdefault((r["suma_gr"], currency_of(r)), []).append(r)
+    out = {}
+    for group in by_total.values():
+        for a, b in itertools.combinations(group, 2):
+            if (a["dokument"], b["dokument"]) in separate:
+                continue
+            shop_a, shop_b = (" ".join((r["sklep"] or "").split()).casefold() for r in (a, b))
+            if a["data"] == b["data"] if a["data"] and b["data"] else shop_a == shop_b != "":
+                out.setdefault(a["dokument"], []).append(b)
+                out.setdefault(b["dokument"], []).append(a)
+    return out
+
+
+def duplicate_text(db, other):
+    """One possible duplicate for the owner, with its state in Spliit: a confirmation given for this
+    text no longer holds when that state changes."""
+    w = db.execute("SELECT stan FROM wyslane WHERE dokument = ?", (other["dokument"],)).fetchone()
+    state = "nie wysłany" if not w else "jest w Spliit" if w["stan"] == "wyslano" else "może już być w Spliit"
+    day = f"{data_paragonu(other):%d.%m.%Y}" if other["data"] else "bez daty"
+    return f"{other['sklep'] or '?'}, {day}, {zl(other['suma_gr'], currency_of(other))} (#{other['dokument']}, {state})"
+
+
+def mark_separate(db, dbp, doc_id, other):
+    """The owner: these two receipts are two purchases. Only for a pair the page can show."""
+    if type(other) is not int or other not in [r["dokument"] for r in
+                                               possible_duplicates(dbp, db, decided=False).get(doc_id, [])]:
+        raise Blad("Ten paragon nie jest już możliwym duplikatem. Odśwież stronę.")
+    with db:
+        db.execute("INSERT OR IGNORE INTO separate_purchases VALUES (?,?,?)", (*sorted((doc_id, other)), teraz()))
+    return {"separate": other}
+
+
+def pdf_receipts(dbp):
+    """{Paperless document: [its receipts in page order]} for documents with more than one receipt."""
+    out = {}
+    for r in dbp.execute("SELECT * FROM paragony WHERE czy_paragon = 1 ORDER BY dokument"):
+        out.setdefault(r["dokument"] % KEY_STEP, []).append(dict(r))
+    return {d: sorted(rs, key=lambda r: r.get("strona") or 1) for d, rs in out.items() if len(rs) > 1}
+
+
+def pdf_position(doc_id, receipts):
+    """„paragon 1 z 2 w tym PDF”."""
+    return f"paragon {[r['dokument'] for r in receipts].index(doc_id) + 1} z {len(receipts)} w tym PDF"
 
 
 def wybory(db, doc_id, pozycje):
@@ -1127,8 +1186,10 @@ def wyslij(doc_id, db, dbp, opener=urllib.request.urlopen, confirmed=None, decis
             raise Blad("Paragon mówi „gotówka”, a jest połączony z transakcją z konta: wybierz, co obowiązuje.")
         if not op["payer"]:
             raise Blad("Wybierz, kto zapłacił.")
-        if rec.get("do_sprawdzenia"):
-            reasons = json.loads(rec.get("powody") or "[]")
+        twins = possible_duplicates(dbp, db).get(doc_id, [])
+        if rec.get("do_sprawdzenia") or twins:
+            reasons = json.loads(rec.get("powody") or "[]") if rec.get("do_sprawdzenia") else []
+            reasons += ["możliwy duplikat: " + duplicate_text(db, t) for t in twins]
             if confirmed != reasons:
                 raise NeedsConfirmation(reasons)
         final_rate = op["without_bank"] or not bank_may_come(rec, op)
@@ -1821,6 +1882,7 @@ def linki(host):
 def strona_listy(db, dbp, host):
     wiersze = []
     cards = known_cards(db)
+    twins, pdfs = possible_duplicates(dbp, db), pdf_receipts(dbp)
     for r in paragony(dbp, db):
         w, op = r["wyslane"], opcje(db, r["dokument"])
         amount = final_amount(r, paragon(dbp, r["dokument"])[1], op, known_bank_amount(db, r))
@@ -1838,6 +1900,10 @@ def strona_listy(db, dbp, host):
             questions.append(state["text"])
         if questions:
             uwaga += f' <span class="ost" title="{html.escape(" ".join(questions))}">do decyzji</span>'
+        if r["dokument"] in twins:
+            uwaga += ' <span class="ost">możliwy duplikat</span>'
+        if r["dokument"] % KEY_STEP in pdfs:
+            uwaga += f'<br><small class="m">{pdf_position(r["dokument"], pdfs[r["dokument"] % KEY_STEP])}</small>'
         wiersze.append(
             f"<tr><td>{html.escape(data_paragonu(r).strftime('%d.%m.%Y'))}</td>"
             f"<td><a href='{PREFIX}/{r['dokument']}'>{html.escape(r['sklep'] or '?')}</a>{uwaga}</td>"
@@ -1876,6 +1942,18 @@ def strona_paragonu(db, dbp, doc_id, host, opener=urllib.request.urlopen):
         dane["blad"] = str(e)
     powody = json.loads(rec.get("powody") or "[]")
     ostrz = (f"<p class=ost>Do sprawdzenia: {html.escape('; '.join(powody))}</p>" if rec.get("do_sprawdzenia") else "")
+    for t in possible_duplicates(dbp, db).get(doc_id, []):
+        same_pdf = t["dokument"] % KEY_STEP == doc_id % KEY_STEP
+        ostrz += (f"<div class=duplicate><p class=ost>Możliwy duplikat: <a href='{PREFIX}/{t['dokument']}'>"
+                  f"{html.escape(duplicate_text(db, t))}</a></p><p class=m>Ten sam zakup? "
+                  + ("Oba są w jednym PDF. Nie usuwaj tego dokumentu, tylko wyślij do Spliit jeden z nich." if same_pdf else
+                     "Usuń zbędny dokument w Paperless, a jeśli jego wydatek jest już w Spliit, usuń go też tam.")
+                  + f"</p><p><button class=d data-other={t['dokument']}>To osobne zakupy</button> <span></span></p></div>")
+    pdf = pdf_receipts(dbp).get(doc_id % KEY_STEP)
+    if pdf:
+        others = ", ".join(f"<a href='{PREFIX}/{r['dokument']}'>{html.escape(r['sklep'] or '?')}, "
+                           f"{html.escape(zl(r['suma_gr'] or 0, currency_of(r)))}</a>" for r in pdf if r["dokument"] != doc_id)
+        ostrz += f"<p>To {pdf_position(doc_id, pdf)}. Pozostałe: {others}</p>"
     firefly_ = (f"<a href='/transactions/show/{int(rec['firefly_tx'])}'>transakcja w Firefly</a>"
                 if rec.get("firefly_tx") else "<span class=m>bez transakcji w Firefly (jeszcze)</span>")
     nearest = None
@@ -2128,7 +2206,7 @@ class Obsluga(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/rozliczenia/(zapisz|przyjmij|zestawienie)", p or "")
         if m:
             return self.settlement_post(m.group(1))
-        m = re.fullmatch(r"/(\d{1,9})/(podglad|zapisz|wyslij)", p or "")
+        m = re.fullmatch(r"/(\d{1,9})/(podglad|zapisz|wyslij|separate)", p or "")
         if not m:
             return self.json_(404, {"blad": "Nie ma."})
         doc_id, co = int(m.group(1)), m.group(2)
@@ -2141,6 +2219,8 @@ class Obsluga(BaseHTTPRequestHandler):
             db, dbp = baza(), baza_paragonow()
             try:
                 rec, poz = paragon(dbp, doc_id)
+                if co == "separate":
+                    return self.json_(200, mark_separate(db, dbp, doc_id, body.get("other")))
 
                 def answer(result, op):
                     row = db.execute("SELECT * FROM wyslane WHERE dokument = ?", (doc_id,)).fetchone()
