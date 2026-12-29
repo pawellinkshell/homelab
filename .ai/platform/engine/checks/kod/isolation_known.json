@@ -153,11 +153,7 @@
    ]
   },
   ".ai/modules/homepage/kod/.env.example": {
-   "path": [
-    ".ai/modules/paperless/kod/README.md"
-   ],
    "token": [
-    "HOMEPAGE_VAR_PAPERLESS_TOKEN",
     "HOSTSTATS_WUD_KRYTYCZNE_TOKEN",
     "HOSTSTATS_WUD_TOKEN"
    ]
@@ -248,9 +244,6 @@
     ".ai/modules/poczta/kod/README.md",
     ".ai/modules/pytania/kod/README.md",
     ".ai/modules/zdrowie/kod/README.md"
-   ],
-   "token": [
-    "HOMEPAGE_VAR_PAPERLESS_TOKEN"
    ]
   },
   ".ai/modules/homepage/kod/docker-compose.yml": {

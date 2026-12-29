@@ -275,9 +275,9 @@
      "paperless",
      "CT 101 docker",
      "8000",
-     "widżet paperlessngx",
-     "serwer: Homepage",
-     "HOMEPAGE_VAR_PAPERLESS_TOKEN",
+     "tylko link + siteMonitor; liczba dokumentów: /opt/pub/paperless/summary.json → metryki → /api/moduly (ogólny kafelek)",
+     "—",
+     "—",
      "app-deploy paperless · Renovate (auto)",
      "✅"
     ],
@@ -1289,11 +1289,6 @@
      "HOMEPAGE_VAR_GLANCES_PASSWORD",
      "użytkownik glances",
      "widżety glances, hoststats"
-    ],
-    [
-     "HOMEPAGE_VAR_PAPERLESS_TOKEN",
-     "token Paperless (odczyt)",
-     "widżet paperlessngx"
     ],
     [
      "HOSTSTATS_PBS_TOKEN_ID / _SECRET",

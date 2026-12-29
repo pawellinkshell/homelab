@@ -197,14 +197,10 @@
     - Paperless-ngx:
         icon: paperless-ngx.png
         href: http://192.168.51.12:8000
-        description: "Dokumenty · login: admin"
+        description: "Dokumenty · login: admin · liczba dokumentów w archiwum jest w kafelku „Stan modułów”"
         lan: 192.168.51.12:8000
         tailscale: docs.tail5ef6d5.ts.net
         siteMonitor: http://192.168.51.12:8000
-        widget:
-          type: paperlessngx
-          url: http://192.168.51.12:8000
-          key: "{{HOMEPAGE_VAR_PAPERLESS_TOKEN}}"
     - Terminy z dokumentów:
         icon: mdi-calendar-alert
         href: http://192.168.51.12:8000/view/1
