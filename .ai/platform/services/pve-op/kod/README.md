@@ -200,6 +200,7 @@ ssh pve-op deploy orca        # instalacja, daemon-reload, restart usług z mani
 | `audit` | CT 107 | strony audytu w `/etc/caddy/audit/` ([HOM-2007](https://linear.app/pawel-linkshell-homelab/issue/HOM-2007)), bez usług i bez restartu |
 | `glances` | `pve` | restart `glances-api@192.168.51.10` |
 | `straznik-lacza` | `pve` | timer `straznik-lacza` (co minutę, [HOM-475](https://linear.app/pawel-linkshell-homelab/issue/HOM-475)) |
+| `nvme-lenovo` | `pve` | `nvme-bez-oszczedzania.service` i `slad-kernela.service` ([HOM-2085](https://linear.app/pawel-linkshell-homelab/issue/HOM-2085)); restart `slad-kernela` przy zmianie jego plików |
 | `vzdump-check` | `pve` | timer `vzdump-check`; nakładka na `immich-library-backup.service` bez restartu |
 | `nightly-backup` | `pve` | timer `wake-pbs-for-backup`; hook `vzdump`, usługa i skrypty backupu Immicha, wyłączanie ASUS-a; bez restartu (usługi jednorazowe) |
 | `vaultwarden` | `pve` | tylko skrypt nocnej kopii bazy sejfu `vaultwarden-db-backup` ([HOM-1710](https://linear.app/pawel-linkshell-homelab/issue/HOM-1710)), bez usług; stos sejfu w CT 109 wdraża właściciel ręcznie |
