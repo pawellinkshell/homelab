@@ -1,7 +1,7 @@
 # Why pve-op does not deploy this unit (HOM-2020). Format: .ai/okf-format.md, section deploy-exception.yaml.
 policy:
   none: 'HA config lives inside VM 100, an appliance OS that updates itself; the module has no stack or component for pve-op to install'
-  deployed_by: 'ha-admin through the agent gate (areas, names, exposure, lights, dashboard, repo automations); ssh pve-op ha-zdania for the two voice sentence files of glos; the owner in the VM for the rest'
+  deployed_by: 'ha-admin through the agent gate (areas, names, exposure, lights, dashboard, repo automations); ssh pve-op ha-zdania for the two voice sentence files of glos; the owner in the VM for the rest; the agent installs inwentarz.py and its venv in CT 103 from origin/main by hand'
 smoke:
   stack: homeassistant
 rollback: .ai/modules/homeassistant/deploy/DEPLOY.md
