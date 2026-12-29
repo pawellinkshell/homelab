@@ -49,19 +49,6 @@
     "wiedza"
    ]
   },
-  ".ai/infra/compute/docker/kod/ct101-op": {
-   "name": [
-    "paperless",
-    "poczta"
-   ],
-   "path": [
-    "/opt/paperless/stan/claude-koszty.jsonl",
-    "/opt/poczta/stan/claude-koszty.jsonl",
-    "/opt/poczta/webmail/sekrety/webmail.passwd",
-    "/opt/pytania/stan/claude-koszty.jsonl",
-    "/opt/pytania/stan/przejecia.jsonl"
-   ]
-  },
   ".ai/infra/compute/lab/kod/Caddyfile": {
    "path": [
     ".ai/modules/pocket-id/kod/README.md"
