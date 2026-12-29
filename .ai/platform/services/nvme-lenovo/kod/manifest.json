@@ -1,0 +1,11 @@
+{
+  "description": "nvme-lenovo on pve (HOM-2082): APST and ASPM L1 off on the system NVMe; kernel log mirrored to the Crucial USB disk (/mnt/crucial) so it survives the loss of that disk.",
+  "targets": ["pve"],
+  "files": [
+    {"src": "slad-kernela", "dest": "/usr/local/sbin/slad-kernela", "mode": "0755", "restart": ["slad-kernela.service"]},
+    {"src": "slad-kernela.service", "dest": "/etc/systemd/system/slad-kernela.service", "mode": "0644",
+     "restart": ["slad-kernela.service"], "enable": ["slad-kernela.service"]},
+    {"src": "nvme-bez-oszczedzania.service", "dest": "/etc/systemd/system/nvme-bez-oszczedzania.service", "mode": "0644",
+     "enable": ["nvme-bez-oszczedzania.service"]}
+  ]
+}

@@ -23,7 +23,7 @@ CATEGORIES = (
     "odzież i obuwie", "elektronika", "paliwo i auto", "gastronomia", "usługi", "kaucja i opakowania",
     DISCOUNTS, "inne",
 )
-PAYMENTS = ("karta", "gotówka", "inna", "nieznana")
+PAYMENTS = ("karta", "gotówka", "BLIK", "przelew", "inna", "nieznana")
 
 NUMBER = {"type": "number"}
 SCHEMA = {
@@ -38,6 +38,7 @@ SCHEMA = {
         "suma": NUMBER,
         "waluta": {"type": "string"},
         "platnosc": {"type": "string", "enum": list(PAYMENTS)},
+        "card_last4": {"type": "string"},
         "pozycje": {
             "type": "array",
             "items": {
@@ -66,7 +67,9 @@ RULES = """Rules:
 - data: purchase date as YYYY-MM-DD; godzina as HH:MM when printed. Use "" when unreadable; never guess.
 - suma: the total to pay as printed (SUMA PLN / DO ZAPŁATY), after all discounts. 0 when unreadable.
 - waluta: ISO code, "PLN" unless the receipt shows another currency.
-- platnosc: karta, gotówka, inna or nieznana.
+- platnosc: karta, gotówka, BLIK, przelew, inna or nieznana.
+- card_last4: only for karta, the last 4 digits of the masked card number printed on the receipt or its card \
+slip (e.g. "1234" for "**** **** **** 1234"). Use "" when not printed; never guess.
 - pozycje: one entry per purchased line, in receipt order. nazwa: the product name as printed, with \
 abbreviations kept. ilosc and jednostka (szt, kg, l, ...): as printed, 1 and "szt" when not printed. \
 cena_jedn: unit price. wartosc: the line value before discount (ilosc x cena_jedn as printed). rabat: the \
@@ -180,6 +183,12 @@ def _text(value, limit=MAX_TEXT):
     return re.sub(r"[\x00-\x1f\x7f]", " ", str(value or "")).strip()[:limit]
 
 
+def card_last4(data):
+    """The last 4 digits of the card of a card payment, '' when unknown. Never more digits."""
+    found = re.search(r"[0-9]{4}$", _text(data.get("card_last4")))
+    return found.group(0) if found and data.get("platnosc") == "karta" else ""
+
+
 def clean(data):
     """A reading reduced to the schema: only known keys, texts capped, numbers as numbers.
     Raises ValueError when the shape is wrong (the answer is not a reading at all)."""
@@ -191,6 +200,7 @@ def clean(data):
            "data": _text(data.get("data"), 10), "godzina": _text(data.get("godzina"), 5),
            "suma": data.get("suma"), "waluta": (_text(data.get("waluta"), 3) or "PLN").upper(),
            "platnosc": data.get("platnosc") if data.get("platnosc") in PAYMENTS else "nieznana",
+           "card_last4": card_last4(data),
            "uwagi": _text(data.get("uwagi"), 300), "pozycje": []}
     for item in data["pozycje"]:
         if not isinstance(item, dict):

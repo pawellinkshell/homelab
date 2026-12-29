@@ -119,7 +119,7 @@ CREATE TABLE IF NOT EXISTS paragony (
   czy_paragon INTEGER NOT NULL,
   sklep TEXT, data TEXT, godzina TEXT,  -- data: YYYY-MM-DD or ''
   suma_gr INTEGER,                      -- total in grosze (1/100 of waluta)
-  waluta TEXT, platnosc TEXT,           -- platnosc: karta|gotówka|inna|nieznana
+  waluta TEXT, platnosc TEXT,           -- platnosc: paragon_odczyt.PAYMENTS
   suma_pozycji_gr INTEGER,
   do_sprawdzenia INTEGER NOT NULL, powody TEXT NOT NULL,   -- powody: JSON list (Polish)
   uwagi TEXT, model TEXT, odczytano TEXT NOT NULL,         -- odczytano: ISO time
@@ -129,7 +129,8 @@ CREATE TABLE IF NOT EXISTS paragony (
   suma_kontrolna TEXT,                  -- sha256 of the original file (Paperless metadata), HOM-338
   usuniety INTEGER,                     -- 1: deleted in Paperless (404/trash), stored as czy_paragon = 0
   duplikat_z INTEGER,                   -- same original as this document: stored as czy_paragon = 0
-  strona INTEGER                        -- page where the receipt starts, NULL = 1 (HOM-1246)
+  strona INTEGER,                       -- page where the receipt starts, NULL = 1 (HOM-1246)
+  card_last4 TEXT                       -- last 4 digits of the paying card, '' or NULL = unknown (HOM-1248)
 );
 CREATE TABLE IF NOT EXISTS pozycje (
   dokument INTEGER NOT NULL REFERENCES paragony(dokument) ON DELETE CASCADE,
@@ -167,7 +168,7 @@ def baza(path=None):
     db.executescript(SCHEMAT)
     kolumny = {r[1] for r in db.execute("PRAGMA table_info(paragony)")}
     for kol, typ in (("suma_kontrolna", "TEXT"), ("duplikat_z", "INTEGER"), ("usuniety", "INTEGER"),
-                     ("strona", "INTEGER")):   # databases from before HOM-338 and HOM-1246
+                     ("strona", "INTEGER"), ("card_last4", "TEXT")):   # databases from before HOM-338, 1246, 1248
         if kol not in kolumny:
             db.execute(f"ALTER TABLE paragony ADD COLUMN {kol} {typ}")
     db.execute("INSERT OR REPLACE INTO meta VALUES ('wersja', ?)", (str(WERSJA_BAZY),))
@@ -247,18 +248,20 @@ def zapisz(db, doc_id, odczyt, powody, teraz, model=MODEL, page=1):
         db.execute("DELETE FROM pozycje WHERE dokument = ?", (doc_id,))
         db.execute(
             "INSERT INTO paragony (dokument, czy_paragon, sklep, data, godzina, suma_gr, waluta, platnosc,"
-            " suma_pozycji_gr, do_sprawdzenia, powody, uwagi, model, odczytano, strona)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+            " suma_pozycji_gr, do_sprawdzenia, powody, uwagi, model, odczytano, strona,"
+            " card_last4) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
             " ON CONFLICT(dokument) DO UPDATE SET czy_paragon=excluded.czy_paragon, sklep=excluded.sklep,"
             " data=excluded.data, godzina=excluded.godzina, suma_gr=excluded.suma_gr, waluta=excluded.waluta,"
             " platnosc=excluded.platnosc, suma_pozycji_gr=excluded.suma_pozycji_gr,"
             " do_sprawdzenia=excluded.do_sprawdzenia, powody=excluded.powody, uwagi=excluded.uwagi,"
-            " model=excluded.model, odczytano=excluded.odczytano, strona=excluded.strona, paperless_zapisano=0",
+            " model=excluded.model, odczytano=excluded.odczytano, strona=excluded.strona,"
+            " card_last4=excluded.card_last4, paperless_zapisano=0",
             (doc_id, int(odczyt["czy_paragon"]), odczyt["sklep"],
              odczyt["data"] if p.parse_date(odczyt["data"]) else "", odczyt["godzina"],
              p.grosze(odczyt["suma"]), odczyt["waluta"], odczyt["platnosc"],
              None if suma_poz is None else int(suma_poz * 100), int(bool(powody)),
-             json.dumps(powody, ensure_ascii=False), odczyt["uwagi"], model, teraz, page))
+             json.dumps(powody, ensure_ascii=False), odczyt["uwagi"], model, teraz, page,
+             odczyt.get("card_last4") or ""))
         for nr, poz in enumerate(odczyt["pozycje"], 1):
             k = klucz(poz["nazwa"]) or f"#{nr}"
             wpis = db.execute("SELECT kategoria, zrodlo FROM slownik WHERE klucz = ?", (k,)).fetchone()
