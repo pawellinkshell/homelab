@@ -124,6 +124,14 @@
       ]
     },
     {
+      "src": "ct103-owner-digest.timer",
+      "dest": "/etc/systemd/system/ct103-owner-digest.timer",
+      "mode": "0644",
+      "enable": [
+        "ct103-owner-digest.timer"
+      ]
+    },
+    {
       "src": "ct103-metryki.timer",
       "dest": "/etc/systemd/system/ct103-metryki.timer",
       "mode": "0644",

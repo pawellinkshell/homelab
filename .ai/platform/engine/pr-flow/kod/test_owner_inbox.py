@@ -54,6 +54,10 @@ class OwnerInboxTest(unittest.TestCase):
         self.m.linear.gql = gql
         self.eval = {}  # HOM-788: PR number → problem; no network in tests
         self.m.eval_problem = lambda n: self.eval.get(n)
+        # shared module object: patched per test, so nothing leaks and nothing reaches GitHub
+        gh = mock.patch.object(self.m.ewaluacja_pr, "_gh", side_effect=self.m.ewaluacja_pr.Blad("no network"))
+        self.gh = gh.start()
+        self.addCleanup(gh.stop)
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -274,6 +278,112 @@ class OwnerInboxTest(unittest.TestCase):
         self.assertEqual(self.run_cli("sweep")[1], "")    # nothing repeats
         self.issues = [issue("HOM-2", [comment("d", GOOD, "2026-11-13T11:00:00Z")])]
         self.assertEqual(self.run_cli("sweep")[1].splitlines(), ["GONE HOM-1", "CHANGED HOM-2 T"])
+
+    # --- batched notification for class C merge asks (HOM-2088) ---
+    def fake_prs(self, prs):
+        """PR number → (state, labels); a missing number is a GitHub error."""
+        def gh(_gh, *args):
+            n = int(args[1].rsplit("/", 1)[1])
+            if n not in prs:
+                raise self.m.ewaluacja_pr.Blad("gh down")
+            return {"state": prs[n][0], "labels": [{"name": x} for x in prs[n][1]]}
+        self.gh.side_effect = gh
+
+    def test_class_c_merge_ask_is_swept_as_batched(self):  # HOM-2088 A1
+        self.fake_prs({5: ("open", ["klasa:C"])})
+        self.issues = [issue("HOM-1", [comment("c1", GOOD)], prio=2)]
+        self.assertEqual(self.run_cli("sweep")[1], "NEW-ZBIORCZE HOM-1 T\n")
+        self.assertEqual(self.run_cli("sweep")[1], "")
+        self.assertIn("NEW-ZBIORCZE", self.m.PROMPT)
+
+    def test_urgent_and_other_asks_are_swept_as_immediate(self):  # HOM-2088 A2
+        self.fake_prs({5: ("open", ["klasa:C"]), 6: ("open", ["klasa:B"]), 7: ("closed", ["klasa:C"])})
+        other = GOOD.replace("scal PR #5.", "wklej token.").replace("kliknij „Merge pull request”", "wklej")
+        cases = {"urgent": (GOOD, 1), "not a merge": (other, 2),
+                 "class B": (GOOD.replace("5", "6"), 2), "closed PR": (GOOD.replace("5", "7"), 2),
+                 "GitHub down": (GOOD.replace("5", "8"), 2),
+                 "fails check": (GOOD.replace("CI zielone", "testy ok"), 2),
+                 "B and C": (GOOD.replace("#5.", "#5 i #6.").replace(
+                     "/pull/5 ", "/pull/5 i https://github.com/pawellinkshell/homelab/pull/6 "), 2)}
+        for name, (body, prio) in cases.items():
+            with self.subTest(name):
+                self.issues = [issue("HOM-1", [comment("c1", body)], prio=prio)]
+                self.m.save_state({})
+                self.assertEqual(self.run_cli("sweep")[1], "NEW HOM-1 T\n")
+        self.m.save_state({})
+        self.eval = {5: "no eval"}
+        self.issues = [issue("HOM-1", [comment("c1", GOOD)])]
+        self.assertEqual(self.run_cli("sweep")[1], "NEW HOM-1 T\n")
+
+    def fake_send(self, error=None):
+        sent = []
+        channel = mock.Mock(webhook_url=lambda: ("http://ha/api/webhook/x", None),
+                            send=lambda url, payload: sent.append(payload) or error)
+        self.m._load_pr_pow = lambda: channel
+        return sent
+
+    def test_digest_sends_one_notice_with_list_and_links(self):  # HOM-2088 A3
+        self.fake_prs({5: ("open", ["klasa:C"]), 6: ("open", ["klasa:C"]), 7: ("closed", ["klasa:C"])})
+        self.issues = [issue("HOM-1", [comment("c1", GOOD)]),
+                       issue("HOM-2", [comment("c2", GOOD.replace("5", "6"))]),
+                       issue("HOM-3", [comment("c3", GOOD.replace("5", "7"))]),
+                       issue("HOM-4", [comment("c4", GOOD)], prio=1),
+                       issue("HOM-9", [])]
+        sent = self.fake_send()
+        self.assertEqual(self.run_cli("digest")[0], 0)
+        self.assertEqual(len(sent), 1)
+        self.assertIn("2", sent[0]["title"])
+        for text in ("#5", "#6", "HOM-1", "HOM-2", "/pull/5", "/pull/6"):
+            self.assertIn(text, sent[0]["message"])
+        for text in ("HOM-3", "HOM-4", "/pull/7"):
+            self.assertNotIn(text, sent[0]["message"])
+        self.assertTrue(sent[0]["url"].startswith("https://github.com/pawellinkshell/homelab/pulls"))
+
+    def test_digest_empty_sends_nothing_and_failures_are_errors(self):  # HOM-2088 A3
+        self.fake_prs({5: ("open", ["klasa:C"])})
+        sent = self.fake_send()
+        self.assertEqual(self.run_cli("digest")[0], 0)
+        self.assertEqual(sent, [])
+        self.issues = [issue("HOM-1", [comment("c1", GOOD)])]
+        self.fake_send("webhook: URLError")
+        self.assertNotEqual(self.run_cli("digest")[0], 0)
+        self.fake_prs({})                                    # GitHub down: never a silent „nothing”
+        sent = self.fake_send()
+        self.assertNotEqual(self.run_cli("digest")[0], 0)
+        self.assertEqual(sent, [])
+
+    def test_batched_ask_that_stops_qualifying_is_notified_at_once(self):  # HOM-2088 A2
+        prs = {5: ("open", ["klasa:C"])}
+        self.fake_prs(prs)
+        other = GOOD.replace("scal PR #5.", "wklej token.").replace("kliknij „Merge pull request”", "wklej")
+        ask = [issue("HOM-1", [comment("c1", GOOD)])]
+        changes = {"urgent": lambda: [issue("HOM-1", [comment("c1", GOOD)], prio=1)],
+                   "other ask": lambda: [issue("HOM-1", [comment("c2", other)])],
+                   "class B": lambda: prs.update({5: ("open", ["klasa:B"])}) or ask}
+        for name, change in changes.items():
+            with self.subTest(name):
+                prs[5] = ("open", ["klasa:C"])
+                self.m.save_state({})
+                self.issues = ask
+                self.assertEqual(self.run_cli("sweep")[1], "NEW-ZBIORCZE HOM-1 T\n")
+                self.issues = change()
+                self.assertEqual(self.run_cli("sweep")[1], "NEW HOM-1 T\n")
+                self.assertEqual(self.run_cli("sweep")[1], "")
+
+    def test_batched_ask_stays_quiet_when_merged_sent_or_github_down(self):  # HOM-2088 A1
+        prs = {5: ("open", ["klasa:C"])}
+        self.fake_prs(prs)
+        self.issues = [issue("HOM-1", [comment("c1", GOOD)])]
+        self.run_cli("sweep")
+        prs.clear()                                          # GitHub down: ask again next sweep
+        self.assertEqual(self.run_cli("sweep")[1], "")
+        prs[5] = ("closed", ["klasa:C"])
+        self.assertEqual(self.run_cli("sweep")[1], "")
+        prs[5] = ("open", ["klasa:C"])
+        self.fake_send()
+        self.run_cli("digest")
+        self.issues = [issue("HOM-1", [comment("c1", GOOD)], prio=1)]
+        self.assertEqual(self.run_cli("sweep")[1], "")       # already notified by the digest
 
     def test_watch_reports_error_once_after_three_failures(self):
         def boom(q, v=None):
