@@ -28,7 +28,7 @@ class ZapiszUzycie(unittest.TestCase):
         self.d = self.tmp.name
 
     def test_format_wpisu(self):
-        # the line format is fixed (claude-usage, langfuse-zrodla read it)
+        # the line format is fixed (platform readers in CT 103 parse it)
         k.zapisz_uzycie(self.d, "pytania", RES, "haiku")
         (e,) = linie(self.d)
         self.assertEqual(list(e), ["ts", "service", "model", "tokens", "tokens_by_model", "total_cost_usd"])

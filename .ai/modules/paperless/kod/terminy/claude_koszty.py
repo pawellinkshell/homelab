@@ -1,8 +1,8 @@
 """Cost log of Claude Code calls (HOM-348, one definition since HOM-630).
 
 zapisz_uzycie appends one JSONL line per finished `claude -p` call to
-<katalog>/claude-koszty.jsonl; claude-usage in CT 103 sums them (tile „Claude: limity”) and
-langfuse-zrodla turns each line into a trace.
+<katalog>/claude-koszty.jsonl; platform readers in CT 103 sum the lines (tile „Claude: limity”)
+and turn each line into a trace.
 
 pve-op app-deploy installs only files of a stack's own folder, so each stack that logs costs keeps
 a byte-identical copy of this file. The copies are listed in COPIES of
