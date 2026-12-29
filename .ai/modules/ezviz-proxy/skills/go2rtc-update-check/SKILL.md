@@ -13,8 +13,10 @@ Unit of work: the `go2rtc` service in `.ai/modules/ezviz-proxy/kod/docker-compos
 
 ## Steps
 1. Read the go2rtc release notes for changes to `api.allow_paths`, `exec.allow_paths` or `streams.Validate` (1.9.15 rejects `exec:`, `echo:`, `expr:` from `/api/ws?src=`). [`go2rtc.yaml:4-19`]
-2. After the deploy, from the LAN, without auth and with a wrong password: `http://192.168.51.12:1984/` → `401`. [README „Test”]
-3. With the player password (owner, or read from `.env` without printing it): `/api`, `/api/streams`, `/api/config`, `/api/frame.jpeg`, `/api/exit`, `/api/log` and `?src=exec:…` → `404`. [README „Test”, „Ograniczenia”]
+2. After the deploy, from CT 103:
+   - `curl -m 5 http://192.168.51.12:1984/` → connection refused: the CT 101 firewall lets only `.24`, `.25`, `.26` in (HOM-1940).
+   - the same URL from CT 109 (`ssh krytyczne`, `.26`), without auth and with a wrong password → `401`. [README „Test”]
+3. From CT 109, with the player password (owner, or read from `.env` without printing it): `/api`, `/api/streams`, `/api/config`, `/api/frame.jpeg`, `/api/exit`, `/api/log` and `?src=exec:…` → `404`. [README „Test”, „Ograniczenia”]
 4. TCP connect to `192.168.51.12:8554` from CT 103 → connection refused (a plain connect; never request the stream, it wakes the doorbell). [`go2rtc.yaml` `rtsp.listen`]
 5. Any other answer: roll back (`app-rollback ezviz-proxy` within 24 h) and open an issue; never widen `allow_paths`.
 
