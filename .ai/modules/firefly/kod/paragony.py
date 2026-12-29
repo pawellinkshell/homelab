@@ -128,7 +128,8 @@ CREATE TABLE IF NOT EXISTS opcje (     -- HOM-1247, per receipt
   platnosc TEXT);                      -- NULL | gotowka | konto
 """
 # Columns added later; baza() adds the missing ones to an existing store.
-# HOM-532: NULL (same currency) | firefly | nbp | nbp-final (no payment within KOREKTA_DNI)
+# HOM-532: NULL (same currency) | firefly | nbp | nbp-ready (bank amount known, the owner has not
+# sent it yet, HOM-1232) | nbp-final (no payment within KOREKTA_DNI)
 KOLUMNY = {"wyslane": {"kurs_zrodlo": "TEXT"}}
 blokada = threading.Lock()
 poza_granica = set()              # (receipt, grosze) already logged as off the NBP bound
@@ -136,6 +137,14 @@ poza_granica = set()              # (receipt, grosze) already logged as off the 
 
 class Blad(Exception):
     """An error the page shows to the owner as it is (Polish)."""
+
+
+class NeedsConfirmation(Blad):
+    """The receipt is flagged do_sprawdzenia; `reasons` is what the owner has to accept (HOM-1232)."""
+
+    def __init__(self, reasons):
+        super().__init__("Paragon do sprawdzenia: " + ("; ".join(reasons) or "brak podanego powodu") + ".")
+        self.reasons = reasons
 
 
 class SpliitBlad(Blad):
@@ -676,8 +685,10 @@ def konfiguracja(path=None):
     return konf
 
 
-def wyslij(doc_id, db, dbp, opener=urllib.request.urlopen):
-    """„Do Spliit” for one receipt with its saved choices. Returns a summary for the page."""
+def wyslij(doc_id, db, dbp, opener=urllib.request.urlopen, confirmed=None):
+    """„Do Spliit” for one receipt with its saved choices. Returns a summary for the page.
+    A flagged receipt goes only when `confirmed` equals its current reasons: a later reading with
+    other reasons asks again."""
     with blokada:
         konf = konfiguracja()
         if not konf.get("grupa"):
@@ -686,6 +697,10 @@ def wyslij(doc_id, db, dbp, opener=urllib.request.urlopen):
         op = opcje(db, doc_id)
         if sprzecznosc(rec, op):
             raise Blad("Paragon mówi „gotówka”, a jest połączony z transakcją z konta: wybierz, co obowiązuje.")
+        if rec.get("do_sprawdzenia"):
+            reasons = json.loads(rec.get("powody") or "[]")
+            if confirmed != reasons:
+                raise NeedsConfirmation(reasons)
         rec = obowiazujaca(rec, op)
         wyb = wybory(db, doc_id, poz)
         podz = podzial(rec, poz, wyb, op["korekta"])
@@ -728,12 +743,13 @@ def wyslij(doc_id, db, dbp, opener=urllib.request.urlopen):
 
 
 def korekty_walut(db, dbp, opener=urllib.request.urlopen, dzis=None):
-    """HOM-532: a receipt sent at the NBP rate is sent once more when its card payment is in
-    Firefly, so Spliit gets the amount the bank charged (kurs_zrodlo becomes firefly). Checked
-    up to KOREKTA_DNI days after the receipt date (that day included); later it becomes
-    nbp-final and is no longer polled."""
+    """HOM-532: a receipt sent at the NBP rate becomes nbp-ready when its card payment is in
+    Firefly. Nothing is sent here (HOM-1232): the page asks the owner to press „Popraw w Spliit”,
+    which sends the amount the bank charged (kurs_zrodlo becomes firefly). Checked up to KOREKTA_DNI
+    days after the receipt date (that day included); later it becomes nbp-final and is no longer
+    polled."""
     dzis = dzis or datetime.date.today()
-    for r in db.execute("SELECT dokument, kwota_gr FROM wyslane WHERE stan = 'wyslano' AND kurs_zrodlo = 'nbp'").fetchall():
+    for r in db.execute("SELECT dokument FROM wyslane WHERE stan = 'wyslano' AND kurs_zrodlo = 'nbp'").fetchall():
         try:
             rec, poz = paragon(dbp, r["dokument"])
             op = opcje(db, r["dokument"])
@@ -748,8 +764,10 @@ def korekty_walut(db, dbp, opener=urllib.request.urlopen, dzis=None):
             kwota = podzial(rec, poz, wybory(db, r["dokument"], poz), op["korekta"])["paragon"]
             if not kwota_z_firefly(rec["firefly_tx"], rec, kwota, opener):
                 continue
-            w = wyslij(r["dokument"], db, dbp, opener)
-            log(f"#{r['dokument']}: kurs z Firefly, {zl(r['kwota_gr'] or 0)} → {zl(w['podzial']['kwota'])}")
+            with db:     # still nbp: the owner may have sent it since the SELECT
+                db.execute("UPDATE wyslane SET kurs_zrodlo = 'nbp-ready' WHERE dokument = ? AND kurs_zrodlo = 'nbp'",
+                           (r["dokument"],))
+            log(f"#{r['dokument']}: bank amount found, waiting for the owner to update Spliit")
         except (Blad, urllib.error.URLError, OSError, ValueError, KeyError, IndexError, decimal.InvalidOperation) as e:
             log(f"korekta waluty #{r['dokument']}: {type(e).__name__}: {str(e)[:120]}")
 
@@ -1048,6 +1066,8 @@ def strona_listy(db, dbp, host):
         w = r["wyslane"]
         if w and w["stan"] == "wyslano":
             stan = f"w Spliit ({html.escape(zl(w['partnerka_gr'] or 0))} {html.escape(PARTNERKA)})"
+            if w["kurs_zrodlo"] == "nbp-ready":
+                stan += ' <span class="ost">kwota z banku czeka</span>'
         else:
             stan = '<span class="m">nie wysłany</span>'
         uwaga = ' <span class="ost" title="do sprawdzenia">⚠</span>' if r["do_sprawdzenia"] else ""
@@ -1294,10 +1314,12 @@ class Obsluga(BaseHTTPRequestHandler):
                 zapisz_opcje(db, doc_id, nowe_op)
                 if co == "zapisz":
                     return self.json_(200, {"podzial": podzial(rec, poz, wybory(db, doc_id, poz), op["korekta"])})
-                return self.json_(200, wyslij(doc_id, db, dbp))
+                return self.json_(200, wyslij(doc_id, db, dbp, confirmed=body.get("confirmed")))
             finally:
                 db.close()
                 dbp.close()
+        except NeedsConfirmation as e:          # a question, not a failed send: no blad stored
+            self.json_(409, {"blad": str(e), "confirm": e.reasons})
         except Blad as e:
             if co == "wyslij":
                 self._zapisz_blad(doc_id, str(e))
