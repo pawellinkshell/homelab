@@ -855,6 +855,24 @@ class Waluta(Baza):
         self.send()
         self.assertEqual(self.sources(), ("firefly", "bank"))
 
+    def test_a2_bank_booked_after_the_decision_and_the_send_is_offered(self):
+        p.zapisz_opcje(self.db, 599, {"without_bank": True})
+        self.send()
+        self.correct()
+        self.assertEqual(self.sources(), ("nbp-final", "nbp"))
+        self.linkuj({"currency_code": "PLN", "amount": "-60.10", "tags": [], "transaction_journal_id": "9"})
+        self.correct()
+        self.assertEqual(self.sources(), ("nbp-ready", "nbp-estimate"))
+        self.send()
+        self.assertEqual(self.sources(), ("firefly", "bank"))
+
+    def test_a2_decision_stays_final_when_the_bank_gives_no_usable_amount(self):
+        p.zapisz_opcje(self.db, 599, {"without_bank": True})
+        self.send()
+        self.linkuj({"currency_code": "PLN", "amount": "-59.40", "tags": [p.KURS_SZACOWANY], "transaction_journal_id": "9"})
+        self.correct()
+        self.assertEqual(self.sources(), ("nbp-final", "nbp"))
+
     def test_a2_linked_without_a_usable_amount_is_sent_then_asks(self):
         self.day = datetime.date(2026, 11, 29)
         self.linkuj({"currency_code": "PLN", "amount": "-59.40", "tags": [p.KURS_SZACOWANY], "transaction_journal_id": "9"})
