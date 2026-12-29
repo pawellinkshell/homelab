@@ -19,7 +19,7 @@ Wdrożenie [szybkiego dysku sieciowego](#szybki-dysk-sieciowy-badanie-i-decyzja)
 | Plik | Gdzie działa | Co robi |
 |---|---|---|
 | `nas-dysk` | `pve`, root | `lista` i `sprawdz <numer>` tylko czytają; `formatuj <numer> --potwierdz <numer>` usuwa dane z wybranego dysku, zakłada ext4, wpis w fstab i montuje. Dysk wybiera się **tylko po numerze seryjnym**; dysk systemowy, Crucial, każdy zamontowany i każdy w użyciu przez LVM, RAID albo szyfrowanie są odrzucane |
-| `utworz-ct.sh` | `pve`, root | Tworzy CT 106 (jeśli go nie ma), uruchamia `ct/setup.sh` i instaluje `unattended-upgrades` |
+| `utworz-ct.sh` | `pve`, root | Tworzy CT 106 (jeśli go nie ma), uruchamia `ct/setup.sh` i instaluje `unattended-upgrades`. Tylko raz: na istniejącym CT 106 zmiany w `ct/` wgrywają polecenia z „Wycofanie”, krok 2 |
 | `ct/setup.sh` | CT 106, root | Samba, konta, katalogi udziałów, nftables, wyłączone `nmbd` i SSH, sprawdzenia na końcu |
 | `ct/smb.conf`, `ct/nftables.conf` | CT 106 | Konfiguracja Samby i zapory |
 | `test_nas.py` | CT 103 / CI | `python3 .ai/infra/compute/nas/kod/test_nas.py` |
@@ -77,6 +77,25 @@ Oczekiwanie: HDD 7200 obr./min daje ok. 100–130 MB/s, czyli tyle, ile klient n
 - `ssh pve-op logs pve vzdump-check.service --since 1d`: linia `dysk sieciowy OK: …`.
 - `ssh pve-op logs pve immich-library-backup.service --since 1d`: „Backup dysku sieciowego i retencja zakończone.”
 - Gość odrzucony: `smbclient -N -L //nas.home` kończy się błędem.
+
+## Wycofanie
+
+CT 106 jeszcze nie istnieje, więc żaden z tych kroków nie był sprawdzony na żywo; wynikają z `ct/setup.sh`.
+
+1. Cofnij zmianę w repo (`git revert`, PR, scalenie).
+2. Na `pve` jako root (agent: pas 3, kopia plików z `origin/main` jak w „Wdrożenie”), w `.ai/infra/compute/nas/kod`:
+
+   ```bash
+   pct exec 106 -- mkdir -p /root/nas-setup
+   for f in setup.sh smb.conf nftables.conf; do pct push 106 "ct/$f" "/root/nas-setup/$f" --perms 0755; done
+   pct exec 106 -- /root/nas-setup/setup.sh
+   ```
+
+   Skrypt przywraca `smb.conf` i zaporę, restartuje Sambę (otwarte połączenia się zrywają) i na końcu sprawdza port 445 oraz odmowę dla gościa.
+3. Sprawdź: `ssh pve-op status 106 smbd.service`.
+
+- Skrypt nie usuwa tego, co dodała cofnięta zmiana (konta, katalogi udziałów, pakiety), i nie obniża wersji pakietów. Usuń to ręcznie; katalog udziału dopiero po sprawdzeniu, że nie ma w nim danych.
+- Snapshotu CT nie da się zrobić, bo ma dysk z hosta (`mp0`). Ostatnia możliwość to nocny `vzdump` („Odtworzenie”): cofa system CT i hasła Samby, a plików w `/mnt/szybki` nie rusza (`backup=0`).
 
 ## Odtworzenie
 
