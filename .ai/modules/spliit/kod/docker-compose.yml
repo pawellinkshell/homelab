@@ -29,6 +29,9 @@ services:
     user: "1000:1000"
     security_opt:
       - no-new-privileges:true
+    # next/image cache; the image's .next is root-owned (HOM-2127). Lost on restart, which is fine.
+    tmpfs:
+      - /usr/app/.next/cache:uid=1000,gid=1000,size=64m
     labels:
       # WUD: plain X.Y.Z tags only. $$ = a literal $ in compose.
       wud.tag.include: '^\d+\.\d+\.\d+$$'
