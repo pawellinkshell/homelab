@@ -160,7 +160,7 @@ def page():
     policy = tomllib.loads((ROOT / ".ai/platform/services/pve-op/kod/policy.toml").read_text(encoding="utf-8"))
     smoke, am = _smoke_stacks(), _automerge()
     permissions = set(data.pop("uprawnienia"))
-    # an invalid record is left out here, so its unit shows as missing; module_contracts.py fails on it in CI
+    # an invalid record is left out here, so its unit shows as missing; module_contracts.py fails on it in run_checks.py
     records, _ = module_contracts.load_exceptions(ROOT)
     order = {"stos": 0, "komponent": 1, "wyjątek": 2, "ręczny": 3}
     rows = []
