@@ -34,7 +34,7 @@ UNITS = {
     ENGINE + "handoff/kod/": ("handoff", "handoff-par", "kontekst", "sesje-stan", "sprzataj"),
     ENGINE + "tokens/kod/": ("handoff-cost", "pojemnosc"),
     ENGINE + "pr-flow/kod/": (
-        "linear", "macierz", "owner-inbox", "affected-paths", "automerge", "etap2", "ewaluacja_pr.py",
+        "linear", "linear-token", "macierz", "owner-inbox", "affected-paths", "automerge", "etap2", "ewaluacja_pr.py",
         "kryteria-dowody", "podziel-pr", "pr-etykiety", "pr-review", "pr-utworz", "recenzja-b"),
 }
 SCRIPTS = [d + n for d, names in UNITS.items() for n in names if n]

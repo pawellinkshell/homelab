@@ -4,7 +4,7 @@ description: Platform service smoke - smoke checks of every stack and component 
 domain: foundations
 code_refs: [.ai/platform/services/smoke/kod/**]
 docs: [.ai/platform/services/smoke/kod/README.md, .ai/platform/standards/updates/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-25T15:33:59Z}
+generated: {by: claude-code/homelab, at: 2026-12-27T10:50:39Z}
 stale_after: "2027-03-04"
 ---
 # Service: smoke
@@ -31,6 +31,7 @@ Shared platform service (tier 0, [platform](../../card.md)): it proves that what
 - Gap: when Linear refuses new issues (free plan issue limit), renowacja logs `zadanie dla właściciela nie powstało … próba n/6` to its journal and retries on each pass (about 30 min, `MAX_TRIES` = 6); then it only comments on the PR that the agent must file the issue by hand, and drops the entry: no further retry. The 24 h drift issue needs Linear too, so only the drift tile and the journal remain. [`.ai/platform/services/smoke/kod/renowacja.py` `one_pass`, `owner_ask`, `linear_issue`; `drift.py` `report`]
 - `homelab-drift.timer` (09:40): one read-only `ssh pve-op drift json` → `:8770/drift.json` for the tile, one agent issue when something drifted longer than 24 h. [`.ai/platform/services/smoke/kod/homelab-drift.timer`; `.ai/platform/services/smoke/kod/manifest.json` description]
 - `homelab-sprzatanie.timer` (hourly :10, HOM-1584; full reclaim without the 7-day wait at df ≥ 85 %): Docker image and build-cache cleanup in CT 101 over ssh; each repository's rollback image stays 7 days after it is replaced; tags `:lkg` and `:lkg-<dump id>` (HOM-1990) are skipped. [`.ai/platform/services/smoke/kod/homelab-sprzatanie.timer`; `.ai/platform/services/smoke/kod/manifest.json` description]
+- `renowacja.py` takes both kinds of `linear-token`: the personal key goes raw, a token of the Linear app as `Bearer` with the signature „Renowacja” (HOM-623).
 - Secrets: the four units see in `~/.config/homelab/` only `bramka-token`, `linear-token`, `openrouter-jev` and `e2e/` (agent-e2e passwords of stack `logowanie`, HOM-642; `TemporaryFileSystem=` + `BindReadOnlyPaths=`; `test_sekrety_jednostek.py`). [`.ai/platform/services/smoke/kod/README.md` „Sekrety”]
 
 ## Do
