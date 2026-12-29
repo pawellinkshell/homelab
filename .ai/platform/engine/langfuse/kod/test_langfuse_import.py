@@ -5,6 +5,7 @@ import io
 import json
 import os
 import tempfile
+import time
 import unittest
 import unittest.mock
 from pathlib import Path
@@ -376,6 +377,92 @@ class TestCacheLoss(unittest.TestCase):
         got, _ = self.run_lines([self.FIRST, sub, reply("b", "2026-12-14T10:01:00Z", 100_000, 500)])
         self.assertEqual(got[li.span_id("s")][:2], (None, None))
         self.assertEqual(got[li.span_id("b")][:2], ("0", ""))
+
+
+class TestForkedSession(unittest.TestCase):
+    """HOM-1957 A2: `claude --resume --fork-session` copies the lines since the last compaction into
+    a new transcript: same message.id, uuid and timestamps, only sessionId differs."""
+
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.dir, self.sent = Path(d.name, "p"), []
+        self.dir.mkdir()
+        self.state = Path(d.name, "state.json")
+        cost = type("C", (), {"line_usd": staticmethod(lambda m, u, day=None: 0.5),
+                              "line_usd_by_type": staticmethod(lambda m, u, day=None: None)})
+        for k, v in {"PROJECTS": d.name, "STATE": self.state, "handoff_sessions": lambda: {},
+                     "_task_cost": lambda: cost, "load_keys": lambda: {},
+                     "send": lambda spans, keys: self.sent.extend(spans) or 0}.items():
+            patch = unittest.mock.patch.object(li, k, v)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    @staticmethod
+    def lines(sid, n, first=0):
+        """Turns first..n-1 of a session: prompt, reply with a tool call, tool result."""
+        out = []
+        for i in range(first, n):
+            at = "2026-12-18T10:%02d:" % i
+            out += [{"type": "user", "uuid": "u%d" % i, "sessionId": sid, "timestamp": at + "00Z",
+                     "gitBranch": "hom-%d" % (i + 1), "message": {"content": "prompt %d" % i}},
+                    dict(reply("m%d" % i, at + "05Z", 50_000 * i, 50_000), sessionId=sid),
+                    {"type": "user", "uuid": "r%d" % i, "sessionId": sid, "timestamp": at + "07Z",
+                     "message": {"content": [{"type": "tool_result", "tool_use_id": "t%d" % i, "content": "ok"}]}}]
+            out[-2]["message"]["content"].append({"type": "tool_use", "id": "t%d" % i, "name": "Bash", "input": {}})
+        return out
+
+    def write(self, name, lines, mtime):
+        p = self.dir / (name + ".jsonl")
+        p.write_text("".join(json.dumps(e) + "\n" for e in lines))
+        mtime += time.time() - 10_000
+        os.utime(p, (mtime, mtime))
+
+    def tick(self):
+        self.sent.clear()
+        with unittest.mock.patch("sys.stdout", io.StringIO()):
+            self.assertEqual(li.main([]), 0)
+        return {(sp["spanId"], sp["traceId"]) for sp in self.sent}
+
+    def ids(self, sid, turns):
+        return {(li.span_id(k + str(i)), li.trace_id(sid)) for i in turns for k in "umt"}
+
+    def fork(self):
+        """The fork copies turns 1-2 of the original and goes on with its own turn 3."""
+        return self.lines("fork", 3, first=1) + [dict(e, sessionId="fork") for e in self.lines("x", 4, first=3)]
+
+    def test_fork_in_a_later_run_sends_only_its_own_lines(self):
+        self.write("orig", self.lines("orig", 3), 1000)
+        self.assertEqual(self.tick(), self.ids("orig", (0, 1, 2)))
+        self.write("fork", self.fork(), 2000)
+        self.assertEqual(self.tick(), self.ids("fork", (3,)))
+        a = attrs(by_type(self.sent, "generation")[0])
+        self.assertEqual(a["langfuse.trace.name"], "prompt 3")
+        self.assertEqual(a["langfuse.trace.tags"], ["HOM-4", "ct103"])   # not the branches it copied
+        # the copied reply is still the predecessor for cache_lost (context 150000, read 150000)
+        self.assertEqual(a["langfuse.observation.metadata.cache_lost"], "0")
+        self.assertEqual(self.tick(), set())
+
+    def test_fork_and_original_new_in_one_run(self):
+        # "a-fork" sorts first by name; the original was written last before the fork
+        self.write("a-fork", self.fork(), 2000)
+        self.write("orig", self.lines("orig", 3), 1000)
+        self.assertEqual(self.tick(), self.ids("orig", (0, 1, 2)) | self.ids("fork", (3,)))
+        texts = [json.loads(attrs(sp)["langfuse.observation.output"])["text"] for sp in by_type(self.sent, "generation")]
+        self.assertEqual(texts, ["x"] * 4)   # the copy is not merged into the original's reply
+
+    def test_state_from_before_the_fix_learns_the_ids_already_sent(self):
+        self.write("orig", self.lines("orig", 3), 1000)
+        size = (self.dir / "orig.jsonl").stat().st_size
+        self.state.write_text(json.dumps({str(self.dir / "orig.jsonl"): size}))
+        self.write("fork", self.fork(), 2000)
+        self.assertEqual(self.tick(), self.ids("fork", (3,)))
+
+    def test_same_session_read_again_is_sent_again(self):
+        self.write("orig", self.lines("orig", 3), 1000)
+        self.tick()
+        self.write("orig", self.lines("orig", 2), 3000)   # shorter: read from the start
+        self.assertEqual(self.tick(), self.ids("orig", (0, 1)))
 
 
 class TestSource(unittest.TestCase):

@@ -267,12 +267,13 @@ class FindingsTest(unittest.TestCase):
     def test_live_agents_cover_audit_and_kontekst_test(self):  # HOM-2024 A1, live agent.yaml files
         root = HERE.parents[4]
         wp = rb.write_paths(lambda p: (root / p).read_text() if (root / p).is_file() else None,
-                            ["homepage", "claude-code"])
+                            ["homepage", "claude-code", "langfuse"])
         def covered(path):
             return any(rb.covers(w, path) for ws in wp.values() for w in ws)
         self.assertTrue(covered(".ai/platform/services/audit/kod/deployments.py"))
         self.assertTrue(covered(".ai/platform/engine/handoff/kod/test_kontekst.py"))
         self.assertFalse(covered(".ai/platform/engine/handoff/kod/kontekst"))
+        self.assertTrue(covered(".ai/platform/engine/langfuse/kod/langfuse-import"))  # HOM-2081 A1
 
     def test_block_list_write_paths_fail_closed(self):
         r = reader(**{".ai/platform/services/homepage/agent/agent.yaml":
