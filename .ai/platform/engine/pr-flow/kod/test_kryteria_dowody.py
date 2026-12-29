@@ -742,6 +742,15 @@ class DeployStep(unittest.TestCase):
                      "`app-deploy homepage-x`", "`deploy homepage`, smoke OK"):
             self.assertEqual(len(self.check("\n%s\n" % body, files)), 1, body)
 
+    def test_wdroz_py_is_a_deploy_command(self):
+        # HOM-2038 A2: the first body is from PR #1501; wdroz.py deploys stacks and components.
+        for body in ("po wdrożeniu (Homepage `wdroz.py homepage`, potem 5 linków z kafelków)",
+                     "`python3 .ai/platform/services/smoke/kod/wdroz.py --renovate homepage`"):
+            self.assertEqual(self.check("\n%s\n" % body, ["deploy/homepage/compose.yaml"]), [], body)
+        self.assertEqual(self.check("\n`wdroz.py claude-usage`\n", ["deploy/claude-usage/x.py"]), [])
+        for body in ("`wdroz.py paperless`", "`wdroz.py homepage-x`", "`wdroz.py`", "`test_wdroz.py homepage`"):
+            self.assertEqual(len(self.check("\n%s\n" % body, ["deploy/homepage/compose.yaml"])), 1, body)
+
     def test_docs_only_and_other_dirs_need_nothing(self):
         self.assertEqual(self.check("", ["deploy/homepage/README.md", "deploy/pve-op/x", "scripts/y"]), [])
 
