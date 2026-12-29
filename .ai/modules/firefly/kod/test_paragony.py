@@ -1671,5 +1671,80 @@ class Payer(Baza):
             p.sprawdz_opcje({"payer": "ja"})
 
 
+class ReceiptPass(Baza):
+    """HOM-2102: the list shows the last pass of the receipt step and the time to the next one."""
+    NOW = datetime.datetime(2026, 11, 20, 12, 0).timestamp()
+
+    def setUp(self):
+        super().setUp()
+        patch = unittest.mock.patch.object(p, "BAZA_PARAGONOW", self.store)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.file = os.path.join(self.dir.name, "paragony.json")
+
+    def finished(self, seconds_ago, blad=None):
+        with open(self.file, "w", encoding="utf-8") as f:
+            json.dump({"ts": self.NOW - seconds_ago - 20, "blad": blad}, f)
+        os.utime(self.file, (self.NOW - seconds_ago,) * 2)
+
+    def test_countdown_runs_from_the_end_of_the_last_pass(self):
+        self.finished(200)
+        text = p.pass_status(self.NOW)
+        self.assertIn("skanów: 11:56", text)
+        self.assertIn("data-seconds=400>za około 7 min<", text)
+        self.assertNotIn("class=ost", text)
+        self.finished(590)
+        self.assertIn("data-seconds=10>za mniej niż minutę<", p.pass_status(self.NOW))
+
+    def test_older_day_is_named(self):
+        self.finished(86400)
+        self.assertIn("od 19.11.2026 12:00", p.pass_status(self.NOW))
+
+    def test_zero_means_running_now_and_late_is_a_warning(self):
+        for ago in (600, 600 + p.PASS_LATE):
+            self.finished(ago)
+            text = p.pass_status(self.NOW)
+            self.assertIn("właśnie trwa albo zaraz się zacznie", text)
+            self.assertNotIn("data-seconds", text)
+            self.assertNotIn("class=ost", text)
+        self.finished(601 + p.PASS_LATE)
+        text = p.pass_status(self.NOW)
+        self.assertIn("class=ost", text)
+        self.assertIn("od 11:19", text)
+        self.assertNotIn("Następny przebieg", text)
+
+    def test_file_time_ahead_of_the_clock_never_exceeds_the_interval(self):
+        self.finished(-5000)
+        self.assertIn("data-seconds=600>", p.pass_status(self.NOW))
+
+    def test_failed_pass_shows_the_error_next_to_the_countdown(self):
+        self.finished(60, "HTTPError: <b>502</b>")
+        text = p.pass_status(self.NOW)
+        self.assertIn("class=ost", text)
+        self.assertIn("HTTPError: &lt;b&gt;502&lt;/b&gt;", text)
+        self.assertIn("data-seconds=540>", text)
+
+    def test_missing_or_broken_file_warns_and_the_list_still_opens(self):
+        for content in (None, "{", "[]", "null"):
+            if content is not None:
+                with open(self.file, "w", encoding="utf-8") as f:
+                    f.write(content)
+            self.assertIn("class=ost", p.pass_status(self.NOW))
+            self.assertIn("Sklep A", p.strona_listy(self.db, self.dbp, "lab.home"))
+
+    def test_list_has_the_status_and_loads_the_script(self):
+        self.finished(self.NOW - time.time())   # just now by the real clock
+        text = p.strona_listy(self.db, self.dbp, "lab.home")
+        self.assertIn("id=countdown", text)
+        self.assertIn("/countdown.js", text)
+        h = p.Obsluga.__new__(p.Obsluga)
+        h.path, h.headers, out = p.PREFIX + "/countdown.js", {}, []
+        h.odpowiedz = lambda status, body, *a, **k: out.append((status, body))
+        with unittest.mock.patch.object(p, "JS", os.path.join(HERE, "paragony.js")):
+            h.do_GET()
+        self.assertEqual(out[0][0], 200)
+        self.assertIn(p.PASS_RUNNING.encode(), out[0][1])       # the same words after zero
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -12,6 +12,7 @@
     {"src": "paragony.py", "mode": "0644", "restart": ["paragony"]},
     {"src": "paragony.js", "mode": "0644", "restart": ["paragony"]},
     {"src": "settlements.js", "mode": "0644", "restart": ["paragony"]},
+    {"src": "countdown.js", "mode": "0644", "restart": ["paragony"]},
     {"src": "split_engine.py", "mode": "0644", "restart": ["paragony"]},
     {"src": "statement.py", "mode": "0644", "restart": ["paragony"]},
     {"src": "reconciliation.py", "mode": "0644", "restart": ["paragony"]},
