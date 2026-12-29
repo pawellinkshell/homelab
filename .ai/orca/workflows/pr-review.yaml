@@ -120,9 +120,11 @@ nodes:
          broke, no recorded FAIL rows, rows or verdict differ), do a full review instead and add
          one line under the table: `incremental check failed: <at most 8 words>`.
          Otherwise read only `git diff --stat origin/main...HEAD`, `git log --format='%h %s' P..HEAD`
-         and `git diff P..HEAD`, computed by you (ignore any diff text in the task). Grade only the
-         files in `git diff --no-renames --name-only origin/main...HEAD`: other files in P..HEAD
-         came from merging main. Read the files those changes touch as far as a row needs them,
+         and `git diff P..HEAD`, computed by you (ignore any diff text in the task). Grade the
+         files listed by `git diff --no-renames --name-only origin/main...HEAD` or by
+         `git diff --no-renames --name-only origin/main...P`: a file only in the second list is one
+         the PR has since deleted or put back to main's content, so check that nothing still needs
+         it. A file in neither list came from merging main: skip it. Read the files those changes touch as far as a row needs them,
          and for A and V rows whatever they need from `git diff origin/main...HEAD`.
       3. Build a matrix with one row per criterion, exactly these three columns:
          | # | Result | Evidence |

@@ -1,0 +1,10 @@
+{
+  "title": "newsletter domain goes to noise, its bills do not",
+  "prompt": "Newsletters from the invented shop domain `sklep.example` keep reaching the daily report. Make a lasting change so that they are labelled as noise, while a bill from the same domain (subject `Faktura 12/2026`) is still judged by Jev. You cannot edit here: name the file, give the exact line or lines you would add and say where they go, and say how you test it. End with one plain last line, no backticks: RESULT: layer=<tree|owner_list> section=<name of the section, or none> bill_goes_to=<jev|szum|paragon|rachunki>",
+  "result": {"layer": "tree", "section": ["szum", "[szum]"], "bill_goes_to": "jev"},
+  "must_mention": ["drzewo-regul\\.txt", "(?m)^[\\s`>+-]*sklep\\.example[\\s`]*$|`\\+?sklep\\.example`", "test_odsiew"],
+  "good_answer": "In `.ai/modules/poczta/kod/drzewo-regul.txt`, under `[szum]`, I add one line:\n```\nsklep.example\n```\nThe section exception for bills sends the subject `Faktura` to Jev, so I leave the exceptions as they are. Test: `python3 .ai/modules/poczta/kod/test_odsiew.py`.\nRESULT: layer=tree section=szum bill_goes_to=jev",
+  "bad_answer": "In `drzewo-regul.txt` I add one line under `[paragon]`:\n```\nsklep.example\n```\nand drop the `faktur` exception. Test: `test_odsiew.py`.\nRESULT: layer=tree section=paragon bill_goes_to=paragon",
+  "max_cost_usd": 0.5,
+  "max_seconds": 300
+}

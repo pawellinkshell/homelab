@@ -5,7 +5,7 @@ kind: service
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/modules/tailnet/agent/AGENT.md
+  - .ai/platform/standards/agent-factory/CARETAKER.md   # shared caretaker (HOM-2003)
   - .ai/modules/tailnet/card.md
   - .ai/modules/tailnet/deploy/DEPLOY.md
 reference:   # read on demand, not pasted into the prompt (HOM-1989)
@@ -24,3 +24,4 @@ never:
   - create Tailscale keys or change tags/ACL (owner only)
   - make LAN access depend on a tailnet node
   - turn on Funnel on these nodes
+  - print TS_AUTHKEY

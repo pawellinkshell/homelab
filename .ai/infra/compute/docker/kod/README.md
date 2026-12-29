@@ -19,6 +19,24 @@ Operacje (`ssh docker-op help`): `czytaj <plik z listy>`, `ps <stos>`, `inspect 
 - Testy: `python3 .ai/infra/compute/docker/kod/test_docker.py`.
 - `instaluj-docker-apt.sh` ([HOM-1899](https://linear.app/pawel-linkshell-homelab/issue/HOM-1899)): wspólna instalacja Docker Engine z oficjalnego repozytorium apt (klucz `docker.asc`, `docker.sources`, pakiety). Wywołuje ją `ct/setup.sh` w CT 108 (`bramka`) i CT 109 (`krytyczne`); oba `utworz-ct.sh` wgrywają ją do CT razem z `setup.sh`. Nie jest częścią komponentu `docker` ani niczego w CT 101.
 
+## Porty za jednym logowaniem (HOM-1940)
+
+[`ct/porty-sso.service`](ct/porty-sso.service) zamyka w CT 101 bezpośredni dostęp z sieci do aplikacji, które pod `lab.home` stoją za jednym logowaniem ([HOM-1940](https://linear.app/pawel-linkshell-homelab/issue/HOM-1940)). Porty `8120` (Spliit), `1984` (wizjer), `8175` (Wiedza agentów) i `8001` (Immich Power Tools, [HOM-2040](https://linear.app/pawel-linkshell-homelab/issue/HOM-2040)) odpowiadają tylko Caddy (`.24`), bramce (`.25`) i CT 109 (`.26`: Gatus i kafelki). Kontenery samej CT 101 (paragony → Spliit) i węzeł Tailscale `rozliczenia` nie są filtrowane. Panel „Dom” zamyka osobna reguła w [CT 109](../../krytyczne/kod/README.md).
+
+Instalacja i kontrola (właściciel, root na `pve`, po scaleniu i po wdrożeniu kafelków Homepage):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/pawellinkshell/homelab/main/.ai/infra/compute/docker/kod/ct/porty-sso.service | pct exec 101 -- tee /etc/systemd/system/porty-sso.service >/dev/null
+pct exec 101 -- systemctl daemon-reload
+pct exec 101 -- systemctl enable porty-sso.service
+pct exec 101 -- systemctl restart porty-sso.service
+pct exec 101 -- iptables -S PORTY-SSO
+```
+
+`ssh pve-op deploy docker` nie instaluje tej reguły (wgrywa tylko `ct101-op`), więc po każdej zmianie pliku właściciel powtarza te komendy.
+
+Działa, gdy z komputera w domu `curl -m 5 http://192.168.51.12:8120` dostaje odmowę, a `https://lab.home:8120` otwiera logowanie. Wycofanie: `pct exec 101 -- systemctl disable --now porty-sso`. Testy: `python3 .ai/infra/compute/docker/kod/test_porty_sso.py` (każda aplikacja z `import sso` w Caddyfile ma regułę, a restart Dockera nie zdejmuje żadnej reguły zapory).
+
 ## Pamięć CT 101: limity kontenerów
 
 > Zadanie: [HOM-358](https://linear.app/pawel-linkshell-homelab/issue/HOM-358).
@@ -38,7 +56,7 @@ Operacje (`ssh docker-op help`): `czytaj <plik z listy>`, `ps <stos>`, `inspect 
 | `immich_server` | 1,26 GB | 2 GiB |
 | `immich_machine_learning` | 329 MB (modele CLIP i twarzy ok. 1 GB) | 1,25 GiB |
 | `jellyfin` | 295 MB (transkodowanie na iGPU) | 1,25 GiB |
-| `pytania-whisper` (HOM-355; od HOM-506 Parakeet), `pytania` | 1,3 GB, 0,1 GB | 2 GiB, 512 MiB |
+| `pytania-whisper` (HOM-355; od HOM-506 Parakeet, od HOM-1962 także Canary), `pytania` | 2,8 GB, 0,1 GB | 4 GiB, 512 MiB |
 | `essentia` (beets) | 1,23 GB | 3 GiB (już był), od HOM-542 2 GiB |
 
 Od [HOM-542](https://linear.app/pawel-linkshell-homelab/issue/HOM-542) (24.11) `paperless-webserver` ma 2 GiB: po zmianach z HOM-358 i HOM-361 ten sam duży skan zajmuje najwyżej ok. 0,9 GiB. Kontenery testowe uruchamiamy zawsze z `--memory`.
@@ -51,7 +69,7 @@ Od [HOM-542](https://linear.app/pawel-linkshell-homelab/issue/HOM-542) (24.11) `
 
 * **Limit (`mem_limit`) ma każdy kontener w CT 101.** Wartość to kilkukrotność zużycia z 24.11 (`ct101_kontener_pamiec_bajty`), co najmniej 64 MiB; Tailscale 128 MiB, bazy 256–512 MiB, Postgres Immicha 2 GiB, `poczta-odsiew` 1 GiB (uruchamia `claude -p`). Limit nie jest rezerwacją: suma limitów jest większa niż pamięć CT i tak ma być. Limit ogranicza szkodę: gdy jeden kontener zacznie rosnąć, jądro zabija proces w nim, zanim zabraknie pamięci reszcie.
 * **Rezerwacje (`mem_reservation`) mają usługi używane na co dzień**, łącznie ok. 3,1 GiB: `immich_server` 768 MiB, `immich_postgres` 640 MiB, `paperless-webserver` 512 MiB, `glos-piper` i `glos-speech-to-phrase` po 256 MiB, `zdrowie-influxdb` 256 MiB, `jellyfin` 192 MiB, `immich_redis` 128 MiB, bazy Paperlessa i Firefly po 64 MiB. W cgroup v2 to `memory.low`: gdy w CT brakuje pamięci, jądro najpierw zabiera ją kontenerom bez rezerwacji (zadania wsadowe), a te usługi zachowują swój zestaw roboczy.
-* **Reguła rozmiaru CT:** zwykłe zużycie wszystkich kontenerów (ok. 6,4 GiB 24.11) + największy pojedynczy skok (Parakeet lub essentia, do 2 GiB) + 1 GiB zapasu musi się mieścić w pamięci CT. Przy 10 GiB nie ma zapasu, stąd prośba do właściciela o więcej pamięci dla CT 101 (krok 1 HOM-542).
+* **Reguła rozmiaru CT:** zwykłe zużycie wszystkich kontenerów (ok. 6,4 GiB 24.11) + największy pojedynczy skok (Parakeet lub essentia, do 2 GiB) + 1 GiB zapasu musi się mieścić w pamięci CT. Przy 10 GiB nie ma zapasu, stąd prośba do właściciela o więcej pamięci dla CT 101 (krok 1 HOM-542). Stan z 25.12 (HOM-1962): CT ma 14 GiB, zwykłe zużycie to ok. 6,2 GiB, a drugi model mowy dodaje ok. 1,5 GiB, więc reguła jest spełniona.
 * **Historia i alarm pamięci CT (HOM-542).** Hoststats w CT 109 zapisuje co 10 min zajętość pamięci każdego działającego CT (tabela `disks`, 8 dni); wykres „Pamięć CT” jest pod `/wykres/pamiec`, obok „Hosty” i „CT i VM”. Gatus ma sondę „CT 101 pamięć”: alarm, gdy CT 101 używa ≥ 85 % limitu przez ok. 30 min. Ciśnienia pamięci (PSI) kontenera nie ma w API Proxmoxa, więc alarm opiera się na zajętości; PSI mierzy tylko CT 103.
 
 **Zadania wsadowe poza oknem kopii (01:30–05:00) i nie razem.**

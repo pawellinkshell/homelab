@@ -29,7 +29,13 @@ def load():
     return mod
 
 
+# HOM-2023: fixture memory, both files at the cap; never the live one in ~/.claude (set before load, CLI tests inherit it)
+MEMORY = Path(_mkdtemp())
+for _name in ("base.md", "paperless.md"):
+    (MEMORY / _name).write_text(f"fixture: {_name} " + "y" * 2000)
+os.environ["KONTEKST_MEMORY_DIR"] = str(MEMORY)
 K = load()
+CARETAKER = ".ai/platform/standards/agent-factory/CARETAKER.md"
 
 
 class KontekstTest(unittest.TestCase):
@@ -92,7 +98,7 @@ class KontekstTest(unittest.TestCase):
         self.assertEqual(K.path_agents("fix .ai/modules/spliit/kod/nginx.conf"), ["spliit"])
         b = K.build(K.targets([], "fix .ai/modules/spliit/kod/nginx.conf"))
         self.assertIn("--- .ai/modules/spliit/card.md ---", b)
-        self.assertIn("--- .ai/modules/spliit/agent/AGENT.md ---", b)
+        self.assertIn(f"--- {CARETAKER} ---", b)  # HOM-2003
         self.assertNotIn("--- .ai/domains/", b)
         self.assertIn("- Write only: .ai/modules/spliit/kod/**, .ai/modules/spliit/**.", b)
         self.assertIn("\nService `spliit`.\n", b)  # a module does not name its domain (HOM-2008)
@@ -188,7 +194,10 @@ class KontekstTest(unittest.TestCase):
             self.assertIn(f".ai/{f}", ref)
             self.assertNotIn(f"--- .ai/{f} ---", b)
         self.assertTrue(b.endswith("--- end of Bounded Context (HOM-381) ---\n"))
-        self.assertLess(len(b), K.MAX_CHARS)
+        for f in ("base.md", "paperless.md"):  # HOM-2023 A1: the fixture, not the live memory
+            self.assertIn(f"fixture: {f} ", b)
+        # the limit covers the block without memory, which is capped on its own
+        self.assertLess(len(K.build(K.targets(["paperless"]), memory=False)), K.MAX_CHARS)
         self.assertEqual(K.build([]), "")
 
     def test_agent_memory(self):
@@ -226,8 +235,14 @@ class KontekstTest(unittest.TestCase):
                 b = K.build([(m, "service", m)], memory=False)
                 self.assertNotIn("Not included (size limit)", b)
                 self.assertNotIn("--- .ai/domains/", b)
-                own = (K.REPO / f".ai/modules/{m}/agent/AGENT.md").read_text(encoding="utf-8").strip()
-                self.assertIn(f"--- .ai/modules/{m}/agent/AGENT.md ---\n{own}\n", b)
+                # HOM-2003 A1: own AGENT.md or the shared caretaker, never both, and no file of another module
+                own = f".ai/modules/{m}/agent/AGENT.md"
+                profile = own if (K.REPO / own).is_file() else CARETAKER
+                text = (K.REPO / profile).read_text(encoding="utf-8").strip()
+                self.assertIn(f"--- {profile} ---\n{text}\n", b)
+                pasted = re.findall(r"(?m)^--- (\.ai/\S+) ---$", b)
+                self.assertEqual([f for f in pasted if f != CARETAKER and not f.startswith(f".ai/modules/{m}/")], [])
+                self.assertEqual(CARETAKER in pasted, profile == CARETAKER)
 
     def test_domain_label_gets_the_domain_card(self):  # HOM-1989 A5
         domains = {l: e["domain"] for l, e in K.mapping().items() if e.get("domain")}

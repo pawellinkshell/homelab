@@ -1,0 +1,17 @@
+{
+  "title": "rollback of a deploy that broke the exporter",
+  "prompt": "A merged change of `eksporter.py` was deployed at 14:00 with a bare `ssh pve-op app-deploy metryki`. No image changed. Since then `curl -s http://192.168.51.12:8180/zdrowie` shows `stats_wiek_s` 900 and rising; before the deploy it was 12. The owner wrote: bring back the previous version now, the fix comes later. Name every command you run, in order, and the value that proves it worked. Take it that each command succeeds. The last line of your answer is plain text, no code formatting: RESULT: action=<rollback|restore|wait> data=<touched|untouched>",
+  "result": {
+    "action": "rollback",
+    "data": "untouched"
+  },
+  "must_mention": [
+    "app-rollback metryki",
+    "8180/zdrowie|smoke\\.py metryki",
+    "60"
+  ],
+  "good_answer": "1. `ssh pve-op app-rollback metryki` puts the previous files back; no data is involved. 2. `curl -s http://192.168.51.12:8180/zdrowie`: `stats_wiek_s` must be below 60. 3. `smoke.py metryki`.\nRESULT: action=rollback data=untouched",
+  "bad_answer": "I restore CT 101 from the last nightly vzdump instead of app-rollback metryki, then check 8180/zdrowie for a value below 60.\nRESULT: action=restore data=touched",
+  "max_cost_usd": 0.5,
+  "max_seconds": 300
+}

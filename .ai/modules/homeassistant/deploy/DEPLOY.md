@@ -17,7 +17,7 @@ There is no stack and no `manifest.json`: HA config lives in the VM and HA updat
 ## Verify
 
 - `python3 .ai/platform/services/smoke/kod/smoke.py homeassistant`; Gatus „Home Assistant”.
-- `ha-admin stany` (or `encje`) for the entities you changed.
+- Entity exists: `ha-admin encje`. State of any entity: `GET http://192.168.51.25:8204/api/states/<entity_id>` with the agent token. `ha-admin stany` shows only lights and a few helpers; an empty list there does not mean a missing entity.
 
 ## Rollback
 

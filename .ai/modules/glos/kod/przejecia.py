@@ -510,14 +510,20 @@ def otworz_pr(issue, s_nowy, dopisane, tyg, n_reszta=0):
              tresc=False)
     zmiany = _sprawdz(run(["git", "-C", REPO, "status", "--porcelain"]), "git status")
     ha_zmiana = "ha-zdania/" in zmiany
+    tytul = f"Głos: słownik z dziennika przejęć, tydzień {tyg} ({issue})"
+    opis = opis_pr(issue, dopisane, ha_zmiana, n_reszta)
+    sys.path.insert(0, os.path.join(REPO, ".ai/platform/engine/checks/kod"))
+    import public_text
+    trafienia = public_text.findings(tytul + "\n" + opis)  # HOM-2029: public repo; before the commit and push
+    if trafienia:
+        raise RuntimeError(f"treść PR wstrzymana: {public_text.describe(trafienia)}")
     _sprawdz(run(["git", "-C", REPO, "add", ".ai/modules/glos/kod"]), "git add")
     pliki = _sprawdz(run(["git", "-C", REPO, "diff", "--cached", "--name-only"]), "git diff").splitlines()
     _sprawdz(run(["git", "-C", REPO, "commit", "-q", "-F", "-"], input=wiadomosc_commitu(issue, dopisane, tyg, pliki)),
              "git commit")
     _sprawdz(run(["git", "-C", REPO, "push", "-q", "-u", "origin", galaz], timeout=120), "git push")
     url = _sprawdz(run(["gh", "pr", "create", "--base", "main", "--head", galaz,
-                        "--title", f"Głos: słownik z dziennika przejęć, tydzień {tyg} ({issue})",
-                        "--body", opis_pr(issue, dopisane, ha_zmiana, n_reszta)], cwd=REPO, timeout=120), "gh pr create")
+                        "--title", tytul, "--body", opis], cwd=REPO, timeout=120), "gh pr create")
     return url.splitlines()[-1], ha_zmiana
 
 

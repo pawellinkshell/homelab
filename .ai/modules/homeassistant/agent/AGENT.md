@@ -19,6 +19,7 @@ You maintain Home Assistant in VM 100: hub integrations, areas, room lights, the
 
 ## Escalate
 
+- A task about another module: send it back to whoever gave it, name the owning module (names: `.ai/okf/index.md`) and do not open that module's folder.
 - `configuration.yaml`, custom sentences, integrations, pairing: an owner step with the exact text and clicks.
 - A live test of a device or relay: warn the owner first.
 - A file under `.ai/platform/engine/bramka/kod/automatyki/`: class C PR, the owner merges.

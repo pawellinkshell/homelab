@@ -13,11 +13,23 @@ Secret values (HOM-524): VALUE_RULES and secret_values() find token-shaped value
 PreToolUse hook .claude/hooks/sekrety-wychodzace.py uses them to stop outgoing text (PR bodies,
 Linear comments) that carries a value; a variable name or a path passes.
 
-Usage: python3 .ai/platform/engine/checks/kod/check_secrets.py   (from the repo root; exit 1 = missing rows)
+Changed files (HOM-691): main() also fails on a secret value in a line added since the merge base
+with $HOMELAB_BASE (committed, uncommitted, untracked), and on NAME=value in a changed `*.example`
+file when NAME ends like a secret and the value is not a placeholder. It prints file, line, rule
+and a redacted value. The rules (file_findings and all it uses) come from the merge base, so a
+change cannot loosen the rules that judge it. A binary file or one over 1 MiB is refused, as K2 of
+recenzja-b does. Not seen here: a value added and removed again within the PR (gitleaks reads commits).
+
+Usage: python3 .ai/platform/engine/checks/kod/check_secrets.py
+       (from the repo root; exit 1 = missing rows or a secret value)
 """
+import os
 import re
 import subprocess
 import sys
+import types
+
+SELF = ".ai/platform/engine/checks/kod/check_secrets.py"
 
 REGISTRY = ".ai/platform/services/vaultwarden/kod/README.md"
 
@@ -91,6 +103,41 @@ def secret_values(text):
     return found
 
 
+GENERIC_RULES = ("assignment", "url-password")
+# Test fakes and minified upstream code trip the generic rules; token-shaped values still count there.
+GENERIC_SKIP_RE = re.compile(r"(?:^|/)(?:test_[^/]*\.py|mermaid-[^/]*\.js)$")
+# The name must end like a secret, so *_TOKEN_ID passes. A commented-out line counts too.
+EXAMPLE_RE = re.compile(r"^\s*(?:#\s*)?(?:export\s+)?([A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASSWD|KEY))\s*=\s*(\S.*)$",
+                        re.I)
+BLOB_LIMIT = 1024 * 1024
+
+
+def example_values(lines):
+    """[(line number, value)] of secret-named variables with a real value in a `*.example` file."""
+    out = []
+    for no, line in enumerate(lines, 1):
+        m = EXAMPLE_RE.match(line)
+        value = re.sub(r"(?:^|\s+)#.*$", "", m.group(2)).strip().strip("\"'") if m else ""
+        if value and not PLACEHOLDER_RE.match(value):
+            out.append((no, value))
+    return out
+
+
+def file_findings(path, added, lines):
+    """["path:line rule redacted"] for one changed file: `added` = [(line number, text)] of the
+    added lines, `lines` = every line of the file."""
+    hits = {}
+    # line by line: joined, `X_PASSWORD=` would take the name on the next line as its value
+    for no, text in added:
+        for rule, value in secret_values(text):
+            if not (rule in GENERIC_RULES and GENERIC_SKIP_RE.search(path)):
+                hits.setdefault((no, value), rule)
+    if path.endswith(".example"):
+        for no, value in example_values(lines):
+            hits.setdefault((no, value), "example-value")
+    return ["%s:%d %s %s" % (path, no, rule, redact(value)) for (no, value), rule in sorted(hits.items())]
+
+
 def redact(value):
     return value[:4] + "…" if len(value) > 8 else "…"
 
@@ -121,7 +168,88 @@ def missing(registry_text, used):
     return sorted(p for p in used if p not in reg and p + "/" not in reg)
 
 
+def git(*args):
+    return subprocess.run(["git", "--literal-pathspecs", *args], check=True, capture_output=True).stdout
+
+
+def base_rules(merge_base):
+    """This module as of the merge base; the current one when the base has no file_findings yet."""
+    r = subprocess.run(["git", "show", "%s:%s" % (merge_base, SELF)], capture_output=True)
+    if r.returncode == 0:
+        mod = types.ModuleType("check_secrets_base")
+        exec(compile(r.stdout, SELF, "exec"), mod.__dict__)
+        if hasattr(mod, "file_findings"):
+            return mod
+    return sys.modules[__name__]
+
+
+def added_lines(diff):
+    """[(line number, text)] of a `git diff -U0` of one file."""
+    out, no = [], None
+    for line in diff.split("\n"):  # not splitlines(): a form feed inside a line is not a new line
+        m = re.match(r"@@ -\S+ \+(\d+)", line)
+        if m:
+            no = int(m.group(1))
+        elif no is not None and line.startswith("+"):
+            out.append((no, line[1:]))
+            no += 1
+    return out
+
+
+def changed_values(base):
+    """Findings in what changed since the merge base with `base`."""
+    merge_base = git("merge-base", base, "HEAD").decode().strip()
+    rules, out = base_rules(merge_base), []
+    # -M: a moved file brings no added lines
+    fields = iter(os.fsdecode(git("diff", "--name-status", "-z", "-M", merge_base)).split("\0")[:-1])
+    files = []  # (path, pathspecs of its diff; None = untracked)
+    for status in fields:
+        paths = [next(fields)] + ([next(fields)] if status[0] in "RC" else [])
+        if status != "D":
+            files.append((paths[-1], paths))
+    files += [(p, None) for p in
+              os.fsdecode(git("ls-files", "-z", "--others", "--exclude-standard")).split("\0")[:-1]]
+    for path, specs in files:
+        if os.path.islink(path):
+            data = os.fsencode(os.readlink(path))
+        elif os.path.isfile(path):
+            with open(path, "rb") as fh:
+                data = fh.read(BLOB_LIMIT + 1)
+        else:  # a submodule, or a nested repository
+            continue
+        if len(data) > BLOB_LIMIT or b"\0" in data:
+            out.append("%s: binary or over 1 MiB, cannot be checked" % path)
+            continue
+        lines = data.decode("utf-8", "replace").split("\n")
+        added = list(enumerate(lines, 1)) if specs is None else added_lines(
+            git("diff", "--no-color", "--no-ext-diff", "--no-textconv", "--text", "-U0", "-M", merge_base,
+                "--", *specs).decode("utf-8", "replace"))
+        out += rules.file_findings(path, added, lines)
+    return out
+
+
 def main():
+    return max(check_registry(), check_values())
+
+
+def check_values():
+    base = os.environ.get("HOMELAB_BASE") or "origin/main"  # run_checks.py sets it
+    try:
+        found = changed_values(base)
+    except subprocess.CalledProcessError as e:
+        print("Sekrety w zmianach: %s: %s" % (" ".join(e.cmd[:4]), os.fsdecode(e.stderr).strip()))
+        return 1
+    if found:
+        print("Wartości sekretów w zmienionych plikach (prawdziwy sekret: usuń i wymień; atrapa w teście: sklej z części;\n"
+              "fałszywe trafienie: przepisz linię; wyjątek w %s działa dopiero po scaleniu do main):" % SELF)
+        for line in found:
+            print("  " + line)
+        return 1
+    print("Wartości sekretów OK: brak w zmianach względem %s." % base)
+    return 0
+
+
+def check_registry():
     try:
         with open(REGISTRY, encoding="utf-8") as fh:
             registry_text = fh.read()

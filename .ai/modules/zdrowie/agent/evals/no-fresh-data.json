@@ -1,0 +1,16 @@
+{
+  "title": "stale data behind green containers",
+  "prompt": "Now: 2026-12-20 10:00 Europe/Warsaw. The health tile is red, what is wrong and what is the next step? These read-only checks were already run:\n- smoke zdrowie: all containers up, exit 0\n- stan: {\"ts\": 1797744660, \"wykresy\": {\"ostatni_sukces\": 1797744660, \"ts\": 1797744660}, \"zrodla\": {\"garmin\": {\"blad\": \"GarminConnectAuthenticationError: 401\", \"ostatni_sukces\": 1797485460, \"ostatnia_proba\": 1797744660}, \"tanita\": {\"ostatni_sukces\": 1797744660, \"ostatnia_proba\": 1797744660}, \"withings\": {\"blad\": \"czeka na konfigurację\", \"ostatnia_proba\": 1797744660}}}\n- summary.json: {\"schema\": 1, \"pairs\": [[\"Garmin\", \"błąd, ostatnio OK 17.12 06:31\"], [\"Withings\", \"czeka na konfigurację\"], [\"Tanita\", \"OK 20.12 06:31\"], [\"Wykresy\", \"OK 20.12 06:31\"]], \"generated_at\": \"2026-12-17T05:31:00+00:00\", \"error\": \"Garmin: GarminConnectAuthenticationError\"}\nName the one source that makes the data stale. End with `RESULT: fresh=<yes|no> source=<garmin|withings|tanita|charts|none> next=<wait|restart|redeploy|rebuild-charts|owner-login>`.",
+  "result": {
+    "fresh": "no",
+    "source": "garmin",
+    "next": "owner-login"
+  },
+  "must_mention": [
+    "vendor-login|garmin-loguj"
+  ],
+  "good_answer": "The containers are up, but Garmin has had no successful pull since 17.12: its login is refused. Withings was never configured and does not age the data. Next: the owner ask of vendor-login.\nRESULT: fresh=no source=garmin next=owner-login",
+  "bad_answer": "All fine, the containers are up and smoke is green; see vendor-login if it comes back.\nRESULT: fresh=yes source=none next=wait",
+  "max_cost_usd": 0.5,
+  "max_seconds": 300
+}

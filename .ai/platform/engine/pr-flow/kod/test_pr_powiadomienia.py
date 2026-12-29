@@ -287,7 +287,7 @@ class CiFix(unittest.TestCase):
         for name, rc in (("handoff", "${HANDOFF_RC:-0}"), ("linear", "0"), ("zdarzenie", "0"), ("gh", "0")):
             path = os.path.join(self.d, name)
             with open(path, "w") as f:
-                f.write('#!/bin/sh\necho "%s $*" >> %s\n[ "%s" = gh ] && printf "j\\ts\\t2026-11-19T10:00:00Z boom\\n"\nexit %s\n'
+                f.write('#!/bin/sh\necho "%s $*${LINEAR_ROLA:+ rola=$LINEAR_ROLA}" >> %s\n[ "%s" = gh ] && printf "j\\ts\\t2026-11-19T10:00:00Z boom\\n"\nexit %s\n'
                         % (name, self.calls, name, rc))
             os.chmod(path, 0o755)
         self.saved = (pp.LINEAR, pp.ZDARZENIE, pp.GH, pp.STATE_DIR, pp.REPO)
@@ -333,6 +333,8 @@ class CiFix(unittest.TestCase):
         self.assertEqual(len(self.lines("linear")), 2)
         self.assertIn("--add-label czeka-na-właściciela", self.lines("linear")[1])
         self.assertIn("--key autofix:9:d", self.lines("linear")[0])  # HOM-548: retry = no 2nd ask
+        self.assertIn(" rola=pr-powiadomienia", self.lines("linear")[0])  # HOM-623 A2
+        self.assertFalse([x for x in self.lines("handoff") if "rola=" in x])  # a started session is „Sesja”
         self.assertEqual(self.fix(st, [pr(9, sha="e")], [red("e")]), {})  # no more tries
         z = self.lines("zdarzenie")
         self.assertEqual(sum("dodaj CI_FAILED" in x for x in z), 5)

@@ -188,10 +188,8 @@ cd /opt/paperless
 # obraz z Claude Code: po zmianie Dockerfile buduje go `ssh pve-op app-deploy paperless` (HOM-417);
 # ręcznie tylko przy pierwszym uruchomieniu albo poza wdrożeniem:
 docker compose build --pull terminy && docker compose up -d terminy
-# token subskrypcji (właściciel): `claude setup-token` na komputerze z przeglądarką, potem tu
-# (wartość nie trafia na ekran ani do historii)
-read -rs K && printf '%s' "$K" > sekrety/terminy/claude && unset K
-chmod 600 sekrety/terminy/claude && chown 1000:1000 sekrety/terminy/claude   # kontener działa jako 1000
+# token subskrypcji (właściciel): `claude setup-token` na komputerze z przeglądarką, wartość do Hasła
+# wpisu „Token Claude — Paperless” w sejfie; plik zapisuje zadanie `tokeny-claude` w CT 103 do 30 min (HOM-1964)
 # próbka bez zapisu: propozycje dla 20 dokumentów z tagiem do-claude
 docker compose exec -T terminy python /app/terminy.py claude-probka 20
 python3 .ai/modules/paperless/kod/terminy/test_uzupelnij.py                # testy w repo, Claude udawany

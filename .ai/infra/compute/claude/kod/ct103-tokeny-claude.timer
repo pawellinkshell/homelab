@@ -1,0 +1,10 @@
+[Unit]
+Description=Tokeny Claude z sejfu do uslug CT 101, co 30 min (HOM-1964)
+
+[Timer]
+OnCalendar=*:14/30
+Persistent=true
+Unit=ct103-zadanie@tokeny-claude.service
+
+[Install]
+WantedBy=timers.target

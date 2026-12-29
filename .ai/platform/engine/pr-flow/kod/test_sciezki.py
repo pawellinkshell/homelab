@@ -28,13 +28,13 @@ UNITS = {
         "langfuse-cache-raport", "langfuse-czytnik", "langfuse-dashboard", "langfuse-import", "langfuse-laptop",
         "langfuse-oceny", "langfuse-zrodla", "langfuse_codex.py"),
     ENGINE + "bramka/kod/": ("ha-admin",),
-    ".ai/platform/services/vaultwarden/kod/": ("sekret",),
+    ".ai/platform/services/vaultwarden/kod/": ("sekret", "tokeny-claude"),
     ENGINE + "claude-code/kod/": ("zdalnie.py", "stanowisko-check"),
     ".ai/infra/compute/claude/kod/": ("node-update",),
     ENGINE + "handoff/kod/": ("handoff", "handoff-par", "kontekst", "sesje-stan", "sprzataj"),
     ENGINE + "tokens/kod/": ("handoff-cost", "pojemnosc"),
     ENGINE + "pr-flow/kod/": (
-        "linear", "macierz", "owner-inbox", "affected-paths", "automerge", "etap2", "ewaluacja_pr.py",
+        "linear", "linear-token", "macierz", "owner-inbox", "affected-paths", "automerge", "etap2", "ewaluacja_pr.py",
         "kryteria-dowody", "podziel-pr", "pr-etykiety", "pr-review", "pr-utworz", "recenzja-b"),
 }
 SCRIPTS = [d + n for d, names in UNITS.items() for n in names if n]

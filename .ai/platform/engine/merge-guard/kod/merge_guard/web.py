@@ -511,6 +511,8 @@ def _upcoming(row, keys, due, interval, results, reports, claude_until):
         key = "mg:%d:%s%s" % (pr, sha, engine.SYNC)
         if key + engine.SYNC_FAILED in keys:
             return item("eskalacja", "Aktualizacja gałęzi z main nie wyszła: pytanie do właściciela")
+        if key + engine.SYNC_CONFLICT in keys:
+            return item("poprawka", "Konflikt z main: czeka na nowy commit")
         if key in keys:
             return item("sync", "Gałąź zaktualizowana z main: czeka na nową głowę")
         return item("sync", "Aktualizacja gałęzi z main (update-branch) w tym przebiegu; bez rundy",

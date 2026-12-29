@@ -88,7 +88,7 @@ sys.path.insert(0, HERE)
 import generuj  # noqa: E402
 # HOM-378: tests of the weekly takeover-log step run here, in the same venv (CI runs only this file).
 from test_przejecia import (ArchiwalnePowiazanie, DeployDocs, FormaPr, OpMode,  # noqa: E402,F401
-                            PrawdziwyKsztalt, PrzekazOdmowa, TestPrzejecia)
+                            PrawdziwyKsztalt, PrzekazOdmowa, PublicText, TestPrzejecia)
 
 
 def zaladuj():

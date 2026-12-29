@@ -88,6 +88,7 @@ _spec = importlib.util.spec_from_loader("check_forma", _loader)
 cf = importlib.util.module_from_spec(_spec)  # type: ignore[arg-type]
 _loader.exec_module(cf)
 etap2 = cf.module("etap2", os.path.join(HERE, "etap2"))
+public_text = cf.module("public_text", _kod("checks", "public_text.py"))
 
 DOWOD = re.compile(r"^(A\d+(?:\s*,\s*A\d+)*)\s*=\s*(\S.*)$", re.S)
 ISSUE = re.compile(r"^HOM-\d+$")
@@ -470,6 +471,10 @@ def validate(a, t, base=None, tip=None, published=None):
     if braki:
         found.append("E: plan wdrożenia: brak %s (etap2; w pliku dla --wdrozenie: `%s`, część `Wdrożenie:` wstawia pr-utworz)"
                      % ("; ".join(braki), etap2.LABEL_FORM))
+    for where, value in (("tytuł", a.tytul), ("opis", body)):  # HOM-2029: the repo is public
+        hits = public_text.findings(value)
+        if hits:
+            found.append("E: %s PR: %s; usuń (repo jest publiczne)" % (where, public_text.describe(hits)))
     found += branch_findings(t.branch)
     return found, body, base, files, text
 
@@ -544,7 +549,7 @@ def main(argv=None):
     except (OSError, ValueError, subprocess.SubprocessError) as e:
         print("pr-utworz: %s" % e, file=sys.stderr)
         return 2
-    if a.dry_run:
+    if a.dry_run and not public_text.findings(body):
         print(body)
     for line in found:
         print(line, file=sys.stderr)

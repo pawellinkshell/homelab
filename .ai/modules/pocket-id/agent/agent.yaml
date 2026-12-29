@@ -5,7 +5,7 @@ kind: service
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/modules/pocket-id/agent/AGENT.md
+  - .ai/platform/standards/agent-factory/CARETAKER.md   # shared caretaker (HOM-2003)
   - .ai/modules/pocket-id/card.md
   - .ai/modules/pocket-id/deploy/DEPLOY.md
 reference:   # read on demand, not pasted into the prompt (HOM-1989)
@@ -26,3 +26,5 @@ never:
   - use Pocket ID at an IP or http address (passkeys need RP ID lab.home)
   - restart the stack in 01:55-05:00
   - read or copy POCKET_ID_ENCRYPTION_KEY or data/
+  - read or print .env
+  - create OIDC clients (owner)

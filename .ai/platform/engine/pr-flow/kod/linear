@@ -5,11 +5,13 @@ The Linear MCP connector goes through claude.ai. When claude.ai has an outage th
 connector times out while Linear itself works (2026-11-13). This script talks to
 api.linear.app directly with the agent's own key, so work in Linear goes on.
 Since HOM-344 this CLI is the first choice (a Linear MCP schema load costs ~13k chars per
-session); the connector is for what the CLI cannot do.
+session); use the connector only for reads (its save_*, delete_*, create_* tools are denied, HOM-1914).
 
-Key: personal API key `claude-ct103` (Read + Write, team HOM only), created by the
-owner; file ~/.config/homelab/linear-token (mode 600), override LINEAR_TOKEN_FILE.
-The key is never printed.
+Token: ~/.config/homelab/linear-token (mode 600), override LINEAR_TOKEN_FILE; never printed.
+Either the owner's personal API key `claude-ct103` (`lin_api_...`) or a token of the OAuth app
+„Agenci homelab” (HOM-623, renewed by the sibling script `linear-token`). With the app token new
+issues and comments are signed with the role in LINEAR_ROLA (default „Sesja”), and
+`--assignee me` still means the owner: Linear cannot assign an issue to an app.
 
 Usage:
     .ai/platform/engine/pr-flow/kod/linear get HOM-174 [--json]
@@ -59,6 +61,7 @@ import urllib.request
 API = os.environ.get("LINEAR_API", "https://api.linear.app/graphql")
 TOKEN_FILE = os.environ.get("LINEAR_TOKEN_FILE", os.path.expanduser("~/.config/homelab/linear-token"))
 TEAM = os.environ.get("LINEAR_TEAM", "HOM")
+ROLA = os.environ.get("LINEAR_ROLA") or "Sesja"
 STATE_TYPES = {"triage", "backlog", "unstarted", "started", "completed", "canceled"}
 
 
@@ -79,11 +82,19 @@ def _token():
     return tok
 
 
+def _is_app():
+    return not _token().startswith("lin_api_")
+
+
+def _auth():
+    return ("Bearer " if _is_app() else "") + _token()
+
+
 def _post(query, variables):
     """POST one GraphQL request; returns the parsed JSON body. Tests replace this."""
     body = json.dumps({"query": query, "variables": variables or {}}).encode()
     req = urllib.request.Request(API, data=body, method="POST", headers={
-        "Authorization": _token(), "Content-Type": "application/json",
+        "Authorization": _auth(), "Content-Type": "application/json",
         "User-Agent": "homelab-agent-linear"})
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
@@ -98,6 +109,9 @@ def _post(query, variables):
 
 
 def gql(query, variables=None):
+    # Linear accepts createAsUser only from an app; signed here so that scripts calling gql() are covered (HOM-623)
+    if ("commentCreate" in query or "issueCreate" in query) and isinstance((variables or {}).get("i"), dict) and _is_app():
+        variables = {**variables, "i": {**variables["i"], "createAsUser": ROLA}}
     res = _post(query, variables)
     if res.get("errors"):
         msgs = "; ".join(e.get("message", "?") for e in res["errors"])
@@ -162,8 +176,16 @@ def project_id(text):
     raise Fail(2, f"project {text!r} {'is ambiguous' if hit else 'not found'}: {names}")
 
 
-def viewer_id():
-    return gql("query { viewer { id } }")["viewer"]["id"]
+def owner_id():
+    """`--assignee me`: the key's user, or under the app token the only active human admin."""
+    me = gql("query { viewer { id app } }")["viewer"]
+    if not me["app"]:
+        return me["id"]
+    nodes = gql("""query { users(first: 5, filter: {app: {eq: false}, admin: {eq: true},
+      active: {eq: true}}) { nodes { id } } }""")["users"]["nodes"]
+    if len(nodes) != 1:
+        raise Fail(2, f"--assignee me: {len(nodes)} active admins, cannot tell the owner; give the user id")
+    return nodes[0]["id"]
 
 
 # ---------- commands ----------
@@ -237,15 +259,22 @@ def cmd_list(a):
         print(f"... more; raise --limit (now {a.limit})", file=sys.stderr)
 
 
+def _author(c):
+    bot = c.get("botActor") or {}
+    if bot.get("userDisplayName"):
+        return f'{bot["userDisplayName"]} (via {bot.get("name")})'
+    return (c.get("user") or bot).get("name") or "?"
+
+
 def cmd_comments(a):
     q = """query($id: String!) { issue(id: $id) { comments(first: 100) { nodes {
-      createdAt body user { name } parent { id } } } } }"""
+      createdAt body user { name } botActor { name userDisplayName } parent { id } } } } }"""
     nodes = gql(q, {"id": a.id})["issue"]["comments"]["nodes"]
     nodes = sorted(nodes, key=lambda c: c["createdAt"])
     if a.last:
         nodes = nodes[-a.last:]
     for c in nodes:
-        who = (c.get("user") or {}).get("name", "?")
+        who = _author(c)
         reply = " (reply)" if c.get("parent") else ""
         print(f'--- {c["createdAt"][:16]} {who}{reply}')
         print(c["body"])
@@ -429,7 +458,7 @@ def cmd_create(a):
     if a.state:
         inp["stateId"] = state_id(a.state)
     if a.assignee:
-        inp["assigneeId"] = viewer_id() if a.assignee == "me" else a.assignee
+        inp["assigneeId"] = owner_id() if a.assignee == "me" else a.assignee
     _common(a, inp)
     q = "mutation($i: IssueCreateInput!) { issueCreate(input: $i) { success issue { identifier url } } }"
     try:
@@ -456,7 +485,7 @@ def cmd_update(a):
     if a.remove_label:
         inp["removedLabelIds"] = [label_id(n) for n in a.remove_label]
     if a.assignee:
-        inp["assigneeId"] = viewer_id() if a.assignee == "me" else a.assignee
+        inp["assigneeId"] = owner_id() if a.assignee == "me" else a.assignee
     _common(a, inp)
     extra = any(getattr(a, k, None) for k in ("blocks", "blocked_by", "related", "duplicate_of", "unlink", "link"))
     if not inp and not extra:

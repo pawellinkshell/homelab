@@ -183,7 +183,7 @@ class ReadJob(Sandbox):
     def test_zero_amount_and_duplicates_are_not_errors(self):
         job = self.read(conv_errors=['Transaction #1 ("Store") has an amount of zero and has been ignored.'],
                         subm_errors=["Duplicate of transaction #12",
-                                     '[a115]: There is already a transaction with external_id "6af4" (PLN 176.49).'],
+                                     '[a115]: There is already a transaction with external_id "6af4" (PLN 120.50).'],
                         messages=['Created withdrawal #9301 "x" (PLN 1.00)'])
         self.assertEqual((job["nowe"], job["znane"], job["bledy"]), (1, 2, []))
 

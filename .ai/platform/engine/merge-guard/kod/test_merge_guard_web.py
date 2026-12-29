@@ -1440,6 +1440,11 @@ class Views(Base):
                                                    "ts": self.TS}})
         (item,) = [u for u in self.panel().status()["upcoming"] if u["pr"] == 7]
         self.assertEqual(item["kind"], "eskalacja")
+        self.executor({sync: {"pr": 7, "sha": HEAD, "outcome": "conflict", "ts": self.TS},
+                       sync + ":conflict": {"pr": 7, "sha": HEAD, "outcome": "conflict",
+                                            "ts": self.TS}})
+        (item,) = [u for u in self.panel().status()["upcoming"] if u["pr"] == 7]
+        self.assertEqual(item["kind"], "poprawka")
 
     def test_retry_budget_for_the_page(self):
         self.assertEqual(self.panel().status()["retries"], engine.MAX_UNKNOWN_RETRIES)

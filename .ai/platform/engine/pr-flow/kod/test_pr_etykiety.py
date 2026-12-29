@@ -392,6 +392,25 @@ class NeverInstalled(unittest.TestCase):  # HOM-1379
                                  "README.md", "test_automerge.py", "dane-testowe/x.json")]
         self.assertEqual(self.run_fake(["do-wdrożenia"], paths, ["--uzgodnij"]), "#7 -do-wdrożenia")
 
+    def test_repo_run_scripts_outside_pr_flow_do_not_hold_the_label(self):  # HOM-2036 A2
+        e = ".ai/platform/engine/"
+        repo = [e + x for x in (
+            "langfuse/kod/langfuse-import", "langfuse/kod/langfuse-zrodla", "ledger/kod/zdarzenia-hostow",
+            "orca/kod/przebieg", "orca/kod/silnik.py", "tokens/kod/baseline.py", "tokens/kod/handoff-cost",
+            "tokens/kod/session-cost", "checks/kod/isolation_known.json")]
+        for p in repo:
+            self.assertTrue((HERE.parents[4] / p).is_file(), p)
+        pr = {"state": "MERGED", "headRefOid": SHA, "labels": [{"name": "do-wdrożenia"}]}
+        ok = {"components": [{"name": "tokens", "state": "ok"}]}  # langfuse, ledger, orca: no evidence needed
+
+        def label(*paths):
+            return pe.desired(pr, [f(p) for p in paths], [], [], drift=ok).get("wdrozenie", {"do-wdrożenia"})
+        self.assertEqual(label(e + "tokens/kod/task-cost", *repo), {"wdrożone"})
+        self.assertEqual(label(*repo), set())  # nothing to deploy
+        for p in ("langfuse/kod/langfuse-czytnik", "orca/kod/codex-requirements.toml", "tokens/kod/new-script",
+                  "ledger/kod/silnik.py"):  # an installed copy, an unlisted file, a listed name in another unit
+            self.assertEqual(label(e + "tokens/kod/task-cost", e + p), {"do-wdrożenia"}, p)
+
     def test_hand_copied_file_outside_the_manifest_still_waits(self):  # HOM-2021 A2
         pr = {"state": "MERGED", "headRefOid": SHA, "labels": [{"name": "do-wdrożenia"}]}
         ok = {"components": [{"name": "pr-flow", "state": "ok"}]}
@@ -399,6 +418,30 @@ class NeverInstalled(unittest.TestCase):  # HOM-1379
         for path in (d + "reczny.conf", ".ai/platform/engine/zapora-agentow/kod/linear"):
             got = pe.desired(pr, [f(d + "automerge"), f(path)], [], [], drift=ok)
             self.assertEqual(got.get("wdrozenie", {"do-wdrożenia"}), {"do-wdrożenia"}, path)
+
+    PAPERLESS, CHECKS, AUDIT = (".ai/modules/paperless/kod/", ".ai/platform/engine/checks/kod/",
+                                ".ai/platform/services/audit/kod/")
+
+    def json_label(self, paths, *labels):
+        pr = {"state": "MERGED", "headRefOid": SHA, "labels": [{"name": n} for n in labels]}
+        ok = {"components": [{"name": n, "state": "ok"} for n in ("paperless", "audit")]}
+        return pe.desired(pr, [f(p) for p in paths], [], [], drift=ok).get("wdrozenie")
+
+    def test_repo_only_json_beside_deployed_files_is_deployed_by_drift(self):  # HOM-2048 A2
+        repo = [self.PAPERLESS + "summary.sample.json", self.CHECKS + "isolation_known.json",
+                self.AUDIT + "audit.json", self.AUDIT + "extra/homepage.json"]
+        for p in repo:
+            self.assertTrue((HERE.parents[4] / p).is_file(), p)
+        installed = [self.PAPERLESS + "docker-compose.yml", self.AUDIT + "www/homepage.html"]
+        self.assertEqual(self.json_label(installed + repo, "do-wdrożenia"), {"wdrożone"})
+        self.assertEqual(self.json_label(repo, "do-wdrożenia"), set())  # nothing to deploy
+        self.assertIsNone(self.json_label(repo))
+
+    def test_other_json_outside_the_manifest_still_waits(self):  # HOM-2048 A2
+        for p in (self.PAPERLESS + "config.json", self.PAPERLESS + "audit.json", self.CHECKS + "new.json",
+                  self.AUDIT + "new.json"):
+            self.assertEqual(self.json_label([self.PAPERLESS + "docker-compose.yml", p], "do-wdrożenia"),
+                             {"do-wdrożenia"}, p)
 
     def test_wdrozone_on_a_merged_pr_changes_only_the_deploy_label(self):  # A2
         got = self.run_fake(["klasa:C", "recenzja:pass", "do-wdrożenia"], ["deploy/homepage/config/services.yaml"],

@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 export DEBIAN_FRONTEND=noninteractive
 DATA=/srv/szybki
-PEOPLE=(pawel wiktoria)
+PEOPLE=(pawel domownik)
 
 echo "== disk mounted (mp0)"
 mountpoint -q "$DATA" || { echo "FAIL: $DATA is not a mount point (mp0 missing)"; exit 1; }

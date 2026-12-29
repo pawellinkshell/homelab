@@ -42,6 +42,28 @@ class NoLiveCalls(unittest.TestCase):
             r.drift_states()
 
 
+class AppToken(unittest.TestCase):
+    """HOM-623 A1, A2: Bearer and the role signature only with the OAuth app token."""
+
+    def sent(self, token):
+        reqs = []
+
+        def urlopen(req, timeout):
+            reqs.append(req)
+            return io.BytesIO(b'{"data": {"commentCreate": {"success": true}}}')
+        with tempfile.NamedTemporaryFile("w") as f, mock.patch.object(r, "LINEAR_TOKEN", f.name), \
+                mock.patch.object(r.urllib.request, "urlopen", urlopen):
+            f.write(token)
+            f.flush()
+            r.linear_comment("id", "b")
+        return reqs[0].get_header("Authorization"), json.loads(reqs[0].data)["variables"]["i"]
+
+    def test_header_and_signature(self):
+        self.assertEqual(self.sent("lin_api_x"), ("lin_api_x", {"issueId": "id", "body": "b"}))
+        self.assertEqual(self.sent("lin_oauth_y"), (
+            "Bearer lin_oauth_y", {"issueId": "id", "body": "b", "createAsUser": "Renowacja"}))
+
+
 def commit(sha, msg, bot=True):
     who = r.BOT if bot else "pawellinkshell"
     return {"sha": sha, "author": {"login": who}, "commit": {"message": msg, "author": {"name": who}}}
@@ -366,6 +388,16 @@ class Pass(unittest.TestCase):
         self.assertIsNone(revert)
         self.assertIn("stan nieznany", li.call_args[0][1])
         self.assertIn("PR cofającego nie ma: stan po przerwaniu", li.call_args[0][1])
+
+    def test_killed_after_the_dump_gives_no_old_version_advice(self):
+        """HOM-2059: killed between the dump and leave(): the database may be migrated."""
+        with mock.patch.object(r, "linear_issue") as li, mock.patch.object(r, "revert_pr") as rp:
+            for out, held in ((f'wdroz: dump firefly: {{"id": "x"}}\n{r.KILLED}', r.NO_ISSUE),
+                              (f"wdroz: x: {r.LEFT} (zrzut x)\nwdroz: decyzja właściciela: HOM-7 u\n{r.KILLED}", "HOM-7")):
+                self.assertEqual(r.fail_report("firefly", {"prs": [1], "commits": ["a"]}, out, "h", False)[::2],
+                                 (held, None))
+        li.assert_not_called()
+        rp.assert_not_called()
 
     def test_silent_ssh_holds_the_stack(self):
         """HOM-1265 A4: wdroz.py exit 1 with the unknown-state marker: issue and hold, no
@@ -823,6 +855,40 @@ class Pass(unittest.TestCase):
         self.assertTrue(self.linear.called)
         self.assertEqual(st["czeka"], {})
         self.assertTrue(dict(fake.comments())["55"].startswith("⚠️"))
+
+    def test_match_in_smoke_output_is_withheld(self):
+        """HOM-2029: the first line stays, so merge-guard still reads the result; the output does not go out."""
+        value = "1 234,56 zł"
+        for body in ("❌ `renowacja`: `jellyfin` po wdrożeniu nie przeszedł testu działania, wycofany. Zadanie: https://l/HOM-900.",
+                     "✅ `renowacja`: `jellyfin` wdrożony, test działania w porządku."):
+            fake = FakeGH([], {})
+            with mock.patch.object(r, "gh", side_effect=fake):
+                r.comment(40, body + r.block("saldo " + value), False)
+                r.comment(41, body + r.block("ok 12/12"), False)
+            sent, clean = (b for _, b in fake.comments())
+            self.assertNotIn(value, sent)
+            self.assertIn("Treść wstrzymana (HOM-2029): kwota (wiersz ", sent)
+            self.assertIsNotNone(wdrozenie.verdict(clean))
+            self.assertEqual(wdrozenie.verdict(sent), wdrozenie.verdict(clean))
+            self.assertEqual(clean, body + r.block("ok 12/12"))
+
+    def test_match_in_status_is_withheld(self):
+        fake = FakeGH([], {})
+        with mock.patch.object(r, "gh", side_effect=fake):
+            r.status("a" * 40, "failure", "umowa nr 98/7654/X", False)
+        sent = str(fake.posts)
+        self.assertIn("Treść wstrzymana (HOM-2029): numer umowy (wiersz 1)", sent)
+        self.assertIn("failure", sent)
+        self.assertNotIn("98/7654", sent)
+
+    def test_match_in_revert_pr_sends_nothing(self):
+        value = "1 234,56 zł"
+        fake = FakeGH([], {"c1": ["deploy/homepage/docker-compose.yml"]})
+        with mock.patch.object(r, "gh", side_effect=fake), self.assertRaises(r.Fail) as e:
+            r.revert_pr("homepage " + value, {"commits": ["c1"], "prs": [40]}, "head", False)
+        self.assertEqual(fake.posts, [])
+        self.assertIn("kwota (wiersz 1)", str(e.exception))
+        self.assertNotIn(value, str(e.exception))
 
     def test_no_revert_pr_when_files_changed_since(self):
         entry = {"prs": [1], "commits": ["c1"], "files": []}

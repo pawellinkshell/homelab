@@ -350,7 +350,7 @@ Reklamy tych samych nadawców („Renew now and save”, „Zacznij od 0 zł za 
 - **anulowana**: ostatnie zdarzenie to anulowanie;
 - **bez płatności od dawna** albo **bez płatności** (np. tylko zapowiedzi zmiany ceny).
 
-Apple, Google Play i Bolt rozliczają kilka produktów naraz, więc nowa kwota nie jest u nich zmianą ceny (pomiar: Apple 20,32, 24,99, 40,64 i 49,99 zł w jednym miesiącu). Pomiar na archiwum z 3 lat (2026-11-13): 233 zdarzenia z 16 usług.
+Apple, Google Play i Bolt rozliczają kilka produktów naraz, więc nowa kwota nie jest u nich zmianą ceny (pomiar: Apple cztery różne kwoty w jednym miesiącu). Pomiar na archiwum z 3 lat (2026-11-13): 233 zdarzenia z 16 usług.
 
 Przy pierwszym uruchomieniu odsiew raz czyta 3 lata archiwum (meta `subskrypcje_skan`), potem dopisuje zdarzenia z nowej poczty przy ocenie (bez poczty z własnych adresów). Ta sama wiadomość w dwóch skrzynkach liczy się raz (po `Message-ID`). Lista jest w zestawieniu tygodniowym, w pełnym raporcie (zwinięta sekcja 🔁 na górze strony) i w konsoli: `docker exec poczta-odsiew python /app/odsiew.py subskrypcje`; `... subskrypcje --skanuj [DNI]` czyta archiwum jeszcze raz (domyślnie 3 lata). Nowa usługa to wiersz w `SUBSKRYPCJE` i przykład w teście `Subscriptions`.
 
@@ -656,12 +656,7 @@ Otwórz adres i zatwierdź węzeł `poczta`. W panelu Tailscale wyłącz dla nie
 
 Przegląd reguł działa bez tego kroku, ale bez Claude kończy się nieudaną próbą, a bez klucza Linear zostaje tylko w pliku.
 
-1. **Token subskrypcji Claude.** Na komputerze z przeglądarką uruchom `claude setup-token` i zaloguj się kontem z subskrypcją. Token zapisz w CT 101. Może to być ten sam token co dla Paperlessa:
-
-```bash
-read -rs -p 'Token Claude (setup-token): ' H && printf '%s' "$H" > /opt/poczta/sekrety/odsiew/claude; unset H; echo
-chmod 600 /opt/poczta/sekrety/odsiew/claude && chown 1000:1000 /opt/poczta/sekrety/odsiew/claude
-```
+1. **Token subskrypcji Claude.** Na komputerze z przeglądarką uruchom `claude setup-token` i zaloguj się kontem z subskrypcją. Token wpisz w sejfie jako Hasło wpisu „Token Claude — odsiew” (kolekcja `Agenci`). Plik w CT 101 zapisuje zadanie `tokeny-claude` w CT 103 do 30 min (HOM-1964).
 2. **Klucz Linear.** W Linear: Settings → Security & access → Personal API keys → nowy klucz `odsiew-przeglad`, uprawnienia tylko Read i Create comments, dostęp tylko do zespołu HOM. W CT 101:
 
 ```bash

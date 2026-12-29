@@ -20,6 +20,8 @@ tools:
   read:
     - smoke             # python3 .ai/platform/services/smoke/kod/smoke.py zdrowie
     - stan              # ssh docker 'cd /opt/zdrowie && docker compose run --rm zbieracz stan'
+    - curl -s http://192.168.51.12:8150/api/health
+    - ssh docker 'cat /opt/pub/zdrowie/summary.json'
   host:
     - ssh pve-op app-diff zdrowie
     - ssh pve-op app-deploy zdrowie   # wdroz.py rolls back on a ❌ check (DEPLOY.md)

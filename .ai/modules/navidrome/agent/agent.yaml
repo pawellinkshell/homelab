@@ -7,7 +7,7 @@ kind: service
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/modules/navidrome/agent/AGENT.md
+  - .ai/platform/standards/agent-factory/CARETAKER.md   # shared caretaker (HOM-2003)
   - .ai/modules/navidrome/card.md
   - .ai/modules/navidrome/deploy/DEPLOY.md
 reference:   # read on demand, not pasted into the prompt (HOM-1989)

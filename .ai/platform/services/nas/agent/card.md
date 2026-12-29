@@ -1,9 +1,9 @@
 ---
 type: Module
-description: CT 106 `nas` (192.168.51.23): Samba on the 750 GB HDD /mnt/szybki; shares wspolne, prywatne-pawel, prywatne-wiktoria.
+description: CT 106 `nas` (192.168.51.23): Samba on the 750 GB HDD /mnt/szybki; shares wspolne, prywatne-pawel, prywatne-domownik.
 code_refs: [.ai/infra/compute/nas/kod/**, .ai/platform/services/nas/agent/events.yaml, .ai/platform/services/nas/agent/invariants.yaml, .ai/platform/services/nas/agent/agent.yaml]
 docs: [.ai/infra/compute/nas/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-17T17:11:25Z}
+generated: {by: claude-code/homelab, at: 2026-12-25T15:41:46Z}
 stale_after: "2027-02-22"
 ---
 # CT 106 `nas` (Samba network disk) (host agent card)
@@ -14,7 +14,7 @@ Narrow host agent (HOM-516). Rules: `invariants.yaml`; events: `events.yaml`; ag
 ## Facts
 - Unprivileged Debian 13 CT, `nas.home`; disk ext4 label `szybki` on pve `/mnt/szybki` → `mp0` `/srv/szybki` (`backup=0`).
 - SMB3 with signing, no guest, no NetBIOS, port 445 only from the LAN; Apple `fruit` extensions.
-- Accounts `pawel`, `wiktoria`: Samba only, passwords only in the vault.
+- Accounts `pawel`, `domownik`: Samba only, passwords only in the vault.
 - Backup: CT system in vzdump; data `host/nas-auto` in `immich-pbs-backup`.
 - Details and disk rules: card [nas](../../../../okf/nas.md). pve-op: apt-upgrade only.
 

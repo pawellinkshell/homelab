@@ -21,8 +21,8 @@ Only open PRs are decided. The class B deploy after the merge is the executor's 
 
 Results are PASS, FAIL, `nieznane` or LIMIT (`state_from_exit` for a worker's exit code), and
 `za_main` (HOM-864): stage 2 or the eval refused a model-prompt head only because it lacks
-origin/main. That burns no round: SYNC updates the branch once (GitHub update-branch); a failed
-or unanswered update asks the owner.
+origin/main. That burns no round: SYNC updates the branch once (GitHub update-branch); a merge
+conflict goes back to the author (HOM-1951), any other failed or unanswered update asks the owner.
 
 One retry rule (HOM-888): every `nieznane` of a (head, stage), whatever produced it (an exit code,
 the watchdog, a failed merge, GitHub's API failing past its window), gets one automatic RETRY, then
@@ -50,6 +50,7 @@ ROUND_SUFFIXES = (":return", GRANTED_RETURN, BURNED, LIMIT_BURNED)  # the keys t
 FREE_RESUMES = 2              # LIMITs in a row that a newer free claude-usage reading ends at once
 SYNC = ":sync"                # HOM-864: the one update-branch of a head behind origin/main
 SYNC_FAILED = ":failed"       # HOM-864: the executor's mark of a failed or unanswered update
+SYNC_CONFLICT = ":conflict"   # HOM-1951: GitHub refused it for a merge conflict: only a new commit helps
 MAX_SYNCS = 2                 # HOM-864 (WF-08): updates per PR; then main moves too fast: the owner
 MAX_UNKNOWN_RETRIES = 1       # HOM-888: automatic retries of a `nieznane` per (head, stage)
 
@@ -371,6 +372,8 @@ def _ask(facts, stage):
         key = "mg:%d:%s%s" % (facts.pr, facts.sha, SYNC)
         if key not in facts.done and _syncs(facts) < MAX_SYNCS:
             return action, key
+        if key + SYNC_CONFLICT in facts.done:
+            return Action.WAIT_PUSH, key + SYNC_CONFLICT
         if key in facts.done and key + SYNC_FAILED not in facts.done:
             return Action.WAIT, None
         ask = key + ":escalate"  # never a round key (ROUND_SUFFIXES)
@@ -389,9 +392,11 @@ def _ask(facts, stage):
 
 
 def _syncs(facts):
-    """HOM-864: the update-branch calls of this PR (any head)."""
+    """HOM-864: the update-branch calls of this PR (any head), without the conflicted ones: they
+    made no new head (HOM-1951)."""
     prefix = "mg:%d:" % facts.pr
-    return sum(1 for k in facts.done if k.startswith(prefix) and k.endswith(SYNC))
+    return sum(1 for k in facts.done if k.startswith(prefix) and k.endswith(SYNC)
+               and k + SYNC_CONFLICT not in facts.done)
 
 
 def _flow(facts, holds):
@@ -479,6 +484,9 @@ def _flow(facts, holds):
                    "gałąź znów w tyle za main po %d aktualizacjach (update-branch): main rusza się "
                    "szybciej niż obieg PR-a, zdecyduj o scaleniu albo kliknij „Update branch”"
                    % MAX_SYNCS)
+        if any(k.endswith(SYNC_CONFLICT) for k in keys):
+            why = ("konflikt z main: update-branch go nie rozwiąże, scal origin/main w gałęzi "
+                   "i wypchnij nową głowę")
         if action in (Action.ESCALATE, Action.WAIT_OWNER) and any(
                 stage_status(facts, s) == Status.RUN_LIMIT for s in stages):
             why = ("limit recenzji: pr-review odmawia kolejnego przebiegu tego PR-a (kod 5), "

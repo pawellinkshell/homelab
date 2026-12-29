@@ -7,8 +7,8 @@ Wdrożenie [szybkiego dysku sieciowego](#szybki-dysk-sieciowy-badanie-i-decyzja)
 | Dysk na hoście | ext4 z etykietą `szybki`, `/mnt/szybki`, `/etc/fstab` po UUID z `nofail` |
 | Kontener | CT 106 `nas`, Debian 13, unprivileged, `192.168.51.23` (`nas.home`), MAC `BC:24:11:4E:A5:06`; dysk jako `mp0` → `/srv/szybki`, `backup=0` |
 | Samba | SMB3 z obowiązkowym podpisywaniem, bez gościa i NetBIOS, port 445 tylko z sieci domowej; rozszerzenia Apple (`fruit`) dla macOS i aplikacji Pliki |
-| Udziały | `wspolne` (oboje, grupa `rodzina`), `prywatne-pawel`, `prywatne-wiktoria` (tylko właściciel udziału) |
-| Konta | `pawel`, `wiktoria`: tylko Samba, bez logowania do systemu; hasła tylko w sejfie |
+| Udziały | `wspolne` (oboje, grupa `rodzina`), `prywatne-pawel`, `prywatne-domownik` (tylko właściciel udziału) |
+| Konta | `pawel`, `domownik`: tylko Samba, bez logowania do systemu; hasła tylko w sejfie |
 | Kopia | System CT: nocny `vzdump`. Dane: `host/nas-auto` w `immich-pbs-backup` (14 dni, 8 tygodni, 12 miesięcy) |
 | Kontrola | `vzdump-check` (po nocnym backupie i o 06:00): dysk zamontowany, SMART dobry, zajętość do 85 % |
 | Aktualizacje | `unattended-upgrades` (tylko security, ok. 05:30), Samba z repozytorium Debiana |
@@ -43,14 +43,14 @@ cd ~/homelab && git fetch -q origin && git archive origin/main .ai/infra/compute
 
 ### Hasła
 
-Hasła Samby ustawia właściciel. Każde hasło najpierw zapisz w sejfie (Vaultwarden, wpis „Dysk sieciowy — pawel” i „Dysk sieciowy — wiktoria”), potem na `pve` jako root, osobno dla każdej osoby:
+Hasła Samby ustawia właściciel. Każde hasło najpierw zapisz w sejfie (Vaultwarden, wpis „Dysk sieciowy — pawel” i „Dysk sieciowy — domownik”), potem na `pve` jako root, osobno dla każdej osoby:
 
 ```bash
 read -rs -p "Hasło Samby dla pawel: " P; echo; printf '%s\n%s\n' "$P" "$P" | pct exec 106 -- smbpasswd -s -a pawel; unset P
 ```
 
 ```bash
-read -rs -p "Hasło Samby dla wiktoria: " P; echo; printf '%s\n%s\n' "$P" "$P" | pct exec 106 -- smbpasswd -s -a wiktoria; unset P
+read -rs -p "Hasło Samby dla domownik: " P; echo; printf '%s\n%s\n' "$P" "$P" | pct exec 106 -- smbpasswd -s -a domownik; unset P
 ```
 
 Sprawdzenie (bez haseł): `pct exec 106 -- pdbedit -L` pokazuje oba konta.

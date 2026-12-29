@@ -3,12 +3,12 @@ type: Module
 description: Module navidrome - the music server in CT 101 on :4533, context media of personal-data; read-only music library with an hourly rescan, Tailscale `music`, optional Last.fm, deployed automatically.
 code_refs: [.ai/modules/navidrome/kod/**]
 docs: [.ai/modules/navidrome/kod/README.md, .ai/infra/nodes/network/kod/README.md, .ai/infra/nodes/lenovo/kod/README.md, .ai/platform/standards/sso/card.md, .ai/platform/services/vaultwarden/kod/README.md, .ai/platform/standards/updates/kod/README.md, .ai/infra/compute/docker/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-24T20:02:52Z}
+generated: {by: claude-code/homelab, at: 2026-12-25T14:42:52Z}
 stale_after: "2027-03-04"
 ---
 # Module: navidrome
 
-Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `media`): the music server for the browser and Subsonic apps on the iPhone. Host: CT 101 `docker` ([compute](okf:infra/compute/docker)). Computed facts: [generated.md](@/generated.md); agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md); procedures: [library-rescan](@/skills/library-rescan/SKILL.md), [lastfm-key](@/skills/lastfm-key/SKILL.md), [music-node-login](@/skills/music-node-login/SKILL.md). Sources in brackets.
+Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `media`): the music server for the browser and Subsonic apps on the iPhone. Host: CT 101 `docker` ([compute](okf:infra/compute/docker)). Computed facts: [generated.md](@/generated.md); agent: shared caretaker with [agent.yaml](@/agent/agent.yaml); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md); procedures: [library-rescan](@/skills/library-rescan/SKILL.md), [lastfm-key](@/skills/lastfm-key/SKILL.md), [music-node-login](@/skills/music-node-login/SKILL.md). Sources in brackets.
 
 ## Facts
 - Stack `navidrome` in `/opt/navidrome`: `navidrome` (image `deluan/navidrome:0.65.0` with digest, runs as `1000:1000`) and the sidecar `tailscale` (node `music`). Memory limits: Navidrome 512m, sidecar 128m. [`.ai/modules/navidrome/kod/docker-compose.yml`]

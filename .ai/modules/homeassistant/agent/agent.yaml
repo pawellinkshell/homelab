@@ -17,12 +17,14 @@ reference:   # read on demand, not pasted into the prompt (HOM-1989)
   - .ai/okf/smart-home-matter.md      # how hubs reach HA, HomeKit Bridge
   - .ai/okf/smart-home-lights.md      # room lights, areas, dashboard Dom, Assist exposure
   - .ai/okf/smart-home-appliances.md  # washer, dryer, dishwasher, oven automations
+  - .ai/okf/smart-home-inventory.md   # device inventory exports, mDNS discovery
   - .ai/modules/homeassistant/kod/README.md
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
   read:
     - smoke             # python3 .ai/platform/services/smoke/kod/smoke.py homeassistant
+    - GET 192.168.51.25:8204/api/states/<entity_id>   # state of any entity, agent token, writes 403
   host:
     - ha-admin          # .ai/platform/engine/bramka/kod/ha-admin, gate 192.168.51.25:8206 (CT 103 only, allow-list, logged)
     - ssh pve-op snapshot 100 <name>

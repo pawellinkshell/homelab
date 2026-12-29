@@ -3,12 +3,12 @@ type: Module
 description: Module metryki - per-container and per-stack metrics exporter, state-file mirror for tiles, image-version watcher and Beszel agent of CT 101, context observation of foundations; stack metryki, deployed automatically.
 code_refs: [.ai/modules/metryki/kod/**]
 docs: [.ai/modules/metryki/kod/README.md, .ai/infra/compute/docker/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-24T20:02:52Z}
+generated: {by: claude-code/homelab, at: 2026-12-25T14:42:52Z}
 stale_after: "2027-03-04"
 ---
 # Module: metryki
 
-Tier 2 module of domain [foundations](okf:domains/foundations) (context `observation`): observation of the shared Docker host, a read model without domain events. Host: CT 101 `docker` ([compute](okf:infra/compute/docker)). Metric names, disk kinds and the store plan stay in card [monitoring](../../okf/monitoring.md). Computed facts: [generated.md](@/generated.md); agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Sources in brackets.
+Tier 2 module of domain [foundations](okf:domains/foundations) (context `observation`): observation of the shared Docker host, a read model without domain events. Host: CT 101 `docker` ([compute](okf:infra/compute/docker)). Metric names, disk kinds and the store plan stay in card [monitoring](../../okf/monitoring.md). Computed facts: [generated.md](@/generated.md); agent: shared caretaker with [agent.yaml](@/agent/agent.yaml); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Sources in brackets.
 
 ## Facts
 - Stack `metryki` in CT 101 `/opt/metryki`; every published port is on `192.168.51.12` only and every container has a `mem_limit` (invariants `ports-on-host-ip`, `mem-limit-everywhere`). [`.ai/modules/metryki/kod/manifest.json`; `.ai/modules/metryki/kod/docker-compose.yml`]

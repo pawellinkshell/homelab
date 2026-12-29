@@ -79,6 +79,10 @@ Co robi efektor (`executor.py`) na każdym etapie:
   w tle.
 * **Strażnik:** uruchomiony etap bez śladu przez 30 min dostaje `nieznane`: jedna powtórka, potem
   właściciel.
+* **Gałąź za `main`** (tylko głowy z ewaluacją): merge-guard raz aktualizuje ją przez GitHuba
+  (`update-branch`), bez spalania rundy. Przy konflikcie z `main` PR wraca do autora (status
+  `failure`, „konflikt z `main`”), bo rozwiąże go tylko nowy commit; inny błąd to pytanie do
+  właściciela.
 * **Nieudane scalenie** (konflikt, gałąź za `main`, wyłącznik `automerge-disabled`, przekroczony
   czas) to `nieznane`, nigdy `FAIL`: runda się nie pali. Jedna powtórka, potem „Dla właściciela”.
   Chwilowy błąd API GitHuba (także status `merge-guard` jeszcze niewidoczny przy scaleniu) niczego
@@ -157,6 +161,9 @@ pct exec 103 -- sh -c 'mkdir -p /etc/homelab && echo "854 1 HOM-865 jeszcze jedn
 * **Komentarz-checklista** (`<!-- merge-guard:checklist -->`): tabela etapów, klasa, SHA, rundy
   `X/2`, konto Claude, następna akcja, po scaleniu wdrożenie i smoke. Zmieniany (`PATCH`), nigdy
   dublowany. Szkice i Renovate dostają sam status.
+* **Dane właściciela** ([HOM-2029](https://linear.app/pawel-linkshell-homelab/issue/HOM-2029)): tekst z kwotą, numerem rachunku albo umowy nie wychodzi; w jego
+  miejscu jest „Treść wstrzymana (HOM-2029): rodzaj (wiersz N)”. Stan i znaczniki zostają, a
+  powtórny przebieg niczego nie dopisuje.
 * **Idempotencja:** `/var/lib/merge-guard/report.json` pamięta podpis treści, więc przy
   niezmienionym stanie nie ma zapisu. Nieudany zapis jest ponawiany (3 razy co przebieg, potem z
   rosnącą przerwą do 30 min), nigdy porzucany.

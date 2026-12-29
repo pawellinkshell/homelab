@@ -181,7 +181,6 @@ class Validate(unittest.TestCase):
             ("dump: pre_deploy", "dump: none", "deploy.migrates: needs a database"),
             ("kind: postgres, dump: pre", "kind: sqlite, dump: pre", "state.databases[0].dump"),
             ("  rollback: files+dump\n", "", "deploy.rollback: must be files+dump"),
-            ('mode: manual\n  why: "Migrates its database"', "mode: auto", "deploy.mode: stays manual"),
             (", restore_tested: null", "", "state.databases[0]: missing key 'restore_tested'"),
             ("    - {service: web, kind: postgres, dump: pre_deploy, restore_tested: null}", "    - web",
              "state.databases[0]"),
@@ -310,10 +309,28 @@ class Generate(unittest.TestCase):
                          [["web"], "deploy/app/docker-compose.yml", [{"service": "web"}]])
         self.assertEqual(*got)
 
-    def test_auto_only_after_a_proven_restore(self):   # HOM-1990
+    def test_auto_only_after_a_proven_restore(self):   # HOM-1990, HOM-1991 A1
         auto = FULL.replace('mode: manual\n  why: "Migrates its database"', "mode: auto")
-        self.assertTrue(errors(auto))
-        self.assertEqual(errors(auto.replace("tested: null", f"tested: {TESTED}")), [])
+        bare = re.sub(r"  accepted_risk: .*\n", "", auto)
+        tested = ("tested: null", f"tested: {TESTED}")
+        blocked = "deploy.mode: stays manual"
+        self.assertIn(blocked, "\n".join(errors(bare)))
+        self.assertEqual(errors(bare.replace(*tested)), [])
+        self.assertEqual(errors(auto), [])   # the owner's recorded exception
+        self.assertIn("deploy.accepted_risk", "\n".join(errors(auto.replace("issue: HOM-1, scope", "scope"))))
+        # the exception is about the proof: the dump itself is still required
+        self.assertIn("needs a database with dump", "\n".join(errors(auto.replace("dump: pre_deploy", "dump: none"))))
+
+    def test_accepted_risk_is_no_proof_for_the_ledger_and_the_documents(self):   # HOM-1991
+        auto = FULL.replace('mode: manual\n  why: "Migrates its database"', "mode: auto")
+        for stack in ("firefly", "paperless"):
+            for text, want in ((auto, 1), (auto.replace("tested: null", f"tested: {TESTED}"), 0)):
+                with self.subTest(stack=stack, blocked=want):
+                    found = []
+                    data = mc.miniyaml.loads(text)
+                    mc._migration(found, "x", stack, data["deploy"], data["state"], "101")
+                    self.assertEqual(sum("deploy.mode: stays manual" in e for e in found), want, found)
+                    self.assertEqual(len(found), want, found)
 
     def test_backup_data(self):   # HOM-1031
         other = ("deploy: {mode: auto}\nsmoke:\n  checks:\n    - {name: c, kind: containers}\n"

@@ -74,7 +74,7 @@ Usage:
 Exit codes: 0 merged (or --check passed), 2 bad usage, 3 kill switch,
 4 refused (reasons printed), 5 merge failed.
 Log: ~/.local/state/claude-automerge/log.jsonl (one JSON line per attempt).
-After a merge the agent comments on the Linear issue (Linear MCP).
+After a merge the agent comments on the Linear issue (`linear comment`).
 """
 import argparse
 import datetime as dt

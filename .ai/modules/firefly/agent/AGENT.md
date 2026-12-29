@@ -20,3 +20,4 @@ You maintain the Firefly III stack: the household ledger and our glue containers
 
 - Bank consents, tokens and `eb-private.pem`: owner steps; you never read the key.
 - A change to amounts, categories or descriptions already in the ledger: owner decision first.
+- A task about another module: hand it back to the caller with one sentence why; do not read that module's files.

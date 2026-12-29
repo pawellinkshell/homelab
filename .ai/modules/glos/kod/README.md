@@ -178,7 +178,7 @@ Whisper zajmuje 2–4 rdzenie na czas rozpoznawania. To samo CPU obsługuje Immi
 | Whisper `small-int8` | 2,7 s | 2,9 s | 26,9% / 2,4% |
 | Whisper `large-v3-turbo` int8 | ok. 13–14 s | ok. 13–14 s | nie dokończony (brak pamięci) |
 
-Whisper zawsze liczy okno 30 s, więc krótkie polecenie trwa prawie tyle co długie. Od [HOM-506](https://linear.app/pawel-linkshell-homelab/issue/HOM-506) potok „Polski (Claude)” używa Parakeeta v3 int8. Pełna wersja jest dokładniejsza, ale obraz `wyoming-whisper` zgłasza dla niej HA tylko język rosyjski, więc nie da się jej wybrać w polskim potoku.
+Whisper zawsze liczy okno 30 s, więc krótkie polecenie trwa prawie tyle co długie. Od [HOM-506](https://linear.app/pawel-linkshell-homelab/issue/HOM-506) potok „Polski (Claude)” używa Parakeeta v3 int8. Pełna wersja jest dokładniejsza, ale w czasie testu obraz `wyoming-whisper` zgłaszał dla niej HA tylko język rosyjski (w 3.12.0 już nie), więc została wersja int8. Gdy Parakeet zapisze polecenie cyrylicą, powtarza je model Canary ([HOM-1962](https://linear.app/pawel-linkshell-homelab/issue/HOM-1962), opis w [README pytań](../../pytania/kod/README.md)).
 
 #### 3. Agent rozmowy
 

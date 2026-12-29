@@ -3,12 +3,12 @@ type: Module
 description: Module pocket-id - the one passkey identity provider (OIDC) plus oauth2-proxy forward auth, context identity of foundations; stack pocket-id in CT 109, deployed by hand.
 code_refs: [.ai/modules/pocket-id/kod/**]
 docs: [.ai/modules/pocket-id/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-24T20:02:52Z}
+generated: {by: claude-code/homelab, at: 2026-12-25T14:42:52Z}
 stale_after: "2027-03-04"
 ---
 # Module: pocket-id
 
-Tier 2 module of domain [foundations](okf:domains/foundations) (context `identity`): the login of every app, behind the [sso](okf:platform/standards/sso) standard. Host: CT 109 [krytyczne](okf:infra/compute/krytyczne). Groups, OIDC clients and which apps sit behind forward auth stay in card [sso](../../okf/sso.md); the Caddy side is [lab](okf:platform/services/lab/agent). Computed facts: [generated.md](@/generated.md); agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Sources in brackets.
+Tier 2 module of domain [foundations](okf:domains/foundations) (context `identity`): the login of every app, behind the [sso](okf:platform/standards/sso) standard. Host: CT 109 [krytyczne](okf:infra/compute/krytyczne). Groups, OIDC clients and which apps sit behind forward auth stay in card [sso](../../okf/sso.md); the Caddy side is [lab](okf:platform/services/lab/agent). Computed facts: [generated.md](@/generated.md); agent: shared caretaker with [agent.yaml](@/agent/agent.yaml); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Sources in brackets.
 
 ## Facts
 - Stack `pocket-id` in CT 109 `/opt/pocket-id`: container `pocket-id` on `192.168.51.26:1411` and `oauth2-proxy` on `:4180` (compose profile `sso`, `COMPOSE_PROFILES=sso` in `.env`); ports only on the host IP (invariant `ports-on-host-ip`). [`.ai/modules/pocket-id/kod/manifest.json`; `.ai/modules/pocket-id/kod/README.md` table]

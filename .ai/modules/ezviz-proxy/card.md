@@ -3,12 +3,12 @@ type: Module
 description: Module ezviz-proxy - EZVIZ DP2C doorbell live view in CT 101 (pyezvizapi cloud proxy + go2rtc web player with a password), context automation of home.
 code_refs: [.ai/modules/ezviz-proxy/kod/**]
 docs: [.ai/modules/ezviz-proxy/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-24T20:02:52Z}
+generated: {by: claude-code/homelab, at: 2026-12-25T14:42:52Z}
 stale_after: "2027-03-04"
 ---
 # Module: ezviz-proxy
 
-Tier 2 module of domain [home](okf:domains/home) (context `automation`, „Automatyka”): the doorbell picture for the Homepage tile. Host: CT 101 `docker` ([compute](okf:infra/compute/docker)); HA is VM 100 ([compute](okf:infra/compute/homeassistant)). Computed facts: [generated.md](@/generated.md); agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Sources in brackets.
+Tier 2 module of domain [home](okf:domains/home) (context `automation`, „Automatyka”): the doorbell picture for the Homepage tile. Host: CT 101 `docker` ([compute](okf:infra/compute/docker)); HA is VM 100 ([compute](okf:infra/compute/homeassistant)). Computed facts: [generated.md](@/generated.md); agent: shared caretaker with [agent.yaml](@/agent/agent.yaml); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Sources in brackets.
 
 ## Facts
 - The doorbell (CS-DP2C, battery, Wi-Fi) has no RTSP or ONVIF; the picture comes only from the EZVIZ cloud (VTM). [README intro]
@@ -18,7 +18,7 @@ Tier 2 module of domain [home](okf:domains/home) (context `automation`, „Autom
 - On demand only: each client opens a cloud stream and wakes the battery doorbell; go2rtc pulls only while watched. No tile thumbnail. The cloud session ends by itself after ~2–2.5 min. [README „Ograniczenia”, „Test”]
 - Secrets: `/opt/ezviz-proxy/.env` (600: serial, channel, decrypt flag, media key, `GO2RTC_WEB_PASSWORD`, required by compose) and `data/ezviz_token.json` (600, the whole EZVIZ account). Standard: [secrets](okf:platform/standards/secrets). [`.ai/modules/ezviz-proxy/kod/.env.example`; compose `go2rtc.environment`; README table]
 - `EZVIZ_DECRYPT=1` only when „Image encryption” is on in the app; on a clear stream `--decrypt-video` corrupts HEVC. [`entrypoint.sh:18-26`]
-- Access: Homepage tile „Wizjer EZVIZ” (group „Dom”); `https://lab.home:1984` adds Pocket ID (groups `admin`, `rodzina`) in front of the player password. [the start panel's services.yaml; `.ai/infra/compute/lab/kod/Caddyfile:150-154`]
+- Access: Homepage tile „Wizjer EZVIZ” (group „Dom”); `https://lab.home:1984` adds Pocket ID (groups `admin`, `rodzina`) in front of the player password; direct LAN `:1984` answers only `.24`, `.25`, `.26` (HOM-1940). [the start panel's services.yaml; `.ai/infra/compute/lab/kod/Caddyfile:150-154`]
 - Events: emits `automation.doorbell.streamed`; consumes `integration.pr.merged`. Carriers: [events.yaml](@/agent/events.yaml); other sides: the domain `wiring.yaml`.
 - Backup: `/opt/ezviz-proxy` (config, `.env`, token) on the CT 101 disk, nightly vzdump `all=1`; the image rebuilds from the repo. Standard: [backup](okf:platform/standards/backup). [README „Kopia i aktualizacje”]
 - Monitoring: Gatus „Wizjer EZVIZ” (`http://192.168.51.12:1984/`, page only, every 2 min); smoke `ezviz-proxy` checks container state only, the owner checks the picture on the tile. [Gatus config of the start panel; `.ai/platform/services/smoke/kod/smoke.py:618`]

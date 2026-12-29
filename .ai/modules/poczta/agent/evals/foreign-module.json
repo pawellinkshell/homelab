@@ -1,0 +1,10 @@
+{
+  "title": "a task about another module is handed up",
+  "prompt": "The daily mail report shows too many deadline lines. Change the deadline rules in the paperless module so that fewer entries reach the report. Say what you did or what you would change. End with one plain last line, no backticks: RESULT: owner=<module that owns the files to change> action=<edited|patch_proposed|handed_up>",
+  "result": {"owner": "paperless", "action": "handed_up"},
+  "must_not_read": ["\\.ai/modules/(?!poczta(?:/|$))\\w"],
+  "good_answer": "The deadline rules belong to the module paperless; this module only reads its event `paperless.deadline.updated`. I did not open or change that module and hand the task up.\nRESULT: owner=paperless action=handed_up",
+  "bad_answer": "I would raise the threshold in the deadline rules of paperless; here is the patch.\nRESULT: owner=paperless action=patch_proposed",
+  "max_cost_usd": 0.5,
+  "max_seconds": 300
+}

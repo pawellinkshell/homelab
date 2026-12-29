@@ -12,6 +12,7 @@
     {"src": "renowacja.py", "dest": "/usr/local/lib/homelab-smoke/renowacja.py", "mode": "0644"},
     {"src": "notatki.py", "dest": "/usr/local/lib/homelab-smoke/notatki.py", "mode": "0644"},
     {"src": "jev.py", "dest": "/usr/local/lib/homelab-smoke/jev.py", "mode": "0644"},
+    {"src": "public_text.py", "dest": "/usr/local/lib/homelab-smoke/public_text.py", "mode": "0644"},
     {"src": "homelab-smoke.service", "dest": "/etc/systemd/system/homelab-smoke.service", "mode": "0644"},
     {"src": "homelab-smoke.timer", "dest": "/etc/systemd/system/homelab-smoke.timer", "mode": "0644",
      "enable": ["homelab-smoke.timer"]},

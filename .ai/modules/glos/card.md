@@ -3,12 +3,12 @@ type: Module
 description: Module glos - Polish voice assistant stack (Wyoming Piper, Speech-to-Phrase 1.4.x) in CT 101, the single-source dictionary and the weekly takeover-to-dictionary PR, context voice of home.
 code_refs: [.ai/modules/glos/kod/**]
 docs: [.ai/modules/glos/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-24T20:02:52Z}
+generated: {by: claude-code/homelab, at: 2026-12-25T14:42:52Z}
 stale_after: "2027-03-04"
 ---
 # Module: glos
 
-Tier 2 module of domain [home](okf:domains/home) (context `voice`, „Asystent głosowy”): speech in and out for Home Assistant's Assist, and the Polish phrase dictionary both sides share. Host: CT 101 `docker` ([compute](okf:infra/compute/docker)); HA itself is VM 100 ([compute](okf:infra/compute/homeassistant)). Computed facts: [generated.md](@/generated.md); agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Sources in brackets.
+Tier 2 module of domain [home](okf:domains/home) (context `voice`, „Asystent głosowy”): speech in and out for Home Assistant's Assist, and the Polish phrase dictionary both sides share. Host: CT 101 `docker` ([compute](okf:infra/compute/docker)); HA itself is VM 100 ([compute](okf:infra/compute/homeassistant)). Computed facts: [generated.md](@/generated.md); agent: shared caretaker with [agent.yaml](@/agent/agent.yaml); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Sources in brackets.
 
 ## Facts
 - Stack `glos` in `/opt/glos`: `piper` (text to speech, `192.168.51.12:10200`, default voice `PIPER_GLOS` = `pl_PL-gosia-medium`, `--length-scale` `PIPER_TEMPO` = `0.8`) and `speech-to-phrase` (speech to text, `192.168.51.12:10300`); both Wyoming, LAN only, no web page. [`.ai/modules/glos/kod/docker-compose.yml`; `.ai/modules/glos/kod/manifest.json`]

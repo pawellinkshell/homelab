@@ -7,7 +7,7 @@ kind: service
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/modules/immich-power-tools/agent/AGENT.md
+  - .ai/platform/standards/agent-factory/CARETAKER.md   # shared caretaker (HOM-2003)
   - .ai/modules/immich-power-tools/card.md
   - .ai/modules/immich-power-tools/deploy/DEPLOY.md
 reference:   # read on demand, not pasted into the prompt (HOM-1989)
@@ -25,3 +25,4 @@ never:
   - use Power Tools as an agent API (it needs the user's browser session)
   - change anything in the Immich library through it
   - read or print power-tools.env or /opt/immich/.env
+  - drop the network immich_default or the env file /opt/immich/.env without a change of the domain wiring

@@ -3,12 +3,12 @@ type: Module
 description: Module tailnet - shared Tailscale Serve nodes in CT 101 that give LAN apps without their own sidecar an HTTPS name in the tailnet; context network of foundations, stack tailnet.
 code_refs: [.ai/modules/tailnet/kod/**]
 docs: [.ai/modules/tailnet/kod/README.md, .ai/infra/nodes/network/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-24T20:02:52Z}
+generated: {by: claude-code/homelab, at: 2026-12-25T14:42:52Z}
 stale_after: "2027-03-10"
 ---
 # Module: tailnet
 
-Tier 2 module of domain [foundations](okf:domains/foundations) (context `network`, „Sieć i nazwy”, coordinator's choice 2026-12-09, HOM-1116): remote access by name inside the private tailnet, no domain events and a maintenance agent, not a domain agent. Runs in CT 101 `docker`. Which app gets a name, per-stack sidecars and the subnet route stay in card [tailscale](../../okf/tailscale.md). Computed facts: [generated.md](@/generated.md); agent: [AGENT.md](@/agent/AGENT.md); rules: [invariants.yaml](@/agent/invariants.yaml); events: [events.yaml](@/agent/events.yaml); runner contract: [module.yaml](@/module.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Sources in brackets.
+Tier 2 module of domain [foundations](okf:domains/foundations) (context `network`, „Sieć i nazwy”, coordinator's choice 2026-12-09, HOM-1116): remote access by name inside the private tailnet, no domain events and a maintenance agent, not a domain agent. Runs in CT 101 `docker`. Which app gets a name, per-stack sidecars and the subnet route stay in card [tailscale](../../okf/tailscale.md). Computed facts: [generated.md](@/generated.md); agent: shared caretaker with [agent.yaml](@/agent/agent.yaml); rules: [invariants.yaml](@/agent/invariants.yaml); events: [events.yaml](@/agent/events.yaml); runner contract: [module.yaml](@/module.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Sources in brackets.
 
 ## Facts
 - Tailnet `tail5ef6d5.ts.net`, MagicDNS on; the hypervisor `pve` is the subnet router for `192.168.51.0/24`, so any LAN address also works off-site. [card tailscale]

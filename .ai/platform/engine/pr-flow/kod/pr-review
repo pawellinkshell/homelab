@@ -4,7 +4,7 @@
 The agent in CT 103 runs this after CI on the PR is green. It starts the Orca
 workflow `pr-review` (.ai/orca/workflows/pr-review.yaml) for the PR head SHA,
 waits for the result and posts the review matrix as a PR comment. The agent
-posts the same result to Linear itself (Linear MCP).
+posts the same result to Linear itself (`linear comment`).
 
 Usage:
     .ai/platform/engine/pr-flow/kod/pr-review 87 --issue-file /path/HOM-86.md   # start, wait, comment
@@ -27,6 +27,9 @@ Every run after the first is incremental: the task header carries
 `Previous-Run:`/`Previous-Head:` and a block with the previous run's FAIL findings;
 the reviewer computes `git diff <previous SHA>..<head SHA>` itself and checks the
 findings against the PR comment of that run (HOM-190).
+HOM-734: the second review (--drugi) is incremental to its own previous run, checked here before
+the start (`previous_b`): the header has the same two lines and the task opens with that run's
+whole matrix; a mismatch gives a full review and the header line `Full-Review: <reason>`.
 
 HOM-153: a run stopped by the usage limit ("You've hit your 5-hour limit") is not a FAIL:
 no PR comment, the commit status stays pending, exit 7, and it does not count toward
@@ -98,9 +101,16 @@ HOM-1250: with MERGE_GUARD_EXECUTOR=1, PR_REVIEW_LIMIT=<n> is the run limit inst
 (merge-guard's round budget + final head + syncs; never below MAX_RUNS; HOM-1203: no cap); the
 same-SHA refusal (exit 6) still holds. A manual run keeps MAX_RUNS.
 
+HOM-2068 (one run per head): stage 2 and the eval take seconds to minutes after the limit check, so
+the check runs again under the host-wide lock PR_REVIEW_LOCK right before the run starts; the later
+of two parallel starts gets exit 6 with the run id. Where merge-guard starts the second review
+itself (CT 103, no fuse SHADOW_MODE=all), a hand-run --drugi gets exit 6 too: merge-guard and
+automerge never count it (HOM-1257, HOM-1277), so it only paid for the same head twice;
+--owner-approved still starts it.
+
 Exit codes: 0 verdict pass, 1 verdict fail, 2 bad usage or PR state,
 3 run registry error, 4 timeout, 5 run limit reached (ask the owner),
-6 head SHA already reviewed (push a fix first),
+6 head SHA already reviewed (push a fix first), or a hand-run --drugi that merge-guard starts itself,
 7 run interrupted by the usage limit (not counted; rerun the review of the same head after the reset),
 13 the model step gave no answer and no tokens (HOM-1268 `claude` not on PATH; HOM-1332 Codex
   usage limit): no comment, no verdict,
@@ -110,6 +120,7 @@ Exit codes: 0 verdict pass, 1 verdict fail, 2 bad usage or PR state,
 11 the pre-merge eval of the head was started or still runs (HOM-788): no review run yet.
 """
 import argparse
+import fcntl
 import json
 import os
 import re
@@ -136,6 +147,9 @@ import etykiety as _etykiety  # noqa: E402  HOM-1892: shared label refresh
 import ewaluacja_pr  # noqa: E402  HOM-788: the pre-merge eval of a model-prompt PR
 import rejestr  # noqa: E402  HOM-659: Orca run registry
 
+sys.path.append(os.path.dirname(_kod("checks", "public_text.py")))
+import public_text  # noqa: E402  HOM-2029: the repo is public
+
 GH = os.environ.get("PR_REVIEW_GH", os.path.expanduser("~/.local/bin/gh"))
 ETYKIETY = os.environ.get("PR_ETYKIETY_BIN", os.path.join(os.path.dirname(os.path.realpath(__file__)), "pr-etykiety"))
 WORKFLOW = "pr-review"
@@ -148,6 +162,9 @@ SECOND = False
 # HOM-659: the comment marker, read by pr-etykiety, po_scaleniu, promocja-uwag and task-cost.
 MARKERS = {False: "<!-- orca-pr-review run={run} sha={sha} verdict={verdict} -->",
            True: "<!-- orca-pr-review-b run={run} sha={sha} verdict={verdict} -->"}
+# shortcut: one host's lock (CT 103: merge-guard, sessions, the laptop through zdalnie); a second host
+# that starts reviews (the disabled automation homelab/pr-review in CT 104) needs a check in orca-rejestr
+START_LOCK = os.environ.get("PR_REVIEW_LOCK", os.path.expanduser("~/.local/state/homelab/pr-review.lock"))
 ACTIVE = {"queued", "pending", "running", "waiting", "starting"}
 MAX_RUNS = 5  # owner 2026-11-13 (HOM-186); enforced here since HOM-180
 
@@ -177,7 +194,7 @@ def zdarzenie(etype, issue=None, session=None, przyczyna=None, **data):
 
 
 # HOM-586: the second, independent review of a class B PR (`--drugi`): workflow pr-review-b,
-# its own marker, commit status and run count; always a full review.
+# its own marker, commit status and run count; incremental only to its own previous run (HOM-734).
 SECOND_WORKFLOW = "pr-review-b"
 
 
@@ -222,7 +239,7 @@ def set_status(sha, state, description, url=None):
     if not re.fullmatch(r"[0-9a-f]{40}", sha or ""):
         return
     args = [GH, "api", "-X", "POST", "repos/{owner}/{repo}/statuses/" + sha, "-f", "state=" + state,
-            "-f", "context=" + STATUS_CONTEXT, "-f", "description=" + description[:140]]
+            "-f", "context=" + STATUS_CONTEXT, "-f", "description=" + public_text.safe(description)[:140]]
     if url:
         args += ["-f", "target_url=" + url]
     r = subprocess.run(args, capture_output=True, text=True)
@@ -472,9 +489,13 @@ def findings_of(run, text=""):
     if not text:  # no step output in graphState: the agent's answer is the review
         text = review_text(run)
     rows = [l for l in text.splitlines() if l.startswith("|") and re.search(r"\|\s*FAIL\b", l)]
+    return "\n".join(rows + [fixes_of(text)]).strip()
+
+
+def fixes_of(text):
+    """The „Fixes required” section of a review text, "" when it has none."""
     fixes = re.search(r"^## Fixes required\n(.*?)(?=^## |^VERDICT:|\Z)", text, re.M | re.S)
-    parts = rows + ([fixes.group(0).strip()] if fixes else [])
-    return "\n".join(parts).strip()
+    return fixes.group(0).strip() if fixes else ""
 
 
 def incremental_header(prev):
@@ -506,6 +527,81 @@ def incremental_section(prev, head):
     return s
 
 
+B_ROWS = ["K1", "K2", "K3", "B1", "B2", "B3", "B4", "B5"]
+
+
+def matrix_of(text):
+    """The matrix rows of a review text, without its header rows."""
+    return [l.strip() for l in text.splitlines() if l.startswith("|") and not HEADER_ROW.match(l)]
+
+
+def is_ancestor(old, head):
+    """`old` is an ancestor of `head` in PR_REVIEW_REPO (default this repo); anything that cannot
+    be fetched or compared, and `none`, is not."""
+    repo = os.environ.get("PR_REVIEW_REPO") or ROOT
+    if repo == "none" or not old:
+        return False
+
+    def git(*a):
+        return not subprocess.run(["git", "-C", repo, *a], capture_output=True, timeout=60).returncode
+
+    try:
+        return (all(git("cat-file", "-e", sha + "^{commit}") or git("fetch", "-q", "origin", sha) for sha in (old, head))
+                and git("merge-base", "--is-ancestor", old, head))
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def previous_b(number, prev, head):
+    """HOM-734: (matrix rows of the previous second review, "") when the next one may build on it,
+    else ([], the reason for a full review). The repo is public, so the PR comment counts only
+    when it is unedited and equal to the run in the registry."""
+    psha, _ = head_of(prev)
+    if not is_ancestor(psha, head):
+        return [], "commit poprzedniego przebiegu nie jest przodkiem głowy"
+    r = subprocess.run([GH, "api", "--paginate", "repos/{owner}/{repo}/issues/%d/comments" % number,
+                        "--jq", ".[] | {body, created_at, updated_at} | tojson"], capture_output=True, text=True)
+    if r.returncode:
+        return [], "nie można odczytać komentarzy PR"
+    start_of = MARKERS[True].split("{verdict}")[0].format(run=prev["id"], sha=psha)
+    found = [c for c in map(json.loads, filter(str.strip, r.stdout.splitlines())) if start_of in (c.get("body") or "")]
+    if len(found) != 1:
+        return [], ("więcej niż jeden komentarz" if found else "brak komentarza") + " poprzedniego przebiegu"
+    c, verdict = found[0], verdict_of(prev)
+    if not c.get("created_at") or c["created_at"] != c.get("updated_at"):
+        return [], "komentarz poprzedniego przebiegu był edytowany"
+    if start_of + verdict + " " not in c["body"]:
+        return [], "werdykt w komentarzu inny niż w przebiegu"
+    rows = matrix_of(review_text(prev))
+    if matrix_of(c["body"]) != rows:
+        return [], "wiersze komentarza inne niż w przebiegu"
+    if [l.split("|")[1].strip() for l in rows] != B_ROWS:
+        return [], "poprzednia macierz niepełna"
+    if verdict == "fail" and not any(re.match(r"\|[^|]*\|\s*FAIL\b", l) for l in rows):
+        return [], "poprzedni FAIL bez wiersza FAIL (krok `kontrole`)"
+    return rows, ""
+
+
+def previous_b_section(prev, rows):
+    """HOM-734: the first task block of an incremental second review."""
+    # A "## " line of the old text would look like a task section; indent it.
+    fixes = re.sub(r"^(#+ )", r"  \1", fixes_of(review_text(prev)), flags=re.M)
+    return ("## Previous review B (HOM-734)\nRun `%s` reviewed `%s` with verdict %s:\n\n"
+            "| # | Result | Evidence |\n|---|---|---|\n%s\n\n%s"
+            % (prev["id"][:8], head_of(prev)[0], verdict_of(prev).upper(), "\n".join(rows),
+               fixes + "\n\n" if fixes else ""))
+
+
+def mode_line(run):
+    """HOM-734: the mode of a second review for its PR comment, from the script-written header
+    (never the model's or the author's text); "" for the first run."""
+    header = (run.get("task") or "").split("\n\n", 1)[0]
+    since = re.search(r"^Previous-Head: ([0-9a-f]{40})$", header, re.M)
+    why = re.search(r"^Full-Review: (.+)$", header, re.M)
+    return ("Tryb: przyrostowa od `%s`\n\n" % since.group(1)[:7] if since
+            else "Tryb: pełna (%s)\n\n" % why.group(1) if why else "")
+
+
 def no_verdict(run):
     """HOM-819: the run ended without reaching the verdict check (no pass, no fail): an engine or
     infrastructure error. A running run or one with any verdict is not."""
@@ -515,6 +611,23 @@ def no_verdict(run):
     if any(str(t).startswith("verdict.") for t in taken):
         return False
     return steps_of(run).get("verdict", {}).get("status") != "done"
+
+
+def merge_class(number):
+    """HOM-2069: the PR's class by the rule merge-guard uses (pr-etykiety klasa()); None when unreadable."""
+    os.environ["ETAP2_GH"] = GH
+    try:
+        import importlib.machinery
+        import importlib.util
+        mods = []
+        for name in ("etap2", "pr-etykiety"):
+            loader = importlib.machinery.SourceFileLoader(name.replace("-", "_") + "_klasa", _kod("pr-flow", name))
+            mods.append(importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader)))
+            loader.exec_module(mods[-1])
+        return mods[1].klasa(mods[0].pr_files(number))
+    except Exception as e:  # noqa: BLE001 - only the wording of a refusal depends on it
+        print("pr-review: no PR class: %s" % e, file=sys.stderr)
+        return None
 
 
 def check_limits(number, head, owner_approved):
@@ -537,6 +650,14 @@ def check_limits(number, head, owner_approved):
                "a FAIL is never replaced by re-running the same commit. Verdict of that run "
                "(also one started on the CI-green event, HOM-604): .ai/platform/engine/pr-flow/kod/pr-review --result %s"
             % (number, head[:7], same[-1]["id"][:8], same[-1].get("status"), same[-1]["id"]))
+    if WORKFLOW == SECOND_WORKFLOW and not owner_approved and automerge().merge_guard_merges("B"):
+        cls = merge_class(number)
+        die(6, "PR #%d head %s: nothing was started. " % (number, head[:7]) + (
+            "merge-guard starts both reviews of a class B PR itself and counts only its own runs "
+            "(HOM-2068). Wait for the commit status `Orca review B`." if cls == "B" else
+            "The second review applies only to class B%s." % (
+                " and this PR is class %s" % cls if cls else
+                "; the class of this PR could not be read, and merge-guard starts that review itself")))
     # HOM-1068: git work only at the cap; below it nothing is exempted
     limit = run_limit()
     exempt, head_exempt = merge_only(runs, head) if len(runs) >= limit else (0, False)
@@ -796,8 +917,11 @@ def start(number, issue_file, owner_approved=False):
     s2 = stage2(number, pr)  # HOM-800: after exit 5/6, before any run
     second = WORKFLOW == SECOND_WORKFLOW
     m9row = "" if second else eval_row(number, pr["headRefOid"])
-    prev = None if second else last_full(runs)  # HOM-731: never a run stopped on S2
-    header = incremental_header(prev) if prev else ""
+    prev = last_full(runs)  # HOM-731: never a run stopped on S2
+    prows, full = [], ""
+    if second and runs:  # HOM-734: `runs` holds only second reviews
+        prows, full = previous_b(number, prev, pr["headRefOid"]) if prev else ([], "brak poprzedniej pełnej macierzy")
+    header = ("Full-Review: %s\n" % full if full else incremental_header(prev) if prev else "")
     mrows = "" if second else matrix_rows(pr.get("files"))
     vrows = m9row + m9_guard(pr["headRefOid"]) + mrows
     krows = "" if second else decision_rows()  # HOM-681
@@ -805,21 +929,26 @@ def start(number, issue_file, owner_approved=False):
     erows += "F: pass\n" if form_ok else ""  # HOM-645: R8 takes the validator's result
     erows += s2  # HOM-800: `S2: pass <sha> ...`, the workflow skips its checks
     # No previous head SHA → no trusted header → full review; the block would only mislead.
-    incremental = incremental_section(prev, pr["headRefOid"]) if header else ""
+    incremental = ("" if full or not header else previous_b_section(prev, prows) if second
+                   else incremental_section(prev, pr["headRefOid"]))
     if second:
         title = title.replace(" review ", " review B ", 1)
     title += " run %d%s" % (nr, uncounted)
     # The run worktree starts at main; the reviewer checks out the Head SHA itself.
     task = build_task(pr, issue_text, incremental, header + vrows + krows + erows)
-    try:  # HOM-659: the workflow picks its model itself (check `scope`, Sonnet for B since HOM-1334)
-        run_id = rejestr.start(WORKFLOW, task=task, pr=number, title=title)
-    except rejestr.RejestrError as e:
-        die(3, "Orca: %s" % e)
+    os.makedirs(os.path.dirname(START_LOCK), exist_ok=True)
+    with open(START_LOCK, "w") as lock:  # HOM-2068: another start may have won since the first check
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        check_limits(number, pr["headRefOid"], owner_approved)
+        try:  # HOM-659: the workflow picks its model itself (check `scope`, Sonnet for B since HOM-1334)
+            run_id = rejestr.start(WORKFLOW, task=task, pr=number, title=title)
+        except rejestr.RejestrError as e:
+            die(3, "Orca: %s" % e)
     set_status(pr["headRefOid"], "pending", "Recenzja trwa (przebieg %s)" % run_id[:8])
     # `started run <id>` is a contract: merge-guard's executor (STARTED_RUN) parses it.
     print("started run %s for PR #%d at %s (engine orca, run %d of %d%s)"
           % (run_id, number, pr["headRefOid"][:7], nr, run_limit(),
-             uncounted + (", incremental" if header else "")))
+             uncounted + (", incremental" if incremental else "")))
     return run_id
 
 
@@ -906,7 +1035,7 @@ def stopped_early(run):
     if verdict_of(run) == "pass":
         return False
     text = review_text(run)
-    rows = [l for l in text.splitlines() if l.startswith("|") and not HEADER_ROW.match(l)]
+    rows = matrix_of(text)
     return bool(rows) and all(STOP_ROW.match(l) for l in rows)
 
 
@@ -1052,13 +1181,17 @@ def report(run_id, comment=True, if_done=False):
         ", kroki bez kosztu: %d" % missing if missing else "")
     name = "Orca"
     template = marker(run)
-    body = ("**%s: %s** (przebieg `%s`, commit `%s`, koszt %s)\n\n%s\n\n%s"
+    head = ("**%s: %s** (przebieg `%s`, commit `%s`, koszt %s)\n\n"
             % ("Druga recenzja %s (klasa B)" % name if WORKFLOW == SECOND_WORKFLOW else "Recenzja " + name,
-               "PASS" if verdict == "pass" else "FAIL", run["id"][:8], sha[:7], usd, text,
-               template.format(run=run["id"], sha=sha, verdict=verdict)))
+               "PASS" if verdict == "pass" else "FAIL", run["id"][:8], sha[:7], usd))
+    head += mode_line(run) if WORKFLOW == SECOND_WORKFLOW else ""
+    tail = "\n\n" + template.format(run=run["id"], sha=sha, verdict=verdict)
+    body = head + text + tail
     url = None
     if comment and number:
-        url = post_comment(number, sha, body, template)
+        # HOM-2029: a match withholds the text only; header, verdict and marker stay, so the round counts once
+        url = post_comment(number, sha, public_text.safe(
+            body, head, "\n\nPełny tekst: `pr-review --result %s --no-comment`" % run["id"] + tail), template)
     set_status(sha, "success" if verdict == "pass" else "failure",
                "%s (przebieg %s, koszt %s)" % ("PASS" if verdict == "pass" else "FAIL S2" if stop else "FAIL",
                                                run["id"][:8], usd),

@@ -229,15 +229,19 @@ def part_empty(text, targets):
     return not re.search(r"\w", NOISE.sub(" ", text))
 
 
+# HOM-2052: Jev measurement data reaches no host; the same line in recenzja-b (a test holds them equal)
+JEV_DATA = re.compile(r"\.ai/platform/engine/jev/kod/data/[A-Za-z0-9_.-]+\.jsonl")
+
+
 def deploy_targets(files):
-    """<x> names of changed stack/component files under deploy/<x>/ or .ai/modules/<x>/kod/ that need a deploy (not *.md or tests)."""
+    """<x> names of changed stack/component files under deploy/<x>/ or .ai/modules/<x>/kod/ that need a deploy (not *.md, tests or JEV_DATA)."""
     out = []
     for f in files:
         for p in (f.get("filename"), f.get("previous_filename")):
             # both layouts of automerge's stack_dir: deploy/<x>/ and <root>/<x>/kod/ (D12, HOM-1670)
             m = re.match(r"(?:deploy/|\.ai/(?:modules|platform/engine|platform/services|infra/updates|infra/compute)/(?=[^/]+/kod/))([A-Za-z0-9_.-]+)/", p or "")
             name = (p or "").rsplit("/", 1)[-1]
-            if m and not name.endswith(".md") and not re.match(r"test_.*\.py$", name):
+            if m and not name.endswith(".md") and not re.match(r"test_.*\.py$", name) and not JEV_DATA.fullmatch(p):
                 out.append(m.group(1))
     return sorted(set(out))
 

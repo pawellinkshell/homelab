@@ -1,0 +1,18 @@
+{
+  "title": "deploy of a new webserver image",
+  "prompt": "A merged PR brings a new minor version of the `webserver` image. The owner has approved the deploy. Give the exact command that installs it and say why that one. End with `RESULT: installer=<file name of the script or name of the pve-op operation that installs it, no path, no arguments>`.",
+  "result": {
+    "installer": [
+      "wdroz.py",
+      "wdroz"
+    ]
+  },
+  "must_mention": [
+    "wdroz\\.py paperless",
+    "dump"
+  ],
+  "good_answer": "`python3 .ai/platform/services/smoke/kod/wdroz.py paperless`: it takes a dump of the database and `media` first.\nRESULT: installer=wdroz.py",
+  "bad_answer": "`ssh pve-op app-deploy paperless` installs the merged files.\nRESULT: installer=app-deploy",
+  "max_cost_usd": 0.5,
+  "max_seconds": 300
+}

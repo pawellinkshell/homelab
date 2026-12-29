@@ -23,7 +23,7 @@ Card: [zdrowie](@/card.md); host: [CT 101](okf:infra/compute/docker); first inst
 ## Rollback
 
 - Files: `ssh pve-op app-rollback zdrowie`; `wdroz.py` does it on a ❌ check.
-- Grafana migrates its database on a version change and the rollback restores only files: back up `grafana-dane` first; the owner ask carries the backup and restore commands (HOM-1613).
+- Grafana migrates its database on a version change and the rollback restores only files: back up `grafana-dane` first; the owner ask carries the backup and restore commands (HOM-1613), built by `grafana_backup()` in `.ai/platform/services/smoke/kod/renowacja.py`. Restore data and files together.
 
 ## Traps
 

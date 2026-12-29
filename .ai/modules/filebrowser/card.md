@@ -3,12 +3,12 @@ type: Module
 description: Module filebrowser - FileBrowser Quantum in CT 101 on :8090, context media of personal-data; browser uploads of films, music and documents into watched folders, password login plus Pocket ID, deployed automatically except data/config.yaml.
 code_refs: [.ai/modules/filebrowser/kod/**]
 docs: [.ai/modules/filebrowser/kod/README.md, .ai/infra/nodes/network/kod/README.md, .ai/infra/nodes/lenovo/kod/README.md, .ai/platform/standards/sso/card.md, .ai/platform/services/vaultwarden/kod/README.md, .ai/platform/standards/updates/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-24T20:02:52Z}
+generated: {by: claude-code/homelab, at: 2026-12-25T14:42:52Z}
 stale_after: "2027-03-04"
 ---
 # Module: filebrowser
 
-Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `media`): the web upload door for the owner's files from a computer or iPhone. Host: CT 101 `docker` ([compute](okf:infra/compute/docker)). Computed facts: [generated.md](@/generated.md); agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md); procedures: [apply-config](@/skills/apply-config/SKILL.md), [oidc-client](@/skills/oidc-client/SKILL.md). Sources in brackets.
+Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `media`): the web upload door for the owner's files from a computer or iPhone. Host: CT 101 `docker` ([compute](okf:infra/compute/docker)). Computed facts: [generated.md](@/generated.md); agent: shared caretaker with [agent.yaml](@/agent/agent.yaml); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md); procedures: [apply-config](@/skills/apply-config/SKILL.md), [oidc-client](@/skills/oidc-client/SKILL.md). Sources in brackets.
 
 ## Facts
 - Stack `filebrowser` in `/opt/filebrowser`: one container, image `gtstef/filebrowser` on a `X.Y.Z-stable` tag pinned by digest, runs as `1000:1000`, limit 256m. [`.ai/modules/filebrowser/kod/docker-compose.yml`]

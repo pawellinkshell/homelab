@@ -108,9 +108,9 @@ class Samba(unittest.TestCase):
 
     def test_shares_for_two_people(self):
         shares = re.findall(r"^\[([^\]]+)\]", self.conf, re.M)
-        self.assertEqual(shares, ["global", "wspolne", "prywatne-pawel", "prywatne-wiktoria"])
+        self.assertEqual(shares, ["global", "wspolne", "prywatne-pawel", "prywatne-domownik"])
         people = re.search(r"PEOPLE=\(([^)]*)\)", read("ct", "setup.sh")).group(1).split()
-        self.assertEqual(people, ["pawel", "wiktoria"])
+        self.assertEqual(people, ["pawel", "domownik"])
         for p in people:
             self.assertRegex(self.conf, r"\[prywatne-%s\][^\[]*valid users = %s\n" % (p, p))
 

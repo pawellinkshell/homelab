@@ -12,6 +12,7 @@ Card: [firefly](@/card.md); host: [CT 101](okf:infra/compute/docker); long steps
 - Never touched by a deploy: `.env`, `eb-private.pem`, `sekrety/`, `importer/`, `stan/`, `pgdata/`, `ts-state/`.
 - `kod/finanse/` is not deployed: its scripts run by hand; after a change run `.ai/modules/firefly/kod/finanse/test_*.py`.
 - Not automatic (`deploy.mode: manual`, HOM-1985): after a Renovate merge renowacja files a `czeka-na-właściciela` issue; after another merge it comments on the PR and the agent runs `wdroz.py firefly`. Majors: the owner merges first.
+- Back to `mode: auto` (HOM-1991) only when `restore_tested` in `module.yaml` holds a trial restore that really ran (HOM-1990, the owner's consent each time); `accepted_risk` is not enough here. `module_contracts.py` rejects anything else.
 - Loans page (HOM-1993): `/homelab/loans/` opens only for the login in `FIREFLY_OWNER_EMAIL` of `/opt/firefly/.env`; empty or missing = closed to everyone. Set it before the deploy; after a change run `docker compose up -d paragony`.
 - Tailscale login: the owner writes a one-time `TS_AUTHKEY` into `/opt/firefly/.env` with `read -rs`; park it as a „Dla właściciela” ask, never ask for the key in chat. The owner also connects banks and consents in the importer.
 
@@ -22,8 +23,8 @@ Card: [firefly](@/card.md); host: [CT 101](okf:infra/compute/docker); long steps
 
 ## Rollback
 
-- Files: `ssh pve-op app-rollback firefly`. Firefly III migrates its database on start and the rollback does not undo that.
-- After a pre-deploy dump `wdroz.py` never rolls back by itself; going back means restoring the dump.
+- Files, only when no new `app` image started: `ssh pve-op app-rollback firefly`. Firefly III migrates its database on start and the rollback does not undo that.
+- After a pre-deploy dump `wdroz.py` never rolls back by itself; going back means the owner's comment „odtwórz” in the issue it filed, then the dump, and only then the old files.
 
 ## Traps
 

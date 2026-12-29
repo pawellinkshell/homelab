@@ -47,6 +47,9 @@ One pass:
      state unknown, handled as a smoke ❌ without a rollback claim: hold + owner issue;
      the same for wdroz.py exit 1 with UNKNOWN_STATE (deploy or rollback SSH call with no
      answer in its limit, HOM-1265);
+   - wdroz.py exit 1 after a possible database migration (its leave(), HOM-1990; or killed after
+     the dump) → hold on the issue wdroz.py filed, no second ask, no revert PR, no advice to
+     return to the old version; no issue in its output (Linear down) → `brak-zadania` (HOM-2059);
    - wdroz.py exit other than 0/1/6 (pve-op busy, denied, silent, fetch failed: not a smoke
      result) → the stack stays pending; after MAX_TRIES such passes a PR comment and a Linear
      issue for the agent (no hold, no owner label), and the stack leaves the queue.
@@ -88,6 +91,7 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:  # python3 -I skips it; appended, so importers keep their own order
     sys.path.append(HERE)
+import public_text  # noqa: E402  (HOM-2029: the repo is public)
 from stosy import stos_z_sciezki  # noqa: E402  (`stosy` is a function below)
 
 REPO = os.environ.get("RENOWACJA_REPO", "pawellinkshell/homelab")
@@ -152,6 +156,8 @@ ROLLBACK_FAILED = "rollback nie zadziałał"  # ... and it failed (app- or deplo
                                             # host runs the new files
 KILLED = f"renowacja: wdroz.py przerwany po {WDROZ_TIMEOUT} s, stan nieznany"  # HOM-1241
 UNKNOWN_STATE = "stan nieznany po limicie SSH"  # HOM-1265: wdroz.py has the same marker
+LEFT = "niczego nie cofam"                # HOM-2059: wdroz.py leave(): the database may be migrated
+LEFT_ASK = re.compile(r"^wdroz: decyzja właściciela: (HOM-\d+) (\S+)$", re.M)
 OUT_LIMIT = 3500
 JEV_CONTEXT = "jev/informacje-o-wydaniu"  # commit status Renovate's automerge waits for
 AUTOMERGE_LABEL = "automerge"             # renovate.json adds it to the automerge rule
@@ -208,6 +214,9 @@ def pr_number(message):
 
 
 def comment(pr, body, dry):
+    """A match withholds the text; the first line stays: merge-guard reads the result from it (wdrozenie.py)."""
+    first = body.split("\n", 1)[0]
+    body = public_text.safe(body, "" if public_text.findings(first) else first + "\n\n")
     if dry or not pr:
         print(f"[PR #{pr}] {body[:300]}")
         return
@@ -248,6 +257,15 @@ def revert_pr(stack, entry, head, dry):
             return None
     if dry:
         return f"(sucho) {branch}"
+    prs = ", ".join(f"#{n}" for n in entry["prs"])
+    title = f"Aktualizacje: wycofanie {stack} ({prs}) po nieudanym teście działania"
+    body = (f"Automat `renowacja` (HOM-213): po wdrożeniu {prs} test działania stosu "
+            f"`{stack}` miał ❌, `app-rollback` przywrócił poprzednie pliki w CT 101. "
+            f"Ten PR cofa {sha[:8]} w repo, żeby `main` zgadzał się z CT 101. "
+            f"Zmienia `docker-compose.yml`, więc scala właściciel.")
+    hits = public_text.findings(title + "\n" + body)
+    if hits:  # before the branch, so nothing is sent
+        raise Fail(f"PR wycofania wstrzymany: {public_text.describe(hits)}")
     gh(f"repos/{REPO}/git/refs", "POST", {"ref": f"refs/heads/{branch}", "sha": head})
     for path in files:
         old = gh(f"repos/{REPO}/contents/{path}?ref={parent}")
@@ -256,14 +274,7 @@ def revert_pr(stack, entry, head, dry):
             "message": f"Aktualizacje: wycofanie {stack} z {sha[:8]} (smoke ❌)",
             "content": base64.b64encode(base64.b64decode(old["content"])).decode(),
             "sha": cur["sha"], "branch": branch})
-    prs = ", ".join(f"#{n}" for n in entry["prs"])
-    p = gh(f"repos/{REPO}/pulls", "POST", {
-        "title": f"Aktualizacje: wycofanie {stack} ({prs}) po nieudanym teście działania",
-        "head": branch, "base": "main",
-        "body": (f"Automat `renowacja` (HOM-213): po wdrożeniu {prs} test działania stosu "
-                 f"`{stack}` miał ❌, `app-rollback` przywrócił poprzednie pliki w CT 101. "
-                 f"Ten PR cofa {sha[:8]} w repo, żeby `main` zgadzał się z CT 101. "
-                 f"Zmienia `docker-compose.yml`, więc scala właściciel.")})
+    p = gh(f"repos/{REPO}/pulls", "POST", {"title": title, "head": branch, "base": "main", "body": body})
     return p.get("html_url")
 
 
@@ -271,6 +282,10 @@ def revert_pr(stack, entry, head, dry):
 def linear(query, variables=None):
     with open(LINEAR_TOKEN) as f:
         tok = f.read().strip()
+    if not tok.startswith("lin_api_"):  # token of the OAuth app (HOM-623), not the owner's key
+        tok = "Bearer " + tok
+        if "commentCreate" in query or "issueCreate" in query:
+            variables = {**variables, "i": {**variables["i"], "createAsUser": "Renowacja"}}
     req = urllib.request.Request(LINEAR_API, method="POST", data=json.dumps(
         {"query": query, "variables": variables or {}}).encode(), headers={
         "Authorization": tok, "Content-Type": "application/json",
@@ -348,6 +363,7 @@ def linear_open(ident):
 
 # --- Jev reads release notes before Renovate automerges (HOM-302) -----------------------------
 def status(sha, st, description, dry):
+    description = public_text.safe(description)
     if dry:
         print(f"[status {sha[:8]}] {st}: {description}")
         return
@@ -563,7 +579,18 @@ def host_of(stack):
     return "na hoście komponentu" if stack in KOMPONENTY else "w CT 101"
 
 
+def left_migrated(stack, out):
+    """wdroz.py left the new version on a database it may have migrated, or was killed after the
+    pre-deploy dump: the old version must not be advised or restored (HOM-1990, HOM-2059)."""
+    return LEFT in out or (KILLED in out and f"wdroz: dump {stack}: " in out)
+
+
 def fail_report(stack, entry, out, head, dry):
+    if left_migrated(stack, out):  # wdroz.py has asked the owner already: hold on that issue
+        asked = LEFT_ASK.search(out)
+        return (*asked.groups(), None) if asked else (
+            NO_ISSUE, "(zadania nie ma, Linear niedostępny albo `wdroz.py` przerwany: agent zakłada je "
+                      "ręcznie i wpisuje do stan.json `wstrzymane`)", None)
     prs = ", ".join(f"#{n}" for n in entry["prs"]) or "(bez numeru PR)"
     state = rollback_state(out)
     rolled = state == "ok"
@@ -743,6 +770,8 @@ def one_pass(now, dry=False):
                                             "failed": f", wycofanie się nie udało: "
                                                       f"{host_of(stack)} działa nowa wersja"
                                             }.get(rollback_state(out), "")
+                            + (", niczego nie cofnięto: baza mogła już migrować, więc nie uruchamiaj "
+                               "`app-rollback` ani starego obrazu" if left_migrated(stack, out) else "")
                             + f". Zadanie: {url}" + (f", PR cofający: {revert}" if revert else "")
                             + "." + block(out), dry)
         else:

@@ -11,7 +11,7 @@ never). An agent is a module .ai/modules/<m>/agent/agent.yaml or
 a platform service .ai/platform/services/<s>/agent/agent.yaml (HOM-1127, HOM-1137); the module
 wins (HOM-928). Invariants come from invariants.yaml in the same agent folder. A label outside the mapping does not stop this fallback. Only when exactly one agent matches;
 several give no block and `path_agents()` lists them (never guessed). For a service the block holds
-the files from `context` in its agent.yaml (a module: AGENT.md, card.md, deploy/DEPLOY.md;
+the files from `context` in its agent.yaml (a module: own AGENT.md or the shared CARETAKER.md, card.md, deploy/DEPLOY.md;
 no domain file, HOM-1988), the paths from `reference` (named, not pasted, HOM-1989), the invariant ids with their reasons, `write_paths`, `never` and the tools;
 for a domain its card.md, the domain file and the folders of its agents: the `services` of that file
 plus the `modules:` of its wiring.yaml (HOM-948, HOM-2008; their `mcp:` servers are

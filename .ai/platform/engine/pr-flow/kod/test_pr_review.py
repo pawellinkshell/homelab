@@ -175,6 +175,9 @@ class PrReviewTest(unittest.TestCase):
                     "PATH": str(self.tmp / "bin") + os.pathsep + os.environ["PATH"],
                     # no http fallback to the real registry (CT 103 has the orca-rejestr login file)
                     "ORCA_REJESTR_CONF": str(self.tmp / "missing.conf"),
+                    # HOM-2068: never the host's start lock or merge-guard switch (CT 103 has both)
+                    "PR_REVIEW_LOCK": str(self.tmp / "start.lock"),
+                    "MERGE_GUARD_UI_ENV_FILE": str(self.tmp / "no-merge-guard"),
                     # HOM-1068: no git work on the host clone; the merge-only tests set a repo
                     "PR_REVIEW_REPO": "none"}
         self.env.pop("ORCA_REJESTR_URL", None)
@@ -431,11 +434,11 @@ class PrReviewTest(unittest.TestCase):
         self.env["PR_REVIEW_REPO"] = repo
         return s
 
-    def at_head(self, sha):
+    def at_head(self, sha, *extra):
         pr = json.loads((self.tmp / "pr.json").read_text())
         pr["headRefOid"] = sha
         (self.tmp / "pr.json").write_text(json.dumps(pr))
-        return self.start()
+        return self.start(*extra)
 
     def fails(self, n):
         return [prior(i, "%d" % i * 40) for i in range(1, n + 1)]
@@ -945,17 +948,151 @@ class PrReviewTest(unittest.TestCase):
 
     # HOM-586: second, independent review of a class B PR
     def test_second_review_starts_own_workflow(self):
-        # A first-review run of the same SHA neither blocks nor makes the second incremental.
-        self.set_prior([prior(1, SHA, verdict="done", status="done"),
-                        {**prior(2, OLD), "workflow": "pr-review-b"}])
-        r = self.start("--drugi")
+        # HOM-734 A3: a first-review run and its comment neither block the second nor become its base.
+        s = self.merge_case()
+        first = {**self.b_run(s["X"]), "workflow": "pr-review"}
+        self.b_comments([self.b_comment(first).replace("orca-pr-review-b", "orca-pr-review")])
+        self.set_prior([first, prior(1, s["Z"], verdict="done", status="done")])
+        r = self.at_head(s["Z"], "--drugi")
         self.assertEqual(r.returncode, 0, r.stderr)
         posted = json.loads((self.tmp / "posted.json").read_text())
         self.assertEqual(posted["workflow"], "pr-review-b")
-        self.assertNotIn("Previous-Run", posted["task"])
-        self.assertNotIn("Incremental review", posted["task"])
+        self.assertEqual(posted["task"].split("\n\n", 1)[0], "PR: #87\nHead: %s\nBase: origin/main" % s["Z"])
+        self.assertNotIn("Previous review B", posted["task"])
+        self.assertNotIn("off by one", posted["task"])
         self.assertIn("review B", posted["title"])
-        self.assertIn("run 2 of 5", r.stdout)
+        self.assertIn("run 1 of 5", r.stdout)
+
+    # HOM-734: the second review is incremental to its own previous run
+    def b_run(self, sha, fail="B3", i=1):
+        """A finished review B whose `fail` row (None: no row) is FAIL."""
+        rows = "".join("| %s | %s |\n" % (k, "FAIL | app.yml:3 off by one" if k == fail else "PASS | app.yml:1")
+                       for k in ("K1", "K2", "K3", "B1", "B2", "B3", "B4", "B5"))
+        text = "PR: #87\nHead: %s\n\n| # | Result | Evidence |\n|---|---|---|\n%s\n%sVERDICT: %s" % (
+            sha, rows, "## Fixes required\n1. %s: fix app.yml:3.\n\n" % fail if fail else "", "fail" if fail else "pass")
+        run = orca_run(i, sha, "failed" if fail else "done", text, "pr-review-b")
+        if not fail:
+            run["graphState"]["taken"] = ["review-opus.done->verdict", "verdict.pass->ok"]
+        return run
+
+    def b_comment(self, run):
+        text = run["steps"][0]["outputs"]["summary"]
+        sha = run["task"].split("Head: ")[1][:40]
+        return "**Druga recenzja**\n\n%s\n\n<!-- orca-pr-review-b run=%s sha=%s verdict=%s -->" % (
+            text, run["id"], sha, "pass" if run["status"] == "done" else "fail")
+
+    def b_comments(self, bodies, updated="2026-12-01T10:00:00Z"):
+        (self.tmp / "existing.jsonl").write_text("".join(json.dumps(
+            {"id": n, "html_url": "u", "body": b, "created_at": "2026-12-01T10:00:00Z", "updated_at": updated}) + "\n"
+            for n, b in enumerate(bodies)))
+
+    def b_task(self, sha):
+        r = self.at_head(sha, "--drugi")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        head, rest = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)
+        return head, rest, r.stdout
+
+    def test_second_review_incremental_after_fail(self):
+        # HOM-734 A1: the delta base in the header, the whole previous matrix and its fixes first below it
+        s = self.merge_case()
+        run = self.b_run(s["X"])
+        self.set_prior([run])
+        self.b_comments([self.b_comment(run)])
+        head, rest, out = self.b_task(s["Z"])
+        self.assertIn("\nPrevious-Run: %s\nPrevious-Head: %s" % (run["id"], s["X"]), head)
+        self.assertNotIn("Full-Review", head)
+        self.assertTrue(rest.startswith("## Previous review B"), rest[:80])
+        block = rest.split("## PR title")[0]
+        self.assertIn("with verdict FAIL", block)
+        self.assertIn("| K1 | PASS | app.yml:1 |", block)
+        self.assertIn("| B3 | FAIL | app.yml:3 off by one |", block)
+        self.assertIn("1. B3: fix app.yml:3.", block)
+        self.assertIn(", incremental", out)
+
+    def test_second_review_incremental_after_pass(self):
+        # HOM-734 A1
+        s = self.merge_case()
+        run = self.b_run(s["X"], fail=None)
+        self.set_prior([run])
+        self.b_comments(["unrelated", self.b_comment(run).replace("\n", "\r\n")])
+        head, rest, _ = self.b_task(s["Y"])
+        self.assertIn("Previous-Head: " + s["X"], head)
+        self.assertIn("with verdict PASS", rest)
+
+    def test_second_review_full_with_reason(self):
+        # HOM-734 A2: every mismatch of the previous comment gives a full review that names it
+        s = self.merge_case()
+        run = self.b_run(s["X"])
+        good = self.b_comment(run)
+        kontrole = self.b_run(s["X"], fail=None)  # the model passed, step `kontrole` failed the run
+        kontrole["status"] = "failed"
+        kontrole["graphState"]["taken"] = ["kontrole.fail->failed"]
+        short = self.b_run(s["X"])
+        short["steps"][0]["outputs"]["summary"] = "| B3 | FAIL | x |\nVERDICT: fail"
+        same = "2026-12-01T10:00:00Z"
+        for name, prev, bodies, updated, head_sha, want in (
+                ("missing", run, [], same, "Z", "brak komentarza"),
+                ("edited", run, [good], "2026-12-01T11:00:00Z", "Z", "edytowany"),
+                ("duplicate", run, [good, good], same, "Z", "więcej niż jeden"),
+                ("verdict", run, [good.replace("verdict=fail", "verdict=pass")], same, "Z", "werdykt"),
+                ("rows", run, [good.replace("| B3 | FAIL |", "| B3 | PASS |")], same, "Z", "wiersze"),
+                ("incomplete", short, [self.b_comment(short)], same, "Z", "macierz"),
+                ("no FAIL row", kontrole, [self.b_comment(kontrole)], same, "Z", "bez wiersza FAIL"),
+                ("not an ancestor", self.b_run(s["W"]), [self.b_comment(self.b_run(s["W"]))], same, "Z", "przodkiem")):
+            with self.subTest(name):
+                for f in (self.tmp / "orca-runs").glob("*.json"):
+                    f.unlink()
+                self.set_prior([prev])
+                self.b_comments(bodies, updated)
+                head, rest, out = self.b_task(s[head_sha])
+                self.assertRegex(head, r"\nFull-Review: [^\n]*" + want)
+                self.assertNotIn("Previous-", head)
+                self.assertNotIn("Previous review B", rest)
+                self.assertNotIn("incremental", out)
+
+    def test_second_review_full_when_comments_are_unreadable(self):
+        # HOM-734 A2
+        s = self.merge_case()
+        self.set_prior([self.b_run(s["X"])])
+        (self.tmp / "existing.jsonl").mkdir()  # the fake gh fails on it
+        self.assertIn("Full-Review: nie można odczytać komentarzy", self.b_task(s["Z"])[0])
+
+    def test_second_review_comment_names_the_mode(self):
+        # HOM-734 A2: from the script-written header, never from the author's text below it
+        for line, want in (("Previous-Run: r\nPrevious-Head: %s\n" % OLD, "Tryb: przyrostowa od `%s`" % OLD[:7]),
+                           ("Full-Review: brak komentarza\n", "Tryb: pełna (brak komentarza)"),
+                           ("", None)):
+            rec = run_rec()
+            rec[0].update(workflow="pr-review-b", task="PR: #87\nHead: %s\nBase: origin/main\n%s\n## PR body\n"
+                          "Full-Review: autor\n" % (SHA, line))
+            self.put(rec)
+            self.assertEqual(self.run_pr("--result", "run1-0000").returncode, 0)
+            comment = (self.tmp / "comment").read_text()
+            self.assertIn(want, comment) if want else self.assertNotIn("Tryb:", comment)
+
+    def test_second_review_prompt_incremental_rules(self):
+        # HOM-734 A1, A3: what the reviewer does with the header lines
+        text = " ".join((PR_REVIEW.parents[5] / ".ai/orca/workflows/pr-review-b.yaml").read_text().split())
+        for rule in ("Without both `Previous-` header lines do a full review",
+                     "git diff --no-renames --name-only origin/main...HEAD",
+                     # a file the PR added before P and then removed is only in this list
+                     "git diff --no-renames --name-only origin/main...P",
+                     "B5 is graded again on every run",
+                     "A previous FAIL stays FAIL in its row unless `git diff P..HEAD` shows the fix",
+                     "Do not read other review comments on the PR"):
+            self.assertIn(rule, text)
+        self.assertNotIn("always a full", text)
+        self.assertNotIn("other files in P..HEAD came from merging main", text)
+
+    def test_first_review_prompt_grades_files_removed_since_previous(self):
+        # HOM-2051 A1, A2: the same second list as review B (HOM-734)
+        text = " ".join((PR_REVIEW.parents[5] / ".ai/orca/workflows/pr-review.yaml").read_text().split())
+        for rule in ("`git diff --no-renames --name-only origin/main...HEAD` or by "
+                     "`git diff --no-renames --name-only origin/main...P`",
+                     "deleted or put back to main's content, so check that nothing still needs it",
+                     "A file in neither list came from merging main: skip it"):
+            self.assertIn(rule, text)
+        self.assertNotIn("other files in P..HEAD came from merging main", text)
 
     def test_hom1206_both_reviews_get_merge_guards_eval_of_the_head(self):
         """HOM-1206 A1 (#1075 B5 of review B): the eval merge-guard ran for the head reaches the
@@ -1014,6 +1151,90 @@ class PrReviewTest(unittest.TestCase):
         r = self.start("--drugi")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("run 1 of", r.stdout)
+
+    def test_hom2068_two_parallel_starts_give_one_run(self):
+        """HOM-2068 A2 (#1594): both starts pass the first check before either has a run (the fake
+        stage 2 holds them until both are there); only one starts, the other names its run."""
+        (self.tmp / "etap2.py").write_text(
+            "import os, time\n"
+            "D = os.environ['FAKE_DIR'] + '/etap2-'\n"
+            "def pr_files(n): return []\n"
+            "def naglowek(res): return ''\n"
+            "def wynik(*a):\n"
+            "    open(D + str(os.getpid()), 'w').close()\n"
+            "    end = time.time() + 30\n"
+            "    while time.time() < end and len([f for f in os.listdir(os.environ['FAKE_DIR'])\n"
+            "                                     if f.startswith('etap2-')]) < 2:\n"
+            "        time.sleep(0.02)\n"
+            "    return {'ok': True}\n")
+        self.env["PR_REVIEW_ETAP2"] = str(self.tmp / "etap2.py")
+        cmd = [str(PR_REVIEW), "87", "--issue-file", str(self.tmp / "issue.md"), "--no-wait"]
+        ps = [subprocess.Popen(cmd, env=self.env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+              for _ in range(2)]
+        out = [p.communicate(timeout=120) for p in ps]
+        self.assertEqual(sorted(p.returncode for p in ps), [0, 6], out)
+        self.assertEqual(sum("started run" in o for o, _ in out), 1, out)
+        self.assertIn("--result %s" % ORCA_ID, next(e for p, (_, e) in zip(ps, out) if p.returncode == 6))
+
+    def test_hom2068_hand_run_review_b_refused_where_merge_guard_starts_it(self):
+        """HOM-2068 A2 (#1607): merge-guard never counts a hand-run review B, so it would start a
+        second one; the fuse SHADOW_MODE=all, the owner's yes and merge-guard itself still start."""
+        guard = self.tmp / "merge-guard"
+        guard.write_text("")
+        self.env["MERGE_GUARD_UI_ENV_FILE"] = str(guard)
+        r = self.start("--drugi")
+        self.assertEqual(r.returncode, 6, r.stdout + r.stderr)
+        self.assertIn("nothing was started", r.stderr)
+        self.assertFalse((self.tmp / "posted.json").exists())
+        self.assertEqual(self.start().returncode, 0)  # the first review is not affected
+        self.assertEqual(self.start("--drugi", "--owner-approved").returncode, 0)
+        (self.tmp / "orca-runs" / (ORCA_ID + ".json")).unlink()
+        self.env["MERGE_GUARD_EXECUTOR"] = "1"
+        self.assertEqual(self.start("--drugi").returncode, 0)
+        del self.env["MERGE_GUARD_EXECUTOR"]
+        (self.tmp / "orca-runs" / (ORCA_ID + ".json")).unlink()
+        guard.write_text("SHADOW_MODE=all\n")
+        self.assertEqual(self.start("--drugi").returncode, 0)
+
+    def refused_b(self, *files):
+        """stderr of a refused hand-run `--drugi` for a PR with these files (files API entries)."""
+        guard = self.tmp / "merge-guard"
+        guard.write_text("")
+        self.env["MERGE_GUARD_UI_ENV_FILE"] = str(guard)
+        (self.tmp / "renames").write_text("".join(json.dumps(f) + "\n" for f in files))
+        r = self.start("--drugi")
+        self.assertEqual(r.returncode, 6, r.stdout + r.stderr)
+        self.assertFalse((self.tmp / "posted.json").exists())
+        return r.stderr
+
+    def test_hom2069_refusal_for_class_b_names_no_order(self):
+        """HOM-2069 A1: merge-guard starts both reviews in one step, not one after the other."""
+        err = self.refused_b({"filename": ".ai/platform/engine/pr-flow/kod/pr-review", "status": "modified"})
+        self.assertNotIn("after the first", err)
+        self.assertIn("Wait for the commit status `Orca review B`", err)
+
+    def test_hom2069_refusal_for_class_a_and_c_names_no_status(self):
+        """HOM-2069 A2: merge-guard sets no `Orca review B` on class A or C, so nobody waits for it."""
+        for cls, f in (("A", {"filename": "README.md", "status": "modified"}),
+                       ("C", {"filename": "CLAUDE.md", "status": "modified"}),
+                       ("C", {"filename": "README.md", "status": "removed"})):
+            with self.subTest(f=f):
+                err = self.refused_b(f)
+                self.assertIn("this PR is class %s" % cls, err)
+                self.assertIn("only to class B", err)
+                self.assertNotIn("Wait", err)
+                self.assertNotIn("Orca review B", err)
+
+    def test_hom2069_refusal_with_unreadable_class_still_refuses(self):
+        """HOM-2069: no file list, so the message claims no class; the refusal stays."""
+        (self.tmp / "renames").mkdir()  # the fake gh fails on it
+        guard = self.tmp / "merge-guard"
+        guard.write_text("")
+        self.env["MERGE_GUARD_UI_ENV_FILE"] = str(guard)
+        r = self.start("--drugi")
+        self.assertEqual(r.returncode, 6, r.stdout + r.stderr)
+        self.assertIn("only to class B", r.stderr)
+        self.assertNotIn("this PR is class", r.stderr)
 
     def test_second_review_result_own_marker(self):
         rec = run_rec()
@@ -1093,6 +1314,42 @@ class OrcaReviewTest(unittest.TestCase):
         self.assertIn("<!-- orca-pr-review run=%s sha=%s verdict=pass -->" % (ORCA_ID, SHA), comment)
         [z] = ledger(self.tmp / "zdarzenia.jsonl")
         self.assertEqual((z["type"], z["data"]["silnik"]), ("REVIEW_PASS", "orca"))
+
+    def test_match_in_review_withholds_text_and_keeps_verdict(self):
+        """HOM-2029: header, verdict marker and status stay public; the text and its value do not."""
+        value = "1 234,56 zł"
+        for verdict, rc in (("fail", 1), ("pass", 0)):
+            with self.subTest(verdict):
+                run = orca_run(1, SHA, status="failed" if rc else "done",
+                               summary="| C1 | x | %s | f:1 %s |\nVERDICT: %s" % (verdict.upper(), value, verdict))
+                if rc == 0:
+                    run["graphState"]["taken"][-1] = "verdict.pass->ok"
+                self.put([run])
+                r = self.run_pr("--result", run["id"])
+                self.assertEqual(r.returncode, rc, r.stdout + r.stderr)
+                comment = (self.tmp / "comment").read_text()
+                self.assertNotIn(value, comment + (self.tmp / "statuses").read_text())
+                self.assertIn("Recenzja Orca: %s**" % verdict.upper(), comment)
+                self.assertIn("Treść wstrzymana (HOM-2029): kwota (wiersz 3)", comment)
+                marker = "<!-- orca-pr-review run=%s sha=%s verdict=%s -->" % (run["id"], SHA, verdict)
+                self.assertTrue(comment.rstrip("\n").endswith(marker), comment[-200:])
+                self.assertIn(value, r.stdout)  # the whole text stays with the caller
+                # collected again: the marker is found, nothing is posted or edited
+                (self.tmp / "existing.jsonl").write_text(json.dumps({"id": 5, "html_url": "u", "body": comment}) + "\n")
+                (self.tmp / "comment").unlink()
+                self.run_pr("--result", run["id"])
+                self.assertFalse((self.tmp / "comment").exists() or (self.tmp / "patched").exists())
+                (self.tmp / "existing.jsonl").unlink()
+
+    def test_clean_review_is_posted_byte_identical(self):
+        """HOM-2029 A4: marker and `VERDICT:` line unchanged."""
+        text = "PR: #87\nHead: %s\n| C1 | x | FAIL | f:1, koszt $1.25 |\nVERDICT: fail" % SHA
+        run = orca_run(1, SHA, summary=text)
+        self.put([run])
+        self.run_pr("--result", run["id"])
+        self.assertEqual((self.tmp / "comment").read_text().rstrip("\n"),
+                         "**Recenzja Orca: FAIL** (przebieg `%s`, commit `%s`, koszt $0.50)\n\n%s\n\n"
+                         "<!-- orca-pr-review run=%s sha=%s verdict=fail -->" % (run["id"][:8], SHA[:7], text, run["id"], SHA))
 
     def test_orca_fail_gives_findings_to_next_round(self):
         self.put([orca_run(1, OLD, summary=FAIL_OUT)])

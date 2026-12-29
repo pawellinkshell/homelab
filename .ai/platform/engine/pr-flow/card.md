@@ -4,7 +4,7 @@ description: Engine part pr-flow - the path of a PR from CI to merge and deploy 
 domain: agent-factory
 code_refs: [.ai/platform/engine/pr-flow/kod/**]
 docs: [.ai/platform/standards/handoff/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-24T02:15:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-27T10:50:39Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: pr-flow (merge-guard and the PR path)
@@ -15,16 +15,17 @@ Part of [engine](../card.md). Runs in [claude](okf:infra/compute/claude) (CT 103
 - Path: issue with „Kryteria akceptacji” → PR (`Closes HOM-xx`) → CI → review → merge → deploy of class B → handoff. [card agent-workflow]
 - merge-guard (`merge-guard.service` in CT 103) runs every open PR: one next action per head, A and B merged through `automerge`, class B deploy followed, class C left to the owner. The only switch is the fuse `SHADOW_MODE=all`. [card merge-guard]
 - Every open PR gets the commit status `merge-guard` and one checklist comment. [card merge-guard]
-- Review: `.ai/platform/engine/pr-flow/kod/pr-review` starts the review run (Orca by default), grades A rows and rules, at most 5 runs per PR, never twice on one SHA. [cards [pr-review](../../../okf/pr-review.md), orca; `CLAUDE.md` „Changes to the repo”]
+- Review: `.ai/platform/engine/pr-flow/kod/pr-review` starts the review run (Orca by default), grades A rows and rules, at most 5 runs per PR, never twice on one SHA; later runs of either review are incremental to that review's own previous run (review B since HOM-734). [cards [pr-review](../../../okf/pr-review.md), orca; `CLAUDE.md` „Changes to the repo”]
 - merge-guard budget: `MAX_ROUNDS` 6 burned rounds per PR (HOM-1252), then it escalates to the owner; extra rounds up to 11 in total. [card merge-guard]
 - Merge classes A/B/C come from the changed paths in `.ai/platform/engine/pr-flow/kod/klasy.json` (`.github/CODEOWNERS` generated from it); merge only through `.ai/platform/engine/pr-flow/kod/automerge` or the owner. [card agent-workflow; `CLAUDE.md` „Changes to the repo”]
 - A review B FAIL ends its run `failed`; the owner's dismissal (root file, one line per PR and head) passes it in `automerge` only when the verdict is the sole reason (HOM-2024). [card [pr-review](../../../okf/pr-review.md)]
+- Jev measurement data, exactly `.ai/platform/engine/jev/kod/data/<name>.jsonl`, needs no deploy plan (`etap2`) and no agent `write_paths` (K3 of `recenzja-b`); K1 and K2 still judge it, and any other path in the PR is judged as before (HOM-2052). [card [pr-review](../../../okf/pr-review.md)]
 - PR timer `pr-powiadomienia` (CT 103): conflict auto-merge, red CI loop, draft → ready, owner merges; starts no review. Session hook: card [pr-watch](../../../okf/pr-watch.md). [card [pr-timer](../../../okf/pr-timer.md)]
 - Ledger: `.ai/platform/engine/ledger/kod/zdarzenie` appends JSONL events in CT 103 and never rewrites them; it is the source of truth for what the factory did. [cards [event-ledger](../../../okf/event-ledger.md), [event-names](../../../okf/event-names.md), [event-hosts](../../../okf/event-hosts.md)]
 - Owner side without a session (supervisor brake, owner inbox, triage, hygiene scan, weekly metrics): card [owner-loop](../../../okf/owner-loop.md) and the cards it links.
 - pve-op component `pr-flow` (`kod/`): `nadzorca` and `pr-powiadomienia` with their timers; `ssh pve-op deploy pr-flow` (HOM-1781). [kod/README.md]
 - `macierz gather` time (HOM-1880, `cProfile` on CT 103): ~13 min came from `affected-paths` `matches()` scanning every tracked file ~6000 times per issue; `macierz` now passes one file list to `compute(files=…)` and `matches()` caches per list (~9 s for 165 issues). [`.ai/platform/engine/pr-flow/kod/affected-paths` `matches`; `.ai/platform/engine/pr-flow/kod/test_affected_paths.py` `MatchesCache`]
-- Agent scripts in the same `kod/`, run from a checkout of `main`, not installed or deployed: `linear` (Linear client), `macierz` (which issues can start), `owner-inbox`, `affected-paths` (HOM-1818), `automerge` with `klasy.json` (class C), `pr-review`, `recenzja-b`, `etap2`, `ewaluacja_pr.py`, `kryteria-dowody`, `podziel-pr`, `pr-utworz`, `pr-etykiety` (HOM-1819). [kod/README.md]
+- Agent scripts in the same `kod/`, run from a checkout of `main`, not installed or deployed: `linear` (Linear client), `linear-token` (weekly token of the Linear app, CT 103 job, HOM-623), `macierz` (which issues can start), `owner-inbox`, `affected-paths` (HOM-1818), `automerge` with `klasy.json` (class C), `pr-review`, `recenzja-b`, `etap2`, `ewaluacja_pr.py`, `kryteria-dowody`, `podziel-pr`, `pr-utworz`, `pr-etykiety` (HOM-1819). [kod/README.md]
 
 ## Do
 - Own the CI result and the review loop until merged (policy [pr-loop](../../policies/pr-loop.md)).

@@ -3,12 +3,12 @@ type: Module
 description: Module wymiana - second FileBrowser Quantum in CT 101 for file exchange with friends, context media of personal-data; configured as the public instance behind Tailscale Funnel, sees only its own folder, files cleaned after 30 days, deployed automatically except data/config.yaml.
 code_refs: [.ai/modules/wymiana/kod/**]
 docs: [.ai/modules/wymiana/kod/README.md, .ai/infra/nodes/network/kod/README.md, .ai/infra/nodes/lenovo/kod/README.md, .ai/platform/standards/sso/card.md, .ai/platform/services/vaultwarden/kod/README.md, .ai/platform/standards/updates/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-24T20:02:52Z}
+generated: {by: claude-code/homelab, at: 2026-12-25T14:42:52Z}
 stale_after: "2027-03-04"
 ---
 # Module: wymiana
 
-Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `media`): exchange of files with friends through a browser link. Host: CT 101 `docker` ([compute](okf:infra/compute/docker)). Computed facts: [generated.md](@/generated.md); agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md); procedures: [exchange-apply-config](@/skills/exchange-apply-config/SKILL.md), [exchange-node-login](@/skills/exchange-node-login/SKILL.md). Sources in brackets.
+Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `media`): exchange of files with friends through a browser link. Host: CT 101 `docker` ([compute](okf:infra/compute/docker)). Computed facts: [generated.md](@/generated.md); agent: shared caretaker with [agent.yaml](@/agent/agent.yaml); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md); procedures: [exchange-apply-config](@/skills/exchange-apply-config/SKILL.md), [exchange-node-login](@/skills/exchange-node-login/SKILL.md). Sources in brackets.
 
 ## Facts
 - Stack `wymiana` in `/opt/wymiana`, three containers: `filebrowser` (`gtstef/filebrowser` on a `X.Y.Z-stable` tag, 256m), `sprzatanie` (`alpine`, no network, 64m) and the sidecar `tailscale` (node `wymiana`, userspace, 128m); images pinned by digest. `filebrowser` and `sprzatanie` run as `1000:1000` with `cap_drop: ALL` and `no-new-privileges`. [`.ai/modules/wymiana/kod/docker-compose.yml`]

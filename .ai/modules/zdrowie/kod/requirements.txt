@@ -9,4 +9,4 @@ requests==2.34.2
 charset-normalizer==3.5.3
 idna==3.22
 urllib3==2.8.1
-ua-generator==2.1.10
+ua-generator==2.1.11

@@ -5,7 +5,7 @@ Strona z kartami wiedzy agentów (OKF, `.ai/okf/` i karty modułów i usług pla
 | Gdzie | Adres |
 |---|---|
 | Dla ludzi | `https://lab.home:8175` (jedno logowanie Pocket ID, grupa `admin`) |
-| W LAN (Caddy w CT 107, bramka, Gatus) | `http://192.168.51.12:8175` |
+| Port w LAN (tylko Caddy w CT 107, bramka, Gatus; zapora CT 101) | `http://192.168.51.12:8175` |
 | Stan budowania | `http://192.168.51.12:8175/zdrowie` → `ok <sha> <czas> karty=N` |
 | Dla agentów (bramka) | `http://192.168.51.25:8200/zdrowie/wiedza`, cała strona: `/zdrowie/wiedza-strona` |
 
