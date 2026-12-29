@@ -1,0 +1,6 @@
+policy:
+  none: 'covered by the module of the same name (.ai/modules/langfuse, pve-op [apps] stack langfuse); this unit holds only the script that created CT 110'
+  deployed_by: 'the stack: ssh pve-op app-deploy langfuse; the CT: utworz-ct.sh, run once over lane 3 (owner-approved)'
+smoke:
+  stack: langfuse
+rollback: .ai/modules/langfuse/deploy/DEPLOY.md
