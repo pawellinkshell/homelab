@@ -57,3 +57,7 @@ Włącza go właściciel; domyślnie hook nie działa. Git bez ostrzeżenia pomi
 ## Stare ścieżki
 
 Testy: `python3 .ai/platform/engine/checks/kod/test_run_checks.py` i pozostałe `test_*.py`.
+
+## Wycofanie
+
+`git revert` commita w nowym PR. Po scaleniu CI, recenzja i sesje biorą poprzednią wersję ze swojego checkoutu. Kopię `public_text.py` na hoście instaluje komponent `smoke`, więc cofa ją jego wdrożenie, nie ten katalog. Powód braku wdrożenia przez `pve-op`: [`deploy-exception.yaml`](../deploy-exception.yaml).

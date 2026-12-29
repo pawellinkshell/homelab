@@ -1,0 +1,7 @@
+# Why pve-op does not deploy this unit (HOM-2017). Format: .ai/okf-format.md, section deploy-exception.yaml.
+policy:
+  none: 'cases, key and grader the Orca workflows agent-eval and agent-eval-rfc read from their own worktree; nothing is installed on a host'
+  deployed_by: 'the merge to main; the next run takes them from its worktree'
+smoke:
+  stack: agent-eval
+rollback: .ai/platform/engine/agent-eval/kod/README.md

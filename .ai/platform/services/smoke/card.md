@@ -4,7 +4,7 @@ description: Platform service smoke - smoke checks of every stack and component 
 domain: foundations
 code_refs: [.ai/platform/services/smoke/kod/**]
 docs: [.ai/platform/services/smoke/kod/README.md, .ai/platform/standards/updates/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-27T10:50:39Z}
+generated: {by: claude-code/homelab, at: 2026-12-29T02:39:54Z}
 stale_after: "2027-03-04"
 ---
 # Service: smoke
@@ -20,6 +20,7 @@ Shared platform service (tier 0, [platform](../../card.md)): it proves that what
 - App checks go through the read-only gate (`:8200/zdrowie/<x>` and the data ports), never to an app port. [`.ai/platform/services/smoke/kod/README.md` „Jak działa”]
 - DNS checks (AdGuard, router) go direct, not through the gate; `dns_query` sends a query at most twice (2.5 s each, same qid), because AdGuard silently drops queries above ~20/s per client (HOM-1069). [`.ai/platform/services/smoke/kod/smoke.py` `dns_query`; `.ai/platform/services/smoke/kod/test_smoke.py` `DnsResend`]
 - Coverage: every `[apps]` stack and `[deploy]` component in `.ai/platform/services/pve-op/kod/policy.toml` has smoke checks (`module.yaml`, or `smoke.py` without an owner); a stack without a page gets a container check (`docker ps` of the compose project over ssh), a host component gets a unit check (`ssh pve-op status`, `active`). [`.ai/platform/services/smoke/kod/README.md` „Jak działa”]
+- Units pve-op does not deploy (HOM-2017): stacks `ledger` (4 days), `higiena` (12), `triaz` and `agent-eval` (16) check the age of the newest matching event in the CT 103 ledger `~/.local/state/homelab/zdarzenia.jsonl`; too old, no event or no file = FAIL, another host = SKIP. Never deployed, so never rolled back; which stack covers which unit is in its `deploy-exception.yaml`. [`.ai/platform/services/smoke/kod/smoke.py` `slad_pracy`; `.ai/platform/services/smoke/kod/test_smoke.py` `SladPracy`]
 - Stack `claude` also checks the symlinks in `~/.local/bin` of CT 103 (HOM-1879): a broken one, or one pointing into a worktree other than `main-ro`, is a FAIL (`pve-op drift` does not see them); no such directory = SKIP. [`.ai/platform/services/smoke/kod/smoke.py` `dowiazania_local_bin`; `.ai/platform/services/smoke/kod/test_smoke.py` `LocalBinLinks`]
 - `homelab-renowacja.timer` (`*:20/30`, the script skips 01:30–05:00): deploys stacks and components changed by merges through `wdroz.py` (deploy, smoke, rollback on ❌), then one `pve-op drift json`, a PR comment and label `wdrożone` or `wycofane`; ❌ also opens a Linear issue and a revert PR. State `/var/lib/homelab-renowacja/stan.json`. [`.ai/platform/services/smoke/kod/homelab-renowacja.timer`; `.ai/platform/services/smoke/kod/README.md` „Wdrożenie aktualizacji Renovate”]
 - `wdroz.py` limits (HOM-1265): one smoke pass is cut after `PASS_MAX` (600 s) as ❌; an `app-deploy`/`deploy`/rollback SSH call with no answer ends with exit 1 and `UNKNOWN_STATE`, so renowacja holds the stack (no rollback, no retry). `SSH_TIMEOUT` (1800 s) covers the longest pve-op `compose_up` (build 900 + up 600 + one restart step 120 + state 60 s); a test sums the pve-op limits (HOM-1448). [`.ai/platform/services/smoke/kod/wdroz.py` `run_pass`, `pve_op`; `.ai/platform/services/smoke/kod/test_wdroz.py`] After a pre-deploy dump that case also asks the owner.

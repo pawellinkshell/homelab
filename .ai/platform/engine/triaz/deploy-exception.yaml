@@ -1,0 +1,7 @@
+# Why pve-op does not deploy this unit (HOM-2017). Format: .ai/okf-format.md, section deploy-exception.yaml.
+policy:
+  none: 'a script the Orca automation homelab/linear-triaz runs from the clean clone in CT 104; nothing is installed on a host'
+  deployed_by: 'the merge to main; the Orca trigger fast-forwards the clean clone in CT 104 to origin/main before each cycle'
+smoke:
+  stack: triaz
+rollback: .ai/platform/engine/triaz/kod/README.md

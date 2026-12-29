@@ -17,3 +17,7 @@ ln -sf ~/homelab/.claude/worktrees/main-ro/.ai/platform/engine/handoff/kod/hando
 ```
 
 Testy: `python3 -m unittest discover -s .ai/platform/engine/handoff/kod`.
+
+## Wycofanie
+
+`git revert` commita w nowym PR. Po scaleniu CT 103 bierze poprzednią wersję z worktree `main-ro`, który każdy timer `ct103-*` odświeża przed startem. Dowiązanie `~/.local/bin/handoff-par` trzeba poprawić tylko wtedy, gdy zmiana przeniosła plik. Działanie po zmianie pokazuje test smoke `claude`: dowiązania w `~/.local/bin` nie są zerwane i prowadzą do `main-ro`. Nie startuje on sesji; to sprawdzają testy w CI. Powód braku wdrożenia przez `pve-op`: [`deploy-exception.yaml`](../deploy-exception.yaml).

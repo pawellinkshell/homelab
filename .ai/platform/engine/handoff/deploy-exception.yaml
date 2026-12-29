@@ -1,0 +1,7 @@
+# Why pve-op does not deploy this unit (HOM-2017). Format: .ai/okf-format.md, section deploy-exception.yaml.
+policy:
+  none: 'scripts sessions in CT 103 run from the worktree main-ro; only the symlink ~/.local/bin/handoff-par is set by hand'
+  deployed_by: 'the merge to main; CT 103 runs it from the worktree main-ro, which every ct103-* timer refreshes before its job'
+smoke:
+  stack: claude
+rollback: .ai/platform/engine/handoff/kod/README.md

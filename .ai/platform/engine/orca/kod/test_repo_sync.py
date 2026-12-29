@@ -14,6 +14,9 @@ SCRIPT = os.path.join(HERE, "homelab-repo-sync")
 GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
            "GIT_COMMITTER_EMAIL": "t@t", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
 
+# HOM-2017: the sync asks the installed gate about a forced push; this stand-in answers like the real one
+GATE = """print('{"decision": "deny", "layer": "rule", "reason": "x", "risk": null}')\n"""
+
 
 class RepoSync(unittest.TestCase):
     def setUp(self):
@@ -39,12 +42,18 @@ class RepoSync(unittest.TestCase):
         self.gate = os.path.join(self.root, "jev-gate")
         self.etc = os.path.join(self.root, "etc")  # HOM-1798: never the host's /etc
         os.mkdir(self.gate)
+        self.install_gate(GATE)
         os.mkdir(self.old)
         os.mkdir(self.bin)
         fake = os.path.join(self.bin, "systemctl")
         with open(fake, "w") as f:
             f.write('#!/bin/sh\necho "$*" >> "%s"\n' % os.path.join(self.root, "systemctl.log"))
         os.chmod(fake, 0o755)
+
+    def install_gate(self, text):
+        for name in ("jev.py", "gate.py"):
+            with open(os.path.join(self.gate, name), "w") as f:
+                f.write(text)
 
     def git(self, cwd, *args):
         r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, env=self.env)
@@ -202,12 +211,10 @@ class RepoSync(unittest.TestCase):
         self.git(self.clone, "commit", "-qm", "gate", "--allow-empty")
         self.git(self.clone, "push", "-q", "origin", "HEAD:main")
         self.git(self.clone, "reset", "-q", "--hard", self.a)
-        for name in ("jev.py", "gate.py"):
-            with open(os.path.join(self.gate, name), "w") as f:
-                f.write(installed)
+        self.install_gate(installed)
 
     def test_gate_comes_from_main(self):
-        self.gate_on_main({".ai/platform/engine/jev/kod/" + n: "gate\n" for n in ("jev.py", "gate.py")}, "gate\n")
+        self.gate_on_main({".ai/platform/engine/jev/kod/" + n: GATE for n in ("jev.py", "gate.py")}, GATE)
         r = self.run_sync()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertNotIn("jev.py missing", r.stdout)
@@ -216,13 +223,33 @@ class RepoSync(unittest.TestCase):
 
     def test_gate_missing_in_main_keeps_the_installed_copy(self):
         # HOM-1808: a file only at the old path counts as missing
-        self.gate_on_main({"scripts/jev/jev.py": "old\n", "scripts/jev/gate.py": "old\n"}, "gate\n")
+        self.gate_on_main({"scripts/jev/jev.py": "old\n", "scripts/jev/gate.py": "old\n"}, GATE)
         r = self.run_sync()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("jev.py missing", r.stdout)
         for name in ("jev.py", "gate.py"):
             with open(os.path.join(self.gate, name)) as f:
-                self.assertEqual(f.read(), "gate\n")
+                self.assertEqual(f.read(), GATE)
+
+    def test_gate_that_does_not_refuse_fails_the_unit(self):
+        """HOM-2017 A2: the inputs that make the self-check fail."""
+        allow = GATE.replace("deny", "allow")
+        by_model = GATE.replace('"rule"', '"jev"')
+        for name, text in (("allow", allow), ("not by a rule", by_model), ("silent", ""), ("crash", "import nope\n")):
+            with self.subTest(name):
+                self.install_gate(text)
+                r = self.run_sync()
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertIn("Gate self-check failed", r.stdout)
+        os.unlink(os.path.join(self.gate, "gate.py"))
+        self.assertEqual(self.run_sync().returncode, 1)
+
+    def test_real_gate_passes_the_self_check(self):
+        for name in ("jev.py", "gate.py"):
+            shutil.copy(os.path.join(HERE, "..", "..", "jev", "kod", name), self.gate)
+        r = self.run_sync()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.rev("HEAD"), self.b)
 
     # (path in the repo, installed path under etc) of the managed settings
     MANAGED = ((".ai/platform/engine/claude-code/kod/managed-settings.d/10-wspolne.json",
@@ -236,7 +263,7 @@ class RepoSync(unittest.TestCase):
             return f.read()
 
     def test_managed_settings_come_from_main(self):
-        self.gate_on_main({rel: "new\n" for rel, _ in self.MANAGED}, "gate\n")
+        self.gate_on_main({rel: "new\n" for rel, _ in self.MANAGED}, GATE)
         # as for the gate: the copy equal to the right file keeps the sync from installing
         self.preinstall("new\n")
         r = self.run_sync()
@@ -253,7 +280,7 @@ class RepoSync(unittest.TestCase):
 
     def test_managed_settings_missing_in_main_keep_the_installed_copy(self):
         self.preinstall("kept\n")
-        self.gate_on_main({"deploy/orca/claude-managed-settings.json": "old\n"}, "gate\n")  # HOM-1804: as above
+        self.gate_on_main({"deploy/orca/claude-managed-settings.json": "old\n"}, GATE)  # HOM-1804: as above
         r = self.run_sync()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("10-wspolne.json missing", r.stdout)
