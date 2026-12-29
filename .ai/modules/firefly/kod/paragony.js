@@ -124,12 +124,13 @@
 
   function stanWyslania(w) {
     if (!w) return "";
-    if (w.stan === "wyslano") return "W Spliit od " + (w.wyslano || "").replace("T", " ") + (w.firefly_tag ? ", tag w Firefly." : ".");
+    if (w.stan === "wyslano") return "W Spliit od " + (w.wyslano || "").replace("T", " ") + (w.firefly_tag ? ", tag w Firefly." : ".") +
+      (w.kurs_zrodlo === "nbp-ready" ? " Wysłano po kursie NBP, a kwota z banku już jest: kliknij „Popraw w Spliit”." : "");
     return w.blad ? "Ostatnia próba: " + w.blad : "";
   }
 
   let licznik = 0;
-  async function wyslij(co) {
+  async function wyslij(co, confirmed) {
     const moj = ++licznik;
     if (co !== "podglad") {
       przyciski.forEach((b) => (b.disabled = true));
@@ -140,10 +141,15 @@
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json", "X-Paragony": "1" },
-        body: JSON.stringify({ wybory, korekta: opcje.korekta, ...(dane.sprzecznosc ? { platnosc: opcje.platnosc } : {}) }),
+        body: JSON.stringify({ wybory, korekta: opcje.korekta, ...(dane.sprzecznosc ? { platnosc: opcje.platnosc } : {}), confirmed }),
       });
       const d = await r.json().catch(() => ({ blad: "Zła odpowiedź serwera (" + r.status + ")." }));
       if (moj !== licznik && co === "podglad") return;
+      if (r.status === 409 && d.confirm) {   // HOM-1232: flagged receipt, the owner decides
+        if (window.confirm(d.blad + "\n\nWysłać do Spliit mimo to?")) return await wyslij(co, d.confirm);
+        komunikat.textContent = "Nie wysłano. " + d.blad;
+        return;
+      }
       if (!r.ok) {
         if (co === "podglad") pokaz(null, d.blad);
         else komunikat.textContent = d.blad || "Błąd " + r.status;
