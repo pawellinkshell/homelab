@@ -73,7 +73,7 @@ Testy (bez sieci, dane syntetyczne): `python3 .ai/modules/zdrowie/kod/zbieracz/t
 
 4. `.env` (600) według `.env.example`: trzy hasła InfluxDB i hasło Grafany z `openssl rand -hex 24` (agent może je wygenerować, nie pokazując; hasło Grafany właściciel odczytuje z pliku i zapisuje w sejfie).
 5. `docker compose build zbieracz && docker compose up -d influxdb grafana zbieracz` (sidecar, `garmin-fetch-data` i `smartscaleconnect` po krokach właściciela).
-6. Sprawdzenie: `docker compose ps`, `curl -s http://192.168.51.12:8150/api/health`, kafelek „Zdrowie” na Homepage (po `app-deploy homepage`).
+6. Sprawdzenie: `docker compose ps`, `curl -s http://192.168.51.12:8150/api/health`, wiersze „Zdrowie” w kafelku „Stan modułów” na Homepage.
 
 ## Kroki właściciela
 
@@ -116,7 +116,7 @@ Dodatkowo działa **garmin-grafana**: gotowe, rozbudowane pulpity Garmina (sen, 
 |---|---|
 | Wykresy w domu | [http://192.168.51.12:8150](http://192.168.51.12:8150) (Grafana, konto `admin`) |
 | Wykresy poza domem | `https://zdrowie.tail5ef6d5.ts.net` (tylko z Tailscale) |
-| Stan pobierania | Homepage → Zdrowie → „Dane zdrowotne” → kafelek **Pobieranie danych zdrowotnych**: kiedy ostatnio udało się pobrać każde źródło |
+| Stan pobierania | Homepage → kafelek **Stan modułów**, wiersze „Zdrowie”: kiedy ostatnio udało się pobrać każde źródło (kafelek „Pobieranie danych zdrowotnych” to tylko link) |
 | Archiwum | `/mnt/crucial/zdrowie/surowe` na Lenovo |
 | Eksporty do wczytania | `/mnt/crucial/zdrowie/do-importu/garmin`, `…/withings`, `…/tanita`, `…/apple` |
 
