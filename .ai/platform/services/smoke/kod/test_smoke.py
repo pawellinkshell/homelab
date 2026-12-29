@@ -510,6 +510,21 @@ class Coverage(unittest.TestCase):
         _, res = self.run_checks("lab", "denied: backup window 01:55-04:47: no operations", rc=3)
         self.assertEqual(res[0]["result"], "SKIP")
 
+    def test_guest_units_outside_pve_op_deploy(self):
+        """HOM-2019: a guest whose deploy-exception.yaml names its own stack is checked by its main service."""
+        units = {"gh-runner": ("105", "actions.runner.pawellinkshell-homelab.gh-runner.service"),
+                 "krytyczne": ("109", "docker.service")}
+        for name, (target, unit) in units.items():
+            self.assertIn(unit, policy()["targets"][target]["read_units"])
+            for out, rc, want in (("   Active: active (running) since x", 0, "PASS"),
+                                  ("   Active: failed (Result: exit-code)", 3, "FAIL"),
+                                  ("   Active: inactive (dead)", 3, "FAIL"),
+                                  ("Connection refused", 255, "SKIP")):
+                with self.subTest(name=name, out=out):
+                    calls, res = self.run_checks(name, out, rc)
+                    self.assertEqual([c[1:3] for c in calls], [["pve-op", f"status {target} {unit}"]])
+                    self.assertEqual([r["result"] for r in res], [want])
+
     def test_backup_window_skips_without_calling_pve_op(self):
         """pve-op refuses everything 01:55–04:47: no false ❌ and no refused calls at night."""
         import datetime as dt
@@ -1030,6 +1045,104 @@ class Logowanie(unittest.TestCase):
         self.assertNotIn("logowanie", set(p["apps"]["stacks"]) | set(p["deploy"]["components"]))
         self.assertNotIn("logowanie", smoke.MODULY)
         self.assertNotIn("logowanie", e2e.STOSY)
+
+
+class ExceptionUnits(unittest.TestCase):
+    """HOM-2018: units outside policy.toml. Each check FAILs on a named fault and SKIPs a dead host."""
+
+    def setUp(self):
+        for name, value in (("config", {}), ("in_backup_window", False), ("own_ip", smoke.CT103_IP)):
+            patcher = mock.patch.object(smoke, name, return_value=value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def ssh_result(self, stack, rc, out="", err=""):
+        """(commands sent, result of the only row)."""
+        calls = []
+
+        def fake(args, **kw):
+            calls.append(args)
+            return mock.Mock(returncode=rc, stdout=out, stderr=err)
+        with mock.patch.object(smoke.subprocess, "run", fake):
+            (row,) = smoke.run([stack])
+        return calls, row["result"]
+
+    def test_pve_op_help(self):
+        ok = "Deploy components: update-report, glances"
+        self.assertEqual(self.ssh_result("pve-op", 0, ok), ([["ssh", "pve-op", "help"]], "PASS"))
+        for rc, out, err in ((3, "pve-op disabled (/etc/pve-op/disabled)", ""),
+                             (0, "Linux pve 6.17 a shell banner", ""),
+                             (255, "", "pve-agent@192.168.51.10: Permission denied (publickey).")):
+            self.assertEqual(self.ssh_result("pve-op", rc, out, err)[1], "FAIL", out + err)
+        self.assertEqual(self.ssh_result("pve-op", 255, "", "connect to host: No route to host")[1], "SKIP")
+
+    def test_claude_gate_unit(self):
+        self.assertIn("claude-gate.service", policy()["targets"]["pve"]["read_units"])
+        self.assertEqual(self.ssh_result("claude-gate", 0, "   Active: active (running) since x"),
+                         ([["ssh", "pve-op", "status pve claude-gate.service"]], "PASS"))
+        self.assertEqual(self.ssh_result("claude-gate", 3, "   Active: failed (Result: exit-code)")[1], "FAIL")
+        self.assertEqual(self.ssh_result("claude-gate", 255, "", "No route to host")[1], "SKIP")
+
+    def test_claude_code_managed_settings(self):
+        with tempfile.TemporaryDirectory() as d:
+            etc, repo = os.path.join(d, "etc"), os.path.join(d, "repo")
+
+            def put(where, text):
+                os.makedirs(where, exist_ok=True)
+                with open(os.path.join(where, "x.json"), "w", encoding="utf-8") as f:
+                    f.write(text)
+
+            def result():
+                with mock.patch.dict(smoke.STACKS, {"x": [("x", smoke.ustawienia_zarzadzane("x.json", etc, repo))]}):
+                    return smoke.run(["x"])[0]["result"]
+            put(repo, "{}")
+            self.assertEqual(result(), "FAIL", "not installed")
+            put(etc, "{}")
+            self.assertEqual(result(), "PASS")
+            put(etc, '{"old": 1}')
+            self.assertEqual(result(), "FAIL", "differs from main")
+            put(etc, "{}")
+            os.remove(os.path.join(repo, "x.json"))
+            self.assertEqual(result(), "FAIL", "no reference: a silent SKIP would hide the lost control")
+            with mock.patch.object(smoke, "own_ip", return_value="192.168.51.16"):
+                self.assertEqual(result(), "SKIP")
+
+    def test_claude_code_rows_name_files_of_the_repo(self):
+        root = os.path.join(smoke.HERE, *[".."] * 5)
+        kod = os.path.join(root, smoke.CLAUDE_CODE_REPO.split("/main-ro/")[1])
+        rows = [n.removeprefix("103 ") for n, _ in smoke.STACKS["claude-code"]]
+        self.assertEqual(rows, ["managed-settings.json", "managed-settings.d/10-wspolne.json"])
+        for name in rows:
+            self.assertTrue(os.path.isfile(os.path.join(kod, name)), name)
+
+    def firewall(self, *answering):
+        def connect(addr, timeout=None):
+            if addr[1] not in answering:
+                raise ConnectionRefusedError(111, "refused")
+            return mock.MagicMock()
+        with mock.patch.object(smoke.socket, "create_connection", connect):
+            return smoke.run(["zapora-agentow"])[0]["result"]
+
+    def test_firewall_tells_a_closed_port_from_a_dead_host(self):
+        self.assertEqual(self.firewall(22), "PASS")
+        self.assertEqual(self.firewall(22, 8006), "FAIL")
+        self.assertEqual(self.firewall(8006), "FAIL", "an open forbidden port is a FAIL on its own")
+        self.assertEqual(self.firewall(), "SKIP")
+        with mock.patch.object(smoke, "own_ip", return_value="192.168.51.16"):
+            self.assertEqual(self.firewall(22, 8006), "SKIP")
+
+    def test_firewall_doors_agree_with_the_full_probe_list(self):
+        import zapora
+        doors = {want: {(h, p) for h, p, _ in zapora.EXPECT[smoke.CT103_IP][want]} for want in ("open", "closed")}
+        self.assertIn((smoke.ZAPORA_HOST, smoke.ZAPORA_OTWARTY), doors["open"])
+        self.assertIn((smoke.ZAPORA_HOST, smoke.ZAPORA_ZAMKNIETY), doors["closed"])
+
+    def test_never_deployed(self):
+        """wdroz.py runs smoke for deployed names only, so a red row here never rolls anything back."""
+        p = policy()
+        names = {"pve-op", "claude-gate", "claude-code", "zapora-agentow"}
+        self.assertLessEqual(names, set(smoke.STACKS))
+        self.assertFalse(names & (set(p["apps"]["stacks"]) | set(p["deploy"]["components"]) | set(smoke.MODULY)))
 
 
 class SladPracy(unittest.TestCase):

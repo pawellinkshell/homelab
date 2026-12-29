@@ -1,0 +1,6 @@
+policy:
+  none: 'covered by the module of the same name (.ai/modules/iphone-kopia), whose pve-op component installs only a NOP marker, because pve-op reaches no ASUS host; a real pipeline is HOM-1982'
+  deployed_by: 'by hand: the owner, as root on the ASUS, pushes kod/ct/ into CT 201 and runs setup.sh there'
+smoke:
+  none: 'the ASUS and CT 201 are off by day and a backup needs the phone; the module check is a NOP that always skips, so it proves nothing; the evening night-check of the module and the Gatus group of CT 201 prove the backup instead'
+rollback: .ai/modules/iphone-kopia/deploy/DEPLOY.md

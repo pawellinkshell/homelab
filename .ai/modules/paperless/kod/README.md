@@ -311,7 +311,7 @@ Nowy token klienta: dopisz wiersz w `tokens.toml` i `docker compose restart mcp`
 
 ## Kafelek Homepage
 
-Widget pokazuje liczbę dokumentów i dokumentów w skrzynce. Używa tokenu osobnego użytkownika `homepage`, który ma tylko uprawnienia `view_document` i `view_tag` (bez hasła, bez logowania przez stronę). Dokumenty dodane przez inne konto są prywatne, więc workflow **„Homepage: podgląd liczników”** (wyzwalacz „Dodano dokument”) daje `homepage` prawo podglądu każdego nowego dokumentu. Token jest tylko w `/opt/homepage/.env` (`HOMEPAGE_VAR_PAPERLESS_TOKEN`). Nowy token: w kontenerze `python3 manage.py drf_create_token homepage` albo w panelu admina Django.
+Kafelek „Paperless-ngx” to tylko link z `siteMonitor`: od [HOM-2122](https://linear.app/pawel-linkshell-homelab/issue/HOM-2122) Homepage nie czyta API Paperlessa. Liczbę dokumentów w archiwum pokazuje kafelek „Stan modułów” z opublikowanego `/opt/pub/paperless/summary.json`; liczby dokumentów w skrzynce panel już nie pokazuje. Token użytkownika `homepage` (dawniej `HOMEPAGE_VAR_PAPERLESS_TOKEN` w `/opt/homepage/.env` CT 109) nie jest używany: jego usunięcie z pliku i unieważnienie w Paperlessie to krok właściciela.
 
 ## Home Assistant (HOM-164)
 

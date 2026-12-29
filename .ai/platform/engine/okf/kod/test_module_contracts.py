@@ -61,6 +61,8 @@ host_ops:
   read: [status, logs]
   write: [app-deploy, app-rollback]
   owner_consent: [db-restore]
+  files: [/opt/app/stan/a.jsonl]
+  probe: {kind: dovecot, service: web, users: /opt/app/sekrety/u.passwd}
 """)
 TESTED = "{date: 2026-12-01, issue: HOM-1, version: v1.2}"
 SAMPLE = '{"schema": 1, "generated_at": "2026-12-22T06:00:00Z", "pairs": []}'
@@ -200,6 +202,20 @@ class Validate(unittest.TestCase):
             ("read: [status, logs]", "read: ['status; rm']", "host_ops.read"),
             ("app-rollback]", "app-rollback, db-restore]", "host_ops.write: db-restore"),
             ("owner_consent:", "consent:", "host_ops: unknown key 'consent'"),
+            ("files: [/opt/app/stan/a.jsonl]", "files: [/opt/other/stan/a.jsonl]", "host_ops.files"),  # HOM-2123
+            ("files: [/opt/app/stan/a.jsonl]", "files: [/opt/app/stan/*.jsonl]", "host_ops.files"),
+            ("files: [/opt/app/stan/a.jsonl]", "files: [/opt/app/stan/../.env]", "host_ops.files"),
+            ("files: [/opt/app/stan/a.jsonl]", "files: [/opt/app/.env]", "host_ops.files"),
+            ("files: [/opt/app/stan/a.jsonl]", "files: [/opt/app/stan/a.jsonl, /opt/app/stan/a.jsonl]",
+             "host_ops.files"),
+            ("files: [/opt/app/stan/a.jsonl]", "files: []", "host_ops.files"),
+            ("target: ct101", "target: ct109", "host_ops: files and probe"),
+            ("kind: dovecot", "kind: sh", "host_ops.probe.kind"),
+            ("service: web, users", "service: db, users", "host_ops.probe.service"),
+            ("users: /opt/app/sekrety/u.passwd", "users: /etc/shadow", "host_ops.probe.users"),
+            ("users: /opt/app/sekrety/u.passwd", "users: /opt/app/../x/u", "host_ops.probe.users"),
+            ("users: /opt/app/sekrety/u.passwd", "users: /opt/app/stan/a.jsonl", "host_ops.probe.users: never"),
+            ("users: /opt/app/sekrety/u.passwd}", "users: /opt/app/u, cmd: ls}", "host_ops.probe: unknown key 'cmd'"),
         ]
         for old, new, field in cases:
             with self.subTest(new or old):
@@ -382,9 +398,9 @@ class Exceptions(unittest.TestCase):   # HOM-2017
 class Generate(unittest.TestCase):
     def test_stale_file_fails_until_written(self):
         with tree({".ai/modules/app": ("deploy/app/**", GOOD)}) as d:
-            for rel in mc.SMOKE_DATA:
+            for rel in (*mc.SMOKE_DATA, mc.DOCKER_DATA):
                 os.makedirs(os.path.dirname(os.path.join(d, rel)), exist_ok=True)
-            self.assertEqual(len(mc.check(d)), 3)
+            self.assertEqual(len(mc.check(d)), 4)
             self.assertEqual(mc.check(d, write=True), [])
             self.assertEqual(mc.check(d), [])
             with open(os.path.join(d, mc.SMOKE_DATA[0]), encoding="utf-8") as f:
@@ -431,6 +447,18 @@ class Generate(unittest.TestCase):
                     mc._migration(found, "x", stack, data["deploy"], data["state"], "101")
                     self.assertEqual(sum("deploy.mode: stays manual" in e for e in found), want, found)
                     self.assertEqual(len(found), want, found)
+
+    def test_docker_data(self):   # HOM-2123: ct101-op reads only what the generated file lists
+        with tree({".ai/modules/app": ("deploy/app/**", FULL)}) as d:
+            text, errs = mc.docker_data(d, mc.load(d)[0])
+            self.assertEqual(errs, [])
+            self.assertEqual(json.loads(text), {"files": ["/opt/app/stan/a.jsonl"], "probes": {"app": {
+                "kind": "dovecot", "container": "app-web-1", "users": "/opt/app/sekrety/u.passwd"}}})
+            with open(os.path.join(d, "deploy/app/manifest.json"), "w") as f:
+                f.write('{"ct": "109"}')
+            self.assertIn("only for a stack in CT 101", "\n".join(mc.docker_data(d, mc.load(d)[0])[1]))
+        with tree({".ai/modules/app": ("deploy/app/**", GOOD)}) as d:
+            self.assertEqual(json.loads(mc.docker_data(d, mc.load(d)[0])[0]), {"files": [], "probes": {}})
 
     def test_backup_data(self):   # HOM-1031
         other = ("deploy: {mode: auto}\nsmoke:\n  checks:\n    - {name: c, kind: containers}\n"

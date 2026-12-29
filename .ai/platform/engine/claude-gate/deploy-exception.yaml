@@ -1,0 +1,6 @@
+policy:
+  none: 'the gate decides which root commands agents may run, so pve-op refuses it in code and only the owner installs it'
+  deployed_by: 'the owner installs the files from the pve-op mirror of origin/main on pve as root, and copies claude-gate-check to the ASUS host; `ssh pve-op drift` reports a skipped install on pve'
+smoke:
+  stack: claude-gate
+rollback: .ai/platform/engine/claude-gate/kod/README.md

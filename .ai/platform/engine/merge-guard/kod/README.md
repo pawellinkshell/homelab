@@ -336,8 +336,8 @@ Dyspozytor wstrzymuje etapy Claude według konta domyślnego. Logi panelu:
 
 ## Test działania
 
-Stos `merge-guard` w `.ai/platform/services/smoke/kod/smoke.py` (kafelek „Testy działania”) ma dwa wiersze:
-`merge-guard.service` i `merge-guard-ui.service` (`systemctl is-active` w CT 103): ⏭️ bez pliku
+Stos `merge-guard` w `.ai/platform/services/smoke/kod/smoke.py` (kafelek „Testy działania”) ma trzy wiersze:
+`merge-guard.service`, `merge-guard-ui.service` i `merge-guard-rundy.service` (`systemctl is-active` w CT 103): ⏭️ bez pliku
 jednostki, ✅ `active`, ❌ zainstalowana i nie działa.
 
 ```bash
@@ -358,6 +358,20 @@ pct exec 103 -- systemctl daemon-reload
 Wycofanie zmiany kodu: revert na `main` (PR). Ręczne cofnięcie `main-ro` na poprzedni commit
 trzyma tylko do następnego uruchomienia timera `ct103-zadanie` (do 5 min) albo do następnego
 scalenia przez merge-guard.
+
+Kroki wycofania złej zmiany ([HOM-2018](https://linear.app/pawel-linkshell-homelab/issue/HOM-2018); przeczytane w jednostkach i kodzie, niewykonane na żywo):
+
+1. Włącz bezpiecznik `SHADOW_MODE=all` ([wyżej](#bezpiecznik-shadow_modeall)): merge-guard niczego
+   nie scala, a status dalej zapisuje.
+2. Scal PR z revertem. Gdy usługa działa, przy włączonym bezpieczniku sama go nie scali: po zielonym
+   statusie klasy A i B scala `automerge` z sesji, każdy inny PR właściciel. Gdy usługa nie działa,
+   PR nie dostanie statusu `merge-guard`: właściciel zdejmuje na chwilę regułę ochrony w
+   https://github.com/pawellinkshell/homelab/settings/branches, scala revert i przywraca regułę.
+3. Timer `ct103-zadanie` przestawia `main-ro` (do 5 min), a usługi same startują z cofniętym kodem.
+   Usługa zatrzymana (kod wyjścia 2) nie wstanie sama: `pct exec 103 -- systemctl restart merge-guard.service`.
+4. Jeśli zmiana dotyczyła pliku jednostki, właściciel instaluje poprzednią wersję
+   ([wyżej](#wdrożenie-kodu-w-ct-103)): revert na `main` nie zmienia kopii w `/etc/systemd/system`.
+5. Sprawdź „Test działania” i `/api/status`, potem wyłącz bezpiecznik.
 
 ## Sprzątanie etykiet obszar (raz, właściciel)
 

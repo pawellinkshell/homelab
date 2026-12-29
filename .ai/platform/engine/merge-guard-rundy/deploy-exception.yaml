@@ -1,0 +1,6 @@
+policy:
+  none: 'a root service that grants review rounds with the owner TOTP code: agents must not be able to deploy it'
+  deployed_by: 'the owner runs the root installer `zainstaluj` once in CT 103; merge-guard-rundy-sync.timer then installs new code from main daily'
+smoke:
+  stack: merge-guard
+rollback: .ai/platform/engine/merge-guard-rundy/kod/README.md
