@@ -367,6 +367,12 @@ class TestSelection(unittest.TestCase):
                 self.assertIn("always SKIPs", fails)
                 self.assertRegex(fails, "no smoke check and no such record|missing smoke check without such a record")
 
+    def test_exception_record_alone_runs_the_audit_tests(self):  # HOM-2092: the page is built from the records
+        for unit in ("platform/engine/raport", "modules/x", "infra/compute/x"):
+            types = {t["id"]: t for t in matrix.types_for(M, [f".ai/{unit}/deploy-exception.yaml"])}
+            self.assertIn("audyt", types, unit)
+            self.assertIn("audyt-tests", types["audyt"]["behavioral"])
+
     def test_exclude_keep(self):  # HOM-869: exclude_keep wins over exclude, paths still needed
         m = {"types": [{"id": "t", "paths": ["a/*"], "exclude": ["a/b/*"], "exclude_keep": ["a/b/k/*"]}]}
         self.assertEqual([t["id"] for t in matrix.types_for(m, ["a/b/k/x"])], ["t"])
