@@ -31,6 +31,7 @@ Usage: eb_sync.py            daily loop (05:30 local time)
 import contextlib
 import datetime
 import fcntl
+import http.client
 import html
 import json
 import os
@@ -1371,6 +1372,27 @@ def safe_run(run_fn=None):
         return False
 
 
+FIREFLY_TRIES, FIREFLY_PAUSE = 90, 10  # 15 min: after a host restart Firefly starts later than this container
+FIREFLY_DOWN = "Firefly nie odpowiada"
+
+
+def wait_for_firefly():
+    for left in range(FIREFLY_TRIES - 1, -1, -1):
+        try:
+            with urllib.request.urlopen(FIREFLY + "/health", timeout=10):
+                return True
+        except (OSError, http.client.HTTPException):  # refused, unknown host, 5xx
+            if left:
+                time.sleep(FIREFLY_PAUSE)
+    return False
+
+
+def firefly_down():
+    """One error instead of one per bank. "ts" stays old, so the next start catches up again."""
+    log("BŁĄD: " + FIREFLY_DOWN + ", banki pobierze następny przebieg")
+    save_state(dict(load_state(), blad=FIREFLY_DOWN))
+
+
 def seconds_until_next_run(now):
     nxt = now.replace(hour=RUN_AT[0], minute=RUN_AT[1], second=0, microsecond=0)
     if nxt <= now:
@@ -1476,7 +1498,7 @@ def main_locked(argv):
     # After a long stop (more than a day without a run) catch up at once.
     if time.time() - (load_state().get("ts") or 0) > 86400:
         time.sleep(60)  # let the importer start
-        safe_run()
+        safe_run(None if wait_for_firefly() else firefly_down)
     while True:
         time.sleep(seconds_until_next_run(datetime.datetime.now()))
         safe_run()
