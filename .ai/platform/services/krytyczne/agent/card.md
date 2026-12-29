@@ -3,7 +3,7 @@ type: Module
 description: CT 109 krytyczne: Docker host for the panel, login, vault and WUD, independent of CT 101 (HOM-359).
 code_refs: [.ai/infra/compute/krytyczne/kod/**, .ai/platform/services/krytyczne/agent/events.yaml, .ai/platform/services/krytyczne/agent/invariants.yaml, .ai/platform/services/krytyczne/agent/agent.yaml]
 docs: [.ai/infra/compute/krytyczne/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-29T02:45:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-29T02:28:17Z}
 stale_after: "2027-02-18"
 ---
 # CT 109 krytyczne (service card)

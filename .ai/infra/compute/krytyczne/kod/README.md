@@ -60,7 +60,7 @@ Najpierw cofnij zmianę w repo (`git revert`, PR, scalenie), potem przywróć ty
 
 | Co się zmieniło | Jak wycofać |
 |---|---|
-| Stos na CT 109 (panel, logowanie, WUD) | `ssh pve-op app-rollback <stos>`, do 24 h od wdrożenia; Vaultwarden: [jego README](../../../../platform/services/vaultwarden/kod/README.md) |
+| Stos na CT 109 (panel, logowanie, WUD) | `ssh pve-op app-rollback <stos>`, do 24 h od wdrożenia; Vaultwarden właściciel wycofuje ręcznie, z kopii `.bak-pr<n>` ([aktualizacje](../../../../platform/standards/updates/kod/README.md)) |
 | Konfiguracja aktualizacji | `ssh pve-op deploy-rollback unattended-upgrades` (cofa ją na wszystkich celach) |
 | `panel-3000.service`, `panel-3001.service` | Właściciel: polecenia z „Zmiany” i „Reguła panelu „Dom””, które wgrywają plik z `main`, potem `pct exec 109 -- systemctl restart panel-3000` (albo `panel-3001`). Samo zdjęcie reguły: `pct exec 109 -- systemctl disable --now panel-3000` (albo `panel-3001`); port jest wtedy otwarty dla całej sieci LAN |
 | Pliki z `ct/setup.sh` (Docker, konto `claude`, SSH) | Polecenia niżej |

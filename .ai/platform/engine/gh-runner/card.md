@@ -4,7 +4,7 @@ description: CT 105 `gh-runner` (192.168.51.17): the one self-hosted GitHub Acti
 domain: agent-factory
 code_refs: [.ai/platform/engine/gh-runner/kod/**, .ai/platform/engine/gh-runner/agent/events.yaml, .ai/platform/engine/gh-runner/agent/invariants.yaml, .ai/platform/engine/gh-runner/agent/agent.yaml]
 docs: [.ai/platform/engine/gh-runner/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-29T02:45:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-29T02:28:17Z}
 stale_after: "2027-03-04"
 ---
 # CT 105 `gh-runner` (GitHub Actions runner, engine part gh-runner)
