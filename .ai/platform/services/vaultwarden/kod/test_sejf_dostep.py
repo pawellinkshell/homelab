@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Tests for .ai/platform/services/vaultwarden/kod/sejf-dostep (HOM-134). No network: evaluate() and check_files() only."""
+"""Tests for .ai/platform/services/vaultwarden/kod/sejf-dostep (HOM-134). No network: urlopen is mocked."""
 import importlib.machinery
 import importlib.util
+import io
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 _loader = importlib.machinery.SourceFileLoader("sejf_dostep", os.path.join(HERE, "sejf-dostep"))
@@ -94,6 +96,14 @@ class Evaluate(unittest.TestCase):
         ok, lines = sd.evaluate(sync(ciphers=[]))
         self.assertTrue(ok)
         self.assertIn("UWAGA: kolekcja jest pusta", lines)
+
+
+class Login(unittest.TestCase):
+    def test_sends_client_version(self):
+        with mock.patch.object(sd.urllib.request, "urlopen", return_value=io.BytesIO(b'{"access_token": "t"}')) as m:
+            self.assertEqual(sd.login("http://sejf", "user.x", "s"), "t")
+        # urllib stores header names capitalized
+        self.assertRegex(m.call_args.args[0].get_header("Bitwarden-client-version") or "", r"^\d+\.\d+\.\d+$")
 
 
 class Files(unittest.TestCase):

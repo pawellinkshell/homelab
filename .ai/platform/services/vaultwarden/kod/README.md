@@ -176,6 +176,8 @@ Kolejność (wykonuje agent, kroki właściciela są w prośbie „Dla właścic
 3. CT 104: `.ai/platform/services/vaultwarden/kod/tunel-ct104` na `pve` jako root (klucz tunelu, wpis z ograniczeniem w CT 109, test `/alive`).
 4. Sprawdzenie: `.ai/platform/services/vaultwarden/kod/sejf-dostep --tunel krytyczne` w CT 103 kończy się „OK: dostęp agenta zgodny z projektem”.
 
+Po każdej aktualizacji Vaultwardena powtórz sprawdzenie z punktu 4. Od wersji 1.38.0 serwer odrzuca logowanie bez nagłówka `Bitwarden-Client-Version` (błąd `version_header_missing`); skrypty agentów wysyłają go od [HOM-2084](https://linear.app/pawel-linkshell-homelab/issue/HOM-2084). Nie przełączaj kont agentów na szyfrowanie V2: `sekret` go nie odczyta.
+
 <a id="sejf-awaryjnie"></a>
 
 ## Sejf: kopia i dostęp awaryjny
