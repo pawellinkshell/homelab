@@ -129,6 +129,7 @@ TEST_WAZNY = 3 * 3600             # s: an older passed test makes /zdrowie red a
 PASS_INTERVAL = 600               # HOM-2102: s from the end of one pass of `terminy` to the next (TERMINY_CO_ILE)
 PASS_LATE = 1800                  # s after the expected start; a pass may read several scans and documents
 PASS_RUNNING = "właśnie trwa albo zaraz się zacznie"   # the same words in countdown.js
+BALANCE_MAX_AGE = 3600            # HOM-2103: s; the group summary is written about every 10 minutes
 RECONCILIATION_HOUR = 6           # local time: after the bank pull (05:30), before the phone report (07:00)
 RECONCILIATION_MAX_AGE = 36 * 3600   # s; the same limit in odsiew.py of poczta
 TEST_ZDJECIE = "test-paragony-0000000000000000.png"
@@ -1846,6 +1847,30 @@ def pass_status(now=None):
     return out + f"<p class=m>Ostatnie czytanie nowych skanów: {when}. Następny przebieg {following}.</p>"
 
 
+def balance_status(now=None):
+    """Who owes whom in every Spliit group, from the last background read (`grupy_do_stanu`): the list
+    opens without asking Spliit. An old or failed read gives a warning, never an amount."""
+    now = time.time() if now is None else now
+    try:
+        with open(os.path.join(STAN, "spliit.json"), encoding="utf-8") as f:
+            state = json.load(f)
+        when = f"{datetime.datetime.fromtimestamp(state['ts']):%d.%m.%Y %H:%M}"
+        problems = [g["blad"] for g in state["grupy"] if g.get("blad")] + ([] if state["ok"] else [state["blad"]])
+        lines = []
+        for g in state["grupy"]:
+            if not g.get("blad"):
+                debts = ", ".join(f"{d['od']} → {d['do']} {zl(d['kwota'], g['waluta'])}" for d in g["splaty"])
+                lines.append(f"<p>{html.escape(g['nazwa'])}: <b>{html.escape(debts or 'rozliczone')}</b>"
+                             f"{' do oddania' if debts else ''} <small class=m>odczyt {when}</small></p>")
+        if not state["grupy"] and not problems:
+            raise ValueError("no groups")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError):
+        return "<p class=ost>Saldo Spliit: brak odczytu.</p>"
+    if now - state["ts"] > BALANCE_MAX_AGE:
+        return f"<p class=ost>Saldo Spliit: brak świeżego odczytu (ostatni {when}).</p>"
+    return "".join(lines) + "".join(f"<p class=ost>Saldo Spliit: {html.escape(str(b))}</p>" for b in problems)
+
+
 def tlo():
     """Background: contract test hourly, group summary every CO_ILE_GRUPY s, Firefly tags, bank
     amounts (HOM-1283) and currency corrections (HOM-532) every CO_ILE_FIREFLY s, reconciliation once a day."""
@@ -1909,19 +1934,28 @@ def linki(host):
     return {"paperless": PAPERLESS_TS if ts else PAPERLESS_LAN, "spliit": SPLIIT_PUBLICZNY if ts else SPLIIT_LAN}
 
 
-def strona_listy(db, dbp, host):
-    wiersze = []
+# HOM-2103: what a receipt on the list may wait for; the keys are the ?show= values
+KINDS = {"decide": "do decyzji", "correct": "kwota z banku czeka", "check": "do sprawdzenia",
+         "duplicate": "możliwy duplikat", "unsent": "niewysłane"}
+
+
+def strona_listy(db, dbp, host, only=None):
+    """only = a key of KINDS: just these receipts; the counts always cover the whole list."""
+    wiersze, counts = [], dict.fromkeys(KINDS, 0)
     cards = known_cards(db)
     twins, pdfs = possible_duplicates(dbp, db), pdf_receipts(dbp)
     for r in paragony(dbp, db):
         w, op = r["wyslane"], opcje(db, r["dokument"])
         amount = final_amount(r, paragon(dbp, r["dokument"])[1], op, known_bank_amount(db, r))
+        kinds = set()
         if w and w["stan"] == "wyslano":
             stan = f"w Spliit ({html.escape(zl(w['partnerka_gr'] or 0))} {html.escape(PARTNERKA)})"
             if w["kurs_zrodlo"] == "nbp-ready" or (amount["source"] == "bank" and amount["bank"] != amount["receipt"]
                                                    and w["amount_source"] in (None, "receipt")):
                 stan += ' <span class="ost">kwota z banku czeka</span>'
+                kinds.add("correct")
         else:
+            kinds |= {"unsent", "check"} if r["do_sprawdzenia"] else {"unsent"}   # a sent one was confirmed
             stan = '<span class="m">nie wysłany</span>'
         uwaga = ' <span class="ost" title="do sprawdzenia">⚠</span>' if r["do_sprawdzenia"] else ""
         questions = [amount_question(amount)] if amount["open"] and not (w and w["amount_source"] == "spliit") else []
@@ -1929,21 +1963,34 @@ def strona_listy(db, dbp, host):
         if state and state["overdue"] and not state["decided"]:
             questions.append(state["text"])
         if questions:
+            kinds.add("decide")
             uwaga += f' <span class="ost" title="{html.escape(" ".join(questions))}">do decyzji</span>'
         if r["dokument"] in twins:
+            kinds.add("duplicate")
             uwaga += ' <span class="ost">możliwy duplikat</span>'
         if r["dokument"] % KEY_STEP in pdfs:
             uwaga += f'<br><small class="m">{pdf_position(r["dokument"], pdfs[r["dokument"] % KEY_STEP])}</small>'
+        for kind in kinds:
+            counts[kind] += 1
+        if only and only not in kinds:
+            continue
         wiersze.append(
             f"<tr><td>{html.escape(data_paragonu(r).strftime('%d.%m.%Y'))}</td>"
             f"<td><a href='{PREFIX}/{r['dokument']}'>{html.escape(r['sklep'] or '?')}</a>{uwaga}</td>"
             f"<td class=k>{html.escape(zl(amount[amount['source']], amount['currency']))}</td><td class=k>{r['n']}</td><td>{stan}</td></tr>")
     tabela = ("<table><tr><th>Data</th><th>Sklep</th><th class=k>Suma</th><th class=k>Pozycje</th><th>Spliit</th></tr>"
-              + "".join(wiersze) + "</table>") if wiersze else "<p class=m>Brak odczytanych paragonów.</p>"
+              + "".join(wiersze) + "</table>") if wiersze else (
+                  f"<p class=m>{'Nie ma już takich paragonów.' if only else 'Brak odczytanych paragonów.'}</p>")
+    links = {k: f"<a href='{PREFIX}/?show={k}'>{KINDS[k]}: {n}</a>" for k, n in counts.items() if n}
+    unsent = links.pop("unsent", "")
+    todo = ("<p>" + ("Czeka na Ciebie: " + " · ".join(links.values()) if links else "Nic nie czeka na Twoją decyzję.")
+            + (f" <span class=m>Poza tym {unsent}</span>" if unsent else "") + "</p>")
+    if only:
+        tabela = f"<h2>Tylko: {KINDS[only]}</h2><p><a href='{PREFIX}/'>Pokaż wszystkie</a></p>" + tabela
     return strona("Paragony", "<h1>Paragony</h1><p class=m>Wybierz paragon, zaznacz pozycje wspólne z "
                   f"{html.escape(PARTNERKA)} i wyślij do Spliit. <a href='{PREFIX}/miesiac'>Podsumowanie miesiąca →</a>"
                   f" <a href='{PREFIX}/rozliczenia'>Rozliczenia →</a></p>"
-                  + pass_status() + reconciliation_status() + tabela + stan_kontraktu(), "countdown.js")
+                  + balance_status() + todo + pass_status() + reconciliation_status() + tabela + stan_kontraktu(), "countdown.js")
 
 
 def strona_paragonu(db, dbp, doc_id, host, opener=urllib.request.urlopen):
@@ -2206,7 +2253,8 @@ class Obsluga(BaseHTTPRequestHandler):
             db, dbp = baza(), baza_paragonow()
             try:
                 if p == "/":
-                    return self.odpowiedz(200, strona_listy(db, dbp, host))
+                    only = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("show", [""])[0]
+                    return self.odpowiedz(200, strona_listy(db, dbp, host, only if only in KINDS else None))
                 if p == "/rozliczenia":
                     return self.odpowiedz(200, settlements_page(db, host))
                 if p == "/miesiac":
