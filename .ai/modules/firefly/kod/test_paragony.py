@@ -214,6 +214,8 @@ class Baza(unittest.TestCase):
         w.close()
         self.dbp = p.baza_paragonow(sciezka)
         self.db = p.baza(os.path.join(p.STAN, "podzial.sqlite"))
+        for key in (590, 599, 700):                      # payer confirmed; class Payer covers the choice
+            p.zapisz_opcje(self.db, key, {"payer": "owner"})
         self.addCleanup(self.dbp.close)
         self.addCleanup(self.db.close)
         with open(os.path.join(p.ZDJECIA, "590.jpg"), "wb") as f:
@@ -835,6 +837,117 @@ class Kaucja(Baza):
         self.assertEqual(p.obowiazujaca(self.rec, p.opcje(self.db, 700))["firefly_tx"], "77")
         p.zapisz_opcje(self.db, 700, {"platnosc": "gotowka"})
         self.assertIsNone(p.obowiazujaca(self.rec, p.opcje(self.db, 700))["firefly_tx"])
+
+
+class Payer(Baza):
+    """HOM-1248: the page shows how the receipt was paid and suggests who paid; the owner confirms."""
+
+    def setUp(self):
+        super().setUp()
+        self.db.execute("DELETE FROM opcje")
+        self.db.commit()
+        self.store = self.dbp.execute("PRAGMA database_list").fetchone()[2]
+        with sqlite3.connect(self.store) as w:
+            w.execute("ALTER TABLE paragony ADD COLUMN platnosc TEXT")
+            w.execute("ALTER TABLE paragony ADD COLUMN card_last4 TEXT")
+
+    def paid(self, kind, last4="", tx=None):
+        with sqlite3.connect(self.store) as w:
+            w.execute("UPDATE paragony SET platnosc = ?, card_last4 = ?, firefly_tx = ? WHERE dokument = 590", (kind, last4, tx))
+        return p.paragon(self.dbp, 590)[0]
+
+    def page(self):
+        text = p.strona_paragonu(self.db, self.dbp, 590, "x")
+        return text, json.loads(text.split("id=dane>")[1].split("</script>")[0])
+
+    def suggest(self, rec, day="2026-12-20", **kwargs):
+        return p.suggest_payer(rec, p.known_cards(self.db), datetime.date.fromisoformat(day), **kwargs)
+
+    def send(self):
+        return p.wyslij(590, self.db, self.dbp, self.spliit)
+
+    def test_a1_cash_without_transaction_suggests_owner_to_confirm(self):
+        self.paid("gotówka")
+        text, data = self.page()
+        self.assertIn("Płatność: gotówka (z paragonu)", text)
+        self.assertEqual((data["suggestion"]["payer"], data["opcje"]["payer"]), ("owner", None))
+        with self.assertRaisesRegex(p.Blad, "kto zapłacił"):            # a suggestion is not a choice
+            self.send()
+        self.assertEqual(self.spliit.wydatki, {})
+        p.zapisz_opcje(self.db, 590, {"payer": "owner"})
+        self.assertEqual(self.send()["wynik"], "utworzono")
+
+    def test_a2_partner_card_suggests_partner_without_discrepancy(self):
+        rec = self.paid("karta", "4321")
+        self.assertIsNone(self.suggest(rec)["payer"])                   # unknown card after the grace period
+        p.remember_card(self.db, rec, "partner")
+        self.assertEqual((self.suggest(rec)["payer"], self.suggest(rec)["discrepancy"]), ("partner", False))
+        self.assertNotIn("brak transakcji", p.strona_listy(self.db, self.dbp, "x"))
+
+    def test_a3_cash_with_bank_transaction_needs_a_choice(self):
+        self.paid("gotówka", tx="77")
+        _, data = self.page()
+        self.assertIsNone(data["suggestion"]["payer"])
+        self.assertIn("gotówka", data["suggestion"]["text"])
+        self.assertIn("transakcja z konta", data["suggestion"]["text"])
+        p.zapisz_opcje(self.db, 590, {"platnosc": "gotowka"})
+        with self.assertRaisesRegex(p.Blad, "kto zapłacił"):
+            self.send()
+        p.zapisz_opcje(self.db, 590, {"platnosc": None, "payer": "partner"})   # enough: the link is not this receipt
+        self.assertIsNone(self.send()["firefly_tag"])
+
+    def test_missing_transaction_is_a_discrepancy_only_for_the_owners_card_after_grace(self):
+        rec = self.paid("karta", "1111")
+        p.remember_card(self.db, rec, "owner")
+        self.assertFalse(self.suggest(rec, "2026-11-23")["discrepancy"])    # receipt day 16.11 + 7
+        self.assertTrue(self.suggest(rec, "2026-11-24")["discrepancy"])
+        for kind in ("gotówka", "BLIK", "przelew", "nieznana"):
+            self.assertFalse(self.suggest(self.paid(kind))["discrepancy"], kind)
+
+    def test_linked_transaction_suggests_owner_unless_facts_disagree(self):
+        rec = self.paid("karta", "4321", "77")
+        self.assertEqual(self.suggest(rec)["payer"], "owner")
+        self.assertIsNone(self.suggest(rec, shared=True)["payer"])
+        self.assertIsNone(self.suggest(rec, shared=None)["payer"])
+        p.remember_card(self.db, rec, "partner")
+        self.assertIsNone(self.suggest(rec)["payer"])
+
+    def test_shared_account_from_firefly(self):
+        rec = self.paid("karta", tx="77")
+        self.assertFalse(p.on_shared_account(rec, None))                    # no list: Firefly is not asked
+        def answer(path, opener=None):
+            return {"data": {"attributes": {"transactions": [{"source_id": "5"}]}}}
+        for accounts, reply, expected in (({"5"}, answer, True), ({"6"}, answer, False),
+                                          ({"5"}, unittest.mock.Mock(side_effect=OSError), None)):
+            with unittest.mock.patch.object(p, "SHARED_ACCOUNTS", accounts), unittest.mock.patch.object(p, "firefly", reply):
+                self.assertIs(p.on_shared_account(rec), expected)
+
+    def test_partner_as_payer_goes_to_spliit(self):
+        p.zapisz_opcje(self.db, 590, {"payer": "partner"})
+        form = []
+        save = p.zapisz_wydatek
+        with unittest.mock.patch.object(p, "zapisz_wydatek", lambda g, e, v, o: form.append(v) or save(g, e, v, o)):
+            w = self.send()
+        self.assertEqual(form[0]["paidBy"], "pw")
+        self.assertIn("płaci Martyna", form[0]["notes"])
+        self.assertEqual(w["podzial"]["ja"] + w["podzial"]["partnerka"], 1400)
+
+    def test_rounding_remainder_stays_with_the_payer(self):
+        items = [poz(1, 1001)]
+        for payer, owner in ((None, 501), ("owner", 501), ("partner", 500)):
+            self.assertEqual(p.podzial({"suma_gr": 1001}, items, {1: "w"}, payer=payer)["ja"], owner)
+
+    def test_old_store_gets_payer_column_and_bad_payer_refused(self):
+        path = os.path.join(self.dir.name, "old.sqlite")
+        with sqlite3.connect(path) as w:
+            w.execute("CREATE TABLE opcje (dokument INTEGER PRIMARY KEY, korekta_gr INTEGER NOT NULL DEFAULT 0,"
+                      " korekta_opis TEXT, platnosc TEXT)")
+            w.execute("INSERT INTO opcje VALUES (1, -200, 'x', 'konto')")
+        db = p.baza(path)
+        self.addCleanup(db.close)
+        self.assertEqual(p.opcje(db, 1), {"korekta": -200, "opis": "x", "platnosc": "konto", "payer": None})
+        with self.assertRaises(p.Blad):
+            p.sprawdz_opcje({"payer": "ja"})
 
 
 if __name__ == "__main__":
