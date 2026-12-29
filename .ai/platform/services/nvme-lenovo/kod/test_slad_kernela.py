@@ -25,6 +25,14 @@ class SladKernela(unittest.TestCase):
             self.assertEqual(os.path.getsize(path), 0)
             self.assertEqual(os.path.getsize(path + ".1"), 10)
 
+    def test_unit_and_script_use_the_same_mounted_disk(self):
+        # /mnt/crucial is the only mounted disk of pve besides the system NVMe (HOM-2120)
+        with open(os.path.join(HERE, "slad-kernela.service"), encoding="utf-8") as f:
+            unit = f.read().splitlines()
+        self.assertEqual(slad.MOUNT, "/mnt/crucial")
+        self.assertIn("RequiresMountsFor=" + slad.MOUNT, unit)
+        self.assertIn("ReadWritePaths=" + slad.MOUNT, unit)
+
 
 if __name__ == "__main__":
     unittest.main()
