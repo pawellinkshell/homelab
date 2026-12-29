@@ -411,6 +411,12 @@ class NeverInstalled(unittest.TestCase):  # HOM-1379
                   "ledger/kod/silnik.py"):  # an installed copy, an unlisted file, a listed name in another unit
             self.assertEqual(label(e + "tokens/kod/task-cost", e + p), {"do-wdrożenia"}, p)
 
+    def test_node_update_run_from_the_checkout_does_not_hold_the_label(self):  # HOM-2117 A1
+        path = ".ai/infra/compute/claude/kod/node-update"  # ct103-zadanie@node-update runs main-ro's copy
+        self.assertTrue((HERE.parents[4] / path).is_file())
+        pr = {"state": "MERGED", "headRefOid": SHA, "labels": [{"name": "do-wdrożenia"}]}
+        self.assertEqual(pe.desired(pr, [f(path)], [], []).get("wdrozenie", {"do-wdrożenia"}), set())
+
     def test_hand_copied_file_outside_the_manifest_still_waits(self):  # HOM-2021 A2
         pr = {"state": "MERGED", "headRefOid": SHA, "labels": [{"name": "do-wdrożenia"}]}
         ok = {"components": [{"name": "pr-flow", "state": "ok"}]}
