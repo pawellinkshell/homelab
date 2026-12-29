@@ -4,7 +4,7 @@ description: Engine part checks - the repo checks `run_checks.py` runs per the v
 domain: agent-factory
 code_refs: [.ai/platform/engine/checks/kod/**]
 docs: [.ai/platform/engine/pr-flow/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-26T23:26:18Z}
+generated: {by: claude-code/homelab, at: 2026-12-29T18:23:06Z}
 stale_after: "2027-03-20"
 ---
 # Engine part: checks (repo checks)
@@ -15,6 +15,7 @@ Part of [engine](../card.md). Detail stays in card [verifiability](../../../okf/
 - `kod/run_checks.py` runs the oracles `.ai/verifiability-matrix.json` gives the changed files; `--all` runs every one. [`kod/run_checks.py`; `kod/matrix.py`]
 - Form rules of commits and PR bodies are data in `kod/forma.json`, read by `kod/check_forma.py` and the `commit-msg` hook. [`kod/check_forma.py`; `kod/hooks/commit-msg`]
 - `kod/check_isolation.py` (HOM-1987, type `any`): no module reaches into another one, and infra, smoke, homepage and metryki name no concrete module. Known violations: `kod/isolation_known.json` (`{file: {rule: [target]}}`, class C, only shrinks); a fixed violation whose entry stays fails too. The generated `PUBLISHED` block of metryki's `stan.py` may name modules only while it equals the output of `published.py`; a block that differs fails and no entry waives it (HOM-1996). [`kod/check_isolation.py`]
+- `kod/check_manifests.py` (type `app-stack`) validates every pve-op manifest and keeps each `COPIES` group byte-identical: a file shared by stacks has one copy per stack folder, and the modules do not name each other's copies (HOM-2121). [`kod/check_manifests.py`]
 - `kod/check_okf.py` also measures the start context of every module agent (the `kontekst` block, at most 16384 characters and 8000 est_tokens) and the form of its `DEPLOY.md` and, for a module with an own agent, `AGENT.md`; unconverted files: `kod/leaf_known.json` (only shrinks). `kod/check_skills.py` lints `.claude/skills` and `.ai/modules/*/skills`; known errors: `kod/skills_znane.json` (HOM-1989). [`kod/check_okf.py` `leaf_sizes`, `leaf_format`; `kod/check_skills.py` `lint_repo`]
 - `kod/public_text.py` (HOM-2029) finds amounts, bank accounts (mod 97) and contract numbers in text bound for the public GitHub; it returns kind and line, never the match. PR writers refuse; `pr-review`, merge-guard and `renowacja.py` post a notice and keep the header and markers. `services/smoke/kod/public_text.py` is a byte copy. [`kod/public_text.py`; kod/README.md]
 - `kod/check_secrets.py` (type `any`): the registry of secret paths and, since HOM-691, secret values in added lines and `*.example` files, with rules from the merge base; detail in card [secrets](../../../okf/secrets.md). [`kod/check_secrets.py`]

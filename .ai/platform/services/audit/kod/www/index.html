@@ -4388,6 +4388,25 @@ const DATA = {
    "days": null
   },
   {
+   "id": "ct103-linear-token.timer",
+   "name": "Token aplikacji Linear dla agentów",
+   "area": "sesje-agentow",
+   "kind": "auto",
+   "host": "CT 103",
+   "source": ".ai/infra/compute/claude/kod/ct103-linear-token.timer",
+   "dur": 15,
+   "when": "pon 06:20",
+   "at": [
+    [
+     6,
+     20
+    ]
+   ],
+   "days": [
+    0
+   ]
+  },
+  {
    "id": "ct103-macierz-replay.timer",
    "name": "Nocna powtórka macierzy z 14 dni (kafelek)",
    "area": "sesje-agentow",
@@ -4471,6 +4490,17 @@ const DATA = {
     ]
    ],
    "days": null
+  },
+  {
+   "id": "ct103-owner-digest.timer",
+   "name": "Właściciel: zbiorcze powiadomienie o PR klasy C",
+   "area": "sesje-agentow",
+   "kind": "auto",
+   "host": "CT 103",
+   "source": ".ai/infra/compute/claude/kod/ct103-owner-digest.timer",
+   "dur": 15,
+   "when": "*-*-* 08,18:00:00",
+   "unparsed": true
   },
   {
    "id": "ct103-owner-inbox.timer",
@@ -5364,6 +5394,15 @@ const DATA = {
     "nightly-backup",
     "kopie nocne",
     true,
+    "pve-op deploy (pve)",
+    "vzdump nocny",
+    "—",
+    "—"
+   ],
+   [
+    "nvme-lenovo",
+    "",
+    false,
     "pve-op deploy (pve)",
     "vzdump nocny",
     "—",
@@ -6344,6 +6383,11 @@ const DATA = {
    "name": "krytyczne",
    "path": "../platform/services/krytyczne/agent/card.md",
    "desc": "CT 109 krytyczne: Docker host for the panel, login, vault and WUD, independent of CT 101 (HOM-359)."
+  },
+  {
+   "name": "nvme-lenovo",
+   "path": "../platform/services/nvme-lenovo/agent/card.md",
+   "desc": "nvme-lenovo on pve: no power saving on the system NVMe, and the kernel log mirrored to the Crucial USB disk so it survives the loss of that disk."
   },
   {
    "name": "pve-op",

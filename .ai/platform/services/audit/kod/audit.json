@@ -4320,6 +4320,11 @@
    "area": "sesje-agentow",
    "host": "CT 103"
   },
+  "ct103-owner-digest.timer": {
+   "name": "Właściciel: zbiorcze powiadomienie o PR klasy C",
+   "area": "sesje-agentow",
+   "host": "CT 103"
+  },
   "ct103-metryki.timer": {
    "name": "Metryki fabryki: tydzień do P-HOM-16",
    "area": "sesje-agentow",
@@ -4352,6 +4357,11 @@
   },
   "ct103-tokeny-claude.timer": {
    "name": "Tokeny Claude z sejfu do usług CT 101",
+   "area": "sesje-agentow",
+   "host": "CT 103"
+  },
+  "ct103-linear-token.timer": {
+   "name": "Token aplikacji Linear dla agentów",
    "area": "sesje-agentow",
    "host": "CT 103"
   }
