@@ -30,6 +30,10 @@ overwritten or accepted only by the owner's decision (HOM-1234). The Spliit grou
 A receipt with any shared or partner item gets the Firefly tag „wspólne z partnerką” on its
 linked transaction (from the receipt step's Firefly link), now or once the link appears.
 
+Amount (HOM-1283): with a linked transaction the final total is the bank's (final_split). A
+difference above BANK_DIFF_MAX is „Do decyzji”: nothing is sent until the owner picks the bank's
+amount or the receipt's.
+
 Contract test (`paragony.py kontrakt`, also hourly in the service): in a separate test group
 (`test=` in the secret) create, read, update, read, delete an expense with a document, and load
 the test photo through /_next/image. The result is /stan/kontrakt.json; /zdrowie answers 200
@@ -89,6 +93,7 @@ KURS_SZACOWANY = "kurs-szacowany"
 NBP = "https://api.nbp.pl/api/exchangerates/rates/a/{kod}/{od}/{do}/?format=json"
 GRANICA_NBP = decimal.Decimal("0.10")   # a PLN payment without foreign fields: at most ±10% off NBP
 KOREKTA_DNI = 45                  # days after the receipt date that korekty_walut keeps looking
+BANK_DIFF_MAX = 100               # HOM-1283: hundredths of the receipt currency; above it the owner decides
 RABATY = "rabaty i kupony"        # category of receipt-wide discounts (paragon_odczyt.DISCOUNTS)
 WYBORY = ("w", "j", "k")          # wspólne, tylko ja, tylko partnerka
 DOMYSLNY = "w"
@@ -144,17 +149,26 @@ CREATE TABLE IF NOT EXISTS payers (
   dokument INTEGER PRIMARY KEY, payer TEXT);  -- owner | partner; no row or NULL = not confirmed
 CREATE TABLE IF NOT EXISTS cards (     -- HOM-1248: whose card, from the last confirmed payer
   last4 TEXT PRIMARY KEY, payer TEXT NOT NULL, changed TEXT NOT NULL);
+-- HOM-1283, grosze of the receipt currency: the last amount read from Firefly (valid only for this tx;
+-- NULL = it gives none) and the owner's choice (valid only while both amounts are the same)
+CREATE TABLE IF NOT EXISTS bank_amounts (
+  dokument INTEGER PRIMARY KEY, tx TEXT NOT NULL, bank_gr INTEGER);
+CREATE TABLE IF NOT EXISTS amount_choices (
+  dokument INTEGER PRIMARY KEY, choice TEXT NOT NULL, bank_gr INTEGER NOT NULL, receipt_gr INTEGER NOT NULL);
 """
 # Columns added later; baza() adds the missing ones to an existing store.
 # HOM-532: NULL (same currency) | firefly | nbp | nbp-ready (bank amount known, the owner has not
 # sent it yet, HOM-1232) | nbp-final (no payment within KOREKTA_DNI)
 # HOM-1234: snapshot = JSON {"sent": the `wyslano` it belongs to, "state": amount_state() last written,
 # "accepted": the state in Spliit the owner accepted since (HOM-1233), if any}
-KOLUMNY = {"wyslane": {"kurs_zrodlo": "TEXT", "snapshot": "TEXT"}}
+# HOM-1283: amount_source = where the amount sent comes from: bank | receipt | nbp | spliit (accepted
+# there); NULL = sent by an older version
+KOLUMNY = {"wyslane": {"kurs_zrodlo": "TEXT", "snapshot": "TEXT", "amount_source": "TEXT"}}
 # A receipt key is the Paperless document id, + n * KEY_STEP for the next receipts of the same
 # document (HOM-1246; written by paragony_krok.py of the Paperless stack).
 KEY_STEP = 1_000_000
 blokada = threading.Lock()
+FIREFLY_ERRORS = (OSError, ValueError, KeyError, TypeError, decimal.InvalidOperation)   # URLError is an OSError
 poza_granica = set()              # (receipt, grosze) already logged as off the NBP bound
 
 
@@ -279,7 +293,8 @@ def zapisz_wybory(db, doc_id, pozycje, nowe):
 
 
 def sprawdz_opcje(nowe):
-    """The checked subset of {"korekta": {"gr", "opis"}, "platnosc", "payer"} from the page."""
+    """The checked subset of {"korekta": {"gr", "opis"}, "platnosc", "payer",
+    "amount": {"choice", "bank", "receipt"}} from the page."""
     out = {}
     if not isinstance(nowe, dict):
         raise Blad("Złe opcje.")
@@ -297,16 +312,25 @@ def sprawdz_opcje(nowe):
         if nowe["payer"] not in (*PAYERS, None):
             raise Blad("Zły wybór płatnika.")
         out["payer"] = nowe["payer"]
+    if "amount" in nowe:
+        a = nowe["amount"]
+        if (not isinstance(a, dict) or a.get("choice") not in ("bank", "receipt")
+                or type(a.get("bank")) is not int or type(a.get("receipt")) is not int):
+            raise Blad("Zły wybór kwoty.")
+        out["amount"] = {k: a[k] for k in ("choice", "bank", "receipt")}
     return out
 
 
 def opcje(db, doc_id, nowe=None):
-    """{"korekta", "opis", "platnosc", "payer"} saved for a receipt, overridden by checked `nowe`."""
+    """{"korekta", "opis", "platnosc", "payer", "amount"} saved for a receipt, overridden by checked `nowe`."""
     r = db.execute("SELECT * FROM opcje WHERE dokument = ?", (doc_id,)).fetchone()
     out = {"korekta": r["korekta_gr"], "opis": r["korekta_opis"] or "", "platnosc": r["platnosc"]} if r else \
         {"korekta": 0, "opis": "", "platnosc": None}
     r = db.execute("SELECT payer FROM payers WHERE dokument = ?", (doc_id,)).fetchone()
     out["payer"] = r["payer"] if r else None
+    r = db.execute("SELECT choice, bank_gr bank, receipt_gr receipt FROM amount_choices WHERE dokument = ?",
+                   (doc_id,)).fetchone()
+    out["amount"] = dict(r) if r else None
     return dict(out, **sprawdz_opcje(nowe or {}))
 
 
@@ -315,6 +339,9 @@ def zapisz_opcje(db, doc_id, nowe):
     with db:
         db.execute("INSERT OR REPLACE INTO opcje VALUES (?,?,?,?)", (doc_id, op["korekta"], op["opis"], op["platnosc"]))
         db.execute("INSERT OR REPLACE INTO payers VALUES (?,?)", (doc_id, op["payer"]))
+        if op["amount"]:
+            db.execute("INSERT OR REPLACE INTO amount_choices VALUES (?,?,?,?)",
+                       (doc_id, *(op["amount"][k] for k in ("choice", "bank", "receipt"))))
     return op
 
 
@@ -405,6 +432,10 @@ def suggest_payer(rec, cards, today=None, shared=False):
 
 # --- split ----------------------------------------------------------------------------------
 
+def receipt_total(rec, items):
+    return rec.get("suma_gr") or sum(i["kwota_gr"] or 0 for i in items)
+
+
 def podzial(rec, pozycje, wyb, korekta=0, payer=None):
     """Amounts in grosze: {"kwota", "ja", "partnerka", "sumy": {w, j, k}, "rabat", "kaucja",
     "korekta", "paragon"}. paragon = the receipt total (sum of items when the total is missing);
@@ -418,7 +449,7 @@ def podzial(rec, pozycje, wyb, korekta=0, payer=None):
         sumy[wyb.get(p["nr"], DOMYSLNY)] += p["kwota_gr"] or 0
     kaucja = sumy.pop(POZA)
     baza_ = sum(sumy.values())
-    paragon_ = rec.get("suma_gr") or sum(p["kwota_gr"] or 0 for p in pozycje)
+    paragon_ = receipt_total(rec, pozycje)
     kwota = paragon_ - kaucja + korekta
     if baza_ <= 0 or kwota <= 0:
         raise Blad("Paragon bez kwoty do podziału.")
@@ -431,6 +462,36 @@ def podzial(rec, pozycje, wyb, korekta=0, payer=None):
         raise Blad(f"Nie umiem podzielić paragonu ({e}).")
     return {"kwota": kwota, "ja": udz["ja"], "partnerka": udz["partnerka"], "sumy": sumy,
             "rabat": kwota - korekta - baza_, "kaucja": kaucja, "korekta": korekta, "paragon": paragon_}
+
+
+def final_amount(rec, items, op, bank):
+    """Which total holds (HOM-1283): {"bank", "receipt", "currency", "source": bank | receipt, "open"}.
+    bank = what Firefly booked in the receipt currency, or None. open = the owner has to choose; until
+    then the receipt total is shown. A correction may already hold the difference, so with one any
+    difference is open."""
+    receipt = receipt_total(rec, items)
+    if not obowiazujaca(rec, op).get("firefly_tx"):
+        bank = None
+    source, open_, chosen = "bank" if bank is not None else "receipt", False, op.get("amount")
+    if bank not in (None, receipt):
+        if chosen and (chosen["bank"], chosen["receipt"]) == (bank, receipt):
+            source = chosen["choice"]
+        elif abs(bank - receipt) > BANK_DIFF_MAX or op["korekta"]:
+            source, open_ = "receipt", True
+    return {"bank": bank, "receipt": receipt, "currency": str(rec.get("waluta") or "PLN").upper(),
+            "source": source, "open": open_}
+
+
+def amount_question(amount):
+    return (f"Do decyzji: w Firefly {zl(amount['bank'], amount['currency'])}, "
+            f"na paragonie {zl(amount['receipt'], amount['currency'])}")
+
+
+def final_split(rec, items, choices, op, bank):
+    """podzial() of the total that holds, with final_amount() under "amount"."""
+    amount = final_amount(rec, items, op, bank)
+    split = podzial(dict(rec, suma_gr=amount[amount["source"]]), items, choices, op["korekta"], op["payer"])
+    return dict(split, amount=amount)
 
 
 def kategoria_spliit(pozycje):
@@ -468,6 +529,10 @@ def notatka(rec, pozycje, wyb, podz, ja, partnerka, url, waluta=None, opis="", p
                 else f"kurs średni NBP z {waluta['dzien']}, do poprawki po wyciągu")
         linie.insert(1, f"Waluta: {zl(waluta['originalAmount'], wal)} po kursie "
                         f"{waluta['conversionRate']:.4f} = {zl(podz['kwota'])} ({skad}).")
+    amount = podz.get("amount")
+    if amount and amount["bank"] not in (None, amount["receipt"]):
+        linie.append(f"Kwota z banku {zl(amount['bank'], wal)}, na paragonie {zl(amount['receipt'], wal)}: "
+                     f"rozliczona kwota {'z banku' if amount['source'] == 'bank' else 'z paragonu'}.")
     for kod, naglowek in (("w", "Wspólne (po połowie)"), ("k", f"Tylko {partnerka}"), ("j", f"Tylko {ja}")):
         lista = [p for p in pozycje if p["kategoria"] != RABATY and wyb.get(p["nr"], DOMYSLNY) == kod]
         if lista:
@@ -761,7 +826,7 @@ def partner_share(state, ona):
 
 
 def changed_lines(recorded, current, target, ja, ona, currency):
-    """Polish lines „field: sent, in Spliit, from the receipt” for every field that is not the same."""
+    """Polish lines „field: sent, in Spliit, to be sent” for every field that is not the same."""
     names = {ja["id"]: ja["name"], ona["id"]: ona["name"]}
     modes = {"BY_AMOUNT": "kwotami", "EVENLY": "po równo", "BY_PERCENTAGE": "procentami", "BY_SHARES": "udziałami"}
 
@@ -774,7 +839,7 @@ def changed_lines(recorded, current, target, ja, ona, currency):
                 "Podział": modes.get(state["splitMode"], state["splitMode"]),
                 "Zwrot pieniędzy": "tak" if state["isReimbursement"] else "nie"}
     sent, now, new = describe(recorded), describe(current), describe(target)
-    return [f"{k}: wysłane {sent[k]}, w Spliit {now[k]}, z paragonu {new[k]}"
+    return [f"{k}: wysłane {sent[k]}, w Spliit {now[k]}, do wysłania {new[k]}"
             for k in new if not sent[k] == now[k] == new[k]]
 
 
@@ -784,12 +849,12 @@ def accept_change(db, doc_id, w, recorded, current, ona):
     with db:
         if current is None:
             db.execute("UPDATE wyslane SET stan = 'nowy', kwota_gr = NULL, ja_gr = NULL, partnerka_gr = NULL,"
-                       " wyslano = NULL, blad = NULL, kurs_zrodlo = NULL, snapshot = NULL WHERE dokument = ?", (doc_id,))
+                       " wyslano = NULL, blad = NULL, kurs_zrodlo = NULL, snapshot = NULL, amount_source = NULL WHERE dokument = ?", (doc_id,))
             return {"wynik": "przyjęto", "kwota": None, "partner_share": None}
         kwota, share, sent = current["amount"], partner_share(current, ona), w["wyslano"] or teraz()
         # kurs_zrodlo NULL: the accepted amount is final, korekty_walut stops looking for the bank's one
         db.execute("UPDATE wyslane SET stan = 'wyslano', kwota_gr = ?, ja_gr = ?, partnerka_gr = ?, wyslano = ?,"
-                   " blad = NULL, kurs_zrodlo = NULL, snapshot = ? WHERE dokument = ?",
+                   " blad = NULL, kurs_zrodlo = NULL, snapshot = ?, amount_source = 'spliit' WHERE dokument = ?",
                    (kwota, kwota - share, share, sent, json.dumps({"sent": sent, "state": recorded, "accepted": current}), doc_id))
     return {"wynik": "przyjęto", "kwota": kwota, "partner_share": share}
 
@@ -803,6 +868,65 @@ def firefly(sciezka, metoda="GET", body=None, opener=urllib.request.urlopen):
                                           "Accept": "application/json", "Content-Type": "application/json"})
     with opener(req, timeout=TIMEOUT) as r:
         return json.loads(r.read() or b"{}")
+
+
+def bank_total(splits, currency):
+    """What the bank took, in grosze of `currency`: the sum over the splits of the booked amount, or of
+    the foreign one; None when a split has neither. A booked amount estimated by eb_sync (KURS_SZACOWANY)
+    is not the bank's; its foreign amount is."""
+    total = decimal.Decimal(0)
+    for t in splits:
+        if str(t.get("currency_code") or "").upper() == currency and KURS_SZACOWANY not in (t.get("tags") or []):
+            total += abs(decimal.Decimal(str(t["amount"])))
+        elif str(t.get("foreign_currency_code") or "").upper() == currency and t.get("foreign_amount"):
+            total += abs(decimal.Decimal(str(t["foreign_amount"])))
+        else:
+            return None
+    return int((total * 100).to_integral_value(decimal.ROUND_HALF_UP)) or None
+
+
+def linked_total(rec, opener=urllib.request.urlopen):
+    """bank_total() of the linked transaction, read now. A deleted transaction = HTTPError 404."""
+    data = firefly(f"transactions/{int(rec['firefly_tx'])}", opener=opener)["data"]
+    return bank_total(data["attributes"]["transactions"], str(rec.get("waluta") or "PLN").upper())
+
+
+def read_bank_amount(db, rec, opener=urllib.request.urlopen):
+    """linked_total(), remembered for the pages; None without a link or when the transaction is gone."""
+    if not rec.get("firefly_tx"):
+        return None
+    try:
+        bank = linked_total(rec, opener)
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            raise
+        bank = None
+    with db:
+        db.execute("INSERT OR REPLACE INTO bank_amounts VALUES (?,?,?)", (rec["dokument"], str(rec["firefly_tx"]), bank))
+    return bank
+
+
+def known_bank_amount(db, rec):
+    """The last amount read for the receipt's present link, or None."""
+    r = db.execute("SELECT bank_gr FROM bank_amounts WHERE dokument = ? AND tx = ?",
+                   (rec["dokument"], str(rec.get("firefly_tx")))).fetchone()
+    return r["bank_gr"] if r else None
+
+
+def refresh_bank_amounts(db, dbp, opener=urllib.request.urlopen, today=None):
+    """Bank amounts of linked receipts up to KOREKTA_DNI days old, for the list page. An older one is
+    read when its page is opened and before every send."""
+    today = today or datetime.date.today()
+    for r in dbp.execute("SELECT * FROM paragony WHERE czy_paragon = 1 AND firefly_tx IS NOT NULL").fetchall():
+        rec = dict(r)
+        if (today - data_paragonu(rec)).days > KOREKTA_DNI:
+            continue
+        try:
+            read_bank_amount(db, rec, opener)
+        except FIREFLY_ERRORS as e:
+            log(f"bank amount #{rec['dokument']}: {type(e).__name__}: {str(e)[:120]}")
+            if isinstance(e, OSError) and not isinstance(e, urllib.error.HTTPError):
+                return                  # Firefly is down: the next round tries again
 
 
 def oznacz_w_firefly(tx_id, opener=urllib.request.urlopen):
@@ -882,7 +1006,13 @@ def wyslij(doc_id, db, dbp, opener=urllib.request.urlopen, confirmed=None, decis
                 raise NeedsConfirmation(reasons)
         rec = obowiazujaca(rec, op)
         wyb = wybory(db, doc_id, poz)
-        podz = podzial(rec, poz, wyb, op["korekta"], op["payer"])
+        try:
+            bank = read_bank_amount(db, rec, opener)
+        except FIREFLY_ERRORS as e:
+            raise Blad(f"Nie mogę odczytać kwoty z banku w Firefly ({type(e).__name__}). Spróbuj za chwilę.")
+        podz = final_split(rec, poz, wyb, op, bank)
+        if podz["amount"]["open"]:
+            raise Blad(amount_question(podz["amount"]) + ". Wybierz, która kwota obowiązuje (gdy nie widać wyboru, odśwież stronę).")
         g = grupa(konf["grupa"], opener)
         waluta_ = sprawdz_walute(rec, g)
         waluta = None
@@ -918,9 +1048,10 @@ def wyslij(doc_id, db, dbp, opener=urllib.request.urlopen, confirmed=None, decis
         sent = teraz()
         with db:
             db.execute("UPDATE wyslane SET stan = 'wyslano', kwota_gr = ?, ja_gr = ?, partnerka_gr = ?, wyslano = ?,"
-                       " blad = NULL, kurs_zrodlo = ?, snapshot = ? WHERE dokument = ?",
+                       " blad = NULL, kurs_zrodlo = ?, snapshot = ?, amount_source = ? WHERE dokument = ?",
                        (podz["kwota"], podz["ja"], podz["partnerka"], sent, waluta and waluta["zrodlo"],
-                        json.dumps({"sent": sent, "state": target}), doc_id))
+                        json.dumps({"sent": sent, "state": target}),
+                        {"firefly": "bank", "nbp": "nbp"}[waluta["zrodlo"]] if waluta else podz["amount"]["source"], doc_id))
         try:
             saved = pobierz_wydatek(konf["grupa"], w["expense_id"], opener)
         except SpliitBlad as e:      # written, only not checked: the next send compares again
@@ -961,7 +1092,8 @@ def korekty_walut(db, dbp, opener=urllib.request.urlopen, dzis=None):
                 continue
             if not rec.get("firefly_tx"):
                 continue
-            kwota = podzial(rec, poz, wybory(db, r["dokument"], poz), op["korekta"])["paragon"]
+            amount = final_amount(rec, poz, op, known_bank_amount(db, rec))
+            kwota = amount[amount["source"]]
             if not kwota_z_firefly(rec["firefly_tx"], rec, kwota, opener):
                 continue
             with db:     # still nbp: the owner may have sent it since the SELECT
@@ -1245,8 +1377,8 @@ def reconciliation_status(now=None):
 
 
 def tlo():
-    """Background: contract test hourly, group summary every CO_ILE_GRUPY s, Firefly tags and
-    currency corrections (HOM-532) every CO_ILE_FIREFLY s, reconciliation once a day."""
+    """Background: contract test hourly, group summary every CO_ILE_GRUPY s, Firefly tags, bank
+    amounts (HOM-1283) and currency corrections (HOM-532) every CO_ILE_FIREFLY s, reconciliation once a day."""
     nastepny_test = nastepne_grupy = 0
     while True:
         if time.time() >= nastepny_test:
@@ -1259,6 +1391,7 @@ def tlo():
             db, dbp = baza(), baza_paragonow()
             try:
                 tagi_firefly(db, dbp)
+                refresh_bank_amounts(db, dbp)
                 korekty_walut(db, dbp)
             finally:
                 db.close()
@@ -1310,20 +1443,24 @@ def strona_listy(db, dbp, host):
     wiersze = []
     cards = known_cards(db)
     for r in paragony(dbp, db):
-        w = r["wyslane"]
+        w, op = r["wyslane"], opcje(db, r["dokument"])
+        amount = final_amount(r, paragon(dbp, r["dokument"])[1], op, known_bank_amount(db, r))
         if w and w["stan"] == "wyslano":
             stan = f"w Spliit ({html.escape(zl(w['partnerka_gr'] or 0))} {html.escape(PARTNERKA)})"
-            if w["kurs_zrodlo"] == "nbp-ready":
+            if w["kurs_zrodlo"] == "nbp-ready" or (amount["source"] == "bank" and amount["bank"] != amount["receipt"]
+                                                   and w["amount_source"] in (None, "receipt")):
                 stan += ' <span class="ost">kwota z banku czeka</span>'
         else:
             stan = '<span class="m">nie wysłany</span>'
         uwaga = ' <span class="ost" title="do sprawdzenia">⚠</span>' if r["do_sprawdzenia"] else ""
-        if suggest_payer(r, cards)["discrepancy"] and opcje(db, r["dokument"])["payer"] != "partner":
+        if amount["open"] and not (w and w["amount_source"] == "spliit"):
+            uwaga += f' <span class="ost" title="{html.escape(amount_question(amount))}">do decyzji</span>'
+        if suggest_payer(r, cards)["discrepancy"] and op["payer"] != "partner":
             uwaga += ' <span class="ost">brak transakcji</span>'
         wiersze.append(
             f"<tr><td>{html.escape(data_paragonu(r).strftime('%d.%m.%Y'))}</td>"
             f"<td><a href='{PREFIX}/{r['dokument']}'>{html.escape(r['sklep'] or '?')}</a>{uwaga}</td>"
-            f"<td class=k>{html.escape(zl(r['suma_gr'] or 0))}</td><td class=k>{r['n']}</td><td>{stan}</td></tr>")
+            f"<td class=k>{html.escape(zl(amount[amount['source']], amount['currency']))}</td><td class=k>{r['n']}</td><td>{stan}</td></tr>")
     tabela = ("<table><tr><th>Data</th><th>Sklep</th><th class=k>Suma</th><th class=k>Pozycje</th><th>Spliit</th></tr>"
               + "".join(wiersze) + "</table>") if wiersze else "<p class=m>Brak odczytanych paragonów.</p>"
     return strona("Paragony", "<h1>Paragony</h1><p class=m>Wybierz paragon, zaznacz pozycje wspólne z "
@@ -1331,7 +1468,7 @@ def strona_listy(db, dbp, host):
                   + reconciliation_status() + tabela + stan_kontraktu())
 
 
-def strona_paragonu(db, dbp, doc_id, host):
+def strona_paragonu(db, dbp, doc_id, host, opener=urllib.request.urlopen):
     rec, poz = paragon(dbp, doc_id)
     wyb = wybory(db, doc_id, poz)
     op = opcje(db, doc_id)
@@ -1346,7 +1483,12 @@ def strona_paragonu(db, dbp, doc_id, host):
             # A2: the page asks which payment holds while the choice is open, and keeps it changeable
             "sprzecznosc": gotowka_z_kontem(rec)}
     try:
-        dane["podzial"] = podzial(rec, poz, wyb, op["korekta"], op["payer"] or suggestion["payer"])
+        bank = read_bank_amount(db, rec, opener)
+    except FIREFLY_ERRORS as e:             # the page still opens, a send reads it again
+        log(f"bank amount #{doc_id}: {type(e).__name__}: {str(e)[:120]}")
+        bank = known_bank_amount(db, rec)
+    try:
+        dane["podzial"] = final_split(rec, poz, wyb, dict(op, payer=op["payer"] or suggestion["payer"]), bank)
     except Blad as e:
         dane["blad"] = str(e)
     powody = json.loads(rec.get("powody") or "[]")
@@ -1549,7 +1691,7 @@ class Obsluga(BaseHTTPRequestHandler):
             nowe = body.get("wybory") or {}
             if not isinstance(nowe, dict):
                 raise Blad("Zły wybór.")
-            nowe_op = {k: body[k] for k in ("korekta", "platnosc", "payer") if k in body}
+            nowe_op = {k: body[k] for k in ("korekta", "platnosc", "payer", "amount") if k in body}
             db, dbp = baza(), baza_paragonow()
             try:
                 rec, poz = paragon(dbp, doc_id)
@@ -1560,13 +1702,14 @@ class Obsluga(BaseHTTPRequestHandler):
                         if v in WYBORY or (v == POZA and int(k) in kaucje):
                             wyb[int(k)] = v
                     op = opcje(db, doc_id, nowe_op)
-                    return self.json_(200, {"podzial": podzial(rec, poz, wyb, op["korekta"], op["payer"])})
+                    return self.json_(200, {"podzial": final_split(rec, poz, wyb, op, known_bank_amount(db, rec))})
                 op = opcje(db, doc_id, nowe_op)     # checked before anything is saved
                 zapisz_wybory(db, doc_id, poz, nowe)
                 zapisz_opcje(db, doc_id, nowe_op)
                 remember_card(db, rec, nowe_op.get("payer"))
                 if co == "zapisz":
-                    return self.json_(200, {"podzial": podzial(rec, poz, wybory(db, doc_id, poz), op["korekta"], op["payer"])})
+                    return self.json_(200, {"podzial": final_split(rec, poz, wybory(db, doc_id, poz), op,
+                                                              known_bank_amount(db, rec))})
                 return self.json_(200, wyslij(doc_id, db, dbp, confirmed=body.get("confirmed"),
                                               decision=body.get("decision"), seen=body.get("seen")))
             finally:

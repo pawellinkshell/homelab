@@ -3,6 +3,8 @@
 // cash-or-bank choice when a cash receipt is linked to a bank transaction.
 // HOM-1248: who paid; the server's suggestion is preselected, saving or sending confirms it.
 // HOM-1234: amounts changed in Spliit since the last send: the difference and accept or overwrite.
+// HOM-1283: the bank's amount and the receipt's differ: which one holds; above the server's limit
+// nothing is chosen and „Do Spliit” refuses until the owner picks one.
 // The data comes embedded as JSON (#dane); every amount shown in the summary is computed by
 // the server (POST …/podglad), so the page and Spliit never disagree.
 "use strict";
@@ -13,10 +15,10 @@
   const wybory = {};
   const opcje = { korekta: { gr: dane.opcje.korekta, opis: dane.opcje.opis }, platnosc: dane.opcje.platnosc,
     payer: dane.opcje.payer || dane.suggestion.payer };
-  const zl = (gr) => {
+  const zl = (gr, currency) => {
     const z = gr < 0 ? "-" : "";
     gr = Math.abs(gr || 0);
-    return z + Math.floor(gr / 100) + "," + String(gr % 100).padStart(2, "0") + " zł";
+    return z + Math.floor(gr / 100) + "," + String(gr % 100).padStart(2, "0") + " " + (!currency || currency === "PLN" ? "zł" : currency);
   };
   const el = (tag, tekst, klasa) => {
     const e = document.createElement(tag);
@@ -117,14 +119,50 @@
       input.type = "radio";
       input.name = "platnosc";
       input.checked = opcje.platnosc === kod;
-      input.addEventListener("change", () => (opcje.platnosc = kod));
+      input.addEventListener("change", () => {
+        opcje.platnosc = kod;
+        wyslij("podglad");      // cash drops the bank amount
+      });
       label.append(input, el("span", napis));
       gr.append(label);
     }
     pPl.append(gr);
     opcjeDiv.append(pPl);
   }
+  const amountBox = el("div");
+  opcjeDiv.append(amountBox);
   tabela.after(opcjeDiv);
+
+  let amountShown = "";
+  function showAmount(a) {      // rebuilt only for other amounts, so a radio keeps the keyboard focus
+    const key = a && a.bank !== null && a.bank !== a.receipt ? a.bank + "/" + a.receipt : "";
+    if (key !== amountShown) {
+      amountShown = key;
+      amountBox.replaceChildren();
+      if (key) {
+        const question = el("p", "Kwota w Firefly i na paragonie się różni. Która obowiązuje? ");
+        const group = el("span", undefined, "w");
+        for (const [code, name] of [["bank", "z banku " + zl(a.bank, a.currency)], ["receipt", "z paragonu " + zl(a.receipt, a.currency)]]) {
+          const label = el("label");
+          const input = el("input");
+          input.type = "radio";
+          input.name = "amount";
+          input.value = code;
+          input.addEventListener("change", () => {
+            opcje.amount = { choice: code, bank: a.bank, receipt: a.receipt };
+            wyslij("podglad");
+          });
+          label.append(input, el("span", name));
+          group.append(label);
+        }
+        question.append(group);
+        amountBox.append(question);
+      }
+    }
+    if (!key) return;
+    amountBox.firstChild.className = a.open ? "ost" : "";
+    for (const input of amountBox.querySelectorAll("input")) input.checked = !a.open && input.value === a.source;
+  }
 
   const podsumowanie = document.getElementById("podsumowanie");
   const komunikat = document.getElementById("komunikat");
@@ -136,6 +174,7 @@
       podsumowanie.append(el("p", blad, "ost"));
       return;
     }
+    showAmount(podz.amount);
     const s = podz.sumy;
     podsumowanie.append(
       el("p", "Wspólne " + zl(s.w) + " · tylko ja " + zl(s.j) + " · tylko " + dane.partnerka + " " + zl(s.k) +
@@ -143,7 +182,8 @@
         (podz.kaucja ? " · kaucja poza podziałem " + zl(podz.kaucja) : "") +
         (podz.korekta ? " · korekta " + zl(podz.korekta) : "")),
       el("p", "Do rozliczenia " + zl(podz.kwota) + ": ja " + zl(podz.ja) + ", " + dane.partnerka + " " + zl(podz.partnerka) +
-        (opcje.payer ? " · płaci " + (opcje.payer === "partner" ? dane.partnerka : "ja") : "")));
+        (opcje.payer ? " · płaci " + (opcje.payer === "partner" ? dane.partnerka : "ja") : "") +
+        (podz.amount.open ? " · do decyzji: wybierz kwotę z banku albo z paragonu" : "")));
   }
 
   function stanWyslania(w) {
@@ -182,7 +222,7 @@
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json", "X-Paragony": "1" },
-        body: JSON.stringify({ wybory, korekta: opcje.korekta, payer: opcje.payer, ...(dane.sprzecznosc ? { platnosc: opcje.platnosc } : {}), confirmed, ...decision }),
+        body: JSON.stringify({ wybory, korekta: opcje.korekta, payer: opcje.payer, amount: opcje.amount, ...(dane.sprzecznosc ? { platnosc: opcje.platnosc } : {}), confirmed, ...decision }),
       });
       const d = await r.json().catch(() => ({ blad: "Zła odpowiedź serwera (" + r.status + ")." }));
       if (moj !== licznik && co === "podglad") return;
