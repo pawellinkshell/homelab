@@ -1,0 +1,22 @@
+# Lenovo system NVMe agent (HOM-2082). Class A (HOM-584): the agent merges it; its `mcp:` list narrows the session's MCP servers.
+service: nvme-lenovo
+kind: service
+domain: platform
+model: sonnet          # pinned (skill model-routing)
+effort: medium
+context:
+  - .ai/platform/services/nvme-lenovo/agent/card.md
+  - .ai/platform/services/nvme-lenovo/agent/generated.md
+  - .ai/domains/platform/domena.yaml
+workflows: [homelab-pr, pr-review]
+mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
+tools:
+  read: []
+  host:
+    - ssh pve-op deploy-diff nvme-lenovo
+    - ssh pve-op deploy nvme-lenovo
+    - ssh pve-op logs pve slad-kernela.service
+write_paths: [.ai/platform/services/nvme-lenovo/kod/**, .ai/platform/services/nvme-lenovo/agent/card.md, .ai/platform/services/nvme-lenovo/agent/generated.md]
+never:
+  - reboot the host
+  - log to the system NVMe
