@@ -30,8 +30,10 @@ The deterministic half of three spec-kit/OpenSpec patterns, outside the review p
    so every PR meets it in pr-review.
 5. Deploy command (HOM-749): a PR that changes a file (not `*.md`) under `deploy/<x>/` (or
    `.ai/modules/<x>/kod/`, HOM-1253) where x is a stack (`stosy`) or a component (`komponenty`) of `.ai/platform/engine/pr-flow/kod/klasy.json` names
-   `app-deploy <x>` or `deploy <x>` in its body (changed `test_*.py` files alone need no
-   command, HOM-784). The smoke test is the reviewer's call.
+   `app-deploy <x>`, `deploy <x>` or `wdroz.py <x>` in its body (changed `test_*.py` files alone need no
+   command, HOM-784). Only a file that the unit's `manifest.json` installs (`files[].src`, main's
+   and the PR's lines) counts, and only when its content changed; a unit without a manifest counts
+   whole (HOM-2038). The smoke test is the reviewer's call.
 6. Flags and exit codes in the card (HOM-749): a diff line adding `add_argument("--x")` or
    `exit N`/`sys.exit(N)`/`SystemExit(N)`/`die(N` (N ≥ 2; not in a
    comment, not only moved) to a file (not `test_*`) in some OKF card's `code_refs`, while
@@ -588,19 +590,63 @@ def delta_findings(texts, files, diff=None, card_texts=None):
 STACK_PATH = re.compile(r"(?:deploy/([A-Za-z0-9_.-]+)|\.ai/(?:modules|platform/engine|platform/services|infra/updates|infra/compute)/([A-Za-z0-9_.-]+)/kod)/")
 
 
-def deploy_findings(texts, files, klasy):
+WDROZ = r"(?<![\w-])wdroz\.py(?:\s+--[\w-]+)*\s+%s(?![\w-])"  # deploys stacks and components (HOM-2038)
+MANIFEST = "/manifest.json"
+MANIFEST_SRC = re.compile(r'"src"\s*:\s*"([^"]+)"')
+
+
+def stack_of(path):
+    m = STACK_PATH.match(path)
+    return m and (m.group(1) or m.group(2))
+
+
+def installed(manifests, diff):
+    """{unit: paths its manifest installs}: origin/main's manifests plus the manifest lines of the PR
+    (HOM-2038). A unit with no manifest in any root is absent."""
+    dirs = {d: set(srcs) for d, srcs in (manifests or {}).items()}
+    for old, new in re.findall(r"^rename from (.+)%s\nrename to (.+)%s$" % ((re.escape(MANIFEST),) * 2), diff or "", re.M):
+        dirs[new] = set(dirs.get(old, ()))
+    for path, (removed, added) in parse_diff(diff).items():
+        if path.endswith(MANIFEST):
+            srcs = dirs.setdefault(path[:-len(MANIFEST)], set())
+            srcs -= set(MANIFEST_SRC.findall("\n".join(removed)))
+            srcs |= set(MANIFEST_SRC.findall("\n".join(added)))
+    out = {}
+    for d, srcs in dirs.items():
+        out.setdefault(stack_of(d + "/"), set()).update(d + "/" + x for x in srcs)
+    return out
+
+
+def same_content(diff):
+    """Both paths of every pure move and the path of every mode-only change in a unified diff."""
+    out = set()
+    for part in re.split(r"^(?=diff --git )", diff or "", flags=re.M):
+        if not re.search(r"^(?:index |@@ |Binary files |new file |deleted file )", part, re.M):
+            out.update(re.findall(r"^rename (?:from|to) (.+)$", part, re.M)
+                       or re.findall(r"^diff --git a/(\S+) b/\1$", part, re.M))
+    return out
+
+
+def deploy_findings(texts, files, klasy, diff=None):
     """HOM-749: the PR body names the deploy command of a changed [apps] stack / [deploy]
-    component (klasy.json); changed `test_*.py` files alone need none (HOM-784). The smoke test
-    is the reviewer's call."""
+    component (klasy.json); changed `test_*.py` files alone need none (HOM-784), nor does a file
+    the unit's manifest does not install or one whose content is the same (HOM-2038). The smoke
+    test is the reviewer's call."""
     if not klasy:
         return []
+    listed, same = installed(klasy.get("manifesty"), diff), same_content(diff)
+    if diff is None:  # the PR's own manifest lines are unknown: that unit is checked without a manifest
+        for f in files:
+            if f.endswith(MANIFEST):
+                listed.pop(stack_of(f), None)
     body = re.sub(r"[`*]", "", "\n".join(texts))
     out, seen = [], set()
     for f in files:
         f = f.strip()
-        m = STACK_PATH.match(f)
-        name = m and (m.group(1) or m.group(2))
-        if not m or f.endswith(".md") or re.match(r"test_.*\.py$", os.path.basename(f)) or name in seen:
+        name = stack_of(f)
+        if not name or f.endswith(".md") or re.match(r"test_.*\.py$", os.path.basename(f)) or name in seen:
+            continue
+        if f in same or name in listed and f not in listed[name]:
             continue
         if name in (klasy.get("stosy") or []):
             kind, cmd, pat = "stack", "app-deploy", r"\bapp-deploy\s+%s(?![\w-])"
@@ -609,7 +655,7 @@ def deploy_findings(texts, files, klasy):
         else:
             continue
         seen.add(name)
-        if not re.search(pat % re.escape(name), body, re.I):
+        if not re.search(pat % re.escape(name) + "|" + WDROZ % re.escape(name), body, re.I):
             out.append("E: deploy command missing: PR changes %s %s but the body names no `%s %s`"
                        % (kind, name, cmd, name))
     return out
@@ -680,12 +726,26 @@ def repo_cards(root):
     return out
 
 
+def repo_manifests(root):
+    """{directory: [src]} of the deploy manifests in a checkout; an unreadable one is left out."""
+    out = {}
+    for p in glob.glob(os.path.join(root, ".ai/**/kod" + MANIFEST), recursive=True):
+        rel = os.path.relpath(p, root).replace(os.sep, "/")
+        try:
+            with open(p, encoding="utf-8") as f:
+                out[rel[:-len(MANIFEST)]] = [str(x["src"]) for x in json.load(f)["files"]]
+        except (OSError, ValueError, TypeError, KeyError) as e:
+            print("kryteria-dowody: manifest %s skipped: %s" % (rel, e), file=sys.stderr)
+    return out
+
+
 def load_repo(root):
-    """klasy.json and OKF cards of a checkout; a missing part is None (its check skips)."""
+    """klasy.json (with the deploy manifests under `manifesty`) and OKF cards of a checkout; a
+    missing part is None (its check skips). Always a pair: a pr-review of another revision unpacks it."""
     path = os.path.join(root, ".ai/platform/engine/pr-flow/kod/klasy.json")
     try:
         with open(path, encoding="utf-8") as f:
-            klasy = json.load(f)
+            klasy = {**json.load(f), "manifesty": repo_manifests(root)}
     except (OSError, ValueError):
         klasy = None
     return klasy, repo_cards(root) or None
@@ -716,7 +776,7 @@ def findings(issue, texts=None, files=None, questions_only=False, diff=None, kla
             out.append("E: A%d has no evidence in „Weryfikacja” (command, result or SHA; "
                        "`N/A: <reason>` only for a host criterion)" % n)
     files = list(dict.fromkeys((files or []) + renamed_from(diff)))
-    return (out + delta_findings(texts, files, diff, cards) + deploy_findings(texts, files, klasy)
+    return (out + delta_findings(texts, files, diff, cards) + deploy_findings(texts, files, klasy, diff)
             + footer_findings(texts) + flag_findings(diff, cards))
 
 
