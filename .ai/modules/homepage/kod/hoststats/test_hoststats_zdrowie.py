@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
-"""Tests for the health tile in hoststats (GET /api/zdrowie, HOM-278).
+"""Tests for the Zdrowie menu badge from the published module state (HOM-2122; before: GET /api/zdrowie).
 Run: python3 .ai/modules/homepage/kod/hoststats/test_hoststats_zdrowie.py"""
-import datetime
-import json
 import os
 import tempfile
 import unittest
@@ -10,51 +8,42 @@ from unittest import mock
 
 import laduj  # świeże moduły hoststats w każdym teście (HOM-448)
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-NOW = datetime.datetime(2026, 11, 20, 12, 0).timestamp()
-RUN = datetime.datetime(2026, 11, 20, 6, 31).timestamp()
+NOW = 1_800_000_000
+ROWS = [["Garmin", "OK 29.12 06:30"], ["Withings", "czeka na konfigurację"], ["Tanita", "OK 29.12 06:30"],
+        ["Wykresy", "OK 29.12 06:30"]]
 
 
-class HealthTile(unittest.TestCase):
+def health(status, reason="", rows=ROWS):
+    return {"title": "Zdrowie", "status": status, "age": 3600, "reason": reason, "link": "",
+            "rows": rows if status in ("ok", "stale") else []}
+
+
+class HealthBadge(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.h = laduj.hoststats({"HOSTSTATS_ZDROWIE": self.tmp.name, "HOSTSTATS_DB": os.path.join(self.tmp.name, "x.db")})
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.h = laduj.hoststats({"HOSTSTATS_DB": os.path.join(tmp.name, "x.db"), "HOSTSTATS_STAN_KOPIA": tmp.name})
 
-    def render(self, zrodla=None, wykresy=None):
-        if zrodla is not None:
-            with open(os.path.join(self.tmp.name, "stan.json"), "w") as f:
-                json.dump({"ts": RUN, "zrodla": zrodla, "wykresy": wykresy or {}}, f)
-        return self.h.health_render(NOW)
+    def badge(self, modules, copy_age=0):
+        p = self.h.podsumowanie
+        with mock.patch.dict(self.h.STAN, {"ts": NOW - copy_age, "modules": modules}):
+            return self.h.level(p.module_line(p.HEALTH_MODULE, NOW))
 
-    def ok(self, ts=RUN):
-        return {"ostatnia_proba": ts, "ostatni_sukces": ts, "blad": None, "nowe_pliki": 3}
+    def test_fresh_with_a_source_waiting_is_green(self):
+        self.assertEqual(self.badge([health("ok")]), 0)
 
-    def test_not_deployed(self):
-        self.assertTrue(self.render()["stan"].startswith("⚪"))
+    def test_bad_states_are_never_green(self):
+        cases = {"error": ([health("error", "Garmin: ConnectionError")], 0),
+                 "stale": ([health("stale")], 0),
+                 "missing": ([health("missing", "brak pliku")], 0),
+                 "no module": ([], 0),
+                 "old copy": ([health("ok")], 3600)}
+        for name, (modules, copy_age) in cases.items():
+            with self.subTest(name):
+                self.assertGreater(self.badge(modules, copy_age), 0)
 
-    def test_all_ok(self):
-        out = self.render({"garmin": self.ok(), "withings": self.ok(), "tanita": self.ok()},
-                          {"ts": RUN, "punkty": 10, "blad": None})
-        self.assertTrue(out["stan"].startswith("✅"), out)
-        self.assertEqual(out["zrodla"].count("✅"), 3)
-        self.assertIn("Garmin: ✅", out["zrodla"])
-        self.assertTrue(out["wykresy"].startswith("✅"))
-
-    def test_waiting_for_owner_is_not_error(self):
-        out = self.render({"garmin": self.ok(),
-                           "withings": {"ostatnia_proba": RUN, "blad": "czeka na konfigurację: brak"}})
-        self.assertTrue(out["stan"].startswith("⚪ 2"), out)       # withings + tanita missing entry
-        self.assertIn("Withings: ⚪", out["zrodla"])
-
-    def test_error_and_stale(self):
-        old = RUN - 3 * 86400
-        out = self.render({"garmin": dict(self.ok(old), blad="HTTPError: 401"), "withings": self.ok(old),
-                           "tanita": self.ok()}, {"ts": RUN, "blad": "URLError: down"})
-        self.assertTrue(out["stan"].startswith("❌ 2 źródła"), out)
-        self.assertIn("Garmin: ❌ HTTPError: 401 · ostatnio OK", out["zrodla"])
-        self.assertIn("Withings: ❌ brak udanego pobrania", out["zrodla"])
-        self.assertTrue(out["wykresy"].startswith("❌"))
+    def test_old_endpoint_is_gone(self):
+        self.assertFalse(hasattr(self.h.uslugi, "health_render"))
 
 
 if __name__ == "__main__":

@@ -1764,9 +1764,9 @@ const DATA = {
        "when": "ręcznie po merge"
       },
       {
-       "name": "Kafelek Pobieranie danych zdrowotnych",
+       "name": "Kafelek Stan modułów (wiersz Zdrowie)",
        "kind": "auto",
-       "when": "stan z hoststats /api/zdrowie"
+       "when": "stan z /opt/pub/zdrowie/summary.json przez metryki-stan"
       }
      ]
     }
@@ -3116,8 +3116,8 @@ const DATA = {
   {
    "from": "zdrowie",
    "to": "homepage",
-   "type": "api",
-   "label": "hoststats /api/zdrowie",
+   "type": "file",
+   "label": "/opt/pub/zdrowie/summary.json przez metryki-stan do hoststats (same czasy pobrań)",
    "areas": [
     "zdrowie"
    ]

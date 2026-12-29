@@ -27,7 +27,7 @@ class Bundle(unittest.TestCase):
             f.write("{zepsuty")
         with open(os.path.join(r, "zrzuty", "stan.db"), "w") as f:
             f.write("nie do wysłania")
-        with open(os.path.join(r, "zdrowie", "stan.json"), "w") as f:
+        with open(os.path.join(r, "zrzuty", "poza-domem-narzedzia.json"), "w") as f:
             f.write(" " * (stan.MAX_BYTES + 10))
 
     def tearDown(self):
@@ -39,7 +39,7 @@ class Bundle(unittest.TestCase):
         self.assertEqual(b["pliki"]["zrzuty/poza-domem.json"], {"raty": 5})
         self.assertIsNone(b["pliki"]["zrzuty/stan.json"])      # broken JSON
         self.assertIsNone(b["pliki"]["zrzuty/lacze.json"])      # missing
-        self.assertIsNone(b["pliki"]["zdrowie/stan.json"])   # too big
+        self.assertIsNone(b["pliki"]["zrzuty/poza-domem-narzedzia.json"])   # too big
         self.assertNotIn("zrzuty/stan.db", b["pliki"])
         self.assertEqual(len(b["pliki"]), sum(len(v) for v in stan.PLIKI.values()))
 
