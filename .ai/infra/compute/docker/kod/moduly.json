@@ -1,0 +1,15 @@
+{
+ "files": [
+  "/opt/paperless/stan/claude-koszty.jsonl",
+  "/opt/poczta/stan/claude-koszty.jsonl",
+  "/opt/pytania/stan/claude-koszty.jsonl",
+  "/opt/pytania/stan/przejecia.jsonl"
+ ],
+ "probes": {
+  "poczta": {
+   "kind": "dovecot",
+   "container": "poczta-dovecot",
+   "users": "/opt/poczta/webmail/sekrety/webmail.passwd"
+  }
+ }
+}

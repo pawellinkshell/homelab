@@ -367,7 +367,7 @@ Zasada: każdy moduł wystawia własny plik `publish`, konsument czyta go przez 
 | firefly ↔ spliit | `:176,:180` (zapis), `firefly/kod/paragony.py:948,1041` | **wyjątek z PR 9a**: stan `spliit` wystawia sam spliit; firefly publikuje „wydatek wspólny” |
 | poczta → paperless | `poczta` compose `:83` (zapis do `consume`) | jawny port wejścia paperless (`accepts`), jeden katalog skrzynki, zapis atomowy |
 | poczta ← paperless, firefly | `poczta` compose `:76,:79` | odczyt z `publish` |
-| `ct101-op` | stałe ścieżki modułów (`:42-48`, `:55`) | lista generowana z `host_ops` |
+| `ct101-op` | zrobione ([HOM-2123](https://linear.app/pawel-linkshell-homelab/issue/HOM-2123)): lista z `host_ops` w `docker/kod/moduly.json` | lista generowana z `host_ops` |
 
 Kolejność: 1. `ct101-op` (mechaniczne) → 2. poczta ← stany (odczyt) → 3. poczta → `consume` → 4. paperless ↔ firefly → 5. spliit. Każdy krok: podwójny zapis, porównanie przez 7 dni, przełączenie, usunięcie starego montowania.
 

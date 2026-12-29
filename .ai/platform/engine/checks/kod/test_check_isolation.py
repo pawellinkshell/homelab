@@ -303,6 +303,11 @@ class Isolation(unittest.TestCase):
                 self.assertEqual(ci.main(self.root), code)
             self.assertIn("module isolation: " + last, out.getvalue().splitlines()[-1])
 
+    def test_skipped_files_are_the_ones_module_contracts_compares(self):   # HOM-2123
+        sys.path.insert(0, str(ci.ROOT / ".ai" / "platform" / "engine" / "okf" / "kod"))
+        import module_contracts as mc
+        self.assertEqual(set(ci.GENERATED), {*mc.SMOKE_DATA, mc.DOCKER_DATA})
+
     def test_real_list_is_sorted(self):
         known = json.loads((ci.ROOT / ci.KNOWN).read_text(encoding="utf-8"))["known"]
         self.assertEqual(list(known), sorted(known))
