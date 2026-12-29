@@ -480,7 +480,7 @@ class Duplicates(Baza):
     def test_a1_same_total_and_day_is_a_possible_duplicate_of_both(self):
         self.add(595, shop="Inny odczyt <nazwy>")
         self.assertEqual(self.twins(), {590: [595], 595: [590]})
-        self.assertEqual(self.listed().count("możliwy duplikat"), 2)
+        self.assertEqual(self.listed().count(">możliwy duplikat</span>"), 2)
         page = self.page()
         self.assertIn(f"href='{p.PREFIX}/595'", page)
         self.assertIn("Inny odczyt &lt;nazwy&gt;", page)
@@ -1777,8 +1777,8 @@ class Dashboard(Baza):
         self.state(self.group(("Ona", "Jan", 3912)), self.group(name="Wyjazd"),
                    self.group(("Jan", "Ola", 500), ("Ona", "Ola", 250), name="Narty", currency="EUR"), age=300)
         text = p.balance_status(self.NOW)
-        self.assertIn("Dom &lt;1&gt;: <b>Ona → Jan 39,12 zł</b>", text)
-        self.assertIn("Wyjazd: <b>rozliczone</b>", text)
+        self.assertIn("Dom &lt;1&gt;: <b>Ona → Jan 39,12 zł</b> do oddania", text)
+        self.assertIn("Wyjazd: <b>rozliczone</b> <small", text)
         self.assertIn("Narty: <b>Jan → Ola 5,00 EUR, Ona → Ola 2,50 EUR</b>", text)
         self.assertIn("11:55", text)
         self.assertNotIn("class=ost", text)
@@ -1794,6 +1794,8 @@ class Dashboard(Baza):
             self.assertNotIn("39,12", text)
             self.assertNotIn("rozliczone", text)
         self.assertIn("URLError: &lt;x&gt;", failed)
+        self.state()                                           # no group at all is no "settled"
+        self.assertIn("class=ost", p.balance_status(self.NOW))
         self.state(debt, {"nazwa": None, "blad": "Spliit nie odpowiada <y>"})
         one = p.balance_status(self.NOW)                       # one group failed: the other one still shows
         self.assertIn("39,12", one)
@@ -1817,7 +1819,7 @@ class Dashboard(Baza):
         self.sent(604, "nbp-ready")
         text = self.listed()
         for kind, label, n in (("duplicate", "możliwy duplikat", 2), ("check", "do sprawdzenia", 1),
-                               ("correct", "kwota z banku do wysłania", 1), ("unsent", "niewysłane", 3)):
+                               ("correct", "kwota z banku czeka", 1), ("unsent", "niewysłane", 3)):
             self.assertIn(f"<a href='{p.PREFIX}/?show={kind}'>{label}: {n}</a>", text)
         self.assertNotIn("show=decide", text)                  # nothing of this kind: no link
         self.assertNotIn("Nic nie czeka", text)
