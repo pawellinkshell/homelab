@@ -4,7 +4,7 @@ description: CT 105 `gh-runner` (192.168.51.17): the one self-hosted GitHub Acti
 domain: agent-factory
 code_refs: [.ai/platform/engine/gh-runner/kod/**, .ai/platform/engine/gh-runner/agent/events.yaml, .ai/platform/engine/gh-runner/agent/invariants.yaml, .ai/platform/engine/gh-runner/agent/agent.yaml]
 docs: [.ai/platform/engine/gh-runner/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-21T09:05:42Z}
+generated: {by: claude-code/homelab, at: 2026-12-29T02:28:17Z}
 stale_after: "2027-03-04"
 ---
 # CT 105 `gh-runner` (GitHub Actions runner, engine part gh-runner)
@@ -15,7 +15,7 @@ Part of [engine](../card.md). Infra compute card (tier 0): [infra/compute/gh-run
 - One runner: PR jobs queue; when it is down they wait up to 24 h, then GitHub cancels them.
 - Jobs run as `runner` without sudo; `nftables.conf` allows only internet and DNS (.13, .1); home network, Tailscale and IPv6 blocked, SSH off, because jobs run PR code.
 - CI informs, does not block: run `run_checks.py` locally first; merge-guard reads the run result of the head (part [pr-flow](../pr-flow/card.md)).
-- pve-op: restart `actions.runner.pawellinkshell-homelab.gh-runner.service`, snapshot, apt-upgrade. Setup by `setup.sh` (owner).
+- pve-op: restart `actions.runner.pawellinkshell-homelab.gh-runner.service`, snapshot, apt-upgrade. Setup by `setup.sh` (owner), no pve-op deploy (`deploy-exception.yaml`); smoke stack `gh-runner` checks the runner unit; rollback: README „Wycofanie”.
 
 ## Do
 1. CI stuck in queue: `ssh pve-op status 105 actions.runner.pawellinkshell-homelab.gh-runner.service`, then restart it.

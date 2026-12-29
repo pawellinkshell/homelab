@@ -1033,6 +1033,9 @@ STACKS = {
     "lab": jednostki("107", ["caddy.service"]),
     "straznik-lacza": jednostki("pve", ["straznik-lacza.timer"]),
     "nvme-lenovo": jednostki("pve", ["nvme-bez-oszczedzania.service", "slad-kernela.service"]),
+    # HOM-2019: guests pve-op does not deploy (deploy-exception.yaml of the unit): their main service
+    "gh-runner": jednostki("105", ["actions.runner.pawellinkshell-homelab.gh-runner.service"]),
+    "krytyczne": jednostki("109", ["docker.service"]),
     "docker": [("ct101-op", ct101_op)],
     # HOM-642: not a deployable stack (test_smoke.py checks it), so it never rolls an app back
     "logowanie": [("firefly-iii", logowanie_firefly), ("langfuse", logowanie_langfuse),

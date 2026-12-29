@@ -1,0 +1,6 @@
+policy:
+  none: 'setup.sh runs as root inside CT 105 and the registration token is owner-only; the runner updates itself, so there is no artifact for pve-op to deploy'
+  deployed_by: 'by hand as root on pve: pct push of setup.sh and nftables.conf, then setup.sh in CT 105; registration by the owner'
+smoke:
+  stack: gh-runner
+rollback: .ai/platform/engine/gh-runner/kod/README.md

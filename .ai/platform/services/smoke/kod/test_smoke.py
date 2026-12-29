@@ -510,6 +510,21 @@ class Coverage(unittest.TestCase):
         _, res = self.run_checks("lab", "denied: backup window 01:55-04:47: no operations", rc=3)
         self.assertEqual(res[0]["result"], "SKIP")
 
+    def test_guest_units_outside_pve_op_deploy(self):
+        """HOM-2019: a guest whose deploy-exception.yaml names its own stack is checked by its main service."""
+        units = {"gh-runner": ("105", "actions.runner.pawellinkshell-homelab.gh-runner.service"),
+                 "krytyczne": ("109", "docker.service")}
+        for name, (target, unit) in units.items():
+            self.assertIn(unit, policy()["targets"][target]["read_units"])
+            for out, rc, want in (("   Active: active (running) since x", 0, "PASS"),
+                                  ("   Active: failed (Result: exit-code)", 3, "FAIL"),
+                                  ("   Active: inactive (dead)", 3, "FAIL"),
+                                  ("Connection refused", 255, "SKIP")):
+                with self.subTest(name=name, out=out):
+                    calls, res = self.run_checks(name, out, rc)
+                    self.assertEqual([c[1:3] for c in calls], [["pve-op", f"status {target} {unit}"]])
+                    self.assertEqual([r["result"] for r in res], [want])
+
     def test_backup_window_skips_without_calling_pve_op(self):
         """pve-op refuses everything 01:55–04:47: no false ❌ and no refused calls at night."""
         import datetime as dt
