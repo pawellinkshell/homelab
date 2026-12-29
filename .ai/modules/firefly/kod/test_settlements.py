@@ -242,6 +242,10 @@ class Payment(Case):
             self.assertNotIsInstance(c.exception, p.SettlementQuestion)
         self.assertEqual(self.spliit.wywolania, [])
 
+    def test_a1_highest_amount_is_still_asked_about(self):
+        with self.assertRaises(p.SettlementQuestion):
+            p.settle(self.db, self.data(amount=p.SETTLEMENT_MAX), None, self.spliit)
+
 
 class Confirmation(Case):
     def test_a2_cash_is_its_own_confirmed_entry(self):

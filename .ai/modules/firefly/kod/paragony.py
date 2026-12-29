@@ -2026,19 +2026,20 @@ def settlements_page(db, host, opener=urllib.request.urlopen):
                "<p><button id=zapisz>Zapisz i wyślij do Spliit</button></p></form>")
     names = {"owner": me["name"], "partner": partner["name"]}
     lines = "".join(
-        f"<tr><td>{datetime.date.fromisoformat(r['day']):%d.%m.%Y}</td><td>{html.escape(names[r['payer']])}</td>"
-        f"<td class=k>{html.escape(zl(r['amount']))}</td><td>{html.escape(r['kind'])}</td>"
+        f"<tr><td>{datetime.date.fromisoformat(r['day']):%d.%m.%Y}</td><td>{html.escape(names[r['payer']])}<br>"
+        f"<small class=m>{html.escape(r['kind'])}</small></td>"
+        f"<td class=k>{html.escape(zl(r['amount']))}</td>"
         f"<td{' class=ost' if r['problem'] else ''}>{html.escape(r['status'])}"
         + (f"<br><button class=d data-id={r['id']}>Przyjmij stan ze Spliit</button>" if r["problem"] else "")
         + "</td></tr>" for r in rows)
-    table = ("<table><tr><th>Dzień</th><th>Kto płaci</th><th class=k>Kwota</th><th>Jak</th><th>Stan</th></tr>"
-             + lines + "</table>") if rows else "<p class=m>Brak wpłat.</p>"
+    table = ("<div style='overflow-x:auto'><table><tr><th>Dzień</th><th>Kto płaci</th><th class=k>Kwota</th><th>Stan</th></tr>"
+             + lines + "</table></div>") if rows else "<p class=m>Brak wpłat.</p>"
     made = "".join(f"<li>{html.escape(s['created'].replace('T', ' '))}, wpisów: {s['entries']}<br><code style='overflow-wrap:anywhere'>{s['hash']}</code></li>"
                    for s in db.execute("SELECT * FROM statements ORDER BY id DESC"))
     return strona("Rozliczenia", f"<p><a href='{PREFIX}/'>← Paragony</a> · <a href='{linki(host)['spliit']}/'>Spliit</a></p>"
                   f"<h1>Rozliczenia</h1>{top}<p id=komunikat role=status></p><h2>Wpłaty</h2>{table}"
                   "<p class=m>„Przyjmij stan ze Spliit” zapisuje tutaj to, co jest w Spliit. W Spliit niczego nie zmienia.</p>"
-                  f"<h2>Zestawienie dla {html.escape(partner['name'])}</h2><p>Jeden plik ze wszystkimi wpisami. Zmianę w pliku "
+                  f"<h2>Zestawienie dla: {html.escape(partner['name'])}</h2><p>Jeden plik ze wszystkimi wpisami. Zmianę w pliku "
                   "widać po otwarciu, a cały plik sprawdzisz, porównując skrót końcowy z listą niżej.</p>"
                   f"<p><button class=d id=zestawienie>Pobierz zestawienie</button></p><ul>{made}</ul>"
                   "<script type='application/json' id=dane>"
