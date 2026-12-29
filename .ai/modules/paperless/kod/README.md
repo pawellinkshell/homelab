@@ -166,7 +166,7 @@ Miara z archiwum 2026-11-12 (197 dokumentów, tryb raportu): termin z reguł dos
 
 ### Krok Claude (HOM-166)
 
-Reguły przy każdym przebiegu oznaczają tagiem **`do-claude`** dokument, w którym nie znalazły terminu, choć jego rodzaj zwykle go ma (polisa, rata, płatność, wezwanie), oraz dokument bez korespondenta albo bez typu. `terminy/uzupelnij.py` w tym samym kontenerze wysyła tekst takich dokumentów do Claude'a i dostaje propozycję: termin, akcja, kwota, tytuł, korespondent, typ, tagi, pewność i ewentualne pytanie. Koszt każdego wywołania trafia do `stan/claude-koszty.jsonl` przez `terminy/claude_koszty.py`, kopię `.ai/modules/pytania/kod/claude_koszty.py` (test pilnuje zgodności, HOM-630).
+Reguły przy każdym przebiegu oznaczają tagiem **`do-claude`** dokument, w którym nie znalazły terminu, choć jego rodzaj zwykle go ma (polisa, rata, płatność, wezwanie), oraz dokument bez korespondenta albo bez typu. `terminy/uzupelnij.py` w tym samym kontenerze wysyła tekst takich dokumentów do Claude'a i dostaje propozycję: termin, akcja, kwota, tytuł, korespondent, typ, tagi, pewność i ewentualne pytanie. Koszt każdego wywołania trafia do `stan/claude-koszty.jsonl` przez `terminy/claude_koszty.py`, bajtową kopię wspólnego pliku (zgodność kopii pilnuje `COPIES` w `.ai/platform/engine/checks/kod/check_manifests.py`, HOM-630, HOM-2121).
 
 | Element | Opis |
 |---|---|
@@ -245,12 +245,13 @@ Wbudowane AI Paperlessa 3.4 (ustawienia → AI) tylko podpowiada w oknie edycji,
 | Włączenie | `TERMINY_PARAGONY: "1"` w `docker-compose.yml`; model `TERMINY_PARAGONY_MODEL` (domyślnie `sonnet`) |
 | Które dokumenty | typ „Rachunek/paragon” oraz bez typu, dodane w ostatnich 60 dniach, z „paragon fiskalny”, „PTU”, „niefiskalny” albo „faktura” blisko „data sprzedaży” w tekście OCR; bez tagu `poczta`; najnowsze najpierw, najwyżej 4 na przebieg |
 | Obrazy | strona w szerokości ~1000 px (do 300 dpi), długa strona w kawałkach 1150 px zachodzących o 80 px, najwyżej 10 obrazów i 3 strony |
-| Limit | wspólny dzienny licznik wywołań kroku Claude (`TERMINY_CLAUDE_LIMIT`, `stan/claude.json`): jeden paragon = jedno wywołanie |
-| Baza | `/opt/paperless/stan/paragony/paragony.sqlite`: tabele `paragony` (klucz: numer dokumentu), `pozycje`, `slownik` (kategoria dla nazwy produktu), `poprawki` (obsłużone notatki właściciela). Ponowny odczyt zastępuje pozycje dokumentu. Kwoty w groszach |
+| Limit | wspólny dzienny licznik wywołań kroku Claude (`TERMINY_CLAUDE_LIMIT`, `stan/claude.json`): jeden dokument = jedno wywołanie |
+| Baza | `/opt/paperless/stan/paragony/paragony.sqlite`: tabele `paragony` (klucz: numer dokumentu, przy kolejnych paragonach z tego samego dokumentu numer + n·1 000 000), `pozycje`, `slownik` (kategoria dla nazwy produktu), `poprawki` (obsłużone notatki właściciela). Ponowny odczyt zastępuje pozycje dokumentu. Kwoty w groszach. `platnosc`: karta, gotówka, BLIK, przelew, inna, nieznana; `card_last4` (HOM-1248): 4 ostatnie cyfry karty z paragonu, tylko przy karcie, puste w paragonach odczytanych wcześniej |
+| Kilka paragonów w jednym PDF (HOM-1246) | każdy paragon ma własny wpis, pozycje, notatkę i zdjęcie swojej strony (kolumna `strona`). Ponowny odczyt rozpoznaje znane paragony po sumie, dacie i sklepie i zostawia im klucz, więc podział i wydatek w Spliit nie przechodzą na inny paragon; paragon, którego nowy odczyt już nie widzi, dostaje `czy_paragon = 0` |
 | Duplikaty (HOM-338) | suma kontrolna oryginału (`/metadata/`, `original_checksum`) jest zapisana w bazie; dokument z sumą już odczytanego paragonu trafia jako `czy_paragon = 0`, `duplikat_z` = numer pierwszego, bez odczytu przez Claude'a i bez zapisu w Paperlessie. Stare wiersze dostają sumę przy kolejnych przebiegach (20 na przebieg); strona „Paragony” pokazuje tylko `czy_paragon = 1`. Dokument usunięty w Paperlessie (404, także kosz) dostaje `czy_paragon = 0`, `usuniety = 1` (sprawdzane co przebieg, 60 najnowszych); jego kopie oznaczone jako duplikat są wtedy czytane jak zwykłe paragony |
 | Zapis w Paperlessie | tag `paragon`, typ „Rachunek/paragon” tylko gdy pusty, notatka z podsumowaniem; nieudany zapis (np. 403) jest ponawiany w kolejnym przebiegu bez nowego odczytu |
 | Firefly III | `stan/paragony/kolejka.json` (źródło `skan`, numer dokumentu, data, kwota, słowo sklepu, gotówka) czyta tylko do odczytu kontener `dokumenty` w `/opt/firefly`. Wynik czyta krok tylko do odczytu z `/opt/firefly/stan/dokumenty.json` i sam wpisuje pole „Firefly” (tylko puste) i tag `firefly`: konto `dopasowanie` ma na dokumentach z właścicielem prawo zmiany nadawane skryptem `konto-podgladu.py` (HOM-1969), a kod zmienia tylko te pola |
-| Poprawki | notatka z linią `kategoria: <nr albo nazwa> = <kategoria>` w dokumencie z tagiem `paragon` zmienia słownik (źródło `wlasciciel`) i wszystkie pozycje o tej nazwie; odpowiedź notatką; każda notatka raz |
+| Poprawki | notatka z linią `kategoria: <nr albo nazwa> = <kategoria>` w dokumencie z tagiem `paragon` zmienia słownik (źródło `wlasciciel`) i wszystkie pozycje o tej nazwie; gdy dokument ma kilka paragonów, działa tylko nazwa; odpowiedź notatką; każda notatka raz |
 | Nieudane próby | zła odpowiedź: po 3 próbach dokument jest pomijany (`proby` w `stan/paragony/paragony.json`); błąd Claude'a i limit nie są próbą |
 | Stan | `stan/paragony/paragony.json`; skrót w `terminy.json` pod kluczem `paragony`, same liczniki w wierszu „Paragony” publikowanego `summary.json` (kafelek „Stan modułów”), linie 🧾 w raporcie dziennym |
 
@@ -310,7 +311,7 @@ Nowy token klienta: dopisz wiersz w `tokens.toml` i `docker compose restart mcp`
 
 ## Kafelek Homepage
 
-Widget pokazuje liczbę dokumentów i dokumentów w skrzynce. Używa tokenu osobnego użytkownika `homepage`, który ma tylko uprawnienia `view_document` i `view_tag` (bez hasła, bez logowania przez stronę). Dokumenty dodane przez inne konto są prywatne, więc workflow **„Homepage: podgląd liczników”** (wyzwalacz „Dodano dokument”) daje `homepage` prawo podglądu każdego nowego dokumentu. Token jest tylko w `/opt/homepage/.env` (`HOMEPAGE_VAR_PAPERLESS_TOKEN`). Nowy token: w kontenerze `python3 manage.py drf_create_token homepage` albo w panelu admina Django.
+Kafelek „Paperless-ngx” to tylko link z `siteMonitor`: od [HOM-2122](https://linear.app/pawel-linkshell-homelab/issue/HOM-2122) Homepage nie czyta API Paperlessa. Liczbę dokumentów w archiwum pokazuje kafelek „Stan modułów” z opublikowanego `/opt/pub/paperless/summary.json`; liczby dokumentów w skrzynce panel już nie pokazuje. Token użytkownika `homepage` (dawniej `HOMEPAGE_VAR_PAPERLESS_TOKEN` w `/opt/homepage/.env` CT 109) nie jest używany: jego usunięcie z pliku i unieważnienie w Paperlessie to krok właściciela.
 
 ## Home Assistant (HOM-164)
 

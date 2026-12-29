@@ -103,7 +103,6 @@ services:
     volumes:
       - ./stan.py:/app/stan.py:ro
       - /mnt/crucial/zrzuty-stan:/stan/zrzuty:ro
-      - /mnt/crucial/zdrowie/stan:/stan/zdrowie:ro
       # Published files of all modules (HOM-1992). A missing folder stops the deploy instead of
       # being created root-owned: `ssh pve-op mkdir-app 101 pub` first (deploy/DEPLOY.md).
       - type: bind

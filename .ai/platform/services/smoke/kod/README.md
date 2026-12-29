@@ -33,6 +33,19 @@ Stos `logowanie` w `smoke.py` loguje się kontem `agent-e2e@lab.home` (w Paperle
 
 Odrzucone połączenie albo brak pliku z hasłem daje ⏭️, złe hasło ❌. Hasło nie trafia do wyniku, `smoke.json` ani kafelka. Stos nie jest wdrażany (nie ma go w `policy.toml` ani `moduly.json`), więc nigdy nie wycofuje wdrożenia; działa w timerze co 30 minut i na kafelku. Ręcznie: `python3 smoke.py logowanie`.
 
+## Jednostki spoza `pve-op` ([HOM-2018](https://linear.app/pawel-linkshell-homelab/issue/HOM-2018))
+
+Tych czterech jednostek nie wdraża `pve-op`. Powód, drogę wdrożenia i opis wycofania ma plik `deploy-exception.yaml` w katalogu jednostki. Ich stosy w `smoke.py` dają tylko wynik na kafelku i nigdy niczego nie wycofują:
+
+| Stos | Co sprawdza | ❌ | ⏭️ |
+|---|---|---|---|
+| `pve-op` | `ssh pve-op help` podaje zamkniętą listę (także w oknie kopii) | odrzucony klucz, wyłączony `pve-op`, inna odpowiedź | brak połączenia z `pve` |
+| `claude-gate` | `claude-gate.service` na `pve` przez `ssh pve-op status` | usługa nie jest `active` | okno kopii, brak połączenia |
+| `claude-code` | `managed-settings.json` i `managed-settings.d/10-wspolne.json` w `/etc/claude-code` CT 103 są takie jak na `main` (`main-ro`) | plik się różni albo go brak; także między scaleniem a instalacją przez właściciela | inny host niż CT 103 |
+| `zapora-agentow` | z CT 103 port `192.168.51.10:8006` jest zamknięty, a `:22` tego samego hosta odpowiada | `:8006` odpowiada | `:22` też milczy (host nie działa) albo inny host niż CT 103 |
+
+`zapora-agentow` sprawdza jedne drzwi `103.fw`; komplet, także `104.fw`, sprawdza ręcznie `zapora.py`. `merge-guard` i `merge-guard-rundy` mają wspólny stos `merge-guard`. `codex` nie ma testu, bo jego pliki są tylko w WSL na laptopie: porównuje je tam `stanowisko-check`.
+
 ## Sekrety ([HOM-587](https://linear.app/pawel-linkshell-homelab/issue/HOM-587))
 
 Cztery jednostki (`homelab-renowacja`, `homelab-smoke`, `homelab-drift`, `homelab-sprzatanie`) widzą w `~/.config/homelab/` tylko `bramka-token`, `linear-token`, `openrouter-jev` i katalog `e2e/` z hasłami konta `agent-e2e` do testów logowania ([HOM-642](https://linear.app/pawel-linkshell-homelab/issue/HOM-642)): `TemporaryFileSystem=` zakrywa katalog, `BindReadOnlyPaths=` wpina te pliki tylko do odczytu. Nowy sekret dla tych jednostek dopisz do `BindReadOnlyPaths=` we wszystkich czterech (`test_sekrety_jednostek.py` sprawdza zgodność). Sprawdzenie po wdrożeniu: `systemctl show -p TemporaryFileSystem -p BindReadOnlyPaths homelab-renowacja`.

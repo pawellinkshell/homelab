@@ -4,7 +4,7 @@ description: Network disk for the home: CT 106 nas (Samba) on the owner's 750 GB
 domain: data-continuity
 code_refs: [.ai/infra/compute/nas/kod/**]
 docs: [.ai/infra/compute/nas/kod/README.md, .ai/infra/nodes/lenovo/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-29T02:28:17Z}
+generated: {by: claude-code/homelab, at: 2026-12-29T21:10:00Z}
 stale_after: "2027-02-13"
 ---
 # NAS: CT 106 Samba on /mnt/szybki
@@ -23,7 +23,7 @@ Infra node card (tier 0): [infra/nodes/nas](../infra/nodes/nas/card.md).
 
 ## Do
 1. Host steps (nas-dysk, utworz-ct.sh) run as root on pve via one lane-3 call from a `git archive origin/main .ai/infra/compute/nas/kod .ai/infra/updates/unattended-upgrades/kod` copy (README „Wdrożenie”), checks before/after in the same call.
-2. Change Samba config: edit `ct/smb.conf`, `python3 .ai/infra/compute/nas/kod/test_nas.py`, after merge rerun `utworz-ct.sh` (idempotent).
+2. Change Samba config: edit `ct/smb.conf`, `python3 .ai/infra/compute/nas/kod/test_nas.py`, after merge rerun only `ct/setup.sh` in CT 106 (README „Wycofanie” step 2, lane 3); never rerun `utworz-ct.sh` on an existing CT 106 (`agent.yaml` `never`).
 
 ## Don't
 - Never pick the disk by `/dev/sdX`; never run `formatuj` without the owner's approval of that exact serial.

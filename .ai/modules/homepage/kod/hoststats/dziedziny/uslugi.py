@@ -1,8 +1,6 @@
-"""Stan aplikacji: finanse, zdrowie, panel „Dom”, dokumenty.
+"""Stan aplikacji: finanse, panel „Dom”, dokumenty, stan publikowany przez moduły.
 
 Finanse (HOM-1993): poziom i ostrzeżenia z wierszy opublikowanych przez moduł firefly, bez kwot.
-
-Zdrowie (HOM-278): ostatnie pobranie z Garmina, Withings i Tanity; GET /api/zdrowie.
 
 Modules (HOM-1992): the state each module publishes, checked in CT 101; GET /api/moduly.
 
@@ -11,68 +9,10 @@ Panel „Dom” (HOM-245): jedna linia stanu aplikacji rodziny z sond Gatusa; GE
 Dokumenty (HOM-163, HOM-1994): liczby terminów opublikowane przez moduł paperless; GET /api/terminy/ha.
 """
 import datetime
-import json
 import os
 import time
 
 from .wspolne import LOCK, STAN, _get, duration, level, plural, when
-
-
-# --- zdrowie: ostatnie pobranie z Garmina, Withings i Tanity (HOM-278) -------------------
-# Kontener zbieracz (stos zdrowie, CT 101) zapisuje /mnt/crucial/zdrowie/stan/stan.json: tylko
-# czasy prób, błędy i liczbę nowych plików, nigdy wartości zdrowotnych. Wynik: GET /api/zdrowie.
-
-HEALTH_DIR = os.environ.get("HOSTSTATS_ZDROWIE", "/zdrowie-stan")
-HEALTH_STALE = 50 * 3600     # s — pobieranie raz dziennie; dwie doby bez sukcesu = źródło nie działa
-HEALTH_NAMES = {"garmin": "Garmin", "withings": "Withings", "tanita": "Tanita"}
-
-
-def _health_json():
-    try:
-        with open(os.path.join(HEALTH_DIR, "stan.json")) as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return None
-
-
-def health_line(name, e, now):
-    """(text, level): 0 ok, 1 waiting for the owner, 2 error."""
-    ok = e.get("ostatni_sukces")
-    err = e.get("blad")
-    if not e:
-        return f"{name}: ⚪ jeszcze nie pobierano", 1
-    if err and str(err).startswith("czeka na konfigurację") and not ok:
-        return f"{name}: ⚪ czeka na konfigurację", 1
-    if err or not ok or now - ok > HEALTH_STALE:
-        last = f" · ostatnio OK {when(ok)}" if ok else ""
-        why = str(err)[:100] if err else "brak udanego pobrania"
-        return f"{name}: ❌ {why}{last}", 2
-    return f"{name}: ✅ {when(ok)}", 0
-
-
-def health_render(now=None):
-    now = time.time() if now is None else now
-    s = _health_json()
-    if not s or not s.get("ts"):
-        return {"stan": "⚪ zbieracz zdrowia nie wdrożony (README modułu zdrowie)", "zrodla": "—", "wykresy": "—"}
-    srcs = s.get("zrodla") or {}
-    lines = [health_line(HEALTH_NAMES[k], srcs.get(k) or {}, now) for k in HEALTH_NAMES]
-    bad = sum(1 for _, lvl in lines if lvl == 2)
-    waiting = sum(1 for _, lvl in lines if lvl == 1)
-    if bad:
-        stan = f"❌ {bad} {plural(bad, 'źródło', 'źródła', 'źródeł')} z błędem"
-    elif waiting:
-        stan = f"⚪ {waiting} {plural(waiting, 'źródło czeka', 'źródła czekają', 'źródeł czeka')} na konfigurację"
-    else:
-        stan = "✅ wszystkie źródła pobrane"
-    w = s.get("wykresy") or {}
-    if w.get("blad"):
-        wykresy = f"❌ {str(w['blad'])[:100]}"
-    elif w.get("ts"):
-        wykresy = f"✅ odświeżone {when(w['ts'])}"
-    else:
-        wykresy = "—"
-    return {"stan": stan, "zrodla": " · ".join(t for t, _ in lines), "wykresy": wykresy}
 
 
 # --- published state of modules (HOM-1992) ----------------------------------------------

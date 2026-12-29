@@ -1587,9 +1587,9 @@
        "when": "ręcznie po merge"
       },
       {
-       "name": "Kafelek Pobieranie danych zdrowotnych",
+       "name": "Kafelek Stan modułów (wiersz Zdrowie)",
        "kind": "auto",
-       "when": "stan z hoststats /api/zdrowie"
+       "when": "stan z /opt/pub/zdrowie/summary.json przez metryki-stan"
       }
      ]
     }
@@ -2939,8 +2939,8 @@
   {
    "from": "zdrowie",
    "to": "homepage",
-   "type": "api",
-   "label": "hoststats /api/zdrowie",
+   "type": "file",
+   "label": "/opt/pub/zdrowie/summary.json przez metryki-stan do hoststats (same czasy pobrań)",
    "areas": [
     "zdrowie"
    ]
@@ -4317,6 +4317,11 @@
   },
   "ct103-owner-inbox.timer": {
    "name": "Właściciel: start sesji do próśb",
+   "area": "sesje-agentow",
+   "host": "CT 103"
+  },
+  "ct103-owner-digest.timer": {
+   "name": "Właściciel: zbiorcze powiadomienie o PR klasy C",
    "area": "sesje-agentow",
    "host": "CT 103"
   },

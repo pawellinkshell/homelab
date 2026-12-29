@@ -34,7 +34,8 @@ class Summary(unittest.TestCase):
         self.h.VZDUMP.update(task={"status": "OK", "starttime": self.now - 7200, "endtime": self.now - 3600},
                              ts=self.now, error=None)
 
-    def render(self, hosts=None, router=None, updates=None, mail=None, disk=None, mem=None, disk110=None):
+    def render(self, hosts=None, router=None, updates=None, mail=None, disk=None, mem=None, disk110=None,
+               health=None):
         hosts = hosts or {"lenovo": HOST_OK, "asus": HOST_ASLEEP}
         disks = {"101": disk or {"procent": 76.0, "wolne_gb": 14.2}, "110": disk110}
         updates = updates or {}
@@ -42,7 +43,8 @@ class Summary(unittest.TestCase):
              mock.patch.object(self.h.podsumowanie, "router_render", return_value=router or ROUTER_OK), \
              mock.patch.object(self.h.podsumowanie, "update_rows",
                                return_value=[(n, updates.get(n, "✅ aktualne")) for n in ROWS]), \
-             mock.patch.object(self.h.podsumowanie, "module_line", return_value=mail or MAIL_OK), \
+             mock.patch.object(self.h.podsumowanie, "module_line",
+                               side_effect=lambda title, now: (health if title == "Zdrowie" else mail) or MAIL_OK), \
              mock.patch.object(self.h.podsumowanie, "term_line", return_value="✅ brak terminów w 30 dni"), \
              mock.patch.object(self.h.uslugi, "module_line", return_value=MAIL_OK), \
              mock.patch.object(self.h.podsumowanie, "ct_disk", side_effect=lambda vmid, now: disks[vmid]), \
@@ -70,17 +72,18 @@ class Summary(unittest.TestCase):
 
     def test_finance_and_health_badges(self):
         # HOM-292: Finanse i Zdrowie mają własne strony, więc i własne liczniki w menu
-        with mock.patch.object(self.h.podsumowanie, "fin_level", return_value=1), \
-             mock.patch.object(self.h.podsumowanie, "health_render", return_value={"stan": "❌ 1 źródło z błędem"}):
-            out = self.render()
+        with mock.patch.object(self.h.podsumowanie, "fin_level", return_value=1):
+            out = self.render(health="❌ Garmin: ConnectionError")
         self.assertEqual(out["menu"]["Finanse"], {"n": 1, "poziom": 1})
         self.assertEqual(out["menu"]["Zdrowie"], {"n": 1, "poziom": 2})
         self.assertEqual(out["stan"], "🟢 wszystko działa")  # kafelek „Stan homelabu” bez zmian
 
-    def test_health_waiting_for_setup_is_not_a_badge(self):
-        with mock.patch.object(self.h.podsumowanie, "health_render", return_value={"stan": "⚪ 1 źródło czeka na konfigurację"}):
-            out = self.render()
-        self.assertEqual(out["menu"]["Zdrowie"], {"n": 0, "poziom": 0})
+    def test_health_badge_from_published_state(self):
+        # HOM-2122: the module's status line decides; „czeka na konfigurację” is only a row of a fresh file
+        for line, want in (("✅ dane sprzed 12 h", {"n": 0, "poziom": 0}), ("⚠️ dane sprzed 30 h", {"n": 1, "poziom": 1}),
+                           ("⚠️ brak stanu modułu", {"n": 1, "poziom": 1}), ("❌ brak pliku", {"n": 1, "poziom": 2})):
+            with self.subTest(line=line):
+                self.assertEqual(self.render(health=line)["menu"]["Zdrowie"], want)
 
     def test_pending_updates_are_not_a_warning(self):
         out = self.render(updates={"Lenovo PVE": "🟠 65 pakietów (8 bezp.)", "Immich": "🟠 server → v3.4.1"})
@@ -183,7 +186,7 @@ class Summary(unittest.TestCase):
     def test_stan_copy(self):
         root = os.path.join(self.tmp.name, "kopia")
         n = self.h.stan_save({"czas": 1, "pliki": {
-            "zrzuty/lacze.json": {"razem": 3}, "zdrowie/stan.json": None,
+            "zrzuty/lacze.json": {"razem": 3}, "zrzuty/stan.json": None,
             "../x.json": {"zle": 1}, "zrzuty/../../x.json": {}, "inne/a.json": {}, "zrzuty/a.db": {}, "poczta/wp.json": {}}}, root)
         self.assertEqual(n, 1)
         with open(os.path.join(root, "zrzuty", "lacze.json")) as f:

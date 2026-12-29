@@ -19,7 +19,7 @@ Wdrożenie [szybkiego dysku sieciowego](#szybki-dysk-sieciowy-badanie-i-decyzja)
 | Plik | Gdzie działa | Co robi |
 |---|---|---|
 | `nas-dysk` | `pve`, root | `lista` i `sprawdz <numer>` tylko czytają; `formatuj <numer> --potwierdz <numer>` usuwa dane z wybranego dysku, zakłada ext4, wpis w fstab i montuje. Dysk wybiera się **tylko po numerze seryjnym**; dysk systemowy, Crucial, każdy zamontowany i każdy w użyciu przez LVM, RAID albo szyfrowanie są odrzucane |
-| `utworz-ct.sh` | `pve`, root | Tworzy CT 106 (jeśli go nie ma), uruchamia `ct/setup.sh` i instaluje `unattended-upgrades` |
+| `utworz-ct.sh` | `pve`, root | Tworzy CT 106 (jeśli go nie ma), uruchamia `ct/setup.sh` i instaluje `unattended-upgrades`. Tylko raz: na istniejącym CT 106 zmiany w `ct/` wgrywają polecenia z „Wycofanie”, krok 2 |
 | `ct/setup.sh` | CT 106, root | Samba, konta, katalogi udziałów, nftables, wyłączone `nmbd` i SSH, sprawdzenia na końcu |
 | `ct/smb.conf`, `ct/nftables.conf` | CT 106 | Konfiguracja Samby i zapory |
 | `test_nas.py` | CT 103 / CI | `python3 .ai/infra/compute/nas/kod/test_nas.py` |

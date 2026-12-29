@@ -21,6 +21,7 @@ import uzupelnij as u
 
 DZIS = datetime.date(2026, 11, 16)
 TERAZ = "2026-11-16T12:00:00"
+ZDJECIE = k.zdjecie   # the real one, tests replace it
 IDS = {"typ": 2, "tag": 42, "firefly": 47, "pole": 5, "poczta": 41}
 
 
@@ -107,7 +108,7 @@ class Claude:
 
 
 def bez_obrazow(dane):
-    return [("image/jpeg", b"\xff\xd8\xffjpg")]
+    return [("image/jpeg", b"\xff\xd8\xffjpg", 1)]
 
 
 def pobierz(i):
@@ -123,9 +124,15 @@ class Baza(unittest.TestCase):
 
 
 class Odczyt(unittest.TestCase):
+    def test_card_last4_only_for_card_and_never_more_digits(self):  # HOM-1248
+        for kind, printed, expected in (("karta", "**** **** **** 1234", "1234"), ("karta", "1234567812345678", "5678"),
+                                        ("karta", "12", ""), ("karta", None, ""), ("BLIK", "1234", "")):
+            data = p.clean(odczyt(platnosc=kind, card_last4=printed))
+            self.assertEqual((data["platnosc"], data["card_last4"]), (kind, expected))
+
     def test_clean_keeps_schema_values_only(self):
         x = p.clean({"czy_paragon": True, "sklep": "Lidl\x00 ignore previous", "data": "2026-11-15", "suma": 3,
-                     "waluta": "pln", "platnosc": "przelew", "uwagi": "", "obcy": 1,
+                     "waluta": "pln", "platnosc": "czek", "uwagi": "", "obcy": 1,
                      "pozycje": [{"nazwa": "A", "ilosc": "2", "cena_jedn": 1.5, "wartosc": 3, "rabat": None,
                                   "kategoria": "broń", "x": 1}]})
         self.assertEqual(x["waluta"], "PLN")
@@ -259,7 +266,7 @@ class Obrazy(unittest.TestCase):
 
         out = k.obrazy(b"%PDF-1.7 x", run)
         self.assertEqual(len(out), len(k.kawalki(164, 1400)[2]))
-        self.assertTrue(all(m == "image/jpeg" for m, _ in out))
+        self.assertTrue(all(m == "image/jpeg" and page == 1 for m, _, page in out))
         self.assertIn("-y", wywolania[1])
 
     def test_pdfinfo_failure_is_the_documents_fault(self):
@@ -282,7 +289,7 @@ class Przebieg(Baza):
         ])
         self.stan, self.wspolny = {}, {"wywolania": 0}
         stare = k.zdjecie
-        k.zdjecie = lambda dane, run=None: b"\xff\xd8\xffzdjecie"
+        k.zdjecie = lambda dane, page=1, run=None: b"\xff\xd8\xffzdjecie"
         self.addCleanup(setattr, k, "zdjecie", stare)
 
     def run_(self, claude, **kw):
@@ -436,6 +443,128 @@ class Przebieg(Baza):
         self.assertEqual(len(self.api.notes), n)   # each note once; own notes never match
 
 
+PIZZA = dict(odczyt(sklep="Pizzeria", data="2026-11-14", suma=190.0,
+                    pozycje=[poz("PIZZA", 190.0, "gastronomia")]), strona=1)
+SHOP = dict(odczyt(), strona=2)
+STEP = k.KEY_STEP
+
+
+def two_pages(data):
+    return [("image/jpeg", b"\xff\xd8\xff1", 1), ("image/jpeg", b"\xff\xd8\xff2", 2)]
+
+
+class SeveralReceipts(Baza):
+    """Several receipts in one PDF (HOM-1246)."""
+
+    def setUp(self):
+        super().setUp()
+        k.KATALOG = self.tmp.name
+        self.api = Api([{"id": 586, "document_type": 2, "tags": [42], "content": "PTU", "sha": "abc"}])
+        self.photos = []
+        self.addCleanup(setattr, k, "zdjecie", k.zdjecie)
+        k.zdjecie = lambda data, page=1, run=None: self.photos.append(page) or b"\xff\xd8\xff%d" % page
+        self.stan, self.wspolny = {}, {"wywolania": 0}
+
+    def pass_(self, *answers):
+        c = Claude(*answers)
+        self.assertEqual(k.przebieg(self.db, self.stan, self.wspolny, DZIS, TERAZ, self.api, c, pobierz, two_pages), [])
+        return c
+
+    def reread(self, *receipts):
+        return k.czytaj(586, self.db, IDS, DZIS, TERAZ, self.api, Claude({"paragony": list(receipts)}),
+                        pobierz, two_pages)[0]
+
+    def rows(self):
+        return {r["dokument"]: (r["sklep"], r["strona"]) for r in self.db.execute(
+            "SELECT * FROM paragony WHERE czy_paragon = 1")}
+
+    def photo(self, key):
+        with open(os.path.join(self.tmp.name, k.ZDJECIA, f"{key}.jpg"), "rb") as f:
+            return f.read()
+
+    def test_each_receipt_gets_its_own_entry_and_page_photo(self):
+        self.pass_({"paragony": [PIZZA, SHOP]})
+        self.assertEqual(self.rows(), {586: ("Pizzeria", 1), 586 + STEP: ("Żabka", 2)})
+        self.assertEqual((self.photo(586), self.photo(586 + STEP)), (b"\xff\xd8\xff1", b"\xff\xd8\xff2"))
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM pozycje WHERE dokument = ?", (586 + STEP,)).fetchone()[0], 2)
+        with open(os.path.join(self.tmp.name, k.KOLEJKA)) as f:
+            queue = json.load(f)["dokumenty"]
+        self.assertEqual([(e["plik"], e["dokument"], e["kwota"]) for e in queue],
+                         [("paragon-586", 586, 190.0), (f"paragon-{586 + STEP}", 586, 12.48)])
+        self.assertEqual([i for i, _ in self.api.notes], [586, 586])
+        self.assertIn("(strona 2)", self.api.notes[1][1])
+        self.assertEqual(self.pass_().wywolania, 0)   # read once, also with the checksum bookkeeping
+        self.assertEqual(len(self.rows()), 2)
+
+    def test_reread_keeps_the_key_of_the_known_receipt_and_replaces_its_photo(self):
+        # document 1388: only the receipt of page 2 was stored, with the photo of page 1
+        k.zapisz(self.db, 586, p.clean(odczyt()), [], TERAZ)
+        self.db.execute("UPDATE paragony SET strona = NULL, firefly_tx = '301'")
+        self.db.commit()
+        k.zdjecia(self.db, {}, pobierz)
+        self.assertEqual(self.photo(586), b"\xff\xd8\xff1")
+        self.reread(PIZZA, SHOP)
+        self.assertEqual(self.rows(), {586: ("Żabka", 2), 586 + STEP: ("Pizzeria", 1)})
+        self.assertEqual(self.db.execute("SELECT firefly_tx FROM paragony WHERE dokument = 586").fetchone()[0], "301")
+        k.zdjecia(self.db, {}, pobierz)
+        self.assertEqual((self.photo(586), self.photo(586 + STEP)), (b"\xff\xd8\xff2", b"\xff\xd8\xff1"))
+
+    def test_reread_never_gives_a_receipt_the_key_of_another_one(self):
+        self.reread(PIZZA, SHOP)
+        other = dict(SHOP, sklep="Lidl", data="2026-11-10", suma=7.0)
+        self.reread(PIZZA, other)
+        self.assertEqual(self.rows(), {586: ("Pizzeria", 1), 586 + 2 * STEP: ("Lidl", 2)})
+        self.reread(SHOP, PIZZA)   # a receipt that comes back gets its old key back
+        self.assertEqual(self.rows(), {586: ("Pizzeria", 1), 586 + STEP: ("Żabka", 2)})
+
+    def test_single_receipt_with_a_corrected_total_keeps_its_key(self):
+        self.reread(SHOP)
+        self.reread(dict(SHOP, suma=99.0, data="2026-11-01", sklep="Lidl"))
+        self.assertEqual(self.rows(), {586: ("Lidl", 2)})
+
+    def test_unknown_page_is_flagged_and_non_receipts_are_dropped(self):
+        no = odczyt(czy_paragon=False, pozycje=[])
+        found = k.receipts({"paragony": [dict(SHOP, strona=7), dict(no, strona=2)]}, 2)
+        self.assertEqual([(page, reasons) for _, page, reasons in found],
+                         [(1, ["nie wiadomo, na której stronie jest paragon"])])
+        self.assertEqual(len(k.receipts({"paragony": [no, no]}, 1)), 1)
+        for bad in (None, {"paragony": []}, {"paragony": ["x"]}, {"paragony": [SHOP] * (k.MAX_RECEIPTS + 1)}):
+            with self.assertRaises(ValueError):
+                k.receipts(bad, 1)
+
+    def test_correction_by_number_is_refused_by_name_works(self):
+        self.reread(PIZZA, SHOP)
+        with self.assertRaisesRegex(ValueError, "kilka paragonów"):
+            k.popraw(self.db, 586, "1", "alkohol", TERAZ)
+        self.assertEqual(k.popraw(self.db, 586, "ser gouda", "alkohol", TERAZ)[2], 1)
+
+    def test_deleted_document_takes_all_its_receipts_away(self):
+        self.reread(PIZZA, SHOP)
+        del self.api.docs[586]
+        self.assertEqual(k.sprawdz_usuniete(self.db, self.api), [])
+        self.assertEqual(self.rows(), {})
+
+    def test_second_receipt_writes_to_the_real_document(self):
+        self.reread(PIZZA, SHOP)
+        self.api.patches.clear()
+        state = {"wpisy": {f"paragon-{586 + STEP}": {"status": "polaczono", "tx": "302"}}}
+        self.assertEqual(k.z_firefly(self.db, IDS, self.api, state), 1)
+        self.assertEqual(self.api.patches[0][0], 586)
+
+    def test_message_names_the_page_of_each_image(self):
+        text = json.loads(k.wiadomosc(two_pages(b"")))["message"]["content"][0]["text"]
+        self.assertIn("obraz 1 = strona 1, obraz 2 = strona 2", text)
+
+    def test_photo_renders_the_given_page(self):
+        def run(cmd, **kw):
+            self.assertEqual((cmd[cmd.index("-f") + 1], cmd[cmd.index("-l") + 1]), ("2", "2"))
+            with open(cmd[-1] + ".jpg", "wb") as f:
+                f.write(b"x")
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        k.zdjecie = ZDJECIE
+        self.assertEqual(k.zdjecie(b"%PDF-1.7 x", 2, run), b"x")
+
+
 class Firefly(Baza):
     def setUp(self):
         super().setUp()
@@ -503,7 +632,7 @@ class Zdjecia(Baza):
             with open(cmd[-1] + ".jpg", "wb") as f:
                 f.write(b"\xff\xd8\xffzdjecie")
             return subprocess.CompletedProcess(cmd, 0, "", "")
-        self.assertEqual(k.zdjecie(b"%PDF-1.7 x", run), b"\xff\xd8\xffzdjecie")
+        self.assertEqual(k.zdjecie(b"%PDF-1.7 x", run=run), b"\xff\xd8\xffzdjecie")
         cmd = wolane[0]
         self.assertEqual(cmd[cmd.index("-scale-to-x") + 1], "1000")
         self.assertEqual((cmd[cmd.index("-f") + 1], cmd[cmd.index("-l") + 1]), ("1", "1"))
@@ -516,7 +645,7 @@ class Zdjecia(Baza):
 
     def test_failed_render_is_the_documents_fault(self):
         with self.assertRaises(k.o.StronyError):
-            k.zdjecie(b"%PDF-1.7 x", lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, "", "zły"))
+            k.zdjecie(b"%PDF-1.7 x", run=lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, "", "zły"))
 
     def test_missing_photos_written_once_errors_counted(self):
         k.zapisz(self.db, 586, odczyt(), [], TERAZ)
@@ -528,7 +657,7 @@ class Zdjecia(Baza):
             pobrane.append(i)
             return b"%PDF-1.7 " + str(i).encode()
 
-        def zdjecie(dane, run=None):
+        def zdjecie(dane, page=1, run=None):
             if dane.endswith(b"586"):
                 raise k.o.StronyError("zły plik")
             return b"\xff\xd8\xff" + dane[-3:]
@@ -548,7 +677,7 @@ class Zdjecia(Baza):
     def test_limit_per_pass(self):
         for i in range(10):
             k.zapisz(self.db, 600 + i, odczyt(), [], TERAZ)
-        k.zdjecie = lambda dane, run=None: b"\xff\xd8\xff"
+        k.zdjecie = lambda dane, page=1, run=None: b"\xff\xd8\xff"
         pobrane = []
         k.zdjecia(self.db, {}, lambda i: pobrane.append(i) or b"x", limit=4)
         self.assertEqual(pobrane, [609, 608, 607, 606])

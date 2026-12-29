@@ -116,6 +116,7 @@ Module file roles (`.ai/modules/<m>/`):
 | File | Written by | Role |
 |---|---|---|
 | `card.md` | hand | OKF card (format above, at most 60 lines): contract and routing; `code_refs: [deploy/<x>/**]` points at the code (no second `manifest.json`) |
+| `deploy-exception.yaml` | hand, only for a unit pve-op does not deploy | the reason, the smoke check or why there is none, the rollback doc; see deploy-exception.yaml below |
 | `generated.md` | generator only | computed facts; never edit by hand |
 | `agent/AGENT.md` | hand, only with an own agent | instructions of a module that has tasks the shared caretaker cannot do (firefly, homeassistant, paperless, poczta, zdrowie); every other module has no such file and lists `.ai/platform/standards/agent-factory/CARETAKER.md` first in `context` of its `agent.yaml` (HOM-2003). Form: `type: Agent`, `description`, H2 `Role`, `Steps`, `Escalate`; prohibitions stay in `agent.yaml` `never`. `check_okf.py` checks the form; files not yet converted are in `.ai/platform/engine/checks/kod/leaf_known.json`, which only shrinks (HOM-1989) |
 | `agent/agent.yaml` | hand | engine-neutral contract (`model`, `context`, `reference`, `write_paths`, …), the platform contract read by `.ai/platform/engine/handoff/kod/kontekst`, `.ai/platform/engine/pr-flow/kod/affected-paths` and the hooks `macierz-akcji`, `straznik-odczytu`. **Reading order (HOM-928, HOM-1794):** `.ai/modules/<m>/agent/`, then `.ai/platform/engine/`, `.ai/infra/compute/`, `.ai/platform/services/`; the first found wins, with its `invariants.yaml` |
@@ -221,6 +222,8 @@ HOM-1990: `migrates` and the databases with `dump: pre_deploy` reach `moduly.jso
 | `host_ops.read` | non-empty list of `pve-op` commands | no | commands that change nothing | `[status, logs, app-diff]` |
 | `host_ops.write` | non-empty list of `pve-op` commands | no | commands the agent may run alone; `app-rollback` restores **files only** | `[app-deploy, app-rollback]` |
 | `host_ops.owner_consent` | non-empty list of `pve-op` commands | no | commands that need the owner's consent every time | `[db-restore]` |
+| `host_ops.files` | non-empty list of exact paths `/opt/<module>/stan/<name>.jsonl`, `target: ct101` | no | state logs `ssh docker-op czytaj` may print; generated into `.ai/infra/compute/docker/kod/moduly.json` (HOM-2123) | `[/opt/pytania/stan/przejecia.jsonl]` |
+| `host_ops.probe` | `{kind: dovecot, service: <compose service>, users: <exact path under /opt/<module>/>}`, `target: ct101` | no | `ssh docker-op sonda <module>` without a probe file: `doveadm` in the service's container for the first user of `users`; `users` is never printed | `{kind: dovecot, service: dovecot, users: /opt/poczta/webmail/sekrety/webmail.passwd}` |
 
 ```yaml
 deploy:
@@ -256,6 +259,25 @@ host_ops:
 **One place per entry.** A runner switches in one PR (D9, no mixed mode): from then on every entry of an owner that can carry `module.yaml` comes from it, and the same key written by hand in the runner fails a test. Entries without such an owner stay in the runner: stacks and hosts with no module or platform-service card (`adguard`, `bramka`, `langfuse`, …), `updates`, `vaultwarden`, and copies no single owner writes (`/mnt/crucial/media`, used by several modules; `/mnt/crucial/zrzuty`; `/mnt/szybki`). Their `order` shares the number line of `backup.pbs`.
 
 **No `module.yaml`.** The owner adds nothing to any runner, and that is no error by itself: a module without `module.yaml` and without code in `deploy/` is invisible to the runners (no generated entry, no warning), as is an archived folder without a manifest. A stack or component of `policy.toml` whose owner can carry `module.yaml` is the exception: once the smoke runner has switched, the generator fails without its `smoke` and `deploy`. A module without deploy code that has checks today (`homeassistant`) needs a `module.yaml` with `smoke` only before the smoke runner switches.
+
+### deploy-exception.yaml: a unit pve-op does not deploy (HOM-2017)
+
+A unit whose code runs somewhere but is not in `.ai/platform/services/pve-op/kod/policy.toml` gets one hand-written `deploy-exception.yaml` in its root folder, wherever its card sits (`pve-op` keeps it in `agent/`). The key is the folder, never the name: `.ai/platform/engine/langfuse` and `.ai/infra/compute/langfuse` are not the stack `langfuse`. There is no shared list.
+
+```yaml
+policy:
+  none: 'why pve-op does not deploy this unit'
+  deployed_by: 'how a change reaches the place it runs'
+smoke:
+  stack: orca         # the smoke.STACKS name that covers it
+  # or, never both:
+  # none: 'why there is nothing to check, and what proves it instead'
+rollback: .ai/platform/engine/raport/kod/README.md   # the README.md or DEPLOY.md that describes it
+```
+
+`module_contracts.py` (`load_exceptions`) rejects: a record outside the root folder of a unit; a unit whose `kod/` is the folder of a stack or component in `policy.toml`; a missing, unknown or empty key; both or neither of `stack` and `none`; a stack that is not in `smoke.STACKS`, or whose checks are all `NOP:` (they always SKIP); a rollback file that does not exist or has another name.
+
+`smoke.none` means **no check, justified**. It is not a passed check: the review matrix does not fail it, and the audit page shows the reason in a neutral colour, never green. A check that can only SKIP still counts as no check, so write `none` instead of adding one.
 
 ## Checks
 

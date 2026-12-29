@@ -61,6 +61,8 @@ host_ops:
   read: [status, logs]
   write: [app-deploy, app-rollback]
   owner_consent: [db-restore]
+  files: [/opt/app/stan/a.jsonl]
+  probe: {kind: dovecot, service: web, users: /opt/app/sekrety/u.passwd}
 """)
 TESTED = "{date: 2026-12-01, issue: HOM-1, version: v1.2}"
 SAMPLE = '{"schema": 1, "generated_at": "2026-12-22T06:00:00Z", "pairs": []}'
@@ -200,6 +202,20 @@ class Validate(unittest.TestCase):
             ("read: [status, logs]", "read: ['status; rm']", "host_ops.read"),
             ("app-rollback]", "app-rollback, db-restore]", "host_ops.write: db-restore"),
             ("owner_consent:", "consent:", "host_ops: unknown key 'consent'"),
+            ("files: [/opt/app/stan/a.jsonl]", "files: [/opt/other/stan/a.jsonl]", "host_ops.files"),  # HOM-2123
+            ("files: [/opt/app/stan/a.jsonl]", "files: [/opt/app/stan/*.jsonl]", "host_ops.files"),
+            ("files: [/opt/app/stan/a.jsonl]", "files: [/opt/app/stan/../.env]", "host_ops.files"),
+            ("files: [/opt/app/stan/a.jsonl]", "files: [/opt/app/.env]", "host_ops.files"),
+            ("files: [/opt/app/stan/a.jsonl]", "files: [/opt/app/stan/a.jsonl, /opt/app/stan/a.jsonl]",
+             "host_ops.files"),
+            ("files: [/opt/app/stan/a.jsonl]", "files: []", "host_ops.files"),
+            ("target: ct101", "target: ct109", "host_ops: files and probe"),
+            ("kind: dovecot", "kind: sh", "host_ops.probe.kind"),
+            ("service: web, users", "service: db, users", "host_ops.probe.service"),
+            ("users: /opt/app/sekrety/u.passwd", "users: /etc/shadow", "host_ops.probe.users"),
+            ("users: /opt/app/sekrety/u.passwd", "users: /opt/app/../x/u", "host_ops.probe.users"),
+            ("users: /opt/app/sekrety/u.passwd", "users: /opt/app/stan/a.jsonl", "host_ops.probe.users: never"),
+            ("users: /opt/app/sekrety/u.passwd}", "users: /opt/app/u, cmd: ls}", "host_ops.probe: unknown key 'cmd'"),
         ]
         for old, new, field in cases:
             with self.subTest(new or old):
@@ -279,12 +295,112 @@ class Validate(unittest.TestCase):
             self.assertIn("no module.yaml, but comp", "\n".join(mc.load(d)[1]))
 
 
+RECORD = """policy:
+  none: 'runs from main-ro, pve-op has nothing to install'
+  deployed_by: 'the main-ro refresh after a merge'
+smoke:
+  none: 'no process; its unit tests in CI prove it'
+rollback: .ai/platform/engine/part/kod/README.md
+"""
+STACKS_PY = SMOKE_PY + """
+STACKS = {
+    "real": [("page", good_fn)],
+    "helper": units("103", ["a.timer"]) + [("b", good_fn)],
+    "nop": [("NOP: nothing", good_fn)],
+}
+"""
+
+
+class Exceptions(unittest.TestCase):   # HOM-2017
+    """deploy-exception.yaml: one negative test per rule."""
+
+    def load(self, text, unit=".ai/platform/engine/part", policy=POLICY, extra=()):
+        with tree({}, policy) as d:
+            files = {mc.SMOKE_PY: STACKS_PY, mc.SMOKE_DATA[0]: json.dumps(
+                         {"module": {"checks": [{"name": "x"}]}, "mnop": {"checks": [{"name": "NOP: y"}]},
+                          "empty": {"checks": []}}),
+                     ".ai/platform/engine/part/kod/README.md": "# part\n", f"{unit}/deploy-exception.yaml": text,
+                     f"{unit}/kod/x": "", **dict.fromkeys(extra, "")}
+            for rel, body in files.items():
+                Path(d, rel).parent.mkdir(parents=True, exist_ok=True)
+                Path(d, rel).write_text(body, encoding="utf-8")
+            records, errs = mc.load_exceptions(d)
+            # both early returns of check() (no module.yaml, broken module.yaml) keep the record's errors
+            self.assertEqual([e for e in mc.check(d) if "deploy-exception" in e], errs)
+            return records, "\n".join(errs)
+
+    def rejected(self, want, *args, **kw):
+        records, errs = self.load(*args, **kw)
+        self.assertIn(want, errs)
+        self.assertEqual(records, {})
+
+    def smoke(self, line):
+        return RECORD.replace("  none: 'no process; its unit tests in CI prove it'\n", line)
+
+    def test_good_record_is_keyed_by_folder(self):
+        records, errs = self.load(RECORD)
+        self.assertEqual(errs, "")
+        self.assertEqual(list(records), [".ai/platform/engine/part"])
+        for stack in ("real", "helper", "module"):
+            self.assertEqual(self.load(self.smoke(f"  stack: {stack}\n"))[1], "", stack)
+
+    def test_empty_or_missing_reason(self):
+        for key in ("none: 'runs from main-ro, pve-op has nothing to install'",
+                    "deployed_by: 'the main-ro refresh after a merge'"):
+            name = key.split(":")[0]
+            for empty in ("''", "'  '", "", "[]", "yes"):
+                self.rejected(f"policy.{name}: bad value", RECORD.replace(key, f"{name}: {empty}"))
+            self.rejected(f"policy: missing key '{name}'", RECORD.replace(f"  {key}\n", ""))
+        self.rejected("smoke.none: bad value", self.smoke("  none: ''\n"))
+
+    def test_smoke_has_exactly_one_of_stack_and_none(self):
+        self.rejected("smoke: unknown key 'stack'", self.smoke("  stack: real\n  none: why\n"))
+        self.rejected("smoke: must be a non-empty mapping", self.smoke(""))
+        self.rejected("smoke: missing key 'stack'", self.smoke("  other: x\n"))
+
+    def test_smoke_stack_must_exist_and_be_able_to_fail(self):
+        for stack in ("nope", "empty"):
+            self.rejected("is not in smoke.STACKS", self.smoke(f"  stack: {stack}\n"))
+        for stack in ("nop", "mnop"):
+            self.rejected("always SKIPs", self.smoke(f"  stack: {stack}\n"))
+        self.rejected("smoke.stack: bad value", self.smoke("  stack: [real]\n"))
+
+    def test_rollback_names_an_existing_doc(self):
+        doc = ".ai/platform/engine/part/kod/README.md"
+        self.rejected("rollback: no file", RECORD.replace(doc, ".ai/platform/engine/gone/kod/README.md"))
+        for bad in (".ai/platform/engine/part/card.md", "/etc/README.md", ".ai/../README.md", "''", "[a]"):
+            self.rejected("rollback: must be the repo path", RECORD.replace(doc, bad))
+
+    def test_top_level_keys(self):
+        self.rejected("unknown key 'note'", RECORD + "note: x\n")
+        self.rejected("missing key 'rollback'", RECORD.split("rollback:")[0])
+        self.rejected("must be a non-empty mapping", "- a\n")
+        self.rejected("must be a non-empty mapping", "")
+
+    def test_record_sits_in_the_unit_root(self):
+        """Not in agent/, which holds the card of pve-op, nor in kod/; no card is asked for."""
+        self.assertEqual(self.load(RECORD, unit=".ai/platform/services/thing")[1], "")
+        for bad in (".ai/platform/services/thing/agent", ".ai/platform/services/thing/kod", ".ai/platform/policies"):
+            self.rejected("not in a unit's root folder", RECORD, unit=bad)
+
+    def test_unit_of_the_policy_gets_no_record(self):
+        """By folder: a unit that only shares the name of a deployed stack may have one (langfuse)."""
+        self.rejected("other is in", RECORD, unit=".ai/platform/engine/other")
+        self.assertEqual(self.load(RECORD, unit=".ai/platform/engine/other",
+                                   extra=(".ai/modules/other/kod/y",))[1], "")
+
+    def test_repo_records_are_valid(self):
+        records, errs = mc.load_exceptions(ROOT)
+        self.assertEqual(errs, [])
+        self.assertIn(".ai/platform/engine/raport", records)
+
+
 class Generate(unittest.TestCase):
     def test_stale_file_fails_until_written(self):
         with tree({".ai/modules/app": ("deploy/app/**", GOOD)}) as d:
-            for rel in mc.SMOKE_DATA:
+            for rel in (*mc.SMOKE_DATA, mc.DOCKER_DATA):
                 os.makedirs(os.path.dirname(os.path.join(d, rel)), exist_ok=True)
-            self.assertEqual(len(mc.check(d)), 3)
+            self.assertEqual(len(mc.check(d)), 4)
             self.assertEqual(mc.check(d, write=True), [])
             self.assertEqual(mc.check(d), [])
             with open(os.path.join(d, mc.SMOKE_DATA[0]), encoding="utf-8") as f:
@@ -331,6 +447,18 @@ class Generate(unittest.TestCase):
                     mc._migration(found, "x", stack, data["deploy"], data["state"], "101")
                     self.assertEqual(sum("deploy.mode: stays manual" in e for e in found), want, found)
                     self.assertEqual(len(found), want, found)
+
+    def test_docker_data(self):   # HOM-2123: ct101-op reads only what the generated file lists
+        with tree({".ai/modules/app": ("deploy/app/**", FULL)}) as d:
+            text, errs = mc.docker_data(d, mc.load(d)[0])
+            self.assertEqual(errs, [])
+            self.assertEqual(json.loads(text), {"files": ["/opt/app/stan/a.jsonl"], "probes": {"app": {
+                "kind": "dovecot", "container": "app-web-1", "users": "/opt/app/sekrety/u.passwd"}}})
+            with open(os.path.join(d, "deploy/app/manifest.json"), "w") as f:
+                f.write('{"ct": "109"}')
+            self.assertIn("only for a stack in CT 101", "\n".join(mc.docker_data(d, mc.load(d)[0])[1]))
+        with tree({".ai/modules/app": ("deploy/app/**", GOOD)}) as d:
+            self.assertEqual(json.loads(mc.docker_data(d, mc.load(d)[0])[0]), {"files": [], "probes": {}})
 
     def test_backup_data(self):   # HOM-1031
         other = ("deploy: {mode: auto}\nsmoke:\n  checks:\n    - {name: c, kind: containers}\n"

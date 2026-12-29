@@ -935,6 +935,61 @@ def dowiazania_local_bin(bin_dir="~/.local/bin"):
     return check
 
 
+# HOM-2018: units that pve-op does not deploy (their deploy-exception.yaml names these stacks).
+def pve_op_pomoc():
+    """`ssh pve-op help` answers with the closed list, also in the backup window. A refused key is a
+    broken lane 1, so a FAIL; only an unreachable host is SKIP."""
+    rc, out = ssh("pve-op", ["help"])
+    if rc == 255 and "Permission denied" not in out:
+        raise Skip(f"brak `ssh pve-op`: {out[:100]}")
+    if rc != 0 or "Deploy components:" not in out:
+        raise Fail(f"pve-op help (kod {rc}): {out[:150]}")
+    return "zamknięta lista odpowiada"
+
+
+CLAUDE_CODE_REPO = "~/homelab/.claude/worktrees/main-ro/.ai/platform/engine/claude-code/kod"
+
+
+def ustawienia_zarzadzane(name, etc="/etc/claude-code", repo=CLAUDE_CODE_REPO):
+    """The managed settings file of CT 103 equals main. Red between a merge and the owner's install."""
+    def check():
+        if own_ip() != CT103_IP:
+            raise Skip("ustawienia zarządzane sprawdza tylko CT 103")
+        both = []
+        for d in (etc, os.path.expanduser(repo)):
+            try:
+                with open(os.path.join(d, name), "rb") as f:
+                    both.append(f.read())
+            except OSError as e:
+                raise Fail(f"{os.path.join(d, name)}: {e.strerror}")
+        if both[0] != both[1]:
+            raise Fail(f"{etc}/{name} różni się od main: właściciel instaluje plik w CT 103")
+        return "zgodny z main"
+    return check
+
+
+# shortcut: one door of 103.fw, and a stopped pveproxy would look closed; add doors from zapora.py if this one misses a hole
+ZAPORA_HOST, ZAPORA_ZAMKNIETY, ZAPORA_OTWARTY = "192.168.51.10", 8006, 22
+
+
+def zapora_ct103():
+    """103.fw refuses a port, while an allowed port of the same host answers (else the host is down)."""
+    if own_ip() != CT103_IP:
+        raise Skip("zaporę 103.fw widać tylko z CT 103")
+
+    def odpowiada(port):
+        try:
+            with socket.create_connection((ZAPORA_HOST, port), timeout=3):
+                return True
+        except OSError:
+            return False
+    if odpowiada(ZAPORA_ZAMKNIETY):
+        raise Fail(f"{ZAPORA_HOST}:{ZAPORA_ZAMKNIETY} odpowiada z CT 103: zapora 103.fw nie działa")
+    if not odpowiada(ZAPORA_OTWARTY):
+        raise Skip(f"{ZAPORA_HOST}:{ZAPORA_OTWARTY} nie odpowiada: host niedostępny, wynik nic nie mówi o zaporze")
+    return f":{ZAPORA_ZAMKNIETY} zamknięty, :{ZAPORA_OTWARTY} odpowiada"
+
+
 # Targets of .ai/infra/updates/unattended-upgrades/kod/manifest.json (CT 106 left out until it exists, HOM-560).
 UU_CTS = ["101", "102", "103", "104", "105", "107", "108", "109", "110"]
 
@@ -977,6 +1032,7 @@ STACKS = {
                     ("103 merge-guard-rundy.service", usluga_lokalna("merge-guard-rundy.service"))],
     "lab": jednostki("107", ["caddy.service"]),
     "straznik-lacza": jednostki("pve", ["straznik-lacza.timer"]),
+    "nvme-lenovo": jednostki("pve", ["nvme-bez-oszczedzania.service", "slad-kernela.service"]),
     # HOM-2019: guests pve-op does not deploy (deploy-exception.yaml of the unit): their main service
     "gh-runner": jednostki("105", ["actions.runner.pawellinkshell-homelab.gh-runner.service"]),
     "krytyczne": jednostki("109", ["docker.service"]),
@@ -985,6 +1041,12 @@ STACKS = {
     "logowanie": [("firefly-iii", logowanie_firefly), ("langfuse", logowanie_langfuse),
                   ("paperless", logowanie_paperless), ("immich", logowanie_immich),
                   *[(app, bez_logowania(app)) for app in BEZ_LOGOWANIA]],
+    # HOM-2018: not deployable either; a result for the tile only
+    "pve-op": [("pve-op help", pve_op_pomoc)],
+    "claude-gate": jednostki("pve", ["claude-gate.service"]),
+    "claude-code": [(f"103 {f}", ustawienia_zarzadzane(f))
+                    for f in ("managed-settings.json", "managed-settings.d/10-wspolne.json")],
+    "zapora-agentow": [("103.fw zamyka port", zapora_ct103)],
 }
 
 

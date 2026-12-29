@@ -142,7 +142,8 @@ Prośba nie odsyła do dokumentacji: wszystko, czego potrzebujesz, jest w niej. 
 
 | Co | Jak |
 |---|---|
-| Nowa prośba | Agent wysyła sesji wiadomość „nowa prośba HOM-xx”. Niezależnie od tego sesja co 5 min sprawdza Linear. Dostajesz powiadomienie na telefon z numerem i tytułem zadania. |
+| Nowa prośba | Agent wysyła sesji wiadomość „nowa prośba HOM-xx”. Niezależnie od tego sesja co 5 min sprawdza Linear. Dostajesz powiadomienie na telefon z numerem i tytułem zadania. Wyjątek: prośba o scalenie PR klasy C bez priorytetu Urgent ([HOM-2088](https://linear.app/pawel-linkshell-homelab/issue/HOM-2088)). |
+| Scalenie klasy C | O 08:00 i 18:00 dostajesz jedno powiadomienie z listą czekających PR i linkami (timer `ct103-owner-digest`, `owner-inbox digest`). Na liście w skrzynce prośba jest od razu. |
 | Załatwione | Piszesz w skrzynce „zrobione HOM-xx” (przy decyzji od razu z odpowiedzią, np. „zrobione HOM-172: tak, tak, WRO i KTW”). Sesja sprawdza efekt według „Jak sprawdzić”, zdejmuje etykietę, dopisuje w zadaniu komentarz „Właściciel: zrobione” i budzi agenta, który czekał (wiadomość do jego sesji albo nowa sesja przez `handoff`). |
 | Nie teraz | „pomiń HOM-xx”: pozycja zostaje na liście. |
 | Pusta lista | Sesja pisze „Nic do zrobienia.” i sama się archiwizuje. |
