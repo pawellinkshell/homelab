@@ -4,7 +4,7 @@ description: Engine part zapora-agentow - PVE egress firewall rules of the agent
 domain: platform
 code_refs: [.ai/platform/engine/zapora-agentow/kod/**]
 docs: [.ai/platform/engine/bramka/kod/README.md, .ai/infra/nodes/network/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-21T17:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-29T02:26:00Z}
 stale_after: "2027-03-18"
 ---
 # Engine part: zapora-agentow (egress firewall of the agents)
@@ -26,3 +26,4 @@ Part of [engine](../card.md). The gate behind it is the part [bramka](../bramka/
 ## Check
 - `python3 .ai/platform/services/smoke/kod/test_zapora.py`: probes and rule files agree.
 - Live, from CT 103 and CT 104: `python3 .ai/platform/services/smoke/kod/zapora.py` without ❌.
+- Every 30 min from CT 103: smoke stack `zapora-agentow` (one closed port paired with an open one on `pve`, HOM-2018); `104.fw` is not covered.

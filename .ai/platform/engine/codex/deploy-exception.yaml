@@ -1,0 +1,6 @@
+policy:
+  none: 'the files exist only in WSL on the owner laptop, which is not a pve-op target'
+  deployed_by: 'the owner installs both files with sudo in WSL from origin/main'
+smoke:
+  none: 'the CT 103 smoke cannot reach the laptop, so a check would always be SKIP; instead `stanowisko-check` (role wsl) compares both files with origin/main, but only when a Claude Code session starts in WSL or someone runs it there by hand'
+rollback: .ai/platform/engine/codex/kod/README.md

@@ -1,0 +1,6 @@
+policy:
+  none: 'pve-op is the deploy tool itself: it refuses its own files in code, and a policy entry would let agents change their own limits'
+  deployed_by: 'after an owner-merged PR, `ssh pve-op self-update` installs its own files from origin/main; the owner installs the rest by hand on pve'
+smoke:
+  stack: pve-op
+rollback: .ai/platform/services/pve-op/kod/README.md
