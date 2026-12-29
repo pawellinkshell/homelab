@@ -7,13 +7,13 @@ Komponent hosta `pve` ([HOM-2082](https://linear.app/pawel-linkshell-homelab/iss
 | Usługa | Co robi |
 |---|---|
 | `nvme-bez-oszczedzania.service` | Przy starcie wyłącza APST (`pm_qos_latency_tolerance_us=0`) i ASPM L1 (`link/l1_aspm=0`) dysku `nvme0`. Zatrzymanie usługi przywraca `100000` i `1`. |
-| `slad-kernela.service` | Kopiuje na bieżąco dziennik kernela do `/mnt/szybki/.slad-kernela/kernel.log` (dysk HDD, katalog `700`). Proces jest zablokowany w RAM, więc działa też po utracie NVMe. Co 60 s ciszy dopisuje `# alive`. Po 20 MB plik przechodzi do `kernel.log.1`. |
+| `slad-kernela.service` | Kopiuje na bieżąco dziennik kernela do `/mnt/crucial/.slad-kernela/kernel.log` (Crucial X9 Pro na USB, katalog `700` roota hosta, w CT 101 nieczytelny). Proces jest zablokowany w RAM, więc działa też po utracie NVMe. Co 60 s ciszy dopisuje `# alive`. Po 20 MB plik przechodzi do `kernel.log.1`. |
 
-Znaczniki czasu w pliku są w UTC. Zapis co 60 s nie pozwala dyskowi HDD się uśpić.
+Znaczniki czasu w pliku są w UTC. Plik jest stale otwarty: przed ręcznym odmontowaniem `/mnt/crucial` trzeba zatrzymać `slad-kernela.service`.
 
 Sprawdzenie na hoście (root):
 
 ```bash
 cat /sys/class/nvme/nvme0/power/pm_qos_latency_tolerance_us /sys/class/nvme/nvme0/device/link/l1_aspm   # 0 i 0
-echo "HOM-2082 proba" > /dev/kmsg && sleep 2 && grep "HOM-2082 proba" /mnt/szybki/.slad-kernela/kernel.log
+echo "HOM-2082 proba" > /dev/kmsg && sleep 2 && grep "HOM-2082 proba" /mnt/crucial/.slad-kernela/kernel.log
 ```
