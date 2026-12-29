@@ -180,7 +180,9 @@ services:
     volumes:
       - ./paragony.py:/app/paragony.py:ro
       - ./paragony.js:/app/paragony.js:ro
+      - ./settlements.js:/app/settlements.js:ro
       - ./split_engine.py:/app/split_engine.py:ro
+      - ./statement.py:/app/statement.py:ro
       - ./reconciliation.py:/app/reconciliation.py:ro
       # Owner check of the loans page (/loans-auth for nakladka, HOM-1993).
       - ./loans_page.py:/app/loans_page.py:ro

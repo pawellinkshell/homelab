@@ -193,7 +193,7 @@ TEST=$(docker compose exec -T paragony python /app/paragony.py grupa-testowa)
 docker compose exec paragony python /app/paragony.py kontrakt
 ```
 
-Testy: `python3 .ai/modules/firefly/kod/test_paragony.py`, `python3 .ai/modules/firefly/kod/test_reconciliation.py` i `python3 .ai/modules/firefly/kod/test_split_engine.py` (test złoty: wynik równy staremu wzorowi).
+Testy: `python3 .ai/modules/firefly/kod/test_paragony.py`, `python3 .ai/modules/firefly/kod/test_reconciliation.py`, `python3 .ai/modules/firefly/kod/test_settlements.py` (rozliczenia i zestawienie) i `python3 .ai/modules/firefly/kod/test_split_engine.py` (test złoty: wynik równy staremu wzorowi).
 
 ## Kopia zapasowa
 
@@ -206,7 +206,7 @@ Renovate otwiera PR z nową wersją obrazów (`renovate.json`: tagi `version-X.Y
 ## Wdrożenie od zera
 
 1. `/opt/firefly` z właścicielem 1000 (z `pve`: `pct exec 101 -- install -d -o 1000 -g 1000 /opt/firefly`).
-2. Skopiuj `docker-compose.yml`, `cron.py`, `eb_sync.py`, `dokumenty.py`, `kredyty.py`, `loans_page.py`, `summary.py`, `paragony.py`, `paragony.js`, `split_engine.py`, `reconciliation.py`, `nakladka/`, `ts-config/serve.json`. Załóż katalogi jako użytkownik 1000, zanim ruszy `docker compose up`: `mkdir -p pgdata importer/eb/run ts-state stan/nakladka stan/paragony stan/loans/page /opt/pub/firefly` (755) i `mkdir -m 700 -p importer/eb/base`, a potem `chmod 700 stan/loans`: w nim leży `terms.json`, a `nakladka` dostaje tylko podkatalog `page` (755, `notes.txt` 644). Gdy brakuje pliku `eb_sync.py` albo katalogu `stan`, Docker tworzy je sam jako katalogi `root` i `bank-sync` nie działa (ten sam błąd co przy `eb-private.pem`).
+2. Skopiuj `docker-compose.yml`, `cron.py`, `eb_sync.py`, `dokumenty.py`, `kredyty.py`, `loans_page.py`, `summary.py`, `paragony.py`, `paragony.js`, `settlements.js`, `split_engine.py`, `statement.py`, `reconciliation.py`, `nakladka/`, `ts-config/serve.json`. Załóż katalogi jako użytkownik 1000, zanim ruszy `docker compose up`: `mkdir -p pgdata importer/eb/run ts-state stan/nakladka stan/paragony stan/loans/page /opt/pub/firefly` (755) i `mkdir -m 700 -p importer/eb/base`, a potem `chmod 700 stan/loans`: w nim leży `terms.json`, a `nakladka` dostaje tylko podkatalog `page` (755, `notes.txt` 644). Gdy brakuje pliku `eb_sync.py` albo katalogu `stan`, Docker tworzy je sam jako katalogi `root` i `bank-sync` nie działa (ten sam błąd co przy `eb-private.pem`).
 3. `.env` (600) według `.env.example`, w tym `FIREFLY_AUTOIMPORT_SECRET`; `docker compose up -d`.
 4. Zarejestruj pierwsze konto, ustaw PLN jako walutę główną, wystaw tokeny i wpisz je do obu plików `.env`.
 5. Banki: właściciel podłącza każdy bank w importerze, `bank-sync` zapisuje definicję sam przy następnym przebiegu (sekcja „Dzienne pobieranie z banków”). Bez definicji `bank-sync` działa i nic nie pobiera.
@@ -530,6 +530,8 @@ Raz dziennie po 06:00 (po pobraniu banków) kontener `paragony` uruchamia [`reco
 - czy paragon nie zmienił się po wysyłce (nowy odczyt, wybór zapisany bez wysłania); przy obcej walucie porównuje tylko sumę w tej walucie,
 - czy połączona transakcja nadal jest w Firefly i czy jej kwota nie czeka na Twoją decyzję („Do decyzji”). Różnicy, którą już rozstrzygnąłeś, albo kwoty przyjętej ze Spliit nie zgłasza.
 
+Sprawdza też wpłaty ze strony **Rozliczenia**: zgłasza niedokończone oraz zmienione lub usunięte w Spliit ([HOM-2099](https://linear.app/pawel-linkshell-homelab/issue/HOM-2099)).
+
 Skrypt tylko czyta: niczego nie zmienia w Spliit ani w Firefly. Różnice z odnośnikami widzisz nad listą paragonów, a w stopce dziennego raportu poczty na telefonie jest jedna linia „🔁 Paragony: …” bez kwot. Różnicę usuwasz na stronie paragonu: **Popraw w Spliit**, a potem **Przyjmij zmianę** albo **Nadpisz w Spliit**.
 
 „Brak świeżego uzgodnienia” znaczy, że od 36 godzin żadne uzgodnienie nie doszło do końca (np. Spliit nie odpowiadał). Powód jest w logu kontenera, a uzgodnienie możesz uruchomić sam w CT 101:
@@ -619,6 +621,20 @@ Koszty mieszkania wpisz jako zwykły wydatek cykliczny: **Dodaj wydatek**, kwota
 #### Wyrównanie
 
 Zakładka **Salda** pokazuje, kto komu ile jest winien, i proponuje zwroty. Po przelewie kliknij przy zwrocie **Zaznacz jako opłacone**. Przelew od partnerki pojawi się też w Firefly III po imporcie z banku.
+
+Wpłatę gotówką albo przelewem, także część długu, możesz zapisać na stronie **Paragony → Rozliczenia** ([HOM-2099](https://linear.app/pawel-linkshell-homelab/issue/HOM-2099)):
+
+1. Wybierz, kto płaci i jak, wpisz kwotę (do 100 000 zł) i dzień, a potem kliknij **Zapisz i wyślij do Spliit**.
+2. Strona pokaże saldo przed wpłatą i po niej. Bez Twojej zgody nic nie idzie do Spliit, a gdy saldo zmieni się w międzyczasie, zapyta ponownie.
+3. Po zapisie strona odczytuje zwrot ze Spliit i dopiero wtedy pokazuje „potwierdzone w Spliit”. Gdy odpowiedź się zgubi, kliknij jeszcze raz: drugi zwrot nie powstanie.
+
+Lista **Wpłaty** pokazuje też zwroty wpisane ręcznie w Spliit. Przy wpłacie niedokończonej, zmienionej albo usuniętej w Spliit jest przycisk **Przyjmij stan ze Spliit**: poprawia tylko zapis na tej stronie, w Spliit niczego nie zmienia. Przelewu strona nie łączy z transakcją w Firefly III.
+
+#### Zestawienie dla partnerki
+
+Na tej samej stronie **Pobierz zestawienie** tworzy jeden plik HTML ze wszystkimi wpisami grupy i saldem po każdym z nich. Plik otwiera się bez internetu i bez dostępu do homelabu; nie ma w nim notatek, zdjęć ani odnośników. Strona odmawia, gdy saldo policzone z wpisów różni się od salda w Spliit.
+
+Każdy wiersz ma skrót, który obejmuje też poprzedni skrót, więc plik po otwarciu sam wskazuje pierwszy zmieniony wiersz. Skrótem nie są objęte nazwy kolumn. Kto przeliczy wszystkie skróty od nowa, oszuka sprawdzenie w pliku, dlatego przy wątpliwościach porównaj **skrót końcowy** z listą na stronie **Rozliczenia**.
 
 #### Czego Spliit nie robi
 
