@@ -59,7 +59,7 @@ KATALOG = os.environ.get("TERMINY_PARAGONY_KATALOG") or os.path.join(t.STAN, "pa
 FIREFLY_STAN = os.environ.get("TERMINY_FIREFLY_STAN", "/firefly-stan/dokumenty.json")
 FIREFLY_LINK = os.environ.get("TERMINY_FIREFLY_LINK", "http://192.168.51.12:8100")
 BAZA, KOLEJKA, STAN_PLIK = "paragony.sqlite", "kolejka.json", "paragony.json"
-# Photo of each receipt for stage 4 (HOM-332): ZDJECIA/<document id>.jpg, first page ZDJECIE_SZER
+# Photo of each receipt for stage 4 (HOM-332): ZDJECIA/<key>.jpg, page `strona`, ZDJECIE_SZER
 # px wide, no Claude call. Read by the receipts page of the Firefly stack (copied to Spliit only
 # when the receipt is sent there).
 ZDJECIA = "zdjecia"
