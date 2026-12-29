@@ -216,21 +216,22 @@ def renovate_ask(body, parts):
 # ---------- batched notice (HOM-2088) ----------
 
 def class_c_prs(it):
-    """Open PRs of a non-urgent merge ask when all of them are class C, else []. GitHub errors raise."""
+    """Open PRs of a non-urgent merge ask whose open PRs are all class C ([] = none open any more);
+    None when the ask is not one. GitHub errors raise."""
     if not it["ask"] or it["priority"] == URGENT:
-        return []
+        return None
     parts = sections(it["ask"])
     ask = "\n".join((parts.get("Co", ""), parts.get("Kroki", "")))
     numbers, foreign, unlinked = ask_prs(ask)
-    if not MERGE_ASK.search(ask) or foreign or unlinked:
-        return []
+    if not MERGE_ASK.search(ask) or foreign or unlinked or not numbers:
+        return None
     prs = []
     for n in numbers:
         pr = ewaluacja_pr._gh(GH, "api", "repos/%s/pulls/%d" % (PR_REPO, n))
         if pr["state"] != "open":
             continue
         if "klasa:C" not in [x["name"] for x in pr["labels"]]:
-            return []
+            return None
         prs.append(n)
     return prs
 
@@ -318,15 +319,38 @@ def diff(prev, items):
     return sorted(lines, key=lambda x: int(re.search(r"HOM-(\d+)", x).group(1)))
 
 
+def batch(st, items, lines):
+    """Mark new class C merge asks NEW-ZBIORCZE. One that stops qualifying before `digest` sent it
+    (Urgent, another ask, not class C) comes back as NEW, so it is never left without a notice."""
+    by_id = {it["id"]: it for it in items}
+    new = {x.split()[1] for x in lines if x.startswith("NEW ")}
+    pending = set()
+    for ident in set(st.get("zbiorcze", [])) - new:
+        it = by_id.get(ident)
+        if not it:
+            continue
+        try:
+            waits = class_c_prs(it) is not None
+        except (ewaluacja_pr.Blad, KeyError, TypeError, OSError):
+            waits = True                      # already batched: GitHub down, look again next sweep
+        if waits:
+            pending.add(ident)
+        else:
+            lines = [x for x in lines if x.split()[1] != ident] + ["NEW %s %s" % (ident, it["title"])]
+    for n, line in enumerate(lines):
+        kind, ident = line.split()[:2]
+        if kind == "NEW" and ident in new and is_batched(by_id[ident]):   # only new asks reach the check
+            lines[n] = "NEW-ZBIORCZE" + line[len(kind):]
+            pending.add(ident)
+    st["zbiorcze"] = sorted(pending)
+    return lines
+
+
 def sweep(st=None):
     st = load_state() if st is None else st
     items = fetch()
     lines = diff(st.get("seen", {}), items)
-    by_id = {it["id"]: it for it in items}
-    for n, line in enumerate(lines):
-        kind, ident = line.split()[:2]
-        if kind == "NEW" and is_batched(by_id[ident]):   # only new asks reach GitHub
-            lines[n] = "NEW-ZBIORCZE" + line[len(kind):]
+    lines = batch(st, items, lines)
     st["seen"] = {it["id"]: fingerprint(it) for it in items}
     st["swept"] = dt.datetime.now().isoformat(timespec="seconds")
     save_state(st)
@@ -561,6 +585,9 @@ def cmd_digest(a):
         err = err or channel.send(url, digest_payload(rows))
         if err:
             raise Fail(3, "digest not sent: %s" % err)
+        st = load_state()
+        st["zbiorcze"] = sorted(set(st.get("zbiorcze", [])) - {it["id"] for it, _ in rows})
+        save_state(st)
     print("digest: %s" % (", ".join(it["id"] for it, _ in rows) or "nothing waiting"))
     if errors:                          # after the send: one bad ask must not hide the others
         raise Fail(3, "cannot read the PRs of " + "; ".join(errors))
