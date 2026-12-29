@@ -198,6 +198,8 @@ services:
       LOANS_OWNER: ${FIREFLY_OWNER_EMAIL:-}
       # Name on the page and its first three letters in the Spliit group (HOM-2062); only in .env.
       PARAGONY_PARTNERKA: ${PARAGONY_PARTNERKA:?}
+      # Firefly account ids (comma separated) that are shared or the partner's (HOM-1248); empty = none.
+      PARAGONY_SHARED_ACCOUNTS: ${PARAGONY_SHARED_ACCOUNTS:-}
     command: ["python", "-u", "/app/paragony.py"]
     mem_limit: 256m  # HOM-542: 15 MB in use 24.11
     restart: unless-stopped

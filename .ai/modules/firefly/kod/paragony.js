@@ -1,6 +1,7 @@
 // Receipt page of `paragony` (HOM-332): choices per item, live split, save, „Do Spliit”.
 // HOM-1247: deposit lines default to „oddane” (out of the split), a correction, and the
 // cash-or-bank choice when a cash receipt is linked to a bank transaction.
+// HOM-1248: who paid; the server's suggestion is preselected, saving or sending confirms it.
 // The data comes embedded as JSON (#dane); every amount shown in the summary is computed by
 // the server (POST …/podglad), so the page and Spliit never disagree.
 "use strict";
@@ -9,7 +10,8 @@
   const base = dane.prefix + "/" + dane.dokument + "/";
   const etykiety = { x: "oddane (poza podziałem)", w: "wspólne", j: "tylko ja", k: "tylko " + dane.partnerka };
   const wybory = {};
-  const opcje = { korekta: { gr: dane.opcje.korekta, opis: dane.opcje.opis }, platnosc: dane.opcje.platnosc };
+  const opcje = { korekta: { gr: dane.opcje.korekta, opis: dane.opcje.opis }, platnosc: dane.opcje.platnosc,
+    payer: dane.opcje.payer || dane.suggestion.payer };
   const zl = (gr) => {
     const z = gr < 0 ? "-" : "";
     gr = Math.abs(gr || 0);
@@ -85,6 +87,26 @@
   const pKor = el("p");
   pKor.append(lKor);
   opcjeDiv.append(pKor);
+  const payerText = el("p", "Kto zapłacił? ");
+  const payerGroup = el("span", undefined, "w");
+  for (const [code, name] of [["owner", "ja"], ["partner", dane.partnerka]]) {
+    const label = el("label");
+    const input = el("input");
+    input.type = "radio";
+    input.name = "payer";
+    input.checked = opcje.payer === code;
+    input.addEventListener("change", () => {
+      opcje.payer = code;
+      wyslij("podglad");
+    });
+    label.append(input, el("span", name));
+    payerGroup.append(label);
+  }
+  payerText.append(payerGroup, el("br"),
+    el("small", dane.suggestion.text, dane.suggestion.payer && !dane.suggestion.discrepancy ? "m" : "ost"));
+  if (dane.suggestion.payer && !dane.opcje.payer)
+    payerText.append(el("small", " Potwierdzasz, gdy zapisujesz albo wysyłasz.", "m"));
+  opcjeDiv.append(payerText);
   if (dane.sprzecznosc) {
     const pPl = el("p", "Paragon: gotówka, a jest powiązana transakcja z konta. Co obowiązuje? ", "ost");
     const gr = el("span", undefined, "w");
@@ -119,7 +141,8 @@
         (podz.rabat ? " · rabaty i różnice " + zl(podz.rabat) : "") +
         (podz.kaucja ? " · kaucja poza podziałem " + zl(podz.kaucja) : "") +
         (podz.korekta ? " · korekta " + zl(podz.korekta) : "")),
-      el("p", "Do rozliczenia " + zl(podz.kwota) + ": ja " + zl(podz.ja) + ", " + dane.partnerka + " " + zl(podz.partnerka)));
+      el("p", "Do rozliczenia " + zl(podz.kwota) + ": ja " + zl(podz.ja) + ", " + dane.partnerka + " " + zl(podz.partnerka) +
+        (opcje.payer ? " · płaci " + (opcje.payer === "partner" ? dane.partnerka : "ja") : "")));
   }
 
   function stanWyslania(w) {
@@ -141,7 +164,7 @@
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json", "X-Paragony": "1" },
-        body: JSON.stringify({ wybory, korekta: opcje.korekta, ...(dane.sprzecznosc ? { platnosc: opcje.platnosc } : {}), confirmed }),
+        body: JSON.stringify({ wybory, korekta: opcje.korekta, payer: opcje.payer, ...(dane.sprzecznosc ? { platnosc: opcje.platnosc } : {}), confirmed }),
       });
       const d = await r.json().catch(() => ({ blad: "Zła odpowiedź serwera (" + r.status + ")." }));
       if (moj !== licznik && co === "podglad") return;
@@ -160,7 +183,7 @@
       if (co === "wyslij") {
         komunikat.textContent = (d.wynik === "utworzono" ? "Dodano do Spliit" : "Poprawiono w Spliit") +
           ": " + d.partnerka + " " + zl(d.podzial.partnerka) + "." +
-          (d.firefly_tag ? " Tag w Firefly dodany." : d.podzial.partnerka > 0 ? " Tag w Firefly dojdzie, gdy paragon połączy się z transakcją." : "");
+          (d.firefly_tag ? " Tag w Firefly dodany." : d.podzial.partnerka > 0 && opcje.payer === "owner" ? " Tag w Firefly dojdzie, gdy paragon połączy się z transakcją." : "");
         przyciski[1].textContent = "Popraw w Spliit";
       }
     } catch (e) {

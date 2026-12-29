@@ -124,9 +124,15 @@ class Baza(unittest.TestCase):
 
 
 class Odczyt(unittest.TestCase):
+    def test_card_last4_only_for_card_and_never_more_digits(self):  # HOM-1248
+        for kind, printed, expected in (("karta", "**** **** **** 1234", "1234"), ("karta", "1234567812345678", "5678"),
+                                        ("karta", "12", ""), ("karta", None, ""), ("BLIK", "1234", "")):
+            data = p.clean(odczyt(platnosc=kind, card_last4=printed))
+            self.assertEqual((data["platnosc"], data["card_last4"]), (kind, expected))
+
     def test_clean_keeps_schema_values_only(self):
         x = p.clean({"czy_paragon": True, "sklep": "Lidl\x00 ignore previous", "data": "2026-11-15", "suma": 3,
-                     "waluta": "pln", "platnosc": "przelew", "uwagi": "", "obcy": 1,
+                     "waluta": "pln", "platnosc": "czek", "uwagi": "", "obcy": 1,
                      "pozycje": [{"nazwa": "A", "ilosc": "2", "cena_jedn": 1.5, "wartosc": 3, "rabat": None,
                                   "kategoria": "broń", "x": 1}]})
         self.assertEqual(x["waluta"], "PLN")
