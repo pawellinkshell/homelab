@@ -31,7 +31,7 @@ import time
 import urllib.error
 
 import daty
-from claude_koszty import known_cost, zapisz_uzycie  # copy of .ai/modules/pytania/kod/claude_koszty.py (HOM-630)
+from claude_koszty import known_cost, zapisz_uzycie  # byte copy, kept equal by COPIES in check_manifests.py (HOM-630)
 import terminy as t
 
 WLACZONE = os.environ.get("TERMINY_CLAUDE", "0") == "1"

@@ -23,7 +23,7 @@ Zadanie: [HOM-315](https://linear.app/pawel-linkshell-homelab/issue/HOM-315). As
 | Ścieżka | Skąd | Uwagi |
 | --- | --- | --- |
 | `docker-compose.yml`, `Dockerfile`, `serwer.py` | repozytorium, `ssh pve-op app-deploy pytania` | zmiana `serwer.py` restartuje kontener `pytania` |
-| `claude_koszty.py` | repozytorium, `ssh pve-op app-deploy pytania` | jedyna definicja `zapisz_uzycie` (dziennik kosztów, HOM-630); poczta i Paperless mają jej kopie, testy pilnują zgodności (po zmianie: `cp .ai/modules/pytania/kod/claude_koszty.py .ai/modules/poczta/kod/` i `.ai/modules/paperless/kod/terminy/`) |
+| `claude_koszty.py` | repozytorium, `ssh pve-op app-deploy pytania` | jedyna definicja `zapisz_uzycie` (dziennik kosztów, HOM-630); inne stosy mają jej bajtowe kopie; ich listę trzyma i zgodności pilnuje `COPIES` w `.ai/platform/engine/checks/kod/check_manifests.py` (po zmianie skopiuj plik na pozostałe ścieżki z tej listy, HOM-2121) |
 | `stt.py` | repozytorium, `ssh pve-op app-deploy pytania` | start usługi `whisper`: Parakeet, a przy cyrylicy Canary (HOM-1962) |
 | `sekrety/claude` | token z `claude setup-token` (`sk-ant-oat01-…`), sejf `Agenci`, wpis „Token Claude — pytania” | `0600`, uid 1000; z sejfu przenosi go zadanie `tokeny-claude` w CT 103, do 30 min (HOM-1964) |
 | `stan/licznik.json` | serwer | licznik dzienny |

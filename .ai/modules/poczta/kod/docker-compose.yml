@@ -47,7 +47,7 @@ services:
   # przez Claude Code w obrazie (HOM-224). Montowany jest tylko ten podkatalog: odsiew czyta obcą pocztę i łączy się z OpenRouter,
   # więc nie widzi haseł ani tokenów skrzynek (HOM-141).
   # jev.py: kopia .ai/platform/engine/jev/kod/jev.py z repo, instalowana z manifestu razem z odsiew.py.
-  # claude_koszty.py: kopia .ai/modules/pytania/kod/claude_koszty.py (dziennik kosztów Claude, HOM-630).
+  # claude_koszty.py: dziennik kosztów Claude (HOM-630), bajtowa kopia pilnowana przez COPIES w check_manifests.py.
   # drzewo-regul.txt: stałe reguły przed Jev (HOM-168), też z manifestu.
   odsiew:
     image: homelab/poczta:local  # ten sam obraz co `poczta`; buduje go usługa wyżej
