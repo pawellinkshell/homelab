@@ -352,6 +352,39 @@ class OwnerInboxTest(unittest.TestCase):
         self.assertNotEqual(self.run_cli("digest")[0], 0)
         self.assertEqual(sent, [])
 
+    def test_batched_ask_that_stops_qualifying_is_notified_at_once(self):  # HOM-2088 A2
+        prs = {5: ("open", ["klasa:C"])}
+        self.fake_prs(prs)
+        other = GOOD.replace("scal PR #5.", "wklej token.").replace("kliknij „Merge pull request”", "wklej")
+        ask = [issue("HOM-1", [comment("c1", GOOD)])]
+        changes = {"urgent": lambda: [issue("HOM-1", [comment("c1", GOOD)], prio=1)],
+                   "other ask": lambda: [issue("HOM-1", [comment("c2", other)])],
+                   "class B": lambda: prs.update({5: ("open", ["klasa:B"])}) or ask}
+        for name, change in changes.items():
+            with self.subTest(name):
+                prs[5] = ("open", ["klasa:C"])
+                self.m.save_state({})
+                self.issues = ask
+                self.assertEqual(self.run_cli("sweep")[1], "NEW-ZBIORCZE HOM-1 T\n")
+                self.issues = change()
+                self.assertEqual(self.run_cli("sweep")[1], "NEW HOM-1 T\n")
+                self.assertEqual(self.run_cli("sweep")[1], "")
+
+    def test_batched_ask_stays_quiet_when_merged_sent_or_github_down(self):  # HOM-2088 A1
+        prs = {5: ("open", ["klasa:C"])}
+        self.fake_prs(prs)
+        self.issues = [issue("HOM-1", [comment("c1", GOOD)])]
+        self.run_cli("sweep")
+        prs.clear()                                          # GitHub down: ask again next sweep
+        self.assertEqual(self.run_cli("sweep")[1], "")
+        prs[5] = ("closed", ["klasa:C"])
+        self.assertEqual(self.run_cli("sweep")[1], "")
+        prs[5] = ("open", ["klasa:C"])
+        self.fake_send()
+        self.run_cli("digest")
+        self.issues = [issue("HOM-1", [comment("c1", GOOD)], prio=1)]
+        self.assertEqual(self.run_cli("sweep")[1], "")       # already notified by the digest
+
     def test_watch_reports_error_once_after_three_failures(self):
         def boom(q, v=None):
             raise self.m.Fail(3, "down")
