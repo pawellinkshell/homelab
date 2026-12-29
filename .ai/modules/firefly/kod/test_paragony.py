@@ -1357,7 +1357,7 @@ class Payer(Baza):
             w.execute("INSERT INTO opcje VALUES (1, -200, 'x', 'konto')")
         db = p.baza(path)
         self.addCleanup(db.close)
-        self.assertEqual(p.opcje(db, 1), {"korekta": -200, "opis": "x", "platnosc": "konto", "payer": None})
+        self.assertEqual(p.opcje(db, 1), {"korekta": -200, "opis": "x", "platnosc": "konto", "payer": None, "amount": None})
         p.zapisz_opcje(db, 1, {"payer": "partner"})
         db.execute("INSERT OR REPLACE INTO opcje VALUES (?,?,?,?)", (1, 0, "", None))   # the code before HOM-1248
         self.assertEqual(p.opcje(db, 1)["payer"], "partner")

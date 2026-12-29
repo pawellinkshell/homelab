@@ -5,7 +5,8 @@ Started once a day by the background loop of paragony.py, or by hand. For every 
 Spliit it compares:
 - the expense in Spliit with what the page wrote last, or with the state the owner accepted;
 - the receipt as it is now (new reading, choices saved but not sent) with what was sent;
-- the receipt total with the linked Firefly transaction.
+- the receipt total with the linked Firefly transaction: a difference the owner has not decided yet
+  (HOM-1283); a decided one, or an amount accepted from Spliit, is silent.
 The result is /stan/reconciliation.json; the list page shows the differences and the daily phone
 report (odsiew.py of poczta) its line `report`. A failed run leaves the old file, so its age shows
 that there is no fresh result.
@@ -57,7 +58,8 @@ def spliit_lines(rec, split, payer, row, current, group, me, partner):
     expected, accepted = expected_state(row, me, partner)
     target, lines = expected, []
     currency = p.waluta_grupy(group)
-    if not accepted:            # an accepted amount differs from the receipt on purpose
+    # an accepted amount differs from the receipt on purpose; an open one has nothing to be sent yet
+    if not accepted and not split["amount"]["open"]:
         if str(rec.get("waluta") or "PLN").upper() == currency:
             paid_by = {"owner": me["id"], "partner": partner["id"]}.get(payer, expected.get("paidBy"))
             shares = {me["id"]: split["ja"], partner["id"]: split["partnerka"]}
@@ -67,35 +69,22 @@ def spliit_lines(rec, split, payer, row, current, group, me, partner):
         # shares too when the rate used for the send is stored
         elif current.get("originalAmount") is not None and int(current["originalAmount"]) != split["kwota"]:
             lines.append(f"Kwota w {rec['waluta']}: w Spliit {p.zl(int(current['originalAmount']), rec['waluta'])},"
-                         f" z paragonu {p.zl(split['kwota'], rec['waluta'])}")
+                         f" do wysłania {p.zl(split['kwota'], rec['waluta'])}")
     if not expected == now == target:
         lines += p.changed_lines(expected, now, target, me, partner, currency) or ["Inny podział w Spliit niż wysłany."]
     return lines
 
 
-def firefly_lines(rec, split, opener):
-    """The receipt total against the linked transaction, in the receipt's currency."""
+def bank_amount(rec, opener):
+    """(what the bank took in the receipt's currency or None, line about a missing transaction)."""
     if not rec.get("firefly_tx"):
-        return []
+        return None, []
     try:
-        data = p.firefly(f"transactions/{int(rec['firefly_tx'])}", opener=opener)["data"]
+        return p.linked_total(rec, opener), []
     except urllib.error.HTTPError as e:
         if e.code == 404:
-            return ["Transakcji z Firefly już nie ma."]
+            return None, ["Transakcji z Firefly już nie ma."]
         raise
-    currency = str(rec.get("waluta") or "PLN").upper()
-    total = decimal.Decimal(0)
-    for t in data["attributes"]["transactions"]:
-        if str(t.get("currency_code") or "").upper() == currency:
-            total += abs(decimal.Decimal(str(t["amount"])))
-        elif str(t.get("foreign_currency_code") or "").upper() == currency:
-            total += abs(decimal.Decimal(str(t["foreign_amount"])))
-        else:
-            return []           # booked in another currency only: no amount to compare
-    booked = int(round(total * 100))
-    if booked == split["paragon"]:
-        return []
-    return [f"Suma paragonu {p.zl(split['paragon'], currency)}, w Firefly {p.zl(booked, currency)}"]
 
 
 def reconcile(db, dbp, opener=urllib.request.urlopen):
@@ -116,15 +105,16 @@ def reconcile(db, dbp, opener=urllib.request.urlopen):
             found.update(shop=rec.get("sklep") or "?", date=f"{p.data_paragonu(rec):%d.%m.%Y}")
             options = p.opcje(db, key)
             rec = p.obowiazujaca(rec, options)
-            split = p.podzial(rec, items, p.wybory(db, key, items), options["korekta"], options["payer"])
+            bank, lines = bank_amount(rec, opener) if row["stan"] == "wyslano" else (None, [])
+            split = p.final_split(rec, items, p.wybory(db, key, items), options, bank)
         except p.Blad as e:     # not a receipt after a new reading, or nothing left to split
             if row["stan"] == "wyslano":
                 differences.append(dict(found, lines=[str(e)]))
             continue
         current = p.pobierz_wydatek(conf["grupa"], row["expense_id"], opener)
-        lines = spliit_lines(rec, split, options["payer"], row, current, group, me, partner)
-        if row["stan"] == "wyslano":
-            lines += firefly_lines(rec, split, opener)
+        if split["amount"]["open"] and not expected_state(row, me, partner)[1]:
+            lines.append(p.amount_question(split["amount"]))
+        lines = spliit_lines(rec, split, options["payer"], row, current, group, me, partner) + lines
         if lines:
             differences.append(dict(found, lines=lines))
     return {"checked": sum(r["stan"] == "wyslano" for r in rows), "differences": differences}
