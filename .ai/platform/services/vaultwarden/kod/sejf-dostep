@@ -39,6 +39,9 @@ KEY_DIR = os.path.expanduser(os.environ.get("SEJF_AGENT_DIR", "~/.config/homelab
 KEY_FILES = ("client_id", "client_secret", "haslo")
 REMOTE = "127.0.0.1:8222"
 DEVICE_TYPE = 25  # Bitwarden DeviceType.LinuxCLI
+# Vaultwarden 1.38.0 refuses a login without it. Below 2026.10.1 on purpose: `sekret` cannot read V2 encryption,
+# so the server refuses a V2 account at login.
+CLIENT_VERSION = "2026.10.0"
 
 
 def check_files(key_dir):
@@ -81,7 +84,8 @@ def login(url, client_id, client_secret):
         "deviceName": f"sejf-dostep {socket.gethostname()}",
     }).encode()
     req = urllib.request.Request(url + "/identity/connect/token", data=body,
-                                 headers={"Content-Type": "application/x-www-form-urlencoded"})
+                                 headers={"Content-Type": "application/x-www-form-urlencoded",
+                                          "Bitwarden-Client-Version": CLIENT_VERSION})
     try:
         with urllib.request.urlopen(req, timeout=15) as r:
             return json.load(r)["access_token"]
