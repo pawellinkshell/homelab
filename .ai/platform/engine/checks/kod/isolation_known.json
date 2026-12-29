@@ -460,9 +460,6 @@
   ".ai/modules/paperless/kod/docker-compose.yml": {
    "mount": [
     "terminy /opt/firefly/stan:ro"
-   ],
-   "path": [
-    ".ai/modules/pytania/kod/claude_koszty.py"
    ]
   },
   ".ai/modules/paperless/kod/dopasowanie-schemat.py": {
@@ -481,12 +478,6 @@
     "/opt/firefly/sekrety"
    ]
   },
-  ".ai/modules/paperless/kod/terminy/claude_koszty.py": {
-   "path": [
-    ".ai/modules/poczta/kod/claude_koszty.py",
-    ".ai/modules/pytania/kod/claude_koszty.py"
-   ]
-  },
   ".ai/modules/paperless/kod/terminy/paragon_odczyt.py": {
    "path": [
     ".ai/modules/firefly/kod/finanse/paragony.py"
@@ -500,54 +491,17 @@
     ".ai/modules/firefly/kod/README.md"
    ]
   },
-  ".ai/modules/paperless/kod/terminy/test_uzupelnij.py": {
-   "path": [
-    ".ai/modules/pytania/kod/claude_koszty.py"
-   ]
-  },
-  ".ai/modules/paperless/kod/terminy/uzupelnij.py": {
-   "path": [
-    ".ai/modules/pytania/kod/claude_koszty.py"
-   ]
-  },
-  ".ai/modules/poczta/kod/claude_koszty.py": {
-   "path": [
-    ".ai/modules/paperless/kod/terminy/claude_koszty.py",
-    ".ai/modules/pytania/kod/claude_koszty.py"
-   ]
-  },
   ".ai/modules/poczta/kod/docker-compose.yml": {
    "mount": [
     "odsiew /mnt/crucial/dokumenty/consume/poczta:rw",
     "odsiew /opt/firefly/stan:ro",
     "odsiew /opt/paperless/stan:ro"
-   ],
-   "path": [
-    ".ai/modules/pytania/kod/claude_koszty.py"
    ]
   },
   ".ai/modules/poczta/kod/odsiew.py": {
    "path": [
     ".ai/modules/firefly/kod/dokumenty.py",
-    ".ai/modules/pytania/kod/claude_koszty.py",
     "/opt/firefly/stan"
-   ]
-  },
-  ".ai/modules/poczta/kod/test_odsiew.py": {
-   "path": [
-    ".ai/modules/pytania/kod/claude_koszty.py"
-   ]
-  },
-  ".ai/modules/pytania/kod/claude_koszty.py": {
-   "path": [
-    ".ai/modules/paperless/kod/terminy/claude_koszty.py",
-    ".ai/modules/poczta/kod/claude_koszty.py"
-   ]
-  },
-  ".ai/modules/pytania/kod/test_claude_koszty.py": {
-   "path": [
-    ".ai/modules/paperless/kod/terminy/claude_koszty.py",
-    ".ai/modules/poczta/kod/claude_koszty.py"
    ]
   },
   ".ai/modules/tailnet/kod/ts-config/ha/serve.json": {

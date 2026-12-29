@@ -4,11 +4,11 @@ zapisz_uzycie appends one JSONL line per finished `claude -p` call to
 <katalog>/claude-koszty.jsonl; claude-usage in CT 103 sums them (tile „Claude: limity”) and
 langfuse-zrodla turns each line into a trace.
 
-Source of truth: .ai/modules/pytania/kod/claude_koszty.py. pve-op app-deploy copies only files inside a
-stack directory, so .ai/modules/poczta/kod/claude_koszty.py and .ai/modules/paperless/kod/terminy/claude_koszty.py
-are byte-identical copies, checked by the tests of each stack:
-  cp .ai/modules/pytania/kod/claude_koszty.py .ai/modules/poczta/kod/claude_koszty.py
-  cp .ai/modules/pytania/kod/claude_koszty.py .ai/modules/paperless/kod/terminy/claude_koszty.py
+pve-op app-deploy installs only files of a stack's own folder, so each stack that logs costs keeps
+a byte-identical copy of this file. The copies are listed in COPIES of
+.ai/platform/engine/checks/kod/check_manifests.py, which fails when they differ (HOM-2121).
+Edit one copy, then copy it over the others:
+  cp <this file> <each other path in COPIES>
 Stdlib only.
 """
 import datetime
