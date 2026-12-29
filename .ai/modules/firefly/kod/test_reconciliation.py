@@ -62,12 +62,12 @@ class Reconciliation(t.Baza):
         self.change(amount=2000, paidFor=self.shares(1000, 1000))
         r = self.run_job()
         self.assertEqual([(d["receipt"], d["shop"], d["date"]) for d in r["differences"]], [(590, "Sklep A", "16.11.2026")])
-        self.assertIn("Kwota: wysłane 14,00 zł, w Spliit 20,00 zł, z paragonu 14,00 zł", r["differences"][0]["lines"])
+        self.assertIn("Kwota: wysłane 14,00 zł, w Spliit 20,00 zł, do wysłania 14,00 zł", r["differences"][0]["lines"])
         self.assertIn("różnice ze Spliit lub Firefly: 1", r["report"])
 
     def test_receipt_changed_after_the_send(self):
         self.receipt("UPDATE paragony SET suma_gr = 1600 WHERE dokument = 590")
-        self.assertIn("Kwota: wysłane 14,00 zł, w Spliit 14,00 zł, z paragonu 16,00 zł", self.lines())
+        self.assertIn("Kwota: wysłane 14,00 zł, w Spliit 14,00 zł, do wysłania 16,00 zł", self.lines())
 
     def test_accepted_change_is_quiet_until_spliit_changes_again(self):
         for fields in ({"amount": 2000, "paidFor": self.shares(1000, 1000)}, {"paidById": "pw"}):
@@ -96,7 +96,7 @@ class Reconciliation(t.Baza):
         self.receipt("UPDATE paragony SET firefly_tx = '77' WHERE dokument = 590")
         for splits, expected in (
                 ([("14.00", "PLN")], []), ([("10.00", "PLN"), ("4.00", "PLN")], []), ([("3.30", "EUR")], []),
-                ([("15.50", "PLN")], ["Suma paragonu 14,00 zł, w Firefly 15,50 zł"])):
+                ([("15.50", "PLN")], ["Do decyzji: w Firefly 15,50 zł, na paragonie 14,00 zł"])):
             answer = {"data": {"attributes": {"transactions": [
                 {"amount": a, "currency_code": c, "tags": []} for a, c in splits]}}}
 
@@ -106,6 +106,33 @@ class Reconciliation(t.Baza):
                 return self.spliit(req, timeout)
             self.assertEqual(rc.main(opener), 0)
             self.assertEqual([x for d in p.load_reconciliation()["differences"] for x in d["lines"]], expected)
+
+    def test_resolved_difference_does_not_come_back(self):  # HOM-1283
+        self.receipt("UPDATE paragony SET firefly_tx = '77' WHERE dokument = 590")
+        for choice in ("bank", "receipt"):
+            with self.subTest(choice):
+                bank = {"bank": 1600, "receipt": 1700}[choice]
+                self.spliit.tx["77"] = {"amount": f"{bank / 100:.2f}", "currency_code": "PLN", "tags": [p.TAG],
+                                        "transaction_journal_id": "9"}
+                self.assertEqual([x for x in self.lines() if x.startswith("Do decyzji")],
+                                 [f"Do decyzji: w Firefly {p.zl(bank)}, na paragonie 14,00 zł"])
+                self.assertEqual(self.post({"amount": {"choice": choice, "bank": bank, "receipt": 1400}})[0], 200)
+                self.assertEqual(self.lines(), [])
+
+    def test_bank_amount_below_the_threshold_is_listed_until_sent(self):  # HOM-1283
+        self.receipt("UPDATE paragony SET firefly_tx = '77' WHERE dokument = 590")
+        self.spliit.tx["77"] = {"amount": "14.50", "currency_code": "PLN", "tags": [p.TAG], "transaction_journal_id": "9"}
+        self.assertIn("Kwota: wysłane 14,00 zł, w Spliit 14,00 zł, do wysłania 14,50 zł", self.lines())
+        self.assertEqual(self.post({})[0], 200)
+        self.assertEqual(self.lines(), [])
+
+    def test_amount_accepted_from_spliit_needs_no_bank_decision(self):  # HOM-1283
+        self.receipt("UPDATE paragony SET firefly_tx = '77' WHERE dokument = 590")
+        self.spliit.tx["77"] = {"amount": "14.00", "currency_code": "PLN", "tags": [p.TAG], "transaction_journal_id": "9"}
+        self.change(amount=1600, paidFor=self.shares(800, 800))
+        self.post({"decision": "accept", "seen": self.post({})[1]["state"]})
+        self.spliit.tx["77"]["amount"] = "16.00"
+        self.assertEqual(self.lines(), [])
 
     def test_firefly_transaction_deleted(self):
         self.receipt("UPDATE paragony SET firefly_tx = '77' WHERE dokument = 590")
@@ -123,7 +150,7 @@ class Reconciliation(t.Baza):
         self.assertEqual(self.spliit.wydatki[self.eid]["originalAmount"], 1400)
         self.assertEqual(self.lines(), [])
         self.receipt("UPDATE paragony SET suma_gr = 1600 WHERE dokument = 590")
-        self.assertEqual(self.lines(), ["Kwota w EUR: w Spliit 14,00 EUR, z paragonu 16,00 EUR"])
+        self.assertEqual(self.lines(), ["Kwota w EUR: w Spliit 14,00 EUR, do wysłania 16,00 EUR"])
 
     def test_a3_the_job_only_reads(self):
         self.receipt("UPDATE paragony SET firefly_tx = '77' WHERE dokument = 590")

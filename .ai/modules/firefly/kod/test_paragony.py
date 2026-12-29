@@ -123,7 +123,10 @@ class FakeSwiat(FakeSpliit):
             tid = u.path.rsplit("/", 1)[1]
             if req.get_method() == "PUT":
                 return Odpowiedz(b"{}")
-            return Odpowiedz(json.dumps({"data": {"attributes": {"transactions": [self.tx[tid]]}}}).encode())
+            if tid not in self.tx:
+                raise urllib.error.HTTPError(req.full_url, 404, "Not Found", {}, io.BytesIO(b""))
+            splits = self.tx[tid] if isinstance(self.tx[tid], list) else [self.tx[tid]]
+            return Odpowiedz(json.dumps({"data": {"attributes": {"transactions": splits}}}).encode())
         return super().__call__(req, timeout)
 
 
@@ -473,7 +476,7 @@ class SpliitChange(Baza):
         before = self.writes()
         status, answer = self.post({})
         self.assertEqual(status, 409)
-        self.assertIn("Kwota: wysłane 14,00 zł, w Spliit 20,00 zł, z paragonu 14,00 zł", answer["changed"])
+        self.assertIn("Kwota: wysłane 14,00 zł, w Spliit 20,00 zł, do wysłania 14,00 zł", answer["changed"])
         self.assertEqual((self.spliit.wydatki[self.eid], self.writes()), (changed, before))
         self.assertIsNone(self.row()["blad"])              # a question, not a failed send
 
@@ -609,7 +612,7 @@ class SpliitChange(Baza):
         p.baza().close()                                   # migration; a receipt sent before it is protected too
         self.change()
         answer = self.post({})[1]
-        self.assertIn("Kwota: wysłane 14,00 zł, w Spliit 20,00 zł, z paragonu 14,00 zł", answer["changed"])
+        self.assertIn("Kwota: wysłane 14,00 zł, w Spliit 20,00 zł, do wysłania 14,00 zł", answer["changed"])
         self.post({"decision": "overwrite", "seen": answer["state"]})
         # rolled back: the old version sends 20.00 and leaves the snapshot alone; forward again: no false question
         self.db.execute(old_insert, (700, "C" * 21, "D" * 32 + ".jpg"))
@@ -684,9 +687,8 @@ class Waluta(Baza):
         self.assertEqual((e["amount"], e["originalAmount"]), (6010, 1400))   # 14.00 of 21.00 EUR
         self.assertEqual(self.spliit.nbp, [])
 
-    def test_estimate_or_other_payment_in_firefly_falls_back_to_nbp(self):
+    def test_estimate_or_other_currency_in_firefly_falls_back_to_nbp(self):
         for tx in ({"currency_code": "PLN", "amount": "59.40", "tags": ["kurs-szacowany"]},
-                   {"currency_code": "PLN", "amount": "80.00", "foreign_currency_code": "EUR", "foreign_amount": "19.00"},
                    {"currency_code": "EUR", "amount": "14.00"}):
             self.linkuj(dict(tx, transaction_journal_id="9"))
             w = p.wyslij(599, self.db, self.dbp, self.spliit)
@@ -764,6 +766,238 @@ class Waluta(Baza):
         db = p.baza(stara)
         self.addCleanup(db.close)
         self.assertIn("kurs_zrodlo", [r["name"] for r in db.execute("PRAGMA table_info(wyslane)")])
+
+
+class BankAmount(Baza):
+    """HOM-1283: with a linked Firefly transaction the bank's amount is the final one; a difference
+    above BANK_DIFF_MAX waits for the owner's decision. Receipt 590 = 14.00 zł."""
+
+    def setUp(self):
+        super().setUp()
+        self.spliit = FakeSwiat()
+        secret = os.path.join(self.dir.name, "firefly")
+        with open(secret, "w") as f:
+            f.write("token\n")
+        self.addCleanup(setattr, p, "SEKRET_FIREFLY", p.SEKRET_FIREFLY)
+        p.SEKRET_FIREFLY = secret
+
+    def link(self, amount, **fields):
+        with sqlite3.connect(self.store) as w:
+            w.execute("UPDATE paragony SET firefly_tx = '77' WHERE dokument = 590")
+        self.spliit.tx["77"] = dict({"currency_code": "PLN", "amount": amount, "tags": [p.TAG],
+                                     "transaction_journal_id": "9"}, **fields)
+
+    def amount(self):
+        """The `amount` part of the page data, read from Firefly on every load."""
+        page = p.strona_paragonu(self.db, self.dbp, 590, "x", self.spliit)
+        return json.loads(page.split("id=dane>")[1].split("</script>")[0])["podzial"]["amount"]
+
+    def row(self):
+        return dict(self.db.execute("SELECT * FROM wyslane WHERE dokument = 590").fetchone())
+
+    def expense(self):
+        return next(iter(self.spliit.wydatki.values()))
+
+    def listed(self):
+        return p.strona_listy(self.db, self.dbp, "x")
+
+    def refresh(self, day=datetime.date(2026, 11, 20)):
+        p.refresh_bank_amounts(self.db, self.dbp, self.spliit, day)
+
+    @staticmethod
+    def choice(choice, bank=1600, receipt=1400):
+        return {"amount": {"choice": choice, "bank": bank, "receipt": receipt}}
+
+    def test_a1_bank_amount_replaces_the_receipt_amount(self):
+        self.link("-14.51")
+        self.assertEqual(self.amount(), {"bank": 1451, "receipt": 1400, "currency": "PLN", "source": "bank", "open": False})
+        self.assertEqual(self.post({})[0], 200)
+        self.assertEqual(self.expense()["amount"], 1451)
+        self.assertEqual({x["participantId"]: x["shares"] for x in self.expense()["paidFor"]}, {"pj": 726, "pw": 725})
+        self.assertEqual((self.row()["amount_source"], self.row()["kwota_gr"]), ("bank", 1451))
+        self.assertIn("Kwota z banku 14,51 zł, na paragonie 14,00 zł: rozliczona kwota z banku.", self.expense()["notes"])
+
+    def test_a1_source_without_a_difference_and_without_a_link(self):
+        self.post({})
+        self.assertEqual(self.row()["amount_source"], "receipt")
+        self.link("-14.00")
+        self.post({})
+        self.assertEqual(self.row()["amount_source"], "bank")
+        self.assertNotIn("Kwota z banku", self.expense()["notes"])
+
+    def test_a2_threshold_is_one_unit_inclusive_both_ways(self):
+        for bank, waits in (("15.00", False), ("15.01", True), ("13.00", False), ("12.99", True)):
+            with self.subTest(bank):
+                self.link(bank)
+                self.assertEqual(self.amount()["open"], waits)
+                self.assertEqual(self.post({})[0], 400 if waits else 200)
+
+    def test_a2_difference_above_the_threshold_waits_for_the_decision(self):
+        self.link("-16.00")
+        status, answer = self.post({})
+        self.assertEqual(status, 400)
+        self.assertIn("Do decyzji: w Firefly 16,00 zł, na paragonie 14,00 zł", answer["blad"])
+        self.assertEqual(self.spliit.wydatki, {})
+        self.assertIn("do decyzji", self.listed())
+        self.assertEqual(self.amount(), {"bank": 1600, "receipt": 1400, "currency": "PLN", "source": "receipt", "open": True})
+        for choice, total in (("bank", 1600), ("receipt", 1400)):
+            with self.subTest(choice):
+                self.assertEqual(self.post(self.choice(choice))[0], 200)
+                self.assertEqual((self.expense()["amount"], self.row()["amount_source"]), (total, choice))
+                self.assertNotIn("do decyzji", self.listed())
+                self.assertNotIn("kwota z banku czeka", self.listed())
+                self.assertEqual(self.post({})[0], 200)              # remembered
+        self.assertIn("rozliczona kwota z paragonu", self.expense()["notes"])
+
+    def test_choice_holds_only_for_the_amounts_it_was_made_on(self):
+        self.link("-16.00")
+        self.post(self.choice("receipt"))
+        self.link("-17.00")
+        self.assertEqual(self.post({})[0], 400)
+        self.assertEqual(self.post(self.choice("bank"))[0], 400)     # the page still showed 16.00
+        self.assertEqual(self.expense()["amount"], 1400)
+        self.link("-16.00")
+        with sqlite3.connect(self.store) as w:
+            w.execute("UPDATE paragony SET suma_gr = 1300 WHERE dokument = 590")
+        self.assertEqual(self.post({})[0], 400)
+
+    def test_receipt_amount_can_be_chosen_below_the_threshold(self):
+        self.link("-14.50")
+        self.post(self.choice("receipt", 1450))
+        self.assertEqual((self.expense()["amount"], self.row()["amount_source"]), (1400, "receipt"))
+
+    def test_bad_choice_refused(self):
+        for bad in ("bank", {"choice": "x", "bank": 1, "receipt": 1}, {"choice": "bank", "bank": "1", "receipt": 1},
+                    {"choice": "bank", "bank": True, "receipt": 1}, {"choice": "bank"}):
+            self.assertRaises(p.Blad, p.sprawdz_opcje, {"amount": bad})
+
+    def test_correction_with_any_difference_asks(self):
+        """The correction may already hold the difference: it must not be counted twice."""
+        p.zapisz_opcje(self.db, 590, {"korekta": {"gr": 50, "opis": "z wyciągu"}})
+        self.link("-14.50")
+        self.assertTrue(self.amount()["open"])
+        self.link("-14.00")
+        self.assertFalse(self.amount()["open"])
+        self.post({})
+        self.assertEqual(self.expense()["amount"], 1450)
+
+    def test_firefly_down_refuses_a_deleted_transaction_does_not(self):
+        self.link("-14.00")
+        real = self.spliit
+
+        def down(req, timeout=None):
+            if "/api/v1/" in req.full_url:
+                raise urllib.error.URLError("down")
+            return real(req, timeout)
+        self.spliit = down
+        status, answer = self.post({})
+        self.assertEqual(status, 400)
+        self.assertIn("kwoty z banku", answer["blad"])
+        self.assertEqual(real.wydatki, {})
+        self.spliit = real
+        del real.tx["77"]
+        self.assertEqual(self.post({})[0], 200)
+        self.assertEqual(self.row()["amount_source"], "receipt")
+
+    def test_which_transactions_give_a_bank_amount(self):
+        pln = {"currency_code": "PLN", "tags": []}
+        eur = dict(pln, foreign_currency_code="EUR", foreign_amount="3.30")
+        for splits, currency, expected in (
+                ([dict(pln, amount="-10.00"), dict(pln, amount="4.00")], "PLN", 1400),
+                ([dict(pln, amount="14.00", foreign_currency_code=None, foreign_amount=None)], "PLN", 1400),
+                ([dict(eur, amount="14.20")], "EUR", 330),
+                ([dict(eur, amount="14.20", tags=[p.KURS_SZACOWANY])], "EUR", 330),     # the foreign number is real
+                ([dict(eur, amount="14.20", tags=[p.KURS_SZACOWANY])], "PLN", None),    # the PLN one is an estimate
+                ([dict(pln, amount="14.00")], "EUR", None),
+                ([dict(pln, amount="10.00"), {"currency_code": "EUR", "amount": "4"}], "PLN", None),
+                ([], "PLN", None), ([dict(pln, amount="0")], "PLN", None)):
+            self.assertEqual(p.bank_total(splits, currency), expected, (splits, currency))
+
+    def test_ignored_link_means_the_receipt_amount(self):
+        self.link("-16.00")
+        p.zapisz_opcje(self.db, 590, {"payer": "partner"})
+        self.assertEqual(self.amount()["bank"], None)
+        self.assertNotIn("do decyzji", self.listed())
+        self.assertEqual(self.post({})[0], 200)
+        self.assertEqual((self.expense()["amount"], self.row()["amount_source"]), (1400, "receipt"))
+
+    def test_sent_before_the_link_waits_for_the_owner(self):
+        self.post({})
+        self.link("-14.50")
+        self.refresh()
+        self.assertIn("kwota z banku czeka", self.listed())
+        self.assertEqual(self.expense()["amount"], 1400)             # nothing is sent by itself
+        self.post({})
+        self.assertNotIn("kwota z banku czeka", self.listed())
+        self.assertEqual(self.expense()["amount"], 1450)
+
+    def test_amount_accepted_from_spliit_is_final(self):
+        self.post({})
+        key = next(iter(self.spliit.wydatki))
+        self.spliit.wydatki[key] = dict(self.spliit.wydatki[key], amount=1500, paidFor=[
+            {"participantId": "pj", "shares": 750}, {"participantId": "pw", "shares": 750}])
+        self.post({"decision": "accept", "seen": self.post({})[1]["state"]})
+        self.assertEqual(self.row()["amount_source"], "spliit")
+        for bank in ("-14.50", "-16.00"):
+            self.link(bank)
+            self.refresh()
+            self.assertNotIn("kwota z banku czeka", self.listed())
+            self.assertNotIn("do decyzji", self.listed())
+
+    def test_refresh_only_recent_receipts_and_only_the_current_link(self):
+        self.link("-16.00")
+        self.refresh(datetime.date(2026, 11, 16) + datetime.timedelta(days=p.KOREKTA_DNI + 1))
+        self.assertNotIn("do decyzji", self.listed())
+        self.refresh()
+        self.assertIn("do decyzji", self.listed())
+        with sqlite3.connect(self.store) as w:
+            w.execute("UPDATE paragony SET firefly_tx = '78' WHERE dokument = 590")
+        self.assertNotIn("do decyzji", self.listed())                # the amount of another transaction
+
+    def test_refresh_stops_when_firefly_is_down(self):
+        with sqlite3.connect(self.store) as w:
+            w.execute("INSERT INTO paragony SELECT 591, 1, sklep, data, suma_gr, 0, '[]', odczytano, '78', 'PLN'"
+                      " FROM paragony WHERE dokument = 590")
+        self.link("-16.00")
+        down = unittest.mock.Mock(side_effect=urllib.error.URLError("down"))
+        p.refresh_bank_amounts(self.db, self.dbp, down, datetime.date(2026, 11, 20))
+        self.assertEqual(down.call_count, 1)
+
+    def test_foreign_receipt(self):
+        with sqlite3.connect(self.store) as w:
+            w.execute("UPDATE paragony SET waluta = 'EUR', data = '2026-11-14' WHERE dokument = 590")
+        self.post({})
+        self.assertEqual(self.row()["amount_source"], "nbp")
+        eur = {"foreign_currency_code": "EUR"}
+        self.link("-61.00", foreign_amount="14.20", **eur)           # below the threshold
+        self.refresh()
+        p.korekty_walut(self.db, self.dbp, self.spliit, datetime.date(2026, 11, 20))
+        self.assertIn("kwota z banku czeka", self.listed())
+        self.post({})
+        self.assertEqual((self.expense()["amount"], self.expense()["originalAmount"]), (6100, 1420))
+        self.assertEqual(self.row()["amount_source"], "bank")
+        self.link("-80.00", foreign_amount="19.00", **eur)           # no silent NBP rate any more
+        self.assertIn("w Firefly 19,00 EUR, na paragonie 14,00 EUR", self.post({})[1]["blad"])
+        self.post(self.choice("bank", 1900))
+        self.assertEqual((self.expense()["amount"], self.expense()["originalAmount"]), (8000, 1900))
+        self.link("-60.00")                                          # PLN only, near NBP: the bank's amount
+        self.post({})
+        self.assertEqual((self.expense()["amount"], self.row()["amount_source"]), (6000, "bank"))
+
+    def test_old_version_can_still_write_to_the_store(self):
+        self.db.execute("DROP TABLE wyslane")
+        self.db.execute("CREATE TABLE wyslane (dokument INTEGER PRIMARY KEY, expense_id TEXT NOT NULL, zdjecie TEXT"
+                        " NOT NULL, stan TEXT NOT NULL, kwota_gr INTEGER, ja_gr INTEGER, partnerka_gr INTEGER,"
+                        " wyslano TEXT, firefly_tag INTEGER NOT NULL DEFAULT 0, blad TEXT, kurs_zrodlo TEXT, snapshot TEXT)")
+        self.db.execute("INSERT INTO wyslane (dokument, expense_id, zdjecie, stan) VALUES (590, 'e', 'z', 'wyslano')")
+        self.db.commit()
+        p.baza().close()
+        self.assertIsNone(self.row()["amount_source"])
+        self.link("-14.50")
+        self.refresh()
+        self.assertIn("kwota z banku czeka", self.listed())
+        self.db.execute("INSERT INTO wyslane (dokument, expense_id, zdjecie, stan) VALUES (591, 'e', 'z', 'nowy')")
+        self.db.execute("INSERT OR REPLACE INTO opcje VALUES (590, 0, '', NULL)")
 
 
 class Firefly(Baza):
