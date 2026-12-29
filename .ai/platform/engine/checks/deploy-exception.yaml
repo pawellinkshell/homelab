@@ -3,5 +3,5 @@ policy:
   none: 'scripts CI, reviews and agents run from the checkout of the change they check; nothing is installed on a host'
   deployed_by: 'the merge to main; the next run takes the scripts from its own checkout'
 smoke:
-  none: 'no process of its own runs on a host; the test_*.py files next to the scripts prove each check on every PR in CI'
+  none: 'no process of its own runs on a host; the test_*.py files next to the scripts prove each check when run_checks.py runs before a PR'
 rollback: .ai/platform/engine/checks/kod/README.md

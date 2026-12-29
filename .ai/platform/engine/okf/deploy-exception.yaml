@@ -3,5 +3,5 @@ policy:
   none: 'scripts agents and CI run from their own checkout; nothing is installed on a host'
   deployed_by: 'the merge to main; the next run takes the scripts from its own checkout'
 smoke:
-  none: 'no process of its own runs on a host; check_okf.py and the test_*.py files next to the scripts prove them on every PR in CI'
+  none: 'no process of its own runs on a host; check_okf.py and the test_*.py files next to the scripts prove them when run_checks.py runs before a PR'
 rollback: .ai/platform/engine/okf/kod/README.md

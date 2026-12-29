@@ -3,5 +3,5 @@ policy:
   none: 'scripts the Orca workflow triage runs from its own worktree; nothing is installed on a host'
   deployed_by: 'the merge to main; the next run of the workflow takes the scripts from its worktree'
 smoke:
-  none: 'runs only when started by hand (no timer is installed), so there is no last run to watch; test_triage.py in CI proves the digest and the report check'
+  none: 'runs only when started by hand (no timer is installed), so there is no last run to watch; test_triage.py, run by run_checks.py before a PR, proves the digest and the report check'
 rollback: .ai/platform/engine/triage/kod/README.md
