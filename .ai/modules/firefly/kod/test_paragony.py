@@ -5,6 +5,7 @@ import datetime
 import io
 import json
 import os
+import re
 import sqlite3
 import struct
 import tempfile
@@ -1744,6 +1745,118 @@ class ReceiptPass(Baza):
             h.do_GET()
         self.assertEqual(out[0][0], 200)
         self.assertIn(p.PASS_RUNNING.encode(), out[0][1])       # the same words after zero
+
+
+class Dashboard(Baza):
+    """HOM-2103: who owes whom and what waits for the owner, on top of the list."""
+    NOW = datetime.datetime(2026, 11, 20, 12, 0).timestamp()
+
+    def state(self, *groups, age=0, **extra):
+        with open(os.path.join(p.STAN, "spliit.json"), "w", encoding="utf-8") as f:
+            json.dump(dict({"ok": True, "grupy": list(groups), "ts": self.NOW - age}, **extra), f)
+
+    def group(self, *debts, name="Dom <1>", currency="zł"):
+        return {"nazwa": name, "waluta": currency, "splaty": [{"od": a, "do": b, "kwota": k} for a, b, k in debts]}
+
+    def add(self, key, total, check=0):
+        with sqlite3.connect(self.store) as w:
+            w.execute("INSERT INTO paragony VALUES (?, 1, 'Sklep B', '2026-11-17', ?, ?, '[]',"
+                      " '2026-11-17T10:00:00', NULL, 'PLN')", (key, total, check))
+
+    def sent(self, key, rate=None):
+        self.db.execute("INSERT INTO wyslane (dokument, expense_id, zdjecie, stan, partnerka_gr, kurs_zrodlo)"
+                        " VALUES (?, ?, 'x.jpg', 'wyslano', 100, ?)", (key, f"w{key}", rate))
+
+    def listed(self, only=None):
+        return p.strona_listy(self.db, self.dbp, "lab.home", only)
+
+    def rows(self, only=None):
+        return [int(k) for k in re.findall(r"<td><a href='[^']*/(\d+)'>", self.listed(only))]
+
+    def test_a1_every_group_says_who_owes_whom_and_when_it_was_read(self):
+        self.state(self.group(("Ona", "Jan", 3912)), self.group(name="Wyjazd"),
+                   self.group(("Jan", "Ola", 500), ("Ona", "Ola", 250), name="Narty", currency="EUR"), age=300)
+        text = p.balance_status(self.NOW)
+        self.assertIn("Dom &lt;1&gt;: <b>Ona → Jan 39,12 zł</b>", text)
+        self.assertIn("Wyjazd: <b>rozliczone</b>", text)
+        self.assertIn("Narty: <b>Jan → Ola 5,00 EUR, Ona → Ola 2,50 EUR</b>", text)
+        self.assertIn("11:55", text)
+        self.assertNotIn("class=ost", text)
+
+    def test_a2_old_missing_or_failed_read_warns_without_an_amount(self):
+        debt = self.group(("Ona", "Jan", 3912))
+        self.state(debt, age=p.BALANCE_MAX_AGE + 1)
+        old = p.balance_status(self.NOW)
+        self.state(ok=False, blad="URLError: <x>")
+        failed = p.balance_status(self.NOW)
+        for text in (old, failed):
+            self.assertIn("class=ost", text)
+            self.assertNotIn("39,12", text)
+            self.assertNotIn("rozliczone", text)
+        self.assertIn("URLError: &lt;x&gt;", failed)
+        self.state(debt, {"nazwa": None, "blad": "Spliit nie odpowiada <y>"})
+        one = p.balance_status(self.NOW)                       # one group failed: the other one still shows
+        self.assertIn("39,12", one)
+        self.assertIn("<p class=ost>Saldo Spliit: Spliit nie odpowiada &lt;y&gt;", one)
+
+    def test_a2_broken_file_warns_and_the_list_still_opens(self):
+        path = os.path.join(p.STAN, "spliit.json")
+        for content in (None, "{", "[]", "null", "{}", '{"ts": "x"}', '{"ok": true, "ts": 9e12, "grupy": [{"nazwa": "A"}]}'):
+            if content is not None:
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(content)
+            self.assertIn("class=ost", p.balance_status(self.NOW), content)
+            self.assertIn("Sklep A", self.listed(), content)
+
+    def test_a3_counts_every_kind(self):
+        self.add(601, 2000, check=1)
+        self.add(602, 2000)
+        self.add(603, 2100, check=1)                           # already sent: the owner has confirmed it
+        self.sent(603)
+        self.add(604, 2200)
+        self.sent(604, "nbp-ready")
+        text = self.listed()
+        for kind, label, n in (("duplicate", "możliwy duplikat", 2), ("check", "do sprawdzenia", 1),
+                               ("correct", "kwota z banku do wysłania", 1), ("unsent", "niewysłane", 3)):
+            self.assertIn(f"<a href='{p.PREFIX}/?show={kind}'>{label}: {n}</a>", text)
+        self.assertNotIn("show=decide", text)                  # nothing of this kind: no link
+        self.assertNotIn("Nic nie czeka", text)
+
+    def test_a3_open_amount_waits_for_a_decision(self):
+        with unittest.mock.patch.object(p, "final_amount", lambda *a: {
+                "bank": 1700, "receipt": 1400, "currency": "PLN", "source": "receipt", "open": True}):
+            self.assertIn(f"<a href='{p.PREFIX}/?show=decide'>do decyzji: 1</a>", self.listed())
+            self.assertEqual(self.rows("decide"), [590])
+
+    def test_a3_nothing_waits(self):
+        text = self.listed()                                   # 590 is only not sent, which may be on purpose
+        self.assertIn("Nic nie czeka na Twoją decyzję", text)
+        self.assertIn("niewysłane: 1", text)
+
+    def test_a4_a_link_narrows_the_list_and_keeps_the_counts(self):
+        self.add(601, 2000, check=1)
+        self.assertEqual(self.rows(), [601, 590])
+        self.assertEqual(self.rows("check"), [601])
+        text = self.listed("check")
+        self.assertIn("niewysłane: 2", text)
+        self.assertIn(f"<a href='{p.PREFIX}/'>Pokaż wszystkie</a>", text)
+        self.assertNotIn("Pokaż wszystkie", self.listed())
+
+    def test_a4_a_kind_that_is_empty_by_now_or_unknown(self):
+        text = self.listed("duplicate")
+        self.assertIn("Nie ma już takich paragonów", text)
+        self.assertIn("Pokaż wszystkie", text)
+        h = p.Obsluga.__new__(p.Obsluga)
+        out = []
+        h.headers, h.odpowiedz = {}, lambda status, body, *a, **k: out.append(body)
+        with unittest.mock.patch.object(p, "baza", lambda: self.db), \
+                unittest.mock.patch.object(p, "baza_paragonow", lambda: self.dbp), \
+                unittest.mock.patch.object(p, "strona_listy", lambda db, dbp, host, only: str(only)):
+            for query in ("?show=check", "?show=<x>", ""):
+                h.path = p.PREFIX + "/" + query
+                self.db, self.dbp = unittest.mock.Mock(), unittest.mock.Mock()
+                h.do_GET()
+        self.assertEqual(out, ["check", "None", "None"])
 
 
 if __name__ == "__main__":
