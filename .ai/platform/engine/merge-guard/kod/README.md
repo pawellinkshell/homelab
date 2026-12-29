@@ -363,8 +363,9 @@ Kroki wycofania złej zmiany ([HOM-2018](https://linear.app/pawel-linkshell-home
 
 1. Włącz bezpiecznik `SHADOW_MODE=all` ([wyżej](#bezpiecznik-shadow_modeall)): merge-guard niczego
    nie scala, a status dalej zapisuje.
-2. Scal PR z revertem. Gdy usługa działa, idzie zwykłą drogą swojej klasy. Gdy nie działa, PR nie
-   dostanie statusu `merge-guard`: właściciel zdejmuje na chwilę regułę ochrony w
+2. Scal PR z revertem. Gdy usługa działa, przy włączonym bezpieczniku sama go nie scali: po zielonym
+   statusie klasy A i B scala `automerge` z sesji, każdy inny PR właściciel. Gdy usługa nie działa,
+   PR nie dostanie statusu `merge-guard`: właściciel zdejmuje na chwilę regułę ochrony w
    https://github.com/pawellinkshell/homelab/settings/branches, scala revert i przywraca regułę.
 3. Timer `ct103-zadanie` przestawia `main-ro` (do 5 min), a usługi same startują z cofniętym kodem.
    Usługa zatrzymana (kod wyjścia 2) nie wstanie sama: `pct exec 103 -- systemctl restart merge-guard.service`.
