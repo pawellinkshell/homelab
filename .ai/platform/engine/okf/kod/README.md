@@ -24,4 +24,4 @@ Testy: `python3 -m unittest discover -s .ai/platform/engine/okf/kod`.
 
 ## Wycofanie
 
-`git revert` commita w nowym PR. Po scaleniu CI i sesje biorą poprzednią wersję ze swojego checkoutu. Jeśli zmiana przebudowała pliki generowane (`generated.md`, `moduly.json`), revert cofa je razem ze skryptem, a dane na hoście wraca do poprzednich wdrożenie komponentu, który je instaluje (`smoke`, `homepage`). Powód braku wdrożenia przez `pve-op`: [`deploy-exception.yaml`](../deploy-exception.yaml).
+`git revert` commita w nowym PR. Po scaleniu CI i sesje biorą poprzednią wersję ze swojego checkoutu. Jeśli zmiana przebudowała pliki generowane (`generated.md`, `moduly.json`), revert cofa je razem ze skryptem, a dane na hoście wraca do poprzednich wdrożenie komponentu, który je instaluje (`smoke`, `homepage`, `nightly-backup`, `docker`). Powód braku wdrożenia przez `pve-op`: [`deploy-exception.yaml`](../deploy-exception.yaml).
