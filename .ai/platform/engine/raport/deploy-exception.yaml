@@ -1,0 +1,7 @@
+# Why pve-op does not deploy this unit (HOM-2017). Format: .ai/okf-format.md, section deploy-exception.yaml.
+policy:
+  none: 'a script agents run from their own checkout of the repo; nothing is installed on a host'
+  deployed_by: 'the merge to main; a session gets it with its worktree, CT 103 jobs with the main-ro refresh'
+smoke:
+  none: 'no process, timer or port to check; test_raport.py in CI proves which reports it rejects'
+rollback: .ai/platform/engine/raport/kod/README.md

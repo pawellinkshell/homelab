@@ -279,6 +279,104 @@ class Validate(unittest.TestCase):
             self.assertIn("no module.yaml, but comp", "\n".join(mc.load(d)[1]))
 
 
+RECORD = """policy:
+  none: 'runs from main-ro, pve-op has nothing to install'
+  deployed_by: 'the main-ro refresh after a merge'
+smoke:
+  none: 'no process; its unit tests in CI prove it'
+rollback: .ai/platform/engine/part/kod/README.md
+"""
+STACKS_PY = SMOKE_PY + """
+STACKS = {
+    "real": [("page", good_fn)],
+    "helper": units("103", ["a.timer"]) + [("b", good_fn)],
+    "nop": [("NOP: nothing", good_fn)],
+}
+"""
+
+
+class Exceptions(unittest.TestCase):   # HOM-2017
+    """deploy-exception.yaml: one negative test per rule."""
+
+    def load(self, text, unit=".ai/platform/engine/part", policy=POLICY, card=True, extra=()):
+        with tree({}, policy) as d:
+            files = {mc.SMOKE_PY: STACKS_PY, mc.SMOKE_DATA[0]: json.dumps(
+                         {"module": {"checks": [{"name": "x"}]}, "mnop": {"checks": [{"name": "NOP: y"}]},
+                          "empty": {"checks": []}}),
+                     ".ai/platform/engine/part/kod/README.md": "# part\n", f"{unit}/deploy-exception.yaml": text,
+                     f"{unit}/kod/x": "", **({f"{unit}/card.md": "# x\n"} if card else {}),
+                     **dict.fromkeys(extra, "")}
+            for rel, body in files.items():
+                Path(d, rel).parent.mkdir(parents=True, exist_ok=True)
+                Path(d, rel).write_text(body, encoding="utf-8")
+            records, errs = mc.load_exceptions(d)
+            # both early returns of check() (no module.yaml, broken module.yaml) keep the record's errors
+            self.assertEqual([e for e in mc.check(d) if "deploy-exception" in e], errs)
+            return records, "\n".join(errs)
+
+    def rejected(self, want, *args, **kw):
+        records, errs = self.load(*args, **kw)
+        self.assertIn(want, errs)
+        self.assertEqual(records, {})
+
+    def smoke(self, line):
+        return RECORD.replace("  none: 'no process; its unit tests in CI prove it'\n", line)
+
+    def test_good_record_is_keyed_by_folder(self):
+        records, errs = self.load(RECORD)
+        self.assertEqual(errs, "")
+        self.assertEqual(list(records), [".ai/platform/engine/part"])
+        for stack in ("real", "helper", "module"):
+            self.assertEqual(self.load(self.smoke(f"  stack: {stack}\n"))[1], "", stack)
+
+    def test_empty_or_missing_reason(self):
+        for key in ("none: 'runs from main-ro, pve-op has nothing to install'",
+                    "deployed_by: 'the main-ro refresh after a merge'"):
+            name = key.split(":")[0]
+            for empty in ("''", "'  '", "", "[]", "yes"):
+                self.rejected(f"policy.{name}: bad value", RECORD.replace(key, f"{name}: {empty}"))
+            self.rejected(f"policy: missing key '{name}'", RECORD.replace(f"  {key}\n", ""))
+        self.rejected("smoke.none: bad value", self.smoke("  none: ''\n"))
+
+    def test_smoke_has_exactly_one_of_stack_and_none(self):
+        self.rejected("smoke: unknown key 'stack'", self.smoke("  stack: real\n  none: why\n"))
+        self.rejected("smoke: must be a non-empty mapping", self.smoke(""))
+        self.rejected("smoke: missing key 'stack'", self.smoke("  other: x\n"))
+
+    def test_smoke_stack_must_exist_and_be_able_to_fail(self):
+        for stack in ("nope", "empty"):
+            self.rejected("is not in smoke.STACKS", self.smoke(f"  stack: {stack}\n"))
+        for stack in ("nop", "mnop"):
+            self.rejected("always SKIPs", self.smoke(f"  stack: {stack}\n"))
+        self.rejected("smoke.stack: bad value", self.smoke("  stack: [real]\n"))
+
+    def test_rollback_names_an_existing_doc(self):
+        doc = ".ai/platform/engine/part/kod/README.md"
+        self.rejected("rollback: no file", RECORD.replace(doc, ".ai/platform/engine/gone/kod/README.md"))
+        for bad in (".ai/platform/engine/part/card.md", "/etc/README.md", ".ai/../README.md", "''", "[a]"):
+            self.rejected("rollback: must be the repo path", RECORD.replace(doc, bad))
+
+    def test_top_level_keys(self):
+        self.rejected("unknown key 'note'", RECORD + "note: x\n")
+        self.rejected("missing key 'rollback'", RECORD.split("rollback:")[0])
+        self.rejected("must be a non-empty mapping", "- a\n")
+        self.rejected("must be a non-empty mapping", "")
+
+    def test_unit_needs_a_card(self):
+        self.rejected("no card.md next to it", RECORD, card=False)
+
+    def test_unit_of_the_policy_gets_no_record(self):
+        """By folder: a unit that only shares the name of a deployed stack may have one (langfuse)."""
+        self.rejected("other is in", RECORD, unit=".ai/platform/engine/other")
+        self.assertEqual(self.load(RECORD, unit=".ai/platform/engine/other",
+                                   extra=(".ai/modules/other/kod/y",))[1], "")
+
+    def test_repo_records_are_valid(self):
+        records, errs = mc.load_exceptions(ROOT)
+        self.assertEqual(errs, [])
+        self.assertIn(".ai/platform/engine/raport", records)
+
+
 class Generate(unittest.TestCase):
     def test_stale_file_fails_until_written(self):
         with tree({".ai/modules/app": ("deploy/app/**", GOOD)}) as d:
