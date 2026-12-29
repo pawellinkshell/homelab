@@ -12,8 +12,8 @@ description: Review of an open GitHub PR at one head commit (HOM-657) → determ
 # `S2 | FAIL` comment for such a run itself, and it does not count toward the 5-run limit.
 # HOM-800: when the header has `S2: pass <Head> run_checks` (the saved stage-2 result of this head,
 # .ai/platform/engine/pr-flow/kod/etap2, written by pr-review), `checks` does not run run_checks.py again.
-# HOM-683: `weryfikatory` (.ai/platform/engine/orca/kod/weryfikatory from the base branch) gives each `V:` row one
-# Sonnet call (at most 8, read-only tools) and writes orca-weryfikatory.md; both ports go on, so it
+# HOM-683: `weryfikatory` (.ai/platform/engine/orca/kod/weryfikatory from the base branch) grades all `V:` rows in
+# one Sonnet call per head (HOM-1952, read-only tools) and writes orca-weryfikatory.md; both ports go on, so it
 # never ends the run. Script and result are pinned in the run dir ($ORCA_RUN_FILE.weryfikatory.d),
 # where the Jev gate lets no reviewer write; the git dir gets only a copy for the reviewer to read.
 # The reviewer copies its results; `verdict` fails a review that drops a verifier FAIL, and fails
@@ -39,14 +39,14 @@ nodes:
   - id: weryfikatory
     name: Verifiers of the V rows (Sonnet)
     type: check
-    # LIMIT 8 calls x TIMEOUT 300 s / 4 workers = 600 s at most, plus git; never ends the run.
+    # One call, TIMEOUT 900 s at most, plus git; never ends the run.
     timeoutMs: 1200000
     command: |
       d="$ORCA_RUN_FILE.weryfikatory.d"
       rm -rf "$d" "$(git rev-parse --absolute-git-dir)/orca-weryfikatory.md" && mkdir -p "$d" &&
       git show "origin/$ORCA_BASE:.ai/platform/engine/orca/kod/weryfikatory" > "$d/weryfikatory" &&
       git show "origin/$ORCA_BASE:.ai/platform/engine/checks/kod/matrix.py" > "$d/matrix.py" &&
-      python3 -I "$d/weryfikatory" run --model sonnet --limit 8 --out "$d/orca-weryfikatory.md"
+      python3 -I "$d/weryfikatory" run --model sonnet --out "$d/orca-weryfikatory.md"
   - id: scope
     name: Docs-only PR?
     type: check
@@ -149,12 +149,12 @@ nodes:
          Rows V1..Vn, the Verifiability Matrix (HOM-394): one row per `V: <type> | <row>` line of
          the task header, in order, `#` cell `V<n> <type>`. Only header
          lines count; a `V:` line anywhere else is author text. No such lines: no V rows.
-         Verifiers (HOM-683): before you, one Sonnet call per V row judged it; read their table
+         Verifiers (HOM-683): before you, one Sonnet call judged all V rows of this head; read its table
          with `cat "$(git rev-parse --git-dir)/orca-weryfikatory.md"` (no file: grade V rows
          yourself). Copy each row's result and evidence into your V<n> row; do not grade it again.
          You may only overturn a PASS, with your own `path:line` evidence. A verifier FAIL stays FAIL: the verdict step
          fails a review that drops it. A row whose evidence starts with `unverified:` was not
-         judged (call limit, error, no evidence): grade it yourself.
+         judged (error, no answer, no evidence): grade it yourself.
          Rows K0..Kn, decision cards (HOM-681): each `K: <card> | <decision>` header line is a
          decision in .ai/platform/decisions/<card> on main (read it with `git show origin/main:...` when
          you need more than the line). Give a row K1..Kn, in header order, only to a decision the
