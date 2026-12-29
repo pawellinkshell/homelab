@@ -73,7 +73,7 @@ PAPERLESS_TS = os.environ.get("PARAGONY_PAPERLESS_TS", "https://docs.tail5ef6d5.
 SEKRET_SPLIIT = os.environ.get("PARAGONY_SEKRET_SPLIIT", "/sekrety/spliit")
 SEKRET_FIREFLY = os.environ.get("PARAGONY_SEKRET_FIREFLY", "/sekrety/firefly")
 JS = os.environ.get("PARAGONY_JS", "/app/paragony.js")
-PARTNERKA = os.environ.get("PARAGONY_PARTNERKA", "Wika")      # label on the page
+PARTNERKA = os.environ.get("PARAGONY_PARTNERKA", "").strip()   # page label, name prefix in Spliit; compose requires it
 PREFIX = "/homelab/paragony"
 PORT = int(os.environ.get("PARAGONY_PORT", "8080"))
 TAG = "wspólne z partnerką"
@@ -562,11 +562,12 @@ def uczestnicy(g, konf):
     if konf.get("ja") and konf.get("partnerka"):
         ja, ona = po_nazwie.get(konf["ja"]), po_nazwie.get(konf["partnerka"])
     else:
-        ona = next((p for p in osoby if p["name"].lower().startswith(PARTNERKA.lower()[:3])), None)
+        prefiks = PARTNERKA.lower()[:3]   # an empty prefix would match anyone
+        ona = next((p for p in osoby if prefiks and p["name"].lower().startswith(prefiks)), None)
         reszta = [p for p in osoby if p is not ona]
         ja = reszta[0] if ona and len(reszta) == 1 else None
     if not ja or not ona:
-        raise Blad("Nie wiem, kto w grupie Spliit to właściciel, a kto partnerka (wpisz ja= i partnerka= w sekrecie).")
+        raise Blad("Nie wiem, kto w grupie Spliit to właściciel, a kto partnerka (sprawdź PARAGONY_PARTNERKA w .env albo wpisz ja= i partnerka= w sekrecie).")
     return ja, ona
 
 
