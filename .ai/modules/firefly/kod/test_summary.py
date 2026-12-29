@@ -102,6 +102,11 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual(rows["Kredyty"], "⚠️ 2 aktywne, 1 zaległych rat")
         self.assertEqual(rows["Następna rata"], "brak")
 
+    def test_firefly_down_at_start(self):
+        """HOM-2086: one clear row, also when the last run is old."""
+        self.banks.update(blad="Firefly nie odpowiada", ts=1)
+        self.assertEqual(self.rows()["Banki"], "❌ Firefly nie odpowiada")
+
     def test_expired_consent(self):
         self.banks["banki"]["a"]["zgoda_do"] = "2026-12-22"
         self.banks["banki"]["b"]["zgoda_wygasla"] = True
