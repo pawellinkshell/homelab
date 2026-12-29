@@ -25,7 +25,8 @@ served by Spliit's `nakladka` as https://rozliczenia.tail5ef6d5.ts.net/paragony/
 partner sees it through the `rozliczenia` node only), then Spliit's tRPC API (the contract its
 own UI uses, superjson body {"json": …}) creates the expense with an id minted here and stored
 first, or updates it when sent again: one expense per receipt, BY_AMOUNT split in grosze, paid
-by the confirmed payer, items in the notes. The Spliit group is a secret: /sekrety/spliit (`grupa=`).
+by the confirmed payer, items in the notes. Amounts changed in Spliit since the last send are
+overwritten or accepted only by the owner's decision (HOM-1234). The Spliit group is a secret: /sekrety/spliit (`grupa=`).
 A receipt with any shared or partner item gets the Firefly tag „wspólne z partnerką” on its
 linked transaction (from the receipt step's Firefly link), now or once the link appears.
 
@@ -141,7 +142,8 @@ CREATE TABLE IF NOT EXISTS cards (     -- HOM-1248: whose card, from the last co
 # Columns added later; baza() adds the missing ones to an existing store.
 # HOM-532: NULL (same currency) | firefly | nbp | nbp-ready (bank amount known, the owner has not
 # sent it yet, HOM-1232) | nbp-final (no payment within KOREKTA_DNI)
-KOLUMNY = {"wyslane": {"kurs_zrodlo": "TEXT"}}
+# HOM-1234: snapshot = JSON {"sent": the `wyslano` it belongs to, "state": amount_state() last written}
+KOLUMNY = {"wyslane": {"kurs_zrodlo": "TEXT", "snapshot": "TEXT"}}
 # A receipt key is the Paperless document id, + n * KEY_STEP for the next receipts of the same
 # document (HOM-1246; written by paragony_krok.py of the Paperless stack).
 KEY_STEP = 1_000_000
@@ -159,6 +161,14 @@ class NeedsConfirmation(Blad):
     def __init__(self, reasons):
         super().__init__("Paragon do sprawdzenia: " + ("; ".join(reasons) or "brak podanego powodu") + ".")
         self.reasons = reasons
+
+
+class SpliitChanged(Blad):
+    """The amounts in Spliit are not what this page wrote last; the owner accepts or overwrites (HOM-1234)."""
+
+    def __init__(self, lines, state):
+        super().__init__("Wydatek w Spliit zmienił się od ostatniej wysyłki.")
+        self.lines, self.state = lines, state
 
 
 class SpliitBlad(Blad):
@@ -697,10 +707,10 @@ def pobierz_wydatek(gid, eid, opener=urllib.request.urlopen):
         raise
 
 
-def zapisz_wydatek(gid, eid, wartosci, opener=urllib.request.urlopen):
-    """Create the expense with our id, or update it when it exists. The document keeps its id
-    in Spliit (create gives it a new one), so a second send never adds a second photo."""
-    istniejacy = pobierz_wydatek(gid, eid, opener)
+def zapisz_wydatek(gid, eid, wartosci, istniejacy, opener=urllib.request.urlopen):
+    """Create the expense with our id, or update it when it exists (`istniejacy` from
+    pobierz_wydatek). The document keeps its id in Spliit (create gives it a new one), so a second
+    send never adds a second photo."""
     if istniejacy is None:
         trpc("groups.expenses.create", {"groupId": gid, "expenseId": eid, "expenseFormValues": wartosci},
              mutacja=True, opener=opener)
@@ -713,6 +723,68 @@ def zapisz_wydatek(gid, eid, wartosci, opener=urllib.request.urlopen):
     trpc("groups.expenses.update", {"groupId": gid, "expenseId": eid, "expenseFormValues": wartosci},
          mutacja=True, opener=opener)
     return "poprawiono"
+
+
+# --- changes made in Spliit (HOM-1234) ------------------------------------------------------
+
+def amount_state(e):
+    """The fields that decide who owes what, from groups.expenses.get or from our own form."""
+    return {"amount": e["amount"], "paidBy": e.get("paidById") or e.get("paidBy"), "splitMode": e["splitMode"],
+            "isReimbursement": bool(e.get("isReimbursement")),
+            "shares": {p.get("participantId") or p["participant"]: p["shares"] for p in e.get("paidFor") or []}}
+
+
+def recorded_state(w, ja, ona):
+    """What this page wrote last: the snapshot, else the amounts of a receipt sent by a version
+    without snapshots (the owner paid); {} = not known."""
+    snapshot = json.loads(w["snapshot"] or "{}")
+    if snapshot and snapshot["sent"] == w["wyslano"]:     # else a rolled-back version has sent it since
+        return snapshot["state"]
+    if w["stan"] != "wyslano" or w["kwota_gr"] is None:
+        return {}
+    shares = {ja["id"]: w["ja_gr"], ona["id"]: w["partnerka_gr"]}
+    return {"amount": w["kwota_gr"], "paidBy": ja["id"], "splitMode": "BY_AMOUNT", "isReimbursement": False,
+            "shares": {pid: gr for pid, gr in shares.items() if gr}}
+
+
+def partner_share(state, ona):
+    """The partner's part in grosze; the rounding remainder stays with the owner, as in podsumuj_grupe."""
+    return round(udzialy({"amount": state["amount"], "splitMode": state["splitMode"], "paidFor": [
+        {"participant": {"id": pid}, "shares": n} for pid, n in state["shares"].items()]}).get(ona["id"], 0))
+
+
+def changed_lines(recorded, current, target, ja, ona, currency):
+    """Polish lines „field: sent, in Spliit, from the receipt” for every field that is not the same."""
+    names = {ja["id"]: ja["name"], ona["id"]: ona["name"]}
+    modes = {"BY_AMOUNT": "kwotami", "EVENLY": "po równo", "BY_PERCENTAGE": "procentami", "BY_SHARES": "udziałami"}
+
+    def describe(state):
+        if not state:
+            return dict.fromkeys(("Kwota", "Płaci", f"Część {ona['name']}", "Podział", "Zwrot pieniędzy"),
+                                 "usunięte" if state is None else "nie wiadomo")
+        return {"Kwota": zl(state["amount"], currency), "Płaci": names.get(state["paidBy"], "?"),
+                f"Część {ona['name']}": zl(partner_share(state, ona), currency),
+                "Podział": modes.get(state["splitMode"], state["splitMode"]),
+                "Zwrot pieniędzy": "tak" if state["isReimbursement"] else "nie"}
+    sent, now, new = describe(recorded), describe(current), describe(target)
+    return [f"{k}: wysłane {sent[k]}, w Spliit {now[k]}, z paragonu {new[k]}"
+            for k in new if not sent[k] == now[k] == new[k]]
+
+
+def accept_change(db, doc_id, w, recorded, current, ona):
+    """Take over what Spliit has and write nothing there. The snapshot stays what this page wrote, so a
+    later send asks again. A deleted expense counts as not sent."""
+    with db:
+        if current is None:
+            db.execute("UPDATE wyslane SET stan = 'nowy', kwota_gr = NULL, ja_gr = NULL, partnerka_gr = NULL,"
+                       " wyslano = NULL, blad = NULL, kurs_zrodlo = NULL, snapshot = NULL WHERE dokument = ?", (doc_id,))
+            return {"wynik": "przyjęto", "kwota": None, "partner_share": None}
+        kwota, share, sent = current["amount"], partner_share(current, ona), w["wyslano"] or teraz()
+        # kurs_zrodlo NULL: the accepted amount is final, korekty_walut stops looking for the bank's one
+        db.execute("UPDATE wyslane SET stan = 'wyslano', kwota_gr = ?, ja_gr = ?, partnerka_gr = ?, wyslano = ?,"
+                   " blad = NULL, kurs_zrodlo = NULL, snapshot = ? WHERE dokument = ?",
+                   (kwota, kwota - share, share, sent, json.dumps({"sent": sent, "state": recorded}), doc_id))
+    return {"wynik": "przyjęto", "kwota": kwota, "partner_share": share}
 
 
 # --- Firefly --------------------------------------------------------------------------------
@@ -780,10 +852,13 @@ def konfiguracja(path=None):
     return konf
 
 
-def wyslij(doc_id, db, dbp, opener=urllib.request.urlopen, confirmed=None):
+def wyslij(doc_id, db, dbp, opener=urllib.request.urlopen, confirmed=None, decision=None, seen=None):
     """„Do Spliit” for one receipt with its saved choices. Returns a summary for the page.
     A flagged receipt goes only when `confirmed` equals its current reasons: a later reading with
-    other reasons asks again."""
+    other reasons asks again. When the amounts in Spliit are not what was written last, nothing is
+    sent without `decision` (accept | overwrite) made on that very state (`seen`, HOM-1234)."""
+    if decision not in (None, "accept", "overwrite"):
+        raise Blad("Zła decyzja.")
     with blokada:
         konf = konfiguracja()
         if not konf.get("grupa"):
@@ -820,11 +895,32 @@ def wyslij(doc_id, db, dbp, opener=urllib.request.urlopen, confirmed=None):
             split_engine.check_expense(wart, [o["id"] for o in g.get("participants") or []])
         except split_engine.SplitError as e:
             raise Blad(f"Niespójny wydatek, nie wysyłam do Spliit ({e}).")
-        wynik = zapisz_wydatek(konf["grupa"], w["expense_id"], wart, opener)
+        existing = pobierz_wydatek(konf["grupa"], w["expense_id"], opener)
+        current, target = existing and amount_state(existing), amount_state(wart)
+        recorded = recorded_state(w, ja, ona)
+        if current is None:
+            differs = w["stan"] == "wyslano"                # deleted in Spliit
+        else:
+            differs = current not in (recorded, target)     # target: an earlier send whose answer was lost
+        if (differs or decision == "accept") and not (decision and seen == current):
+            raise SpliitChanged(changed_lines(recorded, current, target, ja, ona, waluta_grupy(g)), current)
+        if decision == "accept":
+            log(f"#{doc_id}: change made in Spliit accepted")
+            return accept_change(db, doc_id, w, recorded, current, ona)
+        wynik = zapisz_wydatek(konf["grupa"], w["expense_id"], wart, existing, opener)
+        sent = teraz()
         with db:
             db.execute("UPDATE wyslane SET stan = 'wyslano', kwota_gr = ?, ja_gr = ?, partnerka_gr = ?, wyslano = ?,"
-                       " blad = NULL, kurs_zrodlo = ? WHERE dokument = ?",
-                       (podz["kwota"], podz["ja"], podz["partnerka"], teraz(), waluta and waluta["zrodlo"], doc_id))
+                       " blad = NULL, kurs_zrodlo = ?, snapshot = ? WHERE dokument = ?",
+                       (podz["kwota"], podz["ja"], podz["partnerka"], sent, waluta and waluta["zrodlo"],
+                        json.dumps({"sent": sent, "state": target}), doc_id))
+        try:
+            saved = pobierz_wydatek(konf["grupa"], w["expense_id"], opener)
+        except SpliitBlad as e:      # written, only not checked: the next send compares again
+            log(f"#{doc_id}: read-back: {e}")
+        else:
+            if not saved or amount_state(saved) != target:   # the snapshot keeps ours, so the next send asks
+                raise Blad("Spliit ma inne kwoty niż wysłane przed chwilą. Kliknij „Popraw w Spliit”, żeby zobaczyć różnicę.")
         tag = None
         if podz["partnerka"] > 0 and rec.get("firefly_tx"):
             try:
@@ -905,16 +1001,18 @@ def kontrakt(opener=urllib.request.urlopen):
             raise Blad("Spliit zapisał inny podział albo inne zdjęcie.")
 
     try:
-        if zapisz_wydatek(gid, eid, wartosci(1234, 617), opener) != "utworzono":
+        if zapisz_wydatek(gid, eid, wartosci(1234, 617), pobierz_wydatek(gid, eid, opener), opener) != "utworzono":
             raise Blad("Nowy identyfikator wydatku już istniał.")
         e = pobierz_wydatek(gid, eid, opener)
         if not e:
             raise Blad("Utworzony wydatek nie istnieje.")
         sprawdz(e, 1234, 617)
-        if zapisz_wydatek(gid, eid, wartosci(2001, 1001), opener) != "poprawiono":
+        if zapisz_wydatek(gid, eid, wartosci(2001, 1001), e, opener) != "poprawiono":
             raise Blad("Poprawka utworzyła drugi wydatek.")
         e = pobierz_wydatek(gid, eid, opener)
         sprawdz(e, 2001, 1001)
+        if amount_state(e) != amount_state(wartosci(2001, 1001)):   # HOM-1234: else every send would ask
+            raise Blad("Spliit zwraca inne pola kwotowe niż wysłane.")
     finally:
         try:
             trpc("groups.expenses.delete", {"groupId": gid, "expenseId": eid}, mutacja=True, opener=opener)
@@ -1418,12 +1516,15 @@ class Obsluga(BaseHTTPRequestHandler):
                 remember_card(db, rec, nowe_op.get("payer"))
                 if co == "zapisz":
                     return self.json_(200, {"podzial": podzial(rec, poz, wybory(db, doc_id, poz), op["korekta"], op["payer"])})
-                return self.json_(200, wyslij(doc_id, db, dbp, confirmed=body.get("confirmed")))
+                return self.json_(200, wyslij(doc_id, db, dbp, confirmed=body.get("confirmed"),
+                                              decision=body.get("decision"), seen=body.get("seen")))
             finally:
                 db.close()
                 dbp.close()
         except NeedsConfirmation as e:          # a question, not a failed send: no blad stored
             self.json_(409, {"blad": str(e), "confirm": e.reasons})
+        except SpliitChanged as e:
+            self.json_(409, {"blad": str(e), "changed": e.lines, "state": e.state})
         except Blad as e:
             if co == "wyslij":
                 self._zapisz_blad(doc_id, str(e))
