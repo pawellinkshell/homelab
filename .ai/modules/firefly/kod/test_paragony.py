@@ -237,8 +237,8 @@ class Baza(unittest.TestCase):
         self.spliit = FakeSpliit()
         self.store = sciezka
 
-    def post(self, body):
-        """(status, answer) of POST /590/wyslij through the real handler."""
+    def post(self, body, action="wyslij"):
+        """(status, answer) of POST /590/<action> through the real handler."""
         for name, value in (("BAZA_PARAGONOW", self.store), ("SPLIIT", "http://spliit.test")):
             self.addCleanup(setattr, p, name, getattr(p, name))
             setattr(p, name, value)
@@ -247,7 +247,7 @@ class Baza(unittest.TestCase):
         p.wyslij = lambda *a, **k: send(*a, **dict(k, opener=self.spliit))
         raw = json.dumps(body).encode()
         h = p.Obsluga.__new__(p.Obsluga)
-        h.path, h.rfile = p.PREFIX + "/590/wyslij", io.BytesIO(raw)
+        h.path, h.rfile = p.PREFIX + "/590/" + action, io.BytesIO(raw)
         h.headers = {"X-Paragony": "1", "Content-Type": "application/json", "Content-Length": str(len(raw))}
         out = []
         h.json_ = lambda status, obj: out.append((status, obj))
@@ -456,6 +456,119 @@ class ReviewGate(Baza):
         self.flag([])                                           # flag without a reason still asks
         self.assertEqual(self.post({})[0], 409)
         self.assertEqual(self.spliit.wydatki, {})
+
+
+class Duplicates(Baza):
+    """HOM-2101: a second photo of a receipt, and several receipts of one PDF."""
+
+    def add(self, key, shop="SKLEP  a", day="2026-11-16", total=1400, currency="PLN"):
+        with sqlite3.connect(self.store) as w:
+            w.execute("INSERT INTO paragony VALUES (?, 1, ?, ?, ?, 0, '[]', '2026-11-17T10:00:00', NULL, ?)",
+                      (key, shop, day, total, currency))
+
+    def twins(self):
+        return {k: [r["dokument"] for r in v] for k, v in p.possible_duplicates(self.dbp, self.db).items()}
+
+    def listed(self):
+        return p.strona_listy(self.db, self.dbp, "lab.home")
+
+    def page(self, key=590):
+        with unittest.mock.patch.object(p, "on_shared_account", lambda rec: False):
+            return p.strona_paragonu(self.db, self.dbp, key, "lab.home", opener=unittest.mock.Mock(side_effect=OSError))
+
+    def test_a1_same_total_and_day_is_a_possible_duplicate_of_both(self):
+        self.add(595, shop="Inny odczyt <nazwy>")
+        self.assertEqual(self.twins(), {590: [595], 595: [590]})
+        self.assertEqual(self.listed().count("możliwy duplikat"), 2)
+        page = self.page()
+        self.assertIn(f"href='{p.PREFIX}/595'", page)
+        self.assertIn("Inny odczyt &lt;nazwy&gt;", page)
+        self.assertIn("nie wysłany", page)
+        self.assertIn("data-other=595", page)
+
+    def test_a1_missing_day_needs_the_same_shop(self):
+        self.add(595, day="")
+        self.add(596, day=None, shop="Sklep B")
+        self.add(597, day="", shop=None)
+        self.assertEqual(self.twins(), {590: [595], 595: [590]})
+
+    def test_a1_other_total_day_or_currency_is_no_duplicate(self):
+        self.add(595, total=1401)
+        self.add(596, day="2026-11-17")
+        self.add(597, currency="EUR")
+        self.add(598, total=0)
+        self.add(599, total=0)
+        self.add(600, total=None)
+        self.add(601, total=None)
+        self.assertEqual(self.twins(), {})
+        self.assertNotIn("możliwy duplikat", self.listed() + self.page())
+
+    def test_a2_send_asks_and_asks_again_when_the_other_one_was_sent_meanwhile(self):
+        self.add(595)
+        status, first = self.post({})
+        self.assertEqual(status, 409)
+        self.assertIn("nie wysłany", first["confirm"][0])
+        self.assertEqual((self.spliit.wywolania, self.spliit.wydatki), ([], {}))
+        with self.db:
+            self.db.execute("INSERT INTO wyslane (dokument, expense_id, zdjecie, stan) VALUES (595, 'x', 'x', 'nowy')")
+        status, second = self.post({"confirmed": first["confirm"]})
+        self.assertEqual(status, 409)
+        self.assertIn("może już być w Spliit", second["confirm"][0])
+        with self.db:
+            self.db.execute("UPDATE wyslane SET stan = 'wyslano' WHERE dokument = 595")
+        status, third = self.post({"confirmed": second["confirm"]})
+        self.assertEqual(status, 409)
+        self.assertIn("jest w Spliit", third["confirm"][0])
+        self.assertEqual(self.spliit.wydatki, {})
+        status, answer = self.post({"confirmed": third["confirm"]})
+        self.assertEqual((status, answer.get("wynik")), (200, "utworzono"))
+
+    def test_a2_reasons_of_a_flagged_receipt_come_in_the_same_question(self):
+        self.add(595)
+        with sqlite3.connect(self.store) as w:
+            w.execute("UPDATE paragony SET do_sprawdzenia = 1, powody = '[\"brak daty\"]' WHERE dokument = 590")
+        self.assertEqual(self.post({"confirmed": ["brak daty"]})[0], 409)
+        reasons = self.post({})[1]["confirm"]
+        self.assertEqual((len(reasons), reasons[0]), (2, "brak daty"))
+        self.assertEqual(self.post({"confirmed": reasons})[0], 200)
+
+    def test_a3_separate_purchases_stop_asking_another_receipt_still_asks(self):
+        self.add(595)
+        for _ in range(2):                                     # a double click
+            self.assertEqual(self.post({"other": 595}, "separate"), (200, {"separate": 595}))
+        self.assertEqual(self.twins(), {})
+        self.assertNotIn("możliwy duplikat", self.listed())
+        self.add(596)
+        self.assertEqual(self.twins(), {590: [596], 595: [596], 596: [590, 595]})
+        self.assertEqual(self.post({})[0], 409)
+        self.post({"other": 596}, "separate")
+        self.assertEqual(self.post({})[0], 200)
+
+    def test_a3_only_a_listed_pair_can_be_called_separate(self):
+        self.add(595, total=1500)
+        for other in (595, 590, 589, 12345, "595", True, None, [595]):
+            self.assertEqual(self.post({"other": other}, "separate")[0], 400, other)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM separate_purchases").fetchone()[0], 0)
+
+    def test_a4_receipts_of_one_pdf(self):
+        self.assertNotIn("w tym PDF", self.listed() + self.page())
+        self.add(1000590, shop="Pizzeria", total=19000)
+        listed = self.listed()
+        self.assertIn("paragon 1 z 2 w tym PDF", listed)
+        self.assertIn("paragon 2 z 2 w tym PDF", listed)
+        page = self.page(1000590)
+        self.assertIn("paragon 2 z 2 w tym PDF", page)
+        self.assertIn(f"href='{p.PREFIX}/590'", page)
+
+    def test_a4_the_order_follows_the_pages_and_the_pdf_is_not_to_be_deleted(self):
+        self.add(1000590)
+        with sqlite3.connect(self.store) as w:
+            w.execute("ALTER TABLE paragony ADD COLUMN strona INTEGER")
+            w.execute("UPDATE paragony SET strona = 2 WHERE dokument = 590")
+        page = self.page()
+        self.assertIn("paragon 2 z 2 w tym PDF", page)
+        self.assertIn("Nie usuwaj tego dokumentu", page)
+        self.assertNotIn("Usuń zbędny dokument", page)
 
 
 class SpliitChange(Baza):
