@@ -167,14 +167,14 @@ Odsiew i schemat Paperlessa instaluje `ssh pve-op app-deploy poczta` i `ssh pve-
 Kontener `paragony` ([`paragony.py`](paragony.py), [`paragony.js`](paragony.js), silnik podziału [`split_engine.py`](split_engine.py)) to strona [/homelab/paragony/](http://192.168.51.12:8100/homelab/paragony/) w nakładce Firefly: w domu `http://192.168.51.12:8100/homelab/paragony/`, poza domem `https://finanse.tail5ef6d5.ts.net/homelab/paragony/`. Bez zalogowania do Firefly nakładka odsyła na stronę logowania (`auth_request` jak przy `dokumenty.json`), więc strona jest tylko Twoja. Kontener nie ma własnego portu.
 
 - **Dane:** paragony i pozycje z bazy kroku paragonów Paperlessa (HOM-331, `/opt/paperless/stan/paragony/paragony.sqlite`, tylko odczyt); zdjęcia paragonów (`zdjecia/<numer dokumentu>.jpg`, pierwsza strona skanu, 1000 px) robi ten sam krok co 10 minut. Własny stan: `/opt/firefly/stan/paragony/podzial.sqlite` (wybory, podpowiedzi, wysłane wydatki) i `kontrakt.json` (wynik testu Spliit).
-- **Podział:** każda pozycja: wspólne / tylko ja / tylko Wika; pozycja kaucji (kategoria „kaucja i opakowania”) ma też „oddane” i to jest jej domyślny wybór (HOM-1247). Nowy produkt → wspólne; produkt już spotkany → ostatni wybór dla tej samej nazwy. Kwoty pozycji mają już swoje rabaty; rabaty na cały paragon (kategoria „rabaty i kupony”) i różnica między sumą pozycji a sumą paragonu dzielą się proporcjonalnie. Kwoty w groszach; udział Wiki zaokrąglony w dół, reszta zostaje u płacącego. Liczy to [`split_engine.py`](split_engine.py) (HOM-1282): podział po pozycjach dla N osób, po kwocie (stała kwota dla innych, reszta u płacącego) i strażnik klucza, który przed wysyłką do Spliit odrzuca wydatek z udziałami osób spoza grupy, powtórzonymi, ujemnymi albo z sumą różną od kwoty („Niespójny wydatek, nie wysyłam do Spliit”).
+- **Podział:** każda pozycja: wspólne / tylko ja / tylko partnerka; pozycja kaucji (kategoria „kaucja i opakowania”) ma też „oddane” i to jest jej domyślny wybór (HOM-1247). Nowy produkt → wspólne; produkt już spotkany → ostatni wybór dla tej samej nazwy. Kwoty pozycji mają już swoje rabaty; rabaty na cały paragon (kategoria „rabaty i kupony”) i różnica między sumą pozycji a sumą paragonu dzielą się proporcjonalnie. Kwoty w groszach; udział partnerki zaokrąglony w dół, reszta zostaje u płacącego. Liczy to [`split_engine.py`](split_engine.py) (HOM-1282): podział po pozycjach dla N osób, po kwocie (stała kwota dla innych, reszta u płacącego) i strażnik klucza, który przed wysyłką do Spliit odrzuca wydatek z udziałami osób spoza grupy, powtórzonymi, ujemnymi albo z sumą różną od kwoty („Niespójny wydatek, nie wysyłam do Spliit”).
 - **Kaucja, korekta, płatność (HOM-1247):** kaucja „oddane” nie wchodzi do kwoty do rozliczenia (wraca do płacącego) i nie jest podpowiadana dla kolejnych paragonów; zatrzymane opakowanie dostaje zwykły wybór. Korekta (± grosze, opis) zmienia kwotę do rozliczenia i dzieli się proporcjonalnie. Kwota do rozliczenia = suma paragonu − kaucja oddana + korekta; to ją wysyła „Do Spliit”. Paragon „gotówka” połączony z transakcją z konta nie pójdzie do Spliit, dopóki nie wybierzesz, co obowiązuje: „gotówka” pomija transakcję (bez kursu z Firefly i bez tagu), „płatność z konta” ją zostawia. Paragon w obcej walucie szuka płatności po całej sumie, a przelicza kwotę do rozliczenia po tym kursie. Stan w tabeli `opcje` w `podzial.sqlite`.
 - **Do Spliit:** zdjęcie trafia do `/opt/spliit/paragony/<losowa nazwa>.jpg` (nakładka Spliit podaje je pod `https://rozliczenia.tail5ef6d5.ts.net/paragony/…`), potem wydatek przez API tRPC Spliit (`groups.expenses.create`/`update`): kwota do rozliczenia, podział „według kwot” w groszach, płaci właściciel, pozycje w notatce. Identyfikator wydatku powstaje przed pierwszym wysłaniem i zostaje w bazie, więc ponowne wysłanie poprawia ten sam wydatek (to samo zdjęcie, bez duplikatu).
 - **Paragon do sprawdzenia (HOM-1232):** paragon z `do_sprawdzenia` nie pójdzie do Spliit bez potwierdzenia. Serwer odpowiada 409 z listą powodów, strona pokazuje je w oknie i wysyła dopiero po zgodzie. Zgoda dotyczy tylko pokazanych powodów: gdy ponowny odczyt da inne, strona pyta jeszcze raz. `paragony.py wyslij DOKUMENT` takiego paragonu nie wyśle.
 - **Inna waluta (HOM-532):** paragon np. w EUR idzie do grupy w PLN przeliczony. Kwota w złotych to kwota ściągnięta z konta, gdy płatność kartą jest już we Firefly; bez niej kurs średni NBP z dnia paragonu (w weekend z ostatniej tabeli). Spliit dostaje też kwotę oryginalną, walutę i kurs, a notatka mówi, skąd jest kurs. Płatność w złotych bez kwoty w walucie obcej jest brana tylko wtedy, gdy różni się od wyliczenia po kursie NBP najwyżej o 10% (inaczej kurs NBP i jeden wpis w logu: to mogła być zła transakcja). Gdy płatność za wydatek wysłany po kursie NBP pojawi się we Firefly (sprawdzenie w tle co 10 minut), wpis dostaje `kurs_zrodlo = nbp-ready`, a lista i strona paragonu pokazują, że kwota z banku czeka. Tło niczego nie wysyła: kwotę z banku wysyłasz przyciskiem „Popraw w Spliit” ([HOM-1232](https://linear.app/pawel-linkshell-homelab/issue/HOM-1232)). Sprawdzanie trwa do 45. dnia od daty paragonu włącznie, potem wpis dostaje `kurs_zrodlo = nbp-final` i zostaje po kursie NBP. Grupa w innej walucie niż PLN albo brak kursu NBP: odmowa z komunikatem.
-- **Firefly:** paragon z udziałem Wiki dostaje tag `wspólne z partnerką` na połączonej transakcji (bez transakcji z podziałem), od razu albo do 10 minut po tym, jak krok paragonów połączy go z transakcją. Token: ten sam `dokumenty-dopasowanie`.
+- **Firefly:** paragon z udziałem partnerki dostaje tag `wspólne z partnerką` na połączonej transakcji (bez transakcji z podziałem), od razu albo do 10 minut po tym, jak krok paragonów połączy go z transakcją. Token: ten sam `dokumenty-dopasowanie`.
 - **Miesiąc (HOM-352):** `/homelab/paragony/miesiac?m=RRRR-MM` (bez `m` albo z miesiącem bez paragonów: ostatni miesiąc z danymi): kategorie produktów (suma `kwota_gr` pozycji, udział w sumie pozycji), sklepy (liczba paragonów i suma), 15 najczęstszych produktów po `klucz` (bez „rabaty i kupony”) i suma `partnerka_gr` wysłanych wydatków. Miesiąc paragonu: `data`, a bez niej dzień odczytu.
-- **Grupa Spliit:** plik `/opt/firefly/sekrety/spliit` (600, uid 1000), linie `grupa=<id grupy z Wiką>`, `test=<id grupy testowej>`; opcjonalnie `ja=` i `partnerka=` (nazwy uczestników, gdy nie da się ich zgadnąć: partnerka to osoba o imieniu zaczynającym się od „Wik”, ja — druga osoba). Identyfikator grupy działa jak hasło, więc nie ma go w repozytorium ani w Linear.
+- **Grupa Spliit:** plik `/opt/firefly/sekrety/spliit` (600, uid 1000), linie `grupa=<id grupy z partnerką>`, `test=<id grupy testowej>`; opcjonalnie `ja=` i `partnerka=` (nazwy uczestników, gdy nie da się ich zgadnąć: partnerka to osoba, której nazwa zaczyna się od pierwszych trzech liter `PARAGONY_PARTNERKA` z `/opt/firefly/.env`, ja — druga osoba). Identyfikator grupy działa jak hasło, więc nie ma go w repozytorium ani w Linear.
 - **Test kontraktu:** co godzinę (i ręcznie `docker compose exec paragony python /app/paragony.py kontrakt`) w grupie testowej: utworzenie, odczyt, poprawka, odczyt i usunięcie wydatku ze zdjęciem testowym oraz pobranie zdjęcia przez `/_next/image`. Wynik pod `/homelab/paragony/zdrowie` (bez logowania, sama linia `ok …` albo „nie przeszedł” z godziną, bez szczegółów): 200 albo 503; opis błędu jest pod listą paragonów i w logu kontenera. Sprawdza go Gatus („Paragony → Spliit”), więc aktualizacja Spliit, która zmieni API, pokaże się na czerwono, zanim zepsuje wysyłkę.
 
 Wdrożenie (agent, `ssh docker`; katalogi przed `up`):
@@ -182,7 +182,7 @@ Wdrożenie (agent, `ssh docker`; katalogi przed `up`):
 ```bash
 install -d -m 755 /opt/firefly/stan/paragony /opt/spliit/paragony
 cd /opt/firefly && (umask 077; touch sekrety/spliit) && docker compose up -d paragony nakladka
-# grupa testowa (raz) i grupa z Wiką: identyfikatory tylko do pliku, bez wyświetlania
+# grupa testowa (raz) i grupa z partnerką: identyfikatory tylko do pliku, bez wyświetlania
 TEST=$(docker compose exec -T paragony python /app/paragony.py grupa-testowa)
 (umask 077; printf 'grupa=%s\ntest=%s\n' "$GRUPA" "$TEST" > sekrety/spliit)
 docker compose exec paragony python /app/paragony.py kontrakt
@@ -437,7 +437,7 @@ Zasady liczenia:
 
 ### Paragony: pozycje i kategorie produktów
 
-Projekt [HOM-149](https://linear.app/pawel-linkshell-homelab/issue/HOM-149). Etap 1 ([HOM-158](https://linear.app/pawel-linkshell-homelab/issue/HOM-158)): ręczny odczyt jednego paragonu skryptem. Etap 2 ([HOM-331](https://linear.app/pawel-linkshell-homelab/issue/HOM-331)): automat, który sam czyta nowe zdjęcia paragonów i zapisuje pozycje. Etap 4 ([HOM-332](https://linear.app/pawel-linkshell-homelab/issue/HOM-332)): podział pozycji z Wiką i wysyłka do Spliit, niżej. Kolejny etap: widok miesięczny (etap 3).
+Projekt [HOM-149](https://linear.app/pawel-linkshell-homelab/issue/HOM-149). Etap 1 ([HOM-158](https://linear.app/pawel-linkshell-homelab/issue/HOM-158)): ręczny odczyt jednego paragonu skryptem. Etap 2 ([HOM-331](https://linear.app/pawel-linkshell-homelab/issue/HOM-331)): automat, który sam czyta nowe zdjęcia paragonów i zapisuje pozycje. Etap 4 ([HOM-332](https://linear.app/pawel-linkshell-homelab/issue/HOM-332)): podział pozycji z partnerką i wysyłka do Spliit, niżej. Kolejny etap: widok miesięczny (etap 3).
 
 Jak dodać paragon: w aplikacji Paperlessa na iPhonie **+** → **Skanuj** ([Dokumenty: jak dodawać](../../paperless/kod/README.md#dokumenty)). Oryginał zostaje w Paperlessie. Resztę robi automat.
 
@@ -488,19 +488,19 @@ Etap 3 (widok miesięczny) i etap 4 (podział z partnerką) czytają tę bazę t
 
 Automat zapisuje też zdjęcie każdego paragonu (pierwsza strona skanu, JPEG o szerokości 1000 px) w `/opt/paperless/stan/paragony/zdjecia/<numer dokumentu>.jpg`, najwyżej 6 na przebieg. Z nich korzysta etap 4.
 
-#### Podział z Wiką w Spliit (etap 4)
+#### Podział z partnerką w Spliit (etap 4)
 
 Strona **Paragony**: w domu [http://192.168.51.12:8100/homelab/paragony/](http://192.168.51.12:8100/homelab/paragony/), poza domem [https://finanse.tail5ef6d5.ts.net/homelab/paragony/](https://finanse.tail5ef6d5.ts.net/homelab/paragony/); prowadzi tam kafelek „Paragony” na Homepage. Strona jest częścią Firefly III: wymaga zalogowania do Firefly, więc widzisz ją tylko Ty.
 
 Jak podzielić paragon:
 
 1. Zeskanuj paragon w Paperlessie jak zwykle. Po kilku minutach (automat działa co 10 minut) paragon jest na liście, ze zdjęciem.
-2. Otwórz paragon z listy. Obok zdjęcia są pozycje, przy każdej trzy przyciski: **wspólne**, **tylko ja**, **tylko Wika**.
-3. Ustaw wybór przy pozycjach, które nie są wspólne. Na dole strona od razu liczy, ile płaci Wika.
+2. Otwórz paragon z listy. Obok zdjęcia są pozycje, przy każdej trzy przyciski: **wspólne**, **tylko ja**, **tylko partnerka**.
+3. Ustaw wybór przy pozycjach, które nie są wspólne. Na dole strona od razu liczy, ile płaci partnerka.
    - Kaucja za opakowania jest domyślnie **oddane (poza podziałem)**: nie dzieli się, bo wraca do Ciebie. Opakowanie zatrzymane? Wybierz przy nim, dla kogo jest.
    - **Korekta** pod pozycjami: kwota w złotych (np. `-2,50`) i opis. Zmienia kwotę do rozliczenia, strona od razu ją przelicza.
    - Paragon mówi „gotówka”, a jest połączony z transakcją z konta? Strona pokazuje to na pomarańczowo; wybierz **gotówka** albo **płatność z konta**. Bez wyboru **Do Spliit** odmówi.
-4. Kliknij **Do Spliit**. Wydatek pojawia się w grupie Spliit z Wiką: tytuł „sklep data”, kwota do rozliczenia (z kaucją i korektą w notatce), podział według kwot, płacisz Ty, lista pozycji w notatce i zdjęcie paragonu.
+4. Kliknij **Do Spliit**. Wydatek pojawia się w grupie Spliit z partnerką: tytuł „sklep data”, kwota do rozliczenia (z kaucją i korektą w notatce), podział według kwot, płacisz Ty, lista pozycji w notatce i zdjęcie paragonu.
    - Paragon ma ⚠ (do sprawdzenia)? Strona pokaże powód i zapyta, czy wysłać mimo to. Bez Twojej zgody nic nie trafi do Spliit.
 5. Pomyłka? Zmień wybór i kliknij **Popraw w Spliit**. Strona poprawia ten sam wydatek, nie dodaje drugiego.
 6. Przy paragonie w obcej walucie widzisz „kwota z banku czeka”? Kliknij **Popraw w Spliit**, a wydatek dostanie kwotę ściągniętą z konta zamiast wyliczonej po kursie NBP.
@@ -509,9 +509,9 @@ Zasady:
 
 - Nowy produkt jest domyślnie wspólny. Produkt, który już był, dostaje Twój ostatni wybór dla tej samej nazwy. **Zapisz wybór** zapamiętuje wybory bez wysyłania.
 - Wspólne pozycje dzielą się po połowie. Rabat na cały paragon (np. kupon) i różnica między sumą pozycji a sumą paragonu dzielą się proporcjonalnie do pozycji każdego z Was.
-- Kwoty liczone są w groszach. Udział Wiki jest zaokrąglany w dół, więc grosz z zaokrąglenia zostaje u Ciebie (płacącego).
-- Paragon z udziałem Wiki dostaje w Firefly III tag `wspólne z partnerką` na połączonej transakcji (od razu albo do 10 minut po połączeniu paragonu z transakcją). Z tego tagu korzysta raport „Wspólne wydatki według kategorii”.
-- Wika widzi wydatek i zdjęcie paragonu w Spliit ([https://rozliczenia.tail5ef6d5.ts.net](https://rozliczenia.tail5ef6d5.ts.net), przez Tailscale). Strony Paragony nie widzi.
+- Kwoty liczone są w groszach. Udział partnerki jest zaokrąglany w dół, więc grosz z zaokrąglenia zostaje u Ciebie (płacącego).
+- Paragon z udziałem partnerki dostaje w Firefly III tag `wspólne z partnerką` na połączonej transakcji (od razu albo do 10 minut po połączeniu paragonu z transakcją). Z tego tagu korzysta raport „Wspólne wydatki według kategorii”.
+- Partnerka widzi wydatek i zdjęcie paragonu w Spliit ([https://rozliczenia.tail5ef6d5.ts.net](https://rozliczenia.tail5ef6d5.ts.net), przez Tailscale). Strony Paragony nie widzi.
 - Co godzinę strona sprawdza w osobnej grupie testowej, czy Spliit dalej przyjmuje wydatki tak samo (po aktualizacji Spliit). Wynik widać w Gatusie („Paragony → Spliit”). Czerwony = wysyłka do Spliit może nie działać.
 
 #### Spliit na panelu
@@ -522,14 +522,14 @@ Kontener `paragony` co 5 minut czyta każdą grupę Spliit z pliku `/opt/firefly
 
 Na liście paragonów kliknij **Podsumowanie miesiąca →** (w domu [http://192.168.51.12:8100/homelab/paragony/miesiac](http://192.168.51.12:8100/homelab/paragony/miesiac)). Strona pokazuje bieżący miesiąc (albo ostatni z paragonami), a u góry są odnośniki do poprzednich miesięcy. Dla wybranego miesiąca widzisz:
 
-- liczbę paragonów, ich sumę i część Wiki z paragonów wysłanych do Spliit,
+- liczbę paragonów, ich sumę i część partnerki z paragonów wysłanych do Spliit,
 - wydatki według kategorii produktów z udziałem w procentach (rabaty na cały paragon jako osobna, ujemna pozycja),
 - sklepy: ile paragonów i za ile,
 - 15 najczęściej kupowanych produktów (ile razy i za ile; ten sam produkt pod tą samą nazwą).
 
 Paragon liczy się do miesiąca z daty na paragonie; gdy daty nie odczytano, do miesiąca odczytu.
 
-Dla Wiki (iPhone z Tailscale, dostęp tylko do węzła `rozliczenia`):
+Dla partnerki (iPhone z Tailscale, dostęp tylko do węzła `rozliczenia`):
 
 1. Włącz Tailscale.
 2. Otwórz grupę w Spliit: [https://rozliczenia.tail5ef6d5.ts.net](https://rozliczenia.tail5ef6d5.ts.net) (link do grupy z zakładek albo ostatnio otwieranych grup).

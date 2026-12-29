@@ -10,6 +10,7 @@ import struct
 import tempfile
 import time
 import unittest
+import unittest.mock
 import urllib.error
 import urllib.parse
 
@@ -17,6 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("paragony", os.path.join(HERE, "paragony.py"))
 p = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(p)
+p.PARTNERKA = "Marta"
 
 
 def jpeg(w, h):
@@ -47,7 +49,7 @@ class FakeSpliit:
     """In-memory Spliit tRPC: groups.get, expenses get/create/update/delete, /_next/image."""
 
     def __init__(self):
-        self.grupy = {"G": [{"id": "pj", "name": "Jan"}, {"id": "pw", "name": "Wiktoria"}]}
+        self.grupy = {"G": [{"id": "pj", "name": "Jan"}, {"id": "pw", "name": "Martyna"}]}
         self.wydatki = {}
         self.wywolania = []
         self.waluta = "PLN"
@@ -158,9 +160,9 @@ class Podzial(unittest.TestCase):
         pozycje = [poz(1, 1000, nazwa="Mleko"), poz(2, 500, nazwa="Szampon"), poz(3, -100, p.RABATY)]
         wyb = {1: "w", 2: "k"}
         d = p.podzial({"suma_gr": 1400}, pozycje, wyb)
-        n = p.notatka({"sklep": "Sklep", "data": "2026-11-16"}, pozycje, wyb, d, "Jan", "Wiktoria", "https://x/paragony/a.jpg")
+        n = p.notatka({"sklep": "Sklep", "data": "2026-11-16"}, pozycje, wyb, d, "Jan", "Martyna", "https://x/paragony/a.jpg")
         self.assertIn("Wspólne (po połowie):\n- Mleko 10,00 zł", n)
-        self.assertIn("Tylko Wiktoria:\n- Szampon 5,00 zł", n)
+        self.assertIn("Tylko Martyna:\n- Szampon 5,00 zł", n)
         self.assertTrue(n.endswith("Zdjęcie paragonu: https://x/paragony/a.jpg"))
         dlugie = [poz(i, 100, nazwa="X" * 150) for i in range(1, 60)]
         n = p.notatka({"sklep": "S"}, dlugie, {}, p.podzial({"suma_gr": 5900}, dlugie, {}), "J", "W", "u")
@@ -372,6 +374,20 @@ class Wyslij(Baza):
             p.uczestnicy(g, {})
         ja, ona = p.uczestnicy(g, {"ja": "Ewa", "partnerka": "Ola"})
         self.assertEqual((ja["id"], ona["id"]), ("b", "a"))
+
+    def test_partner_by_first_three_letters_of_variable(self):  # HOM-2062 A3
+        g = {"participants": [{"id": "a", "name": "Ewelina"}, {"id": "b", "name": "Jan"}]}
+        for nazwa, wynik in (("Ewa", None), ("ewelka", ("b", "a")), ("Ola", None), ("", None)):
+            with self.subTest(nazwa=nazwa), unittest.mock.patch.object(p, "PARTNERKA", nazwa):
+                if wynik:
+                    self.assertEqual(tuple(o["id"] for o in p.uczestnicy(g, {})), wynik)
+                else:
+                    with self.assertRaisesRegex(p.Blad, "PARAGONY_PARTNERKA"):
+                        p.uczestnicy(g, {})
+
+    def test_compose_requires_partner_name(self):  # HOM-2062 A1
+        with open(os.path.join(HERE, "docker-compose.yml"), encoding="utf-8") as f:
+            self.assertIn("PARAGONY_PARTNERKA: ${PARAGONY_PARTNERKA:?", f.read())
 
 
 class ReviewGate(Baza):
@@ -654,21 +670,21 @@ class Grupy(unittest.TestCase):
         for nazwa, wartosc in (("SEKRET_SPLIIT", sek), ("STAN", self.dir.name), ("NA_STRONE", 2)):
             self.addCleanup(setattr, p, nazwa, getattr(p, nazwa))
             setattr(p, nazwa, wartosc)
-        jan, wika = {"id": "pj", "name": "Jan"}, {"id": "pw", "name": "Wiktoria"}
+        jan, marta = {"id": "pj", "name": "Jan"}, {"id": "pw", "name": "Martyna"}
         self.wydatki = [
             {"amount": 13180, "splitMode": "BY_AMOUNT", "paidBy": jan, "expenseDate": "2026-11-16T00:00:00.000Z",
-             "paidFor": [{"participant": jan, "shares": 9928}, {"participant": wika, "shares": 3252}]},
-            {"amount": 1001, "splitMode": "EVENLY", "paidBy": wika, "expenseDate": "2026-11-18T00:00:00.000Z",
-             "paidFor": [{"participant": jan, "shares": 1}, {"participant": wika, "shares": 1}]},
+             "paidFor": [{"participant": jan, "shares": 9928}, {"participant": marta, "shares": 3252}]},
+            {"amount": 1001, "splitMode": "EVENLY", "paidBy": marta, "expenseDate": "2026-11-18T00:00:00.000Z",
+             "paidFor": [{"participant": jan, "shares": 1}, {"participant": marta, "shares": 1}]},
             {"amount": 10000, "splitMode": "BY_PERCENTAGE", "paidBy": jan, "expenseDate": "2026-11-01T00:00:00.000Z",
-             "paidFor": [{"participant": jan, "shares": 7000}, {"participant": wika, "shares": 3000}]},
+             "paidFor": [{"participant": jan, "shares": 7000}, {"participant": marta, "shares": 3000}]},
             {"amount": 900, "splitMode": "BY_SHARES", "paidBy": jan, "expenseDate": "2026-11-02T00:00:00.000Z",
-             "paidFor": [{"participant": jan, "shares": 200}, {"participant": wika, "shares": 100}]},
-            {"amount": 5000, "splitMode": "EVENLY", "paidBy": wika, "isReimbursement": True,
+             "paidFor": [{"participant": jan, "shares": 200}, {"participant": marta, "shares": 100}]},
+            {"amount": 5000, "splitMode": "EVENLY", "paidBy": marta, "isReimbursement": True,
              "expenseDate": "2026-11-20T00:00:00.000Z", "paidFor": [{"participant": jan, "shares": 1}]},
         ]
         self.grupy = {"TAJNAGRUPA1": {"id": "TAJNAGRUPA1", "name": "Mieszkanie", "currency": "zł",
-                                      "participants": [jan, wika]}}
+                                      "participants": [jan, marta]}}
         self.wywolania = []
 
     def opener(self, req, timeout=None):
@@ -704,7 +720,7 @@ class Grupy(unittest.TestCase):
         self.assertEqual(g["ja"]["zaplacil"], 13180 + 10000 + 900)
         self.assertEqual(g["partnerka"]["zaplacil"], 1001)
         self.assertEqual(g["partnerka"]["saldo"], -3912)
-        self.assertEqual(g["splaty"], [{"od": "Wiktoria", "do": "Jan", "kwota": 3912}])
+        self.assertEqual(g["splaty"], [{"od": "Martyna", "do": "Jan", "kwota": 3912}])
         self.assertEqual(g["ostatni"], "2026-11-18")
         self.assertIsNone(brak["nazwa"])
         self.assertIn("nie istnieje", brak["blad"])
