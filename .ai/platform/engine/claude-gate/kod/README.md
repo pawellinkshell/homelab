@@ -222,6 +222,40 @@ Testy: `python3 .ai/platform/engine/claude-gate/kod/test_claude_gate.py` (pasy, 
 
 **Kontrola rozjazdu ([HOM-420](https://linear.app/pawel-linkshell-homelab/issue/HOM-420)).** `ssh pve-op drift` porównuje z `origin/main` pliki z instrukcji wyżej na `pve` (`/usr/local/sbin/claude-gate`, `/usr/local/sbin/claude-gate-check`, `/etc/systemd/system/claude-gate.service`, `/usr/local/lib/claude-gate/{pve_gate,gate,jev}.py`, z trybem). Pominięta instalacja po scaleniu PR pojawia się w kafelku „Zgodność wdrożeń” jako `claude-gate`, a po 24 h zadanie z prośbą do właściciela. pve-op niczego tu nie instaluje. Kopii `claude-gate-check` na ASUS kontrola nie sprawdza.
 
+## Wycofanie ([HOM-2018](https://linear.app/pawel-linkshell-homelab/issue/HOM-2018))
+
+Czynność właściciela na `pve` jako root: te same pliki co w [instalacji](#instalacja-bramki-pasa-2-hom-131-po-mergeu-pr), tylko z ostatniego dobrego commita. Gdy trzeba działać od razu, najpierw `systemctl stop claude-gate` (wszystkie bramki odmawiają).
+
+```bash
+G="git --git-dir=/var/lib/pve-op/repo.git"
+$G log --format='%h %ci %s' -10 origin/main -- .ai/platform/engine/claude-gate/kod .ai/platform/engine/jev/kod
+C=<ostatni dobry commit>
+T=$(mktemp -d)
+# najpierw wszystkie pliki do katalogu tymczasowego: zły commit niczego nie nadpisze
+# po nawiasie nie dopisuj && ani ||: bash wyłącza wtedy set -e w środku
+( set -e
+  for f in pve_gate.py gate.py jev.py; do $G show "$C:.ai/platform/engine/jev/kod/$f" > "$T/$f"; done
+  for f in claude-gate.py claude-gate-check claude-gate.service; do $G show "$C:.ai/platform/engine/claude-gate/kod/$f" > "$T/$f"; done
+  install -m 0644 "$T"/{pve_gate,gate,jev}.py /usr/local/lib/claude-gate/
+  install -m 0755 "$T/claude-gate.py" /usr/local/sbin/claude-gate
+  install -m 0755 "$T/claude-gate-check" /usr/local/sbin/claude-gate-check
+  install -m 0644 "$T/claude-gate.service" /etc/systemd/system/claude-gate.service
+  systemctl daemon-reload
+  systemctl restart claude-gate
+  echo "wgrane: $C"
+)
+rm -r "$T"
+systemctl is-active claude-gate
+curl -s http://192.168.51.10:8765/api/lane2      # odpowiada, "tryb" bez zmian
+```
+
+- Konfiguracja i stan (`/etc/claude-gate`, `/var/lib/claude-gate`) zostają: przełącznik, tryb pasa 2, klucz i hasło się nie zmieniają.
+- Gdy cofana zmiana dotyczyła `claude-gate-check`, skopiuj go też na ASUS (krok 4 instalacji). `ssh pve-op drift` tej kopii nie sprawdza.
+- Commity sprzed przeniesienia plików pod `.ai/platform/engine/` mają inne ścieżki. `git show` skończy się wtedy błędem, nic się nie zainstaluje i nie będzie linii `wgrane: …`.
+- Do scalenia PR-a z revertem `ssh pve-op drift` pokazuje `claude-gate` jako różny od `main`. To poprawny wynik; revert jest potrzebny, bo następna instalacja z `main` przywróciłaby złą wersję.
+
+Blok sprawdzony w CT 104 na katalogu z atrapami: dobry commit podmienia 6 plików, zły commit i commit sprzed przeniesienia nie zmieniają żadnego. Niesprawdzone na żywo: prawdziwe ścieżki na `pve`, restart usługi i kopia na ASUS. Ścieżki i tryby plików pochodzą z instrukcji instalacji i z listy plików w `pve-op drift`.
+
 ## Awaryjnie
 
 - **Wyłączyć pas 2, zostawić kliknięcia:** `echo shadow > /etc/claude-gate/lane2-mode` na `pve`.

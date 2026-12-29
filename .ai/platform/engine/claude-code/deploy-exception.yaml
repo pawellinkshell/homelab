@@ -1,0 +1,6 @@
+policy:
+  none: 'managed settings hold the permission rules of the agents, so an agent-run deploy would let them change their own limits'
+  deployed_by: 'the owner installs the files as root in CT 103 and on the laptop; CT 104 gets the shared drop-in through homelab-repo-sync'
+smoke:
+  stack: claude-code
+rollback: .ai/platform/engine/claude-code/kod/README.md

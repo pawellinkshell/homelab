@@ -7,7 +7,7 @@ import json
 import os
 import tempfile
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -27,6 +27,16 @@ class Fake:
         self.calls.append((cmd, input))
         key = " ".join(cmd[:3])
         return mock.Mock(returncode=0, stdout=self.answers.get(key, ""), stderr="")
+
+
+@contextmanager
+def modules(d, data):
+    """ct101-op reads this module list instead of the installed one."""
+    p = os.path.join(d, "moduly.json")
+    with open(p, "w", encoding="utf-8") as f:
+        f.write(data if isinstance(data, str) else json.dumps(data))
+    with mock.patch.object(op, "MODULES", p):
+        yield
 
 
 def call(raw, answers=None):
@@ -127,13 +137,80 @@ class Builds(unittest.TestCase):
                         rc, _, _, calls, _ = call(raw)
                         self.assertEqual((rc, calls), (2, []))
 
-    def test_sonda_poczta(self):
+    def test_sonda_dovecot_from_the_module_list(self):
         with tempfile.TemporaryDirectory() as d:
-            p = os.path.join(d, "webmail.passwd")
-            with open(p, "w") as f:
+            users = os.path.join(d, "u.passwd")
+            with open(users, "w") as f:
                 f.write("ja@dom.pl:{BLF-CRYPT}$2y$xx\n")
-            with mock.patch.object(op, "POCZTA_PASSWD", p):
-                calls = call("sonda poczta")[3]
+            with modules(d, {"files": [], "probes": {"mail": {"kind": "dovecot", "container": "mail-imap",
+                                                                "users": "/opt/mail/u.passwd"}}}), \
+                    mock.patch.object(op, "open", lambda p, *a, **kw: open(users if p == "/opt/mail/u.passwd" else p,
+                                                                          *a, **kw), create=True):
+                calls = call("sonda mail")[3]
+                self.assertEqual(call("czytaj /opt/mail/u.passwd")[0], 2)   # users is never printed
+        self.assertEqual(calls, [["docker", "exec", "mail-imap", "doveadm", "mailbox", "list", "-u", "ja@dom.pl"]])
+
+    def test_module_list_allows_less_when_bad(self):
+        good = {"files": ["/opt/demo/stan/a.jsonl"], "probes": {}}
+        with tempfile.TemporaryDirectory() as d:
+            with modules(d, good):
+                self.assertEqual(call("czytaj /opt/demo/stan/a.jsonl")[0], 0)
+            bad = ("{", {"files": ["/opt/demo/stan/../../etc/shadow"], "probes": {}},
+                   {"files": ["/etc/shadow"], "probes": {}}, {"files": ["/opt/demo/stan/a.jsonl"]},
+                   {**good, "probes": {"demo": {"kind": "dovecot", "container": "x;y", "users": "/opt/demo/u"}}})
+            for data in bad:
+                with self.subTest(data=data), modules(d, data):
+                    self.assertEqual(call("czytaj /opt/demo/stan/a.jsonl")[0], 2)
+            with mock.patch.object(op, "MODULES", os.path.join(d, "brak.json")):
+                self.assertEqual(call("czytaj /opt/demo/stan/a.jsonl")[0], 2)
+                self.assertEqual(call("df")[0], 0)   # the rest still works
+            with modules(d, {"files": [], "probes": {"demo": {"kind": "other", "container": "c", "users": "/opt/demo/u"}}}):
+                rc, _, _, calls, _ = call("sonda demo")
+                self.assertEqual((rc, calls), (2, []))
+
+
+# What ct101-op allowed before its list came from the module contracts (HOM-2123 A2).
+TODAY_READ = {
+    "/mnt/crucial/zrzuty-stan/kopia-zdarzenia.jsonl",
+    "/opt/pytania/stan/przejecia.jsonl",
+    "/opt/paperless/stan/claude-koszty.jsonl",
+    "/opt/poczta/stan/claude-koszty.jsonl",
+    "/opt/pytania/stan/claude-koszty.jsonl",
+}
+TODAY_USERS = "/opt/poczta/webmail/sekrety/webmail.passwd"
+
+
+class SameAsBefore(unittest.TestCase):
+    """The generated list (moduly.json in this folder, as installed) allows exactly what the old code did."""
+
+    def setUp(self):
+        p = mock.patch.object(op, "MODULES", os.path.join(HERE, "moduly.json"), create=True)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_read_list(self):
+        files, probes = op.modules()
+        self.assertEqual(set(op.READ) | set(files), TODAY_READ)
+        self.assertEqual(len(op.READ) + len(files), len(TODAY_READ))
+        self.assertEqual(probes, {"poczta": {"kind": "dovecot", "container": "poczta-dovecot", "users": TODAY_USERS}})
+        for path in sorted(TODAY_READ):
+            with self.subTest(path=path):
+                self.assertEqual(call(f"czytaj {path}")[0], 0)
+        for path in (TODAY_USERS, "/opt/poczta/stan/inny.jsonl", "/opt/pytania/stan/claude-koszty.jsonl.1",
+                     "/opt/pytania/stan/../stan/przejecia.jsonl", "/opt/pytania/.env"):
+            with self.subTest(path=path):
+                self.assertEqual(call(f"czytaj {path}")[0], 2)
+
+    def test_dovecot_probe(self):
+        opened, real = [], open
+
+        def fake_open(path, *a, **kw):
+            opened.append(path)
+            return io.StringIO("ja@dom.pl:{BLF-CRYPT}$2y$xx\n") if path == TODAY_USERS else real(path, *a, **kw)
+
+        with mock.patch.object(op, "open", fake_open, create=True):
+            calls = call("sonda poczta")[3]
+        self.assertEqual([p for p in opened if p != getattr(op, "MODULES", None)], [TODAY_USERS])
         self.assertEqual(calls, [["docker", "exec", "poczta-dovecot", "doveadm", "mailbox", "list", "-u", "ja@dom.pl"]])
 
 
@@ -142,7 +219,8 @@ class Files(unittest.TestCase):
         with open(os.path.join(HERE, "manifest.json"), encoding="utf-8") as f:
             m = json.load(f)
         self.assertEqual(m["targets"], ["101"])
-        self.assertEqual({x["src"] for x in m["files"]}, {"ct101-op"})
+        self.assertEqual({x["src"]: x["dest"] for x in m["files"]},
+                         {"moduly.json": op.MODULES, "ct101-op": "/usr/local/sbin/ct101-op"})
 
 
 if __name__ == "__main__":

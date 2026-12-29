@@ -222,6 +222,8 @@ HOM-1990: `migrates` and the databases with `dump: pre_deploy` reach `moduly.jso
 | `host_ops.read` | non-empty list of `pve-op` commands | no | commands that change nothing | `[status, logs, app-diff]` |
 | `host_ops.write` | non-empty list of `pve-op` commands | no | commands the agent may run alone; `app-rollback` restores **files only** | `[app-deploy, app-rollback]` |
 | `host_ops.owner_consent` | non-empty list of `pve-op` commands | no | commands that need the owner's consent every time | `[db-restore]` |
+| `host_ops.files` | non-empty list of exact paths `/opt/<module>/stan/<name>.jsonl`, `target: ct101` | no | state logs `ssh docker-op czytaj` may print; generated into `.ai/infra/compute/docker/kod/moduly.json` (HOM-2123) | `[/opt/pytania/stan/przejecia.jsonl]` |
+| `host_ops.probe` | `{kind: dovecot, service: <compose service>, users: <exact path under /opt/<module>/>}`, `target: ct101` | no | `ssh docker-op sonda <module>` without a probe file: `doveadm` in the service's container for the first user of `users`; `users` is never printed | `{kind: dovecot, service: dovecot, users: /opt/poczta/webmail/sekrety/webmail.passwd}` |
 
 ```yaml
 deploy:

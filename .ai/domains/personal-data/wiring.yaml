@@ -43,7 +43,7 @@ events:
     consumers: [zdrowie]
   - name: health.measurements.fetched
     context: health
-    carrier: file /mnt/crucial/zdrowie/stan/stan.json (times, errors, file counts; no values) after the 06:30 run
+    carrier: file /mnt/crucial/zdrowie/stan/stan.json (times, errors, file counts; no values) after the 06:30 run; source times only in /opt/pub/zdrowie/summary.json, read by metryki-stan for hoststats in CT 109 (tile „Stan modułów”, HOM-2122)
     producer: zdrowie
     consumer_services: [homepage]
   - name: scan.uploaded
