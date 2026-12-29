@@ -200,6 +200,55 @@ class WdrozeniaTest(unittest.TestCase):
             self.assertNotIn("smoke", wyc["tekst"], kind)
 
 
+    def page(self, files, smoke):
+        """Rows of the page of a small repo: {label: row}."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for rel, text in {
+                    ".ai/platform/services/pve-op/kod/policy.toml": '[apps]\nstacks = ["same"]\n[deploy]\ncomponents = []\n',
+                    ".ai/platform/services/pve-op/kod/pve-op": "",
+                    ".ai/platform/services/smoke/kod/smoke.py": 'STACKS = {"same": [("a", f)], "nop": [("NOP: b", f)]}\n',
+                    ".ai/modules/same/kod/manifest.json": '{"ct": "101"}',
+                    **files}.items():
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).write_text(text, encoding="utf-8")
+            am = type("Am", (), {"classify": staticmethod(lambda p: "B")})
+            with mock.patch.object(deployments, "ROOT", root), \
+                    mock.patch.object(deployments, "_smoke_stacks", return_value=smoke), \
+                    mock.patch.object(deployments, "_automerge", return_value=am):
+                return {r["nazwa"]: r for r in deployments.page()["wiersze"]}
+
+    @staticmethod
+    def unit(folder, smoke):
+        return {f"{folder}/kod/README.md": "",
+                f"{folder}/deploy-exception.yaml": "policy:\n  none: 'why not'\n  deployed_by: 'by hand'\n"
+                f"smoke:\n  {smoke}\nrollback: {folder}/kod/README.md\n"}
+
+    def test_exception_is_justified_not_green_not_missing(self):
+        """HOM-2017: no check with a reason is neither "ok" nor "brak"; without a valid record it is "brak"."""
+        part = ".ai/platform/engine/part"
+        row = self.page(self.unit(part, "none: 'no process'"), {"same": 1})["part"]
+        self.assertEqual(row["rodzaj"], "wyjątek")
+        self.assertEqual(row["lampy"][1], {"stan": "uzas", "tekst": "brak kontroli, uzasadniony", "powod": "no process"})
+        self.assertEqual([x["stan"] for x in row["lampy"]], ["uzas", "uzas", "czesc", "uzas", "ok"])
+        self.assertEqual((row["gotowe"], row["braki"]), (False, False))
+        covered = self.page(self.unit(part, "stack: same"), {"same": 2})["part"]
+        self.assertEqual(covered["lampy"][1], {"stan": "ok", "tekst": "2 kontrole (same)"})
+        for bad in ("none: ''", "stack: nop", "stack: gone"):
+            row = self.page(self.unit(part, bad), {"same": 1, "nop": 0})["part"]
+            self.assertEqual((row["rodzaj"], row["lampy"][1]["stan"], row["braki"]), ("ręczny", "brak", True), bad)
+
+    def test_units_of_one_name_are_separate_rows(self):
+        """HOM-2017: a compute unit named like a deployed module has its own row, record and lamps."""
+        host = ".ai/infra/compute/same"
+        rows = self.page(self.unit(host, "none: 'no process'"), {"same": 1})
+        self.assertEqual((rows["same"]["rodzaj"], rows["same (infra/compute)"]["rodzaj"]), ("stos", "wyjątek"))
+        rows = self.page({f"{host}/kod/x": ""}, {"same": 1})   # no record: the module's smoke is not its smoke
+        row = rows["same (infra/compute)"]
+        self.assertEqual((row["rodzaj"], row["lampy"][1]["stan"]), ("ręczny", "brak"))
+        self.assertEqual(rows["same"]["lampy"][1]["stan"], "ok")
+
+
 class ResolverTest(unittest.TestCase):
     """HOM-1153: stack paths come from .ai/platform/services/smoke/kod/stosy.py."""
 
