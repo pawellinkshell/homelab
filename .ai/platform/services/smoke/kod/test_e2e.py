@@ -280,6 +280,13 @@ class Zapis(unittest.TestCase):
 
 
 class Blocked(unittest.TestCase):
+    def test_firefly_opens_login_and_never_its_app_url(self):
+        # HOM-1485: Firefly sends / to its APP_URL; the page starts at /login and APP_URL stays refused.
+        self.assertEqual(e2e.STRONY["firefly"][0], f"{e2e.GATE}:8213/login")
+        self.assertIn("firefly", e2e.ZAPIS)
+        self.assertEqual(e2e.STOSY["firefly"], ["firefly strona"])
+        self.assertEqual(e2e.ZAKAZANE["APP_URL Firefly"], f"http://{smoke.APPS}:8100/login")
+
     def test_gate_refusal_passes(self):
         url = e2e.ZAKAZANE["internet"]
         snap = "Bramka podglądu: przeglądarka agentów sięga tylko bramki (...)"
