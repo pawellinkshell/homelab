@@ -244,6 +244,21 @@ class UpdateRows(unittest.TestCase):
         self.assertEqual(self.h.level(rows["CT 102 adguard"]), 1)   # counted in the menu badge
         self.assertTrue(rows["CT 103"].startswith("⚪"))   # not in the report: no name, still a row
 
+    def test_asus_report_missing_while_awake(self):
+        """HOM-1184: ASUS was up but its report did not arrive (e.g. a stale copy sends elsewhere)."""
+        now = time.time()
+        self.h.save_report("pbs", json.dumps({"host": "pbs", "ts": now - 20 * 3600, "packages": {"count": 0},
+                                              "kernel": {"running": "7.0.14"}, "versions": {}}))
+        with mock.patch.object(self.h.aktualizacje, "last_seen", return_value=now - 600):
+            row = dict(self.h.systems_rows())["ASUS PVE/PBS"]
+        self.assertTrue(row.startswith("⚠️ raport nie dotarł mimo włączonego ASUS-a"), row)
+        self.assertEqual(self.h.level(row), 1)
+        # a normal night: last report ~45 min before ASUS went off, daytime silence is fine
+        with mock.patch.object(self.h.aktualizacje, "last_seen", return_value=now - 20 * 3600 + 45 * 60):
+            self.assertEqual(dict(self.h.systems_rows())["ASUS PVE/PBS"], "✅ aktualny")
+        with mock.patch.object(self.h.aktualizacje, "last_seen", return_value=None):
+            self.assertEqual(dict(self.h.systems_rows())["ASUS PVE/PBS"], "✅ aktualny")
+
     def test_apps(self):
         rows = self.h.apps_rows()
         self.assertEqual([n for n, _ in rows],
