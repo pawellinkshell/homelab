@@ -67,7 +67,7 @@ Plik w manifeście stosu może mieć `"build": ["<usługa>"]` (HOM-417): gdy `ap
     - żaden argument nie zawiera `..` ani nie zaczyna się od `/`. Wyjątek: ścieżki, które buduje sam kod (`/opt/<nazwa>` w `mkdir-app` po sprawdzeniu nazwy, klucz wyłączania ASUS-a).
 5. **Tryb, limit, blokada.** Tryb cienia jest domyślny. Limit zmian na dzień (100, od 2026-11-24; wcześniej 40, a do 2026-11-13 20). Jedna operacja zmieniająca naraz: kolejna zmiana czeka na blokadę `/run/pve-op.lock` do 90 s, a potem odmawia i podaje, co ją trzyma i od kiedy (HOM-641). Odczyty z gitem (`*-diff`, `drift`, `can-i` komponentu lub stosu) tej blokady nie biorą, więc nie czekają na trwające wdrożenie; czekają (też do 90 s) tylko na cudze pobieranie `origin/main` do lustra, które chroni krótka blokada `/run/pve-op-git.lock` (HOM-1124). Samo pobieranie ma 3 próby po najwyżej 20 s co 10 s, także gdy `git fetch` zawiśnie, więc trwa najwyżej 80 s; po ostatniej próbie wynik to kod 124 albo błąd gita (HOM-687). Warunki wstępne (np. `pbs-idle`: żadnego działającego backupu).
 6. **Dostęp.** Klucz tylko z `192.168.51.15`, `.16` i z laptopa właściciela `.28` (`from=`, `restrict` i lista `SSH_CALLERS` w kodzie; laptop: [HOM-714](https://linear.app/pawel-linkshell-homelab/issue/HOM-714)), konto `pve-agent` bez hasła, `sudo` tylko na `/usr/local/sbin/pve-op --ssh` (z nazwą wywołującego albo bez).
-7. **Zakres wywołującego.** Nazwa klucza powiązana w polityce ze stosami, komponentami i gośćmi ([niżej](#izolacja-wywołujących-hom-2011)). Dziś w trybie próbnym: tylko log.
+7. **Zakres wywołującego.** Nazwa klucza powiązana w polityce ze stosami, komponentami i gośćmi ([niżej](#izolacja-wywołujących-hom-2011)). Od 2026-12-30 w trybie `enforce`: zmiana poza zakresem dostaje odmowę (kod 3).
 
 ### Izolacja wywołujących (HOM-2011)
 
@@ -83,7 +83,7 @@ Bez niej każdy z trzech kluczy może wdrożyć każdy stos z listy. Nazwa wywo�
 
 `"*"` oznacza wszystko, na co i tak pozwala reszta polityki; brak listy = nic. Zakres tylko zawęża, żadnej wcześniejszej odmowy nie znosi. Odczyty są otwarte dla każdego klucza, a wywołania lokalne (root na `pve`) nie są sprawdzane.
 
-Tryb ustawia `[isolation] mode` (osobny od `/etc/pve-op/mode`):
+Tryb ustawia `[isolation] mode` (osobny od `/etc/pve-op/mode`); w repo od 2026-12-30 `enforce` (tydzień próbny bez niespodzianek, HOM-2011 A4), na `pve` od `self-update` po scaleniu:
 
 - `trial` (domyślny, także gdy sekcji nie ma): operacja idzie jak dotąd, a jej wpis w logu dostaje `would_deny` z powodem;
 - `enforce`: odmowa (kod 3) z nazwą wywołującego w logu, bez zużycia limitu dziennego. Każda inna wartość niż `trial` też włącza egzekwowanie, więc literówka nie wyłącza ochrony.
@@ -94,7 +94,7 @@ Nazwy w kluczach dopisuje właściciel. Klucz bez nazwy ma w logu `client: null`
 
 Operacje na całym gościu (`snapshot`, `apt-upgrade`) wolno robić tylko `platform`, na każdym gościu, na który pozwala reszta polityki (decyzja właściciela z 2026-12-23, wariant A). `renowacja` ma `whole_ct = []`. Nowy wywołujący bez `whole_ct` loguje w trybie próbnym „not decided”, a test nie przepuści polityki z `enforce`, dopóki każdy wywołujący nie ma tej listy.
 
-Włączenie `enforce`: najpierw tydzień logów bez niespodzianek, wypisany w zgłoszeniu, potem PR zmieniający `policy.toml` i `self-update`. Lokalna zmiana pliku na `pve` zniknie przy następnym `self-update`. Z `enforce` i kluczem bez nazwy nie przejdzie żadna zmiana po SSH, także `self-update`.
+Włączenie `enforce`: najpierw tydzień logów bez niespodzianek, wypisany w zgłoszeniu, potem PR zmieniający `policy.toml` i `self-update` (zrobione: HOM-2011, powtórka A3 po instalacji w [HOM-2140](https://linear.app/pawel-linkshell-homelab/issue/HOM-2140)). Test `test_repo_policy_enforces_only_when_whole_ct_is_decided` wymaga teraz `enforce`, więc powrót do `trial` to świadomy PR zmieniający też test. Lokalna zmiana pliku na `pve` zniknie przy następnym `self-update`. Z `enforce` i kluczem bez nazwy nie przejdzie żadna zmiana po SSH, także `self-update`.
 
 #### Sprawdzenie po instalacji
 

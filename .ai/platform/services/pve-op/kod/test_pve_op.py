@@ -696,6 +696,7 @@ whole_ct = []
         self.assertNotIn("would_deny", self.log()[-1])
 
     def test_old_denials_stay_in_trial(self):
+        self.policy(isolation='mode = "trial"')
         self.assertEqual(self.ssh("app-deploy vaultwarden", "--caller", "platform")[0], 3)
         self.assertEqual(self.ssh("restart 103 claude-rc.service", "--caller", "platform")[0], 3)
         self.assertEqual(self.ssh("apt-upgrade 101", "--caller", "platform", now=NOON)[0], 3)
@@ -763,7 +764,7 @@ whole_ct = []
 
     def test_repo_policy_enforces_only_when_whole_ct_is_decided(self):
         """self-update runs this test, so an enforcing policy without the owner's decision is refused."""
-        self.assertIn(POL["isolation"]["mode"], ("trial", "enforce"))
+        self.assertEqual(POL["isolation"]["mode"], "enforce")  # since the trial week passed (HOM-2011 A4)
         for name, scope in POL["callers"].items():
             self.assertRegex(name, po.CALLER_NAME)
             self.assertLessEqual(set(scope), {"stacks", "components", "targets", "ops", "whole_ct"}, name)
