@@ -1,7 +1,7 @@
 ---
 type: Guide
 description: Format of the homelab OKF knowledge cards (OKF v0.3) and the local modular-monolith extensions.
-generated: {by: claude-code/homelab, at: 2026-12-23T17:43:57Z}
+generated: {by: claude-code/homelab, at: 2026-12-30T21:56:42Z}
 ---
 # OKF cards: format (HOM-179, HOM-185, HOM-450, HOM-451, HOM-455)
 
@@ -106,7 +106,7 @@ Tiers (a lower tier never depends on a higher one):
 | Tier | Directories | Holds |
 |---|---|---|
 | 0 | `.ai/infra/`, `.ai/platform/` | hosts and network (`infra/nodes/<n>`, `infra/compute/<id>`); shared platform services, engine, policies, decisions |
-| 1 | `.ai/domains/<d>/` | one domain: glossary, contexts, `wiring.yaml` (its modules; which module produces and consumes which event) |
+| 1 | `.ai/domains/<d>/` | one domain: glossary, contexts, `wiring.yaml` (its modules; which module produces and consumes which event; bindings of its modules). Next to the domains: `.ai/domains/wiring.yaml` (bindings across domains) and the generated `_spiecie/` ([offers and needs](#offers-needs-and-bindings-hom-2145)) |
 | 2 | `.ai/modules/<m>/` | one module (an app or service) |
 
 Exemption: flow cards in `.ai/platform/flows/` are navigation maps; they may name tier-1 and tier-2 cards as steps through `okf:` refs. No other tier-0 card may.
@@ -259,6 +259,61 @@ host_ops:
 **One place per entry.** A runner switches in one PR (D9, no mixed mode): from then on every entry of an owner that can carry `module.yaml` comes from it, and the same key written by hand in the runner fails a test. Entries without such an owner stay in the runner: stacks and hosts with no module or platform-service card (`adguard`, `bramka`, `langfuse`, …), `updates`, `vaultwarden`, and copies no single owner writes (`/mnt/crucial/media`, used by several modules; `/mnt/crucial/zrzuty`; `/mnt/szybki`). Their `order` shares the number line of `backup.pbs`.
 
 **No `module.yaml`.** The owner adds nothing to any runner, and that is no error by itself: a module without `module.yaml` and without code in `deploy/` is invisible to the runners (no generated entry, no warning), as is an archived folder without a manifest. A stack or component of `policy.toml` whose owner can carry `module.yaml` is the exception: once the smoke runner has switched, the generator fails without its `smoke` and `deploy`. A module without deploy code that has checks today (`homeassistant`) needs a `module.yaml` with `smoke` only before the smoke runner switches.
+
+#### Offers, needs and bindings (HOM-2145)
+
+A unit says in its own `module.yaml` what it offers (`provides`), what it needs (`needs`) and how it wants to be shown (`panel`), and names no other unit. The common parent joins the two in a `wiring.yaml`; `module_contracts.py --write` turns the bindings into files. All three keys are optional. Besides the owners above, a unit of `.ai/platform/engine/`, `.ai/infra/compute/`, `.ai/infra/nodes/` or `.ai/infra/updates/` may have a `module.yaml` with only these keys and `state`; it gives the runners nothing.
+
+`provides[]` has `name` and `kind`:
+
+| Kind | Fields | The consumer gets |
+|---|---|---|
+| `url` | `port`, optional `path`, `health` | `http://<address of the unit's CT>:<port><path>` |
+| `folder` | `path` (inside `state.owns`), `mode` (`ro`, `rw`), `format` (one sentence) | the folder as a mount |
+| `file` | `schema`, `path` (`<x>.json`), `max_age`, `sample`, as in `publish` | `/opt/pub/<unit>/<path>`; its folder as a mount |
+| `report` | `path` (a file inside `state.owns`) | its folder as a mount |
+| `job` | `command`, `schedule` | both texts, only in a collection |
+| `network` | `network` (name of the docker network) | the network as an external one |
+
+A whole `/opt/<stack>` is never offered: it holds `.env`.
+
+`needs[]` has `name` and `kind`: `url`, `folder` (+ `mode`), `file` (+ `schema`), `report`, `network`, `secret`, or `collection` (+ `of`: an offer kind except `network`; many offers of one kind). A need with `services` (compose services of the unit) is met in the container, a need without them in code that runs from the repo; `network` requires `services`. A mounted need (`folder`, `file`, `report`, a `collection` of these) has `services` and `target`, the container path, or neither.
+
+`panel`: `title`, `group`, `icon`, `view` (`admin`, `dom`), optional `offer` (an own `url` offer), `tailnet` and `readme` (a file of the unit). No generator reads it yet.
+
+**Bindings.** `wiring.yaml` has a list `bindings` of `{need, offer}`, `{need, offers: [...]}` or `{need, offers: all}` for a collection, and `{need, secret}`.
+
+- In `.ai/domains/<d>/wiring.yaml` a name is `<module>/<name>` of a module in `modules:`. `exports` lists the offers other domains may use.
+- In `.ai/domains/wiring.yaml` a name is `<unit path below .ai>/<name>` (`infra/compute/socket/read`). It holds only bindings that cross a domain border; an offer of a module must be in its domain's `exports`, except under `offers: all`.
+- `secret` is a place, never a value: `{env: NAME}` in the `.env` of the stack for a need with `services`, `{file, key}` otherwise. The validator never prints a wrong one.
+- Errors: an unknown kind, a binding without a matching need or offer, a binding outside the common parent, a need bound twice or not at all, a folder, file, report or network from another CT, an address of a CT that `CT_IP` does not know.
+
+**Generated files**, `.ai/domains/_spiecie/<stack>/` (`<stack>` = folder name of the consumer; a unit without needs has no folder):
+
+| File | Holds |
+|---|---|
+| `docker-compose.override.yml` | needs with `services`: `POTRZEBA_<NAME>_URL`, `POTRZEBA_<NAME>_TOKEN` (`${VAR:?…}` from `.env`), mounts, networks |
+| `env.example` | names of the `.env` variables the override reads (no leading dot: pve-op refuses hidden files) |
+| `potrzeby.json` | needs without `services`: address or path, a secret only as `{file, key}` |
+| `katalog.json` | each collection: a list of `{unit, offer, ...}`; a mounted one lies in `<target>/<unit>-<offer>` |
+
+Never edit them by hand. Without `--write` the script reports a difference and every file it does not generate; `--write` removes such a file. `_spiecie` and `wiring.yaml` next to the domain folders are no domains: a domain is a folder with `domena.yaml`.
+
+Example (all names invented):
+
+```yaml
+# .ai/modules/archive/module.yaml
+provides:
+  - {name: store, kind: url, port: 8000, path: /api}
+# .ai/modules/mail/module.yaml
+needs:
+  - {name: document-store, kind: url, services: [web]}
+  - {name: store-key, kind: secret, services: [web]}
+# .ai/domains/<d>/wiring.yaml
+bindings:
+  - {need: mail/document-store, offer: archive/store}
+  - {need: mail/store-key, secret: {env: ARCHIVE_TOKEN}}
+```
 
 ### deploy-exception.yaml: a unit pve-op does not deploy (HOM-2017)
 
