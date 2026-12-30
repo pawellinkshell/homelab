@@ -3057,6 +3057,22 @@ class WiringLifecycle(DeployBase):
         self.op("app-deploy", "homepage")
         self.assertNotIn(self.FILE, self.ct)
 
+    def test_2149_a2_rollback_of_a_deploy_made_before_the_upgrade(self):
+        self.put({"docker-compose.override.yml": "x\n"})
+        self.op("app-deploy", "homepage")
+        path = os.path.join(self.last()["backup"], "files.json")
+        with open(path) as f:
+            rec = json.load(f)
+        del rec["wiring"]                                                    # the format of the older pve-op
+        for f in rec["files"]:
+            del f["removed"]
+        with open(path, "w") as f:
+            json.dump(rec, f)
+        before = self.record()
+        self.op("app-rollback", "homepage")
+        self.assertNotIn(self.FILE, self.ct)
+        self.assertEqual(self.record(), before)
+
     def test_2149_a2_last_wiring_file_and_its_directory(self):
         self.put({"docker-compose.override.yml": "x\n"})
         self.op("app-deploy", "homepage")
