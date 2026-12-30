@@ -542,6 +542,7 @@ class Rfc(unittest.TestCase):
         for cmd, label in (("bash -c 'ssh pve true'", "ssh"), ("x=$(curl -s http://x)", "direct HTTP (use pve-diag)"),
                            ("timeout 5 sudo ls", "sudo"), ("ls\ngit push", "git write"),
                            ("echo '<' && ssh pve true", "ssh"),  # review 88ba80ed
+                           ("echo 'git\npush' | xargs env", "git write"),  # main's raw match across a line
                            ("echo 'ssh pve true' | bash", "ssh"), ("ssh pve 'uptime'", "ssh"),
                            ("python3 - <<'EOF'\nimport os; os.system('ssh pve true')\nEOF", "ssh"),
                            ("echo 'import os; os.system(\"curl x\")' | python3 -", "direct HTTP (use pve-diag)"),
