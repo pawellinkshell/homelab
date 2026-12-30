@@ -146,6 +146,19 @@ class EvaluateTest(unittest.TestCase):
         self.assertIn("statusCheckRollup", run.call_args[0][0][-1])
         self.assertEqual([p["guard"] for p in got], ["failure", ""])
 
+    def test_merge_guard_failure_from_red_ci_or_conflict_holds(self):
+        """B5: merge-guard writes `failure` for red CI and a sync conflict too; pr-powiadomienia fixes those."""
+        mg = {"__typename": "StatusContext", "context": "merge-guard", "state": "FAILURE",
+              "description": "FAIL: PR wraca do poprawki"}
+        review = {"__typename": "StatusContext", "context": "Orca review B", "state": "FAILURE"}
+        ci = {"__typename": "CheckRun", "name": "Sprawdzenia PR", "conclusion": "FAILURE"}
+        conflict = dict(mg, description="FAIL: konflikt z `main`, potrzebny nowy commit")
+        self.assertEqual(mz.guard({"statusCheckRollup": [mg, review]}), "failure")   # review FAIL
+        self.assertEqual(mz.guard({"statusCheckRollup": [mg, ci]}), "failure-ci")
+        self.assertEqual(mz.guard({"statusCheckRollup": [conflict]}), "failure-konflikt")
+        for g in ("failure-ci", "failure-konflikt"):
+            self.assertEqual(rules(self.own_pr(g)["HOM-5"]), ["own-pr"], g)
+
     def test_live_session_runs_and_collides(self):
         self.assertEqual(self.r["HOM-7"]["status"], "running")
         r = self.r["HOM-10"]           # same file as live HOM-7
