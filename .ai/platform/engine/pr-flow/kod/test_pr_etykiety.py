@@ -249,6 +249,15 @@ class UndeployedFiles(unittest.TestCase):  # HOM-1347
             root = self.stack(d, ".ai/modules/foo/kod/manifest.json", manifest("docker-compose.yml"))
             self.assertEqual(pe.deploy_dirs([f("deploy/foo/docker-compose.yml")], root), {"foo"})
 
+    def test_wiring_file_is_deployed_by_drift(self):  # HOM-2146: installed without a manifest entry, drift compares it
+        ok = {"components": [{"name": "foo", "state": "ok"}]}
+        with tempfile.TemporaryDirectory() as d:
+            root = self.stack(d, ".ai/modules/foo/kod/manifest.json", manifest("docker-compose.yml"))
+            files = [f(".ai/domains/_spiecie/foo/config/services.yaml")]
+            self.assertEqual(pe.deploy_dirs(files, root), {"foo"})
+            got = pe.desired(self.pr("do-wdrożenia"), files, [], [], root=root, drift=ok)
+            self.assertEqual(got["wdrozenie"], {"wdrożone"})
+
     def test_dockerfile_without_a_rebuild_is_not_deployed_by_drift(self):  # A3
         ok = {"components": [{"name": "foo", "state": "ok"}]}
         files = [f("deploy/foo/Dockerfile")]

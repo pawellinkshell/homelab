@@ -3064,9 +3064,8 @@ class Orphans(DeployBase):
         self.boxes = [("not-an-id", "old", "running")]
         self.assertEqual(self.main("app-remove-orphan", "homepage", "old")[0], 3)
         self.boxes = [(self.B, "old", "running")]
-        with mock.patch.object(po, "in_guest", side_effect=lambda ct, a: ["pct", "exec", ct, "--", *a]):
-            self.failing = {next(" ".join(c) for c in self.calls if c[4:6] == ["docker", "ps"])}
-            self.assertEqual(self.main("app-remove-orphan", "homepage", "old")[0], 3)
+        self.failing = {"|{{.State}}"}           # docker ps itself fails
+        self.assertEqual(self.main("app-remove-orphan", "homepage", "old")[0], 3)
         self.assertEqual(self.docker(), [])
 
     def test_a4_dry_view_and_shadow_remove_nothing(self):
