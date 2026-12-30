@@ -749,11 +749,10 @@ def _units(root, owners):
         for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
             unit = f"{parent}/{name}"
             where = f"{unit}/module.yaml"
-            text = _read(root, where)
-            if text is None:
+            if not os.path.isfile(os.path.join(root, where)):
                 continue
             try:
-                data = miniyaml.loads(text)
+                data = miniyaml.loads(_read(root, where))
                 services, _ = _services(root, unit), _ct(root, unit)   # both must parse
                 top = _keys(errors, where, data, {}, {k: ANY for k in (*WIRING_KEYS, "state")})
                 if "state" in top:
