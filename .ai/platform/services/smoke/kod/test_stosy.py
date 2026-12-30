@@ -104,11 +104,12 @@ class Kopie(unittest.TestCase):
     def test_copies_of_korzenie_know_every_root(self):
         # HOM-2150: two scripts run alone and cannot import this module; here, so a new root runs it
         for name in ("kryteria-dowody", "recenzja-b"):
-            code = (REPO / ".ai/platform/engine/pr-flow/kod" / name).read_text(encoding="utf-8")
-            mod = {"__name__": "kopia"}
-            exec(compile(code, name, "exec"), mod)  # noqa: S102 - our own script
-            unknown = [r for r in stosy.KORZENIE if mod["stack_of"](r.format(x="probe") + "/f.yml") != "probe"]
-            self.assertEqual(unknown, [], "%s does not know these roots of KORZENIE" % name)
+            with self.subTest(name):
+                code = (REPO / ".ai/platform/engine/pr-flow/kod" / name).read_text(encoding="utf-8")
+                mod = {"__name__": "kopia"}
+                exec(compile(code, name, "exec"), mod)  # noqa: S102 - our own script
+                unknown = [r for r in stosy.KORZENIE if mod["stack_of"](r.format(x="probe") + "/f.yml") != "probe"]
+                self.assertEqual(unknown, [], "%s does not know these roots of KORZENIE" % name)
 
 
 class Stosy(unittest.TestCase):
