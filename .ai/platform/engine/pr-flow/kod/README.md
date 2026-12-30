@@ -296,7 +296,7 @@ Scalenie to nie wdrożenie. Po scaleniu klasy B skrypt wypisuje, co wdrożyć: s
 
 Zawsze Ty, nawet gdy plik pasuje też do klasy A albo B:
 
-- zasady i ustawienia agenta: `CLAUDE.md` i `CLAUDE.local.md` w dowolnym katalogu, `.claude/**` w dowolnym katalogu, Twoje decyzje i reguły `.ai/platform/decisions/**`, `.ai/platform/policies/**`, `.ai/okf/decisions/**`, `.ai/okf/policies/**`,
+- zasady i ustawienia agenta: `CLAUDE.md` i `CLAUDE.local.md` w dowolnym katalogu, `.claude/**` w dowolnym katalogu, Twoje decyzje i reguły `.ai/platform/decisions/**`, `.ai/platform/policies/**`, `.ai/okf/decisions/**`, `.ai/okf/policies/**`, a także katalogi `decisions/` i `policies/` w `.ai/infra/`, `.ai/platform/`, `.ai/domains/` i `.ai/modules/` na każdym poziomie aż do katalogu jednostki, ale nie w `kod/` ([HOM-2154](https://linear.app/pawel-linkshell-homelab/issue/HOM-2154)),
 - CI: `.github/**`,
 - bramka scalania i recenzji: `.ai/platform/engine/pr-flow/kod/automerge`, `.ai/platform/engine/pr-flow/kod/test_automerge.py`, `.ai/platform/engine/pr-flow/kod/klasy.json`, `.ai/verifiability-matrix.json`, konfiguracja Renovate (co Renovate scala sam), `.gitmodules`,
 - uprawnienia agentów w CT 104: `.ai/platform/engine/orca/kod/silnik.py`, bo ustala flagi, z którymi startuje każdy `claude -p` (pominięcie pytań o uprawnienia, izolacja recenzenta; [HOM-745](https://linear.app/pawel-linkshell-homelab/issue/HOM-745)). Cała reszta `.ai/platform/engine/orca/kod/` też jest w klasie C (ostatni punkt tej listy),
