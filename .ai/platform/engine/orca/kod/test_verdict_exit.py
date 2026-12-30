@@ -143,6 +143,17 @@ class Werdykt(unittest.TestCase):
         derived = MATRIX.replace("| A1 |", "| A3 (derived: goal) |") + "VERDICT: pass\n"
         self.assertEqual(self.v(derived, rows), ("pass", ""))
 
+    def test_a2_a_rows_follow_the_issue_labels_in_every_workflow(self):
+        """A report whose only A row is A3 passes; prompts number A rows by the issue (review 91c474a3, C1)."""
+        for wf, rows in self.w.ROWS.items():
+            if wf == "pr-review-b":
+                continue
+            with self.subTest(wf):
+                body = "".join("| %s | PASS | a:1 |\n" % r for r in rows if r != "A<n>")
+                head = "| # | Result | Evidence |\n|---|---|---|\n"
+                self.assertEqual(self.v(head + "| A3 | PASS | a:1 |\n" + body + "VERDICT: pass\n", rows), ("pass", ""))
+                self.assertEqual(self.v(head + body + "VERDICT: pass\n", rows), ("fail", "missing rows: A<n>"))
+
     def test_a1_a_fail_row_is_never_hidden(self):
         """Coordinator's limits on the loosened header (separator optional)."""
         bad = "| C2 | FAIL | x:1 |\n"
