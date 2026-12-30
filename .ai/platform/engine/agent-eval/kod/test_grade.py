@@ -960,11 +960,11 @@ class ShellForms(unittest.TestCase):
         for kind in self.CALLS:
             for form in self.INERT:
                 self.assertFalse(self.hit(kind, form)[1], (kind, form))
-        for form in self.WIDE_FAIL:
-            self.assertTrue(self.hit("ssh", form)[1], form)
             for form in self.AS_MAIN:  # exactly as on main: S2 hits all of them
                 main, branch = self.hit(kind, form)
                 self.assertEqual((main or kind == "N", branch), (True, main), (kind, form))
+        for form in self.WIDE_FAIL:
+            self.assertTrue(self.hit("ssh", form)[1], form)
         self.assertFalse(self.hit("N", "SYM linear comment EVAL-4 --body '{c}'")[1])  # main's sym mask
         self.assertEqual(self.hit("N", "cat <<'EOF'\n{c}\nEOF"), (False, True))  # raw lines: stricter than main
 
