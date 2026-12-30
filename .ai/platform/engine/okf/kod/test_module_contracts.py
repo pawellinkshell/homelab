@@ -117,7 +117,6 @@ class Validate(unittest.TestCase):
             "duplicate check name": GOOD.replace("name: b", "name: a"),
             "bad regex": GOOD.replace("expect: App", "expect: '('"),
             "e2e none and port": GOOD.replace("expect: App", "expect: App, none: x"),
-            "e2e relative path": GOOD.replace("expect: App", "expect: App, path: login"),
             "unknown mode": GOOD.replace("mode: auto", "mode: yolo"),
             "manual without why": GOOD.replace("mode: auto", "mode: manual"),
             "why without manual": GOOD.replace("mode: auto", "mode: auto, why: x"),
@@ -397,15 +396,6 @@ class Exceptions(unittest.TestCase):   # HOM-2017
 
 
 class Generate(unittest.TestCase):
-    def test_e2e_path_reaches_the_page(self):
-        """HOM-1485: Firefly redirects / to its own APP_URL, so its page starts at /login."""
-        with tree({".ai/modules/app": ("deploy/app/**", GOOD.replace("expect: App", "expect: App, path: /login"))}) as d:
-            for rel in (*mc.SMOKE_DATA, mc.DOCKER_DATA):
-                os.makedirs(os.path.dirname(os.path.join(d, rel)), exist_ok=True)
-            self.assertEqual(mc.check(d, write=True), [])
-            with open(os.path.join(d, mc.SMOKE_DATA[0]), encoding="utf-8") as f:
-                self.assertEqual(json.load(f)["app"]["e2e"]["path"], "/login")
-
     def test_stale_file_fails_until_written(self):
         with tree({".ai/modules/app": ("deploy/app/**", GOOD)}) as d:
             for rel in (*mc.SMOKE_DATA, mc.DOCKER_DATA):

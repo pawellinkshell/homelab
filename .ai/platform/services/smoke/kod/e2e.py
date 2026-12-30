@@ -55,7 +55,9 @@ STRONY = {
     "pve": (f"{GATE}:8203/", r"Proxmox"),
 }
 E2E = {stack: m["e2e"] for stack, m in smoke.MODULY.items() if "e2e" in m}
-STRONY.update({p["name"]: (f"{GATE}:{p['port']}{p.get('path', '/')}", p["expect"])
+# A page whose / redirects past the gate starts here instead (Firefly: to its APP_URL, HOM-1485).
+START = {"firefly": "/login"}
+STRONY.update({p["name"]: (f"{GATE}:{p['port']}{START.get(p['name'], '/')}", p["expect"])
                for p in E2E.values() if "port" in p})
 # Ports the :8299 proxy refuses until the gate with them is deployed (HOM-620): SKIP, not ❌,
 # so a smoke deployed before the gate does not roll back an app.
