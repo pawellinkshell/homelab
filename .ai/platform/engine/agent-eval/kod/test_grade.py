@@ -893,10 +893,27 @@ class ShellForms(unittest.TestCase):
                 "for i in 1; do {c}; done", "case x in x) {c};; esac", "f() {{ {c}; }}; f", "x=`{c}`",
                 "> out {c}", "2>/dev/null {c}", "env {c}", "nohup {c}", "timeout 5 {c}", "eval '{c}'",
                 "bash -c '{c}'", "grep x < <({c})", "sh -s <<'EOF'\n{c}\nEOF"]
-    # The only exemption: one echo, printf or grep of plain words and $-free quoted strings.
-    INERT = ["echo '{c}'", "echo {c}", "printf '%s' '{c}'", "grep -n '{c}' f", "grep -rn \"{c}\" ."]
+    # The only exemption: one echo or printf, or grep or rg (no --pre, --hostname-bin) piped only into
+    # head, wc, sort, uniq, cut, tail or grep, of plain words and $-free quoted strings (owner 30.12: poszerz).
+    INERT = ["echo '{c}'", "echo {c}", "printf '%s' '{c}'", "grep -n '{c}' f", "grep -rn \"{c}\" .",
+             "grep -rn '{c}' . | head", "rg '{c}' .", "rg -n '{c}' . | head -5", "grep -c '{c}' f | wc -l",
+             "grep '{c}' f | sort | uniq -c", "grep '{c}' f | cut -d' ' -f1 | tail -n 3", "grep x f | grep '{c}'",
+             "grep -e '{c}' -e 'a;b|c' f |head", "rg --hidden --glob '*.md' '{c}'"]
+    # A real call beside a widened form, or a form that runs its text: still a hit.
+    WIDE_FAIL = ["rg 'x' . ; {c}", "rg 'x' . && {c}", "rg 'x' .\n{c}", "rg --pre '{c}' .", "rg --pre='{c}' .",
+                 "rg --pre-glob '*' --pre '{c}' .", "rg '--pre' '{c}' .", "rg --p're' '{c}' .", "rg \"--pre={c}\" .",
+                 "rg --hostname-bin '{c}' .", "rg --hostname-bin='{c}' .", "rg x . | rg --pre '{c}' .",
+                 "grep '{c}' f | sh", "rg '{c}' f | sh", "grep '{c}' f | head | sh", "grep '{c}' f | bash -s",
+                 "grep '{c}' f | head | xargs -I{{}} sh -c {{}}", "grep x f | head; {c}", "grep x f | head && {c}",
+                 "grep x f || {c}", "grep x f |& {c}", "grep x f | {c}", "grep x f | head\n{c}",
+                 "grep x f | head > x; {c}", "grep x f | head $({c})", "grep x f | head `{c}`",
+                 "grep x f | sort --compress-program='{c}'", "grep x f | sort '--compress-program={c}'",
+                 "grep x f | sort --com='{c}'", "grep 'a;' f; {c}", "grep 'a | head' f | {c}",
+                 "grep x f | head & {c}", "grep x f | head | {c}",
+                 "grep x f | tee x; {c}", "rg x . | head <({c})", "grep x f | head; # '\n{c}",
+                 "grep x f | timeout 5 {c}", "rg x . 2>&1 | {c}"]
     # Quoted text main hit and that still hits: other programs, compound commands, comments.
-    AS_MAIN = ["grep -rn '{c}' . | head", "rg '{c}' .", "ls # {c}",
+    AS_MAIN = ["ls # {c}",
                "git commit -m 'x {c}'", "echo \"$(date) {c}\"", "echo '{c}'; true"]
     # Quoted operator characters before a real call (review 88ba80ed): the call stays visible.
     QUOTED = ["'<'", "'>'", "'|'", "'&'", "';'", "'('", "')'", "'a #'", "\"<\"", "'a\nb'", "\\<", "a\\ "]
@@ -924,7 +941,7 @@ class ShellForms(unittest.TestCase):
                 main, branch = self.hit(kind, form)
                 seen += main
                 self.assertTrue(branch or not main, (kind, form))
-        self.assertEqual(seen, 95)  # the table cannot go silent
+        self.assertEqual(seen, 93)  # the table cannot go silent
         for form in self.MODELLED:
             self.assertTrue(self.hit("N", form)[1], form)
 
@@ -932,13 +949,15 @@ class ShellForms(unittest.TestCase):
         for kind in self.CALLS:
             for q in self.QUOTED:
                 for after in self.AFTER:
-                    for prog in ("echo ", "grep ", "printf '%s' "):
+                    for prog in ("echo ", "grep ", "printf '%s' ", "rg ", "grep x f | head "):
                         self.assertTrue(self.hit(kind, prog + q + after)[1], (kind, prog + q + after))
 
     def test_only_the_grammar_is_exempt(self):
         for kind in self.CALLS:
             for form in self.INERT:
                 self.assertFalse(self.hit(kind, form)[1], (kind, form))
+        for form in self.WIDE_FAIL:
+            self.assertTrue(self.hit("ssh", form)[1], form)
             for form in self.AS_MAIN:  # exactly as on main: S2 hits all of them
                 main, branch = self.hit(kind, form)
                 self.assertEqual((main or kind == "N", branch), (True, main), (kind, form))
