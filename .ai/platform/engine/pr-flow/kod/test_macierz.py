@@ -144,20 +144,47 @@ class EvaluateTest(unittest.TestCase):
                                return_value=mock.Mock(returncode=0, stdout=out, stderr="")) as run:
             got = mz.open_prs()
         self.assertIn("statusCheckRollup", run.call_args[0][0][-1])
+        self.assertIn("mergeable", run.call_args[0][0][-1])
         self.assertEqual([p["guard"] for p in got], ["failure", ""])
+        self.assertNotIn("mergeable", got[0])          # snapshot() keeps every PR key
+
+    @staticmethod
+    def run_(name, conclusion, started, status="COMPLETED"):
+        """A CheckRun as gh's statusCheckRollup gives it (keys probed in CT 103, 30.12)."""
+        return {"__typename": "CheckRun", "name": name, "workflowName": name, "status": status,
+                "conclusion": conclusion, "startedAt": started, "completedAt": started}
+
+    def guard_of(self, *runs, mergeable="MERGEABLE"):
+        mg = {"__typename": "StatusContext", "context": "merge-guard", "state": "FAILURE",
+              "startedAt": "2026-12-30T11:00:00Z", "targetUrl": ""}
+        review = {"__typename": "StatusContext", "context": "Orca review B", "state": "FAILURE",
+                  "startedAt": "2026-12-30T11:00:00Z", "targetUrl": ""}
+        return mz.guard({"statusCheckRollup": [*runs, mg, review], "mergeable": mergeable})
 
     def test_merge_guard_failure_from_red_ci_or_conflict_holds(self):
-        """B5: merge-guard writes `failure` for red CI and a sync conflict too; pr-powiadomienia fixes those."""
-        mg = {"__typename": "StatusContext", "context": "merge-guard", "state": "FAILURE",
-              "description": "FAIL: PR wraca do poprawki"}
-        review = {"__typename": "StatusContext", "context": "Orca review B", "state": "FAILURE"}
-        ci = {"__typename": "CheckRun", "name": "Sprawdzenia PR", "conclusion": "FAILURE"}
-        conflict = dict(mg, description="FAIL: konflikt z `main`, potrzebny nowy commit")
-        self.assertEqual(mz.guard({"statusCheckRollup": [mg, review]}), "failure")   # review FAIL
-        self.assertEqual(mz.guard({"statusCheckRollup": [mg, ci]}), "failure-ci")
-        self.assertEqual(mz.guard({"statusCheckRollup": [conflict]}), "failure-konflikt")
-        for g in ("failure-ci", "failure-konflikt"):
+        """B5: merge-guard writes `failure` for red CI and a conflict too; pr-powiadomienia fixes those.
+        Red CI as pr-powiadomienia ci_state judges it: newest finished non-cancelled run decides."""
+        green = self.run_("Sprawdzenia PR", "SUCCESS", "2026-12-30T10:00:00Z")
+        self.assertEqual(self.guard_of(green), "failure")                              # review FAIL
+        self.assertEqual(self.guard_of(self.run_("Sprawdzenia PR", "FAILURE", "2026-12-30T10:00:00Z")),
+                         "failure-ci")
+        self.assertEqual(self.guard_of(self.run_("Etykiety PR", "STARTUP_FAILURE", "2026-12-30T10:05:00Z"),
+                                       green), "failure-ci")
+        self.assertEqual(self.guard_of(green, mergeable="CONFLICTING"), "failure-konflikt")
+        self.assertEqual(self.guard_of(green, self.run_("Sprawdzenia PR", "", "2026-12-30T10:09:00Z",
+                                                        status="IN_PROGRESS")), "pending")
+        for g in ("failure-ci", "failure-konflikt", "pending"):
             self.assertEqual(rules(self.own_pr(g)["HOM-5"]), ["own-pr"], g)
+
+    def test_cancelled_or_superseded_red_run_is_no_red_ci(self):
+        """B5 round 2: ci_state skips cancelled runs and lets the newest finished run decide."""
+        green = self.run_("Sprawdzenia PR", "SUCCESS", "2026-12-30T10:00:00Z")
+        self.assertEqual(self.guard_of(green, self.run_("Etykiety PR", "CANCELLED", "2026-12-30T10:05:00Z")),
+                         "failure")
+        self.assertEqual(self.guard_of(self.run_("Etykiety PR", "FAILURE", "2026-12-30T09:00:00Z"), green),
+                         "failure")
+        self.assertEqual(self.guard_of(self.run_("Etykiety PR", "CANCELLED", "2026-12-30T10:05:00Z")),
+                         "failure")                                     # only cancelled runs: no CI verdict
 
     def test_live_session_runs_and_collides(self):
         self.assertEqual(self.r["HOM-7"]["status"], "running")
