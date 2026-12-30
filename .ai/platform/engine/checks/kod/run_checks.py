@@ -18,6 +18,7 @@ Fixed rules outside the matrix:
 - an invalid matrix -> error (matrix.py --validate),
 - builtin oracle `deploy-docs`: deploy/ changed without documentation (any *.md) ->
   error; skipped for Renovate PRs (PR_AUTHOR=renovate[bot]): image updates have no docs.
+  With --all it fails only where the normal selection would include it (HOM-2133).
 
 Ledger (HOM-379): each oracle's result is one CHECK_PASSED/CHECK_FAILED event with
 data.oracle (passes first, then failures), via .ai/platform/engine/ledger/kod/zdarzenie, issue from the branch
@@ -369,6 +370,9 @@ def main():
             kind = m["oracles"][oid]["kind"]
             if script is None:  # builtin deploy-docs
                 deploy = [p for p in changed if (p.startswith("deploy/") or matrix.stack_of(p)) and not p.endswith(".md")]
+                # HOM-2133: --all runs every check but gives no file a docs duty the normal run would not
+                if args.all and oid not in {u[0] for u in select(changed, removed)}:
+                    deploy = []
                 if deploy and os.environ.get("PR_AUTHOR") != "renovate[bot]":
                     ok = any(is_doc(p) for p in changed)
                     results.append((oid, kind, "deploy/ needs docs", ok,

@@ -605,6 +605,16 @@ class Rules:
         except Exception:  # noqa: BLE001 - no rule: a review
             return False
 
+    def review_unseen(self, number, sha):
+        """HOM-2125: True when automerge's run registry holds no pr-review run of (PR, head) at all,
+        e.g. a hand run in CT 104. An unreadable registry is False: automerge refuses, and that
+        refusal escalates (fail closed, no extra review)."""
+        try:
+            am = self.module().am
+            return am.review_reasons(am.review_runs(), number, sha)[1] is None
+        except Exception:  # noqa: BLE001 - no reading: automerge decides
+            return False
+
     def intake(self, sha, files, now, base=None, api=None):
         """HOM-1320: with `api`, the modes of every stack move (automerge.add_modes) first."""
         try:
@@ -668,13 +678,18 @@ class Source:
         running |= {(sha, Stage.CHECKS)} if checking else set()
         intake = self.rules.intake(sha, files, now, pr.get("base"), self.github.api)
         results = [intake] + ci + checks + reviews + history
+        claude = sorted((r for r in reviews if r.sha == sha and r.stage == Stage.REVIEW_CLAUDE),
+                        key=lambda r: r.at)
+        unseen = (intake.klasa in ("A", "B") and Stage.REVIEW_CLAUDE not in reviewing
+                  and bool(claude) and claude[-1].state == State.PASS
+                  and self.rules.review_unseen(number, sha))
         extra = extra_rounds(self.rounds_file, number)
         facts = Facts(number, sha, tuple(results), frozenset(running), labels=labels,
                       depends_on=depends_on, url=url, checklist_id=checklist.get("id", 0),
                       checklist_body=checklist.get("body", ""),
                       extra_rounds=extra, commits=self.history(pr.get("base"), sha, extra),
                       b_dismissed=b_dismissed(self.rounds_file, number, sha),
-                      conflict=intake.klasa == "C" and self.conflict(number))
+                      conflict=intake.klasa == "C" and self.conflict(number), review_unseen=unseen)
         return with_eval(facts, self.eval_reader, now, self.out)
 
     def history(self, base, head, extra):

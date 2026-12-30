@@ -59,6 +59,7 @@
     "/.ai/platform/engine/zapora-agentow/kod/",
     "/.ai/platform/engine/merge-guard-rundy/kod/",
     "/.ai/orca/host-op/",
+    "/.ai/infra/compute/docker/kod/instaluj-docker-apt.sh",
     "/.ai/platform/engine/jev/kod/jev.py",
     "/.ai/platform/engine/jev/kod/gate.py",
     "/.ai/verifiability-matrix.json",

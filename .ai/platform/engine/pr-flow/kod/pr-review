@@ -1089,15 +1089,28 @@ def automerge():
     return _AUTOMERGE[0]
 
 
-def verdict_of(run):
-    """pass when the run finished and its walk ended through the verdict check's `pass` port
-    (no walk: the verdict step passed)."""
+def walk_passed(run):
+    """The run finished and its walk ended through the verdict check's `pass` port (no walk: the
+    verdict step passed)."""
     if run.get("workflow") != WORKFLOW or run.get("status") != "done":
-        return "fail"
+        return False
     port = automerge().verdict_port(run)
-    if port or (port is None and steps_of(run).get("verdict", {}).get("status") == "done"):
-        return "pass"
-    return "fail"
+    return bool(port or (port is None and steps_of(run).get("verdict", {}).get("status") == "done"))
+
+
+_REPORT = {}
+
+
+def report_reason(run):
+    """HOM-805 A3: automerge's werdykt check of the report, once per run (a finished run is fixed)."""
+    if run.get("id") not in _REPORT:
+        _REPORT[run.get("id")] = automerge().report_reason(run)
+    return _REPORT[run.get("id")]
+
+
+def verdict_of(run):
+    """pass when the walk passed (walk_passed) and the report passes werdykt, as automerge judges."""
+    return "pass" if walk_passed(run) and not report_reason(run) else "fail"
 
 
 def head_of(run):
@@ -1185,6 +1198,8 @@ def report(run_id, comment=True, if_done=False):
             % ("Druga recenzja %s (klasa B)" % name if WORKFLOW == SECOND_WORKFLOW else "Recenzja " + name,
                "PASS" if verdict == "pass" else "FAIL", run["id"][:8], sha[:7], usd))
     head += mode_line(run) if WORKFLOW == SECOND_WORKFLOW else ""
+    why = not stop and report_reason(run)  # HOM-805: the report may end with VERDICT: pass
+    head += "> %s (HOM-805)\n\n" % why if why and not why.endswith("ends with VERDICT: fail") else ""
     tail = "\n\n" + template.format(run=run["id"], sha=sha, verdict=verdict)
     body = head + text + tail
     url = None

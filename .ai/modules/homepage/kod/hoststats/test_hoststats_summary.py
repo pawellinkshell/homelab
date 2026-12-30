@@ -35,9 +35,9 @@ class Summary(unittest.TestCase):
                              ts=self.now, error=None)
 
     def render(self, hosts=None, router=None, updates=None, mail=None, disk=None, mem=None, disk110=None,
-               health=None):
+               health=None, disk102=None):
         hosts = hosts or {"lenovo": HOST_OK, "asus": HOST_ASLEEP}
-        disks = {"101": disk or {"procent": 76.0, "wolne_gb": 14.2}, "110": disk110}
+        disks = {"101": disk or {"procent": 76.0, "wolne_gb": 14.2}, "110": disk110, "102": disk102}
         updates = updates or {}
         with mock.patch.object(self.h.podsumowanie, "render", side_effect=lambda host: hosts[host]), \
              mock.patch.object(self.h.podsumowanie, "router_render", return_value=router or ROUTER_OK), \
@@ -181,6 +181,12 @@ class Summary(unittest.TestCase):
         out = self.render(disk110={"procent": 71.0, "wolne_gb": 9.3})
         self.assertEqual(out["dysk_ct110"], {"procent": 71.0, "wolne_gb": 9.3})
         self.assertEqual(out["dysk_ct101"], {"procent": 76.0, "wolne_gb": 14.2})
+        self.assertEqual(out["stan"], "🟢 wszystko działa")             # alarm only in Gatus, not on „hosty”
+
+    def test_ct102_disk_field(self):
+        # HOM-1183: AdGuard filled CT 102 once; Gatus alarms on dysk_ct102.procent, like dysk_ct110
+        out = self.render(disk102={"procent": 86.0, "wolne_gb": 0.6})
+        self.assertEqual(out["dysk_ct102"], {"procent": 86.0, "wolne_gb": 0.6})
         self.assertEqual(out["stan"], "🟢 wszystko działa")             # alarm only in Gatus, not on „hosty”
 
     def test_stan_copy(self):

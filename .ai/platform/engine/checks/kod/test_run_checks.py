@@ -330,5 +330,28 @@ class TestStop(unittest.TestCase):
             self.assertEqual(run_checks.STOP_EXIT, 124)
 
 
+class TestDeployDocsUnderAll(unittest.TestCase):
+    """HOM-2133: --all must not fail deploy-docs on files the normal selection would not give it."""
+
+    def run_all(self, path):
+        real = run_checks.select  # builtins only: no test scripts run here
+
+        def builtins(*a, **k):
+            return [u for u in real(*a, **k) if u[1] is None]
+
+        with mock.patch.object(run_checks, "changed_files", return_value=([path], set())), \
+                mock.patch.object(run_checks, "select", builtins):
+            return call_main(["--base", "HEAD", "--all", "--no-cache", "--no-events"])
+
+    def test_engine_file_without_docs_passes(self):
+        rc, out = self.run_all(".ai/platform/engine/tokens/kod/test_task_cost.py")
+        self.assertEqual(rc, 0, out)
+
+    def test_stack_file_without_docs_still_fails(self):
+        rc, out = self.run_all(".ai/modules/homepage/kod/compose.yml")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("deploy-docs", out)
+
+
 if __name__ == "__main__":
     unittest.main()

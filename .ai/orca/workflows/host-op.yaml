@@ -106,9 +106,14 @@ nodes:
       gd="$(git rev-parse --git-dir)"
       f="$gd/orca-review.md"
       [ -f "$f" ] || { echo "No $f: the review step did not record a verdict."; exit 1; }
+      werdykt="$gd/orca-werdykt"  # HOM-805: the verdict from the rows, werdykt from main
+      git --no-replace-objects fetch -q origin +refs/heads/main && main="$(git rev-parse FETCH_HEAD)" &&
+        git --no-replace-objects show "$main:.ai/platform/engine/orca/kod/werdykt" > "$werdykt" && [ -s "$werdykt" ] ||
+        { echo "No werdykt from main."; exit 1; }
+      v=0; python3 -I "$werdykt" --workflow host-op "$f" || v=1
       cat "$f"
       grep -qx "Plan: $(cat "$gd/host-op-plan.sha256")" "$f" || { echo "Review is not for this plan."; exit 1; }
-      [ "$(awk 'NF{l[++n]=$0} END{while(n&&l[n]~/^Exit (yes|no)$/)n--; print l[n]}' "$f")" = "VERDICT: pass" ]
+      [ "$v" = 0 ]
   - id: review-rounds
     name: Plan review rounds
     type: loop

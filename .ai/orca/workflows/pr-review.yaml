@@ -46,6 +46,7 @@ nodes:
       rm -rf "$d" "$(git rev-parse --absolute-git-dir)/orca-weryfikatory.md" && mkdir -p "$d" &&
       git show "origin/$ORCA_BASE:.ai/platform/engine/orca/kod/weryfikatory" > "$d/weryfikatory" &&
       git show "origin/$ORCA_BASE:.ai/platform/engine/checks/kod/matrix.py" > "$d/matrix.py" &&
+      git show "origin/$ORCA_BASE:.ai/platform/engine/orca/kod/werdykt" > "$d/werdykt" &&
       python3 -I "$d/weryfikatory" run --model sonnet --out "$d/orca-weryfikatory.md"
   - id: scope
     name: Docs-only PR?
@@ -262,10 +263,14 @@ nodes:
       d="$ORCA_RUN_FILE.weryfikatory.d"
       [ -f "$d/orca-weryfikatory.md" ] || { echo "No pinned verifier result: step weryfikatory did not finish."; exit 1; }
       python3 -I "$d/weryfikatory" gate --verifiers "$d/orca-weryfikatory.md" "$f" || exit 1
+      # HOM-805: the verdict from the matrix rows (werdykt pinned from the base); its complaint
+      # comes before the report, so a plain FAIL still ends with the report's last line (HOM-2024).
+      [ -s "$d/werdykt" ] || { echo "No pinned werdykt: step weryfikatory did not pin it."; exit 1; }
+      w=0; python3 -I "$d/werdykt" --workflow pr-review "$f" || w=1
       cat "$f"
       [ -z "$(git status --porcelain)" ] || { echo "The reviewer changed repo files."; exit 1; }
       grep -qx "Head: $(git rev-parse HEAD)" "$f" || { echo "Review is not for HEAD $(git rev-parse HEAD)."; exit 1; }
-      [ "$(awk 'NF{l[++n]=$0} END{while(n&&l[n]~/^Exit (yes|no)$/)n--; print l[n]}' "$f")" = "VERDICT: pass" ]
+      [ "$w" = 0 ]
   - id: ok
     name: Review passed
     type: end

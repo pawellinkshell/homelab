@@ -20,6 +20,12 @@ python3 .ai/platform/engine/checks/kod/run_checks.py --all      # wszystko
 
 Cały katalog poza `test_*.py` ma klasę C: scala właściciel.
 
+`--all` uruchamia każdą kontrolę, ale `deploy-docs` (zmiana bez dokumentacji) wymaga tego samego co zwykłe uruchomienie: gdy zwykły wybór jej nie obejmuje, `--all` też jej nie oblewa ([HOM-2133](https://linear.app/pawel-linkshell-homelab/issue/HOM-2133)).
+
+`check_macierz_replay.py` (ręcznie w CT 103, `run_checks.py` go nie uruchamia) czeka na `macierz replay` najwyżej 1800 s; po tym czasie wypisuje `FAIL macierz replay: over the time limit…` i kończy się kodem 1. Replay 14 dni trwał 30.12.2026 ponad 8 minut, a pod skryptem ponad 600 s, więc w sesji agenta uruchom go w tle: polecenie w pierwszym planie ma limit 600 s ([HOM-2139](https://linear.app/pawel-linkshell-homelab/issue/HOM-2139)).
+
+Wymagania: `python3`, `git` i `node` w `PATH`. Bez `node` (np. świeży Debian w WSL: `sudo apt install nodejs`) test panelu merge-guard (`test_merge_guard_web.py`) jest czerwony z komunikatem „node not found”. Tak ma być: pominięty test dałby zielony wynik bez sprawdzenia panelu ([HOM-1100](https://linear.app/pawel-linkshell-homelab/issue/HOM-1100)).
+
 ## Dane właściciela w treści na GitHubie (HOM-2029)
 
 Repo jest publiczne, więc każdy skrypt, który wysyła tekst na GitHub, przepuszcza go przez `public_text.py`. Filtr szuka kwot, numerów rachunków (IBAN i NRB z poprawną sumą kontrolną) i numerów umów, a zwraca tylko rodzaj i numer wiersza, nigdy znaleziony tekst.

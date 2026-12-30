@@ -2,7 +2,7 @@
 # HOM-80: pull main into dev's clone in CT 104. HOM-1276: no engine restart (HOM-662).
 # Runs as root from homelab-repo-sync.timer (every 5 min). git runs as dev (setpriv). Only fast-forward.
 # HOM-74: also installs the Jev safety gate (root-owned) from origin/main, never from the working tree.
-# HOM-82: and the host-op checker /usr/local/lib/host-op/hostop.py the same way.
+# HOM-82: and the host-op checker /usr/local/lib/host-op/hostop.py the same way (HOM-2138: with werdykt).
 # HOM-1597: and removes the copy of the removed Jev triage step.
 # HOM-1523: an interrupted fast-forward is finished; more than STALL_AFTER skips in a row fail the unit.
 # HOM-1555: a failed fetch is such a skip, so one network hiccup does not turn the smoke check red.
@@ -62,7 +62,10 @@ install_from_main $OR/claude-managed-settings.json $ETC/claude-code/managed-sett
 install_from_main $OR/codex-requirements.toml $ETC/codex/requirements.toml 644
 install_from_main $OR/codex-managed-config.toml $ETC/codex/managed_config.toml 644
 # HOM-82: plan check and executor of the host-op workflow, root-owned like the gate.
-install_from_main .ai/orca/host-op/hostop.py "${HOMELAB_REPO_SYNC_HOSTOP:-/usr/local/lib/host-op/hostop.py}" 644
+HOSTOP=${HOMELAB_REPO_SYNC_HOSTOP:-/usr/local/lib/host-op/hostop.py}
+# HOM-2138: the shared verdict hostop.review_ok loads from its own directory, installed first.
+install_from_main $OR/werdykt "${HOSTOP%/*}/werdykt" 644
+install_from_main .ai/orca/host-op/hostop.py "$HOSTOP" 644
 
 # HOM-2017: the installed gate must refuse a known command by a hard rule (no model call). A gate that
 # lets it through or does not start fails the unit; smoke `orca` watches the unit. The installs above

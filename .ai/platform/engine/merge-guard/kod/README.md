@@ -42,6 +42,13 @@ wejscie -> [ci | run_checks] -> ewaluacja* -> [recenzja_claude | recenzja_b**] -
 * Ewaluacja rusza po PASS CI i `run_checks`, przed recenzjami, które czytają jej wynik dla tej
   głowy (HOM-1206). Obok trwającej ewaluacji nie rusza żadna recenzja; recenzja, która dla tej
   głowy już trwa albo ma FAIL, idzie przed ewaluacją.
+* Recenzja spoza rejestru `automerge` (HOM-2125): gdy najnowszy status `Orca review` głowy PR-a
+  klasy A lub B to PASS, a rejestr przebiegów Orca, który czyta `automerge`, nie ma żadnego przebiegu
+  `pr-review` tego PR-a i tej głowy (np. recenzja uruchomiona ręcznie w CT 104), merge-guard raz na
+  głowę uruchamia własną recenzję, zamiast czekać na odmowę scalenia. FAIL i trwająca recenzja
+  zostają, nieczytelny rejestr niczego nie zmienia (`automerge` odmawia, eskalacja), klasa C bez zmian.
+  Eskalacja etapu `scalenie` podaje w powodzie odpowiedź `automerge`, a checklista klasy A i B
+  pokazuje ją zamiast „wszystkie bramy zaliczone…” (ten tekst zostaje dla klasy C).
 * Nowy SHA: wyniki poprzedniego SHA przestają się liczyć. Licznik spalonych rund zostaje.
 * PR-y Renovate (HOM-1185) idą krótszą drogą: bramy wejściowe → CI → scalenie, bez recenzji
   modelu, bez ewaluacji i bez `Closes HOM-xx`. CI to „Sprawdzenia PR” razem ze statusami głowy:
