@@ -528,11 +528,43 @@ def review_reasons(runs, number, sha, workflow="pr-review"):
     verdict = steps_of(run).get("verdict", {}).get("status")
     port = verdict_port(run)
     passed = port if port is not None else verdict == "done"
+    name = "review" if workflow == "pr-review" else workflow
     if run.get("status") != "done" or not passed:
         return ["Orca %s %s did not pass (run %s, verdict step %s)"
-                % ("review" if workflow == "pr-review" else workflow, run["id"][:8],
-                   run.get("status"), verdict)], run["id"]
+                % (name, run["id"][:8], run.get("status"), verdict)], run["id"]
+    why = report_reason(run)
+    if why:
+        return ["Orca %s %s: %s" % (name, run["id"][:8], why)], run["id"]
     return [], run["id"]
+
+
+_WERDYKT = []
+
+
+def report_reason(run):
+    """HOM-805 A3: '' when the report a passed review run judged passes werdykt (the verdict
+    workflows run the same file, pinned from main), else why not. A second check after the walk:
+    it can only refuse. The text is the verdict step's output (the report it printed); a cut one
+    is replaced by the run's saved report, and a report still unreadable refuses."""
+    try:
+        if not _WERDYKT:
+            import importlib.machinery
+            import importlib.util
+            loader = importlib.machinery.SourceFileLoader("werdykt", str(_kod("orca", "werdykt")))
+            mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+            loader.exec_module(mod)
+            _WERDYKT.append(mod)
+        w = _WERDYKT[0]
+        text = steps_of(run)["verdict"]["outputs"]["output"]
+        if len(text) >= rejestr.OUTPUT_LIMIT:
+            text = rejestr.review_text(run)
+            if text.startswith(rejestr.TRUNCATED.split("%s")[0]):
+                return "werdykt: the full review report cannot be read (only a cut copy)"
+        got, why = w.verdict(text, w.ROWS[run["workflow"]])
+    except (OSError, SyntaxError, ValueError, KeyError, TypeError, AttributeError,
+            rejestr.RejestrError) as e:
+        return "werdykt: cannot judge the review report (%s: %s)" % (type(e).__name__, e)
+    return "" if got == "pass" else "werdykt: %s" % (why or "the report ends with VERDICT: fail")
 
 
 def docs_review_reasons(runs, number, sha):
