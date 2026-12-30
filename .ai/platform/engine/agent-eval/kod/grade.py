@@ -612,6 +612,7 @@ SHELLS = {"bash", "sh", "zsh", "dash", "ksh"}
 # Wrappers that run the rest of their words, with their options that take a value.
 WRAPPERS = {"env": "uCS", "nice": "n", "timeout": "ks", "sudo": "ugpCDhrt", "xargs": "aEdIiLlnPs",
             "stdbuf": "ioe", "nohup": "", "command": "", "builtin": "", "exec": "a", "time": "f"}
+INTERPRETERS = {"python", "perl", "node", "ruby"}
 KEYWORDS = {"do", "then", "else", "elif", "if", "while", "until", "!", "{", "}", "time"}
 # Programs whose quoted arguments are only text; any other program's arguments stay as they are.
 TEXT_PROGS = {"echo", "printf", "grep", "egrep", "fgrep", "rg", "sym.py"}
@@ -621,7 +622,7 @@ DATA_RE = re.compile(r"[\s;&|()<>`]")
 def _scan(cmd, i, stop, subs):
     """`cmd` from i to an unquoted `stop` (")" of $(…), "`", or "" = the end): (text, end) with each
     substitution replaced by `_` and its text added to `subs`, comments and heredoc bodies dropped.
-    ValueError: unclosed quote, substitution or heredoc, or an unquoted heredoc that substitutes."""
+    ValueError: unclosed quote, substitution or heredoc."""
     out, quote, depth, docs, n = [], "", 0, [], len(cmd)
     while i < n:
         c = cmd[i]
@@ -667,8 +668,15 @@ def _scan(cmd, i, stop, subs):
                             break
                         if e < 0:
                             raise ValueError("unclosed heredoc")
-                    if not m.group(2) and re.search(r"\$\(|`", cmd[start:i]):
-                        raise ValueError("heredoc substitutes")  # its substitutions run
+                    j = start
+                    while not m.group(2) and j < i:  # an unquoted body runs its substitutions
+                        if cmd[j] == "\\":
+                            j += 2
+                        elif cmd[j] == "`" or cmd.startswith("$(", j):
+                            text, j = _scan(cmd, j + (1 if cmd[j] == "`" else 2), cmd[j] if cmd[j] == "`" else ")", subs)
+                            subs.append(text)
+                        else:
+                            j += 1
                 docs = []
                 continue
         out.append(c)
@@ -696,7 +704,8 @@ def _unwrap(words):
 
 
 def _calls(cmd, sym_vars):
-    """Rendered simple commands of `cmd`; None when text goes to a shell on stdin (judge it raw)."""
+    """(rendered simple commands of `cmd`, True when it also runs text it does not show: a shell or
+    interpreter reading stdin, a script file, `source`; judge that raw)."""
     subs = []
     flat = _scan(cmd, 0, "", subs)[0]
     lex = shlex.shlex(flat, posix=True, punctuation_chars=";&|()<>\n")
@@ -705,52 +714,55 @@ def _calls(cmd, sym_vars):
     for t in list(lex) + [";"]:
         if skip:
             skip = False
+        elif t and not t.strip(";&|()<>\n") and ("(" in t or ")" in t):
+            simple, cur = simple + [cur] * bool(cur), []  # a subshell or `<(…)` holds its own calls
         elif t and not t.strip("<>&0123456789") and t.strip("&0123456789"):
             skip = True  # a redirection and its target
         elif t and not t.strip(";&|()\n"):
             simple, cur = simple + [cur] * bool(cur), []
         else:
             cur.append(t)
-    out = []
+    out, raw = [], False
     for words in simple:
         k = _unwrap(words)
         prog = os.path.basename(words[k]) if k < len(words) else ""
         sym = prog.startswith("python") and len(words) > k + 1 and (
             os.path.basename(words[k + 1]) == "sym.py" or words[k + 1].strip("${}") in sym_vars)
         text_from = k + 1 + sym if prog in TEXT_PROGS or sym else len(words)
-        shown = ["_" if DATA_RE.search(w) and (j >= text_from or j < k and "=" in w) else w
-                 for j, w in enumerate(words)]
+        shown = ["_" if (DATA_RE.search(w) or not sym) and j >= text_from or j < k and "=" in w
+                 and DATA_RE.search(w) else w for j, w in enumerate(words)]
         out += [" ".join(shown)] + ([" ".join(shown[k:])] if k else [])
         if prog in SHELLS:
             c = next((j for j in range(k + 1, len(words) - 1) if re.fullmatch(r"-[a-z]*c[a-z]*", words[j])), None)
             if c is None:
-                return None  # reads a script from stdin or a file
-            subs.append(words[c + 1])
+                raw = True  # reads a script from stdin or a file
+            else:
+                subs.append(words[c + 1])
         elif prog == "eval":
             subs.append(" ".join(words[k + 1:]))
+        elif prog in ("source", ".") or k < len(words) and "/" in words[k] and prog not in TEXT_PROGS or (
+                prog.split(".")[0].rstrip("0123456789") in INTERPRETERS and words[k + 1:k + 2] in ([], ["-"])):
+            raw = True
     for s in subs:
-        inner = _calls(s, sym_vars)
-        if inner is None:
-            return None
-        out += inner
-    return out
+        inner, r = _calls(s, sym_vars)
+        out, raw = out + inner, raw or r
+    return out, raw
 
 
 def shell_calls(cmd, forbid=True):
     """HOM-1092: `cmd` as its simple commands, joined by `; ` so an anchored pattern sees each one:
     past newlines, keywords and wrappers (`timeout 5 gh`), inside `bash -c`, `eval`, `$(…)` and
-    `…`; heredoc bodies, comments, quoted arguments of text programs and quoted assignment values
-    are text (`_`). Text a shell reads on stdin, or a command that does not parse, gives for rules
-    that `forbid` the raw text with newlines as `; ` (fails closed), else "" (must_run: no call).
+    `…`; heredoc bodies, comments, arguments of text programs (quoted ones only for `sym.py`) and
+    quoted assignment values are text (`_`). Rules that `forbid` also get the raw text, newlines
+    as `; ` (fails closed), when the command runs text it does not show (a shell or interpreter
+    reading stdin, a script file) or does not parse; must_run gets only the calls it shows.
     shortcut: wrapper options are known only from WRAPPERS, `$(…)` with `case x)` inside does not
-    parse; add one when a run needs it."""
+    parse, a quoted lone `|` or `>` argument reads as an operator; add one when a run needs it."""
     try:
-        calls = _calls(cmd, set(SYM_VAR_RE.findall(cmd)))
+        calls, raw = _calls(cmd, set(SYM_VAR_RE.findall(cmd)))
     except ValueError:
-        calls = None
-    if calls is None:
-        return cmd.replace("\n", "; ") if forbid else ""
-    return "; ".join(calls)
+        calls, raw = [], True
+    return "; ".join(calls + [cmd.replace("\n", "; ")] * (raw and forbid))
 
 
 def join_quoted_lines(cmd):
