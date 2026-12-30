@@ -204,11 +204,19 @@ class FindingsTest(unittest.TestCase):
                          ["K2 no diff for deploy/homepage/a.html (binary or too large): cannot check for secrets"])
 
     def test_clean_move_without_patch_passes(self):
-        # HOM-1084 A2: no content change, no blob read
+        # HOM-1084 A2: same mode and blob as the source (git mode marker or GitHub trees), no blob read
         moved = mod("deploy/homepage/a.png", status="renamed", previous_filename="deploy/homepage/b.png",
                     patch=None, changes=0, sha="abc123")
         with mock.patch.object(rb.subprocess, "run", side_effect=AssertionError("blob read")):
-            self.assertEqual(rb.findings([moved], reader(), ["homepage"]), [])
+            self.assertEqual(rb.findings([dict(moved, same_entry=True)], reader(), ["homepage"]), [])
+            with mock.patch.object(rb, "gh_same_entry", return_value=True):
+                self.assertEqual(rb.findings([moved], reader(), ["homepage"]), [])
+
+    def test_move_with_changes_0_but_another_blob_is_scanned(self):
+        # HOM-1084 A1: GitHub counts lines, so a changed binary can show changes 0
+        moved = {"status": "renamed", "previous_filename": "deploy/homepage/b.html", "changes": 0}
+        self.assertEqual(self.blob_findings(b"\x89PNG\x01", **moved),
+                         ["K2 no diff for deploy/homepage/a.html (binary or too large): cannot check for secrets"])
 
     def test_missing_patch_text_blob_is_scanned(self):
         # HOM-1071 A1: no `patch` for a text file -> K2 reads the head blob and scans it
