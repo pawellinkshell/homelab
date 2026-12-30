@@ -294,8 +294,9 @@ class Blocked(unittest.TestCase):
         refused = "Bramka podglądu: przeglądarka agentów sięga tylko bramki (...)"
         replies = [(cut, True), ("ok", False), (refused, False)]
         fake = mock.Mock(call=mock.Mock(side_effect=replies))
-        with mock.patch.object(e2e, "client", return_value=fake):
+        with mock.patch.object(e2e, "client", return_value=fake), mock.patch.object(e2e.time, "sleep") as sleep:
             self.assertEqual(e2e.zakazane("APP_URL Firefly")(), "odmowa bramki")
+        sleep.assert_called_once_with(e2e.ERROR_PAGE_WAIT)
 
     def test_gate_refusal_passes(self):
         url = e2e.ZAKAZANE["internet"]

@@ -199,12 +199,19 @@ def close_client():
         _client = None
 
 
+ERROR_PAGE_WAIT = 2  # seconds (HOM-1485)
+
+
 def navigate(url, wanted=""):
     """Opens `url`, then returns (page status + accessibility snapshot, is_error).
     browser_navigate saves its snapshot to a file inside the container; browser_snapshot
     without a file name returns it inline."""
     c = client()
     text, is_error = c.call("browser_navigate", {"url": url})
+    # Chrome's error page from the previous failed attempt can still be loading and cut this one.
+    if is_error and "interrupted by another navigation" in text:
+        time.sleep(ERROR_PAGE_WAIT)  # an immediate retry is cut too
+        text, is_error = c.call("browser_navigate", {"url": url})
     if is_error:
         return text, True
     snap, snap_error = c.call("browser_snapshot")
