@@ -780,6 +780,25 @@ class DeployManifest(unittest.TestCase):
     def move(old, new, tail="similarity index 100%\n", end=""):
         return "diff --git a/%s b/%s\n%srename from %s\nrename to %s\n%s" % (old, new, tail, old, new, end)
 
+    def test_test_file_alone_follows_the_manifest(self):
+        # HOM-795 A1: `test_slownik.py` alone, body without `app-deploy glos`
+        klasy = dict(KLASY, stosy=KLASY["stosy"] + ["glos"])
+        test = ".ai/modules/glos/kod/test_slownik.py"
+        out = kd.deploy_findings([BODY_OK], [test], klasy, diff_of(test, ["a"], ["b"]))
+        self.assertEqual(out, ["E: deploy command missing: PR changes stack glos but the body names no `app-deploy glos`"])
+        listed = dict(klasy, manifesty={".ai/modules/glos/kod": ["docker-compose.yml"]})
+        self.assertEqual(kd.deploy_findings([BODY_OK], [test], listed, diff_of(test, ["a"], ["b"])), [])
+        listed["manifesty"][".ai/modules/glos/kod"].append("test_slownik.py")
+        self.assertEqual(len(kd.deploy_findings([BODY_OK], [test], listed, diff_of(test, ["a"], ["b"]))), 1)
+
+    def test_real_glos_manifest_does_not_ship_its_test_file(self):
+        # HOM-795 A1 (rewritten): `app-deploy glos` would not ship `test_slownik.py`, so the real manifest needs none
+        klasy, _ = kd.load_repo(str(SCRIPT.parents[5]))
+        self.assertIn("glos", klasy["stosy"])
+        test = ".ai/modules/glos/kod/test_slownik.py"
+        self.assertNotIn(test, kd.installed(klasy["manifesty"], "")["glos"])
+        self.assertEqual(kd.deploy_findings([BODY_OK], [test], klasy, diff_of(test, ["a"], ["b"])), [])
+
     def test_only_a_listed_file_with_changed_content_needs_a_deploy(self):
         listed, unlisted = self.KOD + "config/a.yaml", self.KOD + "duplikaty.py"
         self.assertEqual(self.out([unlisted], diff_of(unlisted, ["a"], ["b"])), [])
@@ -890,9 +909,10 @@ class EvidenceLine(unittest.TestCase):
             kd.evidenced(["## Weryfikacja\n" + text])
             self.assertLess(time.monotonic() - start, 1, text[:8])
         for text in ("**A1** (notatka), SHA 789c29f", "**A1 (f() ok)**, SHA 789c29f", "- **A1** (f() ok): `t.py`",
-                     "  * **A1 (a)**: `t.py`", "A1 (f( ok): `t.py`", "1. A1: `t.py`", "**A1:** `t.py`"):
+                     "  * **A1 (a)**: `t.py`", "1. A1: `t.py`", "**A1:** `t.py`"):
             self.assertEqual(kd.evidenced(["## Weryfikacja\n" + text]), {1}, text)
-        for text in ("A1 789c29f", "**A1** (789c29f)", "xA1: `t.py`"):
+        # HOM-795 A2: a note that never closes is no evidence
+        for text in ("A1 789c29f", "**A1** (789c29f)", "xA1: `t.py`", "A1 (a (b), 789c29f", "A1 (f( ok): `t.py`"):
             self.assertEqual(kd.evidenced(["## Weryfikacja\n" + text]), set(), text)
 
     def test_evidence_follows_the_whole_note(self):
@@ -915,10 +935,9 @@ class DecidedRules(unittest.TestCase):
     def deploy(self, body, *files):
         return len(kd.deploy_findings([body], files or ["deploy/homepage/a.yaml"], KLASY))
 
-    def test_only_tests_changed_need_no_deploy(self):
-        self.assertEqual(self.deploy("x", "deploy/homepage/hoststats/test_a.py", "deploy/smoke/test_b.py"), 0)
-        self.assertEqual(self.deploy("x", "deploy/homepage/test_a.py", "deploy/homepage/a.py"), 1)
-        # Review B of 6e480aa B3: a runtime file called `test_*` is no test.
+    def test_tests_of_a_unit_without_manifest_need_a_deploy(self):
+        # HOM-795 A1: a deployed module may import its test file; the manifest decides (HOM-2038), not the name
+        self.assertEqual(self.deploy("x", "deploy/homepage/hoststats/test_a.py", "deploy/smoke/test_b.py"), 2)
         self.assertEqual(self.deploy("x", "deploy/homepage/test_config.yaml"), 1)
 
     CARD = "---\ntype: t\ndocs: [a]\n---\n# X\n"
