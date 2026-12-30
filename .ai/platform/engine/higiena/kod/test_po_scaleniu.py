@@ -45,7 +45,7 @@ def report(fail=None):
     """HOM-2138: the report a verdict step prints, every row werdykt demands PASS (`fail` row FAIL)."""
     return ("| # | Result | Evidence |\n|---|---|---|\n"
             + "".join("| %s | %s | a:1 |\n" % (r, "FAIL" if r == fail else "PASS")
-                      for r in "R1 R2 R3 R4 R5 R6 R7 R8 C1 C2 C3 C4".split())
+                      for r in "A1 R1 R2 R3 R4 R5 R6 R7 R8 C1 C2 C3 C4".split())
             + "\nVERDICT: pass\n")
 
 
