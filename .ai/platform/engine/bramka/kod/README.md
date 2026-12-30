@@ -169,7 +169,7 @@ Od [HOM-561](https://linear.app/pawel-linkshell-homelab/issue/HOM-561) strona pr
 - Kolejna usługa bez danych logowania w bramce:
   1. Oferta `kind: url` z polem `health` w `module.yaml` usługi i jej nazwa w `exports` pliku `wiring.yaml` jej domeny. Nazwa oferty jest nazwą trasy `/zdrowie/<nazwa>`.
   2. Wiersz w `.ai/domains/wiring.yaml`: powiązanie `platform/engine/bramka/health`, a dla strony startowej także `platform/engine/bramka/start-pages`. Stronę dopisz **na końcu** listy, bo porty idą po kolei od `8208`. Lista mieści 11 stron; przy dwunastej skrypt odmawia i podaje, gdzie podnieść zakres portów.
-  3. `python3 .ai/platform/engine/okf/kod/module_contracts.py --write`, potem `python3 .ai/platform/engine/bramka/kod/trasy.py --write`, test w `.ai/platform/services/smoke/kod/smoke.py` i wiersz tutaj.
+  3. `python3 .ai/platform/engine/okf/kod/module_contracts.py --write`, potem `python3 .ai/platform/engine/bramka/kod/trasy.py --write`, adres w liście w `.ai/platform/engine/bramka/kod/test_trasy.py`, test w `.ai/platform/services/smoke/kod/smoke.py` i wiersz tutaj.
 - Kolejna usługa z danymi logowania w bramce: blok portu w `.ai/platform/engine/bramka/kod/Caddyfile`, test w `.ai/platform/services/smoke/kod/smoke.py` i wiersz tutaj.
 
 ### Wdrożenie
