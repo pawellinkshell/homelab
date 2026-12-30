@@ -30,10 +30,10 @@ The deterministic half of three spec-kit/OpenSpec patterns, outside the review p
    so every PR meets it in pr-review.
 5. Deploy command (HOM-749): a PR that changes a file (not `*.md`) under `deploy/<x>/` (or
    `.ai/modules/<x>/kod/`, HOM-1253) where x is a stack (`stosy`) or a component (`komponenty`) of `.ai/platform/engine/pr-flow/kod/klasy.json` names
-   `app-deploy <x>`, `deploy <x>` or `wdroz.py <x>` in its body (changed `test_*.py` files alone need no
-   command, HOM-784). Only a file that the unit's `manifest.json` installs (`files[].src`, main's
-   and the PR's lines) counts, and only when its content changed; a unit without a manifest counts
-   whole (HOM-2038). The smoke test is the reviewer's call.
+   `app-deploy <x>`, `deploy <x>` or `wdroz.py <x>` in its body. Only a file that the unit's
+   `manifest.json` installs (`files[].src`, main's and the PR's lines) counts, and only when its
+   content changed; a unit without a manifest counts whole, its `test_*.py` files too (a deployed
+   module may import one, HOM-795). The smoke test is the reviewer's call.
 6. Flags and exit codes in the card (HOM-749): a diff line adding `add_argument("--x")` or
    `exit N`/`sys.exit(N)`/`SystemExit(N)`/`die(N` (N ≥ 2; not in a
    comment, not only moved) to a file (not `test_*`) in some OKF card's `code_refs`, while
@@ -163,7 +163,7 @@ def has_evidence(text):
 
 def flat_note(line):
     """The line with the brackets inside the note after `A<n>` blanked, so the evidence starts
-    after the whole note; a note that never closes ends at its first `)`."""
+    after the whole note; a note that never closes gives "" (no evidence, HOM-795)."""
     m = NOTE_OPEN.match(line)
     if not m:
         return line
@@ -172,7 +172,7 @@ def flat_note(line):
         depth += {"(": 1, ")": -1}.get(line[i], 0)
         if not depth:
             return line[:m.end()] + re.sub(r"[()]", " ", line[m.end():i]) + line[i:]
-    return line
+    return ""
 
 
 def issue_number(issue):
@@ -629,9 +629,9 @@ def same_content(diff):
 
 def deploy_findings(texts, files, klasy, diff=None):
     """HOM-749: the PR body names the deploy command of a changed [apps] stack / [deploy]
-    component (klasy.json); changed `test_*.py` files alone need none (HOM-784), nor does a file
-    the unit's manifest does not install or one whose content is the same (HOM-2038). The smoke
-    test is the reviewer's call."""
+    component (klasy.json); a file the unit's manifest does not install needs none, nor does one
+    whose content is the same (HOM-2038); the file name decides nothing (HOM-795). The smoke test is
+    the reviewer's call."""
     if not klasy:
         return []
     listed, same = installed(klasy.get("manifesty"), diff), same_content(diff)
@@ -644,7 +644,7 @@ def deploy_findings(texts, files, klasy, diff=None):
     for f in files:
         f = f.strip()
         name = stack_of(f)
-        if not name or f.endswith(".md") or re.match(r"test_.*\.py$", os.path.basename(f)) or name in seen:
+        if not name or f.endswith(".md") or name in seen:
             continue
         if f in same or name in listed and f not in listed[name]:
             continue
