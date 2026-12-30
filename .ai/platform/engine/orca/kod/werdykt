@@ -26,9 +26,9 @@ EXIT = re.compile(r"Exit (yes|no)")
 # "A<n>" = at least one row A1, A2, ... (labels follow the issue's criteria)
 ROWS = {"pr-review": ("A<n>", "R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "C1", "C2", "C3", "C4"),
         "pr-review-b": ("K1", "K2", "K3", "B1", "B2", "B3", "B4", "B5"),
-        "homelab-pr": ("A1", "R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8"),
-        "host-op": ("A1", "P1", "P2", "P3", "P4", "P5"),
-        "pve-diagnoza": ("A1", "D1", "D2", "D3", "D4")}
+        "homelab-pr": ("A<n>", "R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8"),
+        "host-op": ("A<n>", "P1", "P2", "P3", "P4", "P5"),
+        "pve-diagnoza": ("A<n>", "D1", "D2", "D3", "D4")}
 
 
 def cells(line):
