@@ -1375,6 +1375,16 @@ class ReviewNotInRegistry(unittest.TestCase):
         d = go(self.head(review_unseen=True, done=frozenset(first.keys)))
         self.assertEqual(d.action, Action.MERGE)  # automerge refuses then, with its reason (A3)
 
+    def test_a1_own_review_running_is_waited_for(self):
+        first = go(self.head(review_unseen=True))
+        d = go(self.head(review_unseen=True, done=frozenset(first.keys), running=(CLAUDE,)))
+        self.assertNotEqual(d.action, Action.MERGE)
+
+    def test_a1_docs_only_needs_no_review(self):
+        f = facts(result(I, klasa="A", needs_eval=False, docs_only=True), *passed(*CHECKS, CLAUDE),
+                  review_unseen=True)
+        self.assertEqual(go(f).action, Action.MERGE)  # automerge reads no review there
+
     def test_a2_a_fail_is_never_dropped(self):
         f = facts(intake("B"), *passed(*CHECKS, CODEX), result(CLAUDE, State.FAIL), review_unseen=True)
         self.assertEqual((go(f).action, go(f).stages), (Action.RETURN_FOR_FIX, (CLAUDE,)))
