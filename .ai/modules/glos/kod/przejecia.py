@@ -228,7 +228,7 @@ class Sprawdzarka:
         ha_i = t.ha_intents(self.generuj.buduj_ha(s), self.wbud)
         s2p_i = t.intents_z(self.generuj.buduj_s2p(s), self.wbud)
         sl = t.listy_slotow(s)
-        out = []
+        out = [f"odpowiedź HA: {x}" for x in t.bez_odpowiedzi(self.generuj.buduj_ha(s), self.wbud)]
         for kat in s["kategorie"]:
             for p in kat["przyklady"]:
                 ctx = t.kontekst_przykladu(s, p)
@@ -238,6 +238,14 @@ class Sprawdzarka:
                 if (t.dopasuj(s2p_i, sl, p["tekst"], ctx) is None) != bool(p.get("tylko_ha")):
                     out.append(f"mowa: {p['tekst']}")
         return out
+
+    def odpowiedz(self, ha):
+        """(key or None, ok): the HA response key a new built-in intent sentence needs (HOM-2134)."""
+        odp = self.wbud["responses"]["intents"].get(ha["intencja"], {})
+        if ha["intencja"] not in self.wbud["intents"] or "default" in odp:
+            return None, True
+        klucze = [k for k in ha.get("sloty", {}) if k in odp]  # e.g. HassLightSet brightness -> "brightness"
+        return (klucze[0], True) if len(klucze) == 1 else (None, False)
 
     def zna(self, s, przyklad):
         """(HA gives the intent, Speech-to-Phrase knows the text) for the current dictionary."""
@@ -281,6 +289,12 @@ def plan(grupy, s, zgloszone, sprawdzarka):
         kat["przyklady"].append(wpis["przyklad"])
         kat["zdania"].append(wpis["zdanie"])
         if not ha_zna:
+            klucz, ok = sprawdzarka.odpowiedz(wpis["ha"])
+            if not ok:
+                reszta.append((tekst, g["licz"], "brak jednej pasującej odpowiedzi HA dla " + wpis["ha"]["intencja"]))
+                continue
+            if klucz:
+                wpis["ha"]["odpowiedz"] = klucz
             kat["ha"].append(wpis["ha"])
         else:
             wpis = {**wpis, "ha": None}
@@ -321,6 +335,8 @@ def blok_kategorii(kat):
                 w.append(f"        sloty: {_flow(h['sloty'])}")
             if h.get("kontekst"):
                 w.append(f"        kontekst: {_flow(h['kontekst'])}")
+            if h.get("odpowiedz"):
+                w.append(f"        odpowiedz: {h['odpowiedz']}")
     w.append("    przyklady:")
     for p in kat["przyklady"]:
         w.append(f"      - {_flow(p)}")

@@ -110,6 +110,13 @@ def intents_z(dane, wbudowane):
 METADANE = "hass_custom_sentence"
 
 
+def bez_odpowiedzi(ha, wbudowane):
+    """Built-in intent sentences whose `response` key (default `default`) HA's Polish responses lack."""
+    odp = wbudowane["responses"]["intents"]
+    return [f"{i}: {d['sentences'][0]}" for i, blok in ha["intents"].items() if i in wbudowane["intents"]
+            for d in blok["data"] if d.get("response", "default") not in odp.get(i, {})]
+
+
 def ha_intents(ha, wbudowane):
     """Wbudowane intencje HA z dołożonymi własnymi (tak ładuje je agent HA)."""
     d = {"language": wbudowane["language"],
@@ -354,12 +361,7 @@ class TestSlownik(unittest.TestCase):
 
     def test_wbudowane_intencje_maja_odpowiedz(self):
         """HA mówi szablonem z `response` (bez niego `default`); brak klucza w danych HA = pusta odpowiedź."""
-        odp = self.wbud["responses"]["intents"]
-        for intent, blok in self.ha["intents"].items():
-            if intent not in self.wbud["intents"]:
-                continue
-            for d in blok["data"]:
-                self.assertIn(d.get("response", "default"), odp.get(intent, {}), f"{intent}: {d['sentences'][0]}")
+        self.assertEqual([], bez_odpowiedzi(self.ha, self.wbud))
         w = recognize_best("jakie światła są włączone", self.ha_i, slot_lists=self.sl, best_metadata_key=METADANE)
         self.assertEqual("which", w.response)
 
