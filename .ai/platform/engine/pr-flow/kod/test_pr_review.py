@@ -1360,7 +1360,7 @@ class OrcaReviewTest(unittest.TestCase):
                 run = orca_run(1, SHA, status="failed" if rc else "done",
                                summary="| # | Criterion | Result | Evidence |\n|---|---|---|---|\n| C1 | x | %s | f:1 %s |\n%s"
                                "VERDICT: %s" % (verdict.upper(), value, "".join(
-                                   "| %s | x | PASS | f:1 |\n" % k for k in ROWS if k != "C1"), verdict))
+                                   "| %s | x | PASS | f:1 |\n" % k for k in ["A1"] + ROWS if k != "C1"), verdict))
                 if rc == 0:
                     run["graphState"]["taken"][-1] = "verdict.pass->ok"
                 self.put([run])
