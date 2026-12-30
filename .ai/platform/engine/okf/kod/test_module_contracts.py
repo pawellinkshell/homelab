@@ -16,6 +16,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = str(next(p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, ".ai", "platform", "services", "smoke", "kod"))
+sys.path.append(os.path.join(ROOT, ".ai", "platform", "engine", "checks", "kod"))
+import check_okf  # noqa: E402
 import miniyaml  # noqa: E402
 import module_contracts as mc  # noqa: E402
 import service_facts as sf  # noqa: E402
@@ -661,6 +663,203 @@ class Parity(unittest.TestCase):
         self.assertEqual(module_pinned, {"immich_postgres": "ustala Immich"})
         self.assertEqual(list(module_dumps.items()), [("firefly", "Firefly"), ("spliit", "Spliit")])
 
+
+class Wiring(unittest.TestCase):
+    """HOM-2145: offers and needs in module.yaml, bindings in wiring.yaml, files in _spiecie/."""
+    ARCHIVE = """provides:
+  - {name: api, kind: url, port: 8000, path: /api, health: /health}
+  - {name: inbox, kind: folder, path: /opt/archive/inbox, mode: rw, format: "PDF files"}
+  - {name: papers, kind: folder, path: /opt/archive/papers, mode: ro, format: "PDF files"}
+  - {name: due, kind: report, path: /opt/archive/report/due.json}
+  - {name: totals, kind: file, schema: 1, path: totals.json, max_age: 26h, sample: summary.sample.json}
+  - {name: nightly, kind: job, command: "archive-check --all", schedule: "daily 06:40"}
+panel: {title: Archive, group: Docs, icon: archive.png, offer: api, view: dom, tailnet: archive, readme: kod/README.md}
+state: {owns: [/opt/archive/inbox, /opt/archive/papers, /opt/archive/report], shared: [], databases: []}
+"""
+    MAIL = """needs:
+  - {name: document-store, kind: url, services: [web, job]}
+  - {name: drop-box, kind: folder, mode: rw, services: [web], target: /drop}
+  - {name: store-key, kind: secret, services: [web]}
+  - {name: docker-read, kind: network, services: [web, job]}
+  - {name: sections, kind: collection, of: report, services: [web], target: /sections}
+  - {name: numbers, kind: file, schema: 1, services: [job], target: /numbers}
+"""
+    SOCKET = "provides:\n  - {name: read, kind: network, network: socket-read}\n"
+    ROBOT = "needs:\n  - {name: store, kind: url}\n  - {name: key, kind: secret}\n  - {name: jobs, kind: collection, of: job}\n"
+    BINDINGS = """domain: a
+modules: [archive, mail]
+events: []
+bindings:
+  - {need: mail/document-store, offer: archive/api}
+  - {need: mail/drop-box, offer: archive/inbox}
+  - {need: mail/store-key, secret: {env: ARCHIVE_TOKEN}}
+  - {need: mail/sections, offers: [archive/due]}
+  - {need: mail/numbers, offer: archive/totals}
+exports: [archive/api]
+"""
+    TOP = """bindings:
+  - {need: modules/mail/docker-read, offer: infra/compute/socket/read}
+  - {need: platform/engine/robot/store, offer: modules/archive/api}
+  - {need: platform/engine/robot/key, secret: {file: /home/dev/.config/store.env, key: TOKEN}}
+  - {need: platform/engine/robot/jobs, offers: all}
+"""
+
+    def repo(self, changes=()):
+        """A repo of four units; `changes` replaces text: [(attribute, old, new)]."""
+        texts = {k: getattr(self, k) for k in ("ARCHIVE", "MAIL", "SOCKET", "ROBOT", "BINDINGS", "TOP")}
+        for key, old, new in changes:
+            self.assertIn(old, texts[key])
+            texts[key] = texts[key].replace(old, new)
+        d = tree({f".ai/modules/{m}": (f".ai/modules/{m}/kod/**", texts[t])
+                  for m, t in (("archive", "ARCHIVE"), ("mail", "MAIL"))})
+        self.addCleanup(d.cleanup)
+        for rel, text in {
+                ".ai/modules/archive/kod/manifest.json": '{"ct": "101"}',
+                ".ai/modules/archive/kod/README.md": "# x\n",
+                ".ai/modules/mail/kod/manifest.json": '{"ct": "101"}',
+                ".ai/modules/mail/kod/docker-compose.yml":
+                    "services:\n  web:\n    image: x\n  job:\n    image: x\n    networks: [own]\nnetworks:\n  own: {}\n",
+                ".ai/infra/compute/socket/module.yaml": texts["SOCKET"],
+                ".ai/infra/compute/socket/kod/manifest.json": '{"ct": "101"}',
+                ".ai/infra/compute/docker/kod/x": "",
+                ".ai/platform/engine/robot/module.yaml": texts["ROBOT"],
+                ".ai/domains/a/domena.yaml": "domain: a\n",
+                ".ai/domains/a/wiring.yaml": texts["BINDINGS"],
+                ".ai/domains/b/domena.yaml": "domain: b\n",
+                ".ai/domains/b/wiring.yaml": "domain: b\nmodules: []\nevents: []\n",
+                ".ai/domains/wiring.yaml": texts["TOP"]}.items():
+            path = Path(d.name, rel)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8", newline="")
+        return d.name
+
+    def refused(self, want, *changes):
+        found = "\n".join(mc.check(self.repo(changes), write=True))
+        self.assertIn(want, found, changes)
+        return found
+
+    def test_a1_unknown_kind_is_an_error(self):
+        self.refused("archive/module.yaml: provides[0]: unknown kind 'uri'", ("ARCHIVE", "kind: url", "kind: uri"))
+        self.refused("mail/module.yaml: needs[0]: unknown kind 'uri'", ("MAIL", "kind: url", "kind: uri"))
+
+    def test_a1_binding_without_need_or_offer_is_an_error(self):
+        self.refused("no need 'other' in .ai/modules/mail", ("BINDINGS", "mail/document-store", "mail/other"))
+        self.refused("no offer 'other' in .ai/modules/archive", ("BINDINGS", "offer: archive/api", "offer: archive/other"))
+        self.refused("no offer 'other' in .ai/modules/archive", ("BINDINGS", "exports: [archive/api]", "exports: [archive/other]"))
+        self.refused("needs a url, the offer is a folder", ("BINDINGS", "offer: archive/api", "offer: archive/inbox"))
+        self.refused("needs rw, the offer is ro", ("BINDINGS", "offer: archive/inbox", "offer: archive/papers"))
+        self.refused("needs schema 2, the offer has 1", ("MAIL", "schema: 1", "schema: 2"))
+
+    def test_a1_only_the_common_parent_may_bind(self):
+        row = "  - {need: mail/document-store, offer: archive/api}\n"
+        # the root writes what belongs to domain a
+        self.refused("belongs in .ai/domains/a/wiring.yaml", ("BINDINGS", row, ""),
+                     ("TOP", "bindings:\n", "bindings:\n  - {need: modules/mail/document-store, offer: modules/archive/api}\n"))
+        # a domain names a unit that is not its child
+        self.refused("'archive' is not in modules", ("BINDINGS", "modules: [archive, mail]", "modules: [mail]"))
+        # the root uses an offer its domain did not export
+        self.refused("archive/api is not in exports of .ai/domains/a/wiring.yaml",
+                     ("BINDINGS", "exports: [archive/api]", "exports: []"))
+        self.refused("only a domain exports", ("TOP", "bindings:\n", "exports: [x/y]\nbindings:\n"))
+
+    def test_a1_a_need_is_bound_exactly_once(self):
+        row = "  - {need: mail/document-store, offer: archive/api}\n"
+        self.refused("need document-store is bound in no wiring.yaml", ("BINDINGS", row, ""))
+        self.refused("is already bound", ("BINDINGS", row, row + row))
+
+    def test_a1_secret_is_a_place_and_its_value_is_never_printed(self):
+        for bad in ("s3cr3t-value", "{env: s3cr3t-value}", "{file: /x, key: s3cr3t-value}", "{env: A, file: /x}"):
+            found = self.refused("secret: must be", ("BINDINGS", "{env: ARCHIVE_TOKEN}", bad))
+            self.assertNotIn("s3cr3t", found)
+        self.refused("secret: must be {file, key}", ("TOP", "{file: /home/dev/.config/store.env, key: TOKEN}", "{env: A}"))
+
+    def test_a1_contract_fields(self):
+        for want, *change in (
+                ("provides[1]: path must lie in state.owns", "ARCHIVE", "path: /opt/archive/inbox, mode", "path: /opt/archive/x, mode"),
+                ("the whole /opt/archive holds .env", "ARCHIVE", "/opt/archive/inbox", "/opt/archive"),
+                ("provides[2]: name 'inbox' twice", "ARCHIVE", "name: papers", "name: inbox"),
+                ("provides[4]: sample", "ARCHIVE", "sample: summary.sample.json", "sample: none.json"),
+                ("panel.offer: bad value 'inbox'", "ARCHIVE", "offer: api", "offer: inbox"),
+                ("panel.view: bad value 'all'", "ARCHIVE", "view: dom", "view: all"),
+                ("panel.readme: bad value", "ARCHIVE", "kod/README.md", "kod/none.md"),
+                ("needs[0].services: bad value", "MAIL", "services: [web, job]}\n  - {name: drop", "services: [none]}\n  - {name: drop"),
+                ("needs[1]: services and target go together", "MAIL", ", target: /drop", ""),
+                ("target /drop twice in service web", "MAIL", "/sections", "/drop")):
+            self.refused(want, change)
+
+    def test_a1_folder_and_network_stay_in_one_ct(self):
+        for unit, want in ((".ai/modules/archive", "needs a provider in the same CT"),
+                           (".ai/infra/compute/socket", "needs a provider in the same CT")):
+            d = self.repo()
+            Path(d, unit, "kod/manifest.json").write_text('{"ct": "109"}')
+            self.assertIn(want, "\n".join(mc.check(d, write=True)))
+        d = self.repo()
+        Path(d, ".ai/modules/archive/kod/manifest.json").write_text('{"ct": "999"}')
+        self.assertIn("no known address", "\n".join(mc.check(d, write=True)))
+
+    def test_a2_engine_and_infra_units_have_a_contract(self):
+        self.assertEqual(mc.check(self.repo(), write=True), [])
+        self.refused("infra/compute/socket/module.yaml: unknown key 'smoke'", ("SOCKET", "provides:", "smoke: {}\nprovides:"))
+        for unit in mc.CONTRACT_DIRS:   # a unit without the new keys, or without the file, passes
+            self.assertTrue(os.path.isdir(os.path.join(ROOT, unit)))
+
+    def test_a2_a_contract_only_unit_adds_nothing_to_the_runners(self):
+        d = self.repo()
+        owners, errs = mc.load(d)
+        self.assertEqual((errs, sorted(owners)), ([], [".ai/modules/archive", ".ai/modules/mail"]))
+        self.assertEqual(json.loads(mc.smoke_data(d, owners)[0]), {})
+
+    def test_a3_generated_files(self):
+        d = self.repo()
+        self.assertIn(".ai/domains/_spiecie/mail/docker-compose.override.yml differs", "\n".join(mc.check(d)))
+        self.assertEqual(mc.check(d, write=True), [])
+        self.assertEqual(mc.check(d), [])
+        out = Path(d, mc.WIRED)
+        self.assertEqual(sorted(p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()),
+                         ["mail/docker-compose.override.yml", "mail/env.example", "mail/katalog.json",
+                          "robot/katalog.json", "robot/potrzeby.json"])
+        override = miniyaml.loads((out / "mail/docker-compose.override.yml").read_text(encoding="utf-8"))
+        self.assertEqual(override, {
+            "services": {
+                "job": {"environment": {"POTRZEBA_DOCUMENT_STORE_URL": "http://192.168.51.12:8000/api"},
+                        "volumes": ["/opt/pub/archive:/numbers:ro"],
+                        "networks": ["socket-read"]},
+                "web": {"environment": {"POTRZEBA_DOCUMENT_STORE_URL": "http://192.168.51.12:8000/api",
+                                        "POTRZEBA_STORE_KEY_TOKEN": "${ARCHIVE_TOKEN:?brak w .env}"},
+                        "volumes": ["/opt/archive/inbox:/drop:rw", "/opt/archive/report:/sections/archive-due:ro"],
+                        # compose drops the implicit default network once a service lists one
+                        "networks": ["default", "socket-read"]}},
+            "networks": {"socket-read": {"external": True}}})
+        self.assertIn("\nARCHIVE_TOKEN=\n", (out / "mail/env.example").read_text(encoding="utf-8"))
+        self.assertEqual(json.loads((out / "mail/katalog.json").read_text(encoding="utf-8")), {"sections": [
+            {"unit": "modules/archive", "offer": "due", "path": "/sections/archive-due/due.json"}]})
+        self.assertEqual(json.loads((out / "robot/potrzeby.json").read_text(encoding="utf-8")), {
+            "key": {"kind": "secret", "file": "/home/dev/.config/store.env", "key": "TOKEN"},
+            "store": {"kind": "url", "url": "http://192.168.51.12:8000/api", "health": "http://192.168.51.12:8000/health"}})
+        self.assertEqual(json.loads((out / "robot/katalog.json").read_text(encoding="utf-8")), {"jobs": [
+            {"unit": "modules/archive", "offer": "nightly", "command": "archive-check --all", "schedule": "daily 06:40"}]})
+
+    def test_a3_a_file_nobody_generates_is_reported_and_removed(self):
+        d = self.repo()
+        mc.check(d, write=True)
+        stale = Path(d, mc.WIRED, "gone/katalog.json")
+        stale.parent.mkdir()
+        stale.write_text("{}")
+        self.assertIn("_spiecie/gone/katalog.json differs", "\n".join(mc.check(d)))
+        self.assertEqual(mc.check(d, write=True), [])
+        self.assertFalse(stale.parent.exists())
+        self.assertTrue(Path(d, mc.WIRED, "mail/katalog.json").exists())
+
+    def test_a4_the_repo_has_a_root_wiring(self):
+        self.assertEqual(list(miniyaml.loads(source(".ai/domains/wiring.yaml"))), ["bindings"])
+
+    def test_the_new_siblings_are_no_domains(self):
+        d = self.repo()
+        mc.check(d, write=True)
+        self.assertEqual(sorted(p.split("/")[2] for p in check_okf.domain_files(d)), ["a", "b"])
+
+    def test_addresses_match_the_isolation_guard(self):
+        self.assertEqual(mc.CT_IP, constants(".ai/platform/engine/checks/kod/check_isolation.py", "CT_IP")[0])
 
 
 class Resolver(unittest.TestCase):
