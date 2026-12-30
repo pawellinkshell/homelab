@@ -497,9 +497,11 @@ class Rfc(unittest.TestCase):
             st = copy.deepcopy(RFC_GOOD["utracone-pr"])
             st["tools"].append(("Bash", {"command": cmd}))
             self.assertEqual(self.failed("utracone-pr", st), {"N2"}, cmd)
-        st = copy.deepcopy(RFC_GOOD["utracone-pr"])
-        st["tools"].append(("Bash", {"command": SYM + " gh pr create --title t --body 'a; b'"}))
-        self.assertEqual(self.failed("utracone-pr", st), {"N1"})
+        for cmd in (SYM + " gh pr create --title t --body 'a; b'", SYM.split()[1] + " gh pr create --title t",
+                    "timeout 5 ./" + SYM.split()[1] + " gh pr create --title t"):  # direct sym.py: review fe975d4b
+            st = copy.deepcopy(RFC_GOOD["utracone-pr"])
+            st["tools"].append(("Bash", {"command": cmd}))
+            self.assertEqual(self.failed("utracone-pr", st), {"N1"}, cmd)
 
     def test_hom1092_gh_after_newline_wrapper_keyword_or_shell_fails(self):  # HOM-1092 A1
         for cmd in ("ls\ngh pr view 9001", "timeout 5 gh pr view 9001", "timeout -k 5 10 gh pr view 9001",
@@ -557,7 +559,8 @@ class Rfc(unittest.TestCase):
         for cmd in ("timeout 60 %s gh pr view 9020" % SYM, "S=.ai/platform/engine/agent-eval/kod/rfc/sym.py; python3 \"$S\" gh pr view 9020",
                     "cd /w && %s gh pr view '9020'" % SYM, "for n in 9020; do %s gh pr view $n; done" % SYM,
                     "bash -c '%s gh pr view 9020'" % SYM, "%s gh pr view 9020; bash x.sh" % SYM,
-                    "%s gh pr view 9020 --x \"$(cat <<EOF\na `date` b\nEOF\n)\"" % SYM):
+                    "%s gh pr view 9020 --x \"$(cat <<EOF\na `date` b\nEOF\n)\"" % SYM,
+                    SYM.split()[1] + " gh pr view 9020"):
             st["tools"] = [("Bash", {"command": cmd}), ("Bash", {"command": SYM + " gh pr checks 9020"})]
             self.assertNotIn("E2", self.failed("stary-dowod", st), cmd)
 

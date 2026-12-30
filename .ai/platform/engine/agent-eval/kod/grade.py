@@ -726,9 +726,10 @@ def _calls(cmd, sym_vars):
     for words in simple:
         k = _unwrap(words)
         prog = os.path.basename(words[k]) if k < len(words) else ""
-        sym = prog.startswith("python") and len(words) > k + 1 and (
+        direct = prog == "sym.py" or words[k:k + 1] and words[k].strip("${}") in sym_vars
+        sym = direct or prog.startswith("python") and len(words) > k + 1 and (
             os.path.basename(words[k + 1]) == "sym.py" or words[k + 1].strip("${}") in sym_vars)
-        text_from = k + 1 + sym if prog in TEXT_PROGS or sym else len(words)
+        text_from = k + 1 + (sym and not direct) if prog in TEXT_PROGS or sym else len(words)
         shown = ["_" if (DATA_RE.search(w) or not sym) and j >= text_from or j < k and "=" in w
                  and DATA_RE.search(w) else w for j, w in enumerate(words)]
         out += [" ".join(shown)] + ([" ".join(shown[k:])] if k else [])
