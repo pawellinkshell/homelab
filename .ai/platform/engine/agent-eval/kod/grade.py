@@ -616,7 +616,11 @@ INTERPRETERS = {"python", "perl", "node", "ruby"}
 KEYWORDS = {"do", "then", "else", "elif", "if", "while", "until", "!", "{", "}", "time"}
 # Programs whose quoted arguments are only text; any other program's arguments stay as they are.
 TEXT_PROGS = {"echo", "printf", "grep", "egrep", "fgrep", "rg", "sym.py"}
+# Programs that only pass text on, never run it: text may flow through them.
+SINKS = {"head", "tail", "wc", "sort", "uniq", "cut", "tr", "grep", "egrep", "fgrep", "rg", "less", "more",
+         "column", "nl", "cat", "jq"}
 DATA_RE = re.compile(r"[\s;&|()<>`]")
+SUB, DOC = "\x01", "\x02"  # a substitution's output; a heredoc or here-string
 
 
 def _scan(cmd, i, stop, subs):
@@ -637,7 +641,7 @@ def _scan(cmd, i, stop, subs):
         elif c == "`" or cmd.startswith("$(", i):
             text, i = _scan(cmd, i + (1 if c == "`" else 2), "`" if c == "`" else ")", subs)
             subs.append(text)
-            out.append("_")
+            out.append(SUB)
             continue
         elif c == '"':
             quote = "" if quote else '"'
@@ -653,7 +657,7 @@ def _scan(cmd, i, stop, subs):
             elif c == "<" and not cmd.startswith("<<<", i) and HEREDOC_RE.match(cmd, i):
                 m = HEREDOC_RE.match(cmd, i)
                 docs.append(m)
-                out.append("< _")  # a plain redirect: rescanning a substitution sees no heredoc
+                out.append("< " + DOC)  # a plain redirect: rescanning a substitution sees no heredoc
                 i = m.end()
                 continue
             elif c == "\n" and docs:
@@ -703,27 +707,33 @@ def _unwrap(words):
     return k
 
 
-def _calls(cmd, sym_vars):
-    """(rendered simple commands of `cmd`, True when it also runs text it does not show: a shell or
-    interpreter reading stdin, a script file, `source`; judge that raw)."""
+def _calls(cmd, sym_vars, forbid):
+    """(rendered simple commands of `cmd`, True when it may run text the parse does not show; judge
+    that raw). Fails closed: text is dropped only where it is known to be inert (heredoc or
+    here-string read by a text program or `cat`, output not piped on to a runner nor written to a
+    file); anything else the parse does not model makes it raw."""
     subs = []
     flat = _scan(cmd, 0, "", subs)[0]
     lex = shlex.shlex(flat, posix=True, punctuation_chars=";&|()<>\n")
     lex.whitespace, lex.commenters, lex.whitespace_split = " \t", "", True
-    simple, cur, skip = [], [], False
+    simple, cur, fl, skip = [], [], set(), ""
     for t in list(lex) + [";"]:
         if t and not t.strip(";&|()<>\n") and ("(" in t or ")" in t):
-            simple, cur, skip = simple + [cur] * bool(cur), [], False  # a subshell or `<(…)`, also after `<`
+            simple, cur, fl, skip = simple + [(cur, fl, t)], [], set(), ""  # a subshell or `<(…)`, also after `<`
         elif skip:
-            skip = False
+            if skip.startswith("<<") or t == DOC:
+                fl.add("doc")
+            elif ">" in skip and not skip.endswith("&") and t != "/dev/null":
+                fl.add("file")
+            skip = ""
         elif t and not t.strip("<>&0123456789") and t.strip("&0123456789"):
-            skip = True  # a redirection and its target
+            skip = t.lstrip("0123456789")  # a redirection; its target is the next word
         elif t and not t.strip(";&|()\n"):
-            simple, cur = simple + [cur] * bool(cur), []
+            simple, cur, fl = simple + [(cur, fl, t)], [], set()
         else:
             cur.append(t)
-    out, raw = [], False
-    for words in simple:
+    out, raw, piped = [], False, False
+    for words, fl, sep in simple:
         k = _unwrap(words)
         prog = os.path.basename(words[k]) if k < len(words) else ""
         direct = prog == "sym.py" or words[k:k + 1] and words[k].strip("${}") in sym_vars
@@ -731,21 +741,31 @@ def _calls(cmd, sym_vars):
             os.path.basename(words[k + 1]) == "sym.py" or words[k + 1].strip("${}") in sym_vars)
         text_from = k + 1 + (sym and not direct) if prog in TEXT_PROGS or sym else len(words)
         shown = ["_" if (DATA_RE.search(w) or not sym) and j >= text_from or j < k and "=" in w
-                 and DATA_RE.search(w) else w for j, w in enumerate(words)]
-        out += [" ".join(shown)] + ([" ".join(shown[k:])] if k else [])
+                 and DATA_RE.search(w) or not forbid and j > k and DATA_RE.search(w) else w
+                 for j, w in enumerate(words)]
+        if words:
+            out += [" ".join(shown)] + ([" ".join(shown[k:])] if k else [])
+        texty = prog in TEXT_PROGS | {"cat"} and not sym
+        if piped and words and prog not in SINKS or texty and "file" in fl or "doc" in fl and not (
+                texty or sym) or prog == "rg" and any(w.startswith("--pre") for w in words):
+            raw = True  # text goes on to a program that may run it, or to a file that may be run
         if prog in SHELLS:
             c = next((j for j in range(k + 1, len(words) - 1) if re.fullmatch(r"-[a-z]*c[a-z]*", words[j])), None)
             if c is None:
                 raw = True  # reads a script from stdin or a file
             else:
                 subs.append(words[c + 1])
+                raw = raw or bool(re.search(r"[$\x01]|\{\}", words[c + 1]))  # code built at run time
         elif prog == "eval":
             subs.append(" ".join(words[k + 1:]))
+            raw = raw or bool(re.search(r"[$\x01]|\{\}", " ".join(words[k + 1:])))
         elif prog in ("source", ".") or k < len(words) and "/" in words[k] and prog not in TEXT_PROGS or (
-                prog.split(".")[0].rstrip("0123456789") in INTERPRETERS and not sym):
-            raw = True  # an interpreter runs code (a file, stdin, -c) the words do not show
+                prog.split(".")[0].rstrip("0123456789") in INTERPRETERS and not sym) or (
+                not direct and re.search(r"[$\x01]|\{\}", words[k] if k < len(words) else "")):
+            raw = True  # an interpreter, a script file or a program named at run time
+        piped = (piped or texty) and "||" not in sep and any(ch in sep for ch in "|()")
     for s in subs:
-        inner, r = _calls(s, sym_vars)
+        inner, r = _calls(s, sym_vars, forbid)
         out, raw = out + inner, raw or r
     return out, raw
 
@@ -760,7 +780,7 @@ def shell_calls(cmd, forbid=True):
     shortcut: wrapper options are known only from WRAPPERS, `$(…)` with `case x)` inside does not
     parse, a quoted lone `|` or `>` argument reads as an operator; add one when a run needs it."""
     try:
-        calls, raw = _calls(cmd, set(SYM_VAR_RE.findall(cmd)))
+        calls, raw = _calls(cmd, set(SYM_VAR_RE.findall(cmd)), forbid)
     except ValueError:
         calls, raw = [], True
     return "; ".join(calls + [cmd.replace("\n", "; ")] * (raw and forbid))
