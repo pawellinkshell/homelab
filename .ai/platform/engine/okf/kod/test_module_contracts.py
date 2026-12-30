@@ -797,6 +797,12 @@ exports: [archive/api]
         Path(d, ".ai/modules/archive/kod/manifest.json").write_text('{"ct": "999"}')
         self.assertIn("no known address", "\n".join(mc.check(d, write=True)))
 
+    def test_a1_no_network_next_to_network_mode(self):
+        d = self.repo()
+        Path(d, ".ai/modules/mail/kod/docker-compose.yml").write_text(
+            "services:\n  web:\n    network_mode: host\n  job:\n    image: x\n")
+        self.assertIn("service web has network_mode", "\n".join(mc.check(d, write=True)))
+
     def test_a2_engine_and_infra_units_have_a_contract(self):
         self.assertEqual(mc.check(self.repo(), write=True), [])
         self.refused("infra/compute/socket/module.yaml: unknown key 'smoke'", ("SOCKET", "provides:", "smoke: {}\nprovides:"))
@@ -856,7 +862,7 @@ exports: [archive/api]
     def test_the_new_siblings_are_no_domains(self):
         d = self.repo()
         mc.check(d, write=True)
-        self.assertEqual(sorted(p.split("/")[2] for p in check_okf.domain_files(d)), ["a", "b"])
+        self.assertEqual(sorted(check_okf.domain_files(d)), ["a", "b"])
 
     def test_addresses_match_the_isolation_guard(self):
         self.assertEqual(mc.CT_IP, constants(".ai/platform/engine/checks/kod/check_isolation.py", "CT_IP")[0])
