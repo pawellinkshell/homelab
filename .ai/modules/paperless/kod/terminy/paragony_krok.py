@@ -546,12 +546,14 @@ def slowo_sklepu(sklep):
 
 
 def kolejka(db):
-    """Queue entries for dokumenty.py: receipts with a date and a PLN total."""
+    """Queue entries for dokumenty.py: receipts with a date and a total. `kwota` is in `waluta`. A foreign
+    receipt has its own `rodzaj`: a dokumenty.py from before HOM-2094 drops it, never reads it as PLN."""
     out = []
     for r in db.execute("SELECT * FROM paragony WHERE czy_paragon = 1 AND data != '' AND suma_gr > 0"
-                        " AND waluta = 'PLN' ORDER BY dokument"):
+                        " AND waluta != '' ORDER BY dokument"):
         out.append({"plik": f"paragon-{r['dokument']}", "dokument": document_id(r["dokument"]), "zrodlo": "skan",
-                    "rodzaj": "paragon", "data": r["data"], "kwota": r["suma_gr"] / 100,
+                    "rodzaj": "paragon" if r["waluta"] == "PLN" else "paragon-waluta",
+                    "data": r["data"], "kwota": r["suma_gr"] / 100, "waluta": r["waluta"],
                     "sklep": slowo_sklepu(r["sklep"]), "gotowka": r["platnosc"] == "gotówka"})
     return out
 

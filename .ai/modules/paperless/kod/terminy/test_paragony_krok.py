@@ -323,13 +323,19 @@ class Przebieg(Baza):
             q = json.load(f)["dokumenty"]
         self.assertEqual(q, [
             {"plik": "paragon-586", "dokument": 586, "zrodlo": "skan", "rodzaj": "paragon", "data": "2026-11-15",
-             "kwota": 12.48, "sklep": "zabka", "gotowka": False},
+             "kwota": 12.48, "waluta": "PLN", "sklep": "zabka", "gotowka": False},
             {"plik": "paragon-587", "dokument": 587, "zrodlo": "skan", "rodzaj": "paragon", "data": "2026-11-15",
-             "kwota": 12.48, "sklep": "wintel", "gotowka": True}])
+             "kwota": 12.48, "waluta": "PLN", "sklep": "wintel", "gotowka": True}])
         # second pass: nothing read again, nothing written again
         self.assertEqual(self.run_(Claude()), [])
         self.assertEqual(len(self.api.patches), 2)
         self.assertEqual(len(self.api.notes), 2)
+
+    def test_foreign_receipt_is_queued_in_its_currency(self):   # HOM-2094
+        k.zapisz(self.db, 586, p.clean(odczyt()), [], TERAZ)
+        k.zapisz(self.db, 587, p.clean(odczyt(waluta="eur", suma=14.0)), [], TERAZ)
+        self.assertEqual([(e["rodzaj"], e["kwota"], e["waluta"]) for e in k.kolejka(self.db)],
+                         [("paragon", 12.48, "PLN"), ("paragon-waluta", 14.0, "EUR")])
 
     def test_same_original_is_a_duplicate_without_reading(self):
         self.api.docs[591] = dict(self.api.docs[587], id=591)
