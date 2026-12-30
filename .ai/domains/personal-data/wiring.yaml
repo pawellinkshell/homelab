@@ -8,6 +8,8 @@
 # .ai/domains/README.md, which stay until T7, and from the old service folders' events.yaml (removed in HOM-1457).
 domain: personal-data
 modules: [beets, filebrowser, immich, immich-power-tools, jellyfin, navidrome, wymiana, zdrowie]
+bindings:
+  - {need: navidrome/muzyka, offer: beets/biblioteka}
 events:
   - name: media.film.uploaded
     context: media
