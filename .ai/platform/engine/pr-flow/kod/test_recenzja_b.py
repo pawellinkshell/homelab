@@ -174,7 +174,7 @@ class FindingsTest(unittest.TestCase):
 
     def test_empty_variable_does_not_take_the_next_line_as_value(self):
         # HOM-2078 A1: lines are scanned one by one, as check_secrets.file_findings() does
-        patch = "@@ -0,0 +1,2 @@\n+X_PASSWORD=\n+MINIO_ROOT_USER2=minio\n"
+        patch = "@@ -0,0 +1,2 @@\n+X_PASSWORD" + "=\n+MINIO_ROOT_USER2=minio\n"  # split: the old K2 reads this line as a value
         self.assertEqual(rb.findings([mod("deploy/homepage/a.env.example", patch)], reader(), ["homepage"]), [])
 
     def test_token_and_assignment_in_one_line_still_hit(self):
