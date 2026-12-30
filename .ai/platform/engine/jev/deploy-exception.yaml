@@ -1,7 +1,7 @@
 # Why pve-op does not deploy this unit (HOM-2017). Format: .ai/okf-format.md, section deploy-exception.yaml.
 policy:
-  none: 'homelab-repo-sync in CT 104 installs gate.py and jev.py from origin/main every 5 minutes; the other scripts run from a checkout'
-  deployed_by: 'the merge to main; homelab-repo-sync installs the gate as root within 5 minutes'
+  none: 'homelab-repo-sync in CT 104 installs gate.py and jev.py from origin/main every 5 minutes; the owner installs pve_gate.py, gate.py and jev.py on pve with claude-gate; the components smoke and poczta install their own copies of jev.py; the rest runs from a checkout'
+  deployed_by: 'the merge to main; homelab-repo-sync installs the gate in CT 104 as root within 5 minutes; the copies on pve wait for the owner'
 smoke:
   stack: orca
 rollback: .ai/platform/engine/jev/kod/README.md
