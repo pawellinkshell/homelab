@@ -438,6 +438,14 @@ class GitModeTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("1 files, PASS", r.stdout)
 
+    def test_token_after_lone_cr_is_found(self):
+        # HOM-2132: git output read as text turned the lone CR into LF and hid the token
+        (self.d / "deploy/homepage/a.yaml").write_bytes(("a: 1\r" + TOKEN + "\n").encode())
+        self.commit()
+        r = self.run_cli()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("K2 github-token value in deploy/homepage/a.yaml", r.stdout)
+
     def test_pr_cannot_loosen_its_own_rules(self):
         # The PR frees CODEOWNERS and adds itself to write_paths: the base rules still apply.
         self.write(".github/CODEOWNERS", "")
