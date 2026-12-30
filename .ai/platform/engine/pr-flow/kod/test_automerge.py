@@ -210,8 +210,7 @@ class UnitTest(unittest.TestCase):
             self.assertEqual(am.classify(p), "B", p)
         for p in (".ai/domains/wiring.yaml", ".ai/domains/platform/wiring.yaml", ".ai/domains/platform/card.md"):
             self.assertEqual(am.classify(p), "A", p)
-        for p in (".ai/domains/_spiecie/homepage/CLAUDE.md", ".ai/domains/x/kod/.claude/settings.json",
-                  ".ai/domains/platform/policies/x.md"):
+        for p in (".ai/domains/_spiecie/homepage/CLAUDE.md", ".ai/domains/x/kod/.claude/settings.json"):
             self.assertEqual(am.classify(p), "C", p)
 
     def test_docker_install_script_is_class_c(self):

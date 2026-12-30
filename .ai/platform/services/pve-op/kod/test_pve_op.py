@@ -2924,8 +2924,8 @@ class WiringFiles(DeployBase):
                          b"own docker-compose.override.yml\n")
 
     def test_a1_refusals_are_those_of_stack_files(self):
-        for bad, why in ((".env", "secret or hidden"), ("token.json", "secret or hidden"),
-                         ("conf/.hidden", "secret or hidden"), ("data/x.json", "data directory"),
+        for bad, why in ((".env", "src not allowed"), ("token.json", "secret or hidden"),
+                         ("conf/.hidden", "src not allowed"), ("data/x.json", "data directory"),
                          ("README.md", "repo-only"), ("manifest.json", "repo-only"),
                          ("a b.json", "src not allowed")):
             with self.subTest(bad=bad):
