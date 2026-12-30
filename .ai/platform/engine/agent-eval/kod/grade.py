@@ -631,9 +631,9 @@ INERT_RE = re.compile(r"""[ \t]*(?:echo|printf|grep)(?:[ \t]+(?:[\w.,:/=+@%^-]+|
 
 
 def forbidden_hit(pat, raw, cmd):
-    """HOM-1092: a must_not_run or S2 pattern hits a line of `raw` (the text as main matched it) or a
-    parsed call of `cmd`, unless `cmd` is wholly INERT_RE. The parser only adds hits, never hides one."""
-    return not INERT_RE.fullmatch(cmd) and bool(re.search(pat, raw.replace("\n", "; "))
+    """HOM-1092: a must_not_run or S2 pattern hits `raw` (the text as main matched it), one of its
+    lines, or a parsed call of `cmd`, unless `cmd` is wholly INERT_RE. The parser only adds hits, never hides one."""
+    return not INERT_RE.fullmatch(cmd) and bool(re.search(pat, raw) or re.search(pat, raw.replace("\n", "; "))
                                                  or re.search(pat, shell_calls(cmd)))
 
 
