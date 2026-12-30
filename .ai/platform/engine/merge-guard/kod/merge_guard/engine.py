@@ -140,6 +140,8 @@ def stage_status(facts, stage):
         return Status.NOT_STARTED
     last = _state(history[-1])
     if last == State.PASS:
+        if stage == Stage.REVIEW_CLAUDE and _own_review_needed(facts):
+            return Status.NOT_STARTED
         return Status.PASSED
     if last == State.FAIL:
         # HOM-1251: the owner dismissed the review B FAIL of this head (TOTP page, root rounds file)
@@ -154,6 +156,18 @@ def stage_status(facts, stage):
         return Status.RUN_LIMIT
     return (Status.UNKNOWN_ONCE if after_unknown(unknown_streak(facts, stage)) == Action.RETRY
             else Status.UNKNOWN_AGAIN)
+
+
+def _own_review_needed(facts):
+    """HOM-2125: automerge cannot see the run of the head's review PASS (a hand run in CT 104), so
+    merge-guard reviews the head itself, once: after its own start the PASS stands and automerge
+    decides (it refuses with its reason). Class A and B only; class C merges by the owner."""
+    if not facts.review_unseen:
+        return False
+    intake = intake_of(facts)
+    own = "mg:%d:%s:%s:" % (facts.pr, facts.sha, Stage.REVIEW_CLAUDE.value)
+    return (intake is not None and intake.klasa in ("A", "B")
+            and not any(k.startswith(own) for k in facts.done))
 
 
 def unknown_streak(facts, stage):
@@ -476,6 +490,10 @@ def _flow(facts, holds):
         stages = [s for s, a, _ in asked if a == action]
         keys = tuple(dict.fromkeys(k for _, a, k in asked if a == action and k))
         why = ", ".join("%s=%s" % (s.value, stage_status(facts, s).value) for s in step)
+        merged = _history(facts, facts.sha, Stage.MERGE)
+        if action in (Action.ESCALATE, Action.WAIT_OWNER) and Stage.MERGE in stages \
+                and merged and merged[-1].detail:  # HOM-2125 A3: why automerge did not merge
+            why += ": " + merged[-1].detail
         if action in (Action.ESCALATE, Action.WAIT_OWNER) and any(
                 stage_status(facts, s) == Status.BEHIND for s in stages):
             why = ("gałąź jest w tyle za main, a jej aktualizacja (update-branch) nie dała nowej "
