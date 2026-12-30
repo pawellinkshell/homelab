@@ -890,6 +890,99 @@ exports: [archive/api]
         self.assertFalse(stale.parent.exists())
         self.assertTrue(Path(d, mc.WIRED, "mail/katalog.json").exists())
 
+    RENDER = """import json, sys
+data = json.load(sys.stdin)
+links = "".join(f"{r['unit']} zażółć\\n" for r in data["catalog"]["sections"])
+print(json.dumps({"panel.yaml": links, "dom/panel.yaml": ",".join(data["needs"]) + "\\n"}))
+"""
+
+    def rendered(self, script=RENDER, declared="{script: kod/render.py, files: [panel.yaml, dom/panel.yaml]}", needs=True):
+        """The repo of repo() whose mail unit renders files with its own script (HOM-2151)."""
+        d = self.repo([("MAIL", "needs:\n", f"render: {declared}\nneeds:\n")] if needs else ())
+        if not needs:
+            Path(d, ".ai/modules/archive/module.yaml").write_text(self.ARCHIVE + f"render: {declared}\n", encoding="utf-8")
+        Path(d, ".ai/modules/mail/kod/render.py").write_text(script, encoding="utf-8")
+        return d
+
+    def test_2151_a1_a_declared_rendered_file_stays(self):
+        d = self.rendered()
+        self.assertIn("_spiecie/mail/dom/panel.yaml differs", "\n".join(mc.check(d)))
+        for _ in range(2):   # the second run finds the files already there
+            with unittest.mock.patch.object(mc, "ROOT", d), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(mc.main(["--write"]), 0)
+            self.assertEqual(Path(d, mc.WIRED, "mail/panel.yaml").read_text(encoding="utf-8"), "modules/archive zażółć\n")
+            self.assertTrue(Path(d, mc.WIRED, "mail/dom/panel.yaml").exists())
+        self.assertEqual(mc.check(d), [])
+
+    def test_2151_a_rendered_file_changed_by_hand_is_reported_and_restored(self):
+        d = self.rendered()
+        mc.check(d, write=True)
+        path = Path(d, mc.WIRED, "mail/panel.yaml")
+        path.write_text("by hand\n", encoding="utf-8")
+        self.assertIn("_spiecie/mail/panel.yaml differs", "\n".join(mc.check(d)))
+        self.assertEqual(mc.check(d, write=True), [])
+        self.assertNotIn("by hand", path.read_text(encoding="utf-8"))
+
+    def test_2151_a2_an_undeclared_file_is_reported_and_removed(self):
+        d = self.rendered()
+        mc.check(d, write=True)
+        for rel in ("mail/extra.yaml", "gone/dom/x.yaml"):
+            path = Path(d, mc.WIRED, rel)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("x", encoding="utf-8")
+            self.assertIn(f"_spiecie/{rel} differs", "\n".join(mc.check(d)))
+        self.assertEqual(mc.check(d, write=True), [])
+        self.assertFalse(Path(d, mc.WIRED, "mail/extra.yaml").exists())
+        self.assertFalse(Path(d, mc.WIRED, "gone").exists())
+        self.assertTrue(Path(d, mc.WIRED, "mail/panel.yaml").exists())
+
+    def test_2151_a_folder_may_become_a_file(self):
+        d = self.rendered()
+        old = Path(d, mc.WIRED, "mail/panel.yaml/old.yaml")
+        old.parent.mkdir(parents=True)
+        old.write_text("x", encoding="utf-8")
+        self.assertEqual(mc.check(d, write=True), [])
+        self.assertTrue(old.parent.is_file())
+
+    def test_2151_a_failing_script_changes_no_file_and_its_output_is_not_printed(self):
+        d = self.rendered()
+        mc.check(d, write=True)
+        kept = Path(d, mc.WIRED, "mail/panel.yaml")
+        for script, want in (
+                ("import sys\nprint('s3cret')\nsys.exit('s3cret')\n", "failed (exit 1)"),
+                ("print('s3cret')\n", "must print"),
+                ("import sys\nsys.stdout.buffer.write(b'\\xff')\n", "must print"),
+                ("print('{\"panel.yaml\": \"s3cret\"}')\n", "must print"),
+                ("print('{\"panel.yaml\": \"s3cret\", \"dom/panel.yaml\": 1}')\n", "must print"),
+                ("print('{\"panel.yaml\": \"\", \"dom/panel.yaml\": \"\", \"s3cret\": \"\"}')\n", "must print")):
+            Path(d, ".ai/modules/mail/kod/render.py").write_text(script, encoding="utf-8")
+            found = "\n".join(mc.check(d, write=True))
+            self.assertIn(f".ai/modules/mail/module.yaml: render: kod/render.py {want}", found, script)
+            self.assertNotIn("s3cret", found)
+            self.assertIn("archive", kept.read_text(encoding="utf-8"))
+
+    def test_2151_a_hanging_script_is_stopped(self):
+        d = self.rendered("import time\ntime.sleep(30)\n")
+        with unittest.mock.patch.object(mc, "RENDER_TIMEOUT", 0.5):
+            self.assertIn("render: kod/render.py failed (over 0.5 s)", "\n".join(mc.check(d)))
+
+    def test_2151_wrong_declarations(self):
+        for declared, want in (
+                ("{files: [a.yaml]}", "render"),
+                ("{script: kod/none.py, files: [a.yaml]}", "render.script"),
+                ("{script: ../mail/kod/render.py, files: [a.yaml]}", "render.script"),
+                ("{script: kod/render.py, files: []}", "render.files"),
+                ("{script: kod/render.py, files: [a.yaml, a.yaml]}", "render.files"),
+                ("{script: kod/render.py, files: [a, a/b.yaml]}", "render.files"),
+                ("{script: kod/render.py, files: [../a.yaml]}", "render.files"),
+                ("{script: kod/render.py, files: [.env]}", "render.files"),
+                ("{script: kod/render.py, files: [dom/.x]}", "render.files"),
+                ("{script: kod/render.py, files: [potrzeby.json]}", "render.files"),
+                ("{script: kod/render.py, files: [katalog.json/x]}", "render.files")):
+            with self.subTest(declared):
+                self.assertIn(want, "\n".join(mc.check(self.rendered(declared=declared))))
+        self.assertIn("render needs a non-empty needs", "\n".join(mc.check(self.rendered(needs=False))))
+
     def test_a4_the_repo_has_a_root_wiring(self):
         self.assertEqual(list(miniyaml.loads(source(".ai/domains/wiring.yaml"))), ["bindings"])
 
