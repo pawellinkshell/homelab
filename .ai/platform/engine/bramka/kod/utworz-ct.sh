@@ -41,7 +41,7 @@ pct exec "$CTID" -- rm -rf /root/bramka-setup
 pct exec "$CTID" -- mkdir -p /root/bramka-setup
 pct push "$CTID" ct/setup.sh /root/bramka-setup/setup.sh --perms 0755
 pct push "$CTID" ../../../../infra/compute/docker/kod/instaluj-docker-apt.sh /root/bramka-setup/instaluj-docker-apt.sh --perms 0755
-for f in docker-compose.yml Caddyfile ha_admin.py bramka.service 53bramka-docker; do
+for f in docker-compose.yml Caddyfile zdrowie.caddy strony.caddy ha_admin.py bramka.service 53bramka-docker; do
   pct push "$CTID" "$f" "/root/bramka-setup/$f" --perms 0644
 done
 pct exec "$CTID" -- /root/bramka-setup/setup.sh

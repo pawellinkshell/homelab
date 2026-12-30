@@ -48,6 +48,8 @@ services:
         ipv4_address: 10.205.0.2
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./zdrowie.caddy:/etc/caddy/zdrowie.caddy:ro
+      - ./strony.caddy:/etc/caddy/strony.caddy:ro
       - /var/log/bramka:/logi
     tmpfs:
       - /tmp
