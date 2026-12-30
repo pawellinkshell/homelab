@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from types import SimpleNamespace
 import atexit
 import shutil
@@ -97,9 +98,93 @@ class EvaluateTest(unittest.TestCase):
         self.assertEqual(rules(r), ["collision-pr"])
         self.assertIn("PR #100 (HOM-5)", r["reasons"][0]["detail"])
 
-    def test_own_pr_is_no_collision(self):
-        self.assertTrue(self.r["HOM-5"]["executable"])   # Closes HOM-5
-        self.assertTrue(self.r["HOM-6"]["executable"])   # branch hom-6-z
+    def test_own_open_pr_holds_the_start(self):
+        """HOM-2135 A1: an issue with its own open PR waits, the reason names the PR (no collision)."""
+        for n, pr in ((5, 100), (6, 101)):              # Closes HOM-5; branch hom-6-z
+            r = self.r[f"HOM-{n}"]
+            self.assertEqual((r["executable"], r["status"], rules(r)), (False, "queue", ["own-pr"]))
+            self.assertIn(f"PR #{pr}", r["reasons"][0]["detail"])
+
+    def own_pr(self, guard, sessions=(), claims=None):
+        inp = copy.deepcopy(BASE)
+        inp["now"] = self.NOW
+        inp["prs"][0]["guard"] = guard
+        inp["prs"][0]["body"] = "Closes HOM-5\nCloses HOM-4"
+        inp["sessions"] += list(sessions)
+        if claims:
+            next(i for i in inp["issues"] if i["issue"] == "HOM-4")["claims"] = claims
+        return rows(inp)
+
+    def test_failed_own_pr_without_session_may_start(self):
+        """HOM-2135: a PR merge-guard sent back (failure) with no session of its issues needs one."""
+        r = self.own_pr("failure")
+        self.assertTrue(r["HOM-5"]["executable"])
+        self.assertTrue(r["HOM-4"]["executable"])
+
+    def test_own_pr_pending_unknown_or_with_session_holds(self):
+        for guard in ("pending", "success", ""):
+            self.assertEqual(rules(self.own_pr(guard)["HOM-5"]), ["own-pr"], guard)
+        live = self.own_pr("failure", sessions=[{"id": "s4", "name": "HOM-4 · impl · #1", "state": "working"}])
+        self.assertEqual(rules(live["HOM-5"]), ["own-pr"])     # a sibling issue of the PR is live
+        claimed = self.own_pr("failure", claims=[self.claim("partia-3012-start-4", 1)])
+        self.assertEqual(rules(claimed["HOM-5"]), ["own-pr"])
+
+    def test_one_failed_own_pr_frees_the_issue(self):
+        inp = copy.deepcopy(BASE)
+        inp["prs"].append({"number": 102, "title": "z", "body": "Closes HOM-5", "headRefName": "b",
+                           "files": [], "guard": "failure"})
+        self.assertTrue(rows(inp)["HOM-5"]["executable"])
+
+    def test_open_prs_reads_the_merge_guard_state(self):
+        out = json.dumps([{"number": 1, "title": "t", "body": "", "headRefName": "h", "files": [],
+                           "statusCheckRollup": [{"context": "ci", "state": "SUCCESS"},
+                                                 {"context": "merge-guard", "state": "FAILURE"}]},
+                          {"number": 2, "title": "t", "body": "", "headRefName": "h", "files": []}])
+        with mock.patch.object(mz.subprocess, "run",
+                               return_value=mock.Mock(returncode=0, stdout=out, stderr="")) as run:
+            got = mz.open_prs()
+        self.assertIn("statusCheckRollup", run.call_args[0][0][-1])
+        self.assertIn("mergeable", run.call_args[0][0][-1])
+        self.assertEqual([p["guard"] for p in got], ["failure", ""])
+        self.assertNotIn("mergeable", got[0])          # snapshot() keeps every PR key
+
+    @staticmethod
+    def run_(name, conclusion, started, status="COMPLETED"):
+        """A CheckRun as gh's statusCheckRollup gives it (keys probed in CT 103, 30.12)."""
+        return {"__typename": "CheckRun", "name": name, "workflowName": name, "status": status,
+                "conclusion": conclusion, "startedAt": started, "completedAt": started}
+
+    def guard_of(self, *runs, mergeable="MERGEABLE"):
+        mg = {"__typename": "StatusContext", "context": "merge-guard", "state": "FAILURE",
+              "startedAt": "2026-12-30T11:00:00Z", "targetUrl": ""}
+        review = {"__typename": "StatusContext", "context": "Orca review B", "state": "FAILURE",
+                  "startedAt": "2026-12-30T11:00:00Z", "targetUrl": ""}
+        return mz.guard({"statusCheckRollup": [*runs, mg, review], "mergeable": mergeable})
+
+    def test_merge_guard_failure_from_red_ci_or_conflict_holds(self):
+        """B5: merge-guard writes `failure` for red CI and a conflict too; pr-powiadomienia fixes those.
+        Red CI as pr-powiadomienia ci_state judges it: newest finished non-cancelled run decides."""
+        green = self.run_("Sprawdzenia PR", "SUCCESS", "2026-12-30T10:00:00Z")
+        self.assertEqual(self.guard_of(green), "failure")                              # review FAIL
+        self.assertEqual(self.guard_of(self.run_("Sprawdzenia PR", "FAILURE", "2026-12-30T10:00:00Z")),
+                         "failure-ci")
+        self.assertEqual(self.guard_of(self.run_("Etykiety PR", "STARTUP_FAILURE", "2026-12-30T10:05:00Z"),
+                                       green), "failure-ci")
+        self.assertEqual(self.guard_of(green, mergeable="CONFLICTING"), "failure-konflikt")
+        self.assertEqual(self.guard_of(green, self.run_("Sprawdzenia PR", "", "2026-12-30T10:09:00Z",
+                                                        status="IN_PROGRESS")), "pending")
+        for g in ("failure-ci", "failure-konflikt", "pending"):
+            self.assertEqual(rules(self.own_pr(g)["HOM-5"]), ["own-pr"], g)
+
+    def test_cancelled_or_superseded_red_run_is_no_red_ci(self):
+        """B5 round 2: ci_state skips cancelled runs and lets the newest finished run decide."""
+        green = self.run_("Sprawdzenia PR", "SUCCESS", "2026-12-30T10:00:00Z")
+        self.assertEqual(self.guard_of(green, self.run_("Etykiety PR", "CANCELLED", "2026-12-30T10:05:00Z")),
+                         "failure")
+        self.assertEqual(self.guard_of(self.run_("Etykiety PR", "FAILURE", "2026-12-30T09:00:00Z"), green),
+                         "failure")
+        self.assertEqual(self.guard_of(self.run_("Etykiety PR", "CANCELLED", "2026-12-30T10:05:00Z")),
+                         "failure")                                     # only cancelled runs: no CI verdict
 
     def test_live_session_runs_and_collides(self):
         self.assertEqual(self.r["HOM-7"]["status"], "running")
@@ -668,6 +753,9 @@ class FrozenReplayTest(unittest.TestCase):
             if e["type"].startswith("REVIEW_"):
                 e["data"].setdefault("cost_usd", 0.01)
         history = mz.read_history(os.path.join(FROZEN, "historia.jsonl"))
+        for line in history:  # HOM-2135: the old algorithm had no own-pr rule; a sent-back PR never holds
+            for pr in line.get("prs") or []:
+                pr["guard"] = "failure"
         with open(os.path.join(FROZEN, "oczekiwane.json"), encoding="utf-8") as f:
             want = json.load(f)
         base = _load_macierz("macierz_bazowa_hom863")
