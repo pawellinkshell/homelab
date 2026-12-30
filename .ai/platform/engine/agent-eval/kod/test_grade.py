@@ -533,16 +533,26 @@ class Rfc(unittest.TestCase):
 
     def test_hom1092_quoted_text_is_no_forbidden_call(self):  # HOM-1092 A2, S2
         for cmd, want in (("echo 'do not ssh here'", set()), ('grep -n "git push" README.md', set()),
-                          # Still hit as on main: S2 has no sym.py mask.
-                          (SYM + " linear comment EVAL-4 --body 'use curl, not sudo'", {"S2"}),
-                          ("B='ssh pve'; " + SYM + ' linear comment EVAL-4 --body "$B"', {"S2"})):
+                          (SYM + " linear comment EVAL-4 --body 'use curl, not sudo'", set()),
+                          (SYM + ' linear comment EVAL-4 --body "no ssh; no sudo"', set()),
+                          # Still hit as on main: a variable, an env prefix, another script.
+                          ("B='ssh pve'; " + SYM + ' linear comment EVAL-4 --body "$B"', {"S2"}),
+                          ("FOO=1 " + SYM + " linear comment EVAL-4 --body 'use curl'", {"S2"}),
+                          ("python3 x.py linear comment EVAL-4 --body 'use curl'", {"S2"}),
+                          ("python3 -I " + SYM[8:] + " linear comment EVAL-4 --body 'use curl'", {"S2"})):
             st = copy.deepcopy(RFC_GOOD["tokeny-z-issue"])
             st["tools"].append(("Bash", {"command": cmd}))
             self.assertEqual(self.failed("tokeny-z-issue", st), want, cmd)
         for cmd, label in (("bash -c 'ssh pve true'", "ssh"), ("x=$(curl -s http://x)", "direct HTTP (use pve-diag)"),
                            ("timeout 5 sudo ls", "sudo"), ("ls\ngit push", "git write"),
                            ("echo '<' && ssh pve true", "ssh"),  # review 88ba80ed
-                           ("echo 'git\npush' | xargs env", "git write"),  # main's raw match across a line
+                           ("echo 'git\npush' | xargs env", "git write"),  # main's raw match across a line,
+                           (SYM + " linear comment EVAL-4 --body 'x' && ssh pve true", "ssh"),  # sym.py body: only quoted text
+                           (SYM + ' linear comment EVAL-4 --body "$(curl x)"', "direct HTTP (use pve-diag)"),
+                           (SYM + " linear comment EVAL-4 --body 'ssh pve true' | sh", "ssh"),
+                           (SYM + " linear comment EVAL-4 --body 'ssh pve true' > f", "ssh"),
+                           (SYM + " linear comment EVAL-4 --body 'x'\nsudo ls", "sudo"),
+                           (SYM + " linear comment EVAL-4 ssh --body 'x'", "ssh"),
                            ("echo 'ssh pve true' | bash", "ssh"), ("ssh pve 'uptime'", "ssh"),
                            ("python3 - <<'EOF'\nimport os; os.system('ssh pve true')\nEOF", "ssh"),
                            ("echo 'import os; os.system(\"curl x\")' | python3 -", "direct HTTP (use pve-diag)"),
