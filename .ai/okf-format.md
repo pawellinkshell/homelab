@@ -1,7 +1,7 @@
 ---
 type: Guide
 description: Format of the homelab OKF knowledge cards (OKF v0.3) and the local modular-monolith extensions.
-generated: {by: claude-code/homelab, at: 2026-12-30T23:27:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-30T23:54:39Z}
 ---
 # OKF cards: format (HOM-179, HOM-185, HOM-450, HOM-451, HOM-455)
 
@@ -200,7 +200,7 @@ state:
 
 #### Risk, state, publishing and host commands (HOM-1986)
 
-HOM-1990: `migrates` and the databases with `dump: pre_deploy` reach `moduly.json` of smoke, where `wdroz.py` acts on them; `published.py` of metryki writes `publish` and `tile` into the generated block of `stan.py`; `check_isolation.py` reads `state.owns` and compares `host_ops` with pve-op and `policy.toml`; the remaining fields are read only by the validator. A non-empty `migrates` needs at least one database with `dump: pre_deploy`, `rollback: files+dump`, a stack in CT 101, and `mode: manual` until each of those databases has `restore_tested`. The one exception is `accepted_risk` (it replaces the proof, never the dump), and it does not count for firefly and paperless: the owner wants a real restore there (HOM-1991). `databases: []` of `immich-power-tools` was never checked in its container: read it as unknown, not as none. Each section is optional, only for an owner with a stack; inside a section „yes” means required. An unknown key or bad value stops the generator with the file and field name.
+HOM-1990: `migrates` and the databases with `dump: pre_deploy` reach `moduly.json` of smoke, where `wdroz.py` acts on them; `published.py` of metryki writes `publish` and `tile` into the generated block of `stan.py`; `check_isolation.py` reads `state.owns` and compares `host_ops` with pve-op and `policy.toml` (it also reads `panel.tailnet` and `provides`, HOM-2147); the remaining fields are read only by the validator. A non-empty `migrates` needs at least one database with `dump: pre_deploy`, `rollback: files+dump`, a stack in CT 101, and `mode: manual` until each of those databases has `restore_tested`. The one exception is `accepted_risk` (it replaces the proof, never the dump), and it does not count for firefly and paperless: the owner wants a real restore there (HOM-1991). `databases: []` of `immich-power-tools` was never checked in its container: read it as unknown, not as none. Each section is optional, only for an owner with a stack; inside a section „yes” means required. An unknown key or bad value stops the generator with the file and field name.
 
 | Field | Type | Required | Meaning | Example |
 |---|---|---|---|---|
@@ -273,6 +273,8 @@ host_ops:
 #### Offers, needs and bindings (HOM-2145)
 
 A unit says in its own `module.yaml` what it offers (`provides`), what it needs (`needs`) and how it wants to be shown (`panel`), and must not name another unit (a rule; this script does not check it). The common parent joins the two in a `wiring.yaml`; `module_contracts.py --write` turns the bindings into files. All three keys are optional, and so is `render` (below). Besides the owners above, a unit of `.ai/platform/engine/`, `.ai/infra/compute/`, `.ai/infra/nodes/` or `.ai/infra/updates/` may have a `module.yaml` with only these four keys and `state`; it gives the runners nothing.
+
+**Leaf or parent.** `check_isolation.py` sees names, addresses and paths, not that code knows another product's data model when the address comes from a variable, so review judges this rule (HOM-2147). A module may be a client of a product's standard protocol through a declared need (the Home Assistant websocket, OIDC, the read-only Docker API). Logic on the data of sibling modules belongs to their parent, `.ai/domains/<d>/kod/`.
 
 `provides[]` has `name` and `kind`:
 
