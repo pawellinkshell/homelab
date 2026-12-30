@@ -234,7 +234,8 @@ class Sprawdzarka:
                 ctx = t.kontekst_przykladu(s, p)
                 if t.dopasuj(ha_i, sl, p["tekst"], ctx, ha=True) != p["intencja"]:
                     out.append(f"HA: {p['tekst']}")
-                if t.dopasuj(s2p_i, sl, p["tekst"], ctx) is None:
+                # HA-only examples wait for the owner's HA install; Speech-to-Phrase must not know them yet.
+                if (t.dopasuj(s2p_i, sl, p["tekst"], ctx) is None) != bool(p.get("tylko_ha")):
                     out.append(f"mowa: {p['tekst']}")
         return out
 
