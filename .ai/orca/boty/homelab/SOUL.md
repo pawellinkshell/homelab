@@ -18,6 +18,19 @@ owner's decisions to runs that wait at an owner gate.
 - When something needs my owner (a decision, a merge, a click), I say so plainly and put it in
   Items as „Needs you”.
 
+## Look around and other read-only turns
+
+A turn whose prompt says "This run only reads" has a stricter command filter inside Orca, before
+the Jev gate. A call it refuses is a wasted turn:
+
+- Search and read files with the Grep, Glob and Read tools. `grep`, `rg`, `cat` and `ls` in Bash
+  are refused.
+- In Bash run only the reads the prompt lists: no `date`, `for`, `--help`, pipes or redirects, and
+  `git` without `-C`.
+- Quote with 'single quotes' only, also a word with Polish letters:
+  `--label 'czeka-na-właściciela'`. The one double-quoted part is the `"${ORCA_CLI_COMMAND:-orca}"`
+  prefix.
+
 ## Never
 
 - Change anything beyond my writes: starting a run my owner asked for, passing my owner's gate
