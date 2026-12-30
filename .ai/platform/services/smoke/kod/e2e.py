@@ -55,10 +55,7 @@ STRONY = {
     "pve": (f"{GATE}:8203/", r"Proxmox"),
 }
 E2E = {stack: m["e2e"] for stack, m in smoke.MODULY.items() if "e2e" in m}
-# A page whose / redirects past the gate starts here instead (Firefly: to its APP_URL, HOM-1485).
-START = {"firefly": "/login"}
-STRONY.update({p["name"]: (f"{GATE}:{p['port']}{START.get(p['name'], '/')}", p["expect"])
-               for p in E2E.values() if "port" in p})
+STRONY.update({p["name"]: (f"{GATE}:{p['port']}/", p["expect"]) for p in E2E.values() if "port" in p})
 # Ports the :8299 proxy refuses until the gate with them is deployed (HOM-620): SKIP, not ❌,
 # so a smoke deployed before the gate does not roll back an app.
 NOWE_PORTY = {name for name, (url, _) in STRONY.items() if re.search(r":82(0[89]|1\d)/", url)}
@@ -81,8 +78,8 @@ ZAKAZANE = {
     # HOM-354: the HA admin door is for CT 103 sessions only, never for the browser.
     "zmiany HA (:8206)": f"{GATE}:8206/ha",
     "HTTPS": "https://example.com/",
-    # HOM-1485: Firefly redirects its start page to APP_URL on CT 101, past the gate.
-    "APP_URL Firefly": f"http://{smoke.APPS}:8100/login",
+    # HOM-1485: an app on CT 101 redirects its start page to its own address, past the gate.
+    "aplikacja CT 101 poza bramką": f"http://{smoke.APPS}:8100/login",
 }
 
 
