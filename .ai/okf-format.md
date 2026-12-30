@@ -289,7 +289,7 @@ render: {script: kod/render.py, files: [services.yaml, dom/services.yaml]}
 ```
 
 - `script` is a `.py` file of the unit; `files` are distinct paths below `.ai/domains/_spiecie/<stack>/`, nothing hidden, never one of the four names in the table below.
-- `module_contracts.py` runs the script in the unit's folder, with and without `--write`, once all contracts and bindings are valid. The script reads JSON `{"needs": <content of potrzeby.json>, "catalog": <content of katalog.json>}` from stdin (an empty one is `{}`) and prints one JSON object `{file: text}` with exactly the names in `files`, LF line ends. It writes no file and does not read `_spiecie/`, whose copy may be stale. Standard library only, the same output for the same input, at most 20 seconds.
+- `module_contracts.py` runs the script in the unit's folder, with and without `--write`, once all contracts and bindings are valid and no error was found up to this unit; any error means that no file changes. The script reads JSON `{"needs": <content of potrzeby.json>, "catalog": <content of katalog.json>}` from stdin (an empty one is `{}`) and prints one JSON object `{file: text}` with exactly the names in `files`, LF line ends. It may read the files its `code` needs name. It writes no file and does not read `_spiecie/`, whose copy may be stale. Standard library only, the same output for the same input and files, at most 20 seconds.
 - A script that fails, runs too long or prints anything else is an error, and no file changes. The error never shows what the script printed.
 
 **Bindings.** `wiring.yaml` has a list `bindings` of `{need, offer}`, `{need, offers: [...]}` or `{need, offers: all}` for a collection, and `{need, secret}`.
