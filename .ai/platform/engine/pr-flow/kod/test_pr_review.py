@@ -1945,5 +1945,63 @@ class VerdictRuleTest(unittest.TestCase):
         self.assertEqual(mod.verdict_of(run(3, pass_report(), "verdict.fail->failed", "failed")), "fail")
 
 
+class TaskFileTest(unittest.TestCase):
+    """HOM-1614 A2: `checkout` saves the reviewer's whole prompt as a file, and the prompt names it."""
+
+    WF = PR_REVIEW.parents[5] / ".ai/orca/workflows/pr-review.yaml"
+    TASK = ("PR: #87\nHead: %s\nBase: main\nV: docs | V-row-text\nK: card.md | K-row-text\n\n"
+            "## Kryteria akceptacji\n\n* A1: criterion-text\n" % SHA)
+
+    def setUp(self):
+        try:
+            import yaml  # noqa: F401
+        except ImportError:
+            self.skipTest("PyYAML missing")
+        sys.path.insert(0, str(PR_REVIEW.parents[5] / ".ai/platform/engine/orca/kod"))
+        import silnik
+        self.silnik = silnik
+        self.nodes = {n["id"]: n for n in silnik.load_workflow(str(self.WF))["nodes"]}
+
+    def git(self, *args, cwd):
+        subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
+
+    def run_checkout(self, glowa):
+        tmp = Path(_mkdtemp())
+        origin, work = tmp / "origin", tmp / "work"
+        stub = origin / ".ai/platform/engine/orca/kod/glowa-pr"
+        stub.parent.mkdir(parents=True)
+        stub.write_text(glowa)
+        self.git("init", "-q", "-b", "main", str(origin), cwd=tmp)
+        self.git("add", ".", cwd=origin)
+        self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base", cwd=origin)
+        self.git("clone", "-q", str(origin), str(work), cwd=tmp)
+        runfile = tmp / "run.json"
+        runfile.write_text(json.dumps({"task": self.TASK, "workflowText": self.WF.read_text(encoding="utf-8")}))
+        rc, out = self.silnik.sh(["bash", "-c", self.nodes["checkout"]["command"]], cwd=str(work),
+                                 env=dict(os.environ, ORCA_BASE="main", ORCA_RUN_FILE=str(runfile)))
+        return rc, out, work / ".git" / "orca-zadanie.md"
+
+    def test_checkout_writes_the_rendered_prompt(self):
+        rc, out, f = self.run_checkout("import sys\nsys.exit(0)\n")
+        self.assertEqual(rc, 0, out)
+        text = f.read_text(encoding="utf-8")
+        for part in ("R1 README.md files in Polish", "C1 correctness", "V: docs | V-row-text",
+                     "K: card.md | K-row-text", "A1: criterion-text", "Head: %s" % SHA):
+            self.assertIn(part, text)
+        self.assertNotIn("{{task}}", text)
+
+    def test_failed_checkout_still_fails_the_node(self):
+        rc, out, f = self.run_checkout("import sys\nsys.exit(1)\n")
+        self.assertNotEqual(rc, 0, out)
+
+    def test_prompt_points_to_the_file_in_chunks(self):
+        prompt = " ".join(self.nodes["review-opus"]["prompt"].split())
+        gd = '"$(git rev-parse --git-dir)/orca-zadanie.md"'
+        self.assertIn("wc -c %s" % gd, prompt)
+        self.assertIn("head -c 12000 %s" % gd, prompt)
+        self.assertIn("tail -c +12001 %s | head -c 12000" % gd, prompt)
+        self.assertIn("never your session transcript", prompt)
+
+
 if __name__ == "__main__":
     unittest.main()
