@@ -55,7 +55,7 @@ Dla ASUS-a to samo z `ssh asus`. Poza oknem backupu ASUS-a trzeba obudzić przez
 `manifest.json` obejmuje tylko `pve`, więc kopia na ASUS-ie zostaje ręczna ([HOM-1184](https://linear.app/pawel-linkshell-homelab/issue/HOM-1184)). Odśwież ją poleceniem wyżej (`ssh asus`, w nocnym oknie 01:00–04:47 albo po WoL):
 
 - w pierwszym oknie po merge'u PR-a, który zmienia `update-report`, `update-report.service` albo `update-report.timer`;
-- gdy wiersz „ASUS PVE/PBS” kafelka „Systemy” pokazuje „⚠️ raport nie dotarł mimo włączonego ASUS-a”: `hoststats` widział ASUS-a ponad 2 h po jego ostatnim raporcie, czyli kopia nie wysyła (np. stary adres sprzed HOM-367).
+- gdy wiersz „ASUS PVE/PBS” kafelka „Systemy” pokazuje „⚠️ raport nie dotarł mimo włączonego ASUS-a”: ASUS pracuje ponad 2 h bez raportu (licząc od raportu albo od wybudzenia), czyli kopia nie wysyła (np. stary adres sprzed HOM-367).
 
 Po odświeżeniu ostrzeżenie znika przy następnym raporcie (koniec polecenia pokazuje `raport wysłany: HTTP 200`).
 
