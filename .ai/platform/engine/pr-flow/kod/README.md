@@ -299,8 +299,8 @@ Zawsze Ty, nawet gdy plik pasuje też do klasy A albo B:
 - uprawnienia agentów w CT 104: `.ai/platform/engine/orca/kod/silnik.py`, bo ustala flagi, z którymi startuje każdy `claude -p` (pominięcie pytań o uprawnienia, izolacja recenzenta; [HOM-745](https://linear.app/pawel-linkshell-homelab/issue/HOM-745)). Cała reszta `.ai/platform/engine/orca/kod/` też jest w klasie C (ostatni punkt tej listy),
 - sprawdzenia: `.ai/platform/engine/checks/kod/**` poza testami `test_*.py`,
 - dostęp agenta do hostów i aplikacji: `.ai/platform/services/pve-op/kod/**`, `.ai/platform/engine/claude-gate/kod/**`, `.ai/platform/engine/claude-code/kod/**`, `.ai/platform/engine/bramka/kod/**`, `.ai/platform/engine/zapora-agentow/kod/**`, sejf `.ai/platform/services/vaultwarden/kod/**`,
-- to, co `homelab-repo-sync` instaluje jako root prosto z `main`, bez potoku i wycofania: `.ai/platform/engine/orca/kod/**` (m.in. ustawienia zarządzane Claude Code), bramka Jev `.ai/platform/engine/jev/kod/jev.py` i `gate.py`, `.ai/orca/host-op/**`.
 - skrypt, który działa jako root wewnątrz CT 108 `bramka`, choć leży w komponencie klasy B: `.ai/infra/compute/docker/kod/instaluj-docker-apt.sh` ([HOM-2114](https://linear.app/pawel-linkshell-homelab/issue/HOM-2114)).
+- to, co `homelab-repo-sync` instaluje jako root prosto z `main`, bez potoku i wycofania: `.ai/platform/engine/orca/kod/**` (m.in. ustawienia zarządzane Claude Code), bramka Jev `.ai/platform/engine/jev/kod/jev.py` i `gate.py`, `.ai/orca/host-op/**`.
 
 ### Warunki merge'u
 
