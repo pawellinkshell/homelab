@@ -244,6 +244,34 @@ class UpdateRows(unittest.TestCase):
         self.assertEqual(self.h.level(rows["CT 102 adguard"]), 1)   # counted in the menu badge
         self.assertTrue(rows["CT 103"].startswith("⚪"))   # not in the report: no name, still a row
 
+    def asus_awake(self, *periods):
+        """Write ASUS samples once a minute over each (start, end) period."""
+        con = self.h.db()
+        con.execute("DELETE FROM samples WHERE host='asus'")
+        for start, end in periods:
+            for ts in range(int(start), int(end) + 1, 60):
+                con.execute("INSERT INTO samples (host, ts, temp, battery) VALUES ('asus', ?, 50, 90)", (ts,))
+        con.commit()
+        con.close()
+
+    def test_asus_report_missing_while_awake(self):
+        """HOM-1184: ASUS was up but its report did not arrive (e.g. a stale copy sends elsewhere)."""
+        now = time.time()
+        h = 3600
+        self.h.save_report("pbs", json.dumps({"host": "pbs", "ts": now - 20 * h, "packages": {"count": 0},
+                                              "kernel": {"running": "7.0.14"}, "versions": {}}))
+        last_night = (now - 20 * h - 3 * h, now - 20 * h + 45 * 60)
+        self.asus_awake(last_night, (now - 150 * 60, now))      # up 2.5 h tonight, no report
+        row = dict(self.h.systems_rows())["ASUS PVE/PBS"]
+        self.assertTrue(row.startswith("⚠️ raport nie dotarł mimo włączonego ASUS-a"), row)
+        self.assertEqual(self.h.level(row), 1)
+        self.asus_awake(last_night, (now - 10 * 60, now))       # just woke: boot report still on its way
+        self.assertEqual(dict(self.h.systems_rows())["ASUS PVE/PBS"], "✅ aktualny")
+        self.asus_awake(last_night)                             # daytime silence after a normal night
+        self.assertEqual(dict(self.h.systems_rows())["ASUS PVE/PBS"], "✅ aktualny")
+        self.asus_awake()                                       # no history at all
+        self.assertEqual(dict(self.h.systems_rows())["ASUS PVE/PBS"], "✅ aktualny")
+
     def test_apps(self):
         rows = self.h.apps_rows()
         self.assertEqual([n for n, _ in rows],
