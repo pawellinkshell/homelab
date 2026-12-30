@@ -32,6 +32,8 @@ PRZYCIEMNIJ = [("HassLightSet", {"area": "Sypialnia", "brightness": 30})]
 LAMPKA = [("HassTurnOff", {"name": "lampka", "area": "Kuchnia", "domain": ["light"]})]
 ZNANE = [("HassTurnOn", {"area": "Salon", "domain": ["light"]})]
 OCZYSZCZACZ = [("HassTurnOn", {"name": "oczyszczacz"})]
+# HOM-2134: HassLightSet has no `default` response; two setting slots leave no single response key.
+PODWOJNE = [("HassLightSet", {"area": "Salon", "brightness": 50, "temperature": 3000})]
 
 DZIENNIK = "\n".join([
     wpis("Przygaś światło w sypialni.", PRZYCIEMNIJ, 1),
@@ -53,6 +55,8 @@ DZIENNIK = "\n".join([
          [("HassTurnOn", {"area": "Sypialnia", "domain": ["light"]}), ("GetLiveContext", {})], 1),
     wpis("włącz światło w sypialni i sprawdź jaka jest barwa",
          [("HassTurnOn", {"area": "Sypialnia", "domain": ["light"]}), ("GetLiveContext", {})], 2),
+    wpis("przygaś ciepło w salonie", PODWOJNE, 1),
+    wpis("przygaś ciepło w salonie", PODWOJNE, 2),
     wpis("opowiedz dowcip i zgaś światło", [("HassTurnOff", {"area": "Salon"})], 1),   # single
     "to nie jest json",
 ])
@@ -91,6 +95,7 @@ class TestPrzejecia(unittest.TestCase):
         w = teksty["przygaś światło w sypialni"]
         self.assertEqual(w["zdanie"]["szablony"], ["przygaś światło w {area}"])
         self.assertEqual(w["ha"]["sloty"], {"brightness": 30})
+        self.assertEqual(w["ha"]["odpowiedz"], "brightness")  # HOM-2134: HassLightSet has no `default`
         w = teksty["zgaś lampkę w kuchni"]
         self.assertEqual(w["ha"]["szablony"], ["zgaś lampkę w {area}"])
         self.assertEqual(w["ha"]["sloty"], {"name": "lampka", "domain": "light"})
@@ -105,6 +110,7 @@ class TestPrzejecia(unittest.TestCase):
         self.assertIn("kilka wywołań", powody["zgaś wszystko i włącz radio"])
         self.assertIn("błąd", powody["wyłącz piec"])
         self.assertNotIn("opowiedz dowcip i zgaś światło", powody)
+        self.assertIn("odpowiedzi HA", powody["przygaś ciepło w salonie"])
 
     def test_czynnosc_z_odczytem_do_decyzji_nie_do_slownika(self):
         # HOM-1891: a dictionary entry would keep only the action and drop the question.
@@ -163,7 +169,7 @@ class TestPrzejecia(unittest.TestCase):
                 mock.patch("generuj.wczytaj", side_effect=lambda: copy.deepcopy(self.s)), \
                 mock.patch.object(przejecia, "log") as log:
             przejecia.uruchom(DZIENNIK, proba=False, teraz=TERAZ)
-            zad.assert_called_once_with("2026-W48", 3, 5)
+            zad.assert_called_once_with("2026-W48", 3, 6)
             pr.assert_called_once()
             prz.assert_called_once_with("HOM-999", "https://x/pull/1", True)
             tekst = kom.call_args[0][1]
@@ -175,7 +181,7 @@ class TestPrzejecia(unittest.TestCase):
                 self.assertNotIn("sypialni", c[0][0])
                 self.assertNotIn("kalendarz", c[0][0])
             stan = przejecia.wczytaj_stan(os.path.join(d, "stan.json"))
-            self.assertEqual(len(stan["zgloszone"]), 8)
+            self.assertEqual(len(stan["zgloszone"]), 9)
             # Next run in the same week: nothing new, nothing happens.
             zad.reset_mock(); pr.reset_mock(); kom.reset_mock()
             przejecia.uruchom(DZIENNIK, proba=False, teraz=TERAZ)
