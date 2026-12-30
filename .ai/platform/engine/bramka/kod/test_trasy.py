@@ -13,6 +13,43 @@ import miniyaml  # noqa: E402
 import trasy  # noqa: E402
 
 
+# Every address the gate opens without a credential. A literal list on purpose: an offer that moves or adds one needs a change here (class C).
+HEALTH = {
+    "homepage": "192.168.51.26:3000/",
+    "hoststats": "192.168.51.26:8080/api/summary",
+    "beszel": "192.168.51.26:8160/api/health",
+    "gatus": "192.168.51.26:8170/health",
+    "immich": "192.168.51.12:2283/api/server/ping",
+    "paperless": "192.168.51.12:8000/api/",
+    "firefly": "192.168.51.12:8100/login",
+    "firefly-api": "192.168.51.12:8100/api/v1/about",
+    "poczta": "192.168.51.12:8110/",
+    "jellyfin": "192.168.51.12:8096/health",
+    "navidrome": "192.168.51.12:4533/ping",
+    "spliit": "192.168.51.12:8120/api/health",
+    "pocket-id": "192.168.51.26:1411/healthz",
+    "sso": "192.168.51.26:4180/ping",
+    "pytania": "192.168.51.12:11434/api/tags",
+    "filebrowser": "192.168.51.12:8090/",
+    "wiedza": "192.168.51.12:8175/zdrowie",
+    "wiedza-strona": "192.168.51.12:8175/",
+    "homeassistant": "192.168.51.11:80/manifest.json",
+}
+PAGES = {
+    8208: "192.168.51.12:4533",
+    8209: "192.168.51.12:8096",
+    8210: "192.168.51.12:8110",
+    8211: "192.168.51.26:1411",
+    8212: "192.168.51.12:8175",
+    8213: "192.168.51.12:8100",
+    8214: "192.168.51.12:8120",
+    8215: "192.168.51.12:8150",
+    8216: "192.168.51.12:8090",
+    8217: "192.168.51.12:8001",
+    8218: "192.168.51.27:3000",
+}
+
+
 def row(offer, **fields):
     return {"unit": "modules/x", "offer": offer, "url": "http://192.168.51.12:80", **fields}
 
@@ -29,9 +66,16 @@ class Committed(unittest.TestCase):
             unit = miniyaml.loads((AI / r["unit"] / "module.yaml").read_text(encoding="utf-8"))
             self.assertEqual(unit["smoke"]["e2e"]["port"], port, r["unit"])
 
-    def test_no_route_by_hand_repeats_an_offer(self):
-        by_hand = re.findall(r"^\s*import zdrowie_aplikacji (\S+)", (HERE / "Caddyfile").read_text(encoding="utf-8"), re.M)
-        self.assertEqual(set(by_hand) & {r["offer"] for r in self.catalog["health"]}, set())
+    def test_addresses_are_the_listed_ones(self):
+        files = trasy.render(self.catalog)
+        health = re.findall(r"(?m)^import zdrowie_aplikacji (\S+) (\S+) (\S+)$", files["zdrowie.caddy"])
+        self.assertEqual({name: host + path for name, host, path in health}, HEALTH)
+        pages = re.findall(r"(?m)^:(\d+) \{\n\timport podglad (\S+) #", files["strony.caddy"])
+        self.assertEqual({int(port): host for port, host in pages}, PAGES)
+
+    def test_no_route_by_hand(self):
+        caddy = (HERE / "Caddyfile").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r"(?m)^\s*import zdrowie_aplikacji (\S+)", caddy), [])
 
     def test_shipped_everywhere(self):
         caddy = (HERE / "Caddyfile").read_text(encoding="utf-8")

@@ -107,6 +107,12 @@
    "offer": "wiedza-strona",
    "url": "http://192.168.51.12:8175",
    "health": "http://192.168.51.12:8175/"
+  },
+  {
+   "unit": "modules/homeassistant",
+   "offer": "homeassistant",
+   "url": "http://192.168.51.11:80",
+   "health": "http://192.168.51.11:80/manifest.json"
   }
  ],
  "start-pages": [

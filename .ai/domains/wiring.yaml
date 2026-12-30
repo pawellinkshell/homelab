@@ -24,6 +24,7 @@ bindings:
       - modules/filebrowser/filebrowser
       - modules/wiedza/wiedza
       - modules/wiedza/wiedza-strona
+      - modules/homeassistant/homeassistant
   # The order gives the port: the first is 8208, a new one goes at the end.
   - need: platform/engine/bramka/start-pages
     offers:
