@@ -135,6 +135,14 @@ class Werdykt(unittest.TestCase):
                 self.assertEqual(got, "fail")
                 self.assertTrue(why, "a fail the report does not state prints its reason")
 
+    def test_a2_pr_review_without_an_a_row_fails(self):
+        """The pr-review prompt always demands at least one A<n> row (review 3990b478, A2)."""
+        rows = self.w.ROWS["pr-review"]
+        no_a = MATRIX.replace("| A1 | PASS | a:1 |\n", "") + "VERDICT: pass\n"
+        self.assertEqual(self.v(no_a, rows), ("fail", "missing rows: A<n>"))
+        derived = MATRIX.replace("| A1 |", "| A3 (derived: goal) |") + "VERDICT: pass\n"
+        self.assertEqual(self.v(derived, rows), ("pass", ""))
+
     def test_a1_a_fail_row_is_never_hidden(self):
         """Coordinator's limits on the loosened header (separator optional)."""
         bad = "| C2 | FAIL | x:1 |\n"
