@@ -8,7 +8,7 @@ Card: [poczta](@/card.md); host: [CT 101](okf:infra/compute/docker); long steps:
 
 ## Deploy
 
-- Stack in pve-op `[apps]`; files and the container each one restarts: `kod/manifest.json`. Preview `ssh pve-op app-diff poczta`; install with smoke and rollback: `python3 .ai/platform/services/smoke/kod/wdroz.py poczta`. Never a bare `app-deploy` for a new `webmail` image: it skips the dump.
+- Stack in pve-op `[apps]`; files and the container each one restarts: `kod/manifest.json`. Preview `ssh pve-op app-diff poczta`; install with smoke and rollback: `python3 .ai/platform/services/smoke/kod/wdroz.py poczta`. A bare `app-deploy` skips the dump (Rollback).
 - A `Dockerfile` change (base image, `CLAUDE_CODE_VERSION`) rebuilds the local image, shared by `poczta` and `odsiew` (HOM-1349). Before such a deploy tag the running image in CT 101: `docker tag "$(docker inspect -f {{.Image}} poczta)" homelab/poczta:pre-deploy`.
 - Never touched by a deploy: `.env`, `sekrety/`, `stan/`, `webmail/`, `webmail-haslo` (copied by hand, mode 755). `konfiguruj.sh` goes root-owned to `/usr/local/sbin/poczta-konfiguruj` in CT 101 (owner or the `pve` toggle), never into `/opt/poczta`.
 - Copies: `jev.py` from `.ai/platform/engine/jev/kod/`, `claude_koszty.py` from any path in `COPIES` of `.ai/platform/engine/checks/kod/check_manifests.py`; change one, then copy.
@@ -22,7 +22,7 @@ Card: [poczta](@/card.md); host: [CT 101](okf:infra/compute/docker); long steps:
 
 ## Rollback
 
-- New `webmail` image: `wdroz.py` dumps the Roundcube database first (HOM-2156), so a ❌ waits for the owner, no `app-rollback`. Restore order (consent, untried): stop `webmail`, database aside, copy in, `app-deploy` of the old commit, smoke; „Kolejność dla SQLite” in `.ai/platform/services/nightly-backup/kod/README.md`.
+- New `webmail` image: `wdroz.py` dumps the Roundcube database first (HOM-2156), no `app-rollback` after it: the owner decides. Restore (consent, untried): stop `webmail`, database aside, copy in, `app-deploy` the old commit, smoke; commands: nightly-backup README „Kolejność dla SQLite”.
 - Files: `ssh pve-op app-rollback poczta`. It rebuilds from the previous `Dockerfile` and needs the network; it does not restore the previous image.
 - Image: retag `homelab/poczta:pre-deploy` to `homelab/poczta:local`, `docker compose up -d --no-build poczta odsiew`, then smoke.
 
