@@ -38,9 +38,9 @@ class Katalog(unittest.TestCase):
             self.assertEqual(stosy.katalog("nowy", root=root), "deploy/nowy")
 
     def test_new_roots_in_order(self):
-        # HOM-1670: the four roots of the decision code-next-to-card; modules first, deploy/ last
+        # HOM-1670, HOM-2146 A3: the roots of the decision code-next-to-card and the domains; modules first, deploy/ last
         roots = [".ai/modules/x/kod", ".ai/platform/engine/x/kod", ".ai/platform/services/x/kod",
-                 ".ai/infra/updates/x/kod", ".ai/infra/compute/x/kod", "deploy/x"]
+                 ".ai/infra/updates/x/kod", ".ai/infra/compute/x/kod", ".ai/domains/x/kod", "deploy/x"]
         self.assertEqual([p.format(x="x") for p in stosy.KORZENIE], roots)
         for i, want in enumerate(roots):
             self.assertEqual(stosy.katalog("x", exists=set(roots[i:]).__contains__), want)
@@ -88,6 +88,12 @@ class ZeSciezki(unittest.TestCase):
             self.assertIsNone(f(".ai/%s/lab/card.md" % root))
             self.assertIsNone(f(".ai/%s/lab/kod" % root))
         self.assertIsNone(f(".ai/infra/nodes/lab/kod/x"))
+        # HOM-2146: a stack of a domain and the generated wiring files of a stack
+        self.assertEqual(f(".ai/domains/obieg/kod/docker-compose.yml"), "obieg")
+        self.assertEqual(f(".ai/domains/_spiecie/homepage/config/services.yaml"), "homepage")
+        for p in (".ai/domains/wiring.yaml", ".ai/domains/platform/wiring.yaml", ".ai/domains/_spiecie/homepage",
+                  ".ai/domains/_spiecie/x.json"):
+            self.assertIsNone(f(p), p)
         for p in ("deploy/README.md", "deploy/homepage", ".ai/modules/homepage/card.md",
                   ".ai/modules/homepage/kod", ".ai/modules/homepage/kodx/a", "docs/deploy/x/y",
                   "scripts/smoke/stosy.py", ""):

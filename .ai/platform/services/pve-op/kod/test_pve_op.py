@@ -590,7 +590,7 @@ class CallerIsolation(MainBase):
     """HOM-2011: the caller name of the forced command bound to stacks, components and guests."""
 
     # one call per changing op; each is allowed by the policy lists at night
-    CHANGES = ["app-deploy firefly", "app-rollback firefly", "deploy orca", "deploy-rollback orca",
+    CHANGES = ["app-deploy firefly", "app-rollback firefly", "app-remove-orphan firefly old", "deploy orca", "deploy-rollback orca",
                "run-unit pve update-report.service", "restart 104 caddy.service", "mkdir-app 101 new-app",
                "snapshot 101 x", "apt-upgrade 101", "self-update", "ha-zdania", "asus-poweroff"]
     FIREFLY = """
@@ -603,7 +603,7 @@ whole_ct = []
         super().setUp()
         self.set_mode("enforce")
         self.reached = []  # git-based ops are stubbed: only "did the call get past the check" matters
-        for name in ("app_deploy", "app_rollback", "deploy", "deploy_rollback", "self_update", "ha_zdania"):
+        for name in ("app_deploy", "app_rollback", "app_orphans", "deploy", "deploy_rollback", "self_update", "ha_zdania"):
             patch = mock.patch.object(po, name, side_effect=self.reach)
             patch.start()
             self.addCleanup(patch.stop)
@@ -647,7 +647,8 @@ whole_ct = []
         self.assertIn("firefly", self.log()[-1]["msg"])
         self.assertEqual(self.ssh("app-deploy firefly", "--caller", "firefly")[0], 0)
         self.assertEqual(self.reached, ["app-deploy firefly"])
-        for text in self.CHANGES[2:]:  # nothing outside its stack, whole CT 101 included
+        self.assert_denied("app-remove-orphan paperless old", "--caller", "firefly", why="paperless is not in its stacks")
+        for text in self.CHANGES[3:]:  # nothing outside its stack, whole CT 101 included
             with self.subTest(text=text):
                 self.assert_denied(text, "--caller", "firefly", why="caller firefly")
 
@@ -686,7 +687,7 @@ whole_ct = []
         self.policy(isolation='mode = "trial"')
         for caller, reason in (((), "no valid caller"), (("--caller", "stranger"), "unknown caller stranger"),
                                (("--caller", "firefly"), "caller firefly")):
-            for text in self.CHANGES[2:]:
+            for text in self.CHANGES[3:]:
                 with self.subTest(caller=caller, text=text):
                     rc, _, err = self.ssh(text, *caller)
                     self.assertEqual((rc, err), (0, ""))
@@ -2858,7 +2859,7 @@ class StackDir(DeployBase):
                          f".ai/modules/{name}/kod/update-report.timer": "x\n"})
         with mock.patch.object(po, "fetch_main") as fetch:
             for op in ("deploy", "deploy-diff", "deploy-rollback", "app-deploy", "app-diff",
-                       "app-rollback"):
+                       "app-rollback", "app-orphans"):
                 for name, rc in (("obcy", 3), ("pve-op", 3), ("claude-gate", 3), ("../orca", 2),
                                  ("orca/kod", 2), (".ai", 2), ("orca..", 2), ("Orca", 2)):
                     with self.subTest(op=op, name=name):
@@ -2884,6 +2885,220 @@ class StackDir(DeployBase):
                 with self.subTest(name=name, have=have):
                     self.assertEqual(po.katalog(name, have.__contains__),
                                      stosy.katalog(name, have.__contains__))
+
+
+class WiringFiles(DeployBase):
+    """HOM-2146 A1, A2: generated files of .ai/domains/_spiecie/<stack>/ land beside the stack's own."""
+
+    KOD, WIRING = ".ai/modules/homepage/kod/", ".ai/domains/_spiecie/homepage/"
+    ROOT = "/opt/homepage/"
+
+    def setUp(self):
+        super().setUp()
+        self.dirs[("101", "/opt/homepage")] = "1000"
+
+    def put(self, wiring, own=("docker-compose.yml",), symlinks=()):
+        files = {self.KOD + "manifest.json": {"ct": "101", "files": [ae(s) for s in own]}}
+        files.update({self.KOD + s: f"own {s}\n" for s in own})
+        files.update({self.WIRING + s: text for s, text in wiring.items()})
+        self.commit(files, symlinks)
+
+    def test_a1_wiring_files_are_installed_with_the_stack(self):
+        self.put({"docker-compose.override.yml": "services: {}\n", "potrzeby.json": "[]\n",
+                  "katalog.json": "[]\n", "env.example": "URL=\n", "config/services.yaml": "- A\n"})
+        self.commit({".ai/domains/_spiecie/homepage-x/obcy.json": "{}\n"})  # a longer name is another stack
+        rc, out = self.main("app-deploy", "homepage")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual({p[len(self.ROOT):] for _, p in self.ct},
+                         {"docker-compose.yml", "docker-compose.override.yml", "potrzeby.json",
+                          "katalog.json", "env.example", "config/services.yaml"})
+        self.assertEqual(self.ct[("101", self.ROOT + "docker-compose.override.yml")],
+                         (b"services: {}\n", "0644", "1000"))
+        self.assertIn("nothing to do", self.main("app-deploy", "homepage")[1])
+
+    def test_a1_no_wiring_directory_means_no_extra_files(self):
+        self.put({}, own=("docker-compose.yml", "docker-compose.override.yml"))   # immich ships its own override
+        rc, out = self.main("app-deploy", "homepage")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.ct[("101", self.ROOT + "docker-compose.override.yml")][0],
+                         b"own docker-compose.override.yml\n")
+
+    def test_a1_refusals_are_those_of_stack_files(self):
+        for bad, why in ((".env", "src not allowed"), ("token.json", "secret or hidden"),
+                         ("conf/.hidden", "src not allowed"), ("data/x.json", "data directory"),
+                         ("README.md", "repo-only"), ("manifest.json", "repo-only"),
+                         ("a b.json", "src not allowed")):
+            with self.subTest(bad=bad):
+                self.sh("git", "-C", self.src, "rm", "-rqf", "--ignore-unmatch", self.WIRING)
+                self.put({bad: "x\n"})
+                self.calls.clear()
+                for request in (("app-deploy", "homepage"), ("app-diff", "homepage"),
+                                ("can-i", "app-deploy", "homepage")):
+                    rc, out = self.main(*request)
+                    self.assertEqual(rc, 3, out)
+                    self.assertIn(why, out)
+                self.assertEqual(self.calls, [])
+
+    def test_a1_links_are_refused(self):
+        self.put({"potrzeby.json": "[]\n"}, symlinks=[(self.WIRING + "katalog.json", "potrzeby.json")])
+        rc, out = self.main("app-deploy", "homepage")
+        self.assertEqual(rc, 3, out)
+        self.assertIn("not a regular file", out)
+        self.assertEqual(self.ct, {})
+        self.sh("git", "-C", self.src, "rm", "-rqf", self.WIRING)
+        self.put({}, symlinks=[(self.WIRING.rstrip("/"), "../../modules/homepage/kod")])
+        rc, out = self.main("app-deploy", "homepage")
+        self.assertEqual(rc, 3, out)
+        self.assertIn("not a directory", out)
+        self.assertEqual(self.ct, {})
+
+    def test_a1_pin_rollback_drift_and_sums_know_the_wiring_files(self):
+        self.put({})
+        before = self.sh("git", "-C", self.src, "rev-parse", "HEAD").strip()
+        self.assertEqual(self.main("app-deploy", "homepage")[0], 0)
+        self.put({"potrzeby.json": "[]\n"})
+        self.assertIn("nothing to do", self.main("app-diff", "homepage", before)[1])
+        row = next(r for r in json.loads(self.main("drift", "json")[1])["components"] if r["name"] == "homepage")
+        self.assertEqual(row["files"], ["101:" + self.ROOT + "potrzeby.json"])
+        self.assertIsNotNone(row["oldest"])
+        self.assertRegex(self.main("diag", "101", "sums")[1], r"missing .*/opt/homepage/potrzeby\.json")
+        later = NOON + dt.timedelta(minutes=1)
+        self.assertEqual(self.main("app-deploy", "homepage", now=later)[0], 0)
+        self.assertIn(("101", self.ROOT + "potrzeby.json"), self.ct)
+        self.assertEqual(self.main("app-rollback", "homepage", now=later)[0], 0)
+        self.assertEqual({p for _, p in self.ct}, {self.ROOT + "docker-compose.yml"})
+
+    def test_a2_same_destination_twice_changes_nothing(self):
+        self.put({"docker-compose.override.yml": "services: {}\n"},
+                 own=("docker-compose.yml", "docker-compose.override.yml"))
+        for request in (("app-deploy", "homepage"), ("app-diff", "homepage"), ("can-i", "app-deploy", "homepage")):
+            with self.subTest(request=request):
+                rc, out = self.main(*request)
+                self.assertEqual(rc, 3, out)
+                self.assertIn("dest twice: /opt/homepage/docker-compose.override.yml", out)
+        self.assertEqual(self.calls, [])
+
+    def test_a3_stack_in_a_domain_directory(self):
+        d = ".ai/domains/homepage/kod/"
+        self.commit({d + "manifest.json": {"ct": "101", "files": [ae("docker-compose.yml")]},
+                     d + "docker-compose.yml": "domain\n", "deploy/homepage/manifest.json": self.UR})
+        rc, out = self.main("app-deploy", "homepage")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.ct[("101", self.ROOT + "docker-compose.yml")][0], b"domain\n")
+
+
+class Orphans(DeployBase):
+    """HOM-2146 A4: app-orphans lists, app-remove-orphan removes containers of services gone from compose."""
+
+    ROOT = "/opt/homepage"
+    A, B, C = "a" * 64, "b" * 64, "c" * 64
+
+    def setUp(self):
+        super().setUp()
+        self.dirs[("101", self.ROOT)] = "1000"
+        self.commit({"deploy/homepage/manifest.json": {"ct": "101", "files": [ae("docker-compose.yml")]},
+                     "deploy/homepage/docker-compose.yml": "services: {}\n"})
+        self.services = ["homepage"]
+        self.profiles = {}                       # profile -> its services
+        self.project, self.config = "hp", None   # the project name is not the directory name
+        self.boxes = [(self.A, "homepage", "running"), (self.B, "old", "running")]
+
+    def fake_run(self, argv, timeout, capture=False, env=None, text=True):
+        r = super().fake_run(argv, timeout, capture, env, text)
+        cmd = argv[4:]
+        if argv[:2] != ["pct", "exec"] or r.returncode:
+            return r
+        if cmd[:2] == ["env", "-C"]:
+            sub = cmd[5:]
+            if sub == ["config", "--profiles"]:
+                r.stdout = "".join(p + "\n" for p in self.profiles)
+            elif sub[-3:] == ["config", "--format", "json"]:
+                on = [sub[i + 1] for i, x in enumerate(sub) if x == "--profile"]
+                names = self.services + [s for p in on for s in self.profiles[p]]
+                r.stdout = self.config if self.config is not None else json.dumps(
+                    {"name": self.project, "services": {n: {"environment": {"K": "TAJNE"}} for n in names}})
+        elif cmd[:2] == ["docker", "ps"]:
+            r.stdout = "".join("|".join(b) + "\n" for b in self.boxes)
+        return r
+
+    def docker(self):
+        return [c[5:] for c in self.calls if c[4] == "docker" and c[5] != "ps"]
+
+    def test_a4_removes_only_the_container_of_the_gone_service(self):
+        rc, out = self.main("app-remove-orphan", "homepage", "old")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.docker(), [["stop", self.B], ["rm", self.B]])
+        self.assertNotIn("TAJNE", out)
+        ps = next(c for c in self.calls if c[4:6] == ["docker", "ps"])
+        for label in ("project=hp", "project.working_dir=/opt/homepage", "oneoff=False"):
+            self.assertIn("label=com.docker.compose." + label, ps)
+        self.assertEqual((self.last()["target"], self.last()["decision"]), ("101", "executed"))
+
+    def test_a4_service_in_compose_is_refused(self):
+        self.profiles = {"sso": ["proxy"]}       # not started by default, still in the files
+        self.boxes.append((self.C, "proxy", "exited"))
+        for service in ("homepage", "proxy"):
+            with self.subTest(service=service):
+                rc, out = self.main("app-remove-orphan", "homepage", service)
+                self.assertEqual(rc, 3, out)
+                self.assertIn("is in the compose files", out)
+        rc, out = self.main("app-remove-orphan", "homepage", "nothing")
+        self.assertEqual(rc, 3, out)
+        self.assertEqual(self.docker(), [])
+
+    def test_a4_unreadable_compose_is_refused(self):
+        full = json.dumps({"name": "hp", "services": {"homepage": {}}})
+        cases = [("", None), ("{", None), ("[]", None), ('{"name": "hp", "services": {}}', None),
+                 ('{"services": {"homepage": {}}}', None), ('{"name": "hp"}', None),
+                 (full, "config --profiles"), (full, "config --format json")]
+        for config, failing in cases:
+            for request in (("app-remove-orphan", "homepage", "old"), ("app-orphans", "homepage")):
+                with self.subTest(config=config, failing=failing, request=request):
+                    self.config, self.failing = config, {failing} if failing else set()
+                    rc, out = self.main(*request)
+                    self.assertEqual(rc, 3, out)
+                    self.assertIn("cannot read the compose files", out)
+        self.assertEqual(self.docker(), [])
+
+    def test_a4_unreadable_container_list_is_refused(self):
+        self.boxes = [("not-an-id", "old", "running")]
+        self.assertEqual(self.main("app-remove-orphan", "homepage", "old")[0], 3)
+        self.boxes = [(self.B, "old", "running")]
+        self.failing = {"|{{.State}}"}           # docker ps itself fails
+        self.assertEqual(self.main("app-remove-orphan", "homepage", "old")[0], 3)
+        self.assertEqual(self.docker(), [])
+
+    def test_a4_dry_view_and_shadow_remove_nothing(self):
+        self.boxes.append((self.C, "older", "exited"))
+        rc, out = self.main("app-orphans", "homepage")
+        self.assertEqual(rc, 0, out)
+        self.assertRegex(out, "old +running")
+        self.assertRegex(out, "older +exited")
+        self.assertNotIn(self.A[:12], out)
+        self.assertNotIn("TAJNE", out)
+        with open(po.MODE_FILE, "w") as f:
+            f.write("shadow\n")
+        rc, out = self.main("app-remove-orphan", "homepage", "old")
+        self.assertEqual((rc, self.last()["decision"]), (0, "shadow"), out)
+        self.assertIn(self.B[:12], out)
+        self.assertEqual(self.docker(), [])
+
+    def test_a4_failed_stop_removes_nothing(self):
+        self.failing = {f"docker stop {self.B}"}
+        rc, out = self.main("app-remove-orphan", "homepage", "old")
+        self.assertEqual(rc, 1, out)
+        self.assertEqual(self.docker(), [["stop", self.B]])
+
+    def test_a4_arguments_and_directory(self):
+        for request, want in ((("app-remove-orphan", "homepage"), 2), (("app-orphans", "homepage", "old"), 2),
+                              (("app-remove-orphan", "homepage", "Old!"), 2),
+                              (("app-remove-orphan", "obcy", "old"), 3), (("app-orphans", "obcy"), 3)):
+            with self.subTest(request=request):
+                self.assertEqual(self.main(*request)[0], want)
+        self.assertEqual(self.calls, [])
+        self.links[self.ROOT] = "/srv/x"
+        self.assertEqual(self.main("app-remove-orphan", "homepage", "old")[0], 3)
+        self.assertEqual(self.docker(), [])
 
 
 class HaZdania(DeployBase):

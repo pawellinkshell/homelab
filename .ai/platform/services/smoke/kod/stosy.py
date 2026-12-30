@@ -10,9 +10,12 @@ import re
 # path patterns in order of precedence: the new homes before the old one (D12, HOM-1670);
 # modules first: infra/compute/<x> may share a stack name (langfuse, iphone-kopia) and hold no stack
 KORZENIE = (".ai/modules/{x}/kod", ".ai/platform/engine/{x}/kod", ".ai/platform/services/{x}/kod",
-            ".ai/infra/updates/{x}/kod", ".ai/infra/compute/{x}/kod", "deploy/{x}")
+            ".ai/infra/updates/{x}/kod", ".ai/infra/compute/{x}/kod", ".ai/domains/{x}/kod",
+            "deploy/{x}")
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), *[".."] * 5))
-_SCIEZKA = re.compile(r"^(?:deploy/([^/]+)|\.ai/(?:modules|platform/engine|platform/services|infra/updates|infra/compute)/([^/]+)/kod)/.")
+# the last form: generated wiring files, which app-deploy adds to the stack (HOM-2146)
+_SCIEZKA = re.compile(r"^(?:deploy/([^/]+)|\.ai/(?:modules|platform/engine|platform/services|infra/updates|infra/compute|domains)"
+                      r"/([^/]+)/kod|\.ai/domains/_spiecie/([^/]+))/.")
 
 
 def _real_dir(root, path):
@@ -38,9 +41,9 @@ def manifest(name, exists=None, root=REPO):
 
 
 def stos_z_sciezki(path):
-    """Stack name of a file under deploy/<x>/ or a kod/ root of KORZENIE, else None."""
+    """Stack name of a file under deploy/<x>/, a kod/ root of KORZENIE or domains/_spiecie/<x>/, else None."""
     m = _SCIEZKA.match(path)
-    return (m.group(1) or m.group(2)) if m else None
+    return m.group(m.lastindex) if m else None
 
 
 def stosy(root=REPO):

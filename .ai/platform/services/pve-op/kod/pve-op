@@ -37,10 +37,15 @@ only logs changes):
                                         7-40 hex, only from main's history, HOM-1624) to /opt/<stack>
                                         in the stack's CT (manifest "ct": 101, 109 or 110, owner 1000),
                                         then compose build of the services the changed files
-                                        name in "build", up -d and a state check
+                                        name in "build", up -d and a state check; the files of
+                                        .ai/domains/_spiecie/<stack>/ go to the same place (HOM-2146)
   app-rollback <stack>                  put back the files of the last app-deploy (max 24 h old,
                                         files unchanged since), then build as the deploy did,
                                         compose up -d and a state check
+  app-orphans <stack>                   (read) containers of the stack's compose project whose service
+                                        is no longer in the compose files of /opt/<stack> (HOM-2146)
+  app-remove-orphan <stack> <service>   docker stop + rm of the containers of one such service; a
+                                        service that is in the compose files is refused, volumes stay
   mkdir-app <ct> <name>                 new empty /opt/<name> for the app account (uid 1000)
   asus-poweroff                         power the ASUS off, only when no backup or PBS task runs
   ha-zdania                             the two voice sentence files (glos ha-zdania) from
@@ -104,6 +109,7 @@ CALLER_NAME = re.compile(r"[a-z][a-z0-9-]{0,31}")
 # changing op -> (list in the policy [callers.<name>], plan field looked up in it). An op missing
 # here, also a future one, must be named in the caller's `ops`.
 CALLER_SCOPE = {"app-deploy": ("stacks", "stack"), "app-rollback": ("stacks", "stack"),
+                "app-remove-orphan": ("stacks", "stack"),
                 "deploy": ("components", "component"), "deploy-rollback": ("components", "component"),
                 "run-unit": ("targets", "target"), "restart": ("targets", "target"),
                 "mkdir-app": ("targets", "target"),
@@ -120,9 +126,9 @@ PROTECTED_UNIT = re.compile(             # never started or restarted, even if l
     r"pveproxy|pvestatd|corosync|pve-firewall|pve-guests|proxmox-backup|qmeventd|lxc|lxcfs)"
     r"([.@].*)?")
 VM_OPS = {"snapshot", "diag"}            # VMs (Home Assistant): snapshot and read config only
-# App CT night rule exceptions: a snapshot, one Docker stack (only that stack restarts, HOM-130)
-# and an empty new directory do not interrupt the other apps.
-NIGHT_EXEMPT_OPS = {"snapshot", "app-deploy", "app-rollback", "mkdir-app"}
+# App CT night rule exceptions: a snapshot, one Docker stack (only that stack restarts, HOM-130),
+# a service no stack has any more and an empty new directory do not interrupt the other apps.
+NIGHT_EXEMPT_OPS = {"snapshot", "app-deploy", "app-rollback", "app-remove-orphan", "mkdir-app"}
 MAX_TOKENS = 8
 OPTIONS = {"--since", "--lines"}         # the only tokens allowed to start with "-"
 
@@ -137,9 +143,10 @@ DRIFT_HISTORY = 30                       # commits per file walked by `drift`
 LIMIT = None                             # daily limit from policy, for the summary
 NOW = None                               # request time set by main(), for the summary
 READ_OPS = {"help", "recent", "status", "logs", "deploy-diff", "diag", "app-diff",
-            "self-update-diff", "drift", "gate-decisions"}
+            "self-update-diff", "drift", "gate-decisions", "app-orphans"}
 DEPLOY_OPS = {"deploy", "deploy-diff"}
 APP_OPS = {"app-deploy", "app-diff"}
+ORPHAN_OPS = {"app-orphans", "app-remove-orphan"}
 SELF_OPS = {"self-update", "self-update-diff"}
 # Lane per operation (HOM-126): 0 read, 1 change (closed list), 2 repo deploy (the PR merge is
 # the approval). Lane 3 = everything pve-op refuses: the owner with the claude-gate toggle.
@@ -147,7 +154,7 @@ LANES = {"help": 0, "recent": 0, "status": 0, "logs": 0, "diag": 0, "deploy-diff
          "app-diff": 0, "drift": 0, "run-unit": 1, "restart": 1, "snapshot": 1, "apt-upgrade": 1,
          "mkdir-app": 1, "app-deploy": 1, "app-rollback": 1, "asus-poweroff": 1, "deploy": 2,
          "deploy-rollback": 2, "self-update-diff": 0, "self-update": 2, "gate-decisions": 0,
-         "ha-zdania": 2}
+         "ha-zdania": 2, "app-orphans": 0, "app-remove-orphan": 1}
 TIMEOUTS = {"status": 30, "logs": 30, "run-unit": 900, "restart": 180, "snapshot": 900,
             "apt-upgrade": 1800, "diag": 60, "mkdir-app": 30, "asus-poweroff": 60}
 
@@ -212,6 +219,7 @@ CONFIG_HIDE = re.compile(r"(?i)(#|description:|args:|lxc\.environment[^:]*:|"
 APP_CTS = ("101", "109", "110")  # HOM-519: CT 110 `langfuse`, LLM traces
 APP_TARGET = "apps"                      # plan-time target of app ops: the CT is in the manifest
 APP_ROOT = "/opt/"
+WIRING_DIR = ".ai/domains/_spiecie"      # <stack>/: generated files app-deploy adds to a stack (HOM-2146)
 APP_UID = "1000"                         # the app account (claude) that owns /opt/<stack>
 APP_MANIFEST_KEYS = {"description", "ct", "files"}
 APP_FILE_KEYS = {"src", "mode", "restart", "build"}
@@ -515,6 +523,14 @@ def plan(toks, pol, now):
         nargs(1)
         app_stack(pol, args[0])
         p["stack"] = args[0]
+    elif op in ORPHAN_OPS:
+        nargs(1 if op == "app-orphans" else 2)
+        app_stack(pol, args[0])
+        p["stack"] = args[0]
+        p["service"] = args[1] if len(args) == 2 else None
+        if p["service"] and not SERVICE.fullmatch(p["service"]):
+            raise Usage("service: a compose service name")
+        p["git"] = True                      # the CT comes from the manifest
     elif op == "mkdir-app":
         nargs(2)
         ct, name = args
@@ -552,8 +568,8 @@ def plan(toks, pol, now):
     else:
         raise Deny(f"unknown operation {op!r}")
 
-    if op in APP_OPS or op == "app-rollback":
-        p["target"] = APP_TARGET             # app_deploy/app_rollback log the real CT
+    if op in APP_OPS or op in ORPHAN_OPS or op == "app-rollback":
+        p["target"] = APP_TARGET             # the app_* functions log the real CT
     elif op in ("asus-poweroff", "gate-decisions", *SELF_OPS):
         p["target"] = "pve"                  # the command runs on pve
     elif op == "ha-zdania":
@@ -962,7 +978,8 @@ def blob(commit, path):
 # copy of KORZENIE and katalog() from .ai/platform/services/smoke/kod/stosy.py (one file on the host, no import from
 # the repo); test_a3_parity_with_stosy keeps them equal. No file-system default for `exists` here.
 KORZENIE = (".ai/modules/{x}/kod", ".ai/platform/engine/{x}/kod", ".ai/platform/services/{x}/kod",
-            ".ai/infra/updates/{x}/kod", ".ai/infra/compute/{x}/kod", "deploy/{x}")
+            ".ai/infra/updates/{x}/kod", ".ai/infra/compute/{x}/kod", ".ai/domains/{x}/kod",
+            "deploy/{x}")
 
 
 def katalog(name, exists):
@@ -995,6 +1012,30 @@ def load_manifest(commit, comp):
         raise Deny(f"no {path} in origin/main")
     except ValueError as e:
         raise Deny(f"{path}: invalid JSON ({e})")
+
+
+def app_files(commit, stack, pol):
+    """(ct, files) of a stack at commit: its manifest plus every file of WIRING_DIR/<stack>/, which
+    passes the same refusals (HOM-2146). `path` = the file in the repo."""
+    ct, files = validate_app_manifest(load_manifest(commit, stack), stack, pol)
+    for f in files:
+        f["path"] = f"{stack_dir(commit, stack)}/{f['src']}"
+    wiring = f"{WIRING_DIR}/{stack}"
+    found = git("ls-tree", "-z", commit, "--", wiring)
+    if not found:
+        return ct, files                     # most stacks have no wiring files
+    if not found.startswith("040000 tree "):
+        raise Deny(f"{wiring}: not a directory in origin/main")
+    names = [row.partition("\t")[2][len(wiring) + 1:] for row in
+             git("ls-tree", "-r", "-z", commit, "--", wiring + "/").split("\0") if row]
+    extra = validate_app_manifest({"ct": ct, "files": [{"src": n, "mode": "0644"} for n in names]},
+                                  stack, pol)[1]
+    have = {f["dest"] for f in files}
+    for f in extra:
+        if f["dest"] in have:
+            raise Deny(f"dest twice: {f['dest']} (in the stack and in {wiring}/)")
+        f["path"] = f"{wiring}/{f['src']}"
+    return ct, files + extra
 
 
 def host_path(dest):
@@ -1490,24 +1531,31 @@ def set_built(stack, services, commit):
     os.replace(tmp, built_file())
 
 
-def app_deploy(p, pol, now, entry, mode):
-    """app-diff (read) or app-deploy (shadow: plan only). Returns the exit code."""
-    stack, apply = p["stack"], p["op"] == "app-deploy"
+def check_app_root(ct, stack):
+    """/opt/<stack> is a real directory of the app account, or Deny. Returns its path."""
     root = APP_ROOT + stack
-    commit = pinned(fetch_main(), p.get("pin"))
-    entry["commit"] = commit
-    ct, files = validate_app_manifest(load_manifest(commit, stack), stack, pol)
-    entry["target"] = ct
-    print(f"{stack}: origin/main {commit[:12]}{' (pinned)' if p.get('pin') else ''} -> CT {ct}:{root}")
     r = run(in_guest(ct, ["realpath", "-e", "--", root]), 60, capture=True)
     if r.returncode != 0 or r.stdout.strip() != root:
         raise Deny(f"{root} in CT {ct} does not exist or is a symlink (mkdir-app {ct} {stack})")
     r = run(in_guest(ct, ["stat", "-c", "%u %F", "--", root]), 60, capture=True)
     if r.stdout.strip() != f"{APP_UID} directory":
         raise Deny(f"{root} is not a directory owned by uid {APP_UID}")
+    return root
+
+
+def app_deploy(p, pol, now, entry, mode):
+    """app-diff (read) or app-deploy (shadow: plan only). Returns the exit code."""
+    stack, apply = p["stack"], p["op"] == "app-deploy"
+    root = APP_ROOT + stack
+    commit = pinned(fetch_main(), p.get("pin"))
+    entry["commit"] = commit
+    ct, files = app_files(commit, stack, pol)
+    entry["target"] = ct
+    print(f"{stack}: origin/main {commit[:12]}{' (pinned)' if p.get('pin') else ''} -> CT {ct}:{root}")
+    check_app_root(ct, stack)
     changes = []  # (file, new, old, old_mode)
     for f in files:
-        new = blob(commit, f"{stack_dir(commit, stack)}/{f['src']}")
+        new = blob(commit, f["path"])
         old, old_mode, owner = read_owned(ct, f["dest"])
         state = "new" if old is None else "changed" if old != new else \
             "mode" if old_mode != f["mode"] or owner != APP_UID else "same"
@@ -1584,6 +1632,72 @@ def app_deploy(p, pol, now, entry, mode):
     return finish(entry, 0, "ok")
 
 
+def compose_services(ct, root):
+    """(project name, services) of the compose files in root as compose reads them (override and .env
+    included), with the services of every profile. Deny when that cannot be read. The config holds
+    values of .env, so nothing of it is printed, stderr included."""
+    def read(*args):
+        r = run(app_compose(ct, root, *args), 120, capture=True)
+        if r.returncode != 0:
+            raise Deny(f"cannot read the compose files in {root}: compose config exit {r.returncode}")
+        return r.stdout
+    profiles = read("config", "--profiles").split()
+    if not all(TOKEN.fullmatch(x) for x in profiles):
+        raise Deny(f"cannot read the compose files in {root}: unexpected profile name")
+    try:
+        conf = json.loads(read(*[a for x in profiles for a in ("--profile", x)],
+                               "config", "--format", "json"))
+    except ValueError:
+        conf = None
+    name, services = (conf.get("name"), conf.get("services")) if isinstance(conf, dict) else ("", None)
+    if not isinstance(name, str) or not SERVICE.fullmatch(name) \
+            or not isinstance(services, dict) or not services:
+        raise Deny(f"cannot read the compose files in {root}: no project name or no services")
+    return name, set(services)
+
+
+def app_orphans(p, pol, now, entry, mode):
+    """app-orphans (read) or app-remove-orphan (shadow: list only) (HOM-2146). Containers only, of the
+    stack's own project and directory; never volumes, never a service that compose still has."""
+    stack, service = p["stack"], p["service"]
+    commit = entry["commit"] = fetch_main()
+    ct = entry["target"] = app_files(commit, stack, pol)[0]
+    root = check_app_root(ct, stack)
+    project, services = compose_services(ct, root)
+    if service in services:
+        raise Deny(f"{service} is in the compose files of {root}: not an orphan")
+    label = "com.docker.compose."
+    r = run(in_guest(ct, ["docker", "ps", "-a", "--no-trunc",
+                          "--filter", f"label={label}project={project}",
+                          "--filter", f"label={label}project.working_dir={root}",
+                          "--filter", f"label={label}oneoff=False", "--format",
+                          '{{.ID}}|{{.Label "%sservice"}}|{{.State}}' % label]), 60, capture=True)
+    rows = [x.split("|") for x in (r.stdout or "").splitlines()]
+    if r.returncode != 0 or not all(len(x) == 3 and re.fullmatch("[0-9a-f]{64}", x[0])
+                                    and SERVICE.fullmatch(x[1]) for x in rows):
+        raise Deny(f"cannot read the containers of {stack} in CT {ct}")
+    orphans = [x for x in rows if x[1] not in services and service in (None, x[1])]
+    if service and not orphans:
+        raise Deny(f"no container of the service {service} in the project {project}")
+    print(f"{stack}: CT {ct}:{root}, project {project}, {len(services)} service(s) in the compose files")
+    for cid, name, state in orphans:
+        print(f"  orphan   {name} {state} {cid[:12]}")
+    if not service:
+        return finish(entry, 0, f"{len(orphans)} orphan container(s)")
+    if mode == "shadow":
+        print("shadow: nothing removed")
+        return finish(entry, 0, "shadow", decision="shadow")
+    ids = [x[0] for x in orphans]
+    entry["units"] = [f"remove {service}"]
+    for verb in ("stop", "rm"):
+        r = run(in_guest(ct, ["docker", verb, *ids]), RESTART_TIMEOUT, capture=True)
+        if r.returncode != 0:
+            return finish(entry, 1, f"docker {verb} of {service} failed: {(r.stderr or '').strip()[-200:]}",
+                          decision="executed")
+    return finish(entry, 0, f"removed {len(ids)} container(s) of {service}; volumes and files stay",
+                  decision="executed")
+
+
 def oldest_undeployed(commit, path, have):
     """ISO date of the oldest origin/main commit of path newer than the deployed content.
 
@@ -1651,7 +1765,7 @@ def drift_files(commit, name, kind, pol):
     if kind == "owner":
         return [("pve", [{"path": s, "dest": d, "mode": md} for s, d, md in GATE_FILES])]
     if kind:
-        stack_ct, files = validate_app_manifest(load_manifest(commit, name), name, pol)
+        stack_ct, files = app_files(commit, name, pol)
         return [(stack_ct, files)]
     targets, files = validate_manifest(load_manifest(commit, name), name, pol)
     return [(t, files) for t in targets]
@@ -1936,13 +2050,13 @@ def diag_sums(tname, pol):
     if tname in APP_CTS:
         for stack in pol.get("apps", {}).get("stacks", []):
             try:
-                ct, files = validate_app_manifest(load_manifest(commit, stack), stack, pol)
+                ct, files = app_files(commit, stack, pol)
             except Deny as e:
                 print(f"  invalid  {stack}: {e}")
                 continue
             if ct != tname:
                 continue
-            rows += [(stack, f["dest"], f"{stack_dir(commit, stack)}/{f['src']}") for f in files]
+            rows += [(stack, f["dest"], f["path"]) for f in files]
     if not rows:
         print("  no manifest installs files here")
         return 0
@@ -2112,6 +2226,8 @@ def main(argv=None, now=None):
             return guarded(entry, deploy, p, pol, now, entry, mode)
         if p["op"] in APP_OPS:
             return guarded(entry, app_deploy, p, pol, now, entry, mode)
+        if p["op"] in ORPHAN_OPS:
+            return guarded(entry, app_orphans, p, pol, now, entry, mode)
         if p["op"] in SELF_OPS:
             return guarded(entry, self_update, p, now, entry, mode)
         if p["op"] == "ha-zdania":
@@ -2201,7 +2317,7 @@ def can_i(toks, pol, now, entry):
                                   pol, now if p["op"] == "deploy" else None)
             else:
                 commit = pinned(commit, p.get("pin"))
-                validate_app_manifest(load_manifest(commit, p["stack"]), p["stack"], pol)
+                app_files(commit, p["stack"], pol)
     except Usage as e:
         return finish(entry, 2, f"usage: {e}", summary=False)
     except Busy as e:

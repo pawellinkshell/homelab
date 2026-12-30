@@ -20,6 +20,7 @@
     ".ai/platform/engine/agent-eval/kod/ (HOM-1997) has no deploy twin: the eval key, grader and gates are C (HOM-1360).",
     "HOM-1670: the same holds for kod/ in the other roots of KORZENIE (.ai/platform/engine|services/<name>/kod/,",
     ".ai/infra/updates|compute/<name>/kod/); the C ones are listed at their target unit (.ai/platform/engine/okf/kod/jednostki.json).",
+    "HOM-2146: in .ai/domains/ the kod/ of a domain and _spiecie/<stack>/ (generated wiring files) are B: app-deploy installs them.",
     "HOM-1821: scripts/ is retired (the code lives in kod/ of its unit), so a file there goes to the owner."
   ],
   "wlasciciel": "@pawellinkshell",
@@ -108,6 +109,8 @@
     [null, "/.ai/platform/*/*"],
     ["A", "/.ai/infra/"],
     ["A", "/.ai/platform/"],
+    ["B", "/.ai/domains/_spiecie/"],
+    ["B", "/.ai/domains/*/kod/"],
     ["A", "/.ai/domains/"],
     ["A", "/.ai/modules/iphone-kopia/kod/README.md"],
     [null, "/.ai/modules/*/kod/"],
