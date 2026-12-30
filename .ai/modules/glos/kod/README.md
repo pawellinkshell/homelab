@@ -25,7 +25,7 @@ HomePod nie służy jako mikrofon: jego mikrofon obsługuje tylko Siri, a Siri n
 
 Speech-to-Phrase nie rozumie dowolnej mowy. Zna zdania z szablonów, w które wstawia nazwy z HA: encje **udostępnione dla Assist**, obszary, piętra i ich aliasy. Model trenuje się przy starcie i co godzinę, jeśli w HA coś się zmieniło.
 
-Wbudowany polski zestaw wersji 1.4.3 jest ubogi: „anuluj”, „jaką mamy godzinę”, „jaka jest dzisiejsza data” i „włącz / wyłącz {nazwa}”. Dlatego stos ma własny plik [`zdania/pl/homelab.yaml`](zdania/pl/homelab.yaml): światła w pokoju, wszystkie światła, jasność, rolety, sceny, skrypty, stan urządzenia, temperatura, pogoda, minutniki, muzyka i głośność. Wszystkie zdania powstają ze słownika (niżej) i są sprawdzane testem, więc wbudowany agent HA je rozumie.
+Wbudowany polski zestaw wersji 1.4.3 jest ubogi: „anuluj”, „jaką mamy godzinę”, „jaka jest dzisiejsza data” i „włącz / wyłącz {nazwa}”. Dlatego stos ma własny plik [`zdania/pl/homelab.yaml`](zdania/pl/homelab.yaml): światła w pokoju, wszystkie światła, jasność i barwa, gniazdka i inne urządzenia po nazwie, rolety, pralka i inne AGD, temperatura i wilgotność, okna, muzyka i głośność, minutniki, godzina, data i pogoda. Sceny i wentylatory wypadły ([HOM-1482](https://linear.app/pawel-linkshell-homelab/issue/HOM-1482)): HA nie udostępnia dla Assist żadnej sceny (HOM-503) ani wentylatora, więc takie zdania idą do Claude'a. Wszystkie zdania powstają ze słownika (niżej) i są sprawdzane testem, więc wbudowany agent HA je rozumie.
 
 ### Słownik: jedno źródło (HOM-375)
 
@@ -58,7 +58,7 @@ HA porównuje nazwy dosłownie. Obszar „Salon” pasuje do „włącz światł
 
 ### Zgaś i zapal światło (HOM-371)
 
-Wbudowany polski agent HA zna „włącz / wyłącz”, ale nie „zgaś / zapal”. Takie zdanie trafiało do Claude'a (`pytania`), który nie steruje światłami. Plik [`ha-zdania/pl/homelab.yaml`](ha-zdania/pl/homelab.yaml) uczy agenta HA tych słów (intencje `HassTurnOff` / `HassTurnOn`, domena `light`); te same zdania są w `zdania/pl/homelab.yaml`, żeby Speech-to-Phrase ich nie odrzucił.
+Wbudowany polski agent HA zna „włącz / wyłącz”, ale nie „zgaś / zapal”. Takie zdanie trafiało wtedy do Claude'a (`pytania`). Plik [`ha-zdania/pl/homelab.yaml`](ha-zdania/pl/homelab.yaml) uczy agenta HA tych słów (intencje `HassTurnOff` / `HassTurnOn`, domena `light`); te same zdania są w `zdania/pl/homelab.yaml`, żeby Speech-to-Phrase ich nie odrzucił.
 
 - „Zgaś / zapal światło w kuchni” działa jak „wyłącz / włącz”.
 - „Zgaś / zapal światło” bez pokoju: jeśli urządzenie (satelita) ma obszar, HA go wstawia; telefon nie ma obszaru, więc HA odpowiada pytaniem „W którym pokoju?” (intencja `HomelabPytajOPokoj`, nie zgaduje).
@@ -81,7 +81,7 @@ Pytanie o barwę światła w pokoju (HOM-1552) czyta czujnik „Barwa <pokój>�
 ## Konfiguracja w Home Assistancie (Ty)
 
 1. **Integracje Wyoming:** Ustawienia → Urządzenia i usługi → Dodaj integrację → „Wyoming Protocol”: host `192.168.51.12`, port `10200` (Piper). Drugi raz: port `10300` (Speech-to-Phrase).
-2. **Udostępnienie encji:** Ustawienia → Asystenci głosowi → zakładka „Udostępnij”: światła, przełączniki, rolety, sceny, czujniki temperatury, odtwarzacze. Tylko udostępnione encje trafią do zdań.
+2. **Udostępnienie encji:** Ustawienia → Asystenci głosowi → zakładka „Udostępnij”: światła, przełączniki, rolety, czujniki temperatury, odtwarzacze (scen nie udostępniamy, HOM-503). Tylko udostępnione encje trafią do zdań.
 3. **Potok Assist:** Ustawienia → Asystenci głosowi → Dodaj asystenta: nazwa „Polski (lokalnie)”, język polski, agent rozmowy „Home Assistant”, mowa na tekst „speech-to-phrase”, tekst na mowę „piper”, głos do wyboru po odsłuchu (przycisk ▶ przy głosie): `gosia`, `darkman`, `mc_speech`, `bass` (wysoka jakość). Ustaw jako preferowany.
 4. **HomePod mini jako głośnik:** w aplikacji Dom → ustawienia domu → „Dostęp do głośników i telewizorów” → „Każdy w tej samej sieci”. W HA: Dodaj integrację → „Apple TV” → HomePod „Kitchen”. Test: Narzędzia deweloperskie → Akcje → `tts.speak` (encja `tts.piper`, odtwarzacz HomePoda, wiadomość „Dzień dobry”).
 
@@ -97,8 +97,8 @@ Lista 20 poleceń (w nawiasach przykładowe nazwy: zamień na swoje obszary i ur
 6. Ustaw jasność w (sypialni) na 30 procent
 7. Włącz (lampę stojącą) — nazwa urządzenia
 8. Wyłącz (lampę stojącą)
-9. Aktywuj scenę (nazwa sceny z HA)
-10. Czy (nazwa czujnika drzwi) jest otwarte
+9. Czy pralka pracuje
+10. Czy jest otwarte okno
 11. Jaka jest temperatura w (sypialni)
 12. Ile jest stopni
 13. Jaka jest pogoda
@@ -106,7 +106,7 @@ Lista 20 poleceń (w nawiasach przykładowe nazwy: zamień na swoje obszary i ur
 15. Ile czasu zostało na minutniku
 16. Anuluj minutnik
 17. Ustaw minutnik na 30 sekund
-18. Włącz wentylatory w (salonie)
+18. Jaka jest wilgotność w (łazience)
 19. Zatrzymaj muzykę
 20. Anuluj
 

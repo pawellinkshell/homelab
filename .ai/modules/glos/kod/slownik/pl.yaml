@@ -28,14 +28,7 @@ pokoje:
 # Nazwy urządzeń, jakich HA ma słuchać (nazwa lub alias encji udostępnionej dla Assist). `domena` mówi
 # testowi, jakiego typu jest encja. Zmiana nazwy w HA = zmiana tu.
 urzadzenia:
-  - {nazwa: wentylator sufitowy, domena: fan}
-  - {nazwa: oczyszczacz, domena: switch}
-  - {nazwa: gniazdko biurko, domena: switch}
-  - {nazwa: HomePod, domena: media_player}
-  - {nazwa: kino, domena: scene}
-  - {nazwa: wieczór, domena: scene}
-  - {nazwa: drzwi balkonowe, domena: binary_sensor}
-  - {nazwa: drzwi wejściowe, domena: binary_sensor}
+  - {nazwa: światło adaptacyjne salon, domena: switch}
 
 # Stany encji AGD, które znaczą „pracuje” (reszta = „nie pracuje”).
 stany_pracy: ["on", active, running, run, washing, drying, cooking, heating]
@@ -161,20 +154,8 @@ kategorie:
     przyklady:
       - {tekst: "jaka jest barwa światła w salonie", intencja: HomelabBarwaSwiatla}
 
-  - id: wentylatory
-    tytul: Wentylatory sufitowe
-    zdania:
-      - intencja: Wentylatory
-        szablony:
-          - "(włącz|wyłącz) (wentylatory|wentylator|wiatraki|wiatrak) w {area}"
-          - "ustaw (wentylator|wentylatory) w {area} na {fan_speed} procent"
-    przyklady:
-      - {tekst: "włącz wentylatory w salonie", intencja: HassTurnOn}
-      - {tekst: "wyłącz wentylator w salonie", intencja: HassTurnOff}
-      - {tekst: "ustaw wentylator w salonie na 50 procent", intencja: HassFanSetSpeed}
-
   - id: gniazdka-urzadzenia
-    tytul: Gniazdka, oczyszczacz i inne urządzenia po nazwie
+    tytul: Gniazdka i inne urządzenia po nazwie
     zdania:
       - intencja: UrzadzeniePoNazwie
         szablony:
@@ -185,11 +166,8 @@ kategorie:
           - "(włącz|wyłącz) {name} w {area}"
         kontekst: {domain: [switch, fan, media_player, input_boolean]}
     przyklady:
-      - {tekst: "włącz oczyszczacz", intencja: HassTurnOn, domena: switch}
-      - {tekst: "wyłącz oczyszczacz", intencja: HassTurnOff, domena: switch}
-      - {tekst: "włącz gniazdko biurko", intencja: HassTurnOn, domena: switch}
-      - {tekst: "wyłącz gniazdko biurko", intencja: HassTurnOff, domena: switch}
-      - {tekst: "włącz wentylator sufitowy", intencja: HassTurnOn, domena: fan}
+      - {tekst: "włącz światło adaptacyjne salon", intencja: HassTurnOn, domena: switch}
+      - {tekst: "wyłącz światło adaptacyjne salon", intencja: HassTurnOff, domena: switch}
 
   - id: rolety
     tytul: Rolety (jeśli są w HA)
@@ -250,27 +228,9 @@ kategorie:
         szablony:
           - "czy (jest otwarte okno|są otwarte okna)"
           - "czy (jest otwarte|są otwarte) (okno|okna|drzwi) w {area}"
-      - intencja: DrzwiStan
-        szablony:
-          - "czy {name} (jest|są) (otwarte|zamknięte|otwarty|zamknięty)"
-        kontekst: {domain: [binary_sensor, cover]}
     przyklady:
       - {tekst: "czy jest otwarte okno", intencja: HassGetState}
       - {tekst: "czy są otwarte okna", intencja: HassGetState}
-      - {tekst: "czy drzwi balkonowe są otwarte", intencja: HassGetState, domena: binary_sensor}
-      - {tekst: "czy drzwi wejściowe są zamknięte", intencja: HassGetState, domena: binary_sensor}
-
-  - id: sceny
-    tytul: Sceny
-    zdania:
-      - intencja: Sceny
-        szablony:
-          - "aktywuj scenę {name}"
-          - "scena {name}"
-        kontekst: {domain: scene}
-    przyklady:
-      - {tekst: "aktywuj scenę kino", intencja: HassTurnOn, domena: scene}
-      - {tekst: "scena wieczór", intencja: HassTurnOn, domena: scene}
 
   - id: muzyka
     tytul: Muzyka na HomePodzie
