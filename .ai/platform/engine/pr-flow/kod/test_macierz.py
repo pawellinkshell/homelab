@@ -106,6 +106,43 @@ class EvaluateTest(unittest.TestCase):
         r = self.r["HOM-10"]           # same file as live HOM-7
         self.assertIn("collision-session", rules(r))
 
+    NOW = 1_800_000_000  # epoch s
+
+    def claim(self, key, hours_ago):
+        return {"key": key, "at": mz.iso(self.NOW - hours_ago * 3600)}
+
+    def with_claims(self, n, *claims):
+        inp = copy.deepcopy(BASE)
+        inp["now"] = self.NOW
+        next(i for i in inp["issues"] if i["issue"] == f"HOM-{n}")["claims"] = list(claims)
+        return rows(inp)
+
+    def test_claim_outside_ct103_runs(self):
+        """HOM-2131 A1: a fresh start trace of a session outside CT 103 makes the row running."""
+        for k in ("partia-3012-start-4", "partia-3012-zajete-4", "partia-3012-zajete2-4"):
+            r = self.with_claims(4, self.claim(k, 1))
+            self.assertEqual((r["HOM-4"]["executable"], r["HOM-4"]["status"]), (False, "running"), k)
+            self.assertIn(k, r["HOM-4"]["reasons"][0]["detail"])
+
+    def test_claim_paths_collide_like_a_live_session(self):
+        inp = copy.deepcopy(BASE)
+        inp["now"], inp["sessions"] = self.NOW, []
+        inp["issues"][-2]["claims"] = [self.claim("partia-start-10", 1)]   # HOM-10, same file as HOM-7
+        self.assertIn("collision-session", rules(rows(inp)["HOM-7"]))
+
+    def test_old_or_ended_claim_frees_the_issue(self):
+        """HOM-2131 A2: a trace past the age limit or marked ended no longer blocks."""
+        old = self.with_claims(4, self.claim("partia-3012-start-4", mz.SLAD_H + 1))
+        self.assertTrue(old["HOM-4"]["executable"])
+        ended = self.with_claims(4, self.claim("partia-3012-start-4", 2), self.claim("partia-3012-koniec-4", 1))
+        self.assertTrue(ended["HOM-4"]["executable"])
+        again = self.with_claims(4, self.claim("partia-3012-koniec-4", 2), self.claim("partia-3013-start-4", 1))
+        self.assertFalse(again["HOM-4"]["executable"])
+
+    def test_claim_of_another_issue_or_key_does_not_count(self):
+        for k in ("partia-3012-start-40", "plan-4-p3012", "hom2125-merge", "partia-3012-start-4x"):
+            self.assertTrue(self.with_claims(4, self.claim(k, 1))["HOM-4"]["executable"], k)
+
     def test_retry_limit_counts_runs_once(self):
         r = self.r["HOM-10"]           # r1 twice, r2..r5: 5 runs
         self.assertEqual(r["status"], "blocked")
@@ -650,11 +687,18 @@ class GatherTest(unittest.TestCase):
             "state": {"name": "Todo", "type": "unstarted"}, "labels": {"nodes": [{"name": "b"}, {"name": "a"}]},
             "inverseRelations": {"nodes": [
                 {"type": "blocks", "issue": {"identifier": "HOM-1", "state": {"name": "Done", "type": "completed"}}},
-                {"type": "related", "issue": {"identifier": "HOM-2", "state": {"name": "Todo", "type": "unstarted"}}}]}}],
+                {"type": "related", "issue": {"identifier": "HOM-2", "state": {"name": "Todo", "type": "unstarted"}}}]},
+            "comments": {"nodes": [
+                {"createdAt": "2026-12-30T01:25:00.000Z", "body": "Pracuje sesja.\n\n`agent-key: partia-3012-start-3`"},
+                {"createdAt": "2026-12-30T02:00:00.000Z", "body": "agent-key: a\nagent-key: b-koniec-3"}]}}],
             "pageInfo": {"hasNextPage": False, "endCursor": None}}}
         got = mz.linear_issues(lambda q, v: page)
         self.assertEqual(got[0]["blocked_by"], [{"issue": "HOM-1", "state": "Done", "state_type": "completed"}])
         self.assertEqual(got[0]["labels"], ["a", "b"])
+        # HOM-2131: every agent-key of the recent comments is kept, not only the last comment's
+        self.assertEqual(got[0]["claims"], [{"key": "partia-3012-start-3", "at": "2026-12-30T01:25:00.000Z"},
+                                            {"key": "a", "at": "2026-12-30T02:00:00.000Z"},
+                                            {"key": "b-koniec-3", "at": "2026-12-30T02:00:00.000Z"}])
 
 
 if __name__ == "__main__":
