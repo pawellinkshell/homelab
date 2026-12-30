@@ -365,7 +365,8 @@ def summary_updates():
 # działa w CT 109, więc zajętość / CT 101 to `disk`/`maxdisk` gościa 101 z API PVE (odczyt Lenovo
 # co minutę, ten sam co wykres „Zajętość dysków”). Powyżej progu linia „hosty” w podsumowaniu
 # żółknie; pole dysk_ct101 w /api/summary czyta też smoke (HOM-249, część 2). Pole dysk_ct110
-# (HOM-1006, Langfuse bez retencji) czyta tylko alarm Gatus „CT 110 dysk”.
+# (HOM-1006, Langfuse bez retencji) czyta tylko alarm Gatus „CT 110 dysk”, pole dysk_ct102
+# (HOM-1183, AdGuard zapełnił dysk) tylko alarm „CT 102 dysk”.
 CT101_DISK_WARN, CT101_DISK_CRIT = 85, 95  # %
 
 
@@ -462,6 +463,7 @@ def summary_render(now=None):
         "poczta": f"{DOT[m_lvl]} {plain(mail)}",
         "terminy": f"{DOT[t_lvl]} {plain(terms)}",
         "dysk_ct101": disk,
+        "dysk_ct102": ct_disk("102", now),
         "dysk_ct110": ct_disk("110", now),
         "pamiec_ct101": mem,
         "kopia_stanu": stan_age(now),  # pliki stanu z CT 101 (HOM-367); smoke: wiek < 10 min
