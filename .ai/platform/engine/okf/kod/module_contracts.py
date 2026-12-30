@@ -32,7 +32,7 @@ import stosy  # noqa: E402
 # HOM-1991, owner decision D1 of HOM-1984: here only a restore that really ran allows `auto`.
 RESTORE_PROOF_ONLY = {"firefly", "paperless"}
 OWNER_DIRS = (".ai/modules", ".ai/platform/services")
-# Units that carry only the wiring keys (HOM-2145): nobody's runner data comes from them.
+# Units that carry only the wiring keys and state (HOM-2145): nobody's runner data comes from them.
 CONTRACT_DIRS = (".ai/platform/engine", ".ai/infra/compute", ".ai/infra/nodes", ".ai/infra/updates")
 WIRING_KEYS = ("provides", "needs", "panel")
 DOMAINS = ".ai/domains"
@@ -349,7 +349,7 @@ def _host_ops(errors, where, ops, stack, services):
 
 
 def _provides(errors, root, unit, where, offers, owns):
-    """Valid offers {name: entry} of one unit."""
+    """Offers {name: entry} of one unit whose fields are valid; a wrong path or sample is only reported."""
     out = {}
     for i, e in enumerate(_list(errors, where, offers)):
         at, before = f"{where}[{i}]", len(errors)
@@ -742,7 +742,7 @@ def load_exceptions(root=ROOT):
 
 def _units(root, owners):
     """({unit folder: data}, errors): the owners of load() plus the engine and infra units, which carry
-    only the wiring keys and no runner section (HOM-2145)."""
+    only the wiring keys and state, no runner section (HOM-2145)."""
     units, errors = {owner: top for owner, (_, top) in owners.items()}, []
     for parent in CONTRACT_DIRS:
         d = os.path.join(root, parent)
@@ -810,7 +810,7 @@ def _wiring_path(writer):
 
 
 def _bindings(units, docs, parent, errors):
-    """{(unit, need name): secret location, or [(unit, offer)]} of every valid binding."""
+    """{(unit, need name): secret location, or [(unit, offer)]} of every bound need; a wrong row may leave []."""
     bound = {}
 
     def ref(at, writer, value, key):
@@ -892,7 +892,7 @@ def _bindings(units, docs, parent, errors):
 
 
 def _resolve(root, unit, offer, errors, at):
-    """What a consumer gets of an offer: an address, or a path in the provider's CT."""
+    """What a consumer gets of an offer: an address, a path in the provider's CT, a job's texts or a network."""
     kind, ct = offer["kind"], _ct(root, unit)
     if kind == "job":
         return {k: offer[k] for k in ("command", "schedule")}
@@ -1010,7 +1010,7 @@ def _override(services, networks):
 
 
 def _sync_wired(root, files, write):
-    """Compare WIRED with `files`, or make it equal: a file nobody generates any more goes away."""
+    """Compare WIRED with `files`, or make it equal: with write, a file nobody generates any more goes away."""
     base = Path(root, WIRED)
     have = {p.relative_to(root).as_posix() for p in base.rglob("*") if not p.is_dir()}
     errors = []

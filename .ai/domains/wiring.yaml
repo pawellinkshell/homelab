@@ -1,5 +1,5 @@
-# Root wiring (HOM-2145): bindings between units with no common domain, i.e. between two domains
-# (only offers a domain lists in its `exports`), or with a platform or infra unit.
+# Root wiring (HOM-2145): bindings that no single domain can hold: between two domains (only offers a
+# domain lists in its `exports`, except under `offers: all`), or of or with a unit outside the domains.
 # Format: .ai/okf-format.md, „Offers, needs and bindings”. The result is .ai/domains/_spiecie/, written by
 # .ai/platform/engine/okf/kod/module_contracts.py --write.
 bindings: []

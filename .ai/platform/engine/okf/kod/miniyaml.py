@@ -10,8 +10,9 @@ merge keys (<<: *x, <<: [*x, *y]; keys written in the mapping win), comments.
 Not supported: tags, multi-documents, multi-line quoted scalars, aliases inside
 flow mappings ({a: *x}; flow lists resolve them). Plain scalars resolve as YAML
 1.1 (PyYAML safe_load) does for the common cases: null/~, true/false/yes/no/on/off,
-integers (0755 octal), floats; dates stay strings. Unsupported input raises ValueError
-with "near line N" and never the text, which may be a pasted secret (HOM-2145).
+integers (0755 octal), floats; dates stay strings. What loads() refuses raises
+ValueError with "near line N" and never the text, which may be a pasted secret (HOM-2145);
+it does not notice every unsupported input.
 """
 import copy
 import re

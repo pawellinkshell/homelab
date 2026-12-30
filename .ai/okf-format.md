@@ -1,7 +1,7 @@
 ---
 type: Guide
 description: Format of the homelab OKF knowledge cards (OKF v0.3) and the local modular-monolith extensions.
-generated: {by: claude-code/homelab, at: 2026-12-30T22:19:47Z}
+generated: {by: claude-code/homelab, at: 2026-12-30T22:26:49Z}
 ---
 # OKF cards: format (HOM-179, HOM-185, HOM-450, HOM-451, HOM-455)
 
@@ -262,20 +262,20 @@ host_ops:
 
 #### Offers, needs and bindings (HOM-2145)
 
-A unit says in its own `module.yaml` what it offers (`provides`), what it needs (`needs`) and how it wants to be shown (`panel`), and names no other unit. The common parent joins the two in a `wiring.yaml`; `module_contracts.py --write` turns the bindings into files. All three keys are optional. Besides the owners above, a unit of `.ai/platform/engine/`, `.ai/infra/compute/`, `.ai/infra/nodes/` or `.ai/infra/updates/` may have a `module.yaml` with only these keys and `state`; it gives the runners nothing.
+A unit says in its own `module.yaml` what it offers (`provides`), what it needs (`needs`) and how it wants to be shown (`panel`), and must not name another unit (a rule; this script does not check it). The common parent joins the two in a `wiring.yaml`; `module_contracts.py --write` turns the bindings into files. All three keys are optional. Besides the owners above, a unit of `.ai/platform/engine/`, `.ai/infra/compute/`, `.ai/infra/nodes/` or `.ai/infra/updates/` may have a `module.yaml` with only these keys and `state`; it gives the runners nothing.
 
 `provides[]` has `name` and `kind`:
 
 | Kind | Fields | The consumer gets (a mount only with `services`, else the path) |
 |---|---|---|
 | `url` | `port`, optional `path`, `health` | `http://<address of the unit's CT>:<port><path>` |
-| `folder` | `path` (inside `state.owns`), `mode` (`ro`, `rw`), `format` (one sentence) | the folder as a mount |
+| `folder` | `path` (a folder of `state.owns` or below one), `mode` (`ro`, `rw`), `format` (text, not empty) | the folder as a mount |
 | `file` | `schema`, `path` (`<x>.json`), `max_age`, `sample`, as in `publish` | `/opt/pub/<unit>/<path>`; its folder as a mount |
-| `report` | `path` (a file inside `state.owns`) | its folder as a mount |
+| `report` | `path` (a file in a folder of `state.owns` or below one) | its folder as a mount |
 | `job` | `command`, `schedule` | both texts, only in a collection |
 | `network` | `network` (name of the docker network) | the network as an external one |
 
-A whole `/opt/<stack>` is never offered: it holds `.env`.
+A `folder` offer, or the folder of a `report`, is never a whole `/opt/<stack>`: it holds `.env`.
 
 `needs[]` has `name` and `kind`: `url`, `folder` (+ `mode`), `file` (+ `schema`), `report`, `network`, `secret`, or `collection` (+ `of`: an offer kind except `network`; many offers of one kind). A need with `services` (compose services of the unit) is met in the container, a need without them in code that runs from the repo; `network` requires `services`. A mounted need (`folder`, `file`, `report`, a `collection` of these) has `services` and `target`, the container path, or neither.
 
@@ -284,8 +284,8 @@ A whole `/opt/<stack>` is never offered: it holds `.env`.
 **Bindings.** `wiring.yaml` has a list `bindings` of `{need, offer}`, `{need, offers: [...]}` or `{need, offers: all}` for a collection, and `{need, secret}`.
 
 - In `.ai/domains/<d>/wiring.yaml` a name is `<module>/<name>` of a module in `modules:`. `exports` lists the offers other domains may use.
-- In `.ai/domains/wiring.yaml` a name is `<unit path below .ai>/<name>` (`infra/compute/socket/read`). It holds only bindings that cross a domain border; an offer of a module must be in its domain's `exports`, except under `offers: all`.
-- `secret` is a place, never a value: `{env: NAME}` in the `.env` of the stack for a need with `services`, `{file, key}` otherwise. The validator never prints a wrong one, also when the file does not parse.
+- In `.ai/domains/wiring.yaml` a name is `<unit path below .ai>/<name>` (`infra/compute/socket/read`). It holds what no single domain can bind: needs and offers of different domains, and every need of a unit outside the domains, its secrets too. A row that fits in one domain is an error, and an offer of a module in a domain must be in that domain's `exports`; `offers: all` is free of both rules.
+- `secret` is a place, never a value: `{env: NAME}` in the `.env` of the stack for a need with `services`, `{file, key}` otherwise. The validator never prints the value of `secret`, nor the text of a file that does not parse; it does print other wrong fields and unknown keys.
 - Errors include: an unknown kind, a binding without a matching need or offer, a binding outside the common parent, a need bound twice or not at all, a need with `services` for a folder, file, report or network from another CT (a mount and a docker network stay in one CT), an address of a CT that `CT_IP` does not know.
 
 **Generated files**, `.ai/domains/_spiecie/<stack>/` (`<stack>` = folder name of the consumer; a unit without needs has no folder):
@@ -294,10 +294,10 @@ A whole `/opt/<stack>` is never offered: it holds `.env`.
 |---|---|
 | `docker-compose.override.yml` | needs with `services`: `POTRZEBA_<NAME>_URL`, `POTRZEBA_<NAME>_TOKEN` (`${VAR:?…}` from `.env`), mounts, networks |
 | `env.example` | names of the `.env` variables the override reads (no leading dot: pve-op refuses hidden files) |
-| `potrzeby.json` | needs without `services`: address, or path with the provider's `ct` (any CT; the code reaches it itself), a secret only as `{file, key}` |
-| `katalog.json` | each collection: a list of `{unit, offer, ...}`, a path with the provider's `ct`; a mounted one has no `ct` and lies in `<target>/<unit>-<offer>` |
+| `potrzeby.json` | needs without `services`: address, or path with the provider's `ct` (any CT; the code reaches it itself), a secret as its `file` and `key`; each entry has its `kind` |
+| `katalog.json` | each collection: a list of `{unit, offer, ...}`, a path with the provider's `ct`; a mounted one has no `ct` and lies in `<target>/<unit>-<offer>` (`<unit>` = folder name of the provider) |
 
-Never edit them by hand. Without `--write` the script reports a difference and every file it does not generate; `--write` removes such a file. `_spiecie` and `wiring.yaml` next to the domain folders are no domains: a domain is a folder with `domena.yaml`.
+Never edit them by hand. Once all contracts and bindings are valid, the script without `--write` reports a difference and every file it does not generate; `--write` removes such a file. `_spiecie` and `wiring.yaml` next to the domain folders are no domains: a domain is a folder with `domena.yaml`.
 
 Example (all names invented):
 

@@ -784,6 +784,7 @@ exports: [archive/api]
                 check_okf.domain_modules(root, errors)
             self.assertIn("wiring.yaml: does not parse", errors[0])
             self.assertNotIn("s3", "".join(errors))
+        self.refused("secret: must be {file, key}", ("TOP", "{file: /home/dev/.config/store.env, key: TOKEN}", "{env: A}"))
 
     def test_a1_every_yaml_error_says_near_which_line_and_not_the_text(self):
         for want, text in (("tabs in indentation", "a:\n\ts3cr3t"), ("expected 'key: value'", "a: 1\ns3cr3t"),
@@ -794,7 +795,6 @@ exports: [archive/api]
                            ("unsupported escape", 'a: "\\s3cr3t"\n'), ("merge key needs", "<<: s3cr3t\n")):
             with self.assertRaisesRegex(ValueError, f"^{want}.* near line 2$"):
                 miniyaml.loads(text)
-        self.refused("secret: must be {file, key}", ("TOP", "{file: /home/dev/.config/store.env, key: TOKEN}", "{env: A}"))
 
     def test_a1_contract_fields(self):
         for want, *change in (
