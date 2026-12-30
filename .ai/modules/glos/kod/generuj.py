@@ -46,6 +46,8 @@ def _intents(slownik, klucz):
             blok = {"sentences": [rozwin(s, slownik) for s in w["szablony"]]}
             if w.get("sloty"):
                 blok["slots"] = w["sloty"]
+            if w.get("odpowiedz"):
+                blok["response"] = w["odpowiedz"]
             if w.get("kontekst"):
                 blok["requires_context"] = w["kontekst"]
             intent = w["intencja"] if klucz == "ha" else "Homelab" + w["intencja"]

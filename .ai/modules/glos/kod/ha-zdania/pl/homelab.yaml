@@ -83,17 +83,20 @@ intents:
       slots:
         domain: light
         temperature: 2700
+      response: temperature
     - sentences:
       - ustaw (w|na) {area} zimne światło
       - ustaw zimne światło (w|na) {area}
       slots:
         domain: light
         temperature: 6535
+      response: temperature
     - sentences:
       - ustaw ciepłe światło
       slots:
         domain: light
         temperature: 2700
+      response: temperature
       requires_context:
         area:
           slot: true
@@ -102,6 +105,7 @@ intents:
       slots:
         domain: light
         temperature: 6535
+      response: temperature
       requires_context:
         area:
           slot: true
@@ -144,6 +148,7 @@ intents:
       slots:
         domain: light
         state: 'on'
+      response: which
   HomelabAgd:
     data:
     - sentences:

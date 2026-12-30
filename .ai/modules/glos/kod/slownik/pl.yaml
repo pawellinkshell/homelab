@@ -51,7 +51,8 @@ nastroje:
 # Kategorie. Pola:
 #   tytul       opis kategorii
 #   zdania      szablony dla Speech-to-Phrase: intencja (etykieta), szablony, opcjonalnie kontekst
-#   ha          WŁASNE intencje HA, tylko gdy wbudowany agent czegoś nie zna: intencja, szablony, sloty, kontekst
+#   ha          WŁASNE intencje HA, tylko gdy wbudowany agent czegoś nie zna: intencja, szablony, sloty, kontekst,
+#               odpowiedz (klucz `response` z odpowiedzi HA dla wbudowanej intencji, bez niego `default`)
 #   przyklady   zdania, które muszą działać: tekst, intencja (oczekiwana w HA), opcjonalnie domena
 #               (typ encji dla {name}) i kontekst (np. area: obszar satelity)
 #               tylko_ha: true = zdanie ma na razie tylko stronę HA (test mowy je pomija)
@@ -129,16 +130,20 @@ kategorie:
       - intencja: HassLightSet
         szablony: ["ustaw (w|na) {area} ciepłe światło", "ustaw ciepłe światło (w|na) {area}"]
         sloty: {domain: light, temperature: 2700}
+        odpowiedz: temperature
       - intencja: HassLightSet
         szablony: ["ustaw (w|na) {area} zimne światło", "ustaw zimne światło (w|na) {area}"]
         sloty: {domain: light, temperature: 6535}
+        odpowiedz: temperature
       - intencja: HassLightSet
         szablony: ["ustaw ciepłe światło"]
         sloty: {domain: light, temperature: 2700}
+        odpowiedz: temperature
         kontekst: {area: {slot: true}}
       - intencja: HassLightSet
         szablony: ["ustaw zimne światło"]
         sloty: {domain: light, temperature: 6535}
+        odpowiedz: temperature
         kontekst: {area: {slot: true}}
     przyklady:
       - {tekst: "ustaw w salonie ciepłe światło", intencja: HassLightSet}
@@ -197,6 +202,7 @@ kategorie:
       - intencja: HassGetState
         szablony: ["jakie światła są (włączone|zapalone)"]
         sloty: {domain: light, state: "on"}
+        odpowiedz: which
     przyklady:
       - {tekst: "ustaw nastrój relaks w salonie", intencja: HomelabNastroj, tylko_ha: true}
       - {tekst: "ustaw nastrój relax w salonie", intencja: HomelabNastroj, tylko_ha: true}

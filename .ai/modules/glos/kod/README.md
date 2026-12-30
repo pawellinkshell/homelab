@@ -78,7 +78,7 @@ Kategoria `swiatlo-wiecej` ([HOM-1475](https://linear.app/pawel-linkshell-homela
 - „Włącz / wyłącz światło adaptacyjne w salonie” (`HomelabSwiatloAdaptacyjne`): przełącza `switch.swiatlo_adaptacyjne_<pokój>`;
 - „Jakie światła są włączone” (`HassGetState`, odpowiedź lokalna). Pytanie o „urządzenia” (włączone, pracujące) zostaje dla Claude'a (decyzja A1 w HOM-1476).
 
-Przykłady tych zdań mają w słowniku `tylko_ha: true`: Speech-to-Phrase jeszcze ich nie zna, więc do czasu `ssh pve-op ha-zdania` trafiają do Claude'a jak dotąd. Test sprawdza, że Speech-to-Phrase ich nie rozpoznaje. Szablony dla Speech-to-Phrase dochodzą osobnym PR po kroku właściciela.
+Przykłady tych zdań mają w słowniku `tylko_ha: true`: Speech-to-Phrase jeszcze ich nie zna, więc do czasu `ssh pve-op ha-zdania` trafiają do Claude'a jak dotąd. Test sprawdza, że Speech-to-Phrase ich nie rozpoznaje. Szablony dla Speech-to-Phrase dochodzą osobnym PR po kroku właściciela. Wbudowana intencja HA w kategorii `ha` dostaje `odpowiedz` (klucz `response`), gdy domyślna odpowiedź HA nie pasuje: „jakie światła są włączone” → `which` (wymienia światła), ciepłe i zimne światło → `temperature`; test sprawdza, że taki klucz istnieje w odpowiedziach HA.
 
 ## Wdrożenie (agent)
 
