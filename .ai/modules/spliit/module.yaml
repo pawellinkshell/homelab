@@ -18,3 +18,5 @@ state:
   shared: []
   databases:
     - {service: db, kind: postgres, dump: pre_deploy, restore_tested: null}
+provides:
+  - {name: spliit, kind: url, port: 8120, health: /api/health}

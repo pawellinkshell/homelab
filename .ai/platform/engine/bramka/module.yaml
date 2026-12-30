@@ -1,0 +1,4 @@
+# The routes of the gate that need no credential (HOM-2144); trasy.py turns them into kod/*.caddy.
+needs:
+  - {name: health, kind: collection, of: url}
+  - {name: start-pages, kind: collection, of: url}

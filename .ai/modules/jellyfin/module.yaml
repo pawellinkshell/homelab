@@ -20,3 +20,5 @@ state:
     - /mnt/crucial/media/filmy
   databases:
     - {service: jellyfin, kind: sqlite, dump: none, restore_tested: null}
+provides:
+  - {name: jellyfin, kind: url, port: 8096, health: /health}

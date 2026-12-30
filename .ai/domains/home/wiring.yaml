@@ -10,6 +10,9 @@
 # .ai/domains/README.md, which stay until T7, and from the old service folders' events.yaml (removed in HOM-1457).
 domain: home
 modules: [ezviz-proxy, glos, homeassistant, pytania]
+exports:
+  - pytania/pytania
+  - pytania/claude
 events:
   - name: voice.takeover.recorded
     context: voice

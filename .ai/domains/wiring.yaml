@@ -2,4 +2,44 @@
 # domain lists in its `exports`, except under `offers: all`), or of or with a unit outside the domains.
 # Format: .ai/okf-format.md, „Offers, needs and bindings”. The result is .ai/domains/_spiecie/, written by
 # .ai/platform/engine/okf/kod/module_contracts.py --write.
-bindings: []
+bindings:
+  # Explicit lists, never `offers: all`: a new offer must not open a route of the gate by itself.
+  - need: platform/engine/bramka/health
+    offers:
+      - modules/homepage/homepage
+      - modules/homepage/hoststats
+      - modules/homepage/beszel
+      - modules/homepage/gatus
+      - modules/immich/immich
+      - modules/paperless/paperless
+      - modules/firefly/firefly
+      - modules/firefly/firefly-api
+      - modules/poczta/poczta
+      - modules/jellyfin/jellyfin
+      - modules/navidrome/navidrome
+      - modules/spliit/spliit
+      - modules/pocket-id/pocket-id
+      - modules/pocket-id/sso
+      - modules/pytania/pytania
+      - modules/filebrowser/filebrowser
+      - modules/wiedza/wiedza
+      - modules/wiedza/wiedza-strona
+  # The order gives the port: the first is 8208, a new one goes at the end.
+  - need: platform/engine/bramka/start-pages
+    offers:
+      - modules/navidrome/navidrome
+      - modules/jellyfin/jellyfin
+      - modules/poczta/poczta
+      - modules/pocket-id/pocket-id
+      - modules/wiedza/wiedza
+      - modules/firefly/firefly
+      - modules/spliit/spliit
+      - modules/zdrowie/grafana
+      - modules/filebrowser/filebrowser
+      - modules/immich-power-tools/immich-power-tools
+      - modules/langfuse/langfuse
+  - need: platform/services/vaultwarden/claude-tokens
+    offers:
+      - modules/paperless/terminy
+      - modules/poczta/odsiew
+      - modules/pytania/claude
