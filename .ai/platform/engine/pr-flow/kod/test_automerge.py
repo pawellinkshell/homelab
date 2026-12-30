@@ -203,6 +203,17 @@ class UnitTest(unittest.TestCase):
                                  mod("deploy/pve-op/pve-op")])
         self.assertEqual(mixed, ["class C (owner only): deploy/pve-op/pve-op"])
 
+    def test_wiring_and_domain_code_are_class_b(self):
+        # HOM-2146 A5: these files are deployed live; the wiring source and the cards stay class A
+        for p in (".ai/domains/_spiecie/homepage/docker-compose.override.yml", ".ai/domains/_spiecie/immich/potrzeby.json",
+                  ".ai/domains/papers-and-money/kod/docker-compose.yml", ".ai/domains/papers-and-money/kod/x/app.py"):
+            self.assertEqual(am.classify(p), "B", p)
+        for p in (".ai/domains/wiring.yaml", ".ai/domains/platform/wiring.yaml", ".ai/domains/platform/card.md"):
+            self.assertEqual(am.classify(p), "A", p)
+        for p in (".ai/domains/_spiecie/homepage/CLAUDE.md", ".ai/domains/x/kod/.claude/settings.json",
+                  ".ai/domains/platform/policies/x.md"):
+            self.assertEqual(am.classify(p), "C", p)
+
     def test_docker_install_script_is_class_c(self):
         # HOM-2114: runs as root inside CT bramka, though the docker component is class B
         p = ".ai/infra/compute/docker/kod/instaluj-docker-apt.sh"
@@ -446,6 +457,9 @@ class UnitTest(unittest.TestCase):
         # HOM-1117 T8.0a: a stack in its new home deploys the same way
         h = am.deploy_hint([mod(".ai/modules/firefly/kod/docker-compose.yml"), mod(".ai/modules/smoke/kod/y")])
         self.assertEqual(h, "deploy and verify each: `ssh pve-op app-deploy firefly`, `ssh pve-op deploy smoke`")
+        # HOM-2146: generated wiring files go out with the stack they are for
+        h = am.deploy_hint([mod(".ai/domains/_spiecie/homepage/potrzeby.json"), mod(".ai/domains/firefly/kod/x")])
+        self.assertEqual(h, "deploy and verify each: `ssh pve-op app-deploy firefly`, `ssh pve-op app-deploy homepage`")
 
     def test_removals_and_renames(self):
         # owner 2026-12-20 (HOM-1874): no folder is exempt, also a removed README waits for the owner
