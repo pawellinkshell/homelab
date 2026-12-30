@@ -50,12 +50,20 @@ elif a[0] == "api":
     if os.environ.get("FAKE_STATUS_403"): print("HTTP 403", file=sys.stderr); sys.exit(1)
 else: sys.exit(9)
 """
+# HOM-805: werdykt passes a report with every row of either review all PASS
+ROWS = "R1 R2 R3 R4 R5 R6 R7 R8 C1 C2 C3 C4 K1 K2 K3 B1 B2 B3 B4 B5".split()
+
+
+def pass_report(sha=SHA):
+    return ("PR: #87\nHead: %s\n| # | Criterion | Result | Evidence |\n|---|---|---|---|\n| A1 | x | PASS | f:1 |\n"
+            % sha + "".join("| %s | x | PASS | f:1 |\n" % r for r in ROWS) + "VERDICT: pass")
+
+
 def run_rec(status="done", verdict="done"):
     return [{"id": "run1-0000", "workflow": "pr-review", "status": status, "costUsd": 0.4,
              "task": "PR: #87\nHead: %s\nBase: origin/main\n\n## PR body\nCloses HOM-86\n" % SHA,
-             "steps": [{"id": "review", "status": "done", "outputs": {"runner": "claude", "summary":
-                        "PR: #87\nHead: %s\n| A1 | x | PASS | f:1 |\nVERDICT: pass" % SHA}},
-                       {"id": "verdict", "status": verdict}]}]
+             "steps": [{"id": "review", "status": "done", "outputs": {"runner": "claude", "summary": pass_report()}},
+                       {"id": "verdict", "status": verdict, "outputs": {"output": pass_report()}}]}]
 
 
 OLD = "b" * 40
@@ -75,7 +83,9 @@ def pr_review_module():
 def prior(i, sha, verdict="failed", pr=87, status="failed", api_pr=True):
     r = {"id": "old%d-0000" % i, "workflow": "pr-review", "status": status,
          "createdAt": "2026-11-13T0%d:00:00Z" % i, "task": "PR: #%d\nHead: %s\nBase: origin/main\n" % (pr, sha),
-         "steps": [{"id": "review", "status": "done"}, {"id": "verdict", "status": verdict}],
+         "steps": [{"id": "review", "status": "done"},
+                   {"id": "verdict", "status": verdict,
+                    "outputs": {"output": pass_report(sha) if status == "done" else FAIL_OUT}}],
          "graphState": {"outputs": {"verdict": {"output": FAIL_OUT}}}}
     if api_pr:
         r["prNumber"] = pr
@@ -1271,13 +1281,15 @@ FAKE_ENGINE = r"""import json, os, sys
 a = sys.argv[1:]
 task = a[a.index("--task") + 1]
 end = os.environ.get("FAKE_ORCA_END", "pass")
-answer = "PR: #87\nHead: %s\n| A1 | x | PASS | f:1 |\nVERDICT: %s" % ("a" * 40, end)
+answer = ("PR: #87\nHead: %s\n| # | Result | Evidence |\n|---|---|---|\n" % ("a" * 40) + "".join(
+    "| %s | PASS | f:1 |\n" % r for r in "A1 R1 R2 R3 R4 R5 R6 R7 R8 C1 C2 C3 C4 K1 K2 K3 B1 B2 B3 B4 B5".split())
+    + "VERDICT: %s" % end)
 run = {"id": "0123456789ab", "workflow": a[a.index("--workflow") + 1], "status": "done" if end == "pass" else "failed",
        "task": task, "pr": int(a[a.index("--pr") + 1]), "title": a[a.index("--title") + 1],
        "createdAt": "2026-11-27T00:00:00Z", "costUsd": 0.7,
        "steps": [{"id": "checkout", "status": "done", "outputs": {"output": ""}},
                  {"id": "review-opus", "status": "done", "outputs": {"runner": "claude", "summary": answer}},
-                 {"id": "verdict", "status": "done", "outputs": {"output": "", "exitCode": 0 if end == "pass" else 1}}],
+                 {"id": "verdict", "status": "done", "outputs": {"output": answer, "exitCode": 0 if end == "pass" else 1}}],
        "graphState": {"taken": ["review-opus.done->verdict", "verdict.%s->%s" % (end, "ok" if end == "pass" else "failed")]}}
 open(os.path.join(os.environ["ORCA_RUNS_DIR"], "0123456789ab.json"), "w").write(json.dumps(run))
 open(os.environ["FAKE_DIR"] + "/engine_args.json", "w").write(json.dumps(a))
@@ -1295,7 +1307,9 @@ def orca_run(i, sha, status="failed", summary="VERDICT: fail", workflow="pr-revi
             "createdAt": "2026-11-13T1%d:00:00Z" % i, "costUsd": 0.5,
             "task": "PR: #87\nHead: %s\nBase: origin/main\n" % sha,
             "steps": [{"id": "review-opus", "status": "failed" if limit else "done",
-                       "outputs": {"runner": "claude", "summary": summary}}],
+                       "outputs": {"runner": "claude", "summary": summary}}]
+            + ([] if limit else [{"id": "verdict", "status": "done" if status == "done" else "failed",
+                                  "outputs": {"output": summary}}]),
             "graphState": {"taken": ["review-opus.failed->failed"] if limit
                            else ["review-opus.done->verdict", "verdict.fail->failed"]}}
 
@@ -1319,13 +1333,34 @@ class OrcaReviewTest(unittest.TestCase):
         [z] = ledger(self.tmp / "zdarzenia.jsonl")
         self.assertEqual((z["type"], z["data"]["silnik"]), ("REVIEW_PASS", "orca"))
 
+    def test_a3_verdict_step_fail_on_a_pass_report_names_werdykt_reason(self):
+        """HOM-805 A3: the verdict step failed a report that ends `VERDICT: pass` but lacks C4; the
+        comment is a FAIL that names werdykt's reason. A report that says FAIL itself gets no line."""
+        lacks = pass_report().replace("| C4 | x | PASS | f:1 |\n", "")
+        self.assertNotEqual(lacks, pass_report())
+        for summary, line in ((lacks, "> werdykt: missing rows: C4 (HOM-805)"),
+                              (pass_report().replace("VERDICT: pass", "VERDICT: fail"), None)):
+            with self.subTest(line):
+                run = orca_run(1, SHA, status="failed", summary=summary)
+                self.put([run])
+                r = self.run_pr("--result", run["id"])
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                comment = (self.tmp / "comment").read_text()
+                self.assertIn("Recenzja Orca: FAIL**", comment)
+                if line:
+                    self.assertIn(line, comment)
+                else:
+                    self.assertNotIn("(HOM-805)", comment)
+
     def test_match_in_review_withholds_text_and_keeps_verdict(self):
         """HOM-2029: header, verdict marker and status stay public; the text and its value do not."""
         value = "1 234,56 zł"
         for verdict, rc in (("fail", 1), ("pass", 0)):
             with self.subTest(verdict):
                 run = orca_run(1, SHA, status="failed" if rc else "done",
-                               summary="| C1 | x | %s | f:1 %s |\nVERDICT: %s" % (verdict.upper(), value, verdict))
+                               summary="| # | Criterion | Result | Evidence |\n|---|---|---|---|\n| C1 | x | %s | f:1 %s |\n%s"
+                               "VERDICT: %s" % (verdict.upper(), value, "".join(
+                                   "| %s | x | PASS | f:1 |\n" % k for k in ROWS if k != "C1"), verdict))
                 if rc == 0:
                     run["graphState"]["taken"][-1] = "verdict.pass->ok"
                 self.put([run])
@@ -1334,7 +1369,7 @@ class OrcaReviewTest(unittest.TestCase):
                 comment = (self.tmp / "comment").read_text()
                 self.assertNotIn(value, comment + (self.tmp / "statuses").read_text())
                 self.assertIn("Recenzja Orca: %s**" % verdict.upper(), comment)
-                self.assertIn("Treść wstrzymana (HOM-2029): kwota (wiersz 3)", comment)
+                self.assertIn("Treść wstrzymana (HOM-2029): kwota (wiersz 5)", comment)  # HOM-805: two lines of matrix header above
                 marker = "<!-- orca-pr-review run=%s sha=%s verdict=%s -->" % (run["id"], SHA, verdict)
                 self.assertTrue(comment.rstrip("\n").endswith(marker), comment[-200:])
                 self.assertIn(value, r.stdout)  # the whole text stays with the caller
@@ -1373,7 +1408,7 @@ class OrcaReviewTest(unittest.TestCase):
     def test_orca_merge_only_head_not_counted(self):
         """HOM-1068 A1/A3: the same rule for Orca runs."""
         s, repo = merge_repo(self.tmp)
-        ok = orca_run(5, s["X"], status="done", summary="VERDICT: pass")
+        ok = orca_run(5, s["X"], status="done", summary=pass_report(s["X"]))
         ok["graphState"]["taken"][-1] = "verdict.pass->ok"
         self.put([orca_run(i, "%d" % i * 40) for i in range(1, 5)] + [ok])
         self.env["PR_REVIEW_REPO"] = repo
@@ -1894,6 +1929,20 @@ class VerdictRuleTest(unittest.TestCase):
         run = {"workflow": mod.WORKFLOW, "status": "done",
                "graphState": {"taken": ["verdict.pass->end"]}}
         self.assertEqual((mod.verdict_of(run), seen), ("fail", [run]))
+
+    def test_a3_pr_review_judges_the_report_with_automerge_werdykt(self):
+        """HOM-805 A3: pr-review's verdict is automerge's: a passed walk whose report has a FAIL
+        row is a FAIL (the comment names werdykt's reason); a failed walk stays FAIL."""
+        mod = pr_review_module()
+        def run(i, text, walk="verdict.pass->ok", status="done"):
+            return {"id": "w%d" % i, "workflow": mod.WORKFLOW, "status": status, "graphState": {"taken": [walk]},
+                    "steps": [{"id": "verdict", "status": "done", "outputs": {"output": text}}]}
+        self.assertEqual(mod.verdict_of(run(1, pass_report())), "pass")
+        bad = run(2, pass_report().replace("| C4 | x | PASS |", "| C4 | x | FAIL |"))
+        self.assertEqual(mod.verdict_of(bad), "fail")
+        self.assertEqual(mod.report_reason(bad), mod.automerge().report_reason(bad))
+        self.assertIn("row C4 is FAIL", mod.report_reason(bad))
+        self.assertEqual(mod.verdict_of(run(3, pass_report(), "verdict.fail->failed", "failed")), "fail")
 
 
 if __name__ == "__main__":

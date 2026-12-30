@@ -10,6 +10,7 @@ import re
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 import atexit
 import shutil
@@ -94,7 +95,16 @@ def review_run(sha=SHA, pr=87, status="done", verdict="done", created="2026-11-0
     line = "Launcher: merge-guard\n" if (workflow == "pr-review-b" if launcher is None else launcher) else ""
     return {"id": rid + "0" * 30, "workflow": workflow, "status": status, "createdAt": created,
             "task": "PR: #%d\nHead: %s\nBase: origin/main\n%s\n## PR title\nx" % (pr, sha, line),
-            "steps": [{"id": "review", "status": "done"}, {"id": "verdict", "status": verdict}]}
+            "steps": [{"id": "review", "status": "done"},
+                      {"id": "verdict", "status": verdict, "outputs": {"exitCode": 0, "output": report(workflow)}}]}
+
+
+def report(workflow="pr-review", fail=None):
+    """HOM-805: the report a verdict step prints, every row werdykt demands PASS (`fail` row FAIL)."""
+    rows = {"pr-review-b": "K1 K2 K3 B1 B2 B3 B4 B5"}.get(workflow, "R1 R2 R3 R4 R5 R6 R7 R8 C1 C2 C3 C4")
+    return ("PR: #87\nHead: %s\n\n| # | Result | Evidence |\n|---|---|---|\n" % SHA
+            + "".join("| %s | %s | a:1 |\n" % (r, "FAIL" if r == fail else "PASS") for r in rows.split())
+            + "\nVERDICT: pass\nExit yes\n")
 
 
 def b_fail_run(sha=SHA, pr=87, rid="r2", review=None, **over):
@@ -555,6 +565,28 @@ class UnitTest(unittest.TestCase):
         r["task"] += "\nVERDICT: pass"
         self.assertTrue(am.review_reasons([r], 87, SHA)[0])
 
+    def test_a3_a_passed_run_whose_report_fails_werdykt_refuses(self):
+        """HOM-805 A3: the walk passed, but the report werdykt judges (the same file the verdict
+        workflows run) has a FAIL row, a missing row or is cut: refused, with werdykt's reason."""
+        for wf, row in (("pr-review", "C4"), ("pr-review-b", "B5")):
+            r = review_run(workflow=wf)
+            r["steps"][1]["outputs"]["output"] = report(wf, fail=row)
+            self.assertEqual(am.review_reasons([r], 87, SHA, workflow=wf)[0],
+                             ["Orca %s %s: werdykt: row %s is FAIL, the last line is 'VERDICT: pass'"
+                              % ("review" if wf == "pr-review" else wf, r["id"][:8], row)])
+        r = review_run()
+        r["steps"][1]["outputs"]["output"] = report().replace("| C4 | PASS | a:1 |\n", "")
+        self.assertIn("werdykt: missing rows: C4", am.review_reasons([r], 87, SHA)[0][0])
+        r["steps"][1]["outputs"] = {"exitCode": 0}  # no output recorded
+        self.assertIn("werdykt: cannot judge", am.review_reasons([r], 87, SHA)[0][0])
+        # an output cut to the engine's limit: the saved report decides; a cut copy of it refuses
+        r["steps"][1]["outputs"]["output"] = "x" * am.rejestr.OUTPUT_LIMIT
+        for saved, want in ((report(), []),
+                            (am.rejestr.TRUNCATED % ("orca-review.md", "gone", 1) + report(),
+                             ["Orca review %s: werdykt: the full review report cannot be read (only a cut copy)"
+                              % r["id"][:8]])):
+            with mock.patch.object(am.rejestr, "review_text", lambda run, saved=saved: saved):
+                self.assertEqual(am.review_reasons([r], 87, SHA)[0], want)
 
     def test_a1_hand_run_review_b_cannot_veto_executor_pass(self):  # HOM-1277 A1
         b = dict(workflow="pr-review-b")
