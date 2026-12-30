@@ -313,7 +313,8 @@ def owner_line(row, conflicted=False):
                 "(HOM-1011), albo dopisz w CT 103 do `/etc/homelab/merge-guard-rundy` "
                 "linię `%s %d %s` (jedna runda więcej)%s, albo zamknij PR"
                 % (_rounds(row), row.get("pr") or "<PR>", needed, issue or "HOM-n", hint))
-    if "scalenie" in (row.get("stages") or []):
+    # HOM-2125 A3: class A/B reaches the owner on `scalenie` only when automerge did not merge
+    if "scalenie" in (row.get("stages") or []) and not merges_itself(row):
         return "wszystkie bramy zaliczone: PR gotowy do scalenia przez właściciela"
     return "eskalacja (%s): %s" % (", ".join(row.get("stages") or []) or "-", row.get("reason") or "")
 
