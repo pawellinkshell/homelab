@@ -41,6 +41,8 @@ URL = os.environ.get("TERMINY_PAPERLESS_URL", "http://webserver:8000")
 TOKEN_PLIK = os.environ.get("TERMINY_TOKEN_PLIK", "/sekrety/token")
 STAN = os.environ.get("TERMINY_STAN", "/stan")
 PUB_DIR = os.environ.get("TERMINY_PUB", "/pub")   # published summary (HOM-1994): this module's folder only
+SECTION_FILE = "raport/terminy.json"   # under STAN; a folder of its own, because the whole folder is offered
+SECTION_MAX_AGE = 26 * 3600   # s; an older section (service down for a day) is not current
 CO_ILE = int(os.environ.get("TERMINY_CO_ILE", "600"))   # s between passes
 WERSJA_REGUL = 2     # raise after a rule change: documents without Termin are read again
                      # (2: HOM-166 tags do-claude, so every document is read once more)
@@ -596,6 +598,7 @@ def krok(now=None, api=api):
         s.update({"blad": f"{type(e).__name__}: {str(e)[:160]}", "blad_ts": now, "co_ile": CO_ILE})
     zapisz_json(path, s)
     publish(s)
+    write_section(s)
     return s
 
 
@@ -640,6 +643,25 @@ def publish(s):
         zapisz_json(os.path.join(PUB_DIR, "summary.json"), summary(s))
     except Exception as e:
         print(f"summary.json: BŁĄD {type(e).__name__}", flush=True)
+
+
+def report_section(s):
+    """The deadlines as a section of a daily report: the offer `terminy` in module.yaml. The time is that of
+    the last successful pass, so a reader can tell an old section. Whoever shows it knows only these fields."""
+    lines = s.get("raport") or []
+    return {"schema": 1, "ts": s.get("ts") or 0, "max_age": SECTION_MAX_AGE, "title": "Terminy z dokumentów",
+            "lines": lines, "headers": [x for x in lines if x.startswith(("⏰", "📅"))],
+            "count": len(s.get("po_terminie") or []), "alert": "dokumenty po terminie"}
+
+
+def write_section(s):
+    """Like publish(): a failure is only logged, the section then ages."""
+    try:
+        path = os.path.join(STAN, SECTION_FILE)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        zapisz_json(path, report_section(s))
+    except Exception as e:
+        print(f"{SECTION_FILE}: BŁĄD {type(e).__name__}", flush=True)
 
 
 def daty(docs, now, api):
@@ -690,6 +712,7 @@ def main(argv):
         print(json.dumps({k: s.get(k) for k in ("dokumenty", "z_terminem", "nowe", "blad")}, ensure_ascii=False))
         return 1 if s.get("blad") else 0
     elif cmd == "loop":
+        write_section(wczytaj_json(os.path.join(STAN, STAN_PLIK)) or {})   # the folder exists before the first pass ends
         while True:
             s = krok()
             print(f"dokumenty {s.get('dokumenty')}, z terminem {s.get('z_terminem')}, "

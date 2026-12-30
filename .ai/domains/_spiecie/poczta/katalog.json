@@ -1,0 +1,19 @@
+{
+ "sekcje-raportu": [
+  {
+   "unit": "modules/paperless",
+   "offer": "terminy",
+   "path": "/sekcje/paperless-terminy/terminy.json"
+  },
+  {
+   "unit": "modules/firefly",
+   "offer": "dokumenty",
+   "path": "/sekcje/firefly-dokumenty/dokumenty.json"
+  },
+  {
+   "unit": "modules/firefly",
+   "offer": "uzgodnienie",
+   "path": "/sekcje/firefly-uzgodnienie/uzgodnienie.json"
+  }
+ ]
+}

@@ -89,38 +89,36 @@ class raport_poczty extends rcube_plugin
             $h .= '<p>Nie znaleziono tej wiadomości w archiwum (zmieniła folder albo nie ma '
                 . 'nagłówka Message-ID). Wyszukaj ją w poczcie po temacie.</p>';
         }
-        if (!empty($d['terminy']) && is_array($d['terminy'])) {
-            $h .= '<h2>Terminy z dokumentów</h2><ul>';
-            foreach ($d['terminy'] as $linia) {
-                $h .= '<li class="t">' . self::q($linia) . '</li>';
+        // ready sections of other modules (odsiew.py sekcje_modulow()): a list, or a folded list with links
+        foreach ((is_array($d['moduly'] ?? null) ? $d['moduly'] : []) as $m) {
+            $tytul = self::q($m['tytul'] ?? '');
+            if (!empty($m['linie']) && is_array($m['linie'])) {
+                $h .= '<h2>' . $tytul . '</h2><ul>';
+                foreach ($m['linie'] as $linia) {
+                    $h .= '<li class="t">' . self::q($linia) . '</li>';
+                }
+                $h .= '</ul>';
             }
-            $h .= '</ul>';
-        }
-        // mail documents Firefly could not link by itself (HOM-217), folded; links checked again
-        $dok = is_array($d['dokumenty_firefly'] ?? null) ? $d['dokumenty_firefly'] : [];
-        if ((int) ($dok['liczba'] ?? 0) > 0) {
-            $pozycje = is_array($dok['pozycje'] ?? null) ? $dok['pozycje'] : [];
-            $h .= '<details><summary><b>🧾 Dokumenty z poczty do decyzji w Firefly ('
-                . (int) $dok['liczba'] . ')</b></summary><ul>';
+            $pozycje = is_array($m['pozycje'] ?? null) ? $m['pozycje'] : [];
+            if (!$pozycje) {
+                continue;
+            }
+            $h .= '<details><summary><b>' . $tytul . ' (' . (int) ($m['liczba'] ?? 0) . ')</b></summary><ul>';
             foreach ($pozycje as $p) {
                 $linki = [];
-                if (self::url_ok($p['dokument'] ?? null)) {
-                    $linki[] = self::link($p['dokument'], 'dokument');
-                }
-                $kand = is_array($p['kandydaci'] ?? null) ? $p['kandydaci'] : [];
-                foreach (array_values($kand) as $i => $u) {
-                    if (self::url_ok($u)) {
-                        $linki[] = self::link($u, 'transakcja ' . ($i + 1));
+                foreach ((is_array($p['linki'] ?? null) ? $p['linki'] : []) as $l) {
+                    if (self::url_ok($l['url'] ?? null)) {   // checked again here
+                        $linki[] = self::link($l['url'], $l['nazwa'] ?? 'link');
                     }
                 }
                 $h .= '<li><div class="t">' . self::q($p['tekst'] ?? '') . '</div>'
                     . ($linki ? '<div class="m">' . implode(' · ', $linki) . '</div>' : '') . '</li>';
             }
-            if ((int) $dok['liczba'] > count($pozycje)) {
-                $h .= '<li class="m">… i ' . ((int) $dok['liczba'] - count($pozycje)) . ' więcej</li>';
+            if ((int) ($m['liczba'] ?? 0) > count($pozycje)) {
+                $h .= '<li class="m">… i ' . ((int) $m['liczba'] - count($pozycje)) . ' więcej</li>';
             }
-            $h .= '</ul><p class="m">Połączenie ręczne: edytuj transakcję w Firefly i wklej link '
-                . 'do dokumentu w pole adresu zewnętrznego (external URL).</p></details>';
+            $h .= '</ul>' . (empty($m['wskazowka']) ? '' : '<p class="m">' . self::q($m['wskazowka']) . '</p>')
+                . '</details>';
         }
         // subscriptions found in mail (HOM-202): running and failed first, folded
         $subs = is_array($d['subskrypcje'] ?? null) ? $d['subskrypcje'] : [];

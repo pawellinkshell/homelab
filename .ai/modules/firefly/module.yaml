@@ -27,6 +27,9 @@ state:
   databases:
     - {service: db, kind: postgres, dump: pre_deploy, restore_tested: null, files: {service: app, path: /var/www/html/storage/upload}}
     - {service: paragony, kind: sqlite, dump: none, restore_tested: null}
+provides:
+  - {name: dokumenty, kind: report, path: /opt/firefly/stan/raport/dokumenty.json}
+  - {name: uzgodnienie, kind: report, path: /opt/firefly/stan/paragony/raport/uzgodnienie.json}
 publish:
   - {name: summary, schema: 1, path: summary.json, max_age: 30m, sample: kod/summary.sample.json}
 tile: {title: Finanse, view: key-value, from: summary}

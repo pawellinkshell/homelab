@@ -7,11 +7,11 @@ emits:
   - name: finance.transactions.imported
     carrier: file /opt/firefly/stan/eb-sync.json (bank-sync after the daily 05:30 pull) + new transactions in the Firefly API
   - name: finance.transaction.matched
-    carrier: file /opt/firefly/stan/dokumenty.json, transaction external_url, Paperless field Firefly + tag firefly (dokumenty, every 30 min)
+    carrier: file /opt/firefly/stan/dokumenty.json, report section /opt/firefly/stan/raport/dokumenty.json (offer `dokumenty`), transaction external_url, Paperless field Firefly + tag firefly (dokumenty, every 30 min)
   - name: finance.expense.shared
     carrier: Spliit tRPC groups.expenses.create/update + photo file in /opt/spliit/paragony/ + table wyslane in /opt/firefly/stan/paragony/podzial.sqlite (paragony, „Do Spliit”)
   - name: finance.receipts.reconciled
-    carrier: file /opt/firefly/stan/paragony/reconciliation.json (reconciliation.py started by paragony, daily after 06:00)
+    carrier: file /opt/firefly/stan/paragony/reconciliation.json (reconciliation.py started by paragony, daily after 06:00), report section /opt/firefly/stan/paragony/raport/uzgodnienie.json (offer `uzgodnienie`)
 consumes:
   - name: bank.transactions.provided
     carrier: Enable Banking API through the Firefly Data Importer (last 7 days, pending skipped)

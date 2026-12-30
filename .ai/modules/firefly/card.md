@@ -3,7 +3,7 @@ type: Module
 description: Module firefly - household ledger (Firefly III, Data Importer, bank-sync, dokumenty, paragony, nakladka, cron, Tailscale) in CT 101, context finance of papers-and-money.
 code_refs: [.ai/modules/firefly/kod/**]
 docs: [.ai/modules/firefly/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-29T05:10:50Z}
+generated: {by: claude-code/homelab, at: 2026-12-30T23:22:01Z}
 stale_after: "2027-03-04"
 ---
 # Module: firefly
@@ -16,7 +16,7 @@ Tier 2 module of domain [papers-and-money](okf:domains/papers-and-money) (contex
 - Timers in local time: `cron` calls the Firefly cron endpoint daily at 03:00; `bank-sync` pulls the banks through the importer daily at 05:30 (Enable Banking); `dokumenty` runs every 30 min (`DOKUMENTY_CO_ILE`, default 1800 s). [`.ai/modules/firefly/kod/cron.py:11`; `.ai/modules/firefly/kod/eb_sync.py:49`; `.ai/modules/firefly/kod/dokumenty.py:98`]
 - Glue containers and their detail cards: bank pull, balances, consents, own transfers [finance-bank-sync](../../okf/finance-bank-sync.md); document matching and the `nakladka` column [finance-documents](../../okf/finance-documents.md); loans page `/homelab/loans/`, owner's account only, checked by `paragony` `/loans-auth` [finance-loans](../../okf/finance-loans.md); receipts page `paragony` and currency at the gates [finance-receipts](../../okf/finance-receipts.md). Stack-wide facts (banks, tokens, bills, partner rules): [finance](../../okf/finance.md).
 - Published state (HOM-1993): a thread of `dokumenty` (`summary.py`) writes `/opt/pub/firefly/summary.json` every 5 min: bank, consent, loan and Spliit rows without amounts, each checked against `ROWS`; Homepage has no Firefly token. [`.ai/modules/firefly/kod/summary.py`; `module.yaml` `publish`]
-- Events: emits `finance.transactions.imported`, `finance.transaction.matched`, `finance.expense.shared`; consumes `bank.transactions.provided`, `mail.document.queued`, `paperless.receipt.read`, `finance.settlement.computed`. Carriers: [events.yaml](@/agent/events.yaml); who is on the other side: the domain `wiring.yaml`. [`.ai/modules/firefly/agent/events.yaml`; compose mounts]
+- Events: emits `finance.transactions.imported`, `finance.transaction.matched`, `finance.expense.shared`, `finance.receipts.reconciled`; two of them also as ready report sections (`provides`: `dokumenty`, `uzgodnienie`); consumes `bank.transactions.provided`, `mail.document.queued`, `paperless.receipt.read`, `finance.settlement.computed`. Carriers: [events.yaml](@/agent/events.yaml); who is on the other side: the domain `wiring.yaml`. [`.ai/modules/firefly/agent/events.yaml`; compose mounts]
 - Secrets: `/opt/firefly/.env` (600, names in `.env.example`), `eb-private.pem` (Enable Banking key, owner 33, mode 440), `sekrety/` (Firefly PAT `dokumenty-dopasowanie`, Paperless token, Spliit group file). Standard: [secrets](okf:platform/standards/secrets). [`.ai/modules/firefly/kod/.env.example`; compose comments]
 - Backup: everything on the CT 101 disk (nightly vzdump `all=1`), plus nightly `pg_dump -Fc` of db `firefly` and a tar of the `upload` volume to `pve:/mnt/crucial/zrzuty/firefly`. Standard: [backup](okf:platform/standards/backup). [`module.yaml` `backup.dump`; `.ai/platform/services/nightly-backup/kod/zrzuty-baz` `dump_postgres`]
 - Monitoring: Gatus „Firefly III” (`:8100/health`) and „Paragony → Spliit” (`/homelab/paragony/zdrowie`); smoke `firefly` (logowanie, API); Homepage tiles in [generated.md](@/generated.md). [Gatus config of the start panel; `.ai/platform/services/smoke/kod/smoke.py`]

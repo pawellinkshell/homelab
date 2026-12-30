@@ -28,6 +28,10 @@ state:
   databases:
     - {service: db, kind: postgres, dump: pre_deploy, restore_tested: null, files: {service: webserver, path: /usr/src/paperless/media}}
     - {service: terminy, kind: sqlite, dump: none, restore_tested: null}
+provides:
+  # One folder per reader: the reader gets only its own drop-in folder, not the whole consume/.
+  - {name: wrzutnia-poczty, kind: folder, path: /mnt/crucial/dokumenty/consume/poczta, mode: rw, format: 'PDF i EML; podfolder = tag dokumentu, zapis przez .part i zmianę nazwy'}
+  - {name: terminy, kind: report, path: /opt/paperless/stan/raport/terminy.json}
 publish:
   - {name: summary, schema: 1, path: summary.json, max_age: 30m, sample: kod/summary.sample.json}
 tile: {title: Dokumenty, view: key-value, from: summary}

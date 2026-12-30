@@ -832,7 +832,7 @@ Faktura lub rachunek z ostatniego roku bez pasującego wydatku idzie na listę d
 
 ### Lista do decyzji
 
-Liczba pozycji jest w stopce dziennego raportu poczty („🧾 Dokumenty z poczty do decyzji w Firefly: N”), a cała lista z odnośnikami w pełnym raporcie poczty (link w powiadomieniu, logowanie do webmaila), w zwiniętej sekcji pod terminami. Kontener poczty czyta ją z pliku stanu dopasowania (`/opt/firefly/stan/dokumenty.json`, tylko odczyt); nie dostaje żadnego tokenu.
+Liczba pozycji jest w stopce dziennego raportu poczty („🧾 Dokumenty z poczty do decyzji w Firefly: N”), a cała lista z odnośnikami w pełnym raporcie poczty (link w powiadomieniu, logowanie do webmaila), w zwiniętej sekcji pod terminami. Kontener `dokumenty` zapisuje obie jako gotową sekcję raportu w `/opt/firefly/stan/raport/dokumenty.json` (oferta `dokumenty` w `module.yaml`); poczta tylko ją pokazuje i nie dostaje żadnego tokenu. Tak samo linia 🔁 uzgodnienia paragonów: `/opt/firefly/stan/paragony/raport/uzgodnienie.json` (oferta `uzgodnienie`).
 
 Ta sama lista w CT 101:
 
