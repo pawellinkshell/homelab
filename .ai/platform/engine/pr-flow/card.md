@@ -4,7 +4,7 @@ description: Engine part pr-flow - the path of a PR from CI to merge and deploy 
 domain: agent-factory
 code_refs: [.ai/platform/engine/pr-flow/kod/**]
 docs: [.ai/platform/standards/handoff/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-30T11:48:08Z}
+generated: {by: claude-code/homelab, at: 2026-12-30T12:01:01Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: pr-flow (merge-guard and the PR path)
@@ -26,7 +26,7 @@ Part of [engine](../card.md). Runs in [claude](okf:infra/compute/claude) (CT 103
 - pve-op component `pr-flow` (`kod/`): `nadzorca` and `pr-powiadomienia` with their timers; `ssh pve-op deploy pr-flow` (HOM-1781). [kod/README.md]
 - `macierz gather` time (HOM-1880, `cProfile` on CT 103): ~13 min came from `affected-paths` `matches()` scanning every tracked file ~6000 times per issue; `macierz` now passes one file list to `compute(files=…)` and `matches()` caches per list (~9 s for 165 issues). [`.ai/platform/engine/pr-flow/kod/affected-paths` `matches`; `.ai/platform/engine/pr-flow/kod/test_affected_paths.py` `MatchesCache`]
 - `macierz` rule `running` also covers sessions outside CT 103 (HOM-2131): a comment line `agent-key: <x>-start-<n>` (also `-zajete-`, `-zajete2-`) with the issue's number claims it for 12 h (`SLAD_H`), `<x>-koniec-<n>` frees it; the newest trace decides, read from all `agent-key` comments of the last 12 h, so a later comment cannot hide it. [`.ai/platform/engine/pr-flow/kod/macierz` `claim`; `.ai/platform/engine/pr-flow/kod/test_macierz.py`]
-- `macierz` rule `own-pr` (HOM-2135, status `queue`): an issue with its own open PR (`Closes HOM-x` or `hom-x` in the branch) does not start, unless that PR's head has `merge-guard` status `failure` with no failed GitHub Actions check run and no conflict title (from `gh pr list` `statusCheckRollup`, input `guard`; else `failure-ci`/`failure-konflikt`, which hold) and no issue of the PR is live or claimed; after a review FAIL only `nadzorca` starts a fix session, red CI and conflicts get theirs from `pr-powiadomienia`. A missing state (old replay history) holds.
+- `macierz` rule `own-pr` (HOM-2135, status `queue`): an issue with its own open PR (`Closes HOM-x` or `hom-x` in the branch) does not start, unless that PR's head has `merge-guard` status `failure` with green CI and no conflict (from `gh pr list` `statusCheckRollup` and `mergeable`, input `guard`; red CI judged like `pr-powiadomienia` `ci_state`: cancelled runs skipped, newest finished run decides; else `failure-ci`, `failure-konflikt` or `pending` for a running check, which hold) and no issue of the PR is live or claimed; after a review FAIL only `nadzorca` starts a fix session, red CI and conflicts get theirs from `pr-powiadomienia`. A missing state (old replay history) holds.
 - Agent scripts in the same `kod/`, run from a checkout of `main`, not installed or deployed: `linear` (Linear client), `linear-token` (weekly token of the Linear app, CT 103 job, HOM-623), `macierz` (which issues can start), `owner-inbox`, `affected-paths` (HOM-1818), `automerge` with `klasy.json` (class C), `pr-review`, `recenzja-b`, `etap2`, `ewaluacja_pr.py`, `kryteria-dowody`, `podziel-pr`, `pr-utworz`, `pr-etykiety` (HOM-1819). [kod/README.md]
 
 ## Do

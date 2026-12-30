@@ -584,7 +584,7 @@ def linear_issues(gql, limit=200):
 
 def open_prs():
     cmd = [GH, "pr", "list", "--state", "open", "--limit", "100",
-           "--json", "number,title,body,headRefName,files,statusCheckRollup"]
+           "--json", "number,title,body,headRefName,files,statusCheckRollup,mergeable"]
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
     if r.returncode != 0:
         raise RuntimeError("gh pr list: " + (r.stderr or r.stdout).strip()[:300])
@@ -594,21 +594,30 @@ def open_prs():
             for p in json.loads(r.stdout)]
 
 
+CI_RED = ("FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED")  # pr-powiadomienia CI_RED, gh rollup case
+
+
 def guard(pr):
     """The merge-guard status of a PR head from gh's statusCheckRollup, lower case; "" when none.
     One word, not the rollup: snapshot() keeps every PR key, and CI runs would split history lines.
-    merge-guard also fails a head for red CI (a failed GitHub Actions check run) or a sync conflict
-    (its title): those are failure-ci / failure-konflikt, since pr-powiadomienia hands off their fix."""
+    merge-guard also fails a head for red CI or a conflict with main; pr-powiadomienia hands off
+    those fixes, so they are failure-ci / failure-konflikt (mergeable CONFLICTING), and a CI run
+    still going is pending. Red CI as pr-powiadomienia ci_state judges it: cancelled runs skipped,
+    the newest finished run decides, CI_RED conclusions."""
     rollup = pr.get("statusCheckRollup") or []
     for c in rollup:
-        if (c.get("context") or c.get("name")) == "merge-guard":
-            state = str(c.get("state") or c.get("conclusion") or "").lower()
+        if c.get("__typename") != "CheckRun" and c.get("context") == "merge-guard":
+            state = str(c.get("state") or "").lower()
             if state != "failure":
                 return state
-            if "konflikt" in (c.get("description") or ""):
+            if pr.get("mergeable") == "CONFLICTING":
                 return "failure-konflikt"
-            if any(r.get("__typename") == "CheckRun" and r.get("conclusion") in ("FAILURE", "TIMED_OUT", "CANCELLED")
-                   for r in rollup):
+            runs = [r for r in rollup if r.get("__typename") == "CheckRun"]
+            if any(r.get("status") != "COMPLETED" for r in runs):
+                return "pending"
+            done = sorted((r for r in runs if r.get("conclusion") != "CANCELLED"),
+                          key=lambda r: r.get("completedAt") or r.get("startedAt") or "")
+            if done and done[-1].get("conclusion") in CI_RED:
                 return "failure-ci"
             return state
     return ""
