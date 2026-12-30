@@ -537,7 +537,8 @@ def review_reasons(runs, number, sha, workflow="pr-review"):
 
 def docs_review_reasons(runs, number, sha):
     """HOM-1610: a docs-only PR needs no review, but the newest pr-review run of its head still
-    stops it while it runs or when it left `verdict` by another port; a crash before a verdict does not."""
+    stops it while it runs or when it left `verdict` by another port or `checks` by `fail` (pr-review's S2
+    FAIL); a crash before a verdict (checkout, the reviewer, cancelled) does not."""
     mine = [r for r in runs if r.get("workflow") == "pr-review" and task_ids(r.get("task")) == (sha, number)]
     if not mine:
         return []
@@ -545,7 +546,7 @@ def docs_review_reasons(runs, number, sha):
     if run.get("status") not in rejestr.FINISHED:
         return ["Orca review %s of this docs-only PR is still %s" % (run["id"][:8], run.get("status"))]
     taken = (run.get("graphState") or {}).get("taken") or []
-    if taken and taken[-1].startswith("verdict.") and not verdict_port(run):
+    if taken and taken[-1].split(".")[0] in ("verdict", "checks") and not verdict_port(run):
         return ["Orca review %s did not pass (%s)" % (run["id"][:8], taken[-1])]
     return []
 
