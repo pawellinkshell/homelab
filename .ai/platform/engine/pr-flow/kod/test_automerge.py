@@ -1274,7 +1274,8 @@ class EndToEndTest(unittest.TestCase):
                  ("done", ["start->review", "verdict.pass->done"], 0),
                  ("failed", ["start->checkout", "checkout.pass->checks", "checks.fail->failed"], 4),  # S2
                  ("failed", ["start->checkout", "checkout.fail->failed"], 0),  # crashed before a verdict
-                 ("cancelled", ["start->checkout"], 0)]
+                 ("cancelled", ["start->checkout"], 0),
+                 ("cancelled", ["start->checkout", "checkout.pass->checks", "checks.pass->weryfikatory"], 0)]
         for status, taken, rc in cases:
             with self.subTest(status=status, taken=taken):
                 self.fixture(runs=[], files=docs)
