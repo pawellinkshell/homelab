@@ -82,6 +82,7 @@
   "e2e": {
    "name": "firefly",
    "port": 8213,
+   "path": "/login",
    "expect": "(?i)firefly|login",
    "after_deploy": true
   },

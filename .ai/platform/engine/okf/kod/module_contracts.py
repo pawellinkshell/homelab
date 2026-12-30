@@ -145,7 +145,7 @@ def _smoke(errors, where, smoke, manifest, functions):
         if isinstance(page, dict) and "none" in page:
             _keys(errors, f"{where}.e2e", page, {"none": TEXT})
         else:
-            _keys(errors, f"{where}.e2e", page, {"port": PORT, "expect": TEXT}, {"name": NAME})
+            _keys(errors, f"{where}.e2e", page, {"port": PORT, "expect": TEXT}, {"name": NAME, "path": URL_PATH})
             try:
                 re.compile(str((page or {}).get("expect", "")))
             except (re.error, AttributeError):

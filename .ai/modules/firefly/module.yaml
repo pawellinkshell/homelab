@@ -4,6 +4,7 @@ smoke:
     - {name: API, kind: custom, fn: firefly_api}
   e2e:
     port: 8213
+    path: /login  # / redirects to APP_URL, which the gate refuses (HOM-1485)
     expect: '(?i)firefly|login'
 deploy:
   mode: manual
