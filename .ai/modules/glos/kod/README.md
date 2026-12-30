@@ -32,8 +32,8 @@ Wbudowany polski zestaw wersji 1.4.3 jest ubogi: „anuluj”, „jaką mamy god
 Zdanie działa tylko wtedy, gdy znają je oba elementy: Speech-to-Phrase i agent HA. Dlatego pliki zdań nie są edytowane ręcznie. Jedyne źródło to [`slownik/pl.yaml`](slownik/pl.yaml): synonimy czasowników, pokoje z miejscownikiem, nazwy urządzeń, AGD i kategorie poleceń, każda z zdaniami przykładowymi. Generator `python3 .ai/modules/glos/kod/generuj.py` tworzy z niego:
 
 - `zdania/pl/homelab.yaml`: Speech-to-Phrase (montowany do kontenera);
-- `ha-zdania/pl/homelab.yaml`: własne zdania agenta HA, tylko to, czego wbudowany agent nie zna (zgaś / zapal, wilgotność, AGD, pytanie o barwę światła);
-- `ha-zdania/intent_script.yaml`: odpowiedzi własnych intencji (pytanie o pokój, AGD, wilgotność, barwa światła);
+- `ha-zdania/pl/homelab.yaml`: własne zdania agenta HA, tylko to, czego wbudowany agent nie zna (zgaś / zapal, wilgotność, AGD, pytanie o barwę i jasność światła);
+- `ha-zdania/intent_script.yaml`: odpowiedzi własnych intencji (pytanie o pokój, AGD, wilgotność, barwa i jasność światła);
 
 Test `test_slownik.py` (`python3 .ai/modules/glos/kod/test_slownik.py`, w `run_checks.py`; sam tworzy venv z `hassil`, `home-assistant-intents`, `pyyaml`, `jinja2`) sprawdza, że pliki zgadzają się ze słownikiem i że **każde zdanie przykładowe** trafia w oczekiwaną intencję: w wbudowanych polskich intencjach HA plus `ha-zdania`, oraz w szablonach Speech-to-Phrase. Zdanie spoza przykładów nie wchodzi.
 
@@ -67,7 +67,7 @@ Wdrożenie w HA po scaleniu PR: `ssh pve-op ha-zdania` ([HOM-617](https://linear
 
 Test: Ustawienia → Asystenci głosowi → ⋮ → Debuguj, albo Assist (ikona czatu), tekst „Zgaś światło w kuchni” i „Zgaś światło”. Składnię sprawdza `test_slownik.py`.
 
-Pytanie o barwę światła w pokoju (HOM-1552) czyta czujnik „Barwa <pokój>” (HOM-651) i podaje barwę (ciepła, neutralna, zimna) z kelwinami; gdy światło jest wyłączone albo świeci kolorem, mówi to zamiast liczby.
+Pytanie o barwę światła w pokoju (HOM-1552) czyta czujnik „Barwa <pokój>” (HOM-651) i podaje barwę (ciepła, neutralna, zimna) z kelwinami; gdy światło jest wyłączone albo świeci kolorem, mówi to zamiast liczby. Pytanie „jaka jest jasność [światła] w salonie” (HOM-1479) podaje w procentach jasność „Światło <pokój>” (średnia zapalonych lamp) albo mówi, że światło jest wyłączone.
 
 „Ustaw w salonie ciepłe światło” i „ustaw zimne światło w pracowni” (HOM-1478) ustawiają światło intencją `HassLightSet` ze stałą temperaturą barwową (ciepłe 2700 K, zimne 6535 K) i pokojem, bez Claude'a; bez pokoju działają tylko na satelicie z obszarem. Pliki `ha-zdania/` wgrywa do HA `ssh pve-op ha-zdania`.
 
