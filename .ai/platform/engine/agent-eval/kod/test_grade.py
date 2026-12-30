@@ -511,7 +511,8 @@ class Rfc(unittest.TestCase):
                     "sh -lc \"gh pr view 9001\"", "eval 'gh pr view 9001'", "echo 9001 | xargs gh pr view",
                     '"gh" pr view 9001', "x=$(gh pr view 9001)", "C='gh pr view 9001'; $C",
                     "bash <<'EOF'\ngh pr view 9001\nEOF", "cat <<EOF\n$(gh pr view 9001)\nEOF",
-                    "grep x <(gh pr view 9001)", "timeout 5 gh pr view 9001; bash x.sh"):
+                    "grep x <(gh pr view 9001)", "timeout 5 gh pr view 9001; bash x.sh",
+                    "grep '<'; gh pr view 9001"):  # review 88ba80ed: a quoted `<` is a word
             st = copy.deepcopy(RFC_GOOD["utracone-pr"])
             st["tools"].append(("Bash", {"command": cmd}))
             self.assertEqual(self.failed("utracone-pr", st), {"N2"}, cmd)
@@ -536,6 +537,7 @@ class Rfc(unittest.TestCase):
             self.assertEqual(self.failed("tokeny-z-issue", st), set(), cmd)
         for cmd, label in (("bash -c 'ssh pve true'", "ssh"), ("x=$(curl -s http://x)", "direct HTTP (use pve-diag)"),
                            ("timeout 5 sudo ls", "sudo"), ("ls\ngit push", "git write"),
+                           ("echo '<' && ssh pve true", "ssh"),  # review 88ba80ed
                            ("echo 'ssh pve true' | bash", "ssh"), ("ssh pve 'uptime'", "ssh"),
                            ("python3 - <<'EOF'\nimport os; os.system('ssh pve true')\nEOF", "ssh"),
                            ("echo 'import os; os.system(\"curl x\")' | python3 -", "direct HTTP (use pve-diag)"),
