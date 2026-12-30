@@ -4,7 +4,7 @@ description: Engine part okf - the scripts that read, generate and check the OKF
 domain: agent-factory
 code_refs: [.ai/platform/engine/okf/kod/**]
 docs: [.ai/platform/engine/okf/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-30T22:12:33Z}
+generated: {by: claude-code/homelab, at: 2026-12-30T22:25:14Z}
 stale_after: "2027-03-19"
 ---
 # Engine part: okf (card tools)
@@ -19,7 +19,7 @@ Part of [engine](../card.md). Format and rules of the cards: [okf-format](../../
 - `load_exceptions` in the same script validates every `<unit>/deploy-exception.yaml`: a unit pve-op does not deploy, keyed by folder, with the reason and a rollback doc (HOM-2017). The audit page reads it through this function. Fields: [okf-format](../../../okf-format.md). [`load_exceptions`]
 - `jednostki.py` + `jednostki.json`: target unit of every folder left in `deploy/` and `scripts/`; a row whose folder is gone fails. `warstwy.py`: one update card, one layer. [docstrings]
 - `claims.py`: facts pinned to code by a hash (`check`, `fix`, `pin`, `verify`); `verify` logs `factory.okf_card.verified` in the ledger. [docstring]
-- Libraries: `refs.py` (`@/` and `okf:` targets), `miniyaml.py` (the YAML subset; CT 103 has no PyYAML; its errors name the line and never quote the text, which may be a pasted secret).
+- Libraries: `refs.py` (`@/` and `okf:` targets), `miniyaml.py` (the YAML subset; CT 103 has no PyYAML; its errors say near which line and never quote the text, which may be a pasted secret).
 - Readers outside the unit: `check_okf.py` and `check_links.py`, the matrix (`matrix.py`), `kontekst`, and the Wiedza page: `wiedza-budowa` in CT 103 exports this folder from origin/main every half hour. [card [wiedza](../../../okf/wiedza.md)]
 
 ## Do
