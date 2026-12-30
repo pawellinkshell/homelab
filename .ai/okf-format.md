@@ -1,7 +1,7 @@
 ---
 type: Guide
 description: Format of the homelab OKF knowledge cards (OKF v0.3) and the local modular-monolith extensions.
-generated: {by: claude-code/homelab, at: 2026-12-30T21:56:42Z}
+generated: {by: claude-code/homelab, at: 2026-12-30T22:05:30Z}
 ---
 # OKF cards: format (HOM-179, HOM-185, HOM-450, HOM-451, HOM-455)
 
@@ -141,9 +141,9 @@ No `SOUL.md` (D7: that is the Orca chat bot persona). Never name a file `AGENTS.
 
 Specification (HOM-1015, T5 of HOM-867). `.ai/platform/engine/okf/kod/module_contracts.py` reads and validates every `module.yaml` on every change (called by `service_facts.py`, HOM-1023); `test_module_contracts.py` holds its values equal to the runners' lists and fails when an owner that may carry the file is named by a runner and lacks it (HOM-1024). The smoke runner (HOM-1027), the nightly backup (HOM-1031) and hoststats (HOM-1039) have switched: `module_contracts.py --write` generates the `moduly.json` of the first two and the marked block of `.ai/modules/homepage/kod/hoststats/dziedziny/wspolne.py` (`MODULE_*`; `aktualizacje.py` and `kopie.py` keep only `RUNNER_*` entries no owner can hold; `hoststats.update_tile` works only for a stack in CT 101 or 109). A `backup.dump` works only for a stack in CT 101; `before: a-b` is the function `before_a_b` of `immich-pbs-backup`. Until a runner's T5 PR merges, that runner keeps its own lists. Line numbers below show where each value lived at commit `e5e0d93`.
 
-**Owner.** `module.yaml` sits next to the card of a module (`.ai/modules/<m>/`) or of a platform service (`.ai/platform/services/<s>/`). Its stack `<x>` is the one folder `deploy/<x>/` in the card's `code_refs`, and `<x>/manifest.json` must exist. An owner without a `deploy/<x>/**` ref may carry only `smoke` (stack = folder name of the owner). An owner with several deploy folders (`updates`) or a folder without a manifest (`vaultwarden`) gets no `module.yaml`.
+**Owner.** `module.yaml` sits next to the card of a module (`.ai/modules/<m>/`) or of a platform service (`.ai/platform/services/<s>/`). Its stack `<x>` is the one folder `deploy/<x>/` in the card's `code_refs`, and `<x>/manifest.json` must exist. An owner without a `deploy/<x>/**` ref may carry only `smoke` (stack = folder name of the owner), `provides`, `needs` and `panel`. An owner with several deploy folders (`updates`) or a folder without a manifest (`vaultwarden`) gets no `module.yaml`.
 
-**Only what nothing else holds.** Never repeat `ct` or `targets` and file lists (`manifest.json`; `host_ops.target` is the one exception, a need checked in HOM-1987), the host address (compute card of `ct`), container names, ports published and bind mounts (compose; a check names the one port it probes, and `state` names host folders because only it says who owns them), or tile names and links (`.ai/modules/homepage/kod/config/services.yaml`). `LXC_TILES` (`.ai/modules/homepage/kod/hoststats/hoststats.py:78`) is per CT, not per stack, and is not part of this file. Data only: no commands or code. `custom` and `before` name a function or step that the runner defines. Never name another module (Invariant 1). An unknown key or value is an error.
+**Only what nothing else holds.** Never repeat `ct` or `targets` and file lists (`manifest.json`; `host_ops.target` is the one exception, a need checked in HOM-1987), the host address (compute card of `ct`), container names, ports published and bind mounts (compose; a check names the one port it probes, a `url` offer the one port it serves, and `state` names host folders because only it says who owns them), or tile names and links (`.ai/modules/homepage/kod/config/services.yaml`). `LXC_TILES` (`.ai/modules/homepage/kod/hoststats/hoststats.py:78`) is per CT, not per stack, and is not part of this file. Data only: no commands or code, except the `command` of a `job` offer. `custom` and `before` name a function or step that the runner defines. Never name another module (Invariant 1). An unknown key or value is an error.
 
 | Key | Meaning | Source today |
 |---|---|---|
@@ -285,7 +285,7 @@ A whole `/opt/<stack>` is never offered: it holds `.env`.
 
 - In `.ai/domains/<d>/wiring.yaml` a name is `<module>/<name>` of a module in `modules:`. `exports` lists the offers other domains may use.
 - In `.ai/domains/wiring.yaml` a name is `<unit path below .ai>/<name>` (`infra/compute/socket/read`). It holds only bindings that cross a domain border; an offer of a module must be in its domain's `exports`, except under `offers: all`.
-- `secret` is a place, never a value: `{env: NAME}` in the `.env` of the stack for a need with `services`, `{file, key}` otherwise. The validator never prints a wrong one.
+- `secret` is a place, never a value: `{env: NAME}` in the `.env` of the stack for a need with `services`, `{file, key}` otherwise. The validator never prints a wrong one, also when the file does not parse.
 - Errors: an unknown kind, a binding without a matching need or offer, a binding outside the common parent, a need bound twice or not at all, a folder, file, report or network from another CT, an address of a CT that `CT_IP` does not know.
 
 **Generated files**, `.ai/domains/_spiecie/<stack>/` (`<stack>` = folder name of the consumer; a unit without needs has no folder):

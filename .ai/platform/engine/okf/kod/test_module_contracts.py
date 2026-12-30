@@ -771,6 +771,9 @@ exports: [archive/api]
         for bad in ("s3cr3t-value", "{env: s3cr3t-value}", "{file: /x, key: s3cr3t-value}", "{env: A, file: /x}"):
             found = self.refused("secret: must be", ("BINDINGS", "{env: ARCHIVE_TOKEN}", bad))
             self.assertNotIn("s3cr3t", found)
+        for bad in ("{s3cr3t-value}", "!s3cr3t-value", "[s3cr3t-value", "'s3cr3t-value"):
+            found = self.refused("wiring.yaml: cannot read it", ("BINDINGS", "{env: ARCHIVE_TOKEN}", bad))
+            self.assertNotIn("s3cr3t", found)
         self.refused("secret: must be {file, key}", ("TOP", "{file: /home/dev/.config/store.env, key: TOKEN}", "{env: A}"))
 
     def test_a1_contract_fields(self):

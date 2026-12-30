@@ -787,8 +787,8 @@ def _wirings(root, errors):
         where = _wiring_path(writer)
         try:
             data = miniyaml.loads(_read(root, where) or "") or {}
-        except ValueError as e:
-            errors.append(f"{where}: cannot read it ({e})")
+        except ValueError:  # its text quotes the value, which may be a pasted secret
+            errors.append(f"{where}: cannot read it: not valid in the YAML subset of miniyaml.py")
             continue
         if not isinstance(data, dict):
             errors.append(f"{where}: must be a mapping")
