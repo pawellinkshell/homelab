@@ -262,7 +262,7 @@ host_ops:
 
 #### Offers, needs and bindings (HOM-2145)
 
-A unit says in its own `module.yaml` what it offers (`provides`), what it needs (`needs`) and how it wants to be shown (`panel`), and must not name another unit (a rule; this script does not check it). The common parent joins the two in a `wiring.yaml`; `module_contracts.py --write` turns the bindings into files. All three keys are optional. Besides the owners above, a unit of `.ai/platform/engine/`, `.ai/infra/compute/`, `.ai/infra/nodes/` or `.ai/infra/updates/` may have a `module.yaml` with only these keys and `state`; it gives the runners nothing.
+A unit says in its own `module.yaml` what it offers (`provides`), what it needs (`needs`) and how it wants to be shown (`panel`), and must not name another unit (a rule; this script does not check it). The common parent joins the two in a `wiring.yaml`; `module_contracts.py --write` turns the bindings into files. All three keys are optional, and so is `render` (below). Besides the owners above, a unit of `.ai/platform/engine/`, `.ai/infra/compute/`, `.ai/infra/nodes/` or `.ai/infra/updates/` may have a `module.yaml` with only these four keys and `state`; it gives the runners nothing.
 
 `provides[]` has `name` and `kind`:
 
@@ -281,6 +281,16 @@ A `folder` offer, or the folder of a `report`, is never a whole `/opt/<stack>`: 
 
 `panel`: `title`, `group`, `icon`, `view` (`admin`, `dom`), optional `offer` (an own `url` offer), `tailnet` and `readme` (a file of the unit). No generator reads it yet.
 
+`render` (HOM-2151): files the unit draws itself from what it gets, for a format only it knows. It needs a non-empty `needs`.
+
+```yaml
+render: {script: kod/render.py, files: [services.yaml, dom/services.yaml]}
+```
+
+- `script` is a `.py` file of the unit; `files` are distinct paths below `.ai/domains/_spiecie/<stack>/`, nothing hidden, never one of the four names in the table below.
+- `module_contracts.py` runs the script in the unit's folder, with and without `--write`, once all contracts and bindings are valid. The script reads JSON `{"needs": <content of potrzeby.json>, "catalog": <content of katalog.json>}` from stdin (an empty one is `{}`) and prints one JSON object `{file: text}` with exactly the names in `files`, LF line ends. It writes no file and does not read `_spiecie/`, whose copy may be stale. Standard library only, the same output for the same input, at most 20 seconds.
+- A script that fails, runs too long or prints anything else is an error, and no file changes. The error never shows what the script printed.
+
 **Bindings.** `wiring.yaml` has a list `bindings` of `{need, offer}`, `{need, offers: [...]}` or `{need, offers: all}` for a collection, and `{need, secret}`.
 
 - In `.ai/domains/<d>/wiring.yaml` a name is `<module>/<name>` of a module in `modules:`. `exports` lists the offers other domains may use.
@@ -296,8 +306,9 @@ A `folder` offer, or the folder of a `report`, is never a whole `/opt/<stack>`: 
 | `env.example` | names of the `.env` variables the override reads (no leading dot: pve-op refuses hidden files) |
 | `potrzeby.json` | needs without `services`: address, or path with the provider's `ct` (any CT; the code reaches it itself), a secret as its `file` and `key`; each entry has its `kind` |
 | `katalog.json` | each collection: a list of `{unit, offer, ...}`, a path with the provider's `ct`; a mounted one has no `ct` and lies in `<target>/<unit>-<offer>` (`<unit>` = folder name of the provider) |
+| each of `render.files` | what the unit's own script printed for it |
 
-Never edit them by hand. Once all contracts and bindings are valid, the script without `--write` reports a difference and every file it does not generate; `--write` removes such a file. `_spiecie` and `wiring.yaml` next to the domain folders are no domains: a domain is a folder with `domena.yaml`.
+Never edit them by hand. Once all contracts and bindings are valid, the script without `--write` reports a difference (a rendered file changed by hand too) and every file it neither generates nor finds in `render.files`; `--write` removes such a file. `_spiecie` and `wiring.yaml` next to the domain folders are no domains: a domain is a folder with `domena.yaml`.
 
 Example (all names invented):
 
