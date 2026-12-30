@@ -83,7 +83,7 @@ Bez niej każdy z trzech kluczy może wdrożyć każdy stos z listy. Nazwa wywo�
 
 `"*"` oznacza wszystko, na co i tak pozwala reszta polityki; brak listy = nic. Zakres tylko zawęża, żadnej wcześniejszej odmowy nie znosi. Odczyty są otwarte dla każdego klucza, a wywołania lokalne (root na `pve`) nie są sprawdzane.
 
-Tryb ustawia `[isolation] mode` (osobny od `/etc/pve-op/mode`):
+Tryb ustawia `[isolation] mode` (osobny od `/etc/pve-op/mode`); w repo od 2026-12-30 `enforce` (tydzień próbny bez niespodzianek, HOM-2011 A4), na `pve` od `self-update` po scaleniu:
 
 - `trial` (domyślny, także gdy sekcji nie ma): operacja idzie jak dotąd, a jej wpis w logu dostaje `would_deny` z powodem;
 - `enforce`: odmowa (kod 3) z nazwą wywołującego w logu, bez zużycia limitu dziennego. Każda inna wartość niż `trial` też włącza egzekwowanie, więc literówka nie wyłącza ochrony.
@@ -94,7 +94,7 @@ Nazwy w kluczach dopisuje właściciel. Klucz bez nazwy ma w logu `client: null`
 
 Operacje na całym gościu (`snapshot`, `apt-upgrade`) wolno robić tylko `platform`, na każdym gościu, na który pozwala reszta polityki (decyzja właściciela z 2026-12-23, wariant A). `renowacja` ma `whole_ct = []`. Nowy wywołujący bez `whole_ct` loguje w trybie próbnym „not decided”, a test nie przepuści polityki z `enforce`, dopóki każdy wywołujący nie ma tej listy.
 
-Włączenie `enforce`: najpierw tydzień logów bez niespodzianek, wypisany w zgłoszeniu, potem PR zmieniający `policy.toml` i `self-update`. Lokalna zmiana pliku na `pve` zniknie przy następnym `self-update`. Z `enforce` i kluczem bez nazwy nie przejdzie żadna zmiana po SSH, także `self-update`.
+Włączenie `enforce`: najpierw tydzień logów bez niespodzianek, wypisany w zgłoszeniu, potem PR zmieniający `policy.toml` i `self-update` (zrobione: HOM-2011, powtórka A3 po instalacji w [HOM-2140](https://linear.app/pawel-linkshell-homelab/issue/HOM-2140)). Test `test_repo_policy_enforces_only_when_whole_ct_is_decided` wymaga teraz `enforce`, więc powrót do `trial` to świadomy PR zmieniający też test. Lokalna zmiana pliku na `pve` zniknie przy następnym `self-update`. Z `enforce` i kluczem bez nazwy nie przejdzie żadna zmiana po SSH, także `self-update`.
 
 #### Sprawdzenie po instalacji
 

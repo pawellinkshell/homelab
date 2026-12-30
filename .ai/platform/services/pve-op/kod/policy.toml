@@ -14,7 +14,8 @@ mutating_per_day = 100
 # Caller isolation (HOM-2011). "trial": a changing call outside the caller's scope runs as before
 # and its log line gets `would_deny`. "enforce": it is denied. Switched only by a PR, after every key
 # on pve carries --caller and every caller below has `whole_ct` (a test checks the latter).
-mode = "trial"
+# enforce since the trial week 2026-12-23..30 passed (HOM-2011 A4).
+mode = "enforce"
 
 # [callers.<name>]: <name> comes from `--ssh --caller <name>` in authorized_keys on pve. Scope of the
 # changing ops ("*" = all that the lists in this file allow; a missing list = nothing):
