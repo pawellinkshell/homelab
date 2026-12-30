@@ -251,10 +251,7 @@ def _state(errors, where, state, services, others):
             "service": lambda v: isinstance(v, str) and v in services,
             "kind": _one_of("postgres", "sqlite", "clickhouse", "influxdb"),
             "dump": _one_of("none", "pre_deploy"),
-            "restore_tested": ANY}, {"files": ANY, "path": ABS})
-        copied = e.get("kind") == "sqlite" and e.get("dump") == "pre_deploy"
-        if copied != ("path" in e):
-            errors.append(f"{at}.path: the database file, required for kind sqlite with dump: pre_deploy and only there")
+            "restore_tested": ANY}, {"files": ANY})
         if "files" in e:
             _keys(errors, f"{at}.files", e["files"],
                   {"service": lambda v: isinstance(v, str) and v in services, "path": ABS})
@@ -272,22 +269,14 @@ def _pre_deploy(state):
             if isinstance(e, dict) and e.get("dump") == "pre_deploy"]
 
 
-def _dumps(top):
-    """The databases as pre_deploy_dump.py takes them, for wdroz.py and for ct101-op."""
-    return [{k: e[k] for k in (("service", "kind", "path", "files") if e["kind"] == "sqlite" else ("service", "files"))
-             if k in e} for _, e in _pre_deploy(top.get("state"))]
-
-
 def _migration(errors, where, stack, deploy, state, ct):
     """A stack whose new image migrates its database: the dump must exist, and be proven before
     anything but a person may start the deploy (HOM-1990), or the owner accepted the risk (HOM-1991)."""
     deploy = deploy if isinstance(deploy, dict) else {}
     dumps = _pre_deploy(state)
     for i, e in dumps:
-        if e.get("kind") not in ("postgres", "sqlite"):
-            errors.append(f"{where}: state.databases[{i}].dump: pre_deploy works only for kind postgres or sqlite")
-        if e.get("service") in [d.get("service") for _, d in dumps if d is not e]:   # one dump file per service
-            errors.append(f"{where}: state.databases[{i}].dump: only one pre_deploy database per service")
+        if e.get("kind") != "postgres":
+            errors.append(f"{where}: state.databases[{i}].dump: pre_deploy works only for kind postgres")
         if not deploy.get("migrates"):
             errors.append(f"{where}: state.databases[{i}].dump: pre_deploy needs deploy.migrates, or nobody makes it")
     if not deploy.get("migrates"):
@@ -591,11 +580,8 @@ def smoke_data(root, owners):
             if top["deploy"].get("migrates"):
                 entry["deploy"]["migrates"] = top["deploy"]["migrates"]
                 entry["deploy"]["compose"] = f"{stosy.katalog(stack, root=root)}/docker-compose.yml"
-                entry["deploy"]["dumps"] = _dumps(top)
-                named = {s: n for s, n in _containers(root, stack).items()
-                         if s in top["deploy"]["migrates"] and n != f"{stack}-{s}-1"}
-                if named:
-                    entry["deploy"]["containers"] = named
+                entry["deploy"]["dumps"] = [{k: e[k] for k in ("service", "files") if k in e}
+                                            for _, e in _pre_deploy(top.get("state"))]
         data[stack] = entry
     names = [e["e2e"]["name"] for e in data.values() if "name" in e.get("e2e", {})]
     errors += [f"module.yaml: e2e page {n!r} twice" for n in sorted(set(names)) if names.count(n) > 1]
@@ -632,12 +618,9 @@ def _containers(root, stack):
 
 
 def docker_data(root, owners):
-    """(text of ct101-op's data file, errors): {files: [paths], probes: {stack: {kind, container, users}},
-    dumps: {stack: [database]}}."""
-    files, probes, dumps, errors = [], {}, {}, []
+    """(text of ct101-op's data file, errors): {files: [paths], probes: {stack: {kind, container, users}}}."""
+    files, probes, errors = [], {}, []
     for owner, (stack, top) in sorted(owners.items(), key=lambda o: o[1][0]):
-        if top.get("deploy", {}).get("migrates"):   # in CT 101: _migration checked it
-            dumps[stack] = _dumps(top)
         ops = top.get("host_ops", {})
         if "files" not in ops and "probe" not in ops:
             continue
@@ -647,7 +630,7 @@ def docker_data(root, owners):
         if "probe" in ops:
             p = ops["probe"]
             probes[stack] = {"kind": p["kind"], "container": _containers(root, stack)[p["service"]], "users": p["users"]}
-    return json.dumps({"files": sorted(files), "probes": probes, "dumps": dumps}, ensure_ascii=False, indent=1) + "\n", errors
+    return json.dumps({"files": sorted(files), "probes": probes}, ensure_ascii=False, indent=1) + "\n", errors
 
 
 def hoststats_data(root, owners):

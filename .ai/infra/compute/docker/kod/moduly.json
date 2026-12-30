@@ -11,51 +11,5 @@
    "container": "poczta-dovecot",
    "users": "/opt/poczta/webmail/sekrety/webmail.passwd"
   }
- },
- "dumps": {
-  "firefly": [
-   {
-    "service": "db",
-    "files": {
-     "service": "app",
-     "path": "/var/www/html/storage/upload"
-    }
-   }
-  ],
-  "jellyfin": [
-   {
-    "service": "jellyfin",
-    "kind": "sqlite",
-    "path": "/config/data/jellyfin.db"
-   }
-  ],
-  "navidrome": [
-   {
-    "service": "navidrome",
-    "kind": "sqlite",
-    "path": "/data/navidrome.db"
-   }
-  ],
-  "paperless": [
-   {
-    "service": "db",
-    "files": {
-     "service": "webserver",
-     "path": "/usr/src/paperless/media"
-    }
-   }
-  ],
-  "poczta": [
-   {
-    "service": "webmail",
-    "kind": "sqlite",
-    "path": "/var/roundcube/db/sqlite.db"
-   }
-  ],
-  "spliit": [
-   {
-    "service": "db"
-   }
-  ]
  }
 }
