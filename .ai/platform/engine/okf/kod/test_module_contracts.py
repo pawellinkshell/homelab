@@ -944,6 +944,21 @@ print(json.dumps({"panel.yaml": links, "dom/panel.yaml": ",".join(data["needs"])
         self.assertEqual(mc.check(d, write=True), [])
         self.assertTrue(old.parent.is_file())
 
+    def test_2151_a_folder_or_a_broken_file_in_the_way_differs(self):
+        def folder(path):
+            (path / "empty").mkdir(parents=True)
+
+        def broken(path):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"\xff")
+        for rel, make in (("panel.yaml", folder), ("dom/panel.yaml", folder), ("dom", broken), ("panel.yaml", broken)):
+            d = self.rendered()
+            make(Path(d, mc.WIRED, "mail", rel))
+            want = "dom/panel.yaml" if rel == "dom" else rel
+            self.assertIn(f"_spiecie/mail/{want} differs", "\n".join(mc.check(d)))
+            self.assertEqual(mc.check(d, write=True), [])
+            self.assertEqual(mc.check(d), [])
+
     def test_2151_a_failing_script_changes_no_file_and_its_output_is_not_printed(self):
         d = self.rendered()
         mc.check(d, write=True)
@@ -953,6 +968,8 @@ print(json.dumps({"panel.yaml": links, "dom/panel.yaml": ",".join(data["needs"])
                 ("print('s3cret')\n", "must print"),
                 ("import sys\nsys.stdout.buffer.write(b'\\xff')\n", "must print"),
                 ("print('{\"panel.yaml\": \"s3cret\"}')\n", "must print"),
+                ("print('{\"panel.yaml\": \"s3cret\", \"dom/panel.yaml\": \"\\\\ud800\"}')\n", "must print"),   # no UTF-8 for it
+                ("print('[' * 100000)\n", "must print"),
                 ("print('{\"panel.yaml\": \"s3cret\", \"dom/panel.yaml\": 1}')\n", "must print"),
                 ("print('{\"panel.yaml\": \"\", \"dom/panel.yaml\": \"\", \"s3cret\": \"\"}')\n", "must print")):
             Path(d, ".ai/modules/mail/kod/render.py").write_text(script, encoding="utf-8")
