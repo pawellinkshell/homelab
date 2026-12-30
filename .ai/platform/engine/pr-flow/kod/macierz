@@ -16,7 +16,9 @@ backlog/unstarted/started) the matrix gives `executable: true/false`, a status a
               the issue used up its budget since the owner last answered it: more than
               BUDGET_RUNS engine runs, BUDGET_USD of their costUsd or BUDGET_SESSIONS
               background sessions (rule budget, HOM-392; see budget())
-    running   a live background session works on the issue               (rule running)
+    running   a live background session works on the issue, or a session outside CT 103 claimed
+              it in a comment less than SLAD_H (12) h ago and did not end it (HOM-2131, claim())
+                                                                          (rule running)
     queue     its affected paths cross the files of another issue's open PR (rule collision-pr)
               or the affected paths of another live session's issue     (rule collision-session)
     ready     none of the above: executable
@@ -115,6 +117,11 @@ DONE_STATES = ("completed", "canceled")
 LIVE_STATES = ("working", "stalled", "uncertain", "limit-or-error", "asking-owner")
 IGNORE = ("Kontynuuj zadania", "homelab-ea", "Właściciel · do zrobienia")
 ISSUE_RE = re.compile(r"HOM-\d{1,5}")
+# HOM-2131: a session outside CT 103 (laptop) claims an issue with a comment line `agent-key: <x>-start-<n>`
+# (or -zajete-<n>, -zajete2-<n>) and frees it with `agent-key: <x>-koniec-<n>`; a claim lasts SLAD_H
+SLAD_H = 12
+CLAIM_KEY = re.compile(r"agent-key:\s*`?([\w.-]+)")
+CLAIM_KIND = re.compile(r"-(start|zajete\d*|koniec)-(\d+)$")
 RULES = ("owner-wait", "blocked-by", "retry-limit", "budget", "capacity", "running", "collision-pr",
          "collision-session")
 BLOCKING = {"owner-wait", "blocked-by", "retry-limit", "budget", "capacity"}
@@ -410,6 +417,19 @@ def live_sessions(sessions):
     return {k: sorted(v) for k, v in out.items()}
 
 
+def claim(claims, iid, now):
+    """The newest start/end trace of `iid` among its comment agent-keys, if it is a start younger
+    than SLAD_H (now = -inf: any start counts); else None. An end wins a tie (HOM-2131)."""
+    found = sorted(((t, m.group(1) == "koniec", c) for c in claims or []
+                   for m in [CLAIM_KIND.search(c.get("key") or "")] for t in [epoch(c.get("at"))]
+                   if m and int(m.group(2)) == num(iid) and t is not None),
+                   key=lambda x: x[:2])  # never compare the claim dicts: same at and kind would raise
+    if not found:
+        return None
+    t, ended, c = found[-1]
+    return None if ended or now - t >= SLAD_H * 3600 else c
+
+
 def priority_rank(p):
     """Linear priority 1 urgent .. 4 low, 0 none → 1..5 (lower starts first)."""
     return p if isinstance(p, int) and 1 <= p <= 4 else 5
@@ -423,6 +443,7 @@ def evaluate(inputs):
     sessions: [{id, name, state}]                                    (sesje-stan --json)
     events:   [ledger events]                                        (file order)
     paths:    {issue: [path]}                                        (affected paths)
+    claims:   per issue [{key, at}]: agent-keys of its recent comments (HOM-2131, see claim())
     now:      epoch s; without it an exhausted window counts until its renewed event
     """
     issues = sorted(inputs.get("issues", []), key=lambda i: num(i["issue"]))
@@ -432,8 +453,10 @@ def evaluate(inputs):
     owners = [(pr, pr_issues(pr)) for pr in prs]
     paths = {k: sorted(set(v)) for k, v in (inputs.get("paths") or {}).items()}
     live = live_sessions(inputs.get("sessions", []))
+    now = inputs.get("now", float("-inf"))
+    claimed = {i["issue"]: c for i in issues for c in [claim(i.get("claims"), i["issue"], now)] if c}
     poj = pojemnosc()
-    full = poj.exhausted(poj.state(events), inputs.get("now", float("-inf")))
+    full = poj.exhausted(poj.state(events), now)
     rows = []
     for i in issues:
         iid, reasons, notes = i["issue"], [], []
@@ -455,6 +478,8 @@ def evaluate(inputs):
             why("budget", detail)
         if iid in live:
             why("running", "żywa sesja " + ", ".join(live[iid]))
+        elif iid in claimed:
+            why("running", f'ślad sesji poza CT 103: {claimed[iid]["key"]} ({claimed[iid]["at"]})')
         else:
             for okno, reset in full:
                 why("capacity", f'{WINDOW_PL.get(okno, okno)} wyczerpany, odnowienie {reset or "?"}')
@@ -468,7 +493,7 @@ def evaluate(inputs):
             if hit:
                 who = ",".join(sorted(its, key=num)) or "?"
                 why("collision-pr", f'PR #{pr["number"]} ({who}): {hit[0][1]}')
-        for other in sorted(live, key=num):
+        for other in sorted(set(live) | set(claimed), key=num):
             if other == iid:
                 continue
             hit = collisions(own, paths.get(other, []))
@@ -516,8 +541,10 @@ ISSUES_Q = """query($f: IssueFilter, $n: Int, $after: String) {
   issues(filter: $f, first: $n, after: $after) {
     nodes { identifier title description priority updatedAt state { name type }
       labels { nodes { name } }
-      inverseRelations { nodes { type issue { identifier state { name type } } } } }
-    pageInfo { hasNextPage endCursor } } }"""
+      inverseRelations { nodes { type issue { identifier state { name type } } } }
+      comments(filter: {createdAt: {gt: "-PT%dH"}, body: {contains: "agent-key:"}}, first: 50) {
+        nodes { createdAt body } } }
+    pageInfo { hasNextPage endCursor } } }""" % SLAD_H
 
 
 def linear_issues(gql, limit=200):
@@ -533,7 +560,11 @@ def linear_issues(gql, limit=200):
                 "labels": sorted(lb["name"] for lb in n["labels"]["nodes"]),
                 "blocked_by": [{"issue": r["issue"]["identifier"], "state": r["issue"]["state"]["name"],
                                 "state_type": r["issue"]["state"]["type"]}
-                               for r in n["inverseRelations"]["nodes"] if r["type"] == "blocks"]})
+                               for r in n["inverseRelations"]["nodes"] if r["type"] == "blocks"],
+                # HOM-2131: all recent agent-keys, so a later comment cannot hide a claim
+                "claims": [{"key": k, "at": c["createdAt"]}
+                           for c in sorted(n["comments"]["nodes"], key=lambda c: c["createdAt"])
+                           for k in CLAIM_KEY.findall(c.get("body") or "")]})
         if not res["pageInfo"]["hasNextPage"]:
             break
         after = res["pageInfo"]["endCursor"]

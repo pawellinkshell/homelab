@@ -39,6 +39,7 @@ AGENTS.md @pawellinkshell
 /.ai/platform/engine/zapora-agentow/kod/ @pawellinkshell
 /.ai/platform/engine/merge-guard-rundy/kod/ @pawellinkshell
 /.ai/orca/host-op/ @pawellinkshell
+/.ai/infra/compute/docker/kod/instaluj-docker-apt.sh @pawellinkshell
 /.ai/platform/engine/jev/kod/jev.py @pawellinkshell
 /.ai/platform/engine/jev/kod/gate.py @pawellinkshell
 /.ai/verifiability-matrix.json @pawellinkshell

@@ -46,6 +46,8 @@ def _intents(slownik, klucz):
             blok = {"sentences": [rozwin(s, slownik) for s in w["szablony"]]}
             if w.get("sloty"):
                 blok["slots"] = w["sloty"]
+            if w.get("odpowiedz"):
+                blok["response"] = w["odpowiedz"]
             if w.get("kontekst"):
                 blok["requires_context"] = w["kontekst"]
             intent = w["intencja"] if klucz == "ha" else "Homelab" + w["intencja"]
@@ -58,6 +60,7 @@ def listy(slownik):
     return {
         "agd": {"values": [{"in": a["nazwa"], "out": a["nazwa"]} for a in agd]},
         "agd_dop": {"values": [{"in": a["dopelniacz"], "out": a["nazwa"]} for a in agd]},
+        "nastroj": {"values": [{"in": f, "out": n["nazwa"]} for n in slownik["nastroje"] for f in n["formy"]]},
     }
 
 
@@ -105,7 +108,57 @@ def buduj_intent_script(slownik):
             "Światło jest wyłączone."
             "{% elif s %}Nie znam barwy, światło może świecić kolorem."
             "{% else %}Nie znam barwy światła w tym pokoju.{% endif %}")}},
+        # The room light's level is the mean of the lamps that are on, 0 if none (HOM-477).
+        "HomelabJasnoscSwiatla": {"speech": {"text": (
+            "{% set a = area_id(area) %}"
+            "{% set l = area_entities(a) | select('match', 'light[.]swiatlo_') | list if a else [] %}"
+            "{% set s = states(l[0]) if l else '' %}"
+            "{% set b = state_attr(l[0], 'brightness') | int(0) if s == 'on' else 0 %}"
+            "{% if b %}Jasność: {{ [(b / 2.55) | round | int, 1] | max }} procent."
+            "{% elif s == 'off' %}Światło jest wyłączone."
+            "{% else %}Nie znam jasności światła w tym pokoju.{% endif %}")}},
+        # HOM-1475: script.turn_on does not wait for the ~20 s script; options of its field `pomieszczenie`.
+        "HomelabNastroj": {
+            "action": [
+                {"variables": {"p": "{{ " + POKOJE_NASTROJU + ".get(area_id(area), '') }}"}},
+                {"condition": "template", "value_template": "{{ p != '' }}"},
+                {"action": "script.turn_on", "target": {"entity_id": "script.nastroj"},
+                 "data": {"variables": {"pomieszczenie": "{{ p }}", "nastroj": "{{ nastroj }}"}}}],
+            "speech": {"text": ("{% if area_id(area) in " + POKOJE_NASTROJU + " %}Ustawiam nastrój {{ nastroj }}."
+                                "{% else %}Nie znam tego pokoju.{% endif %}")}},
+        # HOM-1477: fixed step on the room light only; never 0 % (HA would turn it off), never turns a light on.
+        "HomelabJasnoscWzgledna": {
+            "action": [
+                {"variables": {"e": "{{ " + SWIATLA_POKOJU + " }}"}},
+                {"condition": "template", "value_template": "{{ e | count > 0 and is_state(e[0], 'on') }}"},
+                {"action": "light.turn_on", "target": {"entity_id": "{{ e[0] }}"},
+                 "data": {"brightness_pct": "{{ [[" + PROCENT + " + krok | int, 10] | max, 100] | min }}"}}],
+            "speech": {"text": ("{% set e = " + SWIATLA_POKOJU + " %}"
+                                "{% if not e %}Nie znam światła w tym pokoju."
+                                "{% elif is_state(e[0], 'on') %}{{ 'Przyciemniam.' if krok | int < 0 else 'Rozjaśniam.' }}"
+                                "{% else %}Światło jest wyłączone.{% endif %}")}},
+        # HOM-1480: the room's switch „Światło adaptacyjne <pokój>” (HOM-652), never every switch of the area.
+        "HomelabSwiatloAdaptacyjne": {
+            "action": [
+                {"variables": {"s": "{{ " + ADAPTACYJNE_POKOJU + " }}"}},
+                {"condition": "template", "value_template": "{{ s | count > 0 }}"},
+                {"action": "switch.turn_{{ stan }}", "target": {"entity_id": "{{ s[0] }}"}}],
+            "speech": {"text": ("{% if " + ADAPTACYJNE_POKOJU + " %}"
+                                "{{ 'Włączam' if stan == 'on' else 'Wyłączam' }} światło adaptacyjne."
+                                "{% else %}Nie znam światła adaptacyjnego w tym pokoju.{% endif %}")}},
     }
+
+
+def _w_pokoju(wzor):
+    # Parenthesised: Jinja's {% if %} does not accept a bare conditional expression.
+    return "((area_entities(area_id(area)) | select('match', '%s') | list) if area_id(area) else [])" % wzor
+
+
+SWIATLA_POKOJU = _w_pokoju("light[.]swiatlo_")
+ADAPTACYJNE_POKOJU = _w_pokoju("switch[.]swiatlo_adaptacyjne_")
+PROCENT = "((state_attr(e[0], 'brightness') | int(0)) / 2.55) | round(0) | int"
+POKOJE_NASTROJU = ("{'living_room': 'salon', 'dining_room': 'jadalnia', 'kitchen': 'kuchnia', 'hall': 'przedpokój', "
+                   "'bathroom': 'łazienka', 'bedroom': 'sypialnia', 'working_room': 'pracownia', 'balcony': 'balkon'}")
 
 
 def dump(dane, naglowek=HEADER):
