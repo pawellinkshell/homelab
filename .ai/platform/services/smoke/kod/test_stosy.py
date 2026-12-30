@@ -89,7 +89,7 @@ class ZeSciezki(unittest.TestCase):
             self.assertIsNone(f(".ai/%s/lab/kod" % root))
         self.assertIsNone(f(".ai/infra/nodes/lab/kod/x"))
         # HOM-2146: a stack of a domain and the generated wiring files of a stack
-        self.assertEqual(f(".ai/domains/obieg/kod/docker-compose.yml"), "obieg")
+        self.assertEqual(f(".ai/domains/papers-and-money/kod/docker-compose.yml"), "papers-and-money")
         self.assertEqual(f(".ai/domains/_spiecie/homepage/config/services.yaml"), "homepage")
         for p in (".ai/domains/wiring.yaml", ".ai/domains/platform/wiring.yaml", ".ai/domains/_spiecie/homepage",
                   ".ai/domains/_spiecie/x.json"):
