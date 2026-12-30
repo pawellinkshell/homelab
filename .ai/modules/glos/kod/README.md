@@ -32,8 +32,8 @@ Wbudowany polski zestaw wersji 1.4.3 jest ubogi: „anuluj”, „jaką mamy god
 Zdanie działa tylko wtedy, gdy znają je oba elementy: Speech-to-Phrase i agent HA. Dlatego pliki zdań nie są edytowane ręcznie. Jedyne źródło to [`slownik/pl.yaml`](slownik/pl.yaml): synonimy czasowników, pokoje z miejscownikiem, nazwy urządzeń, AGD i kategorie poleceń, każda z zdaniami przykładowymi. Generator `python3 .ai/modules/glos/kod/generuj.py` tworzy z niego:
 
 - `zdania/pl/homelab.yaml`: Speech-to-Phrase (montowany do kontenera);
-- `ha-zdania/pl/homelab.yaml`: własne zdania agenta HA, tylko to, czego wbudowany agent nie zna (zgaś / zapal, wilgotność, AGD, pytanie o barwę i jasność światła);
-- `ha-zdania/intent_script.yaml`: odpowiedzi własnych intencji (pytanie o pokój, AGD, wilgotność, barwa i jasność światła);
+- `ha-zdania/pl/homelab.yaml`: własne zdania agenta HA, tylko to, czego wbudowany agent nie zna (zgaś / zapal, wilgotność, AGD, pytanie o barwę i jasność światła, nastrój, zmiana jasności, światło adaptacyjne);
+- `ha-zdania/intent_script.yaml`: odpowiedzi własnych intencji (pytanie o pokój, AGD, wilgotność, barwa i jasność światła, nastrój, zmiana jasności, światło adaptacyjne);
 
 Test `test_slownik.py` (`python3 .ai/modules/glos/kod/test_slownik.py`, w `run_checks.py`; sam tworzy venv z `hassil`, `home-assistant-intents`, `pyyaml`, `jinja2`) sprawdza, że pliki zgadzają się ze słownikiem i że **każde zdanie przykładowe** trafia w oczekiwaną intencję: w wbudowanych polskich intencjach HA plus `ha-zdania`, oraz w szablonach Speech-to-Phrase. Zdanie spoza przykładów nie wchodzi.
 
@@ -70,6 +70,15 @@ Test: Ustawienia → Asystenci głosowi → ⋮ → Debuguj, albo Assist (ikona 
 Pytanie o barwę światła w pokoju (HOM-1552) czyta czujnik „Barwa <pokój>” (HOM-651) i podaje barwę (ciepła, neutralna, zimna) z kelwinami; gdy światło jest wyłączone albo świeci kolorem, mówi to zamiast liczby. Pytanie „jaka jest jasność [światła] w salonie” (HOM-1479) podaje w procentach jasność „Światło <pokój>” (średnia zapalonych lamp) albo mówi, że światło jest wyłączone.
 
 „Ustaw w salonie ciepłe światło” i „ustaw zimne światło w pracowni” (HOM-1478) ustawiają światło intencją `HassLightSet` ze stałą temperaturą barwową (ciepłe 2700 K, zimne 6535 K) i pokojem, bez Claude'a; bez pokoju działają tylko na satelicie z obszarem. Pliki `ha-zdania/` wgrywa do HA `ssh pve-op ha-zdania`.
+
+Kategoria `swiatlo-wiecej` ([HOM-1475](https://linear.app/pawel-linkshell-homelab/issue/HOM-1475), [HOM-1477](https://linear.app/pawel-linkshell-homelab/issue/HOM-1477), [HOM-1480](https://linear.app/pawel-linkshell-homelab/issue/HOM-1480), [HOM-1476](https://linear.app/pawel-linkshell-homelab/issue/HOM-1476)) dodaje do agenta HA:
+
+- „Ustaw nastrój relaks w salonie” (`HomelabNastroj`): uruchamia `script.nastroj` z pokojem i nastrojem (relaks, czytanie, lampka nocna);
+- „Przyciemnij / rozjaśnij światło w kuchni” (`HomelabJasnoscWzgledna`): zmienia jasność o 20 punktów procentowych, najmniej 10 %, najwyżej 100 %; wyłączonego światła nie włącza, tylko to mówi;
+- „Włącz / wyłącz światło adaptacyjne w salonie” (`HomelabSwiatloAdaptacyjne`): przełącza `switch.swiatlo_adaptacyjne_<pokój>`;
+- „Jakie światła są włączone” (`HassGetState`, odpowiedź lokalna). Pytanie o „urządzenia” (włączone, pracujące) zostaje dla Claude'a (decyzja A1 w HOM-1476).
+
+Przykłady tych zdań mają w słowniku `tylko_ha: true`: Speech-to-Phrase jeszcze ich nie zna, więc do czasu `ssh pve-op ha-zdania` trafiają do Claude'a jak dotąd. Test sprawdza, że Speech-to-Phrase ich nie rozpoznaje. Szablony dla Speech-to-Phrase dochodzą osobnym PR po kroku właściciela. Wbudowana intencja HA w kategorii `ha` dostaje `odpowiedz` (klucz `response`), gdy domyślna odpowiedź HA nie pasuje: „jakie światła są włączone” → `which` (wymienia światła), ciepłe i zimne światło → `temperature`; test sprawdza, że taki klucz istnieje w odpowiedziach HA.
 
 ## Wdrożenie (agent)
 
