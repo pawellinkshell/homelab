@@ -40,15 +40,35 @@ Filtr nie obejmuje: kwot w USD (to koszty recenzji), liczb bez waluty, numeru um
 
 ## Izolacja modułów (HOM-1987)
 
-`check_isolation.py` działa przy każdej zmianie i pilnuje, żeby moduł nie sięgał do innego modułu: importem, ścieżką, wolumenem, `env_file`, siecią, adresem ani tokenem. `.ai/infra/`, smoke, Homepage i metryki nie mogą też wymieniać modułów z nazwy. Wyjątek to generowany blok `PUBLISHED` w `stan.py` modułu `metryki`: może wymieniać moduły tylko wtedy, gdy zgadza się 1:1 z wynikiem `published.py`. Inny blok to błąd, którego lista nie wyłączy (HOM-1996); napraw go przez `python3 .ai/modules/metryki/kod/published.py --write`.
+`check_isolation.py` działa przy każdej zmianie i pilnuje, żeby moduł nie sięgał do innego modułu. Czyta pliki w `kod/` bez `*.md`; z `module.yaml` bierze tylko dane do reguł, więc cudzej nazwy w nim nie zgłosi. Reguły (od HOM-2147 wszystkie dla każdego modułu):
 
-Dzisiejsze naruszenia są w `isolation_known.json` (`plik → reguła → cel`). Lista tylko się kurczy:
+| Reguła | Co jest naruszeniem |
+|---|---|
+| `path` | katalog cudzego modułu w repo lub na hoście; w module także ścieżka `.ai/platform/…` albo `.ai/infra/…`, również w komentarzu i teście |
+| `mount`, `env_file`, `file` | compose bierze plik lub folder z katalogu cudzego modułu albo spod `/opt` i `/mnt/crucial`, gdy nie należy on do tej jednostki (`/opt/<nazwa>` i `state.owns`) |
+| `network`, `volume` | sieć `external`, sieć innego kontenera, wolumen `external` |
+| `docker.sock` | gniazdo Dockera poza jednostką `.ai/platform/` |
+| `address` | adres i port innego modułu albo `<nazwa>.<tailnet>.ts.net` innej jednostki |
+| `token` | nazwa zmiennej z sekretem innego modułu |
+| `name` | nazwa innego modułu, także w identyfikatorze (`PAPERLESS_URL`, `spliit_rows`); nie jest nią etykieta z wielkiej litery („Paperless”), wiersz zaczęty od `#` lub `//` ani wartość `image:` z przestrzenią nazw rejestru (`gtstef/filebrowser@…`); obraz lokalny (`<moduł>-x:local`) jest |
+| `host_op` | `host_ops` w `module.yaml` prosi o polecenie, którego nie zna `pve-op` lub `policy.toml` |
 
-- nowe naruszenie: popraw kod, nie dopisuj go do listy (wpis wymaga PR klasy C, scala właściciel);
-- wyjątek: kafelek, Gatus i smoke nowej aplikacji są obowiązkowe (`CLAUDE.md`), a wymieniają ją z nazwy, więc ich wpisy dochodzą do listy w PR-ze tej aplikacji i scala go właściciel;
-- naprawione naruszenie: usuń jego wpis w tym samym PR, inaczej kontrola jest czerwona. Taki PR też ma klasę C.
+Reguła `name` i ścieżki do modułów obejmują też `.ai/infra/` i smoke. Kod rodzica (`.ai/domains/<domena>/kod/`) może wymieniać z nazwy tylko moduły ze swojego `wiring.yaml`, które mają `provides`; ich katalogi, adresy i sekrety są naruszeniem także tam. Compose jednostek platformy jest sprawdzany tylko pod kątem tego, co bierze z hosta oraz do jakich sieci i wolumenów się dołącza.
 
-Lista nie zwalnia z: zapisu w `/opt/pub` poza własnym podkatalogiem, `metryki-rozmiary` bez `network_mode: none`, z `extends`, `volumes_from` lub zapisem poza własnym katalogiem oraz dwóch modułów z tym samym `state.owns`.
+Naruszenia z dnia HOM-2147 są zamrożone w `isolation_known.json` (`plik → reguła → cel`). Potem lista tylko się kurczy:
+
+- wpis zwalnia naruszenie tylko wtedy, gdy to samo (plik, reguła, cel) jest już w punkcie rozejścia gałęzi z `origin/main`. Dopisanie nowego wpisu niczego więc nie zwalnia: popraw kod;
+- naprawione naruszenie: wpis zostaje, kontrola pokazuje ostrzeżenie (`WARN`) i kończy się kodem 0. Nie ruszaj listy w tym PR, bo to plik klasy C; martwe wpisy usuwa się w PR-ach, które i tak scala właściciel;
+- przeniesienie pliku albo zmiana nazwy modułu daje nowe naruszenia, których lista nie zwolni. To samo dotyczy kafelka, Gatusa i smoke nowej aplikacji, dopóki wymieniają ją z nazwy.
+
+Lista nie zwalnia z:
+
+- zapisu w `/opt/pub` poza własnym podkatalogiem i dwóch modułów z tym samym `state.owns`;
+- `metryki-rozmiary` bez `network_mode: none`, z `extends`, `volumes_from` lub zapisem poza własnym katalogiem;
+- bloku `PUBLISHED` w `stan.py` modułu `metryki` innego niż wynik `published.py` (HOM-1996). Zgodny blok może wymieniać moduły, inny napraw przez `python3 .ai/modules/metryki/kod/published.py --write`;
+- powiązań w `wiring.yaml`, które odrzuca `module_contracts.py`, i plików w `.ai/domains/_spiecie/` innych niż jego wynik. Komunikat podaje tylko miejsce; powód wypisze `python3 .ai/platform/engine/okf/kod/module_contracts.py`.
+
+Strażnik widzi nazwy, adresy i ścieżki, a nie to, że kod zna model danych innego produktu. Tę granicę ocenia recenzja, zasada: [`okf-format.md`](../../../../okf-format.md) („Leaf or parent”).
 
 ## Hook commit-msg
 

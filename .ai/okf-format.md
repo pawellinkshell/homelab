@@ -1,7 +1,7 @@
 ---
 type: Guide
 description: Format of the homelab OKF knowledge cards (OKF v0.3) and the local modular-monolith extensions.
-generated: {by: claude-code/homelab, at: 2026-12-30T22:26:49Z}
+generated: {by: claude-code/homelab, at: 2026-12-30T22:53:51Z}
 ---
 # OKF cards: format (HOM-179, HOM-185, HOM-450, HOM-451, HOM-455)
 
@@ -263,6 +263,8 @@ host_ops:
 #### Offers, needs and bindings (HOM-2145)
 
 A unit says in its own `module.yaml` what it offers (`provides`), what it needs (`needs`) and how it wants to be shown (`panel`), and must not name another unit (a rule; this script does not check it). The common parent joins the two in a `wiring.yaml`; `module_contracts.py --write` turns the bindings into files. All three keys are optional. Besides the owners above, a unit of `.ai/platform/engine/`, `.ai/infra/compute/`, `.ai/infra/nodes/` or `.ai/infra/updates/` may have a `module.yaml` with only these keys and `state`; it gives the runners nothing.
+
+**Leaf or parent.** `check_isolation.py` sees names, addresses and paths, not that code knows another product's data model when the address comes from a variable, so review judges this rule (HOM-2147). A module may be a client of a product's standard protocol through a declared need (the Home Assistant websocket, OIDC, the read-only Docker API). Logic on the data of sibling modules belongs to their parent, `.ai/domains/<d>/kod/`.
 
 `provides[]` has `name` and `kind`:
 
