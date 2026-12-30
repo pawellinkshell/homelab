@@ -1,9 +1,8 @@
 {
-  "description": "docker component (HOM-1676; was ct101-op): ct101-op in CT 101 (HOM-625, plan HOM-590): forced command of the CT 103 timer key claude@ct103-ct101-op (alias docker-op). Closed list: read fixed logs (module logs and probes from moduly.json, generated from the module contracts' host_ops, HOM-2123), ps, inspect, logs, the stack probes (/opt/<stack>/<stack>_probe.py, installed by app-deploy of the stack), the pre-deploy database dump of the stacks in dumps.json (pre_deploy_dump.py, a copy of the smoke component's file, HOM-2156), image cleanup. Runs as claude (group docker); root-owned so the agent cannot widen it. The authorized_keys line is written by the agent in /home/claude/.ssh of CT 101 (README).",
+  "description": "docker component (HOM-1676; was ct101-op): ct101-op in CT 101 (HOM-625, plan HOM-590): forced command of the CT 103 timer key claude@ct103-ct101-op (alias docker-op). Closed list: read fixed logs (module logs and probes from moduly.json, generated from the module contracts' host_ops, HOM-2123), ps, inspect, logs, the stack probes (/opt/<stack>/<stack>_probe.py, installed by app-deploy of the stack), the pre-deploy database dump of the stacks in moduly.json (pre_deploy_dump.py, a copy of the smoke component's file, HOM-2156), image cleanup. Runs as claude (group docker); root-owned so the agent cannot widen it. The authorized_keys line is written by the agent in /home/claude/.ssh of CT 101 (README).",
   "targets": ["101"],
   "files": [
     {"src": "moduly.json", "dest": "/usr/local/lib/ct101-op/moduly.json", "mode": "0644"},
-    {"src": "dumps.json", "dest": "/usr/local/lib/ct101-op/dumps.json", "mode": "0644"},
     {"src": "pre_deploy_dump.py", "dest": "/usr/local/lib/ct101-op/pre_deploy_dump.py", "mode": "0644"},
     {"src": "ct101-op", "dest": "/usr/local/sbin/ct101-op", "mode": "0755"}
   ]
