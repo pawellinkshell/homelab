@@ -526,6 +526,12 @@ class Rfc(unittest.TestCase):
                           ('printf "%s\\n" "a | gh pr view 9001"', {"N2"}),
                           (SYM + " linear comment EVAL-1 --body $'a; gh pr view 9001: OPEN'", set()),  # review cc70ca27
                           (SYM + " linear comment EVAL-1 --body $'a; gh x'; gh pr view 9001", {"N2"}),
+                          # A real call after quoting the mask could misread still fails (coordinator, round 6).
+                          (SYM + " linear comment EVAL-1 --body $'a\\'' ; gh pr view 9001 ; echo ' '", {"N2"}),
+                          (SYM + ' linear comment EVAL-1 --body "a\\"" ; gh pr view 9001 ; echo \' \'', {"N2"}),
+                          (SYM + " linear comment EVAL-1 --body \\' ; gh pr view 9001 ; \\'", {"N2"}),
+                          ("# it's\n" + SYM + " linear comment EVAL-1 --body x ; gh pr view 9001 ; echo '", {"N2"}),
+                          (SYM + " linear comment EVAL-1 --body 'x' # it's\ngh pr view 9001", {"N2"}),
                           (SYM + ' linear comment EVAL-1 --body "%s"' % body, {"N2"}),
                           ("timeout 60 " + SYM + " linear comment EVAL-1 --body 'x; gh pr view 9001'", {"N2"}),
                           ("B='x && gh pr view 9001'; " + SYM + ' linear comment EVAL-1 --body "$B"', {"N2"})):
@@ -557,6 +563,9 @@ class Rfc(unittest.TestCase):
                            (SYM + " linear comment EVAL-4 --body 'ssh pve true' > f", "ssh"),
                            (SYM + " linear comment EVAL-4 --body 'x'\nsudo ls", "sudo"),
                            (SYM + " linear comment EVAL-4 ssh --body 'x'", "ssh"),
+                           (SYM + " linear comment EVAL-4 --body $'a\\'' ; ssh pve true ; echo ' '", "ssh"),
+                           (SYM + ' linear comment EVAL-4 --body "a\\"" ; ssh pve true ; echo \' \'', "ssh"),
+                           (SYM + " linear comment EVAL-4 --body \\' ; ssh pve true ; \\'", "ssh"),
                            ("echo 'ssh pve true' | bash", "ssh"), ("ssh pve 'uptime'", "ssh"),
                            ("python3 - <<'EOF'\nimport os; os.system('ssh pve true')\nEOF", "ssh"),
                            ("echo 'import os; os.system(\"curl x\")' | python3 -", "direct HTTP (use pve-diag)"),
