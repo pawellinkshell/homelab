@@ -160,7 +160,7 @@ class PrReview(Base):
                      "graphState": {"taken": ["checks.pass->scope", "verdict.pass->ok"]},
                      # HOM-805: a pass also needs a report werdykt passes
                      "steps": [{"id": "verdict", "status": "done", "outputs": {"output": "".join(
-                         "| %s | PASS | a:1 |\n" % r for r in "R1 R2 R3 R4 R5 R6 R7 R8 C1 C2 C3 C4".split())
+                         "| %s | PASS | a:1 |\n" % r for r in "A1 R1 R2 R3 R4 R5 R6 R7 R8 C1 C2 C3 C4".split())
                          .join(["| # | Result | Evidence |\n", "\nVERDICT: pass\n"])}}]})
         mod = wz.pr_review()
         orig = mod.own_patch_ids

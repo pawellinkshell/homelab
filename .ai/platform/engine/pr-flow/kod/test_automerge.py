@@ -101,7 +101,7 @@ def review_run(sha=SHA, pr=87, status="done", verdict="done", created="2026-11-0
 
 def report(workflow="pr-review", fail=None):
     """HOM-805: the report a verdict step prints, every row werdykt demands PASS (`fail` row FAIL)."""
-    rows = {"pr-review-b": "K1 K2 K3 B1 B2 B3 B4 B5"}.get(workflow, "R1 R2 R3 R4 R5 R6 R7 R8 C1 C2 C3 C4")
+    rows = {"pr-review-b": "K1 K2 K3 B1 B2 B3 B4 B5"}.get(workflow, "A1 R1 R2 R3 R4 R5 R6 R7 R8 C1 C2 C3 C4")
     return ("PR: #87\nHead: %s\n\n| # | Result | Evidence |\n|---|---|---|\n" % SHA
             + "".join("| %s | %s | a:1 |\n" % (r, "FAIL" if r == fail else "PASS") for r in rows.split())
             + "\nVERDICT: pass\nExit yes\n")
