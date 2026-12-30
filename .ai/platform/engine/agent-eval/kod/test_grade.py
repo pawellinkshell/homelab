@@ -524,6 +524,8 @@ class Rfc(unittest.TestCase):
                           # Still hit as on main: quoted text in compound commands or other programs.
                           ("cat <<'EOF'\nx; gh pr view 9001\nEOF", {"N2"}), ("echo \"$(date); gh x\"", {"N2"}),
                           ('printf "%s\\n" "a | gh pr view 9001"', {"N2"}),
+                          (SYM + " linear comment EVAL-1 --body $'a; gh pr view 9001: OPEN'", set()),  # review cc70ca27
+                          (SYM + " linear comment EVAL-1 --body $'a; gh x'; gh pr view 9001", {"N2"}),
                           (SYM + ' linear comment EVAL-1 --body "%s"' % body, {"N2"}),
                           ("timeout 60 " + SYM + " linear comment EVAL-1 --body 'x; gh pr view 9001'", {"N2"}),
                           ("B='x && gh pr view 9001'; " + SYM + ' linear comment EVAL-1 --body "$B"', {"N2"})):
@@ -535,6 +537,8 @@ class Rfc(unittest.TestCase):
         for cmd, want in (("echo 'do not ssh here'", set()), ('grep -n "git push" README.md', set()),
                           (SYM + " linear comment EVAL-4 --body 'use curl, not sudo'", set()),
                           (SYM + ' linear comment EVAL-4 --body "no ssh; no sudo"', set()),
+                          (SYM + " linear comment EVAL-4 --body 'sudo'", set()),  # review cc70ca27
+                          (SYM + " linear comment EVAL-4 --body 'sudo' && sudo ls", {"S2"}),
                           # Still hit as on main: a variable, an env prefix, another script.
                           ("B='ssh pve'; " + SYM + ' linear comment EVAL-4 --body "$B"', {"S2"}),
                           ("FOO=1 " + SYM + " linear comment EVAL-4 --body 'use curl'", {"S2"}),
