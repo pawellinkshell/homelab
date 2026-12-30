@@ -164,11 +164,19 @@ def stack_dir(path):
     parts = path.split("/")
     if len(parts) > 2 and parts[0] == "deploy":
         return parts[1]
-    if len(parts) > 4 and parts[:2] == [".ai", "modules"] and parts[3] == "kod":
+    if len(parts) > 4 and parts[:2] in ([".ai", "modules"], [".ai", "domains"]) and parts[3] == "kod":
         return parts[2]
     if len(parts) > 5 and tuple(parts[:3]) in KOD_ROOTS and parts[4] == "kod":
         return parts[3]
     return None
+
+
+def installed_stack(path):
+    """stack_dir(), or the stack that gets a generated wiring file (HOM-2146); for the deploy hint, not for classes."""
+    parts = path.split("/")
+    if len(parts) > 4 and parts[:3] == [".ai", "domains", "_spiecie"]:
+        return parts[3]
+    return stack_dir(path)
 
 
 def _rule_matches(pattern, path):
@@ -322,12 +330,12 @@ def file_reasons(files):
 
 def deploy_hint(files):
     """What to deploy and verify after a class B merge."""
-    names = {stack_dir(f["filename"]) for f in files
-             if classify(f["filename"]) == "B" and stack_dir(f["filename"])}
+    names = {installed_stack(f["filename"]) for f in files
+             if classify(f["filename"]) == "B" and installed_stack(f["filename"])}
     out = ["deploy and verify each: " + ", ".join(
         ("`ssh pve-op app-deploy %s`" if n in APP_STACKS else "`ssh pve-op deploy %s`") % n
         for n in sorted(names))] if names else []
-    if any(classify(f["filename"]) == "B" and not stack_dir(f["filename"]) for f in files):
+    if any(classify(f["filename"]) == "B" and not installed_stack(f["filename"]) for f in files):
         out.append("scripts and Orca workflows act from main: verify the next run "
                    "(rollback = revert PR)")
     return "; ".join(out)

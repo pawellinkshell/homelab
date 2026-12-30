@@ -19,7 +19,7 @@ mode = "enforce"
 
 # [callers.<name>]: <name> comes from `--ssh --caller <name>` in authorized_keys on pve. Scope of the
 # changing ops ("*" = all that the lists in this file allow; a missing list = nothing):
-#   stacks      app-deploy, app-rollback
+#   stacks      app-deploy, app-rollback, app-remove-orphan
 #   components  deploy, deploy-rollback
 #   targets     run-unit, restart, mkdir-app ("pve" or a guest number)
 #   ops         every other changing op, by name
