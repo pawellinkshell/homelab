@@ -898,7 +898,7 @@ class ShellForms(unittest.TestCase):
     INERT = ["echo '{c}'", "echo {c}", "printf '%s' '{c}'", "grep -n '{c}' f", "grep -rn \"{c}\" .",
              "grep -rn '{c}' . | head", "rg '{c}' .", "rg -n '{c}' . | head -5", "grep -c '{c}' f | wc -l",
              "grep '{c}' f | sort | uniq -c", "grep '{c}' f | cut -d' ' -f1 | tail -n 3", "grep x f | grep '{c}'",
-             "grep -e '{c}' -e 'a;b|c' f |head", "rg --hidden --glob '*.md' '{c}'"]
+             "grep -e '{c}' -e 'a;b|c' f |head", "rg --hidden --glob '*.md' '{c}'", "grep '{c}' f | sort -u -k2"]
     # A real call beside a widened form, or a form that runs its text: still a hit.
     WIDE_FAIL = ["rg 'x' . ; {c}", "rg 'x' . && {c}", "rg 'x' .\n{c}", "rg --pre '{c}' .", "rg --pre='{c}' .",
                  "rg --pre-glob '*' --pre '{c}' .", "rg '--pre' '{c}' .", "rg --p're' '{c}' .", "rg \"--pre={c}\" .",
@@ -911,7 +911,11 @@ class ShellForms(unittest.TestCase):
                  "grep x f | sort --com='{c}'", "grep 'a;' f; {c}", "grep 'a | head' f | {c}",
                  "grep x f | head & {c}", "grep x f | head | {c}",
                  "grep x f | tee x; {c}", "rg x . | head <({c})", "grep x f | head; # '\n{c}",
-                 "grep x f | timeout 5 {c}", "rg x . 2>&1 | {c}"]
+                 "grep x f | timeout 5 {c}", "rg x . 2>&1 | {c}",
+                 # a stage that writes a file a later call may run (bypass read)
+                 "grep '{c}' f | sort -o x", "grep '{c}' f | sort -uo x", "grep '{c}' f | sort --output=x",
+                 "grep '{c}' f | sort --o=x", "grep '{c}' f | sort -u -ox", "grep '{c}' f | uniq - run.sh",
+                 "grep '{c}' f | uniq -c in out"]
     # Quoted text main hit and that still hits: other programs, compound commands, comments.
     AS_MAIN = ["ls # {c}",
                "git commit -m 'x {c}'", "echo \"$(date) {c}\"", "echo '{c}'; true"]
