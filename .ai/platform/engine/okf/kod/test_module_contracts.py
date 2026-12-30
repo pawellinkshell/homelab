@@ -995,14 +995,22 @@ print(json.dumps({"panel.yaml": links, "dom/panel.yaml": ",".join(data["needs"])
         for extra in ("scheme: ftp", "host: 'x/y'", "host: 'user@x'", "host: 'x:1'"):
             self.refused("provides[0]", ("ARCHIVE", plain, f"{plain}, {extra}"))
 
+    def test_2151_url_carries_its_tailnet_name(self):
+        plain = "kind: url, port: 8000, path: /api"
+        d = self.repo([("ARCHIVE", plain, f"{plain}, tailnet: old-archive")])
+        self.assertEqual(mc.check(d, write=True), [])
+        store = json.loads(Path(d, mc.WIRED, "robot/potrzeby.json").read_text(encoding="utf-8"))["store"]
+        self.assertEqual((store["url"], store.get("tailnet")), ("http://192.168.51.12:8000/api", "old-archive"))
+        self.refused("provides[0]", ("ARCHIVE", plain, f"{plain}, tailnet: 'a.b/c'"))
+
     def test_2151_a_host_replaces_an_unknown_ct(self):
         for extra, want in (("", "has no known address"), (", host: lab.home", "")):
             d = self.repo([("SOCKET", "provides:\n", f"provides:\n  - {{name: page, kind: url, port: 80{extra}}}\n"),
                            ("TOP", "modules/archive/api", "infra/compute/socket/page")])
             Path(d, ".ai/infra/compute/socket/kod/manifest.json").write_text('{"ct": "999"}', encoding="utf-8")
             found = "\n".join(mc.check(d, write=True))
-            self.assertIn(want, found)
-            self.assertEqual(bool(found), bool(want), found)
+            self.assertEqual("has no known address" in found, bool(want), found)
+            self.assertNotIn("provides", found)   # both offers are valid; only the mounted network misses its CT
 
     def test_2151_code_of_the_repo(self):
         need, offer = "{name: store, kind: url}", "{name: read, kind: network, network: socket-read}"
