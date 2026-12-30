@@ -18,3 +18,5 @@ tile: {title: "Pytania do Claude'a", view: key-value, from: summary}
 host_ops:
   target: ct101
   files: [/opt/pytania/stan/przejecia.jsonl, /opt/pytania/stan/claude-koszty.jsonl]
+provides:
+  - {name: takeover-log, kind: report, path: /opt/pytania/stan/przejecia.jsonl}

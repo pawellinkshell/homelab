@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Weekly voice dictionary update from the takeover log (HOM-378).
 
-The `pytania` stack (CT 101) appends every command that Assist did not know and Claude executed with
-HA tools to /opt/pytania/stan/przejecia.jsonl (HOM-376). Once a week this script, in CT 103:
+The takeover log (need `takeover-log`) holds every command that Assist did not know and Claude executed
+with HA tools (HOM-376). Once a week this script, in CT 103:
 
 1. reads the log through `ssh docker` (never prints command texts: logs carry counts only);
 2. groups the last 7 days by normalised command text;
@@ -34,13 +34,18 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", "..", ".."))
 
 
-def _kod(unit, name, root=REPO):
-    """Path of a script in its engine unit."""
-    return os.path.join(root, ".ai/platform/engine", unit, "kod", name)
+def _potrzeba(name):
+    """Path of a need from module.yaml, as the wiring binds it (HOM-2144); read on use: an installed copy has no repo."""
+    with open(os.path.join(REPO, ".ai/domains/_spiecie/glos/potrzeby.json"), encoding="utf-8") as f:
+        return json.load(f)[name]["path"]
+
+
+def _kod(name, root=REPO):
+    """Path of repo code this module needs, in the checkout `root`."""
+    return os.path.join(root, _potrzeba(name))
 
 
 SLOWNIK = os.path.join(HERE, "slownik", "pl.yaml")
-DZIENNIK = "/opt/pytania/stan/przejecia.jsonl"
 # HOM-625: "docker-op" = the closed-list key (ct101-op in CT 101); "docker" = the full key.
 SSH_HOST = os.environ.get("PRZEJECIA_SSH_HOST", "docker")
 STAN = os.path.expanduser(os.environ.get("GLOS_PRZEJECIA_STAN", "~/.local/state/glos-przejecia/stan.json"))
@@ -456,7 +461,8 @@ def run(cmd, **kw):
 
 def pobierz_dziennik():
     """Log text via `ssh docker`; '' when the file does not exist yet. Raises on ssh failure."""
-    cmd = f"czytaj {DZIENNIK}" if SSH_HOST.endswith("-op") else f"test -f {DZIENNIK} && cat {DZIENNIK} || true"
+    plik = _potrzeba("takeover-log")
+    cmd = f"czytaj {plik}" if SSH_HOST.endswith("-op") else f"test -f {plik} && cat {plik} || true"
     r = run(["ssh", SSH_HOST, cmd], timeout=60)
     if r.returncode != 0:
         raise RuntimeError(f"ssh {SSH_HOST}: kod {r.returncode}")
@@ -474,7 +480,7 @@ def utworz_zadanie(tyg, n_dop, n_reszta):
     with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as f:
         f.write(opis_zadania(tyg, n_dop, n_reszta))
     try:
-        out = _sprawdz(run([_kod("pr-flow", "linear"), "create",
+        out = _sprawdz(run([_kod("tasks"), "create",
                             "--title", f"Głos: słownik z dziennika przejęć, tydzień {tyg}", "-f", f.name,
                             "--label", "Obszar/smart-home", "--label", "Improvement", "--state", "Todo",
                             "--key", f"przejecia:{tyg}"]), "linear create")
@@ -491,7 +497,7 @@ def skomentuj(issue, tekst, klucz):
     with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as f:
         f.write(tekst)
     try:
-        _sprawdz(run([_kod("pr-flow", "linear"), "comment", issue, "-f", f.name,
+        _sprawdz(run([_kod("tasks"), "comment", issue, "-f", f.name,
                       "--key", klucz]), "linear comment")
     finally:
         os.unlink(f.name)
@@ -499,7 +505,7 @@ def skomentuj(issue, tekst, klucz):
 
 def wiadomosc_commitu(issue, dopisane, tyg, pliki):
     """Commit message waiving every card that owns a changed file (HOM-1042: check_okf drift, not a fixed list)."""
-    sys.path.insert(0, os.path.join(REPO, ".ai/platform/engine/checks/kod"))
+    sys.path.insert(0, _kod("checks"))
     import check_okf
     karty = check_okf.load_cards(REPO)
     wlasciciele = sorted({c for p in pliki for c in check_okf.owners(p, karty, REPO)})
@@ -529,7 +535,7 @@ def otworz_pr(issue, s_nowy, dopisane, tyg, n_reszta=0):
     ha_zmiana = "ha-zdania/" in zmiany
     tytul = f"Głos: słownik z dziennika przejęć, tydzień {tyg} ({issue})"
     opis = opis_pr(issue, dopisane, ha_zmiana, n_reszta)
-    sys.path.insert(0, os.path.join(REPO, ".ai/platform/engine/checks/kod"))
+    sys.path.insert(0, _kod("checks"))
     import public_text
     trafienia = public_text.findings(tytul + "\n" + opis)  # HOM-2029: public repo; before the commit and push
     if trafienia:
@@ -548,16 +554,16 @@ def przekaz(issue, pr_url, ha_zmiana):
     """Hand the PR to a Sonnet session; a refusal is recorded in Linear (the PR waits, pr-powiadomienia watches)."""
     prompt = (f"Weekly voice dictionary PR {pr_url} for {issue}, opened by .ai/modules/glos/kod/przejecia.py (HOM-378). "
               "Wait for CI (gh run list --branch), fix only what the dictionary test needs, one pr-review, "
-              "automerge (class B, stack glos), then python3 .ai/platform/services/smoke/kod/wdroz.py glos and verify. "
+              f"automerge (class B, stack glos), then python3 {_potrzeba('deploy-check')} glos and verify. "
               + ("ha-zdania/ changed: after the deploy run ssh pve-op ha-zdania (HOM-617) and check it printed ok. "
                  if ha_zmiana else "")
               + "Then close the issue, checkpoint and archive yourself.")
     hp = os.path.expanduser("~/.local/bin/handoff-par")
-    cmd = [hp] if os.path.exists(hp) else [_kod("handoff", "handoff", GLOWNE)]
+    cmd = [hp] if os.path.exists(hp) else [_kod("handoff", GLOWNE)]
     r = run(cmd + ["--model", "sonnet", "--issue", issue, "--domain", "review", prompt], timeout=300)
     if r.returncode != 0:
         skomentuj(issue, f"Przekazanie sesji odmówione (kod {r.returncode}). Następny krok: CI, `pr-review`, "
-                         f"`automerge`, `.ai/platform/services/smoke/kod/wdroz.py glos` dla {pr_url}.\n", f"przejecia:{issue}:przekazanie")
+                         f"`automerge`, `{_potrzeba('deploy-check')} glos` dla {pr_url}.\n", f"przejecia:{issue}:przekazanie")
     return r.returncode
 
 
@@ -666,7 +672,7 @@ if __name__ == "__main__":
     from pathlib import Path
     repo = next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), None)
     if repo:  # no repo = an installed copy; in a repo a missing zdalnie.py must crash (HOM-1810)
-        sys.path.insert(0, str(repo / ".ai/platform/engine/claude-code/kod"))
+        sys.path.insert(0, os.path.dirname(_kod("session")))
         import zdalnie
         zdalnie.tylko_ct103("przejecia.py")
     sys.exit(main())

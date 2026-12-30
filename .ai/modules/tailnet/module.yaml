@@ -9,3 +9,18 @@ state:
     - /opt/tailnet
   shared: []
   databases: []
+needs:
+  - {name: photos, kind: url}
+  - {name: assistant, kind: url}
+  - {name: files, kind: url}
+  - {name: availability, kind: url}
+  - {name: containers, kind: url}
+render:
+  script: kod/render.py
+  files:
+    - ts-config/zdjecia/serve.json
+    - ts-config/ha/serve.json
+    - ts-config/pliki/serve.json
+    - ts-config/status/serve.json
+    - ts-config/kontenery/serve.json
+    - ts-config/zdjecia/nazwa.env

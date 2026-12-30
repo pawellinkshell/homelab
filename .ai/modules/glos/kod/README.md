@@ -9,7 +9,8 @@ Lokalny polski asystent w Home Assistancie ([HOM-259](https://linear.app/pawel-l
 | Tempo mowy | `--length-scale` = `PIPER_TEMPO` w `/opt/glos/.env`, domyślnie `0.8` (1 = naturalne, mniej = szybciej; HOM-355) |
 | Mowa na tekst | Speech-to-Phrase `rhasspy/wyoming-speech-to-phrase` **1.4.x**, `192.168.51.12:10300` (Wyoming, tylko LAN) |
 | Dane | `piper-data/` (głosy), `s2p-models/` (polski model Coqui STT), `s2p-train/` (wytrenowane zdania); w `vzdump` CT 101, a po stracie pobierają się i trenują same |
-| Sekret | `/opt/glos/.env` (600): `HA_TOKEN`, token długoterminowy HA „speech-to-phrase (CT 101)”, wpis w sejfie „Home Assistant — speech-to-phrase” |
+| Sekret | `/opt/glos/.env` (600): `HA_TOKEN`, token długoterminowy HA „speech-to-phrase (CT 101)”, wpis w sejfie „Home Assistant — speech-to-phrase”; bez niego compose nie uruchomi stosu |
+| Powiązania | adres HA, token, dziennik przejęć i skrypty repo to `needs` w [`module.yaml`](../module.yaml); ich wartości są w wygenerowanym katalogu `.ai/domains/_spiecie/glos/` (HOM-2144) |
 | Strony WWW | brak (protokół Wyoming); kafelek „Asystent głosowy” na stronie Smart home prowadzi tutaj |
 
 ## Jak to działa
@@ -41,7 +42,7 @@ Nowe zdanie: dopisz szablon i przykład w `slownik/pl.yaml` (składnia [hassil](
 
 ### Co tydzień: zdania z dziennika przejęć (HOM-378)
 
-Polecenia, których Assist nie znał i które wykonał Claude (asystent „Polski (Claude)”), trafiają do dziennika `/opt/pytania/stan/przejecia.jsonl` ([HOM-376](https://linear.app/pawel-linkshell-homelab/issue/HOM-376)). W poniedziałek o 6:40 skrypt [`przejecia.py`](przejecia.py) w CT 103 (uruchamia go [`ct103-weekly`](ct103-weekly), a ten startuje z ogólnego timera `ct103-modules-weekly` z komponentu `claude`, HOM-2006) czyta ten dziennik przez `ssh docker-op czytaj` (`PRZEJECIA_SSH_HOST` ustawia `ct103-weekly`, HOM-1933), bierze ostatnie 7 dni i grupuje polecenia po tekście.
+Polecenia, których Assist nie znał i które wykonał Claude (asystent „Polski (Claude)”), trafiają do dziennika przejęć ([HOM-376](https://linear.app/pawel-linkshell-homelab/issue/HOM-376)). W poniedziałek o 6:40 skrypt [`przejecia.py`](przejecia.py) w CT 103 (uruchamia go [`ct103-weekly`](ct103-weekly), a ten startuje z ogólnego timera `ct103-modules-weekly` z komponentu `claude`, HOM-2006) czyta ten dziennik (ścieżkę bierze z powiązania `takeover-log`) przez `ssh docker-op czytaj` (`PRZEJECIA_SSH_HOST` ustawia `ct103-weekly`, HOM-1933), bierze ostatnie 7 dni i grupuje polecenia po tekście.
 
 - Polecenie powtórzone **co najmniej 2 razy**, wykonane jednym narzędziem HA (odczyty `GetLiveContext` się nie liczą, ale polecenie z czynnością **i** odczytem, np. „włącz światło i sprawdź barwę”, idzie do poleceń do decyzji, HOM-1891), którego intencję słownik już zna (np. `HassTurnOn`, `HassLightSet`), dostaje szablon i przykład w kategorii `przejecia` w `slownik/pl.yaml`. Pokój zamienia się na `{area}`, urządzenie ze słownika na `{name}`, reszta argumentów idzie do `sloty`. Wpis wchodzi tylko, gdy hassil potwierdzi: HA daje tę intencję, Speech-to-Phrase zna zdanie, a wszystkie inne przykłady dalej przechodzą. Wbudowana intencja bez domyślnej odpowiedzi HA (np. `HassLightSet`) dostaje `odpowiedz` z jedynego pasującego argumentu (`brightness`, `color`, `temperature`); bez jednego pasującego klucza polecenie idzie do decyzji (HOM-2134).
 - Pozostałe powtórzone polecenia (nowa intencja, kilka narzędzi naraz, błąd HA, zdanie już w słowniku) trafiają do komentarza z listą. Pojedyncze są pomijane.
@@ -83,7 +84,7 @@ Przykłady tych zdań mają w słowniku `tylko_ha: true`: Speech-to-Phrase jeszc
 ## Wdrożenie (agent)
 
 1. Merge PR (właściciel: compose i lista stosów w pve-op), potem `ssh pve-op self-update` (nowa lista stosów) i `ssh pve-op app-deploy glos`.
-2. Token: `.ai/platform/services/vaultwarden/kod/sekret pobierz "Home Assistant — speech-to-phrase" /opt/glos/.env --host docker --zmienna HA_TOKEN`, potem w CT 101 `docker compose -f /opt/glos/docker-compose.yml up -d speech-to-phrase`.
+2. Token: `.ai/platform/services/vaultwarden/kod/sekret pobierz "Home Assistant — speech-to-phrase" /opt/glos/.env --host docker --zmienna HA_TOKEN`, potem w CT 101 `cd /opt/glos && docker compose up -d speech-to-phrase`.
 3. Sprawdzenie: `python3 .ai/platform/services/smoke/kod/smoke.py glos` (odpowiedź Wyoming „info” i polski głos / model), `ssh pve-op diag 101 docker` (oba kontenery `healthy`). Pierwszy start Speech-to-Phrase pobiera model i trenuje zdania (kilka minut, `start_period` 15 min).
 4. Usunąć `glos` z `"wylaczone"` w `.ai/platform/services/smoke/kod/smoke.json`, żeby test działał w timerze.
 

@@ -70,3 +70,6 @@ flow_candidates:
     to: every domain with an app behind `import sso`
     carrier: session cookie _lab_sso for lab.home, checked by oauth2-proxy (Caddy forward auth)
 exports: [pocket-id/login]
+bindings:
+  - {need: tailnet/availability, offer: homepage/availability}
+  - {need: tailnet/containers, offer: homepage/containers}

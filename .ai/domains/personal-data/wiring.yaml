@@ -92,3 +92,4 @@ invariants:
     aggregate: Utwór
     rule: beets never deletes a music file; duplicates and archives move to muzyka-odlozone.
     enforced_by: .ai/modules/beets/agent/invariants.yaml (nothing-deleted)
+exports: [filebrowser/web, immich/web]

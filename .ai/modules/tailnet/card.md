@@ -3,7 +3,7 @@ type: Module
 description: Module tailnet - shared Tailscale Serve nodes in CT 101 that give LAN apps without their own sidecar an HTTPS name in the tailnet; context network of foundations, stack tailnet.
 code_refs: [.ai/modules/tailnet/kod/**]
 docs: [.ai/modules/tailnet/kod/README.md, .ai/infra/nodes/network/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-25T14:42:52Z}
+generated: {by: claude-code/homelab, at: 2026-12-30T12:00:00Z}
 stale_after: "2027-03-10"
 ---
 # Module: tailnet
@@ -12,9 +12,9 @@ Tier 2 module of domain [foundations](okf:domains/foundations) (context `network
 
 ## Facts
 - Tailnet `tail5ef6d5.ts.net`, MagicDNS on; the hypervisor `pve` is the subnet router for `192.168.51.0/24`, so any LAN address also works off-site. [card tailscale]
-- Stack `tailnet` in CT 101 `/opt/tailnet`: five `tailscale/tailscale` nodes, one container per name (`hostname` = node name); the node list and targets are `.ai/modules/tailnet/kod/ts-config/<node>/serve.json`. [`.ai/modules/tailnet/kod/manifest.json`; `.ai/modules/tailnet/kod/docker-compose.yml`]
-- Nodes `immich`, `ha`, `pliki`, `status`, `kontenery`; each serves `:443` → the app's LAN address (HA `192.168.51.11:80`), and the manifest restarts only the node whose `serve.json` changed; `TS_USERSPACE` and `TS_AUTH_ONCE` are checked as invariants `userspace` and `auth-once`. [`.ai/modules/tailnet/kod/ts-config/`; `.ai/modules/tailnet/kod/manifest.json`; [invariants.yaml](@/agent/invariants.yaml)]
-- Each node runs Tailscale Serve: `https://<node>.tail5ef6d5.ts.net` → the app's LAN address; tailnet only, no Funnel; no service publishes a port. [`.ai/modules/tailnet/kod/docker-compose.yml`]
+- Stack `tailnet` in CT 101 `/opt/tailnet`: five `tailscale/tailscale` nodes, one container per name; the public name is the service's `hostname`, only `zdjecia` gets it from the photo app's offer (`TS_HOSTNAME` in the generated `nazwa.env`, public name `immich`). Targets are `needs` in `module.yaml`; `kod/render.py` draws `ts-config/<node>/serve.json` into `.ai/domains/_spiecie/tailnet/`, never by hand (HOM-2144). [`.ai/modules/tailnet/module.yaml`; `.ai/modules/tailnet/kod/render.py`; `.ai/modules/tailnet/kod/docker-compose.yml`]
+- Nodes `zdjecia`, `ha`, `pliki`, `status`, `kontenery`; each serves `:443` → the app's LAN address (HA `192.168.51.11:80`), and a node reloads a changed `serve.json` without a restart (the image watches the file); `TS_USERSPACE` and `TS_AUTH_ONCE` are checked as invariants `userspace` and `auth-once`. [`.ai/domains/_spiecie/tailnet/ts-config/`; [invariants.yaml](@/agent/invariants.yaml)]
+- Each node runs Tailscale Serve: `https://<name>.tail5ef6d5.ts.net` → the app's LAN address; tailnet only, no Funnel; no service publishes a port. [`.ai/modules/tailnet/kod/docker-compose.yml`]
 - Shared anchor `x-tailscale`: `TS_USERSPACE="true"`, `TS_AUTH_ONCE="true"`, `TS_SERVE_CONFIG=/config/serve.json`, `no-new-privileges`; the image line stays per service so Renovate sees every copy. [`.ai/modules/tailnet/kod/docker-compose.yml`]
 - Login: one reusable tagged key `tag:usluga` in `.env` (`TS_AUTHKEY`), used only while a node is logged out; tagged nodes never expire. State `ts-state/<node>` is on the CT 101 disk (nightly vzdump); `.env` and state are outside the manifest. [`.ai/modules/tailnet/kod/README.md` „Logowanie węzłów”; `.ai/modules/tailnet/kod/manifest.json` description]
 - Apps are unchanged: LAN access never depends on these nodes, also when a node is logged out. [`.ai/modules/tailnet/kod/README.md`]
@@ -22,11 +22,11 @@ Tier 2 module of domain [foundations](okf:domains/foundations) (context `network
 - Some services get no name on purpose (an HTTPS page cannot embed `http://` charts; admin consoles); the list is in card tailscale. [card tailscale]
 
 ## Do
-- New name for an app in another stack: follow card [tailscale](../../okf/tailscale.md) „Do” (service, `serve.json`, manifest entry, tile, bookmark, address map), then [DEPLOY.md](@/deploy/DEPLOY.md). A new stack prefers its own sidecar.
+- New name for an app in another stack: follow card [tailscale](../../okf/tailscale.md) „Do” (offer, need and binding, node in `render.py`, service, tile, bookmark, address map), then [DEPLOY.md](@/deploy/DEPLOY.md). A new stack prefers its own sidecar.
 
 ## Don't
 - Never create auth keys or change tags/ACL (owner only); never enable Funnel here. [card tailscale]
 - Never put a `TS_AUTHKEY` value in the repo or Linear. [standard [secrets](../../platform/standards/secrets/card.md)]
 
 ## Check
-- `python3 .ai/platform/services/smoke/kod/smoke.py tailnet`; from a tailnet device `https://<node>.tail5ef6d5.ts.net`.
+- `python3 .ai/platform/services/smoke/kod/smoke.py tailnet`; from a tailnet device `https://<name>.tail5ef6d5.ts.net`.

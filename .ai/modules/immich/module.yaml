@@ -18,6 +18,8 @@ hoststats:
   name: Immich
   update_tile: true
   pinned: {database: ustala Immich}
+provides:
+  - {name: web, kind: url, port: 2283, tailnet: immich}
 state:
   owns:
     - /opt/immich
