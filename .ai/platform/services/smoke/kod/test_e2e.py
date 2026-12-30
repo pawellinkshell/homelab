@@ -287,6 +287,16 @@ class Blocked(unittest.TestCase):
         self.assertEqual(e2e.STOSY["firefly"], ["firefly strona"])
         self.assertEqual(e2e.ZAKAZANE["APP_URL Firefly"], f"http://{smoke.APPS}:8100/login")
 
+    def test_attempt_cut_by_the_previous_error_page_is_repeated(self):
+        # HOM-1485: after the HTTPS attempt Chrome still loads its error page, which cuts the next one.
+        cut = ('Error: browserBackend.callTool: Navigation to "x" is interrupted by another navigation '
+               'to "chrome-error://chromewebdata/"')
+        refused = "Bramka podglądu: przeglądarka agentów sięga tylko bramki (...)"
+        replies = [(cut, True), ("ok", False), (refused, False)]
+        fake = mock.Mock(call=mock.Mock(side_effect=replies))
+        with mock.patch.object(e2e, "client", return_value=fake):
+            self.assertEqual(e2e.zakazane("APP_URL Firefly")(), "odmowa bramki")
+
     def test_gate_refusal_passes(self):
         url = e2e.ZAKAZANE["internet"]
         snap = "Bramka podglądu: przeglądarka agentów sięga tylko bramki (...)"
