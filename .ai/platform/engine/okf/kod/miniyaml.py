@@ -94,7 +94,7 @@ def _scalar(raw):
         return int(s.replace("_", ""), 8)
     if _INT.match(s):
         return int(s.replace("_", ""))
-    if _FLOAT.match(s) and s not in (".", "-.", "+."):
+    if _FLOAT.match(s) and s.lstrip("+-._")[:1].isdigit():   # not "." or "._e+1": float() would quote it
         return float(s.replace("_", ""))
     return s
 
@@ -309,9 +309,11 @@ def loads(text):
                 return out
             body = s[1:].lstrip()
             child = ind + (len(s) - len(body))
-            if not body:
+            if not _strip_comment(body):
                 pos[0] += 1
-                out.append(node(indent_of(pos[0])) if pos[0] < len(lines) else None)
+                skip_blank()
+                deeper = pos[0] < len(lines) and indent_of(pos[0]) > ind
+                out.append(node(indent_of(pos[0])) if deeper else None)
                 continue
             name, body_nc = anchored(_strip_comment(body))
             if name and not body_nc:

@@ -795,6 +795,9 @@ exports: [archive/api]
                            ("unsupported escape", 'a: "\\s3cr3t"\n'), ("merge key needs", "<<: s3cr3t\n")):
             with self.assertRaisesRegex(ValueError, f"^{want}.* near line 2$"):
                 miniyaml.loads(text)
+        # float() would quote the text; an item that is only a comment is empty
+        self.assertEqual(miniyaml.loads("- ._\n- ._e+1\n- .5\n- # s3cr3t\n-\n  - 1\n-\n"),
+                         ["._", "._e+1", 0.5, None, [1], None])
 
     def test_a1_contract_fields(self):
         for want, *change in (
