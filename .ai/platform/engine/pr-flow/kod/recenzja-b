@@ -12,7 +12,8 @@ PR, so a PR cannot loosen the rules that judge it:
   K2 secrets: no added line carries a token-shaped value (`secret_values()` of the base
      .ai/platform/engine/checks/kod/check_secrets.py, HOM-524). A file GitHub lists without `patch` is read as
      its head blob and scanned line by line (HOM-2078); binary (NUL or control bytes, HOM-1089),
-     over 1 MiB or unreadable refuses (HOM-1071). Only a move with `changes` 0 skips that (HOM-1084).
+     over 1 MiB or unreadable refuses (HOM-1071). Only a move with the mode and blob of its source
+     (`content_free()`) skips that (HOM-1084).
   K3 scope: every changed path under deploy/ or .ai/modules/<m>/kod/ is covered by the
      `write_paths` of some agent in the base: .ai/modules/<m>/agent/agent.yaml, else
      .ai/platform/services/<m>/agent/agent.yaml (the old service folders are not read,
@@ -134,6 +135,8 @@ def added_lines(patch):
 
 
 # HOM-1089: NUL or a C0 control byte other than tab, LF, VT, FF, CR and ESC (ANSI colour) = binary
+# shortcut: a binary of printable bytes only (e.g. a PGM of ASCII values) is scanned as text; upgrade
+# to a file-type check if such a file needs a refusal
 BINARY_RE = re.compile(rb"[\x00-\x08\x0e-\x1a\x1c-\x1f\x7f]")
 
 
@@ -316,8 +319,8 @@ def findings(files, read, agents):
                 out.append("K1 owner file (CODEOWNERS): %s" % p)
         if sec is not None and f.get("status") != "removed":
             text = added_lines(f.get("patch"))
-            # HOM-1084: only a move GitHub reports with changes 0 has no content to check
-            if f.get("patch") is None and not (f.get("status") == "renamed" and f.get("changes") == 0):
+            # HOM-1084: only a move with the source's mode and blob has no content to check
+            if f.get("patch") is None and not (f.get("status") == "renamed" and content_free(f)):
                 text = blob_text(f.get("sha"))
                 if text is None:
                     out.append("K2 no diff for %s (binary or too large): cannot check for secrets" % name)
