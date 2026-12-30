@@ -983,6 +983,43 @@ print(json.dumps({"panel.yaml": links, "dom/panel.yaml": ",".join(data["needs"])
                 self.assertIn(want, "\n".join(mc.check(self.rendered(declared=declared))))
         self.assertIn("render needs a non-empty needs", "\n".join(mc.check(self.rendered(needs=False))))
 
+    def test_2151_url_with_its_own_scheme_and_host(self):
+        plain, port = "kind: url, port: 8000, path: /api", "http://192.168.51.12:8000/api"
+        for extra, want in (("scheme: https", port.replace("http:", "https:")),
+                            ("scheme: ws, host: 192.168.51.11", "ws://192.168.51.11:8000/api"),
+                            ("scheme: https, host: lab.home", "https://lab.home:8000/api")):
+            d = self.repo([("ARCHIVE", plain, f"{plain}, {extra}")])
+            self.assertEqual(mc.check(d, write=True), [])
+            store = json.loads(Path(d, mc.WIRED, "robot/potrzeby.json").read_text(encoding="utf-8"))["store"]
+            self.assertEqual((store["url"], store["health"]), (want, want.replace("/api", "/health")))
+        for extra in ("scheme: ftp", "host: 'x/y'", "host: 'user@x'", "host: 'x:1'"):
+            self.refused("provides[0]", ("ARCHIVE", plain, f"{plain}, {extra}"))
+
+    def test_2151_a_host_replaces_an_unknown_ct(self):
+        for extra, want in (("", "has no known address"), (", host: lab.home", "")):
+            d = self.repo([("SOCKET", "provides:\n", f"provides:\n  - {{name: page, kind: url, port: 80{extra}}}\n"),
+                           ("TOP", "modules/archive/api", "infra/compute/socket/page")])
+            Path(d, ".ai/infra/compute/socket/kod/manifest.json").write_text('{"ct": "999"}', encoding="utf-8")
+            found = "\n".join(mc.check(d, write=True))
+            self.assertEqual("has no known address" in found, bool(want), found)
+
+    def test_2151_code_of_the_repo(self):
+        need, offer = "{name: store, kind: url}", "{name: read, kind: network, network: socket-read}"
+        def changes(path, extra=""):
+            return [("ROBOT", need, f"{{name: store, kind: code{extra}}}"),
+                    ("SOCKET", offer, f"{offer}\n  - {{name: tool, kind: code, path: {path}}}"),
+                    ("TOP", "modules/archive/api", "infra/compute/socket/tool")]
+        for path in ("kod", "kod/manifest.json"):
+            found = "\n".join(mc.check(d := self.repo(changes(path)), write=True))
+            self.assertNotIn("robot", found)
+            self.assertNotIn("tool", found)
+            store = json.loads(Path(d, mc.WIRED, "robot/potrzeby.json").read_text(encoding="utf-8"))["store"]
+            self.assertEqual(store, {"kind": "code", "path": f".ai/infra/compute/socket/{path}"})
+        for path in ("kod/none", "../docker/kod/x", "/etc", "kod/../kod"):
+            self.refused("provides[1]", *changes(path))
+        self.refused("needs[0]", *changes("kod", ", services: [web]"))
+        self.refused("needs[2]", ("ROBOT", "of: job", "of: code"))
+
     def test_a4_the_repo_has_a_root_wiring(self):
         self.assertEqual(list(miniyaml.loads(source(".ai/domains/wiring.yaml"))), ["bindings"])
 
