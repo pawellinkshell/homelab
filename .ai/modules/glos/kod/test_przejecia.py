@@ -27,15 +27,16 @@ def wpis(tekst, narzedzia, dni_temu=1, wynik='{"success": true}'):
                       ensure_ascii=False)
 
 
+# Fixture verb outside the dictionary: "przyciemnij" became a known HA sentence (HOM-1477).
 PRZYCIEMNIJ = [("HassLightSet", {"area": "Sypialnia", "brightness": 30})]
 LAMPKA = [("HassTurnOff", {"name": "lampka", "area": "Kuchnia", "domain": ["light"]})]
 ZNANE = [("HassTurnOn", {"area": "Salon", "domain": ["light"]})]
 OCZYSZCZACZ = [("HassTurnOn", {"name": "oczyszczacz"})]
 
 DZIENNIK = "\n".join([
-    wpis("Przyciemnij światło w sypialni.", PRZYCIEMNIJ, 1),
-    wpis("przyciemnij  światło w sypialni", PRZYCIEMNIJ, 3),
-    wpis("przyciemnij światło w sypialni", PRZYCIEMNIJ, 10),        # outside the 7-day window
+    wpis("Przygaś światło w sypialni.", PRZYCIEMNIJ, 1),
+    wpis("przygaś  światło w sypialni", PRZYCIEMNIJ, 3),
+    wpis("przygaś światło w sypialni", PRZYCIEMNIJ, 10),        # outside the 7-day window
     wpis("Zgaś lampkę w kuchni", LAMPKA, 2),
     wpis("zgaś lampkę w kuchni!", LAMPKA, 4),
     wpis("odpal oczyszczacz", OCZYSZCZACZ, 1),
@@ -78,17 +79,17 @@ class TestPrzejecia(unittest.TestCase):
         self.assertNotIn("Generated with", opis)
 
     def test_grupowanie_okno_i_normalizacja(self):
-        self.assertEqual(self.grupy["przyciemnij światło w sypialni"]["licz"], 2)
+        self.assertEqual(self.grupy["przygaś światło w sypialni"]["licz"], 2)
         self.assertEqual(self.grupy["zgaś lampkę w kuchni"]["licz"], 2)
         self.assertEqual(self.grupy["opowiedz dowcip i zgaś światło"]["licz"], 1)
 
     def test_powtorzone_znane_intencje_do_slownika(self):
         teksty = {t: w for t, _, w in self.dop}
-        self.assertIn("przyciemnij światło w sypialni", teksty)
+        self.assertIn("przygaś światło w sypialni", teksty)
         self.assertIn("zgaś lampkę w kuchni", teksty)
         self.assertIn("odpal oczyszczacz", teksty)
-        w = teksty["przyciemnij światło w sypialni"]
-        self.assertEqual(w["zdanie"]["szablony"], ["przyciemnij światło w {area}"])
+        w = teksty["przygaś światło w sypialni"]
+        self.assertEqual(w["zdanie"]["szablony"], ["przygaś światło w {area}"])
         self.assertEqual(w["ha"]["sloty"], {"brightness": 30})
         w = teksty["zgaś lampkę w kuchni"]
         self.assertEqual(w["ha"]["szablony"], ["zgaś lampkę w {area}"])

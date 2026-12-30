@@ -32,3 +32,53 @@ HomelabJasnoscSwiatla:
       if a else [] %}{% set s = states(l[0]) if l else '''' %}{% set b = state_attr(l[0], ''brightness'') | int(0)
       if s == ''on'' else 0 %}{% if b %}Jasność: {{ [(b / 2.55) | round | int, 1] | max }} procent.{% elif s ==
       ''off'' %}Światło jest wyłączone.{% else %}Nie znam jasności światła w tym pokoju.{% endif %}'
+HomelabNastroj:
+  action:
+  - variables:
+      p: '{{ {''living_room'': ''salon'', ''dining_room'': ''jadalnia'', ''kitchen'': ''kuchnia'', ''hall'': ''przedpokój'',
+        ''bathroom'': ''łazienka'', ''bedroom'': ''sypialnia'', ''working_room'': ''pracownia'', ''balcony'': ''balkon''}.get(area_id(area),
+        '''') }}'
+  - condition: template
+    value_template: '{{ p != '''' }}'
+  - action: script.turn_on
+    target:
+      entity_id: script.nastroj
+    data:
+      variables:
+        pomieszczenie: '{{ p }}'
+        nastroj: '{{ nastroj }}'
+  speech:
+    text: '{% if area_id(area) in {''living_room'': ''salon'', ''dining_room'': ''jadalnia'', ''kitchen'': ''kuchnia'',
+      ''hall'': ''przedpokój'', ''bathroom'': ''łazienka'', ''bedroom'': ''sypialnia'', ''working_room'': ''pracownia'',
+      ''balcony'': ''balkon''} %}Ustawiam nastrój {{ nastroj }}.{% else %}Nie znam tego pokoju.{% endif %}'
+HomelabJasnoscWzgledna:
+  action:
+  - variables:
+      e: '{{ ((area_entities(area_id(area)) | select(''match'', ''light[.]swiatlo_'') | list) if area_id(area) else
+        []) }}'
+  - condition: template
+    value_template: '{{ e | count > 0 and is_state(e[0], ''on'') }}'
+  - action: light.turn_on
+    target:
+      entity_id: '{{ e[0] }}'
+    data:
+      brightness_pct: '{{ [[((state_attr(e[0], ''brightness'') | int(0)) / 2.55) | round(0) | int + krok | int,
+        10] | max, 100] | min }}'
+  speech:
+    text: '{% set e = ((area_entities(area_id(area)) | select(''match'', ''light[.]swiatlo_'') | list) if area_id(area)
+      else []) %}{% if not e %}Nie znam światła w tym pokoju.{% elif is_state(e[0], ''on'') %}{{ ''Przyciemniam.''
+      if krok | int < 0 else ''Rozjaśniam.'' }}{% else %}Światło jest wyłączone.{% endif %}'
+HomelabSwiatloAdaptacyjne:
+  action:
+  - variables:
+      s: '{{ ((area_entities(area_id(area)) | select(''match'', ''switch[.]swiatlo_adaptacyjne_'') | list) if area_id(area)
+        else []) }}'
+  - condition: template
+    value_template: '{{ s | count > 0 }}'
+  - action: switch.turn_{{ stan }}
+    target:
+      entity_id: '{{ s[0] }}'
+  speech:
+    text: '{% if ((area_entities(area_id(area)) | select(''match'', ''switch[.]swiatlo_adaptacyjne_'') | list) if
+      area_id(area) else []) %}{{ ''Włączam'' if stan == ''on'' else ''Wyłączam'' }} światło adaptacyjne.{% else
+      %}Nie znam światła adaptacyjnego w tym pokoju.{% endif %}'
