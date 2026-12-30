@@ -6,7 +6,7 @@ description: Compute unit pve-control - the Proxmox control plane, not a guest -
 domain: platform
 code_refs: [.ai/platform/services/pve-op/kod/README.md, .ai/platform/engine/claude-gate/kod/README.md, .ai/orca/host-op/hostop.py]
 docs: [.ai/infra/nodes/lenovo/kod/README.md, .ai/platform/services/pve-op/kod/README.md, .ai/platform/engine/claude-gate/kod/README.md, .ai/infra/nodes/asus/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-30T14:30:27Z}
+generated: {by: claude-code/homelab, at: 2026-12-30T16:35:39Z}
 stale_after: "2027-03-04"
 ---
 # Compute `pve-control`: Proxmox control plane
