@@ -4,7 +4,7 @@ description: Engine part okf - the scripts that read, generate and check the OKF
 domain: agent-factory
 code_refs: [.ai/platform/engine/okf/kod/**]
 docs: [.ai/platform/engine/okf/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-30T22:25:14Z}
+generated: {by: claude-code/homelab, at: 2026-12-30T22:48:07Z}
 stale_after: "2027-03-19"
 ---
 # Engine part: okf (card tools)
@@ -15,7 +15,7 @@ Part of [engine](../card.md). Format and rules of the cards: [okf-format](../../
 - Standard library only; every script finds the repo root by the nearest parent that holds `.ai/`, so it runs from any folder. [`kod/*.py` `ROOT`]
 - `indeks.py` writes `.ai/okf/index.md` (a module's section comes from `modules:` of the domain's `wiring.yaml`, HOM-2008), `service_facts.py` every `generated.md`, `module_contracts.py` the runner data from `module.yaml` (`moduly.json` of smoke and nightly backup, a block in `hoststats`). Without `--write` each one only compares. [docstrings]
 - `module_contracts.py` also validates `accepted_risk`, `state`, `publish`, `tile` and `host_ops` (HOM-1986); three parts reach generated files: `publish` and `tile` go to `stan.py` of metryki (by its `published.py`), a stack with `deploy.migrates` puts its services, compose folder and dump list in `moduly.json` of smoke (HOM-1990), and `host_ops.files` and `host_ops.probe` go to `moduly.json` of `ct101-op` (`DOCKER_DATA`, HOM-2123). Such a stack may be `auto` only with `restore_tested` or `accepted_risk`; firefly and paperless only with `restore_tested` (HOM-1991, `_migration`). `check_isolation.py` reads `state.owns` and `host_ops`; the rest stays in `module.yaml`. Fields: [okf-format](../../../okf-format.md). [`_deploy`, `_state`, `_publish`, `_host_ops`]
-- Units offer and need (`provides`, `needs`, `panel`, also in units of engine and infra) and a `wiring.yaml` binds them: a domain its own modules, `.ai/domains/wiring.yaml` across domains (HOM-2145). `module_contracts.py` generates `.ai/domains/_spiecie/<stack>/` from the bindings; none exist yet, so the folder is absent. Fields: [okf-format](../../../okf-format.md). [`wiring_files`, `_bindings`]
+- Units offer and need (`provides`, `needs`, `panel`, also in units of engine and infra) and a `wiring.yaml` binds them: a domain its own modules, `.ai/domains/wiring.yaml` across domains (HOM-2145). `module_contracts.py` generates `.ai/domains/_spiecie/<stack>/` from the bindings; none exist yet, so the folder is absent. A unit with `render` has its own script run for files in a format only it knows (data on stdin, `{file: text}` on stdout); no unit uses it yet (HOM-2151). Fields: [okf-format](../../../okf-format.md). [`wiring_files`, `_bindings`, `_render`]
 - `load_exceptions` in the same script validates every `<unit>/deploy-exception.yaml`: a unit pve-op does not deploy, keyed by folder, with the reason and a rollback doc (HOM-2017). The audit page reads it through this function. Fields: [okf-format](../../../okf-format.md). [`load_exceptions`]
 - `jednostki.py` + `jednostki.json`: target unit of every folder left in `deploy/` and `scripts/`; a row whose folder is gone fails. `warstwy.py`: one update card, one layer. [docstrings]
 - `claims.py`: facts pinned to code by a hash (`check`, `fix`, `pin`, `verify`); `verify` logs `factory.okf_card.verified` in the ledger. [docstring]
@@ -26,7 +26,7 @@ Part of [engine](../card.md). Format and rules of the cards: [okf-format](../../
 - After a card, `module.yaml` or stack change run the matching script with `--write` and commit the output.
 
 ## Don't
-- Never edit `index.md`, `generated.md`, `moduly.json` or anything in `.ai/domains/_spiecie/` by hand; `module_contracts.py --write` deletes files it does not generate there.
+- Never edit `index.md`, `generated.md`, `moduly.json` or anything in `.ai/domains/_spiecie/` by hand; `module_contracts.py --write` deletes files there that it does not generate and no `render.files` names.
 - Never write a secret's value in a `wiring.yaml`, only its place.
 - Never change the `BEGIN moduly` line of `module_contracts.py` alone: hoststats of Homepage holds the same line (`--write` looks for it).
 

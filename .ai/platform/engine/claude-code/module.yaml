@@ -1,0 +1,3 @@
+# Offers for units that run from the repo (HOM-2151). Fields: .ai/okf-format.md
+provides:
+  - {name: remote, kind: code, path: kod/zdalnie.py}

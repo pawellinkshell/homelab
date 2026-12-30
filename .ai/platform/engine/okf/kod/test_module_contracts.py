@@ -890,6 +890,162 @@ exports: [archive/api]
         self.assertFalse(stale.parent.exists())
         self.assertTrue(Path(d, mc.WIRED, "mail/katalog.json").exists())
 
+    RENDER = """import json, sys
+data = json.load(sys.stdin)
+links = "".join(f"{r['unit']} zażółć\\n" for r in data["catalog"]["sections"])
+print(json.dumps({"panel.yaml": links, "dom/panel.yaml": ",".join(data["needs"]) + "\\n"}))
+"""
+
+    def rendered(self, script=RENDER, declared="{script: kod/render.py, files: [panel.yaml, dom/panel.yaml]}", needs=True):
+        """The repo of repo() whose mail unit renders files with its own script (HOM-2151)."""
+        d = self.repo([("MAIL", "needs:\n", f"render: {declared}\nneeds:\n")] if needs else ())
+        if not needs:
+            Path(d, ".ai/modules/archive/module.yaml").write_text(self.ARCHIVE + f"render: {declared}\n", encoding="utf-8")
+        Path(d, ".ai/modules/mail/kod/render.py").write_text(script, encoding="utf-8")
+        return d
+
+    def test_2151_a1_a_declared_rendered_file_stays(self):
+        d = self.rendered()
+        self.assertIn("_spiecie/mail/dom/panel.yaml differs", "\n".join(mc.check(d)))
+        for _ in range(2):   # the second run finds the files already there
+            with unittest.mock.patch.object(mc, "ROOT", d), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(mc.main(["--write"]), 0)
+            self.assertEqual(Path(d, mc.WIRED, "mail/panel.yaml").read_text(encoding="utf-8"), "modules/archive zażółć\n")
+            self.assertTrue(Path(d, mc.WIRED, "mail/dom/panel.yaml").exists())
+        self.assertEqual(mc.check(d), [])
+
+    def test_2151_a_rendered_file_changed_by_hand_is_reported_and_restored(self):
+        d = self.rendered()
+        mc.check(d, write=True)
+        path = Path(d, mc.WIRED, "mail/panel.yaml")
+        path.write_text("by hand\n", encoding="utf-8")
+        self.assertIn("_spiecie/mail/panel.yaml differs", "\n".join(mc.check(d)))
+        self.assertEqual(mc.check(d, write=True), [])
+        self.assertNotIn("by hand", path.read_text(encoding="utf-8"))
+
+    def test_2151_a2_an_undeclared_file_is_reported_and_removed(self):
+        d = self.rendered()
+        mc.check(d, write=True)
+        for rel in ("mail/extra.yaml", "gone/dom/x.yaml"):
+            path = Path(d, mc.WIRED, rel)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("x", encoding="utf-8")
+            self.assertIn(f"_spiecie/{rel} differs", "\n".join(mc.check(d)))
+        self.assertEqual(mc.check(d, write=True), [])
+        self.assertFalse(Path(d, mc.WIRED, "mail/extra.yaml").exists())
+        self.assertFalse(Path(d, mc.WIRED, "gone").exists())
+        self.assertTrue(Path(d, mc.WIRED, "mail/panel.yaml").exists())
+
+    def test_2151_a_folder_may_become_a_file(self):
+        d = self.rendered()
+        old = Path(d, mc.WIRED, "mail/panel.yaml/old.yaml")
+        old.parent.mkdir(parents=True)
+        old.write_text("x", encoding="utf-8")
+        self.assertEqual(mc.check(d, write=True), [])
+        self.assertTrue(old.parent.is_file())
+
+    def test_2151_a_folder_or_a_broken_file_in_the_way_differs(self):
+        def folder(path):
+            (path / "empty").mkdir(parents=True)
+
+        def broken(path):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"\xff")
+        for rel, make in (("panel.yaml", folder), ("dom/panel.yaml", folder), ("dom", broken), ("panel.yaml", broken)):
+            d = self.rendered()
+            make(Path(d, mc.WIRED, "mail", rel))
+            want = "dom/panel.yaml" if rel == "dom" else rel
+            self.assertIn(f"_spiecie/mail/{want} differs", "\n".join(mc.check(d)))
+            self.assertEqual(mc.check(d, write=True), [])
+            self.assertEqual(mc.check(d), [])
+
+    def test_2151_a_failing_script_changes_no_file_and_its_output_is_not_printed(self):
+        d = self.rendered()
+        mc.check(d, write=True)
+        kept = Path(d, mc.WIRED, "mail/panel.yaml")
+        for script, want in (
+                ("import sys\nprint('s3cret')\nsys.exit('s3cret')\n", "failed (exit 1)"),
+                ("print('s3cret')\n", "must print"),
+                ("import sys\nsys.stdout.buffer.write(b'\\xff')\n", "must print"),
+                ("print('{\"panel.yaml\": \"s3cret\"}')\n", "must print"),
+                ("print('{\"panel.yaml\": \"s3cret\", \"dom/panel.yaml\": \"\\\\ud800\"}')\n", "must print"),   # no UTF-8 for it
+                ("print('[' * 100000)\n", "must print"),
+                ("print('{\"panel.yaml\": \"s3cret\", \"dom/panel.yaml\": 1}')\n", "must print"),
+                ("print('{\"panel.yaml\": \"\", \"dom/panel.yaml\": \"\", \"s3cret\": \"\"}')\n", "must print")):
+            Path(d, ".ai/modules/mail/kod/render.py").write_text(script, encoding="utf-8")
+            found = "\n".join(mc.check(d, write=True))
+            self.assertIn(f".ai/modules/mail/module.yaml: render: kod/render.py {want}", found, script)
+            self.assertNotIn("s3cret", found)
+            self.assertIn("archive", kept.read_text(encoding="utf-8"))
+
+    def test_2151_a_hanging_script_is_stopped(self):
+        d = self.rendered("import time\ntime.sleep(30)\n")
+        with unittest.mock.patch.object(mc, "RENDER_TIMEOUT", 0.5):
+            self.assertIn("render: kod/render.py failed (over 0.5 s)", "\n".join(mc.check(d)))
+
+    def test_2151_wrong_declarations(self):
+        for declared, want in (
+                ("{files: [a.yaml]}", "render"),
+                ("{script: kod/none.py, files: [a.yaml]}", "render.script"),
+                ("{script: ../mail/kod/render.py, files: [a.yaml]}", "render.script"),
+                ("{script: kod/render.py, files: []}", "render.files"),
+                ("{script: kod/render.py, files: [a.yaml, a.yaml]}", "render.files"),
+                ("{script: kod/render.py, files: [a, a/b.yaml]}", "render.files"),
+                ("{script: kod/render.py, files: [../a.yaml]}", "render.files"),
+                ("{script: kod/render.py, files: [.env]}", "render.files"),
+                ("{script: kod/render.py, files: [dom/.x]}", "render.files"),
+                ("{script: kod/render.py, files: [potrzeby.json]}", "render.files"),
+                ("{script: kod/render.py, files: [katalog.json/x]}", "render.files")):
+            with self.subTest(declared):
+                self.assertIn(want, "\n".join(mc.check(self.rendered(declared=declared))))
+        self.assertIn("render needs a non-empty needs", "\n".join(mc.check(self.rendered(needs=False))))
+
+    def test_2151_url_with_its_own_scheme_and_host(self):
+        plain, port = "kind: url, port: 8000, path: /api", "http://192.168.51.12:8000/api"
+        for extra, want in (("scheme: https", port.replace("http:", "https:")),
+                            ("scheme: ws, host: 192.168.51.11", "ws://192.168.51.11:8000/api"),
+                            ("scheme: https, host: lab.home", "https://lab.home:8000/api")):
+            d = self.repo([("ARCHIVE", plain, f"{plain}, {extra}")])
+            self.assertEqual(mc.check(d, write=True), [])
+            store = json.loads(Path(d, mc.WIRED, "robot/potrzeby.json").read_text(encoding="utf-8"))["store"]
+            self.assertEqual((store["url"], store["health"]), (want, want.replace("/api", "/health")))
+        for extra in ("scheme: ftp", "host: 'x/y'", "host: 'user@x'", "host: 'x:1'"):
+            self.refused("provides[0]", ("ARCHIVE", plain, f"{plain}, {extra}"))
+
+    def test_2151_url_carries_its_tailnet_name(self):
+        plain = "kind: url, port: 8000, path: /api"
+        d = self.repo([("ARCHIVE", plain, f"{plain}, tailnet: old-archive")])
+        self.assertEqual(mc.check(d, write=True), [])
+        store = json.loads(Path(d, mc.WIRED, "robot/potrzeby.json").read_text(encoding="utf-8"))["store"]
+        self.assertEqual((store["url"], store.get("tailnet")), ("http://192.168.51.12:8000/api", "old-archive"))
+        self.refused("provides[0]", ("ARCHIVE", plain, f"{plain}, tailnet: 'a.b/c'"))
+
+    def test_2151_a_host_replaces_an_unknown_ct(self):
+        for extra, want in (("", "has no known address"), (", host: lab.home", "")):
+            d = self.repo([("SOCKET", "provides:\n", f"provides:\n  - {{name: page, kind: url, port: 80{extra}}}\n"),
+                           ("TOP", "modules/archive/api", "infra/compute/socket/page")])
+            Path(d, ".ai/infra/compute/socket/kod/manifest.json").write_text('{"ct": "999"}', encoding="utf-8")
+            found = "\n".join(mc.check(d, write=True))
+            self.assertEqual("has no known address" in found, bool(want), found)
+            self.assertNotIn("provides", found)   # both offers are valid; only the mounted network misses its CT
+
+    def test_2151_code_of_the_repo(self):
+        need, offer = "{name: store, kind: url}", "{name: read, kind: network, network: socket-read}"
+        def changes(path, extra=""):
+            return [("ROBOT", need, f"{{name: store, kind: code{extra}}}"),
+                    ("SOCKET", offer, f"{offer}\n  - {{name: tool, kind: code, path: {path}}}"),
+                    ("TOP", "modules/archive/api", "infra/compute/socket/tool")]
+        for path in ("kod", "kod/manifest.json"):
+            found = "\n".join(mc.check(d := self.repo(changes(path)), write=True))
+            self.assertNotIn("robot", found)
+            self.assertNotIn("tool", found)
+            store = json.loads(Path(d, mc.WIRED, "robot/potrzeby.json").read_text(encoding="utf-8"))["store"]
+            self.assertEqual(store, {"kind": "code", "path": f".ai/infra/compute/socket/{path}"})
+        for path in ("kod/none", "../docker/kod/x", "/etc", "kod/../kod"):
+            self.refused("provides[1]", *changes(path))
+        self.refused("needs[0]", *changes("kod", ", services: [web]"))
+        self.refused("needs[2]", ("ROBOT", "of: job", "of: code"))
+
     def test_a4_the_repo_has_a_root_wiring(self):
         self.assertEqual(list(miniyaml.loads(source(".ai/domains/wiring.yaml"))), ["bindings"])
 
