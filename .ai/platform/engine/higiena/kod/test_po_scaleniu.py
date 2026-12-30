@@ -41,10 +41,20 @@ def pr(number=900, head=SHA, merged="2026-12-08T10:00:00Z", labels=(), comments=
                          for i, c in enumerate(comments)]}
 
 
-def run(number, sha, passed=True, created="2026-12-08T09:00:00Z", run_id=None):
+def report(fail=None):
+    """HOM-2138: the report a verdict step prints, every row werdykt demands PASS (`fail` row FAIL)."""
+    return ("| # | Result | Evidence |\n|---|---|---|\n"
+            + "".join("| %s | %s | a:1 |\n" % (r, "FAIL" if r == fail else "PASS")
+                      for r in "R1 R2 R3 R4 R5 R6 R7 R8 C1 C2 C3 C4".split())
+            + "\nVERDICT: pass\n")
+
+
+def run(number, sha, passed=True, created="2026-12-08T09:00:00Z", run_id=None, fail_row=None):
     return {"id": run_id or "run-" + created, "workflow": "pr-review", "status": "done",
             "createdAt": created, "finishedAt": created,
             "task": "PR: #%d\nHead: %s\n" % (number, sha),
+            "steps": [{"id": "verdict", "status": "done" if passed else "failed",
+                       "outputs": {"exitCode": 0 if passed else 1, "output": report(fail_row)}}],
             "graphState": {"taken": ["verdict.%s->end" % ("pass" if passed else "fail")]}}
 
 
@@ -127,6 +137,21 @@ class FailedRuns(unittest.TestCase):
         r["graphState"] = {"taken": ["checks.fail->failed"]}
         self.assertIsNone(ps.run_verdict(r))
         self.assertEqual(ps.run_verdict(self.failed_run("2026-12-08T09:00:00Z")), "fail")
+
+
+class ReportRows(unittest.TestCase):
+    """HOM-2138 A2: a passed walk counts as PASS only when its report passes werdykt."""
+
+    def test_fail_row_with_pass_last_line_is_no_pass(self):
+        r = run(900, SHA, fail_row="R4")
+        self.assertEqual(ps.run_verdict(r), "fail")
+        self.assertEqual([x["kind"] for x in ps.find_unreviewed([pr()], [r])], ["bez-recenzji"])
+
+    def test_full_report_still_passes(self):
+        self.assertEqual(ps.run_verdict(run(900, SHA)), "pass")
+
+    def test_ledger_pass_has_no_report_and_still_counts(self):
+        self.assertEqual(ps.run_verdict(ps.ledger_runs([event("REVIEW_PASS", 900, SHA, "c1")])[0]), "pass")
 
 
 class PassBeforeMerge(unittest.TestCase):
