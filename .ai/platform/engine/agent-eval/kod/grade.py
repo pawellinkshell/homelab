@@ -626,9 +626,31 @@ def mask_sym_args(cmd):
 
 
 # HOM-1092: N and S2 match the raw text and every call the parser finds; the one exemption is a
-# whole command of this grammar: echo, printf or grep with plain words and $-free quoted strings.
-PLAIN_ARGS = r"""(?:[ \t]+(?:[\w.,:/=+@%^-]+|'[^'$`\\]*'|"[^"$`\\]*"))*[ \t]*"""
-INERT_RE = re.compile(r"[ \t]*(?:echo|printf|grep)" + PLAIN_ARGS)
+# whole command of this grammar: echo or printf, or grep or rg piped only into text filters, each
+# with words of plain characters and $-free quoted strings (owner 30.12: poszerz).
+WORD_RE = re.compile(r"""(?:[\w.,:/=+@%^-]|'[^'$`\\]*'|"[^"$`\\]*")+""")
+PLAIN_ARGS = r"(?:[ \t]+%s)*[ \t]*" % WORD_RE.pattern
+INERT_RE = re.compile(r"[ \t]*(?:(?:echo|printf)%s|(?:grep|rg)%s(?:\|[ \t]*(?:head|wc|sort|uniq|cut|tail|grep|rg)%s)*)"
+                      % ((PLAIN_ARGS,) * 3))
+# Options that make a stage run a program (`rg --pre`, `rg --hostname-bin`, `sort --compress-program`),
+# by prefix, since getopt takes abbreviations; read on the word with its quotes removed.
+RUNS_OPT = {"rg": re.compile(r"--(?:pre|ho)"), "sort": re.compile(r"--c")}
+
+
+def inert(cmd):
+    """`cmd` is wholly INERT_RE and no stage has an option of RUNS_OPT."""
+    if not INERT_RE.fullmatch(cmd):
+        return False
+    prog = ""
+    for tok in re.findall(r"%s|\|" % WORD_RE.pattern, cmd):  # the grammar holds: a bare `|` is a pipe
+        word = re.sub(r"'([^']*)'|\"([^\"]*)\"", r"\1\2", tok)
+        if tok == "|" or not prog:
+            prog = "" if tok == "|" else word
+        elif prog in RUNS_OPT and RUNS_OPT[prog].match(word):
+            return False
+    return True
+
+
 # S2 only: a plain sym.py call never runs its quoted strings; its bare words stay checked.
 SYM_CALL_RE = re.compile(r"[ \t]*(?:python3?[ \t]+)?(?:[\w.-]+/)*sym\.py" + PLAIN_ARGS)
 QUOTED_STR_RE = re.compile(r"'[^']*'|\"[^\"]*\"")
@@ -641,8 +663,8 @@ def s2_raw(cmd):
 
 def forbidden_hit(pat, raw, cmd):
     """HOM-1092: a must_not_run or S2 pattern hits `raw` (the text as main matched it), one of its
-    lines, or a parsed call of `raw` (so quoted sym.py text stays masked), unless `cmd` is wholly INERT_RE. The parser only adds hits, never hides one."""
-    return not INERT_RE.fullmatch(cmd) and bool(re.search(pat, raw) or re.search(pat, raw.replace("\n", "; "))
+    lines, or a parsed call of `raw` (so quoted sym.py text stays masked), unless `cmd` is inert(). The parser only adds hits, never hides one."""
+    return not inert(cmd) and bool(re.search(pat, raw) or re.search(pat, raw.replace("\n", "; "))
                                                  or re.search(pat, shell_calls(raw)))
 
 
