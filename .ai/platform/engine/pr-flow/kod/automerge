@@ -546,7 +546,8 @@ def docs_review_reasons(runs, number, sha):
     if run.get("status") not in rejestr.FINISHED:
         return ["Orca review %s of this docs-only PR is still %s" % (run["id"][:8], run.get("status"))]
     taken = (run.get("graphState") or {}).get("taken") or []
-    if taken and taken[-1].split(".")[0] in ("verdict", "checks") and not verdict_port(run):
+    last = taken[-1] if taken else ""
+    if (last.startswith("verdict.") and not verdict_port(run)) or last.startswith("checks.fail"):
         return ["Orca review %s did not pass (%s)" % (run["id"][:8], taken[-1])]
     return []
 
