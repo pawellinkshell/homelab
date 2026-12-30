@@ -11,7 +11,8 @@ Every condition must hold, otherwise the script refuses and prints each reason:
     present on a PR labelled `automerge` (renowacja reads its release notes first). Class C still
     goes to the owner; a class B PR still passes K1–K3. Every other rule below holds
   - GitHub Actions runs for the head SHA exist and all finished green
-  - unless the PR is docs-only (`docs_only`, owner D5, HOM-866), a `pr-review` run for this PR
+  - unless the PR is docs-only (`docs_only`, owner D5, HOM-866; then only a running or failed
+    review of the head stops it, HOM-1610), a `pr-review` run for this PR
     and this head SHA finished (`status` done) and its
     walk (`graphState.taken`) ended through the verdict check's `pass` port, never just a
     step marked `done` (HOM-398); with no walk, the verdict step passed (checked in the
@@ -534,6 +535,23 @@ def review_reasons(runs, number, sha, workflow="pr-review"):
     return [], run["id"]
 
 
+def docs_review_reasons(runs, number, sha):
+    """HOM-1610: a docs-only PR needs no review, but the newest pr-review run of its head still
+    stops it while it runs or when it left `verdict` by another port or `checks` by `fail` (pr-review's S2
+    FAIL); a crash before a verdict (checkout, the reviewer, cancelled) does not."""
+    mine = [r for r in runs if r.get("workflow") == "pr-review" and task_ids(r.get("task")) == (sha, number)]
+    if not mine:
+        return []
+    run = max(mine, key=lambda r: r.get("createdAt") or "")
+    if run.get("status") not in rejestr.FINISHED:
+        return ["Orca review %s of this docs-only PR is still %s" % (run["id"][:8], run.get("status"))]
+    taken = (run.get("graphState") or {}).get("taken") or []
+    last = taken[-1] if taken else ""
+    if (last.startswith("verdict.") and not verdict_port(run)) or last.startswith("checks.fail"):
+        return ["Orca review %s did not pass (%s)" % (run["id"][:8], taken[-1])]
+    return []
+
+
 # HOM-2024: a review B FAIL ends the run `failed` (.ai/orca/workflows/pr-review-b.yaml: verdict.fail
 # goes to the failed end node; `done` is only ever a PASS), so this exact walk is a finished FAIL.
 B_WALK = ["start->checkout", "checkout.pass->review", "review.done->zapis", "zapis.pass->kontrole",
@@ -952,7 +970,7 @@ def main():
     if renovate:
         rev, run_id = renovate_reasons(pr, head_statuses(sha)), "renovate"
     elif docs_only(files):  # HOM-866 (owner D5): documentation needs no model review
-        rev, run_id = [], "docs-only"
+        rev, run_id = docs_review_reasons(rev_runs, a.pr, sha), "docs-only"
     else:
         rev, run_id = review_reasons(rev_runs, a.pr, sha)
     fetch = fetcher(pr)

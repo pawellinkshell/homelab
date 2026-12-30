@@ -1268,6 +1268,31 @@ class EndToEndTest(unittest.TestCase):
         self.assertTrue((self.tmp / "merged").exists())
         self.assertEqual(self.log()[-1]["review_run"], "docs-only")
 
+    def test_docs_only_waits_for_or_obeys_its_review(self):  # HOM-1610 A1
+        docs = [[mod(".ai/okf/pr-review.md")]]
+        cases = [("running", [], 4), ("failed", ["start->review", "verdict.fail->failed"], 4),
+                 ("done", ["start->review", "verdict.pass->done"], 0),
+                 ("failed", ["start->checkout", "checkout.pass->checks", "checks.fail->failed"], 4),  # S2
+                 ("failed", ["start->checkout", "checkout.fail->failed"], 0),  # crashed before a verdict
+                 ("cancelled", ["start->checkout"], 0),
+                 ("cancelled", ["start->checkout", "checkout.pass->checks", "checks.pass->weryfikatory"], 0)]
+        for status, taken, rc in cases:
+            with self.subTest(status=status, taken=taken):
+                self.fixture(runs=[], files=docs)
+                (self.tmp / "merged").unlink(missing_ok=True)
+                self.orca({**review_run(status=status), "id": "0123456789ab", "graphState": {"taken": taken}})
+                r = self.run_am()
+                self.assertEqual(r.returncode, rc, r.stdout + r.stderr)
+                self.assertEqual(self.log()[-1]["review_run"], "docs-only")
+
+    def test_docs_only_newest_review_decides(self):  # HOM-1610 A1
+        self.fixture(runs=[], files=[[mod(".ai/okf/pr-review.md")]])
+        self.orca({**review_run(status="failed"), "id": "0123456789ab", "graphState": {"taken": ["verdict.fail->failed"]}})
+        self.orca({**review_run(created="2026-11-09T10:00:00Z"), "id": "1123456789ab",
+                   "graphState": {"taken": ["verdict.pass->ok"]}})
+        r = self.run_am()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
     def test_readme_outside_class_a_needs_a_review(self):  # HOM-1874 A2
         self.fixture(runs=[], files=[[mod(".ai/platform/engine/pr-flow/kod/README.md")]])
         r = self.run_am()
