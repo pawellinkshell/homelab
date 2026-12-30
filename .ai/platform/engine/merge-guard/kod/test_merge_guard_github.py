@@ -1163,5 +1163,58 @@ class Unit(unittest.TestCase):
                               if "GITHUB_REPORT" in x and not x.startswith("#")], [])
 
 
+class ReviewRunInRegistry(unittest.TestCase):
+    """HOM-2125: the source asks automerge's registry only for a review PASS of a class A/B head."""
+
+    def run_of(self, sha=HEAD, pr=1, rid="25e4acd4" + "0" * 28):
+        return {"id": rid, "workflow": "pr-review", "status": "done", "createdAt": "2026-12-29T20:00:00Z",
+                "task": "PR: #%d\nHead: %s\n" % (pr, sha)}
+
+    def unseen(self, runs):
+        rules = sources.Rules()
+        am = rules.module().am
+        if isinstance(runs, Exception):
+            patch = mock.patch.object(am, "review_runs", side_effect=runs)
+        else:
+            patch = mock.patch.object(am, "review_runs", return_value=runs)
+        with patch:
+            return rules.review_unseen(1, HEAD)
+
+    def test_a1_no_run_of_the_head_is_unseen(self):
+        self.assertTrue(self.unseen([]))
+        self.assertTrue(self.unseen([self.run_of(sha=OLD), self.run_of(pr=2)]))
+        self.assertFalse(self.unseen([self.run_of()]))
+        self.assertFalse(self.unseen([dict(self.run_of(), status="failed")]))  # seen: automerge refuses
+
+    def test_a2_an_unreadable_registry_is_not_unseen(self):
+        self.assertFalse(self.unseen(RuntimeError("Orca run registry: down")))
+
+    def facts(self, state, klasa):
+        status = {"context": "Orca review", "state": state, "created_at": "2026-12-29T20:00:00Z",
+                  "description": "PASS (przebieg 25e4acd4, koszt 1 USD)"}
+        data = github({1: (HEAD, ".ai/okf/a.md", [check("success")], [status])})
+        asked = []
+
+        class Rules(sources.Rules):
+            def review_unseen(self, number, sha):
+                asked.append((number, sha))
+                return True
+
+            def intake(self, sha, files, now, base=None, api=None):
+                return Result(sha, I, State.PASS, now, klasa=klasa, needs_eval=False)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            source = sources.Source(sources.GitHub("/fake/gh", run=FakeGh(data)), tmp,
+                                    os.path.join(tmp, "u"), rules=Rules())
+            return source.facts(source.open_prs()[0], NOW), asked
+
+    def test_only_a_pass_of_class_a_or_b_is_asked(self):
+        for state, klasa, want in (("success", "A", True), ("success", "B", True),
+                                   ("success", "C", False), ("failure", "B", False),
+                                   ("pending", "B", False)):
+            f, asked = self.facts(state, klasa)
+            self.assertEqual((f.review_unseen, bool(asked)), (want, want), (state, klasa))
+
+
 if __name__ == "__main__":
     unittest.main()
