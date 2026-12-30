@@ -22,6 +22,26 @@ lists:
       out: zmywarka
     - in: piekarnika
       out: piekarnik
+  nastroj:
+    values:
+    - in: relaks
+      out: relaks
+    - in: relax
+      out: relaks
+    - in: relaksu
+      out: relaks
+    - in: czytanie
+      out: czytanie
+    - in: do czytania
+      out: czytanie
+    - in: lampka nocna
+      out: lampka nocna
+    - in: lampkę nocną
+      out: lampka nocna
+    - in: nocna lampka
+      out: lampka nocna
+    - in: nocną lampkę
+      out: lampka nocna
 intents:
   HassTurnOff:
     data:
@@ -89,6 +109,37 @@ intents:
     data:
     - sentences:
       - jaka jest barwa światła (w|na) {area}
+  HomelabNastroj:
+    data:
+    - sentences:
+      - (ustaw|włącz) [nastrój] {nastroj} (w|na) {area}
+  HomelabJasnoscWzgledna:
+    data:
+    - sentences:
+      - (przyciemnij|ściemnij|przy ciemnij) [trochę] [światło|światła] (w|na) {area}
+      slots:
+        krok: -20
+    - sentences:
+      - rozjaśnij [trochę] [światło|światła] (w|na) {area}
+      slots:
+        krok: 20
+  HomelabSwiatloAdaptacyjne:
+    data:
+    - sentences:
+      - włącz (światło adaptacyjne|adaptacyjne światło) (w|na) {area}
+      slots:
+        stan: 'on'
+    - sentences:
+      - wyłącz (światło adaptacyjne|adaptacyjne światło) (w|na) {area}
+      slots:
+        stan: 'off'
+  HassGetState:
+    data:
+    - sentences:
+      - jakie światła są (włączone|zapalone)
+      slots:
+        domain: light
+        state: 'on'
   HomelabAgd:
     data:
     - sentences:

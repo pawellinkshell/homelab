@@ -22,6 +22,26 @@ lists:
       out: zmywarka
     - in: piekarnika
       out: piekarnik
+  nastroj:
+    values:
+    - in: relaks
+      out: relaks
+    - in: relax
+      out: relaks
+    - in: relaksu
+      out: relaks
+    - in: czytanie
+      out: czytanie
+    - in: do czytania
+      out: czytanie
+    - in: lampka nocna
+      out: lampka nocna
+    - in: lampkę nocną
+      out: lampka nocna
+    - in: nocna lampka
+      out: lampka nocna
+    - in: nocną lampkę
+      out: lampka nocna
 intents:
   HomelabSwiatlaWPokoju:
     data:
