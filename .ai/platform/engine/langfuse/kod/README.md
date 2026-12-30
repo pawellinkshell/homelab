@@ -21,7 +21,7 @@ Testy: `python3 -m unittest discover -s .ai/platform/engine/langfuse/kod`.
 Odczyt 30.12 (API metrics `GET /api/public/v2/metrics`, widok `observations`, miara `costByType` przez `environment` × `costType`, okno 30.11–30.12): od wdrożenia #1292 (14.12) suma typów równa się `total` w `ct103`, `ct104`, `orca`, `laptop` i `wsl` (różnica poniżej 0,2%; 16–30.12: 0,00%). Starsze dane mają w `cost_details` tylko `total`, więc w oknie 30 dni różnica `total` minus suma typów wynosi: `laptop` 1688 USD (39%), `orca` 372 USD (37%), `ct101` 11 USD (71%), `ct104` 7 USD (0,6%).
 
 - `laptop` i `orca` sprzed 14.12: ponowne wysłanie tych samych identyfikatorów daje drugi wiersz do czasu `OPTIMIZE FINAL` właściciela, a część źródeł laptopa została przepisana w HOM-1667. Nie wysyłamy ich ponownie; kwoty zostają jako sam `total`.
-- `ct101` (źródło `uslugi`): log `claude-koszty.jsonl` zawiera tylko `total_cost_usd`, więc typów nie będzie także dla nowych danych (4 USD 16–30.12).
+- `ct101` (źródło `uslugi`): log `claude-koszty.jsonl` zapisuje `total_cost_usd` i `tokens_by_model`, ale `call_spans` w `langfuse-zrodla` wysyła tylko `total`, więc typów nie ma także dla nowych danych (4 USD 16–30.12). Podział na typy świadomie nie jest dorabiany: kwota jest znikoma, a import jest po stronie właściciela.
 
 ## Wycofanie
 
