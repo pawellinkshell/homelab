@@ -3,7 +3,7 @@ type: Module
 description: .ai/platform/services/smoke/kod in CT 103: smoke every 30 min, renowacja (deploy after every merge + rollback + drift), drift check, image cleanup.
 code_refs: [.ai/platform/services/smoke/kod/**, .ai/platform/services/smoke/agent/events.yaml, .ai/platform/services/smoke/agent/invariants.yaml, .ai/platform/services/smoke/agent/agent.yaml]
 docs: [.ai/platform/services/smoke/kod/README.md, .ai/platform/standards/updates/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-30T22:02:32Z}
+generated: {by: claude-code/homelab, at: 2026-12-30T23:27:00Z}
 stale_after: "2027-02-18"
 ---
 # Smoke and deployments (service card)
@@ -23,7 +23,7 @@ Context „Wdrożenia” (`deployments`) of domain platform. Renowacja and Jev s
 - HOM-1146 (T8.0c of HOM-1117): `.ai/platform/services/smoke/kod/stosy.py` resolves a stack's directory, `<x>/kod/` under `.ai/modules`, `.ai/platform/engine`, `.ai/platform/services`, `.ai/infra/updates`, `.ai/infra/compute`, `.ai/domains` before `deploy/<x>/` (D12, HOM-1670, HOM-2146), and lists `[apps]`/`[deploy]` names from pve-op `policy.toml`; `wdroz.py` and `renowacja.py` import it (HOM-1154) from their own directory, so its copy is in `.ai/platform/services/smoke/kod/manifest.json`; the installed copy passes `root` explicitly.
 - HOM-1939: the four `:8206` checks of `bramka` (ha-admin, HA webhook) run only from CT 103 (`own_ip`); elsewhere ⏭️, since `104.fw` refuses the port (HOM-354).
 - App checks go through the gate [bramka](../../../engine/bramka/card.md); `test_smoke.py` fails on a direct app port.
-- `langfuse` (HOM-519) is the one direct check outside the gate: `GET 192.168.51.27:3000/api/public/health` wants `"OK"` (`langfuse_health`, named in `.ai/modules/langfuse/module.yaml` since HOM-1370); CT 103 has its own `103.fw` rule for it (the importer sends traces there too).
+- `langfuse` (HOM-519) is the one direct check outside the gate: `GET 192.168.51.27:3000/api/public/health` wants `"OK"` (a kind `http` check in `.ai/modules/langfuse/module.yaml`); CT 103 has its own `103.fw` rule for it (the importer sends traces there too).
 
 - HOM-625 `docker-op`: each CT 101 caller has its own host variable (`WDROZ_SSH_HOST`, `SMOKE_SSH_HOST`, `SPRZATANIE_SSH_HOST`, default `docker`); a value ending in `-op` sends `ct101-op` words (`ps`, `sonda`, `obrazy`, `usun-obraz`, `cache-prune`, `df`) instead of shell text; a drop-in sets `docker-op` for `homelab-renowacja` (HOM-1927). Component `ct101-op` is in `KOMPONENTY` and `RECZNE` (CT 101 changes only at night, renowacja runs by day); its smoke = `ssh docker-op help`.
 ## Do

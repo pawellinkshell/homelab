@@ -1,6 +1,7 @@
 smoke:
   checks:
-    - {name: kontenery sejfu, kind: custom, fn: sejf_kontenery}
+    # the component is a script on pve; it copies the database through a container in CT 109 (HOM-1785)
+    - {name: kontenery sejfu, kind: containers, ct: '109'}
   e2e:
     none: 'skrypt kopii bazy na pve, bez WWW; stos sejfu wdraża właściciel'
 deploy:

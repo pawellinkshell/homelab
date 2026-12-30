@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Tests for zapora.py and the firewall files it checks (HOM-247)."""
+import json
 import os
 import re
+import subprocess
 import sys
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import smoke  # noqa: E402
 import zapora  # noqa: E402
 
 FW_DIR = os.path.join(HERE, *[".."] * 5, ".ai", "platform", "engine", "zapora-agentow", "kod")
@@ -58,6 +61,30 @@ class FirewallFiles(unittest.TestCase):
                 self.assertEqual(verdict(fw, host, port), "ACCEPT", f"{name}: {label}")
             for host, port, label in zapora.EXPECT[ip]["closed"]:
                 self.assertEqual(verdict(fw, host, port), "REJECT", f"{name}: {label}")
+
+    def test_every_offered_page_has_a_door(self):
+        """A page a unit offers is probed from both CTs without a line in zapora.py (HOM-2144)."""
+        with open(zapora.PAGES, encoding="utf-8") as f:
+            pages = {tuple(p["url"].split("/")[2].split(":")) for p in json.load(f)["pages"]}
+        for ip, want in zapora.EXPECT.items():
+            doors = [(h, str(p)) for w in want.values() for h, p, _ in w]
+            self.assertEqual(pages - set(doors), set(), ip)
+            self.assertEqual(len(doors), len(set(doors)), ip)
+
+    def test_runs_from_stdin_with_the_data_of_a_checkout(self):
+        """The owner pipes it to `pct exec <ct> -- python3 -`: no __file__, no code from a checkout."""
+        root = zapora.repo()
+        self.assertTrue(os.path.isfile(zapora.MODULY))
+        with open(zapora.__file__, encoding="utf-8") as f:
+            text = f.read().replace(zapora.CHECKOUTS[0], root.replace(os.sep, "/"))
+        done = subprocess.run([sys.executable, "-", "--ip", "192.0.2.1"], input=text.encode(), capture_output=True)
+        self.assertEqual(done.returncode, 2, done.stderr)  # past the data, stopped at the unknown host
+        with self.assertRaises(SystemExit):
+            zapora.repo(None, ("/no/such/checkout",))
+        self.assertNotIn("import smoke", text)
+
+    def test_ct_addresses_match_the_runner(self):
+        self.assertEqual(zapora.CTS, {ct: ip for ct, (ip, _) in smoke.CTS.items()})
 
     def test_files_enable_filtering_and_end_with_a_lan_reject(self):
         for name in CT.values():

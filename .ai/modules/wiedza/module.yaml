@@ -5,9 +5,15 @@ smoke:
   e2e:
     port: 8212
     expect: 'Wiedza'
+    write_probe: false  # its CSP (default-src 'none', kod/nginx.conf) refuses every fetch in the browser
 deploy: {mode: auto}
 state:
   owns:
     - /opt/wiedza
   shared: []
   databases: []
+provides:
+  # wiedza = the build stamp; wiedza-strona = the whole page (static, no data beyond the agent cards in the
+  # repo), so the agent browser can look at it (HOM-453).
+  - {name: wiedza, kind: url, port: 8175, health: /zdrowie}
+  - {name: wiedza-strona, kind: url, port: 8175, health: /}

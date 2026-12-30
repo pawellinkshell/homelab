@@ -1,6 +1,7 @@
 smoke:
   checks:
     - {name: strona, kind: gate, path: filebrowser}
+  login: {none: 'port zamknięty zaporą CT 103 (103.fw), decyzja właściciela 21.12 (HOM-642)'}
   e2e:
     port: 8216
     expect: 'FileBrowser'
@@ -17,3 +18,5 @@ state:
     - /mnt/crucial/dokumenty/do-druku
   databases:
     - {service: filebrowser, kind: sqlite, dump: none, restore_tested: null}
+provides:
+  - {name: filebrowser, kind: url, port: 8090, health: /}

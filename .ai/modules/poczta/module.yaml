@@ -1,7 +1,8 @@
 smoke:
   checks:
-    - {name: webmail, kind: custom, fn: poczta_webmail}
-    - {name: IMAP, kind: custom, fn: poczta_imap}
+    - {name: webmail, kind: gate, path: poczta, body: roundcube, ignore_case: true}
+    # Dovecot has no port outside the Docker network and must not get one (HOM-316)
+    - {name: IMAP, kind: probe}
   e2e:
     port: 8210
     expect: 'Poczta'
@@ -36,3 +37,7 @@ host_ops:
   target: ct101
   files: [/opt/poczta/stan/claude-koszty.jsonl]
   probe: {kind: dovecot, service: dovecot, users: /opt/poczta/webmail/sekrety/webmail.passwd}
+provides:
+  - {name: poczta, kind: url, port: 8110, health: /}
+  # Folder of a Claude subscription token: name = the container that reads it, format = its vault item.
+  - {name: odsiew, kind: folder, path: /opt/poczta/sekrety/odsiew, mode: rw, format: Token Claude — odsiew}

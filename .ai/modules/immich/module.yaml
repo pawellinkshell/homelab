@@ -1,8 +1,17 @@
 smoke:
   checks:
-    - {name: ping, kind: custom, fn: immich_ping}
-    - {name: znane zdjęcie, kind: custom, fn: immich_asset}
+    - {name: ping, kind: json, path: immich, field: res, is: pong}
+    - {name: znane zdjęcie, kind: gate-read, paths: ['/api/assets/{asset_id}/thumbnail', '/api/assets/{asset_id}/original'], bytes: 65536}
   known: {asset_id: fb0fd8ab-d88e-4af2-ae47-e83d76aa8d0b}
+  dns: immich.home
+  gate:
+    read: /api/users/me
+    writes:  # a nonexistent object or an invalid body: harmless even if the gate let it through
+      - {method: DELETE, path: /api/albums/00000000-0000-0000-0000-000000000000}
+      - {method: POST, path: /api/albums, body: '{}'}
+      - {method: PATCH, path: /api/assets/00000000-0000-0000-0000-000000000000, body: '{}'}
+    search: {path: /api/search/metadata, body: '{"size": 1}'}
+  login: {protocol: json-post, port: 2283}
   e2e:
     port: 8201
     expect: 'Immich'
@@ -27,3 +36,5 @@ state:
     - /mnt/crucial
   databases:
     - {service: database, kind: postgres, dump: none, restore_tested: null}
+provides:
+  - {name: immich, kind: url, port: 2283, health: /api/server/ping}

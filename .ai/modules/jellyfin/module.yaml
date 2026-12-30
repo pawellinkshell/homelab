@@ -1,6 +1,7 @@
 smoke:
   checks:
     - {name: health, kind: gate, path: jellyfin, body: Healthy}
+  login: {none: 'port zamknięty zaporą CT 103 (103.fw), decyzja właściciela 21.12 (HOM-642)'}
   e2e:
     port: 8209
     expect: 'Jellyfin|Please sign in'  # the server name, and so the title, may be the container id
@@ -20,3 +21,5 @@ state:
     - /mnt/crucial/media/filmy
   databases:
     - {service: jellyfin, kind: sqlite, dump: none, restore_tested: null}
+provides:
+  - {name: jellyfin, kind: url, port: 8096, health: /health}

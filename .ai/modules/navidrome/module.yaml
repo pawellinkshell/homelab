@@ -1,6 +1,7 @@
 smoke:
   checks:
     - {name: ping, kind: gate, path: navidrome}
+  login: {none: 'port zamknięty zaporą CT 103 (103.fw), decyzja właściciela 21.12 (HOM-642)'}
   e2e:
     port: 8208
     expect: 'Navidrome'
@@ -19,3 +20,5 @@ state:
     - /mnt/crucial/media/muzyka
   databases:
     - {service: navidrome, kind: sqlite, dump: none, restore_tested: null}
+provides:
+  - {name: navidrome, kind: url, port: 4533, health: /ping}

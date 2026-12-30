@@ -1,10 +1,13 @@
 smoke:
   checks:
-    - {name: panel, kind: custom, fn: homepage_page}
-    - {name: hoststats, kind: custom, fn: homepage_hoststats}
-    - {name: dysk CT 101, kind: custom, fn: homepage_dysk}
-    - {name: pamięć CT 101, kind: custom, fn: homepage_pamiec}
-    - {name: pliki stanu z CT 101, kind: custom, fn: homepage_stan}
+    # gethomepage's own meta description: another app on this port would not have it
+    - {name: panel, kind: gate, path: homepage, body: A highly customizable homepage}
+    - {name: hoststats, kind: json, path: hoststats}
+    # the same thresholds as hoststats (HOM-249, HOM-358)
+    - {name: dysk CT 101, kind: json, path: hoststats, field: dysk_ct101.procent, warn_from: 85, hint: .ai/infra/compute/docker/kod/README.md}
+    - {name: pamięć CT 101, kind: json, path: hoststats, field: pamiec_ct101.procent, warn_from: 85, hint: .ai/infra/compute/docker/kod/README.md}
+    # seconds; hoststats copies the state files of CT 101 every minute (HOM-367)
+    - {name: pliki stanu z CT 101, kind: json, path: hoststats, field: kopia_stanu.wiek_s, fail_above: 600, hint: 'metryki-stan w CT 101: .ai/modules/metryki/kod/README.md'}
     - {name: Beszel, kind: gate, path: beszel}
     - {name: Gatus, kind: gate, path: gatus, body: UP}
   e2e:
@@ -27,3 +30,8 @@ state:
     - {service: hoststats, kind: sqlite, dump: none, restore_tested: null}
     - {service: beszel, kind: sqlite, dump: none, restore_tested: null}
     - {service: gatus, kind: sqlite, dump: none, restore_tested: null}
+provides:
+  - {name: homepage, kind: url, port: 3000, health: /}
+  - {name: hoststats, kind: url, port: 8080, health: /api/summary}
+  - {name: beszel, kind: url, port: 8160, health: /api/health}
+  - {name: gatus, kind: url, port: 8170, health: /health}
