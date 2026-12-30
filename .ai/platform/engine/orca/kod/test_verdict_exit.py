@@ -76,12 +76,15 @@ class Readers(unittest.TestCase):
             self.assertRegex(text, r'python3 -I "\$[\w/$.]*werdykt[^"]*" --workflow %s "\$f"' % wf, wf)
 
     def test_hostop_review_ok(self):
+        """HOM-2138: hostop judges with werdykt (installed next to it; here the repo copy)."""
         hostop = load(os.path.join(ROOT, ".ai", "orca", "host-op", "hostop.py"))
+        hostop.WERDYKT = WERDYKT
+        rows = "".join("| %s | PASS | x |\n" % r for r in ("A1", "P1", "P2", "P3", "P4", "P5"))
         for text, ok in CASES:
             d = os.path.join(self.tmp, "h")
             os.makedirs(d, exist_ok=True)
             with open(os.path.join(d, hostop.REVIEW), "w", encoding="utf-8") as f:
-                f.write("Plan: abc\n" + text)
+                f.write("Plan: abc\n| # | Result | Evidence |\n|---|---|---|\n" + rows + text)
             self.assertEqual(hostop.review_ok(d, "abc") is None, ok, repr(text))
 
     def test_weryfikatory_gate_replaces_the_verdict_before_exit_lines(self):
