@@ -20,9 +20,9 @@ backlog/unstarted/started) the matrix gives `executable: true/false`, a status a
               it in a comment less than SLAD_H (12) h ago and did not end it (HOM-2131, claim())
                                                                           (rule running)
     queue     the issue has its own open PR (rule own-pr, HOM-2135) unless merge-guard sent that PR
-              back (status `failure` on its head) and no issue of the PR is running: then it needs
-              a new session and nadzorca may start one (red CI and conflicts get theirs from
-              pr-powiadomienia, so a pending or unknown state holds)
+              back (status `failure` on its head, CI green, no sync conflict: guard()) and no issue
+              of the PR is running: then it needs a new session and nadzorca may start one (red CI
+              and conflicts get theirs from pr-powiadomienia, so they, a pending or unknown state hold)
               its affected paths cross the files of another issue's open PR (rule collision-pr)
               or the affected paths of another live session's issue     (rule collision-session)
     ready     none of the above: executable
@@ -444,7 +444,8 @@ def evaluate(inputs):
 
     issues:   [{issue, title, state, labels, priority, blocked_by: [{issue, state_type}]}]
     prs:      [{number, title, body, headRefName, files: [path], guard}]   (open PRs; guard: the
-              merge-guard status of the head, failure/pending/success or "" unknown)
+              merge-guard status of the head, failure/failure-ci/failure-konflikt/pending/success
+              or "" unknown)
     sessions: [{id, name, state}]                                    (sesje-stan --json)
     events:   [ledger events]                                        (file order)
     paths:    {issue: [path]}                                        (affected paths)
@@ -595,10 +596,21 @@ def open_prs():
 
 def guard(pr):
     """The merge-guard status of a PR head from gh's statusCheckRollup, lower case; "" when none.
-    One word, not the rollup: snapshot() keeps every PR key, and CI runs would split history lines."""
-    for c in pr.get("statusCheckRollup") or []:
+    One word, not the rollup: snapshot() keeps every PR key, and CI runs would split history lines.
+    merge-guard also fails a head for red CI (a failed GitHub Actions check run) or a sync conflict
+    (its title): those are failure-ci / failure-konflikt, since pr-powiadomienia hands off their fix."""
+    rollup = pr.get("statusCheckRollup") or []
+    for c in rollup:
         if (c.get("context") or c.get("name")) == "merge-guard":
-            return str(c.get("state") or c.get("conclusion") or "").lower()
+            state = str(c.get("state") or c.get("conclusion") or "").lower()
+            if state != "failure":
+                return state
+            if "konflikt" in (c.get("description") or ""):
+                return "failure-konflikt"
+            if any(r.get("__typename") == "CheckRun" and r.get("conclusion") in ("FAILURE", "TIMED_OUT", "CANCELLED")
+                   for r in rollup):
+                return "failure-ci"
+            return state
     return ""
 
 
