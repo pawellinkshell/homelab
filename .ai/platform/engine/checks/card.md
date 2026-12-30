@@ -4,7 +4,7 @@ description: Engine part checks - the repo checks `run_checks.py` runs per the v
 domain: agent-factory
 code_refs: [.ai/platform/engine/checks/kod/**]
 docs: [.ai/platform/engine/pr-flow/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-29T19:12:38Z}
+generated: {by: claude-code/homelab, at: 2026-12-30T03:42:00Z}
 stale_after: "2027-03-20"
 ---
 # Engine part: checks (repo checks)
@@ -12,7 +12,7 @@ stale_after: "2027-03-20"
 Part of [engine](../card.md). Detail stays in card [verifiability](../../../okf/verifiability.md); this card only routes. Sources in brackets.
 
 ## Facts
-- `kod/run_checks.py` runs the oracles `.ai/verifiability-matrix.json` gives the changed files; `--all` runs every one. [`kod/run_checks.py`; `kod/matrix.py`]
+- `kod/run_checks.py` runs the oracles `.ai/verifiability-matrix.json` gives the changed files; `--all` runs every one; builtin `deploy-docs` still fails under `--all` only when the normal selection includes it (HOM-2133). `test_merge_guard_web.py` needs `node` and fails without it, never skips (HOM-1100). [`kod/run_checks.py`; `kod/matrix.py`; kod/README.md]
 - Form rules of commits and PR bodies are data in `kod/forma.json`, read by `kod/check_forma.py` and the `commit-msg` hook. [`kod/check_forma.py`; `kod/hooks/commit-msg`]
 - `kod/check_isolation.py` (HOM-1987, type `any`): no module reaches into another one, and infra, smoke, homepage and metryki name no concrete module. Known violations: `kod/isolation_known.json` (`{file: {rule: [target]}}`, class C, only shrinks); a fixed violation whose entry stays fails too. The generated `PUBLISHED` block of metryki's `stan.py` may name modules only while it equals the output of `published.py`; a block that differs fails and no entry waives it (HOM-1996). The files `module_contracts.py` generates and compares (`GENERATED`: `moduly.json` of smoke and of `ct101-op`) are skipped, a test keeps both lists equal (HOM-2123). [`kod/check_isolation.py`]
 - `kod/check_manifests.py` (type `app-stack`) validates every pve-op manifest and keeps each `COPIES` group byte-identical: a file shared by stacks has one copy per stack folder, and the modules do not name each other's copies (HOM-2121). [`kod/check_manifests.py`]
