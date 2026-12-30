@@ -23,6 +23,7 @@ nodes:
       git show "origin/$ORCA_BASE:.ai/platform/engine/orca/kod/glowa-pr" > "$ORCA_RUN_FILE.glowa-pr" &&
       python3 -I "$ORCA_RUN_FILE.glowa-pr" checkout &&
       git show "origin/main:.ai/platform/engine/pr-flow/kod/recenzja-b" > "$ORCA_RUN_FILE.recenzja-b" &&
+      git show "origin/main:.ai/platform/engine/orca/kod/werdykt" > "$ORCA_RUN_FILE.werdykt" &&
       git rev-parse HEAD > "$ORCA_RUN_FILE.head" &&
       git rev-parse --absolute-git-dir > "$ORCA_RUN_FILE.gitdir"
   - id: review
@@ -191,10 +192,14 @@ nodes:
     command: |
       f="$(git rev-parse --git-dir)/orca-review-b.md"
       [ -f "$f" ] || { echo "No $f: the review step did not record a verdict."; exit 1; }
+      # HOM-805: the verdict from the matrix rows (werdykt pinned by `checkout`); its complaint
+      # comes before the report, so a plain FAIL still ends with the report's last line (HOM-2024).
+      [ -s "$ORCA_RUN_FILE.werdykt" ] || { echo "No pinned werdykt: step checkout did not pin it."; exit 1; }
+      w=0; python3 -I "$ORCA_RUN_FILE.werdykt" --workflow pr-review-b "$f" || w=1
       cat "$f"
       [ -z "$(git status --porcelain)" ] || { echo "The reviewer changed repo files."; exit 1; }
       grep -qx "Head: $(git rev-parse HEAD)" "$f" || { echo "Review is not for HEAD $(git rev-parse HEAD)."; exit 1; }
-      [ "$(awk 'NF{l[++n]=$0} END{while(n&&l[n]~/^Exit (yes|no)$/)n--; print l[n]}' "$f")" = "VERDICT: pass" ]
+      [ "$w" = 0 ]
   - id: ok
     name: Second review passed
     type: end

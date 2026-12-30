@@ -67,7 +67,10 @@ nodes:
     # --require-changes: no changes vs base = task not done (HOM-53).
     type: check
     command: |
-      python3 .ai/platform/engine/checks/kod/run_checks.py --require-changes --base "origin/$ORCA_BASE"
+      python3 .ai/platform/engine/checks/kod/run_checks.py --require-changes --base "origin/$ORCA_BASE" &&
+      # HOM-805 A4: every way to `review` passes here, after the branch code ran; a matrix left by an
+      # earlier round or planted by that code never stands in for this round's review.
+      rm -f "$(git rev-parse --git-dir)/orca-review.md"
   - id: check-rounds
     name: Check fix rounds
     type: loop
@@ -126,8 +129,15 @@ nodes:
     command: |
       f="$(git rev-parse --git-dir)/orca-review.md"
       [ -f "$f" ] || { echo "No $f: the review step did not record a verdict."; exit 1; }
+      # HOM-805: the verdict from the matrix rows, werdykt from pinned main; its complaint comes
+      # before the report.
+      werdykt="$(git rev-parse --git-dir)/orca-werdykt"
+      git --no-replace-objects fetch -q origin +refs/heads/main && main="$(git rev-parse FETCH_HEAD)" && echo "trusted scripts: main $main" &&
+      git --no-replace-objects show "$main:.ai/platform/engine/orca/kod/werdykt" > "$werdykt" && [ -s "$werdykt" ] ||
+        { echo "No werdykt from main."; exit 1; }
+      v=0; python3 -I "$werdykt" --workflow homelab-pr "$f" || v=1
       cat "$f"
-      [ "$(awk 'NF{l[++n]=$0} END{while(n&&l[n]~/^Exit (yes|no)$/)n--; print l[n]}' "$f")" = "VERDICT: pass" ]
+      [ "$v" = 0 ]
   - id: review-rounds
     name: Review fix rounds
     type: loop
