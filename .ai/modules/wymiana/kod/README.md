@@ -10,7 +10,7 @@ Osobna instancja [FileBrowser Quantum](https://github.com/gtsteffaniak/filebrows
 | Pliki | `/mnt/crucial/wymiana` → `/srv`, źródło `wymiana`; **nic więcej nie jest zamontowane** |
 | Konfiguracja i baza | `/opt/wymiana/data/config.yaml` (z repo: [`data/config.yaml`](data/config.yaml)), `/opt/wymiana/data/database.sqlite` |
 | Cache (podglądy) | `/mnt/crucial/cache/wymiana` |
-| Kontenery | `filebrowser` (uid 1000, bez uprawnień), `sprzatanie` (bez sieci), `tailscale` (węzeł `wymiana`) |
+| Kontenery | `pliki` (uid 1000, bez uprawnień), `sprzatanie` (bez sieci), `tailscale` (węzeł `wymiana`) |
 | Hasło konta `admin` | `/opt/wymiana/admin-password` (600) i w bazie; nie w repo. Rejestracja wyłączona |
 | Sekrety | `/opt/wymiana/.env` (600): `TS_AUTHKEY`; wzór w [`.env.example`](.env.example) |
 
@@ -70,9 +70,9 @@ Sprawdzenie (agent): `docker compose exec tailscale tailscale serve status` poka
    ```bash
    cd /opt/wymiana
    umask 077; openssl rand -base64 24 | tr -d '/+=' > admin-password
-   docker compose run --rm --no-deps -T --entrypoint ./filebrowser filebrowser \
-     user set admin --admin --no-input --password="$(cat admin-password)" >/dev/null 2>&1
-   docker compose up -d filebrowser sprzatanie
+   docker compose run --rm --no-deps -T pliki \
+     -c /data/config.yaml user set admin --admin --no-input --password="$(cat admin-password)" >/dev/null 2>&1
+   docker compose up -d pliki sprzatanie
    ```
 
    Pierwsze logowanie wymaga zmiany hasła: agent zmienia je przez API (`POST /api/auth/password/change-required?username=admin`, nagłówek `X-Password`, treść `{"password","passwordConfirm"}`) i zapisuje nowe w `admin-password`.
@@ -84,6 +84,7 @@ Hasło do odczytu (właściciel, root w CT 101): `cat /opt/wymiana/admin-passwor
 
 - Kopia: `/opt/wymiana` (konfiguracja, baza z linkami, hasło, `ts-state` = tożsamość węzła Tailscale) leży na dysku CT 101, więc jest w nocnym `vzdump`. Zawartość `/mnt/crucial/wymiana` jest tymczasowa (max 30 dni) i celowo **nie** ma kopii.
 - Aktualizacje: Renovate (`deploy/*/docker-compose.yml`) proponuje nowe FileBrowser (tylko `-stable`), Alpine i Tailscale; WUD pokazuje stan na Homepage (wiersz „Wymiana plików” w kafelku „Aplikacje”). Stos jest w `[apps]` pve-op: `ssh pve-op app-deploy wymiana` instaluje `docker-compose.yml` i `ts-config/serve.json` (manifest `manifest.json`); `data/config.yaml` zostaje ręcznie (katalog danych aplikacji, pve-op go odrzuca).
+- Ścieżkę bazy podaje `server.database.path` w `data/config.yaml`. Bez tego wpisu aplikacja startuje z nową, pustą bazą wewnątrz kontenera (bez konta i linków), dlatego config kopiuje się przed startem kontenera.
 
 ## Test (2026-11-14)
 
