@@ -162,6 +162,18 @@ kategorie:
     przyklady:
       - {tekst: "jaka jest barwa światła w salonie", intencja: HomelabBarwaSwiatla}
 
+  - id: pytanie-o-jasnosc
+    tytul: Pytanie o jasność światła (HOM-1479)
+    zdania:
+      - intencja: JasnoscPytanie
+        szablony: ["jaka jest jasność [światła] (w|na) {area}"]
+    ha:
+      - intencja: HomelabJasnoscSwiatla
+        szablony: ["jaka jest jasność [światła] (w|na) {area}"]
+    przyklady:
+      - {tekst: "jaka jest jasność w salonie", intencja: HomelabJasnoscSwiatla}
+      - {tekst: "jaka jest jasność światła w kuchni", intencja: HomelabJasnoscSwiatla}
+
   # HOM-1475/1476/1477/1480: najpierw tylko strona HA (`ha`, przykłady z `tylko_ha`); szablony Speech-to-Phrase
   # dochodzą osobnym PR po wgraniu `ha-zdania/` przez właściciela, żeby mowa nie rozpoznała zdania, którego HA nie zna.
   - id: swiatlo-wiecej

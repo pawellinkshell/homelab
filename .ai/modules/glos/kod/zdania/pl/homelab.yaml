@@ -81,6 +81,10 @@ intents:
     data:
     - sentences:
       - jaka jest barwa światła (w|na) {area}
+  HomelabJasnoscPytanie:
+    data:
+    - sentences:
+      - jaka jest jasność [światła] (w|na) {area}
   HomelabUrzadzeniePoNazwie:
     data:
     - sentences:

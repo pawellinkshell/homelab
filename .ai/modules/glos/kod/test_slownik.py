@@ -275,6 +275,35 @@ class TestSlownik(unittest.TestCase):
         self.assertEqual(powiedz("unknown"), "Nie znam barwy, światło może świecić kolorem.")
         self.assertEqual(powiedz("2242", w_pokoju=[]), "Nie znam barwy światła w tym pokoju.")
 
+    def test_odpowiedz_o_jasnosc_swiatla(self):
+        """HOM-1479 A1: pytanie o jasność z pokojem trafia w intencję; odpowiedź z atrybutu brightness."""
+        import jinja2
+        for i, intencja in ((self.ha_i, "HomelabJasnoscSwiatla"), (self.s2p_i, "HomelabJasnoscPytanie")):
+            for tekst in ("jaka jest jasność w salonie", "jaka jest jasność światła w kuchni"):
+                w = recognize_best(tekst, i, slot_lists=self.sl, best_metadata_key=METADANE)
+                self.assertEqual(intencja, w.intent.name, tekst)
+                self.assertIn("area", w.entities, tekst)
+        for i, intencja in ((self.ha_i, "HomelabBarwaSwiatla"), (self.s2p_i, "HomelabBarwaPytanie")):
+            w = recognize_best("jaka jest barwa światła w salonie", i, slot_lists=self.sl, best_metadata_key=METADANE)
+            self.assertEqual(intencja, w.intent.name)
+            self.assertIn("area", w.entities)
+        tekst = generuj.buduj_intent_script(self.s)["HomelabJasnoscSwiatla"]["speech"]["text"]
+        env = jinja2.Environment()
+        env.tests["match"] = lambda v, wzor: re.match(wzor, v) is not None
+
+        def powiedz(stan, jasnosc=None, w_pokoju=("sensor.barwa_salon", "light.swiatlo_salon")):
+            return env.from_string(tekst).render(
+                area="salonie", area_id=lambda a: "living_room", area_entities=lambda a: list(w_pokoju),
+                states=lambda e: stan, state_attr=lambda e, n: jasnosc)
+
+        self.assertEqual(powiedz("on", 128), "Jasność: 50 procent.")
+        self.assertEqual(powiedz("on", 255), "Jasność: 100 procent.")
+        self.assertEqual(powiedz("on", 1), "Jasność: 1 procent.")
+        self.assertEqual(powiedz("off"), "Światło jest wyłączone.")
+        self.assertEqual(powiedz("on", 0), "Nie znam jasności światła w tym pokoju.")
+        self.assertEqual(powiedz("unavailable"), "Nie znam jasności światła w tym pokoju.")
+        self.assertEqual(powiedz("on", 128, w_pokoju=()), "Nie znam jasności światła w tym pokoju.")
+
     def test_szablony_swiatla_wiecej(self):
         """HOM-1475/1477/1480: szablony intent_script na atrapach funkcji HA."""
         import jinja2
