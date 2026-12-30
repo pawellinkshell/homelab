@@ -123,3 +123,4 @@ invariants:
     aggregate: Transakcja
     rule: A Spliit group id is a bearer secret; it lives only in /opt/firefly/sekrety/spliit, never in the repo, Linear or a PR, nor in the tile state file.
     enforced_by: .ai/okf/finance.md Don't; paragony writes names and grosze only to spliit.json, which stays in CT 101
+exports: [paperless/scan-inbox, paperless/convert-inbox, paperless/print-out]

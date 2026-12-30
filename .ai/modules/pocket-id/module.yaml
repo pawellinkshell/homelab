@@ -15,3 +15,5 @@ state:
   shared: []
   databases:
     - {service: pocket-id, kind: sqlite, dump: none, restore_tested: null}
+provides:
+  - {name: login, kind: url, scheme: https, host: lab.home, port: 1411}
