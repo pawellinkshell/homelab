@@ -62,7 +62,7 @@ Plik w manifeście stosu może mieć `"build": ["<usługa>"]` (HOM-417): gdy `ap
 4. **Lista zakazanych** (w kodzie, polityka jej nie zmienia), sprawdzana po dopasowaniu listy dozwolonych:
     - okno backupu **01:55–04:47**: żadna operacja, także odczyt;
     - `asus-poweroff` już od **01:00** (start budzenia ASUS-a, [HOM-1487](https://linear.app/pawel-linkshell-homelab/issue/HOM-1487)) do 04:47;
-    - CT 101 (aplikacje), CT 109 `krytyczne` (panel, logowanie, sejf; [HOM-359](https://linear.app/pawel-linkshell-homelab/issue/HOM-359)) i CT 102 (DNS całej sieci): zmiany tylko w nocy **23:00–06:00**. Wyjątki: snapshot, `app-deploy` jednego stosu i `mkdir-app` ([dlaczego](#stosy-dockera-w-ct-101-app-deploy));
+    - CT 101 (aplikacje), CT 109 `krytyczne` (panel, logowanie, sejf; [HOM-359](https://linear.app/pawel-linkshell-homelab/issue/HOM-359)) i CT 102 (DNS całej sieci): zmiany tylko w nocy **23:00–06:00**. Wyjątki: snapshot, `app-deploy` i `app-remove-orphan` jednego stosu oraz `mkdir-app` ([dlaczego](#stosy-dockera-w-ct-101-app-deploy));
     - usługi chronione nigdy nie są uruchamiane ani restartowane: `claude-gate`, `pve-op`, `claude-rc` (sesja agenta), `ssh`/`sshd`, sieć, klaster i proxy PVE, `pve-firewall`, `lxc`, PBS;
     - VM (Home Assistant): tylko snapshot i odczyt (`diag 100 config`, `diag 100 snapshots`);
     - `pct`/`qm` tylko `exec` i `snapshot`, a w `diag` także `config` i `listsnapshot` (nigdy `destroy`, `rollback`, `delsnapshot`, `stop`, `set`);
