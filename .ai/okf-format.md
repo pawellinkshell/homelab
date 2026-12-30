@@ -1,7 +1,7 @@
 ---
 type: Guide
 description: Format of the homelab OKF knowledge cards (OKF v0.3) and the local modular-monolith extensions.
-generated: {by: claude-code/homelab, at: 2026-12-30T22:12:33Z}
+generated: {by: claude-code/homelab, at: 2026-12-30T22:19:47Z}
 ---
 # OKF cards: format (HOM-179, HOM-185, HOM-450, HOM-451, HOM-455)
 
@@ -266,7 +266,7 @@ A unit says in its own `module.yaml` what it offers (`provides`), what it needs 
 
 `provides[]` has `name` and `kind`:
 
-| Kind | Fields | The consumer gets |
+| Kind | Fields | The consumer gets (a mount only with `services`, else the path) |
 |---|---|---|
 | `url` | `port`, optional `path`, `health` | `http://<address of the unit's CT>:<port><path>` |
 | `folder` | `path` (inside `state.owns`), `mode` (`ro`, `rw`), `format` (one sentence) | the folder as a mount |
@@ -286,7 +286,7 @@ A whole `/opt/<stack>` is never offered: it holds `.env`.
 - In `.ai/domains/<d>/wiring.yaml` a name is `<module>/<name>` of a module in `modules:`. `exports` lists the offers other domains may use.
 - In `.ai/domains/wiring.yaml` a name is `<unit path below .ai>/<name>` (`infra/compute/socket/read`). It holds only bindings that cross a domain border; an offer of a module must be in its domain's `exports`, except under `offers: all`.
 - `secret` is a place, never a value: `{env: NAME}` in the `.env` of the stack for a need with `services`, `{file, key}` otherwise. The validator never prints a wrong one, also when the file does not parse.
-- Errors: an unknown kind, a binding without a matching need or offer, a binding outside the common parent, a need bound twice or not at all, a folder, file, report or network from another CT, an address of a CT that `CT_IP` does not know.
+- Errors include: an unknown kind, a binding without a matching need or offer, a binding outside the common parent, a need bound twice or not at all, a need with `services` for a folder, file, report or network from another CT (a mount and a docker network stay in one CT), an address of a CT that `CT_IP` does not know.
 
 **Generated files**, `.ai/domains/_spiecie/<stack>/` (`<stack>` = folder name of the consumer; a unit without needs has no folder):
 
@@ -294,8 +294,8 @@ A whole `/opt/<stack>` is never offered: it holds `.env`.
 |---|---|
 | `docker-compose.override.yml` | needs with `services`: `POTRZEBA_<NAME>_URL`, `POTRZEBA_<NAME>_TOKEN` (`${VAR:?…}` from `.env`), mounts, networks |
 | `env.example` | names of the `.env` variables the override reads (no leading dot: pve-op refuses hidden files) |
-| `potrzeby.json` | needs without `services`: address or path, a secret only as `{file, key}` |
-| `katalog.json` | each collection: a list of `{unit, offer, ...}`; a mounted one lies in `<target>/<unit>-<offer>` |
+| `potrzeby.json` | needs without `services`: address, or path with the provider's `ct` (any CT; the code reaches it itself), a secret only as `{file, key}` |
+| `katalog.json` | each collection: a list of `{unit, offer, ...}`, a path with the provider's `ct`; a mounted one has no `ct` and lies in `<target>/<unit>-<offer>` |
 
 Never edit them by hand. Without `--write` the script reports a difference and every file it does not generate; `--write` removes such a file. `_spiecie` and `wiring.yaml` next to the domain folders are no domains: a domain is a folder with `domena.yaml`.
 

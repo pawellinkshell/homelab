@@ -812,6 +812,14 @@ exports: [archive/api]
         Path(d, ".ai/modules/archive/kod/manifest.json").write_text('{"ct": "999"}')
         self.assertIn("no known address", "\n".join(mc.check(d, write=True)))
 
+    def test_a1_code_from_the_repo_may_need_a_path_in_another_ct(self):
+        d = self.repo([("ROBOT", "store, kind: url", "store, kind: folder, mode: ro"),
+                       ("TOP", "offer: modules/archive/api", "offer: modules/archive/inbox"),
+                       ("BINDINGS", "exports: [archive/api]", "exports: [archive/inbox]")])
+        self.assertEqual(mc.check(d, write=True), [])
+        store = json.loads(Path(d, mc.WIRED, "robot/potrzeby.json").read_text(encoding="utf-8"))["store"]
+        self.assertEqual((store["ct"], store["path"]), ("101", "/opt/archive/inbox"))
+
     def test_a1_no_network_next_to_network_mode(self):
         d = self.repo()
         Path(d, ".ai/modules/mail/kod/docker-compose.yml").write_text(
