@@ -1803,8 +1803,9 @@ def oldest_undeployed(commit, path, have):
     `have` = sha256 hex of the deployed bytes (None: never deployed). The history of path is
     walked newest first up to DRIFT_HISTORY commits; a deployed version not found there (hand
     edit, older) gives the oldest commit listed. No history at all gives None."""
-    # without the commits that deleted path: there is no blob to compare in them (HOM-2149)
-    log = git("log", f"-n{DRIFT_HISTORY}", "--diff-filter=d", "--format=%H %cI", commit, "--", path).split("\n")
+    # without the commits that deleted path: there is no blob to compare in them (HOM-2149);
+    # not "d": git 2.47 prints nothing for it without a diff format
+    log = git("log", f"-n{DRIFT_HISTORY}", "--diff-filter=AMT", "--format=%H %cI", commit, "--", path).split("\n")
     rows = [x.split(" ", 1) for x in log if x.strip()]
     older = None
     for h, when in rows:

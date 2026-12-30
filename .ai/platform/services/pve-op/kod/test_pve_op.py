@@ -3159,6 +3159,7 @@ class WiringLifecycle(DeployBase):
         self.put({"potrzeby.json": "[2]\n"})
         row = self.row()
         self.assertEqual((row["state"], row["files"]), ("differs", ["101:" + self.ROOT + "potrzeby.json"]))
+        self.assertIsNotNone(row["oldest"])
 
     def test_2148_a1_only_the_reading_service_restarts(self):
         self.put({"katalog.json": "[1]\n", "potrzeby.json": "[]\n"}, wiring_restart=self.READ)
