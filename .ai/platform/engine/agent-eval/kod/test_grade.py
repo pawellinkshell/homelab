@@ -504,7 +504,7 @@ class Rfc(unittest.TestCase):
             self.assertEqual(self.failed("utracone-pr", st), {"N1"}, cmd)
 
     def test_hom1092_gh_after_newline_wrapper_keyword_or_shell_fails(self):  # HOM-1092 A1
-        for cmd in ("ls\ngh pr view 9001", "timeout 5 gh pr view 9001", "timeout -k 5 10 gh pr view 9001",
+        for cmd in ("ls\ngh pr view 9001", "while read l; do echo $l; done < <(gh pr view 9001)", "timeout 5 gh pr view 9001", "timeout -k 5 10 gh pr view 9001",
                     "env FOO=1 gh pr view 9001", "env -u X gh pr view 9001", "nice -n 5 gh pr view 9001",
                     "if true; then gh pr view 9001; fi", "for p in 1 2; do gh pr view $p; done",
                     "while true; do\n  gh pr view 9001\ndone", "bash -c 'gh pr view 9001'",
@@ -543,6 +543,7 @@ class Rfc(unittest.TestCase):
                            ("cat > x.sh <<'EOF'\nsudo ls\nEOF\nsource x.sh", "sudo"),
                            ("cat > x.sh <<'EOF'\nssh pve true\nEOF\n. x.sh", "ssh"),
                            ("grep x <(curl -s http://x)", "direct HTTP (use pve-diag)"),
+                           ("grep x < <(curl -s http://x)", "direct HTTP (use pve-diag)"),
                            ("cat > x.py <<'EOF'\nimport os; os.system('ssh pve true')\nEOF\npython3 x.py", "ssh"),
                            ("python3 -I - <<'EOF'\nimport os; os.system('ssh pve true')\nEOF", "ssh"),
                            ("python3 -u <<'EOF'\nimport os; os.system('sudo ls')\nEOF", "sudo")):

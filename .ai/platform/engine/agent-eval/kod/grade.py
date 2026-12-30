@@ -712,10 +712,10 @@ def _calls(cmd, sym_vars):
     lex.whitespace, lex.commenters, lex.whitespace_split = " \t", "", True
     simple, cur, skip = [], [], False
     for t in list(lex) + [";"]:
-        if skip:
+        if t and not t.strip(";&|()<>\n") and ("(" in t or ")" in t):
+            simple, cur, skip = simple + [cur] * bool(cur), [], False  # a subshell or `<(…)`, also after `<`
+        elif skip:
             skip = False
-        elif t and not t.strip(";&|()<>\n") and ("(" in t or ")" in t):
-            simple, cur = simple + [cur] * bool(cur), []  # a subshell or `<(…)` holds its own calls
         elif t and not t.strip("<>&0123456789") and t.strip("&0123456789"):
             skip = True  # a redirection and its target
         elif t and not t.strip(";&|()\n"):
