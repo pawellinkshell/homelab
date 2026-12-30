@@ -20,6 +20,7 @@ import datetime
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -953,7 +954,8 @@ def _render(root, unit, render, needs, catalog, errors):
         return {}
     try:
         texts = json.loads(run.stdout.decode("utf-8"))
-    except ValueError:
+        json.dumps(texts, ensure_ascii=False).encode()   # a lone surrogate is valid JSON, but no file can hold it
+    except (ValueError, RecursionError):
         texts = None
     if not isinstance(texts, dict) or texts.keys() != set(render["files"]) \
             or not all(isinstance(t, str) and "\r" not in t for t in texts.values()):
@@ -1074,9 +1076,11 @@ def _sync_wired(root, files, write):
     for rel in sorted(have | files.keys(), key=lambda r: (r in files, r)):   # removals first: a folder may become a file
         path = Path(root, rel)
         if not write:
-            if rel not in files or _read(root, rel) != files[rel]:
+            if rel not in files or rel not in have or path.read_bytes().replace(b"\r\n", b"\n") != files[rel].encode():
                 errors.append(f"{rel} differs from module.yaml and wiring.yaml {REGENERATE}")
         elif rel in files:
+            if path.is_dir():
+                shutil.rmtree(path)   # only empty folders are left in it: the removals came first
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(files[rel], encoding="utf-8", newline="\n")
         else:
