@@ -420,9 +420,10 @@ def live_sessions(sessions):
 def claim(claims, iid, now):
     """The newest start/end trace of `iid` among its comment agent-keys, if it is a start younger
     than SLAD_H (now = -inf: any start counts); else None. An end wins a tie (HOM-2131)."""
-    found = sorted((t, m.group(1) == "koniec", c) for c in claims or []
+    found = sorted(((t, m.group(1) == "koniec", c) for c in claims or []
                    for m in [CLAIM_KIND.search(c.get("key") or "")] for t in [epoch(c.get("at"))]
-                   if m and int(m.group(2)) == num(iid) and t is not None)
+                   if m and int(m.group(2)) == num(iid) and t is not None),
+                   key=lambda x: x[:2])  # never compare the claim dicts: same at and kind would raise
     if not found:
         return None
     t, ended, c = found[-1]
