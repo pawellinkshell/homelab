@@ -10,7 +10,7 @@ stale_after: "2027-02-11"
 sources:
   - {id: c-schedule, resource: "https://github.com/pawellinkshell/homelab/blob/main/renovate.json#L10", x-homelab-sha: "109f5fb5d117"}
   - {id: c-automerge, resource: "https://github.com/pawellinkshell/homelab/blob/main/renovate.json#L37-L41", x-homelab-sha: "43098ec1b22f"}
-  - {id: c-auto, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/immich/module.yaml#L9-L11", x-homelab-sha: "d48ee1f85b83"}
+  - {id: c-auto, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/immich/module.yaml#L18-L20", x-homelab-sha: "d48ee1f85b83"}
 ---
 # Updates: Docker images
 One layer, the image mechanism of the platform. The rule every layer keeps, and who updates the other layers: standard [updates](../platform/standards/updates/card.md).

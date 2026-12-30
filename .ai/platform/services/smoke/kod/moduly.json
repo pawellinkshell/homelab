@@ -229,7 +229,7 @@
     "path": "hoststats",
     "field": "kopia_stanu.wiek_s",
     "fail_above": 600,
-    "hint": "metryki-stan w CT 101: .ai/modules/metryki/kod/README.md"
+    "hint": "metryki-stan w CT 101"
    },
    {
     "name": "Beszel",
