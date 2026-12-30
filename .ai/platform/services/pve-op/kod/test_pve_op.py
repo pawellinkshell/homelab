@@ -2759,7 +2759,7 @@ class SelfUpdate(DeployBase):
                 ok, tail = po.self_tests(new, po.blob(commit, f"{KOD}/{po.SELF_TESTS}"),
                                          manifests, f"{KOD}/{po.SELF_TESTS}")
                 self.assertTrue(ok, tail)
-                self.assertIn("skipped=2", tail)
+                self.assertIn("skipped=3", tail)
 
 
 def load_stosy():
@@ -2985,6 +2985,26 @@ class WiringFiles(DeployBase):
         rc, out = self.main("app-deploy", "homepage")
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.ct[("101", self.ROOT + "docker-compose.yml")][0], b"domain\n")
+
+    @unittest.skipUnless(os.path.isfile(STOSY), "self-update temp copy has no .ai/platform/services/smoke/kod/")
+    def test_domain_stack_is_named_after_its_domain(self):
+        """HOM-2153 A2: pve-op, stosy.py and the /opt/ folder use the domain's name, not a name of its own."""
+        stosy, name = load_stosy(), "papers-and-money"
+        self.assertTrue(os.path.isfile(os.path.join(ROOT, ".ai/domains", name, "domena.yaml")))
+        d, app = f".ai/domains/{name}/kod", f"/opt/{name}"
+        with open(po.POLICY_FILE) as f:
+            policy = f.read()
+        with open(po.POLICY_FILE, "w") as f:  # until step 6b lists the stack in policy.toml
+            f.write(re.sub(r"^stacks = \[\"(?=homepage)", f'stacks = ["{name}", "', policy, flags=re.M))
+        self.dirs[("101", app)] = "1000"
+        self.commit({f"{d}/manifest.json": {"ct": "101", "files": [ae("docker-compose.yml")]},
+                     f"{d}/docker-compose.yml": "services: {}\n"})
+        rc, out = self.main("app-deploy", name)
+        self.assertEqual(rc, 0, out)
+        self.assertEqual({p for _, p in self.ct}, {f"{app}/docker-compose.yml"})
+        self.assertEqual(stosy.stos_z_sciezki(f"{d}/docker-compose.yml"), name)
+        for katalog in (po.katalog, stosy.katalog):
+            self.assertEqual(katalog(name, {d}.__contains__), d)
 
 
 class Orphans(DeployBase):
