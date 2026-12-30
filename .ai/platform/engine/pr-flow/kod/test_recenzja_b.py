@@ -167,6 +167,21 @@ class FindingsTest(unittest.TestCase):
         self.assertTrue(out[0].startswith("K2 github-token value in deploy/homepage/a.py"))
         self.assertNotIn(TOKEN, out[0])
 
+    def test_patch_split_only_on_newline(self):
+        # HOM-2132: splitlines() also breaks on \x0c, \x1c, \u2028 ..., moving the token off the "+" line
+        for sep in ("\x0c", "\x1c", "\u2028", "\x85"):
+            out = rb.findings([mod("deploy/homepage/a.py", "@@ -0,0 +1 @@\n+a%s%s\n" % (sep, TOKEN))],
+                              reader(), ["homepage"])
+            self.assertEqual(len(out), 1, repr(sep))
+            self.assertTrue(out[0].startswith("K2 github-token value in deploy/homepage/a.py"))
+        # CRLF patches give the same result as before: clean stays clean, a token is still found
+        crlf = "@@ -1 +1,2 @@\r\n-old\r\n+x = 1\r\n+y = 'z'\r\n"
+        self.assertEqual(rb.added_lines(crlf), "x = 1\ny = 'z'")
+        self.assertEqual(rb.findings([mod("deploy/homepage/a.py", crlf)], reader(), ["homepage"]), [])
+        out = rb.findings([mod("deploy/homepage/a.py", "@@ -0,0 +1 @@\r\n+t = '%s'\r\n" % TOKEN)],
+                          reader(), ["homepage"])
+        self.assertEqual(len(out), 1)
+
     def test_missing_patch_fails_closed(self):
         out = rb.findings([mod("deploy/homepage/logo.png", patch=None)], reader(), ["homepage"])
         self.assertEqual(out, ["K2 no diff for deploy/homepage/logo.png (binary or too large): "
