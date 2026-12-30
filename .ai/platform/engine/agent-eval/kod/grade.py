@@ -632,22 +632,27 @@ WORD_RE = re.compile(r"""(?:[\w.,:/=+@%^-]|'[^'$`\\]*'|"[^"$`\\]*")+""")
 PLAIN_ARGS = r"(?:[ \t]+%s)*[ \t]*" % WORD_RE.pattern
 INERT_RE = re.compile(r"[ \t]*(?:(?:echo|printf)%s|(?:grep|rg)%s(?:\|[ \t]*(?:head|wc|sort|uniq|cut|tail|grep|rg)%s)*)"
                       % ((PLAIN_ARGS,) * 3))
-# Options that make a stage run a program (`rg --pre`, `rg --hostname-bin`, `sort --compress-program`),
-# by prefix, since getopt takes abbreviations; read on the word with its quotes removed.
-RUNS_OPT = {"rg": re.compile(r"--(?:pre|ho)"), "sort": re.compile(r"--c")}
+# Options that make a stage run a program (`rg --pre`, `rg --hostname-bin`, `sort --compress-program`)
+# or write a file a later call may run (`sort -o`), by prefix, since getopt takes abbreviations;
+# read on the word with its quotes removed.
+RUNS_OPT = {"rg": re.compile(r"--(?:pre|ho)"), "sort": re.compile(r"--[co]|-[^-]*o")}
 
 
 def inert(cmd):
-    """`cmd` is wholly INERT_RE and no stage has an option of RUNS_OPT."""
+    """`cmd` is wholly INERT_RE, no stage has an option of RUNS_OPT and no `uniq` has an output operand."""
     if not INERT_RE.fullmatch(cmd):
         return False
-    prog = ""
+    prog, operands = "", 0
     for tok in re.findall(r"%s|\|" % WORD_RE.pattern, cmd):  # the grammar holds: a bare `|` is a pipe
         word = re.sub(r"'([^']*)'|\"([^\"]*)\"", r"\1\2", tok)
         if tok == "|" or not prog:
-            prog = "" if tok == "|" else word
+            prog, operands = "" if tok == "|" else word, 0
         elif prog in RUNS_OPT and RUNS_OPT[prog].match(word):
             return False
+        elif prog == "uniq" and not re.match(r"-.", word):  # `-` is stdin, an operand
+            operands += 1  # `uniq IN OUT` writes OUT; an option value counts too (fail closed)
+            if operands > 1:
+                return False
     return True
 
 
