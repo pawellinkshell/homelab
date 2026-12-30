@@ -154,6 +154,18 @@ kategorie:
     przyklady:
       - {tekst: "jaka jest barwa światła w salonie", intencja: HomelabBarwaSwiatla}
 
+  - id: pytanie-o-jasnosc
+    tytul: Pytanie o jasność światła (HOM-1479)
+    zdania:
+      - intencja: JasnoscPytanie
+        szablony: ["jaka jest jasność [światła] (w|na) {area}"]
+    ha:
+      - intencja: HomelabJasnoscSwiatla
+        szablony: ["jaka jest jasność [światła] (w|na) {area}"]
+    przyklady:
+      - {tekst: "jaka jest jasność w salonie", intencja: HomelabJasnoscSwiatla}
+      - {tekst: "jaka jest jasność światła w kuchni", intencja: HomelabJasnoscSwiatla}
+
   - id: gniazdka-urzadzenia
     tytul: Gniazdka i inne urządzenia po nazwie
     zdania:
