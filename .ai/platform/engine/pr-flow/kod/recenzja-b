@@ -130,8 +130,9 @@ def covers(pattern, path):
 
 
 def added_lines(patch):
-    return "\n".join(l[1:] for l in (patch or "").splitlines()
-                     if l.startswith("+") and not l.startswith("+++"))
+    # HOM-2132: split on "\n" only; splitlines() also breaks on \x0c, \x1c, \u2028 ... in a line
+    lines = (l[:-1] if l.endswith("\r") else l for l in (patch or "").split("\n"))
+    return "\n".join(l[1:] for l in lines if l.startswith("+") and not l.startswith("+++"))
 
 
 # HOM-1089: NUL or a C0 control byte other than tab, LF, VT, FF, CR and ESC (ANSI colour) = binary
