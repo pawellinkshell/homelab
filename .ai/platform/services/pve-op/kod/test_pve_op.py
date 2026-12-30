@@ -3135,20 +3135,22 @@ class WiringLifecycle(DeployBase):
                 self.op("app-deploy", "homepage")
                 self.assertEqual(self.ct, before)
 
-    def test_2149_file_that_moves_between_manifest_and_wiring(self):
-        name = "docker-compose.override.yml"
-        self.put({}, own=("docker-compose.yml", name))
-        self.op("app-deploy", "homepage")
-        self.put({name: "services: {}\n"})                  # same content, now a wiring file
-        self.assertIn("nothing to do", self.op("app-deploy", "homepage"))
-        self.put({}, own=("docker-compose.yml", name))      # and back: still wanted, not a removal
-        self.assertIn("nothing to do", self.op("app-deploy", "homepage"))
-        self.assertIn(self.FILE, self.ct)
-        self.put({name: "services: {}\n"})
+    def test_2149_a3_identical_file_that_was_there_before_stays(self):
+        self.ct[self.FILE] = (b"x\n", "0644", "1000")       # by hand, same as the repo: not a delivery
+        self.put({"docker-compose.override.yml": "x\n"})
         self.op("app-deploy", "homepage")
         self.put({})
         self.op("app-deploy", "homepage")
-        self.assertNotIn(self.FILE, self.ct)
+        self.assertIn(self.FILE, self.ct)
+
+    def test_2149_file_that_moves_from_wiring_to_the_manifest_stays(self):
+        name = "docker-compose.override.yml"
+        self.put({name: "services: {}\n"})
+        self.op("app-deploy", "homepage")
+        self.put({}, own=("docker-compose.yml", name))      # same content, still wanted
+        self.assertIn("nothing to do", self.op("app-deploy", "homepage"))
+        self.assertIn(self.FILE, self.ct)
+        self.assertEqual((self.row()["state"], self.record()), ("ok", {}))
 
     def test_2149_file_removed_and_added_again_keeps_drift_working(self):
         self.put({"potrzeby.json": "[1]\n"})
