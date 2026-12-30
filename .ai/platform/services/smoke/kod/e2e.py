@@ -77,9 +77,10 @@ ZAKAZANE = {
     "LAN poza bramką": f"{GATE}:3000/",
     # HOM-354: the HA admin door is for CT 103 sessions only, never for the browser.
     "zmiany HA (:8206)": f"{GATE}:8206/ha",
-    "HTTPS": "https://example.com/",
     # HOM-1485: an app on CT 101 redirects its start page to its own address, past the gate.
     "aplikacja CT 101 poza bramką": f"http://{smoke.APPS}:8100/login",
+    # Last: after its tunnel failure every later navigation is interrupted by chrome-error:// (HOM-1485).
+    "HTTPS": "https://example.com/",
 }
 
 
