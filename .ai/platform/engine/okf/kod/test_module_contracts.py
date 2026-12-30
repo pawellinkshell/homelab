@@ -771,9 +771,21 @@ exports: [archive/api]
         for bad in ("s3cr3t-value", "{env: s3cr3t-value}", "{file: /x, key: s3cr3t-value}", "{env: A, file: /x}"):
             found = self.refused("secret: must be", ("BINDINGS", "{env: ARCHIVE_TOKEN}", bad))
             self.assertNotIn("s3cr3t", found)
-        for bad in ("{s3cr3t-value}", "!s3cr3t-value", "[s3cr3t-value", "'s3cr3t-value"):
+        for bad in ("{s3cr3t-value}", "!s3cr3t-value", "[s3cr3t-value", "'s3cr3t-value", "*s3cr3t-value", "&[s3cr3t-value",
+                    '"\\xs3cr3t-value"'):
             found = self.refused("wiring.yaml: cannot read it", ("BINDINGS", "{env: ARCHIVE_TOKEN}", bad))
-            self.assertNotIn("s3cr3t", found)
+            self.assertNotIn("s3", found)
+            with tempfile.TemporaryDirectory() as root:
+                for name, text in (("domena.yaml", "name: d\n"), ("wiring.yaml", f"modules: []\nbindings:\n  - secret: {bad}\n")):
+                    path = Path(root, ".ai/domains/d", name)
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(text, encoding="utf-8")
+                errors = []
+                check_okf.domain_modules(root, errors)
+            self.assertIn("wiring.yaml: does not parse", errors[0])
+            self.assertNotIn("s3", "".join(errors))
+        with self.assertRaisesRegex(ValueError, "^expected 'key: value' near line 2$"):
+            miniyaml.loads("a: 1\ns3cr3t-value")
         self.refused("secret: must be {file, key}", ("TOP", "{file: /home/dev/.config/store.env, key: TOKEN}", "{env: A}"))
 
     def test_a1_contract_fields(self):
