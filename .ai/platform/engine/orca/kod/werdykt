@@ -5,7 +5,8 @@ A report passes only when all of these hold:
 - it has a matrix: a table whose header line has a `Result` cell (the `| -- |` separator under it
   is optional: a reviewer once left it out);
 - every row of every matrix has PASS, FAIL or N/A in that column, and none is FAIL;
-- every row ID its workflow's prompt always demands (`ROWS`) is the first word of some matrix row's first cell;
+- every row ID its workflow's prompt always demands (`ROWS`; `A<n>` = any A1, A2, ...) is the first word
+  of some matrix row's first cell;
 - its last non-empty line, after trailing `Exit yes|no` lines (HOM-1634), is exactly `VERDICT: pass`.
 Anything else fails. Tables without a `Result` column are not matrices and are ignored.
 
@@ -21,8 +22,9 @@ import sys
 RESULTS = ("PASS", "FAIL", "N/A")
 SEP = re.compile(r"^\|(\s*:?-+:?\s*\|)+\s*$")
 EXIT = re.compile(r"Exit (yes|no)")
-# the rows each review workflow's prompt always demands (C4 since #1308, 2026-12-14)
-ROWS = {"pr-review": ("R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "C1", "C2", "C3", "C4"),
+# the rows each review workflow's prompt always demands (C4 since #1308, 2026-12-14);
+# "A<n>" = at least one row A1, A2, ... (labels follow the issue's criteria)
+ROWS = {"pr-review": ("A<n>", "R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "C1", "C2", "C3", "C4"),
         "pr-review-b": ("K1", "K2", "K3", "B1", "B2", "B3", "B4", "B5"),
         "homelab-pr": ("A1", "R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8"),
         "host-op": ("A1", "P1", "P2", "P3", "P4", "P5"),
@@ -71,7 +73,9 @@ def verdict(text, rows=()):
     odd = [i for i, r in found if r not in RESULTS]
     if odd:
         return "fail", "row %s: result is not PASS, FAIL or N/A" % odd[0]
-    missing = [r for r in rows if r not in {i for i, _ in found}]
+    ids = {i for i, _ in found}
+    missing = [r for r in rows if r not in ids
+               and not (r == "A<n>" and any(re.fullmatch(r"A\d+", i) for i in ids))]
     if missing:
         return "fail", "missing rows: %s" % ", ".join(missing)
     failed = [i for i, r in found if r == "FAIL"]
