@@ -1989,6 +1989,10 @@ class TaskFileTest(unittest.TestCase):
                      "K: card.md | K-row-text", "A1: criterion-text", "Head: %s" % SHA):
             self.assertIn(part, text)
         self.assertNotIn("{{task}}", text)
+        # What the engine sends the reviewer: a new placeholder in the prompt must reach the file too.
+        engine = self.silnik.Engine.__new__(self.silnik.Engine)
+        engine.run = {"id": "r1", "base": "main", "task": self.TASK}
+        self.assertEqual(text, engine.render(self.nodes["review-opus"]["prompt"]))
 
     def test_failed_checkout_still_fails_the_node(self):
         rc, out, f = self.run_checkout("import sys\nsys.exit(1)\n")
