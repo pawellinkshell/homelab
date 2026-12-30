@@ -361,7 +361,7 @@
     - AdGuard Home:
         icon: adguard-home.png
         href: http://192.168.51.13
-        description: "CT 102 · DNS · 192.168.51.13 · login: admin"
+        description: "CT 102 · DNS · 192.168.51.13 · login: pawel.linkshell"
         lan: 192.168.51.13:80
         tailscale: trasa
         siteMonitor: http://192.168.51.13/
