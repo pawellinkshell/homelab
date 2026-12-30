@@ -103,19 +103,21 @@ PLACE = _re(r"(/[A-Za-z0-9_.][A-Za-z0-9._-]*)+")       # ABS with hidden folders
 FILE = {"schema": lambda v: INT(v) and v > 0, "path": _re(r"[A-Za-z0-9_][A-Za-z0-9._-]*\.json"),
         "max_age": _re(r"[1-9][0-9]*[mhd]"), "sample": FOLDER}
 OUT_FILE = _re(r"[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)*")  # nothing hidden: pve-op refuses it
+HOST = _re(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?")
 MODE = _one_of("ro", "rw")
 OFFERS = {  # kind: (required keys, optional keys) besides name and kind
-    "url": ({"port": PORT}, {"path": URL_PATH, "health": URL_PATH}),
+    "url": ({"port": PORT}, {"path": URL_PATH, "health": URL_PATH, "scheme": _one_of("http", "https", "ws", "wss"), "host": HOST}),
     "folder": ({"path": ABS, "mode": MODE, "format": TEXT}, {}),
     "file": (FILE, {}),
     "report": ({"path": ABS}, {}),
     "job": ({"command": TEXT, "schedule": TEXT}, {}),
     "network": ({"network": NAME}, {}),
+    "code": ({"path": OUT_FILE}, {}),
 }
 MOUNTED = ("folder", "file", "report")
 NEEDS = {  # kind: required keys besides name and kind; services and target: see _needs
-    "url": {}, "folder": {"mode": MODE}, "file": {"schema": INT}, "report": {}, "secret": {}, "network": {},
-    "collection": {"of": _one_of(*(k for k in OFFERS if k != "network"))},
+    "url": {}, "folder": {"mode": MODE}, "file": {"schema": INT}, "report": {}, "secret": {}, "network": {}, "code": {},
+    "collection": {"of": _one_of(*(k for k in OFFERS if k not in ("network", "code")))},
 }
 
 
@@ -372,6 +374,8 @@ def _provides(errors, root, unit, where, offers, owns):
                 errors.append(f"{at}: path must lie in state.owns")
             elif re.fullmatch(r"/opt(/[^/]+)?", folder):
                 errors.append(f"{at}: the whole {folder} holds .env, offer a folder inside it")
+        if kind == "code" and not os.path.exists(os.path.join(root, unit, e["path"])):
+            errors.append(f"{at}: path: no such file or folder in the unit")
         if kind == "file" and (bad := _sample(root, unit, e)):
             errors.append(f"{at}: sample {e['sample']}: {bad}")
         if e["name"] in out:
@@ -394,6 +398,8 @@ def _needs(errors, where, needs, services):
         required, optional = dict(NEEDS[kind]), {**in_compose, **({"target": ABS} if mounted else {})}
         if kind == "network":
             required, optional = in_compose, {}
+        elif kind == "code":   # a container does not see the repo
+            optional = {}
         _keys(errors, at, e, {"name": WORD, "kind": ANY, **required}, optional)
         if len(errors) > before:
             continue
@@ -911,14 +917,17 @@ def _bindings(units, docs, parent, errors):
 
 
 def _resolve(root, unit, offer, errors, at):
-    """What a consumer gets of an offer: an address, a path in the provider's CT, a job's texts or a network."""
+    """What a consumer gets of an offer: an address, a path in the provider's CT or in the repo,
+    a job's texts or a network."""
     kind, ct = offer["kind"], _ct(root, unit)
     if kind == "job":
         return {k: offer[k] for k in ("command", "schedule")}
+    if kind == "code":
+        return {"path": f"{unit}/{offer['path']}"}
     if kind == "url":
-        if ct not in CT_IP:
+        if "host" not in offer and ct not in CT_IP:
             errors.append(f"{at}: {unit} has no known address (ct {ct!r} of its manifest.json, CT_IP)")
-        base = f"http://{CT_IP.get(ct)}:{offer['port']}"
+        base = f"{offer.get('scheme', 'http')}://{offer.get('host') or CT_IP.get(ct)}:{offer['port']}"
         return {"url": base + offer.get("path", ""), **({"health": base + offer["health"]} if "health" in offer else {})}
     if kind == "file":
         return {"ct": ct, "path": f"/opt/pub/{unit.rsplit('/', 1)[-1]}/{offer['path']}",

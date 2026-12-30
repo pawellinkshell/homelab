@@ -1001,7 +1001,8 @@ print(json.dumps({"panel.yaml": links, "dom/panel.yaml": ",".join(data["needs"])
                            ("TOP", "modules/archive/api", "infra/compute/socket/page")])
             Path(d, ".ai/infra/compute/socket/kod/manifest.json").write_text('{"ct": "999"}', encoding="utf-8")
             found = "\n".join(mc.check(d, write=True))
-            self.assertEqual("has no known address" in found, bool(want), found)
+            self.assertIn(want, found)
+            self.assertEqual(bool(found), bool(want), found)
 
     def test_2151_code_of_the_repo(self):
         need, offer = "{name: store, kind: url}", "{name: read, kind: network, network: socket-read}"
