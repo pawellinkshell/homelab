@@ -174,19 +174,37 @@ def run_passed(run):
                for s in steps if isinstance(s, dict))
 
 
+_AUTOMERGE = []
+
+
+def report_ok(run):
+    """HOM-2138: a passed run's report passes werdykt, as automerge judges it (report_reason).
+    Ledger records carry no report: their verdict was already published by the old engine."""
+    if run.get("zrodlo") == "dziennik":
+        return True
+    if not _AUTOMERGE:
+        import importlib.machinery
+        import importlib.util
+        loader = importlib.machinery.SourceFileLoader(
+            "automerge_regula", str(ROOT / ".ai/platform/engine/pr-flow/kod/automerge"))
+        mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(mod)
+        _AUTOMERGE.append(mod)
+    return not _AUTOMERGE[0].report_reason(run)
+
+
 def run_verdict(run):
     """'pass'/'fail' of a finished pr-review run from its walk; None if unknown. A review FAIL
     ends the run with status `failed` (walk `verdict.fail->failed`), a PASS with `done`; any other
-    end (e.g. `checks.fail`, still running) is no verdict."""
+    end (e.g. `checks.fail`, still running) is no verdict. A passed walk whose report fails
+    werdykt (a FAIL row under `VERDICT: pass`, HOM-2138) is a fail."""
     status = run.get("status")
     taken = (run.get("graphState") or {}).get("taken") or []
     last = taken[-1] if taken else ""
-    if status == "done" and last.startswith("verdict.pass->"):
-        return "pass"
     if status in ("done", "failed") and last.startswith("verdict.fail->"):
         return "fail"
-    if status == "done" and not taken and run_passed(run):
-        return "pass"
+    if status == "done" and (last.startswith("verdict.pass->") or not taken and run_passed(run)):
+        return "pass" if report_ok(run) else "fail"
     return None
 
 
