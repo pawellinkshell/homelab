@@ -154,6 +154,15 @@ class Werdykt(unittest.TestCase):
                 self.assertEqual(self.v(head + "| A3 | PASS | a:1 |\n" + body + "VERDICT: pass\n", rows), ("pass", ""))
                 self.assertEqual(self.v(head + body + "VERDICT: pass\n", rows), ("fail", "missing rows: A<n>"))
 
+    def test_an_escaped_pipe_in_a_cell_keeps_the_columns(self):
+        """A criterion copied with `\\|` stays one cell (review ed4f6e3e, C1)."""
+        rows = self.w.ROWS["host-op"]
+        text = "| # | Criterion | Result | Evidence |\n|---|---|---|---|\n" + "".join(
+            "| %s | a \\| b | PASS | e:1 |\n" % r for r in ["A2"] + list(rows[1:]))
+        self.assertEqual(self.v(text + "VERDICT: pass\n", rows), ("pass", ""))
+        self.assertEqual(self.v(text.replace("| P3 | a \\| b | PASS |", "| P3 | a \\| b | FAIL |")
+                                + "VERDICT: pass\n", rows)[0], "fail")
+
     def test_a1_a_fail_row_is_never_hidden(self):
         """Coordinator's limits on the loosened header (separator optional)."""
         bad = "| C2 | FAIL | x:1 |\n"
