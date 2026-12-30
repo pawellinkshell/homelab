@@ -477,6 +477,7 @@ def sonda(stack):
         if r.returncode != 0:
             raise Fail(f"sonda {stack} zakończona kodem {r.returncode}: {r.stderr.strip()[:120]}")
         folders = [x for x in r.stdout.splitlines() if x.strip()]
+        # shortcut: `host_ops.probe` knows only dovecot; a second probe kind needs its own rule here
         if "INBOX" not in folders:
             raise Fail(f"sonda {stack}: lista folderów bez INBOX ({len(folders)} pozycji)")
         return f"serwer poczty widzi {len(folders)} folderów"

@@ -213,7 +213,7 @@
     "path": "hoststats",
     "field": "dysk_ct101.procent",
     "warn_from": 85,
-    "hint": ".ai/infra/compute/docker/kod/README.md"
+    "hint": "sprzątanie opisuje dokumentacja CT 101"
    },
    {
     "name": "pamięć CT 101",
@@ -221,7 +221,7 @@
     "path": "hoststats",
     "field": "pamiec_ct101.procent",
     "warn_from": 85,
-    "hint": ".ai/infra/compute/docker/kod/README.md"
+    "hint": "sprzątanie opisuje dokumentacja CT 101"
    },
    {
     "name": "pliki stanu z CT 101",
