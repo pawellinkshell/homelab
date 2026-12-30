@@ -791,6 +791,14 @@ class DeployManifest(unittest.TestCase):
         listed["manifesty"][".ai/modules/glos/kod"].append("test_slownik.py")
         self.assertEqual(len(kd.deploy_findings([BODY_OK], [test], listed, diff_of(test, ["a"], ["b"]))), 1)
 
+    def test_real_glos_manifest_does_not_ship_its_test_file(self):
+        # HOM-795 A1 (rewritten): `app-deploy glos` would not ship `test_slownik.py`, so the real manifest needs none
+        klasy, _ = kd.load_repo(str(SCRIPT.parents[5]))
+        self.assertIn("glos", klasy["stosy"])
+        test = ".ai/modules/glos/kod/test_slownik.py"
+        self.assertNotIn(test, kd.installed(klasy["manifesty"], "")["glos"])
+        self.assertEqual(kd.deploy_findings([BODY_OK], [test], klasy, diff_of(test, ["a"], ["b"])), [])
+
     def test_only_a_listed_file_with_changed_content_needs_a_deploy(self):
         listed, unlisted = self.KOD + "config/a.yaml", self.KOD + "duplikaty.py"
         self.assertEqual(self.out([unlisted], diff_of(unlisted, ["a"], ["b"])), [])
