@@ -172,14 +172,51 @@ class FindingsTest(unittest.TestCase):
         self.assertEqual(out, ["K2 no diff for deploy/homepage/logo.png (binary or too large): "
                                "cannot check for secrets"])
 
-    def blob_findings(self, content):
+    def test_empty_variable_does_not_take_the_next_line_as_value(self):
+        # HOM-2078 A1: lines are scanned one by one, as check_secrets.file_findings() does
+        patch = "@@ -0,0 +1,2 @@\n+X_PASSWORD" + "=\n+MINIO_ROOT_USER2=minio\n"  # split: the old K2 reads this line as a value
+        self.assertEqual(rb.findings([mod("deploy/homepage/a.env.example", patch)], reader(), ["homepage"]), [])
+
+    def test_token_and_assignment_in_one_line_still_hit(self):
+        # HOM-2078 A2
+        value = "a1b2c3d4" * 3
+        for line, rule in (("t = '%s'" % TOKEN, "github-token"), ("API_TOKEN=" + value, "assignment")):
+            out = rb.findings([mod("deploy/homepage/a.py", "@@ -0,0 +1 @@\n+%s\n" % line)], reader(), ["homepage"])
+            self.assertEqual(len(out), 1, line)
+            self.assertTrue(out[0].startswith("K2 %s value in deploy/homepage/a.py" % rule), out)
+
+    def blob_findings(self, content, **entry):
         """K2 on a file GitHub lists without `patch`, with `gh` answering `content` for its blob."""
         def run(cmd, **kw):
             self.assertEqual(cmd[-1], "repos/{owner}/{repo}/git/blobs/abc123")
             return subprocess.CompletedProcess(cmd, 1 if content is None else 0, content or b"", b"")
         with mock.patch.object(rb.subprocess, "run", run), mock.patch.dict(os.environ, {"AUTOMERGE_GH": "gh"}):
-            return rb.findings([mod("deploy/homepage/a.html", patch=None, sha="abc123")],
+            return rb.findings([mod("deploy/homepage/a.html", patch=None, sha="abc123", **entry)],
                                reader(), ["homepage"])
+
+    def test_changed_move_without_patch_is_scanned(self):
+        # HOM-1084 A1: a move that changed the content reads the head blob, or refuses
+        moved = {"status": "renamed", "previous_filename": "deploy/homepage/b.html", "changes": 3}
+        out = self.blob_findings(("<p>%s</p>\n" % TOKEN).encode(), **moved)
+        self.assertEqual(len(out), 1)
+        self.assertTrue(out[0].startswith("K2 github-token value in deploy/homepage/a.html"))
+        self.assertEqual(self.blob_findings(None, **moved),
+                         ["K2 no diff for deploy/homepage/a.html (binary or too large): cannot check for secrets"])
+
+    def test_clean_move_without_patch_passes(self):
+        # HOM-1084 A2: same mode and blob as the source (git mode marker or GitHub trees), no blob read
+        moved = mod("deploy/homepage/a.png", status="renamed", previous_filename="deploy/homepage/b.png",
+                    patch=None, changes=0, sha="abc123")
+        with mock.patch.object(rb.subprocess, "run", side_effect=AssertionError("blob read")):
+            self.assertEqual(rb.findings([dict(moved, same_entry=True)], reader(), ["homepage"]), [])
+            with mock.patch.object(rb, "gh_same_entry", return_value=True):
+                self.assertEqual(rb.findings([moved], reader(), ["homepage"]), [])
+
+    def test_move_with_changes_0_but_another_blob_is_scanned(self):
+        # HOM-1084 A1: GitHub counts lines, so a changed binary can show changes 0
+        moved = {"status": "renamed", "previous_filename": "deploy/homepage/b.html", "changes": 0}
+        self.assertEqual(self.blob_findings(b"\x89PNG\x01", **moved),
+                         ["K2 no diff for deploy/homepage/a.html (binary or too large): cannot check for secrets"])
 
     def test_missing_patch_text_blob_is_scanned(self):
         # HOM-1071 A1: no `patch` for a text file -> K2 reads the head blob and scans it
@@ -195,6 +232,14 @@ class FindingsTest(unittest.TestCase):
                    "cannot check for secrets"]
         for content in (b"\x89PNG\0\0", b"\xff\xfe\xfa", b"a" * (1024 * 1024 + 1), None):
             self.assertEqual(self.blob_findings(content), refusal)
+
+    def test_missing_patch_control_bytes_refuse(self):
+        # HOM-1089 A1: valid UTF-8 without NUL but with control bytes (a raw PGM) is binary
+        self.assertEqual(self.blob_findings(b"P5\n2 2\n255\n\x01\x02\x7f\x03"),
+                         ["K2 no diff for deploy/homepage/a.html (binary or too large): "
+                          "cannot check for secrets"])
+        # text with tab, form feed, CR and an ANSI colour is still text
+        self.assertEqual(self.blob_findings(b"a\tb\x0c\r\n\x1b[1mc\n"), [])
 
     def test_unit_agent_write_paths(self):  # HOM-1794 A2: agent/ next to an engine or compute card
         read = reader(**{".ai/platform/engine/bramka/agent/agent.yaml": "write_paths: [a/**]\n",

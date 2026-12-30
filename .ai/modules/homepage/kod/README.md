@@ -195,6 +195,7 @@ Oba kafelki kończą się wierszem „Sprawdzono”. Kliknięcie wiersza otwiera
 | 🔄 restart | Zainstalowano nowsze jądro, host działa na starym |
 | 🔄 restart kontenera zalecany | W kontenerze LXC jest `/run/reboot-required` po poprawce z `unattended-upgrades` |
 | ⚠️ stary raport | Raport z `pve` ma ponad 3 h. Dla ASUS-a nie ostrzegamy, bo jest włączany tylko nocą |
+| ⚠️ raport nie dotarł mimo włączonego ASUS-a | ASUS pracuje ponad 2 h bez raportu, licząc od raportu albo od wybudzenia, jeśli raport jest z poprzedniej nocy (timer wysyła 3–8 min po starcie, potem co godzinę), np. ręczna kopia `update-report` na ASUS-ie wysyła na stary adres; odśwież kopię według [update-report](../../../infra/updates/update-report/kod/README.md#kopia-na-asus-ie) ([HOM-1184](https://linear.app/pawel-linkshell-homelab/issue/HOM-1184)) |
 | „ustala Immich” | Obraz Postgresa Immicha: wersję wyznacza Immich, więc nie liczymy go jako aktualizacji (WUD proponuje nowszego Postgresa) |
 
 WUD i Renovate muszą mieć ten sam zakres wersji, inaczej kafelek jest stale 🟠. Obraz `python` (`hoststats`) ma etykietę `wud.tag.include` z ograniczeniem do wydań 3.13.x, tak jak reguła w `renovate.json` ([HOM-50](https://linear.app/pawel-linkshell-homelab/issue/HOM-50)).

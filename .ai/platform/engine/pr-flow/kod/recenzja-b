@@ -11,7 +11,9 @@ PR, so a PR cannot loosen the rules that judge it:
      diff, computed independently of `classify()` in automerge.
   K2 secrets: no added line carries a token-shaped value (`secret_values()` of the base
      .ai/platform/engine/checks/kod/check_secrets.py, HOM-524). A file GitHub lists without `patch` is read as
-     its head blob and scanned whole; binary, over 1 MiB or unreadable refuses (HOM-1071).
+     its head blob and scanned line by line (HOM-2078); binary (NUL or control bytes, HOM-1089),
+     over 1 MiB or unreadable refuses (HOM-1071). Only a move with the mode and blob of its source
+     (`content_free()`) skips that (HOM-1084).
   K3 scope: every changed path under deploy/ or .ai/modules/<m>/kod/ is covered by the
      `write_paths` of some agent in the base: .ai/modules/<m>/agent/agent.yaml, else
      .ai/platform/services/<m>/agent/agent.yaml (the old service folders are not read,
@@ -132,6 +134,12 @@ def added_lines(patch):
                      if l.startswith("+") and not l.startswith("+++"))
 
 
+# HOM-1089: NUL or a C0 control byte other than tab, LF, VT, FF, CR and ESC (ANSI colour) = binary
+# shortcut: a binary of printable bytes only (e.g. a PGM of ASCII values) is scanned as text; upgrade
+# to a file-type check if such a file needs a refusal
+BINARY_RE = re.compile(rb"[\x00-\x08\x0e-\x1a\x1c-\x1f\x7f]")
+
+
 def blob_text(sha):
     """Head blob `sha` as text via `gh`; None when unreadable, binary or over BLOB_LIMIT."""
     # merge-guard always sets AUTOMERGE_GH for its automerge; without any gh: refuse
@@ -142,7 +150,7 @@ def blob_text(sha):
         r = subprocess.run([gh, "api", "-H", "Accept: application/vnd.github.raw",
                             "repos/{owner}/{repo}/git/blobs/%s" % sha],
                            capture_output=True, timeout=60)
-        if r.returncode or len(r.stdout) > BLOB_LIMIT or b"\0" in r.stdout:
+        if r.returncode or len(r.stdout) > BLOB_LIMIT or BINARY_RE.search(r.stdout):
             return None
         return r.stdout.decode("utf-8")
     except (OSError, subprocess.TimeoutExpired, UnicodeDecodeError):
@@ -311,12 +319,15 @@ def findings(files, read, agents):
                 out.append("K1 owner file (CODEOWNERS): %s" % p)
         if sec is not None and f.get("status") != "removed":
             text = added_lines(f.get("patch"))
-            if f.get("patch") is None and f.get("status") != "renamed":
+            # HOM-1084: only a move with the source's mode and blob has no content to check
+            if f.get("patch") is None and not (f.get("status") == "renamed" and content_free(f)):
                 text = blob_text(f.get("sha"))
                 if text is None:
                     out.append("K2 no diff for %s (binary or too large): cannot check for secrets" % name)
-            for rule, value in sec.secret_values(text or ""):
-                out.append("K2 %s value in %s: %s" % (rule, name, sec.redact(value)))
+            # HOM-2078: line by line, else `X_PASSWORD=` takes the name on the next line as its value
+            for line in (text or "").split("\n"):
+                for rule, value in sec.secret_values(line):
+                    out.append("K2 %s value in %s: %s" % (rule, name, sec.redact(value)))
         # a move to an exempt target keeps its source judged: else no path of it would be
         for p in [name] + ([prev] if prev and (JEV_DATA.fullmatch(name) or not stack_move(f)) else []):
             judged = (p.startswith("deploy/") or KOD_RE.match(p)) and not JEV_DATA.fullmatch(p)
