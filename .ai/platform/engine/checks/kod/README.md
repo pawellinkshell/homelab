@@ -40,14 +40,14 @@ Filtr nie obejmuje: kwot w USD (to koszty recenzji), liczb bez waluty, numeru um
 
 ## Izolacja modułów (HOM-1987)
 
-`check_isolation.py` działa przy każdej zmianie i pilnuje, żeby moduł nie sięgał do innego modułu. Czyta pliki w `kod/` bez `*.md`; z `module.yaml` bierze tylko dane do reguł, więc cudzej nazwy w nim nie zgłosi. Reguły (od HOM-2147 wszystkie dla każdego modułu):
+`check_isolation.py` działa przy każdej zmianie i pilnuje, żeby moduł nie sięgał do innego modułu. Czyta pliki w `kod/`. Pomija `*.md`, obrazy, `*.lock`, testy smoke i pliki `moduly.json`, które porównuje `module_contracts.py`; w testach modułów szuka tylko ścieżek w repo. Z `module.yaml` bierze tylko dane do reguł, więc cudzej nazwy w nim nie zgłosi. Reguły (od HOM-2147 wszystkie dla każdego modułu):
 
 | Reguła | Co jest naruszeniem |
 |---|---|
 | `path` | katalog cudzego modułu w repo lub na hoście; w module także ścieżka `.ai/platform/…` albo `.ai/infra/…`, również w komentarzu i teście |
 | `mount`, `env_file`, `file` | compose bierze plik lub folder z katalogu cudzego modułu albo spod `/opt` i `/mnt/crucial`, gdy nie należy on do tej jednostki (`/opt/<nazwa>` i `state.owns`) |
 | `network`, `volume` | sieć `external`, sieć innego kontenera, wolumen `external` |
-| `docker.sock` | gniazdo Dockera poza jednostką `.ai/platform/` |
+| `docker.sock` | gniazdo Dockera w compose modułu albo rodzica |
 | `address` | adres i port innego modułu albo `<nazwa>.<tailnet>.ts.net` innej jednostki |
 | `token` | nazwa zmiennej z sekretem innego modułu |
 | `name` | nazwa innego modułu, także w identyfikatorze (`PAPERLESS_URL`, `spliit_rows`); nie jest nią etykieta z wielkiej litery („Paperless”), wiersz zaczęty od `#` lub `//` ani wartość `image:` z przestrzenią nazw rejestru (`gtstef/filebrowser@…`); obraz lokalny (`<moduł>-x:local`) jest |
