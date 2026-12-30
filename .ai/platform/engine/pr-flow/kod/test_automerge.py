@@ -193,6 +193,12 @@ class UnitTest(unittest.TestCase):
                                  mod("deploy/pve-op/pve-op")])
         self.assertEqual(mixed, ["class C (owner only): deploy/pve-op/pve-op"])
 
+    def test_docker_install_script_is_class_c(self):
+        # HOM-2114: runs as root inside CT bramka, though the docker component is class B
+        p = ".ai/infra/compute/docker/kod/instaluj-docker-apt.sh"
+        self.assertEqual(am.classify(p), "C")
+        self.assertEqual(am.file_reasons([mod(p)]), ["class C (owner only): " + p])
+
     def test_orca_engine_is_class_c(self):
         # HOM-745: silnik.py sets the permission flags every agent in CT 104 starts with
         p = ".ai/platform/engine/orca/kod/silnik.py"
