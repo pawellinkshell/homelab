@@ -1,5 +1,5 @@
 {
- "_doc": "Module isolation violations present on 2026-12-23 (HOM-1987), read by check_isolation.py: {file: {rule: [target]}}. The list only shrinks: remove an entry together with its fix. A new entry needs an owner-merged class C PR.",
+ "_doc": "Violations of module isolation that existed when all rules went on (HOM-1987, HOM-2147): {file: {rule: [target]}}. An entry waives a violation only when the merge base with origin/main has the same one, so a new entry waives nothing: fix the code. An entry whose violation is gone is only a warning; remove it in a PR the owner merges anyway.",
  "known": {
   ".ai/infra/compute/claude/kod/ct103-langfuse.timer": {
    "name": [
@@ -15,6 +15,11 @@
    "name": [
     "langfuse",
     "metryki"
+   ]
+  },
+  ".ai/infra/compute/claude/kod/ct103-zadanie-langfuse-docker-op.conf": {
+   "name": [
+    "langfuse"
    ]
   },
   ".ai/infra/compute/claude/kod/manifest.json": {
@@ -69,6 +74,19 @@
     "homeassistant"
    ]
   },
+  ".ai/modules/beets/kod/analysis.py": {
+   "name": [
+    "navidrome"
+   ]
+  },
+  ".ai/modules/beets/kod/docker-compose.yml": {
+   "mount": [
+    "beets /mnt/crucial/media/dzwonki:rw",
+    "beets /mnt/crucial/media/muzyka-do-importu:rw",
+    "beets /mnt/crucial/media/muzyka:rw",
+    "essentia /mnt/crucial/media/muzyka:ro"
+   ]
+  },
   ".ai/modules/filebrowser/kod/data/config.yaml": {
    "address": [
     "lab.home:1411"
@@ -78,7 +96,8 @@
    "mount": [
     "filebrowser /mnt/crucial/dokumenty/consume:rw",
     "filebrowser /mnt/crucial/dokumenty/do-druku:rw",
-    "filebrowser /mnt/crucial/dokumenty/do-konwersji:rw"
+    "filebrowser /mnt/crucial/dokumenty/do-konwersji:rw",
+    "filebrowser /mnt/crucial/media:rw"
    ]
   },
   ".ai/modules/firefly/kod/docker-compose.yml": {
@@ -87,11 +106,21 @@
     "dokumenty /opt/poczta/stan/dokumenty:ro",
     "paragony /opt/paperless/stan/paragony:ro",
     "paragony /opt/spliit/paragony:rw"
+   ],
+   "name": [
+    "paperless",
+    "poczta",
+    "spliit"
    ]
   },
   ".ai/modules/firefly/kod/dokumenty.py": {
    "address": [
-    "192.168.51.12:8000"
+    "192.168.51.12:8000",
+    "docs.*.ts.net"
+   ],
+   "name": [
+    "paperless",
+    "poczta"
    ],
    "path": [
     ".ai/modules/paperless/kod/terminy-schemat.py"
@@ -100,28 +129,75 @@
     "DOKUMENTY_PAPERLESS_TOKEN"
    ]
   },
+  ".ai/modules/firefly/kod/finanse/kategorie.py": {
+   "path": [
+    ".ai/platform/engine/claude-code"
+   ]
+  },
   ".ai/modules/firefly/kod/finanse/paragony.py": {
    "address": [
     "192.168.51.12:8000"
    ],
+   "name": [
+    "paperless"
+   ],
    "path": [
-    ".ai/modules/paperless/kod/terminy"
+    ".ai/modules/paperless/kod/terminy",
+    ".ai/platform/engine/claude-code"
    ],
    "token": [
     "PAPERLESS_TOKEN"
+   ]
+  },
+  ".ai/modules/firefly/kod/kredyty.py": {
+   "name": [
+    "paperless"
+   ]
+  },
+  ".ai/modules/firefly/kod/nakladka/dokumenty.js": {
+   "name": [
+    "paperless",
+    "tailnet"
+   ]
+  },
+  ".ai/modules/firefly/kod/nakladka/nginx.conf": {
+   "name": [
+    "zdrowie"
    ]
   },
   ".ai/modules/firefly/kod/paragony.py": {
    "address": [
     "192.168.51.12:8000",
     "192.168.51.12:8120",
-    "lab.home:8120"
+    "docs.*.ts.net",
+    "lab.home:8120",
+    "rozliczenia.*.ts.net"
+   ],
+   "name": [
+    "paperless",
+    "poczta",
+    "spliit",
+    "zdrowie"
    ],
    "path": [
     "/opt/spliit/paragony"
    ]
   },
+  ".ai/modules/firefly/kod/reconciliation.py": {
+   "name": [
+    "poczta",
+    "spliit"
+   ]
+  },
+  ".ai/modules/firefly/kod/summary.py": {
+   "name": [
+    "spliit"
+   ]
+  },
   ".ai/modules/glos/kod/.env.example": {
+   "path": [
+    ".ai/platform/services/vaultwarden"
+   ],
    "token": [
     "HA_TOKEN"
    ]
@@ -135,11 +211,49 @@
    ]
   },
   ".ai/modules/glos/kod/przejecia.py": {
+   "name": [
+    "pytania"
+   ],
    "path": [
+    ".ai/platform/engine",
+    ".ai/platform/engine/checks",
+    ".ai/platform/engine/claude-code",
+    ".ai/platform/services/smoke",
     "/opt/pytania/stan/przejecia.jsonl"
    ]
   },
+  ".ai/modules/glos/kod/slownik/pl.yaml": {
+   "name": [
+    "pytania"
+   ]
+  },
+  ".ai/modules/glos/kod/test_przejecia.py": {
+   "path": [
+    ".ai/platform/engine/checks"
+   ]
+  },
+  ".ai/modules/homeassistant/kod/dom.py": {
+   "path": [
+    ".ai/platform/engine/bramka"
+   ]
+  },
+  ".ai/modules/homeassistant/kod/inwentarz.py": {
+   "path": [
+    ".ai/platform/engine/claude-code"
+   ]
+  },
+  ".ai/modules/homeassistant/kod/test_dom.py": {
+   "path": [
+    ".ai/platform/engine/bramka"
+   ]
+  },
   ".ai/modules/homepage/kod/.env.example": {
+   "name": [
+    "wud-krytyczne"
+   ],
+   "path": [
+    ".ai/platform/services/straznik-lacza"
+   ],
    "token": [
     "HOSTSTATS_WUD_KRYTYCZNE_TOKEN",
     "HOSTSTATS_WUD_TOKEN"
@@ -153,7 +267,21 @@
     "192.168.51.12:8000",
     "192.168.51.12:8096",
     "192.168.51.12:8100",
-    "192.168.51.12:8110"
+    "192.168.51.12:8110",
+    "docs.*.ts.net",
+    "finanse.*.ts.net",
+    "ha.*.ts.net",
+    "immich.*.ts.net",
+    "kontenery.*.ts.net",
+    "movies.*.ts.net",
+    "music.*.ts.net",
+    "pliki.*.ts.net",
+    "poczta.*.ts.net",
+    "rozliczenia.*.ts.net",
+    "status.*.ts.net",
+    "vault.*.ts.net",
+    "wymiana.*.ts.net",
+    "zdrowie.*.ts.net"
    ],
    "name": [
     "filebrowser",
@@ -165,6 +293,10 @@
     "poczta",
     "wymiana",
     "zdrowie"
+   ],
+   "path": [
+    ".ai/infra/nodes/network",
+    ".ai/platform/services/nightly-backup"
    ]
   },
   ".ai/modules/homepage/kod/config/custom.css": {
@@ -200,12 +332,26 @@
     "192.168.51.26:1411",
     "192.168.51.26:4180",
     "192.168.51.27:3000",
+    "docs.*.ts.net",
+    "finanse.*.ts.net",
+    "ha.*.ts.net",
+    "immich.*.ts.net",
+    "kontenery.*.ts.net",
     "lab.home:1411",
     "lab.home:1984",
     "lab.home:4180",
     "lab.home:8001",
     "lab.home:8120",
-    "lab.home:8175"
+    "lab.home:8175",
+    "movies.*.ts.net",
+    "music.*.ts.net",
+    "pliki.*.ts.net",
+    "poczta.*.ts.net",
+    "rozliczenia.*.ts.net",
+    "status.*.ts.net",
+    "vault.*.ts.net",
+    "wymiana.*.ts.net",
+    "zdrowie.*.ts.net"
    ],
    "name": [
     "beets",
@@ -222,6 +368,9 @@
     "zdrowie"
    ],
    "path": [
+    ".ai/infra/compute/claude",
+    ".ai/infra/compute/krytyczne",
+    ".ai/infra/compute/nas",
     ".ai/modules/beets/kod/README.md",
     ".ai/modules/glos/kod/README.md",
     ".ai/modules/homeassistant/kod/README.md",
@@ -230,7 +379,15 @@
     ".ai/modules/paperless/kod/README.md",
     ".ai/modules/poczta/kod/README.md",
     ".ai/modules/pytania/kod/README.md",
-    ".ai/modules/zdrowie/kod/README.md"
+    ".ai/modules/zdrowie/kod/README.md",
+    ".ai/platform/engine/bramka",
+    ".ai/platform/engine/checks",
+    ".ai/platform/engine/claude-gate",
+    ".ai/platform/engine/orca",
+    ".ai/platform/services/nightly-backup",
+    ".ai/platform/services/pve-op",
+    ".ai/platform/services/smoke",
+    ".ai/platform/standards/updates"
    ]
   },
   ".ai/modules/homepage/kod/docker-compose.yml": {
@@ -243,6 +400,7 @@
     "beszel-proxy /var/run/docker.sock:ro"
    ],
    "name": [
+    "wud-krytyczne",
     "zdrowie"
    ]
   },
@@ -257,7 +415,8 @@
     "lab.home:8096",
     "lab.home:8100",
     "lab.home:8120",
-    "lab.home:8123"
+    "lab.home:8123",
+    "vault.*.ts.net"
    ],
    "name": [
     "firefly",
@@ -302,6 +461,11 @@
    "name": [
     "glos",
     "zdrowie"
+   ],
+   "path": [
+    ".ai/infra/nodes/network",
+    ".ai/platform/engine/gh-runner",
+    ".ai/platform/services/straznik-lacza"
    ]
   },
   ".ai/modules/homepage/kod/hoststats/dziedziny/aktualizacje.py": {
@@ -310,7 +474,12 @@
    ],
    "name": [
     "homeassistant",
-    "metryki"
+    "metryki",
+    "wud-krytyczne"
+   ],
+   "path": [
+    ".ai/platform/engine/checks",
+    ".ai/platform/standards/updates"
    ],
    "token": [
     "HOSTSTATS_WUD_KRYTYCZNE_TOKEN",
@@ -320,15 +489,29 @@
   ".ai/modules/homepage/kod/hoststats/dziedziny/hosty.py": {
    "name": [
     "metryki"
+   ],
+   "path": [
+    ".ai/platform/services/glances"
+   ]
+  },
+  ".ai/modules/homepage/kod/hoststats/dziedziny/kopie.py": {
+   "path": [
+    ".ai/platform/services/nightly-backup"
    ]
   },
   ".ai/modules/homepage/kod/hoststats/dziedziny/podsumowanie.py": {
    "address": [
-    "192.168.51.11"
+    "192.168.51.11",
+    "finanse.*.ts.net"
    ],
    "name": [
     "homeassistant",
+    "paperless",
     "poczta"
+   ],
+   "path": [
+    ".ai/platform/engine/pr-flow",
+    ".ai/platform/services/vaultwarden"
    ]
   },
   ".ai/modules/homepage/kod/hoststats/dziedziny/uslugi.py": {
@@ -359,12 +542,28 @@
     "wud-krytyczne",
     "wymiana",
     "zdrowie"
+   ],
+   "path": [
+    ".ai/platform/engine/okf"
    ]
   },
   ".ai/modules/homepage/kod/hoststats/hoststats.py": {
    "name": [
     "metryki",
     "poczta"
+   ],
+   "path": [
+    ".ai/platform/engine/checks"
+   ]
+  },
+  ".ai/modules/homepage/kod/hoststats/test_bez_panelu_starego_silnika.py": {
+   "path": [
+    ".ai/infra/compute/lab"
+   ]
+  },
+  ".ai/modules/homepage/kod/hoststats/test_dom_linki.py": {
+   "path": [
+    ".ai/infra/compute/lab"
    ]
   },
   ".ai/modules/homepage/kod/manifest.json": {
@@ -375,11 +574,17 @@
   ".ai/modules/homepage/kod/zrzuty/zrzuty.py": {
    "name": [
     "paperless"
+   ],
+   "path": [
+    ".ai/platform/engine/pr-flow"
    ]
   },
   ".ai/modules/immich-power-tools/kod/docker-compose.yml": {
    "env_file": [
     "power-tools /opt/immich/.env"
+   ],
+   "name": [
+    "immich"
    ],
    "network": [
     "external immich_default"
@@ -395,6 +600,22 @@
     "immich-server /mnt/crucial:ro"
    ]
   },
+  ".ai/modules/immich/kod/duplikaty.py": {
+   "path": [
+    ".ai/platform/engine/claude-code"
+   ]
+  },
+  ".ai/modules/iphone-kopia/kod/asus/asus-poweroff-po-iphone": {
+   "path": [
+    ".ai/infra/nodes/asus",
+    ".ai/platform/services/nightly-backup"
+   ]
+  },
+  ".ai/modules/jellyfin/kod/docker-compose.yml": {
+   "mount": [
+    "jellyfin /mnt/crucial/media/filmy:ro"
+   ]
+  },
   ".ai/modules/langfuse/kod/docker-compose.yml": {
    "docker.sock": [
     "beszel-proxy /var/run/docker.sock:ro"
@@ -405,6 +626,9 @@
     "docker-socket-proxy /var/run/docker.sock:ro",
     "metryki-proxy /var/run/docker.sock:ro"
    ],
+   "mount": [
+    "metryki-stan /mnt/crucial/zrzuty-stan:ro"
+   ],
    "name": [
     "zdrowie"
    ]
@@ -414,17 +638,36 @@
     "zdrowie"
    ]
   },
+  ".ai/modules/metryki/kod/published.py": {
+   "path": [
+    ".ai/platform/engine/okf"
+   ]
+  },
   ".ai/modules/metryki/kod/stan.py": {
    "name": [
     "zdrowie"
    ]
   },
+  ".ai/modules/navidrome/kod/docker-compose.yml": {
+   "mount": [
+    "navidrome /mnt/crucial/media/muzyka:ro"
+   ],
+   "name": [
+    "beets"
+   ]
+  },
   ".ai/modules/paperless/kod/docker-compose.yml": {
    "mount": [
     "terminy /opt/firefly/stan:ro"
+   ],
+   "name": [
+    "firefly"
    ]
   },
   ".ai/modules/paperless/kod/dopasowanie-schemat.py": {
+   "name": [
+    "firefly"
+   ],
    "path": [
     ".ai/modules/firefly/kod/README.md",
     "/opt/firefly/sekrety/paperless-dopasowanie"
@@ -432,7 +675,13 @@
   },
   ".ai/modules/paperless/kod/konto-podgladu.py": {
    "path": [
-    ".ai/modules/firefly/kod/README.md"
+    ".ai/modules/firefly/kod/README.md",
+    ".ai/platform/engine/bramka"
+   ]
+  },
+  ".ai/modules/paperless/kod/konwerter/konwerter.py": {
+   "name": [
+    "poczta"
    ]
   },
   ".ai/modules/paperless/kod/manifest.json": {
@@ -440,7 +689,25 @@
     "/opt/firefly/sekrety"
    ]
   },
+  ".ai/modules/paperless/kod/schemat.py": {
+   "name": [
+    "zdrowie"
+   ]
+  },
+  ".ai/modules/paperless/kod/terminy/claude_koszty.py": {
+   "path": [
+    ".ai/platform/engine/checks"
+   ]
+  },
+  ".ai/modules/paperless/kod/terminy/daty.py": {
+   "name": [
+    "poczta"
+   ]
+  },
   ".ai/modules/paperless/kod/terminy/paragon_odczyt.py": {
+   "name": [
+    "zdrowie"
+   ],
    "path": [
     ".ai/modules/firefly/kod/finanse/paragony.py"
    ]
@@ -449,8 +716,27 @@
    "address": [
     "192.168.51.12:8100"
    ],
+   "name": [
+    "firefly",
+    "poczta"
+   ],
    "path": [
     ".ai/modules/firefly/kod/README.md"
+   ]
+  },
+  ".ai/modules/paperless/kod/terminy/terminy.py": {
+   "name": [
+    "firefly"
+   ]
+  },
+  ".ai/modules/paperless/kod/terminy/uzupelnij.py": {
+   "name": [
+    "pytania"
+   ]
+  },
+  ".ai/modules/poczta/kod/claude_koszty.py": {
+   "path": [
+    ".ai/platform/engine/checks"
    ]
   },
   ".ai/modules/poczta/kod/docker-compose.yml": {
@@ -458,12 +744,57 @@
     "odsiew /mnt/crucial/dokumenty/consume/poczta:rw",
     "odsiew /opt/firefly/stan:ro",
     "odsiew /opt/paperless/stan:ro"
+   ],
+   "name": [
+    "firefly",
+    "paperless"
+   ],
+   "path": [
+    ".ai/platform/engine/jev"
+   ]
+  },
+  ".ai/modules/poczta/kod/manifest.json": {
+   "name": [
+    "paperless"
    ]
   },
   ".ai/modules/poczta/kod/odsiew.py": {
+   "name": [
+    "firefly",
+    "paperless",
+    "pytania",
+    "zdrowie"
+   ],
    "path": [
     ".ai/modules/firefly/kod/dokumenty.py",
+    ".ai/platform/engine/jev",
+    ".ai/platform/engine/pr-flow",
     "/opt/firefly/stan"
+   ]
+  },
+  ".ai/modules/poczta/kod/roundcube-plugin/raport_poczty/raport_poczty.php": {
+   "name": [
+    "firefly"
+   ]
+  },
+  ".ai/modules/poczta/kod/test_odsiew.py": {
+   "path": [
+    ".ai/platform/engine/jev"
+   ]
+  },
+  ".ai/modules/pytania/kod/claude_koszty.py": {
+   "path": [
+    ".ai/platform/engine/checks"
+   ]
+  },
+  ".ai/modules/tailnet/kod/docker-compose.yml": {
+   "name": [
+    "immich"
+   ]
+  },
+  ".ai/modules/tailnet/kod/manifest.json": {
+   "name": [
+    "immich"
    ]
   },
   ".ai/modules/tailnet/kod/ts-config/ha/serve.json": {
@@ -491,9 +822,48 @@
     "192.168.51.26:8170"
    ]
   },
+  ".ai/modules/wiedza/kod/budowa/test_zbuduj.py": {
+   "path": [
+    ".ai/infra",
+    ".ai/infra/nodes"
+   ]
+  },
+  ".ai/modules/wiedza/kod/budowa/zbuduj.py": {
+   "name": [
+    "zdrowie"
+   ],
+   "path": [
+    ".ai/platform/engine/checks"
+   ]
+  },
+  ".ai/modules/wiedza/kod/docker-compose.yml": {
+   "path": [
+    ".ai/infra/compute/claude"
+   ]
+  },
+  ".ai/modules/wiedza/kod/nginx.conf": {
+   "name": [
+    "zdrowie"
+   ]
+  },
   ".ai/modules/wud-krytyczne/kod/docker-compose.yml": {
    "docker.sock": [
     "docker-socket-proxy /var/run/docker.sock:ro"
+   ]
+  },
+  ".ai/modules/wymiana/kod/data/config.yaml": {
+   "name": [
+    "filebrowser"
+   ]
+  },
+  ".ai/modules/wymiana/kod/docker-compose.yml": {
+   "name": [
+    "filebrowser"
+   ]
+  },
+  ".ai/modules/wymiana/kod/ts-config/serve.json": {
+   "name": [
+    "filebrowser"
    ]
   },
   ".ai/platform/services/smoke/kod/e2e.py": {
@@ -552,6 +922,11 @@
     "langfuse",
     "poczta",
     "pytania"
+   ]
+  },
+  ".ai/platform/services/vaultwarden/kod/docker-compose.yml": {
+   "network": [
+    "external sejf-zdrowie"
    ]
   }
  }

@@ -29,10 +29,11 @@ The deterministic half of three spec-kit/OpenSpec patterns, outside the review p
    and its link is a finding. CI cannot check it (the agent token cannot edit workflows),
    so every PR meets it in pr-review.
 5. Deploy command (HOM-749): a PR that changes a file (not `*.md`) under `deploy/<x>/` (or
-   `.ai/modules/<x>/kod/`, HOM-1253) where x is a stack (`stosy`) or a component (`komponenty`) of `.ai/platform/engine/pr-flow/kod/klasy.json` names
+   `.ai/modules/<x>/kod/`, HOM-1253, or another kod/ root of stosy.py KORZENIE, domains included) where x is a stack (`stosy`) or a component (`komponenty`) of `.ai/platform/engine/pr-flow/kod/klasy.json` names
    `app-deploy <x>`, `deploy <x>` or `wdroz.py <x>` in its body. Only a file that the unit's
    `manifest.json` installs (`files[].src`, main's and the PR's lines) counts, and only when its
-   content changed; a unit without a manifest counts whole, its `test_*.py` files too (a deployed
+   content changed; a changed file under `.ai/domains/_spiecie/<x>/` of a stack counts without a
+   manifest line (HOM-2150); a unit without a manifest counts whole, its `test_*.py` files too (a deployed
    module may import one, HOM-795). The smoke test is the reviewer's call.
 6. Flags and exit codes in the card (HOM-749): a diff line adding `add_argument("--x")` or
    `exit N`/`sys.exit(N)`/`SystemExit(N)`/`die(N` (N ≥ 2; not in a
@@ -585,9 +586,10 @@ def delta_findings(texts, files, diff=None, card_texts=None):
     return out
 
 
-# stos_z_sciezki() of .ai/platform/services/smoke/kod/stosy.py: deploy/<x>/ or its new home <root>/<x>/kod/ (D12, HOM-1670);
+# stos_z_sciezki() of .ai/platform/services/smoke/kod/stosy.py: deploy/<x>/, <root>/<x>/kod/ or domains/_spiecie/<x>/;
 # inline because pr-review exec()s this source alone (no __file__, no import, HOM-1253)
-STACK_PATH = re.compile(r"(?:deploy/([A-Za-z0-9_.-]+)|\.ai/(?:modules|platform/engine|platform/services|infra/updates|infra/compute)/([A-Za-z0-9_.-]+)/kod)/")
+STACK_PATH = re.compile(r"(?:deploy/([A-Za-z0-9_.-]+)|\.ai/(?:modules|platform/engine|platform/services|infra/updates|infra/compute|domains)/([A-Za-z0-9_.-]+)/kod|\.ai/domains/_spiecie/([A-Za-z0-9_.-]+))/")
+WIRING = ".ai/domains/_spiecie/"  # generated: app-deploy ships all of it, no manifest lists it (HOM-2146)
 
 
 WDROZ = r"(?<![\w-])wdroz\.py(?:\s+--[\w-]+)*\s+%s(?![\w-])"  # deploys stacks and components (HOM-2038)
@@ -597,7 +599,7 @@ MANIFEST_SRC = re.compile(r'"src"\s*:\s*"([^"]+)"')
 
 def stack_of(path):
     m = STACK_PATH.match(path)
-    return m and (m.group(1) or m.group(2))
+    return m and m.group(m.lastindex)
 
 
 def installed(manifests, diff):
@@ -629,7 +631,8 @@ def same_content(diff):
 
 def deploy_findings(texts, files, klasy, diff=None):
     """HOM-749: the PR body names the deploy command of a changed [apps] stack / [deploy]
-    component (klasy.json); a file the unit's manifest does not install needs none, nor does one
+    component (klasy.json); a file the unit's manifest does not install needs none (a wiring file of a
+    stack is installed without one), nor does one
     whose content is the same (HOM-2038); the file name decides nothing (HOM-795). The smoke test is
     the reviewer's call."""
     if not klasy:
@@ -646,11 +649,12 @@ def deploy_findings(texts, files, klasy, diff=None):
         name = stack_of(f)
         if not name or f.endswith(".md") or name in seen:
             continue
-        if f in same or name in listed and f not in listed[name]:
+        wiring = f.startswith(WIRING)
+        if f in same or not wiring and name in listed and f not in listed[name]:
             continue
         if name in (klasy.get("stosy") or []):
             kind, cmd, pat = "stack", "app-deploy", r"\bapp-deploy\s+%s(?![\w-])"
-        elif name in (klasy.get("komponenty") or []):
+        elif name in (klasy.get("komponenty") or []) and not wiring:
             kind, cmd, pat = "component", "deploy", r"(?<![\w-])deploy\s+%s(?![\w-])"
         else:
             continue
