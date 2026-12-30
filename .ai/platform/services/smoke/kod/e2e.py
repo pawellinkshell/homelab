@@ -78,6 +78,8 @@ ZAKAZANE = {
     # HOM-354: the HA admin door is for CT 103 sessions only, never for the browser.
     "zmiany HA (:8206)": f"{GATE}:8206/ha",
     "HTTPS": "https://example.com/",
+    # HOM-1485: an app on CT 101 redirects its start page to its own address, past the gate.
+    "aplikacja CT 101 poza bramką": f"http://{smoke.APPS}:8100/login",
 }
 
 
@@ -209,7 +211,8 @@ def navigate(url, wanted=""):
     # an empty tree. Snapshot again until the page has content (HOM-310).
     deadline = time.monotonic() + RENDER_WAIT
     # A tree can be there before the content is (Jellyfin's splash): also wait for `wanted`.
-    while (not snap_error and (empty_snapshot(snap) or not re.search(wanted, snap))
+    # A gate refusal is final: no wait (HOM-1485).
+    while (not snap_error and REFUSED not in snap and (empty_snapshot(snap) or not re.search(wanted, snap))
            and time.monotonic() < deadline):
         time.sleep(1)
         snap, snap_error = c.call("browser_snapshot")
@@ -294,8 +297,11 @@ def strona(name):
     def check():
         text, is_error = navigate(url, pattern)
         if name in NOWE_PORTY and REFUSED in text:
+            # `/` may redirect to the app's own address past the gate; its login page stays behind it (HOM-1485)
+            text, is_error = navigate(url + "login", pattern)
+        if name in NOWE_PORTY and REFUSED in text:
             raise smoke.Skip("bramka odmówiła adresu: port niewdrożony (ssh pve-op deploy bramka) "
-                             "albo strona przekierowuje poza bramkę (Firefly, HOM-1485)")
+                             "albo strona przekierowuje poza bramkę")
         if NO_CREDENTIAL in text:
             raise smoke.Skip("bramka nie ma jeszcze danych logowania do tej usługi (503)")
         if "Bramka podglądu:" in text:

@@ -265,9 +265,17 @@ class Zapis(unittest.TestCase):
         url = e2e.STRONY["navidrome"][0]
         snap = "Bramka podglądu: przeglądarka agentów sięga tylko bramki (http://192.168.51.25:8200–8204, 8207)"
         with self.assertRaises(smoke.Skip):
-            run_with({url: (snap, False)}, e2e.strona("navidrome"))
+            run_with({url: (snap, False), url + "login": (snap, False)}, e2e.strona("navidrome"))
         with self.assertRaises(smoke.Fail):
             run_with({e2e.STRONY["panel"][0]: (snap, False)}, e2e.strona("panel"))
+
+    def test_start_page_redirected_past_the_gate_falls_back_to_login(self):
+        # HOM-1485: / redirects to the app's own address, which the gate refuses; /login stays behind it.
+        url = e2e.STRONY["navidrome"][0]
+        refused = "Bramka podglądu: przeglądarka agentów sięga tylko bramki (...)"
+        fake = FakeClient({url: (refused, False), url + "login": ("- Page Title: Navidrome Login", False)})
+        with mock.patch.object(e2e, "client", return_value=fake):
+            self.assertIn("zapis → 403", e2e.strona("navidrome")())
 
     def test_gate_health_page_has_no_probe(self):
         self.assertNotIn("bramka", e2e.ZAPIS)
@@ -280,6 +288,10 @@ class Zapis(unittest.TestCase):
 
 
 class Blocked(unittest.TestCase):
+    def test_app_address_past_the_gate_is_an_escape(self):
+        # HOM-1485: an app on CT 101 redirects / to its own address; the browser must never open it.
+        self.assertEqual(e2e.ZAKAZANE["aplikacja CT 101 poza bramką"], f"http://{smoke.APPS}:8100/login")
+
     def test_gate_refusal_passes(self):
         url = e2e.ZAKAZANE["internet"]
         snap = "Bramka podglądu: przeglądarka agentów sięga tylko bramki (...)"
