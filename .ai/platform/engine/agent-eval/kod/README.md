@@ -246,3 +246,7 @@ Granice:
 - Agent dostaje blok kontekstu swojego modułu (`kontekst`, bez pamięci) i model z `agent.yaml`. Przypadek nie wybiera kontekstu, a `CLAUDE.md` repo nie jest doklejany.
 - Agent ma tylko `Read`, `Glob` i `Grep` w jednorazowej kopii `HEAD` bez folderów `evals/`. Nie ma powłoki, więc wdrożenie albo zapis na hoście ocenia się po odpowiedzi: przypadek pyta o polecenie i sprawdza je przez `must_mention`. Dlatego `must_run` i `must_not_run` są tu odrzucane.
 - Cotygodniowy przebieg `agent-eval` nie uruchamia przypadków modułów.
+
+## Wycofanie
+
+`git revert` commita w nowym PR. Po scaleniu następny przebieg bierze poprzednią wersję ze swojego worktree. Zmianę w `.ai/orca/automatyzacje.yaml` cofa dopiero `automatyzacje apply`. Działanie po zmianie pokazuje test smoke `agent-eval`: ostatni zakończony przebieg cotygodniowy ma najwyżej 16 dni. Przebiegi `agent-eval-rfc` się nie liczą. Powód braku wdrożenia przez `pve-op`: [`deploy-exception.yaml`](../deploy-exception.yaml).

@@ -882,6 +882,43 @@ def jednostka(target, unit, oneshot=False):
     return check
 
 
+LEDGER = "~/.local/state/homelab/zdarzenia.jsonl"  # append-only, never rotated
+
+
+def slad_pracy(max_days, path=LEDGER, **want):
+    """HOM-2017: the newest ledger event that matches `want` (type, source, workflow) is at most
+    `max_days` old: proof that a cyclic job of a unit pve-op does not deploy still runs. The limits
+    outlast one missed run plus a host outage of a day or two. The ledger exists only in CT 103, so
+    any other host is SKIP; there, no file and no matching event are a FAIL."""
+    def check():
+        if own_ip() != CT103_IP:
+            raise Skip("dziennik zdarzeń jest tylko w CT 103")
+        needle, newest = json.dumps(next(iter(want.values()))).encode(), None
+        try:
+            with open(os.path.expanduser(path), "rb") as f:
+                for line in f:
+                    if needle not in line:
+                        continue
+                    try:
+                        e = json.loads(line)
+                        got = {"workflow": (e.get("data") or {}).get("workflow"), **e}
+                        ts = dt.datetime.fromisoformat(e["ts"])
+                    except (ValueError, KeyError, TypeError, AttributeError):
+                        continue  # a line cut in the middle of a write
+                    if all(got.get(k) == v for k, v in want.items()) and (newest is None or ts > newest):
+                        newest = ts
+        except OSError as e:
+            raise Fail(f"dziennik zdarzeń: {e}")
+        name = ", ".join(want.values())
+        if newest is None:
+            raise Fail(f"brak zdarzenia w dzienniku: {name}")
+        age = (dt.datetime.now(dt.timezone.utc) - newest).total_seconds() / 86400
+        if age > max_days:
+            raise Fail(f"ostatnie zdarzenie ({name}) sprzed {age:.1f} dnia, limit {max_days}")
+        return f"ostatnie {newest:%Y-%m-%d %H:%M}, limit {max_days} dni"
+    return check
+
+
 BACKUP_WINDOW = ("01:55", "04:47")  # pve-op refuses every operation then (BACKUP_WINDOW in pve-op)
 
 
@@ -1047,6 +1084,13 @@ STACKS = {
     "claude-code": [(f"103 {f}", ustawienia_zarzadzane(f))
                     for f in ("managed-settings.json", "managed-settings.d/10-wspolne.json")],
     "zapora-agentow": [("103.fw zamyka port", zapora_ct103)],
+    # HOM-2017: units with a deploy-exception.yaml; like `logowanie`, never deployed, so never rolled back
+    "ledger": [("ostatni import zdarzeń z hostów", slad_pracy(4, source="zdarzenia-hostow"))],
+    "higiena": [("ostatni raport higieny", slad_pracy(12, type="factory.hygiene.reported"))],
+    "triaz": [("ostatni przebieg linear-triaz", slad_pracy(16, workflow="linear-triaz",
+                                                              type="execution.orca_run.finished"))],
+    "agent-eval": [("ostatni przebieg agent-eval", slad_pracy(16, workflow="agent-eval",
+                                                              type="execution.orca_run.finished"))],
 }
 
 

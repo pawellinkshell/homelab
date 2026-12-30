@@ -15,3 +15,7 @@ Skrypty, które wysyłają pracę agentów do Langfuse i ją stamtąd czytają. 
 Po przeniesieniu `langfuse-laptop` w inne miejsce trzeba raz powtórzyć `langfuse-laptop instaluj laptop` (w WSL: `instaluj wsl`), bo harmonogram ma wpisaną pełną ścieżkę.
 
 Testy: `python3 -m unittest discover -s .ai/platform/engine/langfuse/kod`.
+
+## Wycofanie
+
+`git revert` commita w nowym PR. Po scaleniu CT 103 bierze poprzednią wersję z worktree `main-ro`, który każdy timer `ct103-*` odświeża przed startem. Kopię `langfuse-czytnik` w CT 104 instaluje właściciel, więc jej cofnięcie to ponowna instalacja poprzedniej wersji; laptop i WSL biorą skrypt z kopii repo. Działanie po zmianie pokazuje test smoke `claude`: timer `ct103-langfuse` jest aktywny. Nie dowodzi to, że ostatni import się udał. Powód braku wdrożenia przez `pve-op`: [`deploy-exception.yaml`](../deploy-exception.yaml).

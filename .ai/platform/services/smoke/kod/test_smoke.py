@@ -1145,5 +1145,60 @@ class ExceptionUnits(unittest.TestCase):
         self.assertFalse(names & (set(p["apps"]["stacks"]) | set(p["deploy"]["components"]) | set(smoke.MODULY)))
 
 
+class SladPracy(unittest.TestCase):
+    """HOM-2017 A2: the last-run checks of the units pve-op does not deploy."""
+    STACKS = {"ledger": {"type": "BACKUP_STEP_DONE", "source": "zdarzenia-hostow", "data": {}},
+              "higiena": {"type": "factory.hygiene.reported", "source": "higiena", "data": {}},
+              "triaz": {"type": "execution.orca_run.finished", "source": "zdarzenia-hostow",
+                        "data": {"workflow": "linear-triaz"}},
+              "agent-eval": {"type": "execution.orca_run.finished", "source": "zdarzenia-hostow",
+                             "data": {"workflow": "agent-eval"}}}
+
+    def result(self, stack, *events, ip=smoke.CT103_IP, tail=""):
+        """The row of `stack` over a ledger of (event, age in days); None instead of events = no file."""
+        now = smoke.dt.datetime.now(smoke.dt.timezone.utc)
+        with tempfile.TemporaryDirectory() as home:
+            if events != (None,):
+                path = os.path.join(home, ".local", "state", "homelab")
+                os.makedirs(path)
+                with open(os.path.join(path, "zdarzenia.jsonl"), "w", encoding="utf-8") as f:
+                    for e, age in events:
+                        f.write(json.dumps({**e, "ts": (now - smoke.dt.timedelta(days=age)).isoformat()}) + "\n")
+                    f.write(tail)
+            with mock.patch.dict(os.environ, {"HOME": home, "USERPROFILE": home}), \
+                    mock.patch.object(smoke, "own_ip", return_value=ip):
+                (row,) = smoke.run([stack])
+        return row["result"], row["detail"]
+
+    def test_fresh_event_passes_and_survives_a_two_day_outage(self):
+        for stack, event in self.STACKS.items():
+            with self.subTest(stack):
+                self.assertEqual(self.result(stack, (event, 20), (event, 2.5), tail='{"ts": "20')[0], "PASS")
+
+    def test_stale_event_fails(self):
+        for stack, event in self.STACKS.items():
+            with self.subTest(stack):
+                result, detail = self.result(stack, (event, 17))
+                self.assertEqual(result, "FAIL")
+                self.assertIn("sprzed 17.0 dnia", detail)
+
+    def test_other_events_do_not_count(self):
+        failed = {**self.STACKS["triaz"], "type": "execution.orca_run.failed"}
+        started = {**self.STACKS["agent-eval"], "type": "execution.orca_run.started"}
+        rfc = {**self.STACKS["agent-eval"], "data": {"workflow": "agent-eval-rfc"}}
+        for stack, event in (("triaz", failed), ("agent-eval", started), ("agent-eval", rfc),
+                             ("ledger", self.STACKS["higiena"])):
+            with self.subTest(stack, event=event):
+                result, detail = self.result(stack, (event, 0.1))
+                self.assertEqual(result, "FAIL")
+                self.assertIn("brak zdarzenia", detail)
+
+    def test_missing_ledger_fails_in_ct103_and_skips_elsewhere(self):
+        for stack in self.STACKS:
+            with self.subTest(stack):
+                self.assertEqual(self.result(stack, None)[0], "FAIL")
+                self.assertEqual(self.result(stack, None, ip="192.168.51.25")[0], "SKIP")
+
+
 if __name__ == "__main__":
     unittest.main()

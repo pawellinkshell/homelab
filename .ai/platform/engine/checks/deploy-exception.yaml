@@ -1,0 +1,7 @@
+# Why pve-op does not deploy this unit (HOM-2017). Format: .ai/okf-format.md, section deploy-exception.yaml.
+policy:
+  none: 'scripts CI, reviews and agents run from the checkout of the change they check; only the copy of public_text.py in smoke/kod is installed on a host, by the component smoke'
+  deployed_by: 'the merge to main; the next run takes the scripts from its own checkout'
+smoke:
+  none: 'no process of its own runs on a host; the test_*.py files next to the scripts prove each check when run_checks.py runs before a PR'
+rollback: .ai/platform/engine/checks/kod/README.md

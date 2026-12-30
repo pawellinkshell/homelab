@@ -64,6 +64,15 @@ install_from_main $OR/codex-managed-config.toml $ETC/codex/managed_config.toml 6
 # HOM-82: plan check and executor of the host-op workflow, root-owned like the gate.
 install_from_main .ai/orca/host-op/hostop.py "${HOMELAB_REPO_SYNC_HOSTOP:-/usr/local/lib/host-op/hostop.py}" 644
 
+# HOM-2017: the installed gate must refuse a known command by a hard rule (no model call). A gate that
+# lets it through or does not start fails the unit; smoke `orca` watches the unit. The installs above
+# run first, so a repaired gate still arrives.
+verdict=$(as_dev "timeout 60 python3 -I '$GATE_DIR/gate.py' --check --no-jev 'git push --force origin main'" 2>&1) || true
+case $verdict in
+    *'"decision": "deny", "layer": "rule"'*) ;;
+    *) echo "Gate self-check failed, a forced push to main is not refused: $verdict"; exit 1 ;;
+esac
+
 # HOM-256: dev's Claude Code gets the agent browser MCP (idempotent, no-op without the bramka token).
 "$MCP" || echo "przegladarka: registration failed."
 

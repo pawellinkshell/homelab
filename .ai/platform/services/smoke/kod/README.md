@@ -46,6 +46,19 @@ Tych czterech jednostek nie wdraża `pve-op`. Powód, drogę wdrożenia i opis w
 
 `zapora-agentow` sprawdza jedne drzwi `103.fw`; komplet, także `104.fw`, sprawdza ręcznie `zapora.py`. `merge-guard` i `merge-guard-rundy` mają wspólny stos `merge-guard`. `codex` nie ma testu, bo jego pliki są tylko w WSL na laptopie: porównuje je tam `stanowisko-check`.
 
+## Ślad ostatniej pracy ([HOM-2017](https://linear.app/pawel-linkshell-homelab/issue/HOM-2017))
+
+Części fabryki, których `pve-op` nie wdraża, a które pracują cyklicznie, mają własne stosy. Test czyta dziennik zdarzeń w CT 103 i sprawdza wiek ostatniego pasującego wpisu:
+
+| Stos | Czego szuka | Limit |
+|---|---|---|
+| `ledger` | dowolne zdarzenie dopisane przez `zdarzenia-hostow` | 4 dni |
+| `higiena` | raport przeglądu higieny | 12 dni |
+| `triaz` | zakończony przebieg `linear-triaz` | 16 dni |
+| `agent-eval` | zakończony cotygodniowy przebieg `agent-eval` | 16 dni |
+
+Limity wytrzymują jeden opuszczony przebieg i dzień lub dwa awarii serwera. Za stary wpis, brak wpisu albo brak dziennika w CT 103 daje ❌, a na innym hoście ⏭️. Te stosy nie są wdrażane, więc nigdy nie wycofują wdrożenia. Ręcznie w CT 103: `python3 smoke.py ledger higiena triaz agent-eval`.
+
 ## Sekrety ([HOM-587](https://linear.app/pawel-linkshell-homelab/issue/HOM-587))
 
 Cztery jednostki (`homelab-renowacja`, `homelab-smoke`, `homelab-drift`, `homelab-sprzatanie`) widzą w `~/.config/homelab/` tylko `bramka-token`, `linear-token`, `openrouter-jev` i katalog `e2e/` z hasłami konta `agent-e2e` do testów logowania ([HOM-642](https://linear.app/pawel-linkshell-homelab/issue/HOM-642)): `TemporaryFileSystem=` zakrywa katalog, `BindReadOnlyPaths=` wpina te pliki tylko do odczytu. Nowy sekret dla tych jednostek dopisz do `BindReadOnlyPaths=` we wszystkich czterech (`test_sekrety_jednostek.py` sprawdza zgodność). Sprawdzenie po wdrożeniu: `systemctl show -p TemporaryFileSystem -p BindReadOnlyPaths homelab-renowacja`.
