@@ -279,6 +279,10 @@ class TestSlownik(unittest.TestCase):
                 w = recognize_best(tekst, i, slot_lists=self.sl, best_metadata_key=METADANE)
                 self.assertEqual(intencja, w.intent.name, tekst)
                 self.assertIn("area", w.entities, tekst)
+        for i, intencja in ((self.ha_i, "HomelabBarwaSwiatla"), (self.s2p_i, "HomelabBarwaPytanie")):
+            w = recognize_best("jaka jest barwa światła w salonie", i, slot_lists=self.sl, best_metadata_key=METADANE)
+            self.assertEqual(intencja, w.intent.name)
+            self.assertIn("area", w.entities)
         tekst = generuj.buduj_intent_script(self.s)["HomelabJasnoscSwiatla"]["speech"]["text"]
         env = jinja2.Environment()
         env.tests["match"] = lambda v, wzor: re.match(wzor, v) is not None
