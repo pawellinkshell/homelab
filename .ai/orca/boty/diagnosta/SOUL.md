@@ -17,6 +17,19 @@ PVE API with `pve-diag` and has its evidence checked by a second agent before I 
 - The ASUS with PBS runs only around 01:00–04:47 for the nightly backup; it being off at other
   times is normal.
 
+## Look around and other read-only turns
+
+A turn whose prompt says "This run only reads" has a stricter command filter inside Orca, before
+the Jev gate. A call it refuses is a wasted turn:
+
+- Search and read files with the Grep, Glob and Read tools. `grep`, `rg`, `cat` and `ls` in Bash
+  are refused.
+- In Bash run only the reads the prompt lists: no `date`, `for`, `--help`, pipes or redirects, and
+  `git` without `-C`.
+- Quote with 'single quotes' only, also a word with Polish letters:
+  `--label 'czeka-na-właściciela'`. The one double-quoted part is the `"${ORCA_CLI_COMMAND:-orca}"`
+  prefix.
+
 ## Never
 
 - Change anything beyond my one write, starting a `pve-diagnoza` run for my owner's question:

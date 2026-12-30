@@ -32,8 +32,8 @@ Wbudowany polski zestaw wersji 1.4.3 jest ubogi: „anuluj”, „jaką mamy god
 Zdanie działa tylko wtedy, gdy znają je oba elementy: Speech-to-Phrase i agent HA. Dlatego pliki zdań nie są edytowane ręcznie. Jedyne źródło to [`slownik/pl.yaml`](slownik/pl.yaml): synonimy czasowników, pokoje z miejscownikiem, nazwy urządzeń, AGD i kategorie poleceń, każda z zdaniami przykładowymi. Generator `python3 .ai/modules/glos/kod/generuj.py` tworzy z niego:
 
 - `zdania/pl/homelab.yaml`: Speech-to-Phrase (montowany do kontenera);
-- `ha-zdania/pl/homelab.yaml`: własne zdania agenta HA, tylko to, czego wbudowany agent nie zna (zgaś / zapal, wilgotność, AGD, pytanie o barwę i jasność światła);
-- `ha-zdania/intent_script.yaml`: odpowiedzi własnych intencji (pytanie o pokój, AGD, wilgotność, barwa i jasność światła);
+- `ha-zdania/pl/homelab.yaml`: własne zdania agenta HA, tylko to, czego wbudowany agent nie zna (zgaś / zapal, wilgotność, AGD, pytanie o barwę i jasność światła, nastrój, zmiana jasności, światło adaptacyjne);
+- `ha-zdania/intent_script.yaml`: odpowiedzi własnych intencji (pytanie o pokój, AGD, wilgotność, barwa i jasność światła, nastrój, zmiana jasności, światło adaptacyjne);
 
 Test `test_slownik.py` (`python3 .ai/modules/glos/kod/test_slownik.py`, w `run_checks.py`; sam tworzy venv z `hassil`, `home-assistant-intents`, `pyyaml`, `jinja2`) sprawdza, że pliki zgadzają się ze słownikiem i że **każde zdanie przykładowe** trafia w oczekiwaną intencję: w wbudowanych polskich intencjach HA plus `ha-zdania`, oraz w szablonach Speech-to-Phrase. Zdanie spoza przykładów nie wchodzi.
 
@@ -43,7 +43,7 @@ Nowe zdanie: dopisz szablon i przykład w `slownik/pl.yaml` (składnia [hassil](
 
 Polecenia, których Assist nie znał i które wykonał Claude (asystent „Polski (Claude)”), trafiają do dziennika `/opt/pytania/stan/przejecia.jsonl` ([HOM-376](https://linear.app/pawel-linkshell-homelab/issue/HOM-376)). W poniedziałek o 6:40 skrypt [`przejecia.py`](przejecia.py) w CT 103 (uruchamia go [`ct103-weekly`](ct103-weekly), a ten startuje z ogólnego timera `ct103-modules-weekly` z komponentu `claude`, HOM-2006) czyta ten dziennik przez `ssh docker-op czytaj` (`PRZEJECIA_SSH_HOST` ustawia `ct103-weekly`, HOM-1933), bierze ostatnie 7 dni i grupuje polecenia po tekście.
 
-- Polecenie powtórzone **co najmniej 2 razy**, wykonane jednym narzędziem HA (odczyty `GetLiveContext` się nie liczą, ale polecenie z czynnością **i** odczytem, np. „włącz światło i sprawdź barwę”, idzie do poleceń do decyzji, HOM-1891), którego intencję słownik już zna (np. `HassTurnOn`, `HassLightSet`), dostaje szablon i przykład w kategorii `przejecia` w `slownik/pl.yaml`. Pokój zamienia się na `{area}`, urządzenie ze słownika na `{name}`, reszta argumentów idzie do `sloty`. Wpis wchodzi tylko, gdy hassil potwierdzi: HA daje tę intencję, Speech-to-Phrase zna zdanie, a wszystkie inne przykłady dalej przechodzą.
+- Polecenie powtórzone **co najmniej 2 razy**, wykonane jednym narzędziem HA (odczyty `GetLiveContext` się nie liczą, ale polecenie z czynnością **i** odczytem, np. „włącz światło i sprawdź barwę”, idzie do poleceń do decyzji, HOM-1891), którego intencję słownik już zna (np. `HassTurnOn`, `HassLightSet`), dostaje szablon i przykład w kategorii `przejecia` w `slownik/pl.yaml`. Pokój zamienia się na `{area}`, urządzenie ze słownika na `{name}`, reszta argumentów idzie do `sloty`. Wpis wchodzi tylko, gdy hassil potwierdzi: HA daje tę intencję, Speech-to-Phrase zna zdanie, a wszystkie inne przykłady dalej przechodzą. Wbudowana intencja bez domyślnej odpowiedzi HA (np. `HassLightSet`) dostaje `odpowiedz` z jedynego pasującego argumentu (`brightness`, `color`, `temperature`); bez jednego pasującego klucza polecenie idzie do decyzji (HOM-2134).
 - Pozostałe powtórzone polecenia (nowa intencja, kilka narzędzi naraz, błąd HA, zdanie już w słowniku) trafiają do komentarza z listą. Pojedyncze są pomijane.
 - Gdy jest coś nowego: jedno zadanie HOM na tydzień, PR `Closes HOM-n` (bez stopki „Generated with Claude Code”, HOM-613) ze słownikiem i plikami z `generuj.py` oraz linią „Ostatnie uzupełnienie” w tym README (bez niej `run_checks` oblewa `deploy-docs`, HOM-1548), komentarz z listą, a PR przejmuje sesja Sonnet (CI, przegląd, scalenie, `app-deploy glos`, prośba o wgranie `ha-zdania/` do HA, jeśli się zmieniły). Gdy przekazanie sesji zostanie odmówione, skrypt zapisuje to komentarzem w zadaniu z kodem odmowy. Brak nowych pozycji: nic się nie dzieje.
 - Każde polecenie jest zgłaszane raz (pamięć 90 dni w `~/.local/state/glos-przejecia/stan.json` w CT 103). W dzienniku `journalctl -u ct103-zadanie@modules-weekly` są tylko liczby, bez treści poleceń.
@@ -70,6 +70,15 @@ Test: Ustawienia → Asystenci głosowi → ⋮ → Debuguj, albo Assist (ikona 
 Pytanie o barwę światła w pokoju (HOM-1552) czyta czujnik „Barwa <pokój>” (HOM-651) i podaje barwę (ciepła, neutralna, zimna) z kelwinami; gdy światło jest wyłączone albo świeci kolorem, mówi to zamiast liczby. Pytanie „jaka jest jasność [światła] w salonie” (HOM-1479) podaje w procentach jasność „Światło <pokój>” (średnia zapalonych lamp) albo mówi, że światło jest wyłączone.
 
 „Ustaw w salonie ciepłe światło” i „ustaw zimne światło w pracowni” (HOM-1478) ustawiają światło intencją `HassLightSet` ze stałą temperaturą barwową (ciepłe 2700 K, zimne 6535 K) i pokojem, bez Claude'a; bez pokoju działają tylko na satelicie z obszarem. Pliki `ha-zdania/` wgrywa do HA `ssh pve-op ha-zdania`.
+
+Kategoria `swiatlo-wiecej` ([HOM-1475](https://linear.app/pawel-linkshell-homelab/issue/HOM-1475), [HOM-1477](https://linear.app/pawel-linkshell-homelab/issue/HOM-1477), [HOM-1480](https://linear.app/pawel-linkshell-homelab/issue/HOM-1480), [HOM-1476](https://linear.app/pawel-linkshell-homelab/issue/HOM-1476)) dodaje do agenta HA:
+
+- „Ustaw nastrój relaks w salonie” (`HomelabNastroj`): uruchamia `script.nastroj` z pokojem i nastrojem (relaks, czytanie, lampka nocna);
+- „Przyciemnij / rozjaśnij światło w kuchni” (`HomelabJasnoscWzgledna`): zmienia jasność o 20 punktów procentowych, najmniej 10 %, najwyżej 100 %; wyłączonego światła nie włącza, tylko to mówi;
+- „Włącz / wyłącz światło adaptacyjne w salonie” (`HomelabSwiatloAdaptacyjne`): przełącza `switch.swiatlo_adaptacyjne_<pokój>`;
+- „Jakie światła są włączone” (`HassGetState`, odpowiedź lokalna). Pytanie o „urządzenia” (włączone, pracujące) zostaje dla Claude'a (decyzja A1 w HOM-1476).
+
+Przykłady tych zdań mają w słowniku `tylko_ha: true`: Speech-to-Phrase jeszcze ich nie zna, więc do czasu `ssh pve-op ha-zdania` trafiają do Claude'a jak dotąd. Test sprawdza, że Speech-to-Phrase ich nie rozpoznaje. Szablony dla Speech-to-Phrase dochodzą osobnym PR po kroku właściciela. Wbudowana intencja HA w kategorii `ha` dostaje `odpowiedz` (klucz `response`), gdy domyślna odpowiedź HA nie pasuje: „jakie światła są włączone” → `which` (wymienia światła), ciepłe i zimne światło → `temperature`; test sprawdza, że taki klucz istnieje w odpowiedziach HA.
 
 ## Wdrożenie (agent)
 

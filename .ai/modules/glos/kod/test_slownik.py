@@ -110,6 +110,13 @@ def intents_z(dane, wbudowane):
 METADANE = "hass_custom_sentence"
 
 
+def bez_odpowiedzi(ha, wbudowane):
+    """Built-in intent sentences whose `response` key (default `default`) HA's Polish responses lack."""
+    odp = wbudowane["responses"]["intents"]
+    return [f"{i}: {d['sentences'][0]}" for i, blok in ha["intents"].items() if i in wbudowane["intents"]
+            for d in blok["data"] if d.get("response", "default") not in odp.get(i, {})]
+
+
 def ha_intents(ha, wbudowane):
     """Wbudowane intencje HA z dołożonymi własnymi (tak ładuje je agent HA)."""
     d = {"language": wbudowane["language"],
@@ -209,6 +216,10 @@ class TestSlownik(unittest.TestCase):
             for p in kat["przyklady"]:
                 ctx = kontekst_przykladu(self.s, p)
                 trafione = dopasuj(self.s2p_i, self.sl, p["tekst"], ctx)
+                if p.get("tylko_ha"):
+                    # Mowa nie może rozpoznać zdania, zanim HA dostanie swoją połowę (wtedy idzie do Claude'a).
+                    self.assertIsNone(trafione, f"„{p['tekst']}” ma tylko_ha, a Speech-to-Phrase je zna")
+                    continue
                 self.assertIsNotNone(trafione, f"Speech-to-Phrase nie zna „{p['tekst']}” (kontekst {ctx})")
 
     def test_czasowniki_i_pokoje_w_przykladach(self):
@@ -299,6 +310,67 @@ class TestSlownik(unittest.TestCase):
         self.assertEqual(powiedz("on", 0), "Nie znam jasności światła w tym pokoju.")
         self.assertEqual(powiedz("unavailable"), "Nie znam jasności światła w tym pokoju.")
         self.assertEqual(powiedz("on", 128, w_pokoju=()), "Nie znam jasności światła w tym pokoju.")
+
+    def test_szablony_swiatla_wiecej(self):
+        """HOM-1475/1477/1480: szablony intent_script na atrapach funkcji HA."""
+        import jinja2
+        skr = generuj.buduj_intent_script(self.s)
+        env = jinja2.Environment()
+        env.tests["match"] = lambda v, wzor: re.match(wzor, v) is not None
+        encje = ["light.swiatlo_salon", "switch.swiatlo_adaptacyjne_salon", "sensor.barwa_salon"]
+
+        def r(szablon, jasnosc=128, stan="on", w_pokoju=encje, **zm):
+            e = [x for x in w_pokoju if x.startswith("light.swiatlo_")]
+            return env.from_string(szablon).render(
+                area=zm.pop("area", "salonie"), e=e,
+                area_id=lambda a: {"salonie": "living_room", "sypialni": "bedroom"}.get(a),
+                area_entities=lambda a: w_pokoju, is_state=lambda x, v: stan == v,
+                state_attr=lambda x, a: jasnosc, stan=stan, **zm)
+
+        akcja = skr["HomelabJasnoscWzgledna"]["action"]
+        warunek, ustaw = akcja[1]["value_template"], akcja[2]["data"]["brightness_pct"]
+        self.assertEqual(r(ustaw, jasnosc=25, krok=-20), "10")  # nigdy 0: HA by zgasiło światło
+        self.assertEqual(r(ustaw, jasnosc=128, krok=-20), "30")
+        self.assertEqual(r(ustaw, jasnosc=230, krok=20), "100")
+        self.assertEqual(r(warunek, stan="off"), "False")  # zgaszonego nie zapala
+        self.assertEqual(r(skr["HomelabJasnoscWzgledna"]["speech"]["text"], krok=-20), "Przyciemniam.")
+
+        nastroj = skr["HomelabNastroj"]
+        self.assertEqual(r(nastroj["action"][0]["variables"]["p"], area="sypialni"), "sypialnia")
+        self.assertEqual(r(nastroj["action"][0]["variables"]["p"], area="garażu"), "")
+        self.assertEqual(r(nastroj["speech"]["text"], nastroj="relaks"), "Ustawiam nastrój relaks.")
+
+        adapt = skr["HomelabSwiatloAdaptacyjne"]
+        self.assertEqual(r(adapt["action"][0]["variables"]["s"]), "['switch.swiatlo_adaptacyjne_salon']")
+        self.assertEqual(r(adapt["action"][2]["action"], stan="off"), "switch.turn_off")
+        self.assertEqual(r(adapt["speech"]["text"], stan="on"), "Włączam światło adaptacyjne.")
+
+    def test_swiatlo_wiecej_ma_sloty(self):
+        """HOM-1475/1477/1480: intencja z obszarem i właściwymi slotami."""
+        for tekst, intencja, sloty in (
+                ("ustaw nastrój relaks w salonie", "HomelabNastroj", {"nastroj": "relaks"}),
+                ("włącz lampkę nocną w sypialni", "HomelabNastroj", {"nastroj": "lampka nocna"}),
+                ("przyciemnij światło w salonie", "HomelabJasnoscWzgledna", {"krok": -20}),
+                ("rozjaśnij światło w pracowni", "HomelabJasnoscWzgledna", {"krok": 20}),
+                ("włącz adaptacyjne światło w salonie", "HomelabSwiatloAdaptacyjne", {"stan": "on"})):
+            w = recognize_best(tekst, self.ha_i, slot_lists=self.sl, best_metadata_key=METADANE)
+            self.assertEqual(intencja, w.intent.name, tekst)
+            self.assertIn("area", w.entities, tekst)
+            for k, v in sloty.items():
+                self.assertEqual(v, w.entities[k].value, tekst)
+
+    def test_wbudowane_intencje_maja_odpowiedz(self):
+        """HA mówi szablonem z `response` (bez niego `default`); brak klucza w danych HA = pusta odpowiedź."""
+        self.assertEqual([], bez_odpowiedzi(self.ha, self.wbud))
+        w = recognize_best("jakie światła są włączone", self.ha_i, slot_lists=self.sl, best_metadata_key=METADANE)
+        self.assertEqual("which", w.response)
+
+    def test_pytania_o_urzadzenia_zostaja_claude(self):
+        """HOM-1476 (decyzja: światła lokalnie, „urządzenia” Claude): żadna lokalna intencja ich nie łapie."""
+        for tekst in ("jakie urządzenia są włączone", "jakie urządzenia są teraz wyłączone",
+                      "jakie urządzenia są uruchomione"):
+            self.assertIsNone(dopasuj(self.ha_i, self.sl, tekst, {}, ha=True), tekst)
+            self.assertIsNone(dopasuj(self.s2p_i, self.sl, tekst, {}), tekst)
 
 
 if __name__ == "__main__":
