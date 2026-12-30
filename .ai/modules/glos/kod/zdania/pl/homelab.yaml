@@ -61,11 +61,6 @@ intents:
     data:
     - sentences:
       - jaka jest barwa światła (w|na) {area}
-  HomelabWentylatory:
-    data:
-    - sentences:
-      - (włącz|wyłącz) (wentylatory|wentylator|wiatraki|wiatrak) w {area}
-      - ustaw (wentylator|wentylatory) w {area} na {fan_speed} procent
   HomelabUrzadzeniePoNazwie:
     data:
     - sentences:
@@ -110,21 +105,6 @@ intents:
     - sentences:
       - czy (jest otwarte okno|są otwarte okna)
       - czy (jest otwarte|są otwarte) (okno|okna|drzwi) w {area}
-  HomelabDrzwiStan:
-    data:
-    - sentences:
-      - czy {name} (jest|są) (otwarte|zamknięte|otwarty|zamknięty)
-      requires_context:
-        domain:
-        - binary_sensor
-        - cover
-  HomelabSceny:
-    data:
-    - sentences:
-      - aktywuj scenę {name}
-      - scena {name}
-      requires_context:
-        domain: scene
   HomelabMuzyka:
     data:
     - sentences:
