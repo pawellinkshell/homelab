@@ -199,6 +199,19 @@ class RepoSync(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertNotIn("hostop.py missing", r.stdout)
 
+    def test_werdykt_is_installed_next_to_hostop(self):
+        """HOM-2138: hostop.review_ok loads werdykt from its own directory."""
+        target = os.path.join(os.path.dirname(self.hostop), "werdykt")
+        r = self.run_sync()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("werdykt missing in origin/main, %s left as is" % target, r.stdout)
+        self.gate_on_main({".ai/platform/engine/orca/kod/werdykt": "verdict\n"}, GATE)
+        with open(target, "w") as f:
+            f.write("verdict\n")
+        r = self.run_sync()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("werdykt missing", r.stdout)
+
     def gate_on_main(self, files, installed):
         # as above: a file equal to the installed copy keeps the sync silent
         self.git(self.clone, "reset", "-q", "--hard", self.b)

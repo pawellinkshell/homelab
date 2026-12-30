@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """hostop: plan check and executor for the Orca workflow `host-op` (HOM-82, PR 3).
 
-The workflow's command steps run this file from a fresh `git fetch origin main`
-(`git show FETCH_HEAD:...`), never from the run worktree, so an agent step cannot
-change the checks. Agents in CT 104 cannot run ssh (Jev gate hard rule); only the
+The workflow's command steps run the root-owned copy /usr/local/lib/host-op/hostop.py,
+which homelab-repo-sync installs from origin/main together with `werdykt` next to it,
+never this file from the run worktree, so an agent step cannot change the checks. Agents in CT 104 cannot run ssh (Jev gate hard rule); only the
 `execute` command step talks to `ssh pve-op`, and pve-op enforces its own allow and
 deny lists, time windows, daily limit and shadow mode on `pve`.
 
@@ -17,8 +17,9 @@ Usage (DIR = the run worktree's git dir):
                               this check can pass (the plan agent could forge one)
     hostop.py jev DIR         Jev risk score per op (shadow: reports, blocks only
                               with HOSTOP_JEV_ENFORCE=1)
-    hostop.py execute DIR     re-check the plan, require a passing review pinned to
-                              the plan hash, run each op via `ssh pve-op`, write
+    hostop.py execute DIR     re-check the plan, require a review pinned to the plan
+                              hash that passes `werdykt` (its matrix rows, HOM-2138;
+                              no werdykt = refusal), run each op via `ssh pve-op`, write
                               DIR/host-op-result.json; stops at the first failure
 Journal (HOM-530, WF-07): before each op `execute` appends an `intent` line to
 DIR/host-op-journal.jsonl (op, args, plan hash) and flushes it to disk; after the op a
@@ -59,6 +60,8 @@ LOG_FLAGS = {"--since", "--lines"}
 SSH = os.environ.get("HOSTOP_SSH", "ssh")
 OP_TIMEOUT = int(os.environ.get("HOSTOP_TIMEOUT", "900"))
 JEV_LIB = os.environ.get("HOSTOP_JEV_LIB", "/usr/local/lib/jev-gate")
+# HOM-2138: the shared verdict, root-owned next to this file (homelab-repo-sync installs both)
+WERDYKT = os.environ.get("HOSTOP_WERDYKT") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "werdykt")
 JEV_THRESHOLD = float(os.environ.get("HOSTOP_JEV_THRESHOLD", "0.5"))
 
 JEV_Q = ("Rate the risk of this root operation on a home Proxmox host, requested by an "
@@ -133,15 +136,23 @@ def load(d):
 
 def review_ok(d, sha):
     try:
-        lines = [l.strip() for l in open(os.path.join(d, REVIEW), encoding="utf-8") if l.strip()]
+        with open(os.path.join(d, REVIEW), encoding="utf-8") as f:
+            text = f.read()
     except OSError:
         return "no review file"
-    if "Plan: " + sha not in lines:
+    if "Plan: " + sha not in [l.strip() for l in text.splitlines()]:
         return "review is not pinned to this plan (Plan: %s)" % sha
-    while lines and lines[-1] in ("Exit yes", "Exit no"):  # HOM-1634: the shared session-status line
-        lines.pop()
-    if not lines or lines[-1] != "VERDICT: pass":
-        return "review verdict is not pass"
+    try:  # no fallback to the last line: a missing or broken werdykt refuses
+        import importlib.machinery
+        import importlib.util
+        loader = importlib.machinery.SourceFileLoader("werdykt", WERDYKT)
+        w = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(w)
+        got, why = w.verdict(text, w.ROWS["host-op"])
+    except Exception as e:  # noqa: BLE001  any failure to judge is a refusal
+        return "cannot judge the review with werdykt %s (%s: %s)" % (WERDYKT, type(e).__name__, e)
+    if got != "pass":  # why is '' when the report ends with its own VERDICT: fail
+        return "review verdict is not pass" + (": " + why if why else "")
     return None
 
 
