@@ -290,7 +290,18 @@
   },
   "deploy": {
    "mode": "auto",
-   "component": false
+   "component": false,
+   "migrates": [
+    "jellyfin"
+   ],
+   "compose": ".ai/modules/jellyfin/kod/docker-compose.yml",
+   "dumps": [
+    {
+     "service": "jellyfin",
+     "kind": "sqlite",
+     "path": "/config/data/jellyfin.db"
+    }
+   ]
   }
  },
  "langfuse": {
@@ -344,7 +355,18 @@
   },
   "deploy": {
    "mode": "auto",
-   "component": false
+   "component": false,
+   "migrates": [
+    "navidrome"
+   ],
+   "compose": ".ai/modules/navidrome/kod/docker-compose.yml",
+   "dumps": [
+    {
+     "service": "navidrome",
+     "kind": "sqlite",
+     "path": "/data/navidrome.db"
+    }
+   ]
   }
  },
  "paperless": {
@@ -450,7 +472,21 @@
   },
   "deploy": {
    "mode": "auto",
-   "component": false
+   "component": false,
+   "migrates": [
+    "webmail"
+   ],
+   "compose": ".ai/modules/poczta/kod/docker-compose.yml",
+   "dumps": [
+    {
+     "service": "webmail",
+     "kind": "sqlite",
+     "path": "/var/roundcube/db/sqlite.db"
+    }
+   ],
+   "containers": {
+    "webmail": "poczta-webmail"
+   }
   }
  },
  "pytania": {

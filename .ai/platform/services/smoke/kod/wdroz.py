@@ -350,7 +350,8 @@ def new_image(stack, contract, sha):
     """True unless every service that migrates the database already runs an image of commit `sha`.
     The running image counts, not the diff: an earlier undeployed update would ride along."""
     import renowacja
-    running = [smoke.obraz(f"{stack}-{service}-1", ssh_host(stack)) for service in contract["migrates"]]
+    names = contract.get("containers", {})   # only those with a container_name in compose
+    running = [smoke.obraz(names.get(service, f"{stack}-{service}-1"), ssh_host(stack)) for service in contract["migrates"]]
     try:
         repo = renowacja.images_at(contract["compose"], sha)
     except (renowacja.Fail, OSError, subprocess.SubprocessError, ValueError, KeyError) as e:
@@ -362,18 +363,23 @@ def new_image(stack, contract, sha):
 def on_ct(stack, *args):
     """Result (dict) of pre_deploy_dump.py run in the stack's CT, or None after an error message."""
     host = ssh_host(stack)
-    if host.endswith("-op"):   # the closed list has no dump
-        print(f"wdroz: {args[0]} {stack}: `ssh {host}` nie ma tej operacji", file=sys.stderr)
-        return None
-    with open(os.path.join(HERE, "pre_deploy_dump.py"), encoding="utf-8") as f:
-        code = f.read()
-    rc, out = docker(["python3", "-", *args], stdin=code, host=host, timeout=DUMP_TIMEOUT)
+    closed = host.endswith("-op")
+    if closed:   # ct101-op has its own copy of the script and of the databases to dump (HOM-2156)
+        words, code = {"dump": ["zrzut", stack], "confirm": ["potwierdz", *args[1:]]}[args[0]], None
+    else:
+        with open(os.path.join(HERE, "pre_deploy_dump.py"), encoding="utf-8") as f:
+            words, code = ["python3", "-", *args], f.read()
+    rc, out = docker(words, stdin=code, host=host, timeout=DUMP_TIMEOUT)
     try:
         done = json.loads(out.splitlines()[-1]) if rc == 0 else None
     except (ValueError, IndexError):
         done = None
     if not isinstance(done, dict):
         print(f"wdroz: {args[0]} {stack} nie powiódł się (kod {rc}): {out[-300:]}", file=sys.stderr)
+        return None
+    if closed and args[0] == "dump" and done.get("databases") != json.loads(args[2]):
+        print(f"wdroz: dump {stack}: CT 101 ma inną listę baz niż kontrakt: "
+              "najpierw `ssh pve-op deploy docker`", file=sys.stderr)
         return None
     print(f"wdroz: {args[0]} {stack}: {json.dumps(done)}", flush=True)
     return done
@@ -389,6 +395,10 @@ def leave(stack, why, ev, dump):
     if ev["wynik"] == "brak":
         ev.update(wynik="fail", bledy=[why])
     commit = dump.get("commit") or "nieznany, obrazy są w `meta.json` zrzutu"
+    contract = renowacja.TRYBY[stack]
+    guide = (f"{contract['compose'].split('/kod/')[0]}/deploy/DEPLOY.md"
+             if any(d.get("kind") == "sqlite" for d in contract["dumps"])
+             else ".ai/platform/services/nightly-backup/kod/README.md")
     ask = ("**Dla właściciela**\n\n"
            f"**Co:** zdecyduj, co zrobić z `{stack}` po nieudanym wdrożeniu commita `{ev['sha']}`: {why}. "
            f"Stos został w tym stanie. Przed odtworzeniem bazy nikt nie może uruchomić `app-rollback` ani starego obrazu.\n\n"
@@ -399,7 +409,7 @@ def leave(stack, why, ev, dump):
            f"2. Albo napisz „napraw”: agent poprawi nową wersję na obecnej bazie, bez utraty danych.\n\n"
            f"**Jak sprawdzić:** po naprawie kafelek „Testy działania” na Homepage pokazuje `{stack}` bez ❌.\n\n"
            f"**Co agent zrobi potem:** wykona wybraną drogę (kolejność odtwarzania: "
-           f"`.ai/platform/services/nightly-backup/kod/README.md`), wpisze wynik i zamknie zadanie.")
+           f"`{guide}`), wpisze wynik i zamknie zadanie.")
     try:
         ident, url = renowacja.linear_issue(
             f"{stack}: nieudane wdrożenie po migracji bazy czeka na decyzję właściciela",

@@ -3,7 +3,7 @@ type: Module
 description: Module navidrome - the music server in CT 101 on :4533, context media of personal-data; read-only music library with an hourly rescan, Tailscale `music`, optional Last.fm, deployed automatically.
 code_refs: [.ai/modules/navidrome/kod/**]
 docs: [.ai/modules/navidrome/kod/README.md, .ai/infra/nodes/network/kod/README.md, .ai/infra/nodes/lenovo/kod/README.md, .ai/platform/standards/sso/card.md, .ai/platform/services/vaultwarden/kod/README.md, .ai/platform/standards/updates/kod/README.md, .ai/infra/compute/docker/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-25T14:42:52Z}
+generated: {by: claude-code/homelab, at: 2026-12-30T22:54:21Z}
 stale_after: "2027-03-04"
 ---
 # Module: navidrome
@@ -21,7 +21,7 @@ Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `med
 - Secrets: `/opt/navidrome/.env` holds `TS_AUTHKEY`, `ND_LASTFM_APIKEY`, `ND_LASTFM_SECRET`. Standard: [secrets](okf:platform/standards/secrets). [`.ai/modules/navidrome/kod/.env.example`; `.ai/platform/services/vaultwarden/kod/README.md`]
 - Backup: `/opt/navidrome` (`data`: database, covers; `ts-state`) in vzdump of CT 101; music in PBS `host/media-library-auto` (daily 7, weekly 4); `/mnt/crucial/media` is not among the sources of the offsite restic copy. Standard: [backup](okf:platform/standards/backup). [README „Kopia i aktualizacje”; `.ai/platform/services/nightly-backup/kod/immich-pbs-backup`; `.ai/platform/services/nightly-backup/kod/moduly.json` `offsite`; `.ai/platform/services/nightly-backup/kod/kopia-poza-domem` `RUNNER_SOURCES`]
 - Monitoring: Gatus „Navidrome” on `http://192.168.51.12:4533`; Homepage tile „Navidrome” in group „Zdjęcia, filmy i muzyka”; smoke `navidrome` checks the health path (`/ping` behind the gate). [Gatus config of the start panel; the start panel's services.yaml; `.ai/platform/services/smoke/kod/smoke.py`; `.ai/platform/engine/bramka/kod/Caddyfile`]
-- Updates: Renovate merges non-major image bumps and renowacja deploys them with smoke and rollback (`AUTO`); majors stay with the owner. [`.ai/platform/services/smoke/kod/renowacja.py` `AUTO`; `.ai/platform/standards/updates/kod/README.md`]
+- Updates: Renovate merges non-major image bumps and renowacja deploys them (`AUTO`) after a database dump, without a rollback on ❌ (HOM-2156, [DEPLOY.md](@/deploy/DEPLOY.md)); majors stay with the owner. [`.ai/platform/services/smoke/kod/renowacja.py` `AUTO`; `.ai/platform/standards/updates/kod/README.md`]
 
 ## Glossary
 - Scan: Navidrome's re-read of the library.

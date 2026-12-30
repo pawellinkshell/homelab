@@ -183,7 +183,13 @@ class Validate(unittest.TestCase):
              "state.databases[0].files: only with dump: pre_deploy"),
             ("  migrates: [web]\n", "", "state.databases[0].dump: pre_deploy needs deploy.migrates"),
             ("dump: pre_deploy", "dump: none", "deploy.migrates: needs a database"),
-            ("kind: postgres, dump: pre", "kind: sqlite, dump: pre", "state.databases[0].dump"),
+            ("kind: postgres, dump: pre", "kind: influxdb, dump: pre", "state.databases[0].dump"),
+            ("kind: postgres, dump: pre", "kind: sqlite, dump: pre", "state.databases[0].path"),   # HOM-2156
+            ("kind: postgres, dump: pre", "kind: sqlite, path: data/x.db, dump: pre", "state.databases[0].path"),
+            ("kind: postgres, dump: pre", "kind: postgres, path: /x.db, dump: pre", "state.databases[0].path"),
+            ("    - {service: web, kind: postgres",
+             "    - {service: web, kind: sqlite, path: /x.db, dump: pre_deploy, restore_tested: null}\n"
+             "    - {service: web, kind: postgres", "state.databases[1].dump: only one"),
             ("  rollback: files+dump\n", "", "deploy.rollback: must be files+dump"),
             (", restore_tested: null", "", "state.databases[0]: missing key 'restore_tested'"),
             ("    - {service: web, kind: postgres, dump: pre_deploy, restore_tested: null}", "    - web",
@@ -427,6 +433,20 @@ class Generate(unittest.TestCase):
                          [["web"], "deploy/app/docker-compose.yml", [{"service": "web"}]])
         self.assertEqual(*got)
 
+    def test_sqlite_dump_data(self):   # HOM-2156
+        text = FULL.replace("kind: postgres, dump: pre", "kind: sqlite, path: /data/x.db, dump: pre")
+        dumps = [{"service": "web", "kind": "sqlite", "path": "/data/x.db"}]
+        for named, extra in (("", {}), ("    container_name: my-web\n", {"containers": {"web": "my-web"}})):
+            with self.subTest(named), tree({".ai/modules/app": ("deploy/app/**", text)}) as d:
+                with open(os.path.join(d, "deploy/app/docker-compose.yml"), "a", encoding="utf-8") as f:
+                    f.write(named)
+                owners, errs = mc.load(d)
+                self.assertEqual(errs, [])
+                deploy = json.loads(mc.smoke_data(d, owners)[0])["app"]["deploy"]
+                self.assertEqual(deploy["dumps"], dumps)
+                self.assertEqual({k: v for k, v in deploy.items() if k == "containers"}, extra)
+                self.assertEqual(json.loads(mc.docker_data(d, owners)[0])["dumps"], {"app": dumps})
+
     def test_auto_only_after_a_proven_restore(self):   # HOM-1990, HOM-1991 A1
         auto = FULL.replace('mode: manual\n  why: "Migrates its database"', "mode: auto")
         bare = re.sub(r"  accepted_risk: .*\n", "", auto)
@@ -455,12 +475,13 @@ class Generate(unittest.TestCase):
             text, errs = mc.docker_data(d, mc.load(d)[0])
             self.assertEqual(errs, [])
             self.assertEqual(json.loads(text), {"files": ["/opt/app/stan/a.jsonl"], "probes": {"app": {
-                "kind": "dovecot", "container": "app-web-1", "users": "/opt/app/sekrety/u.passwd"}}})
+                "kind": "dovecot", "container": "app-web-1", "users": "/opt/app/sekrety/u.passwd"}},
+                "dumps": {"app": [{"service": "web"}]}})
             with open(os.path.join(d, "deploy/app/manifest.json"), "w") as f:
                 f.write('{"ct": "109"}')
             self.assertIn("only for a stack in CT 101", "\n".join(mc.docker_data(d, mc.load(d)[0])[1]))
         with tree({".ai/modules/app": ("deploy/app/**", GOOD)}) as d:
-            self.assertEqual(json.loads(mc.docker_data(d, mc.load(d)[0])[0]), {"files": [], "probes": {}})
+            self.assertEqual(json.loads(mc.docker_data(d, mc.load(d)[0])[0]), {"files": [], "probes": {}, "dumps": {}})
 
     def test_backup_data(self):   # HOM-1031
         other = ("deploy: {mode: auto}\nsmoke:\n  checks:\n    - {name: c, kind: containers}\n"

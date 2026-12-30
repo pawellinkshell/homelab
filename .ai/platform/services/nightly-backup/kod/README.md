@@ -307,15 +307,17 @@ Sejf (CT 109 od HOM-370): `pct push 109 /mnt/crucial/zrzuty/vaultwarden/db_RRRRM
 <a id="zrzut-przed-wdrozeniem"></a>
 #### Zrzut przed wdrożeniem i pełne odtworzenie (HOM-1990)
 
-Firefly, Paperless i Spliit zmieniają bazę przy starcie nowej wersji. Dlatego `wdroz.py` przed nowym obrazem robi zrzut skryptem [`pre_deploy_dump.py`](../../smoke/kod/pre_deploy_dump.py), a bez udanego zrzutu nie wdraża.
+Firefly, Paperless i Spliit (PostgreSQL) oraz Jellyfin, Navidrome i webmail poczty (SQLite, [HOM-2156](https://linear.app/pawel-linkshell-homelab/issue/HOM-2156)) zmieniają bazę przy starcie nowej wersji. Dlatego `wdroz.py` przed nowym obrazem robi zrzut skryptem [`pre_deploy_dump.py`](../../smoke/kod/pre_deploy_dump.py), a bez udanego zrzutu nie wdraża.
 
-- **Gdzie:** CT 101, konto `claude`, `~/pre-deploy-dumps/<stos>/<id>/`: `db-db.dump`, `files-<usługa>.tar` (załączniki Firefly, `media` Paperlessa) i `meta.json` (obrazy, sumy kontrolne, liczba wierszy każdej tabeli). Zostaje 7 najnowszych i zawsze zrzut ostatniego dobrego stanu. Katalog obejmuje nocny `vzdump` CT 101.
+- **Gdzie:** CT 101, konto `claude`, `~/pre-deploy-dumps/<stos>/<id>/`: `db-db.dump` (SQLite: `db-<usługa>.sqlite`), `files-<usługa>.tar` (załączniki Firefly, `media` Paperlessa) i `meta.json` (obrazy, sumy kontrolne, liczba wierszy każdej tabeli). Zostaje 7 najnowszych i zawsze zrzut ostatniego dobrego stanu. Katalog obejmuje nocny `vzdump` CT 101.
 - **Który odtworzyć:** ten z pola `dump` w `last-good.json`, nie najnowszy. Po dwóch nieudanych wdrożeniach z rzędu nowszy zrzut ma już bazę zmienioną przez pierwsze z nich.
-- **Jedna chwila:** na czas zrzutu (zwykle krótki, najwyżej 20 minut) stoi wszystko poza bazą, więc baza i pliki do siebie pasują.
+- **Jedna chwila:** na czas zrzutu (zwykle krótki, najwyżej 20 minut) stoi wszystko poza bazą, więc baza i pliki do siebie pasują. Przy SQLite stoi tylko usługa z tą bazą; kopiowany jest plik bazy razem z `-wal`, a kopia musi przejść `integrity_check`. Usługi wracają także po nieudanym zrzucie.
 - **Co przepada:** wpisy dodane po zrzucie. Pliki dokumentów dodane po nim zostają na dysku bez wpisu w bazie; trzeba je policzyć i wgrać do Paperlessa ponownie.
 - **Zgoda:** odtworzenie nadpisuje dane, więc za każdym razem potrzebna jest zgoda właściciela. `app-rollback` cofa tylko pliki stosu i nie wolno go użyć przed odtworzeniem bazy.
 
-**Kolejność** (przykład: Firefly; w CT 101). Nikt jej jeszcze nie sprawdził na żywo: dopóki `restore_tested` w `module.yaml` ma `null`, najpierw odtworzenie próbne.
+**Kolejność dla SQLite** jest w `deploy/DEPLOY.md` modułów [Jellyfin](../../../../modules/jellyfin/deploy/DEPLOY.md), [Navidrome](../../../../modules/navidrome/deploy/DEPLOY.md) i [poczta](../../../../modules/poczta/deploy/DEPLOY.md).
+
+**Kolejność dla PostgreSQL** (przykład: Firefly; w CT 101). Nikt jej jeszcze nie sprawdził na żywo: dopóki `restore_tested` w `module.yaml` ma `null`, najpierw odtworzenie próbne.
 
 ```bash
 D=~claude/pre-deploy-dumps/firefly/ID_ZRZUTU
