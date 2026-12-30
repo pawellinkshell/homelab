@@ -696,6 +696,7 @@ whole_ct = []
         self.assertNotIn("would_deny", self.log()[-1])
 
     def test_old_denials_stay_in_trial(self):
+        self.policy(isolation='mode = "trial"')
         self.assertEqual(self.ssh("app-deploy vaultwarden", "--caller", "platform")[0], 3)
         self.assertEqual(self.ssh("restart 103 claude-rc.service", "--caller", "platform")[0], 3)
         self.assertEqual(self.ssh("apt-upgrade 101", "--caller", "platform", now=NOON)[0], 3)
