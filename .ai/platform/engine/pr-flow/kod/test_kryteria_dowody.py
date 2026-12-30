@@ -853,6 +853,43 @@ class DeployManifest(unittest.TestCase):
         self.assertEqual(self.out([self.KOD + "compose.yaml"], None), self.MISSING)
 
 
+_stosy_spec = importlib.util.spec_from_file_location(
+    "stosy", Path(__file__).resolve().parents[5] / ".ai/platform/services/smoke/kod/stosy.py")
+stosy = importlib.util.module_from_spec(_stosy_spec)
+_stosy_spec.loader.exec_module(stosy)
+
+class DomainStacks(unittest.TestCase):
+    """HOM-2150: a stack of a domain and the generated wiring files of a stack."""
+    KLASY = {"stosy": ["obieg", "homepage"], "komponenty": [],
+             "manifesty": {".ai/modules/homepage/kod": ["compose.yaml"],
+                           ".ai/domains/obieg/kod": ["docker-compose.yml"]}}
+
+    def out(self, path, body=""):
+        return kd.deploy_findings([body], [path], self.KLASY, diff_of(path, ["a"], ["b"]))
+
+    def missing(self, name):
+        return ["E: deploy command missing: PR changes stack %s but the body names no `app-deploy %s`" % (name, name)]
+
+    def test_a1_domain_code(self):
+        path = ".ai/domains/obieg/kod/docker-compose.yml"
+        self.assertEqual(kd.stack_of(path), "obieg")
+        self.assertEqual(self.out(path), self.missing("obieg"))
+        self.assertEqual(self.out(path, "app-deploy obieg"), [])
+
+    def test_a2_wiring_file_no_manifest_lists(self):
+        path = ".ai/domains/_spiecie/homepage/docker-compose.override.yml"
+        self.assertEqual(kd.stack_of(path), "homepage")
+        self.assertEqual(self.out(path), self.missing("homepage"))
+        self.assertEqual(self.out(path, "app-deploy homepage"), [])
+        self.assertIsNone(kd.stack_of(".ai/domains/_spiecie/x.json"))
+
+    def test_a3_every_root_of_korzenie_is_known(self):
+        def unknown(roots):
+            return [r for r in roots if kd.stack_of(r.format(x="probe") + "/f.yml") != "probe"]
+        self.assertEqual(unknown(stosy.KORZENIE), [], "kryteria-dowody does not know these roots of stosy.py KORZENIE")
+        self.assertEqual(unknown([".ai/nowy/{x}/kod"]), [".ai/nowy/{x}/kod"])
+
+
 class FlagsInCard(unittest.TestCase):
     CARDS = {".ai/okf/narzedzie.md": "---\ncode_refs: [.ai/platform/engine/pr-flow/kod/narz, scripts/x/*.py]\n---\n"
                                      "- `narz --stare` (exit 3 = brak)\n"}
