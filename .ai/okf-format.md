@@ -268,7 +268,7 @@ A unit says in its own `module.yaml` what it offers (`provides`), what it needs 
 
 | Kind | Fields | The consumer gets (a mount only with `services`, else the path) |
 |---|---|---|
-| `url` | `port`, optional `path`, `health`, `scheme` (`http` when absent, `https`, `ws`, `wss`), `host` (a name or IP; when absent the address of the unit's CT) | `<scheme>://<host>:<port><path>`, `health` on the same base |
+| `url` | `port`, optional `path`, `health`, `scheme` (`http` when absent, `https`, `ws`, `wss`), `host` (a name or IP; when absent the address of the unit's CT), `tailnet` (the public name in the tailnet, one word) | `<scheme>://<host>:<port><path>`, `health` on the same base, `tailnet` unchanged; with `services` only the address |
 | `folder` | `path` (a folder of `state.owns` or below one), `mode` (`ro`, `rw`), `format` (text, not empty) | the folder as a mount |
 | `file` | `schema`, `path` (`<x>.json`), `max_age`, `sample`, as in `publish` | `/opt/pub/<unit>/<path>`; its folder as a mount |
 | `report` | `path` (a file in a folder of `state.owns` or below one) | its folder as a mount |

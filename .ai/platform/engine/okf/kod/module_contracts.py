@@ -106,7 +106,8 @@ OUT_FILE = _re(r"[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)*")  #
 HOST = _re(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?")
 MODE = _one_of("ro", "rw")
 OFFERS = {  # kind: (required keys, optional keys) besides name and kind
-    "url": ({"port": PORT}, {"path": URL_PATH, "health": URL_PATH, "scheme": _one_of("http", "https", "ws", "wss"), "host": HOST}),
+    "url": ({"port": PORT}, {"path": URL_PATH, "health": URL_PATH, "scheme": _one_of("http", "https", "ws", "wss"), "host": HOST,
+                              "tailnet": WORD}),
     "folder": ({"path": ABS, "mode": MODE, "format": TEXT}, {}),
     "file": (FILE, {}),
     "report": ({"path": ABS}, {}),
@@ -928,7 +929,8 @@ def _resolve(root, unit, offer, errors, at):
         if "host" not in offer and ct not in CT_IP:
             errors.append(f"{at}: {unit} has no known address (ct {ct!r} of its manifest.json, CT_IP)")
         base = f"{offer.get('scheme', 'http')}://{offer.get('host') or CT_IP.get(ct)}:{offer['port']}"
-        return {"url": base + offer.get("path", ""), **({"health": base + offer["health"]} if "health" in offer else {})}
+        return {"url": base + offer.get("path", ""), **({"health": base + offer["health"]} if "health" in offer else {}),
+                **({"tailnet": offer["tailnet"]} if "tailnet" in offer else {})}
     if kind == "file":
         return {"ct": ct, "path": f"/opt/pub/{unit.rsplit('/', 1)[-1]}/{offer['path']}",
                 "schema": offer["schema"], "max_age": offer["max_age"]}
