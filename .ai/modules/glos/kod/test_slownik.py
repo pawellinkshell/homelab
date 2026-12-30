@@ -352,6 +352,17 @@ class TestSlownik(unittest.TestCase):
             for k, v in sloty.items():
                 self.assertEqual(v, w.entities[k].value, tekst)
 
+    def test_wbudowane_intencje_maja_odpowiedz(self):
+        """HA mówi szablonem z `response` (bez niego `default`); brak klucza w danych HA = pusta odpowiedź."""
+        odp = self.wbud["responses"]["intents"]
+        for intent, blok in self.ha["intents"].items():
+            if intent not in self.wbud["intents"]:
+                continue
+            for d in blok["data"]:
+                self.assertIn(d.get("response", "default"), odp.get(intent, {}), f"{intent}: {d['sentences'][0]}")
+        w = recognize_best("jakie światła są włączone", self.ha_i, slot_lists=self.sl, best_metadata_key=METADANE)
+        self.assertEqual("which", w.response)
+
     def test_pytania_o_urzadzenia_zostaja_claude(self):
         """HOM-1476 (decyzja: światła lokalnie, „urządzenia” Claude): żadna lokalna intencja ich nie łapie."""
         for tekst in ("jakie urządzenia są włączone", "jakie urządzenia są teraz wyłączone",
