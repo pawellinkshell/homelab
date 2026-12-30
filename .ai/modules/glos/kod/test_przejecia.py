@@ -64,6 +64,8 @@ class TestPrzejecia(unittest.TestCase):
         # Plan against the base dictionary: the fixtures must stay "new" after real weekly additions.
         cls.s = generuj.wczytaj()
         cls.s["kategorie"] = [k for k in cls.s["kategorie"] if k.get("id") != przejecia.KATEGORIA]
+        # Fixture device: the takeover fixtures must not depend on which real names the dictionary lists.
+        cls.s["urzadzenia"] = cls.s["urzadzenia"] + [{"nazwa": "oczyszczacz", "domena": "switch"}]
         cls.spr = przejecia.Sprawdzarka()
         cls.grupy = przejecia.grupuj(przejecia.wczytaj_dziennik(DZIENNIK), TERAZ)
         cls.dop, cls.reszta, cls.s_nowy = przejecia.plan(cls.grupy, cls.s, {}, cls.spr)
