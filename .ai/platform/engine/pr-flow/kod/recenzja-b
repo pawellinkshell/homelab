@@ -130,8 +130,9 @@ def covers(pattern, path):
 
 
 def added_lines(patch):
-    return "\n".join(l[1:] for l in (patch or "").splitlines()
-                     if l.startswith("+") and not l.startswith("+++"))
+    # HOM-2132: split on "\n" only; splitlines() also breaks on \x0c, \x1c, \u2028 ... in a line
+    lines = (l[:-1] if l.endswith("\r") else l for l in (patch or "").split("\n"))
+    return "\n".join(l[1:] for l in lines if l.startswith("+") and not l.startswith("+++"))
 
 
 # HOM-1089: NUL or a C0 control byte other than tab, LF, VT, FF, CR and ESC (ANSI colour) = binary
@@ -376,8 +377,10 @@ def git_files(base, head):
                  "status": {"A": "added", "D": "removed"}.get(st[:1], "modified")}
         if f["status"] != "removed":
             # a rename diffs against its source, as GitHub's `patch` does (HOM-1319)
+            # bytes: text mode turns a lone CR into LF, cutting the rest of the line off its "+" (HOM-2132)
             d = git("diff", "--no-color", "-U0", "-M", merge_base, head, "--",
-                    *([f["previous_filename"]] if f["status"] == "renamed" else []), f["filename"])
+                    *([f["previous_filename"]] if f["status"] == "renamed" else []), f["filename"],
+                    text=False)
             f["patch"] = None if "Binary files" in d and "@@" not in d else d
         files.append(f)
     return files

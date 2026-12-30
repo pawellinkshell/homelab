@@ -105,6 +105,15 @@ def buduj_intent_script(slownik):
             "Światło jest wyłączone."
             "{% elif s %}Nie znam barwy, światło może świecić kolorem."
             "{% else %}Nie znam barwy światła w tym pokoju.{% endif %}")}},
+        # The room light's level is the mean of the lamps that are on, 0 if none (HOM-477).
+        "HomelabJasnoscSwiatla": {"speech": {"text": (
+            "{% set a = area_id(area) %}"
+            "{% set l = area_entities(a) | select('match', 'light[.]swiatlo_') | list if a else [] %}"
+            "{% set s = states(l[0]) if l else '' %}"
+            "{% set b = state_attr(l[0], 'brightness') | int(0) if s == 'on' else 0 %}"
+            "{% if b %}Jasność: {{ [(b / 2.55) | round | int, 1] | max }} procent."
+            "{% elif s == 'off' %}Światło jest wyłączone."
+            "{% else %}Nie znam jasności światła w tym pokoju.{% endif %}")}},
     }
 
 

@@ -167,6 +167,21 @@ class FindingsTest(unittest.TestCase):
         self.assertTrue(out[0].startswith("K2 github-token value in deploy/homepage/a.py"))
         self.assertNotIn(TOKEN, out[0])
 
+    def test_patch_split_only_on_newline(self):
+        # HOM-2132: splitlines() also breaks on \x0c, \x1c, \u2028 ..., moving the token off the "+" line
+        for sep in ("\x0c", "\x1c", "\u2028", "\x85"):
+            out = rb.findings([mod("deploy/homepage/a.py", "@@ -0,0 +1 @@\n+a%s%s\n" % (sep, TOKEN))],
+                              reader(), ["homepage"])
+            self.assertEqual(len(out), 1, repr(sep))
+            self.assertTrue(out[0].startswith("K2 github-token value in deploy/homepage/a.py"))
+        # CRLF patches give the same result as before: clean stays clean, a token is still found
+        crlf = "@@ -1 +1,2 @@\r\n-old\r\n+x = 1\r\n+y = 'z'\r\n"
+        self.assertEqual(rb.added_lines(crlf), "x = 1\ny = 'z'")
+        self.assertEqual(rb.findings([mod("deploy/homepage/a.py", crlf)], reader(), ["homepage"]), [])
+        out = rb.findings([mod("deploy/homepage/a.py", "@@ -0,0 +1 @@\r\n+t = '%s'\r\n" % TOKEN)],
+                          reader(), ["homepage"])
+        self.assertEqual(len(out), 1)
+
     def test_missing_patch_fails_closed(self):
         out = rb.findings([mod("deploy/homepage/logo.png", patch=None)], reader(), ["homepage"])
         self.assertEqual(out, ["K2 no diff for deploy/homepage/logo.png (binary or too large): "
@@ -422,6 +437,14 @@ class GitModeTest(unittest.TestCase):
         r = self.run_cli()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("1 files, PASS", r.stdout)
+
+    def test_token_after_lone_cr_is_found(self):
+        # HOM-2132: git output read as text turned the lone CR into LF and hid the token
+        (self.d / "deploy/homepage/a.yaml").write_bytes(("a: 1\r" + TOKEN + "\n").encode())
+        self.commit()
+        r = self.run_cli()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("K2 github-token value in deploy/homepage/a.yaml", r.stdout)
 
     def test_pr_cannot_loosen_its_own_rules(self):
         # The PR frees CODEOWNERS and adds itself to write_paths: the base rules still apply.
