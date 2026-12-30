@@ -19,7 +19,11 @@ backlog/unstarted/started) the matrix gives `executable: true/false`, a status a
     running   a live background session works on the issue, or a session outside CT 103 claimed
               it in a comment less than SLAD_H (12) h ago and did not end it (HOM-2131, claim())
                                                                           (rule running)
-    queue     its affected paths cross the files of another issue's open PR (rule collision-pr)
+    queue     the issue has its own open PR (rule own-pr, HOM-2135) unless merge-guard sent that PR
+              back (status `failure` on its head) and no issue of the PR is running: then it needs
+              a new session and nadzorca may start one (red CI and conflicts get theirs from
+              pr-powiadomienia, so a pending or unknown state holds)
+              its affected paths cross the files of another issue's open PR (rule collision-pr)
               or the affected paths of another live session's issue     (rule collision-session)
     ready     none of the above: executable
 
@@ -122,8 +126,8 @@ ISSUE_RE = re.compile(r"HOM-\d{1,5}")
 SLAD_H = 12
 CLAIM_KEY = re.compile(r"agent-key:\s*`?([\w.-]+)")
 CLAIM_KIND = re.compile(r"-(start|zajete\d*|koniec)-(\d+)$")
-RULES = ("owner-wait", "blocked-by", "retry-limit", "budget", "capacity", "running", "collision-pr",
-         "collision-session")
+RULES = ("owner-wait", "blocked-by", "retry-limit", "budget", "capacity", "running", "own-pr",
+         "collision-pr", "collision-session")
 BLOCKING = {"owner-wait", "blocked-by", "retry-limit", "budget", "capacity"}
 # HOM-392: budget per issue, not per workflow. From task-cost (HOM-75 data, 141 merged tasks,
 # 2026-11-16..22): engine runs p99 4, max 6; engine USD p99 2.45, max 2.89; CT 103 sessions p99 10,
@@ -439,7 +443,8 @@ def evaluate(inputs):
     """inputs = {issues, prs, sessions, events, paths} → {"rows": [...]}, sorted by issue number.
 
     issues:   [{issue, title, state, labels, priority, blocked_by: [{issue, state_type}]}]
-    prs:      [{number, title, body, headRefName, files: [path]}]   (open PRs)
+    prs:      [{number, title, body, headRefName, files: [path], guard}]   (open PRs; guard: the
+              merge-guard status of the head, failure/pending/success or "" unknown)
     sessions: [{id, name, state}]                                    (sesje-stan --json)
     events:   [ledger events]                                        (file order)
     paths:    {issue: [path]}                                        (affected paths)
@@ -483,6 +488,11 @@ def evaluate(inputs):
         else:
             for okno, reset in full:
                 why("capacity", f'{WINDOW_PL.get(okno, okno)} wyczerpany, odnowienie {reset or "?"}')
+        mine = [(pr, its) for pr, its in owners if iid in its]
+        if mine and iid not in live and iid not in claimed and not any(
+                pr.get("guard") == "failure" and not its & (set(live) | set(claimed)) for pr, its in mine):
+            for pr, _ in mine:
+                why("own-pr", f'PR #{pr["number"]} (merge-guard {pr.get("guard") or "?"})')
         own = paths.get(iid, [])
         if not own:
             notes.append("no-paths")
@@ -573,13 +583,23 @@ def linear_issues(gql, limit=200):
 
 def open_prs():
     cmd = [GH, "pr", "list", "--state", "open", "--limit", "100",
-           "--json", "number,title,body,headRefName,files"]
+           "--json", "number,title,body,headRefName,files,statusCheckRollup"]
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
     if r.returncode != 0:
         raise RuntimeError("gh pr list: " + (r.stderr or r.stdout).strip()[:300])
     return [{"number": p["number"], "title": p.get("title") or "", "body": p.get("body") or "",
              "headRefName": p.get("headRefName") or "",
-             "files": sorted(f["path"] for f in (p.get("files") or []))} for p in json.loads(r.stdout)]
+             "files": sorted(f["path"] for f in (p.get("files") or [])), "guard": guard(p)}
+            for p in json.loads(r.stdout)]
+
+
+def guard(pr):
+    """The merge-guard status of a PR head from gh's statusCheckRollup, lower case; "" when none.
+    One word, not the rollup: snapshot() keeps every PR key, and CI runs would split history lines."""
+    for c in pr.get("statusCheckRollup") or []:
+        if (c.get("context") or c.get("name")) == "merge-guard":
+            return str(c.get("state") or c.get("conclusion") or "").lower()
+    return ""
 
 
 def sessions_now():

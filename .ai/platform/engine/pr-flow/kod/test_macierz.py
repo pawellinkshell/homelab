@@ -713,6 +713,9 @@ class FrozenReplayTest(unittest.TestCase):
             if e["type"].startswith("REVIEW_"):
                 e["data"].setdefault("cost_usd", 0.01)
         history = mz.read_history(os.path.join(FROZEN, "historia.jsonl"))
+        for line in history:  # HOM-2135: the old algorithm had no own-pr rule; a sent-back PR never holds
+            for pr in line.get("prs") or []:
+                pr["guard"] = "failure"
         with open(os.path.join(FROZEN, "oczekiwane.json"), encoding="utf-8") as f:
             want = json.load(f)
         base = _load_macierz("macierz_bazowa_hom863")
