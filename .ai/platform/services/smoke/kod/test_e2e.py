@@ -292,6 +292,10 @@ class Blocked(unittest.TestCase):
         # HOM-1485: an app on CT 101 redirects / to its own address; the browser must never open it.
         self.assertEqual(e2e.ZAKAZANE["aplikacja CT 101 poza bramką"], f"http://{smoke.APPS}:8100/login")
 
+    def test_https_escape_runs_last(self):
+        # after the HTTPS tunnel failure every navigation is interrupted by chrome-error://, even about:blank
+        self.assertEqual(list(e2e.ZAKAZANE)[-1], "HTTPS")
+
     def test_gate_refusal_passes(self):
         url = e2e.ZAKAZANE["internet"]
         snap = "Bramka podglądu: przeglądarka agentów sięga tylko bramki (...)"
