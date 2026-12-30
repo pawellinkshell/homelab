@@ -4,7 +4,8 @@
 
 It also generates the runners' data from the contracts (HOM-1027: smoke runner,
 HOM-1031: nightly backup, HOM-1039: hoststats) and, from the bindings in wiring.yaml, the files in
-.ai/domains/_spiecie/<stack>/ (HOM-2145; format: .ai/okf-format.md, „Offers, needs and bindings”).
+.ai/domains/_spiecie/<stack>/ (HOM-2145; format: .ai/okf-format.md, „Offers, needs and bindings”). For a unit with
+`render` it runs the unit's own script and writes what that prints (HOM-2151).
 It also validates deploy-exception.yaml, the record of a unit pve-op does not deploy (HOM-2017).
 service_facts.py runs check() on every change; run alone:
   python3 .ai/platform/engine/okf/kod/module_contracts.py          exit 1 when a module.yaml breaks the format
@@ -19,6 +20,8 @@ import datetime
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -34,9 +37,11 @@ RESTORE_PROOF_ONLY = {"firefly", "paperless"}
 OWNER_DIRS = (".ai/modules", ".ai/platform/services")
 # Units that carry only the wiring keys and state (HOM-2145): nobody's runner data comes from them.
 CONTRACT_DIRS = (".ai/platform/engine", ".ai/infra/compute", ".ai/infra/nodes", ".ai/infra/updates")
-WIRING_KEYS = ("provides", "needs", "panel")
+WIRING_KEYS = ("provides", "needs", "panel", "render")
 DOMAINS = ".ai/domains"
 WIRED = f"{DOMAINS}/_spiecie"  # written only by this script
+OWN_FILES = ("docker-compose.override.yml", "env.example", "potrzeby.json", "katalog.json")  # `render` may not take these
+RENDER_TIMEOUT = 20  # seconds
 # shortcut: a copy of check_isolation.CT_IP (a test compares them), until the network map is data
 CT_IP = {"101": "192.168.51.12", "109": "192.168.51.26", "110": "192.168.51.27"}
 REGENERATE = "(run: python3 .ai/platform/engine/okf/kod/module_contracts.py --write)"
@@ -98,19 +103,23 @@ ENV = _re(r"[A-Z][A-Z0-9_]*")
 PLACE = _re(r"(/[A-Za-z0-9_.][A-Za-z0-9._-]*)+")       # ABS with hidden folders
 FILE = {"schema": lambda v: INT(v) and v > 0, "path": _re(r"[A-Za-z0-9_][A-Za-z0-9._-]*\.json"),
         "max_age": _re(r"[1-9][0-9]*[mhd]"), "sample": FOLDER}
+OUT_FILE = _re(r"[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)*")  # nothing hidden: pve-op refuses it
+HOST = _re(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?")
 MODE = _one_of("ro", "rw")
 OFFERS = {  # kind: (required keys, optional keys) besides name and kind
-    "url": ({"port": PORT}, {"path": URL_PATH, "health": URL_PATH}),
+    "url": ({"port": PORT}, {"path": URL_PATH, "health": URL_PATH, "scheme": _one_of("http", "https", "ws", "wss"), "host": HOST,
+                              "tailnet": WORD}),
     "folder": ({"path": ABS, "mode": MODE, "format": TEXT}, {}),
     "file": (FILE, {}),
     "report": ({"path": ABS}, {}),
     "job": ({"command": TEXT, "schedule": TEXT}, {}),
     "network": ({"network": NAME}, {}),
+    "code": ({"path": OUT_FILE}, {}),
 }
 MOUNTED = ("folder", "file", "report")
 NEEDS = {  # kind: required keys besides name and kind; services and target: see _needs
-    "url": {}, "folder": {"mode": MODE}, "file": {"schema": INT}, "report": {}, "secret": {}, "network": {},
-    "collection": {"of": _one_of(*(k for k in OFFERS if k != "network"))},
+    "url": {}, "folder": {"mode": MODE}, "file": {"schema": INT}, "report": {}, "secret": {}, "network": {}, "code": {},
+    "collection": {"of": _one_of(*(k for k in OFFERS if k not in ("network", "code")))},
 }
 
 
@@ -367,6 +376,8 @@ def _provides(errors, root, unit, where, offers, owns):
                 errors.append(f"{at}: path must lie in state.owns")
             elif re.fullmatch(r"/opt(/[^/]+)?", folder):
                 errors.append(f"{at}: the whole {folder} holds .env, offer a folder inside it")
+        if kind == "code" and not os.path.exists(os.path.join(root, unit, e["path"])):
+            errors.append(f"{at}: path: no such file or folder in the unit")
         if kind == "file" and (bad := _sample(root, unit, e)):
             errors.append(f"{at}: sample {e['sample']}: {bad}")
         if e["name"] in out:
@@ -389,6 +400,8 @@ def _needs(errors, where, needs, services):
         required, optional = dict(NEEDS[kind]), {**in_compose, **({"target": ABS} if mounted else {})}
         if kind == "network":
             required, optional = in_compose, {}
+        elif kind == "code":   # a container does not see the repo
+            optional = {}
         _keys(errors, at, e, {"name": WORD, "kind": ANY, **required}, optional)
         if len(errors) > before:
             continue
@@ -405,6 +418,14 @@ def _needs(errors, where, needs, services):
             targets.add((service, e["target"]))
 
 
+def _rendered_names(v):
+    """Distinct files, none of them a file of this script or a folder of another one."""
+    if not isinstance(v, list) or not v or not all(map(OUT_FILE, v)):
+        return False
+    names = [*v, *OWN_FILES]
+    return len(set(names)) == len(names) and not any(a.startswith(f"{b}/") for a in names for b in names)
+
+
 def _contract(errors, root, unit, where, top, services):
     """The keys every unit may carry (HOM-2145): what it offers, what it needs, how it wants to be shown."""
     state = top.get("state")
@@ -419,6 +440,12 @@ def _contract(errors, root, unit, where, top, services):
               {"offer": lambda v: isinstance(v, str) and offers.get(v, {}).get("kind") == "url",
                "tailnet": WORD,
                "readme": lambda v: FOLDER(v) and os.path.isfile(os.path.join(root, unit, v))})
+    if "render" in top:
+        _keys(errors, f"{where}: render", top["render"],
+              {"script": lambda v: OUT_FILE(v) and v.endswith(".py") and os.path.isfile(os.path.join(root, unit, v)),
+               "files": _rendered_names})
+        if not top.get("needs"):
+            errors.append(f"{where}: render needs a non-empty needs, its script draws what the unit gets")
 
 
 def _owner(errors, root, owner, text, policy, functions, steps, seen):
@@ -892,19 +919,49 @@ def _bindings(units, docs, parent, errors):
 
 
 def _resolve(root, unit, offer, errors, at):
-    """What a consumer gets of an offer: an address, a path in the provider's CT, a job's texts or a network."""
+    """What a consumer gets of an offer: an address, a path in the provider's CT or in the repo,
+    a job's texts or a network."""
     kind, ct = offer["kind"], _ct(root, unit)
     if kind == "job":
         return {k: offer[k] for k in ("command", "schedule")}
+    if kind == "code":
+        return {"path": f"{unit}/{offer['path']}"}
     if kind == "url":
-        if ct not in CT_IP:
+        if "host" not in offer and ct not in CT_IP:
             errors.append(f"{at}: {unit} has no known address (ct {ct!r} of its manifest.json, CT_IP)")
-        base = f"http://{CT_IP.get(ct)}:{offer['port']}"
-        return {"url": base + offer.get("path", ""), **({"health": base + offer["health"]} if "health" in offer else {})}
+        base = f"{offer.get('scheme', 'http')}://{offer.get('host') or CT_IP.get(ct)}:{offer['port']}"
+        return {"url": base + offer.get("path", ""), **({"health": base + offer["health"]} if "health" in offer else {}),
+                **({"tailnet": offer["tailnet"]} if "tailnet" in offer else {})}
     if kind == "file":
         return {"ct": ct, "path": f"/opt/pub/{unit.rsplit('/', 1)[-1]}/{offer['path']}",
                 "schema": offer["schema"], "max_age": offer["max_age"]}
     return {"ct": ct, **{k: offer[k] for k in ("path", "format", "network") if k in offer}}
+
+
+def _render(root, unit, render, needs, catalog, errors):
+    """{file: text} printed by the unit's own script. It gets the data on stdin: the copy in WIRED may be stale.
+    Its output never goes into an error, it may hold anything."""
+    at = f"{unit}/module.yaml: render: {render['script']}"
+    try:
+        run = subprocess.run([sys.executable, "-B", "-X", "utf8", os.path.join(os.path.abspath(root), unit, render["script"])],
+                             input=json.dumps({"needs": needs, "catalog": catalog}).encode(), capture_output=True,
+                             cwd=os.path.join(root, unit), timeout=RENDER_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        errors.append(f"{at} failed (over {RENDER_TIMEOUT} s)")
+        return {}
+    if run.returncode:
+        errors.append(f"{at} failed (exit {run.returncode})")
+        return {}
+    try:
+        texts = json.loads(run.stdout.decode("utf-8"))
+        json.dumps(texts, ensure_ascii=False).encode()   # a lone surrogate is valid JSON, but no file can hold it
+    except (ValueError, RecursionError):
+        texts = None
+    if not isinstance(texts, dict) or texts.keys() != set(render["files"]) \
+            or not all(isinstance(t, str) and "\r" not in t for t in texts.values()):
+        errors.append(f"{at} must print one JSON object {{file: text}} with exactly the names of render.files, LF line ends")
+        return {}
+    return texts
 
 
 def wiring_files(root, owners):
@@ -988,6 +1045,8 @@ def wiring_files(root, owners):
         for rel, data in (("potrzeby.json", needs), ("katalog.json", catalog)):
             if data:
                 files[f"{out}/{rel}"] = json.dumps(data, ensure_ascii=False, indent=1, sort_keys=rel == "potrzeby.json") + "\n"
+        if "render" in top and not errors:   # a script gets only valid data
+            files.update({f"{out}/{rel}": text for rel, text in _render(root, unit, top["render"], needs, catalog, errors).items()})
     return files, errors
 
 
@@ -1014,19 +1073,24 @@ def _sync_wired(root, files, write):
     base = Path(root, WIRED)
     have = {p.relative_to(root).as_posix() for p in base.rglob("*") if not p.is_dir()}
     errors = []
-    for rel in sorted(have | files.keys()):
+    for rel in sorted(have | files.keys(), key=lambda r: (r in files, r)):   # removals first: a folder may become a file
         path = Path(root, rel)
         if not write:
-            if rel not in files or _read(root, rel) != files[rel]:
+            if rel not in files or rel not in have or path.read_bytes().replace(b"\r\n", b"\n") != files[rel].encode():
                 errors.append(f"{rel} differs from module.yaml and wiring.yaml {REGENERATE}")
         elif rel in files:
+            if path.is_dir():
+                shutil.rmtree(path)   # only empty folders are left in it: the removals came first
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(files[rel], encoding="utf-8", newline="\n")
         else:
             path.unlink()
-            for folder in (path.parent, base):
-                if folder.is_dir() and not any(folder.iterdir()):
-                    folder.rmdir()
+            for folder in path.parents:
+                if any(folder.iterdir()):
+                    break
+                folder.rmdir()
+                if folder == base:
+                    break
     return errors
 
 

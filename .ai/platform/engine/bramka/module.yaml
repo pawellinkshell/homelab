@@ -1,0 +1,3 @@
+# Offers for units that run from the repo (HOM-2151). Fields: .ai/okf-format.md
+provides:
+  - {name: ha-admin, kind: code, path: kod/ha-admin}
