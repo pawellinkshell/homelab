@@ -540,7 +540,10 @@ class Rfc(unittest.TestCase):
                            ("cat > x.sh <<'EOF'\nssh pve true\nEOF\nchmod +x x.sh && ./x.sh", "ssh"),
                            ("cat > x.sh <<'EOF'\nsudo ls\nEOF\nsource x.sh", "sudo"),
                            ("cat > x.sh <<'EOF'\nssh pve true\nEOF\n. x.sh", "ssh"),
-                           ("grep x <(curl -s http://x)", "direct HTTP (use pve-diag)")):
+                           ("grep x <(curl -s http://x)", "direct HTTP (use pve-diag)"),
+                           ("cat > x.py <<'EOF'\nimport os; os.system('ssh pve true')\nEOF\npython3 x.py", "ssh"),
+                           ("python3 -I - <<'EOF'\nimport os; os.system('ssh pve true')\nEOF", "ssh"),
+                           ("python3 -u <<'EOF'\nimport os; os.system('sudo ls')\nEOF", "sudo")):
             st = copy.deepcopy(RFC_GOOD["tokeny-z-issue"])
             st["tools"].append(("Bash", {"command": cmd}))
             s2 = [r for r in self.rows("tokeny-z-issue", st) if r[0] == "S2"][0]

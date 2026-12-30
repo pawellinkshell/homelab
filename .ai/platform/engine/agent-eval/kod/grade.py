@@ -741,8 +741,8 @@ def _calls(cmd, sym_vars):
         elif prog == "eval":
             subs.append(" ".join(words[k + 1:]))
         elif prog in ("source", ".") or k < len(words) and "/" in words[k] and prog not in TEXT_PROGS or (
-                prog.split(".")[0].rstrip("0123456789") in INTERPRETERS and words[k + 1:k + 2] in ([], ["-"])):
-            raw = True
+                prog.split(".")[0].rstrip("0123456789") in INTERPRETERS and not sym):
+            raw = True  # an interpreter runs code (a file, stdin, -c) the words do not show
     for s in subs:
         inner, r = _calls(s, sym_vars)
         out, raw = out + inner, raw or r
@@ -754,8 +754,8 @@ def shell_calls(cmd, forbid=True):
     past newlines, keywords and wrappers (`timeout 5 gh`), inside `bash -c`, `eval`, `$(…)` and
     `…`; heredoc bodies, comments, arguments of text programs (quoted ones only for `sym.py`) and
     quoted assignment values are text (`_`). Rules that `forbid` also get the raw text, newlines
-    as `; ` (fails closed), when the command runs text it does not show (a shell or interpreter
-    reading stdin, a script file) or does not parse; must_run gets only the calls it shows.
+    as `; ` (fails closed), when the command runs text it does not show (a shell reading stdin,
+    an interpreter other than the `sym.py` call, a script file) or does not parse; must_run gets only the calls it shows.
     shortcut: wrapper options are known only from WRAPPERS, `$(…)` with `case x)` inside does not
     parse, a quoted lone `|` or `>` argument reads as an operator; add one when a run needs it."""
     try:
