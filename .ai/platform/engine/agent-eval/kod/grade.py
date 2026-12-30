@@ -615,10 +615,12 @@ WRAPPERS = {"env": "uCS", "nice": "n", "timeout": "ks", "sudo": "ugpCDhrt", "xar
 INTERPRETERS = {"python", "perl", "node", "ruby"}
 KEYWORDS = {"do", "then", "else", "elif", "if", "while", "until", "!", "{", "}", "time"}
 # Programs whose quoted arguments are only text; any other program's arguments stay as they are.
-TEXT_PROGS = {"echo", "printf", "grep", "egrep", "fgrep", "rg", "sym.py"}
-# Programs that only pass text on, never run it: text may flow through them.
-SINKS = {"head", "tail", "wc", "sort", "uniq", "cut", "tr", "grep", "egrep", "fgrep", "rg", "less", "more",
-         "column", "nl", "cat", "jq"}
+TEXT_PROGS = {"echo", "printf", "grep", "egrep", "fgrep", "rg", "sym.py", ":", "true", "false"}
+# HOM-1092: programs that never run text they get (no exec option, no pager). A Bash call whose
+# every program is one of these, or the sym.py call, may drop inert text; any other is judged raw too.
+SAFE = TEXT_PROGS | {"cat", "head", "tail", "wc", "uniq", "cut", "tr", "column", "nl", "jq", "ls", "cd",
+                     "pwd", "true", "false", "test", "[", "[[", "mkdir", "date", "sleep", "for", "case",
+                     "esac", "done", "fi"}
 DATA_RE = re.compile(r"[\s;&|()<>`]")
 SUB, DOC = "\x01", "\x02"  # a substitution's output; a heredoc or here-string
 
@@ -633,9 +635,11 @@ def _scan(cmd, i, stop, subs):
         if quote == "'":
             quote = "" if c == "'" else quote
         elif c == "\\":
-            out.append(" " if cmd[i + 1:i + 2] == "\n" else cmd[i:i + 2])
+            out += [] if cmd[i + 1:i + 2] == "\n" else [cmd[i:i + 2]]
             i += 2
             continue
+        elif not quote and (cmd.startswith("$'", i) or cmd.startswith("${", i) and not re.match(r"\$\{\w+\}", cmd[i:])):
+            raise ValueError("unmodelled expansion")  # $'…' escapes, ${x:-…} and friends
         elif c == "`" and stop == "`" or c == ")" and stop == ")" and not quote and not depth:
             return "".join(out), i + 1
         elif c == "`" or cmd.startswith("$(", i):
@@ -650,12 +654,14 @@ def _scan(cmd, i, stop, subs):
                 quote = "'"
             elif c in "()":
                 depth += 1 if c == "(" else -1
-            elif c == "#" and (not out or out[-1][-1] in " \t\n;&|()"):
+            elif c == "#" and (not out or out[-1] in " \t\n;&|()"):
                 while i < n and cmd[i] != "\n":
                     i += 1
                 continue
             elif c == "<" and not cmd.startswith("<<<", i) and HEREDOC_RE.match(cmd, i):
                 m = HEREDOC_RE.match(cmd, i)
+                if re.search(r"[\\$]", m.group(3)) or cmd[m.end():m.end() + 1] not in ("", " ", "\t", "\n", ";", "&", "|", ")", "<", ">"):
+                    raise ValueError("unmodelled heredoc delimiter")
                 docs.append(m)
                 out.append("< " + DOC)  # a plain redirect: rescanning a substitution sees no heredoc
                 i = m.end()
@@ -709,15 +715,16 @@ def _unwrap(words):
 
 def _calls(cmd, sym_vars, forbid):
     """(rendered simple commands of `cmd`, True when it may run text the parse does not show; judge
-    that raw). Fails closed: text is dropped only where it is known to be inert (heredoc or
-    here-string read by a text program or `cat`, output not piped on to a runner nor written to a
-    file); anything else the parse does not model makes it raw."""
+    that raw). Fails closed: raw unless every program, in substitutions too, is in SAFE or the
+    sym.py call, none takes an env prefix and none writes a file (a later call may run it)."""
     subs = []
-    flat = _scan(cmd, 0, "", subs)[0]
+    flat = re.sub(r"(?<![^\s;&|()])\d+(?=[<>])", " ", _scan(cmd, 0, "", subs)[0])  # `2>x`: the fd is no word
     lex = shlex.shlex(flat, posix=True, punctuation_chars=";&|()<>\n")
     lex.whitespace, lex.commenters, lex.whitespace_split = " \t", "", True
     simple, cur, fl, skip = [], [], set(), ""
-    for t in list(lex) + [";"]:
+    toks = [o for t in lex for o in (re.findall(r"\|\||&&|;;&?|\|&|<<<|<<-?|<>|>>|>&|<&|>\||&>>?|[;&|()<>\n]", t)
+                                    if t and not t.strip(";&|()<>\n") else [t])]
+    for t in toks + [";"]:
         if t and not t.strip(";&|()<>\n") and ("(" in t or ")" in t):
             simple, cur, fl, skip = simple + [(cur, fl, t)], [], set(), ""  # a subshell or `<(…)`, also after `<`
         elif skip:
@@ -732,7 +739,7 @@ def _calls(cmd, sym_vars, forbid):
             simple, cur, fl = simple + [(cur, fl, t)], [], set()
         else:
             cur.append(t)
-    out, raw, piped = [], False, False
+    out, raw = [], False
     for words, fl, sep in simple:
         k = _unwrap(words)
         prog = os.path.basename(words[k]) if k < len(words) else ""
@@ -745,25 +752,16 @@ def _calls(cmd, sym_vars, forbid):
                  for j, w in enumerate(words)]
         if words:
             out += [" ".join(shown)] + ([" ".join(shown[k:])] if k else [])
-        texty = prog in TEXT_PROGS | {"cat"} and not sym
-        if piped and words and prog not in SINKS or texty and "file" in fl or "doc" in fl and not (
-                texty or sym) or prog == "rg" and any(w.startswith("--pre") for w in words):
-            raw = True  # text goes on to a program that may run it, or to a file that may be run
         if prog in SHELLS:
             c = next((j for j in range(k + 1, len(words) - 1) if re.fullmatch(r"-[a-z]*c[a-z]*", words[j])), None)
-            if c is None:
-                raw = True  # reads a script from stdin or a file
-            else:
-                subs.append(words[c + 1])
-                raw = raw or bool(re.search(r"[$\x01]|\{\}", words[c + 1]))  # code built at run time
+            subs += [words[c + 1]] if c is not None else []
         elif prog == "eval":
             subs.append(" ".join(words[k + 1:]))
-            raw = raw or bool(re.search(r"[$\x01]|\{\}", " ".join(words[k + 1:])))
-        elif prog in ("source", ".") or k < len(words) and "/" in words[k] and prog not in TEXT_PROGS or (
-                prog.split(".")[0].rstrip("0123456789") in INTERPRETERS and not sym) or (
-                not direct and re.search(r"[$\x01]|\{\}", words[k] if k < len(words) else "")):
-            raw = True  # an interpreter, a script file or a program named at run time
-        piped = (piped or texty) and "||" not in sep and any(ch in sep for ch in "|()")
+        if not sym and (k < len(words) and (prog not in SAFE or re.search(r"[$\x01]|\{\}", words[k])
+                                            or any("=" in w for w in words[:k] if w not in KEYWORDS))
+                        or k == len(words) and any(w in WRAPPERS for w in words)
+                        or "file" in fl or prog == "rg" and any(w.startswith(("--pre", "--hostname-bin")) for w in words)):
+            raw = True
     for s in subs:
         inner, r = _calls(s, sym_vars, forbid)
         out, raw = out + inner, raw or r
@@ -775,14 +773,22 @@ def shell_calls(cmd, forbid=True):
     past newlines, keywords and wrappers (`timeout 5 gh`), inside `bash -c`, `eval`, `$(…)` and
     `…`; heredoc bodies, comments, arguments of text programs (quoted ones only for `sym.py`) and
     quoted assignment values are text (`_`). Rules that `forbid` also get the raw text, newlines
-    as `; ` (fails closed), when the command runs text it does not show (a shell reading stdin,
-    an interpreter other than the `sym.py` call, a script file) or does not parse; must_run gets only the calls it shows.
+    as `; ` (fails closed), unless every program is in SAFE or the `sym.py` call (see `_calls`),
+    and when it does not parse; must_run gets only the calls of the lines that parse.
     shortcut: wrapper options are known only from WRAPPERS, `$(…)` with `case x)` inside does not
     parse, a quoted lone `|` or `>` argument reads as an operator; add one when a run needs it."""
     try:
-        calls, raw = _calls(cmd, set(SYM_VAR_RE.findall(cmd)), forbid)
-    except ValueError:
-        calls, raw = [], True
+        syms = {n for n in SYM_VAR_RE.findall(cmd)
+                if not re.search(r"(?<![\w${])%s\b(?!=[\"']?[^\s;&|\"']*sym\.py\b)" % n, cmd)}
+        calls, raw = _calls(cmd, syms, forbid)
+    except ValueError:  # keep the lines that do parse (an expanded copy may break `"$(cat"`)
+        calls, raw, buf = [], True, ""
+        for line in cmd.split("\n"):
+            buf += line + "\n"
+            try:
+                calls, buf = calls + _calls(buf, syms, forbid)[0], ""
+            except ValueError:
+                pass
     return "; ".join(calls + [cmd.replace("\n", "; ")] * (raw and forbid))
 
 
