@@ -139,6 +139,18 @@ class EvaluateTest(unittest.TestCase):
         again = self.with_claims(4, self.claim("partia-3012-koniec-4", 2), self.claim("partia-3013-start-4", 1))
         self.assertFalse(again["HOM-4"]["executable"])
 
+    def test_claim_age_limit_boundary(self):
+        """HOM-2131 A2: exactly SLAD_H hours old frees the issue, a minute younger still blocks."""
+        self.assertTrue(self.with_claims(4, self.claim("partia-3012-start-4", mz.SLAD_H))["HOM-4"]["executable"])
+        young = self.with_claims(4, self.claim("partia-3012-start-4", mz.SLAD_H - 1 / 60))
+        self.assertEqual(young["HOM-4"]["status"], "running")
+
+    def test_two_keys_same_time_do_not_crash(self):
+        """Two matching keys of one comment share `at`: the matrix must still decide."""
+        for a, b in (("x-start-4", "x-zajete-4"), ("x-koniec-4", "y-koniec-4")):
+            r = self.with_claims(4, self.claim(a, 1), self.claim(b, 1))
+            self.assertEqual(r["HOM-4"]["executable"], "koniec" in a, (a, b))
+
     def test_claim_of_another_issue_or_key_does_not_count(self):
         for k in ("partia-3012-start-40", "plan-4-p3012", "hom2125-merge", "partia-3012-start-4x"):
             self.assertTrue(self.with_claims(4, self.claim(k, 1))["HOM-4"]["executable"], k)
