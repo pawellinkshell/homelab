@@ -40,8 +40,8 @@ Compose files of platform units (bramka, vaultwarden) are checked for what compo
 
 shortcut: a second occurrence of a listed violation in the same file is not seen, the entry holds no count;
 a file moved, or a module renamed, makes new violations, and the list cannot waive them;
-the unit of a tailnet name is the one with `panel.tailnet`, and until all have it also the one whose compose
-runs a tailscale image with that `hostname:`; a name put together at run time is not seen;
+the unit of a tailnet name is the one with `tailnet` in `panel` or in an offer, and until all have it also the
+one whose compose runs a tailscale image with that `hostname:`; a name put together at run time is not seen;
 a module name or a parent folder that code keeps in a variable or builds at run time is not followed
 (`MODS / "paperless" / "x.py"`; with `"kod"` after the name it is found). `.parent / "paperless"` counts
 as the other module even where it is the module's own subfolder of that name;
@@ -191,8 +191,10 @@ class Guard:
             if f.startswith((PLATFORM, ".ai/infra/")) and f.endswith("/module.yaml") and f.count("/") == 4:
                 self.meta[f.rsplit("/", 1)[0]] = self.yaml(f)
         for unit, data in self.meta.items():
-            if isinstance(data.get("panel"), dict) and data["panel"].get("tailnet"):
-                self.tailnet.setdefault(str(data["panel"]["tailnet"]), set()).add(unit)
+            offers = data.get("provides")
+            for part in [data.get("panel"), *(offers if isinstance(offers, list) else [])]:
+                if isinstance(part, dict) and part.get("tailnet"):
+                    self.tailnet.setdefault(str(part["tailnet"]), set()).add(unit)
         for f, doc in self.composes.items():
             m = unit_name(f)
             state = self.meta.get(m if f.startswith(MODULES) else f.split("/kod/")[0], {}).get("state") or {}

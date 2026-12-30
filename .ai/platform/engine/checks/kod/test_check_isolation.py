@@ -321,12 +321,12 @@ class Isolation(unittest.TestCase):
         self.assertEqual(self.found(M + "alpha/kod/run.py", "BETA_X_URL = 1\n"), {("name", "beta-x")})
         self.assertEqual(self.found(M + "beta-x/kod/run.py", "BETA_X_URL = 1\n"), set())
 
-    def test_tailnet_address_of_another_unit(self):     # panel, or the hostname of its tailscale service
-        self.write(M + "beta/module.yaml", "panel:\n  tailnet: docs\n")
+    def test_tailnet_address_of_another_unit(self):     # panel, an offer, or the hostname of its tailscale service
+        self.write(M + "beta/module.yaml", "panel:\n  tailnet: docs\nprovides:\n  - name: api\n    kind: url\n    port: 1\n    tailnet: rest\n")
         self.write(".ai/platform/services/sejf/kod/docker-compose.yml",
                    "services:\n  ts:\n    image: tailscale/tailscale:1\n    hostname: vault\n  db:\n    image: a/b\n    hostname: inner\n")
         self.write(M + "metryki/kod/docker-compose.yml", METRYKI + "  ts:\n    image: tailscale/tailscale:1\n    hostname: alpha\n")
-        for name, hit in (("docs", True), ("vault", True), ("inner", False), ("nobody", False), ("alpha", False)):
+        for name, hit in (("docs", True), ("rest", True), ("vault", True), ("inner", False), ("nobody", False), ("alpha", False)):
             with self.subTest(name):
                 self.assertEqual(self.found(M + "alpha/kod/run.py", 'U = "https://%s.tail0.ts.net/x"\n' % name),
                                  {("address", name + ".*.ts.net")} if hit else set())
