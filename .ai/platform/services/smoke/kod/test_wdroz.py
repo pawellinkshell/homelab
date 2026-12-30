@@ -722,12 +722,12 @@ class Migration(unittest.TestCase):
                 self.assertEqual(self.calls, ["app-diff", ["zrzut", "firefly"]])
 
     def test_sqlite_stack_with_its_own_container_name(self):
-        """HOM-2156: poczta-webmail, not poczta-webmail-1; after a ❌ no rollback and its own guide."""
+        """HOM-2156: poczta-webmail, not poczta-webmail-1; after a ❌ no rollback and an owner ask."""
         diff = {"app-diff": (0, self.DIFF.replace("firefly", "poczta"))}
         self.assertEqual(self.go(stack="poczta", ops=diff, smokes=[FAIL] * 3), 1)
         self.assertEqual(self.calls, ["app-diff", "dump", self.DEPLOY])
         self.assert_left("smoke ma ❌ po wdrożeniu")
-        self.assertIn(".ai/modules/poczta/deploy/DEPLOY.md", self.asks[0])
+        self.assertIn("nightly-backup/kod/README.md", self.asks[0])
         with mock.patch.object(wdroz.smoke, "obraz", return_value=self.OLD) as obraz, \
                 mock.patch.object(wdroz, "ssh_host", return_value="docker"), \
                 mock.patch.object(renowacja, "images_at", return_value=[self.OLD]):

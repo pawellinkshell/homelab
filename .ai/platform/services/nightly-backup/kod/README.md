@@ -315,8 +315,6 @@ Firefly, Paperless i Spliit (PostgreSQL) oraz Jellyfin, Navidrome i webmail pocz
 - **Co przepada:** wpisy dodane po zrzucie. Pliki dokumentów dodane po nim zostają na dysku bez wpisu w bazie; trzeba je policzyć i wgrać do Paperlessa ponownie.
 - **Zgoda:** odtworzenie nadpisuje dane, więc za każdym razem potrzebna jest zgoda właściciela. `app-rollback` cofa tylko pliki stosu i nie wolno go użyć przed odtworzeniem bazy.
 
-**Kolejność dla SQLite** jest w `deploy/DEPLOY.md` modułów [Jellyfin](../../../../modules/jellyfin/deploy/DEPLOY.md), [Navidrome](../../../../modules/navidrome/deploy/DEPLOY.md) i [poczta](../../../../modules/poczta/deploy/DEPLOY.md).
-
 **Kolejność dla PostgreSQL** (przykład: Firefly; w CT 101). Nikt jej jeszcze nie sprawdził na żywo: dopóki `restore_tested` w `module.yaml` ma `null`, najpierw odtworzenie próbne.
 
 ```bash
@@ -340,6 +338,30 @@ docker cp -a - firefly-app-1:/var/www/html/storage < "$D/files-app.tar"
 6. Bazę `firefly_failed` usuwa się dopiero po zgodzie właściciela.
 
 Paperless: baza i użytkownik `paperless`, pliki do `paperless-webserver-1:/usr/src/paperless` (`files-webserver.tar`). Spliit: baza i użytkownik `spliit`, bez pliku `files-…`.
+
+**Kolejność dla SQLite** (przykład: Jellyfin; w CT 101). Też nie była sprawdzona na żywo.
+
+```bash
+D=~claude/pre-deploy-dumps/jellyfin/ID_ZRZUTU; DB=/opt/jellyfin/config/data/jellyfin.db; OLD=.failed-$(date +%s)
+# 1. stop tylko usługi z tą bazą
+docker stop jellyfin-jellyfin-1
+# STOP: suma inna niż databases.<usługa>.sha256 w meta.json = nie podmieniaj
+sha256sum "$D/db-jellyfin.sqlite"
+# 2. stara baza na bok razem z plikami bocznymi: stary -wal przy nowym pliku uszkodziłby bazę
+for s in "" -wal -shm -journal; do if [ -e "$DB$s" ]; then mv "$DB$s" "$DB$s$OLD"; fi; done
+# 3. kopia z właścicielem i prawami oryginału
+cp "$D/db-jellyfin.sqlite" "$DB" && chown --reference="$DB$OLD" "$DB" && chmod --reference="$DB$OLD" "$DB"
+```
+
+Dalej punkty 4–6 jak dla PostgreSQL, z nazwą tego stosu (`app-deploy` starego commita uruchamia też usługę; plików `.failed-…` nikt nie usuwa bez zgody). Zadanie z prośbą zamyka się dopiero po cofnięciu wersji na `main`, bo zamknięcie kończy wstrzymanie automatu.
+
+| Stos | Kontener | Plik bazy w CT 101 | Zrzut | Poza zrzutem (jest w nocnym `vzdump`) |
+|---|---|---|---|---|
+| `jellyfin` | `jellyfin-jellyfin-1` | `/opt/jellyfin/config/data/jellyfin.db` | `db-jellyfin.sqlite` | reszta `config/` (ustawienia XML, wtyczki) |
+| `navidrome` | `navidrome-navidrome-1` | `/opt/navidrome/data/navidrome.db` | `db-navidrome.sqlite` | reszta `data/` (okładki) |
+| `poczta` | `poczta-webmail` | `/opt/poczta/webmail/db/sqlite.db` | `db-webmail.sqlite` | pliki Roundcube (`webmail/www`) |
+
+W `poczta` kroki 2 i 3 wymagają roota w CT 101 (tor 3), bo plik nie należy do `claude`.
 
 **Odtworzenie próbne** (też za zgodą): do osobnej bazy (`createdb …_restore` i `pg_restore` jak wyżej, przy działającym stosie), porównanie tabel i wierszy z `meta.json`, na koniec `dropdb …_restore`. Produkcja zostaje nietknięta. W Paperlessie dochodzi zgodność z plikami: `files-webserver.tar` rozpakowany do osobnego katalogu i wbudowane `document_sanity_checker` w jednorazowym kontenerze z tą bazą i tym katalogiem. Każdy wpis ma mieć plik z tą samą sumą, a pliki bez wpisu trzeba policzyć. Do Linear trafiają tylko liczby i statusy; potem `restore_tested: {date, issue, version}` w `module.yaml`.
 

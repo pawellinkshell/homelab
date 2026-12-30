@@ -196,7 +196,7 @@ HOM-1990: `migrates` and the databases with `dump: pre_deploy` reach `moduly.jso
 |---|---|---|---|---|
 | `deploy.migrates` | list of compose services | no | services whose new image changes the database: `wdroz.py` dumps before it and never rolls back after it; `[]` = checked, none; no key = not recorded yet | `[app]` |
 | `deploy.rollback` | `files` or `files+dump` | no | what a full rollback needs: only the stack files, or also a database restore | `files+dump` |
-| `deploy.accepted_risk` | mapping | no | a risk the owner accepted for this deploy mode | the fields below |
+| `deploy.accepted_risk` | mapping | no | a risk the owner accepted for this deploy mode | the four fields below |
 | `deploy.accepted_risk.issue` | `HOM-<n>` | yes | where the decision is recorded | `HOM-1984` |
 | `deploy.accepted_risk.scope` | `patch`, `minor` or `major` | yes | highest update level the acceptance covers | `minor` |
 | `deploy.accepted_risk.why` | text | yes | the risk and why it is accepted | `"no dump right before a deploy"` |

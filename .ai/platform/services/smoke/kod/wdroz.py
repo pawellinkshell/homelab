@@ -395,10 +395,6 @@ def leave(stack, why, ev, dump):
     if ev["wynik"] == "brak":
         ev.update(wynik="fail", bledy=[why])
     commit = dump.get("commit") or "nieznany, obrazy są w `meta.json` zrzutu"
-    contract = renowacja.TRYBY[stack]
-    guide = (f"{contract['compose'].split('/kod/')[0]}/deploy/DEPLOY.md"
-             if any(d.get("kind") == "sqlite" for d in contract["dumps"])
-             else ".ai/platform/services/nightly-backup/kod/README.md")
     ask = ("**Dla właściciela**\n\n"
            f"**Co:** zdecyduj, co zrobić z `{stack}` po nieudanym wdrożeniu commita `{ev['sha']}`: {why}. "
            f"Stos został w tym stanie. Przed odtworzeniem bazy nikt nie może uruchomić `app-rollback` ani starego obrazu.\n\n"
@@ -409,7 +405,7 @@ def leave(stack, why, ev, dump):
            f"2. Albo napisz „napraw”: agent poprawi nową wersję na obecnej bazie, bez utraty danych.\n\n"
            f"**Jak sprawdzić:** po naprawie kafelek „Testy działania” na Homepage pokazuje `{stack}` bez ❌.\n\n"
            f"**Co agent zrobi potem:** wykona wybraną drogę (kolejność odtwarzania: "
-           f"`{guide}`), wpisze wynik i zamknie zadanie.")
+           f"`.ai/platform/services/nightly-backup/kod/README.md`), wpisze wynik i zamknie zadanie.")
     try:
         ident, url = renowacja.linear_issue(
             f"{stack}: nieudane wdrożenie po migracji bazy czeka na decyzję właściciela",
