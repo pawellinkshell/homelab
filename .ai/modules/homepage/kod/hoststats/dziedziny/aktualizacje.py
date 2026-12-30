@@ -13,9 +13,9 @@ import time
 import urllib.error
 import urllib.request
 
-from .kopie import VZDUMP, last_seen, read_vzdump
+from .kopie import VZDUMP, read_vzdump
 from .wspolne import (LOCK, MODULE_CONTAINER_TILES, MODULE_CONTAINER_TILES_109, MODULE_PINNED_BY,
-                      MODULE_STACK_NAMES, PANEL_ORIGIN, TIMEOUT, level, names_txt, plural, when)
+                      MODULE_STACK_NAMES, PANEL_ORIGIN, TIMEOUT, db, level, names_txt, plural, when)
 
 
 # --- aktualizacje (HOM-42) -------------------------------------------------------
@@ -26,7 +26,8 @@ REPORT_SOURCES = {"pve": "192.168.51.10", "pbs": "192.168.51.14"}  # host raport
 REPORT_DIR = os.environ.get("HOSTSTATS_REPORTS", "/data/reports")
 REPORT_MAX = 512 * 1024           # B — limit wielkości raportu
 REPORT_STALE = 3 * 3600           # s — raport z pve starszy niż to: ostrzeżenie (timer co godzinę)
-REPORT_MISSED = 2 * 3600          # s — ASUS widziany tyle po swoim ostatnim raporcie: raport nie dociera (HOM-1184)
+REPORT_MISSED = 2 * 3600          # s — ASUS włączony tyle bez raportu (od raportu lub od wybudzenia): raport nie dociera (HOM-1184)
+AWAKE_GAP = 15 * 60              # s — przerwa w próbkach (co 60 s) dzieląca okresy pracy ASUS-a
 WUD_URL = os.environ.get("WUD_URL", "http://192.168.51.12:8190")  # WUD w stosie metryki CT 101 (HOM-367)
 WUD_KRYTYCZNE_URL = os.environ.get("WUD_KRYTYCZNE_URL", "")  # drugi WUD, w CT 109 (HOM-368); pusty = wyłączony
 WUD_INTERVAL = 10 * 60            # s między odczytami WUD
@@ -155,6 +156,21 @@ def n_pkgs(n):
     return f"{n} {plural(n, 'pakiet', 'pakiety', 'pakietów')}"
 
 
+def awake_period(host):
+    """(początek, koniec) ostatniego ciągu próbek hosta bez przerwy ponad AWAKE_GAP; None bez historii."""
+    con = db()
+    rows = [r[0] for r in con.execute("SELECT ts FROM samples WHERE host=? ORDER BY ts DESC LIMIT 1440", (host,))]
+    con.close()
+    if not rows:
+        return None
+    start = rows[0]
+    for ts in rows[1:]:
+        if start - ts > AWAKE_GAP:
+            break
+        start = ts
+    return start, rows[0]
+
+
 def render_host_updates(host, sleeps):
     rep = load_report(host)
     if not rep:
@@ -173,10 +189,11 @@ def render_host_updates(host, sleeps):
         stan += f" · 🔄 restart (nowe jądro {kern.get('newest_installed')})"
     if age > REPORT_STALE and not sleeps:
         stan = f"⚠️ stary raport ({when(rep['ts'])}) · " + stan
-    # Timer: 3 min po starcie, potem co godzinę; ASUS widziany długo po raporcie = kopia skryptu wysyła gdzie indziej.
-    seen = last_seen("asus") if sleeps else None
-    if seen and seen - rep.get("ts", 0) > REPORT_MISSED:
-        stan = f"⚠️ raport nie dotarł mimo włączonego ASUS-a (ostatni {when(rep['ts'])}, ASUS widziany {when(seen)}) · " + stan
+    # Timer: 3 min po starcie (+ do 5 min losowo), potem co godzinę; liczone w ostatnim okresie pracy ASUS-a,
+    # więc świeże wybudzenie z raportem z poprzedniej nocy nie ostrzega.
+    period = awake_period("asus") if sleeps else None
+    if period and period[1] - max(period[0], rep.get("ts", 0)) > REPORT_MISSED:
+        stan = f"⚠️ raport nie dotarł mimo włączonego ASUS-a (ostatni {when(rep['ts'])}, ASUS widziany {when(period[1])}) · " + stan
     out["stan"] = stan
     wersja = [f"{name} {v}" for name, v in (("PVE", vers.get("pve-manager")),
                                              ("PBS", vers.get("proxmox-backup-server"))) if v]
