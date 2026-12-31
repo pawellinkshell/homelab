@@ -8,3 +8,7 @@ Codzienny przegląd otwartych zadań HOM, tylko do odczytu: skrypt stałymi regu
 ```
 
 Testy: `python3 .ai/platform/engine/triaz/kod/test_triaz.py`.
+
+## Wycofanie
+
+`git revert` commita w nowym PR. Po scaleniu następny przebieg w CT 104 bierze poprzednią wersję z `main`. Komentarz z raportem w Linearze zostaje. Działanie po zmianie pokazuje test smoke `triaz`: ostatni zakończony przebieg `linear-triaz` ma najwyżej 16 dni. Powód braku wdrożenia przez `pve-op`: [`deploy-exception.yaml`](../deploy-exception.yaml).

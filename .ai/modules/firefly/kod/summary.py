@@ -30,7 +30,7 @@ NAMES = rf"{NAME}(?:, {NAME}){{0,{NAMES_MAX - 1}}}(?: i \d{{1,2}} inne)?"
 DATE = r"\d\d\.\d\d\.\d{4}"
 DEAD = rf"❌ (?:brak danych|błąd odczytu|dane z {DATE} \d\d:\d\d)"
 ROWS = {
-    "Banki": rf"(?:⚠️ )?\d{{1,2}} pobranych, \d{{1,2}} z błędem(?:: {NAMES})?|{DEAD}",
+    "Banki": rf"(?:⚠️ )?\d{{1,2}} pobranych, \d{{1,2}} z błędem(?:: {NAMES})?|❌ Firefly nie odpowiada|{DEAD}",
     "Nowe transakcje": r"\d{1,4}",
     "Zgody banków": rf"najbliższa wygasa {DATE} \({NAME}\)|⚠️ wygasa {DATE}: {NAMES}|❌ wygasła: {NAMES}|brak dat",
     "Salda": rf"zgodne z bankami|⚠️ do sprawdzenia: {NAMES}|⚠️ nie sprawdzono|nie sprawdzono",
@@ -111,7 +111,7 @@ def consent_row(banks, now):
 def bank_rows(doc, now):
     banks = doc.get("banki") or {}
     failed = [b for b in banks.values() if b.get("wynik") != "ok"]
-    state = dead(doc, BANKS_STALE, now)
+    state = "❌ Firefly nie odpowiada" if doc.get("blad") else dead(doc, BANKS_STALE, now)
     if not state:
         state = f"{len(banks) - len(failed)} pobranych, {len(failed)} z błędem"
         if failed:

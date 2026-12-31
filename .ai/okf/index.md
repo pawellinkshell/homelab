@@ -46,6 +46,7 @@ Generated from the cards' front matter by `.ai/platform/engine/okf/kod/indeks.py
 * [jev](../platform/engine/jev/card.md) - Engine part jev - the command gate hook of every unattended Claude and Codex step in CT 104, the lane 2 judge, and the Jev measurements; routed to card jev-gate.
 * [langfuse](../platform/engine/langfuse/card.md) - Engine part langfuse - the scripts that send agent work to Langfuse and read it back (import, sources, scores, dashboard, cache report, laptop schedule, CT 104 reader), where each one runs and how to check them; facts about the traces stay in the langfuse card.
 * [ledger](../platform/engine/ledger/card.md) - Engine part ledger - the scripts of the factory event ledger (write, read, host import, emit helper), who calls them and how to check them; event facts stay in the event cards.
+* [linear](../platform/engine/linear/card.md) - Engine part linear - everything about our work tracker Linear (team HOM), the client, the plan limit, the automatic archiving and its rules, issues Linear refused, skills for archiving and triage.
 * [merge-guard](../platform/engine/merge-guard/card.md) - Engine part merge-guard - the PR dispatcher and its read-only panel in CT 103: package merge_guard, tests and systemd units; routed to the merge-guard cards.
 * [merge-guard-rundy](../platform/engine/merge-guard-rundy/card.md) - Engine part merge-guard-rundy - root service in CT 103 (port 8091, TOTP) that adds review rounds for a PR; class C, installed and updated from main over HTTPS; routed to card merge-guard-panel.
 * [okf](../platform/engine/okf/card.md) - Engine part okf - the scripts that read, generate and check the OKF cards, service facts, module.yaml contracts and the unit map; the card format itself stays in okf-format.md.
@@ -82,6 +83,9 @@ Generated from the cards' front matter by `.ai/platform/engine/okf/kod/indeks.py
 * [adguard](../infra/compute/adguard/card.md) - Compute unit CT 102 `adguard` on node lenovo (192.168.51.13) - the container of the home network's primary DNS.
 * [bramka](../infra/compute/bramka/card.md) - Compute unit CT 108 `bramka` on node lenovo (192.168.51.25) - sealed container of the agents' read-only gate; no agent account.
 * [docker](../infra/compute/docker/card.md) - Compute unit CT 101 `docker` on node lenovo (192.168.51.12) - the shared Docker container that hosts most app stacks.
+* [gniazdo-101](../infra/compute/gniazdo-101/card.md) - Platform stack `gniazdo-101` in CT 101 - owner of the Docker socket there - three read-only socket proxies (Beszel agent, container statistics, image list) and the Beszel agent.
+* [gniazdo-109](../infra/compute/gniazdo-109/card.md) - Platform stack `gniazdo-109` in CT 109 - owner of the Docker socket there - two read-only socket proxies (Beszel agent, image list) and the Beszel agent.
+* [gniazdo-110](../infra/compute/gniazdo-110/card.md) - Platform stack `gniazdo-110` in CT 110 - owner of the Docker socket there - one read-only socket proxy and the Beszel agent.
 * [krytyczne](../infra/compute/krytyczne/card.md) - Compute unit CT 109 `krytyczne` on node lenovo (192.168.51.26) - Docker host that must survive a CT 101 failure.
 * [pve-control](../infra/compute/pve-control/card.md) - Compute unit pve-control - the Proxmox control plane, not a guest - PVE on `pve`, PBS on `pbs` and the root lanes pve-op and claude-gate.
 * [lenovo](../infra/nodes/lenovo/card.md) - Physical node Lenovo ThinkPad L480 - Proxmox VE host `pve` (192.168.51.10) - hardware, disks, NICs, power and host access.
@@ -96,6 +100,7 @@ Generated from the cards' front matter by `.ai/platform/engine/okf/kod/indeks.py
 * [adguard](../platform/services/adguard/agent/card.md) - CT 102 AdGuard Home (192.168.51.13): primary DNS of the home network; router 192.168.51.1 is the fallback.
 * [glances](../platform/services/glances/agent/card.md) - Glances REST API unit on pve and pbs: temperatures, battery, disks, NIC, live Lenovo charts for Homepage.
 * [krytyczne](../platform/services/krytyczne/agent/card.md) - CT 109 krytyczne: Docker host for the panel, login, vault and WUD, independent of CT 101 (HOM-359).
+* [nvme-lenovo](../platform/services/nvme-lenovo/agent/card.md) - nvme-lenovo on pve: no power saving on the system NVMe, and the kernel log mirrored to the Crucial USB disk so it survives the loss of that disk.
 * [pve-op](../platform/services/pve-op/agent/card.md) - pve-op service card (.ai/platform/services/pve-op/kod on pve): deploy and host-operation events, rules and agent profile; facts stay in OKF card host-access.
 * [pve](../platform/services/pve/agent/card.md) - Lenovo ThinkPad L480 `pve` (192.168.51.10): Proxmox VE host of VM 100 and CT 101–110; agent for host-level changes.
 * [router](../platform/services/router/agent/card.md) - Router ASUS RT-AX89X 192.168.51.1: gateway, DHCP, reservations, fallback DNS; agents read only, the owner changes it.
@@ -182,8 +187,7 @@ Generated from the cards' front matter by `.ai/platform/engine/okf/kod/indeks.py
 * [media](media.md) - Media stack in CT 101 on `/mnt/crucial/media`.
 * [beets](../modules/beets/card.md) - Module beets - the music tagger in CT 101, context media of personal-data; hourly import from an inbox into the music library, essentia sound analysis, music moved aside instead of deleted, deployed by hand after a merge.
 * [filebrowser](../modules/filebrowser/card.md) - Module filebrowser - FileBrowser Quantum in CT 101 on :8090, context media of personal-data; browser uploads of films, music and documents into watched folders, password login plus Pocket ID, deployed automatically except data/config.yaml.
-* [immich](../modules/immich/card.md) - Module immich - the photo and video library (Immich server, machine learning, Valkey, Postgres) in CT 101, context media of personal-data; storage, access, OIDC, duplicates.
-* [immich-power-tools](../modules/immich-power-tools/card.md) - Module immich-power-tools - the owner-only helper web app for bulk Immich work in CT 101 on :8001, context media of personal-data; no agent use, deployed automatically.
+* [immich](../modules/immich/card.md) - Module immich - the photo and video library (Immich server, machine learning, Valkey, Postgres, Power Tools) in CT 101, context media of personal-data; storage, access, OIDC, duplicates.
 * [jellyfin](../modules/jellyfin/card.md) - Module jellyfin - the film server in CT 101 on :8096, context media of personal-data; read-only film library, Intel QSV transcoding, Tailscale `movies`, deployed automatically.
 * [navidrome](../modules/navidrome/card.md) - Module navidrome - the music server in CT 101 on :4533, context media of personal-data; read-only music library with an hourly rescan, Tailscale `music`, optional Last.fm, deployed automatically.
 * [wymiana](../modules/wymiana/card.md) - Module wymiana - second FileBrowser Quantum in CT 101 for file exchange with friends, context media of personal-data; configured as the public instance behind Tailscale Funnel, sees only its own folder, files cleaned after 30 days, deployed automatically except data/config.yaml.

@@ -19,6 +19,8 @@ def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the pro
 
 HERE = Path(__file__).resolve().parent
 HOSTOP = HERE / "hostop.py"
+# HOM-2138: installed next to hostop.py by homelab-repo-sync; in the repo it lives in the orca engine
+WERDYKT = HERE.parents[1] / "platform/engine/orca/kod/werdykt"
 sys.path.insert(0, str(HERE))
 import hostop  # noqa: E402
 
@@ -101,7 +103,7 @@ class CliTest(unittest.TestCase):
         ssh.write_text(FAKE_SSH)
         ssh.chmod(0o755)
         self.env = {**os.environ, "HOSTOP_SSH": str(ssh), "FAKE_LOG": str(self.d / "ssh.log"),
-                    "HOSTOP_JEV_LIB": str(self.d / "no-jev")}
+                    "HOSTOP_JEV_LIB": str(self.d / "no-jev"), "HOSTOP_WERDYKT": str(WERDYKT)}
 
     def write_plan(self, plan):
         (self.d / "host-op-plan.json").write_text(json.dumps(plan))
@@ -110,8 +112,11 @@ class CliTest(unittest.TestCase):
         return subprocess.run([sys.executable, "-I", str(HOSTOP), cmd, str(self.d)],
                               capture_output=True, text=True, env={**self.env, **env})
 
-    def review(self, sha, verdict="pass", name="orca-review.md"):
-        (self.d / name).write_text("Plan: %s\n| P1 | x | PASS | y |\n\nVERDICT: %s\n" % (sha, verdict))
+    def review(self, sha, verdict="pass", name="orca-review.md", failed=()):
+        rows = "".join("| %s | x | %s | y |\n" % (r, "FAIL" if r in failed else "PASS")
+                       for r in ("A1", "P1", "P2", "P3", "P4", "P5"))
+        (self.d / name).write_text("Plan: %s\n| ID | Check | Result | Evidence |\n|--|--|--|--|\n%s\n"
+                                   "VERDICT: %s\n" % (sha, rows, verdict))
 
     def ssh_calls(self):
         p = self.d / "ssh.log"
@@ -164,6 +169,24 @@ class CliTest(unittest.TestCase):
             (self.d / "orca-review.md").unlink(missing_ok=True)
             setup()
             self.assertEqual(self.run_h("execute").returncode, 1)
+        self.assertEqual(self.ssh_calls(), [])
+
+    def test_fail_row_with_pass_last_line_is_refused(self):
+        """HOM-2138 A1: the verdict comes from the matrix rows (werdykt), not the last line."""
+        self.write_plan(GOOD)
+        self.review(hostop.plan_sha(GOOD), failed=("P3",))
+        r = self.run_h("execute")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("row P3 is FAIL", r.stdout)
+        self.assertEqual(self.ssh_calls(), [])
+
+    def test_missing_werdykt_refuses(self):
+        """HOM-2138: no installed werdykt is a refusal, never a fallback to the last line."""
+        self.write_plan(GOOD)
+        self.review(hostop.plan_sha(GOOD))
+        r = self.run_h("execute", HOSTOP_WERDYKT=str(self.d / "no-werdykt"))
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("werdykt", r.stdout)
         self.assertEqual(self.ssh_calls(), [])
 
     def test_plan_edited_after_review_is_refused(self):

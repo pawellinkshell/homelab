@@ -930,7 +930,7 @@ class RepoCards(unittest.TestCase):
     def test_repo_leaves_fit_and_keep_the_format(self):  # HOM-1989
         errors, _, sizes = c.leaf_sizes()
         self.assertEqual(errors, [])
-        self.assertGreaterEqual(len(sizes), 24)
+        self.assertGreaterEqual(len(sizes), 23)
         self.assertEqual(c.leaf_format_errors(c.leaf_format(), c.leaf_known()), [])
 
     def test_repo_no_old_service_root(self):

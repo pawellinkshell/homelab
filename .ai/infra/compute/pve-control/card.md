@@ -6,7 +6,7 @@ description: Compute unit pve-control - the Proxmox control plane, not a guest -
 domain: platform
 code_refs: [.ai/platform/services/pve-op/kod/README.md, .ai/platform/engine/claude-gate/kod/README.md, .ai/orca/host-op/hostop.py]
 docs: [.ai/infra/nodes/lenovo/kod/README.md, .ai/platform/services/pve-op/kod/README.md, .ai/platform/engine/claude-gate/kod/README.md, .ai/infra/nodes/asus/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T21:30:34Z}
+generated: {by: claude-code/homelab, at: 2026-12-30T16:35:39Z}
 stale_after: "2027-03-04"
 ---
 # Compute `pve-control`: Proxmox control plane
@@ -18,7 +18,7 @@ Tier 0 compute unit of [infra](okf:infra): what runs as root on the hypervisors 
 - Proxmox VE + PBS on `pbs` (`192.168.51.14`, PBS GUI `:8007`), on only in the nightly window; no pve-op there. [`.ai/infra/nodes/asus/kod/README.md`; node [asus](okf:infra/nodes/asus)]
 - Lane 1 `pve-op`: `/usr/local/sbin/pve-op` runs as root only the ops of `/etc/pve-op/policy.toml`, called from CT 103 and CT 104 with a forced-command key (account `pve-agent`); `enforce` since 2026-11-11, daily limit, log `/var/log/pve-op.jsonl`; `deploy` installs from `origin/main` only. [`.ai/infra/nodes/lenovo/kod/README.md` „pve-op (host `pve`)”; `.ai/platform/services/pve-op/kod/README.md`]
 - Lane 2/3 `claude-gate` (`192.168.51.10:8765`): judges the agent's root commands on `pve` and `pbs` while the owner's panel toggle is on; decisions in `/var/lib/claude-gate/decisions.jsonl`. [`.ai/infra/nodes/lenovo/kod/README.md` „claude-gate (host `pve`)”; `.ai/platform/engine/claude-gate/kod/README.md`]
-- Host-op (`.ai/orca/host-op/hostop.py`, Orca workflow `host-op`): checks a plan of pve-op ops, requires a review pinned to its hash, then runs each op via `ssh pve-op` from CT 104; agents there cannot run ssh themselves. [`.ai/orca/host-op/hostop.py` docstring]
+- Host-op (`.ai/orca/host-op/hostop.py`, Orca workflow `host-op`): checks a plan of pve-op ops, requires a review pinned to its hash that passes `werdykt` (matrix rows; root-owned copy next to the installed `hostop.py`, missing = refusal, HOM-2138), then runs each op via `ssh pve-op` from CT 104; agents there cannot run ssh themselves. [`.ai/orca/host-op/hostop.py` docstring]
 - Guest lifecycle (create, resize, network, delete) is not in any pipeline: owner over lane 3, with `deploy/<x>/utworz-ct.sh` where one exists. [card [host-access](../../../okf/host-access.md)]
 
 ## Do

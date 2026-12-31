@@ -25,3 +25,5 @@ consumes:
     carrier: file /opt/paperless/stan/terminy.json (ro mount /terminy-stan in odsiew, daily report)
   - name: finance.transaction.matched
     carrier: file /opt/firefly/stan/dokumenty.json (ro mount /finanse-stan in odsiew, report footer and full page)
+  - name: finance.receipts.reconciled
+    carrier: file /opt/firefly/stan/paragony/reconciliation.json (ro mount /finanse-stan in odsiew, one line in the report footer)

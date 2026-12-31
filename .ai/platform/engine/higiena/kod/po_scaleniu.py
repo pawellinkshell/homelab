@@ -14,7 +14,7 @@ Finds three kinds of findings and reports each new one as one Linear issue:
                        verdict for the PR head (registry, else trusted marker; e.g. `recenzja:pass` after a later FAIL), or such a
                        label on a merged PR whose head has no review marker at all
 
-Reads only: GitHub (`gh pr list` and `gh pr view`, never a write call), the Orca run registry
+Reads only: GitHub (`gh pr list`, `gh pr view` and one fixed GraphQL query, never a write call), the Orca run registry
 (`rejestr.runs()`, never start/archive) and the factory event ledger (REVIEW_PASS/FAIL and
 PR_MERGED lines). A queued finding is rechecked before its issue is created. Writes only to Linear (`linear create --key`, one issue
 per finding key, so a later run never duplicates it) and once per ISO week one summary comment
@@ -67,6 +67,7 @@ START = os.environ.get("AUDYT_OD", "2026-12-01T00:00:00Z")
 # same marker as .ai/platform/engine/pr-flow/kod/pr-etykiety (HOM-659): the Orca marker, never the -b second review
 MARKER = re.compile(r"<!-- orca-pr-review run=(\S+) sha=([0-9a-f]+) verdict=(\w+) -->")
 PR_FIELDS = "number,title,url,author,headRefName,headRefOid,mergedAt,labels,comments"
+EDITED_QUERY = "query($id: ID!) { node(id: $id) { ... on IssueComment { lastEditedAt } } }"
 KIND_TITLE = {
     "bez-recenzji": "Scalenie bez PASS recenzji",
     "niewdrozony": "Scalony PR nadal z etykietą do-wdrożenia",
@@ -103,12 +104,13 @@ def markers(pr, sha):
     return out
 
 
-def entries(pr, sha, runs):
+def entries(pr, sha, runs, edit_times=False):
     """Every review verdict for `sha` from both sources: [(time or None, verdict)]. Registry runs
     at `finishedAt` (when the verdict landed); trusted markers at the comment's createdAt, except an
     marker whose run is in the registry or ledger (counted there, with its real time) and an edited
     comment, whose verdict time is unknown (`gh pr list` has no edit time; pr-review edits its
-    marker in place on a later review of the same SHA, post_comment HOM-373): time None."""
+    marker in place on a later review of the same SHA, post_comment HOM-373): time None, or with
+    `edit_times` its last edit (one GitHub read each, HOM-2116)."""
     mine = [r for r in runs or [] if r.get("workflow") == "pr-review"
             and task_ids(r.get("task")) == (sha, pr["number"]) and run_verdict(r)]
     ids = {r.get("id") for r in mine}
@@ -117,7 +119,11 @@ def entries(pr, sha, runs):
     for engine, run_id, verdict, c in markers(pr, sha):
         if run_id in ids:
             continue
-        out.append((None if c.get("includesCreatedEdit") else ts_key(c.get("createdAt")), verdict))
+        if not c.get("includesCreatedEdit"):
+            at = ts_key(c.get("createdAt"))
+        else:
+            at = parse_ts(last_edited(c["id"])) if edit_times and c.get("id") else None
+        out.append((at, verdict))
     return out
 
 
@@ -136,10 +142,10 @@ def timeline(pr, sha, runs):
         + [v for t, v in found if t is None]
 
 
-def newest_verdicts(pr, sha, runs):
+def newest_verdicts(pr, sha, runs, edit_times=False):
     """Verdicts that may be the newest: the last timed one and every one of unknown time. One
     element = the newest verdict is known; several = ambiguous; empty = no review."""
-    found = entries(pr, sha, runs)
+    found = entries(pr, sha, runs, edit_times)
     timed = sorted((e for e in found if e[0] is not None), key=lambda e: e[0])
     return ({timed[-1][1]} if timed else set()) | {v for t, v in found if t is None}
 
@@ -168,19 +174,37 @@ def run_passed(run):
                for s in steps if isinstance(s, dict))
 
 
+_AUTOMERGE = []
+
+
+def report_ok(run):
+    """HOM-2138: a passed run's report passes werdykt, as automerge judges it (report_reason).
+    Ledger records carry no report: their verdict was already published by the old engine."""
+    if run.get("zrodlo") == "dziennik":
+        return True
+    if not _AUTOMERGE:
+        import importlib.machinery
+        import importlib.util
+        loader = importlib.machinery.SourceFileLoader(
+            "automerge_regula", str(ROOT / ".ai/platform/engine/pr-flow/kod/automerge"))
+        mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(mod)
+        _AUTOMERGE.append(mod)
+    return not _AUTOMERGE[0].report_reason(run)
+
+
 def run_verdict(run):
     """'pass'/'fail' of a finished pr-review run from its walk; None if unknown. A review FAIL
     ends the run with status `failed` (walk `verdict.fail->failed`), a PASS with `done`; any other
-    end (e.g. `checks.fail`, still running) is no verdict."""
+    end (e.g. `checks.fail`, still running) is no verdict. A passed walk whose report fails
+    werdykt (a FAIL row under `VERDICT: pass`, HOM-2138) is a fail."""
     status = run.get("status")
     taken = (run.get("graphState") or {}).get("taken") or []
     last = taken[-1] if taken else ""
-    if status == "done" and last.startswith("verdict.pass->"):
-        return "pass"
     if status in ("done", "failed") and last.startswith("verdict.fail->"):
         return "fail"
-    if status == "done" and not taken and run_passed(run):
-        return "pass"
+    if status == "done" and (last.startswith("verdict.pass->") or not taken and run_passed(run)):
+        return "pass" if report_ok(run) else "fail"
     return None
 
 
@@ -192,8 +216,9 @@ def renovate(pr):
 
 
 def passed_before_merge(pr, sha, runs):
-    """A PASS for `sha` recorded at or before the merge: a trusted marker comment created by then
-    and never edited (an edit's time is unknown), or a registry pr-review run finished by then."""
+    """A PASS for `sha` recorded at or before the merge: a trusted marker comment created and last
+    edited by then, or a registry pr-review run finished by then. The edit time costs one GitHub
+    read per comment, so it is asked only when no other source has the PASS (HOM-2115)."""
     merged = parse_ts(pr.get("mergedAt"))
     if not merged:
         return False
@@ -206,6 +231,11 @@ def passed_before_merge(pr, sha, runs):
         if (r.get("workflow") == "pr-review" and task_ids(r.get("task")) == (sha, pr["number"])
                 and run_verdict(r) == "pass" and done and done <= merged):
             return True
+    for _, _, verdict, c in markers(pr, sha):
+        if verdict == "pass" and c.get("includesCreatedEdit") and c.get("id"):
+            edited = parse_ts(last_edited(c["id"]))
+            if edited and edited <= merged:
+                return True
     return False
 
 
@@ -267,13 +297,15 @@ def find_contradicting(prs, runs=()):
             continue
         sha = pr.get("headRefOid") or ""
         newest = newest_verdicts(pr, sha, runs)
+        if len(newest) > 1:   # edit times cost a GitHub read each: asked only when ambiguous
+            newest = newest_verdicts(pr, sha, runs, edit_times=True)
         for label in sorted(have):
             want = label.split(":", 1)[1]
             if newest == {want}:
                 continue
             if not newest and not pr.get("mergedAt"):
                 continue   # open PR pushed after its review: pr-etykiety catches up at the next review
-            # several candidates (an edited marker of unknown time): reported, the owner checks
+            # several candidates (an edited marker with no edit time): reported, the owner checks
             detail = ("etykieta `%s`, ostatni werdykt dla SHA %s: %s"
                       % (label, sha[:12], " albo ".join(sorted(v.upper() for v in newest))
                          if newest else "brak recenzji"))
@@ -337,6 +369,16 @@ def gh_read(*args):
     if r.returncode:
         raise RuntimeError("gh %s: %s" % (" ".join(args[:3]), r.stderr.strip()[:300]))
     return json.loads(r.stdout or "[]")
+
+
+def last_edited(comment_id):
+    """`lastEditedAt` of a PR comment, None if unknown. Fixed GraphQL query, never a mutation:
+    `gh pr list|view` does not give the edit time."""
+    r = subprocess.run([GH, "api", "graphql", "-f", "query=" + EDITED_QUERY, "-f", "id=" + comment_id],
+                       capture_output=True, text=True, timeout=180)
+    if r.returncode:
+        raise RuntimeError("gh api graphql (lastEditedAt): %s" % r.stderr.strip()[:300])
+    return ((json.loads(r.stdout).get("data") or {}).get("node") or {}).get("lastEditedAt")
 
 
 def fetch(now, days):
@@ -525,12 +567,12 @@ def main(argv=None):
     now = dt.datetime.now(dt.timezone.utc)
     try:
         merged, labelled, open_prs = fetch(now, a.dni)
+        lines = ledger_lines()
+        runs, docs_only = review_runs(lines), docs_only_merges(lines)
+        findings = all_findings(merged, labelled, open_prs, runs, now, docs_only)
     except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as e:
         print("po_scaleniu: GitHub unreadable: %s" % e, file=sys.stderr)
         return 3
-    lines = ledger_lines()
-    runs, docs_only = review_runs(lines), docs_only_merges(lines)
-    findings = all_findings(merged, labelled, open_prs, runs, now, docs_only)
     if a.cmd == "skanuj":
         if a.json:
             print(json.dumps(findings, ensure_ascii=False, indent=1))

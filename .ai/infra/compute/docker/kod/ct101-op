@@ -5,21 +5,24 @@ Forced command of the key `claude@ct103-ct101-op` in /home/claude/.ssh/authorize
 
     command="/usr/local/sbin/ct101-op --ssh",from="192.168.51.15",restrict ssh-ed25519 AAAA... claude@ct103-ct101-op
 
-The operation comes from SSH_ORIGINAL_COMMAND (alias `docker-op` in CT 103: `ssh docker-op ps paperless`).
+The operation comes from SSH_ORIGINAL_COMMAND (alias `docker-op` in CT 103: `ssh docker-op ps <stos>`).
 It runs as `claude` (group docker, as the old `ssh docker` did); no sudo is needed. The file is
-root-owned (installed by `pve-op deploy ct101-op`), so the agent cannot widen the list. Nothing here
+root-owned (installed by `pve-op deploy docker`), so the agent cannot widen the list. The module part
+of the list comes from the `host_ops` of the module contracts, generated in the repo into moduly.json and
+installed root-owned next to this file (HOM-2123); nothing else is read to decide what is allowed. Nothing here
 starts a shell, and no argument reaches docker unchecked: names, paths and ids match fixed patterns
 or fixed lists. Every call goes to syslog (`journalctl -t ct101-op`).
 
 Operations:
   help                          this list
-  czytaj <plik>                 a log from the READ list below; empty output when it does not exist
+  czytaj <plik>                 a log from READ or the module list; empty output when it does not exist
   ps <stos>                     containers of compose project <stos>: "name<TAB>status" per line
   inspect <kontener>            name, image, state, compose labels as JSON (never Env, mounts or
                                 the healthcheck log)
   logs <kontener> [<minuty>]    last 200 lines, or the last <minuty> minutes (1..1440)
-  sonda <stos>                  the fixed working-test of a stack: its own /opt/<stos>/<stos>_probe.py run
-                                in its webserver container (poczta: Dovecot sees INBOX, code here);
+  sonda <stos>                  the fixed working-test of a stack: a probe kind of the module list
+                                (dovecot: the mailbox list of the first user), else its own
+                                /opt/<stos>/<stos>_probe.py run in its webserver container;
                                 the probe code is never in the call
   df                            use% and free space of /
   obrazy                        JSON {"used": [image ids of all containers], "images": [Id, RepoTags,
@@ -37,20 +40,15 @@ import syslog
 
 APPS = "/opt"
 TIMEOUT = 600
-# Fixed logs the timers read (zdarzenia-hostow, glos-przejecia, claude-usage, langfuse-zrodla).
-READ = (
-    "/mnt/crucial/zrzuty-stan/kopia-zdarzenia.jsonl",
-    "/opt/pytania/stan/przejecia.jsonl",
-    "/opt/paperless/stan/claude-koszty.jsonl",
-    "/opt/poczta/stan/claude-koszty.jsonl",
-    "/opt/pytania/stan/claude-koszty.jsonl",
-)
+# The one log that belongs to no module (nightly backup events); module logs come from MODULES.
+READ = ("/mnt/crucial/zrzuty-stan/kopia-zdarzenia.jsonl",)
+MODULES = "/usr/local/lib/ct101-op/moduly.json"  # root-owned, from module_contracts.py --write
 NAME = re.compile(r"[a-z0-9][a-z0-9_.-]{0,62}")
 IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}")
 IMAGE_TAG = re.compile(r"[a-z0-9][a-z0-9._/-]{0,199}(:[0-9]{1,5})?[a-z0-9._/-]*:[A-Za-z0-9_][A-Za-z0-9._-]{0,127}")
 MAX_REFS = 50
 WEEK_H = 7 * 24
-POCZTA_PASSWD = "/opt/poczta/webmail/sekrety/webmail.passwd"
+MODULE_PATH = re.compile(r"/opt/[a-z0-9][a-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)+")
 
 
 class Deny(Exception):
@@ -77,9 +75,23 @@ def name(arg, what):
     return arg
 
 
+def modules():
+    """The module list; none when missing or broken, so a bad file allows less, never more."""
+    try:
+        with open(MODULES, encoding="utf-8") as f:
+            data = json.load(f)
+        files, probes = data["files"], data["probes"]
+        ok = all(isinstance(p, str) and MODULE_PATH.fullmatch(p) for p in files) and all(
+            NAME.fullmatch(s) and isinstance(p, dict) and MODULE_PATH.fullmatch(p["users"]) and NAME.fullmatch(p["container"])
+            for s, p in probes.items())
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        ok = False
+    return (files, probes) if ok else ([], {})
+
+
 def op_czytaj(args):
-    if len(args) != 1 or args[0] not in READ:
-        raise Deny("czytaj: one path from the READ list (ct101-op help)")
+    if len(args) != 1 or args[0] not in (*READ, *modules()[0]):
+        raise Deny("czytaj: one path from the list (ct101-op help)")
     try:
         with open(args[0], encoding="utf-8", errors="replace") as f:
             for line in f:
@@ -138,13 +150,16 @@ def op_sonda(args):
     if len(args) != 1:
         raise Deny("sonda <stos>")
     stack = name(args[0], "stack")
-    if stack == "poczta":
-        with open(POCZTA_PASSWD, encoding="utf-8") as f:
+    probe = modules()[1].get(stack)
+    if probe and probe.get("kind") == "dovecot":
+        with open(probe["users"], encoding="utf-8") as f:  # only the user name before ":" is used
             user = (f.readline().split(":", 1)[0]).strip()
         if not NAME.fullmatch(user.replace("@", ".")):
             print("brak użytkownika webmaila", file=sys.stderr)
             return 1
-        return run(["docker", "exec", "poczta-dovecot", "doveadm", "mailbox", "list", "-u", user])
+        return run(["docker", "exec", probe["container"], "doveadm", "mailbox", "list", "-u", user])
+    if probe:
+        raise Deny(f"sonda: unknown probe kind for {stack[:40]!r}")
     # The stack ships its probe with app-deploy (HOM-2005); the caller picks neither path nor container.
     # shortcut: always the `webserver` service, let the stack name it when a second one ships a probe
     try:

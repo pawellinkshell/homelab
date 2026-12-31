@@ -50,12 +50,20 @@ elif a[0] == "api":
     if os.environ.get("FAKE_STATUS_403"): print("HTTP 403", file=sys.stderr); sys.exit(1)
 else: sys.exit(9)
 """
+# HOM-805: werdykt passes a report with every row of either review all PASS
+ROWS = "R1 R2 R3 R4 R5 R6 R7 R8 C1 C2 C3 C4 K1 K2 K3 B1 B2 B3 B4 B5".split()
+
+
+def pass_report(sha=SHA):
+    return ("PR: #87\nHead: %s\n| # | Criterion | Result | Evidence |\n|---|---|---|---|\n| A1 | x | PASS | f:1 |\n"
+            % sha + "".join("| %s | x | PASS | f:1 |\n" % r for r in ROWS) + "VERDICT: pass")
+
+
 def run_rec(status="done", verdict="done"):
     return [{"id": "run1-0000", "workflow": "pr-review", "status": status, "costUsd": 0.4,
              "task": "PR: #87\nHead: %s\nBase: origin/main\n\n## PR body\nCloses HOM-86\n" % SHA,
-             "steps": [{"id": "review", "status": "done", "outputs": {"runner": "claude", "summary":
-                        "PR: #87\nHead: %s\n| A1 | x | PASS | f:1 |\nVERDICT: pass" % SHA}},
-                       {"id": "verdict", "status": verdict}]}]
+             "steps": [{"id": "review", "status": "done", "outputs": {"runner": "claude", "summary": pass_report()}},
+                       {"id": "verdict", "status": verdict, "outputs": {"output": pass_report()}}]}]
 
 
 OLD = "b" * 40
@@ -75,7 +83,9 @@ def pr_review_module():
 def prior(i, sha, verdict="failed", pr=87, status="failed", api_pr=True):
     r = {"id": "old%d-0000" % i, "workflow": "pr-review", "status": status,
          "createdAt": "2026-11-13T0%d:00:00Z" % i, "task": "PR: #%d\nHead: %s\nBase: origin/main\n" % (pr, sha),
-         "steps": [{"id": "review", "status": "done"}, {"id": "verdict", "status": verdict}],
+         "steps": [{"id": "review", "status": "done"},
+                   {"id": "verdict", "status": verdict,
+                    "outputs": {"output": pass_report(sha) if status == "done" else FAIL_OUT}}],
          "graphState": {"outputs": {"verdict": {"output": FAIL_OUT}}}}
     if api_pr:
         r["prNumber"] = pr
@@ -591,7 +601,7 @@ class PrReviewTest(unittest.TestCase):
         pr = json.loads((self.tmp / "pr.json").read_text())
         pr["body"] += ("\n\n## Weryfikacja\n\n* A1: `python3 t.py` OK\n\n## Delta karty\n"
                        "- `.ai/okf/orca.md`: Zmienione: opis\n")
-        pr["files"] += [{"path": "deploy/homepage/compose.yaml"}, {"path": ".ai/okf/orca.md"}]
+        pr["files"] += [{"path": ".ai/modules/homepage/kod/docker-compose.yml"}, {"path": ".ai/okf/orca.md"}]
         (self.tmp / "pr.json").write_text(json.dumps(pr))
         card = (PR_REVIEW.parents[5] / ".ai/okf/orca.md").read_text().split("\n")
         at = next(n for n, line in enumerate(card, 1) if line.startswith("domain:"))
@@ -646,15 +656,19 @@ class PrReviewTest(unittest.TestCase):
         self.assertNotIn("E: card delta missing", header)
 
     def test_rename_source_with_a_space_stays_one_path(self):
-        # Review B (#1020, round 10): split on whitespace made `config.md` + `old.yml` of one path.
+        # Review B (#1020, round 10): split on whitespace made two paths of one. The second half
+        # here is an installed file, so a split would ask for its deploy (HOM-2038).
         self.env["PR_REVIEW_DOWODY"] = str(PR_REVIEW.with_name("kryteria-dowody"))
         pr = json.loads((self.tmp / "pr.json").read_text())
         pr["files"].append({"path": "docs/moved.md"})
         (self.tmp / "pr.json").write_text(json.dumps(pr))
-        (self.tmp / "renames").write_text(json.dumps("deploy/homepage/config.md old.yml") + "\n")
+        (self.tmp / "renames").write_text(
+            json.dumps(".ai/okf/orca.md") + "\n" +
+            json.dumps("docs/old .ai/modules/homepage/kod/docker-compose.yml") + "\n")
         self.start()
         header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
-        self.assertIn("E: deploy command missing: PR changes stack homepage", header)
+        self.assertIn("E: card delta missing", header)  # the sources did arrive
+        self.assertNotIn("E: deploy command missing", header)
 
     def test_evidence_rows_kept_when_diff_times_out(self):
         # Review B B3: a failing optional input (here the diff fetch hangs) keeps the other E rows.
@@ -1267,13 +1281,15 @@ FAKE_ENGINE = r"""import json, os, sys
 a = sys.argv[1:]
 task = a[a.index("--task") + 1]
 end = os.environ.get("FAKE_ORCA_END", "pass")
-answer = "PR: #87\nHead: %s\n| A1 | x | PASS | f:1 |\nVERDICT: %s" % ("a" * 40, end)
+answer = ("PR: #87\nHead: %s\n| # | Result | Evidence |\n|---|---|---|\n" % ("a" * 40) + "".join(
+    "| %s | PASS | f:1 |\n" % r for r in "A1 R1 R2 R3 R4 R5 R6 R7 R8 C1 C2 C3 C4 K1 K2 K3 B1 B2 B3 B4 B5".split())
+    + "VERDICT: %s" % end)
 run = {"id": "0123456789ab", "workflow": a[a.index("--workflow") + 1], "status": "done" if end == "pass" else "failed",
        "task": task, "pr": int(a[a.index("--pr") + 1]), "title": a[a.index("--title") + 1],
        "createdAt": "2026-11-27T00:00:00Z", "costUsd": 0.7,
        "steps": [{"id": "checkout", "status": "done", "outputs": {"output": ""}},
                  {"id": "review-opus", "status": "done", "outputs": {"runner": "claude", "summary": answer}},
-                 {"id": "verdict", "status": "done", "outputs": {"output": "", "exitCode": 0 if end == "pass" else 1}}],
+                 {"id": "verdict", "status": "done", "outputs": {"output": answer, "exitCode": 0 if end == "pass" else 1}}],
        "graphState": {"taken": ["review-opus.done->verdict", "verdict.%s->%s" % (end, "ok" if end == "pass" else "failed")]}}
 open(os.path.join(os.environ["ORCA_RUNS_DIR"], "0123456789ab.json"), "w").write(json.dumps(run))
 open(os.environ["FAKE_DIR"] + "/engine_args.json", "w").write(json.dumps(a))
@@ -1291,7 +1307,9 @@ def orca_run(i, sha, status="failed", summary="VERDICT: fail", workflow="pr-revi
             "createdAt": "2026-11-13T1%d:00:00Z" % i, "costUsd": 0.5,
             "task": "PR: #87\nHead: %s\nBase: origin/main\n" % sha,
             "steps": [{"id": "review-opus", "status": "failed" if limit else "done",
-                       "outputs": {"runner": "claude", "summary": summary}}],
+                       "outputs": {"runner": "claude", "summary": summary}}]
+            + ([] if limit else [{"id": "verdict", "status": "done" if status == "done" else "failed",
+                                  "outputs": {"output": summary}}]),
             "graphState": {"taken": ["review-opus.failed->failed"] if limit
                            else ["review-opus.done->verdict", "verdict.fail->failed"]}}
 
@@ -1315,13 +1333,34 @@ class OrcaReviewTest(unittest.TestCase):
         [z] = ledger(self.tmp / "zdarzenia.jsonl")
         self.assertEqual((z["type"], z["data"]["silnik"]), ("REVIEW_PASS", "orca"))
 
+    def test_a3_verdict_step_fail_on_a_pass_report_names_werdykt_reason(self):
+        """HOM-805 A3: the verdict step failed a report that ends `VERDICT: pass` but lacks C4; the
+        comment is a FAIL that names werdykt's reason. A report that says FAIL itself gets no line."""
+        lacks = pass_report().replace("| C4 | x | PASS | f:1 |\n", "")
+        self.assertNotEqual(lacks, pass_report())
+        for summary, line in ((lacks, "> werdykt: missing rows: C4 (HOM-805)"),
+                              (pass_report().replace("VERDICT: pass", "VERDICT: fail"), None)):
+            with self.subTest(line):
+                run = orca_run(1, SHA, status="failed", summary=summary)
+                self.put([run])
+                r = self.run_pr("--result", run["id"])
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                comment = (self.tmp / "comment").read_text()
+                self.assertIn("Recenzja Orca: FAIL**", comment)
+                if line:
+                    self.assertIn(line, comment)
+                else:
+                    self.assertNotIn("(HOM-805)", comment)
+
     def test_match_in_review_withholds_text_and_keeps_verdict(self):
         """HOM-2029: header, verdict marker and status stay public; the text and its value do not."""
         value = "1 234,56 zł"
         for verdict, rc in (("fail", 1), ("pass", 0)):
             with self.subTest(verdict):
                 run = orca_run(1, SHA, status="failed" if rc else "done",
-                               summary="| C1 | x | %s | f:1 %s |\nVERDICT: %s" % (verdict.upper(), value, verdict))
+                               summary="| # | Criterion | Result | Evidence |\n|---|---|---|---|\n| C1 | x | %s | f:1 %s |\n%s"
+                               "VERDICT: %s" % (verdict.upper(), value, "".join(
+                                   "| %s | x | PASS | f:1 |\n" % k for k in ["A1"] + ROWS if k != "C1"), verdict))
                 if rc == 0:
                     run["graphState"]["taken"][-1] = "verdict.pass->ok"
                 self.put([run])
@@ -1330,7 +1369,7 @@ class OrcaReviewTest(unittest.TestCase):
                 comment = (self.tmp / "comment").read_text()
                 self.assertNotIn(value, comment + (self.tmp / "statuses").read_text())
                 self.assertIn("Recenzja Orca: %s**" % verdict.upper(), comment)
-                self.assertIn("Treść wstrzymana (HOM-2029): kwota (wiersz 3)", comment)
+                self.assertIn("Treść wstrzymana (HOM-2029): kwota (wiersz 5)", comment)  # HOM-805: two lines of matrix header above
                 marker = "<!-- orca-pr-review run=%s sha=%s verdict=%s -->" % (run["id"], SHA, verdict)
                 self.assertTrue(comment.rstrip("\n").endswith(marker), comment[-200:])
                 self.assertIn(value, r.stdout)  # the whole text stays with the caller
@@ -1369,7 +1408,7 @@ class OrcaReviewTest(unittest.TestCase):
     def test_orca_merge_only_head_not_counted(self):
         """HOM-1068 A1/A3: the same rule for Orca runs."""
         s, repo = merge_repo(self.tmp)
-        ok = orca_run(5, s["X"], status="done", summary="VERDICT: pass")
+        ok = orca_run(5, s["X"], status="done", summary=pass_report(s["X"]))
         ok["graphState"]["taken"][-1] = "verdict.pass->ok"
         self.put([orca_run(i, "%d" % i * 40) for i in range(1, 5)] + [ok])
         self.env["PR_REVIEW_REPO"] = repo
@@ -1890,6 +1929,82 @@ class VerdictRuleTest(unittest.TestCase):
         run = {"workflow": mod.WORKFLOW, "status": "done",
                "graphState": {"taken": ["verdict.pass->end"]}}
         self.assertEqual((mod.verdict_of(run), seen), ("fail", [run]))
+
+    def test_a3_pr_review_judges_the_report_with_automerge_werdykt(self):
+        """HOM-805 A3: pr-review's verdict is automerge's: a passed walk whose report has a FAIL
+        row is a FAIL (the comment names werdykt's reason); a failed walk stays FAIL."""
+        mod = pr_review_module()
+        def run(i, text, walk="verdict.pass->ok", status="done"):
+            return {"id": "w%d" % i, "workflow": mod.WORKFLOW, "status": status, "graphState": {"taken": [walk]},
+                    "steps": [{"id": "verdict", "status": "done", "outputs": {"output": text}}]}
+        self.assertEqual(mod.verdict_of(run(1, pass_report())), "pass")
+        bad = run(2, pass_report().replace("| C4 | x | PASS |", "| C4 | x | FAIL |"))
+        self.assertEqual(mod.verdict_of(bad), "fail")
+        self.assertEqual(mod.report_reason(bad), mod.automerge().report_reason(bad))
+        self.assertIn("row C4 is FAIL", mod.report_reason(bad))
+        self.assertEqual(mod.verdict_of(run(3, pass_report(), "verdict.fail->failed", "failed")), "fail")
+
+
+class TaskFileTest(unittest.TestCase):
+    """HOM-1614 A2: `checkout` saves the reviewer's whole prompt as a file, and the prompt names it."""
+
+    WF = PR_REVIEW.parents[5] / ".ai/orca/workflows/pr-review.yaml"
+    TASK = ("PR: #87\nHead: %s\nBase: main\nV: docs | V-row-text\nK: card.md | K-row-text\n\n"
+            "## Kryteria akceptacji\n\n* A1: criterion-text\n" % SHA)
+
+    def setUp(self):
+        try:
+            import yaml  # noqa: F401
+        except ImportError:
+            self.skipTest("PyYAML missing")
+        sys.path.insert(0, str(PR_REVIEW.parents[5] / ".ai/platform/engine/orca/kod"))
+        import silnik
+        self.silnik = silnik
+        self.nodes = {n["id"]: n for n in silnik.load_workflow(str(self.WF))["nodes"]}
+
+    def git(self, *args, cwd):
+        subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
+
+    def run_checkout(self, glowa):
+        tmp = Path(_mkdtemp())
+        origin, work = tmp / "origin", tmp / "work"
+        stub = origin / ".ai/platform/engine/orca/kod/glowa-pr"
+        stub.parent.mkdir(parents=True)
+        stub.write_text(glowa)
+        self.git("init", "-q", "-b", "main", str(origin), cwd=tmp)
+        self.git("add", ".", cwd=origin)
+        self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base", cwd=origin)
+        self.git("clone", "-q", str(origin), str(work), cwd=tmp)
+        runfile = tmp / "run.json"
+        runfile.write_text(json.dumps({"task": self.TASK, "workflowText": self.WF.read_text(encoding="utf-8")}))
+        rc, out = self.silnik.sh(["bash", "-c", self.nodes["checkout"]["command"]], cwd=str(work),
+                                 env=dict(os.environ, ORCA_BASE="main", ORCA_RUN_FILE=str(runfile)))
+        return rc, out, work / ".git" / "orca-zadanie.md"
+
+    def test_checkout_writes_the_rendered_prompt(self):
+        rc, out, f = self.run_checkout("import sys\nsys.exit(0)\n")
+        self.assertEqual(rc, 0, out)
+        text = f.read_text(encoding="utf-8")
+        for part in ("R1 README.md files in Polish", "C1 correctness", "V: docs | V-row-text",
+                     "K: card.md | K-row-text", "A1: criterion-text", "Head: %s" % SHA):
+            self.assertIn(part, text)
+        self.assertNotIn("{{task}}", text)
+        # What the engine sends the reviewer: a new placeholder in the prompt must reach the file too.
+        engine = self.silnik.Engine.__new__(self.silnik.Engine)
+        engine.run = {"id": "r1", "base": "main", "task": self.TASK}
+        self.assertEqual(text, engine.render(self.nodes["review-opus"]["prompt"]))
+
+    def test_failed_checkout_still_fails_the_node(self):
+        rc, out, f = self.run_checkout("import sys\nsys.exit(1)\n")
+        self.assertNotEqual(rc, 0, out)
+
+    def test_prompt_points_to_the_file_in_chunks(self):
+        prompt = " ".join(self.nodes["review-opus"]["prompt"].split())
+        gd = '"$(git rev-parse --git-dir)/orca-zadanie.md"'
+        self.assertIn("wc -c %s" % gd, prompt)
+        self.assertIn("head -c 12000 %s" % gd, prompt)
+        self.assertIn("tail -c +12001 %s | head -c 12000" % gd, prompt)
+        self.assertIn("never your session transcript", prompt)
 
 
 if __name__ == "__main__":

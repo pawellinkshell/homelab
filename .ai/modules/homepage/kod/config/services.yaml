@@ -99,7 +99,7 @@
         description: "Pliki dla znajomych · linki z hasłem i terminem · publiczna przez Tailscale Funnel · pliki znikają po 30 dniach · login: admin"
         lan: brak
         tailscale: wymiana.tail5ef6d5.ts.net
-        siteMonitor: http://192.168.51.12:8180/zdrowie/wymiana?uslugi=filebrowser,tailscale
+        siteMonitor: http://192.168.51.12:8180/zdrowie/wymiana?uslugi=pliki,tailscale
 
 - Porządek w muzyce:
     - beets:
@@ -197,14 +197,10 @@
     - Paperless-ngx:
         icon: paperless-ngx.png
         href: http://192.168.51.12:8000
-        description: "Dokumenty · login: admin"
+        description: "Dokumenty · login: admin · liczba dokumentów w archiwum jest w kafelku „Stan modułów”"
         lan: 192.168.51.12:8000
         tailscale: docs.tail5ef6d5.ts.net
         siteMonitor: http://192.168.51.12:8000
-        widget:
-          type: paperlessngx
-          url: http://192.168.51.12:8000
-          key: "{{HOMEPAGE_VAR_PAPERLESS_TOKEN}}"
     - Terminy z dokumentów:
         icon: mdi-calendar-alert
         href: http://192.168.51.12:8000/view/1
@@ -259,19 +255,7 @@
     - Pobieranie danych zdrowotnych:
         icon: mdi-heart-pulse
         href: https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/zdrowie/kod/README.md
-        description: Codziennie 06:30 · surowe archiwum na Crucialu, wykresy w Grafanie · tylko czasy pobrań, bez wartości
-        widget:
-          type: customapi
-          url: http://hoststats:8080/api/zdrowie
-          refreshInterval: 300000
-          display: list
-          mappings:
-            - field: stan
-              label: Pobieranie
-            - field: zrodla
-              label: Ostatnio OK
-            - field: wykresy
-              label: Wykresy
+        description: "Codziennie 06:30 · surowe archiwum na Crucialu, wykresy w Grafanie · czasy pobrań są w kafelku „Stan modułów”, bez wartości"
 
 - Hosty:
     - Lenovo PVE:
@@ -377,7 +361,7 @@
     - AdGuard Home:
         icon: adguard-home.png
         href: http://192.168.51.13
-        description: "CT 102 · DNS · 192.168.51.13 · login: admin"
+        description: "CT 102 · DNS · 192.168.51.13 · login: pawel.linkshell"
         lan: 192.168.51.13:80
         tailscale: trasa
         siteMonitor: http://192.168.51.13/

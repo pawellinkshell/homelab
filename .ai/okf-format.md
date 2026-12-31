@@ -1,7 +1,7 @@
 ---
 type: Guide
 description: Format of the homelab OKF knowledge cards (OKF v0.3) and the local modular-monolith extensions.
-generated: {by: claude-code/homelab, at: 2026-12-23T17:43:57Z}
+generated: {by: claude-code/homelab, at: 2026-12-31T00:02:03Z}
 ---
 # OKF cards: format (HOM-179, HOM-185, HOM-450, HOM-451, HOM-455)
 
@@ -106,7 +106,7 @@ Tiers (a lower tier never depends on a higher one):
 | Tier | Directories | Holds |
 |---|---|---|
 | 0 | `.ai/infra/`, `.ai/platform/` | hosts and network (`infra/nodes/<n>`, `infra/compute/<id>`); shared platform services, engine, policies, decisions |
-| 1 | `.ai/domains/<d>/` | one domain: glossary, contexts, `wiring.yaml` (its modules; which module produces and consumes which event) |
+| 1 | `.ai/domains/<d>/` | one domain: glossary, contexts, `wiring.yaml` (its modules; which module produces and consumes which event; bindings of its modules). Next to the domains: `.ai/domains/wiring.yaml` (bindings across domains) and the generated `_spiecie/` ([offers and needs](#offers-needs-and-bindings-hom-2145)) |
 | 2 | `.ai/modules/<m>/` | one module (an app or service) |
 
 Exemption: flow cards in `.ai/platform/flows/` are navigation maps; they may name tier-1 and tier-2 cards as steps through `okf:` refs. No other tier-0 card may.
@@ -116,6 +116,7 @@ Module file roles (`.ai/modules/<m>/`):
 | File | Written by | Role |
 |---|---|---|
 | `card.md` | hand | OKF card (format above, at most 60 lines): contract and routing; `code_refs: [deploy/<x>/**]` points at the code (no second `manifest.json`) |
+| `deploy-exception.yaml` | hand, only for a unit pve-op does not deploy | the reason, the smoke check or why there is none, the rollback doc; see deploy-exception.yaml below |
 | `generated.md` | generator only | computed facts; never edit by hand |
 | `agent/AGENT.md` | hand, only with an own agent | instructions of a module that has tasks the shared caretaker cannot do (firefly, homeassistant, paperless, poczta, zdrowie); every other module has no such file and lists `.ai/platform/standards/agent-factory/CARETAKER.md` first in `context` of its `agent.yaml` (HOM-2003). Form: `type: Agent`, `description`, H2 `Role`, `Steps`, `Escalate`; prohibitions stay in `agent.yaml` `never`. `check_okf.py` checks the form; files not yet converted are in `.ai/platform/engine/checks/kod/leaf_known.json`, which only shrinks (HOM-1989) |
 | `agent/agent.yaml` | hand | engine-neutral contract (`model`, `context`, `reference`, `write_paths`, …), the platform contract read by `.ai/platform/engine/handoff/kod/kontekst`, `.ai/platform/engine/pr-flow/kod/affected-paths` and the hooks `macierz-akcji`, `straznik-odczytu`. **Reading order (HOM-928, HOM-1794):** `.ai/modules/<m>/agent/`, then `.ai/platform/engine/`, `.ai/infra/compute/`, `.ai/platform/services/`; the first found wins, with its `invariants.yaml` |
@@ -140,9 +141,9 @@ No `SOUL.md` (D7: that is the Orca chat bot persona). Never name a file `AGENTS.
 
 Specification (HOM-1015, T5 of HOM-867). `.ai/platform/engine/okf/kod/module_contracts.py` reads and validates every `module.yaml` on every change (called by `service_facts.py`, HOM-1023); `test_module_contracts.py` holds its values equal to the runners' lists and fails when an owner that may carry the file is named by a runner and lacks it (HOM-1024). The smoke runner (HOM-1027), the nightly backup (HOM-1031) and hoststats (HOM-1039) have switched: `module_contracts.py --write` generates the `moduly.json` of the first two and the marked block of `.ai/modules/homepage/kod/hoststats/dziedziny/wspolne.py` (`MODULE_*`; `aktualizacje.py` and `kopie.py` keep only `RUNNER_*` entries no owner can hold; `hoststats.update_tile` works only for a stack in CT 101 or 109). A `backup.dump` works only for a stack in CT 101; `before: a-b` is the function `before_a_b` of `immich-pbs-backup`. Until a runner's T5 PR merges, that runner keeps its own lists. Line numbers below show where each value lived at commit `e5e0d93`.
 
-**Owner.** `module.yaml` sits next to the card of a module (`.ai/modules/<m>/`) or of a platform service (`.ai/platform/services/<s>/`). Its stack `<x>` is the one folder `deploy/<x>/` in the card's `code_refs`, and `<x>/manifest.json` must exist. An owner without a `deploy/<x>/**` ref may carry only `smoke` (stack = folder name of the owner). An owner with several deploy folders (`updates`) or a folder without a manifest (`vaultwarden`) gets no `module.yaml`.
+**Owner.** `module.yaml` sits next to the card of a module (`.ai/modules/<m>/`) or of a platform service (`.ai/platform/services/<s>/`). Its stack `<x>` is the one folder `deploy/<x>/` in the card's `code_refs`, and `<x>/manifest.json` must exist. An owner without a `deploy/<x>/**` ref may carry only `smoke` (stack = folder name of the owner), `provides`, `needs` and `panel`. An owner with several deploy folders (`updates`) or a folder without a manifest (`vaultwarden`) gets no `module.yaml`.
 
-**Only what nothing else holds.** Never repeat `ct` or `targets` and file lists (`manifest.json`; `host_ops.target` is the one exception, a need checked in HOM-1987), the host address (compute card of `ct`), container names, ports published and bind mounts (compose; a check names the one port it probes, and `state` names host folders because only it says who owns them), or tile names and links (`.ai/modules/homepage/kod/config/services.yaml`). `LXC_TILES` (`.ai/modules/homepage/kod/hoststats/hoststats.py:78`) is per CT, not per stack, and is not part of this file. Data only: no commands or code. `custom` and `before` name a function or step that the runner defines. Never name another module (Invariant 1). An unknown key or value is an error.
+**Only what nothing else holds.** Never repeat `ct` or `targets` and file lists (`manifest.json`; `host_ops.target` is the one exception, a need checked in HOM-1987), the host address (compute card of `ct`), container names, ports published and bind mounts (compose; a check names the one port it probes, a `url` offer the one port it serves, and `state` names host folders because only it says who owns them), or tile names and links (`.ai/modules/homepage/kod/config/services.yaml`). `LXC_TILES` (`.ai/modules/homepage/kod/hoststats/hoststats.py:78`) is per CT, not per stack, and is not part of this file. Data only: no commands or code, except the `command` of a `job` offer. `custom` and `before` name a function or step that the runner defines. Never name another module (Invariant 1). An unknown key or value is an error.
 
 | Key | Meaning | Source today |
 |---|---|---|
@@ -189,7 +190,7 @@ state:
 
 #### Risk, state, publishing and host commands (HOM-1986)
 
-HOM-1990: `migrates` and the databases with `dump: pre_deploy` reach `moduly.json` of smoke, where `wdroz.py` acts on them; `published.py` of metryki writes `publish` and `tile` into the generated block of `stan.py`; `check_isolation.py` reads `state.owns` and compares `host_ops` with pve-op and `policy.toml`; the remaining fields are read only by the validator. A non-empty `migrates` needs at least one database with `dump: pre_deploy`, `rollback: files+dump`, a stack in CT 101, and `mode: manual` until each of those databases has `restore_tested`. The one exception is `accepted_risk` (it replaces the proof, never the dump), and it does not count for firefly and paperless: the owner wants a real restore there (HOM-1991). `databases: []` of `immich-power-tools` was never checked in its container: read it as unknown, not as none. Each section is optional, only for an owner with a stack; inside a section „yes” means required. An unknown key or bad value stops the generator with the file and field name.
+HOM-1990: `migrates` and the databases with `dump: pre_deploy` reach `moduly.json` of smoke, where `wdroz.py` acts on them; `published.py` of metryki writes `publish` and `tile` into the generated block of `stan.py`; `check_isolation.py` reads `state.owns` and compares `host_ops` with pve-op and `policy.toml` (it also reads `panel.tailnet` and `provides`, HOM-2147); the remaining fields are read only by the validator. A non-empty `migrates` needs at least one database with `dump: pre_deploy`, `rollback: files+dump`, a stack in CT 101, and `mode: manual` until each of those databases has `restore_tested`. The one exception is `accepted_risk` (it replaces the proof, never the dump), and it does not count for firefly and paperless: the owner wants a real restore there (HOM-1991). `databases` of `immich` does not cover its Power Tools container, which was never checked: read that as unknown, not as none. Each section is optional, only for an owner with a stack; inside a section „yes” means required. An unknown key or bad value stops the generator with the file and field name.
 
 | Field | Type | Required | Meaning | Example |
 |---|---|---|---|---|
@@ -221,6 +222,8 @@ HOM-1990: `migrates` and the databases with `dump: pre_deploy` reach `moduly.jso
 | `host_ops.read` | non-empty list of `pve-op` commands | no | commands that change nothing | `[status, logs, app-diff]` |
 | `host_ops.write` | non-empty list of `pve-op` commands | no | commands the agent may run alone; `app-rollback` restores **files only** | `[app-deploy, app-rollback]` |
 | `host_ops.owner_consent` | non-empty list of `pve-op` commands | no | commands that need the owner's consent every time | `[db-restore]` |
+| `host_ops.files` | non-empty list of exact paths `/opt/<module>/stan/<name>.jsonl`, `target: ct101` | no | state logs `ssh docker-op czytaj` may print; generated into `.ai/infra/compute/docker/kod/moduly.json` (HOM-2123) | `[/opt/pytania/stan/przejecia.jsonl]` |
+| `host_ops.probe` | `{kind: dovecot, service: <compose service>, users: <exact path under /opt/<module>/>}`, `target: ct101` | no | `ssh docker-op sonda <module>` without a probe file: `doveadm` in the service's container for the first user of `users`; `users` is never printed | `{kind: dovecot, service: dovecot, users: /opt/poczta/webmail/sekrety/webmail.passwd}` |
 
 ```yaml
 deploy:
@@ -256,6 +259,94 @@ host_ops:
 **One place per entry.** A runner switches in one PR (D9, no mixed mode): from then on every entry of an owner that can carry `module.yaml` comes from it, and the same key written by hand in the runner fails a test. Entries without such an owner stay in the runner: stacks and hosts with no module or platform-service card (`adguard`, `bramka`, `langfuse`, …), `updates`, `vaultwarden`, and copies no single owner writes (`/mnt/crucial/media`, used by several modules; `/mnt/crucial/zrzuty`; `/mnt/szybki`). Their `order` shares the number line of `backup.pbs`.
 
 **No `module.yaml`.** The owner adds nothing to any runner, and that is no error by itself: a module without `module.yaml` and without code in `deploy/` is invisible to the runners (no generated entry, no warning), as is an archived folder without a manifest. A stack or component of `policy.toml` whose owner can carry `module.yaml` is the exception: once the smoke runner has switched, the generator fails without its `smoke` and `deploy`. A module without deploy code that has checks today (`homeassistant`) needs a `module.yaml` with `smoke` only before the smoke runner switches.
+
+#### Offers, needs and bindings (HOM-2145)
+
+A unit says in its own `module.yaml` what it offers (`provides`), what it needs (`needs`) and how it wants to be shown (`panel`), and must not name another unit (a rule; this script does not check it). The common parent joins the two in a `wiring.yaml`; `module_contracts.py --write` turns the bindings into files. All three keys are optional, and so is `render` (below). Besides the owners above, a unit of `.ai/platform/engine/`, `.ai/infra/compute/`, `.ai/infra/nodes/` or `.ai/infra/updates/` may have a `module.yaml` with only these four keys and `state`; it gives the runners nothing.
+
+**Leaf or parent.** `check_isolation.py` sees names, addresses and paths, not that code knows another product's data model when the address comes from a variable, so review judges this rule (HOM-2147). A module may be a client of a product's standard protocol through a declared need (the Home Assistant websocket, OIDC, the read-only Docker API). Logic on the data of sibling modules belongs to their parent, `.ai/domains/<d>/kod/`.
+
+`provides[]` has `name` and `kind`:
+
+| Kind | Fields | The consumer gets (a mount only with `services`, else the path) |
+|---|---|---|
+| `url` | `port`, optional `path`, `health`, `scheme` (`http` when absent, `https`, `ws`, `wss`), `host` (a name or IP; when absent the address of the unit's CT), `tailnet` (the public name in the tailnet, one word) | `<scheme>://<host>:<port><path>`, `health` on the same base, `tailnet` unchanged; with `services` only the address |
+| `folder` | `path` (a folder of `state.owns` or below one), `mode` (`ro`, `rw`), `format` (text, not empty) | the folder as a mount |
+| `file` | `schema`, `path` (`<x>.json`), `max_age`, `sample`, as in `publish` | `/opt/pub/<unit>/<path>`; its folder as a mount |
+| `report` | `path` (a file in a folder of `state.owns` or below one) | its folder as a mount |
+| `job` | `command`, `schedule` | both texts, only in a collection |
+| `network` | `network` (name of the docker network) | the network as an external one |
+| `code` | `path` (an existing file or folder of the unit, relative to it, nothing hidden) | its path from the repo root, for code that runs from the repo |
+
+A `folder` offer, or the folder of a `report`, is never a whole `/opt/<stack>`: it holds `.env`.
+
+`needs[]` has `name` and `kind`: `url`, `folder` (+ `mode`), `file` (+ `schema`), `report`, `network`, `code`, `secret`, or `collection` (+ `of`: an offer kind except `network` and `code`, many offers of one kind; or `panel`, the `panel` entries of units). A need with `services` (compose services of the unit) is met in the container, a need without them in code that runs from the repo; `network` requires `services`, `code` forbids it. A mounted need (`folder`, `file`, `report`, a `collection` of these) has `services` and `target`, the container path, or neither.
+
+`panel`: `title`, `group`, `icon`, `view` (`admin`, `dom`), optional `offer` (an own `url` offer), `tailnet` (the public name in the tailnet, one word) and `readme` (a file of the unit). A collection `of: panel` gathers these entries (HOM-2178).
+
+`render` (HOM-2151): files the unit draws itself from what it gets, for a format only it knows. It needs a non-empty `needs`.
+
+```yaml
+render: {script: kod/render.py, files: [services.yaml, dom/services.yaml]}
+```
+
+- `script` is a `.py` file of the unit; `files` are distinct paths below `.ai/domains/_spiecie/<stack>/`, nothing hidden, never one of the four names in the table below.
+- `module_contracts.py` runs the script in the unit's folder, with and without `--write`, once all contracts and bindings are valid and no error was found up to this unit; any error means that no file changes. The script reads JSON `{"needs": <content of potrzeby.json>, "catalog": <content of katalog.json>}` from stdin (an empty one is `{}`) and prints one JSON object `{file: text}` with exactly the names in `files`, LF line ends. It may read the files its `code` needs name. It writes no file and does not read `_spiecie/`, whose copy may be stale. Standard library only, the same output for the same input and files, at most 20 seconds.
+- A script that fails, runs too long or prints anything else is an error, and no file changes. The error never shows what the script printed.
+
+**Bindings.** `wiring.yaml` has a list `bindings` of `{need, offer}`, `{need, offers: [...]}` or `{need, offers: all}` for a collection, and `{need, secret}`.
+
+- In `.ai/domains/<d>/wiring.yaml` a name is `<module>/<name>` of a module in `modules:`. `exports` lists the offers other domains may use.
+- In `.ai/domains/wiring.yaml` a name is `<unit path below .ai>/<name>` (`infra/compute/socket/read`). It holds what no single domain can bind: bindings between different domains, and every binding where the need or the offer belongs to a unit outside the domains, its secrets too. A row that fits in one domain is an error, and an offer of a module in a domain must be in that domain's `exports`; `offers: all` is free of both rules. A collection `of: panel` takes only `offers: all`: in the root every unit with a `panel`, in a domain only its modules.
+- `secret` is a place, never a value: `{env: NAME}` in the `.env` of the stack for a need with `services`, `{file, key}` otherwise. The validator never prints the value of `secret`, nor the text of a file that does not parse; it does print other wrong fields and unknown keys.
+- Errors include: an unknown kind, a binding without a matching need or offer, a binding outside the common parent, a need bound twice or not at all, a need with `services` for a folder, file, report or network from another CT (a mount and a docker network stay in one CT), a `url` offer without `host` in a CT that `CT_IP` does not know.
+
+**Generated files**, `.ai/domains/_spiecie/<stack>/` (`<stack>` = folder name of the consumer; a unit without needs has no folder):
+
+| File | Holds |
+|---|---|
+| `docker-compose.override.yml` | needs with `services`: `POTRZEBA_<NAME>_URL`, `POTRZEBA_<NAME>_TOKEN` (`${VAR:?…}` from `.env`), mounts, networks |
+| `env.example` | names of the `.env` variables the override reads (no leading dot: pve-op refuses hidden files) |
+| `potrzeby.json` | needs without `services`: address, path with the provider's `ct` (any CT; the code reaches it itself), a `code` path without `ct`, a secret as its `file` and `key`; each entry has its `kind` |
+| `katalog.json` | each collection: a list of `{unit, offer, ...}`, a path with the provider's `ct`; a mounted one has no `ct` and lies in `<target>/<unit>-<offer>` (`<unit>` = folder name of the provider). A `panel` row has `offer: panel`, the fields of `panel` with `readme` as a path in the repo, and in place of its `offer` that offer's `url`, `health` and `tailnet` (the panel's own `tailnet` wins) |
+| each of `render.files` | what the unit's own script printed for it |
+
+Never edit them by hand. Once all contracts and bindings are valid, the script without `--write` reports a difference (a rendered file changed by hand too) and every file it neither generates nor finds in `render.files`; `--write` removes such a file. `_spiecie` and `wiring.yaml` next to the domain folders are no domains: a domain is a folder with `domena.yaml`.
+
+Example (all names invented):
+
+```yaml
+# .ai/modules/archive/module.yaml
+provides:
+  - {name: store, kind: url, port: 8000, path: /api}
+# .ai/modules/mail/module.yaml
+needs:
+  - {name: document-store, kind: url, services: [web]}
+  - {name: store-key, kind: secret, services: [web]}
+# .ai/domains/<d>/wiring.yaml
+bindings:
+  - {need: mail/document-store, offer: archive/store}
+  - {need: mail/store-key, secret: {env: ARCHIVE_TOKEN}}
+```
+
+### deploy-exception.yaml: a unit pve-op does not deploy (HOM-2017)
+
+A unit whose code runs somewhere but is not in `.ai/platform/services/pve-op/kod/policy.toml` gets one hand-written `deploy-exception.yaml` in its root folder, wherever its card sits (`pve-op` keeps it in `agent/`). The key is the folder, never the name: `.ai/platform/engine/langfuse` and `.ai/infra/compute/langfuse` are not the stack `langfuse`. There is no shared list.
+
+```yaml
+policy:
+  none: 'why pve-op does not deploy this unit'
+  deployed_by: 'how a change reaches the place it runs'
+smoke:
+  stack: orca         # the smoke.STACKS name that covers it
+  # or, never both:
+  # none: 'why there is nothing to check, and what proves it instead'
+rollback: .ai/platform/engine/raport/kod/README.md   # the README.md or DEPLOY.md that describes it
+```
+
+`module_contracts.py` (`load_exceptions`) rejects: a record outside the root folder of a unit; a unit whose `kod/` is the folder of a stack or component in `policy.toml`; a missing, unknown or empty key; both or neither of `stack` and `none`; a stack that is not in `smoke.STACKS`, or whose checks are all `NOP:` (they always SKIP); a rollback file that does not exist or has another name.
+
+`smoke.none` means **no check, justified**. It is not a passed check: the review matrix does not fail it, and the audit page shows the reason in a neutral colour, never green. A check that can only SKIP still counts as no check, so write `none` instead of adding one.
 
 ## Checks
 

@@ -17,7 +17,7 @@
 ## Etapy
 
 1. Utworzenie CT (ten katalog, [HOM-366](https://linear.app/pawel-linkshell-homelab/issue/HOM-366)); CT 109 utworzony 18.11.2026.
-2. Panel bez danych użytkownika ([HOM-367](https://linear.app/pawel-linkshell-homelab/issue/HOM-367)): stos `homepage` (Homepage, `homepage-dom`, `hoststats`, Gatus, hub Beszela) z `"ct": "109"`. To, co musi widzieć Dockera CT 101 (WUD, `docker-socket-proxy`, agent Beszela), i pliki stanu aplikacji dla `hoststats` (`metryki-stan`, `192.168.51.12:8185`) są w stosie [`metryki`](../../../../modules/metryki/kod/README.md) w CT 101. `ct/setup.sh` włącza `"live-restore": true` w `/etc/docker/daemon.json` (nocna aktualizacja Dockera nie restartuje kontenerów); zmiana wymaga ponownego kroku 1 instalacji.
+2. Panel bez danych użytkownika ([HOM-367](https://linear.app/pawel-linkshell-homelab/issue/HOM-367)): stos `homepage` (Homepage, `homepage-dom`, `hoststats`, Gatus, hub Beszela) z `"ct": "109"`. To, co musi widzieć Dockera CT 101, jest w CT 101: WUD i pliki stanu aplikacji dla `hoststats` (`metryki-stan`, `192.168.51.12:8185`) w stosie [`metryki`](../../../../modules/metryki/kod/README.md), a agent Beszela i pośredniki gniazda Dockera w stosie [`gniazdo-101`](../../gniazdo-101/kod/README.md) (do jego pierwszego wdrożenia także one są w `metryki`). `ct/setup.sh` włącza `"live-restore": true` w `/etc/docker/daemon.json` (nocna aktualizacja Dockera nie restartuje kontenerów); zmiana wymaga ponownego uruchomienia `ct/setup.sh` (polecenia w „Wycofanie”).
 3. Pocket ID + oauth2-proxy i Vaultwarden: osobny etap z zapowiedzianą przerwą (HOM-359).
 
 ## Instalacja (raz)
@@ -28,7 +28,7 @@
    cd ~/homelab && git fetch -q origin && git archive origin/main .ai/infra/compute/krytyczne/kod .ai/infra/compute/docker/kod .ai/infra/updates/unattended-upgrades/kod | ssh pve-ask 'set -e; rm -rf /tmp/hom359; mkdir /tmp/hom359; tar -C /tmp/hom359 -xf -; sudo bash /tmp/hom359/.ai/infra/compute/krytyczne/kod/utworz-ct.sh; rm -rf /tmp/hom359 # HOM-359'
    ```
 
-   Skrypt jest idempotentny: istniejący CT 109 tylko konfiguruje ponownie. Na końcu wypisuje klucz hosta.
+   Tylko przy pierwszej instalacji: na istniejącym CT 109 skryptu nie uruchamia się ponownie (`never` w `.ai/platform/services/krytyczne/agent/agent.yaml`). Na końcu wypisuje klucz hosta.
 2. W CT 103 klucz hosta z wyjścia skryptu do `~/.ssh/known_hosts`, wpis `Host krytyczne` w `~/.ssh/config` (`HostName 192.168.51.26`, `User claude`, `IdentityFile ~/.ssh/id_ed25519_ct109`, `IdentitiesOnly yes`, `StrictHostKeyChecking yes`), potem `ssh krytyczne 'docker ps'`.
 3. Po pierwszej nocy: `ssh pve-op logs pve vzdump-check.service --since 1d` (CT 109 w zadaniu `vzdump`).
 
@@ -52,4 +52,32 @@ pct exec 109 -- systemctl enable --now panel-3001.service
   ```
 
 - Konfiguracja aktualizacji: `ssh pve-op deploy-diff unattended-upgrades`, potem `deploy unattended-upgrades` (cel `109` w `manifest.json`).
-- Pliki z `ct/setup.sh`: ponowne uruchomienie kroku 1.
+- Pliki z `ct/setup.sh`: sam `ct/setup.sh` z `main`, polecenia w „Wycofanie” (nie `utworz-ct.sh`).
+
+## Wycofanie
+
+Najpierw cofnij zmianę w repo (`git revert`, PR, scalenie), potem przywróć tylko to, czego dotyczyła. Kroków dla plików z `ct/setup.sh`, zapór i `vzdump` nie sprawdzono na żywo; wynikają ze skryptów i jednostek.
+
+| Co się zmieniło | Jak wycofać |
+|---|---|
+| Stos na CT 109 (panel, logowanie, WUD) | `ssh pve-op app-rollback <stos>`, do 24 h od wdrożenia; Vaultwarden właściciel wycofuje ręcznie, z kopii `.bak-pr<n>` ([aktualizacje](../../../../platform/standards/updates/kod/README.md)) |
+| Konfiguracja aktualizacji | `ssh pve-op deploy-rollback unattended-upgrades` (cofa ją na wszystkich celach) |
+| `panel-3000.service`, `panel-3001.service` | Właściciel: polecenia z „Zmiany” i „Reguła panelu „Dom””, które wgrywają plik z `main`, potem `pct exec 109 -- systemctl restart panel-3000` (albo `panel-3001`). Samo zdjęcie reguły: `pct exec 109 -- systemctl disable --now panel-3000` (albo `panel-3001`); port jest wtedy otwarty dla całej sieci LAN |
+| Pliki z `ct/setup.sh` (Docker, konto `claude`, SSH) | Polecenia niżej |
+
+Na `pve` jako root (agent: pas 3, kopia plików z `origin/main` jak w „Instalacja”), w `.ai/infra/compute/krytyczne/kod`, w oknie 23:00–01:30:
+
+```bash
+pct exec 109 -- mkdir -p /root/krytyczne-setup
+pct push 109 ct/setup.sh /root/krytyczne-setup/setup.sh --perms 0755
+pct push 109 ../../docker/kod/instaluj-docker-apt.sh /root/krytyczne-setup/instaluj-docker-apt.sh --perms 0755
+pct push 109 ct/claude.pub /root/krytyczne-setup/claude.pub --perms 0644
+pct push 109 53krytyczne-docker /root/krytyczne-setup/53krytyczne-docker --perms 0644
+pct exec 109 -- /root/krytyczne-setup/setup.sh
+pct exec 109 -- rm -rf /root/krytyczne-setup
+```
+
+- Skrypt może też zaktualizować Dockera i zrestartować `dockerd` (kontenery utrzymuje `live-restore`), a na końcu restartuje ssh.
+- Sprawdź: `ssh pve-op status 109 docker.service`, potem `ssh krytyczne docker ps` z CT 103.
+- Skrypt nie usuwa plików i pakietów dodanych przez cofniętą zmianę i nie obniża wersji Dockera. Z `ct/setup.sh` korzysta też CT 110 (`langfuse`): jeśli zmiana trafiła i tam, cofnij ją w obu.
+- Ostatnia możliwość, decyzja właściciela: CT 109 z nocnego `vzdump`. Cofa wszystkie dane CT, także sejf Vaultwarden i konta Pocket ID, do stanu z nocy; hasła zapisane później przepadają.

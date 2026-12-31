@@ -1,45 +1,65 @@
 #!/usr/bin/env python3
-"""Module isolation guard (HOM-1987, epic HOM-1984): a module never reaches into another module.
+"""Module isolation guard (HOM-1987, HOM-2147; epic HOM-1984): a module never reaches into another module.
 
 Modules are the folders of `.ai/modules/`. Rules (the word in brackets starts a list entry):
-- [path] code of a module, `.ai/infra/` or the smoke service names another module's repo folder (also
-  split: `"..", "paperless", "kod"`, `parents[2] / "paperless"`) or its folder on the host (`/opt/<module>`, `state.owns`),
-- [mount], [env_file], [file] compose takes a file from another module's folder or from a parent of it,
+- [path] code of a module, a parent, `.ai/infra/` or the smoke service names another module's repo folder (also
+  split: `"..", "paperless", "kod"`, `parents[2] / "paperless"`) or its folder on the host (`/opt/<module>`, `state.owns`);
+  a module names a folder of `.ai/platform/` or `.ai/infra/`, in a comment or a test too (the entry holds the unit),
+- [mount], [env_file], [file] compose takes a file from another module's folder, from a parent of it, or from a
+  folder below `/opt` or `/mnt/crucial` that is not its own,
 - [network], [volume] compose joins an external network, another container's network or an external volume,
-- [docker.sock] compose mounts the Docker socket,
-- [address], [token] a module holds another module's address or the name of its secret variable,
-- [name] `.ai/infra/`, `homepage`, `metryki` or smoke names a concrete module,
+- [docker.sock] compose of anything but a platform unit mounts the Docker socket,
+- [address] a module or a parent holds another module's address, or the `<name>.<tailnet>.ts.net` of another unit,
+- [token] a module or a parent holds the name of another module's secret variable,
+- [name] a module, a parent, `.ai/infra/` or smoke names a concrete module: the name itself (`paperless`) or
+  the name inside an identifier in any case (`PAPERLESS_URL`, `spliit_rows`, `PAPERLESS`, `fetchPaperless`).
+  A capitalised label („Paperless”) is not an identifier. The value of `image:` with a registry namespace
+  (`gtstef/filebrowser@sha256:…`) names no module; an image built here (`build:`, `homelab/…`, `…:local`) does,
 - [host_op] `host_ops` of a module.yaml asks for a command that pve-op or `policy.toml` does not know.
+A parent is the code in `.ai/domains/<domain>/kod/`. It may name the modules of its own `wiring.yaml` that have
+`provides`, and nothing else of them: their folders, addresses and secrets are violations there too.
 Never allowed, not even through the list: `/opt/pub` outside the module's own subfolder (only
 `metryki-stan` may read the whole), `metryki-rozmiary` without `network_mode: none`, with `extends`,
-`volumes_from` or a writable mount outside its own folder, two modules owning one folder, a compose file that cannot be read.
+`volumes_from` or a writable mount outside its own folder, two modules owning one folder, a compose file that
+cannot be read, a file in `.ai/domains/_spiecie/` that differs from what module_contracts.py generates, and a
+binding it rejects (no such need or offer, or the writer is not the common parent).
 
-Today's violations are in `isolation_known.json` (`{file: {rule: [target]}}`). A violation outside the
-list fails, and so does an entry that no longer occurs: remove it with the fix. The list only shrinks;
-it is class C like this file. Messages show a variable name or host:port, never a value (A6).
+Today's violations are in `isolation_known.json` (`{file: {rule: [target]}}`), frozen once in HOM-2147. An
+entry waives a violation only when the same one (file, rule, target) is also in the merge base with
+`origin/main` (or `$HOMELAB_BASE`), so a violation fixed on main cannot come back and a new entry waives
+nothing. An entry whose violation is gone is a warning: the PR that fixes it need not touch this list. The list
+is class C like this file. Messages show a variable name, a path or host:port, never a value or a line of a file.
 
 The generated block of metryki's `stan.py` lists every publishing module, so [name] skips it, but only while
 it equals what `published.py` makes of the module.yaml files. A block that differs is an error no list entry
 can waive (HOM-1996). The other rules read the block too.
 
-Tests are read only for [path]; smoke tests are not read, their fixtures are made of module paths.
-A folder that no module.yaml lists in `state.owns` belongs to nobody (`/mnt/crucial/media`,
-`/mnt/crucial/zrzuty-stan`), so mounting it is not reported.
+Tests are read only for [path] to a repo folder; smoke tests are not read, their fixtures are made of module paths.
+Compose files of platform units (bramka, vaultwarden) are checked for what compose takes, not for names.
+[name] skips lines that start with `#` or `//`.
 
-shortcut: tailnet names (`*.ts.net`) are not mapped to modules, add them when module.yaml holds them;
-compose files of platform services (vaultwarden, bramka) are not checked, only modules are;
+shortcut: a second occurrence of a listed violation in the same file is not seen, the entry holds no count;
+a file moved, or a module renamed, makes new violations, and the list cannot waive them;
+the unit of a tailnet name is the one with `tailnet` in `panel` or in an offer, and until all have it also the
+one whose compose runs a tailscale image with that `hostname:`; a name put together at run time is not seen;
 a module name or a parent folder that code keeps in a variable or builds at run time is not followed
 (`MODS / "paperless" / "x.py"`; with `"kod"` after the name it is found). `.parent / "paperless"` counts
-as the other module even where it is the module's own subfolder of that name.
+as the other module even where it is the module's own subfolder of that name;
+code that names a folder of `/mnt/crucial` nobody owns is not reported, only mounting it is;
+the platform's own tools, and any file outside `kod/` (module.yaml), are not read for names.
 
 Run: python3 .ai/platform/engine/checks/kod/check_isolation.py (from anywhere).
 """
 import ast
+import io
 import json
+import os
 import posixpath
 import re
 import subprocess
 import sys
+import tarfile
+import tempfile
 import tomllib
 from pathlib import Path
 
@@ -47,18 +67,19 @@ HERE = Path(__file__).resolve().parent
 ROOT = next(p for p in HERE.parents if (p / ".ai").is_dir())
 sys.path.insert(0, str(HERE.parents[1] / "okf" / "kod"))
 import miniyaml  # noqa: E402
+import module_contracts  # noqa: E402
 
 sys.path.append(str(ROOT / ".ai" / "modules" / "metryki" / "kod"))
 import published  # noqa: E402
 
 KNOWN = ".ai/platform/engine/checks/kod/isolation_known.json"
 MODULES = ".ai/modules/"
+PLATFORM = ".ai/platform/"
 SMOKE = ".ai/platform/services/smoke/kod/"
 POLICY = ".ai/platform/services/pve-op/kod/policy.toml"
 PVE_OP = ".ai/platform/services/pve-op/kod/pve-op"
-NAME_MODULES = ("homepage", "metryki")      # modules that must not name the others
 STAN = MODULES + "metryki/kod/stan.py"       # holds the generated block of published.py
-GENERATED = (SMOKE + "moduly.json",)
+GENERATED = (SMOKE + "moduly.json", ".ai/infra/compute/docker/kod/moduly.json")  # module_contracts.py checks both
 SKIP_EXT = (".md", ".svg", ".png", ".jpg", ".ico", ".woff2", ".pdf", ".lock")
 CT_IP = {"101": "192.168.51.12", "109": "192.168.51.26", "110": "192.168.51.27"}
 HA_IP = "192.168.51.11"                      # Home Assistant: a VM, no compose file
@@ -71,6 +92,10 @@ HOST_SPLIT = re.compile(r"""(?<![\w.\-/}])(/opt|/mnt/crucial)/?["']\)*\s*[,/+]\s
 ABOVE = r"""(?:\.parent|\.parents\[[^\]\n]+\]|dirname\([^\n]*?\))\)*\s*(?:[/,]|\.joinpath\()\s*["']"""
 ADDRESS = re.compile(r"(?<![\w.])(192\.168\.51\.\d+|lab\.home)(?::(\d+))?(?![\w.]*\d)")
 PUB = "/opt/pub"
+TAILNET = re.compile(r"(?<![\w-])([a-z0-9][a-z0-9-]*)\.[a-z0-9-]+\.ts\.net(?![\w-])", re.I)
+PARENT = re.compile(r"\.ai/domains/([^/_][^/]*)/kod/")      # code of a parent, not _spiecie/
+# `.ai/platform/engine/jev`, also split, and the same after `..` or a parent folder; the parts are in group 1
+UNIT = re.compile(r"""(?:(?:(?<![\w.])\.ai|\.\.)%s|%s)((?:platform|infra)(?![\w-])(?:%s[\w-]+){0,2})""" % (SEP, ABOVE, SEP))
 
 
 def inside(path, parent):
@@ -79,6 +104,11 @@ def inside(path, parent):
 
 def line_at(text, pos):
     return text.count("\n", 0, pos) + 1
+
+
+def unit_name(rel):
+    """Name of the module, platform unit or domain that a file in its `kod/` belongs to."""
+    return rel.split("/")[2] if rel.startswith(MODULES) else rel.split("/kod/")[0].rsplit("/", 1)[1]
 
 
 def is_test(rel):
@@ -94,7 +124,13 @@ class Guard:
         self.modules = sorted({f.split("/")[2] for f in self.files
                                if f.startswith(MODULES) and f.count("/") > 2})
         alt = "|".join(re.escape(m) for m in sorted(self.modules, key=len, reverse=True)) or r"(?!)"
-        self.name_re = re.compile(r"(?<![^\W_])(%s)(?![^\W_])" % alt)
+        # the name as a word or between `_`, and inside camelCase; names() decides which of them count
+        self.name_re = re.compile(r"(?<![^\W_])(%s)(?![^\W_])" % alt.replace(r"\-", "[-_]"), re.I)
+        camel = {"".join(w.capitalize() for w in m.split("-")): m for m in self.modules}
+        upper = "|".join(sorted(camel, key=len, reverse=True)) or r"(?!)"
+        lower = "|".join(c[0].lower() + c[1:] for c in sorted(camel, key=len, reverse=True)) or r"(?!)"
+        self.camel = {c.lower(): m for c, m in camel.items()}
+        self.camel_re = re.compile(r"(?:(?<=[a-z0-9])(?:%s)(?![a-z])|(?<![^\W_])(?:%s|%s)(?=[A-Z]))" % (upper, upper, lower))
         # `<module>/kod` counts after any prefix, a bare `<module>` only after a parent folder
         by_kod = r"(?<!/opt/)(?<![\w-])(?=(?:%s)(?:%s|\.)kod(?![\w-]))" % (alt, SEP)
         self.repo_re = re.compile(
@@ -103,6 +139,10 @@ class Guard:
         self.owns = {m: ["/opt/" + m] for m in self.modules}
         self.meta = {}
         self.ports = {}      # (ip, port) -> module
+        self.own = {}        # module, platform unit or domain with a compose file -> its host folders
+        self.tailnet = {}    # name in the tailnet -> units that have it
+        self.units = {"/".join(f.split("/")[:n]) for f in self.files for n in (3, 4)
+                      if f.startswith((PLATFORM, ".ai/infra/")) and f.count("/") >= n}
 
     def text(self, rel):
         try:
@@ -144,11 +184,26 @@ class Guard:
                         MODULES, m, self.find_line(MODULES + m + "/module.yaml", p), p, other))
         self.composes = {}
         for f in self.files:
-            if f.startswith(MODULES) and "/kod/" in f and f.endswith((".yml", ".yaml")) and (
+            if (f.startswith((MODULES, PLATFORM)) or PARENT.match(f)) and "/kod/" in f and f.endswith((".yml", ".yaml")) and (
                     "compose" in posixpath.basename(f) or re.search(r"^services:\s*(#.*)?$", self.text(f), re.M)):
                 self.composes[f] = self.yaml(f)
+        for f in self.files:     # who has which name in the tailnet
+            if f.startswith((PLATFORM, ".ai/infra/")) and f.endswith("/module.yaml") and f.count("/") == 4:
+                self.meta[f.rsplit("/", 1)[0]] = self.yaml(f)
+        for unit, data in self.meta.items():
+            offers = data.get("provides")
+            for part in [data.get("panel"), *(offers if isinstance(offers, list) else [])]:
+                if isinstance(part, dict) and part.get("tailnet"):
+                    self.tailnet.setdefault(str(part["tailnet"]), set()).add(unit)
         for f, doc in self.composes.items():
-            m = f.split("/")[2]
+            m = unit_name(f)
+            state = self.meta.get(m if f.startswith(MODULES) else f.split("/kod/")[0], {}).get("state") or {}
+            self.own[m] = ["/opt/" + m, *(p.rstrip("/") for p in state.get("owns") or [])]
+            for svc in self.services(doc).values():
+                if "tailscale/" in str(svc.get("image")) and svc.get("hostname"):
+                    self.tailnet.setdefault(str(svc["hostname"]), set()).add(m)
+            if not f.startswith(MODULES):
+                continue
             ct = re.search(r'"ct":\s*"(\d+)"', self.text(MODULES + m + "/kod/manifest.json"))
             for svc in self.services(doc).values():
                 for p in svc.get("ports") or []:
@@ -180,26 +235,26 @@ class Guard:
 
     # --- compose ---
 
-    def expand(self, value, module):
-        """`${VAR}` and `${VAR:-default}` with the module's .env.example as the source of values."""
-        env = dict(re.findall(r"^([A-Za-z_]\w*)=(\S*)", self.text(MODULES + module + "/kod/.env.example"), re.M))
+    def expand(self, value, rel):
+        """`${VAR}` and `${VAR:-default}` with the .env.example of the unit of `rel` as the source of values."""
+        env = dict(re.findall(r"^([A-Za-z_]\w*)=(\S*)", self.text(rel.split("/kod/")[0] + "/kod/.env.example"), re.M))
         return re.sub(r"\$\{(\w+)(?::?-([^}]*))?[^}]*\}|\$(\w+)",
                       lambda m: env.get(m.group(1) or m.group(3)) or m.group(2) or m.group(0), value)
 
-    def resolve(self, raw, module):
-        """Normal absolute host path of a compose source; relative ones start in /opt/<module>."""
-        raw = re.sub(r"^~(?=/|$)", "/root", self.expand(str(raw), module))
-        return "/" + posixpath.normpath(posixpath.join("/opt/" + module, raw)).lstrip("/")
+    def resolve(self, raw, rel):
+        """Normal absolute host path of a source in the compose file `rel`; relative ones start in /opt/<unit>."""
+        raw = re.sub(r"^~(?=/|$)", "/root", self.expand(str(raw), rel))
+        return "/" + posixpath.normpath(posixpath.join("/opt/" + unit_name(rel), raw)).lstrip("/")
 
     def source(self, rel, svc, rule, raw, mode=""):
         """One file or folder of the host that a compose file uses."""
-        module = rel.split("/")[2]
+        module = unit_name(rel)
         raw = str(raw)
-        path = self.resolve(raw, module)
+        path = self.resolve(raw, rel)
         line = self.find_line(rel, raw, svc)
         shown = path + (":" + mode if mode else "")
         if path.endswith("/docker.sock"):
-            return self.add(rel, line, "docker.sock", "%s %s" % (svc, shown))
+            return None if rel.startswith(PLATFORM) else self.add(rel, line, "docker.sock", "%s %s" % (svc, shown))
         if inside(path, PUB):
             whole_read = (module, svc, path, mode) == ("metryki", "metryki-stan", PUB, "ro")
             if not whole_read and not inside(path, PUB + "/" + module):
@@ -208,7 +263,9 @@ class Guard:
         if rule == "mount" and (module, svc) == ("metryki", "metryki-rozmiary") and path in ("/opt", "/mnt/crucial"):
             return None      # allowed, and checked by sizes_reader()
         escapes = not raw.startswith(("/", "~", "$")) and not inside(path, "/opt/" + module)
-        if "$" in path or escapes or self.others(path, module, parents=True):
+        stray = any(inside(path, top) for top in ("/opt", "/mnt/crucial")) and not any(
+            inside(path, o) for o in self.own[module])
+        if "$" in path or escapes or stray or self.others(path, module, parents=True):
             self.add(rel, line, rule, "%s %s" % (svc, shown))
         return None
 
@@ -269,7 +326,7 @@ class Guard:
     def sizes_reader(self, rel, doc):
         """metryki-rozmiary sees every stack's files, .env included: no network and read-only, always."""
         svc = self.services(doc).get("metryki-rozmiary")
-        if rel.split("/")[2] != "metryki" or svc is None:
+        if not rel.startswith(MODULES + "metryki/") or svc is None:
             return
         line = self.find_line(rel, "metryki-rozmiary:")
         if svc.get("network_mode") != "none" or svc.get("networks"):
@@ -282,15 +339,16 @@ class Guard:
             if not src:      # a named volume may be a host folder too
                 name = v.get("source") if isinstance(v, dict) else str(v).split(":")[0]
                 src = (((doc.get("volumes") or {}).get(name) or {}).get("driver_opts") or {}).get("device")
-            path = self.resolve(src, "metryki") if src else ""
+            path = self.resolve(src, rel) if src else ""
             if src and mode != "ro" and ("$" in path or not inside(path, "/opt/metryki")):
                 self.hard.append("%s:%d: metryki-rozmiary must mount %s with :ro" % (
                     rel, self.find_line(rel, src, "metryki-rozmiary"), path))
 
     # --- text ---
 
-    def code(self, rel, module, own, names):
-        """Paths, addresses and secret names in one file; own = the unit's name, names = report names."""
+    def code(self, rel, module, own, may=()):
+        """Paths, addresses, secret and module names in one file; own = the unit's name, module = own when the
+        file is a module's or a parent's, may = other modules it may name."""
         text = self.text(rel)
         rest = list(text)
         test, compose = is_test(rel), rel in self.composes
@@ -299,8 +357,14 @@ class Guard:
             self.add(rel, line_at(text, m.start()), rule, target)
             rest[m.start():m.end()] = [c if c == "\n" else " " for c in m.group(0)]
 
+        foreign = [m for m in UNIT.finditer(text) if rel.startswith(MODULES)]
+        for m in foreign:
+            parts = re.sub(SEP, "/", m.group(1)).split("/")
+            known = [u for n in range(len(parts), 1, -1) if (u := ".ai/" + "/".join(parts[:n])) in self.units]
+            hit(m, "path", known[0] if known else ".ai/" + parts[0])     # a folder of this repo, never the text
         for m in self.repo_re.finditer(text):
-            if m.group(1) != own and not (compose and m.group(0).startswith("..")):   # compose() has it
+            if m.group(1) != own and not (compose and m.group(0).startswith("..")) and not any(   # compose() has it
+                    u.start() <= m.start(1) < u.end() for u in foreign):     # .ai/infra/compute/langfuse/kod
                 tail = re.sub(SEP, "/", m.group(2)).rstrip(".")
                 hit(m, "path", MODULES + m.group(1) + tail)
         if test:
@@ -317,15 +381,35 @@ class Guard:
         if module:
             self.addresses(rel, text, module)
             self.tokens(rel, text, module, compose)
-        if names:
-            if rel == STAN and self.block_is_generated(text):
-                start, end = text.index(published.BEGIN), text.index(published.END)
-                rest[start:end] = [c if c == "\n" else " " for c in text[start:end]]
-            for n, line in enumerate("".join(rest).split("\n"), 1):
-                if not line.lstrip().startswith(("#", "//")):
-                    for m in self.name_re.finditer(line):
-                        if m.group(1) != own:
-                            self.add(rel, n, "name", m.group(1))
+        if rel == STAN and self.block_is_generated(text):
+            start, end = text.index(published.BEGIN), text.index(published.END)
+            rest[start:end] = [c if c == "\n" else " " for c in text[start:end]]
+        rest = "".join(rest)
+        if compose:
+            rest = self.without_registry_images(rest, self.composes[rel])
+        self.names(rel, rest, {own, *may})
+
+    def without_registry_images(self, text, doc):
+        """`image: gtstef/filebrowser@…` names a product, not a module of this repo; an image built here does."""
+        services = self.services(doc).values()
+        built = {str(s.get("image")) for s in services if s.get("build")}
+        product = {i for i in (str(s.get("image")) for s in services) if "/" in i and i not in built
+                   and not i.startswith("homelab/") and not i.endswith(":local")}
+        return re.sub(r"""^([ \t]*image:[ \t]*)["']?([^\s"']+)["']?""",
+                      lambda m: m.group(1) if m.group(2) in product else m.group(0), text, flags=re.M)
+
+    def names(self, rel, text, allowed):
+        for n, line in enumerate(text.split("\n"), 1):
+            if line.lstrip().startswith(("#", "//")):
+                continue
+            for m in self.name_re.finditer(line):
+                word, around = m.group(1), line[max(m.start() - 1, 0):m.start()] + line[m.end():m.end() + 1]
+                name = word.lower().replace("_", "-")
+                if name not in allowed and (word == name or word.isupper() or "_" in word + around):
+                    self.add(rel, n, "name", name)
+            for m in self.camel_re.finditer(line):
+                if (name := self.camel[m.group(0).lower()]) not in allowed:
+                    self.add(rel, n, "name", name)
 
     def block_is_generated(self, text):
         """True when the published block of stan.py equals the generator's output, else a hard error."""
@@ -333,9 +417,10 @@ class Guard:
             want, errors = published.expected(str(self.root))
             if not errors and published.with_block(text, want) == text:
                 return True
-            why = "; ".join(errors) or "the block differs from module.yaml, run published.py --write"
+            why = "published.py rejects a module.yaml" if errors else "the block differs from module.yaml"
         except Exception as e:   # a broken module.yaml or marker: the block cannot be trusted
-            why = "cannot compare the block (%s: %s)" % (type(e).__name__, e)
+            why = "cannot compare the block (%s)" % type(e).__name__     # its text may quote a value
+        why += ", run .ai/modules/metryki/kod/published.py --write"
         self.hard.append("%s:%d: published block: %s" % (STAN, line_at(text, max(text.find(published.BEGIN), 0)), why))
         return False
 
@@ -352,6 +437,12 @@ class Guard:
                 owners = {self.ports.get((host, port))} - {None}
             if owners and module not in owners:
                 self.add(rel, line_at(text, m.start()), "address", host + (":" + port if port else ""))
+        for m in TAILNET.finditer(text):
+            name = m.group(1).lower()
+            if text[text.rfind("\n", 0, m.start()) + 1:m.start()].lstrip().startswith("#"):
+                continue
+            if name != module and self.tailnet.get(name, {module}).isdisjoint({module}):
+                self.add(rel, line_at(text, m.start()), "address", name + ".*.ts.net")
 
     def tokens(self, rel, text, module, compose):
         if ".env" in posixpath.basename(rel):
@@ -376,7 +467,7 @@ class Guard:
     # --- host_ops against pve-op ---
 
     def host_ops(self):
-        wanted = {m: d["host_ops"] for m, d in self.meta.items() if isinstance(d.get("host_ops"), dict)}
+        wanted = {m: d["host_ops"] for m, d in self.meta.items() if m in self.modules and isinstance(d.get("host_ops"), dict)}
         if not wanted:
             return
         policy = tomllib.loads(self.text(POLICY))
@@ -416,6 +507,28 @@ class Guard:
             return bool((policy.get(section[op][0]) or {}).get(section[op][1]))
         return True
 
+    def wiring(self):
+        """Bindings and _spiecie/ against module_contracts.py. Its texts quote yaml values, so only the place is
+        shown. Not part of run(): the merge base needs only its violations, and these errors are never waived."""
+        rule = "module_contracts.py rejects the wiring or _spiecie/ is not its output; run %s.ai/platform/engine/okf/kod/module_contracts.py"
+        owners = {MODULES + m if m in self.modules else m: (None, d) for m, d in self.meta.items()
+                  if m in self.modules or m.startswith(PLATFORM + "services/")}
+        try:
+            files, errors = module_contracts.wiring_files(str(self.root), owners)
+            errors = errors or module_contracts._sync_wired(str(self.root), files, False)
+        except Exception:    # wrong shapes that module_contracts.check() names
+            errors = [""]
+        for e in errors:
+            place = re.match(r"\.ai/[\w./-]+", e)
+            self.hard.append("%s:1: %s" % (place.group(0) if place else module_contracts.DOMAINS, rule % "python3 "))
+        return self
+
+    def children(self, domain):
+        """Modules of the domain's wiring.yaml that offer something."""
+        rel = ".ai/domains/%s/wiring.yaml" % domain
+        listed = self.yaml(rel).get("modules") if rel in self.files else None
+        return {m for m in listed if self.meta.get(m, {}).get("provides")} if isinstance(listed, list) else set()
+
     def run(self):
         self.load()
         for rel, doc in self.composes.items():
@@ -425,39 +538,63 @@ class Guard:
             if rel.endswith(SKIP_EXT) or rel.startswith(GENERATED) or "/kod/" not in rel:
                 continue
             if rel.startswith(MODULES):
-                m = rel.split("/")[2]
-                self.code(rel, m, m, m in NAME_MODULES)
+                self.code(rel, unit_name(rel), unit_name(rel))
+            elif PARENT.match(rel):
+                self.code(rel, unit_name(rel), unit_name(rel), self.children(unit_name(rel)))
             elif rel.startswith(".ai/infra/") or (rel.startswith(SMOKE) and not is_test(rel)):
-                self.code(rel, None, rel.split("/kod/")[0].rsplit("/", 1)[1], True)
+                self.code(rel, None, unit_name(rel))
         self.host_ops()
         return self
 
 
-def compare(guard, known):
-    """Messages: hard errors, violations outside the list, list entries that no longer occur."""
+def compare(guard, known, base):
+    """(errors, warnings, waived violations); base = violations of the merge base, the only ones the list may waive."""
     listed = {(f, rule, t) for f, rules in known.items() for rule, ts in rules.items() for t in ts}
+    found = set(guard.found)
     errs = list(guard.hard)
-    for key in sorted(set(guard.found) - listed):
-        errs.append("%s:%d: [%s] %s reaches outside its module" % (key[0], guard.found[key], key[1], key[2]))
-    for key in sorted(listed - set(guard.found)):
-        errs.append("%s:1: [%s] %s no longer occurs in %s; remove the entry" % (KNOWN, key[1], key[2], key[0]))
-    return errs
+    for key in sorted(found - (listed & base)):
+        errs.append("%s:%d: [%s] %s reaches outside its module%s" % (
+            key[0], guard.found[key], key[1], key[2],
+            "; it is not in the merge base, so its entry in isolation_known.json waives nothing" if key in listed else ""))
+    warns = ["%s: [%s] %s no longer occurs in %s; remove the entry in a PR the owner merges anyway" % (KNOWN, key[1], key[2], key[0])
+             for key in sorted(listed - found)]
+    return errs, warns, len(found & listed & base)
+
+
+def tracked(root):
+    r = subprocess.run(["git", "ls-files", "-z", "-co", "--exclude-standard", "--", ".ai"],
+                       cwd=root, capture_output=True, text=True, encoding="utf-8", check=False)
+    return [] if r.returncode else [f for f in r.stdout.split("\0") if f]
+
+
+def base_found(root):
+    """Violations of the tree at the merge base, read with today's rules; None when git cannot give that tree."""
+    git = lambda *a: subprocess.run(["git", *a], cwd=root, capture_output=True, check=False)  # noqa: E731
+    sha = git("merge-base", os.environ.get("HOMELAB_BASE") or "origin/main", "HEAD")
+    tar = git("archive", sha.stdout.decode().strip(), ".ai") if sha.returncode == 0 else sha
+    if tar.returncode:
+        return None
+    with tempfile.TemporaryDirectory() as tmp, tarfile.open(fileobj=io.BytesIO(tar.stdout)) as t:
+        t.extractall(tmp, filter="data")
+        return set(Guard(tmp, [m.name for m in t.getmembers() if m.isfile()]).run().found)
 
 
 def main(root=ROOT):
-    r = subprocess.run(["git", "ls-files", "-z", "-co", "--exclude-standard", "--", ".ai"],
-                       cwd=root, capture_output=True, text=True, encoding="utf-8", check=False)
-    files = [f for f in r.stdout.split("\0") if f]
-    if r.returncode or not files:
-        print("FAIL git ls-files: " + (r.stderr.strip() or "no files"))
+    files = tracked(root)
+    if not files:
+        print("FAIL git ls-files lists no files")
         return 2
     known = json.loads((Path(root) / KNOWN).read_text(encoding="utf-8"))["known"]
-    guard = Guard(root, files).run()
-    errs = compare(guard, known)
+    base = base_found(root) if known else set()
+    if base is None:
+        print("FAIL no merge base with $HOMELAB_BASE or origin/main, so the known violations cannot be waived; run git fetch")
+        return 2
+    errs, warns, left = compare(Guard(root, files).run().wiring(), known, base)
     for e in errs:
         print("FAIL " + e)
-    print("module isolation: %s (%d known violations left)" % (
-        "FAIL" if errs else "OK", sum(len(t) for rules in known.values() for t in rules.values())))
+    for w in warns:
+        print("WARN " + w)
+    print("module isolation: %s (%d known violations left)" % ("FAIL" if errs else "OK", left))
     return 1 if errs else 0
 
 

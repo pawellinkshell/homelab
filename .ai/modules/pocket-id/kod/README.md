@@ -203,7 +203,7 @@ Sidecary Tailscale (`docs`, `finanse`, `poczta`, …) zostają do czasu przełą
 | Spliit | `https://lab.home:8120` | Pocket ID; partnerka przez Tailscale bez logowania | — | tak (HOM-317) | Caddyfile `.ai/infra/compute/lab/kod` |
 | Panel „Dom” | `https://lab.home:3001` | Pocket ID | — | tak (HOM-317, HOM-245) | `.ai/modules/pocket-id/kod/README.md` |
 | Pocket ID | `https://lab.home:1411` | `pawel` (passkey) | `Pocket ID — odzyskanie` (notatka) | to jest logowanie | sekcja „Urządzenia” wyżej |
-| AdGuard Home | `http://192.168.51.13` | `admin` | `AdGuard — admin` | nie | rejestr sekretów |
+| AdGuard Home | `http://192.168.51.13` | `pawel.linkshell` | `AdGuard — admin` | nie | rejestr sekretów |
 | Router ASUS | `http://192.168.51.1` | `admin` | `Router ASUS — admin` | nie | rejestr sekretów |
 | Webmail (archiwum poczty) | `http://192.168.51.12:8110` | `poczta` | `Webmail — poczta` | nie | rejestr sekretów |
 | Grafana — zdrowie | `http://192.168.51.12:8150` | `admin` | `Zdrowie — Grafana` | nie | `.ai/modules/zdrowie/kod` |

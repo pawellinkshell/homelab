@@ -11,7 +11,8 @@ Every condition must hold, otherwise the script refuses and prints each reason:
     present on a PR labelled `automerge` (renowacja reads its release notes first). Class C still
     goes to the owner; a class B PR still passes K1–K3. Every other rule below holds
   - GitHub Actions runs for the head SHA exist and all finished green
-  - unless the PR is docs-only (`docs_only`, owner D5, HOM-866), a `pr-review` run for this PR
+  - unless the PR is docs-only (`docs_only`, owner D5, HOM-866; then only a running or failed
+    review of the head stops it, HOM-1610), a `pr-review` run for this PR
     and this head SHA finished (`status` done) and its
     walk (`graphState.taken`) ended through the verdict check's `pass` port, never just a
     step marked `done` (HOM-398); with no walk, the verdict step passed (checked in the
@@ -153,7 +154,7 @@ def matches(pattern, path):
 # HOM-1670: roots of a unit's kod/ besides .ai/modules (KORZENIE of pve-op, decision code-next-to-card)
 KOD_ROOTS = ((".ai", "platform", "engine"), (".ai", "platform", "services"),
              (".ai", "infra", "updates"), (".ai", "infra", "compute"))
-KOD_RE = re.compile(r"\.ai/(?:modules|platform/engine|platform/services|infra/updates|infra/compute)"
+KOD_RE = re.compile(r"\.ai/(?:modules|platform/engine|platform/services|infra/updates|infra/compute|domains)"
                     r"/([^/]+)/kod/")
 
 
@@ -163,11 +164,19 @@ def stack_dir(path):
     parts = path.split("/")
     if len(parts) > 2 and parts[0] == "deploy":
         return parts[1]
-    if len(parts) > 4 and parts[:2] == [".ai", "modules"] and parts[3] == "kod":
+    if len(parts) > 4 and parts[:2] in ([".ai", "modules"], [".ai", "domains"]) and parts[3] == "kod":
         return parts[2]
     if len(parts) > 5 and tuple(parts[:3]) in KOD_ROOTS and parts[4] == "kod":
         return parts[3]
     return None
+
+
+def installed_stack(path):
+    """stack_dir(), or the stack that gets a generated wiring file (HOM-2146); for the deploy hint, not for classes."""
+    parts = path.split("/")
+    if len(parts) > 4 and parts[:3] == [".ai", "domains", "_spiecie"]:
+        return parts[3]
+    return stack_dir(path)
 
 
 def _rule_matches(pattern, path):
@@ -321,12 +330,12 @@ def file_reasons(files):
 
 def deploy_hint(files):
     """What to deploy and verify after a class B merge."""
-    names = {stack_dir(f["filename"]) for f in files
-             if classify(f["filename"]) == "B" and stack_dir(f["filename"])}
+    names = {installed_stack(f["filename"]) for f in files
+             if classify(f["filename"]) == "B" and installed_stack(f["filename"])}
     out = ["deploy and verify each: " + ", ".join(
         ("`ssh pve-op app-deploy %s`" if n in APP_STACKS else "`ssh pve-op deploy %s`") % n
         for n in sorted(names))] if names else []
-    if any(classify(f["filename"]) == "B" and not stack_dir(f["filename"]) for f in files):
+    if any(classify(f["filename"]) == "B" and not installed_stack(f["filename"]) for f in files):
         out.append("scripts and Orca workflows act from main: verify the next run "
                    "(rollback = revert PR)")
     return "; ".join(out)
@@ -527,11 +536,60 @@ def review_reasons(runs, number, sha, workflow="pr-review"):
     verdict = steps_of(run).get("verdict", {}).get("status")
     port = verdict_port(run)
     passed = port if port is not None else verdict == "done"
+    name = "review" if workflow == "pr-review" else workflow
     if run.get("status") != "done" or not passed:
         return ["Orca %s %s did not pass (run %s, verdict step %s)"
-                % ("review" if workflow == "pr-review" else workflow, run["id"][:8],
-                   run.get("status"), verdict)], run["id"]
+                % (name, run["id"][:8], run.get("status"), verdict)], run["id"]
+    why = report_reason(run)
+    if why:
+        return ["Orca %s %s: %s" % (name, run["id"][:8], why)], run["id"]
     return [], run["id"]
+
+
+_WERDYKT = []
+
+
+def report_reason(run):
+    """HOM-805 A3: '' when the report a passed review run judged passes werdykt (the verdict
+    workflows run the same file, pinned from main), else why not. A second check after the walk:
+    it can only refuse. The text is the verdict step's output (the report it printed); a cut one
+    is replaced by the run's saved report, and a report still unreadable refuses."""
+    try:
+        if not _WERDYKT:
+            import importlib.machinery
+            import importlib.util
+            loader = importlib.machinery.SourceFileLoader("werdykt", str(_kod("orca", "werdykt")))
+            mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+            loader.exec_module(mod)
+            _WERDYKT.append(mod)
+        w = _WERDYKT[0]
+        text = steps_of(run)["verdict"]["outputs"]["output"]
+        if len(text) >= rejestr.OUTPUT_LIMIT:
+            text = rejestr.review_text(run)
+            if text.startswith(rejestr.TRUNCATED.split("%s")[0]):
+                return "werdykt: the full review report cannot be read (only a cut copy)"
+        got, why = w.verdict(text, w.ROWS[run["workflow"]])
+    except (OSError, SyntaxError, ValueError, KeyError, TypeError, AttributeError,
+            rejestr.RejestrError) as e:
+        return "werdykt: cannot judge the review report (%s: %s)" % (type(e).__name__, e)
+    return "" if got == "pass" else "werdykt: %s" % (why or "the report ends with VERDICT: fail")
+
+
+def docs_review_reasons(runs, number, sha):
+    """HOM-1610: a docs-only PR needs no review, but the newest pr-review run of its head still
+    stops it while it runs or when it left `verdict` by another port or `checks` by `fail` (pr-review's S2
+    FAIL); a crash before a verdict (checkout, the reviewer, cancelled) does not."""
+    mine = [r for r in runs if r.get("workflow") == "pr-review" and task_ids(r.get("task")) == (sha, number)]
+    if not mine:
+        return []
+    run = max(mine, key=lambda r: r.get("createdAt") or "")
+    if run.get("status") not in rejestr.FINISHED:
+        return ["Orca review %s of this docs-only PR is still %s" % (run["id"][:8], run.get("status"))]
+    taken = (run.get("graphState") or {}).get("taken") or []
+    last = taken[-1] if taken else ""
+    if (last.startswith("verdict.") and not verdict_port(run)) or last.startswith("checks.fail"):
+        return ["Orca review %s did not pass (%s)" % (run["id"][:8], taken[-1])]
+    return []
 
 
 # HOM-2024: a review B FAIL ends the run `failed` (.ai/orca/workflows/pr-review-b.yaml: verdict.fail
@@ -952,7 +1010,7 @@ def main():
     if renovate:
         rev, run_id = renovate_reasons(pr, head_statuses(sha)), "renovate"
     elif docs_only(files):  # HOM-866 (owner D5): documentation needs no model review
-        rev, run_id = [], "docs-only"
+        rev, run_id = docs_review_reasons(rev_runs, a.pr, sha), "docs-only"
     else:
         rev, run_id = review_reasons(rev_runs, a.pr, sha)
     fetch = fetcher(pr)

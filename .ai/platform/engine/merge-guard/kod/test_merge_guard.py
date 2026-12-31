@@ -1356,5 +1356,62 @@ class Limit(unittest.TestCase):
                          [Action.HOLD_LIMIT, Action.START, Action.DONE])  # HOM-1185: no SKIP
 
 
+class ReviewNotInRegistry(unittest.TestCase):
+    """HOM-2125: a review PASS whose run automerge cannot see (a hand run in CT 104) makes
+    merge-guard start its own review of the head, once; then automerge decides."""
+
+    def head(self, klasa="B", *more, **kw):
+        stages = (*CHECKS, CLAUDE, CODEX) if klasa == "B" else (*CHECKS, CLAUDE)
+        return facts(intake(klasa), *passed(*stages), *more, **kw)
+
+    def test_a1_merge_guard_starts_its_own_review(self):
+        for klasa in ("A", "B"):
+            d = go(self.head(klasa, review_unseen=True))
+            self.assertEqual((d.action, d.stages), (Action.START, (CLAUDE,)), klasa)
+            self.assertEqual(go(self.head(klasa)).action, Action.MERGE, klasa)
+
+    def test_a1_only_once_per_head(self):
+        first = go(self.head(review_unseen=True))
+        d = go(self.head(review_unseen=True, done=frozenset(first.keys)))
+        self.assertEqual(d.action, Action.MERGE)  # automerge refuses then, with its reason (A3)
+
+    def test_a1_own_review_running_is_waited_for(self):
+        first = go(self.head(review_unseen=True))
+        d = go(self.head(review_unseen=True, done=frozenset(first.keys), running=(CLAUDE,)))
+        self.assertNotEqual(d.action, Action.MERGE)
+
+    def test_a1_docs_only_needs_no_review(self):
+        f = facts(result(I, klasa="A", needs_eval=False, docs_only=True), *passed(*CHECKS, CLAUDE),
+                  review_unseen=True)
+        self.assertEqual(go(f).action, Action.MERGE)  # automerge reads no review there
+
+    def test_a2_a_fail_is_never_dropped(self):
+        f = facts(intake("B"), *passed(*CHECKS, CODEX), result(CLAUDE, State.FAIL), review_unseen=True)
+        self.assertEqual((go(f).action, go(f).stages), (Action.RETURN_FOR_FIX, (CLAUDE,)))
+
+    def test_class_c_is_unchanged(self):
+        d = go(self.head("C", review_unseen=True))
+        self.assertEqual(d.action, Action.ASK_OWNER_MERGE)
+
+    def refused(self, klasa="B"):
+        why = "automerge odmówił: no pr-review run in the Orca registry for PR #1 at aaaaaaa"
+        tries = [result(MERGE, State.UNKNOWN, at=NOW - 90 + i, detail=why) for i in range(2)]
+        return self.head(klasa, *tries)
+
+    def test_a3_the_escalation_names_the_refusal(self):
+        f = self.refused()
+        d = go(f)
+        self.assertEqual((d.action, d.stages), (Action.ESCALATE, (MERGE,)))
+        self.assertIn("no pr-review run in the Orca registry", d.reason)
+        line = github_reporter.owner_line(shadow.pr_row("t", f, d, live=True))
+        self.assertIn("no pr-review run in the Orca registry", line)
+        self.assertNotIn("gotowy do scalenia", line)
+
+    def test_a3_class_c_keeps_the_ready_line(self):
+        f = self.head("C")
+        line = github_reporter.owner_line(shadow.pr_row("t", f, go(f), live=True))
+        self.assertIn("gotowy do scalenia przez właściciela", line)
+
+
 if __name__ == "__main__":
     unittest.main()

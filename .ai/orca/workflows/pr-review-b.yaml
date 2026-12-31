@@ -23,6 +23,7 @@ nodes:
       git show "origin/$ORCA_BASE:.ai/platform/engine/orca/kod/glowa-pr" > "$ORCA_RUN_FILE.glowa-pr" &&
       python3 -I "$ORCA_RUN_FILE.glowa-pr" checkout &&
       git show "origin/main:.ai/platform/engine/pr-flow/kod/recenzja-b" > "$ORCA_RUN_FILE.recenzja-b" &&
+      git show "origin/main:.ai/platform/engine/orca/kod/werdykt" > "$ORCA_RUN_FILE.werdykt" &&
       git rev-parse HEAD > "$ORCA_RUN_FILE.head" &&
       git rev-parse --absolute-git-dir > "$ORCA_RUN_FILE.gitdir"
   - id: review
@@ -103,10 +104,10 @@ nodes:
             `git show origin/main:.github/CODEOWNERS` (last matching pattern wins)
          K2 no secret value in added lines (tokens, passwords, keys, URLs with credentials,
             .env content)
-         K3 scope: every deploy/ path is in the `write_paths` of some
-            `.ai/modules/*/agent/agent.yaml` or `.ai/platform/services/*/agent/agent.yaml` at
-            origin/main, and the change stays inside the
-            stacks the Linear issue names
+         K3 scope: every deploy/ or `.ai/domains/*/kod/` path is in the `write_paths` of some
+            `.ai/modules/*/agent/agent.yaml`, `.ai/platform/services/*/agent/agent.yaml` or, for
+            domain code, `.ai/domains/*/agent/agent.yaml` at origin/main, and the change
+            stays inside the stacks the Linear issue names
          B1 runtime: after `app-deploy` the stack still starts (config syntax, paths, ports,
             volumes, names referenced elsewhere in the repo still exist)
          B2 data: nothing deletes, migrates or overwrites user data without a backup step
@@ -191,10 +192,14 @@ nodes:
     command: |
       f="$(git rev-parse --git-dir)/orca-review-b.md"
       [ -f "$f" ] || { echo "No $f: the review step did not record a verdict."; exit 1; }
+      # HOM-805: the verdict from the matrix rows (werdykt pinned by `checkout`); its complaint
+      # comes before the report, so a plain FAIL still ends with the report's last line (HOM-2024).
+      [ -s "$ORCA_RUN_FILE.werdykt" ] || { echo "No pinned werdykt: step checkout did not pin it."; exit 1; }
+      w=0; python3 -I "$ORCA_RUN_FILE.werdykt" --workflow pr-review-b "$f" || w=1
       cat "$f"
       [ -z "$(git status --porcelain)" ] || { echo "The reviewer changed repo files."; exit 1; }
       grep -qx "Head: $(git rev-parse HEAD)" "$f" || { echo "Review is not for HEAD $(git rev-parse HEAD)."; exit 1; }
-      [ "$(awk 'NF{l[++n]=$0} END{while(n&&l[n]~/^Exit (yes|no)$/)n--; print l[n]}' "$f")" = "VERDICT: pass" ]
+      [ "$w" = 0 ]
   - id: ok
     name: Second review passed
     type: end

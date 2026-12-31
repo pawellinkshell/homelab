@@ -3,7 +3,7 @@ type: Module
 description: Module homeassistant - Home Assistant OS in VM 100 (hub integrations, room lights, dashboard Dom, appliance automations, Assist), context automation of home.
 code_refs: [.ai/modules/homeassistant/kod/*, .ai/platform/engine/bramka/kod/automatyki/**]
 docs: [.ai/modules/homeassistant/kod/README.md, .ai/platform/engine/bramka/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-24T20:02:52Z}
+generated: {by: claude-code/homelab, at: 2026-12-30T22:58:29Z}
 stale_after: "2027-03-04"
 ---
 # Module: homeassistant
@@ -18,8 +18,9 @@ No `generated.md`: `.ai/platform/engine/okf/kod/service_facts.py` computes facts
 - Split: in-system scenes stay in the vendor hub (~300 Aqara scenes on the M3); HA owns cross-system automations, notifications and the dashboard; one automation owner per device. [`.ai/okf/smart-home.md`]
 - Room lights: one gate-built template light `light.swiatlo_<room>` per area (Aqara relays power the Hue bulbs), plus „Barwa <room>” sensors and „Światło adaptacyjne <room>” switches; Assist sees only the room lights. Detail: [smart-home-lights](../../okf/smart-home-lights.md). [`.ai/okf/smart-home-lights.md`]
 - Areas and dashboard „Dom” (`dashboard-dom`): built by `.ai/modules/homeassistant/kod/dom.py` from the HA registry and the Aqara rooms of the newest inventory export; `panel --zapisz` overwrites manual edits. [`.ai/modules/homeassistant/kod/dom.py:1-22`]
-- Repo-held automations: `.ai/platform/engine/bramka/kod/automatyki/{pranie,suszenie,zmywanie,piekarnik,sciemniacze,wizjer_siec,wizjer_bateria}.json`, saved into HA by `.ai/platform/engine/bramka/kod/ha-admin automatyka <nazwa>`; same title keeps the HA id, else `homelab_<nazwa>`. Other HA config (`configuration.yaml`: HomeKit Bridge, REST sensors, Gatus webhook; custom sentences) lives only in the VM and is changed by the owner. [`.ai/platform/engine/bramka/kod/README.md` „Zmiany w Home Assistant”; `.ai/okf/smart-home.md`]
+- Repo-held automations: `.ai/platform/engine/bramka/kod/automatyki/{pranie,suszenie,zmywanie,piekarnik,sciemniacze,wizjer_siec,wizjer_bateria}.json`, saved into HA by `.ai/platform/engine/bramka/kod/ha-admin automatyka <nazwa>`; same title keeps the HA id, else `homelab_<nazwa>`. Other HA config (`configuration.yaml`: HomeKit Bridge, REST sensors, Gatus webhook; other custom sentences) lives only in the VM and is changed by the owner; the two voice files of module `glos` (`custom_sentences/pl/homelab.yaml`, `intent_script.yaml`) come from `origin/main` through `ssh pve-op ha-zdania` (HOM-617). [`.ai/platform/engine/bramka/kod/README.md` „Zmiany w Home Assistant”; `.ai/okf/smart-home.md`]
 - Agent access: writes only through the gate `ha-admin` (`http://192.168.51.25:8206/ha`, CT 103 only), which holds the HA admin token and allows a fixed list (aliases, areas, names, Assist exposure, registry and state reads, `light.turn_on/off`, room-light helpers, dashboard, repo automations); every call is logged in CT 108 `/var/log/bramka/ha-admin.log`. Read port 8204: non-admin user `bramka`, writes 403 (since 2026-12-05, HOM-247). [`.ai/platform/engine/bramka/kod/ha-admin:1-35`; `.ai/platform/engine/bramka/kod/README.md` „Adresy”, „Zmiany w Home Assistant”]
+- `dom.py` and `inwentarz.py` find code of other units through `needs` in `module.yaml` (generated `potrzeby.json`).
 - Device inventory: `.ai/modules/homeassistant/kod/inwentarz.py` (`smart-home-inwentarz`) exports every hub and cloud to CT 103 `~/smart-home-inwentarz/` (never the repo or Linear); secrets in `~/.config/homelab/smart-home`. Detail: [smart-home-inventory](../../okf/smart-home-inventory.md). [`.ai/modules/homeassistant/kod/inwentarz.py:1-35`]
 - Events: consumes `monitoring.summary.published` (REST sensors) and `monitoring.probe.failed` (Gatus webhook); emits none with a carrier. Carriers: [events.yaml](@/agent/events.yaml); the other side: the domain `wiring.yaml`.
 - Backup: whole VM in nightly vzdump; no separate HA backup (restore = restore the VM). Updates: HA OS and Core through HA's own updater, manual (HA backs itself up first). Standards: [backup](okf:platform/standards/backup), [secrets](okf:platform/standards/secrets). [`.ai/okf/smart-home.md`; compute card]
@@ -38,7 +39,7 @@ Loaded by path, one unit of work each (not Claude Code skills):
 - panel Dom: dashboard `dashboard-dom` built by `dom.py`.
 
 ## Do
-- Change HA through `ha-admin` or a repo automation file; anything else (`configuration.yaml`, custom sentences, integrations) is an owner step with exact text.
+- Change HA through `ha-admin`, a repo automation file or, for the two `glos` voice files, `ssh pve-op ha-zdania`; anything else (`configuration.yaml`, other custom sentences, integrations) is an owner step with exact text.
 - A new automation file under `.ai/platform/engine/bramka/kod/automatyki/` is a class C PR (owner merges), then `ssh pve-op deploy bramka`; see [DEPLOY.md](@/deploy/DEPLOY.md).
 
 ## Don't

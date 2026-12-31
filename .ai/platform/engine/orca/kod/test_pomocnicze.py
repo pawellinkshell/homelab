@@ -158,7 +158,9 @@ class ZapisTest(unittest.TestCase):
     """HOM-746 A3: the reviewer answers once; `verdict` makes orca-review.md from the whole answer,
     with code of the workflow file itself: no node a resumed run could miss (review 887e9bd4) and
     no helper from a base branch that may be older (review d167c948)."""
-    ANSWER = "PR: #5\nHead: %s\n\n| # | Result | Evidence |\n|---|---|---|\n| A1 | PASS | a:1 |\n\nVERDICT: pass"
+    # HOM-805: the rows the verdict step requires (werdykt --rows)
+    ROWS = "".join("| %s | PASS | a:1 |\n" % r for r in "R1 R2 R3 R4 R5 R6 R7 R8 C1 C2 C3 C4".split())
+    ANSWER = "PR: #5\nHead: %s\n\n| # | Result | Evidence |\n|---|---|---|\n| A1 | PASS | a:1 |\n" + ROWS + "\nVERDICT: pass"
 
     def setUp(self):
         try:
@@ -188,6 +190,7 @@ class ZapisTest(unittest.TestCase):
         d = self.runfile + ".weryfikatory.d"
         os.makedirs(d)
         shutil.copy(os.path.join(HERE, "weryfikatory"), d)
+        shutil.copy(os.path.join(HERE, "werdykt"), d)  # HOM-805: pinned with it
         with open(os.path.join(d, "orca-weryfikatory.md"), "w", encoding="utf-8") as f:
             f.write("# Verifiers (HOM-683): none, no `V:` header lines\n")
 
@@ -284,7 +287,9 @@ class ReviewBTest(unittest.TestCase):
     """HOM-1334: review B runs on Claude Sonnet (review A is Opus). Claude's gate lets it write in
     the git dir, so `zapis` reads the stream-json answer and `kontrole` runs only the copies and
     the head that `checkout` pinned in the run dir before the agent."""
-    git, ANSWER = ZapisTest.git, ZapisTest.ANSWER
+    git = ZapisTest.git
+    ANSWER = ("PR: #5\nHead: %s\n\n| # | Result | Evidence |\n|---|---|---|\n"
+              + "".join("| %s | PASS | a:1 |\n" % r for r in "K1 K2 K3 B1 B2 B3 B4 B5".split()) + "\nVERDICT: pass")
 
     def setUp(self):
         ZapisTest.setUp(self)
@@ -298,6 +303,7 @@ class ReviewBTest(unittest.TestCase):
             f.write(self.gd + "\n")
         with open(self.runfile + ".head", "w") as f:
             f.write(self.head + "\n")
+        shutil.copy(os.path.join(HERE, "werdykt"), self.runfile + ".werdykt")  # HOM-805: pinned by checkout
         for name, rc in (("glowa-pr", 1), ("recenzja-b", 0)):  # pinned: no stage 2, K1-K3 clean
             with open(self.runfile + "." + name, "w") as f:
                 f.write("import sys; sys.exit(%d)\n" % rc)

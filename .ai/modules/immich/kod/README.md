@@ -7,7 +7,15 @@ Biblioteka zdjęć. Opis biblioteki, kopii i dostępu agentów: karta OKF `immic
 | Host | CT 101 `docker`, katalog `/opt/immich` |
 | Adresy | `http://192.168.51.12:2283` (aplikacja na iPhonie, LAN i Tailscale); `https://lab.home:2283` (Caddy w CT 107, logowanie przez Pocket ID) |
 | Wdrożenie | `ssh pve-op app-diff immich`, potem `python3 .ai/platform/services/smoke/kod/wdroz.py immich` (pliki z [`manifest.json`](manifest.json), od HOM-321) |
-| Poza repo | `.env` (`DB_PASSWORD`, root `600`), `postgres/` (baza), `homelab-ca/homelab-ca.crt`, biblioteka `/mnt/crucial/immich` |
+| Poza repo | `.env` (`DB_PASSWORD`, root `600`), `power-tools.env` (`600`, wzór [`power-tools.env.example`](power-tools.env.example)), `postgres/` (baza), `homelab-ca/homelab-ca.crt`, biblioteka `/mnt/crucial/immich` |
+
+## Power Tools
+
+Pomocnicza aplikacja webowa właściciela do zbiorczych prac w bibliotece (osoby, albumy, brakujące lokalizacje): serwis `power-tools` tego stosu, port `8001`, adres [https://lab.home:8001](https://lab.home:8001). Najpierw Pocket ID, potem konto Immicha ([HOM-2040](https://linear.app/pawel-linkshell-homelab/issue/HOM-2040)). Agenci jej nie używają.
+
+- `IMMICH_API_KEY` w `power-tools.env` zostaje nieustawiony: z kluczem aplikacja działa bez logowania na jego koncie.
+- Bez pliku `power-tools.env` w `/opt/immich` nie wstanie cały stos, także Immich.
+- Aktualizacje wdraża się ręcznie razem z Immichem. Dane aplikacji są w wolumenie `immich-power-tools_data` (nazwa po dawnym osobnym stosie).
 
 ## Logowanie przez Pocket ID (HOM-321)
 
@@ -33,7 +41,7 @@ Wyłączenie: w panelu Immicha wyłącz OAuth. Konto lokalne działa bez zmian.
 Jednorazowo właściciel oddaje katalog kontu aplikacji (uid 1000), jak przy innych stosach; `.env` i `postgres/` zostają bez zmian:
 
 ```bash
-pct exec 101 -- chown 1000:1000 /opt/immich /opt/immich/docker-compose.yml /opt/immich/docker-compose.override.yml
+pct exec 101 -- chown 1000:1000 /opt/immich /opt/immich/docker-compose.yml
 ```
 
 Potem agent (`ssh docker`) kładzie certyfikat, a `pve-op` wgrywa pliki z `main` i robi `docker compose up -d`:

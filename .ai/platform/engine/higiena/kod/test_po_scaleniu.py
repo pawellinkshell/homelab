@@ -41,10 +41,20 @@ def pr(number=900, head=SHA, merged="2026-12-08T10:00:00Z", labels=(), comments=
                          for i, c in enumerate(comments)]}
 
 
-def run(number, sha, passed=True, created="2026-12-08T09:00:00Z", run_id=None):
+def report(fail=None):
+    """HOM-2138: the report a verdict step prints, every row werdykt demands PASS (`fail` row FAIL)."""
+    return ("| # | Result | Evidence |\n|---|---|---|\n"
+            + "".join("| %s | %s | a:1 |\n" % (r, "FAIL" if r == fail else "PASS")
+                      for r in "A1 R1 R2 R3 R4 R5 R6 R7 R8 C1 C2 C3 C4".split())
+            + "\nVERDICT: pass\n")
+
+
+def run(number, sha, passed=True, created="2026-12-08T09:00:00Z", run_id=None, fail_row=None):
     return {"id": run_id or "run-" + created, "workflow": "pr-review", "status": "done",
             "createdAt": created, "finishedAt": created,
             "task": "PR: #%d\nHead: %s\n" % (number, sha),
+            "steps": [{"id": "verdict", "status": "done" if passed else "failed",
+                       "outputs": {"exitCode": 0 if passed else 1, "output": report(fail_row)}}],
             "graphState": {"taken": ["verdict.%s->end" % ("pass" if passed else "fail")]}}
 
 
@@ -129,6 +139,21 @@ class FailedRuns(unittest.TestCase):
         self.assertEqual(ps.run_verdict(self.failed_run("2026-12-08T09:00:00Z")), "fail")
 
 
+class ReportRows(unittest.TestCase):
+    """HOM-2138 A2: a passed walk counts as PASS only when its report passes werdykt."""
+
+    def test_fail_row_with_pass_last_line_is_no_pass(self):
+        r = run(900, SHA, fail_row="R4")
+        self.assertEqual(ps.run_verdict(r), "fail")
+        self.assertEqual([x["kind"] for x in ps.find_unreviewed([pr()], [r])], ["bez-recenzji"])
+
+    def test_full_report_still_passes(self):
+        self.assertEqual(ps.run_verdict(run(900, SHA)), "pass")
+
+    def test_ledger_pass_has_no_report_and_still_counts(self):
+        self.assertEqual(ps.run_verdict(ps.ledger_runs([event("REVIEW_PASS", 900, SHA, "c1")])[0]), "pass")
+
+
 class PassBeforeMerge(unittest.TestCase):
     """Second review B5 (9d147489): PASS must predate the merge; only the Renovate App is exempt."""
 
@@ -165,6 +190,56 @@ class EditedMarkers(unittest.TestCase):
                   "createdAt": "2026-12-08T07:00:00Z", "includesCreatedEdit": True}
         p = pr(labels=["recenzja:pass"], comments=[edited])
         self.assertEqual(ps.find_contradicting([p], [run(900, SHA, True, "2026-12-08T09:00:00Z")]), [])
+
+
+class EditedPassContradicting(unittest.TestCase):
+    """HOM-2116: an ambiguous newest verdict is ordered by the edited marker's last edit."""
+
+    def scan(self, edited_at):
+        c = {"id": "IC_1", "body": marker(SHA, "pass", run_id="c1"), "author": {"login": "owner"},
+             "createdAt": "2026-12-08T07:00:00Z", "includesCreatedEdit": True}
+        fail = event("REVIEW_FAIL", 900, SHA, "r1", ts="2026-12-08T10:00:00+01:00")  # 09:00Z
+        with mock.patch.object(ps, "last_edited", return_value=edited_at):
+            return ps.find_contradicting([pr(labels=["recenzja:pass"], comments=[c])], ps.ledger_runs([fail]))
+
+    def test_pass_edited_after_ledger_fail_is_clean(self):  # A1
+        self.assertEqual(self.scan("2026-12-08T09:30:00Z"), [])
+
+    def test_pass_edited_before_ledger_fail_is_reported(self):  # A2
+        f = self.scan("2026-12-08T08:30:00Z")
+        self.assertEqual(len(f), 1)
+        self.assertIn("SHA %s: FAIL" % SHA[:12], f[0]["detail"])
+
+    def test_unknown_edit_time_stays_reported(self):
+        self.assertIn("FAIL albo PASS", self.scan(None)[0]["detail"])
+
+
+class EditedPassBeforeMerge(unittest.TestCase):
+    """HOM-2115: an edited PASS marker counts when its last edit (GraphQL) is not later than the merge."""
+
+    def scan(self, edited_at, author="owner"):
+        """(find_unreviewed kinds, gh commands run) for one PR with an edited PASS marker."""
+        c = {"id": "IC_1", "body": marker(SHA, "pass"), "author": {"login": author},
+             "createdAt": "2026-12-08T07:00:00Z", "includesCreatedEdit": True}
+        calls = []
+
+        def fake_run(cmd, **kw):
+            calls.append(cmd)
+            return subprocess.CompletedProcess(
+                cmd, 0, json.dumps({"data": {"node": edited_at and {"lastEditedAt": edited_at}}}), "")
+        with mock.patch.object(ps.subprocess, "run", fake_run):
+            return [f["kind"] for f in ps.find_unreviewed([pr(comments=[c])], [])], calls
+
+    def test_pass_edited_before_merge_is_clean(self):  # A1
+        self.assertEqual(self.scan("2026-12-08T09:59:00Z")[0], [])
+        self.assertEqual(self.scan("2026-12-08T10:00:00Z")[0], [])
+
+    def test_pass_edited_after_merge_is_reported(self):  # A2
+        self.assertEqual(self.scan("2026-12-08T10:00:01Z")[0], ["bez-recenzji"])
+        self.assertEqual(self.scan(None)[0], ["bez-recenzji"])  # comment gone: no proof of a PASS
+
+    def test_edited_pass_of_untrusted_author_is_reported(self):  # A3
+        self.assertEqual(self.scan("2026-12-08T09:59:00Z", author="someone"), (["bez-recenzji"], []))
 
 
 class Ledger(unittest.TestCase):

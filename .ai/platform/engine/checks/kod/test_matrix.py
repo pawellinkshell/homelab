@@ -137,6 +137,11 @@ class TestSelection(unittest.TestCase):
         self.assertIn("service-folder-tests", oracles([".ai/platform/services/pbs/agent/card.md"]))
         self.assertIn("service-folder-tests", oracles([".ai/platform/engine/okf/kod/service_facts.py"]))
 
+    def test_skills_select_the_linter_and_the_evals_wherever_they_lie(self):  # HOM-2192
+        for folder in (".claude/skills/", ".ai/modules/poczta/skills/", ".ai/platform/engine/linear/skills/"):
+            for name in ("x/SKILL.md", "x/references/y.md"):
+                self.assertLessEqual({"skills", "evals-tests"}, oracles([folder + name]), folder + name)
+
     def test_poczta_by_shared_files(self):
         jev = ".ai/platform/engine/jev/kod/jev.py"
         self.assertIn("poczta-tests", oracles([jev]))
@@ -353,6 +358,25 @@ class TestSelection(unittest.TestCase):
                 self.assertIn("app-stack", rows)
                 self.assertNotIn("app-stack-owner-install", rows)
         self.assertIn("app-stack", of(".ai/modules/iphone-kopia/kod/x.sh", ".ai/modules/firefly/kod/x.sh")[1])
+
+    def test_justified_absence_of_a_check(self):  # HOM-2017: a valid deploy-exception.yaml, and nothing else
+        rows = {tid: row for tid, row in matrix.review_rows(matrix.types_for(
+            M, [".ai/modules/firefly/kod/x.sh", ".ai/platform/engine/pr-flow/kod/automerge"]))
+            if tid == "app-stack" or row.startswith("WF-04 proof")}
+        self.assertEqual(set(rows), {"app-stack", "workflow"})
+        for tid, row in rows.items():
+            with self.subTest(tid):
+                allowed, _, fails = row.partition("Still a FAIL:")
+                self.assertIn("valid `deploy-exception.yaml`", allowed)
+                self.assertIn("`smoke.none`", allowed)
+                self.assertIn("always SKIPs", fails)
+                self.assertRegex(fails, "no smoke check and no such record|missing smoke check without such a record")
+
+    def test_exception_record_alone_runs_the_audit_tests(self):  # HOM-2092: the page is built from the records
+        for unit in ("platform/engine/raport", "modules/x", "infra/compute/x"):
+            types = {t["id"]: t for t in matrix.types_for(M, [f".ai/{unit}/deploy-exception.yaml"])}
+            self.assertIn("audyt", types, unit)
+            self.assertIn("audyt-tests", types["audyt"]["behavioral"])
 
     def test_exclude_keep(self):  # HOM-869: exclude_keep wins over exclude, paths still needed
         m = {"types": [{"id": "t", "paths": ["a/*"], "exclude": ["a/b/*"], "exclude_keep": ["a/b/k/*"]}]}

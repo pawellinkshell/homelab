@@ -147,9 +147,12 @@ def stack_files(files, root=REPO):
             continue
         manifest = root / stosy.manifest(name, root=root)
         # matched inside the stack dir, so a PR from before a stack move still hits today's manifest
-        rel = re.sub(r"^(deploy/[^/]+|\.ai/(?:modules|platform/engine|platform/services|infra/updates|infra/compute)/[^/]+/kod)/", "", path)
+        rel = re.sub(r"^(deploy/[^/]+|\.ai/(?:modules|platform/engine|platform/services|infra/updates|infra/compute|domains)/[^/]+/kod)/", "", path)
         listed = manifest.exists()
         entries = json.loads(manifest.read_text(encoding="utf-8")).get("files", []) if listed else []
+        if path.startswith(".ai/domains/_spiecie/"):    # pve-op installs all of it, without a manifest (HOM-2146)
+            rel = path.split("/", 4)[4]
+            entries = [{"src": rel}]
         present = (root / stosy.katalog(name, root=root)).is_dir()
         yield f, name, rel, next((e for e in entries if e.get("src") == rel), None), listed, present
 
@@ -172,22 +175,30 @@ def creation_only(f, rel, root=REPO):
 
 # files outside a manifest that run or are read only in the repo checkout, per stack dir (HOM-2021, HOM-2036, HOM-2048)
 # shortcut: listed by name, so a new one keeps the label until added here
-REPO_RUN = {"pr-flow": ("affected-paths", "automerge", "etap2", "etykiety.py", "ewaluacja_pr.py", "klasy.json",
+REPO_RUN = {"claude": ("node-update",),  # `ct103-zadanie@node-update` and the WSL timer (HOM-2117)
+            "pr-flow": ("affected-paths", "automerge", "etap2", "etykiety.py", "ewaluacja_pr.py", "klasy.json",
                         "kryteria-dowody", "linear", "macierz", "owner-inbox", "podziel-pr", "pr-etykiety",
                         "pr-review", "pr-utworz", "recenzja-b"),
             "checks": ("isolation_known.json", "leaf_known.json", "skills_znane.json"),
-            # main-ro in CT 103 (`ct103-zadanie`); the laptop and WSL pull their own clone (`langfuse-laptop`)
-            "langfuse": ("langfuse-import", "langfuse-zrodla"),
-            "ledger": ("zdarzenia-hostow",),
-            # dev's clone in CT 104, fast-forwarded by orca-rejestr-http before each start
-            "orca": ("przebieg", "silnik.py"),
-            "tokens": ("baseline.py", "handoff-cost", "session-cost"),  # run by hand
+            # main-ro in CT 103 (`ct103-zadanie`, or by hand); the laptop and WSL pull their own clone
+            # (`langfuse-laptop`). langfuse-czytnik is a hand-installed copy in CT 104 (HOM-2077)
+            "langfuse": ("langfuse-cache-raport", "langfuse-dashboard", "langfuse-import", "langfuse-laptop",
+                         "langfuse-oceny", "langfuse-zrodla", "langfuse_codex.py"),
+            "ledger": ("emisja.py", "zdarzenia-hostow", "zdarzenie"),
+            # dev's clone in CT 104 (fast-forwarded by homelab-repo-sync) or `git show` of the base branch;
+            # the claude and codex settings are installed by homelab-repo-sync, so not listed
+            "orca": ("automatyzacje", "eval-glowa", "eval-przebieg", "glowa-pr", "pr-opis", "promocja-uwag",
+                     "przebieg", "przebiegi", "raport", "rejestr.py", "silnik.py", "weryfikatory", "wyzwalacz"),
+            # ct103-zadanie (pojemnosc) or run by hand
+            "tokens": ("baseline.py", "handoff-cost", "pojemnosc", "session-cost"),
             # input of build.py: the pages it writes to www/ are in the manifest
             "audit": ("audit.json", "extra/change.json", "extra/homepage.json")}
 
+REPO_RUN_DIRS = {"pr-flow": "dane-testowe/", "tokens": "aag_bench/"}
+
 
 def repo_run(name, rel):
-    return rel in REPO_RUN.get(name, ()) or (name == "pr-flow" and rel.startswith("dane-testowe/"))
+    return rel in REPO_RUN.get(name, ()) or rel.startswith(REPO_RUN_DIRS.get(name, ()))
 
 
 def never_installed(f, rel, root=REPO):

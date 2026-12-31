@@ -118,14 +118,15 @@ def stosy(mode):
 # The sets below list by hand only what no module.yaml owns; the rest comes from TRYBY.
 # AUTO: stacks pve-op app-deploy can install (.ai/platform/services/pve-op/kod/policy.toml `[apps]`); wdroz.py smokes
 # them. bramka is not here: CT 108, root `pve-op deploy bramka` after an owner merge (HOM-309).
-AUTO = stosy("auto")
+# The gniazdo stacks (HOM-2144) are platform units: their module.yaml cannot hold a deploy mode.
+AUTO = stosy("auto") | {"gniazdo-109"}
 # Stacks deployed after every merge, Renovate's too (HOM-582, HOM-1192). AUTO differs only in
 # renovate.json automerge.
 SCALENIA = AUTO | stosy("after-owner-merge")
 # Host components (pve-op `[deploy] components`; pve-op and claude-gate are refused in its code
 # and installed by the owner, so never here). `smoke` replaces this script: deployed last.
 KOMPONENTY = {"update-report", "orca", "unattended-upgrades", "nightly-backup", "tokens",
-              "pr-flow", "claude", "lab", "bramka", "straznik-lacza", "docker",
+              "pr-flow", "claude", "lab", "bramka", "straznik-lacza", "nvme-lenovo", "docker",
               *(s for s, d in TRYBY.items() if d["component"])}
 # Deployed by hand on purpose (mode `manual`; the reason is the PR comment), e.g. a database
 # migrated on start that app-rollback does not undo (HOM-420). homelab-drift reports them until
@@ -134,6 +135,9 @@ RECZNE = {
     # HOM-625: pve-op changes CT 101 only at night (23:00-06:00), renowacja runs by day
     "docker": "komponent w CT 101, a pve-op zmienia CT 101 tylko w nocy (23:00–06:00); "
                 "wdrożenie ręczne `ssh pve-op deploy docker` w nocy",
+    # HOM-2144: platform stacks, no module.yaml deploy mode; each moves to AUTO once it runs on its CT
+    **dict.fromkeys(("gniazdo-101", "gniazdo-110"),
+                    "pierwsze wdrożenie czeka na klucz agenta Beszela, który przenosi właściciel (HOM-2144)"),
     **{s: d["why"] for s, d in TRYBY.items() if d["mode"] == "manual"},
 }
 WINDOW = (dt.time(1, 30), dt.time(5, 0))

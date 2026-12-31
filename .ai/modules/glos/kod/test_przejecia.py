@@ -27,15 +27,18 @@ def wpis(tekst, narzedzia, dni_temu=1, wynik='{"success": true}'):
                       ensure_ascii=False)
 
 
+# Fixture verb outside the dictionary: "przyciemnij" became a known HA sentence (HOM-1477).
 PRZYCIEMNIJ = [("HassLightSet", {"area": "Sypialnia", "brightness": 30})]
 LAMPKA = [("HassTurnOff", {"name": "lampka", "area": "Kuchnia", "domain": ["light"]})]
 ZNANE = [("HassTurnOn", {"area": "Salon", "domain": ["light"]})]
 OCZYSZCZACZ = [("HassTurnOn", {"name": "oczyszczacz"})]
+# HOM-2134: HassLightSet has no `default` response; two setting slots leave no single response key.
+PODWOJNE = [("HassLightSet", {"area": "Salon", "brightness": 50, "temperature": 3000})]
 
 DZIENNIK = "\n".join([
-    wpis("Przyciemnij światło w sypialni.", PRZYCIEMNIJ, 1),
-    wpis("przyciemnij  światło w sypialni", PRZYCIEMNIJ, 3),
-    wpis("przyciemnij światło w sypialni", PRZYCIEMNIJ, 10),        # outside the 7-day window
+    wpis("Przygaś światło w sypialni.", PRZYCIEMNIJ, 1),
+    wpis("przygaś  światło w sypialni", PRZYCIEMNIJ, 3),
+    wpis("przygaś światło w sypialni", PRZYCIEMNIJ, 10),        # outside the 7-day window
     wpis("Zgaś lampkę w kuchni", LAMPKA, 2),
     wpis("zgaś lampkę w kuchni!", LAMPKA, 4),
     wpis("odpal oczyszczacz", OCZYSZCZACZ, 1),
@@ -52,6 +55,8 @@ DZIENNIK = "\n".join([
          [("HassTurnOn", {"area": "Sypialnia", "domain": ["light"]}), ("GetLiveContext", {})], 1),
     wpis("włącz światło w sypialni i sprawdź jaka jest barwa",
          [("HassTurnOn", {"area": "Sypialnia", "domain": ["light"]}), ("GetLiveContext", {})], 2),
+    wpis("przygaś ciepło w salonie", PODWOJNE, 1),
+    wpis("przygaś ciepło w salonie", PODWOJNE, 2),
     wpis("opowiedz dowcip i zgaś światło", [("HassTurnOff", {"area": "Salon"})], 1),   # single
     "to nie jest json",
 ])
@@ -64,6 +69,8 @@ class TestPrzejecia(unittest.TestCase):
         # Plan against the base dictionary: the fixtures must stay "new" after real weekly additions.
         cls.s = generuj.wczytaj()
         cls.s["kategorie"] = [k for k in cls.s["kategorie"] if k.get("id") != przejecia.KATEGORIA]
+        # Fixture device: the takeover fixtures must not depend on which real names the dictionary lists.
+        cls.s["urzadzenia"] = cls.s["urzadzenia"] + [{"nazwa": "oczyszczacz", "domena": "switch"}]
         cls.spr = przejecia.Sprawdzarka()
         cls.grupy = przejecia.grupuj(przejecia.wczytaj_dziennik(DZIENNIK), TERAZ)
         cls.dop, cls.reszta, cls.s_nowy = przejecia.plan(cls.grupy, cls.s, {}, cls.spr)
@@ -76,18 +83,19 @@ class TestPrzejecia(unittest.TestCase):
         self.assertNotIn("Generated with", opis)
 
     def test_grupowanie_okno_i_normalizacja(self):
-        self.assertEqual(self.grupy["przyciemnij światło w sypialni"]["licz"], 2)
+        self.assertEqual(self.grupy["przygaś światło w sypialni"]["licz"], 2)
         self.assertEqual(self.grupy["zgaś lampkę w kuchni"]["licz"], 2)
         self.assertEqual(self.grupy["opowiedz dowcip i zgaś światło"]["licz"], 1)
 
     def test_powtorzone_znane_intencje_do_slownika(self):
         teksty = {t: w for t, _, w in self.dop}
-        self.assertIn("przyciemnij światło w sypialni", teksty)
+        self.assertIn("przygaś światło w sypialni", teksty)
         self.assertIn("zgaś lampkę w kuchni", teksty)
         self.assertIn("odpal oczyszczacz", teksty)
-        w = teksty["przyciemnij światło w sypialni"]
-        self.assertEqual(w["zdanie"]["szablony"], ["przyciemnij światło w {area}"])
+        w = teksty["przygaś światło w sypialni"]
+        self.assertEqual(w["zdanie"]["szablony"], ["przygaś światło w {area}"])
         self.assertEqual(w["ha"]["sloty"], {"brightness": 30})
+        self.assertEqual(w["ha"]["odpowiedz"], "brightness")  # HOM-2134: HassLightSet has no `default`
         w = teksty["zgaś lampkę w kuchni"]
         self.assertEqual(w["ha"]["szablony"], ["zgaś lampkę w {area}"])
         self.assertEqual(w["ha"]["sloty"], {"name": "lampka", "domain": "light"})
@@ -102,6 +110,7 @@ class TestPrzejecia(unittest.TestCase):
         self.assertIn("kilka wywołań", powody["zgaś wszystko i włącz radio"])
         self.assertIn("błąd", powody["wyłącz piec"])
         self.assertNotIn("opowiedz dowcip i zgaś światło", powody)
+        self.assertIn("odpowiedzi HA", powody["przygaś ciepło w salonie"])
 
     def test_czynnosc_z_odczytem_do_decyzji_nie_do_slownika(self):
         # HOM-1891: a dictionary entry would keep only the action and drop the question.
@@ -160,7 +169,7 @@ class TestPrzejecia(unittest.TestCase):
                 mock.patch("generuj.wczytaj", side_effect=lambda: copy.deepcopy(self.s)), \
                 mock.patch.object(przejecia, "log") as log:
             przejecia.uruchom(DZIENNIK, proba=False, teraz=TERAZ)
-            zad.assert_called_once_with("2026-W48", 3, 5)
+            zad.assert_called_once_with("2026-W48", 3, 6)
             pr.assert_called_once()
             prz.assert_called_once_with("HOM-999", "https://x/pull/1", True)
             tekst = kom.call_args[0][1]
@@ -172,7 +181,7 @@ class TestPrzejecia(unittest.TestCase):
                 self.assertNotIn("sypialni", c[0][0])
                 self.assertNotIn("kalendarz", c[0][0])
             stan = przejecia.wczytaj_stan(os.path.join(d, "stan.json"))
-            self.assertEqual(len(stan["zgloszone"]), 8)
+            self.assertEqual(len(stan["zgloszone"]), 9)
             # Next run in the same week: nothing new, nothing happens.
             zad.reset_mock(); pr.reset_mock(); kom.reset_mock()
             przejecia.uruchom(DZIENNIK, proba=False, teraz=TERAZ)

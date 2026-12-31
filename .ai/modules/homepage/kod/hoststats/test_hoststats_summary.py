@@ -34,15 +34,17 @@ class Summary(unittest.TestCase):
         self.h.VZDUMP.update(task={"status": "OK", "starttime": self.now - 7200, "endtime": self.now - 3600},
                              ts=self.now, error=None)
 
-    def render(self, hosts=None, router=None, updates=None, mail=None, disk=None, mem=None, disk110=None):
+    def render(self, hosts=None, router=None, updates=None, mail=None, disk=None, mem=None, disk110=None,
+               health=None, disk102=None):
         hosts = hosts or {"lenovo": HOST_OK, "asus": HOST_ASLEEP}
-        disks = {"101": disk or {"procent": 76.0, "wolne_gb": 14.2}, "110": disk110}
+        disks = {"101": disk or {"procent": 76.0, "wolne_gb": 14.2}, "110": disk110, "102": disk102}
         updates = updates or {}
         with mock.patch.object(self.h.podsumowanie, "render", side_effect=lambda host: hosts[host]), \
              mock.patch.object(self.h.podsumowanie, "router_render", return_value=router or ROUTER_OK), \
              mock.patch.object(self.h.podsumowanie, "update_rows",
                                return_value=[(n, updates.get(n, "✅ aktualne")) for n in ROWS]), \
-             mock.patch.object(self.h.podsumowanie, "module_line", return_value=mail or MAIL_OK), \
+             mock.patch.object(self.h.podsumowanie, "module_line",
+                               side_effect=lambda title, now: (health if title == "Zdrowie" else mail) or MAIL_OK), \
              mock.patch.object(self.h.podsumowanie, "term_line", return_value="✅ brak terminów w 30 dni"), \
              mock.patch.object(self.h.uslugi, "module_line", return_value=MAIL_OK), \
              mock.patch.object(self.h.podsumowanie, "ct_disk", side_effect=lambda vmid, now: disks[vmid]), \
@@ -70,17 +72,18 @@ class Summary(unittest.TestCase):
 
     def test_finance_and_health_badges(self):
         # HOM-292: Finanse i Zdrowie mają własne strony, więc i własne liczniki w menu
-        with mock.patch.object(self.h.podsumowanie, "fin_level", return_value=1), \
-             mock.patch.object(self.h.podsumowanie, "health_render", return_value={"stan": "❌ 1 źródło z błędem"}):
-            out = self.render()
+        with mock.patch.object(self.h.podsumowanie, "fin_level", return_value=1):
+            out = self.render(health="❌ Garmin: ConnectionError")
         self.assertEqual(out["menu"]["Finanse"], {"n": 1, "poziom": 1})
         self.assertEqual(out["menu"]["Zdrowie"], {"n": 1, "poziom": 2})
         self.assertEqual(out["stan"], "🟢 wszystko działa")  # kafelek „Stan homelabu” bez zmian
 
-    def test_health_waiting_for_setup_is_not_a_badge(self):
-        with mock.patch.object(self.h.podsumowanie, "health_render", return_value={"stan": "⚪ 1 źródło czeka na konfigurację"}):
-            out = self.render()
-        self.assertEqual(out["menu"]["Zdrowie"], {"n": 0, "poziom": 0})
+    def test_health_badge_from_published_state(self):
+        # HOM-2122: the module's status line decides; „czeka na konfigurację” is only a row of a fresh file
+        for line, want in (("✅ dane sprzed 12 h", {"n": 0, "poziom": 0}), ("⚠️ dane sprzed 30 h", {"n": 1, "poziom": 1}),
+                           ("⚠️ brak stanu modułu", {"n": 1, "poziom": 1}), ("❌ brak pliku", {"n": 1, "poziom": 2})):
+            with self.subTest(line=line):
+                self.assertEqual(self.render(health=line)["menu"]["Zdrowie"], want)
 
     def test_pending_updates_are_not_a_warning(self):
         out = self.render(updates={"Lenovo PVE": "🟠 65 pakietów (8 bezp.)", "Immich": "🟠 server → v3.4.1"})
@@ -180,10 +183,16 @@ class Summary(unittest.TestCase):
         self.assertEqual(out["dysk_ct101"], {"procent": 76.0, "wolne_gb": 14.2})
         self.assertEqual(out["stan"], "🟢 wszystko działa")             # alarm only in Gatus, not on „hosty”
 
+    def test_ct102_disk_field(self):
+        # HOM-1183: AdGuard filled CT 102 once; Gatus alarms on dysk_ct102.procent, like dysk_ct110
+        out = self.render(disk102={"procent": 86.0, "wolne_gb": 0.6})
+        self.assertEqual(out["dysk_ct102"], {"procent": 86.0, "wolne_gb": 0.6})
+        self.assertEqual(out["stan"], "🟢 wszystko działa")             # alarm only in Gatus, not on „hosty”
+
     def test_stan_copy(self):
         root = os.path.join(self.tmp.name, "kopia")
         n = self.h.stan_save({"czas": 1, "pliki": {
-            "zrzuty/lacze.json": {"razem": 3}, "zdrowie/stan.json": None,
+            "zrzuty/lacze.json": {"razem": 3}, "zrzuty/stan.json": None,
             "../x.json": {"zle": 1}, "zrzuty/../../x.json": {}, "inne/a.json": {}, "zrzuty/a.db": {}, "poczta/wp.json": {}}}, root)
         self.assertEqual(n, 1)
         with open(os.path.join(root, "zrzuty", "lacze.json")) as f:
@@ -240,6 +249,34 @@ class UpdateRows(unittest.TestCase):
         self.assertIn("auto-poprawki: ⚠️ zainstalowane, ale wyłączone", rows["CT 102 adguard"])
         self.assertEqual(self.h.level(rows["CT 102 adguard"]), 1)   # counted in the menu badge
         self.assertTrue(rows["CT 103"].startswith("⚪"))   # not in the report: no name, still a row
+
+    def asus_awake(self, *periods):
+        """Write ASUS samples once a minute over each (start, end) period."""
+        con = self.h.db()
+        con.execute("DELETE FROM samples WHERE host='asus'")
+        for start, end in periods:
+            for ts in range(int(start), int(end) + 1, 60):
+                con.execute("INSERT INTO samples (host, ts, temp, battery) VALUES ('asus', ?, 50, 90)", (ts,))
+        con.commit()
+        con.close()
+
+    def test_asus_report_missing_while_awake(self):
+        """HOM-1184: ASUS was up but its report did not arrive (e.g. a stale copy sends elsewhere)."""
+        now = time.time()
+        h = 3600
+        self.h.save_report("pbs", json.dumps({"host": "pbs", "ts": now - 20 * h, "packages": {"count": 0},
+                                              "kernel": {"running": "7.0.14"}, "versions": {}}))
+        last_night = (now - 20 * h - 3 * h, now - 20 * h + 45 * 60)
+        self.asus_awake(last_night, (now - 150 * 60, now))      # up 2.5 h tonight, no report
+        row = dict(self.h.systems_rows())["ASUS PVE/PBS"]
+        self.assertTrue(row.startswith("⚠️ raport nie dotarł mimo włączonego ASUS-a"), row)
+        self.assertEqual(self.h.level(row), 1)
+        self.asus_awake(last_night, (now - 10 * 60, now))       # just woke: boot report still on its way
+        self.assertEqual(dict(self.h.systems_rows())["ASUS PVE/PBS"], "✅ aktualny")
+        self.asus_awake(last_night)                             # daytime silence after a normal night
+        self.assertEqual(dict(self.h.systems_rows())["ASUS PVE/PBS"], "✅ aktualny")
+        self.asus_awake()                                       # no history at all
+        self.assertEqual(dict(self.h.systems_rows())["ASUS PVE/PBS"], "✅ aktualny")
 
     def test_apps(self):
         rows = self.h.apps_rows()

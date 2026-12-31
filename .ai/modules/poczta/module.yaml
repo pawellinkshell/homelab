@@ -32,3 +32,11 @@ state:
 publish:
   - {name: summary, schema: 1, path: summary.json, max_age: 1h, sample: kod/summary.sample.json}
 tile: {title: Poczta, view: key-value, from: summary}
+host_ops:
+  target: ct101
+  files: [/opt/poczta/stan/claude-koszty.jsonl]
+  probe: {kind: dovecot, service: dovecot, users: /opt/poczta/webmail/sekrety/webmail.passwd}
+provides:
+  - {name: poczta, kind: url, port: 8110, health: /}
+  # Folder of a Claude subscription token: name = the container that reads it, format = its vault item.
+  - {name: odsiew, kind: folder, path: /opt/poczta/sekrety/odsiew, mode: rw, format: Token Claude — odsiew}

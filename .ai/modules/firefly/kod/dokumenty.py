@@ -38,8 +38,10 @@ Rules per source (SOURCES):
 - "rozliczenie": settlement of fixed prepayments (Enea), no single payment of that amount:
   the first prepayment (text pattern `zaliczka`) 0-40 days after the mail.
 Receipt scans (HOM-331): the Paperless terminy container reads photographed receipts and lists
-them in SCAN_FILE (source "skan", key `paragon-<document id>`, purchase date, total, the shop word
-as name, cash or not). Rules of "paragon"; cash with no transaction → "bez-transakcji"; a
+them in SCAN_FILE (source "skan", key `paragon-<receipt key>`, purchase date, total, the shop word
+as name, cash or not). Rules of "paragon"; a foreign receipt (`paragon-waluta`, HOM-2094) is compared
+only with amounts in its own currency, so a payment the bank recorded in PLN alone is never linked
+(the receipts page shows it as a hint); cash with no transaction → "bez-transakcji"; a
 candidate that already has a document → "inny-dokument" (the receipt step then joins the group
 through the Paperless field). The terminy container writes the Paperless side itself: account
 `dopasowanie` may not change documents the owner uploaded.
@@ -70,6 +72,7 @@ Usage: dokumenty.py            loop every DOKUMENTY_CO_ILE seconds
 The state file also carries `do_decyzji` (the manual list with links, HOM-217): poczta-odsiew reads
 it read-only for the daily mail report and its full page.
 """
+import collections
 import datetime
 import json
 import os
@@ -86,6 +89,7 @@ QUEUE_FILE = os.environ.get("DOKUMENTY_KOLEJKA", "/kolejka/dokumenty.json")
 # Receipt scans read by the Paperless terminy container (HOM-331, paragony_krok.py)
 SCAN_FILE = os.environ.get("DOKUMENTY_KOLEJKA_PARAGONY", "/kolejka-paragony/kolejka.json")
 SCAN = "skan"
+KEY_STEP = 1_000_000   # scan key = Paperless document id + n * KEY_STEP, n > 0: next receipts of one document (HOM-1246)
 STATE_FILE = os.environ.get("DOKUMENTY_STAN", "/stan/dokumenty.json")
 FIREFLY = os.environ.get("DOKUMENTY_FIREFLY_URL", "http://app:8080")
 FIREFLY_LINK = os.environ.get("DOKUMENTY_FIREFLY_LINK", "http://192.168.51.12:8100")
@@ -122,7 +126,8 @@ SOURCES = {
     "zec": {"nazwa": "zec", "zaliczka": r"odbiorc", "przed_mailem": 10},
     "ikano": {"nazwa": "ikano"},
 }
-WINDOWS = {"paragon": (-2, 5), "naleznosc": (-2, 45), "rozliczenie": (0, 40), "rata": (-40, 0)}
+WINDOWS = {"paragon": (-2, 5), "paragon-waluta": (-2, 5),
+           "naleznosc": (-2, 45), "rozliczenie": (0, 40), "rata": (-40, 0)}
 INSTALMENT_DAYS = 31     # prepayment for a bill instalment: up to this many days before the due date
 # Bump when the matching rules change: entries waiting for a decision are checked once again.
 RULES_VERSION = 2
@@ -190,11 +195,20 @@ def call(url, headers, method="GET", body=None, opener=urllib.request.urlopen):
 
 # --- queue and sources ---------------------------------------------------------------
 
+def currency(e):
+    """The currency of the amount of a queue entry or state row; only scans name one (HOM-2094)."""
+    return e.get("waluta", "PLN")
+
+
 def valid_scan(e):
-    """A receipt scan from the Paperless receipt step (HOM-331): its own Paperless document id,
-    the shop word read from the receipt, cash or not."""
-    return (re.fullmatch(r"paragon-\d{1,9}", e.get("plik") or "") is not None
-            and e.get("plik") == f"paragon-{e.get('dokument')}" and e.get("rodzaj") == "paragon"
+    """A receipt scan from the Paperless receipt step (HOM-331): its own Paperless document id
+    (shared by the receipts of one document), the shop word read from the receipt, cash or not.
+    `paragon-waluta` = a total in a foreign currency, `paragon` = in PLN (HOM-2094)."""
+    key = re.fullmatch(r"paragon-(\d{1,9})", e.get("plik") or "")
+    return (key is not None
+            and int(key.group(1)) % KEY_STEP == e.get("dokument")
+            and isinstance(e.get("waluta", "PLN"), str) and re.fullmatch(r"[A-Z]{3}", currency(e)) is not None
+            and e.get("rodzaj") == ("paragon" if currency(e) == "PLN" else "paragon-waluta")
             and isinstance(e.get("sklep"), str) and re.fullmatch(r"[a-z0-9]{0,20}", e["sklep"]) is not None
             and isinstance(e.get("gotowka"), bool))
 
@@ -217,7 +231,7 @@ def valid_entry(e):
     if e.get("zrodlo") == SCAN:
         if not valid_scan(e):
             return False
-    elif e.get("zrodlo") not in SOURCES or e.get("rodzaj") not in WINDOWS:
+    elif e.get("zrodlo") not in SOURCES or e.get("rodzaj") not in WINDOWS or currency(e) != "PLN":
         return False
     try:
         datetime.date.fromisoformat(e.get("data", ""))
@@ -484,7 +498,7 @@ def match(entry, txs):
     if kind == "rozliczenie":
         pool = [t for t in pool if src["nazwa"] in t["text"] and re.search(src["zaliczka"], t["text"])]
     else:
-        pool = [t for t in pool if same_amount(t, entry["kwota"], PLN_ONLY)]   # queue amounts are PLN
+        pool = [t for t in pool if same_amount(t, entry["kwota"], {currency(entry)})]
         if kind in ("naleznosc", "rata"):
             pool = [t for t in pool if hint(entry, src) in t["text"]]
     taken = [t for t in pool if t["url"]]
@@ -761,6 +775,7 @@ def run(today=None, dry=False, queue=None, state=None, ff_token=None, pl_token=N
     new_rules = state.get("wersja_regul") != RULES_VERSION
     todo = [e for e in queue if due(e, recs.get(e["plik"], {}), today, new_rules)]
     plan = []
+    scans_of = collections.Counter(e["dokument"] for e in queue if e["zrodlo"] == SCAN)
     if todo:
         ff_token = ff_token or read_token(FIREFLY_TOKEN_FILE)
         pl_token = pl_token or read_token(PAPERLESS_TOKEN_FILE)
@@ -774,7 +789,8 @@ def run(today=None, dry=False, queue=None, state=None, ff_token=None, pl_token=N
         txs = fetch(min(days) - datetime.timedelta(days=3), max(ends), ff_token)
         for e in sorted(todo, key=lambda x: (x["data"], x["plik"])):
             rec = recs.setdefault(e["plik"], {})
-            rec.update(zrodlo=e["zrodlo"], data=e["data"], kwota=e.get("kwota"), rodzaj=e["rodzaj"])
+            rec.update(zrodlo=e["zrodlo"], data=e["data"], kwota=e.get("kwota"), rodzaj=e["rodzaj"],
+                       waluta=currency(e))
             if not rec.get("dokument"):
                 rec["dokument"] = e.get("dokument") or find(e["plik"], pl_token)
             if not rec["dokument"]:
@@ -786,6 +802,9 @@ def run(today=None, dry=False, queue=None, state=None, ff_token=None, pl_token=N
                 continue
             url = doc_url(rec["dokument"])
             mine = [t for t in txs if t["url"] == url]
+            if scans_of[rec["dokument"]] > 1:   # the link may belong to another receipt of the document
+                others = {r.get("tx") for k, r in recs.items() if k != e["plik"] and r.get("status") == "polaczono"}
+                mine = [t for t in mine if t["id"] not in others and same_amount(t, e["kwota"], {currency(e)})]
             if mine:
                 rec.update(status="polaczono", tx=mine[0]["id"], powod="", kandydaci=[])
                 continue
@@ -936,7 +955,11 @@ def sync(ff_token, pl_token, dry=False, opener=urllib.request.urlopen):
 def mark_linked(state, from_field):
     """Manual-list entries whose document the owner joined to a transaction in Paperless."""
     changed = False
-    for rec in state.get("wpisy", {}).values():
+    recs = state.get("wpisy", {}).values()
+    scans_of = collections.Counter(r.get("dokument") for r in recs if r.get("zrodlo") == SCAN)
+    for rec in recs:
+        if scans_of[rec.get("dokument")] > 1:
+            continue   # one field, several receipts: it does not say which one the transaction pays
         gid = from_field.get(rec.get("dokument"))
         if gid and rec.get("status") != "polaczono":
             rec.update(status="polaczono", tx=gid, powod="", kandydaci=[], sposob="paperless")
@@ -970,7 +993,8 @@ def decisions(state):
         if r.get("status") != "do-decyzji":
             continue
         out.append({"data": r.get("data"), "zrodlo": r.get("zrodlo"),
-                    "kwota": f"{r['kwota']:.2f} zł" if r.get("kwota") else r.get("rodzaj", ""),
+                    "kwota": f"{r['kwota']:.2f} {'zł' if currency(r) == 'PLN' else currency(r)}"
+                    if r.get("kwota") else r.get("rodzaj", ""),
                     "powod": r.get("powod"), "plik": name,
                     "dokument": doc_url(r["dokument"]) if r.get("dokument") else None,
                     "kandydaci": [f"{FIREFLY_LINK}/transactions/show/{c}" for c in r.get("kandydaci", [])]})

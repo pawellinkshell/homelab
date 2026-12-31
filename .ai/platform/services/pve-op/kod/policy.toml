@@ -14,11 +14,12 @@ mutating_per_day = 100
 # Caller isolation (HOM-2011). "trial": a changing call outside the caller's scope runs as before
 # and its log line gets `would_deny`. "enforce": it is denied. Switched only by a PR, after every key
 # on pve carries --caller and every caller below has `whole_ct` (a test checks the latter).
-mode = "trial"
+# enforce since the trial week 2026-12-23..30 passed (HOM-2011 A4).
+mode = "enforce"
 
 # [callers.<name>]: <name> comes from `--ssh --caller <name>` in authorized_keys on pve. Scope of the
 # changing ops ("*" = all that the lists in this file allow; a missing list = nothing):
-#   stacks      app-deploy, app-rollback
+#   stacks      app-deploy, app-rollback, app-remove-orphan
 #   components  deploy, deploy-rollback
 #   targets     run-unit, restart, mkdir-app ("pve" or a guest number)
 #   ops         every other changing op, by name
@@ -39,7 +40,7 @@ whole_ct = []
 # Components that `deploy` may install from origin/main (deploy/<name>/manifest.json).
 # pve-op and claude-gate are refused in code (tier 3) even if listed here.
 components = ["update-report", "glances", "orca", "unattended-upgrades", "vzdump-check",
-              "nightly-backup", "tokens", "pr-flow", "claude", "smoke", "lab", "bramka", "straznik-lacza",
+              "nightly-backup", "tokens", "pr-flow", "claude", "smoke", "lab", "bramka", "straznik-lacza", "nvme-lenovo",
               "docker", "vaultwarden", "iphone-kopia", "audit"]   # HOM-625: CT 101 forced command ct101-op of the timer key; night only (CT 101); HOM-1676 renamed
 # iphone-kopia (HOM-1980): NOP skeleton. Its manifest installs only a marker file on pve, because
 # pve-op reaches no ASUS host (targets are pve and PVE guests in code); the owner installs the
@@ -54,12 +55,12 @@ components = ["update-report", "glances", "orca", "unattended-upgrades", "vzdump
 # lists them.
 cts = ["101", "109", "110"]
 # bramka left for CT 108 (HOM-309): root `deploy bramka`, so agents cannot read its credentials.
-# HOM-417: firefly, spliit, zdrowie, beets, filebrowser, immich-power-tools joined; vaultwarden
+# HOM-417: firefly, spliit, zdrowie, beets, filebrowser joined; vaultwarden
 # stays manual (owner decision in card vaultwarden: the password vault is deployed by hand);
 # its `[deploy]` component installs only the database copy script on pve (HOM-1710).
 stacks = ["homepage", "navidrome", "jellyfin", "paperless", "poczta", "ezviz-proxy", "wymiana", "glos", "pytania",
           "tailnet", "pocket-id", "immich", "metryki", "wud-krytyczne", "wiedza", "firefly", "spliit", "zdrowie",
-          "beets", "filebrowser", "immich-power-tools", "langfuse"]
+          "beets", "filebrowser", "langfuse", "gniazdo-101", "gniazdo-109", "gniazdo-110"]
 
 [asus]
 # asus-poweroff: the key and forced command of deploy/nightly-backup/pbs-poweroff; runs only
@@ -92,6 +93,8 @@ read_units = [
     "straznik-lacza.service",
     "straznik-lacza.timer",
     "straznik-lacza-usb-wroc.service",  # HOM-649 manual return of the USB card to bond0
+    "nvme-bez-oszczedzania.service",   # HOM-2082 read only
+    "slad-kernela.service",            # HOM-2082 read only
     "asus-zasilanie.service",       # HOM-272 owner's ASUS buttons (read only, HOM-20)
     "listwa-asus-wylacz.service",   # HOM-20 power strip off after the ASUS shuts down
 ]

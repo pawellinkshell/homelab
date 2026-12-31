@@ -1,5 +1,5 @@
 {
-  "description": "File exchange stack (FileBrowser + Tailscale Funnel) in CT 101 (pve-op app-deploy, HOM-257). Not here: .env, data/ (config.yaml stays manual: app data directory), ts-state/, admin-password.",
+  "description": "File exchange stack (file server + Tailscale Funnel) in CT 101 (pve-op app-deploy, HOM-257). Not here: .env, data/ (config.yaml stays manual: app data directory), ts-state/, admin-password.",
   "ct": "101",
   "files": [
     {"src": "docker-compose.yml", "mode": "0644"},

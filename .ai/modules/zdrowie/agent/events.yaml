@@ -6,7 +6,7 @@
 service: zdrowie
 emits:
   - name: health.measurements.fetched
-    carrier: file /mnt/crucial/zdrowie/stan/stan.json (times, errors, file counts; no values) after the 06:30 run
+    carrier: file /mnt/crucial/zdrowie/stan/stan.json (times, errors, file counts; no values) after the 06:30 run; source times only in /opt/pub/zdrowie/summary.json, read by metryki-stan for hoststats in CT 109 (tile „Stan modułów”, HOM-2122)
 consumes:
   - name: health.export.uploaded
     carrier: folder /mnt/crucial/zdrowie/do-importu/<zrodlo>/ (owner upload; files at least 10 min old)

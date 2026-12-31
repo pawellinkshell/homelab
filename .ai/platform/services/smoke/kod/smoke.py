@@ -882,6 +882,43 @@ def jednostka(target, unit, oneshot=False):
     return check
 
 
+LEDGER = "~/.local/state/homelab/zdarzenia.jsonl"  # append-only, never rotated
+
+
+def slad_pracy(max_days, path=LEDGER, **want):
+    """HOM-2017: the newest ledger event that matches `want` (type, source, workflow) is at most
+    `max_days` old: proof that a cyclic job of a unit pve-op does not deploy still runs. The limits
+    outlast one missed run plus a host outage of a day or two. The ledger exists only in CT 103, so
+    any other host is SKIP; there, no file and no matching event are a FAIL."""
+    def check():
+        if own_ip() != CT103_IP:
+            raise Skip("dziennik zdarzeń jest tylko w CT 103")
+        needle, newest = json.dumps(next(iter(want.values()))).encode(), None
+        try:
+            with open(os.path.expanduser(path), "rb") as f:
+                for line in f:
+                    if needle not in line:
+                        continue
+                    try:
+                        e = json.loads(line)
+                        got = {"workflow": (e.get("data") or {}).get("workflow"), **e}
+                        ts = dt.datetime.fromisoformat(e["ts"])
+                    except (ValueError, KeyError, TypeError, AttributeError):
+                        continue  # a line cut in the middle of a write
+                    if all(got.get(k) == v for k, v in want.items()) and (newest is None or ts > newest):
+                        newest = ts
+        except OSError as e:
+            raise Fail(f"dziennik zdarzeń: {e}")
+        name = ", ".join(want.values())
+        if newest is None:
+            raise Fail(f"brak zdarzenia w dzienniku: {name}")
+        age = (dt.datetime.now(dt.timezone.utc) - newest).total_seconds() / 86400
+        if age > max_days:
+            raise Fail(f"ostatnie zdarzenie ({name}) sprzed {age:.1f} dnia, limit {max_days}")
+        return f"ostatnie {newest:%Y-%m-%d %H:%M}, limit {max_days} dni"
+    return check
+
+
 BACKUP_WINDOW = ("01:55", "04:47")  # pve-op refuses every operation then (BACKUP_WINDOW in pve-op)
 
 
@@ -935,6 +972,61 @@ def dowiazania_local_bin(bin_dir="~/.local/bin"):
     return check
 
 
+# HOM-2018: units that pve-op does not deploy (their deploy-exception.yaml names these stacks).
+def pve_op_pomoc():
+    """`ssh pve-op help` answers with the closed list, also in the backup window. A refused key is a
+    broken lane 1, so a FAIL; only an unreachable host is SKIP."""
+    rc, out = ssh("pve-op", ["help"])
+    if rc == 255 and "Permission denied" not in out:
+        raise Skip(f"brak `ssh pve-op`: {out[:100]}")
+    if rc != 0 or "Deploy components:" not in out:
+        raise Fail(f"pve-op help (kod {rc}): {out[:150]}")
+    return "zamknięta lista odpowiada"
+
+
+CLAUDE_CODE_REPO = "~/homelab/.claude/worktrees/main-ro/.ai/platform/engine/claude-code/kod"
+
+
+def ustawienia_zarzadzane(name, etc="/etc/claude-code", repo=CLAUDE_CODE_REPO):
+    """The managed settings file of CT 103 equals main. Red between a merge and the owner's install."""
+    def check():
+        if own_ip() != CT103_IP:
+            raise Skip("ustawienia zarządzane sprawdza tylko CT 103")
+        both = []
+        for d in (etc, os.path.expanduser(repo)):
+            try:
+                with open(os.path.join(d, name), "rb") as f:
+                    both.append(f.read())
+            except OSError as e:
+                raise Fail(f"{os.path.join(d, name)}: {e.strerror}")
+        if both[0] != both[1]:
+            raise Fail(f"{etc}/{name} różni się od main: właściciel instaluje plik w CT 103")
+        return "zgodny z main"
+    return check
+
+
+# shortcut: one door of 103.fw, and a stopped pveproxy would look closed; add doors from zapora.py if this one misses a hole
+ZAPORA_HOST, ZAPORA_ZAMKNIETY, ZAPORA_OTWARTY = "192.168.51.10", 8006, 22
+
+
+def zapora_ct103():
+    """103.fw refuses a port, while an allowed port of the same host answers (else the host is down)."""
+    if own_ip() != CT103_IP:
+        raise Skip("zaporę 103.fw widać tylko z CT 103")
+
+    def odpowiada(port):
+        try:
+            with socket.create_connection((ZAPORA_HOST, port), timeout=3):
+                return True
+        except OSError:
+            return False
+    if odpowiada(ZAPORA_ZAMKNIETY):
+        raise Fail(f"{ZAPORA_HOST}:{ZAPORA_ZAMKNIETY} odpowiada z CT 103: zapora 103.fw nie działa")
+    if not odpowiada(ZAPORA_OTWARTY):
+        raise Skip(f"{ZAPORA_HOST}:{ZAPORA_OTWARTY} nie odpowiada: host niedostępny, wynik nic nie mówi o zaporze")
+    return f":{ZAPORA_ZAMKNIETY} zamknięty, :{ZAPORA_OTWARTY} odpowiada"
+
+
 # Targets of .ai/infra/updates/unattended-upgrades/kod/manifest.json (CT 106 left out until it exists, HOM-560).
 UU_CTS = ["101", "102", "103", "104", "105", "107", "108", "109", "110"]
 
@@ -953,6 +1045,10 @@ STACKS = {
                ("ha-admin dozwolone", ha_admin_dozwolone),
                ("ha webhook poza listą", ha_webhook_poza_lista)],
     # HOM-583: [apps] stacks with no page of their own or no gate path: container state only.
+    # HOM-2144: platform stacks with the Docker socket; no SSH to CT 110, so only its Docker service
+    "gniazdo-101": [("kontenery", kontenery("gniazdo-101"))],
+    "gniazdo-109": [("kontenery", kontenery("gniazdo-109", "krytyczne"))],
+    "gniazdo-110": jednostki("110", ["docker.service"]),
     # HOM-583: [deploy] host components: their timers and services through `pve-op status`.
     "update-report": jednostki("pve", ["update-report.timer"]),
     # HOM-1275: the Orca engine component
@@ -977,11 +1073,29 @@ STACKS = {
                     ("103 merge-guard-rundy.service", usluga_lokalna("merge-guard-rundy.service"))],
     "lab": jednostki("107", ["caddy.service"]),
     "straznik-lacza": jednostki("pve", ["straznik-lacza.timer"]),
+    "nvme-lenovo": jednostki("pve", ["nvme-bez-oszczedzania.service", "slad-kernela.service"]),
+    # HOM-2019: guests pve-op does not deploy (deploy-exception.yaml of the unit): their main service
+    "gh-runner": jednostki("105", ["actions.runner.pawellinkshell-homelab.gh-runner.service"]),
+    "krytyczne": jednostki("109", ["docker.service"]),
     "docker": [("ct101-op", ct101_op)],
     # HOM-642: not a deployable stack (test_smoke.py checks it), so it never rolls an app back
     "logowanie": [("firefly-iii", logowanie_firefly), ("langfuse", logowanie_langfuse),
                   ("paperless", logowanie_paperless), ("immich", logowanie_immich),
                   *[(app, bez_logowania(app)) for app in BEZ_LOGOWANIA]],
+    # HOM-2018: not deployable either; a result for the tile only
+    "pve-op": [("pve-op help", pve_op_pomoc)],
+    "claude-gate": jednostki("pve", ["claude-gate.service"]),
+    "claude-code": [(f"103 {f}", ustawienia_zarzadzane(f))
+                    for f in ("managed-settings.json", "managed-settings.d/10-wspolne.json")],
+    "zapora-agentow": [("103.fw zamyka port", zapora_ct103)],
+    # HOM-2017: units with a deploy-exception.yaml; like `logowanie`, never deployed, so never rolled back
+    "ledger": [("ostatni import zdarzeń z hostów", slad_pracy(4, source="zdarzenia-hostow"))],
+    "higiena": [("ostatni raport higieny", slad_pracy(12, type="factory.hygiene.reported"))],
+    "linear": [("ostatnie sprzątanie Lineara", slad_pracy(3, type="planning.tracker.tidied"))],
+    "triaz": [("ostatni przebieg linear-triaz", slad_pracy(16, workflow="linear-triaz",
+                                                              type="execution.orca_run.finished"))],
+    "agent-eval": [("ostatni przebieg agent-eval", slad_pracy(16, workflow="agent-eval",
+                                                              type="execution.orca_run.finished"))],
 }
 
 

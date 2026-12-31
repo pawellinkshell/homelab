@@ -10,7 +10,9 @@ Timery CT 103 (renowacja, testy działania, sprzątanie, odczyty dzienników) ł
 command="/usr/local/sbin/ct101-op --ssh",from="192.168.51.15",restrict ssh-ed25519 AAAA… claude@ct103-ct101-op
 ```
 
-Operacje (`ssh docker-op help`): `czytaj <plik z listy>`, `ps <stos>`, `inspect <kontener>` (bez zmiennych środowiska i montowań), `logs <kontener> [<minuty>]`, `sonda <stos>` (uruchamia w kontenerze `<stos>-webserver-1` plik `/opt/<stos>/<stos>_probe.py`, który stos instaluje sobie sam przez `app-deploy`; dziś ma go paperless; poczta: Dovecot widzi INBOX, bez pliku), `df`, `obrazy` (identyfikator, tagi, skróty, data utworzenia i rozmiar każdego obrazu oraz obrazy w użyciu), `usun-obraz <id|repo:tag>…` (nigdy `-f`), `cache-prune [wszystko]`. Każde wywołanie trafia do `journalctl -t ct101-op`.
+Operacje (`ssh docker-op help`): `czytaj <plik z listy>`, `ps <stos>`, `inspect <kontener>` (bez zmiennych środowiska i montowań), `logs <kontener> [<minuty>]`, `sonda <stos>` (uruchamia w kontenerze `<stos>-webserver-1` plik `/opt/<stos>/<stos>_probe.py`, który stos instaluje sobie sam przez `app-deploy`; dziś ma go paperless; stos z `host_ops.probe` o rodzaju `dovecot` zamiast pliku sprawdza, czy Dovecot widzi INBOX), `df`, `obrazy` (identyfikator, tagi, skróty, data utworzenia i rozmiar każdego obrazu oraz obrazy w użyciu), `usun-obraz <id|repo:tag>…` (nigdy `-f`), `cache-prune [wszystko]`. Każde wywołanie trafia do `journalctl -t ct101-op`.
+
+Lista modułów ([HOM-2123](https://linear.app/pawel-linkshell-homelab/issue/HOM-2123)): pliki dla `czytaj` i sondy bez pliku pochodzą z pól `host_ops.files` i `host_ops.probe` w `module.yaml` modułów. `module_contracts.py --write` generuje z nich `kod/moduly.json`, a `pve-op deploy docker` instaluje go jako `/usr/local/lib/ct101-op/moduly.json` (właściciel root). `ct101-op` nie czyta w CT 101 żadnego kontraktu. Plik w repo pilnuje `run_checks` (inny niż kontrakty = czerwony) i leży w katalogu tego komponentu, którego agent modułu nie może zapisać. Kod przyjmuje tylko dokładne ścieżki pod `/opt/<moduł>/`; zły plik oznacza listę pustą, nie szerszą.
 
 - Klucz: plik `id_ed25519_ct101_op` w CT 103 (odcisk `…YKg`), wpis wyżej w CT 101, alias `docker-op` w CT 103.
 - Działa jako `claude` (grupa `docker`, jak `ssh docker`), bez `sudo`. Plik należy do roota, więc agent nie może sam poszerzyć listy; dlatego nie ma pliku `sudoers`, którego `pve-op deploy` i tak nie instaluje.
@@ -33,7 +35,7 @@ pct exec 101 -- systemctl restart porty-sso.service
 pct exec 101 -- iptables -S PORTY-SSO
 ```
 
-`ssh pve-op deploy docker` nie instaluje tej reguły (wgrywa tylko `ct101-op`), więc po każdej zmianie pliku właściciel powtarza te komendy.
+`ssh pve-op deploy docker` nie instaluje tej reguły (wgrywa tylko `ct101-op` i jego listę `moduly.json`), więc po każdej zmianie pliku właściciel powtarza te komendy.
 
 Działa, gdy z komputera w domu `curl -m 5 http://192.168.51.12:8120` dostaje odmowę, a `https://lab.home:8120` otwiera logowanie. Wycofanie: `pct exec 101 -- systemctl disable --now porty-sso`. Testy: `python3 .ai/infra/compute/docker/kod/test_porty_sso.py` (każda aplikacja z `import sso` w Caddyfile ma regułę, a restart Dockera nie zdejmuje żadnej reguły zapory).
 

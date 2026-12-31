@@ -28,14 +28,7 @@ pokoje:
 # Nazwy urządzeń, jakich HA ma słuchać (nazwa lub alias encji udostępnionej dla Assist). `domena` mówi
 # testowi, jakiego typu jest encja. Zmiana nazwy w HA = zmiana tu.
 urzadzenia:
-  - {nazwa: wentylator sufitowy, domena: fan}
-  - {nazwa: oczyszczacz, domena: switch}
-  - {nazwa: gniazdko biurko, domena: switch}
-  - {nazwa: HomePod, domena: media_player}
-  - {nazwa: kino, domena: scene}
-  - {nazwa: wieczór, domena: scene}
-  - {nazwa: drzwi balkonowe, domena: binary_sensor}
-  - {nazwa: drzwi wejściowe, domena: binary_sensor}
+  - {nazwa: światło adaptacyjne salon, domena: switch}
 
 # Stany encji AGD, które znaczą „pracuje” (reszta = „nie pracuje”).
 stany_pracy: ["on", active, running, run, washing, drying, cooking, heating]
@@ -48,12 +41,21 @@ agd:
   - {nazwa: zmywarka, dopelniacz: zmywarki, encja: sensor.electrolux_zmywarka_appliancestate, praca: "pracuje", spoczynek: "nie pracuje"}
   - {nazwa: piekarnik, dopelniacz: piekarnika, encja: sensor.electrolux_piekarnik_appliancestate, praca: "jest włączony", spoczynek: "jest wyłączony"}
 
+# Nastroje skryptu `script.nastroj` (HOM-503, README homeassistant): nazwa = opcja pola `nastroj`,
+# formy = jak się je mówi (HOM-1475).
+nastroje:
+  - {nazwa: relaks, formy: [relaks, relax, relaksu]}
+  - {nazwa: czytanie, formy: [czytanie, do czytania]}
+  - {nazwa: lampka nocna, formy: [lampka nocna, lampkę nocną, nocna lampka, nocną lampkę]}
+
 # Kategorie. Pola:
 #   tytul       opis kategorii
 #   zdania      szablony dla Speech-to-Phrase: intencja (etykieta), szablony, opcjonalnie kontekst
-#   ha          WŁASNE intencje HA, tylko gdy wbudowany agent czegoś nie zna: intencja, szablony, sloty, kontekst
+#   ha          WŁASNE intencje HA, tylko gdy wbudowany agent czegoś nie zna: intencja, szablony, sloty, kontekst,
+#               odpowiedz (klucz `response` z odpowiedzi HA dla wbudowanej intencji, bez niego `default`)
 #   przyklady   zdania, które muszą działać: tekst, intencja (oczekiwana w HA), opcjonalnie domena
 #               (typ encji dla {name}) i kontekst (np. area: obszar satelity)
+#               tylko_ha: true = zdanie ma na razie tylko stronę HA (test mowy je pomija)
 kategorie:
   - id: swiatla
     tytul: Światła
@@ -128,16 +130,20 @@ kategorie:
       - intencja: HassLightSet
         szablony: ["ustaw (w|na) {area} ciepłe światło", "ustaw ciepłe światło (w|na) {area}"]
         sloty: {domain: light, temperature: 2700}
+        odpowiedz: temperature
       - intencja: HassLightSet
         szablony: ["ustaw (w|na) {area} zimne światło", "ustaw zimne światło (w|na) {area}"]
         sloty: {domain: light, temperature: 6535}
+        odpowiedz: temperature
       - intencja: HassLightSet
         szablony: ["ustaw ciepłe światło"]
         sloty: {domain: light, temperature: 2700}
+        odpowiedz: temperature
         kontekst: {area: {slot: true}}
       - intencja: HassLightSet
         szablony: ["ustaw zimne światło"]
         sloty: {domain: light, temperature: 6535}
+        odpowiedz: temperature
         kontekst: {area: {slot: true}}
     przyklady:
       - {tekst: "ustaw w salonie ciepłe światło", intencja: HassLightSet}
@@ -161,20 +167,54 @@ kategorie:
     przyklady:
       - {tekst: "jaka jest barwa światła w salonie", intencja: HomelabBarwaSwiatla}
 
-  - id: wentylatory
-    tytul: Wentylatory sufitowe
+  - id: pytanie-o-jasnosc
+    tytul: Pytanie o jasność światła (HOM-1479)
     zdania:
-      - intencja: Wentylatory
-        szablony:
-          - "(włącz|wyłącz) (wentylatory|wentylator|wiatraki|wiatrak) w {area}"
-          - "ustaw (wentylator|wentylatory) w {area} na {fan_speed} procent"
+      - intencja: JasnoscPytanie
+        szablony: ["jaka jest jasność [światła] (w|na) {area}"]
+    ha:
+      - intencja: HomelabJasnoscSwiatla
+        szablony: ["jaka jest jasność [światła] (w|na) {area}"]
     przyklady:
-      - {tekst: "włącz wentylatory w salonie", intencja: HassTurnOn}
-      - {tekst: "wyłącz wentylator w salonie", intencja: HassTurnOff}
-      - {tekst: "ustaw wentylator w salonie na 50 procent", intencja: HassFanSetSpeed}
+      - {tekst: "jaka jest jasność w salonie", intencja: HomelabJasnoscSwiatla}
+      - {tekst: "jaka jest jasność światła w kuchni", intencja: HomelabJasnoscSwiatla}
+
+  # HOM-1475/1476/1477/1480: najpierw tylko strona HA (`ha`, przykłady z `tylko_ha`); szablony Speech-to-Phrase
+  # dochodzą osobnym PR po wgraniu `ha-zdania/` przez właściciela, żeby mowa nie rozpoznała zdania, którego HA nie zna.
+  - id: swiatlo-wiecej
+    tytul: Nastrój, jasność względna, światło adaptacyjne i pytania o światło
+    ha:
+      - intencja: HomelabNastroj
+        szablony: ["(ustaw|włącz) [nastrój] {nastroj} (w|na) {area}"]
+      - intencja: HomelabJasnoscWzgledna
+        szablony: ["(przyciemnij|ściemnij|przy ciemnij) [trochę] [światło|światła] (w|na) {area}"]
+        sloty: {krok: -20}
+      - intencja: HomelabJasnoscWzgledna
+        szablony: ["rozjaśnij [trochę] [światło|światła] (w|na) {area}"]
+        sloty: {krok: 20}
+      - intencja: HomelabSwiatloAdaptacyjne
+        szablony: ["włącz (światło adaptacyjne|adaptacyjne światło) (w|na) {area}"]
+        sloty: {stan: "on"}
+      - intencja: HomelabSwiatloAdaptacyjne
+        szablony: ["wyłącz (światło adaptacyjne|adaptacyjne światło) (w|na) {area}"]
+        sloty: {stan: "off"}
+      # HOM-1476: światła lokalnie (jak wbudowane „które światła są włączone”), „urządzenia” zostają Claude'owi.
+      - intencja: HassGetState
+        szablony: ["jakie światła są (włączone|zapalone)"]
+        sloty: {domain: light, state: "on"}
+        odpowiedz: which
+    przyklady:
+      - {tekst: "ustaw nastrój relaks w salonie", intencja: HomelabNastroj, tylko_ha: true}
+      - {tekst: "ustaw nastrój relax w salonie", intencja: HomelabNastroj, tylko_ha: true}
+      - {tekst: "włącz lampkę nocną w sypialni", intencja: HomelabNastroj, tylko_ha: true}
+      - {tekst: "przyciemnij światło w salonie", intencja: HomelabJasnoscWzgledna, tylko_ha: true}
+      - {tekst: "rozjaśnij światło w pracowni", intencja: HomelabJasnoscWzgledna, tylko_ha: true}
+      - {tekst: "włącz światło adaptacyjne w salonie", intencja: HomelabSwiatloAdaptacyjne, tylko_ha: true}
+      - {tekst: "włącz adaptacyjne światło w salonie", intencja: HomelabSwiatloAdaptacyjne, tylko_ha: true}
+      - {tekst: "jakie światła są włączone", intencja: HassGetState, tylko_ha: true}
 
   - id: gniazdka-urzadzenia
-    tytul: Gniazdka, oczyszczacz i inne urządzenia po nazwie
+    tytul: Gniazdka i inne urządzenia po nazwie
     zdania:
       - intencja: UrzadzeniePoNazwie
         szablony:
@@ -185,11 +225,8 @@ kategorie:
           - "(włącz|wyłącz) {name} w {area}"
         kontekst: {domain: [switch, fan, media_player, input_boolean]}
     przyklady:
-      - {tekst: "włącz oczyszczacz", intencja: HassTurnOn, domena: switch}
-      - {tekst: "wyłącz oczyszczacz", intencja: HassTurnOff, domena: switch}
-      - {tekst: "włącz gniazdko biurko", intencja: HassTurnOn, domena: switch}
-      - {tekst: "wyłącz gniazdko biurko", intencja: HassTurnOff, domena: switch}
-      - {tekst: "włącz wentylator sufitowy", intencja: HassTurnOn, domena: fan}
+      - {tekst: "włącz światło adaptacyjne salon", intencja: HassTurnOn, domena: switch}
+      - {tekst: "wyłącz światło adaptacyjne salon", intencja: HassTurnOff, domena: switch}
 
   - id: rolety
     tytul: Rolety (jeśli są w HA)
@@ -250,27 +287,9 @@ kategorie:
         szablony:
           - "czy (jest otwarte okno|są otwarte okna)"
           - "czy (jest otwarte|są otwarte) (okno|okna|drzwi) w {area}"
-      - intencja: DrzwiStan
-        szablony:
-          - "czy {name} (jest|są) (otwarte|zamknięte|otwarty|zamknięty)"
-        kontekst: {domain: [binary_sensor, cover]}
     przyklady:
       - {tekst: "czy jest otwarte okno", intencja: HassGetState}
       - {tekst: "czy są otwarte okna", intencja: HassGetState}
-      - {tekst: "czy drzwi balkonowe są otwarte", intencja: HassGetState, domena: binary_sensor}
-      - {tekst: "czy drzwi wejściowe są zamknięte", intencja: HassGetState, domena: binary_sensor}
-
-  - id: sceny
-    tytul: Sceny
-    zdania:
-      - intencja: Sceny
-        szablony:
-          - "aktywuj scenę {name}"
-          - "scena {name}"
-        kontekst: {domain: scene}
-    przyklady:
-      - {tekst: "aktywuj scenę kino", intencja: HassTurnOn, domena: scene}
-      - {tekst: "scena wieczór", intencja: HassTurnOn, domena: scene}
 
   - id: muzyka
     tytul: Muzyka na HomePodzie

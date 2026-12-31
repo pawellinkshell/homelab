@@ -24,7 +24,6 @@ MODULE_STACK_NAMES = {
     "glos": "Asystent głosowy",
     "homepage": "Homepage",
     "immich": "Immich",
-    "immich-power-tools": "Immich Power Tools",
     "jellyfin": "Jellyfin",
     "metryki": "Metryki stosów",
     "navidrome": "Navidrome",
@@ -42,9 +41,7 @@ MODULE_CONTAINER_TILES = {
         "immich_server",
         "immich_machine_learning",
         "immich_redis",
-        "immich_postgres"
-    ],
-    "immich-power-tools": [
+        "immich_postgres",
         "immich_power_tools"
     ]
 }
@@ -159,7 +156,7 @@ def names_txt(names, total=None, limit=4):
 STAN_URL = os.environ.get("HOSTSTATS_STAN_URL", "")
 STAN_KOPIA = os.environ.get("HOSTSTATS_STAN_KOPIA", "/data/stan")
 STAN_INTERVAL = 60  # s
-STAN_KATALOGI = {"zrzuty", "zdrowie"}
+STAN_KATALOGI = {"zrzuty"}
 STAN_PLIK = re.compile(r"^[a-z0-9-]+\.json$")
 STAN = {"ts": None, "error": None, "modules": None}  # modules: published files of modules (HOM-1992)
 

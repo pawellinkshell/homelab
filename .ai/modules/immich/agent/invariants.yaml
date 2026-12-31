@@ -1,6 +1,6 @@
 # Invariants of module immich (HOM-867 T6.2), kinds as in Service folders (.ai/okf-format.md).
 # Copied from the old service folder's invariants.yaml (removed in HOM-1457). No machine-checked rule:
-# the port is published on all addresses (0.0.0.0:2283), so ports_bound_to would be false.
+# the ports are published on all addresses (2283, 8001), so ports_bound_to would be false.
 service: immich
 invariants: []
 documented:
@@ -16,3 +16,6 @@ documented:
   - id: oidc-no-auto-register
     rule: OIDC „Auto register” stays off, so an email mismatch fails instead of creating an empty account.
     enforced_by: Immich admin settings (database); .ai/modules/immich/kod/README.md
+  - id: power-tools-owner-only
+    rule: Agents never use Power Tools as an API and never change the library through it.
+    enforced_by: agent.yaml never list; the agent gate exposes only the start page (192.168.51.25:8217, GET/HEAD)

@@ -15,3 +15,7 @@ Skryptów nie trzeba wdrażać: działają z kopii `main` w CT 103. Przykład od
 ```
 
 Testy: `python3 -m unittest discover -s .ai/platform/engine/ledger/kod`.
+
+## Wycofanie
+
+`git revert` commita w nowym PR. Po scaleniu CT 103 bierze poprzednią wersję z worktree `main-ro`, który każdy timer `ct103-*` odświeża przed startem. Dziennik jest tylko dopisywany, więc wpisy zostają. Działanie po zmianie pokazuje test smoke `ledger`: ostatnie zdarzenie dopisane przez `zdarzenia-hostow` ma najwyżej 4 dni. Powód braku wdrożenia przez `pve-op`: [`deploy-exception.yaml`](../deploy-exception.yaml).

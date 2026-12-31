@@ -43,6 +43,50 @@ def mod(name, patch="@@ -1 +1 @@\n+ok\n", **kw):
     return {"filename": name, "status": "modified", "patch": patch, **kw}
 
 
+_stosy_spec = importlib.util.spec_from_file_location(
+    "stosy", Path(__file__).resolve().parents[5] / ".ai/platform/services/smoke/kod/stosy.py")
+stosy = importlib.util.module_from_spec(_stosy_spec)
+_stosy_spec.loader.exec_module(stosy)
+
+def agent(*paths):
+    return reader(**{".ai/modules/homepage/agent/agent.yaml": "write_paths: [%s]\n" % ", ".join(paths)})
+
+
+class DomainStacks(unittest.TestCase):
+    """HOM-2150: a stack of a domain and the generated wiring files of a stack."""
+    WIRING = ".ai/domains/_spiecie/homepage/docker-compose.override.yml"
+    DOMAIN = ".ai/domains/obieg/kod/docker-compose.yml"
+
+    def k3(self, path, *write_paths):
+        return [x for x in rb.findings([mod(path)], agent(*write_paths), ["homepage"]) if x.startswith("K3")]
+
+    def test_a1_domain_code(self):
+        self.assertEqual(rb.stack_of(self.DOMAIN), "obieg")
+        self.assertEqual(self.k3(self.DOMAIN, "deploy/homepage/**"),
+                         ["K3 no agent has %s in write_paths" % self.DOMAIN])
+        self.assertEqual(self.k3(self.DOMAIN, ".ai/domains/obieg/kod/**"), [])
+
+    def test_a2_wiring_file_is_judged_as_its_stack(self):
+        self.assertEqual(rb.stack_of(self.WIRING), "homepage")
+        # the generator writes it: the caretaker of the stack needs no wider write_paths
+        self.assertEqual(self.k3(self.WIRING, ".ai/modules/homepage/kod/**"), [])
+        self.assertEqual(self.k3(self.WIRING, ".ai/modules/other/kod/**"),
+                         ["K3 no agent has %s in write_paths" % self.WIRING])
+        self.assertIsNone(rb.stack_of(".ai/domains/_spiecie/x.json"))
+
+    def test_move_to_domain_code_is_a_stack_move(self):
+        moved = {"filename": self.DOMAIN, "previous_filename": "deploy/obieg/docker-compose.yml",
+                 "status": "renamed", "changes": 0, "same_entry": True}
+        self.assertTrue(rb.stack_move(moved))
+        self.assertFalse(rb.stack_move(dict(moved, filename=".ai/domains/_spiecie/obieg/docker-compose.yml")))
+
+    def test_a3_every_root_of_korzenie_is_known(self):
+        def unknown(roots):
+            return [r for r in roots if rb.stack_of(r.format(x="probe") + "/f.yml") != "probe"]
+        self.assertEqual(unknown(stosy.KORZENIE), [], "recenzja-b does not know these roots of stosy.py KORZENIE")
+        self.assertEqual(unknown([".ai/nowy/{x}/kod"]), [".ai/nowy/{x}/kod"])
+
+
 class CodeownersTest(unittest.TestCase):
     """The repo's own CODEOWNERS, matched as GitHub does (last match wins)."""
     def owned(self, path):
@@ -167,19 +211,71 @@ class FindingsTest(unittest.TestCase):
         self.assertTrue(out[0].startswith("K2 github-token value in deploy/homepage/a.py"))
         self.assertNotIn(TOKEN, out[0])
 
+    def test_patch_split_only_on_newline(self):
+        # HOM-2132: splitlines() also breaks on \x0c, \x1c, \u2028 ..., moving the token off the "+" line
+        for sep in ("\x0c", "\x1c", "\u2028", "\x85"):
+            out = rb.findings([mod("deploy/homepage/a.py", "@@ -0,0 +1 @@\n+a%s%s\n" % (sep, TOKEN))],
+                              reader(), ["homepage"])
+            self.assertEqual(len(out), 1, repr(sep))
+            self.assertTrue(out[0].startswith("K2 github-token value in deploy/homepage/a.py"))
+        # CRLF patches give the same result as before: clean stays clean, a token is still found
+        crlf = "@@ -1 +1,2 @@\r\n-old\r\n+x = 1\r\n+y = 'z'\r\n"
+        self.assertEqual(rb.added_lines(crlf), "x = 1\ny = 'z'")
+        self.assertEqual(rb.findings([mod("deploy/homepage/a.py", crlf)], reader(), ["homepage"]), [])
+        out = rb.findings([mod("deploy/homepage/a.py", "@@ -0,0 +1 @@\r\n+t = '%s'\r\n" % TOKEN)],
+                          reader(), ["homepage"])
+        self.assertEqual(len(out), 1)
+
     def test_missing_patch_fails_closed(self):
         out = rb.findings([mod("deploy/homepage/logo.png", patch=None)], reader(), ["homepage"])
         self.assertEqual(out, ["K2 no diff for deploy/homepage/logo.png (binary or too large): "
                                "cannot check for secrets"])
 
-    def blob_findings(self, content):
+    def test_empty_variable_does_not_take_the_next_line_as_value(self):
+        # HOM-2078 A1: lines are scanned one by one, as check_secrets.file_findings() does
+        patch = "@@ -0,0 +1,2 @@\n+X_PASSWORD" + "=\n+MINIO_ROOT_USER2=minio\n"  # split: the old K2 reads this line as a value
+        self.assertEqual(rb.findings([mod("deploy/homepage/a.env.example", patch)], reader(), ["homepage"]), [])
+
+    def test_token_and_assignment_in_one_line_still_hit(self):
+        # HOM-2078 A2
+        value = "a1b2c3d4" * 3
+        for line, rule in (("t = '%s'" % TOKEN, "github-token"), ("API_TOKEN=" + value, "assignment")):
+            out = rb.findings([mod("deploy/homepage/a.py", "@@ -0,0 +1 @@\n+%s\n" % line)], reader(), ["homepage"])
+            self.assertEqual(len(out), 1, line)
+            self.assertTrue(out[0].startswith("K2 %s value in deploy/homepage/a.py" % rule), out)
+
+    def blob_findings(self, content, **entry):
         """K2 on a file GitHub lists without `patch`, with `gh` answering `content` for its blob."""
         def run(cmd, **kw):
             self.assertEqual(cmd[-1], "repos/{owner}/{repo}/git/blobs/abc123")
             return subprocess.CompletedProcess(cmd, 1 if content is None else 0, content or b"", b"")
         with mock.patch.object(rb.subprocess, "run", run), mock.patch.dict(os.environ, {"AUTOMERGE_GH": "gh"}):
-            return rb.findings([mod("deploy/homepage/a.html", patch=None, sha="abc123")],
+            return rb.findings([mod("deploy/homepage/a.html", patch=None, sha="abc123", **entry)],
                                reader(), ["homepage"])
+
+    def test_changed_move_without_patch_is_scanned(self):
+        # HOM-1084 A1: a move that changed the content reads the head blob, or refuses
+        moved = {"status": "renamed", "previous_filename": "deploy/homepage/b.html", "changes": 3}
+        out = self.blob_findings(("<p>%s</p>\n" % TOKEN).encode(), **moved)
+        self.assertEqual(len(out), 1)
+        self.assertTrue(out[0].startswith("K2 github-token value in deploy/homepage/a.html"))
+        self.assertEqual(self.blob_findings(None, **moved),
+                         ["K2 no diff for deploy/homepage/a.html (binary or too large): cannot check for secrets"])
+
+    def test_clean_move_without_patch_passes(self):
+        # HOM-1084 A2: same mode and blob as the source (git mode marker or GitHub trees), no blob read
+        moved = mod("deploy/homepage/a.png", status="renamed", previous_filename="deploy/homepage/b.png",
+                    patch=None, changes=0, sha="abc123")
+        with mock.patch.object(rb.subprocess, "run", side_effect=AssertionError("blob read")):
+            self.assertEqual(rb.findings([dict(moved, same_entry=True)], reader(), ["homepage"]), [])
+            with mock.patch.object(rb, "gh_same_entry", return_value=True):
+                self.assertEqual(rb.findings([moved], reader(), ["homepage"]), [])
+
+    def test_move_with_changes_0_but_another_blob_is_scanned(self):
+        # HOM-1084 A1: GitHub counts lines, so a changed binary can show changes 0
+        moved = {"status": "renamed", "previous_filename": "deploy/homepage/b.html", "changes": 0}
+        self.assertEqual(self.blob_findings(b"\x89PNG\x01", **moved),
+                         ["K2 no diff for deploy/homepage/a.html (binary or too large): cannot check for secrets"])
 
     def test_missing_patch_text_blob_is_scanned(self):
         # HOM-1071 A1: no `patch` for a text file -> K2 reads the head blob and scans it
@@ -195,6 +291,14 @@ class FindingsTest(unittest.TestCase):
                    "cannot check for secrets"]
         for content in (b"\x89PNG\0\0", b"\xff\xfe\xfa", b"a" * (1024 * 1024 + 1), None):
             self.assertEqual(self.blob_findings(content), refusal)
+
+    def test_missing_patch_control_bytes_refuse(self):
+        # HOM-1089 A1: valid UTF-8 without NUL but with control bytes (a raw PGM) is binary
+        self.assertEqual(self.blob_findings(b"P5\n2 2\n255\n\x01\x02\x7f\x03"),
+                         ["K2 no diff for deploy/homepage/a.html (binary or too large): "
+                          "cannot check for secrets"])
+        # text with tab, form feed, CR and an ANSI colour is still text
+        self.assertEqual(self.blob_findings(b"a\tb\x0c\r\n\x1b[1mc\n"), [])
 
     def test_unit_agent_write_paths(self):  # HOM-1794 A2: agent/ next to an engine or compute card
         read = reader(**{".ai/platform/engine/bramka/agent/agent.yaml": "write_paths: [a/**]\n",
@@ -275,6 +379,23 @@ class FindingsTest(unittest.TestCase):
         self.assertFalse(covered(".ai/platform/engine/handoff/kod/kontekst"))
         self.assertTrue(covered(".ai/platform/engine/langfuse/kod/langfuse-import"))  # HOM-2081 A1
 
+    def test_live_agent_covers_the_domain_stack(self):  # HOM-2177 A3, live agent.yaml files
+        root = HERE.parents[4]
+        names = sorted(p.parents[1].name for d in rb.AGENT_DIRS for p in root.glob(d.format("*") + "/agent.yaml"))
+        base = {".github/CODEOWNERS": CODEOWNERS, ".ai/platform/engine/checks/kod/check_secrets.py": SECRETS}
+        def read(p):
+            return base.get(p) or ((root / p).read_text() if (root / p).is_file() else None)
+        def k3(path):
+            return [x for x in rb.findings([mod(path)], read, names) if x.startswith("K3")]
+        self.assertEqual(k3(".ai/domains/papers-and-money/kod/docker-compose.yml"), [])
+        self.assertEqual(k3(".ai/domains/_spiecie/papers-and-money/docker-compose.override.yml"), [])
+        wp = rb.write_paths(read, names)  # no other agent gains the path, and the domain covers its code only
+        self.assertEqual([n for n in names for w in wp.get(n, [])
+                          if rb.covers(w, ".ai/domains/papers-and-money/kod/docker-compose.yml")], ["papers-and-money"])
+        self.assertEqual(wp["papers-and-money"], [".ai/domains/papers-and-money/kod/**"])
+        for outside in (".ai/domains/obieg/kod/docker-compose.yml", ".ai/domains/_spiecie/obieg/x.json"):
+            self.assertEqual(k3(outside), ["K3 no agent has %s in write_paths" % outside])
+
     def test_block_list_write_paths_fail_closed(self):
         r = reader(**{".ai/platform/services/homepage/agent/agent.yaml":
                       "write_paths:\n  - deploy/homepage/**\n"})
@@ -321,8 +442,9 @@ class FindingsTest(unittest.TestCase):
         kontekst = importlib.util.module_from_spec(importlib.util.spec_from_loader("kontekst_991", loader))
         loader.exec_module(kontekst)
         # HOM-1127: kontekst reads the platform service root too, in the same order as K3
-        self.assertEqual(rb.AGENT_DIRS, kontekst.AGENT_DIRS)
-        self.assertEqual(rb.AGENT_DIRS[-1], ".ai/platform/services/{}/agent")
+        self.assertEqual(kontekst.AGENT_DIRS[-1], ".ai/platform/services/{}/agent")
+        # HOM-2177: the write scope of domain code is for K3 only, no session gets it
+        self.assertEqual(rb.AGENT_DIRS, (*kontekst.AGENT_DIRS, ".ai/domains/{}/agent"))
 
     def test_platform_service_file_alone_decides(self):
         # HOM-1110 A4, HOM-1137: its narrower write_paths are all K3 reads
@@ -377,6 +499,14 @@ class GitModeTest(unittest.TestCase):
         r = self.run_cli()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("1 files, PASS", r.stdout)
+
+    def test_token_after_lone_cr_is_found(self):
+        # HOM-2132: git output read as text turned the lone CR into LF and hid the token
+        (self.d / "deploy/homepage/a.yaml").write_bytes(("a: 1\r" + TOKEN + "\n").encode())
+        self.commit()
+        r = self.run_cli()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("K2 github-token value in deploy/homepage/a.yaml", r.stdout)
 
     def test_pr_cannot_loosen_its_own_rules(self):
         # The PR frees CODEOWNERS and adds itself to write_paths: the base rules still apply.

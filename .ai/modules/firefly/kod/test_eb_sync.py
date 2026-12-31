@@ -1177,6 +1177,47 @@ class Lock(unittest.TestCase):
         self.assertEqual(calls, [1])
 
 
+class Startup(Sandbox):
+    """HOM-2086: after a host restart the catch-up run waits for Firefly, not a fixed 60 s."""
+
+    class Sleeping(Exception):
+        pass
+
+    def start(self, health):
+        calls, runs = [], []
+
+        def opener(url, timeout=0):
+            calls.append(url)
+            if not health(len(calls)):
+                raise urllib.error.URLError(ConnectionRefusedError(111, "Connection refused"))
+            return FakeResponse(b"OK")
+
+        def sleep(seconds):
+            if seconds > 600:  # the sleep until 05:30: the catch-up is over
+                raise self.Sleeping
+
+        with mock.patch.object(e.urllib.request, "urlopen", opener), mock.patch.object(e.time, "sleep", sleep), \
+                mock.patch.object(e, "seconds_until_next_run", lambda now: 9999), \
+                mock.patch.object(e, "run", lambda: runs.append(len(calls))), \
+                contextlib.redirect_stdout(io.StringIO()), self.assertRaises(self.Sleeping):
+            e.main([])
+        return calls, runs
+
+    def test_waits_until_firefly_answers(self):
+        calls, runs = self.start(lambda n: n >= 30)
+        self.assertEqual(runs, [30])
+        self.assertEqual(calls[0], e.FIREFLY + "/health")
+
+    def test_firefly_never_answers(self):
+        e.save_state({"ts": 1, "banki": {"ing": {"wynik": "ok"}}})
+        calls, runs = self.start(lambda n: False)
+        self.assertEqual(runs, [])
+        self.assertEqual(len(calls), e.FIREFLY_TRIES)  # bounded, then the loop goes on to 05:30
+        state = e.load_state()
+        self.assertEqual(state["blad"], "Firefly nie odpowiada")
+        self.assertEqual((state["ts"], state["banki"]), (1, {"ing": {"wynik": "ok"}}))  # no per-bank error
+
+
 class Schedule(unittest.TestCase):
     def test_next_run(self):
         self.assertEqual(e.seconds_until_next_run(datetime.datetime(2026, 11, 20, 5, 0)), 1800)

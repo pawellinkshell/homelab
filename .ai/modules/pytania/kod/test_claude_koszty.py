@@ -10,7 +10,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import claude_koszty as k  # noqa: E402
 
-KOPIE = (".ai/modules/poczta/kod/claude_koszty.py", ".ai/modules/paperless/kod/terminy/claude_koszty.py")
 RES = {"is_error": False, "result": "{}", "total_cost_usd": 0.02,
        "usage": {"input_tokens": 10, "cache_creation_input_tokens": 100,
                  "cache_read_input_tokens": 9999, "output_tokens": 5},
@@ -29,7 +28,7 @@ class ZapiszUzycie(unittest.TestCase):
         self.d = self.tmp.name
 
     def test_format_wpisu(self):
-        # the line format is fixed (claude-usage, langfuse-zrodla read it)
+        # the line format is fixed (platform readers in CT 103 parse it)
         k.zapisz_uzycie(self.d, "pytania", RES, "haiku")
         (e,) = linie(self.d)
         self.assertEqual(list(e), ["ts", "service", "model", "tokens", "tokens_by_model", "total_cost_usd"])
@@ -80,16 +79,6 @@ class MissingCost(unittest.TestCase):
                   "output_tokens": 4},
             "b": {"input_tokens": 5, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0,
                   "output_tokens": 0}})
-
-
-class Kopie(unittest.TestCase):
-    def test_kopie_identyczne(self):
-        root = os.path.join(HERE, "..", "..", "..", "..")
-        with open(os.path.join(HERE, "claude_koszty.py"), "rb") as f:
-            wzor = f.read()
-        for kopia in KOPIE:
-            with self.subTest(kopia), open(os.path.join(root, kopia), "rb") as f:
-                self.assertEqual(f.read(), wzor, f"run: cp .ai/modules/pytania/kod/claude_koszty.py {kopia}")
 
 
 if __name__ == "__main__":

@@ -742,6 +742,15 @@ class DeployStep(unittest.TestCase):
                      "`app-deploy homepage-x`", "`deploy homepage`, smoke OK"):
             self.assertEqual(len(self.check("\n%s\n" % body, files)), 1, body)
 
+    def test_wdroz_py_is_a_deploy_command(self):
+        # HOM-2038 A2: the first body is from PR #1501; wdroz.py deploys stacks and components.
+        for body in ("po wdrożeniu (Homepage `wdroz.py homepage`, potem 5 linków z kafelków)",
+                     "`python3 .ai/platform/services/smoke/kod/wdroz.py --renovate homepage`"):
+            self.assertEqual(self.check("\n%s\n" % body, ["deploy/homepage/compose.yaml"]), [], body)
+        self.assertEqual(self.check("\n`wdroz.py claude-usage`\n", ["deploy/claude-usage/x.py"]), [])
+        for body in ("`wdroz.py paperless`", "`wdroz.py homepage-x`", "`wdroz.py`", "`test_wdroz.py homepage`"):
+            self.assertEqual(len(self.check("\n%s\n" % body, ["deploy/homepage/compose.yaml"])), 1, body)
+
     def test_docs_only_and_other_dirs_need_nothing(self):
         self.assertEqual(self.check("", ["deploy/homepage/README.md", "deploy/pve-op/x", "scripts/y"]), [])
 
@@ -749,6 +758,136 @@ class DeployStep(unittest.TestCase):
         out = kd.findings(ISSUE, [BODY_OK], ["deploy/smoke/run.sh"], klasy=KLASY)
         self.assertEqual(len(out), 1)
         self.assertIn("component smoke", out[0])
+
+
+class DeployManifest(unittest.TestCase):
+    """HOM-2038 A1: only a listed file with changed content asks for a deploy command."""
+    KOD = ".ai/modules/homepage/kod/"
+    MAN = KOD + "manifest.json"
+    MISSING = ["E: deploy command missing: PR changes stack homepage but the body names no `app-deploy homepage`"]
+
+    def out(self, files, diff, manifests=None, body=""):
+        if manifests is None:
+            manifests = {self.MAN: '{"files": [{"src": "compose.yaml"}, {"src": "config/a.yaml"}]}'}
+        with tempfile.TemporaryDirectory() as d:
+            for path, text in {".ai/platform/engine/pr-flow/kod/klasy.json": json.dumps(KLASY), **manifests}.items():
+                Path(d, path).parent.mkdir(parents=True, exist_ok=True)
+                Path(d, path).write_text(text)
+            klasy, cards = kd.load_repo(d)
+        return kd.findings("", [body], files, diff=diff, klasy=klasy, cards=cards)
+
+    @staticmethod
+    def move(old, new, tail="similarity index 100%\n", end=""):
+        return "diff --git a/%s b/%s\n%srename from %s\nrename to %s\n%s" % (old, new, tail, old, new, end)
+
+    def test_test_file_alone_follows_the_manifest(self):
+        # HOM-795 A1: `test_slownik.py` alone, body without `app-deploy glos`
+        klasy = dict(KLASY, stosy=KLASY["stosy"] + ["glos"])
+        test = ".ai/modules/glos/kod/test_slownik.py"
+        out = kd.deploy_findings([BODY_OK], [test], klasy, diff_of(test, ["a"], ["b"]))
+        self.assertEqual(out, ["E: deploy command missing: PR changes stack glos but the body names no `app-deploy glos`"])
+        listed = dict(klasy, manifesty={".ai/modules/glos/kod": ["docker-compose.yml"]})
+        self.assertEqual(kd.deploy_findings([BODY_OK], [test], listed, diff_of(test, ["a"], ["b"])), [])
+        listed["manifesty"][".ai/modules/glos/kod"].append("test_slownik.py")
+        self.assertEqual(len(kd.deploy_findings([BODY_OK], [test], listed, diff_of(test, ["a"], ["b"]))), 1)
+
+    def test_real_glos_manifest_does_not_ship_its_test_file(self):
+        # HOM-795 A1 (rewritten): `app-deploy glos` would not ship `test_slownik.py`, so the real manifest needs none
+        klasy, _ = kd.load_repo(str(SCRIPT.parents[5]))
+        self.assertIn("glos", klasy["stosy"])
+        test = ".ai/modules/glos/kod/test_slownik.py"
+        self.assertNotIn(test, kd.installed(klasy["manifesty"], "")["glos"])
+        self.assertEqual(kd.deploy_findings([BODY_OK], [test], klasy, diff_of(test, ["a"], ["b"])), [])
+
+    def test_only_a_listed_file_with_changed_content_needs_a_deploy(self):
+        listed, unlisted = self.KOD + "config/a.yaml", self.KOD + "duplikaty.py"
+        self.assertEqual(self.out([unlisted], diff_of(unlisted, ["a"], ["b"])), [])
+        self.assertEqual(self.out([listed], diff_of(listed, ["a"], ["b"])), self.MISSING)
+        self.assertEqual(self.out([unlisted, listed], diff_of(unlisted, ["a"], ["b"]) + diff_of(listed, ["a"], ["b"])),
+                         self.MISSING)
+        old = "deploy/homepage/config/a.yaml"
+        self.assertEqual(self.out([listed, old], self.move(old, listed)), [])
+        mode = "diff --git a/%s b/%s\nold mode 100644\nnew mode 100755\n" % (listed, listed)
+        self.assertEqual(self.out([listed], mode), [])
+
+    def test_move_with_an_edit_and_binary_change_need_a_deploy(self):
+        listed, old = self.KOD + "config/a.yaml", "deploy/homepage/config/a.yaml"
+        edited = self.move(old, listed, "similarity index 90%\n", "index 1..2 100644\n@@ -1 +1 @@\n-a\n+b\n")
+        self.assertEqual(self.out([listed, old], edited), self.MISSING)
+        binary = "diff --git a/%s b/%s\nindex 1..2 100644\nBinary files a/%s and b/%s differ\n" % ((listed,) * 4)
+        self.assertEqual(self.out([listed], binary), self.MISSING)
+        self.assertEqual(self.out([listed], diff_of("x", ["a"], ["b"])), self.MISSING)  # not in the diff: unknown
+
+    def test_manifest_lines_of_the_pr_count(self):
+        new = self.KOD + "nowy.py"
+        files, change = [self.MAN, new], diff_of(new, [], ["x"])
+        self.assertEqual(self.out(files, change + diff_of(self.MAN, [], ['  {"src": "nowy.py"},'])), self.MISSING)
+        self.assertEqual(self.out(files, change + diff_of(self.MAN, [], ['  {"src": "inny.py"},'])), [])
+        gone = self.KOD + "compose.yaml"
+        self.assertEqual(self.out([self.MAN, gone], diff_of(gone, ["x"], []) +
+                                  diff_of(self.MAN, ['  {"src": "compose.yaml"},'], [])), [])
+        # a manifest that is new in the PR
+        self.assertEqual(self.out(files, change + diff_of(self.MAN, [], ['{"src": "nowy.py"}']), {}), self.MISSING)
+
+    def test_moved_manifest_keeps_its_list(self):
+        old = ".ai/platform/services/homepage/kod/"
+        main = {old + "manifest.json": '{"files": [{"src": "compose.yaml"}]}'}
+        new = self.KOD + "compose.yaml"
+        edited = self.move(old + "compose.yaml", new, "similarity index 90%\n", "index 1..2\n@@ -1 +1 @@\n-a\n+b\n")
+        files = [self.MAN, new, old + "manifest.json", old + "compose.yaml"]
+        self.assertEqual(self.out(files, self.move(old + "manifest.json", self.MAN) + edited, main), self.MISSING)
+
+    def test_same_name_in_another_root_uses_the_stack_manifest(self):
+        path = ".ai/infra/compute/homepage/kod/compose.yaml"
+        self.assertEqual(self.out([path], diff_of(path, ["a"], ["b"])), [])
+
+    def test_no_usable_manifest_is_as_before(self):
+        path = self.KOD + "duplikaty.py"
+        for manifests in ({}, {self.MAN: "{"}, {self.MAN: "[]"}, {self.MAN: '{"files": [1]}'}):
+            self.assertEqual(self.out([path], diff_of(path, ["a"], ["b"]), manifests), self.MISSING, manifests)
+
+    def test_no_diff_uses_the_manifest_unless_the_pr_touches_it(self):
+        path = self.KOD + "duplikaty.py"
+        self.assertEqual(self.out([path], None), [])
+        self.assertEqual(self.out([path, self.MAN], None), self.MISSING)
+        self.assertEqual(self.out([self.KOD + "compose.yaml"], None), self.MISSING)
+
+
+_stosy_spec = importlib.util.spec_from_file_location(
+    "stosy", Path(__file__).resolve().parents[5] / ".ai/platform/services/smoke/kod/stosy.py")
+stosy = importlib.util.module_from_spec(_stosy_spec)
+_stosy_spec.loader.exec_module(stosy)
+
+class DomainStacks(unittest.TestCase):
+    """HOM-2150: a stack of a domain and the generated wiring files of a stack."""
+    KLASY = {"stosy": ["obieg", "homepage"], "komponenty": [],
+             "manifesty": {".ai/modules/homepage/kod": ["compose.yaml"],
+                           ".ai/domains/obieg/kod": ["docker-compose.yml"]}}
+
+    def out(self, path, body=""):
+        return kd.deploy_findings([body], [path], self.KLASY, diff_of(path, ["a"], ["b"]))
+
+    def missing(self, name):
+        return ["E: deploy command missing: PR changes stack %s but the body names no `app-deploy %s`" % (name, name)]
+
+    def test_a1_domain_code(self):
+        path = ".ai/domains/obieg/kod/docker-compose.yml"
+        self.assertEqual(kd.stack_of(path), "obieg")
+        self.assertEqual(self.out(path), self.missing("obieg"))
+        self.assertEqual(self.out(path, "app-deploy obieg"), [])
+
+    def test_a2_wiring_file_no_manifest_lists(self):
+        path = ".ai/domains/_spiecie/homepage/docker-compose.override.yml"
+        self.assertEqual(kd.stack_of(path), "homepage")
+        self.assertEqual(self.out(path), self.missing("homepage"))
+        self.assertEqual(self.out(path, "app-deploy homepage"), [])
+        self.assertIsNone(kd.stack_of(".ai/domains/_spiecie/x.json"))
+
+    def test_a3_every_root_of_korzenie_is_known(self):
+        def unknown(roots):
+            return [r for r in roots if kd.stack_of(r.format(x="probe") + "/f.yml") != "probe"]
+        self.assertEqual(unknown(stosy.KORZENIE), [], "kryteria-dowody does not know these roots of stosy.py KORZENIE")
+        self.assertEqual(unknown([".ai/nowy/{x}/kod"]), [".ai/nowy/{x}/kod"])
 
 
 class FlagsInCard(unittest.TestCase):
@@ -807,9 +946,10 @@ class EvidenceLine(unittest.TestCase):
             kd.evidenced(["## Weryfikacja\n" + text])
             self.assertLess(time.monotonic() - start, 1, text[:8])
         for text in ("**A1** (notatka), SHA 789c29f", "**A1 (f() ok)**, SHA 789c29f", "- **A1** (f() ok): `t.py`",
-                     "  * **A1 (a)**: `t.py`", "A1 (f( ok): `t.py`", "1. A1: `t.py`", "**A1:** `t.py`"):
+                     "  * **A1 (a)**: `t.py`", "1. A1: `t.py`", "**A1:** `t.py`"):
             self.assertEqual(kd.evidenced(["## Weryfikacja\n" + text]), {1}, text)
-        for text in ("A1 789c29f", "**A1** (789c29f)", "xA1: `t.py`"):
+        # HOM-795 A2: a note that never closes is no evidence
+        for text in ("A1 789c29f", "**A1** (789c29f)", "xA1: `t.py`", "A1 (a (b), 789c29f", "A1 (f( ok): `t.py`"):
             self.assertEqual(kd.evidenced(["## Weryfikacja\n" + text]), set(), text)
 
     def test_evidence_follows_the_whole_note(self):
@@ -832,10 +972,9 @@ class DecidedRules(unittest.TestCase):
     def deploy(self, body, *files):
         return len(kd.deploy_findings([body], files or ["deploy/homepage/a.yaml"], KLASY))
 
-    def test_only_tests_changed_need_no_deploy(self):
-        self.assertEqual(self.deploy("x", "deploy/homepage/hoststats/test_a.py", "deploy/smoke/test_b.py"), 0)
-        self.assertEqual(self.deploy("x", "deploy/homepage/test_a.py", "deploy/homepage/a.py"), 1)
-        # Review B of 6e480aa B3: a runtime file called `test_*` is no test.
+    def test_tests_of_a_unit_without_manifest_need_a_deploy(self):
+        # HOM-795 A1: a deployed module may import its test file; the manifest decides (HOM-2038), not the name
+        self.assertEqual(self.deploy("x", "deploy/homepage/hoststats/test_a.py", "deploy/smoke/test_b.py"), 2)
         self.assertEqual(self.deploy("x", "deploy/homepage/test_config.yaml"), 1)
 
     CARD = "---\ntype: t\ndocs: [a]\n---\n# X\n"

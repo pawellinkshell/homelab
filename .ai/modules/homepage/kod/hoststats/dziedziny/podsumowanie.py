@@ -18,7 +18,7 @@ import urllib.request
 from .aktualizacje import load_report, render_updates, update_rows
 from .hosty import HOSTS, STATE, render, router_render
 from .kopie import VZDUMP, VZDUMP_READ_STALE, VZDUMP_STALE
-from .uslugi import (PAPERLESS_URL, fin_level, fin_state, health_render, module_line, term_line,
+from .uslugi import (PAPERLESS_URL, fin_level, fin_state, module_line, term_line,
                      term_state)
 from .wspolne import DOT, LOCK, TIMEOUT, _short, level, num, plain, plural, stan_age, when
 
@@ -28,6 +28,7 @@ from .wspolne import DOT, LOCK, TIMEOUT, _short, level, num, plain, plural, stan
 # (pas 1) i claude-gate (pas 2 i 3) z 7 dni. Wynik: GET /api/agenci.
 
 AGENT_STALE = 3 * 3600   # s — raport starszy niż to znaczy, że update-report nie działa
+HEALTH_MODULE = "Zdrowie"   # tile title published by the module (module.yaml, `tile`), HOM-2122
 
 
 def _sum_days(per_day, days):
@@ -364,7 +365,8 @@ def summary_updates():
 # działa w CT 109, więc zajętość / CT 101 to `disk`/`maxdisk` gościa 101 z API PVE (odczyt Lenovo
 # co minutę, ten sam co wykres „Zajętość dysków”). Powyżej progu linia „hosty” w podsumowaniu
 # żółknie; pole dysk_ct101 w /api/summary czyta też smoke (HOM-249, część 2). Pole dysk_ct110
-# (HOM-1006, Langfuse bez retencji) czyta tylko alarm Gatus „CT 110 dysk”.
+# (HOM-1006, Langfuse bez retencji) czyta tylko alarm Gatus „CT 110 dysk”, pole dysk_ct102
+# (HOM-1183, AdGuard zapełnił dysk) tylko alarm „CT 102 dysk”.
 CT101_DISK_WARN, CT101_DISK_CRIT = 85, 95  # %
 
 
@@ -450,7 +452,7 @@ def summary_render(now=None):
     infra = max(h_lvl, n_lvl)
     docs = max(m_lvl, t_lvl)
     f_lvl = fin_level(now)
-    z_lvl = level(health_render(now)["stan"])
+    z_lvl = level(module_line(HEALTH_MODULE, now))   # rows carry no icon: the status line is the level
     d_n, d_lvl = dla_count(now)
     return {
         "stan": stan,
@@ -461,6 +463,7 @@ def summary_render(now=None):
         "poczta": f"{DOT[m_lvl]} {plain(mail)}",
         "terminy": f"{DOT[t_lvl]} {plain(terms)}",
         "dysk_ct101": disk,
+        "dysk_ct102": ct_disk("102", now),
         "dysk_ct110": ct_disk("110", now),
         "pamiec_ct101": mem,
         "kopia_stanu": stan_age(now),  # pliki stanu z CT 101 (HOM-367); smoke: wiek < 10 min

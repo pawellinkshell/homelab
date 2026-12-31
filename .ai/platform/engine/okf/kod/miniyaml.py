@@ -10,7 +10,9 @@ merge keys (<<: *x, <<: [*x, *y]; keys written in the mapping win), comments.
 Not supported: tags, multi-documents, multi-line quoted scalars, aliases inside
 flow mappings ({a: *x}; flow lists resolve them). Plain scalars resolve as YAML
 1.1 (PyYAML safe_load) does for the common cases: null/~, true/false/yes/no/on/off,
-integers (0755 octal), floats; dates stay strings. Unsupported input raises ValueError.
+integers (0755 octal), floats; dates stay strings. What loads() refuses raises
+ValueError with "near line N" and never the text, which may be a pasted secret (HOM-2145);
+it does not notice every unsupported input.
 """
 import copy
 import re
@@ -38,10 +40,13 @@ def _dq(body):
                 continue
             if n in "xuU":
                 size = {"x": 2, "u": 4, "U": 8}[n]
-                out += chr(int(body[i + 2:i + 2 + size], 16))
+                try:
+                    out += chr(int(body[i + 2:i + 2 + size], 16))
+                except (ValueError, OverflowError):
+                    raise ValueError("bad escape") from None
                 i += 2 + size
                 continue
-            raise ValueError(f"unsupported escape \\{n}")
+            raise ValueError("unsupported escape")
         out += c
         i += 1
     return out
@@ -76,11 +81,11 @@ def _scalar(raw):
         for part in _split_flow(s[1:-1]):
             kv = _split_key(part)
             if not kv:
-                raise ValueError(f"unsupported flow mapping: {s!r}")
+                raise ValueError("unsupported flow mapping")
             out[kv[0]] = _scalar(kv[1])
         return out
     if s[0] in "{[&*!" or s[0] in "'\"":
-        raise ValueError(f"unsupported YAML: {s!r}")
+        raise ValueError("unsupported YAML")
     if s in _NULL:
         return None
     if s in _BOOL:
@@ -89,7 +94,7 @@ def _scalar(raw):
         return int(s.replace("_", ""), 8)
     if _INT.match(s):
         return int(s.replace("_", ""))
-    if _FLOAT.match(s) and s not in (".", "-.", "+."):
+    if _FLOAT.match(s) and s.lstrip("+-._")[:1].isdigit():   # not "." or "._e+1": float() would quote it
         return float(s.replace("_", ""))
     return s
 
@@ -112,7 +117,7 @@ def _split_flow(s):
             continue
         cur += c
     if q or depth:
-        raise ValueError(f"unsupported flow collection: {s!r}")
+        raise ValueError("unsupported flow collection")
     parts.append(cur.strip())
     return [p for p in parts if p]
 
@@ -153,9 +158,9 @@ def _split_key(s):
 
 def loads(text):
     lines = []
-    for raw in text.split("\n"):
+    for n, raw in enumerate(text.split("\n"), 1):
         if "\t" in raw[:len(raw) - len(raw.lstrip())]:
-            raise ValueError("tabs in indentation")
+            raise ValueError(f"tabs in indentation near line {n}")
         lines.append(raw)
     pos = [0]
     anchors = {}
@@ -198,7 +203,7 @@ def loads(text):
             return rest
         while _depth(rest) > 0:
             if pos[0] + 1 >= len(lines):
-                raise ValueError(f"unclosed flow collection: {rest!r}")
+                raise ValueError("unclosed flow collection")
             pos[0] += 1
             rest += " " + _strip_comment(lines[pos[0]].strip())
         return rest
@@ -209,7 +214,7 @@ def loads(text):
             return None, rest
         m = re.match(r"^&([^\s\[\]{},]+)\s*(.*)$", rest)
         if not m:
-            raise ValueError(f"bad anchor: {rest!r}")
+            raise ValueError("bad anchor")
         return m.group(1), m.group(2)
 
     def inline(rest):
@@ -217,7 +222,7 @@ def loads(text):
         if rest.startswith("*"):
             name = rest[1:]
             if name not in anchors:
-                raise ValueError(f"unknown alias *{name}")
+                raise ValueError("unknown alias")
             return copy.deepcopy(anchors[name])
         if rest[0] == "[" and rest.endswith("]") and "*" in rest:
             return [inline(x) for x in _split_flow(rest[1:-1])]
@@ -283,14 +288,14 @@ def loads(text):
             skip_blank()
             if pos[0] >= len(lines) or indent_of(pos[0]) != ind:
                 if pos[0] < len(lines) and indent_of(pos[0]) > ind:
-                    raise ValueError(f"bad indentation at line {pos[0] + 1}")
+                    raise ValueError("bad indentation")
                 return out
             s = _strip_comment(lines[pos[0]].strip())
             if s.startswith("- ") or s == "-":
                 return out
             kv = _split_key(s)
             if not kv:
-                raise ValueError(f"expected 'key: value' at line {pos[0] + 1}: {s!r}")
+                raise ValueError("expected 'key: value'")
             entry(out, kv, ind)
 
     def seq(ind):
@@ -304,9 +309,11 @@ def loads(text):
                 return out
             body = s[1:].lstrip()
             child = ind + (len(s) - len(body))
-            if not body:
+            if not _strip_comment(body):
                 pos[0] += 1
-                out.append(node(indent_of(pos[0])) if pos[0] < len(lines) else None)
+                skip_blank()
+                deeper = pos[0] < len(lines) and indent_of(pos[0]) > ind
+                out.append(node(indent_of(pos[0])) if deeper else None)
                 continue
             name, body_nc = anchored(_strip_comment(body))
             if name and not body_nc:
@@ -331,7 +338,10 @@ def loads(text):
     skip_blank()
     if pos[0] >= len(lines):
         return None
-    return node(indent_of(pos[0]))
+    try:
+        return node(indent_of(pos[0]))
+    except ValueError as e:
+        raise ValueError(f"{e} near line {min(pos[0] + 1, len(lines))}") from None
 
 
 def load(path):

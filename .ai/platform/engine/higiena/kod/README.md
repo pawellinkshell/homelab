@@ -14,3 +14,7 @@ python3 .ai/platform/engine/higiena/kod/po_scaleniu.py cykl --proba
 ```
 
 Testy: `python3 .ai/platform/engine/higiena/kod/test_higiena.py`, `test_po_scaleniu.py`.
+
+## Wycofanie
+
+`git revert` commita w nowym PR. Po scaleniu CT 103 bierze poprzednią wersję z worktree `main-ro`, który każdy timer `ct103-*` odświeża przed startem. Zadania założone już w Linearze zostają. Działanie po zmianie pokazuje test smoke `higiena`: ostatni raport higieny w dzienniku zdarzeń ma najwyżej 12 dni. Powód braku wdrożenia przez `pve-op`: [`deploy-exception.yaml`](../deploy-exception.yaml).

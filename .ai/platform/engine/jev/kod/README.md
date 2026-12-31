@@ -451,3 +451,7 @@ Dlaczego tak mało:
 Pominięte: koszt błędów słabszego modelu i ponowień (podniósłby koszt routera), wywołania subagentów (idą za poziomem sesji), dokładne wagi limitu subskrypcji (przyjęte jako ceny API).
 
 Kiedy wrócić: gdy sesje interaktywne będą krótkie (np. nowa sesja na każde pytanie) albo gdy Claude Code sam przełączy model bez utraty pamięci podręcznej. Pomiar powtarzamy wtedy tym samym skryptem.
+
+## Wycofanie
+
+`git revert` commita w nowym PR. Po scaleniu `homelab-repo-sync` w ciągu 5 minut instaluje w CT 104 poprzednią wersję bramki. Pliki, z których korzystają `claude-gate` na `pve`, `smoke` i `poczta`, cofa ponowna instalacja `claude-gate` (właściciel), komponentu `smoke` i stosu `poczta`. Działanie po zmianie pokazuje test smoke `orca`: `homelab-repo-sync` pyta zainstalowaną bramkę o `git push --force origin main` i kończy się błędem, gdy twarda reguła go nie odrzuci; bez pytania modelu. Powód braku wdrożenia przez `pve-op`: [`deploy-exception.yaml`](../deploy-exception.yaml).

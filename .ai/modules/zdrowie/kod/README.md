@@ -14,7 +14,7 @@ Zasada (decyzja właściciela 14.11.2026): **bez synchronizacji między aplikacj
 | Poza domem | `https://zdrowie.tail5ef6d5.ts.net` (Tailscale, sidecar `zdrowie`, tylko tailnet, bez Funnel) |
 | Archiwum | `/mnt/crucial/zdrowie/surowe` (w kontenerze `/archiwum`) |
 | Skrzynka importu | `/mnt/crucial/zdrowie/do-importu/<zrodlo>/` (`garmin`, `withings`, `tanita`, `apple`) |
-| Stan dla kafelka | `/mnt/crucial/zdrowie/stan/stan.json`: czasy pobrań, błędy, liczba nowych plików; **nigdy wartości zdrowotne** |
+| Stan modułu | `/mnt/crucial/zdrowie/stan/stan.json`: czasy pobrań, błędy, liczba nowych plików; **nigdy wartości zdrowotne**. Panel startowy czyta tylko opublikowany `/opt/pub/zdrowie/summary.json` (kafelek „Stan modułów”, [HOM-2122](https://linear.app/pawel-linkshell-homelab/issue/HOM-2122)) |
 | Publikowane podsumowanie | `/opt/pub/zdrowie/summary.json` ([HOM-1992](https://linear.app/pawel-linkshell-homelab/issue/HOM-1992)): stan źródeł i data danych dla kafelka „Stan modułów”; **nigdy wartości zdrowotne**. Katalog zakłada się raz: [DEPLOY.md](../deploy/DEPLOY.md) |
 | Sekrety | `/opt/zdrowie/.env` (600, wzór [`.env.example`](.env.example)); `/opt/zdrowie/sekrety/` (700): `withings-client-id`, `withings-client-secret`, `withings-refresh`, `garmin-tokeny/`; `/opt/zdrowie/garminconnect-tokens/` (garmin-grafana); `/opt/zdrowie/tanita-konfig/scaleconnect.yaml` (login My TANITA) |
 | Inne dane | `/opt/zdrowie/influxdb`, `grafana-dane`, `tanita/tanita.csv`, `ts-state`: dysk CT 101, nocny `vzdump` |
@@ -73,7 +73,7 @@ Testy (bez sieci, dane syntetyczne): `python3 .ai/modules/zdrowie/kod/zbieracz/t
 
 4. `.env` (600) według `.env.example`: trzy hasła InfluxDB i hasło Grafany z `openssl rand -hex 24` (agent może je wygenerować, nie pokazując; hasło Grafany właściciel odczytuje z pliku i zapisuje w sejfie).
 5. `docker compose build zbieracz && docker compose up -d influxdb grafana zbieracz` (sidecar, `garmin-fetch-data` i `smartscaleconnect` po krokach właściciela).
-6. Sprawdzenie: `docker compose ps`, `curl -s http://192.168.51.12:8150/api/health`, kafelek „Zdrowie” na Homepage (po `app-deploy homepage`).
+6. Sprawdzenie: `docker compose ps`, `curl -s http://192.168.51.12:8150/api/health`, wiersze „Zdrowie” w kafelku „Stan modułów” na Homepage.
 
 ## Kroki właściciela
 
@@ -116,7 +116,7 @@ Dodatkowo działa **garmin-grafana**: gotowe, rozbudowane pulpity Garmina (sen, 
 |---|---|
 | Wykresy w domu | [http://192.168.51.12:8150](http://192.168.51.12:8150) (Grafana, konto `admin`) |
 | Wykresy poza domem | `https://zdrowie.tail5ef6d5.ts.net` (tylko z Tailscale) |
-| Stan pobierania | Homepage → Zdrowie → „Dane zdrowotne” → kafelek **Pobieranie danych zdrowotnych**: kiedy ostatnio udało się pobrać każde źródło |
+| Stan pobierania | Homepage → kafelek **Stan modułów**, wiersze „Zdrowie”: kiedy ostatnio udało się pobrać każde źródło (kafelek „Pobieranie danych zdrowotnych” to tylko link) |
 | Archiwum | `/mnt/crucial/zdrowie/surowe` na Lenovo |
 | Eksporty do wczytania | `/mnt/crucial/zdrowie/do-importu/garmin`, `…/withings`, `…/tanita`, `…/apple` |
 

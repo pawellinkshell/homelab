@@ -1,0 +1,14 @@
+# linear invariants (HOM-2192). No docker-compose.yml, so nothing is machine-checked here;
+# `documented` names what enforces each rule today.
+service: linear
+invariants: []
+documented:
+  - id: no-open-issue-archived
+    rule: Only a closed issue is archived, and never one in work, waiting on the owner or above an open sub-issue.
+    enforced_by: .ai/platform/engine/linear/kod/archiwum.py (test_archiwum.py)
+  - id: refused-issue-not-lost
+    rule: An issue Linear refuses for the plan limit keeps its content until it is created.
+    enforced_by: .ai/platform/engine/pr-flow/kod/linear and .ai/platform/engine/linear/kod/porzadek (test_porzadek.py)
+  - id: silent-run-alarms
+    rule: A failed or missing tidy-up run reaches the owner.
+    enforced_by: .ai/infra/compute/claude/kod/ct103-zadanie (jobs linear and higiena)

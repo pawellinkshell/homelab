@@ -249,6 +249,15 @@ class UndeployedFiles(unittest.TestCase):  # HOM-1347
             root = self.stack(d, ".ai/modules/foo/kod/manifest.json", manifest("docker-compose.yml"))
             self.assertEqual(pe.deploy_dirs([f("deploy/foo/docker-compose.yml")], root), {"foo"})
 
+    def test_wiring_file_is_deployed_by_drift(self):  # HOM-2146: installed without a manifest entry, drift compares it
+        ok = {"components": [{"name": "foo", "state": "ok"}]}
+        with tempfile.TemporaryDirectory() as d:
+            root = self.stack(d, ".ai/modules/foo/kod/manifest.json", manifest("docker-compose.yml"))
+            files = [f(".ai/domains/_spiecie/foo/config/services.yaml")]
+            self.assertEqual(pe.deploy_dirs(files, root), {"foo"})
+            got = pe.desired(self.pr("do-wdrożenia"), files, [], [], root=root, drift=ok)
+            self.assertEqual(got["wdrozenie"], {"wdrożone"})
+
     def test_dockerfile_without_a_rebuild_is_not_deployed_by_drift(self):  # A3
         ok = {"components": [{"name": "foo", "state": "ok"}]}
         files = [f("deploy/foo/Dockerfile")]
@@ -410,6 +419,36 @@ class NeverInstalled(unittest.TestCase):  # HOM-1379
         for p in ("langfuse/kod/langfuse-czytnik", "orca/kod/codex-requirements.toml", "tokens/kod/new-script",
                   "ledger/kod/silnik.py"):  # an installed copy, an unlisted file, a listed name in another unit
             self.assertEqual(label(e + "tokens/kod/task-cost", e + p), {"do-wdrożenia"}, p)
+
+    def test_the_rest_of_the_checkout_scripts_do_not_hold_the_label(self):  # HOM-2077 A1, A2
+        e = ".ai/platform/engine/"
+        repo = [e + u + "/kod/" + x for u, names in (
+            ("langfuse", ("langfuse-cache-raport", "langfuse-dashboard", "langfuse-laptop", "langfuse-oceny",
+                          "langfuse_codex.py")),
+            ("ledger", ("emisja.py", "zdarzenie")),
+            ("orca", ("automatyzacje", "eval-glowa", "eval-przebieg", "glowa-pr", "pr-opis", "promocja-uwag",
+                      "przebiegi", "raport", "rejestr.py", "weryfikatory", "wyzwalacz")),
+            ("tokens", ("pojemnosc", "aag_bench/bench.py", "aag_bench/hook.py", "aag_bench/rules.json")),
+        ) for x in names]
+        pr = {"state": "MERGED", "headRefOid": SHA, "labels": [{"name": "do-wdrożenia"}]}
+        ok = {"components": [{"name": "tokens", "state": "ok"}]}
+
+        def label(*paths):
+            return pe.desired(pr, [f(p) for p in paths], [], [], drift=ok).get("wdrozenie", {"do-wdrożenia"})
+        for p in repo:
+            self.assertTrue((HERE.parents[4] / p).is_file(), p)
+            self.assertEqual(label(p), set(), p)
+        self.assertEqual(label(e + "tokens/kod/task-cost", *repo), {"wdrożone"})
+        for p in ("langfuse/kod/langfuse-czytnik", "orca/kod/claude-managed-settings.json",
+                  "orca/kod/codex-managed-config.toml", "orca/kod/codex-requirements.toml"):  # installed on a host
+            self.assertEqual(label(e + p), {"do-wdrożenia"}, p)
+            self.assertEqual(label(e + "tokens/kod/task-cost", e + p), {"do-wdrożenia"}, p)
+
+    def test_node_update_run_from_the_checkout_does_not_hold_the_label(self):  # HOM-2117 A1
+        path = ".ai/infra/compute/claude/kod/node-update"  # ct103-zadanie@node-update runs main-ro's copy
+        self.assertTrue((HERE.parents[4] / path).is_file())
+        pr = {"state": "MERGED", "headRefOid": SHA, "labels": [{"name": "do-wdrożenia"}]}
+        self.assertEqual(pe.desired(pr, [f(path)], [], []).get("wdrozenie", {"do-wdrożenia"}), set())
 
     def test_hand_copied_file_outside_the_manifest_still_waits(self):  # HOM-2021 A2
         pr = {"state": "MERGED", "headRefOid": SHA, "labels": [{"name": "do-wdrożenia"}]}

@@ -1,0 +1,6 @@
+policy:
+  none: 'CT 106 is planned, not created yet (HOM-281); its installer runs as root on pve, and pve-op has no op that creates a guest or pushes files outside its manifests'
+  deployed_by: 'by hand over lane 3 (owner-approved ssh pve-ask): utworz-ct.sh creates the CT and runs ct/setup.sh in it'
+smoke:
+  none: 'there is no CT 106 to check, so smbd.service would be a permanent false FAIL; the PR that creates the CT adds the stack nas (smbd.service, already in read_units of target 106) and changes this record; until then ct/setup.sh ends with its own checks (port 445, no NetBIOS, guest refused)'
+rollback: .ai/infra/compute/nas/kod/README.md

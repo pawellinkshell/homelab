@@ -31,3 +31,10 @@ state:
 publish:
   - {name: summary, schema: 1, path: summary.json, max_age: 30m, sample: kod/summary.sample.json}
 tile: {title: Dokumenty, view: key-value, from: summary}
+host_ops:
+  target: ct101
+  files: [/opt/paperless/stan/claude-koszty.jsonl]
+provides:
+  - {name: paperless, kind: url, port: 8000, health: /api/}
+  # Folder of a Claude subscription token: name = the container that reads it, format = its vault item.
+  - {name: terminy, kind: folder, path: /opt/paperless/sekrety/terminy, mode: rw, format: Token Claude — Paperless}

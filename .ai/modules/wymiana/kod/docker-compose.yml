@@ -1,25 +1,28 @@
 # Wymiana plików ze znajomymi (HOM-257, badanie HOM-16: README.md).
-# CT 101: /opt/wymiana. Osobna instancja FileBrowser Quantum, PUBLICZNA przez Tailscale Funnel
+# CT 101: /opt/wymiana. Osobna instancja serwera plików, PUBLICZNA przez Tailscale Funnel
 # (https://wymiana.tail5ef6d5.ts.net; zgoda właściciela 2026-11-14, tylko ta instancja).
 # Widzi wyłącznie /mnt/crucial/wymiana; nigdy nie montuj tu mediów, dokumentów ani /opt.
 # Port w CT 101 tylko na 127.0.0.1 (testy); z zewnątrz wyłącznie przez sidecar Tailscale.
 # Sekrety: ./.env (wzór .env.example), baza ./data, hasło admina ./admin-password; nie w repo.
 name: wymiana
 services:
-  filebrowser:
+  pliki:
     image: gtstef/filebrowser:2.1.0-stable@sha256:17de8d0ac6a6bcfd5ef9aca43d6c0aa2fd031a07d6ee9b8a3b7c6c646efe35bf
     user: "1000:1000"
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    # Ścieżka bazy jest w config.yaml (server.database.path). Bez niej aplikacja założy nową, pustą
+    # bazę w kontenerze, więc config.yaml musi być na hoście przed pierwszym startem tej wersji.
+    command: ["-c", "/data/config.yaml"]
     ports:
       - "127.0.0.1:8140:80"
     volumes:
       - /mnt/crucial/wymiana:/srv
-      - ./data:/home/filebrowser/data
-      # Podglądy i archiwa: na Crucialu, nie na dysku CT 101 (jak w .ai/modules/filebrowser/kod).
-      - /mnt/crucial/cache/wymiana:/home/filebrowser/cache
+      - ./data:/data
+      # Podglądy i archiwa: na Crucialu, nie na dysku CT 101.
+      - /mnt/crucial/cache/wymiana:/cache
     labels:
       # WUD: tylko kanał stable (są też tagi -beta i stable bez numeru).
       wud.tag.include: '^\d+\.\d+\.\d+-stable$$'
@@ -59,7 +62,7 @@ services:
     environment:
       - TS_STATE_DIR=/var/lib/tailscale
       - TS_USERSPACE=true
-      # Serve + Funnel (AllowFunnel) only for filebrowser; Funnel also needs the tailnet
+      # Serve + Funnel (AllowFunnel) only for pliki; Funnel also needs the tailnet
       # policy nodeAttrs "funnel" for this node (owner, docs: .ai/modules/wymiana/kod/README.md).
       - TS_SERVE_CONFIG=/config/serve.json
       # One-time login with an auth key from ./.env (HOM-102); used only while logged out.

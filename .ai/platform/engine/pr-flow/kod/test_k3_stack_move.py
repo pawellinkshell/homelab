@@ -160,6 +160,14 @@ class FindingsTest(unittest.TestCase):
                 self.assertFalse(rb.stack_move(f), f)
         self.assertTrue(am.stack_move(move()))
 
+    def test_domain_target_is_a_stack_move_in_both(self):  # HOM-2177 A1
+        clean = dict(move(dst=".ai/domains/filebrowser/kod/compose.yaml"), same_entry=True)
+        self.assertTrue(am.stack_move(clean))
+        self.assertTrue(rb.stack_move(clean))
+        other = dict(clean, previous_filename="deploy/other/compose.yaml")
+        self.assertFalse(am.stack_move(other))
+        self.assertFalse(rb.stack_move(other))
+
 
 class SameEntryTest(unittest.TestCase):
     def test_a2_failed_ls_tree_is_no_match(self):

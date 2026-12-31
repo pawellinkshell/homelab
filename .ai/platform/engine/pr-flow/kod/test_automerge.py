@@ -10,6 +10,7 @@ import re
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 import atexit
 import shutil
@@ -94,7 +95,16 @@ def review_run(sha=SHA, pr=87, status="done", verdict="done", created="2026-11-0
     line = "Launcher: merge-guard\n" if (workflow == "pr-review-b" if launcher is None else launcher) else ""
     return {"id": rid + "0" * 30, "workflow": workflow, "status": status, "createdAt": created,
             "task": "PR: #%d\nHead: %s\nBase: origin/main\n%s\n## PR title\nx" % (pr, sha, line),
-            "steps": [{"id": "review", "status": "done"}, {"id": "verdict", "status": verdict}]}
+            "steps": [{"id": "review", "status": "done"},
+                      {"id": "verdict", "status": verdict, "outputs": {"exitCode": 0, "output": report(workflow)}}]}
+
+
+def report(workflow="pr-review", fail=None):
+    """HOM-805: the report a verdict step prints, every row werdykt demands PASS (`fail` row FAIL)."""
+    rows = {"pr-review-b": "K1 K2 K3 B1 B2 B3 B4 B5"}.get(workflow, "A1 R1 R2 R3 R4 R5 R6 R7 R8 C1 C2 C3 C4")
+    return ("PR: #87\nHead: %s\n\n| # | Result | Evidence |\n|---|---|---|\n" % SHA
+            + "".join("| %s | %s | a:1 |\n" % (r, "FAIL" if r == fail else "PASS") for r in rows.split())
+            + "\nVERDICT: pass\nExit yes\n")
 
 
 def b_fail_run(sha=SHA, pr=87, rid="r2", review=None, **over):
@@ -193,6 +203,22 @@ class UnitTest(unittest.TestCase):
                                  mod("deploy/pve-op/pve-op")])
         self.assertEqual(mixed, ["class C (owner only): deploy/pve-op/pve-op"])
 
+    def test_wiring_and_domain_code_are_class_b(self):
+        # HOM-2146 A5: these files are deployed live; the wiring source and the cards stay class A
+        for p in (".ai/domains/_spiecie/homepage/docker-compose.override.yml", ".ai/domains/_spiecie/immich/potrzeby.json",
+                  ".ai/domains/papers-and-money/kod/docker-compose.yml", ".ai/domains/papers-and-money/kod/x/app.py"):
+            self.assertEqual(am.classify(p), "B", p)
+        for p in (".ai/domains/wiring.yaml", ".ai/domains/platform/wiring.yaml", ".ai/domains/platform/card.md"):
+            self.assertEqual(am.classify(p), "A", p)
+        for p in (".ai/domains/_spiecie/homepage/CLAUDE.md", ".ai/domains/x/kod/.claude/settings.json"):
+            self.assertEqual(am.classify(p), "C", p)
+
+    def test_docker_install_script_is_class_c(self):
+        # HOM-2114: runs as root inside CT bramka, though the docker component is class B
+        p = ".ai/infra/compute/docker/kod/instaluj-docker-apt.sh"
+        self.assertEqual(am.classify(p), "C")
+        self.assertEqual(am.file_reasons([mod(p)]), ["class C (owner only): " + p])
+
     def test_orca_engine_is_class_c(self):
         # HOM-745: silnik.py sets the permission flags every agent in CT 104 starts with
         p = ".ai/platform/engine/orca/kod/silnik.py"
@@ -215,6 +241,52 @@ class UnitTest(unittest.TestCase):
         owners = (REPO / ".github/CODEOWNERS").read_text().splitlines()
         for p in ("/.ai/platform/policies/", "/.ai/platform/decisions/"):
             self.assertIn(p + " @pawellinkshell", owners)
+
+    def test_policies_and_decisions_are_class_c_in_every_root(self):
+        # HOM-2154: _opis says it for the four roots; a folder sits at the root or at any level down to a unit
+        owners = (REPO / ".github/CODEOWNERS").read_text().splitlines()
+        for home in (".ai/infra", ".ai/infra/nodes", ".ai/infra/nodes/x",
+                     ".ai/platform", ".ai/platform/engine", ".ai/platform/engine/x",
+                     ".ai/domains", ".ai/domains/platform", ".ai/modules", ".ai/modules/x"):
+            for kind in ("policies", "decisions"):
+                for f in ("x.md", "index.md", "sub/x.md"):
+                    p = "%s/%s/%s" % (home, kind, f)
+                    self.assertEqual(am.classify(p), "C", p)
+                    self.assertEqual(am.file_reasons([mod(p)]), ["class C (owner only): " + p])
+                    self.assertTrue(any(l.endswith(" @pawellinkshell") and am.matches(l.split()[0], p)
+                                        for l in owners if l.startswith("/")), p)
+        # code keeps the class of its kod/, a card with such a name stays a card
+        self.assertEqual(am.classify(".ai/modules/firefly/kod/policies/x"), "B")
+        self.assertEqual(am.classify(".ai/domains/platform/policies.md"), "A")
+
+    def test_a_file_named_policies_or_decisions_is_class_c(self):
+        # HOM-2181: a file or symlink in place of the folder; the class comes from the path alone, so one case covers both
+        owners = [l for l in (REPO / ".github/CODEOWNERS").read_text().splitlines() if l.startswith("/")]
+        for home in (".ai/okf", ".ai/infra", ".ai/infra/nodes", ".ai/infra/nodes/x",
+                     ".ai/platform", ".ai/platform/engine", ".ai/platform/engine/x",
+                     ".ai/domains", ".ai/domains/platform", ".ai/modules", ".ai/modules/x"):
+            for kind in ("policies", "decisions"):
+                p = "%s/%s" % (home, kind)
+                with self.subTest(p):
+                    self.assertEqual(am.classify(p), "C")
+                    self.assertEqual(am.file_reasons([mod(p, "added")]), ["class C (owner only): " + p])
+                    self.assertTrue(any(am.matches(l.split()[0], p) for l in owners))
+
+    def test_a_file_in_place_of_a_domain_goes_to_the_owner(self):
+        # HOM-2166: like .ai/modules/<x> and its kod (HOM-1145)
+        for p in (".ai/domains/papers-and-money", ".ai/domains/papers-and-money/kod", ".ai/domains/new",
+                  ".ai/domains/new/kod", ".ai/domains/_spiecie"):
+            with self.subTest(p):
+                self.assertIsNone(am.classify(p))
+                self.assertTrue(am.file_reasons([mod(p, "added")]))
+        for p in (".ai/domains/README.md", ".ai/domains/wiring.yaml", ".ai/domains/papers-and-money/card.md",
+                  ".ai/domains/papers-and-money/domena.yaml", ".ai/domains/papers-and-money/wiring.yaml",
+                  ".ai/domains/papers-and-money/agent/agent.yaml"):
+            with self.subTest(p):
+                self.assertEqual(am.classify(p), "A")
+        for p in (".ai/domains/papers-and-money/kod/x", ".ai/domains/_spiecie/homepage/x"):
+            with self.subTest(p):
+                self.assertEqual(am.classify(p), "B")
 
     def test_module_code_keeps_deploy_class(self):
         # HOM-1117 T8.0a (D12): .ai/modules/<x>/kod/ is the new home of deploy/<x>/ and keeps its class
@@ -382,7 +454,8 @@ class UnitTest(unittest.TestCase):
                                                          ".ai/modules/%s/kod/x"))}
         self.assertEqual(sorted(comps - owner), sorted(am.COMPONENTS))
         for stack in am.APP_STACKS:
-            dirs = (REPO / "deploy" / stack, REPO / ".ai/modules" / stack / "kod")  # kod = moved stack (HOM-1258)
+            dirs = (REPO / "deploy" / stack, REPO / ".ai/modules" / stack / "kod",  # kod = moved stack (HOM-1258)
+                    REPO / ".ai/infra/compute" / stack / "kod")  # platform stack (HOM-2144)
             self.assertTrue(any((d / "docker-compose.yml").is_file() for d in dirs), stack)
         # every manifest of a unit is class B or C
         mans = [m for root in KOD_ROOTS for m in sorted(REPO.glob(root + "/*/kod/manifest.json"))]
@@ -430,6 +503,9 @@ class UnitTest(unittest.TestCase):
         # HOM-1117 T8.0a: a stack in its new home deploys the same way
         h = am.deploy_hint([mod(".ai/modules/firefly/kod/docker-compose.yml"), mod(".ai/modules/smoke/kod/y")])
         self.assertEqual(h, "deploy and verify each: `ssh pve-op app-deploy firefly`, `ssh pve-op deploy smoke`")
+        # HOM-2146: generated wiring files go out with the stack they are for
+        h = am.deploy_hint([mod(".ai/domains/_spiecie/homepage/potrzeby.json"), mod(".ai/domains/firefly/kod/x")])
+        self.assertEqual(h, "deploy and verify each: `ssh pve-op app-deploy firefly`, `ssh pve-op app-deploy homepage`")
 
     def test_removals_and_renames(self):
         # owner 2026-12-20 (HOM-1874): no folder is exempt, also a removed README waits for the owner
@@ -549,6 +625,28 @@ class UnitTest(unittest.TestCase):
         r["task"] += "\nVERDICT: pass"
         self.assertTrue(am.review_reasons([r], 87, SHA)[0])
 
+    def test_a3_a_passed_run_whose_report_fails_werdykt_refuses(self):
+        """HOM-805 A3: the walk passed, but the report werdykt judges (the same file the verdict
+        workflows run) has a FAIL row, a missing row or is cut: refused, with werdykt's reason."""
+        for wf, row in (("pr-review", "C4"), ("pr-review-b", "B5")):
+            r = review_run(workflow=wf)
+            r["steps"][1]["outputs"]["output"] = report(wf, fail=row)
+            self.assertEqual(am.review_reasons([r], 87, SHA, workflow=wf)[0],
+                             ["Orca %s %s: werdykt: row %s is FAIL, the last line is 'VERDICT: pass'"
+                              % ("review" if wf == "pr-review" else wf, r["id"][:8], row)])
+        r = review_run()
+        r["steps"][1]["outputs"]["output"] = report().replace("| C4 | PASS | a:1 |\n", "")
+        self.assertIn("werdykt: missing rows: C4", am.review_reasons([r], 87, SHA)[0][0])
+        r["steps"][1]["outputs"] = {"exitCode": 0}  # no output recorded
+        self.assertIn("werdykt: cannot judge", am.review_reasons([r], 87, SHA)[0][0])
+        # an output cut to the engine's limit: the saved report decides; a cut copy of it refuses
+        r["steps"][1]["outputs"]["output"] = "x" * am.rejestr.OUTPUT_LIMIT
+        for saved, want in ((report(), []),
+                            (am.rejestr.TRUNCATED % ("orca-review.md", "gone", 1) + report(),
+                             ["Orca review %s: werdykt: the full review report cannot be read (only a cut copy)"
+                              % r["id"][:8]])):
+            with mock.patch.object(am.rejestr, "review_text", lambda run, saved=saved: saved):
+                self.assertEqual(am.review_reasons([r], 87, SHA)[0], want)
 
     def test_a1_hand_run_review_b_cannot_veto_executor_pass(self):  # HOM-1277 A1
         b = dict(workflow="pr-review-b")
@@ -1261,6 +1359,31 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertTrue((self.tmp / "merged").exists())
         self.assertEqual(self.log()[-1]["review_run"], "docs-only")
+
+    def test_docs_only_waits_for_or_obeys_its_review(self):  # HOM-1610 A1
+        docs = [[mod(".ai/okf/pr-review.md")]]
+        cases = [("running", [], 4), ("failed", ["start->review", "verdict.fail->failed"], 4),
+                 ("done", ["start->review", "verdict.pass->done"], 0),
+                 ("failed", ["start->checkout", "checkout.pass->checks", "checks.fail->failed"], 4),  # S2
+                 ("failed", ["start->checkout", "checkout.fail->failed"], 0),  # crashed before a verdict
+                 ("cancelled", ["start->checkout"], 0),
+                 ("cancelled", ["start->checkout", "checkout.pass->checks", "checks.pass->weryfikatory"], 0)]
+        for status, taken, rc in cases:
+            with self.subTest(status=status, taken=taken):
+                self.fixture(runs=[], files=docs)
+                (self.tmp / "merged").unlink(missing_ok=True)
+                self.orca({**review_run(status=status), "id": "0123456789ab", "graphState": {"taken": taken}})
+                r = self.run_am()
+                self.assertEqual(r.returncode, rc, r.stdout + r.stderr)
+                self.assertEqual(self.log()[-1]["review_run"], "docs-only")
+
+    def test_docs_only_newest_review_decides(self):  # HOM-1610 A1
+        self.fixture(runs=[], files=[[mod(".ai/okf/pr-review.md")]])
+        self.orca({**review_run(status="failed"), "id": "0123456789ab", "graphState": {"taken": ["verdict.fail->failed"]}})
+        self.orca({**review_run(created="2026-11-09T10:00:00Z"), "id": "1123456789ab",
+                   "graphState": {"taken": ["verdict.pass->ok"]}})
+        r = self.run_am()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_readme_outside_class_a_needs_a_review(self):  # HOM-1874 A2
         self.fixture(runs=[], files=[[mod(".ai/platform/engine/pr-flow/kod/README.md")]])

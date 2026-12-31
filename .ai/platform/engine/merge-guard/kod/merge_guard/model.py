@@ -120,6 +120,8 @@ class Facts:
                                          # review of this head (sources.b_dismissed)
     conflict: bool = False               # class C and Renovate: GitHub says the head conflicts with main
                                          # (HOM-893, HOM-1185)
+    review_unseen: bool = False          # HOM-2125: the head's review PASS has no run in automerge's
+                                         # registry (a hand run in CT 104; sources.Rules.review_unseen)
     commits: tuple = ()                  # HOM-1203: (sha, parents, tree) of the head's history
                                          # from the merge base (no parents); read only past the
                                          # owner's rounds (sources.Source.history)

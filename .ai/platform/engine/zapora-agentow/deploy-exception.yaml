@@ -1,0 +1,6 @@
+policy:
+  none: 'the rules fence in the agents that call pve-op, so only the owner may apply or loosen them'
+  deployed_by: 'the owner copies the rule files from the pve-op mirror of origin/main to /etc/pve on pve as root'
+smoke:
+  stack: zapora-agentow
+rollback: .ai/platform/engine/zapora-agentow/kod/README.md

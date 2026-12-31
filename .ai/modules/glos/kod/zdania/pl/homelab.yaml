@@ -22,6 +22,26 @@ lists:
       out: zmywarka
     - in: piekarnika
       out: piekarnik
+  nastroj:
+    values:
+    - in: relaks
+      out: relaks
+    - in: relax
+      out: relaks
+    - in: relaksu
+      out: relaks
+    - in: czytanie
+      out: czytanie
+    - in: do czytania
+      out: czytanie
+    - in: lampka nocna
+      out: lampka nocna
+    - in: lampkę nocną
+      out: lampka nocna
+    - in: nocna lampka
+      out: lampka nocna
+    - in: nocną lampkę
+      out: lampka nocna
 intents:
   HomelabSwiatlaWPokoju:
     data:
@@ -61,11 +81,10 @@ intents:
     data:
     - sentences:
       - jaka jest barwa światła (w|na) {area}
-  HomelabWentylatory:
+  HomelabJasnoscPytanie:
     data:
     - sentences:
-      - (włącz|wyłącz) (wentylatory|wentylator|wiatraki|wiatrak) w {area}
-      - ustaw (wentylator|wentylatory) w {area} na {fan_speed} procent
+      - jaka jest jasność [światła] (w|na) {area}
   HomelabUrzadzeniePoNazwie:
     data:
     - sentences:
@@ -110,21 +129,6 @@ intents:
     - sentences:
       - czy (jest otwarte okno|są otwarte okna)
       - czy (jest otwarte|są otwarte) (okno|okna|drzwi) w {area}
-  HomelabDrzwiStan:
-    data:
-    - sentences:
-      - czy {name} (jest|są) (otwarte|zamknięte|otwarty|zamknięty)
-      requires_context:
-        domain:
-        - binary_sensor
-        - cover
-  HomelabSceny:
-    data:
-    - sentences:
-      - aktywuj scenę {name}
-      - scena {name}
-      requires_context:
-        domain: scene
   HomelabMuzyka:
     data:
     - sentences:

@@ -13,8 +13,8 @@ Fields of the result (`$ETAP2_DIR/<sha>.json`, default ~/.local/state/homelab/et
   k1_k3          class B only: .ai/platform/engine/pr-flow/kod/recenzja-b taken from origin/main, git mode
   model_prompt   PR paths of matrix type `model-prompt` (matrix of origin/main) need a head that
                  contains origin/main (HOM-761); the eval run itself stays an automerge gate
-  plan_wdrozenia class B PR that changes a stack/component under deploy/<x>/ or .ai/modules/<x>/kod/ (not *.md, not
-                 test_*.py): the body's `Wdrożenie:` line or `## Wdrożenie` section has three labelled
+  plan_wdrozenia class B PR that changes a stack/component under deploy/<x>/ or <root>/<x>/kod/, or the generated
+                 .ai/domains/_spiecie/<x>/ of a stack (not *.md, not test_*.py): the body's `Wdrożenie:` line or `## Wdrożenie` section has three labelled
                  parts, `Wdrożenie: <command>; Sprawdzenie: <how>; Wycofanie: <how>` (HOM-1143). The
                  Wdrożenie part is exactly the command of every target by pve-op policy.toml; Sprawdzenie and
                  Wycofanie are present and not empty on the line of their label, and name pve-op (on any of their lines) only as a whole
@@ -26,7 +26,7 @@ Fields of the result (`$ETAP2_DIR/<sha>.json`, default ~/.local/state/homelab/et
   ok, findings   pass = every field passes; one finding line per failure
 
 The checks (run_checks, K1–K3, contains main) never run twice for one SHA. Only the plan is read
-again when the body, this file or (when needed) the pve-op policy changed since the result (`plan_key`): fixing the body
+again when the body, this file, klasy.json or (when needed) the pve-op policy changed since the result (`plan_key`): fixing the body
 with `pr-utworz --edytuj` needs no new commit. `--nowy` recomputes everything (a flaky host): it
 lets a worker that already runs end, removes the saved result and `.err`, and starts its own run.
 When that run publishes nothing (it fails before the publication, or is still going at the
@@ -135,6 +135,7 @@ SYNTAX = {x: re.compile(y) for x, y in {
     "snapshot": " %s %s" % (_TG, _SNAP), "apt-upgrade": " " + _TG, "mkdir-app": " %s %s" % (_TG, _NAME),
     "deploy": " " + _NAME, "deploy-diff": " " + _NAME, "deploy-rollback": " " + _NAME,
     "app-deploy": " " + _NAME, "app-diff": " " + _NAME, "app-rollback": " " + _NAME,
+    "app-orphans": " " + _NAME, "app-remove-orphan": " %s [a-z0-9][a-z0-9_.-]{0,62}" % _NAME,
     "gate-decisions": r" --since \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ",
     "asus-poweroff": "", "ha-zdania": "", "self-update": "", "self-update-diff": ""}.items()}
 
@@ -234,15 +235,20 @@ JEV_DATA = re.compile(r"\.ai/platform/engine/jev/kod/data/[A-Za-z0-9_.-]+\.jsonl
 
 
 def deploy_targets(files):
-    """<x> names of changed stack/component files under deploy/<x>/ or .ai/modules/<x>/kod/ that need a deploy (not *.md, tests or JEV_DATA)."""
+    """<x> names of changed stack/component files under deploy/<x>/, <root>/<x>/kod/ or .ai/domains/_spiecie/<x>/ that need
+    a deploy (not *.md, tests or JEV_DATA). Only app-deploy ships the generated _spiecie files (HOM-2146), so there <x>
+    counts only as a stack of klasy.json, as in kryteria-dowody."""
+    with open(os.path.join(HERE, "klasy.json"), encoding="utf-8") as fh:
+        stacks = json.load(fh)["stosy"]
     out = []
     for f in files:
         for p in (f.get("filename"), f.get("previous_filename")):
             # both layouts of automerge's stack_dir: deploy/<x>/ and <root>/<x>/kod/ (D12, HOM-1670)
-            m = re.match(r"(?:deploy/|\.ai/(?:modules|platform/engine|platform/services|infra/updates|infra/compute)/(?=[^/]+/kod/))([A-Za-z0-9_.-]+)/", p or "")
+            m = re.match(r"(?:deploy/|\.ai/(?:modules|platform/engine|platform/services|infra/updates|infra/compute|domains)/(?=[^/]+/kod/)|(\.ai/domains/_spiecie/))([A-Za-z0-9_.-]+)/", p or "")
             name = (p or "").rsplit("/", 1)[-1]
-            if m and not name.endswith(".md") and not re.match(r"test_.*\.py$", name) and not JEV_DATA.fullmatch(p):
-                out.append(m.group(1))
+            if m and not name.endswith(".md") and not re.match(r"test_.*\.py$", name) and not JEV_DATA.fullmatch(p) \
+                    and (not m.group(1) or m.group(2) in stacks):
+                out.append(m.group(2))
     return sorted(set(out))
 
 
@@ -270,11 +276,10 @@ def policy_source():
 
 
 def plan_key(body, policy):
-    """What a saved plan verdict depends on: the body, this file (the validator) and the policy_at() pair
-    (None: this PR needs none)."""
-    with open(os.path.join(HERE, "etap2"), "rb") as f:
-        code = f.read()
-    return hashlib.sha256(b"|".join([body_hash(body).encode(), hashlib.sha256(code).digest(),
+    """What a saved plan verdict depends on: the body, this file (the validator), the stack list and the
+    policy_at() pair (None: this PR needs none)."""
+    code = [Path(HERE, name).read_bytes() for name in ("etap2", "klasy.json")]
+    return hashlib.sha256(b"|".join([body_hash(body).encode(), *(hashlib.sha256(x).digest() for x in code),
                                       *(hashlib.sha256(x).digest() for x in policy or ())])).hexdigest()
 
 
@@ -324,7 +329,7 @@ def step_text(targets, pol):
 
 
 def plan(body, files, klasa, policy=None):
-    """A1 deploy plan of a class B PR that changes deploy/<x>/ or .ai/modules/<x>/kod/: `Wdrożenie: <command>; Sprawdzenie:
+    """A1 deploy plan of a class B PR that has deploy_targets(): `Wdrożenie: <command>; Sprawdzenie:
     <how>; Wycofanie: <how>`. The step is the generated text, pve-op in the other two is a listed command;
     whether they are true stays with the reviewer. `policy` is a policy_at() pair."""
     targets = deploy_targets(files) if klasa == "B" else []

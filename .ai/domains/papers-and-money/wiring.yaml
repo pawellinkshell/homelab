@@ -12,6 +12,14 @@
 # the old service folders' events.yaml (removed in HOM-1457).
 domain: papers-and-money
 modules: [firefly, paperless, poczta, spliit]
+exports:
+  - firefly/firefly
+  - firefly/firefly-api
+  - paperless/paperless
+  - paperless/terminy
+  - poczta/poczta
+  - poczta/odsiew
+  - spliit/spliit
 events:
   - name: finance.expense.shared
     context: finance
@@ -34,6 +42,11 @@ events:
     carrier: file /opt/firefly/stan/dokumenty.json (mounted read-only into Paperless terminy and poczta odsiew), transaction external_url, Paperless field Firefly + tag firefly
     producer: firefly
     consumers: [paperless, poczta]
+  - name: finance.receipts.reconciled
+    context: finance
+    carrier: file /opt/firefly/stan/paragony/reconciliation.json (paragony, daily after 06:00; differences between receipts, Spliit and Firefly), read-only mount in poczta odsiew (/finanse-stan), which puts its line without amounts into the daily phone report
+    producer: firefly
+    consumers: [poczta]
   - name: bank.transactions.provided
     context: finance
     carrier: Enable Banking API through the Firefly Data Importer (last 7 days, pending skipped)
@@ -100,9 +113,9 @@ cycles:
     how: paperless emits receipts and reads the match state back (terminy mounts /opt/firefly/stan read-only and writes the empty field Firefly + tag firefly itself); firefly reads the receipt queue and writes the field Firefly + tag firefly through the Paperless API (account dopasowanie). Both sides write only empty values.
     status: to resolve, a partnership with a dependency cycle (.ai/domains/papers-and-money/domena.yaml relations, finance <-> documents)
   - name: mail-finance
-    events: [mail.document.queued, finance.transaction.matched]
+    events: [mail.document.queued, finance.transaction.matched, finance.receipts.reconciled]
     modules: [poczta, firefly]
-    how: poczta queues mail documents for matching; firefly writes the match state, which poczta odsiew reads back read-only only to count and list waiting documents in its report. poczta never changes the ledger.
+    how: poczta queues mail documents for matching; firefly writes the match state, which poczta odsiew reads back read-only only to count and list waiting documents in its report, together with the line of the nightly receipts reconciliation. poczta never changes the ledger.
     status: to resolve, a read-only report loop (poczta mounts /opt/firefly/stan ro)
   - name: mail-documents
     events: [mail.attachment.saved, paperless.deadline.updated]
