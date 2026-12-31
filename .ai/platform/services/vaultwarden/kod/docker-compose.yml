@@ -11,12 +11,8 @@ services:
     # HOM-134: vault API for agents in CT 103/104, only through an SSH tunnel to CT 109 (no LAN port).
     ports:
       - "127.0.0.1:8222:80"
-    # HOM-370: Gatus and Homepage (stack homepage, same CT) probe GET /alive as http://sejf/alive
-    # on the Docker network sejf-zdrowie that the homepage stack creates; still no LAN port.
-    networks:
-      default:
-      sejf-zdrowie:
-        aliases: [sejf]
+    # The health probe (GET /alive, no LAN port, HOM-370) comes in over the network of the need `sonda-zdrowia`:
+    # docker-compose.override.yml from .ai/domains/_spiecie/vaultwarden/ adds it (HOM-2176).
     volumes:
       - ./ts-state:/var/lib/tailscale
       - ./ts-config:/config
@@ -30,7 +26,3 @@ services:
     volumes:
       - ./vw-data:/data
     restart: unless-stopped
-
-networks:
-  sejf-zdrowie:
-    external: true
