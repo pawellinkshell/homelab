@@ -1,0 +1,7 @@
+{
+  "description": "Docker socket stack of CT 101 (pve-op app-deploy, HOM-2144): three read-only Docker socket proxies and the Beszel agent of CT 101. Not here: beszel-agent.env (hub public key, 600, made by the owner), beszel-agent-data (fingerprint).",
+  "ct": "101",
+  "files": [
+    {"src": "docker-compose.yml", "mode": "0644"}
+  ]
+}

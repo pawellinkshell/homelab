@@ -1,0 +1,8 @@
+provides:
+  - {name: odczyt-obrazow, kind: network, network: gniazdo-109-obrazy}
+  - {name: agent-beszela, kind: network, network: gniazdo-109-agent}
+state:
+  owns:
+    - /opt/gniazdo-109
+  shared: []
+  databases: []
