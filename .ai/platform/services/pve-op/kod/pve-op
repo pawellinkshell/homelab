@@ -1063,6 +1063,30 @@ def removed_wiring(commit, stack, ct, files):
              "path": f"{WIRING_DIR}/{stack}/{d[len(root):]}"} for d, sha in sorted(gone.items())]
 
 
+def struck_files(commit, stack, ct, files):
+    """Entries like those of removed_wiring for the manifest files of the last deployed commit
+    (read_last) that the stack no longer has at commit, and for those kept earlier (HOM-2180).
+    `since` = the last deployed commit that had the file: what it must still match to be removed."""
+    have, root, last = {f["dest"] for f in files}, APP_ROOT + stack, read_last(stack, ct)
+    out = {}
+    # no validate_app_manifest here: a rule added after that deploy must not hide its files
+    for since in dict.fromkeys([last["commit"], *last["kept"].values()]):
+        if since is None:
+            continue
+        old = load_manifest(since, stack)
+        for f in old["files"] if old["ct"] == ct else []:
+            dest = f"{root}/{f['src']}"
+            if dest in have or dest in out or not app_dest_ok(root, dest) or \
+                    since not in (last["commit"], last["kept"].get(dest)):
+                continue
+            path = f"{stack_dir(since, stack)}/{f['src']}"
+            out[dest] = {"src": f["src"], "dest": dest, "mode": f["mode"], "path": path,
+                         "restart": f.get("restart", []), "build": f.get("build", []),
+                         "sha256": hashlib.sha256(blob(since, path)).hexdigest(),
+                         "removed": True, "since": since}
+    return [out[d] for d in sorted(out)]
+
+
 def host_path(dest):
     """Host path for dest; refuses symlinks anywhere on the way."""
     path = HOST_ROOT + dest
@@ -1581,10 +1605,42 @@ def read_wiring(stack, ct):
             if app_dest_ok(APP_ROOT + stack, d) and isinstance(sha, str)}
 
 
-def set_wiring(stack, ct, files):
+def read_last(stack, ct):
+    """{"commit": SHA or None, "kept": {dest: SHA}}: the commit app-deploy last brought the stack in
+    ct to, and the files struck from the manifest that it left there, each with the last deployed
+    commit that had it (HOM-2180). Without a sound record: the newest app-deploy in the backups that
+    was not rolled back (deploys from before HOM-2180)."""
+    row = read_state("wiring.json").get(stack)
+    last = row.get("last") if isinstance(row, dict) and row.get("ct") == ct else None
+    if isinstance(last, dict) and isinstance(last.get("kept"), dict) and \
+            (last.get("commit") is None or full_sha(last["commit"])):
+        return {"commit": last.get("commit"), "kept": {
+            d: sha for d, sha in last["kept"].items()
+            if app_dest_ok(APP_ROOT + stack, d) and full_sha(sha)}}
+    d = os.path.join(BACKUP_DIR, "app-" + stack)
+    for stamp in sorted(os.listdir(d), reverse=True) if os.path.isdir(d) else []:
+        if os.path.exists(os.path.join(d, stamp, "rolled-back")):
+            continue
+        try:
+            with open(os.path.join(d, stamp, "files.json")) as fh:
+                record = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        if isinstance(record, dict) and record.get("ct", "101") == ct and \
+                full_sha(record.get("commit")):
+            return {"commit": record["commit"], "kept": {}}
+    return {"commit": None, "kept": {}}
+
+
+def full_sha(x):
+    return isinstance(x, str) and len(x) == 40 and bool(PIN.fullmatch(x))
+
+
+def set_wiring(stack, ct, files, last=None):
+    """Record of a stack after app-deploy; last None = unknown, read_last looks in the backups."""
     data = read_state("wiring.json")
-    data[stack] = {"ct": ct, "files": files}
-    if not files:
+    data[stack] = {"ct": ct, "files": files, **({"last": last} if last else {})}
+    if not files and not last:
         del data[stack]
     write_state("wiring.json", data)
 
@@ -1614,6 +1670,7 @@ def app_deploy(p, pol, now, entry, mode):
     changes = []  # (file, new, old, old_mode); new None = remove the file
     before = read_wiring(stack, ct)
     wiring = {}   # what read_wiring returns after this deploy
+    before_last, last = read_last(stack, ct), {"commit": commit, "kept": {}}
     for f in files:
         new = blob(commit, f["path"])
         old, old_mode, owner = read_owned(ct, f["dest"])
@@ -1628,21 +1685,24 @@ def app_deploy(p, pol, now, entry, mode):
             if sha:
                 wiring[f["dest"]] = sha
     kept = 0
-    for f in removed_wiring(commit, stack, ct, files):
+    for f in removed_wiring(commit, stack, ct, files) + struck_files(commit, stack, ct, files):
         try:
             old, old_mode, owner = read_owned(ct, f["dest"])
         except Deny:                         # a symlink or a directory now: not what was installed
             old, old_mode, owner = b"", None, None
         if old is None:
             continue
-        if (hashlib.sha256(old).hexdigest(), old_mode, owner) != (f["sha256"], WIRING_MODE, APP_UID):
-            print(f"  {'kept':8} {f['dest']} (removed from the repo, but changed on the host "
+        if (hashlib.sha256(old).hexdigest(), old_mode, owner) != (f["sha256"], f["mode"], APP_UID):
+            print(f"  {'kept':8} {f['dest']} (no longer in the stack, but changed on the host "
                   "since the deploy: remove it by hand)")
-            wiring[f["dest"]] = f["sha256"]
+            if "since" in f:
+                last["kept"][f["dest"]] = f["since"]
+            else:
+                wiring[f["dest"]] = f["sha256"]
             kept += 1
             continue
         # "changed": smoke/kod/wdroz.py --renovate stops on this word, and a removal must stop it too
-        print(f"  {'changed':8} {f['dest']} (removed from the repo: will be removed)")
+        print(f"  {'changed':8} {f['dest']} (no longer in the stack: will be removed)")
         changes.append((f, None, old, old_mode))
     restarts, builds = [], []
     for f, *_ in changes:
@@ -1653,8 +1713,8 @@ def app_deploy(p, pol, now, entry, mode):
     if not changes:
         print("nothing to do: %s matches origin/main%s" %
               (root, f" except {kept} kept file(s)" if kept else ""))
-        if apply and mode != "shadow" and wiring != before:
-            set_wiring(stack, ct, wiring)    # only forgets files that are gone
+        if apply and mode != "shadow" and (wiring, last) != (before, before_last):
+            set_wiring(stack, ct, wiring, last)  # forgets files that are gone, notes the commit
         return finish(entry, 0, "no changes")
     print("  then: docker compose config -q" +
           "".join(f", build {x}" for x in builds) + ", up -d" +
@@ -1672,7 +1732,7 @@ def app_deploy(p, pol, now, entry, mode):
             save_backup(comp, stamp, ct, f["dest"], old, old_mode)
     backup = entry["backup"] = os.path.join(BACKUP_DIR, comp, stamp)
     save_record(backup, {"commit": commit, "ct": ct, "restart": restarts, "build": builds,
-                         "wiring": before, "files": [
+                         "wiring": before, "last": before_last, "files": [
         {"dest": f["dest"], "new": old is None, "mode": old_mode, "removed": new is None,
          "sha256": None if new is None else hashlib.sha256(new).hexdigest()}
         for f, new, old, old_mode in changes]})
@@ -1684,8 +1744,8 @@ def app_deploy(p, pol, now, entry, mode):
                     run(in_guest(ct, ["rm", "-f", "--", f["dest"]]), 60)
                 else:
                     write_file(ct, f["dest"], old, old_mode, APP_UID)
-            if read_wiring(stack, ct) != before:
-                set_wiring(stack, ct, before)
+            # always: without a record read_last would take this failed deploy from the backups
+            set_wiring(stack, ct, before, before_last)
         except (DeployError, OSError, subprocess.TimeoutExpired) as e:
             return finish(entry, 1, f"{why}; restore failed ({e}); previous files in {backup}")
         return finish(entry, 1, f"{why}; previous files restored, nothing restarted")
@@ -1700,11 +1760,10 @@ def app_deploy(p, pol, now, entry, mode):
             write_file(ct, f["dest"], new, f["mode"], APP_UID)
         except (DeployError, OSError, subprocess.TimeoutExpired) as e:
             return restore(f"{'removing' if new is None else 'writing'} {f['dest']} failed ({e})", i + 1)
-    if wiring != before:
-        try:
-            set_wiring(stack, ct, wiring)
-        except OSError as e:
-            return restore(f"record of the wiring files not saved ({e})")
+    try:
+        set_wiring(stack, ct, wiring, last)
+    except OSError as e:
+        return restore(f"record of the installed files not saved ({e})")
     prune_backups(comp)
 
     r = run(app_compose(ct, root, "config", "-q"), 120, capture=True)
@@ -1712,7 +1771,11 @@ def app_deploy(p, pol, now, entry, mode):
         print((r.stderr or "").strip()[-300:], file=sys.stderr)
         return restore("docker compose config failed")
     r = run(app_compose(ct, root, "config", "--services"), 120, capture=True)
-    missing = [x for x in restarts + builds if x not in r.stdout.split()]
+    services = r.stdout.split()
+    # a service asked for only by a struck file may have left compose together with it
+    wanted = {x for f, *_ in changes if "since" not in f for x in f["restart"] + f["build"]}
+    restarts, builds = ([x for x in names if x in services or x in wanted] for names in (restarts, builds))
+    missing = [x for x in restarts + builds if x not in services]
     if r.returncode != 0 or missing:
         return restore(f"restart or build of unknown compose service(s): {', '.join(missing)}")
     failed = compose_up(ct, root, restarts, entry, builds)
@@ -1867,7 +1930,8 @@ def drift_files(commit, name, kind, pol):
         return [("pve", [{"path": s, "dest": d, "mode": md} for s, d, md in GATE_FILES])]
     if kind:
         stack_ct, files = app_files(commit, name, pol)
-        return [(stack_ct, files + removed_wiring(commit, name, stack_ct, files))]
+        return [(stack_ct, files + removed_wiring(commit, name, stack_ct, files) +
+                 struck_files(commit, name, stack_ct, files))]
     targets, files = validate_manifest(load_manifest(commit, name), name, pol)
     return [(t, files) for t in targets]
 
@@ -1910,7 +1974,11 @@ def drift(p, pol, entry):
                             continue                         # gone from the host too
                         row["files"].append(f"{t}:{f['dest']}")
                         row.setdefault("removed", []).append(f"{t}:{f['dest']}")
-                        when = git("log", "-n1", "--format=%cI", commit, "--", src).strip()
+                        if "since" in f:     # the file may still be in the repo: date the manifest
+                            when = git("log", "--format=%cI", f"{f['since']}..{commit}", "--",
+                                       f"{stack_dir(f['since'], name)}/manifest.json").strip().split("\n")[-1]
+                        else:
+                            when = git("log", "-n1", "--format=%cI", commit, "--", src).strip()
                         if when and (row["oldest"] is None or when < row["oldest"]):
                             row["oldest"] = when
                         continue
@@ -1944,7 +2012,7 @@ def drift(p, pol, entry):
                 if r["state"] == "differs" else f" {r.get('error', '')}" if r["state"] == "error" else ""
             print(f"  {r['state']:8} {r['name']}{extra}")
             for x in r.get("removed", []):
-                print(f"           removed from the repo, still on the host: {x}")
+                print(f"           no longer in the stack, still on the host: {x}")
         print(f"{len(result['components'])} item(s), {len(bad)} not matching origin/main")
     return finish(entry, 0, f"{len(bad)} not matching", quiet=True)
 
@@ -2013,6 +2081,7 @@ def app_rollback(p, pol, now, entry, mode):
         files = record["files"]
         ct = record.get("ct", "101")         # records before HOM-359 have no ct: CT 101
         wiring = record.get("wiring")        # None: a record from before HOM-2149
+        last = record.get("last")            # None: from before HOM-2180, read_last finds an older one
         restarts = [x for x in record.get("restart", []) if SERVICE.fullmatch(x)]
         # records before HOM-417 have no build; the old Dockerfile needs the old image back
         builds = [x for x in record.get("build", []) if SERVICE.fullmatch(x)]
@@ -2040,8 +2109,7 @@ def app_rollback(p, pol, now, entry, mode):
         return finish(entry, 0, "shadow", decision="shadow")
     if builds:
         set_built(stack, builds, None)  # first: a half done rollback must not keep the proof
-    if isinstance(wiring, dict) and wiring != read_wiring(stack, ct):
-        set_wiring(stack, ct, wiring)
+    set_wiring(stack, ct, wiring if isinstance(wiring, dict) else read_wiring(stack, ct), last)
     for f in files:
         if f.get("new"):
             if run(in_guest(ct, ["rm", "-f", "--", f["dest"]]), 60).returncode != 0:
