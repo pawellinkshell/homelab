@@ -14,12 +14,18 @@ One pass:
    score a new PR before Renovate may merge it.
    Each PR stopped by a score gets one owner ask in Linear (`renowacja-jev:<PR>`, HOM-2199) once
    its CI has ended; the ask is closed when the PR is merged or closed.
+   The same ask (same key, same closing) goes to every other open Renovate PR whose `merge-guard`
+   status says it waits for the owner (class C merge, escalation after a failed merge; HOM-2221).
+   A PR whose Jev error ran out of tries gets its own ask (`renowacja-jev-blad:<PR>:<commit>`, HOM-2225),
+   closed when Jev scores the PR or the PR is closed.
 1. Never in the backup window (01:30–05:00: a deploy may take 20 min, the window is 01:55–05:00).
    Checked again before each stack: no deploy starts within LEAD of the window or after
    PASS_BUDGET of the pass (the unit's TimeoutStartSec must not cut wdroz.py before rollback);
    the remaining stacks stay pending for the next pass.
 2. New commits on main since the last pass (GitHub API through `gh`): Renovate's and, since
    HOM-582, every other merge (agent automerge, owner merges). The first pass only records main.
+   A queued stack with no file left on main leaves the queue with a PR comment (HOM-2203); when
+   main's tree cannot be read whole, the queue stays as it is.
 3. Per stack or component (paths: stosy.py), at most one deploy per pass, however many PRs
    touched it (host components from pve-op `[deploy]` after the stacks, `smoke` itself last);
    `tryb()` is the one branching (HOM-1192):
@@ -166,6 +172,9 @@ LEFT_ASK = re.compile(r"^wdroz: decyzja właściciela: (HOM-\d+) (\S+)$", re.M)
 OUT_LIMIT = 3500
 JEV_CONTEXT = "jev/informacje-o-wydaniu"  # commit status Renovate's automerge waits for
 AUTOMERGE_LABEL = "automerge"             # renovate.json adds it to the automerge rule
+MG_CONTEXT = "merge-guard"                # its status descriptions for a head that waits for the owner
+MG_OWNER_MERGE = "Wszystkie bramy zaliczone: czeka na scalenie przez właściciela"
+MG_WAITS = (MG_OWNER_MERGE, "Czeka na właściciela: ", "Limit rund wyczerpany")
 CI_NAME = "Sprawdzenia PR"                 # .github/workflows/pr-checks.yml
 CI_CHECKOUT = "Pobierz repozytorium"       # its first step skipped after a title or body edit
 JEV_KEY = os.path.expanduser(os.environ.get("JEV_KEY_FILE", "~/.config/homelab/openrouter-jev"))
@@ -505,7 +514,8 @@ def jev_pass(state, dry, ocena=None):
             save(state)
 
 
-JEV_ASK_MARKER = "agent-key: renowacja-jev:"
+JEV_ASKS = "agent-key: renowacja-jev"  # both kinds below
+JEV_ASK_MARKER = JEV_ASKS + ":"
 
 
 def full_ci(run):
@@ -573,9 +583,154 @@ def jev_ask(p, dry):
     print(f"renowacja: PR #{num}: prośba do właściciela {ident}")
 
 
-def close_jev_ask(n, num, p, dry):
-    """The PR is gone: note, owner label off, issue Done (merged) or Canceled, so it can be archived."""
+def unscored_jev(p, state, ocena=None):
+    """HOM-2221: Jev result for the ask of a PR without the automerge label, once per head; None on an error.
+    Read-only: no status, label, comment or draft change."""
+    seen, num, sha = state.setdefault("jev_prosby", {}), str(p["number"]), p["head"]["sha"]
+    if seen.get(num, {}).get("sha") != sha:
+        try:
+            if HERE not in sys.path:
+                sys.path.insert(0, HERE)
+            import notatki
+            score = (ocena or notatki.ocena)(p.get("body") or "")[0]
+        except Exception as e:  # noqa: BLE001 — the ask then asks for a decision, not for a merge
+            print(f"renowacja: PR #{num}: Jev nie ocenił ({type(e).__name__}: {str(e)[:200]})", file=sys.stderr)
+            seen[num] = {"sha": sha, "tekst": None}  # an outage must not cost a timeout every pass
+            return None
+        seen[num] = {"sha": sha, "tekst": f"bramka Jev {'zielona' if score < notatki.PROG else 'czerwona'} "
+                                          f"(wynik {score:.2f}, próg {notatki.PROG})"}
+    return seen[num]["tekst"]
+
+
+def wait_ask(p, dry, state):
+    """HOM-2221: owner ask for a PR merge-guard leaves to the owner; nothing for any other status.
+    Same key as the Jev ask: one ask per PR. The merge is never retried here."""
+    num, sha = p["number"], p["head"]["sha"]
+    st = {x["context"]: x for x in gh(f"repos/{REPO}/commits/{sha}/status")["statuses"]}
+    mg = (st.get(MG_CONTEXT) or {}).get("description") or ""
+    if not mg.startswith(MG_WAITS):
+        return
+    ci, jev = ci_state(sha), st.get(JEV_CONTEXT)
+    if jev and jev["state"] == "pending":
+        jev = None
+    scored = any(x.get("name") == AUTOMERGE_LABEL for x in p.get("labels") or [])  # Jev reads only these
+    if not ci or (scored and not jev):
+        print(f"renowacja: PR #{num}: prośba do właściciela czeka na CI albo status Jev")
+        return
+    url = f"https://github.com/{REPO}/pull/{num}"
+    owner_merge = mg.startswith(MG_OWNER_MERGE)
+    if jev:  # a Jev error is a `failure` status too: only one with a score is a result
+        gate = (f"bramka Jev {'zielona' if jev['state'] == 'success' else 'czerwona'} („{jev['description']}”)"
+                if re.match(r"Jev \d", jev["description"]) else None)
+    else:
+        gate = unscored_jev(p, state) if owner_merge and ci == "CI zielone" else None
+    merge = owner_merge and ci == "CI zielone" and bool(gate)  # HOM-1361: no merge ask without a Jev result
+    # the owner-merge status says „scalenie”: quoted only when the ask does ask for a merge (HOM-564)
+    said = f"„{mg}”" if merge or not owner_merge else "czeka na właściciela"
+    facts = f"{ci} (commit {sha[:7]}), {gate or 'Jev nie ocenił tego PR-a'}, status `merge-guard`: {said}"
+    if ci != "CI zielone":
+        steps = (f"1. Otwórz PR: {url}\n"
+                 "2. Napisz w komentarzu tego zadania, czy aktualizacja ma wejść.\n"
+                 "3. Jeśli ma nie wejść, możesz od razu zamknąć PR („Close pull request”).")
+        after = "naprawi CI tego PR-a i dopiero wtedy poprosi o scalenie."
+    elif merge:
+        steps = (f"1. Przeczytaj informacje o wydaniu w opisie PR-a: {url}\n"
+                 "2. Jeśli aktualizacja ma wejść: scal PR („Squash and merge”).\n"
+                 "3. Jeśli ma nie wejść: zamknij PR („Close pull request”).")
+        after = ("po scaleniu albo zamknięciu PR-a automat `renowacja` zamknie to zadanie. Gdy wdrożenie "
+                 "wymaga Twojej zgody, założy osobną prośbę.")
+    elif owner_merge:
+        steps = (f"1. Przeczytaj informacje o wydaniu w opisie PR-a: {url}\n"
+                 "2. Zdecyduj, czy aktualizacja ma wejść, i napisz to w komentarzu tego zadania.\n"
+                 "3. Jeśli ma nie wejść, możesz od razu zamknąć PR („Close pull request”).")
+        after = "po Twojej decyzji sprawdzi bramkę Jev i dopiero wtedy poprosi o kolejny krok."
+    else:
+        steps = (f"1. Otwórz PR: {url}\n"
+                 "2. Jeśli aktualizacja ma wejść: w opisie PR-a zaznacz pole „If you want to rebase/retry this PR, "
+                 "check this box”. Renovate utworzy nowy commit, a `merge-guard` sprawdzi go od nowa.\n"
+                 "3. Jeśli ma nie wejść: zamknij PR („Close pull request”).\n"
+                 "4. Jeśli po godzinie PR nadal czeka: napisz to w komentarzu tego zadania.")
+        after = "sprawdzi w logu merge-guard, dlaczego PR stoi, i naprawi przyczynę."
+    title = f"Renovate: PR #{num} czeka na właściciela"
+    desc = (f"`merge-guard` zostawił PR Renovate „{p['title']}” właścicielowi: {url} (prośbę założył automat "
+            f"`renowacja`, HOM-2221). Stan: {facts}.")
+    ask = ("**Dla właściciela**\n\n"
+           f"**Co:** aktualizacja „{p['title']}” ({url}) czeka na Twoją decyzję. Stan: {facts}.\n\n"
+           "**Po co:** automat nie scali tego PR-a sam, więc bez Twojej decyzji zostanie otwarty.\n\n"
+           f"**Kroki:**\n\n{steps}\n\n"
+           "**Jak sprawdzić:** PR ma stan „Merged” albo „Closed”, a to zadanie zamyka się samo w ciągu około "
+           "30 minut (poza nocną przerwą 01:30–05:00).\n\n"
+           f"**Co agent zrobi potem:** {after}")
+    if dry:
+        print(f"[Linear] {title}\n{ask}")
+        return
+    ident, _ = linear_issue(title, desc, ask, labels=OWNER_LABELS, key=f"renowacja-jev:{num}")
+    print(f"renowacja: PR #{num}: prośba do właściciela {ident}")
+
+
+def error_ask(p, dry, key):
+    """HOM-2225: owner ask for a PR Jev could not score in MAX_TRIES passes. Its own key per head: with the key
+    of the Jev ask, the closed issue would swallow a later ask about a score."""
+    num, url = p["number"], f"https://github.com/{REPO}/pull/{p['number']}"
+    title = f"Renovate: PR #{num} bez oceny (błąd Jev)"
+    desc = (f"Automat `renowacja` (HOM-2225) wstrzymał PR Renovate „{p['title']}”: {url}. Jev zwrócił błąd "
+            f"w {MAX_TRIES} kolejnych próbach (commit {p['head']['sha'][:7]}), więc nie ocenił informacji o wydaniu.")
+    ask = ("**Dla właściciela**\n\n"
+           f"**Co:** błąd Jev: aktualizacja „{p['title']}” ({url}) nie dostała oceny w {MAX_TRIES} kolejnych próbach.\n\n"
+           "**Po co:** bez oceny Jev ten PR zostanie szkicem i aktualizacja nie wejdzie sama.\n\n"
+           "**Kroki:**\n\n"
+           f"1. Otwórz PR i przeczytaj przyczynę w komentarzu `renowacja`: {url}\n"
+           "2. Jeśli przyczyną jest klucz (HTTP 401, 402 albo 403, brak pliku albo pusty plik klucza): sprawdź klucz "
+           "i jego limit na https://openrouter.ai/settings/keys i w razie potrzeby utwórz nowy. Potem w powłoce "
+           "Proxmoxa wpisz `pct enter 103`, następnie `su - claude` i zapisz klucz (także ten sam po zmianie "
+           "limitu, bo dopiero zapis pliku wznawia próby):\n\n"
+           "```bash\n"
+           "read -rs -p 'Klucz OpenRouter (Jev): ' H && printf '%s' \"$H\" > ~/.config/homelab/openrouter-jev; "
+           "unset H; echo\n"
+           "```\n\n"
+           "3. Jeśli przyczyna jest inna: napisz ją w komentarzu tego zadania.\n"
+           "4. Jeśli aktualizacja ma nie wejść: zamknij PR („Close pull request”).\n\n"
+           "**Jak sprawdzić:** w ciągu około 30 minut od zapisania klucza (poza nocną przerwą 01:30–05:00) status "
+           f"`{JEV_CONTEXT}` w PR-ze pokazuje wynik liczbowy, a to zadanie zamyka się samo.\n\n"
+           "**Co agent zrobi potem:** po zapisaniu klucza automat `renowacja` oceni PR od nowa. Gdy wynik jest "
+           "poniżej progu, zdejmie szkic, a gdy nie jest, założy osobną prośbę o decyzję. Przy innej przyczynie "
+           "agent ją naprawi i wznowi ocenę.")
+    if dry:
+        print(f"[Linear] {title}\n{ask}")
+        return
+    ident, _ = linear_issue(title, desc, ask, labels=OWNER_LABELS, key=key)
+    print(f"renowacja: PR #{num}: prośba o błąd Jev {ident}")
+
+
+def ready_ask(n, p, dry):
+    """HOM-2225: Jev scored the PR, but to_ready failed MAX_TRIES times: one more ask in the same issue."""
+    num, url = p["number"], f"https://github.com/{REPO}/pull/{p['number']}"
+    marker = key_marker(f"renowacja-jev-szkic:{num}:{p['head']['sha'][:12]}")
+    if linear_has_comment(n["id"], marker):
+        return
+    ask = ("**Dla właściciela**\n\n"
+           f"**Co:** Jev ocenił już aktualizację „{p['title']}” ({url}) poniżej progu, ale automat {MAX_TRIES} razy "
+           "nie zdjął szkicu z PR-a.\n\n"
+           "**Po co:** dopóki PR jest szkicem, aktualizacja nie wejdzie.\n\n"
+           "**Kroki:**\n\n"
+           f"1. Otwórz PR: {url}\n"
+           "2. Kliknij „Ready for review” na dole strony.\n\n"
+           "**Jak sprawdzić:** PR nie ma oznaczenia „Draft”, a to zadanie zamyka się samo w ciągu około 30 minut "
+           "(poza nocną przerwą 01:30–05:00).\n\n"
+           "**Co agent zrobi potem:** automat `renowacja` zamknie to zadanie, a PR pójdzie dalej zwykłą drogą.")
+    if dry:
+        print(f"[Linear {n['identifier']}]\n{ask}")
+        return
+    linear_comment(n["id"], f"{ask}\n\n{marker}")
+    print(f"renowacja: PR #{num}: nadal szkic, prośba do właściciela w {n['identifier']}")
+
+
+def close_jev_ask(n, num, p, dry, scored=False):
+    """The PR is gone (or `scored`: Jev answered after the error ask): note, owner label off, issue Done
+    or Canceled (closed without a merge), so it can be archived."""
     end, name = ("scalony", "Done") if p.get("merged") else ("zamknięty bez scalenia", "Canceled")
+    if scored:
+        end, name = "już oceniony (Jev ocenił informacje o wydaniu)", "Done"
     if dry:
         print(f"(sucho) {n['identifier']}: PR #{num} {end}, zamknąłbym prośbę ({name})")
         return
@@ -587,24 +742,59 @@ def close_jev_ask(n, num, p, dry):
 
 
 def prosby_jev(state, dry):
-    """HOM-2199: one owner ask per PR that Jev ever stopped, until that PR is merged or closed.
+    """HOM-2199, HOM-2221: one owner ask per PR that Jev ever stopped or merge-guard leaves to the
+    owner, until that PR is merged or closed. HOM-2225: one ask per PR whose Jev error ran out of tries.
     Linear and GitHub are read again every pass, so whatever failed is retried. Fail-soft per PR."""
     try:
-        asks = {int(m[1]): n for n in open_asks(JEV_ASK_MARKER)
-                if (m := re.search(JEV_ASK_MARKER + r"(\d+)`", n["description"]))}
+        nodes = open_asks(JEV_ASKS)
+        asks = {int(m[1]): n for n in nodes if (m := re.search(JEV_ASK_MARKER + r"(\d+)`", n["description"]))}
+        errors = {int(m[2]): (n, m[1]) for n in nodes  # (issue, its key: the head may have changed since)
+                  if (m := re.search(r"agent-key: (renowacja-jev-blad:(\d+):\w+)`", n["description"]))}
     except Exception as e:  # noqa: BLE001 — the PR stays a draft with its comment; next pass retries
-        print(f"renowacja: prośby o PR-y zatrzymane przez Jev pominięte ({type(e).__name__}: {str(e)[:200]})",
+        print(f"renowacja: prośby o PR-y Renovate pominięte ({type(e).__name__}: {str(e)[:200]})",
               file=sys.stderr)
         return
     held = {int(k) for k, v in state.get("jev", {}).items() if v.get("stop") or v.get("wynik") == "stop"}
-    for num in sorted(held | set(asks)):
+    held |= {k for k, n in asks.items() if "HOM-2199" in n["description"]}  # a Jev ask stays a Jev ask
+    failing = {int(k): v for k, v in state.get("jev", {}).items() if v.get("wynik") == "blad" and int(k) not in held}
+    try:
+        opened = {p["number"] for p in gh(f"repos/{REPO}/pulls?state=open&per_page=100")
+                  if (p.get("user") or {}).get("login") == BOT}
+        state["jev_prosby"] = {k: v for k, v in state.get("jev_prosby", {}).items() if int(k) in opened}
+    except Exception as e:  # noqa: BLE001 — Jev asks and closing go on; next pass lists again
+        opened = set()
+        print(f"renowacja: lista PR-ów Renovate nieodczytana ({type(e).__name__}: {str(e)[:200]})",
+              file=sys.stderr)
+    for num in sorted(held | set(asks) | set(errors) | set(failing) | opened):
         try:
             p = gh(f"repos/{REPO}/pulls/{num}")
             if p["state"] == "closed":
-                if num in asks:
-                    close_jev_ask(asks[num], num, p, dry)
-            elif num not in asks or not linear_has_comment(asks[num]["id"], key_marker(f"renowacja-jev:{num}")):
-                jev_ask(p, dry)
+                for n in filter(None, (asks.get(num), errors.get(num, (None,))[0])):
+                    close_jev_ask(n, num, p, dry)
+                continue
+            if num in errors:
+                n, key = errors[num]
+                e = state.get("jev", {}).get(str(num), {})
+                scored = e.get("wynik") == "ok" and e["sha"] == p["head"]["sha"]  # jev_pass may have failed after a push
+                if num in held or (scored and not p.get("draft")):  # held: the Jev ask below takes over
+                    close_jev_ask(n, num, p, dry, scored=True)
+                else:
+                    if scored and e.get("szkic", 0) < MAX_TRIES:  # jev_pass tried once; the ask stays while a draft
+                        e["szkic"] = e.get("szkic", 0) + 1
+                        if not dry:
+                            save(state)
+                        to_ready(p, dry)
+                    elif scored:
+                        ready_ask(n, p, dry)
+                    elif not linear_has_comment(n["id"], key_marker(key)):
+                        error_ask(p, dry, key)
+                    continue
+            if num in failing:  # the merge-guard ask waits for the score or for the end of the tries
+                if failing[num].get("proby", 0) >= MAX_TRIES and failing[num]["sha"] == p["head"]["sha"]:
+                    error_ask(p, dry, f"renowacja-jev-blad:{num}:{failing[num]['sha'][:12]}")
+                continue
+            if num not in asks or not linear_has_comment(asks[num]["id"], key_marker(f"renowacja-jev:{num}")):
+                jev_ask(p, dry) if num in held else wait_ask(p, dry, state)
         except Exception as e:  # noqa: BLE001 — one PR never stops the others or the deploys
             print(f"renowacja: PR #{num}: prośba do właściciela nie wyszła ({type(e).__name__}: {str(e)[:200]})",
                   file=sys.stderr)
@@ -667,6 +857,21 @@ def collect(commits, pending):
             e["files"] = sorted(set(e["files"]) | {f for f in files
                                                    if stos_z_sciezki(f) == stack})
     return pending
+
+
+def main_stacks(head):
+    """Stacks with a file on main at `head`; None unless main was read whole (HOM-2203)."""
+    try:
+        tree = gh(f"repos/{REPO}/git/trees/{head}?recursive=1")
+        if tree["truncated"]:
+            raise Fail("drzewo ucięte")
+        found = {stos_z_sciezki(x["path"]) for x in tree["tree"] if x["type"] == "blob"} - {None}
+        if not found:
+            raise Fail("drzewo bez stosów")
+        return found
+    except (Fail, OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as e:
+        print(f"renowacja: drzewo main nieodczytane ({type(e).__name__}: {e}); kolejka bez zmian", file=sys.stderr)
+        return None
 
 
 def wdroz(stack, renovate=False):
@@ -815,6 +1020,15 @@ def one_pass(now, dry=False):
     state["ostatni"] = head
     if not dry:
         save(state)  # commits are now in "czeka": a crash below does not lose them
+    on_main = main_stacks(head) if pending else None
+    for stack in sorted(set(pending) - on_main if on_main else ()):  # HOM-2203: nothing left to deploy
+        print(f"renowacja: {stack}: nie ma go już w main, wypada z kolejki")
+        gone = pending.pop(stack)
+        if not dry:
+            save(state)  # before the comments: a cut pass must not repeat them
+        for pr in gone["prs"]:
+            comment(pr, f"ℹ️ `renowacja`: `{stack}` bez automatycznego wdrożenia: stosu nie ma już w `main`, "
+                        f"więc nie ma czego wdrażać.", dry)
     done = []  # (stack, prs, wdroz.py output) deployed this pass: drift confirms them below
     wynik, prs_of = {}, {}  # stack → "wdrozony" | "wycofany" (else no label); stack → its PRs
     for stack, entry in sorted(pending.items(), key=lambda kv: order(kv[0])):
