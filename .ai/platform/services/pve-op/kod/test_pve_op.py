@@ -3359,19 +3359,23 @@ class ManifestLifecycle(StackLifecycle):
         return os.path.join(os.path.dirname(po.BACKUP_DIR), "brak")
 
     def test_2180_restart_of_the_reader_only_while_the_service_exists(self):
-        for service, want in (("hoststats", [["restart", "hoststats"]]), ("zniknela", [])):
+        for service, want in (
+                ("hoststats", [["build", "--pull", "hoststats"], ["restart", "hoststats"]]), ("zniknela", [])):
             with self.subTest(service=service):
                 self.commit({self.KOD + "manifest.json": {"ct": "101", "files": [
                     ae("docker-compose.yml"), ae("conf/x.json")]}, self.KOD + "docker-compose.yml": "services: {}\n",
                     self.KOD + "conf/x.json": "{}\n"})
                 self.op("app-deploy", "homepage")
                 self.commit({self.KOD + "manifest.json": {"ct": "101", "files": [
-                    ae("docker-compose.yml"), ae("conf/x.json", restart=[service])]}})
+                    ae("docker-compose.yml"), ae("conf/x.json", restart=[service], build=[service])]}})
                 self.op("app-deploy", "homepage")
                 self.put({})
                 self.op("app-deploy", "homepage")
                 self.assertNotIn(self.X, self.ct)
-                self.assertEqual([c for c in self.compose() if c[0] == "restart"], want)
+                self.assertEqual([c for c in self.compose() if c[0] in ("build", "restart")], want)
+                self.op("app-rollback", "homepage")          # the restored compose lacks it as well
+                self.assertIn(self.X, self.ct)
+                self.assertEqual([c for c in self.compose() if c[0] in ("build", "restart")], want)
 
     def test_2180_file_that_moves_to_the_wiring_stays(self):
         name = "docker-compose.override.yml"
