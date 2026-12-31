@@ -40,6 +40,12 @@ def _skill(name, **kw):
     return dict(cases=f".claude/skills/{name}/evals", path=f".claude/skills/{name}", **kw)
 
 
+def _unit_skill(unit, name, **kw):
+    """A skill whose text lives in its unit; the stub in .claude/skills goes with it (HOM-2192)."""
+    path = f"{unit}/skills/{name}"
+    return dict(cases=f"{path}/evals", path=path, stub=f".claude/skills/{name}", **kw)
+
+
 # text -> cases folder in this checkout, path of the text in a worktree, the model that runs the
 # text in real work (skill model-routing: main CT 103 sessions and handoff default to Opus; every
 # skill here is loaded by those sessions), and the variants that make sense for it.
@@ -53,7 +59,7 @@ TEXTS = {
     "kryterium-test-najpierw": _skill("kryterium-test-najpierw", model=OPUS),
     "verification-before-completion": _skill("verification-before-completion", model=OPUS),
     # run on a host with a Linear key only with LINEAR_TOKEN_FILE=/nonexistent (the cases stub the CLI)
-    "linear-archiwizacja": _skill("linear-archiwizacja", model=OPUS),
+    "linear-archiwizacja": _unit_skill(".ai/platform/engine/linear", "linear-archiwizacja", model=OPUS),
     # a preference skill (owner decisions): without it the agent loses by definition, so only
     # regression cases of cur against slim (debate 2026-11-29, finding 7)
     "model-routing": _skill("model-routing", model=OPUS, variants=("cur", "slim")),
@@ -172,8 +178,13 @@ def drop_tree(wt):
 def prepare(wt, text, variant, case_dir):
     path = TEXTS[text]["path"]
     target = f"{wt}/{path}"
+    stub = TEXTS[text].get("stub")
 
     def prune(wt):
+        if stub and variant != "cur":
+            shutil.rmtree(f"{wt}/{stub}", ignore_errors=True)
+            if variant == "slim":
+                shutil.copytree(f"{REPO}/{stub}", f"{wt}/{stub}")
         if variant == "bez":
             if os.path.isdir(target):
                 shutil.rmtree(target)
