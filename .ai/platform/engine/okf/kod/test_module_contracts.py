@@ -144,6 +144,89 @@ class Validate(unittest.TestCase):
             with self.subTest(name):
                 self.assertTrue(errors(text), name)
 
+    CHECK = "    - {name: a, kind: custom, fn: good_fn}\n"
+    PAGE = "  e2e: {port: 8201, expect: App}\n"
+    PROBE = "deploy: {mode: auto}\nhost_ops:\n  target: ct101\n  probe: {kind: dovecot, service: web, users: /opt/app/u}\n"
+
+    def smoke(self, check, more="", probe=False):
+        """GOOD with another first check and more smoke keys."""
+        text = GOOD.replace(self.CHECK, f"    - {{name: a, {check}}}\n").replace(self.PAGE, self.PAGE + more)
+        return text.replace("deploy: {mode: auto}\n", self.PROBE) if probe else text
+
+    def test_smoke_data_kinds_accepted(self):   # HOM-2144: checks are data, no function names
+        gate = """  gate:
+    read: '/api/x?size=1'
+    writes:
+      - {method: POST, path: /api/x, body: '{}'}
+      - {method: DELETE, path: /api/x/0}
+    search: {path: /api/search, body: '{}'}
+"""
+        for text in (
+                self.smoke("kind: gate, path: app, body: [a, b], ignore_case: true, status: [200, 401]"),
+                self.smoke("kind: http, port: 80, path: /h, accept: application/json, json: true"),
+                self.smoke("kind: json, path: app"),
+                self.smoke("kind: json, path: app, field: res, is: pong"),
+                self.smoke("kind: json, path: app, field: disk.percent, warn_from: 85, hint: x"),
+                self.smoke("kind: json, path: app, field: copy.age, fail_above: 600"),
+                self.smoke("kind: gate-read, paths: ['/api/{id}/a'], bytes: 10", "  known: {id: x}\n"),
+                self.smoke("kind: gate-read, paths: ['/api/a'], count: total"),
+                self.smoke("kind: probe", probe=True),
+                self.smoke("kind: skip, why: phone needed"),
+                self.smoke("kind: containers, link: {service: web, host: example.com}"),
+                self.smoke("kind: containers", "  dns: app.home\n" + gate),
+                self.smoke("kind: containers", "  login: {protocol: basic, port: 80}\n"),
+                self.smoke("kind: containers", "  login: {none: closed, name: app-x}\n"),
+                GOOD.replace("expect: App", "expect: App, write_probe: false")):
+            self.assertEqual(errors(text), [], text)
+
+    def test_smoke_data_kinds_rejected(self):
+        gate = "  gate: {read: /a, writes: [{method: POST, path: /a}]}\n"
+        cases = [  # text, words of the message
+            (self.smoke("kind: json, path: app, field: res"), "field goes with exactly one"),
+            (self.smoke("kind: json, path: app, is: pong"), "field goes with exactly one"),
+            (self.smoke("kind: json, path: app, field: a, is: b, warn_from: 1"), "field goes with exactly one"),
+            (self.smoke("kind: json, path: app, field: a.b.c, is: x"), ".field"),
+            (self.smoke("kind: gate-read, paths: ['/a']"), "exactly one of count and bytes"),
+            (self.smoke("kind: gate-read, paths: ['/a'], count: n, bytes: 1"), "exactly one of count and bytes"),
+            (self.smoke("kind: gate-read, paths: ['/{id}'], count: n"), "smoke.known does not have"),
+            (self.smoke("kind: gate-read, paths: /a, count: n"), ".paths"),
+            *((self.smoke(f"kind: gate-read, paths: ['{p}'], count: n", "  known: {id: x}\n"), ".paths")
+              for p in ("/{no-such}", "/{id", "/id}", "/{}", "/{{id}}")),
+            (self.smoke("kind: gate-read, paths: ['/a'], count: n").replace(self.PAGE, "  e2e: {none: x}\n"),
+             "need e2e.port"),
+            (self.smoke("kind: containers", gate).replace(self.PAGE, "  e2e: {none: x}\n"), "need e2e.port"),
+            (self.smoke("kind: containers", "  gate: {read: /a, writes: null}\n"), "gate.writes: bad value"),
+            (self.smoke("kind: containers", gate.replace("read: /a", "read: '/{id}'")), "gate.read: bad value"),
+            (self.smoke("kind: probe"), "needs host_ops.probe"),
+            (self.smoke("kind: skip"), "missing key 'why'"),
+            (self.smoke("kind: containers, link: {service: web}"), "missing key 'host'"),
+            (self.smoke("kind: containers, ct: '110'"), ".ct"),
+            (self.smoke("kind: gate, path: app, status: []"), ".status"),
+            (self.smoke("kind: containers", gate.replace("POST", "GET")), "gate.writes[0].method"),
+            (self.smoke("kind: containers", "  dns: app.example.com\n"), ".dns"),
+            (self.smoke("kind: containers", "  login: {protocol: magic, port: 80}\n"), "login.protocol"),
+            (self.smoke("kind: containers", "  login: {protocol: basic, port: 80, none: x}\n"), "smoke.login"),
+            (GOOD.replace("expect: App", "expect: App, write_probe: true"), "write_probe")]
+        for text, words in cases:
+            with self.subTest(text[:120]):
+                self.assertTrue(any(words in e for e in errors(text)), errors(text))
+
+    def test_smoke_data_names_the_ct_outside_101(self):
+        login = "  login: {protocol: basic, port: 80}\n"
+        for ct, kinds in (("101", ()), ("109", ("a", "b")), ("110", None)):
+            with tree({".ai/modules/app": ("deploy/app/**", self.smoke("kind: containers", login))}) as d:
+                with open(os.path.join(d, "deploy/app/manifest.json"), "w", encoding="utf-8") as f:
+                    f.write('{"ct": "%s"}' % ct)
+                owners, errs = mc.load(d)
+                self.assertEqual(errs, [])
+                if kinds is None:   # no ssh to the containers of CT 110
+                    self.assertIn("kind containers works only", mc.smoke_data(d, owners)[1][0])
+                    continue
+                app = json.loads(mc.smoke_data(d, owners)[0])["app"]
+            self.assertEqual({c["name"]: c.get("ct") for c in app["checks"]},
+                             {n: ct if n in kinds else None for n in ("a", "b")})
+            self.assertEqual(app["login"].get("ct"), ct if kinds else None)
+
     def test_new_fields_accepted(self):   # HOM-1986
         self.assertEqual(errors(FULL), [])
         self.assertEqual(errors(FULL.replace("tested: null", f"tested: {TESTED}")), [])
@@ -858,6 +941,47 @@ exports: [archive/api]
         Path(d, ".ai/modules/mail/kod/docker-compose.yml").write_text(
             "services:\n  web:\n    network_mode: host\n  job:\n    image: x\n")
         self.assertIn("service web has network_mode", "\n".join(mc.check(d, write=True)))
+
+    def test_a1_a_network_need_may_carry_an_alias(self):
+        """HOM-2176: the mapping form only for the service with an alias; `default` stays."""
+        need = "  - {name: docker-read, kind: network, services: [web, job]}\n"
+        d = self.repo([("MAIL", need, "  - {name: docker-read, kind: network, services: [web], alias: letters}\n"
+                                      "  - {name: docker-too, kind: network, services: [job]}\n"),
+                       ("TOP", "bindings:\n", "bindings:\n  - {need: modules/mail/docker-too, offer: infra/compute/socket/read}\n")])
+        self.assertEqual(mc.check(d, write=True), [])
+        override = miniyaml.loads(Path(d, mc.WIRED, "mail/docker-compose.override.yml").read_text(encoding="utf-8"))
+        self.assertEqual(override["services"]["web"]["networks"], {"default": None, "socket-read": {"aliases": ["letters"]}})
+        self.assertEqual(override["services"]["job"]["networks"], ["socket-read"])
+        self.assertEqual(override["networks"], {"socket-read": {"external": True}})
+        self.refused("needs[3]: alias names one service", ("MAIL", need, need.replace("}", ", alias: letters}")))
+        self.refused("needs[3].alias: bad value", ("MAIL", need, need.replace("web, job]}", "web], alias: 'a b'}")))
+        self.refused("unknown key 'alias'", ("MAIL", "store, kind: url,", "store, kind: url, alias: x,"))
+
+    def by_hand(self, unit, ct, manifest='{"targets": ["pve"]}'):
+        """The repo of repo() whose `unit` is a pve-op component with a stack deployed by hand; the errors."""
+        text = ("smoke: {checks: [{name: a, kind: custom, fn: good_fn}], e2e: {none: x}}\n"
+                f"deploy: {{mode: manual, why: x{ct}}}\n")
+        changes = [(unit.upper(), "needs:\n", text + "needs:\n")]
+        if unit == "archive":   # here this module offers the network
+            changes = [("ARCHIVE", "provides:\n", text + "provides:\n  - {name: read, kind: network, network: socket-read}\n"),
+                       ("TOP", "  - {need: modules/mail/docker-read, offer: infra/compute/socket/read}\n", ""),
+                       ("BINDINGS", "bindings:\n", "bindings:\n  - {need: mail/docker-read, offer: archive/read}\n")]
+        d = self.repo(changes)
+        Path(d, f".ai/modules/{unit}/kod/manifest.json").write_text(manifest)
+        Path(d, mc.POLICY).write_text(POLICY.replace('"comp"', f'"comp", "{unit}"'))
+        return d, "\n".join(mc.check(d, write=True))
+
+    def test_a1_a_stack_deployed_by_hand_names_its_ct(self):
+        """HOM-2176: either side of a docker network may take its CT from `deploy.ct`."""
+        for unit in ("mail", "archive"):
+            d, found = self.by_hand(unit, ', ct: "101"')
+            self.assertEqual(found, "", unit)
+            self.assertIn("socket-read", Path(d, mc.WIRED, "mail/docker-compose.override.yml").read_text(encoding="utf-8"))
+            for ct in (', ct: "109"', ""):
+                self.assertIn("docker-read needs a provider in the same CT", self.by_hand(unit, ct)[1], (unit, ct))
+        self.assertIn("deploy.ct: bad value '999'", self.by_hand("mail", ', ct: "999"')[1])
+        # a manifest that names the CT is the only place for it
+        self.assertIn("deploy: unknown key 'ct'", self.by_hand("mail", ', ct: "101"', '{"ct": "101"}')[1])
 
     def test_a2_engine_and_infra_units_have_a_contract(self):
         self.assertEqual(mc.check(self.repo(), write=True), [])
