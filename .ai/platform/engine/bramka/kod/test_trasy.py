@@ -49,6 +49,9 @@ PAGES = {
     8218: "192.168.51.27:3000",
 }
 
+# A second page of a module: module.yaml holds one e2e, and immich's opens Immich itself (HOM-2159).
+NO_E2E = {"immich-power-tools"}
+
 
 def row(offer, **fields):
     return {"unit": "modules/x", "offer": offer, "url": "http://192.168.51.12:80", **fields}
@@ -63,6 +66,8 @@ class Committed(unittest.TestCase):
 
     def test_port_of_a_start_page_is_the_one_its_e2e_test_opens(self):
         for port, r in enumerate(self.catalog["start-pages"], trasy.FIRST):
+            if r["offer"] in NO_E2E:
+                continue
             unit = miniyaml.loads((AI / r["unit"] / "module.yaml").read_text(encoding="utf-8"))
             self.assertEqual(unit["smoke"]["e2e"]["port"], port, r["unit"])
 

@@ -1,4 +1,0 @@
-services:
-  immich-server:
-    volumes:
-      - /mnt/crucial:/external:ro

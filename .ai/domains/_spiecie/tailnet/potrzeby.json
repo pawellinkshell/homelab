@@ -1,0 +1,27 @@
+{
+ "assistant": {
+  "kind": "url",
+  "tailnet": "ha",
+  "url": "http://192.168.51.11:80"
+ },
+ "availability": {
+  "kind": "url",
+  "tailnet": "status",
+  "url": "http://192.168.51.26:8170"
+ },
+ "containers": {
+  "kind": "url",
+  "tailnet": "kontenery",
+  "url": "http://192.168.51.26:8160"
+ },
+ "files": {
+  "kind": "url",
+  "tailnet": "pliki",
+  "url": "http://192.168.51.12:8090"
+ },
+ "photos": {
+  "kind": "url",
+  "tailnet": "immich",
+  "url": "http://192.168.51.12:2283"
+ }
+}

@@ -3,8 +3,21 @@
 # Format: .ai/okf-format.md, „Offers, needs and bindings”. The result is .ai/domains/_spiecie/, written by
 # .ai/platform/engine/okf/kod/module_contracts.py --write.
 bindings:
+  - {need: modules/filebrowser/login, offer: modules/pocket-id/login}
+  - {need: modules/filebrowser/scan-inbox, offer: modules/paperless/scan-inbox}
+  - {need: modules/filebrowser/convert-inbox, offer: modules/paperless/convert-inbox}
+  - {need: modules/filebrowser/print-out, offer: modules/paperless/print-out}
+  - {need: modules/glos/tasks, offer: platform/engine/pr-flow/linear}
+  - {need: modules/glos/handoff, offer: platform/engine/handoff/handoff}
+  - {need: modules/glos/checks, offer: platform/engine/checks/checks}
+  - {need: modules/glos/session, offer: platform/engine/claude-code/remote}
+  - {need: modules/glos/deploy-check, offer: platform/services/smoke/deploy-check}
+  - {need: modules/tailnet/photos, offer: modules/immich/web}
+  - {need: modules/tailnet/assistant, offer: modules/homeassistant/web}
+  - {need: modules/tailnet/files, offer: modules/filebrowser/web}
   - {need: modules/homeassistant/ha-admin, offer: platform/engine/bramka/ha-admin}
   - {need: modules/homeassistant/remote, offer: platform/engine/claude-code/remote}
+  - {need: modules/immich/remote, offer: platform/engine/claude-code/remote}
   # Explicit lists, never `offers: all`: a new offer must not open a route of the gate by itself.
   - need: platform/engine/bramka/health
     offers:
@@ -39,7 +52,7 @@ bindings:
       - modules/spliit/spliit
       - modules/zdrowie/grafana
       - modules/filebrowser/filebrowser
-      - modules/immich-power-tools/immich-power-tools
+      - modules/immich/immich-power-tools
       - modules/langfuse/langfuse
   - need: platform/services/vaultwarden/claude-tokens
     offers:

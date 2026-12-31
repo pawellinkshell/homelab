@@ -2,7 +2,8 @@
 """Skill linter (HOM-740 A2, decision knowledge/skills/decisions/2026-11-29-reguly-skilli.md).
 
 Errors only, no warnings. For every `.claude/skills/<folder>/SKILL.md` and every module skill
-`.ai/modules/<module>/skills/<folder>/SKILL.md` (HOM-1989, named `<module>/<folder>`):
+`.ai/modules/<module>/skills/<folder>/SKILL.md` (HOM-1989, named `<module>/<folder>`), the same for an
+engine unit `.ai/platform/engine/<unit>/skills/` (HOM-2192):
 - frontmatter: the file starts with a `---` block,
 - name: `name` equals the folder name,
 - description: present and at most 1024 characters,
@@ -190,10 +191,11 @@ def lint(skills_dir=SKILLS, repo=ROOT, prefix=""):
 
 
 def lint_repo(repo=ROOT):
-    """The errors of .claude/skills and of every module's skills/ (HOM-1989)."""
+    """The errors of .claude/skills and of the skills/ of every module (HOM-1989) and engine unit (HOM-2192)."""
     out = lint(os.path.join(repo, ".claude", "skills"), repo)
-    for d in sorted(glob.glob(os.path.join(repo, ".ai", "modules", "*", "skills"))):
-        out += lint(d, repo, os.path.basename(os.path.dirname(d)) + "/")
+    for where in (("modules",), ("platform", "engine")):
+        for d in sorted(glob.glob(os.path.join(repo, ".ai", *where, "*", "skills"))):
+            out += lint(d, repo, os.path.basename(os.path.dirname(d)) + "/")
     return out
 
 

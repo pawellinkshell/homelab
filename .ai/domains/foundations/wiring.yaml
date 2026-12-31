@@ -13,6 +13,7 @@ exports:
   - homepage/gatus
   - homepage/sondy
   - langfuse/langfuse
+  - pocket-id/login
   - pocket-id/pocket-id
   - pocket-id/sso
   - wiedza/wiedza
@@ -80,3 +81,6 @@ flow_candidates:
     from: foundations (pocket-id)
     to: every domain with an app behind `import sso`
     carrier: session cookie _lab_sso for lab.home, checked by oauth2-proxy (Caddy forward auth)
+bindings:
+  - {need: tailnet/availability, offer: homepage/availability}
+  - {need: tailnet/containers, offer: homepage/containers}

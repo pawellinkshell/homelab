@@ -35,3 +35,5 @@ provides:
   - {name: beszel, kind: url, port: 8160, health: /api/health}
   - {name: gatus, kind: url, port: 8170, health: /health}
   - {name: sondy, kind: network, network: sejf-zdrowie}
+  - {name: availability, kind: url, port: 8170, tailnet: status}
+  - {name: containers, kind: url, port: 8160, tailnet: kontenery}

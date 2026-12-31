@@ -1,0 +1,10 @@
+[Unit]
+Description=Porządki w Linear: archiwum i zadania odmówione przez limit, co 6 godzin (HOM-2192)
+
+[Timer]
+OnCalendar=*-*-* 00/6:15:00
+Persistent=true
+Unit=ct103-zadanie@linear.service
+
+[Install]
+WantedBy=timers.target

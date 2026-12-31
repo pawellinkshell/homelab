@@ -14,6 +14,6 @@ emits:
     carrier: none of its own; only the takeovers that Claude executed reach przejecia.jsonl
 consumes:
   - name: voice.takeover.recorded
-    carrier: file /opt/pytania/stan/przejecia.jsonl (command, tools, arguments, result), read over ssh docker
+    carrier: the log behind need takeover-log of module.yaml (command, tools, arguments, result), read over ssh docker
   - name: integration.pr.merged
     carrier: origin/main; app-deploy glos restarts speech-to-phrase, which retrains
