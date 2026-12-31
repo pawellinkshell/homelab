@@ -87,7 +87,8 @@ ABS = _re(r"(/[A-Za-z0-9_][A-Za-z0-9._-]*)+")
 URL_PATH = _re(r"/[A-Za-z0-9._/-]*")
 OP = _re(r"[a-z][a-z0-9-]*")                           # a pve-op command
 OPS = lambda v: isinstance(v, list) and bool(v) and all(map(OP, v))  # noqa: E731
-GATE_URL = _re(r"/[A-Za-z0-9._/?=&{}-]*")               # with a query and {names} from smoke.known
+GATE_URL = _re(r"/[A-Za-z0-9._/?=&-]*")                 # with a query
+READ_URL = _re(r"/([A-Za-z0-9._/?=&-]|\{[A-Za-z0-9_]+\})*")  # also with {names} from smoke.known
 FIELD = _re(r"[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)?")        # a key of the document, or of an object in it
 
 
@@ -101,7 +102,7 @@ CHECKS = {  # kind: (required keys, optional keys) besides name and kind
     "gate": ({"path": FOLDER}, ANSWER),
     "http": ({"port": PORT, "path": URL_PATH}, ANSWER),
     "json": ({"path": FOLDER}, {"field": FIELD, "is": TEXT, "warn_from": INT, "fail_above": INT, "hint": TEXT}),
-    "gate-read": ({"paths": lambda v: isinstance(v, list) and _some(GATE_URL)(v)},
+    "gate-read": ({"paths": lambda v: isinstance(v, list) and _some(READ_URL)(v)},
                   {"count": FIELD, "bytes": lambda v: INT(v) and v > 0}),
     "probe": ({}, {}),                                 # the stack's host_ops.probe through ct101-op
     "skip": ({"why": TEXT}, {}),                       # nothing smoke could check: always SKIP
@@ -209,7 +210,7 @@ def _smoke(errors, where, smoke, manifest, functions, probe):
         if kind == "gate-read":
             if ("count" in check) == ("bytes" in check):
                 errors.append(f"{at}: needs exactly one of count and bytes")
-            named = set(re.findall(r"\{(\w*)\}", str(check.get("paths"))))
+            named = set(re.findall(r"\{(\w+)\}", str(check.get("paths"))))
             known = smoke.get("known")
             if named - set(known if isinstance(known, dict) else ()):
                 errors.append(f"{at}: paths name a key that smoke.known does not have")
@@ -232,7 +233,7 @@ def _smoke(errors, where, smoke, manifest, functions, probe):
             except (re.error, AttributeError):
                 errors.append(f"{where}.e2e.expect: not a regex")
     if "gate" in smoke:
-        gate = _keys(errors, f"{where}.gate", smoke["gate"], {"read": GATE_URL, "writes": ANY}, {"search": ANY})
+        gate = _keys(errors, f"{where}.gate", smoke["gate"], {"read": GATE_URL, "writes": lambda v: v is not None}, {"search": ANY})
         for i, e in enumerate(_list(errors, f"{where}.gate.writes", gate.get("writes"))):
             _keys(errors, f"{where}.gate.writes[{i}]", e,
                   {"method": _one_of("POST", "PUT", "PATCH", "DELETE"), "path": GATE_URL}, {"body": TEXT})

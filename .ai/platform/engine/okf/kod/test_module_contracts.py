@@ -190,9 +190,13 @@ class Validate(unittest.TestCase):
             (self.smoke("kind: gate-read, paths: ['/a'], count: n, bytes: 1"), "exactly one of count and bytes"),
             (self.smoke("kind: gate-read, paths: ['/{id}'], count: n"), "smoke.known does not have"),
             (self.smoke("kind: gate-read, paths: /a, count: n"), ".paths"),
+            *((self.smoke(f"kind: gate-read, paths: ['{p}'], count: n", "  known: {id: x}\n"), ".paths")
+              for p in ("/{no-such}", "/{id", "/id}", "/{}", "/{{id}}")),
             (self.smoke("kind: gate-read, paths: ['/a'], count: n").replace(self.PAGE, "  e2e: {none: x}\n"),
              "need e2e.port"),
             (self.smoke("kind: containers", gate).replace(self.PAGE, "  e2e: {none: x}\n"), "need e2e.port"),
+            (self.smoke("kind: containers", "  gate: {read: /a, writes: null}\n"), "gate.writes: bad value"),
+            (self.smoke("kind: containers", gate.replace("read: /a", "read: '/{id}'")), "gate.read: bad value"),
             (self.smoke("kind: probe"), "needs host_ops.probe"),
             (self.smoke("kind: skip"), "missing key 'why'"),
             (self.smoke("kind: containers, link: {service: web}"), "missing key 'host'"),
