@@ -26,11 +26,14 @@ services:
     image: rhasspy/wyoming-speech-to-phrase:1.4.3@sha256:e532f0dbc6b21285c4c784212003865b9167041927328a767cb0beb1a0beaa20
     # Token długoterminowy HA (konto administratora: lista udostępnionych encji wymaga administratora) tylko w ./.env (600).
     # Zdania trenuje z nazw encji udostępnionych dla Assist, obszarów i pięter; ponownie co godzinę, jeśli coś się zmieniło.
+    # The address and the token come from docker-compose.override.yml, generated from `needs` in module.yaml (HOM-2144).
+    # The image starts `bash /run.sh`; only a shell can put container variables into its arguments.
+    entrypoint:
+      - "bash"
+      - "-c"
+      - 'exec bash /run.sh --hass-websocket-uri "$$POTRZEBA_ASSISTANT_URL" --hass-token "$$POTRZEBA_ASSISTANT_KEY_TOKEN" "$$@"'
+      - "run.sh"
     command:
-      - "--hass-websocket-uri"
-      - "${HA_WEBSOCKET:-ws://192.168.51.11/api/websocket}"
-      - "--hass-token"
-      - "${HA_TOKEN:-}"
       - "--custom-sentences-dir"
       - "/zdania"
       - "--retrain-on-start"

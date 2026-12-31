@@ -1,5 +1,6 @@
-# FileBrowser Quantum: wgrywanie filmów i muzyki przez przeglądarkę do /mnt/crucial/media (HOM-97, HOM-100)
-# oraz dokumentów do importu w Paperless-ngx, /mnt/crucial/dokumenty/consume (HOM-106).
+# FileBrowser Quantum: wgrywanie filmów i muzyki przez przeglądarkę do /mnt/crucial/media (HOM-97, HOM-100).
+# The folders for documents and the address of the login service come from docker-compose.override.yml, generated
+# from `needs` in module.yaml (HOM-2144).
 # CT 101: /opt/filebrowser. Obraz działa jako uid 1000, czyli właściciel /mnt/crucial/media.
 # Hasło administratora jest tylko w bazie (./data/database.sqlite) i w /opt/filebrowser/admin-password, nie w repo.
 services:
@@ -7,9 +8,9 @@ services:
     image: gtstef/filebrowser:2.1.0-stable@sha256:17de8d0ac6a6bcfd5ef9aca43d6c0aa2fd031a07d6ee9b8a3b7c6c646efe35bf
     container_name: filebrowser
     user: "1000:1000"
-    # OIDC with Pocket ID (HOM-231): FILEBROWSER_OIDC_CLIENT_ID and FILEBROWSER_OIDC_CLIENT_SECRET,
+    # OIDC login (HOM-231): FILEBROWSER_OIDC_CLIENT_ID and FILEBROWSER_OIDC_CLIENT_SECRET,
     # template .env.example. The homelab CA (http://lab.home/homelab-ca.crt) is added to the
-    # Go trust store through SSL_CERT_DIR, so https://lab.home:1411 verifies without disableVerifyTLS.
+    # Go trust store through SSL_CERT_DIR, so the login service verifies without disableVerifyTLS.
     env_file:
       - path: .env
         required: false
@@ -19,12 +20,6 @@ services:
       - "192.168.51.12:8090:80"
     volumes:
       - /mnt/crucial/media:/srv
-      # Import dokumentów do Paperless-ngx: pliki znikają po przetworzeniu (HOM-106).
-      - /mnt/crucial/dokumenty/consume:/do-importu
-      # Pliki do zamiany na PDF przed importem (ZIP, Pages, .pptx, HTML, …), konwerter w /opt/paperless (HOM-109).
-      - /mnt/crucial/dokumenty/do-konwersji:/do-konwersji
-      # Arkusze naklejek ASN i rozdzielacz do wydruku, tworzy je skrypt w Paperless (HOM-162).
-      - /mnt/crucial/dokumenty/do-druku:/do-druku
       - ./data:/home/filebrowser/data
       - ./homelab-ca.crt:/homelab-ca/homelab-ca.crt:ro
       # Podglądy, archiwa i pliki tymczasowe: na Crucialu, nie na dysku CT 101 (60 GB).
