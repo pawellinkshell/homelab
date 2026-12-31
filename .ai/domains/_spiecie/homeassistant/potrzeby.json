@@ -1,0 +1,10 @@
+{
+ "ha-admin": {
+  "kind": "code",
+  "path": ".ai/platform/engine/bramka/kod/ha-admin"
+ },
+ "remote": {
+  "kind": "code",
+  "path": ".ai/platform/engine/claude-code/kod/zdalnie.py"
+ }
+}

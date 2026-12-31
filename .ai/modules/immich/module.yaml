@@ -20,6 +20,7 @@ hoststats:
   pinned: {database: ustala Immich}
 provides:
   - {name: web, kind: url, port: 2283, tailnet: immich}
+  - {name: immich, kind: url, port: 2283, health: /api/server/ping}
 state:
   owns:
     - /opt/immich

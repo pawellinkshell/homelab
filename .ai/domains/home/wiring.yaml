@@ -10,6 +10,11 @@
 # .ai/domains/README.md, which stay until T7, and from the old service folders' events.yaml (removed in HOM-1457).
 domain: home
 modules: [ezviz-proxy, glos, homeassistant, pytania]
+exports:
+  - homeassistant/homeassistant
+  - pytania/pytania
+  - pytania/claude
+  - homeassistant/web
 events:
   - name: voice.takeover.recorded
     context: voice
@@ -78,4 +83,3 @@ bindings:
   - {need: glos/assistant, offer: homeassistant/websocket}
   - {need: glos/assistant-key, secret: {env: HA_TOKEN}}
   - {need: glos/takeover-log, offer: pytania/takeover-log}
-exports: [homeassistant/web]

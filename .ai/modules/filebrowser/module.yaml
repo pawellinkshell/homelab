@@ -16,6 +16,7 @@ state:
     - {service: filebrowser, kind: sqlite, dump: none, restore_tested: null}
 provides:
   - {name: web, kind: url, port: 8090, tailnet: pliki}
+  - {name: filebrowser, kind: url, port: 8090, health: /}
 needs:
   - {name: login, kind: url, services: [filebrowser]}
   - {name: scan-inbox, kind: folder, mode: rw, services: [filebrowser], target: /do-importu}

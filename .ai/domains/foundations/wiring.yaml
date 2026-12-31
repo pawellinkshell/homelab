@@ -6,6 +6,17 @@
 # Copied from the events.yaml of .ai/platform/services/{metryki,pocket-id,homepage}/agent/ (moved to the modules).
 domain: foundations
 modules: [homepage, langfuse, metryki, pocket-id, tailnet, wiedza, wud-krytyczne]
+exports:
+  - homepage/homepage
+  - homepage/hoststats
+  - homepage/beszel
+  - homepage/gatus
+  - langfuse/langfuse
+  - pocket-id/pocket-id
+  - pocket-id/sso
+  - wiedza/wiedza
+  - wiedza/wiedza-strona
+  - pocket-id/login
 events:
   - name: identity.user.authenticated
     context: identity
@@ -69,7 +80,6 @@ flow_candidates:
     from: foundations (pocket-id)
     to: every domain with an app behind `import sso`
     carrier: session cookie _lab_sso for lab.home, checked by oauth2-proxy (Caddy forward auth)
-exports: [pocket-id/login]
 bindings:
   - {need: tailnet/availability, offer: homepage/availability}
   - {need: tailnet/containers, offer: homepage/containers}

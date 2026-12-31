@@ -31,12 +31,24 @@ REMIND_AFTER = 24 * 3600 - 600      # the same problem is reported once a day
 MAX_TRIES = 3                       # of one value in one step, a day
 TOKEN = re.compile(r"sk-ant-[A-Za-z0-9_-]{20,}")
 
+CATALOG = Path(HERE).parents[3] / "domains/_spiecie/vaultwarden/katalog.json"
+PREFIX = "Token Claude — "
 Service = namedtuple("Service", "name item stack container secrets")
-SERVICES = (
-    Service("Paperless", "Token Claude — Paperless", "/opt/paperless", "terminy", "sekrety/terminy"),
-    Service("odsiew", "Token Claude — odsiew", "/opt/poczta", "odsiew", "sekrety/odsiew"),
-    Service("pytania", "Token Claude — pytania", "/opt/pytania", "claude", "sekrety"),
-)
+
+
+def services(rows):
+    """The offers bound to the need `claude-tokens` (module.yaml): format = vault item, name = container,
+    path = the token folder inside the stack. The item without PREFIX is the key in the state file."""
+    out = []
+    for r in rows:
+        m = re.fullmatch(r"(/opt/[a-z0-9-]+)/([a-z0-9-]+(?:/[a-z0-9-]+)*)", r["path"])
+        if not m or r["ct"] != "101" or not r["format"].startswith(PREFIX):
+            raise ValueError(f"offer {r['unit']}/{r['offer']} is not a token folder in CT 101")
+        out.append(Service(r["format"].removeprefix(PREFIX), r["format"], m[1], r["offer"], m[2]))
+    return tuple(out)
+
+
+SERVICES = services(json.loads(CATALOG.read_text(encoding="utf-8"))["claude-tokens"])
 
 # Runs in CT 101: [sha256, mode, uid] or null per file, no value.
 FILE_STATE = r'''

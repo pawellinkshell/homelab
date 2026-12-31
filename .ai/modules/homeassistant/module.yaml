@@ -1,3 +1,6 @@
+needs:
+  - {name: ha-admin, kind: code}
+  - {name: remote, kind: code}
 smoke:
   checks:
     - {name: manifest, kind: gate, path: homeassistant, body: Home}
@@ -7,3 +10,4 @@ smoke:
 provides:
   - {name: websocket, kind: url, scheme: ws, host: 192.168.51.11, port: 80, path: /api/websocket}
   - {name: web, kind: url, host: 192.168.51.11, port: 80, tailnet: ha}
+  - {name: homeassistant, kind: url, host: 192.168.51.11, port: 80, health: /manifest.json}

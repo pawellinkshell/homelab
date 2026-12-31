@@ -22,6 +22,10 @@ hoststats: {name: Homepage}
 provides:
   - {name: availability, kind: url, port: 8170, tailnet: status}
   - {name: containers, kind: url, port: 8160, tailnet: kontenery}
+  - {name: homepage, kind: url, port: 3000, health: /}
+  - {name: hoststats, kind: url, port: 8080, health: /api/summary}
+  - {name: beszel, kind: url, port: 8160, health: /api/health}
+  - {name: gatus, kind: url, port: 8170, health: /health}
 state:
   owns:
     - /opt/homepage
