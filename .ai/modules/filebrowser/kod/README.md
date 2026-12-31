@@ -13,6 +13,7 @@ Od 2026-11-09 działa tu [FileBrowser Quantum](https://github.com/gtsteffaniak/f
 | Import dokumentów | `/mnt/crucial/dokumenty/consume` → `/do-importu`, źródło `do-importu`; Paperless-ngx pobiera pliki i je usuwa, podfoldery stają się tagami ([HOM-106](https://linear.app/pawel-linkshell-homelab/issue/HOM-106), [instrukcja](../../paperless/kod/README.md#dokumenty)) |
 | Konwersja dokumentów | `/mnt/crucial/dokumenty/do-konwersji` → `/do-konwersji`, źródło `do-konwersji`; konwerter w stosie Paperlessa zamienia ZIP-y i formaty, których Paperless nie czyta, na PDF ([HOM-109](https://linear.app/pawel-linkshell-homelab/issue/HOM-109), [konwerter](../../paperless/kod/README.md#konwerter-hom-109)) |
 | Do wydruku | `/mnt/crucial/dokumenty/do-druku` → `/do-druku`, źródło `do-druku`; arkusze naklejek ASN i rozdzielacz z [generatora w Paperlessie](../../paperless/kod/README.md#kody-kreskowe-i-asn-hom-162) ([HOM-162](https://linear.app/pawel-linkshell-homelab/issue/HOM-162)) |
+| Skąd te trzy foldery i adres logowania | `needs` w [`module.yaml`](../module.yaml), powiązane w [`.ai/domains/wiring.yaml`](../../../domains/wiring.yaml); generator zapisuje je w [`docker-compose.override.yml`](../../../domains/_spiecie/filebrowser/docker-compose.override.yml), a `app-deploy` wgrywa ten plik obok `docker-compose.yml` (HOM-2144) |
 | Użytkownik w kontenerze | `1000:1000`, właściciel `/mnt/crucial/media` |
 | Konfiguracja i baza | `/opt/filebrowser/data/config.yaml` (z repo: [`data/config.yaml`](data/config.yaml)), `/opt/filebrowser/data/database.sqlite` (w vzdump CT 101) |
 | Cache (podglądy, archiwa) | `/mnt/crucial/cache/filebrowser`, poza dyskiem CT 101 |
@@ -26,6 +27,7 @@ Agent (`ssh docker`):
 cd /opt/filebrowser
 mkdir -p data /mnt/crucial/cache/filebrowser
 cp ~/homelab/.ai/modules/filebrowser/kod/docker-compose.yml .          # albo z klonu repo
+cp ~/homelab/.ai/domains/_spiecie/filebrowser/docker-compose.override.yml .   # foldery dokumentów i adres logowania
 cp ~/homelab/.ai/modules/filebrowser/kod/data/config.yaml data/
 umask 077; openssl rand -base64 18 | tr -d '/+=' > admin-password
 docker compose run --rm --no-deps -T --entrypoint ./filebrowser filebrowser \
@@ -71,6 +73,7 @@ Wdrożenie (agent, `ssh docker`), gdy `.env` jest wypełniony:
 cd /opt/filebrowser
 curl -s http://lab.home/homelab-ca.crt > homelab-ca.crt
 cp ~/homelab/.ai/modules/filebrowser/kod/docker-compose.yml .
+cp ~/homelab/.ai/domains/_spiecie/filebrowser/docker-compose.override.yml .
 cp ~/homelab/.ai/modules/filebrowser/kod/data/config.yaml data/
 docker compose up -d
 docker logs filebrowser 2>&1 | grep -i 'auth methods\|oidc'
@@ -82,4 +85,4 @@ Bez `.env` FileBrowser też wstaje (OIDC z pustym klientem), ale logowanie przez
 
 - Kopia: `/opt/filebrowser` (konfiguracja, baza, hasło) w `vzdump` CT 101; same pliki w nocnym backupie mediów na PBS (HOM-96). Cache nie wymaga kopii.
 - Aktualizacje: Renovate (`deploy/*/docker-compose.yml`) proponuje tylko tagi z tym samym sufiksem `-stable`. WUD w CT 101 ma etykietę `wud.tag.include` z kanałem stable. Wdrożenie nowej wersji: [Aktualizacje, „Faza 4”](../../../platform/services/smoke/kod/README.md#faza-4-renovate-i-wdrażanie-obrazów).
-- Wdrożenie zmian z repo: `ssh pve-op app-diff filebrowser`, potem `ssh pve-op app-deploy filebrowser` ([`manifest.json`](manifest.json), HOM-417) instaluje `docker-compose.yml`. `data/config.yaml` zostaje ręcznie (`cp` jak wyżej i `docker compose restart filebrowser`), bo pve-op nie pisze do katalogu danych aplikacji; tak samo jak w stosie `wymiana`. `homelab-ca.crt` musi leżeć w `/opt/filebrowser` przed `up` (inaczej Docker założy katalog).
+- Wdrożenie zmian z repo: `ssh pve-op app-diff filebrowser`, potem `ssh pve-op app-deploy filebrowser` ([`manifest.json`](manifest.json), HOM-417) instaluje `docker-compose.yml` i wygenerowany `docker-compose.override.yml`. `data/config.yaml` kopiujesz ręcznie i zawsze po wdrożeniu (adres logowania bierze ze zmiennej z tego drugiego pliku): `cp` jak wyżej i `docker compose restart filebrowser`, bo pve-op nie pisze do katalogu danych aplikacji; tak samo jak w stosie `wymiana`. `homelab-ca.crt` musi leżeć w `/opt/filebrowser` przed `up` (inaczej Docker założy katalog).

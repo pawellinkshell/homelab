@@ -28,10 +28,10 @@ import renowacja  # noqa: E402
 
 CARD = "---\ncode_refs: [{refs}]\n---\n# x\n"
 POLICY = '[deploy]\ncomponents = ["comp"]\n[apps]\nstacks = ["app", "other"]\n'
-SMOKE_PY = "def good_fn():\n    pass\n"
+SMOKE_PY = "def good_fn():\n    pass\n\ndef with_args(x):\n    pass\n"
 GOOD = """smoke:
   checks:
-    - {name: a, kind: containers}
+    - {name: a, kind: custom, fn: good_fn}
     - {name: b, kind: http, port: 80, path: /h, body: ok, status: 200}
   e2e: {port: 8201, expect: App}
 deploy: {mode: auto}
@@ -114,7 +114,8 @@ class Validate(unittest.TestCase):
             "unknown kind": GOOD.replace("kind: http", "kind: ping"),
             "unknown check key": GOOD.replace("body: ok", "bodi: ok"),
             "missing port": GOOD.replace("port: 80, ", ""),
-            "custom, a function name instead of data": GOOD.replace("kind: containers", "kind: custom, fn: good_fn"),
+            "undefined custom": GOOD.replace("fn: good_fn", "fn: nope"),
+            "custom with args": GOOD.replace("fn: good_fn", "fn: with_args"),
             "duplicate check name": GOOD.replace("name: b", "name: a"),
             "bad regex": GOOD.replace("expect: App", "expect: '('"),
             "e2e none and port": GOOD.replace("expect: App", "expect: App, none: x"),
@@ -143,7 +144,7 @@ class Validate(unittest.TestCase):
             with self.subTest(name):
                 self.assertTrue(errors(text), name)
 
-    CHECK = "    - {name: a, kind: containers}\n"
+    CHECK = "    - {name: a, kind: custom, fn: good_fn}\n"
     PAGE = "  e2e: {port: 8201, expect: App}\n"
     PROBE = "deploy: {mode: auto}\nhost_ops:\n  target: ct101\n  probe: {kind: dovecot, service: web, users: /opt/app/u}\n"
 
@@ -189,9 +190,13 @@ class Validate(unittest.TestCase):
             (self.smoke("kind: gate-read, paths: ['/a'], count: n, bytes: 1"), "exactly one of count and bytes"),
             (self.smoke("kind: gate-read, paths: ['/{id}'], count: n"), "smoke.known does not have"),
             (self.smoke("kind: gate-read, paths: /a, count: n"), ".paths"),
+            *((self.smoke(f"kind: gate-read, paths: ['{p}'], count: n", "  known: {id: x}\n"), ".paths")
+              for p in ("/{no-such}", "/{id", "/id}", "/{}", "/{{id}}")),
             (self.smoke("kind: gate-read, paths: ['/a'], count: n").replace(self.PAGE, "  e2e: {none: x}\n"),
              "need e2e.port"),
             (self.smoke("kind: containers", gate).replace(self.PAGE, "  e2e: {none: x}\n"), "need e2e.port"),
+            (self.smoke("kind: containers", "  gate: {read: /a, writes: null}\n"), "gate.writes: bad value"),
+            (self.smoke("kind: containers", gate.replace("read: /a", "read: '/{id}'")), "gate.read: bad value"),
             (self.smoke("kind: probe"), "needs host_ops.probe"),
             (self.smoke("kind: skip"), "missing key 'why'"),
             (self.smoke("kind: containers, link: {service: web}"), "missing key 'host'"),
@@ -936,6 +941,47 @@ exports: [archive/api]
         Path(d, ".ai/modules/mail/kod/docker-compose.yml").write_text(
             "services:\n  web:\n    network_mode: host\n  job:\n    image: x\n")
         self.assertIn("service web has network_mode", "\n".join(mc.check(d, write=True)))
+
+    def test_a1_a_network_need_may_carry_an_alias(self):
+        """HOM-2176: the mapping form only for the service with an alias; `default` stays."""
+        need = "  - {name: docker-read, kind: network, services: [web, job]}\n"
+        d = self.repo([("MAIL", need, "  - {name: docker-read, kind: network, services: [web], alias: letters}\n"
+                                      "  - {name: docker-too, kind: network, services: [job]}\n"),
+                       ("TOP", "bindings:\n", "bindings:\n  - {need: modules/mail/docker-too, offer: infra/compute/socket/read}\n")])
+        self.assertEqual(mc.check(d, write=True), [])
+        override = miniyaml.loads(Path(d, mc.WIRED, "mail/docker-compose.override.yml").read_text(encoding="utf-8"))
+        self.assertEqual(override["services"]["web"]["networks"], {"default": None, "socket-read": {"aliases": ["letters"]}})
+        self.assertEqual(override["services"]["job"]["networks"], ["socket-read"])
+        self.assertEqual(override["networks"], {"socket-read": {"external": True}})
+        self.refused("needs[3]: alias names one service", ("MAIL", need, need.replace("}", ", alias: letters}")))
+        self.refused("needs[3].alias: bad value", ("MAIL", need, need.replace("web, job]}", "web], alias: 'a b'}")))
+        self.refused("unknown key 'alias'", ("MAIL", "store, kind: url,", "store, kind: url, alias: x,"))
+
+    def by_hand(self, unit, ct, manifest='{"targets": ["pve"]}'):
+        """The repo of repo() whose `unit` is a pve-op component with a stack deployed by hand; the errors."""
+        text = ("smoke: {checks: [{name: a, kind: custom, fn: good_fn}], e2e: {none: x}}\n"
+                f"deploy: {{mode: manual, why: x{ct}}}\n")
+        changes = [(unit.upper(), "needs:\n", text + "needs:\n")]
+        if unit == "archive":   # here this module offers the network
+            changes = [("ARCHIVE", "provides:\n", text + "provides:\n  - {name: read, kind: network, network: socket-read}\n"),
+                       ("TOP", "  - {need: modules/mail/docker-read, offer: infra/compute/socket/read}\n", ""),
+                       ("BINDINGS", "bindings:\n", "bindings:\n  - {need: mail/docker-read, offer: archive/read}\n")]
+        d = self.repo(changes)
+        Path(d, f".ai/modules/{unit}/kod/manifest.json").write_text(manifest)
+        Path(d, mc.POLICY).write_text(POLICY.replace('"comp"', f'"comp", "{unit}"'))
+        return d, "\n".join(mc.check(d, write=True))
+
+    def test_a1_a_stack_deployed_by_hand_names_its_ct(self):
+        """HOM-2176: either side of a docker network may take its CT from `deploy.ct`."""
+        for unit in ("mail", "archive"):
+            d, found = self.by_hand(unit, ', ct: "101"')
+            self.assertEqual(found, "", unit)
+            self.assertIn("socket-read", Path(d, mc.WIRED, "mail/docker-compose.override.yml").read_text(encoding="utf-8"))
+            for ct in (', ct: "109"', ""):
+                self.assertIn("docker-read needs a provider in the same CT", self.by_hand(unit, ct)[1], (unit, ct))
+        self.assertIn("deploy.ct: bad value '999'", self.by_hand("mail", ', ct: "999"')[1])
+        # a manifest that names the CT is the only place for it
+        self.assertIn("deploy: unknown key 'ct'", self.by_hand("mail", ', ct: "101"', '{"ct": "101"}')[1])
 
     def test_a2_engine_and_infra_units_have_a_contract(self):
         self.assertEqual(mc.check(self.repo(), write=True), [])

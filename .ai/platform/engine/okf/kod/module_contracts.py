@@ -87,7 +87,8 @@ ABS = _re(r"(/[A-Za-z0-9_][A-Za-z0-9._-]*)+")
 URL_PATH = _re(r"/[A-Za-z0-9._/-]*")
 OP = _re(r"[a-z][a-z0-9-]*")                           # a pve-op command
 OPS = lambda v: isinstance(v, list) and bool(v) and all(map(OP, v))  # noqa: E731
-GATE_URL = _re(r"/[A-Za-z0-9._/?=&{}-]*")               # with a query and {names} from smoke.known
+GATE_URL = _re(r"/[A-Za-z0-9._/?=&-]*")                 # with a query
+READ_URL = _re(r"/([A-Za-z0-9._/?=&-]|\{[A-Za-z0-9_]+\})*")  # also with {names} from smoke.known
 FIELD = _re(r"[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)?")        # a key of the document, or of an object in it
 
 
@@ -101,13 +102,14 @@ CHECKS = {  # kind: (required keys, optional keys) besides name and kind
     "gate": ({"path": FOLDER}, ANSWER),
     "http": ({"port": PORT, "path": URL_PATH}, ANSWER),
     "json": ({"path": FOLDER}, {"field": FIELD, "is": TEXT, "warn_from": INT, "fail_above": INT, "hint": TEXT}),
-    "gate-read": ({"paths": lambda v: isinstance(v, list) and _some(GATE_URL)(v)},
+    "gate-read": ({"paths": lambda v: isinstance(v, list) and _some(READ_URL)(v)},
                   {"count": FIELD, "bytes": lambda v: INT(v) and v > 0}),
     "probe": ({}, {}),                                 # the stack's host_ops.probe through ct101-op
     "skip": ({"why": TEXT}, {}),                       # nothing smoke could check: always SKIP
     "containers": ({}, {"link": ANY, "ct": lambda v: v in SSH_CTS}),
     "wyoming": ({"port": PORT, "want": TEXT}, {}),
     "units": ({"unit": NAME}, {"oneshot": TRUE}),
+    "custom": ({"fn": NAME}, {}),
 }
 
 
@@ -182,7 +184,7 @@ def _list(errors, where, value):
     return value
 
 
-def _smoke(errors, where, smoke, manifest, probe):
+def _smoke(errors, where, smoke, manifest, functions, probe):
     smoke = _keys(errors, where, smoke, {}, {"checks": ANY, "known": ANY, "e2e": ANY, "dns": _re(r"[a-z0-9-]+\.home"),
                                          "gate": ANY, "login": ANY})
     names = []
@@ -199,6 +201,8 @@ def _smoke(errors, where, smoke, manifest, probe):
         names.append(check.get("name"))
         if kind == "units" and len(manifest.get("targets") or []) != 1:
             errors.append(f"{at}: kind units needs a manifest with exactly one target")
+        if kind == "custom" and check.get("fn") not in functions:
+            errors.append(f"{at}: {SMOKE_PY} defines no check {check.get('fn')!r}")
         if kind == "json":
             rules = [k for k in ("is", "warn_from", "fail_above") if k in check]
             if len(rules) != ("field" in check):
@@ -206,7 +210,7 @@ def _smoke(errors, where, smoke, manifest, probe):
         if kind == "gate-read":
             if ("count" in check) == ("bytes" in check):
                 errors.append(f"{at}: needs exactly one of count and bytes")
-            named = set(re.findall(r"\{(\w*)\}", str(check.get("paths"))))
+            named = set(re.findall(r"\{(\w+)\}", str(check.get("paths"))))
             known = smoke.get("known")
             if named - set(known if isinstance(known, dict) else ()):
                 errors.append(f"{at}: paths name a key that smoke.known does not have")
@@ -229,7 +233,7 @@ def _smoke(errors, where, smoke, manifest, probe):
             except (re.error, AttributeError):
                 errors.append(f"{where}.e2e.expect: not a regex")
     if "gate" in smoke:
-        gate = _keys(errors, f"{where}.gate", smoke["gate"], {"read": GATE_URL, "writes": ANY}, {"search": ANY})
+        gate = _keys(errors, f"{where}.gate", smoke["gate"], {"read": GATE_URL, "writes": lambda v: v is not None}, {"search": ANY})
         for i, e in enumerate(_list(errors, f"{where}.gate.writes", gate.get("writes"))):
             _keys(errors, f"{where}.gate.writes[{i}]", e,
                   {"method": _one_of("POST", "PUT", "PATCH", "DELETE"), "path": GATE_URL}, {"body": TEXT})
@@ -283,12 +287,14 @@ def _date(v):
         return False
 
 
-def _deploy(errors, where, deploy, services):
+def _deploy(errors, where, deploy, services, ct):
     manual = isinstance(deploy, dict) and deploy.get("mode") == "manual"
     deploy = _keys(errors, where, deploy,
                    {"mode": lambda v: v in MODES, **({"why": TEXT} if manual else {})},
                    {"migrates": lambda v: isinstance(v, list) and all(isinstance(s, str) and s in services for s in v),
-                    "rollback": _one_of("files", "files+dump"), "accepted_risk": ANY})
+                    "rollback": _one_of("files", "files+dump"), "accepted_risk": ANY,
+                    # only where the manifest cannot say it: pve-op takes no `ct` in a component's manifest
+                    **({"ct": _one_of(*CT_IP)} if manual and ct is None else {})})
     if "accepted_risk" in deploy:
         # a past review_by is no error here: a date must not turn other PRs red
         _keys(errors, f"{where}.accepted_risk", deploy["accepted_risk"],
@@ -459,7 +465,7 @@ def _needs(errors, where, needs, services):
         mounted = kind in MOUNTED or kind == "collection"
         required, optional = dict(NEEDS[kind]), {**in_compose, **({"target": ABS} if mounted else {})}
         if kind == "network":
-            required, optional = in_compose, {}
+            required, optional = in_compose, {"alias": WORD}
         elif kind == "code":   # a container does not see the repo
             optional = {}
         _keys(errors, at, e, {"name": WORD, "kind": ANY, **required}, optional)
@@ -467,6 +473,8 @@ def _needs(errors, where, needs, services):
             continue
         if mounted and ("services" in e) != ("target" in e):
             errors.append(f"{at}: services and target go together")
+        if "alias" in e and len(e["services"]) > 1:
+            errors.append(f"{at}: alias names one service")
         if kind == "collection" and "services" in e and e["of"] not in MOUNTED:
             errors.append(f"{at}: only a collection of {', '.join(MOUNTED)} is mounted")
         if e["name"] in names:
@@ -508,7 +516,7 @@ def _contract(errors, root, unit, where, top, services):
             errors.append(f"{where}: render needs a non-empty needs, its script draws what the unit gets")
 
 
-def _owner(errors, root, owner, text, policy, steps, seen):
+def _owner(errors, root, owner, text, policy, functions, steps, seen):
     """(stack, data) of one owner folder; None when it cannot carry module.yaml."""
     where = f"{owner}/module.yaml"
     card = re.match(r"^---\n(.*?)\n---\n", _read(root, f"{owner}/card.md") or "", re.S)
@@ -540,7 +548,7 @@ def _owner(errors, root, owner, text, policy, steps, seen):
     compose = _read(root, stosy.katalog(stack, root=root) + "/docker-compose.yml") if stacks else None
     services = (miniyaml.loads(compose or "") or {}).get("services") or {}
     if "smoke" in top:
-        _smoke(errors, f"{where}: smoke", top["smoke"], manifest,
+        _smoke(errors, f"{where}: smoke", top["smoke"], manifest, functions,
                isinstance(top.get("host_ops"), dict) and "probe" in top["host_ops"])
     deployable = bool(stacks) and stack in policy
     if deployable and "smoke" not in top:
@@ -549,7 +557,7 @@ def _owner(errors, root, owner, text, policy, steps, seen):
         errors.append(f"{where}: deploy is " + (f"required: {stack} is in {POLICY}" if deployable
                                                 else f"forbidden: {stack} is not in {POLICY}"))
     if "deploy" in top:
-        _deploy(errors, f"{where}: deploy", top["deploy"], services)
+        _deploy(errors, f"{where}: deploy", top["deploy"], services, manifest.get("ct"))
     if "state" in top:
         modules = os.path.join(root, OWNER_DIRS[0])
         others = set(os.listdir(modules) if os.path.isdir(modules) else []) - {owner.rsplit("/", 1)[-1], stack}
@@ -594,12 +602,15 @@ def load(root=ROOT):
     try:
         toml = tomllib.loads(_read(root, POLICY))
         policy = set(toml["apps"]["stacks"]) | set(toml["deploy"]["components"])
+        # a check is a smoke.py function that takes no argument
+        functions = {n.name for n in ast.parse(_read(root, SMOKE_PY)).body
+                     if isinstance(n, ast.FunctionDef) and not n.args.args}
         steps = {n.replace("_", "-") for n in BEFORE_DEF.findall(_read(root, BACKUP_SH) or "")}
-    except (TypeError, KeyError, ValueError) as e:
-        return owners, [f"module.yaml: cannot read {POLICY} ({type(e).__name__}: {e})"]
+    except (TypeError, KeyError, ValueError, SyntaxError) as e:
+        return owners, [f"module.yaml: cannot read {POLICY} or {SMOKE_PY} ({type(e).__name__}: {e})"]
     for owner, text in found:
         try:
-            entry = _owner(errors, root, owner, text, policy, steps, seen)
+            entry = _owner(errors, root, owner, text, policy, functions, steps, seen)
         except TypeError as e:  # a list or mapping where one word belongs
             errors.append(f"{owner}/module.yaml: a value has the wrong shape ({e})")
             continue
@@ -874,7 +885,9 @@ def _services(root, unit):
 
 
 def _ct(root, unit):
-    return json.loads(_read(root, f"{unit}/kod/manifest.json") or "{}").get("ct")
+    """`ct` of the unit's manifest, else `deploy.ct` of a stack deployed by hand."""
+    ct = json.loads(_read(root, f"{unit}/kod/manifest.json") or "{}").get("ct")
+    return ct or ((miniyaml.loads(_read(root, f"{unit}/module.yaml") or "") or {}).get("deploy") or {}).get("ct")
 
 
 def _named(units, unit, key):
@@ -1079,7 +1092,7 @@ def wiring_files(root, owners):
 
         def add(need, key, value):
             for s in need["services"]:
-                services.setdefault(s, {"environment": {}, "volumes": [], "networks": []})
+                services.setdefault(s, {"environment": {}, "volumes": [], "networks": [], "aliases": {}})
                 if key == "environment":
                     services[s][key].update(value)
                 else:
@@ -1123,6 +1136,8 @@ def wiring_files(root, owners):
                 if fields["ct"] is None or fields["ct"] != _ct(root, unit):
                     errors.append(f"{at}: need {need['name']} needs a provider in the same CT, not {u}")
                 add(need, "networks", fields["network"])
+                if "alias" in need:
+                    services[need["services"][0]]["aliases"].setdefault(fields["network"], []).append(need["alias"])
                 networks.add(fields["network"])
             else:
                 mount(need, need["target"], u, offer, fields)
@@ -1152,7 +1167,13 @@ def _override(services, networks):
             lines.append("    environment:")
             lines += [f"      {k}: {json.dumps(v)}" for k, v in sorted(parts["environment"].items())]
         for key in ("volumes", "networks"):
-            if parts[key]:
+            if key == "networks" and parts["aliases"]:   # compose takes an alias only in the mapping form
+                lines.append("    networks:")
+                for v in dict.fromkeys(parts[key]):
+                    lines.append(f"      {v}:")
+                    if v in parts["aliases"]:
+                        lines.append(f"        aliases: {json.dumps(parts['aliases'][v])}")
+            elif parts[key]:
                 lines.append(f"    {key}:")
                 lines += [f"      - {json.dumps(v)}" for v in dict.fromkeys(parts[key])]
     if networks:

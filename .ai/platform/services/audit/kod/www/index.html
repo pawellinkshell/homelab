@@ -1081,7 +1081,7 @@ const DATA = {
      "source": ".ai/modules/metryki/kod/*, .ai/platform/services/glances/kod/glances-api@.service",
      "steps": [
       {
-       "name": "eksporter :8180 + stan :8185 + Beszel agent",
+       "name": "eksporter :8180 + stan :8185",
        "kind": "auto",
        "when": "ciągle"
       },
@@ -4272,7 +4272,7 @@ const DATA = {
   },
   {
    "name": "Proxy docker",
-   "desc": "metryki-proxy nigdy nie publikować: inspect zawiera sekrety Env.",
+   "desc": "Pośredników gniazda Dockera (stosy gniazdo-*) nigdy nie publikować: inspect zawiera sekrety Env.",
    "source": "obszar: monitoring"
   },
   {
@@ -5837,7 +5837,7 @@ const DATA = {
   },
   {
    "name": "Agent Beszela",
-   "host": "Lenovo PVE, CT 101 docker, /opt/metryki (stos metryki)",
+   "host": "Lenovo PVE, CT 101 docker, /opt/gniazdo-101 (stos gniazdo-101)",
    "ip": "192.168.51.12",
    "port": "45876",
    "tailscale": []
@@ -6535,7 +6535,7 @@ const DATA = {
   {
    "name": "metryki",
    "path": "../modules/metryki/card.md",
-   "desc": "Module metryki - per-container and per-stack metrics exporter, state-file mirror for tiles, image-version watcher and Beszel agent of CT 101, context observation of foundations; stack metryki, deployed automatically."
+   "desc": "Module metryki - per-container and per-stack metrics exporter, state-file mirror for tiles, image-version watcher of CT 101, context observation of foundations; stack metryki, deployed automatically."
   },
   {
    "name": "pocket-id",

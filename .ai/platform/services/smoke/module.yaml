@@ -4,5 +4,7 @@ smoke:
   e2e:
     none: 'same testy działania, bez WWW'
 deploy: {mode: auto}
+provides:
+  - {name: deploy-check, kind: code, path: kod/wdroz.py}
 needs:
   - {name: pages, kind: collection, of: url}  # zapora.py: the doors 103.fw and 104.fw must close

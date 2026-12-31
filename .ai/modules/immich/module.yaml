@@ -41,4 +41,5 @@ state:
     - {service: database, kind: postgres, dump: none, restore_tested: null}
 provides:
   - {name: immich, kind: url, port: 2283, health: /api/server/ping}
+  - {name: web, kind: url, port: 2283, tailnet: immich}
   - {name: immich-power-tools, kind: url, port: 8001}

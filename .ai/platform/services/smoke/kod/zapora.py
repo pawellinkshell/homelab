@@ -30,6 +30,7 @@ APPS, PVE, ADGUARD, ROUTER, ASUS, ORCA = ("192.168.51.12", "192.168.51.10", "192
 BRAMKA = "192.168.51.25"   # CT 108 bramka: agent read-only gate (HOM-309)
 KRYTYCZNE = "192.168.51.26"  # CT 109: dashboards, vault tunnel
 LANGFUSE = "192.168.51.27"   # CT 110
+NAMES = {"lab.home": "192.168.51.24"}  # CT 107; by address, because a name that does not resolve would look closed
 CTS = {"101": APPS, "109": KRYTYCZNE, "110": LANGFUSE}
 CHECKOUTS = ("/home/claude/homelab/.claude/worktrees/main-ro",  # CT 103, kept at origin/main
              "/home/dev/orca/homelab")                          # CT 104, clean clone
@@ -76,7 +77,7 @@ def page_doors(opened):
     with open(PAGES, encoding="utf-8") as f:
         for page in json.load(f)["pages"]:
             u = urllib.parse.urlsplit(page["url"])
-            out.setdefault((u.hostname, u.port or {"http": 80, "https": 443}[u.scheme]), page["offer"])
+            out.setdefault((NAMES.get(u.hostname, u.hostname), u.port or {"http": 80, "https": 443}[u.scheme]), page["offer"])
     skip = {(host, port) for host, port, _ in opened}
     return [(host, port, label) for (host, port), label in out.items() if (host, port) not in skip]
 

@@ -7,6 +7,12 @@
    "health": "http://192.168.51.12:8090/"
   },
   {
+   "unit": "modules/filebrowser",
+   "offer": "web",
+   "url": "http://192.168.51.12:8090",
+   "tailnet": "pliki"
+  },
+  {
    "unit": "modules/firefly",
    "offer": "firefly",
    "url": "http://192.168.51.12:8100",
@@ -25,10 +31,33 @@
    "health": "http://192.168.51.11:80/manifest.json"
   },
   {
+   "unit": "modules/homeassistant",
+   "offer": "web",
+   "url": "http://192.168.51.11:80",
+   "tailnet": "ha"
+  },
+  {
+   "unit": "modules/homeassistant",
+   "offer": "websocket",
+   "url": "ws://192.168.51.11:80/api/websocket"
+  },
+  {
+   "unit": "modules/homepage",
+   "offer": "availability",
+   "url": "http://192.168.51.26:8170",
+   "tailnet": "status"
+  },
+  {
    "unit": "modules/homepage",
    "offer": "beszel",
    "url": "http://192.168.51.26:8160",
    "health": "http://192.168.51.26:8160/api/health"
+  },
+  {
+   "unit": "modules/homepage",
+   "offer": "containers",
+   "url": "http://192.168.51.26:8160",
+   "tailnet": "kontenery"
   },
   {
    "unit": "modules/homepage",
@@ -60,6 +89,12 @@
    "url": "http://192.168.51.12:8001"
   },
   {
+   "unit": "modules/immich",
+   "offer": "web",
+   "url": "http://192.168.51.12:2283",
+   "tailnet": "immich"
+  },
+  {
    "unit": "modules/jellyfin",
    "offer": "jellyfin",
    "url": "http://192.168.51.12:8096",
@@ -81,6 +116,11 @@
    "offer": "paperless",
    "url": "http://192.168.51.12:8000",
    "health": "http://192.168.51.12:8000/api/"
+  },
+  {
+   "unit": "modules/pocket-id",
+   "offer": "login",
+   "url": "https://lab.home:1411"
   },
   {
    "unit": "modules/pocket-id",

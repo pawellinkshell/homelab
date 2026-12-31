@@ -16,5 +16,6 @@ state:
   databases:
     - {service: pocket-id, kind: sqlite, dump: none, restore_tested: null}
 provides:
+  - {name: login, kind: url, scheme: https, host: lab.home, port: 1411}
   - {name: pocket-id, kind: url, port: 1411, health: /healthz}
   - {name: sso, kind: url, port: 4180, health: /ping}

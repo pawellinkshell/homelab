@@ -66,7 +66,9 @@ class FirewallFiles(unittest.TestCase):
     def test_every_offered_page_has_a_door(self):
         """A page a unit offers is probed from both CTs without a line in zapora.py (HOM-2144)."""
         with open(zapora.PAGES, encoding="utf-8") as f:
-            pages = {tuple(p["url"].split("/")[2].split(":")) for p in json.load(f)["pages"]}
+            hosts = [p["url"].split("/")[2].split(":") for p in json.load(f)["pages"]]
+        pages = {(zapora.NAMES.get(host, host), port) for host, port in hosts}
+        self.assertIn(("192.168.51.24", "1411"), pages)
         for ip, want in zapora.EXPECT.items():
             doors = [(h, str(p)) for w in want.values() for h, p, _ in w]
             self.assertEqual(pages - set(doors), set(), ip)
