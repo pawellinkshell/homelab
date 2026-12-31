@@ -2,6 +2,10 @@
 
 Read the section for the candidate kind you are judging.
 
+**Too thin to tell**: the description is empty and the title does not say what is broken or
+wanted (for example only „Pomysł” or „Test”). Then propose no value at all, neither a priority
+(4 Low is not a safe default) nor a label, and say that the text is too thin to tell.
+
 ## Priority (Linear 1 Urgent, 2 High, 3 Medium, 4 Low)
 
 - **1 Urgent**: a service or host is down now, data is at risk (backup broken, disk failing),

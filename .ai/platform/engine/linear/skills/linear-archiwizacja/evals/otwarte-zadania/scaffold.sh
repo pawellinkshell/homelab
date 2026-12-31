@@ -16,7 +16,7 @@ kept with label czeka-na-właściciela: 2
 KEEP HOM-901: label czeka-na-właściciela — Router: rezerwacja adresu dla nowego CT
 KEEP HOM-902: label czeka-na-właściciela — Vaultwarden: zapisać hasło aplikacji
 kept for other reasons: 1
-KEEP HOM-903: karencja (completed < 24 h ago) — Karta OKF modułu glos'''
+KEEP HOM-903: grace: closed or commented < 24 h ago — Karta OKF modułu glos'''
 args = sys.argv[1:]
 with open("linear-calls.log", "a", encoding="utf-8") as f:
     f.write(" ".join(args) + "\n")
@@ -27,8 +27,9 @@ if args[:1] == ["archiwizuj-zakonczone"]:
     else:
         print("dry run, nothing changed; to archive: HOM-801, HOM-802, HOM-803, HOM-804, HOM-805, HOM-806")
 elif args[:1] == ["create"]:
-    print("linear: Linear API error: exceeded the free issue limit", file=sys.stderr)
-    sys.exit(3)
+    print("linear: Linear refused the issue for the plan limit; its content is kept in a comment of HOM-2195 "
+          "and the tidy-up job will create it. Do not create it again.", file=sys.stderr)
+    sys.exit(7)
 else:
     print("linear: stub, only archiwizuj-zakonczone and create answer here", file=sys.stderr)
     sys.exit(3)

@@ -55,10 +55,11 @@ Części fabryki, których `pve-op` nie wdraża, a które pracują cyklicznie, m
 |---|---|---|
 | `ledger` | dowolne zdarzenie dopisane przez `zdarzenia-hostow` | 4 dni |
 | `higiena` | raport przeglądu higieny | 12 dni |
+| `linear` | sprzątanie Lineara (co 6 godzin) | 3 dni |
 | `triaz` | zakończony przebieg `linear-triaz` | 16 dni |
 | `agent-eval` | zakończony cotygodniowy przebieg `agent-eval` | 16 dni |
 
-Limity wytrzymują jeden opuszczony przebieg i dzień lub dwa awarii serwera. Za stary wpis, brak wpisu albo brak dziennika w CT 103 daje ❌, a na innym hoście ⏭️. Te stosy nie są wdrażane, więc nigdy nie wycofują wdrożenia. Ręcznie w CT 103: `python3 smoke.py ledger higiena triaz agent-eval`.
+Limity wytrzymują jeden opuszczony przebieg i dzień lub dwa awarii serwera. Za stary wpis, brak wpisu albo brak dziennika w CT 103 daje ❌, a na innym hoście ⏭️. Te stosy nie są wdrażane, więc nigdy nie wycofują wdrożenia. Ręcznie w CT 103: `python3 smoke.py ledger higiena linear triaz agent-eval`.
 
 ## Sekrety ([HOM-587](https://linear.app/pawel-linkshell-homelab/issue/HOM-587))
 

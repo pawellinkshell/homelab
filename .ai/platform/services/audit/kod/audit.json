@@ -4360,6 +4360,11 @@
    "area": "sesje-agentow",
    "host": "CT 103"
   },
+  "ct103-linear.timer": {
+   "name": "Porządek w Linear: archiwum zamkniętych zadań",
+   "area": "sesje-agentow",
+   "host": "CT 103"
+  },
   "ct103-linear-token.timer": {
    "name": "Token aplikacji Linear dla agentów",
    "area": "sesje-agentow",
