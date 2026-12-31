@@ -5,6 +5,7 @@ import datetime
 import importlib.machinery
 import importlib.util
 import io
+import json
 import os
 import tempfile
 import unittest
@@ -191,7 +192,7 @@ class LinearTest(unittest.TestCase):
         self.assertNotIn("old", out)
 
     def test_comment_from_file_and_empty(self):
-        self.respond("issue(id: $id) { id }", {"data": {"issue": {"id": "uuid-1"}}})
+        self.respond("issue(id: $id) { id", {"data": {"issue": {"id": "uuid-1", "archivedAt": None}}})
         self.respond("commentCreate", {"data": {"commentCreate": {"success": True, "comment": {"url": "cu"}}}})
         with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False) as f:
             f.write("Checkpoint")
@@ -210,7 +211,7 @@ class LinearTest(unittest.TestCase):
         self.assertEqual(self.m._auth(), "Bearer lin_oauth_y")
 
     def test_app_token_signs_with_role(self):  # HOM-623 A1, A2
-        self.respond("issue(id: $id) { id }", {"data": {"issue": {"id": "uuid-1"}}})
+        self.respond("issue(id: $id) { id", {"data": {"issue": {"id": "uuid-1", "archivedAt": None}}})
         self.respond("commentCreate", {"data": {"commentCreate": {"success": True, "comment": {"url": "cu"}}}})
         self.respond("issueCreate", {"data": {"issueCreate": {"success": True, "issue": {
             "identifier": "HOM-9", "url": "u"}}}})
@@ -265,7 +266,7 @@ class LinearTest(unittest.TestCase):
     def test_comment_key_writes_once(self):
         """HOM-523: a retry with the same --key finds the marker and does not write again."""
         posted = []
-        self.respond("issue(id: $id) { id }", {"data": {"issue": {"id": "uuid-1"}}})
+        self.respond("issue(id: $id) { id", {"data": {"issue": {"id": "uuid-1", "archivedAt": None}}})
 
         def fake_post(query, variables, _orig=self.m._post):
             if "comments(first: 250)" in query:
@@ -348,7 +349,7 @@ class LinearTest(unittest.TestCase):
         self.assertFalse([q for q, _ in self.calls if "commentCreate" in q])
 
     def test_comment_raport_passes_good_report(self):
-        self.respond("issue(id: $id) { id }", {"data": {"issue": {"id": "uuid-1"}}})
+        self.respond("issue(id: $id) { id", {"data": {"issue": {"id": "uuid-1", "archivedAt": None}}})
         self.respond("commentCreate", {"data": {"commentCreate": {"success": True, "comment": {"url": "cu"}}}})
         body = "**Zmiany**\n- x\n\n**Weryfikacja**\n- CI na abc1234\n\n**Status:** gotowe\n"
         code, out, _ = self.run_cli("comment", "HOM-1", body, "--raport")
@@ -378,6 +379,144 @@ class LinearTest(unittest.TestCase):
         m.TOKEN_FILE = tok
         self.assertEqual(m._token(), "lin_api_SECRET123")
         self.assertNotIn("SECRET", SCRIPT.read_text())
+
+
+class ArchivedAndLimitTest(unittest.TestCase):
+    """HOM-2192: a comment restores an archived issue; a create refused for the plan limit keeps its content."""
+    PARKING = "HOM-90"
+    LIMIT = "Usage limit exceeded: this workspace has exceeded the free issue limit"
+
+    def setUp(self):
+        self.m = load()
+        self.archived = {"HOM-1": True, "HOM-2": False, "HOM-3": True, self.PARKING: False}
+        self.comments = {}  # identifier -> bodies
+        self.writes = []
+        self.refuse = {}  # part of a mutation name -> error message
+        self.parking = True
+
+        def error(text):
+            return {"errors": [{"message": text}]}
+
+        def fake_post(query, variables):
+            for name, text in self.refuse.items():
+                if name in query:
+                    return error(text)
+            ident = variables.get("id", "").replace("uuid-", "")
+            if "issueUnarchive" in query:
+                self.writes.append(("unarchive", ident))
+                self.archived[ident] = False
+                return {"data": {"issueUnarchive": {"success": True}}}
+            if "commentCreate" in query:
+                ident = variables["i"]["issueId"].replace("uuid-", "")
+                self.writes.append(("comment", ident))
+                self.comments.setdefault(ident, []).append(variables["i"]["body"])
+                return {"data": {"commentCreate": {"success": True, "comment": {"url": "c-url"}}}}
+            if "comments(first: 250)" in query:
+                return {"data": {"issue": {"comments": {"nodes": [
+                    {"url": "c-old", "body": b} for b in self.comments.get(ident, [])]}}}}
+            if "issues(filter: $f" in query:
+                want = variables["f"]["description"]["contains"]
+                hit = self.parking and self.m._PARKING_KEY in want
+                return {"data": {"issues": {"nodes": [
+                    {"identifier": self.PARKING, "url": "p-url", "description": want}] if hit else []}}}
+            if "team(id:" in query:
+                return {"data": TEAM}
+            if "issue(id: $id) { id" in query:
+                if ident not in self.archived:
+                    return error("Entity not found: Issue")
+                return {"data": {"issue": {"id": f"uuid-{ident}", "archivedAt":
+                                           "2026-12-04T00:53:00.000Z" if self.archived[ident] else None}}}
+            raise AssertionError("unexpected query: " + query[:80])
+
+        self.m._post = fake_post
+        self.m._is_app = lambda: False
+
+    run_cli = LinearTest.run_cli
+
+    def test_comment_restores_an_archived_issue_first(self):  # A5
+        code, out, err = self.run_cli("comment", "HOM-1", "raport")
+        self.assertEqual((code, out.strip()), (0, "c-url"))
+        self.assertEqual(self.writes, [("unarchive", "HOM-1"), ("comment", "HOM-1")])
+        self.assertIn("HOM-1 was archived, restored", err)
+        self.writes.clear()
+        self.assertEqual(self.run_cli("comment", "HOM-2", "raport")[0], 0)
+        self.assertEqual(self.writes, [("comment", "HOM-2")])
+
+    def test_comment_repeated_with_the_same_key_does_not_restore_again(self):  # A5
+        self.assertEqual(self.run_cli("comment", "HOM-1", "raport", "--key", "k1")[0], 0)
+        self.archived["HOM-1"] = True  # archived again before the retry
+        self.writes.clear()
+        code, out, _ = self.run_cli("comment", "HOM-1", "raport", "--key", "k1")
+        self.assertEqual((code, out.strip(), self.writes), (0, "c-old", []))
+
+    def test_comment_that_fails_after_the_restore_says_the_issue_is_restored(self):  # A5
+        self.refuse["commentCreate"] = "internal error"
+        code, out, err = self.run_cli("comment", "HOM-1", "raport", "--key", "k1")
+        self.assertEqual((code, out), (3, ""))
+        self.assertIn("HOM-1 was archived, restored", err)
+        self.assertIn("internal error", err)
+        self.assertEqual(self.writes, [("unarchive", "HOM-1")])
+        del self.refuse["commentCreate"]
+        self.assertEqual(self.run_cli("comment", "HOM-1", "raport", "--key", "k1")[0], 0)
+        self.assertEqual(self.writes, [("unarchive", "HOM-1"), ("comment", "HOM-1")])
+
+    def test_comment_is_not_written_when_the_restore_is_refused(self):  # A5
+        self.refuse["issueUnarchive"] = self.LIMIT
+        code, _, err = self.run_cli("comment", "HOM-1", "raport")
+        self.assertEqual((code, self.writes), (3, []))
+        self.assertIn("free issue limit", err)
+
+    def test_przywroc_restores_each_archived_issue_and_reports_the_rest(self):  # A7
+        code, out, err = self.run_cli("przywroc", "HOM-1", "HOM-2", "HOM-77", "HOM-3")
+        self.assertEqual(self.writes, [("unarchive", "HOM-1"), ("unarchive", "HOM-3")])
+        self.assertEqual(out.splitlines(), ["HOM-1 restored", "HOM-2 not archived", "HOM-3 restored"])
+        self.assertEqual(code, 3)
+        self.assertIn("HOM-77", err)
+        self.assertEqual(self.run_cli("przywroc", "HOM-2")[0], 0)
+
+    def parked(self):
+        body, = self.comments[self.PARKING]
+        return body, json.loads(body.split("```json\n")[1].split("\n```")[0])
+
+    def test_create_refused_for_the_limit_keeps_the_whole_content(self):  # A6
+        self.refuse["issueCreate"] = self.LIMIT
+        argv = ("create", "--title", "Nowe", "--description", "Zakres\n```\nkod\n```", "--label", "agent",
+                "--priority", "2", "--related", "HOM-2", "--link", "https://x|X", "--key", "k9")
+        code, out, err = self.run_cli(*argv)
+        self.assertEqual((code, out), (7, ""))
+        self.assertIn("c-url", err)
+        body, args = self.parked()
+        self.assertIn("`agent-key: odlozone:k9`", body)
+        self.assertEqual(args, {"title": "Nowe", "description": "Zakres\n```\nkod\n```", "label": ["agent"],
+                                "priority": 2, "related": ["HOM-2"], "link": ["https://x|X"], "key": "k9"})
+        self.assertEqual(self.run_cli(*argv)[0], 7)  # a retry parks nothing twice
+        self.assertEqual(len(self.comments[self.PARKING]), 1)
+
+    def test_create_refused_for_the_limit_without_a_key_gets_one(self):  # A6
+        self.refuse["issueCreate"] = self.LIMIT
+        for _ in range(2):
+            self.assertEqual(self.run_cli("create", "--title", "Nowe", "--description", "D")[0], 7)
+        _, args = self.parked()
+        self.assertRegex(args["key"], r"^odlozone-[0-9a-f]{16}$")
+
+    def test_create_refused_for_another_reason_is_not_parked(self):  # A6
+        for text in ("Rate limit exceeded", "Argument Validation Error"):
+            self.refuse["issueCreate"] = text
+            self.assertEqual(self.run_cli("create", "--title", "Nowe")[0], 3)
+        self.assertEqual(self.comments, {})
+
+    def test_create_that_cannot_be_parked_says_so(self):  # A6
+        self.refuse["issueCreate"] = self.LIMIT
+        self.parking = False
+        code, _, err = self.run_cli("create", "--title", "Nowe")
+        self.assertEqual(code, 3)
+        self.assertIn("free issue limit", err)
+        self.assertIn("NOT kept", err)
+        self.parking = True
+        self.refuse["commentCreate"] = "internal error"
+        code, _, err = self.run_cli("create", "--title", "Nowe")
+        self.assertEqual(code, 3)
+        self.assertIn("NOT kept", err)
 
 
 ASK = "**Dla właściciela**\n\n**Co:** kliknij"
