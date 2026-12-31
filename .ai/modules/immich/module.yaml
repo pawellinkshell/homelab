@@ -2,6 +2,7 @@ smoke:
   checks:
     - {name: ping, kind: custom, fn: immich_ping}
     - {name: znane zdjęcie, kind: custom, fn: immich_asset}
+    - {name: kontenery, kind: containers}
   known: {asset_id: fb0fd8ab-d88e-4af2-ae47-e83d76aa8d0b}
   e2e:
     port: 8201
@@ -18,12 +19,14 @@ hoststats:
   name: Immich
   update_tile: true
   pinned: {database: ustala Immich}
+needs:
+  - {name: remote, kind: code}
 state:
   owns:
     - /opt/immich
     - /mnt/crucial/immich
     - /var/lib/docker/volumes/immich_model-cache
-  shared:
-    - /mnt/crucial
+    - /var/lib/docker/volumes/immich-power-tools_data
+  shared: []
   databases:
     - {service: database, kind: postgres, dump: none, restore_tested: null}

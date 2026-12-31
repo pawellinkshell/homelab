@@ -1347,17 +1347,12 @@
      "trigger": "pr",
      "schedule": "po merge",
      "host": "CT 101",
-     "source": ".ai/modules/immich/kod/manifest.json, .ai/modules/immich-power-tools/kod",
+     "source": ".ai/modules/immich/kod/manifest.json",
      "steps": [
       {
        "name": "pve-op app-deploy immich (po chown 1000 /opt/immich)",
        "kind": "hybrid",
        "when": "Renovate PR wdrażany ręcznie"
-      },
-      {
-       "name": "pve-op app-deploy immich-power-tools",
-       "kind": "auto",
-       "when": "po merge (renowacja); port 8001"
       },
       {
        "name": "Kafelki Immich i Power Tools; smoke przez bramkę",
@@ -3930,7 +3925,7 @@
   },
   {
    "name": "Klasa B (scala merge-guard)",
-   "desc": "deploy/STOS/** dla APP_STACKS CT 101 (beets, ezviz-proxy, filebrowser, firefly, glos, homepage, immich, immich-power-tools, jellyfin, metryki, navidrome, paperless, poczta, pocket-id, pytania, tailnet, wud-krytyczne, wymiana); bez compose, Dockerfile, *.env.example, .env, ts-config/ i usunięć. vaultwarden poza listą.",
+   "desc": "deploy/STOS/** dla APP_STACKS CT 101 (beets, ezviz-proxy, filebrowser, firefly, glos, homepage, immich, jellyfin, metryki, navidrome, paperless, poczta, pocket-id, pytania, tailnet, wud-krytyczne, wymiana); bez compose, Dockerfile, *.env.example, .env, ts-config/ i usunięć. vaultwarden poza listą.",
    "source": "obszar: cykl-zmian"
   },
   {
@@ -4596,9 +4591,6 @@
   },
   "immich": {
    "what": "zdjęcia"
-  },
-  "immich-power-tools": {
-   "what": "narzędzia Immich"
   },
   "iphone-kopia": {
    "what": "kopia iPhone'a",

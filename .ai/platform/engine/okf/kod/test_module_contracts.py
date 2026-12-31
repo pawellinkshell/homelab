@@ -657,9 +657,8 @@ class Parity(unittest.TestCase):
             self.assertEqual(set(runner) & {stack for stack, _ in self.owners.values()}, {"vaultwarden"})
         self.assertEqual(module_names, {s: h["name"] for s, h in owned.items() if "name" in h})
         self.assertEqual({s: sorted(c) for s, c in module_tiles.items()},
-                         {"immich": ["immich_machine_learning", "immich_postgres", "immich_redis",
-                                     "immich_server"],
-                          "immich-power-tools": ["immich_power_tools"]})
+                         {"immich": ["immich_machine_learning", "immich_postgres", "immich_power_tools",
+                                     "immich_redis", "immich_server"]})
         self.assertEqual(module_pinned, {"immich_postgres": "ustala Immich"})
         self.assertEqual(list(module_dumps.items()), [("firefly", "Firefly"), ("spliit", "Spliit")])
 

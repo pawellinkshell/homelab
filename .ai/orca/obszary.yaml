@@ -23,7 +23,6 @@ obszary:
   homeassistant: {service: homeassistant}
   homepage: {service: homepage}
   immich: {service: immich}
-  immich-power-tools: {service: immich-power-tools}
   iphone-kopia: {service: iphone-kopia}
   jellyfin: {service: jellyfin}
   langfuse: {service: langfuse}

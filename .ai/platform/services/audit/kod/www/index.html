@@ -1524,17 +1524,12 @@ const DATA = {
      "trigger": "pr",
      "schedule": "po merge",
      "host": "CT 101",
-     "source": ".ai/modules/immich/kod/manifest.json, .ai/modules/immich-power-tools/kod",
+     "source": ".ai/modules/immich/kod/manifest.json",
      "steps": [
       {
        "name": "pve-op app-deploy immich (po chown 1000 /opt/immich)",
        "kind": "hybrid",
        "when": "Renovate PR wdrażany ręcznie"
-      },
-      {
-       "name": "pve-op app-deploy immich-power-tools",
-       "kind": "auto",
-       "when": "po merge (renowacja); port 8001"
       },
       {
        "name": "Kafelki Immich i Power Tools; smoke przez bramkę",
@@ -4107,7 +4102,7 @@ const DATA = {
   },
   {
    "name": "Klasa B (scala merge-guard)",
-   "desc": "deploy/STOS/** dla APP_STACKS CT 101 (beets, ezviz-proxy, filebrowser, firefly, glos, homepage, immich, immich-power-tools, jellyfin, metryki, navidrome, paperless, poczta, pocket-id, pytania, tailnet, wud-krytyczne, wymiana); bez compose, Dockerfile, *.env.example, .env, ts-config/ i usunięć. vaultwarden poza listą.",
+   "desc": "deploy/STOS/** dla APP_STACKS CT 101 (beets, ezviz-proxy, filebrowser, firefly, glos, homepage, immich, jellyfin, metryki, navidrome, paperless, poczta, pocket-id, pytania, tailnet, wud-krytyczne, wymiana); bez compose, Dockerfile, *.env.example, .env, ts-config/ i usunięć. vaultwarden poza listą.",
    "source": "obszar: cykl-zmian"
   },
   {
@@ -5268,15 +5263,6 @@ const DATA = {
     "immich",
     "zdjęcia",
     true,
-    "app-deploy (CT 101)",
-    "vzdump nocny",
-    "Renovate + WUD",
-    "—"
-   ],
-   [
-    "immich-power-tools",
-    "narzędzia Immich",
-    false,
     "app-deploy (CT 101)",
     "vzdump nocny",
     "Renovate + WUD",
@@ -6762,12 +6748,7 @@ const DATA = {
   {
    "name": "immich",
    "path": "../modules/immich/card.md",
-   "desc": "Module immich - the photo and video library (Immich server, machine learning, Valkey, Postgres) in CT 101, context media of personal-data; storage, access, OIDC, duplicates."
-  },
-  {
-   "name": "immich-power-tools",
-   "path": "../modules/immich-power-tools/card.md",
-   "desc": "Module immich-power-tools - the owner-only helper web app for bulk Immich work in CT 101 on :8001, context media of personal-data; no agent use, deployed automatically."
+   "desc": "Module immich - the photo and video library (Immich server, machine learning, Valkey, Postgres, Power Tools) in CT 101, context media of personal-data; storage, access, OIDC, duplicates."
   },
   {
    "name": "jellyfin",

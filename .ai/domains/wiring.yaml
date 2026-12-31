@@ -2,4 +2,5 @@
 # domain lists in its `exports`, except under `offers: all`), or of or with a unit outside the domains.
 # Format: .ai/okf-format.md, „Offers, needs and bindings”. The result is .ai/domains/_spiecie/, written by
 # .ai/platform/engine/okf/kod/module_contracts.py --write.
-bindings: []
+bindings:
+  - {need: modules/immich/remote, offer: platform/engine/claude-code/remote}
