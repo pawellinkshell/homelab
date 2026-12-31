@@ -742,6 +742,11 @@ class Pass(unittest.TestCase):
                 self.assertEqual((rc, calls), (0, ["homepage", "jellyfin"]))
                 self.assertEqual((sorted(st["czeka"]), fake.comments()), (["homepage", "jellyfin"], []))
 
+    def test_removed_stack_is_off_the_saved_queue_before_its_comment(self):  # HOM-2203: no repeat after a cut pass
+        with mock.patch.object(r, "comment", side_effect=r.Fail("gh down")), self.assertRaises(r.Fail):
+            self.removed_stack(tree(["deploy/jellyfin/docker-compose.yml"]))
+        self.assertEqual(list(r.load()["czeka"]), ["jellyfin"])
+
     def test_deploy_error_is_not_a_smoke_failure(self):
         self.state()
         hist = [commit("c1", "x (#50)"), commit("old", "")]
@@ -1220,7 +1225,7 @@ class JevAsks(unittest.TestCase):
         import notatki
         with mock.patch.object(r, "gh", side_effect=self.gh), \
                 mock.patch.object(notatki, "ocena", side_effect=self.ocena), \
-                mock.patch.object(r, "linear", side_effect=self.linear), \
+                mock.patch.object(r, "linear", side_effect=self.linear), mock.patch.object(r, "save"), \
                 redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as err:
             r.prosby_jev(st, dry)
         return err.getvalue()
@@ -1379,6 +1384,35 @@ class JevAsks(unittest.TestCase):
         self.pr.update(draft=True, head={"sha": "ccccccc777"})  # a new head fails again: a new ask
         self.go({**self.ERR, "sha": "ccccccc777"})
         self.assertEqual([i["closed"] for i in self.issues], [True, False])
+
+    def test_result_of_an_older_head_changes_nothing(self):  # HOM-2225: jev_pass failed after a new push
+        ready = self.enterContext(mock.patch.object(r, "to_ready"))
+        self.pr["head"]["sha"] = "bbbbbbb999"
+        self.go(self.ERR)
+        self.assertEqual(self.issues, [])
+        self.pr["head"]["sha"] = "abcdef1234"
+        self.go(self.ERR)
+        self.pr["head"]["sha"] = "bbbbbbb999"
+        for draft in (True, False):
+            self.pr["draft"] = draft
+            self.go({"sha": "abcdef1234", "wynik": "ok"})
+        ready.assert_not_called()
+        self.assertEqual((len(self.issues), len(self.issues[0]["comments"]), self.updates), (1, 1, []))
+
+    def test_draft_that_stays_after_all_tries_goes_to_the_owner(self):  # HOM-2225
+        ready = self.enterContext(mock.patch.object(r, "to_ready"))
+        self.go(self.ERR)
+        ok = {"sha": "abcdef1234", "wynik": "ok"}
+        for _ in range(r.MAX_TRIES + 3):
+            self.go(ok)
+        self.assertEqual(ready.call_count, r.MAX_TRIES)
+        _, ask = self.issues[0]["comments"]  # one more ask in the same issue, not one per pass
+        self.assertTrue(ask.startswith("**Dla właściciela**\n"))
+        self.assertIn("Ready for review", ask)
+        self.assertEqual(self.updates, [])
+        self.pr["draft"] = False
+        self.go(ok)
+        self.assertEqual(self.updates, [{"removedLabelIds": ["L"], "stateId": "D"}])
 
     def test_error_ask_joins_an_open_merge_guard_ask(self):  # HOM-2225 A1, A2: that ask names no Jev error
         self.waiting("Czeka na właściciela: pytanie do właściciela", jev=self.jev)
