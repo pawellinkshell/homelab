@@ -18,7 +18,7 @@ Card: [immich](@/card.md); host: [CT 101](okf:infra/compute/docker).
 ## Verify
 
 - `python3 .ai/platform/services/smoke/kod/smoke.py immich` (ping through the gate, known asset thumbnail and original through `:8201`, all containers up); `curl -s http://192.168.51.12:2283/api/server/version`; Gatus „Immich”. [`.ai/modules/immich/module.yaml`]
-- Power Tools: Gatus „Immich Power Tools” or its start page through the gate `192.168.51.25:8217`; the browser e2e opens only the Immich page. [`.ai/platform/engine/bramka/kod/Caddyfile` `:8217`]
+- Power Tools: Gatus „Immich Power Tools” or its start page through the gate `192.168.51.25:8217`; the browser e2e opens only the Immich page. [`.ai/platform/engine/bramka/kod/strony.caddy` `:8217`]
 
 ## Rollback
 
