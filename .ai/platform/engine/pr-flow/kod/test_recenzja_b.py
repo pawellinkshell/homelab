@@ -379,6 +379,19 @@ class FindingsTest(unittest.TestCase):
         self.assertFalse(covered(".ai/platform/engine/handoff/kod/kontekst"))
         self.assertTrue(covered(".ai/platform/engine/langfuse/kod/langfuse-import"))  # HOM-2081 A1
 
+    def test_live_agent_covers_the_domain_stack(self):  # HOM-2177 A3, live agent.yaml files
+        root = HERE.parents[4]
+        names = sorted(p.parents[1].name for d in rb.AGENT_DIRS for p in root.glob(d.format("*") + "/agent.yaml"))
+        base = {".github/CODEOWNERS": CODEOWNERS, ".ai/platform/engine/checks/kod/check_secrets.py": SECRETS}
+        def read(p):
+            return base.get(p) or ((root / p).read_text() if (root / p).is_file() else None)
+        def k3(path):
+            return [x for x in rb.findings([mod(path)], read, names) if x.startswith("K3")]
+        self.assertEqual(k3(".ai/domains/papers-and-money/kod/docker-compose.yml"), [])
+        self.assertEqual(k3(".ai/domains/_spiecie/papers-and-money/docker-compose.override.yml"), [])
+        for outside in (".ai/domains/obieg/kod/docker-compose.yml", ".ai/domains/_spiecie/obieg/x.json"):
+            self.assertEqual(k3(outside), ["K3 no agent has %s in write_paths" % outside])
+
     def test_block_list_write_paths_fail_closed(self):
         r = reader(**{".ai/platform/services/homepage/agent/agent.yaml":
                       "write_paths:\n  - deploy/homepage/**\n"})
