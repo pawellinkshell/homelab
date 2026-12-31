@@ -27,3 +27,5 @@ state:
     - /mnt/crucial
   databases:
     - {service: database, kind: postgres, dump: none, restore_tested: null}
+provides:
+  - {name: immich, kind: url, port: 2283, health: /api/server/ping}
