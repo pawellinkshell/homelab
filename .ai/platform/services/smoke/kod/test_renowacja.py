@@ -69,11 +69,17 @@ def commit(sha, msg, bot=True):
     return {"sha": sha, "author": {"login": who}, "commit": {"message": msg, "author": {"name": who}}}
 
 
+def tree(paths, truncated=False):
+    return {"truncated": truncated, "tree": [{"path": p, "type": "blob"} for p in paths]}
+
+
 class FakeGH:
     """main history (newest first) + files per commit; records POSTs."""
 
     def __init__(self, history, files):
         self.history, self.files, self.posts = history, files, []
+        self.tree = tree([f"deploy/{s}/x" for s in r.SCALENIA | r.KOMPONENTY | set(r.RECZNE)]
+                         + [f for fs in files.values() for f in fs])
 
     def __call__(self, path, method="GET", fields=None):
         if method != "GET":
@@ -89,6 +95,10 @@ class FakeGH:
                     "parents": [{"sha": "parent"}]}
         if path.startswith(f"repos/{r.REPO}/contents/"):
             return {"sha": "blob", "content": "eA=="}
+        if path.startswith(f"repos/{r.REPO}/git/trees/"):
+            if isinstance(self.tree, Exception):
+                raise self.tree
+            return self.tree
         raise AssertionError(path)
 
     def comments(self):
@@ -109,8 +119,9 @@ class Pass(unittest.TestCase):
         r.save(s)
 
     def go(self, history, files, wdroz=(0, "ok"), now=DAY, linear_open=True, clock=None, drift=None,
-           grafana=False):
+           grafana=False, main=None):
         fake = FakeGH(history, files)
+        fake.tree = fake.tree if main is None else main
         calls = []
         self.drift_calls = []
 
@@ -707,6 +718,29 @@ class Pass(unittest.TestCase):
         self.assertEqual(st["czeka"]["jellyfin"]["prs"], [30])
         rc, calls, fake, st = self.go([commit("c1", "x (#30)")], {})
         self.assertEqual((calls, st["czeka"]), (["jellyfin"], {}))
+
+    def removed_stack(self, main):
+        """One pass with a queued `usuniety` and `jellyfin`; `main`: the tree GitHub returns."""
+        self.state(czeka={s: {"prs": [n], "commits": [f"c{n}"], "files": [f"deploy/{s}/docker-compose.yml"],
+                              "renovate": False, "inne": True} for s, n in (("jellyfin", 30), ("usuniety", 31))})
+        return self.go([commit("old", "")], {}, wdroz=(3, "denied"), main=main)
+
+    def test_stack_removed_from_main_leaves_the_queue(self):  # HOM-2203 A1
+        rc, calls, fake, st = self.removed_stack(tree(["README.md", "deploy/jellyfin/docker-compose.yml"]))
+        self.assertEqual((rc, calls, list(st["czeka"])), (0, ["jellyfin"], ["jellyfin"]))
+        self.linear.assert_not_called()
+        (pr, body), = fake.comments()
+        self.assertEqual(pr, "31")
+        self.assertIn("nie ma już w `main`", body)
+        self.assertEqual(wdrozenie.verdict(body)[0], "usuniety")
+
+    def test_unread_main_never_empties_the_queue(self):  # HOM-2203
+        for main in (r.Fail("gh down"), subprocess.TimeoutExpired("gh", 120), ValueError("bad JSON"), {"message": "x"},
+                     [], tree([]), tree(["README.md"]), tree(["deploy/jellyfin/x"], truncated=True)):
+            with self.subTest(main=main):
+                rc, calls, fake, st = self.removed_stack(main)
+                self.assertEqual((rc, calls), (0, ["jellyfin", "usuniety"]))
+                self.assertEqual((sorted(st["czeka"]), fake.comments()), (["jellyfin", "usuniety"], []))
 
     def test_deploy_error_is_not_a_smoke_failure(self):
         self.state()
