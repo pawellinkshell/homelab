@@ -4,7 +4,7 @@ description: Media stack in CT 101 on `/mnt/crucial/media`.
 domain: personal-data
 code_refs: [.ai/modules/jellyfin/kod/**, .ai/modules/navidrome/kod/**, .ai/modules/beets/kod/**, .ai/modules/filebrowser/kod/**, .ai/modules/wymiana/kod/**, .ai/modules/ezviz-proxy/kod/**]
 docs: [.ai/modules/jellyfin/kod/README.md, .ai/modules/navidrome/kod/README.md, .ai/modules/beets/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-18T14:54:10Z}
+generated: {by: claude-code/homelab, at: 2026-12-31T18:05:35Z}
 stale_after: "2027-02-11"
 ---
 # Media: Jellyfin (films), Navidrome (music), beets (tagging)
@@ -26,7 +26,7 @@ Domain (tier 1, HOM-867): [personal-data](okf:domains/personal-data).
 ## Do
 1. Music: upload albums as a folder to `albumy/`, loose tracks/packs to `single/`; archives are unpacked by beets.
 2. Beets script change (`inbox-loop.sh`, `libnorm.py`, `enrich.py`, `recordings.py`, …): deploy with `ssh pve-op app-deploy beets` (`.ai/modules/beets/kod/manifest.json` restarts `beets` for changed scripts).
-3. Jellyfin/Navidrome/beets/FileBrowser: `ssh pve-op app-diff <stack>` then `app-deploy <stack>` (manifests; beets and FileBrowser since HOM-417; beets images rebuild via `"build"`; FileBrowser `data/config.yaml` stays by hand).
+3. Jellyfin/Navidrome/beets/FileBrowser: `ssh pve-op app-diff <stack>` then `python3 .ai/platform/services/smoke/kod/wdroz.py <stack>` (a bare `app-deploy` skips the database dump of Jellyfin and Navidrome, HOM-2156; manifests; beets and FileBrowser since HOM-417; beets images rebuild via `"build"`; FileBrowser `data/config.yaml` stays by hand).
 4. Before a bulk library change copy music and `library.db` to a new `cache/muzyka-przed-hom<N>`.
 
 ## Don't
