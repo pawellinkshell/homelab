@@ -1,0 +1,25 @@
+{
+ "claude-tokens": [
+  {
+   "unit": "modules/paperless",
+   "offer": "terminy",
+   "ct": "101",
+   "path": "/opt/paperless/sekrety/terminy",
+   "format": "Token Claude — Paperless"
+  },
+  {
+   "unit": "modules/poczta",
+   "offer": "odsiew",
+   "ct": "101",
+   "path": "/opt/poczta/sekrety/odsiew",
+   "format": "Token Claude — odsiew"
+  },
+  {
+   "unit": "modules/pytania",
+   "offer": "claude",
+   "ct": "101",
+   "path": "/opt/pytania/sekrety",
+   "format": "Token Claude — pytania"
+  }
+ ]
+}

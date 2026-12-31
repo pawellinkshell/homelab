@@ -242,6 +242,23 @@ class UnitTest(unittest.TestCase):
         for p in ("/.ai/platform/policies/", "/.ai/platform/decisions/"):
             self.assertIn(p + " @pawellinkshell", owners)
 
+    def test_policies_and_decisions_are_class_c_in_every_root(self):
+        # HOM-2154: _opis says it for the four roots; a folder sits at the root or at any level down to a unit
+        owners = (REPO / ".github/CODEOWNERS").read_text().splitlines()
+        for home in (".ai/infra", ".ai/infra/nodes", ".ai/infra/nodes/x",
+                     ".ai/platform", ".ai/platform/engine", ".ai/platform/engine/x",
+                     ".ai/domains", ".ai/domains/platform", ".ai/modules", ".ai/modules/x"):
+            for kind in ("policies", "decisions"):
+                for f in ("x.md", "index.md", "sub/x.md"):
+                    p = "%s/%s/%s" % (home, kind, f)
+                    self.assertEqual(am.classify(p), "C", p)
+                    self.assertEqual(am.file_reasons([mod(p)]), ["class C (owner only): " + p])
+                    self.assertTrue(any(l.endswith(" @pawellinkshell") and am.matches(l.split()[0], p)
+                                        for l in owners if l.startswith("/")), p)
+        # code keeps the class of its kod/, a card with such a name stays a card
+        self.assertEqual(am.classify(".ai/modules/firefly/kod/policies/x"), "B")
+        self.assertEqual(am.classify(".ai/domains/platform/policies.md"), "A")
+
     def test_module_code_keeps_deploy_class(self):
         # HOM-1117 T8.0a (D12): .ai/modules/<x>/kod/ is the new home of deploy/<x>/ and keeps its class
         names = kod_units() + ["nowy-stos"]

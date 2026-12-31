@@ -17,3 +17,5 @@ state:
     - /mnt/crucial/dokumenty/do-druku
   databases:
     - {service: filebrowser, kind: sqlite, dump: none, restore_tested: null}
+provides:
+  - {name: filebrowser, kind: url, port: 8090, health: /}
