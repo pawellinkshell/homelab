@@ -119,7 +119,7 @@ OFFERS = {  # kind: (required keys, optional keys) besides name and kind
 MOUNTED = ("folder", "file", "report")
 NEEDS = {  # kind: required keys besides name and kind; services and target: see _needs
     "url": {}, "folder": {"mode": MODE}, "file": {"schema": INT}, "report": {}, "secret": {}, "network": {}, "code": {},
-    "collection": {"of": _one_of(*(k for k in OFFERS if k not in ("network", "code")))},
+    "collection": {"of": _one_of("panel", *(k for k in OFFERS if k not in ("network", "code")))},
 }
 
 
@@ -804,6 +804,15 @@ def _named(units, unit, key):
     return {e["name"]: e for e in units.get(unit, {}).get(key, [])}
 
 
+def _all_of(units, unit, kind):
+    """What the unit adds to a collection of `kind` with `offers: all`; its `panel` counts as one offer (HOM-2178)."""
+    offers = _named(units, unit, "provides")
+    if kind != "panel":
+        return [e for _, e in sorted(offers.items()) if e["kind"] == kind]
+    panel = units[unit].get("panel")
+    return [{"name": kind, "kind": kind, "panel": panel, "address": offers.get(panel.get("offer"))}] if panel else []
+
+
 def _wirings(root, errors):
     """({writer: wiring.yaml data}, {module folder: domain}); the writer None is the root .ai/domains/wiring.yaml."""
     docs, parent = {}, {}
@@ -887,7 +896,10 @@ def _bindings(units, docs, parent, errors):
                 offers = place
             elif b.get("offers") == "all":
                 offers = [(u, e) for u in sorted(units) if writer is None or parent.get(u) == writer
-                          for _, e in sorted(_named(units, u, "provides").items()) if e["kind"] == need["of"]]
+                          for e in _all_of(units, u, need["of"])]
+            elif need.get("of") == "panel":
+                errors.append(f"{at}: a collection of panel takes only offers: all")
+                continue
             else:
                 rows = b["offers"] if kind == "collection" else [b["offer"]]
                 if not isinstance(rows, list) or not rows:
@@ -920,8 +932,13 @@ def _bindings(units, docs, parent, errors):
 
 def _resolve(root, unit, offer, errors, at):
     """What a consumer gets of an offer: an address, a path in the provider's CT or in the repo,
-    a job's texts or a network."""
+    a job's texts, a network or a panel with the address it leads to."""
     kind, ct = offer["kind"], _ct(root, unit)
+    if kind == "panel":
+        panel = {k: v for k, v in offer["panel"].items() if k != "offer"}
+        if "readme" in panel:
+            panel["readme"] = f"{unit}/{panel['readme']}"
+        return {**(_resolve(root, unit, offer["address"], errors, at) if offer["address"] else {}), **panel}
     if kind == "job":
         return {k: offer[k] for k in ("command", "schedule")}
     if kind == "code":
