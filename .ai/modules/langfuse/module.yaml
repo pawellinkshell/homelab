@@ -20,3 +20,5 @@ state:
   databases:
     - {service: postgres, kind: postgres, dump: none, restore_tested: null}
     - {service: clickhouse, kind: clickhouse, dump: none, restore_tested: null}
+provides:
+  - {name: langfuse, kind: url, port: 3000}

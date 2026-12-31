@@ -540,6 +540,8 @@ Tokeny usług CT 101 przenosi zadanie `tokeny-claude` w CT 103 (co 30 min, :14 i
 - Nieudany krok powtarza najwyżej 3 razy na dobę dla tej samej wartości (także zapis z restartem). Zmiana wpisu w sejfie albo następny dzień zaczyna liczenie od nowa.
 - Problem przychodzi na iPhone'a z nazwą usługi i wpisu; ten sam powtarza się raz na dobę. Wartości tokenu nie ma w dzienniku ani w powiadomieniu.
 
+Listę usług skrypt czyta z ofert modułów powiązanych z potrzebą `claude-tokens` ([`.ai/domains/wiring.yaml`](../../../../domains/wiring.yaml)): `format` to nazwa wpisu w sejfie, `path` folder z tokenem, a nazwa oferty to kontener. Nowa usługa to oferta, powiązanie, `python3 .ai/platform/engine/okf/kod/module_contracts.py --write` i wiersz w `test_tokeny_claude.py`; tego testu nie da się ominąć, bo lista decyduje, dokąd trafia token.
+
 Wynik: `journalctl -u ct103-zadanie@tokeny-claude -n 20` w CT 103.
 
 Skrypt `/root/claude-konto.sh pro|max` na pve należy do właściciela, nie ma go w repo, agent go nie uruchamia. Zmienia tylko pliki w CT 101, więc zadanie w ciągu 30 min przywraca wartość z sejfu. Konto usług zmieniaj we wpisach w sejfie.
