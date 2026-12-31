@@ -10,6 +10,13 @@ domain: personal-data
 modules: [beets, filebrowser, immich, immich-power-tools, jellyfin, navidrome, wymiana, zdrowie]
 bindings:
   - {need: navidrome/muzyka, offer: beets/biblioteka}
+exports:
+  - filebrowser/filebrowser
+  - immich/immich
+  - immich-power-tools/immich-power-tools
+  - jellyfin/jellyfin
+  - navidrome/navidrome
+  - zdrowie/grafana
 events:
   - name: media.film.uploaded
     context: media

@@ -4,7 +4,9 @@ Caddy, przez który agenci AI z CT 103 i CT 104 czytają Immich, Paperless, API 
 
 | Plik | Do czego |
 |---|---|
-| `Caddyfile` | porty 8200–8204, filtr metod, wstawianie danych logowania, log; 8205 sterowanie przeglądarką agentów, 8299 jej proxy (HOM-234); 8206 zmiany w HA (tylko CT 103, HOM-354) i jeden webhook HA powiadomień o PR-ach (`HA_WEBHOOK_PR`, HOM-1240); 8207 panel Homepage tylko do odczytu (HOM-554); 8208–8218 strony startowe 11 aplikacji bez danych logowania (fragment `podglad`, HOM-620) |
+| `Caddyfile` | porty 8200–8204, filtr metod, wstawianie danych logowania, log; 8205 sterowanie przeglądarką agentów, 8299 jej proxy (HOM-234); 8206 zmiany w HA (tylko CT 103, HOM-354) i jeden webhook HA powiadomień o PR-ach (`HA_WEBHOOK_PR`, HOM-1240); 8207 panel Homepage tylko do odczytu (HOM-554); 8208–8218 strony startowe 11 aplikacji bez danych logowania (fragment `podglad`, HOM-620); trasy `/zdrowie/<usługa>` i strony 8208–8218 wczytuje z dwóch plików niżej |
+| `zdrowie.caddy`, `strony.caddy` | wygenerowane trasy bez danych logowania; nie edytuje się ich ręcznie |
+| `trasy.py` | tworzy oba pliki z ofert modułów (`provides` w `module.yaml`), które wiąże `.ai/domains/wiring.yaml`; bez `--write` tylko porównuje |
 | `ha_admin.py` | kontener `ha-admin`: zmiany konfiguracji Home Assistant tylko z listy dozwolonych operacji (aliasy, nazwa i obszar encji, udostępnianie dla Assist, odczyt rejestrów i stanów; od HOM-357 włącz/wyłącz światło i „światło pomieszczenia”; od HOM-265 nowy obszar, obszar i nazwa urządzenia, panel „Dom”; od HOM-602 jedna stała automatyka `hom602_asus_listwa` włączająca listwę ASUS-a z webhooka i o 01:45, agent podaje tylko identyfikator webhooka; od HOM-20 ta sama operacja zapisuje też `hom020_asus_listwa_wylacz`: wyłączenie listwy z drugiego webhooka, odrzucane przez HA w oknie 01:40–05:00), WebSocket HA z tokenem administratora; log zmian `/var/log/bramka/ha-admin.log` (HOM-354) |
 | `ha-admin` | polecenie agentów (tylko CT 103, z kopii repo, nic się nie instaluje): wysyła jedną dozwoloną operację do `ha_admin.py` przez port 8206 |
 | `docker-compose.yml` | kontener `caddy` (tylko odczyt systemu plików, bez uprawnień) i `przegladarka` (Playwright MCP w sieci wewnętrznej bez wyjścia); porty na `192.168.51.25` |
@@ -164,7 +166,11 @@ Od [HOM-561](https://linear.app/pawel-linkshell-homelab/issue/HOM-561) strona pr
 - **Tailscale w CT 104**: CT 104 jest w tailnecie, a tam aplikacje mają własne węzły. Zapora PVE tego nie widzi; zamykają to reguły dostępu (ACL) w panelu Tailscale.
 - **Strony WWW** (nie API): Paperless, PVE i Home Assistant logują przeglądarkę własnym formularzem i ciasteczkiem sesji, a bramka ciasteczek nie przepuszcza. Przeglądarka agentów pokaże więc ich stronę logowania, a dane czyta się przez API. Tak samo Immich: aplikacja WWW sama sprawdza swoje ciasteczko logowania i bez niego przechodzi na `/auth/login`; klucza API bramki (`x-api-key`) nie używa. Test `immich strona` sprawdza więc stronę logowania Immicha („Login - Immich”), a zdjęcia i albumy agent czyta przez API (`/api/...`). Przepuszczanie ciasteczek sesji nie wchodzi w grę: sesja pozwala na zapis ([HOM-310](https://linear.app/pawel-linkshell-homelab/issue/HOM-310)).
 - **PBS na ASUSie** nie jest w bramce: ASUS działa tylko ok. 01:00–04:47. Dopiszemy go, gdy agent będzie potrzebował podglądu kopii (token z rolą `Audit`).
-- Kolejne usługi (Firefly, Homepage, Spliit) — dopisanie portu w `.ai/platform/engine/bramka/kod/Caddyfile`, testu w `.ai/platform/services/smoke/kod/smoke.py` i wiersza tutaj.
+- Kolejna usługa bez danych logowania w bramce:
+  1. Oferta `kind: url` z polem `health` w `module.yaml` usługi i jej nazwa w `exports` pliku `wiring.yaml` jej domeny. Nazwa oferty jest nazwą trasy `/zdrowie/<nazwa>`.
+  2. Wiersz w `.ai/domains/wiring.yaml`: powiązanie `platform/engine/bramka/health`, a dla strony startowej także `platform/engine/bramka/start-pages`. Stronę dopisz **na końcu** listy, bo porty idą po kolei od `8208`. Lista mieści 11 stron; przy dwunastej skrypt odmawia i podaje, gdzie podnieść zakres portów.
+  3. `python3 .ai/platform/engine/okf/kod/module_contracts.py --write`, potem `python3 .ai/platform/engine/bramka/kod/trasy.py --write`, adres w liście w `.ai/platform/engine/bramka/kod/test_trasy.py`, test w `.ai/platform/services/smoke/kod/smoke.py` i wiersz tutaj.
+- Kolejna usługa z danymi logowania w bramce: blok portu w `.ai/platform/engine/bramka/kod/Caddyfile`, test w `.ai/platform/services/smoke/kod/smoke.py` i wiersz tutaj.
 
 ### Wdrożenie
 

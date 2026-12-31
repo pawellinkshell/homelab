@@ -12,3 +12,5 @@ state:
     - /var/lib/docker/volumes/immich-power-tools_data
   shared: []
   databases: []
+provides:
+  - {name: immich-power-tools, kind: url, port: 8001}

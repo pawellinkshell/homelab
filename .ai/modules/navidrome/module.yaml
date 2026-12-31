@@ -20,3 +20,5 @@ state:
   shared: []
   databases:
     - {service: navidrome, kind: sqlite, dump: none, restore_tested: null}
+provides:
+  - {name: navidrome, kind: url, port: 4533, health: /ping}
