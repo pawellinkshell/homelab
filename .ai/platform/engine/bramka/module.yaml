@@ -1,3 +1,7 @@
 # Offers for units that run from the repo (HOM-2151). Fields: .ai/okf-format.md
 provides:
   - {name: ha-admin, kind: code, path: kod/ha-admin}
+# The routes of the gate that need no credential (HOM-2144); trasy.py turns them into kod/*.caddy.
+needs:
+  - {name: health, kind: collection, of: url}
+  - {name: start-pages, kind: collection, of: url}

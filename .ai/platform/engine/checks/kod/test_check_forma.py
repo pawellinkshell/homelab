@@ -214,6 +214,17 @@ class BodyLinesTests(unittest.TestCase):
         out = self.found([{"filename": ".ai/modules/poczta/kod/docker-compose.yml", "status": "modified"}])
         self.assertTrue(any("Wdrożenie:" in x for x in out), out)
 
+    def test_domain_code_and_wiring_need_the_line(self):  # HOM-2184 A1
+        for path in (".ai/domains/papers-and-money/kod/docker-compose.yml",
+                     ".ai/domains/_spiecie/poczta/wiring.env"):
+            files = [{"filename": path, "status": "modified"}]
+            out = self.found(files)
+            self.assertEqual(len(out), 1, (path, out))
+            self.assertIn("`Wdrożenie: …`", out[0])
+            self.assertEqual(self.found(files, "Wdrożenie: ssh pve-op app-deploy poczta"), [], path)
+        for path in (".ai/domains/papers-and-money/kod/README.md", ".ai/domains/papers-and-money/domena.yaml"):
+            self.assertEqual(self.found([{"filename": path, "status": "modified"}]), [], path)
+
     def test_a2_empty_line_fails(self):
         self.assertEqual(len(self.found(self.DEPLOY, "Wdrożenie:")), 1)
 

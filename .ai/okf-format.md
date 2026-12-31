@@ -281,9 +281,9 @@ A unit says in its own `module.yaml` what it offers (`provides`), what it needs 
 
 A `folder` offer, or the folder of a `report`, is never a whole `/opt/<stack>`: it holds `.env`.
 
-`needs[]` has `name` and `kind`: `url`, `folder` (+ `mode`), `file` (+ `schema`), `report`, `network`, `code`, `secret`, or `collection` (+ `of`: an offer kind except `network` and `code`; many offers of one kind). A need with `services` (compose services of the unit) is met in the container, a need without them in code that runs from the repo; `network` requires `services`, `code` forbids it. A mounted need (`folder`, `file`, `report`, a `collection` of these) has `services` and `target`, the container path, or neither.
+`needs[]` has `name` and `kind`: `url`, `folder` (+ `mode`), `file` (+ `schema`), `report`, `network`, `code`, `secret`, or `collection` (+ `of`: an offer kind except `network` and `code`, many offers of one kind; or `panel`, the `panel` entries of units). A need with `services` (compose services of the unit) is met in the container, a need without them in code that runs from the repo; `network` requires `services`, `code` forbids it. A mounted need (`folder`, `file`, `report`, a `collection` of these) has `services` and `target`, the container path, or neither.
 
-`panel`: `title`, `group`, `icon`, `view` (`admin`, `dom`), optional `offer` (an own `url` offer), `tailnet` and `readme` (a file of the unit). No generator reads it yet.
+`panel`: `title`, `group`, `icon`, `view` (`admin`, `dom`), optional `offer` (an own `url` offer), `tailnet` (the public name in the tailnet, one word) and `readme` (a file of the unit). A collection `of: panel` gathers these entries (HOM-2178).
 
 `render` (HOM-2151): files the unit draws itself from what it gets, for a format only it knows. It needs a non-empty `needs`.
 
@@ -298,7 +298,7 @@ render: {script: kod/render.py, files: [services.yaml, dom/services.yaml]}
 **Bindings.** `wiring.yaml` has a list `bindings` of `{need, offer}`, `{need, offers: [...]}` or `{need, offers: all}` for a collection, and `{need, secret}`.
 
 - In `.ai/domains/<d>/wiring.yaml` a name is `<module>/<name>` of a module in `modules:`. `exports` lists the offers other domains may use.
-- In `.ai/domains/wiring.yaml` a name is `<unit path below .ai>/<name>` (`infra/compute/socket/read`). It holds what no single domain can bind: bindings between different domains, and every binding where the need or the offer belongs to a unit outside the domains, its secrets too. A row that fits in one domain is an error, and an offer of a module in a domain must be in that domain's `exports`; `offers: all` is free of both rules.
+- In `.ai/domains/wiring.yaml` a name is `<unit path below .ai>/<name>` (`infra/compute/socket/read`). It holds what no single domain can bind: bindings between different domains, and every binding where the need or the offer belongs to a unit outside the domains, its secrets too. A row that fits in one domain is an error, and an offer of a module in a domain must be in that domain's `exports`; `offers: all` is free of both rules. A collection `of: panel` takes only `offers: all`: in the root every unit with a `panel`, in a domain only its modules.
 - `secret` is a place, never a value: `{env: NAME}` in the `.env` of the stack for a need with `services`, `{file, key}` otherwise. The validator never prints the value of `secret`, nor the text of a file that does not parse; it does print other wrong fields and unknown keys.
 - Errors include: an unknown kind, a binding without a matching need or offer, a binding outside the common parent, a need bound twice or not at all, a need with `services` for a folder, file, report or network from another CT (a mount and a docker network stay in one CT), a `url` offer without `host` in a CT that `CT_IP` does not know.
 
@@ -309,7 +309,7 @@ render: {script: kod/render.py, files: [services.yaml, dom/services.yaml]}
 | `docker-compose.override.yml` | needs with `services`: `POTRZEBA_<NAME>_URL`, `POTRZEBA_<NAME>_TOKEN` (`${VAR:?…}` from `.env`), mounts, networks |
 | `env.example` | names of the `.env` variables the override reads (no leading dot: pve-op refuses hidden files) |
 | `potrzeby.json` | needs without `services`: address, path with the provider's `ct` (any CT; the code reaches it itself), a `code` path without `ct`, a secret as its `file` and `key`; each entry has its `kind` |
-| `katalog.json` | each collection: a list of `{unit, offer, ...}`, a path with the provider's `ct`; a mounted one has no `ct` and lies in `<target>/<unit>-<offer>` (`<unit>` = folder name of the provider) |
+| `katalog.json` | each collection: a list of `{unit, offer, ...}`, a path with the provider's `ct`; a mounted one has no `ct` and lies in `<target>/<unit>-<offer>` (`<unit>` = folder name of the provider). A `panel` row has `offer: panel`, the fields of `panel` with `readme` as a path in the repo, and in place of its `offer` that offer's `url`, `health` and `tailnet` (the panel's own `tailnet` wins) |
 | each of `render.files` | what the unit's own script printed for it |
 
 Never edit them by hand. Once all contracts and bindings are valid, the script without `--write` reports a difference (a rendered file changed by hand too) and every file it neither generates nor finds in `render.files`; `--write` removes such a file. `_spiecie` and `wiring.yaml` next to the domain folders are no domains: a domain is a folder with `domena.yaml`.

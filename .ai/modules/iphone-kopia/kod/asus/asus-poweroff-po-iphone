@@ -1,6 +1,6 @@
 #!/bin/bash
 # Forced command of Lenovo's power-off key on the ASUS (HOM-120), instead of the bare
-# `systemctl poweroff --no-block` (.ai/platform/services/nightly-backup/kod/pbs-poweroff, .ai/infra/nodes/asus/kod/README.md).
+# `systemctl poweroff --no-block`.
 # Lenovo powers the ASUS off when its own chain ends (~04:47); the iPhone backup on the ASUS
 # may still run then. If iphone-kopia-noc.service is active, or a manual iphone-kopia /
 # idevicebackup2 runs in CT 201 (its processes are visible from the host, HOM-1980), a transient

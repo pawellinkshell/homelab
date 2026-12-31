@@ -27,3 +27,8 @@ state:
     - {service: hoststats, kind: sqlite, dump: none, restore_tested: null}
     - {service: beszel, kind: sqlite, dump: none, restore_tested: null}
     - {service: gatus, kind: sqlite, dump: none, restore_tested: null}
+provides:
+  - {name: homepage, kind: url, port: 3000, health: /}
+  - {name: hoststats, kind: url, port: 8080, health: /api/summary}
+  - {name: beszel, kind: url, port: 8160, health: /api/health}
+  - {name: gatus, kind: url, port: 8170, health: /health}
