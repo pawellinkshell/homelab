@@ -24,7 +24,7 @@ Poza repo, w `/opt/gniazdo-101`: `beszel-agent.env` (600, publiczny klucz huba, 
 
 Kolejność między CT: 110, potem 109, potem 101. Polecenia `ssh pve-op` uruchamia agent.
 
-1. `ssh pve-op self-update-diff`, potem `ssh pve-op self-update` (nowy wpis `[apps]`), potem `ssh pve-op mkdir-app 101 gniazdo-101`. `ssh pve-op snapshot 101 przed-gniazdo`.
+1. `ssh pve-op self-update-diff`, potem `ssh pve-op self-update` (nowy wpis `[apps]`), potem `ssh pve-op mkdir-app 101 gniazdo-101`. CT 101 nie obsługuje migawek (montuje `/mnt/crucial`), więc drogą powrotu są stare pliki w `/opt/metryki` i sekcja „Wycofanie”.
 2. Przygotuj PR klientów CT 101 (`metryki`): zatwierdzony i z zielonym CI, żeby scalić go zaraz po kroku 4. Wdrożenie `metryki` pomiędzy krokami przywraca starego agenta i kończy się konfliktem o port 45876.
 3. **Właściciel**, powłoka roota na `pve` (kopiuje, nie przenosi: stare pliki są potrzebne do wycofania; wartość klucza nie pojawia się na ekranie). Ostatnia linia usuwa starego agenta: trzyma port 45876, więc nowy by nie wstał. Od tej chwili do kroku 4 wykres CT 101 w Beszelu ma przerwę.
 
