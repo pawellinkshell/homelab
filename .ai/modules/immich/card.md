@@ -3,7 +3,7 @@ type: Module
 description: Module immich - the photo and video library (Immich server, machine learning, Valkey, Postgres, Power Tools) in CT 101, context media of personal-data; storage, access, OIDC, duplicates.
 code_refs: [.ai/modules/immich/kod/**]
 docs: [.ai/modules/immich/kod/README.md, .ai/infra/nodes/network/kod/README.md, .ai/platform/standards/updates/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-30T23:12:52Z}
+generated: {by: claude-code/homelab, at: 2026-12-31T09:58:33Z}
 stale_after: "2027-03-04"
 ---
 # Module: immich
@@ -22,7 +22,7 @@ Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `med
 - Events: emits `media.duplicates.measured` (the report) and the proposed `media.photo.uploaded`; who reads them: `wiring.yaml` of [the domain](okf:domains/personal-data). [`.ai/domains/personal-data/wiring.yaml`]
 - Secrets: `/opt/immich/.env` (root, 600) with `DB_PASSWORD` and the DB and path settings (names in `.env.example`), and `power-tools.env` (600; the host file was never read, its names are unknown). Standard: [secrets](okf:platform/standards/secrets). [`.ai/modules/immich/kod/manifest.json` description; `generated.md`]
 - Backup: the library `/mnt/crucial/immich` goes to PBS group `host/immich-library-auto` after the nightly vzdump (keep daily 14, weekly 8, monthly 12); `/opt/immich` and the volumes are in vzdump of CT 101 (whether the Power Tools volume holds a database was never checked); offsite restic copy of `/mnt/crucial/immich` without `thumbs` and `encoded-video`. Standard: [backup](okf:platform/standards/backup). [`.ai/platform/services/nightly-backup/kod/README.md`; `.ai/okf/backup.md`]
-- Monitoring: Gatus „Immich” on `http://192.168.51.12:2283`; Homepage tile „Immich” in group „Zdjęcia, filmy i muzyka” (missing from `generated.md`, HOM-955); smoke `immich` = ping through the gate health path plus a known asset (thumbnail and original) through `:8201` and all containers up; Power Tools has its own Gatus check and tile „Immich Power Tools”. [Gatus config of the start panel; the start panel's services.yaml; `.ai/platform/services/smoke/kod/smoke.py`]
+- Monitoring: Gatus „Immich” on `http://192.168.51.12:2283`; Homepage tile „Immich” in group „Zdjęcia, filmy i muzyka”; smoke `immich` = ping through the gate health path plus a known asset (thumbnail and original) through `:8201` and all containers up; Power Tools has its own Gatus check and tile „Immich Power Tools”. [Gatus config of the start panel; the start panel's services.yaml; `.ai/platform/services/smoke/kod/smoke.py`]
 - Updates: Renovate opens image PRs, but immich is in renowacja `RECZNE`, not `AUTO`: Immich migrates Postgres on start and `app-rollback` restores only compose files. Procedure: [version-upgrade](@/skills/version-upgrade/SKILL.md). [`.ai/platform/services/smoke/kod/renowacja.py` `RECZNE`; `.ai/okf/updates-deploy.md`]
 - iPhone backup off home (HOM-121, verified 2026-11-15): Tailscale On Demand plus the `pve` subnet route reach the LAN URL; in the app's „Opcje kopii zapasowej” photos go over cellular, videos do not (owner choice). Uploads stuck off home: check the cellular toggle first. [`.ai/modules/immich/card.md` Facts]
 
