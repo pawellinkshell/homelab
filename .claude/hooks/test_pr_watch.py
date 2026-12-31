@@ -116,7 +116,7 @@ class ProcessTest(unittest.TestCase):
         self.calls = os.path.join(self.tmp, "handoff.calls")
         gh = os.path.join(self.tmp, "gh")
         with open(gh, "w") as f:
-            f.write("#!/bin/sh\ncase \"$*\" in *merged*) echo '[{\"number\":9,\"title\":\"Docs\"}]';;"
+            f.write("#!/bin/sh\necho \"$*\" >> " + gh + ".calls\ncase \"$*\" in *merged*) echo '[{\"number\":9,\"title\":\"Docs\"}]';;"
                     " *) cat %s;; esac\n" % self.gh_out)
         handoff = os.path.join(self.tmp, "handoff")
         with open(handoff, "w") as f:
@@ -127,10 +127,11 @@ class ProcessTest(unittest.TestCase):
         self.env.update(HOME=self.tmp, PR_WATCH_DIR=self.dir, PR_WATCH_REPO=self.repo, PR_WATCH_GH=gh,
                         PR_WATCH_HANDOFF=handoff, PR_WATCH_NO_SCAN="1")
 
-    def prs(self, mergeable, branch="b1"):
+    def prs(self, mergeable, branch="b1", labels=()):
         with open(self.gh_out, "w") as f:
             json.dump([{"number": 7, "title": "Feature (HOM-197)", "headRefName": branch,
-                        "mergeable": mergeable, "author": {"login": "me"}}], f)
+                        "mergeable": mergeable, "author": {"login": "me"},
+                        "labels": [{"name": n} for n in labels]}], f)
 
     def scan(self, **env):
         r = subprocess.run([sys.executable, HOOK, "scan"], env=dict(self.env, **env), capture_output=True,
@@ -189,6 +190,41 @@ class ProcessTest(unittest.TestCase):
         self.assertIn("--model sonnet --issue HOM-197 --domain conflict Resolve the merge conflict in PR #7", lines[-1])
         # HOM-1884 A1: the form check gates the push itself, not only the run before the last commit
         self.assertIn("`python3 .ai/platform/engine/checks/kod/check_forma.py commits && git push`", lines[-1])
+
+    def test_held_conflict_is_not_handed_off(self):
+        # HOM-2207 A1: given a conflicting PR labelled `hold`, when the scan runs, no session starts
+        self.prs("CONFLICTING", labels=["klasa:B", "hold"])
+        self.scan()
+        self.assertFalse(os.path.exists(self.calls))
+        with open(os.path.join(self.tmp, "gh.calls")) as f:
+            self.assertIn("labels", f.read())  # the query really asks for them
+        self.prs("CONFLICTING", labels=["klasa:B"])
+        path = os.path.join(self.dir, "state.json")
+        st = pw.read_json(path, {})
+        st["listed"] = 0
+        pw.write_json(path, st)
+        self.scan()  # label removed: the same main is handed off
+        self.assertTrue(os.path.exists(self.calls))
+
+    def test_hold_added_after_the_listing_stops_the_retry(self):
+        # HOM-2207 A1: the retry of a refused handoff must read the labels again, not the cached list
+        self.prs("CONFLICTING")
+        st = self.scan(HANDOFF_RC="6")
+        st["handoffs"]["7"]["ts"] -= pw.RETRY_MIN * 60 + 1
+        pw.write_json(os.path.join(self.dir, "state.json"), st)
+        self.prs("CONFLICTING", labels=["hold"])
+        self.scan()
+        with open(self.calls) as f:
+            self.assertEqual(len(f.readlines()), 1)
+
+    def test_conflict_prompt_forbids_a_merge_ask_without_review(self):
+        # HOM-2207 A2: the conflict session leaves no merge ask without a PASS of the current head
+        self.prs("CONFLICTING")
+        self.scan()
+        with open(self.calls) as f:
+            prompt = f.read()
+        self.assertIn("Leave no „Dla właściciela” merge ask", prompt)
+        self.assertIn("unless „Orca review” is PASS on the PR's current head SHA", prompt)
 
     def test_red_ci_note_reaches_the_session_once(self):
         self.prs("MERGEABLE")
