@@ -39,8 +39,8 @@ only logs changes):
                                         then compose build of the services the changed files
                                         name in "build", up -d and a state check; the files of
                                         .ai/domains/_spiecie/<stack>/ go to the same place (HOM-2146),
-                                        and one it installed that is gone from the repo is removed
-                                        when nobody changed it since (HOM-2149)
+                                        and a file it installed that left the repo or the manifest is
+                                        removed when nobody changed it since (HOM-2149, HOM-2180)
   app-rollback <stack>                  put back the files of the last app-deploy (max 24 h old,
                                         files unchanged since), then build as the deploy did,
                                         compose up -d and a state check
