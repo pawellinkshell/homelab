@@ -161,9 +161,11 @@ class Autofix(unittest.TestCase):
 
         def fake(args):
             asked.append(args)
-            raise RuntimeError("stop after the open PR list") if "open" in args else None
+            if "open" in args:
+                raise RuntimeError("stop after the open PR list")
+            return []
         fake_git = unittest.mock.Mock(return_value=unittest.mock.Mock(stdout=MAIN + "\tx\n"))
-        with unittest.mock.patch.object(pp, "gh_json", side_effect=lambda a: fake(a) or []), \
+        with unittest.mock.patch.object(pp, "gh_json", side_effect=fake), \
                 unittest.mock.patch.object(pp, "git", fake_git), \
                 unittest.mock.patch.object(pp, "load_pr_watch", side_effect=RuntimeError), \
                 unittest.mock.patch.object(pp, "log"):
