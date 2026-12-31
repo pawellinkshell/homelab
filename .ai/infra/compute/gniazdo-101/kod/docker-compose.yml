@@ -1,4 +1,4 @@
-# Docker socket of CT 101 (HOM-2144): mounts /var/run/docker.sock for others; until HOM-2160 `metryki` still does too.
+# Docker socket of CT 101 (HOM-2144): the only stack of this CT that mounts /var/run/docker.sock for others.
 # One read-only proxy (POST off) and one internal network per client, so clients never see each other and
 # /containers/<id>/json (Env with secrets) stays off the LAN. CT 101: /opt/gniazdo-101. Docs: README.md.
 services:

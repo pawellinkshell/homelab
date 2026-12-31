@@ -60,4 +60,6 @@ bindings:
       - modules/poczta/odsiew
       - modules/pytania/claude
   - {need: modules/homepage/agent-beszela, offer: infra/compute/gniazdo-109/agent-beszela}
+  - {need: modules/metryki/odczyt-systemu, offer: infra/compute/gniazdo-101/odczyt-systemu}
+  - {need: modules/metryki/odczyt-obrazow, offer: infra/compute/gniazdo-101/odczyt-obrazow}
   - {need: modules/wud-krytyczne/odczyt-obrazow, offer: infra/compute/gniazdo-109/odczyt-obrazow}
