@@ -720,9 +720,9 @@ class Pass(unittest.TestCase):
         self.assertEqual((calls, st["czeka"]), (["jellyfin"], {}))
 
     def removed_stack(self, main):
-        """One pass with a queued `usuniety` and `jellyfin`; `main`: the tree GitHub returns."""
+        """One pass with queued `homepage` (gone from main) and `jellyfin`; `main`: the tree GitHub returns."""
         self.state(czeka={s: {"prs": [n], "commits": [f"c{n}"], "files": [f"deploy/{s}/docker-compose.yml"],
-                              "renovate": False, "inne": True} for s, n in (("jellyfin", 30), ("usuniety", 31))})
+                              "renovate": False, "inne": True} for s, n in (("jellyfin", 30), ("homepage", 31))})
         return self.go([commit("old", "")], {}, wdroz=(3, "denied"), main=main)
 
     def test_stack_removed_from_main_leaves_the_queue(self):  # HOM-2203 A1
@@ -732,15 +732,15 @@ class Pass(unittest.TestCase):
         (pr, body), = fake.comments()
         self.assertEqual(pr, "31")
         self.assertIn("nie ma już w `main`", body)
-        self.assertEqual(wdrozenie.verdict(body)[0], "usuniety")
+        self.assertEqual(wdrozenie.verdict(body)[0], "homepage")
 
     def test_unread_main_never_empties_the_queue(self):  # HOM-2203
         for main in (r.Fail("gh down"), subprocess.TimeoutExpired("gh", 120), ValueError("bad JSON"), {"message": "x"},
                      [], tree([]), tree(["README.md"]), tree(["deploy/jellyfin/x"], truncated=True)):
             with self.subTest(main=main):
                 rc, calls, fake, st = self.removed_stack(main)
-                self.assertEqual((rc, calls), (0, ["jellyfin", "usuniety"]))
-                self.assertEqual((sorted(st["czeka"]), fake.comments()), (["jellyfin", "usuniety"], []))
+                self.assertEqual((rc, calls), (0, ["homepage", "jellyfin"]))
+                self.assertEqual((sorted(st["czeka"]), fake.comments()), (["homepage", "jellyfin"], []))
 
     def test_deploy_error_is_not_a_smoke_failure(self):
         self.state()
