@@ -59,6 +59,7 @@ bindings:
       - modules/paperless/terminy
       - modules/poczta/odsiew
       - modules/pytania/claude
+  - {need: platform/services/vaultwarden/sonda-zdrowia, offer: modules/homepage/sondy}
   - {need: modules/homepage/agent-beszela, offer: infra/compute/gniazdo-109/agent-beszela}
   - {need: modules/metryki/odczyt-systemu, offer: infra/compute/gniazdo-101/odczyt-systemu}
   - {need: modules/metryki/odczyt-obrazow, offer: infra/compute/gniazdo-101/odczyt-obrazow}
