@@ -46,7 +46,9 @@ class FakeClient:
 
 
 def run_with(pages, check):
-    with mock.patch.object(e2e, "client", return_value=FakeClient(pages)):
+    # a page that never gets its content is still asked again, for 0.05 s instead of RENDER_WAIT
+    with mock.patch.object(e2e, "client", return_value=FakeClient(pages)), \
+            mock.patch.object(e2e, "RENDER_WAIT", 0.05), mock.patch.object(e2e.time, "sleep"):
         return check()
 
 

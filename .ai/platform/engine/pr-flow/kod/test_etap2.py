@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests for .ai/platform/engine/pr-flow/kod/etap2: one stage-2 result per PR head SHA (HOM-800)."""
 import contextlib
+import functools
 import importlib.machinery
 import importlib.util
 import io
@@ -45,6 +46,8 @@ REAL_POLICY_AT = et.policy_at
 _HOME = HERE.parents[4] / et.PVE_OP_HOME
 _POLICY = tuple((_HOME / n).read_bytes() for n in ("policy.toml", "pve-op"))
 POLICY_STUBS = [mock.patch.object(et, name, return_value=_POLICY) for name in ("policy_source", "policy_at")]
+# every plan() parses the whole pve-op program again; the same bytes give the same answer
+POLICY_STUBS.append(mock.patch.object(et, "parse_ops", functools.lru_cache(maxsize=None)(et.parse_ops)))
 
 
 def setUpModule():
