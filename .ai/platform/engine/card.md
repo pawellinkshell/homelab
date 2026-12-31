@@ -4,7 +4,7 @@ description: Root of the agent engine in the platform tier - which part runs, ga
 domain: agent-factory
 code_refs: []
 docs: [.ai/platform/standards/handoff/README.md, .ai/platform/engine/claude-gate/kod/README.md, .ai/platform/engine/jev/kod/README.md, .ai/platform/standards/secrets/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-24T20:14:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-31T11:49:20Z}
 stale_after: "2027-03-04"
 ---
 # Engine (agent factory)
@@ -32,6 +32,7 @@ Part of [platform](../card.md) (tier 0), id `okf:platform/engine`. A pointer and
   - [ledger](ledger/card.md): scripts of the factory event ledger.
   - [okf](okf/card.md): scripts that generate and check the cards, service facts and `module.yaml` contracts.
   - [langfuse](langfuse/card.md): scripts that send agent work to Langfuse and read it back.
+  - [linear](linear/card.md): the work tracker Linear: client, limit, automatic archiving (`ct103-zadanie linear`), skills.
   - [triaz](triaz/card.md): read-only Linear triage (workflow `linear-triaz`).
   - [codex](codex/card.md): laptop rules of Codex: managed requirements and the SSH guard.
   - [higiena](higiena/card.md): repo hygiene scan and post-merge audit (`ct103-zadanie higiena`).
