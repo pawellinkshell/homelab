@@ -74,7 +74,7 @@ Jeśli w aplikacji EZVIZ włączysz „Szyfrowanie obrazu”, ustaw `EZVIZ_DECRY
 
 ## Test (2026-11-09)
 
-Wpisy o RTSP z LAN i o kamerze w HA opisują stan sprzed [HOM-1422](https://linear.app/pawel-linkshell-homelab/issue/HOM-1422); kamerę w HA usunięto 2026-12-10 ([HOM-1425](https://linear.app/pawel-linkshell-homelab/issue/HOM-1425)). Od [HOM-1940](https://linear.app/pawel-linkshell-homelab/issue/HOM-1940) port `1984` odmawia połączenia z sieci domowej; `401` i `404` odtwarzacza sprawdzisz z CT 109.
+Wpisy o RTSP z LAN i o kamerze w HA opisują stan sprzed [HOM-1422](https://linear.app/pawel-linkshell-homelab/issue/HOM-1422); kamerę w HA usunięto 2026-12-10 ([HOM-1425](https://linear.app/pawel-linkshell-homelab/issue/HOM-1425)). Od [HOM-1940](https://linear.app/pawel-linkshell-homelab/issue/HOM-1940) port `1984` odmawia połączenia z sieci domowej; `401` odtwarzacza sprawdzisz z CT 109, a `404` (z hasłem) z CT 101, gdzie leży `.env`.
 
 - Proxy bez deszyfrowania: 180 klatek w 12 s, bez błędów dekodowania, na klatce widać korytarz z datą i godziną.
 - RTSP z `192.168.51.12:8554` (jak HA): HEVC 1920×1080, 150 klatek w 10 s, dźwięk AAC. Bez hasła lub ze złym hasłem: `401`.

@@ -16,7 +16,8 @@ Unit of work: the `go2rtc` service in `.ai/modules/ezviz-proxy/kod/docker-compos
 2. After the deploy, from CT 103:
    - `curl -m 5 http://192.168.51.12:1984/` → connection refused: the CT 101 firewall lets only `.24`, `.25`, `.26` in (HOM-1940).
    - the same URL from CT 109 (`ssh krytyczne`, `.26`), without auth and with a wrong password → `401`. [README „Test”]
-3. From CT 109, with the player password (owner, or read from `.env` without printing it): `/api`, `/api/streams`, `/api/config`, `/api/frame.jpeg`, `/api/exit`, `/api/log` and `?src=exec:…` → `404`. [README „Test”, „Ograniczenia”]
+3. From CT 101 (`ssh docker`), where `.env` lives and the firewall (LAN ingress only) does not apply, with the player password: `/api`, `/api/streams`, `/api/config`, `/api/frame.jpeg`, `/api/exit`, `/api/log` and `?src=exec:…` → `404`. Pass the password on stdin, never in argv or output: [README „Test”, „Ograniczenia”]
+   `sed -n 's/^GO2RTC_WEB_PASSWORD=/user = "wizjer:/p' /opt/ezviz-proxy/.env | sed 's/$/"/' | curl -s -m 5 -K - -o /dev/null -w '%{http_code}\n' http://192.168.51.12:1984/api`
 4. TCP connect to `192.168.51.12:8554` from CT 103 → connection refused (a plain connect; never request the stream, it wakes the doorbell). [`go2rtc.yaml` `rtsp.listen`]
 5. Any other answer: roll back (`app-rollback ezviz-proxy` within 24 h) and open an issue; never widen `allow_paths`.
 
