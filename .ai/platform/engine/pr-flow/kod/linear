@@ -74,6 +74,10 @@ class Fail(Exception):
         self.code = code
 
 
+class LimitRefusal(Fail):
+    """Linear refused a new issue for the plan limit; nothing was created."""
+
+
 def _token():
     try:
         with open(TOKEN_FILE) as f:
@@ -473,6 +477,7 @@ def cmd_label_create(a):
 
 # the standing issue (HOM-2195) that keeps the content of refused issues; the job of HOM-2192 creates them later
 _PARKING_KEY = "linear-odlozone-zgloszenia"
+_PARKED = "Odłożone, bo Linear odmówił"
 _LIMIT_REFUSAL = re.compile(r"(issue|usage) limit", re.I)
 _CREATE_ARGS = ("title", "label", "project", "state", "assignee", "parent", "priority", "due",
                 "blocks", "blocked_by", "related", "duplicate_of", "link", "key")
@@ -487,7 +492,7 @@ def _park(a, description, refusal):
     if not a.key:
         digest = hashlib.sha256(json.dumps(args, sort_keys=True).encode()).hexdigest()
         args["key"] = "odlozone-" + digest[:16]
-    body = (f"Odłożone, bo Linear odmówił nowego zadania: **{a.title}**\n\n"
+    body = (f"{_PARKED} nowego zadania: **{a.title}**\n\n"
             f"```json\n{json.dumps(args, ensure_ascii=False, indent=1)}\n```")
     try:
         found = _existing_issue(_key_marker(_PARKING_KEY))
@@ -504,15 +509,31 @@ def cmd_create(a):
     key marker and the issue is created only if no team issue carries that marker yet; a hit
     prints the existing `IDENT URL` (exit 0). Exit 5: search failed, nothing written. Exit 7: refused for
     the plan limit, content kept (_park)."""
+    description = a.description = _text(a.description, a.file)
+    a.file = None
+    try:
+        print(_create(a))
+    except LimitRefusal as e:
+        _park(a, description, e)
+
+
+def _create(a):
+    """`IDENT URL` of the new issue, or of the one that has the key already."""
     inp = {"teamId": team()["id"], "title": a.title}
-    desc = given = _text(a.description, a.file)
+    desc = a.description
     if a.key:
         marker = _check_key(a.key)
         found = _existing_issue(marker)
         if found:
             print(f"linear: issue with key {a.key} already exists, not writing", file=sys.stderr)
-            print(found)
-            return
+            # a run that broke after the creation left it without them; Linear keeps one of each, so repeat them,
+            # but not on an archived issue, which takes no writes
+            ident = found.split()[0]
+            if any(getattr(a, k) for k in ("blocks", "blocked_by", "related", "duplicate_of", "link")) and not gql(
+                    "query($id: String!) { issue(id: $id) { id archivedAt } }", {"id": ident})["issue"].get("archivedAt"):
+                _relations(a, ident)
+                _links(a, ident)
+            return found
         desc = ((desc or "").rstrip("\n") + "\n\n" + marker).lstrip("\n")
     if desc:
         inp["description"] = desc
@@ -530,13 +551,13 @@ def cmd_create(a):
         i = gql(q, {"i": inp})["issueCreate"]["issue"]
     except Fail as e:
         if _LIMIT_REFUSAL.search(str(e)):
-            _park(a, given, e)
+            raise LimitRefusal(e.code, str(e))
         if a.key and e.code == 3:
             raise Fail(3, f"{e}; result unknown: rerun with the same --key, it creates only if missing")
         raise
     _relations(a, i["identifier"])
     _links(a, i["identifier"])
-    print(f'{i["identifier"]} {i["url"]}')
+    return f'{i["identifier"]} {i["url"]}'
 
 
 def cmd_update(a):

@@ -70,6 +70,9 @@ TYPES = {
     "planning.task.paths_computed": (None, "affected-paths computed the paths and merge class of "
                                      "an issue before a start (data: class, paths); written by "
                                      ".ai/platform/engine/pr-flow/kod/affected-paths --log"),
+    "planning.tracker.tidied": (None, "one run of the scheduled Linear tidy-up, failed ones too (data: ok, archived, "
+                                "released, kept, held, active, open, created, errors, alarm); written by "
+                                ".ai/platform/engine/linear/kod/porzadek"),
     "RUN_STARTED": ("running", "handoff started a background session for the issue"),
     "CHECK_PASSED": (None, "an oracle of the Verifiability Matrix passed (data: oracle, kind; HOM-394)"),
     "CHECK_FAILED": ("check-failed", "an oracle of the Verifiability Matrix failed (data: oracle, kind, failed)"),

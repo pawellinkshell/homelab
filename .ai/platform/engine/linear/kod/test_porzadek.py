@@ -188,6 +188,12 @@ class ReplayTest(Case):
         self.assertEqual((self.api.created, len(self.api.writes)), ([], 1))
         self.assertTrue(self.parked()[0].startswith("Założone jako HOM-7 "))
 
+    def test_an_archived_issue_with_the_key_gets_no_writes(self):  # A6
+        self.api.add(7, description="D\n\n`agent-key: k1`", archived=True)
+        self.park(title="Nowe", related=["HOM-5"], key="k1")
+        self.run_job()
+        self.assertEqual((self.api.created, self.api.writes), ([], []))
+
     def test_a_limit_that_still_holds_keeps_the_comments_and_alarms(self):  # A6
         self.park(title="Nowe", key="k1")
         self.park(title="Drugie", key="k2")

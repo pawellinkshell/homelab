@@ -157,9 +157,10 @@ def closed_at(issue):
     return max(times) if times else None
 
 
-def keep_reasons(client, issue, grace_h, work):
+def keep_reasons(client, issue, grace_h, work, released):
     """Why this closed issue stays, its sub-issues aside; empty = archive it.
-    A list that was not read to the end keeps the issue."""
+    A list that was not read to the end keeps the issue. `released` collects the identifiers whose owner ask
+    ended only because the label was taken off."""
     reasons = []
     if any(lb["name"] == OWNER_LABEL for lb in issue["labels"]["nodes"]):
         reasons.append(f"label {OWNER_LABEL}")
@@ -176,8 +177,11 @@ def keep_reasons(client, issue, grace_h, work):
     comments = list(_all_comments(client, issue))
     asks = [_time(c["createdAt"]) for c in comments if c["body"].lstrip().startswith(OWNER_ASK)]
     asks = [t for t in asks if t > closed]
-    if asks and not any(t > max(asks) for t in _label_removed_at(client, issue["id"])):
-        reasons.append("owner ask after the close")
+    if asks:
+        if any(t > max(asks) for t in _label_removed_at(client, issue["id"])):
+            released.add(issue["identifier"])
+        else:
+            reasons.append("owner ask after the close")
     last = max([closed, *(_time(c["createdAt"]) for c in comments)])
     if now() - last < datetime.timedelta(hours=grace_h):
         reasons.append(f"grace: closed or commented < {grace_h} h ago")
@@ -227,7 +231,9 @@ class Pass:
         self.closed = closed_issues(client)
         # read after the list: an issue closed in between is open in the list, so not in it at all
         self.tree = tree_of(client)
-        self.keep = {i["id"]: r for i in self.closed for r in [keep_reasons(client, i, grace_h, self.work)] if r}
+        self.released = set()
+        self.keep = {i["id"]: r for i in self.closed
+                     for r in [keep_reasons(client, i, grace_h, self.work, self.released)] if r}
         order = sorted(self.closed, key=lambda i: (
             -_depth(self.tree, i["id"]), str(closed_at(i)), number(i["identifier"])))
         self.todo, ok = [], set()
@@ -256,17 +262,18 @@ class Pass:
         children = [c["identifier"] for c in fresh["children"]["nodes"]]
         if children:  # archived ones are not returned
             return [f"open sub-issues: {','.join(children)}"]
-        reasons = keep_reasons(self.client, fresh, self.grace_h, self.work)
+        reasons = keep_reasons(self.client, fresh, self.grace_h, self.work, self.released)
         if not reasons and (not fresh.get("updatedAt") or fresh["updatedAt"] != listed.get("updatedAt")):
             reasons = ["changed after the read"]
         return reasons
 
-    def apply(self):
+    def apply(self, limit=None):
         """issueArchive (reversible) one by one, sub-issues before their parents, each right after a fresh
         read (HOM-1045). A refusal goes on; an API error stops, its result is unknown. What Linear archived is
         read back and printed either way; a rerun takes only what is left."""
         Fail = self.client.Fail
-        batch, rest = self.todo[:MAX_PER_RUN], self.todo[MAX_PER_RUN:]
+        limit = MAX_PER_RUN if limit is None else limit
+        batch, rest = self.todo[:limit], self.todo[limit:]
         done, refused, error, tried = 0, [], None, []
         for issue in batch:
             try:
