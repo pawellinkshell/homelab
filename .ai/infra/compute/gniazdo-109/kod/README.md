@@ -1,6 +1,6 @@
 # `gniazdo-109` — gniazdo Dockera CT 109
 
-Stos platformy w CT 109 `krytyczne` (`192.168.51.26`), katalog `/opt/gniazdo-109` ([HOM-2144](https://linear.app/pawel-linkshell-homelab/issue/HOM-2144)). Docelowo tylko on montuje `/var/run/docker.sock` dla innych kontenerów tego CT; do przejścia klientów (HOM-2175) robią to też `homepage` i `wud-krytyczne`. Każdy klient ma osobny pośrednik tylko do odczytu (`POST=0`) i osobną sieć, więc klienci nie widzą siebie nawzajem ani cudzych uprawnień.
+Stos platformy w CT 109 `krytyczne` (`192.168.51.26`), katalog `/opt/gniazdo-109` ([HOM-2144](https://linear.app/pawel-linkshell-homelab/issue/HOM-2144)). Tylko on montuje `/var/run/docker.sock` dla innych kontenerów tego CT. Każdy klient ma osobny pośrednik tylko do odczytu (`POST=0`) i osobną sieć, więc klienci nie widzą siebie nawzajem ani cudzych uprawnień.
 
 | Usługa | Uprawnienia | Sieć | Klient |
 |---|---|---|---|
@@ -16,12 +16,12 @@ Poza repo, w `/opt/gniazdo-109`: `beszel-agent.env` (600, publiczny klucz huba, 
 
 - **Kafelek:** brak własnego. Stos nie ma strony; jego kontenery widać w kafelku Beszela.
 - **Kopia:** `/opt/gniazdo-109` jest na dysku CT 109, który obejmuje nocny `vzdump`.
-- **Aktualizacje:** obrazy Renovate; system CT `unattended-upgrades`.
+- **Aktualizacje:** obrazy Renovate, wdraża je `renowacja`; system CT `unattended-upgrades`.
 - **Wdrożenie:** `ssh pve-op app-deploy gniazdo-109`.
 
 ## Pierwsze wdrożenie
 
-Kolejność między CT: 110, potem 109, potem 101. Polecenia `ssh pve-op` uruchamia agent.
+Kolejność między CT: 109 i 110 nie zależą od siebie, 101 na końcu. Polecenia `ssh pve-op` uruchamia agent.
 
 1. `ssh pve-op self-update-diff`, potem `ssh pve-op self-update` (nowy wpis `[apps]`), potem `ssh pve-op mkdir-app 109 gniazdo-109`. `ssh pve-op snapshot 109 przed-gniazdo`.
 2. **Właściciel**, powłoka roota na `pve` (kopiuje, nie przenosi: stare pliki są potrzebne do wycofania; wartość klucza nie pojawia się na ekranie):

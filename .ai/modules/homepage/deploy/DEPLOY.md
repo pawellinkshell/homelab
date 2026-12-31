@@ -25,4 +25,4 @@ Card: [homepage](@/card.md); host: [CT 109](okf:infra/compute/krytyczne).
 
 ## Traps
 
-- `beszel-agent.env` with `KEY=` must exist before the deploy, or the agent crash-loops and the deploy fails. [`.ai/modules/homepage/kod/docker-compose.yml`]
+- The external Docker network of the need `agent-beszela` must exist in CT 109 before the deploy, or compose fails: the stack that offers it is deployed first. [`.ai/domains/wiring.yaml`; `.ai/domains/_spiecie/homepage/docker-compose.override.yml`]
