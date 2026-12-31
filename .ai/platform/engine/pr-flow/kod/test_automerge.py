@@ -454,7 +454,8 @@ class UnitTest(unittest.TestCase):
                                                          ".ai/modules/%s/kod/x"))}
         self.assertEqual(sorted(comps - owner), sorted(am.COMPONENTS))
         for stack in am.APP_STACKS:
-            dirs = (REPO / "deploy" / stack, REPO / ".ai/modules" / stack / "kod")  # kod = moved stack (HOM-1258)
+            dirs = (REPO / "deploy" / stack, REPO / ".ai/modules" / stack / "kod",  # kod = moved stack (HOM-1258)
+                    REPO / ".ai/infra/compute" / stack / "kod")  # platform stack (HOM-2144)
             self.assertTrue(any((d / "docker-compose.yml").is_file() for d in dirs), stack)
         # every manifest of a unit is class B or C
         mans = [m for root in KOD_ROOTS for m in sorted(REPO.glob(root + "/*/kod/manifest.json"))]

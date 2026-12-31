@@ -5229,6 +5229,33 @@ const DATA = {
     "—"
    ],
    [
+    "gniazdo-101",
+    "",
+    false,
+    "app-deploy (CT 101)",
+    "vzdump nocny",
+    "Renovate + WUD",
+    "—"
+   ],
+   [
+    "gniazdo-109",
+    "",
+    false,
+    "app-deploy (CT 109)",
+    "vzdump nocny",
+    "Renovate + WUD",
+    "—"
+   ],
+   [
+    "gniazdo-110",
+    "",
+    false,
+    "app-deploy (CT 110)",
+    "vzdump nocny",
+    "Renovate + WUD",
+    "—"
+   ],
+   [
     "handoff",
     "",
     false,
@@ -5818,7 +5845,7 @@ const DATA = {
   },
   {
    "name": "Agent Beszela",
-   "host": "Lenovo PVE, CT 110 langfuse, /opt/langfuse (stos langfuse)",
+   "host": "Lenovo PVE, CT 110 langfuse, /opt/gniazdo-110 (stos gniazdo-110)",
    "ip": "192.168.51.27",
    "port": "45876",
    "tailscale": []
@@ -6313,6 +6340,21 @@ const DATA = {
    "name": "docker",
    "path": "../infra/compute/docker/card.md",
    "desc": "Compute unit CT 101 `docker` on node lenovo (192.168.51.12) - the shared Docker container that hosts most app stacks."
+  },
+  {
+   "name": "gniazdo-101",
+   "path": "../infra/compute/gniazdo-101/card.md",
+   "desc": "Platform stack `gniazdo-101` in CT 101 - owner of the Docker socket there - three read-only socket proxies (Beszel agent, container statistics, image list) and the Beszel agent."
+  },
+  {
+   "name": "gniazdo-109",
+   "path": "../infra/compute/gniazdo-109/card.md",
+   "desc": "Platform stack `gniazdo-109` in CT 109 - owner of the Docker socket there - two read-only socket proxies (Beszel agent, image list) and the Beszel agent."
+  },
+  {
+   "name": "gniazdo-110",
+   "path": "../infra/compute/gniazdo-110/card.md",
+   "desc": "Platform stack `gniazdo-110` in CT 110 - owner of the Docker socket there - one read-only socket proxy and the Beszel agent."
   },
   {
    "name": "krytyczne",
