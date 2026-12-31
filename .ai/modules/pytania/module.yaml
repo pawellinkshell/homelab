@@ -20,3 +20,6 @@ host_ops:
   files: [/opt/pytania/stan/przejecia.jsonl, /opt/pytania/stan/claude-koszty.jsonl]
 provides:
   - {name: takeover-log, kind: report, path: /opt/pytania/stan/przejecia.jsonl}
+  - {name: pytania, kind: url, port: 11434, health: /api/tags}
+  # Folder of a Claude subscription token: name = the container that reads it, format = its vault item.
+  - {name: claude, kind: folder, path: /opt/pytania/sekrety, mode: rw, format: Token Claude — pytania}

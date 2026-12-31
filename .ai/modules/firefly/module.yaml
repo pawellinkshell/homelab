@@ -30,3 +30,6 @@ state:
 publish:
   - {name: summary, schema: 1, path: summary.json, max_age: 30m, sample: kod/summary.sample.json}
 tile: {title: Finanse, view: key-value, from: summary}
+provides:
+  - {name: firefly, kind: url, port: 8100, health: /login}
+  - {name: firefly-api, kind: url, port: 8100, health: /api/v1/about}

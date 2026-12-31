@@ -80,6 +80,7 @@ MAIN = Path(os.environ.get("OWNER_INBOX_MAIN", str(HOME / "homelab")))
 PR_REPO = "pawellinkshell/homelab"  # the only repo whose PRs `check` can judge
 GH = os.environ.get("OWNER_INBOX_GH", str(HOME / ".local/bin/gh"))
 CLAUDE = os.environ.get("OWNER_INBOX_CLAUDE", str(HOME / ".local/bin/claude"))
+TIDY = _kod("linear", "porzadek")   # HOM-2192: its state line closes the daily digest
 STATE = Path(os.environ.get("OWNER_INBOX_STATE", HOME / ".local/state/owner-inbox/state.json"))
 LABEL = "czeka-na-właściciela"
 TITLE = "Właściciel · do zrobienia"
@@ -244,10 +245,20 @@ def is_batched(it):
         return False
 
 
+def linear_state():
+    """[one line about Linear], or [] on any failure: it must never hold back the digest."""
+    try:
+        r = subprocess.run([sys.executable, TIDY, "stan"], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return []
+    return r.stdout.splitlines()[:1] if r.returncode == 0 else []
+
+
 def digest_payload(rows):
     """rows: [(item, [PR numbers])]."""
     lines = ["#%d %s: https://github.com/%s/pull/%d" % (n, it["id"], PR_REPO, n) for it, prs in rows for n in prs]
-    return {"title": "PR klasy C do scalenia: %d" % len(lines), "message": "\n".join(lines), "url": PULLS_URL}
+    return {"title": "PR klasy C do scalenia: %d" % len(lines), "message": "\n".join(lines + linear_state()),
+            "url": PULLS_URL}
 
 
 # ---------- render ----------

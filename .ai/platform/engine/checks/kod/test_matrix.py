@@ -137,6 +137,11 @@ class TestSelection(unittest.TestCase):
         self.assertIn("service-folder-tests", oracles([".ai/platform/services/pbs/agent/card.md"]))
         self.assertIn("service-folder-tests", oracles([".ai/platform/engine/okf/kod/service_facts.py"]))
 
+    def test_skills_select_the_linter_and_the_evals_wherever_they_lie(self):  # HOM-2192
+        for folder in (".claude/skills/", ".ai/modules/poczta/skills/", ".ai/platform/engine/linear/skills/"):
+            for name in ("x/SKILL.md", "x/references/y.md"):
+                self.assertLessEqual({"skills", "evals-tests"}, oracles([folder + name]), folder + name)
+
     def test_poczta_by_shared_files(self):
         jev = ".ai/platform/engine/jev/kod/jev.py"
         self.assertIn("poczta-tests", oracles([jev]))

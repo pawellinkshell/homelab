@@ -1,0 +1,5 @@
+state:
+  owns:
+    - /opt/gniazdo-110
+  shared: []
+  databases: []

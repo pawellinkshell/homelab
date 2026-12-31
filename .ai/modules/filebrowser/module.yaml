@@ -15,6 +15,7 @@ state:
   databases:
     - {service: filebrowser, kind: sqlite, dump: none, restore_tested: null}
 provides:
+  - {name: filebrowser, kind: url, port: 8090, health: /}
   - {name: web, kind: url, port: 8090, tailnet: pliki}
 needs:
   - {name: login, kind: url, services: [filebrowser]}

@@ -22,5 +22,5 @@ tools:
 write_paths: [.ai/modules/wud-krytyczne/kod/**, .ai/modules/wud-krytyczne/**]
 never:
   - give WUD a trigger that updates containers
-  - publish the docker-socket-proxy port
+  - mount the Docker socket in this stack
   - read or print wud.env

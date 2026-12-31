@@ -438,7 +438,8 @@ class Pass(unittest.TestCase):
         self.assertEqual(r.SCALENIA | (set(r.RECZNE) - r.KOMPONENTY), stacks)
         self.assertFalse(set(r.RECZNE) & r.SCALENIA)
         self.assertEqual(set(r.RECZNE) - r.KOMPONENTY,
-                         {"immich", "pocket-id", "langfuse", "zdrowie", "beets", "firefly", "paperless", "spliit"})
+                         {"immich", "pocket-id", "langfuse", "zdrowie", "beets", "firefly", "paperless", "spliit",
+                          "gniazdo-101", "gniazdo-110"})
 
     def test_ledger_and_documents_updates_only_ask_the_owner(self):
         """HOM-1985 A1: Firefly and Paperless migrate their database on start: never deployed by renowacja."""
@@ -472,6 +473,7 @@ class Pass(unittest.TestCase):
         self.assertIn("wud-krytyczne", r.AUTO)
         for st in r.AUTO:
             self.assertTrue(f".ai/modules/{st}/kod/docker-compose.yml" in names
+                            or f".ai/infra/compute/{st}/kod/docker-compose.yml" in names
                             or f"deploy/{st}/docker-compose.yml" in names, st)
 
     def test_tryb_branches(self):

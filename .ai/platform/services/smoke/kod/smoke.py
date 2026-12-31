@@ -1045,6 +1045,10 @@ STACKS = {
                ("ha-admin dozwolone", ha_admin_dozwolone),
                ("ha webhook poza listą", ha_webhook_poza_lista)],
     # HOM-583: [apps] stacks with no page of their own or no gate path: container state only.
+    # HOM-2144: platform stacks with the Docker socket; no SSH to CT 110, so only its Docker service
+    "gniazdo-101": [("kontenery", kontenery("gniazdo-101"))],
+    "gniazdo-109": [("kontenery", kontenery("gniazdo-109", "krytyczne"))],
+    "gniazdo-110": jednostki("110", ["docker.service"]),
     # HOM-583: [deploy] host components: their timers and services through `pve-op status`.
     "update-report": jednostki("pve", ["update-report.timer"]),
     # HOM-1275: the Orca engine component
@@ -1087,6 +1091,7 @@ STACKS = {
     # HOM-2017: units with a deploy-exception.yaml; like `logowanie`, never deployed, so never rolled back
     "ledger": [("ostatni import zdarzeń z hostów", slad_pracy(4, source="zdarzenia-hostow"))],
     "higiena": [("ostatni raport higieny", slad_pracy(12, type="factory.hygiene.reported"))],
+    "linear": [("ostatnie sprzątanie Lineara", slad_pracy(3, type="planning.tracker.tidied"))],
     "triaz": [("ostatni przebieg linear-triaz", slad_pracy(16, workflow="linear-triaz",
                                                               type="execution.orca_run.finished"))],
     "agent-eval": [("ostatni przebieg agent-eval", slad_pracy(16, workflow="agent-eval",

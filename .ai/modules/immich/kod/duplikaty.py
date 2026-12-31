@@ -166,8 +166,9 @@ def main(argv: list[str] | None = None) -> int:
 if __name__ == "__main__":
     from pathlib import Path
     repo = next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), None)
-    if repo:  # no repo = an installed copy; in a repo a missing zdalnie.py must crash (HOM-1810)
-        sys.path.insert(0, str(repo / ".ai/platform/engine/claude-code/kod"))
+    if repo:  # no repo = an installed copy; in a repo a missing need or zdalnie.py must crash (HOM-1810)
+        needs = json.loads((repo / ".ai/domains/_spiecie/immich/potrzeby.json").read_text(encoding="utf-8"))
+        sys.path.insert(0, str((repo / needs["remote"]["path"]).parent))
         import zdalnie
         zdalnie.tylko_ct103("duplikaty.py")
     sys.exit(main())

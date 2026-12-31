@@ -120,6 +120,7 @@ Zadanie [HOM-588](https://linear.app/pawel-linkshell-homelab/issue/HOM-588), wie
 |---|---|---|
 | `task-cost` (timer) | `gh pr list --state merged` | odczyt |
 | `macierz zapisz-stan` (timer `ct103-zadanie@macierz-stan`) | `gh pr list --json files` | odczyt |
+| `porzadek` modułu `linear` (timer `ct103-zadanie@linear`) | `gh pr list`, lista gałęzi (GraphQL) | odczyt |
 | macierz w ticku nadzorcy | `gh pr list --json files` | zapis (decyzja niżej, HOM-1960) |
 | Sesje CT 103 (`handoff`, `handoff-par`, w tym sesje startowane przez nadzorcę) | `git push`, `gh pr create/edit/ready/comment`, `gh run list/watch` | zapis |
 | `pr-powiadomienia` | komentarze, `gh pr ready`, scalenie `origin/main` w gałąź PR i push | zapis |
@@ -132,7 +133,7 @@ Zadanie [HOM-588](https://linear.app/pawel-linkshell-homelab/issue/HOM-588), wie
 
 | Token (wpis w sejfie) | Uprawnienia repo | Plik w CT 103 | Kto |
 |---|---|---|---|
-| `Token GitHub — odczyt CT 103` | Metadata: Read, Pull requests: Read | `~/.config/homelab/github-odczyt.env` (`GH_TOKEN=`) | `task-cost`, `ct103-zadanie@macierz-stan` |
+| `Token GitHub — odczyt CT 103` | Metadata: Read, Pull requests: Read | `~/.config/homelab/github-odczyt.env` (`GH_TOKEN=`) | `task-cost`, `ct103-zadanie@macierz-stan`, `ct103-zadanie@linear` |
 | `Token GitHub — etykiety CT 103` | Metadata: Read, Pull requests: Read and write | `~/.config/homelab/github-etykiety.env` (`GH_TOKEN=`) | `ct103-zadanie@higiena` |
 | `Token GitHub — agent CT 103` (obecny, zawężony) | Metadata: Read, Contents: Read and write, Pull requests: Read and write, Commit statuses: Read and write, Actions: Read | `~/.config/gh/hosts.yml` | sesje, `pr-powiadomienia`, `pr-review`, renowacja, nadzorca, `automerge` |
 
@@ -160,4 +161,4 @@ read -rs T && (umask 077 && printf 'GH_TOKEN=%s\n' "$T" > /home/claude/.config/h
 read -rs T && printf '%s\n' "$T" | gh auth login --with-token && unset T && gh auth status
 ```
 
-3. Agent wdraża jednostki z węższym tokenem (drop-iny `ct103-zadanie-macierz-stan.conf` i `ct103-zadanie-higiena.conf` komponentu `claude`, `task-cost.service` komponentu `tokens`) dopiero, gdy pliki `github-odczyt.env` i `github-etykiety.env` istnieją: bez swojego pliku `EnvironmentFile=` zatrzymuje jednostkę. Potem sprawdza każdą rolę jednym wywołaniem; potem właściciel usuwa stary token w GitHubie.
+3. Agent wdraża jednostki z węższym tokenem (drop-iny `ct103-zadanie-macierz-stan.conf`, `ct103-zadanie-linear.conf` i `ct103-zadanie-higiena.conf` komponentu `claude`, `task-cost.service` komponentu `tokens`) dopiero, gdy pliki `github-odczyt.env` i `github-etykiety.env` istnieją: bez swojego pliku `EnvironmentFile=` zatrzymuje jednostkę. Potem sprawdza każdą rolę jednym wywołaniem; potem właściciel usuwa stary token w GitHubie.

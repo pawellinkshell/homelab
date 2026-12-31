@@ -19,9 +19,8 @@ deploy:
     why: 'Beszel keeps an SQLite database; no dump is taken right before a deploy, so a rollback after a migration may need the last nightly copy'
     review_by: 2027-03-22
 hoststats: {name: Homepage}
-provides:
-  - {name: availability, kind: url, port: 8170, tailnet: status}
-  - {name: containers, kind: url, port: 8160, tailnet: kontenery}
+needs:
+  - {name: agent-beszela, kind: network, services: [beszel]}
 state:
   owns:
     - /opt/homepage
@@ -30,3 +29,10 @@ state:
     - {service: hoststats, kind: sqlite, dump: none, restore_tested: null}
     - {service: beszel, kind: sqlite, dump: none, restore_tested: null}
     - {service: gatus, kind: sqlite, dump: none, restore_tested: null}
+provides:
+  - {name: homepage, kind: url, port: 3000, health: /}
+  - {name: hoststats, kind: url, port: 8080, health: /api/summary}
+  - {name: beszel, kind: url, port: 8160, health: /api/health}
+  - {name: gatus, kind: url, port: 8170, health: /health}
+  - {name: availability, kind: url, port: 8170, tailnet: status}
+  - {name: containers, kind: url, port: 8160, tailnet: kontenery}
