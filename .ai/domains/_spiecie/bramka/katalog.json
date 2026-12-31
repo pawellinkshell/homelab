@@ -170,7 +170,7 @@
    "health": "http://192.168.51.12:8090/"
   },
   {
-   "unit": "modules/immich-power-tools",
+   "unit": "modules/immich",
    "offer": "immich-power-tools",
    "url": "http://192.168.51.12:8001"
   },

@@ -27,5 +27,6 @@ never:
   - read the Immich database directly to get around a missing API key
   - turn on OIDC auto register
   - deploy a new Immich version without a database dump first
-  - read or print .env
+  - read or print .env or power-tools.env
+  - use Power Tools as an API or change the library through it (it acts with the owner's browser session)
   - ask for a write-scoped API key

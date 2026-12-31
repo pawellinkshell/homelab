@@ -5,6 +5,7 @@
 bindings:
   - {need: modules/homeassistant/ha-admin, offer: platform/engine/bramka/ha-admin}
   - {need: modules/homeassistant/remote, offer: platform/engine/claude-code/remote}
+  - {need: modules/immich/remote, offer: platform/engine/claude-code/remote}
   # Explicit lists, never `offers: all`: a new offer must not open a route of the gate by itself.
   - need: platform/engine/bramka/health
     offers:
@@ -39,7 +40,7 @@ bindings:
       - modules/spliit/spliit
       - modules/zdrowie/grafana
       - modules/filebrowser/filebrowser
-      - modules/immich-power-tools/immich-power-tools
+      - modules/immich/immich-power-tools
       - modules/langfuse/langfuse
   - need: platform/services/vaultwarden/claude-tokens
     offers:
