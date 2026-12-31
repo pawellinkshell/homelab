@@ -12,10 +12,13 @@ state:
     - /mnt/crucial/cache/filebrowser
   shared:
     - /mnt/crucial/media
-    - /mnt/crucial/dokumenty/consume
-    - /mnt/crucial/dokumenty/do-konwersji
-    - /mnt/crucial/dokumenty/do-druku
   databases:
     - {service: filebrowser, kind: sqlite, dump: none, restore_tested: null}
 provides:
   - {name: filebrowser, kind: url, port: 8090, health: /}
+  - {name: web, kind: url, port: 8090, tailnet: pliki}
+needs:
+  - {name: login, kind: url, services: [filebrowser]}
+  - {name: scan-inbox, kind: folder, mode: rw, services: [filebrowser], target: /do-importu}
+  - {name: convert-inbox, kind: folder, mode: rw, services: [filebrowser], target: /do-konwersji}
+  - {name: print-out, kind: folder, mode: rw, services: [filebrowser], target: /do-druku}

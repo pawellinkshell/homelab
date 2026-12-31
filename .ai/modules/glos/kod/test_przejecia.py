@@ -7,6 +7,7 @@ import copy
 import datetime
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -208,7 +209,7 @@ class TestPrzejecia(unittest.TestCase):
 
     def test_commit_message_waives_every_owning_card(self):
         # HOM-1042 A4: the weekly commit changes dictionary files only; check_okf drift must accept it.
-        sys.path.insert(0, os.path.join(przejecia.REPO, ".ai/platform/engine/checks/kod"))
+        sys.path.insert(0, przejecia._kod("checks"))
         import check_okf
         pliki = [".ai/modules/glos/kod/slownik/pl.yaml", ".ai/modules/glos/kod/zdania/pl/homelab.yaml",
                  ".ai/modules/glos/kod/ha-zdania/pl/homelab.yaml"]
@@ -263,7 +264,7 @@ class PrawdziwyKsztalt(unittest.TestCase):
 class FormaPr(unittest.TestCase):
     def test_commit_i_opis_pr_przechodza_check_forma(self):
         # HOM-1542: PR #1284 opened by the script failed check_forma on body and commit subject.
-        sys.path.insert(0, os.path.join(przejecia.REPO, ".ai/platform/engine/checks/kod"))
+        sys.path.insert(0, przejecia._kod("checks"))
         import check_forma
         dop = [("włącz lampę", 2, {"przyklad": {"intencja": "HassTurnOn"}, "ha": {}})]
         pliki = [".ai/modules/glos/kod/slownik/pl.yaml", ".ai/modules/glos/kod/zdania/pl/homelab.yaml",
@@ -357,7 +358,16 @@ class OpMode(unittest.TestCase):
             return mock.Mock(returncode=0, stdout="", stderr="")
         with mock.patch.object(przejecia, "SSH_HOST", "docker-op"), mock.patch.object(przejecia, "run", run):
             self.assertEqual(przejecia.pobierz_dziennik(), "")
-        self.assertEqual(sent, [["ssh", "docker-op", "czytaj " + przejecia.DZIENNIK]])
+        self.assertEqual(sent, [["ssh", "docker-op", "czytaj " + przejecia._potrzeba("takeover-log")]])
+
+    def test_every_code_need_is_bound_to_a_file(self):
+        """HOM-2144: a name used here but missing in the wiring would only fail in the weekly run."""
+        with open(przejecia.__file__, encoding="utf-8") as f:
+            nazwy = set(re.findall(r"""_kod\(["']([\w-]+)["']|_potrzeba\(["'](deploy-check)["']""", f.read()))
+        nazwy = {a or b for a, b in nazwy}
+        self.assertEqual(nazwy, {"tasks", "handoff", "checks", "session", "deploy-check"})
+        for nazwa in nazwy:
+            self.assertTrue(os.path.exists(przejecia._kod(nazwa)), nazwa)
 
     def test_weekly_entrypoint(self):
         """HOM-2006: ct103-weekly runs the --cron step through docker-op unless the host is set."""

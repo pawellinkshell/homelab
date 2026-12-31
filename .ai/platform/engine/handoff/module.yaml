@@ -1,0 +1,2 @@
+provides:
+  - {name: handoff, kind: code, path: kod/handoff}

@@ -1,0 +1,27 @@
+{
+ "checks": {
+  "kind": "code",
+  "path": ".ai/platform/engine/checks/kod"
+ },
+ "deploy-check": {
+  "kind": "code",
+  "path": ".ai/platform/services/smoke/kod/wdroz.py"
+ },
+ "handoff": {
+  "kind": "code",
+  "path": ".ai/platform/engine/handoff/kod/handoff"
+ },
+ "session": {
+  "kind": "code",
+  "path": ".ai/platform/engine/claude-code/kod/zdalnie.py"
+ },
+ "takeover-log": {
+  "ct": "101",
+  "kind": "report",
+  "path": "/opt/pytania/stan/przejecia.jsonl"
+ },
+ "tasks": {
+  "kind": "code",
+  "path": ".ai/platform/engine/pr-flow/kod/linear"
+ }
+}

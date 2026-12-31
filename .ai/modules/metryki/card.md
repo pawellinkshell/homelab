@@ -1,9 +1,9 @@
 ---
 type: Module
-description: Module metryki - per-container and per-stack metrics exporter, state-file mirror for tiles, image-version watcher and Beszel agent of CT 101, context observation of foundations; stack metryki, deployed automatically.
+description: Module metryki - per-container and per-stack metrics exporter, state-file mirror for tiles, image-version watcher of CT 101, context observation of foundations; stack metryki, deployed automatically.
 code_refs: [.ai/modules/metryki/kod/**]
 docs: [.ai/modules/metryki/kod/README.md, .ai/infra/compute/docker/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-29T18:27:17Z}
+generated: {by: claude-code/homelab, at: 2026-12-31T15:55:39Z}
 stale_after: "2027-03-04"
 ---
 # Module: metryki
@@ -18,9 +18,8 @@ Tier 2 module of domain [foundations](okf:domains/foundations) (context `observa
 - `metryki-stan` (`stan.py`) `:8185`: one `GET /stan.json` with a fixed whitelist `PLIKI` of small state files that no module publishes yet (`zrzuty`), served only to `192.168.51.26` (the start panel's hoststats mirrors it every 60 s, `monitoring.state.mirrored` in the domain [wiring](../../domains/foundations/wiring.yaml)); `/zdrowie` for anyone. [`.ai/modules/metryki/kod/docker-compose.yml` `STAN_KLIENCI`; `.ai/modules/metryki/kod/README.md` table]
 - Same `/stan.json`, key `modules` (HOM-1992): `stan.py` reads the files modules publish in `/opt/pub/<module>/` (read-only mount) and gives each expected one a status `ok`, `stale` (older than `max_age`, or no date), `missing` or `error` (older than 3 × `max_age`, `error` field, bad format), with age and rows. The expected list `PUBLISHED` is a block that `published.py --write` generates from `publish` and `tile` of every `module.yaml`; `test_stan.py` and, on every run, `check_isolation.py` fail when it differs. Rules: `.ai/okf-format.md` „Publishing”. [`.ai/modules/metryki/kod/stan.py`; `.ai/modules/metryki/kod/published.py`]
 - `wud` `:8190` (read token): What's Up Docker checks CT 101 images for newer versions (cron `17 */6 * * *`) for the „Aplikacje” tile and updates nothing (Renovate does); CT 109 has its own WUD (stack `wud-krytyczne`). [`.ai/modules/metryki/kod/docker-compose.yml`]
-- `beszel-agent` `:45876` for the Beszel hub in CT 109; accepts only the hub key (`beszel-agent.env`). [`.ai/modules/metryki/kod/docker-compose.yml`; `.ai/modules/metryki/kod/README.md` table]
-- Docker API only through two read-only `docker-socket-proxy` containers (`POST: "0"`) without a port, on internal networks. The split is on purpose: the container that sees files has no network, the containers with a port do not see files. [`.ai/modules/metryki/kod/docker-compose.yml`; `.ai/modules/metryki/kod/README.md` „Kontenery”]
-- Not in the manifest, never touched by a deploy: `wud.env`, `beszel-agent.env` (secrets), `rozmiary/`, `wud-store`, `beszel-agent-data`. [`.ai/modules/metryki/kod/manifest.json` description]
+- No socket mount (HOM-2144): `metryki` (`tcp://system-proxy:2375`) and `wud` (`docker-socket-proxy:2375`) read the Docker API through two read-only proxies of the platform, needs `odczyt-systemu` and `odczyt-obrazow` in `module.yaml`, bound in the root [wiring](../../domains/wiring.yaml); the generated override adds their networks. The split is on purpose: the container that sees files has no network, the containers with a port do not see files. [`.ai/modules/metryki/kod/docker-compose.yml`; `.ai/modules/metryki/kod/README.md` „Kontenery”]
+- Not in the manifest, never touched by a deploy: `wud.env` (secret), `rozmiary/`, `wud-store`. [`.ai/modules/metryki/kod/manifest.json` description]
 
 ## Glossary
 - stan: whitelisted CT 101 state JSON copied to CT 109 for tiles.
