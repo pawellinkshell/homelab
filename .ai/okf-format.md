@@ -1,7 +1,7 @@
 ---
 type: Guide
 description: Format of the homelab OKF knowledge cards (OKF v0.3) and the local modular-monolith extensions.
-generated: {by: claude-code/homelab, at: 2026-12-30T23:05:29Z}
+generated: {by: claude-code/homelab, at: 2026-12-31T00:02:03Z}
 ---
 # OKF cards: format (HOM-179, HOM-185, HOM-450, HOM-451, HOM-455)
 
@@ -190,7 +190,7 @@ state:
 
 #### Risk, state, publishing and host commands (HOM-1986)
 
-HOM-1990: `migrates` and the databases with `dump: pre_deploy` reach `moduly.json` of smoke, where `wdroz.py` acts on them, and the dump list also `moduly.json` of `ct101-op` once that component ships `pre_deploy_dump.py` (HOM-2156); `published.py` of metryki writes `publish` and `tile` into the generated block of `stan.py`; `check_isolation.py` reads `state.owns` and compares `host_ops` with pve-op and `policy.toml` (it also reads `panel.tailnet` and `provides`, HOM-2147); the remaining fields are read only by the validator. A non-empty `migrates` needs at least one database with `dump: pre_deploy`, `rollback: files+dump`, a stack in CT 101, and `mode: manual` until each of those databases has `restore_tested`. The one exception is `accepted_risk` (it replaces the proof, never the dump), and it does not count for firefly and paperless: the owner wants a real restore there (HOM-1991). `databases: []` of `immich-power-tools` was never checked in its container: read it as unknown, not as none. Each section is optional, only for an owner with a stack; inside a section „yes” means required. An unknown key or bad value stops the generator with the file and field name.
+HOM-1990: `migrates` and the databases with `dump: pre_deploy` reach `moduly.json` of smoke, where `wdroz.py` acts on them, and the dump list also `moduly.json` of `ct101-op` once that component ships `pre_deploy_dump.py` (HOM-2156); `published.py` of metryki writes `publish` and `tile` into the generated block of `stan.py`; `check_isolation.py` reads `state.owns` and compares `host_ops` with pve-op and `policy.toml` (it also reads `panel.tailnet` and `provides`, HOM-2147); the remaining fields are read only by the validator. A non-empty `migrates` needs at least one database with `dump: pre_deploy`, `rollback: files+dump`, a stack in CT 101, and `mode: manual` until each of those databases has `restore_tested`. The one exception is `accepted_risk` (it replaces the proof, never the dump), and it does not count for firefly and paperless: the owner wants a real restore there (HOM-1991). `databases` of `immich` does not cover its Power Tools container, which was never checked: read that as unknown, not as none. Each section is optional, only for an owner with a stack; inside a section „yes” means required. An unknown key or bad value stops the generator with the file and field name.
 
 | Field | Type | Required | Meaning | Example |
 |---|---|---|---|---|

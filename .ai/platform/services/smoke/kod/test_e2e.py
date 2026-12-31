@@ -334,8 +334,8 @@ class Run(unittest.TestCase):
             self.assertRegex(url, r"^http://192\.168\.51\.25:82(0[0-47-9]|1[0-8])/")
 
     def test_new_ports_are_stacks_with_write_probe(self):
-        # HOM-620: each of the 11 start pages is the e2e check of its own stack, with the write probe.
-        self.assertEqual(len(e2e.NOWE_PORTY), 11)
+        # HOM-620: each of the 10 start pages is the e2e check of its own stack, with the write probe.
+        self.assertEqual(len(e2e.NOWE_PORTY), 10)
         for name in e2e.NOWE_PORTY:
             self.assertEqual(e2e.STOSY[name], [f"{name} strona"])
             # HOM-1342: wiedza's CSP (default-src 'none') makes the browser refuse any fetch

@@ -12,7 +12,7 @@ name: immich
 services:
   immich-server:
     container_name: immich_server
-    # Wersja przypięta (HOM-41); aktualizacje przez PR (Renovate). IMMICH_VERSION z .env nie jest już używane.
+    # Pinned version (HOM-41); updates come as Renovate PRs. IMMICH_VERSION from .env is no longer used.
     image: ghcr.io/immich-app/immich-server:v3.4.3@sha256:28d427a66d98fd2812211fb596639eab213d3450472b458601cf8de8d2e81440
     # extends:
     #   file: hwaccel.transcoding.yml
@@ -85,5 +85,22 @@ services:
     healthcheck:
       disable: false
 
+  # Owner-only helper app for bulk work in the library. IMMICH_API_KEY stays unset: with a key
+  # the app serves every request without a login, as that key's user (HOM-2040).
+  power-tools:
+    container_name: immich_power_tools
+    image: ghcr.io/immich-power-tools/immich-power-tools:v0.26.0@sha256:a089be108f86d157ac8e078ddf47de2a2564dcb09b3d4bdd8c91f0074f25bef8
+    env_file:
+      - .env
+      - power-tools.env
+    volumes:
+      - power-tools-data:/app/data
+    ports:
+      - "8001:3000"
+    mem_limit: 512m  # HOM-542: 95 MB in use 24.11
+    restart: always
+
 volumes:
   model-cache:
+  power-tools-data:
+    name: immich-power-tools_data  # volume of the former separate stack, with its data

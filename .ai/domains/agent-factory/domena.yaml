@@ -3,7 +3,7 @@
 domain: agent-factory
 name_pl: Fabryka agentów
 type: core
-services: [claude-code, orca, gh-runner, langfuse]
+services: [claude-code, orca, gh-runner, langfuse, linear]
 contexts:
   planning: {name_pl: Planowanie pracy, aggregates: [Zadanie], owns: ".ai/platform/engine/pr-flow/kod/macierz, nadzorca, affected-paths"}
   execution: {name_pl: Wykonanie, aggregates: [Sesja], owns: ".ai/platform/engine/handoff/kod/handoff, engine runs"}

@@ -19,7 +19,7 @@ nodes:
       Triage Linear issues of the homelab repo. You only judge and propose: do not edit, create
       or delete repo files, do not commit or push, do not use Linear or GitHub, do not reach hosts.
 
-      First read `.ai/orca/boty/homelab/skills/linear-triaz/SKILL.md` and follow its section
+      First read `.ai/platform/engine/linear/skills/linear-triaz/SKILL.md` and follow its section
       „In an Orca run”, with the criteria in its `references/kryteria.md`.
 
       {{task}}

@@ -151,7 +151,7 @@
   ],
   "stosy": ["beets", "ezviz-proxy", "filebrowser", "firefly", "glos", "gniazdo-101",
             "gniazdo-109", "gniazdo-110", "homepage", "immich",
-            "immich-power-tools", "jellyfin", "langfuse", "metryki", "navidrome", "paperless", "poczta",
+            "jellyfin", "langfuse", "metryki", "navidrome", "paperless", "poczta",
             "pocket-id", "pytania", "spliit", "tailnet", "wiedza", "wud-krytyczne", "wymiana", "zdrowie"],
   "komponenty": ["audit", "claude", "docker", "glances", "lab", "nightly-backup", "nvme-lenovo", "pr-flow", "smoke", "straznik-lacza",
                  "tokens", "unattended-upgrades", "update-report", "vzdump-check"]

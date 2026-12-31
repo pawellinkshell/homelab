@@ -32,29 +32,32 @@ Usage:
     .ai/platform/engine/pr-flow/kod/linear comments HOM-174 [--last N]
     .ai/platform/engine/pr-flow/kod/linear label-create NAME [--parent GROUP] [--color #rrggbb]
     .ai/platform/engine/pr-flow/kod/linear archiwizuj-zakonczone [--apply] [--min-wiek-h 24]
-                                # archive Done issues without the label czeka-na-właściciela, open
-                                # sub-issues (nor a kept one at any depth, nor a Canceled one
-                                # with that label; other Canceled ones go along) or a newer
-                                # "Dla właściciela" comment; --apply lists the cascade; dry run
-                                # without --apply; completed less than --min-wiek-h hours ago
-                                # stays, a session may still owe its final report (HOM-984);
-                                # the audit's weekly summary issue always stays (HOM-1461)
+                                # archive closed issues by the rules of the engine unit `linear`
+                                # (its card.md); a job runs it every 6 hours, so by hand it is
+                                # only a dry run that shows why an issue stays (HOM-984, HOM-2192)
+    .ai/platform/engine/pr-flow/kod/linear przywroc HOM-174 ...   # take issues out of the archive (HOM-2192)
     .ai/platform/engine/pr-flow/kod/linear gql 'query { viewer { name } }' [--vars JSON]
 
 --state takes a state name (Todo, In Progress, Done, ...) or, in `list`, a state type
-(backlog, unstarted, started, completed, canceled). A label is its name or
+(backlog, unstarted, started, completed, canceled, duplicate). A label is its name or
 "Group/name" (Obszar/backup). --project matches a project name part or its slug id.
 
 Exit codes: 0 ok, 2 bad usage or unknown name, 3 API or network error, 4 no key file,
 5 --key given but existing comments/issues unreadable (nothing written, result unknown),
-6 --raport report rejected.
+6 --raport report rejected, 7 Linear refused a new issue for the plan limit and its content is kept
+in a comment of the standing issue (HOM-2192): do not create it again.
+
+`comment` takes an archived issue out of the archive first and says so on stderr (HOM-2192).
 """
 import argparse
-import datetime
+import hashlib
+import importlib.machinery
+import importlib.util
 import json
 import os
 import re
 import sys
+import types
 import urllib.error
 import urllib.request
 
@@ -62,13 +65,17 @@ API = os.environ.get("LINEAR_API", "https://api.linear.app/graphql")
 TOKEN_FILE = os.environ.get("LINEAR_TOKEN_FILE", os.path.expanduser("~/.config/homelab/linear-token"))
 TEAM = os.environ.get("LINEAR_TEAM", "HOM")
 ROLA = os.environ.get("LINEAR_ROLA") or "Sesja"
-STATE_TYPES = {"triage", "backlog", "unstarted", "started", "completed", "canceled"}
+STATE_TYPES = {"triage", "backlog", "unstarted", "started", "completed", "canceled", "duplicate"}
 
 
 class Fail(Exception):
     def __init__(self, code, msg):
         super().__init__(msg)
         self.code = code
+
+
+class LimitRefusal(Fail):
+    """Linear refused a new issue for the plan limit; nothing was created."""
 
 
 def _token():
@@ -295,6 +302,30 @@ def _issue_uuid(ident):
     return gql("query($id: String!) { issue(id: $id) { id } }", {"id": ident})["issue"]["id"]
 
 
+def _restore(ident):
+    """(uuid, restored): takes the issue out of the archive if it is there."""
+    issue = gql("query($id: String!) { issue(id: $id) { id archivedAt } }", {"id": ident})["issue"]
+    if not issue.get("archivedAt"):
+        return issue["id"], False
+    q = "mutation($id: String!) { issueUnarchive(id: $id) { success } }"
+    if not gql(q, {"id": issue["id"]})["issueUnarchive"]["success"]:
+        raise Fail(3, f"{ident} is archived and Linear refused to restore it")
+    return issue["id"], True
+
+
+def cmd_restore(a):
+    failed = []
+    for ident in a.id:
+        try:
+            print(f"{ident} {'restored' if _restore(ident)[1] else 'not archived'}")
+        except Fail as e:
+            if e.code != 3:
+                raise
+            failed.append(f"{ident}: {e}")
+    if failed:
+        raise Fail(3, "not restored: " + "; ".join(failed))
+
+
 def _key_marker(key):
     return f"`agent-key: {key}`"
 
@@ -363,21 +394,30 @@ def cmd_comment(a):
             raise Fail(6, "report rejected, nothing written (.ai/platform/engine/raport/kod/raport check):\n  "
                        + "\n  ".join(problems))
     if a.key:
-        marker = _check_key(a.key)
-        url = _existing_comment(a.id, marker)
+        _check_key(a.key)
+    print(_write_comment(a.id, body, a.key))
+
+
+def _write_comment(ident, body, key=None):
+    """URL of the comment. An archived issue is restored first: Linear takes no comment on it (HOM-2192)."""
+    if key:
+        marker = _key_marker(key)
+        url = _existing_comment(ident, marker)
         if url:
-            print(f"linear: comment with key {a.key} already exists, not writing", file=sys.stderr)
-            print(url)
-            return
+            print(f"linear: comment with key {key} already exists, not writing", file=sys.stderr)
+            return url
         body = body.rstrip("\n") + "\n\n" + marker
     q = "mutation($i: CommentCreateInput!) { commentCreate(input: $i) { success comment { url } } }"
     try:
-        r = gql(q, {"i": {"issueId": _issue_uuid(a.id), "body": body}})["commentCreate"]
+        uid, restored = _restore(ident)
+        if restored:
+            print(f"linear: {ident} was archived, restored before the comment", file=sys.stderr)
+        r = gql(q, {"i": {"issueId": uid, "body": body}})["commentCreate"]
     except Fail as e:
-        if a.key and e.code == 3:
+        if key and e.code == 3:
             raise Fail(3, f"{e}; result unknown: rerun with the same --key, it writes only if missing")
         raise
-    print(r["comment"]["url"])
+    return r["comment"]["url"]
 
 
 def _common(a, inp):
@@ -435,19 +475,65 @@ def cmd_label_create(a):
     print(gql(q, {"i": inp})["issueLabelCreate"]["issueLabel"]["name"])
 
 
+# the standing issue (HOM-2195) that keeps the content of refused issues; the job of HOM-2192 creates them later
+_PARKING_KEY = "linear-odlozone-zgloszenia"
+_PARKED = "Odłożone, bo Linear odmówił"
+_LIMIT_REFUSAL = re.compile(r"(issue|usage) limit", re.I)
+_CREATE_ARGS = ("title", "label", "project", "state", "assignee", "parent", "priority", "due",
+                "blocks", "blocked_by", "related", "duplicate_of", "link", "key")
+
+
+def _park(a, description, refusal):
+    """Keep the arguments of a `create` that Linear refused for the plan limit (HOM-2192): comments still
+    work then. Always raises: Fail 7 = kept, else the refusal."""
+    args = {k: getattr(a, k) for k in _CREATE_ARGS if getattr(a, k) is not None}
+    if description:
+        args["description"] = description
+    if not a.key:
+        digest = hashlib.sha256(json.dumps(args, sort_keys=True).encode()).hexdigest()
+        args["key"] = "odlozone-" + digest[:16]
+    body = (f"{_PARKED} nowego zadania: **{a.title}**\n\n"
+            f"```json\n{json.dumps(args, ensure_ascii=False, indent=1)}\n```")
+    try:
+        found = _existing_issue(_key_marker(_PARKING_KEY))
+        if not found:
+            raise Fail(3, f"no issue with the key {_PARKING_KEY}")
+        url = _write_comment(found.split()[0], body, "odlozone:" + args["key"])
+    except Fail as e:
+        raise Fail(3, f"{refusal}; the content was NOT kept ({e}): save it yourself")
+    raise Fail(7, f"{refusal}; the content is kept in {url}, do not create the issue again")
+
+
 def cmd_create(a):
     """Create an issue. With --key (Clean AI Workflow WF-07, HOM-548) the description ends with a
     key marker and the issue is created only if no team issue carries that marker yet; a hit
-    prints the existing `IDENT URL` (exit 0). Exit 5: search failed, nothing written."""
+    prints the existing `IDENT URL` (exit 0). Exit 5: search failed, nothing written. Exit 7: refused for
+    the plan limit, content kept (_park)."""
+    description = a.description = _text(a.description, a.file)
+    a.file = None
+    try:
+        print(_create(a))
+    except LimitRefusal as e:
+        _park(a, description, e)
+
+
+def _create(a):
+    """`IDENT URL` of the new issue, or of the one that has the key already."""
     inp = {"teamId": team()["id"], "title": a.title}
-    desc = _text(a.description, a.file)
+    desc = a.description
     if a.key:
         marker = _check_key(a.key)
         found = _existing_issue(marker)
         if found:
             print(f"linear: issue with key {a.key} already exists, not writing", file=sys.stderr)
-            print(found)
-            return
+            # a run that broke after the creation left it without them; Linear keeps one of each, so repeat them,
+            # but not on an archived issue, which takes no writes
+            ident = found.split()[0]
+            if any(getattr(a, k) for k in ("blocks", "blocked_by", "related", "duplicate_of", "link")) and not gql(
+                    "query($id: String!) { issue(id: $id) { id archivedAt } }", {"id": ident})["issue"].get("archivedAt"):
+                _relations(a, ident)
+                _links(a, ident)
+            return found
         desc = ((desc or "").rstrip("\n") + "\n\n" + marker).lstrip("\n")
     if desc:
         inp["description"] = desc
@@ -464,12 +550,14 @@ def cmd_create(a):
     try:
         i = gql(q, {"i": inp})["issueCreate"]["issue"]
     except Fail as e:
+        if _LIMIT_REFUSAL.search(str(e)):
+            raise LimitRefusal(e.code, str(e))
         if a.key and e.code == 3:
             raise Fail(3, f"{e}; result unknown: rerun with the same --key, it creates only if missing")
         raise
     _relations(a, i["identifier"])
     _links(a, i["identifier"])
-    print(f'{i["identifier"]} {i["url"]}')
+    return f'{i["identifier"]} {i["url"]}'
 
 
 def cmd_update(a):
@@ -499,230 +587,19 @@ def cmd_update(a):
     print(_line(gql(q, {"id": a.id, "i": inp})["issueUpdate"]["issue"]))
 
 
-# ---------- archive-done (HOM-984, owner rules 2026-12-04) ----------
+# ---------- archive of closed issues (rules and code: engine unit `linear`, HOM-2192) ----------
 
-_OWNER_LABEL = "czeka-na-właściciela"
-_OWNER_ASK = "Dla właściciela"
-# the post-merge audit comments here every week (.ai/platform/engine/higiena/kod/po_scaleniu.py); Linear takes no
-# comment on an archived issue (HOM-1461)
-_AUDIT_SUMMARY_MARKER = "`agent-key: audyt-po-scaleniu:podsumowania`"
-
-_DONE_FIELDS = """
-  id identifier title description completedAt updatedAt state { type }
-  labels { pageInfo { hasNextPage } nodes { name } }
-  children { pageInfo { hasNextPage } nodes { identifier state { type } } }
-  comments(first: 100) { pageInfo { hasNextPage } nodes { body createdAt } }
-"""
-# archived issues are not returned, so a rerun only sees what is left
-_DONE_Q = """query($team: String!, $after: String) {
-  issues(first: 100, after: $after, filter: {team: {key: {eq: $team}}, state: {type: {eq: "completed"}}}) {
-    pageInfo { hasNextPage endCursor }
-    nodes {%s}
-  }
-}""" % _DONE_FIELDS
-_ONE_Q = "query($id: String!) { issue(id: $id) {%s} }" % _DONE_FIELDS
-
-
-def _done_issues():
-    after = None
-    while True:
-        page = gql(_DONE_Q, {"team": TEAM, "after": after})["issues"]
-        yield from page["nodes"]
-        if not page["pageInfo"]["hasNextPage"]:
-            return
-        after = page["pageInfo"]["endCursor"]
-
-
-# every issue of the team, archived too: a sub-issue can sit below an archived or canceled one
-_TREE_Q = """query($team: String!, $after: String) {
-  issues(first: 250, after: $after, includeArchived: true, filter: {team: {key: {eq: $team}}}) {
-    pageInfo { hasNextPage endCursor }
-    nodes {
-      id identifier archivedAt state { type } parent { id }
-      labels(first: 1, filter: {name: {eq: "%s"}}) { nodes { name } }
-    }
-  }
-}""" % _OWNER_LABEL
-
-
-def _tree():
-    nodes, after = {}, None
-    while True:
-        page = gql(_TREE_Q, {"team": TEAM, "after": after})["issues"]
-        nodes.update((n["id"], n) for n in page["nodes"])
-        if not page["pageInfo"]["hasNextPage"]:
-            return nodes
-        after = page["pageInfo"]["endCursor"]
-
-
-def _descendants(tree, root):
-    kids = {}
-    for n in tree.values():
-        kids.setdefault((n.get("parent") or {}).get("id"), []).append(n)
-    found, todo, seen = [], [root], {root}
-    while todo:
-        for n in kids.get(todo.pop(), []):
-            if n["id"] not in seen:
-                seen.add(n["id"])
-                todo.append(n["id"])
-                found.append(n)
-    return sorted(found, key=_number)
-
-
-def _number(node):
-    return int(node["identifier"].rsplit("-", 1)[1])
-
-
-def _deepest_first(tree, issues):
-    def depth(uid):
-        seen = set()
-        while uid in tree and uid not in seen:
-            seen.add(uid)
-            uid = (tree[uid].get("parent") or {}).get("id")
-        return len(seen)
-
-    return sorted(issues, key=lambda i: -depth(i["id"]))
-
-
-def _sub_issue_reasons(tree, root, ok):
-    """Linear archives sub-issues with their parent (HOM-1414): one that is open, Done but not in
-    `ok` (the ids that may be archived), or Canceled with the owner label (HOM-1417), keeps every
-    ancestor. Archived ones are gone already."""
-    bad = [n["identifier"] for n in _descendants(tree, root)
-           if not n.get("archivedAt")
-           and (n["labels"]["nodes"] if n["state"]["type"] == "canceled"
-                else n["state"]["type"] != "completed" or n["id"] not in ok)]
-    return [f"kept or open sub-issues {','.join(bad)}"] if bad else []
-
-
-def _now():
-    return datetime.datetime.now(datetime.timezone.utc)
-
-
-def _keep_reasons(issue, min_age_h):
-    """Why a Done issue stays; empty = nothing is expected from the owner, archive it.
-    A list that was not read to the end keeps the issue."""
-    reasons = []
-    if any(lb["name"] == _OWNER_LABEL for lb in issue["labels"]["nodes"]):
-        reasons.append(f"label {_OWNER_LABEL}")
-    if _AUDIT_SUMMARY_MARKER in (issue.get("description") or ""):
-        reasons.append("audit summary target")
-    children, comments = issue["children"], issue["comments"]
-    still_open = [c["identifier"] for c in children["nodes"]
-                  if c["state"]["type"] not in ("completed", "canceled")]
-    if still_open:
-        reasons.append("open children " + ",".join(still_open))
-    if any(_OWNER_ASK in c["body"] and c["createdAt"] > (issue["completedAt"] or "")
-           for c in comments["nodes"]):
-        reasons.append("owner ask after completion")
-    if issue["labels"].get("pageInfo", {}).get("hasNextPage") is not False:  # missing metadata = not read
-        reasons.append("labels not fully read")
-    if children.get("pageInfo", {}).get("hasNextPage") is not False:
-        reasons.append("children not fully read")
-    if comments.get("pageInfo", {}).get("hasNextPage") is not False:
-        reasons.append("comments not fully read")
-    # Linear takes no comment on an archived issue; an unknown age keeps it too
-    done = issue["completedAt"]
-    if not done or (_now() - datetime.datetime.fromisoformat(done.replace("Z", "+00:00"))
-                    < datetime.timedelta(hours=min_age_h)):
-        reasons.append(f"karencja (completed < {min_age_h} h ago)")
-    return reasons
-
-
-def _changed(listed, min_age_h):
-    """Reads the issue again just before the write; why it must stay now, empty = unchanged."""
-    now = gql(_ONE_Q, {"id": listed["id"]})["issue"]
-    if not now["completedAt"] or now.get("state", {}).get("type") != "completed":
-        return ["not completed any more"]
-    reasons = _keep_reasons(now, min_age_h)
-    if not reasons and (not now.get("updatedAt") or now["updatedAt"] != listed.get("updatedAt")):
-        reasons = ["changed after the read"]
-    return reasons
-
-
-def _archive(issues, min_age_h, tree):
-    """issueArchive (reversible in Linear) one by one, sub-issues before their parents, each after a
-    fresh read (HOM-1045). A refusal goes on; an API error stops, its result is unknown. The count and
-    what Linear archived are printed either way; a rerun takes only what is left."""
-    done, refused, error, tried = 0, [], None, []
-    ok = {i["id"] for i in issues}
-    for issue in _deepest_first(tree, issues):
-        try:
-            # shortcut: the tree is read once, a sub-issue added, reopened or labelled below the first level during
-            # the run is not seen (the report still lists it); re-read per parent if that ever happens
-            reasons = _sub_issue_reasons(tree, issue["id"], ok) or _changed(issue, min_age_h)
-            if reasons:
-                ok.discard(issue["id"])
-                print(f'KEEP {issue["identifier"]}: {"; ".join(reasons)} — {issue["title"][:70]}')
-                continue
-            tried.append(issue["id"])
-            # limit (HOM-1107 B5, owner cf3635d5): issueArchive takes no condition, so a change between this
-            # fresh read and the write cannot be refused; the window is one request and the archive is reversible
-            res = gql("mutation($id: String!) { issueArchive(id: $id) { success } }", {"id": issue["id"]})
-        except Fail as e:
-            error = Fail(e.code, f'{issue["identifier"]}: {e}; result unknown, stopped; rerun')
-            break
-        if res["issueArchive"]["success"]:
-            done += 1
-        else:
-            ok.discard(issue["id"])
-            refused.append(issue["identifier"])
-    print(f"archived {done} of {len(issues)}")
-    if refused:
-        print("linear: Linear refused to archive " + ", ".join(refused), file=sys.stderr)
-    if tried:
-        try:
-            _report_archived(tree, tried)
-        except Fail as e:
-            error = error or Fail(e.code, f"cannot read back what Linear archived: {e}")
-    if error:
-        raise error
-    if refused:
-        raise Fail(3, f"{len(refused)} not archived")
-
-
-def _report_archived(before, tried):
-    """What Linear really archived, read back: the issues written to and their sub-issues."""
-    after = _tree()
-    new = {n["id"]: n for root in tried for n in [after[root], *_descendants(after, root)]
-           if n.get("archivedAt") and not before.get(n["id"], {}).get("archivedAt")}
-    names = [n["identifier"] for n in sorted(new.values(), key=_number)]
-    cascade = [n["identifier"] for n in sorted(new.values(), key=_number) if n["id"] not in tried]
-    print(f'Linear archived {len(names)} issues: {", ".join(names) or "-"}'
-          + (f' (by cascade: {", ".join(cascade)})' if cascade else ""))
+def _archiwum():
+    path = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "linear", "kod", "archiwum.py")
+    loader = importlib.machinery.SourceFileLoader("linear_archiwum", path)
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(mod)
+    return mod
 
 
 def cmd_archive_done(a):
-    """Counts and the kept issues with their reasons; --apply archives the rest, else nothing
-    is written. An issue above a kept or open sub-issue stays (HOM-1414). Done issues that still
-    carry the owner label are listed apart: the owner has to see them."""
-    if a.min_wiek_h < 0:
-        raise Fail(2, "--min-wiek-h: 0 or more")
-    listed = [(issue, _keep_reasons(issue, a.min_wiek_h)) for issue in _done_issues()]
-    tree = _tree()
-    ok = {issue["id"] for issue, reasons in listed if not reasons}
-    for issue in _deepest_first(tree, [i for i, reasons in listed if not reasons]):
-        if _sub_issue_reasons(tree, issue["id"], ok):
-            ok.discard(issue["id"])
-    archive, labelled, other = [], [], []
-    for issue, reasons in listed:
-        if issue["id"] in ok:
-            archive.append(issue)
-            continue
-        reasons = reasons or _sub_issue_reasons(tree, issue["id"], ok)
-        if reasons[0] == f"label {_OWNER_LABEL}":
-            labelled.append((issue, reasons))
-        else:
-            other.append((issue, reasons))
-    kept = len(labelled) + len(other)
-    print(f"done issues: {len(archive) + kept}; to archive: {len(archive)}; keep: {kept}")
-    for head, group in ((f"kept with label {_OWNER_LABEL}", labelled), ("kept for other reasons", other)):
-        print(f"{head}: {len(group)}")
-        for issue, reasons in group:
-            print(f'KEEP {issue["identifier"]}: {"; ".join(reasons)} — {issue["title"][:70]}')
-    if a.apply:
-        return _archive(archive, a.min_wiek_h, tree)
-    print("dry run, nothing changed; to archive: " + (", ".join(i["identifier"] for i in archive) or "-"))
+    client = types.SimpleNamespace(gql=gql, Fail=Fail, TEAM=TEAM)
+    _archiwum().command(client, a.apply, a.min_wiek_h)
 
 
 def cmd_gql(a):
@@ -800,10 +677,14 @@ def parser():
     s.add_argument("--color")
     s.set_defaults(fn=cmd_label_create)
 
-    s = sub.add_parser("archiwizuj-zakonczone", help="archive Done issues that expect nothing from the owner")
+    s = sub.add_parser("archiwizuj-zakonczone", help="archive closed issues nobody waits on (dry run)")
     s.add_argument("--apply", action="store_true", help="archive; without it only the report")
-    s.add_argument("--min-wiek-h", type=int, default=24, help="keep issues completed less than N hours ago")
+    s.add_argument("--min-wiek-h", type=int, default=24, help="keep issues closed or commented less than N hours ago")
     s.set_defaults(fn=cmd_archive_done)
+
+    s = sub.add_parser("przywroc", help="take issues out of the archive")
+    s.add_argument("id", nargs="+", metavar="HOM-x")
+    s.set_defaults(fn=cmd_restore)
 
     s = sub.add_parser("gql")
     s.add_argument("query")

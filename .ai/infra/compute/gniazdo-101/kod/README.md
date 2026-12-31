@@ -22,7 +22,7 @@ Poza repo, w `/opt/gniazdo-101`: `beszel-agent.env` (600, publiczny klucz huba, 
 
 ## Pierwsze wdrożenie
 
-Kolejność między CT: 110, potem 109, potem 101. Polecenia `ssh pve-op` uruchamia agent.
+Kolejność między CT: 109 i 110 nie zależą od siebie, 101 na końcu. Polecenia `ssh pve-op` uruchamia agent.
 
 1. `ssh pve-op self-update-diff`, potem `ssh pve-op self-update` (nowy wpis `[apps]`), potem `ssh pve-op mkdir-app 101 gniazdo-101`. CT 101 nie obsługuje migawek (montuje `/mnt/crucial`), więc drogą powrotu są stare pliki w `/opt/metryki` i sekcja „Wycofanie”.
 2. Przygotuj PR klientów CT 101 (`metryki`): zatwierdzony i z zielonym CI, żeby scalić go zaraz po kroku 4. Wdrożenie `metryki` pomiędzy krokami przywraca starego agenta i kończy się konfliktem o port 45876.
