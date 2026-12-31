@@ -11,3 +11,8 @@ state:
     - /opt/wiedza
   shared: []
   databases: []
+provides:
+  # wiedza = the build stamp; wiedza-strona = the whole page (static, no data beyond the agent cards in the
+  # repo), so the agent browser can look at it (HOM-453).
+  - {name: wiedza, kind: url, port: 8175, health: /zdrowie}
+  - {name: wiedza-strona, kind: url, port: 8175, health: /}

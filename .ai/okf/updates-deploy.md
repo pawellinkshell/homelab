@@ -4,12 +4,12 @@ description: Deploying merges and image updates: wdroz.py per stack with smoke a
 domain: platform
 code_refs: [.ai/platform/services/smoke/kod/wdroz.py, .ai/platform/services/smoke/kod/renowacja.py, .ai/platform/services/smoke/kod/notatki.py, .ai/platform/services/smoke/kod/test_wdroz.py, .ai/platform/services/smoke/kod/test_renowacja.py, .ai/platform/services/smoke/kod/test_notatki.py, .ai/platform/services/smoke/kod/stosy.py, .ai/platform/services/smoke/kod/jev.py, .ai/platform/services/smoke/kod/homelab-renowacja.*]
 docs: [.ai/platform/standards/updates/kod/README.md, .ai/platform/services/smoke/kod/README.md, .ai/platform/engine/jev/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-31T00:02:03Z}
+generated: {by: claude-code/homelab, at: 2026-12-31T09:22:37Z}
 stale_after: "2027-02-11"
 sources:
   - {id: c-auto, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/wymiana/module.yaml#L6", x-homelab-sha: "bcec1beb6bb8"}
   - {id: c-apps, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/services/pve-op/kod/policy.toml#L61-L63", x-homelab-sha: "6e268a5c2eca"}
-  - {id: c-appstacks, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/pr-flow/kod/klasy.json#L127-L129", x-homelab-sha: "18fd4a979bc7"}
+  - {id: c-appstacks, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/platform/engine/pr-flow/kod/klasy.json#L146-L148", x-homelab-sha: "18fd4a979bc7"}
 ---
 # Deploying image updates: wdroz.py, renowacja, Jev
 

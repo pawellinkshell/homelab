@@ -54,6 +54,22 @@ class FakeHost:
         return ("ok", "") if token in self.good else ("bad", "401 " + token)
 
 
+class Services(unittest.TestCase):
+    def test_from_the_offers(self):
+        # HOM-2144: the same rows as before; the names are keys in the live state file.
+        self.assertEqual([tuple(s) for s in load().SERVICES], [
+            ("Paperless", "Token Claude — Paperless", "/opt/paperless", "terminy", "sekrety/terminy"),
+            ("odsiew", "Token Claude — odsiew", "/opt/poczta", "odsiew", "sekrety/odsiew"),
+            ("pytania", "Token Claude — pytania", "/opt/pytania", "claude", "sekrety")])
+
+    def test_other_offers_are_refused(self):
+        good = {"unit": "modules/x", "offer": "a", "ct": "101", "path": "/opt/x/sekrety", "format": "Token Claude — x"}
+        load().services([good])
+        for bad in ({"ct": "109"}, {"path": "/mnt/x/sekrety"}, {"path": "/opt/x"}, {"path": "/opt/x/../y"}, {"format": "x"}):
+            with self.assertRaises(ValueError, msg=str(bad)):
+                load().services([{**good, **bad}])
+
+
 class Base(unittest.TestCase):
     def setUp(self):
         self.tc = load()
