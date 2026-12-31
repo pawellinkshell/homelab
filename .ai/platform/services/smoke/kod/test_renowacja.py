@@ -1199,6 +1199,12 @@ class JevAsks(unittest.TestCase):
             self.assertIn(text, ask)
             self.assertNotRegex(ask.split("**Jak sprawdzić:**")[0], r"(?i)\bscal|Ready for review")
 
+    def test_ask_promises_no_automatic_deploy_of_a_manual_stack(self):  # A1: every branch of tryb(), e.g. RECZNE
+        self.go(self.STOP)
+        after = self.issues[0]["comments"][0].split("**Co agent zrobi potem:**")[1]
+        for text in ("Jeśli sam wdraża tę usługę", "Jeśli nie, napisze to pod PR-em", "założy osobną prośbę"):
+            self.assertIn(text, after)
+
     def test_description_only_run_never_hides_the_full_checks(self):  # A1
         self.edited = {20}  # the newest run is green, but only read the PR description
         self.ci[1].update(status="in_progress", conclusion=None)

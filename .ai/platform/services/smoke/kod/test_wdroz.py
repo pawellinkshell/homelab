@@ -800,6 +800,7 @@ class Migration(unittest.TestCase):
                     mock.patch.object(renowacja, "STATE_DIR", state), \
                     mock.patch.object(renowacja, "clock", return_value=now), \
                     mock.patch.object(renowacja, "zamknij_prosby"), \
+                    mock.patch.object(renowacja, "prosby_jev"), \
                     mock.patch.object(renowacja, "jev_pass"), \
                     mock.patch.object(renowacja, "new_commits", return_value=([], "head")), \
                     mock.patch.object(renowacja, "collect", return_value={"firefly": dict(entry)}), \
