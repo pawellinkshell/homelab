@@ -1363,6 +1363,47 @@ class JevAsks(unittest.TestCase):
         self.go({**self.ERR, "stop": True})
         self.assertEqual([i["title"] for i in self.issues], ["Renovate: PR #7 zatrzymany przez Jev czeka na właściciela"])
 
+    def test_later_score_closes_the_error_ask(self):  # HOM-2225 A2
+        ready = mock.patch.object(r, "to_ready").start()
+        self.addCleanup(mock.patch.stopall)
+        ok = {"sha": "abcdef1234", "wynik": "ok"}
+        self.go(self.ERR)
+        self.go(ok, dry=True)
+        self.assertEqual(self.updates, [])
+        self.go(ok)  # still a draft: jev_pass did not get it out, so the ask stays until this works
+        ready.assert_called_with(self.pr, False)
+        self.assertEqual(self.updates, [])
+        self.pr["draft"] = False
+        self.go(ok)
+        self.assertEqual(self.updates, [{"removedLabelIds": ["L"], "stateId": "D"}])
+        self.assertIn("Jev ocenił", self.issues[0]["comments"][-1])
+        self.pr.update(draft=True, head={"sha": "ccccccc777"})  # a new head fails again: a new ask
+        self.go({**self.ERR, "sha": "ccccccc777"})
+        self.assertEqual([i["closed"] for i in self.issues], [True, False])
+
+    def test_later_stop_replaces_the_error_ask(self):  # HOM-2225 A2: the owner decides now, HOM-2199
+        ready = mock.patch.object(r, "to_ready").start()
+        self.addCleanup(mock.patch.stopall)
+        self.go(self.ERR)
+        self.go(self.STOP)
+        self.go(self.STOP)
+        self.assertEqual([(i["title"], i["closed"]) for i in self.issues],
+                         [("Renovate: PR #7 bez oceny (błąd Jev)", True),
+                          ("Renovate: PR #7 zatrzymany przez Jev czeka na właściciela", False)])
+        ready.assert_not_called()
+
+    def test_closed_pr_closes_the_error_ask_and_a_lost_comment_comes_back(self):  # HOM-2225
+        for merged, state in ((True, "D"), (False, "C")):
+            self.setUp()
+            self.go(self.ERR)
+            self.issues[0]["comments"].clear()
+            self.pr["head"]["sha"] = "bbbbbbb999"
+            self.go({"sha": "bbbbbbb999", "wynik": "blad", "proby": 1})
+            self.assertEqual([len(i["comments"]) for i in self.issues], [1])
+            self.pr.update(state="closed", merged=merged)
+            self.go()
+            self.assertEqual(self.updates, [{"removedLabelIds": ["L"], "stateId": state}])
+
     @staticmethod
     def co_i_kroki(ask):  # the sections owner-inbox reads for a merge ask
         return ask.split("**Po co:**")[0] + ask.split("**Kroki:**")[1].split("**Jak sprawdzić:**")[0]
