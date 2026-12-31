@@ -614,8 +614,11 @@ def wait_ask(p, dry, state):
         return
     url = f"https://github.com/{REPO}/pull/{num}"
     owner_merge = mg.startswith(MG_OWNER_MERGE)
-    gate = (f"bramka Jev {'zielona' if jev['state'] == 'success' else 'czerwona'} („{jev['description']}”)"
-            if jev else unscored_jev(p, state) if owner_merge and ci == "CI zielone" else None)
+    if jev:  # a Jev error is a `failure` status too: only one with a score is a result
+        gate = (f"bramka Jev {'zielona' if jev['state'] == 'success' else 'czerwona'} („{jev['description']}”)"
+                if re.match(r"Jev \d", jev["description"]) else None)
+    else:
+        gate = unscored_jev(p, state) if owner_merge and ci == "CI zielone" else None
     merge = owner_merge and ci == "CI zielone" and bool(gate)  # HOM-1361: no merge ask without a Jev result
     # the owner-merge status says „scalenie”: quoted only when the ask does ask for a merge (HOM-564)
     said = f"„{mg}”" if merge or not owner_merge else "czeka na właściciela"

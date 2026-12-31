@@ -1346,6 +1346,15 @@ class JevAsks(unittest.TestCase):
         self.assertEqual(len(self.scores), 2)
         self.assertIn("bramka Jev czerwona (wynik 0.90", self.issues[0]["comments"][0])
 
+    def test_jev_error_status_asks_for_a_decision_not_a_merge(self):  # HOM-2221 A1
+        self.waiting(jev={**self.jev, "description": "Jev nie odpowiedział, PR dla właściciela"})
+        self.pr["labels"] = [{"name": r.AUTOMERGE_LABEL}]
+        self.go()
+        ask, = self.issues[0]["comments"]
+        self.assertIn("Jev nie ocenił tego PR-a", ask)
+        self.assertNotRegex(self.co_i_kroki(ask), r"(?i)squash|\bscal")
+        self.assertEqual(self.scores, [])
+
     def test_ask_closed_by_hand_never_rescores(self):  # HOM-2221
         for score in (0.1, OSError("no key")):
             self.setUp()
