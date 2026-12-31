@@ -335,6 +335,9 @@ class WriteTest(Case):
         self.apply()
         self.assertRegex(self.out, r"undo: \S*linear przywroc HOM-1 HOM-2\n")
 
+    def test_the_client_finds_the_rules_in_this_unit(self):
+        self.assertEqual(load("linear_cli", CLIENT)._archiwum().MAX_PER_RUN, 150)
+
     def test_without_a_key_file_exit_4_and_no_key_in_the_output(self):  # HOM-984 A3
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, True)
