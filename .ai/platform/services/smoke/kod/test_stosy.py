@@ -89,7 +89,7 @@ class ZeSciezki(unittest.TestCase):
             self.assertIsNone(f(".ai/%s/lab/kod" % root))
         self.assertIsNone(f(".ai/infra/nodes/lab/kod/x"))
         # HOM-2146: a stack of a domain and the generated wiring files of a stack
-        self.assertEqual(f(".ai/domains/obieg/kod/docker-compose.yml"), "obieg")
+        self.assertEqual(f(".ai/domains/papers-and-money/kod/docker-compose.yml"), "papers-and-money")
         self.assertEqual(f(".ai/domains/_spiecie/homepage/config/services.yaml"), "homepage")
         for p in (".ai/domains/wiring.yaml", ".ai/domains/platform/wiring.yaml", ".ai/domains/_spiecie/homepage",
                   ".ai/domains/_spiecie/x.json"):
@@ -98,6 +98,18 @@ class ZeSciezki(unittest.TestCase):
                   ".ai/modules/homepage/kod", ".ai/modules/homepage/kodx/a", "docs/deploy/x/y",
                   "scripts/smoke/stosy.py", ""):
             self.assertIsNone(f(p), p)
+
+
+class Kopie(unittest.TestCase):
+    def test_copies_of_korzenie_know_every_root(self):
+        # HOM-2150: two scripts run alone and cannot import this module; here, so a new root runs it
+        for name in ("kryteria-dowody", "recenzja-b"):
+            with self.subTest(name):
+                code = (REPO / ".ai/platform/engine/pr-flow/kod" / name).read_text(encoding="utf-8")
+                mod = {"__name__": "kopia"}
+                exec(compile(code, name, "exec"), mod)  # noqa: S102 - our own script
+                unknown = [r for r in stosy.KORZENIE if mod["stack_of"](r.format(x="probe") + "/f.yml") != "probe"]
+                self.assertEqual(unknown, [], "%s does not know these roots of KORZENIE" % name)
 
 
 class Stosy(unittest.TestCase):
