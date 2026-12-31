@@ -5,6 +5,9 @@ smoke:
     none: 'zbieracz metryk bez strony'
 deploy: {mode: auto}
 hoststats: {name: Metryki stosów}
+needs:
+  - {name: odczyt-systemu, kind: network, services: [metryki]}
+  - {name: odczyt-obrazow, kind: network, services: [wud]}
 state:
   owns:
     - /opt/metryki
