@@ -578,7 +578,25 @@ def jev_ask(p, dry):
     print(f"renowacja: PR #{num}: prośba do właściciela {ident}")
 
 
-def wait_ask(p, dry):
+def unscored_jev(p, state, ocena=None):
+    """HOM-2221: Jev result for the ask of a PR without the automerge label, once per head; None on any error.
+    Read-only: no status, label, comment or draft change."""
+    seen, num, sha = state.setdefault("jev_prosby", {}), str(p["number"]), p["head"]["sha"]
+    if seen.get(num, {}).get("sha") != sha:
+        try:
+            if HERE not in sys.path:
+                sys.path.insert(0, HERE)
+            import notatki
+            score = (ocena or notatki.ocena)(p.get("body") or "")[0]
+        except Exception as e:  # noqa: BLE001 — the ask then asks for a decision, not for a merge
+            print(f"renowacja: PR #{num}: Jev nie ocenił ({type(e).__name__}: {str(e)[:200]})", file=sys.stderr)
+            return None
+        seen[num] = {"sha": sha, "tekst": f"bramka Jev {'zielona' if score < notatki.PROG else 'czerwona'} "
+                                          f"(wynik {score:.2f}, próg {notatki.PROG})"}
+    return seen[num]["tekst"]
+
+
+def wait_ask(p, dry, state):
     """HOM-2221: owner ask for a PR merge-guard leaves to the owner; nothing for any other status.
     Same key as the Jev ask: one ask per PR. The merge is never retried here."""
     num, sha = p["number"], p["head"]["sha"]
@@ -594,20 +612,29 @@ def wait_ask(p, dry):
         print(f"renowacja: PR #{num}: prośba do właściciela czeka na CI albo status Jev")
         return
     url = f"https://github.com/{REPO}/pull/{num}"
+    owner_merge = mg.startswith(MG_OWNER_MERGE)
     gate = (f"bramka Jev {'zielona' if jev['state'] == 'success' else 'czerwona'} („{jev['description']}”)"
-            if jev else "bramka Jev: nie dotyczy (PR bez etykiety `automerge`)")
-    facts = f"{ci} (commit {sha[:7]}), {gate}, status `merge-guard`: „{mg}”"
+            if jev else unscored_jev(p, state) if owner_merge and ci == "CI zielone" else None)
+    merge = owner_merge and ci == "CI zielone" and bool(gate)  # HOM-1361: no merge ask without a Jev result
+    # the owner-merge status says „scalenie”: quoted only when the ask does ask for a merge (HOM-564)
+    said = f"„{mg}”" if merge or not owner_merge else "czeka na właściciela"
+    facts = f"{ci} (commit {sha[:7]}), {gate or 'Jev nie ocenił tego PR-a'}, status `merge-guard`: {said}"
     if ci != "CI zielone":
         steps = (f"1. Otwórz PR: {url}\n"
                  "2. Napisz w komentarzu tego zadania, czy aktualizacja ma wejść.\n"
                  "3. Jeśli ma nie wejść, możesz od razu zamknąć PR („Close pull request”).")
         after = "naprawi CI tego PR-a i dopiero wtedy poprosi o scalenie."
-    elif mg.startswith(MG_OWNER_MERGE):
+    elif merge:
         steps = (f"1. Przeczytaj informacje o wydaniu w opisie PR-a: {url}\n"
                  "2. Jeśli aktualizacja ma wejść: scal PR („Squash and merge”).\n"
                  "3. Jeśli ma nie wejść: zamknij PR („Close pull request”).")
         after = ("po scaleniu albo zamknięciu PR-a automat `renowacja` zamknie to zadanie. Gdy wdrożenie "
                  "wymaga Twojej zgody, założy osobną prośbę.")
+    elif owner_merge:
+        steps = (f"1. Przeczytaj informacje o wydaniu w opisie PR-a: {url}\n"
+                 "2. Zdecyduj, czy aktualizacja ma wejść, i napisz to w komentarzu tego zadania.\n"
+                 "3. Jeśli ma nie wejść, możesz od razu zamknąć PR („Close pull request”).")
+        after = "po Twojej decyzji sprawdzi bramkę Jev i dopiero wtedy poprosi o kolejny krok."
     else:
         steps = (f"1. Otwórz PR: {url}\n"
                  "2. Jeśli aktualizacja ma wejść: w opisie PR-a zaznacz pole „If you want to rebase/retry this PR, "
@@ -629,6 +656,7 @@ def wait_ask(p, dry):
         print(f"[Linear] {title}\n{ask}")
         return
     ident, _ = linear_issue(title, desc, ask, labels=OWNER_LABELS, key=f"renowacja-jev:{num}")
+    state.get("jev_prosby", {}).pop(str(num), None)
     print(f"renowacja: PR #{num}: prośba do właściciela {ident}")
 
 
@@ -672,7 +700,7 @@ def prosby_jev(state, dry):
                 if num in asks:
                     close_jev_ask(asks[num], num, p, dry)
             elif num not in asks or not linear_has_comment(asks[num]["id"], key_marker(f"renowacja-jev:{num}")):
-                (jev_ask if num in held else wait_ask)(p, dry)
+                jev_ask(p, dry) if num in held else wait_ask(p, dry, state)
         except Exception as e:  # noqa: BLE001 — one PR never stops the others or the deploys
             print(f"renowacja: PR #{num}: prośba do właściciela nie wyszła ({type(e).__name__}: {str(e)[:200]})",
                   file=sys.stderr)

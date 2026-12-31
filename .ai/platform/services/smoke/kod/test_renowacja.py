@@ -1122,7 +1122,7 @@ class JevAsks(unittest.TestCase):
                    {"name": "Sprawdzenia PR", "id": 10, "run_number": 1, "status": "completed", "conclusion": "failure"}]
         self.edited = set()  # ids of runs after a title or body edit: every code step skipped
         self.jev = {"context": r.JEV_CONTEXT, "state": "failure", "description": "Jev 0.69 ≥ 0.5: możliwe ręczne kroki"}
-        self.mg, self.listed = None, []
+        self.mg, self.listed, self.scores, self.state = None, [], [], {}
 
     def linear(self, query, variables=None):
         if self.down and self.down in query:
@@ -1172,9 +1172,20 @@ class JevAsks(unittest.TestCase):
                                         {"name": "Pobierz repozytorium", "conclusion": code}]}]}
         return self.pr
 
+    def ocena(self, body):
+        self.scores.append(body)
+        if isinstance(self.score, Exception):
+            raise self.score
+        return self.score, "x"
+
+    score = 0.1
+
     def go(self, entry=None, dry=False):
-        st = {"jev": {} if entry is None else {"7": entry}}
+        st = self.state
+        st["jev"] = {} if entry is None else {"7": entry}
+        import notatki
         with mock.patch.object(r, "gh", side_effect=self.gh), \
+                mock.patch.object(notatki, "ocena", side_effect=self.ocena), \
                 mock.patch.object(r, "linear", side_effect=self.linear), \
                 redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as err:
             r.prosby_jev(st, dry)
@@ -1279,6 +1290,10 @@ class JevAsks(unittest.TestCase):
         self.go(dry=True)
         self.assertEqual(self.updates, [])
 
+    @staticmethod
+    def co_i_kroki(ask):  # the sections owner-inbox reads for a merge ask
+        return ask.split("**Po co:**")[0] + ask.split("**Kroki:**")[1].split("**Jak sprawdzić:**")[0]
+
     def waiting(self, description=r.MG_OWNER_MERGE, jev=None):
         """An open Renovate PR that merge-guard leaves to the owner; Jev never held it."""
         self.pr.update(draft=False, user={"login": r.BOT}, labels=[])
@@ -1293,7 +1308,7 @@ class JevAsks(unittest.TestCase):
         issue, = self.issues
         ask, = issue["comments"]
         self.assertIn("renowacja-jev:7", issue["description"])
-        for part in ("**Dla właściciela**", "CI zielone (commit abcdef1)", "bramka Jev: nie dotyczy",
+        for part in ("**Dla właściciela**", "CI zielone (commit abcdef1)", "bramka Jev zielona (wynik 0.10",
                      "Squash and merge", r.MG_OWNER_MERGE):
             self.assertIn(part, ask)
         self.pr.update(state="closed", merged=True)
@@ -1317,7 +1332,27 @@ class JevAsks(unittest.TestCase):
         self.pr["labels"], self.ci = [], [self.ci[1]]
         self.go()
         ask, = self.issues[0]["comments"]
-        self.assertNotRegex(ask.split("**Jak sprawdzić:**")[0], r"(?i)squash")
+        self.assertNotRegex(self.co_i_kroki(ask), r"(?i)squash|\bscal")
+        self.assertEqual(self.scores, [])  # nothing to score without a merge ask
+
+    def test_unlabelled_pr_is_scored_once_per_head_without_writes(self):  # HOM-2221, gh() allows GET only
+        self.waiting()
+        self.down = "issueCreate"
+        self.go()
+        self.go()
+        self.assertEqual(len(self.scores), 1)
+        self.pr["head"]["sha"], self.down, self.score = "bbbbbbb999", None, 0.9
+        self.go()
+        self.assertEqual(len(self.scores), 2)
+        self.assertIn("bramka Jev czerwona (wynik 0.90", self.issues[0]["comments"][0])
+
+    def test_jev_error_asks_for_a_decision_not_a_merge(self):  # HOM-2221
+        self.waiting()
+        self.score = OSError("no key")
+        self.assertIn("Jev nie ocenił", self.go())
+        ask, = self.issues[0]["comments"]
+        self.assertIn("Jev nie ocenił tego PR-a", ask)
+        self.assertNotRegex(self.co_i_kroki(ask), r"(?i)squash|\bscal")
 
     def test_jev_pr_made_ready_keeps_its_one_ask(self):  # HOM-2221 A3
         self.go(self.STOP)
