@@ -702,6 +702,29 @@ def error_ask(p, dry, key):
     print(f"renowacja: PR #{num}: prośba o błąd Jev {ident}")
 
 
+def ready_ask(n, p, dry):
+    """HOM-2225: Jev scored the PR, but to_ready failed MAX_TRIES times: one more ask in the same issue."""
+    num, url = p["number"], f"https://github.com/{REPO}/pull/{p['number']}"
+    marker = key_marker(f"renowacja-jev-szkic:{num}:{p['head']['sha'][:12]}")
+    if linear_has_comment(n["id"], marker):
+        return
+    ask = ("**Dla właściciela**\n\n"
+           f"**Co:** Jev ocenił już aktualizację „{p['title']}” ({url}) poniżej progu, ale automat {MAX_TRIES} razy "
+           "nie zdjął szkicu z PR-a.\n\n"
+           "**Po co:** dopóki PR jest szkicem, aktualizacja nie wejdzie.\n\n"
+           "**Kroki:**\n\n"
+           f"1. Otwórz PR: {url}\n"
+           "2. Kliknij „Ready for review” na dole strony.\n\n"
+           "**Jak sprawdzić:** PR nie ma oznaczenia „Draft”, a to zadanie zamyka się samo w ciągu około 30 minut "
+           "(poza nocną przerwą 01:30–05:00).\n\n"
+           "**Co agent zrobi potem:** automat `renowacja` zamknie to zadanie, a PR pójdzie dalej zwykłą drogą.")
+    if dry:
+        print(f"[Linear {n['identifier']}]\n{ask}")
+        return
+    linear_comment(n["id"], f"{ask}\n\n{marker}")
+    print(f"renowacja: PR #{num}: nadal szkic, prośba do właściciela w {n['identifier']}")
+
+
 def close_jev_ask(n, num, p, dry, scored=False):
     """The PR is gone (or `scored`: Jev answered after the error ask): note, owner label off, issue Done
     or Canceled (closed without a merge), so it can be archived."""
@@ -751,17 +774,23 @@ def prosby_jev(state, dry):
                 continue
             if num in errors:
                 n, key = errors[num]
-                scored = state.get("jev", {}).get(str(num), {}).get("wynik") == "ok"
+                e = state.get("jev", {}).get(str(num), {})
+                scored = e.get("wynik") == "ok" and e["sha"] == p["head"]["sha"]  # jev_pass may have failed after a push
                 if num in held or (scored and not p.get("draft")):  # held: the Jev ask below takes over
                     close_jev_ask(n, num, p, dry, scored=True)
                 else:
-                    if scored:  # jev_pass tries this once; the ask stays while the PR is a draft
+                    if scored and e.get("szkic", 0) < MAX_TRIES:  # jev_pass tried once; the ask stays while a draft
+                        e["szkic"] = e.get("szkic", 0) + 1
+                        if not dry:
+                            save(state)
                         to_ready(p, dry)
+                    elif scored:
+                        ready_ask(n, p, dry)
                     elif not linear_has_comment(n["id"], key_marker(key)):
                         error_ask(p, dry, key)
                     continue
             if num in failing:  # the merge-guard ask waits for the score or for the end of the tries
-                if failing[num].get("proby", 0) >= MAX_TRIES:
+                if failing[num].get("proby", 0) >= MAX_TRIES and failing[num]["sha"] == p["head"]["sha"]:
                     error_ask(p, dry, f"renowacja-jev-blad:{num}:{failing[num]['sha'][:12]}")
                 continue
             if num not in asks or not linear_has_comment(asks[num]["id"], key_marker(f"renowacja-jev:{num}")):
@@ -994,10 +1023,12 @@ def one_pass(now, dry=False):
     on_main = main_stacks(head) if pending else None
     for stack in sorted(set(pending) - on_main if on_main else ()):  # HOM-2203: nothing left to deploy
         print(f"renowacja: {stack}: nie ma go już w main, wypada z kolejki")
-        for pr in pending[stack]["prs"]:
+        gone = pending.pop(stack)
+        if not dry:
+            save(state)  # before the comments: a cut pass must not repeat them
+        for pr in gone["prs"]:
             comment(pr, f"ℹ️ `renowacja`: `{stack}` bez automatycznego wdrożenia: stosu nie ma już w `main`, "
                         f"więc nie ma czego wdrażać.", dry)
-        del pending[stack]
     done = []  # (stack, prs, wdroz.py output) deployed this pass: drift confirms them below
     wynik, prs_of = {}, {}  # stack → "wdrozony" | "wycofany" (else no label); stack → its PRs
     for stack, entry in sorted(pending.items(), key=lambda kv: order(kv[0])):
