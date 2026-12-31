@@ -862,6 +862,10 @@ class ContractChecks(unittest.TestCase):
     def test_skip(self):
         self.assertEqual(self.result(smoke.kontrakt("x", {"name": "a", "kind": "skip", "why": "b"})[1]), "Skip")
 
+    def test_custom_refused(self):   # HOM-2163: STACKS is built at import, so such a contract stops smoke.py and its tests
+        with self.assertRaisesRegex(ValueError, "x: nieznany rodzaj testu 'custom'"):
+            smoke.kontrakt("x", {"name": "a", "kind": "custom", "fn": "main"})
+
 
 class Contracts(unittest.TestCase):
     """HOM-1027: what a module.yaml owner has comes only from the generated moduly.json."""

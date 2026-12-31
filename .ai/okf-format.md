@@ -1,7 +1,7 @@
 ---
 type: Guide
 description: Format of the homelab OKF knowledge cards (OKF v0.3) and the local modular-monolith extensions.
-generated: {by: claude-code/homelab, at: 2026-12-31T15:54:16Z}
+generated: {by: claude-code/homelab, at: 2026-12-31T19:50:28Z}
 ---
 # OKF cards: format (HOM-179, HOM-185, HOM-450, HOM-451, HOM-455)
 
@@ -147,7 +147,7 @@ Specification (HOM-1015, T5 of HOM-867). `.ai/platform/engine/okf/kod/module_con
 
 | Key | Meaning | Source today |
 |---|---|---|
-| `smoke.checks[]` | `name` (report label) and `kind`: `gate` (`path` under the gate's `/zdrowie/`) and `http` (`port`, `path` on the stack's CT), both with optional `body` (a text or a list of accepted texts), `ignore_case`, `status` (a number or a list), `accept` (request header) and `json` (the answer must be JSON); `json` (`path` under `/zdrowie/`; optional `field`, also `a.b`, with exactly one of `is`, `warn_from`, `fail_above`, and a `hint`); `gate-read` (`paths` on the gate port `e2e.port` with the agent token, `{name}` from `smoke.known`; exactly one of `count` = the field that must be above 0 and `bytes` = least size); `probe` (the stack's `host_ops.probe` through `ct101-op`; today only a mail server: its folder list must hold `INBOX`); `containers` (optional `ct` when it is not the stack's, optional `link` {`service`, `host`}: a restart loop of `service` while CT 101 cannot reach `host` is WARN); `wyoming` (`port`, `want`); `units` (`unit`, optional `oneshot`; host = the manifest's single target); `skip` (`why`: always SKIP); `custom` (`fn`: a function of `smoke.py`; no unit uses it, HOM-2204 removes it) | `kontrakt()` in `.ai/platform/services/smoke/kod/smoke.py` |
+| `smoke.checks[]` | `name` (report label) and `kind`: `gate` (`path` under the gate's `/zdrowie/`) and `http` (`port`, `path` on the stack's CT), both with optional `body` (a text or a list of accepted texts), `ignore_case`, `status` (a number or a list), `accept` (request header) and `json` (the answer must be JSON); `json` (`path` under `/zdrowie/`; optional `field`, also `a.b`, with exactly one of `is`, `warn_from`, `fail_above`, and a `hint`); `gate-read` (`paths` on the gate port `e2e.port` with the agent token, `{name}` from `smoke.known`; exactly one of `count` = the field that must be above 0 and `bytes` = least size); `probe` (the stack's `host_ops.probe` through `ct101-op`; today only a mail server: its folder list must hold `INBOX`); `containers` (optional `ct` when it is not the stack's, optional `link` {`service`, `host`}: a restart loop of `service` while CT 101 cannot reach `host` is WARN); `wyoming` (`port`, `want`); `units` (`unit`, optional `oneshot`; host = the manifest's single target); `skip` (`why`: always SKIP); never `custom` (`fn`): the validator still accepts it until HOM-2204, but `smoke.py` does not start with it, so its tests fail | `kontrakt()` in `.ai/platform/services/smoke/kod/smoke.py` |
 | `smoke.known` | known objects a `gate-read` check searches for (never secrets) | `known()` in `smoke.py` |
 | `smoke.dns` | the stack's `.home` name; AdGuard must answer it with the address of CT 101 | `adguard_home_name()` in `smoke.py` |
 | `smoke.gate` | the gate must let `read` through and refuse every one of `writes` (`method`, `path`, optional `body`: a nonexistent object or an invalid body, harmless if it got through); optional `search` (`path`, `body`), the one POST that reads. Needs `e2e.port` | `BRAMKA` in `smoke.py` |
