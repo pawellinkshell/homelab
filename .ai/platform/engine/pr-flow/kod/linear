@@ -39,18 +39,23 @@ Usage:
                                 # without --apply; completed less than --min-wiek-h hours ago
                                 # stays, a session may still owe its final report (HOM-984);
                                 # the audit's weekly summary issue always stays (HOM-1461)
+    .ai/platform/engine/pr-flow/kod/linear przywroc HOM-174 ...   # take issues out of the archive (HOM-2192)
     .ai/platform/engine/pr-flow/kod/linear gql 'query { viewer { name } }' [--vars JSON]
 
 --state takes a state name (Todo, In Progress, Done, ...) or, in `list`, a state type
-(backlog, unstarted, started, completed, canceled). A label is its name or
+(backlog, unstarted, started, completed, canceled, duplicate). A label is its name or
 "Group/name" (Obszar/backup). --project matches a project name part or its slug id.
 
 Exit codes: 0 ok, 2 bad usage or unknown name, 3 API or network error, 4 no key file,
 5 --key given but existing comments/issues unreadable (nothing written, result unknown),
-6 --raport report rejected.
+6 --raport report rejected, 7 Linear refused a new issue for the plan limit and its content is kept
+in a comment of the standing issue (HOM-2192): do not create it again.
+
+`comment` takes an archived issue out of the archive first and says so on stderr (HOM-2192).
 """
 import argparse
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -62,7 +67,7 @@ API = os.environ.get("LINEAR_API", "https://api.linear.app/graphql")
 TOKEN_FILE = os.environ.get("LINEAR_TOKEN_FILE", os.path.expanduser("~/.config/homelab/linear-token"))
 TEAM = os.environ.get("LINEAR_TEAM", "HOM")
 ROLA = os.environ.get("LINEAR_ROLA") or "Sesja"
-STATE_TYPES = {"triage", "backlog", "unstarted", "started", "completed", "canceled"}
+STATE_TYPES = {"triage", "backlog", "unstarted", "started", "completed", "canceled", "duplicate"}
 
 
 class Fail(Exception):
@@ -295,6 +300,30 @@ def _issue_uuid(ident):
     return gql("query($id: String!) { issue(id: $id) { id } }", {"id": ident})["issue"]["id"]
 
 
+def _restore(ident):
+    """(uuid, restored): takes the issue out of the archive if it is there."""
+    issue = gql("query($id: String!) { issue(id: $id) { id archivedAt } }", {"id": ident})["issue"]
+    if not issue.get("archivedAt"):
+        return issue["id"], False
+    q = "mutation($id: String!) { issueUnarchive(id: $id) { success } }"
+    if not gql(q, {"id": issue["id"]})["issueUnarchive"]["success"]:
+        raise Fail(3, f"{ident} is archived and Linear refused to restore it")
+    return issue["id"], True
+
+
+def cmd_restore(a):
+    failed = []
+    for ident in a.id:
+        try:
+            print(f"{ident} {'restored' if _restore(ident)[1] else 'not archived'}")
+        except Fail as e:
+            if e.code != 3:
+                raise
+            failed.append(f"{ident}: {e}")
+    if failed:
+        raise Fail(3, "not restored: " + "; ".join(failed))
+
+
 def _key_marker(key):
     return f"`agent-key: {key}`"
 
@@ -363,21 +392,30 @@ def cmd_comment(a):
             raise Fail(6, "report rejected, nothing written (.ai/platform/engine/raport/kod/raport check):\n  "
                        + "\n  ".join(problems))
     if a.key:
-        marker = _check_key(a.key)
-        url = _existing_comment(a.id, marker)
+        _check_key(a.key)
+    print(_write_comment(a.id, body, a.key))
+
+
+def _write_comment(ident, body, key=None):
+    """URL of the comment. An archived issue is restored first: Linear takes no comment on it (HOM-2192)."""
+    if key:
+        marker = _key_marker(key)
+        url = _existing_comment(ident, marker)
         if url:
-            print(f"linear: comment with key {a.key} already exists, not writing", file=sys.stderr)
-            print(url)
-            return
+            print(f"linear: comment with key {key} already exists, not writing", file=sys.stderr)
+            return url
         body = body.rstrip("\n") + "\n\n" + marker
     q = "mutation($i: CommentCreateInput!) { commentCreate(input: $i) { success comment { url } } }"
     try:
-        r = gql(q, {"i": {"issueId": _issue_uuid(a.id), "body": body}})["commentCreate"]
+        uid, restored = _restore(ident)
+        if restored:
+            print(f"linear: {ident} was archived, restored before the comment", file=sys.stderr)
+        r = gql(q, {"i": {"issueId": uid, "body": body}})["commentCreate"]
     except Fail as e:
-        if a.key and e.code == 3:
+        if key and e.code == 3:
             raise Fail(3, f"{e}; result unknown: rerun with the same --key, it writes only if missing")
         raise
-    print(r["comment"]["url"])
+    return r["comment"]["url"]
 
 
 def _common(a, inp):
@@ -435,12 +473,41 @@ def cmd_label_create(a):
     print(gql(q, {"i": inp})["issueLabelCreate"]["issueLabel"]["name"])
 
 
+# the standing issue (HOM-2195) that keeps the content of refused issues; the job of HOM-2192 creates them later
+_PARKING_KEY = "linear-odlozone-zgloszenia"
+_LIMIT_REFUSAL = re.compile(r"(issue|usage) limit", re.I)
+_CREATE_ARGS = ("title", "label", "project", "state", "assignee", "parent", "priority", "due",
+                "blocks", "blocked_by", "related", "duplicate_of", "link", "key")
+
+
+def _park(a, description, refusal):
+    """Keep the arguments of a `create` that Linear refused for the plan limit (HOM-2192): comments still
+    work then. Always raises: Fail 7 = kept, else the refusal."""
+    args = {k: getattr(a, k) for k in _CREATE_ARGS if getattr(a, k) is not None}
+    if description:
+        args["description"] = description
+    if not a.key:
+        digest = hashlib.sha256(json.dumps(args, sort_keys=True).encode()).hexdigest()
+        args["key"] = "odlozone-" + digest[:16]
+    body = (f"Odłożone, bo Linear odmówił nowego zadania: **{a.title}**\n\n"
+            f"```json\n{json.dumps(args, ensure_ascii=False, indent=1)}\n```")
+    try:
+        found = _existing_issue(_key_marker(_PARKING_KEY))
+        if not found:
+            raise Fail(3, f"no issue with the key {_PARKING_KEY}")
+        url = _write_comment(found.split()[0], body, "odlozone:" + args["key"])
+    except Fail as e:
+        raise Fail(3, f"{refusal}; the content was NOT kept ({e}): save it yourself")
+    raise Fail(7, f"{refusal}; the content is kept in {url}, do not create the issue again")
+
+
 def cmd_create(a):
     """Create an issue. With --key (Clean AI Workflow WF-07, HOM-548) the description ends with a
     key marker and the issue is created only if no team issue carries that marker yet; a hit
-    prints the existing `IDENT URL` (exit 0). Exit 5: search failed, nothing written."""
+    prints the existing `IDENT URL` (exit 0). Exit 5: search failed, nothing written. Exit 7: refused for
+    the plan limit, content kept (_park)."""
     inp = {"teamId": team()["id"], "title": a.title}
-    desc = _text(a.description, a.file)
+    desc = given = _text(a.description, a.file)
     if a.key:
         marker = _check_key(a.key)
         found = _existing_issue(marker)
@@ -464,6 +531,8 @@ def cmd_create(a):
     try:
         i = gql(q, {"i": inp})["issueCreate"]["issue"]
     except Fail as e:
+        if _LIMIT_REFUSAL.search(str(e)):
+            _park(a, given, e)
         if a.key and e.code == 3:
             raise Fail(3, f"{e}; result unknown: rerun with the same --key, it creates only if missing")
         raise
@@ -804,6 +873,10 @@ def parser():
     s.add_argument("--apply", action="store_true", help="archive; without it only the report")
     s.add_argument("--min-wiek-h", type=int, default=24, help="keep issues completed less than N hours ago")
     s.set_defaults(fn=cmd_archive_done)
+
+    s = sub.add_parser("przywroc", help="take issues out of the archive")
+    s.add_argument("id", nargs="+", metavar="HOM-x")
+    s.set_defaults(fn=cmd_restore)
 
     s = sub.add_parser("gql")
     s.add_argument("query")
