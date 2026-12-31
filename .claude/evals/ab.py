@@ -30,6 +30,7 @@ RES = f"{ROOT}/results"
 RUNS = f"{ROOT}/runs"
 BASE = os.environ.get("BASE", "origin/main")
 OPUS = "claude-opus-5-5"
+SONNET = "claude-sonnet-5-6"
 LEGACY_MODEL = OPUS        # runs saved before HOM-740 have no `model` in timing.json: all were Opus
 JUDGE = os.environ.get("EVAL_JUDGE_MODEL", OPUS)   # the blind LLM grader, same for every run
 CLAUDE = shutil.which("claude") or os.path.expanduser("~/.npm-global/bin/claude")
@@ -60,6 +61,8 @@ TEXTS = {
     "verification-before-completion": _skill("verification-before-completion", model=OPUS),
     # run on a host with a Linear key only with LINEAR_TOKEN_FILE=/nonexistent (the cases stub the CLI)
     "linear-archiwizacja": _unit_skill(".ai/platform/engine/linear", "linear-archiwizacja", model=OPUS),
+    # the bot workflow linear-triaz runs it on Sonnet
+    "linear-triaz": _unit_skill(".ai/platform/engine/linear", "linear-triaz", model=SONNET),
     # a preference skill (owner decisions): without it the agent loses by definition, so only
     # regression cases of cur against slim (debate 2026-11-29, finding 7)
     "model-routing": _skill("model-routing", model=OPUS, variants=("cur", "slim")),
