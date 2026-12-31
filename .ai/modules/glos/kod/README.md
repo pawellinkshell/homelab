@@ -83,8 +83,8 @@ Przykłady tych zdań mają w słowniku `tylko_ha: true`: Speech-to-Phrase jeszc
 
 ## Wdrożenie (agent)
 
-1. Merge PR (właściciel: compose i lista stosów w pve-op), potem `ssh pve-op self-update` (nowa lista stosów) i `ssh pve-op app-deploy glos`.
-2. Token: `.ai/platform/services/vaultwarden/kod/sekret pobierz "Home Assistant — speech-to-phrase" /opt/glos/.env --host docker --zmienna HA_TOKEN`, potem w CT 101 `cd /opt/glos && docker compose up -d speech-to-phrase`.
+1. Token, przed scaleniem i wdrożeniem: `.ai/platform/services/vaultwarden/kod/sekret pobierz "Home Assistant — speech-to-phrase" /opt/glos/.env --host docker --zmienna HA_TOKEN`. Bez `HA_TOKEN` w `/opt/glos/.env` compose odmówi uruchomienia stosu, a renowacja wdraża go sama po scaleniu.
+2. Merge PR (właściciel: compose i lista stosów w pve-op), potem `ssh pve-op self-update` (nowa lista stosów) i `ssh pve-op app-deploy glos`. Po samej zmianie tokena, bez wdrożenia: w CT 101 `cd /opt/glos && docker compose up -d speech-to-phrase`.
 3. Sprawdzenie: `python3 .ai/platform/services/smoke/kod/smoke.py glos` (odpowiedź Wyoming „info” i polski głos / model), `ssh pve-op diag 101 docker` (oba kontenery `healthy`). Pierwszy start Speech-to-Phrase pobiera model i trenuje zdania (kilka minut, `start_period` 15 min).
 4. Usunąć `glos` z `"wylaczone"` w `.ai/platform/services/smoke/kod/smoke.json`, żeby test działał w timerze.
 
