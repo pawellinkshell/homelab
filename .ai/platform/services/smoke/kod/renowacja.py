@@ -16,6 +16,8 @@ One pass:
    its CI has ended; the ask is closed when the PR is merged or closed.
    The same ask (same key, same closing) goes to every other open Renovate PR whose `merge-guard`
    status says it waits for the owner (class C merge, escalation after a failed merge; HOM-2221).
+   A PR whose Jev error ran out of tries gets its own ask (`renowacja-jev-blad:<PR>:<commit>`, HOM-2225),
+   closed when Jev scores the PR or the PR is closed.
 1. Never in the backup window (01:30–05:00: a deploy may take 20 min, the window is 01:55–05:00).
    Checked again before each stack: no deploy starts within LEAD of the window or after
    PASS_BUDGET of the pass (the unit's TimeoutStartSec must not cut wdroz.py before rollback);
@@ -700,9 +702,12 @@ def error_ask(p, dry, key):
     print(f"renowacja: PR #{num}: prośba o błąd Jev {ident}")
 
 
-def close_jev_ask(n, num, p, dry):
-    """The PR is gone: note, owner label off, issue Done (merged) or Canceled, so it can be archived."""
+def close_jev_ask(n, num, p, dry, scored=False):
+    """The PR is gone (or `scored`: Jev answered after the error ask): note, owner label off, issue Done
+    or Canceled (closed without a merge), so it can be archived."""
     end, name = ("scalony", "Done") if p.get("merged") else ("zamknięty bez scalenia", "Canceled")
+    if scored:
+        end, name = "już oceniony (Jev ocenił informacje o wydaniu)", "Done"
     if dry:
         print(f"(sucho) {n['identifier']}: PR #{num} {end}, zamknąłbym prośbę ({name})")
         return
@@ -746,9 +751,15 @@ def prosby_jev(state, dry):
                 continue
             if num in errors:
                 n, key = errors[num]
-                if not linear_has_comment(n["id"], key_marker(key)):
-                    error_ask(p, dry, key)
-                continue
+                scored = state.get("jev", {}).get(str(num), {}).get("wynik") == "ok"
+                if num in held or (scored and not p.get("draft")):  # held: the Jev ask below takes over
+                    close_jev_ask(n, num, p, dry, scored=True)
+                else:
+                    if scored:  # jev_pass tries this once; the ask stays while the PR is a draft
+                        to_ready(p, dry)
+                    elif not linear_has_comment(n["id"], key_marker(key)):
+                        error_ask(p, dry, key)
+                    continue
             if num in failing:  # the merge-guard ask waits for the score or for the end of the tries
                 if failing[num].get("proby", 0) >= MAX_TRIES:
                     error_ask(p, dry, f"renowacja-jev-blad:{num}:{failing[num]['sha'][:12]}")
