@@ -34,7 +34,7 @@ A usage limit pauses only what spends it (HOM-816): the Claude subscription paus
 of `recenzja_claude` and `ewaluacja`; every other stage keeps its decision.
 """
 from .model import (CLASSES, MERGED, REVIEWS, Action, Decision, Facts, Hold, Result, Stage, State,
-                    Status)
+                    Status, FORM_DETAIL, FORM_RETURN)
 
 MAX_ROUNDS = 6                # owner 2026-12-08 (HOM-1252; was 2, D3 of HOM-860): rounds without the owner
 ROUNDS_CAP = 11               # HOM-1252: the hard cap with the owner's extra rounds (unchanged: was 2 + 9)
@@ -217,6 +217,12 @@ def failed_shas(facts):
     return _burned(facts)
 
 
+def form_only(facts):
+    """HOM-2222: every FAIL of the head is a form finding of pr-review, which started no run."""
+    failed = [r for r in facts.results if r.sha == facts.sha and r.state == State.FAIL]
+    return bool(failed) and all(r.detail.startswith(FORM_DETAIL) for r in failed)
+
+
 def _burned(facts):
     intake = intake_of(facts)
     ignored = set()  # HOM-888: no `wdrozenie` result reaches the facts (no engine stage)
@@ -225,6 +231,7 @@ def _burned(facts):
     # HOM-882: a review the head does not need (documentation only) burns no round of the head
     unneeded = set(REVIEWS) - set(review_step(intake, facts)) if intake is not None else set()
     burned = {r.sha for r in facts.results if r.state == State.FAIL and r.stage not in ignored
+              and not r.detail.startswith(FORM_DETAIL)
               and not (r.sha == facts.sha and r.stage in unneeded)
               and (r.stage != Stage.REVIEW_B or r.sha == facts.sha)
               and not (r.sha == facts.sha and r.stage == Stage.REVIEW_B and facts.b_dismissed)}
@@ -359,6 +366,8 @@ def _key(facts, stage, action):
     if action == Action.RETURN_FOR_FIX:  # one return per SHA, whatever stage failed
         # past MAX_ROUNDS (an owner grant) its own key: a reverted engine, which knows no grants,
         # does not read it as done and escalates that head (review B4 of 863f1ef)
+        if form_only(facts):
+            return "mg:%d:%s%s" % (facts.pr, facts.sha, FORM_RETURN)
         granted = len(failed_shas(facts)) > MAX_ROUNDS
         return "mg:%d:%s%s" % (facts.pr, facts.sha, GRANTED_RETURN if granted else ":return")
     key = "mg:%d:%s:%s:%s" % (facts.pr, facts.sha, stage.value, action.value.lower())
@@ -515,10 +524,10 @@ def _flow(facts, holds):
             # HOM-1203: a fix head past the cap goes back for a fix; the next head needs its own
             if rounds >= budget and not auto_round(facts):  # the head's own FAIL counts here
                 return _exhausted(facts, decision, stages, budget, True)
-        burns = action == Action.RETURN_FOR_FIX
+        burns = action == Action.RETURN_FOR_FIX and not form_only(facts)
         # the head's FAIL beside the run limit ask still burns its round (B3), once, whenever the
         # ask came: a head with a round key (returned, burned) has it already
-        if returned and action in (Action.ESCALATE, Action.WAIT_OWNER) and not any(
+        if returned and not form_only(facts) and action in (Action.ESCALATE, Action.WAIT_OWNER) and not any(
                 "mg:%d:%s%s" % (facts.pr, facts.sha, x) in facts.done for x in ROUND_SUFFIXES):
             if rounds >= budget:  # the head's FAIL is the last round: the used-up ask, as above
                 return _exhausted(facts, decision, stages, budget, True, keys)

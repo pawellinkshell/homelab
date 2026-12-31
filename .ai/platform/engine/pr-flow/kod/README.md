@@ -156,6 +156,7 @@ Na laptopie właściciela (WSL) `pr-review` i `automerge` wykonują się w CT 10
 Decyzja właściciela z 25.11: reguły formy są sztywne i sprawdzane deterministycznie. Błąd ma wyjść przy tworzeniu commita i PR, a nie dopiero w recenzji (25.11 odrzucono 57% recenzji, głównie za opis PR).
 
 - **Reguły** są w jednym pliku: `.ai/platform/engine/checks/kod/forma.json`.
+- **Brak dowodu** ([HOM-2222](https://linear.app/pawel-linkshell-homelab/issue/HOM-2222)): `pr-review` przed startem (nie `--drugi`) uruchamia `kryteria-dowody`; wiersz inny niż ostrzeżenie (np. brak komendy wdrożenia w opisie) kończy start kodem 8, bez przebiegu. Błąd samego skryptu tylko ostrzega. `pr-utworz` (tworzenie i `--edytuj`) zgłasza brak komendy wdrożenia dla każdej klasy.
 - **Commit** od 26.11: Conventional Commits, czyli `typ(zakres): temat (HOM-xx)` po angielsku, np. `feat(pr-review): check form before the run (HOM-645)`. Typy: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `ci`, `build`, `perf`, `revert`. Starsze commity sprawdza tylko dawna reguła (angielski i HOM-xx).
 - **Opis PR**: `Closes HOM-xx`, sekcje „Zmiany” i „Weryfikacja” (dla każdego kryterium A-n linia z dowodem), „Delta karty” przy zmianie karty OKF, linia `Klasa: A|B|C` zgodna z plikami, bez stopki Claude Code.
 - **Walidator**: `python3 .ai/platform/engine/checks/kod/check_forma.py` (`commit`, `commits`, `pr`). Działa jako hook `commit-msg` (włączenie: `git config core.hooksPath .ai/platform/engine/checks/kod/hooks`), w `run_checks.py` i w `pr-review` przed uruchomieniem recenzji.

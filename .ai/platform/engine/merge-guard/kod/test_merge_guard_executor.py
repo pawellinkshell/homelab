@@ -43,6 +43,7 @@ class PR:
 
     def __init__(self, number, klasa="C", needs_eval=False, sha=HEAD):
         self.number, self.klasa, self.needs_eval, self.sha = number, klasa, needs_eval, sha
+        self.body = "Closes HOM-%d" % number
         self.results, self.running = [], set()
         self.b_dismissed = False  # HOM-1251
 
@@ -87,7 +88,7 @@ class FakeSource:
         self.eval_reader = None
 
     def open_prs(self):
-        return [{"number": n, "title": "Zmiana (HOM-%d)" % n, "sha": p.sha, "body": "Closes HOM-%d" % n}
+        return [{"number": n, "title": "Zmiana (HOM-%d)" % n, "sha": p.sha, "body": p.body}
                 for n, p in self.prs.items()]
 
     def facts(self, pr, now):
@@ -957,12 +958,58 @@ class ClassesAB(Sandbox):
             self.assertEqual([a[3] for a in self.calls.linear()], [want])
 
     def test_hom1947_a_review_that_never_ran_is_named_in_the_comment(self):
-        self.calls.review = (8, "", "PR #21 breaks form rules; no review run")
+        self.calls.review = (8, "", "pr-review: PR #21 breaks form rules; no review run")
         src = FakeSource([self.ready(21, "B")])
         self.tick(src, LIVE_ALL)
         self.tick(src, LIVE_ALL)
         comment = [p["body"] for m, path, p in self.writer.calls if "comments" in path][-1]
         self.assertIn("pr-review kod 8", comment)
+
+    FORM = (8, "", "E: deploy command missing: PR changes app-stack x\n"
+                   "E: warning (not FAIL): card not checked\n"
+                   "pr-review: PR #21 breaks form rules (kryteria-dowody); no review run.")
+
+    def test_hom2222_a_form_stop_burns_no_round_and_waits_for_an_edited_body(self):
+        self.calls.review = self.FORM
+        pr = self.ready(21, "C")
+        src = FakeSource([pr])
+        self.tick(src, LIVE_ALL)
+        for _ in range(3):
+            row = self.tick(src, LIVE_ALL)[21]
+        self.assertEqual((row["action"], row["rounds"], len(self.calls.reviews())), ("WAIT_PUSH", 0, 1))
+        self.assertEqual(self.statuses()[-1]["state"], "failure")
+        comment = [p["body"] for m, path, p in self.writer.calls if "comments" in path][-1]
+        self.assertIn("E: deploy command missing: PR changes app-stack x", comment)
+        self.assertIn("runda nie spalona", comment)
+        self.assertNotIn("card not checked", comment)
+        pr.body += "\n\n`ssh pve-op app-deploy x`"
+        for _ in range(3):
+            self.tick(src, LIVE_ALL)
+        self.assertEqual(len(self.calls.reviews()), 2)  # one more attempt for the new body, not one per tick
+        self.calls.review = (0, "started run %s for PR" % RUN, "")
+        pr.body += " ok"
+        self.tick(src, LIVE_ALL)
+        self.assertEqual(len(self.calls.reviews()), 3)
+        pr.sha, pr.results, pr.running = "b" * 40, [], set()
+        self.assertEqual(self.tick(src, LIVE_ALL)[21]["rounds"], 0)
+
+    def test_hom2222_a_failed_stage2_still_burns_its_round(self):
+        self.calls.review = (8, "", "pr-review: stage 2 failed on the head")
+        pr = self.ready(21, "C")
+        src = FakeSource([pr])
+        self.tick(src, LIVE_ALL)
+        row = self.tick(src, LIVE_ALL)[21]
+        self.assertEqual((row["action"], row["rounds"]), ("RETURN_FOR_FIX", 1))
+
+    def test_hom2222_a_review_b_fail_beside_a_form_stop_burns_one_round(self):
+        self.calls.review = self.FORM
+        self.calls.review_b = (0, "started run %s for PR" % RUN, "")
+        pr = self.ready(21, "B")
+        src = FakeSource([pr])
+        self.tick(src, LIVE_ALL)
+        pr.add(Stage.REVIEW_B, State.FAIL, self.now)
+        self.tick(src, LIVE_ALL)
+        self.assertEqual(self.tick(src, LIVE_ALL)[21]["rounds"], 1)
 
     def test_a3_class_b_starts_both_reviewers_in_one_tick(self):
         pr = self.ready(21, "B")
