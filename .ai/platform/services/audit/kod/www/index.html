@@ -1461,7 +1461,7 @@ const DATA = {
    "id": "immich",
    "name": "Immich (zdjęcia)",
    "card": ".ai/modules/immich/card.md",
-   "summary": "Biblioteka zdjęć w CT 101 z logowaniem Pocket ID i kopią PBS. Immich wdraża się ręcznie przez pve-op app-deploy (tryb manual), Power Tools po merge (renowacja).",
+   "summary": "Biblioteka zdjęć w CT 101 z logowaniem Pocket ID i kopią PBS. Stos, razem z Power Tools, wdraża się ręcznie przez pve-op app-deploy (tryb manual).",
    "workflows": [
     {
      "id": "immich-upload",
@@ -1524,17 +1524,12 @@ const DATA = {
      "trigger": "pr",
      "schedule": "po merge",
      "host": "CT 101",
-     "source": ".ai/modules/immich/kod/manifest.json, .ai/modules/immich-power-tools/kod",
+     "source": ".ai/modules/immich/kod/manifest.json",
      "steps": [
       {
        "name": "pve-op app-deploy immich (po chown 1000 /opt/immich)",
        "kind": "hybrid",
        "when": "Renovate PR wdrażany ręcznie"
-      },
-      {
-       "name": "pve-op app-deploy immich-power-tools",
-       "kind": "auto",
-       "when": "po merge (renowacja); port 8001"
       },
       {
        "name": "Kafelki Immich i Power Tools; smoke przez bramkę",
@@ -3836,7 +3831,7 @@ const DATA = {
    "kind": "auto",
    "short": "stan kontenerów, homelab-smoke co 30 min",
    "source": ".ai/platform/services/smoke/kod",
-   "desc": "app-deploy sprawdza stan kontenerów po compose up. homelab-smoke co 30 min sprawdza usługi. homelab-renowacja wdraża obrazy Renovate, robi smoke i cofa przy błędzie (także firefly, spliit, filebrowser, Power Tools).",
+   "desc": "app-deploy sprawdza stan kontenerów po compose up. homelab-smoke co 30 min sprawdza usługi. homelab-renowacja wdraża obrazy Renovate, robi smoke i cofa przy błędzie (także firefly, spliit, filebrowser).",
    "points": [
     {
      "name": "Sprawdzenie stanu po app-deploy",
@@ -4107,7 +4102,7 @@ const DATA = {
   },
   {
    "name": "Klasa B (scala merge-guard)",
-   "desc": "deploy/STOS/** dla APP_STACKS CT 101 (beets, ezviz-proxy, filebrowser, firefly, glos, homepage, immich, immich-power-tools, jellyfin, metryki, navidrome, paperless, poczta, pocket-id, pytania, tailnet, wud-krytyczne, wymiana); bez compose, Dockerfile, *.env.example, .env, ts-config/ i usunięć. vaultwarden poza listą.",
+   "desc": "deploy/STOS/** dla APP_STACKS CT 101 (beets, ezviz-proxy, filebrowser, firefly, glos, homepage, immich, jellyfin, metryki, navidrome, paperless, poczta, pocket-id, pytania, tailnet, wud-krytyczne, wymiana); bez compose, Dockerfile, *.env.example, .env, ts-config/ i usunięć. vaultwarden poza listą.",
    "source": "obszar: cykl-zmian"
   },
   {
@@ -4405,6 +4400,17 @@ const DATA = {
    "days": [
     0
    ]
+  },
+  {
+   "id": "ct103-linear.timer",
+   "name": "Porządek w Linear: archiwum zamkniętych zadań",
+   "area": "sesje-agentow",
+   "kind": "auto",
+   "host": "CT 103",
+   "source": ".ai/infra/compute/claude/kod/ct103-linear.timer",
+   "dur": 15,
+   "when": "*-*-* 00/6:15:00",
+   "unparsed": true
   },
   {
    "id": "ct103-macierz-replay.timer",
@@ -5229,6 +5235,33 @@ const DATA = {
     "—"
    ],
    [
+    "gniazdo-101",
+    "",
+    false,
+    "app-deploy (CT 101)",
+    "vzdump nocny",
+    "Renovate + WUD",
+    "—"
+   ],
+   [
+    "gniazdo-109",
+    "",
+    false,
+    "app-deploy (CT 109)",
+    "vzdump nocny",
+    "Renovate + WUD",
+    "—"
+   ],
+   [
+    "gniazdo-110",
+    "",
+    false,
+    "app-deploy (CT 110)",
+    "vzdump nocny",
+    "Renovate + WUD",
+    "—"
+   ],
+   [
     "handoff",
     "",
     false,
@@ -5268,15 +5301,6 @@ const DATA = {
     "immich",
     "zdjęcia",
     true,
-    "app-deploy (CT 101)",
-    "vzdump nocny",
-    "Renovate + WUD",
-    "—"
-   ],
-   [
-    "immich-power-tools",
-    "narzędzia Immich",
-    false,
     "app-deploy (CT 101)",
     "vzdump nocny",
     "Renovate + WUD",
@@ -5340,6 +5364,15 @@ const DATA = {
     "ledger",
     "",
     false,
+    "ręcznie",
+    "vzdump nocny",
+    "—",
+    "—"
+   ],
+   [
+    "linear",
+    "",
+    true,
     "ręcznie",
     "vzdump nocny",
     "—",
@@ -5818,14 +5851,14 @@ const DATA = {
   },
   {
    "name": "Agent Beszela",
-   "host": "Lenovo PVE, CT 110 langfuse, /opt/langfuse (stos langfuse)",
+   "host": "Lenovo PVE, CT 110 langfuse, /opt/gniazdo-110 (stos gniazdo-110)",
    "ip": "192.168.51.27",
    "port": "45876",
    "tailscale": []
   },
   {
    "name": "Agent Beszela",
-   "host": "Lenovo PVE, CT 109 krytyczne, /opt/homepage (stos Homepage)",
+   "host": "Lenovo PVE, CT 109 krytyczne, /opt/gniazdo-109 (stos gniazdo-109)",
    "ip": "— (bez portu w LAN)",
    "port": "45876 tylko w sieci Dockera",
    "tailscale": []
@@ -6150,6 +6183,11 @@ const DATA = {
    "desc": "Engine part ledger - the scripts of the factory event ledger (write, read, host import, emit helper), who calls them and how to check them; event facts stay in the event cards."
   },
   {
+   "name": "linear",
+   "path": "../platform/engine/linear/card.md",
+   "desc": "Engine part linear - everything about our work tracker Linear (team HOM), the client, the plan limit, the automatic archiving and its rules, issues Linear refused, skills for archiving and triage."
+  },
+  {
    "name": "merge-guard",
    "path": "../platform/engine/merge-guard/card.md",
    "desc": "Engine part merge-guard - the PR dispatcher and its read-only panel in CT 103: package merge_guard, tests and systemd units; routed to the merge-guard cards."
@@ -6313,6 +6351,21 @@ const DATA = {
    "name": "docker",
    "path": "../infra/compute/docker/card.md",
    "desc": "Compute unit CT 101 `docker` on node lenovo (192.168.51.12) - the shared Docker container that hosts most app stacks."
+  },
+  {
+   "name": "gniazdo-101",
+   "path": "../infra/compute/gniazdo-101/card.md",
+   "desc": "Platform stack `gniazdo-101` in CT 101 - owner of the Docker socket there - three read-only socket proxies (Beszel agent, container statistics, image list) and the Beszel agent."
+  },
+  {
+   "name": "gniazdo-109",
+   "path": "../infra/compute/gniazdo-109/card.md",
+   "desc": "Platform stack `gniazdo-109` in CT 109 - owner of the Docker socket there - two read-only socket proxies (Beszel agent, image list) and the Beszel agent."
+  },
+  {
+   "name": "gniazdo-110",
+   "path": "../infra/compute/gniazdo-110/card.md",
+   "desc": "Platform stack `gniazdo-110` in CT 110 - owner of the Docker socket there - one read-only socket proxy and the Beszel agent."
   },
   {
    "name": "krytyczne",
@@ -6762,12 +6815,7 @@ const DATA = {
   {
    "name": "immich",
    "path": "../modules/immich/card.md",
-   "desc": "Module immich - the photo and video library (Immich server, machine learning, Valkey, Postgres) in CT 101, context media of personal-data; storage, access, OIDC, duplicates."
-  },
-  {
-   "name": "immich-power-tools",
-   "path": "../modules/immich-power-tools/card.md",
-   "desc": "Module immich-power-tools - the owner-only helper web app for bulk Immich work in CT 101 on :8001, context media of personal-data; no agent use, deployed automatically."
+   "desc": "Module immich - the photo and video library (Immich server, machine learning, Valkey, Postgres, Power Tools) in CT 101, context media of personal-data; storage, access, OIDC, duplicates."
   },
   {
    "name": "jellyfin",

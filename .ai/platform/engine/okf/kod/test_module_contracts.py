@@ -183,7 +183,13 @@ class Validate(unittest.TestCase):
              "state.databases[0].files: only with dump: pre_deploy"),
             ("  migrates: [web]\n", "", "state.databases[0].dump: pre_deploy needs deploy.migrates"),
             ("dump: pre_deploy", "dump: none", "deploy.migrates: needs a database"),
-            ("kind: postgres, dump: pre", "kind: sqlite, dump: pre", "state.databases[0].dump"),
+            ("kind: postgres, dump: pre", "kind: influxdb, dump: pre", "state.databases[0].dump"),
+            ("kind: postgres, dump: pre", "kind: sqlite, dump: pre", "state.databases[0].path"),   # HOM-2156
+            ("kind: postgres, dump: pre", "kind: sqlite, path: data/x.db, dump: pre", "state.databases[0].path"),
+            ("kind: postgres, dump: pre", "kind: postgres, path: /x.db, dump: pre", "state.databases[0].path"),
+            ("    - {service: web, kind: postgres",
+             "    - {service: web, kind: sqlite, path: /x.db, dump: pre_deploy, restore_tested: null}\n"
+             "    - {service: web, kind: postgres", "state.databases[1].dump: only one"),
             ("  rollback: files+dump\n", "", "deploy.rollback: must be files+dump"),
             (", restore_tested: null", "", "state.databases[0]: missing key 'restore_tested'"),
             ("    - {service: web, kind: postgres, dump: pre_deploy, restore_tested: null}", "    - web",
@@ -427,6 +433,23 @@ class Generate(unittest.TestCase):
                          [["web"], "deploy/app/docker-compose.yml", [{"service": "web"}]])
         self.assertEqual(*got)
 
+    def test_sqlite_dump_data(self):   # HOM-2156
+        text = FULL.replace("kind: postgres, dump: pre", "kind: sqlite, path: /data/x.db, dump: pre")
+        dumps = [{"service": "web", "kind": "sqlite", "path": "/data/x.db"}]
+        for named, extra in (("", {}), ("    container_name: my-web\n", {"containers": {"web": "my-web"}})):
+            with self.subTest(named), tree({".ai/modules/app": ("deploy/app/**", text)}) as d:
+                with open(os.path.join(d, "deploy/app/docker-compose.yml"), "a", encoding="utf-8") as f:
+                    f.write(named)
+                owners, errs = mc.load(d)
+                self.assertEqual(errs, [])
+                deploy = json.loads(mc.smoke_data(d, owners)[0])["app"]["deploy"]
+                self.assertEqual(deploy["dumps"], dumps)
+                self.assertEqual({k: v for k, v in deploy.items() if k == "containers"}, extra)
+                self.assertNotIn("dumps", json.loads(mc.docker_data(d, owners)[0]))   # no dump script there yet
+                os.makedirs(os.path.join(d, os.path.dirname(mc.DOCKER_DUMP)))
+                open(os.path.join(d, mc.DOCKER_DUMP), "w").close()
+                self.assertEqual(json.loads(mc.docker_data(d, owners)[0])["dumps"], {"app": dumps})
+
     def test_auto_only_after_a_proven_restore(self):   # HOM-1990, HOM-1991 A1
         auto = FULL.replace('mode: manual\n  why: "Migrates its database"', "mode: auto")
         bare = re.sub(r"  accepted_risk: .*\n", "", auto)
@@ -657,9 +680,8 @@ class Parity(unittest.TestCase):
             self.assertEqual(set(runner) & {stack for stack, _ in self.owners.values()}, {"vaultwarden"})
         self.assertEqual(module_names, {s: h["name"] for s, h in owned.items() if "name" in h})
         self.assertEqual({s: sorted(c) for s, c in module_tiles.items()},
-                         {"immich": ["immich_machine_learning", "immich_postgres", "immich_redis",
-                                     "immich_server"],
-                          "immich-power-tools": ["immich_power_tools"]})
+                         {"immich": ["immich_machine_learning", "immich_postgres", "immich_power_tools",
+                                     "immich_redis", "immich_server"]})
         self.assertEqual(module_pinned, {"immich_postgres": "ustala Immich"})
         self.assertEqual(list(module_dumps.items()), [("firefly", "Firefly"), ("spliit", "Spliit")])
 
@@ -889,6 +911,222 @@ exports: [archive/api]
         self.assertEqual(mc.check(d, write=True), [])
         self.assertFalse(stale.parent.exists())
         self.assertTrue(Path(d, mc.WIRED, "mail/katalog.json").exists())
+
+    RENDER = """import json, sys
+data = json.load(sys.stdin)
+links = "".join(f"{r['unit']} zażółć\\n" for r in data["catalog"]["sections"])
+print(json.dumps({"panel.yaml": links, "dom/panel.yaml": ",".join(data["needs"]) + "\\n"}))
+"""
+
+    def rendered(self, script=RENDER, declared="{script: kod/render.py, files: [panel.yaml, dom/panel.yaml]}", needs=True):
+        """The repo of repo() whose mail unit renders files with its own script (HOM-2151)."""
+        d = self.repo([("MAIL", "needs:\n", f"render: {declared}\nneeds:\n")] if needs else ())
+        if not needs:
+            Path(d, ".ai/modules/archive/module.yaml").write_text(self.ARCHIVE + f"render: {declared}\n", encoding="utf-8")
+        Path(d, ".ai/modules/mail/kod/render.py").write_text(script, encoding="utf-8")
+        return d
+
+    def test_2151_a1_a_declared_rendered_file_stays(self):
+        d = self.rendered()
+        self.assertIn("_spiecie/mail/dom/panel.yaml differs", "\n".join(mc.check(d)))
+        for _ in range(2):   # the second run finds the files already there
+            with unittest.mock.patch.object(mc, "ROOT", d), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(mc.main(["--write"]), 0)
+            self.assertEqual(Path(d, mc.WIRED, "mail/panel.yaml").read_text(encoding="utf-8"), "modules/archive zażółć\n")
+            self.assertTrue(Path(d, mc.WIRED, "mail/dom/panel.yaml").exists())
+        self.assertEqual(mc.check(d), [])
+
+    def test_2151_a_rendered_file_changed_by_hand_is_reported_and_restored(self):
+        d = self.rendered()
+        mc.check(d, write=True)
+        path = Path(d, mc.WIRED, "mail/panel.yaml")
+        path.write_text("by hand\n", encoding="utf-8")
+        self.assertIn("_spiecie/mail/panel.yaml differs", "\n".join(mc.check(d)))
+        self.assertEqual(mc.check(d, write=True), [])
+        self.assertNotIn("by hand", path.read_text(encoding="utf-8"))
+
+    def test_2151_a2_an_undeclared_file_is_reported_and_removed(self):
+        d = self.rendered()
+        mc.check(d, write=True)
+        for rel in ("mail/extra.yaml", "gone/dom/x.yaml"):
+            path = Path(d, mc.WIRED, rel)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("x", encoding="utf-8")
+            self.assertIn(f"_spiecie/{rel} differs", "\n".join(mc.check(d)))
+        self.assertEqual(mc.check(d, write=True), [])
+        self.assertFalse(Path(d, mc.WIRED, "mail/extra.yaml").exists())
+        self.assertFalse(Path(d, mc.WIRED, "gone").exists())
+        self.assertTrue(Path(d, mc.WIRED, "mail/panel.yaml").exists())
+
+    def test_2151_a_folder_may_become_a_file(self):
+        d = self.rendered()
+        old = Path(d, mc.WIRED, "mail/panel.yaml/old.yaml")
+        old.parent.mkdir(parents=True)
+        old.write_text("x", encoding="utf-8")
+        self.assertEqual(mc.check(d, write=True), [])
+        self.assertTrue(old.parent.is_file())
+
+    def test_2151_a_folder_or_a_broken_file_in_the_way_differs(self):
+        def folder(path):
+            (path / "empty").mkdir(parents=True)
+
+        def broken(path):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"\xff")
+        for rel, make in (("panel.yaml", folder), ("dom/panel.yaml", folder), ("dom", broken), ("panel.yaml", broken)):
+            d = self.rendered()
+            make(Path(d, mc.WIRED, "mail", rel))
+            want = "dom/panel.yaml" if rel == "dom" else rel
+            self.assertIn(f"_spiecie/mail/{want} differs", "\n".join(mc.check(d)))
+            self.assertEqual(mc.check(d, write=True), [])
+            self.assertEqual(mc.check(d), [])
+
+    def test_2151_a_failing_script_changes_no_file_and_its_output_is_not_printed(self):
+        d = self.rendered()
+        mc.check(d, write=True)
+        kept = Path(d, mc.WIRED, "mail/panel.yaml")
+        for script, want in (
+                ("import sys\nprint('s3cret')\nsys.exit('s3cret')\n", "failed (exit 1)"),
+                ("print('s3cret')\n", "must print"),
+                ("import sys\nsys.stdout.buffer.write(b'\\xff')\n", "must print"),
+                ("print('{\"panel.yaml\": \"s3cret\"}')\n", "must print"),
+                ("print('{\"panel.yaml\": \"s3cret\", \"dom/panel.yaml\": \"\\\\ud800\"}')\n", "must print"),   # no UTF-8 for it
+                ("print('[' * 100000)\n", "must print"),
+                ("print('{\"panel.yaml\": \"s3cret\", \"dom/panel.yaml\": 1}')\n", "must print"),
+                ("print('{\"panel.yaml\": \"\", \"dom/panel.yaml\": \"\", \"s3cret\": \"\"}')\n", "must print")):
+            Path(d, ".ai/modules/mail/kod/render.py").write_text(script, encoding="utf-8")
+            found = "\n".join(mc.check(d, write=True))
+            self.assertIn(f".ai/modules/mail/module.yaml: render: kod/render.py {want}", found, script)
+            self.assertNotIn("s3cret", found)
+            self.assertIn("archive", kept.read_text(encoding="utf-8"))
+
+    def test_2151_a_hanging_script_is_stopped(self):
+        d = self.rendered("import time\ntime.sleep(30)\n")
+        with unittest.mock.patch.object(mc, "RENDER_TIMEOUT", 0.5):
+            self.assertIn("render: kod/render.py failed (over 0.5 s)", "\n".join(mc.check(d)))
+
+    def test_2151_wrong_declarations(self):
+        for declared, want in (
+                ("{files: [a.yaml]}", "render"),
+                ("{script: kod/none.py, files: [a.yaml]}", "render.script"),
+                ("{script: ../mail/kod/render.py, files: [a.yaml]}", "render.script"),
+                ("{script: kod/render.py, files: []}", "render.files"),
+                ("{script: kod/render.py, files: [a.yaml, a.yaml]}", "render.files"),
+                ("{script: kod/render.py, files: [a, a/b.yaml]}", "render.files"),
+                ("{script: kod/render.py, files: [../a.yaml]}", "render.files"),
+                ("{script: kod/render.py, files: [.env]}", "render.files"),
+                ("{script: kod/render.py, files: [dom/.x]}", "render.files"),
+                ("{script: kod/render.py, files: [potrzeby.json]}", "render.files"),
+                ("{script: kod/render.py, files: [katalog.json/x]}", "render.files")):
+            with self.subTest(declared):
+                self.assertIn(want, "\n".join(mc.check(self.rendered(declared=declared))))
+        self.assertIn("render needs a non-empty needs", "\n".join(mc.check(self.rendered(needs=False))))
+
+    def test_2151_url_with_its_own_scheme_and_host(self):
+        plain, port = "kind: url, port: 8000, path: /api", "http://192.168.51.12:8000/api"
+        for extra, want in (("scheme: https", port.replace("http:", "https:")),
+                            ("scheme: ws, host: 192.168.51.11", "ws://192.168.51.11:8000/api"),
+                            ("scheme: https, host: lab.home", "https://lab.home:8000/api")):
+            d = self.repo([("ARCHIVE", plain, f"{plain}, {extra}")])
+            self.assertEqual(mc.check(d, write=True), [])
+            store = json.loads(Path(d, mc.WIRED, "robot/potrzeby.json").read_text(encoding="utf-8"))["store"]
+            self.assertEqual((store["url"], store["health"]), (want, want.replace("/api", "/health")))
+        for extra in ("scheme: ftp", "host: 'x/y'", "host: 'user@x'", "host: 'x:1'"):
+            self.refused("provides[0]", ("ARCHIVE", plain, f"{plain}, {extra}"))
+
+    def test_2151_url_carries_its_tailnet_name(self):
+        plain = "kind: url, port: 8000, path: /api"
+        d = self.repo([("ARCHIVE", plain, f"{plain}, tailnet: old-archive")])
+        self.assertEqual(mc.check(d, write=True), [])
+        store = json.loads(Path(d, mc.WIRED, "robot/potrzeby.json").read_text(encoding="utf-8"))["store"]
+        self.assertEqual((store["url"], store.get("tailnet")), ("http://192.168.51.12:8000/api", "old-archive"))
+        self.refused("provides[0]", ("ARCHIVE", plain, f"{plain}, tailnet: 'a.b/c'"))
+
+    def test_2151_a_host_replaces_an_unknown_ct(self):
+        for extra, want in (("", "has no known address"), (", host: lab.home", "")):
+            d = self.repo([("SOCKET", "provides:\n", f"provides:\n  - {{name: page, kind: url, port: 80{extra}}}\n"),
+                           ("TOP", "modules/archive/api", "infra/compute/socket/page")])
+            Path(d, ".ai/infra/compute/socket/kod/manifest.json").write_text('{"ct": "999"}', encoding="utf-8")
+            found = "\n".join(mc.check(d, write=True))
+            self.assertEqual("has no known address" in found, bool(want), found)
+            self.assertNotIn("provides", found)   # both offers are valid; only the mounted network misses its CT
+
+    def test_2151_code_of_the_repo(self):
+        need, offer = "{name: store, kind: url}", "{name: read, kind: network, network: socket-read}"
+        def changes(path, extra=""):
+            return [("ROBOT", need, f"{{name: store, kind: code{extra}}}"),
+                    ("SOCKET", offer, f"{offer}\n  - {{name: tool, kind: code, path: {path}}}"),
+                    ("TOP", "modules/archive/api", "infra/compute/socket/tool")]
+        for path in ("kod", "kod/manifest.json"):
+            found = "\n".join(mc.check(d := self.repo(changes(path)), write=True))
+            self.assertNotIn("robot", found)
+            self.assertNotIn("tool", found)
+            store = json.loads(Path(d, mc.WIRED, "robot/potrzeby.json").read_text(encoding="utf-8"))["store"]
+            self.assertEqual(store, {"kind": "code", "path": f".ai/infra/compute/socket/{path}"})
+        for path in ("kod/none", "../docker/kod/x", "/etc", "kod/../kod"):
+            self.refused("provides[1]", *changes(path))
+        self.refused("needs[0]", *changes("kod", ", services: [web]"))
+        self.refused("needs[2]", ("ROBOT", "of: job", "of: code"))
+
+    PANEL = {"title": "Archive", "group": "Docs", "icon": "archive.png", "view": "dom", "tailnet": "archive",
+             "readme": ".ai/modules/archive/kod/README.md", "url": "http://192.168.51.12:8000/api",
+             "health": "http://192.168.51.12:8000/health"}
+
+    def test_2178_a1_a_collection_gathers_the_panel_of_every_unit(self):
+        jobs, socket = "{name: jobs, kind: collection, of: job}", "{title: Socket, group: Infra, icon: s.png, view: admin}"
+        d = self.repo([("ROBOT", jobs, "{name: jobs, kind: collection, of: panel}"),
+                       ("SOCKET", "provides:\n", f"panel: {socket}\nprovides:\n")])
+        self.assertEqual(mc.check(d, write=True), [])
+        rows = json.loads(Path(d, mc.WIRED, "robot/katalog.json").read_text(encoding="utf-8"))["jobs"]
+        # mail and robot have no panel; the panel's own tailnet name and address come with it, without its offer's name
+        self.assertEqual(rows, [
+            {"unit": "infra/compute/socket", "offer": "panel", "title": "Socket", "group": "Infra", "icon": "s.png", "view": "admin"},
+            {"unit": "modules/archive", "offer": "panel", **self.PANEL}])
+
+    def test_2178_a1_a_panel_without_its_own_tailnet_name_takes_that_of_its_offer(self):
+        for own, want in ((", tailnet: archive", "archive"), ("", "old")):
+            d = self.repo([("ROBOT", "of: job", "of: panel"), ("ARCHIVE", "path: /api", "path: /api, tailnet: old"),
+                           ("ARCHIVE", ", tailnet: archive", own)])
+            self.assertEqual(mc.check(d, write=True), [])
+            rows = json.loads(Path(d, mc.WIRED, "robot/katalog.json").read_text(encoding="utf-8"))["jobs"]
+            self.assertEqual([r["tailnet"] for r in rows], [want])
+
+    def test_2178_a1_a_domain_gathers_only_the_panels_of_its_modules(self):
+        need = "  - {name: numbers, kind: file"
+        d = self.repo([("MAIL", need, f"  - {{name: tiles, kind: collection, of: panel}}\n{need}"),
+                       ("BINDINGS", "exports:", "  - {need: mail/tiles, offers: all}\nexports:"),
+                       ("SOCKET", "provides:\n", "panel: {title: Socket, group: Infra, icon: s.png, view: admin}\nprovides:\n")])
+        self.assertEqual(mc.check(d, write=True), [])
+        rows = json.loads(Path(d, mc.WIRED, "mail/katalog.json").read_text(encoding="utf-8"))["tiles"]
+        self.assertEqual(rows, [{"unit": "modules/archive", "offer": "panel", **self.PANEL}])
+
+    def test_2178_a1_panels_are_gathered_all_and_never_mounted(self):
+        of = ("ROBOT", "of: job", "of: panel")
+        self.refused("a collection of panel takes only offers: all", of,
+                     ("TOP", "offers: all", "offers: [modules/archive/api]"))
+        self.refused("only a collection of folder, file, report is mounted",
+                     ("MAIL", "of: report", "of: panel"))
+
+    COPY = """import json, sys
+from pathlib import Path
+root = next(p for p in Path.cwd().parents if (p / ".ai").is_dir())
+needs = json.load(sys.stdin)["needs"]
+print(json.dumps({"sub/tool.py": (root / needs["tool"]["path"]).read_text(encoding="utf-8")}))
+"""
+
+    def test_2178_a4_a_script_renders_the_file_its_code_need_names(self):
+        offer = "{name: read, kind: network, network: socket-read}"
+        d = self.repo([("MAIL", "needs:\n", "render: {script: kod/render.py, files: [sub/tool.py]}\nneeds:\n  - {name: tool, kind: code}\n"),
+                       ("SOCKET", offer, f"{offer}\n  - {{name: tool, kind: code, path: kod/tool.py}}"),
+                       ("TOP", "bindings:\n", "bindings:\n  - {need: modules/mail/tool, offer: infra/compute/socket/tool}\n")])
+        Path(d, ".ai/modules/mail/kod/render.py").write_text(self.COPY, encoding="utf-8")
+        source, copy = Path(d, ".ai/infra/compute/socket/kod/tool.py"), Path(d, mc.WIRED, "mail/sub/tool.py")
+        for text in ("LIMIT = 1  # zażółć\n", "LIMIT = 2\n"):   # the second pass: the source changed, the copy is stale
+            source.write_text(text, encoding="utf-8", newline="")
+            self.assertIn("_spiecie/mail/sub/tool.py differs", "\n".join(mc.check(d)))
+            self.assertEqual(mc.check(d, write=True), [])
+            self.assertEqual(copy.read_bytes(), text.encode())
+            self.assertEqual(mc.check(d), [])
 
     def test_a4_the_repo_has_a_root_wiring(self):
         self.assertEqual(list(miniyaml.loads(source(".ai/domains/wiring.yaml"))), ["bindings"])

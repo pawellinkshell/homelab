@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests for inwentarz.py on small hand-made exports (HOM-267). Run: python3 .ai/modules/homeassistant/kod/test_inwentarz.py"""
-import hashlib, hmac, json, os, stat, sys, tempfile, unittest
+import hashlib, hmac, json, os, shutil, stat, subprocess, sys, tempfile, unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -252,6 +252,20 @@ class Cli(unittest.TestCase):
         ctx = inv.roomba_tls(rp)
         self.assertEqual(ctx.verify_mode, inv.ssl.CERT_NONE)
         self.assertFalse(ctx.check_hostname)
+
+
+class Needs(unittest.TestCase):
+    def test_guard_path_comes_from_needs_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            for sub in (".ai/modules/homeassistant/kod", ".ai/domains/_spiecie/homeassistant", "elsewhere"):
+                os.makedirs(os.path.join(d, sub))
+            script = shutil.copy(inv.__file__, os.path.join(d, ".ai/modules/homeassistant/kod/inwentarz.py"))
+            with open(os.path.join(d, ".ai/domains/_spiecie/homeassistant/potrzeby.json"), "w") as f:
+                json.dump({"remote": {"kind": "code", "path": "elsewhere/zdalnie.py"}}, f)
+            with open(os.path.join(d, "elsewhere/zdalnie.py"), "w") as f:
+                f.write("import sys\ndef tylko_ct103(name):\n    sys.exit('guard ' + name)\n")
+            p = subprocess.run([sys.executable, script], capture_output=True, text=True, timeout=60)
+        self.assertEqual((p.returncode, p.stderr.strip()), (1, "guard inwentarz.py"))
 
 
 if __name__ == "__main__":

@@ -1,6 +1,11 @@
+needs:
+  - {name: ha-admin, kind: code}
+  - {name: remote, kind: code}
 smoke:
   checks:
     - {name: manifest, kind: gate, path: homeassistant, body: Home}
   e2e:
     port: 8204
     expect: 'Home Assistant'
+provides:
+  - {name: homeassistant, kind: url, host: 192.168.51.11, port: 80, health: /manifest.json}

@@ -1,6 +1,5 @@
 {
   "_doc": "Known skill linter errors (check_skills.py, HOM-740, HOM-1989): {\"<skill>:<rule>\": \"<why/when>\"}, a module skill is <module>/<skill>. The list only shrinks: an entry leaves with the PR that changes its skill, an entry that no longer occurs fails the check, a new skill never goes on it.",
-  "linear-triaz:returns": "HOM-1989: no Returns phrase in the description yet; add it when a PR changes the skill",
   "model-routing:returns": "HOM-1989: no Returns phrase in the description yet; add it when a PR changes the skill",
   "beets/bulk-library-change:returns": "HOM-1989: no Returns phrase in the description yet; add it when a PR changes the skill",
   "beets/discogs-token:returns": "HOM-1989: no Returns phrase in the description yet; add it when a PR changes the skill",

@@ -24,7 +24,9 @@ python3 .ai/platform/engine/okf/kod/module_contracts.py --write
 
 Jednostka zapisuje w swoim `module.yaml`, co daje innym (`provides`), czego potrzebuje (`needs`) i jak ma wyglądać na panelu (`panel`). Nie podaje nazwy drugiej jednostki. Łączy je wspólny rodzic: `wiring.yaml` domeny dla jej modułów, a `.ai/domains/wiring.yaml` ponad granicą domen. Sekret zapisuje się tam tylko jako miejsce (nazwa zmiennej albo plik i klucz), nigdy jako wartość.
 
-Z powiązań skrypt tworzy pliki w `.ai/domains/_spiecie/<stos>/`. Dziś nie ma żadnego powiązania, więc tego folderu nie ma i żaden stos się nie zmienia. Plików w nim nie zmienia się ręcznie: `--write` usuwa każdy, którego sam nie tworzy. Pola i przykład: [`okf-format.md`](../../../../okf-format.md).
+Z powiązań skrypt tworzy pliki w `.ai/domains/_spiecie/<stos>/`. Jednostka bez powiązań nie ma tam folderu. Plików w nim nie zmienia się ręcznie: `--write` usuwa każdy, którego nie tworzy ani on, ani zadeklarowany skrypt jednostki.
+
+Jednostka może mieć własny skrypt, który rysuje pliki w formacie znanym tylko jej. Zapisuje go w `module.yaml` pod kluczem `render` razem z listą plików. `module_contracts.py` uruchamia ten skrypt także bez `--write`, więc plik nieaktualny albo zmieniony ręcznie jest błędem. Dziś żadna jednostka tego nie używa. Pola i przykład: [`okf-format.md`](../../../../okf-format.md).
 
 Testy: `python3 -m unittest discover -s .ai/platform/engine/okf/kod`.
 

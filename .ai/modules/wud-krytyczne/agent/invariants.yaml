@@ -11,5 +11,5 @@ invariants:
     why: CT 109 has 2 GiB; every container has a memory cap.
     check:
       kind: key_set
-      containers: [wud-krytyczne, docker-socket-proxy]
+      containers: [wud-krytyczne]
       key: mem_limit

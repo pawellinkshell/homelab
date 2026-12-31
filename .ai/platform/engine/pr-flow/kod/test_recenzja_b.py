@@ -43,6 +43,50 @@ def mod(name, patch="@@ -1 +1 @@\n+ok\n", **kw):
     return {"filename": name, "status": "modified", "patch": patch, **kw}
 
 
+_stosy_spec = importlib.util.spec_from_file_location(
+    "stosy", Path(__file__).resolve().parents[5] / ".ai/platform/services/smoke/kod/stosy.py")
+stosy = importlib.util.module_from_spec(_stosy_spec)
+_stosy_spec.loader.exec_module(stosy)
+
+def agent(*paths):
+    return reader(**{".ai/modules/homepage/agent/agent.yaml": "write_paths: [%s]\n" % ", ".join(paths)})
+
+
+class DomainStacks(unittest.TestCase):
+    """HOM-2150: a stack of a domain and the generated wiring files of a stack."""
+    WIRING = ".ai/domains/_spiecie/homepage/docker-compose.override.yml"
+    DOMAIN = ".ai/domains/obieg/kod/docker-compose.yml"
+
+    def k3(self, path, *write_paths):
+        return [x for x in rb.findings([mod(path)], agent(*write_paths), ["homepage"]) if x.startswith("K3")]
+
+    def test_a1_domain_code(self):
+        self.assertEqual(rb.stack_of(self.DOMAIN), "obieg")
+        self.assertEqual(self.k3(self.DOMAIN, "deploy/homepage/**"),
+                         ["K3 no agent has %s in write_paths" % self.DOMAIN])
+        self.assertEqual(self.k3(self.DOMAIN, ".ai/domains/obieg/kod/**"), [])
+
+    def test_a2_wiring_file_is_judged_as_its_stack(self):
+        self.assertEqual(rb.stack_of(self.WIRING), "homepage")
+        # the generator writes it: the caretaker of the stack needs no wider write_paths
+        self.assertEqual(self.k3(self.WIRING, ".ai/modules/homepage/kod/**"), [])
+        self.assertEqual(self.k3(self.WIRING, ".ai/modules/other/kod/**"),
+                         ["K3 no agent has %s in write_paths" % self.WIRING])
+        self.assertIsNone(rb.stack_of(".ai/domains/_spiecie/x.json"))
+
+    def test_move_to_domain_code_is_a_stack_move(self):
+        moved = {"filename": self.DOMAIN, "previous_filename": "deploy/obieg/docker-compose.yml",
+                 "status": "renamed", "changes": 0, "same_entry": True}
+        self.assertTrue(rb.stack_move(moved))
+        self.assertFalse(rb.stack_move(dict(moved, filename=".ai/domains/_spiecie/obieg/docker-compose.yml")))
+
+    def test_a3_every_root_of_korzenie_is_known(self):
+        def unknown(roots):
+            return [r for r in roots if rb.stack_of(r.format(x="probe") + "/f.yml") != "probe"]
+        self.assertEqual(unknown(stosy.KORZENIE), [], "recenzja-b does not know these roots of stosy.py KORZENIE")
+        self.assertEqual(unknown([".ai/nowy/{x}/kod"]), [".ai/nowy/{x}/kod"])
+
+
 class CodeownersTest(unittest.TestCase):
     """The repo's own CODEOWNERS, matched as GitHub does (last match wins)."""
     def owned(self, path):
@@ -335,6 +379,23 @@ class FindingsTest(unittest.TestCase):
         self.assertFalse(covered(".ai/platform/engine/handoff/kod/kontekst"))
         self.assertTrue(covered(".ai/platform/engine/langfuse/kod/langfuse-import"))  # HOM-2081 A1
 
+    def test_live_agent_covers_the_domain_stack(self):  # HOM-2177 A3, live agent.yaml files
+        root = HERE.parents[4]
+        names = sorted(p.parents[1].name for d in rb.AGENT_DIRS for p in root.glob(d.format("*") + "/agent.yaml"))
+        base = {".github/CODEOWNERS": CODEOWNERS, ".ai/platform/engine/checks/kod/check_secrets.py": SECRETS}
+        def read(p):
+            return base.get(p) or ((root / p).read_text() if (root / p).is_file() else None)
+        def k3(path):
+            return [x for x in rb.findings([mod(path)], read, names) if x.startswith("K3")]
+        self.assertEqual(k3(".ai/domains/papers-and-money/kod/docker-compose.yml"), [])
+        self.assertEqual(k3(".ai/domains/_spiecie/papers-and-money/docker-compose.override.yml"), [])
+        wp = rb.write_paths(read, names)  # no other agent gains the path, and the domain covers its code only
+        self.assertEqual([n for n in names for w in wp.get(n, [])
+                          if rb.covers(w, ".ai/domains/papers-and-money/kod/docker-compose.yml")], ["papers-and-money"])
+        self.assertEqual(wp["papers-and-money"], [".ai/domains/papers-and-money/kod/**"])
+        for outside in (".ai/domains/obieg/kod/docker-compose.yml", ".ai/domains/_spiecie/obieg/x.json"):
+            self.assertEqual(k3(outside), ["K3 no agent has %s in write_paths" % outside])
+
     def test_block_list_write_paths_fail_closed(self):
         r = reader(**{".ai/platform/services/homepage/agent/agent.yaml":
                       "write_paths:\n  - deploy/homepage/**\n"})
@@ -381,8 +442,9 @@ class FindingsTest(unittest.TestCase):
         kontekst = importlib.util.module_from_spec(importlib.util.spec_from_loader("kontekst_991", loader))
         loader.exec_module(kontekst)
         # HOM-1127: kontekst reads the platform service root too, in the same order as K3
-        self.assertEqual(rb.AGENT_DIRS, kontekst.AGENT_DIRS)
-        self.assertEqual(rb.AGENT_DIRS[-1], ".ai/platform/services/{}/agent")
+        self.assertEqual(kontekst.AGENT_DIRS[-1], ".ai/platform/services/{}/agent")
+        # HOM-2177: the write scope of domain code is for K3 only, no session gets it
+        self.assertEqual(rb.AGENT_DIRS, (*kontekst.AGENT_DIRS, ".ai/domains/{}/agent"))
 
     def test_platform_service_file_alone_decides(self):
         # HOM-1110 A4, HOM-1137: its narrower write_paths are all K3 reads

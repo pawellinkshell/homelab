@@ -7,9 +7,8 @@
 | `docker-compose.yml` | Langfuse v4 (web, worker), ClickHouse, Postgres, Redis, MinIO; wdraża `ssh pve-op app-deploy langfuse` |
 | `utworz-ct.sh` | tworzy CT 110 na pve (root): Docker, konto `claude`, `unattended-upgrades`, `/opt/langfuse/langfuse.env` |
 | `langfuse.env.example` | lista zmiennych `langfuse.env`, bez wartości |
-| `beszel-agent.env.example` | `KEY=` klucz publiczny huba Beszela z CT 109; plik `/opt/langfuse/beszel-agent.env` (600) tworzy właściciel **przed** `app-deploy langfuse` (bez `KEY` agent restartuje w pętli i wdrożenie się cofa; [HOM-562](https://linear.app/pawel-linkshell-homelab/issue/HOM-562)) |
 
-Wystawione są tylko port `192.168.51.27:3000` (WWW i API) i `192.168.51.27:45876` (agent Beszela `beszel-agent`, przyjmuje wyłącznie klucz huba; Docker przez `beszel-proxy`, tylko odczyt). Bazy i MinIO są dostępne wyłącznie w sieci stosu. Telemetria Langfuse jest wyłączona, a rejestracja kont zablokowana (`AUTH_DISABLE_SIGNUP`).
+Wystawiony jest tylko port `192.168.51.27:3000` (WWW i API). Agent Beszela tego CT jest w osobnym stosie [`gniazdo-110`](../../../infra/compute/gniazdo-110/kod/README.md). Bazy i MinIO są dostępne wyłącznie w sieci stosu. Telemetria Langfuse jest wyłączona, a rejestracja kont zablokowana (`AUTH_DISABLE_SIGNUP`).
 
 ## Instalacja
 
@@ -33,6 +32,10 @@ Wystawione są tylko port `192.168.51.27:3000` (WWW i API) i `192.168.51.27:4587
 
 `langfuse-web` ma limit 1 GiB i stertę Node.js 768 MB (`NODE_OPTIONS`). Przy limicie 768 MB sterta kończyła się już przy starcie i kontener restartował się w pętli.
 
+## Obraz i kontrola zdrowia ClickHouse
+
+Obraz ClickHouse od wersji 26.12 nie ma powłoki ani `wget`, tylko program `clickhouse` i dowiązania do niego ([HOM-2072](https://linear.app/pawel-linkshell-homelab/issue/HOM-2072)). Kontrola zdrowia uruchamia więc `clickhouse-client` z zapytaniem `SELECT 1`, a przez `docker exec langfuse-clickhouse` działają tylko programy ClickHouse, np. `clickhouse-client`, nie `bash`. Hasło klient bierze ze środowiska kontenera.
+
 ## Dysk i logi ClickHouse
 
 Dysk CT 110 (32 GB) zapełniały logi samego ClickHouse, nie ślady ([HOM-1006](https://linear.app/pawel-linkshell-homelab/issue/HOM-1006), pomiar 2026-12-05: ok. 3,2 GB tabel `system.*_log` i 1,1 GB plików logu, a ślady to ok. 90 MB w ClickHouse i 233 MB w MinIO). `clickhouse/system-logs.xml`:
@@ -41,14 +44,15 @@ Dysk CT 110 (32 GB) zapełniały logi samego ClickHouse, nie ślady ([HOM-1006](
 - trzyma 7 dni `query_log`, `part_log`, `error_log`, `text_log` (od poziomu `warning`), `query_views_log`, `query_metric_log`, `background_schedule_pool_log` oraz zapisywane tylko przy rzadkich zdarzeniach `backup_log`, `crash_log`, `delta_lake_metadata_log`, `iceberg_metadata_log`, `query_thread_log` i `s3queue_log` ([HOM-1070](https://linear.app/pawel-linkshell-homelab/issue/HOM-1070)); `query_log` nie krócej niż 5 dni, bo worker Langfuse czyta z niego 3 dni;
 - ogranicza pliki logu serwera do poziomu `warning` i rotacji 100 MB × 3.
 
-Po zmianie TTL ClickHouse nie czyści starej tabeli, tylko zmienia jej nazwę na `<tabela>_<n>` i zakłada nową. To samo może się stać po aktualizacji ClickHouse. Wyłączone tabele zostają na dysku. Miejsce zwalnia dopiero `DROP TABLE` (w powłoce pve, root; kasuje tylko logi ClickHouse):
+Po zmianie TTL ClickHouse nie czyści starej tabeli, tylko zmienia jej nazwę na `<tabela>_<n>` i zakłada nową. To samo dzieje się po zmianie wersji ClickHouse, także przy powrocie do starszej ([HOM-2072](https://linear.app/pawel-linkshell-homelab/issue/HOM-2072): 26.11 ↔ 26.12 zmienia nazwę 6 tabel). Wyłączone tabele zostają na dysku. Miejsce zwalnia dopiero `DROP TABLE` (w powłoce pve, root; kasuje tylko logi ClickHouse):
 
 ```bash
-pct exec 110 -- docker exec langfuse-clickhouse bash -c '
+pct exec 110 -- bash -c '
 set -e
-q() { clickhouse-client --user clickhouse --password "$CLICKHOUSE_PASSWORD" -q "$1"; }
+q() { docker exec langfuse-clickhouse clickhouse-client -q "$1"; }
 q "SYSTEM FLUSH LOGS"
-for t in $(q "SELECT name FROM system.tables WHERE database = '\''system'\'' AND (match(name, '\''_log_[0-9]+$'\'') OR name IN ('\''trace_log'\'', '\''metric_log'\'', '\''asynchronous_metric_log'\'', '\''opentelemetry_span_log'\'', '\''processors_profile_log'\''))"); do
+tables=$(q "SELECT name FROM system.tables WHERE database = '\''system'\'' AND (match(name, '\''_log_[0-9]+$'\'') OR name IN ('\''trace_log'\'', '\''metric_log'\'', '\''asynchronous_metric_log'\'', '\''opentelemetry_span_log'\'', '\''processors_profile_log'\''))")
+for t in $tables; do
   echo "DROP system.$t"; q "DROP TABLE system.\`$t\` SYNC"
 done'
 ```

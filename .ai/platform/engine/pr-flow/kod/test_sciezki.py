@@ -32,6 +32,7 @@ UNITS = {
     ENGINE + "claude-code/kod/": ("zdalnie.py", "stanowisko-check"),
     ".ai/infra/compute/claude/kod/": ("node-update",),
     ENGINE + "handoff/kod/": ("handoff", "handoff-par", "kontekst", "sesje-stan", "sprzataj"),
+    ENGINE + "linear/kod/": ("porzadek", "archiwum.py"),
     ENGINE + "tokens/kod/": ("handoff-cost", "pojemnosc"),
     ENGINE + "pr-flow/kod/": (
         "linear", "linear-token", "macierz", "owner-inbox", "affected-paths", "automerge", "etap2", "ewaluacja_pr.py",

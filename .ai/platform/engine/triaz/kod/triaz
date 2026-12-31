@@ -5,7 +5,7 @@ Nothing in Linear is changed except ONE comment per workday on the standing repo
 (HOM-674). Every line of the report is a proposal; the owner decides.
 
 Fixed rules (`skanuj`, no model) find candidates. Two kinds need judgement and go to the Orca
-run `linear-triaz` (Sonnet, read-only, skill .ai/orca/boty/homelab/skills/linear-triaz):
+run `linear-triaz` (Sonnet, read-only, skill .ai/platform/engine/linear/skills/linear-triaz):
   uzupelnij          an issue in scope without priority, type label or area label
                      → the agent proposes the missing values or drops the issue
   mozliwy-duplikat   two open issues with similar titles (one of them in scope)

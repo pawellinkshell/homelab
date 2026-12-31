@@ -154,7 +154,7 @@ def matches(pattern, path):
 # HOM-1670: roots of a unit's kod/ besides .ai/modules (KORZENIE of pve-op, decision code-next-to-card)
 KOD_ROOTS = ((".ai", "platform", "engine"), (".ai", "platform", "services"),
              (".ai", "infra", "updates"), (".ai", "infra", "compute"))
-KOD_RE = re.compile(r"\.ai/(?:modules|platform/engine|platform/services|infra/updates|infra/compute)"
+KOD_RE = re.compile(r"\.ai/(?:modules|platform/engine|platform/services|infra/updates|infra/compute|domains)"
                     r"/([^/]+)/kod/")
 
 

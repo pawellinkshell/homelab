@@ -14,12 +14,15 @@ PR, so a PR cannot loosen the rules that judge it:
      its head blob and scanned line by line (HOM-2078); binary (NUL or control bytes, HOM-1089),
      over 1 MiB or unreadable refuses (HOM-1071). Only a move with the mode and blob of its source
      (`content_free()`) skips that (HOM-1084).
-  K3 scope: every changed path under deploy/ or .ai/modules/<m>/kod/ is covered by the
+  K3 scope: every changed path under deploy/ or a kod/ root (KOD_ROOTS: .ai/modules/<m>/kod/ ...
+     .ai/domains/<d>/kod/) is covered by the
      `write_paths` of some agent in the base: .ai/modules/<m>/agent/agent.yaml, else
      .ai/platform/services/<m>/agent/agent.yaml (the old service folders are not read,
-     HOM-1137); a stack no agent may write does not merge by itself. A clean stack move
+     HOM-1137), for domain code .ai/domains/<d>/agent/agent.yaml; a stack no agent may write does not merge by itself. A clean stack move
      (stack_move(), HOM-1280: same mode and blob; HOM-1319: or same mode and only relative
-     link targets changed, links_only()) is judged by its target only. Jev measurement data (JEV_DATA, exactly
+     link targets changed, links_only()) is judged by its target only. A generated wiring file
+     .ai/domains/_spiecie/<x>/<f> passes when `write_paths` cover it or <f> in a kod/ directory
+     of stack <x> (HOM-2150). Jev measurement data (JEV_DATA, exactly
      .ai/platform/engine/jev/kod/data/<name>.jsonl, HOM-2052) needs no agent; K1 and K2 judge it.
 
 Usage:
@@ -43,9 +46,12 @@ CODEOWNERS = ".github/CODEOWNERS"
 SECRETS = ".ai/platform/engine/checks/kod/check_secrets.py"
 # order as in .ai/platform/engine/handoff/kod/kontekst (HOM-928, HOM-1137): the module file wins; the old folder is not read
 AGENT_DIRS = (".ai/modules/{}/agent", ".ai/platform/engine/{}/agent", ".ai/infra/compute/{}/agent",
-              ".ai/platform/services/{}/agent")  # HOM-1794: engine and compute units
+              ".ai/platform/services/{}/agent",  # HOM-1794: engine and compute units
+              ".ai/domains/{}/agent")  # HOM-2177: code of a domain; only K3 reads it, kontekst does not
 # module code is judged like deploy/ (D12, HOM-1195); no import: this file runs alone
-KOD_RE = re.compile(r"\.ai/(?:modules|platform/engine|platform/services|infra/updates|infra/compute)/[^/]+/kod/")  # roots of KORZENIE (HOM-1670)
+KOD_ROOTS = ("modules", "platform/engine", "platform/services", "infra/updates", "infra/compute", "domains")  # KORZENIE
+KOD_RE = re.compile(r"\.ai/(?:%s)/([^/]+)/kod/" % "|".join(KOD_ROOTS))
+WIRING_RE = re.compile(r"\.ai/domains/_spiecie/([^/]+)/(.+)")  # generated files app-deploy adds to a stack (HOM-2146)
 # HOM-2052: measurement data no agent owns and no host gets; the same line in etap2 (a test holds them equal)
 JEV_DATA = re.compile(r"\.ai/platform/engine/jev/kod/data/[A-Za-z0-9_.-]+\.jsonl")
 BLOB_LIMIT = 1024 * 1024
@@ -279,13 +285,26 @@ def content_free(f):
 
 def stack_move(f):
     """HOM-1280: a content-free rename deploy/<x>/... -> <root>/<x>/kod/... (KORZENIE) with the same mode
-    and blob: the path rule of automerge stack_move() (HOM-1278) without its class part, which K1
+    and blob: the path rule of automerge stack_move() (HOM-1278), without its class part, which K1
     and automerge keep; test_k3_stack_move.py holds them consistent (no import: this file runs
     alone). Git mode checks the entries in git_files(); a GitHub entry is checked here, and an
     unreadable mode keeps the source judged. HOM-1319: content_free() also lets link fixes pass."""
-    m = re.match(r"\.ai/(?:modules|platform/engine|platform/services|infra/updates|infra/compute)/([^/]+)/kod/", f["filename"])
+    m = KOD_RE.match(f["filename"])
     return bool(m and (f.get("previous_filename") or "").startswith("deploy/%s/" % m.group(1))
                 and content_free(f))
+
+
+def stack_of(path):
+    """Stack of a file under deploy/<x>/, a kod/ root or domains/_spiecie/<x>/, else None (stosy.py rule)."""
+    m = WIRING_RE.match(path) or KOD_RE.match(path) or re.match(r"deploy/([^/]+)/.", path)
+    return m.group(1) if m else None
+
+
+def judged_as(path):
+    """Paths one of which an agent must cover (K3). A wiring file is generator output, so write_paths
+    for the same file in its stack's kod/ are enough."""
+    m = WIRING_RE.match(path)
+    return [path, *(".ai/%s/%s/kod/%s" % (root, m.group(1), m.group(2)) for root in KOD_ROOTS if m)]
 
 
 def findings(files, read, agents):
@@ -331,8 +350,8 @@ def findings(files, read, agents):
                     out.append("K2 %s value in %s: %s" % (rule, name, sec.redact(value)))
         # a move to an exempt target keeps its source judged: else no path of it would be
         for p in [name] + ([prev] if prev and (JEV_DATA.fullmatch(name) or not stack_move(f)) else []):
-            judged = (p.startswith("deploy/") or KOD_RE.match(p)) and not JEV_DATA.fullmatch(p)
-            if judged and not any(covers(w, p) for ws in wp.values() for w in ws):
+            judged = (p.startswith("deploy/") or KOD_RE.match(p) or WIRING_RE.match(p)) and not JEV_DATA.fullmatch(p)
+            if judged and not any(covers(w, c) for c in judged_as(p) for ws in wp.values() for w in ws):
                 out.append("K3 no agent has %s in write_paths" % p)
     return list(dict.fromkeys(out))
 

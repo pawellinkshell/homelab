@@ -1,0 +1,8 @@
+# linear events (HOM-2192): what the unit emits and consumes, with today's carrier.
+service: linear
+emits:
+  - name: planning.tracker.tidied
+    carrier: ledger line of kod/porzadek in CT 103
+    ledger: planning.tracker.tidied
+    consumers: [smoke, owner-inbox digest, ct103-zadanie higiena]
+consumes: []

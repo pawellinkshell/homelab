@@ -221,6 +221,10 @@
     "name": "znane zdjęcie",
     "kind": "custom",
     "fn": "immich_asset"
+   },
+   {
+    "name": "kontenery",
+    "kind": "containers"
    }
   ],
   "known": {
@@ -235,24 +239,6 @@
   "deploy": {
    "mode": "manual",
    "why": "Immich migruje bazę Postgres przy starcie, przed aktualizacją potrzebny jest zrzut `pg_dump`, a app-rollback nie cofa bazy",
-   "component": false
-  }
- },
- "immich-power-tools": {
-  "checks": [
-   {
-    "name": "kontenery",
-    "kind": "containers"
-   }
-  ],
-  "e2e": {
-   "name": "immich-power-tools",
-   "port": 8217,
-   "expect": "(?i)power tools|immich",
-   "after_deploy": true
-  },
-  "deploy": {
-   "mode": "auto",
    "component": false
   }
  },
