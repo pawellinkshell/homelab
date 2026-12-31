@@ -4,7 +4,7 @@ description: Engine part checks - the repo checks `run_checks.py` runs per the v
 domain: agent-factory
 code_refs: [.ai/platform/engine/checks/kod/**]
 docs: [.ai/platform/engine/pr-flow/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-31T12:04:43Z}
+generated: {by: claude-code/homelab, at: 2026-12-31T18:19:00Z}
 stale_after: "2027-03-20"
 ---
 # Engine part: checks (repo checks)
@@ -12,7 +12,7 @@ stale_after: "2027-03-20"
 Part of [engine](../card.md). Detail stays in card [verifiability](../../../okf/verifiability.md); this card only routes. Sources in brackets.
 
 ## Facts
-- `kod/run_checks.py` runs the oracles `.ai/verifiability-matrix.json` gives the changed files; `--all` runs every one; builtin `deploy-docs` still fails under `--all` only when the normal selection includes it (HOM-2133). `test_merge_guard_web.py` needs `node` and fails without it, never skips (HOM-1100). [`kod/run_checks.py`; `kod/matrix.py`; kod/README.md]
+- `kod/run_checks.py` runs the oracles `.ai/verifiability-matrix.json` gives the changed files; `--all` runs every one; builtin `deploy-docs` still fails under `--all` only when the normal selection includes it (HOM-2133). `test_merge_guard_web.py` needs `node` and fails without it, never skips (HOM-1100). `kod/test_matrix.py` reads the real `write_paths` of every `agent.yaml`, but a change of only an `agent.yaml` does not select it: run it by hand then (HOM-2224). [`kod/run_checks.py`; `kod/matrix.py`; kod/README.md]
 - Form rules of commits and PR bodies are data in `kod/forma.json`, read by `kod/check_forma.py` and the `commit-msg` hook. [`kod/check_forma.py`; `kod/hooks/commit-msg`]
 - `kod/check_isolation.py` (HOM-1987, HOM-2147, type `any`): no module reaches into another one, by path, mount, network, address (also `*.ts.net`), secret name or module name (also inside an identifier); no module names a folder of `.ai/platform` or `.ai/infra`; infra and smoke name no module; parent code in `.ai/domains/<d>/kod/` names only its own children that have `provides`. Known violations: `kod/isolation_known.json` (`{file: {rule: [target]}}`, class C, only shrinks). An entry waives a violation only when the merge base with `origin/main` has the same one, so a new entry waives nothing; an entry whose violation is gone is a warning, exit 0, so leave the list alone in the PR that fixes it. No entry waives a wiring that `module_contracts.py` rejects, a file in `_spiecie/` that is not its output, or a `PUBLISHED` block of metryki's `stan.py` that differs from the output of `published.py` (HOM-1996). The files `module_contracts.py` generates and compares (`GENERATED`: `moduly.json` of smoke and of `ct101-op`) are skipped, a test keeps both lists equal (HOM-2123). [`kod/check_isolation.py`; kod/README.md]
 - `kod/check_manifests.py` (type `app-stack`) validates every pve-op manifest and keeps each `COPIES` group byte-identical: a file shared by stacks has one copy per stack folder, and the modules do not name each other's copies (HOM-2121). [`kod/check_manifests.py`]
