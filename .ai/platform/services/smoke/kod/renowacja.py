@@ -12,6 +12,8 @@ One pass:
    on all-green statuses and GitHub never merges a draft, so the PR stays for the owner.
    renovate.json opens these PRs Saturday 06:00–08:59 and automerges 10:00–13:59: several passes
    score a new PR before Renovate may merge it.
+   Each PR stopped by a score gets one owner ask in Linear (`renowacja-jev:<PR>`, HOM-2199) once
+   its CI has ended; the ask is closed when the PR is merged or closed.
 1. Never in the backup window (01:30–05:00: a deploy may take 20 min, the window is 01:55–05:00).
    Checked again before each stack: no deploy starts within LEAD of the window or after
    PASS_BUDGET of the pass (the unit's TimeoutStartSec must not cut wdroz.py before rollback);
@@ -165,6 +167,7 @@ LEFT_ASK = re.compile(r"^wdroz: decyzja właściciela: (HOM-\d+) (\S+)$", re.M)
 OUT_LIMIT = 3500
 JEV_CONTEXT = "jev/informacje-o-wydaniu"  # commit status Renovate's automerge waits for
 AUTOMERGE_LABEL = "automerge"             # renovate.json adds it to the automerge rule
+CI_NAME = "Sprawdzenia PR"                 # .github/workflows/pr-checks.yml
 JEV_KEY = os.path.expanduser(os.environ.get("JEV_KEY_FILE", "~/.config/homelab/openrouter-jev"))
 JEV_PROG_FALLBACK = 0.5                   # only for messages when notatki.py cannot load
 DO_WDROZENIA, WDROZONE, WYCOFANE = "do-wdrożenia", "wdrożone", "wycofane"  # PR labels (HOM-582)
@@ -359,6 +362,26 @@ def linear_issue(title, description, ask=None, labels=None, key=None):
     return i["identifier"], i["url"]
 
 
+def open_asks(marker, **where):
+    """Open HOM issues whose description carries `marker`."""
+    return linear("""query($f: IssueFilter) { issues(filter: $f, first: 50) { nodes {
+        id identifier description labels { nodes { id name } } } } }""", {"f": {
+        "team": {"key": {"eq": "HOM"}}, "state": {"type": {"nin": ["completed", "canceled", "duplicate"]}},
+        "description": {"contains": marker}, **where}})["issues"]["nodes"]
+
+
+def release_ask(n, text, key, **change):
+    """One note under the ask, then the owner label off (plus `change`, e.g. stateId)."""
+    marker = key_marker(key)
+    if not linear_has_comment(n["id"], marker):
+        linear_comment(n["id"], f"{text}\n\n{marker}")
+    res = linear("mutation($id: String!, $i: IssueUpdateInput!) { issueUpdate(id: $id, input: $i) "
+                 "{ success } }", {"id": n["id"], "i": {"removedLabelIds": [
+                     x["id"] for x in n["labels"]["nodes"] if x["name"] == OWNER_LABELS[0]], **change}})
+    if not (res.get("issueUpdate") or {}).get("success"):
+        raise Fail("Linear: issueUpdate bez success")
+
+
 def linear_open(ident):
     """False when the issue is Done or Canceled (the hold on its stack ends)."""
     s = linear("query($id: String!) { issue(id: $id) { state { type } } }", {"id": ident})
@@ -480,6 +503,102 @@ def jev_pass(state, dry, ocena=None):
             seen[str(num)].update(proby=tries + 1, klucz=stamp)
         if not dry:
             save(state)
+
+
+JEV_ASK_MARKER = "agent-key: renowacja-jev:"
+
+
+def ci_state(sha):
+    """„CI …” of the head commit for the ask; None while it runs."""
+    runs = [x for x in gh(f"repos/{REPO}/actions/runs?head_sha={sha}&per_page=100")["workflow_runs"]
+            if x["name"] == CI_NAME]
+    if not runs:  # e.g. a merge conflict: GitHub starts no pull_request workflow
+        return "CI nie ruszyło"
+    run = max(runs, key=lambda x: x["run_number"])
+    if run["status"] != "completed":
+        return None
+    return "CI zielone" if run["conclusion"] == "success" else "CI czerwone"
+
+
+def jev_ask(p, dry):
+    """Owner ask for a PR stopped by Jev; without green CI it asks for a decision, not for a merge (HOM-564)."""
+    num, sha = p["number"], p["head"]["sha"]
+    ci = ci_state(sha)
+    jev = next((x for x in gh(f"repos/{REPO}/commits/{sha}/status")["statuses"]
+                if x["context"] == JEV_CONTEXT and x["state"] != "pending"), None)
+    if not ci or not jev:
+        print(f"renowacja: PR #{num}: prośba do właściciela czeka na CI albo status Jev")
+        return
+    url = f"https://github.com/{REPO}/pull/{num}"
+    facts = (f"{ci} (commit {sha[:7]}), bramka Jev {'zielona' if jev['state'] == 'success' else 'czerwona'} "
+             f"(„{jev['description']}”)")
+    read = (f"1. Przeczytaj informacje o wydaniu w opisie PR-a: {url} (fragment, który zatrzymał Jev, jest "
+            f"w komentarzu `renowacja` pod PR-em).\n")
+    if ci == "CI zielone":
+        steps = (read + "2. Jeśli aktualizacja ma wejść: kliknij „Ready for review”, poczekaj na zielony status "
+                 "`merge-guard` i scal PR („Squash and merge”).\n"
+                 "3. Jeśli ma nie wejść: zamknij PR („Close pull request”).\n"
+                 "4. Jeśli najpierw trzeba coś przygotować (kopia, zmiana ustawień): napisz to w komentarzu "
+                 "tego zadania i nie scalaj.")
+        after = ("po scaleniu automat `renowacja` wdroży aktualizację z testem działania i wycofaniem przy ❌, "
+                 "a potem zamknie to zadanie. Po zamknięciu PR-a też je zamknie.")
+    else:
+        steps = (read + "2. Napisz w komentarzu tego zadania, czy aktualizacja ma wejść.\n"
+                 "3. Jeśli ma nie wejść, możesz od razu zamknąć PR („Close pull request”).")
+        after = "naprawi CI tego PR-a i dopiero wtedy poprosi o scalenie. Po zamknięciu PR-a automat zamknie to zadanie."
+    title = f"Renovate: PR #{num} zatrzymany przez Jev czeka na właściciela"
+    desc = (f"Automat `renowacja` (HOM-2199) wstrzymał PR Renovate „{p['title']}”: {url}. Bramka Jev uznała, że "
+            f"informacje o wydaniu mogą wymagać ręcznych kroków. Stan: {facts}.")
+    ask = ("**Dla właściciela**\n\n"
+           f"**Co:** aktualizacja „{p['title']}” ({url}) czeka na Twoją decyzję. Stan: {facts}.\n\n"
+           "**Po co:** według Jev informacje o wydaniu mogą wymagać ręcznej migracji, zmiany konfiguracji albo "
+           "formatu danych, więc PR nie wejdzie bez Twojej decyzji.\n\n"
+           f"**Kroki:**\n\n{steps}\n\n"
+           "**Jak sprawdzić:** PR ma stan „Merged” albo „Closed”, a to zadanie zamyka się samo w ciągu około "
+           "30 minut (poza nocną przerwą 01:30–05:00).\n\n"
+           f"**Co agent zrobi potem:** {after}")
+    if dry:
+        print(f"[Linear] {title}\n{ask}")
+        return
+    ident, _ = linear_issue(title, desc, ask, labels=OWNER_LABELS, key=f"renowacja-jev:{num}")
+    print(f"renowacja: PR #{num}: prośba do właściciela {ident}")
+
+
+def close_jev_ask(n, num, p, dry):
+    """The PR is gone: note, owner label off, issue Done (merged) or Canceled, so it can be archived."""
+    end, name = ("scalony", "Done") if p.get("merged") else ("zamknięty bez scalenia", "Canceled")
+    if dry:
+        print(f"(sucho) {n['identifier']}: PR #{num} {end}, zamknąłbym prośbę ({name})")
+        return
+    states = linear("""query { team(id: "HOM") { states { nodes { id name } } } }""")["team"]["states"]["nodes"]
+    release_ask(n, f"ℹ️ `renowacja`: PR #{num} jest {end}, więc ta prośba nie czeka na właściciela. "
+                   f"Zamykam zadanie.", f"renowacja-jev-koniec:{num}",
+                stateId=next(s["id"] for s in states if s["name"] == name))
+    print(f"renowacja: {n['identifier']}: PR #{num} {end}, prośba zamknięta")
+
+
+def prosby_jev(state, dry):
+    """HOM-2199: one owner ask per PR that Jev ever stopped, until that PR is merged or closed.
+    Linear and GitHub are read again every pass, so whatever failed is retried. Fail-soft per PR."""
+    try:
+        asks = {int(m[1]): n for n in open_asks(JEV_ASK_MARKER)
+                if (m := re.search(JEV_ASK_MARKER + r"(\d+)`", n["description"]))}
+    except Exception as e:  # noqa: BLE001 — the PR stays a draft with its comment; next pass retries
+        print(f"renowacja: prośby o PR-y zatrzymane przez Jev pominięte ({type(e).__name__}: {str(e)[:200]})",
+              file=sys.stderr)
+        return
+    held = {int(k) for k, v in state.get("jev", {}).items() if v.get("stop") or v.get("wynik") == "stop"}
+    for num in sorted(held | set(asks)):
+        try:
+            p = gh(f"repos/{REPO}/pulls/{num}")
+            if p["state"] == "closed":
+                if num in asks:
+                    close_jev_ask(asks[num], num, p, dry)
+            elif num not in asks or not linear_has_comment(asks[num]["id"], key_marker(f"renowacja-jev:{num}")):
+                jev_ask(p, dry)
+        except Exception as e:  # noqa: BLE001 — one PR never stops the others or the deploys
+            print(f"renowacja: PR #{num}: prośba do właściciela nie wyszła ({type(e).__name__}: {str(e)[:200]})",
+                  file=sys.stderr)
 
 
 # --- one pass ---------------------------------------------------------------------------------
@@ -681,6 +800,7 @@ def one_pass(now, dry=False):
         jev_pass(state, dry)
     except Fail as e:  # GitHub down: no statuses this pass, deploys go on as before
         print(f"renowacja: Jev/informacje o wydaniu pominięte ({e})", file=sys.stderr)
+    prosby_jev(state, dry)
     commits, head = new_commits(state["ostatni"])
     pending = collect(commits, state["czeka"])
     state["ostatni"] = head
@@ -946,11 +1066,7 @@ def zamknij_prosby(dry):
     """HOM-1613 A3: an open `renowacja-reczne` ask whose stack `ssh pve-op drift` now shows equal to
     main (deployed by hand or by a later pass) gets a note and loses the owner label. Fail-soft."""
     try:
-        nodes = linear("""query($f: IssueFilter) { issues(filter: $f, first: 50) { nodes {
-            id identifier description labels { nodes { id name } } } } }""", {"f": {
-            "team": {"key": {"eq": "HOM"}}, "state": {"type": {"nin": ["completed", "canceled"]}},
-            "labels": {"some": {"name": {"eq": OWNER_LABELS[0]}}},
-            "description": {"contains": ASK_MARKER}}})["issues"]["nodes"]
+        nodes = open_asks(ASK_MARKER, labels={"some": {"name": {"eq": OWNER_LABELS[0]}}})
         asks = [(n, m[1]) for n in nodes
                 if (m := re.search(ASK_MARKER + r"([\w-]+):", n.get("description") or ""))]
         if not asks:
@@ -962,16 +1078,9 @@ def zamknij_prosby(dry):
             if dry:
                 print(f"(sucho) {n['identifier']}: `{stack}` zgodny z main, zdjąłbym {OWNER_LABELS[0]}")
                 continue
-            marker = key_marker(f"renowacja-wdrozone:{n['identifier']}")
-            if not linear_has_comment(n["id"], marker):
-                linear_comment(n["id"], f"ℹ️ `renowacja`: `{stack}` jest już zgodny z `main` (kontrola "
-                               f"dryfu), więc ta prośba nie czeka na właściciela. Zdejmuję etykietę "
-                               f"`{OWNER_LABELS[0]}`; zadanie można zamknąć.\n\n{marker}")
-            res = linear("mutation($id: String!, $i: IssueUpdateInput!) { issueUpdate(id: $id, input: $i) "
-                         "{ success } }", {"id": n["id"], "i": {"removedLabelIds": [
-                             x["id"] for x in n["labels"]["nodes"] if x["name"] == OWNER_LABELS[0]]}})
-            if not (res.get("issueUpdate") or {}).get("success"):
-                raise Fail("Linear: issueUpdate bez success")
+            release_ask(n, f"ℹ️ `renowacja`: `{stack}` jest już zgodny z `main` (kontrola dryfu), więc ta "
+                           f"prośba nie czeka na właściciela. Zdejmuję etykietę `{OWNER_LABELS[0]}`; zadanie "
+                           f"można zamknąć.", f"renowacja-wdrozone:{n['identifier']}")
             print(f"renowacja: {n['identifier']}: {stack} zgodny z main, etykieta właściciela zdjęta")
     except Exception as e:  # noqa: BLE001 — bookkeeping only: it never stops the deploys of the pass
         print(f"renowacja: otwarte prośby o wdrożenie niesprawdzone ({type(e).__name__}: {str(e)[:200]})",
