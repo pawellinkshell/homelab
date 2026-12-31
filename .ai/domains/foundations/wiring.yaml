@@ -6,6 +6,16 @@
 # Copied from the events.yaml of .ai/platform/services/{metryki,pocket-id,homepage}/agent/ (moved to the modules).
 domain: foundations
 modules: [homepage, langfuse, metryki, pocket-id, tailnet, wiedza, wud-krytyczne]
+exports:
+  - homepage/homepage
+  - homepage/hoststats
+  - homepage/beszel
+  - homepage/gatus
+  - langfuse/langfuse
+  - pocket-id/pocket-id
+  - pocket-id/sso
+  - wiedza/wiedza
+  - wiedza/wiedza-strona
 events:
   - name: identity.user.authenticated
     context: identity
