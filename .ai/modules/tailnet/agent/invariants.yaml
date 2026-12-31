@@ -6,13 +6,13 @@ invariants:
     why: The auth key is used only while a node is logged out.
     check:
       kind: env_equals
-      container: immich
+      container: zdjecia
       name: TS_AUTH_ONCE
       value: "true"
   - id: userspace
     why: Nodes run in userspace (no TUN in CT 101).
     check:
       kind: env_equals
-      container: immich
+      container: zdjecia
       name: TS_USERSPACE
       value: "true"

@@ -11,5 +11,5 @@ invariants:
     why: Every CT 101 container has a memory cap (HOM-358 memory alarm).
     check:
       kind: key_set
-      containers: [metryki-proxy, metryki, metryki-rozmiary, metryki-stan, wud, docker-socket-proxy, beszel-agent]
+      containers: [metryki, metryki-rozmiary, metryki-stan, wud]
       key: mem_limit

@@ -11,3 +11,12 @@ state:
     - /opt/glos
   shared: []
   databases: []
+needs:
+  - {name: assistant, kind: url, services: [speech-to-phrase]}
+  - {name: assistant-key, kind: secret, services: [speech-to-phrase]}
+  - {name: takeover-log, kind: report}
+  - {name: tasks, kind: code}
+  - {name: handoff, kind: code}
+  - {name: checks, kind: code}
+  - {name: session, kind: code}
+  - {name: deploy-check, kind: code}

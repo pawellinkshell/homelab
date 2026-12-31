@@ -35,6 +35,9 @@ host_ops:
   target: ct101
   files: [/opt/paperless/stan/claude-koszty.jsonl]
 provides:
+  - {name: scan-inbox, kind: folder, path: /mnt/crucial/dokumenty/consume, mode: rw, format: 'documents to import; a subfolder becomes a tag, a file disappears once imported'}
+  - {name: convert-inbox, kind: folder, path: /mnt/crucial/dokumenty/do-konwersji, mode: rw, format: 'files to turn into PDF before the import; a file leaves once handled, a failed one stays in _bledy/'}
+  - {name: print-out, kind: folder, path: /mnt/crucial/dokumenty/do-druku, mode: rw, format: 'sheets to print (PDF)'}
   - {name: paperless, kind: url, port: 8000, health: /api/}
   # Folder of a Claude subscription token: name = the container that reads it, format = its vault item.
   - {name: terminy, kind: folder, path: /opt/paperless/sekrety/terminy, mode: rw, format: Token Claude — Paperless}

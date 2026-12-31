@@ -1,6 +1,6 @@
 # `gniazdo-101` — gniazdo Dockera CT 101
 
-Stos platformy w CT 101 `docker` (`192.168.51.12`), katalog `/opt/gniazdo-101` ([HOM-2144](https://linear.app/pawel-linkshell-homelab/issue/HOM-2144)). Docelowo tylko on montuje `/var/run/docker.sock` dla innych kontenerów tego CT; do przejścia klientów (HOM-2160) robi to też `metryki`. Każdy klient ma osobny pośrednik tylko do odczytu (`POST=0`) i osobną sieć, więc klienci nie widzą siebie nawzajem ani cudzych uprawnień.
+Stos platformy w CT 101 `docker` (`192.168.51.12`), katalog `/opt/gniazdo-101` ([HOM-2144](https://linear.app/pawel-linkshell-homelab/issue/HOM-2144)). Tylko on montuje `/var/run/docker.sock` dla innych kontenerów tego CT. Każdy klient ma osobny pośrednik tylko do odczytu (`POST=0`) i osobną sieć, więc klienci nie widzą siebie nawzajem ani cudzych uprawnień.
 
 | Usługa | Uprawnienia | Sieć | Klient |
 |---|---|---|---|
@@ -17,7 +17,7 @@ Poza repo, w `/opt/gniazdo-101`: `beszel-agent.env` (600, publiczny klucz huba, 
 
 - **Kafelek:** brak własnego. Stos nie ma strony; jego kontenery widać w kafelku Beszela.
 - **Kopia:** `/opt/gniazdo-101` jest na dysku CT 101, który obejmuje nocny `vzdump`.
-- **Aktualizacje:** obrazy Renovate; system CT `unattended-upgrades`.
+- **Aktualizacje:** obrazy Renovate, wdraża je `renowacja`; system CT `unattended-upgrades`.
 - **Wdrożenie:** `ssh pve-op app-deploy gniazdo-101`.
 
 ## Pierwsze wdrożenie

@@ -17,12 +17,12 @@ server:
       name: media
       config:
         defaultEnabled: true
-    # Paperless-ngx consume folder: subfolders become tags, files disappear once imported (HOM-106).
+    # Documents to import: subfolders become tags, files disappear once imported (HOM-106).
     - path: /do-importu
       name: do-importu
       config:
         defaultEnabled: true
-    # Converter input: ZIPs and formats Paperless does not read become PDFs in consume (HOM-109).
+    # Converter input: ZIPs and formats the import does not read become PDFs (HOM-109).
     - path: /do-konwersji
       name: do-konwersji
       config:
@@ -43,13 +43,14 @@ auth:
       signup: false
     passkey:
       enabled: false
-    # Pocket ID (HOM-231). Password login stays on: local `admin` is the fallback account.
-    # Callback registered in Pocket ID: https://lab.home:8090/api/auth/oidc/callback
-    # New users are created on first login (username = Pocket ID username); members of the
-    # Pocket ID group `filebrowser_admin` become admins. The CA comes from SSL_CERT_DIR (compose).
+    # OIDC (HOM-231). Password login stays on: local `admin` is the fallback account.
+    # Callback registered in the login service: https://lab.home:8090/api/auth/oidc/callback
+    # New users are created on first login (username = the login service's username); members of its
+    # group `filebrowser_admin` become admins. The CA comes from SSL_CERT_DIR (compose).
     oidc:
       enabled: true
-      issuerUrl: "https://lab.home:1411"
+      # From docker-compose.override.yml; FileBrowser expands ${NAME} in this file (HOM-2144).
+      issuerUrl: "${POTRZEBA_LOGIN_URL}"
       scopes: "openid email profile groups"
       userIdentifier: "preferred_username"
       adminGroup: "filebrowser_admin"

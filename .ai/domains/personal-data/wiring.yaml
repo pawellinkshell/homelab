@@ -12,7 +12,9 @@ bindings:
   - {need: navidrome/muzyka, offer: beets/biblioteka}
 exports:
   - filebrowser/filebrowser
+  - filebrowser/web
   - immich/immich
+  - immich/web
   - immich/immich-power-tools
   - jellyfin/jellyfin
   - navidrome/navidrome

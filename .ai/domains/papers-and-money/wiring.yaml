@@ -15,7 +15,10 @@ modules: [firefly, paperless, poczta, spliit]
 exports:
   - firefly/firefly
   - firefly/firefly-api
+  - paperless/convert-inbox
   - paperless/paperless
+  - paperless/print-out
+  - paperless/scan-inbox
   - paperless/terminy
   - poczta/poczta
   - poczta/odsiew

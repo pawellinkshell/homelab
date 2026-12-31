@@ -1,6 +1,6 @@
 """Per-container and per-stack metrics of CT 101 in Prometheus text format (HOM-360).
 
-Reads the Docker API only through the stack's own read-only docker-socket-proxy:
+Reads the Docker API only through a read-only docker-socket-proxy of the platform (network need `odczyt-systemu`):
   GET /containers/json?all=1          names, compose project, state, mounts (no Env)
   GET /containers/<id>/stats?one-shot  memory, CPU, network, block I/O, pids
   GET /system/df                       volume, image and writable-layer sizes
@@ -19,7 +19,7 @@ import threading
 import time
 import urllib.parse
 
-DOCKER_HOST = os.environ.get("DOCKER_HOST", "tcp://metryki-proxy:2375")
+DOCKER_HOST = os.environ.get("DOCKER_HOST", "tcp://system-proxy:2375")
 PORT = int(os.environ.get("PORT", "9180"))
 STATS_EVERY = int(os.environ.get("STATS_EVERY", "15"))
 DF_EVERY = int(os.environ.get("DF_EVERY", "1800"))
@@ -58,7 +58,7 @@ def docker_get(path, timeout=10):
     if u.scheme == "unix":
         conn = _UnixConnection(u.path, timeout)
     else:
-        conn = http.client.HTTPConnection(u.hostname or "metryki-proxy", u.port or 2375, timeout=timeout)
+        conn = http.client.HTTPConnection(u.hostname or "system-proxy", u.port or 2375, timeout=timeout)
     try:
         conn.request("GET", path)
         resp = conn.getresponse()

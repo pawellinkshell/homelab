@@ -17,7 +17,7 @@
 ## Etapy
 
 1. Utworzenie CT (ten katalog, [HOM-366](https://linear.app/pawel-linkshell-homelab/issue/HOM-366)); CT 109 utworzony 18.11.2026.
-2. Panel bez danych użytkownika ([HOM-367](https://linear.app/pawel-linkshell-homelab/issue/HOM-367)): stos `homepage` (Homepage, `homepage-dom`, `hoststats`, Gatus, hub Beszela) z `"ct": "109"`. To, co musi widzieć Dockera CT 101, jest w CT 101: WUD i pliki stanu aplikacji dla `hoststats` (`metryki-stan`, `192.168.51.12:8185`) w stosie [`metryki`](../../../../modules/metryki/kod/README.md), a agent Beszela i pośredniki gniazda Dockera w stosie [`gniazdo-101`](../../gniazdo-101/kod/README.md) (do jego pierwszego wdrożenia także one są w `metryki`). `ct/setup.sh` włącza `"live-restore": true` w `/etc/docker/daemon.json` (nocna aktualizacja Dockera nie restartuje kontenerów); zmiana wymaga ponownego uruchomienia `ct/setup.sh` (polecenia w „Wycofanie”).
+2. Panel bez danych użytkownika ([HOM-367](https://linear.app/pawel-linkshell-homelab/issue/HOM-367)): stos `homepage` (Homepage, `homepage-dom`, `hoststats`, Gatus, hub Beszela) z `"ct": "109"`. To, co musi widzieć Dockera CT 101, jest w CT 101: WUD i pliki stanu aplikacji dla `hoststats` (`metryki-stan`, `192.168.51.12:8185`) w stosie [`metryki`](../../../../modules/metryki/kod/README.md), a agent Beszela i pośredniki gniazda Dockera w stosie [`gniazdo-101`](../../gniazdo-101/kod/README.md). `ct/setup.sh` włącza `"live-restore": true` w `/etc/docker/daemon.json` (nocna aktualizacja Dockera nie restartuje kontenerów); zmiana wymaga ponownego uruchomienia `ct/setup.sh` (polecenia w „Wycofanie”).
 3. Pocket ID + oauth2-proxy i Vaultwarden: osobny etap z zapowiedzianą przerwą (HOM-359).
 
 ## Instalacja (raz)
