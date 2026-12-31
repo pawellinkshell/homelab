@@ -32,6 +32,10 @@ Wystawiony jest tylko port `192.168.51.27:3000` (WWW i API). Agent Beszela tego 
 
 `langfuse-web` ma limit 1 GiB i stertę Node.js 768 MB (`NODE_OPTIONS`). Przy limicie 768 MB sterta kończyła się już przy starcie i kontener restartował się w pętli.
 
+## Obraz i kontrola zdrowia ClickHouse
+
+Obraz ClickHouse od wersji 26.12 nie ma powłoki ani `wget`, tylko program `clickhouse` i dowiązania do niego ([HOM-2072](https://linear.app/pawel-linkshell-homelab/issue/HOM-2072)). Kontrola zdrowia uruchamia więc `clickhouse-client` z zapytaniem `SELECT 1`, a przez `docker exec langfuse-clickhouse` działają tylko programy ClickHouse, np. `clickhouse-client`, nie `bash`. Hasło klient bierze ze środowiska kontenera.
+
 ## Dysk i logi ClickHouse
 
 Dysk CT 110 (32 GB) zapełniały logi samego ClickHouse, nie ślady ([HOM-1006](https://linear.app/pawel-linkshell-homelab/issue/HOM-1006), pomiar 2026-12-05: ok. 3,2 GB tabel `system.*_log` i 1,1 GB plików logu, a ślady to ok. 90 MB w ClickHouse i 233 MB w MinIO). `clickhouse/system-logs.xml`:
