@@ -37,7 +37,7 @@ CHECKOUTS = ("/home/claude/homelab/.claude/worktrees/main-ro",  # CT 103, kept a
 
 def repo(script=globals().get("__file__"), checkouts=CHECKOUTS):
     """Root of the repo that holds the data: the script's own, or the checkout of this CT."""
-    if script:
+    if script and script != "<stdin>":  # what `python3 -` sets as __file__
         return os.path.join(os.path.dirname(os.path.abspath(script)), *[".."] * 5)
     for root in checkouts:
         if os.path.isdir(root):

@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -77,7 +78,8 @@ class FirewallFiles(unittest.TestCase):
         self.assertTrue(os.path.isfile(zapora.MODULY))
         with open(zapora.__file__, encoding="utf-8") as f:
             text = f.read().replace(zapora.CHECKOUTS[0], root.replace(os.sep, "/"))
-        done = subprocess.run([sys.executable, "-", "--ip", "192.0.2.1"], input=text.encode(), capture_output=True)
+        done = subprocess.run([sys.executable, "-", "--ip", "192.0.2.1"], input=text.encode(), capture_output=True,
+                              cwd=tempfile.gettempdir())  # the folder must not matter
         self.assertEqual(done.returncode, 2, done.stderr)  # past the data, stopped at the unknown host
         with self.assertRaises(SystemExit):
             zapora.repo(None, ("/no/such/checkout",))
