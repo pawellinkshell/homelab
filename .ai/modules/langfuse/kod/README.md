@@ -40,14 +40,15 @@ Dysk CT 110 (32 GB) zapełniały logi samego ClickHouse, nie ślady ([HOM-1006](
 - trzyma 7 dni `query_log`, `part_log`, `error_log`, `text_log` (od poziomu `warning`), `query_views_log`, `query_metric_log`, `background_schedule_pool_log` oraz zapisywane tylko przy rzadkich zdarzeniach `backup_log`, `crash_log`, `delta_lake_metadata_log`, `iceberg_metadata_log`, `query_thread_log` i `s3queue_log` ([HOM-1070](https://linear.app/pawel-linkshell-homelab/issue/HOM-1070)); `query_log` nie krócej niż 5 dni, bo worker Langfuse czyta z niego 3 dni;
 - ogranicza pliki logu serwera do poziomu `warning` i rotacji 100 MB × 3.
 
-Po zmianie TTL ClickHouse nie czyści starej tabeli, tylko zmienia jej nazwę na `<tabela>_<n>` i zakłada nową. To samo może się stać po aktualizacji ClickHouse. Wyłączone tabele zostają na dysku. Miejsce zwalnia dopiero `DROP TABLE` (w powłoce pve, root; kasuje tylko logi ClickHouse):
+Po zmianie TTL ClickHouse nie czyści starej tabeli, tylko zmienia jej nazwę na `<tabela>_<n>` i zakłada nową. To samo dzieje się po zmianie wersji ClickHouse, także przy powrocie do starszej ([HOM-2072](https://linear.app/pawel-linkshell-homelab/issue/HOM-2072): 26.11 ↔ 26.12 zmienia nazwę 6 tabel). Wyłączone tabele zostają na dysku. Miejsce zwalnia dopiero `DROP TABLE` (w powłoce pve, root; kasuje tylko logi ClickHouse):
 
 ```bash
-pct exec 110 -- docker exec langfuse-clickhouse bash -c '
+pct exec 110 -- bash -c '
 set -e
-q() { clickhouse-client --user clickhouse --password "$CLICKHOUSE_PASSWORD" -q "$1"; }
+q() { docker exec langfuse-clickhouse clickhouse-client -q "$1"; }
 q "SYSTEM FLUSH LOGS"
-for t in $(q "SELECT name FROM system.tables WHERE database = '\''system'\'' AND (match(name, '\''_log_[0-9]+$'\'') OR name IN ('\''trace_log'\'', '\''metric_log'\'', '\''asynchronous_metric_log'\'', '\''opentelemetry_span_log'\'', '\''processors_profile_log'\''))"); do
+tables=$(q "SELECT name FROM system.tables WHERE database = '\''system'\'' AND (match(name, '\''_log_[0-9]+$'\'') OR name IN ('\''trace_log'\'', '\''metric_log'\'', '\''asynchronous_metric_log'\'', '\''opentelemetry_span_log'\'', '\''processors_profile_log'\''))")
+for t in $tables; do
   echo "DROP system.$t"; q "DROP TABLE system.\`$t\` SYNC"
 done'
 ```

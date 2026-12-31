@@ -74,7 +74,8 @@ services:
       # HOM-1006: limit logów samego ClickHouse. Jeden plik, nie cały config.d (tam są ustawienia obrazu).
       - ./clickhouse/system-logs.xml:/etc/clickhouse-server/config.d/zz-system-logs.xml:ro
     healthcheck:
-      test: wget --no-verbose --tries=1 --spider http://localhost:8123/ping || exit 1
+      # The image has no shell or wget since 26.12. Not localhost: the temporary first-start server answers there.
+      test: ["CMD", "clickhouse-client", "--host", "clickhouse", "--log_queries", "0", "--query", "SELECT 1"]
       interval: 5s
       timeout: 5s
       retries: 10
