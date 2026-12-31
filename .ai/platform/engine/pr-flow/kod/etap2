@@ -9,7 +9,8 @@ into the task header as `S2: pass <sha> ...`, and the Orca nodes `checks` (pr-re
 
 Fields of the result (`$ETAP2_DIR/<sha>.json`, default ~/.local/state/homelab/etap2):
   run_checks     .ai/platform/engine/checks/kod/run_checks.py --base origin/main --no-events on the head
-                 (a detached worktree at the SHA, as the Orca `checks` node and CI run it)
+                 (a detached worktree at the SHA, as the Orca `checks` node and CI run it);
+                 not started when k1_k3 has findings: a failed field with exit `pominiete`
   k1_k3          class B only: .ai/platform/engine/pr-flow/kod/recenzja-b taken from origin/main, git mode
   model_prompt   PR paths of matrix type `model-prompt` (matrix of origin/main) need a head that
                  contains origin/main (HOM-761); the eval run itself stays an automerge gate
@@ -692,11 +693,14 @@ def oblicz(number, sha, przebieg):
     cls = klasa(files)
     # main was fetched just above: a failure here is not the network, so it is saved as a failing plan
     deploy_plan, key = plan_verdict(pr.get("body"), files, cls, lambda: policy_at("origin/main"))
+    k = k1_k3(sha, cls)  # seconds; run_checks takes minutes and cannot turn a K finding into a pass
+    checks = ({"ok": False, "exit": "pominiete", "failed": "pominięte: K1–K3 ma znaleziska"}
+              if k["wymagany"] and not k["ok"] else run_checks(sha))
     res = {"sha": sha, "pr": number, "klasa": cls, "przebieg": przebieg,
            "main": git("rev-parse", "origin/main").stdout.strip(),
            "czas": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
            "body_sha256": body_hash(pr.get("body")), "plan_key": key,
-           "run_checks": run_checks(sha), "k1_k3": k1_k3(sha, cls),
+           "run_checks": checks, "k1_k3": k,
            "model_prompt": model_prompt(sha, files),
            "plan_wdrozenia": deploy_plan}
     write_result(podsumuj(res), przebieg + ".json")
