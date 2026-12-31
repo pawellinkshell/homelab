@@ -199,6 +199,7 @@ HOM-1990: `migrates` and the databases with `dump: pre_deploy` reach `moduly.jso
 |---|---|---|---|---|
 | `deploy.migrates` | list of compose services | no | services whose new image changes the database: `wdroz.py` dumps before it and never rolls back after it; `[]` = checked, none; no key = not recorded yet | `[app]` |
 | `deploy.rollback` | `files` or `files+dump` | no | what a full rollback needs: only the stack files, or also a database restore | `files+dump` |
+| `deploy.ct` | CT number of `CT_IP`, quoted | no | the CT of a stack deployed by hand (`mode: manual`), only when its manifest has no `ct`: pve-op refuses one in the manifest of a component (HOM-2176). A need or offer of a docker network or a mount compares it | `"109"` |
 | `deploy.accepted_risk` | mapping | no | a risk the owner accepted for this deploy mode | the four fields below |
 | `deploy.accepted_risk.issue` | `HOM-<n>` | yes | where the decision is recorded | `HOM-1984` |
 | `deploy.accepted_risk.scope` | `patch`, `minor` or `major` | yes | highest update level the acceptance covers | `minor` |
@@ -284,7 +285,7 @@ A unit says in its own `module.yaml` what it offers (`provides`), what it needs 
 
 A `folder` offer, or the folder of a `report`, is never a whole `/opt/<stack>`: it holds `.env`.
 
-`needs[]` has `name` and `kind`: `url`, `folder` (+ `mode`), `file` (+ `schema`), `report`, `network`, `code`, `secret`, or `collection` (+ `of`: an offer kind except `network` and `code`, many offers of one kind; or `panel`, the `panel` entries of units). A need with `services` (compose services of the unit) is met in the container, a need without them in code that runs from the repo; `network` requires `services`, `code` forbids it. A mounted need (`folder`, `file`, `report`, a `collection` of these) has `services` and `target`, the container path, or neither.
+`needs[]` has `name` and `kind`: `url`, `folder` (+ `mode`), `file` (+ `schema`), `report`, `network`, `code`, `secret`, or `collection` (+ `of`: an offer kind except `network` and `code`, many offers of one kind; or `panel`, the `panel` entries of units). A need with `services` (compose services of the unit) is met in the container, a need without them in code that runs from the repo; `network` requires `services`, `code` forbids it. A `network` need with one service may have `alias`, the name (one word) under which others reach that service in the network (HOM-2176). A mounted need (`folder`, `file`, `report`, a `collection` of these) has `services` and `target`, the container path, or neither.
 
 `panel`: `title`, `group`, `icon`, `view` (`admin`, `dom`), optional `offer` (an own `url` offer), `tailnet` (the public name in the tailnet, one word) and `readme` (a file of the unit). A collection `of: panel` gathers these entries (HOM-2178).
 
@@ -303,13 +304,13 @@ render: {script: kod/render.py, files: [services.yaml, dom/services.yaml]}
 - In `.ai/domains/<d>/wiring.yaml` a name is `<module>/<name>` of a module in `modules:`. `exports` lists the offers other domains may use.
 - In `.ai/domains/wiring.yaml` a name is `<unit path below .ai>/<name>` (`infra/compute/socket/read`). It holds what no single domain can bind: bindings between different domains, and every binding where the need or the offer belongs to a unit outside the domains, its secrets too. A row that fits in one domain is an error, and an offer of a module in a domain must be in that domain's `exports`; `offers: all` is free of both rules. A collection `of: panel` takes only `offers: all`: in the root every unit with a `panel`, in a domain only its modules.
 - `secret` is a place, never a value: `{env: NAME}` in the `.env` of the stack for a need with `services`, `{file, key}` otherwise. The validator never prints the value of `secret`, nor the text of a file that does not parse; it does print other wrong fields and unknown keys.
-- Errors include: an unknown kind, a binding without a matching need or offer, a binding outside the common parent, a need bound twice or not at all, a need with `services` for a folder, file, report or network from another CT (a mount and a docker network stay in one CT), a `url` offer without `host` in a CT that `CT_IP` does not know.
+- Errors include: an unknown kind, a binding without a matching need or offer, a binding outside the common parent, a need bound twice or not at all, a need with `services` for a folder, file, report or network from another CT (a mount and a docker network stay in one CT; the CT is `ct` of the manifest, else `deploy.ct`; none is an error too), a `url` offer without `host` in a CT that `CT_IP` does not know.
 
 **Generated files**, `.ai/domains/_spiecie/<stack>/` (`<stack>` = folder name of the consumer; a unit without needs has no folder):
 
 | File | Holds |
 |---|---|
-| `docker-compose.override.yml` | needs with `services`: `POTRZEBA_<NAME>_URL`, `POTRZEBA_<NAME>_TOKEN` (`${VAR:?…}` from `.env`), mounts, networks |
+| `docker-compose.override.yml` | needs with `services`: `POTRZEBA_<NAME>_URL`, `POTRZEBA_<NAME>_TOKEN` (`${VAR:?…}` from `.env`), mounts, networks with their aliases. `app-deploy` installs it; for a stack deployed by hand the person who deploys copies it next to `docker-compose.yml` |
 | `env.example` | names of the `.env` variables the override reads (no leading dot: pve-op refuses hidden files) |
 | `potrzeby.json` | needs without `services`: address, path with the provider's `ct` (any CT; the code reaches it itself), a `code` path without `ct`, a secret as its `file` and `key`; each entry has its `kind` |
 | `katalog.json` | each collection: a list of `{unit, offer, ...}`, a path with the provider's `ct`; a mounted one has no `ct` and lies in `<target>/<unit>-<offer>` (`<unit>` = folder name of the provider). A `panel` row has `offer: panel`, the fields of `panel` with `readme` as a path in the repo, and in place of its `offer` that offer's `url`, `health` and `tailnet` (the panel's own `tailnet` wins) |

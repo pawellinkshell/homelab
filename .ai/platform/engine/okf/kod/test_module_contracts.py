@@ -942,6 +942,47 @@ exports: [archive/api]
             "services:\n  web:\n    network_mode: host\n  job:\n    image: x\n")
         self.assertIn("service web has network_mode", "\n".join(mc.check(d, write=True)))
 
+    def test_a1_a_network_need_may_carry_an_alias(self):
+        """HOM-2176: the mapping form only for the service with an alias; `default` stays."""
+        need = "  - {name: docker-read, kind: network, services: [web, job]}\n"
+        d = self.repo([("MAIL", need, "  - {name: docker-read, kind: network, services: [web], alias: letters}\n"
+                                      "  - {name: docker-too, kind: network, services: [job]}\n"),
+                       ("TOP", "bindings:\n", "bindings:\n  - {need: modules/mail/docker-too, offer: infra/compute/socket/read}\n")])
+        self.assertEqual(mc.check(d, write=True), [])
+        override = miniyaml.loads(Path(d, mc.WIRED, "mail/docker-compose.override.yml").read_text(encoding="utf-8"))
+        self.assertEqual(override["services"]["web"]["networks"], {"default": None, "socket-read": {"aliases": ["letters"]}})
+        self.assertEqual(override["services"]["job"]["networks"], ["socket-read"])
+        self.assertEqual(override["networks"], {"socket-read": {"external": True}})
+        self.refused("needs[3]: alias names one service", ("MAIL", need, need.replace("}", ", alias: letters}")))
+        self.refused("needs[3].alias: bad value", ("MAIL", need, need.replace("web, job]}", "web], alias: 'a b'}")))
+        self.refused("unknown key 'alias'", ("MAIL", "store, kind: url,", "store, kind: url, alias: x,"))
+
+    def by_hand(self, unit, ct, manifest='{"targets": ["pve"]}'):
+        """The repo of repo() whose `unit` is a pve-op component with a stack deployed by hand; the errors."""
+        text = ("smoke: {checks: [{name: a, kind: custom, fn: good_fn}], e2e: {none: x}}\n"
+                f"deploy: {{mode: manual, why: x{ct}}}\n")
+        changes = [(unit.upper(), "needs:\n", text + "needs:\n")]
+        if unit == "archive":   # here this module offers the network
+            changes = [("ARCHIVE", "provides:\n", text + "provides:\n  - {name: read, kind: network, network: socket-read}\n"),
+                       ("TOP", "  - {need: modules/mail/docker-read, offer: infra/compute/socket/read}\n", ""),
+                       ("BINDINGS", "bindings:\n", "bindings:\n  - {need: mail/docker-read, offer: archive/read}\n")]
+        d = self.repo(changes)
+        Path(d, f".ai/modules/{unit}/kod/manifest.json").write_text(manifest)
+        Path(d, mc.POLICY).write_text(POLICY.replace('"comp"', f'"comp", "{unit}"'))
+        return d, "\n".join(mc.check(d, write=True))
+
+    def test_a1_a_stack_deployed_by_hand_names_its_ct(self):
+        """HOM-2176: either side of a docker network may take its CT from `deploy.ct`."""
+        for unit in ("mail", "archive"):
+            d, found = self.by_hand(unit, ', ct: "101"')
+            self.assertEqual(found, "", unit)
+            self.assertIn("socket-read", Path(d, mc.WIRED, "mail/docker-compose.override.yml").read_text(encoding="utf-8"))
+            for ct in (', ct: "109"', ""):
+                self.assertIn("docker-read needs a provider in the same CT", self.by_hand(unit, ct)[1], (unit, ct))
+        self.assertIn("deploy.ct: bad value '999'", self.by_hand("mail", ', ct: "999"')[1])
+        # a manifest that names the CT is the only place for it
+        self.assertIn("deploy: unknown key 'ct'", self.by_hand("mail", ', ct: "101"', '{"ct": "101"}')[1])
+
     def test_a2_engine_and_infra_units_have_a_contract(self):
         self.assertEqual(mc.check(self.repo(), write=True), [])
         self.refused("infra/compute/socket/module.yaml: unknown key 'smoke'", ("SOCKET", "provides:", "smoke: {}\nprovides:"))

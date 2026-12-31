@@ -923,11 +923,6 @@
     "poczta",
     "pytania"
    ]
-  },
-  ".ai/platform/services/vaultwarden/kod/docker-compose.yml": {
-   "network": [
-    "external sejf-zdrowie"
-   ]
   }
  }
 }

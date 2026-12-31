@@ -287,12 +287,14 @@ def _date(v):
         return False
 
 
-def _deploy(errors, where, deploy, services):
+def _deploy(errors, where, deploy, services, ct):
     manual = isinstance(deploy, dict) and deploy.get("mode") == "manual"
     deploy = _keys(errors, where, deploy,
                    {"mode": lambda v: v in MODES, **({"why": TEXT} if manual else {})},
                    {"migrates": lambda v: isinstance(v, list) and all(isinstance(s, str) and s in services for s in v),
-                    "rollback": _one_of("files", "files+dump"), "accepted_risk": ANY})
+                    "rollback": _one_of("files", "files+dump"), "accepted_risk": ANY,
+                    # only where the manifest cannot say it: pve-op takes no `ct` in a component's manifest
+                    **({"ct": _one_of(*CT_IP)} if manual and ct is None else {})})
     if "accepted_risk" in deploy:
         # a past review_by is no error here: a date must not turn other PRs red
         _keys(errors, f"{where}.accepted_risk", deploy["accepted_risk"],
@@ -463,7 +465,7 @@ def _needs(errors, where, needs, services):
         mounted = kind in MOUNTED or kind == "collection"
         required, optional = dict(NEEDS[kind]), {**in_compose, **({"target": ABS} if mounted else {})}
         if kind == "network":
-            required, optional = in_compose, {}
+            required, optional = in_compose, {"alias": WORD}
         elif kind == "code":   # a container does not see the repo
             optional = {}
         _keys(errors, at, e, {"name": WORD, "kind": ANY, **required}, optional)
@@ -471,6 +473,8 @@ def _needs(errors, where, needs, services):
             continue
         if mounted and ("services" in e) != ("target" in e):
             errors.append(f"{at}: services and target go together")
+        if "alias" in e and len(e["services"]) > 1:
+            errors.append(f"{at}: alias names one service")
         if kind == "collection" and "services" in e and e["of"] not in MOUNTED:
             errors.append(f"{at}: only a collection of {', '.join(MOUNTED)} is mounted")
         if e["name"] in names:
@@ -553,7 +557,7 @@ def _owner(errors, root, owner, text, policy, functions, steps, seen):
         errors.append(f"{where}: deploy is " + (f"required: {stack} is in {POLICY}" if deployable
                                                 else f"forbidden: {stack} is not in {POLICY}"))
     if "deploy" in top:
-        _deploy(errors, f"{where}: deploy", top["deploy"], services)
+        _deploy(errors, f"{where}: deploy", top["deploy"], services, manifest.get("ct"))
     if "state" in top:
         modules = os.path.join(root, OWNER_DIRS[0])
         others = set(os.listdir(modules) if os.path.isdir(modules) else []) - {owner.rsplit("/", 1)[-1], stack}
@@ -881,7 +885,9 @@ def _services(root, unit):
 
 
 def _ct(root, unit):
-    return json.loads(_read(root, f"{unit}/kod/manifest.json") or "{}").get("ct")
+    """`ct` of the unit's manifest, else `deploy.ct` of a stack deployed by hand."""
+    ct = json.loads(_read(root, f"{unit}/kod/manifest.json") or "{}").get("ct")
+    return ct or ((miniyaml.loads(_read(root, f"{unit}/module.yaml") or "") or {}).get("deploy") or {}).get("ct")
 
 
 def _named(units, unit, key):
@@ -1086,7 +1092,7 @@ def wiring_files(root, owners):
 
         def add(need, key, value):
             for s in need["services"]:
-                services.setdefault(s, {"environment": {}, "volumes": [], "networks": []})
+                services.setdefault(s, {"environment": {}, "volumes": [], "networks": [], "aliases": {}})
                 if key == "environment":
                     services[s][key].update(value)
                 else:
@@ -1130,6 +1136,8 @@ def wiring_files(root, owners):
                 if fields["ct"] is None or fields["ct"] != _ct(root, unit):
                     errors.append(f"{at}: need {need['name']} needs a provider in the same CT, not {u}")
                 add(need, "networks", fields["network"])
+                if "alias" in need:
+                    services[need["services"][0]]["aliases"].setdefault(fields["network"], []).append(need["alias"])
                 networks.add(fields["network"])
             else:
                 mount(need, need["target"], u, offer, fields)
@@ -1159,7 +1167,13 @@ def _override(services, networks):
             lines.append("    environment:")
             lines += [f"      {k}: {json.dumps(v)}" for k, v in sorted(parts["environment"].items())]
         for key in ("volumes", "networks"):
-            if parts[key]:
+            if key == "networks" and parts["aliases"]:   # compose takes an alias only in the mapping form
+                lines.append("    networks:")
+                for v in dict.fromkeys(parts[key]):
+                    lines.append(f"      {v}:")
+                    if v in parts["aliases"]:
+                        lines.append(f"        aliases: {json.dumps(parts['aliases'][v])}")
+            elif parts[key]:
                 lines.append(f"    {key}:")
                 lines += [f"      - {json.dumps(v)}" for v in dict.fromkeys(parts[key])]
     if networks:
