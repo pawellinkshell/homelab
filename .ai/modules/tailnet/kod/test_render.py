@@ -20,7 +20,9 @@ class Render(unittest.TestCase):
         self.assertEqual(self.files["ts-config/ha/serve.json"],
                          '{"TCP":{"443":{"HTTPS":true}},"Web":{"${TS_CERT_DOMAIN}:443":'
                          '{"Handlers":{"/":{"Proxy":"http://192.0.2.1:81"}}}}}\n')
-        self.assertEqual(self.files["ts-config/zdjecia/nazwa.env"], "TS_HOSTNAME=n80\n")
+        self.assertEqual(self.files["ts-config/zdjecia/nazwa.conf"], "TS_HOSTNAME=n80\n")
+        for name in self.files:  # app-deploy refuses the whole stack over one such name
+            self.assertNotRegex(name, r"\.env|secret|token|pass|/\.")
         self.assertNotIn("Funnel", json.dumps(self.files))
 
     def test_every_node_has_a_name_and_a_config(self):
@@ -33,7 +35,7 @@ class Render(unittest.TestCase):
             self.assertIn(f"./ts-config/{node}:/config:ro", text)
             self.assertIn(f"./ts-state/{node}:", text)
             if node in render.NAMED_BY_OFFER:
-                self.assertIn(f"env_file: [./ts-config/{node}/nazwa.env]", text)
+                self.assertIn(f"env_file: [./ts-config/{node}/nazwa.conf]", text)
                 self.assertNotIn("hostname:", text)
             else:
                 self.assertIn(f"hostname: {node}\n", text)

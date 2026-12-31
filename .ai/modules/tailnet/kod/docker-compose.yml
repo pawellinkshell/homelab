@@ -20,11 +20,11 @@ x-tailscale: &tailscale
   restart: unless-stopped
 
 services:
-  # Photos. Its tailnet name comes from the photo app's offer (TS_HOSTNAME in nazwa.env).
+  # Photos. Its tailnet name comes from the photo app's offer (TS_HOSTNAME in nazwa.conf).
   zdjecia:
     <<: *tailscale
     image: tailscale/tailscale:v1.106.6@sha256:b6f00ab1c0a8423591e587847c58ac21f64c043fc644a161a7f85791dbd94f45
-    env_file: [./ts-config/zdjecia/nazwa.env]
+    env_file: [./ts-config/zdjecia/nazwa.conf]
     volumes:
       - ./ts-state/zdjecia:/var/lib/tailscale
       - ./ts-config/zdjecia:/config:ro

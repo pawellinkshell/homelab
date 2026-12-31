@@ -18,8 +18,8 @@ def render(needs):
         serve = {"TCP": {"443": {"HTTPS": True}},
                  "Web": {"${TS_CERT_DOMAIN}:443": {"Handlers": {"/": {"Proxy": needs[need]["url"]}}}}}
         files[f"ts-config/{node}/serve.json"] = json.dumps(serve, separators=(",", ":")) + "\n"
-        if node in NAMED_BY_OFFER:
-            files[f"ts-config/{node}/nazwa.env"] = f"TS_HOSTNAME={needs[need]['tailnet']}\n"
+        if node in NAMED_BY_OFFER:  # not *.env: app-deploy refuses such a name as a secret
+            files[f"ts-config/{node}/nazwa.conf"] = f"TS_HOSTNAME={needs[need]['tailnet']}\n"
     return files
 
 

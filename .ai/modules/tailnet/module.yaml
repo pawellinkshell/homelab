@@ -23,4 +23,4 @@ render:
     - ts-config/pliki/serve.json
     - ts-config/status/serve.json
     - ts-config/kontenery/serve.json
-    - ts-config/zdjecia/nazwa.env
+    - ts-config/zdjecia/nazwa.conf

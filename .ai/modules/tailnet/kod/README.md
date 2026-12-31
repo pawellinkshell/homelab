@@ -10,7 +10,7 @@ Pięć węzłów Tailscale w CT 101 (`/opt/tailnet`), które dają aplikacjom ad
 | `status` | [https://status.tail5ef6d5.ts.net](https://status.tail5ef6d5.ts.net) | `http://192.168.51.26:8170` | Gatus w CT 109 (dostępność usług) |
 | `kontenery` | [https://kontenery.tail5ef6d5.ts.net](https://kontenery.tail5ef6d5.ts.net) | `http://192.168.51.26:8160` | Beszel w CT 109 (kontenery CT 101) |
 
-Kontener nazywa się jak jego adres. Wyjątek to `zdjecia`: nazwę `immich` bierze z oferty modułu Immich (`TS_HOSTNAME` w wygenerowanym `nazwa.env`).
+Kontener nazywa się jak jego adres. Wyjątek to `zdjecia`: nazwę `immich` bierze z oferty modułu Immich (`TS_HOSTNAME` w wygenerowanym `nazwa.conf`).
 
 Tylko tailnet, bez Funnel. Pozostałe aplikacje (Homepage, Proxmox, PBS, router, AdGuard, `lab.home`, wizjer, Immich Power Tools) zostają przy trasie podsieci `pve`; uzasadnienie w HOM-296. Homepage nie dostał nazwy, bo strona HTTPS nie może osadzać wykresów z `http://192.168.51.26:8080`.
 

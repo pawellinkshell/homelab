@@ -336,6 +336,12 @@ def generate_bare(service, root=ROOT):
     return "\n".join(out) + "\n"
 
 
+def env_files(svc, stack, root):
+    """[(env_file as written, its text when it is a generated wiring file, else None)] (HOM-2161)."""
+    return [(str(f), read(root, f"{module_contracts.WIRED}/{stack}/{str(f).removeprefix('./')}"))
+            for f in svc.get("env_file") or []]
+
+
 def generate(service, root=ROOT):
     deploy = stack_dir(service, root)
     compose_text = read(root, f"{deploy}/docker-compose.yml")
@@ -371,8 +377,10 @@ def generate(service, root=ROOT):
         for ip, hp, _ in ports:
             # a port bound to every address is reached at the host's IP
             endpoints.append(f"{host_ip if ip == '0.0.0.0' and host_ip else ip}:{hp}")
-        if str(svc.get("image", "")).startswith("tailscale/") and svc.get("hostname"):
-            ts_names.append(svc["hostname"])
+        if str(svc.get("image", "")).startswith("tailscale/"):
+            named = [svc["hostname"]] if svc.get("hostname") else re.findall(
+                r"^TS_HOSTNAME=(\S+)$", "\n".join(t for _, t in env_files(svc, service, root) if t), re.M)
+            ts_names += named
         pcell = ", ".join(f"{ip}:{hp} → {cp}" for ip, hp, cp in ports) or "-"
         out.append(f"| `{name}` | {image} | {pcell} | {svc.get('mem_limit', '-')} | "
                    f"{'yes' if svc.get('read_only') else '-'} |")
@@ -401,7 +409,7 @@ def generate(service, root=ROOT):
     for name, svc in services.items():
         svc = svc or {}
         files = [s for s, _, _ in host_mounts(svc.get("volumes")) if "sekrety" in s]
-        files += [str(f) for f in (svc.get("env_file") or [])]
+        files += [f for f, generated in env_files(svc, service, root) if generated is None]
         if files:
             out.append(f"- `{name}` secret files: " + ", ".join(f"`{f}`" for f in files))
     out.append("- Environment names per container:")

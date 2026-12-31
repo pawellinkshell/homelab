@@ -279,6 +279,15 @@ class Generate(unittest.TestCase):
     def test_never_prints_env_values(self):
         self.assertNotIn("do-not-print-me", sf.generate("foo", self.root))
 
+    def test_tailnet_name_from_a_generated_env_file(self):  # HOM-2161
+        write(self.root, "deploy/foo/docker-compose.yml", "services:\n  a:\n    image: tailscale/tailscale:v1\n"
+              "    env_file: [./ts/a.conf]\n  b:\n    image: tailscale/tailscale:v1\n    env_file: [./b.env]\n")
+        write(self.root, ".ai/domains/_spiecie/foo/ts/a.conf", "TS_HOSTNAME=photos\n")
+        out = sf.generate("foo", self.root)
+        self.assertIn("- Tailnet names: `photos`\n", out)
+        self.assertIn("- `b` secret files: `./b.env`", out)
+        self.assertNotIn("`a` secret files", out)
+
     def test_uncovered_crucial_folder(self):
         os.remove(os.path.join(self.root, ".ai/platform/services/nightly-backup/kod/moduly.json"))
         self.assertIn("No nightly copy found for: `/mnt/crucial/foo/media`", sf.generate("foo", self.root))
