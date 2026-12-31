@@ -288,6 +288,20 @@ class Generate(unittest.TestCase):
         self.assertIn("- `b` secret files: `./b.env`", out)
         self.assertNotIn("`a` secret files", out)
 
+    def test_generated_wiring_files_count_as_the_stack(self):  # HOM-2161
+        d = ".ai/domains/_spiecie/foo/"
+        write(self.root, d + "docker-compose.override.yml", 'services:\n  web:\n    environment:\n'
+              '      NEED_KEY: "${NEED_TOKEN:?missing}"\n    volumes:\n      - "/mnt/crucial/wired/in:/in:rw"\n')
+        write(self.root, d + "env.example", "NEED_TOKEN=do-not-print-me\n")
+        out = sf.generate("foo", self.root)
+        self.assertRegex(out, r"- `web`: .*`/mnt/crucial/foo/media` \(ro\).*`/mnt/crucial/wired/in`")
+        self.assertRegex(out, r"No nightly copy found for: .*`/mnt/crucial/wired/in`")
+        self.assertRegex(out, r"from `.env.example`\): .*`NEED_TOKEN`")
+        self.assertIn("`NEED_TOKEN` (required)", out)
+        self.assertRegex(out, r"  - `web`: .*\bDPI\b.*\bNEED_KEY\b")
+        self.assertIn("- Generated, from `.ai/domains/_spiecie/foo/`: `docker-compose.override.yml`, `env.example`", out)
+        self.assertNotIn("do-not-print-me", out)
+
     def test_uncovered_crucial_folder(self):
         os.remove(os.path.join(self.root, ".ai/platform/services/nightly-backup/kod/moduly.json"))
         self.assertIn("No nightly copy found for: `/mnt/crucial/foo/media`", sf.generate("foo", self.root))

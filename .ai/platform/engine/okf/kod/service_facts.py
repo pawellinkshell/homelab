@@ -3,7 +3,8 @@
 
 For every platform agent folder .ai/platform/services/<service>/agent/ (or agent/ next to an engine or
 compute card, generated.md beside the card, HOM-1794) the facts in generated.md are
-computed from deploy/<service>/ (docker-compose.yml, manifest.json, .env.example; a host stack
+computed from deploy/<service>/ (docker-compose.yml, manifest.json, .env.example, plus the
+generated files of .ai/domains/_spiecie/<service>/; a host stack
 without docker-compose.yml lists its manifest files and timers instead, HOM-440),
 the Homepage tiles (.ai/modules/homepage/kod/config/services.yaml) and the nightly backup
 scripts (.ai/platform/services/nightly-backup/kod/). Names only: .env.example values are never read
@@ -87,7 +88,8 @@ def image_ref(image):
 def inputs_of(service, root=ROOT):
     """Repo path prefixes generated.md of a service is computed from."""
     return (stack_dir(service, root) + "/", HOMEPAGE_SERVICES, BACKUP_DIR + "/",
-            OKF_DIR, agent_home(service, root)[0] + "/", f"{PLATFORM_DIR}/{service}/", COMPUTE_DIR + "/", MODULES_DIR + "/")
+            OKF_DIR, agent_home(service, root)[0] + "/", f"{PLATFORM_DIR}/{service}/", COMPUTE_DIR + "/", MODULES_DIR + "/",
+            f"{module_contracts.WIRED}/{service}/")
 
 
 def frontmatter(root, rel):
@@ -353,8 +355,14 @@ def generate(service, root=ROOT):
         return generate_host(service, root)
     compose = miniyaml.loads(compose_text) or {}
     manifest = json.loads(read(root, f"{deploy}/manifest.json") or "{}")
-    env_example = read(root, f"{deploy}/.env.example") or ""
+    wired = f"{module_contracts.WIRED}/{service}"  # files app-deploy adds to the stack (HOM-2161)
+    env_example = (read(root, f"{deploy}/.env.example") or "") + "\n" + (read(root, f"{wired}/env.example") or "")
     services = compose.get("services") or {}
+    override = read(root, f"{wired}/docker-compose.override.yml") or ""
+    for name, extra in ((miniyaml.loads(override) or {}).get("services") or {}).items():
+        svc = services[name] = dict(services.get(name) or {})
+        svc["volumes"] = [*(svc.get("volumes") or []), *(extra.get("volumes") or [])]
+        svc["environment"] = {**_env(svc), **_env(extra)}
 
     out = [*head(service, root),
            f"# {service}: generated facts", "", CARD_LINK.format(s=service), ""]
@@ -398,7 +406,7 @@ def generate(service, root=ROOT):
             out.append(f"- `{name}`: " + ", ".join(f"`{s}`{' (ro)' if ro else ''}" for s, _, ro in mounts))
 
     out += ["", "## Settings and secrets (names only)", ""]
-    refs = env_refs(compose_text)
+    refs = env_refs(compose_text + override)
     example = sorted(set(re.findall(r"^([A-Z0-9_]+)=", env_example, re.M)))
     out.append(f"- `.env` names (from `.env.example`): " + (", ".join(f"`{n}`" for n in example) or "none"))
     out.append("- Read from `.env` by compose: " + (", ".join(
@@ -422,6 +430,9 @@ def generate(service, root=ROOT):
     files = manifest.get("files") or []
     out.append("- " + (", ".join(f"`{f['src']}`" + (f" (restart {', '.join(f['restart'])})" if f.get("restart") else "")
                                  for f in files) or "none in manifest"))
+    generated = sorted(f.relative_to(Path(root, wired)).as_posix() for f in Path(root, wired).rglob("*") if f.is_file())
+    if generated:
+        out.append(f"- Generated, from `{wired}/`: " + ", ".join(f"`{f}`" for f in generated))
 
     out += tile_section(homepage_tiles(root, endpoints, ts_names), deploy)
 
