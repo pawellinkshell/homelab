@@ -389,6 +389,10 @@ class FindingsTest(unittest.TestCase):
             return [x for x in rb.findings([mod(path)], read, names) if x.startswith("K3")]
         self.assertEqual(k3(".ai/domains/papers-and-money/kod/docker-compose.yml"), [])
         self.assertEqual(k3(".ai/domains/_spiecie/papers-and-money/docker-compose.override.yml"), [])
+        wp = rb.write_paths(read, names)  # no other agent gains the path, and the domain covers its code only
+        self.assertEqual([n for n in names for w in wp.get(n, [])
+                          if rb.covers(w, ".ai/domains/papers-and-money/kod/docker-compose.yml")], ["papers-and-money"])
+        self.assertEqual(wp["papers-and-money"], [".ai/domains/papers-and-money/kod/**"])
         for outside in (".ai/domains/obieg/kod/docker-compose.yml", ".ai/domains/_spiecie/obieg/x.json"):
             self.assertEqual(k3(outside), ["K3 no agent has %s in write_paths" % outside])
 
@@ -438,8 +442,9 @@ class FindingsTest(unittest.TestCase):
         kontekst = importlib.util.module_from_spec(importlib.util.spec_from_loader("kontekst_991", loader))
         loader.exec_module(kontekst)
         # HOM-1127: kontekst reads the platform service root too, in the same order as K3
-        self.assertEqual(rb.AGENT_DIRS, kontekst.AGENT_DIRS)
-        self.assertEqual(rb.AGENT_DIRS[-1], ".ai/platform/services/{}/agent")
+        self.assertEqual(kontekst.AGENT_DIRS[-1], ".ai/platform/services/{}/agent")
+        # HOM-2177: the write scope of domain code is for K3 only, no session gets it
+        self.assertEqual(rb.AGENT_DIRS, (*kontekst.AGENT_DIRS, ".ai/domains/{}/agent"))
 
     def test_platform_service_file_alone_decides(self):
         # HOM-1110 A4, HOM-1137: its narrower write_paths are all K3 reads
