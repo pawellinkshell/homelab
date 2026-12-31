@@ -1381,6 +1381,16 @@ class JevAsks(unittest.TestCase):
         self.go({**self.ERR, "sha": "ccccccc777"})
         self.assertEqual([i["closed"] for i in self.issues], [True, False])
 
+    def test_error_ask_joins_an_open_merge_guard_ask(self):  # HOM-2225 A1, A2: that ask names no Jev error
+        self.waiting("Czeka na właściciela: pytanie do właściciela", jev=self.jev)
+        self.go()
+        for _ in range(2):
+            self.go(self.ERR)
+        self.assertEqual([i["title"] for i in self.issues],
+                         ["Renovate: PR #7 czeka na właściciela", "Renovate: PR #7 bez oceny (błąd Jev)"])
+        self.go({"sha": "abcdef1234", "wynik": "ok"})
+        self.assertEqual([i["closed"] for i in self.issues], [False, True])
+
     def test_later_stop_replaces_the_error_ask(self):  # HOM-2225 A2: the owner decides now, HOM-2199
         ready = mock.patch.object(r, "to_ready").start()
         self.addCleanup(mock.patch.stopall)
