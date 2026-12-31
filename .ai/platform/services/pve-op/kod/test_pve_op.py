@@ -3007,8 +3007,8 @@ class WiringFiles(DeployBase):
             self.assertEqual(katalog(name, {d}.__contains__), d)
 
 
-class WiringLifecycle(DeployBase):
-    """HOM-2149: a wiring file gone from the repo; HOM-2148: restart of the service that reads one."""
+class StackLifecycle(DeployBase):
+    """Helpers: a stack whose files in the repo change between operations."""
 
     KOD, WIRING = ".ai/modules/homepage/kod/", ".ai/domains/_spiecie/homepage/"
     ROOT = "/opt/homepage/"
@@ -3044,6 +3044,10 @@ class WiringLifecycle(DeployBase):
 
     def record(self):
         return po.read_wiring("homepage", "101")
+
+
+class WiringLifecycle(StackLifecycle):
+    """HOM-2149: a wiring file gone from the repo; HOM-2148: restart of the service that reads one."""
 
     def delivered_then_removed(self, **manifest):
         self.put({"docker-compose.override.yml": "services: {a: 1}\n", "potrzeby.json": "[]\n"})
@@ -3236,6 +3240,147 @@ class WiringLifecycle(DeployBase):
                          self.KOD + "x.py": text, self.KOD + "nic.txt": os.urandom(4).hex()})
             self.op("app-deploy", "homepage")
             self.assertEqual([c for c in self.compose() if c[0] == "restart"], want)
+
+
+class ManifestLifecycle(StackLifecycle):
+    """HOM-2180: a plain file struck from the manifest of a stack."""
+
+    X = ("101", "/opt/homepage/conf/x.json")
+    NAME = "101:/opt/homepage/conf/x.json"
+    BOTH = ("docker-compose.yml", "conf/x.json")
+
+    def struck(self, **manifest):
+        self.put({}, own=self.BOTH)
+        self.op("app-deploy", "homepage")
+        self.put({}, **manifest)
+
+    def last_deploy(self):
+        return po.read_last("homepage", "101")
+
+    def test_2180_a1_a2_drift_names_a_struck_file(self):
+        self.struck()
+        self.assertIn(self.X[1], self.op("drift"))
+        row = self.row()
+        self.assertEqual((row["state"], row["files"], row["removed"]), ("differs", [self.NAME], [self.NAME]))
+        self.assertIsNotNone(row["oldest"])
+
+    def test_2180_a2_file_that_stays_in_the_repo_is_dated_by_the_manifest(self):
+        self.put({}, own=self.BOTH)
+        self.op("app-deploy", "homepage")
+        env = {"GIT_COMMITTER_DATE": "2030-01-02T03:04:05+00:00"}
+        with mock.patch.dict(GIT_TEST_ENV, env):
+            self.commit({self.KOD + "manifest.json": {"ct": "101", "files": [ae("docker-compose.yml")]}})
+        row = self.row()
+        self.assertEqual(row["files"], [self.NAME])
+        self.assertTrue(row["oldest"].startswith("2030-01-02"), row["oldest"])
+
+    def test_2180_a3_deploy_removes_it_and_rollback_brings_it_back(self):
+        self.struck()
+        self.assertIn(self.X[1], self.op("app-diff", "homepage"))
+        self.assertIn(self.X, self.ct)
+        self.op("app-deploy", "homepage")
+        self.assertNotIn(self.X, self.ct)
+        self.assertEqual(self.row()["state"], "ok")
+        self.op("app-rollback", "homepage")
+        self.assertEqual(self.ct[self.X], (b"services: {}\n", "0644", "1000"))
+        self.assertEqual(self.row()["files"], [self.NAME])
+        self.op("app-deploy", "homepage")
+        self.assertNotIn(self.X, self.ct)
+
+    def test_2180_a3_changed_file_stays_and_is_named_until_it_is_gone(self):
+        for changed in ((b"by hand\n", "0644", "1000"), (b"services: {}\n", "0600", "1000")):
+            with self.subTest(changed=changed):
+                self.struck()
+                self.ct[self.X] = changed
+                for _ in range(2):
+                    self.assertRegex(self.op("app-deploy", "homepage"), r"kept +/opt/homepage/conf/x\.json")
+                    self.assertEqual(self.ct[self.X], changed)
+                    self.assertEqual(self.row()["files"], [self.NAME])
+                del self.ct[self.X]
+                self.op("app-deploy", "homepage")
+                self.assertEqual(self.last_deploy()["kept"], {})
+                self.assertEqual(self.row()["state"], "ok")
+
+    def test_2180_a3_deploy_from_before_the_upgrade_is_read_from_its_backup(self):
+        # no record in the state: the commit comes from files.json of the newest deploy not rolled back
+        self.struck()
+        os.unlink(po.state_file("wiring.json"))
+        self.assertEqual(self.row()["files"], [self.NAME])
+        self.op("app-deploy", "homepage")
+        self.assertNotIn(self.X, self.ct)
+        self.op("app-rollback", "homepage")
+        os.unlink(po.state_file("wiring.json"))
+        self.assertEqual(self.row()["files"], [self.NAME])
+
+    def test_2180_a3_deploy_without_changes_counts_as_deployed(self):
+        self.ct[self.X] = (b"services: {}\n", "0644", "1000")
+        self.ct[("101", self.ROOT + "docker-compose.yml")] = (b"services: {}\n", "0644", "1000")
+        self.put({}, own=self.BOTH)
+        self.assertIn("nothing to do", self.op("app-deploy", "homepage"))
+        self.put({})
+        self.op("app-deploy", "homepage")
+        self.assertNotIn(self.X, self.ct)
+
+    def test_2180_a3_failed_deploy_puts_it_back(self):
+        for failing in ("config -q", "rm -f -- " + self.X[1]):
+            with self.subTest(failing=failing):
+                self.struck()
+                before = self.last_deploy()
+                self.failing = {failing}
+                self.op("app-deploy", "homepage", rc=1)
+                self.failing = set()
+                self.assertEqual(self.ct[self.X], (b"services: {}\n", "0644", "1000"))
+                self.assertEqual(self.last_deploy(), before)
+
+    def test_2180_a3_shadow_and_never_deployed_remove_nothing(self):
+        self.put({}, own=self.BOTH)
+        self.put({})
+        self.ct[self.X] = (b"services: {}\n", "0644", "1000")
+        with open(po.MODE_FILE, "w") as f:
+            f.write("shadow\n")
+        self.op("app-deploy", "homepage")
+        self.assertEqual(self.last_deploy(), {"commit": None, "kept": {}})
+        with open(po.MODE_FILE, "w") as f:
+            f.write("enforce\n")
+        self.op("app-deploy", "homepage")
+        self.assertIn(self.X, self.ct)
+
+    def test_2180_a3_broken_record_removes_nothing(self):
+        self.struck()
+        for last in (1, {"commit": "--all", "kept": {}}, {"commit": None, "kept": []},
+                     {"commit": None, "kept": {"/opt/inny/a": "0" * 40, self.ROOT + ".env": "0" * 40}}):
+            with self.subTest(last=last):
+                with mock.patch.object(po, "BACKUP_DIR", self.tmp_missing()):
+                    po.write_state("wiring.json", {"homepage": {"ct": "101", "files": {}, "last": last}})
+                    self.assertEqual(self.last_deploy(), {"commit": None, "kept": {}})
+                    self.assertEqual(self.row()["state"], "ok")
+
+    def tmp_missing(self):
+        return os.path.join(os.path.dirname(po.BACKUP_DIR), "brak")
+
+    def test_2180_restart_of_the_reader_only_while_the_service_exists(self):
+        for service, want in (("hoststats", [["restart", "hoststats"]]), ("zniknela", [])):
+            with self.subTest(service=service):
+                self.commit({self.KOD + "manifest.json": {"ct": "101", "files": [
+                    ae("docker-compose.yml"), ae("conf/x.json")]}, self.KOD + "docker-compose.yml": "services: {}\n",
+                    self.KOD + "conf/x.json": "{}\n"})
+                self.op("app-deploy", "homepage")
+                self.commit({self.KOD + "manifest.json": {"ct": "101", "files": [
+                    ae("docker-compose.yml"), ae("conf/x.json", restart=[service])]}})
+                self.op("app-deploy", "homepage")
+                self.put({})
+                self.op("app-deploy", "homepage")
+                self.assertNotIn(self.X, self.ct)
+                self.assertEqual([c for c in self.compose() if c[0] == "restart"], want)
+
+    def test_2180_file_that_moves_to_the_wiring_stays(self):
+        name = "docker-compose.override.yml"
+        self.put({}, own=("docker-compose.yml", name))
+        self.op("app-deploy", "homepage")
+        self.put({name: "services: {}\n"})
+        self.assertIn("nothing to do", self.op("app-deploy", "homepage"))
+        self.assertIn(self.FILE, self.ct)
+        self.assertEqual(self.row()["state"], "ok")
 
 
 class Orphans(DeployBase):
