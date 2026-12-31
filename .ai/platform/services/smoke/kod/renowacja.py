@@ -549,8 +549,9 @@ def jev_ask(p, dry):
                  "3. Jeśli ma nie wejść: zamknij PR („Close pull request”).\n"
                  "4. Jeśli najpierw trzeba coś przygotować (kopia, zmiana ustawień): napisz to w komentarzu "
                  "tego zadania i nie scalaj.")
-        after = ("po scaleniu automat `renowacja` wdroży aktualizację z testem działania i wycofaniem przy ❌, "
-                 "a potem zamknie to zadanie. Po zamknięciu PR-a też je zamknie.")
+        after = ("po scaleniu albo zamknięciu PR-a automat `renowacja` zamknie to zadanie. Jeśli sam wdraża tę "
+                 "usługę, wdroży aktualizację z testem działania i wycofaniem przy ❌. Jeśli nie, napisze to pod "
+                 "PR-em, a gdy wdrożenie wymaga Twojej zgody, założy osobną prośbę.")
     else:
         steps = (read + "2. Napisz w komentarzu tego zadania, czy aktualizacja ma wejść.\n"
                  "3. Jeśli ma nie wejść, możesz od razu zamknąć PR („Close pull request”).")
