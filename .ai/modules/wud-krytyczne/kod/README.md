@@ -5,12 +5,13 @@
 | | |
 |---|---|
 | Gdzie | CT 109, `/opt/wud-krytyczne` (stos `wud-krytyczne`, `ssh pve-op app-deploy wud-krytyczne`) |
-| Kontenery | `wud-krytyczne` (`mem_limit` 192 MB), `wud-krytyczne-proxy` (`docker-socket-proxy`, tylko odczyt: `CONTAINERS`, `IMAGES`, `INFO`, bez `POST`, bez portu, 64 MB) |
+| Kontener | `wud-krytyczne` (`mem_limit` 192 MB) |
+| Dostęp do Dockera | potrzeba `odczyt-obrazow`: sieć z pośrednikiem `docker-socket-proxy` (tylko odczyt: `CONTAINERS`, `IMAGES`, `INFO`, bez `POST`, bez portu) dokłada [`.ai/domains/wiring.yaml`](../../../domains/wiring.yaml). Sieć musi istnieć przed wdrożeniem ([HOM-2144](https://linear.app/pawel-linkshell-homelab/issue/HOM-2144)) |
 | API | `http://192.168.51.26:8190/api/containers`, wymaga tokenu WUD z zakresem `read` |
 | Konto WUD | `/opt/wud-krytyczne/wud.env` (chmod 600, wzór [`wud.env.example`](wud.env.example)), wartości z `openssl rand` na hoście, nie w repo |
 | Odbiorca | `hoststats` w CT 109: `WUD_KRYTYCZNE_URL` (w `docker-compose.yml` stosu `homepage`) i `HOSTSTATS_WUD_KRYTYCZNE_TOKEN` w `/opt/homepage/.env`. Wiersze stosów z CT 109 trafiają do kafelka „Aplikacje” |
 | Kopia | `wud-store` odtwarza się sam; CT 109 jest w nocnym `vzdump` |
-| Aktualizacje | obrazy WUD i proxy: Renovate, jak w stosie `homepage` |
+| Aktualizacje | obraz WUD: Renovate, jak w stosie `homepage` |
 
 ## Uwaga
 

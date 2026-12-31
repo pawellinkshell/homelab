@@ -8,8 +8,8 @@ services:
     container_name: wud-krytyczne
     restart: unless-stopped
     mem_limit: 192m
-    depends_on: [docker-socket-proxy]
     environment:
+      # Proxy stosu gniazdo-109 (tylko odczyt); jego sieć dokłada _spiecie/wud-krytyczne (HOM-2144).
       WUD_WATCHER_LOCAL_HOST: docker-socket-proxy
       WUD_WATCHER_LOCAL_PORT: "2375"
       WUD_WATCHER_LOCAL_CRON: "47 */6 * * *"
@@ -18,31 +18,12 @@ services:
         required: false  # bez niego WUD 9 sam odmówi startu z czytelnym błędem; CI nie ma tego pliku
     ports:
       - "192.168.51.26:8190:3000"  # API za tokenem; czyta je hoststats z CT 109
-    networks: [wewnetrzna, lan]
+    networks: [lan]
     security_opt:
       - no-new-privileges:true
     volumes:
       - ./wud-store:/store
       - /etc/localtime:/etc/localtime:ro
 
-  # Dostęp do API Dockera tylko do odczytu, bez portu i w sieci wewnętrznej.
-  docker-socket-proxy:
-    image: tecnativa/docker-socket-proxy:v0.5.0@sha256:1f5038b54f06c3e18422902cf00ba21803d1c97805aae032e5e6673d532d3459
-    container_name: wud-krytyczne-proxy
-    restart: unless-stopped
-    mem_limit: 64m
-    environment:
-      CONTAINERS: "1"
-      IMAGES: "1"
-      INFO: "1"
-      POST: "0"
-    networks: [wewnetrzna]
-    security_opt:
-      - no-new-privileges:true
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-
 networks:
-  wewnetrzna:
-    internal: true
   lan:

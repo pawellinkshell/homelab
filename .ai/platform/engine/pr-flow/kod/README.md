@@ -4,7 +4,7 @@ Skrypty agentów w tym katalogu (HOM-1818, HOM-1819) działają prosto z kopii `
 
 | Skrypt | Co robi |
 |---|---|
-| `linear` | klient Lineara dla agentów: odczyt, komentarze, nowe zadania, archiwizacja |
+| `linear` | klient Lineara dla agentów: odczyt, komentarze, nowe zadania, archiwizacja, przywracanie z archiwum; treść nowego zadania odmówionego przez limit zachowuje w komentarzu HOM-2195 |
 | `macierz` | macierz wykonywalności: które zadania można teraz zacząć; `replay` powtarza dawne decyzje |
 | `owner-inbox` | lista spraw dla właściciela i sesja „Właściciel · do zrobienia” |
 | `affected-paths` | pliki, których dotknie zadanie, i ich klasa scalania |
