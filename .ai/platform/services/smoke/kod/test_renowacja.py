@@ -1364,8 +1364,7 @@ class JevAsks(unittest.TestCase):
         self.assertEqual([i["title"] for i in self.issues], ["Renovate: PR #7 zatrzymany przez Jev czeka na właściciela"])
 
     def test_later_score_closes_the_error_ask(self):  # HOM-2225 A2
-        ready = mock.patch.object(r, "to_ready").start()
-        self.addCleanup(mock.patch.stopall)
+        ready = self.enterContext(mock.patch.object(r, "to_ready"))
         ok = {"sha": "abcdef1234", "wynik": "ok"}
         self.go(self.ERR)
         self.go(ok, dry=True)
@@ -1392,8 +1391,7 @@ class JevAsks(unittest.TestCase):
         self.assertEqual([i["closed"] for i in self.issues], [False, True])
 
     def test_later_stop_replaces_the_error_ask(self):  # HOM-2225 A2: the owner decides now, HOM-2199
-        ready = mock.patch.object(r, "to_ready").start()
-        self.addCleanup(mock.patch.stopall)
+        ready = self.enterContext(mock.patch.object(r, "to_ready"))
         self.go(self.ERR)
         self.go(self.STOP)
         self.go(self.STOP)
