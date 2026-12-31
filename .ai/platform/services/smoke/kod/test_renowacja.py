@@ -1324,6 +1324,45 @@ class JevAsks(unittest.TestCase):
         self.go(dry=True)
         self.assertEqual(self.updates, [])
 
+    ERR = {"sha": "abcdef1234", "wynik": "blad", "proby": r.MAX_TRIES}
+
+    def test_exhausted_jev_error_creates_one_owner_ask(self):  # HOM-2225 A1
+        self.go({**self.ERR, "proby": r.MAX_TRIES - 1})
+        self.assertEqual(self.issues, [])  # still retried
+        self.go(self.ERR)
+        self.go(self.ERR)
+        self.pr["head"]["sha"] = "bbbbbbb999"  # a rebase: the error goes on, no second ask
+        self.go({"sha": "bbbbbbb999", "wynik": "blad", "proby": 1})
+        self.go({**self.ERR, "sha": "bbbbbbb999"})
+        issue, = self.issues
+        self.assertIn("błąd Jev", issue["title"])
+        self.assertIn("PR #7", issue["title"])
+        self.assertEqual(issue["labels"]["nodes"][0]["name"], "czeka-na-właściciela")
+        ask, = issue["comments"]
+        self.assertTrue(ask.startswith("**Dla właściciela**\n"))
+        for part in ("**Co:**", "**Po co:**", "**Kroki:**\n\n1. ", "**Jak sprawdzić:**", "**Co agent zrobi potem:**",
+                     "https://github.com/pawellinkshell/homelab/pull/7", "Jev"):
+            self.assertIn(part, ask)
+        self.assertNotRegex(self.co_i_kroki(ask), r"(?i)squash|\bscal|Ready for review")
+        self.assertEqual(self.updates, [])
+
+    def test_jev_error_ask_is_the_only_ask_and_survives_linear_down(self):  # HOM-2225 A1
+        self.go(self.ERR, dry=True)
+        self.assertEqual(self.issues, [])
+        for down in ("issueCreate", "commentCreate"):
+            self.setUp()
+            self.waiting("Czeka na właściciela: pytanie do właściciela", jev=self.jev)
+            self.down = down
+            self.go(self.ERR)
+            self.down = None
+            self.go(self.ERR)
+            self.assertEqual([len(i["comments"]) for i in self.issues], [1])
+            self.assertIn("błąd Jev", self.issues[0]["title"])
+        self.setUp()
+        self.go({**self.ERR, "stop": True})  # an earlier score holds the PR: the HOM-2199 ask only
+        self.go({**self.ERR, "stop": True})
+        self.assertEqual([i["title"] for i in self.issues], ["Renovate: PR #7 zatrzymany przez Jev czeka na właściciela"])
+
     @staticmethod
     def co_i_kroki(ask):  # the sections owner-inbox reads for a merge ask
         return ask.split("**Po co:**")[0] + ask.split("**Kroki:**")[1].split("**Jak sprawdzić:**")[0]
