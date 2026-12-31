@@ -182,7 +182,7 @@ kategorie:
   # HOM-1475/1476/1477/1480: najpierw tylko strona HA (`ha`, przykłady z `tylko_ha`); szablony Speech-to-Phrase
   # dochodzą osobnym PR po wgraniu `ha-zdania/` przez właściciela, żeby mowa nie rozpoznała zdania, którego HA nie zna.
   - id: swiatlo-wiecej
-    tytul: Nastrój, jasność względna, światło adaptacyjne i pytania o światło
+    tytul: Nastrój, jasność względna, światło adaptacyjne i stan świateł
     ha:
       - intencja: HomelabNastroj
         szablony: ["(ustaw|włącz) [nastrój] {nastroj} (w|na) {area}"]

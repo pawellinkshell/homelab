@@ -12,6 +12,7 @@ domain: home
 modules: [ezviz-proxy, glos, homeassistant, pytania]
 exports:
   - homeassistant/homeassistant
+  - homeassistant/web
   - pytania/pytania
   - pytania/claude
 events:
@@ -78,3 +79,7 @@ invariants:
     aggregate: Słownik głosowy
     rule: New voice phrases come only through a PR, with the dictionary test before merge.
     enforced_by: .ai/modules/glos/kod/test_slownik.py (dictionary test); .ai/domains/README.md „Agregaty”
+bindings:
+  - {need: glos/assistant, offer: homeassistant/websocket}
+  - {need: glos/assistant-key, secret: {env: HA_TOKEN}}
+  - {need: glos/takeover-log, offer: pytania/takeover-log}
