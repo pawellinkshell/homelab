@@ -1118,8 +1118,9 @@ class JevAsks(unittest.TestCase):
         self.issues, self.updates, self.down = [], [], None
         self.pr = {"number": 7, "state": "open", "merged": False, "draft": True, "head": {"sha": "abcdef1234"},
                    "title": "Aktualizacje: Update x to v2", "html_url": f"https://github.com/{r.REPO}/pull/7"}
-        self.ci = [{"name": "Sprawdzenia PR", "run_number": 2, "status": "completed", "conclusion": "success"},
-                   {"name": "Sprawdzenia PR", "run_number": 1, "status": "completed", "conclusion": "failure"}]
+        self.ci = [{"name": "Sprawdzenia PR", "id": 20, "run_number": 2, "status": "completed", "conclusion": "success"},
+                   {"name": "Sprawdzenia PR", "id": 10, "run_number": 1, "status": "completed", "conclusion": "failure"}]
+        self.edited = set()  # ids of runs after a title or body edit: every code step skipped
         self.jev = {"context": r.JEV_CONTEXT, "state": "failure", "description": "Jev 0.69 ≥ 0.5: możliwe ręczne kroki"}
 
     def linear(self, query, variables=None):
@@ -1160,6 +1161,10 @@ class JevAsks(unittest.TestCase):
             return {"workflow_runs": self.ci}
         if path.endswith("/status"):
             return {"statuses": [self.jev]}
+        if path.endswith("/jobs"):
+            code = "skipped" if int(path.split("/")[-2]) in self.edited else "success"
+            return {"jobs": [{"steps": [{"name": "Opis PR (Closes HOM-xx, bez WIP)", "conclusion": "success"},
+                                        {"name": "Pobierz repozytorium", "conclusion": code}]}]}
         return self.pr
 
     def go(self, entry=None, dry=False):
@@ -1193,6 +1198,20 @@ class JevAsks(unittest.TestCase):
             ask, = self.issues[0]["comments"]
             self.assertIn(text, ask)
             self.assertNotRegex(ask.split("**Jak sprawdzić:**")[0], r"(?i)\bscal|Ready for review")
+
+    def test_description_only_run_never_hides_the_full_checks(self):  # A1
+        self.edited = {20}  # the newest run is green, but only read the PR description
+        self.ci[1].update(status="in_progress", conclusion=None)
+        self.go(self.STOP)
+        self.assertEqual(self.issues, [])  # the full checks still run
+        for full, text in (("failure", "CI czerwone"), ("success", "CI zielone")):
+            self.issues = []
+            self.ci[1].update(status="completed", conclusion=full)
+            self.go(self.STOP)
+            self.assertIn(text, self.issues[0]["comments"][0])
+        self.issues, self.ci = [], self.ci[:1]
+        self.go(self.STOP)
+        self.assertIn("CI nie ruszyło", self.issues[0]["comments"][0])
 
     def test_next_passes_and_new_heads_create_no_second_ask(self):  # A2
         self.go(self.STOP)
