@@ -118,7 +118,8 @@ def stosy(mode):
 # The sets below list by hand only what no module.yaml owns; the rest comes from TRYBY.
 # AUTO: stacks pve-op app-deploy can install (.ai/platform/services/pve-op/kod/policy.toml `[apps]`); wdroz.py smokes
 # them. bramka is not here: CT 108, root `pve-op deploy bramka` after an owner merge (HOM-309).
-AUTO = stosy("auto")
+# The gniazdo stacks (HOM-2144) are platform units: their module.yaml cannot hold a deploy mode.
+AUTO = stosy("auto") | {"gniazdo-109"}
 # Stacks deployed after every merge, Renovate's too (HOM-582, HOM-1192). AUTO differs only in
 # renovate.json automerge.
 SCALENIA = AUTO | stosy("after-owner-merge")
@@ -135,7 +136,7 @@ RECZNE = {
     "docker": "komponent w CT 101, a pve-op zmienia CT 101 tylko w nocy (23:00–06:00); "
                 "wdrożenie ręczne `ssh pve-op deploy docker` w nocy",
     # HOM-2144: platform stacks, no module.yaml deploy mode; each moves to AUTO once it runs on its CT
-    **dict.fromkeys(("gniazdo-101", "gniazdo-109", "gniazdo-110"),
+    **dict.fromkeys(("gniazdo-101", "gniazdo-110"),
                     "pierwsze wdrożenie czeka na klucz agenta Beszela, który przenosi właściciel (HOM-2144)"),
     **{s: d["why"] for s, d in TRYBY.items() if d["mode"] == "manual"},
 }

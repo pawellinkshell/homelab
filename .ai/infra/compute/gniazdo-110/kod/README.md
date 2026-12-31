@@ -18,7 +18,7 @@ Poza repo, w `/opt/gniazdo-110`: `beszel-agent.env` (600, publiczny klucz huba, 
 
 ## Pierwsze wdrożenie
 
-Kolejność między CT: 110, potem 109, potem 101. Polecenia `ssh pve-op` uruchamia agent.
+Kolejność między CT: 109 i 110 nie zależą od siebie, 101 na końcu. Polecenia `ssh pve-op` uruchamia agent.
 
 1. `ssh pve-op self-update-diff`, potem `ssh pve-op self-update` (nowy wpis `[apps]`), potem `ssh pve-op mkdir-app 110 gniazdo-110`.
 2. `ssh pve-op snapshot 110 przed-gniazdo`, `ssh pve-op app-deploy langfuse`, potem `ssh pve-op app-remove-orphan langfuse beszel-agent` i `ssh pve-op app-remove-orphan langfuse beszel-proxy`. Usuń, a nie zatrzymuj: zatrzymany kontener spoza compose zalicza następne wdrożenie stosu jako nieudane.
