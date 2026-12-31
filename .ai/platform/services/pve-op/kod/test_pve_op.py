@@ -2302,7 +2302,7 @@ class AppDeploy(DeployBase):
         rc, out = self.main("app-rollback", "zdrowie", now=later)
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.ct[("101", "/opt/zdrowie/Dockerfile")][0], b"FROM a\n")
-        self.assertEqual(self.compose()[:3], [["config", "-q"], ["build", "--pull", "zbieracz"],
+        self.assertEqual(self.compose()[:4], [["config", "-q"], ["config", "--services"], ["build", "--pull", "zbieracz"],
                                               ["up", "-d"]])
         # a failed build stops before up -d and points at app-rollback
         zd(dockerfile="FROM c\n", compose="services: {a: {}}\n")
@@ -2364,7 +2364,8 @@ class AppDeploy(DeployBase):
                          (b"- old\n", "0640", "1000"))
         self.assertNotIn(("101", "/opt/homepage/docker-compose.yml"), self.ct)
         self.assertNotIn(("101", "/opt/homepage/hoststats/hoststats.py"), self.ct)
-        self.assertEqual(self.compose(), [["config", "-q"], ["up", "-d"], ["restart", "hoststats"],
+        self.assertEqual(self.compose(), [["config", "-q"], ["config", "--services"], ["up", "-d"],
+                                          ["restart", "hoststats"],
                                           ["ps", "-a", "--format", "{{.Service}} {{.State}}"]])
         self.assertEqual(self.last()["msg"], "rolled back")
         # only once: the next call does not go further back

@@ -2123,6 +2123,11 @@ def app_rollback(p, pol, now, entry, mode):
     if r.returncode != 0:
         print((r.stderr or "").strip()[-300:], file=sys.stderr)
         return finish(entry, 1, "previous files restored, but docker compose config failed")
+    r = run(app_compose(ct, root, "config", "--services"), 120, capture=True)
+    if r.returncode != 0:
+        return finish(entry, 1, "previous files restored, but docker compose config failed")
+    # the entry of a struck file may name a service that left compose before that deploy (HOM-2180)
+    restarts, builds = ([x for x in names if x in r.stdout.split()] for names in (restarts, builds))
     failed = compose_up(ct, root, restarts, entry, builds)
     if failed:
         return finish(entry, failed[0], f"previous files restored, then {failed[1]}",
