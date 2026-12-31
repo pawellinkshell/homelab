@@ -83,6 +83,7 @@
     ".ai/platform/engine/claude-code/kod/laptop-brama": "lokalnie",
     ".ai/platform/engine/higiena/kod/higiena": "tylko-ct103",
     ".ai/platform/engine/higiena/kod/po_scaleniu.py": "tylko-ct103",
+    ".ai/platform/engine/linear/kod/archiwum.py": "biblioteka",
     ".ai/platform/engine/jev/kod/gate.py": "lokalnie",
     ".ai/platform/engine/jev/kod/jev.py": "biblioteka",
     ".ai/platform/engine/jev/kod/pve_gate.py": "lokalnie",

@@ -26,6 +26,7 @@ obszary:
   iphone-kopia: {service: iphone-kopia}
   jellyfin: {service: jellyfin}
   langfuse: {service: langfuse}
+  linear: {service: linear}
   metryki: {service: metryki}
   navidrome: {service: navidrome}
   pocket-id: {service: pocket-id}
