@@ -1,9 +1,9 @@
 ---
 type: Module
-description: Module metryki - per-container and per-stack metrics exporter, state-file mirror for tiles, image-version watcher and Beszel agent of CT 101, context observation of foundations; stack metryki, deployed automatically.
+description: Module metryki - per-container and per-stack metrics exporter, state-file mirror for tiles, image-version watcher of CT 101, context observation of foundations; stack metryki, deployed automatically.
 code_refs: [.ai/modules/metryki/kod/**]
 docs: [.ai/modules/metryki/kod/README.md, .ai/infra/compute/docker/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-31T10:33:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-31T15:55:39Z}
 stale_after: "2027-03-04"
 ---
 # Module: metryki
