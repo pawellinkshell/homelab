@@ -4,7 +4,7 @@ description: Langfuse in CT 110 for LLM agent traces; langfuse-import sends CT 1
 domain: foundations
 code_refs: [.ai/modules/langfuse/kod/**, .ai/platform/engine/langfuse/kod/**, .ai/infra/compute/claude/kod/ct103-langfuse.timer, .ai/infra/compute/claude/kod/ct103-zadanie]
 docs: [.ai/modules/langfuse/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-30T01:52:04Z}
+generated: {by: claude-code/homelab, at: 2026-12-30T18:00:00Z}
 stale_after: "2027-02-21"
 ---
 # Langfuse: LLM agent traces
@@ -37,7 +37,7 @@ Part of [event-ledger](event-ledger.md) (observability of agent work); costs als
 - Not covered: Codex sessions of WSL.
 - A source without its key file is skipped with exit 0 every tick: CT 104 and CT 101 sent nothing from 2026-11-24 to 2026-12-04 unnoticed because their keys were never created.
 - Reading back in v4: `/api/public/traces` is not available; use `GET /api/public/v2/observations` (`traceId=`, or `filter=` with column `tags`, operator `any of`).
-- Beszel agent (HOM-562): `beszel-agent` on `192.168.51.27:45876` (hub key only, `KEY=` in `/opt/langfuse/beszel-agent.env`, outside the repo) and `beszel-proxy` (read-only Docker, internal network). The key file must exist before deploy: without `KEY` the agent crash-loops and the deploy fails.
+- Beszel agent of CT 110 (`192.168.51.27:45876`, HOM-562) and its socket proxy: platform stack `gniazdo-110`, card [gniazdo-110](../infra/compute/gniazdo-110/card.md) (HOM-2144).
 - Task scores and own dashboard (HOM-1537): `.ai/platform/engine/langfuse/kod/langfuse-oceny` (no LLM; third step of `ct103-zadanie langfuse`) sends per HOM issue one synthetic trace `HOM-xx` (id of `zadanie:HOM-xx`, environment `zadania`, no cost) with scores `pr_scalony`, `rundy_recenzji` (distinct FAIL heads of Orca pr-review(-b) over the task's PRs; not `review_rounds` of tasks.json), `ci_pierwsze_zielone`, `koszt_zadania_usd` (read from tasks-all.json, the full history; a sent cost score keeps its last value when the task leaves the history or the read fails: keys cannot delete, 403, and 0 would claim a known cost, HOM-1565). One PR belongs to one task (branch `hom-N` among its `Closes`, else the first). Score ids `zadanie-HOM-xx-<name>`, timestamp = first PR createdAt, window 30 days; state `~/.local/state/homelab/langfuse-oceny.json` holds sent values and the CI answer, so `gh` is asked per branch only once (first run without state: ~12 min). Dashboard „Agenci — homelab” (CT 110) from `.ai/platform/engine/langfuse/kod/langfuse-dashboard.json` via `.ai/platform/engine/langfuse/kod/langfuse-dashboard` (unstable API, idempotent by widget name; `--sprawdz` fails on a widget empty over 30 days). The cost-by-type widget (measure `costByType`, dimension `costType`) always shows a `total` bar: the metrics API cannot filter on `costType`; the token-by-type widgets (measure `usageByType`, dimension `usageType`, HOM-1604) likewise show `total`; `usageType` cannot be a filter either (400), so the per-source view is one `usageType` time series per environment (`laptop`, `ct104`, `ct103`), not a ratio. Maintained-dashboard tool-call, TTFT and tokens/s widgets stay empty (measures `toolCalls`, `timeToFirstToken` are null on all types, seen 2026-12-13): table in `.ai/modules/langfuse/kod/README.md` (chapter `langfuse-agenci`).
 
 ## Invariants

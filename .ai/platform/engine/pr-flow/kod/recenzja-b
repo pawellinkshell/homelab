@@ -18,7 +18,7 @@ PR, so a PR cannot loosen the rules that judge it:
      .ai/domains/<d>/kod/) is covered by the
      `write_paths` of some agent in the base: .ai/modules/<m>/agent/agent.yaml, else
      .ai/platform/services/<m>/agent/agent.yaml (the old service folders are not read,
-     HOM-1137); a stack no agent may write does not merge by itself. A clean stack move
+     HOM-1137), for domain code .ai/domains/<d>/agent/agent.yaml; a stack no agent may write does not merge by itself. A clean stack move
      (stack_move(), HOM-1280: same mode and blob; HOM-1319: or same mode and only relative
      link targets changed, links_only()) is judged by its target only. A generated wiring file
      .ai/domains/_spiecie/<x>/<f> passes when `write_paths` cover it or <f> in a kod/ directory
@@ -46,7 +46,8 @@ CODEOWNERS = ".github/CODEOWNERS"
 SECRETS = ".ai/platform/engine/checks/kod/check_secrets.py"
 # order as in .ai/platform/engine/handoff/kod/kontekst (HOM-928, HOM-1137): the module file wins; the old folder is not read
 AGENT_DIRS = (".ai/modules/{}/agent", ".ai/platform/engine/{}/agent", ".ai/infra/compute/{}/agent",
-              ".ai/platform/services/{}/agent")  # HOM-1794: engine and compute units
+              ".ai/platform/services/{}/agent",  # HOM-1794: engine and compute units
+              ".ai/domains/{}/agent")  # HOM-2177: code of a domain; only K3 reads it, kontekst does not
 # module code is judged like deploy/ (D12, HOM-1195); no import: this file runs alone
 KOD_ROOTS = ("modules", "platform/engine", "platform/services", "infra/updates", "infra/compute", "domains")  # KORZENIE
 KOD_RE = re.compile(r"\.ai/(?:%s)/([^/]+)/kod/" % "|".join(KOD_ROOTS))
@@ -284,8 +285,7 @@ def content_free(f):
 
 def stack_move(f):
     """HOM-1280: a content-free rename deploy/<x>/... -> <root>/<x>/kod/... (KORZENIE) with the same mode
-    and blob: the path rule of automerge stack_move() (HOM-1278), plus domains/<x>/kod/ targets (HOM-2150,
-    not in automerge), without its class part, which K1
+    and blob: the path rule of automerge stack_move() (HOM-1278), without its class part, which K1
     and automerge keep; test_k3_stack_move.py holds them consistent (no import: this file runs
     alone). Git mode checks the entries in git_files(); a GitHub entry is checked here, and an
     unreadable mode keeps the source judged. HOM-1319: content_free() also lets link fixes pass."""

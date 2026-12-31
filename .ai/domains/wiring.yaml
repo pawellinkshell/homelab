@@ -3,6 +3,8 @@
 # Format: .ai/okf-format.md, „Offers, needs and bindings”. The result is .ai/domains/_spiecie/, written by
 # .ai/platform/engine/okf/kod/module_contracts.py --write.
 bindings:
+  - {need: modules/homeassistant/ha-admin, offer: platform/engine/bramka/ha-admin}
+  - {need: modules/homeassistant/remote, offer: platform/engine/claude-code/remote}
   - {need: modules/immich/remote, offer: platform/engine/claude-code/remote}
   # Explicit lists, never `offers: all`: a new offer must not open a route of the gate by itself.
   - need: platform/engine/bramka/health

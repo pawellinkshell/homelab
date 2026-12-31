@@ -82,6 +82,9 @@ Generated from the cards' front matter by `.ai/platform/engine/okf/kod/indeks.py
 * [adguard](../infra/compute/adguard/card.md) - Compute unit CT 102 `adguard` on node lenovo (192.168.51.13) - the container of the home network's primary DNS.
 * [bramka](../infra/compute/bramka/card.md) - Compute unit CT 108 `bramka` on node lenovo (192.168.51.25) - sealed container of the agents' read-only gate; no agent account.
 * [docker](../infra/compute/docker/card.md) - Compute unit CT 101 `docker` on node lenovo (192.168.51.12) - the shared Docker container that hosts most app stacks.
+* [gniazdo-101](../infra/compute/gniazdo-101/card.md) - Platform stack `gniazdo-101` in CT 101 - owner of the Docker socket there - three read-only socket proxies (Beszel agent, container statistics, image list) and the Beszel agent.
+* [gniazdo-109](../infra/compute/gniazdo-109/card.md) - Platform stack `gniazdo-109` in CT 109 - owner of the Docker socket there - two read-only socket proxies (Beszel agent, image list) and the Beszel agent.
+* [gniazdo-110](../infra/compute/gniazdo-110/card.md) - Platform stack `gniazdo-110` in CT 110 - owner of the Docker socket there - one read-only socket proxy and the Beszel agent.
 * [krytyczne](../infra/compute/krytyczne/card.md) - Compute unit CT 109 `krytyczne` on node lenovo (192.168.51.26) - Docker host that must survive a CT 101 failure.
 * [pve-control](../infra/compute/pve-control/card.md) - Compute unit pve-control - the Proxmox control plane, not a guest - PVE on `pve`, PBS on `pbs` and the root lanes pve-op and claude-gate.
 * [lenovo](../infra/nodes/lenovo/card.md) - Physical node Lenovo ThinkPad L480 - Proxmox VE host `pve` (192.168.51.10) - hardware, disks, NICs, power and host access.

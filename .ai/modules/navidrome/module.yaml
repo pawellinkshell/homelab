@@ -12,11 +12,12 @@ deploy:
     why: 'Navidrome keeps an SQLite database; no dump is taken right before a deploy, so a rollback after a migration may need the last nightly copy'
     review_by: 2027-03-22
 hoststats: {name: Navidrome}
+needs:
+  - {name: muzyka, kind: folder, mode: ro, services: [navidrome], target: /music}
 state:
   owns:
     - /opt/navidrome
-  shared:
-    - /mnt/crucial/media/muzyka
+  shared: []
   databases:
     - {service: navidrome, kind: sqlite, dump: none, restore_tested: null}
 provides:
