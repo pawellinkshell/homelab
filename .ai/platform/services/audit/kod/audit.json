@@ -1284,7 +1284,7 @@
    "id": "immich",
    "name": "Immich (zdjęcia)",
    "card": ".ai/modules/immich/card.md",
-   "summary": "Biblioteka zdjęć w CT 101 z logowaniem Pocket ID i kopią PBS. Immich wdraża się ręcznie przez pve-op app-deploy (tryb manual), Power Tools po merge (renowacja).",
+   "summary": "Biblioteka zdjęć w CT 101 z logowaniem Pocket ID i kopią PBS. Stos, razem z Power Tools, wdraża się ręcznie przez pve-op app-deploy (tryb manual).",
    "workflows": [
     {
      "id": "immich-upload",
@@ -3654,7 +3654,7 @@
    "kind": "auto",
    "short": "stan kontenerów, homelab-smoke co 30 min",
    "source": ".ai/platform/services/smoke/kod",
-   "desc": "app-deploy sprawdza stan kontenerów po compose up. homelab-smoke co 30 min sprawdza usługi. homelab-renowacja wdraża obrazy Renovate, robi smoke i cofa przy błędzie (także firefly, spliit, filebrowser, Power Tools).",
+   "desc": "app-deploy sprawdza stan kontenerów po compose up. homelab-smoke co 30 min sprawdza usługi. homelab-renowacja wdraża obrazy Renovate, robi smoke i cofa przy błędzie (także firefly, spliit, filebrowser).",
    "points": [
     {
      "name": "Sprawdzenie stanu po app-deploy",

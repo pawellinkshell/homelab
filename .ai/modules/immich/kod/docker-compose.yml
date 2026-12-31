@@ -85,8 +85,8 @@ services:
     healthcheck:
       disable: false
 
-  # Pomocnicza aplikacja właściciela do zbiorczych prac w bibliotece. IMMICH_API_KEY zostaje
-  # nieustawiony: z kluczem aplikacja działa bez logowania na jego koncie (HOM-2040).
+  # Owner-only helper app for bulk work in the library. IMMICH_API_KEY stays unset: with a key
+  # the app serves every request without a login, as that key's user (HOM-2040).
   power-tools:
     container_name: immich_power_tools
     image: ghcr.io/immich-power-tools/immich-power-tools:v0.26.0@sha256:a089be108f86d157ac8e078ddf47de2a2564dcb09b3d4bdd8c91f0074f25bef8
@@ -103,4 +103,4 @@ services:
 volumes:
   model-cache:
   power-tools-data:
-    name: immich-power-tools_data  # wolumen dawnego osobnego stosu, z jego danymi
+    name: immich-power-tools_data  # volume of the former separate stack, with its data
