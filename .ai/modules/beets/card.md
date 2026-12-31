@@ -3,7 +3,7 @@ type: Module
 description: Module beets - the music tagger in CT 101, context media of personal-data; hourly import from an inbox into the music library, essentia sound analysis, music moved aside instead of deleted, deployed by hand after a merge.
 code_refs: [.ai/modules/beets/kod/**]
 docs: [.ai/modules/beets/kod/README.md, .ai/infra/nodes/lenovo/kod/README.md, .ai/platform/standards/updates/kod/README.md, .ai/infra/compute/docker/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-25T14:42:52Z}
+generated: {by: claude-code/homelab, at: 2026-12-30T22:57:47Z}
 stale_after: "2027-03-04"
 ---
 # Module: beets
@@ -12,7 +12,7 @@ Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `med
 
 ## Facts
 - Stack `beets` in `/opt/beets`: `beets` (`homelab/beets:local`, linuxserver beets plus font, bsdtar, aubio, keyfinder-cli; runs as `1000:1000`, limit 512m) and `essentia` (`homelab/essentia:local`, Python with essentia-tensorflow and shazamio, 2 CPU, 2g). Both are built locally; no published port, `beets` calls `http://essentia:8000`. [`.ai/modules/beets/kod/docker-compose.yml`; `.ai/modules/beets/kod/Dockerfile`; `.ai/modules/beets/kod/essentia/Dockerfile`]
-- Folders: library `/mnt/crucial/media/muzyka` (`/music`, read-only in `essentia`), inbox `muzyka-do-importu` (`/inbox`), ringtones `/mnt/crucial/media/dzwonki`, set-aside files `/mnt/crucial/cache/muzyka-odlozone` (`/odlozone`). Config and database in `/opt/beets/config` (`config.yaml`, `library.db`, `import.log`). [compose `volumes`; `.ai/modules/beets/kod/config/config.yaml`]
+- Folders: library `/mnt/crucial/media/muzyka` (`/music`, read-only in `essentia`; owned by this module and offered read-only as `biblioteka` in `module.yaml`), inbox `muzyka-do-importu` (`/inbox`), ringtones `/mnt/crucial/media/dzwonki`, set-aside files `/mnt/crucial/cache/muzyka-odlozone` (`/odlozone`). Config and database in `/opt/beets/config` (`config.yaml`, `library.db`, `import.log`). [compose `volumes`; `.ai/modules/beets/kod/config/config.yaml`]
 - Loop: `inbox-loop.sh` runs hourly, quiet 01:30–05:00 local time (`BEETS_CISZA_OD`/`BEETS_CISZA_DO`). When the inbox holds audio or an archive, it waits until no inbox file changed for 2 minutes, cleans tags, unpacks RAR/ZIP/7z, imports `albumy/` as albums and `single/` as singles, then runs the library plugins on the whole library; `beet spotify` runs on every pass while `/inbox/spotify/` exists. Input event `media.track.uploaded`, output `media.track.imported`. [`.ai/modules/beets/kod/inbox-loop.sh`; [events.yaml](@/agent/events.yaml)]
 - Matching: MusicBrainz and AcoustID, only confident matches (`strong_rec_thresh: 0.10`); otherwise the file enters the library with the cleaned tags (`quiet_fallback: asis`). Duplicates are kept at import (`duplicate_action: keep`). [`.ai/modules/beets/kod/config/config.yaml`]
 - Plugins in the repo: `libnorm` (artist spelling, covers), `enrich` (ringtones and worse copies aside, year, genre, compilations, playlists), `extras` (iTunes, lyrics, covers, BPM, key), `discogsfill`, `identify` (tracks without artist; catalogues and Shazam), `analysis` (mood and style from `essentia`), `recordings` (Spotify recordings tagged `ENCODER=Resona`), `spotifylib` (`beet spotify`: playlists and a missing list from the owner's Spotify export ZIP in `/inbox/spotify/`, no audio download). Run by hand, the plugin commands are dry runs without `--apply`. [plugin docstrings; `inbox-loop.sh`]

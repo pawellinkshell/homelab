@@ -45,6 +45,7 @@ class OwnerInboxTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         os.environ["OWNER_INBOX_STATE"] = os.path.join(self.tmp.name, "state.json")
         self.m = load()
+        self.m.TIDY = os.path.join(self.tmp.name, "no-such-script")  # no real run in tests
         self.issues = []
         self.calls = []
 
@@ -338,6 +339,24 @@ class OwnerInboxTest(unittest.TestCase):
         for text in ("HOM-3", "HOM-4", "/pull/7"):
             self.assertNotIn(text, sent[0]["message"])
         self.assertTrue(sent[0]["url"].startswith("https://github.com/pawellinkshell/homelab/pulls"))
+
+    def test_digest_carries_the_linear_state_line(self):  # HOM-2192 A3
+        self.fake_prs({5: ("open", ["klasa:C"])})
+        self.issues = [issue("HOM-1", [comment("c1", GOOD)])]
+        script = os.path.join(self.tmp.name, "porzadek")
+        self.m.TIDY = script
+        for code, line in (("print('Linear: 90 aktywnych')", "Linear: 90 aktywnych"),
+                           ("raise SystemExit(1)", None), (None, None)):  # broken or missing: the notice still goes
+            with self.subTest(code):
+                if code:
+                    with open(script, "w", encoding="utf-8") as f:
+                        f.write(code)
+                else:
+                    os.unlink(script)
+                sent = self.fake_send()
+                self.assertEqual(self.run_cli("digest")[0], 0)
+                self.assertIn("/pull/5", sent[0]["message"])
+                self.assertEqual(sent[0]["message"].split("\n")[1:], [line] if line else [])
 
     def test_digest_empty_sends_nothing_and_failures_are_errors(self):  # HOM-2088 A3
         self.fake_prs({5: ("open", ["klasa:C"])})

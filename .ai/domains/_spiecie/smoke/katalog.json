@@ -19,6 +19,12 @@
    "health": "http://192.168.51.12:8100/api/v1/about"
   },
   {
+   "unit": "modules/homeassistant",
+   "offer": "homeassistant",
+   "url": "http://192.168.51.11:80",
+   "health": "http://192.168.51.11:80/manifest.json"
+  },
+  {
    "unit": "modules/homepage",
    "offer": "beszel",
    "url": "http://192.168.51.26:8160",
@@ -49,7 +55,7 @@
    "health": "http://192.168.51.12:2283/api/server/ping"
   },
   {
-   "unit": "modules/immich-power-tools",
+   "unit": "modules/immich",
    "offer": "immich-power-tools",
    "url": "http://192.168.51.12:8001"
   },

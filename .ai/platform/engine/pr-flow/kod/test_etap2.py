@@ -242,6 +242,34 @@ class RulesTest(unittest.TestCase):
                  {"filename": ".ai/modules/spliit/kod/README.md"}, {"filename": "deploy/jellyfin/x.yml"}]
         self.assertEqual(et.deploy_targets(files), ["homepage", "jellyfin"])
 
+    def test_domain_code_and_wiring_files_name_their_stack(self):
+        """HOM-2177 A2: the kod/ of a domain and the generated wiring app-deploy adds to a stack."""
+        code, wiring = ".ai/domains/obieg/kod/", ".ai/domains/_spiecie/"
+        def targets(*names):
+            return et.deploy_targets([{"filename": n} for n in names])
+        self.assertEqual(targets(code + "docker-compose.yml"), ["obieg"])
+        self.assertEqual(targets(wiring + "homepage/docker-compose.override.yml"), ["homepage"])
+        self.assertEqual(targets(code + "README.md", code + "test_x.py", ".ai/domains/obieg/domena.yaml",
+                                 wiring + "x.json"), [])
+        # only app-deploy ships wiring: a unit that is no app stack has nothing to deploy for it
+        self.assertEqual(targets(wiring + "smoke/x.json", wiring + "vaultwarden/x.json"), [])
+        # a rename is judged by both of its names
+        moved = {"filename": code + "a.yml", "previous_filename": ".ai/modules/homepage/kod/a.yml"}
+        self.assertEqual(et.deploy_targets([moved]), ["homepage", "obieg"])
+        plan = et.plan("", [{"filename": wiring + "homepage/docker-compose.override.yml"}], "B")
+        self.assertTrue(plan["wymagany"])
+        self.assertIn("`ssh pve-op app-deploy homepage`", " ".join(plan["braki"]))
+
+    def test_plan_key_covers_the_stack_list(self):
+        """HOM-2177 A2: the stack list decides about wiring files, so a new list re-reads the saved plan."""
+        with tempfile.TemporaryDirectory() as d:
+            for name in ("etap2", "klasy.json"):
+                shutil.copy(HERE / name, d)
+            with mock.patch.object(et, "HERE", d):
+                before = et.plan_key("x", None)
+                (Path(d) / "klasy.json").write_text('{"stosy": []}')
+                self.assertNotEqual(et.plan_key("x", None), before)
+
     def test_jev_measurement_data_alone_needs_no_deploy_plan(self):
         """HOM-2052 A1-A3: only .ai/platform/engine/jev/kod/data/<name>.jsonl is no deploy target, path by path."""
         jev = ".ai/platform/engine/jev/kod/"

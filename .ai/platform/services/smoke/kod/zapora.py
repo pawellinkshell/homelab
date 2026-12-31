@@ -25,9 +25,8 @@ import sys
 import urllib.parse
 
 TIMEOUT = 3
-APPS, PVE, HA, ADGUARD, ROUTER, ASUS, ORCA = ("192.168.51.12", "192.168.51.10", "192.168.51.11",
-                                              "192.168.51.13", "192.168.51.1", "192.168.51.14",
-                                              "192.168.51.16")
+APPS, PVE, ADGUARD, ROUTER, ASUS, ORCA = ("192.168.51.12", "192.168.51.10", "192.168.51.13",
+                                          "192.168.51.1", "192.168.51.14", "192.168.51.16")
 BRAMKA = "192.168.51.25"   # CT 108 bramka: agent read-only gate (HOM-309)
 KRYTYCZNE = "192.168.51.26"  # CT 109: dashboards, vault tunnel
 LANGFUSE = "192.168.51.27"   # CT 110
@@ -86,7 +85,7 @@ SMOKE_ONLY = smoke_doors()
 # Ports that answer on the LAN today and must be refused once the firewall is on: the pages, and
 # by hand what no unit offers.
 CLOSED_BOTH = page_doors(OPEN_BOTH + SMOKE_ONLY) + [
-    (KRYTYCZNE, 3001, "panel Dom"), (PVE, 8006, "PVE API"), (HA, 80, "Home Assistant"),
+    (KRYTYCZNE, 3001, "panel Dom"), (PVE, 8006, "PVE API"),
     (ADGUARD, 80, "AdGuard panel"), (ROUTER, 80, "panel routera")]
 EXPECT = {
     "192.168.51.15": {  # CT 103

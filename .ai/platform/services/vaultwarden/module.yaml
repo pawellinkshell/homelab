@@ -7,3 +7,5 @@ smoke:
 deploy:
   mode: manual
   why: 'sejf haseł: stos wdraża właściciel (HOM-417), a skrypt kopii bazy agent przez `ssh pve-op deploy vaultwarden` poza 01:00–05:00'
+needs:
+  - {name: claude-tokens, kind: collection, of: folder}

@@ -7,7 +7,7 @@ Serwer muzyki z `/mnt/crucial/media/muzyka` ([HOM-98](https://linear.app/pawel-l
 | Host | CT 101 `docker`, katalog `/opt/navidrome` |
 | W domu | [http://192.168.51.12:4533](http://192.168.51.12:4533) |
 | Poza domem | [https://music.tail5ef6d5.ts.net](https://music.tail5ef6d5.ts.net) (Tailscale, sidecar `music`) |
-| Muzyka | `/mnt/crucial/media/muzyka` → `/music`, tylko do odczytu |
+| Muzyka | `/mnt/crucial/media/muzyka` → `/music`, tylko do odczytu; montaż jest w generowanym `docker-compose.override.yml` (HOM-2144) |
 | Dane | `/opt/navidrome/data` (baza, okładki), `ts-state` (Tailscale); oba w `vzdump` CT 101 |
 | Konto | `admin`, hasło startowe w `/opt/navidrome/admin-password` (600) |
 
@@ -63,6 +63,7 @@ Navidrome bez klucza API Last.fm nie pozwala włączyć scrobblingu i nie pobier
 ```bash
 # /opt/navidrome: katalog założony przez właściciela, własność claude
 # docker-compose.yml, navidrome.toml i ts-config/serve.json z repo
+# oraz .ai/domains/_spiecie/navidrome/docker-compose.override.yml: bez niego folder /music jest pusty
 cd /opt/navidrome && mkdir -p data ts-state && docker compose up -d
 ```
 

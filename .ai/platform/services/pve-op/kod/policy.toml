@@ -55,12 +55,12 @@ components = ["update-report", "glances", "orca", "unattended-upgrades", "vzdump
 # lists them.
 cts = ["101", "109", "110"]
 # bramka left for CT 108 (HOM-309): root `deploy bramka`, so agents cannot read its credentials.
-# HOM-417: firefly, spliit, zdrowie, beets, filebrowser, immich-power-tools joined; vaultwarden
+# HOM-417: firefly, spliit, zdrowie, beets, filebrowser joined; vaultwarden
 # stays manual (owner decision in card vaultwarden: the password vault is deployed by hand);
 # its `[deploy]` component installs only the database copy script on pve (HOM-1710).
 stacks = ["homepage", "navidrome", "jellyfin", "paperless", "poczta", "ezviz-proxy", "wymiana", "glos", "pytania",
           "tailnet", "pocket-id", "immich", "metryki", "wud-krytyczne", "wiedza", "firefly", "spliit", "zdrowie",
-          "beets", "filebrowser", "immich-power-tools", "langfuse"]
+          "beets", "filebrowser", "langfuse", "gniazdo-101", "gniazdo-109", "gniazdo-110"]
 
 [asus]
 # asus-poweroff: the key and forced command of deploy/nightly-backup/pbs-poweroff; runs only

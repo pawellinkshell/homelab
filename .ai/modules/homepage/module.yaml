@@ -22,6 +22,8 @@ deploy:
     why: 'Beszel keeps an SQLite database; no dump is taken right before a deploy, so a rollback after a migration may need the last nightly copy'
     review_by: 2027-03-22
 hoststats: {name: Homepage}
+needs:
+  - {name: agent-beszela, kind: network, services: [beszel]}
 state:
   owns:
     - /opt/homepage

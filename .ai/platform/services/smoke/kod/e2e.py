@@ -372,6 +372,8 @@ BEZ_E2E = {
     "lab": "Caddy z HTTPS dla lab.home; przeglądarka nie sięga HTTPS („HTTPS zablokowany”)",
     "straznik-lacza": "strażnik łącza Lenovo, bez WWW",
     "nvme-lenovo": "usługi NVMe na Lenovo, bez WWW",
+    **dict.fromkeys(("gniazdo-101", "gniazdo-109", "gniazdo-110"),
+                    "pośredniki gniazda Dockera i agent Beszela, bez WWW (HOM-2144)"),
     **{stack: p["none"] for stack, p in E2E.items() if "none" in p},
 }
 

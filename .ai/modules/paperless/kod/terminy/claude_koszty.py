@@ -5,8 +5,8 @@ zapisz_uzycie appends one JSONL line per finished `claude -p` call to
 and turn each line into a trace.
 
 pve-op app-deploy installs only files of a stack's own folder, so each stack that logs costs keeps
-a byte-identical copy of this file. The copies are listed in COPIES of
-.ai/platform/engine/checks/kod/check_manifests.py, which fails when they differ (HOM-2121).
+a byte-identical copy of this file. A repo check lists the copies in COPIES and fails when they
+differ (HOM-2121).
 Edit one copy, then copy it over the others:
   cp <this file> <each other path in COPIES>
 Stdlib only.

@@ -58,6 +58,7 @@ BACKUP_SH = ".ai/platform/services/nightly-backup/kod/immich-pbs-backup"
 BEFORE_DEF = re.compile(r"^before_(\w+)\(\)", re.M)
 # ct101-op's data (HOM-2123): the module files it may print and the probes it runs, installed root-owned.
 DOCKER_DATA = ".ai/infra/compute/docker/kod/moduly.json"
+DOCKER_DUMP = ".ai/infra/compute/docker/kod/pre_deploy_dump.py"   # ct101-op makes the dumps itself when this is here
 PROBE_KINDS = ("dovecot",)  # probes ct101-op implements; a contract names one, never a command
 # hoststats' tile names (HOM-1039): a block inside an installed file, the manifest takes no new one.
 HOSTSTATS_PY = ".ai/modules/homepage/kod/hoststats/dziedziny/wspolne.py"
@@ -138,7 +139,7 @@ OFFERS = {  # kind: (required keys, optional keys) besides name and kind
 MOUNTED = ("folder", "file", "report")
 NEEDS = {  # kind: required keys besides name and kind; services and target: see _needs
     "url": {}, "folder": {"mode": MODE}, "file": {"schema": INT}, "report": {}, "secret": {}, "network": {}, "code": {},
-    "collection": {"of": _one_of(*(k for k in OFFERS if k not in ("network", "code")))},
+    "collection": {"of": _one_of("panel", *(k for k in OFFERS if k not in ("network", "code")))},
 }
 
 
@@ -308,7 +309,10 @@ def _state(errors, where, state, services, others):
             "service": lambda v: isinstance(v, str) and v in services,
             "kind": _one_of("postgres", "sqlite", "clickhouse", "influxdb"),
             "dump": _one_of("none", "pre_deploy"),
-            "restore_tested": ANY}, {"files": ANY})
+            "restore_tested": ANY}, {"files": ANY, "path": ABS})
+        copied = e.get("kind") == "sqlite" and e.get("dump") == "pre_deploy"
+        if copied != ("path" in e):
+            errors.append(f"{at}.path: the database file, required for kind sqlite with dump: pre_deploy and only there")
         if "files" in e:
             _keys(errors, f"{at}.files", e["files"],
                   {"service": lambda v: isinstance(v, str) and v in services, "path": ABS})
@@ -326,14 +330,22 @@ def _pre_deploy(state):
             if isinstance(e, dict) and e.get("dump") == "pre_deploy"]
 
 
+def _dumps(top):
+    """The databases as pre_deploy_dump.py takes them, for wdroz.py and for ct101-op."""
+    return [{k: e[k] for k in (("service", "kind", "path", "files") if e["kind"] == "sqlite" else ("service", "files"))
+             if k in e} for _, e in _pre_deploy(top.get("state"))]
+
+
 def _migration(errors, where, stack, deploy, state, ct):
     """A stack whose new image migrates its database: the dump must exist, and be proven before
     anything but a person may start the deploy (HOM-1990), or the owner accepted the risk (HOM-1991)."""
     deploy = deploy if isinstance(deploy, dict) else {}
     dumps = _pre_deploy(state)
     for i, e in dumps:
-        if e.get("kind") != "postgres":
-            errors.append(f"{where}: state.databases[{i}].dump: pre_deploy works only for kind postgres")
+        if e.get("kind") not in ("postgres", "sqlite"):
+            errors.append(f"{where}: state.databases[{i}].dump: pre_deploy works only for kind postgres or sqlite")
+        if e.get("service") in [d.get("service") for _, d in dumps if d is not e]:   # one dump file per service
+            errors.append(f"{where}: state.databases[{i}].dump: only one pre_deploy database per service")
         if not deploy.get("migrates"):
             errors.append(f"{where}: state.databases[{i}].dump: pre_deploy needs deploy.migrates, or nobody makes it")
     if not deploy.get("migrates"):
@@ -663,8 +675,11 @@ def smoke_data(root, owners):
             if top["deploy"].get("migrates"):
                 entry["deploy"]["migrates"] = top["deploy"]["migrates"]
                 entry["deploy"]["compose"] = f"{stosy.katalog(stack, root=root)}/docker-compose.yml"
-                entry["deploy"]["dumps"] = [{k: e[k] for k in ("service", "files") if k in e}
-                                            for _, e in _pre_deploy(top.get("state"))]
+                entry["deploy"]["dumps"] = _dumps(top)
+                named = {s: n for s, n in _containers(root, stack).items()
+                         if s in top["deploy"]["migrates"] and n != f"{stack}-{s}-1"}
+                if named:
+                    entry["deploy"]["containers"] = named
         data[stack] = entry
     names = [e["e2e"]["name"] for e in data.values() if "name" in e.get("e2e", {})]
     errors += [f"module.yaml: e2e page {n!r} twice" for n in sorted(set(names)) if names.count(n) > 1]
@@ -701,9 +716,12 @@ def _containers(root, stack):
 
 
 def docker_data(root, owners):
-    """(text of ct101-op's data file, errors): {files: [paths], probes: {stack: {kind, container, users}}}."""
-    files, probes, errors = [], {}, []
+    """(text of ct101-op's data file, errors): {files: [paths], probes: {stack: {kind, container, users}}} and,
+    when the component ships the dump script (HOM-2156), dumps: {stack: [database]}."""
+    files, probes, dumps, errors = [], {}, {}, []
     for owner, (stack, top) in sorted(owners.items(), key=lambda o: o[1][0]):
+        if top.get("deploy", {}).get("migrates"):   # in CT 101: _migration checked it
+            dumps[stack] = _dumps(top)
         ops = top.get("host_ops", {})
         if "files" not in ops and "probe" not in ops:
             continue
@@ -713,7 +731,10 @@ def docker_data(root, owners):
         if "probe" in ops:
             p = ops["probe"]
             probes[stack] = {"kind": p["kind"], "container": _containers(root, stack)[p["service"]], "users": p["users"]}
-    return json.dumps({"files": sorted(files), "probes": probes}, ensure_ascii=False, indent=1) + "\n", errors
+    data = {"files": sorted(files), "probes": probes}
+    if os.path.exists(os.path.join(root, DOCKER_DUMP)):
+        data["dumps"] = dumps
+    return json.dumps(data, ensure_ascii=False, indent=1) + "\n", errors
 
 
 def hoststats_data(root, owners):
@@ -860,6 +881,15 @@ def _named(units, unit, key):
     return {e["name"]: e for e in units.get(unit, {}).get(key, [])}
 
 
+def _all_of(units, unit, kind):
+    """What the unit adds to a collection of `kind` with `offers: all`; its `panel` counts as one offer (HOM-2178)."""
+    offers = _named(units, unit, "provides")
+    if kind != "panel":
+        return [e for _, e in sorted(offers.items()) if e["kind"] == kind]
+    panel = units[unit].get("panel")
+    return [{"name": kind, "kind": kind, "panel": panel, "address": offers.get(panel.get("offer"))}] if panel else []
+
+
 def _wirings(root, errors):
     """({writer: wiring.yaml data}, {module folder: domain}); the writer None is the root .ai/domains/wiring.yaml."""
     docs, parent = {}, {}
@@ -943,7 +973,10 @@ def _bindings(units, docs, parent, errors):
                 offers = place
             elif b.get("offers") == "all":
                 offers = [(u, e) for u in sorted(units) if writer is None or parent.get(u) == writer
-                          for _, e in sorted(_named(units, u, "provides").items()) if e["kind"] == need["of"]]
+                          for e in _all_of(units, u, need["of"])]
+            elif need.get("of") == "panel":
+                errors.append(f"{at}: a collection of panel takes only offers: all")
+                continue
             else:
                 rows = b["offers"] if kind == "collection" else [b["offer"]]
                 if not isinstance(rows, list) or not rows:
@@ -976,8 +1009,13 @@ def _bindings(units, docs, parent, errors):
 
 def _resolve(root, unit, offer, errors, at):
     """What a consumer gets of an offer: an address, a path in the provider's CT or in the repo,
-    a job's texts or a network."""
+    a job's texts, a network or a panel with the address it leads to."""
     kind, ct = offer["kind"], _ct(root, unit)
+    if kind == "panel":
+        panel = {k: v for k, v in offer["panel"].items() if k != "offer"}
+        if "readme" in panel:
+            panel["readme"] = f"{unit}/{panel['readme']}"
+        return {**(_resolve(root, unit, offer["address"], errors, at) if offer["address"] else {}), **panel}
     if kind == "job":
         return {k: offer[k] for k in ("command", "schedule")}
     if kind == "code":

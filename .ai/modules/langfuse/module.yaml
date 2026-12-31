@@ -17,7 +17,6 @@ state:
     - /var/lib/docker/volumes/langfuse_clickhouse_logs
     - /var/lib/docker/volumes/langfuse_minio_data
     - /var/lib/docker/volumes/langfuse_redis_data
-    - /var/lib/docker/volumes/langfuse_beszel-agent-data
   shared: []
   databases:
     - {service: postgres, kind: postgres, dump: none, restore_tested: null}

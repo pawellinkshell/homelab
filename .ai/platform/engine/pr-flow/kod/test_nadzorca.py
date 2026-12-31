@@ -748,7 +748,7 @@ class ParkRealLinearTest(unittest.TestCase):
                 return {"issueUpdate": {"success": True, "issue": issue}}
             if "team(" in query:
                 return {"team": team}
-            if "issue(id: $id) { id }" in query:
+            if "issue(id: $id) { id" in query:
                 return {"issue": {"id": "uuid-" + variables["id"]}}
             raise AssertionError("unexpected query: " + query)
 

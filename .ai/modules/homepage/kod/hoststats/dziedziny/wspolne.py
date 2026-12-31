@@ -24,7 +24,6 @@ MODULE_STACK_NAMES = {
     "glos": "Asystent głosowy",
     "homepage": "Homepage",
     "immich": "Immich",
-    "immich-power-tools": "Immich Power Tools",
     "jellyfin": "Jellyfin",
     "metryki": "Metryki stosów",
     "navidrome": "Navidrome",
@@ -42,9 +41,7 @@ MODULE_CONTAINER_TILES = {
         "immich_server",
         "immich_machine_learning",
         "immich_redis",
-        "immich_postgres"
-    ],
-    "immich-power-tools": [
+        "immich_postgres",
         "immich_power_tools"
     ]
 }

@@ -60,6 +60,28 @@ class PureStackMove(unittest.TestCase):
                 self.assertEqual(not am.file_reasons(files), pe.klasa(files) != "C")
 
 
+class DomainMove(unittest.TestCase):
+    """HOM-2177 A1: the kod/ of a domain is a stack home like the other roots."""
+    NEW = ".ai/domains/filebrowser/kod/docker-compose.yml"
+
+    def test_a1_kod_re_covers_domain_code(self):
+        self.assertEqual(am.KOD_RE.match(self.NEW).group(1), "filebrowser")
+        self.assertIsNone(am.KOD_RE.match(".ai/domains/filebrowser/card.md"))
+        self.assertIsNone(am.KOD_RE.match(".ai/domains/_spiecie/filebrowser/docker-compose.yml"))
+
+    def test_a1_pure_move_to_domain_code_is_class_b(self):
+        files = [mv(self.NEW, OLD)]
+        self.assertEqual(am.file_reasons(files), [])
+        self.assertEqual((am.pr_class(files), pe.klasa(files)), ("B", "B"))
+
+    def test_a1_other_stack_edit_or_mode_change_still_blocks(self):
+        for f in (mv(self.NEW, "deploy/other/docker-compose.yml"), mv(self.NEW, OLD, changes=2),
+                  mv(self.NEW, OLD, previous_mode="100644", mode="100755")):
+            with self.subTest(f=f):
+                self.assertFalse(am.stack_move(f))
+                self.assertTrue(am.file_reasons([f]))
+
+
 class ModeChange(unittest.TestCase):
     """HOM-1290: a rename with the same blob but another file mode is no clean stack move."""
 

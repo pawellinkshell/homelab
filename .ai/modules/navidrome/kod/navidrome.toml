@@ -1,7 +1,7 @@
 # Navidrome: ustawienia, których nie da się podać zmienną ND_* (HOM-117). CT 101: /opt/navidrome/navidrome.toml.
 # Reszta ustawień jest w docker-compose.yml.
 
-# Style Discogs z analizy dźwięku (beets, wtyczka analysis) są w tagu STYLE (ID3: TXXX:STYLE).
+# Style Discogs z analizy dźwięku (robi ją import muzyki) są w tagu STYLE (ID3: TXXX:STYLE).
 # Navidrome dokłada je do gatunków: utwór „House” ze stylem „Electro House” ma oba gatunki.
 # Pierwsze pięć nazw to domyślna lista Navidrome 0.64 (resources/mappings.yaml).
 [Tags.Genre]

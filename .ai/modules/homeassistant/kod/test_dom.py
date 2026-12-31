@@ -4,7 +4,10 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import shutil
+import subprocess
 import sys
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -13,7 +16,7 @@ import dom  # noqa: E402
 
 
 def load_gate():
-    path = os.path.join(HERE, *[".."] * 4, ".ai", "platform", "engine", "bramka", "kod", "ha_admin.py")
+    path = os.path.join(os.path.dirname(dom.HA_ADMIN), "ha_admin.py")  # the gate server lies next to its client
     loader = importlib.machinery.SourceFileLoader("ha_admin_dom_test", path)
     spec = importlib.util.spec_from_loader(loader.name, loader)
     assert spec
@@ -124,6 +127,20 @@ class DashboardTest(unittest.TestCase):
         dom_view = self.cfg["views"][0]
         bedroom = next(s for s in dom_view["sections"] if s["cards"][0]["heading"] == "Sypialnia")
         self.assertEqual(bedroom["cards"][0]["badges"][0]["entity"], "sensor.temp_temperatura")
+
+
+class Needs(unittest.TestCase):
+    def test_client_path_comes_from_needs_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            kod = os.path.join(d, ".ai/modules/homeassistant/kod")
+            os.makedirs(kod)
+            os.makedirs(os.path.join(d, ".ai/domains/_spiecie/homeassistant"))
+            shutil.copy(dom.__file__, kod)
+            with open(os.path.join(d, ".ai/domains/_spiecie/homeassistant/potrzeby.json"), "w") as f:
+                json.dump({"ha-admin": {"kind": "code", "path": "elsewhere/client"}}, f)
+            p = subprocess.run([sys.executable, "-c", "import dom, os; print(os.path.relpath(dom.HA_ADMIN, dom.REPO))"],
+                               cwd=kod, capture_output=True, text=True, timeout=60)
+        self.assertEqual(p.stdout.strip().replace(os.sep, "/"), "elsewhere/client", p.stderr)
 
 
 if __name__ == "__main__":
