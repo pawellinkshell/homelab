@@ -512,7 +512,8 @@ def jev_pass(state, dry, ocena=None):
             save(state)
 
 
-JEV_ASK_MARKER = "agent-key: renowacja-jev:"
+JEV_ASKS = "agent-key: renowacja-jev"  # both kinds below
+JEV_ASK_MARKER = JEV_ASKS + ":"
 
 
 def full_ci(run):
@@ -665,6 +666,40 @@ def wait_ask(p, dry, state):
     print(f"renowacja: PR #{num}: prośba do właściciela {ident}")
 
 
+def error_ask(p, dry, key):
+    """HOM-2225: owner ask for a PR Jev could not score in MAX_TRIES passes. Its own key per head: with the key
+    of the Jev ask, the closed issue would swallow a later ask about a score."""
+    num, url = p["number"], f"https://github.com/{REPO}/pull/{p['number']}"
+    title = f"Renovate: PR #{num} bez oceny (błąd Jev)"
+    desc = (f"Automat `renowacja` (HOM-2225) wstrzymał PR Renovate „{p['title']}”: {url}. Jev zwrócił błąd "
+            f"w {MAX_TRIES} kolejnych próbach (commit {p['head']['sha'][:7]}), więc nie ocenił informacji o wydaniu.")
+    ask = ("**Dla właściciela**\n\n"
+           f"**Co:** błąd Jev: aktualizacja „{p['title']}” ({url}) nie dostała oceny w {MAX_TRIES} kolejnych próbach.\n\n"
+           "**Po co:** bez oceny Jev ten PR zostanie szkicem i aktualizacja nie wejdzie sama.\n\n"
+           "**Kroki:**\n\n"
+           f"1. Otwórz PR i przeczytaj przyczynę w komentarzu `renowacja`: {url}\n"
+           "2. Jeśli przyczyną jest klucz (HTTP 401, 402 albo 403, brak pliku albo pusty plik klucza): sprawdź klucz "
+           "i jego limit na https://openrouter.ai/settings/keys i w razie potrzeby utwórz nowy. Potem w powłoce "
+           "Proxmoxa wpisz `pct enter 103`, następnie `su - claude` i zapisz klucz (także ten sam po zmianie "
+           "limitu, bo dopiero zapis pliku wznawia próby):\n\n"
+           "```bash\n"
+           "read -rs -p 'Klucz OpenRouter (Jev): ' H && printf '%s' \"$H\" > ~/.config/homelab/openrouter-jev; "
+           "unset H; echo\n"
+           "```\n\n"
+           "3. Jeśli przyczyna jest inna: napisz ją w komentarzu tego zadania.\n"
+           "4. Jeśli aktualizacja ma nie wejść: zamknij PR („Close pull request”).\n\n"
+           "**Jak sprawdzić:** w ciągu około 30 minut od zapisania klucza (poza nocną przerwą 01:30–05:00) status "
+           f"`{JEV_CONTEXT}` w PR-ze pokazuje wynik liczbowy, a to zadanie zamyka się samo.\n\n"
+           "**Co agent zrobi potem:** po zapisaniu klucza automat `renowacja` oceni PR od nowa. Gdy wynik jest "
+           "poniżej progu, zdejmie szkic, a gdy nie jest, założy osobną prośbę o decyzję. Przy innej przyczynie "
+           "agent ją naprawi i wznowi ocenę.")
+    if dry:
+        print(f"[Linear] {title}\n{ask}")
+        return
+    ident, _ = linear_issue(title, desc, ask, labels=OWNER_LABELS, key=key)
+    print(f"renowacja: PR #{num}: prośba o błąd Jev {ident}")
+
+
 def close_jev_ask(n, num, p, dry):
     """The PR is gone: note, owner label off, issue Done (merged) or Canceled, so it can be archived."""
     end, name = ("scalony", "Done") if p.get("merged") else ("zamknięty bez scalenia", "Canceled")
@@ -680,17 +715,20 @@ def close_jev_ask(n, num, p, dry):
 
 def prosby_jev(state, dry):
     """HOM-2199, HOM-2221: one owner ask per PR that Jev ever stopped or merge-guard leaves to the
-    owner, until that PR is merged or closed.
+    owner, until that PR is merged or closed. HOM-2225: one ask per PR whose Jev error ran out of tries.
     Linear and GitHub are read again every pass, so whatever failed is retried. Fail-soft per PR."""
     try:
-        asks = {int(m[1]): n for n in open_asks(JEV_ASK_MARKER)
-                if (m := re.search(JEV_ASK_MARKER + r"(\d+)`", n["description"]))}
+        nodes = open_asks(JEV_ASKS)
+        asks = {int(m[1]): n for n in nodes if (m := re.search(JEV_ASK_MARKER + r"(\d+)`", n["description"]))}
+        errors = {int(m[2]): (n, m[1]) for n in nodes  # (issue, its key: the head may have changed since)
+                  if (m := re.search(r"agent-key: (renowacja-jev-blad:(\d+):\w+)`", n["description"]))}
     except Exception as e:  # noqa: BLE001 — the PR stays a draft with its comment; next pass retries
         print(f"renowacja: prośby o PR-y Renovate pominięte ({type(e).__name__}: {str(e)[:200]})",
               file=sys.stderr)
         return
     held = {int(k) for k, v in state.get("jev", {}).items() if v.get("stop") or v.get("wynik") == "stop"}
     held |= {k for k, n in asks.items() if "HOM-2199" in n["description"]}  # a Jev ask stays a Jev ask
+    failing = {int(k): v for k, v in state.get("jev", {}).items() if v.get("wynik") == "blad" and int(k) not in held}
     try:
         opened = {p["number"] for p in gh(f"repos/{REPO}/pulls?state=open&per_page=100")
                   if (p.get("user") or {}).get("login") == BOT}
@@ -699,13 +737,23 @@ def prosby_jev(state, dry):
         opened = set()
         print(f"renowacja: lista PR-ów Renovate nieodczytana ({type(e).__name__}: {str(e)[:200]})",
               file=sys.stderr)
-    for num in sorted(held | set(asks) | opened):
+    for num in sorted(held | set(asks) | set(errors) | set(failing) | opened):
         try:
             p = gh(f"repos/{REPO}/pulls/{num}")
             if p["state"] == "closed":
-                if num in asks:
-                    close_jev_ask(asks[num], num, p, dry)
-            elif num not in asks or not linear_has_comment(asks[num]["id"], key_marker(f"renowacja-jev:{num}")):
+                for n in filter(None, (asks.get(num), errors.get(num, (None,))[0])):
+                    close_jev_ask(n, num, p, dry)
+                continue
+            if num in errors:
+                n, key = errors[num]
+                if not linear_has_comment(n["id"], key_marker(key)):
+                    error_ask(p, dry, key)
+                continue
+            if num in failing:  # the merge-guard ask waits for the score or for the end of the tries
+                if failing[num].get("proby", 0) >= MAX_TRIES:
+                    error_ask(p, dry, f"renowacja-jev-blad:{num}:{failing[num]['sha'][:12]}")
+                continue
+            if num not in asks or not linear_has_comment(asks[num]["id"], key_marker(f"renowacja-jev:{num}")):
                 jev_ask(p, dry) if num in held else wait_ask(p, dry, state)
         except Exception as e:  # noqa: BLE001 — one PR never stops the others or the deploys
             print(f"renowacja: PR #{num}: prośba do właściciela nie wyszła ({type(e).__name__}: {str(e)[:200]})",
