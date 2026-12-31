@@ -3,7 +3,7 @@ type: Module
 description: Module homepage - the start panel that renders one tile per host and app, its hoststats API, the family panel, Gatus and the Beszel hub, context observation of foundations; stack homepage in CT 109, deployed automatically.
 code_refs: [.ai/modules/homepage/kod/**]
 docs: [.ai/modules/homepage/kod/README.md, .ai/infra/nodes/network/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-31T10:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-31T13:25:00Z}
 stale_after: "2027-03-10"
 ---
 # Module: homepage
@@ -17,7 +17,7 @@ Tier 2 module of domain [foundations](okf:domains/foundations) (context `observa
 - Homepage reloads `config/*.yaml` and `custom.css` by itself; `settings.yaml` and `custom.js` restart it (a changed layout can be served stale). [`.ai/modules/homepage/kod/manifest.json`]
 - hoststats code (HOM-448): `hoststats.py` = HTTP `Handler`, threads, `LXC_TILES` (read by `check_homepage.py`); six modules in `hoststats/dziedziny/` (no `__init__.py`): `wspolne`, `hosty`, `kopie`, `aktualizacje`, `uslugi`, `podsumowanie`. The whole `hoststats/` dir is mounted `/app:ro` (HOM-482): a new module needs only a `manifest.json` entry. Tests load via `hoststats/laduj.py` and patch the module that looks the name up. [`.ai/modules/homepage/kod/hoststats/`]
 - hoststats polls the Proxmox API and Glances every minute, receives the hosts' update reports (`updates.report.sent`), and copies the whitelisted CT 101 state files every 60 s into `/data/stan/<dir>` (`monitoring.state.mirrored`, env `HOSTSTATS_STAN_URL`; `/api/summary` → `kopia_stanu` age, smoke fails over 10 min). A new state file for a tile also needs `STAN_KATALOGI` here and the producer's whitelist, one PR; a module's own state needs neither (it publishes a summary). No Firefly token, amount or balance here (HOM-1993). [`.ai/modules/homepage/kod/hoststats/dziedziny/wspolne.py`; [wiring.yaml](../../domains/foundations/wiring.yaml)]
-- The hub reaches the Beszel agent of CT 109 through the need `agent-beszela` (kind `network`, HOM-2144): the wiring adds an external Docker network, which must exist before a deploy, or compose fails. This stack mounts no Docker socket. [`module.yaml`; `.ai/domains/_spiecie/homepage/docker-compose.override.yml`]
+- The hub reaches the Beszel agent of CT 109 through the need `agent-beszela` (kind `network`, HOM-2144): the wiring adds an external Docker network, which must exist before a deploy, or compose fails. The other way round, this stack creates and offers the network `sejf-zdrowie` (offer `sondy`, HOM-2176), over which Homepage and Gatus probe a stack without a LAN port. This stack mounts no Docker socket. [`module.yaml`; `.ai/domains/_spiecie/homepage/docker-compose.override.yml`]
 - Gatus (HOM-608): groups host · guest by probe address; ASUS PVE/PBS pushed by hoststats only when awake (token `GATUS_ASUS_TOKEN`); only probe „Router” alerts the owner through the HA webhook (`monitoring.probe.failed`). Details: card homepage-monitoring. [`.ai/modules/homepage/kod/gatus/config.yaml`]
 - Own read-only credentials: `homepage@pve!homepage` (`PVEAuditor`, both PVE), `homepage@pbs!homepage` (`Audit`), Glances user `glances`. [`.ai/modules/homepage/kod/README.md` „Zasady”]
 - The stack manifest holds 23 files; the pve-op limit `MAX_FILES` is 40. [`.ai/modules/homepage/kod/manifest.json`]

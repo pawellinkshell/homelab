@@ -242,7 +242,7 @@ Potem zaloguj się do sejfu i sprawdź kilka wpisów. Starsza noc niż 7 dni: w 
 
 #### Cały CT 109 (Lenovo padł)
 
-Odtwórz CT 109 z najnowszego `vzdump` w PBS (`wd12` na ASUS-ie). Jeśli w kopii jest `vw-data/kopie/`, a Vaultwarden po starcie zgłasza błąd bazy, podmień bazę jak wyżej. Vaultwarden dołącza do sieci Dockera `sejf-zdrowie`, którą tworzy stos `homepage`: najpierw `docker compose up -d` w `/opt/homepage`, potem w `/opt/vaultwarden` ([HOM-370](https://linear.app/pawel-linkshell-homelab/issue/HOM-370)).
+Odtwórz CT 109 z najnowszego `vzdump` w PBS (`wd12` na ASUS-ie). Jeśli w kopii jest `vw-data/kopie/`, a Vaultwarden po starcie zgłasza błąd bazy, podmień bazę jak wyżej. Vaultwarden dołącza do sieci Dockera `sejf-zdrowie`, którą tworzy stos `homepage`. Wpis o niej jest w drugim pliku stosu, `docker-compose.override.yml`, tworzonym z powiązań ([`.ai/domains/_spiecie/vaultwarden/`](https://github.com/pawellinkshell/homelab/tree/main/.ai/domains/_spiecie/vaultwarden), [HOM-2176](https://linear.app/pawel-linkshell-homelab/issue/HOM-2176)); bez niego sejf działa, ale kafelek i Gatus go nie widzą. Kolejność: najpierw `docker compose up -d` w `/opt/homepage`, potem w `/opt/vaultwarden` ([HOM-370](https://linear.app/pawel-linkshell-homelab/issue/HOM-370)).
 
 #### Próba odtworzenia na kopii (2026-11-14, agent)
 
