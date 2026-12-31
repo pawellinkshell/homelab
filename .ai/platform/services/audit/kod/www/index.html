@@ -4407,6 +4407,17 @@ const DATA = {
    ]
   },
   {
+   "id": "ct103-linear.timer",
+   "name": "Porządek w Linear: archiwum zamkniętych zadań",
+   "area": "sesje-agentow",
+   "kind": "auto",
+   "host": "CT 103",
+   "source": ".ai/infra/compute/claude/kod/ct103-linear.timer",
+   "dur": 15,
+   "when": "*-*-* 00/6:15:00",
+   "unparsed": true
+  },
+  {
    "id": "ct103-macierz-replay.timer",
    "name": "Nocna powtórka macierzy z 14 dni (kafelek)",
    "area": "sesje-agentow",
@@ -5373,6 +5384,15 @@ const DATA = {
     "—"
    ],
    [
+    "linear",
+    "",
+    true,
+    "ręcznie",
+    "vzdump nocny",
+    "—",
+    "—"
+   ],
+   [
     "merge-guard",
     "",
     true,
@@ -6175,6 +6195,11 @@ const DATA = {
    "name": "ledger",
    "path": "../platform/engine/ledger/card.md",
    "desc": "Engine part ledger - the scripts of the factory event ledger (write, read, host import, emit helper), who calls them and how to check them; event facts stay in the event cards."
+  },
+  {
+   "name": "linear",
+   "path": "../platform/engine/linear/card.md",
+   "desc": "Engine part linear - everything about our work tracker Linear (team HOM), the client, the plan limit, the automatic archiving and its rules, issues Linear refused, skills for archiving and triage."
   },
   {
    "name": "merge-guard",

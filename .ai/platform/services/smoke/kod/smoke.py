@@ -1091,6 +1091,7 @@ STACKS = {
     # HOM-2017: units with a deploy-exception.yaml; like `logowanie`, never deployed, so never rolled back
     "ledger": [("ostatni import zdarzeń z hostów", slad_pracy(4, source="zdarzenia-hostow"))],
     "higiena": [("ostatni raport higieny", slad_pracy(12, type="factory.hygiene.reported"))],
+    "linear": [("ostatnie sprzątanie Lineara", slad_pracy(3, type="planning.tracker.tidied"))],
     "triaz": [("ostatni przebieg linear-triaz", slad_pracy(16, workflow="linear-triaz",
                                                               type="execution.orca_run.finished"))],
     "agent-eval": [("ostatni przebieg agent-eval", slad_pracy(16, workflow="agent-eval",
