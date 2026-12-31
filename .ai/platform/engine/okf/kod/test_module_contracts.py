@@ -1085,6 +1085,27 @@ print(json.dumps({"panel.yaml": links, "dom/panel.yaml": ",".join(data["needs"])
         self.refused("only a collection of folder, file, report is mounted",
                      ("MAIL", "of: report", "of: panel"))
 
+    COPY = """import json, sys
+from pathlib import Path
+root = next(p for p in Path.cwd().parents if (p / ".ai").is_dir())
+needs = json.load(sys.stdin)["needs"]
+print(json.dumps({"sub/tool.py": (root / needs["tool"]["path"]).read_text(encoding="utf-8")}))
+"""
+
+    def test_2178_a4_a_script_renders_the_file_its_code_need_names(self):
+        offer = "{name: read, kind: network, network: socket-read}"
+        d = self.repo([("MAIL", "needs:\n", "render: {script: kod/render.py, files: [sub/tool.py]}\nneeds:\n  - {name: tool, kind: code}\n"),
+                       ("SOCKET", offer, f"{offer}\n  - {{name: tool, kind: code, path: kod/tool.py}}"),
+                       ("TOP", "bindings:\n", "bindings:\n  - {need: modules/mail/tool, offer: infra/compute/socket/tool}\n")])
+        Path(d, ".ai/modules/mail/kod/render.py").write_text(self.COPY, encoding="utf-8")
+        source, copy = Path(d, ".ai/infra/compute/socket/kod/tool.py"), Path(d, mc.WIRED, "mail/sub/tool.py")
+        for text in ("LIMIT = 1  # zażółć\n", "LIMIT = 2\n"):   # the second pass: the source changed, the copy is stale
+            source.write_text(text, encoding="utf-8", newline="")
+            self.assertIn("_spiecie/mail/sub/tool.py differs", "\n".join(mc.check(d)))
+            self.assertEqual(mc.check(d, write=True), [])
+            self.assertEqual(copy.read_bytes(), text.encode())
+            self.assertEqual(mc.check(d), [])
+
     def test_a4_the_repo_has_a_root_wiring(self):
         self.assertEqual(list(miniyaml.loads(source(".ai/domains/wiring.yaml"))), ["bindings"])
 
