@@ -11,8 +11,6 @@ exports:
   - homepage/hoststats
   - homepage/beszel
   - homepage/gatus
-  - homepage/availability
-  - homepage/containers
   - langfuse/langfuse
   - pocket-id/login
   - pocket-id/pocket-id
