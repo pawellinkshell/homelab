@@ -19,6 +19,7 @@ import tempfile
 import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
@@ -2761,6 +2762,7 @@ class SelfUpdate(DeployBase):
         for name in POL["deploy"]["components"] + POL["apps"]["stacks"]:
             files[f"deploy/{name}/manifest.json"] = repo_manifest(name)
         self.commit(files)
+        layouts = {}
         for moved in ((), ("unattended-upgrades", "homepage")):
             for name in moved:
                 self.sh("git", "-C", self.src, "rm", "-q", f"deploy/{name}/manifest.json")
@@ -2770,9 +2772,15 @@ class SelfUpdate(DeployBase):
                    for n, _, _ in po.SELF_FILES}
             manifests = po.self_manifests(commit, new[f"{KOD}/policy.toml"])
             self.assertEqual(sum(p.startswith(".ai/") for p in manifests), len(moved))
-            with self.subTest(moved=moved), mock.patch.object(po, "run", REAL_RUN):
-                ok, tail = po.self_tests(new, po.blob(commit, f"{KOD}/{po.SELF_TESTS}"),
-                                         manifests, f"{KOD}/{po.SELF_TESTS}")
+            layouts[moved] = (new, po.blob(commit, f"{KOD}/{po.SELF_TESTS}"),
+                              manifests, f"{KOD}/{po.SELF_TESTS}")
+        # both layouts at once; the temp copy is named after the pid, so each thread needs its own
+        with mock.patch.object(po, "run", REAL_RUN), \
+                mock.patch.object(os, "getpid", threading.get_ident), ThreadPoolExecutor(2) as pool:
+            results = {moved: pool.submit(po.self_tests, *args) for moved, args in layouts.items()}
+        for moved, result in results.items():
+            with self.subTest(moved=moved):
+                ok, tail = result.result()
                 self.assertTrue(ok, tail)
                 self.assertIn("skipped=3", tail)
 
