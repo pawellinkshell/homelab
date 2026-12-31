@@ -119,6 +119,7 @@ services:
       - ./kierunki.json:/app/kierunki.json:ro
       - ./jev.py:/app/jev.py:ro
       - ./drzewo-regul.txt:/app/drzewo-regul.txt:ro
+      - ./katalog.json:/app/katalog.json:ro
       - ./sekrety:/sekrety
       - ./stan/sprzatanie:/wyniki
       - /mnt/crucial/poczta:/poczta:ro
