@@ -22,6 +22,8 @@ One pass:
    the remaining stacks stay pending for the next pass.
 2. New commits on main since the last pass (GitHub API through `gh`): Renovate's and, since
    HOM-582, every other merge (agent automerge, owner merges). The first pass only records main.
+   A queued stack with no file left on main leaves the queue with a PR comment (HOM-2203); when
+   main's tree cannot be read whole, the queue stays as it is.
 3. Per stack or component (paths: stosy.py), at most one deploy per pass, however many PRs
    touched it (host components from pve-op `[deploy]` after the stacks, `smoke` itself last);
    `tryb()` is the one branching (HOM-1192):
@@ -769,6 +771,21 @@ def collect(commits, pending):
     return pending
 
 
+def main_stacks(head):
+    """Stacks with a file on main at `head`; None unless main was read whole (HOM-2203)."""
+    try:
+        tree = gh(f"repos/{REPO}/git/trees/{head}?recursive=1")
+        if tree["truncated"]:
+            raise Fail("drzewo ucięte")
+        found = {stos_z_sciezki(x["path"]) for x in tree["tree"] if x["type"] == "blob"} - {None}
+        if not found:
+            raise Fail("drzewo bez stosów")
+        return found
+    except (Fail, OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as e:
+        print(f"renowacja: drzewo main nieodczytane ({type(e).__name__}: {e}); kolejka bez zmian", file=sys.stderr)
+        return None
+
+
 def wdroz(stack, renovate=False):
     """(exit code, output) of wdroz.py. Killed at WDROZ_TIMEOUT (its own budget failed, HOM-1241):
     state unknown, reported as a smoke ❌ (issue + hold), never retried into a second deploy."""
@@ -915,6 +932,13 @@ def one_pass(now, dry=False):
     state["ostatni"] = head
     if not dry:
         save(state)  # commits are now in "czeka": a crash below does not lose them
+    on_main = main_stacks(head) if pending else None
+    for stack in sorted(set(pending) - on_main if on_main else ()):  # HOM-2203: nothing left to deploy
+        print(f"renowacja: {stack}: nie ma go już w main, wypada z kolejki")
+        for pr in pending[stack]["prs"]:
+            comment(pr, f"ℹ️ `renowacja`: `{stack}` bez automatycznego wdrożenia: stosu nie ma już w `main`, "
+                        f"więc nie ma czego wdrażać.", dry)
+        del pending[stack]
     done = []  # (stack, prs, wdroz.py output) deployed this pass: drift confirms them below
     wynik, prs_of = {}, {}  # stack → "wdrozony" | "wycofany" (else no label); stack → its PRs
     for stack, entry in sorted(pending.items(), key=lambda kv: order(kv[0])):
