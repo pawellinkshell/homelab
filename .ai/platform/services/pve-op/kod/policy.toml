@@ -60,7 +60,7 @@ cts = ["101", "109", "110"]
 # its `[deploy]` component installs only the database copy script on pve (HOM-1710).
 stacks = ["homepage", "navidrome", "jellyfin", "paperless", "poczta", "ezviz-proxy", "wymiana", "glos", "pytania",
           "tailnet", "pocket-id", "immich", "metryki", "wud-krytyczne", "wiedza", "firefly", "spliit", "zdrowie",
-          "beets", "filebrowser", "immich-power-tools", "langfuse"]
+          "beets", "filebrowser", "immich-power-tools", "langfuse", "gniazdo-101", "gniazdo-109", "gniazdo-110"]
 
 [asus]
 # asus-poweroff: the key and forced command of deploy/nightly-backup/pbs-poweroff; runs only

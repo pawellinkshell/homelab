@@ -26,6 +26,8 @@ provides:
   - {name: hoststats, kind: url, port: 8080, health: /api/summary}
   - {name: beszel, kind: url, port: 8160, health: /api/health}
   - {name: gatus, kind: url, port: 8170, health: /health}
+needs:
+  - {name: agent-beszela, kind: network, services: [beszel]}
 state:
   owns:
     - /opt/homepage
