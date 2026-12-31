@@ -73,7 +73,7 @@ class FirewallFiles(unittest.TestCase):
             self.assertEqual(len(doors), len(set(doors)), ip)
 
     def test_runs_from_stdin_with_the_data_of_a_checkout(self):
-        """The owner pipes it to `pct exec <ct> -- python3 -`: no __file__, no code from a checkout."""
+        """The owner pipes it to `pct exec <ct> -- python3 -`: __file__ is "<stdin>", no code from a checkout."""
         root = zapora.repo()
         self.assertTrue(os.path.isfile(zapora.MODULY))
         with open(zapora.__file__, encoding="utf-8") as f:
