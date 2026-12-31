@@ -4,7 +4,7 @@ description: Root card of tier 0 `.ai/infra/` - topology, network, power and the
 domain: platform
 code_refs: []
 docs: [.ai/infra/README.md, .ai/infra/nodes/lenovo/kod/README.md, .ai/infra/nodes/network/kod/README.md, .ai/infra/nodes/asus/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T10:15:43Z}
+generated: {by: claude-code/homelab, at: 2026-12-30T23:12:00Z}
 stale_after: "2027-03-04"
 ---
 # infra: hosts, network and compute units (tier 0)
@@ -16,6 +16,7 @@ Root card (id `infra`, epic HOM-867). Tier 0 holds no apps: a module names its h
 - Network, DNS and remote access: node [network](okf:infra/nodes/network) (router `192.168.51.1`, LAN `192.168.51.0/24`, AdGuard `.13` + router fallback, Tailscale subnet router on `pve`). Address map: card [network-ip](../okf/network-ip.md).
 - Network disk: node [nas](okf:infra/nodes/nas) (HDD on `pve` + CT 106).
 - Control plane (PVE, PBS, root lanes pve-op and claude-gate): [pve-control](okf:infra/compute/pve-control) (`type: host`, no `vmid`).
+- Docker socket stacks of the platform, one per Docker CT, inside the CT and not guests: [gniazdo-101](okf:infra/compute/gniazdo-101), [gniazdo-109](okf:infra/compute/gniazdo-109), [gniazdo-110](okf:infra/compute/gniazdo-110) (HOM-2144).
 
 ## Compute units (guests)
 | Card | Unit | IP |

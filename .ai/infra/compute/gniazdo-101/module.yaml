@@ -1,0 +1,8 @@
+provides:
+  - {name: odczyt-systemu, kind: network, network: gniazdo-101-system}
+  - {name: odczyt-obrazow, kind: network, network: gniazdo-101-obrazy}
+state:
+  owns:
+    - /opt/gniazdo-101
+  shared: []
+  databases: []
