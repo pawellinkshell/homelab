@@ -1346,6 +1346,17 @@ class JevAsks(unittest.TestCase):
         self.assertEqual(len(self.scores), 2)
         self.assertIn("bramka Jev czerwona (wynik 0.90", self.issues[0]["comments"][0])
 
+    def test_ask_closed_by_hand_never_rescores(self):  # HOM-2221
+        for score in (0.1, OSError("no key")):
+            self.setUp()
+            self.waiting()
+            self.score = score
+            self.go()
+            self.issues[0]["closed"] = True
+            self.go()
+            self.go()
+            self.assertEqual((len(self.scores), len(self.issues)), (1, 1))
+
     def test_jev_error_asks_for_a_decision_not_a_merge(self):  # HOM-2221
         self.waiting()
         self.score = OSError("no key")

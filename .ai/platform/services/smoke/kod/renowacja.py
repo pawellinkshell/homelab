@@ -579,7 +579,7 @@ def jev_ask(p, dry):
 
 
 def unscored_jev(p, state, ocena=None):
-    """HOM-2221: Jev result for the ask of a PR without the automerge label, once per head; None on any error.
+    """HOM-2221: Jev result for the ask of a PR without the automerge label, once per head; None on an error.
     Read-only: no status, label, comment or draft change."""
     seen, num, sha = state.setdefault("jev_prosby", {}), str(p["number"]), p["head"]["sha"]
     if seen.get(num, {}).get("sha") != sha:
@@ -590,6 +590,7 @@ def unscored_jev(p, state, ocena=None):
             score = (ocena or notatki.ocena)(p.get("body") or "")[0]
         except Exception as e:  # noqa: BLE001 — the ask then asks for a decision, not for a merge
             print(f"renowacja: PR #{num}: Jev nie ocenił ({type(e).__name__}: {str(e)[:200]})", file=sys.stderr)
+            seen[num] = {"sha": sha, "tekst": None}  # an outage must not cost a timeout every pass
             return None
         seen[num] = {"sha": sha, "tekst": f"bramka Jev {'zielona' if score < notatki.PROG else 'czerwona'} "
                                           f"(wynik {score:.2f}, próg {notatki.PROG})"}
@@ -656,7 +657,6 @@ def wait_ask(p, dry, state):
         print(f"[Linear] {title}\n{ask}")
         return
     ident, _ = linear_issue(title, desc, ask, labels=OWNER_LABELS, key=f"renowacja-jev:{num}")
-    state.get("jev_prosby", {}).pop(str(num), None)
     print(f"renowacja: PR #{num}: prośba do właściciela {ident}")
 
 
@@ -689,6 +689,7 @@ def prosby_jev(state, dry):
     try:
         opened = {p["number"] for p in gh(f"repos/{REPO}/pulls?state=open&per_page=100")
                   if (p.get("user") or {}).get("login") == BOT}
+        state["jev_prosby"] = {k: v for k, v in state.get("jev_prosby", {}).items() if int(k) in opened}
     except Exception as e:  # noqa: BLE001 — Jev asks and closing go on; next pass lists again
         opened = set()
         print(f"renowacja: lista PR-ów Renovate nieodczytana ({type(e).__name__}: {str(e)[:200]})",
