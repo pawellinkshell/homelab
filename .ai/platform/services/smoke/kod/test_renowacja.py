@@ -1122,6 +1122,7 @@ class JevAsks(unittest.TestCase):
                    {"name": "Sprawdzenia PR", "id": 10, "run_number": 1, "status": "completed", "conclusion": "failure"}]
         self.edited = set()  # ids of runs after a title or body edit: every code step skipped
         self.jev = {"context": r.JEV_CONTEXT, "state": "failure", "description": "Jev 0.69 ≥ 0.5: możliwe ręczne kroki"}
+        self.mg, self.listed = None, []
 
     def linear(self, query, variables=None):
         if self.down and self.down in query:
@@ -1157,10 +1158,14 @@ class JevAsks(unittest.TestCase):
         self.assertEqual(method, "GET", path)
         if isinstance(self.pr, Exception):
             raise self.pr
+        if "/pulls?state=open" in path:
+            if isinstance(self.listed, Exception):
+                raise self.listed
+            return self.listed
         if "/actions/runs?" in path:
             return {"workflow_runs": self.ci}
         if path.endswith("/status"):
-            return {"statuses": [self.jev]}
+            return {"statuses": [x for x in (self.jev, self.mg) if x]}
         if path.endswith("/jobs"):
             code = "skipped" if int(path.split("/")[-2]) in self.edited else "success"
             return {"jobs": [{"steps": [{"name": "Opis PR (Closes HOM-xx, bez WIP)", "conclusion": "success"},
@@ -1273,6 +1278,75 @@ class JevAsks(unittest.TestCase):
         self.pr["state"] = "closed"
         self.go(dry=True)
         self.assertEqual(self.updates, [])
+
+    def waiting(self, description=r.MG_OWNER_MERGE, jev=None):
+        """An open Renovate PR that merge-guard leaves to the owner; Jev never held it."""
+        self.pr.update(draft=False, user={"login": r.BOT}, labels=[])
+        self.listed, self.jev = [self.pr], jev
+        self.mg = {"context": "merge-guard", "state": "success", "description": description}
+
+    def test_owner_merge_pr_gets_one_ask_closed_with_the_pr(self):  # HOM-2221 A1, A3
+        self.waiting()
+        self.go()
+        self.pr["head"]["sha"] = "bbbbbbb999"
+        self.go()
+        issue, = self.issues
+        ask, = issue["comments"]
+        self.assertIn("renowacja-jev:7", issue["description"])
+        for part in ("**Dla właściciela**", "CI zielone (commit abcdef1)", "bramka Jev: nie dotyczy",
+                     "Squash and merge", r.MG_OWNER_MERGE):
+            self.assertIn(part, ask)
+        self.pr.update(state="closed", merged=True)
+        self.listed = []
+        self.go()
+        self.assertEqual(self.updates, [{"removedLabelIds": ["L"], "stateId": "D"}])
+
+    def test_escalated_pr_asks_for_a_new_commit_not_a_merge(self):  # HOM-2221 A2
+        self.waiting("Czeka na właściciela: pytanie do właściciela", jev={**self.jev, "state": "success"})
+        self.go()
+        ask, = self.issues[0]["comments"]
+        self.assertIn("rebase/retry", ask)
+        self.assertIn("bramka Jev zielona", ask)
+        self.assertNotIn("Squash and merge", ask)
+
+    def test_waiting_pr_with_red_ci_or_unscored_by_jev(self):  # HOM-2221 A1
+        self.waiting()
+        self.pr["labels"] = [{"name": r.AUTOMERGE_LABEL}]
+        self.go()  # labelled, Jev has not scored yet
+        self.assertEqual(self.issues, [])
+        self.pr["labels"], self.ci = [], [self.ci[1]]
+        self.go()
+        ask, = self.issues[0]["comments"]
+        self.assertNotRegex(ask.split("**Jak sprawdzić:**")[0], r"(?i)squash")
+
+    def test_jev_pr_made_ready_keeps_its_one_ask(self):  # HOM-2221 A3
+        self.go(self.STOP)
+        self.waiting(jev=self.jev)
+        self.go(self.STOP)
+        self.go()
+        self.assertEqual((len(self.issues), len(self.issues[0]["comments"])), (1, 1))
+        self.assertIn("zatrzymany przez Jev", self.issues[0]["title"])
+
+    def test_pr_not_waiting_for_the_owner_gets_no_ask(self):  # HOM-2221 A5
+        for description in ("Wszystkie bramy zaliczone", "W toku: czeka (ci)", "FAIL: PR wraca do poprawki",
+                            "Wstrzymany: szkic (Draft): oznacz jako gotowy do recenzji"):
+            self.waiting(description)
+            self.go()
+        self.waiting()
+        self.pr["user"] = {"login": "pawellinkshell"}
+        self.go()
+        self.assertEqual(self.issues, [])
+
+    def test_linear_down_and_unreadable_list_are_retried(self):  # HOM-2221 A4
+        self.waiting()
+        self.down = "issueCreate"
+        self.assertIn("free issue limit", self.go())
+        self.down = None
+        self.go()
+        self.assertEqual(len(self.issues), 1)
+        self.pr["state"], self.listed = "closed", r.Fail("gh down")
+        self.assertIn("nieodczytana", self.go())
+        self.assertEqual(len(self.updates), 1)
 
 
 class LinearKey(unittest.TestCase):
