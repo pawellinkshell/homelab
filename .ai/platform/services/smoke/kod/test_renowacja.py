@@ -1331,6 +1331,14 @@ class JevAsks(unittest.TestCase):
 
     ERR = {"sha": "abcdef1234", "wynik": "blad", "proby": r.MAX_TRIES}
 
+    def test_jev_error_past_the_last_try_still_creates_one_owner_ask(self):  # HOM-2225 A1
+        past = {**self.ERR, "proby": r.MAX_TRIES + 1}  # Linear was down at the last try, then the key file changed
+        self.go(past)
+        self.go(past)
+        issue, = self.issues
+        self.assertIn("błąd Jev", issue["title"])
+        self.assertEqual(len(issue["comments"]), 1)
+
     def test_exhausted_jev_error_creates_one_owner_ask(self):  # HOM-2225 A1
         self.go({**self.ERR, "proby": r.MAX_TRIES - 1})
         self.assertEqual(self.issues, [])  # still retried
