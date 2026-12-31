@@ -53,6 +53,7 @@
     "agent-eval-run": {"kind": "behavioral", "stage": "deploy", "what": "Clean Agent M9 (HOM-527, HOM-761): before the merge, Orca workflow agent-eval-rfc for the PR head SHA (.ai/platform/engine/orca/kod/rejestr.py start-eval --pr N --head SHA) with no FAIL case, for a PR whose every changed file is class A or B other than one that fails on main too (HOM-766, `eval_known` in automerge); automerge refuses without it; the run id and head SHA go to the issue"},
     "matrix-readers": {"kind": "behavioral", "stage": "checks", "run": [".ai/platform/engine/pr-flow/kod/test_automerge.py", ".ai/platform/engine/pr-flow/kod/test_ewaluacja_pr.py", ".ai/platform/engine/pr-flow/kod/test_pr_review.py", ".ai/platform/engine/okf/kod/test_module_contracts.py"], "what": "tests outside .ai/platform/engine/checks/kod that read this matrix (HOM-1046)"},
     "module-parity": {"kind": "behavioral", "stage": "checks", "run": [".ai/platform/engine/okf/kod/test_module_contracts.py"], "what": "module.yaml parity with the runners that still name stacks by hand: smoke, e2e, renowacja, hoststats, nightly backup (HOM-1046)"},
+    "wiring-readers": {"kind": "behavioral", "stage": "checks", "run": [".ai/platform/engine/bramka/kod/test_trasy.py", ".ai/platform/services/vaultwarden/kod/test_tokeny_claude.py"], "what": "scripts that read .ai/domains/_spiecie: the routes of the gate and the token targets still equal the catalog (HOM-2144)"},
     "pr-review": {"kind": "cross", "stage": "review", "what": "pr-review on the head SHA, Orca workflow: rows A, R, C and the V rows of this matrix"}
   },
   "types": [
@@ -121,6 +122,15 @@
       "behavioral": ["raport-tests", "linear-tests"],
       "cross": ["pr-review"],
       "review": ["The status list is still read from rule M6 of the clean-agent policy, not copied into the script"]
+    },
+    {
+      "id": "wiring-output",
+      "name": "generated offers of a consumer (HOM-2144)",
+      "paths": [".ai/domains/_spiecie/*"],
+      "static": ["syntax"],
+      "behavioral": ["wiring-readers"],
+      "cross": ["pr-review"],
+      "review": ["The files come from module_contracts.py --write, not from a hand edit"]
     },
     {
       "id": "agent-script",
@@ -236,7 +246,9 @@
       "id": "class-c",
       "name": "class C: agent rules, prompts, CI (owner merges)",
       "paths": ["CLAUDE.md", ".claude/*", ".ai/*", ".github/*", "scripts/*", "deploy/pve-op/*", ".ai/modules/pve-op/kod/*", ".ai/platform/services/pve-op/kod/*", ".ai/modules/claude-gate/kod/*", ".ai/platform/engine/claude-code/kod/*", ".ai/modules/claude-code/kod/*", "deploy/codex/*", ".ai/modules/codex/kod/*", "AGENTS.md", ".ai/platform/engine/orca/kod/*", ".ai/modules/orca/kod/*", ".ai/modules/bramka/kod/*"],
-      "exclude": [".ai/okf/*", ".ai/okf-format.md", ".ai/index.md", ".ai/infra/*", ".ai/platform/*", ".ai/domains/*", ".ai/modules/*"], "exclude_keep": [".ai/okf/policies/*", ".ai/okf/decisions/*", ".ai/platform/policies/*", ".ai/platform/decisions/*", ".ai/modules/pve-op/kod/*", ".ai/platform/services/pve-op/kod/*", ".ai/modules/claude-gate/kod/*", ".ai/modules/claude-code/kod/*", ".ai/modules/codex/kod/*", ".ai/modules/orca/kod/*", ".ai/modules/bramka/kod/*", ".ai/modules/zapora-agentow/kod/*", ".ai/modules/merge-guard-rundy/kod/*", ".ai/platform/engine/agent-eval/kod/*", ".ai/platform/services/pve-op/kod/*", ".ai/platform/engine/claude-gate/kod/*", ".ai/platform/engine/claude-code/kod/*", ".ai/platform/engine/codex/kod/*", ".ai/platform/engine/orca/kod/*", ".ai/platform/engine/bramka/kod/*", ".ai/platform/engine/zapora-agentow/kod/*", ".ai/platform/engine/merge-guard-rundy/kod/*",
+      "exclude": [".ai/okf/*", ".ai/okf-format.md", ".ai/index.md", ".ai/infra/*", ".ai/platform/*", ".ai/domains/*", ".ai/modules/*"], "exclude_keep": [".ai/okf/policies/*", ".ai/okf/decisions/*", ".ai/platform/policies/*", ".ai/platform/decisions/*",
+        ".ai/infra/policies/*", ".ai/infra/decisions/*", ".ai/infra/*/policies/*", ".ai/infra/*/decisions/*", ".ai/platform/*/policies/*", ".ai/platform/*/decisions/*", ".ai/domains/policies/*", ".ai/domains/decisions/*", ".ai/domains/*/policies/*", ".ai/domains/*/decisions/*", ".ai/modules/policies/*", ".ai/modules/decisions/*", ".ai/modules/*/policies/*", ".ai/modules/*/decisions/*",
+        ".ai/modules/pve-op/kod/*", ".ai/platform/services/pve-op/kod/*", ".ai/modules/claude-gate/kod/*", ".ai/modules/claude-code/kod/*", ".ai/modules/codex/kod/*", ".ai/modules/orca/kod/*", ".ai/modules/bramka/kod/*", ".ai/modules/zapora-agentow/kod/*", ".ai/modules/merge-guard-rundy/kod/*", ".ai/platform/engine/agent-eval/kod/*", ".ai/platform/services/pve-op/kod/*", ".ai/platform/engine/claude-gate/kod/*", ".ai/platform/engine/claude-code/kod/*", ".ai/platform/engine/codex/kod/*", ".ai/platform/engine/orca/kod/*", ".ai/platform/engine/bramka/kod/*", ".ai/platform/engine/zapora-agentow/kod/*", ".ai/platform/engine/merge-guard-rundy/kod/*",
         ".ai/platform/engine/jev/kod/*",
         ".ai/modules/vaultwarden/kod/*", ".ai/modules/iphone-kopia/kod/*",
         ".ai/platform/services/vaultwarden/kod/*", ".ai/platform/engine/checks/kod/*", ".ai/platform/engine/pr-flow/kod/*", ".ai/platform/engine/handoff/kod/*", ".ai/platform/engine/ledger/kod/*", ".ai/platform/engine/langfuse/kod/*", ".ai/platform/engine/merge-guard/kod/merge_guard/*", ".ai/platform/engine/merge-guard/kod/test_merge_guard*.py", ".ai/platform/engine/tokens/kod/pojemnosc", ".ai/platform/engine/tokens/kod/test_pojemnosc.py", ".ai/platform/engine/tokens/kod/handoff-cost", ".ai/platform/engine/tokens/kod/test_handoff_cost.py", ".ai/infra/compute/claude/kod/node-update", ".ai/infra/compute/claude/kod/test_node_update.py", ".ai/infra/compute/docker/kod/instaluj-docker-apt.sh"],
