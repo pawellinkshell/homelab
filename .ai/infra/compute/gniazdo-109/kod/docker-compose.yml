@@ -1,4 +1,4 @@
-# Docker socket of CT 109 (HOM-2144): the only stack of this CT that mounts /var/run/docker.sock for others.
+# Docker socket of CT 109 (HOM-2144): mounts /var/run/docker.sock for others; until HOM-2175 `homepage` and `wud-krytyczne` do too.
 # One read-only proxy (POST off) and one internal network per client, so clients never see each other and
 # /containers/<id>/json (Env with secrets) stays off the LAN. CT 109: /opt/gniazdo-109. Docs: README.md.
 services:

@@ -1,6 +1,6 @@
 # `gniazdo-101` — gniazdo Dockera CT 101
 
-Stos platformy w CT 101 `docker` (`192.168.51.12`), katalog `/opt/gniazdo-101` ([HOM-2144](https://linear.app/pawel-linkshell-homelab/issue/HOM-2144)). Tylko on montuje `/var/run/docker.sock` dla innych kontenerów tego CT. Każdy klient ma osobny pośrednik tylko do odczytu (`POST=0`) i osobną sieć, więc klienci nie widzą siebie nawzajem ani cudzych uprawnień.
+Stos platformy w CT 101 `docker` (`192.168.51.12`), katalog `/opt/gniazdo-101` ([HOM-2144](https://linear.app/pawel-linkshell-homelab/issue/HOM-2144)). Docelowo tylko on montuje `/var/run/docker.sock` dla innych kontenerów tego CT; do przejścia klientów (HOM-2160) robi to też `metryki`. Każdy klient ma osobny pośrednik tylko do odczytu (`POST=0`) i osobną sieć, więc klienci nie widzą siebie nawzajem ani cudzych uprawnień.
 
 | Usługa | Uprawnienia | Sieć | Klient |
 |---|---|---|---|
@@ -39,7 +39,7 @@ Kolejność między CT: 110, potem 109, potem 101. Polecenia `ssh pve-op` urucha
 
    `grep` ma wypisać `1`. Inny wynik: nie wdrażaj, bo bez `KEY` agent restartuje się w pętli.
 4. `ssh pve-op app-deploy gniazdo-101`.
-5. Scal PR z kroku 2 i wdróż: `ssh pve-op app-deploy metryki`. Potem usuń stare kontenery: `ssh pve-op app-remove-orphan metryki metryki-proxy` i `ssh pve-op app-remove-orphan metryki docker-socket-proxy`.
+5. Scal PR z kroku 2 i wdróż: `ssh pve-op app-deploy metryki`. Potem usuń stare kontenery: `ssh pve-op app-remove-orphan metryki metryki-proxy` i `ssh pve-op app-remove-orphan metryki docker-socket-proxy`. Ten sam PR usuwa wpis `gniazdo-101` z `wylaczone` w `.ai/platform/services/smoke/kod/smoke.json` (do tej chwili testy stosu dają ⏭️), więc po scaleniu także `ssh pve-op deploy smoke`.
 6. Sprawdź: w Beszelu CT 101 jest zielony; WUD (`:8190`) ma listę kontenerów; `http://192.168.51.12:8180/zdrowie` odpowiada 200.
 7. **Właściciel**, na `pve`, najwcześniej dzień po udanym sprawdzeniu (po 24 h `app-rollback` i tak nie działa):
 

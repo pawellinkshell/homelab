@@ -1,6 +1,6 @@
 # `gniazdo-109` — gniazdo Dockera CT 109
 
-Stos platformy w CT 109 `krytyczne` (`192.168.51.26`), katalog `/opt/gniazdo-109` ([HOM-2144](https://linear.app/pawel-linkshell-homelab/issue/HOM-2144)). Tylko on montuje `/var/run/docker.sock` dla innych kontenerów tego CT. Każdy klient ma osobny pośrednik tylko do odczytu (`POST=0`) i osobną sieć, więc klienci nie widzą siebie nawzajem ani cudzych uprawnień.
+Stos platformy w CT 109 `krytyczne` (`192.168.51.26`), katalog `/opt/gniazdo-109` ([HOM-2144](https://linear.app/pawel-linkshell-homelab/issue/HOM-2144)). Docelowo tylko on montuje `/var/run/docker.sock` dla innych kontenerów tego CT; do przejścia klientów (HOM-2175) robią to też `homepage` i `wud-krytyczne`. Każdy klient ma osobny pośrednik tylko do odczytu (`POST=0`) i osobną sieć, więc klienci nie widzą siebie nawzajem ani cudzych uprawnień.
 
 | Usługa | Uprawnienia | Sieć | Klient |
 |---|---|---|---|
@@ -36,7 +36,7 @@ Kolejność między CT: 110, potem 109, potem 101. Polecenia `ssh pve-op` urucha
 
    `grep` ma wypisać `1`. Inny wynik: nie wdrażaj, bo bez `KEY` agent restartuje się w pętli.
 3. `ssh pve-op app-deploy gniazdo-109`. Stary agent działa dalej obok nowego.
-4. Scal PR klientów CT 109 (`homepage`, `wud-krytyczne`) i wdróż oba stosy: `ssh pve-op app-deploy wud-krytyczne`, `ssh pve-op app-deploy homepage`.
+4. Scal PR klientów CT 109 (`homepage`, `wud-krytyczne`) i wdróż oba stosy: `ssh pve-op app-deploy wud-krytyczne`, `ssh pve-op app-deploy homepage`. Ten sam PR usuwa wpis `gniazdo-109` z `wylaczone` w `.ai/platform/services/smoke/kod/smoke.json` (do tej chwili testy stosu dają ⏭️), więc po kroku 5 także `ssh pve-op deploy smoke`.
 5. Od razu potem usuń stare kontenery: `ssh pve-op app-remove-orphan homepage beszel-agent`, `… homepage beszel-proxy`, `… wud-krytyczne docker-socket-proxy`. Do tej chwili nazwa `beszel-agent` wskazuje hubowi oba agenty.
 6. Sprawdź: w Beszelu CT 109 jest zielony i pokazuje kontenery; WUD ma listę kontenerów (kafelek „Aktualizacje”).
 7. **Właściciel**, na `pve`, najwcześniej dzień po udanym sprawdzeniu (po 24 h `app-rollback` i tak nie działa):
