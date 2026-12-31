@@ -259,6 +259,35 @@ class UnitTest(unittest.TestCase):
         self.assertEqual(am.classify(".ai/modules/firefly/kod/policies/x"), "B")
         self.assertEqual(am.classify(".ai/domains/platform/policies.md"), "A")
 
+    def test_a_file_named_policies_or_decisions_is_class_c(self):
+        # HOM-2181: a file or symlink in place of the folder; the class comes from the path alone, so one case covers both
+        owners = [l for l in (REPO / ".github/CODEOWNERS").read_text().splitlines() if l.startswith("/")]
+        for home in (".ai/okf", ".ai/infra", ".ai/infra/nodes", ".ai/infra/nodes/x",
+                     ".ai/platform", ".ai/platform/engine", ".ai/platform/engine/x",
+                     ".ai/domains", ".ai/domains/platform", ".ai/modules", ".ai/modules/x"):
+            for kind in ("policies", "decisions"):
+                p = "%s/%s" % (home, kind)
+                with self.subTest(p):
+                    self.assertEqual(am.classify(p), "C")
+                    self.assertEqual(am.file_reasons([mod(p, "added")]), ["class C (owner only): " + p])
+                    self.assertTrue(any(am.matches(l.split()[0], p) for l in owners))
+
+    def test_a_file_in_place_of_a_domain_goes_to_the_owner(self):
+        # HOM-2166: like .ai/modules/<x> and its kod (HOM-1145)
+        for p in (".ai/domains/papers-and-money", ".ai/domains/papers-and-money/kod", ".ai/domains/new",
+                  ".ai/domains/new/kod", ".ai/domains/_spiecie"):
+            with self.subTest(p):
+                self.assertIsNone(am.classify(p))
+                self.assertTrue(am.file_reasons([mod(p, "added")]))
+        for p in (".ai/domains/README.md", ".ai/domains/wiring.yaml", ".ai/domains/papers-and-money/card.md",
+                  ".ai/domains/papers-and-money/domena.yaml", ".ai/domains/papers-and-money/wiring.yaml",
+                  ".ai/domains/papers-and-money/agent/agent.yaml"):
+            with self.subTest(p):
+                self.assertEqual(am.classify(p), "A")
+        for p in (".ai/domains/papers-and-money/kod/x", ".ai/domains/_spiecie/homepage/x"):
+            with self.subTest(p):
+                self.assertEqual(am.classify(p), "B")
+
     def test_module_code_keeps_deploy_class(self):
         # HOM-1117 T8.0a (D12): .ai/modules/<x>/kod/ is the new home of deploy/<x>/ and keeps its class
         names = kod_units() + ["nowy-stos"]
