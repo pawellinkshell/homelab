@@ -168,6 +168,7 @@ OUT_LIMIT = 3500
 JEV_CONTEXT = "jev/informacje-o-wydaniu"  # commit status Renovate's automerge waits for
 AUTOMERGE_LABEL = "automerge"             # renovate.json adds it to the automerge rule
 CI_NAME = "Sprawdzenia PR"                 # .github/workflows/pr-checks.yml
+CI_CHECKOUT = "Pobierz repozytorium"       # its first step skipped after a title or body edit
 JEV_KEY = os.path.expanduser(os.environ.get("JEV_KEY_FILE", "~/.config/homelab/openrouter-jev"))
 JEV_PROG_FALLBACK = 0.5                   # only for messages when notatki.py cannot load
 DO_WDROZENIA, WDROZONE, WYCOFANE = "do-wdrożenia", "wdrożone", "wycofane"  # PR labels (HOM-582)
@@ -508,16 +509,24 @@ def jev_pass(state, dry, ocena=None):
 JEV_ASK_MARKER = "agent-key: renowacja-jev:"
 
 
+def full_ci(run):
+    """False for a run after a title or body edit: pr-checks.yml then skips the checkout and all code steps."""
+    return not any(x["name"] == CI_CHECKOUT and x["conclusion"] == "skipped" for j in
+                   gh(f"repos/{REPO}/actions/runs/{run['id']}/jobs")["jobs"] for x in j["steps"])
+
+
 def ci_state(sha):
-    """„CI …” of the head commit for the ask; None while it runs."""
-    runs = [x for x in gh(f"repos/{REPO}/actions/runs?head_sha={sha}&per_page=100")["workflow_runs"]
-            if x["name"] == CI_NAME]
-    if not runs:  # e.g. a merge conflict: GitHub starts no pull_request workflow
-        return "CI nie ruszyło"
-    run = max(runs, key=lambda x: x["run_number"])
-    if run["status"] != "completed":
+    """„CI …” of the head commit for the ask; None while any run goes on. Green = the newest run and
+    the newest run with the full checks are both green."""
+    runs = sorted((x for x in gh(f"repos/{REPO}/actions/runs?head_sha={sha}&per_page=100")["workflow_runs"]
+                   if x["name"] == CI_NAME and x["conclusion"] != "cancelled"),
+                  key=lambda x: x["run_number"], reverse=True)
+    if any(x["status"] != "completed" for x in runs):
         return None
-    return "CI zielone" if run["conclusion"] == "success" else "CI czerwone"
+    full = next(filter(full_ci, runs), None)
+    if not full:  # e.g. a merge conflict: GitHub starts no pull_request workflow
+        return "CI nie ruszyło"
+    return "CI zielone" if runs[0]["conclusion"] == full["conclusion"] == "success" else "CI czerwone"
 
 
 def jev_ask(p, dry):
