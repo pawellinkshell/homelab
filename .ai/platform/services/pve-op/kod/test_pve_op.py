@@ -864,6 +864,138 @@ class GateDecisions(MainBase):
         self.assertFalse(plan("gate-decisions --since 2026-11-09T10:00:00Z")["mutating"])
 
 
+class KernelErrors(MainBase):
+    """HOM-2247: kernel-errors --since reads kernel/NVMe errors from the journal and the trace on the USB disk."""
+
+    def setUp(self):
+        super().setUp()
+        self.trace = os.path.join(self.tmp.name, "kernel.log")
+        p = mock.patch.object(po, "KERNEL_TRACE", self.trace)
+        p.start()
+        self.addCleanup(p.stop)
+        self.now = dt.datetime(2026, 11, 9, 12, 0, tzinfo=dt.timezone.utc).astimezone().replace(tzinfo=None)
+        self.journal = b"2026-11-09T09:30:00+0000 pve kernel: veth up\n"
+        self.jrc, self.jerr = 0, b""
+        self.minutes()
+
+    def fake_run(self, argv, timeout, capture=False, env=None, text=True):
+        self.calls.append(argv)
+        return mock.Mock(returncode=self.jrc, stdout=self.journal, stderr=self.jerr)
+
+    def minutes(self, *extra, first=0, last=180, skip=()):
+        """A heartbeat a minute from 09:00Z + first to 09:00Z + last, plus extra lines."""
+        t0 = dt.datetime(2026, 11, 9, 9, 0)
+        rows = [(t0 + dt.timedelta(minutes=i)).strftime("%Y-%m-%dT%H:%M:%SZ # alive")
+                for i in range(first, last + 1) if i not in skip]
+        with open(self.trace, "w") as f:
+            f.write("".join(x + "\n" for x in sorted(rows + list(extra))))
+
+    def ke(self, since="2026-11-09T09:00:00Z"):
+        return self.main("kernel-errors", "--since", since, now=self.now)
+
+    def test_clean_run_says_what_was_read(self):
+        rc, out, err = self.ke()
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("journal: 1 lines, 0 hits", out)
+        self.assertIn("trace: 181 lines, 0 hits, 0 starts, 0 gaps", out)
+        argv = self.calls[0]
+        self.assertIn("_TRANSPORT=kernel", argv)      # not -k: it implies -b and hides the nights before a reboot
+        self.assertIn("@%d" % dt.datetime(2026, 11, 9, 9, tzinfo=dt.timezone.utc).timestamp(), argv)
+        self.assertEqual(self.log()[-1]["mode"], "read")
+
+    def test_hits_from_both_sources_masked_and_only_since(self):
+        self.journal += (b"2026-11-09T09:40:00+0000 pve kernel: nvme nvme0: I/O timeout \xff\x1b[31m\n"
+                         b"2026-11-09T09:41:00+0000 pve kernel: Command line: nvme_core.x=0 tajne\n"
+                         b"2026-11-09T09:42:00+0000 pve kernel: Buffer I/O error 10.1.2.3 fe80::1 aa:bb:cc:dd:ee:ff "
+                         b"/srv/tajne.txt 123e4567-e89b-12d3-a456-426614174000 nqn.2014.tajne at 0000:01:00.0\n")
+        self.minutes("2026-11-09T09:50:00Z 3,1,2,-;pcieport AER: Uncorrectable (Fatal)",
+                     "2026-11-09T09:51:00Z # records lost", "2026-11-09T08:00:00Z 3,1,2,-;nvme stary")
+        rc, out, _ = self.ke()
+        self.assertEqual(rc, 0)                       # hits are a result, not a failure
+        self.assertIn("journal: 4 lines, 2 hits", out)
+        self.assertIn("2 hits, 0 starts", out)
+        for x in ("nvme nvme0: I/O timeout", "AER: Uncorrectable", "# records lost", "0000:01:00.0"):
+            self.assertIn(x, out)
+        for x in ("tajne", "stary", "10.1.2.3", "fe80", "aa:bb", "426614174000", "\x1b"):
+            self.assertNotIn(x, out)
+        self.assertTrue(out.isascii())
+
+    def test_output_is_bounded(self):
+        self.journal = b"".join(b"2026-11-09T09:%02d:00+0000 pve kernel: nvme %d %s\n" % (i, i, b"x" * 900)
+                                for i in range(50))
+        rc, out, _ = self.ke()
+        self.assertEqual(rc, 0)
+        self.assertIn("50 hits", out)
+        self.assertIn("last 20 of 50", out)
+        self.assertNotIn("nvme 29 ", out)
+        self.assertLess(max(map(len, out.splitlines())), 230)
+
+    def test_rotated_trace_gaps_and_starts(self):
+        self.minutes(first=0, last=60)
+        os.replace(self.trace, self.trace + ".1")
+        self.minutes("2026-11-09T10:30:00Z # start", first=90)
+        rc, out, _ = self.ke(since="2026-11-09T08:30:00Z")
+        self.assertEqual(rc, 0)
+        self.assertIn("1 starts, 2 gaps", out)
+        self.assertIn("gap 2026-11-09T08:30:00Z .. 2026-11-09T09:00:00Z (1800 s)", out)
+        self.assertIn("gap 2026-11-09T10:00:00Z .. 2026-11-09T10:30:00Z (1800 s)", out)
+
+    def test_a_source_that_cannot_be_read_is_never_a_clean_result(self):
+        def stale(): self.minutes(last=100)
+        def missing(): os.remove(self.trace)
+        def link():
+            os.replace(self.trace, self.trace + ".x")
+            os.symlink(self.trace + ".x", self.trace)
+        def fifo():
+            os.remove(self.trace)
+            os.mkfifo(self.trace)
+        def bad_rotated(): os.mkdir(self.trace + ".1")
+        def journal_rc(): self.jrc = 1
+        def too_many(): self.journal *= 3
+        for f in (stale, missing, link, fifo, bad_rotated, journal_rc, too_many):
+            with self.subTest(f.__name__), mock.patch.object(po, "KERNEL_MAX_LINES", 3):
+                rc, out, err = self.ke()
+                self.assertEqual(rc, 1, out)
+                self.assertIn("INCOMPLETE", err)
+            for x in ("", ".1", ".x"):                # back to a good state for the next case
+                if os.path.isdir(self.trace + x):
+                    os.rmdir(self.trace + x)
+                elif os.path.lexists(self.trace + x):
+                    os.remove(self.trace + x)
+            self.minutes()
+            self.jrc, self.journal = 0, b"2026-11-09T09:30:00+0000 pve kernel: veth up\n"
+
+    def test_journal_timeout_still_reads_the_trace(self):
+        self.minutes("2026-11-09T09:50:00Z 3,1,2,-;nvme nvme0: fail")
+        with mock.patch.object(po, "run", side_effect=subprocess.TimeoutExpired(["journalctl"], 1)):
+            rc, out, err = self.ke()
+        self.assertEqual(rc, 1)
+        self.assertIn("nvme nvme0: fail", out)
+        self.assertIn("INCOMPLETE", err)
+
+    def test_journal_warning_is_shown(self):
+        self.jerr = b"Journal file /var/log/journal/x is truncated, ignoring file.\n"
+        rc, out, _ = self.ke()
+        self.assertEqual(rc, 0)
+        self.assertIn("is truncated, ignoring file", out)
+
+    def test_only_a_bounded_date_is_accepted(self):
+        for args in ([], ["--since"], ["--since", "1d"], ["--since", "2026-11-09T09:00:00"], ["--lines", "5"],
+                     ["--since", "2026-11-09T09:00:00Z", "--lines", "5"], ["pve"],
+                     ["--since", "2026-11-09T12:00:01Z"], ["--since", "2026-10-09T09:00:00Z"],
+                     ["--since", "2026-13-09T09:00:00Z"]):
+            with self.subTest(args=args):
+                self.assertEqual(self.main("kernel-errors", *args, now=self.now)[0], 2)
+        self.assertEqual(self.calls, [])
+        rc, out, _ = self.main("can-i", "kernel-errors", "--since", "2026-11-09T09:00:00Z", now=self.now)
+        self.assertEqual(rc, 0)
+        self.assertIn("lane 0", out)
+
+    def test_refused_in_the_backup_window(self):
+        rc, _, _ = self.main("kernel-errors", "--since", "2026-11-08T09:00:00Z", now=dt.datetime(2026, 11, 9, 3, 0))
+        self.assertEqual(rc, 3)
+
+
 def manifest(targets, files):
     return {"targets": targets, "files": files}
 
