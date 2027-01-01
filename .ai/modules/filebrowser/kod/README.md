@@ -7,7 +7,7 @@ Od 2026-11-09 działa tu [FileBrowser Quantum](https://github.com/gtsteffaniak/f
 | Pole | Wartość |
 |---|---|
 | Host | CT 101 `docker`, katalog `/opt/filebrowser` |
-| Adres | [http://192.168.51.12:8090](http://192.168.51.12:8090) (tylko LAN); z HTTPS i logowaniem Pocket ID: `https://lab.home:8090` |
+| Adres | [http://192.168.51.12:8090](http://192.168.51.12:8090) (tylko LAN); z HTTPS: `https://lab.home:8090` (logowanie Pocket ID przygotowane, niewdrożone: HOM-319) |
 | Obraz | `gtstef/filebrowser`, kanał stable (`X.Y.Z-stable`) |
 | Pliki | `/mnt/crucial/media` → `/srv` w kontenerze, źródło `media` (`filmy/`, `muzyka/`, `muzyka-do-importu/`) |
 | Import dokumentów | `/mnt/crucial/dokumenty/consume` → `/do-importu`, źródło `do-importu`; Paperless-ngx pobiera pliki i je usuwa, podfoldery stają się tagami ([HOM-106](https://linear.app/pawel-linkshell-homelab/issue/HOM-106), [instrukcja](../../paperless/kod/README.md#dokumenty)) |
@@ -57,7 +57,9 @@ Stary `filebrowser/filebrowser` v2.63 (zarchiwizowany 2026-09-01) zatrzymany. Je
 
 ## Logowanie przez Pocket ID (HOM-231)
 
-Pod adresem **`https://lab.home:8090`** (Caddy w CT 107) można logować się passkeyem przez [Pocket ID](../../pocket-id/kod/README.md) (przycisk OIDC na stronie logowania). Hasło konta `admin` działa dalej: to konto awaryjne (sejf: `File Browser — admin`). Pod `http://192.168.51.12:8090` OIDC nie zadziała (adres powrotu jest tylko pod `lab.home`).
+**Stan: przygotowane w repo, niewdrożone.** Wdrożenie należy do [HOM-319](https://linear.app/pawel-linkshell-homelab/issue/HOM-319). Do tego czasu w CT 101 nie ma `/opt/filebrowser/.env`, działający `data/config.yaml` nie ma bloku `oidc` i logować można się tylko hasłem.
+
+Po wdrożeniu pod adresem **`https://lab.home:8090`** (Caddy w CT 107) będzie można logować się passkeyem przez [Pocket ID](../../pocket-id/kod/README.md) (przycisk OIDC na stronie logowania). Hasło konta `admin` zostaje: to konto awaryjne (sejf: `File Browser — admin`). Pod `http://192.168.51.12:8090` OIDC nie zadziała (adres powrotu jest tylko pod `lab.home`).
 
 | Pole | Wartość |
 |---|---|
