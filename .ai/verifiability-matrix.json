@@ -136,7 +136,7 @@
       "cross": ["pr-review"],
       "review": ["The files come from module_contracts.py --write, not from a hand edit"]
     },
-    {"id": "stack-files", "name": "what app-deploy reads from the repo: manifests, wiring files, pve-op (HOM-2182)", "paths": ["deploy/*/manifest.json", ".ai/*/kod/manifest.json", ".ai/domains/_spiecie/*", ".ai/platform/services/pve-op/kod/*"], "static": ["manifests"], "behavioral": ["stack-names"], "cross": ["pr-review"], "review": []},
+    {"id": "stack-files", "name": "what app-deploy reads from the repo: manifests, wiring files, pve-op (HOM-2182)", "paths": [".ai/*/kod/manifest.json", ".ai/domains/_spiecie/*", ".ai/platform/services/pve-op/kod/*"], "static": ["manifests"], "behavioral": ["stack-names"], "cross": ["pr-review"], "review": []},
     {
       "id": "agent-script",
       "name": "agent script",
