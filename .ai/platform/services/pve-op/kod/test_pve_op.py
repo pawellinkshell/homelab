@@ -994,6 +994,19 @@ class ManifestValidation(unittest.TestCase):
                     with self.assertRaisesRegex(po.Deny, comp):
                         po.validate_manifest(manifest([target], [fe(path)]), "claude", POL, NIGHT)
 
+    def test_no_drop_in_for_many_units(self):
+        """HOM-2248 A2: systemd applies these directories to every unit with that prefix or type, so they
+        would pass by ROOT_FILES and PROTECTED_UNIT. Refused for every component, the owner too."""
+        for name in ("panel-.service", "porty-.service", "merge-.service", "merge-guard-.service",
+                     "pve-.service", "homelab-.timer", "panel-@.service", "panel-@1.2.service",
+                     "service", "timer"):
+            for comp, target in (("claude", "103"), ("merge-guard", "103")):
+                with self.subTest(name=name, comp=comp), self.assertRaises(po.Deny):
+                    po.validate_manifest(manifest([target], [fe(f"/etc/systemd/system/{name}.d/x.conf")]),
+                                         comp, POL, NIGHT)
+        po.validate_manifest(manifest(["103"], [fe("/etc/systemd/system/ct103-x@a-b.service.d/x.conf")]),
+                             "claude", POL, NIGHT)
+
     def test_nothing_else_under_etc_pve(self):
         """HOM-2248 A3: 103.fw is one exact path, not a new allowed directory."""
         for dest in ("/etc/pve/firewall/104.fw", "/etc/pve/firewall/cluster.fw", "/etc/pve/nodes/pve/host.fw",
@@ -1225,12 +1238,17 @@ class DeployBase(unittest.TestCase):
         path = os.path.join(d, sorted(os.listdir(d))[-1], "files.json")
         with open(path) as f:
             record = json.load(f)
-        record["files"][0]["dest"] = "/etc/pve/firewall/103.fw"
-        with open(path, "w") as f:
-            json.dump(record, f)
-        rc, out = self.main("deploy-rollback", "update-report")
-        self.assertEqual(rc, 3, out)
-        self.assertIn("only zapora-agentow", out)
+        for dest, why in (("/etc/pve/firewall/103.fw", "only zapora-agentow"),
+                          ("/etc/systemd/system/panel-3000.service.d/x.conf", "only krytyczne"),
+                          ("/etc/systemd/system/panel-.service.d/x.conf", "every unit with this prefix"),
+                          ("/etc/systemd/system/merge-guard-.service.d/x.conf", "every unit with this prefix")):
+            with self.subTest(dest=dest):
+                record["files"][0]["dest"] = dest
+                with open(path, "w") as f:
+                    json.dump(record, f)
+                rc, out = self.main("deploy-rollback", "update-report")
+                self.assertEqual(rc, 3, out)
+                self.assertIn(why, out)
 
     UR = {"targets": ["pve"], "files": [
         fe("/usr/local/sbin/update-report", src="update-report", mode="0755"),
