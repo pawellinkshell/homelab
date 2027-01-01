@@ -14,10 +14,12 @@ import json
 import os
 import random
 import re
+import subprocess
 import tempfile
 import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
@@ -1036,7 +1038,7 @@ class DeployBase(unittest.TestCase):
         self.sh("git", "init", "-q", "--bare", po.REPO_DIR)
         self.calls, self.ct, self.failing = [], {}, set()
         self.dirs, self.links, self.state = {}, {}, {}
-        self.timeouts = []
+        self.timeouts, self.trees = [], {}
         self.services = ["homepage", "hoststats"]
         self.patches.append(mock.patch.object(po, "SLEEP", lambda s: None))
         self.patches[-1].start()
@@ -1065,9 +1067,22 @@ class DeployBase(unittest.TestCase):
         self.sh("git", "-C", self.src, "add", "-A")
         self.sh("git", "-C", self.src, "commit", "-q", "-m", "x")
 
+    def real_git(self, argv, timeout, capture, env, text):
+        """Real git, but `ls-tree -z <commit> -- <path>` is answered from one real recursive listing
+        of that commit: a commit never changes, and one test asks for hundreds of paths."""
+        if argv[2:4] != ["ls-tree", "-z"] or len(argv) != 7 or argv[6].endswith("/"):
+            return REAL_RUN(argv, timeout, capture, env, text)
+        commit, path = argv[4], argv[6]
+        if commit not in self.trees:
+            r = REAL_RUN([*argv[:3], "-r", "-t", "-z", commit], timeout, capture, env, text)
+            if r.returncode:
+                return r
+            self.trees[commit] = {row.partition("\t")[2]: row + "\0" for row in r.stdout.split("\0") if row}
+        return subprocess.CompletedProcess(argv, 0, self.trees[commit].get(path, ""), "")
+
     def fake_run(self, argv, timeout, capture=False, env=None, text=True):
         if argv[0] == "git":
-            return REAL_RUN(argv, timeout, capture, env, text)
+            return self.real_git(argv, timeout, capture, env, text)
         self.calls.append(argv)
         self.timeouts.append(timeout)
         out, rc = "", 0
@@ -2747,6 +2762,7 @@ class SelfUpdate(DeployBase):
         for name in POL["deploy"]["components"] + POL["apps"]["stacks"]:
             files[f"deploy/{name}/manifest.json"] = repo_manifest(name)
         self.commit(files)
+        layouts = {}
         for moved in ((), ("unattended-upgrades", "homepage")):
             for name in moved:
                 self.sh("git", "-C", self.src, "rm", "-q", f"deploy/{name}/manifest.json")
@@ -2756,9 +2772,15 @@ class SelfUpdate(DeployBase):
                    for n, _, _ in po.SELF_FILES}
             manifests = po.self_manifests(commit, new[f"{KOD}/policy.toml"])
             self.assertEqual(sum(p.startswith(".ai/") for p in manifests), len(moved))
-            with self.subTest(moved=moved), mock.patch.object(po, "run", REAL_RUN):
-                ok, tail = po.self_tests(new, po.blob(commit, f"{KOD}/{po.SELF_TESTS}"),
-                                         manifests, f"{KOD}/{po.SELF_TESTS}")
+            layouts[moved] = (new, po.blob(commit, f"{KOD}/{po.SELF_TESTS}"),
+                              manifests, f"{KOD}/{po.SELF_TESTS}")
+        # both layouts at once; the temp copy is named after the pid, so each thread needs its own
+        with mock.patch.object(po, "run", REAL_RUN), \
+                mock.patch.object(os, "getpid", threading.get_ident), ThreadPoolExecutor(2) as pool:
+            results = {moved: pool.submit(po.self_tests, *args) for moved, args in layouts.items()}
+        for moved, result in results.items():
+            with self.subTest(moved=moved):
+                ok, tail = result.result()
                 self.assertTrue(ok, tail)
                 self.assertIn("skipped=3", tail)
 
@@ -2843,6 +2865,11 @@ class StackDir(DeployBase):
                     symlinks=[(".ai/modules/update-report/kod", "../../../deploy/update-report"),
                               (".ai/modules/smoke", "../../deploy/smoke")])
         commit = po.fetch_main()
+        for path in (".ai/modules/update-report/kod", ".ai/modules/smoke", ".ai/modules/smoke/kod", "deploy/smoke/kod",
+                     ".ai/modules/glances/kod", "deploy/update-report/update-report", "deploy", "none"):
+            argv = ["git", f"--git-dir={po.REPO_DIR}", "ls-tree", "-z", commit, "--", path]
+            self.assertEqual(self.fake_run(argv, 60, True, po.GIT_ENV).stdout,    # the listing answers as git does
+                             REAL_RUN(argv, 60, True, po.GIT_ENV).stdout, path)
         stosy = load_stosy() if os.path.isfile(STOSY) else None
         for name in ("update-report", "glances", "smoke"):
             self.assertEqual(po.stack_dir(commit, name), f"deploy/{name}")
@@ -3513,7 +3540,7 @@ class HaZdania(DeployBase):
 
     def fake_run(self, argv, timeout, capture=False, env=None, text=True):
         if argv[0] == "git":
-            return REAL_RUN(argv, timeout, capture, env, text)
+            return self.real_git(argv, timeout, capture, env, text)
         self.calls.append(argv)
         out, rc = "", 0
         if argv[:4] == ["qm", "guest", "exec", po.HA_VM]:
