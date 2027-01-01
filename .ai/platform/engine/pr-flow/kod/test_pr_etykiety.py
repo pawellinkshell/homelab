@@ -450,6 +450,23 @@ class NeverInstalled(unittest.TestCase):  # HOM-1379
         pr = {"state": "MERGED", "headRefOid": SHA, "labels": [{"name": "do-wdrożenia"}]}
         self.assertEqual(pe.desired(pr, [f(path)], [], []).get("wdrozenie", {"do-wdrożenia"}), set())
 
+    def test_reconcile_drops_the_label_of_units_with_nothing_installed(self):  # HOM-2216 A1
+        e = ".ai/platform/engine/"
+        repo = [e + x for x in ("checks/kod/check_skills.py", "claude-code/kod/zdalne.json",
+                                "linear/kod/archiwum.py", "linear/kod/porzadek", "triaz/kod/triaz")]
+        for p in repo:
+            self.assertTrue((HERE.parents[4] / p).is_file(), p)
+        self.assertEqual(self.run_fake(["do-wdrożenia"], repo, ["--uzgodnij"]), "#7 -do-wdrożenia")
+
+    def test_units_with_a_hand_installed_part_keep_the_label(self):  # HOM-2216 A1
+        e = ".ai/platform/engine/"
+        pr = {"state": "MERGED", "headRefOid": SHA, "labels": [{"name": "do-wdrożenia"}]}
+        for p in ("claude-code/kod/managed-settings.json", "jev/kod/gate.py",
+                  "langfuse/kod/langfuse-czytnik"):
+            self.assertTrue((HERE.parents[4] / e / p).is_file(), p)
+            got = pe.desired(pr, [f(e + "linear/kod/porzadek"), f(e + p)], [], [])
+            self.assertEqual(got.get("wdrozenie", {"do-wdrożenia"}), {"do-wdrożenia"}, p)
+
     def test_hand_copied_file_outside_the_manifest_still_waits(self):  # HOM-2021 A2
         pr = {"state": "MERGED", "headRefOid": SHA, "labels": [{"name": "do-wdrożenia"}]}
         ok = {"components": [{"name": "pr-flow", "state": "ok"}]}
