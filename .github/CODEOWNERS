@@ -40,6 +40,16 @@ AGENTS.md @pawellinkshell
 /.ai/platform/engine/merge-guard-rundy/kod/ @pawellinkshell
 /.ai/orca/host-op/ @pawellinkshell
 /.ai/infra/compute/docker/kod/instaluj-docker-apt.sh @pawellinkshell
+/.ai/*/docker/kod/manifest.json @pawellinkshell
+/.ai/*/*/docker/kod/manifest.json @pawellinkshell
+/.ai/*/docker/kod/ct/porty-sso.service @pawellinkshell
+/.ai/*/*/docker/kod/ct/porty-sso.service @pawellinkshell
+/.ai/infra/compute/krytyczne/kod/manifest.json @pawellinkshell
+/.ai/infra/compute/krytyczne/kod/ct/panel-3000.service @pawellinkshell
+/.ai/infra/compute/krytyczne/kod/ct/panel-3001.service @pawellinkshell
+/.ai/platform/engine/merge-guard/kod/manifest.json @pawellinkshell
+/.ai/platform/engine/merge-guard/kod/merge-guard.service @pawellinkshell
+/.ai/platform/engine/merge-guard/kod/merge-guard-ui.service @pawellinkshell
 /.ai/platform/engine/jev/kod/jev.py @pawellinkshell
 /.ai/platform/engine/jev/kod/gate.py @pawellinkshell
 /.ai/verifiability-matrix.json @pawellinkshell

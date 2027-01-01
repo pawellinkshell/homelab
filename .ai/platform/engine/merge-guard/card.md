@@ -4,7 +4,7 @@ description: Engine part merge-guard - the PR dispatcher and its read-only panel
 domain: agent-factory
 code_refs: [.ai/platform/engine/merge-guard/kod/**]
 docs: [.ai/platform/engine/merge-guard/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-20T20:48:43Z}
+generated: {by: claude-code/homelab, at: 2027-01-01T02:45:35Z}
 stale_after: "2027-03-18"
 ---
 # Engine part: merge-guard (the PR dispatcher)
@@ -13,10 +13,10 @@ Part of [engine](../card.md). Detail stays in cards [merge-guard](../../../okf/m
 
 ## Facts
 - `kod/merge-guard.service` (dispatcher) and `kod/merge-guard-ui.service` (panel, port 8090) run in CT 103 as `claude`; their code is the package `kod/merge_guard`, read through `PYTHONPATH` from the `main-ro` worktree. [`kod/*.service`]
-- The host runs copies in `/etc/systemd/system`, never the repo path; the owner installs them. [`kod/README.md`]
+- The host runs copies in `/etc/systemd/system`, never the repo path; pve-op component `merge-guard` installs them, units and manifest are class C (HOM-2248). [`kod/manifest.json`; `kod/README.md`]
 
 ## Do
-- After a content change of a unit, ask the owner to install it again; a path change alone needs none, unless it changes `PYTHONPATH`. [`kod/README.md`]
+- After the owner merges a unit change, renowacja deploys it; by hand `ssh pve-op deploy merge-guard`. [`kod/README.md`]
 
 ## Don't
 - Never switch the gate off to get a PR through: the one fuse `SHADOW_MODE=all` is the owner's. [card merge-guard]

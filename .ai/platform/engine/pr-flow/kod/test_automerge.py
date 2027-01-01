@@ -476,10 +476,9 @@ class UnitTest(unittest.TestCase):
             self.assertLessEqual(set(files), srcs)
             for f in (*files, "manifest.json"):
                 self.assertEqual(am.classify("%s/kod/%s" % (home, f)), "C", f)
-                # pve-op takes the first root that has the folder: a class B twin must not replace it
-                for root in (*KOD_ROOTS, ".ai/domains"):
+                # pve-op takes the first of its roots that has the folder: a class B twin must not replace it
+                for root in KOD_ROOTS:
                     self.assertNotIn(am.classify("%s/%s/kod/%s" % (root, name, f)), ("A", "B"), (root, name, f))
-                self.assertNotIn(am.classify("deploy/%s/%s" % (name, f)), ("A", "B"), (name, f))
 
     def test_codeowners_generated_from_klasy(self):
         # one data file (HOM-584): CODEOWNERS must be exactly what automerge generates

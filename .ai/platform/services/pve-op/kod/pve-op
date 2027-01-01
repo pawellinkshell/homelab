@@ -272,6 +272,12 @@ GIT_ENV = {**CHILD_ENV, "HOME": "/var/lib/pve-op", "GIT_CONFIG_NOSYSTEM": "1",
 DEPLOY_DENY_COMPONENTS = {"pve-op", "claude-gate"}       # the gate (tier 3); pve-op: self-update
 DEST_PREFIXES = ("/usr/local/sbin/", "/usr/local/bin/", "/usr/local/lib/",
                  "/etc/systemd/system/", "/etc/caddy/", "/etc/apt/apt.conf.d/")
+# HOM-2248: a file whose approval is the owner's class C merge. Only this component may install it,
+# so a class B manifest cannot; a path outside DEST_PREFIXES is allowed only when it is listed here.
+ROOT_FILES = {"merge-guard.service": "merge-guard", "merge-guard-ui.service": "merge-guard",
+              "porty-sso.service": "docker",
+              "panel-3000.service": "krytyczne", "panel-3001.service": "krytyczne",
+              "/etc/pve/firewall/103.fw": "zapora-agentow"}   # a unit name covers its drop-ins too
 DEST_DENY = re.compile(r".*(pve-op|claude-gate|sudoers|authorized_keys|\.ssh|python|jev-gate|"
                        r"\.wants/|\.requires/|orca-auth\.env).*")
 COMPONENT = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
@@ -696,11 +702,14 @@ def unit_of_dest(dest):
     return None
 
 
-def check_dest(dest):
+def check_dest(dest, comp):
     if not isinstance(dest, str) or not DEST.fullmatch(dest) or ".." in dest:
         raise Deny(f"dest not allowed: {str(dest)[:80]!r}")
-    if not dest.startswith(DEST_PREFIXES) or DEST_DENY.fullmatch(dest):
+    if not (dest.startswith(DEST_PREFIXES) or dest in ROOT_FILES) or DEST_DENY.fullmatch(dest):
         raise Deny(f"dest outside the allowed directories or on the deny list: {dest}")
+    owner = ROOT_FILES.get(unit_of_dest(dest) or dest, comp)
+    if owner != comp:
+        raise Deny(f"{dest}: only {owner} may install it (deny list)")
     if dest.startswith(SYSTEMD_DIR):
         unit = unit_of_dest(dest)
         if unit is None or not UNIT.fullmatch(unit):
@@ -754,7 +763,7 @@ def validate_manifest(m, comp, pol, now=None):
         src, dest, mode = f["src"], f["dest"], f["mode"]
         if not isinstance(src, str) or not SRC.fullmatch(src) or ".." in src:
             raise Deny(f"src not allowed: {str(src)[:80]!r}")
-        check_dest(dest)
+        check_dest(dest, comp)
         if dest in dests:
             raise Deny(f"dest twice: {dest}")
         dests.add(dest)
@@ -1146,7 +1155,8 @@ def write_file(t, dest, data, mode, owner="0"):
         try:
             with os.fdopen(fd, "wb") as fh:
                 fh.write(data)
-                if os.geteuid() == 0:
+                # pmxcfs owns its files itself (root:www-data) and answers chown with EPERM
+                if os.geteuid() == 0 and not dest.startswith("/etc/pve/"):
                     os.fchown(fh.fileno(), 0, 0)
                 os.fchmod(fh.fileno(), int(mode, 8))
                 fh.flush()
@@ -1325,7 +1335,7 @@ def deploy_rollback(p, pol, now, entry, mode):
     print(f"{comp}: rolling back deploy {stamp}")
     for f in files:
         t, dest = f["target"], f.get("dest")
-        check_dest(dest)
+        check_dest(dest, comp)
         if not f.get("new") and not MODE.fullmatch(str(f.get("mode"))):
             raise Deny(f"rollback record: bad mode for {dest}")
         cur = read_current(t, dest)[0]

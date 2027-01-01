@@ -2,7 +2,7 @@
 
 Agenci AI (CT 103 `claude`, CT 104 `orca`) czytają aplikacje przez [bramkę podglądu](../../bramka/kod/README.md#bramka-podglądu-dla-agentów). Bez zapory mogą ją ominąć, bo porty aplikacji w LAN są otwarte (Immich `:2283`, Paperless `:8000`, PVE `:8006`, Home Assistant). Te pliki to reguły zapory Proxmoxa dla ruchu **wychodzącego** z obu kontenerów do LAN. Internet zostaje otwarty (Claude, GitHub, Linear, OpenRouter), ruch przychodzący też.
 
-Zadanie: [HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247). Reguły włącza właściciel na `pve`; agent ich nie włącza, bo błąd odciąłby działające sesje agentów.
+Zadanie: [HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247). Zaporę włączył właściciel na `pve`. Zmianę `103.fw` zatwierdza właściciel scaleniem PR (klasa C), a instaluje ją `pve-op` ([HOM-2248](https://linear.app/pawel-linkshell-homelab/issue/HOM-2248)); `104.fw`, `cluster.fw` i `host.fw` wgrywa tylko właściciel, bo błąd w nich odciąłby też CT 104, z której cofa się zmianę.
 
 ## Pliki
 
@@ -126,4 +126,15 @@ Całkiem: dodatkowo `sed -i 's/^enable: 1/enable: 0/' /etc/pve/firewall/cluster.
 
 ## Zmiana reguł
 
-Zmiana w tym katalogu przez PR, potem właściciel kopiuje plik jak w krokach 0 i 2 (wystarczy `S=…`, `G=…`, `g()`, `put()` i `put .ai/platform/engine/zapora-agentow/kod/103.fw /etc/pve/firewall/103.fw`). `.ai/platform/services/smoke/kod/test_zapora.py` pilnuje, żeby `zapora.py` i pliki reguł mówiły to samo.
+`103.fw`: PR klasy C, po scaleniu przez właściciela agent **z CT 104** (ma osobne reguły, więc błąd w `103.fw` nie odbiera mu drogi powrotu):
+
+```bash
+ssh pve-op deploy-diff zapora-agentow
+ssh pve-op deploy zapora-agentow
+```
+
+Po 15 s (`pve-firewall` sam czyta plik co ok. 10 s) w CT 103 `python3 .ai/platform/services/smoke/kod/zapora.py`. Każde ❌ albo brak połączenia z CT 103: od razu `ssh pve-op deploy-rollback zapora-agentow` z CT 104. `renowacja` nie wdraża tego sama, a `deploy` nie działa w oknie kopii 01:55–04:47.
+
+`104.fw`, `cluster.fw`, `host.fw`: po scaleniu właściciel kopiuje plik jak w krokach 0 i 2 (wystarczy `S=…`, `G=…`, `g()`, `put()` i `put .ai/platform/engine/zapora-agentow/kod/104.fw /etc/pve/firewall/104.fw`).
+
+ `.ai/platform/services/smoke/kod/test_zapora.py` pilnuje, żeby `zapora.py` i pliki reguł mówiły to samo.
