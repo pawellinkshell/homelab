@@ -19,7 +19,7 @@ tools:
     - ssh pve-op status 105 actions.runner.pawellinkshell-homelab.gh-runner.service
     - ssh pve-op restart 105 actions.runner.pawellinkshell-homelab.gh-runner.service
     - ssh pve-op apt-upgrade 105
-write_paths: [.ai/platform/engine/gh-runner/kod/**, .ai/platform/engine/gh-runner/card.md, .ai/platform/engine/gh-runner/generated.md]
+write_paths: [.ai/platform/engine/gh-runner/kod/**, .ai/platform/engine/gh-runner/card.md, .ai/platform/engine/gh-runner/generated.md, .ai/platform/engine/merge-guard/kod/**, .ai/platform/engine/higiena/kod/**, .ai/platform/engine/ledger/kod/**]
 never:
   - open the runner firewall to the LAN or tailnet
   - edit .github/workflows (owner)
