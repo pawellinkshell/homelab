@@ -1025,6 +1025,17 @@ exports: [archive/api]
         self.assertEqual(json.loads((out / "robot/katalog.json").read_text(encoding="utf-8")), {"jobs": [
             {"unit": "modules/archive", "offer": "nightly", "command": "archive-check --all", "schedule": "daily 06:40"}]})
 
+    def test_job_offer_may_be_persistent_and_delayed(self):
+        """HOM-2238 A1: both keys reach the catalogue; without them the row stays as it was (test above)."""
+        timed = ("ARCHIVE", 'schedule: "daily 06:40"', 'schedule: "daily 06:40", persistent: true, delay: 120')
+        d = self.repo([timed])
+        self.assertEqual(mc.check(d, write=True), [])
+        self.assertEqual(json.loads(Path(d, mc.WIRED, "robot/katalog.json").read_text(encoding="utf-8")), {"jobs": [
+            {"unit": "modules/archive", "offer": "nightly", "command": "archive-check --all",
+             "schedule": "daily 06:40", "persistent": True, "delay": 120}]})
+        self.refused("provides[5]", ("ARCHIVE", timed[1], 'schedule: "daily 06:40", persistent: "yes"'))
+        self.refused("provides[5]", ("ARCHIVE", timed[1], 'schedule: "daily 06:40", delay: 2min'))
+
     def test_a3_a_file_nobody_generates_is_reported_and_removed(self):
         d = self.repo()
         mc.check(d, write=True)
