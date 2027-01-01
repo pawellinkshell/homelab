@@ -282,7 +282,7 @@ def kernel_errors(since, now, entry):
     def report(name, lines, extra=""):
         lines = [x for x in lines if "Command line:" not in x]
         hits = [x for x in lines if KERNEL_HIT.search(x)]
-        print(f"{name}: {len(lines)} lines, {len(hits)} hits{extra}")
+        print(f"{name}: read ok, {len(lines)} lines, {len(hits)} hits{extra}")
         if lines:
             print(f"  first {kernel_clean(lines[0].split(' ')[0])}, last {kernel_clean(lines[-1].split(' ')[0])}")
         if len(hits) > KERNEL_SHOW:
@@ -310,6 +310,8 @@ def kernel_errors(since, now, entry):
             bad.append("trace: no line for over %d s, is slad-kernela.service running?" % KERNEL_GAP)
     except OSError as e:
         bad.append(f"trace: {e}")
+    for x in bad:
+        print("read FAILED, " + kernel_clean(x))
     if bad:
         return finish(entry, 1, "INCOMPLETE, not a clean result: " + "; ".join(bad), decision="executed")
     return finish(entry, 0, "ok")

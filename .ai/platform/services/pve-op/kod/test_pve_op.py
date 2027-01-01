@@ -896,8 +896,8 @@ class KernelErrors(MainBase):
     def test_clean_run_says_what_was_read(self):
         rc, out, err = self.ke()
         self.assertEqual((rc, err), (0, ""))
-        self.assertIn("journal: 1 lines, 0 hits", out)
-        self.assertIn("trace: 181 lines, 0 hits, 0 starts, 0 gaps", out)
+        self.assertIn("journal: read ok, 1 lines, 0 hits", out)
+        self.assertIn("trace: read ok, 181 lines, 0 hits, 0 starts, 0 gaps", out)
         argv = self.calls[0]
         self.assertIn("_TRANSPORT=kernel", argv)      # not -k: it implies -b and hides the nights before a reboot
         self.assertIn("@%d" % dt.datetime(2026, 11, 9, 9, tzinfo=dt.timezone.utc).timestamp(), argv)
@@ -912,7 +912,7 @@ class KernelErrors(MainBase):
                      "2026-11-09T09:51:00Z # records lost", "2026-11-09T08:00:00Z 3,1,2,-;nvme stary")
         rc, out, _ = self.ke()
         self.assertEqual(rc, 0)                       # hits are a result, not a failure
-        self.assertIn("journal: 3 lines, 2 hits", out)
+        self.assertIn("journal: read ok, 3 lines, 2 hits", out)
         self.assertIn("2 hits, 0 starts", out)
         self.assertIn("first 2026-11-09T09:00:00Z, last 2026-11-09T12:00:00Z\n", out)
         for x in ("nvme nvme0: I/O timeout", "AER: Uncorrectable", "# records lost", "0000:01:00.0"):
@@ -959,6 +959,7 @@ class KernelErrors(MainBase):
                 rc, out, err = self.ke()
                 self.assertEqual(rc, 1, out)
                 self.assertIn("INCOMPLETE", err)
+                self.assertIn("read FAILED", out)
             for x in ("", ".1", ".x"):                # back to a good state for the next case
                 if os.path.isdir(self.trace + x):
                     os.rmdir(self.trace + x)
