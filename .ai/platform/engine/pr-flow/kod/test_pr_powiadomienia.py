@@ -144,6 +144,34 @@ class Autofix(unittest.TestCase):
         hb = {"hom-5": {"ts": NOW}}
         self.assertEqual([p["number"] for p in pp.autofix_candidates(st, prs, MAIN, hb, NOW)], [1])
 
+    def test_hold_is_not_merged_but_still_noticed(self):
+        # HOM-2207 A1: a conflicting PR labelled `hold` gets no auto-merge; its conflict notice stays
+        p = dict(pr(7, "CONFLICTING"), labels=[{"name": "klasa:B"}, {"name": "hold"}])
+        self.assertEqual(pp.autofix_candidates({}, [p], MAIN, {}, NOW), [])
+        items = pp.pending({"merged": []}, [], [p], [], MAIN, {}, {}, NOW)
+        self.assertEqual([i["key"] for i in items], ["konflikt:7:" + MAIN])
+        self.assertIn("hold", items[0]["message"])
+        self.assertNotIn("ponowienie", items[0]["message"])
+        other = dict(p, labels=[{"name": "klasa:B"}])
+        self.assertEqual(pp.autofix_candidates({}, [other], MAIN, {}, NOW), [other])
+
+    def test_main_asks_github_for_labels(self):
+        # HOM-2207 A1: without `labels` in the query the hold check would never see the label
+        asked = []
+
+        def fake(args):
+            asked.append(args)
+            if "open" in args:
+                raise RuntimeError("stop after the open PR list")
+            return []
+        fake_git = unittest.mock.Mock(return_value=unittest.mock.Mock(stdout=MAIN + "\tx\n"))
+        with unittest.mock.patch.object(pp, "gh_json", side_effect=fake), \
+                unittest.mock.patch.object(pp, "git", fake_git), \
+                unittest.mock.patch.object(pp, "load_pr_watch", side_effect=RuntimeError), \
+                unittest.mock.patch.object(pp, "log"):
+            self.assertEqual(pp.main(["pr-powiadomienia", "--proba"]), 1)
+        self.assertIn("labels", asked[-1][asked[-1].index("--json") + 1].split(","))
+
 
 def red(sha, rid=11):
     return dict(run(sha, "failure"), databaseId=rid)

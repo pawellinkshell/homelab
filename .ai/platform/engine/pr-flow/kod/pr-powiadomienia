@@ -10,6 +10,7 @@
    one deterministic `git merge origin/main` per main SHA in a temporary worktree (no Claude),
    with the `okf` merge driver (newer `generated:` line in OKF cards wins, not one >5 min in the future), then `run_checks.py`,
    then a plain push. Only when that fails does the scan hand the PR off.
+   A PR labelled `hold` gets neither (HOM-2207), only the conflict notice.
 2. Sends iPhone notifications through a Home Assistant webhook (URL only in a secret file):
    - a merged PR: once per PR (Renovate merges skipped: renowacja reports those, HOM-213);
    - a PR fixed automatically: once per main SHA;
@@ -196,6 +197,11 @@ def live(heartbeats, branch, now):
     return now - (heartbeats.get(branch) or {}).get("ts", 0) < LIVE_MIN * 60
 
 
+def held(pr):
+    """Label `hold`: someone works on the PR, maybe on a host without a heartbeat here (HOM-2207)."""
+    return any(l.get("name") == "hold" for l in pr.get("labels") or [])
+
+
 def conflict_note(pr, watch_state, heartbeats, now):
     if author(pr) in SKIP_AUTHORS:
         return "Renovate przebuduje PR sam."
@@ -204,6 +210,8 @@ def conflict_note(pr, watch_state, heartbeats, now):
     t = (watch_state.get("handoffs") or {}).get(str(pr["number"])) or {}
     if t.get("main") == watch_state.get("main") and t.get("ok"):
         return "Uruchomiono sesję naprawy (sonnet, conflict)."
+    if held(pr):
+        return "Etykieta hold: automat go nie rusza, konflikt rozwiązuje sesja tego PR-a."
     if not re.search(r"HOM-\d+", pr.get("title", "")):
         return "Brak HOM-xx w tytule: sesja naprawy nie ruszy sama."
     return "Sesja naprawy jeszcze nie ruszyła (ponowienie za 15 min)."
@@ -688,11 +696,11 @@ def git(args, cwd=REPO, timeout=120):
 
 
 def autofix_candidates(state, open_prs, main, heartbeats, now):
-    """CONFLICTING non-Renovate PRs with no live session, not tried yet for this main."""
+    """CONFLICTING non-Renovate PRs without `hold` or a live session, not tried yet for this main."""
     tried = state.get("autofix") or {}
     return [p for p in open_prs
             if p.get("mergeable") == "CONFLICTING" and main and author(p) not in SKIP_AUTHORS
-            and not live(heartbeats, p["headRefName"], now)
+            and not held(p) and not live(heartbeats, p["headRefName"], now)
             and (tried.get(str(p["number"])) or {}).get("main") != main]
 
 
@@ -916,7 +924,7 @@ def main(argv):
         merged = gh_json(["pr", "list", "--state", "merged", "--limit", str(MERGED_LIMIT),
                           "--json", "number,title,author,url,body,headRefOid,mergedAt,mergedBy"])
         open_prs = gh_json(["pr", "list", "--state", "open", "--limit", "50", "--json",
-                            "number,title,body,headRefName,headRefOid,mergeable,author,isDraft,url"])
+                            "number,title,body,headRefName,headRefOid,mergeable,author,isDraft,url,labels"])
         runs = gh_json(["run", "list", "--limit", "100", "--json",
                         "databaseId,headSha,status,conclusion,createdAt"])
     except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired) as e:
