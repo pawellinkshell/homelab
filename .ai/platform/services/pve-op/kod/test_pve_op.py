@@ -912,8 +912,9 @@ class KernelErrors(MainBase):
                      "2026-11-09T09:51:00Z # records lost", "2026-11-09T08:00:00Z 3,1,2,-;nvme stary")
         rc, out, _ = self.ke()
         self.assertEqual(rc, 0)                       # hits are a result, not a failure
-        self.assertIn("journal: 4 lines, 2 hits", out)
+        self.assertIn("journal: 3 lines, 2 hits", out)
         self.assertIn("2 hits, 0 starts", out)
+        self.assertIn("first 2026-11-09T09:00:00Z, last 2026-11-09T12:00:00Z\n", out)
         for x in ("nvme nvme0: I/O timeout", "AER: Uncorrectable", "# records lost", "0000:01:00.0"):
             self.assertIn(x, out)
         for x in ("tajne", "stary", "10.1.2.3", "fe80", "aa:bb", "426614174000", "\x1b"):
@@ -954,6 +955,7 @@ class KernelErrors(MainBase):
         def too_many(): self.journal *= 3
         for f in (stale, missing, link, fifo, bad_rotated, journal_rc, too_many):
             with self.subTest(f.__name__), mock.patch.object(po, "KERNEL_MAX_LINES", 3):
+                f()
                 rc, out, err = self.ke()
                 self.assertEqual(rc, 1, out)
                 self.assertIn("INCOMPLETE", err)

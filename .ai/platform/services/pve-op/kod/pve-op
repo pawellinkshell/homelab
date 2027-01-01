@@ -284,7 +284,7 @@ def kernel_errors(since, now, entry):
         hits = [x for x in lines if KERNEL_HIT.search(x)]
         print(f"{name}: {len(lines)} lines, {len(hits)} hits{extra}")
         if lines:
-            print(f"  first {kernel_clean(lines[0][:25])}, last {kernel_clean(lines[-1][:25])}")
+            print(f"  first {kernel_clean(lines[0].split(' ')[0])}, last {kernel_clean(lines[-1].split(' ')[0])}")
         if len(hits) > KERNEL_SHOW:
             print(f"  last {KERNEL_SHOW} of {len(hits)} hits:")
         for x in hits[-KERNEL_SHOW:]:
