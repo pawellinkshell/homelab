@@ -50,6 +50,11 @@ AGENTS.md @pawellinkshell
 /.ai/platform/engine/merge-guard/kod/manifest.json @pawellinkshell
 /.ai/platform/engine/merge-guard/kod/merge-guard.service @pawellinkshell
 /.ai/platform/engine/merge-guard/kod/merge-guard-ui.service @pawellinkshell
+/deploy/docker/manifest.json @pawellinkshell
+/deploy/docker/ct/porty-sso.service @pawellinkshell
+/.ai/domains/krytyczne/kod/ @pawellinkshell
+/.ai/domains/merge-guard/kod/ @pawellinkshell
+/.ai/domains/zapora-agentow/kod/ @pawellinkshell
 /.ai/platform/engine/jev/kod/jev.py @pawellinkshell
 /.ai/platform/engine/jev/kod/gate.py @pawellinkshell
 /.ai/verifiability-matrix.json @pawellinkshell
