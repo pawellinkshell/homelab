@@ -976,11 +976,16 @@ class KernelErrors(MainBase):
         self.assertIn("nvme nvme0: fail", out)
         self.assertIn("INCOMPLETE", err)
 
-    def test_journal_warning_is_shown(self):
+    def test_skipped_journal_file_is_a_failed_read(self):
+        """journalctl exits 0 although it ignored a file: its hits are kept, the result is not clean."""
         self.jerr = b"Journal file /var/log/journal/x is truncated, ignoring file.\n"
-        rc, out, _ = self.ke()
-        self.assertEqual(rc, 0)
-        self.assertIn("is truncated, ignoring file", out)
+        rc, out, err = self.ke()
+        self.assertEqual(rc, 1)
+        self.assertNotIn("journal: read ok", out)
+        self.assertRegex(out, r"journal: read partly, \d+ lines, \d+ hits")
+        self.assertRegex(out, "read FAILED, journal: .*is truncated, ignoring file")
+        self.assertIn("INCOMPLETE", err)
+        self.assertNotIn("/var/log", out + err)
 
     def test_only_a_bounded_date_is_accepted(self):
         for args in ([], ["--since"], ["--since", "1d"], ["--since", "2026-11-09T09:00:00"], ["--lines", "5"],
