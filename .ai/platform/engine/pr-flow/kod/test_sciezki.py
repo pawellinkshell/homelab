@@ -39,10 +39,12 @@ UNITS = {
         "kryteria-dowody", "podziel-pr", "pr-etykiety", "pr-review", "pr-utworz", "recenzja-b"),
 }
 SCRIPTS = [d + n for d, names in UNITS.items() for n in names if n]
+# Jobs of several steps.
+CYCLES = (ENGINE + "higiena/kod/cykl", ENGINE + "langfuse/kod/cykl")
 # Readers outside UNITS.
 READERS = (
     ".ai/modules/glos/kod/przejecia.py", ".ai/modules/homeassistant/kod/dom.py",
-    ".ai/modules/wiedza/kod/budowa/zbuduj.py", ENGINE + "higiena/kod/higiena", ENGINE + "higiena/kod/po_scaleniu.py",
+    ENGINE + "okf/kod/zbuduj.py", ENGINE + "higiena/kod/higiena", ENGINE + "higiena/kod/po_scaleniu.py",
     ENGINE + "triage/kod/triage", ENGINE + "pr-flow/kod/nadzorca", ENGINE + "pr-flow/kod/pr-powiadomienia",
     *(ENGINE + "orca/kod/" + n for n in ("silnik.py", "przebieg", "promocja-uwag", "wyzwalacz")),
     *(".claude/hooks/" + n for n in ("limit-guard.py", "macierz-akcji.py", "pr-etykiety.py", "pr-watch.py")))
@@ -302,9 +304,10 @@ class Paths(unittest.TestCase):
             run("git", "add", "-A", cwd=str(self.tree))
 
     def test_ct103_jobs(self):
-        job_file = ROOT / ".ai/infra/compute/claude/kod/ct103-zadanie"
-        jobs = run("bash", str(job_file), "lista").stdout.split()
-        self.assertIn("langfuse", jobs)
+        """The command of every job of a platform unit starts only scripts that exist (SCRIPTS). A module tests its own."""
+        job_file, catalog = ROOT / ".ai/infra/compute/claude/kod/ct103-zadanie", ".ai/domains/_spiecie/claude/katalog.json"
+        jobs = [j for j in json.loads((ROOT / catalog).read_text())["jobs"] if not j["unit"].startswith("modules/")]
+        self.assertIn("higiena", [j["offer"] for j in jobs])
         with tempfile.TemporaryDirectory() as d:
             wt = os.path.join(d, "wt")
             for name in SCRIPTS:
@@ -312,10 +315,11 @@ class Paths(unittest.TestCase):
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text('#!/bin/sh\necho "RUN $0"\n')
                 p.chmod(0o755)
+            for name in (catalog, *CYCLES):
+                Path(wt, name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(ROOT / name, Path(wt, name))
             run("git", "init", "-q", wt)
-            for job in jobs:
-                if job == "modules-weekly":  # module entrypoints: test_ct103_modules_weekly.py
-                    continue
+            for job in (j["offer"] for j in jobs):
                 with self.subTest(job=job):
                     r = run("bash", str(job_file), job, cwd=d, HOME=d, CT103_WORKTREE=wt)
                     ran = {os.path.relpath(os.path.join(wt, line[4:]), wt)
@@ -323,14 +327,21 @@ class Paths(unittest.TestCase):
                     self.assertTrue(ran, r.stderr)
                     self.assertLessEqual(ran, set(SCRIPTS))
 
-    def test_wiedza_budowa(self):
-        with tempfile.TemporaryDirectory() as d:
-            Path(d, "ssh").write_text("#!/bin/sh\ncat >/dev/null\n")
-            Path(d, "ssh").chmod(0o755)
-            r = run("bash", str(ROOT / ".ai/infra/compute/claude/kod/wiedza-budowa"), "--force", HOME=d,
-                    WIEDZA_REPO=str(self.tree), WIEDZA_STAN=d, PATH=d + ":" + os.environ["PATH"])
-            self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertIn("wiedza-budowa:", r.stdout)
+    def test_cycles_run_every_step_and_return_the_worst_code(self):
+        """HOM-2169: a failed step does not stop the next one."""
+        for cycle in CYCLES:
+            with self.subTest(cycle=cycle), tempfile.TemporaryDirectory() as d:
+                steps = re.findall(r"^step (python3 )?(\S+)", (ROOT / cycle).read_text(), re.M)
+                self.assertGreater(len(steps), 2)
+                for n, (python, name) in enumerate(steps):
+                    self.assertTrue((ROOT / name).is_file(), name)
+                    p = Path(d, name)
+                    p.parent.mkdir(parents=True, exist_ok=True)
+                    code = {0: 1, 1: 3}.get(n, 0)
+                    p.write_text(f"print('RUN')\nraise SystemExit({code})\n" if python else f"#!/bin/sh\necho RUN\nexit {code}\n")
+                    p.chmod(0o755)
+                r = run("bash", str(ROOT / cycle), cwd=d)
+                self.assertEqual((r.stdout.count("RUN"), r.returncode), (len(steps), 3), r.stderr)
 
     def test_workflows(self):
         """Every `git show` of a script in the Orca workflows, and the class step."""

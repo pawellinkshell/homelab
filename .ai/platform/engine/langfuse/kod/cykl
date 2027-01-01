@@ -1,0 +1,11 @@
+#!/bin/bash
+# The job `slady` of CT 103 (module.yaml), started from the repo root: every step runs, the highest
+# exit code wins. CT 101 is read through the closed-list key `docker-op` (HOM-1932, HOM-636; audit in
+# `journalctl -t ct101-op`), not the full `docker` key.
+export LANGFUSE_SSH_HOST="${LANGFUSE_SSH_HOST:-docker-op}"
+worst=0
+step() { "$@"; local code=$?; [ "$code" -le "$worst" ] || worst=$code; }
+step .ai/platform/engine/langfuse/kod/langfuse-import
+step .ai/platform/engine/langfuse/kod/langfuse-zrodla wszystko
+step .ai/platform/engine/langfuse/kod/langfuse-oceny
+exit "$worst"

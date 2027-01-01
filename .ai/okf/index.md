@@ -19,7 +19,7 @@ Generated from the cards' front matter by `.ai/platform/engine/okf/kod/indeks.py
 * [event-hosts](event-hosts.md) - Host events in the ledger: deploys from pve-op, nightly backup steps and night judgement, Orca runs, restore tests.
 * [event-ledger](event-ledger.md) - The JSONL event ledger (zdarzenie): writers, readers, ids and keys, restart point, weekly metrics.
 * [event-names](event-names.md) - Ledger event type names: old UPPER_CASE types and their <context>.<noun>.<past verb> names (NEW_NAMES).
-* [factory-metrics](factory-metrics.md) - Weekly factory metrics: zdarzenie metryki (FPY, fixes, owner asks, cost, Kaizen/Ralph commits), P-HOM-16 status update, ct103-metryki timer, label kaizen.
+* [factory-metrics](factory-metrics.md) - Weekly factory metrics: zdarzenie metryki (FPY, fixes, owner asks, cost, Kaizen/Ralph commits), P-HOM-16 status update, ct103-ledger timer, label kaizen.
 * [handoff](handoff.md) - Starting the next session: handoff flags and exit codes, preamble, issue state, bounded context, prompt body.
 * [hygiene-review](hygiene-review.md) - Hygiene review: .ai/platform/engine/higiena/kod scan (duplicates, orphan files, stale cards, glossary), Orca workflow higiena, one Linear issue, ct103-higiena timer.
 * [claude](../infra/compute/claude/card.md) - Compute unit CT 103 `claude` on node lenovo (192.168.51.15) - container of the resident Claude Code agent and its timers.

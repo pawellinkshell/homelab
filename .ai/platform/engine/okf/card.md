@@ -4,7 +4,7 @@ description: Engine part okf - the scripts that read, generate and check the OKF
 domain: agent-factory
 code_refs: [.ai/platform/engine/okf/kod/**]
 docs: [.ai/platform/engine/okf/kod/README.md]
-generated: {by: claude-code/homelab, at: 2027-01-01T01:14:40Z}
+generated: {by: claude-code/homelab, at: 2027-01-01T01:25:25Z}
 stale_after: "2027-03-19"
 ---
 # Engine part: okf (card tools)
@@ -19,11 +19,11 @@ Part of [engine](../card.md). Format and rules of the cards: [okf-format](../../
 - Smoke checks are data (HOM-2163): `CHECKS` in the same script lists the allowed kinds with their keys, `LOGINS` the login protocols; never use `custom`: the validator accepts it until HOM-2204, but `smoke.py` does not start with it. Fields: [okf-format](../../../okf-format.md). [`CHECKS`, `_smoke`, `smoke_data`]
 - `load_exceptions` in the same script validates every `<unit>/deploy-exception.yaml`: a unit pve-op does not deploy, keyed by folder, with the reason and a rollback doc (HOM-2017). The audit page reads it through this function. Fields: [okf-format](../../../okf-format.md). [`load_exceptions`]
 - `jednostki.py` + `jednostki.json`: target unit of every folder left in `deploy/` and `scripts/`; a row whose folder is gone fails. `warstwy.py`: one update card, one layer. [docstrings]
-- `zbuduj.py` + `szablon.html`: all cards as one self-contained HTML page plus the stamp `zdrowie` (`--root --out --sha`); the CT 103 job still builds from the copy in module wiedza until HOM-2169. [docstring]
+- `zbuduj.py` + `szablon.html`: all cards as one self-contained HTML page plus the stamp `zdrowie` (`--root --out --sha`); offer `page-builder`, used by the job `strona-okf` of module wiedza. [docstring]
 - A `job` offer is a command and a systemd `OnCalendar`, optionally `persistent` and `delay`; a collection passes them on unchanged. [`OFFERS`, `_resolve`]
 - `claims.py`: facts pinned to code by a hash (`check`, `fix`, `pin`, `verify`); `verify` logs `factory.okf_card.verified` in the ledger. [docstring]
 - Libraries: `refs.py` (`@/` and `okf:` targets), `miniyaml.py` (the YAML subset; CT 103 has no PyYAML; its errors say near which line and never quote the text, which may be a pasted secret).
-- Readers outside the unit: `check_okf.py` and `check_links.py`, the matrix (`matrix.py`), `kontekst`, and the Wiedza page: `wiedza-budowa` in CT 103 exports this folder from origin/main every half hour. [card [wiedza](../../../okf/wiedza.md)]
+- Readers outside the unit: `check_okf.py` and `check_links.py`, the matrix (`matrix.py`), `kontekst`, and the Wiedza page: the job `strona-okf` in CT 103 exports this folder from origin/main every half hour. [card [wiedza](../../../okf/wiedza.md)]
 
 ## Do
 - After a card, `module.yaml` or stack change run the matching script with `--write` and commit the output.

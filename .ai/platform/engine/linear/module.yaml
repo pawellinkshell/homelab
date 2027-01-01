@@ -1,0 +1,7 @@
+# Jobs of CT 103 (HOM-2169); the timers are made from them. Fields: .ai/okf-format.md
+provides:
+  - name: linear
+    kind: job
+    command: LINEAR_ROLA=Porządek .ai/platform/engine/linear/kod/porzadek
+    schedule: '*-*-* 00/6:15:00'
+    persistent: true

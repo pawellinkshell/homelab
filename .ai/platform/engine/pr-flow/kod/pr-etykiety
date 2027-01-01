@@ -178,7 +178,7 @@ def creation_only(f, rel, root=REPO):
 # files outside a manifest that run or are read only in the repo checkout, per stack dir (HOM-2021, HOM-2036, HOM-2048)
 # shortcut: listed by name, so a new one keeps the label until added here; only for units that also have
 # installed files, the rest say so in their deploy-exception.yaml (nothing_installed())
-REPO_RUN = {"claude": ("node-update",),  # `ct103-zadanie@node-update` and the WSL timer (HOM-2117)
+REPO_RUN = {"claude": ("node-update", "zadania.py"),  # `ct103-zadanie@node-update` and the WSL timer (HOM-2117); writes the timers
             "pr-flow": ("affected-paths", "automerge", "etap2", "etykiety.py", "ewaluacja_pr.py", "klasy.json",
                         "kryteria-dowody", "linear", "macierz", "owner-inbox", "podziel-pr", "pr-etykiety",
                         "pr-review", "pr-utworz", "recenzja-b"),
@@ -186,7 +186,7 @@ REPO_RUN = {"claude": ("node-update",),  # `ct103-zadanie@node-update` and the W
             "claude-code": ("zdalne.json",),  # read by zdalnie.py and laptop-brama in the checkout (HOM-2216)
             # main-ro in CT 103 (`ct103-zadanie`, or by hand); the laptop and WSL pull their own clone
             # (`langfuse-laptop`). langfuse-czytnik is a hand-installed copy in CT 104 (HOM-2077)
-            "langfuse": ("langfuse-cache-raport", "langfuse-dashboard", "langfuse-import", "langfuse-laptop",
+            "langfuse": ("cykl", "langfuse-cache-raport", "langfuse-dashboard", "langfuse-import", "langfuse-laptop",
                          "langfuse-oceny", "langfuse-zrodla", "langfuse_codex.py"),
             # dev's clone in CT 104 (fast-forwarded by homelab-repo-sync) or `git show` of the base branch;
             # the claude and codex settings are installed by homelab-repo-sync, so not listed

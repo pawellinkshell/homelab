@@ -1,2 +1,7 @@
 provides:
   - {name: handoff, kind: code, path: kod/handoff}
+  - name: sprzatanie
+    kind: job
+    command: '.ai/platform/engine/handoff/kod/sprzataj zdalne --wykonaj; a=$?; .ai/platform/engine/handoff/kod/sprzataj wszystko --wykonaj; b=$?; exit $(( a > b ? a : b ))'
+    schedule: '*-*-* 04:40:00'
+    persistent: true

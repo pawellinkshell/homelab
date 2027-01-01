@@ -17,3 +17,11 @@ provides:
   # repo), so the agent browser can look at it (HOM-453).
   - {name: wiedza, kind: url, port: 8175, health: /zdrowie}
   - {name: wiedza-strona, kind: url, port: 8175, health: /}
+  # the page itself, built from the cards of origin/main
+  - name: strona-okf
+    kind: job
+    command: .ai/modules/wiedza/kod/budowa/strona-okf
+    schedule: '*-*-* *:07/30'
+    persistent: true
+needs:
+  - {name: builder, kind: code}

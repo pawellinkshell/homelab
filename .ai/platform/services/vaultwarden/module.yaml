@@ -11,3 +11,9 @@ deploy:
 needs:
   - {name: claude-tokens, kind: collection, of: folder}
   - {name: sonda-zdrowia, kind: network, services: [tailscale], alias: sejf}
+provides:
+  - name: tokeny-claude
+    kind: job
+    command: .ai/platform/services/vaultwarden/kod/tokeny-claude
+    schedule: '*:14/30'
+    persistent: true

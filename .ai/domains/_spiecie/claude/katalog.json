@@ -1,0 +1,112 @@
+{
+ "jobs": [
+  {
+   "unit": "infra/compute/claude",
+   "offer": "node-update",
+   "command": ".ai/infra/compute/claude/kod/node-update",
+   "schedule": "*-*-* 05:25:00",
+   "persistent": true
+  },
+  {
+   "unit": "modules/glos",
+   "offer": "przejecia",
+   "command": ".ai/modules/glos/kod/ct103-weekly",
+   "schedule": "Mon *-*-* 06:40:00",
+   "persistent": true
+  },
+  {
+   "unit": "modules/wiedza",
+   "offer": "strona-okf",
+   "command": ".ai/modules/wiedza/kod/budowa/strona-okf",
+   "schedule": "*-*-* *:07/30",
+   "persistent": true
+  },
+  {
+   "unit": "platform/engine/handoff",
+   "offer": "sprzatanie",
+   "command": ".ai/platform/engine/handoff/kod/sprzataj zdalne --wykonaj; a=$?; .ai/platform/engine/handoff/kod/sprzataj wszystko --wykonaj; b=$?; exit $(( a > b ? a : b ))",
+   "schedule": "*-*-* 04:40:00",
+   "persistent": true
+  },
+  {
+   "unit": "platform/engine/higiena",
+   "offer": "higiena",
+   "command": ".ai/platform/engine/higiena/kod/cykl",
+   "schedule": "*-*-* 07:10:00",
+   "persistent": true
+  },
+  {
+   "unit": "platform/engine/langfuse",
+   "offer": "slady",
+   "command": ".ai/platform/engine/langfuse/kod/cykl",
+   "schedule": "*:03/10",
+   "persistent": true,
+   "delay": 120
+  },
+  {
+   "unit": "platform/engine/ledger",
+   "offer": "ledger",
+   "command": ".ai/platform/engine/ledger/kod/zdarzenie metryki --tydzien --opublikuj",
+   "schedule": "Mon *-*-* 07:10:00",
+   "persistent": true
+  },
+  {
+   "unit": "platform/engine/ledger",
+   "offer": "zdarzenia-hostow",
+   "command": ".ai/platform/engine/ledger/kod/zdarzenia-hostow cykl",
+   "schedule": "*:0/15"
+  },
+  {
+   "unit": "platform/engine/linear",
+   "offer": "linear",
+   "command": "LINEAR_ROLA=Porządek .ai/platform/engine/linear/kod/porzadek",
+   "schedule": "*-*-* 00/6:15:00",
+   "persistent": true
+  },
+  {
+   "unit": "platform/engine/pr-flow",
+   "offer": "linear-token",
+   "command": ".ai/platform/engine/pr-flow/kod/linear-token",
+   "schedule": "Mon *-*-* 06:20",
+   "persistent": true
+  },
+  {
+   "unit": "platform/engine/pr-flow",
+   "offer": "macierz-replay",
+   "command": ".ai/platform/engine/pr-flow/kod/macierz replay --od \"$(date -d '14 days ago' +%F)\" --zapisz",
+   "schedule": "*-*-* 05:05"
+  },
+  {
+   "unit": "platform/engine/pr-flow",
+   "offer": "macierz-stan",
+   "command": ".ai/platform/engine/pr-flow/kod/macierz zapisz-stan",
+   "schedule": "*:07/30"
+  },
+  {
+   "unit": "platform/engine/pr-flow",
+   "offer": "owner-digest",
+   "command": ".ai/platform/engine/pr-flow/kod/owner-inbox digest",
+   "schedule": "*-*-* 08,18:00:00",
+   "persistent": true
+  },
+  {
+   "unit": "platform/engine/pr-flow",
+   "offer": "owner-inbox",
+   "command": ".ai/platform/engine/pr-flow/kod/owner-inbox ensure",
+   "schedule": "*:0/10"
+  },
+  {
+   "unit": "platform/engine/tokens",
+   "offer": "pojemnosc",
+   "command": ".ai/platform/engine/tokens/kod/pojemnosc zasoby --zapisz || echo 'pojemnosc zasoby failed' >&2; .ai/platform/engine/tokens/kod/pojemnosc zapisz",
+   "schedule": "*:1/5"
+  },
+  {
+   "unit": "platform/services/vaultwarden",
+   "offer": "tokeny-claude",
+   "command": ".ai/platform/services/vaultwarden/kod/tokeny-claude",
+   "schedule": "*:14/30",
+   "persistent": true
+  }
+ ]
+}

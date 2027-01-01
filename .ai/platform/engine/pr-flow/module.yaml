@@ -1,2 +1,24 @@
 provides:
   - {name: linear, kind: code, path: kod/linear}
+  - name: owner-inbox
+    kind: job
+    command: .ai/platform/engine/pr-flow/kod/owner-inbox ensure
+    schedule: '*:0/10'
+  - name: owner-digest
+    kind: job
+    command: .ai/platform/engine/pr-flow/kod/owner-inbox digest
+    schedule: '*-*-* 08,18:00:00'
+    persistent: true
+  - name: macierz-stan
+    kind: job
+    command: .ai/platform/engine/pr-flow/kod/macierz zapisz-stan
+    schedule: '*:07/30'
+  - name: macierz-replay
+    kind: job
+    command: .ai/platform/engine/pr-flow/kod/macierz replay --od "$(date -d '14 days ago' +%F)" --zapisz
+    schedule: '*-*-* 05:05'
+  - name: linear-token
+    kind: job
+    command: .ai/platform/engine/pr-flow/kod/linear-token
+    schedule: 'Mon *-*-* 06:20'
+    persistent: true

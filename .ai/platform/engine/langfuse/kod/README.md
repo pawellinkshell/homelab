@@ -25,4 +25,4 @@ Odczyt 30.12 (API metrics `GET /api/public/v2/metrics`, widok `observations`, mi
 
 ## Wycofanie
 
-`git revert` commita w nowym PR. Po scaleniu CT 103 bierze poprzednią wersję z worktree `main-ro`, który każdy timer `ct103-*` odświeża przed startem. Kopię `langfuse-czytnik` w CT 104 instaluje właściciel, więc jej cofnięcie to ponowna instalacja poprzedniej wersji; laptop i WSL biorą skrypt z kopii repo. Działanie po zmianie pokazuje test smoke `claude`: timer `ct103-langfuse` jest aktywny. Nie dowodzi to, że ostatni import się udał. Powód braku wdrożenia przez `pve-op`: [`deploy-exception.yaml`](../deploy-exception.yaml).
+`git revert` commita w nowym PR. Po scaleniu CT 103 bierze poprzednią wersję z worktree `main-ro`, który każdy timer `ct103-*` odświeża przed startem. Kopię `langfuse-czytnik` w CT 104 instaluje właściciel, więc jej cofnięcie to ponowna instalacja poprzedniej wersji; laptop i WSL biorą skrypt z kopii repo. Działanie po zmianie pokazuje test smoke `claude`: timer `ct103-slady` jest aktywny. Nie dowodzi to, że ostatni import się udał. Powód braku wdrożenia przez `pve-op`: [`deploy-exception.yaml`](../deploy-exception.yaml).

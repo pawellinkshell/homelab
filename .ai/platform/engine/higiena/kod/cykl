@@ -1,0 +1,12 @@
+#!/bin/bash
+# The daily job `higiena` of CT 103 (module.yaml), started from the repo root: every step runs, the
+# highest exit code wins.
+export LINEAR_ROLA=Higiena
+worst=0
+step() { "$@"; local code=$?; [ "$code" -le "$worst" ] || worst=$code; }
+step .ai/platform/engine/higiena/kod/higiena cykl
+step .ai/platform/engine/pr-flow/kod/pr-etykiety --uzgodnij
+step python3 .ai/platform/engine/higiena/kod/po_scaleniu.py cykl
+step .ai/platform/engine/orca/kod/promocja-uwag cykl
+step .ai/platform/engine/linear/kod/porzadek swiezosc
+exit "$worst"

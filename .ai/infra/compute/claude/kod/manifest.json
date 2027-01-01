@@ -1,27 +1,9 @@
 {
-  "description": "The scheduled jobs of user claude in CT 103 (HOM-418): ct103-zadanie@ with its ct103-<job>.timer files, the failure alarm (HOM-1532), the zdarzenia-hostow drop-in (HOM-472) and wiedza-budowa (HOM-453, OKF card page from origin/main to CT 101; kept here because modules/wiedza holds the CT 101 stack manifest). Split from deploy/claude-usage (HOM-1781).",
+  "description": "The scheduled jobs of user claude in CT 103 (HOM-418): ct103-zadanie@ with its drop-ins, the failure alarm (HOM-1532) and the ct103-<job>.timer files, which zadania.py makes from the job offers of the units (HOM-2169; do not edit those entries by hand). Split from deploy/claude-usage (HOM-1781).",
   "targets": [
     "103"
   ],
   "files": [
-    {
-      "src": "wiedza-budowa",
-      "dest": "/usr/local/bin/wiedza-budowa",
-      "mode": "0755"
-    },
-    {
-      "src": "wiedza-budowa.service",
-      "dest": "/etc/systemd/system/wiedza-budowa.service",
-      "mode": "0644"
-    },
-    {
-      "src": "wiedza-budowa.timer",
-      "dest": "/etc/systemd/system/wiedza-budowa.timer",
-      "mode": "0644",
-      "enable": [
-        "wiedza-budowa.timer"
-      ]
-    },
     {
       "src": "ct103-zadanie",
       "dest": "/usr/local/bin/ct103-zadanie",
@@ -41,30 +23,6 @@
       "src": "ct103-zadanie-alarm@.service",
       "dest": "/etc/systemd/system/ct103-zadanie-alarm@.service",
       "mode": "0644"
-    },
-    {
-      "src": "ct103-node-update.timer",
-      "dest": "/etc/systemd/system/ct103-node-update.timer",
-      "mode": "0644",
-      "enable": [
-        "ct103-node-update.timer"
-      ]
-    },
-    {
-      "src": "ct103-modules-weekly.timer",
-      "dest": "/etc/systemd/system/ct103-modules-weekly.timer",
-      "mode": "0644",
-      "enable": [
-        "ct103-modules-weekly.timer"
-      ]
-    },
-    {
-      "src": "ct103-zdarzenia-hostow.timer",
-      "dest": "/etc/systemd/system/ct103-zdarzenia-hostow.timer",
-      "mode": "0644",
-      "enable": [
-        "ct103-zdarzenia-hostow.timer"
-      ]
     },
     {
       "src": "ct103-zadanie-zdarzenia-hostow.conf",
@@ -87,65 +45,14 @@
       "mode": "0644"
     },
     {
-      "src": "ct103-zadanie-langfuse-docker-op.conf",
-      "dest": "/etc/systemd/system/ct103-zadanie@langfuse.service.d/docker-op.conf",
+      "src": "ct103-zadanie-linear.conf",
+      "dest": "/etc/systemd/system/ct103-zadanie@linear.service.d/odczyt.conf",
       "mode": "0644"
     },
     {
-      "src": "ct103-pojemnosc.timer",
-      "dest": "/etc/systemd/system/ct103-pojemnosc.timer",
-      "mode": "0644",
-      "enable": [
-        "ct103-pojemnosc.timer"
-      ]
-    },
-    {
-      "src": "ct103-macierz-stan.timer",
-      "dest": "/etc/systemd/system/ct103-macierz-stan.timer",
-      "mode": "0644",
-      "enable": [
-        "ct103-macierz-stan.timer"
-      ]
-    },
-    {
-      "src": "ct103-macierz-replay.timer",
-      "dest": "/etc/systemd/system/ct103-macierz-replay.timer",
-      "mode": "0644",
-      "enable": [
-        "ct103-macierz-replay.timer"
-      ]
-    },
-    {
-      "src": "ct103-owner-inbox.timer",
-      "dest": "/etc/systemd/system/ct103-owner-inbox.timer",
-      "mode": "0644",
-      "enable": [
-        "ct103-owner-inbox.timer"
-      ]
-    },
-    {
-      "src": "ct103-owner-digest.timer",
-      "dest": "/etc/systemd/system/ct103-owner-digest.timer",
-      "mode": "0644",
-      "enable": [
-        "ct103-owner-digest.timer"
-      ]
-    },
-    {
-      "src": "ct103-metryki.timer",
-      "dest": "/etc/systemd/system/ct103-metryki.timer",
-      "mode": "0644",
-      "enable": [
-        "ct103-metryki.timer"
-      ]
-    },
-    {
-      "src": "ct103-langfuse.timer",
-      "dest": "/etc/systemd/system/ct103-langfuse.timer",
-      "mode": "0644",
-      "enable": [
-        "ct103-langfuse.timer"
-      ]
+      "src": "ct103-zadanie-strona-okf.conf",
+      "dest": "/etc/systemd/system/ct103-zadanie@strona-okf.service.d/piaskownica.conf",
+      "mode": "0644"
     },
     {
       "src": "ct103-higiena.timer",
@@ -156,19 +63,11 @@
       ]
     },
     {
-      "src": "ct103-sprzatanie.timer",
-      "dest": "/etc/systemd/system/ct103-sprzatanie.timer",
+      "src": "ct103-ledger.timer",
+      "dest": "/etc/systemd/system/ct103-ledger.timer",
       "mode": "0644",
       "enable": [
-        "ct103-sprzatanie.timer"
-      ]
-    },
-    {
-      "src": "ct103-tokeny-claude.timer",
-      "dest": "/etc/systemd/system/ct103-tokeny-claude.timer",
-      "mode": "0644",
-      "enable": [
-        "ct103-tokeny-claude.timer"
+        "ct103-ledger.timer"
       ]
     },
     {
@@ -180,16 +79,107 @@
       ]
     },
     {
-      "src": "ct103-zadanie-linear.conf",
-      "dest": "/etc/systemd/system/ct103-zadanie@linear.service.d/odczyt.conf",
-      "mode": "0644"
-    },
-    {
       "src": "ct103-linear.timer",
       "dest": "/etc/systemd/system/ct103-linear.timer",
       "mode": "0644",
       "enable": [
         "ct103-linear.timer"
+      ]
+    },
+    {
+      "src": "ct103-macierz-replay.timer",
+      "dest": "/etc/systemd/system/ct103-macierz-replay.timer",
+      "mode": "0644",
+      "enable": [
+        "ct103-macierz-replay.timer"
+      ]
+    },
+    {
+      "src": "ct103-macierz-stan.timer",
+      "dest": "/etc/systemd/system/ct103-macierz-stan.timer",
+      "mode": "0644",
+      "enable": [
+        "ct103-macierz-stan.timer"
+      ]
+    },
+    {
+      "src": "ct103-node-update.timer",
+      "dest": "/etc/systemd/system/ct103-node-update.timer",
+      "mode": "0644",
+      "enable": [
+        "ct103-node-update.timer"
+      ]
+    },
+    {
+      "src": "ct103-owner-digest.timer",
+      "dest": "/etc/systemd/system/ct103-owner-digest.timer",
+      "mode": "0644",
+      "enable": [
+        "ct103-owner-digest.timer"
+      ]
+    },
+    {
+      "src": "ct103-owner-inbox.timer",
+      "dest": "/etc/systemd/system/ct103-owner-inbox.timer",
+      "mode": "0644",
+      "enable": [
+        "ct103-owner-inbox.timer"
+      ]
+    },
+    {
+      "src": "ct103-pojemnosc.timer",
+      "dest": "/etc/systemd/system/ct103-pojemnosc.timer",
+      "mode": "0644",
+      "enable": [
+        "ct103-pojemnosc.timer"
+      ]
+    },
+    {
+      "src": "ct103-przejecia.timer",
+      "dest": "/etc/systemd/system/ct103-przejecia.timer",
+      "mode": "0644",
+      "enable": [
+        "ct103-przejecia.timer"
+      ]
+    },
+    {
+      "src": "ct103-slady.timer",
+      "dest": "/etc/systemd/system/ct103-slady.timer",
+      "mode": "0644",
+      "enable": [
+        "ct103-slady.timer"
+      ]
+    },
+    {
+      "src": "ct103-sprzatanie.timer",
+      "dest": "/etc/systemd/system/ct103-sprzatanie.timer",
+      "mode": "0644",
+      "enable": [
+        "ct103-sprzatanie.timer"
+      ]
+    },
+    {
+      "src": "ct103-strona-okf.timer",
+      "dest": "/etc/systemd/system/ct103-strona-okf.timer",
+      "mode": "0644",
+      "enable": [
+        "ct103-strona-okf.timer"
+      ]
+    },
+    {
+      "src": "ct103-tokeny-claude.timer",
+      "dest": "/etc/systemd/system/ct103-tokeny-claude.timer",
+      "mode": "0644",
+      "enable": [
+        "ct103-tokeny-claude.timer"
+      ]
+    },
+    {
+      "src": "ct103-zdarzenia-hostow.timer",
+      "dest": "/etc/systemd/system/ct103-zdarzenia-hostow.timer",
+      "mode": "0644",
+      "enable": [
+        "ct103-zdarzenia-hostow.timer"
       ]
     }
   ]

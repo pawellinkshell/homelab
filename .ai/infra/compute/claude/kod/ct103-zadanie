@@ -1,14 +1,17 @@
 #!/bin/bash
 # ct103-zadanie <job> (HOM-418): one scheduled job of user claude in CT 103, started by
-# ct103-zadanie@<job>.timer. Replaces the user crontab: every job runs from the detached
-# worktree kept at origin/main, so the repo is the only source. Output goes to the journal:
+# ct103-zadanie@<job>.timer. Every job runs from the detached worktree kept at origin/main, so the
+# repo is the only source: a job is an offer `kind: job` in the module.yaml of its unit (HOM-2169),
+# and its command comes from the catalog in that worktree. `ct103-zadanie lista` names the jobs.
+# Output goes to the journal:
 #   journalctl -u ct103-zadanie@<job> -n 50
 set -u
 WT="${CT103_WORKTREE:-$HOME/homelab/.claude/worktrees/main-ro}"
 MAIN="$HOME/homelab"
+CATALOG=.ai/domains/_spiecie/claude/katalog.json
 
-usage() { echo "usage: ct103-zadanie {node-update|modules-weekly|zdarzenia-hostow|pojemnosc|owner-inbox|owner-digest|higiena|macierz-stan|macierz-replay|metryki|langfuse|sprzatanie|tokeny-claude|linear-token|linear|lista}" >&2; exit 2; }
-[ $# -eq 1 ] || usage
+usage() { echo "usage: ct103-zadanie {lista|<job from lista>}" >&2; exit 2; }
+[ $# -eq 1 ] && [[ "$1" =~ ^[a-z0-9-]+$ ]] || usage
 
 # Bring the worktree to origin/main; one updater at a time. A failed update keeps the
 # previous checkout and says so (the job still runs).
@@ -22,31 +25,22 @@ odswiez() {
   ) 9>"$HOME/.cache/ct103-zadanie.lock" || echo "ct103-zadanie: worktree update failed, using $(git -C "$WT" rev-parse --short HEAD 2>/dev/null)" >&2
 }
 
-case "$1" in
-  lista) sed -n 's/^  \([a-z-]*\)) *cd .*/\1/p' "$0"; exit 0 ;;
-  node-update|modules-weekly|zdarzenia-hostow|pojemnosc|owner-inbox|owner-digest|higiena|macierz-stan|macierz-replay|metryki|langfuse|sprzatanie|tokeny-claude|linear-token|linear) ;;
-  *) usage ;;
-esac
+# katalog: the job names; katalog <job>: its command, exit 3 when no unit offers it
+katalog() {
+  python3 -I -X utf8 -c 'import json, sys
+jobs = {r["offer"]: r["command"] for r in json.load(open(sys.argv[1], encoding="utf-8"))["jobs"]}
+if len(sys.argv) == 2:
+    print("\n".join(jobs))
+elif sys.argv[2] in jobs:
+    print(jobs[sys.argv[2]])
+else:
+    sys.exit(3)' "$CATALOG" "$@"
+}
+
+if [ "$1" = lista ]; then cd "$WT" && katalog; exit; fi
 mkdir -p "$HOME/.cache" "$HOME/.local/state/homelab"
 odswiez
 cd "$WT" || exit 1
-# a script of a unit: kod <unit> <name>
-kod() { echo ".ai/$1/kod/$2"; }
+command=$(katalog "$1") || { [ $? -eq 3 ] || exit 1; echo "ct103-zadanie: no unit offers the job $1" >&2; usage; }
 echo "ct103-zadanie $1 @ $(git rev-parse --short HEAD)"
-case "$1" in
-  node-update)      cd "$WT" && exec "$(kod infra/compute/claude node-update)" ;;
-  modules-weekly)   cd "$WT" && { m=0; n=0; for s in .ai/modules/*/kod/ct103-weekly; do [ -e "$s" ] || continue; n=1; echo "ct103-zadanie: $s"; "$s"; a=$?; m=$(( a > m ? a : m )); done; [ "$n" = 1 ] || { echo "ct103-zadanie: no module job found" >&2; exit 1; }; exit "$m"; } ;;
-  zdarzenia-hostow) cd "$WT" && exec "$(kod platform/engine/ledger zdarzenia-hostow)" cykl ;;
-  pojemnosc)        cd "$WT" && { P="$(kod platform/engine/tokens pojemnosc)"; "$P" zasoby --zapisz || echo "ct103-zadanie: zasoby failed" >&2; exec "$P" zapisz; } ;;
-  owner-inbox)      cd "$WT" && exec "$(kod platform/engine/pr-flow owner-inbox)" ensure ;;
-  owner-digest)     cd "$WT" && exec "$(kod platform/engine/pr-flow owner-inbox)" digest ;;
-  macierz-stan)     cd "$WT" && exec "$(kod platform/engine/pr-flow macierz)" zapisz-stan ;;
-  macierz-replay)   cd "$WT" && exec "$(kod platform/engine/pr-flow macierz)" replay --od "$(date -d '14 days ago' +%F)" --zapisz ;;
-  higiena)          cd "$WT" && { export LINEAR_ROLA=Higiena; H=.ai/platform/engine/higiena/kod; "$H/higiena" cykl; a=$?; "$(kod platform/engine/pr-flow pr-etykiety)" --uzgodnij; c=$?; python3 "$H/po_scaleniu.py" cykl; b=$?; b=$(( c > b ? c : b )); .ai/platform/engine/orca/kod/promocja-uwag cykl; c=$?; b=$(( c > b ? c : b )); "$(kod platform/engine/linear porzadek)" swiezosc; c=$?; b=$(( c > b ? c : b )); exit $(( a > b ? a : b )); } ;;
-  metryki)          cd "$WT" && exec "$(kod platform/engine/ledger zdarzenie)" metryki --tydzien --opublikuj ;;
-  sprzatanie)       cd "$WT" && { S="$(kod platform/engine/handoff sprzataj)"; "$S" zdalne --wykonaj; a=$?; "$S" wszystko --wykonaj; b=$?; exit $(( a > b ? a : b )); } ;;
-  tokeny-claude)    cd "$WT" && exec "$(kod platform/services/vaultwarden tokeny-claude)" ;;
-  linear-token)     cd "$WT" && exec "$(kod platform/engine/pr-flow linear-token)" ;;
-  linear)           cd "$WT" && export LINEAR_ROLA=Porządek && exec "$(kod platform/engine/linear porzadek)" ;;
-  langfuse)         cd "$WT" && { "$(kod platform/engine/langfuse langfuse-import)"; a=$?; "$(kod platform/engine/langfuse langfuse-zrodla)" wszystko; b=$?; "$(kod platform/engine/langfuse langfuse-oceny)"; c=$?; m=$(( a > b ? a : b )); exit $(( m > c ? m : c )); } ;;
-esac
+exec bash -c "$command"

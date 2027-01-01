@@ -1,24 +1,27 @@
 # claude: zadania z timerów w CT 103
 
-Jednostka z `deploy/claude-usage` (HOM-1781): `ct103-zadanie`, alarm, timery `ct103-*` oraz `wiedza-budowa` (co 30 min buduje stronę kart OKF z origin/main do CT 101, stos `wiedza`; tu, bo `modules/wiedza/kod/manifest.json` to manifest stosu).
+Jednostka z `deploy/claude-usage` (HOM-1781): `ct103-zadanie`, alarm, i timery `ct103-*`. Samo zadanie opisuje jednostka, do której należy.
 
 ## Harmonogramy CT 103 (HOM-418)
 
 Zadania konta `claude` w CT 103 nie są już w crontabie. Każde ma swój timer w tym katalogu, wdrażany przez `ssh pve-op deploy claude`, więc `ssh pve-op drift` pokazuje różnicę między repo a hostem.
 
+Zadanie to oferta `kind: job` w `module.yaml` jednostki: polecenie, harmonogram, `persistent` (nadrabianie przebiegu po przerwie) i `delay` (losowe opóźnienie w sekundach). Spięcie zbiera je w [`katalog.json`](../../../../domains/_spiecie/claude/katalog.json). Z katalogu `zadania.py --write` tworzy pliki `ct103-*.timer` i ich wpisy w `manifest.json`, a skrypt `ct103-zadanie` czyta z niego polecenie ([HOM-2169](https://linear.app/pawel-linkshell-homelab/issue/HOM-2169)).
+
 | Timer | Kiedy | Polecenie (z worktree `main-ro` na `origin/main`) |
 | --- | --- | --- |
 | `ct103-node-update.timer` | codziennie 05:25 | `.ai/infra/compute/claude/kod/node-update` (HOM-374) |
-| `ct103-modules-weekly.timer` | poniedziałek 06:40 | po kolei każdy `.ai/modules/<moduł>/kod/ct103-weekly` (HOM-2006); błąd jednego nie zatrzymuje następnych, kod wyjścia to najgorszy z nich. Zadanie, jego ustawienia i opis należą do modułu; dziś ma je tylko [`glos`](../../../../modules/glos/kod/README.md) (słownik z przejęć, HOM-378) |
+| `ct103-przejecia.timer` | poniedziałek 06:40 | `.ai/modules/glos/kod/ct103-weekly`: słownik z przejęć (HOM-378). Opis: [`glos`](../../../../modules/glos/kod/README.md) |
+| `ct103-strona-okf.timer` | co 30 min (:07, :37) | `.ai/modules/wiedza/kod/budowa/strona-okf` (HOM-453): strona kart OKF do CT 101, tylko gdy `main` się zmienił; drop-in `ct103-zadanie-strona-okf.conf` daje zapis tylko do `~/homelab`, `~/.cache` i `~/.local/state/homelab`. Opis: [`wiedza`](../../../../modules/wiedza/kod/README.md) |
 | `ct103-zdarzenia-hostow.timer` | co 15 min | `.ai/platform/engine/ledger/kod/zdarzenia-hostow cykl` (HOM-386); kod 1 = złamana noc już zapisana, drop-in `ct103-zadanie-zdarzenia-hostow.conf` nie oznacza wtedy usługi jako `failed` (HOM-472) |
 | `ct103-pojemnosc.timer` | co 5 min (:01, :06, …) | `.ai/platform/engine/tokens/kod/pojemnosc zasoby --zapisz` (HOM-544: `/var/lib/claude-usage/zasoby.json` dla kafelka „CT 103 — obciążenie” i alertu Gatusa, historia 8 dni w `~/.local/state/homelab/zasoby.jsonl` dla tygodniowych metryk), potem `.ai/platform/engine/tokens/kod/pojemnosc zapisz` (HOM-443) |
 | `ct103-owner-inbox.timer` | co 10 min | `.ai/platform/engine/pr-flow/kod/owner-inbox ensure` (HOM-220) |
 | `ct103-owner-digest.timer` | codziennie 08:00 i 18:00 | `.ai/platform/engine/pr-flow/kod/owner-inbox digest` (HOM-2088): jedno powiadomienie na iPhone'a z listą próśb o scalenie PR klasy C i linią o stanie Lineara (HOM-2192); nic nie czeka = brak powiadomienia, nieudana wysyłka = nieudane zadanie i alarm (niżej) |
-| `ct103-metryki.timer` | poniedziałek 07:10 | `.ai/platform/engine/ledger/kod/zdarzenie metryki --tydzien --opublikuj` (HOM-406): metryki fabryki za ostatni pełny tydzień z trendem, raz na tydzień jako aktualizacja projektu P-HOM-16 w Linear |
+| `ct103-ledger.timer` | poniedziałek 07:10 | `.ai/platform/engine/ledger/kod/zdarzenie metryki --tydzien --opublikuj` (HOM-406): metryki fabryki za ostatni pełny tydzień z trendem, raz na tydzień jako aktualizacja projektu P-HOM-16 w Linear |
 | `ct103-macierz-stan.timer` | co 30 min (:07, :37) | `.ai/platform/engine/pr-flow/kod/macierz zapisz-stan`: historia stanu zadań do odtwarzania macierzy (HOM-384, `.ai/platform/standards/handoff/README.md`); drop-in `ct103-zadanie-macierz-stan.conf` daje token GitHub tylko do odczytu (`~/.config/homelab/github-odczyt.env`) i ukrywa `~/.config/gh` z tokenem zapisu (HOM-626, [podział tokenu](../../../../platform/standards/secrets/README.md#podział-tokenu-github-w-ct-103)) |
 | `ct103-macierz-replay.timer` | codziennie 05:05 | `.ai/platform/engine/pr-flow/kod/macierz replay --od <14 dni temu> --zapisz` (HOM-873): powtórka decyzji macierzy z 14 dni wersją z `origin/main`. Pełny wynik idzie do dziennika (`journalctl -u ct103-zadanie@macierz-replay`). Podsumowanie trafia do `/var/lib/claude-usage/macierz-replay.json` dla kafelka „Powtórka macierzy”: starty i decyzje zgodne, różnice z pierwszymi zadaniami, czas. Recenzja zmiany `macierz` czyta je zamiast ręcznego uruchomienia |
-| `ct103-langfuse.timer` | co 10 min | `.ai/platform/engine/langfuse/kod/langfuse-import`, `.ai/platform/engine/langfuse/kod/langfuse-zrodla wszystko`, potem `.ai/platform/engine/langfuse/kod/langfuse-oceny` (oceny zadań, [HOM-1537](https://linear.app/pawel-linkshell-homelab/issue/HOM-1537)); kod wyjścia to najgorszy z trzech. Opis: [.ai/modules/langfuse/kod/README.md](../../../../modules/langfuse/kod/README.md#langfuse-skąd-są-dane-pracy-agentów) |
-| `ct103-higiena.timer` | codziennie 07:10 (przegląd co 7 dni albo po 10 scalonych PR) | `.ai/platform/engine/higiena/kod/higiena cykl` (HOM-405), potem `.ai/platform/engine/pr-flow/kod/pr-etykiety --uzgodnij` (HOM-1347), `po_scaleniu.py cykl`, `.ai/platform/engine/orca/kod/promocja-uwag cykl` (HOM-684, opisy niżej) i `.ai/platform/engine/linear/kod/porzadek swiezosc` (HOM-2192: alarm, gdy porządek w Linear nie działał od 13 h); drop-in `ct103-zadanie-higiena.conf` daje token GitHub tylko do PR i etykiet (`~/.config/homelab/github-etykiety.env`) i ukrywa `~/.config/gh` z tokenem zapisu (HOM-1960, [podział tokenu](../../../../platform/standards/secrets/README.md#podział-tokenu-github-w-ct-103)) |
+| `ct103-slady.timer` | co 10 min | `.ai/platform/engine/langfuse/kod/cykl`: `.ai/platform/engine/langfuse/kod/langfuse-import`, `.ai/platform/engine/langfuse/kod/langfuse-zrodla wszystko`, potem `.ai/platform/engine/langfuse/kod/langfuse-oceny` (oceny zadań, [HOM-1537](https://linear.app/pawel-linkshell-homelab/issue/HOM-1537)); kod wyjścia to najgorszy z trzech. Opis: [.ai/modules/langfuse/kod/README.md](../../../../modules/langfuse/kod/README.md#langfuse-skąd-są-dane-pracy-agentów) |
+| `ct103-higiena.timer` | codziennie 07:10 (przegląd co 7 dni albo po 10 scalonych PR) | `.ai/platform/engine/higiena/kod/cykl`: `.ai/platform/engine/higiena/kod/higiena cykl` (HOM-405), potem `.ai/platform/engine/pr-flow/kod/pr-etykiety --uzgodnij` (HOM-1347), `po_scaleniu.py cykl`, `.ai/platform/engine/orca/kod/promocja-uwag cykl` (HOM-684, opisy niżej) i `.ai/platform/engine/linear/kod/porzadek swiezosc` (HOM-2192: alarm, gdy porządek w Linear nie działał od 13 h); drop-in `ct103-zadanie-higiena.conf` daje token GitHub tylko do PR i etykiet (`~/.config/homelab/github-etykiety.env`) i ukrywa `~/.config/gh` z tokenem zapisu (HOM-1960, [podział tokenu](../../../../platform/standards/secrets/README.md#podział-tokenu-github-w-ct-103)) |
 | `ct103-sprzatanie.timer` | codziennie 04:40 | `.ai/platform/engine/handoff/kod/sprzataj zdalne --wykonaj`, potem `sprzataj wszystko --wykonaj` (HOM-648, opis niżej) |
 | `ct103-tokeny-claude.timer` | co 30 min (:14, :44) | `.ai/platform/services/vaultwarden/kod/tokeny-claude` (HOM-1964): nowy token Claude z sejfu do usług CT 101 i test tokenów raz na dobę. Kod 1 to nowy problem albo ten sam po dobie, więc alarm nie powtarza się co 30 min. Opis: [„Konto Claude”](../../../../platform/services/vaultwarden/kod/README.md#konto-claude-pro-i-max) |
 | `ct103-linear.timer` | co 6 h: 00:15, 06:15, 12:15, 18:15 | `.ai/platform/engine/linear/kod/porzadek` (HOM-2192): archiwizuje zamknięte zadania Linear i zakłada zadania, którym Linear wcześniej odmówił. Drop-in `ct103-zadanie-linear.conf` daje token GitHub tylko do odczytu (`~/.config/homelab/github-odczyt.env`) i ukrywa `~/.config/gh`. Opis: [moduł linear](../../../../platform/engine/linear/kod/README.md) |
@@ -38,10 +41,17 @@ Nieudany przebieg `ct103-zadanie@<zadanie>` (kod różny od 0 albo przekroczony 
 
 ```bash
 journalctl -u 'ct103-zadanie-alarm@*' -n 20
-systemctl show ct103-zadanie@langfuse -p OnFailure
+systemctl show ct103-zadanie@slady -p OnFailure
 ```
 
-Nowe zadanie: dopisać je do `ct103-zadanie`, dodać `ct103-<zadanie>.timer` i wpis w `manifest.json`. Dawne polecenia `install-cron` usunięto (HOM-467). Harmonogram `vzdump` sprawdza `python3 .ai/platform/services/audit/kod/vzdump.py` (HOM-468).
+Nowe zadanie: dopisać ofertę `kind: job` w `module.yaml` jednostki, potem:
+
+```bash
+python3 .ai/platform/engine/okf/kod/module_contracts.py --write
+python3 .ai/infra/compute/claude/kod/zadania.py --write
+```
+
+Zmiana polecenia działa po scaleniu, nowy albo zmieniony harmonogram po `ssh pve-op deploy claude`. Wdrożenie nie usuwa z hosta timera skreślonego zadania: trzeba go wyłączyć i skasować jako root. Dawne polecenia `install-cron` usunięto (HOM-467). Harmonogram `vzdump` sprawdza `python3 .ai/platform/services/audit/kod/vzdump.py` (HOM-468).
 
 `handoff-par` (nadpisanie właściciela: do 4 sesji naraz, limit dzienny 100) jest w `.ai/platform/engine/handoff/kod/handoff-par` (HOM-467). `~/.local/bin/handoff-par` to dowiązanie do pliku w worktree `main-ro`, które zakłada się raz:
 
@@ -209,7 +219,7 @@ Decyzja właściciela z 13.12: z `from=` klucz działa tylko z domowej sieci, ni
 |---|---|---|
 | Odczyt stałego pliku | `zdarzenia-hostow`, `claude-usage`, `langfuse-zrodla`, `glos/przejecia.py` (od HOM-636 przez `ssh docker-op`) | `czytaj` jednego dziennika (`kopia-zdarzenia.jsonl`, `claude-koszty.jsonl`, dziennik przejęć) |
 | Stan Dockera | `wdroz.py` (renowacja co 30 min, `:20` i `:50`), `smoke.py` (co 30 min, `:07` i `:37`) | `docker ps`, `inspect`, `logs`, `compose exec` testu działania, `doveadm` w poczcie |
-| Zmiana według stałego przepisu | `sprzatanie.py` (co godzinę o `:10`), `wiedza-budowa` | usuwanie nieużywanych obrazów; zapis strony do `/opt/wiedza/strona` |
+| Zmiana według stałego przepisu | `sprzatanie.py` (co godzinę o `:10`), `strona-okf` | usuwanie nieużywanych obrazów; zapis strony do `/opt/wiedza/strona` |
 | Zmiana z dowolnymi argumentami | `homepage/zrzuty.py`, `paperless/konto-podgladu.py`, `sekret --host docker` | `docker run` przeglądarki, `manage.py shell` Paperlessa, zapis pliku sekretu przez stdin |
 | Tunel do sejfu | `sekret --tunel krytyczne` | przekierowanie na `127.0.0.1:8222` w CT 109 |
 | Sesja agenta | dowolna sesja CT 103 | diagnoza, polecenia ręczne |
@@ -220,7 +230,7 @@ Wdrożenia stosów (`app-deploy`, `app-rollback`) idą przez `pve-op`, nie przez
 
 Tak, ale nie w całości:
 
-- **Odczyt stałego pliku, stan Dockera i sprzątanie** mieszczą się w zamkniętej liście operacji bez wolnych argumentów, tak jak `pve-op`. Wymuszone polecenie `ct101-op --ssh` czyta `SSH_ORIGINAL_COMMAND` i przyjmuje tylko np. `czytaj <nazwa z listy>`, `ps`, `inspect <kontener>`, `logs <kontener> [--since]`, `smoke <stos>` (polecenie testu z `smoke.json`), `sprzatanie`. To pokrywa wszystkie timery poza `wiedza-budowa`, czyli ruch, który idzie co 30 minut bez człowieka.
+- **Odczyt stałego pliku, stan Dockera i sprzątanie** mieszczą się w zamkniętej liście operacji bez wolnych argumentów, tak jak `pve-op`. Wymuszone polecenie `ct101-op --ssh` czyta `SSH_ORIGINAL_COMMAND` i przyjmuje tylko np. `czytaj <nazwa z listy>`, `ps`, `inspect <kontener>`, `logs <kontener> [--since]`, `smoke <stos>` (polecenie testu z `smoke.json`), `sprzatanie`. To pokrywa wszystkie timery poza `ct103-strona-okf`, czyli ruch, który idzie co 30 minut bez człowieka.
 - **`docker run`, `compose exec ... shell` i dowolna diagnoza** z definicji dają roota w kontenerze; wymuszone polecenie, które je przepuszcza, nic nie ogranicza. Te drogi zostają na osobnym, pełnym kluczu z `from=` i są widoczne w logu jako osobny odcisk.
 - `ct101-op` musi należeć do roota w CT 101 (instalacja przez `pve-op deploy`, jak inne komponenty `deploy/`). Plik należący do `claude` agent mógłby sam poszerzyć.
 - Tunel do sejfu wymaga `permitopen="127.0.0.1:8222"`; klucz CT 109 nie może mieć `restrict` bez tego wyjątku.
@@ -229,7 +239,7 @@ Tak, ale nie w całości:
 
 | Nowy plik w CT 103 | Komentarz | Alias | Wpis w `authorized_keys` (konto `claude`) | Kto używa |
 |---|---|---|---|---|
-| `id_ed25519_ct101` | `claude@ct103-docker-ct101` | `docker` | CT 101: `from="192.168.51.15",no-agent-forwarding,no-X11-forwarding,no-port-forwarding` | sesje, `smoke.py` (także w renowacji), `zrzuty.py`, `paperless/konto-podgladu.py`, `sekret --host docker`, `wiedza-budowa` |
+| `id_ed25519_ct101` | `claude@ct103-docker-ct101` | `docker` | CT 101: `from="192.168.51.15",no-agent-forwarding,no-X11-forwarding,no-port-forwarding` | sesje, `smoke.py` (także w renowacji), `zrzuty.py`, `paperless/konto-podgladu.py`, `sekret --host docker`, `strona-okf` |
 | `id_ed25519_ct109` | `claude@ct103-docker-ct109` | `krytyczne` | CT 109: `from="192.168.51.15",no-agent-forwarding,no-X11-forwarding,permitopen="127.0.0.1:8222"` | sesje, `wdroz.py` dla stosów CT 109, `zrzuty.py` (Homepage w CT 109), tunel sejfu |
 | `id_ed25519_ct101_op` | `claude@ct103-ct101-op` | `docker-op` | CT 101: `command="/usr/local/sbin/ct101-op --ssh",from="192.168.51.15",restrict` | timery: `wdroz.py` w renowacji, sprzątanie obrazów, odczyty dzienników (HOM-636) |
 | bez zmian | | `pve`, `asus`, `pve-ask`, `asus-ask`, `pve-op` | bez zmian | jak dziś |
@@ -238,7 +248,7 @@ Efekt: przejęcie klucza timerów nie daje powłoki, a każda rola ma w logu `ss
 
 ### Plan wymiany bez przerwy w nocnych wdrożeniach
 
-Renowacja działa co 30 minut (`:20`, `:50`), testy działania i `wiedza-budowa` o `:07` i `:37`, nocne kopie 01:00–04:47. Zmiana pliku `~/.ssh/config` działa od następnego wywołania `ssh`, więc wystarczy wykonać przełączenie między przebiegami, np. w oknie `:10`–`:18`, poza nocą i niedzielą 07:10.
+Renowacja działa co 30 minut (`:20`, `:50`), testy działania i `strona-okf` o `:07` i `:37`, nocne kopie 01:00–04:47. Zmiana pliku `~/.ssh/config` działa od następnego wywołania `ssh`, więc wystarczy wykonać przełączenie między przebiegami, np. w oknie `:10`–`:18`, poza nocą i niedzielą 07:10.
 
 Krok 1 ([HOM-624](https://linear.app/pawel-linkshell-homelab/issue/HOM-624)), osobne klucze CT 101 i CT 109 (agent, bez właściciela; konto `claude` w obu CT należy do agenta). Punkty 1–5 wykonane 25.11; sprawdzone też odmowy: przekierowanie portu kluczem CT 101 i przekierowanie na inny port kluczem CT 109 kończą się `administratively prohibited`:
 
@@ -255,7 +265,7 @@ Krok 2 ([HOM-625](https://linear.app/pawel-linkshell-homelab/issue/HOM-625)), `c
 
 1. Skrypt `ct101-op` z zamkniętą listą z sekcji wyżej, log każdego wywołania (`journalctl -t ct101-op` w CT 101). Wpis w `sudoers` okazał się zbędny (stan wyżej).
 2. Nowy klucz `id_ed25519_ct101_op` z wymuszonym poleceniem w CT 101 (szczegóły w README komponentu, link wyżej).
-3. Timery po kolei przechodzą na `docker-op` ([HOM-636](https://linear.app/pawel-linkshell-homelab/issue/HOM-636)): każdy przez własną zmienną hosta w nakładce `docker-op.conf` swojej jednostki. Odczyty dzienników przełączone: `zdarzenia-hostow`, `langfuse-zrodla` (nakładki instancji `ct103-zadanie@`), `przejecia.py` (zmienna w `ct103-weekly` modułu `glos`) i `claude-usage` (stan w [README komponentu `docker`](../../docker/kod/README.md)). Sprzątanie obrazów przełączone: `homelab-sprzatanie` (nakładka `homelab-sprzatanie-docker-op.conf`, [HOM-1929](https://linear.app/pawel-linkshell-homelab/issue/HOM-1929)). Renowacja przełączona: `wdroz.py` w `homelab-renowacja` (nakładka `homelab-renowacja-docker-op.conf`, [HOM-1927](https://linear.app/pawel-linkshell-homelab/issue/HOM-1927); `smoke.py` zostaje na `docker`). Każdy po przełączeniu: jeden przebieg próbny (`przejecia.py --proba`, `sprzatanie.py --sucho`, `zdarzenia-hostow --dry-run`; `wdroz.py` i `smoke.py` nie mają trybu próbnego, więc ręczne wywołanie dla jednego stosu i odczyt wyniku) i jeden prawdziwy, potem następny.
+3. Timery po kolei przechodzą na `docker-op` ([HOM-636](https://linear.app/pawel-linkshell-homelab/issue/HOM-636)): każdy przez własną zmienną hosta w nakładce `docker-op.conf` swojej jednostki. Odczyty dzienników przełączone: `zdarzenia-hostow` (nakładka instancji `ct103-zadanie@`), `langfuse-zrodla` (zmienna w `cykl` części `langfuse`), `przejecia.py` (zmienna w `ct103-weekly` modułu `glos`) i `claude-usage` (stan w [README komponentu `docker`](../../docker/kod/README.md)). Sprzątanie obrazów przełączone: `homelab-sprzatanie` (nakładka `homelab-sprzatanie-docker-op.conf`, [HOM-1929](https://linear.app/pawel-linkshell-homelab/issue/HOM-1929)). Renowacja przełączona: `wdroz.py` w `homelab-renowacja` (nakładka `homelab-renowacja-docker-op.conf`, [HOM-1927](https://linear.app/pawel-linkshell-homelab/issue/HOM-1927); `smoke.py` zostaje na `docker`). Każdy po przełączeniu: jeden przebieg próbny (`przejecia.py --proba`, `sprzatanie.py --sucho`, `zdarzenia-hostow --dry-run`; `wdroz.py` i `smoke.py` nie mają trybu próbnego, więc ręczne wywołanie dla jednego stosu i odczyt wyniku) i jeden prawdziwy, potem następny.
 4. Gdy wszystkie timery są na `docker-op`, klucz `docker` przestaje być potrzebny bez człowieka; można rozważyć wyłączanie go poza sesją (osobne zadanie).
 
 ### Poza zakresem
@@ -293,7 +303,7 @@ Timer użytkownika `homelab-node-update` w WSL (Debian, konto `pawel`, bez `sudo
 
 Pakiety apt w WSL aktualizuje osobno `unattended-upgrades` z tą samą konfiguracją co w kontenerach (tylko security, bez restartu; włączone przez właściciela, [HOM-1534](https://linear.app/pawel-linkshell-homelab/issue/HOM-1534)).
 
-- **Co robi:** `git pull --ff-only` kopii `~/.local/share/homelab/langfuse-ro` (ta sama kopia co w [langfuse.md](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/langfuse/kod/README.md#langfuse-skąd-są-dane-pracy-agentów), HOM-976), potem z niej `node-update pyright` (razem z `node`), `okf` i `gh`. Gdy `pull` się nie uda, działa starsza kopia.
+- **Co robi:** `git pull --ff-only` kopii `~/.local/share/homelab/main-ro`, potem z niej `node-update pyright` (razem z `node`), `okf` i `gh`. Gdy `pull` się nie uda, działa starsza kopia.
 - **Harmonogram:** raz na dobę (`OnCalendar=daily`, `Persistent=true`, losowe opóźnienie do 5 min). WSL działa tylko wtedy, gdy jest uruchomiony: pominięty termin rusza po najbliższym starcie. Po nieudanym przebiegu następna próba jest dopiero w kolejnym terminie.
 - **Instalacja** (w WSL, w klonie repo): `.ai/infra/compute/claude/kod/node-update instaluj-wsl`. Pliki timera i usługi nie aktualizują się same: po ich zmianie w skrypcie uruchom instalację ponownie.
 - **Sprawdzenie:** `systemctl --user list-timers homelab-node-update.timer`, `journalctl --user -u homelab-node-update -n 30`, `.ai/platform/engine/claude-code/kod/stanowisko-check` (brak wierszy `DIFF okf`, `DIFF gh`).

@@ -20,3 +20,9 @@ needs:
   - {name: checks, kind: code}
   - {name: session, kind: code}
   - {name: deploy-check, kind: code}
+provides:
+  - name: przejecia
+    kind: job
+    command: .ai/modules/glos/kod/ct103-weekly
+    schedule: 'Mon *-*-* 06:40:00'
+    persistent: true

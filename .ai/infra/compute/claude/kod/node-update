@@ -114,10 +114,10 @@ gh_update() {
   log "gh $GH_VERSION installed"
 }
 
-# The timer runs node-update from its own checkout of main (shared with langfuse-laptop),
+# The timer runs node-update from its own checkout of main,
 # pulled first: the pinned versions above come from the copy that runs.
 wsl_timer_install() {
-  local dir="$BASE/homelab/langfuse-ro" units="$HOME/.config/systemd/user"
+  local dir="$BASE/homelab/main-ro" units="$HOME/.config/systemd/user"
   [ -d "$dir/.git" ] || git clone -q --depth 1 --branch main \
     https://github.com/pawellinkshell/homelab.git "$dir"
   mkdir -p "$units"
@@ -127,11 +127,11 @@ Description=Update agent tools of WSL to the versions of main (HOM-1527)
 
 [Service]
 Type=oneshot
-WorkingDirectory=-%h/.local/share/homelab/langfuse-ro
-ExecStartPre=-/usr/bin/git -C %h/.local/share/homelab/langfuse-ro pull --ff-only -q
-ExecStart=%h/.local/share/homelab/langfuse-ro/.ai/infra/compute/claude/kod/node-update pyright
-ExecStart=%h/.local/share/homelab/langfuse-ro/.ai/infra/compute/claude/kod/node-update okf
-ExecStart=%h/.local/share/homelab/langfuse-ro/.ai/infra/compute/claude/kod/node-update gh
+WorkingDirectory=-%h/.local/share/homelab/main-ro
+ExecStartPre=-/usr/bin/git -C %h/.local/share/homelab/main-ro pull --ff-only -q
+ExecStart=%h/.local/share/homelab/main-ro/.ai/infra/compute/claude/kod/node-update pyright
+ExecStart=%h/.local/share/homelab/main-ro/.ai/infra/compute/claude/kod/node-update okf
+ExecStart=%h/.local/share/homelab/main-ro/.ai/infra/compute/claude/kod/node-update gh
 TimeoutStartSec=15min
 UNIT
   cat > "$units/homelab-node-update.timer" <<'UNIT'

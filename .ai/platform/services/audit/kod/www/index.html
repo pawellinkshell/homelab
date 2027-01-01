@@ -4370,17 +4370,23 @@ const DATA = {
    "days": null
   },
   {
-   "id": "ct103-langfuse.timer",
-   "name": "Langfuse: sesje agentów, Orca i claude -p co 10 min",
+   "id": "ct103-ledger.timer",
+   "name": "Metryki fabryki: tydzień do P-HOM-16",
    "area": "sesje-agentow",
    "kind": "auto",
    "host": "CT 103",
-   "source": ".ai/infra/compute/claude/kod/ct103-langfuse.timer",
+   "source": ".ai/infra/compute/claude/kod/ct103-ledger.timer",
    "dur": 15,
-   "when": "co 10 min",
-   "every": 10,
-   "at": [],
-   "days": null
+   "when": "pon 07:10",
+   "at": [
+    [
+     7,
+     10
+    ]
+   ],
+   "days": [
+    0
+   ]
   },
   {
    "id": "ct103-linear-token.timer",
@@ -4443,44 +4449,6 @@ const DATA = {
    "days": null
   },
   {
-   "id": "ct103-metryki.timer",
-   "name": "Metryki fabryki: tydzień do P-HOM-16",
-   "area": "sesje-agentow",
-   "kind": "auto",
-   "host": "CT 103",
-   "source": ".ai/infra/compute/claude/kod/ct103-metryki.timer",
-   "dur": 15,
-   "when": "pon 07:10",
-   "at": [
-    [
-     7,
-     10
-    ]
-   ],
-   "days": [
-    0
-   ]
-  },
-  {
-   "id": "ct103-modules-weekly.timer",
-   "name": "Słownik głosowy z przejęć",
-   "area": "glos",
-   "kind": "auto",
-   "host": "CT 103",
-   "source": ".ai/infra/compute/claude/kod/ct103-modules-weekly.timer",
-   "dur": 15,
-   "when": "pon 06:40",
-   "at": [
-    [
-     6,
-     40
-    ]
-   ],
-   "days": [
-    0
-   ]
-  },
-  {
    "id": "ct103-node-update.timer",
    "name": "Aktualizacja Node (CT 103)",
    "area": "aktualizacje",
@@ -4535,6 +4503,38 @@ const DATA = {
    "days": null
   },
   {
+   "id": "ct103-przejecia.timer",
+   "name": "Słownik głosowy z przejęć",
+   "area": "glos",
+   "kind": "auto",
+   "host": "CT 103",
+   "source": ".ai/infra/compute/claude/kod/ct103-przejecia.timer",
+   "dur": 15,
+   "when": "pon 06:40",
+   "at": [
+    [
+     6,
+     40
+    ]
+   ],
+   "days": [
+    0
+   ]
+  },
+  {
+   "id": "ct103-slady.timer",
+   "name": "Langfuse: sesje agentów, Orca i claude -p co 10 min",
+   "area": "sesje-agentow",
+   "kind": "auto",
+   "host": "CT 103",
+   "source": ".ai/infra/compute/claude/kod/ct103-slady.timer",
+   "dur": 15,
+   "when": "co 10 min",
+   "every": 10,
+   "at": [],
+   "days": null
+  },
+  {
    "id": "ct103-sprzatanie.timer",
    "name": "Sprzątanie worktree i gałęzi po zakończonych zadaniach",
    "area": "sesje-agentow",
@@ -4550,6 +4550,17 @@ const DATA = {
     ]
    ],
    "days": null
+  },
+  {
+   "id": "ct103-strona-okf.timer",
+   "name": "Wiedza: budowa grafu kart OKF",
+   "area": "monitoring",
+   "kind": "auto",
+   "host": "CT 103",
+   "source": ".ai/infra/compute/claude/kod/ct103-strona-okf.timer",
+   "dur": 15,
+   "when": "*-*-* *:07/30",
+   "unparsed": true
   },
   {
    "id": "ct103-tokeny-claude.timer",
@@ -4576,17 +4587,6 @@ const DATA = {
    "every": 15,
    "at": [],
    "days": null
-  },
-  {
-   "id": "wiedza-budowa.timer",
-   "name": "Wiedza: budowa grafu kart OKF",
-   "area": "monitoring",
-   "kind": "auto",
-   "host": "CT 103",
-   "source": ".ai/infra/compute/claude/kod/wiedza-budowa.timer",
-   "dur": 15,
-   "when": "*-*-* *:07/30",
-   "unparsed": true
   },
   {
    "id": "update-report.timer",
@@ -6050,7 +6050,7 @@ const DATA = {
   {
    "name": "factory-metrics",
    "path": "factory-metrics.md",
-   "desc": "Weekly factory metrics: zdarzenie metryki (FPY, fixes, owner asks, cost, Kaizen/Ralph commits), P-HOM-16 status update, ct103-metryki timer, label kaizen."
+   "desc": "Weekly factory metrics: zdarzenie metryki (FPY, fixes, owner asks, cost, Kaizen/Ralph commits), P-HOM-16 status update, ct103-ledger timer, label kaizen."
   },
   {
    "name": "handoff",

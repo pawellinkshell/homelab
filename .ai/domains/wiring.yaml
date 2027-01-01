@@ -10,11 +10,15 @@ bindings:
   - {need: modules/filebrowser/scan-inbox, offer: modules/paperless/scan-inbox}
   - {need: modules/filebrowser/convert-inbox, offer: modules/paperless/convert-inbox}
   - {need: modules/filebrowser/print-out, offer: modules/paperless/print-out}
+  # Every job of CT 103: a new one needs only its offer and `zadania.py --write` (class B files).
+  - need: infra/compute/claude/jobs
+    offers: all
   - {need: modules/glos/tasks, offer: platform/engine/pr-flow/linear}
   - {need: modules/glos/handoff, offer: platform/engine/handoff/handoff}
   - {need: modules/glos/checks, offer: platform/engine/checks/checks}
   - {need: modules/glos/session, offer: platform/engine/claude-code/remote}
   - {need: modules/glos/deploy-check, offer: platform/services/smoke/deploy-check}
+  - {need: modules/wiedza/builder, offer: platform/engine/okf/page-builder}
   - {need: modules/tailnet/photos, offer: modules/immich/web}
   - {need: modules/tailnet/assistant, offer: modules/homeassistant/web}
   - {need: modules/tailnet/files, offer: modules/filebrowser/web}
