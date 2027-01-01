@@ -3,7 +3,7 @@ type: Module
 description: pve-op service card (.ai/platform/services/pve-op/kod on pve): deploy and host-operation events, rules and agent profile; facts stay in OKF card host-access.
 code_refs: [.ai/platform/services/pve-op/agent/events.yaml, .ai/platform/services/pve-op/agent/invariants.yaml, .ai/platform/services/pve-op/agent/agent.yaml]
 docs: [.ai/platform/services/pve-op/kod/README.md, .ai/platform/engine/claude-gate/kod/README.md]
-generated: {by: claude-code/homelab, at: 2027-01-01T02:59:35Z}
+generated: {by: claude-code/homelab, at: 2027-01-01T03:17:00Z}
 stale_after: "2027-02-18"
 ---
 # pve-op (service card)
@@ -17,7 +17,7 @@ Contexts „Wdrożenia” (`deployments`) and „Dostęp do hostów” (`host-ac
 - Pivotal event „Zmiana wdrożona” = `deployments.change.deployed` (ledger `DEPLOYED`).
 - Smoke after a deploy (stack or component) is run by `.ai/platform/services/smoke/kod/wdroz.py` in CT 103, not by pve-op; wdroz.py writes it to the ledger as `deployments.smoke.finished` (HOM-581).
 - `deploy` writes `files.json` next to its backup (HOM-581); `deploy-rollback <component>` (lane 2) undoes only the newest deploy, ≤24 h, files unchanged since, new units disabled first. Deploys before HOM-581 have no record: manual restore.
-- `ROOT_FILES` in `pve-op` binds the class C units of merge-guard and the CT 101/109 firewall, and `/etc/pve/firewall/103.fw`, to one component each (HOM-2248): no other manifest can install them or a drop-in of them.
+- `ROOT_FILES` in `pve-op` binds the class C units of merge-guard and the CT 101/109 firewall, and `/etc/pve/firewall/103.fw`, to one component each (HOM-2248): no other manifest can install them or a drop-in of them. A drop-in for many units (`a-.service.d/`, `service.d/`) is refused for every component.
 - Daily counter and Homepage view: `/var/lib/pve-op/state.json`, `/var/lib/pve-op-status/summary.json` (served by claude-gate).
 
 ## Do

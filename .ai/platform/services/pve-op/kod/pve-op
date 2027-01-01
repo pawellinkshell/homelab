@@ -286,6 +286,7 @@ SRC = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._@-]{0,63}(/[A-Za-z0-9_][A-Za-z0-9._@-
 MODE = re.compile(r"0[0-7][0-7][0145]")  # no setuid/setgid/sticky, not world-writable
 SYSTEMD_DIR = "/etc/systemd/system/"
 DROPIN = re.compile(r"/etc/systemd/system/([^/]+)\.d/[A-Za-z0-9_][A-Za-z0-9._-]*\.conf")
+PREFIX_UNIT = re.compile(r"-(@.*)?\.(service|timer)$")   # a-.service.d/ also configures a-b.service
 MANIFEST_KEYS = {"description", "targets", "files", "requires"}
 FILE_KEYS = {"src", "dest", "mode", "restart", "enable"}
 MAX_FILES = 40
@@ -714,6 +715,8 @@ def check_dest(dest, comp):
         unit = unit_of_dest(dest)
         if unit is None or not UNIT.fullmatch(unit):
             raise Deny(f"{dest}: only .service/.timer unit files and <unit>.d/*.conf drop-ins")
+        if DROPIN.fullmatch(dest) and PREFIX_UNIT.search(unit):
+            raise Deny(f"{dest}: applies to every unit with this prefix (deny list)")
         if PROTECTED_UNIT.fullmatch(unit):
             raise Deny(f"{dest}: {unit} is protected (deny list)")
     if dest.startswith("/usr/local/lib/") and dest.count("/") < 5:
