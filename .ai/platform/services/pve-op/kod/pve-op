@@ -58,6 +58,10 @@ only logs changes):
   gate-decisions --since <UTC ISO>Z     (read) claude-gate decisions from that time, at most 30 days
                                         and GATE_MAX_ROWS rows, oldest first, JSON lines without the
                                         command (fields from a fixed list, plus `sha`), not logged
+  kernel-errors --since <UTC ISO>Z      (read) kernel and NVMe error lines of `pve` from that time, at
+                                        most 30 days back: journal and the slad-kernela copy, the last
+                                        KERNEL_SHOW hits of each, gaps in the copy, addresses and paths
+                                        masked; a source it cannot read fully = exit 1 (HOM-2247)
   self-update                           install pve-op and policy.toml from origin/main (fixed
                                         list in code): the new version's tests first, copy of the
                                         old one, `help` check after the swap, roll back on error
@@ -85,6 +89,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 import time
@@ -145,7 +150,7 @@ DRIFT_HISTORY = 30                       # commits per file walked by `drift`
 LIMIT = None                             # daily limit from policy, for the summary
 NOW = None                               # request time set by main(), for the summary
 READ_OPS = {"help", "recent", "status", "logs", "deploy-diff", "diag", "app-diff",
-            "self-update-diff", "drift", "gate-decisions", "app-orphans"}
+            "self-update-diff", "drift", "gate-decisions", "app-orphans", "kernel-errors"}
 DEPLOY_OPS = {"deploy", "deploy-diff"}
 APP_OPS = {"app-deploy", "app-diff"}
 ORPHAN_OPS = {"app-orphans", "app-remove-orphan"}
@@ -156,9 +161,9 @@ LANES = {"help": 0, "recent": 0, "status": 0, "logs": 0, "diag": 0, "deploy-diff
          "app-diff": 0, "drift": 0, "run-unit": 1, "restart": 1, "snapshot": 1, "apt-upgrade": 1,
          "mkdir-app": 1, "app-deploy": 1, "app-rollback": 1, "asus-poweroff": 1, "deploy": 2,
          "deploy-rollback": 2, "self-update-diff": 0, "self-update": 2, "gate-decisions": 0,
-         "ha-zdania": 2, "app-orphans": 0, "app-remove-orphan": 1}
+         "ha-zdania": 2, "app-orphans": 0, "app-remove-orphan": 1, "kernel-errors": 0}
 TIMEOUTS = {"status": 30, "logs": 30, "run-unit": 900, "restart": 180, "snapshot": 900,
-            "apt-upgrade": 1800, "diag": 60, "mkdir-app": 30, "asus-poweroff": 60}
+            "apt-upgrade": 1800, "diag": 60, "mkdir-app": 30, "asus-poweroff": 60, "kernel-errors": 60}
 
 # --- claude-gate decision log (tier 0, HOM-1434) ------------------------------------------------
 # Read by langfuse-zrodla pve_gate in CT 103. Only these fields leave pve: never `cmd`, nor a
@@ -206,6 +211,108 @@ def gate_decisions(since, now):
             rows.append((t, out))
     rows.sort(key=lambda r: r[0])           # stable: file order within one second
     return [r for _, r in rows[:GATE_MAX_ROWS]]
+
+
+# --- kernel and NVMe errors (tier 0, HOM-2247) --------------------------------------------------
+# Two sources: the journal, and the copy slad-kernela keeps on the USB disk (it survives the loss of
+# the system NVMe). A source that is missing, stale or cut is a failed read, never "0 hits".
+KERNEL_TRACE = "/mnt/crucial/.slad-kernela/kernel.log"  # rotates to .1 past 20 MB
+KERNEL_TRACE_BYTES = 32 << 20
+KERNEL_MAX_LINES = 200000
+KERNEL_MAX_DAYS = 30
+KERNEL_SHOW = 20                         # hits and gaps printed per source
+KERNEL_GAP = 180                         # s without a line; slad-kernela writes `# alive` every 60 s
+KERNEL_HIT = re.compile(r"(?i)nvme|AER:|I/O error|fail mode|EXT4-fs (error|warning)|"
+                        r"device-mapper.*(error|fail)|records lost")
+KERNEL_MASK = re.compile(                # the output goes to Linear: no address, id or path
+    r"(?i)\b\d{1,3}(?:\.\d{1,3}){3}\b|(?:[0-9a-f]{1,4}:){4,}[0-9a-f:]*|[0-9a-f:]*::[0-9a-f:]*|"
+    r"\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b|\bnqn\.\S+|(?<!\S)/\S+")
+
+
+def kernel_clean(line):
+    return KERNEL_MASK.sub("<masked>", re.sub(r"[^ -~]", "", line))[:220]
+
+
+def kernel_journal(since):
+    """(lines, warnings) of the kernel journal. Not `-k`: it implies `-b`, the current boot only."""
+    r = run(["journalctl", "--no-pager", "-q", "-o", "short-iso", "-n", str(KERNEL_MAX_LINES),
+             "--since", "@%d" % since.timestamp(), "_TRANSPORT=kernel"],
+            TIMEOUTS["kernel-errors"], capture=True, text=False)
+    warn = r.stderr.decode(errors="replace").splitlines()
+    if r.returncode != 0:
+        raise OSError(f"journalctl exit {r.returncode}: {kernel_clean(' '.join(warn))}")
+    lines = r.stdout.decode(errors="replace").splitlines()
+    if len(lines) >= KERNEL_MAX_LINES:
+        raise OSError(f"{KERNEL_MAX_LINES} lines or more, the oldest are cut: use a later --since")
+    return lines, warn
+
+
+def kernel_trace(since):
+    """Lines of the trace files stamped at or after `since`, oldest first."""
+    first, out = since.strftime("%Y-%m-%dT%H:%M:%SZ"), []
+    for path in (KERNEL_TRACE + ".1", KERNEL_TRACE):
+        try:
+            # CT 101 mounts this disk: no symlink, no FIFO
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        except FileNotFoundError:
+            if path == KERNEL_TRACE:
+                raise
+            continue                     # not rotated yet
+        with open(fd, "rb") as f:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise OSError("not a regular file")
+            raw = f.read(KERNEL_TRACE_BYTES + 1)
+        if len(raw) > KERNEL_TRACE_BYTES:
+            raise OSError("trace file larger than expected")
+        out += [x for x in raw.decode(errors="replace").split("\n")
+                if GATE_SINCE.fullmatch(x[:20]) and x[:20] >= first]
+    return out
+
+
+def kernel_gaps(lines, since, now):
+    """(from, to, seconds) of every silence over KERNEL_GAP, the ends of the range included."""
+    times = [since, *filter(None, (gate_time(x[:20]) for x in lines)), now]
+    return [(a, b, int((b - a).total_seconds())) for a, b in zip(times, times[1:])
+            if (b - a).total_seconds() > KERNEL_GAP]
+
+
+def kernel_errors(since, now, entry):
+    now, bad = now.astimezone(), []
+
+    def report(name, lines, extra=""):
+        lines = [x for x in lines if "Command line:" not in x]
+        hits = [x for x in lines if KERNEL_HIT.search(x)]
+        print(f"{name}: {len(lines)} lines, {len(hits)} hits{extra}")
+        if lines:
+            print(f"  first {kernel_clean(lines[0][:25])}, last {kernel_clean(lines[-1][:25])}")
+        if len(hits) > KERNEL_SHOW:
+            print(f"  last {KERNEL_SHOW} of {len(hits)} hits:")
+        for x in hits[-KERNEL_SHOW:]:
+            print("  " + kernel_clean(x))
+
+    try:
+        lines, warn = kernel_journal(since)
+        report("journal", lines)
+        for x in warn[:3]:
+            print("  warning: " + kernel_clean(x))
+    except (OSError, subprocess.TimeoutExpired) as e:
+        bad.append(f"journal: {type(e).__name__ if isinstance(e, subprocess.TimeoutExpired) else e}")
+    try:
+        lines = kernel_trace(since)
+        gaps = kernel_gaps(lines, since, now)
+        # a start copies the kernel's ring buffer again, so older messages get a fresh time
+        starts = sum(x[21:] == "# start" for x in lines)
+        report("trace", lines, f", {starts} starts, {len(gaps)} gaps")
+        for a, b, s in gaps[-KERNEL_SHOW:]:
+            print("  gap %s .. %s (%d s)" % (*(t.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                                              for t in (a, b)), s))
+        if gaps and gaps[-1][1] == now:
+            bad.append("trace: no line for over %d s, is slad-kernela.service running?" % KERNEL_GAP)
+    except OSError as e:
+        bad.append(f"trace: {e}")
+    if bad:
+        return finish(entry, 1, "INCOMPLETE, not a clean result: " + "; ".join(bad), decision="executed")
+    return finish(entry, 0, "ok")
 
 
 # --- diag (tier 0) --------------------------------------------------------------------------
@@ -555,6 +662,13 @@ def plan(toks, pol, now):
                 or gate_time(args[1]) is None:
             raise Usage("gate-decisions --since YYYY-MM-DDTHH:MM:SSZ")
         p["since"] = gate_time(args[1])
+    elif op == "kernel-errors":
+        since = gate_time(args[1]) if len(args) == 2 and args[0] == "--since" \
+            and GATE_SINCE.fullmatch(args[1]) else None
+        # out of range is refused, not clamped: the answer must cover the range that was asked for
+        if since is None or not dt.timedelta(0) <= now.astimezone() - since <= dt.timedelta(days=KERNEL_MAX_DAYS):
+            raise Usage(f"kernel-errors --since YYYY-MM-DDTHH:MM:SSZ, a past time at most {KERNEL_MAX_DAYS} days back")
+        p["since"] = since
     elif op == "asus-poweroff":
         nargs(0)
         if not pol.get("asus", {}).get("poweroff"):
@@ -573,7 +687,7 @@ def plan(toks, pol, now):
 
     if op in APP_OPS or op in ORPHAN_OPS or op == "app-rollback":
         p["target"] = APP_TARGET             # the app_* functions log the real CT
-    elif op in ("asus-poweroff", "gate-decisions", *SELF_OPS):
+    elif op in ("asus-poweroff", "gate-decisions", "kernel-errors", *SELF_OPS):
         p["target"] = "pve"                  # the command runs on pve
     elif op == "ha-zdania":
         p["target"] = HA_VM                  # commands built at run time (ha_zdania)
@@ -2392,6 +2506,8 @@ def main(argv=None, now=None):
         entry["stack"] = p["stack"]
     if p["op"] == "diag" and not p.get("git"):
         return guarded(entry, diag, p, entry)
+    if p["op"] == "kernel-errors":
+        return guarded(entry, kernel_errors, p["since"], now, entry)
     if not p["mutating"] and not p.get("git"):
         return execute(p, entry)
 
