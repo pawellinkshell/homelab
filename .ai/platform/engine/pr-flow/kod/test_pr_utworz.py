@@ -237,6 +237,40 @@ class EditBeforePush(Repo):
         self.assertTrue(branch.called)
 
 
+class DeployCommand(Repo):
+    """HOM-2222: a missing deploy command stops a class C body too, at create and `--edytuj`."""
+    CHANGE = {
+        "deploy/spliit/compose.yml": ("a: 1\n", "a: 2\n"),
+        "CLAUDE.md": ("x\n", "y\n"),
+        ".ai/platform/engine/pr-flow/kod/klasy.json": ('{"stosy": ["spliit"]}\n',) * 2,
+    }
+
+    def findings(self, wdrozenie, edit=False):
+        found = []
+
+        def seen(*args, **kw):
+            result = real(*args, **kw)
+            found.append(result[0])
+            return result
+
+        real = pu.validate
+        with mock.patch.object(pu, "validate", side_effect=seen):
+            if edit:
+                with mock.patch.object(pu, "pushed", lambda *a: True), \
+                        mock.patch.object(pu, "target_repo", return_value="me/homelab"), \
+                        mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")), \
+                        mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")):
+                    self.run_main(self.CHANGE, "--zmiany", "Z.", "--wdrozenie", wdrozenie, mode=("--edytuj", "7"))
+            else:
+                self.run_main(self.CHANGE, "--zmiany", "Z.", "--wdrozenie", wdrozenie)
+        return [f for f in found[-1] if f.startswith("E: deploy command missing")]
+
+    def test_class_c_body_without_the_command_is_a_finding(self):
+        for edit in (False, True):
+            self.assertEqual(len(self.findings("ręcznie", edit)), 1, edit)
+            self.assertEqual(self.findings("`ssh pve-op app-deploy spliit`", edit), [], edit)
+
+
 class DeployPlan(Repo):
     """A class B deploy change: pr-utworz writes the deploy step itself and stops a bad plan before it sends
     anything (HOM-732, HOM-1143 A2, A4)."""

@@ -41,7 +41,7 @@ import subprocess
 import time
 
 from . import engine, tryb
-from .model import PREFLIGHT_DETAIL, Action, Stage, State
+from .model import FORM_DETAIL, PREFLIGHT_DETAIL, Action, Stage, State
 from .sources import CHECKLIST_MARKER, ROOT, _load
 
 NAME = "merge-guard"
@@ -144,6 +144,7 @@ class Writer:
 class Outcome:
     def __init__(self, status, conclusion, title, summary):
         self.status, self.conclusion, self.title, self.summary = status, conclusion, title, summary
+        self.rows = ()  # HOM-2222: form findings of pr-review, listed in the comment too
 
     def signature(self):
         raw = json.dumps([self.status, self.conclusion, self.title, self.summary])
@@ -237,13 +238,19 @@ def outcome(facts, decision, row):
     if conclusion in ("failure", "action_required") and any(
             r.sha == facts.sha and r.state == State.FAIL and r.detail.startswith(PREFLIGHT_DETAIL)
             for r in facts.results):
-        title += " (pr-review kod 8: formularz PR-a albo etap 2, recenzja nie ruszyła)"
+        title += (" (pr-review kod 8: formularz PR-a, recenzja nie ruszyła, runda nie spalona)"
+                  if engine.form_only(facts) else
+                  " (pr-review kod 8: formularz PR-a albo etap 2, recenzja nie ruszyła)")
+    rows = tuple(dict.fromkeys(x for r in facts.results if r.sha == facts.sha and r.state == State.FAIL
+                               and r.detail.startswith(FORM_DETAIL) for x in r.detail.split("\n")[1:]))
     lines = ["%s: %s" % kv for kv in stage_rows(row)]
     lines += ["Klasa: %s, rundy: %s" % (row.get("klasa") or "?", _rounds(row)),
               "Następna akcja: " + _next(row)]
     if row.get("override"):
         lines.append("Obejście `guard:override`: " + ", ".join(row["override"]))
-    return Outcome(status, conclusion, title[:250], "\n".join("- " + x for x in lines))
+    result = Outcome(status, conclusion, title[:250], "\n".join("- " + x for x in lines + list(rows)))
+    result.rows = rows
+    return result
 
 
 OWNER_ACTIONS = ("ESCALATE", "WAIT_OWNER", "ASK_OWNER_MERGE")
@@ -333,6 +340,8 @@ def checklist_body(row, plan, out, conflicted=False):
         "| Etap | Stan |", "|---|---|", table, "",
         "**Check `merge-guard`:** %s" % out.title,
         "**Następna akcja:** %s" % _next(row)]
+        + (["", "Popraw opis PR-a (`pr-utworz --edytuj`); sama poprawka opisu uruchamia recenzję od nowa.",
+            "```", *out.rows, "```"] if out.rows else [])
         + (["**Dla właściciela:** %s" % owner] if owner else [])
         + ["", footer_live(row.get("klasa"), conflicted) if live else FOOTER_SHADOW, ""])
 

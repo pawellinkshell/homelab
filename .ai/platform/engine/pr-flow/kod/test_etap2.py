@@ -866,7 +866,7 @@ class ReuseTest(unittest.TestCase):
                 self.assertTrue(et.wynik(7, SHA, "inny opis", files)["ok"], cls)
             read.assert_not_called()
 
-    def work(self, cls, read):
+    def work(self, cls, read, k=None):
         """The real worker body with git, GitHub and the checks replaced; returns what it saved."""
         done = mock.Mock(returncode=0, stdout="m" * 40, stderr="")
         run = run_name(os.getpid(), "a")
@@ -874,14 +874,27 @@ class ReuseTest(unittest.TestCase):
                 mock.patch.object(et, "pr_view", return_value={"body": PLAN}), \
                 mock.patch.object(et, "pr_files", return_value=STACK), \
                 mock.patch.object(et, "klasa", return_value=cls), \
-                mock.patch.object(et, "run_checks", return_value={"ok": True, "exit": 0}), \
-                mock.patch.object(et, "k1_k3", return_value={"wymagany": False, "ok": True}), \
+                mock.patch.object(et, "run_checks", return_value={"ok": True, "exit": 0}) as self.checks, \
+                mock.patch.object(et, "k1_k3", return_value=k or {"wymagany": False, "ok": True}), \
                 mock.patch.object(et, "model_prompt", return_value={"paths": [], "ok": True}), \
                 mock.patch.object(et, "policy_at", **read) as at:
             et.oblicz(7, SHA, run)
         self.assertEqual([c[0] for c in git.call_args_list if c[0][0] == "fetch"],
                          [("fetch", "-q", "origin", "main"), ("fetch", "-q", "origin", SHA)])
         return et.read_result(SHA, run + ".json"), at
+
+    def test_a_k_finding_fails_without_run_checks(self):
+        k = {"wymagany": True, "ok": False, "exit": 1, "findings": ["K1 x.py: brak testu"]}
+        res, _ = self.work("B", {"return_value": _POLICY}, k=k)
+        self.checks.assert_not_called()
+        self.assertFalse(res["ok"])
+        self.assertIn("run_checks: pominięte: K1–K3", res["findings"][0])
+        self.assertIn("K1 x.py: brak testu", " ".join(res["findings"]))
+
+    def test_run_checks_still_runs_when_k1_k3_is_clean(self):
+        res, _ = self.work("B", {"return_value": _POLICY}, k={"wymagany": True, "ok": True, "findings": []})
+        self.checks.assert_called_once_with(SHA)
+        self.assertTrue(res["ok"], res["findings"])
 
     def test_the_worker_reads_the_policy_without_a_second_fetch(self):
         res, at = self.work("B", {"return_value": _POLICY})

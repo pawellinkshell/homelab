@@ -795,7 +795,8 @@ function sieveView(v) {
     (s2.czas ? ", start " + stamp(s2.czas) : "") + (s2.koniec ? ", run_checks do " + stamp(s2.koniec) : "") +
     (s2.zapis ? ", wynik zapisany " + stamp(s2.zapis) : "") + ".");
   if (!sito) return box.replaceChildren(facts, el("p", "",
-    "brak sita: wynik etapu 2 sprzed HOM-894 nie zapisał, które kontrole wybrano."));
+    s2.exit === "pominiete" ? "run_checks " + s2.failed + "."
+      : "brak sita: wynik etapu 2 sprzed HOM-894 nie zapisał, które kontrole wybrano."));
   const rows = sito.wybrane.map(c => el("tr", "",
     cell(badge(null, null, c.ok ? "PASS" : "FAIL", c.ok ? "pass" : "fail")), cell(c.rodzaj || ""),
     cell(c.nazwa || ""), cell(el("code", "", c.id || "")), cell(el("span", "why", c.powod || "")),
