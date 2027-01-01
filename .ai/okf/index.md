@@ -93,7 +93,7 @@ Generated from the cards' front matter by `.ai/platform/engine/okf/kod/indeks.py
 * [monitoring](monitoring.md) - Per-container and per-stack metrics of CT 101 (stack `metryki`), what each metric means, where storage and dashboard go.
 * [platform](../platform/card.md) - Root card of the platform tier - cross-cutting software standards every module and agent follows, and where each one lives.
 * [bramka](../platform/engine/bramka/card.md) - Read-only Caddy gate through which agents read Immich, Paperless, the PVE API and HA without holding app credentials; plus the allow-listed HA admin door :8206.
-* [zapora-agentow](../platform/engine/zapora-agentow/card.md) - Engine part zapora-agentow - PVE egress firewall rules of the agent CTs 103 and 104 that force them through the read-only gate; installed by the owner.
+* [zapora-agentow](../platform/engine/zapora-agentow/card.md) - Engine part zapora-agentow - PVE egress firewall rules of the agent CTs 103 and 104 that force them through the read-only gate; class C, 103.fw deployed by pve-op, the rest by the owner.
 * [flows](../platform/flows/card.md) - Root of cross-module and cross-tier flows in the platform tier - routes end-to-end homelab processes to the owning module, domain, platform and infra cards without copying facts.
 * [image-updates](../platform/flows/image-updates/card.md) - Flow of container image updates (Renovate, Jev release-notes gate, renowacja deploy/rollback) and automated host/CT security patching and update reporting.
 * [monitoring-and-alerts](../platform/flows/monitoring-and-alerts/card.md) - Flow of observability read models, Homepage tiles, Gatus/Home Assistant alerts and automated failure triage across infra, platform and business domains.

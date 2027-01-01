@@ -220,7 +220,8 @@ class Files(unittest.TestCase):
             m = json.load(f)
         self.assertEqual(m["targets"], ["101"])
         self.assertEqual({x["src"]: x["dest"] for x in m["files"]},
-                         {"moduly.json": op.MODULES, "ct101-op": "/usr/local/sbin/ct101-op"})
+                         {"moduly.json": op.MODULES, "ct101-op": "/usr/local/sbin/ct101-op",
+                          "ct/porty-sso.service": "/etc/systemd/system/porty-sso.service"})
 
 
 if __name__ == "__main__":

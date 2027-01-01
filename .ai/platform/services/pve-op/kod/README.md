@@ -211,13 +211,18 @@ ssh pve-op deploy orca        # instalacja, daemon-reload, restart usług z mani
 | `nightly-backup` | `pve` | timer `wake-pbs-for-backup`; hook `vzdump`, usługa i skrypty backupu Immicha, wyłączanie ASUS-a; bez restartu (usługi jednorazowe) |
 | `vaultwarden` | `pve` | tylko skrypt nocnej kopii bazy sejfu `vaultwarden-db-backup` ([HOM-1710](https://linear.app/pawel-linkshell-homelab/issue/HOM-1710)), bez usług; stos sejfu w CT 109 wdraża właściciel ręcznie |
 | `bramka` | CT 108 | bramka podglądu agentów ([HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309)): pliki w `/usr/local/lib/bramka`, restart `bramka.service` (`docker compose up`) przy zmianie stosu; `bramka.env` w CT zapisuje tylko właściciel |
+| `docker` | CT 101 | `ct101-op` i zapora `porty-sso.service` (restart przy zmianie); **tylko w nocy** |
+| `krytyczne` | CT 109 | zapora `panel-3000.service`, `panel-3001.service` (restart przy zmianie); **tylko w nocy** |
+| `merge-guard` | CT 103 | `merge-guard.service`, `merge-guard-ui.service` (restart przy zmianie) |
+| `zapora-agentow` | `pve` | tylko `/etc/pve/firewall/103.fw`, bez usług (`pve-firewall` czyta plik sam); wołaj z CT 104 |
 | `unattended-upgrades` | CT 101–104 | restart timerów `apt-daily*`; **tylko w nocy** (CT 101 i 102) |
 
 Poza `deploy`: `pve-op` i `claude-gate` (lista zakazanych w kodzie), stosy Dockera w CT 101 (osobna operacja `app-deploy`, [niżej](#stosy-dockera-w-ct-101-app-deploy)), pliki w CT 103, bramka Jev w CT 104 (instaluje ją `homelab-repo-sync`).
 
 **Ograniczenia w kodzie** (manifest ani polityka ich nie zmieni):
 
-- `dest` tylko w `/usr/local/sbin/`, `/usr/local/bin/`, `/usr/local/lib/<katalog>/`, `/etc/systemd/system/` (pliki `.service`/`.timer` i nakładki `<usługa>.d/*.conf`), `/etc/caddy/`, `/etc/apt/apt.conf.d/`;
+- `dest` tylko w `/usr/local/sbin/`, `/usr/local/bin/`, `/usr/local/lib/<katalog>/` (katalogi z listy `LIB_DIRS`; nowy katalog to zmiana klasy C), `/etc/systemd/system/` (pliki `.service`/`.timer` i nakładki `<usługa>.d/*.conf`), `/etc/caddy/`, `/etc/apt/apt.conf.d/`; poza nimi tylko pojedyncze pliki z listy `ROOT_FILES`;
+- pliki z `ROOT_FILES` (jednostki merge-guard, zapora CT 101 i CT 109, `/etc/pve/firewall/103.fw`) instaluje wyłącznie przypisany komponent ([HOM-2248](https://linear.app/pawel-linkshell-homelab/issue/HOM-2248)). Te pliki i ich manifesty są w klasie C, więc zgodą jest scalenie PR przez właściciela; manifest innego komponentu dostaje odmowę. Nakładka na wiele jednostek naraz (`panel-.service.d/`, `service.d/`) jest odrzucana zawsze. Lista chroni same pliki, nie jest piaskownicą: program z manifestu nadal działa jako root;
 - nigdy: `sudoers`, `authorized_keys`, `.ssh`, pliki `pve-op`, `claude-gate`, bramki Jev, `orca-auth.env` (hashe haseł Caddy), biblioteki Pythona, katalogi `.wants`/`.requires`, usługi chronione (`ssh`, sieć, klaster PVE…);
 - uprawnienia bez setuid/setgid i bez zapisu dla wszystkich; właściciel zawsze `root:root`;
 - na hoście odmowa, gdy na ścieżce jest link symboliczny; w CT ścieżka musi się rozwiązywać sama na siebie (`realpath`);

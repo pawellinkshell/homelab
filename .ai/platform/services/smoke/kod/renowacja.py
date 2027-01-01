@@ -135,6 +135,7 @@ SCALENIA = AUTO | stosy("after-owner-merge")
 # and installed by the owner, so never here). `smoke` replaces this script: deployed last.
 KOMPONENTY = {"update-report", "orca", "unattended-upgrades", "nightly-backup", "tokens",
               "pr-flow", "claude", "lab", "bramka", "straznik-lacza", "nvme-lenovo", "docker",
+              "merge-guard", "krytyczne", "zapora-agentow",
               *(s for s, d in TRYBY.items() if d["component"])}
 # Deployed by hand on purpose (mode `manual`; the reason is the PR comment), e.g. a database
 # migrated on start that app-rollback does not undo (HOM-420). homelab-drift reports them until
@@ -142,7 +143,12 @@ KOMPONENTY = {"update-report", "orca", "unattended-upgrades", "nightly-backup", 
 RECZNE = {
     # HOM-625: pve-op changes CT 101 only at night (23:00-06:00), renowacja runs by day
     "docker": "komponent w CT 101, a pve-op zmienia CT 101 tylko w nocy (23:00–06:00); "
-                "wdrożenie ręczne `ssh pve-op deploy docker` w nocy",
+                "wdrożenie ręczne `ssh pve-op deploy docker` w nocy; w tym reguła zapory `porty-sso`",
+    # HOM-2248 A4: a firewall file never deploys by itself at 05:20, an agent does it and checks the ports
+    "krytyczne": "reguły zapory CT 109, a pve-op zmienia CT 109 tylko w nocy (23:00–06:00); "
+                 "wdrożenie ręczne `ssh pve-op deploy krytyczne` w nocy",
+    "zapora-agentow": "reguły zapory CT 103; wdrożenie ręczne `ssh pve-op deploy zapora-agentow` z CT 104, "
+                      "potem `zapora.py` w CT 103",
     # HOM-2144: platform stack, no module.yaml deploy mode; moves to AUTO once it runs on its CT
     "gniazdo-110": "pierwsze wdrożenie czeka na klucz agenta Beszela, który przenosi właściciel (HOM-2144)",
     **{s: d["why"] for s, d in TRYBY.items() if d["mode"] == "manual"},
