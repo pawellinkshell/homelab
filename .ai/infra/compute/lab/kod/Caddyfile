@@ -26,11 +26,11 @@
 # Forward auth (HOM-232): one login through Pocket ID for services without their own login.
 # Usage inside a site, before reverse_proxy: `import sso <groups>`, groups = Pocket ID group names
 # separated by commas, no spaces (HOM-245): `import sso admin` (owner only) or
-# `import sso admin,rodzina` (whole family). Caddy asks oauth2-proxy (pocket-id stack, profile "sso")
+# `import sso admin,rodzina` (whole family). Caddy asks oauth2-proxy (192.168.51.26:4180)
 # about the session cookie; oauth2-proxy checks the `groups` claim against ?allowed_groups:
 # 2xx = pass with X-Auth-Request-* headers, 401 = login through Pocket ID (returns to this
 # address afterwards, callback on lab.home:4180), 403 = logged in but not in the group. On since
-# HOM-317 (.ai/modules/pocket-id/kod/README.md): with oauth2-proxy down the protected sites answer 502.
+# HOM-317 (card .ai/okf/sso.md): with oauth2-proxy down the protected sites answer 502.
 # Machine API exceptions go in front of it per site: `@maszyna remote_ip <ip>` +
 # `handle @maszyna { reverse_proxy ... }`, the rest in `handle { import sso <groups>; reverse_proxy ... }`.
 (sso) {
@@ -79,7 +79,7 @@ https://lab.home {
 	file_server
 }
 
-# Immich (web; the iPhone app stays on http://immich.home:2283 until tested)
+# Immich (web; the iPhone app stays on the plain http address until tested)
 https://lab.home:2283 {
 	import lan
 	reverse_proxy 192.168.51.12:2283
@@ -166,7 +166,7 @@ https://lab.home:8123 {
 }
 
 # Login for forward auth (HOM-232): oauth2-proxy callback (/oauth2/*) and a test page that
-# shows who is logged in. Answers 502 until profile "sso" of the pocket-id stack runs.
+# shows who is logged in. Answers 502 until oauth2-proxy runs.
 https://lab.home:4180 {
 	import lan
 	handle /oauth2/* {
