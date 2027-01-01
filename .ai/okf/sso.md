@@ -5,7 +5,7 @@ description: One login for LAN services - Pocket ID passkeys (OIDC) and oauth2-p
 domain: foundations
 code_refs: [.ai/modules/pocket-id/kod/**, .ai/modules/filebrowser/kod/docker-compose.yml]
 docs: [.ai/modules/pocket-id/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-25T15:46:49Z}
+generated: {by: claude-code/homelab, at: 2027-01-01T01:06:40Z}
 stale_after: "2027-02-18"
 ---
 # SSO: Pocket ID and forward auth
@@ -19,7 +19,7 @@ Platform standard (tier 0): [platform/standards/sso](../platform/standards/sso/c
 - Updates (HOM-420): stack `pocket-id` is in pve-op `[apps]` but deliberately not in renowacja `AUTO` (`RECZNE`): SQLite migrates on start, app-rollback does not undo it, and Pocket ID down = no login behind `import sso`. Owner merges the Renovate PR; the agent deploys at night (CT 109) with `wdroz.py pocket-id`, then a passkey login; drift lists it until deployed.
 - Groups in Pocket ID: `admin` (owner), `rodzina` (`domownik`). Logged in without a group = 403 „Brak dostępu”.
 - Pocket ID always sends `email_verified=false` → oauth2-proxy needs `OAUTH2_PROXY_INSECURE_OIDC_ALLOW_UNVERIFIED_EMAIL` (PR #430); access is decided by group, not email.
-- OIDC in apps: FileBrowser enabled (HOM-231, HOM-319, callback `https://lab.home:8090/api/auth/oidc/callback`), Immich (HOM-321); Paperless, Jellyfin, PVE/PBS later. Every app keeps a local emergency account (password in the vault).
+- OIDC in apps: FileBrowser prepared in the repo, not deployed (deployment belongs to HOM-319; callback `https://lab.home:8090/api/auth/oidc/callback`), Immich (HOM-321); Paperless, Jellyfin, PVE/PBS later. Every app keeps a local emergency account (password in the vault).
 - Direct ports of apps behind `import sso` are closed to the LAN (HOM-1940, installed by the owner): CT 101 `porty-sso.service` (8120, 1984, 8175, 8001: from `.24`, `.25`, `.26`), CT 109 `panel-3001.service` (from `.24`, `.25`, `.12`) and `panel-3000.service`. The Tailscale sidecar `rozliczenia` stays on purpose (the partner has no passkey). A new `import sso` app needs a rule (`test_porty_sso.py`).
 
 ## Do
