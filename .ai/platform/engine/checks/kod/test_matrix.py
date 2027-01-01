@@ -2,6 +2,8 @@
 """Tests for the Verifiability Matrix (HOM-394): .ai/verifiability-matrix.json, matrix.py,
 check_syntax.py and the oracle selection and ledger events of run_checks.py."""
 import glob
+import importlib.machinery
+import importlib.util
 import io
 import json
 import os
@@ -476,14 +478,24 @@ class TestModuleSelection(unittest.TestCase):
         def owners(path):
             return [n for n, wp in modules.items() if any(matrix._owns(w, path) for w in wp)]
 
-        paths = [S(x, "x.py") for x in ("merge-guard", "triage", "okf", "ledger", "higiena", "raport", "triaz",
-                                        "gniazdo-101", "gniazdo-109", "gniazdo-110")]
-        for path in paths + [S("jev", "measure.py"), S("jev", "results/x.jsonl")]:
+        folders = ("triage", "okf", "ledger", "higiena", "raport", "triaz",
+                   "gniazdo-101", "gniazdo-109", "gniazdo-110")
+        for path in [S(x, "x.py") for x in folders] + [
+                S("merge-guard", "merge_guard/x.py"), S("merge-guard", "test_merge_guard_web.py"),
+                S("jev", "measure.py"), S("jev", "results/x.jsonl")]:
             with self.subTest(path):
                 self.assertTrue(owners(path))
         for path in (S("jev", "jev.py"), S("jev", "gate.py"), S("checks", "matrix.py")):
             with self.subTest(path):
                 self.assertEqual(owners(path), [])
+        # the owner's consent covers merge class A and B only
+        loader = importlib.machinery.SourceFileLoader("automerge", os.path.join(matrix.ROOT, S("pr-flow", "automerge")))
+        automerge = importlib.util.module_from_spec(importlib.util.spec_from_loader("automerge", loader))
+        loader.exec_module(automerge)
+        files = subprocess.run(["git", "ls-files", "--", *(S(x, "") for x in (*folders, "merge-guard", "jev"))],
+                               cwd=matrix.ROOT, capture_output=True, text=True, check=True).stdout.splitlines()
+        self.assertTrue(files)
+        self.assertEqual([p for p in files if owners(p) and automerge.classify(p) not in ("A", "B")], [])
 
     def test_stack_move_runs_the_stack_path_tests(self):
         # HOM-1328 A2: zakładając PR, który przenosi stos (deploy/<x>/ -> .ai/modules/<x>/kod/),
