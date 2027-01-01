@@ -129,7 +129,7 @@ class Server(Base):
         self.config = self.login("config", "max")
         self.write("merge-guard.env", "CLAUDE_CONFIG_DIR=%s\n" % self.config)
         self.server = web.make_server(self.panel(), "127.0.0.1", 0)
-        thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        thread = threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True)
         thread.start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
@@ -519,6 +519,15 @@ class Limits(Base):
 
     def test_hom890_a2_without_retry_after_the_gap_doubles_up_to_15_min(self):
         self.answer = urllib.error.HTTPError("u", 429, "slow down", {}, None)
+        # one loaded claude-usage for the 14400 reads, its CREDENTIALS as fresh as in a new copy
+        module = self.acc._module()
+        fresh = module.CREDENTIALS
+
+        def reset():
+            module.CREDENTIALS = fresh
+            return module
+
+        self.acc._module = reset
         start, gaps = self.now, []
         while self.now - start < 4 * 3600:
             before = len(self.asked)
