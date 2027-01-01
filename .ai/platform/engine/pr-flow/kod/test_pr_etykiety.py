@@ -417,7 +417,7 @@ class NeverInstalled(unittest.TestCase):  # HOM-1379
         self.assertEqual(label(e + "tokens/kod/task-cost", *repo), {"wdrożone"})
         self.assertEqual(label(*repo), set())  # nothing to deploy
         for p in ("langfuse/kod/langfuse-czytnik", "orca/kod/codex-requirements.toml", "tokens/kod/new-script",
-                  "ledger/kod/silnik.py"):  # an installed copy, an unlisted file, a listed name in another unit
+                  "tokens/kod/silnik.py"):  # an installed copy, an unlisted file, a listed name in another unit
             self.assertEqual(label(e + "tokens/kod/task-cost", e + p), {"do-wdrożenia"}, p)
 
     def test_the_rest_of_the_checkout_scripts_do_not_hold_the_label(self):  # HOM-2077 A1, A2
