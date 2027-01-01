@@ -4,7 +4,7 @@ description: Read-only Caddy gate through which agents read Immich, Paperless, t
 domain: platform
 code_refs: [.ai/platform/engine/bramka/kod/**, .ai/platform/engine/zapora-agentow/kod/**, .ai/platform/services/smoke/kod/smoke.py, .ai/platform/services/smoke/kod/zapora.py, .ai/platform/engine/bramka/agent/events.yaml, .ai/platform/engine/bramka/agent/invariants.yaml, .ai/platform/engine/bramka/agent/agent.yaml]
 docs: [.ai/platform/engine/bramka/kod/README.md, .ai/modules/pocket-id/kod/README.md]
-generated: {by: claude-code/homelab, at: 2027-01-01T02:45:35Z}
+generated: {by: claude-code/homelab, at: 2027-01-01T03:34:43Z}
 stale_after: "2027-02-11"
 ---
 # Agent gate (bramka podglądu)
@@ -35,7 +35,7 @@ Agent files (`agent.yaml`, `events.yaml`, `invariants.yaml`) sit in `agent/` nex
 3. Deploy after the owner merge: `ssh pve-op deploy-diff bramka`, `ssh pve-op deploy bramka`, then `python3 .ai/platform/services/smoke/kod/smoke.py bramka` and `python3 .ai/platform/services/smoke/kod/e2e.py` (no automatic rollback: on ❌ revert PR).
 
 ## Don't
-- Never point an agent tool or smoke check at an app port directly; use the gate (the firewall will refuse it). New exception = rule in `.ai/platform/engine/zapora-agentow/kod/10x.fw` + `zapora.py` + README row, owner installs (latest: CT 103 → CT 104 `:22` for Langfuse, HOM-1433).
+- Never point an agent tool or smoke check at an app port directly; use the gate (the firewall will refuse it). New exception = rule in `.ai/platform/engine/zapora-agentow/kod/10x.fw` + `zapora.py` + README row; `103.fw` by `pve-op deploy zapora-agentow` after the owner's class C merge, `104.fw` by the owner (latest: CT 103 → CT 104 `:22` for Langfuse, HOM-1433).
 - Never give the gate a write-capable credential while the egress firewall is off; the method filter is the second lock, not the first. Sole exception: `HA_ADMIN_TOKEN`, used only by `ha-admin` behind its allow-list (owner 2026-11-18, HOM-354).
 - Never widen `OPERACJE` in `ha_admin.py` (other services or domains, free-form actions/templates, automations, restart, users, add-ons, area renames, deletes) without a new owner decision (light on/off and room lights: HOM-357; area create, device area/name, the single `dashboard-dom`: HOM-265; repo automations: HOM-421); never let :8206 accept CT 104 or the browser proxy.
 - Never read `bramka.env` or give the agent an account, ssh or Docker in CT 108; key presence shows only in `utworz-ct.sh` output (set/empty).

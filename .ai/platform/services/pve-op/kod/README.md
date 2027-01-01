@@ -219,8 +219,8 @@ Poza `deploy`: `pve-op` i `claude-gate` (lista zakazanych w kodzie), stosy Docke
 
 **Ograniczenia w kodzie** (manifest ani polityka ich nie zmieni):
 
-- `dest` tylko w `/usr/local/sbin/`, `/usr/local/bin/`, `/usr/local/lib/<katalog>/`, `/etc/systemd/system/` (pliki `.service`/`.timer` i nakładki `<usługa>.d/*.conf`), `/etc/caddy/`, `/etc/apt/apt.conf.d/`; poza nimi tylko pojedyncze pliki z listy `ROOT_FILES`;
-- pliki z `ROOT_FILES` (jednostki merge-guard, zapora CT 101 i CT 109, `/etc/pve/firewall/103.fw`) instaluje wyłącznie przypisany komponent ([HOM-2248](https://linear.app/pawel-linkshell-homelab/issue/HOM-2248)). Te pliki i ich manifesty są w klasie C, więc zgodą jest scalenie PR przez właściciela; manifest innego komponentu dostaje odmowę. Nakładka na wiele jednostek naraz (`panel-.service.d/`, `service.d/`) jest odrzucana zawsze;
+- `dest` tylko w `/usr/local/sbin/`, `/usr/local/bin/`, `/usr/local/lib/<katalog>/` (katalogi z listy `LIB_DIRS`; nowy katalog to zmiana klasy C), `/etc/systemd/system/` (pliki `.service`/`.timer` i nakładki `<usługa>.d/*.conf`), `/etc/caddy/`, `/etc/apt/apt.conf.d/`; poza nimi tylko pojedyncze pliki z listy `ROOT_FILES`;
+- pliki z `ROOT_FILES` (jednostki merge-guard, zapora CT 101 i CT 109, `/etc/pve/firewall/103.fw`) instaluje wyłącznie przypisany komponent ([HOM-2248](https://linear.app/pawel-linkshell-homelab/issue/HOM-2248)). Te pliki i ich manifesty są w klasie C, więc zgodą jest scalenie PR przez właściciela; manifest innego komponentu dostaje odmowę. Nakładka na wiele jednostek naraz (`panel-.service.d/`, `service.d/`) jest odrzucana zawsze. Lista chroni same pliki, nie jest piaskownicą: program z manifestu nadal działa jako root;
 - nigdy: `sudoers`, `authorized_keys`, `.ssh`, pliki `pve-op`, `claude-gate`, bramki Jev, `orca-auth.env` (hashe haseł Caddy), biblioteki Pythona, katalogi `.wants`/`.requires`, usługi chronione (`ssh`, sieć, klaster PVE…);
 - uprawnienia bez setuid/setgid i bez zapisu dla wszystkich; właściciel zawsze `root:root`;
 - na hoście odmowa, gdy na ścieżce jest link symboliczny; w CT ścieżka musi się rozwiązywać sama na siebie (`realpath`);

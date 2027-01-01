@@ -932,12 +932,12 @@ def jednostki(target, units):
 
 
 def usluga_lokalna(unit, unit_dir="/etc/systemd/system"):
-    """HOM-811: a long-running unit of CT 103, the host smoke runs on, that the owner installs by
-    hand: no unit file (not installed yet, or another host) is SKIP; installed and not `active`
+    """HOM-811: a long-running unit of CT 103, the host smoke runs on:
+    no unit file (not installed yet, or another host) is SKIP; installed and not `active`
     is a FAIL. Local `systemctl is-active`: no pve-op, no root."""
     def check():
         if not os.path.exists(os.path.join(unit_dir, unit)):
-            raise Skip(f"{unit} nie jest zainstalowana na tym hoście (instaluje właściciel w CT 103)")
+            raise Skip(f"{unit} nie jest zainstalowana na tym hoście (działa tylko w CT 103)")
         r = subprocess.run(["systemctl", "is-active", unit], capture_output=True, text=True,
                            timeout=TIMEOUT)
         state = r.stdout.strip()

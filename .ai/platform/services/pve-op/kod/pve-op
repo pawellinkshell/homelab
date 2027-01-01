@@ -270,7 +270,9 @@ GIT_ENV = {**CHILD_ENV, "HOME": "/var/lib/pve-op", "GIT_CONFIG_NOSYSTEM": "1",
                               "-o ServerAliveCountMax=2"}
 # deny list for deploy (code; neither policy nor manifest can change it)
 DEPLOY_DENY_COMPONENTS = {"pve-op", "claude-gate"}       # the gate (tier 3); pve-op: self-update
-DEST_PREFIXES = ("/usr/local/sbin/", "/usr/local/bin/", "/usr/local/lib/",
+# /usr/local/lib/ is a closed list: systemd, udev and tmpfiles read their own directories there
+LIB_DIRS = ("bramka", "ct101-op", "homelab-smoke", "iphone-kopia", "nightly-backup", "orca-rejestr")
+DEST_PREFIXES = ("/usr/local/sbin/", "/usr/local/bin/", *(f"/usr/local/lib/{d}/" for d in LIB_DIRS),
                  "/etc/systemd/system/", "/etc/caddy/", "/etc/apt/apt.conf.d/")
 # HOM-2248: a file whose approval is the owner's class C merge. Only this component may install it,
 # so a class B manifest cannot; a path outside DEST_PREFIXES is allowed only when it is listed here.
@@ -279,6 +281,7 @@ ROOT_FILES = {"merge-guard.service": "merge-guard", "merge-guard-ui.service": "m
               "panel-3000.service": "krytyczne", "panel-3001.service": "krytyczne",
               "/etc/pve/firewall/103.fw": "zapora-agentow"}   # a unit name covers its drop-ins too
 DEST_DENY = re.compile(r".*(pve-op|claude-gate|sudoers|authorized_keys|\.ssh|python|jev-gate|"
+                       r"/iptables|"     # the units in ROOT_FILES find it in PATH, /usr/local first
                        r"\.wants/|\.requires/|orca-auth\.env).*")
 COMPONENT = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 DEST = re.compile(r"(/[A-Za-z0-9_@][A-Za-z0-9._@-]{0,79}){3,8}")
@@ -719,8 +722,6 @@ def check_dest(dest, comp):
             raise Deny(f"{dest}: applies to every unit with this prefix (deny list)")
         if PROTECTED_UNIT.fullmatch(unit):
             raise Deny(f"{dest}: {unit} is protected (deny list)")
-    if dest.startswith("/usr/local/lib/") and dest.count("/") < 5:
-        raise Deny(f"{dest}: /usr/local/lib/ needs its own subdirectory")
 
 
 def unit_files(units):

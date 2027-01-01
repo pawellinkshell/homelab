@@ -399,7 +399,7 @@ class LocalBinLinks(unittest.TestCase):
 
 
 class LocalUnit(unittest.TestCase):
-    """HOM-811: the owner installs merge-guard.service by hand: no red row before that."""
+    """HOM-811: no red row before merge-guard.service is installed (pve-op, HOM-2248)."""
 
     def check(self, installed, out=""):
         calls = []
