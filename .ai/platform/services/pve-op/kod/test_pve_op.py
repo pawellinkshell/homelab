@@ -4177,6 +4177,29 @@ class OneOff(DeployBase):
         self.steps(s={**self.REMOVE, "src": self.NEW, "not_before": "2026-11-10"})
         self.refused("one-off", "s", why="not before 2026-11-10")
 
+    def test_a6_can_i_answers_like_the_real_call(self):
+        def same(op, name, why=None, now=NIGHT):
+            with self.subTest(op=op, name=name, why=why):
+                before = self.tree()
+                rc, out = self.go("can-i", op, name, now=now)
+                self.assertEqual((rc, self.tree()), (3 if why else 0, before), out)
+                self.assertIn(why or "allowed now", out)
+                if why:
+                    self.refused(op, name, why=why, now=now)
+        self.steps(**{"old-tools": self.REMOVE, "later": {**self.REMOVE, "src": self.NEW, "not_before": "2026-11-10"}})
+        same("one-off", "old-tools")
+        same("one-off", "old-tools", "only at night", NOON)
+        same("one-off", "later", "not before 2026-11-10")
+        same("one-off", "nie-ma", "no step nie-ma")
+        same("one-off-diff", "later", now=NOON)               # a read has no night window and no date
+        same("one-off-rollback", "old-tools", "has not been run")
+        self.assertEqual(self.go("one-off", "old-tools")[0], 0)
+        same("one-off", "old-tools", now=NOON)                # already done: the real call changes nothing
+        same("one-off-rollback", "old-tools")
+        same("one-off-rollback", "old-tools", "only at night", NOON)
+        self.steps(**{"old-tools": {**self.REMOVE, "src": self.NEW}})
+        same("one-off", "old-tools", "use a new name")
+
     def test_a6_scope_shadow_and_limit(self):
         for name, allowed in (("platform", True), ("renowacja", False)):
             for op in ("one-off", "one-off-rollback"):
