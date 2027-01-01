@@ -987,6 +987,25 @@ class KernelErrors(MainBase):
         self.assertIn("INCOMPLETE", err)
         self.assertNotIn("/var/log", out + err)
 
+    def test_missing_journal_is_a_failed_read(self):
+        """Without any journal file journalctl exits 0 and only says so; -q would hide even that."""
+        self.journal, self.jerr = b"-- No entries --\n", b"No journal files were found.\n"
+        rc, out, err = self.ke()
+        self.assertEqual(rc, 1)
+        self.assertNotIn("journal: read ok", out)
+        self.assertIn("journal: read partly, 0 lines, 0 hits", out)
+        self.assertIn("read FAILED, journal: No journal files were found.", out)
+        self.assertIn("INCOMPLETE", err)
+        self.assertFalse({"-q", "--quiet"} & set(self.calls[0]))
+
+    def test_journalctl_marker_lines_are_not_entries(self):
+        self.journal = b"-- Boot 0123456789abcdef0123456789abcdef --\n" + self.journal
+        self.assertIn("journal: read ok, 1 lines, 0 hits", self.ke()[1])
+        self.journal = b"-- No entries --\n"                 # a journal without kernel lines since then
+        rc, out, _ = self.ke()
+        self.assertEqual(rc, 0)
+        self.assertIn("journal: read ok, 0 lines, 0 hits", out)
+
     def test_only_a_bounded_date_is_accepted(self):
         for args in ([], ["--since"], ["--since", "1d"], ["--since", "2026-11-09T09:00:00"], ["--lines", "5"],
                      ["--since", "2026-11-09T09:00:00Z", "--lines", "5"], ["pve"],
