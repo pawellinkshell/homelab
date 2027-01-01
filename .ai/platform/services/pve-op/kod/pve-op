@@ -234,14 +234,16 @@ def kernel_clean(line):
 
 
 def kernel_journal(since):
-    """(lines, warnings) of the kernel journal. Not `-k`: it implies `-b`, the current boot only."""
-    r = run(["journalctl", "--no-pager", "-q", "-o", "short-iso", "-n", str(KERNEL_MAX_LINES),
+    """(lines, warnings) of the kernel journal. Not `-k`: it implies `-b`, the current boot only.
+    Not `-q`: without any journal file the exit code is 0 and -q hides the message."""
+    r = run(["journalctl", "--no-pager", "-o", "short-iso", "-n", str(KERNEL_MAX_LINES),
              "--since", "@%d" % since.timestamp(), "_TRANSPORT=kernel"],
             TIMEOUTS["kernel-errors"], capture=True, text=False)
     warn = r.stderr.decode(errors="replace").splitlines()
     if r.returncode != 0:
         raise OSError(f"journalctl exit {r.returncode}: {kernel_clean(' '.join(warn))}")
-    lines = r.stdout.decode(errors="replace").splitlines()
+    # `-- Boot … --` and `-- No entries --` are journalctl's own lines
+    lines = [x for x in r.stdout.decode(errors="replace").splitlines() if not x.startswith("-- ")]
     if len(lines) >= KERNEL_MAX_LINES:
         raise OSError(f"{KERNEL_MAX_LINES} lines or more, the oldest are cut: use a later --since")
     return lines, warn
