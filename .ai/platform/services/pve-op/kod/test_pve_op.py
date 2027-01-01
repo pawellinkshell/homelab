@@ -3057,7 +3057,7 @@ class SelfUpdate(DeployBase):
             with self.subTest(moved=moved):
                 ok, tail = result.result()
                 self.assertTrue(ok, tail)
-                self.assertIn("skipped=4", tail)
+                self.assertIn("skipped=7", tail)
 
 
 def load_stosy():

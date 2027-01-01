@@ -28,7 +28,7 @@ mode = "enforce"
 stacks = ["*"]
 components = ["*"]
 targets = ["*"]
-ops = ["self-update", "ha-zdania", "asus-poweroff"]
+ops = ["self-update", "ha-zdania", "asus-poweroff", "one-off", "one-off-rollback"]
 whole_ct = ["*"]
 
 [callers.renowacja]         # homelab-renowacja in CT 103 (wdroz.py); needs its own key, until then it is `platform`

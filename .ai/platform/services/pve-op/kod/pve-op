@@ -49,6 +49,13 @@ only logs changes):
   app-remove-orphan <stack> <service>   docker stop + rm of the containers of one such service; a
                                         service that is in the compose files is refused, volumes stay
   mkdir-app <ct> <name>                 new empty /opt/<name> for the app account (uid 1000)
+  one-off-diff <name>                   (read) what the one-off step <name> would touch: paths, owner,
+                                        mode, size, never content
+  one-off <name>                        run one `copy` or `remove` step named in
+                                        jednorazowe.json of origin/main, once (HOM-2249); `remove`
+                                        moves to /opt/.pve-op-one-off in the same CT, `copy` never
+                                        overwrites
+  one-off-rollback <name>               undo that step: move the files back, or the copy away
   asus-poweroff                         power the ASUS off, only when no backup or PBS task runs
   ha-zdania                             the two voice sentence files (glos ha-zdania) from
                                         origin/main into Home Assistant VM 100 through the QEMU
@@ -75,7 +82,7 @@ only the fetch lock, HOM-1124), preconditions.
 
 Files: /etc/pve-op/policy.toml, /etc/pve-op/mode ("shadow" | "enforce", missing = shadow),
 /etc/pve-op/disabled (exists = refuse everything), /var/log/pve-op.jsonl,
-/var/lib/pve-op/state.json (daily counter), /var/lib/pve-op/built.json (image builds, HOM-1364), /var/lib/pve-op-status/summary.json (Homepage tile,
+/var/lib/pve-op/state.json (daily counter), /var/lib/pve-op/built.json (image builds, HOM-1364), /var/lib/pve-op/one-off/<name>.json (one-off steps that ran), /var/lib/pve-op-status/summary.json (Homepage tile,
 no command output), /run/pve-op.lock (holds the holder's request, pid, since), /run/pve-op-git.lock (the same, for a fetch into the mirror). Deploy: /var/lib/pve-op/repo.git (bare mirror, fetched
 from GitHub with the read-only deploy key /etc/pve-op/deploy_key), /var/lib/pve-op/backup/
 (previous file versions; self-update: backup/pve-op/).
@@ -150,18 +157,20 @@ DRIFT_HISTORY = 30                       # commits per file walked by `drift`
 LIMIT = None                             # daily limit from policy, for the summary
 NOW = None                               # request time set by main(), for the summary
 READ_OPS = {"help", "recent", "status", "logs", "deploy-diff", "diag", "app-diff",
-            "self-update-diff", "drift", "gate-decisions", "app-orphans", "kernel-errors"}
+            "self-update-diff", "drift", "gate-decisions", "app-orphans", "kernel-errors", "one-off-diff"}
 DEPLOY_OPS = {"deploy", "deploy-diff"}
 APP_OPS = {"app-deploy", "app-diff"}
 ORPHAN_OPS = {"app-orphans", "app-remove-orphan"}
 SELF_OPS = {"self-update", "self-update-diff"}
+ONE_OFF_OPS = {"one-off", "one-off-diff", "one-off-rollback"}
 # Lane per operation (HOM-126): 0 read, 1 change (closed list), 2 repo deploy (the PR merge is
 # the approval). Lane 3 = everything pve-op refuses: the owner with the claude-gate toggle.
 LANES = {"help": 0, "recent": 0, "status": 0, "logs": 0, "diag": 0, "deploy-diff": 0,
          "app-diff": 0, "drift": 0, "run-unit": 1, "restart": 1, "snapshot": 1, "apt-upgrade": 1,
          "mkdir-app": 1, "app-deploy": 1, "app-rollback": 1, "asus-poweroff": 1, "deploy": 2,
          "deploy-rollback": 2, "self-update-diff": 0, "self-update": 2, "gate-decisions": 0,
-         "ha-zdania": 2, "app-orphans": 0, "app-remove-orphan": 1, "kernel-errors": 0}
+         "ha-zdania": 2, "app-orphans": 0, "app-remove-orphan": 1, "kernel-errors": 0,
+         "one-off-diff": 0, "one-off": 2, "one-off-rollback": 2}
 TIMEOUTS = {"status": 30, "logs": 30, "run-unit": 900, "restart": 180, "snapshot": 900,
             "apt-upgrade": 1800, "diag": 60, "mkdir-app": 30, "asus-poweroff": 60, "kernel-errors": 60}
 
@@ -428,6 +437,14 @@ GATE_FILES = ((".ai/platform/engine/claude-gate/kod/claude-gate.py", "/usr/local
 SELF_FILES = (("pve-op", "/usr/local/sbin/pve-op", "0755"),
               ("policy.toml", "/etc/pve-op/policy.toml", "0644"))
 SELF_TESTS = "test_pve_op.py"                 # run from a temp copy before the swap
+ONE_OFF_FILE = "jednorazowe.json"               # in the pve-op folder of the repo (class C)
+ONE_OFF_SHOW, ONE_OFF_COPY_S = 50, 600         # rows listed; time limit of one `cp -a`
+ONE_OFF_TRASH = "/opt/.pve-op-one-off"         # in the CT, root only: removed files, unfinished copies
+ONE_OFF_PATH = re.compile(r"/opt/[a-z0-9][a-z0-9-]{0,39}(/[A-Za-z0-9._-]{1,100}){0,8}")
+# Paths outside the [apps] stacks that a step may still name: (CT, former stack) whose whole directory
+# may go, and (CT, files) left next to a service that only the owner deploys. Never a `dest`.
+ONE_OFF_FORMER = {("101", "immich-power-tools")}                                      # HOM-2209
+ONE_OFF_LEFT = (("109", re.compile(r"/opt/vaultwarden/docker-compose\.yml\.bak[A-Za-z0-9._-]*")),)  # HOM-2097
 SELF_COMPONENT = "pve-op"                     # backups in BACKUP_DIR/pve-op/<time>-<commit>/
 SELF_TEST_TIMEOUT = 600
 SELF_CHECK_TIMEOUT = 60
@@ -671,6 +688,12 @@ def plan(toks, pol, now):
             raise Deny("self-update is off in the policy [self_update]")
         p["target"] = "pve"
         p["git"] = True
+    elif op in ONE_OFF_OPS:
+        nargs(1)
+        if not COMPONENT.fullmatch(args[0]):
+            raise Usage(f"{op} <name>, a step name from {ONE_OFF_FILE}")
+        p["step"] = args[0]
+        p["git"] = True
     elif op == "gate-decisions":
         if len(args) != 2 or args[0] != "--since" or not GATE_SINCE.fullmatch(args[1]) \
                 or gate_time(args[1]) is None:
@@ -705,7 +728,7 @@ def plan(toks, pol, now):
         p["target"] = "pve"                  # the command runs on pve
     elif op == "ha-zdania":
         p["target"] = HA_VM                  # commands built at run time (ha_zdania)
-    elif args and op not in ("recent", "drift", "deploy-rollback", *DEPLOY_OPS):
+    elif args and op not in ("recent", "drift", "deploy-rollback", *DEPLOY_OPS, *ONE_OFF_OPS):
         p["target"] = args[0]
     deny_list(p, now)
     return p
@@ -744,8 +767,8 @@ def deny_list(p, now):
         raise Deny("backup window %s-%s: no operations" % BACKUP_WINDOW)
     if p["op"] == "asus-poweroff" and in_window(now, ASUS_OFF_WINDOW):
         raise Deny("backup window %s-%s: no asus-poweroff from the wake start" % ASUS_OFF_WINDOW)
-    if p["op"] in DEPLOY_OPS or p["op"] in ("drift", "deploy-rollback"):
-        return  # targets come from the manifests (rollback: its record); validated there
+    if p["op"] in DEPLOY_OPS | ONE_OFF_OPS or p["op"] in ("drift", "deploy-rollback"):
+        return  # targets come from the manifests (rollback: its record) or the step list; validated there
     tname = p["target"]
     if tname is None:
         raise Deny("no target")
@@ -1926,6 +1949,256 @@ def app_deploy(p, pol, now, entry, mode):
     return finish(entry, 0, "ok")
 
 
+# --- one-off steps (HOM-2249) --------------------------------------------------------------
+
+def one_off_known(ct, path, pol):
+    """"stack" = below the directory of an [apps] stack, "former" and "file" = the closed tables in code,
+    None = refused."""
+    if not isinstance(path, str) or not ONE_OFF_PATH.fullmatch(path) or {".", ".."} & set(path.split("/")):
+        return None
+    stack, _, below = path[len(APP_ROOT):].partition("/")
+    if below and stack in pol["apps"]["stacks"] and stack not in DEPLOY_DENY_COMPONENTS:
+        return "stack"
+    if (ct, stack) in ONE_OFF_FORMER:
+        return "former"
+    return "file" if any(ct == c and x.fullmatch(path) for c, x in ONE_OFF_LEFT) else None
+
+
+def one_off_step(steps, name, pol):
+    """The checked entry `name` of the step list (pure); anything unexpected in it is a Deny."""
+    if not isinstance(steps, dict) or name not in steps:
+        raise Deny(f"no step {name} in {ONE_OFF_FILE}")
+    step = steps[name]
+    action = step.get("action") if isinstance(step, dict) else None
+    need, extra = {"remove": ({"ct", "action", "src"}, {"not_before", "same_as"}),
+                   "copy": ({"ct", "action", "src", "dest"}, {"not_before"})}.get(str(action), (None, None))
+    if need is None or not need <= set(step) <= need | extra:
+        raise Deny(f"step {name}: needs action copy (ct, src, dest) or remove (ct, src), nothing else")
+    ct, src, dest = step["ct"], step["src"], step.get("dest")
+    app_ct(pol, ct)
+    if one_off_known(ct, src, pol) not in ("stack", "former", *(["file"] if action == "remove" else [])):
+        raise Deny(f"step {name}: src not allowed: {str(src)[:80]!r}")
+    if action == "copy" and (one_off_known(ct, dest, pol) != "stack" or (dest + "/").startswith(src + "/")):
+        raise Deny(f"step {name}: dest not allowed: {str(dest)[:80]!r}")
+    same = step.get("same_as", {})
+    if not isinstance(same, dict) or any(
+            one_off_known(ct, f"{src}/{rel}", pol) is None or one_off_known(ct, other, pol) is None
+            or (other + "/").startswith(src + "/") for rel, other in same.items()):
+        raise Deny(f"step {name}: same_as not allowed")
+    try:
+        dt.date.fromisoformat(step.get("not_before", "2000-01-01"))
+    except (TypeError, ValueError):
+        raise Deny(f"step {name}: not_before must be YYYY-MM-DD") from None
+    return step
+
+
+def one_off_load(commit, name, pol):
+    try:
+        steps = json.loads(blob(commit, f"{stack_dir(commit, SELF_COMPONENT)}/{ONE_OFF_FILE}"))
+    except ValueError:
+        raise Deny(f"{ONE_OFF_FILE} is not valid JSON") from None
+    return one_off_step(steps, name, pol)
+
+
+def one_off_record(name):
+    """What `one-off` wrote about this step, or None. Unlike read_state a broken file is a Deny: it
+    may hide a step that ran."""
+    try:
+        with open(state_file(f"one-off/{name}.json")) as f:
+            rec = json.load(f)
+        if rec["state"] not in ("started", "done") or not isinstance(rec["step"], dict) \
+                or not isinstance(rec["ts"], str) or not re.fullmatch(
+                    re.escape(f"{ONE_OFF_TRASH}/{name}-") + r"\d{8}-\d{6}", rec["kept"]):
+            raise ValueError
+        return rec
+    except FileNotFoundError:
+        return None
+    except (ValueError, KeyError, TypeError):
+        raise Deny(f"the record {state_file(f'one-off/{name}.json')} is unreadable: check it by hand") from None
+
+
+def one_off_night(ct, now):
+    if ct in NIGHT_ONLY_TARGETS and not in_window(now, NIGHT):
+        raise Deny("%s changes only at night %s-%s" % ((ct,) + NIGHT))
+
+
+def one_off_stat(ct, *paths):
+    """{path: device} of the paths that exist in the CT (a link counts as itself), always with /opt."""
+    r = run(in_guest(ct, ["stat", "-c", "%d %n", "--", "/opt", *paths]), 60, capture=True)
+    dev = {n: d for d, _, n in (x.partition(" ") for x in r.stdout.splitlines())}
+    if "/opt" not in dev:
+        raise Deny(f"cannot read /opt in CT {ct}")
+    return dev
+
+
+def one_off_no_links(ct, *paths):
+    # shortcut: uid 1000 could swap a directory between this check and the move; it is root in these CTs anyway (docker group)
+    r = run(in_guest(ct, ["realpath", "-m", "--", *paths]), 60, capture=True)
+    if r.returncode != 0 or r.stdout.splitlines() != list(paths):
+        raise Deny(f"a symbolic link on the way to {' or '.join(paths)}")
+
+
+def one_off_check(ct, step):
+    """Deny when the step cannot run on what is in the CT now."""
+    src, dest = step["src"], step.get("dest")
+    parent = os.path.dirname(dest or src)
+    dev = one_off_stat(ct, src, parent, *([dest] if dest else []))
+    if src not in dev:
+        raise Deny(f"{src} does not exist in CT {ct}")
+    one_off_no_links(ct, src, *([dest] if dest else []))
+    if dest in dev:
+        raise Deny(f"{dest} already exists in CT {ct}")
+    if parent not in dev:
+        raise Deny(f"{parent} does not exist in CT {ct}")
+    if dev[parent if dest else src] != dev["/opt"]:  # a rename would become a copy and a delete
+        raise Deny(f"{parent if dest else src} is on another file system than /opt")
+
+
+def one_off_size(ct, src):
+    r = run(in_guest(ct, ["du", "-s", "-B1", "--", src]), 120, capture=True)
+    size = r.stdout.split("\t")[0]
+    if r.returncode != 0 or not size.isdigit():
+        raise Deny(f"cannot measure {src} in CT {ct}")
+    return int(size)
+
+
+def one_off_show(ct, step):
+    """Print the metadata of src; return the files that differ from their `same_as`. Never content."""
+    src = step["src"]
+    print(f"  {step['action']:8} CT {ct}:{src}" + (f" -> {step['dest']}" if "dest" in step else "")
+          + f", {one_off_size(ct, src)} bytes on disk")
+    r = run(in_guest(ct, ["find", src, "-maxdepth", "1", "-printf", "%m %U:%G %s %y %p\\0"]), 60,
+            capture=True, text=False)
+    if r.returncode != 0:
+        raise Deny(f"cannot list {src} in CT {ct}")
+    rows = r.stdout.decode(errors="replace").split("\0")[:-1]
+    for row in rows[:ONE_OFF_SHOW]:
+        mode, owner, size, kind, path = row.split(" ", 4)
+        print(f"  {mode:>4} {owner} {size:>10} {kind} {ascii(path)[1:-1]}")
+    if len(rows) > ONE_OFF_SHOW:
+        print(f"  ... and {len(rows) - ONE_OFF_SHOW} more")
+    differs = []
+    for rel, other in step.get("same_as", {}).items():
+        mine = f"{src}/{rel}"
+        one_off_no_links(ct, mine, other)
+        rc = run(in_guest(ct, ["cmp", "-s", "--", mine, other]), 60, capture=True).returncode
+        if rc not in (0, 1):
+            raise Deny(f"cannot compare {mine} with {other} in CT {ct}")
+        print(f"  {mine}: {'DIFFERS from' if rc else 'same as'} {other}")
+        differs += [mine] if rc else []
+    return differs
+
+
+def one_off_move(ct, src, dest):
+    r = run(in_guest(ct, ["mv", "-nT", "--", src, dest]), 120, capture=True)
+    dev = one_off_stat(ct, src, dest)        # `mv -n` may exit 0 without moving
+    if r.returncode != 0 or src in dev or dest not in dev:
+        raise DeployError(f"cannot move {src} to {dest} in CT {ct}")
+
+
+def one_off(p, pol, now, entry, mode):
+    """one-off-diff (read) or one-off: the record is written before the change, so a step that broke
+    half-way is never taken for one that did not run."""
+    name = p["step"]
+    commit = entry["commit"] = fetch_main()
+    step = one_off_load(commit, name, pol)
+    ct = entry["target"] = step["ct"]
+    rec = one_off_record(name)
+    if rec and rec["step"] != step:
+        raise Deny(f"{name} already ran {rec['ts']} as another step: use a new name")
+    if rec and rec["state"] == "done":
+        print(f"{name}: already done {rec['ts']}, nothing changed")
+        return finish(entry, 0, f"already done {rec['ts']}")
+    if rec:
+        raise Deny(f"the run of {name} from {rec['ts']} did not finish: one-off-rollback {name} first")
+    if p["mutating"]:
+        one_off_night(ct, now)
+        if now.date() < dt.date.fromisoformat(step.get("not_before", "2000-01-01")):
+            raise Deny(f"{name}: not before {step['not_before']}")
+    print(f"{name}: origin/main {commit[:12]}")
+    one_off_check(ct, step)
+    differs = one_off_show(ct, step)
+    if not p["mutating"]:
+        return finish(entry, 0, "ok")
+    if differs:
+        raise Deny(f"{differs[0]} differs from its same_as file")
+    src, dest = step["src"], step.get("dest")
+    if dest:
+        r = run(in_guest(ct, ["df", "-B1", "--output=avail", "--", "/opt"]), 60, capture=True)
+        avail = r.stdout.split()[-1:]
+        if r.returncode != 0 or not avail or not avail[0].isdigit() or one_off_size(ct, src) >= int(avail[0]):
+            raise Deny(f"not enough free space in CT {ct}")
+    if mode == "shadow":
+        print("shadow: nothing changed")
+        return finish(entry, 0, "shadow", decision="shadow")
+    kept = f"{ONE_OFF_TRASH}/{name}-{now:%Y%m%d-%H%M%S}"
+    r = run(in_guest(ct, ["install", "-d", "-m", "0700", "-o", "0", "-g", "0", "--", ONE_OFF_TRASH]), 60, capture=True)
+    if r.returncode != 0:
+        raise DeployError(f"cannot create {ONE_OFF_TRASH} in CT {ct}")
+    one_off_no_links(ct, kept)
+    dev = one_off_stat(ct, ONE_OFF_TRASH, kept)
+    if kept in dev or dev.get(ONE_OFF_TRASH) != dev["/opt"]:
+        raise Deny(f"{kept} exists or is on another file system than /opt")
+    rec = {"state": "started", "ts": now.strftime("%Y-%m-%d %H:%M:%S"), "commit": commit, "step": step, "kept": kept}
+    write_state(f"one-off/{name}.json", rec)
+    entry["changed"] = [f"{ct}:{dest or src}"]
+    try:
+        if dest:
+            if run(in_guest(ct, ["timeout", str(ONE_OFF_COPY_S), "cp", "-a", "--", src, kept]),
+                   ONE_OFF_COPY_S + 30, capture=True).returncode != 0:
+                raise DeployError(f"cannot copy {src} in CT {ct}")
+            one_off_move(ct, kept, dest)
+        else:
+            one_off_move(ct, src, kept)
+        write_state(f"one-off/{name}.json", {**rec, "state": "done"})
+    except (Deny, DeployError, OSError, subprocess.TimeoutExpired) as e:
+        return finish(entry, 1, f"{name} did not finish ({type(e).__name__}: {str(e)[:200]}); "
+                                f"undo it with one-off-rollback {name}", decision="executed")
+    print(f"{name}: done, " + (f"copied to {dest}" if dest else f"moved to {kept}"))
+    return finish(entry, 0, "done", decision="executed")
+
+
+def one_off_rollback(p, pol, now, entry, mode):
+    """Undo `one-off` from its record, also a run that broke half-way. Moves only; the one thing it
+    deletes is an unfinished copy of its own. The step may then run again."""
+    name = p["step"]
+    rec = one_off_record(name)
+    if rec is None:
+        raise Deny(f"{name} has not been run (or is rolled back)")
+    step, kept = one_off_step({name: rec["step"]}, name, pol), rec["kept"]
+    ct = entry["target"] = step["ct"]
+    one_off_night(ct, now)
+    src, dest = step["src"], step.get("dest")
+    undone = kept + "-undone"                # not `kept`: a second try must not take it for an unfinished copy
+    dev = one_off_stat(ct, src, kept, undone, *([dest] if dest else []))
+    one_off_no_links(ct, dest or src)
+    move = None
+    if dest:
+        if kept not in dev and dest in dev:
+            move = (dest, undone)
+    elif kept in dev:
+        if src in dev:
+            raise Deny(f"{src} exists again in CT {ct}: nothing moved, the files are in {kept}")
+        move = (kept, src)
+    elif src not in dev:
+        raise Deny(f"neither {src} nor {kept} exists in CT {ct}: check by hand")
+    drop = bool(dest) and kept in dev        # the copy never reached `dest`: whatever is there is not ours
+    print(f"{name}: rolling back the run of {rec['ts']} in CT {ct}")
+    print(f"  move     {move[0]} -> {move[1]}" if move else
+          f"  delete   the unfinished copy {kept}" if drop else "  nothing was moved")
+    if mode == "shadow":
+        print("shadow: nothing changed")
+        return finish(entry, 0, "shadow", decision="shadow")
+    entry["changed"] = [f"{ct}:{dest or src}"]
+    if move:
+        one_off_move(ct, *move)
+    if drop and run(in_guest(ct, ["rm", "-rf", "--one-file-system", "--", kept]), 300, capture=True).returncode != 0:
+        raise DeployError(f"cannot delete the unfinished copy {kept} in CT {ct}")
+    os.replace(state_file(f"one-off/{name}.json"), state_file(f"one-off/{name}.rolled-back.json"))
+    print(f"{name}: rolled back")
+    return finish(entry, 0, "rolled back", decision="executed")
+
+
 def compose_services(ct, root):
     """(project name, services) of the compose files in root as compose reads them (override and .env
     included), with the services of every profile. Deny when that cannot be read. The config holds
@@ -2556,6 +2829,10 @@ def main(argv=None, now=None):
             return guarded(entry, ha_zdania, now, entry, mode)
         if p["op"] == "app-rollback":
             return guarded(entry, app_rollback, p, pol, now, entry, mode)
+        if p["op"] == "one-off-rollback":
+            return guarded(entry, one_off_rollback, p, pol, now, entry, mode)
+        if p["op"] in ONE_OFF_OPS:
+            return guarded(entry, one_off, p, pol, now, entry, mode)
         if p["op"] == "deploy-rollback":
             return guarded(entry, deploy_rollback, p, pol, now, entry, mode)
         if p["op"] == "diag":
@@ -2640,6 +2917,8 @@ def can_i(toks, pol, now, entry):
             else:
                 commit = pinned(commit, p.get("pin"))
                 app_files(commit, p["stack"], pol)
+        elif p["op"] in ("one-off", "one-off-diff"):
+            one_off_load(fetch_main(), p["step"], pol)
     except Usage as e:
         return finish(entry, 2, f"usage: {e}", summary=False)
     except Busy as e:
