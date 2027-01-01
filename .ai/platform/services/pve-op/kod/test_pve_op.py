@@ -977,6 +977,39 @@ class ManifestValidation(unittest.TestCase):
         for comp in POL["deploy"]["components"]:
             po.validate_manifest(repo_manifest(comp), comp, POL)
 
+    def test_root_files_belong_to_one_component(self):
+        """HOM-2248 A2: a class B manifest cannot install a file the owner approves as class C."""
+        unit = "/etc/systemd/system/"
+        for target, comp, dest in (("103", "merge-guard", unit + "merge-guard.service"),
+                                   ("103", "merge-guard", unit + "merge-guard-ui.service"),
+                                   ("101", "docker", unit + "porty-sso.service"),
+                                   ("109", "krytyczne", unit + "panel-3000.service"),
+                                   ("109", "krytyczne", unit + "panel-3001.service"),
+                                   ("pve", "zapora-agentow", "/etc/pve/firewall/103.fw")):
+            self.assertIn(dest, [f["dest"] for f in repo_manifest(comp)["files"]])
+            self.assertEqual(repo_manifest(comp)["targets"], [target])
+            for path in [dest] + [dest + ".d/x.conf"] * dest.startswith(unit):
+                with self.subTest(path=path):
+                    po.validate_manifest(manifest([target], [fe(path)]), comp, POL, NIGHT)
+                    with self.assertRaisesRegex(po.Deny, comp):
+                        po.validate_manifest(manifest([target], [fe(path)]), "claude", POL, NIGHT)
+
+    def test_nothing_else_under_etc_pve(self):
+        """HOM-2248 A3: 103.fw is one exact path, not a new allowed directory."""
+        for dest in ("/etc/pve/firewall/104.fw", "/etc/pve/firewall/cluster.fw", "/etc/pve/nodes/pve/host.fw",
+                     "/etc/pve/firewall/103.fw/x", "/etc/pve/priv/authorized_keys", "/etc/pve/lxc/103.conf"):
+            with self.subTest(dest=dest), self.assertRaises(po.Deny):
+                po.validate_manifest(manifest(["pve"], [fe(dest)]), "zapora-agentow", POL, NIGHT)
+
+    def test_agents_keep_the_way_to_pve_op(self):
+        """HOM-2248: without this rule CT 103 could not call deploy-rollback any more."""
+        d = po.katalog("zapora-agentow", lambda p: os.path.isdir(os.path.join(ROOT, p)))
+        path = os.path.join(ROOT, d, "103.fw")
+        if not os.path.exists(path):
+            self.skipTest("self-update copies only the manifests")
+        with open(path, encoding="utf-8") as f:
+            self.assertRegex(f.read(), r"(?m)^OUT ACCEPT -dest 192\.168\.51\.10 -p tcp -dport 22\b")
+
     def test_orca_requires_its_auth_env(self):
         """HOM-1612 A2: Caddy's orca-auth drop-in needs the owner-made env file."""
         self.assertIn("/etc/caddy/orca-auth.env", repo_manifest("orca")["requires"])
@@ -1155,6 +1188,49 @@ class DeployBase(unittest.TestCase):
 
     def host(self, dest):
         return os.path.join(po.HOST_ROOT, dest.lstrip("/"))
+
+    def test_firewall_file_on_pmxcfs(self):
+        """HOM-2248 A3: /etc/pve refuses chown to root:root and every mode but 0640."""
+        dest, src = "/etc/pve/firewall/103.fw", ".ai/platform/engine/zapora-agentow/kod/"
+        os.makedirs(os.path.dirname(self.host(dest)))
+        with open(self.host(dest), "w") as f:
+            f.write("old\n")
+        os.chmod(self.host(dest), 0o640)
+        self.commit({src + "manifest.json": manifest(["pve"], [fe(dest, src="103.fw", mode="0640")]),
+                     src + "103.fw": "new\n"})
+        real = os.fchmod
+
+        def fchmod(fd, mode):
+            if mode != 0o640:
+                raise PermissionError(1, "pmxcfs")
+            real(fd, mode)
+        with mock.patch.object(os, "geteuid", return_value=0), mock.patch.object(os, "fchmod", fchmod), \
+                mock.patch.object(os, "fchown", side_effect=PermissionError(1, "pmxcfs")):
+            rc, out = self.main("deploy", "zapora-agentow")
+            self.assertEqual(rc, 0, out)
+            with open(self.host(dest)) as f:
+                self.assertEqual(f.read(), "new\n")
+            self.assertIn("nothing to do", self.main("deploy-diff", "zapora-agentow")[1])
+            rc, out = self.main("deploy-rollback", "zapora-agentow")
+            self.assertEqual(rc, 0, out)
+        with open(self.host(dest)) as f:
+            self.assertEqual(f.read(), "old\n")
+        self.assertEqual(self.calls, [])   # no unit touched: pve-firewall reads the file itself
+
+    def test_rollback_record_cannot_name_a_foreign_root_file(self):
+        """HOM-2248 A2: the same refusal when a record, not a manifest, names the file."""
+        self.ur_commit()
+        self.assertEqual(self.main("deploy", "update-report")[0], 0)
+        d = os.path.join(po.BACKUP_DIR, "update-report")
+        path = os.path.join(d, sorted(os.listdir(d))[-1], "files.json")
+        with open(path) as f:
+            record = json.load(f)
+        record["files"][0]["dest"] = "/etc/pve/firewall/103.fw"
+        with open(path, "w") as f:
+            json.dump(record, f)
+        rc, out = self.main("deploy-rollback", "update-report")
+        self.assertEqual(rc, 3, out)
+        self.assertIn("only zapora-agentow", out)
 
     UR = {"targets": ["pve"], "files": [
         fe("/usr/local/sbin/update-report", src="update-report", mode="0755"),

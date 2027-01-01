@@ -1140,7 +1140,7 @@ class ExceptionUnits(unittest.TestCase):
     def test_never_deployed(self):
         """wdroz.py runs smoke for deployed names only, so a red row here never rolls anything back."""
         p = policy()
-        names = {"pve-op", "claude-gate", "claude-code", "zapora-agentow"}
+        names = {"pve-op", "claude-gate", "claude-code"}
         self.assertLessEqual(names, set(smoke.STACKS))
         self.assertFalse(names & (set(p["apps"]["stacks"]) | set(p["deploy"]["components"]) | set(smoke.MODULY)))
 

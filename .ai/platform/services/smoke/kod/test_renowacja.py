@@ -518,7 +518,11 @@ class Pass(unittest.TestCase):
         self.assertEqual(r.tryb("immich", other)[0], "komentarz")      # the agent merged it
         mixed = {"files": [], "inne": True, "renovate": True}                # Renovate and the agent in one batch
         self.assertEqual(r.tryb("immich", mixed)[0], "wlasciciel")
-        self.assertEqual(r.tryb("docker", other)[0], "komentarz")    # night-only component
+        for st in ("docker", "krytyczne", "zapora-agentow"):  # HOM-2248 A4: firewall files, never by itself
+            for entry in (bot, other, mixed, {"files": []}):
+                self.assertEqual(r.tryb(st, entry)[0], "komentarz", (st, entry))
+            self.assertIn("zapor", r.RECZNE[st])
+        self.assertEqual(r.tryb("merge-guard", other), ("wdroz", None))
         self.assertEqual(r.tryb("bramka", bot)[0], "komentarz")        # Renovate in a component
         self.assertEqual(r.tryb("vaultwarden", bot)[0], "komentarz")
         self.assertEqual(r.tryb("vaultwarden", other)[0], "komentarz")  # HOM-1785: never deployed by itself
