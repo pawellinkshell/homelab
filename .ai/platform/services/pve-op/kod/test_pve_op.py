@@ -1007,6 +1007,23 @@ class ManifestValidation(unittest.TestCase):
         po.validate_manifest(manifest(["103"], [fe("/etc/systemd/system/ct103-x@a-b.service.d/x.conf")]),
                              "claude", POL, NIGHT)
 
+    # One path per allowed directory that could change how a ROOT_FILES unit runs without naming it:
+    # the other systemd search path, files other daemons load, and the one program name the firewall
+    # units look up in PATH (/usr/local/sbin comes first there).
+    AROUND = ("/usr/local/lib/systemd/system/merge-guard.service.d/x.conf",
+              "/usr/local/lib/systemd/system/panel-3000.service",
+              "/usr/local/lib/systemd/system/service.d/x.conf",
+              "/usr/local/lib/systemd/system-generators/x", "/usr/local/lib/tmpfiles.d/x.conf",
+              "/usr/local/lib/udev/rules.d/x.rules", "/usr/local/lib/new-dir/x",
+              "/usr/local/sbin/iptables", "/usr/local/bin/iptables")
+
+    def test_no_way_around_root_files(self):
+        """HOM-2248 A2: refused for every component."""
+        for dest in self.AROUND:
+            for comp in ("claude", "merge-guard"):
+                with self.subTest(dest=dest, comp=comp), self.assertRaises(po.Deny):
+                    po.validate_manifest(manifest(["103"], [fe(dest)]), comp, POL, NIGHT)
+
     def test_nothing_else_under_etc_pve(self):
         """HOM-2248 A3: 103.fw is one exact path, not a new allowed directory."""
         for dest in ("/etc/pve/firewall/104.fw", "/etc/pve/firewall/cluster.fw", "/etc/pve/nodes/pve/host.fw",
@@ -1241,7 +1258,9 @@ class DeployBase(unittest.TestCase):
         for dest, why in (("/etc/pve/firewall/103.fw", "only zapora-agentow"),
                           ("/etc/systemd/system/panel-3000.service.d/x.conf", "only krytyczne"),
                           ("/etc/systemd/system/panel-.service.d/x.conf", "every unit with this prefix"),
-                          ("/etc/systemd/system/merge-guard-.service.d/x.conf", "every unit with this prefix")):
+                          ("/etc/systemd/system/merge-guard-.service.d/x.conf", "every unit with this prefix"),
+                          *((d, "outside the allowed directories or on the deny list")
+                            for d in ManifestValidation.AROUND)):
             with self.subTest(dest=dest):
                 record["files"][0]["dest"] = dest
                 with open(path, "w") as f:
