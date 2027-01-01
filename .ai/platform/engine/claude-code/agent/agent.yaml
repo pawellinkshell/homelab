@@ -24,7 +24,8 @@ tools:
     - ssh pve-op deploy tokens
     - ssh pve-op deploy pr-flow
     - ssh pve-op deploy claude
-write_paths: [.ai/platform/engine/claude-code/kod/**, .ai/platform/engine/tokens/kod/**, .ai/platform/engine/pr-flow/kod/**, .ai/infra/compute/claude/kod/**, .ai/platform/standards/handoff/README.md, .ai/platform/engine/claude-code/card.md, .ai/platform/engine/claude-code/generated.md, .ai/platform/engine/handoff/kod/test_kontekst.py]
+# `<unit>/kod/*` also covers subfolders but, unlike `/**`, adds no tests to modul:claude-code (matrix.expand); those units have own test types (HOM-2235)
+write_paths: [.ai/platform/engine/claude-code/kod/**, .ai/platform/engine/tokens/kod/**, .ai/platform/engine/pr-flow/kod/**, .ai/infra/compute/claude/kod/**, .ai/platform/standards/handoff/README.md, .ai/platform/engine/claude-code/card.md, .ai/platform/engine/claude-code/generated.md, .ai/platform/engine/merge-guard/kod/merge_guard/**, .ai/platform/engine/merge-guard/kod/test_merge_guard*.py, .ai/platform/engine/handoff/kod/test_kontekst.py, .ai/platform/engine/ledger/kod/*, .ai/platform/engine/okf/kod/*, .ai/platform/engine/higiena/kod/*, .ai/platform/engine/raport/kod/*]
 never:
   - widen your own permissions (managed settings, settings.json)
   - stop the owner's session or a working one

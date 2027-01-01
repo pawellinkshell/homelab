@@ -461,13 +461,15 @@ class TestModuleSelection(unittest.TestCase):
 
     def test_log_names_module_and_path(self):
         # HOM-1115 A4: powód w logu, np. `modul: firefly ← deploy/firefly/app.py`
-        app, op = S("firefly", "app.py"), S("merge-guard", "x.py")
+        app, op = S("firefly", "app.py"), S("beets", "x.py")
         reasons = {r for _, s, r in run_checks.select([app], set(), m=M)
                    if s == ".ai/modules/firefly/kod/finanse/test_finanse.py"}
         self.assertTrue(any("modul: firefly ← " + app in r for r in reasons), reasons)
-        reasons = {r for _, s, r in run_checks.select([op], set(), m=M)
-                   if s == S("merge-guard", "test_merge_guard.py")}
-        self.assertTrue(any("stos: merge-guard ← " + op in r for r in reasons), reasons)
+        # a stack no module owns: made up here, so a new owner in an agent.yaml cannot break the test (HOM-2235)
+        with mock.patch.object(matrix, "_modules", return_value={}):
+            reasons = {r for _, s, r in run_checks.select([op], set(), m=M)
+                       if s == S("beets", "test_enrich.py")}
+        self.assertTrue(any("stos: beets ← " + op in r for r in reasons), reasons)
 
     def test_stack_move_runs_the_stack_path_tests(self):
         # HOM-1328 A2: zakładając PR, który przenosi stos (deploy/<x>/ -> .ai/modules/<x>/kod/),
