@@ -299,6 +299,8 @@ Agent nie woła `app-deploy` wprost, tylko `python3 .ai/platform/services/smoke/
 
 **Pliki spięcia** ([HOM-2146](https://linear.app/pawel-linkshell-homelab/issue/HOM-2146)). `app-deploy` dokłada do `/opt/<stos>/` także wszystkie pliki z `.ai/domains/_spiecie/<stos>/` (generowane, np. `docker-compose.override.yml`, który compose czyta sam). Nie wpisuje się ich do manifestu: dostają uprawnienia `0644`, nie mają `build` i przechodzą te same odmowy co pliki stosu. Brak katalogu to stan zwykły. Gdy plik stosu i plik spięcia mają ten sam cel, wdrożenie odmawia (`dest twice`), zanim cokolwiek zapisze. `app-diff`, `drift`, `diag … sums`, `can-i` i `app-rollback` obejmują te same pliki.
 
+Odmowy sprawdza przed scaleniem test `.ai/platform/engine/checks/kod/test_nazwy_stosow.py` ([HOM-2182](https://linear.app/pawel-linkshell-homelab/issue/HOM-2182)): woła `app_files()` z `pve-op` dla każdego stosu z `[apps]` na plikach z repo, także niezacommitowanych, i podaje stos oraz plik. `run_checks.py` uruchamia go po zmianie manifestu, pliku spięcia albo `pve-op`. Nie potrzebuje hosta.
+
 **Plik spięcia usunięty z repo** ([HOM-2149](https://linear.app/pawel-linkshell-homelab/issue/HOM-2149)). `app-deploy` zapisuje w `/var/lib/pve-op/wiring.json` ścieżkę i sha256 każdego pliku spięcia, który sam zapisał w stosie. Tylko taki plik może później usunąć:
 
 - plik z zapisu, którego nie ma już ani w spięciu, ani w manifeście stosu, a na hoście ma treść, uprawnienia i właściciela z wdrożenia: `app-diff` go pokazuje, `app-deploy` kopiuje go do `/var/lib/pve-op/backup/app-<stos>/` i usuwa, `app-rollback` przywraca;

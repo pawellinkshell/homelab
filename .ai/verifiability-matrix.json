@@ -56,6 +56,7 @@
     "matrix-readers": {"kind": "behavioral", "stage": "checks", "run": [".ai/platform/engine/pr-flow/kod/test_automerge.py", ".ai/platform/engine/pr-flow/kod/test_ewaluacja_pr.py", ".ai/platform/engine/pr-flow/kod/test_pr_review.py", ".ai/platform/engine/okf/kod/test_module_contracts.py"], "what": "tests outside .ai/platform/engine/checks/kod that read this matrix (HOM-1046)"},
     "module-parity": {"kind": "behavioral", "stage": "checks", "run": [".ai/platform/engine/okf/kod/test_module_contracts.py"], "what": "module.yaml parity with the runners that still name stacks by hand: smoke, e2e, renowacja, hoststats, nightly backup (HOM-1046)"},
     "wiring-readers": {"kind": "behavioral", "stage": "checks", "run": [".ai/platform/engine/bramka/kod/test_trasy.py", ".ai/platform/services/vaultwarden/kod/test_tokeny_claude.py"], "what": "scripts that read .ai/domains/_spiecie: the routes of the gate and the token targets still equal the catalog (HOM-2144)"},
+    "stack-names": {"kind": "behavioral", "stage": "checks", "run": [".ai/platform/engine/checks/kod/test_nazwy_stosow.py"], "what": "app_files() of pve-op accepts every [apps] stack with its .ai/domains/_spiecie files (HOM-2182)"},
     "pr-review": {"kind": "cross", "stage": "review", "what": "pr-review on the head SHA, Orca workflow: rows A, R, C and the V rows of this matrix"}
   },
   "types": [
@@ -135,6 +136,7 @@
       "cross": ["pr-review"],
       "review": ["The files come from module_contracts.py --write, not from a hand edit"]
     },
+    {"id": "stack-files", "name": "what app-deploy reads from the repo: manifests, wiring files, pve-op (HOM-2182)", "paths": ["deploy/*/manifest.json", ".ai/*/kod/manifest.json", ".ai/domains/_spiecie/*", ".ai/platform/services/pve-op/kod/*"], "static": ["manifests"], "behavioral": ["stack-names"], "cross": ["pr-review"], "review": []},
     {
       "id": "agent-script",
       "name": "agent script",

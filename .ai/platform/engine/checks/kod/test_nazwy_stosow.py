@@ -64,12 +64,10 @@ class TestStackNames(unittest.TestCase):
         print("OK   %d stacks of [apps] pass app_files()" % len(STACKS))
 
     def test_refused_wiring_file_names_stack_and_file(self):  # A1
-        for stack in STACKS:
-            with self.subTest(stack):
-                tree = snapshot(["%s/%s/conf/nazwa.env" % (po.WIRING_DIR, stack)])
-                found = [r for r in refusals(tree) if r.startswith(stack + ": ")]
-                self.assertEqual(len(found), 1)
-                self.assertIn("conf/nazwa.env", found[0])
+        found = refusals(snapshot(["%s/%s/conf/nazwa.env" % (po.WIRING_DIR, s) for s in STACKS]))
+        self.assertEqual(len(found), len(STACKS))
+        for stack, reason in zip(STACKS, found):
+            self.assertRegex(reason, "^%s: conf/nazwa.env: " % stack)
 
     def test_matrix_runs_this_check_for_stack_files(self):  # A1: run_checks.py selects it
         tree = git("rev-parse", "HEAD^{tree}")
