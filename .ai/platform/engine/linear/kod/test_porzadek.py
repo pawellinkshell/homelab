@@ -188,6 +188,27 @@ class ReplayTest(Case):
         self.assertEqual((self.api.created, len(self.api.writes)), ([], 1))
         self.assertTrue(self.parked()[0].startswith("Założone jako HOM-7 "))
 
+    def test_an_issue_that_already_exists_is_not_counted_as_created(self):  # HOM-2237 A1
+        self.api.add(7, state="backlog", description="D\n\n`agent-key: k1`")
+        self.park(title="Nowe", key="k1")
+        self.park(title="Drugie", key="k2")
+        before = self.run_job()
+        self.assertEqual(before["created"], ["HOM-91"])
+        again = self.run_job()
+        self.assertEqual((before["active"], before["open"]), (again["active"], again["open"]))
+
+    def test_a_new_issue_counts_once_when_its_comment_edit_fails(self):  # HOM-2237 A1
+        self.park(title="Nowe", key="k1")
+        answer = self.api.answer
+
+        def refuse_edit(query, v):
+            if "commentUpdate" in query:
+                raise self.client.Fail(3, "edit refused")
+            return answer(query, v)
+        with mock.patch.object(self.api, "answer", refuse_edit):
+            self.assertEqual(self.run_job(code=1)["created"], ["HOM-91"])
+        self.assertEqual(self.run_job()["created"], [])
+
     def test_an_archived_issue_with_the_key_gets_no_writes(self):  # A6
         self.api.add(7, description="D\n\n`agent-key: k1`", archived=True)
         self.park(title="Nowe", related=["HOM-5"], key="k1")
