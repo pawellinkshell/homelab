@@ -2096,25 +2096,42 @@ def one_off_move(ct, src, dest):
         raise DeployError(f"cannot move {src} to {dest} in CT {ct}")
 
 
+def one_off_ready(p, pol, now, entry):
+    """(step, record) after every check that needs no guest; `can-i` and the real calls share it. For
+    one-off and one-off-diff a record means the step is already done."""
+    name = p["step"]
+    if p["op"] == "one-off-rollback":
+        rec = one_off_record(name)
+        if rec is None:
+            raise Deny(f"{name} has not been run (or is rolled back)")
+        step = one_off_step({name: rec["step"]}, name, pol)
+        entry["target"] = step["ct"]
+        one_off_night(step["ct"], now)
+        return step, rec
+    commit = entry["commit"] = fetch_main()
+    step = one_off_load(commit, name, pol)
+    entry["target"] = step["ct"]
+    rec = one_off_record(name)
+    if rec and rec["step"] != step:
+        raise Deny(f"{name} already ran {rec['ts']} as another step: use a new name")
+    if rec and rec["state"] != "done":
+        raise Deny(f"the run of {name} from {rec['ts']} did not finish: one-off-rollback {name} first")
+    if p["mutating"] and not rec:
+        one_off_night(step["ct"], now)
+        if now.date() < dt.date.fromisoformat(step.get("not_before", "2000-01-01")):
+            raise Deny(f"{name}: not before {step['not_before']}")
+    return step, rec
+
+
 def one_off(p, pol, now, entry, mode):
     """one-off-diff (read) or one-off: the record is written before the change, so a step that broke
     half-way is never taken for one that did not run."""
     name = p["step"]
-    commit = entry["commit"] = fetch_main()
-    step = one_off_load(commit, name, pol)
-    ct = entry["target"] = step["ct"]
-    rec = one_off_record(name)
-    if rec and rec["step"] != step:
-        raise Deny(f"{name} already ran {rec['ts']} as another step: use a new name")
-    if rec and rec["state"] == "done":
+    step, rec = one_off_ready(p, pol, now, entry)
+    if rec:
         print(f"{name}: already done {rec['ts']}, nothing changed")
         return finish(entry, 0, f"already done {rec['ts']}")
-    if rec:
-        raise Deny(f"the run of {name} from {rec['ts']} did not finish: one-off-rollback {name} first")
-    if p["mutating"]:
-        one_off_night(ct, now)
-        if now.date() < dt.date.fromisoformat(step.get("not_before", "2000-01-01")):
-            raise Deny(f"{name}: not before {step['not_before']}")
+    ct, commit = step["ct"], entry["commit"]
     print(f"{name}: origin/main {commit[:12]}")
     one_off_check(ct, step)
     differs = one_off_show(ct, step)
@@ -2162,12 +2179,8 @@ def one_off_rollback(p, pol, now, entry, mode):
     """Undo `one-off` from its record, also a run that broke half-way. Moves only; the one thing it
     deletes is an unfinished copy of its own. The step may then run again."""
     name = p["step"]
-    rec = one_off_record(name)
-    if rec is None:
-        raise Deny(f"{name} has not been run (or is rolled back)")
-    step, kept = one_off_step({name: rec["step"]}, name, pol), rec["kept"]
-    ct = entry["target"] = step["ct"]
-    one_off_night(ct, now)
+    step, rec = one_off_ready(p, pol, now, entry)
+    ct, kept = step["ct"], rec["kept"]
     src, dest = step["src"], step.get("dest")
     undone = kept + "-undone"                # not `kept`: a second try must not take it for an unfinished copy
     dev = one_off_stat(ct, src, kept, undone, *([dest] if dest else []))
@@ -2917,8 +2930,8 @@ def can_i(toks, pol, now, entry):
             else:
                 commit = pinned(commit, p.get("pin"))
                 app_files(commit, p["stack"], pol)
-        elif p["op"] in ("one-off", "one-off-diff"):
-            one_off_load(fetch_main(), p["step"], pol)
+        elif p.get("step"):
+            one_off_ready(p, pol, now, {})
     except Usage as e:
         return finish(entry, 2, f"usage: {e}", summary=False)
     except Busy as e:
