@@ -29,6 +29,7 @@ loader.exec_module(nz)
 LEDGER_DIR = _mkdtemp()
 os.environ["ZDARZENIA_PLIK"] = os.path.join(LEDGER_DIR, "zdarzenia.jsonl")
 nz.ZDARZENIE = os.path.join(HERE, "..", "..", "ledger", "kod", "zdarzenie")
+nz.MACIERZ, nz.PR_POWIADOMIENIA = (os.path.join(HERE, n) for n in ("macierz", "pr-powiadomienia"))
 
 
 def ledger_events():
@@ -102,6 +103,7 @@ class FakeActs:
         self._check, self._start = check, start_codes or {}
         self._matrix = AllReady(matrix or {})
         self.matrix_logged, self.restarted, self._restart = [], [], 0
+        self._held, self.held_calls = (), []
 
     def matrix(self, sessions):
         if isinstance(self._matrix.get("boom"), Exception):
@@ -135,6 +137,12 @@ class FakeActs:
     def restart(self, r):
         self.restarted.append((r["id"], r["issue"]))
         return self._restart, "msg"
+
+    def held(self, issue):
+        self.held_calls.append(issue)
+        if isinstance(self._held, Exception):
+            raise self._held
+        return issue in self._held
 
     def log_tail(self, sid):
         return "log of " + sid
@@ -256,6 +264,52 @@ class TickTest(unittest.TestCase):
         acts = FakeActs(check=7)
         nz.tick(ss, FakeLinear(), st, acts, NOW + dt.timedelta(hours=25), NoModel())
         self.assertEqual(acts.restarted, [("s1", "HOM-5")])
+
+    def test_stalled_ci_or_conflict_with_held_pr_is_stopped_not_restarted(self):  # HOM-2232 A1
+        for domain in ("ci", "conflict"):
+            for used in (0, nz.MAX_RESTARTS):  # also past the restart limit: no model either
+                with self.subTest(domain=domain, used=used):
+                    acts, st = FakeActs(check=7), state()
+                    acts._held = {"HOM-5"}
+                    st.d["restarts"]["HOM-5"] = [nz.iso(NOW)] * used
+                    rec = nz.tick(FULL[:3] + [sess("s1", "stalled", f"HOM-5 · {domain} · #2")],
+                                  FakeLinear(), st, acts, NOW, NoModel())
+                    self.assertEqual((acts.stopped, acts.restarted, acts.started), (["s1"], [], []))
+                    self.assertEqual(rec["stopped"], ["s1 HOM-5 (stalled, PR hold)"])
+                    self.assertEqual(len(st.d["restarts"]["HOM-5"]), used)
+
+    def test_stalled_without_hold_restarts_as_before(self):  # HOM-2232 A2
+        for domain, held in (("ci", ()), ("conflict", {"HOM-6"}), ("impl", {"HOM-5"})):
+            with self.subTest(domain=domain):
+                acts = FakeActs(check=7)
+                acts._held = held
+                nz.tick(FULL[:3] + [sess("s1", "stalled", f"HOM-5 · {domain} · #2")],
+                        FakeLinear(), state(), acts, NOW, NoModel())
+                self.assertEqual((acts.stopped, acts.restarted), (["s1"], [("s1", "HOM-5")]))
+                self.assertEqual(acts.held_calls, [] if domain == "impl" else ["HOM-5"])
+
+    def test_unreadable_hold_leaves_the_session_for_the_next_tick(self):  # HOM-2232
+        acts, st = FakeActs(check=7), state()
+        acts._held = RuntimeError("gh: boom")
+        rec = nz.tick(FULL[:3] + [sess("s1", "stalled", "HOM-5 · ci · #2")], FakeLinear(), st, acts,
+                      NOW, NoModel())
+        self.assertEqual((acts.stopped, acts.restarted), ([], []))
+        self.assertIn("HOM-5: hold: gh: boom", rec["notes"])
+
+    def test_held_reads_open_prs_of_the_issue(self):  # HOM-2232
+        def pr(title="x", body="", branch="b", labels=("hold",)):
+            return {"number": 1, "title": title, "body": body, "headRefName": branch,
+                    "labels": [{"name": n} for n in labels]}
+        for p, want in ((pr(title="Opis (HOM-5)"), True), (pr(body="Closes HOM-5"), True),
+                        (pr(branch="u/hom-5-x"), True), (pr(title="Opis (HOM-5)", labels=()), False),
+                        (pr(title="Opis (HOM-55)", branch="hom-55"), False)):
+            with self.subTest(p=p), tempfile.TemporaryDirectory() as d:
+                gh = os.path.join(d, "gh")
+                with open(gh, "w") as f:
+                    f.write("#!/bin/sh\ncat <<'EOF'\n%s\nEOF\n" % json.dumps([p]))
+                os.chmod(gh, 0o755)
+                with mock.patch.dict(os.environ, {"GH": gh, "PR_POW_REPO": d}):
+                    self.assertIs(nz.Actions(dry=True).held("HOM-5"), want)
 
     def test_restart_uses_od_dobry_then_plain_handoff(self):  # HOM-396
         calls = []
