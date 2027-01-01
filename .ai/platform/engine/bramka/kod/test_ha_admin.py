@@ -149,7 +149,7 @@ class Base(unittest.TestCase):
                                       lambda token, cmd: real(token, cmd, "127.0.0.1", self.ha.port))
         self.call.start()
         self.srv = ThreadingHTTPServer(("127.0.0.1", 0), ha_admin.Handler)
-        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        threading.Thread(target=self.srv.serve_forever, args=(0.01,), daemon=True).start()
 
     def tearDown(self):
         self.srv.shutdown()
@@ -364,7 +364,7 @@ class FakeRest:
             do_POST = do_DELETE = handle_any
 
         self.srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
-        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        threading.Thread(target=self.srv.serve_forever, args=(0.01,), daemon=True).start()
 
     def stop(self):
         self.srv.shutdown()

@@ -480,6 +480,21 @@ class TestModuleSelection(unittest.TestCase):
                 self.assertTrue(want <= scripts(changed, removed), changed)
                 self.assertNotIn("check-tests", oracles(changed, removed))
 
+    def test_agent_yaml_change_runs_this_test(self):
+        # HOM-2224 A1: test_matrix.py reads the write_paths of these files; `zz` is no real module
+        me = os.path.relpath(os.path.abspath(__file__), matrix.ROOT).replace(os.sep, "/")
+        for pattern in matrix.AGENTS:
+            with self.subTest(pattern):
+                self.assertIn(me, scripts([pattern.replace("*", "zz")]))
+
+    def test_agent_yaml_change_runs_no_module_tests(self):
+        # HOM-2224 A2: not every module's tests, not the whole check or agent suite
+        for pattern in matrix.AGENTS:
+            with self.subTest(pattern):
+                path = pattern.replace("*", "zz")
+                self.assertFalse({"check-tests", "agent-tests"} & oracles([path]))
+                self.assertFalse({s for s in scripts([path]) if s.startswith((S("beets"), S("poczta"), S("firefly")))})
+
     def test_script_listed_once(self):
         # a stack or module oracle drops scripts a matrix oracle already runs (pve-op-tests)
         got = [s for _, s, _ in run_checks.select([S("pve-op", "x.py")], set(), m=M) if s]

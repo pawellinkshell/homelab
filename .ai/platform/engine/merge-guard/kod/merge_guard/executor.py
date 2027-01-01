@@ -57,6 +57,7 @@ restart starts it again. The service unit has KillMode=process: a restart leaves
 workers running.
 """
 import contextlib
+import hashlib
 import json
 import os
 import re
@@ -66,7 +67,8 @@ import time
 from dataclasses import replace
 
 from . import engine, sources, tryb, wdrozenie
-from .model import CLOSES, PREFLIGHT_DETAIL, RUN_LIMIT_DETAIL, Action, Result, Stage, State
+from .model import (CLOSES, FORM_DETAIL, FORM_RETURN, PREFLIGHT_DETAIL, RUN_LIMIT_DETAIL, Action, Result, Stage,
+                    State)
 from .sources import ROOT
 
 STATE_FILE = "executor.json"
@@ -259,6 +261,14 @@ def github_api_transient(code, stderr=""):
     return bool(API_TRANSIENT.search(text)) and not API_PERMANENT.search(text)
 
 
+FORM_STOP = re.compile(r"^pr-review: PR #\d+ breaks form rules ", re.M)  # form_check and evidence rows
+FORM_LIMIT = 2000
+
+
+def body_hash(body):
+    return hashlib.sha1((body or "").encode("utf-8")).hexdigest()
+
+
 def review_outcome(code, stdout="", stderr=""):
     """(what, Result state or None, run id or None, detail) of a `pr-review --no-wait` start.
     what: `started`, `exists` (the head has a run: its status tells), `moved` (no key: next tick),
@@ -282,6 +292,10 @@ def review_outcome(code, stdout="", stderr=""):
         return "moved", None, None, "the head moved"
     if code == 7:
         return "result", State.LIMIT, None, "usage limit: %s" % text
+    if code == 8 and FORM_STOP.search(stderr or ""):  # HOM-2222: the PR form, with its rows
+        rows = [x.strip() for x in (stderr or "").splitlines()
+                if x.startswith("E: ") and not x.startswith("E: warning (not FAIL): ")]
+        return "result", State.FAIL, None, "\n".join([FORM_DETAIL] + rows)[:FORM_LIMIT]
     if code == 8:  # form findings or a failed stage 2 (the etap2 file says so too): back for a fix
         return "result", State.FAIL, None, "%s: %s" % (PREFLIGHT_DETAIL, text)
     if code == 5:  # HOM-1188: pr-review's own run limit: the engine reads the detail, no retry
@@ -393,7 +407,8 @@ class Executor:
     def _store(self, pr, sha, stage, state, detail, reset_at=None):
         self.state["results"].append({"pr": pr, "sha": sha, "stage": stage.value,
                                       "state": state.value, "at": self.clock(),
-                                      "reset_at": reset_at, "detail": detail[:300]})
+                                      "reset_at": reset_at,
+                                      "detail": detail[:FORM_LIMIT if detail.startswith(FORM_DETAIL) else 300]})
 
     def forget(self, open_prs):
         """Drop keys and results of PRs that are no longer open. A merge key left `starting` stays
@@ -417,16 +432,31 @@ class Executor:
         self._save()
 
     # ---------- facts ----------
-    def augment(self, facts):
+    def _form_retry(self, facts, body):
+        """HOM-2222: an edited body undoes the head's form FAIL, so the stage starts again: one
+        attempt per (head, body). Returns whether anything was dropped."""
+        stale = [r for r in self.state["results"]
+                 if r.get("pr") == facts.pr and r.get("sha") == facts.sha
+                 and r.get("body") not in (None, body_hash(body))]
+        if not stale:
+            return False
+        self.state["results"] = [r for r in self.state["results"] if r not in stale]
+        prefixes = tuple("mg:%d:%s:%s:" % (facts.pr, facts.sha, r["stage"]) for r in stale)
+        self.state["keys"] = {k: v for k, v in self.state["keys"].items()
+                              if not k.startswith(prefixes)
+                              and k != "mg:%d:%s%s" % (facts.pr, facts.sha, FORM_RETURN)}
+        return True
+
+    def augment(self, facts, body=None):
         """The facts of a live PR plus what the executor knows: its keys (`done`), its stored
         results, and a `nieznane` for a started stage that left no trace within WATCHDOG. The eval
         reading comes with the facts (sources.with_eval)."""
         now = self.clock()
         # HOM-833: the CI read of now (merge-guard never starts CI; its `ci` key is a noop)
         ci_read = {r.state for r in facts.results if r.sha == facts.sha and r.stage == Stage.CI}
+        changed = body is not None and self._form_retry(facts, body)
         results = list(facts.results) + list(self.stored(facts.pr))
         running = set(facts.running)
-        changed = False
         for key, rec in self.state["keys"].items():
             if rec.get("pr") != facts.pr or rec.get("sha") != facts.sha \
                     or rec.get("outcome") not in ("started", "starting", "noop", "exists"):
@@ -1022,6 +1052,8 @@ class Executor:
                            "-b" if stage == Stage.REVIEW_B else "", facts.pr)))
         elif what == "result":
             self._store(facts.pr, facts.sha, stage, state, detail)
+            if detail.startswith(FORM_DETAIL):
+                self.state["results"][-1]["body"] = body_hash((meta or {}).get("body"))
         return what, detail  # `api` (HOM-846): _start releases the key, nothing is stored
 
     def _start_eval(self, facts):
