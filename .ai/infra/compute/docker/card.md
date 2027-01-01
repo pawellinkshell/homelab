@@ -7,7 +7,7 @@ description: Compute unit CT 101 `docker` on node lenovo (192.168.51.12) - the s
 domain: platform
 code_refs: [.ai/infra/compute/docker/kod/**, .ai/infra/compute/docker/agent/agent.yaml, .ai/infra/compute/docker/agent/events.yaml, .ai/infra/compute/docker/agent/invariants.yaml]
 docs: [.ai/infra/nodes/lenovo/kod/README.md, .ai/infra/nodes/network/kod/README.md, .ai/platform/standards/updates/kod/README.md, .ai/platform/services/pve-op/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-30T23:12:52Z}
+generated: {by: claude-code/homelab, at: 2027-01-01T01:28:51Z}
 stale_after: "2027-03-04"
 ---
 # Compute `docker`: CT 101
@@ -15,6 +15,7 @@ stale_after: "2027-03-04"
 Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenovo). Stacks on it name their host with `"ct": "101"` in their manifest; `service_facts.py` writes their Runtime section from this card. It is also the knowledge card of the narrow host agent `docker` (HOM-516; `agent.yaml`, `events.yaml` and `invariants.yaml` sit in `agent/` next to this card, the generated facts in [generated.md](generated.md), HOM-1794). This card names no stack; the agent owns cross-stack matters, each stack keeps its own folder. Sources in brackets.
 
 ## Facts
+- The agent also has write scope for the `kod/` of the `gniazdo-101`, `gniazdo-109`, `gniazdo-110` stacks, which have no agent of their own (owner consent 2027-01-01, HOM-2202). [HOM-2235]
 - LXC 101 `docker` on `pve`: Docker with stacks in `/opt/<stack>`; system disk `local-lvm:vm-101-disk-0` 60 GB (grown from 40 GB on 2026-11-11, HOM-128). Cores and RAM are not recorded in the repo. [`.ai/infra/nodes/lenovo/kod/README.md` „Maszyny i aplikacje”]
 - Address `192.168.51.12` from a router DHCP reservation (MAC `BC:24:11:D0:93:04`; `net0` has `ip=dhcp` in PVE, unlike the static guests). The router name differs from the hostname (see the map). [`.ai/infra/nodes/lenovo/kod/README.md`; `.ai/infra/nodes/network/kod/README.md` „Mapa adresów”]
 - Bind mount `mp0: /mnt/crucial` from the host, so PVE refuses snapshots („snapshot feature is not available”, 2026-11-07); a change is protected by copies of compose files, the previous image kept locally and the nightly backup. [`.ai/platform/standards/updates/kod/README.md` „Zasady wspólne”]
