@@ -137,7 +137,7 @@ SYNTAX = {x: re.compile(y) for x, y in {
     "deploy": " " + _NAME, "deploy-diff": " " + _NAME, "deploy-rollback": " " + _NAME,
     "app-deploy": " " + _NAME, "app-diff": " " + _NAME, "app-rollback": " " + _NAME,
     "app-orphans": " " + _NAME, "app-remove-orphan": " %s [a-z0-9][a-z0-9_.-]{0,62}" % _NAME,
-    "gate-decisions": r" --since \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ",
+    **dict.fromkeys(("gate-decisions", "kernel-errors"), r" --since \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ"),
     "asus-poweroff": "", "ha-zdania": "", "self-update": "", "self-update-diff": ""}.items()}
 
 

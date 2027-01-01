@@ -3,7 +3,7 @@ type: Module
 description: nvme-lenovo on pve: no power saving on the system NVMe, and the kernel log mirrored to the Crucial USB disk so it survives the loss of that disk.
 code_refs: [.ai/platform/services/nvme-lenovo/kod/**, .ai/platform/services/nvme-lenovo/agent/events.yaml, .ai/platform/services/nvme-lenovo/agent/invariants.yaml, .ai/platform/services/nvme-lenovo/agent/agent.yaml]
 docs: [.ai/platform/services/nvme-lenovo/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-29T17:56:59Z}
+generated: {by: claude-code/homelab, at: 2027-01-01T02:19:32Z}
 stale_after: "2027-02-27"
 ---
 # Lenovo system NVMe (service card)
@@ -22,4 +22,5 @@ Host component on `pve` (HOM-2082, kernel panic 2026-12-28 after the NVMe disapp
 - Never move the kernel log onto the system NVMe.
 
 ## Check
-- `ssh pve-op status pve slad-kernela.service`; on the host the commands in the README.
+- `ssh pve-op status pve slad-kernela.service`.
+- Kernel and NVMe errors: `ssh pve-op kernel-errors --since <UTC>Z` (journal and the USB copy; exit 1 = a source was not read fully, HOM-2247). Only the APST/ASPM values need the host commands in the README.
