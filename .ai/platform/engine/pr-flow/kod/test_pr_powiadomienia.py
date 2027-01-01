@@ -412,6 +412,26 @@ class CiFix(unittest.TestCase):
             self.assertEqual(json.load(f), {})
         self.assertEqual(st["cifix"], {})
 
+    def test_hold_starts_no_ci_session_and_no_owner_ask(self):
+        # HOM-2228 A1: a red PR labelled `hold`, no live session: no session, no give-up ask; the red CI is still reported
+        hold = {"labels": [{"name": "klasa:B"}, {"name": "hold"}]}
+        st = {"cifix": {"8": {"sha": "z", "ok": True, "attempts": pp.AUTOFIX_MAX}}}
+        prs = [dict(pr(7, sha="a"), **hold), dict(pr(8, sha="b"), **hold),
+               dict(pr(9, sha="c"), title="Bez numeru", **hold)]
+        runs = [red("a"), red("b"), red("c")]
+        self.assertEqual(self.fix(st, prs, runs), {})
+        self.assertEqual(self.lines("handoff") + self.lines("linear"), [])
+        self.assertEqual([x.split()[2] for x in self.lines("zdarzenie")], ["CI_FAILED"] * 3)
+        hb = {"hom-7": {"ts": NOW - 60}}
+        self.assertEqual(self.fix(st, prs, runs, hb), {"7": "note"})  # a live session still gets its note
+
+    def test_ci_session_starts_after_hold_is_removed(self):
+        # HOM-2228 A2
+        st, p, runs = {}, pr(9, sha="a"), [red("a")]
+        self.fix(st, [dict(p, labels=[{"name": "hold"}])], runs)
+        self.assertEqual(self.fix(st, [p], runs), {"9": "handoff:0"})
+        self.assertEqual(len(self.lines("handoff")), 1)
+
 
 CARD = "---\ntype: Module\ngenerated: {by: claude-code/homelab, at: %sT00:00:00Z}\n---\n# T\n\n%s\n"
 CARD_V02 = "---\ntype: Module\nupdated: %s\n---\n# T\n\n%s\n"
