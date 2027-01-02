@@ -685,6 +685,7 @@ def oblicz(number, sha, przebieg):
     """The worker: every field for one head SHA, saved as its last act in the private file of the
     run, `<sha>.<przebieg>.json`. It writes nothing the readers of stage 2 look at; an error
     raises."""
+    start = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())  # HOM-2233: the run, not its save
     for args in (("fetch", "-q", "origin", "main"), ("fetch", "-q", "origin", sha)):
         r = git(*args, timeout=180)
         if r.returncode:
@@ -699,7 +700,7 @@ def oblicz(number, sha, przebieg):
               if k["wymagany"] and not k["ok"] else run_checks(sha))
     res = {"sha": sha, "pr": number, "klasa": cls, "przebieg": przebieg,
            "main": git("rev-parse", "origin/main").stdout.strip(),
-           "czas": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+           "czas": start,
            "body_sha256": body_hash(pr.get("body")), "plan_key": key,
            "run_checks": checks, "k1_k3": k,
            "model_prompt": model_prompt(sha, files),
@@ -715,7 +716,7 @@ def run_worker(number, sha, przebieg):
     """(exit code, end of stderr) of the worker process; a signal gives a negative code."""
     r = subprocess.run(worker_command(number, sha, przebieg), cwd=ROOT, stdin=subprocess.DEVNULL,
                        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
-                       errors="replace")
+                       errors="replace", umask=0o022)  # HOM-815: also the modes of the checkout
     return r.returncode, r.stderr.strip()[-300:]
 
 
