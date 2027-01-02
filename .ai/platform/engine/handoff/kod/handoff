@@ -57,7 +57,8 @@ Guards (exit codes):
        stops at 30 or at the daily limit, the higher one (HOM-774, HOM-783), --urgent does not
     5  claude --bg failed
     6  busy: a session started by handoff is still working or blocked (HOM-143);
-       one background session at a time, the caller itself does not count
+       one background session at a time, the caller itself does not count. A session that
+       looks stuck (HOM-2319) still counts; the message of 6 and 8 names it
     7  the 5-hour Claude limit is at or above HANDOFF_MAX_5H percent (default 85),
        read from the claude-usage file (HOM-94); a missing or stale file does not block
     8  duplicate: another live handoff session already has the same issue (HOM-218).
@@ -113,6 +114,7 @@ MAX_5H = int(os.environ.get("HANDOFF_MAX_5H", "85"))
 USAGE_MAX_AGE = 2 * 3600            # s; an older usage file is ignored
 WEEK_GUARD = os.environ.get("HANDOFF_WEEK_GUARD", "1") != "0"
 ACTIVE = ("working", "blocked")     # background states that still use the limit
+STUCK_H = 6                         # h without a state change; planned waits reach 2-3 h (HOM-2319)
 FINISHED = ("done", "stopped", "completed", "failed", "archived")
 ZDARZENIE = os.environ.get("ZDARZENIE_BIN", _kod("ledger", "zdarzenie"))
 MIN_PROMPT = 20
@@ -536,6 +538,29 @@ def same_issue(issue, live=None):
             if a.get("id") in names and a.get("state") not in FINISHED and not is_me(a)]
 
 
+def stuck_note(a):
+    """HOM-2319: a `working` session with no turn, no background task and no state change for hours
+    lost what it waited for. Reported, never stopped from here. Unreadable state: no claim."""
+    if a.get("state") != "working" or a.get("status") == "busy":
+        return ""
+    try:
+        d = json.loads((JOBS_DIR / a["id"] / "state.json").read_text())
+        since = dt.datetime.fromisoformat(d["updatedAt"].replace("Z", "+00:00"))
+        hours = (dt.datetime.now(dt.timezone.utc) - since).total_seconds() / 3600
+        tasks = d["inFlight"]["tasks"]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return ""
+    if tasks or hours < STUCK_H:
+        return ""
+    process = f"process {a['pid']} {a.get('status') or '?'}" if a.get("pid") else "no process"
+    return (f"\n  {a['id']} looks stuck: working, but no change for {hours:.0f} h, no background "
+            f"task, {process}. Nothing was stopped; read `claude logs {a['id']}` and tell the owner")
+
+
+def stuck_notes(live, ids):
+    return "".join(stuck_note(a) for a in live if a.get("id") in ids)
+
+
 # What the caller does after exit 8, by the other session's state (HOM-218).
 DUP_NEXT = {
     "working": "send it your next step (SendMessage to its title), note it in Linear, "
@@ -639,11 +664,12 @@ def guards(now, issue="", urgent=False, wk=(None, None), on_demand=False):
     live = agents() if started_ids() else []
     dup = same_issue(issue, live)
     if dup:
-        return 8, dup_message(issue, dup)
+        return 8, dup_message(issue, dup) + stuck_notes(live, [d[0] for d in dup])
     busy = active_handoffs(live)
     if busy:
         return 6, (f"busy: handoff session {', '.join(busy)} is still working or blocked; "
-                   "one background session at a time (finish or `claude stop` it first)")
+                   "one background session at a time (finish or `claude stop` it first)"
+                   + stuck_notes(live, busy))
     pct = usage_5h()
     if pct is not None and pct >= MAX_5H:
         return 7, f"5-hour Claude limit at {pct}% (>= {MAX_5H}%); hand off after it resets"
