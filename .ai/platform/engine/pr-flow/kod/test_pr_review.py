@@ -7,8 +7,10 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 import atexit
 import shutil
 
@@ -43,6 +45,11 @@ elif a[:2] == ["pr", "comment"]:
 elif a[0] == "api" and "issues/87/comments" in " ".join(a):
     f = d + "/existing.jsonl"
     print(open(f).read() if os.path.exists(f) else "", end="")
+elif a[0] == "api" and "/statuses?" in " ".join(a):  # HOM-2278: default = a held PR, never a wait
+    if os.path.exists(d + "/mg_error"): sys.exit(1)
+    f = d + "/mg_statuses.jsonl"
+    print(open(f).read() if os.path.exists(f) else
+          '{"context": "merge-guard", "state": "pending", "description": "Wstrzymany: hold", "created_at": "2026-01-01T00:00:00Z"}')
 elif a[0] == "api" and "PATCH" in a:
     open(d + "/patched", "w").write(a[3] + "|" + sys.stdin.read())
 elif a[0] == "api":
@@ -1868,6 +1875,139 @@ class Etap2Test(unittest.TestCase):
         r = self.etap2(True)
         self.assertEqual(r.returncode, 6, r.stdout + r.stderr)
         self.assertFalse((self.tmp / "etap2_calls").exists())
+
+
+class MergeGuardHasTheHeadTest(unittest.TestCase):
+    """HOM-2278: a hand-run pr-review leaves stage 2 of a head to merge-guard only while
+    merge-guard really works on that head; in every other state it computes it as before."""
+    setUp = PrReviewTest.setUp
+    run_pr = PrReviewTest.run_pr
+    put = PrReviewTest.put
+
+    def status(self, description="W toku: start (run_checks)", age=30, state="pending"):
+        at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - age))
+        rows = [{"context": "Orca review", "state": "pending", "description": "x", "created_at": at},
+                {"context": "merge-guard", "state": state, "description": description, "created_at": at},
+                {"context": "merge-guard", "state": "pending", "description": "W toku: start (ci)",
+                 "created_at": at}]  # newest first, as GitHub gives them
+        (self.tmp / "mg_statuses.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+    def checklist(self, sha=SHA, mode="LIVE", author="OWNER"):
+        (self.tmp / "existing.jsonl").write_text(json.dumps({
+            "id": 5, "author_association": author,
+            "body": "<!-- merge-guard:checklist -->\n**merge-guard** · klasa **B** · `%s` · rundy **0/6** · "
+                    "konto Claude: **Max** · tryb **%s**\n" % (sha[:7], mode)}) + "\n")
+
+    def start(self, *args):
+        stub = self.tmp / "etap2.py"
+        stub.write_text(FAKE_ETAP2)
+        self.env["PR_REVIEW_ETAP2"] = str(stub)
+        (self.tmp / "etap2.json").write_text(json.dumps({"sha": SHA, "pr": 87, "ok": True}))
+        return self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"), "--no-wait", *args)
+
+    def assert_computed(self, r):
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual((self.tmp / "etap2_calls").read_text(), "87 %s\n" % SHA)
+
+    def test_a1_head_merge_guard_works_on_gets_no_second_stage2(self):
+        """A1: Zakładając PR prowadzony przez merge-guard, gdy sesja woła pr-review, wtedy etap 2
+        nie rusza drugi raz, a komunikat mówi, gdzie czekać."""
+        self.status()
+        self.checklist()
+        for args in ((), ("--drugi",)):
+            with self.subTest(args=args):
+                r = self.start(*args)
+                self.assertEqual(r.returncode, 6, r.stdout + r.stderr)
+                self.assertFalse((self.tmp / "etap2_calls").exists())
+                self.assertFalse((self.tmp / "posted.json").exists())
+                self.assertIn("commit status `merge-guard`", r.stderr)
+                self.assertIn("W toku: start (run_checks)", r.stderr)
+
+    def test_a2_manual_path_computes_when_merge_guard_does_not_work_on_the_head(self):
+        """A2: Zakładając merge-guard wyłączony albo z bezpiecznikiem, gdy sesja woła pr-review,
+        wtedy etap 2 liczy się jak dotąd."""
+        cases = {
+            "stale": lambda: (self.status(age=21 * 60), self.checklist()),
+            "fuse": lambda: (self.status(), self.checklist(mode="SHADOW")),
+            "hold": lambda: (self.status("Wstrzymany: etykieta `hold`"), self.checklist()),
+            "owner": lambda: (self.status("Czeka na właściciela: x"), self.checklist()),
+            "failed": lambda: (self.status("FAIL: x", state="failure"), self.checklist()),
+            "gh error": lambda: (self.status(), self.checklist(), (self.tmp / "mg_error").write_text("")),
+        }
+        for name, prepare in cases.items():
+            with self.subTest(name):
+                for f in ("etap2_calls", "mg_error"):
+                    (self.tmp / f).unlink(missing_ok=True)
+                for f in (self.tmp / "orca-runs").iterdir():
+                    f.unlink()
+                prepare()
+                self.assert_computed(self.start())
+
+    def test_owner_yes_and_merge_guard_itself_are_not_stopped(self):
+        self.status()
+        self.checklist()
+        self.assert_computed(self.start("--owner-approved"))
+        (self.tmp / "etap2_calls").unlink()
+        for f in (self.tmp / "orca-runs").iterdir():
+            f.unlink()
+        self.env["MERGE_GUARD_EXECUTOR"] = "1"
+        self.assert_computed(self.start())
+
+    def waited(self, late=None, **pr):
+        """(result, seconds waited) of the guard; `late`: called at the second sleep."""
+        mod = pr_review_module()
+        mod.GH = str(self.tmp / "gh")
+        slept = []
+
+        def sleep(s):
+            slept.append(s)
+            if late and len(slept) == 2:
+                late()
+        now = time.time()
+        clock = mock.Mock(wraps=time, time=lambda: now + sum(slept), sleep=sleep)
+        with mock.patch.object(mod, "time", clock), mock.patch.object(mod, "POLL", 20), \
+                mock.patch.dict(os.environ, {"FAKE_DIR": str(self.tmp)}):
+            return mod.merge_guard_works_on(87, {"headRefOid": SHA, "isDraft": False,
+                                                 "headRefName": "x", **pr}), sum(slept)
+
+    def test_short_wait_for_the_first_status_of_a_new_head(self):
+        """A1: merge-guard writes its first status up to 3 minutes after the push or the green CI,
+        and the checklist just after the status; an old checklist is waited for too."""
+        (self.tmp / "mg_statuses.jsonl").write_text("")
+
+        def late():
+            self.status()
+            self.checklist()
+        self.assertEqual(self.waited(late), ("W toku: start (run_checks)", 40))
+        self.checklist(sha="b" * 40)
+        self.assertEqual(self.waited(self.checklist), ("W toku: start (run_checks)", 40))
+
+    def test_wait_is_bounded_and_skipped_where_merge_guard_never_reviews(self):
+        """A2: a dead merge-guard costs at most 4 minutes; a draft and a Renovate PR cost nothing."""
+        (self.tmp / "mg_statuses.jsonl").write_text("")
+        self.assertEqual(self.waited(), ("", 240))
+        self.assertEqual(self.waited(isDraft=True), ("", 0))
+        self.assertEqual(self.waited(headRefName="renovate/x"), ("", 0))
+
+    def test_checklist_of_someone_else_is_not_merge_guards(self):
+        self.status()
+        self.checklist(author="NONE")
+        self.assertEqual(self.waited(), ("", 240))
+
+    def test_checklist_line_is_the_one_merge_guard_writes(self):
+        """The guard reads the real text of github_reporter.py, not only this file's fixture."""
+        root = PR_REVIEW.parents[1] / "merge-guard/kod"
+        sys.path.insert(0, str(root))
+        self.addCleanup(sys.path.remove, str(root))
+        from merge_guard import github_reporter
+        mod = pr_review_module()
+        for live, mode in (("LIVE", "LIVE"), ("SHADOW_MODE", "SHADOW")):
+            out = mock.Mock(title="t", rows=[])
+            with mock.patch.multiple(github_reporter, stage_rows=lambda r: [], owner_line=lambda *a: "",
+                                     _rounds=lambda r: "0/6", _next=lambda r: "x"):
+                body = github_reporter.checklist_body({"mode": live, "sha": SHA, "klasa": "B"}, "Max", out)
+            self.assertIn(mod.MG_CHECKLIST, body)
+            self.assertEqual(mod.MG_HEADER.search(body).groups(), (SHA[:7], mode))
 
 
 class ChecksFirstTest(unittest.TestCase):
