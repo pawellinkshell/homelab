@@ -46,6 +46,8 @@ REAL_POLICY_AT = et.policy_at
 _HOME = HERE.parents[4] / et.PVE_OP_HOME
 _POLICY = tuple((_HOME / n).read_bytes() for n in ("policy.toml", "pve-op"))
 POLICY_STUBS = [mock.patch.object(et, name, return_value=_POLICY) for name in ("policy_source", "policy_at")]
+REAL_EXCEPTION_AT = et.exception_at
+POLICY_STUBS.append(mock.patch.object(et, "exception_at", return_value=None))  # main has no deploy-exception.yaml
 # every plan() parses the whole pve-op program again; the same bytes give the same answer
 POLICY_STUBS.append(mock.patch.object(et, "parse_ops", functools.lru_cache(maxsize=None)(et.parse_ops)))
 
@@ -289,6 +291,72 @@ class RulesTest(unittest.TestCase):
             # a rename is judged by both of its names
             self.assertEqual(et.deploy_targets([dict(data, previous_filename=jev + name)]), ["jev"], name)
         self.assertEqual(et.deploy_targets([{"filename": ".ai/platform/engine/tokens/kod/data/x.jsonl"}]), ["tokens"])
+
+    ENGINE = ".ai/platform/engine/"
+    LEDGER = {"filename": ENGINE + "ledger/kod/zdarzenie"}
+    NOTHING = b"policy:\n  none: 'run from main-ro; nothing is installed on a host'\n  deployed_by: 'the merge'\nsmoke:\n  stack: x\n"
+
+    def main_says(self, **records):
+        """origin/main holds these deploy-exception.yaml files: engine unit name -> bytes."""
+        have = {self.ENGINE + unit: data for unit, data in records.items()}
+        return mock.patch.object(et, "exception_at", side_effect=lambda unit, *a: have.get(unit))
+
+    def test_a_unit_with_nothing_installed_needs_no_deploy_plan(self):
+        """HOM-2276 A1: with the record the repo really has; the same unit without it is refused."""
+        real = (HERE.parents[1] / "ledger/deploy-exception.yaml").read_bytes()
+        self.assertEqual(et.klasa([dict(self.LEDGER, status="modified")]), "B")
+        with self.main_says(ledger=real):
+            self.assertEqual(et.plan("", [self.LEDGER], "B"), {"wymagany": False, "ok": True, "cele": [], "braki": []})
+            self.assertTrue(et.plan_verdict("", [self.LEDGER], "B", lambda: _POLICY)[0]["ok"])
+
+    def test_an_uncertain_record_keeps_the_unit_a_deploy_target(self):
+        """HOM-2276 A2: no record, an unreadable one or other words; the gate still refuses."""
+        good = self.NOTHING
+        for record in (None, b"", b"\xff\xfe" + good, good + b"\xff", good.replace(b"nothing is", b"it is"),
+                       good.replace(b"on a host'", b"on a host except CT 103'"), good.replace(b"  none:", b"  # none:"),
+                       good.replace(b"  none:", b"  deployed_by:"), good.replace(b"policy:", b"smoke:"),
+                       b"smoke:\n  none: 'nothing is installed on a host'\npolicy:\n  none: 'the owner copies it'\n",
+                       b"policy:\n  none: 'the owner copies it'\nsmoke:\n  none: 'nothing is installed on a host'\n"):
+            with self.main_says(ledger=record):
+                verdict = et.plan_verdict("", [self.LEDGER], "B", lambda: _POLICY)[0]
+                self.assertIn("ledger nie ma w policy.toml; dodaj go do [apps] albo [deploy]", verdict["braki"], record)
+        self.assertTrue(et.nothing_installed(good))
+        self.assertTrue(et.nothing_installed(good.replace(b"\n", b"\r\n")))
+        slow = subprocess.TimeoutExpired("git show", 120)
+        with mock.patch.object(et, "exception_at", side_effect=slow):  # a hung git: a failing plan, never saved
+            verdict, key = et.plan_verdict("", [self.LEDGER], "B", lambda: _POLICY)
+        self.assertEqual((verdict["ok"], key), (False, None))
+
+    def test_the_record_is_the_one_on_main_read_after_the_policy_fetch(self):
+        """HOM-2276 A3: a PR that adds or rewrites the record is judged by main's; a failed read is no record."""
+        own = {"filename": self.ENGINE + "ledger/deploy-exception.yaml", "status": "added"}
+        calls = []
+        def run(cmd, **kw):
+            calls.append(cmd)
+            return mock.Mock(returncode=128, stdout=self.NOTHING, stderr=b"gone")
+        with mock.patch.object(et, "exception_at", REAL_EXCEPTION_AT), \
+                mock.patch.object(et.subprocess, "run", side_effect=run):
+            verdict = et.plan_verdict("", [self.LEDGER, own], "B", lambda: calls.append("policy") or _POLICY)[0]
+        self.assertEqual(calls, ["policy", ["git", "show", "origin/main:.ai/platform/engine/ledger/deploy-exception.yaml"]])
+        self.assertEqual(verdict["cele"], ["ledger"])
+        self.assertFalse(verdict["ok"])
+        ok = mock.Mock(returncode=0, stdout=self.NOTHING, stderr=b"")
+        with mock.patch.object(et, "exception_at", REAL_EXCEPTION_AT), \
+                mock.patch.object(et.subprocess, "run", return_value=ok):
+            self.assertTrue(et.plan_verdict("", [self.LEDGER], "B", lambda: _POLICY)[0]["ok"])
+
+    def test_a_mixed_pr_still_needs_the_plan_of_its_component(self):
+        """HOM-2276 A4: path by path, both names of a rename."""
+        with self.main_says(ledger=self.NOTHING):
+            mixed = et.plan("", [self.LEDGER, *STACK], "B")
+            self.assertEqual((mixed["cele"], mixed["ok"]), (["homepage"], False))
+            self.assertTrue(et.plan(PLAN, [self.LEDGER, *STACK], "B")["ok"])
+            other = self.ENGINE + "tokens/kod/zdarzenie"
+            for new, old in ((self.LEDGER["filename"], other), (other, self.LEDGER["filename"])):
+                moved = {"filename": new, "previous_filename": old}
+                self.assertEqual(et.plan("", [moved], "B")["cele"], ["tokens"], new)
+            # the record belongs to the folder, not to the name
+            self.assertEqual(et.plan("", [{"filename": "deploy/ledger/x.yml"}], "B")["cele"], ["ledger"])
 
     def test_an_html_comment_marker_inside_a_code_span_is_literal_text(self):
         """HOM-1143 B5 (run 1834f2b61fe3): GitHub shows a comment marker in a code span as text, so the span is no command."""
@@ -823,6 +891,19 @@ class ReuseTest(unittest.TestCase):
         with mock.patch.object(et, "policy_source", return_value=(other, _POLICY[1])):
             res = et.wynik(7, SHA, PLAN, STACK)
         self.assertFalse(res["ok"])  # homepage is no stack by this policy
+        self.assertEqual(self.spawned, [])
+
+    def test_a_changed_record_on_main_invalidates_the_saved_plan(self):
+        """HOM-2276: the exemption is part of plan_key, in both directions."""
+        ledger, says = [RulesTest.LEDGER], RulesTest.NOTHING
+        self.fake_spawn()
+        for before, after in ((says, None), (None, says)):
+            with mock.patch.object(et, "exception_at", return_value=before):
+                plan, key = et.plan_verdict(PLAN, ledger, "B", et.policy_source)
+                et.write_result(result(plan_wdrozenia=plan, plan_key=key))
+                self.assertEqual(et.wynik(7, SHA, PLAN, ledger)["ok"], before is says)
+            with mock.patch.object(et, "exception_at", return_value=after):
+                self.assertEqual(et.wynik(7, SHA, PLAN, ledger)["ok"], after is says)
         self.assertEqual(self.spawned, [])
 
     BROKEN = (OSError("git fetch for deploy/pve-op/policy.toml: Could not resolve host"), b"[apps", b"\xff\xfe")

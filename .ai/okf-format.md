@@ -336,7 +336,7 @@ bindings:
 
 ### deploy-exception.yaml: a unit pve-op does not deploy (HOM-2017)
 
-A unit whose code runs somewhere but is not in `.ai/platform/services/pve-op/kod/policy.toml` gets one hand-written `deploy-exception.yaml` in its root folder, wherever its card sits (`pve-op` keeps it in `agent/`). The key is the folder, never the name: `.ai/platform/engine/langfuse` and `.ai/infra/compute/langfuse` are not the stack `langfuse`. There is no shared list. Write „nothing is installed on a host” in `policy.none` only when it is true for every file in `kod/`: `pr-etykiety` reads this phrase and then drops the label `do-wdrożenia` of a merged PR (HOM-2216).
+A unit whose code runs somewhere but is not in `.ai/platform/services/pve-op/kod/policy.toml` gets one hand-written `deploy-exception.yaml` in its root folder, wherever its card sits (`pve-op` keeps it in `agent/`). The key is the folder, never the name: `.ai/platform/engine/langfuse` and `.ai/infra/compute/langfuse` are not the stack `langfuse`. There is no shared list. Write „nothing is installed on a host” in `policy.none` only when it is true for every file in `kod/`: `pr-etykiety` reads this phrase and then drops the label `do-wdrożenia` of a merged PR (HOM-2216), and `etap2` and `pr-utworz` ask for no deploy plan (HOM-2276). The phrase must end the line, and the gate reads the record from `origin/main`: merge the record of a new unit before the PR that relies on it.
 
 ```yaml
 policy:
