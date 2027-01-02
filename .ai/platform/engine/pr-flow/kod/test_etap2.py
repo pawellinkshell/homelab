@@ -1527,12 +1527,19 @@ class StopGroupTest(unittest.TestCase):
         lines += ["open(%r, 'w').write(str(os.getpid()))" % pidfile, "time.sleep(60)", ""]
         return self.write(name, "\n".join(lines)), pidfile
 
-    def run_group(self, argv, timeout, grace):
-        got = {}
-        t = threading.Thread(target=lambda: got.update(r=et.run_group(argv, self.d, timeout,
-                                                                      grace=grace)))
-        t.start()
-        return t, got
+    def run_group(self, argv, pidfile, timeout, grace):
+        """(child pid, output, exit). The limit counts from a live child, not from Popen: on a loaded
+        host Python alone started later than the limit, so there was no child to check (HOM-2233)."""
+        popen, pids = subprocess.Popen, []
+
+        def started(*args, **kwargs):
+            p = popen(*args, **kwargs)
+            pids.append(self.wait_pid(pidfile))
+            return p
+
+        with mock.patch.object(et.subprocess, "Popen", started):
+            out, rc = et.run_group(argv, self.d, timeout, grace=grace)
+        return pids[0], out, rc
 
     def test_run_checks_names_the_hung_check_and_nothing_is_left(self):
         path, pidfile = self.sleeper()
@@ -1543,10 +1550,7 @@ class StopGroupTest(unittest.TestCase):
             "run_checks.install_stop()",
             "with concurrent.futures.ThreadPoolExecutor(2) as pool:",
             "    pool.submit(run_checks.run_script, %r, None).result()" % path, ""]))
-        t, got = self.run_group([sys.executable, "-u", harness], 1.5, 5)
-        child = self.wait_pid(pidfile)
-        t.join(LONG)
-        out, rc = got["r"]
+        child, out, rc = self.run_group([sys.executable, "-u", harness], pidfile, 1.5, LONG)
         self.assertEqual(rc, "timeout")
         self.assertIn("still running: sleepy.py", out)
         self.assertTrue(self.gone(child), "an oracle script outlived the timeout")
@@ -1557,10 +1561,7 @@ class StopGroupTest(unittest.TestCase):
             "import subprocess, sys, time",
             "subprocess.Popen([sys.executable, %r])" % path,
             "print('started', flush=True)", "time.sleep(60)", ""]))
-        t, got = self.run_group([sys.executable, "-u", parent], 1.5, 0.5)
-        child = self.wait_pid(pidfile)
-        t.join(LONG)
-        out, rc = got["r"]
+        child, out, rc = self.run_group([sys.executable, "-u", parent], pidfile, 1.5, 0.5)
         self.assertEqual(rc, "timeout")
         self.assertIn("started", out)
         self.assertTrue(self.gone(child), "a check ignoring SIGTERM outlived the timeout")
