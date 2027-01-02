@@ -286,7 +286,7 @@ A unit says in its own `module.yaml` what it offers (`provides`), what it needs 
 | `folder` | `path` (a folder of `state.owns` or below one), `mode` (`ro`, `rw`), `format` (text, not empty) | the folder as a mount |
 | `file` | `schema`, `path` (`<x>.json`), `max_age`, `sample`, as in `publish` | `/opt/pub/<unit>/<path>`; its folder as a mount |
 | `report` | `path` (a file in a folder of `state.owns` or below one) | its folder as a mount |
-| `job` | `command`, `schedule` | both texts, only in a collection |
+| `job` | `command`, `schedule` (systemd `OnCalendar`), optional `persistent` (`true`: a run missed while the host was off is made up; absent = `false`) and `delay` (random delay, seconds; absent = 0) | the fields given, only in a collection |
 | `network` | `network` (name of the docker network) | the network as an external one |
 | `code` | `path` (an existing file or folder of the unit, relative to it, nothing hidden) | its path from the repo root, for code that runs from the repo |
 

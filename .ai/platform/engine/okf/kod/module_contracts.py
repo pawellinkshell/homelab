@@ -133,7 +133,7 @@ OFFERS = {  # kind: (required keys, optional keys) besides name and kind
     "folder": ({"path": ABS, "mode": MODE, "format": TEXT}, {}),
     "file": (FILE, {}),
     "report": ({"path": ABS}, {}),
-    "job": ({"command": TEXT, "schedule": TEXT}, {}),
+    "job": ({"command": TEXT, "schedule": TEXT}, {"persistent": lambda v: type(v) is bool, "delay": INT}),
     "network": ({"network": NAME}, {}),
     "code": ({"path": OUT_FILE}, {}),
 }
@@ -1024,7 +1024,7 @@ def _resolve(root, unit, offer, errors, at):
             panel["readme"] = f"{unit}/{panel['readme']}"
         return {**(_resolve(root, unit, offer["address"], errors, at) if offer["address"] else {}), **panel}
     if kind == "job":
-        return {k: offer[k] for k in ("command", "schedule")}
+        return {k: offer[k] for k in ("command", "schedule", "persistent", "delay") if k in offer}
     if kind == "code":
         return {"path": f"{unit}/{offer['path']}"}
     if kind == "url":
