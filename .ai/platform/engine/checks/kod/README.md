@@ -78,7 +78,7 @@ Raz w każdym klonie:
 git config core.hooksPath .ai/platform/engine/checks/kod/hooks
 ```
 
-Włącza go właściciel; domyślnie hook nie działa. Git bez ostrzeżenia pomija hook, którego nie ma, a `core.hooksPath` jest wspólny dla wszystkich worktree klonu, więc najpierw każdy z nich musi mieć ten katalog.
+W CT 104 włącza go we wszystkich klonach `homelab-repo-sync` (HOM-790), gdzie indziej właściciel; bez tego hook nie działa. Git bez ostrzeżenia pomija hook, którego nie ma, a `core.hooksPath` jest wspólny dla wszystkich worktree klonu, więc najpierw każdy z nich musi mieć ten katalog.
 
 ## Stare ścieżki
 

@@ -8,6 +8,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -60,7 +61,7 @@ elif a[0] == "api" and "/contents/" in a[-1]:
     path, ref = a[-1].split("/contents/", 1)[1].split("?ref=")
     f = os.path.join(d, "contents", ref, path)
     if os.environ.get("FAKE_LIST_ERROR") == path or os.environ.get("FAKE_FILE_ERROR") == path:
-        sys.exit("gh: Server Error (HTTP 502)")
+        sys.exit(os.environ.get("FAKE_ERROR_TEXT", "gh: Server Error (HTTP 502)"))
     if not os.path.exists(f): sys.exit("gh: Not Found (HTTP 404)")
     if os.path.isdir(f):
         import json
@@ -1084,9 +1085,32 @@ class EndToEndTest(unittest.TestCase):
         for root in (".ai/modules", ".ai/platform/services"):
             self.class_b("title: Homelab\n")
             self.content(BASE, ".ai/modules/other/agent/agent.yaml", "name: other\n")
-            r = self.run_am("--check", FAKE_LIST_ERROR=root)
-            self.assertEqual(r.returncode, 4, (root, r.stdout + r.stderr))
-            self.assertIn("cannot list the agent folders", r.stdout)
+            for err in ("gh: Resource not accessible by integration (HTTP 403)",
+                        "gh: Bad credentials (HTTP 401)", "gh: something else"):
+                r = self.run_am("--check", FAKE_LIST_ERROR=root, FAKE_ERROR_TEXT=err)
+                self.assertEqual(r.returncode, 4, (root, err, r.stdout + r.stderr))
+                self.assertIn("cannot list the agent folders", r.stdout)
+
+    def test_hom2277_a1_transient_agent_list_error_exits_2(self):
+        """HOM-2277 A1: a passing API error of the agent list is exit 2 with the text of gh, which
+        merge-guard retries on its next tick; nothing is merged."""
+        with mock.patch.object(sys, "path", [str(HERE.parents[1] / "merge-guard/kod"), *sys.path]):
+            from merge_guard.executor import github_api_transient
+        def class_b():
+            self.class_b("title: Homelab\n")
+        for setup in (class_b, self.renovate):
+            for root in (".ai/modules", ".ai/platform/services"):
+                for err in ("gh: Server Error (HTTP 502)", "gh: Too Many Requests (HTTP 429)",
+                            "gh: API rate limit exceeded for user ID 1. (HTTP 403)",
+                            'Get "https://api.github.com/": dial tcp: i/o timeout'):
+                    setup()
+                    self.content(BASE, ".ai/modules/other/agent/agent.yaml", "name: other\n")
+                    r = self.run_am(FAKE_LIST_ERROR=root, FAKE_ERROR_TEXT=err)
+                    self.assertEqual(r.returncode, 2, (root, err, r.stdout + r.stderr))
+                    self.assertIn(err, r.stderr)
+                    self.assertTrue(github_api_transient(r.returncode, r.stderr), r.stderr)
+                    self.assertEqual(self.log()[-1]["result"], "error")
+                    self.assertFalse((self.tmp / "merged").exists())
 
     def test_hom1110_a2_both_roots_missing_refuses(self):
         # a bad ref answers 404 too: nothing listed proves nothing
@@ -1114,9 +1138,36 @@ class EndToEndTest(unittest.TestCase):
         self.class_b("title: Homelab\n")
         self.content(BASE, ".ai/modules/homepage/agent/agent.yaml",
                      "name: homepage\nwrite_paths: [docs/homepage.md]\n")
-        r = self.run_am("--check", FAKE_FILE_ERROR=".ai/modules/homepage/agent/agent.yaml")
-        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
-        self.assertIn("cannot read .ai/modules/homepage/agent/agent.yaml", r.stdout)
+        for err in ("gh: Resource not accessible by integration (HTTP 403)",  # HOM-2284 A2
+                    "gh: Bad credentials (HTTP 401)", "gh: something else"):
+            r = self.run_am("--check", FAKE_FILE_ERROR=".ai/modules/homepage/agent/agent.yaml",
+                            FAKE_ERROR_TEXT=err)
+            self.assertEqual(r.returncode, 4, (err, r.stdout + r.stderr))
+            self.assertIn("cannot read .ai/modules/homepage/agent/agent.yaml", r.stdout)
+
+    def test_hom2284_a1_transient_base_file_error_exits_2(self):
+        """HOM-2284 A1: a passing API error of one file read at the base by K1-K3 is exit 2 with
+        the text of gh, which merge-guard retries on its next tick; nothing is merged."""
+        with mock.patch.object(sys, "path", [str(HERE.parents[1] / "merge-guard/kod"), *sys.path]):
+            from merge_guard.executor import github_api_transient
+        def class_b():
+            self.class_b("title: Homelab\n")
+        for setup in (class_b, self.renovate):
+            for path in (".ai/modules/homepage/agent/agent.yaml", ".github/CODEOWNERS",
+                         ".ai/platform/engine/checks/kod/check_secrets.py"):
+                # a network error of gh names the whole URL first: the cause is past 150 characters
+                url = "https://api.github.com/repos/o/r/contents/%s?ref=%s" % (path, BASE)
+                for err in ("gh: Server Error (HTTP 502)",
+                            'Get "%s": dial tcp: lookup api.github.com on 192.168.51.13:53: '
+                            'read udp 192.168.51.15:40000: i/o timeout' % url):
+                    setup()
+                    self.content(BASE, ".ai/modules/homepage/agent/agent.yaml", "name: homepage\n")
+                    r = self.run_am(FAKE_FILE_ERROR=path, FAKE_ERROR_TEXT=err)
+                    self.assertEqual(r.returncode, 2, (path, err, r.stdout + r.stderr))
+                    self.assertIn(err, r.stderr)
+                    self.assertTrue(github_api_transient(r.returncode, r.stderr), r.stderr)
+                    self.assertEqual(self.log()[-1]["result"], "error")
+                    self.assertFalse((self.tmp / "merged").exists())
 
     def test_hom1110_b5_missing_module_file_still_falls_back_to_the_platform_folder(self):
         self.class_b("title: Homelab\n")  # no module file at all: the platform folder covers

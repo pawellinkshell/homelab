@@ -4,6 +4,7 @@ Run: python3 .ai/platform/services/smoke/kod/test_pre_deploy_dump.py"""
 import io
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 import tarfile
@@ -223,6 +224,127 @@ class LastGood(Case):
         self.assertEqual(self.folders()[0], first)
         self.assertEqual(sorted(t for t in self.d.tags if "lkg-" in t),
                          [f"homelab/cron:lkg-{i}" for i in self.folders()])
+
+
+class SqliteDocker(Docker):
+    """`cp` gives the files of a real SQLite database; only its service may be stopped meanwhile."""
+    files, down = {}, ["app"]
+
+    def save(self, args, path, stderr=None):
+        self.check(args)
+        assert [s for s, v in self.status.items() if v != "running"] == self.down, self.status
+        source = args[1].split(":", 1)[1]
+        if source not in self.files:
+            open(path, "wb").close()
+            stderr.write(f"Error response from daemon: Could not find the file {source} in container x".encode())
+            raise p.Fail("docker cp: exit 1")
+        with tarfile.open(path, "w") as t:
+            member = tarfile.TarInfo(os.path.basename(source))
+            member.size = len(self.files[source])
+            t.addfile(member, io.BytesIO(self.files[source]))
+        return "sha"
+
+
+class Sqlite(Case):
+    """HOM-2156: a real database, as a service killed in the middle leaves it (rows only in the -wal)."""
+    SPEC = [{"service": "app", "kind": "sqlite", "path": "/data/app.db"}]
+
+    def setUp(self):
+        with mock.patch.object(sys.modules[__name__], "Docker", SqliteDocker):
+            super().setUp()
+        self.d.files = self.database()
+
+    def database(self, name="/data/app.db"):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "app.db")
+            db = sqlite3.connect(path)
+            db.executescript("PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0;"
+                             "CREATE TABLE a (x); INSERT INTO a VALUES (1), (2);"
+                             "CREATE TABLE \"b \"\"q\" (x); CREATE VIRTUAL TABLE f USING fts5(x, content='');"
+                             "INSERT INTO f (rowid, x) VALUES (1, 'secret word');"
+                             "PRAGMA wal_checkpoint(TRUNCATE); INSERT INTO a VALUES (3);")
+            files = {}
+            for side in ("", "-wal", "-shm"):
+                with open(path + side, "rb") as f:
+                    files[name + side] = f.read()
+            db.close()
+        self.assertTrue(files[name + "-wal"])
+        return files
+
+    def sqlite(self, spec=None):
+        return self.call("dump", "x", json.dumps(spec or self.SPEC))
+
+    def refused(self, text, spec=None):
+        self.assertEqual(self.sqlite(spec)[0], 1)
+        self.assertIn(text, self.err.getvalue())
+        self.assertEqual(os.listdir(self.base), [".lock"])
+        self.assertEqual(set(self.d.status.values()), {"running"})
+
+    def test_the_copy_is_whole_and_only_its_service_stopped(self):
+        """A1"""
+        rc, done = self.sqlite()
+        self.assertEqual(rc, 0, self.err.getvalue())
+        self.assertEqual([c for c in self.d.log if c.startswith(("stop", "start"))], ["stop -t 60 id-app", "start id-app"])
+        self.assertEqual(set(self.d.status.values()), {"running"})
+        self.assertEqual((done["tables"], done["rows"], done["databases"]), (2, 3, self.SPEC))
+        folder = os.path.join(self.base, done["id"])
+        self.assertEqual(sorted(os.listdir(folder)), ["db-app.sqlite", "meta.json"])
+        meta = p.read_json(os.path.join(folder, "meta.json"))["databases"]["app"]
+        self.assertEqual(meta["rows"], {"a": 3, 'b "q': 0})   # row 3 was only in the -wal
+        with open(os.path.join(folder, "db-app.sqlite"), "rb") as f:
+            self.assertEqual(meta["sha256"], p.hashlib.sha256(f.read()).hexdigest())
+        db = sqlite3.connect(os.path.join(folder, "db-app.sqlite"))
+        self.addCleanup(db.close)
+        self.assertEqual(db.execute("SELECT count(*) FROM a").fetchone(), (3,))
+
+    def test_no_side_files(self):
+        path = self.SPEC[0]["path"]
+        self.d.files = {path: self.d.files[path]}   # a clean stop: -wal gone, all in the main file
+        rc, done = self.sqlite()
+        self.assertEqual((rc, done["rows"]), (0, 2))
+
+    def test_bad_database_leaves_no_dump_and_a_running_service(self):
+        """A2"""
+        path, good = self.SPEC[0]["path"], self.d.files
+        empty = b""   # SQLite opens an empty file as a database without tables
+        page = 4096
+        torn = good[path][:page] + b"\xff" * page + good[path][2 * page:]
+        for name, files, text in (
+                ("missing", {}, "Could not find the file"), ("not a database", {path: b"x" * 9000}, "not a database"),
+                ("no tables", {path: empty}, "no tables"), ("damaged", {path: torn}, "")):
+            with self.subTest(name):
+                self.d.files = files
+                self.refused(text)
+
+    def test_no_space_for_the_copy(self):
+        """A2: also when the database is bigger than what is left."""
+        size = len(self.d.files[self.SPEC[0]["path"]])
+        self.free = p.MIN_FREE + size - 1
+        self.refused("GB free")
+        self.free = p.MIN_FREE - 1
+        self.refused("GB free")
+
+    def test_failed_side_file_or_restart(self):
+        for fail in ("app.db-wal", "stop"):
+            with self.subTest(fail):
+                self.d.fail = fail
+                self.refused("fake: ")
+        self.d.fail = "start"
+        self.assertEqual(self.sqlite()[0], 1)
+        self.assertEqual(self.folders(), [])
+
+    def test_service_stopped_before_stays_stopped(self):
+        self.d.status["app"] = "exited"
+        self.assertEqual(self.sqlite()[0], 0, self.err.getvalue())
+        self.assertFalse([c for c in self.d.log if c.startswith(("stop", "start"))])
+        self.assertEqual(self.d.status["app"], "exited")
+
+    def test_two_databases_of_two_services(self):
+        self.d.down = ["app", "cron"]
+        self.d.files.update(self.database("/c/c.db"))
+        rc, done = self.sqlite([*self.SPEC, {"service": "cron", "kind": "sqlite", "path": "/c/c.db"}])
+        self.assertEqual((rc, done["tables"], done["rows"]), (0, 4, 6), self.err.getvalue())
+        self.assertEqual(set(self.d.status.values()), {"running"})
 
 
 class Stream(unittest.TestCase):

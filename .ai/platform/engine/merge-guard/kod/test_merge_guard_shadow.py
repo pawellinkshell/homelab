@@ -879,6 +879,65 @@ class CiStepByStep(Sandbox):
         self.assertEqual(self.state(runs, {1: self.real(self.REAL_RED), 2: stopped,
                                            3: self.real(self.edited())}), State.FAIL)
 
+    # ---------- HOM-2315: a cancelled run next to green ones ----------
+    # The four runs of PR #1810 at a18697f (read on 2027-01-02): a green full run, a green `edited`
+    # one, one cancelled by `concurrency` before a runner took it (no steps, runner_id 0), a green
+    # `edited` one.
+    NOT_STARTED = [{"name": "Sprawdzenia PR", "runner_id": 0, "steps": []}]
+
+    def around(self, cancelled, newest=None):
+        """(runs, jobs) of that head, with the jobs of its cancelled run and of its newest run."""
+        runs = [run(1, "success", 100), run(2, "success", 150), run(3, "cancelled", 200),
+                run(4, "success", 250)]
+        return runs, {1: self.real(self.REAL_GREEN), 2: self.real(self.edited()), 3: cancelled,
+                      4: newest or self.real(self.edited())}
+
+    def test_hom2315_a1_a_run_cancelled_before_it_started_does_not_block(self):
+        runs, jobs = self.around(self.NOT_STARTED)
+        self.assertEqual(self.state(runs, jobs), State.PASS)
+        self.assertEqual(self.state(runs[::-1], jobs), State.PASS)
+
+    def test_hom2315_a2_steps_of_a_cancelled_run_must_be_repeated(self):
+        stopped = self.real(self.stopped_at(self.REAL_CANCELLED_AT))
+        self.assertEqual(self.state(*self.around(stopped)), State.UNKNOWN)
+        self.assertEqual(self.state(*self.around(stopped, self.real(self.REAL_GREEN))), State.PASS)
+        # also a step that ended red before the run was cancelled
+        red = self.real([(n, "failure" if n.startswith("Skan sekret") else c)
+                         for n, c in self.stopped_at(self.REAL_CANCELLED_AT)])
+        self.assertEqual(self.state(*self.around(red)), State.UNKNOWN)
+        # an `edited` run stopped in `Opis PR`, which the newest run repeated
+        form = self.real([(n, "cancelled!" if n.startswith("Opis PR") else c)
+                          for n, c in self.edited()])
+        self.assertEqual(self.state(*self.around(form)), State.PASS)
+
+    def test_hom2315_a2_a_cancelled_run_needs_a_newer_green_and_a_full_green_run(self):
+        runs, jobs = self.around(self.NOT_STARTED)
+        self.assertEqual(self.state(runs[:3], jobs), State.UNKNOWN)   # the cancelled one is newest
+        self.assertEqual(self.state(runs[2:3], jobs), State.UNKNOWN)  # and alone
+        self.assertEqual(self.state(runs[1:], jobs), State.UNKNOWN)   # only `edited` runs are green
+
+    def test_hom2315_an_uncertain_read_stays_unknown(self):
+        for unsure in ([], None, [{"name": "Sprawdzenia PR", "steps": []}],
+                       [{"name": "Sprawdzenia PR", "runner_id": None, "steps": []}],
+                       [{"name": "Sprawdzenia PR", "runner_id": 21, "steps": []}]):
+            self.assertEqual(self.state(*self.around(unsure)), State.UNKNOWN, unsure)
+        runs, jobs = self.around(self.NOT_STARTED)
+        for missing in jobs:                                          # HTTP 502 on one run
+            self.assertEqual(self.state(runs, {k: v for k, v in jobs.items() if k != missing}),
+                             State.UNKNOWN, missing)
+        for i, change in ((0, {"pull_requests": [8]}), (2, {"pull_requests": [7, 8]}),
+                          (0, {"head_branch": "x"}), (2, {"run_attempt": 2}), (3, {"run_attempt": 2}),
+                          (1, {"id": None}), (2, {"conclusion": "timed_out"})):
+            changed = [dict(r, **change) if n == i else r for n, r in enumerate(runs)]
+            self.assertEqual(self.state(changed, jobs), State.UNKNOWN, change)
+        for judge in (None, lambda r, sha: ["CI x is cancelled"], lambda r, sha: 1 / 0):
+            results, _ = sources.ci_facts(HEAD, runs, steps=lambda i, n: jobs[i], pr=7,
+                                          branch="hom-7-x", judge=judge)
+            self.assertEqual(results[0].state, State.UNKNOWN)
+        running = runs + [dict(run(5, None, 300), status="in_progress")]
+        self.assertEqual(sources.ci_facts(HEAD, running, steps=lambda i, n: jobs[i], pr=7,
+                                          branch="hom-7-x", judge=lambda r, sha: []), ([], True))
+
     def test_two_steps_or_jobs_of_one_name_keep_the_fail(self):
         doubled = self.real(self.REAL_GREEN + [("Forma PR i commitów (check_forma, HOM-645)", "failure")])
         runs = [run(1, "failure", 100), run(2, "success", 200)]
@@ -1063,6 +1122,108 @@ class CiStepByStep(Sandbox):
                                  judge=sources.Rules().ci_judge())
         d = engine.decide(Facts(7, HEAD, (intake,) + tuple(ci), done=returned), 50)
         self.assertEqual((d.action, d.stages, d.rounds), (Action.START, (Stage.CHECKS,), 0))
+
+    # HOM-830: a red form step of a full run, then a green `edited` run: PASS only when the form step
+    # judged again on the PR as it is now has no findings; everything else keeps the FAIL.
+
+    def ci_form(self, seq, form=True, jobs=None):
+        """seq: [(conclusion, steps)], oldest first; form: what check_forma says now."""
+        runs = [run(i + 1, how, 100 + 10 * i) for i, (how, _) in enumerate(seq)]
+        data = {i + 1: self.real(rows) for i, (_, rows) in enumerate(seq)} if jobs is None else jobs
+        self.judged = []
+
+        def rejudge(step):
+            self.judged.append(step)
+            if isinstance(form, Exception):
+                raise form
+            return form
+
+        def steps(run_id, attempt):
+            if run_id not in data:
+                raise sources.ReadError("HTTP 502")
+            return data[run_id]
+        return sources.ci_facts(HEAD, runs, steps=steps, pr=7, branch="hom-7-x",
+                                judge=sources.Rules().ci_judge(), rejudge=rejudge)[0]
+
+    def test_a1_an_edited_run_clears_the_form_step_judged_now(self):
+        seq = [("failure", self.REAL_RED), ("success", self.edited())]
+        got = self.ci_form(seq)
+        self.assertEqual(got[0].state, State.PASS, got[0].detail)
+        self.assertEqual(set(self.judged), {"Forma PR i commitów (check_forma, HOM-645)"})
+        self.round_restored(got)
+        # a second edit, and an older red full run: the last full run counts
+        self.assertEqual(self.ci_form([seq[0]] + seq + [seq[1]])[0].state, State.PASS)
+
+    def test_a1_findings_or_no_answer_keep_the_fail(self):
+        seq = [("failure", self.REAL_RED), ("success", self.edited())]
+        for form in (False, None, 1, "ok", OSError("no python")):
+            self.assertEqual(self.ci_form(seq, form)[0].state, State.FAIL, form)
+
+    def test_a2_the_form_rules_are_read_at_every_judgement(self):
+        script = os.path.join(self.dir, "check_forma.py")
+
+        def rules_say(code):
+            with open(script, "w", encoding="utf-8") as f:
+                f.write("import sys\nsys.exit(%d if sys.argv[1:] == ['pr', '--pr', '7'] else 2)\n" % code)
+        rules_say(1)
+        with mock.patch.dict(os.environ, {"AUTOMERGE_CHECK_FORMA": script}):
+            rules = sources.Rules()
+            self.assertIs(rules.form_judge(7)("Forma PR"), False)
+            rules_say(0)                      # the rules on disk changed, the process did not restart
+            self.assertIs(rules.form_judge(7)("Forma PR"), True)
+            rules_say(2)
+            self.assertIs(rules.form_judge(7)("Forma PR"), False)
+
+    def test_a3_a_red_code_step_never_goes_away_through_an_edit(self):
+        edited = ("success", self.edited())
+        for name in ("Skan sekret", "Mapa adres", "Opis PR"):
+            both = [(n, "failure" if n.startswith(name) else c) for n, c in self.REAL_RED]
+            only = [(n, "failure" if n.startswith(name) else c) for n, c in self.REAL_GREEN]
+            for red in (both, only):
+                self.assertEqual(self.ci_form([("failure", red), edited])[0].state, State.FAIL, name)
+                self.assertEqual(self.judged, [], name)        # refused before the form is judged
+        # a code step red in an older full run that the last full run skipped
+        docs = "Dokumentacja (mkdocs build --strict)"
+        older = [(n, "failure" if n == docs else c) for n, c in self.REAL_GREEN]
+        self.assertEqual(self.ci_form([("failure", older), ("failure", self.REAL_RED), edited])[0].state,
+                         State.FAIL)
+        # cancelled in the last full run: not green
+        stopped = [(n, "cancelled!" if n.startswith("Mapa adres") else c) for n, c in self.REAL_RED]
+        self.assertEqual(self.ci_form([("failure", stopped), edited])[0].state, State.FAIL)
+
+    def test_a3_a_stopped_run_after_the_full_one_keeps_the_fail(self):
+        full, edited = ("failure", self.REAL_RED), ("success", self.edited())
+        cut = [(n, "cancelled!" if n.startswith("Opis PR") else c) for n, c in self.edited()]
+        for between in (("cancelled", cut), ("cancelled", self.stopped_at(self.REAL_CANCELLED_AT)),
+                        ("timed_out", cut), ("startup_failure", []), ("failure", cut)):
+            self.assertEqual(self.ci_form([full, between, edited])[0].state, State.FAIL, between[0])
+        self.assertEqual(self.ci_form([full, ("cancelled", cut)])[0].state, State.FAIL)
+        # no full run at all
+        red = [(n, "failure" if n.startswith("Opis PR") else c) for n, c in self.edited()]
+        self.assertEqual(self.ci_form([("failure", red), edited])[0].state, State.FAIL)
+
+    def test_a1_the_source_judges_the_form_of_its_own_pr(self):
+        data = github({7: (HEAD, ".ai/okf/a.md", [run(11, "failure", 100), run(12, "success", 200)], [])})
+        data["actions/runs/11/attempts/1/jobs"] = self.real(self.REAL_RED)
+        data["actions/runs/12/attempts/1/jobs"] = self.real(self.edited())
+        source = sources.Source(sources.GitHub("/fake/gh", run=FakeGh(data)), self.etap2, self.usage)
+        for answer, want in ((True, State.PASS), (False, State.FAIL)):
+            with mock.patch.object(sources.Rules, "form_judge", return_value=lambda step: answer) as form:
+                facts = source.facts({"number": 7, "sha": HEAD, "branch": "hom-7-x", "user": "x"}, 1000)
+            form.assert_called_with(7)
+            self.assertEqual([r.state for r in facts.results if r.stage == Stage.CI], [want])
+
+    def test_a3_unread_jobs_keep_the_fail(self):
+        seq = [("failure", self.REAL_RED), ("success", self.edited())]
+        red, edited = self.real(self.REAL_RED), self.real(self.edited())
+        for jobs in ({1: red}, {2: edited}, {1: "x", 2: edited}, {1: red, 2: []}):
+            self.assertEqual(self.ci_form(seq, jobs=jobs)[0].state, State.FAIL)
+        # the merge gate refuses: FAIL
+        runs = [run(1, "failure", 100), run(2, "success", 200)]
+        for judge in (lambda *a: ["CI x"], lambda *a: 1 / 0):
+            got, _ = sources.ci_facts(HEAD, runs, steps=lambda i, n: {1: red, 2: edited}[i], pr=7,
+                                      branch="hom-7-x", judge=judge, rejudge=lambda step: True)
+            self.assertEqual(got[0].state, State.FAIL)
 
 
 class Unit(unittest.TestCase):

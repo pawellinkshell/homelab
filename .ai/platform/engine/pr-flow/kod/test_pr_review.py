@@ -478,6 +478,51 @@ class PrReviewTest(unittest.TestCase):
         self.set_prior(self.fails(4) + [prior(5, s["Y"], "done", status="done")])
         self.assertEqual(self.at_head(s["W"]).returncode, 5)
 
+    def context_case(self):
+        """HOM-1094: main re-indents a context line of the PR's change. X = the PR's change, Y = X
+        plus a clean merge of that main, W = Y with the PR's own line re-indented."""
+        self.merge_case()
+        work = self.tmp / "work"
+
+        def g(*a):
+            return subprocess.run(["git", *a], cwd=str(work), env=GIT_ENV, check=True,
+                                  capture_output=True, text=True).stdout.strip()
+
+        def commit(text):
+            (work / "c.py").write_text(text)
+            g("add", "c.py")
+            g("commit", "-q", "-m", "c")
+            return g("rev-parse", "HEAD")
+        g("checkout", "-q", "main")
+        commit("if a:\n  ctx\nmid\nold\n")
+        g("checkout", "-q", "-b", "ctx")
+        s = {"X": commit("if a:\n  ctx\nmid\nnew\n")}
+        g("checkout", "-q", "main")
+        commit("if a:\n\tctx\nmid\nold\n")
+        g("checkout", "-q", "ctx")
+        g("merge", "-q", "--no-edit", "main")
+        s["Y"] = g("rev-parse", "HEAD")
+        s["W"] = commit("if a:\n\tctx\nmid\n  new\n")
+        g("push", "-q", "origin", "main", "ctx")
+        return s
+
+    def test_context_indentation_changed_by_main_is_not_counted(self):
+        """HOM-1094 A1: five runs, the last a PASS of X; Y only merged a main that re-indented a
+        context line."""
+        s = self.context_case()
+        self.set_prior(self.fails(4) + [prior(5, s["X"], "done", status="done")])
+        r = self.at_head(s["Y"])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("not counted: main merge only", r.stdout)
+
+    def test_own_indentation_beside_a_changed_context_still_counts(self):
+        """HOM-1094 A2: the same main, but the head re-indents the PR's own line too."""
+        s = self.context_case()
+        for passed in "XY":
+            with self.subTest(passed=passed):
+                self.set_prior(self.fails(4) + [prior(5, s[passed], "done", status="done")])
+                self.assertEqual(self.at_head(s["W"]).returncode, 5)
+
     def test_conflict_resolution_still_counts(self):
         """HOM-1068 A2: the merge resolved a conflict, so the PR's own diff changed."""
         s = self.merge_case(conflict=True)

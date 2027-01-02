@@ -375,8 +375,13 @@ class FindingsTest(unittest.TestCase):
         def covered(path):
             return any(rb.covers(w, path) for ws in wp.values() for w in ws)
         self.assertTrue(covered(".ai/platform/services/audit/kod/deployments.py"))
-        self.assertTrue(covered(".ai/platform/engine/handoff/kod/test_kontekst.py"))
-        self.assertFalse(covered(".ai/platform/engine/handoff/kod/kontekst"))
+        # HOM-2242 A1: the owner's consent of 2027-01-02 replaces the HOM-2024 A2 exception
+        files = [p.relative_to(root).as_posix() for p in (root / ".ai/platform/engine/handoff/kod").iterdir() if p.is_file()]
+        self.assertIn(".ai/platform/engine/handoff/kod/kontekst", files)
+        for path in files:
+            self.assertEqual([n for n, ws in wp.items() if any(rb.covers(w, path) for w in ws)], ["claude-code"], path)
+        self.assertFalse(covered(".ai/platform/engine/handoff/module.yaml"))
+        self.assertFalse(covered(".ai/platform/engine/checks/kod/matrix.py"))
         self.assertTrue(covered(".ai/platform/engine/langfuse/kod/langfuse-import"))  # HOM-2081 A1
 
     def test_live_agent_covers_the_domain_stack(self):  # HOM-2177 A3, live agent.yaml files

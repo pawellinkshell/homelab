@@ -228,7 +228,7 @@ class UpdateRows(unittest.TestCase):
             "versions": {"pve-manager": "9.2.21"},
             "lxc": {"101": {"name": "docker", "count": 0, "unattended": {}},
                     "102": {"name": "adguard", "count": 3, "security": 1, "unattended": {"installed": True}}},
-            "adguard": {"version": "0.107.60"}, "homeassistant": {"os_version": "16.2"}}))
+            "adguard": {"version": "0.107.60"}, "vm": {"100": {"os_version": "16.2"}}}))
         self.h.UPD.update(github={"adguard": "0.107.61", "haos": "16.2"}, wud_ts=now, wud_error=None, wud={
             "immich_server": {"labels": {"com.docker.compose.project": "immich"}, "updateAvailable": True,
                               "updateKind": {"kind": "tag", "remoteValue": "v3.4.1"}},
@@ -250,16 +250,17 @@ class UpdateRows(unittest.TestCase):
         self.assertEqual(self.h.level(rows["CT 102 adguard"]), 1)   # counted in the menu badge
         self.assertTrue(rows["CT 103"].startswith("⚪"))   # not in the report: no name, still a row
 
-    def test_vm_version_in_old_and_new_report_shape(self):
-        """HOM-2239: `homeassistant` (old script) and `vm` by VMID (new script) give the same tiles."""
+    def test_haos_version_only_from_vm_100(self):
+        """The version comes from `vm.100`; the key `homeassistant` from before HOM-2239 is not read."""
         version = {"os": "Home Assistant OS 16.1", "os_version": "16.1"}
-        seen = []
-        for shape in ({"homeassistant": version}, {"vm": {"100": version}}):
-            rep = {k: v for k, v in self.h.load_report("pve").items() if k not in ("homeassistant", "vm", "received")}
-            self.h.save_report("pve", json.dumps({**rep, **shape}))
-            seen.append((self.h.render_updates("homeassistant"), dict(self.h.apps_rows())["Home Assistant OS"]))
-        self.assertEqual(seen[0], seen[1])
-        self.assertIn("16.1", str(seen[1]))
+        base = {k: v for k, v in self.h.load_report("pve").items() if k not in ("vm", "received")}
+        for shape, shown in (({"vm": {"100": version}}, True), ({"homeassistant": version}, False)):
+            with self.subTest(shape=shape):
+                self.h.save_report("pve", json.dumps({**base, **shape}))
+                tile = self.h.render_updates("homeassistant")
+                row = dict(self.h.apps_rows())["Home Assistant OS"]
+                self.assertEqual("16.1" in str(tile), shown)
+                self.assertEqual("16.1" in row, shown)
 
     def asus_awake(self, *periods):
         """Write ASUS samples once a minute over each (start, end) period."""

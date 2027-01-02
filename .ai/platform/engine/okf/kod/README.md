@@ -9,6 +9,7 @@ Skrypty, które czytają, generują i sprawdzają karty OKF. Format kart opisuje
 | `module_contracts.py` | sprawdza pliki `module.yaml` (też stan, przyjęte ryzyko, publikację i potrzebne komendy) i tworzy z nich dane dla smoke, kopii nocnej, Homepage i listy `ct101-op`; z powiązań w plikach `wiring.yaml` tworzy pliki w `.ai/domains/_spiecie/<stos>/` |
 | `jednostki.py` | mapa folderów `deploy/` i `scripts/` (`jednostki.json`) |
 | `warstwy.py` | karta o aktualizacjach dotyczy jednej warstwy |
+| `zbuduj.py` + `szablon.html` | strona „Wiedza”: wszystkie karty jako jeden plik HTML i znacznik `zdrowie` |
 | `claims.py` | fakty w kartach związane z kodem skrótem |
 | `refs.py`, `miniyaml.py` | biblioteki: odnośniki `@/` i `okf:`, czytnik YAML |
 

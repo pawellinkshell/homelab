@@ -1,6 +1,6 @@
 smoke:
   checks:
-    - {name: 'NOP: kopia na ASUS-ie', kind: custom, fn: iphone_kopia_nop}
+    - {name: 'NOP: kopia na ASUS-ie', kind: skip, why: 'NOP: ASUS w dzień wyłączony, kopia wymaga telefonu; sprawdzenie wieczorem: night-check modułu iphone-kopia'}
   e2e:
     none: 'kopia przez kabel w CT 201 na ASUS-ie, bez WWW'
 deploy:
