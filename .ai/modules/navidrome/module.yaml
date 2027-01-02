@@ -7,10 +7,12 @@ smoke:
     expect: 'Navidrome'
 deploy:
   mode: auto
+  migrates: [navidrome]
+  rollback: files+dump
   accepted_risk:
     issue: HOM-1984
     scope: minor
-    why: 'Navidrome keeps an SQLite database; no dump is taken right before a deploy, so a rollback after a migration may need the last nightly copy'
+    why: 'Navidrome keeps an SQLite database: a rollback after a migration needs the dump taken right before the deploy, and no restore from it has been tried yet'
     review_by: 2027-03-22
 hoststats: {name: Navidrome}
 needs:
@@ -20,6 +22,6 @@ state:
     - /opt/navidrome
   shared: []
   databases:
-    - {service: navidrome, kind: sqlite, dump: none, restore_tested: null}
+    - {service: navidrome, kind: sqlite, path: /data/navidrome.db, dump: pre_deploy, restore_tested: null}
 provides:
   - {name: navidrome, kind: url, port: 4533, health: /ping}

@@ -643,6 +643,11 @@ class Migration(unittest.TestCase):
             return ops[op]
 
         def docker(args, stdin=None, host="docker", timeout=None):
+            if args[0] in ("zrzut", "potwierdz"):
+                self.assertIsNone(stdin)
+                self.calls.append(args)
+                self.docker = (args, host, timeout)
+                return confirm if args[0] == "potwierdz" else dump
             if args[:2] != ["python3", "-"]:
                 return 0, "firefly-app-1\tUp 2 minutes"
             self.assertIn("pg_dump", stdin)
@@ -675,11 +680,13 @@ class Migration(unittest.TestCase):
 
     DEPLOY = ("app-deploy", "abcdef123456", wdroz.PASS_MAX)
 
-    def test_the_real_contract_covers_the_three_stacks(self):
-        self.assertEqual({s for s, d in renowacja.TRYBY.items() if d.get("migrates")},
-                         {"firefly", "paperless", "spliit"})
-        for s in ("firefly", "paperless", "spliit"):
-            self.assertTrue(renowacja.TRYBY[s]["dumps"], s)
+    def test_the_real_contract_covers_the_six_stacks(self):
+        migrating = {s: d for s, d in renowacja.TRYBY.items() if d.get("migrates")}
+        self.assertEqual(set(migrating), {"firefly", "paperless", "spliit", "jellyfin", "navidrome", "poczta"})
+        for s, d in migrating.items():
+            self.assertTrue(d["dumps"], s)
+        self.assertEqual({s for s, d in migrating.items() if d["dumps"][0].get("kind") == "sqlite"},
+                         {"jellyfin", "navidrome", "poczta"})
 
     def test_new_image_dumps_deploys_the_pinned_commit_and_confirms(self):
         self.assertEqual(self.go(smokes=[PASS]), 0)
@@ -698,9 +705,34 @@ class Migration(unittest.TestCase):
                 self.assertEqual(self.calls, ["app-diff", "dump"])
                 self.assertEqual((self.events[-1]["etap"], self.events[-1]["wdrozono"]), ("zrzut", False))
 
-    def test_closed_list_host_cannot_dump_so_nothing_is_deployed(self):
-        self.assertEqual(self.go(host="docker-op"), wdroz.DEPLOY_FAILED)
-        self.assertEqual(self.calls, ["app-diff"])
+    def test_closed_list_host_dumps_with_its_own_words(self):
+        """HOM-2156: neither code nor database paths go to ct101-op."""
+        done = (0, json.dumps({**self.DUMP, "databases": renowacja.TRYBY["firefly"]["dumps"]}))
+        self.assertEqual(self.go(host="docker-op", dump=done, smokes=[PASS]), 0)
+        self.assertEqual(self.calls, ["app-diff", ["zrzut", "firefly"], self.DEPLOY,
+                                      ["potwierdz", "firefly", "abcdef123456"]])
+        self.assertEqual(self.docker[1:], ("docker-op", wdroz.DUMP_TIMEOUT))
+
+    def test_closed_list_without_the_dump_or_with_other_databases_stops_the_deploy(self):
+        for name, out in (("old ct101-op", (2, "ct101-op: unknown operation 'zrzut'")),
+                          ("old list", (0, json.dumps({**self.DUMP, "databases": [{"service": "old"}]}))),
+                          ("no list", (0, json.dumps(self.DUMP)))):
+            with self.subTest(name):
+                self.assertEqual(self.go(host="docker-op", dump=out), wdroz.DEPLOY_FAILED)
+                self.assertEqual(self.calls, ["app-diff", ["zrzut", "firefly"]])
+
+    def test_sqlite_stack_with_its_own_container_name(self):
+        """HOM-2156: poczta-webmail, not poczta-webmail-1; after a ❌ no rollback and an owner ask."""
+        diff = {"app-diff": (0, self.DIFF.replace("firefly", "poczta"))}
+        self.assertEqual(self.go(stack="poczta", ops=diff, smokes=[FAIL] * 3), 1)
+        self.assertEqual(self.calls, ["app-diff", "dump", self.DEPLOY])
+        self.assert_left("smoke ma ❌ po wdrożeniu")
+        self.assertIn("nightly-backup/kod/README.md", self.asks[0])
+        with mock.patch.object(wdroz.smoke, "obraz", return_value=self.OLD) as obraz, \
+                mock.patch.object(wdroz, "ssh_host", return_value="docker"), \
+                mock.patch.object(renowacja, "images_at", return_value=[self.OLD]):
+            self.assertFalse(wdroz.new_image("poczta", renowacja.TRYBY["poczta"], "abc"))
+        obraz.assert_called_once_with("poczta-webmail", "docker")
 
     def test_unknown_commit_stops_the_deploy(self):
         self.assertEqual(self.go(ops={"app-diff": (0, "")}), wdroz.DEPLOY_FAILED)
