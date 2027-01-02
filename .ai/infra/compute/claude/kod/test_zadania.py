@@ -141,6 +141,18 @@ class Runner(unittest.TestCase):
                 self.assertEqual(r.returncode, 2)
                 self.assertNotIn("OTHER", r.stdout)
 
+    def test_unreadable_catalog_or_worktree_is_not_exit_1(self):
+        """Exit 1 of zdarzenia-hostow is a verdict without an alarm, so the runner must not use it."""
+        for catalog in (None, "{", "{}"):
+            with self.subTest(catalog=catalog), tempfile.TemporaryDirectory() as d:
+                wt = Path(d, "wt")
+                if catalog is not None:
+                    (wt / CATALOG).parent.mkdir(parents=True)
+                    (wt / CATALOG).write_text(catalog, encoding="utf-8")
+                r = subprocess.run(["bash", str(HERE / "ct103-zadanie"), "a"], cwd=d, capture_output=True, text=True,
+                                   env={**os.environ, "HOME": d, "CT103_WORKTREE": str(wt)})
+                self.assertEqual(r.returncode, 3, r.stderr)
+
     def test_list(self):
         self.assertEqual(self.run_job("lista").stdout.split(), ["other", "a"])
 
