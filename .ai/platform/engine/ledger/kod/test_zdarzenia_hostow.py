@@ -219,7 +219,9 @@ class Alarm(unittest.TestCase):
         self.now = now
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
-            return zh.cmd_cykl(type("A", (), {"dry_run": dry})(), events)
+            rc = zh.cmd_cykl(type("A", (), {"dry_run": dry})(), events)
+        self.out = out.getvalue()
+        return rc
 
     def at(self, day, hour, minute=0):
         return dt.datetime(2026, 12, 31, hour, minute, tzinfo=self.CET) + dt.timedelta(days=day)
@@ -330,9 +332,19 @@ class Alarm(unittest.TestCase):
     def test_failed_send_is_retried(self):
         ev = self.bad_night()
         self.err = "webhook: URLError"
-        self.assertEqual(self.cykl(self.at(1, 7, 30), ev), 3)
+        self.assertEqual(self.cykl(self.at(1, 7, 30), ev), 1)     # the night's result, not the notice's
+        self.assertIn("telefon noc:%s: webhook: URLError" % self.NOC, self.out)
         self.err = None
         self.assertEqual(self.cykl(self.at(1, 7, 45), ev), 1)
+        self.assertEqual(len(self.sent), 1)
+
+    def test_failed_plug_send_keeps_the_result_and_is_retried(self):
+        self.plug = ("unavailable", self.ZANIK)
+        self.err = "webhook: URLError"
+        self.assertEqual(self.cykl(self.at(0, 20, 30)), 0)
+        self.assertIn("telefon gniazdko:", self.out)
+        self.err = None
+        self.assertEqual(self.cykl(self.at(0, 20, 45)), 0)
         self.assertEqual(len(self.sent), 1)
 
     def test_linear_down_does_not_stop_the_notice(self):

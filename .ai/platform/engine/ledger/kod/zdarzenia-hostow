@@ -33,7 +33,8 @@ does not know it. A plug that is `off` is the normal state between the backup wi
     zdarzenia-hostow cykl [--dry-run]          # all imports, plug, yesterday's night, after 07:30 today's
     # schedule: timer ct103-zdarzenia-hostow, every 15 min (component claude, HOM-418)
 
-Exit codes: 0 ok, 1 invariant violated (noc), 2 usage, 3 source, ledger or phone notice error.
+Exit codes: 0 ok, 1 invariant violated (noc), 2 usage, 3 source or ledger error. A failed phone notice
+only warns on stderr; the next run sends it again.
 """
 import argparse
 import datetime as dt
@@ -481,7 +482,8 @@ def alarm(key, title, message, dry):
         return
     err = wyslij(payload)
     if err:
-        raise Fail("telefon %s: %s" % (key, err))
+        print("zdarzenia-hostow: telefon %s: %s; ponowi następny przebieg" % (key, err), file=sys.stderr)
+        return
     plik.parent.mkdir(parents=True, exist_ok=True)
     plik.write_text(json.dumps((sent + [key])[-50:]) + "\n")
     print("telefon: wysłano %s" % key)
@@ -543,11 +545,7 @@ def cmd_cykl(a, events):
         rc = max(rc, zla)
         # steps not read in this run = unknown, not missing; the next run tells
         if zla and kopie_ok and now.time() >= CHECK_AT:
-            try:
-                alarm_nocy(noc, events, a.dry_run)
-            except Fail as e:
-                print("zdarzenia-hostow: %s" % e, file=sys.stderr)
-                rc = 3
+            alarm_nocy(noc, events, a.dry_run)
     return rc
 
 

@@ -18,7 +18,7 @@ Testy: `python3 -m unittest discover -s .ai/platform/engine/ledger/kod`.
 
 ## Alarmy na telefon (HOM-2267)
 
-`zdarzenia-hostow cykl` wysyła powiadomienia tym samym webhookiem Home Assistanta co `pr-powiadomienia`. Każdy alarm przychodzi raz. Gdy wysyłka się nie uda, następny przebieg ją ponawia.
+`zdarzenia-hostow cykl` wysyła powiadomienia tym samym webhookiem Home Assistanta co `pr-powiadomienia`. Każdy alarm przychodzi raz. Gdy wysyłka się nie uda, zostaje ostrzeżenie w dzienniku zadania, a następny przebieg ją ponawia; wynik zadania się nie zmienia.
 
 | Alarm | Kiedy | Co zrobić |
 |---|---|---|
