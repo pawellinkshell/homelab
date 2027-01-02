@@ -7,10 +7,12 @@ smoke:
     expect: 'Jellyfin|Please sign in'  # the server name, and so the title, may be the container id
 deploy:
   mode: auto
+  migrates: [jellyfin]
+  rollback: files+dump
   accepted_risk:
     issue: HOM-1984
     scope: minor
-    why: 'Jellyfin keeps an SQLite database; no dump is taken right before a deploy, so a rollback after a migration may need the last nightly copy'
+    why: 'Jellyfin keeps an SQLite database: a rollback after a migration needs the dump taken right before the deploy, and no restore from it has been tried yet'
     review_by: 2027-03-22
 hoststats: {name: Jellyfin}
 state:
@@ -20,6 +22,6 @@ state:
   shared:
     - /mnt/crucial/media/filmy
   databases:
-    - {service: jellyfin, kind: sqlite, dump: none, restore_tested: null}
+    - {service: jellyfin, kind: sqlite, path: /config/data/jellyfin.db, dump: pre_deploy, restore_tested: null}
 provides:
   - {name: jellyfin, kind: url, port: 8096, health: /health}
