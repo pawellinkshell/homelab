@@ -4,7 +4,7 @@ description: claude-gate on pve and ASUS: owner toggle for lane 2 `ssh pve|asus`
 domain: agent-factory
 code_refs: [.ai/platform/engine/claude-gate/kod/**, .ai/platform/engine/claude-gate/agent/events.yaml, .ai/platform/engine/claude-gate/agent/invariants.yaml, .ai/platform/engine/claude-gate/agent/agent.yaml]
 docs: [.ai/platform/engine/claude-gate/kod/README.md]
-generated: {by: claude-code/homelab, at: 2027-01-02T02:20:00Z}
+generated: {by: claude-code/homelab, at: 2027-01-02T02:08:00Z}
 stale_after: "2027-03-04"
 ---
 # claude-gate (lane 2 toggle and judge on pve and ASUS, engine part claude-gate)

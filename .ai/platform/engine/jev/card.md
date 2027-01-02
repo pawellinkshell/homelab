@@ -4,7 +4,7 @@ description: Engine part jev - the command gate hook of every unattended Claude 
 domain: agent-factory
 code_refs: [.ai/platform/engine/jev/kod/**]
 docs: [.ai/platform/engine/jev/kod/README.md]
-generated: {by: claude-code/homelab, at: 2027-01-02T02:20:00Z}
+generated: {by: claude-code/homelab, at: 2027-01-02T02:08:00Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: jev
