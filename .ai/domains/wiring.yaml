@@ -18,6 +18,7 @@ bindings:
   - {need: modules/homeassistant/ha-admin, offer: platform/engine/bramka/ha-admin}
   - {need: modules/homeassistant/remote, offer: platform/engine/claude-code/remote}
   - {need: modules/immich/remote, offer: platform/engine/claude-code/remote}
+  - {need: modules/poczta/jev, offer: platform/engine/jev/jev}
   # Explicit lists, never `offers: all`: a new offer must not open a route of the gate by itself.
   - need: platform/engine/bramka/health
     offers:

@@ -26,7 +26,7 @@ Narrower cards: [mail-odsiew](mail-odsiew.md) (triage, reports, summaries, subsc
 1. Tests: `python3 .ai/modules/poczta/kod/test_odsiew.py` (also checks the shipped rule tree), `test_poczta.py`, `test_konfiguruj.py`, `test_wyjazdy.py`, `test_loty.py`, `test_noclegi.py` (fake `claude` binary), `test_sprzatanie.py`.
 2. New account in one PR: `mbsyncrc` block, `ACCOUNTS` in `poczta.py`, login in `.env.example`, `TITLES` in `poczta.py` (tile row), `namespace` in `dovecot.conf`, docs.
 3. Deploy after merge: `ssh pve-op app-diff poczta`, `ssh pve-op app-deploy poczta` (restarts `odsiew`; create `sekrety/odsiew`, `stan/raport`, `stan/dokumenty`, `/mnt/crucial/dokumenty/consume/poczta` and `jev.py` first, else Docker makes them root dirs; the same for the report section folders of paperless and firefly: deploy those two stacks before poczta when a section is new).
-4. `.ai/modules/poczta/kod/jev.py` must stay identical to `.ai/platform/engine/jev/kod/jev.py` (a test checks).
+4. `jev.py` is a wiring file made from `.ai/platform/engine/jev/kod/jev.py` (need `jev` in `.ai/modules/poczta/module.yaml`): after a change of the source run `module_contracts.py --write`.
 
 ## Don't
 - Never add a sender to szum/paragon/praca without the safety exceptions passing.

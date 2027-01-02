@@ -1191,6 +1191,8 @@ def _sync_wired(root, files, write):
     for rel in sorted(have | files.keys(), key=lambda r: (r in files, r)):   # removals first: a folder may become a file
         path = Path(root, rel)
         if not write:
+            if "__pycache__" in path.parts:   # left by a test that imports a supplied .py (HOM-2183); git ignores it
+                continue
             if rel not in files or rel not in have or path.read_bytes().replace(b"\r\n", b"\n") != files[rel].encode():
                 errors.append(f"{rel} differs from module.yaml and wiring.yaml {REGENERATE}")
         elif rel in files:
