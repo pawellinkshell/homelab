@@ -68,7 +68,7 @@ elif a[0] == "api" and "/contents/" in a[-1]:
         print(json.dumps([{"name": n, "type": "dir" if os.path.isdir(os.path.join(f, n)) else "file"}
                           for n in sorted(os.listdir(f))]))
     else: sys.stdout.write(open(f).read())
-elif a[0] == "api" and "/compare/" in a[1]: print(open(d + "/behind").read())
+elif a[0] == "api" and "/compare/" in a[1]: print(open(d + "/compare.json").read())
 elif a[0] == "api" and "/statuses" in a[-1]:  # HOM-1083: both reviews success unless a fixture
     f = d + "/statuses.json"
     if not os.path.exists(f):
@@ -1459,13 +1459,14 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
         self.assertIn("no pr-review run", r.stdout)
 
-    def eval_pr(self, behind="0"):
-        """A class B PR that changes an Orca workflow, with both reviews passed."""
+    def eval_pr(self, main=()):
+        """A class B PR that changes an Orca workflow, with both reviews passed; `main`: the files
+        main changed since the PR branched, one commit each."""
         self.fixture(files=[[mod(".ai/orca/workflows/x.yaml")]],
                      runs=[review_run(), {**review_run(workflow="pr-review-b"), "id": "b" * 8}])
         self.content("main", ".ai/verifiability-matrix.json", MATRIX_TEXT)
         self.content("main", ".ai/orca/workflows/agent-eval-rfc.yaml", WF_TEXT)
-        (self.tmp / "behind").write_text(behind)
+        (self.tmp / "compare.json").write_text(json.dumps({"ahead_by": len(main), "files": list(main)}))
 
     def eval_refusals(self, **env):
         r = self.run_am("--check", **env)
@@ -1480,8 +1481,60 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(self.log()[-1]["eval_run"], "aaaaaaaaaaaa")
 
     def test_model_prompt_pr_behind_main_refused(self):
-        self.eval_pr(behind="2")
+        self.eval_pr(main=[mod("docs/x.md"), mod("CLAUDE.md")])
         self.orca(eval_run())
+        [line] = self.eval_refusals()
+        self.assertIn("does not contain origin/main", line)
+
+    def test_hom791_a1_main_moved_by_harmless_files_keeps_the_eval(self):
+        """A passed eval of the head holds while main changes only files outside model-prompt."""
+        self.eval_pr(main=[mod("docs/x.md"), {**mod("docs/z.md"), "status": "renamed",
+                                              "previous_filename": "docs/y.md"}])
+        self.orca(eval_run())
+        self.assertEqual(self.eval_refusals(), [])
+        self.assertEqual(self.log()[-1]["eval_run"], "aaaaaaaaaaaa")
+
+    def test_hom791_a2_main_moved_by_a_prompt_or_eval_file_needs_a_new_eval(self):
+        """Also fail closed: a list GitHub cut at 300 files, an empty or malformed one."""
+        renamed = {**mod("docs/x.md"), "status": "renamed"}
+        for name, main in (
+                ("prompt", [mod(".claude/settings.json")]),
+                ("eval", [mod("docs/x.md"), mod(".ai/platform/engine/agent-eval/kod/grade.py")]),
+                ("renamed away", [{**renamed, "previous_filename": "CLAUDE.md"}]),
+                ("rename without its old name", [renamed]),
+                ("no file name", [{"status": "modified"}]),
+                ("not an object", ["docs/x.md"]),
+                ("cut list", [mod("docs/%d.md" % i) for i in range(300)])):
+            with self.subTest(name):
+                self.eval_pr(main=main)
+                self.orca(eval_run())
+                [line] = self.eval_refusals()
+                self.assertIn("does not contain origin/main (%d commit(s) behind)" % len(main), line)
+
+    def test_hom791_a2_unreadable_comparison_with_main_refuses(self):
+        self.eval_pr()
+        self.orca(eval_run())
+        for text in ("", "x", "[]", "{}", '{"ahead_by": null, "files": []}',
+                     '{"ahead_by": true, "files": []}', '{"ahead_by": "0", "files": []}'):
+            with self.subTest(text):
+                (self.tmp / "compare.json").write_text(text)
+                [line] = self.eval_refusals()
+                self.assertIn("cannot tell whether head", line)
+        for text in ('{"ahead_by": 2, "files": []}', '{"ahead_by": 2, "files": null}'):
+            with self.subTest(text):
+                (self.tmp / "compare.json").write_text(text)
+                [line] = self.eval_refusals()
+                self.assertIn("does not contain origin/main", line)
+
+    def test_hom791_a3_eval_of_an_older_head_does_not_count(self):
+        self.eval_pr(main=[mod("docs/x.md")])
+        self.orca(eval_run(sha="c" * 40))
+        [line] = self.eval_refusals()
+        self.assertIn("does not contain origin/main", line)
+
+    def test_hom791_failed_eval_still_refuses_when_main_moved(self):
+        self.eval_pr(main=[mod("docs/x.md")])
+        self.orca(eval_run(fail=["literowka"]))
         [line] = self.eval_refusals()
         self.assertIn("does not contain origin/main", line)
 
