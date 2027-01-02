@@ -729,6 +729,35 @@ class CollectStuck(unittest.TestCase):
         self.assertEqual(len(calls), pp.COLLECTS_PER_RUN + 1)
 
 
+class StatusScanDeadline(unittest.TestCase):
+    def test_slow_status_scan_stops_saves_state_and_logs_deadline(self):
+        # HOM-772 A1: 50 slow status reads must not outlive TimeoutStartSec before the state is saved
+        clock, asked, logged = [NOW], [], []
+
+        def slow(sha):
+            asked.append(sha)
+            clock[0] += 59
+            return []
+        prs = [pr(n) for n in range(1, 51)]
+        with tempfile.TemporaryDirectory() as d, \
+                unittest.mock.patch.multiple(
+                    pp, STATE_DIR=d, log=logged.append, head_statuses=slow,
+                    git=unittest.mock.Mock(return_value=unittest.mock.Mock(stdout=MAIN + "\tx\n")),
+                    gh_json=lambda args: prs if "open" in args else [],
+                    load_pr_watch=unittest.mock.Mock(side_effect=RuntimeError),
+                    ci_fix=lambda *a: {}, collected_runs=set, record_merges=lambda *a: [],
+                    review_passes=dict, merge_guard_merges=lambda n: True,
+                    webhook_url=lambda: (None, "off"), live_collectors=lambda ps: (set(), set())), \
+                unittest.mock.patch.object(pp.subprocess, "run"), \
+                unittest.mock.patch.object(pp.time, "time", lambda: clock[0]):
+            self.assertEqual(pp.main(["pr-powiadomienia"]), 0)
+            self.assertTrue(os.path.exists(os.path.join(d, "stan.json")))
+        self.assertTrue(asked)
+        self.assertLess(len(asked), len(prs))
+        self.assertLessEqual(clock[0], NOW + pp.RUN_BUDGET_S - pp.COLLECT_TIMEOUT)
+        self.assertEqual(logged[-1]["collect"], {"scan": "deadline"})
+
+
 class PoCiNoOp(unittest.TestCase):
     """HOM-856 A2: `po-ci` from an old pr-watch hook copy exits 0 at once, without GitHub or a child."""
 

@@ -333,6 +333,17 @@ class TestSelection(unittest.TestCase):
                 with self.subTest(pattern):
                     self.assertIn("class-c", [t["id"] for t in matrix.types_for(M, [sample(pattern)])])
 
+    def test_class_c_globs_cover_real_files(self):
+        # HOM-2271: `*` -> `x` above gives a path outside the excluded roots, so a glob needs its real files
+        with open(os.path.join(matrix.ROOT, ".ai/platform/engine/pr-flow/kod/klasy.json"), encoding="utf-8") as f:
+            patterns = [p for p in json.load(f)["C"] if p.startswith("/.ai/") and "*" in p]
+        found = [os.path.relpath(p, matrix.ROOT).replace(os.sep, "/") + ("/x.md" if os.path.isdir(p) else "")
+                 for pattern in patterns for p in glob.glob(matrix.ROOT + pattern)]
+        self.assertIn(".ai/infra/compute/docker/kod/manifest.json", found)
+        for path in found:
+            with self.subTest(path):
+                self.assertIn("class-c", [t["id"] for t in matrix.types_for(M, [path])])
+
     def test_platform_memory_model_prompt(self):  # HOM-1013 A2: the new places like the old ones
         for sub, name in (("policies", "clean-agent"), ("decisions", "model-routing")):
             for root in (".ai/okf", ".ai/platform"):
@@ -514,6 +525,11 @@ class TestModuleSelection(unittest.TestCase):
         for pattern in matrix.AGENTS:
             with self.subTest(pattern):
                 self.assertIn(me, scripts([pattern.replace("*", "zz")]))
+
+    def test_klasy_change_runs_this_test(self):
+        # HOM-2271 A2: test_class_c_agrees_with_klasy reads klasy.json
+        me = os.path.relpath(os.path.abspath(__file__), matrix.ROOT).replace(os.sep, "/")
+        self.assertIn(me, scripts([".ai/platform/engine/pr-flow/kod/klasy.json"]))
 
     def test_agent_yaml_change_runs_no_module_tests(self):
         # HOM-2224 A2: not every module's tests, not the whole check or agent suite
