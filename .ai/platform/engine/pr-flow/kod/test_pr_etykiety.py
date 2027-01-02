@@ -467,6 +467,14 @@ class NeverInstalled(unittest.TestCase):  # HOM-1379
             got = pe.desired(pr, [f(e + "linear/kod/porzadek"), f(e + p)], [], [])
             self.assertEqual(got.get("wdrozenie", {"do-wdrożenia"}), {"do-wdrożenia"}, p)
 
+    def test_an_unreadable_record_keeps_the_label(self):  # HOM-2276 A2: one matcher with etap2
+        good = b"policy:\n  none: 'run from main-ro; nothing is installed on a host'\n"
+        for record, want in ((good, True), (b"\xff" + good, False), (good.replace(b"host'", b"host but CT 103'"), False)):
+            with tempfile.TemporaryDirectory() as d:
+                (Path(d) / "x").mkdir()
+                (Path(d) / "x/deploy-exception.yaml").write_bytes(record)
+                self.assertEqual(pe.nothing_installed("x/kod/a", Path(d)), want, record)
+
     def test_hand_copied_file_outside_the_manifest_still_waits(self):  # HOM-2021 A2
         pr = {"state": "MERGED", "headRefOid": SHA, "labels": [{"name": "do-wdrożenia"}]}
         ok = {"components": [{"name": "pr-flow", "state": "ok"}]}

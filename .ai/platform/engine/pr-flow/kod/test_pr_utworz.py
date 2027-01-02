@@ -19,6 +19,16 @@ _spec = importlib.util.spec_from_loader("pr_utworz", _loader)
 pu = importlib.util.module_from_spec(_spec)  # type: ignore[arg-type]
 _loader.exec_module(pu)
 cf = pu.cf
+NO_RECORD = mock.patch.object(pu.etap2, "exception_at", return_value=None, create=True)  # no unit test reads git of this repo
+
+
+def setUpModule():
+    NO_RECORD.start()
+
+
+def tearDownModule():
+    NO_RECORD.stop()
+
 
 ISSUE = "HOM-9\n\n## Kryteria akceptacji\n\n* A1: one\n* A2: two\n"
 FILES = [{"filename": ".ai/okf/pr-review.md", "status": "modified"},
@@ -313,6 +323,25 @@ class DeployPlan(Repo):
         self.assertIn("Wdrożenie: `ssh pve-op app-deploy spliit`; " + self.REST, out)
         code, _, err, send, _ = self.plan_run(self.REST, mode=())
         self.assertEqual((code, send.call_count), (0, 1), err)
+
+    def test_a_unit_with_nothing_installed_gets_no_step(self):
+        """HOM-2276 A1, A4: main's deploy-exception.yaml takes the unit out of the step and of the plan."""
+        ledger = {".ai/platform/engine/ledger/kod/zdarzenie": ("a\n", "b\n")}
+        record = b"policy:\n  none: 'run from main-ro; nothing is installed on a host'\n"
+        def main_has(data):
+            return mock.patch.object(pu.etap2, "exception_at",
+                                     side_effect=lambda unit, *a: data if unit.endswith("/ledger") else None)
+        with main_has(record):
+            code, out, err, _, _ = self.plan_run("", ledger)
+            self.assertEqual(code, 0, err)
+            self.assertNotIn("Wdrożenie:", out)
+            code, out, err, _, _ = self.plan_run(self.REST, {**ledger, **self.CHANGE})
+            self.assertEqual(code, 0, err)
+            self.assertIn("Wdrożenie: `ssh pve-op app-deploy spliit`; " + self.REST, out)
+        with main_has(None):
+            code, _, err, _, _ = self.plan_run("", ledger)
+            self.assertEqual(code, 1)
+            self.assertIn("ledger nie ma w policy.toml", err)
 
     def test_a_component_gets_deploy_not_app_deploy(self):
         change = {"deploy/homepage/x.py": ("a = 1\n", "a = 2\n")}
