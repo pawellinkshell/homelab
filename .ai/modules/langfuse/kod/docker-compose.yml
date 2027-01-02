@@ -29,7 +29,7 @@ x-langfuse-env: &langfuse-env
 
 services:
   langfuse-worker:
-    image: langfuse/langfuse-worker:4.103.0@sha256:ad37a71beb6fe7b867cc409a1e490102c4eba99feaa4f4685c5e4d033510d9ef
+    image: langfuse/langfuse-worker:4.107.0@sha256:467b96c616678026c4a73021a60f653fe04eba3d9e0f1ab4bac3cbd645f63818
     container_name: langfuse-worker
     restart: unless-stopped
     mem_limit: 768m
