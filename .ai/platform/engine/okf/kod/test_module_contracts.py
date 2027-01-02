@@ -28,10 +28,10 @@ import renowacja  # noqa: E402
 
 CARD = "---\ncode_refs: [{refs}]\n---\n# x\n"
 POLICY = '[deploy]\ncomponents = ["comp"]\n[apps]\nstacks = ["app", "other"]\n'
-SMOKE_PY = "def good_fn():\n    pass\n\ndef with_args(x):\n    pass\n"
+SMOKE_PY = "def good_fn():\n    pass\n"
 GOOD = """smoke:
   checks:
-    - {name: a, kind: custom, fn: good_fn}
+    - {name: a, kind: skip, why: x}
     - {name: b, kind: http, port: 80, path: /h, body: ok, status: 200}
   e2e: {port: 8201, expect: App}
 deploy: {mode: auto}
@@ -114,8 +114,6 @@ class Validate(unittest.TestCase):
             "unknown kind": GOOD.replace("kind: http", "kind: ping"),
             "unknown check key": GOOD.replace("body: ok", "bodi: ok"),
             "missing port": GOOD.replace("port: 80, ", ""),
-            "undefined custom": GOOD.replace("fn: good_fn", "fn: nope"),
-            "custom with args": GOOD.replace("fn: good_fn", "fn: with_args"),
             "duplicate check name": GOOD.replace("name: b", "name: a"),
             "bad regex": GOOD.replace("expect: App", "expect: '('"),
             "e2e none and port": GOOD.replace("expect: App", "expect: App, none: x"),
@@ -144,7 +142,7 @@ class Validate(unittest.TestCase):
             with self.subTest(name):
                 self.assertTrue(errors(text), name)
 
-    CHECK = "    - {name: a, kind: custom, fn: good_fn}\n"
+    CHECK = "    - {name: a, kind: skip, why: x}\n"
     PAGE = "  e2e: {port: 8201, expect: App}\n"
     PROBE = "deploy: {mode: auto}\nhost_ops:\n  target: ct101\n  probe: {kind: dovecot, service: web, users: /opt/app/u}\n"
 
@@ -962,7 +960,7 @@ exports: [archive/api]
 
     def by_hand(self, unit, ct, manifest='{"targets": ["pve"]}'):
         """The repo of repo() whose `unit` is a pve-op component with a stack deployed by hand; the errors."""
-        text = ("smoke: {checks: [{name: a, kind: custom, fn: good_fn}], e2e: {none: x}}\n"
+        text = ("smoke: {checks: [{name: a, kind: skip, why: x}], e2e: {none: x}}\n"
                 f"deploy: {{mode: manual, why: x{ct}}}\n")
         changes = [(unit.upper(), "needs:\n", text + "needs:\n")]
         if unit == "archive":   # here this module offers the network
