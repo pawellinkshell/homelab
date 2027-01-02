@@ -86,7 +86,7 @@ journalctl -u ct103-zadanie@higiena -n 30
 .ai/platform/engine/ledger/kod/zdarzenie lista -n 50 | grep hygiene
 ```
 
-Stan: `~/.local/state/homelab/higiena.json` (ostatni przegląd, trwający przebieg). Przebieg nieudany albo bez poprawnej listy: kod 1, stan wyczyszczony, następny cykl skanuje od nowa.
+Stan: `~/.local/state/homelab/higiena.json` (ostatni przegląd, trwający przebieg, a przed startem także tytuł zamówionego przebiegu). Gdy start nie dostał odpowiedzi, następny cykl najpierw szuka w Orce przebiegu o tym tytule i go przejmuje; gdy go nie ma, przez godzinę od zamówienia czeka, a potem skanuje od nowa (HOM-772). Przebieg nieudany albo bez poprawnej listy: kod 1, stan wyczyszczony, następny cykl skanuje od nowa.
 
 ## Audyt po scaleniu (HOM-799)
 
