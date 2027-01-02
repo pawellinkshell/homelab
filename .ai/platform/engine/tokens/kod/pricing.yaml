@@ -3,9 +3,9 @@
 # Contract
 # - Read only by the loader in task-cost. Through task-cost: baseline.py, session-cost, handoff-cost,
 #   langfuse-import, langfuse-zrodla, .claude/hooks/cache-guard.py, silnik.py. Nobody keeps a copy.
-# - Modules never read this file (a leaf does not depend on the platform). The 3 copies of claude_koszty.py
-#   do no price arithmetic; they still log a missing total_cost_usd as 0 (HOM-2010 makes it null). Their
-#   readers langfuse-zrodla and claude-usage already keep null as unknown.
+# - Modules never read this file (a leaf does not depend on the platform). claude_koszty.py does no price
+#   arithmetic and logs a missing total_cost_usd as null (HOM-2010); its readers langfuse-zrodla and
+#   claude-usage keep null as unknown.
 # - Unknown model or missing price = `unknown`. Never 0, never the price of another model.
 # - Dates are quoted strings 'YYYY-MM-DD' and compare as strings.
 # - effective_date = the day we confirmed the price, not the release day. Usage takes the newest entry

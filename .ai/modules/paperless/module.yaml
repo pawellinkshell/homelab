@@ -35,6 +35,9 @@ state:
   databases:
     - {service: db, kind: postgres, dump: pre_deploy, restore_tested: null, files: {service: webserver, path: /usr/src/paperless/media}}
     - {service: terminy, kind: sqlite, dump: none, restore_tested: null}
+needs:
+  - {name: claude-koszty, kind: code}
+render: {script: kod/render.py, files: [terminy/claude_koszty.py]}
 publish:
   - {name: summary, schema: 1, path: summary.json, max_age: 30m, sample: kod/summary.sample.json}
 tile: {title: Dokumenty, view: key-value, from: summary}

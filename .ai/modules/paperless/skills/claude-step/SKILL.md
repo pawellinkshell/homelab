@@ -5,7 +5,7 @@ description: Runs or repairs the Claude step of the terminy sidecar (uzupelnij.p
 
 # Procedure: Claude step
 
-Unit of work: `.ai/modules/paperless/kod/terminy/uzupelnij.py` (with `claude_koszty.py`, cost log). Module card: [card.md](@/card.md); detail facts: [paperless-terminy](../../../../okf/paperless-terminy.md); host: [CT 101](okf:infra/compute/docker). Commands run in CT 101 in `/opt/paperless`.
+Unit of work: `.ai/modules/paperless/kod/terminy/uzupelnij.py` (with the wiring file `claude_koszty.py`, cost log). Module card: [card.md](@/card.md); detail facts: [paperless-terminy](../../../../okf/paperless-terminy.md); host: [CT 101](okf:infra/compute/docker). Commands run in CT 101 in `/opt/paperless`.
 
 ## When
 - `jq .claude stan/terminy.json` shows an error (no token, subscription limit), or `kolejka` does not go down for days. [README „Krok Claude”]

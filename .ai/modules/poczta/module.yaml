@@ -34,6 +34,9 @@ state:
 needs:
   - {name: wrzutnia-dokumentow, kind: folder, mode: rw, services: [odsiew], target: /dokumenty}
   - {name: sekcje-raportu, kind: collection, of: report, services: [odsiew], target: /sekcje}
+  - {name: jev, kind: code}
+  - {name: claude-koszty, kind: code}
+render: {script: kod/render.py, files: [jev.py, claude_koszty.py]}
 publish:
   - {name: summary, schema: 1, path: summary.json, max_age: 1h, sample: kod/summary.sample.json}
 tile: {title: Poczta, view: key-value, from: summary}

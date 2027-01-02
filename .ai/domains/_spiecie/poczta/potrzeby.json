@@ -1,0 +1,10 @@
+{
+ "claude-koszty": {
+  "kind": "code",
+  "path": ".ai/platform/engine/tokens/kod/claude_koszty.py"
+ },
+ "jev": {
+  "kind": "code",
+  "path": ".ai/platform/engine/jev/kod/jev.py"
+ }
+}

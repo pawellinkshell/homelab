@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 import unittest
 
-from test_terminy import DZIS, TAGI, FakeApi, doc, t  # noqa: F401  (also registers module terminy)
+from test_terminy import DZIS, TAGI, WIRING, FakeApi, doc, t  # noqa: F401  (also registers module terminy)
 
 import uzupelnij as u
 
@@ -339,14 +339,17 @@ class Wywolanie(unittest.TestCase):
                          ("paperless-terminy", "claude-sonnet-5-5", 115, 0.02))
         self.assertIn("ts", e)
 
-    def test_kopia_claude_koszty(self):
-        # HOM-630: the cost logger is installed and mounted; check_manifests.py keeps the copies equal
+    def test_claude_koszty_z_plikow_spiecia(self):
+        # HOM-2185: the cost logger is a wiring file, restarted and mounted; app-deploy refuses a file named twice
+        plik = "terminy/claude_koszty.py"
         tu = os.path.dirname(os.path.abspath(__file__))
         with open(os.path.join(tu, "..", "manifest.json"), encoding="utf-8") as f:
-            pliki = {p["src"]: p for p in json.load(f)["files"]}
-        self.assertEqual(pliki["terminy/claude_koszty.py"].get("restart"), ["terminy"])
+            manifest = json.load(f)
+        self.assertTrue(os.path.isfile(os.path.join(WIRING, plik)))
+        self.assertEqual(manifest["wiring_restart"], {plik: ["terminy"]})
+        self.assertNotIn(plik, [p["src"] for p in manifest["files"]])
         with open(os.path.join(tu, "..", "docker-compose.yml"), encoding="utf-8") as f:
-            self.assertIn("- ./terminy/claude_koszty.py:/app/claude_koszty.py:ro", f.read())
+            self.assertIn(f"- ./{plik}:/app/claude_koszty.py:ro", f.read())
 
     def test_bez_narzedzi_tekst_tylko_na_stdin(self):
         run, calls = self.run_(json.dumps({"is_error": False, "result": "{}", "total_cost_usd": 0.004}))

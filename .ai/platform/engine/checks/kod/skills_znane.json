@@ -57,7 +57,6 @@
   "poczta/triage-sample:returns": "HOM-1989: no Returns phrase in the description yet; add it when a PR changes the skill",
   "poczta/webmail-password:returns": "HOM-1989: no Returns phrase in the description yet; add it when a PR changes the skill",
   "pytania/answers-failing:returns": "HOM-1989: no Returns phrase in the description yet; add it when a PR changes the skill",
-  "pytania/cost-log:returns": "HOM-1989: no Returns phrase in the description yet; add it when a PR changes the skill",
   "pytania/prompt-and-tool-loop:returns": "HOM-1989: no Returns phrase in the description yet; add it when a PR changes the skill",
   "wymiana/exchange-apply-config:returns": "HOM-1989: no Returns phrase in the description yet; add it when a PR changes the skill",
   "wymiana/exchange-node-login:returns": "HOM-1989: no Returns phrase in the description yet; add it when a PR changes the skill",

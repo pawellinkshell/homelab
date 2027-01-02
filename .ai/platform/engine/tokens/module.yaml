@@ -1,0 +1,3 @@
+# Offers for units that run from the repo (HOM-2151). Fields: .ai/okf-format.md
+provides:
+  - {name: claude-koszty, kind: code, path: kod/claude_koszty.py}

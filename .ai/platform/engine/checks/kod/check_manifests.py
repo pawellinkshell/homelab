@@ -5,7 +5,6 @@ Every manifest.json in deploy/<x>/ or a kod/ root of pve-op KORZENIE (D12, HOM-1
 the same validation pve-op runs on the host (allowed directories, deny list, modes, units,
 policy targets), every `src` must be a regular file next to it, and the policy lists must match
 the manifests: [deploy] for host components, [apps] for Docker Compose stacks (manifests with "ct").
-The files of each COPIES group that exist must be byte-identical (HOM-2121).
 
 Usage: python3 .ai/platform/engine/checks/kod/check_manifests.py   (from the repo root)
 """
@@ -19,10 +18,6 @@ from pathlib import Path
 
 ROOT = str(next((p for p in Path(__file__).resolve().parents if (p / ".ai").is_dir()), Path(__file__).resolve().parents[2]))
 PVE_OP = os.path.join(ROOT, ".ai", "platform", "services", "pve-op", "kod", "pve-op")
-# pve-op app-deploy installs only files of the stack's own folder, so a shared file has one copy per stack;
-# the modules do not name each other, this list keeps the copies equal (HOM-630, HOM-2121).
-COPIES = [(".ai/modules/pytania/kod/claude_koszty.py", ".ai/modules/poczta/kod/claude_koszty.py",
-           ".ai/modules/paperless/kod/terminy/claude_koszty.py")]
 
 
 def load_pve_op():
@@ -78,14 +73,6 @@ def main(root=ROOT):
     for comp in sorted(apps - found_apps):
         errors.append(f"policy.toml [apps] lists {comp}, but deploy/{comp}/manifest.json "
                       f"(with \"ct\") is missing")
-    for group in COPIES:
-        seen = {}
-        for p in group:
-            if os.path.isfile(os.path.join(root, p)):  # a missing src is reported by its manifest
-                with open(os.path.join(root, p), "rb") as f:
-                    seen[p] = f.read()
-        if len(set(seen.values())) > 1:
-            errors.append("copies differ, edit one and copy it over the others: " + ", ".join(seen))
     for e in errors:
         print("FAIL " + e)
     return 1 if errors else 0

@@ -11,13 +11,24 @@ import unittest
 import urllib.request
 from unittest import mock
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import serwer  # noqa: E402
-
 HERE = os.path.dirname(os.path.abspath(__file__))
+WIRING = os.path.join(HERE, "..", "..", "..", "domains", "_spiecie", "pytania")
+sys.path.insert(0, WIRING)   # claude_koszty.py (HOM-2185)
+sys.path.insert(0, HERE)
+import serwer  # noqa: E402
 
 
 class Koszty(unittest.TestCase):
+    def test_cost_log_is_a_wiring_file(self):   # HOM-2185: app-deploy refuses a file named twice
+        plik = "claude_koszty.py"
+        with open(os.path.join(HERE, "manifest.json"), encoding="utf-8") as f:
+            manifest = json.load(f)
+        self.assertTrue(os.path.isfile(os.path.join(WIRING, plik)))
+        self.assertEqual(manifest["wiring_restart"], {plik: ["claude"]})
+        self.assertNotIn(plik, [p["src"] for p in manifest["files"]])
+        with open(os.path.join(HERE, "docker-compose.yml"), encoding="utf-8") as f:
+            self.assertIn(f"- ./{plik}:/app/{plik}:ro", f.read())
+
     def test_cost_line_appended_beside_counter(self):
         # HOM-348
         with tempfile.TemporaryDirectory() as d:

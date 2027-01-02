@@ -3,7 +3,7 @@ type: Module
 description: Module poczta - read-only local archive of private mailboxes (mbsync, odsiew triage with Jev, webmail Dovecot + Roundcube, manual source cleanup, Tailscale) in CT 101, context mail of papers-and-money.
 code_refs: [.ai/modules/poczta/kod/**]
 docs: [.ai/modules/poczta/kod/README.md]
-generated: {by: claude-code/homelab, at: 2027-01-02T10:27:54Z}
+generated: {by: claude-code/homelab, at: 2027-01-02T10:47:00Z}
 stale_after: "2027-03-04"
 ---
 # Module: poczta
@@ -31,7 +31,7 @@ Loaded by path, one unit of work each (not Claude Code skills):
 - `odsiew.py` + `drzewo-regul.txt`: [rule-tree](@/skills/rule-tree/SKILL.md); `probka`/`ocena`/`ponow` [triage-sample](@/skills/triage-sample/SKILL.md); `przeglad` [rule-review](@/skills/rule-review/SKILL.md); `raport`/`zestawienie`/`subskrypcje` + `roundcube-plugin/raport_poczty` [reports](@/skills/reports/SKILL.md); `DOKUMENTY` [finance-documents](@/skills/finance-documents/SKILL.md); `zalaczniki` [mail-pdfs](@/skills/mail-pdfs/SKILL.md).
 - `loty.py` + `kierunki.json`: [city-break-fares](@/skills/city-break-fares/SKILL.md); `wyjazdy.py` + `dojazdy.json`: [city-break-hotels](@/skills/city-break-hotels/SKILL.md); `sprzatanie.py`: [source-cleanup](@/skills/source-cleanup/SKILL.md).
 - `konfiguruj.sh` + `poczta.py` + `mbsyncrc` (+ `dovecot.conf` for a new account): [mailbox-account](@/skills/mailbox-account/SKILL.md); `webmail-haslo`: [webmail-password](@/skills/webmail-password/SKILL.md).
-- No procedure, on purpose: `jev.py` and `claude_koszty.py` (byte copies: `jev.py` of `.ai/platform/engine/jev/kod/jev.py`, checked by `test_odsiew.py` class `Deployment`; `claude_koszty.py` checked by `COPIES` in `.ai/platform/engine/checks/kod/check_manifests.py`; how to change them: [DEPLOY.md](@/deploy/DEPLOY.md)); `roundcube-plugin/wszystkie_foldery` (no settings: lists every IMAP folder); `docker-compose.yml`, `Dockerfile`, `manifest.json`, `nginx.conf`, `roundcube.php`, `dovecot.conf`, `ts-config/**` (config, changed only by a deploy: [DEPLOY.md](@/deploy/DEPLOY.md)); `test_*.py` (checks, not work).
+- No procedure, on purpose: `render.py` (supplies `jev.py` and `claude_koszty.py` by wiring; how to change them: [DEPLOY.md](@/deploy/DEPLOY.md)); `roundcube-plugin/wszystkie_foldery` (no settings: lists every IMAP folder); `docker-compose.yml`, `Dockerfile`, `manifest.json`, `nginx.conf`, `roundcube.php`, `dovecot.conf`, `ts-config/**` (config, changed only by a deploy: [DEPLOY.md](@/deploy/DEPLOY.md)); `test_*.py` (checks, not work).
 
 ## Glossary
 - odsiew: our triage container (labels, reports, documents); Jev: the label model behind it.

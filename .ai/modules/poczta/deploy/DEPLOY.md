@@ -11,7 +11,7 @@ Card: [poczta](@/card.md); host: [CT 101](okf:infra/compute/docker); long steps:
 - Stack in pve-op `[apps]`; files and the container each one restarts: `kod/manifest.json`. Preview `ssh pve-op app-diff poczta`; install: `python3 .ai/platform/services/smoke/kod/wdroz.py poczta`. A bare `app-deploy` skips the dump (Rollback).
 - A `Dockerfile` change (base image, `CLAUDE_CODE_VERSION`) rebuilds the local image, shared by `poczta` and `odsiew` (HOM-1349). Before such a deploy tag the running image in CT 101: `docker tag "$(docker inspect -f {{.Image}} poczta)" homelab/poczta:pre-deploy`.
 - Never touched by a deploy: `.env`, `sekrety/`, `stan/`, `webmail/`, `webmail-haslo` (copied by hand, mode 755). `konfiguruj.sh` goes root-owned to `/usr/local/sbin/poczta-konfiguruj` in CT 101 (owner or the `pve` toggle), never into `/opt/poczta`.
-- Copies: `jev.py` from `.ai/platform/engine/jev/kod/`, `claude_koszty.py` from any path in `COPIES` of `.ai/platform/engine/checks/kod/check_manifests.py`; change one, then copy.
+- Code of other units: `jev.py` and `claude_koszty.py` are wiring files (`code` needs in [module.yaml](@/module.yaml), `kod/render.py`); after a change of their source run `module_contracts.py --write`.
 - Automatic: renowacja deploys a Renovate change of `docker-compose.yml` and every other merge. A Renovate `Dockerfile` change gets an agent issue (key `renowacja-partia:poczta:<sha>`, HOM-1524): tag `pre-deploy`, then `wdroz.py poczta`. WUD skips the local image.
 - Owner steps (mailbox logins, OAuth, Jev key, HA webhook, webmail password, one-time `TS_AUTHKEY` with `read -rs`): park each as a „Dla właściciela” ask, never ask for a secret in chat. A new account: [mailbox-account](@/skills/mailbox-account/SKILL.md).
 

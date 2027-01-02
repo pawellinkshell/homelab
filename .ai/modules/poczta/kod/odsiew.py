@@ -64,6 +64,7 @@ import datetime
 import email
 import email.policy
 import email.utils
+import glob
 import hashlib
 import html
 import io
@@ -80,13 +81,13 @@ import urllib.request
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# jev.py next to this file is a copy of the engine unit's jev.py (a test keeps the two equal), so
-# the stack installs from this folder alone (manifest.json).
+# jev.py (the decision client) lies next to this file in the container; the wiring supplies it
+# (need `jev` in module.yaml, kod/render.py).
 sys.path.insert(1, HERE)
 import jev  # noqa: E402
 import wyjazdy  # noqa: E402  (city break proposals in the weekly summary, HOM-172)
 import loty  # noqa: E402  (city break fares from Travelpayouts, HOM-282)
-# claude_koszty.py: cost log (HOM-630), a byte copy kept equal by a repo check (COPIES).
+# claude_koszty.py: cost log (HOM-630), supplied by wiring like jev.py (HOM-2185).
 from claude_koszty import known_cost, zapisz_uzycie  # noqa: E402
 
 ACCOUNTS = ("wp", "gmail", "gmail2", "gmail3", "outlook", "hotmail")
@@ -150,7 +151,7 @@ OKAZJA_PROG = 0.85
 ETYKIETY = ("do-zrobienia", "wazne", "podejrzane", "ludzie", "rachunki", "urzedy", "podroze",
             "okazja", "niepewne", "alert", "informacja", "praca", "paragon", "szum", "bez-oceny")
 NAZWY = {"do-zrobienia": "Do zrobienia", "wazne": "Ważne", "podejrzane": "Podejrzane",
-         "ludzie": "Od ludzi", "rachunki": "Rachunki i płatności", "urzedy": "Urzędy i zdrowie",
+         "ludzie": "Od ludzi", "rachunki": "Rachunki i płatności", "urzedy": "Urzędy i lekarze",
          "podroze": "Podróże", "okazja": "Okazje", "praca": "oferty pracy",
          "niepewne": "Niepewne", "alert": "Alerty kont",
          "informacja": "informacje", "paragon": "paragony i zamówienia", "szum": "szum",
@@ -266,8 +267,21 @@ def baza():
         ts REAL, plik TEXT, domena TEXT)""")   # HOM-108
     if "klucz" not in {r[1] for r in db.execute("PRAGMA table_info(dokumenty)")}:
         db.execute("ALTER TABLE dokumenty ADD COLUMN klucz TEXT")   # HOM-216: match hint
+    przenies_stare_nazwy(db)
     db.commit()
     return db
+
+
+def przenies_stare_nazwy(db):
+    """Archive marker and checksum list from before HOM-2183, under whatever name they had: a dropped
+    file is always `poczta-…`, any other `plik` is the marker. The old list stays for a rollback."""
+    stare = "plik NOT LIKE 'poczta-%' AND plik != ?"
+    if db.execute(f"SELECT 1 FROM zalaczniki WHERE {stare}", (W_ARCHIWUM,)).fetchone():   # no needless write lock
+        db.execute(f"UPDATE zalaczniki SET plik = ? WHERE {stare}", (W_ARCHIWUM, W_ARCHIWUM))
+    if not os.path.exists(ZAL_ZNANE_PLIK):
+        for stara in glob.glob(os.path.join(glob.escape(STAN), "zalaczniki-w-*.txt")):   # there is one
+            with open(stara, "rb") as f:
+                _zapisz_plik(ZAL_ZNANE_PLIK, f.read())
 
 
 def meta(db, k, default=None):
@@ -1833,9 +1847,9 @@ def zalaczniki_wlaczone():
 
 # Checksums of the documents already in the archive (one per line: SHA-256, MD5 from
 # its older versions), dumped before the archive backfill: such a PDF is
-# remembered as present, not dropped again. The file name and the marker `w-paperless` in the table
-# are stored on the host, so they stay as they are.
-ZAL_ZNANE_PLIK = os.path.join(STAN, "zalaczniki-w-paperless.txt")
+# remembered as present (`plik` = W_ARCHIWUM), not dropped again.
+ZAL_ZNANE_PLIK = os.path.join(STAN, "zalaczniki-w-archiwum.txt")
+W_ARCHIWUM = "w-archiwum"
 _znane_cache = {"klucz": None, "md5": frozenset()}
 
 
@@ -1876,7 +1890,7 @@ def zapisz_zalaczniki(db, ts, mail, path, katalog=None, zapisz=True, proba=None,
         if sha in znane or hashlib.md5(dane).hexdigest() in znane:   # already in the archive  # noqa: S324
             if zapisz:
                 db.execute("INSERT INTO zalaczniki (sha, msgid, ts, plik, domena) VALUES (?, ?, ?, ?, ?)",
-                           (sha, (mail.get("msgid") or "")[:300], ts, "w-paperless", domena))
+                           (sha, (mail.get("msgid") or "")[:300], ts, W_ARCHIWUM, domena))
                 db.commit()
             elif proba is not None:
                 proba.add(sha)
@@ -2616,10 +2630,10 @@ def main(argv):
         h = meta(db, "zalaczniki_historia")
         if h:
             print(f"historia: {h}")
-        jest = db.execute("SELECT COUNT(*) FROM zalaczniki WHERE plik = 'w-paperless'").fetchone()[0]
+        jest = db.execute("SELECT COUNT(*) FROM zalaczniki WHERE plik = ?", (W_ARCHIWUM,)).fetchone()[0]
         print(f"już w archiwum dokumentów (pominięte): {jest}, sumy z archiwum: {len(zalaczniki_znane())}")
         for r in db.execute("""SELECT domena, COUNT(*) AS n, MAX(ts) AS ostatni FROM zalaczniki
-                               WHERE plik != 'w-paperless' GROUP BY domena ORDER BY n DESC"""):
+                               WHERE plik != ? GROUP BY domena ORDER BY n DESC""", (W_ARCHIWUM,)):
             print(f"{r['n']:5}  {r['domena']}  ostatni {datetime.date.fromtimestamp(r['ostatni'])}")
         return 0
     if cmd == "przeglad":

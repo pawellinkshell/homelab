@@ -18,10 +18,12 @@ import sys
 import tempfile
 from unittest import mock
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "domains", "_spiecie", "pytania"))   # claude_koszty.py (HOM-2185)
+sys.path.insert(0, HERE)
 import serwer  # noqa: E402
 
-PLIK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "zestaw.json")
+PLIK = os.path.join(HERE, "zestaw.json")
 CEL = {"type": "object", "properties": {
     "name": {"type": "string", "description": "Name of the device or entity"},
     "area": {"type": "string", "description": "Name of the area"},

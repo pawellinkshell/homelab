@@ -2,9 +2,9 @@
 type: Guide
 description: Engine part tokens - subscription usage and limits of agent work (limit guards, supervisor pace, budget per issue, cost per task); routed to the older cards and standard token-economy.
 domain: agent-factory
-code_refs: [.ai/platform/engine/tokens/kod/**]
+code_refs: [.ai/platform/engine/tokens/kod/**, .ai/platform/engine/tokens/skills/**, .ai/platform/engine/tokens/module.yaml]
 docs: [.ai/platform/standards/model-routing/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-22T20:24:21Z}
+generated: {by: claude-code/homelab, at: 2027-01-02T02:07:06Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: tokens (usage and limits)
@@ -21,6 +21,7 @@ Part of [engine](../card.md). Rules stay in standards [token-economy](../../stan
 - Cost per task and per handoff session: `task-cost` and `handoff-cost`, counting Orca runs. [cards task-cost, [orca](../../../okf/orca.md)]
 - Token measurements run by hand: `kod/baseline.py` (baseline per workflow and model) and `kod/aag_bench/` (command grammar benchmark). [kod/README.md]
 - pve-op component `tokens` (`kod/`): `claude-usage` (limits and tokens, :8770 for Homepage), `claude-usage-http`, `session-cost`, `task-cost` with `pricing.yaml` (the only price list, HOM-2009); `ssh pve-op deploy tokens` (HOM-1781, split from `deploy/claude-usage`); `pojemnosc` and `handoff-cost` run from a checkout, not from the manifest. [kod/README.md]
+- Offer `claude-koszty` ([module.yaml](module.yaml)): `kod/claude_koszty.py`, the only writer of `claude-koszty.jsonl`; paperless, poczta and pytania get it as a wiring file, no copies (HOM-630, HOM-2185). How to change it: [cost-log](skills/cost-log/SKILL.md).
 
 ## Do
 - Pin the model on every session and step; keep sessions short and hand off near ~150k tokens. [standards token-economy, model-routing]
