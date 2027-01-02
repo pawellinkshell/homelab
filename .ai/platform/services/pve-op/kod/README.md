@@ -309,7 +309,7 @@ Lista plików jest w kodzie `pve-op` (`GATE_FILES`), nie w `policy.toml` ani w m
 Kolejne kroki `deploy`:
 
 1. Pobiera `main` i porównuje pliki. Bez różnic kończy pracę, bez restartu.
-2. Sprawdza składnię i uruchamia testy bramki z `main` (`test_claude_gate.py`, `test_pve_gate.py`) bez uprawnień roota. Błąd: nic nie jest instalowane.
+2. Sprawdza składnię i uruchamia testy bramki z `main` (`test_claude_gate.py`, `test_pve_gate.py`) w katalogu tymczasowym z własnym stanem, jak `self-update`. Błąd: nic nie jest instalowane.
 3. Zapisuje kopię zmienianych plików w `/var/lib/pve-op/backup/claude-gate/<czas>-<commit>/`, podmienia je i restartuje usługę.
 4. Sprawdza, czy usługa odpowiada. Potem uruchamia na chwilę drugi egzemplarz zainstalowanej bramki, na lokalnym porcie i z osobnym stanem, i pyta go o `sudo reboot`. Odpowiedzią ma być odmowa: raz z powodu wyłączonego przełącznika, raz z powodu twardej reguły przy włączonym. Bramka tylko ocenia, więc polecenie nigdy się nie wykona.
 5. Przy każdym błędzie po podmianie przywraca poprzednie pliki, restartuje usługę i kończy się błędem z powodem i ścieżką kopii.
