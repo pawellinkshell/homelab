@@ -29,7 +29,7 @@ x-langfuse-env: &langfuse-env
 
 services:
   langfuse-worker:
-    image: langfuse/langfuse-worker:4.103.0@sha256:ad37a71beb6fe7b867cc409a1e490102c4eba99feaa4f4685c5e4d033510d9ef
+    image: langfuse/langfuse-worker:4.107.0@sha256:467b96c616678026c4a73021a60f653fe04eba3d9e0f1ab4bac3cbd645f63818
     container_name: langfuse-worker
     restart: unless-stopped
     mem_limit: 768m
@@ -45,7 +45,7 @@ services:
     security_opt: [no-new-privileges:true]
 
   langfuse-web:
-    image: langfuse/langfuse:4.103.0@sha256:6c0d8888d9af9477e1bb949de02ccc1ff434f7e494625ce28fb1bf7f99bb59d2
+    image: langfuse/langfuse:4.107.0@sha256:81af1b0608ef598ed221f9c01497ce15b1b8b61e11f8ad9a36af688552f5da80
     container_name: langfuse-web
     restart: unless-stopped
     mem_limit: 1g  # HOM-519: przy 768m sterta Node kończyła się już przy starcie (pętla restartów)
@@ -82,7 +82,7 @@ services:
       start_period: 5s
 
   minio:
-    image: cgr.dev/chainguard/minio:latest@sha256:c993248207127cc1e7d551822093bfc1c23b11b23fa27dea9b97544de95571b7
+    image: cgr.dev/chainguard/minio:latest@sha256:474964d16792c39330e2c0abbf52ed515c3e4ac0fcdec977705ee1eae4e63e60
     container_name: langfuse-minio
     restart: unless-stopped
     mem_limit: 256m

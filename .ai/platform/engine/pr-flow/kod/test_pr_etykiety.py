@@ -417,7 +417,7 @@ class NeverInstalled(unittest.TestCase):  # HOM-1379
         self.assertEqual(label(e + "tokens/kod/task-cost", *repo), {"wdrożone"})
         self.assertEqual(label(*repo), set())  # nothing to deploy
         for p in ("langfuse/kod/langfuse-czytnik", "orca/kod/codex-requirements.toml", "tokens/kod/new-script",
-                  "ledger/kod/silnik.py"):  # an installed copy, an unlisted file, a listed name in another unit
+                  "tokens/kod/silnik.py"):  # an installed copy, an unlisted file, a listed name in another unit
             self.assertEqual(label(e + "tokens/kod/task-cost", e + p), {"do-wdrożenia"}, p)
 
     def test_the_rest_of_the_checkout_scripts_do_not_hold_the_label(self):  # HOM-2077 A1, A2
@@ -449,6 +449,43 @@ class NeverInstalled(unittest.TestCase):  # HOM-1379
         self.assertTrue((HERE.parents[4] / path).is_file())
         pr = {"state": "MERGED", "headRefOid": SHA, "labels": [{"name": "do-wdrożenia"}]}
         self.assertEqual(pe.desired(pr, [f(path)], [], []).get("wdrozenie", {"do-wdrożenia"}), set())
+
+    def test_tokeny_claude_run_from_the_checkout_leaves_the_label_to_the_drift(self):  # HOM-2262 A1
+        timer = ".ai/infra/compute/claude/kod/ct103-tokeny-claude.timer"  # in the claude manifest
+        vw = ".ai/platform/services/vaultwarden/kod/"
+        self.assertTrue((HERE.parents[4] / (vw + "tokeny-claude")).is_file())
+        pr = {"state": "MERGED", "headRefOid": SHA, "labels": [{"name": "do-wdrożenia"}]}
+        ok = {"components": [{"name": "claude", "state": "ok"}, {"name": "vaultwarden", "state": "ok"}]}
+
+        def label(*paths):
+            return pe.desired(pr, [f(p) for p in paths], [], [], drift=ok).get("wdrozenie", {"do-wdrożenia"})
+        self.assertEqual(label(timer, vw + "tokeny-claude"), {"wdrożone"})
+        self.assertEqual(label(timer, vw + "tokeny-claude", vw + "docker-compose.yml"), {"do-wdrożenia"})
+
+    def test_reconcile_drops_the_label_of_units_with_nothing_installed(self):  # HOM-2216 A1
+        e = ".ai/platform/engine/"
+        repo = [e + x for x in ("checks/kod/check_skills.py", "claude-code/kod/zdalne.json",
+                                "linear/kod/archiwum.py", "linear/kod/porzadek", "triaz/kod/triaz")]
+        for p in repo:
+            self.assertTrue((HERE.parents[4] / p).is_file(), p)
+        self.assertEqual(self.run_fake(["do-wdrożenia"], repo, ["--uzgodnij"]), "#7 -do-wdrożenia")
+
+    def test_units_with_a_hand_installed_part_keep_the_label(self):  # HOM-2216 A1
+        e = ".ai/platform/engine/"
+        pr = {"state": "MERGED", "headRefOid": SHA, "labels": [{"name": "do-wdrożenia"}]}
+        for p in ("claude-code/kod/managed-settings.json", "jev/kod/gate.py",
+                  "langfuse/kod/langfuse-czytnik"):
+            self.assertTrue((HERE.parents[4] / e / p).is_file(), p)
+            got = pe.desired(pr, [f(e + "linear/kod/porzadek"), f(e + p)], [], [])
+            self.assertEqual(got.get("wdrozenie", {"do-wdrożenia"}), {"do-wdrożenia"}, p)
+
+    def test_an_unreadable_record_keeps_the_label(self):  # HOM-2276 A2: one matcher with etap2
+        good = b"policy:\n  none: 'run from main-ro; nothing is installed on a host'\n"
+        for record, want in ((good, True), (b"\xff" + good, False), (good.replace(b"host'", b"host but CT 103'"), False)):
+            with tempfile.TemporaryDirectory() as d:
+                (Path(d) / "x").mkdir()
+                (Path(d) / "x/deploy-exception.yaml").write_bytes(record)
+                self.assertEqual(pe.nothing_installed("x/kod/a", Path(d)), want, record)
 
     def test_hand_copied_file_outside_the_manifest_still_waits(self):  # HOM-2021 A2
         pr = {"state": "MERGED", "headRefOid": SHA, "labels": [{"name": "do-wdrożenia"}]}

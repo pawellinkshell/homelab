@@ -4,7 +4,7 @@ description: Engine part zapora-agentow - PVE egress firewall rules of the agent
 domain: platform
 code_refs: [.ai/platform/engine/zapora-agentow/kod/**]
 docs: [.ai/platform/engine/bramka/kod/README.md, .ai/infra/nodes/network/kod/README.md]
-generated: {by: claude-code/homelab, at: 2027-01-01T02:45:35Z}
+generated: {by: claude-code/homelab, at: 2027-01-02T01:13:00Z}
 stale_after: "2027-03-18"
 ---
 # Engine part: zapora-agentow (egress firewall of the agents)
@@ -18,7 +18,7 @@ Part of [engine](../card.md). The gate behind it is the part [bramka](../bramka/
 - CT 103 only: Paperless `.12:8000` and Immich `.12:2283` are open for the smoke login test of the `agent-e2e` account (stack `logowanie`, owner consent 21.12, HOM-642/HOM-1943); data reads still go through the gate. [`kod/103.fw`; `.ai/platform/services/smoke/kod/zapora.py`]
 
 ## Do
-- New exception: rule in `kod/10x.fw`, the probe in `.ai/platform/services/smoke/kod/zapora.py` and a README row in one PR, then a merge ask. After the merge: `103.fw` from CT 104 with `deploy`, wait 15 s, `zapora.py` in CT 103, any ❌ = `deploy-rollback zapora-agentow`; `104.fw` needs an owner ask with the `put` command.
+- New exception: rule in `kod/10x.fw`, the probe in `.ai/platform/services/smoke/kod/zapora.py` (an app door comes from the unit's `module.yaml`: check kinds `http`, `wyoming`, `smoke.login`, page offers) and a README row in one PR, then a merge ask. After the merge: `103.fw` from CT 104 with `deploy`, wait 15 s, `zapora.py` in CT 103, any ❌ = `deploy-rollback zapora-agentow`; `104.fw` needs an owner ask with the `put` command.
 
 ## Don't
 - Never apply or loosen a rule without the owner's merge: the folder is class C, and renowacja never deploys it (`RECZNE`). [`.ai/platform/engine/pr-flow/kod/klasy.json`]

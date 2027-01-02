@@ -9,14 +9,17 @@ Finds three kinds of findings and reports each new one as one Linear issue:
                        at or before mergedAt (PRs by the Renovate App are exempt: no pr-review;
                        so is a SHA automerge merged as docs-only: ledger `PR_MERGED` with
                        `review_run: docs-only`, HOM-866)
-  (b) niewdrozony      a PR merged more than 24 h ago that still has the label `do-wdrożenia`
+  (b) niewdrozony      a PR merged more than 24 h ago that still has the label `do-wdrożenia`;
+                       one issue per waiting stack with its PRs, none for a PR that an open deploy
+                       task of that stack names (HOM-2272) or that is older than the oldest change
+                       the stack still waits for (HOM-2308)
   (c) sprzeczna-etykieta  a `recenzja:pass|fail` label that disagrees with the latest review
                        verdict for the PR head (registry, else trusted marker; e.g. `recenzja:pass` after a later FAIL), or such a
                        label on a merged PR whose head has no review marker at all
 
 Reads only: GitHub (`gh pr list`, `gh pr view` and one fixed GraphQL query, never a write call), the Orca run registry
-(`rejestr.runs()`, never start/archive) and the factory event ledger (REVIEW_PASS/FAIL and
-PR_MERGED lines). A queued finding is rechecked before its issue is created. Writes only to Linear (`linear create --key`, one issue
+(`rejestr.runs()`, never start/archive), the factory event ledger (REVIEW_PASS/FAIL and
+PR_MERGED lines) and the open deploy tasks in Linear and `pve-op drift json`. A queued finding is rechecked before its issue is created. Writes only to Linear (`linear create --key`, one issue
 per finding key, so a later run never duplicates it) and once per ISO week one summary comment
 (`linear comment --key`, on the issue keyed SUMMARY_KEY, created if missing), plus its own state file. Fixing a finding is a separate task.
 
@@ -25,7 +28,7 @@ Usage:
     .ai/platform/engine/higiena/kod/po_scaleniu.py cykl [--proba]       # report new findings + weekly summary
 Options: --dni N (merged PRs of the last N days for (a)/(c), default 14), --max-nowych N
 (new issues per run, default 10; the rest waits for the next run).
-Exit codes: 0 done (findings or not), 1 a Linear write failed, 2 bad usage, 3 GitHub unreadable.
+Exit codes: 0 done (findings or not), 1 a Linear write failed or Linear or `pve-op` is unreadable, 2 bad usage, 3 GitHub unreadable.
 """
 import argparse
 import datetime as dt
@@ -67,12 +70,18 @@ START = os.environ.get("AUDYT_OD", "2026-12-01T00:00:00Z")
 # same marker as .ai/platform/engine/pr-flow/kod/pr-etykiety (HOM-659): the Orca marker, never the -b second review
 MARKER = re.compile(r"<!-- orca-pr-review run=(\S+) sha=([0-9a-f]+) verdict=(\w+) -->")
 PR_FIELDS = "number,title,url,author,headRefName,headRefOid,mergedAt,labels,comments"
+LABELLED_FIELDS = PR_FIELDS + ",files,changedFiles"   # the files say which stacks wait
 EDITED_QUERY = "query($id: ID!) { node(id: $id) { ... on IssueComment { lastEditedAt } } }"
 KIND_TITLE = {
     "bez-recenzji": "Scalenie bez PASS recenzji",
     "niewdrozony": "Scalony PR nadal z etykietą do-wdrożenia",
     "sprzeczna-etykieta": "Etykieta recenzji sprzeczna z werdyktem",
 }
+STACK_TITLE = "Audyt po scaleniu: wdrożenie stosu %s czeka"   # `covering` must recognise it
+LABEL_TITLE = "Audyt po scaleniu: wdrożenie stosu %s, do sprawdzenia sama etykieta"   # the same
+DEPLOYS_QUERY = """{ issues(first: 50%s, filter: {team: {key: {eq: "HOM"}}, title: {containsIgnoreCase: "wdroż"},
+  state: {type: {nin: ["completed", "canceled", "duplicate"]}}}) { pageInfo { hasNextPage endCursor }
+  nodes { identifier title description comments(first: 100) { nodes { body } } } } }"""
 
 
 # ---------- pure functions (tested) ----------
@@ -174,7 +183,20 @@ def run_passed(run):
                for s in steps if isinstance(s, dict))
 
 
-_AUTOMERGE = []
+_LOADED = {}
+
+
+def pr_flow(name):
+    """A script of pr-flow as a module (no .py suffix)."""
+    if name not in _LOADED:
+        import importlib.machinery
+        import importlib.util
+        loader = importlib.machinery.SourceFileLoader(
+            name.replace("-", "_") + "_regula", str(ROOT / ".ai/platform/engine/pr-flow/kod" / name))
+        mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(mod)
+        _LOADED[name] = mod
+    return _LOADED[name]
 
 
 def report_ok(run):
@@ -182,15 +204,7 @@ def report_ok(run):
     Ledger records carry no report: their verdict was already published by the old engine."""
     if run.get("zrodlo") == "dziennik":
         return True
-    if not _AUTOMERGE:
-        import importlib.machinery
-        import importlib.util
-        loader = importlib.machinery.SourceFileLoader(
-            "automerge_regula", str(ROOT / ".ai/platform/engine/pr-flow/kod/automerge"))
-        mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-        loader.exec_module(mod)
-        _AUTOMERGE.append(mod)
-    return not _AUTOMERGE[0].report_reason(run)
+    return not pr_flow("automerge").report_reason(run)
 
 
 def run_verdict(run):
@@ -273,8 +287,19 @@ def find_unreviewed(merged, runs, docs_only=frozenset()):
     return out
 
 
+def stacks_of(pr):
+    """(stack, its files for which `pve-op drift` proves nothing) for each stack a labelled PR waits
+    for, by the rules that set the label; stack None = unknown (none found, or GitHub cut the file list)."""
+    files = [{"filename": f["path"], "status": "removed" if f.get("changeType") == "DELETED" else ""}
+             for f in pr.get("files") or []]
+    pe = pr_flow("pr-etykiety")
+    stacks = [(s, [row[0]["filename"] for row in pe.stack_files(files) if row[1] == s and pe.drift_blind([row[0]])])
+              for s in sorted(pe.deploy_dirs(files))]
+    return stacks + [(None, [])] * (not stacks or len(files) < pr.get("changedFiles", 0))
+
+
 def find_undeployed(labelled, now):
-    """(b) merged PRs still labelled do-wdrożenia more than 24 h after the merge."""
+    """(b) merged PRs still labelled do-wdrożenia more than 24 h after the merge, one per stack."""
     out = []
     for pr in labelled:
         merged = parse_ts(pr.get("mergedAt"))
@@ -282,10 +307,50 @@ def find_undeployed(labelled, now):
             continue
         hours = (now - merged).total_seconds() / 3600
         if hours > GRACE_H:
-            out.append(finding("niewdrozony", pr, "",
-                               "scalony %s (%d h temu), nadal `%s`"
-                               % (pr["mergedAt"], int(hours), DO_WDROZENIA)))
+            for stack, by_hand in stacks_of(pr):
+                f = finding("niewdrozony", pr, ":" + stack if stack else "",
+                            "%sscalony %s (%d h temu), nadal `%s`"
+                            % ("stos `%s`, " % stack if stack else "", pr["mergedAt"], int(hours), DO_WDROZENIA))
+                out.append(dict(f, stos=stack, reczne=by_hand, scalony=pr["mergedAt"]))
     return out
+
+
+def reported(f, known):
+    """The state entry of a finding already filed, also under its key from before the split by
+    stack (HOM-2272), else None."""
+    return known.get(f["key"]) or (known.get("%s:niewdrozony:%d" % (KEY, f["pr"])) if f.get("stos") else None)
+
+
+def covering(f, deploys):
+    """The open deploy task (or audit issue) of the finding's stack that names its PR, else None."""
+    for i in deploys:
+        text = "\n".join([i["title"], i.get("description") or ""] + [c["body"] for c in i["comments"]["nodes"]])
+        if (re.search(r"\bwdroż(yć|enie)\b", i["title"], re.I)   # not „po wdrożeniu”: a check, not the deploy
+                and re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(f["stos"]), i["title"], re.I)
+                and re.search(r"(#|/pull/)%d\b" % f["pr"], text)):
+            return i["identifier"]
+    return None
+
+
+def stack_issue(prefix, deploys):
+    """The open audit issue with this key prefix, else None: a PR that starts to wait later joins it."""
+    return next((i["identifier"] for i in deploys
+                 if "`agent-key: " + prefix in (i.get("description") or "")), None)
+
+
+def stack_body(stack, group, label_only=False):
+    if label_only:
+        return ("Audyt po scaleniu (HOM-799): według `pve-op drift` stos `%s` jest zgodny z `main`, a te PR-y nadal "
+                "mają etykietę `%s`. Do sprawdzenia została sama etykieta:\n\n%s\n\n"
+                "Przy każdym PR-ze są pliki, dla których `drift` niczego nie dowodzi: nie porównuje ich albo służą do "
+                "budowy obrazu. Gdy taki plik nie trafia na hosta albo jego wersja już tam działa, wystarczy zmienić "
+                "etykietę na `wdrożone`. Audyt tylko wykrywa."
+                % (stack, DO_WDROZENIA, "\n".join("- #%d %s: %s" % (
+                    f["pr"], f["url"], ", ".join("`%s`" % p for p in f["reczne"]) or "brak takich plików")
+                    for f in group)))
+    return ("Audyt po scaleniu (HOM-799): te PR-y są scalone i czekają na wdrożenie stosu `%s`:\n\n%s\n\n"
+            "Audyt tylko wykrywa; wdrożenie to osobny krok."
+            % (stack, "\n".join("- #%d %s (%s)" % (f["pr"], f["url"], f["detail"]) for f in group)))
 
 
 def find_contradicting(prs, runs=()):
@@ -345,7 +410,7 @@ def summary_body(week, findings, created, known):
              % (START[:10], len(current), counts["bez-recenzji"], counts["niewdrozony"],
                 counts["sprzeczna-etykieta"]), ""]
     for f in current:
-        ident = created.get(f["key"]) or known.get(f["key"], {}).get("issue") or "—"
+        ident = created.get(f["key"]) or (reported(f, known) or {}).get("issue") or "—"
         lines.append("- %s #%d: %s (%s)" % (f["kind"], f["pr"], f["detail"], ident))
     if not current:
         lines.append("Brak nowych znalezisk.")
@@ -386,9 +451,41 @@ def fetch(now, days):
     merged = gh_read("pr", "list", "--state", "merged", "--search", "merged:>=%s" % since,
                      "--limit", "300", "--json", PR_FIELDS)
     labelled = gh_read("pr", "list", "--state", "merged", "--label", DO_WDROZENIA,
-                       "--limit", "300", "--json", PR_FIELDS)
+                       "--limit", "300", "--json", LABELLED_FIELDS)
     open_prs = gh_read("pr", "list", "--state", "open", "--limit", "100", "--json", PR_FIELDS)
     return merged, labelled, open_prs
+
+
+def open_deploys():
+    """Open Linear issues whose title speaks of a deploy. RuntimeError when Linear does not answer."""
+    out, after = [], ""
+    while True:
+        r = subprocess.run([sys.executable, LINEAR, "gql", DEPLOYS_QUERY % after], stdin=subprocess.DEVNULL,
+                           capture_output=True, text=True, timeout=60)
+        if r.returncode:
+            raise RuntimeError("linear gql: %s" % r.stderr.strip()[:300])
+        try:
+            page = json.loads(r.stdout)["issues"]
+            out += page["nodes"]
+            more, cursor = page["pageInfo"]["hasNextPage"], page["pageInfo"]["endCursor"]
+        except (ValueError, KeyError, TypeError) as e:
+            raise RuntimeError("linear gql: unexpected answer (%r)" % e)
+        if not more:
+            return out
+        after = ', after: "%s"' % cursor
+
+
+def deployed_stacks():
+    """(stacks that `pve-op drift json` shows as deployed from main, {stack that differs: time of its oldest
+    change not deployed}). RuntimeError when it does not answer."""
+    r = subprocess.run(["ssh", "pve-op", "drift", "json"], stdin=subprocess.DEVNULL,
+                       capture_output=True, text=True, timeout=600)
+    try:   # its exit code says whether anything differs, so only the answer counts
+        rows = json.loads(r.stdout)["components"] + [pr_flow("pr-etykiety").self_update_row()]
+        return ({c["name"] for c in rows if c["state"] == "ok"},
+                {c["name"]: parse_ts(c["oldest"]) for c in rows if c["state"] == "differs" and c.get("oldest")})
+    except (ValueError, KeyError, TypeError) as e:
+        raise RuntimeError("pve-op drift json: unexpected answer (%r) %s" % (e, r.stderr.strip()[:200]))
 
 
 def registry_runs():
@@ -504,38 +601,99 @@ def recheck_pending(pending, findings, known, seen, recheck):
     return ok
 
 
+def holding(findings, done, oldest):
+    """Keys of the findings that hold the label of their PR: its stacks that drift does not show as
+    deployed; when all are, those with a file copied by hand; else the first, so the PR cannot vanish.
+    A stack that differs only by changes newer than the PR has the PR deployed (HOM-2308): it is never
+    reported, and the first is not either, since the deploy of that stack clears the label."""
+    # shortcut: `oldest` has no date for a file that differs only in mode or owner; date it in pve-op if one is missed
+    def newer(f):
+        return not f["reczne"] and f["stos"] in oldest and oldest[f["stos"]] > parse_ts(f["scalony"])
+    prs = {}
+    for f in findings:
+        prs.setdefault(f["pr"], []).append(f)
+    out = set()
+    for rows in prs.values():
+        left = [f for f in rows if not newer(f)]
+        out |= {f["key"] for f in ([f for f in left if f["stos"] not in done] or [f for f in left if f["reczne"]]
+                                   or (rows[:1] if left == rows else []))}
+    return out
+
+
+def stack_jobs(waiting, findings, created):
+    """Linear writes for the PRs that wait for a stack: one issue per stack, or a comment on its open
+    audit issue. A PR named by an open deploy task of the stack is left queued: if that task is closed
+    and the label is still on, the next run reports it (HOM-2272). So is a stack that does
+    not hold the label. `findings`: every stack finding, also those filed before."""
+    deploys, groups = open_deploys(), {}
+    done, oldest = deployed_stacks()
+    hold = holding({f["key"]: f for f in findings + waiting}.values(), done, oldest)
+    for f in waiting:
+        if f["key"] not in hold:
+            continue
+        ident = covering(f, deploys)
+        if ident:
+            created[f["key"]] = ident   # named in the weekly summary
+            print("czeka w %s: #%d, stos %s" % (ident, f["pr"], f["stos"]))
+        else:
+            groups.setdefault(f["stos"], []).append(f)
+    jobs = []
+    for stack, group in sorted(groups.items()):
+        label_only = stack in done   # `holding` lets such a stack through only when no other one waits
+        # own key for each kind: closing a label issue must not hide a PR that waits for the deploy
+        prefix = "%s:%s:%s:" % (KEY, "etykieta" if label_only else "niewdrozony", stack)
+        # the newest PR in the key: the key of a closed issue must not swallow the next PRs
+        key = prefix + str(max(f["pr"] for f in group))
+        ident = stack_issue(prefix, deploys)
+        title = (LABEL_TITLE if label_only else STACK_TITLE) % stack
+        args = ("comment", ident) if ident else ("create", "--title", title, "--project", PROJECT)
+        jobs.append((group, args + ("--key", key), stack_body(stack, group, label_only), ident))
+    return jobs
+
+
 def report(findings, st, now, max_new, proba, seen=None, recheck=None):
-    """New findings → one Linear issue each (key = idempotency); weekly summary once per week.
+    """New findings → one Linear issue each, or per stack (key = idempotency); weekly summary once per week.
     A new finding is saved as pending first and stays pending until its issue is created, so one
     left over by the cap (or a failed create) is not lost when it drops out of the scan window;
     it is filed only while it still holds (`recheck_pending`)."""
     known, created, rc = st.setdefault("znane", {}), {}, 0
     pending = st.setdefault("oczekujace", {})
     for f in findings:
-        if not f["zalegle"] and f["key"] not in known:
+        if not f["zalegle"] and not reported(f, known):
             pending.setdefault(f["key"], f)
     new = recheck_pending(pending, findings, known, seen or {}, recheck)
     if pending and not proba:
         save_state(st)   # pending survives a run that stops before the end
-    for f in new[:max_new]:
-        title = "Audyt po scaleniu: %s (#%d)" % (KIND_TITLE[f["kind"]], f["pr"])
+    jobs = [([f], ("create", "--title", "Audyt po scaleniu: %s (#%d)" % (KIND_TITLE[f["kind"]], f["pr"]),
+                   "--project", PROJECT, "--key", f["key"]), issue_body(f), None) for f in new if not f.get("stos")]
+    waiting = [f for f in new if f.get("stos")]
+    if waiting:
+        try:
+            jobs += stack_jobs(waiting, [f for f in findings if "stos" in f], created)
+        except (RuntimeError, OSError, subprocess.SubprocessError) as e:
+            print("po_scaleniu: %d findings stay queued, Linear or pve-op unreadable: %s" % (len(waiting), e),
+                  file=sys.stderr)
+            rc = 1
+    for group, args, body, ident in jobs[:max_new]:
+        prs = ", ".join("#%d" % f["pr"] for f in group)
         if proba:
-            print("proba: utworzyłbym %s — %s" % (f["key"], title))
+            print("proba: %s — %s" % (" ".join(args), prs))
             continue
         try:
-            ident = linear("create", "--title", title, "--project", PROJECT, "--key", f["key"],
-                           body=issue_body(f))
+            written = linear(*args, body=body)
+            ident = ident or written   # `comment` prints no issue number
         except (RuntimeError, OSError, subprocess.SubprocessError) as e:
             print("po_scaleniu: %s" % e, file=sys.stderr)
             rc = 1
             continue
-        created[f["key"]] = ident
-        known[f["key"]] = {"issue": ident, "kind": f["kind"], "pr": f["pr"],
-                           "od": now.isoformat(timespec="seconds")}
-        pending.pop(f["key"], None)
-        print("nowe: %s %s" % (ident, f["key"]))
-    if len(new) > max_new:
-        print("po_scaleniu: %d more new findings wait for the next run" % (len(new) - max_new))
+        for f in group:
+            created[f["key"]] = ident
+            known[f["key"]] = {"issue": ident, "kind": f["kind"], "pr": f["pr"],
+                               "od": now.isoformat(timespec="seconds")}
+            pending.pop(f["key"], None)
+        print("nowe: %s %s (%s)" % (ident, args[-1], prs))
+    if len(jobs) > max_new:
+        print("po_scaleniu: %d more new findings wait for the next run" % (len(jobs) - max_new))
     week = week_of(now)
     if week not in st.setdefault("tygodnie", []):
         body = summary_body(week, findings, created, known)
@@ -584,7 +742,7 @@ def main(argv=None):
                   % (len(findings), START[:10], sum(f["zalegle"] for f in findings)))
         return 0
     def recheck(number):
-        pr = gh_read("pr", "view", str(number), "--json", PR_FIELDS)
+        pr = gh_read("pr", "view", str(number), "--json", LABELLED_FIELDS)
         return all_findings([pr], [pr], [], runs, now, docs_only)
     # per kind: a PR seen only by label was never checked for a review (HOM-1445)
     seen = {kind: {p["number"] for p in prs} for kind, prs in (
