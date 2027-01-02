@@ -502,6 +502,20 @@ class ClassC(Sandbox):
         rows = self.tick(src, advance=ex.WATCHDOG)
         self.assertEqual((rows[36]["action"], rows[36]["stages"]), ("ESCALATE", ["ci"]))
 
+    def test_hom2315_a_green_read_outranks_the_watchdogs_old_nieznane(self):
+        """The watchdog's `nieznane` of `ci` is newer than the run that ended before it: a read that
+        now says PASS still wins, so a head stuck on a cancelled run goes on by itself."""
+        pr = CiPR(37)
+        pr.add(Stage.CHECKS, State.PASS, T0)
+        pr.runs = [finished_run("cancelled", T0 - 60)]
+        src = FakeSource([pr])
+        self.tick(src)
+        self.assertEqual(self.tick(src, advance=ex.WATCHDOG)[37]["action"], "ESCALATE")
+        pr.runs = [finished_run("success", T0 - 60)]
+        rows = self.tick(src)
+        self.assertEqual(rows[37]["statuses"]["ci"], "PASS")
+        self.assertEqual((rows[37]["action"], rows[37]["stages"]), ("START", ["recenzja_claude"]))
+
     def test_hom833_a_late_listed_run_never_wakes_the_watchdog(self):
         """A run listed only after the START key of `ci`, finished before it, answers that start:
         30 min later no `nieznane` is stored and the head stays on its review."""

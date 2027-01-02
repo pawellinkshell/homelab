@@ -222,7 +222,7 @@ def ci_facts(sha, workflow_runs, steps=None, pr=None, branch=None, judge=None,
     run ids, or when a read fails or its data is incomplete, the FAIL stands. A newer run that skipped a step an older run
     ran (the `edited` run of pr-checks.yml checks only the PR description) clears only a red form
     step, and only when `rejudge(step)` (automerge.forma_now, HOM-830) passes it on the PR as it
-    is now."""
+    is now. A cancelled run next to green ones only is UNKNOWN unless `outrun` (HOM-2315)."""
     runs = [r for r in workflow_runs if str(r.get("path")).startswith(CI_WORKFLOW)]
     if not runs:
         return [], False
@@ -240,6 +240,9 @@ def ci_facts(sha, workflow_runs, steps=None, pr=None, branch=None, judge=None,
         return [], True
     elif all(c in CI_GREEN for c in conclusions):
         state = State.PASS
+    elif steps is not None and outrun(done, steps, pr, branch, judge, sha):
+        return [Result(sha, Stage.CI, State.PASS, at, detail="anulowany przebieg bez własnego wyniku: "
+                       "nowsze zielone powtórzyły jego kroki")], False
     else:  # cancelled, timed_out, startup_failure, stale, action_required, new ones
         state = State.UNKNOWN
     return [Result(sha, Stage.CI, state, at, detail=",".join(sorted(set(map(str, conclusions)))))], False
@@ -299,6 +302,53 @@ def last_full(older):
     return None
 
 
+def own_runs(done, pr, branch):
+    """The finished runs by id (creation order) when each has an id, an attempt and a start and
+    belongs to this PR alone: `pull_requests` is exactly [`pr`] and `head_branch` its head branch;
+    else None."""
+    if not isinstance(pr, int) or not branch or any(not r.get("id") for r in done):
+        return None
+    if any(r.get("pull_requests") != [pr] or r.get("head_branch") != branch for r in done):
+        return None
+    if any(_attempt(r) is None or not epoch(r.get("run_started_at")) for r in done):
+        return None
+    return sorted(done, key=lambda r: int(r["id"]))
+
+
+def outrun(done, steps, pr, branch, judge, sha):
+    """HOM-2315: True when the cancelled runs of a head say nothing its green runs do not answer:
+    - every run is this PR's own (`own_runs`), in its first attempt, green or cancelled, and the
+      newest one is `success`;
+    - at least one full run (CHECKOUT_STEP ran) is `success`: `edited` runs alone check no code;
+    - every step a cancelled run started ended `success` in a newer green run. A job without steps
+      never started only when no runner took it (`runner_id` 0), else the read is incomplete;
+    - `judge` (automerge.ci_reasons) finds nothing either.
+    Anything else, also a failed read, is False: the head stays `nieznane`."""
+    ordered = own_runs(done, pr, branch)
+    if ordered is None or judge is None or any(_attempt(r) != 1 for r in ordered):
+        return False
+    if ordered[-1].get("conclusion") != "success" \
+            or any(r.get("conclusion") not in CI_GREEN + (UNFINISHED,) for r in ordered):
+        return False
+    try:
+        open_steps, full, gate = set(), False, []
+        for r in ordered:
+            jobs = steps(int(r["id"]), 1)
+            rows = step_rows(jobs)
+            if not jobs or rows is None or any(not j["steps"] and j.get("runner_id") != 0 for j in jobs):
+                return False
+            gate.append(_gate_run(sha, r, jobs))
+            if r["conclusion"] == UNFINISHED:
+                open_steps |= {k for k, c in rows.items() if c != "skipped"}
+                continue
+            open_steps -= {k for k, c in rows.items() if c == "success"}
+            full = full or (r["conclusion"] == "success"
+                            and [c for (_, step), c in rows.items() if step == CHECKOUT_STEP] == ["success"])
+        return full and not open_steps and not judge(gate, sha)
+    except Exception:  # noqa: BLE001 - unread jobs or no answer of the merge gate: not proven
+        return False
+
+
 def superseded(done, steps, pr, branch=None, judge=None, sha=None, rejudge=None):
     """(State, detail) when the newest finished run repeated everything the older runs of the head
     ran, else None (the FAIL stands). HOM-829, after the second review of #838 and #839:
@@ -326,13 +376,9 @@ def superseded(done, steps, pr, branch=None, judge=None, sha=None, rejudge=None)
     - a PASS stands only when `judge` (automerge.ci_reasons, loaded from the checkout, on the jobs
       of each run's latest attempt) finds nothing either: merge-guard is never looser than the
       merge gate. A gap both share is out of scope here (no change to automerge)."""
-    if not isinstance(pr, int) or not branch or judge is None or any(not r.get("id") for r in done):
+    ordered = own_runs(done, pr, branch)
+    if ordered is None or judge is None:
         return None
-    if any(r.get("pull_requests") != [pr] or r.get("head_branch") != branch for r in done):
-        return None
-    if any(_attempt(r) is None or not epoch(r.get("run_started_at")) for r in done):
-        return None
-    ordered = sorted(done, key=lambda r: int(r["id"]))
     newest = ordered[-1]
     if newest.get("conclusion") != "success" or _attempt(newest) != 1:
         return None
@@ -777,9 +823,9 @@ class Source:
 
     def run_steps(self, run_id, attempt):
         """The jobs of one attempt of a workflow run with their steps (GET), for ci_facts
-        (HOM-829)."""
+        (HOM-829); `runner_id` 0 = no runner took the job (HOM-2315)."""
         return self.github.get("actions/runs/%d/attempts/%d/jobs?per_page=100" % (run_id, attempt),
-                               ".jobs[] | {name, steps: [.steps[]? | {name, conclusion, started_at}]}"
+                               ".jobs[] | {name, runner_id, steps: [.steps[]? | {name, conclusion, started_at}]}"
                                " | tojson")
 
     def conflict(self, number):
