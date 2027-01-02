@@ -3,7 +3,7 @@ type: Module
 description: Module poczta - read-only local archive of private mailboxes (mbsync, odsiew triage with Jev, webmail Dovecot + Roundcube, manual source cleanup, Tailscale) in CT 101, context mail of papers-and-money.
 code_refs: [.ai/modules/poczta/kod/**]
 docs: [.ai/modules/poczta/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-29T18:23:06Z}
+generated: {by: claude-code/homelab, at: 2026-12-31T18:01:39Z}
 stale_after: "2027-03-04"
 ---
 # Module: poczta
@@ -23,7 +23,7 @@ Tier 2 module of domain [papers-and-money](okf:domains/papers-and-money) (contex
 - Backup: `/opt/poczta` (state, `odsiew.db`, webmail DB) on the CT 101 disk (nightly vzdump `all=1`); `/mnt/crucial/poczta` nightly to PBS `host/mail-auto` (keep 14 daily, 8 weekly, 12 monthly) and in the offsite copy; Dovecot indexes `/mnt/crucial/poczta-indeks` on purpose not (they rebuild). Standard: [backup](okf:platform/standards/backup). [`module.yaml` `backup`; `.ai/platform/services/nightly-backup/kod/moduly.json`; `.ai/platform/services/nightly-backup/kod/immich-pbs-backup` `copy`]
 - Published summary (HOM-1995): every 60 s `poczta` replaces `/opt/pub/poczta/summary.json` (temp file and rename; its only mount under `/opt/pub`) with the state, last success and message count of each account, plus the triage state, label counts of today and report state from `odsiew.json`. `generated_at` is the oldest last success of the used accounts (none when an account has no state file), `error` names the failed accounts; a dead `odsiew` is only a row text. No address, sender, subject or stored error text goes in. The tile „Stan modułów” draws it; the state files stay private to this module. [`.ai/modules/poczta/kod/poczta.py` `summary`; `module.yaml` `publish`, `tile`]
 - Monitoring: Gatus „Poczta (webmail)” (`:8110`); smoke `poczta` (webmail, IMAP); Homepage tiles in [generated.md](@/generated.md). [Gatus config of the start panel; `.ai/platform/services/smoke/kod/smoke.py:484-511`]
-- Updates: Renovate (Dockerfile base Python 3.13.x, `ARG CLAUDE_CODE_VERSION`, pinned webmail images) + WUD (not the local image); renowacja deploys a Renovate `docker-compose.yml` change (`AUTO`); a Renovate Dockerfile change is not deployed by renowacja (PR comment + agent issue, HOM-1524): the agent runs `app-deploy`, which builds the local image (HOM-1349); see [DEPLOY.md](@/deploy/DEPLOY.md). [`renovate.json`; `.ai/platform/services/smoke/kod/renowacja.py` `tryb`, `batch_tail`; `.ai/modules/poczta/kod/manifest.json`]
+- Updates: Renovate (Dockerfile base Python 3.13.x, `ARG CLAUDE_CODE_VERSION`, pinned webmail images) + WUD (not the local image); renowacja deploys a Renovate `docker-compose.yml` change (`AUTO`); a Renovate Dockerfile change is not deployed by renowacja (PR comment + agent issue, HOM-1524): the agent runs `wdroz.py poczta` (dump, local image build); see [DEPLOY.md](@/deploy/DEPLOY.md). [`renovate.json`; `.ai/platform/services/smoke/kod/renowacja.py` `tryb`, `batch_tail`; `.ai/modules/poczta/kod/manifest.json`]
 
 ## Procedures
 Loaded by path, one unit of work each (not Claude Code skills):

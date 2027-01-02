@@ -62,7 +62,7 @@ Po scaleniu zmiany z repo wdraża pipeline (HOM-130); ręcznie:
 
 ```bash
 ssh pve-op app-diff jellyfin            # co się zmieni
-ssh pve-op app-deploy jellyfin          # docker-compose.yml i ts-config/serve.json (manifest.json)
+python3 .ai/platform/services/smoke/kod/wdroz.py jellyfin   # docker-compose.yml i ts-config/serve.json (manifest.json); przy nowym obrazie najpierw zrzut bazy, którego samo app-deploy nie robi
 ```
 
 Pierwsza instalacja (jednorazowo, w CT 101):

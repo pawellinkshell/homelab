@@ -1,0 +1,6 @@
+# /etc/gitconfig of CT 104 (HOM-790), installed by homelab-repo-sync: every clone of this repo, a new
+# one too, gets the commit-msg hook. Other repos keep their own hooks.
+[includeIf "hasconfig:remote.*.url:https://github.com/pawellinkshell/homelab"]
+	path = homelab-git/config
+[includeIf "hasconfig:remote.*.url:https://github.com/pawellinkshell/homelab.git"]
+	path = homelab-git/config

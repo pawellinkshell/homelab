@@ -4,7 +4,7 @@ description: Engine part checks - the repo checks `run_checks.py` runs per the v
 domain: agent-factory
 code_refs: [.ai/platform/engine/checks/kod/**]
 docs: [.ai/platform/engine/pr-flow/kod/README.md]
-generated: {by: claude-code/homelab, at: 2027-01-02T01:41:29Z}
+generated: {by: claude-code/homelab, at: 2027-01-02T09:21:45Z}
 stale_after: "2027-03-20"
 ---
 # Engine part: checks (repo checks)
@@ -21,7 +21,7 @@ Part of [engine](../card.md). Detail stays in card [verifiability](../../../okf/
 - `kod/public_text.py` (HOM-2029) finds amounts, bank accounts (mod 97) and contract numbers in text bound for the public GitHub; it returns kind and line, never the match. PR writers refuse; `pr-review`, merge-guard and `renowacja.py` post a notice and keep the header and markers. `services/smoke/kod/public_text.py` is a byte copy. [`kod/public_text.py`; kod/README.md]
 - `kod/check_secrets.py` (type `any`): the registry of secret paths and, since HOM-691, secret values in added lines and `*.example` files, with rules from the merge base; detail in card [secrets](../../../okf/secrets.md). [`kod/check_secrets.py`]
 - `kod/check_okf.py` reads which domain a module belongs to only from `modules:` in `.ai/domains/<d>/wiring.yaml`: a domain without that file, a module in no list or in two, and a module naming its domain all fail (HOM-2008). [`kod/check_okf.py` `domain_modules`, `validate_tiers`]
-- Nothing is installed: callers run the files from a checkout. The hook is off until the owner sets `core.hooksPath` in a clone. [kod/README.md]
+- Nothing is installed: callers run the files from a checkout. The hook is off in a clone until `core.hooksPath` is set; in CT 104 `homelab-repo-sync` turns it on for every homelab clone (HOM-790), elsewhere the owner does. [kod/README.md]
 
 ## Do
 - A new check gets its oracle in the matrix and a `test_*.py` next to it.
