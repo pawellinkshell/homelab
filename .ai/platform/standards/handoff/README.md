@@ -261,7 +261,7 @@ Sesji, która utknęła albo poszła złą drogą, nie naprawiamy ([HOM-396](htt
 - **Punkty powtórki:** `limit-guard.py progress <etap> --issue HOM-xx` zapisuje `execution.stage.reached` (etap, SHA, gałąź). Można więc wrócić np. do planu.
 - `handoff` dopisuje ostatni dobry stan do bloku stanu zadania i każe zacząć od tego SHA.
 - `handoff --od <punkt> "poprawiona instrukcja"` powtarza zadanie od wybranego zdarzenia. Nowa sesja przywraca pliki gałęzi do SHA punktu jednym nowym commitem (`git restore --source=<sha>`), bez `reset` i bez force-push, więc PR zostaje otwarty. `RUN_STARTED` ma wtedy przyczynę = ten punkt i `data.od`.
-- Nadzorca przy sesji `stalled` robi to sam: zatrzymuje ją i woła `handoff-par --od dobry` (ta sama domena, model według domeny). Gdy dobrego stanu jeszcze nie ma, robi zwykły handoff. Najwyżej 2 wznowienia jednego zadania na dobę, potem sesję ocenia model.
+- Nadzorca przy sesji `stalled` robi to sam: zatrzymuje ją i woła `handoff-par --od dobry` (ta sama domena, model według domeny). Gdy dobrego stanu jeszcze nie ma, robi zwykły handoff. Najwyżej 2 wznowienia jednego zadania na dobę, potem sesję ocenia model. Sesji `ci` i `conflict` zadania, którego otwarty PR ma etykietę `hold`, nie wznawia, tylko ją zatrzymuje ([HOM-2232](https://linear.app/pawel-linkshell-homelab/issue/HOM-2232)).
 
 ```bash
 ~/homelab/.ai/platform/engine/ledger/kod/zdarzenie punkt HOM-396                     # ostatni dobry stan
