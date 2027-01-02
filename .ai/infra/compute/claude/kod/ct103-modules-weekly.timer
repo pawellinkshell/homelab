@@ -2,8 +2,9 @@
 Description=Weekly module jobs Monday 06:40: every .ai/modules/*/kod/ct103-weekly (HOM-2006)
 
 [Timer]
-OnCalendar=Mon *-*-* 06:40:00
-Persistent=true
+# Inert until its job gets a new timer name (HOM-2273): a past date never fires.
+OnCalendar=2000-01-01 00:00:00
+Persistent=false
 Unit=ct103-zadanie@modules-weekly.service
 
 [Install]

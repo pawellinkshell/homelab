@@ -7,7 +7,7 @@ description: Compute unit CT 103 `claude` on node lenovo (192.168.51.15) - conta
 domain: agent-factory
 code_refs: [.ai/platform/engine/claude-code/kod/README.md, .ai/infra/compute/claude/kod/**]
 docs: [.ai/infra/nodes/lenovo/kod/README.md, .ai/infra/nodes/network/kod/README.md, .ai/platform/standards/updates/kod/README.md, .ai/infra/README.md, .ai/platform/engine/claude-code/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-31T11:45:47Z}
+generated: {by: claude-code/homelab, at: 2027-01-02T01:45:00Z}
 stale_after: "2027-03-04"
 ---
 # Compute `claude`: CT 103
@@ -21,6 +21,7 @@ Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenov
 - Agent user `claude` without sudo; permission rules in root-owned `/etc/claude-code/managed-settings.json`. Keys to other guests and hosts accept logins only from `192.168.51.15`. [`.ai/infra/nodes/lenovo/kod/README.md` CT 103 tables]
 - Load: `zasoby.json` every 5 min (load, PSI, swap) feeds a dashboard tile, a Gatus alert and the cap on parallel agent sessions. [`.ai/infra/nodes/lenovo/kod/README.md` „Zużycie Claude”]
 - Updates: unattended-upgrades security; before a host change a `pct snapshot`, kept 7 days. Backup: CT disk in nightly vzdump (`all=1`). [`.ai/platform/standards/updates/kod/README.md`; `.ai/infra/nodes/lenovo/kod/README.md` „Kopie zapasowe”]
+- Transition (HOM-2273): timers `ct103-langfuse`, `ct103-metryki`, `ct103-modules-weekly` and `wiedza-budowa` hold a past date, so they stay active but start nothing; timers with new names take their jobs over in the same deploy window (HOM-2169). [kod/README.md]
 - Scheduled jobs of user `claude` (`ct103-zadanie@<job>`, its `ct103-*.timer` files, the failure alarm) and `wiedza-budowa` are pve-op component `claude`, code in `kod/`; job `modules-weekly` (Monday 06:40) runs every `.ai/modules/*/kod/ct103-weekly`, owned by its module (HOM-2006); job `tokeny-claude` (:14/:44) carries the Claude tokens of the CT 101 services from the vault, card [secrets](../../../okf/secrets.md) (HOM-1964); job `linear-token` (Monday 06:20) renews the token of the Linear app, a no-op until the app files exist (HOM-623); job `linear` (every 6 h at :15) archives closed Linear issues, card [linear](../../../platform/engine/linear/card.md) (HOM-2192) (HOM-1781; `wiedza-budowa` lives here because `modules/wiedza/kod/manifest.json` is the CT 101 stack manifest). `node-update` (Node, `okf`, `gh`; pins in its head) runs from a checkout through `ct103-node-update.timer`; it is not in the manifest. [kod/README.md]
 - `ct103-zadanie@macierz-stan` has drop-in `ct103-zadanie-macierz-stan.conf` (HOM-626): read-only GitHub token `github-odczyt.env`, `~/.config/gh` hidden; `ct103-zadanie@linear` has the same in `ct103-zadanie-linear.conf` (HOM-2192). `ct103-zadanie@higiena` has `ct103-zadanie-higiena.conf` (HOM-1960): same hiding, token `github-etykiety.env` (PR write for labels, no Contents). Without its token file the unit does not start. The other jobs keep the write token (`owner-inbox`). [kod/README.md]
 - `ct103-owner-digest.timer` (08:00 and 18:00 local, `Persistent`) runs `owner-inbox digest` (HOM-2088), card [owner-inbox](../../../okf/owner-inbox.md). [kod/README.md]
