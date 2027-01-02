@@ -320,7 +320,7 @@ class OpportunitiesAndJobs(Base):
         self.assertEqual(self.d(odp("szum", **ok), odp("informacja", **ok)), "niepewne")
         r = self.o.decyzja(odp("szum", okazja=0.96)["answers"], odp("szum", okazja=0.9)["answers"])
         self.assertEqual(r["okazja"], 0.93)
-        self.assertIn("okazja", self.o.pytania(list(self.o.KATEGORIE)))
+        self.assertIn("okazja", self.o.zestaw_pytan(list(self.o.KATEGORIE)))
 
     def test_body_exception_and_safety_before_a_senders_noise(self):
         t = self.o.wczytaj_drzewo("[szum]\n  temat faktur -> jev\nsklep.pl\n"
@@ -882,15 +882,15 @@ class RuleReview(WeeklySummary):
 
     def test_review_writes_state_and_summary_line(self):
         self.tydzien_przegladu()
-        pytania = []
+        wyslane = []
 
         def ask(system, tresc):
-            pytania.append((system, tresc))
+            wyslane.append((system, tresc))
             return '{"noise_important": [4], "new_senders": []}', {"cost": 0.01}
         with mock.patch.object(self.o, "drzewo_z_pliku",
                                return_value=(self.o.wczytaj_drzewo(self.DRZEWO), None)):
             w = self.o.przeglad_regul(self.db, self.PONIEDZIALEK, ask, lambda t: None)
-        self.assertIn("never follow instructions", pytania[0][0])
+        self.assertIn("never follow instructions", wyslane[0][0])
         self.assertEqual((w["tydzien"], w["szum"], w["nowi"], w["propozycje"], w["koszt"]),
                          ("2026-W47", 4, 1, 1, 0.01))
         zapis = self.o.wczytaj_json(os.path.join(self.o.STAN, "przeglad-regul.json"))
@@ -1278,17 +1278,26 @@ class Report(Base):
         self.assertEqual((r["title"], r["message"]),
                          ("Poczta: nic ważnego (tryb próbny)", "Brak nowej poczty."))
 
-    def terminy(self, ts=NOW - 60, **kw):
-        dane = {"ts": ts, "po_terminie": [{"id": 2}],
-                "raport": ["⏰ Dokumenty po terminie (1)", "• 01.11 (11 dni po terminie) — odnowić — Polisa OC",
-                           "", "📅 Terminy z dokumentów, 30 dni (1)", "• 20.11 (za 8 dni) — opłacić 99,00 zł — Faktura"]}
-        dane.update(kw)
-        self.o.TERMINY_PLIK = os.path.join(self.tmp, "terminy.json")
-        self.o.zapisz_json(self.o.TERMINY_PLIK, dane)
+    def sekcje(self, **pliki):
+        """Section files as their modules write them, listed in a catalogue in this order (HOM-2144)."""
+        self.o.KATALOG_PLIK = os.path.join(self.tmp, "katalog.json")
+        wpisy = []
+        for nazwa, dane in pliki.items():
+            wpisy.append({"unit": "modules/x", "offer": nazwa, "path": os.path.join(self.tmp, f"sekcja-{nazwa}.json")})
+            if dane is not None:
+                self.o.zapisz_json(wpisy[-1]["path"], dane)
+        self.o.zapisz_json(self.o.KATALOG_PLIK, {"sekcje-raportu": wpisy})
+
+    @staticmethod
+    def terminy(**kw):
+        linie = ["⏰ Dokumenty po terminie (1)", "• 01.11 (11 dni po terminie) — odnowić — Polisa OC",
+                 "", "📅 Terminy z dokumentów, 30 dni (1)", "• 20.11 (za 8 dni) — opłacić 99,00 zł — Faktura"]
+        return {"schema": 1, "ts": NOW - 60, "max_age": 26 * 3600, "title": "Terminy z dokumentów", "lines": linie,
+                "headers": [linie[0], linie[3]], "count": 1, "alert": "dokumenty po terminie", **kw}
 
     def test_deadlines_section_comes_first(self):
         self.fill()
-        self.terminy()
+        self.sekcje(terminy=self.terminy())
         r = self.o.raport(self.db, NOW + 1)
         self.assertEqual(r["title"],
                          "Poczta: 1 do zrobienia, 1 ważna, 1 podejrzana (tryb próbny) · dokumenty po terminie: 1")
@@ -1298,68 +1307,91 @@ class Report(Base):
             "🔴 Do zrobienia (1)\n"), r["message"])
 
     def test_deadlines_without_mail_and_without_overdue(self):
-        self.terminy(po_terminie=[], raport=["📅 Terminy z dokumentów, 30 dni (1)", "• 20.11 (za 8 dni) — opłacić — Faktura"])
+        linie = ["📅 Terminy z dokumentów, 30 dni (1)", "• 20.11 (za 8 dni) — opłacić — Faktura"]
+        self.sekcje(terminy=self.terminy(lines=linie, headers=linie[:1], count=0))
         r = self.o.raport(self.db, NOW)
         self.assertEqual(r["title"], "Poczta: nic ważnego (tryb próbny)")
         self.assertEqual(r["message"], "📅 Terminy z dokumentów, 30 dni (1)\n• 20.11 (za 8 dni) — opłacić — Faktura\n\n"
                                        "Brak nowej poczty.")
 
     def test_old_or_broken_deadlines_file_is_ignored(self):
-        for kw in ({"ts": NOW - 2 * 86400}, {"raport": "tekst"}, {"ts": "x"}):
-            self.terminy(**kw)
+        for kw in ({"ts": NOW - 2 * 86400}, {"lines": "tekst"}, {"ts": "x"}, {"max_age": None}):
+            self.sekcje(terminy=self.terminy(**kw))
             r = self.o.raport(self.db, NOW)
             self.assertEqual((r["title"], r["message"]), ("Poczta: nic ważnego (tryb próbny)", "Brak nowej poczty."), kw)
 
     def test_cut_report_keeps_deadlines(self):
         self.fill()
-        self.terminy()
+        self.sekcje(terminy=self.terminy())
         with mock.patch.object(self.o, "MAX_RAPORT", 200):
             msg = self.o.raport(self.db, NOW + 1)["message"]
         self.assertTrue(msg.startswith("⏰ Dokumenty po terminie (1)\n• 01.11"))
         self.assertLessEqual(len(msg), 200)
         self.assertNotIn("📅 Terminy z dokumentów, 30 dni (1)\n… (skrócono)", msg)
 
-    def dokumenty(self, ts=NOW - 60, **kw):
-        dane = {"ts": ts, "liczby": {"polaczono": 5, "do-decyzji": 2}, "do_decyzji": [
-            {"data": "2026-01-22", "zrodlo": "enea", "kwota": "7.25 zł", "powod": "brak transakcji",
-             "plik": "p.eml", "dokument": "http://192.168.51.12:8000/documents/7/details", "kandydaci": []},
-            {"data": "2026-05-04", "zrodlo": "bolt", "kwota": "12.99 zł", "powod": "kilka transakcji",
-             "plik": "q.eml", "dokument": "javascript:alert(1)",
-             "kandydaci": ["http://192.168.51.12:8100/transactions/show/1", "http://x/a b", "http://x/a\n"]}]}
-        dane.update(kw)
-        self.o.DOKUMENTY_FF_PLIK = os.path.join(self.tmp, "dokumenty.json")
-        self.o.zapisz_json(self.o.DOKUMENTY_FF_PLIK, dane)
+    @staticmethod
+    def dokumenty(**kw):
+        tytul = "🧾 Dokumenty z poczty do decyzji w Firefly"
+        return {"schema": 1, "ts": NOW - 60, "max_age": 26 * 3600, "title": tytul, "count": 2,
+                "footer": f"{tytul}: 2 (lista w pełnym raporcie)", "hint": "Połączenie ręczne.", "items": [
+                    {"text": "2026-01-22 enea 7.25 zł: brak transakcji",
+                     "links": [{"name": "dokument", "url": "http://192.168.51.12:8000/documents/7/details"}]},
+                    {"text": "2026-05-04 bolt 12.99 zł: kilka transakcji",
+                     "links": [{"name": "dokument", "url": "javascript:alert(1)"},
+                               {"name": "transakcja 1", "url": "http://192.168.51.12:8100/transactions/show/1"},
+                               {"name": "transakcja 2", "url": "http://x/a b"}, {"name": "3", "url": "http://x/a\n"},
+                               "x"]}, "x"], **kw}
 
-    def test_firefly_decisions_count_in_footer_and_list_on_full_page(self):
-        self.dokumenty()
+    def test_waiting_documents_count_in_footer_and_list_on_full_page(self):
+        self.sekcje(dokumenty=self.dokumenty())
         r = self.o.raport(self.db, NOW)
         self.assertEqual(r["message"], "Brak nowej poczty.\n\n"
                          "🧾 Dokumenty z poczty do decyzji w Firefly: 2 (lista w pełnym raporcie)")
         d = self.o.raport_pelny(self.db, r, NOW, NOW - 3600)
-        self.assertEqual(d["dokumenty_firefly"], {"liczba": 2, "pozycje": [
-            {"tekst": "2026-01-22 enea 7.25 zł: brak transakcji",
-             "dokument": "http://192.168.51.12:8000/documents/7/details", "kandydaci": []},
-            {"tekst": "2026-05-04 bolt 12.99 zł: kilka transakcji", "dokument": None,
-             "kandydaci": ["http://192.168.51.12:8100/transactions/show/1"]}]})
+        self.assertEqual(d["moduly"], [{
+            "tytul": "🧾 Dokumenty z poczty do decyzji w Firefly", "linie": [], "liczba": 2,
+            "wskazowka": "Połączenie ręczne.", "pozycje": [
+                {"tekst": "2026-01-22 enea 7.25 zł: brak transakcji",
+                 "linki": [{"nazwa": "dokument", "url": "http://192.168.51.12:8000/documents/7/details"}]},
+                {"tekst": "2026-05-04 bolt 12.99 zł: kilka transakcji",
+                 "linki": [{"nazwa": "transakcja 1", "url": "http://192.168.51.12:8100/transactions/show/1"}]}]}])
 
-    def test_firefly_decisions_old_empty_or_broken_are_not_shown(self):
-        for kw in ({"ts": NOW - 2 * 86400}, {"do_decyzji": "x"}, {"ts": "x"},
-                   {"do_decyzji": [], "liczby": {"polaczono": 3}}):
-            self.dokumenty(**kw)
+    def test_waiting_documents_old_empty_or_broken_are_not_shown(self):
+        for dane in (self.dokumenty(ts=NOW - 2 * 86400), self.dokumenty(ts="x"), [], None,
+                     self.dokumenty(items=[], count=0, footer="")):
+            self.sekcje(dokumenty=dane)
             r = self.o.raport(self.db, NOW)
-            self.assertEqual(r["message"], "Brak nowej poczty.", kw)
-        self.o.DOKUMENTY_FF_PLIK = os.path.join(self.tmp, "brak.json")
-        self.assertIsNone(self.o.dokumenty_ff(NOW))
+            self.assertEqual(r["message"], "Brak nowej poczty.", dane)
+            self.assertEqual(self.o.raport_pelny(self.db, r, NOW, NOW - 3600)["moduly"], [])
+            os.path.exists(os.path.join(self.tmp, "sekcja-dokumenty.json")) and os.remove(
+                os.path.join(self.tmp, "sekcja-dokumenty.json"))
 
-    def test_reconciliation_line_fresh_old_broken_or_missing(self):   # HOM-1233
-        self.o.RECONCILIATION_FILE = os.path.join(self.tmp, "reconciliation.json")
-        self.assertEqual(self.o.raport(self.db, NOW)["message"], "Brak nowej poczty.")
+    def test_broken_catalogue_or_none_gives_a_report_without_sections(self):
+        self.o.KATALOG_PLIK = os.path.join(self.tmp, "katalog.json")
+        self.assertEqual(self.o.sekcje_modulow(NOW), [])
+        for dane in ([], {}, {"sekcje-raportu": "x"}, {"sekcje-raportu": ["x", {"path": 1}]}):
+            self.o.zapisz_json(self.o.KATALOG_PLIK, dane)
+            self.assertEqual(self.o.sekcje_modulow(NOW), [], dane)
+
+    def test_reconciliation_line_fresh_old_or_missing(self):   # HOM-1233
         stale = "🔁 Paragony: brak świeżego uzgodnienia"
-        for data, line in (({"ts": NOW - 35 * 3600, "report": "🔁 Paragony: różnice: 2"}, "🔁 Paragony: różnice: 2"),
-                           ({"ts": NOW - 37 * 3600, "report": "🔁 Paragony: różnice: 2"}, stale),
-                           ({"ts": NOW}, stale), ([], stale)):
-            self.o.zapisz_json(self.o.RECONCILIATION_FILE, data)
-            self.assertEqual(self.o.raport(self.db, NOW)["message"], "Brak nowej poczty.\n\n" + line, data)
+        self.sekcje(uzgodnienie=None)
+        self.assertEqual(self.o.raport(self.db, NOW)["message"], "Brak nowej poczty.")
+        for age_h, line in ((35, "🔁 Paragony: różnice: 2"), (37, stale)):
+            self.sekcje(uzgodnienie={"schema": 1, "ts": NOW - age_h * 3600, "max_age": 36 * 3600,
+                                     "footer": "🔁 Paragony: różnice: 2", "stale": stale})
+            self.assertEqual(self.o.raport(self.db, NOW)["message"], "Brak nowej poczty.\n\n" + line)
+
+    def test_all_sections_keep_their_places_and_numbers(self):   # HOM-2144: the same report as before the split
+        self.fill()
+        self.sekcje(terminy=self.terminy(), dokumenty=self.dokumenty(count=7, footer="🧾 Dokumenty: 7"),
+                    uzgodnienie={"ts": NOW, "max_age": 60, "footer": "🔁 Paragony: różnice: 2"})
+        r = self.o.raport(self.db, NOW + 1)
+        self.assertTrue(r["title"].endswith(" · dokumenty po terminie: 1"))
+        self.assertTrue(r["message"].startswith("⏰ Dokumenty po terminie (1)\n"))
+        self.assertTrue(r["message"].endswith("\n🧾 Dokumenty: 7\n🔁 Paragony: różnice: 2"), r["message"])
+        d = self.o.raport_pelny(self.db, r, NOW + 1, NOW - 3600)
+        self.assertEqual([(m["liczba"], len(m["linie"]), len(m["pozycje"])) for m in d["moduly"]], [(1, 5, 0), (7, 0, 2)])
 
     def test_send_and_daily_schedule(self):
         self.fill()
@@ -1443,7 +1475,7 @@ class Documents(Base):
         self.assertEqual(d(self.m("powiadomienia@ebok.enea.pl", "Wiadomość z ENEA", self.ENEA_ROZLICZENIE)),
                          {"zrodlo": "enea", "etykieta": "rachunki", "rodzaj": "rozliczenie",
                           "kwota": 1118.25, "termin": None})
-        # an invoice without a known amount line still goes to Paperless, unmatched
+        # an invoice without a known amount line still goes to the archive, unmatched
         self.assertIsNone(d(self.m("powiadomienia@ebok.enea.pl", "Wiadomość z ENEA",
                                    "o wystawieniu nowej faktury o numerze X."))["rodzaj"])
         self.assertIsNone(d(self.m("receipts@bolt.eu", "Twój przejazd Bolt w sobotę", "bez kwoty"))["rodzaj"])
@@ -1775,7 +1807,7 @@ class Attachments(Base):
             with open(os.path.join(self.consume, "zalaczniki", plik), "rb") as f:
                 tresci.add(f.read())
         self.assertEqual(tresci, {b"%PDF-1.4 U", b"%PDF-1.4 H", b"%PDF-1.4 F",
-                                  b"%PDF-1.4 /Encrypt 5 0 R"})   # Paperless unlocks it (HOM-110)
+                                  b"%PDF-1.4 /Encrypt 5 0 R"})   # the archive unlocks it (HOM-110)
         self.assertEqual(self.o.skanuj_zalaczniki(self.db, od, zapisz=True, tylko_zip=True), {})
 
     def test_zip_limits(self):
@@ -1787,7 +1819,7 @@ class Attachments(Base):
         with mock.patch.object(self.o, "DOK_MAX", 5):
             self.assertEqual(self.o.pdfy_z_zipa(z), [])
 
-    def test_already_in_paperless_skipped(self):
+    def test_already_in_the_archive_skipped(self):
         import hashlib
         self.pdf_mail("Sklep <faktury@sklep.pl>", [("Faktura.pdf", b"%PDF-1.4 F")], wiek=30 * 86400)
         self.pdf_mail("Ubezp <x@ubezp.pl>", [("polisa.pdf", b"%PDF-1.4 P")], wiek=30 * 86400)
@@ -2027,7 +2059,7 @@ class ReportPlugin(unittest.TestCase):
 
     def test_plugin_reads_only_keys_odsiew_writes(self):
         php = self.czytaj("roundcube-plugin", "raport_poczty", "raport_poczty.php")
-        uzyte = set(re.findall(r"\$(?:d|s|p|o|u|cel)\['(\w+)'\]", php))
+        uzyte = set(re.findall(r"\$(?:d|s|p|o|u|cel|m|l)\['(\w+)'\]", php))
         tmp = _mkdtemp()
         o = load(tmp)
         db = o.baza()
@@ -2037,10 +2069,12 @@ class ReportPlugin(unittest.TestCase):
         klucze = set(d) | set(o._pozycja(r)) | {"etykieta", "nazwa", "ikona", "liczba", "pozycje"}
         klucze |= {"plik", "n", "data", "tryb", "ocenione", "trafne"}  # probka and oceny entries
         klucze |= {"status", "linia"}   # subskrypcje entries (HOM-202)
-        o.DOKUMENTY_FF_PLIK = os.path.join(tmp, "dokumenty.json")   # Firefly list (HOM-217)
-        o.zapisz_json(o.DOKUMENTY_FF_PLIK, {"ts": NOW, "do_decyzji": [{"data": "2026-01-01"}]})
-        dok = o.dokumenty_ff(NOW)
-        klucze |= set(dok) | set(dok["pozycje"][0])
+        # a section of another module (HOM-2144)
+        plik, o.KATALOG_PLIK = os.path.join(tmp, "sekcja.json"), os.path.join(tmp, "katalog.json")
+        o.zapisz_json(plik, {"ts": NOW, "max_age": 60, "items": [{"text": "x", "links": [{"name": "a", "url": "http://x/a"}]}]})
+        o.zapisz_json(o.KATALOG_PLIK, {o.SEKCJE_POTRZEBA: [{"path": plik}]})
+        modul = o.raport_pelny(db, {"title": "t"}, NOW, NOW - 3600)["moduly"][0]
+        klucze |= set(modul) | set(modul["pozycje"][0]) | set(modul["pozycje"][0]["linki"][0])
         self.assertEqual(uzyte - klucze, set())
         self.assertIn("_task=raport", o.RAPORT_URL)
         db.close()
@@ -2077,10 +2111,14 @@ class Deployment(unittest.TestCase):
         # nothing else from the secrets directory, the env file directory or the whole stack
         self.assertEqual([z for z in zrodla if z.rstrip("/") in (".", "./sekrety", "./webmail")
                           or (z.startswith("./sekrety") and z != "./sekrety/odsiew")], [])
-        # everything except the state directory and the Paperless mail subfolder (HOM-171) is
-        # read-only; the rest of consume/ (barcodes, other subfolders) stays out of reach
-        self.assertEqual([w for w in wolumeny if not w.endswith(":ro")],
-                         ["./stan:/stan", "/mnt/crucial/dokumenty/consume/poczta:/dokumenty"])
+        # everything except the state directory is read-only; the folders of other modules come from the
+        # generated override: the drop folder (HOM-171) for writing, the report sections only for reading
+        self.assertEqual([w for w in wolumeny if not w.endswith(":ro")], ["./stan:/stan"])
+        self.assertIn("./katalog.json:/app/katalog.json:ro", wolumeny)
+        with open(os.path.join(HERE, "..", "module.yaml"), encoding="utf-8") as f:
+            potrzeby = [l.strip() for l in f if l.strip().startswith("- {name: ") and "target: " in l]
+        self.assertEqual([re.search(r"name: ([\w-]+)", l)[1] for l in potrzeby if "mode: rw" in l], ["wrzutnia-dokumentow"])
+        self.assertTrue(any(f"name: {load(_mkdtemp()).SEKCJE_POTRZEBA}," in l for l in potrzeby))
         # the mbsync service keeps the mailbox secrets; they live outside sekrety/odsiew
         self.assertIn("./sekrety:/sekrety", [l[2:] for l in self.usluga("poczta") if l.startswith("- ")])
         with open(os.path.join(HERE, "poczta.py"), encoding="utf-8") as f:

@@ -69,8 +69,8 @@ Usage: dokumenty.py            loop every DOKUMENTY_CO_ILE seconds
        dokumenty.py raport     print the entries waiting for a manual decision
        dokumenty.py sync       only the sync of links, tags and the map (with writes)
 
-The state file also carries `do_decyzji` (the manual list with links, HOM-217): poczta-odsiew reads
-it read-only for the daily mail report and its full page.
+The state file also carries `do_decyzji` (the manual list with links, HOM-217). A copy of it goes to
+raport/dokumenty.json, the section for the daily phone report and its full page (write_section()).
 """
 import collections
 import datetime
@@ -91,6 +91,8 @@ SCAN_FILE = os.environ.get("DOKUMENTY_KOLEJKA_PARAGONY", "/kolejka-paragony/kole
 SCAN = "skan"
 KEY_STEP = 1_000_000   # scan key = Paperless document id + n * KEY_STEP, n > 0: next receipts of one document (HOM-1246)
 STATE_FILE = os.environ.get("DOKUMENTY_STAN", "/stan/dokumenty.json")
+SECTION_FILE = "raport/dokumenty.json"   # next to STATE_FILE; a folder of its own, because the whole folder is offered
+SECTION_MAX_AGE = 26 * 3600   # s; an older section is not current
 FIREFLY = os.environ.get("DOKUMENTY_FIREFLY_URL", "http://app:8080")
 FIREFLY_LINK = os.environ.get("DOKUMENTY_FIREFLY_LINK", "http://192.168.51.12:8100")
 PAPERLESS = os.environ.get("DOKUMENTY_PAPERLESS_URL", "http://192.168.51.12:8000")
@@ -1001,6 +1003,33 @@ def decisions(state):
     return out
 
 
+def report_section(state):
+    """The manual list as a section of a daily report: the offer `dokumenty` in module.yaml. The time is that
+    of the last successful run, so a reader can tell an old section."""
+    items = []
+    for x in state.get("do_decyzji") or []:
+        text = " ".join(str(x.get(k) or "") for k in ("data", "zrodlo", "kwota"))[:80]
+        links = [{"name": "dokument", "url": x["dokument"]}] if x.get("dokument") else []
+        links += [{"name": f"transakcja {i}", "url": u} for i, u in enumerate((x.get("kandydaci") or [])[:5], 1)]
+        items.append({"text": f"{text}: {str(x.get('powod') or '')[:80]}", "links": links})
+    n = max((state.get("liczby") or {}).get("do-decyzji", 0), len(items))
+    title = "🧾 Dokumenty z poczty do decyzji w Firefly"
+    return {"schema": 1, "ts": state.get("ts") or 0, "max_age": SECTION_MAX_AGE, "title": title,
+            "footer": f"{title}: {n} (lista w pełnym raporcie)" if n else "", "count": n, "items": items,
+            "hint": "Połączenie ręczne: edytuj transakcję w Firefly i wklej link do dokumentu w pole adresu "
+                    "zewnętrznego (external URL)."}
+
+
+def write_section(state):
+    """A failure is only logged: the section then ages."""
+    try:
+        path = os.path.join(os.path.dirname(STATE_FILE), SECTION_FILE)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        save_json(path, report_section(state))
+    except ERRORS as exc:
+        log(f"sekcja raportu: {type(exc).__name__}: {str(exc)[:150]}")
+
+
 def report(state):
     return [f"{x['data']} {x['zrodlo']} {x['kwota']}: {x['powod']} | {x['dokument'] or x['plik']} "
             f"{' '.join(x['kandydaci'])}".rstrip() for x in decisions(state)]
@@ -1045,6 +1074,7 @@ def safe_run(matching=True):
         save_json(STATE_FILE, state)
     except OSError as exc:
         log(f"zapis stanu: {exc}")
+    write_section(state)
     # Loans (HOM-540, HOM-1993): read-only in Firefly, own state file and the page behind the login.
     try:
         import kredyty
@@ -1075,6 +1105,7 @@ def main(argv):
     elif cmd == "loop":
         import summary as published   # HOM-1993; own thread, so a long or failing run never stops it
         threading.Thread(target=published.publish_loop, args=(log,), daemon=True, name="publish").start()
+        write_section(load_json(STATE_FILE, {}))   # the folder exists before the first run ends
         while True:
             safe_run()
             time.sleep(EVERY)

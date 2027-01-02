@@ -8,9 +8,9 @@ Spliit it compares:
 - the receipt total with the linked Firefly transaction: a difference the owner has not decided yet
   (HOM-1283); a decided one, or an amount accepted from Spliit, is silent;
 - the settlements of the page with the reimbursements in Spliit (HOM-2099).
-The result is /stan/reconciliation.json; the list page shows the differences and the daily phone
-report (odsiew.py of poczta) its line `report`. A failed run leaves the old file, so its age shows
-that there is no fresh result.
+The result is /stan/reconciliation.json; the list page shows the differences, and the line
+`report` goes into the section for the daily phone report (write_section() of paragony.py). A failed
+run leaves the old files, so their age shows that there is no fresh result.
 
 Nothing is written to Spliit or Firefly: every call goes through read_only(), which refuses any
 method but GET, and both stores are opened read only.
@@ -137,9 +137,11 @@ def write_result(result):
     report = (f"🔁 Paragony: różnice ze Spliit lub Firefly: {n} (lista na stronie Paragony)" if n
               else f"🔁 Paragony: zgodne ze Spliit i Firefly, sprawdzone: {result['checked']}")
     path = os.path.join(p.STAN, "reconciliation.json")
+    data = {"ts": time.time(), "when": p.teraz(), "report": report, **result}
     with open(path + ".tmp", "w", encoding="utf-8") as f:
-        json.dump({"ts": time.time(), "when": p.teraz(), "report": report, **result}, f, ensure_ascii=False)
+        json.dump(data, f, ensure_ascii=False)
     os.replace(path + ".tmp", path)
+    p.write_section(data)
 
 
 def main(opener=urllib.request.urlopen):

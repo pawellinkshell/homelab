@@ -27,11 +27,13 @@ state:
     - /mnt/crucial/poczta
     - /mnt/crucial/poczta-indeks
     - /opt/pub/poczta
-  shared:
-    - /mnt/crucial/dokumenty/consume/poczta
+  shared: []
   databases:
     - {service: odsiew, kind: sqlite, dump: none, restore_tested: null}
     - {service: webmail, kind: sqlite, path: /var/roundcube/db/sqlite.db, dump: pre_deploy, restore_tested: null}
+needs:
+  - {name: wrzutnia-dokumentow, kind: folder, mode: rw, services: [odsiew], target: /dokumenty}
+  - {name: sekcje-raportu, kind: collection, of: report, services: [odsiew], target: /sekcje}
 publish:
   - {name: summary, schema: 1, path: summary.json, max_age: 1h, sample: kod/summary.sample.json}
 tile: {title: Poczta, view: key-value, from: summary}

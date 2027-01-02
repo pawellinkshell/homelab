@@ -46,5 +46,8 @@ provides:
   - {name: convert-inbox, kind: folder, path: /mnt/crucial/dokumenty/do-konwersji, mode: rw, format: 'files to turn into PDF before the import; a file leaves once handled, a failed one stays in _bledy/'}
   - {name: print-out, kind: folder, path: /mnt/crucial/dokumenty/do-druku, mode: rw, format: 'sheets to print (PDF)'}
   - {name: paperless, kind: url, port: 8000, health: /api/}
+  # One folder per reader: the reader gets only its own drop-in folder, not the whole consume/.
+  - {name: wrzutnia-poczty, kind: folder, path: /mnt/crucial/dokumenty/consume/poczta, mode: rw, format: 'PDF i EML; podfolder = tag dokumentu, zapis przez .part i zmianę nazwy'}
+  - {name: raport-terminy, kind: report, path: /opt/paperless/stan/raport/terminy.json}
   # Folder of a Claude subscription token: name = the container that reads it, format = its vault item.
   - {name: terminy, kind: folder, path: /opt/paperless/sekrety/terminy, mode: rw, format: Token Claude — Paperless}
