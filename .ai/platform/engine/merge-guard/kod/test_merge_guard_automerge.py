@@ -64,7 +64,10 @@ def renowacja_comments(pr, stack, rc, out="", drift="ok", held=None, manual=None
                                                    "files": ["deploy/%s/x" % stack], "inne": True, "renovate": False,
                                                    "proby": tries}},
              "wstrzymane": {stack: held} if held else {}}
+    net = mock.Mock(side_effect=AssertionError("renowacja reached GitHub or Linear from a test"))
     patches = {
+        "gh": net, "linear": net, "main_stacks": lambda head: None,
+        "zamknij_prosby": lambda dry: None, "prosby_jev": lambda s, d: None,
         "load": lambda: state, "save": lambda s: None, "jev_pass": lambda s, d: None,
         "new_commits": lambda last: ([], "h" * 40), "collect": lambda c, p: p,
         "linear_open": lambda ident: True, "wdroz": lambda s, renovate=False: (rc, out),
@@ -78,6 +81,8 @@ def renowacja_comments(pr, stack, rc, out="", drift="ok", held=None, manual=None
     }
     with mock.patch.multiple(m, **patches), contextlib.redirect_stdout(io.StringIO()),             contextlib.redirect_stderr(io.StringIO()):
         m.one_pass(dt.datetime(2026, 12, 2, 12, 0))
+    if net.called:  # one_pass swallows some errors
+        raise AssertionError("renowacja reached GitHub or Linear: %s" % net.mock_calls)
     return said
 
 

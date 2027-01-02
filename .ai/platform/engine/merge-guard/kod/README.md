@@ -360,6 +360,8 @@ Kroki wycofania złej zmiany ([HOM-2018](https://linear.app/pawel-linkshell-home
 
 1. Włącz bezpiecznik `SHADOW_MODE=all` ([wyżej](#bezpiecznik-shadow_modeall)): merge-guard niczego
    nie scala, a status dalej zapisuje.
+   Wracasz do kodu sprzed [HOM-846](https://linear.app/pawel-linkshell-homelab/issue/HOM-846)?
+   Najpierw [zwolnij klucze scaleń](#wycofanie-do-kodu-sprzed-hom-846).
 2. Scal PR z revertem. Gdy usługa działa, przy włączonym bezpieczniku sama go nie scali: po zielonym
    statusie klasy A i B scala `automerge` z sesji, każdy inny PR właściciel. Gdy usługa nie działa,
    PR nie dostanie statusu `merge-guard`: właściciel zdejmuje na chwilę regułę ochrony w
@@ -369,6 +371,31 @@ Kroki wycofania złej zmiany ([HOM-2018](https://linear.app/pawel-linkshell-home
 4. Jeśli zmiana dotyczyła pliku jednostki, wdróż ją jeszcze raz: `ssh pve-op deploy merge-guard`
    ([wyżej](#wdrożenie-kodu-w-ct-103)); sam revert na `main` nie zmienia kopii w `/etc/systemd/system`.
 5. Sprawdź „Test działania” i `/api/status`, potem wyłącz bezpiecznik.
+
+### Wycofanie do kodu sprzed HOM-846
+
+Starszy kod nie zna flagi `api` przy kluczu scalenia w `executor.json`: zapisałby z takiego klucza
+drugie `nieznane` i zapytał właściciela ([HOM-2281](https://linear.app/pawel-linkshell-homelab/issue/HOM-2281)).
+Przy włączonym bezpieczniku nowe takie klucze nie powstają, a obecny kod sam zwalnia stare po
+odczycie PR-a. Poczekaj więc, aż to polecenie nic nie wypisze, i dopiero wtedy scal revert:
+
+```bash
+pct exec 103 -- jq -r '.keys | to_entries[] | select(.value.outcome == "starting" and .value.api) | .key' /var/lib/merge-guard/executor.json
+```
+
+Gdy usługa nie działa albo klucze nie znikają, usuń je ręcznie przy zatrzymanej usłudze. Bezpiecznik
+zostaje włączony:
+
+```bash
+pct exec 103 -- systemctl stop merge-guard.service
+pct exec 103 -- cp -p /var/lib/merge-guard/executor.json /var/lib/merge-guard/executor.json.przed-wycofaniem
+pct exec 103 -- sh -c 'jq "del(.keys[] | select(.outcome == \"starting\" and .api))" /var/lib/merge-guard/executor.json.przed-wycofaniem > /var/lib/merge-guard/executor.json'
+pct exec 103 -- systemctl start merge-guard.service
+```
+
+Zapis przez `>` zostawia właściciela pliku (`claude`). Gdy `jq` zgłosi błąd, przed startem usługi
+przywróć kopię: `pct exec 103 -- cp -p /var/lib/merge-guard/executor.json.przed-wycofaniem /var/lib/merge-guard/executor.json`.
+Polecenia `jq` są sprawdzone na próbce, całe wycofanie nie było wykonane na żywo.
 
 ## Sprzątanie etykiet obszar (raz, właściciel)
 
