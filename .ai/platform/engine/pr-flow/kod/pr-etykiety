@@ -71,6 +71,7 @@ def _load(name, path):
 
 
 am = _load("automerge_mod", HERE / "automerge")
+etap2 = _load("etap2_mod", HERE / "etap2")
 
 CZEKA = "czeka-na-właściciela"
 DO_WDROZENIA, WDROZONE = "do-wdrożenia", "wdrożone"
@@ -208,10 +209,9 @@ def nothing_installed(path, root=REPO):
     """True when `policy.none` in the deploy-exception.yaml of the file's unit says „nothing is installed
     on a host” (HOM-2216); without a readable record the file may need a copy."""
     try:
-        record = (root / path.split("/kod/")[0] / "deploy-exception.yaml").read_text(encoding="utf-8")
+        return etap2.nothing_installed((root / etap2.unit_of(path) / "deploy-exception.yaml").read_bytes())
     except OSError:
         return False
-    return bool(re.search(r"^  none: .*\bnothing is installed on a host\b", record.split("\nsmoke:")[0], re.M))
 
 
 def never_installed(f, rel, root=REPO):
