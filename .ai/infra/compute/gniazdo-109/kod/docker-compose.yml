@@ -22,7 +22,7 @@ services:
   # Beszel agent: a host agent, one per Docker host. No LAN port: the hub runs in this CT and joins
   # the offered network `agent-beszela`, which does not reach the proxy.
   beszel-agent:
-    image: henrygd/beszel-agent:0.21.2@sha256:343254226ae57a5cc6f8c23c755b1464730aba2abc7043116a2e222711ec6e1a
+    image: henrygd/beszel-agent:0.22.0@sha256:9f53c40dc1582e70e756a116b05de91a2fea0e0d418c79795230bb2e047af2f7
     container_name: gniazdo-109-beszel-agent
     restart: unless-stopped
     mem_limit: 64m
