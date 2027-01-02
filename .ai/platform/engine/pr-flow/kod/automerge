@@ -134,6 +134,9 @@ KLASY = json.loads(KLASY_FILE.read_text())
 APP_STACKS = tuple(KLASY["stosy"])
 COMPONENTS = tuple(KLASY["komponenty"])
 GREEN = {"success", "skipped", "neutral"}
+CI_WORKFLOW = ".github/workflows/pr-checks.yml"
+# HOM-2275: run_checks for agents before a PR; the branch supplies it, so its result never decides a merge
+BRANCH_WORKFLOW = ".github/workflows/branch-checks.yml"
 # HOM-765: steps of „Sprawdzenia PR” that read the PR description but are skipped by an `edited`
 # run, so a newer green run never re-runs them; automerge judges them again itself (check_forma).
 DESCRIPTION_STEPS = ("Forma PR i commitów",)
@@ -429,10 +432,16 @@ def ci_reasons(runs, sha, rejudge=None):
 
     HOM-765: a red step of DESCRIPTION_STEPS in an older run that a newer green run skipped
     (an `edited` run checks the new description only in „Opis PR”) is judged again now by
-    rejudge(step name) -> bool; True supersedes it. Without rejudge it stays red."""
-    mine = [r for r in runs if r.get("headSha") == sha]
+    rejudge(step name) -> bool; True supersedes it. Without rejudge it stays red.
+
+    HOM-2275: runs of BRANCH_WORKFLOW (exact path) are ignored in every state, and a run of
+    CI_WORKFLOW is required, so no other workflow stands in for it. gather always gives `path`;
+    a caller without it (merge-guard's _gate_run) passes only CI_WORKFLOW runs."""
+    mine = [r for r in runs if r.get("headSha") == sha and r.get("path") != BRANCH_WORKFLOW]
     if not mine:
         return ["no GitHub Actions run for head %s" % sha[:7]]
+    if not any(r.get("path", CI_WORKFLOW) == CI_WORKFLOW for r in mine):
+        return ["no run of %s for head %s" % (CI_WORKFLOW, sha[:7])]
     out = []
     by_name = {}
     for r in mine:
@@ -953,8 +962,11 @@ def gather(number):
                     "repos/{owner}/{repo}/pulls/%d/files?per_page=100" % number)
     files = add_modes([f for page in files for f in page], pr["baseRefOid"], pr["headRefOid"],
                       lambda path: gh_json("api", path))
-    runs = gh_json("run", "list", "--branch", pr["headRefName"], "--limit", "50",
-                   "--json", "databaseId,name,headSha,status,conclusion")
+    # the query of `gh run list --branch`, which has no `path` field
+    runs = [{"databaseId": r["id"], "name": r["name"], "path": r["path"], "headSha": r["head_sha"],
+             "status": r["status"], "conclusion": r["conclusion"]}
+            for r in gh_json("api", "repos/{owner}/{repo}/actions/runs?per_page=50&exclude_pull_requests=true"
+                             "&branch=" + urllib.parse.quote(pr["headRefName"], safe=""))["workflow_runs"]]
     for run in runs:  # steps of the head's runs: a newer run supersedes an older one step by step
         if run.get("headSha") == pr["headRefOid"] and run.get("status") == "completed":
             run["jobs"] = gh_json("run", "view", str(run["databaseId"]), "--json", "jobs")["jobs"]

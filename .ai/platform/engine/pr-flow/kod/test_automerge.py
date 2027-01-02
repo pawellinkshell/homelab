@@ -79,8 +79,13 @@ elif a[0] == "api" and "/statuses" in a[-1]:  # HOM-1083: both reviews success u
 elif a[0] == "api" and "/comments" in a[-1]:
     f = d + "/comments.json"
     print(open(f).read() if os.path.exists(f) else "[]")
-elif a[0] == "api": print(open(d + "/files.json").read())
-elif a[:2] == ["run", "list"]: print(open(d + "/ci.json").read())
+elif a[0] == "api" and "/files?" in a[-1]: print(open(d + "/files.json").read())
+elif a[0] == "api" and "/actions/runs?" in a[-1]:
+    import json
+    print(json.dumps({"workflow_runs": [
+        {"id": r["databaseId"], "name": r["name"], "path": r.get("path", ".github/workflows/pr-checks.yml"),
+         "head_sha": r["headSha"], "status": r["status"], "conclusion": r.get("conclusion")}
+        for r in json.load(open(d + "/ci.json"))]}))
 elif a[:2] == ["run", "view"]:
     import json
     r = [x for x in json.load(open(d + "/ci.json")) if str(x["databaseId"]) == a[2]][0]
@@ -545,6 +550,23 @@ class UnitTest(unittest.TestCase):
         self.assertEqual(len(am.pr_reasons({**good, "isDraft": True})), 1)
         self.assertEqual(len(am.pr_reasons({**good, "body": "Refs HOM-86"})), 1)
         self.assertEqual(len(am.pr_reasons({**good, "state": "MERGED"})), 1)
+
+    def test_ci_ignores_only_the_branch_workflow(self):
+        # HOM-2275: exact path, every state; pr-checks.yml is required and never exempt
+        def run(path, conclusion="success", status="completed", name="Testy"):
+            return {"name": name, "path": path, "headSha": SHA, "status": status, "conclusion": conclusion}
+        ci, branch = ".github/workflows/pr-checks.yml", ".github/workflows/branch-checks.yml"
+        green = run(ci, name="Sprawdzenia PR")
+        for state in (("failure", "completed"), ("cancelled", "completed"), (None, "queued"),
+                      (None, "in_progress"), ("success", "completed")):
+            self.assertEqual(am.ci_reasons([green, run(branch, *state)], SHA), [], state)
+            self.assertTrue(am.ci_reasons([run(branch, *state)], SHA), state)
+            if state[0] != "success":
+                self.assertTrue(am.ci_reasons([run(ci, *state), run(branch)], SHA), state)
+                # the name is the branch's to choose, and so is a similar path
+                for other in (branch + "x", branch + "@refs/heads/x", ".github/workflows/x/branch-checks.yml"):
+                    self.assertTrue(am.ci_reasons([green, run(other, *state)], SHA), other)
+        self.assertTrue(am.ci_reasons([run(".github/workflows/pr-etykiety.yml"), run(branch)], SHA))
 
     def test_ci(self):
         ok = [{"name": "PR checks", "headSha": SHA, "status": "completed", "conclusion": "success"},

@@ -155,6 +155,23 @@ class Autofix(unittest.TestCase):
         other = dict(p, labels=[{"name": "klasa:B"}])
         self.assertEqual(pp.autofix_candidates({}, [other], MAIN, {}, NOW), [other])
 
+    def test_main_reads_only_pull_request_runs(self):
+        # HOM-2275: a red or hanging push run of branch-checks.yml is not CI of the PR
+        asked = []
+
+        def fake(args):
+            asked.append(args)
+            if args[0] == "run":
+                raise RuntimeError("stop after the run list")
+            return []
+        fake_git = unittest.mock.Mock(return_value=unittest.mock.Mock(stdout=MAIN + "\tx\n"))
+        with unittest.mock.patch.object(pp, "gh_json", side_effect=fake), \
+                unittest.mock.patch.object(pp, "git", fake_git), \
+                unittest.mock.patch.object(pp, "load_pr_watch", side_effect=RuntimeError), \
+                unittest.mock.patch.object(pp, "log"):
+            self.assertEqual(pp.main(["pr-powiadomienia", "--proba"]), 1)
+        self.assertEqual(asked[-1][:4], ["run", "list", "--event", "pull_request"])
+
     def test_main_asks_github_for_labels(self):
         # HOM-2207 A1: without `labels` in the query the hold check would never see the label
         asked = []
