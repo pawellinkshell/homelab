@@ -45,6 +45,9 @@ for the result.
   0. A worker that failed or was killed, or a publication that failed, publishes nothing: the
   private file goes and `<sha>.err` says why; the caller then has no stage 2 and the review runs
   its own checks, as before HOM-800.
+- `<sha>.lock` holds the pid of the supervisor of the live run. The caller writes it; a supervisor
+  whose caller died before that registers itself. One that finds another live run there publishes
+  nothing, writes no `.err` and leaves that lock (HOM-817).
 - A call that started a run answers only with the published result of that run: `<sha>.json` while
   it names the run, or, when a later run replaced or removed it, its private file once the
   supervisor exited 0; else no result. A call that joined another run reads `<sha>.json`.
@@ -759,11 +762,27 @@ def run_worker(number, sha, przebieg):
     return r.returncode, r.stderr.strip()[-300:]
 
 
-def licz(number, sha):
+def holds(sha, pid):
+    """Whether the supervisor `pid` is the run of this head (HOM-817). It registers itself when no
+    run is alive: a caller killed between its Popen and the lock file left it unregistered. False
+    when `<sha>.lock` names another live run. Under guard."""
+    now = worker_pid(sha)
+    if now is None:
+        with open(path_of(sha, "lock"), "w", encoding="utf-8") as f:
+            f.write(str(pid))
+    return now in (None, pid)
+
+
+def licz(number, sha, pid=None):
     """The supervisor of one run: starts the worker, waits for it, and only when it exited 0
     publishes what it saved. Any other end publishes nothing, removes the private result and
-    writes `.err`. Exit 0 = published."""
+    writes `.err`. When another run holds the head it changes nothing of that run. Exit 0 =
+    published. `pid`: its own, other only in tests."""
     przebieg = os.environ.pop("ETAP2_PRZEBIEG", "") or run_id()
+    pid = pid or os.getpid()
+    with guard(sha):  # waits for the caller, which holds it until the lock file is written
+        if not holds(sha, pid):
+            return 2
     try:
         code, why = run_worker(number, sha, przebieg)
         if code != 0:
@@ -772,6 +791,8 @@ def licz(number, sha):
         if res is None:
             raise RuntimeError("worker saved no result")
         with guard(sha):
+            if not holds(sha, pid):
+                raise RuntimeError("another run holds the lock")
             write_result(res)  # the publication
         return 0
     except Exception as e:  # noqa: BLE001 - no result; the review runs its own checks
@@ -779,12 +800,14 @@ def licz(number, sha):
             for ext in ("json", "json.tmp"):
                 with contextlib.suppress(OSError):
                     remove(path_of(sha, "%s.%s" % (przebieg, ext)))
-            publish_error(sha, przebieg,
-                          "%s %s\n" % (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), e))
+            if holds(sha, pid):
+                publish_error(sha, przebieg,
+                              "%s %s\n" % (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), e))
         return 2
     finally:
-        with contextlib.suppress(OSError):
-            os.unlink(path_of(sha, "lock"))
+        with contextlib.suppress(OSError), guard(sha):
+            if holds(sha, pid):
+                os.unlink(path_of(sha, "lock"))
 
 
 def alive(pid):
