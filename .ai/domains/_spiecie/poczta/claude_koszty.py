@@ -4,12 +4,8 @@ zapisz_uzycie appends one JSONL line per finished `claude -p` call to
 <katalog>/claude-koszty.jsonl; platform readers in CT 103 sum the lines (tile „Claude: limity”)
 and turn each line into a trace.
 
-pve-op app-deploy installs only files of a stack's own folder, so each stack that logs costs keeps
-a byte-identical copy of this file. A repo check lists the copies in COPIES and fails when they
-differ (HOM-2121).
-Edit one copy, then copy it over the others:
-  cp <this file> <each other path in COPIES>
-Stdlib only.
+The stacks get it as a wiring file: offer `claude-koszty` in module.yaml (HOM-2185). After an edit run
+.ai/platform/engine/okf/kod/module_contracts.py --write. Stdlib only.
 """
 import datetime
 import json

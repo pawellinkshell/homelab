@@ -2185,14 +2185,6 @@ class Deployment(unittest.TestCase):
                 for usluga in ("odsiew", "sprzatanie"):
                     self.assertIn(f"- ./{plik}:/app/{plik}:ro", self.usluga(usluga))
 
-    def test_claude_koszty_installed_and_mounted(self):
-        # HOM-630: installed and mounted wherever odsiew.py is; check_manifests.py keeps the copies equal
-        with open(os.path.join(HERE, "manifest.json"), encoding="utf-8") as f:
-            pliki = {p["src"]: p for p in json.load(f)["files"]}
-        self.assertEqual(pliki["claude_koszty.py"].get("restart"), ["odsiew"])
-        for usluga in ("odsiew", "sprzatanie"):
-            self.assertIn("- ./claude_koszty.py:/app/claude_koszty.py:ro", self.usluga(usluga))
-
     def test_default_daily_limit(self):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(load(tmp).LIMIT_DZIENNY, 1000)

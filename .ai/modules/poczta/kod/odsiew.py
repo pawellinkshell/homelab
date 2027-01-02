@@ -87,7 +87,7 @@ sys.path.insert(1, HERE)
 import jev  # noqa: E402
 import wyjazdy  # noqa: E402  (city break proposals in the weekly summary, HOM-172)
 import loty  # noqa: E402  (city break fares from Travelpayouts, HOM-282)
-# claude_koszty.py: cost log (HOM-630), a byte copy kept equal by a repo check (COPIES).
+# claude_koszty.py: cost log (HOM-630), supplied by wiring like jev.py (HOM-2185).
 from claude_koszty import known_cost, zapisz_uzycie  # noqa: E402
 
 ACCOUNTS = ("wp", "gmail", "gmail2", "gmail3", "outlook", "hotmail")

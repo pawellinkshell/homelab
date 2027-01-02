@@ -16,6 +16,8 @@ t = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(t)
 sys.modules["terminy"] = t   # uzupelnij.py imports terminy: the same module, as in the container
 sys.path.insert(0, HERE)
+WIRING = os.path.join(HERE, "..", "..", "..", "..", "domains", "_spiecie", "paperless")
+sys.path.insert(0, os.path.join(WIRING, "terminy"))   # claude_koszty.py (HOM-2185)
 
 D = datetime.date
 DZIS = D(2026, 11, 12)

@@ -185,7 +185,7 @@ services:
     volumes:
       - ./terminy/terminy.py:/app/terminy.py:ro
       - ./terminy/uzupelnij.py:/app/uzupelnij.py:ro
-      - ./terminy/claude_koszty.py:/app/claude_koszty.py:ro  # byte copy, kept equal by COPIES in check_manifests.py (HOM-630)
+      - ./terminy/claude_koszty.py:/app/claude_koszty.py:ro  # wiring file (need claude-koszty in module.yaml, HOM-2185)
       - ./terminy/daty.py:/app/daty.py:ro
       - ./terminy/ocr_ai.py:/app/ocr_ai.py:ro
       - ./terminy/paragony_krok.py:/app/paragony_krok.py:ro

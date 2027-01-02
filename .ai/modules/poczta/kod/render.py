@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 # need in module.yaml -> file name that odsiew.py imports and docker-compose.yml mounts
-FILES = {"jev": "jev.py"}
+FILES = {"jev": "jev.py", "claude-koszty": "claude_koszty.py"}
 
 
 def render(needs, root):

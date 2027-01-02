@@ -1,14 +1,13 @@
 {
   "description": "Mail archive stack in CT 101 (pve-op app-deploy, HOM-130). Not here: .env, sekrety/, stan/, webmail/ (password hash, Roundcube files and DB, Tailscale state), webmail-haslo (asks for a password, copied by hand). A Dockerfile change makes app-deploy build the image (HOM-1349); up -d then recreates poczta and odsiew, which share it.",
   "ct": "101",
-  "wiring_restart": {"jev.py": ["odsiew"]},
+  "wiring_restart": {"jev.py": ["odsiew"], "claude_koszty.py": ["odsiew"]},
   "files": [
     {"src": "docker-compose.yml", "mode": "0644"},
     {"src": "Dockerfile", "mode": "0644", "build": ["poczta"]},
     {"src": "poczta.py", "mode": "0644", "restart": ["poczta"]},
     {"src": "mbsyncrc", "mode": "0644", "restart": ["poczta"]},
     {"src": "odsiew.py", "mode": "0644", "restart": ["odsiew"]},
-    {"src": "claude_koszty.py", "mode": "0644", "restart": ["odsiew"]},
     {"src": "drzewo-regul.txt", "mode": "0644", "restart": ["odsiew"]},
     {"src": "sprzatanie.py", "mode": "0644"},
     {"src": "wyjazdy.py", "mode": "0644", "restart": ["odsiew"]},

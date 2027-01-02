@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for claude_koszty.py (HOM-630): python3 .ai/modules/pytania/kod/test_claude_koszty.py"""
+"""Tests for claude_koszty.py (HOM-630): python3 .ai/platform/engine/tokens/kod/test_claude_koszty.py"""
 import json
 import os
 import sys

@@ -47,43 +47,5 @@ class ModuleCode(unittest.TestCase):
                       "in .ai/modules/wymiana/kod/", lines)
 
 
-class Copies(unittest.TestCase):
-    def run_with(self, *bodies):
-        # HOM-2121: zakładając grupę kopii z COPIES, gdy treści się różnią, wtedy FAIL z listą plików
-        root = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, root)
-        pve_op = os.path.join(".ai", "platform", "services", "pve-op", "kod")
-        os.makedirs(os.path.join(root, pve_op))
-        with open(os.path.join(root, pve_op, "policy.toml"), "w", encoding="utf-8") as f:
-            f.write("")
-        group = ("a/x.py", "b/x.py")
-        for path, body in zip(group, bodies):
-            os.makedirs(os.path.join(root, os.path.dirname(path)), exist_ok=True)
-            with open(os.path.join(root, path), "wb") as f:
-                f.write(body)
-        out = io.StringIO()
-        old, cm.COPIES = cm.COPIES, [group]
-        try:
-            with contextlib.redirect_stdout(out):
-                rc = cm.main(root)
-        finally:
-            cm.COPIES = old
-        return rc, out.getvalue().splitlines()
-
-    def test_different_copies_fail(self):
-        rc, lines = self.run_with(b"1\n", b"2\n")
-        self.assertEqual(rc, 1)
-        self.assertIn("FAIL copies differ, edit one and copy it over the others: a/x.py, b/x.py", lines)
-
-    def test_identical_or_missing_copies_pass(self):
-        self.assertEqual(self.run_with(b"1\n", b"1\n")[0], 0)
-        self.assertEqual(self.run_with(b"1\n")[0], 0)
-
-    def test_repo_copies_are_listed(self):
-        for group in cm.COPIES:
-            for path in group:
-                self.assertTrue(os.path.isfile(os.path.join(cm.ROOT, path)), path)
-
-
 if __name__ == "__main__":
     unittest.main()

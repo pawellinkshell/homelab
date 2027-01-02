@@ -694,11 +694,6 @@
     "zdrowie"
    ]
   },
-  ".ai/modules/paperless/kod/terminy/claude_koszty.py": {
-   "path": [
-    ".ai/platform/engine/checks"
-   ]
-  },
   ".ai/modules/paperless/kod/terminy/daty.py": {
    "name": [
     "poczta"
@@ -732,11 +727,6 @@
   ".ai/modules/paperless/kod/terminy/uzupelnij.py": {
    "name": [
     "pytania"
-   ]
-  },
-  ".ai/modules/poczta/kod/claude_koszty.py": {
-   "path": [
-    ".ai/platform/engine/checks"
    ]
   },
   ".ai/modules/poczta/kod/docker-compose.yml": {
@@ -780,11 +770,6 @@
   ".ai/modules/poczta/kod/test_odsiew.py": {
    "path": [
     ".ai/platform/engine/jev"
-   ]
-  },
-  ".ai/modules/pytania/kod/claude_koszty.py": {
-   "path": [
-    ".ai/platform/engine/checks"
    ]
   },
   ".ai/modules/tailnet/kod/docker-compose.yml": {

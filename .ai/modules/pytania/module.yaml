@@ -12,6 +12,9 @@ state:
     - /opt/pub/pytania
   shared: []
   databases: []
+needs:
+  - {name: claude-koszty, kind: code}
+render: {script: kod/render.py, files: [claude_koszty.py]}
 publish:
   - {name: summary, schema: 1, path: summary.json, max_age: 10m, sample: kod/summary.sample.json}
 tile: {title: "Pytania do Claude'a", view: key-value, from: summary}

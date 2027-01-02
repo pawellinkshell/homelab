@@ -30,7 +30,7 @@ import sys
 import threading
 import time
 
-from claude_koszty import zapisz_uzycie  # cost log, one definition for 3 services (HOM-630)
+from claude_koszty import zapisz_uzycie  # cost log, wiring file: need claude-koszty in module.yaml (HOM-2185)
 
 MODEL_NAZWA = "claude:latest"
 CLAUDE = os.environ.get("CLAUDE_BIN", "claude")
