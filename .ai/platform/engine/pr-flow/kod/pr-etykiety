@@ -193,6 +193,7 @@ REPO_RUN = {"claude": ("node-update",),  # `ct103-zadanie@node-update` and the W
                      "przebieg", "przebiegi", "raport", "rejestr.py", "silnik.py", "weryfikatory", "wyzwalacz"),
             # ct103-zadanie (pojemnosc) or run by hand
             "tokens": ("baseline.py", "handoff-cost", "pojemnosc", "session-cost"),
+            "vaultwarden": ("tokeny-claude",),  # ct103-zadanie@tokeny-claude runs main-ro's copy (HOM-2262)
             # input of build.py: the pages it writes to www/ are in the manifest
             "audit": ("audit.json", "extra/change.json", "extra/homepage.json")}
 
