@@ -86,7 +86,7 @@ journalctl -u ct103-zadanie@higiena -n 30
 .ai/platform/engine/ledger/kod/zdarzenie lista -n 50 | grep hygiene
 ```
 
-Stan: `~/.local/state/homelab/higiena.json` (ostatni przegląd, trwający przebieg). Przebieg nieudany albo bez poprawnej listy: kod 1, stan wyczyszczony, następny cykl skanuje od nowa.
+Stan: `~/.local/state/homelab/higiena.json` (ostatni przegląd, trwający przebieg, a przed startem także tytuł zamówionego przebiegu). Gdy start nie dostał odpowiedzi, następny cykl najpierw szuka w Orce przebiegu o tym tytule i go przejmuje; gdy go nie ma, przez godzinę od zamówienia czeka, a potem skanuje od nowa (HOM-772). Przebieg nieudany albo bez poprawnej listy: kod 1, stan wyczyszczony, następny cykl skanuje od nowa.
 
 ## Audyt po scaleniu (HOM-799)
 
@@ -98,7 +98,7 @@ Audyt działa bez modelu i tylko czyta GitHuba (`gh pr list`), rejestr Orki, dzi
 - PR scalony ponad 24 h temu, który nadal ma etykietę `do-wdrożenia`,
 - etykieta `recenzja:*` sprzeczna z najnowszym werdyktem.
 
-Każde nowe znalezisko daje jedno zadanie w Linearze (projekt „Dark factory”, klucz idempotencji). Wyjątkiem są PR-y czekające na wdrożenie: jedno zadanie obejmuje cały stos i wymienia jego PR-y, a następne PR-y dochodzą w komentarzu. Gdy PR jest już wymieniony w otwartym zadaniu „Wdrożyć…” albo „Wdrożenie…” z nazwą tego stosu, audyt nic nie zakłada. Nie zakłada też zadania dla stosu, który według `pve-op drift json` jest już wdrożony, gdy etykietę PR-a trzyma inny stos. Gdy Linear albo `pve-op` nie odpowiada, te PR-y zostają w kolejce na następny dzień, a zadanie kończy się błędem. Raz w tygodniu pojawia się komentarz-podsumowanie w zadaniu „Audyt po scaleniu: tygodniowe podsumowania” (skrypt znajduje je po kluczu `audyt-po-scaleniu:podsumowania`, a gdy go nie ma, tworzy; `archiwizuj-zakonczone` nigdy go nie archiwizuje). PR-y scalone przed 2026-12-01 trafiają tylko na listę zaległości w podsumowaniu. Naprawa znaleziska to osobne zadanie.
+Każde nowe znalezisko daje jedno zadanie w Linearze (projekt „Dark factory”, klucz idempotencji). Wyjątkiem są PR-y czekające na wdrożenie: jedno zadanie obejmuje cały stos i wymienia jego PR-y, a następne PR-y dochodzą w komentarzu. Gdy PR jest już wymieniony w otwartym zadaniu „Wdrożyć…” albo „Wdrożenie…” z nazwą tego stosu, audyt nic nie zakłada. Nie zakłada też zadania dla stosu, który według `pve-op drift json` jest już wdrożony, gdy etykietę PR-a trzyma inny stos. Tak samo traktuje stos, który się różni, ale najstarsza niewdrożona zmiana jest nowsza niż scalenie PR-a (chyba że PR ma tam plik, którego `drift` nie porównuje). Gdy wszystkie stosy PR-a są zgodne, a etykieta została, zadanie mówi, że do sprawdzenia jest sama etykieta, i wymienia pliki, których `drift` nie potwierdza. Gdy Linear albo `pve-op` nie odpowiada, te PR-y zostają w kolejce na następny dzień, a zadanie kończy się błędem. Raz w tygodniu pojawia się komentarz-podsumowanie w zadaniu „Audyt po scaleniu: tygodniowe podsumowania” (skrypt znajduje je po kluczu `audyt-po-scaleniu:podsumowania`, a gdy go nie ma, tworzy; `archiwizuj-zakonczone` nigdy go nie archiwizuje). PR-y scalone przed 2026-12-01 trafiają tylko na listę zaległości w podsumowaniu. Naprawa znaleziska to osobne zadanie.
 
 ```bash
 python3 .ai/platform/engine/higiena/kod/po_scaleniu.py skanuj          # znaleziska, nic nie zapisuje

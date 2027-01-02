@@ -879,6 +879,65 @@ class CiStepByStep(Sandbox):
         self.assertEqual(self.state(runs, {1: self.real(self.REAL_RED), 2: stopped,
                                            3: self.real(self.edited())}), State.FAIL)
 
+    # ---------- HOM-2315: a cancelled run next to green ones ----------
+    # The four runs of PR #1810 at a18697f (read on 2027-01-02): a green full run, a green `edited`
+    # one, one cancelled by `concurrency` before a runner took it (no steps, runner_id 0), a green
+    # `edited` one.
+    NOT_STARTED = [{"name": "Sprawdzenia PR", "runner_id": 0, "steps": []}]
+
+    def around(self, cancelled, newest=None):
+        """(runs, jobs) of that head, with the jobs of its cancelled run and of its newest run."""
+        runs = [run(1, "success", 100), run(2, "success", 150), run(3, "cancelled", 200),
+                run(4, "success", 250)]
+        return runs, {1: self.real(self.REAL_GREEN), 2: self.real(self.edited()), 3: cancelled,
+                      4: newest or self.real(self.edited())}
+
+    def test_hom2315_a1_a_run_cancelled_before_it_started_does_not_block(self):
+        runs, jobs = self.around(self.NOT_STARTED)
+        self.assertEqual(self.state(runs, jobs), State.PASS)
+        self.assertEqual(self.state(runs[::-1], jobs), State.PASS)
+
+    def test_hom2315_a2_steps_of_a_cancelled_run_must_be_repeated(self):
+        stopped = self.real(self.stopped_at(self.REAL_CANCELLED_AT))
+        self.assertEqual(self.state(*self.around(stopped)), State.UNKNOWN)
+        self.assertEqual(self.state(*self.around(stopped, self.real(self.REAL_GREEN))), State.PASS)
+        # also a step that ended red before the run was cancelled
+        red = self.real([(n, "failure" if n.startswith("Skan sekret") else c)
+                         for n, c in self.stopped_at(self.REAL_CANCELLED_AT)])
+        self.assertEqual(self.state(*self.around(red)), State.UNKNOWN)
+        # an `edited` run stopped in `Opis PR`, which the newest run repeated
+        form = self.real([(n, "cancelled!" if n.startswith("Opis PR") else c)
+                          for n, c in self.edited()])
+        self.assertEqual(self.state(*self.around(form)), State.PASS)
+
+    def test_hom2315_a2_a_cancelled_run_needs_a_newer_green_and_a_full_green_run(self):
+        runs, jobs = self.around(self.NOT_STARTED)
+        self.assertEqual(self.state(runs[:3], jobs), State.UNKNOWN)   # the cancelled one is newest
+        self.assertEqual(self.state(runs[2:3], jobs), State.UNKNOWN)  # and alone
+        self.assertEqual(self.state(runs[1:], jobs), State.UNKNOWN)   # only `edited` runs are green
+
+    def test_hom2315_an_uncertain_read_stays_unknown(self):
+        for unsure in ([], None, [{"name": "Sprawdzenia PR", "steps": []}],
+                       [{"name": "Sprawdzenia PR", "runner_id": None, "steps": []}],
+                       [{"name": "Sprawdzenia PR", "runner_id": 21, "steps": []}]):
+            self.assertEqual(self.state(*self.around(unsure)), State.UNKNOWN, unsure)
+        runs, jobs = self.around(self.NOT_STARTED)
+        for missing in jobs:                                          # HTTP 502 on one run
+            self.assertEqual(self.state(runs, {k: v for k, v in jobs.items() if k != missing}),
+                             State.UNKNOWN, missing)
+        for i, change in ((0, {"pull_requests": [8]}), (2, {"pull_requests": [7, 8]}),
+                          (0, {"head_branch": "x"}), (2, {"run_attempt": 2}), (3, {"run_attempt": 2}),
+                          (1, {"id": None}), (2, {"conclusion": "timed_out"})):
+            changed = [dict(r, **change) if n == i else r for n, r in enumerate(runs)]
+            self.assertEqual(self.state(changed, jobs), State.UNKNOWN, change)
+        for judge in (None, lambda r, sha: ["CI x is cancelled"], lambda r, sha: 1 / 0):
+            results, _ = sources.ci_facts(HEAD, runs, steps=lambda i, n: jobs[i], pr=7,
+                                          branch="hom-7-x", judge=judge)
+            self.assertEqual(results[0].state, State.UNKNOWN)
+        running = runs + [dict(run(5, None, 300), status="in_progress")]
+        self.assertEqual(sources.ci_facts(HEAD, running, steps=lambda i, n: jobs[i], pr=7,
+                                          branch="hom-7-x", judge=lambda r, sha: []), ([], True))
+
     def test_two_steps_or_jobs_of_one_name_keep_the_fail(self):
         doubled = self.real(self.REAL_GREEN + [("Forma PR i commitów (check_forma, HOM-645)", "failure")])
         runs = [run(1, "failure", 100), run(2, "success", 200)]
