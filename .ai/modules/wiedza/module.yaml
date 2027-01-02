@@ -5,6 +5,7 @@ smoke:
   e2e:
     port: 8212
     expect: 'Wiedza'
+    write_probe: false  # its CSP (default-src 'none', kod/nginx.conf) refuses every fetch in the browser
 deploy: {mode: auto}
 state:
   owns:

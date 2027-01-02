@@ -341,6 +341,16 @@ class StateMapping(unittest.TestCase):
             self.assertEqual(self.conclusion(f, decision(action, stages))[1], "action_required",
                              (f.results[0].klasa, action, stages))
 
+    def test_hom2317_an_owner_wait_on_an_unknown_ci_result_names_it(self):
+        """renowacja reads this exact title (MG_CI_UNKNOWN) to word its owner ask."""
+        f = facts(intake())
+        for action in (Action.ESCALATE, Action.WAIT_OWNER):
+            for stages, ci, want in (((CI,), "nieznane_2", True), ((CI,), "FAIL", False),
+                                     ((CLAUDE,), "nieznane_2", False)):
+                row = {"action": action.value, "stages": [x.value for x in stages], "statuses": {"ci": ci}}
+                title = gr.outcome(f, decision(action, stages), row).title
+                self.assertEqual(title == "Czeka na właściciela: nieznany wynik CI", want, (action, stages, ci))
+
     def test_class_c_after_every_gate_is_success_for_the_owner(self):
         """K6 (HOM-832) A1: CI, run_checks and the Claude review passed (+ eval for model-prompt):
         `success` waiting for the owner's merge, the checklist still asks the owner, never MERGE."""
@@ -570,6 +580,34 @@ class Reporting(unittest.TestCase):
         self.assertEqual(states, ["pending", "success", "pending"])
         r.tick([(held, go(held), row_of(held, go(held)))], [1, 2])
         self.assertEqual(len([1 for m, p, b in self.run.calls if p.startswith("statuses/")]), 3)
+
+    def test_a1_an_uncertain_write_makes_the_next_pr_on_the_sha_write_again(self):
+        """HOM-881 A1: a failed or broken status write may have reached GitHub, so the state of the
+        commit is unknown: PR 2, unread in that tick and with an unchanged signature, writes its
+        own status again, also after a restart; then nothing more."""
+        ready = [result(CI), result(RC), result(CLAUDE)]
+        free = facts(intake(), *ready, pr=1)
+        held = facts(intake(), *ready, pr=2, shared_with=(1,))
+        items = {f.pr: [(f, go(f), row_of(f, go(f)))] for f in (free, held)}
+
+        def states(run):
+            return [b["state"] for m, p, b in run.calls if p.startswith("statuses/")]
+
+        def breaks(argv, **kw):  # not a WriteError: the process died or its answer is no JSON
+            raise RuntimeError("przerwany zapis")
+
+        for bad in (Recorder(fail={("POST", "statuses/"): (502, "Bad Gateway")}), breaks):
+            with self.subTest(bad=bad):
+                if os.path.exists(self.path):
+                    os.remove(self.path)
+                self.reporter(kind="status").tick(items[2], [1, 2])
+                self.reporter(run=bad, kind="status").tick(items[1], [1, 2])
+                run = Recorder()
+                r = self.reporter(run=run, kind="status")
+                self.assertFalse(r.success_written(1, HEAD))
+                for _ in range(3):
+                    r.tick(items[2], [1, 2])
+                self.assertEqual(states(run), ["pending"])
 
     def test_two_held_prs_on_one_sha_write_no_loop(self):
         """HOM-865: two PRs held on one SHA have different descriptions but the same state; ticks

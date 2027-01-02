@@ -19,7 +19,8 @@ checklist comment).
   the id kept in the report file, changed with `PATCH`, never duplicated.
 - Idempotent: the last written signature per PR (SHA and content) lives in `report.json` next to
   the decision log, so a restart repeats nothing; `by_sha` keeps the state last written per SHA by
-  any PR, and a PR writes again when another PR changed that state (HOM-865). Nothing time-dependent is rendered, otherwise
+  any PR, and a PR writes again when another PR changed that state (HOM-865) or its write failed
+  or never ended (`UNSURE`, HOM-881). Nothing time-dependent is rendered, otherwise
   every tick would differ. A target whose write fails is tried again on every tick MAX_FAILS
   times, then with a growing gap (BACKOFF_BASE doubled, at most BACKOFF_MAX) and never given up
   (HOM-846): a required `merge-guard` check must not stay on an old state after a long GitHub
@@ -70,6 +71,7 @@ GLYPH = {"PASS": "✅ PASS", "FAIL": "❌ FAIL", "w_toku": "⏳ w toku", "brak":
 STAGE_NAMES = (("wejscie", "Wejście"), ("ci", "CI"), ("run_checks", "run_checks"),
                ("ewaluacja", "Ewaluacja"),
                ("recenzja_claude", "Recenzja Claude"), ("recenzja_b", "Recenzja B"))
+CI_UNKNOWN = "nieznany wynik CI"  # renowacja.py compares the whole title (`MG_CI_UNKNOWN`, HOM-2317)
 ACTION_PL = {"START": "start", "RETRY": "powtórka", "WAIT": "czeka", "RETURN_FOR_FIX": "do poprawki",
              "WAIT_PUSH": "czeka na nowy commit", "ESCALATE": "pytanie do właściciela",
              "ASK_OWNER_MERGE": "scalenie przez właściciela", "WAIT_OWNER": "czeka na właściciela",
@@ -78,6 +80,9 @@ ACTION_PL = {"START": "start", "RETRY": "powtórka", "WAIT": "czeka", "RETURN_FO
              "SYNC": "aktualizacja gałęzi z main", "NO_DECISION": "brak decyzji"}
 STATUS_STATE = {"in_progress": "pending", "success": "success", "failure": "failure",
                 "action_required": "pending"}
+
+
+UNSURE = "unsure"  # `by_sha` after a failed or unfinished write: equal to no state (HOM-881)
 
 
 def sha_state(out):
@@ -227,7 +232,9 @@ def outcome(facts, decision, row):
         status, conclusion = "completed", "action_required"
         statuses = row.get("statuses") or {}
         limited = any(statuses.get(s.value) == "limit_recenzji" for s in decision.stages)
-        title = "Czeka na właściciela: " + ("limit recenzji" if limited else ACTION_PL[action.value])
+        unknown = Stage.CI in decision.stages and str(statuses.get("ci")).startswith("nieznane")
+        title = "Czeka na właściciela: " + ("limit recenzji" if limited else CI_UNKNOWN if unknown
+                                            else ACTION_PL[action.value])
     elif action in (Action.MERGE, Action.DEPLOY) or (
             action in (Action.WAIT, Action.RETRY) and decision.stages == (Stage.MERGE,)):
         # K5: a merge retry keeps `success` (the gates passed; the merge call failed, HOM-824)
@@ -348,6 +355,11 @@ def checklist_body(row, plan, out, conflicted=False):
 
 # ---------- the reporter ----------
 
+def backoff(fails):
+    """Seconds to wait after `fails` failed writes of one content in a row, 0: the next tick."""
+    return 0 if fails < MAX_FAILS else min(BACKOFF_BASE * 2 ** (fails - MAX_FAILS), BACKOFF_MAX)
+
+
 class Reporter:
     """Writes the check and the comment of every PR head whose content changed."""
 
@@ -370,8 +382,8 @@ class Reporter:
         fails = mine.get("fails", 0) + 1 if mine.get("fail_sig") == sig else 1
         out = {k: v for k, v in mine.items() if k != "sig"}
         out.update(fails=fails, fail_sig=sig)
-        if fails >= MAX_FAILS:
-            gap = min(BACKOFF_BASE * 2 ** (fails - MAX_FAILS), BACKOFF_MAX)
+        gap = backoff(fails)
+        if gap:
             out["next_try"] = self.clock() + gap
             self.out("merge-guard: %s PR #%d: %s; błąd %d z rzędu, ponowię za %d min"
                      % (what, pr, str(error)[:300], fails, gap // 60))
@@ -454,6 +466,10 @@ class Reporter:
         on_sha = self._by_sha().get(facts.sha)
         if (mine.get("sig") == sig and on_sha in (None, state)) or self._waiting(mine, sig):
             return 0
+        # HOM-881: until this write is known to have worked, nobody knows the state on GitHub, so
+        # the next PR read on the SHA writes again; saved first: the process may die in the write
+        self._by_sha()[facts.sha] = UNSURE
+        self._save()
         try:
             made = self._write_check(facts, out, mine)
         except WriteError as e:

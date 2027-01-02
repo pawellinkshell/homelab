@@ -1,6 +1,8 @@
 smoke:
   checks:
-    - {name: health, kind: custom, fn: langfuse_health}
+    # straight to CT 110, no gate route (HOM-519); OK = the web is up and the database reachable
+    - {name: health, kind: http, port: 3000, path: /api/public/health, body: '"OK"'}
+  login: {protocol: nextauth, port: 3000}
   e2e:
     port: 8218
     expect: '(?i)langfuse|sign in'
