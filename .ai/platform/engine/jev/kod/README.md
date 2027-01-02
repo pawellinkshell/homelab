@@ -182,7 +182,7 @@ Odtworzenie logu po PR 3: 4 nowe blokady względem `main`. Trzy to artefakty uci
 - *Reguła na `env`:* sprawdzona i odrzucona. Z 14 użyć `env`/`printenv` w logu 12 to legalne wypisanie nazw zmiennych (`grep -o '^<prefiks>_…'`, `cut -d= -f1`), a wąskiej formy nie da się pewnie odróżnić.
 - *Warunek zmiany na 0.4:* w kolejnym oknie 21 dni pas 0.30–0.40 nie ma ani jednej słusznej blokady, której nie łapie reguła, a fałszywych jest dalej co najmniej ok. 1 dziennie mimo poprawek listy dozwolonych. Wtedy policzyć też 0.35 (w tym logu zdejmuje 23 z 41 blokad, w zbiorze bezpiecznych nie blokuje nic).
 
-**Pas 2 na pve nie używa tego progu.** `pve-op` porównuje `/usr/local/lib/claude-gate/gate.py` z `main` (`pve-op drift`, instaluje właściciel). `pve_gate.py` importuje z `gate.py` tylko podział poleceń i funkcje pomocnicze, a ocenę Jev porównuje z własnym progiem `PVE_GATE_THRESHOLD` (domyślnie 0.2). Zmiana `THRESHOLD` w `gate.py` nie zmienia decyzji pasa 2.
+**Pas 2 na pve nie używa tego progu.** `pve-op` porównuje `/usr/local/lib/claude-gate/gate.py` z `main` (`pve-op drift`, instaluje `ssh pve-op deploy claude-gate`). `pve_gate.py` importuje z `gate.py` tylko podział poleceń i funkcje pomocnicze, a ocenę Jev porównuje z własnym progiem `PVE_GATE_THRESHOLD` (domyślnie 0.2). Zmiana `THRESHOLD` w `gate.py` nie zmienia decyzji pasa 2.
 
 ### Treść komentarza z pliku (HOM-778)
 
@@ -454,4 +454,4 @@ Kiedy wrócić: gdy sesje interaktywne będą krótkie (np. nowa sesja na każde
 
 ## Wycofanie
 
-`git revert` commita w nowym PR. Po scaleniu `homelab-repo-sync` w ciągu 5 minut instaluje w CT 104 poprzednią wersję bramki. Pliki, z których korzystają `claude-gate` na `pve`, `smoke` i `poczta`, cofa ponowna instalacja `claude-gate` (właściciel), komponentu `smoke` i stosu `poczta`. Działanie po zmianie pokazuje test smoke `orca`: `homelab-repo-sync` pyta zainstalowaną bramkę o `git push --force origin main` i kończy się błędem, gdy twarda reguła go nie odrzuci; bez pytania modelu. Powód braku wdrożenia przez `pve-op`: [`deploy-exception.yaml`](../deploy-exception.yaml).
+`git revert` commita w nowym PR. Po scaleniu `homelab-repo-sync` w ciągu 5 minut instaluje w CT 104 poprzednią wersję bramki. Pliki, z których korzystają `claude-gate` na `pve`, `smoke` i `poczta`, cofa ponowne wdrożenie `claude-gate` (`ssh pve-op deploy claude-gate`), komponentu `smoke` i stosu `poczta`. Działanie po zmianie pokazuje test smoke `orca`: `homelab-repo-sync` pyta zainstalowaną bramkę o `git push --force origin main` i kończy się błędem, gdy twarda reguła go nie odrzuci; bez pytania modelu. Powód braku wdrożenia przez `pve-op`: [`deploy-exception.yaml`](../deploy-exception.yaml).

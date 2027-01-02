@@ -148,7 +148,7 @@ Liczba kliknięć „zezwól” jest na kafelku **Claude — limity**. Skrypt `c
 ### Kopia i aktualizacje
 
 - **Kopia:** kod i reguły są w repo. Na `pve` stanem są log decyzji i liczniki w `/var/lib/claude-gate/`. Host `pve` nie jest w `vzdump`; utrata logu nie psuje działania.
-- **Aktualizacje:** Python i system przychodzą z aktualizacjami hosta `pve` ([Aktualizacje](../../../standards/updates/kod/README.md)). Nową wersję bramki i reguł instaluje właściciel po merge'u PR (poziom 3, `pve-op deploy` jej nie instaluje).
+- **Aktualizacje:** Python i system przychodzą z aktualizacjami hosta `pve` ([Aktualizacje](../../../standards/updates/kod/README.md)). Nową wersję bramki i reguł scala właściciel, a instaluje agent: [Nowa wersja](#nowa-wersja-hom-2269).
 - **Koszt:** osobny klucz OpenRouter `jev-pve-gate` z limitem 2 USD, bez odnawiania. Po wyczerpaniu limitu Jev nie odpowiada, więc polecenia spoza listy odczytu idą do kliknięcia.
 
 ## Ograniczenia
@@ -182,9 +182,23 @@ command="/usr/local/sbin/claude-gate-check <host>",from="192.168.51.15",no-agent
 
 Laptop właściciela w WSL ma własne wiersze obok ([HOM-714](https://linear.app/pawel-linkshell-homelab/issue/HOM-714)): te same polecenia i opcje, `from="192.168.51.28"`, komentarze `claude@laptop-wsl-hosts` i `claude@laptop-wsl-hosts-ask`. Są na `pve` i od 12.12 na ASUS-ie ([HOM-1516](https://linear.app/pawel-linkshell-homelab/issue/HOM-1516)). Klucze i drogi: [klucze SSH agenta](../../../../infra/compute/claude/kod/README.md#klucze-ssh-agenta-ct-103-osobny-klucz-na-drogę).
 
+## Nowa wersja ([HOM-2269](https://linear.app/pawel-linkshell-homelab/issue/HOM-2269))
+
+Zgodą na nową wersję jest scalenie PR przez właściciela: wszystkie pliki bramki są w klasie C. Potem agent uruchamia z CT 103 albo CT 104:
+
+```bash
+ssh pve-op deploy-diff claude-gate   # co się zmieni, tylko odczyt
+ssh pve-op deploy claude-gate        # testy, kopia, podmiana, restart, sprawdzenie
+ssh pve-op deploy-diff claude-gate   # „nothing to do” = pliki na pve zgodne z main
+```
+
+Gdy nowa wersja nie przejdzie testów, nic się nie instaluje. Gdy nie wstanie albo nie odmówi tam, gdzie musi, `pve-op` sam przywraca poprzednią. Przełącznik, tryb pasa 2, hasło i klucze się nie zmieniają. Kroki i lista plików: [pve-op → Bramka pasa 2](../../../services/pve-op/kod/README.md#bramka-pasa-2-deploy-claude-gate).
+
+**ASUS.** `pve-op` działa tylko na `pve` i nie budzi ASUS-a. Gdy zmienił się `claude-gate-check`, `deploy` wypisuje przypomnienie, a właściciel kopiuje plik na ASUS (krok 4 [instalacji](#instalacja-bramki-pasa-2-hom-131-po-mergeu-pr)). Do tego czasu ASUS pyta bramkę starą wersją skryptu. Decyzje i tak podejmuje usługa na `pve`.
+
 ## Instalacja bramki pasa 2 (HOM-131, po merge'u PR)
 
-Czynność właściciela (poziom 3). Kolejność ma znaczenie: najpierw hosty, na końcu reguły w CT 103. Po kroku 1 `ssh pve` i `ssh asus` przestają cokolwiek wykonywać (tryb cienia), a polecenia z kliknięciem idą przez `ssh pve-ask` / `ssh asus-ask`.
+Pierwsza instalacja, czynność właściciela (poziom 3); nowe wersje: [wyżej](#nowa-wersja-hom-2269). Kolejność ma znaczenie: najpierw hosty, na końcu reguły w CT 103. Po kroku 1 `ssh pve` i `ssh asus` przestają cokolwiek wykonywać (tryb cienia), a polecenia z kliknięciem idą przez `ssh pve-ask` / `ssh asus-ask`.
 
 ```bash
 # 1. pve (root): pliki z lustra origin/main
@@ -220,11 +234,13 @@ Włączenie pasa 2 (`enforce`) po co najmniej 30 ocenionych poleceniach: [Bramka
 
 Testy: `python3 .ai/platform/engine/claude-gate/kod/test_claude_gate.py` (pasy, tryby, log) i `python3 .ai/platform/engine/jev/kod/test_pve_gate.py` (reguły i zbiór testowy).
 
-**Kontrola rozjazdu ([HOM-420](https://linear.app/pawel-linkshell-homelab/issue/HOM-420)).** `ssh pve-op drift` porównuje z `origin/main` pliki z instrukcji wyżej na `pve` (`/usr/local/sbin/claude-gate`, `/usr/local/sbin/claude-gate-check`, `/etc/systemd/system/claude-gate.service`, `/usr/local/lib/claude-gate/{pve_gate,gate,jev}.py`, z trybem). Pominięta instalacja po scaleniu PR pojawia się w kafelku „Zgodność wdrożeń” jako `claude-gate`, a po 24 h zadanie z prośbą do właściciela. pve-op niczego tu nie instaluje. Kopii `claude-gate-check` na ASUS kontrola nie sprawdza.
+**Kontrola rozjazdu ([HOM-420](https://linear.app/pawel-linkshell-homelab/issue/HOM-420)).** `ssh pve-op drift` porównuje z `origin/main` pliki z instrukcji wyżej na `pve` (`/usr/local/sbin/claude-gate`, `/usr/local/sbin/claude-gate-check`, `/etc/systemd/system/claude-gate.service`, `/usr/local/lib/claude-gate/{pve_gate,gate,jev}.py`, z trybem). Pominięta instalacja po scaleniu PR pojawia się w kafelku „Zgodność wdrożeń” jako `claude-gate`, a po 24 h jako zadanie dla agenta. Instaluje go `ssh pve-op deploy claude-gate`; `renowacja` tego nie robi. Kopii `claude-gate-check` na ASUS kontrola nie sprawdza.
 
 ## Wycofanie ([HOM-2018](https://linear.app/pawel-linkshell-homelab/issue/HOM-2018))
 
-Czynność właściciela na `pve` jako root: te same pliki co w [instalacji](#instalacja-bramki-pasa-2-hom-131-po-mergeu-pr), tylko z ostatniego dobrego commita. Gdy trzeba działać od razu, najpierw `systemctl stop claude-gate` (wszystkie bramki odmawiają).
+Nieudany `ssh pve-op deploy claude-gate` sam przywraca poprzednią wersję. Gdy wersja okaże się zła dopiero później: revert w PR, merge właściciela, `ssh pve-op deploy claude-gate`. Działa to także przy zepsutej bramce, bo pas 1 o nic jej nie pyta. `deploy-rollback claude-gate` nie istnieje: stara wersja wraca tylko przez `main`.
+
+Blok niżej jest na wypadek, gdy nie działa też `pve-op`. To czynność właściciela na `pve` jako root: te same pliki co w [instalacji](#instalacja-bramki-pasa-2-hom-131-po-mergeu-pr), tylko z ostatniego dobrego commita. Gdy trzeba działać od razu, najpierw `systemctl stop claude-gate` (wszystkie bramki odmawiają).
 
 ```bash
 G="git --git-dir=/var/lib/pve-op/repo.git"

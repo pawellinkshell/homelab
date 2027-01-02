@@ -164,7 +164,7 @@ Wycofanie (root na `pve`): poprzednie `policy.toml` z obiektu git (jak w [Instal
 
 Polecenia spoza listy idą przez [bramkę pasa 2](../../../engine/claude-gate/kod/README.md#bramka-pasa-2-polecenia-root-agenta-bez-kliknięcia) (`ssh pve`, przy włączonym przełączniku) albo do kliknięcia właściciela (`ssh pve-ask`).
 
-Czego `pve-op` celowo **nie** robi (poziom 3, właściciel): `deploy` samego `pve-op` (tylko osobną operacją `self-update`) i `claude-gate`, `rollback`, `delsnapshot`, `destroy`, `stop`, zmiany sieci, firewalla, storage, użytkowników, tokenów i ACL PVE, `sudoers`, `authorized_keys`, plików `claude-gate` i `pve-op`, aktualizacja samego hosta `pve`.
+Czego `pve-op` celowo **nie** robi (poziom 3, właściciel): `deploy` samego `pve-op` (tylko osobną operacją `self-update`), `rollback`, `delsnapshot`, `destroy`, `stop`, zmiany sieci, firewalla, storage, użytkowników, tokenów i ACL PVE, `sudoers`, `authorized_keys`, plików `claude-gate` i `pve-op` poza ich stałymi listami z `main` (`deploy claude-gate`, `self-update`), aktualizacja samego hosta `pve`.
 
 ### Tryb cienia
 
@@ -225,7 +225,7 @@ ssh pve-op deploy orca        # instalacja, daemon-reload, restart usług z mani
 | `zapora-agentow` | `pve` | tylko `/etc/pve/firewall/103.fw`, bez usług (`pve-firewall` czyta plik sam); wołaj z CT 104 |
 | `unattended-upgrades` | CT 101–104 | restart timerów `apt-daily*`; **tylko w nocy** (CT 101 i 102) |
 
-Poza `deploy`: `pve-op` i `claude-gate` (lista zakazanych w kodzie), stosy Dockera w CT 101 (osobna operacja `app-deploy`, [niżej](#stosy-dockera-w-ct-101-app-deploy)), pliki w CT 103, bramka Jev w CT 104 (instaluje ją `homelab-repo-sync`).
+Poza `deploy`: `pve-op` (lista zakazanych w kodzie; aktualizuje go `self-update`), stosy Dockera w CT 101 (osobna operacja `app-deploy`, [niżej](#stosy-dockera-w-ct-101-app-deploy)), pliki w CT 103, bramka Jev w CT 104 (instaluje ją `homelab-repo-sync`).
 
 **Ograniczenia w kodzie** (manifest ani polityka ich nie zmieni):
 
@@ -291,7 +291,38 @@ Kolejno:
 6. Sprawdzenie po podmianie: zainstalowany `pve-op help` musi się uruchomić i wczytać nową politykę. Błąd = kod przywraca poprzednie pliki z uprawnieniami i kończy z kodem 1.
 7. Wpis w logu (`commit`, `changed`, `tests`, `backup`, ewentualnie `rolled_back`) i na kafelku (wiersz „Wersja (self-update)”).
 
-**Granice.** Zatwierdzeniem jest merge: `.ai/platform/services/pve-op/kod/**` jest w klasie C, więc kod trafia do `main` tylko przez właściciela. `self-update` nie zmienia `claude-gate` (strażnik pasa 2), `sudoers`, `authorized_keys` ani `/etc/pve-op/mode`. Wyłączenie: `allowed = false` w `[self_update]` polityki (PR) albo `touch /etc/pve-op/disabled`. Ręczne wycofanie: właściciel kopiuje pliki z `/var/lib/pve-op/backup/pve-op/<czas>-<commit>/pve/…` na miejsce.
+**Granice.** Zatwierdzeniem jest merge: `.ai/platform/services/pve-op/kod/**` jest w klasie C, więc kod trafia do `main` tylko przez właściciela. `self-update` nie zmienia `claude-gate` (osobna operacja, [niżej](#bramka-pasa-2-deploy-claude-gate)), `sudoers`, `authorized_keys` ani `/etc/pve-op/mode`. Wyłączenie: `allowed = false` w `[self_update]` polityki (PR) albo `touch /etc/pve-op/disabled`. Ręczne wycofanie: właściciel kopiuje pliki z `/var/lib/pve-op/backup/pve-op/<czas>-<commit>/pve/…` na miejsce.
+
+### Bramka pasa 2 (`deploy claude-gate`)
+
+Po scaleniu przez właściciela zmiany w bramce ([HOM-2269](https://linear.app/pawel-linkshell-homelab/issue/HOM-2269)) agent instaluje ją na `pve` bez polecenia właściciela: `ssh pve-op deploy-diff claude-gate`, potem `ssh pve-op deploy claude-gate`.
+
+Lista plików jest w kodzie `pve-op` (`GATE_FILES`), nie w `policy.toml` ani w manifeście. To ta sama lista, którą porównuje `drift`:
+
+| Plik w repo | Cel na `pve` |
+|---|---|
+| `.ai/platform/engine/claude-gate/kod/claude-gate.py` | `/usr/local/sbin/claude-gate` |
+| `.ai/platform/engine/claude-gate/kod/claude-gate-check` | `/usr/local/sbin/claude-gate-check` |
+| `.ai/platform/engine/claude-gate/kod/claude-gate.service` | `/etc/systemd/system/claude-gate.service` |
+| `.ai/platform/engine/jev/kod/{pve_gate,gate,jev}.py` | `/usr/local/lib/claude-gate/` |
+
+Kolejne kroki `deploy`:
+
+1. Pobiera `main` i porównuje pliki. Bez różnic kończy pracę, bez restartu.
+2. Sprawdza składnię i uruchamia testy bramki z `main` (`test_claude_gate.py`, `test_pve_gate.py`) bez uprawnień roota. Błąd: nic nie jest instalowane.
+3. Zapisuje kopię zmienianych plików w `/var/lib/pve-op/backup/claude-gate/<czas>-<commit>/`, podmienia je i restartuje usługę.
+4. Sprawdza, czy usługa odpowiada. Potem uruchamia na chwilę drugi egzemplarz zainstalowanej bramki, na lokalnym porcie i z osobnym stanem, i pyta go o `sudo reboot`. Odpowiedzią ma być odmowa: raz z powodu wyłączonego przełącznika, raz z powodu twardej reguły przy włączonym. Bramka tylko ocenia, więc polecenie nigdy się nie wykona.
+5. Przy każdym błędzie po podmianie przywraca poprzednie pliki, restartuje usługę i kończy się błędem z powodem i ścieżką kopii.
+
+**Granice.**
+
+- `pve-op` nie pyta bramki o zgodę, więc zepsutą bramkę też da się zastąpić.
+- Przełącznik, tryb pasa 2, hasło, klucze, `authorized_keys`, `sudoers` i ustawienia zarządzane zostają bez zmian. Pilnuje tego test.
+- Wszystkie pliki z tabeli, testy bramki i kod `pve-op` są w klasie C. Plik danych testu `pve_gate.jsonl` jest w klasie B: nie trafia na hosta, a zmieniony może tylko osłabić albo zablokować test.
+- `deploy-rollback claude-gate` jest odrzucany. Wcześniejszą wersję przywraca revert na `main` i ponowny `deploy`.
+- `renowacja` nie wdraża bramki sama.
+- Kopii `claude-gate-check` na ASUS-ie `pve-op` nie zmienia ([README bramki](../../../engine/claude-gate/kod/README.md#nowa-wersja-hom-2269)).
+- W oknie 01:55–04:47 operacja jest odrzucana, jak każda inna.
 
 ### Stosy Dockera w CT 101 (`app-deploy`)
 
@@ -488,7 +519,7 @@ Klucze: CT 103 `~claude/.ssh/id_ed25519_pve_op`, CT 104 `~dev/.ssh/id_ed25519_pv
 
 W CT 103 Claude Code ma w ustawieniach zarządzanych ([`.ai/platform/engine/claude-code/kod`](../../../engine/claude-code/kod/README.md)) regułę `allow` dla `Bash(ssh pve-op:*)` i `deny` dla `Bash(ssh pve-op -*)` oraz `Bash(ssh -* pve-op*)`: opcja ssh po nazwie hosta (np. `-o ProxyCommand=…`) uruchomiłaby polecenie lokalnie z pominięciem zatwierdzania.
 
-Kafelek Homepage czyta `GET http://192.168.51.10:8765/api/pve-op` z `claude-gate` (po zmianie `claude-gate.py` zainstaluj go i zrestartuj `claude-gate`).
+Kafelek Homepage czyta `GET http://192.168.51.10:8765/api/pve-op` z `claude-gate` (po zmianie `claude-gate.py`: `ssh pve-op deploy claude-gate`).
 
 ## Awaryjnie
 
