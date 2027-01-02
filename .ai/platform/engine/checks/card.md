@@ -4,7 +4,7 @@ description: Engine part checks - the repo checks `run_checks.py` runs per the v
 domain: agent-factory
 code_refs: [.ai/platform/engine/checks/kod/**]
 docs: [.ai/platform/engine/pr-flow/kod/README.md]
-generated: {by: claude-code/homelab, at: 2027-01-02T09:21:45Z}
+generated: {by: claude-code/homelab, at: 2027-01-02T11:11:23Z}
 stale_after: "2027-03-20"
 ---
 # Engine part: checks (repo checks)
